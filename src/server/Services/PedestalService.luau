@@ -154,7 +154,7 @@ local function takeFromInventory(data: Types.ProfileData, sproutId: string): Typ
 end
 
 local function onOwnerPrompt(player: Player, plot: Plot, index: number)
-	if plot.Owner ~= player or isStolen(plot, index) then
+	if plot.Owner ~= player or isStolen(plot, index) or not PlotService:IsNear(player, plot.Pedestals[index]) then
 		return
 	end
 	local data: Types.ProfileData? = DataService:GetData(player)

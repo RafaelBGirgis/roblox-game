@@ -13,6 +13,11 @@
         "Client": { "$path": "src/client" }
       }
     },
-    "Workspace": { "$properties": { "FilteringEnabled": true } }
+    "Workspace": {
+      "$properties": {
+        "FilteringEnabled": true,
+        "StreamingEnabled": true
+      }
+    }
   }
 }

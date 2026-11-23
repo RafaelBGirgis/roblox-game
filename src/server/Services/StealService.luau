@@ -24,6 +24,8 @@ type Carry = {
 	Index: number,
 	Record: Types.SproutRecord,
 	Visual: Model?,
+	CheckPosition: Vector3?, -- anti-exploit: where the carrier was at CheckTime
+	CheckTime: number,
 }
 
 local StealService = {}
@@ -162,7 +164,16 @@ local function tryStart(thief: Player, plot: Plot, index: number)
 	if record == nil then
 		return
 	end
-	local carry: Carry = { Plot = plot, Owner = owner :: Player, Index = index, Record = record, Visual = nil }
+	local thiefRoot = PlotService:CharacterRoot(thief)
+	local carry: Carry = {
+		Plot = plot,
+		Owner = owner :: Player,
+		Index = index,
+		Record = record,
+		Visual = nil,
+		CheckPosition = if thiefRoot then thiefRoot.Position else nil,
+		CheckTime = os.clock(),
+	}
 	carrying[thief] = carry
 	carry.Visual = attachVisual(thief, record)
 	setCarryState(thief, carry)
@@ -270,6 +281,22 @@ function StealService.Start(self: any)
 			if tagged then
 				finish(thief, false, "You got tagged and dropped the Sprout!")
 				continue
+			end
+			-- Characters are client-owned, so check that carriers move at believable speeds
+			-- (walking, gliding, updrafts). Teleport/speed exploits drop the Sprout.
+			local elapsed = os.clock() - carry.CheckTime
+			if elapsed >= 0.5 then
+				local last = carry.CheckPosition
+				if last then
+					local delta = root.Position - last
+					local horizontalSpeed = Vector2.new(delta.X, delta.Z).Magnitude / elapsed
+					if horizontalSpeed > GameConfig.MaxCarrySpeed then
+						finish(thief, false, "You dropped the Sprout!")
+						continue
+					end
+				end
+				carry.CheckPosition = root.Position
+				carry.CheckTime = os.clock()
 			end
 			local home = PlotService:GetPlot(thief)
 			if home and PlotService:IsOnPlot(home, root.Position) then

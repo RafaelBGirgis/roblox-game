@@ -1,7 +1,8 @@
 # Sky Orchard — agent instructions
 
-Roblox game written in Luau, synced with Rojo. There is no Studio in the dev environment, so code
-must be correct by construction.
+Roblox game written in Luau, synced with Rojo. Roblox Studio is available through the Studio MCP
+(`Roblox_Studio` tools): sync the scripts into the open place, play-test, read the console and take
+screenshots to verify changes. When Studio isn't available, code must be correct by construction.
 
 ## Layout
 - `src/server/Services/*.luau` → ServerScriptService.Server.Services (ModuleScripts with `Init(services)` / `Start()`)

@@ -10,4 +10,7 @@ Grow living creature-fruits on your floating sky island, protect them, and raid 
 
 Or build a place file: `rojo build -o SkyOrchard.rbxl` and open it.
 
+The world (hub + 8 islands) is built by server scripts at runtime, so an empty Workspace in Edit mode is
+expected. Before publishing, set real game pass / product Ids in `src/shared/Config/MonetizationConfig.luau`.
+
 See `GAME_DESIGN.md`, `ROADMAP.md`, and `DEVLOG.md`.

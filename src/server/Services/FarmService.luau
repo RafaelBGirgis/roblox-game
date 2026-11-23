@@ -228,7 +228,7 @@ local function harvest(player: Player, plot: Plot, tileIndex: number, data: Type
 end
 
 local function onSoilPrompt(player: Player, plot: Plot, tileIndex: number)
-	if plot.Owner ~= player then
+	if plot.Owner ~= player or not PlotService:IsNear(player, plot.SoilTiles[tileIndex]) then
 		return
 	end
 	local data: Types.ProfileData? = DataService:GetData(player)

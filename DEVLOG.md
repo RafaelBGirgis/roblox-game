@@ -3,6 +3,60 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-23 — Milestones 1–5 (whole roadmap)
+Built every roadmap item in one session and play-tested it in Studio through the Studio MCP.
+
+**Server** (`src/server/Services/`, one ModuleScript per system, `Init(services)` then `Start()`):
+- `DataService`: session-locked profiles (`UpdateAsync` lock with timestamp, retries, kick if still locked),
+  autosave 60s, save + release on leave and in `BindToClose`, `OnRelease` hooks so runtime state is written
+  back before the final save. Falls back to in-memory profiles when the place is unpublished.
+- `StateService`: leaderstats (Coins, Rebirths), `Coins`/`IncomePerSecond` player attributes, batched
+  `PlayerState` snapshots built from per-service providers; settings + tutorial remotes.
+- `WorldService`: procedural hub (spawn, Seed Stall, Sell Booth, Upgrade Bench, Rebirth Shrine, leaderboard
+  board, 8 updraft pads). `PlotService`: 8 islands in a ring (12 soil tiles, 16 pedestals, shield dome,
+  updraft pad, owner sign), assignment on load / release on leave, void rescue, Home/Hub teleports.
+- `FarmService` (plant/grow/harvest + mutation rolls), `PedestalService` (place/pick up, income tick,
+  capped offline earnings, steal hooks), `SeedShopService` (server-wide restock every 5 min, per-player
+  stock), `SellService`, `ShieldService` (timed shield + cooldown + free join shield), `StealService`
+  (carry, tag-to-drop, deliver home, drop on death/void/leave, carry speed check), `GliderService`
+  (wing visuals), `WeatherService` (lighting, day/night, Rain/Snow/Gold weather → Rainy/Frozen/Golden,
+  Starlit at night), `UpgradeService`, `RebirthService`, `LeaderboardService` (OrderedDataStore,
+  in-server fallback), `MonetizationService` (passes, ProcessReceipt with purchase-id dedupe + SaveNow),
+  `FunnelService` (onboarding funnel Joined → First Plant → First Harvest → First Steal, economy events).
+- `src/server/Util/Build.luau`: part/disc/prompt/billboard/tree/underside builders.
+
+**Shared**: configs for seeds (12), rarities, mutations, upgrades, weather, monetization (Ids 0 =
+placeholder), sounds (Creator Store library IDs); `Economy` (all formulas), `SproutModel` (primitive
+creature-fruits per shape, rarity glow/sparkles, mutation looks), `Types`, `Util/Signal`, `Util/Format`.
+
+**Client** (`src/client/Controllers/`): `StateController`, `HudController` (coins, weather/night banner,
+carry warning, menu + Shield/Home/Hub, toasts, UIScale, gamepad X/Y), `PanelController` (Seed Stall, Sell,
+Bag, Plant/Place pickers, Upgrades, Rebirth with confirm, Store, Settings; gamepad selection + B to close),
+`PromptController` (per-client prompt visibility by Audience), `GliderController` (updrafts, auto-deploy,
+steering, anti-gravity lift), `WeatherController` (rain/snow/gold particles + tint), `SoundController`,
+`TutorialController` (2-minute guide beam + hints). `src/client/UI.luau` is the shared UI toolkit.
+
+**Performance / safety**: StreamingEnabled on (project file); whole world is ~650 parts; every client remote
+is rate limited and validated (types, ranges, ownership, distance, coins); carriers are speed-checked.
+
+**Tested in Studio (solo playtest):** plot assignment + spawn, plant → grow → harvest → place → income,
+Seed Stall purchase + panel, Sell Booth, upgrades unlocking tiles/pedestals, shield dome, rebirth
+(reset + x1.5 + leaderstats), forced weather turning a plant Rainy, updraft launch + glider deploy/flight,
+Home teleport, prompt visibility per owner, analytics events firing, no console errors.
+
+**How to test**: open `SkyOrchard.rbxl` (or `rojo build`), Play. Stealing and tagging need two players:
+Test → Clients and Servers → 2 players. To see weather quickly, lower `ClearSecondsMin/Max` in WeatherConfig.
+
+**Known issues / not verified**
+- Stealing/tagging/delivery were reviewed but not play-tested (needs a 2-player local server).
+- DataStore saving, session locking and the OrderedDataStore leaderboard only run in a published place
+  (Studio unpublished uses in-memory profiles). Enable Studio API access after publishing to test.
+- Game pass / product Ids are 0 placeholders; the store shows "Soon" until they are filled in.
+- Sound IDs come from public Creator Store uploads; check they still play after publishing.
+- No StyLua/Selene/luau-lsp run this session (tools not installed); everything was verified at runtime only.
+
+**Next**: 2-player steal test, publish + DataStore test, real game pass/product Ids, balance pass on prices.
+
 ## 2026-11-22 — Remotes module
 - Built the shared networking layer. Every remote is declared in `src/shared/Config/RemoteConfig.luau`
   (kind, direction, rate limit). On the server, requiring `Shared.Remotes` creates `ReplicatedStorage.Remotes`
