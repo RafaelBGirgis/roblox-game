@@ -1,0 +1,587 @@
+--!strict
+-- PanelController: the modal panels (Seed Stall, Sell, Bag, Upgrades, Rebirth, Store, Settings, and the
+-- Plant/Place pickers). One panel is open at a time; it rebuilds whenever state changes while open.
+-- Opened by the server (OpenPanel / OpenPicker remotes) or by HUD buttons.
+local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local SeedConfig = require(Shared.Config.SeedConfig)
+local RarityConfig = require(Shared.Config.RarityConfig)
+local MutationConfig = require(Shared.Config.MutationConfig)
+local UpgradeConfig = require(Shared.Config.UpgradeConfig)
+local MonetizationConfig = require(Shared.Config.MonetizationConfig)
+local Economy = require(Shared.Economy)
+local Format = require(Shared.Util.Format)
+local Remotes = require(Shared.Remotes)
+local Types = require(Shared.Types)
+local UI = require(script.Parent.Parent:WaitForChild("UI"))
+
+local Theme = UI.Theme
+local player = Players.LocalPlayer
+
+type BuildContext = {
+	List: ScrollingFrame,
+	Footer: Frame,
+	Header: TextLabel,
+	State: Types.PlayerState,
+	Close: () -> (),
+}
+
+type PanelDef = {
+	Title: string,
+	Build: (ctx: BuildContext) -> (),
+}
+
+local PanelController = {}
+
+local StateController: any
+local HudController: any
+local root: Frame
+local titleLabel: TextLabel
+local headerLabel: TextLabel
+local list: ScrollingFrame
+local footer: Frame
+local openName: string? = nil
+local openContext: number = 0
+local confirmRebirth = false
+local panels: { [string]: PanelDef } = {}
+
+-- Helpers ---------------------------------------------------------------------------------------
+
+local function sproutTitle(seedId: string, mutation: string?): string
+	local seed = SeedConfig.ById[seedId]
+	local name = if seed then seed.DisplayName else seedId
+	return if mutation then `{MutationConfig[mutation].DisplayName} {name}` else name
+end
+
+local function sproutColor(seedId: string, mutation: string?): Color3
+	if mutation then
+		return MutationConfig[mutation].Color
+	end
+	local seed = SeedConfig.ById[seedId]
+	return if seed then RarityConfig[seed.Rarity].Color else Color3.new(1, 1, 1)
+end
+
+type Group = { SeedId: string, Mutation: string?, Ids: { string }, Income: number }
+
+-- Groups identical Sprouts (same seed + mutation), best income first.
+local function groupInventory(inventory: { Types.SproutRecord }): { Group }
+	local groups: { [string]: Group } = {}
+	local ordered: { Group } = {}
+	for _, record in inventory do
+		local key = record.SeedId .. "|" .. (record.Mutation or "")
+		local group = groups[key]
+		if group == nil then
+			group = { SeedId = record.SeedId, Mutation = record.Mutation, Ids = {}, Income = Economy.SproutIncome(record) }
+			groups[key] = group
+			table.insert(ordered, group)
+		end
+		table.insert(group.Ids, record.Id)
+	end
+	table.sort(ordered, function(a, b)
+		return a.Income > b.Income
+	end)
+	return ordered
+end
+
+local function footerButton(ctx: BuildContext, text: string, color: Color3?, enabled: boolean?, onClick: () -> ())
+	UI.Button({
+		Text = text,
+		Size = UDim2.new(1, 0, 1, 0),
+		Color = color,
+		Enabled = enabled,
+		OnClick = onClick,
+		Parent = ctx.Footer,
+	})
+end
+
+local function emptyRow(ctx: BuildContext, text: string)
+	UI.Label({
+		Text = text,
+		Size = UDim2.new(1, 0, 0, 60),
+		Color = Theme.SubText,
+		Font = Theme.BodyFont,
+		Parent = ctx.List,
+	})
+end
+
+-- Panel definitions -----------------------------------------------------------------------------
+
+panels.Shop = {
+	Title = "Seed Stall",
+	Build = function(ctx)
+		local stock = StateController.Stock
+		if stock == nil then
+			emptyRow(ctx, "Loading stock...")
+			return
+		end
+		ctx.Header.Text = `Restocks in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
+		local bought = if ctx.State.RestockId == stock.RestockId then ctx.State.ShopBought else {}
+		for i, item in stock.Items do
+			local seed = SeedConfig.ById[item.SeedId]
+			local left = item.Stock - (bought[item.SeedId] or 0)
+			local owned = ctx.State.Seeds[item.SeedId] or 0
+			local affordable = ctx.State.Coins >= seed.Price
+			UI.Row({
+				Title = `{seed.DisplayName}  ({seed.Rarity})`,
+				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s • {left} left • own {owned}`,
+				SwatchColor = RarityConfig[seed.Rarity].Color,
+				ButtonText = if left > 0 then Format.Number(seed.Price) else "Sold out",
+				ButtonColor = if affordable then Theme.Good else Theme.Bad,
+				ButtonEnabled = left > 0,
+				LayoutOrder = i,
+				OnClick = function()
+					Remotes.FireServer("BuySeed", seed.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+		local restock = MonetizationConfig.Products.SeedRestock
+		footerButton(ctx, if restock.Id ~= 0 then `Restock now ({restock.PriceLabel})` else "Restock now (coming soon)", Theme.Gold, restock.Id ~= 0, function()
+			MarketplaceService:PromptProductPurchase(player, restock.Id)
+		end)
+	end,
+}
+
+panels.Sell = {
+	Title = "Sell Booth",
+	Build = function(ctx)
+		local groups = groupInventory(ctx.State.Inventory)
+		if #groups == 0 then
+			emptyRow(ctx, "Your bag is empty. Harvest Sprouts to sell them here.")
+		end
+		local total = 0
+		for i, group in groups do
+			local price = Economy.SproutSellPrice({ Id = "", SeedId = group.SeedId, Mutation = group.Mutation }, ctx.State.Multiplier)
+			total += price * #group.Ids
+			UI.Row({
+				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
+				Subtitle = `Earns +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`,
+				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				ButtonText = `Sell {Format.Number(price)}`,
+				ButtonColor = Theme.Gold,
+				LayoutOrder = i,
+				OnClick = function()
+					Remotes.FireServer("SellSprout", group.Ids[1])
+				end,
+				Parent = ctx.List,
+			})
+		end
+		footerButton(ctx, `Sell all for {Format.Number(total)}`, Theme.Gold, #groups > 0, function()
+			Remotes.FireServer("SellAll")
+		end)
+	end,
+}
+
+panels.Bag = {
+	Title = "Your Bag",
+	Build = function(ctx)
+		local order = 0
+		ctx.Header.Text = `{#ctx.State.Inventory}/{GameConfig.MaxInventory} Sprouts`
+		for _, seedId in SeedConfig.Order do
+			local count = ctx.State.Seeds[seedId] or 0
+			if count > 0 then
+				order += 1
+				local seed = SeedConfig.ById[seedId]
+				UI.Row({
+					Title = `{seed.DisplayName} Seed  x{count}`,
+					Subtitle = "Plant it on your island's soil",
+					SwatchColor = RarityConfig[seed.Rarity].Color,
+					LayoutOrder = order,
+					Parent = ctx.List,
+				})
+			end
+		end
+		for _, group in groupInventory(ctx.State.Inventory) do
+			order += 1
+			UI.Row({
+				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
+				Subtitle = `Sprout • +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`,
+				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				LayoutOrder = order,
+				Parent = ctx.List,
+			})
+		end
+		if order == 0 then
+			emptyRow(ctx, "Empty! Buy seeds at the Seed Stall in the hub.")
+		end
+	end,
+}
+
+panels.Plant = {
+	Title = "Plant a Seed",
+	Build = function(ctx)
+		local tileIndex = openContext
+		local order = 0
+		for _, seedId in SeedConfig.Order do
+			local count = ctx.State.Seeds[seedId] or 0
+			if count > 0 then
+				order += 1
+				local seed = SeedConfig.ById[seedId]
+				UI.Row({
+					Title = `{seed.DisplayName}  x{count}`,
+					Subtitle = `Grows in {Format.Time(Economy.GrowSeconds(seedId, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s`,
+					SwatchColor = RarityConfig[seed.Rarity].Color,
+					ButtonText = "Plant",
+					ButtonColor = Theme.Good,
+					LayoutOrder = -seed.Price,
+					OnClick = function()
+						Remotes.FireServer("PlantSeed", tileIndex, seedId)
+						ctx.Close()
+					end,
+					Parent = ctx.List,
+				})
+			end
+		end
+		if order == 0 then
+			emptyRow(ctx, "No seeds left.")
+		end
+	end,
+}
+
+panels.Place = {
+	Title = "Place a Sprout",
+	Build = function(ctx)
+		local pedestalIndex = openContext
+		local groups = groupInventory(ctx.State.Inventory)
+		for i, group in groups do
+			UI.Row({
+				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
+				Subtitle = `+{Format.Number(group.Income * ctx.State.Multiplier)}/s`,
+				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				ButtonText = "Place",
+				ButtonColor = Theme.Good,
+				LayoutOrder = i,
+				OnClick = function()
+					Remotes.FireServer("PlaceSprout", pedestalIndex, group.Ids[1])
+					ctx.Close()
+				end,
+				Parent = ctx.List,
+			})
+		end
+		if #groups == 0 then
+			emptyRow(ctx, "No Sprouts in your bag.")
+		end
+	end,
+}
+
+panels.Upgrades = {
+	Title = "Island Upgrades",
+	Build = function(ctx)
+		local levels = ctx.State.Upgrades :: any
+		for i, upgradeId in UpgradeConfig.Order do
+			local def = UpgradeConfig.Upgrades[upgradeId]
+			local level: number = levels[upgradeId] or 0
+			local cost = Economy.UpgradeCost(upgradeId, level)
+			local detail = if upgradeId == "Soil"
+				then `{Economy.UnlockedSoil(ctx.State.Upgrades)}/{UpgradeConfig.TotalSoil} soil tiles`
+				elseif upgradeId == "Pedestals" then `{math.min(UpgradeConfig.BasePedestals + level, UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals)} pedestals`
+				else `{math.floor(level * UpgradeConfig.GrowthPercentPerLevel * 100)}% faster`
+			UI.Row({
+				Title = `{def.DisplayName}  (Lv {level}/{#def.Costs})`,
+				Subtitle = `{def.Description} Now: {detail}`,
+				SwatchColor = Theme.Blue,
+				ButtonText = if cost then Format.Number(cost) else "MAX",
+				ButtonColor = if cost and ctx.State.Coins >= cost then Theme.Good else Theme.Bad,
+				ButtonEnabled = cost ~= nil,
+				LayoutOrder = i,
+				OnClick = function()
+					Remotes.FireServer("BuyUpgrade", upgradeId)
+				end,
+				Parent = ctx.List,
+			})
+		end
+	end,
+}
+
+panels.Rebirth = {
+	Title = "Rebirth",
+	Build = function(ctx)
+		local cost = Economy.RebirthCost(ctx.State.Rebirths)
+		local now = Economy.RebirthMultiplier(ctx.State.Rebirths)
+		local nextMultiplier = Economy.RebirthMultiplier(ctx.State.Rebirths + 1)
+		UI.Row({
+			Title = `Rebirth #{ctx.State.Rebirths + 1}`,
+			Subtitle = `Income x{now} → x{nextMultiplier} forever`,
+			SwatchColor = Color3.fromRGB(255, 120, 200),
+			LayoutOrder = 1,
+			Parent = ctx.List,
+		})
+		UI.Label({
+			Text = "Resets your coins, seeds, Sprouts (bag and pedestals) and upgrades.",
+			Size = UDim2.new(1, 0, 0, 50),
+			Color = Theme.SubText,
+			Font = Theme.BodyFont,
+			LayoutOrder = 2,
+			Parent = ctx.List,
+		})
+		local affordable = ctx.State.Coins >= cost
+		local text = if not affordable
+			then `Need {Format.Number(cost)} coins`
+			elseif confirmRebirth then "Tap again to confirm!"
+			else `Rebirth for {Format.Number(cost)}`
+		footerButton(ctx, text, if confirmRebirth then Theme.Bad else Color3.fromRGB(220, 100, 190), affordable, function()
+			if confirmRebirth then
+				confirmRebirth = false
+				Remotes.FireServer("Rebirth")
+				ctx.Close()
+			else
+				confirmRebirth = true
+				PanelController.Refresh(nil)
+			end
+		end)
+	end,
+}
+
+panels.Store = {
+	Title = "Store",
+	Build = function(ctx)
+		local order = 0
+		for key, item in MonetizationConfig.GamePasses do
+			order += 1
+			local has = ctx.State.Passes[key] == true
+			UI.Row({
+				Title = item.DisplayName,
+				Subtitle = item.Description,
+				SwatchColor = Theme.Gold,
+				ButtonText = if has then "Owned" elseif item.Id == 0 then "Soon" else item.PriceLabel,
+				ButtonColor = Theme.Good,
+				ButtonEnabled = not has and item.Id ~= 0,
+				LayoutOrder = order,
+				OnClick = function()
+					MarketplaceService:PromptGamePassPurchase(player, item.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+		for _, item in MonetizationConfig.Products do
+			order += 1
+			UI.Row({
+				Title = item.DisplayName,
+				Subtitle = item.Description,
+				SwatchColor = Theme.Blue,
+				ButtonText = if item.Id == 0 then "Soon" else item.PriceLabel,
+				ButtonColor = Theme.Good,
+				ButtonEnabled = item.Id ~= 0,
+				LayoutOrder = order,
+				OnClick = function()
+					MarketplaceService:PromptProductPurchase(player, item.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+	end,
+}
+
+panels.Settings = {
+	Title = "Settings",
+	Build = function(ctx)
+		local settings = ctx.State.Settings
+		local function toggleRow(order: number, title: string, value: boolean, onToggle: () -> ())
+			UI.Row({
+				Title = title,
+				ButtonText = if value then "On" else "Off",
+				ButtonColor = if value then Theme.Good else Theme.Bad,
+				LayoutOrder = order,
+				OnClick = onToggle,
+				Parent = ctx.List,
+			})
+		end
+		toggleRow(1, "Music", settings.Music, function()
+			Remotes.FireServer("SaveSettings", not settings.Music, settings.Sfx)
+		end)
+		toggleRow(2, "Sound effects", settings.Sfx, function()
+			Remotes.FireServer("SaveSettings", settings.Music, not settings.Sfx)
+		end)
+	end,
+}
+
+-- Framework -------------------------------------------------------------------------------------
+
+local function clear()
+	for _, child in list:GetChildren() do
+		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+			child:Destroy()
+		end
+	end
+	for _, child in footer:GetChildren() do
+		child:Destroy()
+	end
+end
+
+function PanelController.Close(_self: any)
+	if openName == nil then
+		return
+	end
+	openName = nil
+	confirmRebirth = false
+	root.Visible = false
+	clear()
+	ContextActionService:UnbindAction("SkyOrchardClosePanel")
+	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(root) then
+		GuiService.SelectedObject = nil
+	end
+end
+
+function PanelController.Refresh(_self: any)
+	local name = openName
+	local state = StateController.State
+	if name == nil or state == nil then
+		return
+	end
+	local def = panels[name]
+	local scroll = list.CanvasPosition
+	clear()
+	headerLabel.Text = ""
+	titleLabel.Text = def.Title
+	def.Build({
+		List = list,
+		Footer = footer,
+		Header = headerLabel,
+		State = state,
+		Close = function()
+			PanelController.Close(nil)
+		end,
+	})
+	footer.Visible = #footer:GetChildren() > 0
+	list.Size = if footer.Visible then UDim2.new(1, -24, 1, -170) else UDim2.new(1, -24, 1, -104)
+	list.CanvasPosition = scroll
+	if UserInputService.GamepadEnabled and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(root)) then
+		for _, descendant in root:GetDescendants() do
+			if descendant:IsA("GuiButton") and descendant.Selectable and descendant.Name ~= "Close" then
+				GuiService.SelectedObject = descendant
+				break
+			end
+		end
+	end
+end
+
+function PanelController.Open(self: any, name: string, context: number?)
+	if panels[name] == nil then
+		return
+	end
+	if openName ~= name then
+		confirmRebirth = false
+		list.CanvasPosition = Vector2.zero
+	end
+	openName = name
+	openContext = context or 0
+	root.Visible = true
+	ContextActionService:BindAction("SkyOrchardClosePanel", function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then
+			PanelController.Close(self)
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.KeyCode.ButtonB)
+	PanelController.Refresh(self)
+end
+
+function PanelController.IsOpen(_self: any): boolean
+	return openName ~= nil
+end
+
+function PanelController.Init(self: any, controllers: any)
+	StateController = controllers.StateController
+	HudController = controllers.HudController
+
+	local gui = HudController:GetGui()
+	root = UI.new("Frame", {
+		Name = "Panel",
+		BackgroundColor3 = Theme.Panel,
+		Size = UDim2.fromOffset(600, 520),
+		Position = UDim2.fromScale(0.5, 0.52),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Visible = false,
+		ZIndex = 5,
+		Parent = gui,
+	}, { UI.Corner(18), UI.Stroke(Color3.new(0, 0, 0), 3) })
+	UI.new("UISizeConstraint", { MaxSize = Vector2.new(600, 520) }, {}).Parent = root
+
+	titleLabel = UI.Label({ Text = "", Size = UDim2.new(1, -140, 0, 46), Position = UDim2.fromOffset(20, 12), Align = Enum.TextXAlignment.Left, Parent = root })
+	headerLabel = UI.Label({
+		Text = "",
+		Size = UDim2.new(1, -40, 0, 26),
+		Position = UDim2.fromOffset(20, 60),
+		Color = Theme.SubText,
+		Font = Theme.BodyFont,
+		Align = Enum.TextXAlignment.Left,
+		Parent = root,
+	})
+	UI.Button({
+		Name = "Close",
+		Text = "X",
+		Size = UDim2.fromOffset(54, 54),
+		Position = UDim2.new(1, -12, 0, 10),
+		AnchorPoint = Vector2.new(1, 0),
+		Color = Theme.Bad,
+		OnClick = function()
+			PanelController.Close(self)
+		end,
+		Parent = root,
+	})
+	list = UI.new("ScrollingFrame", {
+		Name = "List",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, -24, 1, -170),
+		Position = UDim2.fromOffset(12, 92),
+		CanvasSize = UDim2.new(),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ScrollBarThickness = 8,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		Parent = root,
+	}, {
+		UI.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+		UI.new("UIPadding", { PaddingRight = UDim.new(0, 10) }),
+	})
+	footer = UI.new("Frame", {
+		Name = "Footer",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -24, 0, 60),
+		Position = UDim2.new(0, 12, 1, -12),
+		AnchorPoint = Vector2.new(0, 1),
+		Parent = root,
+	})
+
+	StateController.Changed:Connect(function()
+		PanelController.Refresh(self)
+	end)
+	-- Coins tick every second; refreshing that often would eat taps, so throttle it.
+	local lastCoinRefresh = 0
+	StateController.CoinsChanged:Connect(function()
+		if openName ~= nil and os.clock() - lastCoinRefresh >= 2 then
+			lastCoinRefresh = os.clock()
+			PanelController.Refresh(self)
+		end
+	end)
+	StateController.StockChanged:Connect(function()
+		if openName == "Shop" then
+			PanelController.Refresh(self)
+		end
+	end)
+end
+
+function PanelController.Start(self: any)
+	Remotes.OnClientEvent("OpenPanel", function(name: string)
+		PanelController.Open(self, name)
+	end)
+	Remotes.OnClientEvent("OpenPicker", function(kind: string, context: number)
+		PanelController.Open(self, kind, context)
+	end)
+	-- Keep the Seed Stall restock timer ticking without rebuilding the rows.
+	while true do
+		task.wait(1)
+		local stock = StateController.Stock
+		if openName == "Shop" and stock then
+			headerLabel.Text = `Restocks in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
+		end
+	end
+end
+
+return PanelController

@@ -63,7 +63,7 @@ local function buildStall(
 			Parent = model,
 		})
 	end
-	Build.Billboard(counter, title, Vector3.new(0, 8.5, 0), UDim2.fromScale(10, 2.2), color, 90)
+	Build.Billboard(counter, title, Vector3.new(0, 8.5, 0), UDim2.fromScale(7, 1.6), color, 90)
 	local prompt = Build.Prompt(counter, {
 		ActionText = actionText,
 		ObjectText = title,
@@ -95,7 +95,7 @@ local function buildShrine(parent: Instance, position: Vector3)
 	light.Color = crystal.Color
 	light.Range = 14
 	light.Parent = crystal
-	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromScale(10, 2.2), crystal.Color, 90)
+	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromScale(7, 1.6), crystal.Color, 90)
 	local prompt = Build.Prompt(crystal, { ActionText = "Rebirth", ObjectText = "Rebirth Shrine", MaxActivationDistance = 12 })
 	prompt.Triggered:Connect(function(player: Player)
 		Remotes.FireClient("OpenPanel", player, "Rebirth")
