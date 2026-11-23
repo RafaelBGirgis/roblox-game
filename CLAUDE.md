@@ -16,3 +16,12 @@ must be correct by construction.
 - Use modern APIs: `task.*` not `wait/spawn/delay`; `GetAttribute/SetAttribute`; `Players.PlayerAdded` plus handling already-present players.
 - Original content only — don't copy names, art, or UI from existing Roblox games.
 - Format with StyLua and lint with Selene when available; fix all lint errors before committing.
+
+## Networking
+- Declare every remote in `src/shared/Config/RemoteConfig.luau`; client-sendable remotes need `MaxCalls` + `WindowSeconds`.
+- Use `Shared.Remotes` (never create RemoteEvents by hand). Validate args with `Shared.Util.Validate`.
+
+## Type checking
+- `rojo sourcemap default.project.json -o sourcemap.json`, then
+  `luau-lsp analyze --definitions=globalTypes.d.luau --sourcemap=sourcemap.json src`
+  (definitions: https://raw.githubusercontent.com/JohnnyMorganz/luau-lsp/main/scripts/globalTypes.d.luau).

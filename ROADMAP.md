@@ -4,7 +4,7 @@ Each scheduled session picks the **first unchecked item**, implements it fully, 
 it in DEVLOG.md. Items should be small enough to finish in one session. Split items if needed.
 
 ## Milestone 1 — Foundation
-- [ ] Remotes module (shared): typed RemoteEvent/RemoteFunction creation on server, lookup on client, per-player rate limiting helper
+- [x] Remotes module (shared): typed RemoteEvent/RemoteFunction creation on server, lookup on client, per-player rate limiting helper
 - [ ] DataService: DataStore profiles with session lock, retries, autosave, BindToClose, default profile schema (coins, rebirths, inventory, plot layout)
 - [ ] PlotService: build 8 floating islands procedurally around a hub; assign one to each player on join, free it on leave
 - [ ] Leaderstats + coins HUD (client) synced from server
