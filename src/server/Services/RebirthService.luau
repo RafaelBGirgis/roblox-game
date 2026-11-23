@@ -1,0 +1,70 @@
+--!strict
+-- RebirthService: trade coins, seeds, Sprouts and upgrades for a permanent income multiplier.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local Economy = require(Shared.Economy)
+local Format = require(Shared.Util.Format)
+local Remotes = require(Shared.Remotes)
+local Types = require(Shared.Types)
+
+local RebirthService = {}
+
+local DataService: any
+local FarmService: any
+local PedestalService: any
+local StealService: any
+local FunnelService: any
+
+local function rebirth(player: Player)
+	local data: Types.ProfileData? = DataService:GetData(player)
+	if data == nil then
+		return
+	end
+	if StealService:IsCarrying(player) then
+		Remotes.FireClient("Notify", player, "Finish your steal first!", "Bad")
+		return
+	end
+	local cost = Economy.RebirthCost(data.Rebirths)
+	if data.Coins < cost then
+		Remotes.FireClient("Notify", player, `You need {Format.Number(cost)} coins to rebirth.`, "Bad")
+		Remotes.FireClient("Effect", player, "Error")
+		return
+	end
+	StealService:CancelForOwner(player, "The island was reborn - the Sprout vanished!")
+
+	data.Rebirths += 1
+	DataService:AddCoins(player, GameConfig.StartingCoins - data.Coins)
+	data.Seeds = table.clone(GameConfig.StartingSeeds)
+	data.Inventory = {}
+	data.Soil = {}
+	data.Pedestals = {}
+	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0 }
+
+	FarmService:RefreshPlayer(player)
+	PedestalService:RefreshPlayer(player)
+	DataService:MarkDirty(player)
+	local multiplier = Economy.RebirthMultiplier(data.Rebirths)
+	Remotes.FireClient("Notify", player, `Reborn! Your income is now x{multiplier} forever.`, "Good")
+	Remotes.FireClient("Effect", player, "LevelUp")
+	if FunnelService then
+		FunnelService:Economy(player, "Sink", cost, "Gameplay", `Rebirth_{data.Rebirths}`)
+	end
+end
+
+function RebirthService.Init(_self: any, services: any)
+	DataService = services.DataService
+	FarmService = services.FarmService
+	PedestalService = services.PedestalService
+	StealService = services.StealService
+	FunnelService = services.FunnelService
+end
+
+function RebirthService.Start(_self: any)
+	Remotes.OnServerEvent("Rebirth", function(player: Player)
+		rebirth(player)
+	end)
+end
+
+return RebirthService

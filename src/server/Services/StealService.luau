@@ -1,0 +1,282 @@
+--!strict
+-- StealService: grabbing another player's unshielded Sprout and carrying it home.
+-- * Hold the Steal prompt on an occupied pedestal of someone else's island (needs your own island,
+--   a free bag slot, no shield on their island, not on cooldown).
+-- * While carrying you walk slower and can't teleport. Any other player getting within TagDistance makes
+--   you drop it; dying, falling into the void, leaving or the owner leaving also returns it.
+-- * Reach your own island to keep it: it moves from the owner's data into your bag.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local SeedConfig = require(Shared.Config.SeedConfig)
+local Remotes = require(Shared.Remotes)
+local SproutModel = require(Shared.SproutModel)
+local Types = require(Shared.Types)
+
+type Plot = any
+
+type Carry = {
+	Plot: Plot,
+	Owner: Player,
+	Index: number,
+	Record: Types.SproutRecord,
+	Visual: Model?,
+}
+
+local StealService = {}
+
+local DataService: any
+local PlotService: any
+local PedestalService: any
+local ShieldService: any
+local FunnelService: any
+
+local carrying: { [Player]: Carry } = {}
+local cooldownUntil: { [Player]: number } = {}
+
+local function sproutName(record: Types.SproutRecord): string
+	local seed = SeedConfig.ById[record.SeedId]
+	return if seed then seed.DisplayName else "Sprout"
+end
+
+local function setCarryState(player: Player, carry: Carry?)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.WalkSpeed = if carry then GameConfig.CarryWalkSpeed else GameConfig.NormalWalkSpeed
+	end
+	if character then
+		character:SetAttribute("Carrying", carry ~= nil)
+	end
+	player:SetAttribute("Carrying", carry ~= nil)
+end
+
+local function attachVisual(player: Player, record: Types.SproutRecord): Model?
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if character == nil or root == nil then
+		return nil
+	end
+	local model = SproutModel.Build(record.SeedId, record.Mutation)
+	model.Name = "CarriedSprout"
+	model:ScaleTo(0.7)
+	model:PivotTo(root.CFrame * CFrame.new(0, 3.2, 0))
+	local body = model.PrimaryPart :: BasePart
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = false
+			part.Massless = true
+			part.CanCollide = false
+			if part ~= body then
+				local weld = Instance.new("WeldConstraint")
+				weld.Part0 = body
+				weld.Part1 = part
+				weld.Parent = part
+			end
+		end
+	end
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = root
+	weld.Part1 = body
+	weld.Parent = body
+	model.Parent = character
+	return model
+end
+
+local function finish(thief: Player, delivered: boolean, reason: string?)
+	local carry = carrying[thief]
+	if carry == nil then
+		return
+	end
+	carrying[thief] = nil
+	if carry.Visual then
+		carry.Visual:Destroy()
+	end
+	setCarryState(thief, nil)
+	cooldownUntil[thief] = os.clock() + GameConfig.StealCooldownSeconds
+
+	if delivered then
+		local thiefData: Types.ProfileData? = DataService:GetData(thief)
+		if thiefData == nil or #thiefData.Inventory >= GameConfig.MaxInventory then
+			delivered = false
+		end
+	end
+
+	local record = PedestalService:EndSteal(carry.Plot, carry.Index, delivered)
+	if delivered and record then
+		local thiefData: Types.ProfileData = DataService:GetData(thief)
+		table.insert(thiefData.Inventory, {
+			Id = HttpService:GenerateGUID(false),
+			SeedId = record.SeedId,
+			Mutation = record.Mutation,
+		})
+		DataService:MarkDirty(thief)
+		Remotes.FireClient("Notify", thief, `You stole a {sproutName(record)}! It's in your bag.`, "Good")
+		Remotes.FireClient("Effect", thief, "LevelUp")
+		if carry.Owner.Parent then
+			Remotes.FireClient("Notify", carry.Owner, `{thief.DisplayName} stole your {sproutName(record)}!`, "Bad")
+		end
+		if FunnelService then
+			FunnelService:Step(thief, "FirstSteal")
+		end
+	else
+		if thief.Parent then
+			Remotes.FireClient("Notify", thief, reason or "You dropped the Sprout - it flew back home.", "Bad")
+		end
+		if carry.Owner.Parent then
+			Remotes.FireClient("Notify", carry.Owner, "Your Sprout is back on its pedestal!", "Good")
+		end
+	end
+	DataService:MarkDirty(thief)
+end
+
+local function tryStart(thief: Player, plot: Plot, index: number)
+	local owner: Player? = plot.Owner
+	if owner == nil or owner == thief or carrying[thief] then
+		return
+	end
+	if (cooldownUntil[thief] or 0) > os.clock() then
+		Remotes.FireClient("Notify", thief, "Catch your breath before stealing again.", "Bad")
+		return
+	end
+	if PlotService:GetPlot(thief) == nil then
+		return
+	end
+	local column = plot.Pedestals[index]
+	if column == nil or not PlotService:IsNear(thief, column) then
+		return
+	end
+	if ShieldService:IsPlotShielded(plot) then
+		Remotes.FireClient("Notify", thief, "That island is shielded!", "Bad")
+		return
+	end
+	local thiefData: Types.ProfileData? = DataService:GetData(thief)
+	if thiefData == nil or #thiefData.Inventory >= GameConfig.MaxInventory then
+		Remotes.FireClient("Notify", thief, "Your bag is full!", "Bad")
+		return
+	end
+	local record = PedestalService:BeginSteal(plot, index, thief)
+	if record == nil then
+		return
+	end
+	local carry: Carry = { Plot = plot, Owner = owner :: Player, Index = index, Record = record, Visual = nil }
+	carrying[thief] = carry
+	carry.Visual = attachVisual(thief, record)
+	setCarryState(thief, carry)
+	DataService:MarkDirty(thief)
+	Remotes.FireClient("Notify", thief, `Got a {sproutName(record)}! Glide it back to your island - don't get tagged!`, "Good")
+	Remotes.FireClient("Effect", thief, "Pop")
+	Remotes.FireClient("Notify", owner :: Player, `{thief.DisplayName} is stealing your {sproutName(record)}! Tag them!`, "Bad")
+	Remotes.FireClient("Effect", owner :: Player, "Alarm")
+end
+
+-- Public API ------------------------------------------------------------------------------------
+
+function StealService.IsCarrying(_self: any, player: Player): boolean
+	return carrying[player] ~= nil
+end
+
+-- Returns every Sprout currently being carried away from `owner`.
+function StealService.CancelForOwner(_self: any, owner: Player, reason: string?)
+	for thief, carry in carrying do
+		if carry.Owner == owner then
+			finish(thief, false, reason)
+		end
+	end
+end
+
+function StealService.Drop(_self: any, thief: Player, reason: string?)
+	finish(thief, false, reason)
+end
+
+-- Lifecycle -------------------------------------------------------------------------------------
+
+function StealService.Init(self: any, services: any)
+	DataService = services.DataService
+	PlotService = services.PlotService
+	PedestalService = services.PedestalService
+	ShieldService = services.ShieldService
+	FunnelService = services.FunnelService
+
+	-- Return carried Sprouts before either side's final save.
+	DataService:OnRelease(function(player: Player)
+		finish(player, false, nil)
+		StealService.CancelForOwner(self, player, "The owner left - the Sprout flew home.")
+		cooldownUntil[player] = nil
+	end)
+	PlotService.PlayerRescued:Connect(function(player: Player)
+		finish(player, false, "You fell and dropped the Sprout!")
+	end)
+	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
+		state.Carrying = carrying[player] ~= nil
+	end)
+end
+
+function StealService.Start(self: any)
+	for _, plot in PlotService:GetPlots() do
+		for index, column in plot.Pedestals do
+			local prompt = column:FindFirstChild("StealPrompt") :: ProximityPrompt
+			prompt.Triggered:Connect(function(player: Player)
+				tryStart(player, plot, index)
+			end)
+		end
+	end
+
+	local function onCharacter(player: Player, character: Model)
+		local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+		if humanoid then
+			humanoid.Died:Connect(function()
+				finish(player, false, "You were knocked out and dropped the Sprout!")
+			end)
+		end
+	end
+	local function onPlayer(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			finish(player, false, nil) -- respawned: whatever they carried is gone
+			onCharacter(player, character)
+		end)
+		if player.Character then
+			task.spawn(onCharacter, player, player.Character)
+		end
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+
+	-- Tag + delivery checks
+	while true do
+		task.wait(0.1)
+		for thief, carry in carrying do
+			local root = PlotService:CharacterRoot(thief)
+			if root == nil then
+				finish(thief, false, nil)
+				continue
+			end
+			local tagged = false
+			for _, other in Players:GetPlayers() do
+				if other ~= thief and carrying[other] == nil then
+					local otherRoot = PlotService:CharacterRoot(other)
+					if otherRoot and (otherRoot.Position - root.Position).Magnitude <= GameConfig.TagDistance then
+						tagged = true
+						Remotes.FireClient("Notify", other, `You tagged {thief.DisplayName}!`, "Good")
+						break
+					end
+				end
+			end
+			if tagged then
+				finish(thief, false, "You got tagged and dropped the Sprout!")
+				continue
+			end
+			local home = PlotService:GetPlot(thief)
+			if home and PlotService:IsOnPlot(home, root.Position) then
+				finish(thief, true, nil)
+			end
+		end
+	end
+end
+
+return StealService

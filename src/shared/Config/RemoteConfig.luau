@@ -14,8 +14,47 @@ export type RemoteDefinition = {
 }
 
 local definitions: { [string]: RemoteDefinition } = {
-	-- Server → client toast/notification text. (message: string)
+	-- Server → client ---------------------------------------------------------------------------
+	-- Toast message. (message: string, kind: "Info" | "Good" | "Bad")
 	Notify = { Kind = "Event", Direction = "ToClient" },
+	-- Full snapshot of the player's own state (see Types.PlayerState).
+	PlayerState = { Kind = "Event", Direction = "ToClient" },
+	-- Open a UI panel. (panel: string)
+	OpenPanel = { Kind = "Event", Direction = "ToClient" },
+	-- Ask the player to pick something. (kind: "Plant" | "Place", context: number)
+	OpenPicker = { Kind = "Event", Direction = "ToClient" },
+	-- Current Seed Stall stock for everyone. (stock: Types.ShopStock)
+	ShopStock = { Kind = "Event", Direction = "ToClient" },
+	-- Play a sound / effect. (name: string, position: Vector3?)
+	Effect = { Kind = "Event", Direction = "ToClient" },
+
+	-- Client → server ---------------------------------------------------------------------------
+	-- (seedId: string)
+	BuySeed = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- (tileIndex: number, seedId: string)
+	PlantSeed = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- (pedestalIndex: number, sproutId: string)
+	PlaceSprout = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- (sproutId: string)
+	SellSprout = { Kind = "Event", Direction = "ToServer", MaxCalls = 10, WindowSeconds = 2 },
+	-- ()
+	SellAll = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 3 },
+	-- (upgradeId: string)
+	BuyUpgrade = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- ()
+	Rebirth = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- ()
+	ActivateShield = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
+	-- (destination: "Home" | "Hub")
+	Teleport = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
+	-- (gliding: boolean)
+	GliderState = { Kind = "Event", Direction = "ToServer", MaxCalls = 10, WindowSeconds = 2 },
+	-- (music: boolean, sfx: boolean)
+	SaveSettings = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 5 },
+	-- ()
+	TutorialDone = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 10 },
+	-- Ask the server to resend state + shop stock (sent once when the client UI is ready). ()
+	RequestState = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 }
 
 for _, definition in definitions do

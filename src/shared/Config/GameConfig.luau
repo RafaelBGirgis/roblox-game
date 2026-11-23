@@ -1,10 +1,70 @@
 --!strict
--- Central tuning values. Keep all balance numbers here, not scattered in services.
+-- Central tuning values. Keep all balance numbers here (or in the other Config modules), not in services.
 local GameConfig = {
+	-- New players
 	StartingCoins = 50,
+	StartingSeeds = { Puffbud = 2 } :: { [string]: number },
 	MaxPlotsPerServer = 8,
+	MaxInventory = 120, -- harvested Sprouts a player can hold (not counting pedestals)
+
+	-- World layout (studs). Everything floats at WorldHeight above the void.
+	WorldHeight = 200,
+	HubRadius = 34,
+	IslandRadius = 38,
+	IslandRingRadius = 165,
+	VoidDepth = 70, -- falling this far below WorldHeight sends you home
+	UpdraftVelocity = 135, -- upward launch speed from updraft pads
+
+	-- Glider
+	GlideSpeed = 34,
+	GlideCarrySpeed = 22,
+	GlideSinkSpeed = 6,
+	GlideDeployDelay = 0.25, -- seconds of free fall before the glider opens
+	GlideGroundClearance = 10, -- won't deploy when ground is closer than this
+
+	-- Economy
+	SellSecondsOfIncome = 30, -- a Sprout sells for this many seconds of its income
+	IncomeTickSeconds = 1,
+	OfflineCapSeconds = 2 * 60 * 60,
+	OfflineMinSeconds = 60,
+	RebirthBaseCost = 50_000,
+	RebirthCostGrowth = 3,
+	RebirthMultiplierStep = 0.5, -- +50% income per rebirth
+
+	-- Seed Stall
+	RestockSeconds = 300,
+
+	-- Stealing
+	NormalWalkSpeed = 16,
+	CarryWalkSpeed = 10,
+	TagDistance = 6, -- another player this close to a carrier makes them drop the Sprout
+	StealCooldownSeconds = 6,
+	InteractDistance = 16, -- max distance for remote-driven actions on a tile/pedestal
+
+	-- Shields
 	ShieldDurationSeconds = 60,
 	ShieldCooldownSeconds = 120,
+	JoinShieldSeconds = 90, -- free protection right after joining
+
+	-- Data
+	DataStoreName = "SkyOrchard_Profiles_v1",
+	AutosaveSeconds = 60,
+	SessionLockSeconds = 180, -- a lock older than this is treated as abandoned
+	LoadRetries = 5,
+	LoadRetryDelay = 3,
+	MaxStoredPurchaseIds = 50,
+
+	-- Leaderboard
+	LeaderboardStoreName = "SkyOrchard_TotalEarned_v1",
+	LeaderboardRefreshSeconds = 60,
+	LeaderboardSize = 10,
+
+	-- Day / night: one full day takes this long
+	DayLengthSeconds = 600,
+
+	-- Misc
+	TeleportCooldownSeconds = 5,
+	TutorialSeconds = 120,
 }
 
 return table.freeze(GameConfig)

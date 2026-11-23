@@ -1,0 +1,157 @@
+--!strict
+-- SeedShopService: the Seed Stall. Stock rotates for the whole server every RestockSeconds; each
+-- player may buy up to an item's Stock from each restock. Purchases go through the BuySeed remote and
+-- only work while standing near the stall.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local SeedConfig = require(Shared.Config.SeedConfig)
+local RarityConfig = require(Shared.Config.RarityConfig)
+local Remotes = require(Shared.Remotes)
+local Types = require(Shared.Types)
+local Validate = require(Shared.Util.Validate)
+
+local SeedShopService = {}
+
+local DataService: any
+local WorldService: any
+local FunnelService: any
+
+local stock: Types.ShopStock = { RestockId = 0, NextRestockAt = 0, Items = {} }
+local bought: { [Player]: { [string]: number } } = {}
+
+local function rollStock()
+	local items: { Types.ShopItem } = {}
+	local rare: string? = nil
+	for _, seedId in SeedConfig.Order do
+		local seed = SeedConfig.ById[seedId]
+		local rarity = RarityConfig[seed.Rarity]
+		-- The cheapest seed is always available so nobody gets stuck.
+		if seedId == SeedConfig.Order[1] or math.random() < rarity.StockChance then
+			table.insert(items, { SeedId = seedId, Stock = math.random(rarity.StockMin, rarity.StockMax) })
+			if rarity.Order >= RarityConfig.Legendary.Order then
+				rare = seed.DisplayName
+			end
+		end
+	end
+	stock = {
+		RestockId = stock.RestockId + 1,
+		NextRestockAt = workspace:GetServerTimeNow() + GameConfig.RestockSeconds,
+		Items = items,
+	}
+	table.clear(bought)
+	Remotes.FireAllClients("ShopStock", stock)
+	if stock.RestockId > 1 then
+		local message = if rare then `The Seed Stall restocked - {rare} is in stock!` else "The Seed Stall restocked!"
+		Remotes.FireAllClients("Notify", message, if rare then "Good" else "Info")
+	end
+	for _, player in Players:GetPlayers() do
+		if DataService:GetData(player) then
+			DataService:MarkDirty(player)
+		end
+	end
+end
+
+local function findItem(seedId: string): Types.ShopItem?
+	for _, item in stock.Items do
+		if item.SeedId == seedId then
+			return item
+		end
+	end
+	return nil
+end
+
+local function buy(player: Player, seedId: string)
+	local stall: BasePart? = WorldService.Stations.SeedStall
+	if stall == nil or not DataService:GetData(player) then
+		return
+	end
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root == nil or (root.Position - stall.Position).Magnitude > 25 then
+		Remotes.FireClient("Notify", player, "Walk up to the Seed Stall to buy seeds.", "Bad")
+		return
+	end
+	local item = findItem(seedId)
+	if item == nil then
+		Remotes.FireClient("Notify", player, "That seed isn't in stock right now.", "Bad")
+		return
+	end
+	local playerBought = bought[player] or {}
+	bought[player] = playerBought
+	if (playerBought[seedId] or 0) >= item.Stock then
+		Remotes.FireClient("Notify", player, "Sold out for you - wait for the next restock!", "Bad")
+		return
+	end
+	local seed = SeedConfig.ById[seedId]
+	if not DataService:SpendCoins(player, seed.Price) then
+		Remotes.FireClient("Notify", player, "Not enough coins!", "Bad")
+		Remotes.FireClient("Effect", player, "Error")
+		return
+	end
+	local data: Types.ProfileData = DataService:GetData(player)
+	data.Seeds[seedId] = (data.Seeds[seedId] or 0) + 1
+	playerBought[seedId] = (playerBought[seedId] or 0) + 1
+	DataService:MarkDirty(player)
+	Remotes.FireClient("Effect", player, "Coins")
+	if FunnelService then
+		FunnelService:Economy(player, "Sink", seed.Price, "Shop", `Seed_{seedId}`)
+	end
+end
+
+-- Public API ------------------------------------------------------------------------------------
+
+function SeedShopService.GetStock(_self: any): Types.ShopStock
+	return stock
+end
+
+-- Personal restock (dev product): the player can buy the full stock again.
+function SeedShopService.ResetPlayer(_self: any, player: Player)
+	bought[player] = nil
+	DataService:MarkDirty(player)
+end
+
+function SeedShopService.SendStock(_self: any, player: Player)
+	Remotes.FireClient("ShopStock", player, stock)
+end
+
+-- Lifecycle -------------------------------------------------------------------------------------
+
+function SeedShopService.Init(self: any, services: any)
+	DataService = services.DataService
+	WorldService = services.WorldService
+	FunnelService = services.FunnelService
+
+	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
+		state.ShopBought = bought[player] or {}
+		state.RestockId = stock.RestockId
+	end)
+	services.StateService.ClientReady:Connect(function(player: Player)
+		SeedShopService.SendStock(self, player)
+	end)
+	DataService.ProfileLoaded:Connect(function(player: Player)
+		SeedShopService.SendStock(self, player)
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		bought[player] = nil
+	end)
+end
+
+function SeedShopService.Start(_self: any)
+	Remotes.OnServerEvent("BuySeed", function(player: Player, seedId: unknown)
+		if not Validate.Key(seedId, SeedConfig.ById) then
+			return
+		end
+		buy(player, seedId :: string)
+	end)
+	rollStock()
+	while true do
+		task.wait(1)
+		if workspace:GetServerTimeNow() >= stock.NextRestockAt then
+			rollStock()
+		end
+	end
+end
+
+return SeedShopService

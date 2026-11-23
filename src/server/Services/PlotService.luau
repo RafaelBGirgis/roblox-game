@@ -1,0 +1,375 @@
+--!strict
+-- PlotService: builds MaxPlotsPerServer floating islands in a ring around the hub, gives one to each
+-- player when their data loads and frees it when they leave. Also rescues players who fall into the
+-- void and handles the Home / Hub teleport buttons.
+--
+-- Island local frame: LookVector points at the hub (local -Z = front). Pedestals sit in the front half,
+-- soil tiles in the back half. Island model attributes: PlotIndex, OwnerUserId (0 when free).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local UpgradeConfig = require(Shared.Config.UpgradeConfig)
+local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Util.Signal)
+local Build = require(script.Parent.Parent.Util.Build)
+
+export type Plot = {
+	Index: number,
+	Model: Model,
+	Center: CFrame, -- top surface centre, LookVector toward hub
+	Owner: Player?,
+	SoilTiles: { BasePart },
+	Pedestals: { BasePart },
+	Spawn: CFrame,
+	SignLabel: TextLabel,
+	Dome: BasePart,
+}
+
+local PlotService = {
+	PlotAssigned = Signal.new(), -- (player, plot)
+	PlotReleased = Signal.new(), -- (player, plot) fired after the owner is cleared
+	PlayerRescued = Signal.new(), -- (player) fell into the void and was sent home
+}
+
+local RIM_COLORS = {
+	Color3.fromRGB(255, 120, 120),
+	Color3.fromRGB(255, 180, 90),
+	Color3.fromRGB(250, 230, 100),
+	Color3.fromRGB(130, 220, 120),
+	Color3.fromRGB(100, 210, 230),
+	Color3.fromRGB(110, 150, 255),
+	Color3.fromRGB(180, 120, 255),
+	Color3.fromRGB(255, 130, 210),
+}
+
+local plots: { Plot } = {}
+local plotByPlayer: { [Player]: Plot } = {}
+local lastTeleport: { [Player]: number } = {}
+local DataService: any
+local WorldService: any
+local StealService: any
+
+local SOIL_X = { -13.5, -4.5, 4.5, 13.5 }
+local SOIL_Z = { 9, 17.5, 26 }
+local PEDESTAL_Z = { -10, -17.5 }
+
+local function buildIsland(index: number): Plot
+	local angle = (index - 1) / GameConfig.MaxPlotsPerServer * math.pi * 2
+	local position = Vector3.new(math.cos(angle), 0, math.sin(angle)) * GameConfig.IslandRingRadius
+		+ Vector3.new(0, GameConfig.WorldHeight, 0)
+	local hub = WorldService.HubCenter.Position
+	local center = CFrame.lookAt(position, Vector3.new(hub.X, position.Y, hub.Z))
+	local diameter = GameConfig.IslandRadius * 2
+	local rimColor = RIM_COLORS[(index - 1) % #RIM_COLORS + 1]
+
+	local model = Instance.new("Model")
+	model.Name = `Island{index}`
+	model:SetAttribute("PlotIndex", index)
+	model:SetAttribute("OwnerUserId", 0)
+
+	Build.Disc("Ground", center * CFrame.new(0, -2, 0), diameter, 4, Color3.fromRGB(120, 200, 100), Enum.Material.Grass, model)
+	Build.Disc("Rim", center * CFrame.new(0, -2.3, 0), diameter + 2.5, 3.4, rimColor, Enum.Material.SmoothPlastic, model)
+	Build.Underside(center * CFrame.new(0, -4, 0), diameter, model)
+
+	-- Soil tiles (back half)
+	local soilFolder = Instance.new("Folder")
+	soilFolder.Name = "Soil"
+	soilFolder.Parent = model
+	local soilTiles: { BasePart } = {}
+	for row, z in SOIL_Z do
+		for col, x in SOIL_X do
+			local tileIndex = (row - 1) * #SOIL_X + col
+			local tile = Build.Part({
+				Name = `Soil{tileIndex}`,
+				Size = Vector3.new(7.5, 0.6, 7.5),
+				CFrame = center * CFrame.new(x, 0.3, z),
+				Color = Color3.fromRGB(110, 75, 50),
+				Material = Enum.Material.Ground,
+				Parent = soilFolder,
+			})
+			tile:SetAttribute("TileIndex", tileIndex)
+			Build.Prompt(tile, {
+				Name = "SoilPrompt",
+				ActionText = "Plant",
+				ObjectText = "Soil",
+				MaxActivationDistance = 9,
+				Audience = "Owner",
+			})
+			soilTiles[tileIndex] = tile
+		end
+	end
+	assert(#soilTiles == UpgradeConfig.TotalSoil, "soil layout must match UpgradeConfig.TotalSoil")
+
+	-- Pedestals (front half, two rows of 8)
+	local pedestalFolder = Instance.new("Folder")
+	pedestalFolder.Name = "Pedestals"
+	pedestalFolder.Parent = model
+	local pedestals: { BasePart } = {}
+	local perRow = UpgradeConfig.TotalPedestals // #PEDESTAL_Z
+	for row, z in PEDESTAL_Z do
+		for col = 1, perRow do
+			local pedestalIndex = (row - 1) * perRow + col
+			local x = -19.25 + (col - 1) * 5.5
+			local column = Build.Disc(
+				`Pedestal{pedestalIndex}`,
+				center * CFrame.new(x, 1.2, z),
+				3.4,
+				2.4,
+				Color3.fromRGB(235, 230, 220),
+				Enum.Material.Marble,
+				pedestalFolder
+			)
+			column:SetAttribute("PedestalIndex", pedestalIndex)
+			local plate = Build.Disc("Plate", center * CFrame.new(x, 2.6, z), 4.2, 0.4, rimColor, Enum.Material.SmoothPlastic, column)
+			plate.CanQuery = false
+			Build.Prompt(column, {
+				Name = "OwnerPrompt",
+				ActionText = "Place Sprout",
+				ObjectText = "Pedestal",
+				MaxActivationDistance = 8,
+				Audience = "Owner",
+			})
+			Build.Prompt(column, {
+				Name = "StealPrompt",
+				ActionText = "Steal",
+				ObjectText = "Sprout",
+				HoldDuration = 1.2,
+				MaxActivationDistance = 8,
+				KeyCode = Enum.KeyCode.F,
+				Audience = "Others",
+			})
+			pedestals[pedestalIndex] = column
+		end
+	end
+
+	-- Decoration
+	for _, offset in { Vector3.new(-30, 0, 14), Vector3.new(30, 0, 14), Vector3.new(-24, 0, 28), Vector3.new(24, 0, 28) } do
+		Build.Tree(center * CFrame.new(offset), 6 + (index + offset.X) % 3, Color3.fromRGB(95, 175, 95), model)
+	end
+
+	-- Owner sign floating above the middle of the island
+	local signAnchor = Build.Part({
+		Name = "SignAnchor",
+		Size = Vector3.new(1, 1, 1),
+		CFrame = center * CFrame.new(0, 18, 2),
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		Parent = model,
+	})
+	local signLabel = Build.Billboard(signAnchor, "Free Island", Vector3.zero, UDim2.fromScale(13, 2.6), rimColor, 400)
+
+	-- Shield dome (hidden until a shield is up)
+	local dome = Build.Part({
+		Name = "ShieldDome",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * (diameter + 10),
+		CFrame = center,
+		Color = Color3.fromRGB(140, 210, 255),
+		Material = Enum.Material.ForceField,
+		Transparency = 1,
+		CanCollide = false,
+		CanQuery = false,
+		CanTouch = false,
+		CastShadow = false,
+		Parent = model,
+	})
+
+	WorldService:BuildUpdraft(model, center * CFrame.new(0, 0, -(GameConfig.IslandRadius - 6)))
+
+	model.WorldPivot = center
+	model.Parent = (WorldService.WorldFolder :: Folder):FindFirstChild("Islands")
+
+	return {
+		Index = index,
+		Model = model,
+		Center = center,
+		Owner = nil,
+		SoilTiles = soilTiles,
+		Pedestals = pedestals,
+		Spawn = center * CFrame.new(0, 3.5, 2),
+		SignLabel = signLabel,
+		Dome = dome,
+	}
+end
+
+local function teleportCharacter(player: Player, target: CFrame)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if character and root then
+		root.AssemblyLinearVelocity = Vector3.zero
+		character:PivotTo(target)
+	end
+end
+
+local function assign(player: Player)
+	if plotByPlayer[player] then
+		return
+	end
+	local free: Plot? = nil
+	for _, plot in plots do
+		if plot.Owner == nil then
+			free = plot
+			break
+		end
+	end
+	if free == nil then
+		player:Kick("Every island on this server is taken. Please join another server!")
+		return
+	end
+	local plot = free :: Plot
+	plot.Owner = player
+	plotByPlayer[player] = plot
+	plot.Model:SetAttribute("OwnerUserId", player.UserId)
+	plot.SignLabel.Text = `{player.DisplayName}'s Island`
+	player:SetAttribute("PlotIndex", plot.Index)
+	teleportCharacter(player, plot.Spawn)
+	PlotService.PlotAssigned:Fire(player, plot)
+end
+
+local function release(player: Player)
+	local plot = plotByPlayer[player]
+	if plot == nil then
+		return
+	end
+	plotByPlayer[player] = nil
+	plot.Owner = nil
+	plot.Model:SetAttribute("OwnerUserId", 0)
+	plot.SignLabel.Text = "Free Island"
+	plot.Dome.Transparency = 1
+	PlotService.PlotReleased:Fire(player, plot)
+end
+
+-- Public API ------------------------------------------------------------------------------------
+
+function PlotService.GetPlot(_self: any, player: Player): Plot?
+	return plotByPlayer[player]
+end
+
+function PlotService.GetPlots(_self: any): { Plot }
+	return plots
+end
+
+-- The plot whose soil tile / pedestal `part` is, or nil.
+function PlotService.PlotFromPart(_self: any, part: Instance): Plot?
+	for _, plot in plots do
+		if part:IsDescendantOf(plot.Model) then
+			return plot
+		end
+	end
+	return nil
+end
+
+-- True when `position` is standing on (or just above) the plot's island.
+function PlotService.IsOnPlot(_self: any, plot: Plot, position: Vector3): boolean
+	local localPos = plot.Center:PointToObjectSpace(position)
+	local horizontal = Vector2.new(localPos.X, localPos.Z).Magnitude
+	return horizontal <= GameConfig.IslandRadius + 1 and localPos.Y > -6 and localPos.Y < 30
+end
+
+function PlotService.CharacterRoot(_self: any, player: Player): BasePart?
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid == nil or humanoid.Health <= 0 then
+		return nil
+	end
+	return (character :: Model):FindFirstChild("HumanoidRootPart") :: BasePart?
+end
+
+function PlotService.IsNear(self: any, player: Player, part: BasePart, maxDistance: number?): boolean
+	local root = PlotService.CharacterRoot(self, player)
+	return root ~= nil and (root.Position - part.Position).Magnitude <= (maxDistance or GameConfig.InteractDistance)
+end
+
+function PlotService.SendHome(_self: any, player: Player)
+	local plot = plotByPlayer[player]
+	if plot then
+		teleportCharacter(player, plot.Spawn)
+	elseif WorldService.HubSpawn then
+		teleportCharacter(player, (WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0, 3, 0))
+	end
+end
+
+-- Lifecycle -------------------------------------------------------------------------------------
+
+function PlotService.Init(_self: any, services: any)
+	DataService = services.DataService
+	WorldService = services.WorldService
+	StealService = services.StealService
+
+	local islands = Instance.new("Folder")
+	islands.Name = "Islands"
+	islands.Parent = WorldService.WorldFolder
+	for index = 1, GameConfig.MaxPlotsPerServer do
+		plots[index] = buildIsland(index)
+	end
+
+	DataService.ProfileLoaded:Connect(function(player: Player)
+		assign(player)
+	end)
+	-- Runs before the final save, after other services have written runtime state back.
+	Players.PlayerRemoving:Connect(function(player: Player)
+		lastTeleport[player] = nil
+		task.defer(release, player)
+	end)
+end
+
+function PlotService.Start(self: any)
+	local function onCharacter(player: Player, character: Model)
+		-- Spawn on your own island instead of the hub once you have one.
+		local plot = plotByPlayer[player]
+		if plot then
+			character:WaitForChild("HumanoidRootPart", 5)
+			task.wait()
+			teleportCharacter(player, plot.Spawn)
+		end
+	end
+	local function onPlayer(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			onCharacter(player, character)
+		end)
+	end
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+
+	Remotes.OnServerEvent("Teleport", function(player: Player, destination: unknown)
+		if destination ~= "Home" and destination ~= "Hub" then
+			return
+		end
+		if StealService and StealService:IsCarrying(player) then
+			Remotes.FireClient("Notify", player, "You can't teleport while carrying a Sprout!", "Bad")
+			return
+		end
+		local now = os.clock()
+		if now - (lastTeleport[player] or 0) < GameConfig.TeleportCooldownSeconds then
+			return
+		end
+		lastTeleport[player] = now
+		if destination == "Home" then
+			PlotService.SendHome(self, player)
+		elseif WorldService.HubSpawn then
+			teleportCharacter(player, (WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0, 3, 0))
+		end
+		Remotes.FireClient("Effect", player, "Whoosh")
+	end)
+
+	-- Void rescue
+	local voidY = GameConfig.WorldHeight - GameConfig.VoidDepth
+	while true do
+		task.wait(0.4)
+		for _, player in Players:GetPlayers() do
+			local root = PlotService.CharacterRoot(self, player)
+			if root and root.Position.Y < voidY then
+				PlotService.PlayerRescued:Fire(player)
+				PlotService.SendHome(self, player)
+			end
+		end
+	end
+end
+
+return PlotService

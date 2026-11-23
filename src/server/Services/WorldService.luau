@@ -1,0 +1,227 @@
+--!strict
+-- WorldService: builds the central hub (spawn, Seed Stall, Sell Booth, Upgrade Bench, Rebirth Shrine,
+-- leaderboard board and updraft pads) and opens the matching UI panel when a station prompt is used.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local Remotes = require(Shared.Remotes)
+local Build = require(script.Parent.Parent.Util.Build)
+
+local WorldService = {
+	WorldFolder = nil :: Folder?,
+	HubCenter = CFrame.new(0, GameConfig.WorldHeight, 0),
+	HubSpawn = nil :: SpawnLocation?,
+	LeaderboardSurface = nil :: SurfaceGui?,
+	Stations = {} :: { [string]: BasePart },
+}
+
+local STONE = Color3.fromRGB(232, 226, 214)
+local TRIM = Color3.fromRGB(120, 200, 190)
+
+local function buildStall(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	color: Color3,
+	title: string,
+	actionText: string,
+	panel: string
+)
+	local hub = WorldService.HubCenter.Position
+	local base = CFrame.lookAt(position, Vector3.new(hub.X, position.Y, hub.Z))
+	local model = Instance.new("Model")
+	model.Name = name
+
+	local counter = Build.Part({
+		Name = "Counter",
+		Size = Vector3.new(9, 3.4, 3),
+		CFrame = base * CFrame.new(0, 1.7, -1),
+		Color = Color3.fromRGB(170, 120, 80),
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	for _, x in { -4, 4 } do
+		Build.Part({
+			Name = "Post",
+			Size = Vector3.new(0.6, 8, 0.6),
+			CFrame = base * CFrame.new(x, 4, 1),
+			Color = Color3.fromRGB(140, 95, 65),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	-- Striped awning
+	for i = 0, 5 do
+		Build.Part({
+			Name = "Awning",
+			Size = Vector3.new(1.6, 0.4, 5),
+			CFrame = base * CFrame.new(-4 + 0.8 + i * 1.6 - 0.8, 8.2, -0.5) * CFrame.Angles(math.rad(-12), 0, 0),
+			Color = if i % 2 == 0 then color else Color3.new(1, 1, 1),
+			CanCollide = false,
+			Parent = model,
+		})
+	end
+	Build.Billboard(counter, title, Vector3.new(0, 8.5, 0), UDim2.fromScale(10, 2.2), color, 90)
+	local prompt = Build.Prompt(counter, {
+		ActionText = actionText,
+		ObjectText = title,
+		MaxActivationDistance = 12,
+	})
+	prompt.Triggered:Connect(function(player: Player)
+		Remotes.FireClient("OpenPanel", player, panel)
+	end)
+	model.Parent = parent
+	WorldService.Stations[name] = counter
+end
+
+local function buildShrine(parent: Instance, position: Vector3)
+	local model = Instance.new("Model")
+	model.Name = "RebirthShrine"
+	local base = CFrame.new(position)
+	Build.Disc("Plinth", base * CFrame.new(0, 0.75, 0), 8, 1.5, STONE, Enum.Material.Marble, model)
+	Build.Disc("Step", base * CFrame.new(0, 1.75, 0), 5.5, 0.5, TRIM, Enum.Material.Marble, model)
+	local crystal = Build.Part({
+		Name = "Crystal",
+		Size = Vector3.new(2.2, 5, 2.2),
+		CFrame = base * CFrame.new(0, 5, 0) * CFrame.Angles(0, math.rad(45), math.rad(8)),
+		Color = Color3.fromRGB(255, 120, 200),
+		Material = Enum.Material.Neon,
+		Transparency = 0.1,
+		Parent = model,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = crystal.Color
+	light.Range = 14
+	light.Parent = crystal
+	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromScale(10, 2.2), crystal.Color, 90)
+	local prompt = Build.Prompt(crystal, { ActionText = "Rebirth", ObjectText = "Rebirth Shrine", MaxActivationDistance = 12 })
+	prompt.Triggered:Connect(function(player: Player)
+		Remotes.FireClient("OpenPanel", player, "Rebirth")
+	end)
+	model.Parent = parent
+	WorldService.Stations.RebirthShrine = crystal
+end
+
+local function buildLeaderboard(parent: Instance, position: Vector3)
+	local hub = WorldService.HubCenter.Position
+	local base = CFrame.lookAt(position, Vector3.new(hub.X, position.Y, hub.Z + 30))
+	local model = Instance.new("Model")
+	model.Name = "Leaderboard"
+	for _, x in { -6.5, 6.5 } do
+		Build.Part({
+			Name = "Leg",
+			Size = Vector3.new(0.8, 6, 0.8),
+			CFrame = base * CFrame.new(x, 3, 0),
+			Color = Color3.fromRGB(140, 95, 65),
+			Material = Enum.Material.Wood,
+			Parent = model,
+		})
+	end
+	local board = Build.Part({
+		Name = "Board",
+		Size = Vector3.new(14, 11, 0.6),
+		CFrame = base * CFrame.new(0, 10, 0),
+		Color = Color3.fromRGB(45, 60, 80),
+		Parent = model,
+	})
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "LeaderboardGui"
+	surface.Face = Enum.NormalId.Front
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surface.PixelsPerStud = 40
+	surface.LightInfluence = 0
+	surface.Parent = board
+	model.Parent = parent
+	WorldService.LeaderboardSurface = surface
+end
+
+local function buildUpdraft(parent: Instance, cframe: CFrame)
+	local pad = Build.Disc("UpdraftPad", cframe * CFrame.new(0, 0.15, 0), 6, 0.3, Color3.fromRGB(120, 240, 255), Enum.Material.Neon, parent)
+	pad.CanCollide = false
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = pad
+	local wind = Instance.new("ParticleEmitter")
+	wind.Name = "Wind"
+	wind.Rate = 12
+	wind.Lifetime = NumberRange.new(1, 1.4)
+	wind.Speed = NumberRange.new(18, 24)
+	wind.EmissionDirection = Enum.NormalId.Right -- the pad's local +X is world up (rotated cylinder)
+	wind.SpreadAngle = Vector2.new(10, 10)
+	wind.Size = NumberSequence.new(0.5, 0)
+	wind.Color = ColorSequence.new(Color3.fromRGB(200, 250, 255))
+	wind.LightEmission = 0.6
+	wind.Transparency = NumberSequence.new(0.2, 1)
+	wind.Parent = attachment
+	Build.Billboard(pad, "Updraft", Vector3.new(0, 3, 0), UDim2.fromScale(5, 1.2), Color3.fromRGB(180, 245, 255), 60)
+	CollectionService:AddTag(pad, "Updraft")
+	return pad
+end
+
+function WorldService.BuildUpdraft(_self: any, parent: Instance, cframe: CFrame): BasePart
+	return buildUpdraft(parent, cframe)
+end
+
+function WorldService.Init(_self: any)
+	local existing = workspace:FindFirstChild("World")
+	if existing then
+		existing:Destroy()
+	end
+	local world = Instance.new("Folder")
+	world.Name = "World"
+	WorldService.WorldFolder = world
+
+	local hubModel = Instance.new("Model")
+	hubModel.Name = "Hub"
+	local top = WorldService.HubCenter
+	local diameter = GameConfig.HubRadius * 2
+
+	Build.Disc("Platform", top * CFrame.new(0, -2, 0), diameter, 4, STONE, Enum.Material.Marble, hubModel)
+	Build.Disc("Rim", top * CFrame.new(0, -2.2, 0), diameter + 3, 3.6, TRIM, Enum.Material.SmoothPlastic, hubModel)
+	Build.Disc("Plaza", top * CFrame.new(0, 0.05, 0), 18, 0.1, Color3.fromRGB(210, 200, 185), Enum.Material.Cobblestone, hubModel)
+	Build.Underside(top * CFrame.new(0, -4, 0), diameter, hubModel)
+
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "HubSpawn"
+	spawn.Size = Vector3.new(8, 0.4, 8)
+	spawn.CFrame = top * CFrame.new(0, 0.2, 2)
+	spawn.Anchored = true
+	spawn.Neutral = true
+	spawn.Duration = 0
+	spawn.Color = Color3.fromRGB(255, 235, 170)
+	spawn.Material = Enum.Material.Neon
+	spawn.Transparency = 0.4
+	spawn.TopSurface = Enum.SurfaceType.Smooth
+	local decal = spawn:FindFirstChildOfClass("Decal")
+	if decal then
+		decal:Destroy()
+	end
+	spawn.Parent = hubModel
+	WorldService.HubSpawn = spawn
+
+	local h = GameConfig.WorldHeight
+	buildStall(hubModel, "SeedStall", Vector3.new(-15, h, 4), Color3.fromRGB(110, 200, 110), "Seed Stall", "Browse Seeds", "Shop")
+	buildStall(hubModel, "SellBooth", Vector3.new(15, h, 4), Color3.fromRGB(255, 190, 70), "Sell Booth", "Sell Sprouts", "Sell")
+	buildStall(hubModel, "UpgradeBench", Vector3.new(-12, h, 17), Color3.fromRGB(110, 170, 255), "Upgrades", "Upgrade Island", "Upgrades")
+	buildShrine(hubModel, Vector3.new(12, h, 17))
+	buildLeaderboard(hubModel, Vector3.new(0, h, -15))
+
+	-- Decorative trees around the plaza
+	for _, angle in { 70, 110, 250, 290 } do
+		local r = math.rad(angle)
+		Build.Tree(top * CFrame.new(math.cos(r) * 26, 0, math.sin(r) * 26), 7, Color3.fromRGB(110, 190, 100), hubModel)
+	end
+
+	-- One updraft pad pointing at each island
+	for i = 1, GameConfig.MaxPlotsPerServer do
+		local angle = (i - 1) / GameConfig.MaxPlotsPerServer * math.pi * 2
+		local pos = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (GameConfig.HubRadius - 6)
+		buildUpdraft(hubModel, top * CFrame.new(pos))
+	end
+
+	hubModel.Parent = world
+	world.Parent = workspace
+end
+
+return WorldService

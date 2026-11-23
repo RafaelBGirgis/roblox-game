@@ -1,0 +1,71 @@
+--!strict
+-- Pure economy math shared by server (authoritative) and client (display only).
+local Config = script.Parent.Config
+local GameConfig = require(Config.GameConfig)
+local SeedConfig = require(Config.SeedConfig)
+local MutationConfig = require(Config.MutationConfig)
+local UpgradeConfig = require(Config.UpgradeConfig)
+local Types = require(script.Parent.Types)
+
+local Economy = {}
+
+function Economy.MutationMultiplier(mutation: string?): number
+	if mutation == nil then
+		return 1
+	end
+	local def = MutationConfig[mutation]
+	return if def then def.Multiplier else 1
+end
+
+-- Base coins/second of a Sprout before player multipliers.
+function Economy.SproutIncome(record: Types.SproutRecord): number
+	local seed = SeedConfig.ById[record.SeedId]
+	if seed == nil then
+		return 0
+	end
+	return seed.Income * Economy.MutationMultiplier(record.Mutation)
+end
+
+function Economy.SproutSellPrice(record: Types.SproutRecord, multiplier: number): number
+	return math.floor(Economy.SproutIncome(record) * GameConfig.SellSecondsOfIncome * multiplier)
+end
+
+function Economy.RebirthMultiplier(rebirths: number): number
+	return 1 + rebirths * GameConfig.RebirthMultiplierStep
+end
+
+function Economy.RebirthCost(rebirths: number): number
+	return math.floor(GameConfig.RebirthBaseCost * GameConfig.RebirthCostGrowth ^ rebirths)
+end
+
+-- Price of the next level, or nil when maxed.
+function Economy.UpgradeCost(upgradeId: string, currentLevel: number): number?
+	local upgrade = UpgradeConfig.Upgrades[upgradeId]
+	if upgrade == nil then
+		return nil
+	end
+	return upgrade.Costs[currentLevel + 1]
+end
+
+function Economy.GrowSeconds(seedId: string, growthLevel: number): number
+	local seed = SeedConfig.ById[seedId]
+	if seed == nil then
+		return math.huge
+	end
+	return math.max(1, math.floor(seed.GrowSeconds * (1 - growthLevel * UpgradeConfig.GrowthPercentPerLevel)))
+end
+
+function Economy.UnlockedSoil(upgrades: Types.Upgrades): number
+	return math.min(UpgradeConfig.TotalSoil, UpgradeConfig.BaseSoil + upgrades.Soil)
+end
+
+-- Pedestals 1..12 come from upgrades, 13..16 from the Extra Pedestals pass.
+function Economy.IsPedestalUnlocked(index: number, upgrades: Types.Upgrades, hasPedestalPass: boolean): boolean
+	local upgradeable = UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals
+	if index <= upgradeable then
+		return index <= math.min(upgradeable, UpgradeConfig.BasePedestals + upgrades.Pedestals)
+	end
+	return hasPedestalPass and index <= UpgradeConfig.TotalPedestals
+end
+
+return table.freeze(Economy)
