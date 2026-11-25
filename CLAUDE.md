@@ -4,8 +4,15 @@ Roblox game written in Luau, synced with Rojo. Roblox Studio is available throug
 (`Roblox_Studio` tools): sync the scripts into the open place, play-test, read the console and take
 screenshots to verify changes. When Studio isn't available, code must be correct by construction.
 
+## Tooling
+- `selene`, `stylua`, `rojo` and `luau` are installed via Homebrew. Run `selene generate-roblox-std` once
+  (creates the git-ignored `roblox.yml`), then `selene src` and `stylua src tests` before committing.
+- Multiplayer regression tests live in `tests/` (see README); run them after touching stealing, trading,
+  pedestals or data.
+
 ## Layout
-- `src/server/Services/*.luau` → ServerScriptService.Server.Services (ModuleScripts with `Init(services)` / `Start()`)
+- `src/server/Services/*.luau` → ServerScriptService.Server.Services (ModuleScripts with `Init(services)` / `Start()`).
+  Init runs in `Priority` order (lower first, default 100) — declare one if your Init needs another service's Init.
 - `src/client/Controllers/*.luau` → StarterPlayerScripts.Client.Controllers (same pattern)
 - `src/shared/` → ReplicatedStorage.Shared (config, types, remotes, utilities)
 
