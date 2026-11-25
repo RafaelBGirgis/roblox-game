@@ -211,7 +211,13 @@ local function plant(player: Player, tileIndex: number, seedId: string, bySprite
 end
 
 -- Returns the harvested plant record, or nil. bySprite = done by the Orchard Sprite (quieter).
-local function harvest(player: Player, plot: Plot, tileIndex: number, data: Types.ProfileData, bySprite: boolean?): Types.PlantRecord?
+local function harvest(
+	player: Player,
+	plot: Plot,
+	tileIndex: number,
+	data: Types.ProfileData,
+	bySprite: boolean?
+): Types.PlantRecord?
 	local key = tostring(tileIndex)
 	local record = data.Soil[key]
 	if record == nil then

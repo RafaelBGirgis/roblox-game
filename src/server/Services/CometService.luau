@@ -79,7 +79,12 @@ local function grant(player: Player, comet: Model)
 	local data: Types.ProfileData? = DataService:GetData(player)
 	local root = PlotService:CharacterRoot(player)
 	local core = comet:FindFirstChild("Core") :: BasePart?
-	if data == nil or root == nil or core == nil or (root.Position - core.Position).Magnitude > GameConfig.CometGrabRadius then
+	if
+		data == nil
+		or root == nil
+		or core == nil
+		or (root.Position - core.Position).Magnitude > GameConfig.CometGrabRadius
+	then
 		return
 	end
 	local seedId = rollSeed()
@@ -90,7 +95,11 @@ local function grant(player: Player, comet: Model)
 	data.Seeds[seedId] = (data.Seeds[seedId] or 0) + 1
 	DataService:MarkDirty(player)
 	local seed = SeedConfig.ById[seedId]
-	Remotes.FireAllClients("Notify", `{player.DisplayName} grabbed the comet: a {seed.Rarity} {seed.DisplayName} seed!`, "Good")
+	Remotes.FireAllClients(
+		"Notify",
+		`{player.DisplayName} grabbed the comet: a {seed.Rarity} {seed.DisplayName} seed!`,
+		"Good"
+	)
 	Remotes.FireClient("Effect", player, "LevelUp")
 end
 
@@ -163,7 +172,15 @@ local function spawnComet()
 	end
 
 	-- Crater ring + grab prompt
-	Build.Disc("Crater", CFrame.new(landing + Vector3.new(0, 0.1, 0)), 9, 0.2, Color3.fromRGB(70, 60, 80), Enum.Material.Basalt, model)
+	Build.Disc(
+		"Crater",
+		CFrame.new(landing + Vector3.new(0, 0.1, 0)),
+		9,
+		0.2,
+		Color3.fromRGB(70, 60, 80),
+		Enum.Material.Basalt,
+		model
+	)
 	fire.Size = 4
 	local sparkles = Instance.new("Sparkles")
 	sparkles.SparkleColor = COMET_COLOR

@@ -77,7 +77,11 @@ function WeatherController.Start(_self: any)
 		Lifetime = NumberRange.new(4, 6),
 		Speed = NumberRange.new(3, 6),
 		SpreadAngle = Vector2.new(40, 40),
-		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) }),
+		Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.1),
+			NumberSequenceKeypoint.new(0.5, 0.35),
+			NumberSequenceKeypoint.new(1, 0),
+		}),
 		Color = ColorSequence.new(Color3.fromRGB(255, 215, 90)),
 		LightEmission = 1,
 	})

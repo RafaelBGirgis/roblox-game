@@ -8,10 +8,30 @@ export type Mutation = {
 }
 
 local MutationConfig: { [string]: Mutation } = {
-	Rainy = table.freeze({ Id = "Rainy", DisplayName = "Rainy", Multiplier = 1.5, Color = Color3.fromRGB(90, 170, 255) }),
-	Frozen = table.freeze({ Id = "Frozen", DisplayName = "Frozen", Multiplier = 2, Color = Color3.fromRGB(190, 240, 255) }),
-	Golden = table.freeze({ Id = "Golden", DisplayName = "Golden", Multiplier = 5, Color = Color3.fromRGB(255, 205, 60) }),
-	Starlit = table.freeze({ Id = "Starlit", DisplayName = "Starlit", Multiplier = 10, Color = Color3.fromRGB(150, 120, 255) }),
+	Rainy = table.freeze({
+		Id = "Rainy",
+		DisplayName = "Rainy",
+		Multiplier = 1.5,
+		Color = Color3.fromRGB(90, 170, 255),
+	}),
+	Frozen = table.freeze({
+		Id = "Frozen",
+		DisplayName = "Frozen",
+		Multiplier = 2,
+		Color = Color3.fromRGB(190, 240, 255),
+	}),
+	Golden = table.freeze({
+		Id = "Golden",
+		DisplayName = "Golden",
+		Multiplier = 5,
+		Color = Color3.fromRGB(255, 205, 60),
+	}),
+	Starlit = table.freeze({
+		Id = "Starlit",
+		DisplayName = "Starlit",
+		Multiplier = 10,
+		Color = Color3.fromRGB(150, 120, 255),
+	}),
 }
 
 return table.freeze(MutationConfig)

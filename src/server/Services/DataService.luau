@@ -194,7 +194,9 @@ local function onPlayerAdded(player: Player)
 	loading[player] = nil
 	if data == nil then
 		if player.Parent then
-			player:Kick("Sky Orchard couldn't load your save (it may still be open on another server). Please rejoin in a minute.")
+			player:Kick(
+				"Sky Orchard couldn't load your save (it may still be open on another server). Please rejoin in a minute."
+			)
 		end
 		return
 	end

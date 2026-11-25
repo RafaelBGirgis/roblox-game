@@ -41,7 +41,8 @@ end
 task.wait(5)
 
 local players = Players:GetPlayers()
-local seeds = { "Puffbud", "Cloudberry", "Thunderleaf", "Sunpetal", "AuroraBloom", "CometCore", "Frostfern", "Moonmelon" }
+local seeds =
+	{ "Puffbud", "Cloudberry", "Thunderleaf", "Sunpetal", "AuroraBloom", "CometCore", "Frostfern", "Moonmelon" }
 local mutations = { nil, "Rainy", "Frozen", "Golden", "Starlit" } :: { string? }
 local now = os.time()
 for p, player in players do
@@ -97,8 +98,18 @@ end
 
 local summary = table.concat({
 	`players={#players}`,
-	string.format("heartbeat avg=%.1fms p95=%.1fms max=%.1fms (fps~%.0f)", sum / #frameTimes * 1000, percentile(frameTimes, 0.95) * 1000, frameTimes[#frameTimes] * 1000, #frameTimes / 30),
-	string.format("server send avg=%.1f KB/s total (%.1f per player)", sendSum / #sendSamples, sendSum / #sendSamples / math.max(1, #players)),
+	string.format(
+		"heartbeat avg=%.1fms p95=%.1fms max=%.1fms (fps~%.0f)",
+		sum / #frameTimes * 1000,
+		percentile(frameTimes, 0.95) * 1000,
+		frameTimes[#frameTimes] * 1000,
+		#frameTimes / 30
+	),
+	string.format(
+		"server send avg=%.1f KB/s total (%.1f per player)",
+		sendSum / #sendSamples,
+		sendSum / #sendSamples / math.max(1, #players)
+	),
 	string.format("memory=%.0f MB parts=%d", Stats:GetTotalMemoryUsageMb(), parts),
 }, "\n")
 print("[LoadTest]\n" .. summary)

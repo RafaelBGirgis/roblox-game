@@ -135,7 +135,10 @@ local function step(dt: number)
 	if not gliding then
 		if state == Enum.HumanoidStateType.Freefall and velocity.Y < -4 then
 			fallTime += dt
-			if fallTime >= GameConfig.GlideDeployDelay and groundDistance(currentRoot.Position, GameConfig.GlideGroundClearance) == nil then
+			if
+				fallTime >= GameConfig.GlideDeployDelay
+				and groundDistance(currentRoot.Position, GameConfig.GlideGroundClearance) == nil
+			then
 				local flat = Vector3.new(velocity.X, 0, velocity.Z)
 				if flat.Magnitude > 1 then
 					glideDirection = flat.Unit

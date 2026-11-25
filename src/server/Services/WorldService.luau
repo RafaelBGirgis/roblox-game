@@ -96,7 +96,8 @@ local function buildShrine(parent: Instance, position: Vector3)
 	light.Range = 14
 	light.Parent = crystal
 	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromOffset(220, 48), crystal.Color, 120)
-	local prompt = Build.Prompt(crystal, { ActionText = "Rebirth", ObjectText = "Rebirth Shrine", MaxActivationDistance = 12 })
+	local prompt =
+		Build.Prompt(crystal, { ActionText = "Rebirth", ObjectText = "Rebirth Shrine", MaxActivationDistance = 12 })
 	prompt.Triggered:Connect(function(player: Player)
 		Remotes.FireClient("OpenPanel", player, "Rebirth")
 	end)
@@ -138,7 +139,15 @@ local function buildLeaderboard(parent: Instance, position: Vector3)
 end
 
 local function buildUpdraft(parent: Instance, cframe: CFrame)
-	local pad = Build.Disc("UpdraftPad", cframe * CFrame.new(0, 0.15, 0), 6, 0.3, Color3.fromRGB(120, 240, 255), Enum.Material.Neon, parent)
+	local pad = Build.Disc(
+		"UpdraftPad",
+		cframe * CFrame.new(0, 0.15, 0),
+		6,
+		0.3,
+		Color3.fromRGB(120, 240, 255),
+		Enum.Material.Neon,
+		parent
+	)
 	pad.CanCollide = false
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = pad
@@ -179,7 +188,15 @@ function WorldService.Init(_self: any)
 
 	Build.Disc("Platform", top * CFrame.new(0, -2, 0), diameter, 4, STONE, Enum.Material.Marble, hubModel)
 	Build.Disc("Rim", top * CFrame.new(0, -2.2, 0), diameter + 3, 3.6, TRIM, Enum.Material.SmoothPlastic, hubModel)
-	Build.Disc("Plaza", top * CFrame.new(0, 0.05, 0), 18, 0.1, Color3.fromRGB(210, 200, 185), Enum.Material.Cobblestone, hubModel)
+	Build.Disc(
+		"Plaza",
+		top * CFrame.new(0, 0.05, 0),
+		18,
+		0.1,
+		Color3.fromRGB(210, 200, 185),
+		Enum.Material.Cobblestone,
+		hubModel
+	)
 	Build.Underside(top * CFrame.new(0, -4, 0), diameter, hubModel)
 
 	local spawn = Instance.new("SpawnLocation")
@@ -201,9 +218,33 @@ function WorldService.Init(_self: any)
 	WorldService.HubSpawn = spawn
 
 	local h = GameConfig.WorldHeight
-	buildStall(hubModel, "SeedStall", Vector3.new(-15, h, 4), Color3.fromRGB(110, 200, 110), "Seed Stall", "Browse Seeds", "Shop")
-	buildStall(hubModel, "SellBooth", Vector3.new(15, h, 4), Color3.fromRGB(255, 190, 70), "Sell Booth", "Sell Sprouts", "Sell")
-	buildStall(hubModel, "UpgradeBench", Vector3.new(-12, h, 17), Color3.fromRGB(110, 170, 255), "Upgrades", "Upgrade Island", "Upgrades")
+	buildStall(
+		hubModel,
+		"SeedStall",
+		Vector3.new(-15, h, 4),
+		Color3.fromRGB(110, 200, 110),
+		"Seed Stall",
+		"Browse Seeds",
+		"Shop"
+	)
+	buildStall(
+		hubModel,
+		"SellBooth",
+		Vector3.new(15, h, 4),
+		Color3.fromRGB(255, 190, 70),
+		"Sell Booth",
+		"Sell Sprouts",
+		"Sell"
+	)
+	buildStall(
+		hubModel,
+		"UpgradeBench",
+		Vector3.new(-12, h, 17),
+		Color3.fromRGB(110, 170, 255),
+		"Upgrades",
+		"Upgrade Island",
+		"Upgrades"
+	)
 	buildShrine(hubModel, Vector3.new(12, h, 17))
 	buildLeaderboard(hubModel, Vector3.new(0, h, -15))
 

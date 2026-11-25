@@ -112,7 +112,9 @@ function WeatherService.Start(_self: any)
 			workspace:SetAttribute("IsNight", isNight)
 			Remotes.FireAllClients(
 				"Notify",
-				if isNight then "Night falls - growing Sprouts may turn Starlit (x10)!" else "The sun rises over the orchard.",
+				if isNight
+					then "Night falls - growing Sprouts may turn Starlit (x10)!"
+					else "The sun rises over the orchard.",
 				"Info"
 			)
 		end

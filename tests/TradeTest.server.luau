@@ -172,9 +172,12 @@ check("missing item = no partial transfer", has(b, "a2") and not has(a, "a2"))
 -- 5. Walking apart cancels
 local far = PlotService:GetPlot(b).Spawn
 b.Character:PivotTo(far)
-check("walking apart cancels the trade", waitFor(function()
-	return not TradeService:IsTrading(a) and not TradeService:IsTrading(b)
-end, 3))
+check(
+	"walking apart cancels the trade",
+	waitFor(function()
+		return not TradeService:IsTrading(a) and not TradeService:IsTrading(b)
+	end, 3)
+)
 
 local summary = table.concat(results, "\n")
 print("[TradeTest] done\n" .. summary)

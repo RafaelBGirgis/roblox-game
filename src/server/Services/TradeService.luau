@@ -123,7 +123,10 @@ local function execute(session: Session): boolean
 	if #fromA == 0 and #fromB == 0 then
 		return false
 	end
-	if #dataA.Inventory - #fromA + #fromB > GameConfig.MaxInventory or #dataB.Inventory - #fromB + #fromA > GameConfig.MaxInventory then
+	if
+		#dataA.Inventory - #fromA + #fromB > GameConfig.MaxInventory
+		or #dataB.Inventory - #fromB + #fromA > GameConfig.MaxInventory
+	then
 		return false
 	end
 	-- No yields from here until both inventories are updated.
@@ -174,7 +177,12 @@ local function startCountdown(session: Session)
 			resetAccepts(session)
 			push(session)
 			for _, side in { session.A, session.B } do
-				Remotes.FireClient("Notify", side.Player, "Trade couldn't complete - check the offers and accept again.", "Bad")
+				Remotes.FireClient(
+					"Notify",
+					side.Player,
+					"Trade couldn't complete - check the offers and accept again.",
+					"Bad"
+				)
 			end
 		end
 	end)

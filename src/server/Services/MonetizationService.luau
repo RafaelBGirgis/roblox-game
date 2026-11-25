@@ -139,18 +139,25 @@ function MonetizationService.Start(_self: any)
 		checked[player] = nil
 	end)
 
-	MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, purchased: boolean)
-		local key = passKeyForId(passId)
-		if not purchased or key == nil then
-			return
+	MarketplaceService.PromptGamePassPurchaseFinished:Connect(
+		function(player: Player, passId: number, purchased: boolean)
+			local key = passKeyForId(passId)
+			if not purchased or key == nil then
+				return
+			end
+			owned[player] = owned[player] or {}
+			owned[player][key] = true
+			PedestalService:RefreshPlayer(player)
+			DataService:MarkDirty(player)
+			Remotes.FireClient(
+				"Notify",
+				player,
+				`Thanks for buying {MonetizationConfig.GamePasses[key].DisplayName}!`,
+				"Good"
+			)
+			Remotes.FireClient("Effect", player, "LevelUp")
 		end
-		owned[player] = owned[player] or {}
-		owned[player][key] = true
-		PedestalService:RefreshPlayer(player)
-		DataService:MarkDirty(player)
-		Remotes.FireClient("Notify", player, `Thanks for buying {MonetizationConfig.GamePasses[key].DisplayName}!`, "Good")
-		Remotes.FireClient("Effect", player, "LevelUp")
-	end)
+	)
 
 	MarketplaceService.ProcessReceipt = processReceipt
 end

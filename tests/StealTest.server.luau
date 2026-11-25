@@ -97,7 +97,9 @@ check("victim earns from placed Sprouts", PedestalService:IncomePerSecond(victim
 
 local function attemptSteal(pedestalIndex: number): boolean
 	local column: BasePart = victimPlot.Pedestals[pedestalIndex]
-	thief.Character:PivotTo(CFrame.lookAt(column.Position + victimPlot.Center.LookVector * 4 + Vector3.new(0, 2, 0), column.Position))
+	thief.Character:PivotTo(
+		CFrame.lookAt(column.Position + victimPlot.Center.LookVector * 4 + Vector3.new(0, 2, 0), column.Position)
+	)
 	task.wait(0.6)
 	ReplicatedStorage:SetAttribute("StealTestCmd", `{thief.UserId}|{victimPlot.Index}|{pedestalIndex}|{os.clock()}`)
 	return waitFor(function()
@@ -138,7 +140,10 @@ if carrying then
 end
 check("delivery moves the Sprout to the thief's bag", inventoryHas(thief, "Cloudberry"))
 check("delivery removes it from the victim", victimData.Pedestals["1"] == nil)
-check("thief speed restored", (thief.Character :: Model):FindFirstChildOfClass("Humanoid").WalkSpeed == GameConfig.NormalWalkSpeed)
+check(
+	"thief speed restored",
+	(thief.Character :: Model):FindFirstChildOfClass("Humanoid").WalkSpeed == GameConfig.NormalWalkSpeed
+)
 
 -- 2. Tagged by another player → Sprout flies home
 task.wait(GameConfig.StealCooldownSeconds + 0.5)
@@ -162,7 +167,10 @@ if carrying then
 	thief.Character:PivotTo(thiefPlot.Spawn)
 	task.wait(1)
 end
-check("teleporting home drops instead of delivering", victimData.Pedestals["3"] ~= nil and not inventoryHas(thief, "Mossling"))
+check(
+	"teleporting home drops instead of delivering",
+	victimData.Pedestals["3"] ~= nil and not inventoryHas(thief, "Mossling")
+)
 
 -- 4. Shield blocks stealing
 task.wait(GameConfig.StealCooldownSeconds + 0.5)

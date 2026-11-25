@@ -13,7 +13,14 @@ local SproutModel = {}
 local GOLD = Color3.fromRGB(255, 200, 60)
 local STARLIT = Color3.fromRGB(70, 50, 150)
 
-local function newPart(model: Model, name: string, shape: Enum.PartType, size: Vector3, cframe: CFrame, color: Color3): Part
+local function newPart(
+	model: Model,
+	name: string,
+	shape: Enum.PartType,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3
+): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Shape = shape
@@ -96,8 +103,22 @@ local function buildBody(model: Model, shape: string, color: Color3, accent: Col
 			CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90)),
 			color
 		)
-		newPart(model, "Cap", Enum.PartType.Ball, Vector3.one * radius * 2, CFrame.new(center + Vector3.new(0, 1.3, 0)), color)
-		newPart(model, "Base", Enum.PartType.Ball, Vector3.one * radius * 2, CFrame.new(center - Vector3.new(0, 1.0, 0)), color)
+		newPart(
+			model,
+			"Cap",
+			Enum.PartType.Ball,
+			Vector3.one * radius * 2,
+			CFrame.new(center + Vector3.new(0, 1.3, 0)),
+			color
+		)
+		newPart(
+			model,
+			"Base",
+			Enum.PartType.Ball,
+			Vector3.one * radius * 2,
+			CFrame.new(center - Vector3.new(0, 1.0, 0)),
+			color
+		)
 		addLeaf(model, center + Vector3.new(0, 2.2, 0), accent, 1.6)
 		return body, center + Vector3.new(0, 0.6, 0), radius
 	end
@@ -122,7 +143,14 @@ local function buildBody(model: Model, shape: string, color: Color3, accent: Col
 			local pos = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius * 1.05
 			newPart(model, "Petal", Enum.PartType.Ball, Vector3.one * radius * 0.9, CFrame.new(pos), accent)
 		end
-		newPart(model, "Crown", Enum.PartType.Ball, Vector3.one * 0.6, CFrame.new(center + Vector3.new(0, radius + 0.3, 0)), accent)
+		newPart(
+			model,
+			"Crown",
+			Enum.PartType.Ball,
+			Vector3.one * 0.6,
+			CFrame.new(center + Vector3.new(0, radius + 0.3, 0)),
+			accent
+		)
 	elseif shape == "Melon" then
 		for i = 0, 2 do
 			local ring = newPart(
@@ -203,7 +231,9 @@ function SproutModel.Build(seedId: string, mutation: string?): Model
 				"Droplet",
 				Enum.PartType.Ball,
 				Vector3.one * 0.45,
-				CFrame.new(center + Vector3.new(math.cos(angle) * radius * 0.8, radius * 1.15, math.sin(angle) * radius * 0.8)),
+				CFrame.new(
+					center + Vector3.new(math.cos(angle) * radius * 0.8, radius * 1.15, math.sin(angle) * radius * 0.8)
+				),
 				MutationConfig.Rainy.Color
 			)
 			drop.Material = Enum.Material.Glass

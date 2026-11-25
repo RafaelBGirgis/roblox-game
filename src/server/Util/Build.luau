@@ -41,7 +41,15 @@ function Build.Part(props: PartProps): Part
 end
 
 -- A vertical cylinder (Roblox cylinders point along X, so rotate onto Y). `center` is the middle of the cylinder.
-function Build.Disc(name: string, center: CFrame, diameter: number, height: number, color: Color3, material: Enum.Material, parent: Instance): Part
+function Build.Disc(
+	name: string,
+	center: CFrame,
+	diameter: number,
+	height: number,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance
+): Part
 	return Build.Part({
 		Name = name,
 		Shape = Enum.PartType.Cylinder,
@@ -114,7 +122,15 @@ end
 function Build.Tree(base: CFrame, height: number, leafColor: Color3, parent: Instance)
 	local model = Instance.new("Model")
 	model.Name = "Tree"
-	Build.Disc("Trunk", base * CFrame.new(0, height / 2, 0), 1.6, height, Color3.fromRGB(120, 85, 60), Enum.Material.Wood, model)
+	Build.Disc(
+		"Trunk",
+		base * CFrame.new(0, height / 2, 0),
+		1.6,
+		height,
+		Color3.fromRGB(120, 85, 60),
+		Enum.Material.Wood,
+		model
+	)
 	for i, offset in { Vector3.new(0, 0, 0), Vector3.new(1.8, -1, 0.8), Vector3.new(-1.6, -0.6, -1) } do
 		Build.Part({
 			Name = "Leaves",

@@ -54,7 +54,12 @@ function ShieldService.Activate(_self: any, player: Player, ignoreCooldown: bool
 			return false
 		end
 		if (readyAt[player.UserId] or 0) > t then
-			Remotes.FireClient("Notify", player, `Shield recharging - ready in {Format.Time(readyAt[player.UserId] - t)}.`, "Bad")
+			Remotes.FireClient(
+				"Notify",
+				player,
+				`Shield recharging - ready in {Format.Time(readyAt[player.UserId] - t)}.`,
+				"Bad"
+			)
 			return false
 		end
 	end

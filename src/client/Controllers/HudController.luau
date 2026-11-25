@@ -7,7 +7,6 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local WeatherConfig = require(Shared.Config.WeatherConfig)
@@ -24,7 +23,6 @@ local HudController = {}
 
 local StateController: any
 local PanelController: any
-local SoundController: any
 
 local gui: ScreenGui? = nil
 local scale: UIScale
@@ -118,7 +116,8 @@ function HudController.Toast(_self: any, message: string, kind: string?)
 	end
 	task.delay(4.5, function()
 		if toast.Parent then
-			local tween = TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 })
+			local tween =
+				TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 })
 			tween:Play()
 			tween.Completed:Wait()
 			toast:Destroy()
@@ -203,7 +202,14 @@ local function buildHud(self: any)
 		AnchorPoint = Vector2.new(0, 0.5),
 		Parent = pill,
 	}, { UI.Corner(23), UI.Stroke(Color3.fromRGB(180, 130, 20), 3) })
-	coinsLabel = UI.Label({ Text = "0", Size = UDim2.new(1, -70, 0, 38), Position = UDim2.fromOffset(64, 4), Color = Theme.Gold, Align = Enum.TextXAlignment.Left, Parent = pill })
+	coinsLabel = UI.Label({
+		Text = "0",
+		Size = UDim2.new(1, -70, 0, 38),
+		Position = UDim2.fromOffset(64, 4),
+		Color = Theme.Gold,
+		Align = Enum.TextXAlignment.Left,
+		Parent = pill,
+	})
 	incomeLabel = UI.Label({
 		Text = "+0/s",
 		Size = UDim2.new(1, -70, 0, 20),
@@ -262,14 +268,16 @@ local function buildHud(self: any)
 			})
 			else UI.new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
-	for i, entry in {
-		{ "Bag", "Bag", Theme.Accent },
-		{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
-		{ "Upgrades", "Upgrades", Theme.Blue },
-		{ "Rebirth", "Rebirth", Color3.fromRGB(220, 100, 190) },
-		{ "Store", "Store", Theme.Gold },
-		{ "Settings", "Settings", Theme.Disabled },
-	} do
+	for i, entry in
+		{
+			{ "Bag", "Bag", Theme.Accent },
+			{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
+			{ "Upgrades", "Upgrades", Theme.Blue },
+			{ "Rebirth", "Rebirth", Color3.fromRGB(220, 100, 190) },
+			{ "Store", "Store", Theme.Gold },
+			{ "Settings", "Settings", Theme.Disabled },
+		}
+	do
 		UI.Button({
 			Name = entry[1],
 			Text = entry[1],
@@ -370,7 +378,6 @@ end
 function HudController.Init(_self: any, controllers: any)
 	StateController = controllers.StateController
 	PanelController = controllers.PanelController
-	SoundController = controllers.SoundController
 end
 
 function HudController.Start(self: any)

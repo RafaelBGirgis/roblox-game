@@ -39,7 +39,13 @@ local function textFor(quest: QuestConfig.Quest, data: Types.ProfileData): strin
 end
 
 -- Picks `count` quest ids not in `exclude`, deterministically for this player + day.
-local function pick(userId: number, day: number, salt: number, exclude: { [string]: boolean }, count: number): { string }
+local function pick(
+	userId: number,
+	day: number,
+	salt: number,
+	exclude: { [string]: boolean },
+	count: number
+): { string }
 	local rng = Random.new(day * 7919 + userId * 31 + salt)
 	local candidates = {}
 	for _, quest in QuestConfig.Pool do
@@ -84,7 +90,12 @@ function QuestService.Add(_self: any, player: Player, stat: string, amount: numb
 				local after = math.min(goal, before + amount)
 				quests.Progress[id] = after
 				if after >= goal then
-					Remotes.FireClient("Notify", player, `Quest complete: {textFor(quest, data)}! Claim it in Daily.`, "Good")
+					Remotes.FireClient(
+						"Notify",
+						player,
+						`Quest complete: {textFor(quest, data)}! Claim it in Daily.`,
+						"Good"
+					)
 					Remotes.FireClient("Effect", player, "LevelUp")
 					changed = true
 				elseif stat ~= "Earn" or math.floor(after * 10 / goal) ~= math.floor(before * 10 / goal) then

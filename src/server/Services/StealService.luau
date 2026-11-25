@@ -184,9 +184,19 @@ local function tryStart(thief: Player, plot: Plot, index: number)
 	carry.Visual = attachVisual(thief, record)
 	setCarryState(thief, carry)
 	DataService:MarkDirty(thief)
-	Remotes.FireClient("Notify", thief, `Got a {sproutName(record)}! Glide it back to your island - don't get tagged!`, "Good")
+	Remotes.FireClient(
+		"Notify",
+		thief,
+		`Got a {sproutName(record)}! Glide it back to your island - don't get tagged!`,
+		"Good"
+	)
 	Remotes.FireClient("Effect", thief, "Pop")
-	Remotes.FireClient("Notify", owner :: Player, `{thief.DisplayName} is stealing your {sproutName(record)}! Tag them!`, "Bad")
+	Remotes.FireClient(
+		"Notify",
+		owner :: Player,
+		`{thief.DisplayName} is stealing your {sproutName(record)}! Tag them!`,
+		"Bad"
+	)
 	Remotes.FireClient("Effect", owner :: Player, "Alarm")
 end
 
@@ -233,7 +243,7 @@ function StealService.Init(self: any, services: any)
 	end)
 end
 
-function StealService.Start(self: any)
+function StealService.Start(_self: any)
 	for _, plot in PlotService:GetPlots() do
 		for index, column in plot.Pedestals do
 			local prompt = column:FindFirstChild("StealPrompt") :: ProximityPrompt

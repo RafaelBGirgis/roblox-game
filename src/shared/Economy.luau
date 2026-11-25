@@ -104,7 +104,8 @@ function Economy.SeasonEndsAt(seedId: string, unixTime: number): number?
 	local season = seed.Season
 	local now = DateTime.fromUnixTimestamp(unixTime):ToUniversalTime()
 	local year = now.Year
-	if monthDay(season.FromMonth, season.FromDay) > monthDay(season.ToMonth, season.ToDay)
+	if
+		monthDay(season.FromMonth, season.FromDay) > monthDay(season.ToMonth, season.ToDay)
 		and monthDay(now.Month, now.Day) >= monthDay(season.FromMonth, season.FromDay)
 	then
 		year += 1 -- window wraps into next year

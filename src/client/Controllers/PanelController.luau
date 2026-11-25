@@ -92,7 +92,8 @@ local function groupInventory(inventory: { Types.SproutRecord }): { Group }
 		local key = record.SeedId .. "|" .. (record.Mutation or "")
 		local group = groups[key]
 		if group == nil then
-			group = { SeedId = record.SeedId, Mutation = record.Mutation, Ids = {}, Income = Economy.SproutIncome(record) }
+			group =
+				{ SeedId = record.SeedId, Mutation = record.Mutation, Ids = {}, Income = Economy.SproutIncome(record) }
 			groups[key] = group
 			table.insert(ordered, group)
 		end
@@ -107,7 +108,7 @@ end
 local function footerButton(ctx: BuildContext, text: string, color: Color3?, enabled: boolean?, onClick: () -> ())
 	UI.Button({
 		Text = text,
-		Size = UDim2.new(1, 0, 1, 0),
+		Size = UDim2.fromScale(1, 1),
 		Color = color,
 		Enabled = enabled,
 		OnClick = onClick,
@@ -148,7 +149,9 @@ panels.Shop = {
 				else ""
 			UI.Row({
 				Title = `{seed.DisplayName}  ({seed.Rarity})` .. (if seasonEnd then "  ★" else ""),
-				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s • {left} left • own {owned}{limited}`,
+				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(
+					seed.Income
+				)}/s • {left} left • own {owned}{limited}`,
 				SwatchColor = RarityConfig[seed.Rarity].Color,
 				ButtonText = if left > 0 then Format.Number(seed.Price) else "Sold out",
 				ButtonColor = if affordable then Theme.Good else Theme.Bad,
@@ -161,9 +164,15 @@ panels.Shop = {
 			})
 		end
 		local restock = MonetizationConfig.Products.SeedRestock
-		footerButton(ctx, if restock.Id ~= 0 then `Restock now ({restock.PriceLabel})` else "Restock now (coming soon)", Theme.Gold, restock.Id ~= 0, function()
-			MarketplaceService:PromptProductPurchase(player, restock.Id)
-		end)
+		footerButton(
+			ctx,
+			if restock.Id ~= 0 then `Restock now ({restock.PriceLabel})` else "Restock now (coming soon)",
+			Theme.Gold,
+			restock.Id ~= 0,
+			function()
+				MarketplaceService:PromptProductPurchase(player, restock.Id)
+			end
+		)
 	end,
 }
 
@@ -244,7 +253,9 @@ panels.Plant = {
 				local seed = SeedConfig.ById[seedId]
 				UI.Row({
 					Title = `{seed.DisplayName}  x{count}`,
-					Subtitle = `Grows in {Format.Time(Economy.GrowSeconds(seedId, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s`,
+					Subtitle = `Grows in {Format.Time(Economy.GrowSeconds(seedId, ctx.State.Upgrades.Growth))} • +{Format.Number(
+						seed.Income
+					)}/s`,
 					SwatchColor = RarityConfig[seed.Rarity].Color,
 					ButtonText = "Plant",
 					ButtonColor = Theme.Good,
@@ -299,7 +310,10 @@ panels.Upgrades = {
 			local cost = Economy.UpgradeCost(upgradeId, level)
 			local detail = if upgradeId == "Soil"
 				then `{Economy.UnlockedSoil(ctx.State.Upgrades)}/{UpgradeConfig.TotalSoil} soil tiles`
-				elseif upgradeId == "Pedestals" then `{math.min(UpgradeConfig.BasePedestals + level, UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals)} pedestals`
+				elseif upgradeId == "Pedestals" then `{math.min(
+					UpgradeConfig.BasePedestals + level,
+					UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals
+				)} pedestals`
 				elseif upgradeId == "Sprite" then (if level >= 1 then "working on your island" else "not hired yet")
 				else `{math.floor(level * UpgradeConfig.GrowthPercentPerLevel * 100)}% faster`
 			UI.Row({
@@ -338,7 +352,8 @@ panels.Daily = {
 		local state = ctx.State :: any
 		local nextIndex = state.DailyRewardIndex or 1
 		local rebirthMultiplier = Economy.RebirthMultiplier(state.Rebirths)
-		ctx.Header.Text = `Quests and login rewards reset in {Format.Time(state.NextDailyAt - workspace:GetServerTimeNow())}`
+		ctx.Header.Text =
+			`Quests and login rewards reset in {Format.Time(state.NextDailyAt - workspace:GetServerTimeNow())}`
 
 		local function section(text: string, order: number)
 			UI.Label({
@@ -356,7 +371,9 @@ panels.Daily = {
 			local done = quest.Progress >= quest.Goal
 			UI.Row({
 				Title = quest.Text,
-				Subtitle = `{Format.Number(math.floor(quest.Progress))}/{Format.Number(quest.Goal)} • reward {Format.Number(quest.Reward)} coins`,
+				Subtitle = `{Format.Number(math.floor(quest.Progress))}/{Format.Number(quest.Goal)} • reward {Format.Number(
+					quest.Reward
+				)} coins`,
 				SwatchColor = if quest.Claimed then Theme.Disabled elseif done then Theme.Good else Theme.Blue,
 				ButtonText = if quest.Claimed then "Done" elseif done then "Claim" else "...",
 				ButtonColor = Theme.Good,
@@ -394,8 +411,10 @@ panels.Daily = {
 
 		local rerolls = state.QuestRerollsLeft or 0
 		UI.Button({
-			Text = if rerolls > 0 then "Reroll unfinished quests (1 free today)" else "Reroll used - new quests tomorrow",
-			Size = UDim2.new(1, 0, 1, 0),
+			Text = if rerolls > 0
+				then "Reroll unfinished quests (1 free today)"
+				else "Reroll used - new quests tomorrow",
+			Size = UDim2.fromScale(1, 1),
 			Color = Theme.Blue,
 			Enabled = rerolls > 0,
 			OnClick = function()
@@ -463,16 +482,22 @@ panels.Rebirth = {
 			then `Need {Format.Number(cost)} coins`
 			elseif confirmRebirth then "Tap again to confirm!"
 			else `Rebirth for {Format.Number(cost)}`
-		footerButton(ctx, text, if confirmRebirth then Theme.Bad else Color3.fromRGB(220, 100, 190), affordable, function()
-			if confirmRebirth then
-				confirmRebirth = false
-				Remotes.FireServer("Rebirth")
-				ctx.Close()
-			else
-				confirmRebirth = true
-				PanelController.Refresh(nil)
+		footerButton(
+			ctx,
+			text,
+			if confirmRebirth then Theme.Bad else Color3.fromRGB(220, 100, 190),
+			affordable,
+			function()
+				if confirmRebirth then
+					confirmRebirth = false
+					Remotes.FireServer("Rebirth")
+					ctx.Close()
+				else
+					confirmRebirth = true
+					PanelController.Refresh(nil)
+				end
 			end
-		end)
+		)
 	end,
 }
 
@@ -605,7 +630,10 @@ function PanelController.Refresh(_self: any)
 	footer.Visible = #footer:GetChildren() > 0
 	list.Size = if footer.Visible then UDim2.new(1, -24, 1, -(110 + FOOTER_HEIGHT)) else UDim2.new(1, -24, 1, -104)
 	list.CanvasPosition = scroll
-	if UserInputService.GamepadEnabled and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(root)) then
+	if
+		UserInputService.GamepadEnabled
+		and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(root))
+	then
 		for _, descendant in root:GetDescendants() do
 			if descendant:IsA("GuiButton") and descendant.Selectable and descendant.Name ~= "Close" then
 				GuiService.SelectedObject = descendant
@@ -659,7 +687,14 @@ function PanelController.Init(self: any, controllers: any)
 		Parent = gui,
 	}, { UI.Corner(18), UI.Stroke(Color3.new(0, 0, 0), 3) })
 
-	titleLabel = UI.Label({ Name = "Title", Text = "", Size = UDim2.new(1, -140, 0, 46), Position = UDim2.fromOffset(20, 12), Align = Enum.TextXAlignment.Left, Parent = root })
+	titleLabel = UI.Label({
+		Name = "Title",
+		Text = "",
+		Size = UDim2.new(1, -140, 0, 46),
+		Position = UDim2.fromOffset(20, 12),
+		Align = Enum.TextXAlignment.Left,
+		Parent = root,
+	})
 	headerLabel = UI.Label({
 		Name = "Header",
 		Text = "",

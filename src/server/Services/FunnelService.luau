@@ -32,14 +32,31 @@ function FunnelService.Step(_self: any, player: Player, stepKey: string)
 end
 
 -- flow: "Source" | "Sink"; transactionType: an Enum.AnalyticsEconomyTransactionType name.
-function FunnelService.Economy(_self: any, player: Player, flow: string, amount: number, transactionType: string, sku: string)
+function FunnelService.Economy(
+	_self: any,
+	player: Player,
+	flow: string,
+	amount: number,
+	transactionType: string,
+	sku: string
+)
 	local data = DataService:GetData(player)
 	if data == nil then
 		return
 	end
-	local flowType = if flow == "Source" then Enum.AnalyticsEconomyFlowType.Source else Enum.AnalyticsEconomyFlowType.Sink
+	local flowType = if flow == "Source"
+		then Enum.AnalyticsEconomyFlowType.Source
+		else Enum.AnalyticsEconomyFlowType.Sink
 	pcall(function()
-		AnalyticsService:LogEconomyEvent(player, flowType, "Coins", amount, math.floor(data.Coins), transactionType, sku)
+		AnalyticsService:LogEconomyEvent(
+			player,
+			flowType,
+			"Coins",
+			amount,
+			math.floor(data.Coins),
+			transactionType,
+			sku
+		)
 	end)
 end
 

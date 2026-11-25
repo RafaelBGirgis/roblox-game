@@ -69,8 +69,24 @@ local function buildIsland(index: number): Plot
 	model:SetAttribute("PlotIndex", index)
 	model:SetAttribute("OwnerUserId", 0)
 
-	Build.Disc("Ground", center * CFrame.new(0, -2, 0), diameter, 4, Color3.fromRGB(120, 200, 100), Enum.Material.Grass, model)
-	Build.Disc("Rim", center * CFrame.new(0, -2.3, 0), diameter + 2.5, 3.4, rimColor, Enum.Material.SmoothPlastic, model)
+	Build.Disc(
+		"Ground",
+		center * CFrame.new(0, -2, 0),
+		diameter,
+		4,
+		Color3.fromRGB(120, 200, 100),
+		Enum.Material.Grass,
+		model
+	)
+	Build.Disc(
+		"Rim",
+		center * CFrame.new(0, -2.3, 0),
+		diameter + 2.5,
+		3.4,
+		rimColor,
+		Enum.Material.SmoothPlastic,
+		model
+	)
 	Build.Underside(center * CFrame.new(0, -4, 0), diameter, model)
 
 	-- Soil tiles (back half)
@@ -122,7 +138,15 @@ local function buildIsland(index: number): Plot
 				pedestalFolder
 			)
 			column:SetAttribute("PedestalIndex", pedestalIndex)
-			local plate = Build.Disc("Plate", center * CFrame.new(x, 2.6, z), 4.2, 0.4, rimColor, Enum.Material.SmoothPlastic, column)
+			local plate = Build.Disc(
+				"Plate",
+				center * CFrame.new(x, 2.6, z),
+				4.2,
+				0.4,
+				rimColor,
+				Enum.Material.SmoothPlastic,
+				column
+			)
 			plate.CanQuery = false
 			Build.Prompt(column, {
 				Name = "OwnerPrompt",
@@ -145,7 +169,9 @@ local function buildIsland(index: number): Plot
 	end
 
 	-- Decoration
-	for _, offset in { Vector3.new(-30, 0, 14), Vector3.new(30, 0, 14), Vector3.new(-24, 0, 28), Vector3.new(24, 0, 28) } do
+	for _, offset in
+		{ Vector3.new(-30, 0, 14), Vector3.new(30, 0, 14), Vector3.new(-24, 0, 28), Vector3.new(24, 0, 28) }
+	do
 		Build.Tree(center * CFrame.new(offset), 6 + (index + offset.X) % 3, Color3.fromRGB(95, 175, 95), model)
 	end
 

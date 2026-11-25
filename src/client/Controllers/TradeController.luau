@@ -76,7 +76,8 @@ local function buildPanel(ctx: any)
 	if session.CountdownEndsAt then
 		ctx.Header.Text = `Both accepted - trading in {math.max(0, math.ceil(session.CountdownEndsAt - now))}...`
 	else
-		ctx.Header.Text = `Trading with {session.PartnerName}` .. (if session.TheirAccepted then " (they accepted)" else "")
+		ctx.Header.Text = `Trading with {session.PartnerName}`
+			.. (if session.TheirAccepted then " (they accepted)" else "")
 	end
 
 	local order = 0
@@ -109,7 +110,14 @@ local function buildPanel(ctx: any)
 
 	sectionLabel(ctx, `{session.PartnerName}'s offer ({#session.TheirOffer})`, nextOrder())
 	if #session.TheirOffer == 0 then
-		UI.Label({ Text = "Nothing yet.", Size = UDim2.new(1, 0, 0, 30), Color = Theme.SubText, Font = Theme.BodyFont, LayoutOrder = nextOrder(), Parent = ctx.List })
+		UI.Label({
+			Text = "Nothing yet.",
+			Size = UDim2.new(1, 0, 0, 30),
+			Color = Theme.SubText,
+			Font = Theme.BodyFont,
+			LayoutOrder = nextOrder(),
+			Parent = ctx.List,
+		})
 	end
 	for _, record in session.TheirOffer do
 		UI.Row({
@@ -151,7 +159,7 @@ local function buildPanel(ctx: any)
 
 	UI.Button({
 		Text = if session.MyAccepted then "Accepted - tap to undo" else "Accept trade",
-		Size = UDim2.new(1, 0, 1, 0),
+		Size = UDim2.fromScale(1, 1),
 		Color = if session.MyAccepted then Theme.Blue else Theme.Good,
 		OnClick = function()
 			Remotes.FireServer("TradeAccept", not session.MyAccepted)
@@ -179,17 +187,38 @@ local function showInvite(fromUserId: number, fromName: string)
 		Parent = HudController:GetGui(),
 	}, { UI.Corner(16), UI.Stroke(Color3.new(0, 0, 0), 3) }) :: Frame
 	invitePopup = popup
-	UI.Label({ Text = `{fromName} wants to trade!`, Size = UDim2.new(1, -24, 0, 40), Position = UDim2.fromOffset(12, 10), Parent = popup })
+	UI.Label({
+		Text = `{fromName} wants to trade!`,
+		Size = UDim2.new(1, -24, 0, 40),
+		Position = UDim2.fromOffset(12, 10),
+		Parent = popup,
+	})
 	local function respond(accept: boolean)
 		Remotes.FireServer("TradeRespond", fromUserId, accept)
 		closeInvite()
 	end
-	UI.Button({ Text = "Accept", Size = UDim2.new(0.5, -18, 0, 58), Position = UDim2.new(0, 12, 1, -12), AnchorPoint = Vector2.new(0, 1), Color = Theme.Good, OnClick = function()
-		respond(true)
-	end, Parent = popup })
-	UI.Button({ Text = "Decline", Size = UDim2.new(0.5, -18, 0, 58), Position = UDim2.new(1, -12, 1, -12), AnchorPoint = Vector2.new(1, 1), Color = Theme.Bad, OnClick = function()
-		respond(false)
-	end, Parent = popup })
+	UI.Button({
+		Text = "Accept",
+		Size = UDim2.new(0.5, -18, 0, 58),
+		Position = UDim2.new(0, 12, 1, -12),
+		AnchorPoint = Vector2.new(0, 1),
+		Color = Theme.Good,
+		OnClick = function()
+			respond(true)
+		end,
+		Parent = popup,
+	})
+	UI.Button({
+		Text = "Decline",
+		Size = UDim2.new(0.5, -18, 0, 58),
+		Position = UDim2.new(1, -12, 1, -12),
+		AnchorPoint = Vector2.new(1, 1),
+		Color = Theme.Bad,
+		OnClick = function()
+			respond(false)
+		end,
+		Parent = popup,
+	})
 	task.delay(GameConfig.TradeInviteSeconds, function()
 		if invitePopup == popup then
 			closeInvite()
