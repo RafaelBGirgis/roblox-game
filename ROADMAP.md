@@ -39,6 +39,13 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Anti-exploit review of every remote
 - [x] Performance pass (part counts, streaming enabled, server tick costs)
 
+## Milestone 6 — Retention & polish
+- [x] 2-player steal regression test (tests/StealTest, StudioTestService multiplayer)
+- [x] World label readability: constant on-screen size labels, signs only on claimed islands
+- [x] Daily reward streak (7-day loop)
+- [x] Sprout Index: collection book with first-discovery coin bonuses
+- [x] Orchard Sprite: coin upgrade that auto-harvests and replants
+
 ## Backlog / ideas
 - Trading between players
 - Seasonal seeds

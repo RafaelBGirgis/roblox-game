@@ -40,7 +40,7 @@ local function rebirth(player: Player)
 	data.Inventory = {}
 	data.Soil = {}
 	data.Pedestals = {}
-	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0 }
+	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0 }
 
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)

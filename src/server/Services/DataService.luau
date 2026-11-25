@@ -53,12 +53,14 @@ local function defaultData(): ProfileData
 		Inventory = {},
 		Soil = {},
 		Pedestals = {},
-		Upgrades = { Soil = 0, Pedestals = 0, Growth = 0 },
+		Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0 },
 		LastOnline = 0,
 		Funnel = {},
 		PurchaseIds = {},
 		Settings = { Music = true, Sfx = true },
 		TutorialDone = false,
+		Daily = { LastClaimDay = 0, Streak = 0 },
+		Index = {},
 	}
 end
 
@@ -71,7 +73,7 @@ local function reconcile(data: any): ProfileData
 			data[key] = value
 		end
 	end
-	for _, key in { "Upgrades", "Settings" } do
+	for _, key in { "Upgrades", "Settings", "Daily" } do
 		for subKey, value in template[key] do
 			if data[key][subKey] == nil then
 				data[key][subKey] = value

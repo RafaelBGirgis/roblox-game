@@ -68,6 +68,7 @@ function StateService.Build(_self: any, player: Player): { [string]: any }?
 		Upgrades = data.Upgrades,
 		Settings = data.Settings,
 		TutorialDone = data.TutorialDone,
+		Index = data.Index,
 	}
 	for _, provider in providers do
 		local ok, err = pcall(provider, player, state)

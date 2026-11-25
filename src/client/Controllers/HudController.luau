@@ -30,6 +30,7 @@ local incomeLabel: TextLabel
 local statusLabel: TextLabel
 local carryBanner: TextLabel
 local shieldButton: TextButton
+local dailyButton: TextButton
 local toastHolder: Frame
 
 local TOAST_COLORS = {
@@ -131,6 +132,14 @@ local function refreshTimers()
 	statusLabel.Visible = #parts > 0
 
 	if state then
+		if state.DailyClaimable then
+			dailyButton.Text = "Daily Reward!"
+			-- Gentle pulse so it gets noticed.
+			dailyButton.BackgroundColor3 = Theme.Gold:Lerp(Color3.new(1, 1, 1), (math.sin(os.clock() * 4) + 1) * 0.15)
+		else
+			dailyButton.Text = "Daily"
+			dailyButton.BackgroundColor3 = Theme.Disabled
+		end
 		carryBanner.Visible = state.Carrying
 		if state.ShieldEndsAt > now then
 			shieldButton.Text = `Shield {Format.Time(state.ShieldEndsAt - now)}`
@@ -217,13 +226,14 @@ local function buildHud(self: any)
 	local left = UI.new("Frame", {
 		Name = "Menu",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(96, 380),
+		Size = UDim2.fromOffset(96, 390),
 		Position = if UserInputService.TouchEnabled then UDim2.new(0, 10, 0.5, 0) else UDim2.new(0, 10, 1, -16),
 		AnchorPoint = if UserInputService.TouchEnabled then Vector2.new(0, 0.5) else Vector2.new(0, 1),
 		Parent = screen,
-	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	for i, entry in {
 		{ "Bag", "Bag", Theme.Accent },
+		{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
 		{ "Upgrades", "Upgrades", Theme.Blue },
 		{ "Rebirth", "Rebirth", Color3.fromRGB(220, 100, 190) },
 		{ "Store", "Store", Theme.Gold },
@@ -232,7 +242,7 @@ local function buildHud(self: any)
 		UI.Button({
 			Name = entry[1],
 			Text = entry[1],
-			Size = UDim2.fromOffset(96, 68),
+			Size = UDim2.fromOffset(96, 60),
 			Color = entry[3],
 			LayoutOrder = i,
 			OnClick = function()
@@ -249,11 +259,25 @@ local function buildHud(self: any)
 	local right = UI.new("Frame", {
 		Name = "Actions",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(150, 290),
-		Position = UDim2.new(1, -10, 0.42, 0),
+		Size = UDim2.fromOffset(150, 370),
+		Position = UDim2.new(1, -10, 0.45, 0),
 		AnchorPoint = Vector2.new(1, 0.5),
 		Parent = screen,
 	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	dailyButton = UI.Button({
+		Name = "Daily",
+		Text = "Daily",
+		Size = UDim2.fromOffset(150, 70),
+		Color = Theme.Disabled,
+		LayoutOrder = 0,
+		OnClick = function()
+			if PanelController:IsOpen() then
+				PanelController:Close()
+			end
+			PanelController:Open("Daily")
+		end,
+		Parent = right,
+	})
 	shieldButton = UI.Button({
 		Name = "Shield",
 		Text = "Raise Shield",

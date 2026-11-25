@@ -4,6 +4,7 @@
 -- Plant records live in ProfileData.Soil keyed by tostring(tileIndex); times use os.time().
 local HttpService = game:GetService("HttpService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
@@ -31,6 +32,7 @@ local FarmService = {}
 local DataService: any
 local PlotService: any
 local FunnelService: any
+local IndexService: any
 local visuals: { [number]: { [number]: Visual } } = {} -- plotIndex → tileIndex → visual
 
 local MIN_SCALE = 0.3
@@ -66,7 +68,7 @@ local function getLabel(tile: BasePart): TextLabel
 	if gui == nil then
 		local newGui = Instance.new("BillboardGui")
 		newGui.Name = "PlantLabel"
-		newGui.Size = UDim2.fromScale(7, 1.4)
+		newGui.Size = UDim2.fromOffset(230, 34)
 		newGui.StudsOffset = Vector3.new(0, 6, 0)
 		newGui.MaxDistance = 70
 		newGui.LightInfluence = 0
@@ -169,14 +171,14 @@ local function ownedSeedTypes(data: Types.ProfileData): { string }
 	return owned
 end
 
-local function plant(player: Player, tileIndex: number, seedId: string)
+local function plant(player: Player, tileIndex: number, seedId: string, bySprite: boolean?)
 	local data: Types.ProfileData? = DataService:GetData(player)
 	local plot = PlotService:GetPlot(player)
 	if data == nil or plot == nil then
 		return
 	end
 	local tile = plot.SoilTiles[tileIndex]
-	if tile == nil or not PlotService:IsNear(player, tile) then
+	if tile == nil or (not bySprite and not PlotService:IsNear(player, tile)) then
 		return
 	end
 	if tileIndex > Economy.UnlockedSoil(data.Upgrades) or data.Soil[tostring(tileIndex)] ~= nil then
@@ -196,21 +198,26 @@ local function plant(player: Player, tileIndex: number, seedId: string)
 	}
 	renderTile(plot, tileIndex, data)
 	DataService:MarkDirty(player)
-	Remotes.FireClient("Effect", player, "Pop", tile.Position)
+	if not bySprite then
+		Remotes.FireClient("Effect", player, "Pop", tile.Position)
+	end
 	if FunnelService then
 		FunnelService:Step(player, "FirstPlant")
 	end
 end
 
-local function harvest(player: Player, plot: Plot, tileIndex: number, data: Types.ProfileData)
+-- Returns the harvested plant record, or nil. bySprite = done by the Orchard Sprite (quieter).
+local function harvest(player: Player, plot: Plot, tileIndex: number, data: Types.ProfileData, bySprite: boolean?): Types.PlantRecord?
 	local key = tostring(tileIndex)
 	local record = data.Soil[key]
 	if record == nil then
-		return
+		return nil
 	end
 	if #data.Inventory >= GameConfig.MaxInventory then
-		Remotes.FireClient("Notify", player, "Your bag is full! Sell or place some Sprouts first.", "Bad")
-		return
+		if not bySprite then
+			Remotes.FireClient("Notify", player, "Your bag is full! Sell or place some Sprouts first.", "Bad")
+		end
+		return nil
 	end
 	data.Soil[key] = nil
 	table.insert(data.Inventory, {
@@ -220,10 +227,124 @@ local function harvest(player: Player, plot: Plot, tileIndex: number, data: Type
 	})
 	renderTile(plot, tileIndex, data)
 	DataService:MarkDirty(player)
-	Remotes.FireClient("Notify", player, `Harvested {displayName(record.SeedId, record.Mutation)}!`, "Good")
-	Remotes.FireClient("Effect", player, "Pop", plot.SoilTiles[tileIndex].Position)
+	if not bySprite then
+		Remotes.FireClient("Notify", player, `Harvested {displayName(record.SeedId, record.Mutation)}!`, "Good")
+		Remotes.FireClient("Effect", player, "Pop", plot.SoilTiles[tileIndex].Position)
+	end
+	if IndexService then
+		IndexService:Discover(player, record.SeedId, record.Mutation)
+	end
 	if FunnelService then
 		FunnelService:Step(player, "FirstHarvest")
+	end
+	return record
+end
+
+-- Orchard Sprite ---------------------------------------------------------------------------------
+
+local SPRITE_HOME = CFrame.new(0, 7, 17) -- island-local: hovering above the soil
+
+local function spritePart(plot: Plot, wanted: boolean): BasePart?
+	local existing = plot.Model:FindFirstChild("OrchardSprite") :: BasePart?
+	if not wanted then
+		if existing then
+			existing:Destroy()
+		end
+		return nil
+	end
+	if existing then
+		return existing
+	end
+	local sprite = Instance.new("Part")
+	sprite.Name = "OrchardSprite"
+	sprite.Shape = Enum.PartType.Ball
+	sprite.Size = Vector3.one * 1.6
+	sprite.Color = Color3.fromRGB(170, 255, 170)
+	sprite.Material = Enum.Material.Neon
+	sprite.Anchored = true
+	sprite.CanCollide = false
+	sprite.CanQuery = false
+	sprite.CanTouch = false
+	sprite.CastShadow = false
+	sprite.CFrame = plot.Center * SPRITE_HOME
+	local light = Instance.new("PointLight")
+	light.Color = sprite.Color
+	light.Range = 10
+	light.Parent = sprite
+	local sparkles = Instance.new("Sparkles")
+	sparkles.SparkleColor = sprite.Color
+	sparkles.Parent = sprite
+	for _, side in { -1, 1 } do
+		local wing = Instance.new("Part")
+		wing.Name = "Wing"
+		wing.Size = Vector3.new(1.4, 0.1, 0.8)
+		wing.Color = Color3.fromRGB(230, 255, 240)
+		wing.Material = Enum.Material.Glass
+		wing.Transparency = 0.4
+		wing.Anchored = true
+		wing.CanCollide = false
+		wing.CanQuery = false
+		wing.CanTouch = false
+		wing.CFrame = sprite.CFrame * CFrame.new(side * 1.1, 0.3, 0) * CFrame.Angles(0, 0, math.rad(side * 20))
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = sprite
+		weld.Part1 = wing
+		weld.Parent = wing
+		wing.Anchored = false
+		wing.Massless = true
+		wing.Parent = sprite
+	end
+	local label = Instance.new("BillboardGui")
+	label.Size = UDim2.fromOffset(140, 26)
+	label.StudsOffset = Vector3.new(0, 2, 0)
+	label.MaxDistance = 60
+	label.LightInfluence = 0
+	local text = Instance.new("TextLabel")
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 1)
+	text.Font = Enum.Font.FredokaOne
+	text.TextScaled = true
+	text.TextColor3 = sprite.Color
+	text.TextStrokeTransparency = 0.3
+	text.Text = "Orchard Sprite"
+	text.Parent = label
+	label.Parent = sprite
+	sprite.Parent = plot.Model
+	return sprite
+end
+
+local function flySprite(sprite: BasePart, target: CFrame)
+	TweenService:Create(sprite, TweenInfo.new(0.6, Enum.EasingStyle.Sine), { CFrame = target }):Play()
+end
+
+-- One sprite action per owned island: harvest the ripest plant and replant the same seed if possible.
+local function spriteTick()
+	local t = now()
+	for _, plot in PlotService:GetPlots() do
+		local owner: Player? = plot.Owner
+		local data: Types.ProfileData? = if owner then DataService:GetData(owner) else nil
+		local hasSprite = data ~= nil and (data.Upgrades.Sprite or 0) >= 1
+		local sprite = spritePart(plot, hasSprite and owner ~= nil)
+		if sprite and owner and data then
+			local ripeIndex: number? = nil
+			for key, record in data.Soil do
+				local index = tonumber(key)
+				if index and index <= Economy.UnlockedSoil(data.Upgrades) and progressOf(record, t) >= 1 then
+					ripeIndex = index
+					break
+				end
+			end
+			if ripeIndex then
+				local tile = plot.SoilTiles[ripeIndex]
+				flySprite(sprite, CFrame.new(tile.Position + Vector3.new(0, 4, 0)))
+				local harvested = harvest(owner, plot, ripeIndex, data, true)
+				if harvested and (data.Seeds[harvested.SeedId] or 0) > 0 then
+					plant(owner, ripeIndex, harvested.SeedId, true)
+				end
+			else
+				flySprite(sprite, plot.Center * SPRITE_HOME * CFrame.new(0, math.sin(t) * 0.6, 0))
+			end
+		end
 	end
 end
 
@@ -304,11 +425,13 @@ function FarmService.Init(_self: any, services: any)
 	DataService = services.DataService
 	PlotService = services.PlotService
 	FunnelService = services.FunnelService
+	IndexService = services.IndexService
 
 	PlotService.PlotAssigned:Connect(function(_player: Player, plot: Plot)
 		renderPlot(plot)
 	end)
 	PlotService.PlotReleased:Connect(function(_player: Player, plot: Plot)
+		spritePart(plot, false)
 		for tileIndex = 1, #plot.SoilTiles do
 			clearVisual(plot.Index, tileIndex)
 		end
@@ -332,6 +455,13 @@ function FarmService.Start(_self: any)
 			return
 		end
 		plant(player, tileIndex :: number, seedId :: string)
+	end)
+
+	task.spawn(function()
+		while true do
+			task.wait(UpgradeConfig.SpriteIntervalSeconds)
+			spriteTick()
+		end
 	end)
 
 	-- Growth visuals

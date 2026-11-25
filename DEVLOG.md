@@ -3,6 +3,27 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Steal test, label pass, Milestone 6
+- **Stealing verified with 2 players.** `tests/StealTest.server.luau` + `tests/StealTest.client.luau` drive a real
+  2-client session via `StudioTestService:ExecuteMultiplayerTestAsync(2, "StealTest")`: steal, slowed carry,
+  delivery, tag-to-drop, teleport exploit, shield block. 13/13 pass. (Studio test players have negative UserIds.)
+- **Bug fixed:** the carrier speed check ran every 0.5s but delivery every 0.1s, so teleporting onto your own
+  island delivered the Sprout. Now checked every tick against distance since the last checkpoint
+  (`MaxCarrySpeed`, `CarrySpeedSlack`).
+- **Labels:** plant/pedestal/hub labels use pixel sizes so they no longer fill the screen up close; island
+  signs stay world-scaled and only show on claimed islands.
+- **Daily rewards** (`DailyService`, `RewardConfig.DailyRewards`): 7-day loop, streak resets on a missed UTC
+  day, coins scale with rebirths. HUD "Daily" button pulses when claimable; Daily panel.
+- **Sprout Index** (`IndexService`): every seed × variant (Normal/Rainy/Frozen/Golden/Starlit) pays a one-time
+  bonus (seed price × mutation multiplier) the first time you own it, from harvests or steals; existing Sprouts
+  are back-filled without a bonus. Index panel + HUD button.
+- **Orchard Sprite** (`Sprite` upgrade, 2,000 coins): a glowing helper on your island that harvests one ripe
+  plant every 4s and replants the same seed if you have one.
+- Profile schema: `Daily`, `Index`, `Upgrades.Sprite` (old profiles are reconciled).
+- Tested in Studio: daily claim + double-claim refusal, Index discovery bonus, Sprite harvest/replant loop,
+  visuals, no console errors.
+- Next: publish + DataStore test, real pass/product Ids, balance pass, trading/seasonal seeds from backlog.
+
 ## 2026-11-23 — Milestones 1–5 (whole roadmap)
 Built every roadmap item in one session and play-tested it in Studio through the Studio MCP.
 

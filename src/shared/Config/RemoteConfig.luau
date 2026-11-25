@@ -53,6 +53,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	SaveSettings = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 5 },
 	-- ()
 	TutorialDone = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 10 },
+	-- ()
+	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
 	-- Ask the server to resend state + shop stock (sent once when the client UI is ready). ()
 	RequestState = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 }

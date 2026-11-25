@@ -16,6 +16,7 @@ local RarityConfig = require(Shared.Config.RarityConfig)
 local MutationConfig = require(Shared.Config.MutationConfig)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local MonetizationConfig = require(Shared.Config.MonetizationConfig)
+local RewardConfig = require(Shared.Config.RewardConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -282,6 +283,7 @@ panels.Upgrades = {
 			local detail = if upgradeId == "Soil"
 				then `{Economy.UnlockedSoil(ctx.State.Upgrades)}/{UpgradeConfig.TotalSoil} soil tiles`
 				elseif upgradeId == "Pedestals" then `{math.min(UpgradeConfig.BasePedestals + level, UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals)} pedestals`
+				elseif upgradeId == "Sprite" then (if level >= 1 then "working on your island" else "not hired yet")
 				else `{math.floor(level * UpgradeConfig.GrowthPercentPerLevel * 100)}% faster`
 			UI.Row({
 				Title = `{def.DisplayName}  (Lv {level}/{#def.Costs})`,
@@ -297,6 +299,77 @@ panels.Upgrades = {
 				Parent = ctx.List,
 			})
 		end
+	end,
+}
+
+local function rewardText(reward: RewardConfig.DailyReward, multiplier: number): string
+	local parts = {}
+	if reward.Coins then
+		table.insert(parts, `{Format.Number(math.floor(reward.Coins * multiplier))} coins`)
+	end
+	if reward.Seeds then
+		for seedId, count in reward.Seeds do
+			table.insert(parts, `{count} {SeedConfig.ById[seedId].DisplayName} seed{if count == 1 then "" else "s"}`)
+		end
+	end
+	return table.concat(parts, " + ")
+end
+
+panels.Daily = {
+	Title = "Daily Reward",
+	Build = function(ctx)
+		local state = ctx.State
+		local nextIndex = state.DailyRewardIndex or 1
+		local rebirthMultiplier = Economy.RebirthMultiplier(state.Rebirths)
+		ctx.Header.Text = if state.DailyClaimable
+			then `Streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
+			else `Next reward in {Format.Time(state.NextDailyAt - workspace:GetServerTimeNow())}`
+		for day, reward in RewardConfig.DailyRewards do
+			local isNext = day == nextIndex
+			UI.Row({
+				Title = `Day {day}`,
+				Subtitle = rewardText(reward, rebirthMultiplier),
+				SwatchColor = if isNext then Theme.Gold elseif day < nextIndex then Theme.Good else Theme.Disabled,
+				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
+				ButtonColor = Theme.Good,
+				ButtonEnabled = isNext and state.DailyClaimable,
+				LayoutOrder = day,
+				OnClick = function()
+					Remotes.FireServer("ClaimDaily")
+				end,
+				Parent = ctx.List,
+			})
+		end
+	end,
+}
+
+panels.Index = {
+	Title = "Sprout Index",
+	Build = function(ctx)
+		local index = ctx.State.Index or {}
+		local found, total = 0, 0
+		for order, seedId in SeedConfig.Order do
+			local seed = SeedConfig.ById[seedId]
+			local parts = {}
+			local any = false
+			for _, variant in RewardConfig.IndexVariants do
+				total += 1
+				local has = index[`{seedId}|{variant}`] == true
+				if has then
+					found += 1
+					any = true
+				end
+				table.insert(parts, if has then variant else "?")
+			end
+			UI.Row({
+				Title = if any then `{seed.DisplayName}  ({seed.Rarity})` else `??? ({seed.Rarity})`,
+				Subtitle = table.concat(parts, "  •  "),
+				SwatchColor = if any then RarityConfig[seed.Rarity].Color else Theme.Disabled,
+				LayoutOrder = order,
+				Parent = ctx.List,
+			})
+		end
+		ctx.Header.Text = `Discovered {found}/{total} - every new one pays a coin bonus!`
 	end,
 }
 

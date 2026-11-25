@@ -59,6 +59,16 @@ function Economy.UnlockedSoil(upgrades: Types.Upgrades): number
 	return math.min(UpgradeConfig.TotalSoil, UpgradeConfig.BaseSoil + upgrades.Soil)
 end
 
+-- Sprout Index key for a seed + optional mutation ("Normal" when unmutated).
+function Economy.IndexKey(seedId: string, mutation: string?): string
+	return `{seedId}|{mutation or "Normal"}`
+end
+
+-- UTC day number for daily rewards.
+function Economy.DayNumber(unixTime: number): number
+	return unixTime // 86400
+end
+
 -- Pedestals 1..12 come from upgrades, 13..16 from the Extra Pedestals pass.
 function Economy.IsPedestalUnlocked(index: number, upgrades: Types.Upgrades, hasPedestalPass: boolean): boolean
 	local upgradeable = UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals

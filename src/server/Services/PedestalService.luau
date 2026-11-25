@@ -59,7 +59,7 @@ local function getLabel(column: BasePart): TextLabel
 	if gui == nil then
 		local newGui = Instance.new("BillboardGui")
 		newGui.Name = "SproutLabel"
-		newGui.Size = UDim2.fromScale(6, 2)
+		newGui.Size = UDim2.fromOffset(190, 52)
 		newGui.StudsOffset = Vector3.new(0, 7, 0)
 		newGui.MaxDistance = 60
 		newGui.LightInfluence = 0

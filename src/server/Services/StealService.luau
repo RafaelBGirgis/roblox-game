@@ -35,6 +35,7 @@ local PlotService: any
 local PedestalService: any
 local ShieldService: any
 local FunnelService: any
+local IndexService: any
 
 local carrying: { [Player]: Carry } = {}
 local cooldownUntil: { [Player]: number } = {}
@@ -117,6 +118,9 @@ local function finish(thief: Player, delivered: boolean, reason: string?)
 		})
 		DataService:MarkDirty(thief)
 		Remotes.FireClient("Notify", thief, `You stole a {sproutName(record)}! It's in your bag.`, "Good")
+		if IndexService then
+			IndexService:Discover(thief, record.SeedId, record.Mutation)
+		end
 		Remotes.FireClient("Effect", thief, "LevelUp")
 		if carry.Owner.Parent then
 			Remotes.FireClient("Notify", carry.Owner, `{thief.DisplayName} stole your {sproutName(record)}!`, "Bad")
@@ -211,6 +215,7 @@ function StealService.Init(self: any, services: any)
 	PedestalService = services.PedestalService
 	ShieldService = services.ShieldService
 	FunnelService = services.FunnelService
+	IndexService = services.IndexService
 
 	-- Return carried Sprouts before either side's final save.
 	DataService:OnRelease(function(player: Player)

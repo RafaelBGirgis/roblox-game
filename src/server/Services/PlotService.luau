@@ -160,7 +160,10 @@ local function buildIsland(index: number): Plot
 		CanTouch = false,
 		Parent = model,
 	})
-	local signLabel = Build.Billboard(signAnchor, "Free Island", Vector3.zero, UDim2.fromScale(13, 2.6), rimColor, 400)
+	local signLabel = Build.Billboard(signAnchor, "Free Island", Vector3.zero, UDim2.fromScale(13, 2.6), rimColor, 450)
+	-- Only claimed islands show a sign; world-scaled so distant signs shrink instead of cluttering the sky.
+	local signGui = signLabel.Parent :: BillboardGui
+	signGui.Enabled = false
 
 	-- Shield dome (hidden until a shield is up)
 	local dome = Build.Part({
@@ -225,6 +228,8 @@ local function assign(player: Player)
 	plotByPlayer[player] = plot
 	plot.Model:SetAttribute("OwnerUserId", player.UserId)
 	plot.SignLabel.Text = `{player.DisplayName}'s Island`
+	local signGui = plot.SignLabel.Parent :: BillboardGui
+	signGui.Enabled = true
 	player:SetAttribute("PlotIndex", plot.Index)
 	teleportCharacter(player, plot.Spawn)
 	PlotService.PlotAssigned:Fire(player, plot)
@@ -239,6 +244,8 @@ local function release(player: Player)
 	plot.Owner = nil
 	plot.Model:SetAttribute("OwnerUserId", 0)
 	plot.SignLabel.Text = "Free Island"
+	local signGui = plot.SignLabel.Parent :: BillboardGui
+	signGui.Enabled = false
 	plot.Dome.Transparency = 1
 	PlotService.PlotReleased:Fire(player, plot)
 end

@@ -35,9 +35,16 @@ local UpgradeConfig = {
 			Description = "Seeds grow 10% faster.",
 			Costs = table.freeze({ 500, 2_500, 10_000, 40_000, 150_000 }),
 		}),
+		Sprite = table.freeze({
+			Id = "Sprite",
+			DisplayName = "Orchard Sprite",
+			Description = "A helper that harvests ripe plants and replants them.",
+			Costs = table.freeze({ 2_000 }),
+		}),
 	} :: { [string]: Upgrade },
 
-	Order = { "Soil", "Pedestals", "Growth" },
+	Order = { "Soil", "Pedestals", "Growth", "Sprite" },
+	SpriteIntervalSeconds = 4, -- the sprite handles one ripe plant this often
 }
 
 table.freeze(UpgradeConfig.Upgrades)
