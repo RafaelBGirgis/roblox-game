@@ -23,7 +23,7 @@ local GameConfig = {
 	GlideGroundClearance = 10, -- won't deploy when ground is closer than this
 
 	-- Economy
-	SellSecondsOfIncome = 30, -- a Sprout sells for this many seconds of its income
+	SellPriceFraction = 0.8, -- a Sprout sells for this × its seed price (× mutation × player multiplier)
 	IncomeTickSeconds = 1,
 	OfflineCapSeconds = 2 * 60 * 60,
 	OfflineMinSeconds = 60,

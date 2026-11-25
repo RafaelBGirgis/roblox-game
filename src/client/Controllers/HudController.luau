@@ -109,7 +109,7 @@ local function refreshCoins()
 	if state == nil then
 		return
 	end
-	coinsLabel.Text = Format.Number(state.Coins)
+	coinsLabel.Text = Format.Number(math.floor(state.Coins))
 	local income = player:GetAttribute("IncomePerSecond")
 	incomeLabel.Text = `+{Format.Number(if typeof(income) == "number" then income else state.IncomePerSecond)}/s`
 end

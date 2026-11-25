@@ -17,10 +17,11 @@ function Format.Number(value: number): string
 		tier += 1
 	end
 	local text: string
-	if tier == 1 or n >= 100 then
+	if n >= 100 or (tier == 1 and n == math.floor(n)) then
 		text = tostring(math.floor(n))
 	else
-		local decimals = if n >= 10 then 1 else 2
+		-- Small fractional values (e.g. +0.5/s income) and abbreviated values keep a decimal or two.
+		local decimals = if n >= 10 or tier == 1 then 1 else 2
 		local factor = 10 ^ decimals
 		text = string.format(`%.{decimals}f`, math.floor(n * factor) / factor)
 		text = (string.gsub(text, "0+$", ""))
