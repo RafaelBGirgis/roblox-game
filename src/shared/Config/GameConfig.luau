@@ -43,6 +43,12 @@ local GameConfig = {
 	CarrySpeedSlack = 8, -- extra studs allowed per check for network jitter
 	InteractDistance = 16, -- max distance for remote-driven actions on a tile/pedestal
 
+	-- Trading
+	TradeMaxSlots = 6, -- Sprouts each side can offer
+	TradeInviteSeconds = 20,
+	TradeCountdownSeconds = 3, -- after both accept; any change cancels the countdown
+	TradeMaxDistance = 60, -- walking further apart cancels the trade
+
 	-- Shields
 	ShieldDurationSeconds = 60,
 	ShieldCooldownSeconds = 120,

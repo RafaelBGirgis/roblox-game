@@ -53,8 +53,21 @@ local definitions: { [string]: RemoteDefinition } = {
 	SaveSettings = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 5 },
 	-- ()
 	TutorialDone = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 10 },
+	-- Trading -----------------------------------------------------------------------------------
+	-- Server → client: someone wants to trade. (fromUserId: number, fromName: string)
+	TradeInvite = { Kind = "Event", Direction = "ToClient" },
+	-- Server → client: current trade session for this player, or nil when it ended. (session: table?)
+	TradeUpdate = { Kind = "Event", Direction = "ToClient" },
+	-- (fromUserId: number, accept: boolean)
+	TradeRespond = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- (sproutIds: { string }) replaces this player's whole offer
+	TradeOffer = { Kind = "Event", Direction = "ToServer", MaxCalls = 10, WindowSeconds = 4 },
+	-- (accepted: boolean)
+	TradeAccept = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
 	-- ()
-	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- ()
+	ClaimDaily ={ Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
 	-- Ask the server to resend state + shop stock (sent once when the client UI is ready). ()
 	RequestState = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 }

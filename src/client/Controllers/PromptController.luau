@@ -70,7 +70,19 @@ local function updateAll()
 	end
 end
 
+-- Trade prompts live on characters; hide the one on your own character.
+local function trackCharacterPrompt(prompt: Instance)
+	if prompt:IsA("ProximityPrompt") and prompt:GetAttribute("CharacterOwner") ~= nil then
+		prompt.Enabled = prompt:GetAttribute("CharacterOwner") ~= player.UserId
+	end
+end
+
 function PromptController.Start(_self: any)
+	for _, descendant in workspace:GetDescendants() do
+		trackCharacterPrompt(descendant)
+	end
+	workspace.DescendantAdded:Connect(trackCharacterPrompt)
+
 	local world = workspace:WaitForChild("World")
 	local islands = world:WaitForChild("Islands")
 	for _, island in islands:GetChildren() do

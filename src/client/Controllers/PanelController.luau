@@ -37,6 +37,7 @@ type BuildContext = {
 type PanelDef = {
 	Title: string,
 	Build: (ctx: BuildContext) -> (),
+	OnClose: (() -> ())?, -- runs when the panel closes (e.g. cancel a trade)
 }
 
 local PanelController = {}
@@ -488,11 +489,24 @@ local function clear()
 	end
 end
 
+-- Lets other controllers add panels (e.g. TradeController's "Trade").
+function PanelController.RegisterPanel(_self: any, name: string, def: PanelDef)
+	panels[name] = def
+end
+
+function PanelController.OpenName(_self: any): string?
+	return openName
+end
+
 function PanelController.Close(_self: any)
 	if openName == nil then
 		return
 	end
+	local closing = panels[openName]
 	openName = nil
+	if closing and closing.OnClose then
+		task.spawn(closing.OnClose)
+	end
 	confirmRebirth = false
 	root.Visible = false
 	clear()
@@ -576,8 +590,9 @@ function PanelController.Init(self: any, controllers: any)
 	}, { UI.Corner(18), UI.Stroke(Color3.new(0, 0, 0), 3) })
 	UI.new("UISizeConstraint", { MaxSize = Vector2.new(600, 520) }, {}).Parent = root
 
-	titleLabel = UI.Label({ Text = "", Size = UDim2.new(1, -140, 0, 46), Position = UDim2.fromOffset(20, 12), Align = Enum.TextXAlignment.Left, Parent = root })
+	titleLabel = UI.Label({ Name = "Title", Text = "", Size = UDim2.new(1, -140, 0, 46), Position = UDim2.fromOffset(20, 12), Align = Enum.TextXAlignment.Left, Parent = root })
 	headerLabel = UI.Label({
+		Name = "Header",
 		Text = "",
 		Size = UDim2.new(1, -40, 0, 26),
 		Position = UDim2.fromOffset(20, 60),

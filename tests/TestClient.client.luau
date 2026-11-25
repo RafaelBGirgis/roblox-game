@@ -1,0 +1,68 @@
+--!strict
+-- Generic client helper for multiplayer tests (not part of the Rojo build).
+-- The server test sets ReplicatedStorage attribute "TestCmd" to a JSON object:
+--   { "UserId": n, "Action": "Fire", "Remote": "TradeOffer", "Args": [...] }
+--   { "UserId": n, "Action": "HoldTradePrompt", "Target": targetUserId }
+-- Only the named player acts. Install as StarterPlayerScripts.__TestClient.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ScriptContext = game:GetService("ScriptContext")
+
+local player = Players.LocalPlayer
+local clientErrors: { string } = {}
+ScriptContext.Error:Connect(function(message: string, _trace: string, source: Instance?)
+	if source and source:IsDescendantOf(player) then
+		table.insert(clientErrors, message)
+	end
+end)
+
+ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
+	local raw = ReplicatedStorage:GetAttribute("TestCmd")
+	if typeof(raw) ~= "string" then
+		return
+	end
+	local ok, command = pcall(HttpService.JSONDecode, HttpService, raw)
+	if not ok or command.UserId ~= player.UserId then
+		return
+	end
+	if command.Action == "Fire" then
+		local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild(command.Remote) :: RemoteEvent
+		remote:FireServer(table.unpack(command.Args or {}))
+	elseif command.Action == "ReportUI" then
+		local hud = player.PlayerGui:FindFirstChild("SkyOrchardHud")
+		local panel = hud and hud:FindFirstChild("Panel")
+		local rows = 0
+		local title = ""
+		if panel then
+			for _, child in panel.List:GetChildren() do
+				if child:IsA("Frame") then
+					rows += 1
+				end
+			end
+			local label = panel:FindFirstChild("Title")
+			title = if label and label:IsA("TextLabel") then label.Text else ""
+		end
+		local diag = ReplicatedStorage:FindFirstChild("__TestDiag") :: RemoteEvent?
+		if diag then
+			diag:FireServer({
+				PanelVisible = panel ~= nil and panel.Visible,
+				Title = title,
+				Rows = rows,
+				Errors = clientErrors,
+			})
+		end
+	elseif command.Action == "HoldTradePrompt" then
+		local target = Players:GetPlayerByUserId(command.Target)
+		local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+		local prompt = root and root:FindFirstChild("TradePrompt") :: ProximityPrompt?
+		if prompt then
+			prompt:InputHoldBegin()
+			task.wait(prompt.HoldDuration + 0.3)
+			prompt:InputHoldEnd()
+		else
+			warn("[TestClient] trade prompt not found")
+		end
+	end
+end)

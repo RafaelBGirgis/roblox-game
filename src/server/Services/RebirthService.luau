@@ -16,6 +16,7 @@ local FarmService: any
 local PedestalService: any
 local StealService: any
 local FunnelService: any
+local TradeService: any
 
 local function rebirth(player: Player)
 	local data: Types.ProfileData? = DataService:GetData(player)
@@ -33,6 +34,9 @@ local function rebirth(player: Player)
 		return
 	end
 	StealService:CancelForOwner(player, "The island was reborn - the Sprout vanished!")
+	if TradeService then
+		TradeService:Cancel(player, "Trade cancelled - you were reborn.")
+	end
 
 	data.Rebirths += 1
 	DataService:AddCoins(player, GameConfig.StartingCoins - data.Coins)
@@ -59,6 +63,7 @@ function RebirthService.Init(_self: any, services: any)
 	PedestalService = services.PedestalService
 	StealService = services.StealService
 	FunnelService = services.FunnelService
+	TradeService = services.TradeService
 end
 
 function RebirthService.Start(_self: any)
