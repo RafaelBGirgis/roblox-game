@@ -14,6 +14,7 @@ local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Build = require(script.Parent.Parent.Util.Build)
+local Decor = require(script.Parent.Parent.Util.Decor)
 
 export type Plot = {
 	Index: number,
@@ -70,25 +71,22 @@ local function buildIsland(index: number): Plot
 	model:SetAttribute("PlotIndex", index)
 	model:SetAttribute("OwnerUserId", 0)
 
+	-- Same seed per island index: every island looks different, but identical across server restarts.
+	local rng = Random.new(index * 7_919)
+	Decor.IslandTop(center, diameter, rimColor, model)
+	Decor.RockyUnderside(center, diameter, rng, model)
+	Decor.SkyBits(center, diameter, rng, model)
+	Decor.GardenFrame(center, Vector2.new(-18, 4.5), Vector2.new(18, 30.5), model)
 	Build.Disc(
-		"Ground",
-		center * CFrame.new(0, -2, 0),
-		diameter,
-		4,
-		Color3.fromRGB(120, 200, 100),
-		Enum.Material.Grass,
+		"SpawnPad",
+		center * CFrame.new(0, 0.05, 2),
+		7,
+		0.1,
+		Color3.fromRGB(205, 198, 185),
+		Enum.Material.Slate,
 		model
-	)
-	Build.Disc(
-		"Rim",
-		center * CFrame.new(0, -2.3, 0),
-		diameter + 2.5,
-		3.4,
-		rimColor,
-		Enum.Material.SmoothPlastic,
-		model
-	)
-	Build.Underside(center * CFrame.new(0, -4, 0), diameter, model)
+	).CanQuery =
+		false
 
 	-- Soil tiles (back half)
 	local soilFolder = Instance.new("Folder")
@@ -149,6 +147,7 @@ local function buildIsland(index: number): Plot
 				column
 			)
 			plate.CanQuery = false
+			Decor.PedestalTrim(column, center, Vector3.new(x, 0, z), column)
 			Build.Prompt(column, {
 				Name = "OwnerPrompt",
 				ActionText = "Place Sprout",
@@ -170,11 +169,44 @@ local function buildIsland(index: number): Plot
 	end
 
 	-- Decoration
-	for _, offset in
+	local treeSpots =
 		{ Vector3.new(-30, 0, 14), Vector3.new(30, 0, 14), Vector3.new(-24, 0, 28), Vector3.new(24, 0, 28) }
-	do
-		Build.Tree(center * CFrame.new(offset), 6 + (index + offset.X) % 3, Color3.fromRGB(95, 175, 95), model)
+	for _, offset in treeSpots do
+		Decor.Tree(center * CFrame.new(offset), 6 + rng:NextNumber() * 2.5, rng, model)
 	end
+	Decor.Path(center, {
+		Vector3.new(0, 0, -3.5),
+		Vector3.new(0.4, 0, -6.4),
+		Vector3.new(-0.3, 0, -13.75),
+		Vector3.new(0.3, 0, -21.6),
+		Vector3.new(-0.4, 0, -24.6),
+		Vector3.new(0.2, 0, -27.6),
+	}, rng, model)
+	-- Flowers anywhere that isn't a play area.
+	local function blocked(p: Vector3): boolean
+		if p.X > -19.5 and p.X < 19.5 and p.Z > 3 and p.Z < 32 then
+			return true -- garden bed
+		end
+		if p.X > -22.5 and p.X < 22.5 and p.Z > -21 and p.Z < -6.5 then
+			return true -- pedestals
+		end
+		if math.abs(p.X) < 2.5 and p.Z < 6 then
+			return true -- path / spawn / updraft
+		end
+		if
+			Vector2.new(p.X, p.Z - 2).Magnitude < 5
+			or Vector2.new(p.X, p.Z + (GameConfig.IslandRadius - 6)).Magnitude < 5
+		then
+			return true
+		end
+		for _, spot in treeSpots do
+			if (Vector3.new(p.X, 0, p.Z) - spot).Magnitude < 3 then
+				return true
+			end
+		end
+		return Vector2.new(p.X, p.Z).Magnitude > GameConfig.IslandRadius - 2
+	end
+	Decor.Flowers(center, GameConfig.IslandRadius - 2, 16, rng, blocked, model)
 
 	-- Owner sign floating above the middle of the island
 	local signAnchor = Build.Part({

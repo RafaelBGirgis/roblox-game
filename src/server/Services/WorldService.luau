@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Remotes = require(Shared.Remotes)
 local Build = require(script.Parent.Parent.Util.Build)
+local Decor = require(script.Parent.Parent.Util.Decor)
 
 local WorldService = {
 	WorldFolder = nil :: Folder?,
@@ -21,6 +22,8 @@ local WorldService = {
 	RingRadius = GameConfig.IslandRingRadius,
 	Priority = 10, -- builds the world other services attach to
 }
+
+local lanternLights: { PointLight } = {}
 
 local STONE = Color3.fromRGB(232, 226, 214)
 local TRIM = Color3.fromRGB(120, 200, 190)
@@ -68,7 +71,7 @@ local function buildStall(
 			Parent = model,
 		})
 	end
-	Build.Billboard(counter, title, Vector3.new(0, 8.5, 0), UDim2.fromOffset(220, 48), color, 120)
+	Build.Billboard(counter, title, Vector3.new(0, 8.5, 0), UDim2.fromOffset(170, 38), color, 90)
 	local prompt = Build.Prompt(counter, {
 		ActionText = actionText,
 		ObjectText = title,
@@ -100,7 +103,7 @@ local function buildShrine(parent: Instance, position: Vector3)
 	light.Color = crystal.Color
 	light.Range = 14
 	light.Parent = crystal
-	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromOffset(220, 48), crystal.Color, 120)
+	Build.Billboard(crystal, "Rebirth Shrine", Vector3.new(0, 5, 0), UDim2.fromOffset(170, 38), crystal.Color, 90)
 	local prompt =
 		Build.Prompt(crystal, { ActionText = "Rebirth", ObjectText = "Rebirth Shrine", MaxActivationDistance = 12 })
 	prompt.Triggered:Connect(function(player: Player)
@@ -147,13 +150,26 @@ local function buildUpdraft(parent: Instance, cframe: CFrame)
 	local pad = Build.Disc(
 		"UpdraftPad",
 		cframe * CFrame.new(0, 0.15, 0),
-		6,
+		4.6,
 		0.3,
 		Color3.fromRGB(120, 240, 255),
 		Enum.Material.Neon,
 		parent
 	)
 	pad.CanCollide = false
+	pad.Transparency = 0.3
+	-- Stone ring so the pad reads as a built fixture rather than a glowing blob.
+	local ring = Build.Disc(
+		"PadRing",
+		cframe * CFrame.new(0, 0.08, 0),
+		6,
+		0.16,
+		Color3.fromRGB(190, 184, 172),
+		Enum.Material.Slate,
+		parent
+	)
+	ring.CanCollide = false
+	ring.CanQuery = false
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = pad
 	local wind = Instance.new("ParticleEmitter")
@@ -168,7 +184,7 @@ local function buildUpdraft(parent: Instance, cframe: CFrame)
 	wind.LightEmission = 0.6
 	wind.Transparency = NumberSequence.new(0.2, 1)
 	wind.Parent = attachment
-	Build.Billboard(pad, "Updraft", Vector3.new(0, 3, 0), UDim2.fromOffset(110, 28), Color3.fromRGB(180, 245, 255), 80)
+	Build.Billboard(pad, "Updraft", Vector3.new(0, 3, 0), UDim2.fromOffset(96, 24), Color3.fromRGB(180, 245, 255), 28)
 	CollectionService:AddTag(pad, "Updraft")
 	return pad
 end
@@ -207,7 +223,9 @@ function WorldService.Init(_self: any)
 		Enum.Material.Cobblestone,
 		hubModel
 	)
-	Build.Underside(top * CFrame.new(0, -4, 0), diameter, hubModel)
+	local rng = Random.new(42)
+	Decor.RockyUnderside(top * CFrame.new(0, -1, 0), diameter, rng, hubModel)
+	Decor.SkyBits(top, diameter, rng, hubModel)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"
@@ -217,8 +235,8 @@ function WorldService.Init(_self: any)
 	spawn.Neutral = true
 	spawn.Duration = 0
 	spawn.Color = Color3.fromRGB(255, 235, 170)
-	spawn.Material = Enum.Material.Neon
-	spawn.Transparency = 0.4
+	spawn.Material = Enum.Material.SmoothPlastic
+	spawn.Transparency = 1 -- the plaza circle already marks the spawn
 	spawn.TopSurface = Enum.SurfaceType.Smooth
 	local decal = spawn:FindFirstChildOfClass("Decal")
 	if decal then
@@ -258,10 +276,26 @@ function WorldService.Init(_self: any)
 	buildShrine(hubModel, Vector3.new(12, h, 17))
 	buildLeaderboard(hubModel, Vector3.new(0, h, -15))
 
-	-- Decorative trees around the plaza
+	-- Trees with little flower beds around the plaza
 	for _, angle in { 70, 110, 250, 290 } do
 		local r = math.rad(angle)
-		Build.Tree(top * CFrame.new(math.cos(r) * 26, 0, math.sin(r) * 26), 7, Color3.fromRGB(110, 190, 100), hubModel)
+		local treeAt = top * CFrame.new(math.cos(r) * 26, 0, math.sin(r) * 26)
+		Decor.Tree(treeAt, 7, rng, hubModel)
+		for k = 0, 5 do
+			local a = k / 6 * math.pi * 2
+			Decor.Flower(
+				treeAt * CFrame.new(math.cos(a) * 2.6, 0, math.sin(a) * 2.6),
+				Color3.fromHSV(rng:NextNumber(), 0.45, 1),
+				hubModel
+			)
+		end
+	end
+
+	-- Lanterns at the corners of the plaza; brighter at night.
+	for _, angle in { 45, 135, 225, 315 } do
+		local r = math.rad(angle)
+		local at = top * CFrame.new(math.cos(r) * 11, 0, math.sin(r) * 11) * CFrame.Angles(0, -r, 0)
+		table.insert(lanternLights, Decor.Lantern(at, hubModel))
 	end
 
 	-- One updraft pad pointing at each island
@@ -273,6 +307,18 @@ function WorldService.Init(_self: any)
 
 	hubModel.Parent = world
 	world.Parent = workspace
+end
+
+-- Lanterns glow brighter at night (WeatherService sets workspace.IsNight).
+function WorldService.Start(_self: any)
+	local function apply()
+		local night = workspace:GetAttribute("IsNight") == true
+		for _, light in lanternLights do
+			light.Brightness = if night then 2.2 else 0.4
+		end
+	end
+	workspace:GetAttributeChangedSignal("IsNight"):Connect(apply)
+	apply()
 end
 
 return WorldService

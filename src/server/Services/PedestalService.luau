@@ -89,9 +89,11 @@ local function renderPedestal(plot: Plot, index: number)
 	local shielded = ShieldService ~= nil and ShieldService:IsPlotShielded(plot)
 
 	column.Transparency = if data == nil or unlocked then 0 else 0.6
-	local plate = column:FindFirstChild("Plate") :: BasePart?
-	if plate then
-		plate.Transparency = column.Transparency
+	for _, trimName in { "Plate", "Step", "Trim" } do
+		local trim = column:FindFirstChild(trimName) :: BasePart?
+		if trim then
+			trim.Transparency = column.Transparency
+		end
 	end
 
 	models[plot.Index] = models[plot.Index] or {}

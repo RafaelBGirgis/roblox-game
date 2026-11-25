@@ -69,9 +69,9 @@ local function getLabel(tile: BasePart): TextLabel
 	if gui == nil then
 		local newGui = Instance.new("BillboardGui")
 		newGui.Name = "PlantLabel"
-		newGui.Size = UDim2.fromOffset(230, 34)
+		newGui.Size = UDim2.fromOffset(170, 26)
 		newGui.StudsOffset = Vector3.new(0, 6, 0)
-		newGui.MaxDistance = 70
+		newGui.MaxDistance = 32
 		newGui.LightInfluence = 0
 		local label = Instance.new("TextLabel")
 		label.Name = "Text"

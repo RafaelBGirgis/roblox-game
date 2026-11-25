@@ -46,6 +46,18 @@ local function setupLighting()
 	bloom.Threshold = 1.6
 	bloom.Parent = Lighting
 
+	local sunRays = Lighting:FindFirstChildOfClass("SunRaysEffect") or Instance.new("SunRaysEffect")
+	sunRays.Intensity = 0.06
+	sunRays.Spread = 0.6
+	sunRays.Parent = Lighting
+
+	local grade = Lighting:FindFirstChild("SkyGrade") :: ColorCorrectionEffect? or Instance.new("ColorCorrectionEffect")
+	grade.Name = "SkyGrade"
+	grade.Saturation = 0.12
+	grade.Contrast = 0.06
+	grade.Brightness = 0.02
+	grade.Parent = Lighting
+
 	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds") or Instance.new("Clouds")
 	clouds.Cover = 0.55
 	clouds.Density = 0.55

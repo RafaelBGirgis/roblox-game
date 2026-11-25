@@ -3,6 +3,25 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Art pass
+Everything is still built from Parts (no mesh/model asset ids), checked with in-Studio screenshots.
+- **Sprouts** (`SproutModel`): every Sprout now has a real face (white eyes, pupils, shine, smile, blush), a
+  lighter belly patch and stubby feet. Shapes redone: moss-tufted capsule (Tall), tapered bead spikes
+  (Spiky, glowing for Epic+), sunflower petal ring (Star), striped melon with curly vine, tinted glass gem
+  cluster with a glowing core (Crystal). Mythic Sprouts get a halo; Rainy ones carry a little rain cloud,
+  Frozen ones grow icicles.
+- **Islands** (`Util/Decor`): grass top with a darker lip, dirt band, owner-colour trim ring; craggy
+  underside of seeded boulders (capped so they never poke through the grass) with hanging vines;
+  drifting rock chunks and cloud puffs below; wooden garden-bed frame around the soil; stepping-stone path;
+  stone spawn pad; flowers placed only outside play areas; rounder trees with fruit; pedestals get a stone
+  step and gold trim (fade with the pedestal when locked).
+- **Hub:** rocky underside, trees with flower beds, four lanterns that brighten at night, softer updraft
+  pads with stone rings, smaller station titles, invisible spawn block.
+- **Lighting/FX:** sun rays + gentle colour grade; leafy particle burst on plant / harvest / place.
+- Readability: growing-plant labels are smaller and only show within 32 studs (they overlapped).
+- Cost: world ~3.2k parts (245 per island). Load test with every island maxed: ~8.7k parts, server
+  heartbeat avg 16.7 ms / max 18.6 ms (steady 60 fps), ~4.7 KB/s per player.
+
 ## 2026-11-25 — Code review fixes
 Ran a code review over the whole branch (first review of this code; lint/type tools still not installed).
 Fixed all 9 findings:

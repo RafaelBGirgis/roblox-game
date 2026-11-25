@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Types = require(Shared.Types)
+local Remotes = require(Shared.Remotes)
 
 local JuiceController = {}
 
@@ -87,6 +88,33 @@ local function showIncomePopups()
 	end
 end
 
+-- A quick burst of leafy confetti where something was planted / harvested / placed.
+local function burst(position: Vector3)
+	local anchor = Instance.new("Part")
+	anchor.Anchored = true
+	anchor.CanCollide = false
+	anchor.CanQuery = false
+	anchor.CanTouch = false
+	anchor.Transparency = 1
+	anchor.Size = Vector3.one * 0.2
+	anchor.CFrame = CFrame.new(position + Vector3.new(0, 1.5, 0))
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Enabled = false
+	emitter.Lifetime = NumberRange.new(0.5, 0.9)
+	emitter.Speed = NumberRange.new(8, 14)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Acceleration = Vector3.new(0, -30, 0)
+	emitter.Size = NumberSequence.new(0.45, 0)
+	emitter.Color = ColorSequence.new(Color3.fromRGB(140, 230, 120), Color3.fromRGB(255, 230, 120))
+	emitter.LightEmission = 0.4
+	emitter.Parent = anchor
+	anchor.Parent = workspace.CurrentCamera
+	emitter:Emit(22)
+	task.delay(1.2, function()
+		anchor:Destroy()
+	end)
+end
+
 function JuiceController.Init(_self: any, controllers: any)
 	StateController = controllers.StateController
 end
@@ -118,6 +146,12 @@ function JuiceController.Start(_self: any)
 				local sway = math.sin(t * 1.3 + bobber.Phase) * 0.18
 				model:PivotTo(bobber.Base * CFrame.new(0, bob, 0) * CFrame.Angles(0, sway, 0))
 			end
+		end
+	end)
+
+	Remotes.OnClientEvent("Effect", function(name: string, position: Vector3?)
+		if name == "Pop" and typeof(position) == "Vector3" then
+			burst(position)
 		end
 	end)
 
