@@ -130,9 +130,13 @@ panels.Shop = {
 			local left = item.Stock - (bought[item.SeedId] or 0)
 			local owned = ctx.State.Seeds[item.SeedId] or 0
 			local affordable = ctx.State.Coins >= seed.Price
+			local seasonEnd = Economy.SeasonEndsAt(seed.Id, os.time())
+			local limited = if seasonEnd
+				then ` • LIMITED {math.max(1, math.ceil((seasonEnd - workspace:GetServerTimeNow()) / 86400))}d left`
+				else ""
 			UI.Row({
-				Title = `{seed.DisplayName}  ({seed.Rarity})`,
-				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s • {left} left • own {owned}`,
+				Title = `{seed.DisplayName}  ({seed.Rarity})` .. (if seasonEnd then "  ★" else ""),
+				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(seed.Income)}/s • {left} left • own {owned}{limited}`,
 				SwatchColor = RarityConfig[seed.Rarity].Color,
 				ButtonText = if left > 0 then Format.Number(seed.Price) else "Sold out",
 				ButtonColor = if affordable then Theme.Good else Theme.Bad,
@@ -363,7 +367,8 @@ panels.Index = {
 				table.insert(parts, if has then variant else "?")
 			end
 			UI.Row({
-				Title = if any then `{seed.DisplayName}  ({seed.Rarity})` else `??? ({seed.Rarity})`,
+				Title = (if any then `{seed.DisplayName}  ({seed.Rarity})` else `??? ({seed.Rarity})`)
+					.. (if seed.Season then "  - Limited" else ""),
 				Subtitle = table.concat(parts, "  •  "),
 				SwatchColor = if any then RarityConfig[seed.Rarity].Color else Theme.Disabled,
 				LayoutOrder = order,

@@ -46,7 +46,10 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Sprout Index: collection book with first-discovery coin bonuses
 - [x] Orchard Sprite: coin upgrade that auto-harvests and replants
 
+## Milestone 7 — Economy & social
+- [x] Balance pass with a progression simulator (tests/balance_sim.py)
+- [x] Player trading (atomic swaps, 2-player test)
+- [x] Seasonal limited-time seeds
+
 ## Backlog / ideas
-- Trading between players
-- Seasonal seeds
 - Pets that auto-harvest

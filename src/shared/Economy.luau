@@ -70,6 +70,47 @@ function Economy.IndexKey(seedId: string, mutation: string?): string
 	return `{seedId}|{mutation or "Normal"}`
 end
 
+local function monthDay(month: number, day: number): number
+	return month * 100 + day
+end
+
+-- True when a seed is available right now (non-seasonal seeds always are).
+function Economy.SeedInSeason(seedId: string, unixTime: number): boolean
+	local seed = SeedConfig.ById[seedId]
+	if seed == nil then
+		return false
+	end
+	local season = seed.Season
+	if season == nil then
+		return true
+	end
+	local now = DateTime.fromUnixTimestamp(unixTime):ToUniversalTime()
+	local today = monthDay(now.Month, now.Day)
+	local from = monthDay(season.FromMonth, season.FromDay)
+	local to = monthDay(season.ToMonth, season.ToDay)
+	if from <= to then
+		return today >= from and today <= to
+	end
+	return today >= from or today <= to -- wraps past New Year
+end
+
+-- Unix time when a seasonal seed's current window ends (nil if not seasonal or not in season).
+function Economy.SeasonEndsAt(seedId: string, unixTime: number): number?
+	local seed = SeedConfig.ById[seedId]
+	if seed == nil or seed.Season == nil or not Economy.SeedInSeason(seedId, unixTime) then
+		return nil
+	end
+	local season = seed.Season
+	local now = DateTime.fromUnixTimestamp(unixTime):ToUniversalTime()
+	local year = now.Year
+	if monthDay(season.FromMonth, season.FromDay) > monthDay(season.ToMonth, season.ToDay)
+		and monthDay(now.Month, now.Day) >= monthDay(season.FromMonth, season.FromDay)
+	then
+		year += 1 -- window wraps into next year
+	end
+	return DateTime.fromUniversalTime(year, season.ToMonth, season.ToDay, 23, 59, 59).UnixTimestamp
+end
+
 -- UTC day number for daily rewards.
 function Economy.DayNumber(unixTime: number): number
 	return unixTime // 86400

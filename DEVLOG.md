@@ -3,6 +3,28 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Balance pass, trading, seasonal seeds (Milestone 7)
+- **Balance:** `tests/balance_sim.py` reads the Luau configs and simulates a sensible player (buys best
+  affordable seed, fills pedestals, sells the rest, takes quick-payback upgrades, rebirths ASAP; 20 runs).
+  Old pacing was far too fast (Epic 11 min, first rebirth 21 min). Changes: seed incomes lowered so pedestal
+  payback runs ~20 s (Puffbud) to ~4.6 min (Comet Core); Sprouts sell for 80% of seed price × mutation ×
+  multiplier (`SellPriceFraction`) instead of 30 s of income, so flipping plain seeds loses coins and
+  mutations are worth cashing. New medians: Epic ~26 min, first rebirth ~45 min, Legendary ~80 min,
+  Mythic ~2.5-3 h. `Format.Number` keeps a decimal for small fractions; HUD floors coins.
+- **Trading** (`TradeService`, `TradeController`): hold T / the "Trade" prompt on a player → invite popup →
+  both offer up to 6 Sprouts → both accept → 3 s countdown → server re-validates and swaps in one step,
+  then saves both profiles. Any offer change resets accepts; leaving, walking >60 studs apart, carrying a
+  stolen Sprout or rebirthing cancels. Received Sprouts count for the Index.
+- **Seasonal seeds:** Maple Puff (Nov), Frostberry (Dec 1-Jan 7), Blossomling (Mar 20-Apr 30), Sunburst Melon
+  (Jun 21-Aug 31). Only stocked in season (then always), marked ★ LIMITED with days left; harvested ones
+  keep working forever. `Economy.SeedInSeason` / `SeasonEndsAt` (UTC, handles New Year wrap).
+- **Tests:** `tests/TradeTest.server.luau` + generic `tests/TestClient.client.luau` — 16/16 (swap, countdown
+  change, foreign item, vanished item → no partial transfer, distance cancel, both clients show the panel
+  with no client errors). Steal test still 13/13. Season maths checked for in/out of window and wrap.
+- Known: multi-client Studio test sessions are occasionally flaky (a client sometimes fails to join);
+  the harness ends with "FAIL setup" instead of hanging. Just rerun.
+- Next: publish + DataStore test, real pass/product Ids, consider ConfigService for live tuning/seasons.
+
 ## 2026-11-25 — Steal test, label pass, Milestone 6
 - **Stealing verified with 2 players.** `tests/StealTest.server.luau` + `tests/StealTest.client.luau` drive a real
   2-client session via `StudioTestService:ExecuteMultiplayerTestAsync(2, "StealTest")`: steal, slowed carry,

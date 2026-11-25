@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local SeedConfig = require(Shared.Config.SeedConfig)
 local RarityConfig = require(Shared.Config.RarityConfig)
+local Economy = require(Shared.Economy)
 local Remotes = require(Shared.Remotes)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
@@ -25,11 +26,16 @@ local bought: { [Player]: { [string]: number } } = {}
 local function rollStock()
 	local items: { Types.ShopItem } = {}
 	local rare: string? = nil
+	local now = os.time()
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		local rarity = RarityConfig[seed.Rarity]
-		-- The cheapest seed is always available so nobody gets stuck.
-		if seedId == SeedConfig.Order[1] or math.random() < rarity.StockChance then
+		local seasonal = seed.Season ~= nil
+		if seasonal and not Economy.SeedInSeason(seedId, now) then
+			continue
+		end
+		-- The cheapest seed is always available so nobody gets stuck; in-season limited seeds always are too.
+		if seedId == SeedConfig.Order[1] or seasonal or math.random() < rarity.StockChance then
 			table.insert(items, { SeedId = seedId, Stock = math.random(rarity.StockMin, rarity.StockMax) })
 			if rarity.Order >= RarityConfig.Legendary.Order then
 				rare = seed.DisplayName

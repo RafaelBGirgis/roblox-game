@@ -25,6 +25,8 @@ def luau_number(text):
 def load():
     seeds = []
     for line in (CFG / "SeedConfig.luau").read_text().splitlines():
+        if "Season =" in line:
+            continue  # limited-time seeds are a bonus, not part of the baseline curve
         m = re.search(r'Id = "(\w+)".*?Rarity = "(\w+)",\s*Price = ([\d_]+),\s*GrowSeconds = ([\d_]+),\s*Income = ([\d_.]+)', line)
         if m:
             seeds.append(dict(id=m[1], rarity=m[2], price=luau_number(m[3]), grow=luau_number(m[4]), income=luau_number(m[5])))
