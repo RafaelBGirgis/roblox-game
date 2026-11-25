@@ -49,6 +49,14 @@ local GameConfig = {
 	TradeCountdownSeconds = 3, -- after both accept; any change cancels the countdown
 	TradeMaxDistance = 60, -- walking further apart cancels the trade
 
+	-- Comet Showers: a comet crashes somewhere every so often; first to grab it wins a seed.
+	CometIntervalMin = 360,
+	CometIntervalMax = 600,
+	CometLifetimeSeconds = 60, -- fizzles if nobody grabs it
+	CometFallSeconds = 4,
+	CometGrabHoldSeconds = 2,
+	CometRarityWeights = { Rare = 60, Epic = 30, Legendary = 9, Mythic = 1 } :: { [string]: number },
+
 	-- Shields
 	ShieldDurationSeconds = 60,
 	ShieldCooldownSeconds = 120,

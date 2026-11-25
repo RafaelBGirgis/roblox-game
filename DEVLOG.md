@@ -3,6 +3,18 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Sound check, 8-player load test, Comet Showers (Milestone 9)
+- **Sounds:** all 10 SoundConfig IDs fetch and load in a live client (Click is a very short 0.03 s tick).
+- **Load test** (`tests/LoadTest.server.luau`, `ExecuteMultiplayerTestAsync(8, "LoadTest")`): 8 real clients,
+  every island maxed (12 planted tiles, 12 mixed/mutated Sprouts, 40-item bags, Sprite), rain forcing
+  mutation re-renders. Server heartbeat avg 16.7 ms / p95 17.4 / max 17.8 (steady 60 fps), outbound
+  ~1.4 KB/s per player, ~3.3k parts. No optimisation needed. (Memory figure is the whole Studio process.)
+- **Comet Showers** (`CometService`): every 6-10 min (only when no comet is waiting) a comet falls onto a
+  random island or the hub with a server-wide warning and a "COMET!" marker; first player to hold Grab
+  (2 s) wins a seed rolled Rare 60 / Epic 30 / Legendary 9 / Mythic 1 (in-season only). Fizzles after 60 s.
+  Tested: fall, grab, seed granted + announced, next comet waits for the previous one.
+- Note: `AlwaysOnTop` billboards didn't show in Studio screen captures, so the marker uses a normal one.
+
 ## 2026-11-25 — Device pass, daily quests, juice (Milestone 8)
 - **Devices** (Studio Device Simulator + a temporary on-device verifier that flags off-screen elements and
   tap targets < 44 px): Galaxy A16 had 9 tiny buttons and menus under the thumbstick/jump button → touch

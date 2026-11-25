@@ -56,5 +56,10 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Daily quests (3/day, rewards scale with rebirths, 1 reroll)
 - [x] Juice: bobbing Sprouts, floating income popups
 
+## Milestone 9 — Launch checks & events
+- [x] Sound asset check (all 10 load in-game)
+- [x] 8-player load test (tests/LoadTest.server.luau)
+- [x] Comet Showers server event
+
 ## Backlog / ideas
 - Pets (the Orchard Sprite covers auto-harvest; cosmetic pets could follow)
