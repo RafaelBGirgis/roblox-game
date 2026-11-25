@@ -53,6 +53,18 @@ local openName: string? = nil
 local openContext: number = 0
 local confirmRebirth = false
 local panels: { [string]: PanelDef } = {}
+local FOOTER_HEIGHT = if UI.Touch then 78 else 60
+
+-- Panel size in pre-UIScale units: as big as the design size, but never taller/wider than the screen.
+local function fitToScreen()
+	local gui = HudController:GetGui()
+	local scaleValue = HudController:GetScale()
+	local available = gui.AbsoluteSize / scaleValue
+	root.Size = UDim2.fromOffset(
+		math.min(if UI.Touch then 640 else 600, available.X * 0.96),
+		math.min(if UI.Touch then 560 else 520, available.Y * 0.95)
+	)
+end
 
 -- Helpers ---------------------------------------------------------------------------------------
 
@@ -509,6 +521,9 @@ function PanelController.Close(_self: any)
 	end
 	local closing = panels[openName]
 	openName = nil
+	if UI.Touch then
+		HudController:SetMenusVisible(true)
+	end
 	if closing and closing.OnClose then
 		task.spawn(closing.OnClose)
 	end
@@ -542,7 +557,7 @@ function PanelController.Refresh(_self: any)
 		end,
 	})
 	footer.Visible = #footer:GetChildren() > 0
-	list.Size = if footer.Visible then UDim2.new(1, -24, 1, -170) else UDim2.new(1, -24, 1, -104)
+	list.Size = if footer.Visible then UDim2.new(1, -24, 1, -(110 + FOOTER_HEIGHT)) else UDim2.new(1, -24, 1, -104)
 	list.CanvasPosition = scroll
 	if UserInputService.GamepadEnabled and (GuiService.SelectedObject == nil or not GuiService.SelectedObject:IsDescendantOf(root)) then
 		for _, descendant in root:GetDescendants() do
@@ -564,7 +579,11 @@ function PanelController.Open(self: any, name: string, context: number?)
 	end
 	openName = name
 	openContext = context or 0
+	fitToScreen()
 	root.Visible = true
+	if UI.Touch then
+		HudController:SetMenusVisible(false)
+	end
 	ContextActionService:BindAction("SkyOrchardClosePanel", function(_, inputState)
 		if inputState == Enum.UserInputState.Begin then
 			PanelController.Close(self)
@@ -593,7 +612,6 @@ function PanelController.Init(self: any, controllers: any)
 		ZIndex = 5,
 		Parent = gui,
 	}, { UI.Corner(18), UI.Stroke(Color3.new(0, 0, 0), 3) })
-	UI.new("UISizeConstraint", { MaxSize = Vector2.new(600, 520) }, {}).Parent = root
 
 	titleLabel = UI.Label({ Name = "Title", Text = "", Size = UDim2.new(1, -140, 0, 46), Position = UDim2.fromOffset(20, 12), Align = Enum.TextXAlignment.Left, Parent = root })
 	headerLabel = UI.Label({
@@ -609,7 +627,7 @@ function PanelController.Init(self: any, controllers: any)
 	UI.Button({
 		Name = "Close",
 		Text = "X",
-		Size = UDim2.fromOffset(54, 54),
+		Size = if UI.Touch then UDim2.fromOffset(72, 72) else UDim2.fromOffset(54, 54),
 		Position = UDim2.new(1, -12, 0, 10),
 		AnchorPoint = Vector2.new(1, 0),
 		Color = Theme.Bad,
@@ -636,7 +654,7 @@ function PanelController.Init(self: any, controllers: any)
 	footer = UI.new("Frame", {
 		Name = "Footer",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -24, 0, 60),
+		Size = UDim2.new(1, -24, 0, FOOTER_HEIGHT),
 		Position = UDim2.new(0, 12, 1, -12),
 		AnchorPoint = Vector2.new(0, 1),
 		Parent = root,

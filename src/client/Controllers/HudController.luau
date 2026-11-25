@@ -3,6 +3,7 @@
 -- menu buttons down the left, Shield / Home / Hub down the right, and toast notifications.
 -- Scales with the screen (UIScale) and keeps buttons large for touch. Gamepad: Y = shield, X = bag.
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
@@ -16,6 +17,8 @@ local UI = require(script.Parent.Parent:WaitForChild("UI"))
 
 local Theme = UI.Theme
 local player = Players.LocalPlayer
+-- TVs cut off the screen edges (overscan), so consoles keep the HUD 5% in from each edge.
+local EDGE = if GuiService:IsTenFootInterface() then 0.05 else 0
 
 local HudController = {}
 
@@ -60,7 +63,26 @@ local function updateScale()
 		return
 	end
 	local viewport = camera.ViewportSize
-	scale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 650), 0.55, 1.25)
+	-- Touch keeps a higher floor so buttons stay >= ~44 px on small phones.
+	scale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 650), if UI.Touch then 0.62 else 0.55, 1.25)
+end
+
+-- On small touch screens the corner menus are hidden while a panel is open.
+function HudController.SetMenusVisible(_self: any, visible: boolean)
+	local screen = gui
+	if screen == nil then
+		return
+	end
+	for _, name in { "Menu", "Actions" } do
+		local frame = screen:FindFirstChild(name)
+		if frame and frame:IsA("GuiObject") then
+			frame.Visible = visible
+		end
+	end
+end
+
+function HudController.GetScale(_self: any): number
+	return if scale then scale.Scale else 1
 end
 
 function HudController.Toast(_self: any, message: string, kind: string?)
@@ -195,7 +217,7 @@ local function buildHud(self: any)
 		Name = "Status",
 		BackgroundColor3 = Color3.fromRGB(40, 60, 110),
 		BackgroundTransparency = 0.2,
-		Size = UDim2.fromOffset(420, 34),
+		Size = if UI.Touch then UDim2.fromOffset(330, 34) else UDim2.fromOffset(420, 34),
 		Position = UDim2.new(0.5, 0, 0, 80),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
@@ -209,8 +231,8 @@ local function buildHud(self: any)
 	carryBanner = UI.new("TextLabel", {
 		Name = "Carrying",
 		BackgroundColor3 = Theme.Bad,
-		Size = UDim2.fromOffset(520, 44),
-		Position = UDim2.new(0.5, 0, 0, 120),
+		Size = if UI.Touch then UDim2.fromOffset(420, 44) else UDim2.fromOffset(520, 44),
+		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 244 else 120),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "Carrying a Sprout! Get back to your island - don't get tagged!",
 		TextColor3 = Theme.Text,
@@ -221,16 +243,24 @@ local function buildHud(self: any)
 	}, { UI.Corner(14), UI.Padding(6), UI.Stroke(Color3.new(0, 0, 0), 2) })
 
 	-- Left menu
-	-- On desktop the chat window covers the top-left, so the menu sits lower; on touch devices chat is
-	-- collapsed and the bottom-left belongs to the thumbstick, so it stays centred.
+	-- Desktop: a column in the bottom-left (chat covers the top-left).
+	-- Touch: a 3x2 grid in the top-left, clear of the thumbstick (bottom-left) and jump button (bottom-right).
 	local left = UI.new("Frame", {
 		Name = "Menu",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(96, 390),
-		Position = if UserInputService.TouchEnabled then UDim2.new(0, 10, 0.5, 0) else UDim2.new(0, 10, 1, -16),
-		AnchorPoint = if UserInputService.TouchEnabled then Vector2.new(0, 0.5) else Vector2.new(0, 1),
+		Size = if UI.Touch then UDim2.fromOffset(328, 168) else UDim2.fromOffset(96, 390),
+		Position = if UI.Touch then UDim2.fromOffset(10, 44) else UDim2.new(EDGE, 10, 1 - EDGE, -16),
+		AnchorPoint = if UI.Touch then Vector2.zero else Vector2.new(0, 1),
 		Parent = screen,
-	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	}, {
+		if UI.Touch
+			then UI.new("UIGridLayout", {
+				CellSize = UDim2.fromOffset(104, 80),
+				CellPadding = UDim2.fromOffset(8, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			})
+			else UI.new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
 	for i, entry in {
 		{ "Bag", "Bag", Theme.Accent },
 		{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
@@ -259,11 +289,19 @@ local function buildHud(self: any)
 	local right = UI.new("Frame", {
 		Name = "Actions",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(150, 370),
-		Position = UDim2.new(1, -10, 0.45, 0),
-		AnchorPoint = Vector2.new(1, 0.5),
+		Size = if UI.Touch then UDim2.fromOffset(288, 168) else UDim2.fromOffset(150, 370),
+		Position = if UI.Touch then UDim2.new(1, -10, 0, 44) else UDim2.new(1 - EDGE, -10, 0.45, 0),
+		AnchorPoint = if UI.Touch then Vector2.new(1, 0) else Vector2.new(1, 0.5),
 		Parent = screen,
-	}, { UI.new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
+	}, {
+		if UI.Touch
+			then UI.new("UIGridLayout", {
+				CellSize = UDim2.fromOffset(140, 80),
+				CellPadding = UDim2.fromOffset(8, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			})
+			else UI.new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
 	dailyButton = UI.Button({
 		Name = "Daily",
 		Text = "Daily",

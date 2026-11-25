@@ -122,7 +122,7 @@ function TutorialController.Start(_self: any)
 		Name = "TutorialHint",
 		BackgroundColor3 = Color3.fromRGB(255, 220, 90),
 		Size = UDim2.fromOffset(560, 46),
-		Position = UDim2.new(0.5, 0, 0, 170),
+		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 300 else 170),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
 		TextColor3 = Color3.fromRGB(40, 30, 10),

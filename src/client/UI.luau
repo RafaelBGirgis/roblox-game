@@ -1,7 +1,12 @@
 --!strict
 -- Tiny UI toolkit for the client: theme colours plus builders for buttons, labels and list rows.
 -- Everything is sized for touch first (big buttons) and scaled for the screen by the HUD's UIScale.
+local UserInputService = game:GetService("UserInputService")
+
 local UI = {}
+
+-- Touch devices get larger tap targets and compact corner grids instead of side columns.
+UI.Touch = UserInputService.TouchEnabled
 
 UI.Theme = table.freeze({
 	Panel = Color3.fromRGB(34, 44, 64),
@@ -169,7 +174,7 @@ function UI.Row(props: RowProps): Frame
 	local row = UI.new("Frame", {
 		Name = "Row",
 		BackgroundColor3 = Theme.Row,
-		Size = UDim2.new(1, 0, 0, 74),
+		Size = UDim2.new(1, 0, 0, if UI.Touch then 96 else 74),
 		LayoutOrder = props.LayoutOrder or 0,
 		Parent = props.Parent,
 	}, { UI.Corner(12) }) :: Frame
@@ -186,12 +191,12 @@ function UI.Row(props: RowProps): Frame
 		}, { UI.Corner(23), UI.Stroke(Color3.new(1, 1, 1), 2) })
 		textLeft = 70
 	end
-	local buttonWidth = if props.ButtonText then 130 else 0
+	local buttonWidth = if props.ButtonText then (if UI.Touch then 150 else 130) else 0
 	UI.Label({
 		Name = "Title",
 		Text = props.Title,
-		Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, 30),
-		Position = UDim2.fromOffset(textLeft, 8),
+		Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, if UI.Touch then 38 else 30),
+		Position = UDim2.fromOffset(textLeft, if UI.Touch then 10 else 8),
 		Align = Enum.TextXAlignment.Left,
 		Parent = row,
 	})
@@ -199,8 +204,8 @@ function UI.Row(props: RowProps): Frame
 		UI.Label({
 			Name = "Subtitle",
 			Text = props.Subtitle,
-			Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, 24),
-			Position = UDim2.fromOffset(textLeft, 40),
+			Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, if UI.Touch then 32 else 24),
+			Position = UDim2.fromOffset(textLeft, if UI.Touch then 52 else 40),
 			Color = Theme.SubText,
 			Font = Theme.BodyFont,
 			Align = Enum.TextXAlignment.Left,
@@ -211,7 +216,7 @@ function UI.Row(props: RowProps): Frame
 		UI.Button({
 			Name = "Action",
 			Text = props.ButtonText,
-			Size = UDim2.fromOffset(buttonWidth, 54),
+			Size = UDim2.fromOffset(buttonWidth, if UI.Touch then 78 else 54),
 			Position = UDim2.new(1, -10, 0.5, 0),
 			AnchorPoint = Vector2.new(1, 0.5),
 			Color = props.ButtonColor,
