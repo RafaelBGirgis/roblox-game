@@ -2,6 +2,7 @@
 -- WorldService: builds the central hub (spawn, Seed Stall, Sell Booth, Upgrade Bench, Rebirth Shrine,
 -- leaderboard board and updraft pads) and opens the matching UI panel when a station prompt is used.
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,6 +16,10 @@ local WorldService = {
 	HubSpawn = nil :: SpawnLocation?,
 	LeaderboardSurface = nil :: SurfaceGui?,
 	Stations = {} :: { [string]: BasePart },
+	-- Island layout for this server, decided in Init from Players.MaxPlayers (see GameConfig).
+	PlotCount = GameConfig.MinPlotsPerServer,
+	RingRadius = GameConfig.IslandRingRadius,
+	Priority = 10, -- builds the world other services attach to
 }
 
 local STONE = Color3.fromRGB(232, 226, 214)
@@ -173,6 +178,11 @@ function WorldService.BuildUpdraft(_self: any, parent: Instance, cframe: CFrame)
 end
 
 function WorldService.Init(_self: any)
+	local count = math.clamp(Players.MaxPlayers, GameConfig.MinPlotsPerServer, GameConfig.MaxPlotsPerServer)
+	WorldService.PlotCount = count
+	-- Distance between neighbouring island centres must be at least two radii plus the gap.
+	local needed = (GameConfig.IslandRadius * 2 + GameConfig.IslandGap) / (2 * math.sin(math.pi / count))
+	WorldService.RingRadius = math.max(GameConfig.IslandRingRadius, needed)
 	local existing = workspace:FindFirstChild("World")
 	if existing then
 		existing:Destroy()
@@ -255,8 +265,8 @@ function WorldService.Init(_self: any)
 	end
 
 	-- One updraft pad pointing at each island
-	for i = 1, GameConfig.MaxPlotsPerServer do
-		local angle = (i - 1) / GameConfig.MaxPlotsPerServer * math.pi * 2
+	for i = 1, WorldService.PlotCount do
+		local angle = (i - 1) / WorldService.PlotCount * math.pi * 2
 		local pos = Vector3.new(math.cos(angle), 0, math.sin(angle)) * (GameConfig.HubRadius - 6)
 		buildUpdraft(hubModel, top * CFrame.new(pos))
 	end

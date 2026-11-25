@@ -37,6 +37,7 @@ local DataService = {
 	Earned = Signal.new(), -- (player: Player, amount: number) positive coin gains only
 	Dirty = Signal.new(), -- (player: Player) any other change the client should see
 	Persistent = false, -- true when real DataStores are in use
+	Priority = 0, -- Init first: other services connect to its signals
 }
 
 local profiles: { [Player]: Profile } = {}

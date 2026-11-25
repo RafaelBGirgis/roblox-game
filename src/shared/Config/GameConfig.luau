@@ -4,14 +4,18 @@ local GameConfig = {
 	-- New players
 	StartingCoins = 50,
 	StartingSeeds = { Puffbud = 2 } :: { [string]: number },
-	MaxPlotsPerServer = 8,
+	-- One island per server slot (Players.MaxPlayers), clamped to this range. Players beyond the max
+	-- are told the server is full.
+	MinPlotsPerServer = 8,
+	MaxPlotsPerServer = 16,
 	MaxInventory = 120, -- harvested Sprouts a player can hold (not counting pedestals)
 
 	-- World layout (studs). Everything floats at WorldHeight above the void.
 	WorldHeight = 200,
 	HubRadius = 34,
 	IslandRadius = 38,
-	IslandRingRadius = 165,
+	IslandRingRadius = 165, -- minimum; grows with the island count so neighbours keep IslandGap apart
+	IslandGap = 46,
 	VoidDepth = 70, -- falling this far below WorldHeight sends you home
 	UpdraftVelocity = 135, -- upward launch speed from updraft pads
 

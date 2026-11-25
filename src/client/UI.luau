@@ -140,15 +140,12 @@ function UI.Button(props: ButtonProps): TextButton
 		UI.Corner(12),
 		UI.Stroke(Color3.new(0, 0, 0), 2),
 		UI.new("UITextSizeConstraint", { MaxTextSize = 30, MinTextSize = 8 }),
-		UI.new(
-			"UIPadding",
-			{
-				PaddingLeft = UDim.new(0, 6),
-				PaddingRight = UDim.new(0, 6),
-				PaddingTop = UDim.new(0, 4),
-				PaddingBottom = UDim.new(0, 4),
-			}
-		),
+		UI.new("UIPadding", {
+			PaddingLeft = UDim.new(0, 6),
+			PaddingRight = UDim.new(0, 6),
+			PaddingTop = UDim.new(0, 4),
+			PaddingBottom = UDim.new(0, 4),
+		}),
 	}) :: TextButton
 	if props.OnClick then
 		local onClick = props.OnClick

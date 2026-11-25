@@ -1,5 +1,5 @@
 --!strict
--- PlotService: builds MaxPlotsPerServer floating islands in a ring around the hub, gives one to each
+-- PlotService: builds WorldService.PlotCount floating islands in a ring around the hub, gives one to each
 -- player when their data loads and frees it when they leave. Also rescues players who fall into the
 -- void and handles the Home / Hub teleport buttons.
 --
@@ -28,6 +28,7 @@ export type Plot = {
 }
 
 local PlotService = {
+	Priority = 20, -- after WorldService (needs the world folder + layout)
 	PlotAssigned = Signal.new(), -- (player, plot)
 	PlotReleased = Signal.new(), -- (player, plot) fired after the owner is cleared
 	PlayerRescued = Signal.new(), -- (player) fell into the void and was sent home
@@ -56,8 +57,8 @@ local SOIL_Z = { 9, 17.5, 26 }
 local PEDESTAL_Z = { -10, -17.5 }
 
 local function buildIsland(index: number): Plot
-	local angle = (index - 1) / GameConfig.MaxPlotsPerServer * math.pi * 2
-	local position = Vector3.new(math.cos(angle), 0, math.sin(angle)) * GameConfig.IslandRingRadius
+	local angle = (index - 1) / WorldService.PlotCount * math.pi * 2
+	local position = Vector3.new(math.cos(angle), 0, math.sin(angle)) * WorldService.RingRadius
 		+ Vector3.new(0, GameConfig.WorldHeight, 0)
 	local hub = WorldService.HubCenter.Position
 	local center = CFrame.lookAt(position, Vector3.new(hub.X, position.Y, hub.Z))
@@ -336,7 +337,7 @@ function PlotService.Init(_self: any, services: any)
 	local islands = Instance.new("Folder")
 	islands.Name = "Islands"
 	islands.Parent = WorldService.WorldFolder
-	for index = 1, GameConfig.MaxPlotsPerServer do
+	for index = 1, WorldService.PlotCount do
 		plots[index] = buildIsland(index)
 	end
 
