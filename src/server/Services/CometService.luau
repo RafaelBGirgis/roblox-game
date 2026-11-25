@@ -79,7 +79,7 @@ local function grant(player: Player, comet: Model)
 	local data: Types.ProfileData? = DataService:GetData(player)
 	local root = PlotService:CharacterRoot(player)
 	local core = comet:FindFirstChild("Core") :: BasePart?
-	if data == nil or root == nil or core == nil or (root.Position - core.Position).Magnitude > 16 then
+	if data == nil or root == nil or core == nil or (root.Position - core.Position).Magnitude > GameConfig.CometGrabRadius then
 		return
 	end
 	local seedId = rollSeed()

@@ -21,7 +21,7 @@ local WorldService: any
 local FunnelService: any
 
 local stock: Types.ShopStock = { RestockId = 0, NextRestockAt = 0, Items = {} }
-local bought: { [Player]: { [string]: number } } = {}
+local bought: { [number]: { [string]: number } } = {} -- UserId → seedId → bought this restock (survives rejoins)
 
 local function rollStock()
 	local items: { Types.ShopItem } = {}
@@ -75,7 +75,7 @@ local function buy(player: Player, seedId: string)
 		return
 	end
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root == nil or (root.Position - stall.Position).Magnitude > 25 then
+	if root == nil or (root.Position - stall.Position).Magnitude > GameConfig.StationReach then
 		Remotes.FireClient("Notify", player, "Walk up to the Seed Stall to buy seeds.", "Bad")
 		return
 	end
@@ -84,8 +84,8 @@ local function buy(player: Player, seedId: string)
 		Remotes.FireClient("Notify", player, "That seed isn't in stock right now.", "Bad")
 		return
 	end
-	local playerBought = bought[player] or {}
-	bought[player] = playerBought
+	local playerBought = bought[player.UserId] or {}
+	bought[player.UserId] = playerBought
 	if (playerBought[seedId] or 0) >= item.Stock then
 		Remotes.FireClient("Notify", player, "Sold out for you - wait for the next restock!", "Bad")
 		return
@@ -114,7 +114,7 @@ end
 
 -- Personal restock (dev product): the player can buy the full stock again.
 function SeedShopService.ResetPlayer(_self: any, player: Player)
-	bought[player] = nil
+	bought[player.UserId] = nil
 	DataService:MarkDirty(player)
 end
 
@@ -130,7 +130,7 @@ function SeedShopService.Init(self: any, services: any)
 	FunnelService = services.FunnelService
 
 	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
-		state.ShopBought = bought[player] or {}
+		state.ShopBought = bought[player.UserId] or {}
 		state.RestockId = stock.RestockId
 	end)
 	services.StateService.ClientReady:Connect(function(player: Player)
@@ -139,9 +139,8 @@ function SeedShopService.Init(self: any, services: any)
 	DataService.ProfileLoaded:Connect(function(player: Player)
 		SeedShopService.SendStock(self, player)
 	end)
-	Players.PlayerRemoving:Connect(function(player: Player)
-		bought[player] = nil
-	end)
+	-- Purchases are kept by UserId until the next restock (rollStock clears them), so leaving and
+	-- rejoining doesn't reset your stock limit.
 end
 
 function SeedShopService.Start(_self: any)

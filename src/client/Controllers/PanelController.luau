@@ -176,7 +176,7 @@ panels.Sell = {
 		end
 		local total = 0
 		for i, group in groups do
-			local price = Economy.SproutSellPrice({ Id = "", SeedId = group.SeedId, Mutation = group.Mutation }, ctx.State.Multiplier)
+			local price = Economy.SproutSellPrice({ Id = "", SeedId = group.SeedId, Mutation = group.Mutation })
 			total += price * #group.Ids
 			UI.Row({
 				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,

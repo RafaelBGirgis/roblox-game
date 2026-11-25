@@ -26,6 +26,7 @@ local PlotService: any
 local IndexService: any
 
 local sessions: { [Player]: Session } = {}
+local lastInvite: { [Player]: number } = {}
 local invites: { [Player]: { [Player]: number } } = {} -- target → (from → expiresAt)
 
 local function sides(session: Session, player: Player): (Side, Side)
@@ -151,8 +152,7 @@ local function execute(session: Session): boolean
 			IndexService:Discover(session.B.Player, record.SeedId, record.Mutation)
 		end
 	end
-	task.spawn(DataService.SaveNow, DataService, session.A.Player)
-	task.spawn(DataService.SaveNow, DataService, session.B.Player)
+	DataService:SaveTogether({ session.A.Player, session.B.Player })
 	return true
 end
 
@@ -181,7 +181,15 @@ local function startCountdown(session: Session)
 end
 
 local function invite(from: Player, target: Player)
-	if from == target or sessions[from] or sessions[target] then
+	if from == target then
+		return
+	end
+	local now = os.clock()
+	if now - (lastInvite[from] or 0) < GameConfig.TradeInviteCooldownSeconds then
+		return -- prompts aren't rate limited like remotes, so limit invite spam here
+	end
+	lastInvite[from] = now
+	if sessions[from] or sessions[target] then
 		Remotes.FireClient("Notify", from, "One of you is already trading.", "Bad")
 		return
 	end
@@ -252,8 +260,8 @@ local function attachPrompt(player: Player, character: Model)
 	prompt.Name = "TradePrompt"
 	prompt.ActionText = "Trade"
 	prompt.ObjectText = player.DisplayName
-	prompt.HoldDuration = 0.4
-	prompt.MaxActivationDistance = 10
+	prompt.HoldDuration = GameConfig.TradePromptHoldSeconds
+	prompt.MaxActivationDistance = GameConfig.TradePromptDistance
 	prompt.RequiresLineOfSight = false
 	prompt.KeyboardKeyCode = Enum.KeyCode.T
 	prompt:SetAttribute("CharacterOwner", player.UserId)
@@ -274,6 +282,7 @@ function TradeService.Init(self: any, services: any)
 	DataService:OnRelease(function(player: Player)
 		TradeService.Cancel(self, player, "Your trade partner left.")
 		invites[player] = nil
+		lastInvite[player] = nil
 		for _, pending in invites do
 			pending[player] = nil
 		end
@@ -345,6 +354,9 @@ function TradeService.Start(self: any)
 		if accepted and #session.A.Offer == 0 and #session.B.Offer == 0 then
 			Remotes.FireClient("Notify", player, "Add something to the trade first.", "Bad")
 			return
+		end
+		if mine.Accepted == accepted then
+			return -- re-sending the same answer must not restart the countdown
 		end
 		mine.Accepted = accepted :: boolean
 		if not mine.Accepted then

@@ -92,7 +92,7 @@ def simulate(hours, seed_value, seeds, rar, upgrades, cfg, travel=20, verbose=Fa
         placed, extra = pool[:cap], pool[cap:]
         pedestals = placed
         if extra:
-            coins += sum(price for _, price in extra) * cfg["sell"] * mult()
+            coins += sum(price for _, price in extra) * cfg["sell"]
 
         # Buy upgrades with quick payback (cost <= 3 min of income or <= 25% of coins).
         income = sum(inc for inc, _ in pedestals) * mult()

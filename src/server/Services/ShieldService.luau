@@ -18,8 +18,8 @@ local DataService: any
 local PlotService: any
 local PedestalService: any
 
-local endsAt: { [Player]: number } = {}
-local readyAt: { [Player]: number } = {}
+local endsAt: { [number]: number } = {} -- by UserId, so rejoining keeps your shield/cooldown
+local readyAt: { [number]: number } = {}
 local shownUp: { [Player]: boolean } = {}
 
 local function now(): number
@@ -28,7 +28,7 @@ end
 
 local function refresh(player: Player)
 	local plot = PlotService:GetPlot(player)
-	local up = (endsAt[player] or 0) > now()
+	local up = (endsAt[player.UserId] or 0) > now()
 	shownUp[player] = up
 	if plot then
 		plot.Dome.Transparency = if up then 0 else 1
@@ -39,7 +39,7 @@ end
 
 function ShieldService.IsPlotShielded(_self: any, plot: Plot): boolean
 	local owner = plot.Owner
-	return owner ~= nil and (endsAt[owner] or 0) > now()
+	return owner ~= nil and (endsAt[owner.UserId] or 0) > now()
 end
 
 -- Raises the shield. ignoreCooldown is used by the Instant Shield product.
@@ -49,17 +49,17 @@ function ShieldService.Activate(_self: any, player: Player, ignoreCooldown: bool
 	end
 	local t = now()
 	if not ignoreCooldown then
-		if (endsAt[player] or 0) > t then
+		if (endsAt[player.UserId] or 0) > t then
 			Remotes.FireClient("Notify", player, "Your shield is already up.", "Info")
 			return false
 		end
-		if (readyAt[player] or 0) > t then
-			Remotes.FireClient("Notify", player, `Shield recharging - ready in {Format.Time(readyAt[player] - t)}.`, "Bad")
+		if (readyAt[player.UserId] or 0) > t then
+			Remotes.FireClient("Notify", player, `Shield recharging - ready in {Format.Time(readyAt[player.UserId] - t)}.`, "Bad")
 			return false
 		end
 	end
-	endsAt[player] = math.max(endsAt[player] or 0, t) + GameConfig.ShieldDurationSeconds
-	readyAt[player] = endsAt[player] + GameConfig.ShieldCooldownSeconds
+	endsAt[player.UserId] = math.max(endsAt[player.UserId] or 0, t) + GameConfig.ShieldDurationSeconds
+	readyAt[player.UserId] = endsAt[player.UserId] + GameConfig.ShieldCooldownSeconds
 	refresh(player)
 	Remotes.FireClient("Notify", player, `Shield up for {GameConfig.ShieldDurationSeconds} seconds!`, "Good")
 	Remotes.FireClient("Effect", player, "Shield")
@@ -72,18 +72,20 @@ function ShieldService.Init(self: any, services: any)
 	PedestalService = services.PedestalService
 
 	PlotService.PlotAssigned:Connect(function(player: Player)
-		endsAt[player] = now() + GameConfig.JoinShieldSeconds
-		readyAt[player] = now()
+		-- The free join shield is only for the first join to this server; rejoining keeps whatever
+		-- shield time / cooldown you had, so leaving can't be used to skip the cooldown.
+		if endsAt[player.UserId] == nil then
+			endsAt[player.UserId] = now() + GameConfig.JoinShieldSeconds
+			readyAt[player.UserId] = now()
+		end
 		refresh(player)
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
-		endsAt[player] = nil
-		readyAt[player] = nil
 		shownUp[player] = nil
 	end)
 	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
-		state.ShieldEndsAt = endsAt[player] or 0
-		state.ShieldReadyAt = readyAt[player] or 0
+		state.ShieldEndsAt = endsAt[player.UserId] or 0
+		state.ShieldReadyAt = readyAt[player.UserId] or 0
 	end)
 	local _ = self
 end
@@ -96,7 +98,7 @@ function ShieldService.Start(self: any)
 		task.wait(0.5)
 		local t = now()
 		for player, up in shownUp do
-			if up and (endsAt[player] or 0) <= t then
+			if up and (endsAt[player.UserId] or 0) <= t then
 				refresh(player)
 				Remotes.FireClient("Notify", player, "Your shield is down - guard your Sprouts!", "Bad")
 			end

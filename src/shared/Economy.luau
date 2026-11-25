@@ -26,14 +26,15 @@ function Economy.SproutIncome(record: Types.SproutRecord): number
 	return seed.Income * Economy.MutationMultiplier(record.Mutation)
 end
 
--- Sell value: a fraction of the seed's price, boosted by mutations and the player's multiplier.
--- Below 1x so flipping plain seeds loses coins; mutated Sprouts are worth cashing in.
-function Economy.SproutSellPrice(record: Types.SproutRecord, multiplier: number): number
+-- Sell value: a fraction of the seed's price, boosted only by mutations. The player's income multiplier
+-- (rebirths, Double Income pass) deliberately does NOT apply, otherwise buy-plant-sell becomes a
+-- risk-free coin loop. Plain seeds always sell below their price; mutated ones are worth cashing in.
+function Economy.SproutSellPrice(record: Types.SproutRecord): number
 	local seed = SeedConfig.ById[record.SeedId]
 	if seed == nil then
 		return 0
 	end
-	return math.floor(seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation) * multiplier)
+	return math.floor(seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation))
 end
 
 function Economy.RebirthMultiplier(rebirths: number): number

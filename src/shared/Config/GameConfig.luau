@@ -42,12 +42,16 @@ local GameConfig = {
 	MaxCarrySpeed = 60, -- studs/s horizontally; faster than any legit movement while carrying (anti-exploit)
 	CarrySpeedSlack = 8, -- extra studs allowed per check for network jitter
 	InteractDistance = 16, -- max distance for remote-driven actions on a tile/pedestal
+	StationReach = 25, -- how close you must be to the Seed Stall / Sell Booth to buy or sell
 
 	-- Trading
 	TradeMaxSlots = 6, -- Sprouts each side can offer
 	TradeInviteSeconds = 20,
 	TradeCountdownSeconds = 3, -- after both accept; any change cancels the countdown
 	TradeMaxDistance = 60, -- walking further apart cancels the trade
+	TradePromptHoldSeconds = 0.4,
+	TradePromptDistance = 10,
+	TradeInviteCooldownSeconds = 3,
 
 	-- Comet Showers: a comet crashes somewhere every so often; first to grab it wins a seed.
 	CometIntervalMin = 360,
@@ -55,6 +59,7 @@ local GameConfig = {
 	CometLifetimeSeconds = 60, -- fizzles if nobody grabs it
 	CometFallSeconds = 4,
 	CometGrabHoldSeconds = 2,
+	CometGrabRadius = 16, -- server-side distance check for the grab
 	CometRarityWeights = { Rare = 60, Epic = 30, Legendary = 9, Mythic = 1 } :: { [string]: number },
 
 	-- Shields

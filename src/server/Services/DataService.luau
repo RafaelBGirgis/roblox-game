@@ -132,10 +132,18 @@ local function saveProfile(player: Player, profile: Profile, release: boolean): 
 		return true
 	end
 	for attempt = 1, SAVE_ATTEMPTS do
+		if profile.Released and not release then
+			return true -- the player left mid-retry; the release save owns the final write
+		end
 		local lostLock = false
 		local ok, err = pcall(function()
 			activeStore:UpdateAsync(profile.Key, function(old: any)
 				lostLock = false
+				-- An autosave that is still in flight when the player leaves must not re-take the lock after
+				-- the release save has written it (that would block their next join for SessionLockSeconds).
+				if profile.Released and not release then
+					return nil
+				end
 				if isLockedByOther(old, os.time()) then
 					lostLock = true
 					return nil
@@ -281,6 +289,24 @@ function DataService.SaveNow(_self: any, player: Player): boolean
 	return saveProfile(player, profile, false)
 end
 
+-- Saves several players at the same moment (used when an item moves between two profiles, e.g. a
+-- trade or a delivered steal), so the two writes land milliseconds apart instead of up to an autosave
+-- apart. Failed saves keep retrying in the background. Note: two DataStore keys can never be written
+-- atomically; this narrows the window for a crash to duplicate/lose an item to the save latency.
+function DataService.SaveTogether(self: any, players: { Player })
+	for _, player in players do
+		task.spawn(function()
+			for attempt = 1, 3 do
+				if DataService.SaveNow(self, player) or profiles[player] == nil then
+					return
+				end
+				task.wait(5 * attempt)
+			end
+			warn(`[DataService] {player.Name} could not be saved after a transfer; autosave will retry`)
+		end)
+	end
+end
+
 -- Lifecycle -------------------------------------------------------------------------------------
 
 function DataService.Init(_self: any)
@@ -320,16 +346,13 @@ function DataService.Start(_self: any)
 	end)
 
 	game:BindToClose(function()
-		local pending = 0
 		for player in profiles do
-			pending += 1
-			task.spawn(function()
-				releaseProfile(player)
-				pending -= 1
-			end)
+			task.spawn(releaseProfile, player)
 		end
+		-- A profile leaves `profiles` only after its release save finishes, whether that save was started
+		-- here or by PlayerRemoving (which also fires during shutdown), so wait for the table to empty.
 		local deadline = os.clock() + 25
-		while pending > 0 and os.clock() < deadline do
+		while next(profiles) ~= nil and os.clock() < deadline do
 			task.wait(0.1)
 		end
 	end)

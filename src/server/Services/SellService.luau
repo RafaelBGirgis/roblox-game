@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -21,7 +22,7 @@ local QuestService: any
 local function nearBooth(player: Player): boolean
 	local booth: BasePart? = WorldService.Stations.SellBooth
 	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if booth == nil or root == nil or (root.Position - booth.Position).Magnitude > 25 then
+	if booth == nil or root == nil or (root.Position - booth.Position).Magnitude > GameConfig.StationReach then
 		Remotes.FireClient("Notify", player, "Walk up to the Sell Booth to sell.", "Bad")
 		return false
 	end
@@ -49,7 +50,7 @@ local function sellOne(player: Player, sproutId: string)
 	for i, record in data.Inventory do
 		if record.Id == sproutId then
 			table.remove(data.Inventory, i)
-			payout(player, Economy.SproutSellPrice(record, PedestalService:Multiplier(player)), 1)
+			payout(player, Economy.SproutSellPrice(record), 1)
 			return
 		end
 	end
@@ -65,10 +66,9 @@ local function sellAll(player: Player)
 		Remotes.FireClient("Notify", player, "Your bag is empty.", "Bad")
 		return
 	end
-	local multiplier = PedestalService:Multiplier(player)
 	local total = 0
 	for _, record in data.Inventory do
-		total += Economy.SproutSellPrice(record, multiplier)
+		total += Economy.SproutSellPrice(record)
 	end
 	table.clear(data.Inventory)
 	payout(player, total, count)

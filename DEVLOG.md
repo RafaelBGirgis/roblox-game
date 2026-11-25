@@ -3,6 +3,28 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Code review fixes
+Ran a code review over the whole branch (first review of this code; lint/type tools still not installed).
+Fixed all 9 findings:
+- **Shutdown saves** (important): BindToClose returned before PlayerRemoving's in-flight release saves
+  finished. It now waits until every profile has left `profiles` (removed only after its release save).
+- **Stale session lock** (important): an autosave still retrying after the player left could re-write the
+  lock after the release save, blocking their next join for 3 min. Non-release saves now abort once the
+  profile is released (checked before each retry and inside the UpdateAsync transform).
+- **Sell exploit** (important): sell price included the rebirth / Double Income multiplier, so buy-plant-sell
+  was profitable after one rebirth. Sell price is now seed price x 0.8 x mutation only. Sim pacing unchanged.
+- **Seed Stall limit reset on rejoin** (important): purchases are keyed by UserId until the next restock.
+- **Shield reset on rejoin** (important): shield timers are keyed by UserId; the free join shield is only
+  given on the first join to a server.
+- **Cross-profile transfers** (important): trades and delivered steals now save both profiles immediately and
+  together (`DataService:SaveTogether`, with retries) instead of at separate autosaves. Two DataStore keys
+  can't be written atomically, so a crash between the two writes is still theoretically possible but the
+  window is now the save latency rather than up to 60 s.
+- Trade countdown no longer restarts on a repeated accept; trade invites have a 3 s cooldown (prompts aren't
+  rate limited); remaining hard-coded numbers moved to GameConfig.
+- Re-verified: trade test 16/16, steal test 13/13, solo smoke test (sell = 8 for Puffbud, buy, no errors),
+  balance sim unchanged. The smoke test caught a missing GameConfig require introduced by the config move.
+
 ## 2026-11-25 — Sound check, 8-player load test, Comet Showers (Milestone 9)
 - **Sounds:** all 10 SoundConfig IDs fetch and load in a live client (Click is a very short 0.03 s tick).
 - **Load test** (`tests/LoadTest.server.luau`, `ExecuteMultiplayerTestAsync(8, "LoadTest")`): 8 real clients,

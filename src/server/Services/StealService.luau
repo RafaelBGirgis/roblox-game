@@ -117,6 +117,8 @@ local function finish(thief: Player, delivered: boolean, reason: string?)
 			Mutation = record.Mutation,
 		})
 		DataService:MarkDirty(thief)
+		-- The Sprout just moved between two profiles; save both now rather than at separate autosaves.
+		DataService:SaveTogether({ thief, carry.Owner })
 		Remotes.FireClient("Notify", thief, `You stole a {sproutName(record)}! It's in your bag.`, "Good")
 		if IndexService then
 			IndexService:Discover(thief, record.SeedId, record.Mutation)
