@@ -51,5 +51,10 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Player trading (atomic swaps, 2-player test)
 - [x] Seasonal limited-time seeds
 
+## Milestone 8 — Devices & daily loop
+- [x] Device Simulator pass (phone / iPhone / iPad / Xbox): touch grids, 44px+ targets, console safe zone
+- [x] Daily quests (3/day, rewards scale with rebirths, 1 reroll)
+- [x] Juice: bobbing Sprouts, floating income popups
+
 ## Backlog / ideas
-- Pets that auto-harvest
+- Pets (the Orchard Sprite covers auto-harvest; cosmetic pets could follow)

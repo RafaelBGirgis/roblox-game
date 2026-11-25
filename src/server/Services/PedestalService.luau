@@ -28,6 +28,7 @@ local PlotService: any
 local ShieldService: any
 local MonetizationService: any
 local StateService: any
+local QuestService: any
 
 local models: { [number]: { [number]: Model } } = {} -- plotIndex → pedestalIndex → model
 local beingStolen: { [number]: { [number]: Player } } = {} -- plotIndex → pedestalIndex → thief
@@ -200,6 +201,9 @@ local function place(player: Player, index: number, sproutId: string)
 	data.Pedestals[tostring(index)] = record
 	renderPedestal(plot, index)
 	DataService:MarkDirty(player)
+	if QuestService then
+		QuestService:Add(player, "Place", 1)
+	end
 	Remotes.FireClient("Effect", player, "Pop", column.Position)
 end
 
@@ -290,6 +294,7 @@ function PedestalService.Init(self: any, services: any)
 	ShieldService = services.ShieldService
 	MonetizationService = services.MonetizationService
 	StateService = services.StateService
+	QuestService = services.QuestService
 
 	PlotService.PlotAssigned:Connect(function(_player: Player, plot: Plot)
 		renderPlot(plot)

@@ -16,6 +16,7 @@ local DataService: any
 local WorldService: any
 local PedestalService: any
 local FunnelService: any
+local QuestService: any
 
 local function nearBooth(player: Player): boolean
 	local booth: BasePart? = WorldService.Stations.SellBooth
@@ -29,6 +30,9 @@ end
 
 local function payout(player: Player, total: number, count: number)
 	DataService:AddCoins(player, total)
+	if QuestService then
+		QuestService:Add(player, "Sell", count)
+	end
 	DataService:MarkDirty(player)
 	Remotes.FireClient("Notify", player, `Sold {count} Sprout{if count == 1 then "" else "s"} for {Format.Number(total)} coins!`, "Good")
 	Remotes.FireClient("Effect", player, "Coins")
@@ -75,6 +79,7 @@ function SellService.Init(_self: any, services: any)
 	WorldService = services.WorldService
 	PedestalService = services.PedestalService
 	FunnelService = services.FunnelService
+	QuestService = services.QuestService
 end
 
 function SellService.Start(_self: any)

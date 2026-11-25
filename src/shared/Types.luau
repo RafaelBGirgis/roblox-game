@@ -19,6 +19,13 @@ export type PlantRecord = {
 
 export type Upgrades = { Soil: number, Pedestals: number, Growth: number, Sprite: number }
 export type Daily = { LastClaimDay: number, Streak: number }
+export type Quests = {
+	Day: number,
+	Ids: { string },
+	Progress: { [string]: number },
+	Claimed: { [string]: boolean },
+	Rerolls: number,
+}
 export type Settings = { Music: boolean, Sfx: boolean }
 
 export type ProfileData = {
@@ -38,6 +45,7 @@ export type ProfileData = {
 	TutorialDone: boolean,
 	Daily: Daily,
 	Index: { [string]: boolean }, -- key: Economy.IndexKey(seedId, mutation)
+	Quests: Quests,
 }
 
 export type ShopItem = { SeedId: string, Stock: number }

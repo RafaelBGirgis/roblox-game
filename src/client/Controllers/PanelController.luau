@@ -333,14 +333,48 @@ local function rewardText(reward: RewardConfig.DailyReward, multiplier: number):
 end
 
 panels.Daily = {
-	Title = "Daily Reward",
+	Title = "Daily",
 	Build = function(ctx)
-		local state = ctx.State
+		local state = ctx.State :: any
 		local nextIndex = state.DailyRewardIndex or 1
 		local rebirthMultiplier = Economy.RebirthMultiplier(state.Rebirths)
-		ctx.Header.Text = if state.DailyClaimable
-			then `Streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
-			else `Next reward in {Format.Time(state.NextDailyAt - workspace:GetServerTimeNow())}`
+		ctx.Header.Text = `Quests and login rewards reset in {Format.Time(state.NextDailyAt - workspace:GetServerTimeNow())}`
+
+		local function section(text: string, order: number)
+			UI.Label({
+				Text = text,
+				Size = UDim2.new(1, 0, 0, 30),
+				Color = Theme.Gold,
+				Align = Enum.TextXAlignment.Left,
+				LayoutOrder = order,
+				Parent = ctx.List,
+			})
+		end
+
+		section("Today's quests", 0)
+		for i, quest in state.Quests or {} do
+			local done = quest.Progress >= quest.Goal
+			UI.Row({
+				Title = quest.Text,
+				Subtitle = `{Format.Number(math.floor(quest.Progress))}/{Format.Number(quest.Goal)} • reward {Format.Number(quest.Reward)} coins`,
+				SwatchColor = if quest.Claimed then Theme.Disabled elseif done then Theme.Good else Theme.Blue,
+				ButtonText = if quest.Claimed then "Done" elseif done then "Claim" else "...",
+				ButtonColor = Theme.Good,
+				ButtonEnabled = done and not quest.Claimed,
+				LayoutOrder = i,
+				OnClick = function()
+					Remotes.FireServer("ClaimQuest", quest.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+
+		section(
+			if state.DailyClaimable
+				then `Login streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
+				else `Login streak: {state.Daily.Streak} day(s)`,
+			10
+		)
 		for day, reward in RewardConfig.DailyRewards do
 			local isNext = day == nextIndex
 			UI.Row({
@@ -350,13 +384,25 @@ panels.Daily = {
 				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
 				ButtonColor = Theme.Good,
 				ButtonEnabled = isNext and state.DailyClaimable,
-				LayoutOrder = day,
+				LayoutOrder = 10 + day,
 				OnClick = function()
 					Remotes.FireServer("ClaimDaily")
 				end,
 				Parent = ctx.List,
 			})
 		end
+
+		local rerolls = state.QuestRerollsLeft or 0
+		UI.Button({
+			Text = if rerolls > 0 then "Reroll unfinished quests (1 free today)" else "Reroll used - new quests tomorrow",
+			Size = UDim2.new(1, 0, 1, 0),
+			Color = Theme.Blue,
+			Enabled = rerolls > 0,
+			OnClick = function()
+				Remotes.FireServer("RerollQuests")
+			end,
+			Parent = ctx.Footer,
+		})
 	end,
 }
 

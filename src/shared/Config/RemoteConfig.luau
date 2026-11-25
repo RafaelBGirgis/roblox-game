@@ -67,7 +67,11 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- ()
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
-	ClaimDaily ={ Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (questId: string)
+	ClaimQuest = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
+	-- ()
+	RerollQuests = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
 	-- Ask the server to resend state + shop stock (sent once when the client UI is ready). ()
 	RequestState = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 }

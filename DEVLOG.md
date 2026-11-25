@@ -3,6 +3,23 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-25 — Device pass, daily quests, juice (Milestone 8)
+- **Devices** (Studio Device Simulator + a temporary on-device verifier that flags off-screen elements and
+  tap targets < 44 px): Galaxy A16 had 9 tiny buttons and menus under the thumbstick/jump button → touch
+  devices now get 3x2 / 2x2 grids in the top corners, a 0.62 UIScale floor, taller rows/buttons, panels
+  sized to the screen and corner menus hidden while a panel is open → 0 issues. iPhone 17 Pro 0 issues,
+  iPad Pro 13 clean, Xbox One menus moved 5% in from the edges (`GuiService:IsTenFootInterface()`).
+- **Daily quests** (`QuestService`, `QuestConfig`): 3 per UTC day from a pool of 10 (plant, harvest, sell,
+  place, earn coins, grow a mutation), seeded per player+day, rewards (and coin goals) scale with rebirths,
+  one reroll/day for unfinished quests. Shown in the Daily panel; the Daily button pulses when anything is
+  claimable. `DataService.Earned` signal feeds "Earn" quests.
+- **Juice** (`JuiceController`, client only): Sprouts on pedestals bob/sway (within 120 studs, 30 Hz), and
+  "+coins" numbers float up from your occupied pedestals every 3 s.
+- Bug caught: an earlier edit had mangled `ClaimDaily =` in RemoteConfig so the quest remotes weren't
+  declared; the Remotes module refused to bind them and the playtest surfaced it immediately.
+- Tested: quest progress from real remotes, claim pays once, reroll once/day, Daily panel opened via a real
+  mouse click, popups visible, steal test 13/13, no console errors.
+
 ## 2026-11-25 — Balance pass, trading, seasonal seeds (Milestone 7)
 - **Balance:** `tests/balance_sim.py` reads the Luau configs and simulates a sensible player (buys best
   affordable seed, fills pedestals, sells the rest, takes quick-payback upgrades, rebirths ASAP; 20 runs).

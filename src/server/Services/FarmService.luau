@@ -33,6 +33,7 @@ local DataService: any
 local PlotService: any
 local FunnelService: any
 local IndexService: any
+local QuestService: any
 local visuals: { [number]: { [number]: Visual } } = {} -- plotIndex → tileIndex → visual
 
 local MIN_SCALE = 0.3
@@ -204,6 +205,9 @@ local function plant(player: Player, tileIndex: number, seedId: string, bySprite
 	if FunnelService then
 		FunnelService:Step(player, "FirstPlant")
 	end
+	if QuestService then
+		QuestService:Add(player, "Plant", 1)
+	end
 end
 
 -- Returns the harvested plant record, or nil. bySprite = done by the Orchard Sprite (quieter).
@@ -233,6 +237,12 @@ local function harvest(player: Player, plot: Plot, tileIndex: number, data: Type
 	end
 	if IndexService then
 		IndexService:Discover(player, record.SeedId, record.Mutation)
+	end
+	if QuestService then
+		QuestService:Add(player, "Harvest", 1)
+		if record.Mutation then
+			QuestService:Add(player, "Mutation", 1)
+		end
 	end
 	if FunnelService then
 		FunnelService:Step(player, "FirstHarvest")
@@ -426,6 +436,7 @@ function FarmService.Init(_self: any, services: any)
 	PlotService = services.PlotService
 	FunnelService = services.FunnelService
 	IndexService = services.IndexService
+	QuestService = services.QuestService
 
 	PlotService.PlotAssigned:Connect(function(_player: Player, plot: Plot)
 		renderPlot(plot)

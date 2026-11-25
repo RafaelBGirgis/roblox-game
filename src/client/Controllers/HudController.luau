@@ -154,8 +154,9 @@ local function refreshTimers()
 	statusLabel.Visible = #parts > 0
 
 	if state then
-		if state.DailyClaimable then
-			dailyButton.Text = "Daily Reward!"
+		local anyClaim = state.DailyClaimable or (state :: any).QuestClaimable
+		if anyClaim then
+			dailyButton.Text = if state.DailyClaimable then "Daily Reward!" else "Quest done!"
 			-- Gentle pulse so it gets noticed.
 			dailyButton.BackgroundColor3 = Theme.Gold:Lerp(Color3.new(1, 1, 1), (math.sin(os.clock() * 4) + 1) * 0.15)
 		else

@@ -34,6 +34,7 @@ local SAVE_ATTEMPTS = 4
 local DataService = {
 	ProfileLoaded = Signal.new(), -- (player: Player, data: ProfileData)
 	CoinsChanged = Signal.new(), -- (player: Player, data: ProfileData)
+	Earned = Signal.new(), -- (player: Player, amount: number) positive coin gains only
 	Dirty = Signal.new(), -- (player: Player) any other change the client should see
 	Persistent = false, -- true when real DataStores are in use
 }
@@ -61,6 +62,7 @@ local function defaultData(): ProfileData
 		TutorialDone = false,
 		Daily = { LastClaimDay = 0, Streak = 0 },
 		Index = {},
+		Quests = { Day = 0, Ids = {}, Progress = {}, Claimed = {}, Rerolls = 0 },
 	}
 end
 
@@ -73,7 +75,7 @@ local function reconcile(data: any): ProfileData
 			data[key] = value
 		end
 	end
-	for _, key in { "Upgrades", "Settings", "Daily" } do
+	for _, key in { "Upgrades", "Settings", "Daily", "Quests" } do
 		for subKey, value in template[key] do
 			if data[key][subKey] == nil then
 				data[key][subKey] = value
@@ -253,6 +255,7 @@ function DataService.AddCoins(_self: any, player: Player, amount: number): numbe
 	data.Coins += amount
 	if amount > 0 then
 		data.TotalEarned += amount
+		DataService.Earned:Fire(player, amount)
 	end
 	DataService.CoinsChanged:Fire(player, data)
 	return data.Coins
