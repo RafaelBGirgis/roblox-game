@@ -283,18 +283,19 @@ function StealService.Start(self: any)
 				continue
 			end
 			-- Characters are client-owned, so check that carriers move at believable speeds
-			-- (walking, gliding, updrafts). Teleport/speed exploits drop the Sprout.
+			-- (walking, gliding, updrafts). Checked every tick, before delivery, so a teleport straight
+			-- onto the thief's island drops the Sprout instead of delivering it.
 			local elapsed = os.clock() - carry.CheckTime
-			if elapsed >= 0.5 then
-				local last = carry.CheckPosition
-				if last then
-					local delta = root.Position - last
-					local horizontalSpeed = Vector2.new(delta.X, delta.Z).Magnitude / elapsed
-					if horizontalSpeed > GameConfig.MaxCarrySpeed then
-						finish(thief, false, "You dropped the Sprout!")
-						continue
-					end
+			local last = carry.CheckPosition
+			if last then
+				local delta = root.Position - last
+				local allowed = GameConfig.MaxCarrySpeed * elapsed + GameConfig.CarrySpeedSlack
+				if Vector2.new(delta.X, delta.Z).Magnitude > allowed then
+					finish(thief, false, "You dropped the Sprout!")
+					continue
 				end
+			end
+			if elapsed >= 0.5 or last == nil then
 				carry.CheckPosition = root.Position
 				carry.CheckTime = os.clock()
 			end

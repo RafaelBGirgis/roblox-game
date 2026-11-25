@@ -40,6 +40,7 @@ local GameConfig = {
 	TagDistance = 6, -- another player this close to a carrier makes them drop the Sprout
 	StealCooldownSeconds = 6,
 	MaxCarrySpeed = 60, -- studs/s horizontally; faster than any legit movement while carrying (anti-exploit)
+	CarrySpeedSlack = 8, -- extra studs allowed per check for network jitter
 	InteractDistance = 16, -- max distance for remote-driven actions on a tile/pedestal
 
 	-- Shields
