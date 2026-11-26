@@ -68,6 +68,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (themeId: string) buys the island theme if needed, then equips it
+	SetTheme = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- (achievementId: string, "" = none)
 	EquipTitle = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- () the client glided through a Wind Ring (server re-checks it)

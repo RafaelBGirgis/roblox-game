@@ -50,6 +50,8 @@ export type ProfileData = {
 	Stats: { [string]: number },
 	Achievements: { [string]: boolean },
 	EquippedTitle: string,
+	Theme: string,
+	ThemesOwned: { [string]: boolean },
 }
 
 export type ShopItem = { SeedId: string, Stock: number }

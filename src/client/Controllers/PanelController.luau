@@ -18,6 +18,7 @@ local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local MonetizationConfig = require(Shared.Config.MonetizationConfig)
 local RewardConfig = require(Shared.Config.RewardConfig)
 local AchievementConfig = require(Shared.Config.AchievementConfig)
+local ThemeConfig = require(Shared.Config.ThemeConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -327,6 +328,37 @@ panels.Upgrades = {
 				LayoutOrder = i,
 				OnClick = function()
 					Remotes.FireServer("BuyUpgrade", upgradeId)
+				end,
+				Parent = ctx.List,
+			})
+		end
+
+		UI.Label({
+			Text = "Island themes",
+			Size = UDim2.new(1, 0, 0, 30),
+			Color = Theme.Gold,
+			Align = Enum.TextXAlignment.Left,
+			LayoutOrder = 50,
+			Parent = ctx.List,
+		})
+		local state = ctx.State :: any
+		local owned = state.ThemesOwned or {}
+		for i, theme in ThemeConfig.List do
+			local has = owned[theme.Id] == true or theme.Price == 0
+			local current = state.Theme == theme.Id
+			UI.Row({
+				Title = theme.Name .. (if current then "  (current)" else ""),
+				Subtitle = theme.Description,
+				SwatchColor = theme.Grass,
+				ButtonText = if current then "Using" elseif has then "Use" else Format.Number(theme.Price),
+				ButtonColor = if has
+					then Theme.Blue
+					elseif ctx.State.Coins >= theme.Price then Theme.Good
+					else Theme.Bad,
+				ButtonEnabled = not current,
+				LayoutOrder = 50 + i,
+				OnClick = function()
+					Remotes.FireServer("SetTheme", theme.Id)
 				end,
 				Parent = ctx.List,
 			})

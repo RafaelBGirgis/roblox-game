@@ -68,6 +68,8 @@ local function defaultData(): ProfileData
 		Stats = {},
 		Achievements = {},
 		EquippedTitle = "",
+		Theme = "Meadow",
+		ThemesOwned = { Meadow = true },
 	}
 end
 
