@@ -68,6 +68,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (seedId: string) graft GraftInputCount plain Sprouts of this seed into one mutated Sprout
+	Graft = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 3 },
 	-- (perkId: string) spend Star Tokens on a rebirth perk
 	BuyPerk = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- (code: string) redeem a promo code; deliberately slow to stop guessing

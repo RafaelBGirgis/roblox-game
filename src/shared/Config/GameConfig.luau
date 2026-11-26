@@ -43,6 +43,9 @@ local GameConfig = {
 
 	-- Seed Stall
 	RestockSeconds = 360, -- the Sky Merchant's airship brings new stock this often
+	-- Grafting: this many identical plain Sprouts become one mutated Sprout (expected value ~1.9x of one).
+	GraftInputCount = 3,
+	GraftWeights = { Rainy = 70, Frostbitten = 22, Gilded = 7, Starlit = 1 } :: { [string]: number },
 	-- Island likes: once per visitor per island per UTC day; the owner earns coins for the first few a day.
 	LikeRewardCoins = 50,
 	LikeRewardsPerDay = 10,

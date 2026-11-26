@@ -29,6 +29,7 @@ local list: { Achievement } = {
 	{ Id = "Reborn",        Name = "Reborn",            Description = "Rebirth once.",                     Stat = "Rebirths",     Goal = 1,         Reward = 0,       Title = "Reborn" },
 	{ Id = "Phoenix",       Name = "Phoenix",           Description = "Rebirth 5 times.",                  Stat = "Rebirths",     Goal = 5,         Reward = 0,       Title = "Phoenix" },
 	{ Id = "Prosperous",    Name = "Prosperous",        Description = "Earn 100,000 coins in total.",      Stat = "Earned",       Goal = 100_000,   Reward = 5_000,   Title = "Prosperous" },
+	{ Id = "Grafter",       Name = "Grafter",           Description = "Graft 10 Sprouts.",                 Stat = "Grafts",       Goal = 10,        Reward = 2_000,   Title = "Grafter" },
 	{ Id = "WellLiked",     Name = "Well Liked",        Description = "Get 25 likes on your island.",      Stat = "Likes",        Goal = 25,        Reward = 2_500,   Title = "Island Star" },
 	{ Id = "Millionaire",   Name = "Millionaire",       Description = "Earn 1,000,000 coins in total.",    Stat = "Earned",       Goal = 1_000_000, Reward = 50_000,  Title = "Millionaire" },
 	-- stylua: ignore end

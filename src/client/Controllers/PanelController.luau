@@ -236,10 +236,21 @@ panels.Bag = {
 		end
 		for _, group in groupInventory(ctx.State.Inventory) do
 			order += 1
+			local seedId = group.SeedId
+			local canGraft = group.Mutation == nil and #group.Ids >= GameConfig.GraftInputCount
 			UI.Row({
 				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
-				Subtitle = `Sprout • +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`,
+				Subtitle = `Sprout • +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`
+					.. (if canGraft then ` • graft {GameConfig.GraftInputCount} into 1 mutated` else ""),
 				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				ButtonText = if canGraft then "Graft" else nil,
+				ButtonColor = Color3.fromRGB(170, 110, 230),
+				ButtonEnabled = canGraft,
+				OnClick = if canGraft
+					then function()
+						Remotes.FireServer("Graft", seedId)
+					end
+					else nil,
 				LayoutOrder = order,
 				Parent = ctx.List,
 			})
