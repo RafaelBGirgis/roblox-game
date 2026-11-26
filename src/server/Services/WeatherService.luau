@@ -108,6 +108,7 @@ function WeatherService.Init(_self: any, services: any)
 	FarmService = services.FarmService
 	setupLighting()
 	workspace:SetAttribute("IsNight", false)
+	workspace:SetAttribute("Festival", false)
 	setWeather("Clear", math.random(WeatherConfig.ClearSecondsMin, WeatherConfig.ClearSecondsMax))
 end
 
@@ -129,6 +130,19 @@ function WeatherService.Start(_self: any)
 					else "The sun rises over the orchard.",
 				"Info"
 			)
+		end
+
+		local festival = WeatherConfig.FestivalForce
+			or WeatherConfig.FestivalWeekdays[(os.date("!*t", math.floor(t)) :: any).wday] == true
+		if workspace:GetAttribute("Festival") ~= festival then
+			workspace:SetAttribute("Festival", festival)
+			if festival then
+				Remotes.FireAllClients(
+					"Notify",
+					`The Bloom Festival has begun - mutations are x{WeatherConfig.FestivalMutationMultiplier} as likely all weekend!`,
+					"Good"
+				)
+			end
 		end
 
 		if t >= endsAt then

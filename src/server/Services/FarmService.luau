@@ -18,6 +18,7 @@ local SproutModel = require(Shared.SproutModel)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
 local PerkConfig = require(Shared.Config.PerkConfig)
+local WeatherConfig = require(Shared.Config.WeatherConfig)
 
 type Plot = any
 
@@ -425,6 +426,7 @@ end
 -- Every growing, un-mutated plant on every owned island rolls `chance` for `mutationId`.
 function FarmService.RollMutations(_self: any, mutationId: string, chance: number)
 	local t = now()
+	local festival = if workspace:GetAttribute("Festival") then WeatherConfig.FestivalMutationMultiplier else 1
 	for _, plot in PlotService:GetPlots() do
 		local owner = plot.Owner
 		local data: Types.ProfileData? = if owner then DataService:GetData(owner) else nil
@@ -434,7 +436,7 @@ function FarmService.RollMutations(_self: any, mutationId: string, chance: numbe
 				if
 					record.Mutation == nil
 					and progressOf(record, t) < 1
-					and math.random() < chance * (1 + PerkConfig.Value(data.Perks, "LuckySky"))
+					and math.random() < chance * festival * (1 + PerkConfig.Value(data.Perks, "LuckySky"))
 				then
 					record.Mutation = mutationId
 					changed = true

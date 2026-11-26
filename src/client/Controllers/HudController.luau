@@ -150,6 +150,9 @@ local function refreshTimers()
 	if workspace:GetAttribute("IsNight") then
 		table.insert(parts, "Night - Starlit chance!")
 	end
+	if workspace:GetAttribute("Festival") then
+		table.insert(parts, `Bloom Festival: x{WeatherConfig.FestivalMutationMultiplier} mutations`)
+	end
 	statusLabel.Text = table.concat(parts, "  •  ")
 	statusLabel.Visible = #parts > 0
 

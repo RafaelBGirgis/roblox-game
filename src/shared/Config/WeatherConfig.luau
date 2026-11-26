@@ -47,6 +47,10 @@ local WeatherConfig = {
 			Weight = 1,
 		}),
 	} :: { [string]: WeatherType },
+	-- Bloom Festival: every weekend (UTC). Weekday numbers follow os.date("!*t").wday (1 = Sunday).
+	FestivalWeekdays = { [1] = true, [7] = true } :: { [number]: boolean },
+	FestivalMutationMultiplier = 2,
+	FestivalForce = false, -- true = festival always on (testing)
 }
 
 table.freeze(WeatherConfig.Types)
