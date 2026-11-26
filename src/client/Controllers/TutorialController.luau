@@ -142,7 +142,7 @@ function TutorialController.Start(_self: any)
 		task.wait(0.5)
 	end
 
-	hint.Text = "Nice! Sprouts on pedestals earn coins. Glide to other islands to steal theirs!"
+	hint.Text = "Nice! Pedestals earn coins. Ride an Updraft, glide through Wind Rings and raid other islands!"
 	beam.Enabled = false
 	Remotes.FireServer("TutorialDone")
 	task.wait(6)

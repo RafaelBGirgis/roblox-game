@@ -69,6 +69,7 @@ function StateService.Build(_self: any, player: Player): { [string]: any }?
 		Settings = data.Settings,
 		TutorialDone = data.TutorialDone,
 		Index = data.Index,
+		TipsSeen = data.TipsSeen,
 	}
 	for _, provider in providers do
 		local ok, err = pcall(provider, player, state)
@@ -124,6 +125,19 @@ function StateService.Start(self: any)
 			data.Settings.Music = music :: boolean
 			data.Settings.Sfx = sfx :: boolean
 			dirty[player] = true
+		end
+	end)
+	Remotes.OnServerEvent("TipSeen", function(player: Player, tipId: unknown)
+		local data: Types.ProfileData? = DataService:GetData(player)
+		-- Short alphanumeric ids only; cap how many we store.
+		if data and Validate.String(tipId, 24) and string.match(tipId :: string, "^%w+$") then
+			local count = 0
+			for _ in data.TipsSeen do
+				count += 1
+			end
+			if count < 50 then
+				data.TipsSeen[tipId :: string] = true
+			end
 		end
 	end)
 	Remotes.OnServerEvent("TutorialDone", function(player: Player)

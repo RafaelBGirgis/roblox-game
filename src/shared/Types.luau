@@ -46,6 +46,7 @@ export type ProfileData = {
 	Daily: Daily,
 	Index: { [string]: boolean }, -- key: Economy.IndexKey(seedId, mutation)
 	Quests: Quests,
+	TipsSeen: { [string]: boolean },
 }
 
 export type ShopItem = { SeedId: string, Stock: number }
@@ -76,6 +77,7 @@ export type PlayerState = {
 	DailyClaimable: boolean,
 	NextDailyAt: number,
 	DailyRewardIndex: number,
+	TipsSeen: { [string]: boolean },
 	Index: { [string]: boolean },
 }
 

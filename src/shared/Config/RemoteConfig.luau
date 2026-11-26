@@ -68,6 +68,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (tipId: string) the client showed a one-time tip
+	TipSeen = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 10 },
 	-- (questId: string)
 	ClaimQuest = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
 	-- ()

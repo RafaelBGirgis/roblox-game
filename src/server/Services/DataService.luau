@@ -64,6 +64,7 @@ local function defaultData(): ProfileData
 		Daily = { LastClaimDay = 0, Streak = 0 },
 		Index = {},
 		Quests = { Day = 0, Ids = {}, Progress = {}, Claimed = {}, Rerolls = 0 },
+		TipsSeen = {},
 	}
 end
 
