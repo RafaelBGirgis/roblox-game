@@ -19,6 +19,7 @@ local MonetizationConfig = require(Shared.Config.MonetizationConfig)
 local RewardConfig = require(Shared.Config.RewardConfig)
 local AchievementConfig = require(Shared.Config.AchievementConfig)
 local ThemeConfig = require(Shared.Config.ThemeConfig)
+local GliderConfig = require(Shared.Config.GliderConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -303,7 +304,7 @@ panels.Place = {
 }
 
 panels.Upgrades = {
-	Title = "Island Upgrades",
+	Title = "Upgrades & Style",
 	Build = function(ctx)
 		local levels = ctx.State.Upgrades :: any
 		for i, upgradeId in UpgradeConfig.Order do
@@ -359,6 +360,43 @@ panels.Upgrades = {
 				LayoutOrder = 50 + i,
 				OnClick = function()
 					Remotes.FireServer("SetTheme", theme.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+
+		UI.Label({
+			Text = "Gliders",
+			Size = UDim2.new(1, 0, 0, 30),
+			Color = Theme.Gold,
+			Align = Enum.TextXAlignment.Left,
+			LayoutOrder = 80,
+			Parent = ctx.List,
+		})
+		local gliders = state.GlidersOwned or {}
+		local achievements = state.Achievements or {}
+		for i, skin in GliderConfig.List do
+			local has = gliders[skin.Id] == true or (skin.Price == 0 and skin.Achievement == nil)
+			local earnable = skin.Achievement ~= nil and achievements[skin.Achievement] == true
+			local current = state.GliderSkin == skin.Id
+			local buttonText = if current
+				then "Using"
+				elseif has or earnable then "Use"
+				elseif skin.Achievement then "Locked"
+				else Format.Number(skin.Price)
+			UI.Row({
+				Title = skin.Name .. (if current then "  (current)" else ""),
+				Subtitle = skin.Description,
+				SwatchColor = skin.Wing,
+				ButtonText = buttonText,
+				ButtonColor = if has or earnable
+					then Theme.Blue
+					elseif ctx.State.Coins >= skin.Price then Theme.Good
+					else Theme.Bad,
+				ButtonEnabled = not current and (has or earnable or skin.Achievement == nil),
+				LayoutOrder = 80 + i,
+				OnClick = function()
+					Remotes.FireServer("SetGlider", skin.Id)
 				end,
 				Parent = ctx.List,
 			})

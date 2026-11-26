@@ -70,6 +70,8 @@ local function defaultData(): ProfileData
 		EquippedTitle = "",
 		Theme = "Meadow",
 		ThemesOwned = { Meadow = true },
+		GliderSkin = "Classic",
+		GlidersOwned = { Classic = true },
 	}
 end
 

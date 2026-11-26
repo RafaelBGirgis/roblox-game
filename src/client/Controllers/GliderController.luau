@@ -234,8 +234,8 @@ local function buildHint()
 	gui.ResetOnSpawn = false
 	local label = Instance.new("TextLabel")
 	label.Name = "Hint"
-	label.AnchorPoint = Vector2.new(0.5, 1)
-	label.Position = UDim2.new(0.5, 0, 1, -170)
+	label.AnchorPoint = Vector2.new(0.5, 0)
+	label.Position = UDim2.new(0.5, 0, 0, 122) -- under the status bar, clear of the toast stack
 	label.Size = UDim2.fromOffset(300, 34)
 	label.BackgroundColor3 = Color3.fromRGB(30, 50, 80)
 	label.BackgroundTransparency = 0.25

@@ -52,6 +52,8 @@ export type ProfileData = {
 	EquippedTitle: string,
 	Theme: string,
 	ThemesOwned: { [string]: boolean },
+	GliderSkin: string,
+	GlidersOwned: { [string]: boolean },
 }
 
 export type ShopItem = { SeedId: string, Stock: number }
