@@ -7,6 +7,7 @@ local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SocialService = game:GetService("SocialService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -814,6 +815,26 @@ panels.Settings = {
 		})
 		toggleRow("Player titles", "Show achievement titles above other players", "ShowTitles")
 		toggleRow("Reduce motion", "Stop Sprout bobbing and floating coin numbers", "ReduceMotion")
+		-- Roblox's own invite prompt (no reward attached).
+		order += 1
+		UI.Row({
+			Title = "Invite friends",
+			Subtitle = "Raid, race and trade together",
+			SwatchColor = Theme.Blue,
+			ButtonText = "Invite",
+			ButtonColor = Theme.Blue,
+			LayoutOrder = order,
+			OnClick = function()
+				task.spawn(function()
+					local localPlayer = Players.LocalPlayer
+					local ok, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, localPlayer)
+					if ok and canInvite then
+						pcall(SocialService.PromptGameInvite, SocialService, localPlayer)
+					end
+				end)
+			end,
+			Parent = ctx.List,
+		})
 	end,
 }
 
