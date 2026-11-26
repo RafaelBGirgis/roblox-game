@@ -27,7 +27,7 @@ local WorldService: any
 local AchievementService: any
 local FunnelService: any
 
-type Race = { StartedAt: number, Next: number, LastPass: number }
+type Race = { StartedAt: number, Next: number, LastPass: number, LastPos: Vector3 }
 
 local rings: { Model } = {}
 local coursePrompt: ProximityPrompt? = nil
@@ -200,8 +200,12 @@ local function start(player: Player, flag: BasePart)
 		Remotes.FireClient("Notify", player, "You can't race while carrying a Sprout!", "Bad")
 		return
 	end
+	local root = PlotService:CharacterRoot(player)
+	if root == nil then
+		return
+	end
 	local now = workspace:GetServerTimeNow()
-	racing[player] = { StartedAt = now, Next = 1, LastPass = now }
+	racing[player] = { StartedAt = now, Next = 1, LastPass = now, LastPos = root.Position }
 	Remotes.FireClient("Notify", player, "Go! Jump off the edge and glide through the glowing rings!", "Info")
 	Remotes.FireClient("Effect", player, "Whoosh")
 	sendState(player)
@@ -229,11 +233,15 @@ local function check()
 			and Vector2.new(localPos.X, localPos.Y).Magnitude
 				< ((ring:GetAttribute("Radius") :: number?) or GameConfig.RaceRingRadius) + 1.5
 		if inside then
-			if now - race.LastPass < GameConfig.RaceMinSecondsPerRing then
+			-- Average horizontal speed since the last checkpoint must be believable.
+			local moved = root.Position - race.LastPos
+			local elapsed = math.max(now - race.LastPass, 0.05)
+			if Vector2.new(moved.X, moved.Z).Magnitude / elapsed > GameConfig.RaceMaxSpeed then
 				stop(player, "Race cancelled.")
 				continue
 			end
 			race.LastPass = now
+			race.LastPos = root.Position
 			race.Next += 1
 			if race.Next > #rings then
 				finish(player, race)

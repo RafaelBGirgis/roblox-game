@@ -52,7 +52,9 @@ local GameConfig = {
 	RaceDropPerRing = 2.2, -- matches a boosted full-speed glide (6 studs/s sink at ~61 studs/s over ~22 studs)
 	RaceRingRadius = 9,
 	RaceTimeoutSeconds = 60,
-	RaceMinSecondsPerRing = 0.2,
+	-- Anti-cheat: average horizontal speed between checkpoints. Fastest legit glide is ~76 studs/s
+	-- (34 x 1.24 Tailwind x 1.8 ring boost); updrafts are vertical so they don't count.
+	RaceMaxSpeed = 90,
 	RaceRewardCoins = 750,
 	RaceLeaderboardStoreName = "SkyRaceBest_v1", -- OrderedDataStore of best times in centiseconds (lower = better)
 	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.

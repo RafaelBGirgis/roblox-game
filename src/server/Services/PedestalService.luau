@@ -138,6 +138,11 @@ local function renderPedestal(plot: Plot, index: number)
 	ownerPrompt.ActionText = if record then "Pick Up" else "Place Sprout"
 	local stealPrompt = column:FindFirstChild("StealPrompt") :: ProximityPrompt
 	stealPrompt:SetAttribute("Active", record ~= nil and not stolen and not shielded)
+	-- Thornvine Snares (SnareService sets the column's "Snared" attribute)
+	local snarePrompt = column:FindFirstChild("SnarePrompt") :: ProximityPrompt?
+	if snarePrompt then
+		snarePrompt:SetAttribute("Active", unlocked and column:GetAttribute("Snared") ~= true)
+	end
 end
 
 local function renderPlot(plot: Plot)
@@ -212,6 +217,11 @@ end
 -- Public API ------------------------------------------------------------------------------------
 
 -- The player's income multiplier from rebirths and passes.
+function PedestalService.IsUnlocked(_self: any, player: Player, index: number): boolean
+	local data: Types.ProfileData? = DataService:GetData(player)
+	return data ~= nil and isUnlocked(player, data, index)
+end
+
 function PedestalService.Multiplier(_self: any, player: Player): number
 	local data: Types.ProfileData? = DataService:GetData(player)
 	if data == nil then

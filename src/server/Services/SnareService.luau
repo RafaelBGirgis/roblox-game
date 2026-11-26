@@ -17,6 +17,7 @@ local SnareService = {}
 local DataService: any
 local PlotService: any
 local FunnelService: any
+local PedestalService: any
 
 local function armedCount(data: Types.ProfileData): number
 	local n = 0
@@ -30,13 +31,10 @@ local function render(plot: any)
 	local owner: Player? = plot.Owner
 	local data: Types.ProfileData? = if owner then DataService:GetData(owner) else nil
 	for index, column in plot.Pedestals do
-		local armed = data ~= nil and data.Snares[tostring(index)] == true
-		column:SetAttribute("Snared", armed)
-		local prompt = column:FindFirstChild("SnarePrompt") :: ProximityPrompt?
-		if prompt then
-			prompt:SetAttribute("Active", data ~= nil and not armed)
-		end
+		column:SetAttribute("Snared", data ~= nil and data.Snares[tostring(index)] == true)
 	end
+	-- PedestalService shows the SnarePrompt only on unlocked, un-snared pedestals.
+	PedestalService:RefreshPlot(plot)
 end
 
 local function arm(player: Player, plot: any, index: number)
@@ -50,6 +48,10 @@ local function arm(player: Player, plot: any, index: number)
 	end
 	local key = tostring(index)
 	if data.Snares[key] then
+		return
+	end
+	if not PedestalService:IsUnlocked(player, index) then
+		Remotes.FireClient("Notify", player, "Unlock this pedestal before setting a snare on it.", "Bad")
 		return
 	end
 	if armedCount(data) >= GameConfig.SnareMaxArmed then
@@ -120,6 +122,7 @@ function SnareService.Init(_self: any, services: any)
 	DataService = services.DataService
 	PlotService = services.PlotService
 	FunnelService = services.FunnelService
+	PedestalService = services.PedestalService
 	PlotService.PlotAssigned:Connect(function(_player: Player, plot: any)
 		render(plot)
 	end)
