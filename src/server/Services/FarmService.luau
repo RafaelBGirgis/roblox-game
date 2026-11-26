@@ -35,6 +35,7 @@ local FunnelService: any
 local IndexService: any
 local QuestService: any
 local ShieldService: any
+local AchievementService: any
 local visuals: { [number]: { [number]: Visual } } = {} -- plotIndex → tileIndex → visual
 
 local MIN_SCALE = 0.3
@@ -248,6 +249,12 @@ local function harvest(
 	if ShieldService then
 		ShieldService:AddCharge(player, GameConfig.ShieldChargePerHarvest)
 	end
+	if AchievementService then
+		AchievementService:Track(player, "Harvests", 1)
+		if record.Mutation then
+			AchievementService:Track(player, "Mutations", 1)
+		end
+	end
 	if QuestService then
 		QuestService:Add(player, "Harvest", 1)
 		if record.Mutation then
@@ -448,6 +455,7 @@ function FarmService.Init(_self: any, services: any)
 	IndexService = services.IndexService
 	QuestService = services.QuestService
 	ShieldService = services.ShieldService
+	AchievementService = services.AchievementService
 
 	PlotService.PlotAssigned:Connect(function(_player: Player, plot: Plot)
 		renderPlot(plot)

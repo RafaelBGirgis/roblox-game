@@ -65,6 +65,9 @@ local function defaultData(): ProfileData
 		Index = {},
 		Quests = { Day = 0, Ids = {}, Progress = {}, Claimed = {}, Rerolls = 0 },
 		TipsSeen = {},
+		Stats = {},
+		Achievements = {},
+		EquippedTitle = "",
 	}
 end
 

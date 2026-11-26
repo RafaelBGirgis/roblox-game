@@ -47,6 +47,9 @@ export type ProfileData = {
 	Index: { [string]: boolean }, -- key: Economy.IndexKey(seedId, mutation)
 	Quests: Quests,
 	TipsSeen: { [string]: boolean },
+	Stats: { [string]: number },
+	Achievements: { [string]: boolean },
+	EquippedTitle: string,
 }
 
 export type ShopItem = { SeedId: string, Stock: number }

@@ -22,6 +22,7 @@ local SeedShopService = {}
 local DataService: any
 local WorldService: any
 local FunnelService: any
+local AchievementService: any
 
 local stock: Types.ShopStock = { RestockId = 0, NextRestockAt = 0, Items = {} }
 local bought: { [number]: { [string]: number } } = {} -- UserId → seedId → bought this restock (survives rejoins)
@@ -141,6 +142,9 @@ local function buy(player: Player, seedId: string)
 	playerBought[seedId] = (playerBought[seedId] or 0) + 1
 	DataService:MarkDirty(player)
 	Remotes.FireClient("Effect", player, "Coins")
+	if AchievementService then
+		AchievementService:Track(player, "SeedsBought", 1)
+	end
 	if FunnelService then
 		FunnelService:Economy(player, "Sink", seed.Price, "Shop", `Seed_{seedId}`)
 	end
@@ -168,6 +172,7 @@ function SeedShopService.Init(self: any, services: any)
 	DataService = services.DataService
 	WorldService = services.WorldService
 	FunnelService = services.FunnelService
+	AchievementService = services.AchievementService
 
 	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
 		state.ShopBought = bought[player.UserId] or {}

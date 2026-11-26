@@ -68,6 +68,10 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (achievementId: string, "" = none)
+	EquipTitle = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- () the client glided through a Wind Ring (server re-checks it)
+	RingPassed = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 2 },
 	-- (tipId: string) the client showed a one-time tip
 	TipSeen = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 10 },
 	-- (questId: string)

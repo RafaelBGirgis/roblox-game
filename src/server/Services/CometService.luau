@@ -19,6 +19,7 @@ local CometService = {}
 local DataService: any
 local PlotService: any
 local WorldService: any
+local AchievementService: any
 
 local active: Model? = nil
 
@@ -101,6 +102,9 @@ local function grant(player: Player, comet: Model)
 		"Good"
 	)
 	Remotes.FireClient("Effect", player, "LevelUp")
+	if AchievementService then
+		AchievementService:Track(player, "Comets", 1)
+	end
 end
 
 local function spawnComet()
@@ -213,6 +217,7 @@ function CometService.Init(_self: any, services: any)
 	DataService = services.DataService
 	PlotService = services.PlotService
 	WorldService = services.WorldService
+	AchievementService = services.AchievementService
 end
 
 function CometService.Start(_self: any)

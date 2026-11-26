@@ -139,6 +139,7 @@ local function checkRings(rootPosition: Vector3, currentRoot: BasePart)
 			if math.abs(localPos.Z) < 3 and Vector2.new(localPos.X, localPos.Y).Magnitude < radius then
 				ringCooldown[ring] = clock + 2
 				boostUntil = clock + GameConfig.WindRingBoostSeconds
+				Remotes.FireServer("RingPassed")
 				local velocity = currentRoot.AssemblyLinearVelocity
 				currentRoot.AssemblyLinearVelocity =
 					Vector3.new(velocity.X, math.max(velocity.Y, 0) + GameConfig.WindRingLift, velocity.Z)

@@ -24,6 +24,7 @@ local DataService: any
 local StealService: any
 local PlotService: any
 local IndexService: any
+local AchievementService: any
 
 local sessions: { [Player]: Session } = {}
 local lastInvite: { [Player]: number } = {}
@@ -156,6 +157,10 @@ local function execute(session: Session): boolean
 		end
 	end
 	DataService:SaveTogether({ session.A.Player, session.B.Player })
+	if AchievementService then
+		AchievementService:Track(session.A.Player, "Trades", 1)
+		AchievementService:Track(session.B.Player, "Trades", 1)
+	end
 	return true
 end
 
@@ -286,6 +291,7 @@ function TradeService.Init(self: any, services: any)
 	StealService = services.StealService
 	PlotService = services.PlotService
 	IndexService = services.IndexService
+	AchievementService = services.AchievementService
 
 	DataService:OnRelease(function(player: Player)
 		TradeService.Cancel(self, player, "Your trade partner left.")

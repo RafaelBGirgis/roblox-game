@@ -258,7 +258,7 @@ local function buildHud(self: any)
 	local left = UI.new("Frame", {
 		Name = "Menu",
 		BackgroundTransparency = 1,
-		Size = if UI.Touch then UDim2.fromOffset(328, 168) else UDim2.fromOffset(96, 390),
+		Size = if UI.Touch then UDim2.fromOffset(328, 256) else UDim2.fromOffset(96, 420),
 		Position = if UI.Touch then UDim2.fromOffset(10, 44) else UDim2.new(EDGE, 10, 1 - EDGE, -16),
 		AnchorPoint = if UI.Touch then Vector2.zero else Vector2.new(0, 1),
 		Parent = screen,
@@ -275,6 +275,7 @@ local function buildHud(self: any)
 		{
 			{ "Bag", "Bag", Theme.Accent },
 			{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
+			{ "Awards", "Awards", Color3.fromRGB(240, 170, 80) },
 			{ "Upgrades", "Upgrades", Theme.Blue },
 			{ "Rebirth", "Rebirth", Color3.fromRGB(220, 100, 190) },
 			{ "Store", "Store", Theme.Gold },
@@ -284,7 +285,7 @@ local function buildHud(self: any)
 		UI.Button({
 			Name = entry[1],
 			Text = entry[1],
-			Size = UDim2.fromOffset(96, 60),
+			Size = UDim2.fromOffset(96, 55),
 			Color = entry[3],
 			LayoutOrder = i,
 			OnClick = function()

@@ -17,6 +17,7 @@ local MutationConfig = require(Shared.Config.MutationConfig)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local MonetizationConfig = require(Shared.Config.MonetizationConfig)
 local RewardConfig = require(Shared.Config.RewardConfig)
+local AchievementConfig = require(Shared.Config.AchievementConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -453,6 +454,41 @@ panels.Index = {
 			})
 		end
 		ctx.Header.Text = `Discovered {found}/{total} - every new one pays a coin bonus!`
+	end,
+}
+
+panels.Awards = {
+	Title = "Achievements",
+	Build = function(ctx)
+		local state = ctx.State :: any
+		local unlocked = state.Achievements or {}
+		local progress = state.AchievementProgress or {}
+		local equipped = state.EquippedTitle or ""
+		local done = 0
+		for i, achievement in AchievementConfig.List do
+			local has = unlocked[achievement.Id] == true
+			if has then
+				done += 1
+			end
+			local value = math.min(progress[achievement.Id] or 0, achievement.Goal)
+			local isEquipped = equipped == achievement.Id
+			UI.Row({
+				Title = achievement.Name .. (if has then `  -  "{achievement.Title}"` else ""),
+				Subtitle = if has
+					then achievement.Description
+					else `{achievement.Description} {Format.Number(value)}/{Format.Number(achievement.Goal)}`,
+				SwatchColor = if has then Theme.Gold else Theme.Disabled,
+				ButtonText = if not has then "Locked" elseif isEquipped then "Unequip" else "Equip title",
+				ButtonColor = if isEquipped then Theme.Blue else Theme.Good,
+				ButtonEnabled = has,
+				LayoutOrder = (if has then 0 else 100) + i,
+				OnClick = function()
+					Remotes.FireServer("EquipTitle", if isEquipped then "" else achievement.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
+		ctx.Header.Text = `{done}/{#AchievementConfig.List} unlocked - equip a title to show it above your head`
 	end,
 }
 
