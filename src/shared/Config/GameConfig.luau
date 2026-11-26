@@ -57,6 +57,7 @@ local GameConfig = {
 	RaceMaxSpeed = 90,
 	RaceRewardCoins = 750,
 	RaceLeaderboardStoreName = "SkyRaceBest_v1", -- OrderedDataStore of best times in centiseconds (lower = better)
+	VisitorAlertCooldownSeconds = 60, -- island owners hear about each visitor at most this often
 	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.
 	SnareCost = 2_500,
 	SnareMaxArmed = 4,

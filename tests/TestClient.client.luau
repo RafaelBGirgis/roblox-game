@@ -18,6 +18,15 @@ ScriptContext.Error:Connect(function(message: string, _trace: string, source: In
 	end
 end)
 
+-- Every toast this client receives, for tests that check notifications.
+local notifies: { string } = {}
+task.spawn(function()
+	local remote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Notify") :: RemoteEvent
+	remote.OnClientEvent:Connect(function(message: string)
+		table.insert(notifies, message)
+	end)
+end)
+
 ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
 	local raw = ReplicatedStorage:GetAttribute("TestCmd")
 	if typeof(raw) ~= "string" then
@@ -51,6 +60,7 @@ ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
 				Title = title,
 				Rows = rows,
 				Errors = clientErrors,
+				Notifies = notifies,
 			})
 		end
 	elseif command.Action == "HoldPrompt" then

@@ -63,6 +63,23 @@ local a, b = players[1], players[2]
 local dataA = DataService:GetData(a)
 local plotA, plotB = PlotService:GetPlot(a), PlotService:GetPlot(b)
 
+local reports: { [Player]: any } = {}
+local diag = Instance.new("RemoteEvent")
+diag.Name = "__TestDiag"
+diag.Parent = ReplicatedStorage
+diag.OnServerEvent:Connect(function(player: Player, report: any)
+	reports[player] = report
+end)
+local function notifiesOf(player: Player): string
+	reports[player] = nil
+	command({ UserId = player.UserId, Action = "ReportUI" })
+	waitFor(function()
+		return reports[player] ~= nil
+	end, 3)
+	local report = reports[player]
+	return if report and report.Notifies then table.concat(report.Notifies, "\n") else ""
+end
+
 local function holdLike(player: Player, plot: any)
 	player.Character:PivotTo(plot.LikePost.CFrame * CFrame.new(0, -2, -4))
 	task.wait(0.6)
@@ -98,6 +115,25 @@ command({
 })
 task.wait(1.5)
 check("liking from another island is refused", dataA.Likes == 0)
+
+-- Visitor alerts: the owner is away (at the hub) when someone lands on their island.
+local WorldService = require(Services.WorldService) :: any
+a.Character:PivotTo((WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0, 3, 0))
+b.Character:PivotTo(plotB.Spawn)
+task.wait(2.5)
+b.Character:PivotTo(plotA.Spawn)
+task.wait(2.5)
+check(
+	"away owner is told about a visitor",
+	string.find(notifiesOf(a), b.DisplayName .. " landed on your island", 1, true) ~= nil
+)
+local before = select(2, string.gsub(notifiesOf(a), "landed on your island", ""))
+b.Character:PivotTo(plotB.Spawn)
+task.wait(2)
+b.Character:PivotTo(plotA.Spawn)
+task.wait(2.5)
+local after = select(2, string.gsub(notifiesOf(a), "landed on your island", ""))
+check("repeat visits within the cooldown stay quiet", after == before)
 
 local summary = table.concat(results, "\n")
 print("[LikeTest] done\n" .. summary)
