@@ -135,7 +135,8 @@ def simulate(hours, seed_value, seeds, rar, upgrades, cfg, travel=20, verbose=Fa
         if coins >= cost:
             rebirth_times.append(t)
             rebirths += 1
-            coins = cfg["start"]
+            # Each rebirth's Star Token goes into Rich Start first (PerkConfig: +500 coins/level, max 5).
+            coins = cfg["start"] + 500 * min(rebirths, 5)
             owned_seeds = {"Puffbud": 2}
             soil, pedestals = {}, []
             levels = dict(Soil=0, Pedestals=0, Growth=0, Sprite=0)
