@@ -71,5 +71,7 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Island likes
 - [x] Bloom Festival (weekend event)
 - [x] Grafting
+- [x] Thornvine Snares
+- [x] Sky Race time trial
 
 ## Backlog / ideas

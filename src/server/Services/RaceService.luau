@@ -44,20 +44,32 @@ local function buildCourse()
 	local function at(angle: number, radius: number, y: number): Vector3
 		return hub + Vector3.new(math.cos(angle) * radius, y, math.sin(angle) * radius)
 	end
+	-- Start post at the hub edge, just before the first ring.
+	local postAngle = startAngle - math.rad(10)
+	local postBase = at(postAngle, GameConfig.HubRadius - 3, 0)
 	for i = 1, count do
 		local angle = startAngle + arc * (i - 1) / (count - 1)
 		local y = GameConfig.RaceFirstRingY - GameConfig.RaceDropPerRing * (i - 1)
 		local center = at(angle, GameConfig.RaceRadius, y)
-		-- Face along the direction of travel (counter-clockwise tangent).
+		-- Face along the direction of travel (counter-clockwise tangent of the arc). Racers reach ring 1
+		-- flying out from the post, so it's angled halfway between that line and the tangent to ease the turn.
 		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
-		local ring = Decor.WindRing(center, tangent, GameConfig.RaceRingRadius, folder)
+		local facing = if i == 1
+			then (Vector3.new(center.X - postBase.X, 0, center.Z - postBase.Z).Unit + tangent).Unit
+			else tangent
+		-- The first two rings are a little wider while racers line up with the arc.
+		local radius = GameConfig.RaceRingRadius + (if i <= 2 then 2 else 0)
+		local ring = Decor.WindRing(center, facing, radius, folder)
 		ring.Name = `RaceRing{i}`
+		-- Gold so race rings read differently from the blue travel Wind Rings (they still boost the same way).
+		for _, part in ring:GetChildren() do
+			if part:IsA("BasePart") and part.Name == "Segment" then
+				part.Color = if i == count then Color3.fromRGB(255, 120, 150) else Color3.fromRGB(255, 205, 80)
+			end
+		end
 		ring:SetAttribute("RaceIndex", i)
 		rings[i] = ring
 	end
-	-- Start post at the hub edge, just before the first ring.
-	local postAngle = startAngle - math.rad(10)
-	local postBase = at(postAngle, GameConfig.HubRadius - 3, 0)
 	Build.Part({
 		Name = "RacePole",
 		Size = Vector3.new(0.6, 7, 0.6),
@@ -180,7 +192,8 @@ local function check()
 		end
 		local localPos = core.CFrame:PointToObjectSpace(root.Position)
 		local inside = math.abs(localPos.Z) < 5
-			and Vector2.new(localPos.X, localPos.Y).Magnitude < GameConfig.RaceRingRadius + 1.5
+			and Vector2.new(localPos.X, localPos.Y).Magnitude
+				< ((ring:GetAttribute("Radius") :: number?) or GameConfig.RaceRingRadius) + 1.5
 		if inside then
 			if now - race.LastPass < GameConfig.RaceMinSecondsPerRing then
 				stop(player, "Race cancelled.")

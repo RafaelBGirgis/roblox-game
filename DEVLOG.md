@@ -3,6 +3,20 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Thornvine Snares, Sky Race
+- **Thornvine Snares**: owners hold R on a pedestal ("Set Snare (2.5K)") to arm a one-shot trap (max 4,
+  saved in `ProfileData.Snares`). The next steal attempt there fails, the thief is rooted for 2.5 s, and the
+  owner is told. Only the owner's client draws the thorns (`SnareController`). StealTest now 18/18.
+- **Sky Race**: a gold 14-ring course arcing 270 degrees around the hub, starting from a post at 195 degrees
+  (clear of other E prompts). `RaceService` checks ring passes from the server-side position (no client
+  checkpoint remote, minimum time per ring), saves best times, pays 750 coins for the first finish each UTC
+  day, and tracks the "Sky Racer" achievement. HUD timer + highlighted next ring (`RaceController`).
+- Course tuning came from a server-side glide simulation using the real glider numbers (34 studs/s, x1.8
+  ring boost, 6 studs/s sink, limited turn rate): drop per ring 2.2, ring 1 angled toward the start post,
+  first two rings 2 studs wider. The simulated pilot finishes in ~6 s of gliding.
+- Gotchas: client-side anchoring/moving a character doesn't reach the server (drive test movement from the
+  server); with several E prompts in range Roblox shows only one, so keep new E prompts clear of others.
+
 ## 2026-11-26 — Island likes, Bloom Festival, grafting
 - **Island likes**: a heart post on every island (beside the spawn path, `LIKE_POST`). Visitors like an island
   once per UTC day; the owner gets `LikeRewardCoins` for the first `LikeRewardsPerDay` likes, the sign shows
