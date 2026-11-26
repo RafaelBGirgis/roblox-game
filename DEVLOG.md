@@ -3,6 +3,14 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Setting / scenery pass
+- New client-only `SceneryController` (built locally on each client: no server cost, nothing replicated):
+  a fluffy sea of clouds below the world, 11 distant islands with trees (most with waterfalls and mist
+  pouring into the clouds), 4 far-off floating rock spires with snow caps, 3 circling bird flocks with
+  flapping wings, drifting pollen by day / fireflies at night, warm sunrise-sunset and cool night colour
+  tint, and a rainbow for a minute after a Sky Shower clears. ~650 local parts.
+- Checked in Studio by day (clock temporarily pinned in the Studio copy only) and at night; no errors.
+
 ## 2026-11-25 — Art pass
 Everything is still built from Parts (no mesh/model asset ids), checked with in-Studio screenshots.
 - **Sprouts** (`SproutModel`): every Sprout now has a real face (white eyes, pupils, shine, smile, blush), a
