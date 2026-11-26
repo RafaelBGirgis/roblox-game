@@ -137,6 +137,8 @@ local function refreshCoins()
 	incomeLabel.Text = `+{Format.Number(if typeof(income) == "number" then income else state.IncomePerSecond)}/s`
 end
 
+local STATUS_ROTATE_SECONDS = 3
+
 local function refreshTimers()
 	local state = StateController.State
 	local now = workspace:GetServerTimeNow()
@@ -158,7 +160,11 @@ local function refreshTimers()
 	if workspace:GetAttribute("Festival") then
 		table.insert(parts, `Bloom Festival: x{WeatherConfig.FestivalMutationMultiplier} mutations`)
 	end
-	statusLabel.Text = table.concat(parts, "  •  ")
+	-- One item at a time (rotating every few seconds) so the text stays readable on phones.
+	if #parts > 0 then
+		local index = math.floor(now / STATUS_ROTATE_SECONDS) % #parts + 1
+		statusLabel.Text = if #parts > 1 then `{parts[index]}  ({index}/{#parts})` else parts[1]
+	end
 	statusLabel.Visible = #parts > 0
 
 	if state then
