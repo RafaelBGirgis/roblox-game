@@ -11,6 +11,7 @@ local TweenService = game:GetService("TweenService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local WeatherConfig = require(Shared.Config.WeatherConfig)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.Parent:WaitForChild("UI"))
@@ -149,6 +150,10 @@ local function refreshTimers()
 	end
 	if workspace:GetAttribute("IsNight") then
 		table.insert(parts, "Night - Starlit chance!")
+	end
+	local seasonEvent = SeasonConfig.ById[workspace:GetAttribute("SeasonEvent") :: any]
+	if seasonEvent then
+		table.insert(parts, `{seasonEvent.DisplayName}: {seasonEvent.BoostMutation} x{seasonEvent.BoostMultiplier}`)
 	end
 	if workspace:GetAttribute("Festival") then
 		table.insert(parts, `Bloom Festival: x{WeatherConfig.FestivalMutationMultiplier} mutations`)

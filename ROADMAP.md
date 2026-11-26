@@ -73,5 +73,8 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Grafting
 - [x] Thornvine Snares
 - [x] Sky Race time trial
+- [x] Fastest Racers board
+- [x] Feature tips
+- [x] Seasonal events (4 per year)
 
 ## Backlog / ideas

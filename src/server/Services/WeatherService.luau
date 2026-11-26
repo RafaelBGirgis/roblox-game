@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local WeatherConfig = require(Shared.Config.WeatherConfig)
+local Economy = require(Shared.Economy)
+local SeedConfig = require(Shared.Config.SeedConfig)
 local Remotes = require(Shared.Remotes)
 
 local WeatherService = {}
@@ -109,6 +111,7 @@ function WeatherService.Init(_self: any, services: any)
 	setupLighting()
 	workspace:SetAttribute("IsNight", false)
 	workspace:SetAttribute("Festival", false)
+	workspace:SetAttribute("SeasonEvent", "")
 	setWeather("Clear", math.random(WeatherConfig.ClearSecondsMin, WeatherConfig.ClearSecondsMax))
 end
 
@@ -130,6 +133,20 @@ function WeatherService.Start(_self: any)
 					else "The sun rises over the orchard.",
 				"Info"
 			)
+		end
+
+		local event = Economy.ActiveSeasonEvent(os.time())
+		local eventId = if event then event.Id else ""
+		if workspace:GetAttribute("SeasonEvent") ~= eventId then
+			workspace:SetAttribute("SeasonEvent", eventId)
+			if event then
+				local seed = SeedConfig.ById[event.SeedId]
+				Remotes.FireAllClients(
+					"Notify",
+					`{event.DisplayName} has begun! {event.BoostMutation} mutations are more likely, and {seed.DisplayName} seeds are in the shop.`,
+					"Good"
+				)
+			end
 		end
 
 		local festival = WeatherConfig.FestivalForce

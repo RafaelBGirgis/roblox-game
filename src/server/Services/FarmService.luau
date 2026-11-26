@@ -19,6 +19,7 @@ local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
 local PerkConfig = require(Shared.Config.PerkConfig)
 local WeatherConfig = require(Shared.Config.WeatherConfig)
+local SeasonConfig = require(Shared.Config.SeasonConfig)
 
 type Plot = any
 
@@ -427,6 +428,10 @@ end
 function FarmService.RollMutations(_self: any, mutationId: string, chance: number)
 	local t = now()
 	local festival = if workspace:GetAttribute("Festival") then WeatherConfig.FestivalMutationMultiplier else 1
+	local seasonEvent = SeasonConfig.ById[workspace:GetAttribute("SeasonEvent") :: any]
+	if seasonEvent and seasonEvent.BoostMutation == mutationId then
+		festival *= seasonEvent.BoostMultiplier
+	end
 	for _, plot in PlotService:GetPlots() do
 		local owner = plot.Owner
 		local data: Types.ProfileData? = if owner then DataService:GetData(owner) else nil

@@ -3,6 +3,20 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Race board, hardening, tips, seasonal events
+- **Fastest Racers board** under the Sky Race sign. `LeaderboardService` now runs any number of boards
+  (ascending or descending, OrderedDataStore per board, local fallback, "no entries yet" placeholder);
+  race times are stored as whole centiseconds.
+- **Hardening**: the race checks average horizontal speed between checkpoints (`RaceMaxSpeed` 90; the
+  fastest legit glide is ~76, updrafts are vertical) - a teleport run is cancelled. Snares can only be
+  armed on unlocked pedestals, and PedestalService hides the prompt elsewhere. StealTest 18/18.
+- **Tips** for grafting, snares, the Sky Race, likes, the festival and unspent Star Tokens.
+- **Seasonal events** (`SeasonConfig`): Harvest Winds (Nov, Rainy x1.5, falling leaves), Frostfall
+  (Dec 1-Jan 7, Frostbitten x1.5, snow), Blossom Breeze (spring, Gilded x1.5, petals) and Sunburst Summer
+  (Starlit x1.5, sun motes). Each follows its featured seasonal seed's window; the server publishes
+  `workspace.SeasonEvent`, announces it, and boosts the mutation; the HUD shows it; `SeasonController`
+  draws the particles (fewer with Reduce Motion).
+
 ## 2026-11-26 — Thornvine Snares, Sky Race
 - **Thornvine Snares**: owners hold R on a pedestal ("Set Snare (2.5K)") to arm a one-shot trap (max 4,
   saved in `ProfileData.Snares`). The next steal attempt there fails, the thief is rooted for 2.5 s, and the

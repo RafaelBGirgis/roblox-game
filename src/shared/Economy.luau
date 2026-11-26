@@ -7,6 +7,7 @@ local MutationConfig = require(Config.MutationConfig)
 local UpgradeConfig = require(Config.UpgradeConfig)
 local Types = require(script.Parent.Types)
 local PerkConfig = require(Config.PerkConfig)
+local SeasonConfig = require(Config.SeasonConfig)
 
 local Economy = {}
 
@@ -96,6 +97,16 @@ function Economy.SeedInSeason(seedId: string, unixTime: number): boolean
 		return today >= from and today <= to
 	end
 	return today >= from or today <= to -- wraps past New Year
+end
+
+-- The seasonal event running right now (it follows its featured seed's window), or nil.
+function Economy.ActiveSeasonEvent(unixTime: number): SeasonConfig.SeasonEvent?
+	for _, event in SeasonConfig.List do
+		if Economy.SeedInSeason(event.SeedId, unixTime) then
+			return event
+		end
+	end
+	return nil
 end
 
 -- Unix time when a seasonal seed's current window ends (nil if not seasonal or not in season).
