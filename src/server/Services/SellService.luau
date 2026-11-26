@@ -54,7 +54,7 @@ local function sellOne(player: Player, sproutId: string)
 	for i, record in data.Inventory do
 		if record.Id == sproutId then
 			table.remove(data.Inventory, i)
-			payout(player, Economy.SproutSellPrice(record), 1)
+			payout(player, Economy.SproutSellPrice(record, data.Perks), 1)
 			return
 		end
 	end
@@ -72,7 +72,7 @@ local function sellAll(player: Player)
 	end
 	local total = 0
 	for _, record in data.Inventory do
-		total += Economy.SproutSellPrice(record)
+		total += Economy.SproutSellPrice(record, data.Perks)
 	end
 	table.clear(data.Inventory)
 	payout(player, total, count)

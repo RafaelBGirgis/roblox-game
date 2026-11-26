@@ -13,10 +13,12 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Remotes = require(Shared.Remotes)
+local PerkConfig = require(Shared.Config.PerkConfig)
 
 local GliderController = {}
 
 local SoundController: any
+local StateController: any
 
 local player = Players.LocalPlayer
 local character: Model? = nil
@@ -202,6 +204,8 @@ local function step(dt: number)
 	end
 	local carrying = player:GetAttribute("Carrying") == true
 	local speed = if carrying then GameConfig.GlideCarrySpeed else GameConfig.GlideSpeed
+	local profile = StateController and StateController.State
+	speed *= 1 + PerkConfig.Value(profile and (profile :: any).Perks, "Tailwind")
 	if os.clock() < boostUntil then
 		speed *= GameConfig.WindRingSpeedMultiplier
 	end
@@ -218,6 +222,7 @@ end
 
 function GliderController.Init(_self: any, controllers: any)
 	SoundController = controllers.SoundController
+	StateController = controllers.StateController
 end
 
 -- Jump while gliding closes the glider so you can drop onto an island.

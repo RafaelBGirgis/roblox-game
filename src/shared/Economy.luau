@@ -6,6 +6,7 @@ local SeedConfig = require(Config.SeedConfig)
 local MutationConfig = require(Config.MutationConfig)
 local UpgradeConfig = require(Config.UpgradeConfig)
 local Types = require(script.Parent.Types)
+local PerkConfig = require(Config.PerkConfig)
 
 local Economy = {}
 
@@ -29,12 +30,13 @@ end
 -- Sell value: a fraction of the seed's price, boosted only by mutations. The player's income multiplier
 -- (rebirths, Double Income pass) deliberately does NOT apply, otherwise buy-plant-sell becomes a
 -- risk-free coin loop. Plain seeds always sell below their price; mutated ones are worth cashing in.
-function Economy.SproutSellPrice(record: Types.SproutRecord): number
+function Economy.SproutSellPrice(record: Types.SproutRecord, perks: { [string]: number }?): number
 	local seed = SeedConfig.ById[record.SeedId]
 	if seed == nil then
 		return 0
 	end
-	return math.floor(seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation))
+	local haggle = 1 + PerkConfig.Value(perks, "Haggler")
+	return math.floor(seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation) * haggle)
 end
 
 function Economy.RebirthMultiplier(rebirths: number): number
@@ -62,8 +64,9 @@ function Economy.GrowSeconds(seedId: string, growthLevel: number): number
 	return math.max(1, math.floor(seed.GrowSeconds * (1 - growthLevel * UpgradeConfig.GrowthPercentPerLevel)))
 end
 
-function Economy.UnlockedSoil(upgrades: Types.Upgrades): number
-	return math.min(UpgradeConfig.TotalSoil, UpgradeConfig.BaseSoil + upgrades.Soil)
+function Economy.UnlockedSoil(upgrades: Types.Upgrades, perks: { [string]: number }?): number
+	local bonus = PerkConfig.Value(perks, "GreenStart")
+	return math.min(UpgradeConfig.TotalSoil, UpgradeConfig.BaseSoil + upgrades.Soil + bonus)
 end
 
 -- Sprout Index key for a seed + optional mutation ("Normal" when unmutated).

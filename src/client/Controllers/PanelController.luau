@@ -20,6 +20,7 @@ local RewardConfig = require(Shared.Config.RewardConfig)
 local AchievementConfig = require(Shared.Config.AchievementConfig)
 local ThemeConfig = require(Shared.Config.ThemeConfig)
 local GliderConfig = require(Shared.Config.GliderConfig)
+local PerkConfig = require(Shared.Config.PerkConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -190,7 +191,10 @@ panels.Sell = {
 		end
 		local total = 0
 		for i, group in groups do
-			local price = Economy.SproutSellPrice({ Id = "", SeedId = group.SeedId, Mutation = group.Mutation })
+			local price = Economy.SproutSellPrice(
+				{ Id = "", SeedId = group.SeedId, Mutation = group.Mutation },
+				(ctx.State :: any).Perks
+			)
 			total += price * #group.Ids
 			UI.Row({
 				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
@@ -314,7 +318,7 @@ panels.Upgrades = {
 			local level: number = levels[upgradeId] or 0
 			local cost = Economy.UpgradeCost(upgradeId, level)
 			local detail = if upgradeId == "Soil"
-				then `{Economy.UnlockedSoil(ctx.State.Upgrades)}/{UpgradeConfig.TotalSoil} soil tiles`
+				then `{Economy.UnlockedSoil(ctx.State.Upgrades, (ctx.State :: any).Perks)}/{UpgradeConfig.TotalSoil} soil tiles`
 				elseif upgradeId == "Pedestals" then `{math.min(
 					UpgradeConfig.BasePedestals + level,
 					UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals
@@ -606,6 +610,39 @@ panels.Rebirth = {
 			LayoutOrder = 2,
 			Parent = ctx.List,
 		})
+		local tokens = (ctx.State :: any).StarTokens or 0
+		local perks = (ctx.State :: any).Perks or {}
+		UI.Label({
+			Text = `Perks - {tokens} Star Token(s) to spend (1 per rebirth, perks are permanent)`,
+			Size = UDim2.new(1, 0, 0, 30),
+			Color = Theme.Gold,
+			Align = Enum.TextXAlignment.Left,
+			LayoutOrder = 10,
+			Parent = ctx.List,
+		})
+		for i, perk in PerkConfig.List do
+			local level = perks[perk.Id] or 0
+			local maxed = level >= perk.MaxLevel
+			local nextValue = perk.PerLevel * math.min(level + 1, perk.MaxLevel)
+			local shown = if perk.Unit == "%" then `{math.floor(nextValue * 100 + 0.5)}%` else tostring(nextValue)
+			UI.Row({
+				Title = `{perk.Name}  (Lv {level}/{perk.MaxLevel})`,
+				Subtitle = (
+					string.gsub(perk.Description, "{value}", function()
+						return shown -- function form: "%" in the text isn't treated as a capture
+					end)
+				),
+				SwatchColor = Color3.fromRGB(255, 200, 90),
+				ButtonText = if maxed then "MAX" else `{perk.Cost} token{if perk.Cost == 1 then "" else "s"}`,
+				ButtonColor = if tokens >= perk.Cost then Theme.Good else Theme.Disabled,
+				ButtonEnabled = not maxed and tokens >= perk.Cost,
+				LayoutOrder = 10 + i,
+				OnClick = function()
+					Remotes.FireServer("BuyPerk", perk.Id)
+				end,
+				Parent = ctx.List,
+			})
+		end
 		local affordable = ctx.State.Coins >= cost
 		local text = if not affordable
 			then `Need {Format.Number(cost)} coins`

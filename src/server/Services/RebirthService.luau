@@ -8,6 +8,7 @@ local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
 local Types = require(Shared.Types)
+local PerkConfig = require(Shared.Config.PerkConfig)
 
 local RebirthService = {}
 
@@ -39,7 +40,9 @@ local function rebirth(player: Player)
 	end
 
 	data.Rebirths += 1
-	DataService:AddCoins(player, GameConfig.StartingCoins - data.Coins)
+	data.StarTokens += PerkConfig.StarTokensPerRebirth
+	local startCoins = GameConfig.StartingCoins + PerkConfig.Value(data.Perks, "RichStart")
+	DataService:AddCoins(player, startCoins - data.Coins)
 	data.Seeds = table.clone(GameConfig.StartingSeeds)
 	data.Inventory = {}
 	data.Soil = {}
@@ -50,7 +53,12 @@ local function rebirth(player: Player)
 	PedestalService:RefreshPlayer(player)
 	DataService:MarkDirty(player)
 	local multiplier = Economy.RebirthMultiplier(data.Rebirths)
-	Remotes.FireClient("Notify", player, `Reborn! Your income is now x{multiplier} forever.`, "Good")
+	Remotes.FireClient(
+		"Notify",
+		player,
+		`Reborn! Income is now x{multiplier} forever, and you earned a Star Token for perks.`,
+		"Good"
+	)
 	Remotes.FireClient("Effect", player, "LevelUp")
 	if FunnelService then
 		FunnelService:Economy(player, "Sink", cost, "Gameplay", `Rebirth_{data.Rebirths}`)

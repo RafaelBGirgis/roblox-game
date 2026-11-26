@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Remotes = require(Shared.Remotes)
+local PerkConfig = require(Shared.Config.PerkConfig)
 
 type Plot = any
 
@@ -143,7 +144,9 @@ function ShieldService.Start(self: any)
 						Remotes.FireClient("Notify", player, "Your Bloom Shield ran out - guard your Sprouts!", "Bad")
 					end
 				else
-					charge[userId] = math.min(100, charge[userId] + fillPerTick)
+					local data = DataService:GetData(player)
+					local boost = 1 + PerkConfig.Value(data and data.Perks, "BloomBattery")
+					charge[userId] = math.min(100, charge[userId] + fillPerTick * boost)
 				end
 				local up = isUp(userId)
 				-- Push state when the dome changes or the charge moved by a whole 5%.

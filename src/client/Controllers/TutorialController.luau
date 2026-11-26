@@ -56,7 +56,7 @@ local function nextStep(state: Types.PlayerState): (string?, BasePart?)
 	end
 	local hasSeeds = next(state.Seeds) ~= nil
 	if hasSeeds then
-		local unlocked = Economy.UnlockedSoil(state.Upgrades)
+		local unlocked = Economy.UnlockedSoil(state.Upgrades, (state :: any).Perks)
 		for i = 1, unlocked do
 			if state.Soil[tostring(i)] == nil then
 				return "Plant a seed on your soil.", soilFolder and soilFolder:FindFirstChild(`Soil{i}`) :: BasePart?

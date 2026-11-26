@@ -17,6 +17,7 @@ local Remotes = require(Shared.Remotes)
 local SproutModel = require(Shared.SproutModel)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
+local PerkConfig = require(Shared.Config.PerkConfig)
 
 type Plot = any
 
@@ -113,7 +114,7 @@ end
 local function renderTile(plot: Plot, tileIndex: number, data: Types.ProfileData?)
 	local tile: BasePart = plot.SoilTiles[tileIndex]
 	local label = getLabel(tile)
-	local unlocked = data ~= nil and tileIndex <= Economy.UnlockedSoil(data.Upgrades)
+	local unlocked = data ~= nil and tileIndex <= Economy.UnlockedSoil(data.Upgrades, data.Perks)
 	local record = if data and unlocked then data.Soil[tostring(tileIndex)] else nil
 
 	tile.Color = if data == nil or unlocked then SOIL_COLOR else LOCKED_COLOR
@@ -184,7 +185,7 @@ local function plant(player: Player, tileIndex: number, seedId: string, bySprite
 	if tile == nil or (not bySprite and not PlotService:IsNear(player, tile)) then
 		return
 	end
-	if tileIndex > Economy.UnlockedSoil(data.Upgrades) or data.Soil[tostring(tileIndex)] ~= nil then
+	if tileIndex > Economy.UnlockedSoil(data.Upgrades, data.Perks) or data.Soil[tostring(tileIndex)] ~= nil then
 		return
 	end
 	local count = data.Seeds[seedId] or 0
@@ -247,7 +248,10 @@ local function harvest(
 		IndexService:Discover(player, record.SeedId, record.Mutation)
 	end
 	if ShieldService then
-		ShieldService:AddCharge(player, GameConfig.ShieldChargePerHarvest)
+		ShieldService:AddCharge(
+			player,
+			GameConfig.ShieldChargePerHarvest * (1 + PerkConfig.Value(data.Perks, "BloomBattery"))
+		)
 	end
 	if AchievementService then
 		AchievementService:Track(player, "Harvests", 1)
@@ -356,7 +360,11 @@ local function spriteTick()
 			local ripeIndex: number? = nil
 			for key, record in data.Soil do
 				local index = tonumber(key)
-				if index and index <= Economy.UnlockedSoil(data.Upgrades) and progressOf(record, t) >= 1 then
+				if
+					index
+					and index <= Economy.UnlockedSoil(data.Upgrades, data.Perks)
+					and progressOf(record, t) >= 1
+				then
 					ripeIndex = index
 					break
 				end
@@ -380,7 +388,7 @@ local function onSoilPrompt(player: Player, plot: Plot, tileIndex: number)
 		return
 	end
 	local data: Types.ProfileData? = DataService:GetData(player)
-	if data == nil or tileIndex > Economy.UnlockedSoil(data.Upgrades) then
+	if data == nil or tileIndex > Economy.UnlockedSoil(data.Upgrades, data.Perks) then
 		return
 	end
 	local record = data.Soil[tostring(tileIndex)]
@@ -423,7 +431,11 @@ function FarmService.RollMutations(_self: any, mutationId: string, chance: numbe
 		if owner and data then
 			local changed = false
 			for key, record in data.Soil do
-				if record.Mutation == nil and progressOf(record, t) < 1 and math.random() < chance then
+				if
+					record.Mutation == nil
+					and progressOf(record, t) < 1
+					and math.random() < chance * (1 + PerkConfig.Value(data.Perks, "LuckySky"))
+				then
 					record.Mutation = mutationId
 					changed = true
 					local tileIndex = tonumber(key)
