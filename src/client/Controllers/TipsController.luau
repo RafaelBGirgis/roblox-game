@@ -1,12 +1,13 @@
 --!strict
 -- TipsController: one-time contextual tips for mechanics the tutorial doesn't cover (gliding, Wind Rings,
--- the Bloom Shield, stealing, weather). Each tip shows once per player — the server remembers it in the
+-- the Bloom Shield, stealing, weather, grafting, snares, the Sky Race, likes, the festival, perks). Each tip shows once per player — the server remembers it in the
 -- profile (TipSeen remote) — as a small card with a "Got it" button. Tips queue so only one shows at a time.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local Remotes = require(Shared.Remotes)
 local UI = require(script.Parent.Parent:WaitForChild("UI"))
 
@@ -37,7 +38,48 @@ local TIPS: { [string]: { Title: string, Text: string } } = {
 		Title = "Weather",
 		Text = "Weather can mutate Sprouts that are still growing into rarer, pricier versions. Plant before the next storm!",
 	},
+	Graft = {
+		Title = "Grafting",
+		Text = `You have {GameConfig.GraftInputCount} plain Sprouts of one kind. Open your Bag and tap Graft to turn them into one mutated Sprout!`,
+	},
+	Snare = {
+		Title = "Thornvine Snares",
+		Text = "Hold R (or tap Set Snare) on one of your pedestals to arm a trap. The next thief who tries it gets tangled up!",
+	},
+	Race = {
+		Title = "Sky Race",
+		Text = "Start the Sky Race at the flag, jump off the edge and glide through every gold ring. Beat your best time - the first finish each day pays coins!",
+	},
+	Like = {
+		Title = "Island likes",
+		Text = "Like this island at its heart post! The owner earns coins, and you can like each island once a day.",
+	},
+	Festival = {
+		Title = "Bloom Festival",
+		Text = "It's festival weekend: weather and night mutations are twice as likely. Keep your soil full!",
+	},
+	Perks = {
+		Title = "Star Tokens",
+		Text = "Rebirthing earned you a Star Token. Spend it on permanent perks in the Rebirth menu!",
+	},
 }
+
+-- Within `range` studs of a part found by name under World.<folderName>, optionally only if a prompt is enabled.
+local function near(root: BasePart, container: Instance?, partName: string, range: number, promptName: string?): boolean
+	if container == nil then
+		return false
+	end
+	for _, descendant in container:GetDescendants() do
+		if descendant.Name == partName and descendant:IsA("BasePart") then
+			local prompt = if promptName then descendant:FindFirstChild(promptName) else nil
+			local promptOk = promptName == nil or (prompt ~= nil and (prompt :: ProximityPrompt).Enabled)
+			if promptOk and (descendant.Position - root.Position).Magnitude < range then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 local seenLocally: { [string]: boolean } = {}
 local queue: { string } = {}
@@ -136,6 +178,14 @@ function TipsController.Start(self: any)
 		watchCharacter(player.Character)
 	end
 
+	local function festivalTip()
+		if workspace:GetAttribute("Festival") == true then
+			TipsController.Show(self, "Festival")
+		end
+	end
+	workspace:GetAttributeChangedSignal("Festival"):Connect(festivalTip)
+	festivalTip()
+
 	workspace:GetAttributeChangedSignal("Weather"):Connect(function()
 		if workspace:GetAttribute("Weather") ~= "Clear" then
 			TipsController.Show(self, "Weather")
@@ -154,11 +204,45 @@ function TipsController.Start(self: any)
 			end
 			hadJoinShield = joinActive
 
+			local anyState = state :: any
+			-- Grafting: 3+ plain Sprouts of one seed in the bag.
+			if not hasSeen("Graft") then
+				local plain: { [string]: number } = {}
+				for _, record in state.Inventory do
+					if record.Mutation == nil then
+						plain[record.SeedId] = (plain[record.SeedId] or 0) + 1
+						if plain[record.SeedId] >= GameConfig.GraftInputCount then
+							TipsController.Show(self, "Graft")
+							break
+						end
+					end
+				end
+			end
+			-- Snares: something worth protecting and enough coins to arm one.
+			if not hasSeen("Snare") and next(state.Pedestals) ~= nil and state.Coins >= GameConfig.SnareCost then
+				TipsController.Show(self, "Snare")
+			end
+			-- Perks: an unspent Star Token.
+			if not hasSeen("Perks") and (anyState.StarTokens or 0) > 0 then
+				TipsController.Show(self, "Perks")
+			end
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local world = workspace:FindFirstChild("World")
+			if root and world then
+				if not hasSeen("Race") and near(root, world:FindFirstChild("SkyRace"), "RaceFlag", 20, nil) then
+					TipsController.Show(self, "Race")
+				end
+				if
+					not hasSeen("Like") and near(root, world:FindFirstChild("Islands"), "LikePost", 18, "LikePrompt")
+				then
+					TipsController.Show(self, "Like")
+				end
+			end
+
 			-- Standing next to someone else's Sprout: the Steal prompt is enabled for us.
 			if not hasSeen("Steal") then
-				local character = player.Character
-				local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
-				local islands = workspace:FindFirstChild("World") and workspace.World:FindFirstChild("Islands")
+				local islands = world and world:FindFirstChild("Islands")
 				if root and islands then
 					for _, prompt in islands:GetDescendants() do
 						if prompt:IsA("ProximityPrompt") and prompt.Name == "StealPrompt" and prompt.Enabled then
