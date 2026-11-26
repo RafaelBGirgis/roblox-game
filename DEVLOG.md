@@ -3,6 +3,25 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Merchant's Special, companions, codes, trackers, perks, night music
+- **Merchant's Special**: each Sky Merchant visit features one in-season Legendary (85%) or Mythic (15%)
+  seed, 1 per player, pinned to the top of the shop and announced (`MerchantSpecialWeights`).
+- **Sprout companion**: tap *Pet* in the Index to have your best discovered variant of a seed follow you
+  (AlignPosition, network-owned by the player; server only accepts discovered Index keys).
+- **Promo codes**: Store has a code box; codes live server-only in `src/server/Config/CodeConfig.luau`
+  (coins/seeds, optional expiry), once per player, `RedeemCode` limited to 3 per 20 s.
+- **Trackers**: screen-edge arrows to whoever is carrying your Sprout (`Character.CarryingFrom`) and to the
+  active comet, with distance.
+- **Rebirth perks**: +1 Star Token per rebirth; 6 permanent perks in the Rebirth panel (Rich Start, Green
+  Start, Haggler, Bloom Battery, Tailwind, Lucky Sky — `PerkConfig`). Effects go through
+  `PerkConfig.Value(data.Perks, id)`; shared `Economy` helpers take optional perks so client and server agree.
+  Max Tailwind + Wind Ring carry glide is ~49 studs/s, under the 60 `MaxCarrySpeed` check.
+- **Music**: separate night track, 3 s crossfade when `IsNight` flips.
+- Tests: Galaxy A16 layout 0 issues; TradeTest 16/16; StealTest 14/14 (new tracker check); 8-player
+  LoadTest with companions + themes at ~61 fps server, ~3.9 KB/s per player.
+- Bug caught in play-test: `string.gsub` replacement containing `%` errors — use a function replacement.
+- Next: more seasonal content, island visitors / likes, weekly events.
+
 ## 2026-11-26 — Differentiation pass (vs Grow a Garden / Steal a Brainrot)
 Research showed the loop overlaps the two biggest Roblox games, with a few details matching exactly.
 - Mutations renamed: Frozen -> **Frostbitten**, Golden -> **Gilded** (ids too; nothing published yet).

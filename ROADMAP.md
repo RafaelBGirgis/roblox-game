@@ -61,5 +61,12 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] 8-player load test (tests/LoadTest.server.luau)
 - [x] Comet Showers server event
 
+## Milestone 10 — Depth & social
+- [x] Merchant's Special (guaranteed Legendary/Mythic per visit)
+- [x] Sprout companion (cosmetic pet from the Index)
+- [x] Promo codes
+- [x] Thief and comet trackers
+- [x] Rebirth perks (Star Tokens)
+- [x] Day / night music
+
 ## Backlog / ideas
-- Pets (the Orchard Sprite covers auto-harvest; cosmetic pets could follow)
