@@ -1,6 +1,8 @@
 --!strict
--- LeaderboardService: global "Top Growers" board (lifetime coins earned) on the hub, backed by an
--- OrderedDataStore. Without DataStore access it ranks the players in this server instead.
+-- LeaderboardService: global boards in the world, each backed by an OrderedDataStore.
+-- * "Top Growers" on the hub (lifetime coins earned, highest first).
+-- * "Fastest Racers" by the Sky Race post (best race time, lowest first; stored as centiseconds).
+-- Without DataStore access each board ranks the players in this server instead.
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,16 +10,30 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Format = require(Shared.Util.Format)
+local Types = require(Shared.Types)
 
 type Entry = { Name: string, Value: number }
+
+type Board = {
+	Title: string,
+	StoreName: string,
+	Ascending: boolean, -- true = lowest value ranks first
+	-- Stored value for a player, or nil to leave them off the board.
+	Value: (data: Types.ProfileData) -> number?,
+	Show: (value: number) -> string,
+	Empty: string, -- shown when nobody is on the board yet
+	Surface: SurfaceGui?,
+	Store: OrderedDataStore?,
+	Rows: { TextLabel },
+}
 
 local LeaderboardService = {}
 
 local DataService: any
 local WorldService: any
-local orderedStore: OrderedDataStore? = nil
+local RaceService: any
 local nameCache: { [number]: string } = {}
-local rows: { TextLabel } = {}
+local boards: { Board } = {}
 
 local function nameFor(userId: number): string
 	local cached = nameCache[userId]
@@ -37,8 +53,8 @@ local function nameFor(userId: number): string
 	return result
 end
 
-local function buildBoard()
-	local surface: SurfaceGui? = WorldService.LeaderboardSurface
+local function buildBoard(board: Board)
+	local surface = board.Surface
 	if surface == nil then
 		return
 	end
@@ -64,7 +80,7 @@ local function buildBoard()
 	title.Font = Enum.Font.FredokaOne
 	title.TextScaled = true
 	title.TextColor3 = Color3.fromRGB(255, 220, 120)
-	title.Text = "Top Growers"
+	title.Text = board.Title
 	title.Parent = frame
 
 	for i = 1, GameConfig.LeaderboardSize do
@@ -82,45 +98,54 @@ local function buildBoard()
 			else Color3.new(1, 1, 1)
 		row.Text = ""
 		row.Parent = frame
-		rows[i] = row
+		board.Rows[i] = row
 	end
 end
 
-local function render(entries: { Entry })
-	for i, row in rows do
+local function render(board: Board, entries: { Entry })
+	for i, row in board.Rows do
 		local entry = entries[i]
-		row.Text = if entry then `{i}. {entry.Name}  -  {Format.Number(entry.Value)}` else ""
+		row.Text = if entry
+			then `{i}. {entry.Name}  -  {board.Show(entry.Value)}`
+			elseif i == 1 and #entries == 0 then board.Empty
+			else ""
 	end
 end
 
-local function localEntries(): { Entry }
+local function localEntries(board: Board): { Entry }
 	local entries: { Entry } = {}
 	for player, data in DataService:LoadedPlayers() do
-		table.insert(entries, { Name = player.DisplayName, Value = math.floor(data.TotalEarned) })
+		local value = board.Value(data)
+		if value then
+			table.insert(entries, { Name = player.DisplayName, Value = value })
+		end
 	end
 	table.sort(entries, function(a, b)
-		return a.Value > b.Value
+		return if board.Ascending then a.Value < b.Value else a.Value > b.Value
 	end)
 	return entries
 end
 
-local function refresh()
-	local activeStore = orderedStore
-	if activeStore == nil then
-		render(localEntries())
+local function refresh(board: Board)
+	local store = board.Store
+	if store == nil then
+		render(board, localEntries(board))
 		return
 	end
 	for player, data in DataService:LoadedPlayers() do
-		pcall(function()
-			activeStore:SetAsync(tostring(player.UserId), math.floor(data.TotalEarned))
-		end)
+		local value = board.Value(data)
+		if value then
+			pcall(function()
+				store:SetAsync(tostring(player.UserId), value)
+			end)
+		end
 	end
 	local ok, pages = pcall(function()
-		return activeStore:GetSortedAsync(false, GameConfig.LeaderboardSize)
+		return store:GetSortedAsync(board.Ascending, GameConfig.LeaderboardSize)
 	end)
 	if not ok then
-		warn(`[LeaderboardService] GetSortedAsync failed: {pages}`)
-		render(localEntries())
+		warn(`[LeaderboardService] {board.Title}: GetSortedAsync failed: {pages}`)
+		render(board, localEntries(board))
 		return
 	end
 	local entries: { Entry } = {}
@@ -130,27 +155,69 @@ local function refresh()
 			table.insert(entries, { Name = nameFor(userId), Value = item.value })
 		end
 	end
-	render(entries)
+	render(board, entries)
 end
 
 function LeaderboardService.Init(_self: any, services: any)
 	DataService = services.DataService
 	WorldService = services.WorldService
+	RaceService = services.RaceService
 end
 
 function LeaderboardService.Start(_self: any)
-	buildBoard()
-	if DataService.Persistent then
-		local ok, result = pcall(function()
-			return DataStoreService:GetOrderedDataStore(GameConfig.LeaderboardStoreName)
-		end)
-		if ok then
-			orderedStore = result
+	boards = {
+		{
+			Title = "Top Growers",
+			StoreName = GameConfig.LeaderboardStoreName,
+			Ascending = false,
+			Value = function(data: Types.ProfileData): number?
+				local earned = math.floor(data.TotalEarned)
+				return if earned > 0 then earned else nil
+			end,
+			Show = function(value: number): string
+				return Format.Number(value)
+			end,
+			Empty = "No growers yet - plant something!",
+			Surface = WorldService.LeaderboardSurface,
+			Store = nil,
+			Rows = {},
+		},
+		{
+			Title = "Fastest Racers",
+			StoreName = GameConfig.RaceLeaderboardStoreName,
+			Ascending = true,
+			Value = function(data: Types.ProfileData): number?
+				-- Whole centiseconds (OrderedDataStores hold integers); players who never finished are left off.
+				return if data.RaceBest > 0 then math.floor(data.RaceBest * 100 + 0.5) else nil
+			end,
+			Show = function(value: number): string
+				return string.format("%.2fs", value / 100)
+			end,
+			Empty = "No times yet - be the first to finish!",
+			Surface = if RaceService then RaceService.BoardSurface else nil,
+			Store = nil,
+			Rows = {},
+		},
+	}
+	for _, board in boards do
+		buildBoard(board)
+		if DataService.Persistent then
+			local ok, result = pcall(function()
+				return DataStoreService:GetOrderedDataStore(board.StoreName)
+			end)
+			if ok then
+				board.Store = result
+			end
 		end
 	end
+	local persistent = DataService.Persistent
 	while true do
-		refresh()
-		task.wait(if orderedStore then GameConfig.LeaderboardRefreshSeconds else 5)
+		for _, board in boards do
+			if board.Surface then
+				refresh(board)
+			end
+		end
+		task.wait(if persistent then GameConfig.LeaderboardRefreshSeconds else 5)
 	end
 end
 

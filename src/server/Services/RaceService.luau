@@ -17,7 +17,9 @@ local Types = require(Shared.Types)
 local Build = require(script.Parent.Parent.Util.Build)
 local Decor = require(script.Parent.Parent.Util.Decor)
 
-local RaceService = {}
+local RaceService = {
+	BoardSurface = nil :: SurfaceGui?, -- filled by LeaderboardService ("Fastest Racers")
+}
 
 local DataService: any
 local PlotService: any
@@ -28,6 +30,8 @@ local FunnelService: any
 type Race = { StartedAt: number, Next: number, LastPass: number }
 
 local rings: { Model } = {}
+local coursePrompt: ProximityPrompt? = nil
+local courseFlag: BasePart? = nil
 local racing: { [Player]: Race } = {}
 
 local function formatSeconds(seconds: number): string
@@ -97,6 +101,36 @@ local function buildCourse()
 		HoldDuration = 0.4,
 		MaxActivationDistance = 12,
 	})
+	-- "Fastest Racers" board on the way to the post, facing the hub and low enough that the post's
+	-- "Sky Race" sign shows above it (LeaderboardService fills it).
+	local boardBase = at(postAngle, GameConfig.HubRadius - 13, 0)
+	local boardCenter = boardBase + Vector3.new(0, 4.5, 0)
+	local board = Build.Part({
+		Name = "RaceBoard",
+		Size = Vector3.new(7, 5, 0.4),
+		CFrame = CFrame.lookAt(boardCenter, Vector3.new(hub.X, boardCenter.Y, hub.Z)),
+		Color = Color3.fromRGB(40, 50, 70),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = folder,
+	})
+	for _, side in { -1, 1 } do
+		Build.Part({
+			Name = "RaceBoardLeg",
+			Size = Vector3.new(0.4, 2, 0.4),
+			CFrame = board.CFrame * CFrame.new(side * 3.3, -3.5, 0),
+			Color = Color3.fromRGB(240, 240, 245),
+			Material = Enum.Material.SmoothPlastic,
+			Parent = folder,
+		})
+	end
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "Board"
+	surface.Face = Enum.NormalId.Front
+	surface.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	surface.PixelsPerStud = 50
+	surface.LightInfluence = 0
+	surface.Parent = board
+	RaceService.BoardSurface = surface
 	folder.Parent = WorldService.WorldFolder
 	return prompt, flag
 end
@@ -225,10 +259,12 @@ function RaceService.Init(_self: any, services: any)
 	PlotService.PlayerRescued:Connect(function(player: Player)
 		stop(player, "You fell out of the Sky Race!")
 	end)
+	-- Built in Init so LeaderboardService can find the board surface when it starts.
+	coursePrompt, courseFlag = buildCourse()
 end
 
 function RaceService.Start(_self: any)
-	local prompt, flag = buildCourse()
+	local prompt, flag = coursePrompt :: ProximityPrompt, courseFlag :: BasePart
 	prompt.Triggered:Connect(function(player: Player)
 		start(player, flag)
 	end)
