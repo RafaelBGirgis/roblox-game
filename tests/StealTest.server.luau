@@ -129,6 +129,10 @@ end
 local incomeBefore = PedestalService:IncomePerSecond(victim)
 local carrying = attemptSteal(1)
 check("thief picks up an unshielded Sprout", carrying)
+check(
+	"carrier is marked for the victim's tracker",
+	(thief.Character :: Model):GetAttribute("CarryingFrom") == victim.UserId
+)
 check("stolen pedestal stops earning", PedestalService:IncomePerSecond(victim) < incomeBefore)
 local walkSpeed = (thief.Character :: Model):FindFirstChildOfClass("Humanoid").WalkSpeed
 check("carrier is slowed", walkSpeed == GameConfig.CarryWalkSpeed)

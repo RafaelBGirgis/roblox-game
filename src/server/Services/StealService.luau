@@ -54,6 +54,8 @@ local function setCarryState(player: Player, carry: Carry?)
 	end
 	if character then
 		character:SetAttribute("Carrying", carry ~= nil)
+		-- Lets the victim's client point an arrow at whoever is carrying their Sprout.
+		character:SetAttribute("CarryingFrom", if carry then carry.Owner.UserId else nil)
 	end
 	player:SetAttribute("Carrying", carry ~= nil)
 end
