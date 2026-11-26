@@ -3,6 +3,7 @@
 -- The server requests sounds with the "Effect" remote; UI buttons click through UI.SetClickSound.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local SoundConfig = require(Shared.Config.SoundConfig)
@@ -53,21 +54,44 @@ function SoundController.Play(_self: any, name: string)
 	end
 end
 
+local FADE = TweenInfo.new(3, Enum.EasingStyle.Sine)
+local fades: { [Sound]: Tween } = {}
+
+-- Fades a music track to `volume` (stopping it at 0), cancelling any fade already running on it.
+local function fadeTo(sound: Sound, volume: number)
+	local running = fades[sound]
+	if running then
+		running:Cancel()
+	end
+	if volume > 0 and not sound.IsPlaying then
+		sound.Volume = 0
+		sound:Play()
+	elseif volume == 0 and not sound.IsPlaying then
+		return
+	end
+	local tween = TweenService:Create(sound, FADE, { Volume = volume })
+	fades[sound] = tween
+	tween.Completed:Once(function(state)
+		if state == Enum.PlaybackState.Completed and volume == 0 then
+			sound:Stop()
+		end
+	end)
+	tween:Play()
+end
+
 local function updateLoops()
 	local music, sfx = settings()
 	local musicVolume, sfxVolume = volumes()
-	if sounds.Music then
-		sounds.Music.Volume = SoundConfig.Music.Volume * musicVolume
-	end
 	if sounds.RainLoop then
 		sounds.RainLoop.Volume = SoundConfig.RainLoop.Volume * sfxVolume
 	end
-	local musicSound = sounds.Music
-	if musicSound then
-		if music and not musicSound.IsPlaying then
-			musicSound:Play()
-		elseif not music and musicSound.IsPlaying then
-			musicSound:Stop()
+	-- Day and night each have their own track; crossfade when IsNight flips.
+	local night = workspace:GetAttribute("IsNight") == true
+	for name, isNightTrack in { Music = false, NightMusic = true } do
+		local sound = sounds[name]
+		if sound then
+			local active = music and night == isNightTrack
+			fadeTo(sound, if active then SoundConfig[name].Volume * musicVolume else 0)
 		end
 	end
 	local rain = sounds.RainLoop
@@ -106,6 +130,7 @@ function SoundController.Start(self: any)
 	end)
 	StateController.Changed:Connect(updateLoops)
 	workspace:GetAttributeChangedSignal("Weather"):Connect(updateLoops)
+	workspace:GetAttributeChangedSignal("IsNight"):Connect(updateLoops)
 	updateLoops()
 end
 

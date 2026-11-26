@@ -14,6 +14,7 @@ local SoundConfig: { [string]: SoundDef } = {
 	Alarm = { Id = 87519554692663, Volume = 0.8 },
 	RainLoop = { Id = 5911952995, Volume = 0.35, Looped = true },
 	Music = { Id = 140195397978848, Volume = 0.25, Looped = true },
+	NightMusic = { Id = 108148456754148, Volume = 0.22, Looped = true }, -- "Soft Tranquility" (APM library)
 }
 
 for _, def in SoundConfig do
