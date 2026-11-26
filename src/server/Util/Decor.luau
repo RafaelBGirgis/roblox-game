@@ -382,4 +382,148 @@ function Decor.Lantern(at: CFrame, parent: Instance): PointLight
 	return light
 end
 
+-- The Sky Merchant's airship: a plump striped balloon, a wooden gondola with a stall awning, a propeller
+-- and a name banner. Returns an anchored model pivoted at the gondola, facing -Z (its nose).
+function Decor.Airship(parent: Instance): Model
+	local model = Instance.new("Model")
+	model.Name = "SkyMerchant"
+	local origin = CFrame.new()
+	local balloonColor = Color3.fromRGB(110, 200, 140)
+	local stripeColor = Color3.fromRGB(255, 240, 200)
+	for i, z in { -7, 0, 7 } do
+		local size = if i == 2 then 15 else 12
+		ballPart(
+			"Balloon",
+			size,
+			origin * CFrame.new(0, 12, z),
+			if i == 2 then stripeColor else balloonColor,
+			Enum.Material.Fabric,
+			model,
+			true
+		)
+	end
+	ballPart("Nose", 7, origin * CFrame.new(0, 12, -11.5), balloonColor, Enum.Material.Fabric, model, true)
+	-- Tail fins
+	for _, angle in { 0, 90 } do
+		deco({
+			Name = "Fin",
+			Size = Vector3.new(0.4, 6, 4),
+			CFrame = origin * CFrame.new(0, 12, 12.5) * CFrame.Angles(0, 0, math.rad(angle)),
+			Color = Color3.fromRGB(240, 150, 90),
+			Material = Enum.Material.Fabric,
+			Parent = model,
+		})
+	end
+	-- Gondola + awning
+	deco({
+		Name = "Gondola",
+		Size = Vector3.new(6, 2.6, 10),
+		CFrame = origin * CFrame.new(0, 1.3, 0),
+		Color = WOOD,
+		Material = Enum.Material.WoodPlanks,
+		Parent = model,
+	})
+	for i = 0, 4 do
+		deco({
+			Name = "Awning",
+			Size = Vector3.new(6.4, 0.3, 2.1),
+			CFrame = origin * CFrame.new(0, 4.4, -4 + i * 2),
+			Color = if i % 2 == 0 then Color3.fromRGB(110, 200, 110) else Color3.new(1, 1, 1),
+			Parent = model,
+		})
+	end
+	for _, x in { -2.6, 2.6 } do
+		for _, z in { -4.5, 4.5 } do
+			deco({
+				Name = "Rope",
+				Size = Vector3.new(0.15, 5, 0.15),
+				CFrame = origin * CFrame.new(x, 5.2, z),
+				Color = Color3.fromRGB(90, 70, 55),
+				Parent = model,
+			})
+		end
+	end
+	-- Crates of seeds
+	for _, offset in { Vector3.new(-1.5, 3, 2.5), Vector3.new(1.4, 3, -2), Vector3.new(1.2, 3.3, 2.8) } do
+		deco({
+			Name = "Crate",
+			Size = Vector3.new(1.4, 1.4, 1.4),
+			CFrame = origin * CFrame.new(offset),
+			Color = Color3.fromRGB(190, 140, 90),
+			Material = Enum.Material.WoodPlanks,
+			Parent = model,
+		})
+	end
+	-- Propeller at the back
+	deco({
+		Name = "Hub",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.one * 1.2,
+		CFrame = origin * CFrame.new(0, 1.6, 5.6),
+		Color = Color3.fromRGB(80, 80, 90),
+		Material = Enum.Material.Metal,
+		Parent = model,
+	})
+	for _, angle in { 0, 90 } do
+		deco({
+			Name = "Blade",
+			Size = Vector3.new(0.3, 4, 0.6),
+			CFrame = origin * CFrame.new(0, 1.6, 6) * CFrame.Angles(0, 0, math.rad(angle + 45)),
+			Color = Color3.fromRGB(200, 200, 210),
+			Material = Enum.Material.Metal,
+			Parent = model,
+		})
+	end
+	local anchor = deco({
+		Name = "BannerAnchor",
+		Size = Vector3.one,
+		CFrame = origin * CFrame.new(0, 21, 0),
+		Transparency = 1,
+		Parent = model,
+	})
+	Build.Billboard(anchor, "Sky Merchant", Vector3.zero, UDim2.fromOffset(200, 40), Color3.fromRGB(140, 235, 160), 300)
+	model.WorldPivot = origin
+	model.Parent = parent
+	return model
+end
+
+-- A glowing hoop facing along `normal`, tagged "WindRing" so gliders can fly through it.
+function Decor.WindRing(center: Vector3, normal: Vector3, radius: number, parent: Instance): Model
+	local model = Instance.new("Model")
+	model.Name = "WindRing"
+	local frame = CFrame.lookAt(center, center + normal)
+	local segments = 12
+	for i = 0, segments - 1 do
+		local a0 = i / segments * math.pi * 2
+		local a1 = (i + 1) / segments * math.pi * 2
+		local p0 = frame * Vector3.new(math.cos(a0) * radius, math.sin(a0) * radius, 0)
+		local p1 = frame * Vector3.new(math.cos(a1) * radius, math.sin(a1) * radius, 0)
+		local mid = (p0 + p1) / 2
+		deco({
+			Name = "Segment",
+			Size = Vector3.new(0.7, 0.7, (p1 - p0).Magnitude + 0.3),
+			CFrame = CFrame.lookAt(mid, p1),
+			Color = Color3.fromRGB(150, 245, 255),
+			Material = Enum.Material.Neon,
+			Transparency = 0.15,
+			Parent = model,
+		})
+	end
+	local core = deco({ Name = "Core", Size = Vector3.one, CFrame = frame, Transparency = 1, Parent = model })
+	local swirl = Instance.new("ParticleEmitter")
+	swirl.Rate = 8
+	swirl.Lifetime = NumberRange.new(1, 1.5)
+	swirl.Speed = NumberRange.new(2, 4)
+	swirl.SpreadAngle = Vector2.new(180, 180)
+	swirl.Size = NumberSequence.new(0.4, 0)
+	swirl.Color = ColorSequence.new(Color3.fromRGB(200, 250, 255))
+	swirl.LightEmission = 0.7
+	swirl.Parent = core
+	model:SetAttribute("Radius", radius)
+	model.PrimaryPart = core
+	game:GetService("CollectionService"):AddTag(model, "WindRing")
+	model.Parent = parent
+	return model
+end
+
 return table.freeze(Decor)

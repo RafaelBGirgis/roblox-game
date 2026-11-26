@@ -14,15 +14,15 @@ local MutationConfig: { [string]: Mutation } = {
 		Multiplier = 1.5,
 		Color = Color3.fromRGB(90, 170, 255),
 	}),
-	Frozen = table.freeze({
-		Id = "Frozen",
-		DisplayName = "Frozen",
+	Frostbitten = table.freeze({
+		Id = "Frostbitten",
+		DisplayName = "Frostbitten",
 		Multiplier = 2,
 		Color = Color3.fromRGB(190, 240, 255),
 	}),
-	Golden = table.freeze({
-		Id = "Golden",
-		DisplayName = "Golden",
+	Gilded = table.freeze({
+		Id = "Gilded",
+		DisplayName = "Gilded",
 		Multiplier = 5,
 		Color = Color3.fromRGB(255, 205, 60),
 	}),

@@ -3,6 +3,20 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Differentiation pass (vs Grow a Garden / Steal a Brainrot)
+Research showed the loop overlaps the two biggest Roblox games, with a few details matching exactly.
+- Mutations renamed: Frozen -> **Frostbitten**, Golden -> **Gilded** (ids too; nothing published yet).
+- Restocks are now the **Sky Merchant**: an airship flies in and docks above the Seed Stall every 6 min
+  (`RestockSeconds` 360, `MerchantDockSeconds`), instead of a plain 5-minute timer.
+- Shields are now the **Bloom Shield**: a 0-100 charge that fills over time (+0.3/s) and from harvesting
+  (+6), can be raised at 25%+, drains while up (full = 90 s), toggles off to save charge. Free join dome
+  kept. Instant Shield product refills to 100. Replaces the fixed 60 s lock + cooldown.
+- **Wind Rings**: 24 glowing hoops on the glide routes (hub -> each island, island -> neighbour). Gliding
+  through one gives x1.8 speed for 3 s and lift. **Jump while gliding to drop** (space / mobile jump /
+  gamepad A), with an on-screen hint; needed because boosted glides overshot islands.
+- Verified: ring boost 58.8 studs/s vs 34 normal; Space-drop lands on the target island; shield raise /
+  drain / lower; airship docks; steal test 13/13; no console errors.
+
 ## 2026-11-26 — Setting / scenery pass
 - New client-only `SceneryController` (built locally on each client: no server cost, nothing replicated):
   a fluffy sea of clouds below the world, 11 distant islands with trees (most with waterfalls and mist

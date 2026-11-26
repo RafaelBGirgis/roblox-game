@@ -136,7 +136,7 @@ panels.Shop = {
 			emptyRow(ctx, "Loading stock...")
 			return
 		end
-		ctx.Header.Text = `Restocks in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
+		ctx.Header.Text = `Sky Merchant returns in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
 		local bought = if ctx.State.RestockId == stock.RestockId then ctx.State.ShopBought else {}
 		for i, item in stock.Items do
 			local seed = SeedConfig.ById[item.SeedId]
@@ -771,7 +771,8 @@ function PanelController.Start(self: any)
 		task.wait(1)
 		local stock = StateController.Stock
 		if openName == "Shop" and stock then
-			headerLabel.Text = `Restocks in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
+			headerLabel.Text =
+				`Sky Merchant returns in {Format.Time(stock.NextRestockAt - workspace:GetServerTimeNow())}`
 		end
 	end
 end

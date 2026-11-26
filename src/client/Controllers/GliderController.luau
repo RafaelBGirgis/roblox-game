@@ -8,6 +8,7 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
@@ -25,6 +26,10 @@ local gliding = false
 local fallTime = 0
 local glideDirection = Vector3.zero
 local lastLaunch = 0
+local noDeployUntil = 0
+local dropHint: TextLabel? = nil
+local boostUntil = 0
+local ringCooldown: { [Instance]: number } = {}
 local antiGravity: VectorForce? = nil
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -57,6 +62,9 @@ local function setGliding(value: boolean)
 		force.Enabled = value
 	end
 	Remotes.FireServer("GliderState", value)
+	if dropHint then
+		dropHint.Visible = value
+	end
 	if value and SoundController then
 		SoundController:Play("Whoosh")
 	end
@@ -120,6 +128,28 @@ local function watchPad(pad: Instance)
 	end)
 end
 
+-- Flying through a Wind Ring while gliding gives a burst of speed and lift.
+local function checkRings(rootPosition: Vector3, currentRoot: BasePart)
+	local clock = os.clock()
+	for _, ring in CollectionService:GetTagged("WindRing") do
+		if ring:IsA("Model") and ring.PrimaryPart and clock > (ringCooldown[ring] or 0) then
+			local frame = ring.PrimaryPart.CFrame
+			local localPos = frame:PointToObjectSpace(rootPosition)
+			local radius = ring:GetAttribute("Radius") or GameConfig.WindRingRadius
+			if math.abs(localPos.Z) < 3 and Vector2.new(localPos.X, localPos.Y).Magnitude < radius then
+				ringCooldown[ring] = clock + 2
+				boostUntil = clock + GameConfig.WindRingBoostSeconds
+				local velocity = currentRoot.AssemblyLinearVelocity
+				currentRoot.AssemblyLinearVelocity =
+					Vector3.new(velocity.X, math.max(velocity.Y, 0) + GameConfig.WindRingLift, velocity.Z)
+				if SoundController then
+					SoundController:Play("Whoosh")
+				end
+			end
+		end
+	end
+end
+
 local function step(dt: number)
 	local currentHumanoid = humanoid
 	local currentRoot = root
@@ -136,7 +166,8 @@ local function step(dt: number)
 		if state == Enum.HumanoidStateType.Freefall and velocity.Y < -4 then
 			fallTime += dt
 			if
-				fallTime >= GameConfig.GlideDeployDelay
+				os.clock() >= noDeployUntil
+				and fallTime >= GameConfig.GlideDeployDelay
 				and groundDistance(currentRoot.Position, GameConfig.GlideGroundClearance) == nil
 			then
 				local flat = Vector3.new(velocity.X, 0, velocity.Z)
@@ -170,11 +201,15 @@ local function step(dt: number)
 	end
 	local carrying = player:GetAttribute("Carrying") == true
 	local speed = if carrying then GameConfig.GlideCarrySpeed else GameConfig.GlideSpeed
+	if os.clock() < boostUntil then
+		speed *= GameConfig.WindRingSpeedMultiplier
+	end
 	local forward = if move.Magnitude > 0.1 then speed else speed * 0.6
 	-- Gravity is cancelled while gliding: keep any upward momentum from an updraft (bleeding it off),
 	-- otherwise sink at a steady rate.
 	local sink = if velocity.Y > 0 then velocity.Y - workspace.Gravity * dt else -GameConfig.GlideSinkSpeed
 	currentRoot.AssemblyLinearVelocity = glideDirection * forward + Vector3.new(0, sink, 0)
+	checkRings(currentRoot.Position, currentRoot)
 	if glideDirection.Magnitude > 0.01 then
 		currentRoot.CFrame = CFrame.lookAt(currentRoot.Position, currentRoot.Position + glideDirection)
 	end
@@ -184,7 +219,41 @@ function GliderController.Init(_self: any, controllers: any)
 	SoundController = controllers.SoundController
 end
 
+-- Jump while gliding closes the glider so you can drop onto an island.
+local function onJumpRequest()
+	if gliding then
+		noDeployUntil = os.clock() + GameConfig.GlideRedeploySeconds
+		setGliding(false)
+	end
+end
+
+local function buildHint()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "GlideHint"
+	gui.ResetOnSpawn = false
+	local label = Instance.new("TextLabel")
+	label.Name = "Hint"
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.new(0.5, 0, 1, -170)
+	label.Size = UDim2.fromOffset(300, 34)
+	label.BackgroundColor3 = Color3.fromRGB(30, 50, 80)
+	label.BackgroundTransparency = 0.25
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextScaled = true
+	label.Text = if UserInputService.TouchEnabled then "Gliding - tap Jump to drop" else "Gliding - press Space to drop"
+	label.Visible = false
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = label
+	label.Parent = gui
+	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	dropHint = label
+end
+
 function GliderController.Start(_self: any)
+	buildHint()
+	UserInputService.JumpRequest:Connect(onJumpRequest)
 	player.CharacterAdded:Connect(onCharacter)
 	if player.Character then
 		task.spawn(onCharacter, player.Character)

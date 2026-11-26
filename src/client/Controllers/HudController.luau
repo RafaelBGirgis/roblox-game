@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
 local WeatherConfig = require(Shared.Config.WeatherConfig)
 local Format = require(Shared.Util.Format)
 local Remotes = require(Shared.Remotes)
@@ -163,15 +164,17 @@ local function refreshTimers()
 			dailyButton.BackgroundColor3 = Theme.Disabled
 		end
 		carryBanner.Visible = state.Carrying
-		if state.ShieldEndsAt > now then
-			shieldButton.Text = `Shield {Format.Time(state.ShieldEndsAt - now)}`
+		if (state.JoinShieldUntil or 0) > now then
+			shieldButton.Text = `Free Shield {Format.Time(state.JoinShieldUntil - now)}`
 			shieldButton.BackgroundColor3 = Theme.Blue
-		elseif state.ShieldReadyAt > now then
-			shieldButton.Text = `Ready in {Format.Time(state.ShieldReadyAt - now)}`
-			shieldButton.BackgroundColor3 = Theme.Disabled
+		elseif state.ShieldActive then
+			shieldButton.Text = `Shield ON {state.ShieldCharge}%`
+			shieldButton.BackgroundColor3 = Theme.Blue
 		else
-			shieldButton.Text = "Raise Shield"
-			shieldButton.BackgroundColor3 = Theme.Good
+			shieldButton.Text = `Bloom Shield {state.ShieldCharge}%`
+			shieldButton.BackgroundColor3 = if state.ShieldCharge >= GameConfig.ShieldMinChargeToRaise
+				then Theme.Good
+				else Theme.Disabled
 		end
 	end
 end
@@ -327,7 +330,7 @@ local function buildHud(self: any)
 	})
 	shieldButton = UI.Button({
 		Name = "Shield",
-		Text = "Raise Shield",
+		Text = "Bloom Shield",
 		Size = UDim2.fromOffset(150, 84),
 		Color = Theme.Good,
 		LayoutOrder = 1,

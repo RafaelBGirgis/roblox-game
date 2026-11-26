@@ -43,7 +43,7 @@ task.wait(5)
 local players = Players:GetPlayers()
 local seeds =
 	{ "Puffbud", "Cloudberry", "Thunderleaf", "Sunpetal", "AuroraBloom", "CometCore", "Frostfern", "Moonmelon" }
-local mutations = { nil, "Rainy", "Frozen", "Golden", "Starlit" } :: { string? }
+local mutations = { nil, "Rainy", "Frostbitten", "Gilded", "Starlit" } :: { string? }
 local now = os.time()
 for p, player in players do
 	local data = DataService:GetData(player)

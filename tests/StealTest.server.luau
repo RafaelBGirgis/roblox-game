@@ -87,7 +87,7 @@ local hubSpawn = (WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0,
 
 local victimData = DataService:GetData(victim)
 victimData.Pedestals["1"] = { Id = "test-1", SeedId = "Cloudberry" }
-victimData.Pedestals["2"] = { Id = "test-2", SeedId = "Puffbud", Mutation = "Golden" }
+victimData.Pedestals["2"] = { Id = "test-2", SeedId = "Puffbud", Mutation = "Gilded" }
 victimData.Pedestals["3"] = { Id = "test-3", SeedId = "Mossling" }
 PedestalService:RefreshPlayer(victim)
 DataService:MarkDirty(victim)

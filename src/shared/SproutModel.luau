@@ -298,7 +298,7 @@ function SproutModel.Build(seedId: string, mutation: string?): Model
 
 	local color = seed.Color
 	local accent = seed.AccentColor
-	if mutation == "Golden" then
+	if mutation == "Gilded" then
 		color = GOLD
 		accent = GOLD:Lerp(WHITE, 0.3)
 	elseif mutation == "Starlit" then
@@ -311,21 +311,22 @@ function SproutModel.Build(seedId: string, mutation: string?): Model
 	addFace(model, center, radius, color)
 	addFeet(model, center, radius, color)
 
-	if mutation == "Golden" then
+	if mutation == "Gilded" then
 		for _, part in model:GetChildren() do
 			if part:IsA("BasePart") and not FACE_PARTS[part.Name] then
 				part.Material = Enum.Material.Foil
 				part.Reflectance = 0.2
 			end
 		end
-	elseif mutation == "Frozen" then
-		local shell = ball(model, "IceShell", radius * 2.35, center, MutationConfig.Frozen.Color, Enum.Material.Ice)
+	elseif mutation == "Frostbitten" then
+		local shell =
+			ball(model, "IceShell", radius * 2.35, center, MutationConfig.Frostbitten.Color, Enum.Material.Ice)
 		shell.Transparency = 0.6
 		for i = 0, 3 do
 			local angle = i / 4 * math.pi * 2
 			local icicle = center
 				+ Vector3.new(math.cos(angle) * radius * 0.9, -radius * 0.2, math.sin(angle) * radius * 0.9)
-			addSpike(model, icicle, -Vector3.yAxis, 0.6, 0.3, MutationConfig.Frozen.Color, Enum.Material.Ice)
+			addSpike(model, icicle, -Vector3.yAxis, 0.6, 0.3, MutationConfig.Frostbitten.Color, Enum.Material.Ice)
 		end
 	elseif mutation == "Rainy" then
 		-- A little rain cloud overhead.

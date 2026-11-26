@@ -87,7 +87,7 @@ local a, b = players[1], players[2]
 local dataA, dataB = DataService:GetData(a), DataService:GetData(b)
 table.insert(dataA.Inventory, { Id = "a1", SeedId = "Cloudberry" })
 table.insert(dataA.Inventory, { Id = "a2", SeedId = "Frostfern" })
-table.insert(dataB.Inventory, { Id = "b1", SeedId = "Puffbud", Mutation = "Golden" })
+table.insert(dataB.Inventory, { Id = "b1", SeedId = "Puffbud", Mutation = "Gilded" })
 
 local function standTogether()
 	local rootA = PlotService:CharacterRoot(a)

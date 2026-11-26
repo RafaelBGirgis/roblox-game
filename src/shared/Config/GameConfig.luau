@@ -25,6 +25,12 @@ local GameConfig = {
 	GlideSinkSpeed = 6,
 	GlideDeployDelay = 0.25, -- seconds of free fall before the glider opens
 	GlideGroundClearance = 10, -- won't deploy when ground is closer than this
+	-- Wind Rings along glide routes: fly through while gliding for a burst of speed and lift.
+	WindRingRadius = 7,
+	WindRingBoostSeconds = 3,
+	WindRingSpeedMultiplier = 1.8,
+	WindRingLift = 14, -- upward velocity added when passing through
+	GlideRedeploySeconds = 1.2, -- after jumping out of a glide, how long before it can open again
 
 	-- Economy
 	SellPriceFraction = 0.8, -- a Sprout sells for this × its seed price (× mutation × player multiplier)
@@ -36,7 +42,8 @@ local GameConfig = {
 	RebirthMultiplierStep = 0.5, -- +50% income per rebirth
 
 	-- Seed Stall
-	RestockSeconds = 300,
+	RestockSeconds = 360, -- the Sky Merchant's airship brings new stock this often
+	MerchantDockSeconds = 50, -- how long the airship stays docked above the stall
 
 	-- Stealing
 	NormalWalkSpeed = 16,
@@ -67,8 +74,12 @@ local GameConfig = {
 	CometRarityWeights = { Rare = 60, Epic = 30, Legendary = 9, Mythic = 1 } :: { [string]: number },
 
 	-- Shields
-	ShieldDurationSeconds = 60,
-	ShieldCooldownSeconds = 120,
+	-- Bloom Shield: a charge (0-100) that fills over time and from harvesting, drains while raised.
+	ShieldFullDurationSeconds = 90, -- how long a full charge keeps the dome up
+	ShieldMinChargeToRaise = 25,
+	ShieldPassiveChargePerSecond = 0.3, -- ~5.5 min from empty to full without harvesting
+	ShieldChargePerHarvest = 6,
+	ShieldStartingCharge = 50,
 	JoinShieldSeconds = 90, -- free protection right after joining
 
 	-- Data

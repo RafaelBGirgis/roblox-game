@@ -19,7 +19,7 @@ local RewardConfig = {
 
 	IndexBonusMultiplier = 1,
 	-- Mutation variants tracked by the Index ("Normal" = no mutation), in display order.
-	IndexVariants = table.freeze({ "Normal", "Rainy", "Frozen", "Golden", "Starlit" }),
+	IndexVariants = table.freeze({ "Normal", "Rainy", "Frostbitten", "Gilded", "Starlit" }),
 }
 
 return table.freeze(RewardConfig)

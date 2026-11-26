@@ -373,6 +373,28 @@ function PlotService.Init(_self: any, services: any)
 		plots[index] = buildIsland(index)
 	end
 
+	-- Wind Rings along the glide routes: hub -> each island, and between neighbouring islands.
+	local rings = Instance.new("Folder")
+	rings.Name = "WindRings"
+	local hub = WorldService.HubCenter.Position
+	for index, plot in plots do
+		local islandPos = plot.Center.Position
+		local flat = Vector3.new(islandPos.X - hub.X, 0, islandPos.Z - hub.Z)
+		local dir = flat.Unit
+		local gapStart = GameConfig.HubRadius
+		local gapEnd = flat.Magnitude - GameConfig.IslandRadius
+		local mid = hub + dir * ((gapStart + gapEnd) / 2) + Vector3.new(0, 30, 0)
+		Decor.WindRing(mid, dir, GameConfig.WindRingRadius, rings)
+
+		local nextPlot = plots[index % #plots + 1]
+		if nextPlot ~= plot then
+			local between = (islandPos + nextPlot.Center.Position) / 2 + Vector3.new(0, 14, 0)
+			local along = (nextPlot.Center.Position - islandPos)
+			Decor.WindRing(between, Vector3.new(along.X, 0, along.Z).Unit, GameConfig.WindRingRadius, rings)
+		end
+	end
+	rings.Parent = WorldService.WorldFolder
+
 	DataService.ProfileLoaded:Connect(function(player: Player)
 		assign(player)
 	end)

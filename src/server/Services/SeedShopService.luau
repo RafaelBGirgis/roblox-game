@@ -1,9 +1,11 @@
 --!strict
--- SeedShopService: the Seed Stall. Stock rotates for the whole server every RestockSeconds; each
+-- SeedShopService: the Seed Stall. The Sky Merchant's airship docks above the stall every
+-- RestockSeconds with new stock for the whole server; each
 -- player may buy up to an item's Stock from each restock. Purchases go through the BuySeed remote and
 -- only work while standing near the stall.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
@@ -13,6 +15,7 @@ local Economy = require(Shared.Economy)
 local Remotes = require(Shared.Remotes)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
+local Decor = require(script.Parent.Parent.Util.Decor)
 
 local SeedShopService = {}
 
@@ -22,6 +25,40 @@ local FunnelService: any
 
 local stock: Types.ShopStock = { RestockId = 0, NextRestockAt = 0, Items = {} }
 local bought: { [number]: { [string]: number } } = {} -- UserId → seedId → bought this restock (survives rejoins)
+
+-- The Sky Merchant's airship flies in, docks above the Seed Stall, then leaves.
+local function flyMerchant()
+	local stall: BasePart? = WorldService.Stations.SeedStall
+	if stall == nil then
+		return
+	end
+	local dock = CFrame.new(stall.Position + Vector3.new(0, 26, -6)) * CFrame.Angles(0, math.rad(90), 0)
+	local arrive = dock * CFrame.new(-420, 70, 0)
+	local leave = dock * CFrame.new(460, 60, 0)
+	local ship = Decor.Airship(WorldService.WorldFolder)
+	local driver = Instance.new("CFrameValue")
+	driver.Value = arrive
+	ship:PivotTo(arrive)
+	driver.Changed:Connect(function(value: CFrame)
+		ship:PivotTo(value)
+	end)
+	local inbound =
+		TweenService:Create(driver, TweenInfo.new(7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = dock })
+	inbound:Play()
+	inbound.Completed:Wait()
+	-- Gentle bob while docked
+	local docked = os.clock()
+	while os.clock() - docked < GameConfig.MerchantDockSeconds and ship.Parent do
+		driver.Value = dock * CFrame.new(0, math.sin((os.clock() - docked) * 1.2) * 0.8, 0)
+		task.wait(0.1)
+	end
+	local outbound =
+		TweenService:Create(driver, TweenInfo.new(8, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Value = leave })
+	outbound:Play()
+	outbound.Completed:Wait()
+	ship:Destroy()
+	driver:Destroy()
+end
 
 local function rollStock()
 	local items: { Types.ShopItem } = {}
@@ -49,8 +86,11 @@ local function rollStock()
 	}
 	table.clear(bought)
 	Remotes.FireAllClients("ShopStock", stock)
+	task.spawn(flyMerchant)
 	if stock.RestockId > 1 then
-		local message = if rare then `The Seed Stall restocked - {rare} is in stock!` else "The Seed Stall restocked!"
+		local message = if rare
+			then `The Sky Merchant docked with a {rare} seed!`
+			else "The Sky Merchant's airship docked with fresh seeds!"
 		Remotes.FireAllClients("Notify", message, if rare then "Good" else "Info")
 	end
 	for _, player in Players:GetPlayers() do

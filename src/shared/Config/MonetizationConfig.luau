@@ -40,7 +40,7 @@ local MonetizationConfig = {
 			Key = "InstantShield",
 			Id = 0,
 			DisplayName = "Instant Shield",
-			Description = "Raise your island shield now, even on cooldown.",
+			Description = "Fully charge your Bloom Shield and raise it now.",
 			PriceLabel = "R$ 15",
 		}),
 	} :: { [string]: Item },
