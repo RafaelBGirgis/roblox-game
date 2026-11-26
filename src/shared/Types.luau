@@ -26,7 +26,15 @@ export type Quests = {
 	Claimed: { [string]: boolean },
 	Rerolls: number,
 }
-export type Settings = { Music: boolean, Sfx: boolean }
+export type Settings = {
+	Music: boolean,
+	Sfx: boolean,
+	MusicVolume: number, -- 0..1
+	SfxVolume: number, -- 0..1
+	Scenery: string, -- "High" | "Low"
+	ShowTitles: boolean,
+	ReduceMotion: boolean,
+}
 
 export type ProfileData = {
 	Version: number,

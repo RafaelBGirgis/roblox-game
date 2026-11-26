@@ -23,6 +23,14 @@ local function settings(): (boolean, boolean)
 	return state.Settings.Music, state.Settings.Sfx
 end
 
+local function volumes(): (number, number)
+	local state = StateController.State
+	if state == nil then
+		return 1, 1
+	end
+	return state.Settings.MusicVolume or 1, state.Settings.SfxVolume or 1
+end
+
 function SoundController.Play(_self: any, name: string)
 	local _, sfx = settings()
 	local sound = sounds[name]
@@ -34,6 +42,8 @@ function SoundController.Play(_self: any, name: string)
 		else
 			-- Clone one-shots so rapid repeats overlap instead of restarting.
 			local copy = sound:Clone()
+			local _, sfxVolume = volumes()
+			copy.Volume = SoundConfig[name].Volume * sfxVolume
 			copy.Parent = folder
 			copy:Play()
 			copy.Ended:Once(function()
@@ -45,6 +55,13 @@ end
 
 local function updateLoops()
 	local music, sfx = settings()
+	local musicVolume, sfxVolume = volumes()
+	if sounds.Music then
+		sounds.Music.Volume = SoundConfig.Music.Volume * musicVolume
+	end
+	if sounds.RainLoop then
+		sounds.RainLoop.Volume = SoundConfig.RainLoop.Volume * sfxVolume
+	end
 	local musicSound = sounds.Music
 	if musicSound then
 		if music and not musicSound.IsPlaying then

@@ -49,7 +49,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	Teleport = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
 	-- (gliding: boolean)
 	GliderState = { Kind = "Event", Direction = "ToServer", MaxCalls = 10, WindowSeconds = 2 },
-	-- (music: boolean, sfx: boolean)
+	-- (settings: { [string]: any }) partial update; every field is validated on the server
 	SaveSettings = { Kind = "Event", Direction = "ToServer", MaxCalls = 5, WindowSeconds = 5 },
 	-- ()
 	TutorialDone = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 10 },

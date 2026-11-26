@@ -650,23 +650,62 @@ panels.Store = {
 panels.Settings = {
 	Title = "Settings",
 	Build = function(ctx)
-		local settings = ctx.State.Settings
-		local function toggleRow(order: number, title: string, value: boolean, onToggle: () -> ())
+		local settings = ctx.State.Settings :: any
+		local order = 0
+		local function save(changes: { [string]: any })
+			Remotes.FireServer("SaveSettings", changes)
+		end
+		local function toggleRow(title: string, subtitle: string, key: string)
+			order += 1
+			local value = settings[key] == true
 			UI.Row({
 				Title = title,
+				Subtitle = subtitle,
 				ButtonText = if value then "On" else "Off",
 				ButtonColor = if value then Theme.Good else Theme.Bad,
 				LayoutOrder = order,
-				OnClick = onToggle,
+				OnClick = function()
+					save({ [key] = not value })
+				end,
 				Parent = ctx.List,
 			})
 		end
-		toggleRow(1, "Music", settings.Music, function()
-			Remotes.FireServer("SaveSettings", not settings.Music, settings.Sfx)
-		end)
-		toggleRow(2, "Sound effects", settings.Sfx, function()
-			Remotes.FireServer("SaveSettings", settings.Music, not settings.Sfx)
-		end)
+		local function volumeRow(title: string, key: string)
+			order += 1
+			local value = settings[key] or 1
+			-- Tap to step through 100% -> 75% -> 50% -> 25% -> 100%.
+			local nextValue = if value > 0.8 then 0.75 elseif value > 0.6 then 0.5 elseif value > 0.3 then 0.25 else 1
+			UI.Row({
+				Title = title,
+				Subtitle = "Tap to change",
+				ButtonText = `{math.floor(value * 100 + 0.5)}%`,
+				ButtonColor = Theme.Blue,
+				LayoutOrder = order,
+				OnClick = function()
+					save({ [key] = nextValue })
+				end,
+				Parent = ctx.List,
+			})
+		end
+		toggleRow("Music", "Background music", "Music")
+		volumeRow("Music volume", "MusicVolume")
+		toggleRow("Sound effects", "Clicks, coins, harvests", "Sfx")
+		volumeRow("Sound effects volume", "SfxVolume")
+		order += 1
+		local high = settings.Scenery ~= "Low"
+		UI.Row({
+			Title = "Scenery",
+			Subtitle = "Low hides distant islands, birds and motes (faster on older phones)",
+			ButtonText = if high then "High" else "Low",
+			ButtonColor = if high then Theme.Good else Theme.Disabled,
+			LayoutOrder = order,
+			OnClick = function()
+				save({ Scenery = if high then "Low" else "High" })
+			end,
+			Parent = ctx.List,
+		})
+		toggleRow("Player titles", "Show achievement titles above other players", "ShowTitles")
+		toggleRow("Reduce motion", "Stop Sprout bobbing and floating coin numbers", "ReduceMotion")
 	end,
 }
 

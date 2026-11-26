@@ -119,13 +119,27 @@ function StateService.Start(self: any)
 			StateService.ClientReady:Fire(player)
 		end
 	end)
-	Remotes.OnServerEvent("SaveSettings", function(player: Player, music: unknown, sfx: unknown)
+	Remotes.OnServerEvent("SaveSettings", function(player: Player, changes: unknown)
 		local data: Types.ProfileData? = DataService:GetData(player)
-		if data and Validate.Boolean(music) and Validate.Boolean(sfx) then
-			data.Settings.Music = music :: boolean
-			data.Settings.Sfx = sfx :: boolean
-			dirty[player] = true
+		if data == nil or typeof(changes) ~= "table" then
+			return
 		end
+		local input = changes :: { [any]: any }
+		local settings = data.Settings :: any
+		for _, key in { "Music", "Sfx", "ShowTitles", "ReduceMotion" } do
+			if Validate.Boolean(input[key]) then
+				settings[key] = input[key]
+			end
+		end
+		for _, key in { "MusicVolume", "SfxVolume" } do
+			if Validate.Number(input[key], 0, 1) then
+				settings[key] = input[key]
+			end
+		end
+		if input.Scenery == "High" or input.Scenery == "Low" then
+			settings.Scenery = input.Scenery
+		end
+		dirty[player] = true
 	end)
 	Remotes.OnServerEvent("TipSeen", function(player: Player, tipId: unknown)
 		local data: Types.ProfileData? = DataService:GetData(player)

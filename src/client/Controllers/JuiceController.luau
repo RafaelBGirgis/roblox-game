@@ -70,6 +70,9 @@ end
 
 local function showIncomePopups()
 	local state: Types.PlayerState? = StateController.State
+	if state and state.Settings.ReduceMotion then
+		return
+	end
 	local index = player:GetAttribute("PlotIndex")
 	local world = workspace:FindFirstChild("World")
 	local islands = world and world:FindFirstChild("Islands")
@@ -139,6 +142,10 @@ function JuiceController.Start(_self: any)
 			return
 		end
 		local cameraPosition = camera.CFrame.Position
+		local state = StateController.State
+		if state and state.Settings.ReduceMotion then
+			return
+		end
 		local t = os.clock()
 		for model, bobber in bobbers do
 			if model.Parent and (bobber.Base.Position - cameraPosition).Magnitude < ANIMATE_DISTANCE then

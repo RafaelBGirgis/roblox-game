@@ -13,6 +13,8 @@ local GameConfig = require(Shared.Config.GameConfig)
 
 local SceneryController = {}
 
+local StateController: any
+
 local H = GameConfig.WorldHeight
 local CLOUD_Y = H - 130
 local folder: Folder
@@ -21,6 +23,8 @@ local rng = Random.new(20261126) -- same scenery for everyone
 type Bird = { Body: Part, LeftWing: Part, RightWing: Part, Phase: number }
 type Flock = { Center: Vector3, Radius: number, Height: number, Speed: number, Angle: number, Birds: { Bird } }
 local flocks: { Flock } = {}
+local optional: { Instance } = {} -- everything except the cloud sea; hidden on Low scenery
+local sceneryHigh = true
 
 local function part(props: { [string]: any }): Part
 	local p = Instance.new("Part")
@@ -352,6 +356,10 @@ local function timeTint(clock: number): Color3
 	return white:Lerp(warm, sunset):Lerp(night, isNight * 0.85)
 end
 
+function SceneryController.Init(_self: any, controllers: any)
+	StateController = controllers.StateController
+end
+
 function SceneryController.Start(_self: any)
 	folder = Instance.new("Folder")
 	folder.Name = "Scenery"
@@ -385,6 +393,23 @@ function SceneryController.Start(_self: any)
 		)
 	end
 
+	for _, child in folder:GetChildren() do
+		if child.Name ~= "CloudSea" then
+			table.insert(optional, child)
+		end
+	end
+	local function applyQuality()
+		local state = StateController and StateController.State
+		local high = not (state and state.Settings.Scenery == "Low")
+		if high == sceneryHigh then
+			return
+		end
+		sceneryHigh = high
+		for _, child in optional do
+			child.Parent = if high then folder else nil
+		end
+	end
+
 	local pollen, fireflies, moteHolder = buildMotes()
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Name = "TimeOfDayTint"
@@ -402,7 +427,9 @@ function SceneryController.Start(_self: any)
 	local accumulator = 0
 	RunService.RenderStepped:Connect(function(dt: number)
 		local t = os.clock()
-		updateFlocks(dt, t)
+		if sceneryHigh then
+			updateFlocks(dt, t)
+		end
 		local camera = workspace.CurrentCamera
 		if camera then
 			moteHolder.CFrame = CFrame.new(camera.CFrame.Position)
@@ -411,8 +438,9 @@ function SceneryController.Start(_self: any)
 		if accumulator >= 0.5 then
 			accumulator = 0
 			local night = workspace:GetAttribute("IsNight") == true
-			pollen.Enabled = not night
-			fireflies.Enabled = night
+			applyQuality()
+			pollen.Enabled = sceneryHigh and not night
+			fireflies.Enabled = sceneryHigh and night
 			tint.TintColor = timeTint(Lighting.ClockTime)
 		end
 	end)
