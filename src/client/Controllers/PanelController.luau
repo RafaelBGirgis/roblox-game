@@ -151,7 +151,9 @@ panels.Shop = {
 				then ` • LIMITED {math.max(1, math.ceil((seasonEnd - workspace:GetServerTimeNow()) / 86400))}d left`
 				else ""
 			UI.Row({
-				Title = `{seed.DisplayName}  ({seed.Rarity})` .. (if seasonEnd then "  ★" else ""),
+				Title = (if item.Special then "Merchant's Special: " else "")
+					.. `{seed.DisplayName}  ({seed.Rarity})`
+					.. (if seasonEnd then "  ★" else ""),
 				Subtitle = `Grows {Format.Time(Economy.GrowSeconds(seed.Id, ctx.State.Upgrades.Growth))} • +{Format.Number(
 					seed.Income
 				)}/s • {left} left • own {owned}{limited}`,
@@ -159,7 +161,7 @@ panels.Shop = {
 				ButtonText = if left > 0 then Format.Number(seed.Price) else "Sold out",
 				ButtonColor = if affordable then Theme.Good else Theme.Bad,
 				ButtonEnabled = left > 0,
-				LayoutOrder = i,
+				LayoutOrder = if item.Special then 0 else i,
 				OnClick = function()
 					Remotes.FireServer("BuySeed", seed.Id)
 				end,

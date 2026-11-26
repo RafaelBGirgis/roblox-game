@@ -64,7 +64,7 @@ export type ProfileData = {
 	GlidersOwned: { [string]: boolean },
 }
 
-export type ShopItem = { SeedId: string, Stock: number }
+export type ShopItem = { SeedId: string, Stock: number, Special: boolean? }
 export type ShopStock = { RestockId: number, NextRestockAt: number, Items: { ShopItem } }
 
 -- What the server sends to the owning client.

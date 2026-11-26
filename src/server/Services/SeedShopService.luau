@@ -61,10 +61,36 @@ local function flyMerchant()
 	driver:Destroy()
 end
 
+-- The Merchant's Special: one in-season Legendary or Mythic seed per visit.
+local function rollSpecial(now: number): string?
+	local total = 0
+	for _, weight in GameConfig.MerchantSpecialWeights do
+		total += weight
+	end
+	local roll = math.random() * total
+	local rarityName = "Legendary"
+	for name, weight in GameConfig.MerchantSpecialWeights do
+		roll -= weight
+		if roll <= 0 then
+			rarityName = name
+			break
+		end
+	end
+	local options = {}
+	for _, seedId in SeedConfig.Order do
+		local seed = SeedConfig.ById[seedId]
+		if seed.Rarity == rarityName and Economy.SeedInSeason(seedId, now) then
+			table.insert(options, seedId)
+		end
+	end
+	return if #options > 0 then options[math.random(1, #options)] else nil
+end
+
 local function rollStock()
 	local items: { Types.ShopItem } = {}
 	local rare: string? = nil
 	local now = os.time()
+	local specialId = rollSpecial(now)
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		local rarity = RarityConfig[seed.Rarity]
@@ -73,7 +99,9 @@ local function rollStock()
 			continue
 		end
 		-- The cheapest seed is always available so nobody gets stuck; in-season limited seeds always are too.
-		if seedId == SeedConfig.Order[1] or seasonal or math.random() < rarity.StockChance then
+		if seedId == specialId then
+			table.insert(items, { SeedId = seedId, Stock = 1, Special = true })
+		elseif seedId == SeedConfig.Order[1] or seasonal or math.random() < rarity.StockChance then
 			table.insert(items, { SeedId = seedId, Stock = math.random(rarity.StockMin, rarity.StockMax) })
 			if rarity.Order >= RarityConfig.Legendary.Order then
 				rare = seed.DisplayName
@@ -89,10 +117,12 @@ local function rollStock()
 	Remotes.FireAllClients("ShopStock", stock)
 	task.spawn(flyMerchant)
 	if stock.RestockId > 1 then
-		local message = if rare
-			then `The Sky Merchant docked with a {rare} seed!`
+		local special = specialId and SeedConfig.ById[specialId]
+		local message = if special
+			then `The Sky Merchant docked! Today's special: a {special.Rarity} {special.DisplayName} seed!`
+			elseif rare then `The Sky Merchant docked with a {rare} seed!`
 			else "The Sky Merchant's airship docked with fresh seeds!"
-		Remotes.FireAllClients("Notify", message, if rare then "Good" else "Info")
+		Remotes.FireAllClients("Notify", message, "Good")
 	end
 	for _, player in Players:GetPlayers() do
 		if DataService:GetData(player) then
