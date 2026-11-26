@@ -68,6 +68,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (nextRing: number (0 = not racing), startedAt: server time, best: seconds) Sky Race progress
+	RaceUpdate = { Kind = "Event", Direction = "ToClient" },
 	-- (seedId: string) graft GraftInputCount plain Sprouts of this seed into one mutated Sprout
 	Graft = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 3 },
 	-- (perkId: string) spend Star Tokens on a rebirth perk

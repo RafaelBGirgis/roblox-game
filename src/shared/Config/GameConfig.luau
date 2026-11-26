@@ -43,6 +43,17 @@ local GameConfig = {
 
 	-- Seed Stall
 	RestockSeconds = 360, -- the Sky Merchant's airship brings new stock this often
+	-- Sky Race: a ring course arcing around the hub, below hub level (studs are relative to the hub center).
+	RaceRingCount = 14,
+	RaceRadius = 62,
+	RaceArcDegrees = 270,
+	RaceStartAngle = 45, -- degrees around the hub where the course begins
+	RaceFirstRingY = -4,
+	RaceDropPerRing = 3,
+	RaceRingRadius = 9,
+	RaceTimeoutSeconds = 60,
+	RaceMinSecondsPerRing = 0.2,
+	RaceRewardCoins = 750,
 	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.
 	SnareCost = 2_500,
 	SnareMaxArmed = 4,

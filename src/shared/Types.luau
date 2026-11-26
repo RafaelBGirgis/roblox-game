@@ -66,7 +66,9 @@ export type ProfileData = {
 	RedeemedCodes: { [string]: boolean },
 	StarTokens: number,
 	Likes: number, -- likes received, lifetime
-	Snares: { [string]: boolean }, -- armed Thornvine Snares by pedestal index
+	Snares: { [string]: boolean },
+	RaceBest: number, -- seconds, 0 = never finished
+	RaceRewardDay: number, -- armed Thornvine Snares by pedestal index
 	LikesGiven: { [string]: number }, -- owner UserId -> UTC day number of the last like
 	LikeRewardDay: number,
 	LikeRewardsToday: number,

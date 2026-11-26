@@ -1,0 +1,235 @@
+--!strict
+-- RaceService: the Sky Race, a glide time trial around the hub.
+-- * Hold the prompt on the Race post at the hub edge, jump off and glide through RaceRingCount rings in order.
+-- * Ring passes are detected on the server from the character's position (no client checkpoint remote);
+--   a minimum time per ring stops teleport cheats.
+-- * Best time is saved (ProfileData.RaceBest); the first finish each UTC day pays RaceRewardCoins.
+-- Clients get RaceUpdate(nextRing, startedAt, best) to draw the timer and highlight the next ring.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GameConfig = require(Shared.Config.GameConfig)
+local Format = require(Shared.Util.Format)
+local Remotes = require(Shared.Remotes)
+local Types = require(Shared.Types)
+local Build = require(script.Parent.Parent.Util.Build)
+local Decor = require(script.Parent.Parent.Util.Decor)
+
+local RaceService = {}
+
+local DataService: any
+local PlotService: any
+local WorldService: any
+local AchievementService: any
+local FunnelService: any
+
+type Race = { StartedAt: number, Next: number, LastPass: number }
+
+local rings: { Model } = {}
+local racing: { [Player]: Race } = {}
+
+local function formatSeconds(seconds: number): string
+	return string.format("%.2fs", seconds)
+end
+
+local function buildCourse()
+	local folder = Instance.new("Folder")
+	folder.Name = "SkyRace"
+	local hub = WorldService.HubCenter.Position
+	local startAngle = math.rad(GameConfig.RaceStartAngle)
+	local arc = math.rad(GameConfig.RaceArcDegrees)
+	local count = GameConfig.RaceRingCount
+	local function at(angle: number, radius: number, y: number): Vector3
+		return hub + Vector3.new(math.cos(angle) * radius, y, math.sin(angle) * radius)
+	end
+	for i = 1, count do
+		local angle = startAngle + arc * (i - 1) / (count - 1)
+		local y = GameConfig.RaceFirstRingY - GameConfig.RaceDropPerRing * (i - 1)
+		local center = at(angle, GameConfig.RaceRadius, y)
+		-- Face along the direction of travel (counter-clockwise tangent).
+		local tangent = Vector3.new(-math.sin(angle), 0, math.cos(angle))
+		local ring = Decor.WindRing(center, tangent, GameConfig.RaceRingRadius, folder)
+		ring.Name = `RaceRing{i}`
+		ring:SetAttribute("RaceIndex", i)
+		rings[i] = ring
+	end
+	-- Start post at the hub edge, just before the first ring.
+	local postAngle = startAngle - math.rad(10)
+	local postBase = at(postAngle, GameConfig.HubRadius - 3, 0)
+	Build.Part({
+		Name = "RacePole",
+		Size = Vector3.new(0.6, 7, 0.6),
+		CFrame = CFrame.new(postBase + Vector3.new(0, 3.5, 0)),
+		Color = Color3.fromRGB(240, 240, 245),
+		Material = Enum.Material.SmoothPlastic,
+		Parent = folder,
+	})
+	local flag = Build.Part({
+		Name = "RaceFlag",
+		Size = Vector3.new(0.2, 2.2, 3.2),
+		CFrame = CFrame.lookAt(
+			postBase + Vector3.new(0, 6, 0),
+			postBase + Vector3.new(0, 6, 0) + Vector3.new(-math.sin(postAngle), 0, math.cos(postAngle))
+		) * CFrame.new(0, 0, -1.6) * CFrame.Angles(0, math.pi / 2, 0),
+		Color = Color3.fromRGB(255, 200, 70),
+		Material = Enum.Material.Neon,
+		Parent = folder,
+	})
+	Build.Billboard(flag, "Sky Race", Vector3.new(0, 3, 0), UDim2.fromScale(7, 1.8), flag.Color, 120)
+	local prompt = Build.Prompt(flag, {
+		Name = "RacePrompt",
+		ActionText = "Start Sky Race",
+		ObjectText = "Glide through every ring",
+		HoldDuration = 0.4,
+		MaxActivationDistance = 12,
+	})
+	folder.Parent = WorldService.WorldFolder
+	return prompt, flag
+end
+
+local function sendState(player: Player)
+	local race = racing[player]
+	local data: Types.ProfileData? = DataService:GetData(player)
+	local best = if data then data.RaceBest else 0
+	if race then
+		Remotes.FireClient("RaceUpdate", player, race.Next, race.StartedAt, best)
+	else
+		Remotes.FireClient("RaceUpdate", player, 0, 0, best)
+	end
+end
+
+local function stop(player: Player, message: string?)
+	if racing[player] == nil then
+		return
+	end
+	racing[player] = nil
+	if message and player.Parent then
+		Remotes.FireClient("Notify", player, message, "Bad")
+	end
+	if player.Parent then
+		sendState(player)
+	end
+end
+
+local function finish(player: Player, race: Race)
+	racing[player] = nil
+	local data: Types.ProfileData? = DataService:GetData(player)
+	if data == nil then
+		return
+	end
+	local time = workspace:GetServerTimeNow() - race.StartedAt
+	local message = `Sky Race finished in {formatSeconds(time)}!`
+	if data.RaceBest <= 0 or time < data.RaceBest then
+		if data.RaceBest > 0 then
+			message ..= ` New best (was {formatSeconds(data.RaceBest)})!`
+		end
+		data.RaceBest = time
+	end
+	local today = os.time() // 86400
+	if data.RaceRewardDay ~= today then
+		data.RaceRewardDay = today
+		DataService:AddCoins(player, GameConfig.RaceRewardCoins)
+		if FunnelService then
+			FunnelService:Economy(player, "Source", GameConfig.RaceRewardCoins, "Gameplay", "SkyRace")
+		end
+		message ..= ` +{Format.Number(GameConfig.RaceRewardCoins)} coins (daily).`
+	end
+	if AchievementService then
+		AchievementService:Track(player, "Races", 1)
+	end
+	DataService:MarkDirty(player)
+	Remotes.FireClient("Notify", player, message, "Good")
+	Remotes.FireClient("Effect", player, "LevelUp")
+	sendState(player)
+end
+
+local function start(player: Player, flag: BasePart)
+	if racing[player] or not PlotService:IsNear(player, flag, 14) then
+		return
+	end
+	local character = player.Character
+	if character == nil or character:GetAttribute("Carrying") then
+		Remotes.FireClient("Notify", player, "You can't race while carrying a Sprout!", "Bad")
+		return
+	end
+	local now = workspace:GetServerTimeNow()
+	racing[player] = { StartedAt = now, Next = 1, LastPass = now }
+	Remotes.FireClient("Notify", player, "Go! Jump off the edge and glide through the glowing rings!", "Info")
+	Remotes.FireClient("Effect", player, "Whoosh")
+	sendState(player)
+end
+
+local function check()
+	local now = workspace:GetServerTimeNow()
+	for player, race in racing do
+		local root = PlotService:CharacterRoot(player)
+		if root == nil then
+			stop(player, nil)
+			continue
+		end
+		if now - race.StartedAt > GameConfig.RaceTimeoutSeconds then
+			stop(player, "Sky Race timed out - try again from the Race post!")
+			continue
+		end
+		local ring = rings[race.Next]
+		local core = ring and ring.PrimaryPart
+		if core == nil then
+			continue
+		end
+		local localPos = core.CFrame:PointToObjectSpace(root.Position)
+		local inside = math.abs(localPos.Z) < 5
+			and Vector2.new(localPos.X, localPos.Y).Magnitude < GameConfig.RaceRingRadius + 1.5
+		if inside then
+			if now - race.LastPass < GameConfig.RaceMinSecondsPerRing then
+				stop(player, "Race cancelled.")
+				continue
+			end
+			race.LastPass = now
+			race.Next += 1
+			if race.Next > #rings then
+				finish(player, race)
+			else
+				sendState(player)
+			end
+		end
+	end
+end
+
+function RaceService.Init(_self: any, services: any)
+	DataService = services.DataService
+	PlotService = services.PlotService
+	WorldService = services.WorldService
+	AchievementService = services.AchievementService
+	FunnelService = services.FunnelService
+	DataService.ProfileLoaded:Connect(function(player: Player)
+		sendState(player)
+	end)
+	DataService:OnRelease(function(player: Player)
+		racing[player] = nil
+	end)
+	PlotService.PlayerRescued:Connect(function(player: Player)
+		stop(player, "You fell out of the Sky Race!")
+	end)
+end
+
+function RaceService.Start(_self: any)
+	local prompt, flag = buildCourse()
+	prompt.Triggered:Connect(function(player: Player)
+		start(player, flag)
+	end)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		racing[player] = nil
+	end)
+	local accumulated = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		accumulated += dt
+		if accumulated >= 0.05 then
+			accumulated = 0
+			check()
+		end
+	end)
+end
+
+return RaceService
