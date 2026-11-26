@@ -68,6 +68,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	TradeCancel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- ()
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
+	-- (code: string) redeem a promo code; deliberately slow to stop guessing
+	RedeemCode = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 20 },
 	-- (indexKey: string, "" = none) pick a discovered Sprout as your companion
 	SetCompanion = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- (skinId: string) buys/unlocks the glider skin if needed, then equips it

@@ -81,6 +81,7 @@ local function defaultData(): ProfileData
 		GliderSkin = "Classic",
 		GlidersOwned = { Classic = true },
 		Companion = "",
+		RedeemedCodes = {},
 	}
 end
 

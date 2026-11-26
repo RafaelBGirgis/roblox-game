@@ -633,6 +633,43 @@ panels.Rebirth = {
 panels.Store = {
 	Title = "Store",
 	Build = function(ctx)
+		-- Promo code box
+		local codeRow = UI.new("Frame", {
+			Name = "CodeRow",
+			BackgroundColor3 = Theme.Row,
+			Size = UDim2.new(1, 0, 0, if UI.Touch then 96 else 74),
+			LayoutOrder = -1,
+			Parent = ctx.List,
+		}, { UI.Corner(12) })
+		local box = UI.new("TextBox", {
+			Name = "CodeBox",
+			BackgroundColor3 = Theme.Panel,
+			Size = UDim2.new(1, -170, 0, if UI.Touch then 70 else 52),
+			Position = UDim2.new(0, 10, 0.5, 0),
+			AnchorPoint = Vector2.new(0, 0.5),
+			PlaceholderText = "Enter a code",
+			Text = "",
+			ClearTextOnFocus = false,
+			TextColor3 = Theme.Text,
+			PlaceholderColor3 = Theme.SubText,
+			Font = Theme.BodyFont,
+			TextScaled = true,
+			Parent = codeRow,
+		}, { UI.Corner(10), UI.Padding(6), UI.new("UITextSizeConstraint", { MaxTextSize = 24 }) })
+		UI.Button({
+			Text = "Redeem",
+			Size = UDim2.fromOffset(140, if UI.Touch then 70 else 52),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Color = Theme.Gold,
+			OnClick = function()
+				if box.Text ~= "" then
+					Remotes.FireServer("RedeemCode", string.sub(box.Text, 1, 24))
+					box.Text = ""
+				end
+			end,
+			Parent = codeRow,
+		})
 		local order = 0
 		for key, item in MonetizationConfig.GamePasses do
 			order += 1

@@ -63,6 +63,7 @@ export type ProfileData = {
 	GliderSkin: string,
 	GlidersOwned: { [string]: boolean },
 	Companion: string, -- Sprout Index key, "" = none
+	RedeemedCodes: { [string]: boolean },
 }
 
 export type ShopItem = { SeedId: string, Stock: number, Special: boolean? }
