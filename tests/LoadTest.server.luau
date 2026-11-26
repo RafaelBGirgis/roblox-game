@@ -59,9 +59,15 @@ for p, player in players do
 	for i = 1, 40 do
 		table.insert(data.Inventory, { Id = `inv-{p}-{i}`, SeedId = seeds[(i % #seeds) + 1] })
 	end
+	-- Late-game cosmetics too: a theme, a glider skin and a companion per player.
+	data.Index["Sunpetal|Normal"] = true
+	data.Companion = "Sunpetal|Normal"
+	data.ThemesOwned.Blossom = true
+	data.Theme = "Blossom"
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)
 	DataService:MarkDirty(player)
+	player:LoadCharacter() -- respawn so the companion spawns
 end
 WeatherService:Force("Rain")
 task.wait(3)
