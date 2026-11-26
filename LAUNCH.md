@@ -2,8 +2,11 @@
 
 ## Ready (verified in Studio)
 - [x] All gameplay systems built and play-tested (see DEVLOG.md for each test).
-- [x] Multiplayer regression tests: stealing 13/13, trading 16/16 (`tests/`, StudioTestService).
-- [x] Full-server load test: 8 clients, steady 60 fps server, ~1.4 KB/s per player.
+- [x] Multiplayer regression tests (`tests/`, StudioTestService): stealing + snares 18/18, trading 16/16,
+      likes + visitor alerts 8/8.
+- [x] Full-server load test: 8 clients, ~61 fps server, ~3.3 KB/s per player (companions, themes, race on).
+- [x] Sky Race course checked with a server-side glide simulation; teleport runs are cancelled.
+- [x] Seasonal events resolve correctly for every date window (including Frostfall across New Year).
 - [x] Server size: one island per `Players.MaxPlayers` slot (8-16), ring auto-sized; extra players get a
       "server full" message instead of a broken island.
 - [x] Code review: 9 findings fixed (save/shutdown safety, stale locks, exploits, transfer saves).
@@ -26,7 +29,11 @@
   Instant Shield), then put their ids in `src/shared/Config/MonetizationConfig.luau` (0 = hidden in store).
 - Verify saving end to end in Studio: join, earn, leave, rejoin → coins/Sprouts restored; check
   session locking by rejoining quickly.
-- Verify the global leaderboard (OrderedDataStore) fills in.
+- Verify both boards fill in from their OrderedDataStores: *Top Growers* (hub) and *Fastest Racers*
+  (by the Sky Race post).
+- Check the *Invite friends* button in Settings opens Roblox's invite dialog (it does nothing in Studio).
+- Review the promo codes in `src/server/Config/CodeConfig.luau` (server-only; add an `Expires` time to
+  limited codes) and announce the ones you keep.
 - Watch the Creator Dashboard: Error Report (script errors are collected automatically), funnel
   (Joined → First Plant → First Harvest → First Steal) and economy events.
 
