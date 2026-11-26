@@ -80,6 +80,7 @@ local function defaultData(): ProfileData
 		ThemesOwned = { Meadow = true },
 		GliderSkin = "Classic",
 		GlidersOwned = { Classic = true },
+		Companion = "",
 	}
 end
 

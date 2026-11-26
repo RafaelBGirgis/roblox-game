@@ -516,16 +516,37 @@ panels.Index = {
 				end
 				table.insert(parts, if has then variant else "?")
 			end
+			-- Best discovered variant of this seed becomes the companion.
+			local bestKey: string? = nil
+			local bestMultiplier = -1
+			for _, variant in RewardConfig.IndexVariants do
+				local key = `{seedId}|{variant}`
+				if index[key] then
+					local multiplier = Economy.MutationMultiplier(if variant == "Normal" then nil else variant)
+					if multiplier > bestMultiplier then
+						bestMultiplier = multiplier
+						bestKey = key
+					end
+				end
+			end
+			local companion = (ctx.State :: any).Companion or ""
+			local isPet = bestKey ~= nil and companion == bestKey
 			UI.Row({
 				Title = (if any then `{seed.DisplayName}  ({seed.Rarity})` else `??? ({seed.Rarity})`)
 					.. (if seed.Season then "  - Limited" else ""),
 				Subtitle = table.concat(parts, "  •  "),
 				SwatchColor = if any then RarityConfig[seed.Rarity].Color else Theme.Disabled,
+				ButtonText = if isPet then "Following" elseif bestKey then "Pet" else "?",
+				ButtonColor = if isPet then Theme.Blue else Theme.Good,
+				ButtonEnabled = bestKey ~= nil,
 				LayoutOrder = order,
+				OnClick = function()
+					Remotes.FireServer("SetCompanion", if isPet then "" else bestKey)
+				end,
 				Parent = ctx.List,
 			})
 		end
-		ctx.Header.Text = `Discovered {found}/{total} - every new one pays a coin bonus!`
+		ctx.Header.Text = `Discovered {found}/{total} - new ones pay coins; tap Pet to have one follow you`
 	end,
 }
 
