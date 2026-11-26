@@ -43,6 +43,10 @@ local GameConfig = {
 
 	-- Seed Stall
 	RestockSeconds = 360, -- the Sky Merchant's airship brings new stock this often
+	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.
+	SnareCost = 2_500,
+	SnareMaxArmed = 4,
+	SnareRootSeconds = 2.5,
 	-- Grafting: this many identical plain Sprouts become one mutated Sprout (expected value ~1.9x of one).
 	GraftInputCount = 3,
 	GraftWeights = { Rainy = 70, Frostbitten = 22, Gilded = 7, Starlit = 1 } :: { [string]: number },

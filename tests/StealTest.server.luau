@@ -176,7 +176,26 @@ check(
 	victimData.Pedestals["3"] ~= nil and not inventoryHas(thief, "Mossling")
 )
 
--- 4. Shield blocks stealing
+-- 4. Thornvine Snare foils the next steal and roots the thief
+task.wait(GameConfig.StealCooldownSeconds + 0.5)
+victimData.Snares["3"] = true
+do
+	local column: BasePart = victimPlot.Pedestals[3]
+	thief.Character:PivotTo(
+		CFrame.lookAt(column.Position + victimPlot.Center.LookVector * 4 + Vector3.new(0, 2, 0), column.Position)
+	)
+	task.wait(0.6)
+	ReplicatedStorage:SetAttribute("StealTestCmd", `{thief.UserId}|{victimPlot.Index}|3|{os.clock()}`)
+	task.wait(1.8)
+end
+local thiefHumanoid = (thief.Character :: Model):FindFirstChildOfClass("Humanoid") :: Humanoid
+check("snared pedestal foils the steal", thief:GetAttribute("Carrying") ~= true)
+check("snare roots the thief", thiefHumanoid.WalkSpeed == 0)
+check("snare is used up", victimData.Snares["3"] == nil)
+task.wait(GameConfig.SnareRootSeconds + 0.5)
+check("thief is freed after the root", thiefHumanoid.WalkSpeed == GameConfig.NormalWalkSpeed)
+
+-- 5. Shield blocks stealing
 task.wait(GameConfig.StealCooldownSeconds + 0.5)
 ShieldService:Activate(victim, true)
 carrying = attemptSteal(3)

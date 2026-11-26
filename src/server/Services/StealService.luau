@@ -37,6 +37,7 @@ local ShieldService: any
 local FunnelService: any
 local IndexService: any
 local AchievementService: any
+local SnareService: any
 
 local carrying: { [Player]: Carry } = {}
 local cooldownUntil: { [Player]: number } = {}
@@ -172,6 +173,10 @@ local function tryStart(thief: Player, plot: Plot, index: number)
 		Remotes.FireClient("Notify", thief, "Your bag is full!", "Bad")
 		return
 	end
+	if SnareService and SnareService:TrySpring(plot, index, thief) then
+		cooldownUntil[thief] = os.clock() + GameConfig.StealCooldownSeconds
+		return
+	end
 	local record = PedestalService:BeginSteal(plot, index, thief)
 	if record == nil then
 		return
@@ -235,6 +240,7 @@ function StealService.Init(self: any, services: any)
 	FunnelService = services.FunnelService
 	IndexService = services.IndexService
 	AchievementService = services.AchievementService
+	SnareService = services.SnareService
 
 	-- Return carried Sprouts before either side's final save.
 	DataService:OnRelease(function(player: Player)

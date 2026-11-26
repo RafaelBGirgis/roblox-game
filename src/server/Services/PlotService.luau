@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
+local Format = require(Shared.Util.Format)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -154,6 +155,15 @@ local function buildIsland(index: number): Plot
 				ActionText = "Place Sprout",
 				ObjectText = "Pedestal",
 				MaxActivationDistance = 8,
+				Audience = "Owner",
+			})
+			Build.Prompt(column, {
+				Name = "SnarePrompt",
+				ActionText = `Set Snare ({Format.Number(GameConfig.SnareCost)})`,
+				ObjectText = "Thornvine",
+				HoldDuration = 0.8,
+				MaxActivationDistance = 8,
+				KeyCode = Enum.KeyCode.R,
 				Audience = "Owner",
 			})
 			Build.Prompt(column, {

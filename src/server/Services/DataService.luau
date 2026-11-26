@@ -84,6 +84,7 @@ local function defaultData(): ProfileData
 		RedeemedCodes = {},
 		StarTokens = 0,
 		Likes = 0,
+		Snares = {},
 		LikesGiven = {},
 		LikeRewardDay = 0,
 		LikeRewardsToday = 0,
