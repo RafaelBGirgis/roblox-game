@@ -65,6 +65,10 @@ export type ProfileData = {
 	Companion: string, -- Sprout Index key, "" = none
 	RedeemedCodes: { [string]: boolean },
 	StarTokens: number,
+	Likes: number, -- likes received, lifetime
+	LikesGiven: { [string]: number }, -- owner UserId -> UTC day number of the last like
+	LikeRewardDay: number,
+	LikeRewardsToday: number,
 	Perks: { [string]: number },
 }
 

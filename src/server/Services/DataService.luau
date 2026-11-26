@@ -83,6 +83,10 @@ local function defaultData(): ProfileData
 		Companion = "",
 		RedeemedCodes = {},
 		StarTokens = 0,
+		Likes = 0,
+		LikesGiven = {},
+		LikeRewardDay = 0,
+		LikeRewardsToday = 0,
 		Perks = {},
 	}
 end

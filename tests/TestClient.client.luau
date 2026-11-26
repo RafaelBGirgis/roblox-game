@@ -53,6 +53,17 @@ ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
 				Errors = clientErrors,
 			})
 		end
+	elseif command.Action == "HoldPrompt" then
+		-- Path: names from workspace down to the ProximityPrompt
+		local inst: Instance? = workspace
+		for _, name in command.Path do
+			inst = inst and inst:FindFirstChild(name)
+		end
+		if inst and inst:IsA("ProximityPrompt") then
+			inst:InputHoldBegin()
+			task.wait(inst.HoldDuration + 0.3)
+			inst:InputHoldEnd()
+		end
 	elseif command.Action == "HoldTradePrompt" then
 		local target = Players:GetPlayerByUserId(command.Target)
 		local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")

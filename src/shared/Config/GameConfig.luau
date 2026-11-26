@@ -43,6 +43,9 @@ local GameConfig = {
 
 	-- Seed Stall
 	RestockSeconds = 360, -- the Sky Merchant's airship brings new stock this often
+	-- Island likes: once per visitor per island per UTC day; the owner earns coins for the first few a day.
+	LikeRewardCoins = 50,
+	LikeRewardsPerDay = 10,
 	MerchantDockSeconds = 50, -- how long the airship stays docked above the stall
 	-- Every visit features one guaranteed Legendary+ seed (1 per player), rolled with these weights.
 	MerchantSpecialWeights = { Legendary = 85, Mythic = 15 } :: { [string]: number },

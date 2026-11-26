@@ -56,6 +56,7 @@ local StealService: any
 local SOIL_X = { -13.5, -4.5, 4.5, 13.5 }
 local SOIL_Z = { 9, 17.5, 26 }
 local PEDESTAL_Z = { -10, -17.5 }
+local LIKE_POST = Vector3.new(24, 0, 2) -- clear of soil, pedestals, trees and the spawn path
 
 local function buildIsland(index: number): Plot
 	local angle = (index - 1) / WorldService.PlotCount * math.pi * 2
@@ -199,6 +200,9 @@ local function buildIsland(index: number): Plot
 		then
 			return true
 		end
+		if Vector2.new(p.X - LIKE_POST.X, p.Z - LIKE_POST.Z).Magnitude < 3 then
+			return true
+		end
 		for _, spot in treeSpots do
 			if (Vector3.new(p.X, 0, p.Z) - spot).Magnitude < 3 then
 				return true
@@ -207,6 +211,37 @@ local function buildIsland(index: number): Plot
 		return Vector2.new(p.X, p.Z).Magnitude > GameConfig.IslandRadius - 2
 	end
 	Decor.Flowers(center, GameConfig.IslandRadius - 2, 16, rng, blocked, model)
+
+	-- Like post: visitors hold E to like the island (LikeService handles it).
+	local postCFrame = center * CFrame.new(LIKE_POST)
+	Build.Part({
+		Name = "LikePole",
+		Size = Vector3.new(0.6, 5, 0.6),
+		CFrame = postCFrame * CFrame.new(0, 2.5, 0),
+		Color = Color3.fromRGB(120, 85, 55),
+		Material = Enum.Material.Wood,
+		Parent = model,
+	})
+	local likeHeart = Build.Part({
+		Name = "LikePost",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(2.4, 2.4, 2.4),
+		CFrame = postCFrame * CFrame.new(0, 5.6, 0),
+		Color = Color3.fromRGB(255, 110, 140),
+		Material = Enum.Material.Neon,
+		CanCollide = false,
+		Parent = model,
+	})
+	local likePrompt = Build.Prompt(likeHeart, {
+		Name = "LikePrompt",
+		ActionText = "Like island",
+		ObjectText = "Island",
+		HoldDuration = 0.5,
+		MaxActivationDistance = 10,
+		Audience = "Others",
+	})
+	likePrompt:SetAttribute("Active", true) -- PromptController still hides it from the owner / free islands
+	Build.Billboard(likeHeart, "♥ Like", Vector3.new(0, 2.4, 0), UDim2.fromScale(5, 1.4), likeHeart.Color, 40)
 
 	-- Owner sign floating above the middle of the island
 	local signAnchor = Build.Part({
@@ -255,6 +290,7 @@ local function buildIsland(index: number): Plot
 		Spawn = center * CFrame.new(0, 3.5, 2),
 		SignLabel = signLabel,
 		Dome = dome,
+		LikePost = likeHeart,
 	}
 end
 
