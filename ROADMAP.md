@@ -68,5 +68,8 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Thief and comet trackers
 - [x] Rebirth perks (Star Tokens)
 - [x] Day / night music
+- [x] Island likes
+- [x] Bloom Festival (weekend event)
+- [x] Grafting
 
 ## Backlog / ideas

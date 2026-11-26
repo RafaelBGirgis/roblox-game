@@ -3,6 +3,23 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Island likes, Bloom Festival, grafting
+- **Island likes**: a heart post on every island (beside the spawn path, `LIKE_POST`). Visitors like an island
+  once per UTC day; the owner gets `LikeRewardCoins` for the first `LikeRewardsPerDay` likes, the sign shows
+  "♥ n", and "Well Liked" (25) unlocks the *Island Star* title. `tests/LikeTest.server.luau` 6/6 (uses the
+  new generic `HoldPrompt` action in `tests/TestClient.client.luau`).
+- **Bloom Festival**: weekends (UTC, `WeatherConfig.FestivalWeekdays`) double every mutation roll; HUD status
+  line, start announcement, and client-only hub bunting + falling petals (`FestivalController`).
+  `FestivalForce = true` turns it on for testing.
+- **Grafting**: Bag rows with 3+ plain Sprouts of a seed get a *Graft* button; 3 become 1 Sprout with a
+  random mutation (Rainy 70 / Frostbitten 22 / Gilded 7 / Starlit 1, expected ~1.9x of one, below the 3x
+  sell value). Tracks the "Grafter" achievement and fills Index variants.
+- Balance sim now buys Rich Start with each Star Token; rebirths #2/#3 land ~2-4 min sooner. No retune.
+- Dropped: island-visit teleports (would skip the glide that makes raids interesting) and a second offline
+  income service (PedestalService already pays offline earnings).
+- Bugs caught in play-test: island prompts need the `Active` attribute or PromptController keeps them
+  disabled; the hub model's pivot isn't usable on the client (use `HubSpawn`).
+
 ## 2026-11-26 — Merchant's Special, companions, codes, trackers, perks, night music
 - **Merchant's Special**: each Sky Merchant visit features one in-season Legendary (85%) or Mythic (15%)
   seed, 1 per player, pinned to the top of the shop and announced (`MerchantSpecialWeights`).
