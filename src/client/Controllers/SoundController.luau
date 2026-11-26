@@ -54,6 +54,25 @@ function SoundController.Play(_self: any, name: string)
 	end
 end
 
+-- One-shot at a custom pitch (e.g. the Sky Race chime rising ring by ring).
+function SoundController.PlayPitched(_self: any, name: string, speed: number)
+	local _, sfx = settings()
+	local sound = sounds[name]
+	if not sfx or sound == nil then
+		return
+	end
+	local copy = sound:Clone()
+	local _, sfxVolume = volumes()
+	copy.Volume = SoundConfig[name].Volume * sfxVolume
+	copy.PlaybackSpeed = speed
+	copy.Looped = false
+	copy.Parent = folder
+	copy:Play()
+	copy.Ended:Once(function()
+		copy:Destroy()
+	end)
+end
+
 local FADE = TweenInfo.new(3, Enum.EasingStyle.Sine)
 local fades: { [Sound]: Tween } = {}
 

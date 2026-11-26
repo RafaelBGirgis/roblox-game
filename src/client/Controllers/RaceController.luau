@@ -10,6 +10,7 @@ local Remotes = require(Shared.Remotes)
 local RaceController = {}
 
 local HudController: any
+local SoundController: any
 
 local nextRing = 0
 local startedAt = 0
@@ -26,6 +27,7 @@ end
 
 function RaceController.Init(_self: any, controllers: any)
 	HudController = controllers.HudController
+	SoundController = controllers.SoundController
 end
 
 function RaceController.Start(_self: any)
@@ -51,6 +53,10 @@ function RaceController.Start(_self: any)
 	highlight.Parent = workspace
 
 	Remotes.OnClientEvent("RaceUpdate", function(next: number, started: number, bestTime: number)
+		-- Chime for each ring passed, rising in pitch toward the finish.
+		if SoundController and next > 1 and next > nextRing then
+			SoundController:PlayPitched("Pop", 0.9 + (next - 1) / GameConfig.RaceRingCount * 0.8)
+		end
 		nextRing = next
 		startedAt = started
 		best = bestTime
