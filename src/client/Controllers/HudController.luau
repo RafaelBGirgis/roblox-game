@@ -41,6 +41,8 @@ local dailyButton: TextButton
 local dailyLabel: TextLabel
 local dailyBadge: Frame
 local toastHolder: Frame
+local coinPop: UIScale? = nil
+local lastCoins = math.huge -- so the first snapshot doesn't count as a gain
 
 local TOAST_COLORS = {
 	Good = Color3.fromRGB(70, 176, 88),
@@ -169,8 +171,14 @@ function HudController.Toast(_self: any, message: string, kind: string?)
 	end
 	task.delay(4.5, function()
 		if toast.Parent then
-			local tween =
-				TweenService:Create(toast, TweenInfo.new(0.4), { BackgroundTransparency = 1, TextTransparency = 1 })
+			local fade = TweenInfo.new(0.4)
+			local tween = TweenService:Create(toast, fade, { BackgroundTransparency = 1, TextTransparency = 1 })
+			-- The outlines fade too, or they'd linger as ghost shapes.
+			for _, child in toast:GetChildren() do
+				if child:IsA("UIStroke") then
+					TweenService:Create(child, fade, { Transparency = 1 }):Play()
+				end
+			end
 			tween:Play()
 			tween.Completed:Wait()
 			toast:Destroy()
@@ -185,7 +193,17 @@ local function refreshCoins()
 	end
 	coinsLabel.Text = Format.Number(math.floor(state.Coins))
 	local income = player:GetAttribute("IncomePerSecond")
-	incomeLabel.Text = `+{Format.Number(if typeof(income) == "number" then income else state.IncomePerSecond)}/s`
+	local perSecond = if typeof(income) == "number" then income else state.IncomePerSecond
+	incomeLabel.Text = `+{Format.Number(perSecond)}/s`
+	-- Bounce the coin card on a lump gain (a sale, a reward) - not on ordinary income ticks.
+	local gained = state.Coins - lastCoins
+	lastCoins = state.Coins
+	if coinPop and gained >= math.max(10, perSecond * 4) and not state.Settings.ReduceMotion then
+		coinPop.Scale = 1.14
+		TweenService:Create(coinPop, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = 1,
+		}):Play()
+	end
 end
 
 local STATUS_ROTATE_SECONDS = 3
@@ -327,6 +345,7 @@ local function buildHud(self: any)
 		AnchorPoint = Vector2.new(0.5, 0),
 		Parent = screen,
 	}, { UI.Corner(32), UI.Stroke(Theme.Ink, 3) })
+	coinPop = UI.new("UIScale", { Name = "Pop", Parent = pill })
 	local coin = UI.new("Frame", {
 		Name = "CoinIcon",
 		BackgroundColor3 = Theme.Gold,

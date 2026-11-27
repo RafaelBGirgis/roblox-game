@@ -3,6 +3,22 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — UI rework, part 3: previews, prompts, guide
+- **3D Sprout previews**: rows for seeds and Sprouts (shop, bag, sell, plant, place, Index, trade) show the
+  real model in a `ViewportFrame` on a pale rarity tile (`UI.Row` `Sprout` prop, `UI.SproutPreview`).
+  One template per seed + mutation is cached and cloned. Undiscovered Index entries show a silhouette.
+- **Custom prompts** (`PromptUiController`): every ProximityPrompt is `Style = Custom` and drawn as a
+  cream card in the HUD layer, kept over its part each frame: key cap (key, gamepad button or tap hint),
+  action + object text, a fill while held, and it is clickable / tappable. Several prompts on one part
+  stack (Place Sprout + Set Snare). Verified with a real E press and a mouse click.
+- **How to play**: a 12-row guide to every system, opened from Settings.
+- Coin card bounces on a lump gain (not on income ticks; off with Reduce Motion). Toast outlines now fade
+  with the toast.
+- Checked the trade panel visually with the two-player test's UI mode. StealTest 18/18, LikeTest 8/8,
+  TradeTest 16/16 after these changes.
+- Gotchas: `AlwaysOnTop` BillboardGuis don't show in Studio captures (use the HUD layer);
+  a ViewportFrame needs its own Camera and ignores particles/lights.
+
 ## 2026-11-26 — UI rework, part 2
 - **Top banner stack**: status, carry warning, race timer, glide hint and tutorial hint now live in one
   column under the coin card (`HudController:GetTopStack()`, LayoutOrder 1-5), so they can't overlap. The
