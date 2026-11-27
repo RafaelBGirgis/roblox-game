@@ -16,8 +16,9 @@ local PromptUiController = {}
 
 local HudController: any
 
-local CARD_WIDTH = 230
-local CARD_HEIGHT = 58
+-- Bigger on touch so the card stays a comfortable tap target on small phones.
+local CARD_WIDTH = if UI.Touch then 270 else 230
+local CARD_HEIGHT = if UI.Touch then 74 else 58
 local LIFT = 46 -- cards sit this far above the part's centre, clear of the character
 
 local GAMEPAD_NAMES: { [Enum.KeyCode]: string } = {
@@ -102,7 +103,7 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local key = UI.new("TextLabel", {
 		Name = "Key",
 		BackgroundColor3 = Theme.Ink,
-		Size = UDim2.fromOffset(40, 40),
+		Size = UDim2.fromOffset(CARD_HEIGHT - 18, CARD_HEIGHT - 18),
 		Position = UDim2.new(0, 9, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Text = keyText(prompt, inputType),
@@ -116,8 +117,8 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local action = UI.new("TextLabel", {
 		Name = "Action",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -66, 0, if hasObject then 28 else 40),
-		Position = UDim2.fromOffset(58, if hasObject then 5 else 9),
+		Size = UDim2.new(1, -(CARD_HEIGHT + 8), if hasObject then 0.5 else 0.7, 0),
+		Position = UDim2.new(0, CARD_HEIGHT, if hasObject then 0.08 else 0.15, 0),
 		Text = prompt.ActionText,
 		TextColor3 = Theme.Ink,
 		Font = Theme.Font,
@@ -128,8 +129,8 @@ local function show(prompt: ProximityPrompt, inputType: Enum.ProximityPromptInpu
 	local object = UI.new("TextLabel", {
 		Name = "Object",
 		BackgroundTransparency = 1,
-		Size = UDim2.new(1, -66, 0, 18),
-		Position = UDim2.fromOffset(58, 33),
+		Size = UDim2.new(1, -(CARD_HEIGHT + 8), 0.3, 0),
+		Position = UDim2.new(0, CARD_HEIGHT, 0.58, 0),
 		Text = prompt.ObjectText,
 		TextColor3 = Theme.SubText,
 		Font = Theme.BodyFont,

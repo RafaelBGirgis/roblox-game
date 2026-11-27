@@ -208,16 +208,13 @@ panels.Shop = {
 				Parent = ctx.List,
 			})
 		end
+		-- Only shown once the product exists (Id 0 = not created yet); a dead button would just eat rows.
 		local restock = MonetizationConfig.Products.SeedRestock
-		footerButton(
-			ctx,
-			if restock.Id ~= 0 then `Restock now ({restock.PriceLabel})` else "Restock now (coming soon)",
-			Theme.Gold,
-			restock.Id ~= 0,
-			function()
+		if restock.Id ~= 0 then
+			footerButton(ctx, `Restock now ({restock.PriceLabel})`, Theme.Gold, true, function()
 				MarketplaceService:PromptProductPurchase(player, restock.Id)
-			end
-		)
+			end)
+		end
 	end,
 }
 
@@ -332,7 +329,7 @@ panels.Plant = {
 			end
 		end
 		if order == 0 then
-			emptyRow(ctx, "No seeds left.")
+			emptyRow(ctx, "No seeds left - buy more at the Seed Stall in the hub.")
 		end
 	end,
 }
@@ -359,7 +356,7 @@ panels.Place = {
 			})
 		end
 		if #groups == 0 then
-			emptyRow(ctx, "No Sprouts in your bag.")
+			emptyRow(ctx, "No Sprouts in your bag - harvest a grown plant first.")
 		end
 	end,
 }
