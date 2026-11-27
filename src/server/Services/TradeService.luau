@@ -272,6 +272,7 @@ local function attachPrompt(player: Player, character: Model)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "TradePrompt"
 	prompt.ActionText = "Trade"
+	prompt.Style = Enum.ProximityPromptStyle.Custom -- drawn by the client's PromptUiController
 	prompt.ObjectText = player.DisplayName
 	prompt.HoldDuration = GameConfig.TradePromptHoldSeconds
 	prompt.MaxActivationDistance = GameConfig.TradePromptDistance

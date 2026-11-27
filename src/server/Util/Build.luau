@@ -80,6 +80,8 @@ function Build.Prompt(parent: Instance, props: PromptProps): ProximityPrompt
 	prompt.MaxActivationDistance = props.MaxActivationDistance or 10
 	prompt.KeyboardKeyCode = props.KeyCode or Enum.KeyCode.E
 	prompt.RequiresLineOfSight = false
+	-- The client draws these itself (PromptUiController) in the game's own style.
+	prompt.Style = Enum.ProximityPromptStyle.Custom
 	if props.Audience then
 		prompt:SetAttribute("Audience", props.Audience)
 		prompt:SetAttribute("Active", false)

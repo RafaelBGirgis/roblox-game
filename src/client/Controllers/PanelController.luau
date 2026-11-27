@@ -81,6 +81,7 @@ local PANEL_STYLE: { [string]: { Icon: string, Color: Color3 } } = {
 	Store = { Icon = "🛒", Color = Theme.Gold },
 	Settings = { Icon = "⚙", Color = Color3.fromRGB(132, 140, 166) },
 	Trade = { Icon = "🤝", Color = Theme.Blue },
+	Help = { Icon = "💡", Color = Theme.Accent },
 }
 local DEFAULT_STYLE = { Icon = "✨", Color = Theme.Accent }
 local BAND_HEIGHT = 62
@@ -862,6 +863,19 @@ panels.Settings = {
 		})
 		toggleRow("Player titles", "Show achievement titles above other players", "ShowTitles")
 		toggleRow("Reduce motion", "Stop Sprout bobbing and floating coin numbers", "ReduceMotion")
+		order += 1
+		UI.Row({
+			Title = "How to play",
+			Subtitle = "A short guide to everything in the game",
+			SwatchColor = Theme.Accent,
+			ButtonText = "Open",
+			ButtonColor = Theme.Accent,
+			LayoutOrder = order,
+			OnClick = function()
+				PanelController.Open(nil, "Help")
+			end,
+			Parent = ctx.List,
+		})
 		-- Roblox's own invite prompt (no reward attached).
 		order += 1
 		UI.Row({
@@ -882,6 +896,65 @@ panels.Settings = {
 			end,
 			Parent = ctx.List,
 		})
+	end,
+}
+
+-- A short guide to every system, opened from Settings.
+local HELP: { { string } } = {
+	{ "🌻", "Buy seeds", "Visit the Seed Stall in the hub. The Sky Merchant restocks it every few minutes." },
+	{ "🌱", "Plant and harvest", "Plant seeds on your island's soil, wait, then harvest the Sprout." },
+	{ "💰", "Earn coins", "Sprouts on pedestals earn coins every second. Sell spares at the Sell Booth." },
+	{ "⛅", "Weather and night", "Rain, snow, gold dust and night can mutate growing Sprouts into pricier ones." },
+	{ "🪂", "Glide", "Jump off any island to glide. Updraft pads launch you; Wind Rings speed you up." },
+	{ "🥷", "Raid", "Steal a Sprout from another island and glide it home. Get touched and you drop it!" },
+	{ "🛡", "Defend", "Raise your Bloom Shield, set Thornvine Snares on pedestals, and tag thieves." },
+	{ "🧬", "Graft", "Three plain Sprouts of one kind graft into one mutated Sprout (Bag menu)." },
+	{ "🏁", "Sky Race", "Start at the flag in the hub and glide through every gold ring. Beat your time!" },
+	{ "🤝", "Trade and like", "Hold the prompt on a player to trade. Like islands at their heart post." },
+	{ "🌟", "Rebirth", "Reset for a permanent income boost and a Star Token to spend on perks." },
+	{ "🎁", "Daily", "Login rewards and three quests refresh every day. Events run on weekends and seasons." },
+}
+
+panels.Help = {
+	Title = "How to play",
+	Build = function(ctx)
+		ctx.Header.Text = "Everything there is to do in Sky Orchard"
+		for i, entry in HELP do
+			local row = UI.Row({
+				Title = entry[2],
+				Subtitle = entry[3],
+				SwatchColor = Theme.PanelLight,
+				LayoutOrder = i,
+				Parent = ctx.List,
+			})
+			local swatch = row:FindFirstChild("Swatch")
+			if swatch then
+				local shine = swatch:FindFirstChild("Shine")
+				if shine then
+					shine:Destroy()
+				end
+				UI.new("TextLabel", {
+					Name = "Emoji",
+					BackgroundTransparency = 1,
+					Size = UDim2.fromScale(0.76, 0.76),
+					Position = UDim2.fromScale(0.5, 0.5),
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Text = entry[1],
+					TextScaled = true,
+					Font = Theme.Font,
+					TextColor3 = Theme.Ink,
+					Parent = swatch,
+				})
+			end
+			-- Guide text is longer than a normal subtitle: let it wrap onto two lines.
+			local subtitle = row:FindFirstChild("Subtitle")
+			if subtitle and subtitle:IsA("TextLabel") then
+				subtitle.TextWrapped = true
+				subtitle.Size = UDim2.new(1, -84, 0, if UI.Touch then 46 else 36)
+				subtitle.Position = UDim2.fromOffset(72, if UI.Touch then 46 else 38)
+				subtitle.TextYAlignment = Enum.TextYAlignment.Top
+			end
+		end
 	end,
 }
 
