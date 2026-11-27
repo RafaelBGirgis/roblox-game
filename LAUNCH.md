@@ -74,11 +74,16 @@
   cross-experience content, AI interaction, media sharing, autoplay video): all no.
   Edit and resubmit on the Content rating page if any answer should differ.
 
+## Public (2026-11-27)
+- **Sky Orchard is PUBLIC**, available to players 16+ until Roblox's review of engaged-player data (or
+  the optional steps below) opens it to younger players:
+  https://www.roblox.com/games/113042514065386/Sky-Orchard
+  Confirmed with `GET /cloud/v2/universes/10779279585` (`visibility: PUBLIC`) and the public games feed
+  (max players 8, genre Simulation / Tycoon). The owner completed Roblox's facial age estimation, which
+  released it.
+
 ## Left for the owner
-- **Going public**: Creator Dashboard -> Sky Orchard -> Manage audience -> Release publicly -> Continue.
-  Roblox then requires **facial age estimation of the account holder** (scan a QR code with a phone).
-  Only the owner can do that; after it, the same page finishes the release.
-- The same page lists optional steps for reaching players under 16 and more regions: verify identity
+- The Manage audience page lists optional steps for reaching players under 16 and more regions: verify identity
   with a government ID, turn on 2-step verification, and a refundable 1,000 Robux Kids & Select fee.
   None of these were done; no Robux was spent.
 - **Roblox's purchase prompt** has not been seen (purchase clicks are blocked for the agent); the code
