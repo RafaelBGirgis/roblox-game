@@ -17,15 +17,26 @@
 - [x] All sound IDs load; all visuals are built from parts (no third-party models).
 
 ## Published (2026-11-26)
-- Private experience created: universe `10779279585`, start place `113042514065386`, still named
-  "Untitled Experience" (rename on the Creator Dashboard, or grant `universe:write`).
+- Private experience **Sky Orchard**: universe `10779279585`, start place `113042514065386`. Name and
+  description set through Experience Settings and confirmed with `GET /cloud/v2/universes/...`.
 - Studio now has the cloud place open; `save_place` saves a cloud version, File -> Publish publishes it.
-- Blocked so far: saving from Studio ("Studio access to APIs is not allowed" - step 2 below), and
-  MCP scopes `universe:write`, `game-pass:write`, `developer-product:write` are not granted.
+- **Enable Studio Access to API Services is ON** (step 2 below is done). Saving verified end to end in a
+  Studio playtest on 2026-11-27: 50 -> 1,150 coins (promo code + daily reward), leave, rejoin -> 1,150
+  restored and the code refused as already redeemed. That test profile is the owner's own save.
+- Settings changed along the way: voice chat is now **off** (was on by default). HTTP requests were
+  switched on and back off; they are off.
+- Not done: game passes and developer products (MCP scopes `game-pass:write` and
+  `developer-product:write` are not granted; use the Creator Dashboard or grant them). Leaderboards showed
+  "no entries yet" in the test (0 income, no race run) - writes not yet seen.
+- How the settings were reached without screen access: `osascript` (System Events) for menus, a
+  CoreGraphics click helper for positions, and read-back checks after every Save. Experience Settings
+  layout in this Studio build (offsets from the window's top-left; window 960x632): tabs at x=96,
+  y=49 Basic Info / 91 Communication / 133 Security; switches at x=450; Save at (876, 600). Security
+  page with HTTP off: HTTP switch y=113, Studio API access y=309.
 
 ## Needs you (one-time; step 1 is done, in Studio / Creator Dashboard)
 1. **Publish:** File → Publish to Roblox (start private). This creates the experience and its DataStores.
-2. **Game Settings → Security:** turn on *Enable Studio Access to API Services* (lets Studio test saving).
+2. (done) **Game Settings → Security:** turn on *Enable Studio Access to API Services* (lets Studio test saving).
 3. **Experience questionnaire / maturity:** fill in on the Creator Dashboard (no violence, no chat changes;
    has trading and stealing of virtual items between players).
 4. **Icon + thumbnails:** upload on the Creator Dashboard (screenshots can be taken in Studio).
