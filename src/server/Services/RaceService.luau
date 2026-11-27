@@ -26,6 +26,7 @@ local PlotService: any
 local WorldService: any
 local AchievementService: any
 local FunnelService: any
+local QuestService: any
 
 type Race = { StartedAt: number, Next: number, LastPass: number, LastPos: Vector3 }
 
@@ -185,6 +186,9 @@ local function finish(player: Player, race: Race)
 	if AchievementService then
 		AchievementService:Track(player, "Races", 1)
 	end
+	if QuestService then
+		QuestService:Add(player, "Race", 1)
+	end
 	DataService:MarkDirty(player)
 	Remotes.FireClient("Notify", player, message, "Good")
 	Remotes.FireClient("Effect", player, "LevelUp")
@@ -258,6 +262,7 @@ function RaceService.Init(_self: any, services: any)
 	WorldService = services.WorldService
 	AchievementService = services.AchievementService
 	FunnelService = services.FunnelService
+	QuestService = services.QuestService
 	DataService.ProfileLoaded:Connect(function(player: Player)
 		sendState(player)
 	end)

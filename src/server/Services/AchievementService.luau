@@ -20,6 +20,7 @@ local AchievementService = {}
 local DataService: any
 local PlotService: any
 local FunnelService: any
+local QuestService: any
 
 local TITLE_COLOR = Color3.fromRGB(255, 215, 110)
 
@@ -122,6 +123,7 @@ function AchievementService.Init(_self: any, services: any)
 	DataService = services.DataService
 	PlotService = services.PlotService
 	FunnelService = services.FunnelService
+	QuestService = services.QuestService
 
 	services.StateService:AddProvider(function(player: Player, state: { [string]: any })
 		local data: Types.ProfileData? = DataService:GetData(player)
@@ -179,6 +181,9 @@ function AchievementService.Start(self: any)
 			local core = ring:IsA("Model") and ring.PrimaryPart
 			if core and (core.Position - root.Position).Magnitude < 25 then
 				AchievementService.Track(self, player, "Rings", 1)
+				if QuestService then
+					QuestService:Add(player, "Rings", 1)
+				end
 				return
 			end
 		end

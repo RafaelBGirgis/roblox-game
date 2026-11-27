@@ -2,7 +2,7 @@
 -- Daily quests. Each UTC day every player gets QuestsPerDay quests picked from Pool (seeded by day +
 -- UserId, so it's stable across servers). Stats are counted by the services that do the action.
 -- Coin rewards (and "Earn" goals) scale with the player's rebirth multiplier.
-export type Stat = "Plant" | "Harvest" | "Sell" | "Place" | "Earn" | "Mutation"
+export type Stat = "Plant" | "Harvest" | "Sell" | "Place" | "Earn" | "Mutation" | "Race" | "Graft" | "Rings"
 
 export type Quest = {
 	Id: string,
@@ -47,6 +47,16 @@ local QuestConfig = {
 			ScaleGoal = true,
 		}),
 		table.freeze({ Id = "Mutation1", Text = "Grow a mutated Sprout", Stat = "Mutation", Goal = 1, Reward = 600 }),
+		table.freeze({ Id = "Race1", Text = "Finish the Sky Race", Stat = "Race", Goal = 1, Reward = 300 }),
+		table.freeze({ Id = "Race3", Text = "Finish the Sky Race {goal} times", Stat = "Race", Goal = 3, Reward = 700 }),
+		table.freeze({ Id = "Graft1", Text = "Graft a Sprout (Bag menu)", Stat = "Graft", Goal = 1, Reward = 400 }),
+		table.freeze({
+			Id = "Rings10",
+			Text = "Glide through {goal} Wind Rings",
+			Stat = "Rings",
+			Goal = 10,
+			Reward = 350,
+		}),
 	}) :: { Quest },
 }
 

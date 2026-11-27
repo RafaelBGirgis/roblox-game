@@ -19,6 +19,7 @@ local DataService: any
 local IndexService: any
 local AchievementService: any
 local StealService: any
+local QuestService: any
 
 local function rollMutation(): string
 	local total = 0
@@ -74,6 +75,9 @@ local function graft(player: Player, seedId: string)
 	if AchievementService then
 		AchievementService:Track(player, "Grafts", 1)
 	end
+	if QuestService then
+		QuestService:Add(player, "Graft", 1)
+	end
 	local mutation = MutationConfig[mutationId]
 	local seed = SeedConfig.ById[seedId]
 	local rare = mutationId == "Gilded" or mutationId == "Starlit"
@@ -92,6 +96,7 @@ function GraftService.Init(_self: any, services: any)
 	IndexService = services.IndexService
 	AchievementService = services.AchievementService
 	StealService = services.StealService
+	QuestService = services.QuestService
 end
 
 function GraftService.Start(_self: any)
