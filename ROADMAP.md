@@ -84,5 +84,7 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Island decorating (18 pieces, build and edit modes)
 - [x] Better pedestals (plinth, rarity display ring)
 - [x] Bounties on thieves, collected with a Gust
+- [x] Trade lockout after rebirth; balance tuning from BALANCE.md
+- [x] Bigger Island upgrade (3 levels, kept through rebirths)
 
 ## Backlog / ideas

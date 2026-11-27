@@ -3,6 +3,20 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Bigger Island upgrade
+- New upgrade **Bigger Island** (`UpgradeConfig` "Land", 25K / 120K / 500K): each level widens the island
+  by `DecorConfig.LandStudsPerLevel` (5 studs; radius 38 -> 43 / 48 / 53) with a grass terrace, rock
+  underside and marker stones (`PlotService.setLand`, rebuilt on assign / release / purchase), and adds
+  `LandPiecesPerLevel` (20) to the decoration limit (60 -> 120). It is the one upgrade a rebirth keeps,
+  because decorations are kept and stand on it. Two maxed neighbours stay 16 studs apart.
+- `DecorConfig.CanPlace(x, z, land)`, `MaxRadiusFor`, `MaxPiecesFor`; the island model's `Land` attribute
+  tells the client. `PlotService:IsOnPlot` and the shield dome use the plot's own radius.
+- Soil, pedestals, the updraft pad and the spawn stay where they are. Bots don't buy it.
+- Verified in Studio: three purchases 76 -> 86 / 96 / 106 studs across, a fourth refused; a piece at
+  40 studs refused before and accepted after; one at 52 refused. StealTest 29/29, unit 93/93.
+  Not checked: a visitor standing on the terrace when the owner leaves (it is removed; the void rescue
+  should catch them), and the look of two maxed neighbours side by side.
+
 ## 2026-11-26 — Trade lockout after rebirth
 - `GameConfig.TradeLockoutAfterRebirthSeconds = 600`: neither side of a trade may have been reborn in the
   last 10 minutes (`ProfileData.LastRebirthAt`, checked on invite and on accept, with a message saying

@@ -349,7 +349,7 @@ local function step()
 	else
 		localX = math.round(x * 2) / 2 -- half-stud grid
 		localZ = math.round(z * 2) / 2
-		valid = DecorConfig.CanPlace(localX, localZ)
+		valid = DecorConfig.CanPlace(localX, localZ, island:GetAttribute("Land") :: number?)
 		if math.abs(model:GetScale() - scale) > 0.001 then
 			model:ScaleTo(scale)
 		end
@@ -457,7 +457,7 @@ function DecorController.Start(_self: any)
 			local folder = island and island:FindFirstChild("Decor")
 			local placed = if folder then #folder:GetChildren() else 0
 			ctx.Header.Text =
-				`{placed}/{DecorConfig.MaxPieces} pieces placed - move, turn, resize and paint them freely`
+				`{placed}/{DecorConfig.MaxPiecesFor(island and island:GetAttribute("Land") :: number?)} pieces placed - move, turn, resize and paint them freely`
 			UI.Row({
 				Title = "Edit placed pieces",
 				Subtitle = "Pick up any piece to move, change or remove it",

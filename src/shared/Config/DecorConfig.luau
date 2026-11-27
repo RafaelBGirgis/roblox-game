@@ -69,14 +69,26 @@ local DecorConfig = {
 	MaxPieces = 60,
 	RefundFraction = 0.5, -- coins back when a piece is removed
 	RotationStep = 15,
-	TouchAheadStuds = 9, -- on touch, a new piece starts this far ahead of the character -- degrees
+	TouchAheadStuds = 9, -- on touch, a new piece starts this far ahead of the character
 	ScaleStep = 0.1,
 	MaxRadius = 34, -- pieces must sit this close to the island centre (the island's radius is 38)
+	-- Each level of the Bigger Island upgrade (UpgradeConfig "Land") widens the island and its limits.
+	LandStudsPerLevel = 5, -- neighbours stay at least IslandGap - 2 * 3 * this apart
+	LandPiecesPerLevel = 20,
 }
 
--- True when a piece may sit at island-local (x, z).
-function DecorConfig.CanPlace(x: number, z: number): boolean
-	if x ~= x or z ~= z or math.sqrt(x * x + z * z) > DecorConfig.MaxRadius then
+-- How far from the centre pieces may sit, and how many are allowed, at a Land level.
+function DecorConfig.MaxRadiusFor(land: number?): number
+	return DecorConfig.MaxRadius + (land or 0) * DecorConfig.LandStudsPerLevel
+end
+
+function DecorConfig.MaxPiecesFor(land: number?): number
+	return DecorConfig.MaxPieces + (land or 0) * DecorConfig.LandPiecesPerLevel
+end
+
+-- True when a piece may sit at island-local (x, z) on an island with that Land level.
+function DecorConfig.CanPlace(x: number, z: number, land: number?): boolean
+	if x ~= x or z ~= z or math.sqrt(x * x + z * z) > DecorConfig.MaxRadiusFor(land) then
 		return false
 	end
 	for _, rect in rects do

@@ -85,13 +85,14 @@ local function clean(
 	z: unknown,
 	rot: unknown,
 	scale: unknown,
-	color: unknown
+	color: unknown,
+	land: number
 ): (number?, number?, number?, number?, number?)
 	local piece = DecorConfig.ById[pieceId]
 	if
 		piece == nil
-		or not Validate.Number(x, -DecorConfig.MaxRadius, DecorConfig.MaxRadius)
-		or not Validate.Number(z, -DecorConfig.MaxRadius, DecorConfig.MaxRadius)
+		or not Validate.Number(x, -DecorConfig.MaxRadiusFor(land), DecorConfig.MaxRadiusFor(land))
+		or not Validate.Number(z, -DecorConfig.MaxRadiusFor(land), DecorConfig.MaxRadiusFor(land))
 		or not Validate.Number(rot, -720, 720)
 		or not Validate.Number(scale, 0.1, 10)
 		or not Validate.Integer(color, 1, #DecorConfig.Palette)
@@ -100,7 +101,7 @@ local function clean(
 	end
 	local cleanX = math.round((x :: number) * 10) / 10
 	local cleanZ = math.round((z :: number) * 10) / 10
-	if not DecorConfig.CanPlace(cleanX, cleanZ) then
+	if not DecorConfig.CanPlace(cleanX, cleanZ, land) then
 		return nil, nil, nil, nil, nil
 	end
 	local step = DecorConfig.RotationStep
@@ -124,11 +125,18 @@ local function place(
 	if data == nil or plot == nil or piece == nil then
 		return
 	end
-	if #data.Decor >= DecorConfig.MaxPieces then
-		Remotes.FireClient("Notify", player, `Your island is full ({DecorConfig.MaxPieces} pieces).`, "Bad")
+	local maxPieces = DecorConfig.MaxPiecesFor(data.Upgrades.Land)
+	if #data.Decor >= maxPieces then
+		Remotes.FireClient(
+			"Notify",
+			player,
+			`Your island is full ({maxPieces} pieces). The Bigger Island upgrade adds room.`,
+			"Bad"
+		)
 		return
 	end
-	local cleanX, cleanZ, cleanRot, cleanScale, cleanColor = clean(pieceId, x, z, rot, scale, color)
+	local cleanX, cleanZ, cleanRot, cleanScale, cleanColor =
+		clean(pieceId, x, z, rot, scale, color, data.Upgrades.Land or 0)
 	if cleanX == nil then
 		Remotes.FireClient("Notify", player, "That piece can't go there.", "Bad")
 		return
@@ -178,7 +186,8 @@ local function update(player: Player, id: string, x: unknown, z: unknown, rot: u
 	if entry == nil then
 		return
 	end
-	local cleanX, cleanZ, cleanRot, cleanScale, cleanColor = clean(entry.Piece, x, z, rot, scale, color)
+	local cleanX, cleanZ, cleanRot, cleanScale, cleanColor =
+		clean(entry.Piece, x, z, rot, scale, color, data.Upgrades.Land or 0)
 	if cleanX == nil then
 		Remotes.FireClient("Notify", player, "That piece can't go there.", "Bad")
 		build(plot, entry) -- snap the owner's view back

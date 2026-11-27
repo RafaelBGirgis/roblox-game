@@ -56,7 +56,7 @@ local function defaultData(): ProfileData
 		Inventory = {},
 		Soil = {},
 		Pedestals = {},
-		Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0, Courier = 0, Porter = 0, Cart = 0 },
+		Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0, Courier = 0, Porter = 0, Cart = 0, Land = 0 },
 		LastOnline = 0,
 		Funnel = {},
 		PurchaseIds = {},

@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Format = require(Shared.Util.Format)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
+local DecorConfig = require(Shared.Config.DecorConfig)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 local Build = require(script.Parent.Parent.Util.Build)
@@ -27,6 +28,8 @@ export type Plot = {
 	Spawn: CFrame,
 	SignLabel: TextLabel,
 	Dome: BasePart,
+	Radius: number, -- IslandRadius plus the owner's Land upgrade
+	RimColor: Color3,
 }
 
 local PlotService = {
@@ -298,6 +301,8 @@ local function buildIsland(index: number): Plot
 		SoilTiles = soilTiles,
 		Pedestals = pedestals,
 		Spawn = center * CFrame.new(0, 3.5, 2),
+		Radius = GameConfig.IslandRadius,
+		RimColor = rimColor,
 		SignLabel = signLabel,
 		Dome = dome,
 		LikePost = likeHeart,
@@ -311,6 +316,58 @@ local function teleportCharacter(player: Player, target: CFrame)
 		root.AssemblyLinearVelocity = Vector3.zero
 		character:PivotTo(target)
 	end
+end
+
+-- Bigger Island upgrade: rebuilds the island's outer terrace for a Land level (0 removes it).
+local function setLand(plot: Plot, level: number)
+	local old = plot.Model:FindFirstChild("Expansion")
+	if old then
+		old:Destroy()
+	end
+	plot.Radius = GameConfig.IslandRadius + level * DecorConfig.LandStudsPerLevel
+	plot.Model:SetAttribute("Land", level)
+	plot.Dome.Size = Vector3.one * (plot.Radius * 2 + 10)
+	if level <= 0 then
+		return
+	end
+	local expansion = Instance.new("Model")
+	expansion.Name = "Expansion"
+	local diameter = plot.Radius * 2
+	-- A wider copy of the island top, a hair lower so the original lawn sits on it without flicker.
+	Decor.IslandTop(plot.Center * CFrame.new(0, -0.04, 0), diameter, plot.RimColor, expansion)
+	Build.Disc(
+		"Rock",
+		plot.Center * CFrame.new(0, -8, 0),
+		diameter * 0.9,
+		5,
+		Color3.fromRGB(120, 112, 108),
+		Enum.Material.Rock,
+		expansion
+	).CanQuery =
+		false
+	-- Marker stones around the new edge.
+	local stones = 18 + level * 4
+	for i = 1, stones do
+		local angle = (i - 1) / stones * math.pi * 2
+		local stone = Build.Part({
+			Name = "EdgeStone",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.one * (1.1 + (i % 3) * 0.25),
+			CFrame = plot.Center * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0.25, -(plot.Radius - 1.2)),
+			Color = Color3.fromRGB(205, 198, 185),
+			Material = Enum.Material.Slate,
+			Parent = expansion,
+		})
+		stone.CanCollide = false
+		stone.CanQuery = false
+	end
+	expansion.Parent = plot.Model
+end
+
+local function landLevel(player: Player): number
+	local data = DataService and DataService:GetData(player)
+	local level = data and data.Upgrades and data.Upgrades.Land
+	return if typeof(level) == "number" then math.clamp(math.floor(level), 0, #UpgradeConfig.Upgrades.Land.Costs) else 0
 end
 
 local function assign(player: Player)
@@ -336,6 +393,7 @@ local function assign(player: Player)
 	local signGui = plot.SignLabel.Parent :: BillboardGui
 	signGui.Enabled = true
 	player:SetAttribute("PlotIndex", plot.Index)
+	setLand(plot, landLevel(player))
 	teleportCharacter(player, plot.Spawn)
 	PlotService.PlotAssigned:Fire(player, plot)
 end
@@ -352,6 +410,7 @@ local function release(player: Player)
 	local signGui = plot.SignLabel.Parent :: BillboardGui
 	signGui.Enabled = false
 	plot.Dome.Transparency = 1
+	setLand(plot, 0)
 	PlotService.PlotReleased:Fire(player, plot)
 end
 
@@ -360,6 +419,14 @@ end
 -- Frees a bot's island (real players are released on PlayerRemoving).
 function PlotService.Release(_self: any, player: Player)
 	release(player)
+end
+
+-- Rebuilds the owner's island terrace after their Land upgrade changed.
+function PlotService.RefreshLand(_self: any, player: Player)
+	local plot = plotByPlayer[player]
+	if plot then
+		setLand(plot, landLevel(player))
+	end
 end
 
 -- How many islands have no owner.
@@ -395,7 +462,7 @@ end
 function PlotService.IsOnPlot(_self: any, plot: Plot, position: Vector3): boolean
 	local localPos = plot.Center:PointToObjectSpace(position)
 	local horizontal = Vector2.new(localPos.X, localPos.Z).Magnitude
-	return horizontal <= GameConfig.IslandRadius + 1 and localPos.Y > -6 and localPos.Y < 30
+	return horizontal <= plot.Radius + 1 and localPos.Y > -6 and localPos.Y < 30
 end
 
 function PlotService.CharacterRoot(_self: any, player: Player): BasePart?

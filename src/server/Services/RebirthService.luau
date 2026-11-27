@@ -50,7 +50,16 @@ local function rebirth(player: Player)
 	data.Soil = {}
 	data.Pedestals = {}
 	data.Snares = {} -- pedestal upgrades reset, so armed snares would sit on locked pedestals
-	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0, Courier = 0, Porter = 0, Cart = 0 }
+	data.Upgrades = {
+		Soil = 0,
+		Pedestals = 0,
+		Growth = 0,
+		Sprite = 0,
+		Courier = 0,
+		Porter = 0,
+		Cart = 0,
+		Land = data.Upgrades.Land or 0, -- the island keeps its size (and the decorations standing on it)
+	}
 
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)

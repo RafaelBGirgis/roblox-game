@@ -17,6 +17,7 @@ local SeedConfig = require(Shared.Config.SeedConfig)
 local RarityConfig = require(Shared.Config.RarityConfig)
 local MutationConfig = require(Shared.Config.MutationConfig)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
+local DecorConfig = require(Shared.Config.DecorConfig)
 local MonetizationConfig = require(Shared.Config.MonetizationConfig)
 local RewardConfig = require(Shared.Config.RewardConfig)
 local AchievementConfig = require(Shared.Config.AchievementConfig)
@@ -382,6 +383,11 @@ panels.Upgrades = {
 					UpgradeConfig.BasePedestals + level,
 					UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals
 				)} pedestals`
+				elseif
+					upgradeId == "Land"
+				then `{GameConfig.IslandRadius + level * DecorConfig.LandStudsPerLevel} studs wide from the centre, {DecorConfig.MaxPiecesFor(
+					level
+				)} decorations`
 				elseif upgradeId == "Sprite" then (if level >= 1 then "working on your island" else "not hired yet")
 				elseif upgradeId == "Courier" or upgradeId == "Porter" or upgradeId == "Cart" then (if level
 						>= 1

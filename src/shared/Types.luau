@@ -25,6 +25,7 @@ export type Upgrades = {
 	Courier: number,
 	Porter: number,
 	Cart: number,
+	Land: number, -- Bigger Island level (kept through rebirths)
 }
 -- One placed decoration (island-local position; Color is a DecorConfig.Palette index).
 export type DecorRecord = {

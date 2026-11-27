@@ -60,9 +60,16 @@ local UpgradeConfig = {
 			Description = "Sells spare plain Sprouts that are too weak for your pedestals.",
 			Costs = table.freeze({ 200_000 }),
 		}),
+		-- Land: the one upgrade a rebirth keeps (decorations are kept too, and they stand on it).
+		Land = table.freeze({
+			Id = "Land",
+			DisplayName = "Bigger Island",
+			Description = "Widens your island with a new terrace: more room and more decorations. Kept through rebirths.",
+			Costs = table.freeze({ 25_000, 120_000, 500_000 }),
+		}),
 	} :: { [string]: Upgrade },
 
-	Order = { "Soil", "Pedestals", "Growth", "Sprite", "Courier", "Porter", "Cart" },
+	Order = { "Soil", "Pedestals", "Growth", "Land", "Sprite", "Courier", "Porter", "Cart" },
 	SpriteIntervalSeconds = 4, -- the sprite handles one ripe plant this often
 	-- Automation tuning
 	CourierPriceMultiplier = 1.25, -- convenience fee on seeds the courier buys

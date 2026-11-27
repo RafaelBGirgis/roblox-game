@@ -14,6 +14,7 @@ local UpgradeService = {}
 local DataService: any
 local FarmService: any
 local PedestalService: any
+local PlotService: any
 local FunnelService: any
 
 local function buy(player: Player, upgradeId: string)
@@ -38,6 +39,9 @@ local function buy(player: Player, upgradeId: string)
 		return
 	end
 	levels[upgradeId] = level + 1
+	if upgradeId == "Land" then
+		PlotService:RefreshLand(player)
+	end
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)
 	DataService:MarkDirty(player)
@@ -53,6 +57,7 @@ function UpgradeService.Init(_self: any, services: any)
 	DataService = services.DataService
 	FarmService = services.FarmService
 	PedestalService = services.PedestalService
+	PlotService = services.PlotService
 	FunnelService = services.FunnelService
 end
 
