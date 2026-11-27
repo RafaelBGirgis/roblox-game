@@ -25,6 +25,7 @@ local StealService: any
 local WorldService: any
 local AchievementService: any
 local BotService: any
+local BountyService: any
 
 local lastGust: { [any]: number } = {}
 local lastHit: { [any]: number } = {}
@@ -69,6 +70,9 @@ local function hit(attacker: any, target: any, targetRoot: BasePart, direction: 
 		Knockback.Apply(targetRoot, velocity, GameConfig.GustPushSeconds)
 	end
 	local outcome = StealService:Intercept(target, attacker)
+	if BountyService then
+		BountyService:Collect(attacker, target)
+	end
 	if AchievementService and typeof(attacker) == "Instance" then
 		AchievementService:Track(attacker, "Gusts", 1)
 		if outcome == "returned" then
@@ -144,6 +148,7 @@ function CombatService.Init(_self: any, services: any)
 	WorldService = services.WorldService
 	AchievementService = services.AchievementService
 	BotService = services.BotService
+	BountyService = services.BountyService
 	services.DataService:OnRelease(function(player: any)
 		lastGust[player] = nil
 		lastHit[player] = nil

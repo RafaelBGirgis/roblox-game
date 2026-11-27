@@ -916,6 +916,11 @@ local HELP: { { string } } = {
 	{ "🪂", "Glide", "Jump off any island to glide. Updraft pads launch you; Wind Rings speed you up." },
 	{ "🥷", "Raid", "Steal a Sprout from another island and glide it home. Get touched and you drop it!" },
 	{ "🛡", "Defend", "Raise your Bloom Shield, set Thornvine Snares on pedestals, and tag thieves." },
+	{
+		"🎯",
+		"Bounties",
+		"Stealing puts a WANTED price on your head. Gust a wanted gardener to collect it from their coins.",
+	},
 	{ "💨", "Gust", "Blast others back with Q or the Gust button. It knocks a Sprout out of a thief's hands!" },
 	{ "🧬", "Graft", "Three plain Sprouts of one kind graft into one mutated Sprout (Bag menu)." },
 	{ "🏁", "Sky Race", "Start at the flag in the hub and glide through every gold ring. Beat your time!" },

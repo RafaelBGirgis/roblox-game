@@ -217,8 +217,8 @@ return function(t)
 
 	test("AchievementConfig: unique ids, ById matches List, goals positive", function()
 		expectUniqueIds(AchievementConfig.List, "achievement")
-		expect(#AchievementConfig.List).toBe(23)
-		expect(count(AchievementConfig.ById)).toBe(23)
+		expect(#AchievementConfig.List).toBe(24)
+		expect(count(AchievementConfig.ById)).toBe(24)
 		for _, achievement in AchievementConfig.List do
 			expect(AchievementConfig.ById[achievement.Id] == achievement, achievement.Id).toBe(true)
 			check(achievement.Goal >= 1, `{achievement.Id} Goal`)

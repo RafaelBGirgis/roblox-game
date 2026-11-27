@@ -82,5 +82,7 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Gust: fight and win Sprouts back
 - [x] Farm automation upgrades (Courier, Porter, Cart)
 - [x] Island decorating (18 pieces, build and edit modes)
+- [x] Better pedestals (plinth, rarity display ring)
+- [x] Bounties on thieves, collected with a Gust
 
 ## Backlog / ideas

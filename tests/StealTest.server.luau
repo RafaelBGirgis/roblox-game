@@ -22,6 +22,7 @@ local PlotService = require(Services.PlotService) :: any
 local PedestalService = require(Services.PedestalService) :: any
 local ShieldService = require(Services.ShieldService) :: any
 local CombatService = require(Services.CombatService) :: any
+local BountyService = require(Services.BountyService) :: any
 local WorldService = require(Services.WorldService) :: any
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig) :: any
 
@@ -145,6 +146,8 @@ if carrying then
 end
 check("delivery moves the Sprout to the thief's bag", inventoryHas(thief, "Cloudberry"))
 check("delivery removes it from the victim", victimData.Pedestals["1"] == nil)
+check("a delivered steal makes the thief wanted", BountyService:Get(thief) >= GameConfig.BountyMin)
+check("the wanted tag is on the thief", thief:GetAttribute("Bounty") == BountyService:Get(thief))
 check(
 	"thief speed restored",
 	(thief.Character :: Model):FindFirstChildOfClass("Humanoid").WalkSpeed == GameConfig.NormalWalkSpeed
@@ -188,6 +191,8 @@ if carrying then
 	victim.Character:PivotTo(CFrame.lookAt(from, Vector3.new(thiefPosition.X, from.Y, thiefPosition.Z)))
 	task.wait(0.4)
 	check("touch-tag hasn't fired from Gust range", thief:GetAttribute("Carrying") == true)
+	local thiefCoinsBefore = DataService:GetData(thief).Coins
+	local victimCoinsBefore = victimData.Coins
 	local hits = CombatService:Gust(victim)
 	task.wait(0.4)
 	check("Gust hits the thief", hits == 1)
@@ -197,6 +202,14 @@ if carrying then
 		victimData.Pedestals["2"] ~= nil and not inventoryHas(thief, "Puffbud")
 	)
 	check("thief is winded", CombatService:IsWinded(thief) == true)
+	check("the Gust collected the bounty", BountyService:Get(thief) == 0)
+	-- The hunter also earns pedestal income in this half second, so allow a few coins of drift.
+	local thiefLost = thiefCoinsBefore - DataService:GetData(thief).Coins
+	local hunterGained = victimData.Coins - victimCoinsBefore
+	check(
+		`bounty moved coins from thief to hunter, none created (lost {thiefLost}, gained {hunterGained})`,
+		thiefLost > 0 and hunterGained >= thiefLost - 0.01 and hunterGained - thiefLost <= 25
+	)
 	check("a second Gust inside the cooldown is refused", CombatService:Gust(victim) == nil)
 end
 victim.Character:PivotTo(hubSpawn)

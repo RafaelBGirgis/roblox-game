@@ -15,6 +15,7 @@ local SeedConfig = require(Shared.Config.SeedConfig)
 local Remotes = require(Shared.Remotes)
 local SproutModel = require(Shared.SproutModel)
 local Types = require(Shared.Types)
+local Signal = require(Shared.Util.Signal)
 
 type Plot = any
 
@@ -28,7 +29,9 @@ type Carry = {
 	CheckTime: number,
 }
 
-local StealService = {}
+local StealService = {
+	Delivered = Signal.new(), -- (thief, owner, record) a stolen Sprout reached the thief's island
+}
 
 local DataService: any
 local PlotService: any
@@ -139,6 +142,7 @@ local function finish(thief: Player, delivered: boolean, reason: string?)
 		if FunnelService then
 			FunnelService:Step(thief, "FirstSteal")
 		end
+		StealService.Delivered:Fire(thief, carry.Owner, record)
 	else
 		if thief.Parent then
 			Remotes.FireClient("Notify", thief, reason or "You dropped the Sprout - it flew back home.", "Bad")

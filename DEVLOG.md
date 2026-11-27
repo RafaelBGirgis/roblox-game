@@ -3,6 +3,17 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Bounties
+- **BountyService**: each delivered steal adds half the Sprout's sell value (min 100, max 50K) to the
+  thief's bounty, shown as a red WANTED tag above them and in their own status line. It fades 10% a
+  minute and lasts for the server session. Landing a Gust on a wanted gardener collects it from the
+  thief's own coins (moved, never created). `StealService.Delivered` signal added. Achievement: Bounty
+  Hunter (5 bounties). Tuning in `GameConfig` (`Bounty*`).
+- Load test with decor and the new pedestals: 8 players, 12,138 parts, heartbeat avg 16.7 ms (61 fps),
+  42 KB/s total send.
+- StealTest 29/29 (4 new bounty checks), unit 93/93. TradeTest hung when a second Studio window opened
+  the place mid-run; not rerun yet. Not seen by eye: the WANTED tag, a bot being collected from.
+
 ## 2026-11-26 — Better pedestals
 - **Plinth** (`Decor.PedestalTrim`): two-step base, six flutes around the marble shaft, gold band and a
   wider capital under the display plate (11 extra parts per pedestal, none collide or block clicks).

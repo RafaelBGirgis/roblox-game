@@ -33,6 +33,7 @@ local list: { Achievement } = {
 	{ Id = "Guardian",      Name = "Guardian",          Description = "Gust 5 Sprouts back from thieves.", Stat = "Rescues",      Goal = 5,         Reward = 2_500,   Title = "Guardian" },
 	{ Id = "Skyjacker",     Name = "Skyjacker",         Description = "Snatch 3 Sprouts from a thief.",    Stat = "Snatches",     Goal = 3,         Reward = 3_000,   Title = "Skyjacker" },
 	{ Id = "Landscaper",    Name = "Landscaper",        Description = "Place 10 decorations.",             Stat = "Decor",        Goal = 10,        Reward = 2_000,   Title = "Landscaper" },
+	{ Id = "BountyHunter",  Name = "Bounty Hunter",     Description = "Collect 5 bounties.",               Stat = "Bounties",     Goal = 5,         Reward = 3_000,   Title = "Bounty Hunter" },
 	{ Id = "SkyRacer",      Name = "Sky Racer",         Description = "Finish the Sky Race 5 times.",      Stat = "Races",        Goal = 5,         Reward = 2_000,   Title = "Sky Racer" },
 	{ Id = "Grafter",       Name = "Grafter",           Description = "Graft 10 Sprouts.",                 Stat = "Grafts",       Goal = 10,        Reward = 2_000,   Title = "Grafter" },
 	{ Id = "WellLiked",     Name = "Well Liked",        Description = "Get 25 likes on your island.",      Stat = "Likes",        Goal = 25,        Reward = 2_500,   Title = "Island Star" },

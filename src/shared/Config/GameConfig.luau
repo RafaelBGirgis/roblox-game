@@ -72,6 +72,11 @@ local GameConfig = {
 	GustWindedSeconds = 1.2, -- after being hit: no Gust, no stealing, glider closed
 	GustHitImmunitySeconds = 0.8, -- a target can't be hit again for this long (no stun-locking)
 	GustHubPadding = 6, -- the hub (its radius plus this) is a safe zone
+	-- Bounties: each delivered steal puts a price on the thief's head (see BountyService).
+	BountyFraction = 0.5, -- of the stolen Sprout's sell value
+	BountyMin = 100,
+	BountyMax = 50_000,
+	BountyDecayPerMinute = 0.1,
 	VisitorAlertCooldownSeconds = 60, -- island owners hear about each visitor at most this often
 	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.
 	SnareCost = 2_500,

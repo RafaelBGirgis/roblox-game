@@ -226,6 +226,10 @@ local function refreshTimers()
 	if seasonEvent then
 		table.insert(parts, `{seasonEvent.DisplayName}: {seasonEvent.BoostMutation} x{seasonEvent.BoostMultiplier}`)
 	end
+	local bounty = player:GetAttribute("Bounty")
+	if typeof(bounty) == "number" and bounty > 0 then
+		table.insert(parts, 1, `WANTED: {Format.Number(bounty)} bounty on you`)
+	end
 	if workspace:GetAttribute("Festival") then
 		table.insert(parts, `Bloom Festival: x{WeatherConfig.FestivalMutationMultiplier} mutations`)
 	end
