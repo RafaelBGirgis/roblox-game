@@ -29,7 +29,8 @@ function IndexService.Discover(_self: any, player: Player, seedId: string, mutat
 		return
 	end
 	data.Index[key] = true
-	local bonus = math.floor(seed.Price * Economy.MutationMultiplier(mutation) * RewardConfig.IndexBonusMultiplier)
+	local bonus =
+		math.max(1, math.floor(seed.Price * Economy.MutationMultiplier(mutation) * RewardConfig.IndexBonusMultiplier))
 	DataService:AddCoins(player, bonus)
 	DataService:MarkDirty(player)
 	local name = if mutation then `{MutationConfig[mutation].DisplayName} {seed.DisplayName}` else seed.DisplayName

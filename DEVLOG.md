@@ -3,6 +3,15 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Balance tuning applied
+- Applied the three ranked changes from `tests/BALANCE.md` on the owner's "just do everything":
+  `StarlitChancePerRoll` 0.012 -> 0.004, `IndexBonusMultiplier` 1 -> 0.25 (minimum 1 coin),
+  `FestivalMutationMultiplier` 2 -> 1.5. Simulated rebirth times with all three: 25.9 / 55.4 / 85.1 min
+  on the worst stack, 32.5 / 68.6 / 101.4 on an ordinary day (was 23.6 / 55.0 / 84.1). Not replayed by
+  hand. To undo, restore those three values.
+- Bounty collection seen in live play: Gusting a wanted bot moved 97 coins (50 -> 147) and cleared the tag.
+  Note: you can't Gust during your own 90 s join shield.
+
 ## 2026-11-26 — Decorating on touch
 - Checked build mode on a simulated Galaxy A16 (685x338). Two problems fixed: aiming with the screen
   centre hid the ghost behind the player's own character, and the Gust button showed through the toolbar.

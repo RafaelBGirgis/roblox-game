@@ -16,7 +16,7 @@ local WeatherConfig = {
 	ClearSecondsMin = 120,
 	ClearSecondsMax = 210,
 	RollIntervalSeconds = 5,
-	StarlitChancePerRoll = 0.012,
+	StarlitChancePerRoll = 0.004,
 
 	Types = {
 		Rain = table.freeze({
@@ -49,7 +49,7 @@ local WeatherConfig = {
 	} :: { [string]: WeatherType },
 	-- Bloom Festival: every weekend (UTC). Weekday numbers follow os.date("!*t").wday (1 = Sunday).
 	FestivalWeekdays = { [1] = true, [7] = true } :: { [number]: boolean },
-	FestivalMutationMultiplier = 2,
+	FestivalMutationMultiplier = 1.5,
 	FestivalForce = false, -- true = festival always on (testing)
 }
 

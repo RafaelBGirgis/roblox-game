@@ -17,7 +17,7 @@ local RewardConfig = {
 		table.freeze({ Coins = 3_000, Seeds = table.freeze({ Cloudberry = 1 }) }),
 	}) :: { DailyReward },
 
-	IndexBonusMultiplier = 1,
+	IndexBonusMultiplier = 0.25,
 	-- Mutation variants tracked by the Index ("Normal" = no mutation), in display order.
 	IndexVariants = table.freeze({ "Normal", "Rainy", "Frostbitten", "Gilded", "Starlit" }),
 }
