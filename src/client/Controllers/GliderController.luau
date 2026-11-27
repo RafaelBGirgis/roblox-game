@@ -14,11 +14,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Remotes = require(Shared.Remotes)
 local PerkConfig = require(Shared.Config.PerkConfig)
+local UI = require(script.Parent.Parent:WaitForChild("UI"))
 
 local GliderController = {}
 
 local SoundController: any
 local StateController: any
+local HudController: any
 
 local player = Players.LocalPlayer
 local character: Model? = nil
@@ -223,6 +225,7 @@ end
 function GliderController.Init(_self: any, controllers: any)
 	SoundController = controllers.SoundController
 	StateController = controllers.StateController
+	HudController = controllers.HudController
 end
 
 -- Jump while gliding closes the glider so you can drop onto an island.
@@ -234,27 +237,19 @@ local function onJumpRequest()
 end
 
 local function buildHint()
-	local gui = Instance.new("ScreenGui")
-	gui.Name = "GlideHint"
-	gui.ResetOnSpawn = false
-	local label = Instance.new("TextLabel")
-	label.Name = "Hint"
-	label.AnchorPoint = Vector2.new(0.5, 0)
-	label.Position = UDim2.new(0.5, 0, 0, 122) -- under the status bar, clear of the toast stack
-	label.Size = UDim2.fromOffset(300, 34)
-	label.BackgroundColor3 = Color3.fromRGB(30, 50, 80)
-	label.BackgroundTransparency = 0.25
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.Font = Enum.Font.FredokaOne
-	label.TextScaled = true
-	label.Text = if UserInputService.TouchEnabled then "Gliding - tap Jump to drop" else "Gliding - press Space to drop"
-	label.Visible = false
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = label
-	label.Parent = gui
-	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	dropHint = label
+	local theme = UI.Theme
+	dropHint = UI.new("TextLabel", {
+		Name = "GlideHint",
+		BackgroundColor3 = theme.Blue,
+		Size = UDim2.fromOffset(320, 34),
+		LayoutOrder = 4,
+		Text = if UserInputService.TouchEnabled then "Gliding - tap Jump to drop" else "Gliding - press Space to drop",
+		TextColor3 = theme.OnColor,
+		Font = theme.Font,
+		TextScaled = true,
+		Visible = false,
+		Parent = HudController:GetTopStack(),
+	}, { UI.Corner(17), UI.Padding(5), UI.Stroke(theme.Ink, 2), UI.TextStroke(1.4) })
 end
 
 function GliderController.Start(_self: any)

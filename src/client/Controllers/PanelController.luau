@@ -94,12 +94,15 @@ local function fitToScreen()
 	local gui = HudController:GetGui()
 	local scaleValue = HudController:GetScale()
 	local available = gui.AbsoluteSize / scaleValue
-	-- Desktop keeps the coin card (top) and the dock (bottom) visible around the panel.
+	-- Keep the dock (desktop) visible below the panel, and the coin card above it whenever the screen
+	-- is tall enough (desktop, console, tablets). Phones use the full height.
 	local dock = if UI.Touch then 0 else DOCK_SPACE
-	local top = if UI.Touch then 0 else TOP_SPACE
+	local wanted = if UI.Touch then 560 else 540
+	local top = if available.Y - dock - TOP_SPACE >= math.min(wanted, 480) then TOP_SPACE else 0
+	local room = available.Y - dock - top
 	root.Size = UDim2.fromOffset(
 		math.min(if UI.Touch then 640 else 600, available.X * 0.96),
-		math.min(if UI.Touch then 560 else 540, (available.Y - dock - top) * (if UI.Touch then 0.95 else 1))
+		math.min(wanted, if top > 0 then room - 8 else room * 0.95)
 	)
 	root.Position = UDim2.new(0.5, 0, 0.5, (top - dock) / 2)
 end
@@ -497,6 +500,7 @@ panels.Daily = {
 					quest.Reward
 				)} coins`,
 				SwatchColor = if quest.Claimed then Theme.Disabled elseif done then Theme.Good else Theme.Blue,
+				Progress = if quest.Claimed then nil else quest.Progress / math.max(quest.Goal, 1),
 				ButtonText = if quest.Claimed then "Done" elseif done then "Claim" else "...",
 				ButtonColor = Theme.Good,
 				ButtonEnabled = done and not quest.Claimed,
@@ -620,6 +624,7 @@ panels.Awards = {
 					then achievement.Description
 					else `{achievement.Description} {Format.Number(value)}/{Format.Number(achievement.Goal)}`,
 				SwatchColor = if has then Theme.Gold else Theme.Disabled,
+				Progress = if has then nil else value / math.max(achievement.Goal, 1),
 				ButtonText = if not has then "Locked" elseif isEquipped then "Unequip" else "Equip title",
 				ButtonColor = if isEquipped then Theme.Blue else Theme.Good,
 				ButtonEnabled = has,

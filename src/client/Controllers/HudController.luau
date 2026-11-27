@@ -28,6 +28,7 @@ local StateController: any
 local PanelController: any
 
 local gui: ScreenGui? = nil
+local topStack: Frame
 local scale: UIScale
 local coinsLabel: TextLabel
 local incomeLabel: TextLabel
@@ -56,10 +57,33 @@ function HudController.GetGui(_self: any): ScreenGui
 		screen.IgnoreGuiInset = false
 		scale = Instance.new("UIScale")
 		scale.Parent = screen
+		-- Banners under the coin card (status, carry warning, race timer, glide hint, tutorial) stack in
+		-- one column so they can never overlap. Other controllers add theirs with GetTopStack().
+		topStack = UI.new("Frame", {
+			Name = "TopStack",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(if UI.Touch then 440 else 560, 0),
+			AutomaticSize = Enum.AutomaticSize.Y,
+			Position = UDim2.new(0.5, 0, 0, 78),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Parent = screen,
+		}, {
+			UI.new("UIListLayout", {
+				Padding = UDim.new(0, 6),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			}),
+		})
 		screen.Parent = player:WaitForChild("PlayerGui")
 		gui = screen
 	end
 	return gui :: ScreenGui
+end
+
+-- The column of banners under the coin card. LayoutOrder: 1 status, 2 carry, 3 race, 4 glide, 5 tutorial.
+function HudController.GetTopStack(self: any): Frame
+	HudController.GetGui(self)
+	return topStack
 end
 
 local function updateScale()
@@ -345,28 +369,26 @@ local function buildHud(self: any)
 		Name = "Status",
 		BackgroundColor3 = Color3.fromRGB(74, 88, 160),
 		Size = if UI.Touch then UDim2.fromOffset(330, 32) else UDim2.fromOffset(400, 32),
-		Position = UDim2.new(0.5, 0, 0, 78),
-		AnchorPoint = Vector2.new(0.5, 0),
+		LayoutOrder = 1,
 		Text = "",
 		TextColor3 = Theme.OnColor,
 		Font = Theme.Font,
 		TextScaled = true,
 		Visible = false,
-		Parent = screen,
+		Parent = topStack,
 	}, { UI.Corner(16), UI.Stroke(Theme.Ink, 2), UI.Padding(5) })
 
 	carryBanner = UI.new("TextLabel", {
 		Name = "Carrying",
 		BackgroundColor3 = Theme.Bad,
 		Size = if UI.Touch then UDim2.fromOffset(420, 44) else UDim2.fromOffset(520, 44),
-		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 244 else 118),
-		AnchorPoint = Vector2.new(0.5, 0),
+		LayoutOrder = 2,
 		Text = "Carrying a Sprout! Get back to your island - don't get tagged!",
 		TextColor3 = Theme.OnColor,
 		Font = Theme.Font,
 		TextScaled = true,
 		Visible = false,
-		Parent = screen,
+		Parent = topStack,
 	}, { UI.Corner(22), UI.Padding(7), UI.Stroke(Theme.Ink, 2), UI.TextStroke(1.4) })
 
 	-- Menu

@@ -300,6 +300,7 @@ export type RowProps = {
 	ButtonText: string?,
 	ButtonColor: Color3?,
 	ButtonEnabled: boolean?,
+	Progress: number?, -- 0..1 draws a thin progress bar along the bottom of the row
 	OnClick: (() -> ())?,
 	LayoutOrder: number?,
 	Parent: Instance,
@@ -337,11 +338,12 @@ function UI.Row(props: RowProps): Frame
 		textLeft = 72
 	end
 	local buttonWidth = if props.ButtonText then (if UI.Touch then 150 else 130) else 0
+	local barLift = if props.Progress then 3 else 0 -- text moves up slightly to make room for the bar
 	UI.Label({
 		Name = "Title",
 		Text = props.Title,
 		Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, if UI.Touch then 38 else 30),
-		Position = UDim2.fromOffset(textLeft, if UI.Touch then 10 else 8),
+		Position = UDim2.fromOffset(textLeft, (if UI.Touch then 10 else 8) - barLift),
 		Align = Enum.TextXAlignment.Left,
 		Parent = row,
 	})
@@ -350,12 +352,28 @@ function UI.Row(props: RowProps): Frame
 			Name = "Subtitle",
 			Text = props.Subtitle,
 			Size = UDim2.new(1, -(textLeft + buttonWidth + 20), 0, if UI.Touch then 32 else 24),
-			Position = UDim2.fromOffset(textLeft, if UI.Touch then 52 else 40),
+			Position = UDim2.fromOffset(textLeft, (if UI.Touch then 52 else 40) - barLift * 2),
 			Color = Theme.SubText,
 			Font = Theme.BodyFont,
 			Align = Enum.TextXAlignment.Left,
 			Parent = row,
 		})
+	end
+	if props.Progress then
+		local track = UI.new("Frame", {
+			Name = "Progress",
+			BackgroundColor3 = Theme.Line,
+			Size = UDim2.new(1, -(textLeft + buttonWidth + 24), 0, 6),
+			Position = UDim2.new(0, textLeft, 1, -9),
+			AnchorPoint = Vector2.new(0, 1),
+			Parent = row,
+		}, { UI.Corner(3) })
+		UI.new("Frame", {
+			Name = "Fill",
+			BackgroundColor3 = if props.Progress >= 1 then Theme.Good else Theme.Blue,
+			Size = UDim2.fromScale(math.clamp(props.Progress, 0, 1), 1),
+			Parent = track,
+		}, { UI.Corner(3) })
 	end
 	if props.ButtonText then
 		UI.Button({

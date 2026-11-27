@@ -120,16 +120,15 @@ function TutorialController.Start(_self: any)
 
 	hint = UI.new("TextLabel", {
 		Name = "TutorialHint",
-		BackgroundColor3 = Color3.fromRGB(255, 220, 90),
-		Size = UDim2.fromOffset(560, 46),
-		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 300 else 170),
-		AnchorPoint = Vector2.new(0.5, 0),
+		BackgroundColor3 = Color3.fromRGB(255, 226, 110),
+		Size = UDim2.fromOffset(if UI.Touch then 440 else 560, 46),
+		LayoutOrder = 5,
 		Text = "",
-		TextColor3 = Color3.fromRGB(40, 30, 10),
+		TextColor3 = UI.Theme.Ink,
 		Font = UI.Theme.Font,
 		TextScaled = true,
-		Parent = HudController:GetGui(),
-	}, { UI.Corner(14), UI.Padding(6), UI.Stroke(Color3.new(0, 0, 0), 2) })
+		Parent = HudController:GetTopStack(),
+	}, { UI.Corner(23), UI.Padding(7), UI.Stroke(UI.Theme.Ink, 2) })
 
 	local deadline = os.clock() + GameConfig.TutorialSeconds
 	while os.clock() < deadline do

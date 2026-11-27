@@ -33,17 +33,15 @@ end
 function RaceController.Start(_self: any)
 	label = UI.new("TextLabel", {
 		Name = "RaceTimer",
-		BackgroundColor3 = Color3.fromRGB(255, 200, 70),
-		BackgroundTransparency = 0.1,
-		Size = UDim2.fromOffset(300, 34),
-		Position = UDim2.new(0.5, 0, 0, 132),
-		AnchorPoint = Vector2.new(0.5, 0),
-		TextColor3 = Color3.fromRGB(40, 30, 10),
-		Font = Enum.Font.FredokaOne,
+		BackgroundColor3 = UI.Theme.Gold,
+		Size = UDim2.fromOffset(if UI.Touch then 330 else 360, 36),
+		LayoutOrder = 3,
+		TextColor3 = UI.Theme.OnColor,
+		Font = UI.Theme.Font,
 		TextScaled = true,
 		Visible = false,
-		Parent = HudController:GetGui(),
-	}, { UI.Corner(10), UI.Padding(4) }) :: TextLabel
+		Parent = HudController:GetTopStack(),
+	}, { UI.Corner(18), UI.Padding(5), UI.Stroke(UI.Theme.Ink, 2), UI.TextStroke(1.4) }) :: TextLabel
 	highlight = Instance.new("Highlight")
 	highlight.FillColor = Color3.fromRGB(255, 210, 80)
 	highlight.FillTransparency = 0.3

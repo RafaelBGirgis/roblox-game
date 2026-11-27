@@ -3,6 +3,16 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — UI rework, part 2
+- **Top banner stack**: status, carry warning, race timer, glide hint and tutorial hint now live in one
+  column under the coin card (`HudController:GetTopStack()`, LayoutOrder 1-5), so they can't overlap. The
+  glide hint and race timer used to collide during a race. All five are restyled to the new theme.
+- **Progress bars** on quest and locked-achievement rows (`UI.Row` `Progress` prop).
+- **Panel fitting**: the panel stays below the coin card on any screen tall enough (desktop, console,
+  tablet); phones use the full height.
+- Checked every panel on desktop, plus iPad Pro and Xbox with the layout checker (0 issues each; console
+  HUD is inset 5% for TV overscan). StealTest 18/18, LikeTest 8/8.
+
 ## 2026-11-26 — UI rework ("storybook" theme)
 - **Theme** (`src/client/UI.luau`): cream cards with dark ink text and outlines instead of dark navy
   panels. New tokens: `Ink`, `Line`, `Heading` (section titles on cream), `OnColor` (text on coloured
