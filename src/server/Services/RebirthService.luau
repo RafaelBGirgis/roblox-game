@@ -18,6 +18,7 @@ local PedestalService: any
 local StealService: any
 local FunnelService: any
 local TradeService: any
+local SnareService: any
 
 local function rebirth(player: Player)
 	local data: Types.ProfileData? = DataService:GetData(player)
@@ -47,10 +48,14 @@ local function rebirth(player: Player)
 	data.Inventory = {}
 	data.Soil = {}
 	data.Pedestals = {}
+	data.Snares = {} -- pedestal upgrades reset, so armed snares would sit on locked pedestals
 	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0 }
 
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)
+	if SnareService then
+		SnareService:RefreshPlayer(player)
+	end
 	DataService:MarkDirty(player)
 	local multiplier = Economy.RebirthMultiplier(data.Rebirths)
 	Remotes.FireClient(
@@ -72,6 +77,7 @@ function RebirthService.Init(_self: any, services: any)
 	StealService = services.StealService
 	FunnelService = services.FunnelService
 	TradeService = services.TradeService
+	SnareService = services.SnareService
 end
 
 function RebirthService.Start(_self: any)

@@ -3,6 +3,18 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Visitor alerts, quests for new activities, review fixes
+- **Visitor alerts** (`VisitorService`): an owner who is away is told when someone lands on their island
+  (60 s cooldown per visitor, only started by an alert that was actually sent). LikeTest 8/8.
+- **Quests**: Finish the Sky Race (x1, x3), graft a Sprout, glide through 10 Wind Rings.
+- **Sky Race**: rising-pitch chime per ring; a finished run faster than course length / 80 studs/s is not
+  recorded (a steady 88 studs/s run is cancelled); the per-ring cap is now a loose 110 for teleports only.
+- **Review fixes**: rebirth clears armed snares (they would sit on re-locked pedestals and use up the cap);
+  leaderboards only write values that changed.
+- **Settings**: Invite friends button. HUD status rotates one item at a time on small screens.
+- Test note: a movement test loop built on `task.wait(0.05)` runs ~30% slow - drive speed tests from
+  elapsed time on Heartbeat.
+
 ## 2026-11-26 — Race board, hardening, tips, seasonal events
 - **Fastest Racers board** under the Sky Race sign. `LeaderboardService` now runs any number of boards
   (ascending or descending, OrderedDataStore per board, local fallback, "no entries yet" placeholder);

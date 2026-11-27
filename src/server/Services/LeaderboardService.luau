@@ -25,6 +25,7 @@ type Board = {
 	Surface: SurfaceGui?,
 	Store: OrderedDataStore?,
 	Rows: { TextLabel },
+	Written: { [number]: number }, -- last value saved per UserId, to skip unchanged writes
 }
 
 local LeaderboardService = {}
@@ -134,10 +135,13 @@ local function refresh(board: Board)
 	end
 	for player, data in DataService:LoadedPlayers() do
 		local value = board.Value(data)
-		if value then
-			pcall(function()
+		if value and board.Written[player.UserId] ~= value then
+			local saved = pcall(function()
 				store:SetAsync(tostring(player.UserId), value)
 			end)
+			if saved then
+				board.Written[player.UserId] = value
+			end
 		end
 	end
 	local ok, pages = pcall(function()
@@ -181,6 +185,7 @@ function LeaderboardService.Start(_self: any)
 			Surface = WorldService.LeaderboardSurface,
 			Store = nil,
 			Rows = {},
+			Written = {},
 		},
 		{
 			Title = "Fastest Racers",
@@ -197,6 +202,7 @@ function LeaderboardService.Start(_self: any)
 			Surface = if RaceService then RaceService.BoardSurface else nil,
 			Store = nil,
 			Rows = {},
+			Written = {},
 		},
 	}
 	for _, board in boards do
@@ -210,6 +216,11 @@ function LeaderboardService.Start(_self: any)
 			end
 		end
 	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		for _, board in boards do
+			board.Written[player.UserId] = nil
+		end
+	end)
 	local persistent = DataService.Persistent
 	while true do
 		for _, board in boards do

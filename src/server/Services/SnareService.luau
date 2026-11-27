@@ -118,6 +118,14 @@ function SnareService.TrySpring(_self: any, plot: any, index: number, thief: Pla
 	return true
 end
 
+-- Re-syncs snare visuals/prompts after the player's snares changed elsewhere (rebirth).
+function SnareService.RefreshPlayer(_self: any, player: Player)
+	local plot = PlotService:GetPlot(player)
+	if plot then
+		render(plot)
+	end
+end
+
 function SnareService.Init(_self: any, services: any)
 	DataService = services.DataService
 	PlotService = services.PlotService

@@ -53,8 +53,11 @@ local GameConfig = {
 	RaceRingRadius = 9,
 	RaceTimeoutSeconds = 60,
 	-- Anti-cheat: average horizontal speed between checkpoints. Fastest legit glide is ~76 studs/s
-	-- (34 x 1.24 Tailwind x 1.8 ring boost); updrafts are vertical so they don't count.
-	RaceMaxSpeed = 90,
+	-- (34 x 1.24 Tailwind x 1.8 ring boost); updrafts are vertical so they don't count. This per-ring cap
+	-- is loose (timing jitter on short hops) and catches teleports; the whole-run floor below is the tight one.
+	RaceMaxSpeed = 110,
+	-- A finished run faster than course length / this speed can't be legit and isn't recorded.
+	RaceFastestLegitSpeed = 80,
 	RaceRewardCoins = 750,
 	RaceLeaderboardStoreName = "SkyRaceBest_v1", -- OrderedDataStore of best times in centiseconds (lower = better)
 	VisitorAlertCooldownSeconds = 60, -- island owners hear about each visitor at most this often

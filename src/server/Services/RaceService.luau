@@ -31,6 +31,7 @@ local QuestService: any
 type Race = { StartedAt: number, Next: number, LastPass: number, LastPos: Vector3 }
 
 local rings: { Model } = {}
+local courseLength = 0 -- studs from the start post through every ring
 local coursePrompt: ProximityPrompt? = nil
 local courseFlag: BasePart? = nil
 local racing: { [Player]: Race } = {}
@@ -74,6 +75,12 @@ local function buildCourse()
 		end
 		ring:SetAttribute("RaceIndex", i)
 		rings[i] = ring
+	end
+	local previous = postBase
+	for _, ring in rings do
+		local position = (ring.PrimaryPart :: BasePart).Position
+		courseLength += (Vector3.new(position.X, 0, position.Z) - Vector3.new(previous.X, 0, previous.Z)).Magnitude
+		previous = position
 	end
 	Build.Part({
 		Name = "RacePole",
@@ -167,6 +174,11 @@ local function finish(player: Player, race: Race)
 		return
 	end
 	local time = workspace:GetServerTimeNow() - race.StartedAt
+	if time < courseLength / GameConfig.RaceFastestLegitSpeed then
+		Remotes.FireClient("Notify", player, "Race cancelled.", "Bad")
+		sendState(player)
+		return
+	end
 	local message = `Sky Race finished in {formatSeconds(time)}!`
 	if data.RaceBest <= 0 or time < data.RaceBest then
 		if data.RaceBest > 0 then
