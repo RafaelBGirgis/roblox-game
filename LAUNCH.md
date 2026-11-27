@@ -16,7 +16,14 @@
 - [x] Every client remote is declared, rate limited and validated; economy is server-authoritative.
 - [x] All sound IDs load; all visuals are built from parts (no third-party models).
 
-## Needs you (one-time, in Studio / Creator Dashboard)
+## Published (2026-11-26)
+- Private experience created: universe `10779279585`, start place `113042514065386`, still named
+  "Untitled Experience" (rename on the Creator Dashboard, or grant `universe:write`).
+- Studio now has the cloud place open; `save_place` saves a cloud version, File -> Publish publishes it.
+- Blocked so far: saving from Studio ("Studio access to APIs is not allowed" - step 2 below), and
+  MCP scopes `universe:write`, `game-pass:write`, `developer-product:write` are not granted.
+
+## Needs you (one-time; step 1 is done, in Studio / Creator Dashboard)
 1. **Publish:** File → Publish to Roblox (start private). This creates the experience and its DataStores.
 2. **Game Settings → Security:** turn on *Enable Studio Access to API Services* (lets Studio test saving).
 3. **Experience questionnaire / maturity:** fill in on the Creator Dashboard (no violence, no chat changes;
