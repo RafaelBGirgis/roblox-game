@@ -60,6 +60,18 @@ local GameConfig = {
 	RaceFastestLegitSpeed = 80,
 	RaceRewardCoins = 750,
 	RaceLeaderboardStoreName = "SkyRaceBest_v1", -- OrderedDataStore of best times in centiseconds (lower = better)
+	-- Gust: the wind burst used to shove others back and blow Sprouts out of thieves' hands.
+	GustCooldownSeconds = 1.4,
+	GustRange = 12, -- studs
+	GustHeight = 14, -- max vertical gap between attacker and target
+	GustConeDot = 0.25, -- how far off-centre a target may be (cosine; 0.25 is about 75 degrees each side)
+	GustPointBlank = 4.5, -- inside this range the direction doesn't matter
+	GustKnockback = 52, -- studs/s away from the attacker...
+	GustPushSeconds = 0.25, -- ...held for this long (about 13 studs)
+	GustLift = 22, -- studs/s upward
+	GustWindedSeconds = 1.2, -- after being hit: no Gust, no stealing, glider closed
+	GustHitImmunitySeconds = 0.8, -- a target can't be hit again for this long (no stun-locking)
+	GustHubPadding = 6, -- the hub (its radius plus this) is a safe zone
 	VisitorAlertCooldownSeconds = 60, -- island owners hear about each visitor at most this often
 	-- Thornvine Snares: one-shot pedestal traps that foil the next steal and root the thief.
 	SnareCost = 2_500,

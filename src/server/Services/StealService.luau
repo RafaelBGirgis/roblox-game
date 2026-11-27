@@ -39,6 +39,7 @@ local IndexService: any
 local AchievementService: any
 local SnareService: any
 local BotService: any
+local CombatService: any
 
 local carrying: { [Player]: Carry } = {}
 local cooldownUntil: { [Player]: number } = {}
@@ -158,6 +159,10 @@ local function tryStart(thief: Player, plot: Plot, index: number)
 		Remotes.FireClient("Notify", thief, "Catch your breath before stealing again.", "Bad")
 		return
 	end
+	if CombatService and CombatService:IsWinded(thief) then
+		Remotes.FireClient("Notify", thief, "You're winded - wait a moment.", "Bad")
+		return
+	end
 	if PlotService:GetPlot(thief) == nil then
 		return
 	end
@@ -214,6 +219,61 @@ end
 
 -- Public API ------------------------------------------------------------------------------------
 
+-- CombatService: a Gust from `hitter` blew the Sprout out of `thief`'s hands. The owner gets it
+-- straight back; anyone else catches it and becomes the carrier (if they have an island, a free hand
+-- and bag space). Returns "none" (thief wasn't carrying), "returned" or "snatched".
+function StealService.Intercept(_self: any, thief: Player, hitter: Player): string
+	local carry = carrying[thief]
+	if carry == nil then
+		return "none"
+	end
+	local hitterData: Types.ProfileData? = DataService:GetData(hitter)
+	local canTake = hitter ~= carry.Owner
+		and carrying[hitter] == nil
+		and PlotService:GetPlot(hitter) ~= nil
+		and hitterData ~= nil
+		and #hitterData.Inventory < GameConfig.MaxInventory
+	if not canTake then
+		finish(thief, false, "A Gust blew the Sprout out of your hands!")
+		return "returned"
+	end
+	carrying[thief] = nil
+	if carry.Visual then
+		carry.Visual:Destroy()
+	end
+	setCarryState(thief, nil)
+	cooldownUntil[thief] = os.clock() + GameConfig.StealCooldownSeconds
+	local hitterRoot = PlotService:CharacterRoot(hitter)
+	local newCarry: Carry = {
+		Plot = carry.Plot,
+		Owner = carry.Owner,
+		Index = carry.Index,
+		Record = carry.Record,
+		Visual = nil,
+		CheckPosition = if hitterRoot then hitterRoot.Position else nil,
+		CheckTime = os.clock(),
+	}
+	carrying[hitter] = newCarry
+	newCarry.Visual = attachVisual(hitter, carry.Record)
+	setCarryState(hitter, newCarry)
+	PedestalService:TransferSteal(carry.Plot, carry.Index, hitter)
+	local name = sproutName(carry.Record)
+	Remotes.FireClient("Notify", thief, `{hitter.DisplayName} snatched the {name} from you!`, "Bad")
+	Remotes.FireClient("Notify", hitter, `You snatched a {name}! Get it home - don't get tagged!`, "Good")
+	Remotes.FireClient("Effect", hitter, "Pop")
+	if carry.Owner.Parent then
+		Remotes.FireClient(
+			"Notify",
+			carry.Owner,
+			`{hitter.DisplayName} snatched your {name} from {thief.DisplayName}!`,
+			"Bad"
+		)
+	end
+	DataService:MarkDirty(thief)
+	DataService:MarkDirty(hitter)
+	return "snatched"
+end
+
 -- Bot action (BotService): the same checks as a player holding the Steal prompt.
 function StealService.TryStart(_self: any, thief: Player, plot: Plot, index: number)
 	tryStart(thief, plot, index)
@@ -248,6 +308,7 @@ function StealService.Init(self: any, services: any)
 	AchievementService = services.AchievementService
 	SnareService = services.SnareService
 	BotService = services.BotService
+	CombatService = services.CombatService
 
 	-- Return carried Sprouts before either side's final save.
 	DataService:OnRelease(function(player: Player)

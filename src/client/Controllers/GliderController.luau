@@ -236,6 +236,14 @@ local function onJumpRequest()
 	end
 end
 
+-- Closes the glider and keeps it closed for `seconds` (a Gust hit).
+function GliderController.Interrupt(_self: any, seconds: number)
+	noDeployUntil = math.max(noDeployUntil, os.clock() + seconds)
+	if gliding then
+		setGliding(false)
+	end
+end
+
 local function buildHint()
 	local theme = UI.Theme
 	dropHint = UI.new("TextLabel", {

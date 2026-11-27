@@ -3,6 +3,25 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Gust (fighting) and farm automation
+- **Research** (web): the usual Roblox melee pattern is client-detected hits verified on the server with
+  a distance check and a slightly lenient server cooldown; characters are simulated by their own client,
+  so knockback is applied on the victim's client; a one-off velocity change is cancelled by the Humanoid,
+  so a short sustained push (LinearVelocity) is used. Similar games break a steal with a weapon hit.
+- **Gust** (`CombatService`, `CombatController`, `Shared.Util.Knockback`): a wind burst on Q / R2 / the
+  Gust button, 1.4 s cooldown, 12-stud cone in front of your character. No damage: targets are pushed
+  ~16 studs, winded for 1.2 s (no Gust, no stealing, glider closed) and immune for 0.8 s. The server
+  decides hits from its own positions. Hitting a carrier calls `StealService:Intercept`: the owner gets the
+  Sprout straight back; anyone else snatches it and becomes the carrier. Safe: the hub, players under
+  their join shield, owners on their own shielded island. Bots gust thieves they are guarding against.
+  Achievements: Gale Force, Guardian, Skyjacker. Tip shown when someone carries your Sprout.
+- **Farm automation** (`AutomationService`, three one-time upgrades): Seed Courier 40K (buys the seed the
+  Sprite needs, Rare or lower, +25%), Pedestal Porter 90K (fills free pedestals and swaps in better
+  Sprouts), Market Cart 200K (sells spare plain Sprouts once every pedestal is filled; keeps mutated).
+- Verified: StealTest 25/25 (7 new Gust checks), LikeTest 8/8, TradeTest 16/16, unit tests 93/93. Live in
+  Studio: a hands-off farm ran itself for 100 s; a real knockback moved the player 15.9 studs; a Gust on
+  a bot thief snatched its Sprout. Not exercised live: a bot gusting a player (it tagged by touch first).
+
 ## 2026-11-26 — Bots, independent review, unit tests, balance report
 - **Bots** (`BotService`, `src/server/Util/BotPlayer.luau`, `BotConfig`): computer-controlled gardeners
   fill quiet servers. While at least one real player is online they top the server up to

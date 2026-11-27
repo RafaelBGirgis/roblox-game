@@ -70,6 +70,12 @@ local definitions: { [string]: RemoteDefinition } = {
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
 	-- (nextRing: number (0 = not racing), startedAt: server time, best: seconds) Sky Race progress
 	RaceUpdate = { Kind = "Event", Direction = "ToClient" },
+	-- () fire a Gust in the direction your character faces (the server decides who is hit)
+	Gust = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 3 },
+	-- (origin: Vector3, direction: Vector3) someone gusted: draw the wind
+	GustFx = { Kind = "Event", Direction = "ToClient" },
+	-- (velocity: Vector3) you were hit by a Gust: apply this push to your character
+	Knockback = { Kind = "Event", Direction = "ToClient" },
 	-- (seedId: string) graft GraftInputCount plain Sprouts of this seed into one mutated Sprout
 	Graft = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 3 },
 	-- (perkId: string) spend Star Tokens on a rebirth perk

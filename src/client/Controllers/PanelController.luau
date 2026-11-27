@@ -382,6 +382,10 @@ panels.Upgrades = {
 					UpgradeConfig.TotalPedestals - UpgradeConfig.PassPedestals
 				)} pedestals`
 				elseif upgradeId == "Sprite" then (if level >= 1 then "working on your island" else "not hired yet")
+				elseif upgradeId == "Courier" or upgradeId == "Porter" or upgradeId == "Cart" then (if level
+						>= 1
+					then "working"
+					else "not hired yet")
 				else `{math.floor(level * UpgradeConfig.GrowthPercentPerLevel * 100)}% faster`
 			UI.Row({
 				Title = `{def.DisplayName}  (Lv {level}/{#def.Costs})`,
@@ -911,6 +915,7 @@ local HELP: { { string } } = {
 	{ "🪂", "Glide", "Jump off any island to glide. Updraft pads launch you; Wind Rings speed you up." },
 	{ "🥷", "Raid", "Steal a Sprout from another island and glide it home. Get touched and you drop it!" },
 	{ "🛡", "Defend", "Raise your Bloom Shield, set Thornvine Snares on pedestals, and tag thieves." },
+	{ "💨", "Gust", "Blast others back with Q or the Gust button. It knocks a Sprout out of a thief's hands!" },
 	{ "🧬", "Graft", "Three plain Sprouts of one kind graft into one mutated Sprout (Bag menu)." },
 	{ "🏁", "Sky Race", "Start at the flag in the hub and glide through every gold ring. Beat your time!" },
 	{ "🤝", "Trade and like", "Hold the prompt on a player to trade. Like islands at their heart post." },

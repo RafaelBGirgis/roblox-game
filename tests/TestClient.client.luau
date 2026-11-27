@@ -92,9 +92,21 @@ ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
 		local root = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
 		local prompt = root and root:FindFirstChild("TradePrompt") :: ProximityPrompt?
 		if prompt then
+			-- A prompt can only be held while it is on screen, so look at the other player first.
+			local camera = workspace.CurrentCamera
+			local myRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if camera and myRoot and root and root:IsA("BasePart") then
+				camera.CameraType = Enum.CameraType.Scriptable
+				local back = (myRoot.Position - root.Position).Unit
+				camera.CFrame = CFrame.lookAt(myRoot.Position + back * 10 + Vector3.new(0, 6, 0), root.Position)
+				task.wait(0.3)
+			end
 			prompt:InputHoldBegin()
 			task.wait(prompt.HoldDuration + 0.3)
 			prompt:InputHoldEnd()
+			if camera then
+				camera.CameraType = Enum.CameraType.Custom
+			end
 		else
 			warn("[TestClient] trade prompt not found")
 		end

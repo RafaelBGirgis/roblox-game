@@ -79,5 +79,7 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] UI rework (storybook theme, icon dock, 3D previews, custom prompts)
 - [x] Bots for quiet servers
 - [x] Unit tests for shared logic
+- [x] Gust: fight and win Sprouts back
+- [x] Farm automation upgrades (Courier, Porter, Cart)
 
 ## Backlog / ideas

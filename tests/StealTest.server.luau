@@ -21,6 +21,7 @@ local DataService = require(Services.DataService) :: any
 local PlotService = require(Services.PlotService) :: any
 local PedestalService = require(Services.PedestalService) :: any
 local ShieldService = require(Services.ShieldService) :: any
+local CombatService = require(Services.CombatService) :: any
 local WorldService = require(Services.WorldService) :: any
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig) :: any
 
@@ -175,6 +176,30 @@ check(
 	"teleporting home drops instead of delivering",
 	victimData.Pedestals["3"] ~= nil and not inventoryHas(thief, "Mossling")
 )
+
+-- 3b. A Gust from the owner blows the Sprout out of the thief's hands and it flies home
+task.wait(GameConfig.StealCooldownSeconds + 0.5)
+carrying = attemptSteal(2)
+check("steal before the Gust starts", carrying)
+if carrying then
+	-- Outside tag range (6), inside Gust range (12), facing the thief.
+	local thiefPosition = root(thief).Position
+	local from = thiefPosition + victimPlot.Center.RightVector * 9
+	victim.Character:PivotTo(CFrame.lookAt(from, Vector3.new(thiefPosition.X, from.Y, thiefPosition.Z)))
+	task.wait(0.4)
+	check("touch-tag hasn't fired from Gust range", thief:GetAttribute("Carrying") == true)
+	local hits = CombatService:Gust(victim)
+	task.wait(0.4)
+	check("Gust hits the thief", hits == 1)
+	check("Gust makes the thief drop", thief:GetAttribute("Carrying") ~= true)
+	check(
+		"gusted Sprout is back with the owner",
+		victimData.Pedestals["2"] ~= nil and not inventoryHas(thief, "Puffbud")
+	)
+	check("thief is winded", CombatService:IsWinded(thief) == true)
+	check("a second Gust inside the cooldown is refused", CombatService:Gust(victim) == nil)
+end
+victim.Character:PivotTo(hubSpawn)
 
 -- 4. Thornvine Snare foils the next steal and roots the thief
 task.wait(GameConfig.StealCooldownSeconds + 0.5)

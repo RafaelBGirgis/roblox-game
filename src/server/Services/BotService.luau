@@ -30,6 +30,7 @@ local PedestalService: any
 local StealService: any
 local ShieldService: any
 local WorldService: any
+local CombatService: any
 
 type BotState = {
 	Bot: any,
@@ -219,6 +220,19 @@ local function guard(state: BotState, plot: any): boolean
 			and flatDistance(otherRoot.Position, plot.Center.Position) <= BotConfig.GuardRange
 		then
 			humanoid:MoveTo(otherRoot.Position)
+			-- In reach: turn to face the thief and Gust the Sprout out of their hands.
+			local botRoot = rootOf(bot)
+			if
+				CombatService
+				and botRoot
+				and (otherRoot.Position - botRoot.Position).Magnitude <= GameConfig.GustRange * 0.8
+			then
+				local target = Vector3.new(otherRoot.Position.X, botRoot.Position.Y, otherRoot.Position.Z)
+				if (target - botRoot.Position).Magnitude > 0.5 then
+					botRoot.CFrame = CFrame.lookAt(botRoot.Position, target)
+				end
+				CombatService:Gust(bot)
+			end
 			return true
 		end
 	end
@@ -573,6 +587,7 @@ function BotService.Init(_self: any, services: any)
 	StealService = services.StealService
 	ShieldService = services.ShieldService
 	WorldService = services.WorldService
+	CombatService = services.CombatService
 	folder = Instance.new("Folder")
 	folder.Name = "Bots"
 	folder.Parent = workspace

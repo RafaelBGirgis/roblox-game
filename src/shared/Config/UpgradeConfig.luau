@@ -41,10 +41,34 @@ local UpgradeConfig = {
 			Description = "A helper that harvests ripe plants and replants them.",
 			Costs = table.freeze({ 2_000 }),
 		}),
+		-- Automation: expensive one-time helpers (like every upgrade, a rebirth resets them).
+		Courier = table.freeze({
+			Id = "Courier",
+			DisplayName = "Seed Courier",
+			Description = "Buys the seed your Sprite needs when you run out (Rare or lower, +25% price).",
+			Costs = table.freeze({ 40_000 }),
+		}),
+		Porter = table.freeze({
+			Id = "Porter",
+			DisplayName = "Pedestal Porter",
+			Description = "Puts harvested Sprouts on free pedestals and swaps in better ones.",
+			Costs = table.freeze({ 90_000 }),
+		}),
+		Cart = table.freeze({
+			Id = "Cart",
+			DisplayName = "Market Cart",
+			Description = "Sells spare plain Sprouts that are too weak for your pedestals.",
+			Costs = table.freeze({ 200_000 }),
+		}),
 	} :: { [string]: Upgrade },
 
-	Order = { "Soil", "Pedestals", "Growth", "Sprite" },
+	Order = { "Soil", "Pedestals", "Growth", "Sprite", "Courier", "Porter", "Cart" },
 	SpriteIntervalSeconds = 4, -- the sprite handles one ripe plant this often
+	-- Automation tuning
+	CourierPriceMultiplier = 1.25, -- convenience fee on seeds the courier buys
+	CourierMaxRarity = "Rare", -- dearer seeds stay limited by the Seed Stall's stock
+	AutomationIntervalSeconds = 3, -- the porter and cart each act once per island this often
+	CartSalesPerTick = 3,
 }
 
 table.freeze(UpgradeConfig.Upgrades)

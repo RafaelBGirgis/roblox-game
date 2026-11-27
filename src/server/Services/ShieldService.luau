@@ -48,6 +48,11 @@ local function refresh(player: Player)
 	DataService:MarkDirty(player)
 end
 
+-- True while the player's free join shield is still up (newcomers can't be gusted, and can't gust).
+function ShieldService.IsJoinShielded(_self: any, player: Player): boolean
+	return (joinShieldUntil[player.UserId] or 0) > now()
+end
+
 function ShieldService.IsPlotShielded(_self: any, plot: Plot): boolean
 	local owner = plot.Owner
 	return owner ~= nil and isUp(owner.UserId)

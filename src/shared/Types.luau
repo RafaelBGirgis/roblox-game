@@ -17,7 +17,15 @@ export type PlantRecord = {
 	Mutation: string?,
 }
 
-export type Upgrades = { Soil: number, Pedestals: number, Growth: number, Sprite: number }
+export type Upgrades = {
+	Soil: number,
+	Pedestals: number,
+	Growth: number,
+	Sprite: number,
+	Courier: number,
+	Porter: number,
+	Cart: number,
+}
 export type Daily = { LastClaimDay: number, Streak: number }
 export type Quests = {
 	Day: number,

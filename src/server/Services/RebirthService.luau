@@ -49,7 +49,7 @@ local function rebirth(player: Player)
 	data.Soil = {}
 	data.Pedestals = {}
 	data.Snares = {} -- pedestal upgrades reset, so armed snares would sit on locked pedestals
-	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0 }
+	data.Upgrades = { Soil = 0, Pedestals = 0, Growth = 0, Sprite = 0, Courier = 0, Porter = 0, Cart = 0 }
 
 	FarmService:RefreshPlayer(player)
 	PedestalService:RefreshPlayer(player)

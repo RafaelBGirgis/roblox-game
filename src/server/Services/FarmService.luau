@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local SeedConfig = require(Shared.Config.SeedConfig)
 local MutationConfig = require(Shared.Config.MutationConfig)
+local RarityConfig = require(Shared.Config.RarityConfig)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
 local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
@@ -375,8 +376,30 @@ local function spriteTick()
 				local tile = plot.SoilTiles[ripeIndex]
 				flySprite(sprite, CFrame.new(tile.Position + Vector3.new(0, 4, 0)))
 				local harvested = harvest(owner, plot, ripeIndex, data, true)
-				if harvested and (data.Seeds[harvested.SeedId] or 0) > 0 then
-					plant(owner, ripeIndex, harvested.SeedId, true)
+				if harvested then
+					local seedId = harvested.SeedId
+					-- Seed Courier: out of that seed? Buy one (cheap tiers only, with a fee).
+					if (data.Seeds[seedId] or 0) <= 0 and (data.Upgrades.Courier or 0) >= 1 then
+						local seed = SeedConfig.ById[seedId]
+						local limit = RarityConfig[UpgradeConfig.CourierMaxRarity]
+						local rarity = seed and RarityConfig[seed.Rarity]
+						if
+							seed
+							and rarity
+							and limit
+							and rarity.Order <= limit.Order
+							and Economy.SeedInSeason(seedId, os.time())
+							and DataService:SpendCoins(
+								owner,
+								math.ceil(seed.Price * UpgradeConfig.CourierPriceMultiplier)
+							)
+						then
+							data.Seeds[seedId] = 1
+						end
+					end
+					if (data.Seeds[seedId] or 0) > 0 then
+						plant(owner, ripeIndex, seedId, true)
+					end
 				end
 			else
 				flySprite(sprite, plot.Center * SPRITE_HOME * CFrame.new(0, math.sin(t) * 0.6, 0))

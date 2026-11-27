@@ -222,6 +222,77 @@ function PedestalService.Place(_self: any, player: Player, index: number, sprout
 	place(player, index, sproutId)
 end
 
+-- Pedestal Porter (AutomationService): move the best Sprout from the bag onto a free pedestal, or swap
+-- it for the weakest placed Sprout when it earns more. Returns true if something moved.
+function PedestalService.AutoStock(_self: any, player: Player): boolean
+	local plot = PlotService:GetPlot(player)
+	local data: Types.ProfileData? = DataService:GetData(player)
+	if plot == nil or data == nil or #data.Inventory == 0 then
+		return false
+	end
+	local bestSlot, bestIncome = 0, -1
+	for i, record in data.Inventory do
+		local income = Economy.SproutIncome(record)
+		if income > bestIncome then
+			bestSlot, bestIncome = i, income
+		end
+	end
+	local weakestIndex: number? = nil
+	local weakestIncome = math.huge
+	for index = 1, UpgradeConfig.TotalPedestals do
+		if isUnlocked(player, data, index) and not isStolen(plot, index) then
+			local placed = data.Pedestals[tostring(index)]
+			if placed == nil then
+				data.Pedestals[tostring(index)] = table.remove(data.Inventory, bestSlot)
+				renderPedestal(plot, index)
+				DataService:MarkDirty(player)
+				return true
+			end
+			local income = Economy.SproutIncome(placed)
+			if income < weakestIncome then
+				weakestIndex, weakestIncome = index, income
+			end
+		end
+	end
+	if weakestIndex and bestIncome > weakestIncome then
+		local key = tostring(weakestIndex)
+		local old = data.Pedestals[key]
+		data.Pedestals[key] = table.remove(data.Inventory, bestSlot)
+		table.insert(data.Inventory, old)
+		renderPedestal(plot, weakestIndex)
+		DataService:MarkDirty(player)
+		return true
+	end
+	return false
+end
+
+-- Income of the weakest placed Sprout when every unlocked pedestal is filled; nil if one is free.
+function PedestalService.WeakestIncome(_self: any, player: Player): number?
+	local data: Types.ProfileData? = DataService:GetData(player)
+	if data == nil then
+		return nil
+	end
+	local weakest = math.huge
+	for index = 1, UpgradeConfig.TotalPedestals do
+		if isUnlocked(player, data, index) then
+			local placed = data.Pedestals[tostring(index)]
+			if placed == nil then
+				return nil
+			end
+			weakest = math.min(weakest, Economy.SproutIncome(placed))
+		end
+	end
+	return if weakest == math.huge then nil else weakest
+end
+
+-- StealService: the carried Sprout changed hands (a Gust snatch).
+function PedestalService.TransferSteal(_self: any, plot: Plot, index: number, thief: Player)
+	local byIndex = beingStolen[plot.Index]
+	if byIndex and byIndex[index] ~= nil then
+		byIndex[index] = thief
+	end
+end
+
 function PedestalService.IsBeingStolen(_self: any, plot: Plot, index: number): boolean
 	return isStolen(plot, index)
 end

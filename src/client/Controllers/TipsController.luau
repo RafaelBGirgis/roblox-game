@@ -58,6 +58,10 @@ local TIPS: { [string]: { Title: string, Text: string } } = {
 		Title = "Bloom Festival",
 		Text = "It's festival weekend: weather and night mutations are twice as likely. Keep your soil full!",
 	},
+	Gust = {
+		Title = "Gust",
+		Text = `Someone has your Sprout! Get close and {if UserInputService.TouchEnabled then "tap Gust" else "press Q"} to blow it out of their hands - it flies straight home.`,
+	},
 	Perks = {
 		Title = "Star Tokens",
 		Text = "Rebirthing earned you a Star Token. Spend it on permanent perks in the Rebirth menu!",
@@ -225,6 +229,27 @@ function TipsController.Start(self: any)
 			-- Perks: an unspent Star Token.
 			if not hasSeen("Perks") and (anyState.StarTokens or 0) > 0 then
 				TipsController.Show(self, "Perks")
+			end
+			-- Gust: someone (a player or a bot) is carrying one of my Sprouts.
+			if not hasSeen("Gust") then
+				local carriers: { Instance } = {}
+				for _, other in Players:GetPlayers() do
+					if other.Character then
+						table.insert(carriers, other.Character)
+					end
+				end
+				local botFolder = workspace:FindFirstChild("Bots")
+				if botFolder then
+					for _, bot in botFolder:GetChildren() do
+						table.insert(carriers, bot)
+					end
+				end
+				for _, carrier in carriers do
+					if carrier:GetAttribute("CarryingFrom") == player.UserId then
+						TipsController.Show(self, "Gust")
+						break
+					end
+				end
 			end
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
