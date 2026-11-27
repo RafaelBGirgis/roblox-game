@@ -1,6 +1,6 @@
 --!strict
--- Game passes and developer products. Ids are 0 until they are created on the Creator Dashboard;
--- anything with Id 0 is hidden in the store UI and never granted.
+-- Game passes and developer products (created on the Creator Dashboard for universe 10779279585).
+-- Anything with Id 0 is hidden in the store UI and never granted.
 -- Rule: never sell direct power over other players.
 export type Item = {
 	Key: string,
@@ -14,14 +14,14 @@ local MonetizationConfig = {
 	GamePasses = {
 		IncomeBoost = table.freeze({
 			Key = "IncomeBoost",
-			Id = 0,
+			Id = 2100342944,
 			DisplayName = "Double Income",
 			Description = "All your pedestals earn 2x coins forever.",
 			PriceLabel = "R$ 199",
 		}),
 		ExtraPedestals = table.freeze({
 			Key = "ExtraPedestals",
-			Id = 0,
+			Id = 2099137047,
 			DisplayName = "Extra Pedestal Row",
 			Description = "Unlocks 4 bonus pedestals on your island.",
 			PriceLabel = "R$ 149",
@@ -31,14 +31,14 @@ local MonetizationConfig = {
 	Products = {
 		SeedRestock = table.freeze({
 			Key = "SeedRestock",
-			Id = 0,
+			Id = 3736818439,
 			DisplayName = "Personal Restock",
 			Description = "Refill your Seed Stall stock right now.",
 			PriceLabel = "R$ 25",
 		}),
 		InstantShield = table.freeze({
 			Key = "InstantShield",
-			Id = 0,
+			Id = 3736818674,
 			DisplayName = "Instant Shield",
 			Description = "Fully charge your Bloom Shield and raise it now.",
 			PriceLabel = "R$ 15",

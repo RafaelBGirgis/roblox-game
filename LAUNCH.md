@@ -25,12 +25,23 @@
   restored and the code refused as already redeemed. That test profile is the owner's own save.
 - Settings changed along the way: voice chat is now **off** (was on by default). HTTP requests were
   switched on and back off; they are off.
-- Not done: game passes and developer products (MCP scopes `game-pass:write` and
-  `developer-product:write` are not granted; use the Creator Dashboard or grant them). Top Growers verified
-  2026-11-27 (an entry written to and read back from its OrderedDataStore after the 60 s refresh);
-  Fastest Racers uses the same code path but no race was run on the published place.
+- **Store items created 2026-11-27** on the Creator Dashboard, all on sale, managed pricing off, IDs in
+  `MonetizationConfig.luau`: game passes Double Income `2100342944` (R$ 199) and Extra Pedestal Row
+  `2099137047` (R$ 149); developer products Personal Restock `3736818439` (R$ 25) and Instant Shield
+  `3736818674` (R$ 15). Verified with the Open Cloud list endpoints and `MarketplaceService:GetProductInfo`
+  in a playtest; the Store panel lists all four. They use Roblox's default icon; original icons are in
+  `assets/store/` (upload on each item's dashboard page, or approve that folder for MCP uploads).
+  No test purchase was made, so the purchase and grant path is untested with real Robux.
+- **Server size set to 8** (was Roblox's default 50; the game builds at most 16 islands). Place version 3
+  published with the store IDs.
+- Top Growers verified 2026-11-27 (an entry written to and read back from its OrderedDataStore after the
+  60 s refresh); Fastest Racers uses the same code path but no race was run on the published place.
   Don't run `LoadTest`/multiplayer tests on the published place: simulated players would write junk
   profiles to the live DataStores.
+- The Creator Dashboard can be driven without screen access: open the page in Safari with `open <url>`,
+  read and press its controls through System Events accessibility (web pages expose named fields and
+  buttons, unlike Studio's plugin windows). Pages used: `.../experiences/<universe>/passes/create`,
+  `.../passes/<id>/sales`, `.../developer-products/create`, `.../places/<place>/access`.
 - How the settings were reached without screen access: `osascript` (System Events) for menus, a
   CoreGraphics click helper for positions, and read-back checks after every Save. Experience Settings
   layout in this Studio build (offsets from the window's top-left; window 960x632): tabs at x=96,
@@ -43,7 +54,7 @@
 3. **Experience questionnaire / maturity:** fill in on the Creator Dashboard (no violence, no chat changes;
    has trading and stealing of virtual items between players).
 4. **Icon + thumbnails:** upload on the Creator Dashboard (screenshots can be taken in Studio).
-5. **Server size:** Places → Server Fill → max players (8 recommended; up to 16 supported).
+5. (done, set to 8) **Server size:** Places → Server Fill → max players (8 recommended; up to 16 supported).
 
 ## After publishing (can be done for you through Open Cloud once you approve)
 - Create the 2 game passes (Double Income, Extra Pedestal Row) and 2 developer products (Personal Restock,
