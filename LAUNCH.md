@@ -29,9 +29,12 @@
   `MonetizationConfig.luau`: game passes Double Income `2100342944` (R$ 199) and Extra Pedestal Row
   `2099137047` (R$ 149); developer products Personal Restock `3736818439` (R$ 25) and Instant Shield
   `3736818674` (R$ 15). Verified with the Open Cloud list endpoints and `MarketplaceService:GetProductInfo`
-  in a playtest; the Store panel lists all four. They use Roblox's default icon; original icons are in
-  `assets/store/` (upload on each item's dashboard page, or approve that folder for MCP uploads).
-  No test purchase was made, so the purchase and grant path is untested with real Robux.
+  in a playtest; the Store panel lists all four. Each has its own icon from `assets/store/`
+  (uploaded on the item's dashboard page; shown to others once Roblox's image moderation passes).
+  No test purchase was made (the click on a purchase button is blocked for the agent), so the purchase
+  and grant path is still untested: buy Instant Shield once in a Studio playtest, where it is free.
+- **VR switched off** on the dashboard's Advanced settings page (desktop, mobile and tablet on; console
+  off). Age and audience settings were not touched.
 - **Server size set to 8** (was Roblox's default 50; the game builds at most 16 islands). Place version 3
   published with the store IDs.
 - Top Growers verified 2026-11-27 (an entry written to and read back from its OrderedDataStore after the
