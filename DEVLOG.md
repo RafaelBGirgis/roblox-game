@@ -3,6 +3,23 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — UI rework ("storybook" theme)
+- **Theme** (`src/client/UI.luau`): cream cards with dark ink text and outlines instead of dark navy
+  panels. New tokens: `Ink`, `Line`, `Heading` (section titles on cream), `OnColor` (text on coloured
+  buttons), `Purple`, `Pink`. `Theme.Text` is now dark - use `OnColor` on coloured backgrounds.
+- **Buttons**: chunky blocks with a darker bottom lip (a `UIGradient`, so it follows colour changes),
+  outlined white text, and a press bounce. New `UI.IconButton` (emoji + caption + optional badge).
+  Icons are emoji, so there are still no image assets.
+- **HUD**: coin card and status pill at the top; the menu is an icon dock at the bottom centre on
+  desktop/console and a 4-wide icon grid on touch (ends at y=128 on a Galaxy A16, was 186); Daily has a
+  red badge when something is claimable; the Bloom Shield button shows a charge bar; Home / Hub are icon
+  buttons. Toasts sit just above the dock.
+- **Panels**: coloured header band with an icon per panel, white row cards with glossy colour tiles, a
+  pop-in animation (skipped with Reduce Motion), and the dock outlines the open panel. On desktop the panel
+  stays between the coin card and the dock so coins are visible while shopping.
+- Checked: desktop and Galaxy A16 (0 off-screen or small-target issues), TradeTest 16/16, no client errors.
+- Gotcha: "✕" isn't in FredokaOne (renders blank) - plain "X" is used for close.
+
 ## 2026-11-26 — Visitor alerts, quests for new activities, review fixes
 - **Visitor alerts** (`VisitorService`): an owner who is away is told when someone lands on their island
   (60 s cooldown per visitor, only started by an alert that was actually sent). LikeTest 8/8.

@@ -110,7 +110,7 @@ local function showNext()
 		Text = tip.Title,
 		Size = UDim2.new(1, -24, 0, 32),
 		Position = UDim2.fromOffset(12, 8),
-		Color = Theme.Gold,
+		Color = Theme.Heading,
 		Align = Enum.TextXAlignment.Left,
 		Parent = card,
 	})

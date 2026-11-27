@@ -1,6 +1,7 @@
 --!strict
--- HudController: the always-on HUD. Coins + income at the top, weather/night status, a carry warning,
--- menu buttons down the left, Shield / Home / Hub down the right, and toast notifications.
+-- HudController: the always-on HUD. Coin card + status pill at the top, a carry warning, the menu as an
+-- icon dock (bottom centre on desktop/console, a compact grid in the top-left on touch), Daily / Bloom
+-- Shield / Home / Hub on the right, and toast notifications.
 -- Scales with the screen (UIScale) and keeps buttons large for touch. Gamepad: Y = shield, X = bag.
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
@@ -33,13 +34,17 @@ local incomeLabel: TextLabel
 local statusLabel: TextLabel
 local carryBanner: TextLabel
 local shieldButton: TextButton
+local shieldLabel: TextLabel
+local shieldFill: Frame
 local dailyButton: TextButton
+local dailyLabel: TextLabel
+local dailyBadge: Frame
 local toastHolder: Frame
 
 local TOAST_COLORS = {
-	Good = Color3.fromRGB(60, 150, 80),
-	Bad = Color3.fromRGB(170, 60, 60),
-	Info = Color3.fromRGB(50, 80, 130),
+	Good = Color3.fromRGB(70, 176, 88),
+	Bad = Color3.fromRGB(226, 84, 90),
+	Info = Color3.fromRGB(84, 122, 204),
 }
 
 function HudController.GetGui(_self: any): ScreenGui
@@ -81,6 +86,23 @@ function HudController.SetMenusVisible(_self: any, visible: boolean)
 	end
 end
 
+-- Outlines the dock button of the open panel in white (nil = none).
+function HudController.SetActiveMenu(_self: any, name: string?)
+	local screen = gui
+	local menu = screen and screen:FindFirstChild("Menu")
+	if menu == nil then
+		return
+	end
+	for _, button in menu:GetChildren() do
+		local stroke = button:FindFirstChildOfClass("UIStroke")
+		if button:IsA("GuiButton") and stroke then
+			local active = button.Name == name
+			stroke.Color = if active then Theme.OnColor else Theme.Ink
+			stroke.Thickness = if active then 4 else 2
+		end
+	end
+end
+
 function HudController.GetScale(_self: any): number
 	return if scale then scale.Scale else 1
 end
@@ -90,19 +112,24 @@ function HudController.Toast(_self: any, message: string, kind: string?)
 	local toast = UI.new("TextLabel", {
 		Name = "Toast",
 		BackgroundColor3 = color,
-		BackgroundTransparency = 0.1,
-		Size = UDim2.new(1, 0, 0, 48),
+		Size = UDim2.new(1, 0, 0, 46),
 		Text = message,
-		TextColor3 = Theme.Text,
+		TextColor3 = Theme.OnColor,
 		Font = Theme.Font,
 		TextScaled = true,
 		LayoutOrder = math.floor(os.clock() * 100),
 		Parent = toastHolder,
 	}, {
-		UI.Corner(12),
-		UI.Stroke(Color3.new(0, 0, 0), 2),
-		UI.Padding(6),
-		UI.new("UITextSizeConstraint", { MaxTextSize = 26 }),
+		UI.Corner(23),
+		UI.Stroke(Theme.Ink, 2),
+		UI.TextStroke(1.4),
+		UI.new("UIPadding", {
+			PaddingTop = UDim.new(0, 7),
+			PaddingBottom = UDim.new(0, 7),
+			PaddingLeft = UDim.new(0, 18),
+			PaddingRight = UDim.new(0, 18),
+		}),
+		UI.new("UITextSizeConstraint", { MaxTextSize = 24 }),
 	})
 	local toasts = {}
 	for _, child in toastHolder:GetChildren() do
@@ -169,28 +196,94 @@ local function refreshTimers()
 
 	if state then
 		local anyClaim = state.DailyClaimable or (state :: any).QuestClaimable
+		dailyBadge.Visible = anyClaim == true
 		if anyClaim then
-			dailyButton.Text = if state.DailyClaimable then "Daily Reward!" else "Quest done!"
+			dailyLabel.Text = if state.DailyClaimable then "Daily Reward!" else "Quest done!"
 			-- Gentle pulse so it gets noticed.
 			dailyButton.BackgroundColor3 = Theme.Gold:Lerp(Color3.new(1, 1, 1), (math.sin(os.clock() * 4) + 1) * 0.15)
 		else
-			dailyButton.Text = "Daily"
-			dailyButton.BackgroundColor3 = Theme.Disabled
+			dailyLabel.Text = "Daily"
+			dailyButton.BackgroundColor3 = Theme.Purple
 		end
 		carryBanner.Visible = state.Carrying
+		local charge = math.clamp(state.ShieldCharge or 0, 0, 100)
 		if (state.JoinShieldUntil or 0) > now then
-			shieldButton.Text = `Free Shield {Format.Time(state.JoinShieldUntil - now)}`
+			shieldLabel.Text = `Free Shield {Format.Time(state.JoinShieldUntil - now)}`
 			shieldButton.BackgroundColor3 = Theme.Blue
+			shieldFill.Size = UDim2.fromScale(1, 1)
 		elseif state.ShieldActive then
-			shieldButton.Text = `Shield ON {state.ShieldCharge}%`
+			shieldLabel.Text = `Shield ON {charge}%`
 			shieldButton.BackgroundColor3 = Theme.Blue
+			shieldFill.Size = UDim2.fromScale(charge / 100, 1)
 		else
-			shieldButton.Text = `Bloom Shield {state.ShieldCharge}%`
-			shieldButton.BackgroundColor3 = if state.ShieldCharge >= GameConfig.ShieldMinChargeToRaise
+			shieldLabel.Text = `Bloom Shield {charge}%`
+			shieldButton.BackgroundColor3 = if charge >= GameConfig.ShieldMinChargeToRaise
 				then Theme.Good
 				else Theme.Disabled
+			shieldFill.Size = UDim2.fromScale(charge / 100, 1)
 		end
 	end
+end
+
+local MENU = {
+	{ "Bag", "🎒", Theme.Accent },
+	{ "Index", "📖", Theme.Good },
+	{ "Awards", "🏆", Color3.fromRGB(246, 160, 64) },
+	{ "Upgrades", "⚡", Theme.Blue },
+	{ "Rebirth", "🌟", Theme.Pink },
+	{ "Store", "🛒", Theme.Gold },
+	{ "Settings", "⚙", Color3.fromRGB(132, 140, 166) },
+}
+
+local function openPanel(name: string)
+	if PanelController:IsOpen() then
+		PanelController:Close()
+	end
+	PanelController:Open(name)
+end
+
+-- A wide button with an emoji on the left and a text label. Returns the button and its label.
+local function cardButton(
+	name: string,
+	icon: string,
+	color: Color3,
+	size: UDim2,
+	order: number,
+	parent: Instance,
+	onClick: () -> ()
+): (TextButton, TextLabel)
+	local button = UI.Button({
+		Name = name,
+		Text = "",
+		Size = size,
+		Color = color,
+		LayoutOrder = order,
+		OnClick = onClick,
+		Parent = parent,
+	})
+	UI.new("TextLabel", {
+		Name = "Icon",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(0.26, 1),
+		Text = icon,
+		TextColor3 = Theme.OnColor,
+		Font = Theme.Font,
+		TextScaled = true,
+		Parent = button,
+	})
+	local label = UI.new("TextLabel", {
+		Name = "Text",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(0.7, 1),
+		Position = UDim2.fromScale(0.3, 0),
+		Text = name,
+		TextColor3 = Theme.OnColor,
+		Font = Theme.Font,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		Parent = button,
+	}, { UI.TextStroke(1.5), UI.new("UITextSizeConstraint", { MaxTextSize = 24 }) }) :: TextLabel
+	return button, label
 end
 
 local function buildHud(self: any)
@@ -201,37 +294,48 @@ local function buildHud(self: any)
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	end
 
-	-- Coins pill
+	-- Coin card
 	local pill = UI.new("Frame", {
 		Name = "Coins",
 		BackgroundColor3 = Theme.Panel,
-		BackgroundTransparency = 0.1,
-		Size = UDim2.fromOffset(300, 66),
+		Size = UDim2.fromOffset(280, 64),
 		Position = UDim2.new(0.5, 0, 0, 8),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Parent = screen,
-	}, { UI.Corner(33), UI.Stroke(Color3.new(0, 0, 0), 3) })
-	UI.new("Frame", {
+	}, { UI.Corner(32), UI.Stroke(Theme.Ink, 3) })
+	local coin = UI.new("Frame", {
 		Name = "CoinIcon",
 		BackgroundColor3 = Theme.Gold,
 		Size = UDim2.fromOffset(46, 46),
-		Position = UDim2.new(0, 10, 0.5, 0),
+		Position = UDim2.new(0, 9, 0.5, 0),
 		AnchorPoint = Vector2.new(0, 0.5),
 		Parent = pill,
-	}, { UI.Corner(23), UI.Stroke(Color3.fromRGB(180, 130, 20), 3) })
+	}, { UI.Corner(23), UI.Stroke(Color3.fromRGB(176, 112, 10), 3) })
+	UI.new("TextLabel", {
+		Name = "Star",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(0.7, 0.7),
+		Position = UDim2.fromScale(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Text = "★",
+		TextColor3 = Color3.fromRGB(255, 240, 170),
+		Font = Theme.Font,
+		TextScaled = true,
+		Parent = coin,
+	})
 	coinsLabel = UI.Label({
 		Text = "0",
-		Size = UDim2.new(1, -70, 0, 38),
+		Size = UDim2.new(1, -76, 0, 36),
 		Position = UDim2.fromOffset(64, 4),
-		Color = Theme.Gold,
+		Color = Theme.Ink,
 		Align = Enum.TextXAlignment.Left,
 		Parent = pill,
 	})
 	incomeLabel = UI.Label({
 		Text = "+0/s",
-		Size = UDim2.new(1, -70, 0, 20),
-		Position = UDim2.fromOffset(64, 42),
-		Color = Theme.SubText,
+		Size = UDim2.new(1, -76, 0, 20),
+		Position = UDim2.fromOffset(64, 40),
+		Color = Color3.fromRGB(46, 150, 70),
 		Font = Theme.BodyFont,
 		Align = Enum.TextXAlignment.Left,
 		Parent = pill,
@@ -239,85 +343,91 @@ local function buildHud(self: any)
 
 	statusLabel = UI.new("TextLabel", {
 		Name = "Status",
-		BackgroundColor3 = Color3.fromRGB(40, 60, 110),
-		BackgroundTransparency = 0.2,
-		Size = if UI.Touch then UDim2.fromOffset(330, 34) else UDim2.fromOffset(420, 34),
-		Position = UDim2.new(0.5, 0, 0, 80),
+		BackgroundColor3 = Color3.fromRGB(74, 88, 160),
+		Size = if UI.Touch then UDim2.fromOffset(330, 32) else UDim2.fromOffset(400, 32),
+		Position = UDim2.new(0.5, 0, 0, 78),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "",
-		TextColor3 = Theme.Text,
+		TextColor3 = Theme.OnColor,
 		Font = Theme.Font,
 		TextScaled = true,
 		Visible = false,
 		Parent = screen,
-	}, { UI.Corner(17), UI.Padding(4) })
+	}, { UI.Corner(16), UI.Stroke(Theme.Ink, 2), UI.Padding(5) })
 
 	carryBanner = UI.new("TextLabel", {
 		Name = "Carrying",
 		BackgroundColor3 = Theme.Bad,
 		Size = if UI.Touch then UDim2.fromOffset(420, 44) else UDim2.fromOffset(520, 44),
-		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 244 else 120),
+		Position = UDim2.new(0.5, 0, 0, if UI.Touch then 244 else 118),
 		AnchorPoint = Vector2.new(0.5, 0),
 		Text = "Carrying a Sprout! Get back to your island - don't get tagged!",
-		TextColor3 = Theme.Text,
+		TextColor3 = Theme.OnColor,
 		Font = Theme.Font,
 		TextScaled = true,
 		Visible = false,
 		Parent = screen,
-	}, { UI.Corner(14), UI.Padding(6), UI.Stroke(Color3.new(0, 0, 0), 2) })
+	}, { UI.Corner(22), UI.Padding(7), UI.Stroke(Theme.Ink, 2), UI.TextStroke(1.4) })
 
-	-- Left menu
-	-- Desktop: a column in the bottom-left (chat covers the top-left).
-	-- Touch: a 3x2 grid in the top-left, clear of the thumbstick (bottom-left) and jump button (bottom-right).
-	local left = UI.new("Frame", {
-		Name = "Menu",
-		BackgroundTransparency = 1,
-		Size = if UI.Touch then UDim2.fromOffset(328, 256) else UDim2.fromOffset(96, 420),
-		Position = if UI.Touch then UDim2.fromOffset(10, 44) else UDim2.new(EDGE, 10, 1 - EDGE, -16),
-		AnchorPoint = if UI.Touch then Vector2.zero else Vector2.new(0, 1),
-		Parent = screen,
-	}, {
-		if UI.Touch
-			then UI.new("UIGridLayout", {
-				CellSize = UDim2.fromOffset(104, 80),
-				CellPadding = UDim2.fromOffset(8, 8),
+	-- Menu
+	-- Desktop / console: an icon dock along the bottom centre.
+	-- Touch: a 4-wide icon grid in the top-left, clear of the thumbstick and jump button.
+	local menu: Frame
+	if UI.Touch then
+		menu = UI.new("Frame", {
+			Name = "Menu",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(330, 162),
+			Position = UDim2.fromOffset(10, 44),
+			Parent = screen,
+		}, {
+			UI.new("UIGridLayout", {
+				CellSize = UDim2.fromOffset(78, 78),
+				CellPadding = UDim2.fromOffset(6, 6),
 				SortOrder = Enum.SortOrder.LayoutOrder,
-			})
-			else UI.new("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
-	for i, entry in
-		{
-			{ "Bag", "Bag", Theme.Accent },
-			{ "Index", "Index", Color3.fromRGB(120, 190, 120) },
-			{ "Awards", "Awards", Color3.fromRGB(240, 170, 80) },
-			{ "Upgrades", "Upgrades", Theme.Blue },
-			{ "Rebirth", "Rebirth", Color3.fromRGB(220, 100, 190) },
-			{ "Store", "Store", Theme.Gold },
-			{ "Settings", "Settings", Theme.Disabled },
-		}
-	do
-		UI.Button({
+			}),
+		})
+	else
+		menu = UI.new("Frame", {
+			Name = "Menu",
+			BackgroundColor3 = Theme.Panel,
+			Size = UDim2.fromOffset(#MENU * 70 + (#MENU - 1) * 8 + 24, 96),
+			Position = UDim2.new(0.5, 0, 1 - EDGE, -10),
+			AnchorPoint = Vector2.new(0.5, 1),
+			Parent = screen,
+		}, {
+			UI.Corner(24),
+			UI.Stroke(Theme.Ink, 3),
+			UI.new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+	end
+	for i, entry in MENU do
+		UI.IconButton({
 			Name = entry[1],
-			Text = entry[1],
-			Size = UDim2.fromOffset(96, 55),
+			Icon = entry[2],
+			Label = entry[1],
+			Size = UDim2.fromOffset(70, 74),
 			Color = entry[3],
 			LayoutOrder = i,
 			OnClick = function()
-				if PanelController:IsOpen() then
-					PanelController:Close()
-				end
-				PanelController:Open(entry[2])
+				openPanel(entry[1])
 			end,
-			Parent = left,
+			Parent = menu,
 		})
 	end
 
-	-- Right actions
+	-- Right actions: Daily, Bloom Shield, then Home / Hub.
 	local right = UI.new("Frame", {
 		Name = "Actions",
 		BackgroundTransparency = 1,
-		Size = if UI.Touch then UDim2.fromOffset(288, 168) else UDim2.fromOffset(150, 370),
-		Position = if UI.Touch then UDim2.new(1, -10, 0, 44) else UDim2.new(1 - EDGE, -10, 0.45, 0),
+		Size = if UI.Touch then UDim2.fromOffset(288, 168) else UDim2.fromOffset(176, 250),
+		Position = if UI.Touch then UDim2.new(1, -10, 0, 44) else UDim2.new(1 - EDGE, -12, 0.5, 0),
 		AnchorPoint = if UI.Touch then Vector2.new(1, 0) else Vector2.new(1, 0.5),
 		Parent = screen,
 	}, {
@@ -329,59 +439,78 @@ local function buildHud(self: any)
 			})
 			else UI.new("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
-	dailyButton = UI.Button({
-		Name = "Daily",
-		Text = "Daily",
-		Size = UDim2.fromOffset(150, 70),
-		Color = Theme.Disabled,
-		LayoutOrder = 0,
-		OnClick = function()
-			if PanelController:IsOpen() then
-				PanelController:Close()
-			end
-			PanelController:Open("Daily")
-		end,
-		Parent = right,
-	})
-	shieldButton = UI.Button({
-		Name = "Shield",
-		Text = "Bloom Shield",
-		Size = UDim2.fromOffset(150, 84),
-		Color = Theme.Good,
-		LayoutOrder = 1,
-		OnClick = function()
-			Remotes.FireServer("ActivateShield")
-		end,
-		Parent = right,
-	})
-	UI.Button({
-		Name = "Home",
-		Text = "Home",
-		Size = UDim2.fromOffset(150, 74),
-		Color = Theme.Accent,
-		LayoutOrder = 2,
-		OnClick = function()
-			Remotes.FireServer("Teleport", "Home")
-		end,
-		Parent = right,
-	})
-	UI.Button({
-		Name = "Hub",
-		Text = "Hub",
-		Size = UDim2.fromOffset(150, 74),
-		Color = Theme.Accent,
-		LayoutOrder = 3,
-		OnClick = function()
-			Remotes.FireServer("Teleport", "Hub")
-		end,
-		Parent = right,
-	})
+	dailyButton, dailyLabel = cardButton("Daily", "🎁", Theme.Purple, UDim2.fromOffset(176, 66), 0, right, function()
+		openPanel("Daily")
+	end)
+	dailyBadge = UI.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = Theme.Bad,
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.new(1, 4, 0, -8),
+		AnchorPoint = Vector2.new(1, 0),
+		Visible = false,
+		ZIndex = 2,
+		Parent = dailyButton,
+	}, { UI.Corner(9), UI.Stroke(Theme.OnColor, 2) })
+
+	shieldButton, shieldLabel = cardButton("Shield", "🛡", Theme.Good, UDim2.fromOffset(176, 82), 1, right, function()
+		Remotes.FireServer("ActivateShield")
+	end)
+	-- Charge bar under the shield text.
+	shieldLabel.Size = UDim2.fromScale(0.7, 0.66)
+	local bar = UI.new("Frame", {
+		Name = "Charge",
+		BackgroundColor3 = Theme.Ink,
+		BackgroundTransparency = 0.45,
+		Size = UDim2.fromScale(0.68, 0.2),
+		Position = UDim2.fromScale(0.3, 0.76),
+		Parent = shieldButton,
+	}, { UI.Corner(6) })
+	shieldFill = UI.new("Frame", {
+		Name = "Fill",
+		BackgroundColor3 = Theme.OnColor,
+		Size = UDim2.fromScale(0, 1),
+		Parent = bar,
+	}, { UI.Corner(6) })
+
+	-- Home and Hub share a row on desktop; on touch they are two cells of the grid.
+	local travel: Instance = right
+	if not UI.Touch then
+		travel = UI.new("Frame", {
+			Name = "Travel",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(176, 78),
+			LayoutOrder = 2,
+			Parent = right,
+		}, {
+			UI.new("UIListLayout", {
+				FillDirection = Enum.FillDirection.Horizontal,
+				Padding = UDim.new(0, 10),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+		})
+	end
+	for i, entry in { { "Home", "🏠" }, { "Hub", "🧭" } } do
+		UI.IconButton({
+			Name = entry[1],
+			Icon = entry[2],
+			Label = entry[1],
+			Size = UDim2.fromOffset(83, 78),
+			Color = Theme.Accent,
+			LayoutOrder = 1 + i,
+			OnClick = function()
+				Remotes.FireServer("Teleport", entry[1])
+			end,
+			Parent = travel,
+		})
+	end
 
 	toastHolder = UI.new("Frame", {
 		Name = "Toasts",
 		BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(560, 230),
-		Position = UDim2.new(0.5, 0, 1, -120),
+		Size = UDim2.fromOffset(540, 220),
+		-- Desktop: just above the dock.
+		Position = UDim2.new(0.5, 0, 1 - EDGE, if UI.Touch then -110 else -116),
 		AnchorPoint = Vector2.new(0.5, 1),
 		Parent = screen,
 	}, {

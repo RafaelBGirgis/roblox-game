@@ -59,7 +59,7 @@ local function sectionLabel(ctx: any, text: string, order: number)
 	UI.Label({
 		Text = text,
 		Size = UDim2.new(1, 0, 0, 30),
-		Color = Theme.Gold,
+		Color = Theme.Heading,
 		Align = Enum.TextXAlignment.Left,
 		LayoutOrder = order,
 		Parent = ctx.List,

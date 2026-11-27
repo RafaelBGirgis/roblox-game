@@ -3,6 +3,7 @@
 -- Plant/Place pickers). One panel is open at a time; it rebuilds whenever state changes while open.
 -- Opened by the server (OpenPanel / OpenPicker remotes) or by HUD buttons.
 local ContextActionService = game:GetService("ContextActionService")
+local TweenService = game:GetService("TweenService")
 local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -54,6 +55,10 @@ local titleLabel: TextLabel
 local headerLabel: TextLabel
 local list: ScrollingFrame
 local footer: Frame
+local band: Frame
+local bandSquare: Frame
+local iconLabel: TextLabel
+local openScale: UIScale
 local openName: string? = nil
 local openContext: number = 0
 local confirmRebirth = false
@@ -61,14 +66,42 @@ local panels: { [string]: PanelDef } = {}
 local FOOTER_HEIGHT = if UI.Touch then 78 else 60
 
 -- Panel size in pre-UIScale units: as big as the design size, but never taller/wider than the screen.
+-- Header band icon and colour for each panel.
+local PANEL_STYLE: { [string]: { Icon: string, Color: Color3 } } = {
+	Shop = { Icon = "🌻", Color = Theme.Good },
+	Sell = { Icon = "💰", Color = Theme.Gold },
+	Bag = { Icon = "🎒", Color = Theme.Accent },
+	Plant = { Icon = "🌻", Color = Theme.Good },
+	Place = { Icon = "🌼", Color = Theme.Accent },
+	Upgrades = { Icon = "⚡", Color = Theme.Blue },
+	Daily = { Icon = "🎁", Color = Theme.Purple },
+	Index = { Icon = "📖", Color = Theme.Good },
+	Awards = { Icon = "🏆", Color = Color3.fromRGB(246, 160, 64) },
+	Rebirth = { Icon = "🌟", Color = Theme.Pink },
+	Store = { Icon = "🛒", Color = Theme.Gold },
+	Settings = { Icon = "⚙", Color = Color3.fromRGB(132, 140, 166) },
+	Trade = { Icon = "🤝", Color = Theme.Blue },
+}
+local DEFAULT_STYLE = { Icon = "✨", Color = Theme.Accent }
+local BAND_HEIGHT = 62
+
+-- Height the desktop icon dock takes at the bottom of the screen (the panel stays above it).
+local DOCK_SPACE = 112
+-- Height of the coin card at the top of the screen.
+local TOP_SPACE = 82
+
 local function fitToScreen()
 	local gui = HudController:GetGui()
 	local scaleValue = HudController:GetScale()
 	local available = gui.AbsoluteSize / scaleValue
+	-- Desktop keeps the coin card (top) and the dock (bottom) visible around the panel.
+	local dock = if UI.Touch then 0 else DOCK_SPACE
+	local top = if UI.Touch then 0 else TOP_SPACE
 	root.Size = UDim2.fromOffset(
 		math.min(if UI.Touch then 640 else 600, available.X * 0.96),
-		math.min(if UI.Touch then 560 else 520, available.Y * 0.95)
+		math.min(if UI.Touch then 560 else 540, (available.Y - dock - top) * (if UI.Touch then 0.95 else 1))
 	)
+	root.Position = UDim2.new(0.5, 0, 0.5, (top - dock) / 2)
 end
 
 -- Helpers ---------------------------------------------------------------------------------------
@@ -355,7 +388,7 @@ panels.Upgrades = {
 		UI.Label({
 			Text = "Island themes",
 			Size = UDim2.new(1, 0, 0, 30),
-			Color = Theme.Gold,
+			Color = Theme.Heading,
 			Align = Enum.TextXAlignment.Left,
 			LayoutOrder = 50,
 			Parent = ctx.List,
@@ -386,7 +419,7 @@ panels.Upgrades = {
 		UI.Label({
 			Text = "Gliders",
 			Size = UDim2.new(1, 0, 0, 30),
-			Color = Theme.Gold,
+			Color = Theme.Heading,
 			Align = Enum.TextXAlignment.Left,
 			LayoutOrder = 80,
 			Parent = ctx.List,
@@ -448,7 +481,7 @@ panels.Daily = {
 			UI.Label({
 				Text = text,
 				Size = UDim2.new(1, 0, 0, 30),
-				Color = Theme.Gold,
+				Color = Theme.Heading,
 				Align = Enum.TextXAlignment.Left,
 				LayoutOrder = order,
 				Parent = ctx.List,
@@ -627,7 +660,7 @@ panels.Rebirth = {
 		UI.Label({
 			Text = `Perks - {tokens} Star Token(s) to spend (1 per rebirth, perks are permanent)`,
 			Size = UDim2.new(1, 0, 0, 30),
-			Color = Theme.Gold,
+			Color = Theme.Heading,
 			Align = Enum.TextXAlignment.Left,
 			LayoutOrder = 10,
 			Parent = ctx.List,
@@ -874,6 +907,7 @@ function PanelController.Close(_self: any)
 	end
 	confirmRebirth = false
 	root.Visible = false
+	HudController:SetActiveMenu(nil)
 	clear()
 	ContextActionService:UnbindAction("SkyOrchardClosePanel")
 	if GuiService.SelectedObject and GuiService.SelectedObject:IsDescendantOf(root) then
@@ -892,6 +926,10 @@ function PanelController.Refresh(_self: any)
 	clear()
 	headerLabel.Text = ""
 	titleLabel.Text = def.Title
+	local style = PANEL_STYLE[name] or DEFAULT_STYLE
+	iconLabel.Text = style.Icon
+	band.BackgroundColor3 = style.Color
+	bandSquare.BackgroundColor3 = style.Color
 	def.Build({
 		List = list,
 		Footer = footer,
@@ -902,7 +940,10 @@ function PanelController.Refresh(_self: any)
 		end,
 	})
 	footer.Visible = #footer:GetChildren() > 0
-	list.Size = if footer.Visible then UDim2.new(1, -24, 1, -(110 + FOOTER_HEIGHT)) else UDim2.new(1, -24, 1, -104)
+	local listTop = BAND_HEIGHT + 38
+	list.Size = if footer.Visible
+		then UDim2.new(1, -24, 1, -(listTop + 20 + FOOTER_HEIGHT))
+		else UDim2.new(1, -24, 1, -(listTop + 12))
 	list.CanvasPosition = scroll
 	if
 		UserInputService.GamepadEnabled
@@ -925,10 +966,21 @@ function PanelController.Open(self: any, name: string, context: number?)
 		confirmRebirth = false
 		list.CanvasPosition = Vector2.zero
 	end
+	local wasOpen = openName ~= nil
 	openName = name
 	openContext = context or 0
 	fitToScreen()
 	root.Visible = true
+	HudController:SetActiveMenu(name)
+	local state = StateController.State
+	if not wasOpen and not (state and state.Settings.ReduceMotion) then
+		openScale.Scale = 0.9
+		TweenService:Create(openScale, TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+			Scale = 1,
+		}):Play()
+	else
+		openScale.Scale = 1
+	end
 	if UI.Touch then
 		HudController:SetMenusVisible(false)
 	end
@@ -954,36 +1006,77 @@ function PanelController.Init(self: any, controllers: any)
 		Name = "Panel",
 		BackgroundColor3 = Theme.Panel,
 		Size = UDim2.fromOffset(600, 520),
-		Position = UDim2.fromScale(0.5, 0.52),
+		Position = UDim2.fromScale(0.5, 0.5),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Visible = false,
 		ZIndex = 5,
 		Parent = gui,
-	}, { UI.Corner(18), UI.Stroke(Color3.new(0, 0, 0), 3) })
+	}, { UI.Corner(22), UI.Stroke(Theme.Ink, 3) })
+	openScale = UI.new("UIScale", { Name = "OpenScale", Parent = root })
 
-	titleLabel = UI.Label({
-		Name = "Title",
-		Text = "",
-		Size = UDim2.new(1, -140, 0, 46),
-		Position = UDim2.fromOffset(20, 12),
-		Align = Enum.TextXAlignment.Left,
+	-- Coloured header band (rounded on top, squared off below by a filler strip).
+	band = UI.new("Frame", {
+		Name = "Band",
+		BackgroundColor3 = Theme.Accent,
+		Size = UDim2.new(1, 0, 0, BAND_HEIGHT),
+		Parent = root,
+	}, { UI.Corner(22) })
+	bandSquare = UI.new("Frame", {
+		Name = "BandSquare",
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 24),
+		Position = UDim2.fromOffset(0, BAND_HEIGHT - 24),
 		Parent = root,
 	})
+	UI.new("Frame", {
+		Name = "BandLine",
+		BackgroundColor3 = Theme.Ink,
+		BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 3),
+		Position = UDim2.fromOffset(0, BAND_HEIGHT),
+		Parent = root,
+	})
+	iconLabel = UI.new("TextLabel", {
+		Name = "Icon",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(44, 44),
+		Position = UDim2.fromOffset(16, 9),
+		Text = "",
+		TextColor3 = Theme.OnColor,
+		Font = Theme.Font,
+		TextScaled = true,
+		ZIndex = 2,
+		Parent = root,
+	})
+	titleLabel = UI.new("TextLabel", {
+		Name = "Title",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(1, -160, 0, 42),
+		Position = UDim2.fromOffset(68, 10),
+		Text = "",
+		TextColor3 = Theme.OnColor,
+		Font = Theme.Font,
+		TextScaled = true,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 2,
+		Parent = root,
+	}, { UI.TextStroke(2), UI.new("UITextSizeConstraint", { MaxTextSize = 36 }) })
 	headerLabel = UI.Label({
 		Name = "Header",
 		Text = "",
-		Size = UDim2.new(1, -40, 0, 26),
-		Position = UDim2.fromOffset(20, 60),
+		Size = UDim2.new(1, -40, 0, 24),
+		Position = UDim2.fromOffset(20, BAND_HEIGHT + 9),
 		Color = Theme.SubText,
 		Font = Theme.BodyFont,
 		Align = Enum.TextXAlignment.Left,
 		Parent = root,
 	})
-	UI.Button({
+	local close = UI.Button({
 		Name = "Close",
 		Text = "X",
-		Size = if UI.Touch then UDim2.fromOffset(72, 72) else UDim2.fromOffset(54, 54),
-		Position = UDim2.new(1, -12, 0, 10),
+		Size = if UI.Touch then UDim2.fromOffset(64, 56) else UDim2.fromOffset(50, 46),
+		Position = UDim2.new(1, -10, 0, if UI.Touch then 3 else 8),
 		AnchorPoint = Vector2.new(1, 0),
 		Color = Theme.Bad,
 		OnClick = function()
@@ -991,20 +1084,28 @@ function PanelController.Init(self: any, controllers: any)
 		end,
 		Parent = root,
 	})
+	close.ZIndex = 3
 	list = UI.new("ScrollingFrame", {
 		Name = "List",
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		Size = UDim2.new(1, -24, 1, -170),
-		Position = UDim2.fromOffset(12, 92),
+		Size = UDim2.new(1, -24, 1, -180),
+		Position = UDim2.fromOffset(12, BAND_HEIGHT + 38),
 		CanvasSize = UDim2.new(),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 		ScrollBarThickness = 8,
+		ScrollBarImageColor3 = Theme.Ink,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		Parent = root,
 	}, {
 		UI.new("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
-		UI.new("UIPadding", { PaddingRight = UDim.new(0, 10) }),
+		-- Room for the row cards' outlines, which draw outside their frames.
+		UI.new("UIPadding", {
+			PaddingRight = UDim.new(0, 12),
+			PaddingLeft = UDim.new(0, 2),
+			PaddingTop = UDim.new(0, 2),
+			PaddingBottom = UDim.new(0, 2),
+		}),
 	})
 	footer = UI.new("Frame", {
 		Name = "Footer",
