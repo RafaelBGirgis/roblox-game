@@ -62,20 +62,27 @@
 - **Genre** Simulation / Tycoon.
 - The icon cleared moderation and is live (checked 2026-11-27).
 
+## Content rating (2026-11-27)
+- Questionnaire submitted on the owner's instruction, answered from the game's actual content.
+  Result: **Roblox content maturity rating: Mild**, descriptor **Violence (Repeated/Mild)**; IARC
+  regional ratings pending on Roblox's side.
+- Answers given. Violence: yes, against human-like characters (the Gust knockback; void falls as a
+  hazard), fantastical world, animated style, unrealistic reactions, shown, often and far away, no blood,
+  not a real-war setting, no bystanders hurt, nothing frightening. Fear: no. Swear words: no. Crude
+  humour: no. Digital purchases: yes; paid random items: no; trading of paid items: no. Community
+  Standards confirmation: yes. Roblox questions (social hangout, free-form creation, sensitive issues,
+  cross-experience content, AI interaction, media sharing, autoplay video): all no.
+  Edit and resubmit on the Content rating page if any answer should differ.
+
 ## Left for the owner
-- **Content ratings questionnaire** (Creator Dashboard -> Sky Orchard -> Content rating -> Start
-  questionnaire). It is a declaration to Roblox and IARC in the owner's name, so it was not filled in.
-  Facts about the game to answer from: no blood, gore or realistic violence (the Gust is a knockback
-  with no damage or health); no romance, crude humour, strong language, alcohol, drugs or gambling;
-  no fear or horror content; players can take each other's virtual Sprouts and trade them, with no
-  real-money trading; in-experience purchases exist (2 game passes, 2 developer products, no random
-  paid items); voice chat is off and text chat is Roblox's default; no social-media links.
-- **Going public**: the experience is Private. Switching it to Public is the owner's call, after the
-  questionnaire.
-- **One test purchase** in a Studio playtest (free there) to see Roblox's own purchase prompt. The code
-  behind it is tested: `tests/ReceiptTest.server.luau` feeds simulated receipts to
-  `MonetizationService:ProcessReceipt` and passed 9/9 on the published place (both products granted, a
-  repeated receipt not granted twice, unknown product and absent player refused, both passes recognised).
+- **Going public**: Creator Dashboard -> Sky Orchard -> Manage audience -> Release publicly -> Continue.
+  Roblox then requires **facial age estimation of the account holder** (scan a QR code with a phone).
+  Only the owner can do that; after it, the same page finishes the release.
+- The same page lists optional steps for reaching players under 16 and more regions: verify identity
+  with a government ID, turn on 2-step verification, and a refundable 1,000 Robux Kids & Select fee.
+  None of these were done; no Robux was spent.
+- **Roblox's purchase prompt** has not been seen (purchase clicks are blocked for the agent); the code
+  behind it passes `tests/ReceiptTest.server.luau` 9/9.
 
 ## Needs you (one-time; step 1 is done, in Studio / Creator Dashboard)
 1. **Publish:** File → Publish to Roblox (start private). This creates the experience and its DataStores.
