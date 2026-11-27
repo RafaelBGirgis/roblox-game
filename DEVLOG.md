@@ -3,6 +3,18 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Decorating on touch
+- Checked build mode on a simulated Galaxy A16 (685x338). Two problems fixed: aiming with the screen
+  centre hid the ghost behind the player's own character, and the Gust button showed through the toolbar.
+- Touch now aims by tapping: a tap on the island moves the ghost there (it starts
+  `DecorConfig.TouchAheadStuds` ahead of the character); in Edit, tapping a piece picks it up. Place,
+  Remove and the other toolbar buttons are unchanged. `SetMenusVisible` also hides Gust.
+- Verified with simulated taps (a Studio-only test hook calling the tap handler): place, tap-to-pick-up,
+  move and put down. The Studio tools can't send real touch events, so `TouchTap` itself is unproven
+  until tried on a device.
+- Multiplayer tests blocked: a leftover local test-server window keeps `ExecuteMultiplayerTestAsync`
+  reporting "a previous one is still in progress". TradeTest and LikeTest still owed.
+
 ## 2026-11-26 — Bounties
 - **BountyService**: each delivered steal adds half the Sprout's sell value (min 100, max 50K) to the
   thief's bounty, shown as a red WANTED tag above them and in their own status line. It fades 10% a

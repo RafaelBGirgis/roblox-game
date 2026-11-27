@@ -104,7 +104,7 @@ function HudController.SetMenusVisible(_self: any, visible: boolean)
 	if screen == nil then
 		return
 	end
-	for _, name in { "Menu", "Actions" } do
+	for _, name in { "Menu", "Actions", "Gust" } do
 		local frame = screen:FindFirstChild(name)
 		if frame and frame:IsA("GuiObject") then
 			frame.Visible = visible

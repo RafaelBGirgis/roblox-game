@@ -68,7 +68,8 @@ local DecorConfig = {
 	}),
 	MaxPieces = 60,
 	RefundFraction = 0.5, -- coins back when a piece is removed
-	RotationStep = 15, -- degrees
+	RotationStep = 15,
+	TouchAheadStuds = 9, -- on touch, a new piece starts this far ahead of the character -- degrees
 	ScaleStep = 0.1,
 	MaxRadius = 34, -- pieces must sit this close to the island centre (the island's radius is 38)
 }

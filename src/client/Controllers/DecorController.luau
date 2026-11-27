@@ -43,6 +43,8 @@ local toolbar: Frame? = nil
 local hint: TextLabel? = nil
 local localX, localZ = 0, 0
 local valid = false
+-- Touch: the island-local spot the player last tapped (nil = just ahead of the character).
+local touchAim: Vector2? = nil
 
 local function myIsland(): Model?
 	local index = player:GetAttribute("PlotIndex")
@@ -89,14 +91,8 @@ local function ensureGhost()
 	ghostKey = key
 end
 
--- Where the pointer meets the island's ground plane, in island-local coordinates.
-local function pointerOnIsland(island: Model): (number?, number?)
-	local camera = workspace.CurrentCamera
-	if camera == nil then
-		return nil, nil
-	end
-	local screenPoint = if UI.Touch then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(screenPoint.X, screenPoint.Y)
+-- Where a camera ray meets the island's ground plane, in island-local coordinates.
+local function rayOnIsland(island: Model, ray: Ray): (number?, number?)
 	local center = island.WorldPivot
 	if ray.Direction.Y > -0.02 then
 		return nil, nil
@@ -107,6 +103,33 @@ local function pointerOnIsland(island: Model): (number?, number?)
 	end
 	local hitPoint = ray.Origin + ray.Direction * t
 	local offset = center:PointToObjectSpace(hitPoint)
+	return offset.X, offset.Z
+end
+
+-- Where the piece being placed should go: under the mouse, or on touch the tapped spot (until the
+-- first tap, a few studs ahead of the character so it is never hidden behind them).
+local function pointerOnIsland(island: Model): (number?, number?)
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return nil, nil
+	end
+	if not UI.Touch then
+		local screenPoint = UserInputService:GetMouseLocation()
+		return rayOnIsland(island, camera:ViewportPointToRay(screenPoint.X, screenPoint.Y))
+	end
+	if touchAim then
+		return touchAim.X, touchAim.Y
+	end
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	local look = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+	if look.Magnitude < 0.01 then
+		look = root.CFrame.LookVector
+	end
+	local offset = island.WorldPivot:PointToObjectSpace(root.Position + look.Unit * DecorConfig.TouchAheadStuds)
 	return offset.X, offset.Z
 end
 
@@ -143,7 +166,7 @@ local function refreshToolbar()
 					child.Visible = true
 				elseif child.Name == "Place" then
 					-- While choosing a piece to edit, this button picks one up (needed on touch).
-					child.Visible = true
+					child.Visible = not (editing and UI.Touch)
 					child.Text = if editing then "Pick up" else "Place"
 				elseif child.Name == "Remove" then
 					child.Visible = mode == "move"
@@ -157,17 +180,22 @@ local function refreshToolbar()
 	if mode == "place" and piece then
 		setHint(
 			`Placing {piece.Name} ({Format.Number(piece.Price)} coins each) - {if UI.Touch
-				then "aim with the screen centre, then tap Place"
+				then "tap where it should go, then tap Place"
 				else "click your island or press Place"}`
 		)
 	elseif mode == "move" and piece then
-		setHint(`Moving {piece.Name} - put it down anywhere free`)
+		setHint(
+			if UI.Touch
+				then `Moving {piece.Name} - tap where it should go, then tap Place`
+				else `Moving {piece.Name} - put it down anywhere free`
+		)
 	elseif mode == "edit" then
-		setHint(if UI.Touch then "Aim at a piece and tap Pick up" else "Click one of your pieces to pick it up")
+		setHint(if UI.Touch then "Tap one of your pieces to pick it up" else "Click one of your pieces to pick it up")
 	end
 end
 
 local function startPlacing(id: string)
+	touchAim = nil
 	pieceId = id
 	local piece = DecorConfig.ById[id]
 	mode = "place"
@@ -178,6 +206,7 @@ local function startPlacing(id: string)
 end
 
 local function startEditing()
+	touchAim = nil
 	mode = "edit"
 	editingId = nil
 	clearGhost()
@@ -185,14 +214,17 @@ local function startEditing()
 end
 
 -- The placed piece under the pointer (edit mode), if any.
-local function pieceUnderPointer(island: Model): Model?
+local function pieceUnderPointer(island: Model, tapRay: Ray?): Model?
 	local camera = workspace.CurrentCamera
 	local folder = island:FindFirstChild("Decor")
 	if camera == nil or folder == nil then
 		return nil
 	end
-	local screenPoint = if UI.Touch then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
-	local ray = camera:ViewportPointToRay(screenPoint.X, screenPoint.Y)
+	local ray = tapRay
+	if ray == nil then
+		local screenPoint = UserInputService:GetMouseLocation()
+		ray = camera:ViewportPointToRay(screenPoint.X, screenPoint.Y)
+	end
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { folder }
@@ -267,6 +299,30 @@ local function cancelMove()
 				descendant.LocalTransparencyModifier = 0
 			end
 		end
+	end
+end
+
+-- Touch: a tap on the world aims the piece there; in edit mode it picks up the tapped piece.
+local function onTap(screenPosition: Vector2)
+	local camera = workspace.CurrentCamera
+	local island = myIsland()
+	if camera == nil or island == nil or mode == nil then
+		return
+	end
+	local ray = camera:ScreenPointToRay(screenPosition.X, screenPosition.Y)
+	if mode == "edit" then
+		local model = pieceUnderPointer(island, ray)
+		if model then
+			-- The ghost starts where the piece already stands.
+			local offset = island.WorldPivot:PointToObjectSpace(model:GetPivot().Position)
+			pickUp(model)
+			touchAim = Vector2.new(offset.X, offset.Z)
+		end
+		return
+	end
+	local x, z = rayOnIsland(island, ray)
+	if x and z then
+		touchAim = Vector2.new(x, z)
 	end
 end
 
@@ -452,6 +508,13 @@ function DecorController.Start(_self: any)
 		elseif input.KeyCode == Enum.KeyCode.R then
 			rotation = (rotation + DecorConfig.RotationStep) % 360
 		end
+	end)
+
+	UserInputService.TouchTap:Connect(function(positions: { Vector2 }, processed: boolean)
+		if processed or mode == nil or positions[1] == nil then
+			return
+		end
+		onTap(positions[1])
 	end)
 
 	RunService.RenderStepped:Connect(step)
