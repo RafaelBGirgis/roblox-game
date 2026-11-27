@@ -135,7 +135,7 @@ local function refresh(board: Board)
 	end
 	for player, data in DataService:LoadedPlayers() do
 		local value = board.Value(data)
-		if value and board.Written[player.UserId] ~= value then
+		if value and typeof(player) == "Instance" and board.Written[player.UserId] ~= value then
 			local saved = pcall(function()
 				store:SetAsync(tostring(player.UserId), value)
 			end)

@@ -159,6 +159,10 @@ function Remotes.FireClient(name: string, player: Player, ...: any)
 	if not serverCanSend(definition) then
 		error(`Remotes: "{name}" is ToServer only`, 2)
 	end
+	-- Bots (server-side stand-ins, see BotService) have no client to send to.
+	if typeof(player) ~= "Instance" then
+		return
+	end
 	local remote = folder:WaitForChild(name) :: RemoteEvent
 	remote:FireClient(player, ...)
 end

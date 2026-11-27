@@ -23,7 +23,8 @@ function Format.Number(value: number): string
 		-- Small fractional values (e.g. +0.5/s income) and abbreviated values keep a decimal or two.
 		local decimals = if n >= 10 or tier == 1 then 1 else 2
 		local factor = 10 ^ decimals
-		text = string.format(`%.{decimals}f`, math.floor(n * factor) / factor)
+		-- The small nudge stops 1150 showing as "1.14K" (1.15 x 100 is 114.99999... in floating point).
+		text = string.format(`%.{decimals}f`, math.floor(n * factor + 1e-6) / factor)
 		text = (string.gsub(text, "0+$", ""))
 		text = (string.gsub(text, "%.$", ""))
 	end

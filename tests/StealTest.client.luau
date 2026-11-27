@@ -23,6 +23,15 @@ ReplicatedStorage:GetAttributeChangedSignal("StealTestCmd"):Connect(function()
 		warn("[StealTestClient] prompt not found")
 		return
 	end
+	-- A prompt can only be held while it is on screen, so look at the pedestal like a player would.
+	local camera = workspace.CurrentCamera
+	local lookRoot = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if camera and lookRoot and pedestal then
+		camera.CameraType = Enum.CameraType.Scriptable
+		local target = (pedestal :: BasePart).Position
+		local back = (lookRoot.Position - target).Unit
+		camera.CFrame = CFrame.lookAt(lookRoot.Position + back * 10 + Vector3.new(0, 6, 0), target)
+	end
 	task.wait(0.3)
 	local triggered = false
 	local connection = (prompt :: ProximityPrompt).Triggered:Connect(function()
@@ -42,6 +51,9 @@ ReplicatedStorage:GetAttributeChangedSignal("StealTestCmd"):Connect(function()
 	prompt:InputHoldEnd()
 	task.wait(0.2)
 	connection:Disconnect()
+	if camera then
+		camera.CameraType = Enum.CameraType.Custom
+	end
 	local diag = ReplicatedStorage:FindFirstChild("__StealTestDiag") :: RemoteEvent?
 	if diag then
 		diag:FireServer(`{before} triggeredLocally={triggered}`)

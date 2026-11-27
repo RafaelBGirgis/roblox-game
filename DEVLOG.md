@@ -3,6 +3,34 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Bots, independent review, unit tests, balance report
+- **Bots** (`BotService`, `src/server/Util/BotPlayer.luau`, `BotConfig`): computer-controlled gardeners
+  fill quiet servers. While at least one real player is online they top the server up to
+  `TargetPopulation` (4, at most 3 bots), keep 2 islands free for joiners, and leave as players arrive.
+  - A bot is a stand-in player object with an in-memory profile (`DataService:AddBot`, never saved) and a
+    real character built from parts (gardener with a straw hat, "Bot <name>" tag). It goes through the same
+    service calls as a player: `FarmService:Plant/Harvest`, `PedestalService:Place`,
+    `StealService:TryStart`.
+  - It farms, upgrades and sells; chases and tags a thief carrying its Sprout; and every few minutes
+    glides to another island to steal one, flying home slowly so the owner can tag it. Islands with fewer
+    than 2 placed Sprouts and shielded islands are never raided; one island is raided at most every 6 min.
+  - Guards for the stand-in: `Remotes.FireClient`, `FunnelService`, `StateService`, leaderboard store
+    writes and join shields skip non-Instance players. Bots show on a server's local boards only.
+  - Verified in Studio: 3 bots join a solo server and farm; stealing from a bot gets you tagged; a bot raid
+    shows the visitor alert, the steal alert and the tracker arrow; tagging it returns the Sprout; letting
+    it go delivers. StealTest 18/18, LikeTest 8/8, TradeTest 16/16 with bots in the server.
+- **Independent review** (agent): no duplication or coin exploits. Fixed: Soil upgrade sold past the cap
+  with Green Start; Green Start not unlocking its tile until a refresh; snares burnable on an empty
+  pedestal; Haggler x3 selling plain Sprouts above seed price (now +8%/level); root not zeroing
+  JumpPower; paid restock resetting the Merchant's Special limit.
+- **Unit tests** (agent): `python3 tests/unit/run.py` runs 93 tests of the pure shared logic (Economy,
+  Format, Validate, PerkConfig, config consistency) under the `luau` CLI against the real source files.
+  They found three floating-point floor bugs (sell price, grow seconds, number formatting) - fixed.
+- **Balance** (agent): `tests/balance_sim.py` now models mutations, events, daily sources, one-time
+  rewards, perks and grafting; findings and recommended tuning are in `tests/BALANCE.md` (not applied).
+- Test harness: a ProximityPrompt can only be held while it is on screen. The test clients now point
+  their camera at the prompt first; without that, the steal test failed whenever island order changed.
+
 ## 2026-11-26 — UI rework, part 3: previews, prompts, guide
 - **3D Sprout previews**: rows for seeds and Sprouts (shop, bag, sell, plant, place, Index, trade) show the
   real model in a `ViewportFrame` on a pale rarity tile (`UI.Row` `Sprout` prop, `UI.SproutPreview`).

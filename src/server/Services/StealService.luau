@@ -38,6 +38,7 @@ local FunnelService: any
 local IndexService: any
 local AchievementService: any
 local SnareService: any
+local BotService: any
 
 local carrying: { [Player]: Carry } = {}
 local cooldownUntil: { [Player]: number } = {}
@@ -213,6 +214,11 @@ end
 
 -- Public API ------------------------------------------------------------------------------------
 
+-- Bot action (BotService): the same checks as a player holding the Steal prompt.
+function StealService.TryStart(_self: any, thief: Player, plot: Plot, index: number)
+	tryStart(thief, plot, index)
+end
+
 function StealService.IsCarrying(_self: any, player: Player): boolean
 	return carrying[player] ~= nil
 end
@@ -241,6 +247,7 @@ function StealService.Init(self: any, services: any)
 	IndexService = services.IndexService
 	AchievementService = services.AchievementService
 	SnareService = services.SnareService
+	BotService = services.BotService
 
 	-- Return carried Sprouts before either side's final save.
 	DataService:OnRelease(function(player: Player)
@@ -298,7 +305,14 @@ function StealService.Start(_self: any)
 				continue
 			end
 			local tagged = false
-			for _, other in Players:GetPlayers() do
+			-- Bots can tag too (they guard their islands), and can be tagged while they carry.
+			local taggers: { any } = Players:GetPlayers()
+			if BotService then
+				for _, bot in BotService:GetBots() do
+					table.insert(taggers, bot)
+				end
+			end
+			for _, other in taggers do
 				if other ~= thief and carrying[other] == nil then
 					local otherRoot = PlotService:CharacterRoot(other)
 					if otherRoot and (otherRoot.Position - root.Position).Magnitude <= GameConfig.TagDistance then

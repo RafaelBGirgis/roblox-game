@@ -91,16 +91,26 @@ end
 function StateService.Init(_self: any, services: any)
 	DataService = services.DataService
 
+	-- Everything here feeds a client; bots (stand-in players, see BotService) have none.
 	DataService.ProfileLoaded:Connect(function(player: Player, data: Types.ProfileData)
+		if typeof(player) ~= "Instance" then
+			return
+		end
 		createLeaderstats(player, data)
 		player:SetAttribute("Coins", data.Coins)
 		dirty[player] = true
 	end)
 	DataService.CoinsChanged:Connect(function(player: Player, data: Types.ProfileData)
+		if typeof(player) ~= "Instance" then
+			return
+		end
 		player:SetAttribute("Coins", data.Coins)
 		setLeaderstat(player, "Coins", data.Coins)
 	end)
 	DataService.Dirty:Connect(function(player: Player)
+		if typeof(player) ~= "Instance" then
+			return
+		end
 		local data = DataService:GetData(player)
 		if data then
 			setLeaderstat(player, "Rebirths", data.Rebirths)

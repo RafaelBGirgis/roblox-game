@@ -417,6 +417,24 @@ end
 
 -- Public API ------------------------------------------------------------------------------------
 
+-- Bot actions (BotService): the same plant / harvest a player does at a tile they are standing next to.
+function FarmService.Plant(_self: any, player: Player, tileIndex: number, seedId: string)
+	plant(player, tileIndex, seedId, false)
+end
+
+function FarmService.Harvest(_self: any, player: Player, tileIndex: number): boolean
+	local data: Types.ProfileData? = DataService:GetData(player)
+	local plot = PlotService:GetPlot(player)
+	if data == nil or plot == nil then
+		return false
+	end
+	local record = data.Soil[tostring(tileIndex)]
+	if record == nil or progressOf(record, now()) < 1 then
+		return false
+	end
+	return harvest(player, plot, tileIndex, data, false) ~= nil
+end
+
 function FarmService.RefreshPlayer(_self: any, player: Player)
 	local plot = PlotService:GetPlot(player)
 	if plot then

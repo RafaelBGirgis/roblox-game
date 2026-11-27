@@ -26,6 +26,7 @@ type Profile = {
 	Key: string,
 	Data: ProfileData,
 	Released: boolean,
+	Bot: boolean?, -- a BotService stand-in: lives in memory only
 }
 
 local SESSION_ID = HttpService:GenerateGUID(false)
@@ -156,7 +157,7 @@ end
 local function saveProfile(player: Player, profile: Profile, release: boolean): boolean
 	profile.Data.LastOnline = os.time()
 	local activeStore = store
-	if activeStore == nil then
+	if activeStore == nil or profile.Bot then
 		return true
 	end
 	for attempt = 1, SAVE_ATTEMPTS do
@@ -278,6 +279,19 @@ end
 
 function DataService.OnRelease(_self: any, callback: (Player, ProfileData) -> ())
 	table.insert(releaseCallbacks, callback)
+end
+
+-- Bots (see BotService): gives a stand-in player a fresh in-memory profile and announces it like a
+-- loaded player, so it gets an island. Never written to a DataStore.
+function DataService.AddBot(_self: any, bot: any): ProfileData
+	local data = defaultData()
+	profiles[bot] = { Key = `Bot_{bot.UserId}`, Data = data, Released = false, Bot = true }
+	DataService.ProfileLoaded:Fire(bot, data)
+	return data
+end
+
+function DataService.RemoveBot(_self: any, bot: any)
+	releaseProfile(bot)
 end
 
 function DataService.MarkDirty(_self: any, player: Player)

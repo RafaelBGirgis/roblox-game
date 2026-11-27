@@ -31,13 +31,19 @@ end
 -- Sell value: a fraction of the seed's price, boosted only by mutations. The player's income multiplier
 -- (rebirths, Double Income pass) deliberately does NOT apply, otherwise buy-plant-sell becomes a
 -- risk-free coin loop. Plain seeds always sell below their price; mutated ones are worth cashing in.
+-- math.floor of a product like 580 x 0.8 x 1.16 can land a hair under the exact whole number
+-- (floating point) and lose a coin or a second; this nudge makes whole results round correctly.
+local EPSILON = 1e-6
+
 function Economy.SproutSellPrice(record: Types.SproutRecord, perks: { [string]: number }?): number
 	local seed = SeedConfig.ById[record.SeedId]
 	if seed == nil then
 		return 0
 	end
 	local haggle = 1 + PerkConfig.Value(perks, "Haggler")
-	return math.floor(seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation) * haggle)
+	return math.floor(
+		seed.Price * GameConfig.SellPriceFraction * Economy.MutationMultiplier(record.Mutation) * haggle + EPSILON
+	)
 end
 
 function Economy.RebirthMultiplier(rebirths: number): number
@@ -62,7 +68,7 @@ function Economy.GrowSeconds(seedId: string, growthLevel: number): number
 	if seed == nil then
 		return math.huge
 	end
-	return math.max(1, math.floor(seed.GrowSeconds * (1 - growthLevel * UpgradeConfig.GrowthPercentPerLevel)))
+	return math.max(1, math.floor(seed.GrowSeconds * (1 - growthLevel * UpgradeConfig.GrowthPercentPerLevel) + EPSILON))
 end
 
 function Economy.UnlockedSoil(upgrades: Types.Upgrades, perks: { [string]: number }?): number

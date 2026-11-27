@@ -11,6 +11,7 @@ local Remotes = require(Shared.Remotes)
 local VisitorService = {}
 
 local PlotService: any
+local BotService: any
 
 -- lastAlert[owner][visitor] = os.clock() of the last alert
 local lastAlert: { [Player]: { [Player]: number } } = {}
@@ -19,7 +20,13 @@ local onPlot: { [Player]: any } = {}
 
 local function check()
 	local now = os.clock()
-	for _, visitor in Players:GetPlayers() do
+	local visitors: { any } = Players:GetPlayers()
+	if BotService then
+		for _, bot in BotService:GetBots() do
+			table.insert(visitors, bot)
+		end
+	end
+	for _, visitor in visitors do
 		local root = PlotService:CharacterRoot(visitor)
 		local current = nil
 		if root then
@@ -56,6 +63,7 @@ end
 
 function VisitorService.Init(_self: any, services: any)
 	PlotService = services.PlotService
+	BotService = services.BotService
 end
 
 function VisitorService.Start(_self: any)

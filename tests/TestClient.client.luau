@@ -70,9 +70,22 @@ ReplicatedStorage:GetAttributeChangedSignal("TestCmd"):Connect(function()
 			inst = inst and inst:FindFirstChild(name)
 		end
 		if inst and inst:IsA("ProximityPrompt") then
+			-- A prompt can only be held while it is on screen, so look at it like a player would.
+			local camera = workspace.CurrentCamera
+			local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local parent = inst.Parent
+			if camera and root and parent and parent:IsA("BasePart") then
+				camera.CameraType = Enum.CameraType.Scriptable
+				local back = (root.Position - parent.Position).Unit
+				camera.CFrame = CFrame.lookAt(root.Position + back * 10 + Vector3.new(0, 6, 0), parent.Position)
+				task.wait(0.3)
+			end
 			inst:InputHoldBegin()
 			task.wait(inst.HoldDuration + 0.3)
 			inst:InputHoldEnd()
+			if camera then
+				camera.CameraType = Enum.CameraType.Custom
+			end
 		end
 	elseif command.Action == "HoldTradePrompt" then
 		local target = Players:GetPlayerByUserId(command.Target)

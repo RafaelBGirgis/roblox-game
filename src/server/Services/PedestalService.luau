@@ -217,6 +217,11 @@ end
 -- Public API ------------------------------------------------------------------------------------
 
 -- The player's income multiplier from rebirths and passes.
+-- Bot action (BotService): place a Sprout from the bag on a pedestal the bot is standing next to.
+function PedestalService.Place(_self: any, player: Player, index: number, sproutId: string)
+	place(player, index, sproutId)
+end
+
 function PedestalService.IsBeingStolen(_self: any, plot: Plot, index: number): boolean
 	return isStolen(plot, index)
 end

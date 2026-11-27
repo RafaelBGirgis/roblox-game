@@ -17,6 +17,9 @@ local STEPS: { [string]: { Number: number, Name: string } } = {
 }
 
 function FunnelService.Step(_self: any, player: Player, stepKey: string)
+	if typeof(player) ~= "Instance" then
+		return -- bots don't count in analytics
+	end
 	local step = STEPS[stepKey]
 	local data = DataService:GetData(player)
 	if step == nil or data == nil or data.Funnel[stepKey] then
@@ -41,7 +44,7 @@ function FunnelService.Economy(
 	sku: string
 )
 	local data = DataService:GetData(player)
-	if data == nil then
+	if data == nil or typeof(player) ~= "Instance" then
 		return
 	end
 	local flowType = if flow == "Source"

@@ -120,6 +120,19 @@ function TrackerController.Start(_self: any)
 				end
 			end
 		end
+		-- Bots raid too: their characters live in workspace.Bots.
+		local botFolder = workspace:FindFirstChild("Bots")
+		if thiefPos == nil and botFolder then
+			for _, character in botFolder:GetChildren() do
+				if character:GetAttribute("CarryingFrom") == player.UserId then
+					local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+					if root then
+						thiefPos = root.Position
+						thiefName = (character:GetAttribute("BotName") :: string?) or "Bot"
+					end
+				end
+			end
+		end
 		place(thiefMarker, thiefPos, `Thief {thiefName}`)
 
 		-- Comet

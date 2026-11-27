@@ -98,7 +98,9 @@ function ShieldService.Init(self: any, services: any)
 
 	PlotService.PlotAssigned:Connect(function(player: Player)
 		local userId = player.UserId
-		if charge[userId] == nil then
+		if typeof(player) ~= "Instance" then
+			charge[userId] = 0 -- bots never shield: their islands are always open to raids
+		elseif charge[userId] == nil then
 			-- First join to this server: a free dome and a half-charged shield.
 			charge[userId] = GameConfig.ShieldStartingCharge
 			joinShieldUntil[userId] = now() + GameConfig.JoinShieldSeconds

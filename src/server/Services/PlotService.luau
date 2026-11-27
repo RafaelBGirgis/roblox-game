@@ -357,6 +357,22 @@ end
 
 -- Public API ------------------------------------------------------------------------------------
 
+-- Frees a bot's island (real players are released on PlayerRemoving).
+function PlotService.Release(_self: any, player: Player)
+	release(player)
+end
+
+-- How many islands have no owner.
+function PlotService.FreePlotCount(_self: any): number
+	local count = 0
+	for _, plot in plots do
+		if plot.Owner == nil then
+			count += 1
+		end
+	end
+	return count
+end
+
 function PlotService.GetPlot(_self: any, player: Player): Plot?
 	return plotByPlayer[player]
 end
