@@ -193,6 +193,35 @@ local function startCountdown(session: Session)
 	end)
 end
 
+-- Seconds until `player` may trade again after their latest rebirth (0 = free to trade).
+local function lockoutLeft(player: Player): number
+	local data: Types.ProfileData? = DataService:GetData(player)
+	if data == nil then
+		return 0
+	end
+	return math.max(0, (data.LastRebirthAt or 0) + GameConfig.TradeLockoutAfterRebirthSeconds - os.time())
+end
+
+-- Tells `teller` why the trade can't happen if either gardener is locked out. Returns true if blocked.
+local function blockedByRebirth(teller: Player, one: Player, other: Player): boolean
+	for _, player in { one, other } do
+		local left = lockoutLeft(player)
+		if left > 0 then
+			local minutes = math.ceil(left / 60)
+			Remotes.FireClient(
+				"Notify",
+				teller,
+				if player == teller
+					then `You were just reborn - you can trade again in {minutes} min.`
+					else `{player.DisplayName} was just reborn and can't trade for {minutes} min.`,
+				"Bad"
+			)
+			return true
+		end
+	end
+	return false
+end
+
 local function invite(from: Player, target: Player)
 	if from == target then
 		return
@@ -207,6 +236,9 @@ local function invite(from: Player, target: Player)
 		return
 	end
 	if DataService:GetData(from) == nil or DataService:GetData(target) == nil then
+		return
+	end
+	if blockedByRebirth(from, from, target) then
 		return
 	end
 	-- If they already invited us, accept instead of sending a second invite.
@@ -238,6 +270,9 @@ function TradeService.Respond(_self: any, player: Player, from: Player, accept: 
 	end
 	if sessions[player] or sessions[from] then
 		Remotes.FireClient("Notify", player, "One of you is already trading.", "Bad")
+		return
+	end
+	if blockedByRebirth(player, player, from) then
 		return
 	end
 	local session: Session = {

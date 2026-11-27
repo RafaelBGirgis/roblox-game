@@ -179,6 +179,14 @@ check(
 	end, 3)
 )
 
+-- 6. No trading right after a rebirth
+dataA.LastRebirthAt = os.time()
+task.wait(3.2) -- past the invite cooldown
+check("a just-reborn gardener can't open a trade", not startTrade())
+dataA.LastRebirthAt = os.time() - GameConfig.TradeLockoutAfterRebirthSeconds - 1
+task.wait(3.2)
+check("trading works again once the lockout has passed", startTrade())
+
 local summary = table.concat(results, "\n")
 print("[TradeTest] done\n" .. summary)
 task.wait(1)

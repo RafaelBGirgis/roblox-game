@@ -87,6 +87,7 @@ export type ProfileData = {
 	Snares: { [string]: boolean },
 	Decor: { DecorRecord }, -- island decorations (kept through rebirths)
 	RaceBest: number, -- seconds, 0 = never finished
+	LastRebirthAt: number, -- os.time() of the latest rebirth, 0 = never (trade lockout)
 	RaceRewardDay: number, -- armed Thornvine Snares by pedestal index
 	LikesGiven: { [string]: number }, -- owner UserId -> UTC day number of the last like
 	LikeRewardDay: number,

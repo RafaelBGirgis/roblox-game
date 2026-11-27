@@ -41,6 +41,7 @@ local function rebirth(player: Player)
 	end
 
 	data.Rebirths += 1
+	data.LastRebirthAt = os.time()
 	data.StarTokens += PerkConfig.StarTokensPerRebirth
 	local startCoins = GameConfig.StartingCoins + PerkConfig.Value(data.Perks, "RichStart")
 	DataService:AddCoins(player, startCoins - data.Coins)

@@ -110,6 +110,9 @@ local GameConfig = {
 	TradePromptHoldSeconds = 0.4,
 	TradePromptDistance = 10,
 	TradeInviteCooldownSeconds = 3,
+	-- No trading for this long after a rebirth, so Sprouts can't be parked with a friend across the
+	-- reset and handed straight back.
+	TradeLockoutAfterRebirthSeconds = 10 * 60,
 
 	-- Comet Showers: a comet crashes somewhere every so often; first to grab it wins a seed.
 	CometIntervalMin = 360,

@@ -3,6 +3,13 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Trade lockout after rebirth
+- `GameConfig.TradeLockoutAfterRebirthSeconds = 600`: neither side of a trade may have been reborn in the
+  last 10 minutes (`ProfileData.LastRebirthAt`, checked on invite and on accept, with a message saying
+  how long is left). Stops Sprouts being parked with a friend across the reset and handed straight back.
+- The hung local test server was force-closed; multiplayer tests run again.
+  TradeTest 18/18 (2 new lockout checks), LikeTest 8/8, StealTest 29/29, unit 93/93.
+
 ## 2026-11-26 — Balance tuning applied
 - Applied the three ranked changes from `tests/BALANCE.md` on the owner's "just do everything":
   `StarlitChancePerRoll` 0.012 -> 0.004, `IndexBonusMultiplier` 1 -> 0.25 (minimum 1 coin),
