@@ -33,9 +33,14 @@ from the command bar:
 
 | Test | Scripts | Command |
 |---|---|---|
-| Stealing (13 checks) | `StealTest.server.luau` + `StealTest.client.luau`, set `JoinShieldSeconds = 0` | `ExecuteMultiplayerTestAsync(2, "StealTest")` |
-| Trading (16 checks) | `TradeTest.server.luau` + `TestClient.client.luau` | `ExecuteMultiplayerTestAsync(2, "TradeTest")` |
+| Stealing, snares, Gust, bounties (29 checks) | `StealTest.server.luau` + `StealTest.client.luau`, set `JoinShieldSeconds = 0` | `ExecuteMultiplayerTestAsync(2, "StealTest")` |
+| Trading, rebirth lockout (18 checks) | `TradeTest.server.luau` + `TestClient.client.luau` | `ExecuteMultiplayerTestAsync(2, "TradeTest")` |
 | Full-server load | `LoadTest.server.luau` | `ExecuteMultiplayerTestAsync(8, "LoadTest")` |
+| Likes and visitor alerts (8 checks) | `LikeTest.server.luau` + `TestClient.client.luau` | `ExecuteMultiplayerTestAsync(2, "LikeTest")` |
+| Purchases, simulated receipts (9 checks) | `ReceiptTest.server.luau` in ServerScriptService | press Play, read `workspace:GetAttribute("ReceiptTest")` |
+
+Run the multiplayer tests on a local place file, not the published place: simulated players would write
+junk profiles to the live DataStores. Shared logic also has unit tests: `python3 tests/unit/run.py` (93).
 
 `python3 tests/balance_sim.py [hours] [runs]` simulates progression straight from the Luau configs.
 

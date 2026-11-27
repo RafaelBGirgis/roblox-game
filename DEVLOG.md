@@ -3,6 +3,23 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-27 — Launch setup (private)
+- **Published** as a private experience, universe `10779279585`, place `113042514065386`, name and
+  description set, genre Simulation / Tycoon, server size 8, VR off, voice chat off. Details and the
+  remaining owner steps are in `LAUNCH.md`.
+- **Saving verified** end to end on the published place (coins restored after rejoin, a promo code
+  refused the second time). **Both leaderboards verified** from their OrderedDataStores.
+- **Store live**: 2 game passes and 2 developer products created on the Creator Dashboard, on sale, with
+  original icons; IDs in `MonetizationConfig.luau`. `MonetizationService:ProcessReceipt` added so
+  `tests/ReceiptTest.server.luau` can feed simulated receipts (9/9).
+- **Store page art**: original vector icon and 1920x1080 thumbnail in `assets/store/` (SVG sources,
+  rendered with `sips`). The icon cleared moderation.
+- How it was done without screen access: Studio menus through System Events; Studio's Experience
+  Settings by measured clicks with a read-back after every Save; the Creator Dashboard in Safari through
+  accessibility (its pages expose named fields and buttons; native file pickers take Cmd+Shift+G).
+- Left for the owner: the content ratings questionnaire, switching to Public, and seeing Roblox's own
+  purchase prompt once.
+
 ## 2026-11-26 — Bigger Island upgrade
 - New upgrade **Bigger Island** (`UpgradeConfig` "Land", 25K / 120K / 500K): each level widens the island
   by `DecorConfig.LandStudsPerLevel` (5 studs; radius 38 -> 43 / 48 / 53) with a grass terrace, rock
