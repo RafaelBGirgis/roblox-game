@@ -26,8 +26,11 @@
 - Settings changed along the way: voice chat is now **off** (was on by default). HTTP requests were
   switched on and back off; they are off.
 - Not done: game passes and developer products (MCP scopes `game-pass:write` and
-  `developer-product:write` are not granted; use the Creator Dashboard or grant them). Leaderboards showed
-  "no entries yet" in the test (0 income, no race run) - writes not yet seen.
+  `developer-product:write` are not granted; use the Creator Dashboard or grant them). Top Growers verified
+  2026-11-27 (an entry written to and read back from its OrderedDataStore after the 60 s refresh);
+  Fastest Racers uses the same code path but no race was run on the published place.
+  Don't run `LoadTest`/multiplayer tests on the published place: simulated players would write junk
+  profiles to the live DataStores.
 - How the settings were reached without screen access: `osascript` (System Events) for menus, a
   CoreGraphics click helper for positions, and read-back checks after every Save. Experience Settings
   layout in this Studio build (offsets from the window's top-left; window 960x632): tabs at x=96,
