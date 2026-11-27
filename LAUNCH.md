@@ -83,6 +83,10 @@
   released it.
 
 ## Left for the owner
+- **"Improve game details"** on Manage audience still reads Incomplete. Everything in that dialog is
+  filled in and saved (longer description saved 2026-11-27); the thumbnail was uploaded, then switched
+  to Active on the Thumbnails page, but is not in the public thumbnail feed yet, so it is probably still
+  in image moderation. Recheck later; if it was rejected, re-upload from `assets/store/`.
 - The Manage audience page lists optional steps for reaching players under 16 and more regions: verify identity
   with a government ID, turn on 2-step verification, and a refundable 1,000 Robux Kids & Select fee.
   None of these were done; no Robux was spent.
