@@ -284,21 +284,60 @@ end
 
 -- Extra trim for a pedestal column: a wide base step and a gold ring under the plate.
 function Decor.PedestalTrim(column: BasePart, top: CFrame, localPos: Vector3, parent: Instance)
-	local step =
-		Build.Disc("Step", top * CFrame.new(localPos.X, 0.2, localPos.Z), 4.4, 0.4, STONE, Enum.Material.Slate, parent)
-	step.CanQuery = false
-	local ring = Build.Disc(
-		"Trim",
-		top * CFrame.new(localPos.X, 2.3, localPos.Z),
-		3.7,
-		0.25,
-		Color3.fromRGB(240, 200, 90),
-		Enum.Material.Foil,
-		parent
-	)
-	ring.CanQuery = false
-	ring.CanCollide = false
-	local _ = column
+	local function at(y: number): CFrame
+		return top * CFrame.new(localPos.X, y, localPos.Z)
+	end
+	local function extra(part: BasePart): BasePart
+		part.CanQuery = false
+		part.CanCollide = false
+		part.CanTouch = false
+		return part
+	end
+	local marble = Color3.fromRGB(240, 236, 228)
+	-- Two-step base.
+	extra(Build.Disc("Step", at(0.2), 4.7, 0.4, STONE, Enum.Material.Slate, parent))
+	extra(Build.Disc("Step2", at(0.55), 3.95, 0.3, STONE:Lerp(Color3.new(1, 1, 1), 0.25), Enum.Material.Slate, parent))
+	-- Flutes around the shaft (the column itself is a 3.4-stud drum, 2.4 tall).
+	local radius = column.Size.Y / 2
+	for i = 1, 6 do
+		local angle = (i - 1) / 6 * math.pi * 2
+		extra(Build.Part({
+			Name = "Flute",
+			Size = Vector3.new(0.34, 1.25, 0.2),
+			CFrame = at(1.3) * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -(radius + 0.02)),
+			Color = Color3.fromRGB(214, 206, 194),
+			Material = Enum.Material.Marble,
+			Parent = parent,
+		}))
+	end
+	-- Gold band and a wider capital under the display plate.
+	extra(Build.Disc("Trim", at(1.98), 3.62, 0.14, Color3.fromRGB(240, 200, 90), Enum.Material.Foil, parent))
+	extra(Build.Disc("Capital", at(2.22), 3.95, 0.34, marble, Enum.Material.Marble, parent))
+	-- Display ring: PedestalService colours it by what stands on the pedestal (hidden when empty/locked).
+	local glow = extra(Build.Disc("Glow", at(2.83), 4.6, 0.1, marble, Enum.Material.Neon, parent))
+	glow.Transparency = 1
+	glow.CastShadow = false
+	local light = Instance.new("PointLight")
+	light.Name = "Light"
+	light.Range = 9
+	light.Brightness = 0
+	light.Enabled = false
+	light.Parent = glow
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Name = "Sparkle"
+	sparkle.Enabled = false
+	sparkle.Rate = 6
+	sparkle.Lifetime = NumberRange.new(1.2, 1.8)
+	sparkle.Speed = NumberRange.new(1.5, 2.5)
+	sparkle.SpreadAngle = Vector2.new(25, 25)
+	sparkle.EmissionDirection = Enum.NormalId.Right -- the disc's axis points along +X (up after rotation)
+	sparkle.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 0.35),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	sparkle.LightEmission = 0.8
+	sparkle.Parent = glow
 end
 
 -- A rounder tree: trunk with a root flare, layered canopy in two greens, a few fruit.

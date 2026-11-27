@@ -88,10 +88,10 @@ local function renderPedestal(plot: Plot, index: number)
 	local stolen = isStolen(plot, index)
 	local shielded = ShieldService ~= nil and ShieldService:IsPlotShielded(plot)
 
+	-- Locked pedestals are ghosted (every part of the plinth except the display ring).
 	column.Transparency = if data == nil or unlocked then 0 else 0.6
-	for _, trimName in { "Plate", "Step", "Trim" } do
-		local trim = column:FindFirstChild(trimName) :: BasePart?
-		if trim then
+	for _, trim in column:GetChildren() do
+		if trim:IsA("BasePart") and trim.Name ~= "Glow" then
 			trim.Transparency = column.Transparency
 		end
 	end
@@ -131,6 +131,49 @@ local function renderPedestal(plot: Plot, index: number)
 	else
 		label.Text = ""
 		label.TextColor3 = Color3.fromRGB(200, 200, 200)
+	end
+
+	-- Display ring: the Sprout's rarity (or mutation) colour; brighter, lit and sparkling for the rare
+	-- ones; red while the Sprout is being stolen; a faint invitation on an empty unlocked pedestal.
+	local glow = column:FindFirstChild("Glow") :: BasePart?
+	if glow then
+		local light = glow:FindFirstChild("Light") :: PointLight?
+		local sparkle = glow:FindFirstChild("Sparkle") :: ParticleEmitter?
+		local color = Color3.fromRGB(240, 236, 228)
+		local transparency = 1
+		local brightness = 0
+		local sparkling = false
+		if stolen then
+			color = Color3.fromRGB(255, 80, 80)
+			transparency = 0.1
+			brightness = 1.6
+		elseif record then
+			local seed = SeedConfig.ById[record.SeedId]
+			local rarity = seed and RarityConfig[seed.Rarity]
+			local order = if rarity then rarity.Order else 1
+			color = if record.Mutation
+				then MutationConfig[record.Mutation].Color
+				elseif rarity then rarity.Color
+				else color
+			transparency = math.max(0.1, 0.55 - order * 0.08)
+			if order >= RarityConfig.Epic.Order or record.Mutation ~= nil then
+				brightness = 0.6 + order * 0.2
+			end
+			sparkling = order >= RarityConfig.Legendary.Order or record.Mutation ~= nil
+		elseif unlocked then
+			transparency = 0.88
+		end
+		glow.Color = color
+		glow.Transparency = transparency
+		if light then
+			light.Color = color
+			light.Brightness = brightness
+			light.Enabled = brightness > 0
+		end
+		if sparkle then
+			sparkle.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.4))
+			sparkle.Enabled = sparkling
+		end
 	end
 
 	local ownerPrompt = column:FindFirstChild("OwnerPrompt") :: ProximityPrompt

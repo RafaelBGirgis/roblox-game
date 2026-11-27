@@ -322,15 +322,12 @@ function builders.Fountain(model, accent)
 end
 
 function builders.Windmill(model, accent)
-	local tower = add(
-		model,
-		{
-			Size = Vector3.new(3.2, 9, 3.2),
-			CFrame = CFrame.new(0, 4.5, 0),
-			Color = WHITE,
-			Material = Enum.Material.Wood,
-		}
-	)
+	local tower = add(model, {
+		Size = Vector3.new(3.2, 9, 3.2),
+		CFrame = CFrame.new(0, 4.5, 0),
+		Color = WHITE,
+		Material = Enum.Material.Wood,
+	})
 	tower.Name = "Tower"
 	local roof = Instance.new("WedgePart")
 	roof.Anchored = true

@@ -3,6 +3,16 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Better pedestals
+- **Plinth** (`Decor.PedestalTrim`): two-step base, six flutes around the marble shaft, gold band and a
+  wider capital under the display plate (11 extra parts per pedestal, none collide or block clicks).
+- **Display ring** (`PedestalService` render): a neon ring under the Sprout in its rarity colour, or its
+  mutation colour. Rarer = brighter; Epic and up or any mutation add a light; Legendary and up or any
+  mutation add sparkles. Red while the Sprout is being stolen; a faint ring on an empty unlocked pedestal;
+  hidden on locked ones (which stay ghosted).
+- Verified in Studio on bot islands seeded with Common to Mythic and mutated Sprouts; StealTest 25/25.
+  Not measured: the frame-rate effect of the extra parts (about 2,000 more on a 12-island server).
+
 ## 2026-11-26 — Island decorating
 - **Decorate** (`DecorService`, `DecorController`, `DecorConfig`, `Shared.DecorModels`): 18 pieces built from
   Parts (rock, stepping stones, mushrooms, flower bed, fence, hay bale, signpost, lantern, bench, topiary,
