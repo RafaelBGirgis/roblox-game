@@ -196,6 +196,7 @@ panels.Shop = {
 					seed.Income
 				)}/s • {left} left • own {owned}{limited}`,
 				SwatchColor = RarityConfig[seed.Rarity].Color,
+				Sprout = { SeedId = seed.Id },
 				ButtonText = if left > 0 then Format.Number(seed.Price) else "Sold out",
 				ButtonColor = if affordable then Theme.Good else Theme.Bad,
 				ButtonEnabled = left > 0,
@@ -237,6 +238,7 @@ panels.Sell = {
 				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
 				Subtitle = `Earns +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`,
 				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				Sprout = { SeedId = group.SeedId, Mutation = group.Mutation },
 				ButtonText = `Sell {Format.Number(price)}`,
 				ButtonColor = Theme.Gold,
 				LayoutOrder = i,
@@ -266,6 +268,7 @@ panels.Bag = {
 					Title = `{seed.DisplayName} Seed  x{count}`,
 					Subtitle = "Plant it on your island's soil",
 					SwatchColor = RarityConfig[seed.Rarity].Color,
+					Sprout = { SeedId = seed.Id },
 					LayoutOrder = order,
 					Parent = ctx.List,
 				})
@@ -280,6 +283,7 @@ panels.Bag = {
 				Subtitle = `Sprout • +{Format.Number(group.Income * ctx.State.Multiplier)}/s on a pedestal`
 					.. (if canGraft then ` • graft {GameConfig.GraftInputCount} into 1 mutated` else ""),
 				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				Sprout = { SeedId = group.SeedId, Mutation = group.Mutation },
 				ButtonText = if canGraft then "Graft" else nil,
 				ButtonColor = Color3.fromRGB(170, 110, 230),
 				ButtonEnabled = canGraft,
@@ -314,6 +318,7 @@ panels.Plant = {
 						seed.Income
 					)}/s`,
 					SwatchColor = RarityConfig[seed.Rarity].Color,
+					Sprout = { SeedId = seed.Id },
 					ButtonText = "Plant",
 					ButtonColor = Theme.Good,
 					LayoutOrder = -seed.Price,
@@ -341,6 +346,7 @@ panels.Place = {
 				Title = `{sproutTitle(group.SeedId, group.Mutation)}  x{#group.Ids}`,
 				Subtitle = `+{Format.Number(group.Income * ctx.State.Multiplier)}/s`,
 				SwatchColor = sproutColor(group.SeedId, group.Mutation),
+				Sprout = { SeedId = group.SeedId, Mutation = group.Mutation },
 				ButtonText = "Place",
 				ButtonColor = Theme.Good,
 				LayoutOrder = i,
@@ -571,6 +577,7 @@ panels.Index = {
 			end
 			-- Best discovered variant of this seed becomes the companion.
 			local bestKey: string? = nil
+			local bestMutation: string? = nil
 			local bestMultiplier = -1
 			for _, variant in RewardConfig.IndexVariants do
 				local key = `{seedId}|{variant}`
@@ -579,6 +586,7 @@ panels.Index = {
 					if multiplier > bestMultiplier then
 						bestMultiplier = multiplier
 						bestKey = key
+						bestMutation = if variant == "Normal" then nil else variant
 					end
 				end
 			end
@@ -589,6 +597,7 @@ panels.Index = {
 					.. (if seed.Season then "  - Limited" else ""),
 				Subtitle = table.concat(parts, "  •  "),
 				SwatchColor = if any then RarityConfig[seed.Rarity].Color else Theme.Disabled,
+				Sprout = { SeedId = seedId, Mutation = bestMutation, Silhouette = bestKey == nil },
 				ButtonText = if isPet then "Following" elseif bestKey then "Pet" else "?",
 				ButtonColor = if isPet then Theme.Blue else Theme.Good,
 				ButtonEnabled = bestKey ~= nil,

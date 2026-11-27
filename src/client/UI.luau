@@ -3,8 +3,11 @@
 -- list rows. Light cream cards with dark ink text; chunky coloured buttons with a darker bottom lip,
 -- outlined white text and a press bounce. Icons are emoji (no image assets).
 -- Everything is sized for touch first (big buttons) and scaled for the screen by the HUD's UIScale.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+
+local SproutModel = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("SproutModel"))
 
 local UI = {}
 
@@ -300,11 +303,69 @@ export type RowProps = {
 	ButtonText: string?,
 	ButtonColor: Color3?,
 	ButtonEnabled: boolean?,
+	-- Show this Sprout's 3D model in the colour tile (Silhouette = an all-dark "not found yet" shape).
+	Sprout: { SeedId: string, Mutation: string?, Silhouette: boolean? }?,
 	Progress: number?, -- 0..1 draws a thin progress bar along the bottom of the row
 	OnClick: (() -> ())?,
 	LayoutOrder: number?,
 	Parent: Instance,
 }
+
+-- One template model per seed + mutation; rows clone it (panels rebuild their rows often).
+local sproutTemplates: { [string]: Model } = {}
+
+-- A small 3D preview of a Sprout, filling `parent`.
+function UI.SproutPreview(parent: Instance, seedId: string, mutation: string?, silhouette: boolean?): ViewportFrame?
+	local key = `{seedId}|{mutation or ""}`
+	local template = sproutTemplates[key]
+	if template == nil then
+		local ok, built = pcall(SproutModel.Build, seedId, mutation)
+		if not ok then
+			return nil
+		end
+		template = built
+		-- Effects don't render in a ViewportFrame; drop them so clones stay light.
+		for _, descendant in template:GetDescendants() do
+			if descendant:IsA("ParticleEmitter") or descendant:IsA("Light") or descendant:IsA("BillboardGui") then
+				descendant:Destroy()
+			end
+		end
+		template:PivotTo(CFrame.new())
+		sproutTemplates[key] = template
+	end
+	local viewport = UI.new("ViewportFrame", {
+		Name = "Preview",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1),
+		Ambient = Color3.fromRGB(200, 200, 200),
+		LightColor = Color3.new(1, 1, 1),
+		LightDirection = Vector3.new(-1, -2, -1),
+		Parent = parent,
+	}) :: ViewportFrame
+	local model = template:Clone()
+	if silhouette then
+		for _, descendant in model:GetDescendants() do
+			if descendant:IsA("BasePart") then
+				descendant.Color = Color3.fromRGB(70, 62, 92)
+				descendant.Material = Enum.Material.SmoothPlastic
+			end
+		end
+		viewport.Ambient = Color3.fromRGB(255, 255, 255)
+		viewport.LightColor = Color3.fromRGB(0, 0, 0)
+	end
+	model.Parent = viewport
+	local boxCFrame, size = model:GetBoundingBox()
+	local radius = math.max(size.X, size.Y, size.Z) / 2
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	-- Far enough to fit the whole model, looking at its front from slightly above.
+	local distance = radius / math.tan(math.rad(15)) * 1.08
+	local target = boxCFrame.Position
+	camera.CFrame = CFrame.lookAt(target + Vector3.new(0.25, 0.3, -1).Unit * distance, target)
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+	return viewport
+end
 
 -- A list row: a white card with a colour tile, title + subtitle, and an optional action button.
 function UI.Row(props: RowProps): Frame
@@ -335,6 +396,16 @@ function UI.Row(props: RowProps): Frame
 			Position = UDim2.fromScale(0.16, 0.14),
 			Parent = swatch,
 		}, { UI.Corner(8) })
+		if props.Sprout then
+			-- Pale tile so the model stands out against it.
+			swatch.BackgroundColor3 = props.SwatchColor:Lerp(Color3.new(1, 1, 1), 0.62)
+			if UI.SproutPreview(swatch, props.Sprout.SeedId, props.Sprout.Mutation, props.Sprout.Silhouette) then
+				local shine = swatch:FindFirstChild("Shine")
+				if shine then
+					shine:Destroy()
+				end
+			end
+		end
 		textLeft = 72
 	end
 	local buttonWidth = if props.ButtonText then (if UI.Touch then 150 else 130) else 0

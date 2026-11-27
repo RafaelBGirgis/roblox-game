@@ -92,6 +92,7 @@ local function buildPanel(ctx: any)
 			Title = sproutName(record),
 			Subtitle = `+{Format.Number(Economy.SproutIncome(record))}/s base`,
 			SwatchColor = sproutColor(record),
+			Sprout = { SeedId = record.SeedId, Mutation = record.Mutation },
 			ButtonText = "Remove",
 			ButtonColor = Theme.Bad,
 			LayoutOrder = nextOrder(),
@@ -124,6 +125,7 @@ local function buildPanel(ctx: any)
 			Title = sproutName(record),
 			Subtitle = `+{Format.Number(Economy.SproutIncome(record))}/s base`,
 			SwatchColor = sproutColor(record),
+			Sprout = { SeedId = record.SeedId, Mutation = record.Mutation },
 			LayoutOrder = nextOrder(),
 			Parent = ctx.List,
 		})
@@ -143,6 +145,7 @@ local function buildPanel(ctx: any)
 				Title = sproutName(record),
 				Subtitle = `+{Format.Number(Economy.SproutIncome(record))}/s base`,
 				SwatchColor = sproutColor(record),
+				Sprout = { SeedId = record.SeedId, Mutation = record.Mutation },
 				ButtonText = "Add",
 				ButtonColor = Theme.Good,
 				ButtonEnabled = not full,
