@@ -32,6 +32,7 @@ local list: { Achievement } = {
 	{ Id = "GaleForce",     Name = "Gale Force",        Description = "Hit 25 gardeners with a Gust.",     Stat = "Gusts",        Goal = 25,        Reward = 1_500,   Title = "Gale Force" },
 	{ Id = "Guardian",      Name = "Guardian",          Description = "Gust 5 Sprouts back from thieves.", Stat = "Rescues",      Goal = 5,         Reward = 2_500,   Title = "Guardian" },
 	{ Id = "Skyjacker",     Name = "Skyjacker",         Description = "Snatch 3 Sprouts from a thief.",    Stat = "Snatches",     Goal = 3,         Reward = 3_000,   Title = "Skyjacker" },
+	{ Id = "Landscaper",    Name = "Landscaper",        Description = "Place 10 decorations.",             Stat = "Decor",        Goal = 10,        Reward = 2_000,   Title = "Landscaper" },
 	{ Id = "SkyRacer",      Name = "Sky Racer",         Description = "Finish the Sky Race 5 times.",      Stat = "Races",        Goal = 5,         Reward = 2_000,   Title = "Sky Racer" },
 	{ Id = "Grafter",       Name = "Grafter",           Description = "Graft 10 Sprouts.",                 Stat = "Grafts",       Goal = 10,        Reward = 2_000,   Title = "Grafter" },
 	{ Id = "WellLiked",     Name = "Well Liked",        Description = "Get 25 likes on your island.",      Stat = "Likes",        Goal = 25,        Reward = 2_500,   Title = "Island Star" },

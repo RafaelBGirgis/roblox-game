@@ -272,6 +272,7 @@ local MENU = {
 	{ "Index", "📖", Theme.Good },
 	{ "Awards", "🏆", Color3.fromRGB(246, 160, 64) },
 	{ "Upgrades", "⚡", Theme.Blue },
+	{ "Decor", "🎨", Theme.Purple },
 	{ "Rebirth", "🌟", Theme.Pink },
 	{ "Store", "🛒", Theme.Gold },
 	{ "Settings", "⚙", Color3.fromRGB(132, 140, 166) },

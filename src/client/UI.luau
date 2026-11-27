@@ -305,21 +305,22 @@ export type RowProps = {
 	ButtonEnabled: boolean?,
 	-- Show this Sprout's 3D model in the colour tile (Silhouette = an all-dark "not found yet" shape).
 	Sprout: { SeedId: string, Mutation: string?, Silhouette: boolean? }?,
+	-- Show any model in the colour tile (Key identifies it for caching).
+	Preview: { Key: string, Build: () -> Model }?,
 	Progress: number?, -- 0..1 draws a thin progress bar along the bottom of the row
 	OnClick: (() -> ())?,
 	LayoutOrder: number?,
 	Parent: Instance,
 }
 
--- One template model per seed + mutation; rows clone it (panels rebuild their rows often).
-local sproutTemplates: { [string]: Model } = {}
+-- One template model per preview key; rows clone it (panels rebuild their rows often).
+local previewTemplates: { [string]: Model } = {}
 
--- A small 3D preview of a Sprout, filling `parent`.
-function UI.SproutPreview(parent: Instance, seedId: string, mutation: string?, silhouette: boolean?): ViewportFrame?
-	local key = `{seedId}|{mutation or ""}`
-	local template = sproutTemplates[key]
+-- A small 3D preview of any model, filling `parent`. `build` makes the model the first time `key` is seen.
+function UI.ModelPreview(parent: Instance, key: string, build: () -> Model, silhouette: boolean?): ViewportFrame?
+	local template = previewTemplates[key]
 	if template == nil then
-		local ok, built = pcall(SproutModel.Build, seedId, mutation)
+		local ok, built = pcall(build)
 		if not ok then
 			return nil
 		end
@@ -331,7 +332,7 @@ function UI.SproutPreview(parent: Instance, seedId: string, mutation: string?, s
 			end
 		end
 		template:PivotTo(CFrame.new())
-		sproutTemplates[key] = template
+		previewTemplates[key] = template
 	end
 	local viewport = UI.new("ViewportFrame", {
 		Name = "Preview",
@@ -367,6 +368,13 @@ function UI.SproutPreview(parent: Instance, seedId: string, mutation: string?, s
 	return viewport
 end
 
+-- A small 3D preview of a Sprout, filling `parent`.
+function UI.SproutPreview(parent: Instance, seedId: string, mutation: string?, silhouette: boolean?): ViewportFrame?
+	return UI.ModelPreview(parent, `sprout|{seedId}|{mutation or ""}`, function()
+		return SproutModel.Build(seedId, mutation)
+	end, silhouette)
+end
+
 -- A list row: a white card with a colour tile, title + subtitle, and an optional action button.
 function UI.Row(props: RowProps): Frame
 	local row = UI.new("Frame", {
@@ -396,6 +404,15 @@ function UI.Row(props: RowProps): Frame
 			Position = UDim2.fromScale(0.16, 0.14),
 			Parent = swatch,
 		}, { UI.Corner(8) })
+		if props.Preview then
+			swatch.BackgroundColor3 = props.SwatchColor:Lerp(Color3.new(1, 1, 1), 0.62)
+			if UI.ModelPreview(swatch, props.Preview.Key, props.Preview.Build) then
+				local shine = swatch:FindFirstChild("Shine")
+				if shine then
+					shine:Destroy()
+				end
+			end
+		end
 		if props.Sprout then
 			-- Pale tile so the model stands out against it.
 			swatch.BackgroundColor3 = props.SwatchColor:Lerp(Color3.new(1, 1, 1), 0.62)

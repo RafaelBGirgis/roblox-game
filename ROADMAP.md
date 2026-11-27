@@ -81,5 +81,6 @@ it in DEVLOG.md. Items should be small enough to finish in one session. Split it
 - [x] Unit tests for shared logic
 - [x] Gust: fight and win Sprouts back
 - [x] Farm automation upgrades (Courier, Porter, Cart)
+- [x] Island decorating (18 pieces, build and edit modes)
 
 ## Backlog / ideas

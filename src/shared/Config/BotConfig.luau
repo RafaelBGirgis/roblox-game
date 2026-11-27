@@ -33,6 +33,7 @@ local BotConfig = {
 	StartSeeds = { Puffbud = 4, Mossling = 2 } :: { [string]: number },
 	StartSproutPool = { "Puffbud", "Puffbud", "Mossling", "Mossling", "Dewdrop", "Pebblepod", "Cloudberry" },
 	StartMutationChance = 0.12,
+	DecorPieces = 6, -- decorations a bot's island starts with
 	-- A bot never buys seeds dearer than this fraction of its coins, and keeps upgrading while it can.
 	SeedBudgetFraction = 0.4,
 	MaxSeedPrice = 5_000, -- bots stay a few tiers behind active players

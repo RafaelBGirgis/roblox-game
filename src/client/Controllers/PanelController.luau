@@ -82,6 +82,7 @@ local PANEL_STYLE: { [string]: { Icon: string, Color: Color3 } } = {
 	Settings = { Icon = "⚙", Color = Color3.fromRGB(132, 140, 166) },
 	Trade = { Icon = "🤝", Color = Theme.Blue },
 	Help = { Icon = "💡", Color = Theme.Accent },
+	Decor = { Icon = "🎨", Color = Theme.Purple },
 }
 local DEFAULT_STYLE = { Icon = "✨", Color = Theme.Accent }
 local BAND_HEIGHT = 62
@@ -919,6 +920,11 @@ local HELP: { { string } } = {
 	{ "🧬", "Graft", "Three plain Sprouts of one kind graft into one mutated Sprout (Bag menu)." },
 	{ "🏁", "Sky Race", "Start at the flag in the hub and glide through every gold ring. Beat your time!" },
 	{ "🤝", "Trade and like", "Hold the prompt on a player to trade. Like islands at their heart post." },
+	{
+		"🎨",
+		"Decorate",
+		"Buy pieces in Decor and place them on your island. Move, turn, resize and paint them freely.",
+	},
 	{ "🌟", "Rebirth", "Reset for a permanent income boost and a Star Token to spend on perks." },
 	{ "🎁", "Daily", "Login rewards and three quests refresh every day. Events run on weekends and seasons." },
 }

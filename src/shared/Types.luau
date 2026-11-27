@@ -26,6 +26,16 @@ export type Upgrades = {
 	Porter: number,
 	Cart: number,
 }
+-- One placed decoration (island-local position; Color is a DecorConfig.Palette index).
+export type DecorRecord = {
+	Id: string,
+	Piece: string,
+	X: number,
+	Z: number,
+	Rot: number,
+	Scale: number,
+	Color: number,
+}
 export type Daily = { LastClaimDay: number, Streak: number }
 export type Quests = {
 	Day: number,
@@ -75,6 +85,7 @@ export type ProfileData = {
 	StarTokens: number,
 	Likes: number, -- likes received, lifetime
 	Snares: { [string]: boolean },
+	Decor: { DecorRecord }, -- island decorations (kept through rebirths)
 	RaceBest: number, -- seconds, 0 = never finished
 	RaceRewardDay: number, -- armed Thornvine Snares by pedestal index
 	LikesGiven: { [string]: number }, -- owner UserId -> UTC day number of the last like

@@ -70,6 +70,12 @@ local definitions: { [string]: RemoteDefinition } = {
 	ClaimDaily = { Kind = "Event", Direction = "ToServer", MaxCalls = 2, WindowSeconds = 5 },
 	-- (nextRing: number (0 = not racing), startedAt: server time, best: seconds) Sky Race progress
 	RaceUpdate = { Kind = "Event", Direction = "ToClient" },
+	-- (pieceId, x, z, rotDegrees, scale, colorIndex) buy a decoration and place it on your island
+	DecorPlace = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
+	-- (decorId, x, z, rotDegrees, scale, colorIndex) move / turn / resize / recolour a placed piece
+	DecorUpdate = { Kind = "Event", Direction = "ToServer", MaxCalls = 12, WindowSeconds = 4 },
+	-- (decorId) remove a placed piece for a partial refund
+	DecorRemove = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
 	-- () fire a Gust in the direction your character faces (the server decides who is hit)
 	Gust = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 3 },
 	-- (origin: Vector3, direction: Vector3) someone gusted: draw the wind

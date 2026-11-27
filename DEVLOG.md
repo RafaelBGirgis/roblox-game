@@ -3,6 +3,28 @@
 Newest entries at the top. Each session adds: date (UTC), what was built, files touched, how to test
 in Studio, known issues, and what's next.
 
+## 2026-11-26 — Island decorating
+- **Decorate** (`DecorService`, `DecorController`, `DecorConfig`, `Shared.DecorModels`): 18 pieces built from
+  Parts (rock, stepping stones, mushrooms, flower bed, fence, hay bale, signpost, lantern, bench, topiary,
+  scarecrow, bird bath, banner, arch, crystal, fountain, windmill, gazebo; 150 to 60K coins each).
+  Up to 60 per island, saved in `ProfileData.Decor` (island-local X/Z, rotation, scale, palette colour)
+  and kept through rebirths.
+- **Build mode**: the Decor dock button opens the catalogue (3D previews). Place starts a ghost that
+  follows the pointer (screen centre on touch), green where it can go and red where it can't; the toolbar
+  turns (R), resizes, paints (10 colours) and places it, and you keep placing until Done. **Edit** lets
+  you click any placed piece to pick it up, then move, change or remove it (50% refund). The dock and
+  action buttons hide while building.
+- Rules (`DecorConfig.CanPlace`, shared by client and server): within 34 studs of the centre and off the
+  soil garden, the pedestal rows, the spawn pad, the updraft pad and the like post. The server validates
+  every value: ownership, position, rotation snapped to 15 degrees, scale clamped to the piece's range.
+  Pieces don't collide, so they can't trap players or block bots.
+- `UI.ModelPreview` generalises the Sprout preview for any model (`UI.Row` `Preview` prop).
+- Bots start with 6 random decorations. Achievement: Landscaper (10 pieces).
+- Verified in Studio: 18 pieces placed through the server; 5 invalid placements refused; update clamps and
+  snaps; invalid move refused; remove refunds half; and by hand: click-to-place, pick up, Turn / Paint /
+  Size, put down. StealTest 25/25, unit tests 93/93.
+- Testing note: the Studio mouse tool's coordinates are GUI space (no top-bar inset).
+
 ## 2026-11-26 — Gust (fighting) and farm automation
 - **Research** (web): the usual Roblox melee pattern is client-detected hits verified on the server with
   a distance check and a slightly lenient server cooldown; characters are simulated by their own client,

@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BotConfig = require(Shared.Config.BotConfig)
+local DecorConfig = require(Shared.Config.DecorConfig)
 local GameConfig = require(Shared.Config.GameConfig)
 local SeedConfig = require(Shared.Config.SeedConfig)
 local UpgradeConfig = require(Shared.Config.UpgradeConfig)
@@ -31,6 +32,7 @@ local StealService: any
 local ShieldService: any
 local WorldService: any
 local CombatService: any
+local DecorService: any
 
 type BotState = {
 	Bot: any,
@@ -437,6 +439,33 @@ local function seedIsland(bot: any, data: Types.ProfileData)
 			Mutation = if math.random() < BotConfig.StartMutationChance then "Rainy" else nil,
 		}
 	end
+	-- A few decorations so bot islands look lived in.
+	local pieces = { "Rock", "Mushrooms", "FlowerBed", "Fence", "Lantern", "Topiary", "Bench", "Scarecrow", "Signpost" }
+	local placed = 0
+	for _ = 1, 40 do
+		if placed >= BotConfig.DecorPieces then
+			break
+		end
+		local angle = math.random() * math.pi * 2
+		local radius = math.random(8, DecorConfig.MaxRadius)
+		local x = math.round(math.cos(angle) * radius * 10) / 10
+		local z = math.round(math.sin(angle) * radius * 10) / 10
+		if DecorConfig.CanPlace(x, z) then
+			placed += 1
+			table.insert(data.Decor, {
+				Id = HttpService:GenerateGUID(false),
+				Piece = pieces[math.random(1, #pieces)],
+				X = x,
+				Z = z,
+				Rot = math.random(0, 23) * 15,
+				Scale = 1,
+				Color = math.random(1, #DecorConfig.Palette),
+			})
+		end
+	end
+	if DecorService then
+		DecorService:RefreshPlayer(bot)
+	end
 	FarmService:RefreshPlayer(bot)
 	PedestalService:RefreshPlayer(bot)
 end
@@ -588,6 +617,7 @@ function BotService.Init(_self: any, services: any)
 	ShieldService = services.ShieldService
 	WorldService = services.WorldService
 	CombatService = services.CombatService
+	DecorService = services.DecorService
 	folder = Instance.new("Folder")
 	folder.Name = "Bots"
 	folder.Parent = workspace

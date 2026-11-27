@@ -86,6 +86,7 @@ local function defaultData(): ProfileData
 		StarTokens = 0,
 		Likes = 0,
 		Snares = {},
+		Decor = {},
 		RaceBest = 0,
 		RaceRewardDay = 0,
 		LikesGiven = {},
