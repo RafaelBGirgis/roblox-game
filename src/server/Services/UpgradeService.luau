@@ -24,6 +24,10 @@ local function buy(player: Player, upgradeId: string)
 	local levels = data.Upgrades :: any
 	local level: number = levels[upgradeId] or 0
 	local cost = Economy.UpgradeCost(upgradeId, level)
+	-- With the Green Start perk every tile can be unlocked before the last Soil levels: don't sell those.
+	if upgradeId == "Soil" and Economy.UnlockedSoil(data.Upgrades, data.Perks) >= UpgradeConfig.TotalSoil then
+		cost = nil
+	end
 	if cost == nil then
 		Remotes.FireClient("Notify", player, "That upgrade is maxed out!", "Info")
 		return

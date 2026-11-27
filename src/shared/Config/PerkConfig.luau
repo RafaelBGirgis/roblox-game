@@ -11,11 +11,13 @@ export type Perk = {
 	Unit: string, -- how PerLevel is shown: "%", "coins", "tiles"
 }
 
+-- Haggler must keep SellPriceFraction x (1 + max bonus) below 1 (0.8 x 1.24 = 0.992), or buying a seed,
+-- growing it and selling the plain Sprout would be a guaranteed profit.
 local list: { Perk } = {
 	-- stylua: ignore start
 	{ Id = "RichStart",    Name = "Rich Start",    Description = "Start each rebirth with +{value} coins.",       Cost = 1, MaxLevel = 5, PerLevel = 500,  Unit = "coins" },
 	{ Id = "GreenStart",   Name = "Green Start",   Description = "+{value} soil tiles unlocked from the start.",  Cost = 2, MaxLevel = 2, PerLevel = 1,    Unit = "tiles" },
-	{ Id = "Haggler",      Name = "Haggler",       Description = "Sell Sprouts for +{value} more.",               Cost = 1, MaxLevel = 3, PerLevel = 0.10, Unit = "%" },
+	{ Id = "Haggler",      Name = "Haggler",       Description = "Sell Sprouts for +{value} more.",               Cost = 1, MaxLevel = 3, PerLevel = 0.08, Unit = "%" },
 	{ Id = "BloomBattery", Name = "Bloom Battery", Description = "Bloom Shield charges +{value} faster.",         Cost = 1, MaxLevel = 3, PerLevel = 0.20, Unit = "%" },
 	{ Id = "Tailwind",     Name = "Tailwind",      Description = "Glide +{value} faster.",                        Cost = 1, MaxLevel = 3, PerLevel = 0.08, Unit = "%" },
 	{ Id = "LuckySky",     Name = "Lucky Sky",     Description = "Weather mutations are +{value} more likely.",   Cost = 2, MaxLevel = 3, PerLevel = 0.20, Unit = "%" },

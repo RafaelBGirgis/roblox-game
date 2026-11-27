@@ -369,6 +369,12 @@ panels.Upgrades = {
 			local def = UpgradeConfig.Upgrades[upgradeId]
 			local level: number = levels[upgradeId] or 0
 			local cost = Economy.UpgradeCost(upgradeId, level)
+			if
+				upgradeId == "Soil"
+				and Economy.UnlockedSoil(ctx.State.Upgrades, (ctx.State :: any).Perks) >= UpgradeConfig.TotalSoil
+			then
+				cost = nil -- every tile is already unlocked (Green Start perk)
+			end
 			local detail = if upgradeId == "Soil"
 				then `{Economy.UnlockedSoil(ctx.State.Upgrades, (ctx.State :: any).Perks)}/{UpgradeConfig.TotalSoil} soil tiles`
 				elseif upgradeId == "Pedestals" then `{math.min(

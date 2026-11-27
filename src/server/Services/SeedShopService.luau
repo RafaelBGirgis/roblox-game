@@ -188,7 +188,17 @@ end
 
 -- Personal restock (dev product): the player can buy the full stock again.
 function SeedShopService.ResetPlayer(_self: any, player: Player)
-	bought[player.UserId] = nil
+	-- The Merchant's Special stays one per visit, so keep its purchase count.
+	local previous = bought[player.UserId]
+	local kept: { [string]: number } = {}
+	if previous then
+		for _, item in stock.Items do
+			if item.Special and previous[item.SeedId] then
+				kept[item.SeedId] = previous[item.SeedId]
+			end
+		end
+	end
+	bought[player.UserId] = if next(kept) then kept else nil
 	DataService:MarkDirty(player)
 end
 

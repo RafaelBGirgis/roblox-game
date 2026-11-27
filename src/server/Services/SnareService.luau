@@ -54,6 +54,9 @@ local function arm(player: Player, plot: any, index: number)
 		Remotes.FireClient("Notify", player, "Unlock this pedestal before setting a snare on it.", "Bad")
 		return
 	end
+	if PedestalService:IsBeingStolen(plot, index) then
+		return
+	end
 	if armedCount(data) >= GameConfig.SnareMaxArmed then
 		Remotes.FireClient("Notify", player, `You can arm up to {GameConfig.SnareMaxArmed} snares at once.`, "Bad")
 		return
@@ -85,13 +88,17 @@ local function root(thief: Player)
 		return
 	end
 	character:SetAttribute("Snared", true)
+	-- Zero both: which one applies depends on the place's CharacterUseJumpPower setting.
 	local jumpHeight = humanoid.JumpHeight
+	local jumpPower = humanoid.JumpPower
 	humanoid.WalkSpeed = 0
 	humanoid.JumpHeight = 0
+	humanoid.JumpPower = 0
 	task.delay(GameConfig.SnareRootSeconds, function()
 		if humanoid.Parent then
 			humanoid.WalkSpeed = GameConfig.NormalWalkSpeed
 			humanoid.JumpHeight = jumpHeight
+			humanoid.JumpPower = jumpPower
 		end
 		if character.Parent then
 			character:SetAttribute("Snared", nil)
@@ -105,6 +112,11 @@ function SnareService.TrySpring(_self: any, plot: any, index: number, thief: Pla
 	local data: Types.ProfileData? = if owner then DataService:GetData(owner) else nil
 	local key = tostring(index)
 	if owner == nil or data == nil or not data.Snares[key] then
+		return false
+	end
+	-- Only spring when there is a Sprout to protect; otherwise a modified client could burn the snare
+	-- by triggering the (client-hidden) Steal prompt on an empty pedestal.
+	if data.Pedestals[key] == nil or PedestalService:IsBeingStolen(plot, index) then
 		return false
 	end
 	data.Snares[key] = nil

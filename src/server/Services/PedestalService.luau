@@ -217,6 +217,10 @@ end
 -- Public API ------------------------------------------------------------------------------------
 
 -- The player's income multiplier from rebirths and passes.
+function PedestalService.IsBeingStolen(_self: any, plot: Plot, index: number): boolean
+	return isStolen(plot, index)
+end
+
 function PedestalService.IsUnlocked(_self: any, player: Player, index: number): boolean
 	local data: Types.ProfileData? = DataService:GetData(player)
 	return data ~= nil and isUnlocked(player, data, index)
