@@ -38,7 +38,9 @@
 - **Server size set to 8** (was Roblox's default 50; the game builds at most 16 islands). Place version 3
   published with the store IDs.
 - Top Growers verified 2026-11-27 (an entry written to and read back from its OrderedDataStore after the
-  60 s refresh); Fastest Racers uses the same code path but no race was run on the published place.
+  60 s refresh); Fastest Racers verified the same day: a scripted run
+  through all 14 rings at 55 studs/s finished in 18.22 s and appeared on the board after its refresh.
+  That time is now the owner's saved best.
   Don't run `LoadTest`/multiplayer tests on the published place: simulated players would write junk
   profiles to the live DataStores.
 - The Creator Dashboard can be driven without screen access: open the page in Safari with `open <url>`,
@@ -50,6 +52,26 @@
   layout in this Studio build (offsets from the window's top-left; window 960x632): tabs at x=96,
   y=49 Basic Info / 91 Communication / 133 Security; switches at x=450; Save at (876, 600). Security
   page with HTTP off: HTTP switch y=113, Studio API access y=309.
+
+## Store page (2026-11-27)
+- **Icon** `assets/store/game_icon.png` (source `game_icon.svg`) uploaded on the place's Icon page;
+  Roblox reported it Pending moderation.
+- **Thumbnail** `assets/store/game_thumbnail.png` (source `.svg`, 1920x1080) uploaded and saved on the
+  Thumbnails page; shown once moderation passes. Both are original vector art, not screenshots.
+  Render with `sips -s format png <file>.svg --out <file>.png`.
+- **Genre** Simulation / Tycoon.
+
+## Left for the owner
+- **Content ratings questionnaire** (Creator Dashboard -> Sky Orchard -> Content rating -> Start
+  questionnaire). It is a declaration to Roblox and IARC in the owner's name, so it was not filled in.
+  Facts about the game to answer from: no blood, gore or realistic violence (the Gust is a knockback
+  with no damage or health); no romance, crude humour, strong language, alcohol, drugs or gambling;
+  no fear or horror content; players can take each other's virtual Sprouts and trade them, with no
+  real-money trading; in-experience purchases exist (2 game passes, 2 developer products, no random
+  paid items); voice chat is off and text chat is Roblox's default; no social-media links.
+- **Going public**: the experience is Private. Switching it to Public is the owner's call, after the
+  questionnaire.
+- **One test purchase** in a Studio playtest (free there) to see the grant path work.
 
 ## Needs you (one-time; step 1 is done, in Studio / Creator Dashboard)
 1. **Publish:** File → Publish to Roblox (start private). This creates the experience and its DataStores.
