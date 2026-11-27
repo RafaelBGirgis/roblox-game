@@ -82,6 +82,20 @@
   (max players 8, genre Simulation / Tycoon). The owner completed Roblox's facial age estimation, which
   released it.
 
+## Reaching all ages (Roblox Kids and Select)
+Source: https://create.roblox.com/docs/production/publishing/kids-and-select (read 2026-11-27).
+The owner wants the game open to all ages. Roblox requires all of:
+1. Content maturity rating Minimal, Mild or Moderate - **done** (Mild; Kids accounts, ages 5-8, may
+   play Minimal or Mild, so no content change is needed).
+2. Verified creator account - government ID for creators 18+ (**owner**; Manage audience -> Verify identity).
+3. 2-step verification on the creator account (**owner**).
+4. One of: the one-time refundable 1,000 Robux publishing fee (refunded 90 days after the game becomes
+   eligible), or an active Roblox Plus/Premium subscription that is 2+ months old (**owner**; a payment).
+5. Evaluation: 100 unique plays by "highly engaged" age-checked 16+ players within 60 days, plus a
+   safety review. This cannot be skipped except with a 50,000 Robux expedited review. Progress shows on
+   Manage audience; it was 0 on 2026-11-27.
+Until then the game stays at "Ages 16+ and trusted friends".
+
 ## Left for the owner
 - **"Improve game details"** on Manage audience still reads Incomplete. Everything in that dialog is
   filled in and saved (longer description saved 2026-11-27); the thumbnail was uploaded, then switched
