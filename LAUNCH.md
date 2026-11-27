@@ -60,6 +60,7 @@
   Thumbnails page; shown once moderation passes. Both are original vector art, not screenshots.
   Render with `sips -s format png <file>.svg --out <file>.png`.
 - **Genre** Simulation / Tycoon.
+- The icon cleared moderation and is live (checked 2026-11-27).
 
 ## Left for the owner
 - **Content ratings questionnaire** (Creator Dashboard -> Sky Orchard -> Content rating -> Start
@@ -71,7 +72,10 @@
   paid items); voice chat is off and text chat is Roblox's default; no social-media links.
 - **Going public**: the experience is Private. Switching it to Public is the owner's call, after the
   questionnaire.
-- **One test purchase** in a Studio playtest (free there) to see the grant path work.
+- **One test purchase** in a Studio playtest (free there) to see Roblox's own purchase prompt. The code
+  behind it is tested: `tests/ReceiptTest.server.luau` feeds simulated receipts to
+  `MonetizationService:ProcessReceipt` and passed 9/9 on the published place (both products granted, a
+  repeated receipt not granted twice, unknown product and absent player refused, both passes recognised).
 
 ## Needs you (one-time; step 1 is done, in Studio / Creator Dashboard)
 1. **Publish:** File → Publish to Roblox (start private). This creates the experience and its DataStores.

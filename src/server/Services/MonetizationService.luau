@@ -97,6 +97,12 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
 
+-- The receipt handler, callable from server code so tests can feed it a simulated receipt
+-- ({ PlayerId, ProductId, PurchaseId }) without a real purchase.
+function MonetizationService.ProcessReceipt(_self: any, receipt: any): Enum.ProductPurchaseDecision
+	return processReceipt(receipt)
+end
+
 function MonetizationService.HasPass(_self: any, player: Player, key: string): boolean
 	local passes = owned[player]
 	return passes ~= nil and passes[key] == true
