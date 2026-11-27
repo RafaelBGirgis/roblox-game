@@ -95,6 +95,9 @@ The owner wants the game open to all ages. Roblox requires all of:
    safety review. This cannot be skipped except with a 50,000 Robux expedited review. Progress shows on
    Manage audience; it was 0 on 2026-11-27.
 Until then the game stays at "Ages 16+ and trusted friends".
+Status on the Manage audience page, 2026-11-27: Verify identity **Complete**, 2-step verification
+**Complete**, content rating **Complete**; publishing fee **Incomplete**; engaged players 0 of 100;
+Improve game details Incomplete (a custom thumbnail is set and Active; likely awaiting image moderation).
 
 ## Left for the owner
 - **"Improve game details"** on Manage audience still reads Incomplete. Everything in that dialog is
