@@ -1,22 +1,33 @@
 --!strict
--- Client bootstrap: requires every ModuleScript in Controllers and calls :Init() then :Start().
+-- Client bootstrap: requires every ModuleScript in Controllers, then calls :Init() in Priority order
+-- (lower first, default 100) and :Start() on each in its own thread.
 local Controllers = script:WaitForChild("Controllers")
 
 local loaded = {}
+local ordered = {}
 for _, module in Controllers:GetChildren() do
 	if module:IsA("ModuleScript") then
-		loaded[module.Name] = require(module) :: any
+		local controller = require(module) :: any
+		loaded[module.Name] = controller
+		table.insert(ordered, { Name = module.Name, Controller = controller })
 	end
 end
-for _, controller in loaded do
-	if controller.Init then
-		controller:Init(loaded)
+table.sort(ordered, function(a, b)
+	local pa, pb = a.Controller.Priority or 100, b.Controller.Priority or 100
+	if pa ~= pb then
+		return pa < pb
+	end
+	return a.Name < b.Name
+end)
+for _, entry in ordered do
+	if entry.Controller.Init then
+		entry.Controller:Init(loaded)
 	end
 end
-for _, controller in loaded do
-	if controller.Start then
+for _, entry in ordered do
+	if entry.Controller.Start then
 		task.spawn(function()
-			controller:Start()
+			entry.Controller:Start()
 		end)
 	end
 end

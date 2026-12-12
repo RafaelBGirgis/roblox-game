@@ -5,3 +5,5 @@
 sourcemap.json
 /bin/
 .DS_Store
+roblox.yml
+sync-manifest.json

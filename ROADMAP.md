@@ -4,42 +4,87 @@ Each scheduled session picks the **first unchecked item**, implements it fully, 
 it in DEVLOG.md. Items should be small enough to finish in one session. Split items if needed.
 
 ## Milestone 1 — Foundation
-- [ ] Remotes module (shared): typed RemoteEvent/RemoteFunction creation on server, lookup on client, per-player rate limiting helper
-- [ ] DataService: DataStore profiles with session lock, retries, autosave, BindToClose, default profile schema (coins, rebirths, inventory, plot layout)
-- [ ] PlotService: build 8 floating islands procedurally around a hub; assign one to each player on join, free it on leave
-- [ ] Leaderstats + coins HUD (client) synced from server
-- [ ] Hub: procedurally built spawn hub with Seed Stall and Sell Booth placeholders
+- [x] Remotes module (shared): typed RemoteEvent/RemoteFunction creation on server, lookup on client, per-player rate limiting helper
+- [x] DataService: DataStore profiles with session lock, retries, autosave, BindToClose, default profile schema (coins, rebirths, inventory, plot layout)
+- [x] PlotService: build 8 floating islands procedurally around a hub; assign one to each player on join, free it on leave
+- [x] Leaderstats + coins HUD (client) synced from server
+- [x] Hub: procedurally built spawn hub with Seed Stall and Sell Booth placeholders
 
 ## Milestone 2 — Core loop
-- [ ] Seeds + Rarity config (shared) with weights, grow times, income
-- [ ] Seed Stall: rotating stock every 5 min, purchase via ProximityPrompt + UI
-- [ ] Planting + growth on soil tiles, growth visuals (scaling primitive model), harvest
-- [ ] Sprout models built from primitives per rarity (color, size, particles)
-- [ ] Pedestals: place/remove Sprouts, passive coin income tick
-- [ ] Sell Booth: sell Sprouts for coins
-- [ ] Offline earnings (capped) on rejoin
+- [x] Seeds + Rarity config (shared) with weights, grow times, income
+- [x] Seed Stall: rotating stock every 5 min, purchase via ProximityPrompt + UI
+- [x] Planting + growth on soil tiles, growth visuals (scaling primitive model), harvest
+- [x] Sprout models built from primitives per rarity (color, size, particles)
+- [x] Pedestals: place/remove Sprouts, passive coin income tick
+- [x] Sell Booth: sell Sprouts for coins
+- [x] Offline earnings (capped) on rejoin
 
 ## Milestone 3 — PvP & events
-- [ ] Glider: deploy on island-edge jump, steerable slow descent
-- [ ] Stealing: grab unshielded Sprout, carrying state, drop-on-tag, deliver to own island
-- [ ] Shields: timed shield with cooldown, visual dome
-- [ ] WeatherService: server-wide weather cycle with mutation rolls on growing Sprouts
-- [ ] Day/night cycle and Starlit mutation
+- [x] Glider: deploy on island-edge jump, steerable slow descent
+- [x] Stealing: grab unshielded Sprout, carrying state, drop-on-tag, deliver to own island
+- [x] Shields: timed shield with cooldown, visual dome
+- [x] WeatherService: server-wide weather cycle with mutation rolls on growing Sprouts
+- [x] Day/night cycle and Starlit mutation
 
 ## Milestone 4 — Progression & polish
-- [ ] Upgrades shop: more soil tiles, more pedestals, faster growth
-- [ ] Rebirth system with multiplier
-- [ ] Global leaderboard (OrderedDataStore)
-- [ ] Mobile/console UI pass, settings, tutorial arrows for first 2 minutes
-- [ ] Sound effects (Roblox library sound IDs only) and juice (tweens, particles)
+- [x] Upgrades shop: more soil tiles, more pedestals, faster growth
+- [x] Rebirth system with multiplier
+- [x] Global leaderboard (OrderedDataStore)
+- [x] Mobile/console UI pass, settings, tutorial arrows for first 2 minutes
+- [x] Sound effects (Roblox library sound IDs only) and juice (tweens, particles)
 
 ## Milestone 5 — Launch prep
-- [ ] Gamepasses & dev products via MarketplaceService (IDs in config, placeholders)
-- [ ] Analytics events (AnalyticsService funnel: join → first plant → first harvest → first steal)
-- [ ] Anti-exploit review of every remote
-- [ ] Performance pass (part counts, streaming enabled, server tick costs)
+- [x] Gamepasses & dev products via MarketplaceService (IDs in config, placeholders)
+- [x] Analytics events (AnalyticsService funnel: join → first plant → first harvest → first steal)
+- [x] Anti-exploit review of every remote
+- [x] Performance pass (part counts, streaming enabled, server tick costs)
+
+## Milestone 6 — Retention & polish
+- [x] 2-player steal regression test (tests/StealTest, StudioTestService multiplayer)
+- [x] World label readability: constant on-screen size labels, signs only on claimed islands
+- [x] Daily reward streak (7-day loop)
+- [x] Sprout Index: collection book with first-discovery coin bonuses
+- [x] Orchard Sprite: coin upgrade that auto-harvests and replants
+
+## Milestone 7 — Economy & social
+- [x] Balance pass with a progression simulator (tests/balance_sim.py)
+- [x] Player trading (atomic swaps, 2-player test)
+- [x] Seasonal limited-time seeds
+
+## Milestone 8 — Devices & daily loop
+- [x] Device Simulator pass (phone / iPhone / iPad / Xbox): touch grids, 44px+ targets, console safe zone
+- [x] Daily quests (3/day, rewards scale with rebirths, 1 reroll)
+- [x] Juice: bobbing Sprouts, floating income popups
+
+## Milestone 9 — Launch checks & events
+- [x] Sound asset check (all 10 load in-game)
+- [x] 8-player load test (tests/LoadTest.server.luau)
+- [x] Comet Showers server event
+
+## Milestone 10 — Depth & social
+- [x] Merchant's Special (guaranteed Legendary/Mythic per visit)
+- [x] Sprout companion (cosmetic pet from the Index)
+- [x] Promo codes
+- [x] Thief and comet trackers
+- [x] Rebirth perks (Star Tokens)
+- [x] Day / night music
+- [x] Island likes
+- [x] Bloom Festival (weekend event)
+- [x] Grafting
+- [x] Thornvine Snares
+- [x] Sky Race time trial
+- [x] Fastest Racers board
+- [x] Feature tips
+- [x] Seasonal events (4 per year)
+- [x] UI rework (storybook theme, icon dock, 3D previews, custom prompts)
+- [x] Bots for quiet servers
+- [x] Unit tests for shared logic
+- [x] Gust: fight and win Sprouts back
+- [x] Farm automation upgrades (Courier, Porter, Cart)
+- [x] Island decorating (18 pieces, build and edit modes)
+- [x] Better pedestals (plinth, rarity display ring)
+- [x] Bounties on thieves, collected with a Gust
+- [x] Trade lockout after rebirth; balance tuning from BALANCE.md
+- [x] Bigger Island upgrade (3 levels, kept through rebirths)
 
 ## Backlog / ideas
-- Trading between players
-- Seasonal seeds
-- Pets that auto-harvest

@@ -24,7 +24,7 @@ no external art assets are needed.
 ## Systems
 - **Plots**: up to 8 islands arranged in a ring around a central hub (Seed Stall, Sell Booth, leaderboard).
 - **Rarities**: Common, Uncommon, Rare, Epic, Legendary, Mythic (weights + income in config).
-- **Mutations**: Rainy (x1.5), Frozen (x2), Golden (x5), Starlit (x10, night only). Applied by WeatherService.
+- **Mutations**: Rainy (x1.5), Frostbitten (x2), Gilded (x5), Starlit (x10, night only). Applied by WeatherService.
 - **Stealing**: carrying player moves at reduced speed; owner (or anyone) touching them drops the Sprout back.
   Sprouts on shielded islands can't be grabbed. Shield = timed, with cooldown.
 - **Gliding**: jump off an island edge to deploy a glider; slow descent, steerable.
