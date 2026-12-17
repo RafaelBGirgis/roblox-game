@@ -82,6 +82,48 @@ return function(Sim, t)
 		t.equal(coins(secondData, again), expected)
 	end)
 
+	t.case("an autosave that arrives late, after the player left, does not take the save hostage", function()
+		local first, firstData, config = boot()
+		local ann = first:join(1, "Ann")
+		Sim.advance(2)
+		firstData:AddCoins(ann, 640)
+		local expected = coins(firstData, ann)
+		local slow = true
+		Sim.onStore = function(call)
+			if call.Op == "UpdateAsync" and slow then
+				slow = false
+				return 6 -- stuck in a queue
+			end
+			return nil
+		end
+		Sim.advance(config.AutosaveSeconds - 1)
+		first:leave(ann)
+		Sim.advance(10)
+		local second, secondData = boot()
+		local again = second:join(1, "Ann")
+		Sim.advance(3)
+		t.equal(coins(secondData, again), expected)
+	end)
+
+	t.case("an outage while the server starts does not leave it running without saves", function()
+		local first, firstData = boot()
+		local ann = first:join(1, "Ann")
+		Sim.advance(2)
+		firstData:AddCoins(ann, 5000)
+		local expected = coins(firstData, ann)
+		first:leave(ann)
+		Sim.advance(5)
+		Sim.onStore = function()
+			return "fail"
+		end
+		local second, secondData = boot()
+		Sim.onStore = nil
+		local back = second:join(1, "Ann")
+		Sim.advance(5)
+		t.equal(coins(secondData, back), expected)
+		t.check(secondData.Persistent, "the server plays on without saving")
+	end)
+
 	t.case("a shutdown saves a full server even when every first try fails", function()
 		local server, data = boot()
 		local expected = {}

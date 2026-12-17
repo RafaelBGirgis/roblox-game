@@ -367,17 +367,24 @@ function DataService.Init(self: any)
 		warn("[DataService] place is not published; using in-memory profiles (progress is not saved)")
 		return
 	end
+	local name = DataService.StoreName(self, GameConfig.DataStoreName)
 	local ok, result = pcall(function()
-		local candidate = DataStoreService:GetDataStore(DataService.StoreName(self, GameConfig.DataStoreName))
+		local candidate = DataStoreService:GetDataStore(name)
 		candidate:GetAsync("__probe")
 		return candidate
 	end)
 	if ok then
 		store = result
-		DataService.Persistent = true
-	else
+	elseif RunService:IsStudio() then
 		warn(`[DataService] DataStores unavailable ({result}); using in-memory profiles (progress is not saved)`)
+		return
+	else
+		-- On a live server a failed request is an outage. Playing on without a store would hand everyone an empty
+		-- save and keep nothing, so use the store anyway: loading retries, then asks the player to rejoin.
+		warn(`[DataService] the data store did not answer at startup ({result}); players' loads will retry`)
+		store = DataStoreService:GetDataStore(name)
 	end
+	DataService.Persistent = true
 end
 
 function DataService.Start(_self: any)
