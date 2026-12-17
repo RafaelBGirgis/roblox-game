@@ -18,15 +18,16 @@ local IndexService = {}
 local DataService: any
 local FunnelService: any
 
-function IndexService.Discover(_self: any, player: Player, seedId: string, mutation: string?)
+-- Returns true if this was new and the player was told about it.
+function IndexService.Discover(_self: any, player: Player, seedId: string, mutation: string?): boolean
 	local data: Types.ProfileData? = DataService:GetData(player)
 	local seed = SeedConfig.ById[seedId]
 	if data == nil or seed == nil then
-		return
+		return false
 	end
 	local key = Economy.IndexKey(seedId, mutation)
 	if data.Index[key] then
-		return
+		return false
 	end
 	data.Index[key] = true
 	local bonus =
@@ -38,6 +39,7 @@ function IndexService.Discover(_self: any, player: Player, seedId: string, mutat
 	if FunnelService then
 		FunnelService:Economy(player, "Source", bonus, "Gameplay", `Index_{key}`)
 	end
+	return true
 end
 
 function IndexService.Init(_self: any, services: any)

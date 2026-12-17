@@ -42,7 +42,7 @@ local function build(column: BasePart): Model
 end
 
 local function update(column: BasePart)
-	local island = column:FindFirstAncestorWhichIsA("Model")
+	local island: any = column:FindFirstAncestorWhichIsA("Model")
 	while island and island.Parent and island.Parent.Name ~= "Islands" do
 		island = island.Parent:FindFirstAncestorWhichIsA("Model")
 	end

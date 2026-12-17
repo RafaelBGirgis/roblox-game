@@ -47,15 +47,15 @@ local function pick(
 	count: number
 ): { string }
 	local rng = Random.new(day * 7919 + userId * 31 + salt)
-	local candidates = {}
+	local candidates: { string } = {}
 	for _, quest in QuestConfig.Pool do
 		if not exclude[quest.Id] then
 			table.insert(candidates, quest.Id)
 		end
 	end
-	local picked = {}
+	local picked: { string } = {}
 	while #picked < count and #candidates > 0 do
-		table.insert(picked, table.remove(candidates, rng:NextInteger(1, #candidates)))
+		table.insert(picked, table.remove(candidates, rng:NextInteger(1, #candidates)) :: string)
 	end
 	return picked
 end

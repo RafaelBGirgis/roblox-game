@@ -4,10 +4,15 @@
 --   Owner  → this client owns the island,  Others → someone else owns it and this client has an island.
 -- The server never writes ProximityPrompt.Enabled, so these local changes are never overwritten.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local GameConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.GameConfig)
 
 local PromptController = {}
 
+local StateController: any
 local player = Players.LocalPlayer
+local canAffordSnare = false
 local tracked: { [ProximityPrompt]: Model } = {}
 
 local function update(prompt: ProximityPrompt)
@@ -21,7 +26,7 @@ local function update(prompt: ProximityPrompt)
 	local audience = prompt:GetAttribute("Audience")
 	local active = prompt:GetAttribute("Active") == true and not player:GetAttribute("Carrying")
 	if audience == "Owner" then
-		prompt.Enabled = active and isMine
+		prompt.Enabled = active and isMine and (prompt.Name ~= "SnarePrompt" or canAffordSnare)
 	elseif audience == "Others" then
 		prompt.Enabled = active and hasIsland and not isMine and ownerId ~= 0 and ownerId ~= nil
 	end
@@ -70,6 +75,16 @@ local function updateAll()
 	end
 end
 
+-- Offering a 2,500-coin trap to someone with 100 coins is only noise.
+local function refreshSnares()
+	local state = StateController.State
+	local can = state ~= nil and state.TutorialDone and state.Coins >= GameConfig.SnareCost
+	if can ~= canAffordSnare then
+		canAffordSnare = can
+		updateAll()
+	end
+end
+
 -- Trade prompts live on characters; hide the one on your own character.
 local function trackCharacterPrompt(prompt: Instance)
 	if prompt:IsA("ProximityPrompt") and prompt:GetAttribute("CharacterOwner") ~= nil then
@@ -77,7 +92,13 @@ local function trackCharacterPrompt(prompt: Instance)
 	end
 end
 
+function PromptController.Init(_self: any, controllers: any)
+	StateController = controllers.StateController
+end
+
 function PromptController.Start(_self: any)
+	StateController.Changed:Connect(refreshSnares)
+	StateController.CoinsChanged:Connect(refreshSnares)
 	for _, descendant in workspace:GetDescendants() do
 		trackCharacterPrompt(descendant)
 	end

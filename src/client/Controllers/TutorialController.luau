@@ -1,7 +1,8 @@
 --!strict
--- TutorialController: for a new player's first TutorialSeconds, a glowing beam from the character to the
--- next thing to do, plus a hint banner: buy seeds → plant → harvest → place on a pedestal.
--- Ends early once a Sprout is earning coins, then tells the server it's done.
+-- TutorialController: walks a new player through one whole round, so there is never a moment without a next step:
+-- plant, plant the other seed while the first grows, harvest, place, buy more in the hub, come home, plant again.
+-- A banner says what to do, a beam points at it, and the Home / Hub button pulses when it is the way there. The rest of
+-- the HUD appears when the round is complete (HudController:SetStage).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -31,42 +32,84 @@ local function island(): Model?
 	return if islands and index then islands:FindFirstChild(`Island{index}`) :: Model? else nil
 end
 
--- Returns hint text and the part to point at (nil = done).
-local function nextStep(state: Types.PlayerState): (string?, BasePart?)
-	local myIsland = island()
-	if myIsland == nil then
-		return nil, nil
-	end
+type Step = {
+	Text: string,
+	Target: BasePart?, -- what the beam points at
+	Button: string?, -- "Home" or "Hub", when that is the way there
+}
+
+local HOME_RANGE = 70 -- studs from the spawn pad that count as being at home
+local shopping = false -- reached the "buy more seeds" step
+
+local function distanceTo(part: BasePart?): number
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return if root and part then (root.Position - part.Position).Magnitude else math.huge
+end
+
+-- The next thing to do, or nil once the round is complete.
+local function nextStep(state: Types.PlayerState, myIsland: Model): Step?
 	local soilFolder = myIsland:FindFirstChild("Soil")
 	local pedestalFolder = myIsland:FindFirstChild("Pedestals")
+	local atHome = distanceTo(myIsland:FindFirstChild("SpawnPad") :: BasePart?) < HOME_RANGE
+	local hasSeeds = next(state.Seeds) ~= nil
 
-	if next(state.Pedestals) ~= nil then
-		return nil, nil
-	end
-	if #state.Inventory > 0 then
-		local target = pedestalFolder and pedestalFolder:FindFirstChild("Pedestal1") :: BasePart?
-		return "Place your Sprout on a pedestal - it earns coins every second!", target
-	end
+	local growing: BasePart? = nil
 	for key, record in state.Soil do
 		local tile = soilFolder and soilFolder:FindFirstChild(`Soil{key}`) :: BasePart?
 		if record.ReadyAt <= workspace:GetServerTimeNow() then
-			return "Your Sprout is ripe - harvest it!", tile
+			if shopping then
+				return nil -- bought, came home, planted and grew: that is the whole game
+			end
+			return { Text = "It's ripe - harvest it!", Target = tile }
 		end
-		return "Your seed is growing... wait for it to ripen.", tile
+		growing = tile
 	end
-	local hasSeeds = next(state.Seeds) ~= nil
-	if hasSeeds then
-		local unlocked = Economy.UnlockedSoil(state.Upgrades, (state :: any).Perks)
-		for i = 1, unlocked do
-			if state.Soil[tostring(i)] == nil then
-				return "Plant a seed on your soil.", soilFolder and soilFolder:FindFirstChild(`Soil{i}`) :: BasePart?
+	if shopping and growing then
+		return nil
+	end
+
+	if #state.Inventory > 0 then
+		for i = 1, GameConfig.TutorialPedestals do
+			if state.Pedestals[tostring(i)] == nil then
+				local target = pedestalFolder and pedestalFolder:FindFirstChild(`Pedestal{i}`) :: BasePart?
+				local text = if next(state.Pedestals) == nil
+					then "Put it on a pedestal - it earns coins every second!"
+					else "Put this one on a pedestal too!"
+				return { Text = text, Target = target }
 			end
 		end
 	end
+
+	if hasSeeds then
+		if not atHome then
+			return { Text = "Great! Tap Home and plant your new seeds.", Button = "Home" }
+		end
+		for i = 1, Economy.UnlockedSoil(state.Upgrades, (state :: any).Perks) do
+			if state.Soil[tostring(i)] == nil then
+				local target = soilFolder and soilFolder:FindFirstChild(`Soil{i}`) :: BasePart?
+				local text = if growing
+					then "Plant your other seed while that one grows!"
+					elseif shopping then "Plant your new seeds!"
+					else "Plant a seed in your soil!"
+				return { Text = text, Target = target }
+			end
+		end
+	end
+
+	if growing then
+		return { Text = "Your seed is growing - almost there...", Target = growing }
+	end
+
+	-- Nothing left to plant, grow or place: this is where players used to be left alone.
+	shopping = true
 	local world = workspace:FindFirstChild("World")
 	local stall = world and world:FindFirstChild("SeedStall", true)
-	return "Buy seeds at the Seed Stall in the hub (use an Updraft or the Hub button).",
-		stall and stall:FindFirstChild("Counter") :: BasePart?
+	local counter = stall and stall:FindFirstChild("Counter") :: BasePart?
+	if distanceTo(counter) < 150 then
+		return { Text = "Buy a few seeds at the Seed Stall!", Target = counter }
+	end
+	return { Text = "Time to grow more! Tap Hub to buy seeds.", Button = "Hub" }
 end
 
 local function setTarget(part: BasePart?)
@@ -89,8 +132,10 @@ end
 function TutorialController.Start(_self: any)
 	local state = StateController:Wait()
 	if state.TutorialDone then
+		HudController:SetStage(2)
 		return
 	end
+	HudController:SetStage(0)
 
 	anchor = Instance.new("Part")
 	anchor.Name = "TutorialTarget"
@@ -132,19 +177,26 @@ function TutorialController.Start(_self: any)
 
 	local deadline = os.clock() + GameConfig.TutorialSeconds
 	while os.clock() < deadline do
-		local text, target = nextStep(StateController.State)
-		if text == nil and island() ~= nil then
+		local myIsland = island()
+		local step = if myIsland then nextStep(StateController.State, myIsland) else nil
+		if myIsland and step == nil then
 			break
 		end
-		hint.Text = text or "Welcome to Sky Orchard!"
-		setTarget(target)
-		task.wait(0.5)
+		hint.Text = if step then step.Text else "Welcome to Sky Orchard!"
+		setTarget(if step then step.Target else nil)
+		if step and step.Button then
+			HudController:SetStage(1)
+		end
+		HudController:Highlight(if step then step.Button else nil)
+		task.wait(0.25)
 	end
 
-	hint.Text = "Nice! Pedestals earn coins. Ride an Updraft, glide through Wind Rings and raid other islands!"
+	HudController:Highlight(nil)
+	HudController:SetStage(2)
 	beam.Enabled = false
 	Remotes.FireServer("TutorialDone")
-	task.wait(6)
+	hint.Text = "You've got it! Fill your pedestals, then save up for rarer seeds."
+	task.wait(7)
 	hint:Destroy()
 	anchor:Destroy()
 	fromAttachment:Destroy()

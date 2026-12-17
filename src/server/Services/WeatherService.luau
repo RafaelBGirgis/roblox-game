@@ -18,6 +18,7 @@ local WeatherService = {}
 local FarmService: any
 
 local current = "Clear"
+local startedAt = 0 -- server time when this server began
 local endsAt = 0
 
 local function setupLighting()
@@ -68,8 +69,8 @@ local function setupLighting()
 end
 
 local function clockTime(serverTime: number): number
-	-- Start each server's day mid-morning.
-	return ((serverTime / GameConfig.DayLengthSeconds) * 24 + 9) % 24
+	-- Each server's day starts mid-morning: a newcomer usually gets a fresh server, and the first look should be bright.
+	return (((serverTime - startedAt) / GameConfig.DayLengthSeconds) * 24 + 9) % 24
 end
 
 local function pickWeather(): string
@@ -94,7 +95,7 @@ local function setWeather(id: string, duration: number)
 	workspace:SetAttribute("WeatherEndsAt", endsAt)
 	if id ~= "Clear" then
 		local def = WeatherConfig.Types[id]
-		Remotes.FireAllClients("Notify", `{def.DisplayName}! {def.Description}`, "Good")
+		Remotes.FireAllClients("News", `{def.DisplayName}! {def.Description}`, "Good")
 	end
 end
 
@@ -108,6 +109,7 @@ end
 
 function WeatherService.Init(_self: any, services: any)
 	FarmService = services.FarmService
+	startedAt = workspace:GetServerTimeNow()
 	setupLighting()
 	workspace:SetAttribute("IsNight", false)
 	workspace:SetAttribute("Festival", false)
@@ -127,7 +129,7 @@ function WeatherService.Start(_self: any)
 		if workspace:GetAttribute("IsNight") ~= isNight then
 			workspace:SetAttribute("IsNight", isNight)
 			Remotes.FireAllClients(
-				"Notify",
+				"News",
 				if isNight
 					then "Night falls - growing Sprouts may turn Starlit (x10)!"
 					else "The sun rises over the orchard.",
@@ -142,7 +144,7 @@ function WeatherService.Start(_self: any)
 			if event then
 				local seed = SeedConfig.ById[event.SeedId]
 				Remotes.FireAllClients(
-					"Notify",
+					"News",
 					`{event.DisplayName} has begun! {event.BoostMutation} mutations are more likely, and {seed.DisplayName} seeds are in the shop.`,
 					"Good"
 				)
@@ -155,7 +157,7 @@ function WeatherService.Start(_self: any)
 			workspace:SetAttribute("Festival", festival)
 			if festival then
 				Remotes.FireAllClients(
-					"Notify",
+					"News",
 					`The Bloom Festival has begun - mutations are x{WeatherConfig.FestivalMutationMultiplier} as likely all weekend!`,
 					"Good"
 				)
@@ -168,7 +170,7 @@ function WeatherService.Start(_self: any)
 				setWeather(id, WeatherConfig.Types[id].DurationSeconds)
 			else
 				setWeather("Clear", math.random(WeatherConfig.ClearSecondsMin, WeatherConfig.ClearSecondsMax))
-				Remotes.FireAllClients("Notify", "The weather clears.", "Info")
+				Remotes.FireAllClients("News", "The weather clears.", "Info")
 			end
 		end
 

@@ -300,7 +300,7 @@ local function buildIsland(index: number): Plot
 		Owner = nil,
 		SoilTiles = soilTiles,
 		Pedestals = pedestals,
-		Spawn = center * CFrame.new(0, 3.5, 2),
+		Spawn = center * CFrame.new(0, 3.5, 3.5) * CFrame.Angles(0, math.pi, 0), -- on the pad, facing the soil
 		Radius = GameConfig.IslandRadius,
 		RimColor = rimColor,
 		SignLabel = signLabel,
@@ -315,7 +315,21 @@ local function teleportCharacter(player: Player, target: CFrame)
 	if character and root then
 		root.AssemblyLinearVelocity = Vector3.zero
 		character:PivotTo(target)
+		Remotes.FireClient("Facing", player, target.LookVector)
 	end
+end
+
+-- The hub landing spot, facing the Seed Stall: buying seeds is why most players go there.
+local function hubLanding(): CFrame?
+	local spawnPoint: SpawnLocation? = WorldService.HubSpawn
+	if spawnPoint == nil then
+		return nil
+	end
+	local position = spawnPoint.Position + Vector3.new(0, 3, 0)
+	local stall: BasePart? = WorldService.Stations.SeedStall
+	return if stall
+		then CFrame.lookAt(position, Vector3.new(stall.Position.X, position.Y, stall.Position.Z))
+		else CFrame.new(position)
 end
 
 -- Bigger Island upgrade: rebuilds the island's outer terrace for a Land level (0 removes it).
@@ -483,8 +497,11 @@ function PlotService.SendHome(_self: any, player: Player)
 	local plot = plotByPlayer[player]
 	if plot then
 		teleportCharacter(player, plot.Spawn)
-	elseif WorldService.HubSpawn then
-		teleportCharacter(player, (WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0, 3, 0))
+	else
+		local landing = hubLanding()
+		if landing then
+			teleportCharacter(player, landing)
+		end
 	end
 end
 
@@ -569,8 +586,11 @@ function PlotService.Start(self: any)
 		lastTeleport[player] = now
 		if destination == "Home" then
 			PlotService.SendHome(self, player)
-		elseif WorldService.HubSpawn then
-			teleportCharacter(player, (WorldService.HubSpawn :: SpawnLocation).CFrame * CFrame.new(0, 3, 0))
+		else
+			local landing = hubLanding()
+			if landing then
+				teleportCharacter(player, landing)
+			end
 		end
 		Remotes.FireClient("Effect", player, "Whoosh")
 	end)

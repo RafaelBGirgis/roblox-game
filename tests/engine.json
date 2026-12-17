@@ -1,0 +1,35 @@
+{
+  "tests": [
+    {
+      "name": "StealTest",
+      "players": 2,
+      "server": "tests/StealTest.server.luau",
+      "client": "tests/StealTest.client.luau",
+      "patch": { "src/shared/Config/GameConfig.luau": [["JoinShieldSeconds = 90", "JoinShieldSeconds = 0"]] }
+    },
+    {
+      "name": "TradeTest",
+      "players": 2,
+      "server": "tests/TradeTest.server.luau",
+      "client": "tests/TestClient.client.luau"
+    },
+    {
+      "name": "LikeTest",
+      "players": 2,
+      "server": "tests/LikeTest.server.luau",
+      "client": "tests/TestClient.client.luau"
+    },
+    {
+      "name": "ReceiptTest",
+      "players": 1,
+      "server": "tests/ReceiptTest.server.luau"
+    },
+    {
+      "name": "LoadTest",
+      "players": 8,
+      "server": "tests/LoadTest.server.luau",
+      "seconds": 420,
+      "manual": true
+    }
+  ]
+}

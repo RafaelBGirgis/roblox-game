@@ -41,18 +41,49 @@ local function productKeyForId(id: number): string?
 	return nil
 end
 
+local function refresh(player: Player)
+	if DataService:GetData(player) then
+		PedestalService:RefreshPlayer(player)
+		DataService:MarkDirty(player)
+	end
+end
+
+-- Asks Roblox which passes the player owns. A failed request means "unknown", not "does not own it": a player who
+-- paid must not lose their pass for the whole visit because one request failed, so unanswered ones are retried.
 local function checkPasses(player: Player)
-	local result: { [string]: boolean } = {}
+	local passes: { [string]: boolean } = {}
+	owned[player] = passes
+	local unanswered: { [string]: MonetizationConfig.Item } = {}
+	local function ask(key: string, item: MonetizationConfig.Item)
+		local ok, has = pcall(function()
+			return MarketplaceService:UserOwnsGamePassAsync(player.UserId, item.Id)
+		end)
+		if ok and has then
+			passes[key] = true
+		end
+		unanswered[key] = if ok then nil else item
+	end
 	for key, item in MonetizationConfig.GamePasses do
 		if item.Id ~= 0 then
-			local ok, has = pcall(function()
-				return MarketplaceService:UserOwnsGamePassAsync(player.UserId, item.Id)
-			end)
-			result[key] = ok and has == true
+			ask(key, item)
 		end
 	end
-	owned[player] = result
 	checked[player] = true
+	refresh(player)
+	for attempt = 1, GameConfig.PassCheckRetries do
+		if next(unanswered) == nil then
+			return
+		end
+		task.wait(GameConfig.PassCheckRetryDelay * attempt)
+		if player.Parent == nil then
+			return
+		end
+		for key, item in table.clone(unanswered) do
+			ask(key, item)
+		end
+		refresh(player)
+	end
+	warn(`[MonetizationService] could not check every game pass for {player.Name}`)
 end
 
 local function grantProduct(player: Player, key: string): boolean
@@ -76,23 +107,23 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	local purchaseId = tostring(receipt.PurchaseId)
-	if table.find(data.PurchaseIds, purchaseId) then
-		return Enum.ProductPurchaseDecision.PurchaseGranted
+	if table.find(data.PurchaseIds, purchaseId) == nil then
+		local key = productKeyForId(receipt.ProductId)
+		if key == nil or not grantProduct(player, key) then
+			return Enum.ProductPurchaseDecision.NotProcessedYet
+		end
+		table.insert(data.PurchaseIds, purchaseId)
+		while #data.PurchaseIds > GameConfig.MaxStoredPurchaseIds do
+			table.remove(data.PurchaseIds, 1)
+		end
+		if FunnelService then
+			FunnelService:Economy(player, "Source", 0, "IAP", `Product_{key}`)
+		end
 	end
-	local key = productKeyForId(receipt.ProductId)
-	if key == nil or not grantProduct(player, key) then
-		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	table.insert(data.PurchaseIds, purchaseId)
-	while #data.PurchaseIds > GameConfig.MaxStoredPurchaseIds do
-		table.remove(data.PurchaseIds, 1)
-	end
+	-- The grant and its id are only in memory until this save lands. Confirming earlier (also on a repeated receipt)
+	-- would lose a paid item if the server died, because Roblox never sends a confirmed receipt again.
 	if not DataService:SaveNow(player) then
-		-- Roblox will retry; the purchase id is already recorded so it won't be granted twice.
 		return Enum.ProductPurchaseDecision.NotProcessedYet
-	end
-	if FunnelService then
-		FunnelService:Economy(player, "Source", 0, "IAP", `Product_{key}`)
 	end
 	return Enum.ProductPurchaseDecision.PurchaseGranted
 end
@@ -129,16 +160,9 @@ function MonetizationService.Init(_self: any, services: any)
 end
 
 function MonetizationService.Start(_self: any)
-	local function onPlayer(player: Player)
-		checkPasses(player)
-		if DataService:GetData(player) then
-			PedestalService:RefreshPlayer(player)
-			DataService:MarkDirty(player)
-		end
-	end
-	Players.PlayerAdded:Connect(onPlayer)
+	Players.PlayerAdded:Connect(checkPasses)
 	for _, player in Players:GetPlayers() do
-		task.spawn(onPlayer, player)
+		task.spawn(checkPasses, player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		owned[player] = nil

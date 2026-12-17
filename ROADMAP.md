@@ -3,6 +3,19 @@
 Each scheduled session picks the **first unchecked item**, implements it fully, checks it off, and logs
 it in DEVLOG.md. Items should be small enough to finish in one session. Split items if needed.
 
+## Known problems (independent review, 2026-12-16; parked while we try new games)
+Found in the live code by the `roblox-reviewer` agent, each reproduced on simulated servers. Not fixed yet:
+- [ ] A purchase whose receipt arrives before the player's save has loaded is turned away, on every join
+      (`MonetizationService`: wait for the data instead).
+- [ ] Rejoining the same server while the last save is still retrying loads the older save over the newer one.
+- [ ] A player's final save is given up after about 14 seconds of failures although the server lives on.
+- [ ] Leaving while a purchase is being saved can confirm it without storing it (`saveProfile` returns true too early).
+- [ ] Leaving while the game loads wipes the offline earnings that were due.
+- [ ] Sprouts on the four paid pedestals are stuck if the pass ends.
+- [ ] Bounty coins can double if the server crashes before the next autosave.
+- [ ] Hovering at one Wind Ring counts it again and again.
+- [ ] Decorations carry about half their price through a rebirth.
+
 ## Milestone 1 — Foundation
 - [x] Remotes module (shared): typed RemoteEvent/RemoteFunction creation on server, lookup on client, per-player rate limiting helper
 - [x] DataService: DataStore profiles with session lock, retries, autosave, BindToClose, default profile schema (coins, rebirths, inventory, plot layout)

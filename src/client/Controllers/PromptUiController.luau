@@ -245,6 +245,14 @@ local function place()
 		return
 	end
 	local scale = HudController:GetScale()
+	-- On small phones a prompt used to cover the very instruction it belongs to: keep it below the banners.
+	local banners: Frame = HudController:GetTopStack()
+	local top = (banners.AbsolutePosition.Y + banners.AbsoluteSize.Y) / scale + CARD_HEIGHT / 2 + 10
+	local width = camera.ViewportSize.X / scale
+	local highest: { [Instance]: number } = {}
+	for _, card in cards do
+		highest[card.Adornee] = math.max(highest[card.Adornee] or 0, card.Slot)
+	end
 	for _, card in cards do
 		local position = worldPosition(card.Adornee)
 		if position == nil then
@@ -253,7 +261,11 @@ local function place()
 		end
 		local point, onScreen = camera:WorldToScreenPoint(position)
 		card.Frame.Visible = onScreen and point.Z > 0
-		card.Frame.Position = UDim2.fromOffset(point.X / scale, point.Y / scale - LIFT - card.Slot * (CARD_HEIGHT + 8))
+		local row = CARD_HEIGHT + 8
+		local base = math.max(point.Y / scale - LIFT, top + highest[card.Adornee] * row)
+		local x =
+			math.clamp(point.X / scale, CARD_WIDTH / 2 + 10, math.max(CARD_WIDTH / 2 + 10, width - CARD_WIDTH / 2 - 10))
+		card.Frame.Position = UDim2.fromOffset(x, base - card.Slot * row)
 	end
 end
 
