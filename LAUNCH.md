@@ -56,8 +56,10 @@
 ## Store page (2026-11-27)
 - **Icon** `assets/store/game_icon.png` (source `game_icon.svg`) uploaded on the place's Icon page;
   Roblox reported it Pending moderation.
-- **Thumbnail** `assets/store/game_thumbnail.png` (source `.svg`, 1920x1080) uploaded and saved on the
-  Thumbnails page; shown once moderation passes. Both are original vector art, not screenshots.
+- **Thumbnail** `assets/store/game_thumbnail.png` (source `.svg`, 1920x1080). The Thumbnails page has two
+  tabs with separate slots. **Home Page**: uploaded 2026-11-27, approved. **Experience Detail Page** (the
+  banner on the game's own page): missed at launch, so the page showed a blank Roblox placeholder until it
+  was uploaded on 2026-12-16; approved and live. Both are original vector art, not screenshots.
   Render with `sips -s format png <file>.svg --out <file>.png`.
 - **Genre** Simulation / Tycoon.
 - The icon cleared moderation and is live (checked 2026-11-27).
@@ -97,18 +99,11 @@ The owner wants the game open to all ages. Roblox requires all of:
 Until then the game stays at "Ages 16+ and trusted friends".
 Status on the Manage audience page, 2026-11-27 (later): content rating, Verify identity, 2-step
 verification and the **Kids & Select publishing fee** are all **Complete** (fee refund date shown:
-Feb 25, 2027). Outstanding: **100 highly engaged players** (0 so far; Roblox rechecks hourly) and
-Improve game details (a custom thumbnail is set and Active; likely awaiting image moderation).
+Feb 25, 2027). "Improve game details" turned **Complete** on 2026-12-16, as soon as the detail-page
+thumbnail was filled. Outstanding: **100 highly engaged players** (still 0 on 2026-12-16).
 The owner chose to unlock access only: no kid-specific game changes.
 
 ## Left for the owner
-- **"Improve game details"** on Manage audience still reads Incomplete. Everything in that dialog is
-  filled in and saved (longer description saved 2026-11-27); the thumbnail was uploaded, then switched
-  to Active on the Thumbnails page, but is not in the public thumbnail feed yet, so it is probably still
-  in image moderation. Recheck later; if it was rejected, re-upload from `assets/store/`.
-- The Manage audience page lists optional steps for reaching players under 16 and more regions: verify identity
-  with a government ID, turn on 2-step verification, and a refundable 1,000 Robux Kids & Select fee.
-  None of these were done; no Robux was spent.
 - **Roblox's purchase prompt** has not been seen (purchase clicks are blocked for the agent); the code
   behind it passes `tests/ReceiptTest.server.luau` 9/9.
 
