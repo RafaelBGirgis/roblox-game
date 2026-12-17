@@ -174,7 +174,7 @@ end
 
 panels.Shop = {
 	Title = "Seed Stall",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local stock = StateController.Stock
 		if stock == nil then
 			emptyRow(ctx, "Loading stock...")
@@ -222,7 +222,7 @@ panels.Shop = {
 
 panels.Sell = {
 	Title = "Sell Booth",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local groups = groupInventory(ctx.State.Inventory)
 		if #groups == 0 then
 			emptyRow(ctx, "Your bag is empty. Harvest Sprouts to sell them here.")
@@ -256,7 +256,7 @@ panels.Sell = {
 
 panels.Bag = {
 	Title = "Your Bag",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local order = 0
 		ctx.Header.Text = `{#ctx.State.Inventory}/{GameConfig.MaxInventory} Sprouts`
 		for _, seedId in SeedConfig.Order do
@@ -304,7 +304,7 @@ panels.Bag = {
 
 panels.Plant = {
 	Title = "Plant a Seed",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local tileIndex = openContext
 		local order = 0
 		for _, seedId in SeedConfig.Order do
@@ -338,7 +338,7 @@ panels.Plant = {
 
 panels.Place = {
 	Title = "Place a Sprout",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local pedestalIndex = openContext
 		local groups = groupInventory(ctx.State.Inventory)
 		for i, group in groups do
@@ -365,7 +365,7 @@ panels.Place = {
 
 panels.Upgrades = {
 	Title = "Upgrades & Style",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local levels = ctx.State.Upgrades :: any
 		for i, upgradeId in UpgradeConfig.Order do
 			local def = UpgradeConfig.Upgrades[upgradeId]
@@ -494,7 +494,7 @@ end
 
 panels.Daily = {
 	Title = "Daily",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local state = ctx.State :: any
 		local nextIndex = state.DailyRewardIndex or 1
 		local rebirthMultiplier = Economy.RebirthMultiplier(state.Rebirths)
@@ -574,7 +574,7 @@ panels.Daily = {
 
 panels.Index = {
 	Title = "Sprout Index",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local index = ctx.State.Index or {}
 		local found, total = 0, 0
 		for order, seedId in SeedConfig.Order do
@@ -629,7 +629,7 @@ panels.Index = {
 
 panels.Awards = {
 	Title = "Achievements",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local state = ctx.State :: any
 		local unlocked = state.Achievements or {}
 		local progress = state.AchievementProgress or {}
@@ -665,7 +665,7 @@ panels.Awards = {
 
 panels.Rebirth = {
 	Title = "Rebirth",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local cost = Economy.RebirthCost(ctx.State.Rebirths)
 		local now = Economy.RebirthMultiplier(ctx.State.Rebirths)
 		local nextMultiplier = Economy.RebirthMultiplier(ctx.State.Rebirths + 1)
@@ -743,7 +743,7 @@ panels.Rebirth = {
 
 panels.Store = {
 	Title = "Store",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		-- Promo code box
 		local codeRow = UI.new("Frame", {
 			Name = "CodeRow",
@@ -820,7 +820,7 @@ panels.Store = {
 
 panels.Settings = {
 	Title = "Settings",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local settings = ctx.State.Settings :: any
 		local order = 0
 		local function save(changes: { [string]: any })
@@ -942,7 +942,7 @@ local HELP: { { string } } = {
 
 panels.Help = {
 	Title = "How to play",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		ctx.Header.Text = "Everything there is to do in Sky Orchard"
 		for i, entry in HELP do
 			local row = UI.Row({

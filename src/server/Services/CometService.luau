@@ -39,7 +39,7 @@ local function rollSeed(): string?
 			break
 		end
 	end
-	local options = {}
+	local options: { string } = {}
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		if seed.Rarity == rarity and Economy.SeedInSeason(seedId, os.time()) then

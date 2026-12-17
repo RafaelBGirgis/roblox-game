@@ -76,7 +76,7 @@ local function rollSpecial(now: number): string?
 			break
 		end
 	end
-	local options = {}
+	local options: { string } = {}
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		if seed.Rarity == rarityName and Economy.SeedInSeason(seedId, now) then

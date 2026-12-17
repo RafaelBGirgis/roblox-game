@@ -136,15 +136,15 @@ local function renderTile(plot: Plot, tileIndex: number, data: Types.ProfileData
 	local scale = math.floor((MIN_SCALE + (1 - MIN_SCALE) * progress) * 20 + 0.5) / 20
 
 	visuals[plot.Index] = visuals[plot.Index] or {}
-	local visual = visuals[plot.Index][tileIndex]
+	local visual: Visual? = visuals[plot.Index][tileIndex]
 	if visual == nil or visual.SeedId ~= record.SeedId or visual.Mutation ~= record.Mutation or visual.Model == nil then
 		clearVisual(plot.Index, tileIndex)
 		local model = SproutModel.Build(record.SeedId, record.Mutation)
 		model:PivotTo(tile.CFrame * CFrame.new(0, tile.Size.Y / 2, 0))
 		model:ScaleTo(scale)
 		model.Parent = tile
-		visual = { Model = model, SeedId = record.SeedId, Mutation = record.Mutation, Scale = scale }
-		visuals[plot.Index][tileIndex] = visual
+		local grown: Visual = { Model = model, SeedId = record.SeedId, Mutation = record.Mutation, Scale = scale }
+		visuals[plot.Index][tileIndex] = grown
 	elseif visual.Scale ~= scale and visual.Model then
 		(visual.Model :: Model):ScaleTo(scale)
 		visual.Scale = scale

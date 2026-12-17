@@ -16,7 +16,13 @@
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true,
-        "StreamingEnabled": true
+        "StreamingEnabled": true,
+        "PlayerCharacterDestroyBehavior": "Enabled"
+      }
+    },
+    "StarterGui": {
+      "$properties": {
+        "ScreenOrientation": "LandscapeSensor"
       }
     }
   }

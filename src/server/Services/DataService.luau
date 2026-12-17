@@ -7,6 +7,7 @@
 -- * Save: UpdateAsync only writes while we still own the lock. Autosaves every AutosaveSeconds, saves +
 --   releases on leave, and on BindToClose.
 -- * Unpublished places / Studio without API access fall back to in-memory profiles (nothing is saved).
+-- * Play-tests in Studio on the published place use separate "_Studio" stores, so testing cannot change real saves.
 --
 -- Other services: DataService.ProfileLoaded (player, data); DataService:OnRelease(fn) runs fn(player, data)
 -- synchronously right before the final save so services can write runtime state back into the data.
@@ -14,6 +15,7 @@ local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
@@ -168,7 +170,7 @@ local function saveProfile(player: Player, profile: Profile, release: boolean): 
 		end
 		local lostLock = false
 		local ok, err = pcall(function()
-			activeStore:UpdateAsync(profile.Key, function(old: any)
+			activeStore:UpdateAsync(profile.Key, function(old: any): any
 				lostLock = false
 				-- An autosave that is still in flight when the player leaves must not re-take the lock after
 				-- the release save has written it (that would block their next join for SessionLockSeconds).
@@ -353,15 +355,20 @@ function DataService.SaveTogether(self: any, players: { Player })
 	end
 end
 
+-- The name to open a data store under: the real one on live servers, a test copy in Studio.
+function DataService.StoreName(_self: any, name: string): string
+	return if RunService:IsStudio() then name .. GameConfig.StudioStoreSuffix else name
+end
+
 -- Lifecycle -------------------------------------------------------------------------------------
 
-function DataService.Init(_self: any)
+function DataService.Init(self: any)
 	if game.PlaceId == 0 then
 		warn("[DataService] place is not published; using in-memory profiles (progress is not saved)")
 		return
 	end
 	local ok, result = pcall(function()
-		local candidate = DataStoreService:GetDataStore(GameConfig.DataStoreName)
+		local candidate = DataStoreService:GetDataStore(DataService.StoreName(self, GameConfig.DataStoreName))
 		candidate:GetAsync("__probe")
 		return candidate
 	end)
