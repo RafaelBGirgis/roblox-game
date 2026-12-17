@@ -26,21 +26,21 @@ expected. Before publishing, set real game pass / product Ids in `src/shared/Con
 - **Backend:** session-locked DataStore profiles, server-authoritative remotes with rate limits and validation,
   analytics funnel + economy events, game passes / dev products with receipt de-duplication.
 
-## Tests (run inside Studio)
-Multiplayer tests use `StudioTestService` and live in `tests/` (they are not part of the Rojo build).
-Install the server script into ServerScriptService and the client helper into StarterPlayerScripts, then run
-from the command bar:
+## Tests
+None of these need anyone to click in Studio, publish anything, or touch live data. `C` below is
+`~/.claude/skills/roblox-luau-checks/scripts`.
 
-| Test | Scripts | Command |
+| What | Command | Time |
 |---|---|---|
-| Stealing, snares, Gust, bounties (29 checks) | `StealTest.server.luau` + `StealTest.client.luau`, set `JoinShieldSeconds = 0` | `ExecuteMultiplayerTestAsync(2, "StealTest")` |
-| Trading, rebirth lockout (18 checks) | `TradeTest.server.luau` + `TestClient.client.luau` | `ExecuteMultiplayerTestAsync(2, "TradeTest")` |
-| Full-server load | `LoadTest.server.luau` | `ExecuteMultiplayerTestAsync(8, "LoadTest")` |
-| Likes and visitor alerts (8 checks) | `LikeTest.server.luau` + `TestClient.client.luau` | `ExecuteMultiplayerTestAsync(2, "LikeTest")` |
-| Purchases, simulated receipts (9 checks) | `ReceiptTest.server.luau` in ServerScriptService | press Play, read `workspace:GetAttribute("ReceiptTest")` |
+| Everything offline: format, lint, types, Roblox rules, build, unit and simulated-server tests | `python3 $C/check.py` | 1 s |
+| Pure game logic (93 checks) | `python3 tests/unit/run.py` | <1 s |
+| Saving and purchases on simulated servers with outages, crashes and shutdowns (14) | `python3 $C/simtest.py` | <1 s |
+| Boot the real game and fail on any script error | `python3 $C/enginetest.py . boot` | 30 s |
+| In-engine tests: stealing (29), trading (18), likes (8), receipts (9) | `python3 $C/enginetest.py` | 4 min |
+| Full server of 8 late-game players | `python3 $C/enginetest.py . LoadTest` | 5 min |
 
-Run the multiplayer tests on a local place file, not the published place: simulated players would write
-junk profiles to the live DataStores. Shared logic also has unit tests: `python3 tests/unit/run.py` (93).
+The engine tests are listed in `tests/engine.json`. They run in a throwaway local place, so simulated players never
+write to the live data stores. Play-tests in Studio on the published place use separate `_Studio` stores.
 
 `python3 tests/balance_sim.py [hours] [runs]` simulates progression straight from the Luau configs.
 

@@ -1,12 +1,19 @@
 --!strict
 -- ReceiptTest: feeds simulated receipts to MonetizationService (no real purchase, no Robux).
--- Single-player: put this Script in ServerScriptService, press Play, then read
--- workspace:GetAttribute("ReceiptTest") (one PASS/FAIL line per check). Remove the Script afterwards.
--- On a published place it records the test purchase ids in the tester's own profile, nothing else.
+-- Run it with enginetest.py (see tests/engine.json), or put this Script in ServerScriptService, call
+-- StudioTestService:ExecutePlayModeAsync("ReceiptTest") from the command bar and read the returned summary.
 -- The pass checks at the end expect the tester to own both game passes (the creator always does).
+local StudioTestService = game:GetService("StudioTestService")
 local Players = game:GetService("Players")
 local ServerScriptService = game:GetService("ServerScriptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local okArgs, args = pcall(function()
+	return StudioTestService:GetTestArgs()
+end)
+if not okArgs or args ~= "ReceiptTest" then
+	return
+end
 
 local Services = (ServerScriptService :: any).Server.Services
 local Monetization = require(Services.MonetizationService) :: any
@@ -54,5 +61,6 @@ check("Personal Restock receipt is granted", restock == Granted and table.find(d
 check("Double Income pass is recognised", Monetization:HasPass(player, "IncomeBoost") == true)
 check("Extra Pedestal Row pass is recognised", Monetization:HasPass(player, "ExtraPedestals") == true)
 
-workspace:SetAttribute("ReceiptTest", table.concat(out, "\n"))
-print("[ReceiptTest]\n" .. table.concat(out, "\n"))
+local summary = table.concat(out, "\n")
+print("[ReceiptTest]\n" .. summary)
+StudioTestService:EndTest(summary)
