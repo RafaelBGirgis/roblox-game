@@ -512,7 +512,33 @@ panels.Daily = {
 			})
 		end
 
-		section("Today's quests", 0)
+		local function dayRow(day: number, reward: RewardConfig.DailyReward, order: number)
+			local isNext = day == nextIndex
+			UI.Row({
+				Title = `Day {day}`,
+				Subtitle = rewardText(reward, rebirthMultiplier),
+				SwatchColor = if isNext then Theme.Gold elseif day < nextIndex then Theme.Good else Theme.Disabled,
+				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
+				ButtonColor = Theme.Good,
+				ButtonEnabled = isNext and state.DailyClaimable,
+				LayoutOrder = order,
+				OnClick = function()
+					Remotes.FireServer("ClaimDaily")
+				end,
+				Parent = ctx.List,
+			})
+		end
+
+		-- The button that opens this says "Daily Reward!", so the reward comes first.
+		section(
+			if state.DailyClaimable
+				then `Login streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
+				else `Login streak: {state.Daily.Streak} day(s)`,
+			0
+		)
+		dayRow(nextIndex, RewardConfig.DailyRewards[nextIndex], 1)
+
+		section("Today's quests", 10)
 		for i, quest in state.Quests or {} do
 			local done = quest.Progress >= quest.Goal
 			UI.Row({
@@ -525,7 +551,7 @@ panels.Daily = {
 				ButtonText = if quest.Claimed then "Done" elseif done then "Claim" else "...",
 				ButtonColor = Theme.Good,
 				ButtonEnabled = done and not quest.Claimed,
-				LayoutOrder = i,
+				LayoutOrder = 10 + i,
 				OnClick = function()
 					Remotes.FireServer("ClaimQuest", quest.Id)
 				end,
@@ -533,27 +559,11 @@ panels.Daily = {
 			})
 		end
 
-		section(
-			if state.DailyClaimable
-				then `Login streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
-				else `Login streak: {state.Daily.Streak} day(s)`,
-			10
-		)
+		section("All login rewards", 30)
 		for day, reward in RewardConfig.DailyRewards do
-			local isNext = day == nextIndex
-			UI.Row({
-				Title = `Day {day}`,
-				Subtitle = rewardText(reward, rebirthMultiplier),
-				SwatchColor = if isNext then Theme.Gold elseif day < nextIndex then Theme.Good else Theme.Disabled,
-				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
-				ButtonColor = Theme.Good,
-				ButtonEnabled = isNext and state.DailyClaimable,
-				LayoutOrder = 10 + day,
-				OnClick = function()
-					Remotes.FireServer("ClaimDaily")
-				end,
-				Parent = ctx.List,
-			})
+			if day ~= nextIndex then
+				dayRow(day, reward, 30 + day)
+			end
 		end
 
 		local rerolls = state.QuestRerollsLeft or 0
@@ -1251,6 +1261,12 @@ function PanelController.Start(self: any)
 		PanelController.Open(self, name)
 	end)
 	Remotes.OnClientEvent("OpenPicker", function(kind: string, context: number)
+		local state: Types.PlayerState? = StateController.State
+		local groups = if kind == "Place" and state then groupInventory(state.Inventory) else {}
+		if #groups == 1 then
+			Remotes.FireServer("PlaceSprout", context, groups[1].Ids[1]) -- nothing to choose
+			return
+		end
 		PanelController.Open(self, kind, context)
 	end)
 	-- Keep the Seed Stall restock timer ticking without rebuilding the rows.

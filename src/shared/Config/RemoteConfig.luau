@@ -17,6 +17,10 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- Server → client ---------------------------------------------------------------------------
 	-- Toast message. (message: string, kind: "Info" | "Good" | "Bad")
 	Notify = { Kind = "Event", Direction = "ToClient" },
+	-- World event message, not shown to players who are still learning the basics. (message: string, kind: string)
+	News = { Kind = "Event", Direction = "ToClient" },
+	-- The player was just teleported and should look this way. (direction: Vector3)
+	Facing = { Kind = "Event", Direction = "ToClient" },
 	-- Full snapshot of the player's own state (see Types.PlayerState).
 	PlayerState = { Kind = "Event", Direction = "ToClient" },
 	-- Open a UI panel. (panel: string)

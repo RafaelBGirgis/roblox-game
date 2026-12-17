@@ -198,10 +198,14 @@ local function plant(player: Player, tileIndex: number, seedId: string, bySprite
 	end
 	data.Seeds[seedId] = if count > 1 then count - 1 else nil
 	local t = now()
+	local growSeconds = Economy.GrowSeconds(seedId, data.Upgrades.Growth)
+	if not data.TutorialDone and next(data.Index) == nil then
+		growSeconds = math.min(growSeconds, GameConfig.FirstGrowSeconds)
+	end
 	data.Soil[tostring(tileIndex)] = {
 		SeedId = seedId,
 		PlantedAt = t,
-		ReadyAt = t + Economy.GrowSeconds(seedId, data.Upgrades.Growth),
+		ReadyAt = t + growSeconds,
 	}
 	renderTile(plot, tileIndex, data)
 	DataService:MarkDirty(player)
@@ -243,12 +247,14 @@ local function harvest(
 	})
 	renderTile(plot, tileIndex, data)
 	DataService:MarkDirty(player)
+	local announced = IndexService ~= nil and IndexService:Discover(player, record.SeedId, record.Mutation)
 	if not bySprite then
-		Remotes.FireClient("Notify", player, `Harvested {displayName(record.SeedId, record.Mutation)}!`, "Good")
-		Remotes.FireClient("Effect", player, "Pop", plot.SoilTiles[tileIndex].Position)
-	end
-	if IndexService then
-		IndexService:Discover(player, record.SeedId, record.Mutation)
+		if not announced then -- the Index message already names it
+			Remotes.FireClient("Notify", player, `Harvested {displayName(record.SeedId, record.Mutation)}!`, "Good")
+		end
+		local position = plot.SoilTiles[tileIndex].Position
+		Remotes.FireClient("Effect", player, "Pop", position)
+		Remotes.FireClient("Effect", player, "Harvest", position, record.SeedId, record.Mutation)
 	end
 	if ShieldService then
 		ShieldService:AddCharge(

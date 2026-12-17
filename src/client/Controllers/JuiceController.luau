@@ -12,6 +12,7 @@ local Economy = require(Shared.Economy)
 local Format = require(Shared.Util.Format)
 local Types = require(Shared.Types)
 local Remotes = require(Shared.Remotes)
+local SproutModel = require(Shared.SproutModel)
 
 local JuiceController = {}
 
@@ -118,6 +119,46 @@ local function burst(position: Vector3)
 	end)
 end
 
+-- Harvesting: the Sprout jumps out of the soil, turns over the player's head and shrinks into the bag.
+local SHOW_SECONDS = 1.3
+
+local function showHarvest(from: Vector3, seedId: string, mutation: string?)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root == nil then
+		return
+	end
+	local model = SproutModel.Build(seedId, mutation)
+	model.Name = "HarvestShow"
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+		end
+	end
+	model:PivotTo(CFrame.new(from))
+	model.Parent = workspace.CurrentCamera
+	local started = os.clock()
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function()
+		local progress = (os.clock() - started) / SHOW_SECONDS
+		if progress >= 1 or root.Parent == nil then
+			connection:Disconnect()
+			model:Destroy()
+			return
+		end
+		local over = root.Position + Vector3.new(0, 5.2, 0)
+		local rise = math.min(progress / 0.25, 1)
+		local eased = 1 - (1 - rise) ^ 3
+		-- up to size with a little overshoot, then away at the end
+		local size = if progress < 0.25 then 0.4 + 0.75 * eased elseif progress < 0.8 then 1 else (1 - progress) / 0.2
+		model:ScaleTo(math.max(size, 0.05))
+		model:PivotTo(CFrame.new(from:Lerp(over, eased)) * CFrame.Angles(0, progress * 7, 0))
+	end)
+end
+
 function JuiceController.Init(_self: any, controllers: any)
 	StateController = controllers.StateController
 end
@@ -156,9 +197,11 @@ function JuiceController.Start(_self: any)
 		end
 	end)
 
-	Remotes.OnClientEvent("Effect", function(name: string, position: Vector3?)
+	Remotes.OnClientEvent("Effect", function(name: string, position: Vector3?, seedId: string?, mutation: string?)
 		if name == "Pop" and typeof(position) == "Vector3" then
 			burst(position)
+		elseif name == "Harvest" and position and seedId then
+			showHarvest(position, seedId, mutation)
 		end
 	end)
 

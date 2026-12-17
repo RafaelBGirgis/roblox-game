@@ -28,7 +28,7 @@ local TIPS: { [string]: { Title: string, Text: string } } = {
 	},
 	Shield = {
 		Title = "Bloom Shield",
-		Text = "Your free shield ended. The Bloom Shield charges over time and every time you harvest - raise it when thieves come near (at least 25%).",
+		Text = "Someone is on your island! The Bloom Shield charges over time and every time you harvest - raise it to keep thieves out (at least 25%).",
 	},
 	Steal = {
 		Title = "Stealing",
@@ -80,6 +80,35 @@ local function near(root: BasePart, container: Instance?, partName: string, rang
 			if promptOk and (descendant.Position - root.Position).Magnitude < range then
 				return true
 			end
+		end
+	end
+	return false
+end
+
+-- Is another player or a bot standing on this player's island?
+local function visitorOnMyIsland(): boolean
+	local index = player:GetAttribute("PlotIndex")
+	local world = workspace:FindFirstChild("World")
+	local islands = world and world:FindFirstChild("Islands")
+	local island: any = islands and index and islands:FindFirstChild(`Island{index}`)
+	local pad = island and island:FindFirstChild("SpawnPad") :: BasePart?
+	if pad == nil then
+		return false
+	end
+	local characters: { Instance } = {}
+	for _, other in Players:GetPlayers() do
+		if other ~= player and other.Character then
+			table.insert(characters, other.Character)
+		end
+	end
+	local bots = workspace:FindFirstChild("Bots")
+	if bots then
+		table.move(bots:GetChildren(), 1, #bots:GetChildren(), #characters + 1, characters)
+	end
+	for _, character in characters do
+		local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root and (root.Position - pad.Position).Magnitude < GameConfig.IslandRadius + 6 then
+			return true
 		end
 	end
 	return false
@@ -152,7 +181,8 @@ end
 
 -- Queues a tip if this player hasn't seen it yet.
 function TipsController.Show(_self: any, id: string)
-	if TIPS[id] == nil or hasSeen(id) then
+	local state = StateController.State
+	if TIPS[id] == nil or hasSeen(id) or (id ~= "Glide" and (state == nil or not state.TutorialDone)) then
 		return
 	end
 	seenLocally[id] = true
@@ -196,17 +226,15 @@ function TipsController.Start(self: any)
 		end
 	end)
 
-	local hadJoinShield = false
 	while true do
 		task.wait(0.5)
 		local state = StateController.State
 		if state then
 			-- Free shield just ended
 			local joinActive = (state.JoinShieldUntil or 0) > workspace:GetServerTimeNow()
-			if hadJoinShield and not joinActive then
+			if not joinActive and not hasSeen("Shield") and visitorOnMyIsland() then
 				TipsController.Show(self, "Shield")
 			end
-			hadJoinShield = joinActive
 
 			local anyState = state :: any
 			-- Grafting: 3+ plain Sprouts of one seed in the bag.

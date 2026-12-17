@@ -44,6 +44,8 @@ local toastHolder: Frame
 local coinPop: UIScale? = nil
 local lastCoins = math.huge -- so the first snapshot doesn't count as a gain
 
+-- More than this covers the character, which hides the very thing the message is about.
+local MAX_TOASTS = if UI.Touch then 2 else 3
 local TOAST_COLORS = {
 	Good = Color3.fromRGB(70, 176, 88),
 	Bad = Color3.fromRGB(226, 84, 90),
@@ -98,16 +100,64 @@ local function updateScale()
 	scale.Scale = math.clamp(math.min(viewport.X / 1100, viewport.Y / 650), if UI.Touch then 0.62 else 0.55, 1.25)
 end
 
--- On small touch screens the corner menus are hidden while a panel is open.
-function HudController.SetMenusVisible(_self: any, visible: boolean)
+-- How much of the HUD a newcomer sees. A first screen with fifteen buttons hides the one thing there is to do.
+-- 0 = coins and the current instruction, 1 = also Home and Hub, 2 = everything.
+local stage = 0
+local menusVisible = true
+local highlighted: string? = nil
+
+local function applyVisibility()
 	local screen = gui
 	if screen == nil then
 		return
 	end
-	for _, name in { "Menu", "Actions", "Gust" } do
-		local frame = screen:FindFirstChild(name)
-		if frame and frame:IsA("GuiObject") then
-			frame.Visible = visible
+	local function show(parent: Instance?, name: string, visible: boolean)
+		local element = parent and parent:FindFirstChild(name)
+		if element and element:IsA("GuiObject") then
+			element.Visible = visible
+		end
+	end
+	local actions = screen:FindFirstChild("Actions")
+	show(screen, "Menu", menusVisible and stage >= 2)
+	show(screen, "Actions", menusVisible and stage >= 1)
+	show(screen, "Gust", menusVisible and stage >= 2)
+	for _, name in { "Daily", "Shield", "Gust" } do
+		show(actions, name, stage >= 2)
+	end
+end
+
+function HudController.SetStage(_self: any, newStage: number)
+	if newStage ~= stage then
+		stage = newStage
+		applyVisibility()
+	end
+end
+
+-- On small touch screens the corner menus are hidden while a panel is open.
+function HudController.SetMenusVisible(_self: any, visible: boolean)
+	menusVisible = visible
+	applyVisibility()
+end
+
+-- Makes "Home" or "Hub" pulse while the instructions ask for it (nil = neither).
+function HudController.Highlight(_self: any, name: string?)
+	if name == highlighted then
+		return
+	end
+	highlighted = name
+	local actions = gui and gui:FindFirstChild("Actions")
+	for _, buttonName in { "Home", "Hub" } do
+		local button = actions and actions:FindFirstChild(buttonName, true)
+		if button then
+			local pulse = button:FindFirstChild("Pulse") :: UIScale?
+			if pulse then
+				pulse:Destroy()
+			end
+			if buttonName == name then
+				local created = UI.new("UIScale", { Name = "Pulse", Parent = button })
+				local beat = TweenInfo.new(0.45, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true)
+				TweenService:Create(created, beat, { Scale = 1.14 }):Play()
+			end
 		end
 	end
 end
@@ -166,7 +216,7 @@ function HudController.Toast(_self: any, message: string, kind: string?)
 	table.sort(toasts, function(a, b)
 		return a.LayoutOrder < b.LayoutOrder
 	end)
-	while #toasts > 4 do
+	while #toasts > MAX_TOASTS do
 		table.remove(toasts, 1):Destroy()
 	end
 	task.delay(4.5, function()
@@ -238,7 +288,8 @@ local function refreshTimers()
 		local index = math.floor(now / STATUS_ROTATE_SECONDS) % #parts + 1
 		statusLabel.Text = if #parts > 1 then `{parts[index]}  ({index}/{#parts})` else parts[1]
 	end
-	statusLabel.Visible = #parts > 0
+	statusLabel.Visible = #parts > 0 and stage >= 2
+	applyVisibility() -- other controllers add buttons after the HUD is built
 
 	if state then
 		local anyClaim = state.DailyClaimable or (state :: any).QuestClaimable
@@ -577,6 +628,12 @@ function HudController.Start(self: any)
 	buildHud(self)
 	Remotes.OnClientEvent("Notify", function(message: string, kind: string?)
 		HudController.Toast(self, message, kind)
+	end)
+	-- World events wait until a newcomer knows the basics.
+	Remotes.OnClientEvent("News", function(message: string, kind: string?)
+		if stage >= 2 then
+			HudController.Toast(self, message, kind)
+		end
 	end)
 	StateController.Changed:Connect(refreshCoins)
 	StateController.CoinsChanged:Connect(refreshCoins)

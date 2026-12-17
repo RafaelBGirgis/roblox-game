@@ -153,7 +153,9 @@ local GameConfig = {
 
 	-- Misc
 	TeleportCooldownSeconds = 5,
-	TutorialSeconds = 120,
+	TutorialSeconds = 600, -- guidance covers one full round, and stops after this long even if unfinished
+	TutorialPedestals = 2, -- the two starting seeds each get a pedestal
+	FirstGrowSeconds = 5, -- plants ripen this fast until the first harvest, so a newcomer is never left waiting
 }
 
 return table.freeze(GameConfig)
