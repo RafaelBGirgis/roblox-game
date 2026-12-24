@@ -1,0 +1,72 @@
+--!strict
+-- Every shape that crosses a module or network boundary.
+
+export type DistrictId = "LeftShoulder" | "RightShoulder" | "Head" | "Back"
+export type ResourceId = "Water" | "Food" | "Wood" | "Ore"
+export type CultureId = "Sun" | "Rain" | "Sea" | "Peak" | "Wind" | "Rest"
+
+export type Building = {
+	Id: number, -- unique within the town
+	Kind: string, -- key of BuildingConfig
+	District: DistrictId,
+	Plot: number,
+	Health: number, -- 0..1; below TownConfig.BrokenBelow it gives nothing until repaired
+	Progress: number, -- 0..1 while under construction, 1 when finished
+}
+
+export type Request = {
+	Id: number,
+	Kind: string, -- key of RequestConfig
+	Progress: number, -- 0..1
+}
+
+-- What the town's own simulation holds, and exactly what is sent to every client.
+export type TownState = {
+	TownId: number, -- UserId, or a negative number for a giant without a player
+	Name: string,
+	Population: number, -- fractional while someone is on the way; show math.floor
+	Housing: number,
+	Mood: number, -- 0..1
+	Resources: { [ResourceId]: number },
+	Capacity: { [ResourceId]: number },
+	Buildings: { Building },
+	Unlocked: { [DistrictId]: boolean },
+	Culture: { [CultureId]: number }, -- lifetime points
+	Tier: number, -- 1.. ; index into TownConfig.Tiers, decides body scale
+	Request: Request?,
+	Flood: number, -- 0..1, water standing in the streets
+	Legends: { string }, -- newest last, at most TownConfig.MaxLegends
+	NextBuildingId: number,
+	NextRequestId: number,
+	Clock: number, -- seconds this town has existed
+}
+
+-- What the body feels, sampled on the server once per simulation step. All 0..1 unless noted.
+export type Sensors = {
+	Speed: number, -- 1 = running flat out
+	Impact: number, -- hardest landing since the last step
+	Rain: number,
+	Sun: number, -- 0 at night and under cloud
+	Cold: number,
+	Submerged: number, -- 1 = the whole body is under water
+	StillSeconds: number, -- seconds since the body last moved
+	Night: boolean,
+	Gathering: ResourceId?, -- Wood or Ore while standing at a grove or outcrop
+	Friend: boolean, -- a bridge to another town is open
+}
+
+-- One-off things the simulation reports, in order. Sent to every client with TownEvent.
+export type TownEvent = {
+	Kind: string,
+	-- "Arrived" (Amount), "Left" (Amount), "Built" (BuildingId), "Damaged" (BuildingId), "Broken" (BuildingId),
+	-- "Repaired" (BuildingId), "Quake" (Amount 0..1), "FloodStart", "FloodEnd", "RequestNew" (Text),
+	-- "RequestDone" (Text), "DistrictUnlocked" (District), "TierUp" (Amount = new tier), "Legend" (Text),
+	-- "Shortage" (Resource)
+	Amount: number?,
+	BuildingId: number?,
+	District: DistrictId?,
+	Resource: ResourceId?,
+	Text: string?,
+}
+
+return nil

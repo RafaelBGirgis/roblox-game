@@ -1,0 +1,20 @@
+{
+  "name": "YouAreTheTown",
+  "tree": {
+    "$className": "DataModel",
+    "Lighting": { "$properties": { "Technology": "Voxel" } },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared",
+        "Remotes": { "$path": "../src/shared/Remotes.luau" },
+        "Util": { "$path": "../src/shared/Util" }
+      }
+    },
+    "ServerScriptService": { "Server": { "$path": "src/server" } },
+    "StarterPlayer": {
+      "$properties": { "CameraMaxZoomDistance": 140, "CameraMinZoomDistance": 4 },
+      "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
+    },
+    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": false } }
+  }
+}

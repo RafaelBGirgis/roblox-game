@@ -1,0 +1,58 @@
+# You Are the Town: how the pieces fit
+
+Tiny people settle on the player's own avatar and build a city on it. The avatar is a giant (scale 4 and up) on an
+island sized for giants, so buildings are 1 to 3 studs. Whatever the body does is the town's weather.
+
+Rules from `/CLAUDE.md` apply: `--!strict`, server-authoritative, validate every remote, all tuning in
+`src/shared/Config`, geometry from Parts in code, no asset IDs except Roblox library sounds, StyLua + Selene clean.
+Must be playable with a thumb on a phone (targets at least 44 px) and with a gamepad.
+
+## Contract
+
+`Shared/Types.luau` and `Shared/Config/*` are the contract. Read them all before writing anything.
+
+- **Host**: the model a town lives on. A player's character or an NPC giant. It has the CollectionService tag
+  `TownHost` and the attribute `TownId` (UserId, or negative). It contains BaseParts named `UpperTorso` and `Head`.
+- **Shared/Body.luau**
+  - `Body.Scale(host): number` — studs per body unit (`Head.Size.Y / 1.2` is not reliable; use `host:GetAttribute("BodyScale")`, which BodyService and NpcService set).
+  - `Body.DeckOffset(districtId, scale): CFrame` — from the body part's centre to the deck, for welds.
+  - `Body.PlotOffset(districtId, plot, scale): CFrame` — from the body part's centre to the plot's ground, facing outwards.
+  - `Body.PlotCFrame(host, districtId, plot): CFrame?` — in the world, now.
+  - `Body.DeckCFrame(host, districtId): CFrame?`
+- **Shared/Sim/TownSim.luau** (pure Luau, no Roblox services; runs in the `luau` CLI)
+  - `TownSim.new(townId, name): TownState`
+  - `TownSim.Step(state, sensors, dt): { TownEvent }` — mutates state
+  - `TownSim.CanBuild(state, kind, district, plot): (boolean, string?)` — the string is a reason to show the player
+  - `TownSim.Build(state, kind, district, plot): (boolean, string?)`
+  - `TownSim.RepairCost(state, buildingId): number?` (wood), `TownSim.Repair(state, buildingId): (boolean, string?)`
+  - `TownSim.Remove(state, buildingId): (boolean, string?)` — gives half the wood back
+  - `TownSim.MainCulture(state): CultureId?`
+- **Server services** (`Service:Init(services)` / `Service:Start()`, `Priority`)
+  - `WorldService` (Priority 10): builds the island. `:RainAt(position): number`, `:SunAt(position): number`,
+    `:ColdAt(position): number`, `:GatheringAt(position): ResourceId?`, `:IsNight(): boolean`, `:WaterSurfaceAt(position): number?`.
+    Sets `workspace` attributes that clients read: `RainCloudPosition` (Vector3), `IsNight` (boolean), `DayTime` (0..1).
+  - `BodyService` (20): scales characters, tags them, sets `TownId`/`BodyScale`, movement speed, sitting, and samples
+    `:Sample(player): Sensors` (resets the held impact). `:SetTier(player, tier)`. `:SetSitting(player, sitting)`. `:BodyPosition(host): Vector3?`.
+  - `NpcService` (30): builds Old Moss and runs a town for him. `:GetHost(): Model`, `:GetState(): TownState`.
+  - `BridgeService` (40): opens a bridge between two hosts standing close and still. `:IsOpen(townId): boolean`, `:Partner(townId): number?`.
+  - `TownService` (50): owns every player's `TownState`, steps them, handles the Build/Repair/Remove/Ready remotes, sends states and events.
+- **Client controllers** (same pattern)
+  - `TownStore` (10): keeps the latest state of every town. `TownStore.Get(townId): TownState?`, `TownStore.Mine(): TownState?`,
+    `TownStore.Changed` (Signal: townId, state), `TownStore.Event` (Signal: townId, event), `TownStore.Removed` (Signal: townId),
+    `TownStore.HostOf(townId): Model?`, `TownStore.MyHost(): Model?`.
+  - `TownRenderer` (20): decks, buildings, damage, flood, lights at night. Client-only parts. `TownRenderer.BuildingModel(townId, buildingId): Model?`,
+    `TownRenderer.PreviewModel(kind, scale): Model` (unparented, anchored, for cards and ghosts).
+  - `PeopleController` (30): the tiny people.
+  - `BuildController` (40): sit-to-build mode. `BuildController.IsOpen(): boolean`, `BuildController.Opened` / `Closed` (Signals), `BuildController.Toggle()`.
+  - `HudController` (50): resources, people, mood, request bubble, toasts, buttons.
+  - `CameraController` (35): `CameraController.FocusDistrict(districtId?)`; nil gives the camera back.
+  - `WeatherController` (60): rain, snow, wind and night on screen, near this player only.
+  - `SoundController` (70): `SoundController.Play(name)`.
+  - `MarkerController` (55): the arrow and beam to the request's place.
+
+Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.luau`.
+
+## Looks
+
+Bright, toy-like and warm: rounded mossy decks with little cliffs, crooked roofs, glowing windows at night. Roof colour
+follows the town's main culture. Nothing copied from an existing game.
