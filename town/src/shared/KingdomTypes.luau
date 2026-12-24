@@ -73,7 +73,7 @@ export type KingdomState = {
 	Golem: string,
 	MostPeople: number,
 	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Deepest,
-	-- Expeditions (those that came back). Deepest is the deepest level of the Deep; 0 = never went down
+	-- Expeditions (those that came back), Dug (cells of rock). Deepest is the deepest level of the Deep; 0 = never went down
 }
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,

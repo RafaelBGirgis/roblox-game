@@ -4,6 +4,7 @@ return function(h)
 	local TownSim = h.load("Sim/TownSim")
 	local Core = h.load("Sim/Kingdom/Core")
 	local Grid = h.load("Grid")
+	local GridConfig = h.load("Config/GridConfig")
 	local TownConfig = h.load("Config/TownConfig")
 	local CityConfig = h.load("Config/CityConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
@@ -103,15 +104,30 @@ return function(h)
 
 	-- The tunnel from the heart to the left shoulder
 	local function toShoulder(state)
-		local cells = {}
-		for column = 6, 2, -1 do
-			table.insert(cells, Grid.Cell("Chest", column, 18))
+		for _, way in GridConfig.Ways do
+			if way.B == "LeftShoulder" then
+				local cells = {}
+				for column = GridConfig.Heart.Left, 1, -1 do
+					table.insert(cells, Grid.Cell("Chest", column, way.RowA))
+				end
+				for row = GridConfig.Heart.Top + 1, way.RowA do
+					table.insert(cells, Grid.Cell("Chest", GridConfig.Heart.Left, row))
+				end
+				KingdomSim.DigNow(state, "Chest", cells)
+			end
 		end
-		for row = 17, 16, -1 do
-			table.insert(cells, Grid.Cell("Chest", 6, row))
-		end
-		KingdomSim.Paint(state, "Chest", cells, "Dig")
 		check(Grid.Reached(state).LeftShoulder, "the shoulder is not joined")
+	end
+
+	-- A block of rock right under the start cave
+	local function underHeart(rows, columns)
+		local cells = {}
+		for row = GridConfig.Heart.Bottom - 1, GridConfig.Heart.Bottom - rows, -1 do
+			for column = GridConfig.Heart.Left, GridConfig.Heart.Left + columns - 1 do
+				table.insert(cells, Grid.Cell("Chest", column, row))
+			end
+		end
+		return cells
 	end
 
 	-- Config ---------------------------------------------------------------------------------------------------------
@@ -177,16 +193,12 @@ return function(h)
 		local state = fresh(5)
 		local events = run(state, 1)
 		expect(count(events, "RequestNew", "FirstDig")).toBe(1)
-		local cells = {}
-		for column = 9, 13 do
-			table.insert(cells, Grid.Cell("Chest", column, 12))
-			table.insert(cells, Grid.Cell("Chest", column, 13))
-		end
-		local dug, reason = KingdomSim.Paint(state, "Chest", cells, "Dig")
-		check(dug >= 9, `{dug} {reason}`)
+		local cells = underHeart(6, 5)
+		local marked, reason = KingdomSim.Paint(state, "Chest", cells, "Dig")
+		check(marked >= 9, `{marked} {reason}`)
 		local coins = state.Coins
 		events = run(state, 5)
-		expect(count(events, "Painted", "Dig")).toBe(1)
+		check(count(events, "Painted", "Dig") > 1, "all at once")
 		expect(count(events, "RequestDone", "FirstDig")).toBe(1)
 		check(state.Coins > coins)
 		expect(state.Request and state.Request.Kind).toBe("FirstHouse")
@@ -195,7 +207,7 @@ return function(h)
 	test("building costs goods, takes time and gives beds; people come", function()
 		local state = fresh()
 		local plot, turn, cells = Grid.FindRoom(state, "Chest", "House")
-		KingdomSim.Paint(state, "Chest", cells, "Dig")
+		KingdomSim.DigNow(state, "Chest", cells)
 		local wood = state.Goods.Wood
 		expect(KingdomSim.Build(state, "House", "Chest", plot, turn)).toBe(true)
 		expect(state.Goods.Wood).toBe(wood - CityConfig.House.Cost.Wood)
@@ -324,7 +336,7 @@ return function(h)
 					end
 				end
 			end
-			local building = place(state, kind, grid, CityConfig[kind].Makes.From == "Water")
+			local building = place(state, kind, grid)
 			for good in CityConfig[kind].Uses or {} do
 				state.Goods[good] = 80
 			end
@@ -507,17 +519,12 @@ return function(h)
 
 	test("rock pays once, however often it is dug", function()
 		local state = fresh(77)
-		local cells = {}
-		for row = 11, 13 do
-			for column = 8, 14 do
-				table.insert(cells, Grid.Cell("Chest", column, row))
-			end
-		end
-		local dug = KingdomSim.Paint(state, "Chest", cells, "Dig")
+		local cells = underHeart(8, 7)
+		local dug = KingdomSim.DigNow(state, "Chest", cells)
 		check(dug > 10)
 		local after = table.clone(state.Goods)
 		KingdomSim.Paint(state, "Chest", cells, "Fill")
-		KingdomSim.Paint(state, "Chest", cells, "Dig")
+		KingdomSim.DigNow(state, "Chest", cells)
 		for good, amount in after do
 			expect(state.Goods[good], good).toBe(amount)
 		end

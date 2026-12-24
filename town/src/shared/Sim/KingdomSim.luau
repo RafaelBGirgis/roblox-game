@@ -8,6 +8,7 @@
 local BoardingSim = require(script.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Kingdom.Core)
+local Digging = require(script.Parent.Kingdom.Digging)
 local Economy = require(script.Parent.Kingdom.Economy)
 local Expeditions = require(script.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
@@ -23,7 +24,6 @@ local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
 local Save = require(script.Parent.Kingdom.Save)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
-local SecretConfig = require(script.Parent.Parent.Config.SecretConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
 
@@ -110,6 +110,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			MobsBeaten = 0,
 			Deepest = 0,
 			Expeditions = 0,
+			Dug = 0,
 		},
 	}
 end
@@ -131,6 +132,7 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	Layout.Refresh(state)
 	Economy.Step(state, memory, sensors, dt, events)
 	Economy.Homes(state)
+	Digging.Step(state, memory, dt, events)
 	Life.Flood(state, memory, sensors, dt, events)
 	Life.People(state, memory, resting, dt, events)
 	Life.Rise(state, dt, events)
@@ -440,45 +442,20 @@ end
 
 -- Painting ---------------------------------------------------------------------------------------------------------
 
--- What was buried in a cell, if it has not been found yet
-local function unearth(state: KingdomState, grid: GridId, cell: number, events: { KingdomEvent })
-	local land = state.Land[grid]
-	if string.sub(land.Found, cell, cell) == "1" then
-		return
-	end
-	land.Found = Grid.Set(land.Found, cell, "1")
-	Core.Give(state, "Stone", KINGDOM.DigStone)
-	local id = Grid.Secret(state.TownId, grid, cell)
-	if id == nil then
-		return
-	end
-	local secret = SecretConfig[id]
-	for good, amount in secret.Gives do
-		-- More than the stores hold, if need be: it never comes back
-		local now = if good == "Ore" then "Ore" else Core.OldGoods[good]
-		state.Goods[now] += amount
-	end
-	if id == "Crystal" then
-		state.Goods.Gems += 1
-	end
-	state.Mood = Core.Unit(state.Mood + (secret.Mood or 0))
-	local text = secret.Texts[cell % #secret.Texts + 1]
-	-- The event carries the text, so no "Legend" event repeats it.
-	local told = Core.Memory(state).Told
-	if secret.Legend == "Always" or (secret.Legend == "First" and not told["Secret" .. id]) then
-		told["Secret" .. id] = true
-		Core.Legend(state, text)
-	end
-	table.insert(events, { Kind = "Secret", Grid = grid, Amount = cell, Id = id, Text = text })
-end
-
 -- What one cell of a stroke costs
 function KingdomSim.PaintCost(tool: Tool): Goods
 	return (KINGDOM.Paint :: any)[tool] or {}
 end
 
--- Whether one cell can be painted now; if not, a reason, or nil when there is nothing to change.
+-- Whether one cell can be painted now; if not, a reason, or nil when there is nothing to change. For "Dig" that is
+-- whether it can be marked.
 function KingdomSim.CanPaint(state: KingdomState, grid: GridId, cell: number, tool: Tool): (boolean, string?)
+	if tool == "Unmark" then
+		local list = if state.Marks then state.Marks[grid] else nil
+		return list ~= nil and table.find(list, cell) ~= nil, nil
+	elseif tool == "Dig" then
+		return Grid.CanMark(state, grid, cell)
+	end
 	local allowed, reason = Grid.CanPaint(state, grid, cell, tool)
 	if not allowed then
 		return false, reason
@@ -486,70 +463,58 @@ function KingdomSim.CanPaint(state: KingdomState, grid: GridId, cell: number, to
 	return Core.CanPay(state, KingdomSim.PaintCost(tool), 0)
 end
 
--- Digs, fills, or lays roads, water and walls: as many of the cells as can be, in whatever order works. Returns how many
--- changed; if none did, a reason to show the player, or nil when there was nothing to do. If the goods ran out on the way,
--- both a number and a reason. The events come with the next step.
+-- Marks rock to be dug or takes the marks away, or fills, lays floors, roads, water and walls: as many of the cells as can
+-- be. Returns how many changed; if none did, a reason to show the player, or nil when there was nothing to do. If not all of
+-- them could be paid for or marked, both a number and a reason. Digging itself takes time (Kingdom/Digging). The events
+-- come with the next step.
 function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, tool: Tool): (number, string?)
 	if state.Land[grid] == nil or (KINGDOM.Paint :: any)[tool] == nil then
 		return 0, "There is nothing to paint there."
+	elseif tool == "Dig" then
+		return Digging.Mark(state, grid, cells)
+	elseif tool == "Unmark" then
+		return Digging.Unmark(state, grid, cells), nil
 	end
-	local left: { number } = {}
-	local seen: { [number]: boolean } = {}
-	for _, cell in cells do
-		if Grid.IsCell(grid, cell) and not seen[cell] then
-			seen[cell] = true
-			table.insert(left, cell)
-		end
-	end
-	local events = Core.Memory(state).Pending
 	local land = state.Land[grid]
-	local cost, leaves = KingdomSim.PaintCost(tool), Grid.Leaves(tool)
+	local cost, leaves = KingdomSim.PaintCost(tool), Grid.Leaves(tool, grid)
 	local changed: { number } = {}
-	local reason: string? = nil
-	local before = -1
-	local poor = false
-	-- A cell that can't be dug yet may touch a cave once the others are gone
-	while #left > 0 and #changed > before and not poor do
-		before = #changed
-		reason = nil
-		local waiting: { number } = {}
-		for _, cell in left do
-			local allowed, problem = false, nil :: string?
-			if not poor then
-				allowed, problem = Grid.CanPaint(state, grid, cell, tool)
+	local reason, short = nil :: string?, nil :: string?
+	for _, cell in cells do
+		local allowed, problem = Grid.CanPaint(state, grid, cell, tool)
+		if allowed then
+			local paid, missing = Core.CanPay(state, cost, 0)
+			if not paid then
+				short = missing
+				break
 			end
-			if allowed then
-				local paid, short = Core.CanPay(state, cost, 0)
-				if not paid then
-					poor, reason = true, short
-					break
-				end
-				Core.Pay(state, cost, 0)
-				if string.sub(land.Cells, cell, cell) == "#" then
-					Core.Give(state, "Bricks", KINGDOM.WallBack)
-				end
-				land.Cells = Grid.Set(land.Cells, cell, leaves)
-				table.insert(changed, cell)
-			else
-				reason = reason or problem
-				table.insert(waiting, cell)
+			Core.Pay(state, cost, 0)
+			if string.sub(land.Cells, cell, cell) == "#" then
+				Core.Give(state, "Bricks", KINGDOM.WallBack)
 			end
+			land.Cells = Grid.Set(land.Cells, cell, leaves)
+			table.insert(changed, cell)
+		else
+			reason = reason or problem
 		end
-		left = waiting
 	end
 	if #changed == 0 then
-		return 0, reason
+		return 0, short or reason
 	end
-	table.insert(events, { Kind = "Painted", Grid = grid, Cells = changed, Id = tool })
-	local painted = Core.Memory(state).Painted
-	painted[tool] = (painted[tool] or 0) + #changed
-	if tool == "Dig" then
-		Core.TellOnce(state, events, "Dig", "Our first dig! You giggled, and we all held on.")
-		for _, cell in changed do
-			unearth(state, grid, cell, events)
-		end
-	end
-	return #changed, if poor then reason else nil
+	local memory = Core.Memory(state)
+	table.insert(memory.Pending, { Kind = "Painted", Grid = grid, Cells = changed, Id = tool })
+	memory.Painted[tool] = (memory.Painted[tool] or 0) + #changed
+	return #changed, short
+end
+
+-- Opens rock at once, as much of it as can be reached: for towns that are laid out rather than played (KingdomMaker).
+-- Returns how many cells.
+function KingdomSim.DigNow(state: KingdomState, grid: GridId, cells: { number }): number
+	return if state.Land[grid] then Digging.Now(state, grid, cells) else 0
+end
+
+-- How many cells are marked to be dug
+function KingdomSim.MarkCount(state: KingdomState): number
+	return Digging.Count(state)
 end
 
 -- Everything else ----------------------------------------------------------------------------------------------------
@@ -689,6 +654,7 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	for _, event in Expeditions.Away(state, seconds) do
 		table.insert(Core.Memory(state).Pending, event)
 	end
+	Digging.Away(state, seconds)
 	if seconds < SaveConfig.AwayFromSeconds then
 		return
 	end

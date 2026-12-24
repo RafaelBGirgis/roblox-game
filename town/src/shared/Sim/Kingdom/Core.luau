@@ -54,6 +54,8 @@ export type Memory = {
 	Look: number, -- seconds until the slow checks (residents, wonders) run again
 	Crew: { [number]: number }, -- building id → share of its workers that are there
 	Base: { [number]: number }, -- building id → work before goods
+	DigWork: number, -- cells they have dug the rock of but not opened yet
+	DigLook: number, -- seconds until they open the next ones
 }
 
 local Core = {}
@@ -131,6 +133,8 @@ function Core.Memory(state: KingdomState): Memory
 			Look = 0,
 			Crew = {},
 			Base = {},
+			DigWork = 0,
+			DigLook = 0,
 		}
 		memories[state] = made
 		return made

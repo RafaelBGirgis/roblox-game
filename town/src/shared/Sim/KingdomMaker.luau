@@ -72,7 +72,7 @@ local function begin(townId: number, name: string, people: number): KingdomState
 	return state
 end
 
--- Digs or paints one rectangle. Digging only goes on from open ground, so a stroke is repeated until nothing changes.
+-- Digs or paints one rectangle.
 local function paint(state: KingdomState, id: GridId, stroke: KingdomPlans.Stroke)
 	local cells: { number } = {}
 	for row = stroke.Bottom, stroke.Top do
@@ -80,9 +80,11 @@ local function paint(state: KingdomState, id: GridId, stroke: KingdomPlans.Strok
 			table.insert(cells, Grid.Cell(id, column, row))
 		end
 	end
-	repeat
-		local count = KingdomSim.Paint(state, id, cells, stroke.Tool)
-	until count == 0
+	if stroke.Tool == "Dig" then
+		KingdomSim.DigNow(state, id, cells)
+	else
+		KingdomSim.Paint(state, id, cells, stroke.Tool)
+	end
 end
 
 -- Lays out the stages up to `last` of every open grid and returns the ground for buildings, the oldest parts first.

@@ -113,7 +113,9 @@ local TownConfig = {
 
 		-- What a stroke on the land costs per cell
 		Paint = {
-			Dig = {},
+			Dig = {}, -- marks only; the digging itself takes time
+			Unmark = {},
+			Floor = { Wood = 0.25 },
 			Fill = {},
 			Road = { Wood = 0.5 },
 			Water = {},
@@ -121,7 +123,24 @@ local TownConfig = {
 			Clear = {},
 		},
 		WallBack = 0.5, -- bricks that come back from a cleared wall cell
-		DigStone = 0.4, -- stone out of each cell that is dug for the first time
+		DigStone = 0.2, -- stone out of each cell that is dug for the first time
+
+		-- How fast the people dig what is marked, in cells a second
+		Digging = {
+			QuickCells = 40, -- the first of a new town go at this rate, whatever else
+			QuickRate = 6,
+			Base = 0.5, -- when everybody is busy elsewhere: after work
+			PerRoot = 0.13, -- times the root of the people without other work
+			ToolShare = 0.5, -- more with tools for everyone, which this many in the stores are
+			ToolsForAll = 40,
+			PickShare = 0.5, -- of what a level of the golem's Pick adds in the Deep
+			Limb = 1.5, -- times as long in arms, legs and head, and this far from the heart
+			FarCells = 30,
+			Least = 0.4,
+			Most = 4,
+			TogetherSeconds = 2, -- cells open together this far apart
+			MostMarks = 600, -- in all caves
+		},
 
 		-- Weather never stops work: this share of full work is always done
 		Least = {
