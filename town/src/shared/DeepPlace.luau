@@ -1,0 +1,94 @@
+--!strict
+-- Where the Deep is in the world, and how its news travels. Level 0 is the camp, whose X and Z count from its middle;
+-- those of a level count from its corner, as in Sim/DeepMap.
+local DeepConfig = require(script.Parent.Config.DeepConfig)
+local DeepMap = require(script.Parent.Sim.DeepMap)
+local DeepSim = require(script.Parent.Sim.DeepSim)
+
+local RULES = DeepConfig.Rules
+local HALF = RULES.Cell * RULES.Size / 2
+
+-- What the DeepState remote brings, only to the player it is about. Map comes with the first state of every visit to a
+-- level. `Level` nil: the player is back on the island.
+export type State = {
+	Level: number?,
+	Map: DeepMap.Map?, -- without its lurkers
+	Left: { number }?, -- with Map: what is left of every vein, 0..1
+	Health: number,
+	MaxHealth: number,
+	Bag: { [string]: number },
+	BagMost: number,
+	Danger: number, -- 0..Rules.Danger.Most, with fractions
+	Lift: string?, -- "Entry" or "Shaft" while standing in its light
+	Down: boolean,
+	Deepest: number, -- the deepest level this golem may go to
+	Power: { [string]: number },
+	Goods: { [string]: number }, -- in the town, for the anvil
+	Stash: { Level: number, X: number, Z: number, Seconds: number, Count: number }?,
+	Friends: { [string]: number }, -- UserId as text → level, of everybody down here
+}
+
+export type Move = { Id: number, Kind: string, X: number, Z: number, Angle: number, Health: number, State: string }
+
+local DeepPlace = {}
+
+-- The middle of the floor.
+function DeepPlace.Center(level: number): Vector3
+	return RULES.Origin + Vector3.new(RULES.Apart * level, 0, 0)
+end
+
+function DeepPlace.ToWorld(level: number, x: number, z: number): Vector3
+	local center = DeepPlace.Center(level)
+	if level == 0 then
+		return center + Vector3.new(x, 0, z)
+	end
+	return center + Vector3.new(x - HALF, 0, z - HALF)
+end
+
+function DeepPlace.ToLocal(level: number, position: Vector3): (number, number)
+	local center = DeepPlace.Center(level)
+	if level == 0 then
+		return position.X - center.X, position.Z - center.Z
+	end
+	return position.X - center.X + HALF, position.Z - center.Z + HALF
+end
+
+-- Mobs, ten times a second: 12 bytes each -------------------------------------------------------------------------
+
+local KINDS = { "Gnawling", "Spitcap", "Lurkstone", "Grumblehide", "Hollowheart" }
+local STATES = { "Rise", "Hunt", "Warn", "Rest", "Stun", "Hide", "Sleep" }
+local EACH = 12
+
+function DeepPlace.PackMoves(mobs: { DeepSim.Mob }): buffer
+	local packed = buffer.create(#mobs * EACH)
+	for index, mob in mobs do
+		local at = (index - 1) * EACH
+		buffer.writeu16(packed, at, mob.Id % 65536)
+		buffer.writeu8(packed, at + 2, table.find(KINDS, mob.Kind) or 1)
+		buffer.writeu8(packed, at + 3, table.find(STATES, mob.State) or 1)
+		buffer.writeu16(packed, at + 4, math.clamp(math.floor(mob.X * 64 + 0.5), 0, 65535))
+		buffer.writeu16(packed, at + 6, math.clamp(math.floor(mob.Z * 64 + 0.5), 0, 65535))
+		buffer.writei16(packed, at + 8, math.floor(math.atan2(mob.DZ, mob.DX) * 10000))
+		buffer.writeu16(packed, at + 10, math.clamp(math.ceil(mob.Health / mob.MaxHealth * 65535), 0, 65535))
+	end
+	return packed
+end
+
+-- Angle: of the way it faces, atan2(Z, X).
+function DeepPlace.UnpackMoves(packed: buffer): { Move }
+	local moves: { Move } = {}
+	for at = 0, buffer.len(packed) - EACH, EACH do
+		table.insert(moves, {
+			Id = buffer.readu16(packed, at),
+			Kind = KINDS[buffer.readu8(packed, at + 2)] or KINDS[1],
+			State = STATES[buffer.readu8(packed, at + 3)] or STATES[1],
+			X = buffer.readu16(packed, at + 4) / 64,
+			Z = buffer.readu16(packed, at + 6) / 64,
+			Angle = buffer.readi16(packed, at + 8) / 10000,
+			Health = buffer.readu16(packed, at + 10) / 65535,
+		})
+	end
+	return moves
+end
+
+return table.freeze(DeepPlace)
