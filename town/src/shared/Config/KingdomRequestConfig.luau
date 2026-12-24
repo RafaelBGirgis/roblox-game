@@ -1025,6 +1025,33 @@ ask(
 	{ Jewels = 20 }
 )
 ask(
+	"ThreeWonders",
+	"Wonder",
+	3,
+	"One wonder is lonely. Three would be a view!",
+	"Pilgrims! They want to know where the shop is.",
+	3000,
+	{ Jewels = 10 }
+)
+ask(
+	"GreatCourt",
+	"Rank:Courtiers",
+	400,
+	"Four hundred Courtiers, and not one spare chair. Try?",
+	"They sit in turns. It's all very graceful.",
+	4000,
+	{ Gems = 15 }
+)
+ask(
+	"FifteenHundred",
+	"People",
+	1500,
+	"Fifteen hundred! There has never been a golem like you.",
+	"We asked the oldest giant. He said: never. Ever.",
+	6000,
+	{ Jewels = 30 }
+)
+ask(
 	"DigMore",
 	"Dig",
 	120,

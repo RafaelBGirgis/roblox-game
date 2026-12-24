@@ -262,8 +262,11 @@ return function(h)
 			if state.MostPeople < config.People then
 				return nil
 			end
-			if kept and kept ~= kind and saving and (KingdomSim.CostOf(state, kind))[saving] then
-				return nil
+			if kept and kept ~= kind and saving then
+				local goods, coins = KingdomSim.CostOf(state, kind)
+				if goods[saving] or (saving == "Coins" and coins > state.Coins * 0.1) then
+					return nil
+				end
 			end
 			local allowed, reason = KingdomSim.CanAfford(state, kind)
 			if not allowed then
