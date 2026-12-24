@@ -48,7 +48,7 @@ local BattleConfig = {
 	BodyShare = 0.68, -- of a hit's damage goes to courage; the building nearest the hit takes it as health
 	BareShare = 0.85, -- the same where no building stands to take the hit
 	DoorShare = 0.7, -- of a hit on the front gets through the chest's stone doors
-	BuildingHealth = 50, -- damage that breaks a Fragile = 1 building
+	BuildingHealth = 35, -- damage that breaks a Fragile = 1 building
 	LeastFragile = 0.6, -- even springs give in at last
 	ShieldFloor = 0.45, -- share of a hit that gets through any number of shields
 
@@ -140,7 +140,7 @@ local BattleConfig = {
 
 -- By kind of CityConfig; small things are no weapons.
 local Weapons: { [string]: Weapon } = {
-	House = { Name = "Brave Hearts", Text = "More courage. Higher houses give more.", Role = "Heart", Amount = 8 },
+	House = { Name = "Brave Hearts", Text = "More courage. Higher houses give more.", Role = "Heart", Amount = 9 },
 	RainBarrel = {
 		Name = "Water Cannon",
 		Text = "Splashes that push giants back.",
@@ -166,7 +166,7 @@ local Weapons: { [string]: Weapon } = {
 		Name = "Boulder Sling",
 		Text = "Heavy rocks from your own rock.",
 		Role = "Shot",
-		Amount = 10,
+		Amount = 9,
 		Shot = { Look = "Crate", Speed = 125, Arc = 0.5, Splash = 6 },
 	},
 	FishingDock = {
@@ -191,12 +191,12 @@ local Weapons: { [string]: Weapon } = {
 		Amount = 11,
 		Shot = { Look = "Pumpkin", Speed = 115, Arc = 0.6, Splash = 9 },
 	},
-	HerbGarden = { Name = "First Aid", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.08 },
+	HerbGarden = { Name = "First Aid", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.03 },
 	CoalPit = {
 		Name = "Coal Rockets",
 		Text = "They pop when they land.",
 		Role = "Shot",
-		Amount = 9,
+		Amount = 8,
 		Shot = { Look = "Firework", Speed = 180, Arc = 0.1, Splash = 8 },
 	},
 	OreMine = { Name = "Iron Knuckles", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.15 },
@@ -213,7 +213,7 @@ local Weapons: { [string]: Weapon } = {
 		Shot = { Look = "Water", Speed = 160, Arc = 0.3, Splash = 8, Push = 45 },
 	},
 	HeartForge = { Name = "Molten Fists", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.2 },
-	Toolsmith = { Name = "Handy People", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.14 },
+	Toolsmith = { Name = "Handy People", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.06 },
 	Cookhouse = { Name = "Hot Stew", Text = "More courage.", Role = "Heart", Amount = 14 },
 	Brewery = { Name = "Stomping Songs", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.3 },
 	Armory = { Name = "Sharp Edges", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.25 },
@@ -221,7 +221,7 @@ local Weapons: { [string]: Weapon } = {
 		Name = "Glitter Shot",
 		Text = "A bright, quick shot.",
 		Role = "Shot",
-		Amount = 12,
+		Amount = 11,
 		Shot = { Look = "Star", Speed = 230, Arc = 0, Splash = 6 },
 	},
 	Storehouse = { Name = "Ammo Store", Text = "Volleys come faster.", Role = "Reload", Amount = 0.25 },
@@ -235,7 +235,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	WayfarersHall = { Name = "Light Feet", Text = "Dash again sooner.", Role = "Dash", Amount = 0.25 },
 	Tavern = { Name = "Big Talk", Text = "More courage.", Role = "Heart", Amount = 12 },
-	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.2 },
+	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.1 },
 	School = { Name = "Good Aim", Text = "Volleys come faster.", Role = "Reload", Amount = 0.2 },
 	Springs = { Name = "Spring Armour", Text = "Protects this part of town.", Role = "Shield", Amount = 0.25 },
 	Bathhouse = {
