@@ -1,0 +1,527 @@
+--!strict
+-- The player's side of the Deep: the way down and home, striking and dashing on thumbs, keys and gamepad, what one
+-- stands at, and passing the server's news on to whoever draws it.
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DeepConfig = require(Shared.Config.DeepConfig)
+local DeepPlace = require(Shared.DeepPlace)
+local DeepSim = require(Shared.Sim.DeepSim)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
+local RemoteConfig = require(Shared.Config.RemoteConfig)
+local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Util.Signal)
+
+local Client = script.Parent.Parent
+local Deep = Client:WaitForChild("Deep")
+local DeepFx = require(Deep.DeepFx)
+local DeepLight = require(Deep.DeepLight)
+local DeepMobs = require(Deep.DeepMobs)
+local DeepWorld = require(Deep.DeepWorld)
+local Ui = Client:WaitForChild("Ui")
+local DeepView = require(Ui.DeepView)
+local Screen = require(Ui.Screen)
+local Settings = require(Ui.Settings)
+
+local DeepController = {
+	Priority = 67,
+	Changed = Signal.new(), -- (deep: boolean)
+}
+
+local RULES = DeepConfig.Rules
+local CAMP = DeepConfig.Camp
+local CAMERA_FAR = 58 -- the roof does not stop the camera
+local WAIT_SECONDS = 2 -- for the server's answer to a wish to go somewhere
+
+type Place = DeepView.Place
+
+local player = Players.LocalPlayer :: Player
+local controllers: { [string]: any } = {}
+local view: any = nil
+local state: DeepPlace.State? = nil
+local number: number? = nil -- the level that is drawn
+local usualZoom = 140
+local striking = false
+local hitUntil, dashUntil = 0, 0
+local combo, comboUntil = 0, 0
+local askedUntil = 0
+local fullUntil, hardUntil = 0, 0
+local shownPlace: Place? = nil
+local danger = 0
+
+local function host(): Model?
+	local store: any = controllers.TownStore
+	return store.MyHost()
+end
+
+local function bodyPlace(): Vector3?
+	local body = host()
+	local torso = body and body:FindFirstChild("UpperTorso")
+	return if torso and torso:IsA("BasePart") then torso.Position else nil
+end
+
+function DeepController.IsDeep(): boolean
+	return number ~= nil
+end
+
+function DeepController.State(): DeepPlace.State?
+	return state
+end
+
+-- Everything else that wants the screen.
+local function busy(): boolean
+	local build, battle = controllers.BuildController, controllers.BattleController
+	return (build and build.IsOpen()) or (battle and battle.IsFighting()) or false
+end
+
+local function flat(vector: Vector3): Vector3
+	return Vector3.new(vector.X, 0, vector.Z)
+end
+
+-- Where the picture looks, level.
+local function cameraWay(): Vector3
+	local camera = workspace.CurrentCamera
+	local way = if camera then flat(camera.CFrame.LookVector) else Vector3.zero
+	return if way.Magnitude > 0.05 then way.Unit else Vector3.new(0, 0, -1)
+end
+
+local function walkWay(body: Model): Vector3?
+	local humanoid = body:FindFirstChildOfClass("Humanoid")
+	local way = if humanoid then flat(humanoid.MoveDirection) else Vector3.zero
+	return if way.Magnitude > 0.1 then way.Unit else nil
+end
+
+-- Striking -------------------------------------------------------------------------------------------------------------
+
+-- At the nearest mob in reach, else the nearest vein, else where the golem goes or looks.
+local function strikeWay(body: Model, from: Vector3): Vector3
+	local best: Vector3?, nearest = nil, RULES.Hit.Reach
+	local id, far = DeepMobs.Nearest(from, RULES.Hit.Reach)
+	if id then
+		best = DeepMobs.PlaceOf(id)
+		nearest = far
+	else
+		local vein = DeepWorld.NearestVein(from)
+		if vein and flat(vein - from).Magnitude < nearest + 12 then
+			best = vein
+		end
+	end
+	if best then
+		local way = flat(best - from)
+		if way.Magnitude > 0.5 then
+			return way.Unit
+		end
+	end
+	local look = flat(body:GetPivot().LookVector)
+	return walkWay(body) or (if look.Magnitude > 0.05 then look.Unit else cameraWay())
+end
+
+local function canAct(): boolean
+	return state ~= nil and number ~= nil and number > 0 and not state.Down and not view.IsOpen()
+end
+
+local function strike()
+	local now = os.clock()
+	local body, from = host(), bodyPlace()
+	if not canAct() or now < hitUntil or body == nil or from == nil then
+		return
+	end
+	hitUntil = now + RULES.Hit.Cooldown
+	combo = if now <= comboUntil then combo % RULES.Combo.Every + 1 else 1
+	comboUntil = now + RULES.Combo.Within
+	Remotes.FireServer("DeepHit", strikeWay(body, from))
+	DeepFx.Swing(player.UserId, combo)
+end
+
+local function dash()
+	local now = os.clock()
+	local body = host()
+	if not canAct() or now < dashUntil or body == nil then
+		return
+	end
+	dashUntil = now + RULES.Dash.Cooldown
+	Remotes.FireServer("DeepDash", walkWay(body) or cameraWay())
+end
+
+-- Going places -----------------------------------------------------------------------------------------------------------
+
+local function ask(level: number)
+	if os.clock() < askedUntil then
+		return
+	end
+	askedUntil = os.clock() + WAIT_SECONDS
+	Remotes.FireServer("DeepEnter", level)
+end
+
+local function enter()
+	if number == nil and not busy() then
+		ask(0)
+	end
+end
+
+local function focusCard()
+	if Screen.Input() == "Gamepad" then
+		GuiService.SelectedObject = view.CardFirst
+	end
+end
+
+local function use(place: Place)
+	local now = state
+	if place == "Door" then
+		enter()
+	elseif now == nil or now.Down then
+		return
+	elseif place == "Stair" then
+		Remotes.FireServer("DeepLeave")
+	elseif place == "Anvil" then
+		view.OpenAnvil()
+		focusCard()
+	elseif place == "Lift" then
+		view.OpenLift({ Current = number or 0, Deepest = now.Deepest, CanGoDown = now.Lift == "Shaft" })
+		focusCard()
+	end
+end
+
+local function near(at: Vector3, spot: { X: number, Z: number }): boolean
+	local x, z = DeepPlace.ToLocal(0, at)
+	return (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 <= RULES.UseRadius ^ 2
+end
+
+local function placeNow(): Place?
+	local at = bodyPlace()
+	if at == nil or view.IsOpen() then
+		return nil
+	end
+	local now = state
+	if number == nil then
+		local door = DeepConfig.Door
+		return if not busy() and flat(at - door.Position).Magnitude <= door.Radius then "Door" else nil
+	elseif number == 0 then
+		if near(at, CAMP.Lift) then
+			return "Lift"
+		elseif near(at, CAMP.Anvil) then
+			return "Anvil"
+		elseif near(at, CAMP.Stair) then
+			return "Stair"
+		end
+		return nil
+	end
+	return if now and now.Lift and not now.Down then "Lift" else nil
+end
+
+-- News -------------------------------------------------------------------------------------------------------------------
+
+local function quality(): "High" | "Medium" | "Low"
+	local chosen = Settings.GetQuality()
+	if chosen ~= "Auto" then
+		return chosen
+	end
+	return if Screen.Input() == "Touch" then "Low" else "Medium"
+end
+
+local function leave()
+	if number == nil then
+		return
+	end
+	number = nil
+	striking = false
+	view.Boss(nil)
+	DeepFx.Clear()
+	DeepMobs.Clear()
+	DeepWorld.Clear()
+	DeepLight.Leave()
+	DeepLight.Step(host())
+	player.CameraMaxZoomDistance = usualZoom
+	DeepController.Changed:Fire(false)
+end
+
+local function draw(new: DeepPlace.State, level: number)
+	local first = number == nil
+	number = level
+	danger = 0
+	askedUntil = 0
+	view.Close()
+	view.Boss(nil)
+	DeepMobs.Clear()
+	DeepFx.Enter(level)
+	DeepWorld.Enter(level, new.Map, new.Left, quality())
+	DeepLight.Enter(level)
+	if first then
+		usualZoom = player.CameraMaxZoomDistance
+		player.CameraMaxZoomDistance = CAMERA_FAR
+		DeepController.Changed:Fire(true)
+	end
+	local look = DeepConfig.Levels[level]
+	if look then
+		view.Banner(look.Name, look.Text, 2.6)
+	elseif first then
+		view.Banner(CAMP.Name, "Safe and warm. The lift goes down.", 2.6)
+	end
+end
+
+local function onState(new: DeepPlace.State)
+	local level = new.Level
+	if level == nil then
+		state = nil
+		leave()
+		return
+	end
+	state = new
+	if level ~= number or new.Map then
+		-- A level without its map: the state with the map is still on its way
+		if level > 0 and new.Map == nil then
+			return
+		end
+		draw(new, level)
+	end
+	view.State(new)
+	local stash = new.Stash
+	DeepWorld.SetStash(if stash and stash.Level == level then DeepPlace.ToWorld(level, stash.X, stash.Z) else nil)
+end
+
+local function listGoods(goods: { [string]: number }): string
+	local parts = {}
+	for index = #DeepConfig.Worth, 1, -1 do
+		local good = DeepConfig.Worth[index]
+		if goods[good] then
+			table.insert(parts, `{goods[good]} {string.lower(GoodsConfig[good].Name)}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
+local function onEvent(event: DeepSim.Event)
+	local kind, now = event.Kind, os.clock()
+	local mine = event.Id == player.UserId
+	if kind == "VeinHit" and event.Vein then
+		DeepWorld.VeinHit(event.Vein, event.Left or 0)
+	elseif kind == "VeinBroken" and event.Vein then
+		DeepFx.Event(event) -- while the vein still has its place
+		DeepWorld.VeinBroken(event.Vein)
+		return
+	elseif kind == "VeinBack" and event.Vein then
+		DeepWorld.VeinBack(event.Vein)
+	elseif kind == "Loot" and mine and event.Goods then
+		view.Loot(event.Goods)
+	elseif kind == "Hurt" and mine then
+		view.Hurt(math.clamp((event.Amount or 0) / 40, 0.2, 1))
+	elseif kind == "Down" and mine then
+		striking = false
+		view.Down(RULES.DownSeconds)
+	elseif kind == "Banked" and event.Goods then
+		view.Notice(`Sent home: {listGoods(event.Goods)}.`, "Good")
+		if controllers.SoundController then
+			controllers.SoundController.Play("Cheer")
+		end
+	elseif kind == "StoresFull" then
+		view.Notice("The town's stores are full. The rest stays in your bag.", "Info")
+	elseif kind == "Deeper" then
+		view.Banner("You found the shaft!", `Level {event.Amount or 0} is open now.`, 3)
+		if controllers.SoundController then
+			controllers.SoundController.Play("BigCheer")
+		end
+	elseif kind == "Full" and now > fullUntil then
+		fullUntil = now + 4
+		view.Notice("Your bag is full. Take it to a lift.", "Info")
+	elseif kind == "TooHard" and now > hardUntil then
+		hardUntil = now + 3
+		view.Notice(`Too hard. It takes a level {event.Amount or 0} pick.`, "Bad")
+	elseif kind == "CaveIn" then
+		view.Notice("Look out, rocks are falling!", "Bad")
+	elseif kind == "Danger" then
+		danger = event.Amount or 0
+		if danger == 3 then
+			view.Notice("The Deep has noticed you. More are coming.", "Info")
+		elseif danger == RULES.Danger.Most then
+			view.Notice("They are everywhere. Get to a lift!", "Bad")
+		end
+	end
+	DeepMobs.Event(number or 0, event)
+	DeepFx.Event(event)
+end
+
+-- Every frame ------------------------------------------------------------------------------------------------------------
+
+-- Clockwise from where the picture looks.
+local function angleTo(from: Vector3, to: Vector3): (number, number)
+	local way = flat(to - from)
+	local ahead = cameraWay()
+	local right = ahead:Cross(Vector3.yAxis)
+	return math.atan2(way:Dot(right), way:Dot(ahead)), way.Magnitude
+end
+
+local function compass(from: Vector3): { DeepView.Mark }
+	local marks: { DeepView.Mark } = {}
+	local now, level = state, number
+	local map = DeepWorld.Map()
+	if now == nil or level == nil or map == nil then
+		return marks
+	end
+	local function add(name: string, x: number, z: number)
+		local angle, far = angleTo(from, DeepPlace.ToWorld(level, x, z))
+		if far > RULES.LiftRadius then
+			table.insert(marks, { Name = name, Angle = angle, Far = far })
+		end
+	end
+	add("Lift", map.Entry.X, map.Entry.Z)
+	if map.Shaft then
+		add("Shaft", map.Shaft.X, map.Shaft.Z)
+	end
+	if now.Stash and now.Stash.Level == level then
+		add("Stash", now.Stash.X, now.Stash.Z)
+	end
+	return marks
+end
+
+local function step(dt: number)
+	local mode = "None"
+	if number ~= nil then
+		mode = if number == 0 then "Camp" else "Mine"
+	elseif not busy() then
+		mode = "Door"
+	end
+	view.Mode(mode)
+	local place = placeNow()
+	if place ~= shownPlace then
+		shownPlace = place
+		view.Near(place)
+	end
+	if number == nil then
+		return
+	end
+	if striking then
+		strike()
+	end
+	DeepLight.Step(host())
+	DeepWorld.Step(dt)
+	DeepMobs.Step(dt)
+	DeepFx.Step(dt)
+	local at = bodyPlace()
+	if number > 0 and at then
+		local now = os.clock()
+		view.Tick({
+			Hit = 0, -- its pause is too short to show
+			Dash = math.clamp((dashUntil - now) / RULES.Dash.Cooldown, 0, 1),
+		}, compass(at))
+		local name, share = DeepMobs.Boss()
+		view.Boss(name, share)
+	end
+end
+
+local function useNearest()
+	if view.IsOpen() then
+		view.Close()
+	elseif shownPlace then
+		use(shownPlace)
+	end
+end
+
+local function onBegan(input: InputObject, processed: boolean)
+	local key = input.KeyCode
+	if key == Enum.KeyCode.ButtonB and number ~= nil and view.IsOpen() then
+		view.Close()
+		return
+	end
+	if processed then
+		return
+	end
+	if key == Enum.KeyCode.E or key == Enum.KeyCode.ButtonX then
+		useNearest()
+	elseif number == nil then
+		return
+	elseif
+		key == Enum.KeyCode.F
+		or key == Enum.KeyCode.ButtonR2
+		or input.UserInputType == Enum.UserInputType.MouseButton1
+	then
+		striking = true
+		strike()
+	elseif key == Enum.KeyCode.Q or key == Enum.KeyCode.ButtonB then
+		dash()
+	end
+end
+
+local function onEnded(input: InputObject)
+	local key = input.KeyCode
+	if
+		key == Enum.KeyCode.F
+		or key == Enum.KeyCode.ButtonR2
+		or input.UserInputType == Enum.UserInputType.MouseButton1
+	then
+		striking = false
+	end
+end
+
+function DeepController:Init(loaded: { [string]: any })
+	controllers = loaded
+end
+
+function DeepController:Start()
+	if RemoteConfig.DeepEnter == nil then
+		return -- DeepService says so on the server
+	end
+	DeepFx.Start(controllers, player.UserId)
+	local actions: DeepView.Actions = {
+		Enter = enter,
+		HitDown = function()
+			striking = true
+			strike()
+		end,
+		HitUp = function()
+			striking = false
+		end,
+		Dash = dash,
+		Leave = function()
+			Remotes.FireServer("DeepLeave")
+		end,
+		Use = use,
+		Go = function(level: number)
+			view.Close()
+			ask(level)
+		end,
+		Buy = function(id: string)
+			Remotes.FireServer("BuyPower", id)
+		end,
+		Closed = function()
+			GuiService.SelectedObject = nil
+		end,
+	}
+	Screen.Mount("Deep", 6, function(width: number, height: number, input: Screen.Input, mount: Screen.Mount)
+		if view == nil then
+			view = DeepView.new(mount.Root, actions)
+		end
+		view.Layout(width, height, input)
+	end)
+	while view == nil do
+		task.wait()
+	end
+	Remotes.OnClientEvent("DeepState", onState)
+	Remotes.OnClientEvent("DeepEvents", function(events: { DeepSim.Event })
+		if number == nil then
+			return
+		end
+		for _, event in events do
+			onEvent(event)
+		end
+	end)
+	-- The island's own messages are hidden down here
+	Remotes.OnClientEvent("Notify", function(text: string, tone: any)
+		if number ~= nil then
+			view.Notice(text, tone)
+		end
+	end)
+	Remotes.OnClientEvent("DeepMoves", function(packed: buffer)
+		if number and number > 0 then
+			DeepMobs.Moves(number, DeepPlace.UnpackMoves(packed), os.clock())
+		end
+	end)
+	UserInputService.InputBegan:Connect(onBegan)
+	UserInputService.InputEnded:Connect(onEnded)
+	RunService:BindToRenderStep("TownDeep", Enum.RenderPriority.Camera.Value + 3, step)
+end
+
+return DeepController

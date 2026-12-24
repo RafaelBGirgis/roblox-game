@@ -116,6 +116,12 @@ local Rules = {
 	StepRate = 20,
 	MovesPerSecond = 10,
 	StateSeconds = 0.5,
+	SettleSeconds = 0.8, -- after being put somewhere, before the body's own place counts
+	RockSlack = 7, -- how far a body may lean into the rock: walls cut corners
+	RockSeconds = 0.6, -- longer than this inside it, and the body is put back
+	FastestStep = 300, -- studs per second; nothing honest is faster, a dash included
+	KeepSeconds = 180, -- an empty level stays as it was left for this long
+	BankSeconds = 4, -- between tries to bank what did not fit
 }
 
 local CaveInAttack: Attack =
@@ -385,7 +391,7 @@ local Levels: { Level } = {
 		Floor = rgb(64, 54, 86),
 		Glow = rgb(214, 130, 255),
 		Fog = rgb(24, 14, 38),
-		Ambient = rgb(92, 78, 116),
+		Ambient = rgb(108, 94, 132),
 		Sight = 240,
 	},
 	{
@@ -405,7 +411,7 @@ local Levels: { Level } = {
 		Floor = rgb(60, 42, 44),
 		Glow = rgb(255, 96, 72),
 		Fog = rgb(34, 10, 12),
-		Ambient = rgb(108, 74, 72),
+		Ambient = rgb(132, 96, 92),
 		Sight = 230,
 		Boss = "Hollowheart",
 	},
@@ -424,11 +430,11 @@ local Camp = {
 	Anvil = { X = 58, Z = 6 },
 	Chest = { X = -58, Z = 6 },
 	Stair = { X = 0, Z = 74 },
-	Start = { X = 0, Z = 34 },
+	Start = { X = 0, Z = 20 }, -- in front of the stair, with room for the camera behind
 }
 
 -- On the island: the stair down
-local Door = { Position = Vector3.new(-86, 0, 34), Radius = 20 }
+local Door = { Position = Vector3.new(-86, 0, 34), Radius = 26, Out = Vector3.new(-60, 0, 24) }
 
 -- The most precious last: when the bag is full it pushes out what comes before it
 local Worth = { "Stone", "Coal", "Ore", "Gems" }

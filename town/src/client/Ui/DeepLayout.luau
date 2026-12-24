@@ -1,0 +1,200 @@
+--!strict
+-- Where everything on the screens of the Deep goes, as plain numbers (see Ui/Layout), and which stops of the lift can
+-- be reached. Thumbs first: Hit and Dash sit around Roblox's jump button, the middle stays free for what bites.
+local Layout = require(script.Parent.Layout)
+
+type Rect = Layout.Rect
+
+export type Mine = {
+	Health: Rect,
+	Bag: Rect,
+	Danger: Rect, -- and the name of the level
+	Leave: Rect,
+	Compass: { Rect },
+	Boss: Rect,
+	Notice: Rect,
+	Loot: Rect, -- what just went into the bag floats up here
+	Hit: Rect,
+	Dash: Rect,
+	Round: boolean, -- round keys for thumbs
+	Near: Rect, -- the key for what one stands at
+	Stick: Rect?,
+	Jump: Rect?,
+	-- Shown over the others for a moment
+	Banner: Rect,
+	Confirm: Rect,
+	Down: Rect,
+}
+
+export type Panel = {
+	Panel: Rect,
+	Top: number, -- under the title
+	RowHeight: number,
+	Tall: boolean, -- two lines of things in a row instead of one
+	Scrolls: boolean,
+	KeyWidth: number,
+}
+
+export type Ride = { Current: number, Deepest: number, CanGoDown: boolean }
+export type Stop = "Here" | "Go" | "Locked" | "Camp" -- Camp: only from there
+
+local DeepLayout = {}
+
+local EDGE = 8
+local GAP = 6
+local TOP = 44
+DeepLayout.LootRow = 22
+DeepLayout.PanelTop = 54
+
+local function rect(x: number, y: number, w: number, h: number): Rect
+	return { X = x, Y = y, W = w, H = h }
+end
+
+-- The Deep button on the island: beside Battle, away from everything peaceful.
+function DeepLayout.Door(w: number, h: number, touch: boolean): Rect
+	local battle = Layout.Hud(w, h, touch).Battle
+	if touch then
+		return rect(battle.X, battle.Y + battle.H + GAP, battle.W, battle.H)
+	end
+	return rect(battle.X, battle.Y - 8 - battle.H, battle.W, battle.H)
+end
+
+function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
+	local hud = Layout.Hud(w, h, touch)
+	local stick, jump = hud.Stick, hud.Jump
+	local short = h < 430 and w >= 560 -- a phone on its side
+	local narrow = w < 610 and not short
+
+	-- Keys
+	local hit: Rect, dash: Rect, near: Rect
+	local nearW, nearH = 176, 56
+	if jump and stick then
+		local small = math.min(w, h) <= 500
+		local big = if small then 92 else 124
+		local size = if small then 66 else 88
+		local middleX, middleY = jump.X + jump.W / 2, jump.Y + jump.H / 2
+		hit = rect(jump.X - 10 - big, math.min(middleY - big / 2, h - EDGE - big), big, big)
+		dash = rect(math.min(w - EDGE - size, middleX - size / 2), jump.Y - 10 - size, size, size)
+		local from, to = stick.X + stick.W + GAP, hit.X - GAP
+		if to - from >= nearW then
+			near = rect((from + to - nearW) / 2, h - 14 - nearH, nearW, nearH)
+		else
+			near = rect((w - nearW) / 2, dash.Y - 10 - nearH, nearW, nearH)
+		end
+	else
+		local size = 78
+		hit = rect(w / 2 - GAP - size, h - 14 - size, size, size)
+		dash = rect(w / 2 + GAP, h - 14 - size, size, size)
+		near = if h < 430
+			then rect(dash.X + size + 16, h - 14 - nearH, nearW, nearH)
+			else rect((w - nearW) / 2, hit.Y - 16 - nearH, nearW, nearH)
+	end
+
+	-- What one has
+	local leave = rect(w - EDGE - TOP, EDGE, TOP, TOP)
+	local second = EDGE + TOP + GAP
+	local health: Rect, bag: Rect, danger: Rect, boss: Rect, notice: Rect, loot: Rect, banner: Rect
+	local compass: { Rect } = {}
+	if narrow then
+		local half = (w - EDGE * 2 - GAP) / 2
+		health = rect(EDGE, EDGE, leave.X - GAP - EDGE, TOP)
+		danger = rect(EDGE, second, half, TOP)
+		bag = rect(EDGE + half + GAP, second, half, TOP)
+		local third = second + TOP + GAP
+		local each = (w - EDGE * 2 - GAP * 2) / 3
+		for index = 0, 2 do
+			compass[index + 1] = rect(EDGE + index * (each + GAP), third, each, 30)
+		end
+		boss = rect(EDGE, third + 30 + GAP, w - EDGE * 2, 34)
+		notice = rect(EDGE, boss.Y + boss.H + GAP, w - EDGE * 2, 40)
+		banner = rect(EDGE, notice.Y, w - EDGE * 2, 92)
+		loot = rect(bag.X, banner.Y + banner.H + GAP, half, DeepLayout.LootRow * 4)
+	else
+		local side = if short then 190 else 270
+		local middle = math.min(if short then 230 else 300, w - 2 * (EDGE + side + GAP * 2))
+		health = rect(EDGE, EDGE, side, TOP)
+		bag = rect(EDGE, second, side, TOP)
+		danger = rect((w - middle) / 2, EDGE, middle, TOP)
+		for index = 0, 2 do
+			compass[index + 1] = rect(w - EDGE - 112, second + index * (30 + 4), 112, 30)
+		end
+		local left, right = bag.X + bag.W + GAP * 2, compass[1].X - GAP * 2
+		local width = math.min(right - left, 440)
+		local x = math.clamp((w - width) / 2, left, right - width)
+		boss = rect(x, second, width, 34)
+		notice = rect(x, second + 34 + GAP, width, 36)
+		banner = rect(x, second + 34 + GAP, width, if short then 74 else 92)
+		loot = rect(EDGE, second + TOP + GAP, side, DeepLayout.LootRow * 4)
+	end
+
+	local confirmW, downW = 250, math.min(w - EDGE * 2, 380)
+	return {
+		Health = health,
+		Bag = bag,
+		Danger = danger,
+		Leave = leave,
+		Compass = compass,
+		Boss = boss,
+		Notice = notice,
+		Loot = loot,
+		Hit = hit,
+		Dash = dash,
+		Round = touch,
+		Near = near,
+		Stick = stick,
+		Jump = jump,
+		Banner = banner,
+		Confirm = rect(w - EDGE - confirmW, second, confirmW, 128),
+		Down = rect((w - downW) / 2, (h - 130) / 2, downW, 130),
+	}
+end
+
+local function panel(w: number, h: number, most: number, low: number, tall: number, rows: number, key: number): Panel
+	local isTall = w < 560
+	local width = math.min(w - EDGE * 2, most)
+	local room = h - EDGE * 2 - DeepLayout.PanelTop - EDGE
+	local rowHeight = if isTall then tall else low
+	if not isTall then
+		-- A little air where there is room, a tighter row where that shows them all
+		rowHeight = math.clamp(math.floor(room / rows), math.min(low, 49), low + 14)
+	end
+	if isTall and rowHeight * rows > room then
+		rowHeight = math.max(math.floor(room / rows), tall - 14)
+	end
+	local list = math.min(room, rowHeight * rows)
+	local height = DeepLayout.PanelTop + list + EDGE
+	return {
+		Panel = rect((w - width) / 2, (h - height) / 2, width, height),
+		Top = DeepLayout.PanelTop,
+		RowHeight = rowHeight,
+		Tall = isTall,
+		Scrolls = rowHeight * rows > room,
+		KeyWidth = key,
+	}
+end
+
+function DeepLayout.Anvil(w: number, h: number): Panel
+	return panel(w, h, 700, 68, 104, 5, 104)
+end
+
+function DeepLayout.Lift(w: number, h: number): Panel
+	return panel(w, h, 640, 58, 92, 6, 92)
+end
+
+-- What the lift can do about a level (0 is the camp) from where it stands.
+function DeepLayout.Stop(level: number, ride: Ride): Stop
+	if level == ride.Current then
+		return "Here"
+	elseif level == 0 then
+		return "Go"
+	elseif ride.Current > 0 and ride.CanGoDown and level == ride.Current + 1 then
+		return "Go"
+	elseif level > ride.Deepest then
+		return "Locked"
+	elseif ride.Current > 0 then
+		return "Camp"
+	end
+	return "Go"
+end
+
+return DeepLayout

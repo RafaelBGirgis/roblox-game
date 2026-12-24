@@ -1,0 +1,723 @@
+--!strict
+-- The Deep: takes golems down and brings them home, runs a level while somebody is on it, and tells clients what
+-- happens. The rules are in Shared/Sim/DeepSim; clients only send where they want to go and which way they strike.
+--
+-- A level belongs to everybody who is on it. The camp needs no simulation. Whoever loses the body down here gets the
+-- next one in the camp.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage.Shared
+local DeepConfig = require(Shared.Config.DeepConfig)
+local DeepMap = require(Shared.Sim.DeepMap)
+local DeepPlace = require(Shared.DeepPlace)
+local DeepSim = require(Shared.Sim.DeepSim)
+local RemoteConfig = require(Shared.Config.RemoteConfig)
+local Remotes = require(Shared.Remotes)
+local PowerConfig = require(Shared.Config.PowerConfig)
+local Validate = require(Shared.Util.Validate)
+
+local Server = script.Parent.Parent
+local DeepDoor = require(Server.World.DeepDoor)
+local Town = require(Server.DeepStandIn)
+
+local RULES = DeepConfig.Rules
+local CAMP = DeepConfig.Camp
+local UP = Vector3.yAxis
+
+type Goods = { [string]: number }
+type Stash = { Level: number, X: number, Z: number, Until: number, Goods: Goods }
+type Session = {
+	Player: Player,
+	Miner: DeepSim.Miner,
+	Level: number,
+	Host: Model?,
+	SettledAt: number,
+	SeenAt: number, -- when the place was last read
+	RockFor: number,
+	GoodX: number, -- the last place that was no rock
+	GoodZ: number,
+	Stash: Stash?,
+	UpAt: number?, -- knocked out until then
+	BankAt: number,
+	StateAt: number,
+	NewMap: boolean, -- the client has not got the map yet
+	Counted: { Mined: number, Beaten: number },
+}
+
+local DeepService = { Priority = 65 }
+
+local services: { [string]: any } = {}
+local sessions: { [Player]: Session } = {}
+local levels: { [number]: DeepSim.Level } = {}
+local emptySince: { [number]: number } = {}
+local carried: { [Player]: Goods } = {} -- what did not fit into the stores waits in the bag for the next visit
+local movesAt = 0
+
+local function try(what: string, action: () -> ())
+	local ok, problem = pcall(action)
+	if not ok then
+		warn(`[DeepService] {what}: {problem}`)
+	end
+end
+
+local function notify(player: Player, text: string, kind: "Info" | "Good" | "Bad")
+	Remotes.FireClient("Notify", player, text, kind)
+end
+
+local function tell(session: Session, event: DeepSim.Event)
+	Remotes.FireClient("DeepEvents", session.Player, { event })
+end
+
+-- Bodies -----------------------------------------------------------------------------------------------------------
+
+local function hostOf(player: Player): Model?
+	local host: Model? = services.BodyService:GetHost(player)
+	if host == nil then
+		return nil
+	end
+	local humanoid = host:FindFirstChildOfClass("Humanoid")
+	return if humanoid and humanoid.Health <= 0 then nil else host
+end
+
+-- Looks where there is room ahead.
+local function lookFrom(map: DeepMap.Map, x: number, z: number): (number, number)
+	local bestX, bestZ, most = 0, 1, -1
+	for turn = 0, 15 do
+		local angle = turn / 16 * math.pi * 2
+		local dx, dz = math.cos(angle), math.sin(angle)
+		local far = 0
+		while far < 240 and DeepMap.IsOpen(map, x + dx * far, z + dz * far) do
+			far += RULES.Cell / 2
+		end
+		if far > most then
+			bestX, bestZ, most = dx, dz, far
+		end
+	end
+	return bestX, bestZ
+end
+
+local function put(session: Session, x: number, z: number, dx: number, dz: number)
+	local now = os.clock()
+	local miner = session.Miner
+	miner.X, miner.Z = x, z
+	session.GoodX, session.GoodZ = x, z
+	session.RockFor = 0
+	session.SettledAt = now + RULES.SettleSeconds
+	session.SeenAt = now
+	local at = DeepPlace.ToWorld(session.Level, x, z)
+	services.BodyService:Teleport(session.Player, CFrame.lookAt(at, at + Vector3.new(dx, 0, dz)))
+end
+
+local function setBody(session: Session)
+	local player = session.Player
+	services.BodyService:SetFighting(player, true) -- no sitting, no quakes, doors shut
+	services.BodyService:SetTier(player, 1) -- everybody is the same size down here
+	services.BodyService:SetSpeedShare(player, if session.Miner.Down then 0 else 1)
+end
+
+-- Where the golem really is. What can't be is put back.
+local function read(session: Session, level: DeepSim.Level?, now: number)
+	local host = session.Host
+	local torso = if host then host:FindFirstChild("UpperTorso") else nil
+	if torso == nil or not torso:IsA("BasePart") or now < session.SettledAt then
+		return
+	end
+	local seconds = math.max(now - session.SeenAt, 1 / 60)
+	session.SeenAt = now
+	local miner = session.Miner
+	local position = torso.Position
+	local x, z = DeepPlace.ToLocal(session.Level, position)
+	local height = position.Y - DeepPlace.Center(session.Level).Y
+	local far = math.sqrt((x - miner.X) ^ 2 + (z - miner.Z) ^ 2)
+	-- Written so that NaN is caught too
+	if not (height > -10 and height < 90 and far <= RULES.FastestStep * seconds + 12) then
+		put(session, session.GoodX, session.GoodZ, 0, -1)
+		return
+	end
+	local open: boolean
+	if level then
+		local slack = RULES.RockSlack
+		local map = level.Map
+		open = DeepMap.IsOpen(map, x, z)
+			or DeepMap.IsOpen(map, x + slack, z)
+			or DeepMap.IsOpen(map, x - slack, z)
+			or DeepMap.IsOpen(map, x, z + slack)
+			or DeepMap.IsOpen(map, x, z - slack)
+	else
+		open = math.sqrt(x * x + z * z) < (RULES.CampRadius + 2) * RULES.Cell
+	end
+	if open then
+		miner.X, miner.Z = x, z
+		session.GoodX, session.GoodZ = x, z
+		session.RockFor = 0
+	else
+		-- The rules go on with the last good place
+		session.RockFor += seconds
+		if session.RockFor > RULES.RockSeconds then
+			put(session, session.GoodX, session.GoodZ, 0, -1)
+		end
+	end
+end
+
+-- Levels -----------------------------------------------------------------------------------------------------------
+
+local function levelOf(number: number): DeepSim.Level
+	local level = levels[number]
+	if level == nil then
+		local day = math.floor(os.time() / RULES.DaySeconds)
+		level = DeepSim.NewLevel(number, day, os.time() % 1000003 + number)
+		levels[number] = level
+	end
+	emptySince[number] = nil
+	return level
+end
+
+local function closeEmpty(now: number)
+	for number, level in levels do
+		if next(level.Miners) then
+			emptySince[number] = nil
+		elseif emptySince[number] == nil then
+			emptySince[number] = now
+		elseif now - emptySince[number] > RULES.KeepSeconds then
+			levels[number] = nil
+			emptySince[number] = nil
+		end
+	end
+end
+
+local function count(session: Session)
+	local miner, counted = session.Miner, session.Counted
+	local mined, beaten = miner.Mined - counted.Mined, miner.Beaten - counted.Beaten
+	if mined > 0 or beaten > 0 then
+		counted.Mined, counted.Beaten = miner.Mined, miner.Beaten
+		try("counting", function()
+			Town.Count(session.Player, { Mined = mined, MobsBeaten = beaten })
+		end)
+	end
+end
+
+local function bank(session: Session, now: number)
+	local miner = session.Miner
+	if now < session.BankAt or next(miner.Bag) == nil then
+		return
+	end
+	session.BankAt = now + RULES.BankSeconds
+	session.StateAt = 0
+	local ok, fitted = pcall(Town.Deposit, session.Player, table.clone(miner.Bag))
+	if not ok then
+		warn(`[DeepService] banking for {session.Player.Name}: {fitted}`)
+		return
+	end
+	local banked: Goods = {}
+	for good, amount in fitted do
+		local have = miner.Bag[good] or 0
+		local out = math.min(have, amount)
+		if out > 0 then
+			miner.Bag[good] = if have > out then have - out else nil
+			banked[good] = out
+		end
+	end
+	if next(banked) then
+		tell(session, { Kind = "Banked", Goods = banked })
+	end
+	if next(miner.Bag) then
+		-- The same news again and again would only be noise
+		session.BankAt = now + RULES.BankSeconds * 5
+		tell(session, { Kind = "StoresFull", Goods = table.clone(miner.Bag) })
+	end
+	count(session)
+end
+
+-- To the camp (0) or a level, whatever was before.
+local function go(session: Session, number: number)
+	local miner = session.Miner
+	local before = levels[session.Level]
+	if before then
+		DeepSim.Leave(before, miner.Id)
+	end
+	session.Level = number
+	session.NewMap = true
+	session.StateAt = 0
+	if number == 0 then
+		miner.Safe = true
+		miner.Out = 0
+		put(session, CAMP.Start.X, CAMP.Start.Z, 0, -1)
+		session.BankAt = 0
+	else
+		local level = levelOf(number)
+		local entry = level.Map.Entry
+		DeepSim.Enter(level, miner, entry)
+		put(session, entry.X, entry.Z, lookFrom(level.Map, entry.X, entry.Z))
+	end
+end
+
+local function drop(session: Session)
+	local miner = session.Miner
+	local goods = DeepSim.Spill(miner, RULES.StashShare)
+	if next(goods) and session.Level > 0 then
+		session.Stash = {
+			Level = session.Level,
+			X = session.GoodX,
+			Z = session.GoodZ,
+			Until = os.clock() + RULES.StashSeconds,
+			Goods = goods,
+		}
+	end
+end
+
+-- Coming and going -----------------------------------------------------------------------------------------------------
+
+local function enter(player: Player)
+	local host = hostOf(player)
+	if host == nil or services.TownService:GetState(player.UserId) == nil then
+		notify(player, "Your golem is not ready yet.", "Bad")
+		return
+	end
+	if services.BattleService and services.BattleService:IsFighting(player.UserId) then
+		return
+	end
+	local miner = DeepSim.NewMiner(player.UserId, Town.GetPower(player))
+	miner.Bag = carried[player] or {}
+	carried[player] = nil
+	local session: Session = {
+		Player = player,
+		Miner = miner,
+		Level = 0,
+		Host = host,
+		SettledAt = 0,
+		SeenAt = 0,
+		RockFor = 0,
+		GoodX = 0,
+		GoodZ = 0,
+		Stash = nil,
+		UpAt = nil,
+		BankAt = 0,
+		StateAt = 0,
+		NewMap = true,
+		Counted = { Mined = 0, Beaten = 0 },
+	}
+	sessions[player] = session
+	services.BodyService:SetSitting(player, false)
+	setBody(session)
+	go(session, 0)
+end
+
+-- Everything back as it was: size, speed, sun.
+local function release(session: Session)
+	local player = session.Player
+	if sessions[player] ~= session then
+		return
+	end
+	local level = levels[session.Level]
+	if level then
+		DeepSim.Leave(level, session.Miner.Id)
+	end
+	count(session)
+	sessions[player] = nil
+	if player.Parent ~= Players then
+		return
+	end
+	if next(session.Miner.Bag) then
+		carried[player] = session.Miner.Bag
+	end
+	try("body", function()
+		services.BodyService:SetFighting(player, false)
+	end)
+	try("size", function()
+		local town = services.TownService:GetState(player.UserId)
+		services.BodyService:SetTier(player, if town then town.Tier else 1)
+	end)
+	try("way home", function()
+		if hostOf(player) then
+			local out, door = DeepConfig.Door.Out, DeepConfig.Door.Position
+			services.BodyService:Teleport(player, CFrame.lookAt(out, out + (out - door)))
+		end
+	end)
+	Remotes.FireClient("DeepState", player, {})
+end
+
+local function near(session: Session, spot: { X: number, Z: number }): boolean
+	local miner = session.Miner
+	return (miner.X - spot.X) ^ 2 + (miner.Z - spot.Z) ^ 2 <= (RULES.UseRadius * 1.3) ^ 2
+end
+
+local function onEnter(player: Player, number: unknown)
+	if not Validate.Integer(number, 0, #DeepConfig.Levels) then
+		return
+	end
+	local goal = number :: number
+	local session = sessions[player]
+	if session == nil then
+		if goal == 0 then
+			try(`{player.Name} going down`, function()
+				enter(player)
+			end)
+		end
+		return
+	end
+	if session.Miner.Down or goal == session.Level or os.clock() < session.SettledAt then
+		return
+	end
+	if session.Level == 0 then
+		if not near(session, CAMP.Lift) then
+			return
+		elseif goal > Town.Deepest(player) then
+			notify(player, `Find the shaft on level {goal - 1} first.`, "Bad")
+			return
+		end
+	else
+		-- From a level a lift goes up to the camp, and the shaft one further down
+		local level = levels[session.Level]
+		local lift = if level then DeepSim.LiftAt(level.Map, session.Miner.X, session.Miner.Z) else nil
+		if lift == nil or (goal ~= 0 and not (lift == "Shaft" and goal == session.Level + 1)) then
+			return
+		end
+		session.BankAt = 0
+		bank(session, os.clock())
+	end
+	go(session, goal)
+end
+
+local function onLeave(player: Player)
+	local session = sessions[player]
+	if session == nil or session.Miner.Down then
+		return
+	end
+	if session.Level > 0 and not session.Miner.Safe then
+		DeepSim.Spill(session.Miner, RULES.StashShare)
+	end
+	session.BankAt = 0
+	try("banking", function()
+		bank(session, os.clock())
+	end)
+	release(session)
+end
+
+-- A level unit vector, or nil. Written so that NaN fails too.
+local function levelUnit(value: unknown): Vector3?
+	if typeof(value) ~= "Vector3" then
+		return nil
+	end
+	local flat = Vector3.new((value :: Vector3).X, 0, (value :: Vector3).Z)
+	return if flat.Magnitude > 0.05 and flat.Magnitude < 2 then flat.Unit else nil
+end
+
+local function onHit(player: Player, direction: unknown)
+	local session, way = sessions[player], levelUnit(direction)
+	local level = if session then levels[session.Level] else nil
+	if session and level and way then
+		DeepSim.Hit(level, session.Miner.Id, way.X, way.Z)
+	end
+end
+
+local function onDash(player: Player, direction: unknown)
+	local session, way = sessions[player], levelUnit(direction)
+	local level = if session then levels[session.Level] else nil
+	if session and level and way and DeepSim.Dash(level, session.Miner.Id) then
+		services.BodyService:Push(player, way * RULES.Dash.Speed)
+	end
+end
+
+local function onBuy(player: Player, id: unknown)
+	local session = sessions[player]
+	if session == nil or not Validate.Key(id, PowerConfig) then
+		return
+	end
+	local bought, reason = Town.BuyPower(player, id :: string)
+	if not bought then
+		notify(player, reason or "Not now.", "Bad")
+	end
+	session.StateAt = 0
+end
+
+-- News ---------------------------------------------------------------------------------------------------------------
+
+local function mapFor(level: DeepSim.Level): (DeepMap.Map, { number })
+	local map = table.clone(level.Map)
+	map.Lurkers = {} -- that would spoil it
+	local left: { number } = {}
+	for index, vein in level.Veins do
+		left[index] = vein.Left / DeepConfig.Veins[vein.Kind].Toughness
+	end
+	return map, left
+end
+
+local function sendState(session: Session, now: number)
+	session.StateAt = now + RULES.StateSeconds
+	local miner = session.Miner
+	local level = levels[session.Level]
+	local map: DeepMap.Map?, left: { number }? = nil, nil
+	if level and session.NewMap then
+		map, left = mapFor(level)
+	end
+	session.NewMap = false
+	local friends: { [string]: number } = {}
+	for player, other in sessions do
+		friends[tostring(player.UserId)] = other.Level
+	end
+	local stash = session.Stash
+	local state: DeepPlace.State = {
+		Level = session.Level,
+		Map = map,
+		Left = left,
+		Health = miner.Health,
+		MaxHealth = miner.Stats.Health,
+		Bag = miner.Bag,
+		BagMost = miner.Stats.Bag,
+		Danger = if session.Level > 0 then DeepSim.Danger(miner) else 0,
+		Lift = if level then DeepSim.LiftAt(level.Map, miner.X, miner.Z) else nil,
+		Down = miner.Down,
+		Deepest = Town.Deepest(session.Player),
+		Power = Town.GetPower(session.Player),
+		Goods = Town.Goods(session.Player),
+		Stash = if stash
+			then {
+				Level = stash.Level,
+				X = stash.X,
+				Z = stash.Z,
+				Seconds = math.max(0, stash.Until - now),
+				Count = DeepSim.Count(stash.Goods),
+			}
+			else nil,
+		Friends = friends,
+	}
+	Remotes.FireClient("DeepState", session.Player, state)
+end
+
+local function react(session: Session, event: DeepSim.Event, now: number)
+	local player = session.Player
+	if event.Kind == "Hurt" then
+		session.StateAt = 0
+		local push = Vector3.new(event.DX or 0, 0, event.DZ or 0) * (event.Speed or 0)
+		if push.Magnitude > 1 then
+			services.BodyService:Push(player, push + UP * 18)
+		end
+	elseif event.Kind == "Down" then
+		session.UpAt = now + RULES.DownSeconds
+		session.StateAt = 0
+		services.BodyService:SetSpeedShare(player, 0)
+	elseif event.Kind == "Loot" or event.Kind == "Lit" or event.Kind == "Dark" then
+		session.StateAt = 0
+	end
+end
+
+-- Every step -----------------------------------------------------------------------------------------------------------
+
+local function stepSession(session: Session, dt: number, now: number)
+	local player, miner = session.Player, session.Miner
+	local before = session.Host
+	session.Host = hostOf(player)
+	local host = session.Host
+	if host == nil then
+		-- Reset or lost the body: that is a fall, not a way out
+		if before and session.Level > 0 and not miner.Down then
+			drop(session)
+			local level = levels[session.Level]
+			if level then
+				DeepSim.Leave(level, miner.Id)
+			end
+			session.Level = 0
+			session.NewMap = true
+			session.StateAt = 0
+			miner.Health = miner.Stats.Health
+		end
+		return
+	end
+	if host ~= before then
+		setBody(session)
+		go(session, 0)
+	end
+	read(session, levels[session.Level], now)
+
+	DeepSim.SetPower(miner, Town.GetPower(player))
+	if session.UpAt and now >= session.UpAt then
+		session.UpAt = nil
+		drop(session)
+		miner.Down = false
+		miner.Health = miner.Stats.Health
+		services.BodyService:SetSpeedShare(player, 1)
+		go(session, 0)
+	end
+	if session.Level == 0 then
+		miner.Health = math.min(miner.Stats.Health, miner.Health + miner.Stats.Heal * RULES.LiftHeal * dt)
+	end
+	if session.Level == 0 or (miner.Safe and not miner.Down) then
+		bank(session, now)
+	end
+
+	local stash = session.Stash
+	if stash then
+		if now >= stash.Until then
+			session.Stash = nil
+			session.StateAt = 0
+		elseif
+			stash.Level == session.Level
+			and not miner.Down
+			and (miner.X - stash.X) ^ 2 + (miner.Z - stash.Z) ^ 2 <= RULES.StashReach ^ 2
+		then
+			local got = DeepSim.Pack(miner, stash.Goods)
+			if next(got) then
+				for good, amount in got do
+					local rest = stash.Goods[good] - amount
+					stash.Goods[good] = if rest > 0 then rest else nil
+				end
+				tell(session, { Kind = "Loot", Id = miner.Id, Goods = got, X = stash.X, Z = stash.Z })
+				session.StateAt = 0
+			end
+			if next(stash.Goods) == nil then
+				session.Stash = nil
+			end
+		end
+	end
+
+	-- Reaching the shaft opens the next level for good
+	local level = levels[session.Level]
+	local deeper = session.Level + 1
+	if
+		level
+		and deeper <= #DeepConfig.Levels
+		and DeepSim.LiftAt(level.Map, miner.X, miner.Z) == "Shaft"
+		and Town.Deepest(player) < deeper
+	then
+		Town.Count(player, { Deepest = deeper })
+		tell(session, { Kind = "Deeper", Amount = deeper })
+		session.StateAt = 0
+	end
+end
+
+local function stepLevel(level: DeepSim.Level, here: { Session }, dt: number, now: number, sendMoves: boolean)
+	local events = DeepSim.Step(level, dt)
+	local moves = if sendMoves then DeepPlace.PackMoves(level.Mobs) else nil
+	for _, session in here do
+		local id = session.Miner.Id
+		local own: { DeepSim.Event } = {}
+		for _, event in events do
+			if event.For == nil or event.For == id then
+				table.insert(own, event)
+			end
+			if event.Id == id then
+				react(session, event, now)
+			end
+		end
+		-- The map first, or the client would not know what the events are about
+		if session.NewMap then
+			sendState(session, now)
+		end
+		if #own > 0 then
+			Remotes.FireClient("DeepEvents", session.Player, own)
+		end
+		if moves then
+			Remotes.FireClient("DeepMoves", session.Player, moves)
+		end
+	end
+end
+
+local function step(dt: number)
+	local now = os.clock()
+	for _, session in table.clone(sessions) do
+		try(session.Player.Name, function()
+			stepSession(session, dt, now)
+		end)
+	end
+	local sendMoves = now >= movesAt
+	if sendMoves then
+		movesAt = now + 1 / RULES.MovesPerSecond
+	end
+	local on: { [number]: { Session } } = {}
+	for _, session in sessions do
+		if session.Level > 0 then
+			on[session.Level] = on[session.Level] or {}
+			table.insert(on[session.Level], session)
+		end
+	end
+	for number, here in on do
+		try(`level {number}`, function()
+			stepLevel(levels[number], here, dt, now, sendMoves)
+		end)
+	end
+	closeEmpty(now)
+	for _, session in sessions do
+		if now >= session.StateAt then
+			try("state", function()
+				sendState(session, now)
+			end)
+		end
+	end
+end
+
+-- Public ---------------------------------------------------------------------------------------------------------------
+
+-- No weather reaches a town whose golem is down here, and nothing there can hurt it.
+function DeepService:IsDeep(player: Player): boolean
+	return sessions[player] ~= nil
+end
+
+function DeepService:Init(loaded: { [string]: any })
+	services = loaded
+	Town.Use(loaded.TownService)
+	local folder = Instance.new("Folder")
+	folder.Name = "DeepFloors"
+	for index = 1, #DeepConfig.Levels + 1 do
+		local number = index - 1
+		local look = DeepConfig.Levels[number]
+		local width = if look then RULES.Size * RULES.Cell else (RULES.CampRadius * 2 + 6) * RULES.Cell
+		local floor = Instance.new("Part")
+		floor.Name = `Floor{number}`
+		floor.Anchored = true
+		floor.Size = Vector3.new(width, 8, width)
+		floor.CFrame = CFrame.new(DeepPlace.Center(number) - UP * 4)
+		floor.Color = if look then look.Floor else CAMP.Floor
+		floor.Material = Enum.Material.Slate
+		floor.TopSurface = Enum.SurfaceType.Smooth
+		floor.CastShadow = false
+		floor.Parent = folder
+	end
+	DeepDoor.Build(folder)
+	folder.Parent = workspace
+end
+
+function DeepService:Start()
+	if RemoteConfig.DeepEnter == nil then
+		warn("[DeepService] the Deep is closed: its remotes are not in RemoteConfig")
+		return
+	end
+	Remotes.OnServerEvent("DeepEnter", onEnter)
+	Remotes.OnServerEvent("DeepLeave", onLeave)
+	Remotes.OnServerEvent("DeepHit", onHit)
+	Remotes.OnServerEvent("DeepDash", onDash)
+	if Town.Sells() and RemoteConfig.BuyPower then
+		Remotes.OnServerEvent("BuyPower", onBuy)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local session = sessions[player]
+		if session then
+			-- Half of what they carried, as if they had been knocked out
+			if session.Level > 0 and not session.Miner.Safe then
+				DeepSim.Spill(session.Miner, RULES.StashShare)
+			end
+			session.BankAt = 0
+			try("last banking", function()
+				bank(session, os.clock())
+			end)
+			release(session)
+		end
+		carried[player] = nil
+	end)
+
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		waited += dt
+		if waited >= 1 / RULES.StepRate then
+			if next(sessions) then
+				step(math.min(waited, 0.25))
+			elseif next(levels) then
+				closeEmpty(os.clock())
+			end
+			waited = 0
+		end
+	end)
+end
+
+return DeepService
