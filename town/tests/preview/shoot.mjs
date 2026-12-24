@@ -70,6 +70,7 @@ Object.assign(shots, {
 	chestFlood: ["chestFlood", { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }],
 	chestFestival: ["chestFestival", { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }],
 	chestWalk: ["day", { inside: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
+	chestShut: ["shut", { inside: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
 	chestWalkNight: ["night", { inside: true, night: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
 });
 for (const name of ["indoor4", "indoor3", "indoor2", "indoor1", "indoorDamaged", "indoorBroken"]) {

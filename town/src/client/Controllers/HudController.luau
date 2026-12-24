@@ -13,6 +13,7 @@ local BuildingConfig = require(Shared.Config.BuildingConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local Remotes = require(Shared.Remotes)
 local RequestConfig = require(Shared.Config.RequestConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
@@ -56,15 +57,17 @@ local celebrating = false
 local known: BookView.Fresh? = nil -- everything the book held when we last looked
 local fresh: BookView.Fresh = {} -- found since, and not read yet
 local reading: string? = nil -- the page of the book that is open
+local stone: { Kind: string, Until: number }? = nil -- picked just now, the server has not said yes yet
 
 local function mine(): TownState?
 	return controllers.TownStore and controllers.TownStore.Mine()
 end
 
-local function hasWorking(state: TownState, resource: string): boolean
+-- Whether something stands that turns the sun, or the rain, into this
+local function hasWorking(state: TownState, resource: string, from: string): boolean
 	for _, building in state.Buildings do
 		local makes = BuildingConfig[building.Kind].Makes
-		if makes and makes.Resource == resource then
+		if makes and makes.Resource == resource and makes.From == from then
 			return true
 		end
 	end
@@ -106,7 +109,7 @@ local function warn(state: TownState)
 		view.SetWarning("Streets are flooding. Stay out of the rain for a while.", "Drain", Theme.Sky)
 	elseif isLow(state, "Water") then
 		view.SetWarning(
-			if hasWorking(state, "Water")
+			if hasWorking(state, "Water", "Rain")
 				then "We're thirsty! Stand under the rain cloud."
 				else "We're thirsty! Build a rain barrel.",
 			"Water",
@@ -114,7 +117,7 @@ local function warn(state: TownState)
 		)
 	elseif isLow(state, "Food") then
 		view.SetWarning(
-			if hasWorking(state, "Food")
+			if hasWorking(state, "Food", "Sun")
 				then "We're hungry! Take our farms into the sun."
 				else "We're hungry! Build a farm.",
 			"Food",
@@ -146,7 +149,11 @@ end
 
 -- Compares the book with what it held before. What a town has when it first arrives here is not news.
 local function updateBook(state: TownState)
-	local pages = BookView.Read(state, progressOf)
+	local waiting = stone
+	if waiting and ((state :: any).Golem == waiting.Kind or os.clock() > waiting.Until) then
+		stone = nil
+	end
+	local pages = BookView.Read(state, progressOf, if stone then stone.Kind else nil)
 	local before = known
 	local now: BookView.Fresh = before or {}
 	for _, page in pages do
@@ -159,6 +166,9 @@ local function updateBook(state: TownState)
 				had[entry.Id] = true
 				if before then
 					new[entry.Id] = true
+					if page.Key == "Golems" then
+						HudController.Toast(`New stone for you: {entry.Title}! Look in your book.`, "Good")
+					end
 				end
 			end
 		end
@@ -170,6 +180,24 @@ local function updateBook(state: TownState)
 	end
 	view.SetDot(news)
 	book.Set(pages, fresh)
+end
+
+-- Shows at once; the body follows when the server agrees.
+local function pickStone(kind: string)
+	local state, config = mine(), GolemConfig.Kinds[kind]
+	if state == nil or config == nil or fighting then
+		return
+	end
+	stone = { Kind = kind, Until = os.clock() + UiConfig.GolemPickSeconds }
+	Remotes.FireServer("GolemPick", kind)
+	Feel.Buzz("Place")
+	updateBook(state)
+	task.delay(UiConfig.GolemPickSeconds + 0.1, function()
+		local now = mine()
+		if now and not fighting then
+			updateBook(now)
+		end
+	end)
 end
 
 local function forgetPage()
@@ -371,7 +399,19 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		HudController.Toast("A new story in your town book.", "Info")
 	elseif kind == "DistrictUnlocked" and event.District then
 		local district = DistrictConfig[event.District]
-		plain("New land to settle", district.Name .. "!", district.Hint)
+		if district.Inside then
+			celebrate("Growth", {
+				Over = "They found a way in!",
+				Title = "A town in your chest",
+				Sub = "Three warm floors around your heart. Tap Build and look inside.",
+				Seconds = UiConfig.StorySeconds,
+				Color = Theme.Persimmon,
+				Confetti = true,
+				Icon = "Chest",
+			})
+		else
+			plain("New land to settle", district.Name .. "!", district.Hint)
+		end
 	elseif kind == "TierUp" then
 		local tier = TownConfig.Tiers[event.Amount or (state and state.Tier) or 1]
 		if tier then
@@ -531,6 +571,7 @@ function HudController:Init(loaded: { [string]: any })
 		Preview = function(kind: string, viewport: ViewportFrame)
 			controllers.BuildController.Preview(kind, viewport)
 		end,
+		Pick = pickStone,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()

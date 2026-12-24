@@ -579,7 +579,9 @@ for kind, config in BuildingConfig do
 		local whole = BuildingModels.Height(kind, { Level = level, Inside = true })
 		assert(whole <= 0.505, `{kind} is {whole} high in the chest, at level {level}`)
 		for variant = 1, 4 do
-			for _, look in { { Condition = "Broken" }, { Condition = "Damaged" }, { Progress = 0.2 }, { Progress = 0.9 } } do
+			for _, look in
+				{ { Condition = "Broken" }, { Condition = "Damaged" }, { Progress = 0.2 }, { Progress = 0.9 } }
+			do
 				look.Level, look.Inside, look.Variant = level, true, variant
 				local height = BuildingModels.Height(kind, look)
 				assert(height <= 0.565, `{kind} is {height} high in the chest: {look.Condition or look.Progress}`)

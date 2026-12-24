@@ -114,6 +114,19 @@ end
 local function plotPoints(id: DistrictId): { Vector3 }
 	local lift = UiConfig.DistrictViews[id].Lift
 	local points = {}
+	local config = DistrictConfig[id]
+	if config.Inside then
+		-- The whole opening of the room, floor to ceiling
+		local top = 0
+		for _, at in config.Plots do
+			top = math.max(top, at.Y + UiConfig.BuildingHeight)
+		end
+		for _, x in { -0.5, 0.5 } do
+			for _, y in { 0, top } do
+				table.insert(points, Vector3.new(x * config.Size.X, y - lift, -config.Size.Y / 2))
+			end
+		end
+	end
 	for _, at in DistrictConfig[id].Plots do
 		table.insert(points, at - Vector3.new(0, lift, 0))
 		table.insert(points, at + Vector3.new(0, UiConfig.BuildingHeight * 0.6 - lift, 0))
@@ -163,9 +176,10 @@ local function stepDistrict(camera: Camera, dt: number)
 	local goalOffset = center - viewport / 2
 	local edge = math.min(UiConfig.FitMargin, free.Y * UiConfig.FitMarginShare)
 	local margin = Vector2.new(edge, edge) * 2
+	local inside = DistrictConfig[id :: DistrictId].Inside
 	local fit = ViewMath.FitDistance(
 		plotPoints(id :: DistrictId),
-		view.Yaw,
+		if inside then view.Yaw - ViewMath.Sideways(goalOffset.X, camera.FieldOfView, viewport.Y) else view.Yaw,
 		view.Pitch,
 		camera.FieldOfView,
 		viewport.Y,
@@ -189,7 +203,7 @@ local function stepDistrict(camera: Camera, dt: number)
 	local goal = ViewMath.Orbit(
 		root.Position + target,
 		flatFacing(root),
-		now.Yaw,
+		if inside then now.Yaw - ViewMath.Sideways(nowOffset.X, camera.FieldOfView, viewport.Y) else now.Yaw,
 		now.Pitch,
 		distance,
 		camera.FieldOfView,
@@ -277,9 +291,10 @@ function CameraController.Orbit(yaw: number, pitch: number)
 	if district == nil then
 		return
 	end
-	local home = UiConfig.DistrictViews[district :: DistrictId].Yaw
-	aim.Yaw = math.clamp(aim.Yaw + yaw, home - UiConfig.OrbitYawLimit, home + UiConfig.OrbitYawLimit)
-	aim.Pitch = math.clamp(aim.Pitch + pitch, UiConfig.PitchMin, UiConfig.PitchMax)
+	local view = UiConfig.DistrictViews[district :: DistrictId]
+	local home, limit = view.Yaw, view.YawLimit or UiConfig.OrbitYawLimit
+	aim.Yaw = math.clamp(aim.Yaw + yaw, home - limit, home + limit)
+	aim.Pitch = math.clamp(aim.Pitch + pitch, view.PitchMin or UiConfig.PitchMin, view.PitchMax or UiConfig.PitchMax)
 end
 
 function CameraController.Zoom(factor: number)

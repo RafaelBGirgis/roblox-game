@@ -264,6 +264,38 @@ local shapes: { [string]: { Shape } } = {
 		{ 0.54, 0.24, 0.2, 0.2, Theme.Leaf, 0.5 },
 		{ 0.48, 0.54, 0.24, 0.24, Theme.Food, 0.5 },
 	},
+	-- Where a building can stand
+	Inside = { -- a little door
+		{ 0.14, 0.02, 0.72, 0.6, PAPER, 0.5 },
+		{ 0.14, 0.32, 0.72, 0.66, PAPER, 0.08 },
+		{ 0.34, 0.3, 0.32, 0.4, Theme.Persimmon, 0.5 },
+		{ 0.34, 0.5, 0.32, 0.48, Theme.Persimmon, 0 },
+	},
+	Outside = { -- the sun
+		{ 0.24, 0.24, 0.52, 0.52, PAPER, 0.5 },
+		{ 0.42, 0, 0.16, 0.16, PAPER, 0.5 },
+		{ 0.42, 0.84, 0.16, 0.16, PAPER, 0.5 },
+		{ 0, 0.42, 0.16, 0.16, PAPER, 0.5 },
+		{ 0.84, 0.42, 0.16, 0.16, PAPER, 0.5 },
+	},
+	Chest = { -- a golem with its doors open, a light in each floor and the heart on top
+		{ 0.02, 0.24, 0.96, 0.4, rgb(134, 132, 124), 0.4 },
+		{ 0.34, 0, 0.32, 0.26, rgb(158, 156, 146), 0.3 },
+		{ 0.14, 0.16, 0.72, 0.8, rgb(158, 156, 146), 0.2 },
+		{ 0.24, 0.26, 0.52, 0.62, INK, 0.1 },
+		{ 0.24, 0.46, 0.52, 0.05, rgb(212, 160, 104), 0 },
+		{ 0.24, 0.67, 0.52, 0.05, rgb(212, 160, 104), 0 },
+		{ 0.42, 0.28, 0.16, 0.16, Theme.Honey, 0.5 },
+		{ 0.3, 0.55, 0.12, 0.12, rgb(255, 226, 140), 0.2 },
+		{ 0.58, 0.55, 0.12, 0.12, rgb(255, 226, 140), 0.2 },
+		{ 0.44, 0.76, 0.12, 0.12, rgb(255, 226, 140), 0.2 },
+	},
+	Golem = { -- a face of stone, for the book
+		{ 0.08, 0.14, 0.84, 0.78, rgb(214, 208, 194), 0.3 },
+		{ 0.24, 0.42, 0.18, 0.2, INK, 0.35 },
+		{ 0.58, 0.42, 0.18, 0.2, INK, 0.35 },
+		{ 0.06, 0.06, 0.5, 0.24, Theme.Leaf, 0.5 },
+	},
 	Alert = { { 0.4, 0.08, 0.2, 0.54, PAPER, 0.5 }, { 0.39, 0.72, 0.22, 0.22, PAPER, 0.5 } },
 }
 
@@ -346,6 +378,32 @@ function Icons.DrawPerson(holder: Frame, coat: Color3, hat: string, shade: Color
 		table.insert(list, shape)
 	end
 	draw(holder, `Person {hat} {coat:ToHex()}`, list, shade)
+end
+
+-- A golem of one kind of stone: head and shoulders, moss on top, light in the eyes and the heart.
+function Icons.DrawGolem(
+	holder: Frame,
+	key: string,
+	stone: Color3,
+	dark: Color3,
+	accent: Color3,
+	glow: Color3,
+	shade: Color3?
+)
+	draw(holder, `Golem {key}`, {
+		{ 0, 0.5, 0.4, 0.42, dark, 0.45 },
+		{ 0.6, 0.5, 0.4, 0.42, dark, 0.45 },
+		{ 0, 0.46, 0.34, 0.16, accent, 0.5 },
+		{ 0.66, 0.46, 0.34, 0.16, accent, 0.5 },
+		{ 0.18, 0.5, 0.64, 0.5, stone, 0.2 },
+		{ 0.34, 0.62, 0.32, 0.34, dark, 0.2 },
+		{ 0.42, 0.68, 0.16, 0.18, glow, 0.5 },
+		{ 0.26, 0.08, 0.48, 0.46, stone, 0.3 },
+		{ 0.26, 0.36, 0.48, 0.07, dark, 0.3 },
+		{ 0.34, 0.24, 0.11, 0.11, glow, 0.35 },
+		{ 0.55, 0.24, 0.11, 0.11, glow, 0.35 },
+		{ 0.24, 0.02, 0.4, 0.14, accent, 0.5 },
+	}, shade)
 end
 
 return Icons

@@ -236,7 +236,12 @@ local function town(night, level, options)
 				Inside = inside,
 			}, SCALE, origin * Body.PlotOffset(districtId, plot, 1), nil)
 			Kit.SetNight(handle, lit)
-			dumpHandle(list, handle, counts, if inside or districtId == "Back" then `{districtId} buildings` else "Buildings")
+			dumpHandle(
+				list,
+				handle,
+				counts,
+				if inside or districtId == "Back" then `{districtId} buildings` else "Buildings"
+			)
 		end
 	end
 	local total = 0
@@ -309,6 +314,7 @@ local function hurt(id)
 end
 
 local scenes = {
+	shut = town(false, 4, { Door = 0 }),
 	chest4 = chest(false, 4),
 	chest3 = chest(false, 3),
 	chest2 = chest(false, 2),
