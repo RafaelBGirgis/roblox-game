@@ -3,7 +3,7 @@
 Tiny people settle on your own avatar and build a city on it. Whatever your body does is their weather: stand in the
 rain and their barrels fill, run and their windmills spin, land hard and they get an earthquake.
 
-This is the first playable version. It has no saving, shop or publishing setup yet.
+This is the first playable version. Towns are saved; there is no shop or publishing setup yet.
 
 ## Play it in Studio
 

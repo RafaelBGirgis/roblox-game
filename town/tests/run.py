@@ -5,7 +5,8 @@
     python3 tests/run.py bot        # only test files whose name contains "bot"
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
-Shared/Util mounted as in default.project.json and stand-ins for Vector3 and Vector2 added to the harness.
+Shared/Util mounted as in default.project.json and stand-ins for Vector3 and Vector2 added to the harness. The server's
+services are added to the generated sources as Server/<name>, for server_sim.luau.
 """
 from __future__ import annotations
 
@@ -50,7 +51,9 @@ def main() -> int:
         shared, out = root / "shared", root / "out"
         shutil.copytree(TESTS.parent / "src" / "shared", shared)
         shutil.copytree(REPO / "src" / "shared" / "Util", shared / "Util", dirs_exist_ok=True)
+        shutil.copytree(TESTS.parent / "src" / "server" / "Services", shared / "Server")
         out.mkdir()
+        shutil.copyfile(TESTS / "server_sim.luau", out / "server_sim.luau")
         unit.SHARED = shared
         entry = unit.generate(out, tests)
 

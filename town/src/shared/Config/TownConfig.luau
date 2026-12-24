@@ -59,6 +59,11 @@ local TownConfig = {
 	RepeatGapSeconds = 20, -- extra pause before they ask for something they have asked before
 	FeelAbove = 0.4, -- a sensor over this counts for "Feel:" requests
 
+	-- Festivals and residents
+	FestivalBreakSpeed = 0.3, -- moving faster than this ends a festival; so does a quake
+	FestivalRestSeconds = 150, -- before the same festival can come back
+	ResidentGapSeconds = 20, -- new residents come at least this far apart
+
 	-- Growing. Scale multiplies a normal avatar; population needed for each tier.
 	Tiers = {
 		{ Population = 0, Scale = 4, Name = "Camp" },

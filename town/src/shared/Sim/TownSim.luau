@@ -3,11 +3,14 @@
 -- so the same inputs always make the same town and the `luau` CLI can test it.
 --
 -- `TownState` is exactly what clients receive. The few things only the simulation needs (cooldowns, which requests
--- are done, which stories were told) live in `Memory`, held beside the state in a weak table. If towns are ever
--- saved, Memory must be saved with them, or the first requests will be asked again.
+-- are done, which stories were told) live in `Memory`, held beside the state in a weak table. Export saves both.
 local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
+local DiscoveryConfig = require(script.Parent.Parent.Config.DiscoveryConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
+local FestivalConfig = require(script.Parent.Parent.Config.FestivalConfig)
 local RequestConfig = require(script.Parent.Parent.Config.RequestConfig)
+local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
+local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
 
@@ -29,7 +32,12 @@ type Memory = {
 	Told: { [string]: boolean }, -- stories that are only told once
 	QuakeStories: number,
 	NextQuakeStory: number, -- town clock
-	Pending: { TownEvent }, -- from Repair, sent with the next step
+	Pending: { TownEvent }, -- from Repair and Away, sent with the next step
+	ResidentWait: number, -- seconds until another resident may move in, so that they come one by one
+	Held: { [string]: number }, -- festival → seconds its recipe has held
+	FestivalLeft: number, -- seconds left of the one going on
+	FestivalFrom: { [string]: number }, -- festival → town clock from which it can come back
+	Together: boolean, -- a bridge was open in the last step
 }
 
 local TownSim = {}
@@ -46,13 +54,26 @@ table.sort(districtOrder, function(a, b)
 	return DistrictConfig[a].Order < DistrictConfig[b].Order
 end)
 
-local requestOrder: { string } = {}
-for kind in RequestConfig do
-	table.insert(requestOrder, kind)
+local function ordered(config: { [string]: any }): { string }
+	local list: { string } = {}
+	for key in config do
+		table.insert(list, key)
+	end
+	table.sort(list, function(a, b)
+		return config[a].Order < config[b].Order
+	end)
+	return list
 end
-table.sort(requestOrder, function(a, b)
-	return RequestConfig[a].Order < RequestConfig[b].Order
-end)
+
+local requestOrder = ordered(RequestConfig)
+local residentOrder = ordered(ResidentConfig)
+local festivalOrder = ordered(FestivalConfig)
+local wonderOrder: { string } = {}
+for _, kind in ordered(BuildingConfig) do
+	if BuildingConfig[kind].Culture then
+		table.insert(wonderOrder, kind)
+	end
+end
 
 local BASE_CAPACITY = TownConfig.BaseCapacity :: { [ResourceId]: number }
 local RESOURCE_NAMES: { [ResourceId]: string } = { Water = "water", Food = "food", Wood = "wood", Ore = "ore" }
@@ -68,6 +89,16 @@ local CULTURE_STORIES: { [CultureId]: string } = {
 	Rest = "We are the Quiet People. Naps are the law.",
 }
 
+-- How to live that way; finishes "needs more days ..."
+local CULTURE_WAYS: { [CultureId]: string } = {
+	Sun = "in the sun",
+	Rain = "in the rain",
+	Sea = "in the water",
+	Peak = "in the snow",
+	Wind = "of running",
+	Rest = "of rest",
+}
+
 local BUILDING_STORIES: { [string]: string } = {
 	Hut = "We built our first hut. The floor is warm and breathes.",
 	Windmill = "Our windmill turned for the first time. So did the miller.",
@@ -78,6 +109,12 @@ local BUILDING_STORIES: { [string]: string } = {
 	IceMine = "We dug an ice mine and found mostly ice.",
 	Lantern = "The first lantern was lit. A moth became mayor for a night.",
 	BridgeHouse = "The bridge house opened. Guests must wipe their feet twice.",
+	SunTemple = "The Sun Temple is done. The bread rose before we did.",
+	RainOrgan = "The Rain Organ played its first song. It was a wet one.",
+	CoralPalace = "The Coral Palace is done. An octopus holds all the keys.",
+	StarDome = "The Star Dome opened. We found a star shaped like you.",
+	KiteTower = "The Kite Tower is done. We only lost one uncle.",
+	DreamGarden = "The Dream Garden opened. The opening speech is still asleep.",
 }
 
 local SHORTAGE_STORIES: { [ResourceId]: string } = {
@@ -101,6 +138,11 @@ local function memoryOf(state: TownState): Memory
 			QuakeStories = 0,
 			NextQuakeStory = 0,
 			Pending = {},
+			ResidentWait = 0,
+			Held = {},
+			FestivalLeft = 0,
+			FestivalFrom = {},
+			Together = false,
 		}
 		memories[state] = memory
 	end
@@ -124,6 +166,18 @@ local function people(state: TownState): number
 	return math.floor(state.Population + 1e-6)
 end
 
+-- What the residents who live here add up to for one kind of gift.
+local function gifts(state: TownState, kind: string, resource: ResourceId?): number
+	local total = 0
+	for _, id in state.Residents do
+		local gift = ResidentConfig[id].Gift
+		if gift.Kind == kind and gift.Resource == resource then
+			total += gift.Amount
+		end
+	end
+	return total
+end
+
 local function findBuilding(state: TownState, buildingId: number): (Building?, number?)
 	for index, building in state.Buildings do
 		if building.Id == buildingId then
@@ -140,6 +194,20 @@ local function buildingAt(state: TownState, district: DistrictId, plot: number):
 		end
 	end
 	return nil
+end
+
+-- How many of a kind are finished, and how many stand in all.
+local function countKind(state: TownState, kind: string): (number, number)
+	local finished, total = 0, 0
+	for _, building in state.Buildings do
+		if building.Kind == kind then
+			total += 1
+			if isFinished(building) then
+				finished += 1
+			end
+		end
+	end
+	return finished, total
 end
 
 -- Housing and Capacity follow from the working buildings.
@@ -168,11 +236,15 @@ local function give(state: TownState, resource: ResourceId, amount: number)
 	state.Resources[resource] = math.max(have, math.min(have + amount, state.Capacity[resource]))
 end
 
-local function tell(state: TownState, events: { TownEvent }, text: string)
+local function addLegend(state: TownState, text: string)
 	table.insert(state.Legends, text)
 	while #state.Legends > TownConfig.MaxLegends do
 		table.remove(state.Legends, 1)
 	end
+end
+
+local function tell(state: TownState, events: { TownEvent }, text: string)
+	addLegend(state, text)
 	table.insert(events, { Kind = "Legend", Text = text })
 end
 
@@ -188,6 +260,7 @@ end
 
 local function quake(state: TownState, memory: Memory, impact: number, events: { TownEvent })
 	memory.QuakeWait = TownConfig.QuakeCooldown
+	state.Totals.Quakes += 1
 	table.insert(events, { Kind = "Quake", Amount = impact })
 
 	-- Each set of springs removes its share of what is left. Read before any damage is done.
@@ -199,7 +272,9 @@ local function quake(state: TownState, memory: Memory, impact: number, events: {
 		end
 	end
 
-	local strength = (impact - TownConfig.QuakeFrom) / (1 - TownConfig.QuakeFrom)
+	local strength = (impact - TownConfig.QuakeFrom)
+		/ (1 - TownConfig.QuakeFrom)
+		* (1 - unit(gifts(state, "QuakeGuard")))
 	local broken: Building? = nil
 	for _, building in state.Buildings do
 		local damage = TownConfig.QuakeDamage
@@ -257,7 +332,11 @@ local function produce(state: TownState, sensors: Sensors, dt: number): { [Resou
 			elseif makes.From == "Cold" then
 				strength = unit(sensors.Cold)
 			end
-			gained[makes.Resource] += makes.Rate * strength * building.Health * dt
+			gained[makes.Resource] += makes.Rate * strength * building.Health * (1 + gifts(
+				state,
+				"Make",
+				makes.Resource
+			)) * dt
 		end
 	end
 
@@ -277,7 +356,7 @@ local function produce(state: TownState, sensors: Sensors, dt: number): { [Resou
 				scarcest, lowest = resource, share
 			end
 		end
-		gained[scarcest] += tradeRate * dt
+		gained[scarcest] += tradeRate * (1 + gifts(state, "Trade")) * dt
 	end
 
 	for _, resource in RESOURCES do
@@ -344,6 +423,7 @@ end
 
 -- Buildings go up, and mend themselves while the giant rests.
 local function construct(state: TownState, resting: boolean, dt: number, events: { TownEvent })
+	local mending = TownConfig.SelfRepair * (1 + gifts(state, "Repair")) * dt
 	for _, building in state.Buildings do
 		if not isFinished(building) then
 			building.Progress = math.min(1, building.Progress + dt / BuildingConfig[building.Kind].BuildSeconds)
@@ -356,7 +436,7 @@ local function construct(state: TownState, resting: boolean, dt: number, events:
 			end
 		elseif resting and building.Health < 1 then
 			local worked = isWorking(building)
-			building.Health = math.min(1, building.Health + TownConfig.SelfRepair * dt)
+			building.Health = math.min(1, building.Health + mending)
 			if not worked and isWorking(building) then
 				table.insert(events, { Kind = "Repaired", BuildingId = building.Id })
 			end
@@ -399,6 +479,10 @@ local function moodTarget(state: TownState, resting: boolean): number
 	if resting then
 		target += weights.Rest
 	end
+	target += gifts(state, "Mood")
+	if state.Festival then
+		target += FestivalConfig[state.Festival].Mood
+	end
 	return unit(target)
 end
 
@@ -416,8 +500,8 @@ local function live(state: TownState, resting: boolean, dt: number, events: { To
 		and state.Resources.Water > 0
 		and state.Resources.Food > 0
 	then
-		state.Population =
-			math.min(state.Housing, state.Population + dt * (0.4 + state.Mood) / TownConfig.ArrivalSeconds)
+		local pace = (0.4 + state.Mood) * (1 + gifts(state, "Arrivals")) / TownConfig.ArrivalSeconds
+		state.Population = math.min(state.Housing, state.Population + dt * pace)
 	end
 	local now = people(state)
 	if now > before then
@@ -473,24 +557,171 @@ local function remember(state: TownState, sensors: Sensors, resting: boolean, dt
 	end
 end
 
+-- Discoveries, festivals and residents ---------------------------------------------------------------
+
+local function explore(state: TownState, memory: Memory, sensors: Sensors, dt: number, events: { TownEvent })
+	local totals = state.Totals
+	if sensors.Night then
+		totals.NightSeconds += dt
+	end
+	if sensors.Friend then
+		totals.FriendSeconds += dt
+		if not memory.Together then
+			totals.Visitors += 1
+		end
+	end
+	memory.Together = sensors.Friend
+
+	local place = sensors.At
+	local discovery = if place then DiscoveryConfig[place] else nil
+	if place and discovery and not state.Discoveries[place] and (sensors.Night or not discovery.NightOnly) then
+		state.Discoveries[place] = true
+		-- The event carries the story, so no "Legend" event repeats it.
+		addLegend(state, discovery.Story)
+		table.insert(events, { Kind = "Discovery", Id = place, Text = discovery.Story })
+	end
+end
+
+local function feelsLike(sensors: Sensors, need: { [string]: number }): boolean
+	for name, least in need do
+		local value: any = if name == "Still" then sensors.StillSeconds else (sensors :: any)[name]
+		if type(value) == "boolean" then
+			value = if value then 1 else 0
+		end
+		if type(value) ~= "number" or not (value >= least) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Whoever stays to the end gets the whole reward; a feast that is cut short leaves its share of it.
+local function endFestival(state: TownState, memory: Memory, id: string, events: { TownEvent })
+	local config = FestivalConfig[id]
+	local share = 1 - unit(memory.FestivalLeft / config.Seconds)
+	state.Festival = nil
+	memory.FestivalLeft = 0
+	memory.FestivalFrom[id] = state.Clock + TownConfig.FestivalRestSeconds
+	for resource, amount in config.Reward do
+		give(state, resource :: ResourceId, amount * share)
+	end
+	table.insert(events, { Kind = "FestivalEnd", Id = id })
+end
+
+local function celebrate(
+	state: TownState,
+	memory: Memory,
+	sensors: Sensors,
+	shaken: boolean,
+	dt: number,
+	events: { TownEvent }
+)
+	local disturbed = shaken or sensors.Speed > TownConfig.FestivalBreakSpeed
+	local current = state.Festival
+	if current then
+		if not disturbed then
+			memory.FestivalLeft -= dt
+		end
+		if disturbed or memory.FestivalLeft <= 1e-6 then
+			endFestival(state, memory, current, events)
+		end
+		return
+	end
+
+	local square = false
+	for _, building in state.Buildings do
+		square = square or (building.Kind == "Square" and isWorking(building))
+	end
+	-- Of two that are ready together, the later in the book asks for more and is the rarer one.
+	local ready: string? = nil
+	for _, id in festivalOrder do
+		local config = FestivalConfig[id]
+		if
+			square
+			and not disturbed
+			and state.Clock >= (memory.FestivalFrom[id] or 0)
+			and feelsLike(sensors, config.Need)
+		then
+			local held = (memory.Held[id] or 0) + dt
+			memory.Held[id] = held
+			if held >= config.HoldSeconds - 1e-6 then
+				ready = id
+			end
+		else
+			memory.Held[id] = nil
+		end
+	end
+	if ready then
+		table.clear(memory.Held)
+		state.Festival = ready
+		memory.FestivalLeft = FestivalConfig[ready].Seconds
+		state.Festivals[ready] = (state.Festivals[ready] or 0) + 1
+		table.insert(events, { Kind = "FestivalStart", Id = ready })
+		tellOnce(state, events, "Festival" .. ready, FestivalConfig[ready].Story)
+	end
+end
+
+local function hasReason(state: TownState, resident: ResidentConfig.Resident): boolean
+	local when = resident.When
+	local amount = 0
+	if when.Kind == "Population" then
+		amount = people(state)
+	elseif when.Kind == "Culture" then
+		amount = state.Culture[when.Id :: CultureId] or 0
+	elseif when.Kind == "Building" then
+		amount = countKind(state, when.Id or "")
+	elseif when.Kind == "Discovery" then
+		for _ in state.Discoveries do
+			amount += 1
+		end
+	elseif when.Kind == "Festivals" then
+		for _, times in state.Festivals do
+			amount += times
+		end
+	elseif when.Kind == "Quakes" then
+		amount = state.Totals.Quakes
+	elseif when.Kind == "Friends" then
+		amount = state.Totals.FriendSeconds
+	elseif when.Kind == "Night" then
+		amount = state.Totals.NightSeconds
+	end
+	return amount >= when.Amount
+end
+
+local function welcome(state: TownState, memory: Memory, dt: number, events: { TownEvent })
+	memory.ResidentWait = math.max(0, memory.ResidentWait - dt)
+	if memory.ResidentWait > 0 then
+		return
+	end
+	for _, id in residentOrder do
+		local resident = ResidentConfig[id]
+		if not table.find(state.Residents, id) and hasReason(state, resident) then
+			table.insert(state.Residents, id)
+			memory.ResidentWait = TownConfig.ResidentGapSeconds
+			table.insert(events, { Kind = "Resident", Id = id, Text = resident.Hello })
+			return
+		end
+	end
+end
+
+-- Says so once when a wonder comes within reach. A giant without a player cannot build one.
+local function dream(state: TownState, events: { TownEvent })
+	if state.TownId < 0 then
+		return
+	end
+	for _, kind in wonderOrder do
+		local config = BuildingConfig[kind]
+		if people(state) >= config.UnlockPopulation and TownSim.CultureProgress(state, kind) >= 1 then
+			tellOnce(state, events, "Dream" .. kind, `We dreamed up a {config.Name}. We know how to build it now!`)
+		end
+	end
+end
+
 -- Requests -------------------------------------------------------------------------------------------
 
 local function splitGoal(goal: string): (string, string)
 	local name, argument = string.match(goal, "^(%a+):(%a+)$")
 	return name or goal, argument or ""
-end
-
-local function countKind(state: TownState, kind: string): (number, number)
-	local finished, total = 0, 0
-	for _, building in state.Buildings do
-		if building.Kind == kind then
-			total += 1
-			if isFinished(building) then
-				finished += 1
-			end
-		end
-	end
-	return finished, total
 end
 
 -- False when the giant could not do this now, whatever they tried.
@@ -508,10 +739,10 @@ local function isPossible(state: TownState, kind: string): boolean
 	if total >= request.Amount then
 		return true
 	end
-	if people(state) < config.UnlockPopulation then
+	if people(state) < config.UnlockPopulation or TownSim.CultureProgress(state, argument) < 1 then
 		return false
 	end
-	for resource, amount in config.Cost do
+	for resource, amount in TownSim.CostOf(state, argument) do
 		if amount > state.Capacity[resource] then
 			return false
 		end
@@ -643,6 +874,11 @@ function TownSim.new(townId: number, name: string): TownState
 		NextBuildingId = 1,
 		NextRequestId = 1,
 		Clock = 0,
+		Residents = {},
+		Festivals = {},
+		Festival = nil,
+		Discoveries = {},
+		Totals = { Quakes = 0, FriendSeconds = 0, NightSeconds = 0, Visitors = 0 },
 	}
 	return state
 end
@@ -660,7 +896,8 @@ function TownSim.Step(state: TownState, sensors: Sensors, dt: number): { TownEve
 
 	memory.QuakeWait -= dt
 	local impact = unit(sensors.Impact)
-	if impact > TownConfig.QuakeFrom and memory.QuakeWait <= 0 then
+	local shaken = impact > TownConfig.QuakeFrom and memory.QuakeWait <= 0
+	if shaken then
 		quake(state, memory, impact, events)
 	end
 	construct(state, resting, dt, events)
@@ -672,8 +909,31 @@ function TownSim.Step(state: TownState, sensors: Sensors, dt: number): { TownEve
 	live(state, resting, dt, events)
 	grow(state, events)
 	remember(state, sensors, resting, dt, events)
+	explore(state, memory, sensors, dt, events)
+	celebrate(state, memory, sensors, shaken, dt, events)
+	welcome(state, memory, dt, events)
+	dream(state, events)
 	ask(state, memory, sensors, gained, dt, events)
 	return events
+end
+
+-- What a building costs this town today.
+function TownSim.CostOf(state: TownState, kind: string): { [ResourceId]: number }
+	local cost = table.clone(BuildingConfig[kind].Cost)
+	local off = unit(gifts(state, "Cost"))
+	if cost.Wood and off > 0 then
+		cost.Wood = math.ceil(cost.Wood * (1 - off) - 1e-6)
+	end
+	return cost
+end
+
+-- 0..1 towards the culture points a wonder asks for; 1 for a building that asks for none.
+function TownSim.CultureProgress(state: TownState, kind: string): number
+	local config = BuildingConfig[kind]
+	if config == nil or config.Culture == nil or config.CulturePoints == nil then
+		return 1
+	end
+	return unit((state.Culture[config.Culture] or 0) / config.CulturePoints)
 end
 
 -- Whether it can be built there now; if not, a reason to show the player.
@@ -686,14 +946,25 @@ function TownSim.CanBuild(state: TownState, kind: string, district: DistrictId, 
 	if people(state) < config.UnlockPopulation then
 		return false, `We need {config.UnlockPopulation} people to build that.`
 	end
+	local culture = config.Culture
+	if culture then
+		local _, total = countKind(state, kind)
+		if total > 0 then
+			return false, `One {config.Name} is plenty.`
+		end
+		if TownSim.CultureProgress(state, kind) < 1 then
+			return false, `The {config.Name} needs more days {CULTURE_WAYS[culture]}.`
+		end
+	end
 	if not state.Unlocked[district] then
 		return false, `We need {land.UnlockPopulation} people to settle there.`
 	end
 	if buildingAt(state, district, plot) then
 		return false, "Something already stands there."
 	end
+	local cost = TownSim.CostOf(state, kind)
 	for _, resource in RESOURCES do
-		local missing = (config.Cost[resource] or 0) - state.Resources[resource]
+		local missing = (cost[resource] or 0) - state.Resources[resource]
 		if missing > 0 then
 			return false, `We need {math.ceil(missing)} more {RESOURCE_NAMES[resource]}.`
 		end
@@ -706,7 +977,7 @@ function TownSim.Build(state: TownState, kind: string, district: DistrictId, plo
 	if not allowed then
 		return false, reason
 	end
-	for resource, amount in BuildingConfig[kind].Cost do
+	for resource, amount in TownSim.CostOf(state, kind) do
 		state.Resources[resource] -= amount
 	end
 	table.insert(state.Buildings, {
@@ -754,8 +1025,28 @@ function TownSim.Remove(state: TownState, buildingId: number): (boolean, string?
 	end
 	table.remove(state.Buildings, index)
 	refresh(state)
-	give(state, "Wood", math.floor((BuildingConfig[building.Kind].Cost.Wood or 0) / 2))
+	give(state, "Wood", math.floor((TownSim.CostOf(state, building.Kind).Wood or 0) / 2))
 	return true, nil
+end
+
+-- A present from outside the town, such as the spoils of a fight. Never lifts the stores over their capacity.
+function TownSim.Give(state: TownState, resource: ResourceId, amount: number)
+	if state.Resources[resource] and amount > 0 and amount < math.huge then
+		give(state, resource, amount)
+	end
+end
+
+-- Carries `share` of the damage that `fought`, a copy of this town, took in a fight over to the town itself.
+function TownSim.KeepDamage(state: TownState, fought: TownState, share: number)
+	share = unit(share)
+	for _, building in state.Buildings do
+		local copy = findBuilding(fought, building.Id)
+		if copy and copy.Kind == building.Kind then
+			local lost = math.max(0, building.Health - unit(copy.Health))
+			building.Health = unit(building.Health - lost * share)
+		end
+	end
+	refresh(state)
 end
 
 -- The culture with the most points, once it has enough to count.
@@ -769,6 +1060,343 @@ function TownSim.MainCulture(state: TownState): CultureId?
 		end
 	end
 	return best
+end
+
+-- Saving ---------------------------------------------------------------------------------------------
+
+local SAVE_VERSION = 1 -- raise it only when Import must treat older saves differently; new fields don't need that
+
+-- Limits for what is read back, far beyond any real town.
+local MOST = 1e9
+local MOST_PEOPLE = 1000
+local MOST_GOODS = 1e5
+local MOST_STORIES = 300 -- in Memory.Told
+local LONGEST_TEXT = 200
+
+-- Data stores refuse NaN, and infinity comes back as something else.
+local function plain(value: number): number
+	return if value == value then math.clamp(value, -1e15, 1e15) else 0
+end
+
+local function plainMap(map: { [any]: number }): { [string]: number }
+	local copy = {}
+	for key, value in map do
+		copy[key] = plain(value)
+	end
+	return copy
+end
+
+-- Everything worth keeping, as a new table that a data store accepts: text keys or lists, never both in one table.
+-- Housing and Capacity follow from the buildings; events not yet sent are for the clients of this visit only.
+function TownSim.Export(state: TownState): any
+	local memory = memoryOf(state)
+	local buildings = {}
+	for index, building in state.Buildings do
+		buildings[index] = {
+			Id = plain(building.Id),
+			Kind = building.Kind,
+			District = building.District,
+			Plot = plain(building.Plot),
+			Health = plain(building.Health),
+			Progress = plain(building.Progress),
+		}
+	end
+	local request = state.Request
+	return {
+		Version = SAVE_VERSION,
+		State = {
+			Population = plain(state.Population),
+			Mood = plain(state.Mood),
+			Resources = plainMap(state.Resources),
+			Buildings = buildings,
+			Unlocked = table.clone(state.Unlocked),
+			Culture = plainMap(state.Culture),
+			Tier = plain(state.Tier),
+			Request = if request
+				then { Id = plain(request.Id), Kind = request.Kind, Progress = plain(request.Progress) }
+				else nil,
+			Flood = plain(state.Flood),
+			Legends = table.clone(state.Legends),
+			NextBuildingId = plain(state.NextBuildingId),
+			NextRequestId = plain(state.NextRequestId),
+			Clock = plain(state.Clock),
+			Residents = table.clone(state.Residents),
+			Festivals = plainMap(state.Festivals),
+			Festival = state.Festival,
+			Discoveries = table.clone(state.Discoveries),
+			Totals = plainMap(state.Totals :: any),
+		},
+		Memory = {
+			QuakeWait = plain(memory.QuakeWait),
+			Flooded = memory.Flooded,
+			Short = table.clone(memory.Short),
+			RequestWait = plain(memory.RequestWait),
+			Finished = plainMap(memory.Finished),
+			FinishedCount = plain(memory.FinishedCount),
+			Told = table.clone(memory.Told),
+			QuakeStories = plain(memory.QuakeStories),
+			NextQuakeStory = plain(memory.NextQuakeStory),
+			ResidentWait = plain(memory.ResidentWait),
+			Held = plainMap(memory.Held),
+			FestivalLeft = plain(memory.FestivalLeft),
+			FestivalFrom = plainMap(memory.FestivalFrom),
+			Together = memory.Together,
+		},
+	}
+end
+
+local function asTable(value: any): { [any]: any }
+	return if type(value) == "table" then value else {}
+end
+
+local function asNumber(value: any, default: number, least: number, most: number): number
+	if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
+		return default
+	end
+	return math.clamp(value, least, most)
+end
+
+local function asWhole(value: any, default: number, least: number, most: number): number
+	return math.floor(asNumber(value, default, least, most))
+end
+
+local function asKey(value: any, config: { [any]: any }): string?
+	return if type(value) == "string" and config[value] ~= nil then value else nil
+end
+
+-- One building per plot, one wonder of each kind. A wonder that stands stays, even if its price in culture has gone up
+-- since: that is asked when building. Anything wrong with an Id only costs the Id.
+local function importBuildings(state: TownState, saved: { [any]: any })
+	local plots = 0
+	for _, district in DistrictConfig do
+		plots += #district.Plots
+	end
+	local used: { [number]: boolean } = {}
+	local unnamed: { Building } = {}
+	local highest = 0
+	-- Looks a little further than there are plots, in case some entries are bad.
+	for index = 1, math.min(#saved, plots * 4) do
+		local entry = asTable(saved[index])
+		local kind = asKey(entry.Kind, BuildingConfig)
+		local district = asKey(entry.District, DistrictConfig) :: DistrictId?
+		local plot = asWhole(entry.Plot, 0, 0, plots)
+		if
+			kind == nil
+			or district == nil
+			or DistrictConfig[district].Plots[plot] == nil
+			or buildingAt(state, district, plot)
+		then
+			continue
+		end
+		local _, total = countKind(state, kind)
+		if BuildingConfig[kind].Culture and total > 0 then
+			continue
+		end
+		local id = asWhole(entry.Id, 0, 0, MOST)
+		local building: Building = {
+			Id = id,
+			Kind = kind,
+			District = district,
+			Plot = plot,
+			Health = asNumber(entry.Health, 1, 0, 1),
+			Progress = asNumber(entry.Progress, 1, 0, 1),
+		}
+		if id >= 1 and id < MOST / 2 and not used[id] then
+			used[id] = true
+			highest = math.max(highest, id)
+		else
+			table.insert(unnamed, building)
+		end
+		table.insert(state.Buildings, building)
+		state.Unlocked[district] = true
+	end
+	for _, building in unnamed do
+		highest += 1
+		building.Id = highest
+	end
+	state.NextBuildingId = math.max(highest + 1, state.NextBuildingId)
+end
+
+local function importMemory(state: TownState, saved: { [any]: any })
+	local memory = memoryOf(state)
+	local clock = state.Clock
+	memory.QuakeWait = asNumber(saved.QuakeWait, 0, -MOST, TownConfig.QuakeCooldown)
+	memory.Flooded = saved.Flooded == true
+	memory.RequestWait = asNumber(saved.RequestWait, 0, -MOST, TownConfig.RequestGapSeconds)
+	memory.QuakeStories = asWhole(saved.QuakeStories, 0, 0, MOST)
+	memory.NextQuakeStory = asNumber(saved.NextQuakeStory, 0, 0, clock + TownConfig.QuakeLegendSeconds)
+	memory.ResidentWait = asNumber(saved.ResidentWait, 0, 0, TownConfig.ResidentGapSeconds)
+	memory.Together = saved.Together == true
+
+	local short = asTable(saved.Short)
+	for resource in SHORTAGE_STORIES do
+		if short[resource] == true then
+			memory.Short[resource] = true
+		end
+	end
+	local finished = asTable(saved.Finished)
+	memory.FinishedCount = asWhole(saved.FinishedCount, 0, 0, MOST)
+	for kind in RequestConfig do
+		local count = asWhole(finished[kind], 0, 0, MOST)
+		if count > 0 then
+			memory.Finished[kind] = count
+			memory.FinishedCount = math.max(memory.FinishedCount, count)
+		end
+	end
+	local stories = 0
+	for key, told in asTable(saved.Told) do
+		if type(key) == "string" and #key <= LONGEST_TEXT and utf8.len(key) and told == true then
+			memory.Told[key] = true
+			stories += 1
+			if stories >= MOST_STORIES then
+				break
+			end
+		end
+	end
+	local held, from = asTable(saved.Held), asTable(saved.FestivalFrom)
+	for id, festival in FestivalConfig do
+		local seconds = asNumber(held[id], 0, 0, festival.HoldSeconds)
+		if seconds > 0 then
+			memory.Held[id] = seconds
+		end
+		local back = asNumber(from[id], 0, 0, clock + TownConfig.FestivalRestSeconds)
+		if back > 0 then
+			memory.FestivalFrom[id] = back
+		end
+	end
+	local festival = state.Festival
+	if festival then
+		memory.FestivalLeft = asNumber(saved.FestivalLeft, 0, 0, FestivalConfig[festival].Seconds)
+	end
+end
+
+-- Builds a town from what Export made, however old or damaged. Nothing in `data` is trusted, changed or kept.
+-- nil means that this is no town, or one from a newer game: then the save must be left alone.
+function TownSim.Import(data: any, townId: number, name: string): TownState?
+	if type(data) ~= "table" or type(data.State) ~= "table" then
+		return nil
+	end
+	local version = data.Version
+	if type(version) ~= "number" or not (version >= 1 and version <= SAVE_VERSION) then
+		return nil
+	end
+	local saved: { [any]: any } = data.State
+	local state = TownSim.new(townId, name)
+
+	state.Population = asNumber(saved.Population, state.Population, TownConfig.MinPopulation, MOST_PEOPLE)
+	state.Mood = asNumber(saved.Mood, state.Mood, 0, 1)
+	state.Flood = asNumber(saved.Flood, 0, 0, 1)
+	state.Clock = asNumber(saved.Clock, 0, 0, MOST)
+	state.NextBuildingId = asWhole(saved.NextBuildingId, 1, 1, MOST / 2)
+	state.NextRequestId = asWhole(saved.NextRequestId, 1, 1, MOST)
+	local resources, culture = asTable(saved.Resources), asTable(saved.Culture)
+	for _, resource in RESOURCES do
+		state.Resources[resource] = asNumber(resources[resource], state.Resources[resource], 0, MOST_GOODS)
+	end
+	for _, id in CULTURES do
+		state.Culture[id] = asNumber(culture[id], 0, 0, MOST)
+	end
+
+	-- Land and size that the people have earned anyway are not announced again.
+	local count = people(state)
+	local unlocked = asTable(saved.Unlocked)
+	for _, id in districtOrder do
+		state.Unlocked[id] = state.Unlocked[id] or unlocked[id] == true or count >= DistrictConfig[id].UnlockPopulation
+	end
+	for tier, config in TownConfig.Tiers do
+		if count >= config.Population then
+			state.Tier = tier
+		end
+	end
+	state.Tier = math.max(state.Tier, asWhole(saved.Tier, 1, 1, #TownConfig.Tiers))
+	importBuildings(state, asTable(saved.Buildings))
+
+	local request = asTable(saved.Request)
+	local requestKind = asKey(request.Kind, RequestConfig)
+	if requestKind then
+		local id = asWhole(request.Id, state.NextRequestId, 1, MOST)
+		state.Request = { Id = id, Kind = requestKind, Progress = asNumber(request.Progress, 0, 0, 1) }
+		state.NextRequestId = math.max(state.NextRequestId, id + 1)
+	end
+
+	local legends = asTable(saved.Legends)
+	for index = math.max(1, #legends - TownConfig.MaxLegends + 1), #legends do
+		local text = legends[index]
+		if type(text) == "string" and #text <= LONGEST_TEXT and utf8.len(text) then
+			table.insert(state.Legends, text)
+		end
+	end
+	local residents = asTable(saved.Residents)
+	for index = 1, math.min(#residents, #residentOrder * 4) do
+		local id = asKey(residents[index], ResidentConfig)
+		if id and not table.find(state.Residents, id) then
+			table.insert(state.Residents, id)
+		end
+	end
+	local festivals, discoveries = asTable(saved.Festivals), asTable(saved.Discoveries)
+	for id in FestivalConfig do
+		local times = asWhole(festivals[id], 0, 0, MOST)
+		if times > 0 then
+			state.Festivals[id] = times
+		end
+	end
+	for id in DiscoveryConfig do
+		if discoveries[id] == true then
+			state.Discoveries[id] = true
+		end
+	end
+	local totals = asTable(saved.Totals)
+	state.Totals = {
+		Quakes = asWhole(totals.Quakes, 0, 0, MOST),
+		FriendSeconds = asNumber(totals.FriendSeconds, 0, 0, MOST),
+		NightSeconds = asNumber(totals.NightSeconds, 0, 0, MOST),
+		Visitors = asWhole(totals.Visitors, 0, 0, MOST),
+	}
+	state.Festival = asKey(saved.Festival, FestivalConfig)
+
+	importMemory(state, asTable(data.Memory))
+	if memoryOf(state).FestivalLeft <= 0 then
+		state.Festival = nil
+	end
+	refresh(state)
+	return state
+end
+
+-- The giant slept for `seconds`: roofs are mended, streets are dry and a little is put aside. Nobody starves or leaves.
+function TownSim.Away(state: TownState, seconds: number)
+	if not (seconds >= SaveConfig.AwayFromSeconds and seconds < math.huge) then
+		return
+	end
+	local memory = memoryOf(state)
+	local mended = false
+	for _, building in state.Buildings do
+		if isFinished(building) then
+			mended = mended or building.Health < 1
+			building.Health = 1
+		else
+			building.Progress = math.max(building.Progress, 0.99) -- the next step finishes it and tells everyone
+		end
+	end
+	state.Flood = 0
+	state.Mood = math.max(state.Mood, TownConfig.Mood.Base)
+	state.Festival = nil
+	memory.FestivalLeft = 0
+	table.clear(memory.Held)
+	table.clear(memory.FestivalFrom)
+	refresh(state)
+	local share = math.min(seconds / SaveConfig.AwayFullSeconds, 1)
+	for _, resource in RESOURCES do
+		local most = state.Capacity[resource] * SaveConfig.AwayStoreShare
+		local have = state.Resources[resource]
+		state.Resources[resource] = math.max(have, math.min(have + most * share, most))
+	end
+	table.insert(memory.Pending, {
+		Kind = "Away",
+		Amount = seconds,
+		Text = if mended
+			then "You slept so well! We mended the roofs and filled the stores a bit."
+			else "You slept so well! We tidied up and filled the stores a bit.",
+	})
 end
 
 return table.freeze(TownSim)
