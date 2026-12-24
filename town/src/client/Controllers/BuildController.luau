@@ -3,6 +3,7 @@
 -- near a glowing plot. The building stands at once as a ghost and the server is asked; if it says no, the ghost
 -- goes away again and the HUD shows why. Mouse, keys and gamepads do the same through one focus.
 -- Inside the golem there are no plots but rock to dig in: CaveController takes over there, see its Hooks.
+local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1267,10 +1268,6 @@ local function onBegan(input: InputObject, processed: boolean)
 		BuildController.Toggle()
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.I then
-		BuildController.GoInside()
-		return
-	end
 	if not isOpen then
 		return
 	end
@@ -1497,6 +1494,13 @@ function BuildController:Start()
 		end)
 	end
 	UserInputService.InputBegan:Connect(onBegan)
+	-- Ahead of Roblox's camera, which zooms with I and would keep the key to itself
+	ContextActionService:BindActionAtPriority("GoInside", function(_: string, state: Enum.UserInputState)
+		if state == Enum.UserInputState.Begin then
+			BuildController.GoInside()
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.I)
 	UserInputService.InputChanged:Connect(onChanged)
 	UserInputService.InputEnded:Connect(onEnded)
 	player.CharacterRemoving:Connect(function()

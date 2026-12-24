@@ -326,21 +326,25 @@ function HudView.new(root: Frame, actions: Actions)
 	if wideBuild.Label then
 		wideBuild.Label.Size = UDim2.new(1, -90, 1, 0) -- room for the key name
 	end
-	local hint = Kit.Label({
-		Name = "Hint",
-		Heading = true,
-		TextSize = 14,
-		TextColor3 = Theme.Persimmon,
-		BackgroundColor3 = Theme.OnColor,
-		BackgroundTransparency = 0,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -12, 0.5, -2),
-		Size = UDim2.fromOffset(26, 26),
-		ZIndex = 4,
-		Parent = wideBuild.Root,
-	})
-	Kit.Corner(hint, 8)
+	local function keyHint(parent: GuiObject): TextLabel
+		local label = Kit.Label({
+			Name = "Hint",
+			Heading = true,
+			TextSize = 14,
+			TextColor3 = Theme.Persimmon,
+			BackgroundColor3 = Theme.OnColor,
+			BackgroundTransparency = 0,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -12, 0.5, -2),
+			Size = UDim2.fromOffset(26, 26),
+			ZIndex = 4,
+			Parent = parent,
+		})
+		Kit.Corner(label, 8)
+		return label
+	end
+	local hint = keyHint(wideBuild.Root)
 
 	-- Into the rooms in the chest
 	local inside = Kit.Key({
@@ -364,6 +368,11 @@ function HudView.new(root: Frame, actions: Actions)
 		Color = Theme.Honey,
 		Parent = root,
 	}, actions.Inside)
+	if wideInside.Label then
+		wideInside.Label.Size = UDim2.new(1, -90, 1, 0)
+	end
+	local insideHint = keyHint(wideInside.Root)
+	insideHint.Text = "I"
 
 	-- The way to the fighting mode: a colour of its own and its own corner.
 	local battle = Kit.Key({
@@ -438,6 +447,7 @@ function HudView.new(root: Frame, actions: Actions)
 		tail.Position = if newLayout.Tail == "Down" then UDim2.new(0.5, 0, 1, -2) else UDim2.new(1, -2, 0.5, 0)
 		words.TextSize = if newLayout.Tail == "Down" then 15 else 14
 		hint.Text = key
+		insideHint.Visible = key == "B" -- a gamepad has no key for it
 		refresh()
 	end
 
