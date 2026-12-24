@@ -273,6 +273,13 @@ function Land.IsDug(cells: string, cell: number): boolean
 	return letter ~= nil and letter ~= 48
 end
 
+-- Cells that can be drawn. (Grid.Valid is stricter, and did not know floors when this was written.)
+function Land.Valid(id: GridId, cells: any): boolean
+	return type(cells) == "string"
+		and #cells == Grid.Count(id)
+		and string.find(cells, if GridConfig.Grids[id].Kind == "Cave" then "[^012]" else "[^.rw#x]") == nil
+end
+
 function Land.Between(seed: number, low: number, high: number): number
 	return low + Kit.Hash(seed) * (high - low)
 end

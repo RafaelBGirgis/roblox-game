@@ -63,14 +63,19 @@ local LandStyle = {
 	Parts = { High = 1350, Medium = 630, Low = 340 } :: { [QualityName]: number },
 	-- Every other golem, people included
 	OtherParts = { High = 250, Medium = 120, Low = 60 } :: { [QualityName]: number },
+	Rest = 0.03, -- of the parts, kept free for painting
 	OtherLandShare = 0.45,
 	LandShare = 0.42, -- of the parts, at most, as long as there is something built
 	-- Levels of the land (Kit.Level; 0 is less than that): where the camera works, and everywhere else
 	LandFocus = { High = 4, Medium = 3, Low = 2 } :: { [QualityName]: number },
 	LandRest = { High = 3, Medium = 2, Low = 1 } :: { [QualityName]: number },
-	BuiltPerFrame = { High = 160, Medium = 80, Low = 50 } :: { [QualityName]: number }, -- parts
+	BuiltPerFrame = { High = 110, Medium = 80, Low = 60 } :: { [QualityName]: number }, -- parts
 	Lights = { High = 6, Medium = 3, Low = 0 } :: { [QualityName]: number },
 	Spins = { High = 40, Medium = 16, Low = 6 } :: { [QualityName]: number }, -- moving bits at most
+
+	ShadowFrom = 0.0007, -- cubic body units: smaller bits of land cast no shadow
+	SketchCost = 50, -- a slice of thinking about land counts as so many parts of BuiltPerFrame
+	WakeCost = 0.35, -- and so does each part of a building that comes back into sight
 
 	-- When a grid can be seen. Degrees between the way a cave opens and the eye.
 	CaveWide = 78,

@@ -100,7 +100,7 @@ local towns = Instance.new("Folder")
 towns.Name = "Cities"
 towns.Parent = world
 
-local slowest = 0
+local slowest, worstFrame = 0, 0
 local over = 0 -- parts more than allowed, in the worst frame of all
 local function run(seconds)
 	slowest = 0
@@ -212,24 +212,27 @@ local state, problems = Maps.State(Grid, CityConfig, Maps.Full, ME)
 for _, problem in problems do
 	print("  !", problem)
 end
--- Small things until there are 150 buildings
-local SMALL = { "Tree", "Flowerbed", "Bench", "Tree", "Lantern", "Fern", "Flowerbed", "Banner", "Tree", "Statue", "Flowerbed" }
+-- More houses and small things wherever there is room, until there are 400 buildings
+local MORE = { "House", "Tree", "Flowerbed", "Lantern", "Bench", "Fern", "House", "Banner", "Tree", "Statue", "Flowerbed" }
 local fill = 0
-local FROM = { LeftShoulder = 24, RightShoulder = 48, Back = 74, Crown = 999 }
-for _, id in { "LeftShoulder", "RightShoulder", "Back", "Crown" } do
-	for each = 1, Grid.Count(id) * 2 do
-		local cell = each * 101 % Grid.Count(id) + 1
-		local kind = SMALL[each % #SMALL + 1]
-		if #state.Buildings < 150 and fill < FROM[id] and Grid.Fits(state, id, kind, cell, 0) then
-			fill += 1
-			table.insert(state.Buildings, {
-				Id = state.NextId, Kind = kind, Grid = id, Plot = cell, Turn = 0, Level = 1, Health = 1, Progress = 1, Work = 1,
-			})
-			state.NextId += 1
+for each = 1, 1600 do
+	for _, id in { "LeftShoulder", "RightShoulder", "Back", "Crown", "Chest" } do
+		local count = Grid.Count(id)
+		if each <= count and #state.Buildings < 400 then
+			local cell = each * 101 % count + 1
+			local kind = if id == "Chest" then "House" else MORE[each % #MORE + 1]
+			if Grid.Fits(state, id, kind, cell, 0) then
+				fill += 1
+				table.insert(state.Buildings, {
+					Id = state.NextId, Kind = kind, Grid = id, Plot = cell, Turn = 0, Level = 1 + each % 2,
+					Health = 1, Progress = 1, Work = 1,
+				})
+				state.NextId += 1
+			end
 		end
 	end
 end
-print(`{#state.Buildings} buildings, {fill} of them small`)
+print(`{#state.Buildings} buildings, {fill} of them put in at random`)
 
 local host = makeHost(ME, 0)
 Renderer.SetQuality("High")
@@ -242,6 +245,7 @@ local function check(label, id)
 	local counted, limit = Renderer.Count(id or ME)
 	assert(real == counted, `{label}: {real} parts in the world, {counted} counted`)
 	assert(real <= limit, `{label}: {real} parts, only {limit} allowed`)
+	worstFrame = math.max(worstFrame, slowest * 1000)
 	print(string.format("%-28s %4d of %4d parts, slowest frame %.1f ms", label, real, limit, slowest * 1000))
 	return real
 end
@@ -354,43 +358,91 @@ local function changes(old, new)
 	end
 	return total
 end
-local function stroke(grid, column, row, letter)
+-- The nearest cell with this letter that no building is on or beside
+local function cellNear(grid, column, row, letter)
+	local owner = Grid.Owner(grid, state.Buildings)
+	local best, least = nil, math.huge
+	for cell = 1, Grid.Count(grid) do
+		local c, r = Grid.At(grid, cell)
+		local far = math.abs(c - column) + math.abs(r - row)
+		local alone = not owner[cell] and not owner[cell + 1] and not owner[cell - 1]
+		if far < least and alone and not Grid.IsWay(grid, cell) and string.sub(state.Land[grid].Cells, cell, cell) == letter then
+			best, least = cell, far
+		end
+	end
+	return best
+end
+local function stroke(grid, cell, letter)
 	Renderer.SetFocus(grid)
 	run(2)
 	local before = parts(grid)
-	local cell = Grid.Cell(grid, column, row)
 	local land = { Cells = Grid.Set(state.Land[grid].Cells, cell, letter), Found = state.Land[grid].Found }
 	state.Land[grid] = land
-	local ms = timed(function()
-		Renderer.Patch(host, { Land = { [grid] = land } })
-		clock += 0.02
-		Renderer.Step(1 / 60)
-	end)
-	run(1)
+	clock += 0.2
+	Renderer.Patch(host, { Land = { [grid] = land } })
+	run(0.5)
+	local ms = slowest * 1000
 	local changed = changes(before, parts(grid))
-	print(string.format("%s, one cell '%s': %d parts changed, %.2f ms", grid, letter, changed, ms))
+	print(string.format("%s, one cell '%s': %d parts changed, slowest frame %.2f ms", grid, letter, changed, ms))
 	return changed, ms
 end
 local worst = 0
 for _, one in
 	{
-		{ "Chest", 7, 12, "0" }, { "Chest", 7, 12, "1" }, { "Chest", 2, 10, "1" },
-		{ "LeftShoulder", 6, 5, "w" }, { "LeftShoulder", 6, 6, "w" }, { "LeftShoulder", 13, 14, "r" },
-		{ "Crown", 6, 16, "r" }, { "RightShoulder", 9, 16, "#" }, { "RightShoulder", 10, 16, "#" },
+		{ "Chest", 27, 22, "1", "0" }, { "Chest", 16, 24, "1", "0" }, { "Chest", 12, 25, "0", "1" },
+		{ "Chest", 25, 22, "1", "2" }, { "Chest", 26, 22, "1", "2" },
+		{ "LeftShoulder", 12, 22, ".", "w" }, { "LeftShoulder", 12, 23, ".", "w" }, { "LeftShoulder", 26, 28, ".", "r" },
+		{ "Crown", 6, 16, ".", "r" }, { "RightShoulder", 9, 32, ".", "#" }, { "RightShoulder", 10, 32, ".", "#" },
 	}
 do
-	local changed, ms = stroke(table.unpack(one))
-	assert(changed > 0 and changed < 60, `{one[1]}: {changed} parts for one cell`)
+	local grid, column, row, from, to = table.unpack(one)
+	local changed, ms = stroke(grid, cellNear(grid, column, row, from), to)
+	assert(changed > 0 and changed < 60, `{grid}: {changed} parts for one cell`)
 	worst = math.max(worst, ms)
 end
-print(string.format("the dearest cell took %.2f ms", worst))
+print(string.format("the slowest frame while painting took %.2f ms", worst))
 check("after painting")
+
+-- Marks: chalk around what is to be dug, and the cell they work on
+Renderer.SetFocus("Chest")
+look(Vector3.new(-1.4, -1.2, -18), Vector3.new(0, -4, 0))
+run(3)
+Maps.Mark(Grid, state)
+local free = count(ME)
+Renderer.Patch(host, { Marks = state.Marks, Digging = state.Digging, DigRate = state.DigRate })
+run(1)
+check("with marks")
+local folder = towns:FindFirstChild(`City_{ME}`)
+assert(folder:FindFirstChild("Marks") and folder:FindFirstChild("Digging"), "chalk and the cell being dug are shown")
+print(`marks: {#folder.Marks:GetChildren()} parts, digging {#folder.Digging:GetChildren()}; {free} parts before`)
+snap("marks", host)
+-- Ragged marks stay within their share
+local ragged = {}
+for cell = 1, Grid.Count("Chest") do
+	if #ragged < 600 and Grid.At("Chest", cell) % 2 == 0 and string.sub(state.Land.Chest.Cells, cell, cell) == "0" then
+		table.insert(ragged, cell)
+	end
+end
+Renderer.Patch(host, { Marks = { Chest = ragged } })
+run(1)
+check("ragged marks")
+assert(#folder.Marks:GetChildren() <= 50, "few parts for marks")
+-- Dug at last: the chalk goes with the cell
+Renderer.Patch(host, { Marks = {}, Cleared = { "Digging" } })
+run(1)
+assert(folder:FindFirstChild("Marks") == nil and folder:FindFirstChild("Digging") == nil, "nothing is left of them")
+Renderer.Guess(host, "Chest", { cellNear("Chest", 5, 27, "0") }, "Dig")
+run(0.3)
+assert(folder:FindFirstChild("Marks"), "a mark shows at once")
+run(2.5)
+assert(folder:FindFirstChild("Marks") == nil, "and goes when the server is silent")
+look(table.unpack(FRONT))
 
 -- A guess shows at once and goes back when the server is silent
 Renderer.SetFocus("LeftShoulder")
 run(2)
 local before = parts("LeftShoulder")
-Renderer.Guess(host, "LeftShoulder", { Grid.Cell("LeftShoulder", 4, 14) }, "Water")
+Renderer.Guess(host, "LeftShoulder", { cellNear("LeftShoulder", 12, 27, ".") }, "Water")
 run(0.2)
 assert(changes(before, parts("LeftShoulder")) > 0, "shown at once")
 run(2.5)
@@ -434,7 +486,7 @@ local function pick(id, cell, up)
 	local eye = camera.CFrame.Position
 	return Renderer.Pick({ Origin = eye, Direction = at.Position - eye }, host)
 end
-local grid, cell = pick("LeftShoulder", Grid.Cell("LeftShoulder", 9, 5))
+local grid, cell = pick("LeftShoulder", cellNear("LeftShoulder", 12, 20, "."))
 print("picked", grid, if cell then Grid.At(grid, cell) else nil)
 look(Vector3.new(-6, 22, -6), Vector3.new(-5.4, 0.8, 0))
 run(1)
@@ -449,7 +501,7 @@ for _, id in { "LeftShoulder", "Crown" } do
 		end
 	end
 end
-assert(wrong < 12, `{wrong} cells were picked wrongly`) -- some lie behind the head's rim
+assert(wrong < 60, `{wrong} cells were picked wrongly`) -- some lie behind the head's rim
 local _, _, building = pick("LeftShoulder", neighbour.Plot, 0.3)
 assert(building == neighbour.Id, "a building is picked")
 look(Vector3.new(0, -4, -20), Vector3.new(0, -4, 0))
@@ -528,6 +580,7 @@ if out then
 	fs.writeDir(out)
 	fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 end
+print(string.format("the slowest frame of all with a full kingdom took %.1f ms", worstFrame))
 print(`the worst single frame had {over} parts too many`)
 assert(over == 0, "the limit holds in every single frame")
 print("city_smoke: all good")

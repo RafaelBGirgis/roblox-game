@@ -105,7 +105,11 @@ local function scene(options)
 				marks[cell] = true
 			end
 			local m = Kit.Sketch()
-			CaveLand.Marks(m, view, marks, state.Digging.Cell, state.Digging.Share, 48)
+			CaveLand.Marks(m, view, marks, 48)
+			local d = Kit.Sketch()
+			CaveLand.Digging(d, id, state.Digging.Cell, 2)
+			table.remove(d.Specs, 1)
+			table.move(d.Specs, 1, #d.Specs, #m.Specs + 1, m.Specs)
 			local drawn = Kit.Build(m, "Marks", SCALE, (carrier.Rotation + carrier.Position / SCALE) * origin, nil)
 			counts.marks = #drawn.Items
 			for _, item in drawn.Items do

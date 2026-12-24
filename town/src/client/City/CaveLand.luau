@@ -605,9 +605,9 @@ end
 
 -- What is to be dug -----------------------------------------------------------------------------------------------------
 
--- Chalk on the rock around the cells that are marked, and the cell they are digging: it breaks up bit by bit, `share` 0..1.
--- Never more than about LandStyle.MarkParts parts, however ragged the marks are.
-function CaveLand.Marks(b: Kit.Sketch, view: View, marks: { [number]: boolean }, digging: number?, share: number, most: number)
+-- Chalk on the rock around the cells that are marked. Never more than `most` parts, and one for the root, however ragged the
+-- marks are.
+function CaveLand.Marks(b: Kit.Sketch, view: View, marks: { [number]: boolean }, most: number)
 	local grid = GridConfig.Grids[view.Id]
 	local columns, rows = grid.Columns, grid.Rows
 	local shape = shapes[view.Id]
@@ -671,27 +671,32 @@ function CaveLand.Marks(b: Kit.Sketch, view: View, marks: { [number]: boolean },
 			)
 		end
 	end
-	if digging then
-		local row, column = (digging - 1) // columns + 1, (digging - 1) % columns + 1
-		column = if mirrored then columns + 1 - column else column
-		local step = math.clamp(math.floor(share * 4), 0, 3)
-		local y = (row - 0.5) * CELL
-		local spot = CFrame.new(x(column), y, faceAt(shape, y) - 0.012)
-		b.Key = "dig"
-		-- A hole that grows, and what has fallen out of it
-		local size = CELL * (0.35 + step * 0.2)
-		b:Block(size, size * 0.9, 0.012, spot * at(0, 0, -0.002, 0, 0, 20 + step * 25), LandStyle.Colors.Hole, ON)
-		b:Block(size * 0.8, size, 0.014, spot * at(0, 0, -0.003, 0, 0, -15 - step * 10), LandStyle.Colors.Hole, ON)
-		for i = 1, step do
-			b:Block(
-				0.014,
-				0.012,
-				0.014,
-				spot * at((i - 2) * 0.016, -CELL * 0.45, -0.012 - i % 2 * 0.008, i * 40, i * 70, 0),
-				LandStyle.Colors.Rubble,
-				ON
-			)
-		end
+end
+
+-- The cell they are digging breaks up bit by bit: `step` 0..3.
+function CaveLand.Digging(b: Kit.Sketch, id: GridId, cell: number, step: number)
+	local grid = GridConfig.Grids[id]
+	local shape = shapes[id]
+	b.Key = "root"
+	b:Block(0.02, 0.02, 0.02, at(0, 0, shape.Back), BLACK, { Level = 1, Transparency = 1 })
+	local row, column = (cell - 1) // grid.Columns + 1, (cell - 1) % grid.Columns + 1
+	column = if grid.Faces == "Back" then grid.Columns + 1 - column else column
+	local y = (row - 0.5) * CELL
+	local spot = CFrame.new((column - (grid.Columns + 1) / 2) * CELL, y, faceAt(shape, y) - 0.01)
+	b.Key = "dig"
+	-- A hole that grows, and what has fallen out of it
+	local size = CELL * (0.3 + step * 0.17)
+	b:Block(size, size * 0.9, 0.012, spot * at(0, 0, -0.002, 0, 0, 20 + step * 25), LandStyle.Colors.Hole, ON)
+	b:Block(size * 0.8, size, 0.014, spot * at(0, 0, -0.003, 0, 0, -15 - step * 10), LandStyle.Colors.Hole, ON)
+	for i = 1, step do
+		b:Block(
+			0.012,
+			0.01,
+			0.012,
+			spot * at((i - 2) * 0.014, -CELL * 0.45, -0.012 - i % 2 * 0.006, i * 40, i * 70, 0),
+			LandStyle.Colors.Rubble,
+			ON
+		)
 	end
 end
 

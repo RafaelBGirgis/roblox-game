@@ -62,23 +62,27 @@ function Detail.InPicture(camera: CFrame, half: Vector2, center: Vector3, radius
 		and math.abs(at.Y) - math.max(depth, 0) * high < radius * math.sqrt(1 + high * high)
 end
 
--- Shares out `parts`. `mine` golems never go below level 1 with their land unless it is needed to keep within them.
+-- Shares out `parts`; a little is left over for what the next strokes of the brush add. What land shows already it may keep
+-- out of that rest (`before`), so that painting never makes it change its level. `mine` golems never go below level 1 with their land unless it is needed to keep within them.
 function Detail.Share(
 	quality: QualityName,
 	parts: number,
 	mine: boolean,
 	lands: { LandAsk },
-	buildings: { BuildingAsk }
+	buildings: { BuildingAsk },
+	before: Plan?
 ): Plan
 	local plan: Plan = { Lands = {}, Buildings = {}, Parts = 0 }
 	local spent = 0
+	local rest = math.floor(parts * LandStyle.Rest)
 	local landSpent = 0
 
 	local function raiseLand(ask: LandAsk, level: number, most: number)
 		local now = plan.Lands[ask.Id]
 		while now and now < level do
 			local more = ask.Cost[now + 1] - ask.Cost[now]
-			if spent + more > parts or (more > 0 and landSpent + more > most) then
+			local kept = before ~= nil and (before.Lands[ask.Id] or -1) > now
+			if spent + more > (if kept then parts else parts - rest) or (more > 0 and landSpent + more > most) then
 				return
 			end
 			now += 1
@@ -89,7 +93,7 @@ function Detail.Share(
 	end
 	local function raise(ask: BuildingAsk, to: Name)
 		local more = ask.Cost[to] - ask.Cost[plan.Buildings[ask.Id]]
-		if spent + more <= parts then
+		if spent + more <= parts - rest then
 			plan.Buildings[ask.Id] = to
 			spent += more
 		end
@@ -143,10 +147,10 @@ function Detail.Share(
 				raise(ask, to)
 			end
 		end
-	end
-	for _, ask in lands do
-		if ask.Focus then
-			raiseLand(ask, LandStyle.LandFocus[quality], parts)
+		for _, ask in lands do
+			if ask.Focus then
+				raiseLand(ask, LandStyle.LandFocus[quality], parts)
+			end
 		end
 	end
 	-- And everywhere else
