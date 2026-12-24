@@ -134,6 +134,7 @@ local TownConfig = {
 			Water = 0,
 		},
 		Breeze = 0.6, -- of the district's wind while the body stands still; running brings the rest
+		LooksPerStep = 3, -- after a change, so many services look anew whom they reach in one step; each look is slow
 		DockCells = 3, -- painted water cells beside a dock for full work
 		-- What the rock of a district gives more of
 		Riches = {

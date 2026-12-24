@@ -112,11 +112,11 @@ local function castle(state: KingdomState): (number, number)
 	for cell = 1, #cells do
 		if string.sub(cells, cell, cell) == "r" then
 			local column = Grid.At(id, cell)
-			for _, ring in { walls, moat } do
-				local across = column > 1 and column < columns and ring[cell - 1] and ring[cell + 1]
-				local along = ring[cell - columns] and ring[cell + columns]
+			for _, closed in { walls, moat } do
+				local across = column > 1 and column < columns and closed[cell - 1] and closed[cell + 1]
+				local along = closed[cell - columns] and closed[cell + columns]
 				if across or along then
-					ring[cell] = true
+					closed[cell] = true
 				end
 			end
 		end
@@ -128,6 +128,35 @@ local function castle(state: KingdomState): (number, number)
 	return ring(id, inside, keep.Plot, walls), ring(id, inside, keep.Plot, moat)
 end
 
+-- Every house gets the list of services that reach it.
+local function spread(state: KingdomState, layout: Core.Layout)
+	local near: { [number]: { [string]: { Building } } } = {}
+	for _, building in state.Buildings do
+		if building.Kind == "House" then
+			near[building.Id] = {}
+		end
+	end
+	for _, building in state.Buildings do
+		local serves = CityConfig[building.Kind].Serves
+		local around = layout.Around[building.Id]
+		if serves and around then
+			for id in around do
+				local home = near[id]
+				if home then
+					local list = home[serves] or {}
+					home[serves] = list
+					table.insert(list, building)
+				end
+			end
+		end
+	end
+	layout.Near = near
+end
+
+local function look(state: KingdomState, layout: Core.Layout, building: Building)
+	layout.Around[building.Id] = Grid.Near(state, building.Id, CityConfig[building.Kind].Range or 0)
+end
+
 -- Quick while nothing changed: Grid keeps what it found out, and gives the same table again.
 function Layout.Of(state: KingdomState): Core.Layout
 	local memory = Core.Memory(state)
@@ -137,14 +166,12 @@ function Layout.Of(state: KingdomState): Core.Layout
 		return kept
 	end
 	local crews: { Building } = {}
-	local near: { [number]: { [string]: { Building } } } = {}
 	local shore: { [number]: number } = {}
+	local around: { [number]: { [number]: number } } = {}
+	local stale: { Building } = {}
 	for _, building in state.Buildings do
 		if CityConfig[building.Kind].Workers > 0 then
 			table.insert(crews, building)
-		end
-		if building.Kind == "House" then
-			near[building.Id] = {}
 		end
 	end
 	table.sort(crews, function(a: Building, b: Building): boolean
@@ -154,13 +181,14 @@ function Layout.Of(state: KingdomState): Core.Layout
 	for _, building in state.Buildings do
 		local config = CityConfig[building.Kind]
 		if config.Serves and config.Range and reach[building.Id] then
-			for id in Grid.Near(state, building.Id, config.Range) do
-				local home = near[id]
-				if home then
-					local list = home[config.Serves] or {}
-					home[config.Serves] = list
-					table.insert(list, building)
-				end
+			local before = if kept then kept.Around[building.Id] else nil
+			if before then
+				around[building.Id] = before
+				-- Whoever waited already stays at the end, where the next look is taken from
+				local waited = kept and table.find(kept.Stale, building)
+				table.insert(stale, if waited then #stale + 1 else 1, building)
+			else
+				around[building.Id] = Grid.Near(state, building.Id, config.Range)
 			end
 		end
 		if config.Makes and config.Makes.From == "Water" then
@@ -169,9 +197,34 @@ function Layout.Of(state: KingdomState): Core.Layout
 		end
 	end
 	local walls, moat = castle(state)
-	local made: Core.Layout = { Reach = reach, Crews = crews, Near = near, Shore = shore, Walls = walls, Moat = moat }
+	local made: Core.Layout = {
+		Reach = reach,
+		Crews = crews,
+		Near = {},
+		Shore = shore,
+		Around = around,
+		Stale = stale,
+		Walls = walls,
+		Moat = moat,
+	}
+	spread(state, made)
 	memory.Layout = made
 	return made
+end
+
+-- Once a step: a few services look anew whom they reach, so that one stroke of road never holds up the server.
+function Layout.Refresh(state: KingdomState)
+	local layout = Layout.Of(state)
+	if #layout.Stale == 0 then
+		return
+	end
+	for _ = 1, KINGDOM.LooksPerStep do
+		local building = table.remove(layout.Stale)
+		if building then
+			look(state, layout, building)
+		end
+	end
+	spread(state, layout)
 end
 
 -- For what Grid does not look at, such as a Keep that was just finished

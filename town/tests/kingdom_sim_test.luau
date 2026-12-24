@@ -890,6 +890,21 @@ return function(h)
 		expect(state.Buildings[1].Health).toBe(0.5)
 	end)
 
+	test("houses soon know of a road that joins or parts them from the market", function()
+		local state = village()
+		toShoulder(state)
+		local house = place(state, "House", "LeftShoulder")
+		run(state, 1)
+		check(not table.find(KingdomSim.Missing(state, house.Id), "Market"), "the market is out of reach")
+		local cells = state.Land.Chest.Cells
+		state.Land.Chest.Cells = Grid.Start("Chest")
+		run(state, 60)
+		check(table.find(KingdomSim.Missing(state, house.Id), "Market"), "the market is still in reach")
+		state.Land.Chest.Cells = cells
+		run(state, 60)
+		check(not table.find(KingdomSim.Missing(state, house.Id), "Market"), "the market is out of reach")
+	end)
+
 	-- Speed -----------------------------------------------------------------------------------------------------------
 
 	test("a kingdom of 150 buildings steps in under a millisecond", function()

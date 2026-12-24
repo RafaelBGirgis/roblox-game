@@ -20,6 +20,8 @@ export type Layout = {
 	Crews: { Building }, -- everything with workers, in the order in which they get them
 	Near: { [number]: { [string]: { Building } } }, -- house id → service → those in range
 	Shore: { [number]: number }, -- dock id → 0..1
+	Around: { [number]: { [number]: number } }, -- service id → building id → steps, as last looked up
+	Stale: { Building }, -- services whose `Around` is from before the last change
 	Walls: number,
 	Moat: number,
 }

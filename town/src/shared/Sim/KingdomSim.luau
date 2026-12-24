@@ -147,6 +147,7 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	local shaken = Life.Quake(state, memory, sensors, dt, events)
 	Life.Construct(state, resting, dt, events)
 	Core.Refresh(state)
+	Layout.Refresh(state)
 	Economy.Step(state, memory, sensors, dt, events)
 	Economy.Homes(state)
 	Life.Flood(state, memory, sensors, dt, events)
