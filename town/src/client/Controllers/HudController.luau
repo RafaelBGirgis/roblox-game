@@ -1,5 +1,6 @@
 --!strict
--- Turns the state of this player's town and its events into what the HUD shows.
+-- Turns the state of this player's town and its events into what the HUD shows: the numbers, the town's requests, big
+-- moments one at a time, the town book, settings, and the door to Battle Isle.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -7,15 +8,20 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BattleConfig = require(Shared.Config.BattleConfig)
 local BuildingConfig = require(Shared.Config.BuildingConfig)
+local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
+local FestivalConfig = require(Shared.Config.FestivalConfig)
 local Remotes = require(Shared.Remotes)
 local RequestConfig = require(Shared.Config.RequestConfig)
+local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
+local BookView = require(Ui.BookView)
 local Feel = require(Ui.Feel)
 local HudView = require(Ui.HudView)
 local Layout = require(Ui.Layout)
@@ -32,8 +38,10 @@ local player = Players.LocalPlayer :: Player
 local controllers: { [string]: any } = {}
 local view: any = nil
 local menu: any = nil
+local book: any = nil
 local mount: Screen.Mount
-local menuOpen = false
+local open: "Settings" | "Battle" | "Book" | nil = nil -- the sheet over everything
+local fighting = false
 local buildLayout: Layout.Build? = nil
 
 local rates: { [string]: number } = {}
@@ -41,8 +49,13 @@ local lastState: { Clock: number, Resources: { [string]: number } }? = nil
 local doneText: string? = nil
 local doneUntil = 0
 local shortageUntil: { [string]: number } = {}
-local moments: { { Over: string, Title: string, Sub: string } } = {}
+type Queued = { Key: string, Moment: HudView.Moment }
+local moments: { Queued } = {}
 local celebrating = false
+
+local known: BookView.Fresh? = nil -- everything the book held when we last looked
+local fresh: BookView.Fresh = {} -- found since, and not read yet
+local reading: string? = nil -- the page of the book that is open
 
 local function mine(): TownState?
 	return controllers.TownStore and controllers.TownStore.Mine()
@@ -126,11 +139,76 @@ local function showRequest(state: TownState)
 	end
 end
 
+local function progressOf(kind: string): number
+	local state = mine()
+	return if state then controllers.TownStore.WonderProgress(state, kind) else 0
+end
+
+-- Compares the book with what it held before. What a town has when it first arrives here is not news.
+local function updateBook(state: TownState)
+	local pages = BookView.Read(state, progressOf)
+	local before = known
+	local now: BookView.Fresh = before or {}
+	for _, page in pages do
+		local had = now[page.Key] or {}
+		now[page.Key] = had
+		local new = fresh[page.Key] or {}
+		fresh[page.Key] = new
+		for _, entry in page.Entries do
+			if entry.Found and not had[entry.Id] then
+				had[entry.Id] = true
+				if before then
+					new[entry.Id] = true
+				end
+			end
+		end
+	end
+	known = now
+	local news = false
+	for key, new in fresh do
+		news = news or (key ~= reading and next(new) ~= nil)
+	end
+	view.SetDot(news)
+	book.Set(pages, fresh)
+end
+
+local function forgetPage()
+	if reading then
+		fresh[reading] = {}
+		reading = nil
+	end
+end
+
+local function finishedBuildings(state: TownState): number
+	local count = 0
+	for _, building in state.Buildings do
+		if building.Progress >= 1 then
+			count += 1
+		end
+	end
+	return count
+end
+
+local function showBattle(state: TownState)
+	local rules = BattleConfig.Rules
+	local finished = finishedBuildings(state)
+	if finished < rules.MinBuildings then
+		menu.SetBattle(`Finish {rules.MinBuildings} buildings first. You have {finished}.`, false)
+	elseif rules.KeepDamageShare <= 0 then
+		menu.SetBattle("Your real town is safe. It is whole again after every fight.", true)
+	else
+		menu.SetBattle("Careful: some of the damage stays after the fight.", true)
+	end
+end
+
 local function refresh()
 	local state = mine()
 	if state == nil then
 		mount.Root.Visible = false
 		return
+	end
+	if fighting then
+		return -- what comes now is the copy that fights
 	end
 	mount.Root.Visible = true
 	local tier = TownConfig.Tiers[state.Tier]
@@ -148,32 +226,58 @@ local function refresh()
 	end
 	warn(state)
 	showRequest(state)
-	menu.SetLegends(state.Legends)
+	updateBook(state)
+	showBattle(state)
 end
 
+-- One moment after the other. They wait while something else has the screen.
 local function runMoments()
 	if celebrating then
 		return
 	end
 	celebrating = true
 	while moments[1] do
-		local moment = table.remove(moments, 1) :: any
+		if fighting or open ~= nil then
+			task.wait(0.3)
+			continue
+		end
+		local entry = table.remove(moments, 1) :: Queued
 		Feel.Buzz("Place")
-		view.Celebrate(
-			moment.Over,
-			moment.Title,
-			moment.Sub,
-			UiConfig.CelebrateSeconds,
-			GuiService.ReducedMotionEnabled
-		)
-		task.wait(0.3)
+		view.Celebrate(entry.Moment, GuiService.ReducedMotionEnabled)
+		task.wait(UiConfig.MomentGap)
 	end
 	celebrating = false
 end
 
-local function celebrate(over: string, title: string, sub: string)
-	table.insert(moments, { Over = over, Title = title, Sub = sub })
+local function celebrate(key: string, moment: HudView.Moment)
+	if #moments >= UiConfig.MaxMoments then
+		return -- the mark on the book is enough
+	end
+	table.insert(moments, { Key = key, Moment = moment })
 	task.spawn(runMoments)
+end
+
+local function plain(over: string, title: string, sub: string)
+	celebrate("Growth", {
+		Over = over,
+		Title = title,
+		Sub = sub,
+		Seconds = UiConfig.CelebrateSeconds,
+		Color = Theme.Persimmon,
+		Confetti = true,
+	})
+end
+
+local function timeAway(seconds: number): string
+	local function say(count: number, unit: string): string
+		return if count == 1 then `1 {unit}` else `{count} {unit}s`
+	end
+	if seconds >= 86400 then
+		return say(math.floor(seconds / 86400), "day")
+	elseif seconds >= 3600 then
+		return say(math.floor(seconds / 3600), "hour")
+	end
+	return say(math.max(1, math.floor(seconds / 60)), "minute")
 end
 
 local function buildingName(state: TownState?, id: number?): string
@@ -187,12 +291,68 @@ local function buildingName(state: TownState?, id: number?): string
 	return "building"
 end
 
+local function finishedWonder(state: TownState?, id: number?): BuildingConfig.Building?
+	for _, building in if state then state.Buildings else {} do
+		if building.Id == id then
+			local config = BuildingConfig[building.Kind]
+			return if config.Culture then config else nil
+		end
+	end
+	return nil
+end
+
+-- Events about something in the town book. Kinds and ids this client doesn't know are passed over.
+local function onFound(kind: string, id: string)
+	local resident, festival, place = ResidentConfig[id], FestivalConfig[id], DiscoveryConfig[id]
+	if kind == "Resident" and resident then
+		celebrate("Resident", {
+			Over = `New in town: {resident.Role}`,
+			Title = resident.Name,
+			Sub = `"{resident.Hello}"`,
+			Seconds = UiConfig.StorySeconds,
+			Color = Theme.Persimmon,
+			Confetti = true,
+			Person = {
+				Coat = Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3]),
+				Hat = resident.Hat,
+			},
+		})
+	elseif kind == "FestivalStart" and festival then
+		celebrate("Festival", {
+			Over = "The festival begins!",
+			Title = festival.Name,
+			Sub = "Stay calm and your people will dance.",
+			Seconds = UiConfig.StorySeconds,
+			Color = Theme.Berry,
+			Confetti = true,
+			Icon = id,
+		})
+	elseif kind == "FestivalEnd" and festival then
+		for index = #moments, 1, -1 do
+			if moments[index].Key == "Festival" then
+				table.remove(moments, index) -- too late to announce it
+			end
+		end
+		HudController.Toast(`{festival.Name} is over. What a party!`, "Good")
+	elseif kind == "Discovery" and place then
+		celebrate("Discovery", {
+			Over = "A hidden place!",
+			Title = place.Name,
+			Sub = place.Story,
+			Seconds = UiConfig.StorySeconds,
+			Color = Theme.Sky:Lerp(Theme.Ink, 0.25),
+			Confetti = true,
+			Icon = id,
+		})
+	end
+end
+
 local function onEvent(townId: number, event: Types.TownEvent)
-	if townId ~= player.UserId then
+	if townId ~= player.UserId or fighting then
 		return
 	end
 	local state = mine()
-	local kind = event.Kind
+	local kind, id = event.Kind, event.Id
 	if kind == "Broken" then
 		HudController.Toast(`Your {buildingName(state, event.BuildingId)} broke. Sit down to repair it.`, "Bad")
 	elseif kind == "Left" then
@@ -209,28 +369,110 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		task.delay(UiConfig.RequestDoneSeconds + 0.05, refresh)
 	elseif kind == "Legend" then
 		HudController.Toast("A new story in your town book.", "Info")
-		view.SetDot(not menuOpen)
 	elseif kind == "DistrictUnlocked" and event.District then
 		local district = DistrictConfig[event.District]
-		celebrate("New land to settle", district.Name .. "!", district.Hint)
+		plain("New land to settle", district.Name .. "!", district.Hint)
 	elseif kind == "TierUp" then
 		local tier = TownConfig.Tiers[event.Amount or (state and state.Tier) or 1]
 		if tier then
-			celebrate("Look how big you are!", `You're a {tier.Name}!`, `{tier.Population} tiny people call you home.`)
+			plain("Look how big you are!", `You're a {tier.Name}!`, `{tier.Population} tiny people call you home.`)
 		end
+	elseif kind == "Built" then
+		local built = finishedWonder(state, event.BuildingId)
+		if built then
+			celebrate("Wonder", {
+				Over = "Your people built a wonder!",
+				Title = built.Name,
+				Sub = built.Description,
+				Seconds = UiConfig.StorySeconds,
+				Color = Theme.Persimmon,
+				Confetti = true,
+				Icon = "Wonder",
+			})
+		end
+	elseif id then
+		onFound(kind, id)
+	elseif kind == "Away" then
+		celebrate("Away", {
+			Over = `Away for {timeAway(event.Amount or 0)}`,
+			Title = "Welcome back!",
+			Sub = event.Text or "Your people kept a light on for you.",
+			Seconds = UiConfig.AwaySeconds,
+			Color = Theme.Leaf:Lerp(Theme.Ink, 0.25),
+			Confetti = false,
+			Icon = "People",
+		})
 	end
 end
 
-local function setMenu(open: boolean)
-	if open and controllers.BuildController.IsOpen() then
+-- One sheet at a time; nil closes it.
+local function show(name: "Settings" | "Battle" | "Book" | nil)
+	if name ~= nil and (fighting or controllers.BuildController.IsOpen()) then
 		return
 	end
-	menuOpen = open
-	menu.SetOpen(open)
-	if open then
-		view.SetDot(false)
+	local before = open
+	if name == before then
+		return
 	end
-	GuiService.SelectedObject = if open and Screen.Input() == "Gamepad" then menu.First else nil
+	open = name
+	menu.Open(if name == "Settings" or name == "Battle" then name else nil)
+	if before == "Book" then
+		forgetPage()
+		book.SetOpen(false)
+	end
+	if name == "Book" then
+		book.SetOpen(true)
+	end
+	refresh()
+	GuiService.SelectedObject = if name == nil or Screen.Input() ~= "Gamepad"
+		then nil
+		elseif name == "Book" then book.First
+		else menu.First()
+end
+
+local function toggle(name: "Settings" | "Battle" | "Book")
+	show(if open == name then nil else name)
+end
+
+local function hasBattle(): boolean
+	local battle: any = controllers.BattleController
+	return battle ~= nil and battle.Enter ~= nil
+end
+
+local function fight()
+	local state = mine()
+	if state == nil or not hasBattle() then
+		return
+	end
+	if finishedBuildings(state) < BattleConfig.Rules.MinBuildings then
+		return -- the sheet says why
+	end
+	show(nil)
+	local battle: any = controllers.BattleController
+	battle.Enter()
+end
+
+local function applyQuality()
+	local set: ((level: Settings.Quality) -> ())? = controllers.TownRenderer and controllers.TownRenderer.SetQuality
+	if set then
+		set(Settings.GetQuality())
+	end
+end
+
+-- The battle screen takes over while this player fights, and hands everything back afterwards.
+local function onBattle()
+	local now = controllers.TownStore.IsFighting()
+	if now == fighting then
+		return
+	end
+	if now then
+		show(nil)
+		view.SetWarning(nil, "Alert", Theme.Berry)
+	end
+	fighting = now
+	lastState = nil -- spoils are not production
+	view.SetFighting(now)
+	refresh()
 end
 
 -- A short message: "Info", "Good" or "Bad".
@@ -254,12 +496,13 @@ end
 
 function HudController:Init(loaded: { [string]: any })
 	controllers = loaded
-	mount = Screen.Mount("TownHud", 5, function(width, height, input)
+	mount = Screen.Mount("TownHud", 7, function(width, height, input)
 		local layout = Layout.Hud(width, height, input == "Touch")
 		buildLayout = Layout.Build(width, height)
 		view.Apply(layout, input == "Touch", if input == "Gamepad" then "Y" else "B")
 		view.SetBuilding(if controllers.BuildController.IsOpen() then buildLayout else nil)
 		menu.Apply(layout)
+		book.Apply(layout)
 		moveChat(input)
 	end)
 	mount.Root.Visible = false
@@ -267,14 +510,34 @@ function HudController:Init(loaded: { [string]: any })
 		Build = function()
 			controllers.BuildController.Toggle()
 		end,
-		Menu = function()
-			setMenu(not menuOpen)
+		Book = function()
+			toggle("Book")
+		end,
+		Settings = function()
+			toggle("Settings")
+		end,
+		Battle = function()
+			toggle("Battle")
+		end,
+	})
+	book = BookView.new(mount.Root, {
+		Close = function()
+			show(nil)
+		end,
+		Turn = function(key: string)
+			forgetPage()
+			reading = key
+		end,
+		Preview = function(kind: string, viewport: ViewportFrame)
+			controllers.BuildController.Preview(kind, viewport)
 		end,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()
-			setMenu(false)
+			show(nil)
 		end,
+		Fight = fight,
+		Quality = Settings.SetQuality,
 		Toggle = function(name: string)
 			Settings.Set(name, not Settings.Get(name))
 		end,
@@ -282,6 +545,7 @@ function HudController:Init(loaded: { [string]: any })
 	for _, name in { "Music", "Shake" } do
 		(menu :: any).SetSwitch(name, Settings.Get(name))
 	end
+	(menu :: any).SetQuality(Settings.GetQuality())
 end
 
 function HudController:Start()
@@ -293,9 +557,22 @@ function HudController:Start()
 		end
 	end)
 	store.Event:Connect(onEvent)
-	Settings.Changed:Connect(menu.SetSwitch)
+	view.SetCanBattle(hasBattle())
+	Settings.Changed:Connect(function(name: string, value: any)
+		if name == "Quality" then
+			menu.SetQuality(value)
+			applyQuality()
+		else
+			menu.SetSwitch(name, value)
+		end
+	end)
+	local battle: any = controllers.BattleController
+	if battle and battle.Changed then
+		battle.Changed:Connect(onBattle)
+		onBattle()
+	end
 	builder.Opened:Connect(function()
-		setMenu(false)
+		show(nil)
 		view.SetBuilding(buildLayout)
 	end)
 	builder.Closed:Connect(function()
@@ -305,14 +582,19 @@ function HudController:Start()
 		HudController.Toast(text, tone)
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
-		if input.KeyCode == Enum.KeyCode.ButtonB and menuOpen then
-			setMenu(false)
-		elseif processed then
+		local key = input.KeyCode
+		if key == Enum.KeyCode.ButtonB and open then
+			show(nil)
+		elseif open == "Book" and (key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1) then
+			book.Step(if key == Enum.KeyCode.ButtonL1 then -1 else 1)
+		elseif processed or fighting or builder.IsOpen() then
 			return
-		elseif input.KeyCode == Enum.KeyCode.M or input.KeyCode == Enum.KeyCode.DPadUp then
-			if not builder.IsOpen() then
-				setMenu(not menuOpen)
-			end
+		elseif key == Enum.KeyCode.M or (key == Enum.KeyCode.DPadUp and open == nil) then
+			toggle("Book")
+		elseif key == Enum.KeyCode.O or (key == Enum.KeyCode.DPadLeft and open == nil) then
+			toggle("Settings")
+		elseif (key == Enum.KeyCode.V or (key == Enum.KeyCode.DPadDown and open == nil)) and hasBattle() then
+			toggle("Battle")
 		end
 	end)
 	local first = mine()
@@ -326,7 +608,7 @@ function HudController:Start()
 		local state = mine()
 		local request = state and state.Request
 		local config = request and RequestConfig[request.Kind]
-		if config and string.find(config.Goal, "^Build:") and not builder.IsOpen() then
+		if config and string.find(config.Goal, "^Build:") and not builder.IsOpen() and not fighting then
 			view.PulseBuild(true)
 		end
 	end

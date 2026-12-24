@@ -8,13 +8,16 @@ export type Hud = {
 	Town: Rect, -- people
 	Mood: Rect,
 	Resources: { Rect }, -- Water, Food, Wood, Ore; a rate hangs RATE below each
-	Menu: Rect,
+	Book: Rect, -- keys at the top right
+	Settings: Rect,
 	Request: Rect,
 	Tail: "Down" | "Right", -- the side of the bubble that points at the body
 	Notices: Rect,
 	Banner: Rect, -- replaces the request and the notices for a moment
 	Build: Rect,
-	Panel: Rect, -- menu, over everything
+	Battle: Rect, -- away from everything peaceful
+	Panel: Rect, -- settings, over everything
+	Page: Rect, -- the open town book, over everything
 	Marker: Rect, -- the request arrow stays in here
 	Stick: Rect?, -- kept clear for the thumbs
 	Jump: Rect?,
@@ -61,25 +64,27 @@ end
 
 function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	local oneRow = w >= 610
-	local town: Rect, mood: Rect, menu: Rect
+	local town: Rect, mood: Rect, book: Rect, settings: Rect
 	local resources: { Rect }
 	local below: number
 	if oneRow then
-		local total = math.min(w - EDGE * 2, 760)
+		local total = math.min(w - EDGE * 2, 800)
 		local x = (w - total) / 2
 		local people = if total > 700 then 122 else 104
 		local face = if total > 700 then 112 else 74
 		town = rect(x, EDGE, people, CHIP)
 		mood = rect(x + people + GAP, EDGE, face, CHIP)
-		menu = rect(x + total - CHIP, EDGE, CHIP, CHIP)
+		settings = rect(x + total - CHIP, EDGE, CHIP, CHIP)
+		book = rect(settings.X - GAP - CHIP, EDGE, CHIP, CHIP)
 		local from = mood.X + mood.W + GAP
-		resources = chips(from, EDGE, menu.X - GAP - from)
+		resources = chips(from, EDGE, book.X - GAP - from)
 		below = EDGE + CHIP + Layout.Rate + 5
 	else
 		local inner = w - EDGE * 2
 		town = rect(EDGE, EDGE, 122, CHIP)
-		menu = rect(EDGE + inner - CHIP, EDGE, CHIP, CHIP)
-		mood = rect(town.X + town.W + GAP, EDGE, menu.X - GAP * 2 - town.X - town.W, CHIP)
+		settings = rect(EDGE + inner - CHIP, EDGE, CHIP, CHIP)
+		book = rect(settings.X - GAP - CHIP, EDGE, CHIP, CHIP)
+		mood = rect(town.X + town.W + GAP, EDGE, book.X - GAP * 2 - town.X - town.W, CHIP)
 		resources = chips(EDGE, EDGE + CHIP + GAP, inner)
 		below = EDGE + CHIP * 2 + GAP + Layout.Rate + 5
 	end
@@ -101,11 +106,11 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	local bannerWidth = math.min(w - EDGE * 2, 440)
 	local banner = rect((w - bannerWidth) / 2, below, bannerWidth, 104)
 	if short then
-		banner = rect(EDGE, below, request.W, 104)
+		banner = rect(EDGE, below, request.W, 100)
 	end
 
 	local stick: Rect?, jump: Rect? = nil, nil
-	local build: Rect
+	local build: Rect, battle: Rect
 	local markerBottom: number
 	if touch then
 		local s, j = thumbs(w, h)
@@ -115,9 +120,14 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 		build = if short
 			then rect(j.X - 14 - size, h - 14 - size, size, size)
 			else rect(w - 12 - size, j.Y - 12 - size, size, size)
+		-- At the edge away from Build, above where thumbs rest. On its side a phone only has room on the right.
+		battle = if short
+			then rect(w - EDGE - 116, notices.Y + notices.H + 8, 116, CHIP)
+			else rect(EDGE, math.max(notices.Y + notices.H + 8, math.min(h * 0.56, s.Y - 12) - 64), 64, 64)
 		markerBottom = build.Y - 10
 	else
 		build = rect((w - 176) / 2, h - 16 - 58, 176, 58)
+		battle = rect(w - 16 - 150, h - 16 - 50, 150, 50)
 		markerBottom = build.Y - 12
 	end
 	local markerTop = if short then below else notices.Y + 34 + 6
@@ -125,21 +135,30 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	if short then
 		markerLeft = request.X + request.W + 26
 		markerTop = below -- a passing notice may cover the pin
+		if touch then
+			markerRight = battle.X - 8
+		end
+	elseif touch then
+		markerLeft = battle.X + battle.W + 8
 	end
 
 	local panelW, panelH = math.min(380, w - EDGE * 2), math.min(400, h - EDGE * 2)
+	local pageW, pageH = math.min(780, w - EDGE * 2), math.min(600, h - EDGE * 2)
 	return {
 		Compact = mood.W < 90,
 		Town = town,
 		Mood = mood,
 		Resources = resources,
-		Menu = menu,
+		Book = book,
+		Settings = settings,
 		Request = request,
 		Tail = tail,
 		Notices = notices,
 		Banner = banner,
 		Build = build,
+		Battle = battle,
 		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
+		Page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH),
 		Marker = rect(markerLeft, markerTop, markerRight - markerLeft, markerBottom - markerTop),
 		Stick = stick,
 		Jump = jump,

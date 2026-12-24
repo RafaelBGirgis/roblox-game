@@ -13,6 +13,7 @@ local Theme = {
 	Sky = Color3.fromRGB(58, 142, 190),
 	Honey = Color3.fromRGB(246, 184, 62),
 	Berry = Color3.fromRGB(200, 62, 66),
+	Plum = Color3.fromRGB(108, 72, 150), -- battle, and only battle
 	Stone = Color3.fromRGB(163, 146, 128),
 
 	Water = Color3.fromRGB(70, 160, 214),

@@ -14,6 +14,9 @@ export type Card = {
 	Costs: { { Resource: string, Amount: number, Short: boolean } },
 	Locked: string?, -- "Needs 8 people"
 	Wanted: boolean, -- the people are asking for one
+	Wonder: boolean,
+	Owned: boolean, -- a wonder that already stands; one of each is enough
+	Progress: number?, -- 0..1 towards a wonder's culture, nil once there
 }
 
 export type Marker = {
@@ -48,6 +51,7 @@ type CardParts = {
 	Panel: Frame,
 	Edge: UIStroke,
 	Costs: { TextLabel },
+	Progress: { Bar: Kit.Bar, Text: TextLabel }?,
 	Viewport: ViewportFrame,
 }
 
@@ -210,13 +214,13 @@ function BuildView.new(root: Frame, actions: Actions)
 		local previewH = if side then size.H - 12 else size.H - 90
 		local viewport: ViewportFrame = Kit.new("ViewportFrame", {
 			Name = "Preview",
-			BackgroundColor3 = Color3.fromRGB(196, 224, 232),
+			BackgroundColor3 = if info.Wonder then Color3.fromRGB(255, 222, 150) else Color3.fromRGB(196, 224, 232),
 			Position = UDim2.fromOffset(6, 6),
 			Size = UDim2.fromOffset(previewW, previewH),
 			Ambient = Color3.fromRGB(170, 165, 160),
 			LightColor = Color3.fromRGB(255, 246, 226),
 			LightDirection = Vector3.new(-1, -2, -1),
-			ImageTransparency = if info.Locked then 0.5 else 0,
+			ImageTransparency = if info.Locked or info.Progress then 0.5 else 0,
 			Parent = panel,
 		})
 		Kit.Corner(viewport, 9)
@@ -228,7 +232,7 @@ function BuildView.new(root: Frame, actions: Actions)
 			Heading = true,
 			Text = info.Name,
 			TextSize = 15,
-			TextColor3 = if info.Locked then Theme.InkSoft else Theme.Ink,
+			TextColor3 = if info.Locked or info.Progress then Theme.InkSoft else Theme.Ink,
 			Position = UDim2.fromOffset(textX, textY),
 			Size = UDim2.fromOffset(textW, 17),
 			Parent = panel,
@@ -246,8 +250,37 @@ function BuildView.new(root: Frame, actions: Actions)
 			Parent = panel,
 		})
 		local costs: { TextLabel } = {}
+		local progress = nil
 		local costY = size.H - 24
-		if info.Locked then
+		if info.Owned then
+			Kit.Label({
+				Name = "Owned",
+				Text = "Already built",
+				TextSize = 13,
+				TextColor3 = Theme.Leaf:Lerp(Theme.Ink, 0.35),
+				Position = UDim2.fromOffset(textX, costY),
+				Size = UDim2.fromOffset(textW, 18),
+				Parent = panel,
+			})
+		elseif info.Progress then
+			progress = {
+				Bar = Kit.Bar({
+					Name = "Progress",
+					Position = UDim2.fromOffset(textX, costY + 5),
+					Size = UDim2.fromOffset(textW - 40, 8),
+					Parent = panel,
+				}, Theme.Honey),
+				Text = Kit.Label({
+					Name = "Percent",
+					Heading = true,
+					TextSize = 13,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					Position = UDim2.fromOffset(textX + textW - 38, costY),
+					Size = UDim2.fromOffset(38, 18),
+					Parent = panel,
+				}),
+			}
+		elseif info.Locked then
 			Kit.Icon("Lock", {
 				Position = UDim2.fromOffset(textX, costY + 1),
 				Size = UDim2.fromOffset(16, 16),
@@ -303,7 +336,7 @@ function BuildView.new(root: Frame, actions: Actions)
 			actions.Pick(info.Kind)
 		end)
 		actions.Preview(info.Kind, viewport)
-		return { Root = card, Panel = panel, Edge = edge, Costs = costs, Viewport = viewport }
+		return { Root = card, Panel = panel, Edge = edge, Costs = costs, Progress = progress, Viewport = viewport }
 	end
 
 	function view.SetCards(infos: { Card })
@@ -313,7 +346,7 @@ function BuildView.new(root: Frame, actions: Actions)
 		end
 		local parts = { tostring(current.Side), tostring(current.Card.W), tostring(current.Card.H) }
 		for _, info in infos do
-			table.insert(parts, `{info.Kind}:{info.Locked or ""}:{info.Wanted}`)
+			table.insert(parts, `{info.Kind}:{info.Locked or ""}:{info.Wanted}:{info.Owned}:{info.Progress ~= nil}`)
 		end
 		local newSignature = table.concat(parts, "|")
 		if newSignature ~= signature then
@@ -332,8 +365,13 @@ function BuildView.new(root: Frame, actions: Actions)
 			list.ScrollingDirection = if current.Side then Enum.ScrollingDirection.Y else Enum.ScrollingDirection.X
 		end
 		for _, info in infos do
-			for slot, label in cards[info.Kind].Costs do
+			local card = cards[info.Kind]
+			for slot, label in card.Costs do
 				label.TextColor3 = if info.Costs[slot].Short then Theme.Berry else Theme.Ink
+			end
+			if card.Progress and info.Progress then
+				card.Progress.Bar.Set(info.Progress)
+				card.Progress.Text.Text = `{math.floor(info.Progress * 100)}%`
 			end
 		end
 	end
