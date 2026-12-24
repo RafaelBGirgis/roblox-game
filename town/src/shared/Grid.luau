@@ -85,8 +85,9 @@ for _, id in IDS do
 	nodes += (config.Columns + 2) * (config.Rows + 2)
 end
 
-local jump: { [number]: number } = {} -- node → node at the other end of a way
+local jump = table.create(nodes, 0) -- node → node at the other end of a way; 0 for the others
 local gridOf: { GridId } = {} -- node → grid; only for cells
+local strideOf = table.create(nodes, 0) -- node → how far apart the rows of its grid are
 local cellOf = table.create(nodes, 0) -- node → cell; 0 on a border
 
 local function nodeAt(shape: Shape, cell: number): number
@@ -98,6 +99,7 @@ for _, id in IDS do
 	for cell = 1, shape.Count do
 		local node = nodeAt(shape, cell)
 		gridOf[node] = id
+		strideOf[node] = shape.Stride
 		cellOf[node] = cell
 	end
 end
@@ -804,9 +806,11 @@ end
 type Memory = {
 	Cells: { [GridId]: string },
 	Open: { [GridId]: boolean },
-	Walk: buffer, -- 1 where people can walk, per node
+	Ground: buffer, -- per node UNSEEN where people can walk, else BLOCKED: what `steps` looks like before a flood
 	Marks: { any }, -- what the buildings looked like, five entries each
 	Access: { { number } }, -- per building, the nodes where it meets the road
+	Doors: { [number]: { number } }?, -- node → the buildings (places in the list) that meet the road there; made when asked for
+	Index: { [number]: number }, -- building's Id → its place in the list; goes with Doors
 	Reach: { [number]: number },
 	Reached: { [GridId]: boolean },
 	Near: { [number]: { [number]: { [number]: number } } }, -- building → range → what Grid.Near gives
@@ -814,15 +818,21 @@ type Memory = {
 local memories: { [State]: Memory } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Scratch space of flood: nothing in here yields
+local UNSEEN, BLOCKED = -1, -2
 local queue = buffer.create(nodes * 2)
-local steps = buffer.create(nodes * 2) -- steps from the start, per node; -1 where it did not get
+local steps = buffer.create(nodes * 2) -- steps from the start, per node; below 0 where it did not get
 
--- Spreads from some nodes over everything walkable, until `far` steps or until the node `stop` is reached.
-local function flood(walk: buffer, from: { number }, far: number, stop: number)
-	buffer.fill(steps, 0, 255)
+local function canWalk(memory: Memory, node: number): boolean
+	return buffer.readi16(memory.Ground, node * 2) == UNSEEN
+end
+
+-- Spreads from some nodes over everything walkable, until `far` steps or until the node `stop` is reached. Gives how many
+-- nodes it got to: they lie in `queue`, the nearest first.
+local function flood(memory: Memory, from: { number }, far: number, stop: number): number
+	buffer.copy(steps, 0, memory.Ground)
 	local head, tail = 0, 0
 	for _, node in from do
-		if buffer.readi16(steps, node * 2) < 0 and buffer.readu8(walk, node) == 1 then
+		if buffer.readi16(steps, node * 2) == UNSEEN then
 			buffer.writei16(steps, node * 2, 0)
 			buffer.writeu16(queue, tail, node)
 			tail += 2
@@ -831,35 +841,73 @@ local function flood(walk: buffer, from: { number }, far: number, stop: number)
 	while head < tail do
 		local node = buffer.readu16(queue, head)
 		head += 2
-		local count = buffer.readi16(steps, node * 2)
+		local at = node * 2
+		local count = buffer.readi16(steps, at)
 		if node == stop or count >= far then
-			return
+			break
 		end
 		count += 1
-		local stride = shapes[gridOf[node]].Stride
-		local beside = node - 1
-		for _ = 1, 2 do
-			if buffer.readu8(walk, beside) == 1 and buffer.readi16(steps, beside * 2) < 0 then
-				buffer.writei16(steps, beside * 2, count)
-				buffer.writeu16(queue, tail, beside)
-				tail += 2
-			end
-			beside += 2
+		-- Written out four times, because nearly all the time goes here
+		if buffer.readi16(steps, at - 2) == UNSEEN then
+			buffer.writei16(steps, at - 2, count)
+			buffer.writeu16(queue, tail, node - 1)
+			tail += 2
 		end
-		beside = node - stride
-		for _ = 1, 2 do
-			if buffer.readu8(walk, beside) == 1 and buffer.readi16(steps, beside * 2) < 0 then
-				buffer.writei16(steps, beside * 2, count)
-				buffer.writeu16(queue, tail, beside)
-				tail += 2
-			end
-			beside += stride * 2
+		if buffer.readi16(steps, at + 2) == UNSEEN then
+			buffer.writei16(steps, at + 2, count)
+			buffer.writeu16(queue, tail, node + 1)
+			tail += 2
+		end
+		local stride = strideOf[node]
+		local beside = at - stride * 2
+		if buffer.readi16(steps, beside) == UNSEEN then
+			buffer.writei16(steps, beside, count)
+			buffer.writeu16(queue, tail, node - stride)
+			tail += 2
+		end
+		beside = at + stride * 2
+		if buffer.readi16(steps, beside) == UNSEEN then
+			buffer.writei16(steps, beside, count)
+			buffer.writeu16(queue, tail, node + stride)
+			tail += 2
 		end
 		local other = jump[node]
-		if other and buffer.readu8(walk, other) == 1 and buffer.readi16(steps, other * 2) < 0 then
+		if other > 0 and buffer.readi16(steps, other * 2) == UNSEEN then
 			buffer.writei16(steps, other * 2, count)
 			buffer.writeu16(queue, tail, other)
 			tail += 2
+		end
+	end
+	return tail // 2
+end
+
+-- After a flood: more places to start from. Only what lies nearer to them than to the old ones changes.
+local function floodAlso(from: { number })
+	local head, tail = 0, 0
+	for _, node in from do
+		if buffer.readi16(steps, node * 2) > 0 then
+			buffer.writei16(steps, node * 2, 0)
+			buffer.writeu16(queue, tail, node)
+			tail += 2
+		end
+	end
+	while head < tail do
+		local node = buffer.readu16(queue, head)
+		head += 2
+		local count = buffer.readi16(steps, node * 2) + 1
+		local stride = strideOf[node]
+		for side = 1, 5 do
+			local beside = if side == 1
+				then node - 1
+				elseif side == 2 then node + 1
+				elseif side == 3 then node - stride
+				elseif side == 4 then node + stride
+				else jump[node]
+			if buffer.readi16(steps, beside * 2) > count then
+				buffer.writei16(steps, beside * 2, count)
+				buffer.writeu16(queue, tail, beside)
+				tail += 2
+			end
 		end
 	end
 end
@@ -910,7 +958,7 @@ end
 
 local function recompute(memory: Memory, buildings: { Building })
 	table.clear(memory.Near)
-	flood(memory.Walk, heartNodes, math.huge, -1)
+	flood(memory, heartNodes, math.huge, -1)
 	local reached: { [GridId]: boolean } = { [HEART.Grid] = true }
 	for _, id in IDS do
 		for cell in shapes[id].Ways do
@@ -919,19 +967,13 @@ local function recompute(memory: Memory, buildings: { Building })
 			end
 		end
 	end
-	local sources: { number }? = nil
+	local sources: { number } = {}
 	for index, building in buildings do
 		if isStore(building) and fewest(memory.Access[index]) >= 0 then
-			local all = sources or table.clone(heartNodes)
-			for _, node in memory.Access[index] do
-				table.insert(all, node)
-			end
-			sources = all
+			table.move(memory.Access[index], 1, #memory.Access[index], #sources + 1, sources)
 		end
 	end
-	if sources then
-		flood(memory.Walk, sources, math.huge, -1)
-	end
+	floodAlso(sources)
 	local reach: { [number]: number } = {}
 	for index, building in buildings do
 		local count = fewest(memory.Access[index])
@@ -942,6 +984,14 @@ local function recompute(memory: Memory, buildings: { Building })
 	memory.Reach, memory.Reached = table.freeze(reach), table.freeze(reached)
 end
 
+local function blank(): buffer
+	local ground = buffer.create(nodes * 2)
+	for node = 0, nodes - 1 do
+		buffer.writei16(ground, node * 2, BLOCKED)
+	end
+	return ground
+end
+
 -- What is known about a state, brought up to date
 local function known(state: State): Memory
 	local memory = memories[state]
@@ -950,9 +1000,10 @@ local function known(state: State): Memory
 		memory = {
 			Cells = {},
 			Open = {},
-			Walk = buffer.create(nodes),
+			Ground = blank(),
 			Marks = {},
 			Access = {},
+			Index = {},
 			Reach = {},
 			Reached = {},
 			Near = {},
@@ -973,7 +1024,7 @@ local function known(state: State): Memory
 					cell += 1
 					local ground = string.byte(cells, cell)
 					local walks = open and (if deck then ground == ROAD else ground ~= ROCK)
-					buffer.writeu8(memory.Walk, node + column, if walks then 1 else 0)
+					buffer.writei16(memory.Ground, (node + column) * 2, if walks then UNSEEN else BLOCKED)
 				end
 			end
 		end
@@ -990,6 +1041,7 @@ local function known(state: State): Memory
 			marks[at + 1], marks[at + 2], marks[at + 3], marks[at + 4] =
 				building.Id, place, building.Kind, building.Grid
 			memory.Access[index] = accessOf(building)
+			memory.Doors = nil
 			changed = true
 		end
 		local store = isStore(building)
@@ -1006,6 +1058,7 @@ local function known(state: State): Memory
 		for last = #memory.Access, #state.Buildings + 1, -1 do
 			table.remove(memory.Access, last)
 		end
+		memory.Doors = nil
 		changed = true
 	end
 	if changed then
@@ -1025,26 +1078,52 @@ function Grid.Reached(state: State): { [GridId]: boolean }
 	return known(state).Reached
 end
 
--- The buildings within `range` steps along roads of the one with this Id, itself with 0. Kept like Grid.Reach.
-function Grid.Near(state: State, buildingId: number, range: number): { [number]: number }
-	local memory = known(state)
+-- Which buildings meet the road at each node, and where each stands in the list
+local function doorsIn(memory: Memory, buildings: { Building }): { [number]: { number } }
+	local doors = memory.Doors
+	if doors then
+		return doors
+	end
+	local made: { [number]: { number } } = {}
+	table.clear(memory.Index)
+	for index, access in memory.Access do
+		memory.Index[buildings[index].Id] = index
+		for _, node in access do
+			local there = made[node]
+			if there then
+				table.insert(there, index)
+			else
+				made[node] = { index }
+			end
+		end
+	end
+	memory.Doors = made
+	return made
+end
+
+local function nearOf(memory: Memory, buildings: { Building }, buildingId: number, range: number): { [number]: number }
 	local kept = memory.Near[buildingId]
 	if kept and kept[range] then
 		return kept[range]
 	end
 	local near: { [number]: number } = {}
-	for index, building in state.Buildings do
-		if building.Id == buildingId then
-			flood(memory.Walk, memory.Access[index], range, -1)
-			for other, access in memory.Access do
-				local count = fewest(access)
-				if count >= 0 then
-					near[state.Buildings[other].Id] = count
+	local doors = doorsIn(memory, buildings)
+	local index = memory.Index[buildingId]
+	if index then
+		-- The nearest nodes come first, so the first door of a building that is met is its nearest
+		for at = 0, flood(memory, memory.Access[index], range, -1) - 1 do
+			local node = buffer.readu16(queue, at * 2)
+			local there = doors[node]
+			if there then
+				for _, other in there do
+					local id = buildings[other].Id
+					if near[id] == nil then
+						near[id] = buffer.readi16(steps, node * 2)
+					end
 				end
 			end
-			near[buildingId] = 0
-			break
 		end
+		near[buildingId] = 0
 	end
 	table.freeze(near)
 	if kept then
@@ -1055,17 +1134,33 @@ function Grid.Near(state: State, buildingId: number, range: number): { [number]:
 	return near
 end
 
+-- The buildings within `range` steps along roads of the one with this Id, itself with 0. Kept like Grid.Reach.
+function Grid.Near(state: State, buildingId: number, range: number): { [number]: number }
+	return nearOf(known(state), state.Buildings, buildingId, range)
+end
+
+-- Grid.Near for many buildings: Id → range in, Id → what is near out. Much quicker than one by one, because it looks only
+-- once whether something changed.
+function Grid.NearAll(state: State, ranges: { [number]: number }): { [number]: { [number]: number } }
+	local memory = known(state)
+	local all: { [number]: { [number]: number } } = {}
+	for id, range in ranges do
+		all[id] = nearOf(memory, state.Buildings, id, range)
+	end
+	return all
+end
+
 function Grid.Walkable(state: State, id: GridId, cell: number): boolean
-	return buffer.readu8(known(state).Walk, nodeAt(shapes[id], cell)) == 1
+	return canWalk(known(state), nodeAt(shapes[id], cell))
 end
 
 -- The cells one step away where people can walk, a way's other end among them
 function Grid.Neighbours(state: State, id: GridId, cell: number): { Spot }
-	local walk, shape = known(state).Walk, shapes[id]
+	local memory, shape = known(state), shapes[id]
 	local node = nodeAt(shape, cell)
 	local found: { Spot } = {}
 	for _, beside in { node - 1, node + 1, node - shape.Stride, node + shape.Stride, jump[node] } do
-		if buffer.readu8(walk, beside) == 1 then
+		if canWalk(memory, beside) then
 			table.insert(found, { Grid = gridOf[beside], Cell = cellOf[beside] })
 		end
 	end
@@ -1077,7 +1172,7 @@ end
 local function doorsOf(state: State, memory: Memory, id: GridId, cell: number): { number }
 	local shape = shapes[id]
 	local node = nodeAt(shape, cell)
-	if buffer.readu8(memory.Walk, node) == 1 then
+	if canWalk(memory, node) then
 		return { node }
 	end
 	local standing = Grid.BuildingAt(id, state.Buildings, cell)
@@ -1095,10 +1190,9 @@ function Grid.Path(state: State, id: GridId, fromCell: number, toGrid: GridId, t
 		return nil
 	end
 	local memory = known(state)
-	local walk = memory.Walk
 	-- Spread from the goal, then walk down the steps
 	local starts = doorsOf(state, memory, id, fromCell)
-	flood(walk, doorsOf(state, memory, toGrid, toCell), math.huge, if #starts == 1 then starts[1] else -1)
+	flood(memory, doorsOf(state, memory, toGrid, toCell), math.huge, if #starts == 1 then starts[1] else -1)
 	local node, left = -1, math.huge
 	for _, start in starts do
 		local count = buffer.readi16(steps, start * 2)
@@ -1432,7 +1526,7 @@ function Grid.FindRoom(state: State, id: GridId, kind: string): (number?, number
 	local memory = known(state)
 	local walks: ((cell: number) -> boolean)? = nil
 	if memory.Reached[id] then
-		flood(memory.Walk, heartNodes, math.huge, -1)
+		flood(memory, heartNodes, math.huge, -1)
 		local joined: { [number]: boolean } = {}
 		for cell = 1, shape.Count do
 			joined[cell] = buffer.readi16(steps, nodeAt(shape, cell) * 2) >= 0
