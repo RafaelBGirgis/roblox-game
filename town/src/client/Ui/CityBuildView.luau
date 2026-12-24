@@ -1162,14 +1162,25 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	view.SetGoods = goods.Set :: (chips: { CityWords.Chip }) -> ()
 
+	-- On the narrowest screens the words need all the room; the golem beside them shows the place too
+	local narrow, headerShare = false, nil :: number?
+	local function fitHeader()
+		local alone = narrow and words.Text ~= ""
+		title.Visible, counted.Visible = not alone, not alone
+		goal.Root.Visible = not alone and headerShare ~= nil and (headerShare > 0 or counted.Text ~= "")
+		words.Position = UDim2.fromOffset(12, if alone then 5 else 20)
+		words.Size = UDim2.new(1, -88, 0, if alone then 36 else 24)
+	end
+
 	-- `numbers` as "3 of 9"; a `share` of nil hides the bar.
 	function view.SetHeader(name: string, text: string, share: number?, numbers: string?)
 		title.Text = name
 		words.Text = text
-		goal.Root.Visible = share ~= nil and (share > 0 or numbers ~= nil)
 		showMe.Visible = text ~= ""
 		goal.Set(share or 0)
 		counted.Text = numbers or ""
+		headerShare = share
+		fitHeader()
 	end
 
 	function view.Apply(new: CityLayout.Build, newInput: "Touch" | "Gamepad" | "Keys")
@@ -1179,6 +1190,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		goods.Apply(new.Goods, new.GoodsShown)
 		Layout.Place(done.Root, new.Done)
 		Layout.Place(header, new.Header)
+		narrow = new.Header.W < 260
+		fitHeader()
 		Layout.Place(toolsBox, new.Tools)
 		fitPanel()
 		Layout.Place(tabsBox, {
