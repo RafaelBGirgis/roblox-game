@@ -19,19 +19,19 @@ for _, module in Services:GetChildren() do
 		table.insert(ordered, { Name = module.Name, Service = service })
 	end
 end
-table.sort(ordered, function(a, b)
+table.sort(ordered, function(a: any, b: any)
 	local pa, pb = a.Service.Priority or 100, b.Service.Priority or 100
 	if pa ~= pb then
 		return pa < pb
 	end
 	return a.Name < b.Name
 end)
-for _, entry in ordered do
+for _, entry in ordered :: { any } do
 	if entry.Service.Init then
 		entry.Service:Init(loaded)
 	end
 end
-for _, entry in ordered do
+for _, entry in ordered :: { any } do
 	if entry.Service.Start then
 		task.spawn(function()
 			entry.Service:Start()

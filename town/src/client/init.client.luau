@@ -12,19 +12,19 @@ for _, module in Controllers:GetChildren() do
 		table.insert(ordered, { Name = module.Name, Controller = controller })
 	end
 end
-table.sort(ordered, function(a, b)
+table.sort(ordered, function(a: any, b: any)
 	local pa, pb = a.Controller.Priority or 100, b.Controller.Priority or 100
 	if pa ~= pb then
 		return pa < pb
 	end
 	return a.Name < b.Name
 end)
-for _, entry in ordered do
+for _, entry in ordered :: { any } do
 	if entry.Controller.Init then
 		entry.Controller:Init(loaded)
 	end
 end
-for _, entry in ordered do
+for _, entry in ordered :: { any } do
 	if entry.Controller.Start then
 		task.spawn(function()
 			entry.Controller:Start()
