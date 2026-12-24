@@ -1,0 +1,15 @@
+{
+  "name": "ScoreGameKit",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared",
+        "Util": { "$path": "../src/shared/Util" }
+      }
+    },
+    "ServerScriptService": {
+      "Server": { "$path": "src/server" }
+    }
+  }
+}
