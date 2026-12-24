@@ -1,0 +1,963 @@
+--!strict
+-- What the kingdom's screens say and when they say it, worked out from the state alone. No instances, no services
+-- besides the shared configs, so all of it is tested outside Roblox.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityConfig = require(Shared.Config.CityConfig)
+local CityUiConfig = require(Shared.Config.CityUiConfig)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
+local PeopleConfig = require(Shared.Config.PeopleConfig)
+local TownConfig = require(Shared.Config.TownConfig)
+local UiConfig = require(Shared.Config.UiConfig)
+
+type State = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+type GridId = KingdomTypes.GridId
+type Rank = KingdomTypes.Rank
+type Tool = KingdomTypes.Tool
+
+export type Trend = "Rising" | "Falling" | "Steady"
+export type Chip = { Good: string, Amount: number, Limit: number, Trend: Trend, Low: boolean, Full: boolean }
+export type Line = {
+	Good: string,
+	Name: string,
+	Hint: string,
+	Amount: number,
+	Limit: number,
+	In: number,
+	Out: number,
+	Trend: Trend,
+	Low: boolean,
+}
+export type CostPart = { Good: string, Amount: number, Have: number, Short: boolean }
+export type Need = { Id: string, Name: string, Icon: string, Met: number, Service: boolean }
+export type RankInfo = {
+	Id: Rank,
+	Name: string,
+	People: number,
+	Beds: number,
+	Free: number,
+	Wanted: number, -- workers still missing
+	Needs: { Need },
+	Next: string?, -- how the first of them get here
+}
+export type Warning = { Key: string, Text: string, Icon: string, Building: number?, Good: string? }
+export type Group = "Homes" | "Raw" | "Workshops" | "Services" | "Defence" | "Kingdom" | "Small"
+
+local CityWords = {}
+
+CityWords.Groups = {
+	{ Id = "Homes", Name = "Homes", Icon = "House" },
+	{ Id = "Raw", Name = "Gather", Icon = "Raw" },
+	{ Id = "Workshops", Name = "Make", Icon = "Workshop" },
+	{ Id = "Services", Name = "Serve", Icon = "Service" },
+	{ Id = "Defence", Name = "Guard", Icon = "Shield" },
+	{ Id = "Kingdom", Name = "Wonder", Icon = "Wonder" },
+	{ Id = "Small", Name = "Decor", Icon = "Decor" },
+} :: { { Id: Group, Name: string, Icon: string } }
+
+CityWords.ToolInfo = {
+	Dig = { Name = "Dig", Icon = "Dig", Text = "Drag over the rock to dig rooms and tunnels.", Undo = "Fill" },
+	Fill = { Name = "Fill", Icon = "Fill", Text = "Drag over an empty cave to fill it with rock again.", Undo = "Dig" },
+	Road = { Name = "Road", Icon = "Road", Text = "Drag to lay a road. Every door needs one.", Undo = "Clear" },
+	Water = { Name = "Water", Icon = "River", Text = "Drag a river, a pond or a moat. Water is free.", Undo = "Clear" },
+	Wall = { Name = "Wall", Icon = "Wall", Text = "Drag a castle wall. Leave room for a gatehouse.", Undo = "Clear" },
+	Clear = { Name = "Clear", Icon = "Clear", Text = "Drag over roads, water and walls to take them away.", Undo = "" },
+} :: { [string]: { Name: string, Icon: string, Text: string, Undo: string } }
+
+local GOOD_ORDER: { string } = {}
+for id in GoodsConfig do
+	table.insert(GOOD_ORDER, id)
+end
+table.sort(GOOD_ORDER, function(a, b)
+	return GoodsConfig[a].Order < GoodsConfig[b].Order
+end)
+CityWords.GoodOrder = GOOD_ORDER
+
+local KIND_ORDER: { string } = {}
+for kind in CityConfig do
+	table.insert(KIND_ORDER, kind)
+end
+table.sort(KIND_ORDER, function(a, b)
+	return CityConfig[a].Order < CityConfig[b].Order
+end)
+CityWords.KindOrder = KIND_ORDER
+
+local GRID_ORDER: { GridId } = {}
+for id in GridConfig.Grids do
+	table.insert(GRID_ORDER, id)
+end
+table.sort(GRID_ORDER, function(a, b)
+	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
+end)
+CityWords.GridOrder = GRID_ORDER
+
+-- Numbers -----------------------------------------------------------------------------------------
+
+-- 1234 → "1.2k": four letters at most, for chips.
+function CityWords.Number(value: number): string
+	value = math.floor(value + 1e-6)
+	if math.abs(value) < 1000 then
+		return tostring(value)
+	elseif math.abs(value) < 10000 then
+		local tenths = math.floor(value / 100)
+		return if tenths % 10 == 0 then `{tenths // 10}k` else `{tenths // 10}.{tenths % 10}k`
+	end
+	return `{value // 1000}k`
+end
+
+-- A rate per minute: "4", "0.5".
+function CityWords.Rate(value: number): string
+	local tenths = math.floor(math.abs(value) * 10 + 0.5)
+	return if tenths % 10 == 0 then tostring(tenths // 10) else `{tenths // 10}.{tenths % 10}`
+end
+
+local function plural(count: number, one: string, many: string): string
+	return if count == 1 then `1 {one}` else `{count} {many}`
+end
+
+function CityWords.GoodName(id: string): string
+	local good = GoodsConfig[id]
+	return if good then good.Name elseif id == "Food" then "Mushrooms or fish" else id
+end
+
+-- For the middle of a sentence.
+local function lower(id: string): string
+	return string.lower(CityWords.GoodName(id))
+end
+
+local function list(words: { string }): string
+	if #words <= 1 then
+		return words[1] or ""
+	end
+	return `{table.concat(words, ", ", 1, #words - 1)} and {words[#words]}`
+end
+
+-- The town ----------------------------------------------------------------------------------------
+
+function CityWords.People(state: State): number
+	local sum = 0
+	for _, count in state.People do
+		sum += count
+	end
+	return math.floor(sum + 1e-6)
+end
+
+function CityWords.Beds(state: State): number
+	local sum = 0
+	for _, count in state.Homes do
+		sum += count
+	end
+	return math.floor(sum + 1e-6)
+end
+
+-- What decides about things that unlock.
+function CityWords.Most(state: State): number
+	return math.max(math.floor(state.MostPeople or 0), CityWords.People(state))
+end
+
+function CityWords.Building(state: State, id: number): Building?
+	for _, building in state.Buildings do
+		if building.Id == id then
+			return building
+		end
+	end
+	return nil
+end
+
+function CityWords.Has(state: State, kind: string): boolean
+	for _, building in state.Buildings do
+		if building.Kind == kind then
+			return true
+		end
+	end
+	return false
+end
+
+function CityWords.IsCave(grid: GridId): boolean
+	return GridConfig.Grids[grid].Kind == "Cave"
+end
+
+-- Goods -------------------------------------------------------------------------------------------
+
+function CityWords.Trend(state: State, good: string): Trend
+	local rate = state.Rates[good]
+	local net = if rate then rate.In - rate.Out else 0
+	return if net > CityUiConfig.FlatRate then "Rising" elseif net < -CityUiConfig.FlatRate then "Falling" else "Steady"
+end
+
+local function stock(state: State, good: string): (number, number)
+	return state.Goods[good] or 0, state.Limits[good] or GoodsConfig[good].Limit
+end
+
+-- Which goods this town needs to keep going: what its people want and what its buildings work with.
+function CityWords.Needed(state: State): { [string]: boolean }
+	local needed: { [string]: boolean } = {}
+	for rank, info in PeopleConfig.Ranks do
+		if (state.People[rank :: Rank] or 0) >= 1 then
+			for good in info.Goods do
+				if GoodsConfig[good] then
+					needed[good] = true
+				end
+			end
+		end
+	end
+	for _, building in state.Buildings do
+		local config = CityConfig[building.Kind]
+		for good in if config and config.Uses then config.Uses else {} do
+			needed[good] = true
+		end
+	end
+	return needed
+end
+
+-- Goods the player has met: held, made, used or asked for. The others stay out of sight.
+function CityWords.Known(state: State): { [string]: boolean }
+	local known = CityWords.Needed(state)
+	known.Water, known.Wood = true, true
+	for good in GoodsConfig do
+		if (state.Goods[good] or 0) >= 1 then
+			known[good] = true
+		end
+	end
+	for _, building in state.Buildings do
+		local config = CityConfig[building.Kind]
+		if config and config.Makes then
+			known[config.Makes.Good] = true
+		end
+	end
+	return known
+end
+
+-- Whether a stock that somebody needs is running out.
+function CityWords.IsLow(state: State, good: string, needed: { [string]: boolean }): boolean
+	if not needed[good] then
+		return false
+	end
+	local amount, limit = stock(state, good)
+	local rate = state.Rates[good]
+	local net = if rate then rate.In - rate.Out else 0
+	if net > CityUiConfig.FlatRate and amount >= 1 then
+		return false -- it is on its way up
+	end
+	return amount < math.max(1, limit * CityUiConfig.LowShare * 0.5)
+		or (net < -CityUiConfig.FlatRate and amount / -net < CityUiConfig.EmptyMinutes)
+end
+
+local function chip(state: State, good: string, needed: { [string]: boolean }): Chip
+	if good == "Coins" then
+		return {
+			Good = "Coins",
+			Amount = state.Coins,
+			Limit = 0,
+			Trend = if state.CoinsPerMinute > CityUiConfig.FlatRate
+				then "Rising"
+				elseif state.CoinsPerMinute < -CityUiConfig.FlatRate then "Falling"
+				else "Steady",
+			Low = state.Coins < 1 and state.CoinsPerMinute < 0,
+			Full = false,
+		}
+	end
+	local amount, limit = stock(state, good)
+	return {
+		Good = good,
+		Amount = amount,
+		Limit = limit,
+		Trend = CityWords.Trend(state, good),
+		Low = CityWords.IsLow(state, good, needed),
+		Full = amount >= limit - 0.5,
+	}
+end
+
+-- The few goods worth a place in the bar, coins first: what the thing in hand costs, what is running out, what people
+-- live on, what everything is built from.
+function CityWords.Bar(state: State, count: number, focus: { string }?): { Chip }
+	local needed, known = CityWords.Needed(state), CityWords.Known(state)
+	local score: { [string]: number } = {}
+	local basics = { Water = 40, Wood = 38, Mushrooms = 30, Fish = 20, Stone = 18, Planks = 34, Bricks = 26, Bread = 24 }
+	for _, good in GOOD_ORDER do
+		if known[good] then
+			score[good] = ((basics :: any)[good] or 10) - GoodsConfig[good].Order * 0.01
+			if CityWords.IsLow(state, good, needed) then
+				score[good] += 100
+			end
+		end
+	end
+	for index, good in focus or {} do
+		if GoodsConfig[good] then
+			score[good] = 1000 - index
+		end
+	end
+	local best: { string } = {}
+	for good in score do
+		table.insert(best, good)
+	end
+	table.sort(best, function(a, b)
+		return score[a] > score[b]
+	end)
+	local chips: { Chip } = {}
+	local coins = state.Coins >= 1 or state.CoinsPerMinute ~= 0
+	if coins then
+		table.insert(chips, chip(state, "Coins", needed))
+	end
+	local kept: { string } = {}
+	for index = 1, math.min(#best, count - #chips) do
+		kept[index] = best[index]
+	end
+	-- Always in the same order, so that a chip does not jump about
+	table.sort(kept, function(a, b)
+		return GoodsConfig[a].Order < GoodsConfig[b].Order
+	end)
+	for _, good in kept do
+		table.insert(chips, chip(state, good, needed))
+	end
+	return chips
+end
+
+function CityWords.Ledger(state: State): { Line }
+	local needed, known = CityWords.Needed(state), CityWords.Known(state)
+	local lines: { Line } = {}
+	for _, good in GOOD_ORDER do
+		if known[good] then
+			local amount, limit = stock(state, good)
+			local rate = state.Rates[good]
+			table.insert(lines, {
+				Good = good,
+				Name = GoodsConfig[good].Name,
+				Hint = GoodsConfig[good].Hint,
+				Amount = amount,
+				Limit = limit,
+				In = if rate then rate.In else 0,
+				Out = if rate then rate.Out else 0,
+				Trend = CityWords.Trend(state, good),
+				Low = CityWords.IsLow(state, good, needed),
+			})
+		end
+	end
+	return lines
+end
+
+-- Costs -------------------------------------------------------------------------------------------
+
+-- What a building or a stroke costs against what there is; goods in their usual order, coins last.
+function CityWords.Cost(state: State, goods: { [string]: number }, coins: number): { CostPart }
+	local parts: { CostPart } = {}
+	for _, good in GOOD_ORDER do
+		local amount = goods[good]
+		if amount and amount > 0 then
+			local have = state.Goods[good] or 0
+			table.insert(parts, { Good = good, Amount = amount, Have = have, Short = have + 1e-6 < amount })
+		end
+	end
+	if coins > 0 then
+		table.insert(
+			parts,
+			{ Good = "Coins", Amount = coins, Have = state.Coins, Short = state.Coins + 1e-6 < coins }
+		)
+	end
+	return parts
+end
+
+-- "We need 4 more wood and 10 more coins.", or nil when there is enough.
+function CityWords.Missing(parts: { CostPart }): string?
+	local words = {}
+	for _, part in parts do
+		if part.Short then
+			table.insert(words, `{math.ceil(part.Amount - part.Have - 1e-6)} more {lower(part.Good)}`)
+		end
+	end
+	return if #words > 0 then `We need {list(words)}.` else nil
+end
+
+-- `each` is what a cell of road or wall costs.
+function CityWords.StrokeCost(each: { [string]: number }?, cells: number): { [string]: number }
+	local cost: { [string]: number } = {}
+	for good, amount in each or {} do
+		cost[good] = amount * cells
+	end
+	return cost
+end
+
+-- The words beside a stroke: "12 cells of road" and what is missing for it.
+function CityWords.Stroke(tool: Tool, cells: number): string
+	if tool == "Dig" then
+		return `Digging {plural(cells, "spot", "spots")}`
+	elseif tool == "Fill" then
+		return `Filling {plural(cells, "spot", "spots")}`
+	elseif tool == "Clear" then
+		return `Clearing {plural(cells, "spot", "spots")}`
+	end
+	return `{plural(cells, "piece", "pieces")} of {string.lower(CityWords.ToolInfo[tool].Name)}`
+end
+
+-- Building ----------------------------------------------------------------------------------------
+
+-- Where a kind can stand at all, or nil when it can stand on this grid.
+function CityWords.PlaceReason(kind: string, grid: GridId): string?
+	local config = CityConfig[kind]
+	local cave = CityWords.IsCave(grid)
+	if config.Place == "Cave" and not cave then
+		return `The {config.Name} has to stand inside you.`
+	elseif config.Place == "Deck" and cave then
+		return `The {config.Name} needs the open sky.`
+	end
+	return nil
+end
+
+-- How near the people are to a wonder, 0..1; 1 for ordinary buildings.
+function CityWords.Wonder(state: State, kind: string): number
+	local config = CityConfig[kind]
+	if config.Culture == nil then
+		return 1
+	end
+	return math.clamp((state.Culture[config.Culture] or 0) / math.max(1, config.CulturePoints or 1), 0, 1)
+end
+
+-- Why a kind can't be built yet, whatever the place. nil when only a place is missing.
+function CityWords.Blocked(state: State, kind: string): string?
+	local config = CityConfig[kind]
+	local most = CityWords.Most(state)
+	if most < config.People then
+		return `Opens at {config.People} people. You had {most}.`
+	elseif config.OnlyOne and CityWords.Has(state, kind) then
+		return `You have a {config.Name}. One is enough!`
+	elseif config.Culture and CityWords.Wonder(state, kind) < 1 then
+		return `{math.floor(CityWords.Wonder(state, kind) * 100)}% there. {UiConfig.Cultures[config.Culture].How}`
+	end
+	return CityWords.Missing(CityWords.Cost(state, config.Cost, config.Coins))
+end
+
+-- The cards of a group for a grid: what can stand here first, then what stands elsewhere, then a look at what comes.
+function CityWords.Kinds(state: State, group: Group, grid: GridId): { string }
+	local most = CityWords.Most(state)
+	local here, elsewhere, later = {}, {}, {}
+	for _, kind in KIND_ORDER do
+		local config = CityConfig[kind]
+		if config.Group == group then
+			if config.People > most then
+				if #later < CityUiConfig.LockedShown then
+					table.insert(later, kind)
+				end
+			elseif CityWords.PlaceReason(kind, grid) == nil then
+				table.insert(here, kind)
+			elseif group ~= "Small" then
+				table.insert(elsewhere, kind)
+			end
+		end
+	end
+	table.move(elsewhere, 1, #elsewhere, #here + 1, here)
+	table.move(later, 1, #later, #here + 1, here)
+	return here
+end
+
+-- The groups with something in them that can be built, or could be soon.
+function CityWords.OpenGroups(state: State): { [string]: boolean }
+	local most = CityWords.Most(state)
+	local open: { [string]: boolean } = {}
+	for _, config in CityConfig do
+		if config.People <= most or config.People <= most * 1.25 then
+			open[config.Group] = true
+		end
+	end
+	return open
+end
+
+function CityWords.Tools(state: State, grid: GridId): { Tool }
+	if CityWords.IsCave(grid) then
+		return { "Dig", "Fill" }
+	end
+	local most = CityWords.Most(state)
+	local tools: { Tool } = { "Road" }
+	if most >= CityUiConfig.WaterFrom then
+		table.insert(tools, "Water")
+	end
+	if most >= CityUiConfig.WallFrom then
+		table.insert(tools, "Wall")
+	end
+	table.insert(tools, "Clear")
+	return tools
+end
+
+-- What a building does, in goods per minute: { "Wood", 6 } → { "Planks", 4 }.
+export type Flow = { From: { { Good: string, Rate: number } }, To: { Good: string, Rate: number }? }
+function CityWords.Flow(kind: string, work: number?): Flow
+	local config, share = CityConfig[kind], work or 1
+	local from = {}
+	local uses = config.Uses or {}
+	for _, good in GOOD_ORDER do
+		if uses[good] then
+			table.insert(from, { Good = good, Rate = uses[good] * share })
+		end
+	end
+	local makes = config.Makes
+	return { From = from, To = if makes then { Good = makes.Good, Rate = makes.PerMinute * share } else nil }
+end
+
+function CityWords.WorkerText(kind: string): string?
+	local config = CityConfig[kind]
+	if config.Workers <= 0 or config.Tier == nil then
+		return nil
+	end
+	return `{config.Workers} {PeopleConfig.Ranks[config.Tier].Name}`
+end
+
+local WEATHER: { [string]: string } = {
+	Sun = "It needs sun. Take a walk where the sky is clear.",
+	Rain = "It needs rain. Stand under a cloud.",
+	Wind = "No wind up here. Run about, or climb the mountain.",
+	Motion = "It only turns while you move. Go for a run!",
+	Heart = "Your heart beats too slowly for the fire. Run!",
+	Dark = "It is too bright here.",
+	Water = "It needs painted water right beside it.",
+}
+
+-- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong.
+function CityWords.Lacks(state: State, building: Building): string?
+	local config, lacks = CityConfig[building.Kind], building.Lacks
+	if building.Progress < 1 then
+		return "Your people are still building this."
+	elseif building.Health < TownConfig.BrokenBelow or lacks == "Repair" then
+		return "It is broken and stands still. Repair it!"
+	elseif lacks == nil then
+		return nil
+	elseif lacks == "Road" then
+		return if CityWords.IsCave(building.Grid)
+			then "No tunnel leads here from a storehouse. Dig one."
+			else "No road leads here from a storehouse. Draw one."
+	elseif lacks == "Workers" then
+		local rank = if config.Tier then PeopleConfig.Ranks[config.Tier].Name else "People"
+		return `Not enough {rank} to work here. Build or raise homes.`
+	elseif lacks == "Weather" then
+		local from = if config.Makes then config.Makes.From else nil
+		return (if from then WEATHER[from] else nil) or "The weather is wrong for it."
+	elseif lacks == "Room" then
+		local good = if config.Makes then lower(config.Makes.Good) else "goods"
+		return `No room for more {good}. Use some, or build a storehouse.`
+	elseif lacks == "Food" then
+		return "It waits for mushrooms or fish."
+	elseif lacks == "Coins" then
+		return "We can't pay for its upkeep. Homes with happy people bring coins."
+	elseif lacks == "Mood" then
+		return "The people who work here are unhappy. See what they need."
+	elseif lacks == "Shore" then
+		return "It needs more painted water right beside it."
+	elseif GoodsConfig[lacks] then
+		return `It waits for {lower(lacks)}. From: {string.lower(string.sub(GoodsConfig[lacks].Hint, 1, 1))}{string.sub(
+			GoodsConfig[lacks].Hint,
+			2
+		)}.`
+	end
+	return "Something is missing here."
+end
+
+-- "Works at 60%", for the card's bar.
+function CityWords.Work(building: Building): string
+	if building.Progress < 1 then
+		return `Being built: {math.floor(building.Progress * 100)}%`
+	elseif building.Health < TownConfig.BrokenBelow then
+		return "Broken"
+	end
+	local share = math.floor(building.Work * 100 + 0.5)
+	return if share >= 100 then "Working at full speed" elseif share <= 0 then "Standing still" else `Working at {share}%`
+end
+
+-- People ------------------------------------------------------------------------------------------
+
+local function serviceName(id: string): string
+	local config = CityConfig[id]
+	return if config then config.Name else id
+end
+
+local SERVICE_ICONS: { [string]: string } = {
+	Market = "Service",
+	Tavern = "Ale",
+	School = "Book",
+	Bathhouse = "Drain",
+	EchoHall = "Festival",
+	Keep = "Castle",
+}
+
+function CityWords.NeedsOf(state: State, rank: Rank): { Need }
+	local config = PeopleConfig.Ranks[rank]
+	local met = state.Needs[rank] or {}
+	local asked = next(met) ~= nil -- people don't ask for what nobody can build yet
+	local needs: { Need } = {}
+	local function add(id: string, name: string, icon: string, service: boolean)
+		if asked and met[id] == nil then
+			return
+		end
+		table.insert(needs, { Id = id, Name = name, Icon = icon, Met = math.clamp(met[id] or 0, 0, 1), Service = service })
+	end
+	if config.Goods.Food then
+		add("Food", "Mushrooms or fish", "Mushrooms", false)
+	end
+	for _, good in GOOD_ORDER do
+		if config.Goods[good] then
+			add(good, GoodsConfig[good].Name, good, false)
+		end
+	end
+	for _, service in config.Services do
+		add(service, serviceName(service), SERVICE_ICONS[service] or "Service", true)
+	end
+	return needs
+end
+
+function CityWords.Ranks(state: State): { RankInfo }
+	local infos: { RankInfo } = {}
+	local before: string? = nil
+	for _, id in PeopleConfig.Order do
+		local config = PeopleConfig.Ranks[id]
+		local people = math.floor((state.People[id :: Rank] or 0) + 1e-6)
+		local workers = state.Workers[id :: Rank]
+		table.insert(infos, {
+			Id = id :: Rank,
+			Name = config.Name,
+			People = people,
+			Beds = math.floor((state.Homes[id :: Rank] or 0) + 1e-6),
+			Free = if workers then math.floor(workers.Free + 1e-6) else 0,
+			Wanted = if workers then math.max(0, math.ceil(workers.Needed - 1e-6)) else 0,
+			Needs = CityWords.NeedsOf(state, id :: Rank),
+			Next = if people < 1 and before
+				then `Raise a home of {before} to bring the first {config.Name}.`
+				else nil,
+		})
+		before = config.Name
+		if people < 1 then
+			break -- one look ahead is enough
+		end
+	end
+	return infos
+end
+
+-- The line on top of the people page: what would help most.
+function CityWords.PeopleTip(state: State): string
+	local people, beds = CityWords.People(state), CityWords.Beds(state)
+	if beds <= people then
+		return "Every bed is taken. Build another home!"
+	end
+	for _, rank in CityWords.Ranks(state) do
+		if rank.People >= 1 then
+			for _, need in rank.Needs do
+				if need.Met < 0.35 then
+					return if need.Service
+						then `{rank.Name} would love a {need.Name} near their homes.`
+						else `{rank.Name} need {string.lower(need.Name)}.`
+				end
+			end
+			if rank.Wanted > 0 then
+				return `{plural(rank.Wanted, "job waits", "jobs wait")} for {rank.Name}.`
+			end
+		end
+	end
+	return "Your people have what they need. Raise a home!"
+end
+
+-- What a house says about going up a level.
+export type Rise = { Can: boolean, Text: string, Cost: { CostPart }, Level: number }?
+function CityWords.Rise(state: State, building: Building): Rise
+	if building.Progress < 1 then
+		return nil
+	end
+	local config = CityConfig[building.Kind]
+	if config.Levels then
+		-- The Keep: stone upon stone
+		local following = config.Levels[building.Level]
+		if following == nil then
+			return nil
+		end
+		local most = CityWords.Most(state)
+		local cost = CityWords.Cost(state, following.Cost, following.Coins)
+		local missing = if most < following.People
+			then `Grows further at {following.People} people. You had {most}.`
+			else CityWords.Missing(cost)
+		return {
+			Can = missing == nil,
+			Text = missing or `Ready to grow taller!`,
+			Cost = cost,
+			Level = building.Level + 1,
+		}
+	elseif building.Kind ~= "House" then
+		return nil
+	end
+	local rank = PeopleConfig.Ranks[PeopleConfig.Order[building.Level]]
+	local above = PeopleConfig.Ranks[PeopleConfig.Order[building.Level + 1] or ""]
+	if rank == nil or above == nil or rank.Rise == nil then
+		return nil
+	end
+	local share = building.Rise or 0
+	local cost = CityWords.Cost(state, rank.Rise.Cost, rank.Rise.Coins)
+	if share < 1 then
+		return {
+			Can = false,
+			Text = if share > 0.01
+				then `{math.floor(share * 100)}% on the way to {above.Name}`
+				else `Give them all they need and they become {above.Name}.`,
+			Cost = cost,
+			Level = building.Level + 1,
+		}
+	end
+	local missing = CityWords.Missing(cost)
+	return {
+		Can = missing == nil,
+		Text = missing or `Ready to become {above.Name}!`,
+		Cost = cost,
+		Level = building.Level + 1,
+	}
+end
+
+function CityWords.HouseRank(building: Building): Rank
+	return (PeopleConfig.Order[math.clamp(building.Level, 1, #PeopleConfig.Order)] or "Settlers") :: Rank
+end
+
+-- The castle --------------------------------------------------------------------------------------
+
+export type Step = { Text: string, Done: boolean, Share: number? }
+CityWords.CastleNames = { "A Keep", "A Hold", "A Fortress", "A Castle", "A Royal Castle" }
+
+function CityWords.Castle(state: State): (string, { Step })
+	local rules = TownConfig.Kingdom
+	local keep, gate, towers = 0, false, 0
+	for _, building in state.Buildings do
+		if building.Progress >= 1 then
+			if building.Kind == "Keep" then
+				keep = math.max(keep, building.Level)
+			end
+			gate = gate or building.Kind == "Gatehouse"
+			towers += if building.Kind == "Watchtower" then 1 else 0
+		end
+	end
+	local castle, need = state.Castle, rules.CastleTowers
+	local name = if castle.Rank < 1
+		then (if keep > 0 then "A lonely Keep" else "No castle yet")
+		else CityWords.CastleNames[math.min(castle.Rank, 5)]
+	return name,
+		{
+			{ Text = "A Keep in the middle", Done = keep > 0 },
+			{ Text = "A closed ring of walls", Done = castle.Walls >= 0.99, Share = castle.Walls },
+			{ Text = "Water all around it: a moat", Done = castle.Moat >= 0.99, Share = castle.Moat },
+			{
+				Text = `A Gatehouse and {need} Watchtowers`,
+				Done = gate and towers >= need,
+				Share = ((if gate then 1 else 0) + math.min(towers, need)) / (1 + need),
+			},
+			{
+				Text = `The Keep at level {rules.CastleKeepLevel}`,
+				Done = keep >= rules.CastleKeepLevel,
+				Share = math.min(1, keep / rules.CastleKeepLevel),
+			},
+		}
+end
+
+function CityWords.ShowsCastle(state: State): boolean
+	return CityWords.Most(state) >= CityUiConfig.CastleFrom or CityWords.Has(state, "Keep")
+end
+
+-- Warnings ----------------------------------------------------------------------------------------
+
+-- The one thing that is wrong and matters most, or nil. Small troubles are only shown on the building itself.
+function CityWords.Warning(state: State): Warning?
+	if state.Flood > TownConfig.FloodDamageAbove then
+		return { Key = "Flood", Text = "The flood breaks homes! Get out of the rain!", Icon = "Drain" }
+	end
+	local needed = CityWords.Needed(state)
+	if CityWords.People(state) >= 1 then
+		if CityWords.IsLow(state, "Water", needed) then
+			return {
+				Key = "Water",
+				Text = if CityWords.Has(state, "RainBarrel")
+					then "We're thirsty! Stand under a rain cloud."
+					elseif CityWords.Has(state, "DripWell") then "We're thirsty! Another well would help."
+					else "We're thirsty! Dig a drip well in.",
+				Icon = "Water",
+				Good = "Water",
+			}
+		end
+		local mushrooms, fish = state.Goods.Mushrooms or 0, state.Goods.Fish or 0
+		local more = if mushrooms >= fish then "Mushrooms" else "Fish"
+		if CityWords.IsLow(state, more, { [more] = true }) then
+			return {
+				Key = "Food",
+				Text = if CityWords.Has(state, "MushroomCellar")
+					then "We're hungry! Another mushroom cellar?"
+					else "We're hungry! Build a mushroom cellar.",
+				Icon = "Mushrooms",
+				Good = more,
+			}
+		end
+	end
+	local broken, brokenId, cut, cutId = 0, nil :: number?, 0, nil :: number?
+	for _, building in state.Buildings do
+		local config = CityConfig[building.Kind]
+		if building.Progress >= 1 and config and not config.Decor then
+			if building.Health < TownConfig.BrokenBelow then
+				broken += 1
+				brokenId = brokenId or building.Id
+			elseif building.Lacks == "Road" then
+				cut += 1
+				cutId = cutId or building.Id
+			end
+		end
+	end
+	if broken > 0 then
+		return {
+			Key = "Broken",
+			Text = `{plural(broken, "building is", "buildings are")} broken. Repair!`,
+			Icon = "Hammer",
+			Building = brokenId,
+		}
+	elseif cut >= CityUiConfig.WarnCutOff then
+		return {
+			Key = "Road",
+			Text = `{plural(cut, "building has", "buildings have")} no way to a storehouse.`,
+			Icon = "Road",
+			Building = cutId,
+		}
+	elseif state.Flood > 0.15 then
+		return { Key = "Wet", Text = "Streets are flooding. Leave the rain for a bit.", Icon = "Drain" }
+	end
+	return nil
+end
+
+-- Requests ----------------------------------------------------------------------------------------
+
+export type Goal = {
+	Text: string,
+	Counted: string?, -- "3 of 9"
+	Share: number,
+	Kind: string?, -- to be built
+	Tool: Tool?, -- to be painted with
+	Building: number?, -- to be looked at
+	Grid: GridId?, -- where, if they said so or there is only one sensible place
+	Cell: number?, -- a way to dig or draw to
+	Place: string?, -- in the world
+	Page: ("Goods" | "People" | "Castle")?, -- of the kingdom sheet, when there is nothing to show in the world
+}
+
+local function firstGrid(state: State, fits: (GridId) -> boolean): GridId?
+	for _, id in GRID_ORDER do
+		if state.Open[id] and fits(id) then
+			return id
+		end
+	end
+	return nil
+end
+
+local function find(state: State, fits: (Building) -> boolean): Building?
+	for _, building in state.Buildings do
+		if fits(building) then
+			return building
+		end
+	end
+	return nil
+end
+
+-- The house whose people wait to go up a rank, or the one that is nearest to it.
+function CityWords.Riser(state: State, level: number?): Building?
+	local best: Building? = nil
+	for _, building in state.Buildings do
+		if
+			building.Kind == "House"
+			and building.Progress >= 1
+			and building.Level < 4
+			and (level == nil or building.Level == level)
+			and (best == nil or (building.Rise or 0) > (best.Rise or 0))
+		then
+			best = building
+		end
+	end
+	return best
+end
+
+-- What the people ask for, and where "Show me" leads. `config` is the entry of KingdomRequestConfig.
+function CityWords.Goal(state: State, config: any): Goal?
+	local request = state.Request
+	if request == nil or config == nil then
+		return nil
+	end
+	local verb, what = string.match(config.Goal, "^(%w+):?(%w*)$")
+	local grid: GridId? = config.Grid
+	if grid and (GridConfig.Grids[grid] == nil or not state.Open[grid]) then
+		grid = nil
+	end
+	local kind: string?, tool: Tool?, building: Building?, cell: number? = nil, nil, nil, nil
+	local page: ("Goods" | "People" | "Castle")? = nil
+	if verb == "Build" and CityConfig[what] then
+		kind = what
+	elseif verb == "People" then
+		kind = "House"
+	elseif verb == "Rose" or verb == "Rank" then
+		local level = (table.find(PeopleConfig.Order, what) or 2) - 1
+		building = CityWords.Riser(state, level) or CityWords.Riser(state)
+		page = "People"
+	elseif verb == "Join" then
+		for _, way in GridConfig.Ways do
+			local onA = way.B == what
+			if (onA or way.A == what) and state.Open[if onA then way.A else way.B] then
+				if grid == nil or grid == (if onA then way.A else way.B) then
+					grid = if onA then way.A else way.B
+					local columns = GridConfig.Grids[grid :: GridId].Columns
+					cell = if onA then (way.RowA - 1) * columns + way.ColumnA else (way.RowB - 1) * columns + way.ColumnB
+					break
+				end
+			end
+		end
+		if grid then
+			tool = if CityWords.IsCave(grid) then "Dig" else "Road"
+		end
+	elseif verb == "Walls" or verb == "Moat" or verb == "Keep" then
+		building = find(state, function(each)
+			return each.Kind == "Keep"
+		end)
+		page = "Castle"
+		if building and verb ~= "Keep" then
+			grid, tool, building = building.Grid, if verb == "Walls" then "Wall" else "Water", nil
+		end
+	elseif verb == "Castle" then
+		page = "Castle"
+	elseif verb == "Sent" then
+		building = find(state, function(each)
+			return each.Kind == "WayfarersHall"
+		end)
+	elseif (verb == "Have" or verb == "Gain") and config.Place == nil then
+		page = "Goods"
+	elseif verb and CityWords.ToolInfo[verb] then
+		tool = verb :: Tool
+	end
+	if building then
+		grid = building.Grid
+	end
+	if grid and kind and CityWords.PlaceReason(kind, grid) then
+		grid = nil
+	end
+	if grid == nil and kind then
+		local wanted = kind
+		grid = firstGrid(state, function(id)
+			return CityWords.PlaceReason(wanted, id) == nil
+		end)
+	elseif grid == nil and tool then
+		local digs = tool == "Dig" or tool == "Fill"
+		grid = firstGrid(state, function(id)
+			return CityWords.IsCave(id) == digs
+		end)
+	end
+	local amount = config.Amount or 1
+	return {
+		Text = config.Text,
+		Counted = if amount > 1 and verb ~= "Feel" and verb ~= "Friend" and verb ~= "Rest"
+			then `{math.floor(request.Progress * amount + 0.01)} of {math.floor(amount)}`
+			else nil,
+		Share = math.clamp(request.Progress, 0, 1),
+		Kind = kind,
+		Tool = tool,
+		Building = if building then building.Id else nil,
+		Grid = grid,
+		Cell = cell,
+		Place = config.Place,
+		Page = page,
+	}
+end
+
+return CityWords
