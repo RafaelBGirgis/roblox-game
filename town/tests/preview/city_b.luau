@@ -17,7 +17,7 @@ local MINE = { Services = true, Defence = true, Kingdom = true, Small = true }
 local BUDGET = { Full = { 1, 22 }, Simple = { 1, 5 }, Block = { 1, 2 } }
 
 setmetatable(CityStyle.Colors :: any, nil)
-local problems, tally = {}, {}
+local problems: any, tally: any = {}, {}
 
 local function dump(list, model, place, night)
 	for _, part in model:GetChildren() do
@@ -63,8 +63,11 @@ local function check(kind, model, detail, where, fit, most)
 		if part ~= model.PrimaryPart then
 			local held = weld and (weld.Part0.CFrame * weld.C0 * weld.C1:Inverse()).Position - part.CFrame.Position
 			if held == nil or held.Magnitude > 1e-3 then
-				table.insert(problems, `{name}: {part.Name} is not welded in place`)
+				problems[`{name}: {part.Name} is not welded in place`] = true
 			end
+		end
+		if part:IsA("Part") and part.Shape.Name == "Cylinder" and math.abs(part.Size.Y - part.Size.Z) > 1e-3 then
+			problems[`{name}: {part.Name} is an oval cylinder, which Roblox cannot draw`] = true
 		end
 		local round = part:IsA("Part") and (part.Shape.Name == "Ball" or part:FindFirstChildOfClass("SpecialMesh"))
 		local tube = part:IsA("Part") and part.Shape.Name == "Cylinder"
@@ -90,28 +93,26 @@ local function check(kind, model, detail, where, fit, most)
 		or high.Z > fit.D / 2 + slack
 		or high.Y > fit.H + slack
 	then
-		table.insert(
-			problems,
-			string.format(
-				"%s: x %.2f..%.2f z %.2f..%.2f y %.2f..%.2f leaves %dx%dx%d",
-				name,
-				low.X,
-				high.X,
-				low.Z,
-				high.Z,
-				low.Y,
-				high.Y,
-				fit.W,
-				fit.D,
-				fit.H
-			)
-		)
+		problems[string.format(
+			"%s: x %.2f..%.2f z %.2f..%.2f y %.2f..%.2f leaves %dx%dx%d",
+			name,
+			low.X,
+			high.X,
+			low.Z,
+			high.Z,
+			low.Y,
+			high.Y,
+			fit.W,
+			fit.D,
+			fit.H
+		)] =
+			true
 	end
 	if count > most then
-		table.insert(problems, `{name}: {count} parts, {most} allowed`)
+		problems[`{name}: {count} parts, {most} allowed`] = true
 	end
 	tally[detail] = tally[detail] or {}
-	table.insert(tally[detail], `{kind}{if where == "Cave" then "(cave)" else ""}={count}`)
+	tally[detail][`{kind}{if where == "Cave" then "(cave)" else ""}`] = count
 	return count
 end
 
@@ -127,13 +128,13 @@ end
 local function sheet(name, items, detail, where, night, wide)
 	local list, labels = {}, {}
 	local x, z, tall = 0, 0, 0
-	local width = wide or 34
+	local width = wide or 19
 	local spots, rowDeep = {}, 0
 	for _, item in items do
 		local fit = CityConfig[item.Kind].Fit
 		local d = if where == "Cave" then math.min(3, fit.D) else fit.D
 		if x + fit.W > width then
-			x, z, rowDeep = 0, z + rowDeep + 3.4, 0
+			x, z, rowDeep = 0, z + rowDeep + (if where == "Cave" then 9 else 4.4), 0
 		end
 		table.insert(spots, { Item = item, X = x + fit.W / 2, Z = z + d / 2, D = d, Fit = fit })
 		x += fit.W + 1.2
@@ -191,9 +192,9 @@ for group, kinds in groups do
 			end
 		end
 		for _, detail in { "Full", "Simple", "Block" } do
-			sheet(`kinds{group}{where}{detail}`, items, detail, where, false, if group == "Small" then 18 else nil)
+			sheet(`kinds{group}{where}{detail}`, items, detail, where, false, if group == "Small" then 13 else nil)
 		end
-		sheet(`kinds{group}{where}Night`, items, "Full", where, true, if group == "Small" then 18 else nil)
+		sheet(`kinds{group}{where}Night`, items, "Full", where, true, if group == "Small" then 13 else nil)
 	end
 	-- Closer pictures
 	for _, kind in kinds do
@@ -244,9 +245,9 @@ if Models.Wall then
 					return other == "#" or other == "G" or (r == 2 and other == "G")
 				end
 				if what == "#" then
-					local mask = (if wall(0, 1) then 1 else 0)
+					local mask = (if wall(0, -1) then 1 else 0)
 						+ (if wall(1, 0) then 2 else 0)
-						+ (if wall(0, -1) then 4 else 0)
+						+ (if wall(0, 1) then 4 else 0)
 						+ (if wall(-1, 0) then 8 else 0)
 					local model = Models.Wall(mask, detail, CELL)
 					local count = 0
@@ -288,9 +289,14 @@ if not fs.isDir(out) then
 end
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 for detail, list in tally do
-	print(detail, table.concat(list, " "))
+	local line = {}
+	for name, count in list do
+		table.insert(line, `{name}={count}`)
+	end
+	table.sort(line)
+	print(detail, table.concat(line, " "))
 end
-for _, line in problems do
+for line in problems do
 	print("PROBLEM", line)
 end
-print(#problems == 0 and "all fit" or `{#problems} problems`)
+print(next(problems) and "see problems above" or "all fit")
