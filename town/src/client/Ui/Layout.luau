@@ -1,0 +1,191 @@
+--!strict
+-- Where everything goes, as plain numbers, so it can be checked for every screen without Roblox.
+-- Input is the safe area (below Roblox's top bar, clear of notches) in layout pixels.
+export type Rect = { X: number, Y: number, W: number, H: number }
+
+export type Hud = {
+	Compact: boolean,
+	Town: Rect, -- people
+	Mood: Rect,
+	Resources: { Rect }, -- Water, Food, Wood, Ore; a rate hangs RATE below each
+	Menu: Rect,
+	Request: Rect,
+	Tail: "Down" | "Right", -- the side of the bubble that points at the body
+	Notices: Rect,
+	Banner: Rect, -- replaces the request and the notices for a moment
+	Build: Rect,
+	Panel: Rect, -- menu, over everything
+	Marker: Rect, -- the request arrow stays in here
+	Stick: Rect?, -- kept clear for the thumbs
+	Jump: Rect?,
+}
+
+export type Build = {
+	Side: boolean, -- cards in a column at the right instead of a row at the bottom
+	Resources: { Rect },
+	Bar: Rect, -- district arrows, name and Done
+	Cards: Rect, -- also where a tapped building's repair and remove go
+	Card: Rect, -- size of one card
+	Free: Rect, -- where the district is seen
+	Notices: Rect,
+}
+
+local Layout = {}
+
+Layout.Rate = 15 -- height of the "+1.2/s" under a resource
+local EDGE = 8
+local GAP = 6
+local CHIP = 44
+
+local function rect(x: number, y: number, w: number, h: number): Rect
+	return { X = x, Y = y, W = w, H = h }
+end
+
+-- Four chips from x to x + width.
+local function chips(x: number, y: number, width: number): { Rect }
+	local each = (width - GAP * 3) / 4
+	local list = {}
+	for index = 0, 3 do
+		table.insert(list, rect(x + index * (each + GAP), y, each, CHIP))
+	end
+	return list
+end
+
+-- Roblox's own touch buttons (TouchJump and the dynamic thumbstick's resting place).
+local function thumbs(w: number, h: number): (Rect, Rect)
+	if math.min(w, h) <= 500 then
+		return rect(0, h - 130, 130, 130), rect(w - 100, h - 94, 80, 80)
+	end
+	return rect(0, h - 240, 240, 240), rect(w - 175, h - 215, 130, 130)
+end
+
+function Layout.Hud(w: number, h: number, touch: boolean): Hud
+	local oneRow = w >= 610
+	local town: Rect, mood: Rect, menu: Rect
+	local resources: { Rect }
+	local below: number
+	if oneRow then
+		local total = math.min(w - EDGE * 2, 760)
+		local x = (w - total) / 2
+		local people = if total > 700 then 122 else 104
+		local face = if total > 700 then 112 else 74
+		town = rect(x, EDGE, people, CHIP)
+		mood = rect(x + people + GAP, EDGE, face, CHIP)
+		menu = rect(x + total - CHIP, EDGE, CHIP, CHIP)
+		local from = mood.X + mood.W + GAP
+		resources = chips(from, EDGE, menu.X - GAP - from)
+		below = EDGE + CHIP + Layout.Rate + 5
+	else
+		local inner = w - EDGE * 2
+		town = rect(EDGE, EDGE, 122, CHIP)
+		menu = rect(EDGE + inner - CHIP, EDGE, CHIP, CHIP)
+		mood = rect(town.X + town.W + GAP, EDGE, menu.X - GAP * 2 - town.X - town.W, CHIP)
+		resources = chips(EDGE, EDGE + CHIP + GAP, inner)
+		below = EDGE + CHIP * 2 + GAP + Layout.Rate + 5
+	end
+
+	local short = h < 430 and w >= 560 -- a phone on its side
+	local request: Rect, notices: Rect
+	local tail: "Down" | "Right" = "Down"
+	if short then
+		-- Beside the body, not over it.
+		local side = math.min(260, w / 2 - 95)
+		request = rect(EDGE, below, side, 76)
+		notices = rect(w - EDGE - side, below, side, 74)
+		tail = "Right"
+	else
+		local width = math.min(w - EDGE * 2, 420)
+		request = rect((w - width) / 2, below, width, 62)
+		notices = rect((w - width) / 2, below + 62 + 16, width, 74)
+	end
+	local bannerWidth = math.min(w - EDGE * 2, 440)
+	local banner = rect((w - bannerWidth) / 2, below, bannerWidth, 104)
+	if short then
+		banner = rect(EDGE, below, request.W, 104)
+	end
+
+	local stick: Rect?, jump: Rect? = nil, nil
+	local build: Rect
+	local markerBottom: number
+	if touch then
+		local s, j = thumbs(w, h)
+		stick, jump = s, j
+		local size = if math.min(w, h) <= 500 then 78 else 92
+		-- Above the jump button, or beside it where there is no room above.
+		build = if short
+			then rect(j.X - 14 - size, h - 14 - size, size, size)
+			else rect(w - 12 - size, j.Y - 12 - size, size, size)
+		markerBottom = build.Y - 10
+	else
+		build = rect((w - 176) / 2, h - 16 - 58, 176, 58)
+		markerBottom = build.Y - 12
+	end
+	local markerTop = if short then below else notices.Y + 34 + 6
+	local markerLeft, markerRight = 14, w - 14
+	if short then
+		markerLeft = request.X + request.W + 26
+		markerTop = below -- a passing notice may cover the pin
+	end
+
+	local panelW, panelH = math.min(380, w - EDGE * 2), math.min(400, h - EDGE * 2)
+	return {
+		Compact = mood.W < 90,
+		Town = town,
+		Mood = mood,
+		Resources = resources,
+		Menu = menu,
+		Request = request,
+		Tail = tail,
+		Notices = notices,
+		Banner = banner,
+		Build = build,
+		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
+		Marker = rect(markerLeft, markerTop, markerRight - markerLeft, markerBottom - markerTop),
+		Stick = stick,
+		Jump = jump,
+	}
+end
+
+function Layout.Build(w: number, h: number): Build
+	if h < 430 and w >= 560 then
+		local column = 244
+		local left = w - column - EDGE * 3
+		local bar = rect(EDGE, h - EDGE - 52, left, 52)
+		local top = EDGE + CHIP + Layout.Rate + 4
+		return {
+			Side = true,
+			Resources = chips(EDGE, EDGE, left),
+			Bar = bar,
+			Cards = rect(w - EDGE - column, EDGE, column, h - EDGE * 2),
+			Card = rect(0, 0, column - 16, 78),
+			Free = rect(EDGE, top, left, bar.Y - top - 4),
+			Notices = rect(EDGE + (left - 280) / 2, top, 280, 74),
+		}
+	end
+	local big = w >= 700
+	local cardsH = if big then 184 else 160
+	local cardsW = math.min(w - EDGE * 2, 1080)
+	local cards = rect((w - cardsW) / 2, h - EDGE - cardsH, cardsW, cardsH)
+	local barW = math.min(w - EDGE * 2, 520)
+	local bar = rect((w - barW) / 2, cards.Y - EDGE - 52, barW, 52)
+	local stripW = math.min(w - EDGE * 2, 480)
+	local top = EDGE + CHIP + Layout.Rate + 4
+	local noticeW = math.min(w - EDGE * 2, 420)
+	return {
+		Side = false,
+		Resources = chips((w - stripW) / 2, EDGE, stripW),
+		Bar = bar,
+		Cards = cards,
+		Card = rect(0, 0, if big then 148 else 122, cardsH - 16),
+		Free = rect(EDGE, top, w - EDGE * 2, bar.Y - top - 6),
+		Notices = rect((w - noticeW) / 2, top, noticeW, 74),
+	}
+end
+
+function Layout.Place(gui: GuiObject, where: Rect)
+	gui.AnchorPoint = Vector2.zero
+	gui.Position = UDim2.fromOffset(math.round(where.X), math.round(where.Y))
+	gui.Size = UDim2.fromOffset(math.round(where.W), math.round(where.H))
+end
+
+return Layout

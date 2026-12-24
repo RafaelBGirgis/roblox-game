@@ -27,7 +27,7 @@ end
 for _, entry in ordered :: { any } do
 	if entry.Controller.Start then
 		task.spawn(function()
-			entry.Controller:Start()
+			(entry.Controller :: any):Start()
 		end)
 	end
 end

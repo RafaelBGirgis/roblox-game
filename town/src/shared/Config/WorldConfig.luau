@@ -32,8 +32,8 @@ local WorldConfig = {
 	RunSpeed = 58,
 	JumpHeight = 16,
 	StillSpeed = 1.5, -- slower than this counts as still
-	HardLanding = 95, -- falling speed that counts as Impact 1
-	SoftLanding = 40, -- falling speed that counts as Impact 0
+	HardLanding = 115, -- falling speed that counts as Impact 1
+	SoftLanding = 62, -- falling speed that counts as Impact 0
 
 	BridgeDistance = 26, -- between two bodies at scale 4
 	BridgeStillSeconds = 1.5,

@@ -1,0 +1,578 @@
+--!strict
+-- Players' bodies: spawns them as giants, moves them, sits them down, grows them, and reads what they feel.
+--
+-- How the size works: the character is loaded with the player's own look but standard R15 proportions
+-- (HumanoidDescription scales), because districts are placed in units of that body; then Model:ScaleTo makes it a
+-- giant. ScaleTo also rewrites WalkSpeed, JumpHeight and HipHeight, so those are always set again after it.
+--
+-- Sensors are measured from the body's physics here, never reported by the client.
+local CollectionService = game:GetService("CollectionService")
+local PhysicsService = game:GetService("PhysicsService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
+local Types = require(ReplicatedStorage.Shared.Types)
+local Validate = require(ReplicatedStorage.Shared.Util.Validate)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
+
+local GIANTS = "Giants" -- collision group: giants walk through each other, so nobody can shove a town over
+local BASE_SCALE = 4 -- WorldConfig's speeds are for this size
+local TORSO = Vector3.new(2, 1.6, 1)
+
+type Body = {
+	Player: Player,
+	Character: Model,
+	Humanoid: Humanoid,
+	Root: BasePart,
+	Hip: number, -- HipHeight at scale 1
+	Scale: number,
+	-- movement
+	Steady: number, -- seconds of steady walking
+	Run: number, -- 0 walking .. 1 running
+	Sitting: boolean,
+	SitBefore: number?, -- a wish to sit that waits for the ground until this time
+	Growing: boolean,
+	SitTween: Tween?,
+	-- senses
+	Last: Vector3,
+	Speed: number, -- smoothed, along the ground
+	Apex: number, -- where the current fall began
+	FallPeak: number,
+	Impact: number, -- hardest landing since the last Sample
+	Still: number,
+	QuietUntil: number,
+}
+
+local BodyService = { Priority = 20 }
+
+local services: { [string]: any } = {}
+local bodies: { [Player]: Body } = {}
+local tiers: { [Player]: number } = {}
+local loading: { [Player]: boolean } = {}
+
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+groundParams.IgnoreWater = true
+groundParams.RespectCanCollide = true
+
+local function tierScale(player: Player): number
+	local tier = math.clamp(tiers[player] or 1, 1, #TownConfig.Tiers)
+	return TownConfig.Tiers[tier].Scale
+end
+
+local function sizeFactor(scale: number): number
+	return (scale / BASE_SCALE) ^ BodyConfig.SpeedPower
+end
+
+local function runSpeed(scale: number): number
+	return WorldConfig.RunSpeed * sizeFactor(scale)
+end
+
+local function standHeight(body: Body): number
+	return body.Hip * body.Scale + body.Root.Size.Y / 2
+end
+
+local function applySpeed(body: Body)
+	local speed = (WorldConfig.WalkSpeed + (WorldConfig.RunSpeed - WorldConfig.WalkSpeed) * body.Run)
+		* sizeFactor(body.Scale)
+	if math.abs(body.Humanoid.WalkSpeed - speed) > 0.25 then
+		body.Humanoid.WalkSpeed = speed
+	end
+end
+
+local function applyScale(body: Body, scale: number)
+	body.Scale = scale
+	body.Character:ScaleTo(scale)
+	body.Humanoid.HipHeight = body.Hip * scale
+	body.Humanoid.UseJumpPower = false
+	body.Humanoid.JumpHeight = WorldConfig.JumpHeight * sizeFactor(scale)
+	applySpeed(body)
+	body.Character:SetAttribute("BodyScale", scale)
+end
+
+local function groundUnder(position: Vector3, reach: number): number?
+	-- Giants are not ground
+	local giants: { Instance } = {}
+	for _, body in bodies do
+		table.insert(giants, body.Character)
+	end
+	groundParams.FilterDescendantsInstances = giants
+	local hit = workspace:Raycast(position, Vector3.new(0, -reach, 0), groundParams)
+	return if hit then hit.Position.Y else nil
+end
+
+-- The body was put somewhere: forget the fall it seems to have made.
+local function forgetMotion(body: Body)
+	body.Last = body.Root.Position
+	body.Apex = body.Last.Y
+	body.FallPeak = 0
+	body.Speed = 0
+	body.QuietUntil = os.clock() + BodyConfig.TeleportQuiet
+end
+
+local function uprightAt(body: Body, position: Vector3): CFrame
+	local look = body.Root.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	return if flat.Magnitude > 0.05 then CFrame.lookAt(position, position + flat) else CFrame.new(position)
+end
+
+local function putOnMeadow(body: Body)
+	local spot = WorldConfig.SpawnPosition
+	-- Side by side when several arrive at once
+	local angle = (body.Player.UserId % 8) * math.pi / 4
+	local at = Vector3.new(spot.X + math.cos(angle) * 9, 0, spot.Z + math.sin(angle) * 9)
+	local ground = groundUnder(at + Vector3.new(0, 40, 0), 80) or 0
+	local position = Vector3.new(at.X, ground + standHeight(body) + 0.5, at.Z)
+	-- Facing the mountain and Old Moss
+	local moss = WorldConfig.OldMoss.Position
+	body.Root.AssemblyLinearVelocity = Vector3.zero
+	body.Root.AssemblyAngularVelocity = Vector3.zero
+	body.Character:PivotTo(CFrame.lookAt(position, Vector3.new(moss.X, position.Y, moss.Z)))
+	forgetMotion(body)
+end
+
+-- Loading ------------------------------------------------------------------------------------------------
+
+local function describe(player: Player): HumanoidDescription
+	local ok, description = pcall(function()
+		return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId)
+	end)
+	-- Studio's test players have no avatar
+	local look = if ok and description then description else Instance.new("HumanoidDescription")
+	look.HeightScale = 1
+	look.WidthScale = 1
+	look.DepthScale = 1
+	look.HeadScale = 1
+	look.BodyTypeScale = 0
+	look.ProportionScale = 0
+	return look
+end
+
+local function isOff(size: Vector3, standard: Vector3, tolerance: number): boolean
+	local ratio = size / standard
+	return math.max(math.abs(ratio.X - 1), math.abs(ratio.Y - 1), math.abs(ratio.Z - 1)) > tolerance
+end
+
+-- Some avatar bundles have a torso or head so unlike the standard one that no town could stand on it.
+local function standardParts(character: Model, look: HumanoidDescription): boolean
+	local changed = false
+	local torso, head = character:FindFirstChild("UpperTorso"), character:FindFirstChild("Head")
+	if torso and torso:IsA("BasePart") and isOff(torso.Size, TORSO, BodyConfig.TorsoTolerance) then
+		look.Torso, look.LeftArm, look.RightArm, look.LeftLeg, look.RightLeg = 0, 0, 0, 0, 0
+		changed = true
+	end
+	if head and head:IsA("BasePart") and isOff(head.Size, Vector3.one * 1.2, BodyConfig.HeadTolerance) then
+		look.Head = 0
+		changed = true
+	end
+	return changed
+end
+
+local function joinGiants(character: Model)
+	local function add(item: Instance)
+		if item:IsA("BasePart") then
+			item.CollisionGroup = GIANTS
+		end
+	end
+	character.DescendantAdded:Connect(add)
+	for _, item in character:GetDescendants() do
+		add(item)
+	end
+end
+
+local spawnBody: (player: Player) -> ()
+
+local function dropBody(player: Player)
+	local body = bodies[player]
+	bodies[player] = nil
+	if body and body.SitTween then
+		body.SitTween:Cancel()
+	end
+end
+
+local function prepare(player: Player, character: Model, look: HumanoidDescription)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not (humanoid and humanoid:IsA("Humanoid") and root and root:IsA("BasePart")) then
+		warn(`[BodyService] {player.Name}'s body did not load`)
+		return
+	end
+	if humanoid.RigType ~= Enum.HumanoidRigType.R15 then
+		warn("[BodyService] this game needs Avatar Type = R15 in Game Settings")
+	end
+	root.Anchored = true
+	local deadline = os.clock() + BodyConfig.AppearanceSeconds
+	while not player:HasAppearanceLoaded() and os.clock() < deadline and character.Parent do
+		task.wait(0.1)
+	end
+	if standardParts(character, look) then
+		local ok, problem = pcall(function()
+			humanoid:ApplyDescriptionAsync(look)
+		end)
+		if not ok then
+			warn(`[BodyService] standard body for {player.Name}: {problem}`)
+		end
+	end
+	if character.Parent == nil or player.Parent ~= Players or player.Character ~= character then
+		return
+	end
+
+	humanoid.AutomaticScalingEnabled = false -- or it would set HipHeight back
+	humanoid.BreakJointsOnDeath = false
+	humanoid.RequiresNeck = false
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.NameDisplayDistance = 260
+	-- Tripping would shake a town for no reason. The client owns the states, see BodyController.
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+
+	local body: Body = {
+		Player = player,
+		Character = character,
+		Humanoid = humanoid,
+		Root = root,
+		Hip = humanoid.HipHeight,
+		Scale = 1,
+		Steady = 0,
+		Run = 0,
+		Sitting = false,
+		SitBefore = nil,
+		Growing = false,
+		SitTween = nil,
+		Last = root.Position,
+		Speed = 0,
+		Apex = root.Position.Y,
+		FallPeak = 0,
+		Impact = 0,
+		Still = 0,
+		QuietUntil = 0,
+	}
+	bodies[player] = body
+	joinGiants(character)
+	applyScale(body, tierScale(player))
+	putOnMeadow(body)
+	character:SetAttribute("TownId", player.UserId)
+	character:SetAttribute("Sitting", false)
+	CollectionService:AddTag(character, "TownHost")
+	root.Anchored = false
+
+	humanoid.Died:Once(function()
+		task.wait(BodyConfig.RespawnSeconds)
+		if player.Character == character then
+			spawnBody(player)
+		end
+	end)
+end
+
+function spawnBody(player: Player)
+	if loading[player] or player.Parent ~= Players then
+		return
+	end
+	loading[player] = true
+	local ok, problem = pcall(function()
+		local look = describe(player)
+		if player.Parent ~= Players then
+			return
+		end
+		dropBody(player)
+		player:LoadCharacterWithHumanoidDescriptionAsync(look)
+		local character = player.Character
+		if character then
+			prepare(player, character, look)
+		end
+	end)
+	loading[player] = nil
+	if not ok then
+		warn(`[BodyService] spawning {player.Name}: {problem}`)
+	end
+	if bodies[player] == nil and player.Parent == Players then
+		task.delay(BodyConfig.RespawnSeconds, spawnBody, player)
+	end
+end
+
+-- Sitting --------------------------------------------------------------------------------------------------
+
+local function moveSeat(body: Body, seconds: number)
+	local ground = groundUnder(body.Root.Position, standHeight(body) * 2)
+	if ground == nil then
+		return
+	end
+	local at = body.Root.Position
+	local goal = uprightAt(body, Vector3.new(at.X, ground + BodyConfig.SitUnits * body.Scale, at.Z))
+	if body.SitTween then
+		body.SitTween:Cancel()
+		body.SitTween = nil
+	end
+	if seconds <= 0 then
+		body.Root.CFrame = goal
+	else
+		local tween = TweenService:Create(body.Root, TweenInfo.new(seconds, Enum.EasingStyle.Quad), { CFrame = goal })
+		body.SitTween = tween
+		tween:Play()
+	end
+end
+
+-- True once the body sits; false while there is no ground close below.
+local function trySit(body: Body): boolean
+	local ground = groundUnder(body.Root.Position, standHeight(body) * 1.25)
+	if ground == nil or math.abs(body.Root.AssemblyLinearVelocity.Y) > WorldConfig.SoftLanding then
+		return false
+	end
+	body.SitBefore = nil
+	body.Sitting = true
+	body.Steady, body.Run = 0, 0
+	applySpeed(body)
+	body.Root.AssemblyLinearVelocity = Vector3.zero
+	body.Root.Anchored = true
+	body.Humanoid.Sit = true
+	body.Character:SetAttribute("Sitting", true)
+	moveSeat(body, BodyConfig.SitTweenSeconds)
+	return true
+end
+
+local function standUp(body: Body)
+	body.SitBefore = nil
+	if not body.Sitting then
+		return
+	end
+	body.Sitting = false
+	if body.SitTween then
+		body.SitTween:Cancel()
+		body.SitTween = nil
+	end
+	-- Feet back on the ground before physics takes over, or the legs would start inside it
+	local at = body.Root.Position
+	local ground = groundUnder(at, standHeight(body) * 2) or at.Y - BodyConfig.SitUnits * body.Scale
+	body.Root.CFrame = uprightAt(body, Vector3.new(at.X, ground + standHeight(body) + 0.3, at.Z))
+	body.Humanoid.Sit = false
+	body.Character:SetAttribute("Sitting", false)
+	body.Root.Anchored = false
+	body.Root.AssemblyLinearVelocity = Vector3.zero
+	forgetMotion(body)
+end
+
+function BodyService:SetSitting(player: Player, sitting: boolean)
+	local body = bodies[player]
+	if body == nil then
+		return
+	end
+	if not sitting then
+		standUp(body)
+	elseif not body.Sitting and not trySit(body) then
+		body.SitBefore = os.clock() + BodyConfig.SitWaitSeconds
+	end
+end
+
+-- Growing --------------------------------------------------------------------------------------------------
+
+local function grow(body: Body)
+	if body.Growing then
+		return -- the running loop reads the newest tier
+	end
+	body.Growing = true
+	local pause = BodyConfig.GrowSeconds / BodyConfig.GrowSteps
+	local start = body.Scale
+	while bodies[body.Player] == body do
+		local goal = tierScale(body.Player)
+		local left = goal - body.Scale
+		if math.abs(left) < 1e-3 then
+			break
+		end
+		-- Even steps. While walking, the Humanoid lifts the root by itself as HipHeight grows; a seated body is
+		-- anchored and has to be lifted.
+		local step = math.max(0.02, math.abs(goal - start) / BodyConfig.GrowSteps)
+		applyScale(body, body.Scale + math.clamp(left, -step, step))
+		if body.Sitting then
+			moveSeat(body, 0)
+		end
+		task.wait(pause)
+	end
+	body.Growing = false
+end
+
+function BodyService:SetTier(player: Player, tier: number)
+	tiers[player] = tier
+	local body = bodies[player]
+	if body then
+		task.spawn(grow, body)
+	end
+end
+
+-- Senses ---------------------------------------------------------------------------------------------------
+
+local function submersion(body: Body): number
+	local at = body.Root.Position
+	local surface: number? = services.WorldService:WaterSurfaceAt(at)
+	if surface == nil then
+		return 0
+	end
+	local below = if body.Sitting then BodyConfig.SitUnits * body.Scale else standHeight(body)
+	local feet = at.Y - below
+	return math.clamp((surface - feet) / (BodyConfig.HeightUnits * body.Scale), 0, 1)
+end
+
+-- A landing counts only if the body really dropped about as far as that speed needs.
+local function land(body: Body, now: number)
+	local peak, dropped = body.FallPeak, body.Apex - body.Root.Position.Y
+	body.FallPeak = 0
+	if now < body.QuietUntil or dropped < peak ^ 2 / (2 * workspace.Gravity) * BodyConfig.FallTrust then
+		return
+	end
+	-- Bigger bodies jump higher, so their own jump must feel the same to the town
+	local ease = math.sqrt(sizeFactor(body.Scale))
+	local soft, hard = WorldConfig.SoftLanding * ease, WorldConfig.HardLanding * ease
+	local impact = math.clamp((peak - soft) / (hard - soft), 0, 1)
+	if submersion(body) > 0.15 then
+		impact *= BodyConfig.SplashShare
+	end
+	body.Impact = math.max(body.Impact, impact)
+end
+
+local function feel(body: Body, dt: number, now: number)
+	local at = body.Root.Position
+	if at ~= at or at.Y < BodyConfig.LostBelow then
+		putOnMeadow(body)
+		return
+	end
+	local moved = at - body.Last
+	body.Last = at
+	if moved.Magnitude / dt > BodyConfig.TeleportSpeed then
+		forgetMotion(body)
+		return
+	end
+
+	local flat = Vector3.new(moved.X, 0, moved.Z).Magnitude / dt
+	body.Speed += (flat - body.Speed) * math.min(1, dt / BodyConfig.SpeedWindow)
+
+	local rise = body.Root.AssemblyLinearVelocity.Y
+	if -rise > body.FallPeak then
+		if body.FallPeak <= 0 then
+			body.Apex = math.max(at.Y - moved.Y, at.Y)
+		end
+		body.FallPeak = -rise
+	elseif body.FallPeak > 0 and -rise < body.FallPeak * 0.4 then
+		land(body, now)
+	end
+
+	local settled = body.Sitting or body.Growing or math.abs(rise) < WorldConfig.StillSpeed * 2
+	body.Still = if body.Speed < WorldConfig.StillSpeed and settled then body.Still + dt else 0
+end
+
+-- Walking turns into running by itself, so phones need no extra button.
+local function pace(body: Body, dt: number)
+	local steady = body.Speed > body.Humanoid.WalkSpeed * BodyConfig.RunKeepShare
+	body.Steady = if steady then body.Steady + dt else 0
+	if body.Steady >= BodyConfig.RunAfterSeconds then
+		body.Run = math.min(1, body.Run + dt / BodyConfig.RunRampSeconds)
+	elseif not steady then
+		body.Run = 0
+	end
+	applySpeed(body)
+end
+
+local function update(dt: number)
+	local now = os.clock()
+	for _, body in bodies do
+		if body.Root.Parent == nil then
+			continue
+		end
+		feel(body, dt, now)
+		if body.Sitting then
+			continue
+		end
+		pace(body, dt)
+		local before = body.SitBefore
+		if before and not trySit(body) and now > before then
+			body.SitBefore = nil
+			Remotes.FireClient("Notify", body.Player, "Find solid ground to sit on.", "Bad")
+		end
+	end
+end
+
+-- What the body feels now. Forgets the held impact.
+function BodyService:Sample(player: Player): Types.Sensors
+	local world = services.WorldService
+	local body = bodies[player]
+	if body == nil then
+		return {
+			Speed = 0,
+			Impact = 0,
+			Rain = 0,
+			Sun = 0,
+			Cold = 0,
+			Submerged = 0,
+			StillSeconds = 0,
+			Night = world:IsNight(),
+			Gathering = nil,
+			Friend = false,
+		}
+	end
+	local at = body.Root.Position
+	local impact = body.Impact
+	body.Impact = 0
+	return {
+		Speed = math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
+		Impact = impact,
+		Rain = world:RainAt(at),
+		Sun = world:SunAt(at),
+		Cold = world:ColdAt(at),
+		Submerged = submersion(body),
+		StillSeconds = body.Still,
+		Night = world:IsNight(),
+		Gathering = world:GatheringAt(at),
+		Friend = services.BridgeService:IsOpen(player.UserId),
+	}
+end
+
+function BodyService:BodyPosition(host: Model): Vector3?
+	local torso = host:FindFirstChild("UpperTorso")
+	return if torso and torso:IsA("BasePart") then torso.Position else nil
+end
+
+-- The player's body once it is ready to carry a town, and for how long it has been still.
+function BodyService:GetHost(player: Player): (Model?, number)
+	local body = bodies[player]
+	if body == nil then
+		return nil, 0
+	end
+	return body.Character, body.Still
+end
+
+function BodyService:Init(loaded: { [string]: any })
+	services = loaded
+	Players.CharacterAutoLoads = false
+	PhysicsService:RegisterCollisionGroup(GIANTS)
+	PhysicsService:CollisionGroupSetCollidable(GIANTS, GIANTS, false)
+end
+
+function BodyService:Start()
+	Remotes.OnServerEvent("Sit", function(player: Player, sitting: unknown)
+		if Validate.Boolean(sitting) then
+			BodyService:SetSitting(player, sitting :: boolean)
+		end
+	end)
+	Players.PlayerAdded:Connect(spawnBody)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		dropBody(player)
+		tiers[player] = nil
+	end)
+	for _, player in Players:GetPlayers() do
+		task.spawn(spawnBody, player)
+	end
+
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		waited += dt
+		if waited >= 1 / BodyConfig.SampleRate then
+			update(waited)
+			waited = 0
+		end
+	end)
+end
+
+return BodyService

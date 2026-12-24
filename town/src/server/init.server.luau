@@ -34,7 +34,7 @@ end
 for _, entry in ordered :: { any } do
 	if entry.Service.Start then
 		task.spawn(function()
-			entry.Service:Start()
+			(entry.Service :: any):Start()
 		end)
 	end
 end

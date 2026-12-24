@@ -1,0 +1,568 @@
+--!strict
+-- The picture of building mode: district bar, building cards, repair and remove, and the rings over the plots.
+-- BuildController decides what it shows. Nothing here needs exact aim: rings are only drawings, the controller
+-- finds the plot nearest to a tap.
+local Kit = require(script.Parent.Kit)
+local Icons = require(script.Parent.Icons)
+local Layout = require(script.Parent.Layout)
+local Theme = require(script.Parent.Theme)
+
+export type Card = {
+	Kind: string,
+	Name: string,
+	Description: string,
+	Costs: { { Resource: string, Amount: number, Short: boolean } },
+	Locked: string?, -- "Needs 8 people"
+	Wanted: boolean, -- the people are asking for one
+}
+
+export type Marker = {
+	Position: Vector2, -- layout pixels
+	Look: "Empty" | "Broken" | "None",
+	Focus: boolean,
+}
+
+export type Inspect = {
+	Title: string,
+	Text: string,
+	Health: number,
+	Repair: string?, -- nil when nothing is broken
+	CanRepair: boolean,
+	Remove: string,
+	Focus: number?, -- 1 repair, 2 remove, 3 close
+}
+
+export type Actions = {
+	Done: () -> (),
+	Step: (direction: number) -> (),
+	Pick: (kind: string) -> (),
+	Repair: () -> (),
+	Remove: () -> (),
+	CloseInspect: () -> (),
+	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the live model in
+	SwipeDistance: number,
+}
+
+type CardParts = {
+	Root: TextButton,
+	Panel: Frame,
+	Edge: UIStroke,
+	Costs: { TextLabel },
+	Viewport: ViewportFrame,
+}
+
+local BuildView = {}
+
+local INSET = 5
+local PAD = 3 -- room for a picked card's thick edge
+
+function BuildView.new(root: Frame, actions: Actions)
+	local view = {}
+	local layout: Layout.Build? = nil
+
+	local markers = Kit.Box({ Name = "Markers", Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = root })
+	local pool: { Frame } = {}
+
+	-- District bar
+	local bar = Kit.Box({ Name = "Bar", ZIndex = 3, Parent = root })
+	local district = Kit.Panel({ Name = "District", Active = true, Parent = bar })
+	local previous = Kit.Key({
+		Name = "Previous",
+		Icon = "Left",
+		Color = Theme.Sky,
+		Position = UDim2.new(0, 4, 0.5, -22),
+		Parent = district,
+	}, function()
+		actions.Step(-1)
+	end)
+	local following = Kit.Key({
+		Name = "Next",
+		Icon = "Right",
+		Color = Theme.Sky,
+		Position = UDim2.new(1, -48, 0.5, -22),
+		Parent = district,
+	}, function()
+		actions.Step(1)
+	end)
+	local keyHints: { TextLabel } = {}
+	for index, key in { previous, following } do
+		local label = Kit.Label({
+			Name = "KeyHint",
+			Heading = true,
+			TextSize = 11,
+			TextColor3 = Theme.OnColor,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.new(0, 0, 1, -14),
+			Size = UDim2.new(1, 0, 0, 12),
+			ZIndex = 20,
+			Parent = key.Face,
+		})
+		keyHints[index] = label
+	end
+	local name = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 17,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(50, 3),
+		Size = UDim2.new(1, -100, 0, 19),
+		Parent = district,
+	})
+	local sub = Kit.Label({
+		Name = "Sub",
+		TextSize = 12,
+		TextWrapped = true,
+		TextColor3 = Theme.InkSoft,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		LineHeight = 0.95,
+		Position = UDim2.fromOffset(50, 21),
+		Size = UDim2.new(1, -100, 0, 30),
+		Parent = district,
+	})
+	local done = Kit.Key({
+		Name = "Done",
+		Text = "Done",
+		TextSize = 18,
+		Color = Theme.Leaf,
+		Parent = bar,
+	}, actions.Done)
+
+	-- Swiping across the bar changes district too.
+	district.InputBegan:Connect(function(input: InputObject)
+		if
+			input.UserInputType ~= Enum.UserInputType.Touch
+			and input.UserInputType ~= Enum.UserInputType.MouseButton1
+		then
+			return
+		end
+		local from = input.Position.X
+		local connection: RBXScriptConnection
+		connection = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+			if input.UserInputState == Enum.UserInputState.End then
+				connection:Disconnect()
+				local moved = input.Position.X - from
+				if math.abs(moved) >= actions.SwipeDistance then
+					actions.Step(if moved < 0 then 1 else -1)
+				end
+			elseif input.UserInputState == Enum.UserInputState.Cancel then
+				connection:Disconnect()
+			end
+		end)
+	end)
+
+	-- Cards
+	local tray = Kit.Panel({ Name = "Cards", Active = true, Radius = 18, ZIndex = 3, Parent = root })
+	local list: ScrollingFrame = Kit.new("ScrollingFrame", {
+		Name = "List",
+		BackgroundTransparency = 1,
+		-- Inside the tray's round corners, which a scrolling frame would not follow.
+		Position = UDim2.fromOffset(INSET, INSET),
+		Size = UDim2.new(1, -INSET * 2, 1, -INSET * 2),
+		ScrollBarThickness = 0,
+		CanvasSize = UDim2.new(),
+		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
+		Selectable = false,
+		Parent = tray,
+	})
+	local cards: { [string]: CardParts } = {}
+	local order: { string } = {}
+	local signature = ""
+	local picked: string? = nil
+	local focused: string? = nil
+
+	local function paint(kind: string)
+		local card = cards[kind]
+		if card == nil then
+			return
+		end
+		card.Panel.BackgroundColor3 = if kind == picked then Color3.fromRGB(255, 232, 178) else Theme.OnColor
+		card.Edge.Color = if kind == focused
+			then Theme.Sky
+			elseif kind == picked then Theme.Persimmon
+			else Theme.PaperEdge
+		card.Edge.Thickness = if kind == picked or kind == focused then 4 else 2
+	end
+
+	local function makeCard(info: Card, index: number, side: boolean, size: Layout.Rect): CardParts
+		local position = if side
+			then UDim2.fromOffset(PAD, PAD + (index - 1) * (size.H + 8))
+			else UDim2.fromOffset(PAD + (index - 1) * (size.W + 8), PAD)
+		local card: TextButton = Kit.new("TextButton", {
+			Name = info.Kind,
+			Text = "",
+			AutoButtonColor = false,
+			Selectable = false, -- BuildController moves the focus itself
+			BackgroundTransparency = 1,
+			Position = position,
+			Size = UDim2.fromOffset(size.W, size.H),
+			Parent = list,
+		})
+		local panel = Kit.new("Frame", {
+			Name = "Panel",
+			BackgroundColor3 = Theme.OnColor,
+			Size = UDim2.fromScale(1, 1),
+			Parent = card,
+		})
+		Kit.Corner(panel, 12)
+		local edge = Kit.Stroke(panel)
+		local previewW = if side then 64 else size.W - 12
+		local previewH = if side then size.H - 12 else size.H - 90
+		local viewport: ViewportFrame = Kit.new("ViewportFrame", {
+			Name = "Preview",
+			BackgroundColor3 = Color3.fromRGB(196, 224, 232),
+			Position = UDim2.fromOffset(6, 6),
+			Size = UDim2.fromOffset(previewW, previewH),
+			Ambient = Color3.fromRGB(170, 165, 160),
+			LightColor = Color3.fromRGB(255, 246, 226),
+			LightDirection = Vector3.new(-1, -2, -1),
+			ImageTransparency = if info.Locked then 0.5 else 0,
+			Parent = panel,
+		})
+		Kit.Corner(viewport, 9)
+		local textX = if side then 78 else 7
+		local textW = size.W - textX - 6
+		local textY = if side then 6 else previewH + 9
+		Kit.Label({
+			Name = "Title",
+			Heading = true,
+			Text = info.Name,
+			TextSize = 15,
+			TextColor3 = if info.Locked then Theme.InkSoft else Theme.Ink,
+			Position = UDim2.fromOffset(textX, textY),
+			Size = UDim2.fromOffset(textW, 17),
+			Parent = panel,
+		})
+		Kit.Label({
+			Name = "Text",
+			Text = info.Description,
+			TextSize = 12,
+			TextWrapped = true,
+			TextColor3 = Theme.InkSoft,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			LineHeight = 0.9,
+			Position = UDim2.fromOffset(textX, textY + 17),
+			Size = UDim2.fromOffset(textW, if side then 30 else 40),
+			Parent = panel,
+		})
+		local costs: { TextLabel } = {}
+		local costY = size.H - 24
+		if info.Locked then
+			Kit.Icon("Lock", {
+				Position = UDim2.fromOffset(textX, costY + 1),
+				Size = UDim2.fromOffset(16, 16),
+				Parent = panel,
+			})
+			Kit.Label({
+				Name = "Needs",
+				Text = info.Locked,
+				TextSize = 12,
+				Position = UDim2.fromOffset(textX + 19, costY),
+				Size = UDim2.fromOffset(textW - 19, 18),
+				Parent = panel,
+			})
+		else
+			for slot, cost in info.Costs do
+				local x = textX + (slot - 1) * 48
+				Kit.Icon(cost.Resource, {
+					Position = UDim2.fromOffset(x, costY),
+					Size = UDim2.fromOffset(18, 18),
+					Parent = panel,
+				})
+				costs[slot] = Kit.Label({
+					Name = "Cost",
+					Heading = true,
+					Text = tostring(cost.Amount),
+					TextSize = 15,
+					Position = UDim2.fromOffset(x + 21, costY),
+					Size = UDim2.fromOffset(27, 18),
+					Parent = panel,
+				})
+			end
+		end
+		if info.Wanted then
+			local tag = Kit.new("Frame", {
+				Name = "Wanted",
+				BackgroundColor3 = Theme.Persimmon,
+				Position = UDim2.fromOffset(10, 10),
+				Size = UDim2.fromOffset(if side then 56 else 64, 18),
+				ZIndex = 4,
+				Parent = panel,
+			})
+			Kit.Corner(tag, 9)
+			Kit.Label({
+				Text = "Wanted",
+				TextSize = 12,
+				TextColor3 = Theme.OnColor,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				Parent = tag,
+			})
+		end
+		card.Activated:Connect(function()
+			actions.Pick(info.Kind)
+		end)
+		actions.Preview(info.Kind, viewport)
+		return { Root = card, Panel = panel, Edge = edge, Costs = costs, Viewport = viewport }
+	end
+
+	function view.SetCards(infos: { Card })
+		local current = layout
+		if current == nil then
+			return
+		end
+		local parts = { tostring(current.Side), tostring(current.Card.W), tostring(current.Card.H) }
+		for _, info in infos do
+			table.insert(parts, `{info.Kind}:{info.Locked or ""}:{info.Wanted}`)
+		end
+		local newSignature = table.concat(parts, "|")
+		if newSignature ~= signature then
+			signature = newSignature
+			list:ClearAllChildren()
+			table.clear(cards)
+			table.clear(order)
+			for index, info in infos do
+				cards[info.Kind] = makeCard(info, index, current.Side, current.Card)
+				table.insert(order, info.Kind)
+				paint(info.Kind)
+			end
+			local along = if current.Side then current.Card.H else current.Card.W
+			local length = PAD * 2 + #infos * (along + 8) - 8
+			list.CanvasSize = if current.Side then UDim2.fromOffset(0, length) else UDim2.fromOffset(length, 0)
+			list.ScrollingDirection = if current.Side then Enum.ScrollingDirection.Y else Enum.ScrollingDirection.X
+		end
+		for _, info in infos do
+			for slot, label in cards[info.Kind].Costs do
+				label.TextColor3 = if info.Costs[slot].Short then Theme.Berry else Theme.Ink
+			end
+		end
+	end
+
+	local function reveal(kind: string)
+		local card, current = cards[kind], layout
+		if card == nil or current == nil then
+			return
+		end
+		local offset = card.Root.Position
+		local goal: Vector2
+		if current.Side then
+			goal = Vector2.new(0, offset.Y.Offset - (current.Cards.H - INSET * 2 - current.Card.H) / 2)
+			goal = Vector2.new(
+				0,
+				math.clamp(goal.Y, 0, math.max(0, list.CanvasSize.Y.Offset - current.Cards.H + INSET * 2))
+			)
+		else
+			goal = Vector2.new(offset.X.Offset - (current.Cards.W - INSET * 2 - current.Card.W) / 2, 0)
+			goal = Vector2.new(
+				math.clamp(goal.X, 0, math.max(0, list.CanvasSize.X.Offset - current.Cards.W + INSET * 2)),
+				0
+			)
+		end
+		-- CanvasPosition is in screen pixels, the rest of the layout is not.
+		local scale = if current.Cards.W > 0 then tray.AbsoluteSize.X / current.Cards.W else 1
+		Kit.Tween(list, 0.25, { CanvasPosition = goal * scale })
+	end
+
+	function view.SetPicked(kind: string?, show: boolean)
+		local before = picked
+		picked = kind
+		if before then
+			paint(before)
+		end
+		if kind then
+			paint(kind)
+			if show then
+				reveal(kind)
+			end
+			if kind ~= before and cards[kind] then
+				Kit.Bump(cards[kind].Panel, 0.05)
+			end
+		end
+	end
+
+	-- Gamepad and arrow keys.
+	function view.FocusCard(kind: string?)
+		local before = focused
+		focused = kind
+		if before then
+			paint(before)
+		end
+		if kind then
+			paint(kind)
+			reveal(kind)
+		end
+	end
+
+	function view.Order(): { string }
+		return order
+	end
+
+	function view.Viewport(kind: string): ViewportFrame?
+		local card = cards[kind]
+		return if card then card.Viewport else nil
+	end
+
+	-- Nudges the tray when someone taps a plot before picking a building.
+	function view.NudgeCards()
+		Kit.Bump(tray, 0.04)
+	end
+
+	-- Repair and remove take the place of the cards
+	local sheet =
+		Kit.Panel({ Name = "Inspect", Active = true, Radius = 18, Visible = false, ZIndex = 4, Parent = root })
+	local sheetTitle = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 20,
+		Position = UDim2.fromOffset(16, 8),
+		Size = UDim2.new(1, -76, 0, 24),
+		Parent = sheet,
+	})
+	local sheetText = Kit.Label({
+		Name = "Text",
+		TextSize = 13,
+		TextWrapped = true,
+		TextColor3 = Theme.InkSoft,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(16, 32),
+		Size = UDim2.new(1, -76, 0, 32),
+		Parent = sheet,
+	})
+	local sheetHealth = Kit.Bar({
+		Name = "Health",
+		Position = UDim2.fromOffset(16, 70),
+		Size = UDim2.new(1, -32, 0, 10),
+		Parent = sheet,
+	}, Theme.Leaf)
+	local repair = Kit.Key({
+		Name = "Repair",
+		Text = "Repair",
+		TextSize = 16,
+		Color = Theme.Leaf,
+		Position = UDim2.fromOffset(14, 92),
+		Size = UDim2.new(0.5, -18, 0, 56),
+		Parent = sheet,
+	}, actions.Repair)
+	local remove = Kit.Key({
+		Name = "Remove",
+		Text = "Remove",
+		TextSize = 16,
+		Color = Theme.Berry,
+		Position = UDim2.new(0.5, 4, 0, 92),
+		Size = UDim2.new(0.5, -18, 0, 56),
+		Parent = sheet,
+	}, actions.Remove)
+	local closeSheet = Kit.Key({
+		Name = "Close",
+		Icon = "Close",
+		IconSize = 18,
+		Color = Theme.Stone,
+		Position = UDim2.new(1, -52, 0, 8),
+		Parent = sheet,
+	}, actions.CloseInspect)
+
+	function view.SetInspect(info: Inspect?)
+		sheet.Visible = info ~= nil
+		tray.Visible = info == nil
+		if info == nil then
+			return
+		end
+		sheetTitle.Text = info.Title
+		sheetText.Text = info.Text
+		sheetHealth.Set(
+			info.Health,
+			if info.Health > 0.7 then Theme.Leaf elseif info.Health > 0.35 then Theme.Honey else Theme.Berry
+		)
+		repair.SetText(info.Repair or "All good")
+		repair.SetEnabled(info.Repair ~= nil and info.CanRepair)
+		remove.SetText(info.Remove)
+		repair.SetFocus(info.Focus == 1)
+		remove.SetFocus(info.Focus == 2)
+		closeSheet.SetFocus(info.Focus == 3)
+	end
+
+	-- `tone` colours the second line: plain hint, an instruction, or a reason.
+	function view.SetDistrict(title: string, text: string, tone: "Hint" | "Do" | "No")
+		name.Text = title
+		sub.Text = text
+		sub.TextColor3 = if tone == "Do"
+			then Theme.Persimmon:Lerp(Theme.Ink, 0.25)
+			elseif tone == "No" then Theme.Berry
+			else Theme.InkSoft
+	end
+
+	function view.SetMarkers(wanted: { Marker })
+		for index, marker in wanted do
+			local ring = pool[index]
+			if ring == nil then
+				ring = Kit.new("Frame", {
+					Name = "Ring",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					BackgroundColor3 = Theme.Leaf,
+					Size = UDim2.fromOffset(28, 28),
+					Parent = markers,
+				})
+				Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = ring })
+				Kit.new("UIStroke", {
+					Name = "Edge",
+					Color = Theme.OnColor,
+					Thickness = 3,
+					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+					Parent = ring,
+				})
+				Kit.Box({
+					Name = "Icon",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(16, 16),
+					Parent = ring,
+				})
+				pool[index] = ring
+			end
+			local icon = ring:FindFirstChild("Icon") :: Frame
+			local edge = ring:FindFirstChild("Edge") :: UIStroke
+			local show = marker.Look ~= "None"
+			ring.Visible = show or marker.Focus
+			ring.Position = UDim2.fromOffset(marker.Position.X, marker.Position.Y)
+			ring.Size = if marker.Focus then UDim2.fromOffset(48, 48) else UDim2.fromOffset(28, 28)
+			ring.BackgroundTransparency = if marker.Focus then 1 else 0.1
+			ring.BackgroundColor3 = if marker.Look == "Broken" then Theme.Berry else Theme.Leaf
+			edge.Color = if marker.Focus then Theme.Honey else Theme.OnColor
+			icon.Visible = show and not marker.Focus
+			Icons.Draw(icon, if marker.Look == "Broken" then "Alert" else "Plus")
+		end
+		for index = #wanted + 1, #pool do
+			pool[index].Visible = false
+		end
+	end
+
+	function view.Apply(newLayout: Layout.Build, input: "Touch" | "Gamepad" | "Keys")
+		layout = newLayout
+		Layout.Place(bar, newLayout.Bar)
+		Layout.Place(tray, newLayout.Cards)
+		local cardsAt = newLayout.Cards
+		local sheetW = math.min(cardsAt.W, 460)
+		Layout.Place(sheet, {
+			X = cardsAt.X + (cardsAt.W - sheetW) / 2,
+			Y = cardsAt.Y,
+			W = sheetW,
+			H = cardsAt.H,
+		})
+		local doneWidth = if input == "Touch" then 74 else 96
+		district.Size = UDim2.new(1, -doneWidth - 6, 1, 0)
+		done.Root.Position = UDim2.new(1, -doneWidth, 0, 0)
+		done.Root.Size = UDim2.new(0, doneWidth, 1, 0)
+		done.SetText(if input == "Touch" then "Done" else "Done [B]")
+		for _, key in { previous, following } do
+			if key.Icon then
+				key.Icon.Position = UDim2.new(0.5, 0, 0.5, if input == "Touch" then 0 else -6)
+			end
+		end
+		keyHints[1].Text = if input == "Keys" then "Q" elseif input == "Gamepad" then "LB" else ""
+		keyHints[2].Text = if input == "Keys" then "E" elseif input == "Gamepad" then "RB" else ""
+	end
+
+	return view
+end
+
+return BuildView

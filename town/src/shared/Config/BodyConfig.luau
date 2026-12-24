@@ -1,0 +1,37 @@
+--!strict
+-- How a giant's body behaves. Lengths called "units" are multiplied by the body scale.
+local BodyConfig = {
+	SpeedPower = 0.5, -- speed and jump grow with (scale / 4) ^ this
+	RunAfterSeconds = 1.5, -- steady walking before the walk turns into a run
+	RunRampSeconds = 1,
+	RunKeepShare = 0.55, -- share of the current speed that still counts as steady movement
+
+	HeightUnits = 5.2, -- soles to crown
+	StandUnits = 3, -- soles to the middle of the root part
+	SitUnits = 1.35, -- the same while sitting on the ground
+	SitTweenSeconds = 0.35,
+	SitWaitSeconds = 3, -- a sit asked for in mid-air waits this long for the ground
+	GrowSeconds = 1.8,
+	GrowSteps = 14,
+
+	-- Reading the body
+	SampleRate = 30,
+	SpeedWindow = 0.3,
+	TeleportSpeed = 420, -- moving faster than this between samples is a teleport, not a fall
+	TeleportQuiet = 0.8, -- seconds without impacts after one
+	FallTrust = 0.45, -- share of the height a fall at that speed needs, that must really have been dropped
+	SplashShare = 0.2, -- impact left when landing in water
+
+	RespawnSeconds = 2,
+	LostBelow = -90, -- a body under this height is put back on the meadow
+	AppearanceSeconds = 3, -- longest wait for clothes before the body appears anyway
+	-- Bodies whose parts are further off standard than this get the standard body parts (keeping colours, clothes, hair)
+	TorsoTolerance = 0.2,
+	HeadTolerance = 0.35,
+
+	-- Bridges
+	BridgeCloseRatio = 1.35, -- a bridge holds until the bodies are this much further apart than it takes to open
+	BridgeTick = 0.25,
+}
+
+return table.freeze(BodyConfig)

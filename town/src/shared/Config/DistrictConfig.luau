@@ -24,10 +24,11 @@ export type District = {
 }
 
 local DistrictConfig: { [Types.DistrictId]: District } = {
+	-- The shoulders stand 0.28 above the torso: a swinging blocky arm reaches 0.27 above it and must stay in the earth.
 	LeftShoulder = {
 		Name = "Left Shoulder",
 		BodyPart = "UpperTorso",
-		Deck = Vector3.new(-1.36, 0.86, 0),
+		Deck = Vector3.new(-1.36, 1.08, 0),
 		Size = Vector2.new(1.36, 1.5),
 		Plots = {
 			Vector3.new(-0.38, 0, -0.44),
@@ -49,7 +50,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 	RightShoulder = {
 		Name = "Right Shoulder",
 		BodyPart = "UpperTorso",
-		Deck = Vector3.new(1.36, 0.86, 0),
+		Deck = Vector3.new(1.36, 1.08, 0),
 		Size = Vector2.new(1.36, 1.5),
 		Plots = {
 			Vector3.new(0.38, 0, -0.44),
@@ -60,7 +61,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 			Vector3.new(-0.12, 0, 0.48),
 		},
 		PlotSize = 0.42,
-		UnlockPopulation = 14,
+		UnlockPopulation = 12,
 		SunShare = 1,
 		RainShare = 1,
 		WindShare = 0.7,
@@ -72,20 +73,20 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 		Name = "Back",
 		BodyPart = "UpperTorso",
 		Deck = Vector3.new(0, -0.1, 0.95),
-		Size = Vector2.new(2, 0.9),
-		-- Three shelves going down the back like rice terraces.
+		Size = Vector2.new(2, 1.2),
+		-- Three shelves going down the back like rice terraces, far enough apart that roofs clear the shelf above.
 		Plots = {
-			Vector3.new(-0.6, 0.45, -0.2),
-			Vector3.new(0, 0.45, -0.2),
-			Vector3.new(0.6, 0.45, -0.2),
-			Vector3.new(-0.6, -0.15, 0),
-			Vector3.new(0, -0.15, 0),
-			Vector3.new(0.6, -0.15, 0),
-			Vector3.new(-0.35, -0.75, 0.2),
-			Vector3.new(0.35, -0.75, 0.2),
+			Vector3.new(-0.6, 0.45, -0.24),
+			Vector3.new(0, 0.45, -0.24),
+			Vector3.new(0.6, 0.45, -0.24),
+			Vector3.new(-0.6, -0.15, 0.12),
+			Vector3.new(0, -0.15, 0.12),
+			Vector3.new(0.6, -0.15, 0.12),
+			Vector3.new(-0.35, -0.75, 0.48),
+			Vector3.new(0.35, -0.75, 0.48),
 		},
 		PlotSize = 0.46,
-		UnlockPopulation = 30,
+		UnlockPopulation = 27,
 		SunShare = 0.5,
 		RainShare = 0.5,
 		WindShare = 0.2,
@@ -106,7 +107,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 			Vector3.new(-0.42, 0, -0.08),
 		},
 		PlotSize = 0.42,
-		UnlockPopulation = 55,
+		UnlockPopulation = 50,
 		SunShare = 1,
 		RainShare = 1.2,
 		WindShare = 1.5,

@@ -1,0 +1,254 @@
+--!strict
+-- The toy box: turns a list of simple shapes (in body units) into parts that ride on a body part.
+--
+-- One root part is welded to the body and everything else to the root, so the whole thing follows the animation
+-- without lag, and moving it (a shake, a drop) is a single Weld.C0. Named joints are bits that turn or bob.
+-- With no body part the shapes are anchored instead (previews, ghosts).
+local StyleConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.StyleConfig)
+
+local Kit = {}
+
+export type Shape = "Block" | "Wedge" | "Cylinder" | "Ball" | "Ellipsoid"
+-- Smallest level of detail a shape is part of: 1 = even as blocks from far away, 2 = simple, 3 = only up close
+export type Level = number
+
+export type Spec = {
+	Shape: Shape,
+	Size: Vector3,
+	At: CFrame,
+	Color: Color3,
+	Level: Level,
+	Tag: string?, -- "Window" (glows at night), "Glow" (stronger), "Roof", "Water", "Ground"
+	Joint: string?,
+	Transparency: number?,
+}
+
+export type Options = { Level: Level?, Tag: string?, Joint: string?, Transparency: number? }
+
+export type Item = { Spec: Spec, Part: BasePart, Weld: Weld? }
+
+export type Handle = {
+	Model: Model,
+	Items: { Item },
+	Root: Item,
+	JointRoots: { [string]: Item },
+	Pivots: { [string]: CFrame },
+	Origin: CFrame, -- body units, from the body part's centre
+	Scale: number,
+	BodyPart: BasePart?,
+	Night: boolean,
+}
+
+-- Sketch ----------------------------------------------------------------------------------------------------------
+
+local Sketch = {}
+Sketch.__index = Sketch
+export type Sketch = typeof(setmetatable({} :: { Specs: { Spec }, Pivots: { [string]: CFrame } }, Sketch))
+
+function Kit.Sketch(): Sketch
+	return setmetatable({ Specs = {}, Pivots = {} }, Sketch)
+end
+
+local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
+
+-- A place: position in body units, then turns in degrees around X, Y and Z.
+function Kit.At(x: number, y: number, z: number, rx: number?, ry: number?, rz: number?): CFrame
+	return CFrame.new(x, y, z) * CFrame.Angles(math.rad(rx or 0), math.rad(ry or 0), math.rad(rz or 0))
+end
+
+function Sketch.Add(self: Sketch, shape: Shape, size: Vector3, at: CFrame, color: Color3, options: Options?)
+	local o: Options = options or {}
+	table.insert(self.Specs, {
+		Shape = shape,
+		Size = size,
+		At = at,
+		Color = color,
+		Level = o.Level or 3,
+		Tag = o.Tag,
+		Joint = o.Joint,
+		Transparency = o.Transparency,
+	})
+end
+
+function Sketch.Block(self: Sketch, x: number, y: number, z: number, at: CFrame, color: Color3, options: Options?)
+	self:Add("Block", Vector3.new(x, y, z), at, color, options)
+end
+
+-- High side towards +Z, sloping down to -Z.
+function Sketch.Wedge(self: Sketch, x: number, y: number, z: number, at: CFrame, color: Color3, options: Options?)
+	self:Add("Wedge", Vector3.new(x, y, z), at, color, options)
+end
+
+-- Upright, unless `at` tips it.
+function Sketch.Drum(self: Sketch, diameter: number, height: number, at: CFrame, color: Color3, options: Options?)
+	self:Add("Cylinder", Vector3.new(height, diameter, diameter), at * UPRIGHT, color, options)
+end
+
+function Sketch.Ball(self: Sketch, diameter: number, at: CFrame, color: Color3, options: Options?)
+	self:Add("Ball", Vector3.one * diameter, at, color, options)
+end
+
+function Sketch.Blob(self: Sketch, x: number, y: number, z: number, at: CFrame, color: Color3, options: Options?)
+	self:Add("Ellipsoid", Vector3.new(x, y, z), at, color, options)
+end
+
+-- Building parts --------------------------------------------------------------------------------------------------
+
+local function scaled(at: CFrame, scale: number): CFrame
+	return at.Rotation + at.Position * scale
+end
+
+local function makePart(spec: Spec): BasePart
+	local part: BasePart
+	if spec.Shape == "Wedge" then
+		part = Instance.new("WedgePart")
+	else
+		local plain = Instance.new("Part")
+		if spec.Shape == "Cylinder" then
+			plain.Shape = Enum.PartType.Cylinder
+		elseif spec.Shape == "Ball" then
+			plain.Shape = Enum.PartType.Ball
+		elseif spec.Shape == "Ellipsoid" then
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = plain
+		end
+		part = plain
+	end
+	local size = spec.Size
+	local volume = size.X * size.Y * size.Z
+	part.Name = spec.Tag or spec.Shape
+	part.Color = spec.Color
+	part.Material = Enum.Material.SmoothPlastic
+	part.Transparency = spec.Transparency or 0
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	part.RootPriority = -127 -- never become the root of the body it rides on
+	part.CastShadow = spec.Level <= 2 and volume > 0.002 and (spec.Transparency or 0) == 0
+	return part
+end
+
+local function weldTo(part: BasePart, base: BasePart): Weld
+	local weld = Instance.new("Weld")
+	weld.Part0 = base
+	weld.Part1 = part
+	weld.Parent = part
+	return weld
+end
+
+-- Puts every size and offset in place. `grow` swells the thing around its own origin (the pop of a finished house).
+function Kit.SetScale(handle: Handle, scale: number, grow: number?)
+	local inner = scale * (grow or 1)
+	handle.Scale = scale
+	local rootAt = handle.Root.Spec.At
+	local base = scaled(handle.Origin, scale)
+	local world = if handle.BodyPart then handle.BodyPart.CFrame else CFrame.identity
+	for _, item in handle.Items do
+		local spec = item.Spec
+		item.Part.Size = spec.Size * inner
+		item.Part.CFrame = world * base * scaled(spec.At, inner)
+		local weld = item.Weld
+		if weld then
+			local jointRoot = if spec.Joint then handle.JointRoots[spec.Joint] else nil
+			if item == handle.Root then
+				weld.C0 = base * scaled(spec.At, inner)
+			elseif jointRoot and jointRoot ~= item then
+				weld.C0 = scaled(jointRoot.Spec.At:Inverse() * spec.At, inner)
+			else
+				weld.C0 = scaled(rootAt:Inverse() * spec.At, inner)
+			end
+		end
+	end
+end
+
+function Kit.Build(sketch: Sketch, name: string, scale: number, origin: CFrame, bodyPart: BasePart?): Handle
+	local model = Instance.new("Model")
+	model.Name = name
+	local items: { Item } = {}
+	local jointRoots: { [string]: Item } = {}
+	local root: Item? = nil
+	for _, spec in sketch.Specs do
+		local item: Item = { Spec = spec, Part = makePart(spec) }
+		table.insert(items, item)
+		if spec.Joint == nil then
+			root = root or item
+		elseif jointRoots[spec.Joint] == nil then
+			jointRoots[spec.Joint] = item
+		end
+	end
+	assert(root, `{name} has no fixed part`)
+	for _, item in items do
+		local part = item.Part
+		if bodyPart == nil then
+			part.Anchored = true
+		elseif item == root then
+			item.Weld = weldTo(part, bodyPart)
+		else
+			local joint = item.Spec.Joint
+			local jointRoot = if joint then jointRoots[joint] else nil
+			item.Weld = weldTo(part, if jointRoot and jointRoot ~= item then jointRoot.Part else root.Part)
+		end
+		part.Parent = model
+	end
+	local handle: Handle = {
+		Model = model,
+		Items = items,
+		Root = root,
+		JointRoots = jointRoots,
+		Pivots = sketch.Pivots,
+		Origin = origin,
+		Scale = scale,
+		BodyPart = bodyPart,
+		Night = false,
+	}
+	Kit.SetScale(handle, scale)
+	if bodyPart == nil then
+		model.WorldPivot = CFrame.identity -- PivotTo then puts the ground's middle where the caller wants it
+	end
+	return handle
+end
+
+-- Moves the whole thing relative to its place, in studs.
+function Kit.Nudge(handle: Handle, offset: CFrame)
+	local weld = handle.Root.Weld
+	if weld then
+		weld.C0 = scaled(handle.Origin, handle.Scale) * offset * scaled(handle.Root.Spec.At, handle.Scale)
+	end
+end
+
+-- Moves a joint around its pivot; the motion's position is in body units.
+function Kit.Turn(handle: Handle, joint: string, motion: CFrame)
+	local item = handle.JointRoots[joint]
+	local pivot = handle.Pivots[joint]
+	if item and item.Weld and pivot then
+		item.Weld.C0 =
+			scaled(handle.Root.Spec.At:Inverse() * pivot * motion * pivot:Inverse() * item.Spec.At, handle.Scale)
+	end
+end
+
+function Kit.SetNight(handle: Handle, night: boolean)
+	handle.Night = night
+	for _, item in handle.Items do
+		local tag = item.Spec.Tag
+		if tag == "Window" or tag == "Glow" then
+			item.Part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			item.Part.Color = if night then StyleConfig.WindowNight else item.Spec.Color
+		elseif tag == "Crystal" then
+			item.Part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
+	end
+end
+
+function Kit.Destroy(handle: Handle)
+	handle.Model:Destroy()
+end
+
+-- The same number between 0 and 1 for the same seed, so a town looks the same on every screen.
+function Kit.Hash(seed: number): number
+	local value = math.sin(seed * 127.1 + 311.7) * 43758.5453
+	return value - math.floor(value)
+end
+
+return table.freeze(Kit)
