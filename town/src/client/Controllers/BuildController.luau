@@ -2,6 +2,7 @@
 -- Building with a thumb. Tap Build: the giant sits and the camera glides to a district. Tap a card, then anywhere
 -- near a glowing plot. The building stands at once as a ghost and the server is asked; if it says no, the ghost
 -- goes away again and the HUD shows why. Mouse, keys and gamepads do the same through one focus.
+-- Inside the golem there are no plots but rock to dig in: CaveController takes over there, see its Hooks.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -12,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
 local BuildingConfig = require(Shared.Config.BuildingConfig)
+local Cave = require(Shared.Cave)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local Remotes = require(Shared.Remotes)
@@ -37,6 +39,7 @@ local BuildController = {
 	Priority = 40,
 	Opened = Signal.new(),
 	Closed = Signal.new(),
+	Relaid = Signal.new(), -- the screen while building looks different now, see Layout
 }
 
 type Pending = {
@@ -59,6 +62,8 @@ local controllers: { [string]: any } = {}
 local view: any = nil
 local mount: Screen.Mount
 local layout: Layout.Build? = nil
+local cave: any = nil -- CaveController
+local canvas = { W = 0, H = 0, Input = "Touch" :: Screen.Input }
 
 local isOpen = false
 local lastToggle = -math.huge
@@ -70,6 +75,10 @@ local area: "Cards" | "Plots" | "Inspect" = "Cards" -- what the stick moves
 local inspecting: number? = nil -- building id
 local inspectFocus = 1
 local confirmUntil = 0
+
+local group: BuildView.Group = "Build" -- the cards shown in a cave
+local followed: { Id: number, Dig: boolean }? = nil -- the request last seen
+local ahead: { State: TownState, Buildings: { Types.Building } }? = nil -- see buildingsAhead
 
 local pending: { Pending } = {}
 local sent: { number } = {} -- times of the last Build calls
@@ -157,6 +166,20 @@ local function expected(state: TownState): TownState
 	return copy
 end
 
+-- The buildings of `expected`, worked out once for each state and each change of what is on its way.
+local function buildingsAhead(): { Types.Building }
+	local state = mine()
+	if state == nil then
+		return {}
+	end
+	local known = ahead
+	if known == nil or known.State ~= state then
+		known = { State = state, Buildings = expected(state).Buildings }
+		ahead = known
+	end
+	return (known :: any).Buildings
+end
+
 local function isFree(state: TownState, at: number): boolean
 	return buildingAt(state, district, at) == nil and pendingAt(district, at) == nil
 end
@@ -167,20 +190,31 @@ local function wantedKind(state: TownState): string?
 	return if config then string.match(config.Goal, "^Build:(%w+)$") else nil
 end
 
+local function wantsDigging(state: TownState): boolean
+	local request = state.Request
+	local config = request and RequestConfig[request.Kind]
+	return config ~= nil and config.Goal == "Dig"
+end
+
+-- Whether another building could go there. In a cave there is always more rock to dig.
+local function hasRoom(state: TownState, where: DistrictId): boolean
+	if Cave.Shape(where) then
+		return true
+	end
+	for index in DistrictConfig[where].Plots do
+		if buildingAt(state, where, index) == nil and pendingAt(where, index) == nil then
+			return true
+		end
+	end
+	return false
+end
+
 -- Where the people would like it, if they said so and there is room.
 local function wantedDistrict(state: TownState): DistrictId?
 	local request = state.Request
 	local config = request and RequestConfig[request.Kind]
 	local wish = config and config.District
-	if wish == nil or not state.Unlocked[wish] then
-		return nil
-	end
-	for index in DistrictConfig[wish].Plots do
-		if buildingAt(state, wish, index) == nil and pendingAt(wish, index) == nil then
-			return wish
-		end
-	end
-	return nil
+	return if wish and state.Unlocked[wish] and hasRoom(state, wish) then wish else nil
 end
 
 local function districtOrder(): { DistrictId }
@@ -224,20 +258,31 @@ end
 -- Another place where a building can stand and there is room for it, or nil.
 local function placeFor(state: TownState, kind: string): DistrictId?
 	for _, id in districtOrder() do
-		if state.Unlocked[id] and placeReason(kind, id) == nil then
-			for index in DistrictConfig[id].Plots do
-				if buildingAt(state, id, index) == nil and pendingAt(id, index) == nil then
-					return id
-				end
-			end
+		if state.Unlocked[id] and placeReason(kind, id) == nil and hasRoom(state, id) then
+			return id
 		end
 	end
 	return nil
 end
 
--- What stands in the way of building, or nil.
-local function problemWith(state: TownState, kind: string, at: number): string?
+-- The first cave there is to live in.
+local function caveDistrict(state: TownState): DistrictId?
+	for _, id in districtOrder() do
+		if Cave.Shape(id) and state.Unlocked[id] then
+			return id
+		end
+	end
+	return nil
+end
+
+-- What stands in the way of building, or nil. `dug` is what a cave will look like by then.
+local function problemWith(state: TownState, kind: string, at: number, dug: string?): string?
 	local future = expected(state)
+	if dug then
+		local caves = table.clone((state :: any).Caves or {})
+		caves[district] = { Dug = dug, Found = if caves[district] then caves[district].Found else "" }
+		future.Caves = caves
+	end
 	local ok, reason = TownSim.CanBuild(future, kind, district, at)
 	return placeReason(kind, district)
 		or wonderReason(future, kind)
@@ -298,6 +343,7 @@ local function dropGhost()
 end
 
 local function dropPending(entry: Pending)
+	ahead = nil
 	local index = table.find(pending, entry)
 	if index then
 		table.remove(pending, index)
@@ -327,8 +373,16 @@ local function cards(state: TownState): { BuildView.Card }
 	end)
 	-- What can stand here comes first
 	local fitting, others = {}, {}
+	local digging = Cave.Shape(district) ~= nil
 	for _, kind in kinds do
-		table.insert(if placeReason(kind, district) == nil then fitting else others, kind)
+		local decor = BuildingConfig[kind].Decor == true
+		if placeReason(kind, district) == nil then
+			if not digging or decor == (group == "Decor") then
+				table.insert(fitting, kind)
+			end
+		elseif not digging and not decor then
+			table.insert(others, kind)
+		end
 	end
 	kinds = fitting
 	table.move(others, 1, #others, #kinds + 1, kinds)
@@ -393,6 +447,11 @@ local function showDistrict(state: TownState)
 		)
 		return
 	end
+	if cave.Tool() then
+		local text, tone, share = cave.Text(state)
+		view.SetDistrict(config.Name, text, tone, share)
+		return
+	end
 	local kind = picked
 	if kind then
 		local at = bestFreePlot(state)
@@ -443,7 +502,7 @@ local function showInspect(state: TownState)
 	view.SetInspect({
 		Title = config.Name,
 		Text = text,
-		Health = building.Health,
+		Health = if config.Decor and config.Fragile == 0 then nil else building.Health,
 		Repair = if cost then `Repair\n{cost} wood` else nil,
 		CanRepair = cost ~= nil and state.Resources.Wood >= cost,
 		Remove = if os.clock() < confirmUntil then "Really?\nTap again" else `Remove\n+{back} wood`,
@@ -456,6 +515,9 @@ local function refresh()
 	if not isOpen or state == nil or layout == nil then
 		return
 	end
+	cave.Refresh()
+	view.SetGroup(group)
+	view.SetTray(cave.Tool() == nil or cave.Tool() == "Place")
 	view.SetCards(cards(state))
 	view.SetPicked(picked, false)
 	showInspect(state)
@@ -498,14 +560,16 @@ local function refuse(reason: string)
 	play("No")
 end
 
-local setDistrict: (id: DistrictId) -> () -- further down
+-- further down
+local setDistrict: (id: DistrictId, tool: Layout.Tool?) -> ()
+local relayout: () -> ()
 
 local function place(at: number)
 	local state, kind = mine(), picked
 	if state == nil or kind == nil then
 		return
 	end
-	local reason = problemWith(state, kind, at)
+	local reason = problemWith(state, kind, at, if cave.Tool() then cave.Dug() else nil)
 	if reason then
 		refuse(reason)
 		return
@@ -517,11 +581,18 @@ local function place(at: number)
 		Model = makeModel(kind, 0.25),
 		Born = os.clock(),
 	})
+	ahead = nil
 	play("Place")
 	Feel.Buzz("Place")
-	plot = if usesFocus() and area == "Plots" then at else nil
+	plot = if usesFocus() and area == "Plots" and cave.Tool() == nil then at else nil
 	if BuildingConfig[kind].Culture then
 		picked, plot = nil, nil -- there is only one
+	elseif cave.Tool() then
+		cave.Refresh()
+		local _, another = cave.Ghost()
+		if not another then
+			picked = nil -- no room for a second one: the hands are free again
+		end
 	end
 	refresh()
 end
@@ -606,7 +677,13 @@ local function pick(kind: string)
 		end
 		toast(`{placeReason(kind, district)} Here is a good spot!`, "Info")
 		picked, waitingPlot = nil, nil
-		setDistrict(where)
+		setDistrict(where, "Place")
+	end
+	if cave.Tool() then
+		cave.SetTool("Place")
+		if picked then
+			cave.Unpoint()
+		end
 	end
 	local at = waitingPlot
 	waitingPlot = nil
@@ -635,9 +712,41 @@ local function pick(kind: string)
 	refresh()
 end
 
-function setDistrict(id: DistrictId)
+-- Lays the screen out again for the district and the tool in use.
+function relayout()
+	if canvas.W > 0 then
+		local new = Layout.Build(canvas.W, canvas.H, cave.Tool())
+		layout = new
+		view.Apply(new, canvas.Input)
+		cave.Apply(new, canvas.Input)
+		if isOpen then
+			local free = new.Free
+			controllers.CameraController.SetFree(
+				mount.ToScreen(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)) + GuiService:GetGuiInset(),
+				Vector2.new(free.W, free.H) * mount.Scale
+			)
+		end
+		BuildController.Relaid:Fire()
+	end
+end
+
+function setDistrict(id: DistrictId, tool: Layout.Tool?)
 	district = id
 	plot, waitingPlot, inspecting = nil, nil, nil
+	local state = mine()
+	if Cave.Shape(id) and state and state.Unlocked[id] then
+		if picked and placeReason(picked, id) then
+			picked = nil -- it has no card here
+		end
+		if area == "Cards" and tool ~= "Place" then
+			area = "Plots"
+			view.FocusCard(nil)
+		end
+		cave.Enter(id, tool)
+	else
+		cave.Leave()
+	end
+	relayout()
 	table.clear(points)
 	clearPads()
 	dropGhost()
@@ -698,7 +807,9 @@ local function send()
 	end
 	for _, entry in table.clone(pending) do
 		local at = entry.SentAt
-		if at == nil then
+		if at == nil and cave.Busy() then
+			return -- its room has to be dug first
+		elseif at == nil then
 			-- A very fast thumb waits its turn instead of being dropped by the server's rate limit.
 			if #sent < MAX_CALLS then
 				entry.SentAt = time
@@ -718,7 +829,8 @@ local function project(camera: Camera, position: Vector3): Vector2?
 	return if point.Z > 0 then mount.ToLayout(Vector2.new(point.X, point.Y)) else nil
 end
 
-local function stepPlots(state: TownState, body: Model, camera: Camera, dt: number)
+-- The glow of the free plots, and a ring around those that need something.
+local function stepPlots(state: TownState, body: Model, camera: Camera)
 	local config = DistrictConfig[district]
 	local scale = Body.Scale(body)
 	local unlocked = state.Unlocked[district]
@@ -737,8 +849,7 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 		local base = project(camera, ground.Position)
 		local top = project(camera, (ground * CFrame.new(0, UiConfig.BuildingHeight * scale, 0)).Position)
 		if base and top then
-			-- On the floors of the chest a tap anywhere in a room means its plot, not the one on the floor above
-			table.insert(points, { Key = index, Base = base, Top = if building or config.Inside then top else base })
+			table.insert(points, { Key = index, Base = base, Top = if building then top else base })
 			local focus = usesFocus() and area == "Plots" and index == plot
 			local inFree = free == nil
 				or (base.X > free.X and base.X < free.X + free.W and base.Y > free.Y and base.Y < free.Y + free.H)
@@ -783,10 +894,19 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 	if plot == nil and picked and unlocked and placeReason(picked, district) == nil then
 		plot = bestFreePlot(state)
 	end
+end
 
-	-- The ghost
+-- The thing in hand, those on their way, and the pictures on the cards.
+local function stepThings(state: TownState, body: Model, dt: number)
+	local scale, time = Body.Scale(body), os.clock()
 	local kind, at = picked, plot
-	if kind and at and unlocked and isFree(state, at) and placeReason(kind, district) == nil then
+	local ok = false
+	if cave.Tool() then
+		at, ok = cave.Ghost()
+	elseif at and not isFree(state, at) then
+		at = nil
+	end
+	if kind and at and state.Unlocked[district] and placeReason(kind, district) == nil then
 		local current = ghost
 		if current == nil or current.Kind ~= kind then
 			dropGhost()
@@ -798,7 +918,9 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 		if ground then
 			model:PivotTo(ground * CFrame.new(0, (0.03 + 0.02 * math.sin(time * 4)) * scale, 0))
 		end
-		local ok = problemWith(state, kind, at) == nil
+		if cave.Tool() == nil then
+			ok = problemWith(state, kind, at) == nil
+		end
 		outline.Adornee = model
 		outline.FillColor = if ok then Theme.Leaf else Theme.Berry
 		outline.Enabled = true
@@ -828,7 +950,13 @@ local function step(dt: number)
 	local state, body, camera = mine(), host(), workspace.CurrentCamera
 	send()
 	if state and body and camera then
-		stepPlots(state, body, camera, dt)
+		if cave.Tool() then
+			cave.Step(state)
+			view.SetMarkers(cave.Markers(state))
+		else
+			stepPlots(state, body, camera)
+		end
+		stepThings(state, body, dt)
 	end
 end
 
@@ -867,6 +995,7 @@ local function close(standUp: boolean)
 	table.clear(taps)
 	table.clear(down)
 	mount.Root.Visible = false
+	cave.Leave()
 	setWalking(true)
 	controllers.CameraController.FocusDistrict(nil)
 	controllers.CameraController.SetFree(nil)
@@ -886,15 +1015,21 @@ local function close(standUp: boolean)
 	BuildController.Closed:Fire()
 end
 
--- Which part of the screen the camera should fit the district into.
-local function tellCamera()
-	if layout then
-		local free = layout.Free
-		local inset = GuiService:GetGuiInset()
-		controllers.CameraController.SetFree(
-			mount.ToScreen(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)) + inset,
-			Vector2.new(free.W, free.H) * mount.Scale
-		)
+-- Remembers what the people ask for, and puts it in the player's hand when it follows on what was just dug.
+local function follow(state: TownState)
+	local request, before = state.Request, followed
+	if request == nil or (before and before.Id == request.Id) then
+		return
+	end
+	followed = { Id = request.Id, Dig = wantsDigging(state) }
+	local kind = wantedKind(state)
+	if isOpen and before and before.Dig and kind and cave.Tool() and placeReason(kind, district) == nil then
+		group = if BuildingConfig[kind].Decor then "Decor" else "Build"
+		picked = kind
+		cave.SetTool("Place")
+		cave.Unpoint()
+		view.SetPicked(kind, true)
+		play("Pick")
 	end
 end
 
@@ -917,7 +1052,6 @@ local function open(where: DistrictId?)
 	GuiService.SelectedObject = nil
 	setWalking(false)
 	mount.Root.Visible = true
-	tellCamera()
 	area = "Cards"
 	district = where or wantedDistrict(state) or district
 	if not state.Unlocked[district] then
@@ -932,14 +1066,19 @@ local function open(where: DistrictId?)
 			district = placeFor(state, picked) or district
 		end
 	end
+	if picked then
+		group = if BuildingConfig[picked].Decor then "Decor" else "Build"
+	end
+	followed = nil
+	follow(state)
+	setDistrict(district, if wantsDigging(state) then "Dig" elseif picked then "Place" else nil)
 	BuildController.Opened:Fire()
-	setDistrict(district)
 	if picked then
 		view.SetPicked(picked, true)
 	end
 	if usesFocus() then
 		focusedCard = picked or view.Order()[1]
-		if picked then
+		if picked or cave.Tool() then
 			area = "Plots"
 		elseif Screen.Input() == "Gamepad" then
 			view.FocusCard(focusedCard)
@@ -973,13 +1112,20 @@ end
 
 -- Straight into the rooms in the golem's chest, from play or from another part of the body.
 function BuildController.GoInside()
+	local state = mine()
+	local where = if state then caveDistrict(state) else nil
 	if not isOpen then
 		lastToggle = os.clock()
-		open("Chest")
-	elseif district ~= "Chest" then
+		open(where)
+	elseif state and where and district ~= where then
 		play("Pick")
-		setDistrict("Chest")
+		setDistrict(where, if wantsDigging(state) then "Dig" elseif picked then "Place" else nil)
 	end
+end
+
+-- How the screen is laid out while building, for what the HUD still shows then.
+function BuildController.Layout(): Layout.Build?
+	return layout
 end
 
 -- Input ------------------------------------------------------------------------------------------
@@ -1005,7 +1151,7 @@ local function moveFocus(direction: Vector2)
 		if leave then
 			area = "Plots"
 			view.FocusCard(nil)
-			plot = plot or bestFreePlot(state) or 1
+			plot = plot or (if cave.Tool() then nil else bestFreePlot(state) or 1)
 		elseif along ~= 0 then
 			local order = view.Order()
 			local index = (focusedCard and table.find(order, focusedCard) or 1) + along
@@ -1038,18 +1184,27 @@ local function accept()
 		if focusedCard then
 			pick(focusedCard)
 		end
+	elseif cave.Tool() then
+		cave.Accept()
 	elseif plot then
 		usePlot(plot)
 	end
 end
 
+local function toCards()
+	area = "Cards"
+	focusedCard = picked or focusedCard
+	if focusedCard == nil or table.find(view.Order(), focusedCard) == nil then
+		focusedCard = view.Order()[1]
+	end
+	view.FocusCard(focusedCard)
+end
+
 local function back()
 	if inspecting then
 		closeInspect()
-	elseif area == "Plots" and Screen.Input() == "Gamepad" then
-		area = "Cards"
-		focusedCard = picked or focusedCard or view.Order()[1]
-		view.FocusCard(focusedCard)
+	elseif area == "Plots" and Screen.Input() == "Gamepad" and (cave.Tool() == nil or cave.Tool() == "Place") then
+		toCards()
 	else
 		BuildController.Toggle()
 	end
@@ -1121,6 +1276,10 @@ local function onBegan(input: InputObject, processed: boolean)
 	end
 	local kind = input.UserInputType
 	if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
+		if cave.Tool() then
+			cave.Began(input)
+			return
+		end
 		local another = next(down) ~= nil and down[input] == nil
 		down[input] = true
 		if another then
@@ -1131,7 +1290,11 @@ local function onBegan(input: InputObject, processed: boolean)
 		return
 	end
 	local direction = DIRECTIONS[input.KeyCode]
-	if direction then
+	if cave.Tool() and cave.Key(input.KeyCode) then
+		return
+	elseif direction and cave.Tool() and area == "Plots" then
+		cave.Direction(input.KeyCode, direction)
+	elseif direction then
 		moveFocus(direction)
 	elseif ACTIONS[input.KeyCode] then
 		ACTIONS[input.KeyCode]()
@@ -1147,6 +1310,16 @@ end
 local function onChanged(input: InputObject, processed: boolean)
 	if not isOpen then
 		return
+	end
+	if cave.Tool() then
+		if input.KeyCode ~= Enum.KeyCode.Thumbstick1 then
+			cave.Changed(input, processed)
+			return
+		end
+		cave.Stick(if area == "Plots" then Vector2.new(input.Position.X, -input.Position.Y) else Vector2.zero)
+		if area == "Plots" then
+			return
+		end
 	end
 	if input.UserInputType == Enum.UserInputType.MouseMovement then
 		if not processed and picked and Screen.Input() == "Keys" then
@@ -1175,7 +1348,13 @@ end
 local function onEnded(input: InputObject)
 	local kind = input.UserInputType
 	if kind ~= Enum.UserInputType.Touch and kind ~= Enum.UserInputType.MouseButton1 then
+		if isOpen then
+			cave.KeyEnded(input.KeyCode)
+		end
 		return
+	end
+	if isOpen and cave.Tool() then
+		cave.Ended(input)
 	end
 	down[input] = nil
 	local tap = taps[input]
@@ -1207,14 +1386,11 @@ function BuildController:Init(loaded: { [string]: any })
 	outline.Enabled = false
 	outline.Parent = folder
 
+	cave = controllers.CaveController
 	mount = Screen.Mount("TownBuild", 6, function(width, height, input, current)
-		local new = Layout.Build(width, height)
-		layout = new
+		canvas.W, canvas.H, canvas.Input = width, height, input
 		mount = current
-		view.Apply(new, input)
-		if isOpen then
-			tellCamera()
-		end
+		relayout()
 		refresh()
 	end)
 	mount.Root.Visible = false
@@ -1227,6 +1403,54 @@ function BuildController:Init(loaded: { [string]: any })
 		CloseInspect = closeInspect,
 		Preview = fillPreview,
 		SwipeDistance = UiConfig.SwipeDistance,
+		Group = function(name: BuildView.Group)
+			group = name
+			play("Pick")
+			refresh()
+		end,
+	})
+	cave.Attach(mount, {
+		Buildings = buildingsAhead,
+		Picked = function()
+			return picked
+		end,
+		Problem = function(kind: string, at: number, dug: string): string?
+			local state = mine()
+			return if state then problemWith(state, kind, at, dug) else "One moment!"
+		end,
+		Place = place,
+		Inspect = function(building: Types.Building)
+			if building.Id > 0 then
+				inspecting = building.Id
+				cave.SetTool("Place")
+				inspect(building)
+			end
+		end,
+		Inspecting = function()
+			return inspecting ~= nil
+		end,
+		CloseInspect = closeInspect,
+		ToolChanged = function()
+			area = "Plots"
+			view.FocusCard(nil)
+			relayout()
+			refresh()
+		end,
+		ToCards = toCards,
+		NudgeCards = function()
+			view.NudgeCards()
+			if usesFocus() then
+				toCards()
+			end
+		end,
+		Refresh = refresh,
+		Counted = function()
+			local state = mine()
+			if state then
+				showDistrict(state)
+			end
+		end,
+		Refuse = refuse,
 	})
 end
 
@@ -1240,18 +1464,27 @@ function BuildController:Start()
 				dropPending(entry)
 			end
 		end
+		follow(state)
 		refresh()
 	end)
 	Remotes.OnClientEvent("Notify", function(_: string, tone: string)
 		-- The server said no to the oldest one still waiting. The HUD shows the reason.
 		if tone == "Bad" then
 			play("No")
+			local stroke = cave.OldestSent()
 			for _, entry in pending do
-				if entry.SentAt then
+				if stroke and (entry.SentAt == nil or stroke < entry.SentAt) then
+					break
+				elseif entry.SentAt then
+					stroke = nil
 					dropPending(entry)
 					refresh()
 					break
 				end
+			end
+			if stroke then
+				cave.Refused()
+				refresh()
 			end
 		end
 	end)

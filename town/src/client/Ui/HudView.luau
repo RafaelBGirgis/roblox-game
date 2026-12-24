@@ -20,7 +20,14 @@ export type Moment = {
 	Person: { Coat: Color3, Hat: string }?,
 }
 
-export type Actions = { Build: () -> (), Inside: () -> (), Book: () -> (), Settings: () -> (), Battle: () -> () }
+export type Actions = {
+	Build: () -> (),
+	Inside: () -> (),
+	Book: () -> (),
+	Settings: () -> (),
+	Battle: () -> (),
+	Request: () -> (), -- a tap on what the people ask for
+}
 
 local ORDER = { "Water", "Food", "Wood", "Ore" }
 local SLOT = 34 -- height of a toast
@@ -165,6 +172,30 @@ function HudView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -70, 0, 7),
 		Parent = bubble,
 	}, Theme.Persimmon)
+	local count = Kit.Label({
+		Name = "Count",
+		Heading = true,
+		TextSize = 13,
+		TextColor3 = Theme.Persimmon:Lerp(Theme.Ink, 0.25),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -72, 1, -18),
+		Size = UDim2.fromOffset(60, 15),
+		Visible = false,
+		Parent = bubble,
+	})
+	local answer: TextButton = Kit.new("TextButton", {
+		Name = "Answer",
+		Text = "",
+		BackgroundTransparency = 1,
+		Selectable = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 5,
+		Visible = false,
+		Parent = bubble,
+	})
+	answer.Activated:Connect(function()
+		actions.Request()
+	end)
 
 	-- Notices: one warning, and toasts under it
 	local notices = Kit.Box({ Name = "Notices", Parent = root })
@@ -428,14 +459,14 @@ function HudView.new(root: Frame, actions: Actions)
 		refresh()
 	end
 
-	function view.SetPeople(count: number, homes: number, tierName: string)
-		local text = `{count}/{homes}`
+	function view.SetPeople(living: number, homes: number, tierName: string)
+		local text = `{living}/{homes}`
 		if people.Text ~= text and people.Text ~= "" then
 			Kit.Bump(town)
 		end
 		people.Text = text
-		people.TextColor3 = if count >= homes then Theme.Persimmon else Theme.Ink
-		tier.Text = if homes == 0 then "No homes" elseif count >= homes then "Full up!" else tierName
+		people.TextColor3 = if living >= homes then Theme.Persimmon else Theme.Ink
+		tier.Text = if homes == 0 then "No homes" elseif living >= homes then "Full up!" else tierName
 	end
 
 	function view.SetMood(value: number)
@@ -460,7 +491,12 @@ function HudView.new(root: Frame, actions: Actions)
 		chip.Tag.Visible = rate ~= nil or full
 	end
 
-	function view.SetRequest(text: string?, share: number, done: boolean)
+	-- `counted` says it in numbers, "5 of 9"; `answerable` ones can be tapped to go and do it.
+	function view.SetRequest(text: string?, share: number, done: boolean, counted: string?, answerable: boolean?)
+		answer.Visible = answerable == true
+		count.Visible = counted ~= nil
+		count.Text = counted or ""
+		progress.Root.Size = UDim2.new(1, if counted then -128 else -70, 0, 7)
 		hasRequest = text ~= nil
 		if text then
 			if words.Text ~= text then
@@ -608,6 +644,10 @@ function HudView.new(root: Frame, actions: Actions)
 		if on then
 			Kit.Bump(if wide then wideBuild.Root else build.Root, 0.1)
 		end
+	end
+
+	function view.PulseInside()
+		Kit.Bump(if wide then wideInside.Root else inside.Root, 0.14)
 	end
 
 	return view

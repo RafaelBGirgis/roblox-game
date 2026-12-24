@@ -52,10 +52,76 @@ function ViewMath.Orbit(
 	return look * CFrame.new(-offset.X * studsPerPixel, offset.Y * studsPerPixel, 0)
 end
 
--- How many degrees `Orbit` ends up beside the yaw it was given, because the free part is beside the middle of the
--- screen. Take it off again to stand straight in front of something with walls, such as a room.
-function ViewMath.Sideways(offsetX: number, fovDegrees: number, viewHeight: number): number
-	return math.deg(math.atan(offsetX * math.tan(math.rad(fovDegrees) / 2) / (viewHeight / 2)))
+-- The distance from which `Orbit` shows every point inside the free rectangle, exactly, also for a flat
+-- thing that is seen a little from above. Points are relative to the target.
+function ViewMath.FitOrbit(
+	points: { Vector3 },
+	yaw: number,
+	pitch: number,
+	fovDegrees: number,
+	viewHeight: number,
+	offset: Vector2,
+	free: Vector2, -- pixels, margins taken off
+	nearest: number
+): number
+	local perUnit = viewHeight / 2 / math.tan(math.rad(fovDegrees) / 2)
+	local near, far = nearest, nearest * 32
+	for _ = 1, 14 do
+		local distance = (near + far) / 2
+		local camera =
+			ViewMath.Orbit(Vector3.zero, CFrame.identity, yaw, pitch, distance, fovDegrees, viewHeight, offset)
+		local fits = true
+		for _, point in points do
+			local seen = camera:PointToObjectSpace(point)
+			if
+				seen.Z > -0.01
+				or math.abs(seen.X / -seen.Z * perUnit - offset.X) > free.X / 2
+				or math.abs(-seen.Y / -seen.Z * perUnit - offset.Y) > free.Y / 2
+			then
+				fits = false
+				break
+			end
+		end
+		if fits then
+			far = distance
+		else
+			near = distance
+		end
+	end
+	return far
+end
+
+-- The part of a line that lies inside a rectangle, or nothing.
+function ViewMath.Clip(
+	from: Vector2,
+	to: Vector2,
+	area: { X: number, Y: number, W: number, H: number }
+): (Vector2?, Vector2?)
+	local along = to - from
+	local enter, leave = 0, 1
+	for _, side in
+		{
+			{ -along.X, from.X - area.X },
+			{ along.X, area.X + area.W - from.X },
+			{ -along.Y, from.Y - area.Y },
+			{ along.Y, area.Y + area.H - from.Y },
+		}
+	do
+		local speed, room = side[1], side[2]
+		if speed == 0 then
+			if room < 0 then
+				return nil, nil
+			end
+		elseif speed < 0 then
+			enter = math.max(enter, room / speed)
+		else
+			leave = math.min(leave, room / speed)
+		end
+	end
+	if enter > leave then
+		return nil, nil
+	end
+	return if enter == 0 then from else from + along * enter, if leave == 1 then to else from + along * leave
 end
 
 local function toSegment(point: Vector2, a: Vector2, b: Vector2): number
