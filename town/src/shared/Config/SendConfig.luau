@@ -6,6 +6,8 @@ export type KeyRule = {
 	Mine: number?, -- seconds between two sends to its own player; nil = only with the whole state
 	Theirs: number?, -- the same for everybody else
 	Step: number, -- numbers that moved less than this since they were last sent have not changed
+	-- Fields somewhere inside whose numbers count by themselves on the client: only reaching or leaving 0 is news
+	Quiet: { [string]: boolean }?,
 }
 
 -- Top-level keys of KingdomState, apart from Buildings and Land. A key that is missing here goes to its own player with
@@ -25,7 +27,9 @@ local Keys: { [string]: KeyRule } = {
 	Culture = { Mine = 10, Step = 1 },
 	Request = { Mine = 1, Step = 0.02 },
 	Flood = { Mine = 1, Theirs = 1, Step = 0.05 },
-	Expeditions = { Mine = 5, Step = 1 },
+	-- When a party sets out, comes home or is unpacked
+	Expeditions = { Mine = 1, Step = 0, Quiet = { Left = true } },
+	Army = { Mine = 1, Step = 0 },
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },
 	Golem = { Mine = 1, Theirs = 1, Step = 0 },

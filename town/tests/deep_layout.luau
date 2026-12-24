@@ -31,7 +31,7 @@ end
 
 -- Plain numbers ---------------------------------------------------------------------------------------------------
 
-local Layout = Loader.Require("src/client/Ui/Layout.luau")
+local CityLayout = Loader.Require("src/client/Ui/CityLayout.luau")
 local DeepLayout = Loader.Require("src/client/Ui/DeepLayout.luau")
 
 local function cross(a, b)
@@ -60,27 +60,16 @@ for _, size in SIZES do
 	local w, h, touch = size[1], size[2], size[3]
 	local where = `{w}x{h} {if touch then "touch" else "keys"}`
 
-	-- On the island
-	local hud = Layout.Hud(w, h, touch)
-	local island = { Deep = DeepLayout.Door(w, h, touch) }
-	thumb(where .. " Deep", island.Deep)
-	for name, rect in hud do
-		if
-			type(rect) == "table"
-			and rect.X
-			and name ~= "Panel"
-			and name ~= "Page"
-			and name ~= "Marker"
-			and name ~= "Banner"
-		then
-			if not cross(rect, island.Deep) then
-				continue
-			end
-			check(false, `{where}: Deep lies on {name}`)
-		end
+	-- On the island: "Go down" keeps clear of the town's own screen, whose keys now hold the Deep button
+	local hud = CityLayout.Hud(w, h, touch, true)
+	local island = DeepLayout.Island(w, h, touch)
+	apart(where, { Down = island }, w, h)
+	thumb(where .. " Down", island)
+	for _, name in { "People", "Goods", "Castle", "Book", "Settings", "Request", "Build", "Inside", "Stick", "Jump" } do
+		check(hud[name] == nil or not cross(hud[name], island), `{where}: "Go down" lies on {name}`)
 	end
-	for index, rect in hud.Resources do
-		check(not cross(rect, island.Deep), `{where}: Deep lies on resource {index}`)
+	for index, rect in hud.Slots do
+		check(not cross(rect, island), `{where}: "Go down" lies on key {index}`)
 	end
 
 	-- Below

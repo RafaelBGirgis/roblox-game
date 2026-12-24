@@ -134,6 +134,63 @@ function Sim.advance(seconds)
 	now = target
 end
 
+-- Just enough of the engine for DeepService, see the option Deep --------------------------------
+
+local Vector = {}
+local function vector(x, y, z)
+	return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, Vector)
+end
+Vector.__index = function(self, name)
+	if name == "Magnitude" then
+		return math.sqrt(self.X ^ 2 + self.Y ^ 2 + self.Z ^ 2)
+	elseif name == "Unit" then
+		return self * (1 / self.Magnitude)
+	end
+	return nil
+end
+Vector.__add = function(a, b)
+	return vector(a.X + b.X, a.Y + b.Y, a.Z + b.Z)
+end
+Vector.__sub = function(a, b)
+	return vector(a.X - b.X, a.Y - b.Y, a.Z - b.Z)
+end
+Vector.__mul = function(a, b)
+	if type(a) == "number" then
+		a, b = b, a
+	end
+	return vector(a.X * b, a.Y * b, a.Z * b)
+end
+Vector.__unm = function(a)
+	return a * -1
+end
+Sim.Vector3 = { new = vector, zero = vector(), one = vector(1, 1, 1), yAxis = vector(0, 1, 0) }
+
+-- A golem of one part. It stands where it was put and goes where the test says: player.At
+local function newHost(player)
+	player.At = vector(0, 12, 0)
+	local torso = {
+		IsA = function(_, class)
+			return class == "BasePart"
+		end,
+	}
+	setmetatable(torso, {
+		__index = function(_, name)
+			return if name == "Position" then player.At else nil
+		end,
+	})
+	return {
+		FindFirstChildOfClass = function(_, class)
+			return if class == "Humanoid" then { Health = 100 } else nil
+		end,
+		FindFirstChild = function(_, name)
+			return if name == "UpperTorso" then torso else nil
+		end,
+		GetAttribute = function(_, name)
+			return if name == "Sitting" then player.Sitting else nil
+		end,
+	}
+end
+
 -- One simulated server --------------------------------------------------------------------------
 
 local function newEvent(taskLibrary)
@@ -176,7 +233,8 @@ function Sim.bytes(value)
 	return 2
 end
 
--- options: Studio, NoStore (GetDataStore fails), Unpublished, TownFirst (it hears PlayerRemoving first)
+-- options: Studio, NoStore (GetDataStore fails), Unpublished, TownFirst (it hears PlayerRemoving first), Deep (with the
+-- real DeepService), BrokenBody, Deaf
 function Sim.server(options)
 	options = options or {}
 	local server = { Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Direct = {}, Samples = 0 }
@@ -257,6 +315,7 @@ function Sim.server(options)
 		},
 		CollectionService = { AddTag = function() end },
 		RunService = {
+			Heartbeat = newEvent(task),
 			IsStudio = function()
 				return options.Studio == true
 			end,
@@ -283,7 +342,12 @@ function Sim.server(options)
 					if name == "TownState" then
 						client.Towns[value.TownId] = Sim.copy(value)
 					elseif name == "TownChange" and client.Towns[value] then
+						for key in more do
+							client.Changes[key] = (client.Changes[key] or 0) + 1
+						end
 						server.Patch.Apply(client.Towns[value], Sim.copy(more))
+					elseif name == "DeepState" then
+						client.Deep = Sim.copy(value)
 					elseif name == "TownRemoved" then
 						client.Towns[value] = nil
 					elseif name == "TownEvents" then
@@ -304,6 +368,7 @@ function Sim.server(options)
 			return { Name = "Old Moss" }
 		end,
 	}
+	fakes["Root/World/DeepDoor"] = { Build = function() end }
 	local function node(path, parent)
 		local children = {}
 		local self
@@ -371,11 +436,23 @@ function Sim.server(options)
 		warn = function(message)
 			table.insert(server.Warnings, message)
 		end,
-		Vector3 = {
-			new = function(x, y, z)
-				return { X = x, Y = y, Z = z }
+		Vector3 = Sim.Vector3,
+		CFrame = {
+			new = function(position)
+				return { Position = position }
+			end,
+			lookAt = function(position)
+				return { Position = position }
 			end,
 		},
+		Instance = {
+			new = function()
+				return {}
+			end,
+		},
+		typeof = function(value)
+			return if getmetatable(value) == Vector then "Vector3" else typeof(value)
+		end,
 		workspace = {},
 		Vector2 = {
 			new = function(x, y)
@@ -408,7 +485,7 @@ function Sim.server(options)
 		end
 		table.insert(players, player)
 		if not options.Deaf then
-			server.Clients[player] = { Towns = {}, Events = {}, Bytes = 0, Largest = 0 }
+			server.Clients[player] = { Towns = {}, Events = {}, Changes = {}, Bytes = 0, Largest = 0 }
 			server:send("Ready", player)
 		end
 		gameServices.Players.PlayerAdded:Fire(player)
@@ -464,6 +541,24 @@ function Sim.server(options)
 			SetPower = function(_, player, power)
 				player.Power = Sim.copy(power)
 			end,
+			HoldScale = function(_, player, scale)
+				player.Held = scale
+			end,
+			GetHost = function(_, player)
+				if player.Host == nil then
+					player.Host = newHost(player)
+				end
+				return player.Host, 0
+			end,
+			Teleport = function(_, player, spot)
+				player.At = spot.Position + vector(0, 12, 0)
+			end,
+			SetSitting = function() end,
+			SetFighting = function(_, player, on)
+				player.Fighting = on
+			end,
+			SetSpeedShare = function() end,
+			Push = function() end,
 			Sample = function()
 				server.Samples += 1
 				local sensors = {
@@ -508,7 +603,11 @@ function Sim.server(options)
 	end
 	local servicesNode = node("Server", node("Root", nil))
 	local ordered = {}
-	for _, name in { "ProfileService", "StateService", "NpcService", "TownService" } do
+	local names = { "ProfileService", "StateService", "NpcService", "TownService" }
+	if options.Deep then
+		table.insert(names, "DeepService")
+	end
+	for _, name in names do
 		local service = requireNode(servicesNode[name])
 		server.Services[name] = service
 		table.insert(ordered, { Name = name, Service = service })
@@ -529,6 +628,13 @@ function Sim.server(options)
 			end
 		end
 	end)
+	if options.Deep then
+		task.spawn(coroutine.create(function()
+			while true do
+				gameServices.RunService.Heartbeat:Fire(task.wait(1 / 20))
+			end
+		end))
+	end
 	Sim.advance(1)
 	return server
 end

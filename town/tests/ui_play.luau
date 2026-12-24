@@ -255,6 +255,46 @@ for _, name in
 do
 	controllers[name] = Loader.Require(`src/client/Controllers/{name}.luau`)
 end
+-- The Deep, expeditions and barracks have tests of their own; here only what the HUD and the city ask of them
+local Fakes = { Deep = 0, Below = false, Trips = false, Barracks = false, Bags = 0 }
+controllers.DeepController = {
+	Changed = Stub.Signal(),
+	Enter = function()
+		Fakes.Deep += 1
+	end,
+	IsDeep = function()
+		return Fakes.Below
+	end,
+	IsNear = function()
+		return false
+	end,
+}
+controllers.ExpeditionController = {
+	Changed = Stub.Signal(),
+	Waiting = function()
+		return Fakes.Bags
+	end,
+	IsOpen = function()
+		return Fakes.Trips
+	end,
+	Close = function()
+		Fakes.Trips = false
+	end,
+	Open = function()
+		Fakes.Trips = controllers.HudController.CloseSheets()
+	end,
+}
+controllers.BoardingController = {
+	IsOpen = function()
+		return Fakes.Barracks
+	end,
+	Close = function()
+		Fakes.Barracks = false
+	end,
+	OpenBarracks = function()
+		Fakes.Barracks = true
+	end,
+}
 local previews = 0
 controllers.StageController.Preview = function() -- models need real instances
 	previews += 1
@@ -367,6 +407,72 @@ end
 
 -- Playing --------------------------------------------------------------------------------------------------------------------------------------
 
+-- Keys and sheets of the Deep, the hall and the barracks
+local function playPlaces()
+	local newborn = States.New()
+	fire("TownState", newborn)
+	frames(2)
+	for _, name in { "Deep", "Expeditions", "Boarding" } do
+		check(find("TownHud", `/{name}`) == nil, `a newborn kingdom has no key {name}`)
+	end
+	local grown = States.Village()
+	local hall = States.Building(grown, "WayfarersHall", "LeftShoulder", 15, 8, { Progress = 0.5 })
+	local barracks = States.Building(grown, "Barracks", "LeftShoulder", 15, 13)
+	fire("TownState", grown)
+	frames(2)
+	check(find("TownHud", "/Expeditions") == nil, "a hall that is still being built sends nobody")
+	hall.Progress = 1
+	fire("TownState", grown)
+	frames(2)
+
+	press("TownHud", "/Deep")
+	same(Fakes.Deep, 1, "the key leads to the Deep")
+	press("TownHud", "/Expeditions")
+	check(Fakes.Trips and Hud.IsSheetOpen(), "the key opens the trips")
+	Hud.OpenPlace("Soldiers")
+	check(Fakes.Barracks and not Fakes.Trips, "the soldiers close the trips")
+	Hud.OpenSheet("Goods")
+	check(not Fakes.Barracks and Hud.IsSheetOpen(), "the kingdom closes the soldiers")
+	Hud.OpenPlace("Expeditions")
+	check(Fakes.Trips, "the trips close the kingdom")
+	check(Hud.CloseSheets() and not Hud.IsSheetOpen(), "all closed")
+
+	-- Tapped in the city
+	clock += 1
+	City.GoInside()
+	press("KingdomBuild", "^/Figure")
+	press("KingdomBuild", "^/Panel/Map/LeftShoulder$")
+	frames(45)
+	for _, entry in { { hall, "Trips" }, { barracks, "Barracks" } } do
+		City.ShowBuilding(entry[1].Id)
+		frames(45)
+		key("Backspace")
+		Hud.CloseSheets()
+		local at = pixel("LeftShoulder", entry[1].Plot)
+		drag({ at, at })
+		check(Fakes[entry[2]], `a tapped {entry[1].Kind} opens its sheet`)
+	end
+	check(not Fakes.Trips, "only one of them")
+	Hud.CloseSheets()
+	clock += 1
+	if City.IsOpen() then
+		City.Toggle()
+	end
+
+	-- Below, the island's sheets are gone
+	Hud.OpenPlace("Expeditions")
+	Fakes.Below = true
+	controllers.DeepController.Changed:Fire(true)
+	frames(2)
+	check(not Fakes.Trips, "going down closes the trips")
+	Hud.OpenPlace("Expeditions")
+	check(not Fakes.Trips, "and they stay closed there")
+	Fakes.Below = false
+	controllers.DeepController.Changed:Fire(false)
+	clock += 1
+	frames(40)
+end
+
 local function play()
 	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
 	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
@@ -377,6 +483,8 @@ local function play()
 	check(find("TownHud", "^/Inside$") ~= nil, "Inside is there from the first minute")
 	check(find("TownHud", "Battle") == nil, "the battle is not")
 
+	playPlaces()
+	whole()
 	local pressed = 0
 	for index, name in { "Deep", "Expeditions", "Boarding" } do
 		local slot = Hud:AddButton(name, name, name, index * 20, function()

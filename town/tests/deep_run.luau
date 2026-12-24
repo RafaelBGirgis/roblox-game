@@ -327,8 +327,8 @@ function BodyService:SetFighting(_, on)
 		body.Fighting = on
 	end
 end
-function BodyService:SetTier(_, tier)
-	body.Tier = tier
+function BodyService:HoldScale(_, scale)
+	body.Held = scale
 end
 function BodyService:SetSpeedShare(_, share)
 	body.Share = share
@@ -343,13 +343,39 @@ function BodyService:Push(_, velocity)
 	body.Push += Vector3.new(velocity.X, 0, velocity.Z)
 end
 
+-- The part of TownService that the Deep talks to, on real rules; kingdom_server_test has the real one
+local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
+local town = KingdomSim.new(player.UserId, "Tester")
+local TownService = { MayUseAnvil = nil }
+function TownService:GetState()
+	return town
+end
+function TownService:Deposit(_, goods)
+	return KingdomSim.Deposit(town, goods)
+end
+function TownService:GetPower()
+	return town.Power
+end
+function TownService:CountDeep(_, counts)
+	KingdomSim.CountDeep(town, counts)
+end
+function TownService:GetDeepest()
+	return math.max(1, town.Totals.Deepest)
+end
+toServer.BuyPower = function(who, id)
+	local may, why = TownService.MayUseAnvil(who)
+	local done = false
+	if may then
+		done, why = KingdomSim.BuyPower(town, id)
+	end
+	if not done then
+		Remotes.FireClient("Notify", who, why, "Bad")
+	end
+end
+
 local services = {
 	BodyService = BodyService,
-	TownService = {
-		GetState = function()
-			return { Tier = 3 }
-		end,
-	},
+	TownService = TownService,
 	BattleService = {
 		IsFighting = function()
 			return false
@@ -520,7 +546,7 @@ key(KeyCode.E, true)
 wait(1)
 check(screen.Mode == "Camp" and screen.State.Level == 0, "in the camp")
 check(DeepService:IsDeep(player) and DeepController.IsDeep(), "both sides know it")
-check(body.Tier == 1 and body.Fighting, "everybody is the same size, and doors are shut")
+check(body.Held == 4 and body.Fighting, "everybody is the same size, and doors are shut")
 check(Lighting.Brightness == 0 and player.CameraMaxZoomDistance < 60, "it is dark, and the camera stays under the roof")
 
 toServer.DeepEnter(player, 1)
@@ -563,6 +589,7 @@ check(news.Dash ~= nil, "dashed")
 local home = screen.State.Goods.Stone
 goTo(map().Entry.X, map().Entry.Z, 6, 40)
 wait(1)
+check(town.Totals.Mined >= 20 and town.Totals.Deepest == 1, "the town counts what was mined, and how deep")
 check(news.Banked ~= nil and bagged() == 0 and screen.State.Goods.Stone > home, "the lift takes the haul home")
 
 -- Into the rock: the body must come back
@@ -649,10 +676,12 @@ end
 actions.Leave()
 wait(0.5)
 check(not DeepController.IsDeep() and not DeepService:IsDeep(player), "home again")
-check(body.Tier == 3 and not body.Fighting and body.Share == 1, "the body is as it was")
+check(body.Held == nil and not body.Fighting and body.Share == 1, "the body is as it was")
 check((body.At - DeepConfig.Door.Position).Magnitude < 60, "beside the stair")
 check(Lighting.Ambient == "sky" and Lighting.Brightness == 2, "so is the light")
 check(player.CameraMaxZoomDistance == 140 and screen.Mode == "Door", "and the camera")
+toServer.BuyPower(player, "Skin")
+check(string.find(news.Notify[1], "anvil", 1, true), "no anvil on the island")
 check(workspace:FindFirstChild("Deep") == nil, "nothing of the mine is left on the screen")
 local left = 0
 for _, item in workspace:GetChildren() do
@@ -663,7 +692,7 @@ check(left == 0, "no mobs either")
 -- Leaving the game from down there
 key(KeyCode.E, true)
 wait(3)
-actions.Enter()
+DeepController.Enter()
 wait(1)
 Players.PlayerRemoving:Fire(player)
 wait(0.5)

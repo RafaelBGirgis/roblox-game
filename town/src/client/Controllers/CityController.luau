@@ -581,6 +581,12 @@ local function inspect(building: Building)
 	range = nil
 	play("Pick")
 	refresh()
+	-- Some have a sheet of their own; the card with mending and taking down waits under it
+	local sheet = CityWords.SheetOf(building)
+	local hud: any = controllers.HudController
+	if sheet and hud then
+		hud.OpenPlace(sheet)
+	end
 end
 
 local function closeInspect()
@@ -1400,7 +1406,9 @@ function CityController.ShowRequest()
 		return
 	end
 	local somewhere = goal.Kind or goal.Tool or goal.Building
-	if somewhere then
+	if goal.Sheet then
+		controllers.HudController.OpenPlace(goal.Sheet)
+	elseif somewhere then
 		if isOpen then
 			play("Pick")
 			takeUp(goal)

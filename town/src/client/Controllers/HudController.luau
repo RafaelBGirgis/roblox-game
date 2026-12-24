@@ -51,6 +51,9 @@ local menu: any = nil
 local book: any = nil
 local sheet: any = nil
 local battleKey: CityHud.Slot? = nil
+local deepKey: CityHud.Slot? = nil
+local tripsKey: CityHud.Slot? = nil
+local soldiersKey: CityHud.Slot? = nil
 local mount: Screen.Mount
 local open: Sheet? = nil -- the sheet over everything
 local canvas = { W = 0, H = 0, Input = "Touch" :: Screen.Input }
@@ -193,6 +196,16 @@ local function refresh()
 	if battleKey then
 		battleKey.SetVisible(CityWords.Most(state) >= CityUiConfig.BattleFrom)
 	end
+	if deepKey then
+		deepKey.SetVisible(CityWords.ShowsDeep(state))
+	end
+	if tripsKey then
+		-- Bags wait to be unpacked even if the hall is gone
+		tripsKey.SetVisible(CityWords.HasSheet(state, "Expeditions") or #state.Expeditions > 0)
+	end
+	if soldiersKey then
+		soldiersKey.SetVisible(CityWords.HasSheet(state, "Soldiers"))
+	end
 	warning = warn(CityWords.Warning(state), os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
@@ -209,7 +222,7 @@ local function runMoments()
 	end
 	celebrating = true
 	while moments[1] do
-		if fighting or open ~= nil or controllers.CityController.IsOpen() then
+		if fighting or HudController.IsSheetOpen() or controllers.CityController.IsOpen() then
 			task.wait(0.3)
 			continue
 		end
@@ -401,6 +414,21 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	end
 end
 
+-- Closes the sheets of the other controllers. False when one can't be closed now.
+local function closeOthers(): boolean
+	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
+	if trips and trips.IsOpen() then
+		trips.Close()
+	end
+	if soldiers and soldiers.IsOpen() then
+		if soldiers.Close then
+			soldiers.Close()
+		end
+		return not soldiers.IsOpen()
+	end
+	return true
+end
+
 -- One sheet at a time; nil closes it.
 local function show(name: Sheet?, page: CitySheet.Page?)
 	-- While building only the kingdom sheet opens; the others would cover the work for no reason
@@ -409,6 +437,8 @@ local function show(name: Sheet?, page: CitySheet.Page?)
 	end
 	local before = open
 	if name == before and page == nil then
+		return
+	elseif name ~= nil and not closeOthers() then
 		return
 	end
 	open = name
@@ -442,8 +472,28 @@ function HudController.OpenSheet(page: CitySheet.Page?)
 	show("Kingdom", page or "Goods")
 end
 
+-- Any sheet, also those of expeditions and soldiers.
 function HudController.IsSheetOpen(): boolean
-	return open ~= nil
+	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
+	return open ~= nil or (trips ~= nil and trips.IsOpen()) or (soldiers ~= nil and soldiers.IsOpen())
+end
+
+-- Makes room for another sheet. False when there is none to be had.
+function HudController.CloseSheets(): boolean
+	show(nil)
+	return closeOthers()
+end
+
+-- The sheet of a Wayfarers' Hall or of the barracks, instead of whatever is open.
+function HudController.OpenPlace(place: CityWords.Sheet)
+	local trips: any, soldiers: any = controllers.ExpeditionController, controllers.BoardingController
+	if fighting then
+		return
+	elseif place == "Expeditions" and trips then
+		trips.Open() -- closes the others itself
+	elseif place == "Soldiers" and soldiers and HudController.CloseSheets() then
+		soldiers.OpenBarracks()
+	end
 end
 
 local COLORS: { [string]: Color3 } =
@@ -491,6 +541,9 @@ local function onBattle()
 		show(nil)
 		view.SetWarning(nil, "Alert")
 	end
+	if now then
+		closeOthers()
+	end
 	fighting = now
 	view.SetFighting(now)
 	refresh()
@@ -498,8 +551,9 @@ end
 
 -- A short message: "Info", "Good" or "Bad".
 function HudController.Toast(text: string, tone: string)
-	if view == nil then
-		return
+	local deep: any = controllers.DeepController
+	if view == nil or (deep and deep.IsDeep()) then
+		return -- down there DeepController shows what the server says
 	end
 	local kind: "Info" | "Good" | "Bad" = if tone == "Good" or tone == "Bad" then tone else "Info"
 	if fighting and hasBattle() then
@@ -578,6 +632,24 @@ function HudController:Init(loaded: { [string]: any })
 		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 10, fight);
 		(battleKey :: CityHud.Slot).SetVisible(false)
 	end
+	if controllers.DeepController then
+		deepKey = HudController:AddButton("Deep", "Deep", "Deep", 20, function()
+			controllers.DeepController.Enter()
+		end);
+		(deepKey :: CityHud.Slot).SetVisible(false)
+	end
+	if controllers.ExpeditionController then
+		tripsKey = HudController:AddButton("Expeditions", "Expedition", "Trips", 30, function()
+			HudController.OpenPlace("Expeditions")
+		end);
+		(tripsKey :: CityHud.Slot).SetVisible(false)
+	end
+	if controllers.BoardingController then
+		soldiersKey = HudController:AddButton("Boarding", "Boarding", "Soldiers", 40, function()
+			HudController.OpenPlace("Soldiers")
+		end);
+		(soldiersKey :: CityHud.Slot).SetVisible(false)
+	end
 	book = BookView.new(mount.Root, {
 		Close = function()
 			show(nil)
@@ -627,8 +699,20 @@ function HudController:Start()
 		battle.Changed:Connect(onBattle)
 		onBattle()
 	end
+	local deep: any = controllers.DeepController
+	if deep then
+		deep.Changed:Connect(onBattle) -- the same things hide underground
+	end
+	local trips: any = controllers.ExpeditionController
+	if trips and tripsKey then
+		local key = tripsKey
+		trips.Changed:Connect(function(waiting: number)
+			key.SetDot(waiting > 0)
+		end)
+		key.SetDot(trips.Waiting() > 0)
+	end
 	builder.Opened:Connect(function()
-		show(nil)
+		HudController.CloseSheets()
 		view.SetBuilding(builder.Layout())
 	end)
 	builder.Relaid:Connect(function()
@@ -654,7 +738,7 @@ function HudController:Start()
 			show(if open == "Kingdom" then nil else "Kingdom", "Goods")
 		elseif key == Enum.KeyCode.P then
 			show("Kingdom", "People")
-		elseif key == Enum.KeyCode.ButtonX and open == nil then
+		elseif key == Enum.KeyCode.ButtonX and open == nil and not (deep and deep.IsNear()) then
 			builder.GoInside()
 		elseif key == Enum.KeyCode.M or (key == Enum.KeyCode.DPadUp and open == nil) then
 			toggle("Book")

@@ -16,6 +16,9 @@ return function(h)
 
 	local lake, rain, peak = WorldConfig.Lake.Center, WorldConfig.RainValley.Center, WorldConfig.Mountain.Center
 	local moss = WorldConfig.OldMoss.Position
+	local stair = h.load("Config/DeepConfig").Door.Position
+	-- What a new golem mines in a minute on the first level, from deep_sim_test
+	local HAUL = { Stone = 25, Coal = 17, Ore = 7 }
 	local SPOTS = {
 		Meadow = { X = 0, Z = 0 },
 		RainValley = { X = rain.X, Z = rain.Z },
@@ -24,6 +27,7 @@ return function(h)
 		Grove = { X = WorldConfig.Groves[1].X, Z = WorldConfig.Groves[1].Z },
 		Outcrop = { X = WorldConfig.Outcrops[1].X, Z = WorldConfig.Outcrops[1].Z },
 		OldMoss = { X = moss.X, Z = moss.Z },
+		DeepStair = { X = stair.X, Z = stair.Z },
 	}
 	-- What makes each good and serves each need
 	local MAKERS = {}
@@ -446,6 +450,32 @@ return function(h)
 				end
 			end
 
+			-- Whoever is back unpacks at once
+			for _, party in state.Expeditions do
+				if party.Left <= 0 and KingdomSim.Unpack(state, party.Id) then
+					news("unpacked")
+					return 3
+				end
+			end
+			if goal == "Sent" then
+				for _, place in { "Wood", "Meadow" } do
+					if KingdomSim.Send(state, place, 2, 1800) then
+						news(`party to {place}`)
+						return 4
+					end
+				end
+			elseif goal == "Power" and KingdomSim.BuyPower(state, "Skin") then
+				news("stronger")
+				return 4
+			elseif goal == "Army" then
+				local done, reason = KingdomSim.Train(state, "Spears")
+				if done then
+					news("a soldier")
+					return 3
+				end
+				why = why or `soldier: {reason}`
+			end
+
 			-- Don't spend on other things what they are waiting for
 			saving = goal == "Rose" and need
 
@@ -660,7 +690,9 @@ return function(h)
 				return nil, 30
 			end
 			local request = state.Request and KingdomRequestConfig[state.Request.Kind]
-			if request and request.Place then
+			if request and request.Place == "DeepStair" then
+				return "DeepStair", if request.Goal == "Deep" and request.Amount > 1 then 120 else 45
+			elseif request and request.Place then
 				return request.Place, 8
 			elseif request and request.Goal == "Rest" then
 				return bot.Place, 14
@@ -714,6 +746,17 @@ return function(h)
 					s.Speed = 0.75
 				else
 					bot.Still += DT
+					if bot.Place == "DeepStair" then
+						bot.Below = (bot.Below or 0) + DT
+						bot.Still, s.Speed = 0, 0.5
+						local goods, pieces = {}, 0
+						for good, amount in HAUL do
+							goods[good] = amount * DT / 60
+							pieces += goods[good]
+						end
+						KingdomSim.Deposit(state, goods)
+						KingdomSim.CountDeep(state, { Mined = pieces, Deepest = if bot.Below > 200 then 2 else 1 })
+					end
 					s.Rain = if bot.Place == "RainValley" then 0.8 else 0
 					s.Cold = if bot.Place == "Mountain" then 0.8 else 0
 					s.Submerged = if bot.Place == "Lake" then 0.7 else 0
@@ -726,7 +769,7 @@ return function(h)
 				end
 			end
 			s.StillSeconds = bot.Still
-			s.Sun = if s.Night or s.Rain > 0 then 0 else 0.9
+			s.Sun = if s.Night or s.Rain > 0 or (bot.Place == "DeepStair" and s.Speed == 0.5) then 0 else 0.9
 
 			local most = state.MostPeople
 			local begun = os.clock()

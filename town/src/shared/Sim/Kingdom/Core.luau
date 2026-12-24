@@ -49,7 +49,6 @@ export type Memory = {
 	Gained: { [string]: number }, -- good → amount in this step, counted even when the stores are full
 	Stored: { [string]: number }, -- what of it fitted
 	Used: { [string]: number },
-	Sent: number, -- Totals.Expeditions when it was last looked at
 	Paid: number, -- share of the upkeep that was paid in the last step
 	Best: { [string]: number }, -- "Castle" and each rank: the most there ever was
 	Look: number, -- seconds until the slow checks (residents, wonders) run again
@@ -127,7 +126,6 @@ function Core.Memory(state: KingdomState): Memory
 			Gained = {},
 			Stored = {},
 			Used = {},
-			Sent = 0,
 			Paid = 1,
 			Best = {},
 			Look = 0,

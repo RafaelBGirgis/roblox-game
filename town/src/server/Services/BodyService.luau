@@ -825,9 +825,14 @@ end
 
 function BodyService:Start()
 	Remotes.OnServerEvent("Sit", function(player: Player, sitting: unknown)
-		if Validate.Boolean(sitting) then
-			BodyService:SetSitting(player, sitting :: boolean)
+		local deep: any = services.DeepService
+		if not Validate.Boolean(sitting) then
+			return
+		elseif sitting and deep and deep:IsDeep(player) then
+			Remotes.FireClient("Notify", player, "No sitting down here! Something might sit on you.", "Bad")
+			return
 		end
+		BodyService:SetSitting(player, sitting :: boolean)
 	end)
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)

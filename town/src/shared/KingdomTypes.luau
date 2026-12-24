@@ -54,6 +54,7 @@ export type KingdomState = {
 	Castle: { Rank: number, Walls: number, Moat: number }, -- Rank 0..5; shares of the ring round the Keep
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Expeditions: { Expedition },
+	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,
 	Culture: { [string]: number },
 	-- Kind is a key of KingdomRequestConfig
@@ -68,7 +69,8 @@ export type KingdomState = {
 	Discoveries: { [string]: boolean },
 	Golem: string,
 	MostPeople: number,
-	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Expeditions
+	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Deepest,
+	-- Expeditions (those that came back). Deepest is the deepest level of the Deep; 0 = never went down
 }
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,

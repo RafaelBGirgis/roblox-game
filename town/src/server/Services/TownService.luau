@@ -12,7 +12,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
+local BoardingConfig = require(Shared.Config.BoardingConfig)
 local CityConfig = require(Shared.Config.CityConfig)
+local DeepConfig = require(Shared.Config.DeepConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -84,9 +86,27 @@ local function cleaned(goods: Goods): Goods
 	return result
 end
 
+local function isDeep(player: Player): boolean
+	local deep = services.DeepService
+	return deep ~= nil and deep:IsDeep(player)
+end
+
 -- What the golem's power means to its body.
 local function strengthen(player: Player, state: KingdomState)
 	services.BodyService:SetPower(player, state.Power)
+end
+
+-- Weather and water don't reach a town whose golem is in the Deep, nobody else can visit, and the place far above a
+-- level means nothing. Running still turns the mills.
+local function quieten(sensors: Types.Sensors)
+	sensors.Impact = 0
+	sensors.Rain = 0
+	sensors.Sun = 0
+	sensors.Cold = 0
+	sensors.Submerged = 0
+	sensors.Gathering = nil
+	sensors.Friend = false
+	sensors.At = nil
 end
 
 -- ProfileService calls this before every save.
@@ -171,11 +191,24 @@ local function explainWait(player: Player)
 	end
 end
 
+-- Brings the haul of a golem that is still in the Deep into the town, before its last save. Whoever hears first that
+-- the player leaves, ProfileService, DeepService or this one, does it; after that it does nothing.
+local function goHome(player: Player)
+	local deep = services.DeepService
+	if deep then
+		local ok, problem = pcall(deep.GoHome, deep, player)
+		if not ok then
+			warn(`[TownService] {player.Name} coming up from the Deep: {problem}`)
+		end
+	end
+end
+
 local function removePlayer(player: Player)
 	local state = towns[player]
 	if state == nil then
 		return
 	end
+	goHome(player)
 	-- ProfileService hears of this too, before or after; whoever is first puts the town in the save.
 	local data: SaveData? = services.ProfileService:GetData(player)
 	if data then
@@ -191,6 +224,9 @@ end
 local function stepTown(player: Player, state: KingdomState, dt: number)
 	local sensors: Types.Sensors = services.BodyService:Sample(player)
 	sensors.Friend = services.BridgeService:IsOpen(state.TownId)
+	if isDeep(player) then
+		quieten(sensors)
+	end
 	local tier = state.Tier
 	local events = KingdomSim.Step(state, sensors, dt)
 	if state.Tier ~= tier then
@@ -199,19 +235,33 @@ local function stepTown(player: Player, state: KingdomState, dt: number)
 	services.StateService:Report(state.TownId, events)
 end
 
--- Shows a change the player made, or tells the player why it could not be.
+-- Shows a change the player made, or tells the player why it could not be. A change may come with a word as well.
 local function answer(player: Player, state: KingdomState, done: boolean, reason: string?)
 	if done then
 		services.StateService:Touch(state.TownId)
+		if reason then
+			Remotes.FireClient("Notify", player, reason, "Info")
+		end
 	else
 		Remotes.FireClient("Notify", player, reason or "That didn't work.", "Bad")
 	end
 end
 
+-- Why the player can't build or order anything now; nil when they can.
+local function busyWith(player: Player): string?
+	if fights[player] then
+		return "Not in the middle of a fight!"
+	elseif isDeep(player) then
+		return "Come up from the Deep first."
+	end
+	return nil
+end
+
 -- The player's town, if it may be changed now.
 local function openTown(player: Player): KingdomState?
-	if fights[player] then
-		Remotes.FireClient("Notify", player, "Not in the middle of a fight!", "Bad")
+	local why = busyWith(player)
+	if why then
+		Remotes.FireClient("Notify", player, why, "Bad")
 		return nil
 	end
 	return towns[player]
@@ -273,10 +323,8 @@ local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unkn
 	local now = os.clock()
 	local last = strokes[player] or { SentAt = -math.huge, ToldAt = -math.huge }
 	strokes[player] = last
-	local count, reason = 0, nil :: string?
-	if fights[player] then
-		reason = "Not in the middle of a fight!"
-	else
+	local count, reason = 0, busyWith(player)
+	if reason == nil then
 		count, reason = KingdomSim.Paint(state, id, wanted, tool :: KingdomTypes.Tool)
 	end
 	if reason and now - last.ToldAt >= SendConfig.PaintNoticeSeconds then
@@ -311,7 +359,7 @@ end
 
 local function onSend(player: Player, place: unknown, people: unknown, seconds: unknown)
 	if
-		-- Which places there are is for KingdomSim.Expeditions to know
+		-- Which places there are is for Sim/Expeditions to know
 		not Validate.String(place, LONGEST_PLACE)
 		or string.match(place :: string, "^%a+$") == nil
 		or not Validate.Integer(people, 1, MOST_PEOPLE)
@@ -322,6 +370,16 @@ local function onSend(player: Player, place: unknown, people: unknown, seconds: 
 	local state = openTown(player)
 	if state then
 		answer(player, state, KingdomSim.Send(state, place :: string, people :: number, seconds :: number))
+	end
+end
+
+local function onTrain(player: Player, kind: unknown)
+	if not Validate.Key(kind, BoardingConfig.Kinds :: any) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.Train(state, kind :: string))
 	end
 end
 
@@ -354,6 +412,7 @@ function TownService:Init(loaded: { [string]: any })
 	services = loaded
 	-- Here, because ProfileService starts first and may have a save in at once
 	loaded.ProfileService.BeforeSave = putInSave
+	loaded.ProfileService.BeforeClose = goHome
 	loaded.ProfileService.ProfileLoaded:Connect(onProfile)
 end
 
@@ -365,6 +424,7 @@ function TownService:Start()
 	onId("Remove", KingdomSim.Remove)
 	onId("Unpack", KingdomSim.Unpack)
 	Remotes.OnServerEvent("SendExpedition", onSend)
+	Remotes.OnServerEvent("Train", onTrain)
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
 
@@ -401,16 +461,19 @@ local function deepCopy(value: any): any
 end
 
 -- Puts the player's town aside and returns a copy to fight with, which clients see from now on. The caller changes the
--- copy; nothing here steps it. nil when the player has no town yet or is fighting already.
-function TownService:BeginBattle(player: Player): KingdomState?
+-- copy; nothing here steps it. nil, and maybe a reason to show, when the player has no town yet, is fighting already or is
+-- in the Deep.
+function TownService:BeginBattle(player: Player): (KingdomState?, string?)
 	local state = towns[player]
 	if state == nil or fights[player] then
-		return nil
+		return nil, nil
+	elseif isDeep(player) then
+		return nil, "Come up from the Deep first."
 	end
 	local copy = deepCopy(state) :: KingdomState
 	fights[player] = { Town = state, Copy = copy, Spoils = {} }
 	services.StateService:Show(copy, player)
-	return copy
+	return copy, nil
 end
 
 -- Puts what a fighter has won (resource -> amount) into the stores of the town itself, right away. Clients see it when
@@ -488,6 +551,20 @@ function TownService:BuyPower(player: Player, id: string): (boolean, string?)
 		services.StateService:Touch(state.TownId)
 	end
 	return done, reason
+end
+
+-- What a golem did down there, see KingdomSim.CountDeep.
+function TownService:CountDeep(player: Player, counts: { Mined: number?, MobsBeaten: number?, Deepest: number? })
+	local state = towns[player]
+	if state then
+		KingdomSim.CountDeep(state, counts)
+	end
+end
+
+-- The deepest level the player's golem may ride to.
+function TownService:GetDeepest(player: Player): number
+	local state = towns[player]
+	return math.clamp(if state then state.Totals.Deepest else 1, 1, #DeepConfig.Levels)
 end
 
 -- The town of a player (UserId) as clients see it now, if there is one.

@@ -1,6 +1,7 @@
 --!strict
 -- Where everything on the screens of the Deep goes, as plain numbers (see Ui/Layout), and which stops of the lift can
 -- be reached. Thumbs first: Hit and Dash sit around Roblox's jump button, the middle stays free for what bites.
+local CityLayout = require(script.Parent.CityLayout)
 local Layout = require(script.Parent.Layout)
 
 type Rect = Layout.Rect
@@ -50,13 +51,21 @@ local function rect(x: number, y: number, w: number, h: number): Rect
 	return { X = x, Y = y, W = w, H = h }
 end
 
--- The Deep button on the island: beside Battle, away from everything peaceful.
-function DeepLayout.Door(w: number, h: number, touch: boolean): Rect
-	local battle = Layout.Hud(w, h, touch).Battle
-	if touch then
-		return rect(battle.X, battle.Y + battle.H + GAP, battle.W, battle.H)
+-- "Go down", beside the stair on the island: clear of everything the town's own screen keeps there.
+function DeepLayout.Island(w: number, h: number, touch: boolean): Rect
+	local hud = CityLayout.Hud(w, h, touch, true)
+	local width, height = 176, 56
+	local stick, jump = hud.Stick, hud.Jump
+	if stick == nil or jump == nil then
+		return rect((w - width) / 2, hud.Build.Y - 12 - height, width, height)
 	end
-	return rect(battle.X, battle.Y - 8 - battle.H, battle.W, battle.H)
+	local from, to = stick.X + stick.W + GAP, math.min(hud.Build.X, hud.Inside.X, jump.X) - GAP
+	if to - from >= 110 then
+		width = math.min(width, to - from)
+		return rect((from + to - width) / 2, h - 14 - height, width, height)
+	end
+	width = math.min(width, to - EDGE)
+	return rect((EDGE + to - width) / 2, stick.Y - GAP - height, width, height)
 end
 
 function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
