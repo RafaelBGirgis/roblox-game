@@ -378,8 +378,8 @@ function CityHud.new(root: Frame, actions: Actions)
 		warningText = text or ""
 		warning:ClearAllChildren()
 		if text then
-			local panel = notice(warning, text, "Bad", icon, Theme.Berry)
-			Pieces.Touch(panel, "Show", actions.Warning)
+			notice(warning, text, "Bad", icon, Theme.Berry)
+			Pieces.Touch(warning, "Show", actions.Warning) -- a little taller than what is seen, for thumbs
 			Kit.Bump(warning, 0.08)
 		end
 		refresh()

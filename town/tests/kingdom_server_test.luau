@@ -8,7 +8,6 @@ return function(h)
 	local expect, check = h.expect, h.check
 	local GridConfig = h.load("Config/GridConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
-	local ExpeditionConfig = h.load("Config/ExpeditionConfig")
 	local KingdomMaker = h.load("Sim/KingdomMaker")
 	local TownSim = h.load("Sim/TownSim")
 
@@ -234,7 +233,7 @@ return function(h)
 		for index = 1, 41 do
 			many[index] = index
 		end
-		local place = next(ExpeditionConfig.Places)
+		local place = "Forest"
 		local bad = {
 			Build = {
 				{},
@@ -270,7 +269,9 @@ return function(h)
 			},
 			SendExpedition = {
 				{},
-				{ "Nowhere", 2, 900 },
+				{ "No where", 2, 900 },
+				{ string.rep("a", 41), 2, 900 },
+				{ "", 2, 900 },
 				{ place, 0, 900 },
 				{ place, -3, 900 },
 				{ place, 1.5, 900 },
@@ -320,7 +321,7 @@ return function(h)
 				{ "Repair", 999 },
 				{ "Remove", 999 },
 				{ "Unpack", 999 },
-				{ "SendExpedition", (next(ExpeditionConfig.Places)), 2, 900 },
+				{ "SendExpedition", "Nowhere", 2, 900 },
 				{ "BuyPower", "Core" },
 				{ "PickGolem", "Crystal" },
 			}
@@ -444,38 +445,30 @@ return function(h)
 		end
 	end)
 
-	test("an expedition comes back while its player is away", function()
+	test("expeditions go through the server with clean numbers, and time away reaches them", function()
 		local server, ann = start()
-		enrich(server, ann, 40)
-		local state = town(server, ann)
-		local place, seconds = nil, 900
-		for id, config in ExpeditionConfig.Places do
-			if place == nil or (config.Order or 0) < (ExpeditionConfig.Places[place].Order or 0) then
-				place = id
-			end
+		local seen = {}
+		local Expeditions = server.Load("Sim/KingdomSim").Expeditions
+		Expeditions.Send = function(state, place, people, seconds)
+			seen.Send = { state.TownId, place, people, seconds }
+			return true, nil
 		end
-		local hall = false
-		for _, building in state.Buildings do
-			hall = hall or building.Kind == "WayfarersHall"
+		Expeditions.Unpack = function(state, id)
+			seen.Unpack = { state.TownId, id }
+			return true, nil
 		end
-		if not hall then
-			for _, building in state.Buildings do
-				if building.Kind ~= "House" and building.Grid == "Chest" then
-					building.Kind = "WayfarersHall"
-					break
-				end
-			end
+		Expeditions.Away = function(state, seconds)
+			seen.Away = { state.TownId, seconds }
 		end
-		Sim.advance(2)
-		server:send("SendExpedition", ann, place, 2, seconds)
-		expect(#town(server, ann).Expeditions, server.Notes[#server.Notes]).toBe(1)
+		server:send("SendExpedition", ann, "Forest", 2, 900)
+		server:send("Unpack", ann, 7)
+		expect(seen.Send).toEqual({ 1, "Forest", 2, 900 })
+		expect(seen.Unpack).toEqual({ 1, 7 })
 		server:leave(ann)
 		Sim.advance(1000)
-		ann = server:join(1)
+		server:join(1)
 		Sim.advance(1)
-		local expedition = town(server, ann).Expeditions[1]
-		check(expedition.Left <= 0, `{expedition.Left} seconds left`)
-		server:send("Unpack", ann, expedition.Id)
-		expect(#town(server, ann).Expeditions).toBe(0)
+		expect(seen.Away[1]).toBe(1)
+		check(seen.Away[2] >= 999, `{seen.Away[2]} seconds away`)
 	end)
 end

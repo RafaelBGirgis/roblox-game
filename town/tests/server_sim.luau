@@ -498,6 +498,14 @@ function Sim.server(options)
 		},
 	}
 	server.Patch = requireNode(shared.KingdomPatch)
+	-- A shared module as this server has it, for example "Sim/KingdomSim"
+	function server.Load(path)
+		local target = shared
+		for name in string.gmatch(path, "[^/]+") do
+			target = target[name]
+		end
+		return requireNode(target)
+	end
 	local servicesNode = node("Server", node("Root", nil))
 	local ordered = {}
 	for _, name in { "ProfileService", "StateService", "NpcService", "TownService" } do

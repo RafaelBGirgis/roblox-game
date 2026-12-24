@@ -310,9 +310,12 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local function fitPanel()
 		if layout then
 			local where = table.clone(layout.Panel)
-			if mode ~= "Cards" then
-				where.H = math.min(where.H, if mode == "Map" then 316 else 240)
+			if mode == "Map" then
+				where = CityLayout.Map(layout)
+			elseif mode ~= "Cards" then
+				where.H = math.min(where.H, 240)
 			end
+			toolsBox.Visible = not CityLayout.Overlap(where, layout.Tools)
 			Layout.Place(panel, where)
 		end
 	end
@@ -1066,8 +1069,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if current == nil then
 			return
 		end
-		local w, h = current.Panel.W - 16, math.min(300, current.Panel.H - 16)
-		for id, at in CityLayout.Figure({ X = 8, Y = 8, W = w, H = h }) do
+		local where = CityLayout.Map(current)
+		local edge = if where.H < 212 then 4 else 8
+		for id, at in CityLayout.Figure({ X = edge, Y = edge, W = where.W - edge * 2, H = where.H - edge * 2 }) do
 			local block = map[id]
 			if block then
 				Layout.Place(block.Key.Root, at)

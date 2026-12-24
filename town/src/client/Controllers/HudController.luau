@@ -88,7 +88,7 @@ local function showRequest(state: State)
 	end
 	local goal = goalOf(state)
 	if goal then
-		view.SetRequest(goal.Text, goal.Share, false, goal.Counted, true)
+		view.SetRequest(goal.Text, goal.Share, false, goal.Counted, CityWords.Leads(goal))
 	else
 		view.SetRequest(nil, 0, false, nil, false)
 	end

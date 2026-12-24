@@ -19,8 +19,8 @@ type Site = { Grid: GridId, Lot: KingdomPlans.Lot }
 local KingdomMaker = {}
 
 local PLENTY = 1e5
-local STORE_SHARE = 0.6 -- how full the stores of an old kingdom are
-local MOSS_PEOPLE = 420
+local STORES = { Least = 0.5, Most = 0.8 } -- how full the stores of an old kingdom are; full ones would stop the work
+local MOSS_PEOPLE = 420 -- as many have lived there; fewer do now
 local HOUSE_FROM = { 0, 30, 110, 250 } -- people a kingdom has before it has houses of each level
 local CALM = {
 	Speed = 0,
@@ -59,14 +59,6 @@ local function supply(state: KingdomState)
 	state.Coins = PLENTY
 end
 
-local function peopleOf(state: KingdomState): number
-	local count = 0
-	for _, amount in state.People do
-		count += amount
-	end
-	return count
-end
-
 -- A new kingdom in which as many people have lived as it takes for its land.
 local function begin(townId: number, name: string, people: number): KingdomState
 	local state = KingdomSim.new(townId, name)
@@ -101,7 +93,9 @@ local function layOut(state: KingdomState, last: number): { Site }
 			local plan = KingdomPlans.Grids[id][stage]
 			if plan and state.Open[id] then
 				for _, stroke in plan.Strokes do
-					paint(state, id, stroke)
+					if stroke.For == nil or state.Open[stroke.For :: GridId] then
+						paint(state, id, stroke)
+					end
 				end
 				for _, lot in plan.Lots do
 					table.insert(sites, { Grid = id, Lot = lot })
@@ -136,14 +130,14 @@ local function suits(kind: string, site: Site): number
 	end
 	local fit = config.Fit
 	local shore = config.Makes ~= nil and config.Makes.From == "Water"
-	if (lot.Water == true) ~= shore or fit.W > lot.W then
+	if (lot.Water == true) ~= shore or (lot.Wall and kind ~= "Watchtower") or fit.W > lot.W then
 		return 0
 	elseif (fit.W == 1) ~= (lot.W == 1) then
 		return 0
 	elseif if cave then fit.H > lot.D else fit.D ~= lot.D then
 		return 0
 	end
-	return if fit.W == lot.W then 2 else 1
+	return if fit.W == lot.W and (lot.Wall or kind ~= "Watchtower") then 2 else 1
 end
 
 -- Takes the ground it chose out of `sites`; false when there is none left for this kind.
@@ -172,43 +166,53 @@ local function build(state: KingdomState, kind: string, sites: { Site }, roll: (
 	return true
 end
 
--- Raises houses, the oldest first, until everybody has a bed, and moves the people in.
+-- Gives every house a level, so that all jobs find people of their rank; houses that are left over become as fine as they
+-- can until there are `people`. Then the people move in.
 local function settle(state: KingdomState, people: number)
-	local houses: { KingdomTypes.Building } = {}
-	local beds = 0
+	local jobs: { [string]: number }, open: { [string]: number } = {}, {}
 	for _, building in state.Buildings do
-		if building.Kind == "House" then
-			table.insert(houses, building)
-			beds += PeopleConfig.Ranks.Settlers.PerHouse
+		local config = CityConfig[building.Kind]
+		if config.Tier then
+			jobs[config.Tier] = (jobs[config.Tier] or 0) + config.Workers
+			open[config.Tier] = jobs[config.Tier]
 		end
 	end
-	for level = 2, #HOUSE_FROM do
-		for _, house in houses do
-			if beds < people and people >= HOUSE_FROM[level] and house.Level == level - 1 then
-				house.Level = level
-				beds += PeopleConfig.Ranks[PeopleConfig.Order[level]].PerHouse - PeopleConfig.Ranks[PeopleConfig.Order[level - 1]].PerHouse
+	local finest = 1
+	for level, from in HOUSE_FROM do
+		finest = if people >= from then level else finest
+	end
+	local living: { [string]: number } = state.People :: any
+	for rank in living do
+		living[rank] = 0
+	end
+	local beds = 0
+	for _, house in state.Buildings do
+		if house.Kind ~= "House" then
+			continue
+		end
+		local level, most = if beds < people then finest else 1, 0
+		for index = 1, finest do
+			local rank = PeopleConfig.Order[index]
+			local share = (open[rank] or 0) / math.max(1, jobs[rank] or 0)
+			if share > most then
+				level, most = index, share
 			end
 		end
+		local rank = PeopleConfig.Order[level]
+		local count = PeopleConfig.Ranks[rank].PerHouse
+		house.Level = level
+		house.Rise = nil
+		open[rank] = math.max(0, (open[rank] or 0) - count)
+		living[rank] += count
+		beds += count
 	end
-	for _, rank in PeopleConfig.Order do
-		(state.People :: any)[rank] = 0
-	end
-	for _, house in houses do
-		local rank = PeopleConfig.Order[house.Level]
-		local living = state.People :: any
-		living[rank] += PeopleConfig.Ranks[rank].PerHouse * math.min(1, people / math.max(1, beds))
-	end
-	for _, rank in PeopleConfig.Order do
-		local living = state.People :: any
-		living[rank] = math.floor(living[rank] + 0.5)
-	end
-	state.MostPeople = math.max(1, math.floor(math.max(people, peopleOf(state))))
+	state.MostPeople = math.max(people, beds)
 end
 
--- The stores of an old kingdom are never empty, and nobody comes or goes.
+-- The stores of an old kingdom are never empty nor full.
 function KingdomMaker.Provide(state: KingdomState)
 	for good, limit in state.Limits do
-		state.Goods[good] = math.clamp(state.Goods[good], limit * STORE_SHARE, limit)
+		state.Goods[good] = math.clamp(state.Goods[good], limit * STORES.Least, limit * STORES.Most)
 	end
 	state.Coins = math.clamp(state.Coins, 200, 5000)
 end

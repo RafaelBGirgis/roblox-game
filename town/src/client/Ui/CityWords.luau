@@ -944,6 +944,9 @@ function CityWords.Goal(state: State, config: any): Goal?
 		building = find(state, function(each)
 			return each.Kind == "WayfarersHall"
 		end)
+		if building == nil then
+			kind = "WayfarersHall"
+		end
 	elseif (verb == "Have" or verb == "Gain") and config.Place == nil then
 		page = "Goods"
 	elseif verb and CityWords.ToolInfo[verb] then
@@ -984,6 +987,11 @@ function CityWords.Goal(state: State, config: any): Goal?
 		Place = config.Place,
 		Page = page,
 	}
+end
+
+-- Whether there is anything to show for it; for "hold still" and "run faster" there is not.
+function CityWords.Leads(goal: Goal): boolean
+	return (goal.Kind or goal.Tool or goal.Building or goal.Place or goal.Page) ~= nil
 end
 
 return CityWords

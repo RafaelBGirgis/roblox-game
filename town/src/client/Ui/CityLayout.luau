@@ -117,7 +117,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	else
 		request = rect(EDGE, below, w - EDGE * 2, 70)
 	end
-	warning = rect(request.X, request.Y + request.H + GAP, request.W, 34)
+	warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
 
 	local stick: Rect?, jump: Rect? = nil, nil
 	local build: Rect, inside: Rect
@@ -137,7 +137,8 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 			build = rect(w - 12 - size, j.Y - 12 - size, size, size)
 			inside = rect(build.X, build.Y - 8 - size, size, size)
 			local top = if oneRow then below else warning.Y + warning.H + GAP
-			keys = slots(w - EDGE, top, 62, 60)
+			-- The lowest phones held upright: flatter keys, so that they end above Inside
+			keys = slots(w - EDGE, top, 62, math.clamp((inside.Y - top - GAP * 2) / 2, ROW, 60))
 			markerRight = build.X - 8
 		end
 		markerBottom = inside.Y - 10
@@ -160,6 +161,10 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		toasts = rect(left, h - EDGE - 34, width, 34)
 		if width < 230 then
 			toasts = rect(warning.X, warning.Y, warning.W, 34)
+		elseif stick and CityLayout.Overlap(warning, stick) then
+			-- So low that a warning would lie under the left thumb: the two change places
+			toasts = rect(request.X, request.Y + request.H + GAP, request.W, 34)
+			warning = rect(left, h - EDGE - ROW, width, ROW)
 		end
 		banner = rect(EDGE, below, request.W, 106)
 	else
@@ -227,7 +232,7 @@ function CityLayout.Build(w: number, h: number): Build
 		-- Everything to press stands beside the golem, near the right thumb
 		local small = h < 430
 		local column = if small
-			then math.clamp(w - (h - EDGE * 2) - EDGE * 3, math.min(316, w * 0.56), 392)
+			then math.clamp(w - (h - EDGE * 2) - EDGE * 3, math.min(344, w * 0.61), 392)
 			else math.clamp(w * 0.34, 340, 440)
 		local x = w - EDGE - column
 		local top = 48
@@ -327,6 +332,16 @@ function CityLayout.Figure(area: Rect): { [string]: Rect }
 		list[id] = rect(area.X + at[1] * (w + gap), area.Y + at[2] * (h + gap), w, h)
 	end
 	return list
+end
+
+-- The golem to tap needs four rows of keys: on low screens it takes the place of the tools too.
+function CityLayout.Map(build: Build): Rect
+	local need = 4 * ROW + 3 * 3 + 8
+	local panel = build.Panel
+	if panel.H >= need then
+		return rect(panel.X, panel.Y, panel.W, math.min(panel.H, 316))
+	end
+	return rect(panel.X, build.Tools.Y, panel.W, panel.Y + panel.H - build.Tools.Y)
 end
 
 function CityLayout.Overlap(a: Rect, b: Rect): boolean
