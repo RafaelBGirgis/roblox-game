@@ -2,7 +2,7 @@
 -- stand-in for physics and for the other services. Finds errors that only show while things run, and shows how
 -- players of different skill do against the stone giants.
 --     cd town && ~/tools/lune/lune run tests/battle_run.luau          (a minute and a half; run.py plays the parts at once)
---     cd town && ~/tools/lune/lune run tests/battle_run.luau 12       (one part: 5, 12, 24 buildings, or eight players)
+--     cd town && ~/tools/lune/lune run tests/battle_run.luau 12       (one part: 5, 12, 50 buildings, or eight players)
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
@@ -122,7 +122,8 @@ function Remotes.FireAllClients(name, payload)
 		for _, event in payload do
 			tally[event.Kind] = (tally[event.Kind] or 0) + 1
 			tally.Last = event
-			if event.Kind == "Hit" and event.District == "Chest" then
+			tally.Reason = event.Reason or tally.Reason
+			if event.Kind == "Hit" and event.Grid == "Chest" then
 				tally.ChestHit = (tally.ChestHit or 0) + 1
 			elseif event.Kind == "Fell" then
 				local who = (if event.To < 0 then "Rival" else "Player") .. (if event.From then "Pushed" else "Alone")
@@ -171,6 +172,7 @@ Loader.Replace("src/shared/Remotes.luau", Remotes)
 local RULES = Loader.Require("src/shared/Config/BattleConfig.luau").Rules
 local TownConfig = Loader.Require("src/shared/Config/TownConfig.luau")
 local BattleSim = Loader.Require("src/shared/Sim/BattleSim.luau")
+local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 isleCenter, isleRadius = RULES.Isle.Center, RULES.Isle.Radius
 
 local bodies, towns, copies, rewards = {}, {}, {}, {}
@@ -256,7 +258,7 @@ end
 -- `skill` 0..1: how often and how well this player acts
 local function addPlayer(userId, size, skill)
 	local player = { UserId = userId, Name = `P{userId}`, DisplayName = `P{userId}`, Parent = Players, Skill = skill }
-	towns[userId] = BattleSim.MakeTown(userId, player.Name, size, roll)
+	towns[userId] = KingdomMaker.Rival(userId, player.Name, size, roll)
 	makeBody(player, TownConfig.Tiers[towns[userId].Tier].Scale)
 	table.insert(Players.List, player)
 	return player
@@ -264,7 +266,24 @@ end
 
 local BattleService = Loader.Require("src/server/Services/BattleService.luau")
 local RivalService = Loader.Require("src/server/Services/RivalService.luau")
+local StateService = { Shown = {} }
+function StateService:Show(state)
+	StateService.Shown[state.TownId] = state
+end
+function StateService:Hide(townId)
+	assert(StateService.Shown[townId], "hid a town nobody saw")
+	StateService.Shown[townId] = nil
+end
+local closePairs, closed = 0, 0
+BattleService.Close:Connect(function(a, b, isClose)
+	assert(a ~= b and a.View.TownId ~= b.View.TownId)
+	closePairs += if isClose then 1 else -1
+	closed += if isClose then 1 else 0
+	assert(closePairs >= 0, "a pair ended twice")
+	assert((table.find(BattleService:CloseTo(a.View.TownId), b) ~= nil) == isClose)
+end)
 local services = {
+	StateService = StateService,
 	BodyService = BodyService,
 	WorldService = WorldService,
 	TownService = TownService,
@@ -390,7 +409,7 @@ local small = addPlayer(50, 2, 1)
 handlers.BattleEnter(small, true)
 assert(not BattleService:IsFighting(50), "a town of two buildings got in")
 
-for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, { 24, 0.8 } } do
+for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 50, 0.2 }, { 50, 0.8 } } do
 	if PART and PART ~= tostring(case[1]) then
 		continue
 	end
@@ -437,6 +456,16 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, 
 	)
 	assert(n("RoundEnd") == 2 and n("Hit") > 0)
 	assert(n("ChestHit") > 0, "nobody was hit in the chest")
+	assert(closed > 0, "nobody ever came close")
+	assert(next(StateService.Shown), "clients never saw the rivals")
+	-- Boarding: a win by the gemstone ends the round, whatever the points say
+	run(RULES.BreakSeconds + 3)
+	assert(lastState.Phase == "Round" and not BattleService:Win(12345, "Gemstone"))
+	assert(BattleService:Win(me.UserId, "Gemstone") and closePairs == 0)
+	run(1)
+	assert(tally.RoundEnd == 3 and tally.Reason == "Gemstone")
+	assert(lastState.Phase == "Break" and lastState.Winner == me.UserId)
+	assert(not BattleService:Win(me.UserId, "Gemstone"), "won in the break")
 	handlers.BattleEnter(me, false)
 	run(1)
 	assert(BattleService:IsFighting(me.UserId), "left too soon")

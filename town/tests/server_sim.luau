@@ -1,6 +1,6 @@
 --!nonstrict
--- Runs the real ProfileService and TownService outside Roblox, on simulated servers that share one set of data stores.
--- Time is virtual: Sim.advance(60) plays a minute in an instant. Only what those two use is imitated, and it is an
+-- Runs the real ProfileService, StateService, TownService and NpcService outside Roblox, on simulated servers that share one set of data stores.
+-- Time is virtual: Sim.advance(60) plays a minute in an instant. Only what those use is imitated, and it is an
 -- imitation: passing here shows the logic is right, not that Roblox behaves the same. Adapted from kit/tests/sim.luau.
 local Sim = {}
 
@@ -65,6 +65,18 @@ function Sim.assertStorable(value)
 			assert(utf8.len(value), "data store: bad text")
 		end
 	end
+end
+
+function Sim.jsonLength(value)
+	local kind = type(value)
+	if kind == "table" then
+		local sum = 2
+		for key, item in value do
+			sum += Sim.jsonLength(item) + 1 + (if #value > 0 then 0 else #tostring(key) + 3)
+		end
+		return sum
+	end
+	return #tostring(value) + (if kind == "string" then 2 else 0)
 end
 
 function Sim.stored(storeName, key)
@@ -145,11 +157,30 @@ local function newEvent(taskLibrary)
 	}
 end
 
+-- About how many bytes Roblox needs for a value in a remote event: one for the type, text with its length, eight for a
+-- number, a count for every table and its keys as text.
+function Sim.bytes(value)
+	local kind = type(value)
+	if kind == "string" then
+		return 2 + #value + (if #value > 127 then 1 else 0)
+	elseif kind == "number" then
+		return 9
+	elseif kind == "table" then
+		local sum = 3
+		local list = #value > 0
+		for key, item in value do
+			sum += Sim.bytes(item) + (if list then 0 else 1 + #tostring(key))
+		end
+		return sum
+	end
+	return 2
+end
+
 -- options: Studio, NoStore (GetDataStore fails), Unpublished, TownFirst (it hears PlayerRemoving first)
 function Sim.server(options)
 	options = options or {}
-	local server =
-		{ Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Sent = {}, Direct = {}, Samples = 0 }
+	local server = { Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Direct = {}, Samples = 0 }
+	server.Clients = {} -- player -> what that client has: Towns, Events, Bytes; kept with KingdomPatch as a client does
 	local closers = {}
 	local players = {}
 
@@ -220,7 +251,11 @@ function Sim.server(options)
 				guid += 1
 				return `{tostring(server)}-{guid}`
 			end,
+			JSONEncode = function(_, value)
+				return string.rep(" ", Sim.jsonLength(value))
+			end,
 		},
+		CollectionService = { AddTag = function() end },
 		RunService = {
 			IsStudio = function()
 				return options.Studio == true
@@ -236,19 +271,38 @@ function Sim.server(options)
 	local fakes = {
 		-- Remotes with the network cut off: what is sent is noted, and server:send calls the handlers.
 		["Shared/Remotes"] = {
-			FireAllClients = function(name, value)
-				server.Sent[name] = Sim.copy(value)
-			end,
-			FireClient = function(name, _, value)
+			FireClient = function(name, player, value, more)
 				server.Direct[name] = (server.Direct[name] or 0) + 1
 				if name == "Notify" then
 					table.insert(server.Notes, value)
+				end
+				local client = server.Clients[player]
+				if client then
+					client.Bytes += 9 + Sim.bytes(value) + (if more == nil then 0 else Sim.bytes(more))
+					client.Largest = math.max(client.Largest, Sim.bytes(value))
+					if name == "TownState" then
+						client.Towns[value.TownId] = Sim.copy(value)
+					elseif name == "TownChange" and client.Towns[value] then
+						server.Patch.Apply(client.Towns[value], Sim.copy(more))
+					elseif name == "TownRemoved" then
+						client.Towns[value] = nil
+					elseif name == "TownEvents" then
+						for _, event in more do
+							table.insert(client.Events, { TownId = value, Event = event })
+						end
+					end
 				end
 			end,
 			OnServerEvent = function(name, handler)
 				handlers[name] = handler
 			end,
 		},
+	}
+	fakes["Root/World/Moss"] = {
+		Tier = 4,
+		Build = function()
+			return { Name = "Old Moss" }
+		end,
 	}
 	local function node(path, parent)
 		local children = {}
@@ -265,6 +319,9 @@ function Sim.server(options)
 				if children[key] == nil then
 					local childPath = `{path}/{key}`
 					local exists = sources[childPath] ~= nil or fakes[childPath] ~= nil
+					for sourcePath in fakes do
+						exists = exists or string.sub(sourcePath, 1, #childPath + 1) == childPath .. "/"
+					end
 					for sourcePath in sources do
 						exists = exists or string.sub(sourcePath, 1, #childPath + 1) == childPath .. "/"
 					end
@@ -319,6 +376,7 @@ function Sim.server(options)
 				return { X = x, Y = y, Z = z }
 			end,
 		},
+		workspace = {},
 		Vector2 = {
 			new = function(x, y)
 				return { X = x, Y = y }
@@ -349,6 +407,10 @@ function Sim.server(options)
 			server:leave(kicked)
 		end
 		table.insert(players, player)
+		if not options.Deaf then
+			server.Clients[player] = { Towns = {}, Events = {}, Bytes = 0, Largest = 0 }
+			server:send("Ready", player)
+		end
 		gameServices.Players.PlayerAdded:Fire(player)
 		return player
 	end
@@ -357,6 +419,7 @@ function Sim.server(options)
 		local index = table.find(players, player)
 		if index then
 			table.remove(players, index)
+			server.Clients[player] = nil
 			gameServices.Players.PlayerRemoving:Fire(player)
 			player.Parent = nil
 		end
@@ -398,6 +461,9 @@ function Sim.server(options)
 				player.Golem = kind
 				assert(not options.BrokenBody, "simulated: no body")
 			end,
+			SetPower = function(_, player, power)
+				player.Power = Sim.copy(power)
+			end,
 			Sample = function()
 				server.Samples += 1
 				local sensors = {
@@ -422,15 +488,27 @@ function Sim.server(options)
 				return false
 			end,
 		},
-		NpcService = {
-			GetState = function()
-				return { TownId = -1 }
+		WorldService = {
+			SunAt = function()
+				return 1
+			end,
+			IsNight = function()
+				return false
 			end,
 		},
 	}
-	local servicesNode = node("Server", nil)
+	server.Patch = requireNode(shared.KingdomPatch)
+	-- A shared module as this server has it, for example "Sim/KingdomSim"
+	function server.Load(path)
+		local target = shared
+		for name in string.gmatch(path, "[^/]+") do
+			target = target[name]
+		end
+		return requireNode(target)
+	end
+	local servicesNode = node("Server", node("Root", nil))
 	local ordered = {}
-	for _, name in { "ProfileService", "TownService" } do
+	for _, name in { "ProfileService", "StateService", "NpcService", "TownService" } do
 		local service = requireNode(servicesNode[name])
 		server.Services[name] = service
 		table.insert(ordered, { Name = name, Service = service })

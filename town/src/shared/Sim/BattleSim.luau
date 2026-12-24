@@ -4,18 +4,17 @@
 --
 -- Directions are in the frame of the giant who is hit: X to their right, Y up, Z behind them.
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
-local Cave = require(script.Parent.Parent.Cave)
-local CavePlans = require(script.Parent.Parent.Config.CavePlans)
-local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
-local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
-local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
+local CityConfig = require(script.Parent.Parent.Config.CityConfig)
+local Grid = require(script.Parent.Parent.Grid)
+local GridConfig = require(script.Parent.Parent.Config.GridConfig)
+local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
+local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
-local TownSim = require(script.Parent.TownSim)
 local Types = require(script.Parent.Parent.Types)
 
-type TownState = Types.TownState
-type Building = Types.Building
-type DistrictId = Types.DistrictId
+type KingdomState = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+type GridId = KingdomTypes.GridId
 type Fighter = Types.Fighter
 
 export type Shot = {
@@ -32,13 +31,14 @@ export type Shot = {
 export type Loadout = {
 	Courage: number, -- the most this town can have now
 	Shots: { Shot }, -- one volley, damage already shared out
-	Shields: { [DistrictId]: number }, -- share of a hit that gets through
+	Shields: { [GridId]: number }, -- share of a hit that gets through
 	Shove: number, -- the rest multiply; 1 = nothing special
 	Stomp: number,
 	Dash: number,
 	DashWait: number,
 	VolleyWait: number,
 	Mend: number, -- building health per second
+	Down: number, -- of the usual time out after losing all courage
 }
 
 export type Hit = {
@@ -54,12 +54,10 @@ local BattleSim = {}
 
 local RULES = BattleConfig.Rules
 local BASE_SCALE = TownConfig.Tiers[1].Scale
-local HEAD_ABOVE_TORSO = 1.42 -- between the centres of the two body parts, in body units
-local DISTRICTS: { DistrictId } = { "LeftShoulder", "Chest", "RightShoulder", "Back", "Head" }
 
--- A thing to make a cave pretty: no weapon, no target, and nobody counts it.
+-- A thing to make a town pretty: no weapon, no target, and nobody counts it.
 local function isDecor(building: Building): boolean
-	return BuildingConfig[building.Kind].Decor == true
+	return CityConfig[building.Kind].Decor == true
 end
 
 function BattleSim.IsWorking(building: Building): boolean
@@ -83,12 +81,26 @@ local function stack(amounts: { number }): number
 	return total
 end
 
--- Share of a hit that gets through the shields of a district.
-local function throughShields(state: TownState, district: DistrictId): number
+-- How much more than a new golem's, from the level of one power.
+local function powerOf(state: KingdomState, id: string): number
+	local power = PowerConfig[id]
+	return 1 + (state.Power[id] or 0) * power.PerLevel * power.InBattle
+end
+
+local function peopleOf(state: KingdomState): number
+	local count = 0
+	for _, amount in state.People do
+		count += amount
+	end
+	return math.floor(count + 1e-6)
+end
+
+-- Share of a hit that gets through the shields of a grid.
+local function throughShields(state: KingdomState, grid: GridId): number
 	local through = 1
 	for _, building in state.Buildings do
 		local weapon = BattleConfig.Weapons[building.Kind]
-		if building.District == district and weapon and weapon.Role == "Shield" and BattleSim.IsWorking(building) then
+		if building.Grid == grid and weapon and weapon.Role == "Shield" and BattleSim.IsWorking(building) then
 			through *= 1 - weapon.Amount * building.Health
 		end
 	end
@@ -96,7 +108,7 @@ local function throughShields(state: TownState, district: DistrictId): number
 end
 
 -- Decorations are no weapons and don't count.
-function BattleSim.FinishedCount(state: TownState): number
+function BattleSim.FinishedCount(state: KingdomState): number
 	local count = 0
 	for _, building in state.Buildings do
 		if building.Progress >= 1 and not isDecor(building) then
@@ -106,7 +118,7 @@ function BattleSim.FinishedCount(state: TownState): number
 	return count
 end
 
-function BattleSim.CanEnter(state: TownState): (boolean, string?)
+function BattleSim.CanEnter(state: KingdomState): (boolean, string?)
 	if BattleSim.FinishedCount(state) < RULES.MinBuildings then
 		return false, `Finish {RULES.MinBuildings} buildings first. They are your weapons!`
 	end
@@ -114,12 +126,12 @@ function BattleSim.CanEnter(state: TownState): (boolean, string?)
 end
 
 -- What the town can do in a fight right now. Broken and unfinished buildings give nothing.
-function BattleSim.Loadout(state: TownState): Loadout
+function BattleSim.Loadout(state: KingdomState): Loadout
 	local amounts: { [string]: { number } } = { Heart = {}, Shove = {}, Stomp = {}, Dash = {}, Reload = {}, Mend = {} }
-	local shields: { [DistrictId]: number } = {}
+	local shields: { [GridId]: number } = {}
 	local shots: { Shot } = {}
-	for _, district in DISTRICTS do
-		shields[district] = throughShields(state, district)
+	for id in GridConfig.Grids do
+		shields[id] = throughShields(state, id)
 	end
 	for _, building in state.Buildings do
 		local weapon = BattleConfig.Weapons[building.Kind]
@@ -127,6 +139,9 @@ function BattleSim.Loadout(state: TownState): Loadout
 			continue
 		end
 		local amount = weapon.Amount * building.Health
+		if building.Kind == "House" then
+			amount *= 1 + RULES.HouseLevelCourage * (building.Level - 1)
+		end
 		if weapon.Role == "Shot" then
 			local shot = weapon.Shot
 			if shot then
@@ -158,35 +173,44 @@ function BattleSim.Loadout(state: TownState): Loadout
 			Push = 0,
 		}
 	end
+	table.sort(shots, function(a: Shot, b: Shot)
+		if a.Damage ~= b.Damage then
+			return a.Damage > b.Damage
+		end
+		return (if a.Building then a.Building.Id else 0) < (if b.Building then b.Building.Id else 0)
+	end)
+	while #shots > RULES.Volley.MostShots do
+		table.remove(shots)
+	end
+	local fists = powerOf(state, "Fists")
 	local crowd = math.min(1, (RULES.Volley.FullShots / #shots) ^ RULES.Volley.CrowdPower)
 	for _, shot in shots do
-		shot.Damage *= crowd
+		shot.Damage *= crowd * fists
 		shot.Push *= crowd
 	end
 
-	local hearts = 0
-	for _, amount in amounts.Heart do
-		hearts += amount
-	end
+	local core = powerOf(state, "Core")
 	local wind = stack(amounts.Shove)
+	local people = peopleOf(state)
+	local courage = RULES.BaseCourage
+		+ RULES.PeopleCourage * people / (people + RULES.PeopleHalf)
+		+ stack(amounts.Heart)
 	return {
-		Courage = math.min(
-			RULES.MaxCourage,
-			RULES.BaseCourage + RULES.CouragePerPerson * math.floor(state.Population) + hearts
-		),
+		Courage = math.min(RULES.MaxCourage, courage) * powerOf(state, "Skin"),
 		Shots = shots,
 		Shields = shields,
-		Shove = 1 + wind,
-		Stomp = 1 + stack(amounts.Stomp),
+		Shove = (1 + wind) * fists,
+		Stomp = (1 + stack(amounts.Stomp)) * fists,
 		Dash = 1 + wind * RULES.WindmillDash,
 		DashWait = math.max(0.3, 1 - stack(amounts.Dash)),
 		VolleyWait = math.max(0.5, 1 - stack(amounts.Reload)),
-		Mend = stack(amounts.Mend),
+		Mend = stack(amounts.Mend) * core,
+		Down = 1 / core,
 	}
 end
 
 -- After buildings broke or were mended: the new loadout, with the fighter's courage inside its new limit.
-function BattleSim.Refresh(state: TownState, fighter: Fighter): Loadout
+function BattleSim.Refresh(state: KingdomState, fighter: Fighter): Loadout
 	local loadout = BattleSim.Loadout(state)
 	fighter.MaxCourage = loadout.Courage
 	fighter.Courage = math.min(fighter.Courage, loadout.Courage)
@@ -194,7 +218,7 @@ function BattleSim.Refresh(state: TownState, fighter: Fighter): Loadout
 end
 
 -- Everything mended and brave again.
-function BattleSim.Restore(state: TownState, fighter: Fighter): Loadout
+function BattleSim.Restore(state: KingdomState, fighter: Fighter): Loadout
 	for _, building in state.Buildings do
 		if building.Progress >= 1 then
 			building.Health = 1
@@ -206,7 +230,7 @@ function BattleSim.Restore(state: TownState, fighter: Fighter): Loadout
 end
 
 -- Mends the most damaged building that still works; when all of those are whole, a broken one.
-function BattleSim.Mend(state: TownState, amount: number)
+function BattleSim.Mend(state: KingdomState, amount: number)
 	local best: Building? = nil
 	for _, building in state.Buildings do
 		if building.Progress < 1 or building.Health >= 1 or isDecor(building) then
@@ -228,68 +252,92 @@ end
 
 -- Hits --------------------------------------------------------------------------------------------------------
 
--- The part of town that faces `from`, the direction the hit comes from. Never land that is still wild.
-function BattleSim.HitDistrict(state: TownState, from: Vector3): DistrictId
-	local length = math.sqrt(from.X ^ 2 + from.Y ^ 2 + from.Z ^ 2)
-	local flat = math.sqrt(from.X ^ 2 + from.Z ^ 2)
-	if length > 1e-6 and from.Y / length >= RULES.HeadFrom and state.Unlocked.Head then
-		return "Head"
+local function hasTarget(state: KingdomState, grid: GridId): boolean
+	if not state.Open[grid] then
+		return false
 	end
-	if flat > 1e-6 and from.Z / flat >= RULES.BackFrom and state.Unlocked.Back then
-		return "Back"
+	for _, building in state.Buildings do
+		if building.Grid == grid and BattleSim.IsWorking(building) and not isDecor(building) then
+			return true
+		end
 	end
-	if flat > 1e-6 and -from.Z / flat >= RULES.FrontFrom and state.Unlocked.Chest then
-		return "Chest"
-	end
-	return if from.X >= 0 and state.Unlocked.RightShoulder then "RightShoulder" else "LeftShoulder"
+	return false
 end
 
--- The working building of a cave nearest to where a hit from `from` lands on the chest: straight ahead is the middle of
--- the rock, and the further to one side the hit comes from, the nearer to that side it lands.
-local function buildingInCave(state: TownState, district: DistrictId, shape: Cave.Shape, from: Vector3?): Building?
-	local x, y = (shape.Columns + 1) / 2, (shape.Rows + 1) / 2
+-- The part of the golem that faces `from`, the direction the hit comes from. Never land that is still wild, and never
+-- a bare head, arm or leg: those are smaller than what is behind them.
+function BattleSim.HitGrid(state: KingdomState, from: Vector3): GridId
+	local length = math.sqrt(from.X ^ 2 + from.Y ^ 2 + from.Z ^ 2)
+	local flat = math.sqrt(from.X ^ 2 + from.Z ^ 2)
+	local up = if length > 1e-6 then from.Y / length else 0
+	local behind = if flat > 1e-6 then from.Z / flat else 0
+	local right = from.X >= 0
+	if up >= RULES.HeadFrom then
+		if hasTarget(state, "Crown") then
+			return "Crown"
+		elseif hasTarget(state, "Skull") then
+			return "Skull"
+		end
+	elseif up <= -RULES.LegsFrom then
+		local leg: GridId = if right then "RightLeg" else "LeftLeg"
+		if hasTarget(state, leg) then
+			return leg
+		end
+	end
+	if behind >= RULES.BackFrom then
+		if up >= RULES.SkullFrom and hasTarget(state, "Skull") then
+			return "Skull"
+		elseif state.Open.Back then
+			return "Back"
+		end
+	end
+	if -behind >= RULES.FrontFrom and state.Open.Chest then
+		return "Chest"
+	end
+	local arm: GridId = if right then "RightArm" else "LeftArm"
+	if math.abs(up) <= RULES.ArmBelow and hasTarget(state, arm) then
+		return arm
+	end
+	return if right and state.Open.RightShoulder then "RightShoulder" else "LeftShoulder"
+end
+
+-- Where a hit from `from` lands on the open side of a cave, in the space of Grid.Place: straight ahead is the middle,
+-- and the further to one side it comes from, the nearer to that side it lands.
+local function caveSpot(grid: GridId, from: Vector3?): (number, number)
+	local land = GridConfig.Grids[grid]
+	local x, y = land.Center.X, land.Center.Y + land.Rows * GridConfig.Cell / 2
 	if from then
 		local length = math.sqrt(from.X ^ 2 + from.Y ^ 2 + from.Z ^ 2)
 		if length > 1e-6 then
 			local edge = math.sqrt(1 - RULES.FrontFrom ^ 2) -- the furthest to the side that still counts as the front
-			x += math.clamp(from.X / length / edge, -1, 1) * (shape.Columns - 1) / 2
-			y += math.clamp(from.Y / length / RULES.HeadFrom, -1, 1) * (shape.Rows - 1) / 2
+			x += math.clamp(from.X / length / edge, -1, 1) * (land.Columns - 1) / 2 * GridConfig.Cell
+			y += math.clamp(from.Y / length / RULES.HeadFrom, -1, 1) * (land.Rows - 1) / 2 * GridConfig.Cell
 		end
 	end
-	local best: Building? = nil
-	local least = math.huge
-	for _, building in state.Buildings do
-		if building.District == district and BattleSim.IsWorking(building) and not isDecor(building) then
-			local left, right, bottom, top = Cave.Footprint(shape, building.Kind, building.Plot)
-			local gap = (x - (left + right) / 2) ^ 2 + (y - (bottom + top) / 2) ^ 2 + building.Plot * 1e-6
-			if gap < least then
-				best, least = building, gap
-			end
-		end
-	end
-	return best
+	return x, y
 end
 
--- The working building of a district that stands furthest towards `from`.
-local function buildingFacing(state: TownState, district: DistrictId, from: Vector3?): Building?
-	local shape = Cave.Shape(district)
-	if shape then
-		return buildingInCave(state, district, shape, from)
+-- The working building of a grid that is nearest to the hit: in a cave to where it lands, on a deck the one that
+-- stands furthest towards `from`.
+local function buildingFacing(state: KingdomState, grid: GridId, from: Vector3?): Building?
+	local cave = GridConfig.Grids[grid].Kind == "Cave"
+	local x, y = 0, 0
+	if cave then
+		x, y = caveSpot(grid, from)
 	end
 	local best: Building? = nil
 	local most = -math.huge
-	local land = DistrictConfig[district]
-	local lift = if land.BodyPart == "Head" then HEAD_ABOVE_TORSO else 0
 	for _, building in state.Buildings do
-		if building.District ~= district or not BattleSim.IsWorking(building) then
+		if building.Grid ~= grid or isDecor(building) or not BattleSim.IsWorking(building) then
 			continue
 		end
-		local plot = land.Plots[building.Plot]
+		local at = Grid.Place(grid, building.Plot)
 		local score = -building.Plot * 1e-6
-		if from and plot then
-			score += (land.Deck.X + plot.X) * from.X
-			score += (land.Deck.Y + plot.Y + lift) * from.Y
-			score += (land.Deck.Z + plot.Z) * from.Z
+		if cave then
+			local middle = at.Y + CityConfig[building.Kind].Fit.H * GridConfig.Cell / 2
+			score -= (x - at.X) ^ 2 + (y - middle) ^ 2
+		elseif from then
+			score += at.X * from.X + at.Y * from.Y + at.Z * from.Z
 		end
 		if score > most then
 			best, most = building, score
@@ -301,29 +349,29 @@ end
 -- Takes courage from the fighter and health from a building of theirs. `from` picks the building that faces the hit.
 -- The chest's doors keep part of a hit out. Bracing holds them shut: then the giant feels the hit, but not the town inside.
 function BattleSim.ApplyHit(
-	state: TownState,
+	state: KingdomState,
 	fighter: Fighter,
 	damage: number,
-	district: DistrictId,
+	grid: GridId,
 	bracing: boolean,
 	from: Vector3?
 ): Hit
 	if not (damage > 0 and damage < math.huge) or fighter.Courage <= 0 then
 		return { Amount = 0, Broken = false, Down = false }
 	end
-	local left = damage * throughShields(state, district)
+	local left = damage * throughShields(state, grid)
 	if bracing then
 		left *= RULES.Brace.DamageShare
 	end
-	local inside = DistrictConfig[district].Inside == true
+	local inside = grid == "Chest"
 	if inside then
 		left *= RULES.DoorShare
 	end
 
-	local building = if inside and bracing then nil else buildingFacing(state, district, from)
+	local building = if inside and bracing then nil else buildingFacing(state, grid, from)
 	local broken = false
 	if building then
-		local fragile = math.max(RULES.LeastFragile, BuildingConfig[building.Kind].Fragile)
+		local fragile = math.max(RULES.LeastFragile, CityConfig[building.Kind].Fragile)
 		building.Health = math.max(0, building.Health - left * fragile / RULES.BuildingHealth)
 		broken = not BattleSim.IsWorking(building)
 	end
@@ -352,7 +400,7 @@ end
 -- Multiplies every hit from a town of `mine` buildings on one of `theirs`.
 function BattleSim.Underdog(mine: number, theirs: number): number
 	local rule = RULES.Underdog
-	return math.clamp((math.max(1, theirs) / math.max(1, mine)) ^ rule.Power, rule.Least, rule.Most)
+	return math.clamp(((theirs + rule.Head) / (mine + rule.Head)) ^ rule.Power, rule.Least, rule.Most)
 end
 
 function BattleSim.PushFactor(pusherScale: number, pushedScale: number, bracing: boolean): number
@@ -457,166 +505,6 @@ end
 function BattleSim.Level(buildings: number): number
 	local rivals = RULES.Rivals
 	return math.clamp((buildings - rivals.MinBuildings) / (rivals.MaxBuildings - rivals.MinBuildings), 0, 1)
-end
-
--- A cave made by hand for a town of this many people, sometimes the other way round.
-local function pickPlan(people: number, roll: () -> number): (CavePlans.Plan, boolean)
-	local most = 0
-	for _, plan in CavePlans.Rivals do
-		if plan.People <= people then
-			most = math.max(most, plan.People)
-		end
-	end
-	local plans: { CavePlans.Plan } = {}
-	for _, plan in CavePlans.Rivals do
-		if plan.People == most then
-			table.insert(plans, plan)
-		end
-	end
-	return plans[math.clamp(1 + math.floor(roll() * #plans), 1, #plans)], roll() < 0.5
-end
-
--- Digs a hand-made cave into a district of a town without a player and puts its decorations in. Returns the rooms: the
--- plot and the height of each. `flip` swaps left and right.
-function BattleSim.UsePlan(
-	state: TownState,
-	district: DistrictId,
-	plan: CavePlans.Plan,
-	flip: boolean
-): { { Plot: number, Height: number } }
-	local shape = assert(Cave.Shape(district), `no cave in {district}`)
-	local function across(column: number): number
-		return if flip then shape.Columns + 1 - column else column
-	end
-	local picture = plan.Picture
-	if flip then
-		picture = {}
-		for row, line in plan.Picture do
-			picture[row] = string.reverse(line)
-		end
-	end
-	local dug = Cave.Read(shape, picture)
-	state.Caves[district] = { Dug = dug, Found = dug }
-	for _, thing in plan.Things do
-		table.insert(state.Buildings, {
-			Id = state.NextBuildingId,
-			Kind = thing.Kind,
-			District = district,
-			Plot = Cave.Cell(shape, across(thing.Column), thing.Row),
-			Health = 1,
-			Progress = 1,
-		})
-		state.NextBuildingId += 1
-	end
-	local rooms = {}
-	for index, room in plan.Rooms do
-		rooms[index] = { Plot = Cave.Cell(shape, across(room.Column), room.Row), Height = room.Height }
-	end
-	return rooms
-end
-
--- A finished town with about the people a player has at that size. `roll` gives 0..1.
-function BattleSim.MakeTown(townId: number, name: string, buildings: number, roll: () -> number): TownState
-	local state = TownSim.new(townId, name)
-	state.Population = math.max(TownConfig.StartPopulation, math.floor(buildings * 3))
-	state.MostPeople = state.Population
-	while state.Tier < #TownConfig.Tiers and state.Population >= TownConfig.Tiers[state.Tier + 1].Population do
-		state.Tier += 1
-	end
-	state.Mood = 0.9
-
-	-- What it may build, in the order it becomes possible
-	local kinds: { string } = {}
-	for kind, config in BuildingConfig do
-		if BattleConfig.Weapons[kind] and config.UnlockPopulation <= state.Population then
-			table.insert(kinds, kind)
-		end
-	end
-	table.sort(kinds, function(a, b)
-		return BuildingConfig[a].Order < BuildingConfig[b].Order
-	end)
-
-	local plots: { { District: DistrictId, Plot: number, Height: number } } = {}
-	for _, district in DISTRICTS do
-		if DistrictConfig[district].UnlockPopulation <= state.Population then
-			state.Unlocked[district] = true
-			if Cave.Shape(district) then
-				local plan, flip = pickPlan(state.Population, roll)
-				for _, room in BattleSim.UsePlan(state, district, plan, flip) do
-					table.insert(plots, { District = district, Plot = room.Plot, Height = room.Height })
-				end
-			else
-				for plot in DistrictConfig[district].Plots do
-					table.insert(plots, { District = district, Plot = plot, Height = math.huge })
-				end
-			end
-		end
-	end
-
-	local stones: { string } = {}
-	for kind, config in GolemConfig.Kinds do
-		if config.UnlockPopulation <= state.Population then
-			table.insert(stones, kind)
-		end
-	end
-	table.sort(stones)
-	state.Golem = stones[math.clamp(1 + math.floor(roll() * #stones), 1, #stones)]
-
-	-- Where a kind can go. `inside`: only in a cave, unless there is no room in one.
-	local function spotsFor(kind: string, inside: boolean?): { number }
-		local fit = BuildingConfig[kind].Fit
-		local spots: { number }, caves: { number } = {}, {}
-		for index, place in plots do
-			if TownSim.CanStand(kind, place.District) and (if fit then fit.H else 3) <= place.Height then
-				table.insert(spots, index)
-				if DistrictConfig[place.District].Cave then
-					table.insert(caves, index)
-				end
-			end
-		end
-		return if inside and #caves > 0 then caves else spots
-	end
-
-	local used: { [string]: number } = {}
-	for index = 1, math.min(buildings, #plots) do
-		-- Every third is a home; the rest is anything, but not a third of the same and only one of each wonder
-		local kind = if roll() < 0.5
-				and state.Population >= BuildingConfig.Cottage.UnlockPopulation
-				and #spotsFor("Cottage") > 0
-			then "Cottage"
-			else "Hut"
-		if index % 3 ~= 1 then
-			local allowed: { string } = {}
-			for _, option in kinds do
-				local limit = if BuildingConfig[option].Culture then 1 else 2
-				if
-					option ~= "Hut"
-					and option ~= "Cottage"
-					and (used[option] or 0) < limit
-					and #spotsFor(option) > 0
-				then
-					table.insert(allowed, option)
-				end
-			end
-			if #allowed > 0 then
-				kind = allowed[math.clamp(1 + math.floor(roll() * #allowed), 1, #allowed)]
-			end
-		end
-		used[kind] = (used[kind] or 0) + 1
-		local spots = spotsFor(kind, index == 1) -- the first home is beside the heart
-		local place = table.remove(plots, spots[math.clamp(1 + math.floor(roll() * #spots), 1, #spots)]) :: any
-		table.insert(state.Buildings, {
-			Id = state.NextBuildingId,
-			Kind = kind,
-			District = place.District,
-			Plot = place.Plot,
-			Health = 1,
-			Progress = 1,
-		})
-		state.NextBuildingId += 1
-		state.Housing += BuildingConfig[kind].Housing or 0
-	end
-	return state
 end
 
 return table.freeze(BattleSim)

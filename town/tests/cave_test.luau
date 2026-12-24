@@ -3,10 +3,8 @@
 return function(h)
 	local Cave = h.load("Cave")
 	local TownSim = h.load("Sim/TownSim")
-	local BattleSim = h.load("Sim/BattleSim")
 	local TownConfig = h.load("Config/TownConfig")
 	local BuildingConfig = h.load("Config/BuildingConfig")
-	local CavePlans = h.load("Config/CavePlans")
 	local SecretConfig = h.load("Config/SecretConfig")
 	local RequestConfig = h.load("Config/RequestConfig")
 	local assertStorable = require("./server_sim").assertStorable
@@ -661,43 +659,6 @@ return function(h)
 			end
 			expect(shut).toBe(0)
 			expect(#of(step(state), "Secret")).toBe(0)
-		end
-	end)
-
-	-- Caves made by hand -------------------------------------------------------------------------------------------
-
-	test("every hand-made cave: sound, in one piece, and each room holds a house of its height", function()
-		local plans = table.clone(CavePlans.Rivals)
-		table.insert(plans, CavePlans.OldMoss)
-		local pictures = {}
-		for index, plan in plans do
-			for _, flip in { false, true } do
-				local state = rich(-10)
-				local rooms = BattleSim.UsePlan(state, "Chest", plan, flip)
-				expect(#rooms).toBe(#plan.Rooms)
-				for _, room in rooms do
-					local kind = if room.Height >= 4 then "Cottage" else "Hut"
-					local built, reason = TownSim.Build(state, kind, "Chest", room.Plot)
-					check(built, `plan {index}, plot {room.Plot}: {reason}`)
-				end
-				assertSound(state, `plan {index}`)
-				local dug = state.Caves.Chest.Dug
-				check(not pictures[dug], "two plans look the same")
-				pictures[dug] = true
-				-- Walk from the heart
-				local seen, queue = { [cell(6, 9)] = true }, { cell(6, 9) }
-				while #queue > 0 do
-					for _, beside in Cave.Beside(SHAPE, table.remove(queue)) do
-						if not seen[beside] and string.sub(dug, beside, beside) == "1" then
-							seen[beside] = true
-							table.insert(queue, beside)
-						end
-					end
-				end
-				for at = 1, CELLS do
-					check(seen[at] or string.sub(dug, at, at) == "0", `plan {index}: cell {at} is shut off`)
-				end
-			end
 		end
 	end)
 end

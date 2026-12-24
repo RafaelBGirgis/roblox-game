@@ -6,46 +6,64 @@
 -- During a fight the town itself waits, unstepped, and clients see the copy that BeginBattle made. What is saved is
 -- always the town itself. Spoils go to the town itself the moment they are won, so whoever hears first that a player
 -- leaves or the server closes saves them.
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local BattleConfig = require(ReplicatedStorage.Shared.Config.BattleConfig)
-local BuildingConfig = require(ReplicatedStorage.Shared.Config.BuildingConfig)
-local DistrictConfig = require(ReplicatedStorage.Shared.Config.DistrictConfig)
-local SaveConfig = require(ReplicatedStorage.Shared.Config.SaveConfig)
-local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
-local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
-local TownSim = require(ReplicatedStorage.Shared.Sim.TownSim)
-local Types = require(ReplicatedStorage.Shared.Types)
-local Validate = require(ReplicatedStorage.Shared.Util.Validate)
+local Shared = ReplicatedStorage.Shared
+local BattleConfig = require(Shared.Config.BattleConfig)
+local CityConfig = require(Shared.Config.CityConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
+local KingdomTypes = require(Shared.KingdomTypes)
+local PowerConfig = require(Shared.Config.PowerConfig)
+local Remotes = require(Shared.Remotes)
+local SaveConfig = require(Shared.Config.SaveConfig)
+local SendConfig = require(Shared.Config.SendConfig)
+local TownConfig = require(Shared.Config.TownConfig)
+local Types = require(Shared.Types)
+local Validate = require(Shared.Util.Validate)
 
+type KingdomState = KingdomTypes.KingdomState
+type Goods = KingdomTypes.Goods
+
+local FIRST_VERSION = 1 -- of a save, before the kingdom
 local MAX_ID = 1e9
+local MOST_PEOPLE = 10_000 -- on one expedition; KingdomSim knows how many are really free
+local LONGEST_PLACE = 40 -- letters
+local LONGEST_EXPEDITION = 24 * 3600
 local LONGEST_STEP = 2 -- after a server hiccup, never move a town further than this at once
+local TOOLS: { [string]: boolean } = { Dig = true, Fill = true, Road = true, Water = true, Wall = true, Clear = true }
 
-local TownService = { Priority = 50 }
+local TownService = {
+	Priority = 50,
+	-- Set by whoever owns the anvil: whether this player may use it now, and why not. nil = from anywhere.
+	MayUseAnvil = nil :: ((player: Player) -> (boolean, string?))?,
+}
 
-type SaveData = { Town: any, SavedAt: number } -- ProfileService's ProfileData
+type SaveData = { Town: any, SavedAt: number, FirstTown: any? } -- ProfileService's ProfileData
 type Fight = {
-	Town: Types.TownState,
-	Copy: Types.TownState,
-	Spoils: { [string]: number }, -- already given to Town
+	Town: KingdomState,
+	Copy: KingdomState,
+	Spoils: Goods, -- already given to Town
 }
 
 local services: { [string]: any } = {}
-local towns: { [Player]: Types.TownState } = {}
+local towns: { [Player]: KingdomState } = {}
 local fights: { [Player]: Fight } = {}
-local digs: { [Player]: { SentAt: number, ToldAt: number } } = {} -- when a painting player last heard from us
+local strokes: { [Player]: { SentAt: number, ToldAt: number } } = {} -- when a painting player last heard from us
 local kept: { [Player]: boolean } = {} -- the town belongs to the player's save and may be written to it
 
 -- What clients see: the copy during a fight.
-local function shownTown(player: Player): Types.TownState?
+local function shownTown(player: Player): KingdomState?
 	local fight = fights[player]
 	return if fight then fight.Copy else towns[player]
 end
 
 -- Dresses the body in the town's stone. The body's trouble must never keep a town from loading.
-local function dress(player: Player, state: Types.TownState)
+local function dress(player: Player, state: KingdomState)
 	local bodies = services.BodyService
 	if bodies.SetGolem then
 		local ok, problem = pcall(bodies.SetGolem, bodies, player, state.Golem)
@@ -55,27 +73,44 @@ local function dress(player: Player, state: Types.TownState)
 	end
 end
 
-local function giveAll(state: Types.TownState, goods: { [string]: number })
-	for resource, amount in goods do
-		TownSim.Give(state, resource :: Types.ResourceId, amount)
+-- Only goods that exist, in amounts that are numbers.
+local function cleaned(goods: Goods): Goods
+	local result: Goods = {}
+	for good, amount in goods do
+		if GoodsConfig[good] and Validate.Number(amount, 0) and amount > 0 then
+			result[good] = amount
+		end
 	end
+	return result
+end
+
+-- What the golem's power means to its body.
+local function strengthen(player: Player, state: KingdomState)
+	services.BodyService:SetPower(player, state.Power)
 end
 
 -- ProfileService calls this before every save.
 local function putInSave(player: Player, data: SaveData)
 	local state = towns[player]
 	if state and kept[player] then
-		data.Town = TownSim.Export(state)
+		local town = KingdomSim.Export(state)
+		local bytes = #HttpService:JSONEncode(town)
+		if bytes > SaveConfig.MostBytes then
+			-- The last good one stays. It can't happen while Export and Import keep their limits.
+			warn(`[TownService] {player.Name}'s town takes {bytes} bytes and is not saved`)
+			return
+		end
+		data.Town = town
 		data.SavedAt = os.time()
 	end
 end
 
 -- The town in a save, brought up to today. nil when it can't be read.
-local function savedTown(player: Player, data: SaveData): Types.TownState?
-	local ok, result = pcall(function(): Types.TownState?
-		local state = TownSim.Import(data.Town, player.UserId, player.DisplayName)
+local function savedTown(player: Player, data: SaveData): KingdomState?
+	local ok, result = pcall(function(): KingdomState?
+		local state = KingdomSim.Import(data.Town, player.UserId, player.DisplayName)
 		if state and data.SavedAt > 0 then
-			TownSim.Away(state, os.time() - data.SavedAt)
+			KingdomSim.Away(state, math.max(0, os.time() - data.SavedAt))
 		end
 		return state
 	end)
@@ -92,7 +127,7 @@ local function onProfile(player: Player, data: SaveData?)
 		return
 	end
 	local before = towns[player]
-	local state: Types.TownState? = nil
+	local state: KingdomState? = nil
 	local notice: string? = nil
 	if data == nil then
 		notice = "We can't reach your saved town. It is safe, but today's town won't be kept."
@@ -104,12 +139,15 @@ local function onProfile(player: Player, data: SaveData?)
 			notice = "We can't read your saved town. We left it alone; today's town won't be kept."
 		else
 			kept[player] = true
+			if type(data.Town) == "table" and data.Town.Version == FIRST_VERSION then
+				data.FirstTown = data.Town -- as it was before it became a kingdom, in case anything is ever missed
+			end
 			if before then
 				Remotes.FireClient("Notify", player, "We found your saved town!", "Good")
 			end
 		end
 	end
-	local town = state or before or TownSim.new(player.UserId, player.DisplayName)
+	local town = state or before or KingdomSim.new(player.UserId, player.DisplayName)
 	towns[player] = town
 	if notice then
 		Remotes.FireClient("Notify", player, notice, "Bad")
@@ -117,11 +155,12 @@ local function onProfile(player: Player, data: SaveData?)
 	if town ~= before then
 		local fight = fights[player]
 		if fight then
-			giveAll(town, fight.Spoils) -- the town that won them is gone
+			KingdomSim.Deposit(town, fight.Spoils) -- the town that won them is gone
 		end
 		services.BodyService:SetTier(player, town.Tier)
 		dress(player, town)
-		Remotes.FireAllClients("TownState", shownTown(player))
+		strengthen(player, town)
+		services.StateService:Show(shownTown(player), player)
 	end
 end
 
@@ -144,51 +183,33 @@ local function removePlayer(player: Player)
 	end
 	towns[player] = nil
 	fights[player] = nil
-	digs[player] = nil
+	strokes[player] = nil
 	kept[player] = nil
-	Remotes.FireAllClients("TownRemoved", state.TownId)
+	services.StateService:Hide(state.TownId)
 end
 
-local function stepTown(player: Player, state: Types.TownState, dt: number)
+local function stepTown(player: Player, state: KingdomState, dt: number)
 	local sensors: Types.Sensors = services.BodyService:Sample(player)
 	sensors.Friend = services.BridgeService:IsOpen(state.TownId)
 	local tier = state.Tier
-	local events = TownSim.Step(state, sensors, dt)
+	local events = KingdomSim.Step(state, sensors, dt)
 	if state.Tier ~= tier then
 		services.BodyService:SetTier(player, state.Tier)
 	end
-	if #events > 0 then
-		-- State first, so that a client can look up the building an event is about.
-		Remotes.FireAllClients("TownState", state)
-		Remotes.FireAllClients("TownEvents", state.TownId, events)
-	end
+	services.StateService:Report(state.TownId, events)
 end
 
-local function sendAll()
-	for player in towns do
-		Remotes.FireAllClients("TownState", shownTown(player))
-	end
-	Remotes.FireAllClients("TownState", services.NpcService:GetState())
-end
-
--- Tells everyone about a change the player made, or the player why it could not be.
-local function answer(player: Player, state: Types.TownState, done: boolean, reason: string?)
+-- Shows a change the player made, or tells the player why it could not be.
+local function answer(player: Player, state: KingdomState, done: boolean, reason: string?)
 	if done then
-		Remotes.FireAllClients("TownState", state)
+		services.StateService:Touch(state.TownId)
 	else
 		Remotes.FireClient("Notify", player, reason or "That didn't work.", "Bad")
 	end
 end
 
-local function onReady(player: Player)
-	for owner in towns do
-		Remotes.FireClient("TownState", player, shownTown(owner))
-	end
-	Remotes.FireClient("TownState", player, services.NpcService:GetState())
-end
-
 -- The player's town, if it may be changed now.
-local function openTown(player: Player): Types.TownState?
+local function openTown(player: Player): KingdomState?
 	if fights[player] then
 		Remotes.FireClient("Notify", player, "Not in the middle of a fight!", "Bad")
 		return nil
@@ -196,90 +217,115 @@ local function openTown(player: Player): Types.TownState?
 	return towns[player]
 end
 
-local function onBuild(player: Player, kind: unknown, district: unknown, plot: unknown)
+local function onBuild(player: Player, kind: unknown, grid: unknown, plot: unknown, turn: unknown)
 	if
-		not Validate.Key(kind, BuildingConfig)
-		or not Validate.Key(district, DistrictConfig :: any)
-		or not Validate.Integer(plot, 1, #DistrictConfig[district :: Types.DistrictId].Plots)
+		not Validate.Key(kind, CityConfig :: any)
+		or not Validate.Key(grid, GridConfig.Grids :: any)
+		or not Validate.Integer(turn, 0, 3)
 	then
+		return
+	end
+	local id = grid :: KingdomTypes.GridId
+	local land = GridConfig.Grids[id]
+	if not Validate.Integer(plot, 1, land.Columns * land.Rows) then
 		return
 	end
 	local state = openTown(player)
 	if state then
-		answer(player, state, TownSim.Build(state, kind :: string, district :: Types.DistrictId, plot :: number))
+		answer(player, state, KingdomSim.Build(state, kind :: string, id, plot :: number, turn :: number))
 	end
 end
 
--- Painting sends many of these. The one who digs sees the result at once, though not every time; everyone gets it with
--- the events of the next step, which comes before long.
-local function onDig(player: Player, district: unknown, cells: unknown, fill: unknown)
-	if
-		not Validate.Key(district, DistrictConfig :: any)
-		or DistrictConfig[district :: Types.DistrictId].Cave == nil
-		or not Validate.Boolean(fill)
-		or typeof(cells) ~= "table"
-	then
-		return
+-- The cells of a stroke, each once; nil unless it is a clean list of cells of this grid.
+local function readCells(cells: unknown, most: number): { number }?
+	if typeof(cells) ~= "table" then
+		return nil
 	end
 	local list = cells :: { unknown }
-	local plots = #DistrictConfig[district :: Types.DistrictId].Plots
-	if #list < 1 or #list > TownConfig.DigMostCells then
+	if #list < 1 or #list > SendConfig.PaintMostCells then
+		return nil
+	end
+	local wanted: { number }, seen: { [number]: boolean } = {}, {}
+	for key, cell in list do
+		if not Validate.Integer(key, 1, #list) or not Validate.Integer(cell, 1, most) then
+			return nil
+		end
+		if not seen[cell :: number] then
+			seen[cell :: number] = true
+			table.insert(wanted, cell :: number)
+		end
+	end
+	return wanted
+end
+
+-- Painting sends many of these. The one who paints sees the result at once, though not every time; the others soon.
+local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unknown)
+	if not Validate.Key(grid, GridConfig.Grids :: any) or not Validate.Key(tool, TOOLS) then
 		return
 	end
-	local wanted: { number } = {}
-	for key, cell in list do
-		if not Validate.Integer(key, 1, #list) or not Validate.Integer(cell, 1, plots) then
-			return
-		end
-		table.insert(wanted, cell :: number)
-	end
-
+	local id = grid :: KingdomTypes.GridId
+	local land = GridConfig.Grids[id]
+	local wanted = readCells(cells, land.Columns * land.Rows)
 	local state = towns[player]
-	if state == nil then
+	if wanted == nil or state == nil then
 		return
 	end
 	local now = os.clock()
-	local last = digs[player] or { SentAt = -math.huge, ToldAt = -math.huge }
-	digs[player] = last
+	local last = strokes[player] or { SentAt = -math.huge, ToldAt = -math.huge }
+	strokes[player] = last
 	local count, reason = 0, nil :: string?
 	if fights[player] then
 		reason = "Not in the middle of a fight!"
 	else
-		count, reason = TownSim.Dig(state, district :: Types.DistrictId, wanted, fill :: boolean)
+		count, reason = KingdomSim.Paint(state, id, wanted, tool :: KingdomTypes.Tool)
 	end
-	if reason and now - last.ToldAt >= TownConfig.DigNoticeSeconds then
+	if reason and now - last.ToldAt >= SendConfig.PaintNoticeSeconds then
 		last.ToldAt = now
 		Remotes.FireClient("Notify", player, reason, "Bad")
 	end
-	-- Also when nothing changed: the client may have shown its hole already
-	local shown = shownTown(player)
-	if shown and (count == 0 or now - last.SentAt >= TownConfig.DigSendSeconds) then
+	if count == 0 then
+		-- The client may have shown its stroke already: this puts the ground back as it is
+		local shown = shownTown(player)
+		if shown and now - last.SentAt >= SendConfig.PaintSeconds then
+			last.SentAt = now
+			Remotes.FireClient("TownChange", player, state.TownId, { Land = { [id] = shown.Land[id] } })
+		end
+	elseif now - last.SentAt >= SendConfig.PaintSeconds then
 		last.SentAt = now
-		Remotes.FireClient("TownState", player, shown)
+		services.StateService:Touch(state.TownId)
 	end
 end
 
-local function onRepair(player: Player, buildingId: unknown)
-	if not Validate.Integer(buildingId, 1, MAX_ID) then
+-- Remotes that name a building or an expedition.
+local function onId(name: string, action: (state: KingdomState, id: number) -> (boolean, string?))
+	Remotes.OnServerEvent(name, function(player: Player, id: unknown)
+		if not Validate.Integer(id, 1, MAX_ID) then
+			return
+		end
+		local state = openTown(player)
+		if state then
+			answer(player, state, action(state, id :: number))
+		end
+	end)
+end
+
+local function onSend(player: Player, place: unknown, people: unknown, seconds: unknown)
+	if
+		-- Which places there are is for KingdomSim.Expeditions to know
+		not Validate.String(place, LONGEST_PLACE)
+		or string.match(place :: string, "^%a+$") == nil
+		or not Validate.Integer(people, 1, MOST_PEOPLE)
+		or not Validate.Integer(seconds, 1, LONGEST_EXPEDITION)
+	then
 		return
 	end
 	local state = openTown(player)
 	if state then
-		answer(player, state, TownSim.Repair(state, buildingId :: number))
+		answer(player, state, KingdomSim.Send(state, place :: string, people :: number, seconds :: number))
 	end
 end
 
-local function onRemove(player: Player, buildingId: unknown)
-	if not Validate.Integer(buildingId, 1, MAX_ID) then
-		return
-	end
-	local state = openTown(player)
-	if state then
-		answer(player, state, TownSim.Remove(state, buildingId :: number))
-	end
-end
-
-local function onGolemPick(player: Player, kind: unknown)
+local function onPickGolem(player: Player, kind: unknown)
 	if not Validate.Key(kind, GolemConfig.Kinds) then
 		return
 	end
@@ -287,11 +333,21 @@ local function onGolemPick(player: Player, kind: unknown)
 	if state == nil or state.Golem == kind then
 		return
 	end
-	local done, reason = TownSim.PickGolem(state, kind :: string)
+	local done, reason = KingdomSim.PickGolem(state, kind :: string)
 	if done then
 		dress(player, state)
 	end
 	answer(player, state, done, reason)
+end
+
+local function onBuyPower(player: Player, id: unknown)
+	if not Validate.Key(id, PowerConfig :: any) then
+		return
+	end
+	local done, reason = TownService:BuyPower(player, id :: string)
+	if not done then
+		Remotes.FireClient("Notify", player, reason or "That didn't work.", "Bad")
+	end
 end
 
 function TownService:Init(loaded: { [string]: any })
@@ -302,12 +358,15 @@ function TownService:Init(loaded: { [string]: any })
 end
 
 function TownService:Start()
-	Remotes.OnServerEvent("Ready", onReady)
 	Remotes.OnServerEvent("Build", onBuild)
-	Remotes.OnServerEvent("Dig", onDig)
-	Remotes.OnServerEvent("Repair", onRepair)
-	Remotes.OnServerEvent("Remove", onRemove)
-	Remotes.OnServerEvent("GolemPick", onGolemPick)
+	Remotes.OnServerEvent("Paint", onPaint)
+	onId("Rise", KingdomSim.Rise)
+	onId("Repair", KingdomSim.Repair)
+	onId("Remove", KingdomSim.Remove)
+	onId("Unpack", KingdomSim.Unpack)
+	Remotes.OnServerEvent("SendExpedition", onSend)
+	Remotes.OnServerEvent("PickGolem", onPickGolem)
+	Remotes.OnServerEvent("BuyPower", onBuyPower)
 
 	Players.PlayerAdded:Connect(explainWait)
 	Players.PlayerRemoving:Connect(removePlayer)
@@ -315,7 +374,6 @@ function TownService:Start()
 		task.spawn(explainWait, player)
 	end
 
-	local sinceSend = 0
 	while true do
 		local dt = math.min(task.wait(TownConfig.StepSeconds), LONGEST_STEP)
 		for player, state in table.clone(towns) do
@@ -327,11 +385,6 @@ function TownService:Start()
 			if not ok then
 				warn(`[TownService] {player.Name}'s town: {problem}`)
 			end
-		end
-		sinceSend += dt
-		if sinceSend >= TownConfig.SendSeconds then
-			sinceSend = 0
-			sendAll()
 		end
 	end
 end
@@ -349,28 +402,29 @@ end
 
 -- Puts the player's town aside and returns a copy to fight with, which clients see from now on. The caller changes the
 -- copy; nothing here steps it. nil when the player has no town yet or is fighting already.
-function TownService:BeginBattle(player: Player): Types.TownState?
+function TownService:BeginBattle(player: Player): KingdomState?
 	local state = towns[player]
 	if state == nil or fights[player] then
 		return nil
 	end
-	local copy = deepCopy(state) :: Types.TownState
+	local copy = deepCopy(state) :: KingdomState
 	fights[player] = { Town = state, Copy = copy, Spoils = {} }
-	Remotes.FireAllClients("TownState", copy)
+	services.StateService:Show(copy, player)
 	return copy
 end
 
 -- Puts what a fighter has won (resource -> amount) into the stores of the town itself, right away. Clients see it when
 -- the fight ends. Does nothing for a player who is not fighting.
-function TownService:GiveSpoils(player: Player, spoils: { [string]: number })
+function TownService:GiveSpoils(player: Player, spoils: Goods)
 	local fight, state = fights[player], towns[player]
 	if fight == nil or state == nil then
 		return
 	end
-	for resource, amount in spoils do
-		fight.Spoils[resource] = (fight.Spoils[resource] or 0) + amount
+	local won = cleaned(spoils)
+	for good, amount in won do
+		fight.Spoils[good] = (fight.Spoils[good] or 0) + amount
 	end
-	giveAll(state, spoils)
+	KingdomSim.Deposit(state, won)
 end
 
 -- Brings the town itself back, with KeepDamageShare of the fight's damage. Does nothing for a player who is not fighting.
@@ -383,14 +437,61 @@ function TownService:EndBattle(player: Player)
 	fights[player] = nil
 	-- A save that came in during the fight brought another town, which did not fight.
 	if fight.Town == state then
-		TownSim.KeepDamage(state, fight.Copy, BattleConfig.Rules.KeepDamageShare)
+		KingdomSim.KeepDamage(state, fight.Copy, BattleConfig.Rules.KeepDamageShare)
 	end
 	services.BodyService:Sample(player) -- forgets a landing on Battle Isle, which is no quake
-	Remotes.FireAllClients("TownState", state)
+	services.StateService:Show(state, player)
+end
+
+-- For the Deep ------------------------------------------------------------------------------------------------
+
+-- Puts goods into the player's stores, also during a fight. Returns what fitted.
+function TownService:Deposit(player: Player, goods: Goods): Goods
+	local state = towns[player]
+	if state == nil then
+		return {}
+	end
+	local fitted = KingdomSim.Deposit(state, cleaned(goods))
+	if fights[player] == nil then
+		services.StateService:Touch(state.TownId)
+	end
+	return fitted
+end
+
+-- Levels by key of PowerConfig; every key is there.
+function TownService:GetPower(player: Player): { [string]: number }
+	local state = towns[player]
+	local levels: { [string]: number } = {}
+	for id in PowerConfig do
+		levels[id] = if state then state.Power[id] or 0 else 0
+	end
+	return levels
+end
+
+function TownService:BuyPower(player: Player, id: string): (boolean, string?)
+	local state = towns[player]
+	if state == nil then
+		return false, "Your town is not ready yet."
+	elseif fights[player] then
+		return false, "Not in the middle of a fight!"
+	end
+	local mayUse = TownService.MayUseAnvil
+	if mayUse then
+		local may, why = mayUse(player)
+		if not may then
+			return false, why or "Go to the anvil first."
+		end
+	end
+	local done, reason = KingdomSim.BuyPower(state, id)
+	if done then
+		strengthen(player, state)
+		services.StateService:Touch(state.TownId)
+	end
+	return done, reason
 end
 
 -- The town of a player (UserId) as clients see it now, if there is one.
-function TownService:GetState(townId: number): Types.TownState?
+function TownService:GetState(townId: number): KingdomState?
 	for player, state in towns do
 		if state.TownId == townId then
 			return shownTown(player)

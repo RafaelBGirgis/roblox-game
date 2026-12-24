@@ -12,7 +12,10 @@ local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleSim = require(Shared.Sim.BattleSim)
 local Body = require(Shared.Body)
+local Grid = require(Shared.Grid)
+local KingdomTypes = require(Shared.KingdomTypes)
 local Remotes = require(Shared.Remotes)
+local Signal = require(Shared.Util.Signal)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
 
@@ -29,7 +32,7 @@ export type Actor = {
 
 export type Entry = {
 	View: Types.Fighter, -- what clients see
-	State: Types.TownState, -- the copy that fights
+	State: KingdomTypes.KingdomState, -- the copy that fights
 	Loadout: BattleSim.Loadout,
 	Actor: Actor,
 	Player: Player?,
@@ -46,6 +49,7 @@ export type Entry = {
 	BackAt: number,
 	BraceUntil: number,
 	StompAt: number?,
+	MendAt: number, -- when the repair crews are next counted
 	LeaveAt: number?,
 	-- this round
 	HitBy: Entry?,
@@ -67,7 +71,12 @@ type Flying = {
 	Last: Vector3,
 }
 
-local BattleService = { Priority = 60 }
+local BattleService = {
+	Priority = 60,
+	-- For boarding: (a: Entry, b: Entry, close: boolean). Fires when two fighters who are both up come near enough for
+	-- ropes, and once more when that ends. Only while a round runs. Connect in Init.
+	Close = Signal.new(),
+}
 
 local services: { [string]: any } = {}
 local entries: { Entry } = {}
@@ -81,6 +90,7 @@ local endsAt = 0
 local winner: number? = nil
 local stateDue = true -- something changed that clients should see soon
 local lastSent = 0
+local close: { [string]: { A: Entry, B: Entry } } = {} -- pairs that are close now
 local random = Random.new()
 
 local function clock(): number
@@ -210,7 +220,7 @@ local function goDown(entry: Entry, now: number)
 	entry.View.Courage = 0
 	entry.View.Status = "Down"
 	entry.StompAt = nil
-	entry.BackAt = now + RULES.DownSeconds
+	entry.BackAt = now + RULES.DownSeconds * entry.Loadout.Down
 	stateDue = true
 end
 
@@ -227,10 +237,10 @@ local function strike(from: Entry, to: Entry, damage: number, source: Vector3, p
 	local now = clock()
 	local right = to.Look:Cross(UP)
 	local direction = Vector3.new(source:Dot(right), source.Y, -source:Dot(to.Look))
-	local district = BattleSim.HitDistrict(to.State, direction)
+	local grid = BattleSim.HitGrid(to.State, direction)
 	local bracing = to.View.Bracing
 	local balance = BattleSim.Underdog(BattleSim.FinishedCount(from.State), BattleSim.FinishedCount(to.State))
-	local hit = BattleSim.ApplyHit(to.State, to.View, damage * from.Power * balance, district, bracing, direction)
+	local hit = BattleSim.ApplyHit(to.State, to.View, damage * from.Power * balance, grid, bracing, direction)
 	to.HitBy, to.HitAt = from, now
 	from.Dealt += hit.Amount
 	report({
@@ -238,7 +248,7 @@ local function strike(from: Entry, to: Entry, damage: number, source: Vector3, p
 		From = from.View.TownId,
 		To = to.View.TownId,
 		Amount = hit.Amount,
-		District = district,
+		Grid = grid,
 		BuildingId = hit.BuildingId,
 		Position = at,
 	})
@@ -329,7 +339,7 @@ local function stomp(entry: Entry)
 				entry,
 				other,
 				BattleSim.StompDamage(entry.Loadout, way.Magnitude / reach),
-				-out,
+				(-out - UP).Unit, -- it comes through the ground
 				out * rule.Push + UP * rule.Lift,
 				0,
 				Vector3.new(other.Position.X, feet, other.Position.Z)
@@ -371,7 +381,7 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number)
 	local spread = rule.Spread * flat(goal - entry.Position).Magnitude
 	for _, shot in entry.Loadout.Shots do
 		local building = shot.Building
-		local ground = if building then Body.PlotCFrame(host, building.District, building.Plot) else nil
+		local ground = if building then Grid.Look(host, building.Grid, building.Plot, building.Turn) else nil
 		local start = if ground
 			then ground.Position + UP * 0.35 * entry.Scale
 			else entry.Position + aim * RULES.Torso.Radius * entry.Scale
@@ -517,7 +527,13 @@ end
 
 -- Coming and going --------------------------------------------------------------------------------------------
 
-local function newEntry(state: Types.TownState, actor: Actor, player: Player?, power: number, home: CFrame): Entry
+local function newEntry(
+	state: KingdomTypes.KingdomState,
+	actor: Actor,
+	player: Player?,
+	power: number,
+	home: CFrame
+): Entry
 	local view: Types.Fighter = {
 		TownId = state.TownId,
 		Name = state.Name,
@@ -546,6 +562,7 @@ local function newEntry(state: Types.TownState, actor: Actor, player: Player?, p
 		BackAt = 0,
 		BraceUntil = 0,
 		StompAt = nil,
+		MendAt = 0,
 		LeaveAt = nil,
 		HitBy = nil,
 		HitAt = 0,
@@ -622,7 +639,7 @@ local function enter(player: Player)
 		notify(player, "Battle Isle is full right now. Try again soon.", "Bad")
 		return
 	end
-	local town: Types.TownState? = services.TownService:GetState(player.UserId)
+	local town: KingdomTypes.KingdomState? = services.TownService:GetState(player.UserId)
 	local host: Model? = services.BodyService:GetHost(player)
 	if town == nil or host == nil or isDead(host) then
 		notify(player, "Your giant is not ready yet.", "Bad")
@@ -635,7 +652,7 @@ local function enter(player: Player)
 	end
 	services.BodyService:SetSitting(player, false)
 	local home = host:GetPivot()
-	local copy: Types.TownState? = services.TownService:BeginBattle(player)
+	local copy: KingdomTypes.KingdomState? = services.TownService:BeginBattle(player)
 	if copy == nil then
 		notify(player, "Your town is not ready yet.", "Bad")
 		return
@@ -712,11 +729,12 @@ end
 local function giveSpoils()
 	for _, entry in entries do
 		local player = entry.Player
-		if player == nil or not entry.WholeRound or entry.Dealt <= 0 then
+		local won = entry.View.TownId == winner
+		if player == nil or not entry.WholeRound or (entry.Dealt <= 0 and not won) then
 			continue
 		end
 		local wood, ore = RULES.SpoilsWood, 0
-		if entry.View.TownId == winner then
+		if won then
 			wood += RULES.SpoilsWinner.Wood
 			ore += RULES.SpoilsWinner.Ore
 		end
@@ -729,21 +747,70 @@ local function giveSpoils()
 	end
 end
 
-local function endRound(now: number)
+local function setClose(key: string, pair: { A: Entry, B: Entry }, isClose: boolean)
+	if (close[key] ~= nil) == isClose then
+		return -- a listener ended the round meanwhile
+	end
+	close[key] = if isClose then pair else nil
+	BattleService.Close:Fire(pair.A, pair.B, isClose)
+end
+
+local function endAllClose()
+	for key, pair in table.clone(close) do
+		setClose(key, pair, false)
+	end
+end
+
+local function canClose(entry: Entry): boolean
+	return phase == "Round"
+		and byTown[entry.View.TownId] == entry
+		and entry.Host ~= nil
+		and entry.View.Status == "Fighting"
+end
+
+local function stepClose()
+	for key, pair in table.clone(close) do
+		local a, b = pair.A, pair.B
+		local range = BattleSim.Reach(RULES.Shove.Range, a.Scale, b.Scale) * RULES.CloseEndRange
+		if not canClose(a) or not canClose(b) or (a.Position - b.Position).Magnitude > range then
+			setClose(key, pair, false)
+		end
+	end
+	for index, a in entries do
+		for other = index + 1, #entries do
+			local b = entries[other]
+			local first, second = a.View.TownId, b.View.TownId
+			local key = `{math.min(first, second)} {math.max(first, second)}`
+			if
+				close[key] == nil
+				and canClose(a)
+				and canClose(b)
+				and (a.Position - b.Position).Magnitude
+					<= BattleSim.Reach(RULES.Shove.Range, a.Scale, b.Scale) * RULES.CloseRange
+			then
+				setClose(key, { A = a, B = b }, true)
+			end
+		end
+	end
+end
+
+-- `champion` wins whatever the points say, see BattleService:Win.
+local function endRound(now: number, champion: Entry?, reason: string?)
 	local results = {}
 	for _, entry in entries do
 		table.insert(results, { TownId = entry.View.TownId, Points = entry.View.Points, Dealt = entry.Dealt })
 	end
-	winner = BattleSim.Winner(results)
+	winner = if champion then champion.View.TownId else BattleSim.Winner(results)
 	phase = "Break"
 	endsAt = now + RULES.BreakSeconds
 	table.clear(shots)
+	endAllClose()
 	for _, entry in entries do
 		entry.StompAt = nil
 		endBrace(entry, now)
 	end
 	giveSpoils()
-	report({ Kind = "RoundEnd", To = winner })
+	report({ Kind = "RoundEnd", To = winner, Reason = reason })
 	stateDue = true
 end
 
@@ -817,7 +884,11 @@ local function stepEntry(entry: Entry, now: number, dt: number)
 	end
 	if phase == "Round" and entry.Loadout.Mend > 0 and view.Status ~= "Down" then
 		BattleSim.Mend(entry.State, entry.Loadout.Mend * dt)
-		entry.Loadout = BattleSim.Refresh(entry.State, view)
+		-- Counting a whole kingdom takes a while, so not in every step
+		if now >= entry.MendAt then
+			entry.MendAt = now + RULES.MendCountSeconds
+			entry.Loadout = BattleSim.Refresh(entry.State, view)
+		end
 	end
 	applySpeed(entry, now)
 end
@@ -860,6 +931,7 @@ local function step(dt: number)
 	try("rivals", function()
 		services.RivalService:Step(entries, phase, now, dt)
 	end)
+	try("close fighters", stepClose)
 	try("round", function()
 		stepPhase(now)
 	end)
@@ -873,7 +945,7 @@ function BattleService:IsFighting(townId: number): boolean
 end
 
 -- For RivalService: a stone giant joins, acts and leaves like anybody else.
-function BattleService:Join(state: Types.TownState, actor: Actor, power: number): Entry
+function BattleService:Join(state: KingdomTypes.KingdomState, actor: Actor, power: number): Entry
 	local entry = newEntry(state, actor, nil, power, CFrame.new(RULES.Isle.Center))
 	join(entry)
 	return entry
@@ -889,6 +961,45 @@ end
 function BattleService:Act(townId: number, move: Types.BattleMove, aim: Vector3, holding: boolean): boolean
 	local entry = byTown[townId]
 	return entry ~= nil and act(entry, move, unitOr(aim, entry.Look), holding)
+end
+
+-- The one who fights for a town, if anybody does. Entry.State is the kingdom that fights: change it, and call
+-- BattleService:Changed afterwards.
+function BattleService:Fighter(townId: number): Entry?
+	return byTown[townId]
+end
+
+-- Everyone who is close to this fighter now.
+function BattleService:CloseTo(townId: number): { Entry }
+	local found: { Entry } = {}
+	for _, pair in close do
+		if pair.A.View.TownId == townId then
+			table.insert(found, pair.B)
+		elseif pair.B.View.TownId == townId then
+			table.insert(found, pair.A)
+		end
+	end
+	return found
+end
+
+-- Counts a fighter's buildings and people again.
+function BattleService:Changed(townId: number)
+	local entry = byTown[townId]
+	if entry then
+		entry.Loadout = BattleSim.Refresh(entry.State, entry.View)
+		stateDue = true
+	end
+end
+
+-- Ends the round at once with this town as its winner, spoils and all. `reason` goes to clients with "RoundEnd", for
+-- example "Gemstone". False when no round runs or the town does not fight.
+function BattleService:Win(townId: number, reason: string): boolean
+	local entry = byTown[townId]
+	if entry == nil or phase ~= "Round" then
+		return false
+	end
+	endRound(clock(), entry, reason)
+	return true
 end
 
 function BattleService:Init(loaded: { [string]: any })
