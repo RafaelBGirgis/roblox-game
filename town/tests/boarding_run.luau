@@ -200,7 +200,15 @@ local function golem(id, x, player, army)
 	return {
 		State = state,
 		Player = player,
-		Host = {},
+		Host = {
+			GetAttribute = function(self)
+				return self.Doors
+			end,
+			SetAttribute = function(self, name, value)
+				assert(name == "ChestDoor", name)
+				self.Doors = value
+			end,
+		},
 		Position = Vector3.new(x, 0, 0),
 		Look = Vector3.new(0, 0, -1),
 		Scale = 4,
@@ -275,6 +283,11 @@ check(winner == 1, "Ann must take the gem of a town without soldiers")
 check(heard("Taken") ~= nil and last("BoardingState").Winner == 1, "everybody hears about it")
 check(BoardingService:Step(1) == nil, "the winner is told once")
 check(BoardingService:IsChestBoarded(2) and not BoardingService:IsChestBoarded(1), "whose chest is boarded")
+
+local GolemConfig = load(shared.Config.GolemConfig)
+check(second.Host.Doors == GolemConfig.DoorOpen and first.Host.Doors == GolemConfig.DoorShut, "its doors stand open")
+BoardingService:Restart()
+check(second.Host.Doors == GolemConfig.DoorShut, "a new round shuts them")
 BoardingService:Leave(1)
 BoardingService:Leave(2)
 check(#last("BoardingState").Sides == 0, "an empty isle")
@@ -287,6 +300,11 @@ BoardingService:Restart()
 local ended = run(150)
 check(heard("Rope") ~= nil, "stone giants must board")
 print(`stone giants: {if ended then "a gem was taken" else "both held"}`)
+BoardingService:Finish()
+check(ended or #last("BoardingState").Sides == 2, "they are still there")
+for _, side in last("BoardingState").Sides do
+	check(ended or (side.Boarders == 0 and side.Grip == nil), "without a winner everybody goes home")
+end
 BoardingService:Leave(-10)
 BoardingService:Leave(-11)
 

@@ -280,13 +280,26 @@ return function(h)
 	test("equal armies hold out longer than none", function()
 		local army = { Spears = 6, Climbers = 3, Archers = 3 }
 		local home = { building("Barracks", "Chest", 5, 18), building("Barracks", "Chest", 15, 18) }
-		local taken = 0
+		local taken, slept = 0, 0
 		for seed = 1, 6 do
 			local seconds = siege(start(town(1), army, town(2, home), army, seed), 138)
-			print(`  equal armies: {if seconds then math.round(seconds) .. " s" else "held"}`)
-			taken += if seconds then 1 else 0
+			print(`  equal armies, sleeping golem: {if seconds then math.round(seconds) .. " s" else "held"}`)
+			slept += seconds or 138
+			-- The golem helps: it stomps now and then, and throws nobody out
+			local battle = start(town(1), army, town(2, home), army, seed)
+			local next = 0
+			run(battle, 138, function()
+				BoardingSim.Board(battle, 1, 2, LEFT)
+				if battle.Clock > next then
+					next = battle.Clock + 8
+					BoardingSim.Stomp(battle, 2)
+				end
+			end)
+			taken += if battle.Winner then 1 else 0
 		end
-		check(taken <= 2, `{taken} of 6 fell`)
+		print(`  with stomps {taken} of 6 fell`)
+		check(slept / 6 > 55, `a sleeping golem lost its gem after {slept / 6} s`)
+		check(taken <= 3, `{taken} of 6 fell`)
 	end)
 
 	test("knocking the golem down again and again opens the way for equal armies", function()
