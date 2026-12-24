@@ -1,0 +1,83 @@
+--!strict
+-- Shapes of the second version of the town (KINGDOM.md). They replace TownState and TownEvent in Types.luau.
+local GridConfig = require(script.Parent.Config.GridConfig)
+
+export type GridId = GridConfig.GridId
+export type Rank = "Settlers" | "Crafters" | "Guildfolk" | "Courtiers"
+export type Tool = "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear"
+export type Goods = { [string]: number } -- keys of GoodsConfig
+
+export type Building = {
+	Id: number, -- unique within the town
+	Kind: string, -- key of CityConfig
+	Grid: GridId,
+	Plot: number, -- the middle cell of its ground (deck) or of its floor (cave)
+	Turn: number, -- 0..3 quarter turns on a deck; always 0 in a cave
+	Level: number, -- House and Keep 1..4, everything else 1
+	Health: number, -- 0..1; below TownConfig.BrokenBelow it does nothing until repaired
+	Progress: number, -- 0..1 while under construction
+	Work: number, -- 0..1, how well it works right now
+	Lacks: string?, -- the main reason why Work is not 1: "Road", "Workers", "Weather", "Room", "Repair" or a key of GoodsConfig
+	Rise: number?, -- House only: 0..1 on the way to asking for the next level; at 1 the player may raise it
+}
+
+export type Expedition = {
+	Id: number,
+	Place: string, -- key of ExpeditionConfig.Places
+	People: number,
+	Seconds: number, -- how long it takes in all
+	Left: number, -- 0 = back, waiting to be unpacked
+	Brings: Goods, -- decided when it sets out
+}
+
+export type KingdomState = {
+	Version: number,
+	TownId: number, -- UserId, or a negative number for a giant without a player
+	Name: string,
+	Land: { [GridId]: { Cells: string, Found: string } },
+	Open: { [GridId]: boolean },
+	Buildings: { Building },
+	Goods: Goods,
+	Limits: Goods,
+	Rates: { [string]: { In: number, Out: number } }, -- per minute, smoothed
+	Coins: number,
+	CoinsPerMinute: number,
+	People: { [Rank]: number }, -- fractional while someone is on the way
+	Homes: { [Rank]: number }, -- beds
+	Workers: { [Rank]: { Free: number, Needed: number } },
+	Needs: { [Rank]: { [string]: number } }, -- key of GoodsConfig or a service → 0..1 met
+	Mood: number,
+	Castle: { Rank: number, Walls: number, Moat: number }, -- Rank 0..5; shares of the ring round the Keep
+	Power: { [string]: number }, -- key of PowerConfig → level
+	Expeditions: { Expedition },
+	Tier: number,
+	Culture: { [string]: number },
+	Request: { Id: number, Kind: string, Progress: number }?,
+	Flood: number,
+	Legends: { string },
+	NextId: number, -- for buildings, requests and expeditions alike
+	Clock: number,
+	Residents: { string },
+	Festivals: { [string]: number },
+	Festival: string?,
+	Discoveries: { [string]: boolean },
+	Golem: string,
+	MostPeople: number,
+	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Expeditions
+}
+
+-- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
+-- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
+-- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level). "Dug" is gone.
+export type KingdomEvent = {
+	Kind: string,
+	Amount: number?,
+	BuildingId: number?,
+	Cells: { number }?,
+	Grid: GridId?,
+	Good: string?,
+	Text: string?,
+	Id: string?,
+}
+
+return nil

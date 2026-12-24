@@ -49,7 +49,7 @@ Raw: Water, Wood, Grain, Mushrooms, Fish, Herbs, Wool, Clay, Stone, Coal, Ore, G
 Made: Planks, Bricks, Flour, Bread, Ale, Cloth, Soap, Stew, Iron, Tools, Weapons, Jewels. And Coins, from homes.
 One stock for the whole town with a limit per good, raised by storehouses. The old "Food" is gone.
 
-## Buildings (`Config/BuildingConfig`, second version, owner "sim")
+## Buildings (`Config/CityConfig`, owner "sim")
 
     Homes      House (one building, Level 1..4: the home rises with its people)
     Raw        RainBarrel DripWell TreeNursery GrainFarm MushroomCellar FishingDock HerbGarden Sheepfold ClayPit Quarry CoalPit OreMine
@@ -114,3 +114,18 @@ heart long enough takes the gemstone and wins the fight. The town is whole again
 A full kingdom must run on phones. Only the district in view of the building camera is drawn in full; everything else in few parts.
 Budgets for the own golem, with people, land and buildings: high 1500, medium 700, low 380 parts; other golems 250, 120, 60.
 The simulation steps a kingdom of 150 buildings in under 1 ms.
+
+## Files and names (wins over names used further up)
+
+New modules stand beside the old ones until everything is joined: `KingdomTypes` (state and events), `Config/GridConfig`,
+`GoodsConfig`, `CityConfig`, `PeopleConfig`, `PowerConfig`, `ExpeditionConfig` (sim writes it), `Shared/Grid`, `Sim/KingdomSim`.
+`KingdomSim` (pure): `new(townId, name)`, `Step(state, sensors, dt): { KingdomEvent }`, `CanBuild/Build(state, kind, grid, plot, turn)`,
+`CanPaint/Paint(state, grid, cells, tool): (number, string?)`, `Rise(state, buildingId)`, `Repair`, `RepairCost`, `Remove`,
+`Send(state, place, people, seconds)`, `Unpack(state, expeditionId)`, `PowerCost(state, id)`, `BuyPower(state, id)`, `Deposit(state, goods): goods`,
+`CastleOf(state)`, `PickGolem`, `Export`, `Import` (also takes a first-version save: people, golem, culture, discoveries kept,
+buildings paid back in goods), `Away(state, seconds)`. Every action returns `(boolean, string?)` with a reason a child understands.
+
+Remotes (client to server): `Paint` (grid, cells <= 40, tool), `Build` (kind, grid, plot, turn), `Rise`, `Repair`, `Remove` (id), `SendExpedition`
+(place, people, seconds), `Unpack` (id), `PickGolem`, `BuyPower` (id), `DeepEnter`, `DeepLeave`, `DeepHit` (direction), `DeepDash`.
+Server to client: `TownState` (whole state, on join and every 20 s), `TownChange` (townId, patch: only the top-level keys, buildings and
+grids that changed), `TownEvent`, `DeepState`, `DeepEvents`.
