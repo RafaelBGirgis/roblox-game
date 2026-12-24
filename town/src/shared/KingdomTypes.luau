@@ -17,7 +17,9 @@ export type Building = {
 	Health: number, -- 0..1; below TownConfig.BrokenBelow it does nothing until repaired
 	Progress: number, -- 0..1 while under construction
 	Work: number, -- 0..1, how well it works right now
-	Lacks: string?, -- the main reason why Work is not 1: "Road", "Workers", "Weather", "Room", "Repair" or a key of GoodsConfig
+	-- The main reason why Work is not 1: "Road", "Workers", "Weather", "Room" (the store is full), "Repair", "Coins" (upkeep
+	-- not paid), "Mood" (its workers are unhappy), "Shore" for a dock without painted water, or a key of GoodsConfig
+	Lacks: string?,
 	Rise: number?, -- House only: 0..1 on the way to asking for the next level; at 1 the player may raise it
 }
 
@@ -45,13 +47,16 @@ export type KingdomState = {
 	People: { [Rank]: number }, -- fractional while someone is on the way
 	Homes: { [Rank]: number }, -- beds
 	Workers: { [Rank]: { Free: number, Needed: number } },
-	Needs: { [Rank]: { [string]: number } }, -- key of GoodsConfig or a service → 0..1 met
+	-- Key of GoodsConfig, "Food" (mushrooms or fish) or a service → 0..1 met. Only what this rank asks for by now: people
+	-- don't ask for what nobody can build yet. Empty while nobody of that rank lives here.
+	Needs: { [Rank]: { [string]: number } },
 	Mood: number,
 	Castle: { Rank: number, Walls: number, Moat: number }, -- Rank 0..5; shares of the ring round the Keep
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Expeditions: { Expedition },
 	Tier: number,
 	Culture: { [string]: number },
+	-- Kind is a key of KingdomRequestConfig
 	Request: { Id: number, Kind: string, Progress: number }?,
 	Flood: number,
 	Legends: { string },
@@ -68,7 +73,8 @@ export type KingdomState = {
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
--- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level). "Dug" is gone.
+-- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "WantsRise" (BuildingId: its people ask for the next
+-- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind.
 export type KingdomEvent = {
 	Kind: string,
 	Amount: number?,

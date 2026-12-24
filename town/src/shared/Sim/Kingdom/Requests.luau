@@ -1,0 +1,217 @@
+--!strict
+-- What the people ask for: always one clear next goal (Config/KingdomRequestConfig).
+local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
+local Core = require(script.Parent.Core)
+local Grid = require(script.Parent.Parent.Parent.Grid)
+local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
+local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
+local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+local Types = require(script.Parent.Parent.Parent.Types)
+
+type KingdomState = KingdomTypes.KingdomState
+type KingdomEvent = KingdomTypes.KingdomEvent
+
+local Requests = {}
+
+local requestOrder = Core.Ordered(KingdomRequestConfig)
+
+type Goal = { Name: string, Argument: string }
+local goals: { [string]: Goal } = {}
+for kind, request in KingdomRequestConfig do
+	local name, argument = string.match(request.Goal, "^(%a+):(%a+)$")
+	goals[kind] = { Name = name or request.Goal, Argument = argument or "" }
+end
+
+-- How far it is, and whether that is a total (true) or what this step added
+local function measure(
+	state: KingdomState,
+	memory: Core.Memory,
+	kind: string,
+	sensors: Types.Sensors,
+	dt: number
+): (number, boolean)
+	local goal = goals[kind]
+	local name, argument = goal.Name, goal.Argument
+	if name == "Build" then
+		return Core.Count(state, argument), true
+	elseif name == "People" then
+		return state.MostPeople, true
+	elseif name == "Rank" then
+		return math.floor((state.People :: any)[argument] + 1e-6), true
+	elseif name == "Rose" then
+		local level, count = table.find(Core.Ranks, argument) or 1, 0
+		for _, building in state.Buildings do
+			count += if building.Kind == "House" and building.Level >= level then 1 else 0
+		end
+		return count, true
+	elseif name == "Join" then
+		return if Grid.Reached(state)[argument :: any] then 1 else 0, true
+	elseif name == "Have" then
+		return state.Goods[argument] or 0, true
+	elseif name == "Castle" then
+		return state.Castle.Rank, true
+	elseif name == "Walls" then
+		return state.Castle.Walls, true
+	elseif name == "Moat" then
+		return state.Castle.Moat, true
+	elseif name == "Keep" then
+		local level = 0
+		for _, building in state.Buildings do
+			level = if building.Kind == "Keep" and building.Progress >= 1 then building.Level else level
+		end
+		return level, true
+	elseif name == "Dig" or name == "Road" or name == "Water" or name == "Wall" then
+		return memory.Painted[name] or 0, false
+	elseif name == "Gain" then
+		return memory.Gained[argument] or 0, false
+	elseif name == "Feel" then
+		local value = (sensors :: any)[argument]
+		return if type(value) == "number" and value > TownConfig.FeelAbove then dt else 0, false
+	elseif name == "Rest" then
+		return if sensors.StillSeconds > 0 then math.min(dt, sensors.StillSeconds) else 0, false
+	elseif name == "Friend" then
+		return if sensors.Friend then dt else 0, false
+	elseif name == "Sent" then
+		local new = math.max(0, state.Totals.Expeditions - memory.Sent)
+		return new, false
+	end
+	return 0, false
+end
+
+-- False when the golem could not do this now, whatever they tried. The list asks for people before what needs them, so
+-- this is rarely the case.
+local function isPossible(state: KingdomState, memory: Core.Memory, kind: string, canSend: boolean): boolean
+	local request, goal = KingdomRequestConfig[kind], goals[kind]
+	if request.Grid and not state.Open[request.Grid] then
+		return false
+	elseif goal.Name == "Sent" then
+		return canSend
+	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
+		return (Core.Count(state, "Keep")) > 0
+	elseif goal.Name == "Dig" then
+		local rock = 0
+		for _, id in Grid.Ids do
+			if state.Open[id] and Grid.Of(id).Kind == "Cave" then
+				local _, count = string.gsub(state.Land[id].Cells, "0", "")
+				rock += count
+			end
+		end
+		return rock + (memory.Painted.Dig or 0) >= request.Amount
+	elseif goal.Name == "Build" then
+		local _, total = Core.Count(state, goal.Argument)
+		return total >= request.Amount or state.MostPeople >= CityConfig[goal.Argument].People
+	end
+	return true
+end
+
+-- What one has to leave the town for. Whoever doesn't feel like it is soon asked something else.
+local OUTINGS: { [string]: boolean } = { Feel = true, Gain = true, Friend = true, Rest = true, Sent = true }
+
+-- The next of the list that is neither done, nor put off, nor out of reach
+local function nextNew(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
+	for _, kind in requestOrder do
+		if memory.Finished[kind] == nil and not memory.Later[kind] and isPossible(state, memory, kind, canSend) then
+			return kind
+		end
+	end
+	return nil
+end
+
+local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
+	local new = nextNew(state, memory, canSend)
+	if new then
+		return new
+	end
+	if memory.RequestWait > -TownConfig.RepeatGapSeconds then
+		return nil
+	end
+	-- Everything new is done or out of reach. First what was put off, then the one they have not asked for the longest
+	for _, kind in requestOrder do
+		if memory.Finished[kind] == nil and memory.Later[kind] and isPossible(state, memory, kind, canSend) then
+			return kind
+		end
+	end
+	local best: string? = nil
+	local oldest = math.huge
+	for _, kind in requestOrder do
+		local finished = memory.Finished[kind]
+		if
+			finished
+			and KingdomRequestConfig[kind].Repeat
+			and finished < oldest
+			and isPossible(state, memory, kind, canSend)
+		then
+			best, oldest = kind, finished
+		end
+	end
+	return best
+end
+
+function Requests.Step(
+	state: KingdomState,
+	memory: Core.Memory,
+	sensors: Types.Sensors,
+	canSend: boolean,
+	dt: number,
+	events: { KingdomEvent }
+)
+	-- A giant without a player cannot go anywhere, so nobody asks.
+	if state.TownId < 0 then
+		return
+	end
+	local open = state.Request
+	if open and not isPossible(state, memory, open.Kind, canSend) then
+		state.Request = nil
+		open = nil
+	end
+	if open == nil then
+		memory.RequestWait -= dt
+		if memory.RequestWait <= 0 then
+			local kind = pick(state, memory, canSend)
+			if kind then
+				memory.RequestAge = 0
+				state.Request = { Id = state.NextId, Kind = kind, Progress = 0 }
+				state.NextId += 1
+				table.insert(events, { Kind = "RequestNew", Id = kind, Text = KingdomRequestConfig[kind].Text })
+			end
+		end
+	else
+		local config = KingdomRequestConfig[open.Kind]
+		local amount, isTotal = measure(state, memory, open.Kind, sensors, dt)
+		open.Progress = Core.Unit((if isTotal then 0 else open.Progress) + amount / config.Amount)
+		memory.RequestAge += dt
+		if
+			(open.Progress < 0.5 or not OUTINGS[goals[open.Kind].Name])
+			and memory.RequestAge
+				> TownConfig.Kingdom.PutOffSeconds * (if OUTINGS[goals[open.Kind].Name]
+					then 1
+					else TownConfig.Kingdom.PutOffPatience)
+		then
+			-- Only if there is something else to ask
+			memory.RequestAge = 0
+			memory.Later[open.Kind] = true
+			if nextNew(state, memory, canSend) then
+				state.Request = nil
+			else
+				memory.Later[open.Kind] = nil
+			end
+		elseif open.Progress >= 1 - 1e-6 then
+			memory.Later[open.Kind] = nil
+			memory.FinishedCount += 1
+			memory.Finished[open.Kind] = memory.FinishedCount
+			memory.RequestWait = TownConfig.RequestGapSeconds
+			state.Request = nil
+			for good, reward in config.Reward do
+				state.Goods[good] += reward -- more than the stores hold, if need be: a present is never lost
+			end
+			state.Coins += config.Coins
+			table.insert(events, { Kind = "RequestDone", Id = open.Kind, Text = config.Done })
+			if open.Kind == "HoldStill" then
+				Core.TellOnce(state, events, "Festival", "The Still Festival: not one plate was dropped.")
+			end
+		end
+	end
+	memory.Sent = state.Totals.Expeditions
+end
+
+return table.freeze(Requests)
