@@ -7,6 +7,7 @@
 local DeepConfig = require(script.Parent.Parent.Config.DeepConfig)
 local DeepMap = require(script.Parent.DeepMap)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local PowerPrice = require(script.Parent.Parent.PowerPrice)
 
 local RULES = DeepConfig.Rules
 local BOSS = DeepConfig.Boss
@@ -154,21 +155,9 @@ function DeepSim.StatsOf(power: { [string]: number }): Stats
 	}
 end
 
--- What the step from `level` to the next one costs, nil at the top. Goods that round to nothing are left out, so
--- finer things join in as the levels rise.
+-- What the step from `level` to the next one costs, nil at the top.
 function DeepSim.PowerCost(id: string, level: number): Goods?
-	local config = PowerConfig[id]
-	if config == nil or level >= config.MostLevel then
-		return nil
-	end
-	local cost: Goods = {}
-	for good, amount in config.Cost do
-		local rounded = math.floor(amount * config.Growth ^ level + 0.5)
-		if rounded > 0 then
-			cost[good] = rounded
-		end
-	end
-	return cost
+	return PowerPrice(id, level)
 end
 
 -- Bag -------------------------------------------------------------------------------------------------------------

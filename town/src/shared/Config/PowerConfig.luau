@@ -1,6 +1,6 @@
 --!strict
 -- What makes the golem stronger, bought at the anvil in the camp of the Deep. Level 0 is a new golem.
--- A step costs Cost * Growth ^ level, rounded: goods that round to nothing join in later (DeepSim.PowerCost).
+-- A step costs Cost * Growth ^ level, rounded: goods that round to nothing join in later (Shared/PowerPrice).
 export type Power = {
 	Name: string,
 	Text: string,

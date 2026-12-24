@@ -5,9 +5,11 @@
 -- `KingdomState` is exactly what clients receive. What only the simulation needs lives beside it (Kingdom/Core, `Memory`);
 -- Export saves both. The work is done in Sim/Kingdom: Economy (workers, weather, goods, coins), Life (people, quakes,
 -- festivals, castle), Requests, Layout (who reaches what) and Save. Here are the public functions and all actions.
+local BoardingSim = require(script.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Kingdom.Core)
 local Economy = require(script.Parent.Kingdom.Economy)
+local Expeditions = require(script.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
@@ -17,6 +19,7 @@ local Layout = require(script.Parent.Kingdom.Layout)
 local Life = require(script.Parent.Kingdom.Life)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
 local Save = require(script.Parent.Kingdom.Save)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
@@ -34,30 +37,6 @@ type Goods = KingdomTypes.Goods
 local KINGDOM = TownConfig.Kingdom
 
 local KingdomSim = {}
-
--- The seam to Sim/Expeditions, which another team writes: it puts its functions in here. Until then nobody leaves.
--- `Ready` = true lets the people ask for a first expedition. Whoever is away (state.Expeditions with Left > 0) does not
--- work meanwhile; `state.Totals.Expeditions` counts those that came back.
-export type Expeditions = {
-	Ready: boolean,
-	Send: (state: KingdomState, place: string, people: number, seconds: number) -> (boolean, string?),
-	Unpack: (state: KingdomState, expeditionId: number) -> (boolean, string?),
-	Step: (state: KingdomState, dt: number) -> { KingdomEvent },
-	Away: (state: KingdomState, seconds: number) -> (),
-}
-KingdomSim.Expeditions = {
-	Ready = false,
-	Send = function(_state: KingdomState, _place: string, _people: number, _seconds: number): (boolean, string?)
-		return false, "The boots are not ready yet."
-	end,
-	Unpack = function(_state: KingdomState, _expeditionId: number): (boolean, string?)
-		return false, "There is nothing to unpack."
-	end,
-	Step = function(_state: KingdomState, _dt: number): { KingdomEvent }
-		return {}
-	end,
-	Away = function(_state: KingdomState, _seconds: number) end,
-} :: Expeditions
 
 -- How to live that way; finishes "needs more days ..."
 local CULTURE_WAYS: { [string]: string } = {
@@ -108,6 +87,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Castle = { Rank = 0, Walls = 0, Moat = 0 },
 		Power = power,
 		Expeditions = {},
+		Army = {},
 		Tier = 1,
 		Culture = { Sun = 0, Rain = 0, Sea = 0, Peak = 0, Wind = 0, Rest = 0 },
 		Request = nil,
@@ -128,6 +108,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Visitors = 0,
 			Mined = 0,
 			MobsBeaten = 0,
+			Deepest = 0,
 			Expeditions = 0,
 		},
 	}
@@ -164,10 +145,10 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 		Life.Dream(state, events)
 		Life.Welcome(state, memory, 1, events)
 	end
-	for _, event in KingdomSim.Expeditions.Step(state, dt) do
+	for _, event in Expeditions.Step(state, dt) do
 		table.insert(events, event)
 	end
-	Requests.Step(state, memory, sensors, KingdomSim.Expeditions.Ready, dt, events)
+	Requests.Step(state, memory, sensors, dt, events)
 	table.clear(memory.Painted)
 	return events
 end
@@ -581,15 +562,6 @@ function KingdomSim.People(state: KingdomState): number
 	return Core.People(state)
 end
 
--- How many people have nothing to do and could go on an expedition; two always stay.
-function KingdomSim.FreePeople(state: KingdomState): number
-	local free = 0
-	for _, rank in Core.Ranks do
-		free += (state.Workers :: any)[rank].Free
-	end
-	return math.max(0, math.floor(free) - KINGDOM.StartPeople)
-end
-
 -- How well a rank lives, 0..1
 function KingdomSim.Content(state: KingdomState, rank: string): number
 	return Core.Content(state, rank)
@@ -618,16 +590,7 @@ end
 
 -- What the next level of a power costs; nil when there is none.
 function KingdomSim.PowerCost(state: KingdomState, id: string): Goods?
-	local config = PowerConfig[id]
-	local level = state.Power[id] or 0
-	if config == nil or level >= config.MostLevel then
-		return nil
-	end
-	local cost: Goods = {}
-	for good, amount in config.Cost do
-		cost[good] = math.ceil(amount * config.Growth ^ level - 1e-6)
-	end
-	return cost
+	return PowerPrice(id, state.Power[id] or 0)
 end
 
 function KingdomSim.BuyPower(state: KingdomState, id: string): (boolean, string?)
@@ -650,11 +613,25 @@ function KingdomSim.BuyPower(state: KingdomState, id: string): (boolean, string?
 end
 
 function KingdomSim.Send(state: KingdomState, place: string, people: number, seconds: number): (boolean, string?)
-	return KingdomSim.Expeditions.Send(state, place, people, seconds)
+	return Expeditions.Send(state, place, people, seconds)
 end
 
+-- May also have something to say when it worked: that the rest has to wait for room.
 function KingdomSim.Unpack(state: KingdomState, expeditionId: number): (boolean, string?)
-	return KingdomSim.Expeditions.Unpack(state, expeditionId)
+	return Expeditions.Unpack(state, expeditionId)
+end
+
+-- One more soldier of a kind of BoardingConfig.Trained, for the barracks.
+function KingdomSim.Train(state: KingdomState, kind: string): (boolean, string?)
+	return BoardingSim.Train(state, state.Army, kind)
+end
+
+-- What a golem did in the Deep: `Mined` and `MobsBeaten` since the last time, `Deepest` as the level it stands on.
+function KingdomSim.CountDeep(state: KingdomState, counts: { Mined: number?, MobsBeaten: number?, Deepest: number? })
+	local totals = state.Totals
+	totals.Mined += math.max(0, counts.Mined or 0)
+	totals.MobsBeaten += math.max(0, counts.MobsBeaten or 0)
+	totals.Deepest = math.max(totals.Deepest, counts.Deepest or 0)
 end
 
 -- Whether the golem may be made of this stone; if not, a reason to show the player.
@@ -709,7 +686,9 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	if not (seconds > 0 and seconds < math.huge) then
 		return
 	end
-	KingdomSim.Expeditions.Away(state, seconds)
+	for _, event in Expeditions.Away(state, seconds) do
+		table.insert(Core.Memory(state).Pending, event)
+	end
 	if seconds < SaveConfig.AwayFromSeconds then
 		return
 	end

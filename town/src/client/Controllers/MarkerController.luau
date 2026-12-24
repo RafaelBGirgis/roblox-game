@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
+local DeepConfig = require(Shared.Config.DeepConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -97,6 +98,15 @@ local function findTarget(place: string, here: Vector3): Target?
 			Icon = "People",
 			Beam = false,
 			Arrived = flat(at, here) < WorldConfig.BridgeDistance * hide,
+		}
+	elseif place == "DeepStair" then
+		local door = DeepConfig.Door
+		return {
+			Position = door.Position,
+			Height = height,
+			Icon = "Deep",
+			Beam = true,
+			Arrived = flat(door.Position, here) < door.Radius,
 		}
 	elseif place == "Meadow" then
 		local meadow = WorldConfig.Meadow

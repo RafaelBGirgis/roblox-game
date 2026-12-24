@@ -22,7 +22,6 @@ export type Place = "Anvil" | "Lift" | "Stair" | "Door"
 export type Tone = "Info" | "Good" | "Bad"
 export type Mark = { Name: string, Angle: number, Far: number }
 export type Actions = {
-	Enter: () -> (), -- the Deep button
 	HitDown: () -> (),
 	HitUp: () -> (),
 	Dash: () -> (),
@@ -130,25 +129,6 @@ function DeepView.new(root: Frame, actions: Actions)
 	local width, height, touch = 360, 640, true
 	local layout: DeepLayout.Mine? = nil
 	local open: "Anvil" | "Lift" | nil = nil
-
-	-- On the island ----------------------------------------------------------------------------------------------
-	-- Square beside a square Battle key, wide beside a wide one
-	local doors: { Kit.Key } = {}
-	for index = 1, 2 do
-		local square = index == 1
-		doors[index] = Kit.Key({
-			Name = if square then "Deep" else "DeepWide",
-			Text = "Deep",
-			TextSize = if square then 14 else 18,
-			Icon = "Dig",
-			IconSize = 26,
-			Stack = square,
-			Color = Theme.Wood,
-			Parent = root,
-		}, actions.Enter)
-		doors[index].Root.Visible = false
-	end
-	local doorShown = 1
 
 	-- Down there -------------------------------------------------------------------------------------------------
 	local hud = Kit.Box({ Name = "Hud", Size = UDim2.fromScale(1, 1), ZIndex = 2, Visible = false, Parent = root })
@@ -930,9 +910,6 @@ function DeepView.new(root: Frame, actions: Actions)
 	-- What is shown ---------------------------------------------------------------------------------------------------
 	local function showParts()
 		local below = mode == "Camp" or mode == "Mine"
-		for index, door in doors do
-			door.Root.Visible = index == doorShown and mode == "Door" and nearPlace ~= "Door"
-		end
 		hud.Visible = below
 		hit.Root.Visible = mode == "Mine"
 		dash.Root.Visible = mode == "Mine"
@@ -979,9 +956,6 @@ function DeepView.new(root: Frame, actions: Actions)
 		width, height, touch = newWidth, newHeight, input == "Touch"
 		local new = DeepLayout.Mine(width, height, touch)
 		layout = new
-		local doorAt = DeepLayout.Door(width, height, touch)
-		doorShown = if doorAt.W > doorAt.H * 1.5 then 2 else 1
-		Layout.Place(doors[doorShown].Root, doorAt)
 		showParts()
 		Layout.Place(health, new.Health)
 		Layout.Place(bag, new.Bag)
@@ -996,8 +970,8 @@ function DeepView.new(root: Frame, actions: Actions)
 		for index, mark in markViews do
 			Layout.Place(mark.Root, new.Compass[index])
 		end
-		for _, key in nearKeys do
-			Layout.Place(key.Root, new.Near)
+		for place, key in nearKeys do
+			Layout.Place(key.Root, if place == "Door" then DeepLayout.Island(width, height, touch) else new.Near)
 		end
 		local hints: { [string]: string } = if touch
 			then {}

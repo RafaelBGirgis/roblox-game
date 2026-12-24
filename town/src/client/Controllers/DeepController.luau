@@ -72,10 +72,15 @@ function DeepController.State(): DeepPlace.State?
 	return state
 end
 
+-- Whether a key is offered for what the golem stands at: then E and X on a gamepad are taken.
+function DeepController.IsNear(): boolean
+	return shownPlace ~= nil
+end
+
 -- Everything else that wants the screen.
 local function busy(): boolean
-	local build, battle = controllers.BuildController, controllers.BattleController
-	return (build and build.IsOpen()) or (battle and battle.IsFighting()) or false
+	local build, battle, hud = controllers.BuildController, controllers.BattleController, controllers.HudController
+	return (build and build.IsOpen()) or (battle and battle.IsFighting()) or (hud and hud.IsSheetOpen()) or false
 end
 
 local function flat(vector: Vector3): Vector3
@@ -157,7 +162,8 @@ local function ask(level: number)
 	Remotes.FireServer("DeepEnter", level)
 end
 
-local function enter()
+-- For the stair and for the key of the HUD.
+function DeepController.Enter()
 	if number == nil and not busy() then
 		ask(0)
 	end
@@ -172,7 +178,7 @@ end
 local function use(place: Place)
 	local now = state
 	if place == "Door" then
-		enter()
+		DeepController.Enter()
 	elseif now == nil or now.Down then
 		return
 	elseif place == "Stair" then
@@ -466,7 +472,6 @@ function DeepController:Start()
 	end
 	DeepFx.Start(controllers, player.UserId)
 	local actions: DeepView.Actions = {
-		Enter = enter,
 		HitDown = function()
 			striking = true
 			strike()

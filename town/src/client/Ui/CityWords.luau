@@ -854,7 +854,32 @@ export type Goal = {
 	Cell: number?, -- a way to dig or draw to
 	Place: string?, -- in the world
 	Page: ("Goods" | "People" | "Castle")?, -- of the kingdom sheet, when there is nothing to show in the world
+	Sheet: Sheet?, -- the building's own sheet: that is where it is done
 }
+
+-- Buildings with a sheet of their own, which a tap on them opens.
+export type Sheet = "Expeditions" | "Soldiers"
+local SHEETS: { [string]: Sheet } = { WayfarersHall = "Expeditions", Barracks = "Soldiers" }
+
+-- The sheet of a building that stands and works; a broken one shows its card, to be mended.
+function CityWords.SheetOf(building: Building): Sheet?
+	return if building.Progress >= 1 and building.Health >= TownConfig.BrokenBelow then SHEETS[building.Kind] else nil
+end
+
+-- Whether the kingdom has a building whose sheet this is.
+function CityWords.HasSheet(state: State, sheet: Sheet): boolean
+	for _, building in state.Buildings do
+		if CityWords.SheetOf(building) == sheet then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether a key for the Deep is any use yet.
+function CityWords.ShowsDeep(state: State): boolean
+	return CityWords.Most(state) >= CityUiConfig.DeepFrom or (state.Totals.Deepest or 0) > 0
+end
 
 local function firstGrid(state: State, fits: (GridId) -> boolean): GridId?
 	for _, id in GRID_ORDER do
@@ -905,6 +930,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	end
 	local kind: string?, tool: Tool?, building: Building?, cell: number? = nil, nil, nil, nil
 	local page: ("Goods" | "People" | "Castle")? = nil
+	local sheet: Sheet? = nil
 	if verb == "Build" and CityConfig[what] then
 		kind = what
 	elseif verb == "People" then
@@ -940,12 +966,15 @@ function CityWords.Goal(state: State, config: any): Goal?
 		end
 	elseif verb == "Castle" then
 		page = "Castle"
-	elseif verb == "Sent" then
+	elseif verb == "Sent" or verb == "Army" then
+		local wanted = if verb == "Sent" then "WayfarersHall" else "Barracks"
 		building = find(state, function(each)
-			return each.Kind == "WayfarersHall"
+			return each.Kind == wanted
 		end)
 		if building == nil then
-			kind = "WayfarersHall"
+			kind = wanted
+		else
+			sheet = CityWords.SheetOf(building)
 		end
 	elseif (verb == "Have" or verb == "Gain") and config.Place == nil then
 		page = "Goods"
@@ -986,6 +1015,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 		Cell = cell,
 		Place = config.Place,
 		Page = page,
+		Sheet = sheet,
 	}
 end
 

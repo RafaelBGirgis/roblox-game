@@ -51,6 +51,7 @@ local CityUiConfig = {
 	WaterFrom = 8,
 	WallFrom = 32,
 	BattleFrom = 8,
+	DeepFrom = 18,
 	AllGoodsFrom = 8, -- before, the bar holds only water, wood and food
 	CastleFrom = 90,
 	LockedShown = 2, -- cards that can't be built yet, for each group

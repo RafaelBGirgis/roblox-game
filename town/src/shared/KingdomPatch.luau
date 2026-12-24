@@ -37,14 +37,14 @@ local function copy(value: any): any
 	return result
 end
 
-local function differs(old: any, new: any, step: number): boolean
+local function differs(old: any, new: any, step: number, quiet: { [string]: boolean }?): boolean
 	if type(old) ~= type(new) then
 		return true
 	elseif type(new) == "number" then
 		return old ~= new and (math.abs(old - new) >= step or new == 0 or old == 0)
 	elseif type(new) == "table" then
 		for key, item in new do
-			if differs(old[key], item, step) then
+			if differs(old[key], item, if quiet and quiet[key] then math.huge else step, quiet) then
 				return true
 			end
 		end
@@ -110,13 +110,13 @@ local EVERY_PATCH: SendConfig.KeyRule = { Mine = 0, Step = 0 }
 function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: boolean?): Patch?
 	local patch: Patch = {}
 	local view = base.View
-	local function due(key: string): (boolean, number)
+	local function due(key: string): (boolean, SendConfig.KeyRule)
 		local rule = SendConfig.Keys[key] or EVERY_PATCH
 		local every = if view == "Mine" then rule.Mine else rule.Theirs
 		if every == nil then
-			return false, 0
+			return false, rule
 		end
-		return hurry == true or now - (base.SentAt[key] or -math.huge) >= every - 0.01, rule.Step
+		return hurry == true or now - (base.SentAt[key] or -math.huge) >= every - 0.01, rule
 	end
 
 	local cleared: { string } = {}
@@ -124,8 +124,8 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 		if key == "Buildings" or key == "Land" then
 			continue
 		end
-		local isDue, step = due(key)
-		if isDue and differs(base.Values[key], value, step) then
+		local isDue, rule = due(key)
+		if isDue and differs(base.Values[key], value, rule.Step, rule.Quiet) then
 			patch[key] = value
 			base.Values[key] = copy(value)
 			base.SentAt[key] = now

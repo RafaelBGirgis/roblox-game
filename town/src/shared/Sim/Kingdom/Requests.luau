@@ -1,7 +1,9 @@
 --!strict
 -- What the people ask for: always one clear next goal (Config/KingdomRequestConfig).
+local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local ExpeditionConfig = require(script.Parent.Parent.Parent.Config.ExpeditionConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
@@ -72,20 +74,33 @@ local function measure(
 	elseif name == "Friend" then
 		return if sensors.Friend then dt else 0, false
 	elseif name == "Sent" then
-		local new = math.max(0, state.Totals.Expeditions - memory.Sent)
-		return new, false
+		return state.Totals.Expeditions + #state.Expeditions, true
+	elseif name == "Deep" then
+		return state.Totals.Deepest, true
+	elseif name == "Mined" then
+		return state.Totals.Mined, true
+	elseif name == "Power" then
+		local levels = 0
+		for _, level in state.Power do
+			levels += level
+		end
+		return levels, true
+	elseif name == "Army" then
+		return BoardingSim.ArmySize(state.Army), true
 	end
 	return 0, false
 end
 
 -- False when the golem could not do this now, whatever they tried. The list asks for people before what needs them, so
 -- this is rarely the case.
-local function isPossible(state: KingdomState, memory: Core.Memory, kind: string, canSend: boolean): boolean
+local function isPossible(state: KingdomState, memory: Core.Memory, kind: string): boolean
 	local request, goal = KingdomRequestConfig[kind], goals[kind]
 	if request.Grid and not state.Open[request.Grid] then
 		return false
 	elseif goal.Name == "Sent" then
-		return canSend
+		return (Core.Count(state, ExpeditionConfig.Hall)) > 0
+	elseif goal.Name == "Army" then
+		return (Core.Count(state, "Barracks")) > 0
 	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
 		return (Core.Count(state, "Keep")) > 0
 	elseif goal.Name == "Dig" then
@@ -105,20 +120,29 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 end
 
 -- What one has to leave the town for. Whoever doesn't feel like it is soon asked something else.
-local OUTINGS: { [string]: boolean } = { Feel = true, Gain = true, Friend = true, Rest = true, Sent = true }
+local OUTINGS: { [string]: boolean } = {
+	Feel = true,
+	Gain = true,
+	Friend = true,
+	Rest = true,
+	Sent = true,
+	Deep = true,
+	Mined = true,
+	Power = true,
+}
 
 -- The next of the list that is neither done, nor put off, nor out of reach
-local function nextNew(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
+local function nextNew(state: KingdomState, memory: Core.Memory): string?
 	for _, kind in requestOrder do
-		if memory.Finished[kind] == nil and not memory.Later[kind] and isPossible(state, memory, kind, canSend) then
+		if memory.Finished[kind] == nil and not memory.Later[kind] and isPossible(state, memory, kind) then
 			return kind
 		end
 	end
 	return nil
 end
 
-local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
-	local new = nextNew(state, memory, canSend)
+local function pick(state: KingdomState, memory: Core.Memory): string?
+	local new = nextNew(state, memory)
 	if new then
 		return new
 	end
@@ -127,7 +151,7 @@ local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean):
 	end
 	-- Everything new is done or out of reach. First what was put off, then the one they have not asked for the longest
 	for _, kind in requestOrder do
-		if memory.Finished[kind] == nil and memory.Later[kind] and isPossible(state, memory, kind, canSend) then
+		if memory.Finished[kind] == nil and memory.Later[kind] and isPossible(state, memory, kind) then
 			return kind
 		end
 	end
@@ -135,12 +159,7 @@ local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean):
 	local oldest = math.huge
 	for _, kind in requestOrder do
 		local finished = memory.Finished[kind]
-		if
-			finished
-			and KingdomRequestConfig[kind].Repeat
-			and finished < oldest
-			and isPossible(state, memory, kind, canSend)
-		then
+		if finished and KingdomRequestConfig[kind].Repeat and finished < oldest and isPossible(state, memory, kind) then
 			best, oldest = kind, finished
 		end
 	end
@@ -151,7 +170,6 @@ function Requests.Step(
 	state: KingdomState,
 	memory: Core.Memory,
 	sensors: Types.Sensors,
-	canSend: boolean,
 	dt: number,
 	events: { KingdomEvent }
 )
@@ -160,14 +178,14 @@ function Requests.Step(
 		return
 	end
 	local open = state.Request
-	if open and not isPossible(state, memory, open.Kind, canSend) then
+	if open and not isPossible(state, memory, open.Kind) then
 		state.Request = nil
 		open = nil
 	end
 	if open == nil then
 		memory.RequestWait -= dt
 		if memory.RequestWait <= 0 then
-			local kind = pick(state, memory, canSend)
+			local kind = pick(state, memory)
 			if kind then
 				memory.RequestAge = 0
 				state.Request = { Id = state.NextId, Kind = kind, Progress = 0 }
@@ -190,7 +208,7 @@ function Requests.Step(
 			-- Only if there is something else to ask
 			memory.RequestAge = 0
 			memory.Later[open.Kind] = true
-			if nextNew(state, memory, canSend) then
+			if nextNew(state, memory) then
 				state.Request = nil
 			else
 				memory.Later[open.Kind] = nil
@@ -211,7 +229,6 @@ function Requests.Step(
 			end
 		end
 	end
-	memory.Sent = state.Totals.Expeditions
 end
 
 return table.freeze(Requests)

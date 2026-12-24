@@ -445,30 +445,267 @@ return function(h)
 		end
 	end)
 
-	test("expeditions go through the server with clean numbers, and time away reaches them", function()
+	-- A whole life ----------------------------------------------------------------------------------------
+
+	local DeepConfig = h.load("Config/DeepConfig")
+	local DeepMap = h.load("Sim/DeepMap")
+
+	-- Walks to a place of a level, round the corners, faster than any mob.
+	local function walk(server, player, level, x, z, reach)
+		local DeepPlace = server.Load("DeepPlace")
+		local map = DeepMap.Make(level, math.floor(Sim.unixTime() / DeepConfig.Rules.DaySeconds))
+		local size = map.Size
+		local field = DeepMap.Field(map, DeepMap.CellAt(size, x, z), math.huge)
+		for _ = 1, 2000 do
+			local hereX, hereZ = DeepPlace.ToLocal(level, player.At)
+			if math.sqrt((hereX - x) ^ 2 + (hereZ - z) ^ 2) <= reach then
+				return true
+			end
+			local goalX, goalZ = x, z
+			if not DeepMap.Clear(map, hereX, hereZ, x, z) then
+				local cell = DeepMap.CellAt(size, hereX, hereZ)
+				local best = field[cell]
+				for _, next in { cell - size, cell + size, cell - 1, cell + 1 } do
+					if field[next] and best and field[next] < best then
+						best = field[next]
+						goalX, goalZ = DeepMap.Middle(size, next)
+					end
+				end
+			end
+			local far = math.sqrt((goalX - hereX) ^ 2 + (goalZ - hereZ) ^ 2)
+			local step = math.min(1, 10 / math.max(far, 1e-3))
+			player.At += Sim.Vector3.new((goalX - hereX) * step, 0, (goalZ - hereZ) * step)
+			Sim.advance(0.05)
+		end
+		return false
+	end
+
+	local function goDown(server, player)
+		local DeepPlace = server.Load("DeepPlace")
+		server:send("DeepEnter", player, 0)
+		Sim.advance(1)
+		for _ = 1, 40 do
+			local x, z = DeepPlace.ToLocal(0, player.At)
+			local way = Sim.Vector3.new(DeepConfig.Camp.Lift.X - x, 0, DeepConfig.Camp.Lift.Z - z)
+			if way.Magnitude > 10 then
+				player.At += way.Unit * 5
+			end
+			Sim.advance(0.05)
+		end
+		server:send("DeepEnter", player, 1)
+		Sim.advance(1)
+	end
+
+	-- Breaks veins until the bag, as the last DeepState told it, holds this many pieces.
+	local function mine(server, player, goal)
+		local DeepPlace = server.Load("DeepPlace")
+		local map = DeepMap.Make(1, math.floor(Sim.unixTime() / DeepConfig.Rules.DaySeconds))
+		local entry = map.Entry
+		local veins = table.clone(map.Veins)
+		table.sort(veins, function(a, b)
+			return (a.X - entry.X) ^ 2 + (a.Z - entry.Z) ^ 2 < (b.X - entry.X) ^ 2 + (b.Z - entry.Z) ^ 2
+		end)
+		local function bagged()
+			local count = 0
+			for _, amount in server.Clients[player].Deep.Bag or {} do
+				count += amount
+			end
+			return count
+		end
+		for _, vein in veins do
+			if bagged() >= goal then
+				break
+			end
+			-- Beside it, not in it
+			walk(server, player, 1, vein.X, vein.Z, 12)
+			for _ = 1, 14 do
+				local x, z = DeepPlace.ToLocal(1, player.At)
+				server:send("DeepHit", player, Sim.Vector3.new(vein.X - x, 0, vein.Z - z).Unit)
+				Sim.advance(0.5)
+			end
+		end
+		Sim.advance(0.6)
+		return bagged(), map
+	end
+
+	test("one player builds, mines, gets stronger, sends people out, trains, leaves and finds it all again", function()
+		local server = Sim.server({ Deep = true })
+		local ann = server:join(1)
+		Sim.advance(1)
+		local service, deep = server.Services.TownService, server.Services.DeepService
+		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
+		expect(#town(server, ann).Buildings).toBe(1)
+		enrich(server, ann, 90)
+		local state = town(server, ann)
+		local built = {}
+		for _, building in state.Buildings do
+			building.Progress, building.Health = 1, 1
+			built[building.Kind] = (built[building.Kind] or 0) + 1
+		end
+		check(built.WayfarersHall and built.Barracks, "the grown kingdom has no hall or no barracks")
+		for good in state.Goods do
+			state.Goods[good] = math.min(state.Goods[good], 20)
+		end
+		Sim.advance(2)
+
+		-- The Deep
+		ann.Sitting = true
+		server:send("DeepEnter", ann, 0)
+		check(not deep:IsDeep(ann) and string.find(server.Notes[#server.Notes], "Stand up"), "went down sitting")
+		ann.Sitting = nil
+		service:BuyPower(ann, "Skin")
+		expect(state.Power.Skin).toBe(0)
+		goDown(server, ann)
+		check(deep:IsDeep(ann), "not in the Deep")
+		check(ann.Held ~= nil, "not the same size as everybody")
+		expect(state.Totals.Deepest).toBe(1)
+		local rain = state.Culture.Rain
+		server.Sensors = { Rain = 1, Submerged = 1, Impact = 1, Gathering = "Wood", Friend = true }
+		local pieces, map = mine(server, ann, 12)
+		check(pieces >= 12, `mined {pieces}`)
+		server.Sensors = {}
+		expect(state.Culture.Rain).toBe(rain)
+		expect(state.Totals.Quakes).toBe(0)
+		local notes, buildings = #server.Notes, #state.Buildings
+		server:send("Build", ann, "Tree", "LeftShoulder", 1, 0)
+		server:send("Remove", ann, state.Buildings[1].Id)
+		expect(#state.Buildings).toBe(buildings)
+		expect(#server.Notes).toBe(notes + 2)
+		local copy, why = service:BeginBattle(ann)
+		check(copy == nil and why and string.find(why, "Deep"), "to Battle Isle out of the Deep")
+		local before = { Stone = state.Goods.Stone, Coal = state.Goods.Coal, Ore = state.Goods.Ore }
+		check(walk(server, ann, 1, map.Entry.X, map.Entry.Z, 8), "no way back to the lift")
+		Sim.advance(2)
+		check(next(server.Clients[ann].Deep.Bag) == nil, "the bag is still full")
+		check(state.Goods.Stone > before.Stone or state.Goods.Coal > before.Coal, "nothing came home")
+		check(state.Totals.Mined >= 12, `{state.Totals.Mined} counted`)
+
+		-- The anvil, only in the camp
+		service:Deposit(ann, { Ore = 50, Stone = 50 })
+		server:send("BuyPower", ann, "Skin")
+		expect(state.Power.Skin).toBe(0)
+		server:send("DeepEnter", ann, 0)
+		Sim.advance(1)
+		server:send("BuyPower", ann, "Skin")
+		expect(state.Power.Skin).toBe(1)
+		server:send("DeepLeave", ann)
+		Sim.advance(1)
+		check(not deep:IsDeep(ann) and ann.Held == nil, "still below")
+
+		-- An expedition: the walk home makes no traffic of its own
+		server:send("SendExpedition", ann, "Wood", 2, 900)
+		expect(#state.Expeditions).toBe(1)
+		expect(#server.Clients[ann].Towns[1].Expeditions).toBe(1)
+		Sim.advance(3)
+		local changes = server.Clients[ann].Changes
+		changes.Expeditions = 0
+		Sim.advance(840)
+		expect(changes.Expeditions).toBe(0)
+		check(server.Clients[ann].Towns[1].Expeditions[1].Left < 100, "whole states don't carry the time left")
+		Sim.advance(70)
+		expect(changes.Expeditions).toBe(1)
+		expect(server.Clients[ann].Towns[1].Expeditions[1].Left).toBe(0)
+		local trip = state.Expeditions[1]
+		check(trip.Brings.Wood > 3, "hardly any wood")
+		state.Goods.Wood = state.Limits.Wood - 1
+		notes = #server.Notes
+		server:send("Unpack", ann, trip.Id)
+		expect(#server.Notes).toBe(notes + 1)
+		check(string.find(server.Notes[#server.Notes], "rest waits"), server.Notes[#server.Notes])
+		expect(server.Clients[ann].Towns[1].Expeditions[1].Brings.Wood).toBe(state.Expeditions[1].Brings.Wood)
+		state.Goods.Wood, state.Goods.Mushrooms = 0, 0
+		server:send("Unpack", ann, trip.Id)
+		expect(#state.Expeditions).toBe(0)
+		check(state.Goods.Wood > 0)
+		server:send("SendExpedition", ann, "Wood", 2, 1800)
+
+		-- Soldiers
+		for good, amount in { Weapons = 10, Bread = 20 } do
+			state.Goods[good] = amount
+		end
+		server:send("Train", ann, "Spears")
+		expect(state.Army).toEqual({ Spears = 1 })
+		expect(server.Clients[ann].Towns[1].Army).toEqual({ Spears = 1 })
+		expect(state.Goods.Bread).toBe(14)
+		notes = #server.Notes
+		for _, kind in { "Militia", "Climbers" } do
+			state.Goods.Cloth = 0
+			server:send("Train", ann, kind)
+		end
+		expect(#server.Notes).toBe(notes + 2)
+		for _, kind in { "Dragons", 5, {} } do
+			server:send("Train", ann, kind)
+		end
+		expect(#server.Notes).toBe(notes + 2)
+		expect(state.Army).toEqual({ Spears = 1 })
+
+		-- Gone and back
+		local kept = Sim.copy(state)
+		server:leave(ann)
+		Sim.advance(2)
+		ann = server:join(1)
+		Sim.advance(1)
+		local after = town(server, ann)
+		expect(#after.Buildings).toBe(#kept.Buildings)
+		expect(after.Power).toEqual(kept.Power)
+		expect(ann.Power.Skin).toBe(1)
+		expect(after.Army).toEqual(kept.Army)
+		expect(after.Totals.Mined).toBe(kept.Totals.Mined)
+		expect(after.Totals.Expeditions).toBe(1)
+		expect(service:GetDeepest(ann)).toBe(1)
+		expect(#after.Expeditions).toBe(1)
+		expect(after.Expeditions[1].Brings).toEqual(kept.Expeditions[1].Brings)
+		check(after.Expeditions[1].Left < 1800 and after.Expeditions[1].Left > 1700)
+		expect(#server.Warnings).toBe(0)
+	end)
+
+	test("a player who leaves from the dark keeps half of the bag, whoever hears of it first", function()
+		for _, townFirst in { false, true } do
+			for _, closing in { false, true } do
+				Sim.reset()
+				local server = Sim.server({ Deep = true, TownFirst = townFirst })
+				local ann = server:join(1)
+				Sim.advance(1)
+				local state = town(server, ann)
+				for good in state.Goods do
+					state.Goods[good] = 0
+				end
+				goDown(server, ann)
+				local pieces = mine(server, ann, 12)
+				check(pieces >= 12, `mined {pieces}`)
+				local function hoard(goods)
+					return goods.Coal + goods.Ore
+				end
+				local bag, had = Sim.copy(server.Clients[ann].Deep.Bag), hoard(state.Goods)
+				local rare = (bag.Coal or 0) + (bag.Ore or 0)
+				check(rare >= 2, "only stone in the bag")
+				if closing then
+					server:shutdown()
+				else
+					server:leave(ann)
+					Sim.advance(2)
+				end
+				local saved = Sim.stored(STORE, "Player_1").Data.Town.State
+				local came = hoard(saved.Goods) - had
+				check(came >= math.floor(rare / 2) - 1 and came <= rare / 2, `{came} of {rare} came home`)
+				check(saved.Totals.Mined >= 12, "not counted")
+				expect(#server.Warnings).toBe(0)
+			end
+		end
+	end)
+
+	test("time away brings a party home", function()
 		local server, ann = start()
-		local seen = {}
-		local Expeditions = server.Load("Sim/KingdomSim").Expeditions
-		Expeditions.Send = function(state, place, people, seconds)
-			seen.Send = { state.TownId, place, people, seconds }
-			return true, nil
-		end
-		Expeditions.Unpack = function(state, id)
-			seen.Unpack = { state.TownId, id }
-			return true, nil
-		end
-		Expeditions.Away = function(state, seconds)
-			seen.Away = { state.TownId, seconds }
-		end
-		server:send("SendExpedition", ann, "Forest", 2, 900)
-		server:send("Unpack", ann, 7)
-		expect(seen.Send).toEqual({ 1, "Forest", 2, 900 })
-		expect(seen.Unpack).toEqual({ 1, 7 })
+		enrich(server, ann, 90)
+		Sim.advance(2)
+		server:send("SendExpedition", ann, "Meadow", 3, 900)
+		expect(#town(server, ann).Expeditions).toBe(1)
 		server:leave(ann)
 		Sim.advance(1000)
-		server:join(1)
+		ann = server:join(1)
 		Sim.advance(1)
-		expect(seen.Away[1]).toBe(1)
-		check(seen.Away[2] >= 999, `{seen.Away[2]} seconds away`)
+		local state = town(server, ann)
+		expect(state.Expeditions[1].Left).toBe(0)
+		expect(state.Totals.Expeditions).toBe(1)
 	end)
 end

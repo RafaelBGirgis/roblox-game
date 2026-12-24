@@ -1,5 +1,6 @@
 --!strict
 -- Writing a kingdom down for a data store and building it again from whatever comes back, however old or damaged.
+local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local BuildingConfig = require(script.Parent.Parent.Parent.Config.BuildingConfig)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
@@ -92,6 +93,7 @@ function Save.Export(state: KingdomState): any
 			Mood = plain(state.Mood),
 			Power = plainMap(state.Power),
 			Expeditions = expeditions,
+			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
 			Culture = plainMap(state.Culture),
 			Request = if request
@@ -288,7 +290,6 @@ local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: b
 	memory.NextQuakeStory = asNumber(saved.NextQuakeStory, 0, 0, clock + TownConfig.QuakeLegendSeconds)
 	memory.ResidentWait = asNumber(saved.ResidentWait, 0, 0, TownConfig.ResidentGapSeconds)
 	memory.Together = saved.Together == true
-	memory.Sent = state.Totals.Expeditions
 
 	if not isOld then
 		-- The first version asked for other things
@@ -430,6 +431,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 		importLand(state, asTable(saved.Land))
 		importBuildings(state, asTable(saved.Buildings))
 		importExpeditions(state, asTable(saved.Expeditions))
+		state.Army = BoardingSim.CleanArmy(saved.Army)
 		local request = asTable(saved.Request)
 		local kind = asKey(request.Kind, KingdomRequestConfig)
 		if kind then

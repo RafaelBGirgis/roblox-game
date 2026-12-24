@@ -3,6 +3,7 @@
 -- the stores, and coins. Building.Work and Building.Lacks are set here and say truthfully what is missing.
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local Expeditions = require(script.Parent.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
@@ -26,25 +27,14 @@ local SHORTAGE_STORIES: { [string]: string } = {
 	Food = "The Hungry Days: we made soup out of soup spoons.",
 }
 
--- People who are away on expeditions, whoever sent them
-local function away(state: KingdomState): number
-	local count = 0
-	for _, expedition in state.Expeditions do
-		count += if expedition.Left > 0 then expedition.People else 0
-	end
-	return count
-end
-
--- Who works where. Settlers go on expeditions first.
+-- Who works where. Whoever is out on an expedition does not.
 local function crew(state: KingdomState, memory: Core.Memory, layout: Core.Layout)
-	local gone = away(state)
+	local gone: { [string]: number } = Expeditions.OutByRank(state) :: any
 	local free: { [string]: number } = {}
 	local needed: { [string]: number } = {}
 	for _, rank in Core.Ranks do
 		local here = math.floor((state.People :: any)[rank] + 1e-6)
-		local left = math.min(gone, here)
-		gone -= left
-		free[rank], needed[rank] = here - left, 0
+		free[rank], needed[rank] = math.max(0, here - (gone[rank] or 0)), 0
 	end
 	table.clear(memory.Crew)
 	for _, building in layout.Crews do

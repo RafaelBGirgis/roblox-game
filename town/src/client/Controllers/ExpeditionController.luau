@@ -263,6 +263,10 @@ end
 -- For a tapped Wayfarers' Hall and for a key of the HUD. Does nothing in a fight.
 function ExpeditionController.Open()
 	if page == nil and view ~= nil and mine() ~= nil and not isFighting() then
+		local hud = controllers.HudController
+		if hud and not hud.CloseSheets() then
+			return
+		end
 		show("Parties")
 	end
 end

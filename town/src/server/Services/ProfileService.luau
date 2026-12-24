@@ -46,6 +46,8 @@ local ProfileService = {
 	ProfileLoaded = Signal.new(), -- (player: Player, data: ProfileData?); connect in Init
 	-- Called with a player whose profile is about to be written, to put the newest things into it. Must not yield.
 	BeforeSave = nil :: ((player: Player, data: ProfileData) -> ())?,
+	-- Called once before the last save of a player, ahead of BeforeSave. Must not yield or fail.
+	BeforeClose = nil :: ((player: Player) -> ())?,
 }
 
 local profiles: { [Player]: Profile } = {}
@@ -169,6 +171,10 @@ local function closeProfile(profile: Profile)
 	end
 	if profile.Closed then
 		return -- another server took this save over; there is nothing left to write
+	end
+	local settle = ProfileService.BeforeClose
+	if settle then
+		settle(profile.Player)
 	end
 	profile.Closing = true
 	closing[profile.UserId] = profile

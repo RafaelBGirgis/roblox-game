@@ -10,9 +10,11 @@ export type Request = {
 	Done: string,
 	-- How it is measured. Totals, which count what is already there: "Build:<kind>" finished ones; "People" the most ever;
 	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Join:<grid>" its way is reached by road or
-	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level.
+	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level;
+	-- "Sent" expeditions that ever set out; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
+	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers.
 	-- From the moment they asked: "Dig", "Road", "Water" and "Wall" cells painted; "Gain:<good>"; "Feel:<sensor>", "Rest" and
-	-- "Friend" seconds; "Sent" expeditions that came back.
+	-- "Friend" seconds.
 	Goal: string,
 	Amount: number,
 	Reward: { [string]: number },
@@ -20,7 +22,7 @@ export type Request = {
 	Order: number,
 	Repeat: boolean, -- may come back when everything else is done
 	Grid: GridId?, -- where building mode opens for it
-	Place: ("Meadow" | "RainValley" | "Lake" | "Mountain" | "Grove" | "Outcrop" | "OldMoss")?, -- where the marker points
+	Place: ("Meadow" | "RainValley" | "Lake" | "Mountain" | "Grove" | "Outcrop" | "OldMoss" | "DeepStair")?, -- where the marker points
 }
 
 local KingdomRequestConfig: { [string]: Request } = {}
@@ -269,7 +271,7 @@ ask(
 	"Sent",
 	1,
 	"Send a few of us out to gather. We'll be careful!",
-	"We're back! We saw a goose!",
+	"Bye! We'll bring you something nice!",
 	25,
 	{ Wood = 20 }
 )
@@ -327,6 +329,36 @@ ask(
 	25,
 	{ Stone = 15 },
 	{ Place = "OldMoss" }
+)
+ask(
+	"FirstDeep",
+	"Deep",
+	1,
+	"A stair in the meadow goes down, down, down. Shall we look?",
+	"It's dark, it glitters, and something growled. Brilliant!",
+	30,
+	{ Mushrooms = 15 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"FirstHaul",
+	"Mined",
+	20,
+	"There's coal and ore down there! Break some off for us?",
+	"A bag full! Bring it to a lift, and it's ours.",
+	30,
+	{ Coal = 6 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"FirstPower",
+	"Power",
+	1,
+	"There's an anvil in the camp below. Make yourself stronger!",
+	"Feel that! No, not so hard. Ow.",
+	30,
+	{ Ore = 6 },
+	{ Place = "DeepStair" }
 )
 ask(
 	"FirstClay",
@@ -506,6 +538,16 @@ ask(
 	80,
 	{ Bricks = 10 }
 )
+ask(
+	"SecondLevel",
+	"Deep",
+	2,
+	"The Deep has a second floor. Find the shaft down?",
+	"Even darker! Who puts a mushroom there?",
+	60,
+	{ Coal = 20 },
+	{ Place = "DeepStair" }
+)
 
 -- Guildfolk: stew, ale, baths and music, then a Keep -----------------------------------------------------------------
 ask(
@@ -589,6 +631,33 @@ ask(
 	"They have a plan. It has a lot of towers.",
 	90,
 	{ Tools = 6 }
+)
+ask(
+	"FirstArmory",
+	"Build:Armory",
+	1,
+	"Some giants throw ropes at us. An armory, just in case?",
+	"The first spear is a spoon. The second is better.",
+	80,
+	{ Weapons = 4 }
+)
+ask(
+	"FirstBarracks",
+	"Build:Barracks",
+	1,
+	"Barracks! For brave people, and for Uncle Bo.",
+	"Left, right, left! Other left, Bo!",
+	90,
+	{ Weapons = 4, Bread = 12 }
+)
+ask(
+	"FirstSoldiers",
+	"Army",
+	3,
+	"Beds, boots, bread: train three soldiers in the barracks.",
+	"Three heroes! They already polished your toe.",
+	120,
+	{ Weapons = 4 }
 )
 ask(
 	"Hundred",
