@@ -457,6 +457,7 @@ local SCREENS = {
 }
 
 town = fresh()
+town.Limits = { Stone = 1000, Gems = 1000 }
 local Controller = load(node("src/client/Controllers/ExpeditionController"))
 Controller:Init({ TownStore = store })
 relayout(375, 650)
