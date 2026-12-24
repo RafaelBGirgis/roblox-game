@@ -6,7 +6,8 @@
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
 Shared/Util mounted as in default.project.json and stand-ins for Vector3, Vector2 and Enum added to the harness. The server's
-services are added to the generated sources as Server/<name>, for server_sim.luau. bot.luau is the simulated player that
+services are added to the generated sources as Server/<name>, for server_sim.luau, and the client's modules that need no
+Roblox as Client/<name>. bot.luau is the simulated player that
 several test files share.
 """
 from __future__ import annotations
@@ -30,6 +31,9 @@ HARNESS_EXTRA = (
     "\t\tEnum = setmetatable({}, { __index = function(_, enum)\n"
     "\t\t\treturn setmetatable({}, { __index = function(_, item) return enum .. \".\" .. item end })\n"
     "\t\tend }),\n"
+    "\t\tgame = { GetService = function()\n"
+    "\t\t\treturn { WaitForChild = function() return shared end }\n"
+    "\t\tend },\n"
     "\t\tVector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end },\n"
 )
 
@@ -56,6 +60,9 @@ def main() -> int:
         shutil.copytree(TESTS.parent / "src" / "shared", shared)
         shutil.copytree(REPO / "src" / "shared" / "Util", shared / "Util", dirs_exist_ok=True)
         shutil.copytree(TESTS.parent / "src" / "server" / "Services", shared / "Server")
+        (shared / "Client").mkdir()
+        for module in ("CavePaths.luau", "CaveWalk.luau"):
+            shutil.copyfile(TESTS.parent / "src" / "client" / "Town" / module, shared / "Client" / module)
         out.mkdir()
         for helper in ("server_sim.luau", "bot.luau"):
             shutil.copyfile(TESTS / helper, out / helper)

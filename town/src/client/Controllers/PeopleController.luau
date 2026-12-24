@@ -1,7 +1,9 @@
 --!strict
 -- The tiny people. They walk the streets between front doors, wave when a request is done, run and tumble in a quake,
 -- cheer while their giant gathers, and dance around the Town Square when he rests. During a festival everybody dances
--- the way that festival is danced. In the chest they climb between the floors and like to stand by the heart. Residents walk among them in their own coat and hat, with their name overhead.
+-- the way that festival is danced. In dug caves (Shared/Cave) they walk, hop and climb wherever the player has made room,
+-- use what stands there, gather round the heart and come running when somebody digs (client/Town/CavePaths, CaveWalk).
+-- Residents walk among them in their own coat and hat, with their name overhead.
 --
 -- Each one is welded to the body and moved by changing that one weld, in the body's own space, so nobody ever lags
 -- behind however fast the giant runs. Purely for looks: nothing here is told to the server.
@@ -10,6 +12,9 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
+local BuildingConfig = require(Shared.Config.BuildingConfig)
+local Cave = require(Shared.Cave)
+local CavePeopleConfig = require(Shared.Config.CavePeopleConfig)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -18,8 +23,10 @@ local Types = require(Shared.Types)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Town = script.Parent.Parent.Town
+local CaveLadders = require(Town.CaveLadders)
+local CavePaths = require(Town.CavePaths)
+local CaveWalk = require(Town.CaveWalk)
 local Deck = require(Town.Deck)
-local Hollow = require(Town.Hollow)
 local Kit = require(Town.Kit)
 
 type DistrictId = Types.DistrictId
@@ -45,6 +52,23 @@ type Person = {
 	Place: Vector3, -- units, from the ground's middle
 	Yaw: number,
 	ArmsUp: boolean,
+	Duck: number, -- radians they bend under a low ceiling
+	Walk: CaveWalk.Walker?, -- in a cave district, instead of the street
+}
+
+-- A dug cave of one town
+type Hollow = {
+	District: DistrictId,
+	Given: string?, -- as the state had it
+	Dug: string,
+	Houses: number, -- a number that changes with the buildings
+	Graph: CavePaths.Graph,
+	Dirty: boolean, -- the town's state has changed
+	Built: number, -- when the paths were last worked out
+	Ladders: { [number]: Kit.Handle },
+	Shown: boolean,
+	Picks: { Kit.Handle }, -- made when somebody first digs
+	PicksOut: number, -- how many of them are to be seen
 }
 
 type Crowd = {
@@ -59,6 +83,8 @@ type Crowd = {
 	StillSince: number,
 	Elapsed: number,
 	Counted: number, -- when the number of people was last checked
+	Squares: { [DistrictId]: Types.Building }, -- where each district dances
+	Hollows: { [DistrictId]: Hollow },
 }
 
 local PeopleController = { Priority = 30 }
@@ -66,9 +92,18 @@ local PeopleController = { Priority = 30 }
 local STYLE = StyleConfig.People
 local COUNT_SECONDS = 0.5
 local ORDER: { DistrictId } = { "LeftShoulder", "RightShoulder", "Back", "Head", "Chest" }
-local HEART = 0 -- in place of a plot: the ground under the heart
+local CAVES = CavePeopleConfig
 
 local crowds: { [number]: Crowd } = {}
+local caveDistricts: { DistrictId } = {}
+local starts: { [DistrictId]: string } = {} -- what is dug before anybody has touched it
+for districtId in DistrictConfig do
+	local shape = Cave.Shape(districtId)
+	if shape then
+		table.insert(caveDistricts, districtId)
+		starts[districtId] = Cave.Start(shape)
+	end
+end
 local store: any
 local renderer: any
 local random = Random.new()
@@ -93,6 +128,9 @@ end
 type DoorInfo = { Door: Vector3, Along: number }
 local doors: { [DistrictId]: { DoorInfo } } = {}
 for districtId, district in DistrictConfig do
+	if district.Cave then
+		continue -- no streets in there
+	end
 	local street = Deck.Street(districtId)
 	local list: { DoorInfo } = {}
 	for plot, place in district.Plots do
@@ -108,28 +146,6 @@ for districtId, district in DistrictConfig do
 		list[plot] = { Door = door, Along = best }
 	end
 	doors[districtId] = list
-end
-
-do
-	-- Straight in front of the heart, on the top floor's walk
-	local street = Deck.Street("Chest")
-	local before = Hollow.HeartGround + Vector3.new(0, 0, -Hollow.HeartRing)
-	local best, bestDistance = 0, math.huge
-	for i = 0, 400 do
-		local along = street.Length * i / 400
-		local distance = (pointAt(street, along) - before).Magnitude
-		if distance < bestDistance then
-			best, bestDistance = along, distance
-		end
-	end
-	doors.Chest[HEART] = { Door = before, Along = best }
-end
-
--- The middle of a plot, or of the heart's place
-local function centreOf(districtId: DistrictId, plot: number): Vector3
-	return if districtId == "Chest" and plot == HEART
-		then Hollow.HeartGround
-		else DistrictConfig[districtId].Plots[plot]
 end
 
 -- Making people ---------------------------------------------------------------------------------------------------
@@ -179,10 +195,10 @@ local hats: { [string]: HatMaker } = {
 }
 
 -- Coat and head; from medium quality a hat (or hair), at high quality arms to wave with. Residents never go bareheaded.
-local function sketch(detail: number, residentId: string?): Kit.Sketch
+local function sketch(detail: number, residentId: string?, size: number): Kit.Sketch
 	local b = Kit.Sketch()
 	local resident = if residentId then ResidentConfig[residentId] else nil
-	local h = STYLE.HeightUnits * (if resident then STYLE.ResidentSize else 1)
+	local h = STYLE.HeightUnits * size
 	local shirt = if resident
 		then Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3])
 		else pick(STYLE.Shirts)
@@ -248,13 +264,18 @@ local function finishedIn(state: TownState, districtId: DistrictId): { Types.Bui
 	return list
 end
 
-local function squareIn(state: TownState, districtId: DistrictId): number?
-	for _, building in finishedIn(state, districtId) do
-		if building.Kind == "Square" then
-			return building.Plot
+local function squareIn(state: TownState, districtId: DistrictId): Types.Building?
+	for _, building in state.Buildings do
+		if
+			building.District == districtId
+			and building.Kind == "Square"
+			and building.Progress >= 1
+			and building.Health >= TownConfig.BrokenBelow
+		then
+			return building
 		end
 	end
-	return if districtId == "Chest" then HEART else nil
+	return nil
 end
 
 local function walkTo(person: Person, along: number)
@@ -276,14 +297,7 @@ local function newErrand(person: Person, state: TownState)
 	if person.Inside <= 0 then
 		person.Door = nil
 	end
-	if person.District == "Chest" and random:NextNumber() < STYLE.HeartVisits then
-		-- Somewhere around the front of it, looking up
-		local angle = random:NextNumber(-1.25, 1.25)
-		local reach = Hollow.HeartRing
-		person.Plot = HEART
-		person.Spot = Hollow.HeartGround + Vector3.new(math.sin(angle) * reach, 0, -math.cos(angle) * reach)
-		walkTo(person, doors.Chest[HEART].Along)
-	elseif #buildings > 0 and random:NextNumber() < 0.8 then
+	if #buildings > 0 and random:NextNumber() < 0.8 then
 		local plot = buildings[random:NextInteger(1, #buildings)].Plot
 		person.Plot = plot
 		walkTo(person, doors[person.District][plot].Along)
@@ -293,13 +307,22 @@ local function newErrand(person: Person, state: TownState)
 	end
 end
 
-local function spawnPerson(view: any, state: TownState, districtId: DistrictId, residentId: string?): Person?
+local function spawnPerson(
+	crowd: Crowd,
+	view: any,
+	state: TownState,
+	districtId: DistrictId,
+	residentId: string?
+): Person?
 	local bodyPart = Body.Part(view.Host, districtId)
-	if bodyPart == nil then
+	local hollow = crowd.Hollows[districtId]
+	if bodyPart == nil or (hollow == nil and DistrictConfig[districtId].Cave ~= nil) then
 		return nil
 	end
+	-- Low tunnels are no place for big hats
+	local size = if residentId then (if hollow then CAVES.ResidentSize else STYLE.ResidentSize) else 1
 	local handle = Kit.Build(
-		sketch(view.Level, residentId),
+		sketch(view.Level, residentId, size),
 		if residentId then "Resident" else "Person",
 		view.Scale,
 		Body.DeckOffset(districtId, 1),
@@ -312,7 +335,7 @@ local function spawnPerson(view: any, state: TownState, districtId: DistrictId, 
 		addName(handle, residentId, view.Scale)
 	end
 	handle.Model.Parent = view.Folder
-	local along = random:NextNumber() * Deck.Street(districtId).Length
+	local along = if hollow then 0 else random:NextNumber() * Deck.Street(districtId).Length
 	local person: Person = {
 		Handle = handle,
 		Resident = residentId,
@@ -325,24 +348,37 @@ local function spawnPerson(view: any, state: TownState, districtId: DistrictId, 
 		Inside = 0,
 		Until = 0,
 		ToSquare = false,
-		Place = pointAt(Deck.Street(districtId), along),
+		Place = if hollow then Vector3.zero else pointAt(Deck.Street(districtId), along),
 		Yaw = 0,
 		ArmsUp = false,
+		Duck = 0,
 	}
-	newErrand(person, state)
+	if hollow then
+		person.Walk = CaveWalk.New(hollow.Graph, random:NextNumber(), random :: any)
+	else
+		newErrand(person, state)
+	end
 	return person
 end
 
 -- How many figures each district should show: those with more finished buildings get more
-local function share(state: TownState, total: number, dancing: boolean): { [DistrictId]: number }
+local function share(crowd: Crowd, state: TownState, total: number, dancing: boolean): { [DistrictId]: number }
 	local weights: { [DistrictId]: number } = {}
 	local counts: { [DistrictId]: number } = {}
 	for districtId in DistrictConfig do
 		if state.Unlocked[districtId] then
-			local weight = 0.6 + #finishedIn(state, districtId)
-			local square = if dancing then squareIn(state, districtId) else nil
-			if square then
-				weight += if square == HEART then STYLE.Dancers / 3 else STYLE.Dancers
+			local weight = 0.6
+			for _, building in finishedIn(state, districtId) do
+				weight += if BuildingConfig[building.Kind].Decor then CAVES.DecorDraws else 1
+			end
+			local hollow = crowd.Hollows[districtId]
+			if hollow then
+				weight += #hollow.Graph.Ground * CAVES.GroundDraws
+			end
+			if dancing and squareIn(state, districtId) then
+				weight += STYLE.Dancers
+			elseif dancing and DistrictConfig[districtId].Cave then
+				weight += STYLE.Dancers / 3 -- around the heart
 			end
 			weights[districtId] = weight
 			counts[districtId] = 0
@@ -369,9 +405,25 @@ local function clearCrowd(crowd: Crowd)
 		Kit.Destroy(person.Handle)
 	end
 	crowd.People = {}
+	for _, hollow in crowd.Hollows do
+		for _, ladder in hollow.Ladders do
+			Kit.Destroy(ladder)
+		end
+		for _, tool in hollow.Picks do
+			Kit.Destroy(tool)
+		end
+	end
+	crowd.Hollows = {}
 end
 
 local function recount(crowd: Crowd, view: any, state: TownState, dancing: boolean)
+	table.clear(crowd.Squares)
+	for districtId in DistrictConfig do
+		local square = squareIn(state, districtId)
+		if square then
+			crowd.Squares[districtId] = square
+		end
+	end
 	-- Residents first: every one of them, on the own town. They spread over the districts in the order they came.
 	local limit = view.People
 	local homes: { DistrictId } = {}
@@ -392,7 +444,7 @@ local function recount(crowd: Crowd, view: any, state: TownState, dancing: boole
 	end
 	local total =
 		math.clamp(math.ceil(math.floor(state.Population) / STYLE.PerVisible) - named, 0, math.max(limit - named, 0))
-	local wanted = share(state, total, dancing)
+	local wanted = share(crowd, state, total, dancing)
 	for i = #crowd.People, 1, -1 do
 		local person = crowd.People[i]
 		local id = person.Resident
@@ -413,14 +465,14 @@ local function recount(crowd: Crowd, view: any, state: TownState, dancing: boole
 		end
 	end
 	for id, districtId in missing do
-		local person = spawnPerson(view, state, districtId, id)
+		local person = spawnPerson(crowd, view, state, districtId, id)
 		if person then
 			table.insert(crowd.People, person)
 		end
 	end
 	for districtId, short in wanted do
 		for _ = 1, short do
-			local person = spawnPerson(view, state, districtId)
+			local person = spawnPerson(crowd, view, state, districtId)
 			if person then
 				table.insert(crowd.People, person)
 			end
@@ -465,7 +517,7 @@ local function advance(person: Person, state: TownState, activity: Activity, now
 		person.Inside = math.min(1, person.Inside + speed * dt / 0.12)
 		if person.Inside >= 1 then
 			person.Mode = "Stay"
-			person.Until = now + random:NextNumber(1.5, 6) * (if person.Plot == HEART then 1.6 else 1)
+			person.Until = now + random:NextNumber(1.5, 6)
 		end
 	elseif person.Mode == "Leave" then
 		person.Inside = math.max(0, person.Inside - speed * dt / 0.12)
@@ -487,10 +539,9 @@ local function headToSquare(person: Person, plot: number, index: number)
 	local angle = index * 2.4 -- spreads any number of dancers evenly
 	person.ToSquare = true
 	person.Plot = plot
-	local centre = centreOf(person.District, plot)
-	local reach = if plot == HEART then Hollow.HeartRing else 0.14
-	local lift = if plot == HEART then 0 else 0.032 -- the square's paving
-	person.Spot = centre + Vector3.new(math.cos(angle) * reach, lift, math.sin(angle) * reach)
+	local centre = DistrictConfig[person.District].Plots[plot]
+	-- On the square's paving
+	person.Spot = centre + Vector3.new(math.cos(angle) * 0.14, 0.032, math.sin(angle) * 0.14)
 	if person.Inside <= 0 then
 		person.Door = nil -- otherwise leave the old doorstep first
 	end
@@ -499,7 +550,47 @@ end
 
 -- The way to look out at the world
 local function outwardFrom(districtId: DistrictId, place: Vector3): Vector3
-	return if districtId == "Back" then Vector3.zAxis elseif districtId == "Chest" then -Vector3.zAxis else place
+	return if districtId == "Back"
+		then Vector3.zAxis
+		elseif DistrictConfig[districtId].Cave then -Vector3.zAxis
+		else place
+end
+
+-- What a dancer does on the spot: arms up or not, how they are held, and how far to hop and to lean
+local function danceMoves(dance: string, beat: number, now: number, along: number): (boolean, CFrame, number, number)
+	local h = STYLE.HeightUnits
+	local raised = CFrame.new(0, h * 0.42, 0)
+	if dance == "Sway" then
+		-- Mouths full, they only rock from side to side
+		return false, CFrame.identity, 0, math.sin(beat * 0.4) * 0.16
+	elseif dance == "Lift" then
+		return true,
+			raised * CFrame.Angles(0, 0, math.sin(beat * 0.35) * 0.35),
+			math.max(0, math.sin(beat * 0.35)) * h * 0.15,
+			0
+	elseif dance == "Jump" then
+		return true,
+			raised * CFrame.Angles(math.sin(beat * 1.6) * 0.5, 0, 0),
+			math.abs(math.sin(beat * 0.8)) ^ 0.7 * h * 0.9,
+			0
+	elseif dance == "Wave" then
+		-- A wave runs through the crowd
+		return true,
+			raised * CFrame.Angles(0, 0, math.sin(beat * 1.6) * 0.6),
+			math.max(0, math.sin(now * 3 - along * 5)) * h * 0.7,
+			0
+	end
+	local up = math.sin(beat * 0.5) > 0
+	local arms = if up
+		then raised * CFrame.Angles(0, 0, math.sin(beat) * 0.4)
+		else CFrame.Angles(0, 0, math.sin(beat) * 0.5)
+	return up, arms, math.abs(math.sin(beat)) * h * 0.4, math.sin(beat) * 0.12
+end
+
+local function turnTo(person: Person, yaw: number, dt: number)
+	-- Smoothly, the short way round
+	local difference = (yaw - person.Yaw + math.pi) % (2 * math.pi) - math.pi
+	person.Yaw += difference * math.min(1, dt * 12)
 end
 
 local function pose(crowd: Crowd, person: Person, view: any, activity: Activity, now: number, dt: number)
@@ -519,15 +610,7 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 	local raised = CFrame.new(0, h * 0.42, 0)
 	local up = false
 	local walking = moved.X * moved.X + moved.Z * moved.Z > 1e-9
-	local climbing = moved.Y * moved.Y > moved.X * moved.X + moved.Z * moved.Z
-	local inside = DistrictConfig[person.District].Inside == true
-	if inside and climbing then
-		yaw = math.pi -- up or down, they look at the rungs
-		hop = 0
-	elseif inside and not walking and person.Plot == HEART and person.Inside >= 1 then
-		local to = Hollow.HeartGround - place
-		yaw = math.atan2(-to.X, -to.Z)
-	elseif walking then
+	if walking then
 		yaw = math.atan2(-moved.X, -moved.Z)
 		hop = math.abs(math.sin(beat * 1.3)) * h * 0.12
 	end
@@ -559,7 +642,7 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 		local ring = person.ToSquare and person.Inside >= 1 and person.Plot ~= nil
 		if ring and (dance == "Ring" or dance == "Splash") then
 			-- Hand in hand around the square
-			local centre = centreOf(person.District, person.Plot :: number)
+			local centre = DistrictConfig[person.District].Plots[person.Plot :: number]
 			local from = place - centre
 			local turn = CFrame.Angles(0, now * 0.5, 0)
 			local round = turn:VectorToWorldSpace(Vector3.new(from.X, 0, from.Z))
@@ -571,43 +654,19 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 		if walking then
 			up = dance ~= "Turn" and dance ~= "Sway"
 			arms = if up then raised else arms
-		elseif dance == "Sway" then
-			-- Mouths full, they only rock from side to side
-			tilt = math.sin(beat * 0.4) * 0.16
-		elseif dance == "Lift" then
-			up = true
-			local outward = outwardFrom(person.District, place)
-			yaw = math.atan2(-outward.X, -outward.Z)
-			arms = raised * CFrame.Angles(0, 0, math.sin(beat * 0.35) * 0.35)
-			hop = math.max(0, math.sin(beat * 0.35)) * h * 0.15
-		elseif dance == "Jump" then
-			up = true
-			arms = raised * CFrame.Angles(math.sin(beat * 1.6) * 0.5, 0, 0)
-			hop = math.abs(math.sin(beat * 0.8)) ^ 0.7 * h * 0.9
-		elseif dance == "Wave" then
-			up = true
-			arms = raised * CFrame.Angles(0, 0, math.sin(beat * 1.6) * 0.6)
-			hop = math.max(0, math.sin(now * 3 - place.X * 5)) * h * 0.7 -- a wave runs through the crowd
 		else
-			up = math.sin(beat * 0.5) > 0
-			arms = if up
-				then raised * CFrame.Angles(0, 0, math.sin(beat) * 0.4)
-				else CFrame.Angles(0, 0, math.sin(beat) * 0.5)
-			hop = math.abs(math.sin(beat)) * h * 0.4
-			tilt = math.sin(beat) * 0.12
+			up, arms, hop, tilt = danceMoves(dance, beat, now, place.X)
+			if dance == "Lift" then
+				local outward = outwardFrom(person.District, place)
+				yaw = math.atan2(-outward.X, -outward.Z)
+			end
 		end
 	end
 
-	-- Turn smoothly, the short way round
-	local difference = (yaw - person.Yaw + math.pi) % (2 * math.pi) - math.pi
-	person.Yaw += difference * math.min(1, dt * 12)
+	turnTo(person, yaw, dt)
 
 	-- They swim with their heads above water
 	local ground = place.Y + math.max(0, view.Flood - h * 0.35)
-	if inside then
-		-- Only the lowest floor is under water, and deeper
-		ground = math.max(place.Y, view.Flood * StyleConfig.FloodInside - h * 0.35)
-	end
 	local middle = h * 0.5
 	local offset = CFrame.new(place.X, ground + hop, place.Z) * CFrame.Angles(0, person.Yaw, 0)
 	if tilt ~= 0 then
@@ -619,6 +678,359 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 	end
 	person.ArmsUp = up or arms ~= CFrame.identity
 end
+
+-- Caves -----------------------------------------------------------------------------------------------------------
+
+-- A tiny pick, held at the end of its handle
+local function pickSketch(level: number): Kit.Sketch
+	local b = Kit.Sketch()
+	local h = STYLE.HeightUnits
+	b:Block(h * 0.09, h * 0.75, h * 0.09, Kit.At(0, h * 0.32, 0), StyleConfig.Land.Wood, { Level = 1 })
+	b:Block(h * 0.09, h * 0.12, h * 0.5, Kit.At(0, h * 0.68, 0), StyleConfig.Iron, { Level = 1 })
+	Kit.Reduce(b, level)
+	return b
+end
+
+local function takePick(hollow: Hollow, view: any): Kit.Handle?
+	if not view.Mine or hollow.PicksOut >= CAVES.Diggers then
+		return nil
+	end
+	hollow.PicksOut += 1
+	local tool = hollow.Picks[hollow.PicksOut]
+	if tool == nil then
+		local bodyPart = Body.Part(view.Host, hollow.District)
+		if bodyPart == nil then
+			return nil
+		end
+		tool = Kit.Build(pickSketch(view.Level), "Pick", view.Scale, Body.DeckOffset(hollow.District, 1), bodyPart)
+		hollow.Picks[hollow.PicksOut] = tool
+	end
+	Kit.Show(tool, view.Folder)
+	return tool
+end
+
+local function poseInCave(
+	crowd: Crowd,
+	hollow: Hollow,
+	person: Person,
+	walker: CaveWalk.Walker,
+	view: any,
+	activity: Activity,
+	now: number,
+	dt: number
+)
+	local x, y, z = walker.X, walker.Y, walker.Z
+	local movedX, movedZ = x - person.Place.X, z - person.Place.Z
+	person.Place = Vector3.new(x, y, z)
+	local h = STYLE.HeightUnits
+	local beat = now * 7 + person.Seed
+	local raised = CFrame.new(0, h * 0.42, 0)
+	local spare = CaveWalk.Headroom(walker, hollow.Graph)
+	local walking = movedX * movedX + movedZ * movedZ > 1e-9
+	local midair = walker.Next ~= walker.Cell and (walker.Kind == "Hop" or walker.Kind == "Jump")
+	local doing: CaveWalk.Act? = if walker.Mode == "Stay" then walker.Doing else nil
+	local yaw = person.Yaw
+	local hop, tilt, lean = 0, 0, 0 -- up, forwards and to the side
+	local arms, up = CFrame.identity, false
+	local tool: Kit.Handle? = nil
+	local whole: CFrame? = nil -- instead of standing upright
+
+	if walker.Mode == "Drop" or walker.Mode == "Escape" then
+		up = true
+		yaw = 0
+		arms = raised * CFrame.Angles(0, 0, math.sin(beat * 3) * 0.35)
+	elseif walker.Climbing then
+		-- They look at the rungs and reach for the next one
+		up = true
+		yaw = math.pi
+		local reach = math.sin(y * 60)
+		arms = raised * CFrame.new(0, 0, -h * 0.1) * CFrame.Angles(0, 0, reach * 0.55)
+		lean = reach * 0.09
+	elseif midair then
+		up = true
+		yaw = if walking then math.atan2(-movedX, -movedZ) else yaw
+		arms = raised
+	elseif activity == "Panic" then
+		up = true
+		yaw = if walking then math.atan2(-movedX, -movedZ) else yaw
+		arms = raised * CFrame.Angles(0, 0, math.sin(beat * 4) * 0.5)
+		hop = math.abs(math.sin(beat * 2.2)) * h * 0.4
+		if Kit.Hash(person.Seed + 5) < 0.45 then
+			local t = (now - crowd.PanicFrom - Kit.Hash(person.Seed + 9) * 0.7) / 0.8
+			if t > 0 and t < 1 then
+				tilt = -t * 2 * math.pi
+				hop = math.sin(t * math.pi) * h * 1.6
+			end
+		end
+	elseif doing == "Sleep" then
+		-- Across the bed, breathing
+		whole = CFrame.new(x, y + h * 0.2 + math.sin(now * 1.6 + person.Seed) * 0.002, z)
+			* CFrame.Angles(0, 0, if walker.Taste > 0.5 then math.pi / 2 else -math.pi / 2)
+			* CFrame.new(0, -h * 0.5, 0)
+	elseif activity == "Wave" then
+		up = true
+		yaw = math.sin(beat * 0.3) * 0.3
+		arms = raised * CFrame.Angles(0, 0, math.sin(beat * 1.8) * 0.6)
+		hop = math.abs(math.sin(beat)) * h * 0.5
+	elseif now < walker.CheerUntil and doing ~= "Door" and doing ~= "Swing" then
+		-- Something moved in the rock over there
+		up = true
+		yaw = math.atan2(x - walker.CheerX, 0.06)
+		arms = raised * CFrame.Angles(0, 0, math.sin(beat * 1.6) * 0.4)
+		hop = math.abs(math.sin(beat * 1.1)) * h * 0.6
+	elseif doing == nil then
+		if walking then
+			yaw = math.atan2(-movedX, -movedZ)
+			hop = math.abs(math.sin(beat * 1.3)) * h * 0.12
+			if walker.Act == "Party" and activity == "Dance" and crowd.Dance ~= "Turn" and crowd.Dance ~= "Sway" then
+				up = true
+				arms = raised
+			end
+		end
+	elseif doing == "Pick" then
+		-- Back slowly, down fast
+		local t = (now * CAVES.SwingsPerSecond + person.Seed) % 1
+		local swing = if t < 0.65 then -1.35 + 1.75 * t / 0.65 else 0.4 - 1.75 * (t - 0.65) / 0.35
+		up = true
+		yaw = if walker.SpotSide > 0 then -math.pi / 2 else math.pi / 2
+		arms = CFrame.new(0, h * 0.1 + swing * h * 0.1, -h * 0.2)
+		tilt = swing * 0.12
+		tool = takePick(hollow, view)
+		if tool then
+			Kit.Nudge(
+				tool,
+				CFrame.new(Vector3.new(x, y, z) * view.Scale)
+					* CFrame.Angles(0, person.Yaw, 0)
+					* CFrame.new(Vector3.new(0, h * 0.42, -h * 0.24) * view.Scale)
+					* CFrame.Angles(swing, 0, 0)
+			)
+		end
+	elseif doing == "Party" and activity == "Dance" then
+		local dance = crowd.Dance
+		if dance == "Turn" then
+			yaw = now * 2.2 + person.Seed
+		else
+			-- To whoever looks in, most of them; the others to the heart
+			yaw = if walker.Taste < 0.7 then (walker.Taste - 0.35) * 1.4 else math.pi - x
+		end
+		up, arms, hop, tilt = danceMoves(dance, beat, now, x)
+	elseif doing == "Swing" then
+		local ropes = spare + h
+		whole = CFrame.new(x, y + ropes, z)
+			* CFrame.Angles(math.sin(now * CAVES.SwayPace + walker.SpotId) * CAVES.Sway, 0, 0)
+			* CFrame.new(0, -ropes, 0)
+		yaw = 0
+		up = true
+		arms = CFrame.new(0, h * 0.2, 0)
+	elseif activity == "Cheer" and doing ~= "Door" then
+		up = true
+		arms = raised
+		hop = math.max(0, math.sin(beat)) * h * 0.6
+	elseif doing == "Heart" then
+		-- They warm their hands
+		yaw = math.atan2(x, z - CAVES.HeartZ)
+		up = walker.Taste > 0.4
+		arms = if up
+			then CFrame.new(0, h * 0.12, -h * 0.18) * CFrame.Angles(0, 0, math.sin(beat * 0.3) * 0.12)
+			else arms
+		tilt = math.sin(beat * 0.15) * 0.05
+	elseif doing == "Read" then
+		yaw = math.pi
+		up = true
+		arms = CFrame.new(0, h * 0.06, -h * 0.2)
+		tilt = -0.06 + math.sin(beat * 0.12) * 0.05
+	elseif doing == "Water" then
+		yaw = math.pi
+		up = true
+		arms = CFrame.new(0, h * 0.02, -h * 0.2) * CFrame.Angles(0, 0, math.sin(beat * 0.5) * 0.3)
+		tilt = -0.16 - math.sin(beat * 0.25) * 0.1
+	elseif doing == "Sit" then
+		yaw = math.pi + (walker.Taste - 0.5) * 0.9
+		tilt = math.sin(beat * 0.2) * 0.07
+	elseif doing == "Look" then
+		yaw = math.pi + math.sin(beat * 0.15) * 0.3
+		tilt = 0.08 -- it is above them, or it is wonderful
+	elseif doing == "Idle" and walker.Taste < 0.6 then
+		yaw = math.sin(person.Seed) * 0.6 -- having a look at the world out there
+	end
+
+	turnTo(person, yaw, dt)
+	-- Big hats bow in low tunnels
+	local duck = 0
+	if person.Resident and not walker.Climbing and whole == nil then
+		local tall = h * CAVES.ResidentSize * CAVES.HatRoom
+		if h + spare < tall then
+			duck = math.acos((h + spare) / tall)
+		end
+	end
+	person.Duck += (duck - person.Duck) * math.min(1, dt * 10)
+
+	-- They swim with their heads above water, as far as the ceiling lets them
+	local lift = math.clamp(view.Flood * StyleConfig.FloodInside - h * 0.35 - y, 0, spare)
+	local offset: CFrame
+	if whole then
+		offset = whole
+	else
+		offset = CFrame.new(x, y + lift + math.min(hop, spare - lift), z) * CFrame.Angles(0, person.Yaw, 0)
+		if person.Duck > 0.01 then
+			offset *= CFrame.Angles(-person.Duck, 0, 0)
+		end
+		if tilt ~= 0 or lean ~= 0 then
+			local middle = h * 0.5
+			offset *= CFrame.new(0, middle, 0) * CFrame.Angles(tilt, 0, lean) * CFrame.new(0, -middle, 0)
+		end
+	end
+	Kit.Nudge(person.Handle, offset.Rotation + offset.Position * view.Scale)
+	if up or person.ArmsUp then
+		Kit.Turn(person.Handle, "Arms", arms)
+	end
+	person.ArmsUp = up or arms ~= CFrame.identity
+end
+
+local function liveInCave(
+	crowd: Crowd,
+	hollow: Hollow,
+	person: Person,
+	walker: CaveWalk.Walker,
+	activity: Activity,
+	index: number,
+	now: number,
+	dt: number
+)
+	local graph = hollow.Graph
+	if activity == "Dance" then
+		if walker.Act ~= "Party" then
+			local square = crowd.Squares[person.District]
+			CaveWalk.Party(walker, graph, if square then square.Id else nil, index, random :: any)
+		end
+	elseif activity == "Panic" then
+		if walker.Mode ~= "Go" and walker.Mode ~= "Leave" then
+			CaveWalk.Scare(walker, graph, random :: any)
+		end
+	elseif walker.Act == "Party" and activity == "Live" then
+		CaveWalk.Errand(walker, graph, random :: any)
+	end
+	local pace = STYLE.WalkUnits * (0.8 + 0.4 * Kit.Hash(person.Seed))
+	if activity == "Panic" then
+		pace *= STYLE.PanicSpeedup
+	end
+	CaveWalk.Step(walker, graph, activity, now, dt, pace, random :: any)
+end
+
+-- Builds the ladders that are new and takes down those that are gone; the others stay as they are.
+local function setLadders(hollow: Hollow, view: any)
+	local bodyPart = Body.Part(view.Host, hollow.District)
+	if bodyPart == nil then
+		return
+	end
+	local wanted: { [number]: boolean } = {}
+	for _, ladder in hollow.Graph.Ladders do
+		wanted[ladder.Key] = true
+		if hollow.Ladders[ladder.Key] == nil then
+			local origin = Body.DeckOffset(hollow.District, 1) * CFrame.new(ladder.X, ladder.Y, CAVES.LadderZ)
+			local handle = Kit.Build(CaveLadders.Sketch(ladder, view.Level), "Ladder", view.Scale, origin, bodyPart)
+			handle.Model.Parent = view.Folder
+			hollow.Ladders[ladder.Key] = handle
+		end
+	end
+	for key, handle in hollow.Ladders do
+		if not wanted[key] then
+			Kit.Destroy(handle)
+			hollow.Ladders[key] = nil
+		end
+	end
+end
+
+-- The rock is not what it was: everybody finds their feet again, and those near by come to look.
+local function dugAnew(crowd: Crowd, hollow: Hollow, before: string, view: any, now: number)
+	local walkers: { CaveWalk.Walker } = {}
+	for _, person in crowd.People do
+		if person.Walk and person.District == hollow.District then
+			CaveWalk.Adapt(person.Walk, hollow.Graph, random :: any)
+			table.insert(walkers, person.Walk)
+		end
+	end
+	local cells: { number } = {}
+	local opened = 0
+	for cell = 1, #before do
+		local new = string.byte(hollow.Dug, cell)
+		if string.byte(before, cell) ~= new then
+			table.insert(cells, cell)
+			opened += if new == 49 then 1 else -1
+		end
+	end
+	if view.Mine and #walkers > 0 and #cells > 0 and #cells <= CAVES.NewCaveCells then
+		CaveWalk.Notice(walkers, hollow.Graph, cells, opened > 0, now)
+	end
+end
+
+-- Follows what is dug and built in a town's caves. Without a change this only compares.
+local function keepHollows(crowd: Crowd, view: any, state: TownState, now: number)
+	for _, districtId in caveDistricts do
+		local hollow = crowd.Hollows[districtId]
+		local hidden = view.Hidden[districtId] == true
+		if not state.Unlocked[districtId] or (hollow == nil and hidden and view.People == 0) then
+			continue
+		end
+		local caves = state.Caves
+		local own = if caves then caves[districtId] else nil
+		local given = if own then own.Dug else nil
+		local rebuilt = false
+		if
+			hollow == nil or ((hollow.Dirty or hollow.Given ~= given) and now - hollow.Built >= CAVES.RebuildSeconds)
+		then
+			local shape = Cave.Shape(districtId) :: Cave.Shape
+			local dug = if hollow and hollow.Given == given
+				then hollow.Dug
+				elseif given and Cave.Valid(shape, given) then given
+				else starts[districtId]
+			local houses = 0
+			for _, building in state.Buildings do
+				if building.District == districtId then
+					local stands = building.Progress >= 1 and building.Health >= TownConfig.BrokenBelow
+					houses = (houses * 31 + building.Id * 1009 + building.Plot * 7 + (if stands then 3 else 0)) % 2 ^ 40
+				end
+			end
+			if hollow == nil then
+				hollow = {
+					District = districtId,
+					Given = given,
+					Dug = dug,
+					Houses = houses,
+					Graph = CavePaths.Build(shape, dug, state.Buildings, districtId),
+					Dirty = false,
+					Built = now,
+					Ladders = {},
+					Shown = false,
+					Picks = {},
+					PicksOut = 0,
+				}
+				crowd.Hollows[districtId] = hollow
+			else
+				hollow.Given, hollow.Dirty = given, false
+				if dug ~= hollow.Dug or houses ~= hollow.Houses then
+					local before = hollow.Dug
+					hollow.Dug, hollow.Houses, hollow.Built = dug, houses, now
+					hollow.Graph = CavePaths.Build(shape, dug, state.Buildings, districtId)
+					dugAnew(crowd, hollow, before, view, now)
+					rebuilt = true
+				end
+			end
+		end
+		if hidden == hollow.Shown then
+			hollow.Shown = not hidden
+			for _, ladder in hollow.Ladders do
+				Kit.Show(ladder, if hidden then nil else view.Folder)
+			end
+			rebuilt = true -- with what has changed in the meantime
+		end
+		if rebuilt and not hidden then
+			setLadders(hollow, view)
+		end
+	end
+end
+
+-- Every frame -----------------------------------------------------------------------------------------------------
 
 local function gathering(position: Vector3): boolean
 	local function near(places: { Vector3 }): boolean
@@ -647,6 +1059,32 @@ local function activityOf(crowd: Crowd, state: TownState, position: Vector3, res
 	return "Live"
 end
 
+local function liveOnStreet(
+	crowd: Crowd,
+	person: Person,
+	state: TownState,
+	activity: Activity,
+	index: number,
+	now: number,
+	dt: number
+)
+	if activity == "Dance" then
+		local square = crowd.Squares[person.District]
+		if square and not person.ToSquare then
+			headToSquare(person, square.Plot, index)
+		end
+	elseif activity == "Panic" and person.Mode ~= "Walk" and person.Mode ~= "Leave" then
+		person.Plot, person.Spot, person.ToSquare = nil, nil, false
+		walkTo(person, random:NextNumber() * Deck.Street(person.District).Length)
+	elseif person.ToSquare and activity == "Live" then
+		newErrand(person, state) -- the party is over
+	end
+	-- They stand still to wave; otherwise life goes on
+	if activity ~= "Wave" then
+		advance(person, state, activity, now, dt)
+	end
+end
+
 local function step(dt: number)
 	local now = os.clock()
 	local camera = workspace.CurrentCamera
@@ -665,6 +1103,8 @@ local function step(dt: number)
 				StillSince = now,
 				Elapsed = 0,
 				Counted = 0,
+				Squares = {},
+				Hollows = {},
 			}
 			crowds[townId] = crowd
 		end
@@ -678,11 +1118,16 @@ local function step(dt: number)
 			crowd.Counted = 0
 			continue
 		end
-		if view.People == 0 and #crowd.People == 0 then
-			continue
-		end
 		if view.Scale ~= crowd.Scale then
 			crowd.Scale = view.Scale
+			for _, hollow in crowd.Hollows do
+				for _, ladder in hollow.Ladders do
+					Kit.SetScale(ladder, view.Scale)
+				end
+				for _, tool in hollow.Picks do
+					Kit.SetScale(tool, view.Scale)
+				end
+			end
 			for _, person in crowd.People do
 				Kit.SetScale(person.Handle, view.Scale)
 				local sign = person.Handle.Root.Part:FindFirstChildOfClass("BillboardGui")
@@ -700,6 +1145,10 @@ local function step(dt: number)
 		end
 		local elapsed = math.min(crowd.Elapsed, 0.25)
 		crowd.Elapsed = 0
+		keepHollows(crowd, view, state, now)
+		if view.People == 0 and #crowd.People == 0 then
+			continue
+		end
 
 		if chest.AssemblyLinearVelocity.Magnitude > STYLE.StillSpeed then
 			crowd.StillSince = now
@@ -714,21 +1163,16 @@ local function step(dt: number)
 			recount(crowd, view, state, activity == "Dance")
 		end
 
+		for _, hollow in crowd.Hollows do
+			hollow.PicksOut = 0
+		end
 		for index, person in crowd.People do
-			if activity == "Dance" then
-				local plot = squareIn(state, person.District)
-				if plot and not person.ToSquare then
-					headToSquare(person, plot, index)
-				end
-			elseif activity == "Panic" and person.Mode ~= "Walk" and person.Mode ~= "Leave" then
-				person.Plot, person.Spot, person.ToSquare = nil, nil, false
-				walkTo(person, random:NextNumber() * Deck.Street(person.District).Length)
-			elseif person.ToSquare and activity == "Live" then
-				newErrand(person, state) -- the party is over
-			end
-			-- They stand still to wave; otherwise life goes on
-			if activity ~= "Wave" then
-				advance(person, state, activity, now, elapsed)
+			local walker = person.Walk
+			local hollow = if walker then crowd.Hollows[person.District] else nil
+			if walker and hollow then
+				liveInCave(crowd, hollow, person, walker, activity, index, now, elapsed)
+			else
+				liveOnStreet(crowd, person, state, activity, index, now, elapsed)
 			end
 			local model = person.Handle.Model
 			if view.Hidden[person.District] then
@@ -740,7 +1184,18 @@ local function step(dt: number)
 			elseif model.Parent == nil then
 				Kit.Show(person.Handle, view.Folder)
 			end
-			pose(crowd, person, view, activity, now, elapsed)
+			if walker and hollow then
+				poseInCave(crowd, hollow, person, walker, view, activity, now, elapsed)
+			else
+				pose(crowd, person, view, activity, now, elapsed)
+			end
+		end
+		for _, hollow in crowd.Hollows do
+			for i = hollow.PicksOut + 1, #hollow.Picks do
+				if hollow.Picks[i].Model.Parent then
+					Kit.Show(hollow.Picks[i], nil)
+				end
+			end
 		end
 	end
 end
@@ -759,6 +1214,14 @@ function PeopleController:Init(controllers: { [string]: any })
 			crowd.PanicUntil = now + STYLE.PanicSeconds * math.clamp(0.5 + (event.Amount or 0.5), 0.5, 1.5)
 		elseif event.Kind == "RequestDone" or event.Kind == "TierUp" or event.Kind == "DistrictUnlocked" then
 			crowd.WaveUntil = now + STYLE.WaveSeconds
+		end
+	end)
+	store.Changed:Connect(function(townId: number)
+		local crowd = crowds[townId]
+		if crowd then
+			for _, hollow in crowd.Hollows do
+				hollow.Dirty = true
+			end
 		end
 	end)
 	store.Removed:Connect(function(townId: number)
