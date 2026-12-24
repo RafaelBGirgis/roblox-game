@@ -7,14 +7,15 @@ local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
 
-export type Dot = { Position: Vector2, Size: number, Color: Color3, Transparency: number }
+export type Dot = { Position: Vector2, Size: number, Color: Color3, Transparency: number, Square: boolean? }
 export type Footprint = {
 	Low: Vector2, -- corners on screen, layout pixels
 	High: Vector2,
 	Plate: boolean, -- draw the size; only where the view is straight on
 	Good: boolean,
+	Calm: boolean?, -- nothing is wrong, it only takes a while
 	Text: string?,
-	DigOut: string?, -- the key that makes room, with its words
+	Help: { Icon: string, Text: string }?, -- a key that puts right what is wrong: digs, or lays a floor
 }
 export type Look = "Broken" | "Road" | "Rise" | "Focus"
 export type Marker = { Position: Vector2, Look: Look }
@@ -30,7 +31,7 @@ local BUBBLE_H = 26
 
 local CityMarks = {}
 
-function CityMarks.new(root: Frame, onDigOut: () -> ())
+function CityMarks.new(root: Frame, onHelp: () -> ())
 	local view = {}
 	local free: Layout.Rect? = nil
 	local input = "Touch"
@@ -39,6 +40,8 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 
 	-- Dots
 	local dots: { Frame } = {}
+	local rounds: { UICorner } = {}
+	local ROUND, SQUARE = UDim.new(0.5, 0), UDim.new(0.2, 0)
 	local dotsShown = 0
 	function view.SetDots(wanted: { Dot })
 		for index, dot in wanted do
@@ -50,9 +53,10 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 					ZIndex = 1,
 					Parent = drawings,
 				})
-				Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = frame })
+				rounds[index] = Kit.new("UICorner", { CornerRadius = ROUND, Parent = frame })
 				dots[index] = frame
 			end
+			rounds[index].CornerRadius = if dot.Square then SQUARE else ROUND
 			frame.Visible = true
 			frame.Position = UDim2.fromOffset(dot.Position.X, dot.Position.Y)
 			frame.Size = UDim2.fromOffset(dot.Size, dot.Size)
@@ -113,28 +117,29 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 		Size = UDim2.fromScale(1, 1),
 		Parent = bubble,
 	})
-	local digOut = Kit.Key({
-		Name = "DigOut",
+	local help = Kit.Key({
+		Name = "Help",
 		Icon = "Dig",
-		IconSize = 22,
+		IconSize = 24,
 		Text = "Dig it out",
 		TextSize = 16,
 		Color = Theme.Persimmon,
-	}, onDigOut)
-	digOut.Root.Visible = false
-	digOut.Root.ZIndex = 6
-	digOut.Root.Parent = drawings
+	}, onHelp)
+	help.Root.Visible = false
+	help.Root.ZIndex = 6
+	help.Root.Parent = drawings
 
 	function view.SetFootprint(info: Footprint?)
 		plate.Visible = info ~= nil and info.Plate
 		bubble.Visible = info ~= nil and info.Text ~= nil
-		digOut.Root.Visible = info ~= nil and info.DigOut ~= nil
+		help.Root.Visible = info ~= nil and info.Help ~= nil
 		local area = free
 		if info == nil or area == nil then
 			return
 		end
 		local size = info.High - info.Low
-		local color = if info.Good then Theme.Leaf else Theme.Berry
+		local color = if info.Good then Theme.Leaf elseif info.Calm then Theme.Sky else Theme.Berry
+		bubble.BackgroundColor3 = color
 		plate.Position = UDim2.fromOffset(info.Low.X, info.Low.Y)
 		plate.Size = UDim2.fromOffset(size.X, size.Y)
 		plate.BackgroundColor3 = color
@@ -145,8 +150,8 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 		-- Words and key under the thing, or over it when there is no room below; never off the screen
 		local text = info.Text
 		local width = math.min(area.W - 8, #text * 7 + 24)
-		local keyW = 138 + (if input == "Touch" then 0 else 14)
-		local tall = BUBBLE_H + (if info.DigOut then KEY_H + 6 else 0)
+		local keyW = if info.Help then 62 + #info.Help.Text * 9 else 0
+		local tall = BUBBLE_H + (if info.Help then KEY_H + 6 else 0)
 		local y = info.High.Y + 8
 		if y + tall > area.Y + area.H then
 			y = math.max(area.Y, info.Low.Y - 8 - tall)
@@ -158,11 +163,14 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 		bubbleText.Text = text
 		bubble.Position = UDim2.fromOffset(center(width), y)
 		bubble.Size = UDim2.fromOffset(width, BUBBLE_H)
-		if info.DigOut then
-			digOut.SetText(info.DigOut)
-			digOut.Root.AnchorPoint = Vector2.new(0.5, 0)
-			digOut.Root.Position = UDim2.fromOffset(center(keyW), y + BUBBLE_H + 6)
-			digOut.Root.Size = UDim2.fromOffset(keyW, KEY_H)
+		if info.Help then
+			help.SetText(info.Help.Text)
+			if help.Icon then
+				Icons.Draw(help.Icon, info.Help.Icon)
+			end
+			help.Root.AnchorPoint = Vector2.new(0.5, 0)
+			help.Root.Position = UDim2.fromOffset(center(keyW), y + BUBBLE_H + 6)
+			help.Root.Size = UDim2.fromOffset(keyW, KEY_H)
 		end
 	end
 
@@ -180,6 +188,48 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 				else UDim2.fromOffset(at.X + 6, at.Y + 6)
 			hand.Size = UDim2.fromOffset(if touch then size else size * 0.72, size)
 		end
+	end
+
+	-- One plain sentence with an arrow down to a place, or without one at the top of the view.
+	local hint = Kit.Panel({
+		Name = "Hint",
+		Radius = 14,
+		Edge = Theme.Honey,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Size = UDim2.fromOffset(250, 50),
+		Visible = false,
+		ZIndex = 6,
+		Parent = drawings,
+	})
+	local hintText = Kit.Label({
+		Name = "Text",
+		Heading = true,
+		TextSize = 15,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(10, 3),
+		Size = UDim2.new(1, -20, 1, -6),
+		Parent = hint,
+	})
+	local arrow = Kit.Arrow(drawings, 6)
+	function view.SetHint(text: string?, at: Vector2?, lift: number)
+		local area = free
+		hint.Visible = text ~= nil and area ~= nil
+		arrow.Visible = hint.Visible and at ~= nil
+		if text == nil or area == nil then
+			return
+		end
+		hintText.Text = text
+		local width = math.min(290, area.W - 62) -- clear of the keys at the left edge
+		local left, right = area.X + 56 + width / 2, area.X + area.W - width / 2 - 2
+		local middle, y = (left + right) / 2, area.Y + 38
+		if at then
+			middle = math.clamp(at.X, math.min(left, right), right)
+			y = math.max(area.Y + 38, at.Y - 98)
+			arrow.Position = UDim2.fromOffset(at.X, math.max(at.Y - 4, y + 50 + 42) + lift)
+		end
+		hint.Position = UDim2.fromOffset(middle, y)
+		hint.Size = UDim2.fromOffset(width, 50)
 	end
 
 	-- Something jumps out of the rock and floats up.
@@ -293,6 +343,7 @@ function CityMarks.new(root: Frame, onDigOut: () -> ())
 		view.SetFootprint(nil)
 		view.SetRing(nil, 0, Theme.OnColor)
 		view.SetHand(nil, false)
+		view.SetHint(nil, nil, 0)
 		view.SetDots({})
 		view.SetMarkers({})
 	end

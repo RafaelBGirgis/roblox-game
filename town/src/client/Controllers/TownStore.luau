@@ -28,6 +28,7 @@ local TownStore = {
 }
 
 local states: { [number]: KingdomState } = {}
+local saidMarks: any = nil -- KingdomState.Marks of this player as the server last said, without strokes on their way
 local controllers: { [string]: any } = {}
 
 -- The callers of the old towns read other fields than the new ones; `any` until all of them are gone
@@ -75,6 +76,13 @@ function TownStore.SetCells(grid: KingdomTypes.GridId, cells: string)
 	end
 end
 
+function TownStore.SetMarks(marks: any)
+	local state = states[Players.LocalPlayer.UserId]
+	if state then
+		state.Marks = marks
+	end
+end
+
 function TownStore:Init(loaded: { [string]: any })
 	controllers = loaded
 end
@@ -85,8 +93,11 @@ function TownStore:Start()
 		if type(state) ~= "table" or state.Land == nil then
 			return
 		end
-		if state.TownId == me and TownStore.Predict then
-			TownStore.Predict(state)
+		if state.TownId == me then
+			saidMarks = state.Marks
+			if TownStore.Predict then
+				TownStore.Predict(state)
+			end
 		end
 		states[state.TownId] = state
 		TownStore.Changed:Fire(state.TownId, state)
@@ -96,11 +107,20 @@ function TownStore:Start()
 		if state == nil then
 			return -- the whole of it is still on its way
 		end
-		KingdomPatch.Apply(state, patch)
-		if patch.Land and townId == me and TownStore.Predict then
-			TownStore.Predict(state, patch.Land)
-			for id in patch.Land do
-				patch.Land[id] = state.Land[id :: any]
+		if townId ~= me then
+			KingdomPatch.Apply(state, patch)
+		else
+			state.Marks = saidMarks
+			KingdomPatch.Apply(state, patch)
+			saidMarks = state.Marks
+			if TownStore.Predict then
+				TownStore.Predict(state, patch.Land or {})
+				for id in patch.Land or {} do
+					(patch.Land :: any)[id] = state.Land[id :: any]
+				end
+				if patch.Marks then
+					patch.Marks = state.Marks
+				end
 			end
 		end
 		TownStore.Changed:Fire(townId, state, patch)

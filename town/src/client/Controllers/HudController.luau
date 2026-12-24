@@ -2,6 +2,7 @@
 -- Turns the state of this player's kingdom and its events into what the HUD shows: people, goods, the request, one warning
 -- at most, big moments one at a time, the kingdom sheet, the town book and settings. Other parts of the game put their own
 -- key on it with HudController:AddButton.
+local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -27,6 +28,7 @@ local UiConfig = require(Shared.Config.UiConfig)
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local BookView = require(Ui.BookView)
 local CityFeed = require(Ui.CityFeed)
+local CityLand = require(Ui.CityLand)
 local CityHud = require(Ui.CityHud)
 local CityLayout = require(Ui.CityLayout)
 local CitySheet = require(Ui.CitySheet)
@@ -209,6 +211,12 @@ local function refresh()
 	warning = warn(CityWords.Warning(state), os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
+	view.SetWayIn(
+		if not CityLand.IsLearning(state)
+			then nil
+			elseif canvas.Input == "Touch" then "Your caves are in here. Tap Inside!"
+			else "Your caves are in here. Click Inside!"
+	)
 	updateBook(state)
 	if open == "Kingdom" then
 		sheet.Set(CityFeed.Sheet(state))
@@ -609,9 +617,9 @@ function HudController:Init(loaded: { [string]: any })
 			show(nil)
 			controllers.CityController.GoInside()
 		end,
-		Build = function()
+		Outside = function()
 			show(nil)
-			controllers.CityController.Toggle()
+			controllers.CityController.GoOutside()
 		end,
 		Book = function()
 			toggle("Book")
@@ -742,12 +750,27 @@ function HudController:Start()
 			builder.GoInside()
 		elseif key == Enum.KeyCode.M or (key == Enum.KeyCode.DPadUp and open == nil) then
 			toggle("Book")
-		elseif key == Enum.KeyCode.O or (key == Enum.KeyCode.DPadLeft and open == nil) then
+		elseif key == Enum.KeyCode.DPadLeft and open == nil then
 			toggle("Settings")
 		elseif (key == Enum.KeyCode.V or (key == Enum.KeyCode.DPadDown and open == nil)) and hasBattle() then
 			fight()
 		end
 	end)
+	-- Roblox's camera zooms with O: the settings take it first
+	ContextActionService:BindActionAtPriority(
+		"KingdomSettings",
+		function(_: string, inputState: Enum.UserInputState): Enum.ContextActionResult
+			if fighting or builder.IsOpen() or mine() == nil or UserInputService:GetFocusedTextBox() ~= nil then
+				return Enum.ContextActionResult.Pass
+			elseif inputState == Enum.UserInputState.Begin then
+				toggle("Settings")
+			end
+			return Enum.ContextActionResult.Sink
+		end,
+		false,
+		Enum.ContextActionPriority.High.Value,
+		Enum.KeyCode.O
+	)
 	refresh()
 	-- While the people wait for something to be built or dug, the key that leads there breathes.
 	while true do
@@ -756,7 +779,9 @@ function HudController:Start()
 		if state and not builder.IsOpen() and not fighting and open == nil then
 			refresh() -- warnings come and go with time as well
 			local goal = goalOf(state)
-			if goal and (goal.Kind or goal.Tool) then
+			if CityLand.IsLearning(state) then
+				view.PulseWayIn()
+			elseif goal and (goal.Kind or goal.Tool) then
 				if goal.Grid == "Chest" then
 					view.PulseInside()
 				else

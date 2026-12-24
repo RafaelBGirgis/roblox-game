@@ -21,7 +21,7 @@ local function config(name)
 	return Loader.Require(`src/shared/Config/{name}.luau`)
 end
 local Words, Feed, Layout, CityMath = ui("CityWords"), ui("CityFeed"), ui("CityLayout"), ui("CityMath")
-local Strokes, Warn = ui("CityStrokes"), ui("CityWarn")
+local Strokes, Warn, Land = ui("CityStrokes"), ui("CityWarn"), ui("CityLand")
 local Kit = ui("Kit")
 local Grid = Loader.Require("src/shared/Grid.luau")
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
@@ -120,7 +120,8 @@ do
 			end
 			if goal and goal.Tool and goal.Grid then
 				local cave = Words.IsCave(goal.Grid)
-				check(cave == (goal.Tool == "Dig" or goal.Tool == "Fill"), `{id}: {goal.Tool} in {goal.Grid}`)
+				local digs = table.find({ "Dig", "Unmark", "Fill", "Floor" }, goal.Tool) ~= nil
+				check(cave == digs, `{id}: {goal.Tool} in {goal.Grid}`)
 			end
 			check(#request.Text <= 74, `{id} is short enough: {#request.Text}`)
 		end
@@ -141,6 +142,7 @@ do
 	end
 	same(table.concat(shown, " "), "Coins Water Wood Mushrooms", "goods of a newborn town")
 	same(table.concat(Words.Tools(new, "LeftShoulder"), " "), "Road Clear", "its tools outside")
+	same(table.concat(Words.Tools(new, "Chest"), " "), "Dig Unmark Fill Floor Clear", "and inside")
 	same(Words.ShowsCastle(new), false, "no castle yet")
 	local groups = 0
 	for _ in Words.OpenGroups(new) do
@@ -197,31 +199,46 @@ do
 	strokes.Meet(state)
 	local rock = CityMath.Edge(state, id)
 	check(#rock > 3, "there is rock at the edge")
-	-- From far away into the cave: what was passed first is dug once there is a way to it
+	-- A wide stroke from far away: rock is only marked, also where it touches nothing yet
 	local column, row = Grid.At(id, rock[1])
 	local path = CityMath.Line(id, Vector2.new(0.5, row - 0.5), Vector2.new(column - 0.5, row - 0.5))
+	path = CityMath.Brush(id, path, 2)
 	strokes.Begin(id, "Dig")
 	local count = strokes.Paint(path, state)
-	check(count >= 1, `a stroke digs: {count}`)
-	state.Land[id] = { Cells = strokes.Cells(id), Found = state.Land[id].Found }
+	check(count >= 8, `a stroke marks: {count}`)
+	same(strokes.Paint(path, state), 0, "what is marked is not marked again")
+	same(strokes.Cells(id), server, "nothing is dug yet")
+	same(#strokes.Marks()[id], count, "all of it waits")
 	clock += 1
-	strokes.End()
+	local stroke = strokes.End()
 	strokes.Step()
 	same(#sent, 1, "one batch for a stroke")
 	same(#sent[1].Cells, count, "with all of it")
-	same(strokes.Unpaid("Dig"), count, "not counted by the server yet")
-	-- The server's old picture arrives late: the stroke stays on screen
+	-- The server's old picture arrives late: the marks stay on screen
 	local late = { Land = { [id] = { Cells = server, Found = server } } }
 	strokes.Meet(late)
-	same(late.Land[id].Cells, strokes.Cells(id), "an older state does not undo it")
-	-- Then it agrees
-	strokes.Meet({ Land = { [id] = { Cells = strokes.Cells(id), Found = server } } })
+	same(#late.Marks[id], count, "an older state does not undo it")
+	-- Then it agrees, and the first is dug
+	local waits = table.clone(stroke.Cells)
+	local first = table.remove(waits, 1)
+	local now = Grid.Set(server, first, "1")
+	local said = { Land = { [id] = { Cells = now, Found = now } }, Marks = { [id] = waits } }
+	strokes.Meet(said)
 	same(strokes.Unpaid("Dig"), 0, "agreed")
 	same(strokes.OldestSent(), nil, "nothing on its way")
-	-- Back
-	check(strokes.CanUndo(id), "it can be undone")
-	same(strokes.Undo(id, state), count, "undo fills it again")
-	same(strokes.Cells(id), server, "as it was before")
+	same(#strokes.Marks()[id], count - 1, "one less to dig")
+	state.Land[id], state.Marks = said.Land[id], said.Marks
+	-- Back: marks go, and what is dug is filled again
+	check(strokes.CanUndo(id) and not strokes.CanRedo(id), "it can be undone")
+	same(strokes.Undo(id, state), count, "undo takes all of it back")
+	same(strokes.Cells(id), server, "the rock is as it was")
+	same(strokes.Marks(), nil, "and nothing waits")
+	check(strokes.CanRedo(id), "it can be done again")
+	same(strokes.Redo(id, state), count, "redo marks it again")
+	check(strokes.CanUndo(id) and not strokes.CanRedo(id), "and that can be undone")
+	strokes.Undo(id, state)
+	strokes.Carve(id, { rock[1] }, "Dig", state)
+	check(not strokes.CanRedo(id), "a new stroke ends what could be done again")
 	-- Refused
 	strokes = fresh()
 	state = States.New()
@@ -230,13 +247,45 @@ do
 	clock += 1
 	strokes.Step()
 	strokes.Refused()
-	same(strokes.Cells(id), server, "a refused stroke goes back")
+	same(strokes.Marks(), nil, "refused marks go away")
+	-- Unmark, and back
+	strokes.Carve(id, { rock[1], rock[2], rock[3] }, "Dig", state)
+	same(strokes.Carve(id, { rock[2] }, "Unmark", state), 1, "one stays rock")
+	same(table.concat(strokes.Marks()[id], " "), `{rock[1]} {rock[3]}`, "the others keep their order")
+	same(strokes.Undo(id, state), 1, "undone")
+	same(#strokes.Marks()[id], 3, "three wait again")
+	-- Never too much at once
+	local all = {}
+	for cell = 1, Grid.Count(id) do
+		table.insert(all, cell)
+	end
+	local many, why = strokes.Carve(id, all, "Dig", state)
+	same(many, UiConfig.MostMarks - 3, "marks end at the most there may be")
+	check(why ~= nil and string.find(why, "600") ~= nil, `and it says so: {why}`)
+	-- Fill, floor and clear, and their way back
+	strokes = fresh()
+	state = States.New()
+	local open = {}
+	for cell = 1, Grid.Count(id) do
+		if Land.IsDug(server, cell) and Land.CanPaint(state, id, cell, "Floor") then
+			table.insert(open, cell)
+		end
+	end
+	check(#open > 20, `floors can be laid beside the heart: {#open}`)
+	strokes.Meet(state)
+	same(strokes.Carve(id, { open[1], open[2] }, "Floor", state), 2, "a floor")
+	same(string.sub(strokes.Cells(id), open[1], open[1]), "2", "is there at once")
+	same(strokes.Carve(id, { open[1] }, "Fill", state), 1, "it can be filled")
+	strokes.Undo(id, state)
+	same(#strokes.Marks()[id], 1, "undoing a fill asks for digging")
+	same(strokes.Undo(id, state), 1, "undoing the floor takes away what is left of it")
+	same(string.sub(strokes.Cells(id), open[2], open[2]), "1", "and leaves the cave")
 	-- Limits: a very long day of digging stays inside the remote's limit
 	local remote = config("RemoteConfig").Paint
 	strokes = fresh()
 	strokes.Meet(state)
 	for index = 1, 40 do
-		strokes.Carve(id, { rock[index % 2 + 1] }, if index % 4 < 2 then "Dig" else "Fill", state)
+		strokes.Carve(id, { rock[index % 2 + 1] }, if index % 4 < 2 then "Dig" else "Unmark", state)
 		clock += 0.01
 		strokes.Step()
 	end
@@ -268,6 +317,72 @@ do
 		whole = whole and math.abs(a - c) + math.abs(b - d) == 1
 	end
 	check(whole, "slanting roads have no gaps")
+	-- Brush and box
+	local at = Grid.Cell("Chest", 10, 10)
+	same(#CityMath.Brush("Chest", { at }, 3), 9, "a wide brush")
+	same(#CityMath.Brush("Chest", { at, at + 1 }, 3), 12, "every cell once")
+	same(#CityMath.Brush("Chest", { 1 }, 3), 4, "cut off at the corner")
+	local box = CityMath.BoxOf("Chest", Vector2.new(4.5, 9.2), Vector2.new(1.1, 5.9))
+	local cells = CityMath.Fill("Chest", box, Vector2.new(4.5, 9.2))
+	same(#cells, 20, "a rectangle from corner to corner")
+	same(cells[1], Grid.Cell("Chest", 5, 10), "begins where the finger did")
+	same(CityMath.BoxOf("Chest", Vector2.new(-9, -9), Vector2.new(-1, 50)), nil, "beside the rock there is none")
+	local edge = CityMath.EdgeWay(Vector2.new(5, 100), { X = 0, Y = 0, W = 200, H = 200 }, 30)
+	check(edge.X < -0.5 and edge.Y == 0, "at the left edge the view goes left")
+	-- How a drag and the land belong together
+	for _, id in Grid.Ids do
+		local way = Vector2.new(0.3, -0.7)
+		local back = CityMath.Slide(id, CityMath.Unslide(id, way, 20, 50), 20, 50)
+		check((back - way).Magnitude < 1e-4, `{id}: there and back`)
+	end
+end
+
+-- Floors: a house in the middle of a high hall -----------------------------------------------------------------------------
+
+do
+	local state = States.New()
+	local id = "Chest"
+	local cells = state.Land[id].Cells
+	for row = 2, 16 do
+		for column = 4, 14 do
+			cells = Grid.Set(cells, Grid.Cell(id, column, row), "1")
+		end
+	end
+	state.Land[id] = { Cells = cells, Found = cells }
+	local ground = CityMath.Snap(state, id, "House", Grid.Cell(id, 9, 3), 0, false)
+	check(ground.Fits, "on the ground it just fits")
+	local spot = CityMath.Snap(state, id, "House", Grid.Cell(id, 9, 11), 0, false)
+	check(not spot.Fits and spot.Floor ~= nil and spot.Dig == nil, `high up it asks for a floor: {spot.Reason}`)
+	if spot.Floor then
+		same(#spot.Floor, CityConfig.House.Fit.W, "as wide as the house")
+		same(({ Grid.At(id, spot.Plot) })[2], 11, "right there")
+		for _, cell in spot.Floor do
+			cells = Grid.Set(cells, cell, "2")
+		end
+		local after = CityMath.With(state, id, cells)
+		check(Land.Fits(after, id, "House", spot.Plot, 0), "then it fits")
+		table.insert(after.Buildings, {
+			Id = 5,
+			Kind = "House",
+			Grid = id,
+			Plot = spot.Plot,
+			Turn = 0,
+			Level = 1,
+			Health = 1,
+			Progress = 1,
+			Work = 1,
+		})
+		local ok, why = Land.CanPaint(after, id, spot.Floor[1], "Clear")
+		check(not ok and why ~= nil, "its floor stays while it stands")
+	end
+	same(Land.Dug(States.New()), 0, "a newborn golem has dug nothing")
+	check(Land.IsLearning(States.New()) and not Land.IsLearning(state), "after a hall the hints are over")
+	state.Marks, state.DigRate = { [id] = { 1, 2, 3 }, LeftArm = { 4 } }, 0.5
+	same(Words.Digging(state), "4 squares left, about 8 s", "how long it takes")
+	state.DigRate = 0
+	check(string.find(Words.Digging(state), "nobody") ~= nil, "nobody to dig")
+	state.Marks = nil
+	same(Words.Digging(state), nil, "nothing to dig")
 end
 
 -- Where a thing goes -------------------------------------------------------------------------------------------------------
@@ -281,7 +396,7 @@ do
 					if Words.PlaceReason(kind, id) == nil then
 						for cell = 1, Grid.Count(id), 7 do
 							local spot = CityMath.Snap(state, id, kind, cell, 0, false)
-							local fits = Grid.Fits(state, id, kind, spot.Plot, spot.Turn)
+							local fits = Land.Fits(state, id, kind, spot.Plot, spot.Turn)
 							if spot.Fits ~= fits or (not fits and spot.Reason == nil) then
 								check(false, `{age}: {kind} at {id} {cell}: {spot.Reason}`)
 							end
@@ -291,7 +406,9 @@ do
 									cells = Grid.Set(cells, dig, "1")
 								end
 								local after = CityMath.With(state, id, cells)
-								check((Grid.Fits(after, id, kind, spot.Plot, 0)), `{kind} fits once {id} {cell} is dug`)
+								local fine = Land.Fits(after, id, kind, spot.Plot, 0)
+									or Land.FloorFor(after, id, kind, spot.Plot) ~= nil
+								check(fine, `{kind} fits once {id} {cell} is dug`)
 							end
 						end
 					end
@@ -310,7 +427,7 @@ do
 			local place = Grid.Place(id, cell)
 			local from: any
 			if info.Kind == "Cave" then
-				place = Vector3.new(place.X, place.Y + 0.046, CityMath.Front(id))
+				place = Vector3.new(place.X, place.Y + 0.023, CityMath.Front(id))
 				from = place + Vector3.new(0.3, 0.4, if info.Faces == "Back" then 6 else -6)
 			else
 				from = place + Vector3.new(0.3, 5, if id == "Back" then 5 else -4)
@@ -334,7 +451,7 @@ do
 				then step:Dot(right) * way.X
 				elseif info.Kind == "Cave" then -step.Y * way.Y
 				else -step:Dot(away) * way.Y
-			check(seen > 0.05, `{id}: a step {way} goes that way ({seen})`)
+			check(seen > 0.02, `{id}: a step {way} goes that way ({seen})`)
 		end
 	end
 end
@@ -394,7 +511,7 @@ for _, size in SIZES do
 				Settings = hud.Settings,
 				Request = hud.Request,
 				Warning = hud.Warning,
-				Build = hud.Build,
+				Outside = hud.Build,
 				Inside = hud.Inside,
 				Jump = hud.Jump,
 				Stick = hud.Stick,
@@ -402,6 +519,9 @@ for _, size in SIZES do
 			if castle then
 				boxes.Castle = hud.Castle
 			end
+			same(hud.Inside.Y, hud.Build.Y, `{where}: the two ways stand side by side`)
+			check(not Layout.Overlap(hud.Hint, hud.Inside), `{where}: the hint covers the key it shows`)
+			inside(where, "Hint", hud.Hint, w, h)
 			for index, slot in hud.Slots do
 				boxes[`Slot{index}`] = slot
 			end
@@ -415,7 +535,7 @@ for _, size in SIZES do
 				check(box.W >= TAP and box.H >= TAP, `{where}: {name} is too small to tap: {box.W}x{box.H}`)
 			end
 			for _, name in
-				{ "People", "Goods", "Request", "Warning", "Build", "Inside", "Slot1", "Slot2", "Slot3", "Slot4" }
+				{ "People", "Goods", "Request", "Warning", "Outside", "Inside", "Slot1", "Slot2", "Slot3", "Slot4" }
 			do
 				if w >= 540 then
 					check(not Layout.Overlap(boxes[name], hud.Middle), `{where}: {name} covers the golem`)
@@ -498,7 +618,7 @@ for _, size in SIZES do
 	local view = BuildView.new(root, nothing)
 	local layout = Layout.Build(w, h)
 	view.Apply(layout, "Touch")
-	view.SetTools(Words.Tools(kingdom, "Crown"), "Place", true)
+	view.SetTools(Words.Tools(kingdom, "Crown"), "Place", true, true)
 	view.SetPlaces(Feed.Places(kingdom, nil), "Crown")
 	view.SetGoods(Words.Bar(kingdom, layout.GoodsShown))
 	for _, info in Words.Groups do
@@ -515,9 +635,19 @@ for _, size in SIZES do
 		Good = false,
 		CanTurn = true,
 		CanPlace = false,
+		Place = "Put a floor here",
 		Keys = false,
 	})
 	sweep(`{w}x{h} hold`, root, w, h)
+	view.SetMode("Paint")
+	view.SetTools(Words.Tools(kingdom, "Chest"), "Dig", true, true)
+	view.SetDigging("34 squares left, about 40 s")
+	kingdom.Marks, kingdom.DigRate = { Chest = { 1, 2, 3 } }, 1
+	for _, tool in Words.Tools(kingdom, "Chest") do
+		view.SetPaint(Feed.Paint(kingdom, tool, 0, nil, true, 2))
+		sweep(`{w}x{h} tool {tool}`, root, w, h)
+	end
+	kingdom.Marks = nil
 	for _, town in { village, kingdom } do
 		for _, building in town.Buildings do
 			building.Health = 0.5

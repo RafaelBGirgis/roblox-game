@@ -39,11 +39,33 @@ local CityUiConfig = {
 	GlanceUp = 5,
 
 	DeckFieldOfView = 30, -- degrees
+	ViewShare = 0.8, -- of a grid is in view at zoom 1; all of it when zoomed out as far as it goes
+	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
+	-- middle, and all are seen aslant.
+	CavePixels = 27,
+	DeckPixels = 36,
+	PanSpeed = 620, -- layout pixels a second, for held keys and at the edge of the picture
+	EdgePixels = 30, -- so near the edge a finger that paints moves the view along
+	EdgeSeconds = 0.22, -- after resting there this long
+	FirstGrid = "LeftShoulder" :: GridConfig.GridId, -- what "Outside" opens first
 
 	-- Strokes
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
 	BatchCells = 40, -- in one Paint remote
-	UndoStrokes = 30,
+	UndoStrokes = 20,
+	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
+	MostMarks = 600, -- cells waiting to be dug at once
+	MarkDots = 260, -- of them drawn at once
+
+	-- The first minutes
+	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained
+	ArriveSeconds = 1.6, -- the new golem is seen from outside this long before the camera goes in
+	ArriveWithin = 40, -- after joining; later the player has found something else to do
+	HintRestSeconds = 5, -- without a stroke before the hint shows again
+
+	-- The key on the golem's chest
+	ChestPixels = 58,
+	ChestFacing = 0.35, -- how far the camera must stand before the chest once the player knows the way
 	PaintCalls = 14, -- where RemoteConfig says nothing else
 	PaintWindow = 2,
 

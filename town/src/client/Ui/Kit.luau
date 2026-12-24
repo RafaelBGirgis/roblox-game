@@ -300,6 +300,35 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 	}
 end
 
+-- A fat arrow that points down; its tip is where it is put. The caller moves it up and down.
+function Kit.Arrow(parent: Instance, zIndex: number): Frame
+	local arrow = Kit.Box({
+		Name = "Arrow",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Size = UDim2.fromOffset(40, 38),
+		ZIndex = zIndex,
+		Visible = false,
+		Parent = parent,
+	})
+	for layer, color in { Theme.OnColor, Theme.Persimmon } do
+		local grow = if layer == 1 then 4 else 0
+		for _, shape in { { 20, 13, 13, 24, 0 }, { 11, 23, 25, 12, 45 }, { 29, 23, 25, 12, -45 } } do
+			local bar = Kit.new("Frame", {
+				Name = "Bar",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				BackgroundColor3 = color,
+				Position = UDim2.fromOffset(shape[1], shape[2]),
+				Size = UDim2.fromOffset(shape[3] + grow, shape[4] + grow),
+				Rotation = shape[5],
+				ZIndex = layer,
+				Parent = arrow,
+			})
+			Kit.Corner(bar, 4)
+		end
+	end
+	return arrow
+end
+
 -- A quick swell, for numbers and cards that just changed.
 function Kit.Bump(target: GuiObject, amount: number?)
 	local scale = target:FindFirstChild("Bump") :: UIScale?

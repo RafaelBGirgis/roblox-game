@@ -1,6 +1,10 @@
 --!strict
 -- The picture of building mode: the little golem with its ten districts, goods, tools, and one panel that holds the
 -- cards, the thing in hand, a stroke, a building or the map of the golem. CityController decides what it shows.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityUiConfig)
+
 local CityLayout = require(script.Parent.CityLayout)
 local CityWords = require(script.Parent.CityWords)
 local Icons = require(script.Parent.Icons)
@@ -9,7 +13,8 @@ local Layout = require(script.Parent.Layout)
 local Pieces = require(script.Parent.Pieces)
 local Theme = require(script.Parent.Theme)
 
-export type Tool = "Place" | "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear"
+export type Tool = "Place" | "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
+export type Brush = number | "Box" -- so many cells across, or a rectangle drawn from corner to corner
 export type Mode = "Cards" | "Hold" | "Paint" | "Building" | "Map"
 
 export type Card = {
@@ -32,6 +37,7 @@ export type Hold = {
 	Good: boolean,
 	CanTurn: boolean,
 	CanPlace: boolean,
+	Place: string, -- the words on the key: "Build here", or what has to come first
 	Keys: boolean, -- show the keys' letters
 }
 
@@ -43,6 +49,8 @@ export type Paint = {
 	Cost: { CityWords.CostPart },
 	Problem: string?,
 	Tip: string,
+	Brush: Brush,
+	Digging: string?, -- "34 squares left, about 40 s"
 }
 
 export type Inspect = {
@@ -78,6 +86,10 @@ export type Actions = {
 	Go: (grid: string) -> (),
 	Tool: (tool: Tool) -> (),
 	Undo: () -> (),
+	Redo: () -> (),
+	Whole: () -> (), -- see all of it, or go near again
+	Brush: (brush: Brush) -> (),
+	StopDigging: () -> (),
 	Group: (group: string) -> (),
 	Pick: (kind: string) -> (),
 	Turn: () -> (),
@@ -91,16 +103,6 @@ export type Actions = {
 }
 
 local STONE = Color3.fromRGB(176, 170, 158)
-local LETTERS: { [string]: string } = {
-	Place = "1",
-	Dig = "2",
-	Fill = "3",
-	Road = "2",
-	Water = "3",
-	Wall = "4",
-	Clear = "5",
-	Undo = "Z",
-}
 local PICTURE = 50
 
 local CityBuildView = {}
@@ -222,20 +224,16 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		local info = CityWords.ToolInfo[id]
 		local key = Kit.Key({
 			Name = id,
-			Icon = if id == "Place" then "Hammer" elseif id == "Undo" then "Undo" else info.Icon,
+			Icon = if id == "Place" then "Hammer" else info.Icon,
 			IconSize = 21,
-			Text = if id == "Place" then "Build" elseif id == "Undo" then "Undo" else info.Name,
+			Text = if id == "Place" then "Build" else info.Name,
 			TextSize = 13,
 			Stack = true,
 			Radius = 12,
-			Color = if id == "Undo" then Theme.Stone else Theme.Sky,
+			Color = Theme.Sky,
 			Parent = toolsBox,
 		}, function()
-			if id == "Undo" then
-				actions.Undo()
-			else
-				actions.Tool(id :: Tool)
-			end
+			actions.Tool(id :: Tool)
 		end)
 		toolHints[id] = Kit.Label({
 			Name = "KeyHint",
@@ -265,15 +263,67 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			key.Root.Visible = index ~= nil
 			if index then
 				Layout.Place(key.Root, spots[index])
-				toolHints[id].Text = if input == "Keys" then LETTERS[id] or "" else ""
+				toolHints[id].Text = if input == "Keys" then tostring(index) else ""
 			end
 		end
 	end
 
-	function view.SetTools(tools: { string }, current: string, canUndo: boolean)
+	-- Undo, redo and the looking glass lie on the view itself: they are of use with everything in hand
+	local corner: { Kit.Key } = {}
+	for index, info in
+		{
+			{ Name = "Undo", Press = actions.Undo },
+			{ Name = "Redo", Press = actions.Redo },
+			{ Name = "Whole", Press = actions.Whole },
+		}
+	do
+		corner[index] = Kit.Key({
+			Name = info.Name,
+			Icon = info.Name,
+			IconSize = 24,
+			Radius = 12,
+			Color = if info.Name == "Whole" then Theme.Sky else Theme.Stone,
+			Parent = root,
+		}, info.Press)
+		corner[index].Root.ZIndex = 3
+	end
+	local function setBack(key: Kit.Key, can: boolean)
+		key.SetColor(if can then Theme.Leaf else Theme.Stone)
+		key.SetEnabled(can)
+		-- The hole in the arrow shows what is behind it
+		local hole = key.Icon and key.Icon:GetChildren()[2]
+		if hole and hole:IsA("Frame") then
+			hole.BackgroundColor3 = key.Face.BackgroundColor3
+		end
+	end
+
+	-- How much is left to dig, whatever else is in hand
+	local diggingLine = Kit.Panel({ Name = "Digging", Radius = 13, Visible = false, ZIndex = 2, Parent = root })
+	Kit.Icon("Dig", { Position = UDim2.fromOffset(6, 4), Size = UDim2.fromOffset(20, 20), Parent = diggingLine })
+	local diggingText = Kit.Label({
+		Name = "Text",
+		TextSize = 13,
+		Position = UDim2.fromOffset(31, 0),
+		Size = UDim2.new(1, -36, 1, 0),
+		Parent = diggingLine,
+	})
+	function view.SetDigging(text: string?)
+		diggingLine.Visible = text ~= nil
+		diggingText.Text = text or ""
+		local current = layout
+		if text and current then
+			local where = table.clone(current.Digging)
+			local width = math.min(where.W, Pieces.Width(text, 13) + 44)
+			where.X += (where.W - width) / 2
+			where.W = width
+			diggingText.TextSize = if Pieces.Width(text, 13) + 40 > width then 11 else 13
+			Layout.Place(diggingLine, where)
+		end
+	end
+
+	function view.SetTools(tools: { string }, current: string, canUndo: boolean, canRedo: boolean)
 		local list = { "Place" }
 		table.move(tools, 1, #tools, 2, list)
-		table.insert(list, "Undo")
 		local sign = table.concat(list, " ")
 		if sign ~= shownTools then
 			shownTools, toolList = sign, list
@@ -283,19 +333,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			arrangeTools()
 		end
 		for id, key in toolKeys do
-			if id == "Undo" then
-				key.SetColor(if canUndo then Theme.Leaf else Theme.Stone)
-				key.SetEnabled(canUndo)
-				-- The hole in the arrow shows what is behind it
-				local hole = key.Icon and key.Icon:GetChildren()[2]
-				if hole and hole:IsA("Frame") then
-					hole.BackgroundColor3 = key.Face.BackgroundColor3
-				end
-			else
-				key.SetColor(if id == current then Theme.Persimmon else Theme.Sky)
-				key.SetFocus(id == current)
-			end
+			key.SetColor(if id == current then Theme.Persimmon else Theme.Sky)
+			key.SetFocus(id == current)
 		end
+		setBack(corner[1], canUndo)
+		setBack(corner[2], canRedo)
 	end
 
 	-- The panel ------------------------------------------------------------------------------------
@@ -722,6 +764,10 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if turn.Label then
 			turn.SetText(if info.Keys then "Turn (R)" else "Turn")
 		end
+		place.SetText(info.Place)
+		if place.Label then
+			place.Label.TextSize = if #info.Place > 11 then 14 else 16
+		end
 		place.SetEnabled(info.CanPlace)
 		local keys = if info.CanTurn then { turn, place, back } else { place, back }
 		local shares = if info.CanTurn then { 0.32, 0.43, 0.25 } else { 0.7, 0.3 }
@@ -770,19 +816,65 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local paintNow = Kit.new("Frame", {
 		Name = "Now",
 		BackgroundColor3 = Theme.PaperDeep,
-		Position = UDim2.fromOffset(10, 64),
-		Size = UDim2.new(1, -20, 0, 50),
 		Parent = pages.Paint,
 	})
 	Kit.Corner(paintNow, 12)
+	local stop = Kit.Key({
+		Name = "Stop",
+		Text = "Stop digging",
+		TextSize = 14,
+		Color = Theme.Berry,
+		Parent = pages.Paint,
+	}, actions.StopDigging)
+	stop.Root.Visible = false
+	local brushes: { { Brush: Brush, Key: Kit.Key } } = {}
+	local function brushKey(brush: Brush)
+		local wide = brush == "Box"
+		local key = Kit.Key({
+			Name = `Brush{brush}`,
+			Icon = if wide then "Box" else nil,
+			IconSize = 22,
+			Text = if wide then "Box" else nil,
+			TextSize = 15,
+			Radius = 11,
+			Color = Theme.Stone,
+			Parent = pages.Paint,
+		}, function()
+			actions.Brush(brush)
+		end)
+		if not wide then
+			-- So many little squares, as large as the brush
+			local across = brush :: number
+			for index = 0, across * across - 1 do
+				local square = Kit.new("Frame", {
+					Name = "Square",
+					BackgroundColor3 = Theme.OnColor,
+					Position = UDim2.new(
+						0.5,
+						math.floor((index % across - across / 2) * 9),
+						0.5,
+						math.floor((index // across - across / 2) * 9)
+					),
+					Size = UDim2.fromOffset(8, 8),
+					Parent = key.Face,
+				})
+				Kit.Corner(square, 2)
+			end
+		end
+		table.insert(brushes, { Brush = brush, Key = key })
+	end
+	for _, size in CityUiConfig.Brushes do
+		brushKey(size)
+	end
+	brushKey("Box")
 	local paintTip = Kit.Label({
 		Name = "Tip",
 		TextSize = 12.5,
 		TextWrapped = true,
 		TextColor3 = Theme.InkSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(14, 120),
-		Size = UDim2.new(1, -28, 1, -126),
+		Position = UDim2.fromOffset(14, 118),
+		Size = UDim2.new(1, -28, 1, -174),
 		Parent = pages.Paint,
 	})
 	local paintSign = ""
@@ -792,7 +884,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		paintTitle.Text = info.Title
 		paintText.Text = info.Text
 		paintTip.Text = info.Tip
-		local sign = `{info.Now} {info.Problem}`
+		for _, entry in brushes do
+			entry.Key.SetColor(if entry.Brush == info.Brush then Theme.Persimmon else Theme.Stone)
+			entry.Key.SetFocus(entry.Brush == info.Brush)
+		end
+		local waits = info.Digging ~= nil and info.Now == nil and info.Problem == nil
+		stop.Root.Visible = info.Digging ~= nil
+		local sign = `{info.Now} {info.Problem} {info.Digging} {info.Tool}`
 		for _, part in info.Cost do
 			sign ..= `{part.Good}{math.ceil(part.Amount)}/{math.floor(part.Have)}`
 		end
@@ -801,12 +899,57 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			return
 		end
 		paintSign = sign
+		-- Low panels keep only what changes; the brushes stand in a row at the bottom
+		local high = math.min(240, current.Panel.H)
+		local low = high < 172
+		paintText.Visible = not low
+		paintTip.Visible = high >= 210
+		paintIcon.Visible = not low
+		paintTitle.Position = UDim2.fromOffset(if low then 12 else 64, if low then 5 else 8)
+		local top = if low then 28 else 64
+		local stopW = if info.Digging then 112 else 0
+		paintNow.Position = UDim2.fromOffset(10, top)
+		paintNow.Size = UDim2.new(1, -20 - (if stopW > 0 then stopW + 6 else 0), 0, 50)
+		stop.Root.Position = UDim2.new(1, -10 - stopW, 0, top)
+		stop.Root.Size = UDim2.fromOffset(112, 50)
+		local room = current.Panel.W - 20 - (#brushes - 1) * 6
+		local each = math.min(76, room / (#brushes + 0.5))
+		local x = 10
+		for index, entry in brushes do
+			local width = if index == #brushes then each * 1.5 else each
+			entry.Key.Root.Position = UDim2.new(0, math.floor(x), 1, -52)
+			entry.Key.Root.Size = UDim2.fromOffset(math.floor(width), 46)
+			x += width + 6
+		end
 		paintNow:ClearAllChildren()
 		Kit.Corner(paintNow, 12)
+		if waits then
+			Kit.Label({
+				Name = "Count",
+				Heading = true,
+				Text = "Digging",
+				TextSize = 14,
+				Position = UDim2.fromOffset(10, 4),
+				Size = UDim2.new(1, -20, 0, 16),
+				Parent = paintNow,
+			})
+			Kit.Label({
+				Name = "Left",
+				Text = info.Digging or "",
+				TextSize = 13,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(10, 20),
+				Size = UDim2.new(1, -16, 0, 28),
+				Parent = paintNow,
+			})
+			return
+		end
 		Kit.Label({
 			Name = "Count",
 			Heading = true,
-			Text = info.Now or "One piece costs",
+			Text = info.Now or (if info.Tool == "Dig" then "Draw what you want dug" else "One piece costs"),
 			TextSize = 14,
 			Position = UDim2.fromOffset(10, 5),
 			Size = UDim2.new(1, -20, 0, 18),
@@ -1193,6 +1336,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		narrow = new.Header.W < 260
 		fitHeader()
 		Layout.Place(toolsBox, new.Tools)
+		for index, key in corner do
+			Layout.Place(key.Root, new.Corner[index])
+		end
 		fitPanel()
 		Layout.Place(tabsBox, {
 			X = new.Tabs.X - new.Panel.X,
