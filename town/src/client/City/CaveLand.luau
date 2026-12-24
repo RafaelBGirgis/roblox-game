@@ -6,7 +6,7 @@
 -- round by whoever builds it (CaveLand.Turn). Nobody should ever see the cells: the edge between rock and hollow
 -- is followed all the way round, its corners are cut and its lines bent a little, and every piece of it becomes one slab as
 -- deep as the cave. The rock behind is covered with as few blocks as possible. Limbs and skull bring the ring of stone
--- around their opening along, which stands in for the golem's own stones while these have drawn back (CaveLand.Doors).
+-- around their opening along, which stands in for the golem's own stones while these have drawn back (LimbDoors).
 --
 -- Every shape has a key that stays the same as long as its spot in the rock does, so that digging one cell changes a
 -- handful of parts and leaves all others alone (Kit.Redraw).
@@ -48,7 +48,8 @@ local function shapeOf(id: GridId): Shape
 	if id == "Chest" then
 		return { Low = -0.47, High = -0.34, Back = 0.36, Height = height }
 	end
-	return { Low = -0.27, High = -0.23, Back = grid.Depth / 2 - 0.03, Height = height }
+	local half = grid.Depth / 2
+	return { Low = 0.03 - half, High = 0.06 - half, Back = half - 0.04, Height = height }
 end
 
 local function faceAt(shape: Shape, height: number): number
@@ -371,11 +372,21 @@ local TREASURES: { [string]: (b: Kit.Sketch, spot: CFrame) -> () } = {
 
 -- The ring of stone round the opening of a limb, in place of the stones that have drawn back
 local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: number)
-	local ring = LandStyle.Frames[view.Id]
-	if ring == nil then
+	local shell = GridConfig.Shells[view.Id]
+	if shell == nil then
 		return
 	end
 	local grid = GridConfig.Grids[view.Id]
+	-- The box of stone, in the space the cave is drawn in
+	local low, top = shell.Low - grid.Center, shell.High - grid.Center
+	local turned = grid.Faces == "Back"
+	local ring = {
+		Side = (top.X - low.X) / 2,
+		Low = low.Y,
+		High = top.Y,
+		Front = if turned then -top.Z else low.Z,
+		Rear = if turned then -low.Z else top.Z,
+	}
 	local half, high = grid.Columns * CELL / 2, grid.Rows * CELL
 	local deep = ring.Rear - ring.Front
 	local middle = (ring.Rear + ring.Front) / 2
@@ -418,6 +429,15 @@ local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: n
 		shade(4),
 		{ Level = 1, Material = kind.Material }
 	)
+	-- What the golem's own stones covered on the far side
+	b:Block(
+		ring.Side * 2 - 0.05,
+		ring.High - ring.Low - 0.02,
+		0.06,
+		at(0, (ring.High + ring.Low) / 2, ring.Rear - 0.031),
+		shade(1),
+		{ Level = 1, Material = kind.Material }
+	)
 	if level < 2 then
 		return
 	end
@@ -438,7 +458,7 @@ local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: n
 			at(
 				x * reach * (half + 0.045),
 				high / 2 + y * reach * (high / 2 + 0.04),
-				front + 0.005,
+				front + 0.03,
 				between(seed + i, -6, 6),
 				between(seed + i + 1, -8, 8),
 				between(seed + i + 2, -10, 10)
@@ -451,9 +471,9 @@ local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: n
 		for i = 1, 3 do
 			b:Blob(
 				between(seed + i * 7, 0.2, 0.34),
-				0.1,
+				0.08,
 				0.16,
-				at((i - 2) * half * 0.8, high + 0.09, front + 0.03, 0, 0, between(seed + i, -8, 8)),
+				at((i - 2) * half * 0.8, ring.High - 0.01, front + 0.08, 0, 0, between(seed + i, -8, 8)),
 				kind.Accent,
 				{ Level = 1, Material = kind.AccentMaterial }
 			)
@@ -558,24 +578,28 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number)
 		end
 	end
 	local plainRock = level <= 1
-	for band = 0, if plainRock then 0 else 5 do
-		local rects = Land.Rects(columns, rows, function(column: number, row: number): boolean
-			return not open(column, row) and not kept(column, row) and (plainRock or layer(column, row) == band)
-		end)
+	local bands: { [number]: number } = {}
+	for row = 1, rows do
+		for column = 1, columns do
+			if not open(column, row) and not kept(column, row) then
+				bands[(row - 1) * columns + column] = if plainRock then 2 else layer(column, row)
+			end
+		end
+	end
+	for _, rect in Land.Rects(columns, rows, nil, bands) do
+		local band = rect.Kind
 		local front = if plainRock
 			then face(height / 2)
 			else face((band * thickness + 1) * CELL) + hash(band + 90) * 0.012
-		for _, rect in rects do
-			b.Key = `r{rect.R1 * wide + rect.C1}`
-			b:Block(
-				(rect.C2 - rect.C1 + 1) * CELL + 0.002,
-				(rect.R2 - rect.R1 + 1) * CELL + 0.002,
-				back - front,
-				at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
-				if plainRock then layers[2] else layers[band],
-				{ Level = 1, Material = material }
-			)
-		end
+		b.Key = `r{rect.R1 * wide + rect.C1}`
+		b:Block(
+			(rect.C2 - rect.C1 + 1) * CELL + 0.002,
+			(rect.R2 - rect.R1 + 1) * CELL + 0.002,
+			back - front,
+			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
+			layers[band],
+			{ Level = 1, Material = material }
+		)
 	end
 	if level <= 1 then
 		return
@@ -816,65 +840,6 @@ function CaveLand.Flood(b: Kit.Sketch, view: View, depth: number)
 			{ Level = 1, Tag = "Water", Transparency = 0.42 }
 		)
 	end
-end
-
--- The golem's own stones in front of a cave in a limb or in the skull, in the form Golem.SetDoors moves them: grown
--- over the opening at 0, drawn back out of it at 1. Works out from their places which ones are in the way, whatever the
--- kind of golem. `bodyPart` carries the grid, `scale` is the body's size. While they are away, the cave's own ring of stone
--- stands there, so they may only open as long as the cave is drawn (CityRenderer.DoorGoal).
-export type DoorStone = {
-	Part: BasePart,
-	Weld: Weld,
-	ShutAt: CFrame,
-	ShutSize: Vector3,
-	OpenAt: CFrame,
-	OpenSize: Vector3,
-	Gone: boolean,
-}
-function CaveLand.Doors(shell: Instance, bodyPart: BasePart, id: GridId, scale: number): { DoorStone }
-	local ring = LandStyle.Frames[id]
-	local doors: { DoorStone } = {}
-	if ring == nil then
-		return doors
-	end
-	local grid = GridConfig.Grids[id]
-	local into = CaveLand.Turn(id):Inverse()
-	local half, high = grid.Columns * CELL / 2, grid.Rows * CELL
-	for _, part in shell:GetChildren() do
-		local weld = part:FindFirstChild("Hold")
-		if not (part:IsA("BasePart") and weld and weld:IsA("Weld")) or weld.Part0 ~= bodyPart then
-			continue
-		end
-		local offset = weld.C0.Rotation + weld.C0.Position / scale
-		local size = part.Size / scale
-		local place = into * offset
-		local reach = (
-			place.RightVector:Abs() * size.X
-			+ place.UpVector:Abs() * size.Y
-			+ place.LookVector:Abs() * size.Z
-		) / 2
-		local middle = place.Position
-		-- Anything that stands in the opening or before it
-		if
-			math.abs(middle.X) - reach.X < half - 0.06
-			and middle.Y - reach.Y < high - 0.06
-			and middle.Y + reach.Y > 0.06
-			and middle.Z - reach.Z < 0.2
-		then
-			local side = if middle.X < 0 then -1 else 1
-			local rest = CFrame.new(side * (ring.Side - 0.1), math.clamp(middle.Y, 0.05, high - 0.05), 0.1)
-			table.insert(doors, {
-				Part = part,
-				Weld = weld,
-				ShutAt = offset,
-				ShutSize = size,
-				OpenAt = into:Inverse() * rest * place.Rotation,
-				OpenSize = size * 0.2,
-				Gone = true,
-			})
-		end
-	end
-	return doors
 end
 
 return table.freeze(CaveLand)

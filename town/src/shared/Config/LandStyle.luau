@@ -3,8 +3,6 @@
 local rgb = Color3.fromRGB
 
 export type QualityName = "High" | "Medium" | "Low"
--- What a cave in a limb or in the skull is set in: the golem's own stone round the opening, from the grid's Center
-export type Frame = { Side: number, Low: number, High: number, Front: number, Rear: number }
 
 local LandStyle = {
 	-- Heights over a deck's ground
@@ -36,19 +34,11 @@ local LandStyle = {
 	},
 	PavedTier = 3,
 
-	Wall = { Width = 0.6, Height = 2, Tower = 1.25, TowerHeight = 2.9 }, -- cells
+	Wall = { Width = 0.6, Height = 1.5, Tower = 1.2, TowerHeight = 2.2 }, -- cells
 	FallLength = 0.5, -- of water over the rim
-	Reeds = 0.72, -- of 1: a dice over this grows something
+	Reeds = 0.84, -- of 1: a dice over this grows something
 	TreeFrom = 0.66,
 	MeadowFrom = 0.58,
-
-	Frames = {
-		LeftArm = { Side = 0.57, Low = -0.05, High = 0.9, Front = -0.34, Rear = 0.72 },
-		RightArm = { Side = 0.57, Low = -0.05, High = 0.9, Front = -0.34, Rear = 0.72 },
-		LeftLeg = { Side = 0.53, Low = -0.1, High = 0.83, Front = -0.34, Rear = 0.68 },
-		RightLeg = { Side = 0.53, Low = -0.1, High = 0.83, Front = -0.34, Rear = 0.68 },
-		Skull = { Side = 0.66, Low = -0.16, High = 0.95, Front = -0.36, Rear = 0.3 },
-	} :: { [string]: Frame },
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).
 	Parts = { High = 1350, Medium = 630, Low = 340 } :: { [QualityName]: number },
@@ -71,7 +61,7 @@ local LandStyle = {
 	HideSeconds = 0.8, -- out of the picture this long before it goes
 	CaveWithin = 260, -- studs from the camera, of the chest
 	LimbWithin = 110, -- the limbs open when one is this near
-	LimbWithinOther = 60,
+	LimbWithinOther = { High = 60, Medium = 0, Low = 0 } :: { [QualityName]: number },
 	OtherFar = 200, -- from here on another golem gets half
 	DoorShut = 6,
 	DoorSeconds = 1,
