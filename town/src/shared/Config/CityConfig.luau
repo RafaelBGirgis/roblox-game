@@ -147,7 +147,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 20 },
 		10,
 		"Cuts stone out of your own rock.",
-		{ Place = "Cave", Makes = makes("Stone", 5), Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Place = "Cave", Makes = makes("Stone", 5), Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	FishingDock = entry(
 		"Raw",
@@ -171,7 +171,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 24 },
 		20,
 		"Woolly, loud and content.",
-		{ Place = "Deck", Makes = makes("Wool", 6, "Sun"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Wool", 6, "Sun"), Tier = "Settlers", Workers = 1, Upkeep = 1 }
 	),
 	ClayPit = entry(
 		"Raw",
@@ -183,7 +183,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 24 },
 		20,
 		"Wet clay from between the stones.",
-		{ Makes = makes("Clay", 5), Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Makes = makes("Clay", 5), Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	GrainFarm = entry(
 		"Raw",
@@ -195,7 +195,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 26 },
 		25,
 		"Gold in the sun.",
-		{ Place = "Deck", Makes = makes("Grain", 9, "Sun"), Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Grain", 9, "Sun"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	HerbGarden = entry(
 		"Raw",
@@ -207,7 +207,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 20 },
 		25,
 		"Smells of soap and supper.",
-		{ Place = "Deck", Makes = makes("Herbs", 4, "Sun"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Herbs", 4, "Sun"), Tier = "Settlers", Workers = 1, Upkeep = 1 }
 	),
 	CoalPit = entry(
 		"Raw",
@@ -219,14 +219,14 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 30, Stone = 10 },
 		40,
 		"Black, dusty and needed.",
-		{ Place = "Cave", Makes = makes("Coal", 4), Tier = "Settlers", Workers = 4, Upkeep = 2 }
+		{ Place = "Cave", Makes = makes("Coal", 4), Tier = "Settlers", Workers = 3, Upkeep = 2 }
 	),
 	OreMine = entry("Raw", "Ore Mine", 5, 3, 4, 45, { Planks = 16, Stone = 20 }, 60, "Works best in the arms.", {
 		Place = "Cave",
 		Makes = makes("Ore", 3),
 		Finds = { Good = "Gems", PerMinute = 0.12 },
 		Tier = "Crafters",
-		Workers = 4,
+		Workers = 3,
 		Upkeep = 3,
 	}),
 
@@ -240,7 +240,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 30, Stone = 6 },
 		20,
 		"Wood in, planks out. Running turns the saw.",
-		{ Makes = makes("Planks", 6, "Motion"), Uses = { Wood = 7 }, Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Makes = makes("Planks", 6, "Motion"), Uses = { Wood = 7 }, Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	Weaver = entry(
 		"Workshops",
@@ -252,7 +252,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 12 },
 		30,
 		"Turns wool into cloth.",
-		{ Makes = makes("Cloth", 3), Uses = { Wool = 4 }, Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Makes = makes("Cloth", 3), Uses = { Wool = 4 }, Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	Windmill = entry(
 		"Workshops",
@@ -269,7 +269,7 @@ local CityConfig: { [string]: Entry } = {
 			Makes = makes("Flour", 7, "Wind"),
 			Uses = { Grain = 7 },
 			Tier = "Settlers",
-			Workers = 2,
+			Workers = 1,
 			Upkeep = 2,
 		}
 	),
@@ -283,7 +283,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 14, Stone = 10 },
 		40,
 		"The best smell in town.",
-		{ Makes = makes("Bread", 6), Uses = { Flour = 5, Water = 2 }, Tier = "Crafters", Workers = 3, Upkeep = 2 }
+		{ Makes = makes("Bread", 6), Uses = { Flour = 5, Water = 2 }, Tier = "Crafters", Workers = 2, Upkeep = 2 }
 	),
 	Brickworks = entry(
 		"Workshops",
@@ -295,7 +295,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 16, Stone = 16 },
 		50,
 		"Clay and fire.",
-		{ Makes = makes("Bricks", 4), Uses = { Clay = 5, Coal = 1 }, Tier = "Crafters", Workers = 4, Upkeep = 2 }
+		{ Makes = makes("Bricks", 4), Uses = { Clay = 5, Coal = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 2 }
 	),
 	SoapMaker = entry(
 		"Workshops",
@@ -324,7 +324,7 @@ local CityConfig: { [string]: Entry } = {
 			Makes = makes("Iron", 3, "Heart"),
 			Uses = { Ore = 4, Coal = 2 },
 			Tier = "Crafters",
-			Workers = 4,
+			Workers = 3,
 			Upkeep = 3,
 		}
 	),
@@ -338,7 +338,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 16, Iron = 6 },
 		90,
 		"Hammers for making hammers.",
-		{ Makes = makes("Tools", 3), Uses = { Iron = 2, Planks = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 3 }
+		{ Makes = makes("Tools", 3), Uses = { Iron = 2, Planks = 1 }, Tier = "Crafters", Workers = 2, Upkeep = 3 }
 	),
 	Cookhouse = entry(
 		"Workshops",
@@ -350,7 +350,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 16, Planks = 10 },
 		100,
 		"One pot, many spoons.",
-		{ Makes = makes("Stew", 4), Uses = { Mushrooms = 3, Fish = 2 }, Tier = "Crafters", Workers = 3, Upkeep = 3 }
+		{ Makes = makes("Stew", 4), Uses = { Mushrooms = 3, Fish = 2 }, Tier = "Crafters", Workers = 2, Upkeep = 3 }
 	),
 	Brewery = entry(
 		"Workshops",
@@ -362,7 +362,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 20, Planks = 12 },
 		120,
 		"Grain, herbs and patience.",
-		{ Makes = makes("Ale", 4), Uses = { Grain = 3, Herbs = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 3 }
+		{ Makes = makes("Ale", 4), Uses = { Grain = 3, Herbs = 1 }, Tier = "Crafters", Workers = 2, Upkeep = 3 }
 	),
 	Armory = entry(
 		"Workshops",
@@ -374,7 +374,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 24, Iron = 10 },
 		150,
 		"Spears, shields and rope.",
-		{ Makes = makes("Weapons", 2), Uses = { Iron = 2, Planks = 1 }, Tier = "Guildfolk", Workers = 4, Upkeep = 4 }
+		{ Makes = makes("Weapons", 2), Uses = { Iron = 2, Planks = 1 }, Tier = "Guildfolk", Workers = 3, Upkeep = 4 }
 	),
 	Jeweller = entry(
 		"Workshops",
@@ -382,11 +382,11 @@ local CityConfig: { [string]: Entry } = {
 		3,
 		3,
 		3,
-		220,
+		180,
 		{ Bricks = 30, Tools = 10 },
-		300,
+		600,
 		"Tiny crowns for tiny heads.",
-		{ Makes = makes("Jewels", 1), Uses = { Gems = 1, Iron = 1 }, Tier = "Guildfolk", Workers = 3, Upkeep = 5 }
+		{ Makes = makes("Jewels", 1), Uses = { Gems = 1, Iron = 1 }, Tier = "Guildfolk", Workers = 2, Upkeep = 5 }
 	),
 
 	Storehouse = entry(
@@ -411,7 +411,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 30 },
 		20,
 		"Homes nearby get their goods here.",
-		{ Serves = "Market", Range = 26, Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Serves = "Market", Range = 40, Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	Lantern = entry(
 		"Services",
@@ -447,7 +447,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 14 },
 		50,
 		"Songs until late.",
-		{ Serves = "Tavern", Range = 26, Tier = "Settlers", Workers = 2, Upkeep = 2, Mood = 0.03 }
+		{ Serves = "Tavern", Range = 40, Tier = "Settlers", Workers = 2, Upkeep = 2, Mood = 0.03 }
 	),
 	BridgeHouse = entry(
 		"Services",
@@ -471,7 +471,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 16, Planks = 16 },
 		80,
 		"Crafters want their children to read.",
-		{ Serves = "School", Range = 30, Tier = "Crafters", Workers = 3, Upkeep = 3 }
+		{ Serves = "School", Range = 45, Tier = "Crafters", Workers = 2, Upkeep = 3 }
 	),
 	Springs = entry(
 		"Services",
@@ -495,7 +495,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 30, Planks = 10 },
 		140,
 		"Guildfolk like to be clean.",
-		{ Serves = "Bathhouse", Range = 28, Uses = { Water = 6, Soap = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 4 }
+		{ Serves = "Bathhouse", Range = 45, Uses = { Water = 6, Soap = 1 }, Tier = "Crafters", Workers = 2, Upkeep = 4 }
 	),
 	EchoHall = entry(
 		"Services",
@@ -507,7 +507,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 40, Planks = 20 },
 		220,
 		"Music that you can feel in your bones.",
-		{ Serves = "EchoHall", Range = 34, Tier = "Guildfolk", Workers = 4, Upkeep = 6, Mood = 0.04 }
+		{ Serves = "EchoHall", Range = 55, Tier = "Guildfolk", Workers = 3, Upkeep = 6, Mood = 0.04 }
 	),
 
 	Watchtower = entry(
@@ -554,13 +554,13 @@ local CityConfig: { [string]: Entry } = {
 		7,
 		7,
 		150,
-		{ Stone = 120, Bricks = 60 },
-		400,
+		{ Stone = 160, Bricks = 100 },
+		1200,
 		"The middle of a castle. Give it walls and a moat.",
 		{
 			Place = "Deck",
 			Serves = "Keep",
-			Range = 60,
+			Range = 90,
 			Defence = 8,
 			MaxLevel = 4,
 			Upkeep = 8,
@@ -568,9 +568,9 @@ local CityConfig: { [string]: Entry } = {
 			Fragile = 0.2,
 			OnlyOne = true,
 			Levels = {
-				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 600, People = 200 },
-				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 1200, People = 280 },
-				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 2500, People = 380 },
+				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 2000, People = 200 },
+				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 4000, People = 260 },
+				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 8000, People = 340 },
 			},
 		}
 	),
@@ -582,7 +582,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Bricks = 60, Stone = 60 },
-		300,
+		1000,
 		"For a people who know the light.",
 		{ Place = "Deck", Culture = "Sun", CulturePoints = 240, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
@@ -594,7 +594,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Planks = 60, Iron = 16 },
-		300,
+		1000,
 		"Every storm is a concert.",
 		{ Place = "Deck", Culture = "Rain", CulturePoints = 200, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
@@ -606,7 +606,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Stone = 80, Gems = 4 },
-		300,
+		1000,
 		"Grown, not built.",
 		{ Culture = "Sea", CulturePoints = 110, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
@@ -618,7 +618,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Bricks = 50, Tools = 12 },
-		300,
+		1000,
 		"The sky, held still.",
 		{ Place = "Deck", Culture = "Peak", CulturePoints = 100, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
@@ -630,7 +630,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Planks = 60, Cloth = 30 },
-		300,
+		1000,
 		"It pulls when you run.",
 		{ Place = "Deck", Culture = "Wind", CulturePoints = 220, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
@@ -642,7 +642,7 @@ local CityConfig: { [string]: Entry } = {
 		6,
 		120,
 		{ Wood = 80, Herbs = 30 },
-		300,
+		1000,
 		"Quiet enough to hear your heart.",
 		{ Culture = "Rest", CulturePoints = 240, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),

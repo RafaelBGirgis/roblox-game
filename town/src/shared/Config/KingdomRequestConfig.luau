@@ -656,10 +656,10 @@ ask(
 	{ Iron = 10 }
 )
 ask(
-	"TwoHundred",
+	"Audience",
 	"People",
-	220,
-	"Two hundred and twenty! A court needs an audience.",
+	180,
+	"A hundred and eighty! A court needs an audience.",
 	"The queue for the bath has its own shop.",
 	200,
 	{ Tools = 10 }
