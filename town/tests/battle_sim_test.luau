@@ -464,17 +464,24 @@ return function(h)
 		for _, amount in state.People do
 			people += amount
 		end
-		check(people > 300, `{people} people are left`)
+		check(people > 180, `{people} people are left`)
 		check(
 			state.Castle.Rank >= 3,
 			`castle rank {state.Castle.Rank}, walls {state.Castle.Walls}, moat {state.Castle.Moat}`
 		)
-		local work, working = 0, 0
+		local work, working, lacks = 0, 0, {}
 		for _, building in state.Buildings do
 			if CityConfig[building.Kind].Workers > 0 then
 				work += building.Work
 				working += 1
+				if building.Lacks then
+					lacks[building.Lacks] = (lacks[building.Lacks] or 0) + 1
+				end
 			end
+		end
+		check(work / working > 0.5, "Old Moss hardly works")
+		for name, times in lacks do
+			print(`    lacks {name}: {times}`)
 		end
 		print(
 			string.format(

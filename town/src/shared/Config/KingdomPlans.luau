@@ -89,7 +89,7 @@ end
 
 local Back: { Stage } = {
 	{ -- a row of houses on the upper terrace
-		Strokes = { stroke("Road", 1, 1, 21, 1) },
+		Strokes = { stroke("Road", 11, 1, 11, 5), stroke("Road", 1, 1, 21, 1) },
 		Lots = {
 			lot(8, 3, 3, 3),
 			lot(14, 3, 3, 3),
@@ -103,7 +103,7 @@ local Back: { Stage } = {
 	},
 	{ -- workshops and houses on the middle one, workshops on the lowest
 		Strokes = {
-			stroke("Road", 11, 2, 11, 11),
+			stroke("Road", 11, 7, 11, 11),
 			stroke("Road", 1, 6, 21, 6),
 			stroke("Road", 1, 11, 21, 11),
 		},
@@ -113,9 +113,10 @@ local Back: { Stage } = {
 			lot(4, 8, 5, 3),
 			lot(19, 8, 3, 3),
 			lot(8, 13, 5, 3),
-			lot(14, 13, 5, 3),
 			lot(3, 13, 5, 3),
-			lot(19, 13, 5, 3),
+			lot(14, 13, 3, 3),
+			lot(17, 13, 3, 3),
+			lot(20, 13, 3, 3),
 			lot(10, 7, 1, 1),
 			lot(17, 7, 1, 1),
 		},
@@ -129,8 +130,7 @@ local Chest: { Stage } = {
 			stroke("Dig", 4, 10, 17, 12),
 			stroke("Dig", 2, 18, 8, 18, "LeftShoulder"),
 			stroke("Dig", 13, 18, 19, 18, "RightShoulder"),
-			stroke("Dig", 10, 6, 10, 9, "Back"),
-			stroke("Dig", 10, 1, 10, 4, "LeftLeg"),
+			stroke("Dig", 10, 1, 10, 9, "LeftLeg"),
 			stroke("Dig", 6, 1, 9, 1, "LeftLeg"),
 			stroke("Dig", 11, 1, 15, 1, "RightLeg"),
 			stroke("Dig", 10, 19, 10, 19, "Skull"),
@@ -141,7 +141,7 @@ local Chest: { Stage } = {
 		Strokes = {
 			stroke("Dig", 1, 10, 3, 12),
 			stroke("Dig", 18, 10, 20, 12),
-			stroke("Dig", 10, 5, 10, 9),
+			stroke("Dig", 10, 6, 10, 9),
 			stroke("Dig", 1, 6, 20, 8),
 			stroke("Dig", 1, 18, 4, 20),
 			stroke("Dig", 17, 18, 20, 20),
@@ -159,27 +159,23 @@ local Chest: { Stage } = {
 	},
 	{ -- the deep hall, high enough for a forge
 		Strokes = {
-			stroke("Dig", 10, 4, 10, 4),
+			stroke("Dig", 10, 5, 10, 5),
 			stroke("Dig", 1, 1, 20, 4),
 		},
 		Lots = { lot(8, 1, 5, 4), lot(13, 1, 5, 4), lot(2, 1, 3, 4), lot(19, 1, 3, 4) },
 	},
 }
 
-local Arm: { Stage } = {
-	{
-		Strokes = { stroke("Dig", 5, 6, 5, 8), stroke("Dig", 2, 6, 8, 8) },
-		Lots = { lot(3, 6, 3, 3), lot(7, 6, 3, 3) },
-	},
-	{
-		Strokes = { stroke("Dig", 5, 5, 5, 5), stroke("Dig", 1, 1, 9, 4) },
+local LeftArm: { Stage } = {
+	{ -- one hall, high enough for a mine
+		Strokes = { stroke("Dig", 5, 5, 5, 6), stroke("Dig", 1, 1, 9, 4) },
 		Lots = { lot(3, 1, 5, 4), lot(7, 1, 3, 4) },
 	},
 }
 
-local Leg: { Stage } = {
-	{
-		Strokes = { stroke("Dig", 5, 5, 5, 7), stroke("Dig", 2, 5, 8, 7) },
+local RightArm: { Stage } = {
+	{ -- two floors
+		Strokes = { stroke("Dig", 2, 5, 8, 7) },
 		Lots = { lot(3, 5, 3, 3), lot(7, 5, 3, 3) },
 	},
 	{
@@ -188,13 +184,20 @@ local Leg: { Stage } = {
 	},
 }
 
+local Leg: { Stage } = {
+	{
+		Strokes = { stroke("Dig", 5, 4, 5, 5), stroke("Dig", 1, 1, 9, 3) },
+		Lots = { lot(3, 1, 5, 3), lot(7, 1, 3, 3) },
+	},
+}
+
 local Skull: { Stage } = {
 	{
-		Strokes = { stroke("Dig", 6, 2, 6, 8), stroke("Dig", 1, 1, 11, 4) },
+		Strokes = { stroke("Dig", 6, 2, 6, 9), stroke("Dig", 1, 1, 11, 4) },
 		Lots = { lot(3, 1, 5, 4), lot(9, 1, 5, 4) },
 	},
 	{
-		Strokes = { stroke("Dig", 6, 5, 6, 8), stroke("Dig", 1, 6, 11, 8) },
+		Strokes = { stroke("Dig", 1, 6, 11, 8) },
 		Lots = { lot(3, 6, 5, 3), lot(9, 6, 5, 3) },
 	},
 }
@@ -233,8 +236,8 @@ local Plans: { [string]: { Stage } } = {
 	Chest = Chest,
 	LeftShoulder = LeftShoulder,
 	RightShoulder = mirrored(LeftShoulder, 15),
-	LeftArm = Arm,
-	RightArm = Arm,
+	LeftArm = LeftArm,
+	RightArm = RightArm,
 	Back = Back,
 	LeftLeg = Leg,
 	RightLeg = Leg,
@@ -257,7 +260,6 @@ local OldMoss: { string } = {
 	"FishingDock",
 	"HeartForge",
 	"OreMine",
-	"OreMine",
 	"EchoHall",
 	"MushroomCellar",
 	"Quarry",
@@ -272,14 +274,10 @@ local OldMoss: { string } = {
 	"School",
 	"Bathhouse",
 	"Springs",
-	"Storehouse",
-	"Market",
 	"Barracks",
 	"WayfarersHall",
 	"RainBarrel",
-	"RainBarrel",
 	"BridgeHouse",
-	"HerbGarden",
 	"HerbGarden",
 	"Windmill",
 	"Bakery",
@@ -290,8 +288,6 @@ local OldMoss: { string } = {
 	"Toolsmith",
 	"Jeweller",
 	"DripWell",
-	"DripWell",
-	"Tavern",
 	"Lantern",
 	"Lantern",
 	"Lantern",
