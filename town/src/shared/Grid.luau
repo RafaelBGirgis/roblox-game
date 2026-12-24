@@ -28,10 +28,12 @@ local CELL = GridConfig.Cell
 local HEART = GridConfig.Heart
 local START = GridConfig.Start
 
-local ROCK, DUG = string.byte("0"), string.byte("1")
+local ROCK, DUG, FLOOR = string.byte("0"), string.byte("1"), string.byte("2")
 local FREE, ROAD, WATER, WALL, NOTHING =
 	string.byte("."), string.byte("r"), string.byte("w"), string.byte("#"), string.byte("x")
-local LEAVES: { [Tool]: string } = { Dig = "1", Fill = "0", Road = "r", Water = "w", Wall = "#", Clear = "." }
+local LEAVES: { [Tool]: string } =
+	{ Dig = "1", Fill = "0", Floor = "2", Road = "r", Water = "w", Wall = "#", Clear = "." }
+local IN_CAVES: { [Tool]: boolean } = { Dig = true, Fill = true, Floor = true, Clear = true }
 
 local WASTE = 7 -- cells more to dig that FindRoom accepts to save room for a house
 local SHUT_OFF = 6 -- cells of rock that a house may cut off from all digging, if FindRoom has a choice
@@ -206,9 +208,15 @@ function Grid.Set(cells: string, cell: number, character: string): string
 	return string.sub(cells, 1, cell - 1) .. character .. string.sub(cells, cell + 1)
 end
 
--- The character a tool leaves in a cell
-function Grid.Leaves(tool: Tool): string
-	return LEAVES[tool]
+-- The character a tool leaves in a cell. Clear leaves free ground on a deck, but a dug cell in a cave: name the grid for that.
+function Grid.Leaves(tool: Tool, id: GridId?): string
+	return if tool == "Clear" and id and not shapes[id].Deck then "1" else LEAVES[tool]
+end
+
+-- Whether a cell of a cave is open, with a floor or without
+function Grid.IsDug(cells: string, cell: number): boolean
+	local now = string.byte(cells, cell)
+	return now == DUG or now == FLOOR
 end
 
 -- Whether saved cells can be this grid: length, characters, ways, heart and missing ground
@@ -216,7 +224,7 @@ function Grid.Valid(id: GridId, cells: any): boolean
 	local shape = shapes[id]
 	if type(cells) ~= "string" or #cells ~= shape.Count then
 		return false
-	elseif string.match(cells, if shape.Deck then "^[%.rw#x]+$" else "^[01]+$") == nil then
+	elseif string.match(cells, if shape.Deck then "^[%.rw#x]+$" else "^[012]+$") == nil then
 		return false
 	end
 	for cell in shape.Ways do
@@ -572,6 +580,17 @@ local function fitsDeck(shape: Shape, cells: string, kind: string, plot: number,
 	return true, nil
 end
 
+-- Whether one column of a building in a cave has something that holds it. A floor lies at the bottom of its cell, so it
+-- holds what stands in that cell, and what hangs in the cell below. The edge of the grid is rock.
+local function isHeld(shape: Shape, cells: string, column: number, bottom: number, top: number, hangs: boolean): boolean
+	if hangs then
+		return top >= shape.Rows or string.byte(cells, top * shape.Columns + column) ~= DUG
+	end
+	return bottom <= 1
+		or string.byte(cells, (bottom - 2) * shape.Columns + column) == ROCK
+		or string.byte(cells, (bottom - 1) * shape.Columns + column) == FLOOR
+end
+
 local function fitsCave(shape: Shape, cells: string, kind: string, plot: number): (boolean, string?)
 	local left, right, bottom, top = bounds(shape, kind, plot, 0)
 	if left < 1 or right > shape.Columns or bottom < 1 or top > shape.Rows then
@@ -581,8 +600,11 @@ local function fitsCave(shape: Shape, cells: string, kind: string, plot: number)
 	for row = bottom, top do
 		for column = left, right do
 			local cell = (row - 1) * shape.Columns + column
-			if string.byte(cells, cell) ~= DUG then
+			local now = string.byte(cells, cell)
+			if now == ROCK then
 				return false, "Dig a bigger space for that."
+			elseif now == FLOOR and row > bottom then
+				return false, "A floor runs through there."
 			elseif shape.Heart[cell] then
 				return false, "Your heart needs that space."
 			elseif shape.Ways[cell] then
@@ -590,12 +612,9 @@ local function fitsCave(shape: Shape, cells: string, kind: string, plot: number)
 			end
 		end
 	end
-	local hold = if hangs then top + 1 else bottom - 1
-	if hold >= 1 and hold <= shape.Rows then
-		for column = left, right do
-			if string.byte(cells, (hold - 1) * shape.Columns + column) == DUG then
-				return false, if hangs then "That has to hang from the rock." else "It needs solid rock below."
-			end
+	for column = left, right do
+		if not isHeld(shape, cells, column, bottom, top, hangs) then
+			return false, if hangs then "That has to hang from rock or a floor." else "It needs rock or a floor below."
 		end
 	end
 	return true, nil
@@ -663,33 +682,80 @@ end
 
 -- Painting -------------------------------------------------------------------------------------------------------
 
-local function canDig(shape: Shape, cells: string, buildings: { Building }, cell: number): (boolean, string?)
+local function holdsUp(building: Building): string
+	return `That holds up the {CityConfig[building.Kind].Name}.`
+end
+
+-- Whether a cell is rock that may go. Whether people can get at it is a question of its own.
+local function canGo(shape: Shape, cells: string, buildings: { Building }, cell: number): (boolean, string?)
 	local columns = shape.Columns
-	local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
 	if string.byte(cells, cell) ~= ROCK then
 		return false, nil
 	end
-	if
-		not (
-			(column > 1 and string.byte(cells, cell - 1) == DUG)
-			or (column < columns and string.byte(cells, cell + 1) == DUG)
-			or (row > 1 and string.byte(cells, cell - columns) == DUG)
-			or (row < shape.Rows and string.byte(cells, cell + columns) == DUG)
-		)
-	then
-		return false, "Dig from the edge of a cave."
+	-- Not the ground under a house, unless it has a floor, nor the ceiling a lamp hangs from
+	local above, below = cell + columns, cell - columns
+	if above <= shape.Count and string.byte(cells, above) == DUG then
+		local standing = Grid.BuildingAt(shape.Id, buildings, above)
+		if standing and not CityConfig[standing.Kind].Hangs then
+			return false, holdsUp(standing)
+		end
 	end
-	-- Not the ground under a house, nor the ceiling a lamp hangs from
-	for _, side in { 1, -1 } do
-		local other = row + side
-		if other >= 1 and other <= shape.Rows then
-			local standing = Grid.BuildingAt(shape.Id, buildings, cell + side * columns)
-			if standing and (CityConfig[standing.Kind].Hangs == true) == (side == -1) then
-				return false, `That holds up the {CityConfig[standing.Kind].Name}.`
+	if below >= 1 and string.byte(cells, below) ~= ROCK then
+		local hanging = Grid.BuildingAt(shape.Id, buildings, below)
+		if hanging and CityConfig[hanging.Kind].Hangs then
+			return false, holdsUp(hanging)
+		end
+	end
+	return true, nil
+end
+
+local function touchesDug(shape: Shape, cells: string, cell: number): boolean
+	local columns = shape.Columns
+	local column = (cell - 1) % columns + 1
+	return (column > 1 and Grid.IsDug(cells, cell - 1))
+		or (column < columns and Grid.IsDug(cells, cell + 1))
+		or (cell > columns and Grid.IsDug(cells, cell - columns))
+		or (cell + columns <= shape.Count and Grid.IsDug(cells, cell + columns))
+end
+
+-- Whether a floor may go into a dug cell: not through the middle of a building
+local function canFloor(state: State, shape: Shape, cell: number): (boolean, string?)
+	local standing = Grid.BuildingAt(shape.Id, state.Buildings, cell)
+	if standing then
+		local _, _, bottom = bounds(shape, standing.Kind, standing.Plot, standing.Turn)
+		if (cell - 1) // shape.Columns + 1 > bottom then
+			return false, `The {CityConfig[standing.Kind].Name} is in the way.`
+		end
+	end
+	return true, nil
+end
+
+-- Whether a floor may be taken out: not while something needs it to stand on or to hang from
+local function canUnfloor(state: State, shape: Shape, cells: string, cell: number): (boolean, string?)
+	local column = (cell - 1) % shape.Columns + 1
+	local without = Grid.Set(cells, cell, "1")
+	for _, near in { cell, cell - shape.Columns } do
+		local building = if near >= 1 then Grid.BuildingAt(shape.Id, state.Buildings, near) else nil
+		if building then
+			local _, _, bottom, top = bounds(shape, building.Kind, building.Plot, building.Turn)
+			if not isHeld(shape, without, column, bottom, top, CityConfig[building.Kind].Hangs == true) then
+				return false, holdsUp(building)
 			end
 		end
 	end
 	return true, nil
+end
+
+-- Whether a cell of rock may be marked for digging: as CanPaint with Dig, but it need not touch open ground yet. It does not
+-- look at the marks there are.
+function Grid.CanMark(state: State, id: GridId, cell: number): (boolean, string?)
+	local shape = shapes[id]
+	if shape == nil or shape.Deck or not Grid.IsCell(id, cell) then
+		return false, nil
+	elseif not isOpen(state, id) then
+		return false, closed(id)
+	end
+	return canGo(shape, cellsOf(state, id), state.Buildings, cell)
 end
 
 -- Whether a stroke may change a cell; if not, why. No reason when there is nothing to change.
@@ -697,22 +763,34 @@ function Grid.CanPaint(state: State, id: GridId, cell: number, tool: Tool): (boo
 	local shape = shapes[id]
 	if shape == nil or not Grid.IsCell(id, cell) or LEAVES[tool] == nil then
 		return false, nil
-	elseif shape.Deck == (tool == "Dig" or tool == "Fill") then
+	elseif not shape.Deck and not IN_CAVES[tool] or shape.Deck and tool ~= "Clear" and IN_CAVES[tool] then
 		return false, nil
 	elseif not isOpen(state, id) then
 		return false, closed(id)
 	end
 	local cells = cellsOf(state, id)
 	if tool == "Dig" then
-		return canDig(shape, cells, state.Buildings, cell)
+		if string.byte(cells, cell) == ROCK and not touchesDug(shape, cells, cell) then
+			return false, "Dig from the edge of a cave."
+		end
+		return canGo(shape, cells, state.Buildings, cell)
 	end
 	local now = string.byte(cells, cell)
-	if now == NOTHING or now == string.byte(LEAVES[tool]) then
+	if now == NOTHING or now == string.byte(Grid.Leaves(tool, id)) then
 		return false, nil
+	elseif tool == "Clear" and now == ROCK then
+		return false, nil
+	elseif tool == "Floor" and now == ROCK then
+		return false, "Dig there first."
 	elseif shape.Heart[cell] then
 		return false, "Your heart needs that space."
 	elseif shape.Ways[cell] then
 		return false, "People need that way."
+	end
+	if tool == "Floor" then
+		return canFloor(state, shape, cell)
+	elseif tool == "Clear" and not shape.Deck then
+		return canUnfloor(state, shape, cells, cell)
 	end
 	local standing = Grid.BuildingAt(id, state.Buildings, cell)
 	if standing then
@@ -888,12 +966,13 @@ local function known(state: State): Memory
 			memory.Cells[id], memory.Open[id] = cells, open
 			changed = true
 			local shape = shapes[id]
-			local passable, cell = if shape.Deck then ROAD else DUG, 0
+			local deck, cell = shape.Deck, 0
 			for row = 1, shape.Rows do
 				local node = shape.Base + row * shape.Stride
 				for column = 1, shape.Columns do
 					cell += 1
-					local walks = open and string.byte(cells, cell) == passable
+					local ground = string.byte(cells, cell)
+					local walks = open and (if deck then ground == ROAD else ground ~= ROCK)
 					buffer.writeu8(memory.Walk, node + column, if walks then 1 else 0)
 				end
 			end
@@ -1104,16 +1183,18 @@ local function survey(
 		if not shape.Deck then
 			local hold = if CityConfig[building.Kind].Hangs then top + 1 else bottom - 1
 			for _, cell in list(shape, left, right, hold, hold) do
-				fixed[cell] = true
+				-- What stands on a floor of its own needs no rock
+				fixed[cell] = hold > top or string.byte(cells, cell + shape.Columns) ~= FLOOR
 			end
 		end
 	end
-	local open, diggable = if shape.Deck then ROAD else DUG, if shape.Deck then FREE else ROCK
+	local diggable = if shape.Deck then FREE else ROCK
 	local counts: { [number]: number } = {}
 	local from: { [number]: number } = {}
 	local line: { number } = {}
 	for cell = 1, shape.Count do
-		if string.byte(cells, cell) == open and (walks == nil or walks(cell)) then
+		local ground = string.byte(cells, cell)
+		if (if shape.Deck then ground == ROAD else ground ~= ROCK) and (walks == nil or walks(cell)) then
 			counts[cell], from[cell] = 0, 0
 			table.insert(line, cell)
 		end
@@ -1228,14 +1309,14 @@ local function roomInCave(
 			continue
 		end
 		local fits, rock, near = true, 0, math.huge
-		local hold = if hangs then top + 1 else bottom - 1
 		for column = left, right do
-			local under = (hold - 1) * shape.Columns + column
-			fits = fits and (hold < 1 or hold > shape.Rows or string.byte(dug, under) == ROCK)
+			fits = fits and isHeld(shape, dug, column, bottom, top, hangs)
 			for row = bottom, top do
 				local cell = (row - 1) * shape.Columns + column
 				fits = fits and not land.Taken[cell] and not land.Fixed[cell]
-				rock += if string.byte(dug, cell) == DUG then 0 else 1
+				local ground = string.byte(dug, cell)
+				fits = fits and (ground ~= FLOOR or row == bottom)
+				rock += if ground == ROCK then 1 else 0
 				near = math.min(near, counts[cell] or math.huge)
 			end
 		end
@@ -1368,7 +1449,7 @@ end
 
 -- Kingdoms made by hand -----------------------------------------------------------------------------------------------
 
--- Reads a grid drawn as text. A cave: top row first, "." or a space is dug, anything else rock. A deck: seen from above, front
+-- Reads a grid drawn as text. A cave: top row first, "." or a space is dug, "=" dug with a floor, anything else rock. A deck: seen from above, front
 -- row first, with the characters of GridConfig and a space for free ground. Heart, ways and missing ground come by themselves.
 function Grid.Read(id: GridId, picture: { string }): string
 	return (Grid.ReadPlaces(id, picture, {}))
@@ -1395,14 +1476,15 @@ function Grid.ReadPlaces(id: GridId, picture: { string }, legend: { [string]: st
 			if shape.Deck then
 				table.insert(cells, if letter == "r" or letter == "w" or letter == "#" then letter else ".")
 			else
-				table.insert(cells, if named or letter == "." or letter == " " then "1" else "0")
+				local dug = named or letter == "." or letter == " "
+				table.insert(cells, if dug then "1" elseif letter == "=" then "2" else "0")
 			end
 		end
 	end
 	for _, place in places do
 		for _, cell in Grid.Footprint(id, place.Kind, place.Plot, place.Turn) do
 			if not shape.Deck then
-				cells[cell] = "1"
+				cells[cell] = if cells[cell] == "2" then "2" else "1"
 			elseif place.Kind == "Gatehouse" then
 				cells[cell] = if cell == place.Plot then "r" else "#"
 			end

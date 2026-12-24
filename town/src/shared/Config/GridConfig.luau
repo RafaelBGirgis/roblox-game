@@ -1,7 +1,8 @@
 --!strict
 -- The land of the golem, second version: every district is a grid of small cells. It replaces the fixed plots.
 --
--- "Cave" grids are rock seen from the front (or the back): Columns along X, Rows upwards. Cells are "0" rock, "1" dug.
+-- "Cave" grids are rock seen from the front (or the back): Columns along X, Rows upwards. Cells are "0" rock, "1" dug,
+-- "2" dug with a floor at the bottom of the cell; ask Grid.IsDug.
 -- "Deck" grids are ground seen from above: Columns along X, Rows along Z from front (-Z) to back. Cells are "." free
 -- ground, "r" road, "w" water, "#" kingdom wall, "x" no ground (never changes).
 -- A state string has one character per cell; cells count from 1 along X, then the next row.

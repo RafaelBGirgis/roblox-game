@@ -62,7 +62,7 @@ return function(h)
 		for index, cell in cells do
 			local ok, reason = Grid.CanPaint(state, id, cell, tool)
 			check(ok, `{tool} {index} of {#cells} in {id}: {reason}`)
-			state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, Grid.Leaves(tool))
+			state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, Grid.Leaves(tool, id))
 		end
 	end
 
@@ -139,6 +139,87 @@ return function(h)
 		state.Open.Chest = false
 		ok, reason = can(1, 5)
 		refused(ok, reason, "opens when")
+	end)
+
+	test("floors carry houses, and stay while they do", function()
+		local state = fresh()
+		local function can(tool, column, row)
+			return Grid.CanPaint(state, "Chest", Grid.Cell("Chest", column, row), tool)
+		end
+		local function fits(kind, column, row)
+			return Grid.Fits(state, "Chest", kind, Grid.Cell("Chest", column, row), 0)
+		end
+		local function no(word, ok, reason)
+			refused(ok, reason, word)
+		end
+		-- A hall without a floor half way up, over rock
+		fill(state, "Chest", 2, 12, 5, 14, "1")
+		no("rock or a floor", fits("House", 5, 9))
+		no("Dig there", can("Floor", 5, 3))
+		paint(state, "Chest", { Grid.Cell("Chest", 4, 9), Grid.Cell("Chest", 5, 9) }, "Floor")
+		no("rock or a floor", fits("House", 5, 9))
+		paint(state, "Chest", { Grid.Cell("Chest", 6, 9), Grid.Cell("Chest", 7, 9) }, "Floor")
+		check(fits("House", 5, 9))
+		check(Grid.Valid("Chest", state.Land.Chest.Cells))
+		check(select(2, can("Floor", 5, 9)) == nil and not can("Floor", 5, 9), "has one")
+		no("runs through", fits("House", 5, 8))
+		no("rock or a floor", fits("CaveLamp", 9, 8))
+		check(fits("CaveLamp", 5, 8), "hangs from the floor")
+
+		local cells = state.Land.Chest.Cells
+		check(Grid.IsDug(cells, Grid.Cell("Chest", 5, 9)) and Grid.IsDug(cells, Grid.Cell("Chest", 5, 8)))
+		check(not Grid.IsDug(cells, Grid.Cell("Chest", 5, 4)))
+		check(Grid.Walkable(state, "Chest", Grid.Cell("Chest", 5, 9)), "people walk on floors")
+
+		local house = add(state, "Chest", "House", 5, 9)
+		no("holds up the", can("Clear", 5, 9))
+		no("way", can("Floor", 5, 10))
+		no("way", can("Fill", 5, 9))
+		check(can("Clear", 7, 9))
+		table.remove(state.Buildings)
+		add(state, "Chest", "CaveLamp", 5, 8)
+		no("holds up the", can("Clear", 5, 9))
+		check(can("Clear", 4, 9) and can("Fill", 4, 9))
+		table.remove(state.Buildings)
+		check(can("Clear", 5, 9))
+		expect(Grid.Leaves("Clear", "Chest")).toBe("1")
+		expect(Grid.Leaves("Clear", "Back")).toBe(".")
+
+		-- With a floor put in, the rock below a house can go; then the floor must stay
+		house = add(state, "Chest", "House", 9, 5)
+		no("holds up the", can("Dig", 9, 4))
+		for column = 8, 10 do
+			check(can("Floor", column, 5))
+			put(state, "Chest", column, 5, "2")
+		end
+		check(can("Clear", 9, 5), "it stands on rock without it")
+		check(can("Dig", 9, 4))
+		put(state, "Chest", 9, 4, "1")
+		no("holds up the", can("Clear", 9, 5))
+		check(can("Clear", 8, 5) and house)
+
+		no("heart", can("Floor", 20, 32))
+		no("way", can("Floor", 1, 36))
+		check(not can("Road", 9, 6) and not can("Unmark", 9, 6))
+		check(not Grid.CanPaint(state, "Back", 1, "Floor"))
+	end)
+
+	test("rock may be marked before anything reaches it", function()
+		local state = fresh()
+		local function mark(column, row)
+			return Grid.CanMark(state, "Chest", Grid.Cell("Chest", column, row))
+		end
+		check(mark(3, 5) and not Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 3, 5), "Dig"))
+		fill(state, "Chest", 2, 6, 5, 8, "1")
+		expect({ mark(3, 5) }).toEqual({ false })
+		add(state, "Chest", "House", 4, 5)
+		add(state, "Chest", "CaveLamp", 6, 8)
+		refused(mark(4, 4), select(2, mark(4, 4)), "holds up")
+		refused(mark(6, 9), select(2, mark(6, 9)), "holds up")
+		check(mark(2, 4) and mark(6, 4))
+		check(not Grid.CanMark(state, "Back", 5) and not Grid.CanMark(state, "Elbow", 5))
+		state.Open.LeftArm = false
+		refused(false, select(2, Grid.CanMark(state, "LeftArm", 5)), "opens when")
 	end)
 
 	test("painting decks", function()
