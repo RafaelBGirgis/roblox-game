@@ -30,7 +30,7 @@ export type Marker = {
 export type Inspect = {
 	Title: string,
 	Text: string,
-	Health: number,
+	Health: number?, -- nil for things that never break
 	Repair: string?, -- nil when nothing is broken
 	CanRepair: boolean,
 	Remove: string,
@@ -45,8 +45,12 @@ export type Actions = {
 	Remove: () -> (),
 	CloseInspect: () -> (),
 	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the live model in
+	Group: (name: Group) -> (),
 	SwipeDistance: number,
 }
+
+-- In a cave the cards come in two groups: what people live and work in, and what is only nice to look at.
+export type Group = "Build" | "Decor"
 
 type CardParts = {
 	Root: TextButton,
@@ -59,6 +63,17 @@ type CardParts = {
 
 local BuildView = {}
 
+local TAB_GAP = 5 -- between the tabs and the cards
+
+-- What the tabs take from the cards.
+local function tabsWidth(layout: Layout.Build): number
+	return if layout.Tabs then layout.Tabs + TAB_GAP else 0
+end
+
+local GROUPS: { { Name: Group, Icon: string, Text: string } } = {
+	{ Name = "Build", Icon = "House", Text = "Rooms" },
+	{ Name = "Decor", Icon = "Decor", Text = "Decor" },
+}
 local INSET = 5
 local PAD = 3 -- room for a picked card's thick edge
 
@@ -126,6 +141,14 @@ function BuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -100, 0, 30),
 		Parent = district,
 	})
+	-- How far along a request is that is about digging
+	local goalBar = Kit.Bar({
+		Name = "Goal",
+		Position = UDim2.new(0, 54, 1, -9),
+		Size = UDim2.new(1, -108, 0, 5),
+		Visible = false,
+		Parent = district,
+	}, Theme.Persimmon)
 	local done = Kit.Key({
 		Name = "Done",
 		Text = "Done",
@@ -171,6 +194,22 @@ function BuildView.new(root: Frame, actions: Actions)
 		Selectable = false,
 		Parent = tray,
 	})
+	local tabs: { [string]: Kit.Key } = {}
+	for _, info in GROUPS do
+		tabs[info.Name] = Kit.Key({
+			Name = info.Name .. "Tab",
+			Icon = info.Icon,
+			IconSize = 20,
+			Text = info.Text,
+			TextSize = 11,
+			Stack = true,
+			Radius = 11,
+			Color = Theme.Stone,
+			Parent = tray,
+		}, function()
+			actions.Group(info.Name)
+		end)
+	end
 	local cards: { [string]: CardParts } = {}
 	local order: { string } = {}
 	local signature = ""
@@ -191,8 +230,9 @@ function BuildView.new(root: Frame, actions: Actions)
 		card.Edge.Thickness = if kind == picked or kind == focused then 4 else 2
 	end
 
-	local function makeCard(info: Card, index: number, side: boolean, size: Layout.Rect): CardParts
-		local position = if side
+	-- `down` lays the cards in a column, `side` puts the picture beside the words
+	local function makeCard(info: Card, index: number, down: boolean, side: boolean, size: Layout.Rect): CardParts
+		local position = if down
 			then UDim2.fromOffset(PAD, PAD + (index - 1) * (size.H + 8))
 			else UDim2.fromOffset(PAD + (index - 1) * (size.W + 8), PAD)
 		local card: TextButton = Kit.new("TextButton", {
@@ -251,7 +291,7 @@ function BuildView.new(root: Frame, actions: Actions)
 			Name = "Title",
 			Heading = true,
 			Text = info.Name,
-			TextSize = if #info.Name > 14 then 14 else 15,
+			TextSize = if #info.Name <= 14 then 15 elseif side then 13 else 14,
 			TextColor3 = if info.Locked or info.Progress or info.Elsewhere then Theme.InkSoft else Theme.Ink,
 			Position = UDim2.fromOffset(textX, textY),
 			Size = UDim2.fromOffset(textW, 17),
@@ -266,7 +306,7 @@ function BuildView.new(root: Frame, actions: Actions)
 			TextYAlignment = Enum.TextYAlignment.Top,
 			LineHeight = 0.9,
 			Position = UDim2.fromOffset(textX, textY + 17),
-			Size = UDim2.fromOffset(textW, if side then 30 else 40),
+			Size = UDim2.fromOffset(textW, size.H - 25 - textY - 17),
 			Parent = panel,
 		})
 		local costs: { TextLabel } = {}
@@ -374,8 +414,8 @@ function BuildView.new(root: Frame, actions: Actions)
 		if current == nil then
 			return
 		end
-		local parts = { tostring(current.Side), tostring(current.Card.W), tostring(current.Card.H) }
-		local outOfPlace = ""
+		local parts = { tostring(current.Side), tostring(current.Wide), `{current.Card.W} {current.Card.H}` }
+		local outOfPlace = if infos[1] then `{infos[1].Kind} ` else ""
 		for _, info in infos do
 			table.insert(
 				parts,
@@ -395,7 +435,7 @@ function BuildView.new(root: Frame, actions: Actions)
 			table.clear(cards)
 			table.clear(order)
 			for index, info in infos do
-				cards[info.Kind] = makeCard(info, index, current.Side, current.Card)
+				cards[info.Kind] = makeCard(info, index, current.Side, current.Wide, current.Card)
 				table.insert(order, info.Kind)
 				paint(info.Kind)
 			end
@@ -430,9 +470,16 @@ function BuildView.new(root: Frame, actions: Actions)
 				math.clamp(goal.Y, 0, math.max(0, list.CanvasSize.Y.Offset - current.Cards.H + INSET * 2))
 			)
 		else
-			goal = Vector2.new(offset.X.Offset - (current.Cards.W - INSET * 2 - current.Card.W) / 2, 0)
 			goal = Vector2.new(
-				math.clamp(goal.X, 0, math.max(0, list.CanvasSize.X.Offset - current.Cards.W + INSET * 2)),
+				offset.X.Offset - (current.Cards.W - tabsWidth(current) - INSET * 2 - current.Card.W) / 2,
+				0
+			)
+			goal = Vector2.new(
+				math.clamp(
+					goal.X,
+					0,
+					math.max(0, list.CanvasSize.X.Offset - current.Cards.W + tabsWidth(current) + INSET * 2)
+				),
 				0
 			)
 		end
@@ -539,18 +586,27 @@ function BuildView.new(root: Frame, actions: Actions)
 		Parent = sheet,
 	}, actions.CloseInspect)
 
+	local trayShown, inspected = true, false
+	-- Whether there are cards to choose from: not while digging.
+	function view.SetTray(shown: boolean)
+		trayShown = shown
+		tray.Visible = shown and not inspected
+	end
+
 	function view.SetInspect(info: Inspect?)
 		sheet.Visible = info ~= nil
-		tray.Visible = info == nil
+		inspected = info ~= nil
+		tray.Visible = trayShown and not inspected
 		if info == nil then
 			return
 		end
 		sheetTitle.Text = info.Title
 		sheetText.Text = info.Text
-		sheetHealth.Set(
-			info.Health,
-			if info.Health > 0.7 then Theme.Leaf elseif info.Health > 0.35 then Theme.Honey else Theme.Berry
-		)
+		local health = info.Health or 1
+		sheetHealth.Root.Visible = info.Health ~= nil
+		sheetHealth.Set(health, if health > 0.7 then Theme.Leaf elseif health > 0.35 then Theme.Honey else Theme.Berry)
+		repair.Root.Visible = info.Health ~= nil
+		remove.Root.Position = if info.Health then UDim2.new(0.5, 4, 0, 92) else UDim2.new(0.25, 0, 0, 92)
 		repair.SetText(info.Repair or "All good")
 		repair.SetEnabled(info.Repair ~= nil and info.CanRepair)
 		remove.SetText(info.Remove)
@@ -560,13 +616,22 @@ function BuildView.new(root: Frame, actions: Actions)
 	end
 
 	-- `tone` colours the second line: plain hint, an instruction, or a reason.
-	function view.SetDistrict(title: string, text: string, tone: "Hint" | "Do" | "No")
+	-- `share` shows how far along it is, 0..1.
+	function view.SetDistrict(title: string, text: string, tone: "Hint" | "Do" | "No", share: number?)
+		goalBar.Root.Visible = share ~= nil
+		goalBar.Set(share or 0)
 		name.Text = title
 		sub.Text = text
 		sub.TextColor3 = if tone == "Do"
 			then Theme.Persimmon:Lerp(Theme.Ink, 0.25)
 			elseif tone == "No" then Theme.Berry
 			else Theme.InkSoft
+	end
+
+	function view.SetGroup(group: Group)
+		for id, tab in tabs do
+			tab.SetColor(if id == group then Theme.Persimmon else Theme.Stone)
+		end
 	end
 
 	function view.SetMarkers(wanted: { Marker })
@@ -618,13 +683,24 @@ function BuildView.new(root: Frame, actions: Actions)
 		layout = newLayout
 		Layout.Place(bar, newLayout.Bar)
 		Layout.Place(tray, newLayout.Cards)
-		local cardsAt = newLayout.Cards
-		local sheetW = math.min(cardsAt.W, 460)
+		local tabW = newLayout.Tabs or 0
+		local beside = tabsWidth(newLayout)
+		list.Position = UDim2.fromOffset(INSET + beside, INSET)
+		list.Size = UDim2.new(1, -INSET * 2 - beside, 1, -INSET * 2)
+		local tabH = (newLayout.Cards.H - 12) / 2
+		for index, info in GROUPS do
+			local tab = tabs[info.Name].Root
+			tab.Visible = beside > 0
+			tab.Position = UDim2.fromOffset(4, 4 + (index - 1) * (tabH + 4))
+			tab.Size = UDim2.fromOffset(tabW, tabH)
+		end
+		local sheetAt = newLayout.Sheet
+		local sheetW = math.min(sheetAt.W, 460)
 		Layout.Place(sheet, {
-			X = cardsAt.X + (cardsAt.W - sheetW) / 2,
-			Y = cardsAt.Y,
+			X = sheetAt.X + (sheetAt.W - sheetW) / 2,
+			Y = sheetAt.Y,
 			W = sheetW,
-			H = cardsAt.H,
+			H = sheetAt.H,
 		})
 		local doneWidth = if input == "Touch" then 74 else 96
 		district.Size = UDim2.new(1, -doneWidth - 6, 1, 0)

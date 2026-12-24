@@ -27,18 +27,39 @@ local UiConfig = {
 	InsidePlaces = { Inside = "Only inside", Outside = "Only outside" } :: { [string]: string },
 	BuildingHeight = 0.5, -- body units; a tap anywhere up to here counts for the building
 
+	-- Digging
+	DigSendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
+	UndoStrokes = 30,
+	StrokeWander = 7, -- pixels a finger moves, or
+	StrokeSeconds = 0.13, -- seconds it stays, before it digs: it may be the first finger of a pinch
+	PinchSeconds = 0.35, -- a second finger this soon takes back what the first one did
+	StrokeOutside = 14, -- pixels around the free part of the screen where a finger still digs
+	KeyRepeatFirst = 0.26, -- a held arrow key
+	KeyRepeat = 0.075,
+	ThingDepth = -0.12, -- body units: how deep in the cave things seem to stand, where a finger points at them
+	HintRestSeconds = 7, -- the hand shows how to dig again after this long without a stroke
+	HintStrokeSeconds = 2.6,
+	DugSoundCells = 3, -- this many cells at once sound as loud as it gets
+
 	-- Camera while building
 	DistrictViews = {
 		LeftShoulder = { Yaw = -76, Pitch = 52, Lift = 0.1 },
 		RightShoulder = { Yaw = 76, Pitch = 52, Lift = 0.1 },
 		Head = { Yaw = 0, Pitch = 56, Lift = 0.1 },
-		-- Straight in through the open front. Higher up, each floor would hide the one below it.
-		Chest = { Yaw = 0, Pitch = 7, Lift = 0.93, YawLimit = 38, PitchMin = 0, PitchMax = 26 },
+		-- Straight in through the opening, at the middle of the cave
+		Chest = { Yaw = 0, Pitch = 3, Lift = 0.93, YawLimit = 34, PitchMin = -8, PitchMax = 26 },
 		Back = { Yaw = 180, Pitch = 30, Lift = 0 },
 	} :: { [Types.DistrictId]: DistrictView },
 	FitMargin = 26, -- pixels kept between the outermost plots and the UI
 	FitMarginShare = 0.08, -- but at most this share of the free height, for phones on their side
 	NearestView = 2, -- body units; never closer than this on a big screen
+	CaveFieldOfView = 40, -- degrees; from further away less of each room hides behind the rock's edge
+	CaveNearest = 1, -- body units from the rock's face
+	CaveMargin = 5, -- pixels around a cave that fills the screen
+	CaveCellPixels = 22, -- layout pixels; where a whole cave would have smaller cells, the view starts nearer
+	CaveZoomMin = 0.34, -- close enough for one room
+	CaveZoomMax = 1.25,
+	CursorEdge = 0.72, -- the view follows a cursor further out than this share of the screen
 	CameraSpeed = 6, -- higher catches up sooner
 	EnterSeconds = 0.8,
 	LeaveSeconds = 0.5,

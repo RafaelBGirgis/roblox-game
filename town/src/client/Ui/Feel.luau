@@ -7,6 +7,7 @@ local Settings = require(script.Parent.Settings)
 local effects: { [string]: HapticEffect } = {}
 
 local TYPES: { [string]: Enum.HapticEffectType } = {
+	Dig = Enum.HapticEffectType.UIHover,
 	Tap = Enum.HapticEffectType.UIClick,
 	Place = Enum.HapticEffectType.UINotification,
 	Quake = Enum.HapticEffectType.GameplayCollision,
@@ -14,7 +15,7 @@ local TYPES: { [string]: Enum.HapticEffectType } = {
 
 local Feel = {}
 
--- "Tap", "Place" or "Quake". Phones without a motor simply do nothing.
+-- "Dig", "Tap", "Place" or "Quake". Phones without a motor simply do nothing.
 function Feel.Buzz(name: string)
 	if not Settings.Get("Shake") or GuiService.ReducedMotionEnabled then
 		return

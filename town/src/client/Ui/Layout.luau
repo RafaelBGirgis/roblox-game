@@ -24,14 +24,22 @@ export type Hud = {
 	Jump: Rect?,
 }
 
+export type Tool = "Dig" | "Fill" | "Place"
+
 export type Build = {
 	Side: boolean, -- cards in a column at the right instead of a row at the bottom
+	Wide: boolean, -- cards with the picture beside the words
 	Resources: { Rect },
 	Bar: Rect, -- district arrows, name and Done
-	Cards: Rect, -- also where a tapped building's repair and remove go
+	Cards: Rect,
 	Card: Rect, -- size of one card
+	Sheet: Rect, -- a tapped building's repair and remove
 	Free: Rect, -- where the district is seen
 	Notices: Rect,
+	-- In a cave
+	Tools: { Rect }?, -- Dig, Fill, Place, Undo
+	Tabs: number?, -- width of the tabs at the left of the cards: things to use, things to look at
+	Tip: Rect?, -- a word about digging, where the cards are when placing
 }
 
 local Layout = {}
@@ -176,7 +184,77 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	}
 end
 
-function Layout.Build(w: number, h: number): Build
+-- Four tools side by side.
+local function tools(area: Rect): { Rect }
+	local each = (area.W - GAP * 3) / 4
+	local list = {}
+	for index = 0, 3 do
+		table.insert(list, rect(area.X + index * (each + GAP), area.Y, each, area.H))
+	end
+	return list
+end
+
+-- A cave wants to be as large as it can be: its cells are small, and all of them are meant for a thumb. So the tools
+-- stay where thumbs rest, and cards are only there while something is being placed.
+local function buildInCave(w: number, h: number, tool: Tool): Build
+	local placing = tool == "Place"
+	if h < 430 and w >= 560 then
+		-- A phone on its side: the cave takes the full height, everything else stands beside it
+		local column = math.clamp(w - (h - EDGE * 2) - EDGE * 3, 244, 360)
+		local x = w - EDGE - column
+		local barY = EDGE + CHIP + Layout.Rate + 4
+		local toolsAt = rect(x, barY + 46 + GAP, column, 52)
+		local below = toolsAt.Y + toolsAt.H + GAP
+		local cards = rect(x, below, column, h - EDGE - below)
+		local free = rect(EDGE, EDGE, x - EDGE * 2, h - EDGE * 2)
+		return {
+			Side = false,
+			Wide = true,
+			Resources = chips(x, EDGE, column),
+			Bar = rect(x, barY, column, 46),
+			Cards = cards,
+			Card = rect(0, 0, 194, cards.H - 16),
+			Sheet = rect(x, toolsAt.Y, column, h - EDGE - toolsAt.Y),
+			Free = free,
+			Notices = rect(free.X + (free.W - 280) / 2, EDGE, 280, 74),
+			Tools = tools(toolsAt),
+			Tabs = 48,
+			Tip = if placing then nil else cards,
+		}
+	end
+	local big = w >= 700 and h >= 640
+	local gap = if big then EDGE else 5
+	local stripW = math.min(w - EDGE * 2, 480)
+	local barW = math.min(w - EDGE * 2, 520)
+	local barH = if big then 52 else 50
+	local toolsH = if big then 60 else 52
+	local toolsAt = rect((w - barW) / 2, h - EDGE - toolsH, barW, toolsH)
+	local cardsW = math.min(w - EDGE * 2, 1080)
+	local cardsH = if big then 184 else 100
+	local cards = rect((w - cardsW) / 2, toolsAt.Y - gap - cardsH, cardsW, cardsH)
+	local bar = rect((w - barW) / 2, (if placing then cards.Y else toolsAt.Y) - gap - barH, barW, barH)
+	local top = EDGE + CHIP + Layout.Rate + 4
+	local noticeW = math.min(w - EDGE * 2, 420)
+	return {
+		Side = false,
+		Wide = not big,
+		Resources = chips((w - stripW) / 2, EDGE, stripW),
+		Bar = bar,
+		Cards = cards,
+		Card = rect(0, 0, if big then 148 else 194, cardsH - 16),
+		Sheet = rect(cards.X, cards.Y, cardsW, h - EDGE - cards.Y),
+		Free = rect(EDGE, top, w - EDGE * 2, bar.Y - top - gap),
+		Notices = rect((w - noticeW) / 2, top, noticeW, 74),
+		Tools = tools(toolsAt),
+		Tabs = if big then 66 else 48,
+	}
+end
+
+-- `tool` is what the player holds in a cave, nil anywhere else.
+function Layout.Build(w: number, h: number, tool: Tool?): Build
+	if tool then
+		return buildInCave(w, h, tool)
+	end
 	if h < 430 and w >= 560 then
 		local column = 244
 		local left = w - column - EDGE * 3
@@ -184,9 +262,11 @@ function Layout.Build(w: number, h: number): Build
 		local top = EDGE + CHIP + Layout.Rate + 4
 		return {
 			Side = true,
+			Wide = true,
 			Resources = chips(EDGE, EDGE, left),
 			Bar = bar,
 			Cards = rect(w - EDGE - column, EDGE, column, h - EDGE * 2),
+			Sheet = rect(w - EDGE - column, EDGE, column, h - EDGE * 2),
 			Card = rect(0, 0, column - 16, 78),
 			Free = rect(EDGE, top, left, bar.Y - top - 4),
 			Notices = rect(EDGE + (left - 280) / 2, top, 280, 74),
@@ -203,9 +283,11 @@ function Layout.Build(w: number, h: number): Build
 	local noticeW = math.min(w - EDGE * 2, 420)
 	return {
 		Side = false,
+		Wide = false,
 		Resources = chips((w - stripW) / 2, EDGE, stripW),
 		Bar = bar,
 		Cards = cards,
+		Sheet = cards,
 		Card = rect(0, 0, if big then 148 else 122, cardsH - 16),
 		Free = rect(EDGE, top, w - EDGE * 2, bar.Y - top - 6),
 		Notices = rect((w - noticeW) / 2, top, noticeW, 74),

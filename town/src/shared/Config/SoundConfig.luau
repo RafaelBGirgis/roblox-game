@@ -37,6 +37,29 @@ local SoundConfig: { [string]: SoundDef } = {
 		Layers = { { Id = POP, Volume = 0.6, Speed = 0.8 }, { Id = POP, Volume = 0.35, Speed = 1.25, Delay = 0.08 } },
 		Vary = 0.08,
 	},
+	-- A handful of stones, and stones put back
+	Dig = {
+		Layers = {
+			{ Id = POP, Volume = 0.42, Speed = 0.62 },
+			{ Id = SHIELD, Volume = 0.14, Speed = 2.1, Delay = 0.03 },
+		},
+		Vary = 0.22,
+		Rest = 0.07,
+	},
+	Fill = {
+		Layers = { { Id = POP, Volume = 0.45, Speed = 0.45 }, { Id = POP, Volume = 0.25, Speed = 0.7, Delay = 0.06 } },
+		Vary = 0.15,
+		Rest = 0.08,
+	},
+	Undo = { Layers = { { Id = WHOOSH, Volume = 0.3, Speed = 1.7 } }, Vary = 0.05 },
+	Secret = {
+		Layers = {
+			{ Id = COINS, Volume = 0.35, Speed = 1.25 },
+			{ Id = LEVEL_UP, Volume = 0.25, Speed = 1.5, Delay = 0.08 },
+		},
+		Vary = 0.05,
+		Rest = 0.2,
+	},
 	Built = {
 		Layers = { { Id = POP, Volume = 0.5, Speed = 1.1 }, { Id = COINS, Volume = 0.2, Speed = 1.3, Delay = 0.1 } },
 		Vary = 0.1,

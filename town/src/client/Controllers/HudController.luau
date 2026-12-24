@@ -42,7 +42,6 @@ local book: any = nil
 local mount: Screen.Mount
 local open: "Settings" | "Book" | nil = nil -- the sheet over everything
 local fighting = false
-local buildLayout: Layout.Build? = nil
 
 local rates: { [string]: number } = {}
 local lastState: { Clock: number, Resources: { [string]: number } }? = nil
@@ -127,6 +126,20 @@ local function warn(state: TownState)
 	end
 end
 
+-- What the people ask to be built or dug, if that is what they ask for, and whether it belongs inside the golem.
+local function buildRequest(state: TownState): (boolean, boolean)
+	local request = state.Request
+	local config = request and RequestConfig[request.Kind]
+	if config == nil then
+		return false, false
+	end
+	local land = if config.District then DistrictConfig[config.District] else nil
+	local kind = string.match(config.Goal, "^Build:(%w+)$")
+	local place = if kind and BuildingConfig[kind] then BuildingConfig[kind].Place else nil
+	return kind ~= nil or config.Goal == "Dig",
+		config.Goal == "Dig" or place == "Inside" or (land ~= nil and land.Inside == true)
+end
+
 local function showRequest(state: TownState)
 	if doneText and os.clock() < doneUntil then
 		view.SetRequest(doneText, 1, true)
@@ -135,7 +148,17 @@ local function showRequest(state: TownState)
 	local request = state.Request
 	local config = request and RequestConfig[request.Kind]
 	if request and config then
-		view.SetRequest(config.Text, request.Progress, false)
+		local done, amount = controllers.CaveController.Goal(state)
+		if done == nil and config.Amount > 1 and string.find(config.Goal, "^Build:") then
+			done, amount = math.floor(request.Progress * config.Amount + 0.01), config.Amount
+		end
+		view.SetRequest(
+			config.Text,
+			request.Progress,
+			false,
+			if done then `{done} of {amount}` else nil,
+			(buildRequest(state))
+		)
 	else
 		view.SetRequest(nil, 0, false)
 	end
@@ -241,7 +264,7 @@ local function runMoments()
 	end
 	celebrating = true
 	while moments[1] do
-		if fighting or open ~= nil then
+		if fighting or open ~= nil or controllers.CaveController.Tool() ~= nil then
 			task.wait(0.3)
 			continue
 		end
@@ -366,7 +389,16 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		refresh()
 	elseif kind == "FloodEnd" then
 		HudController.Toast("The streets are dry again.", "Good")
+	elseif kind == "Secret" then
+		-- CaveController lets it jump out of the rock while the cave is in view; the rare ones are worth a word
+		local rare = id == "Crystal" or id == "Fossil"
+		if rare or controllers.CaveController.Tool() == nil then
+			HudController.Toast(event.Text or "Something was hidden in the rock!", "Good")
+		end
 	elseif kind == "RequestDone" then
+		if controllers.BuildController.IsOpen() then
+			HudController.Toast(event.Text or "Thank you, giant!", "Good") -- the bubble is not on screen now
+		end
 		doneText = event.Text or "Thank you, giant!"
 		doneUntil = os.clock() + UiConfig.RequestDoneSeconds
 		refresh()
@@ -504,15 +536,24 @@ function HudController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownHud", 7, function(width, height, input)
 		local layout = Layout.Hud(width, height, input == "Touch")
-		buildLayout = Layout.Build(width, height)
 		view.Apply(layout, input == "Touch", if input == "Gamepad" then "Y" else "B")
-		view.SetBuilding(if controllers.BuildController.IsOpen() then buildLayout else nil)
 		menu.Apply(layout)
 		book.Apply(layout)
 		moveChat(input)
 	end)
 	mount.Root.Visible = false
 	view = HudView.new(mount.Root, {
+		Request = function()
+			local state = mine()
+			if state then
+				local _, inside = buildRequest(state)
+				if inside then
+					controllers.BuildController.GoInside()
+				else
+					controllers.BuildController.Toggle()
+				end
+			end
+		end,
 		Inside = function()
 			controllers.BuildController.GoInside()
 		end,
@@ -580,7 +621,12 @@ function HudController:Start()
 	end
 	builder.Opened:Connect(function()
 		show(nil)
-		view.SetBuilding(buildLayout)
+		view.SetBuilding(builder.Layout())
+	end)
+	builder.Relaid:Connect(function()
+		if builder.IsOpen() then
+			view.SetBuilding(builder.Layout())
+		end
 	end)
 	builder.Closed:Connect(function()
 		view.SetBuilding(nil)
@@ -609,14 +655,17 @@ function HudController:Start()
 		measure(first)
 	end
 	refresh()
-	-- While the people wait for a building, the Build key breathes.
+	-- While the people wait for a building or a room, the key that leads there breathes.
 	while true do
 		task.wait(2)
 		local state = mine()
-		local request = state and state.Request
-		local config = request and RequestConfig[request.Kind]
-		if config and string.find(config.Goal, "^Build:") and not builder.IsOpen() and not fighting then
-			view.PulseBuild(true)
+		if state and not builder.IsOpen() and not fighting then
+			local building, inside = buildRequest(state)
+			if building and inside then
+				view.PulseInside()
+			elseif building then
+				view.PulseBuild(true)
+			end
 		end
 	end
 end
