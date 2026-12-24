@@ -89,7 +89,7 @@ return function(h)
 		end
 		check(not Grid.IsCell("Elbow", 1) and not Grid.IsCell(nil, 1))
 		print(`  {all} cells`)
-		check(all >= 1500)
+		check(all >= 7000)
 	end)
 
 	test("ways lead there and back over ground that is always open", function()
@@ -117,25 +117,25 @@ return function(h)
 		end
 		local ok, reason = can(3, 5)
 		refused(ok, reason, "edge")
-		check(can(2, 18), "beside the way")
-		check(select(2, can(10, 16)) == nil, "already open")
-		ok, reason = can(10, 16, "Fill")
+		check(can(2, 36), "beside the way")
+		check(select(2, can(20, 32)) == nil, "already open")
+		ok, reason = can(20, 32, "Fill")
 		refused(ok, reason, "heart")
-		ok, reason = can(1, 18, "Fill")
+		ok, reason = can(1, 36, "Fill")
 		refused(ok, reason, "way")
-		check(can(6, 16, "Fill"))
-		check(not can(6, 16, "Road") and not can(6, 16, "Dig") and not can(6, 16, "Pickle"))
+		check(can(13, 32, "Fill"))
+		check(not can(13, 32, "Road") and not can(13, 32, "Dig") and not can(13, 32, "Pickle"))
 
 		fill(state, "Chest", 2, 4, 5, 7, "1")
 		add(state, "Chest", "House", 3, 5)
-		add(state, "Chest", "CaveLamp", 8, 17)
+		add(state, "Chest", "CaveLamp", 14, 34)
 		ok, reason = can(3, 4)
 		refused(ok, reason, "holds up")
 		ok, reason = can(2, 7, "Fill")
 		refused(ok, reason, "House")
 		check(can(1, 5) and can(3, 8))
-		ok, reason = can(8, 18, "Fill")
-		check(ok or reason)
+		ok, reason = can(14, 34, "Fill")
+		refused(ok, reason, "in the way")
 		state.Open.Chest = false
 		ok, reason = can(1, 5)
 		refused(ok, reason, "opens when")
@@ -258,12 +258,12 @@ return function(h)
 		fill(state, "Chest", 1, 8, 5, 8, "1")
 		check(fits("House", 2, 5))
 		no("House", 1, 5, "bigger")
-		no("House", 4, 6, "solid rock")
+		no("House", 4, 6, "rock or a floor")
 		no("CaveLamp", 4, 7, "hang")
 		check(fits("CaveLamp", 4, 8) and fits("Swing", 4, 8))
 		no("TreeNursery", 4, 5, "sky")
-		no("Bunk", 10, 15, "heart")
-		no("Fern", 1, 18, "way")
+		no("Bunk", 20, 30, "heart")
+		no("Fern", 1, 36, "way")
 		add(state, "Chest", "House", 2, 5)
 		no("House", 4, 5, "already")
 		check(fits("House", 5, 5))
@@ -282,9 +282,9 @@ return function(h)
 		end
 		check(fits("House", 2, 2) and fits("Storehouse", 3, 2) and fits("Storehouse", 2, 3, 1))
 		no("no ground", "Storehouse", 2, 2, 0)
-		no("no ground", "House", 15, 17)
+		no("no ground", "House", 30, 34)
 		no("rock", "OreMine", 5, 5)
-		no("way", "House", 13, 9)
+		no("way", "House", 25, 18)
 		fill(state, id, 1, 13, 6, 6, "r")
 		no("road", "House", 5, 6)
 		check(fits("House", 5, 4) and fits("House", 5, 8))
@@ -303,10 +303,10 @@ return function(h)
 		add(state, id, "House", 5, 4)
 		no("already", "House", 5, 2)
 		-- Terraces and missing corners
-		check(fits("House", 5, 4, 0, "Back"))
-		no("level", "House", 5, 5, 0, "Back")
+		check(fits("House", 5, 9, 0, "Back"))
+		no("level", "House", 5, 10, 0, "Back")
 		no("no ground", "House", 2, 2, 0, "Crown")
-		check(fits("Keep", 9, 7, 0, "Crown"))
+		check(fits("Keep", 17, 14, 0, "Crown"))
 	end)
 
 	test("owner, footprint and what lies beside agree", function()
@@ -355,45 +355,45 @@ return function(h)
 	-- The way out of the start cave to the left shoulder
 	local function joined()
 		local state = fresh()
-		fill(state, "Chest", 2, 8, 18, 18, "1")
+		fill(state, "Chest", 2, 16, 36, 36, "1")
 		return state
 	end
 
 	test("reach: roads, doors, storehouses, broken and unfinished ones", function()
 		local state = fresh()
-		fill(state, "LeftShoulder", 3, 13, 9, 9, "r")
-		local home = add(state, "LeftShoulder", "House", 4, 7, 2)
+		fill(state, "LeftShoulder", 6, 25, 18, 18, "r")
+		local home = add(state, "LeftShoulder", "House", 8, 16, 2)
 		expect(Grid.Reach(state)[home.Id]).toBeNil()
 		expect(Grid.Reached(state).LeftShoulder).toBeNil()
-		fill(state, "Chest", 2, 8, 18, 18, "1")
+		fill(state, "Chest", 2, 16, 36, 36, "1")
 		expect(Grid.Reached(state).LeftShoulder).toBe(true)
-		-- (9,18) heart → (1,18): 8 steps, 1 over the way, 13 → 5: 8
-		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		-- (17,36) heart → (1,36): 16 steps, 1 over the way, 25 → 9: 16
+		expect(Grid.Reach(state)[home.Id]).toBe(33)
 		check(Grid.Reach(state) == Grid.Reach(state), "kept")
 		home.Turn = 0
 		expect(Grid.Reach(state)[home.Id], "door to the other side").toBeNil()
 		home.Turn = 2
-		local store = add(state, "LeftShoulder", "Storehouse", 9, 7, 2)
-		expect(Grid.Reach(state)[home.Id]).toBe(2)
+		local store = add(state, "LeftShoulder", "Storehouse", 16, 16, 2)
+		expect(Grid.Reach(state)[home.Id]).toBe(5)
 		expect(Grid.Reach(state)[store.Id]).toBe(0)
 		store.Progress = 0.5
-		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		expect(Grid.Reach(state)[home.Id]).toBe(33)
 		store.Progress, store.Health = 1, 0.1
-		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		expect(Grid.Reach(state)[home.Id]).toBe(33)
 		store.Health = 1
-		expect(Grid.Reach(state)[home.Id]).toBe(2)
-		put(state, "Chest", 4, 18, "0")
+		expect(Grid.Reach(state)[home.Id]).toBe(5)
+		put(state, "Chest", 4, 36, "0")
 		expect(Grid.Reach(state)[home.Id], "a storehouse of its own is no town").toBeNil()
-		put(state, "Chest", 4, 18, "1")
+		put(state, "Chest", 4, 36, "1")
 		state.Open.LeftShoulder = false
 		expect(Grid.Reach(state)[home.Id]).toBeNil()
 		state.Open.LeftShoulder = true
 		table.remove(state.Buildings, 2)
-		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		expect(Grid.Reach(state)[home.Id]).toBe(33)
 		expect(Grid.Reach(state)[store.Id]).toBeNil()
 		local near = Grid.Near(state, home.Id, 5)
 		expect(near).toEqual({ [home.Id] = 0 })
-		local market = add(state, "LeftShoulder", "Market", 9, 11, 0)
+		local market = add(state, "LeftShoulder", "Market", 13, 20, 0)
 		expect(Grid.Near(state, home.Id, 5)[market.Id]).toBe(2)
 		expect(Grid.Near(state, home.Id, 1)[market.Id]).toBeNil()
 	end)
@@ -485,19 +485,13 @@ return function(h)
 		local kinds =
 			{ "House", "House", "Bakery", "Storehouse", "Market", "Brewery", "Lantern", "House", "Watchtower" }
 		-- First the ways, so that every grid can be reached
-		for column = 9, 12 do
-			fill(state, "Chest", column, column, 19, 20, if column == 10 then "1" else "0")
-		end
-		fill(state, "Chest", 13, 20, 18, 18, "1")
-		fill(state, "Chest", 10, 10, 5, 14, "1")
-		fill(state, "Chest", 5, 16, 1, 1, "1")
-		fill(state, "Chest", 10, 10, 1, 5, "1")
-		fill(state, "LeftShoulder", 2, 13, 9, 9, "r")
-		fill(state, "RightShoulder", 3, 14, 9, 9, "r")
-		local skull = Grid.Of("Skull")
-		for row = 1, skull.Rows do
-			put(state, "Skull", 6, row, "1")
-		end
+		fill(state, "Chest", 20, 20, 37, 40, "1")
+		fill(state, "Chest", 25, 40, 36, 36, "1")
+		fill(state, "Chest", 20, 20, 1, 28, "1")
+		fill(state, "Chest", 10, 31, 1, 1, "1")
+		fill(state, "LeftShoulder", 4, 25, 18, 18, "r")
+		fill(state, "RightShoulder", 6, 27, 18, 18, "r")
+		fill(state, "Skull", 12, 12, 1, 20, "1")
 		local tries = 0
 		while #state.Buildings < wanted and tries < wanted * 4 do
 			tries += 1
@@ -558,7 +552,7 @@ return function(h)
 
 	test("a path walks cell by cell, over ways, as short as Reach says", function()
 		local state = grown(2, 50)
-		local heart = Grid.Cell("Chest", 10, 16)
+		local heart = Grid.Cell("Chest", 20, 32)
 		for _, building in state.Buildings do
 			local path = Grid.Path(state, "Chest", heart, building.Grid, building.Plot)
 			check(path, building.Kind)
@@ -577,14 +571,14 @@ return function(h)
 		end
 		local self = Grid.Path(state, "Chest", heart, "Chest", heart)
 		expect(self).toEqual({ { Grid = "Chest", Cell = heart } })
-		expect(Grid.Path(fresh(), "Chest", heart, "Crown", Grid.Cell("Crown", 9, 9))).toBeNil()
+		expect(Grid.Path(fresh(), "Chest", heart, "Crown", Grid.Cell("Crown", 17, 17))).toBeNil()
 		expect(Grid.Path(state, "Chest", 0, "Chest", heart)).toBeNil()
 	end)
 
-	test("at least 5 x 3 and a street fit into every cave, and every kind fits somewhere", function()
+	test("every grid is roomy, and every kind fits somewhere", function()
 		for _, id in Grid.Ids do
 			local config = Grid.Of(id)
-			check(config.Columns >= 7 and config.Rows >= 6, id)
+			check(config.Columns >= 14 and config.Rows >= 12, id)
 		end
 		for kind in CityConfig do
 			local found = false
@@ -604,11 +598,11 @@ return function(h)
 
 	test("pictures of kingdoms", function()
 		local rows = {}
-		for row = 1, 17 do
-			rows[row] = string.rep(if row == 9 then "r" else " ", 15)
+		for row = 1, 34 do
+			rows[row] = string.rep(if row == 18 then "r" else " ", 30)
 		end
-		rows[7] = "   H   M  ##G##"
-		rows[8] = string.rep(" ", 13) .. "w "
+		rows[7] = "   H   M  ##G##" .. string.rep(" ", 15)
+		rows[8] = string.rep(" ", 13) .. "w" .. string.rep(" ", 16)
 		local cells, places = Grid.ReadPlaces("LeftShoulder", rows, { H = "House 2", M = "Market 2", G = "Gatehouse" })
 		check(Grid.Valid("LeftShoulder", cells))
 		expect(#places).toBe(3)
@@ -616,13 +610,15 @@ return function(h)
 		expect(string.sub(cells, places[3].Plot, places[3].Plot)).toBe("r")
 		local cave = {}
 		for row = 1, Grid.Of("Chest").Rows do
-			cave[row] = string.rep("#", 20)
+			cave[row] = string.rep("#", 40)
 		end
-		cave[20] = "#..H" .. string.rep("#", 16)
+		cave[30] = "#=" .. string.rep("#", 38)
+		cave[40] = "#..H" .. string.rep("#", 36)
 		cells, places = Grid.ReadPlaces("Chest", cave, { H = "House" })
 		check(Grid.Valid("Chest", cells))
 		expect(string.sub(cells, 1, 6)).toBe("011110")
-		expect(string.sub(cells, 23, 26)).toBe("1110")
+		expect(string.sub(cells, 43, 46)).toBe("1110")
+		expect(string.sub(cells, 402, 402)).toBe("2")
 		expect(places[1].Plot).toBe(4)
 	end)
 
@@ -643,7 +639,7 @@ return function(h)
 	end)
 
 	test("quick enough for a full kingdom", function()
-		local state = grown(5, 150)
+		local state = grown(5, 400)
 		local function time(name, most, times, run)
 			local begun = os.clock()
 			for turn = 1, times do
@@ -657,7 +653,7 @@ return function(h)
 		time("Reach, nothing changed", 20, 200, function()
 			Grid.Reach(state)
 		end)
-		local open, cell = true, Grid.Cell("Chest", 3, 18)
+		local open, cell = true, Grid.Cell("Chest", 3, 36)
 		time("Reach after a change", 1500, 50, function()
 			open = not open
 			state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, cell, if open then "1" else "0")
