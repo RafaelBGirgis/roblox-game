@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 
 local Kit = require(script.Parent.Parent.Town.Kit)
@@ -108,6 +109,88 @@ function Land.Rects(columns: number, rows: number, has: Has?, kinds: { [number]:
 	return best :: { Rect }
 end
 
+-- Drawing again ------------------------------------------------------------------------------------------------------
+
+-- What was drawn last time, by key. What looks the same is taken over as it is, down to the very same shapes, so that a
+-- stroke of the brush costs little. A drawing that runs in a coroutine also rests now and then.
+type Group = { Sign: string, Specs: { Kit.Spec } }
+export type Memo = {
+	Old: { [string]: Group },
+	New: { [string]: Group },
+	Current: Group?,
+	From: number, -- where its shapes begin
+	Work: number,
+	Rest: number, -- work until the next rest
+}
+
+function Land.Memo(): Memo
+	return { Old = {}, New = {}, From = 1, Work = 0, Rest = 400 }
+end
+
+local function close(b: Kit.Sketch, memo: Memo)
+	local group = memo.Current
+	if group then
+		for index = memo.From, #b.Specs do
+			table.insert(group.Specs, b.Specs[index])
+		end
+		memo.Work += (#b.Specs - memo.From + 1) * 4
+		memo.Current = nil
+	end
+end
+
+-- To be called when a drawing is done
+function Land.Done(b: Kit.Sketch, memo: Memo)
+	close(b, memo)
+	memo.Old, memo.New = memo.New, {}
+	memo.Work = 0
+end
+
+function Land.Breathe(memo: Memo?, work: number)
+	if memo then
+		memo.Work += work
+		if memo.Work > memo.Rest and coroutine.isyieldable() then
+			memo.Work = 0
+			coroutine.yield()
+		end
+	end
+end
+
+-- Starts the group `key`; everything it depends on goes into `sign`. True when it was the same last time and needs no more.
+function Land.Again(b: Kit.Sketch, memo: Memo?, key: string, sign: string): boolean
+	b.Key = key
+	if memo == nil then
+		return false
+	end
+	close(b, memo)
+	Land.Breathe(memo, 1)
+	local group = memo.Old[key]
+	if group and group.Sign == sign then
+		for _, spec in group.Specs do
+			table.insert(b.Specs, spec)
+		end
+		memo.New[key] = group
+		return true
+	end
+	local fresh: Group = { Sign = sign, Specs = {} }
+	memo.New[key], memo.Current, memo.From = fresh, fresh, #b.Specs + 1
+	return false
+end
+
+-- What lies in a cave's rock, by cell. It never changes, and finding out takes a while.
+local secrets: { [string]: { [number]: string } } = {}
+function Land.Secrets(townId: number, id: GridId): { [number]: string }
+	local key = `{townId}{id}`
+	local found = secrets[key]
+	if found == nil then
+		found = {}
+		for cell = 1, Grid.Count(id) do
+			found[cell] = Grid.Secret(townId, id, cell) :: any
+		end
+		secrets[key] = found
+	end
+	return found
+end
+
 local OUT_X, OUT_Z = { 0, 1, 0, -1 }, { -1, 0, 1, 0 }
 
 -- The edge of an area seen from inside. `solid` says whether there is land beyond (and not the open air), `most` how
@@ -183,6 +266,12 @@ function Land.Edge(columns: number, rows: number, has: Has, solid: Has, most: nu
 end
 
 Land.OutX, Land.OutZ = OUT_X, OUT_Z
+
+-- Dug, with or without a floor. (Shared/Grid gets the same function; until then this one.)
+function Land.IsDug(cells: string, cell: number): boolean
+	local letter = string.byte(cells, cell)
+	return letter ~= nil and letter ~= 48
+end
 
 function Land.Between(seed: number, low: number, high: number): number
 	return low + Kit.Hash(seed) * (high - low)

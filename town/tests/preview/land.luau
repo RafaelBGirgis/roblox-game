@@ -51,6 +51,9 @@ local function scene(options)
 		end
 	end
 	state.Golem = kind
+	if options.Marks then
+		Maps.Mark(Grid, state)
+	end
 	local hidden = {}
 	for _, id in options.Hidden or {} do
 		hidden[id] = true
@@ -96,6 +99,19 @@ local function scene(options)
 		for _, item in handle.Items do
 			write(list, item.Part, item.Part.CFrame)
 		end
+		if options.Marks and state.Marks[id] then
+			local marks = {}
+			for _, cell in state.Marks[id] do
+				marks[cell] = true
+			end
+			local m = Kit.Sketch()
+			CaveLand.Marks(m, view, marks, state.Digging.Cell, state.Digging.Share, 48)
+			local drawn = Kit.Build(m, "Marks", SCALE, (carrier.Rotation + carrier.Position / SCALE) * origin, nil)
+			counts.marks = #drawn.Items
+			for _, item in drawn.Items do
+				write(list, item.Part, item.Part.CFrame)
+			end
+		end
 		for _, building in state.Buildings do
 			if building.Grid ~= id then
 				continue
@@ -127,12 +143,8 @@ local scenes = {
 	clay = scene({ Level = 3, Detail = "Simple", Kind = "Clay" }),
 	slate = scene({ Level = 3, Detail = "Simple", Kind = "Slate" }),
 	shut = scene({ Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } }),
-	empty = scene({ Level = 4, Land = {
-		Chest = Maps.Full.Chest,
-		LeftShoulder = { "...............", "...............", "...............", "...............", "...............", "...............",
-			"...............", "...............", "...............", "...............", "...............", "...............", "...............",
-			"...............", "...............", "...............", "..............." },
-	} }),
+	empty = scene({ Level = 4, Land = Maps.Empty }),
+	marks = scene({ Level = 4, Focus = "Chest", Marks = true }),
 }
 fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))

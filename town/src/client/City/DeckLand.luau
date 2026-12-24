@@ -45,6 +45,7 @@ type Field = {
 	Char: (column: number, row: number) -> number?, -- nil beyond the edge
 	Water: Land.Has, -- bridges stand in the water too
 	Key: string,
+	Memo: Land.Memo?,
 }
 
 local ROAD, WATER, STONE, NONE = string.byte("r"), string.byte("w"), string.byte("#"), string.byte("x")
@@ -61,7 +62,7 @@ end
 
 -- Reading ------------------------------------------------------------------------------------------------------------
 
--- "X" or "Z": the way a bridge leads over the water on this road cell; nil for a road on land. A road may be two wide.
+-- "X" or "Z": the way a bridge leads over the water on this road cell; nil for a road on land. A road may be four wide.
 local function bridgeAt(char: (number, number) -> number?, rows: number, column: number, row: number): string?
 	if char(column, row) ~= ROAD then
 		return nil
@@ -69,13 +70,13 @@ local function bridgeAt(char: (number, number) -> number?, rows: number, column:
 	local function crossing(dx: number, dz: number): boolean
 		-- Water on both sides, and the road goes on ahead or behind
 		local low, high = 0, 0
-		while low < 2 and char(column - dx * (low + 1), row - dz * (low + 1)) == ROAD do
+		while low < 4 and char(column - dx * (low + 1), row - dz * (low + 1)) == ROAD do
 			low += 1
 		end
-		while high < 2 and char(column + dx * (high + 1), row + dz * (high + 1)) == ROAD do
+		while high < 4 and char(column + dx * (high + 1), row + dz * (high + 1)) == ROAD do
 			high += 1
 		end
-		return low + high < 2
+		return low + high < 4
 			and char(column - dx * (low + 1), row - dz * (low + 1)) == WATER
 			and char(column + dx * (high + 1), row + dz * (high + 1)) == WATER
 	end
@@ -88,12 +89,12 @@ local function bridgeAt(char: (number, number) -> number?, rows: number, column:
 		local wide = 1
 		for _, by in { -1, 1 } do
 			local c = column + by
-			while wide < 4 and char(c, row) == ROAD and char(c, row - dz) == WATER do
+			while wide < 6 and char(c, row) == ROAD and char(c, row - dz) == WATER do
 				c += by
 				wide += 1
 			end
 		end
-		return wide < 4 and (char(column - 1, row) == ROAD or char(column + 1, row) == ROAD)
+		return wide < 6 and (char(column - 1, row) == ROAD or char(column + 1, row) == ROAD)
 	end
 	if crossing(1, 0) then
 		return "Z"
@@ -105,15 +106,16 @@ local function bridgeAt(char: (number, number) -> number?, rows: number, column:
 	return nil
 end
 
-local function fieldsOf(view: View, level: number): { Field }
+local function fieldsOf(view: View, level: number, memo: Land.Memo?): { Field }
 	local grid = GridConfig.Grids[view.Id]
 	local columns = grid.Columns
 	local shelf = grid.Shelf
 	local rows = if shelf then shelf.Rows else grid.Rows
 	local codes = { string.byte(view.Cells, 1, -1) }
 	local fields: { Field } = {}
-	for index = 1, grid.Rows // rows do
-		local first = (index - 1) * rows
+	for index = 1, math.ceil(grid.Rows / rows) do
+		local first = (index - 1) * (if shelf then shelf.Rows else rows)
+		rows = math.min(rows, grid.Rows - first) -- the last shelf may be a short one
 		local function char(column: number, row: number): number?
 			if column < 1 or column > columns or row < 1 or row > rows then
 				return nil
@@ -153,6 +155,7 @@ local function fieldsOf(view: View, level: number): { Field }
 				return column >= 1 and column <= columns and wet[(row - 1) * columns + column] == true
 			end,
 			Key = if shelf then `{index}` else "",
+			Memo = memo,
 		})
 	end
 	return fields
@@ -529,11 +532,15 @@ local function roads(b: Kit.Sketch, field: Field)
 			while bridgeAt(char, field.Rows, if alongX then c2 + 1 else c2, if alongX then r2 else r2 + 1) == along do
 				c2, r2 = if alongX then c2 + 1 else c2, if alongX then r2 else r2 + 1
 			end
-			-- And across, for a road two wide
-			local across = bridgeAt(char, field.Rows, if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2)
-				== along
-			if across then
+			-- And across, for a broad road
+			local across = 1
+			while
+				across < 4
+				and bridgeAt(char, field.Rows, if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2)
+					== along
+			do
 				c2, r2 = if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2
+				across += 1
 			end
 			for r = row, r2 do
 				for c = column, c2 do
@@ -542,7 +549,7 @@ local function roads(b: Kit.Sketch, field: Field)
 			end
 			local span = (if alongX then c2 - column else r2 - row) + 1
 			local long = span * CELL + 0.06
-			local broad = (if across then 2 else 1) * CELL + 0.012
+			local broad = across * CELL + 0.012
 			local frame = CFrame.new(
 				(px(field, column) + px(field, c2)) / 2,
 				field.Y,

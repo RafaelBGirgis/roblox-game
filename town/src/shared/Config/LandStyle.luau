@@ -29,10 +29,28 @@ local LandStyle = {
 		TowerRoof = rgb(70, 96, 170),
 		TowerTip = rgb(255, 206, 92),
 		Hole = rgb(40, 30, 38),
+		CaveFloor = rgb(206, 150, 94), -- trodden earth inside
+		Plank = rgb(224, 172, 104), -- floors that people have built
+		Beam = rgb(128, 82, 50),
+		Chalk = rgb(246, 244, 232), -- around what is to be dug
+		Rubble = rgb(150, 132, 116),
 		Good = rgb(112, 226, 122), -- a building that may stand here
 		Bad = rgb(255, 92, 84),
 	},
 	PavedTier = 3,
+
+	-- The caves. Depths along Z from the middle of the rooms, the viewer is on the minus side.
+	Rock = {
+		Face = -0.2, -- of the rock at the bottom; it leans back by Lean up to the top
+		Lean = 0.03,
+		Wall = 0.1, -- behind the rooms
+		Glow = rgb(132, 74, 42), -- of that wall
+		Dark = 0.2, -- how much darker than its outside the golem is within
+		Band = 10, -- rows of one layer
+		ArchAlong = 2.5, -- cells of a vault's corner at most
+		ArchUp = 1.8,
+	},
+	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
 
 	Wall = { Width = 0.6, Height = 1.5, Tower = 1.2, TowerHeight = 2.2 }, -- cells
 	FallLength = 0.5, -- of water over the rim
