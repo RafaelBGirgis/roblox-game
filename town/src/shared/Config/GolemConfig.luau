@@ -7,6 +7,7 @@ export type Kind = {
 	Dark: Color3,
 	Accent: Color3, -- what grows or lies on it: moss, sand, snow
 	Glow: Color3, -- eyes, cracks and heart
+	Spot: Color3, -- small things that differ from one golem to the next
 	Material: Enum.Material,
 	AccentMaterial: Enum.Material,
 	UnlockPopulation: number, -- most people the town has ever had
@@ -20,10 +21,11 @@ local GolemConfig = {
 		Fieldstone = {
 			Name = "Fieldstone",
 			Text = "Mossy, steady, a little slow to wake.",
-			Stone = rgb(158, 156, 146),
-			Dark = rgb(118, 116, 110),
+			Stone = rgb(178, 172, 158),
+			Dark = rgb(116, 110, 104),
 			Accent = rgb(112, 164, 82),
 			Glow = rgb(255, 196, 92),
+			Spot = rgb(222, 88, 70),
 			Material = Enum.Material.Slate,
 			AccentMaterial = Enum.Material.Grass,
 			UnlockPopulation = 0,
@@ -36,6 +38,7 @@ local GolemConfig = {
 			Dark = rgb(150, 86, 62),
 			Accent = rgb(232, 190, 130),
 			Glow = rgb(120, 226, 214),
+			Spot = rgb(58, 132, 158),
 			Material = Enum.Material.Sandstone,
 			AccentMaterial = Enum.Material.Sand,
 			UnlockPopulation = 0,
@@ -48,6 +51,7 @@ local GolemConfig = {
 			Dark = rgb(72, 86, 108),
 			Accent = rgb(232, 240, 246),
 			Glow = rgb(132, 208, 255),
+			Spot = rgb(176, 222, 244),
 			Material = Enum.Material.Slate,
 			AccentMaterial = Enum.Material.Snow,
 			UnlockPopulation = 0,
@@ -56,10 +60,11 @@ local GolemConfig = {
 		Ember = {
 			Name = "Ember Rock",
 			Text = "Warm to live on. Do not lick.",
-			Stone = rgb(78, 70, 74),
-			Dark = rgb(52, 46, 52),
-			Accent = rgb(140, 62, 44),
+			Stone = rgb(92, 82, 84),
+			Dark = rgb(66, 57, 62),
+			Accent = rgb(166, 72, 46),
 			Glow = rgb(255, 118, 48),
+			Spot = rgb(168, 156, 152),
 			Material = Enum.Material.Basalt,
 			AccentMaterial = Enum.Material.Slate,
 			UnlockPopulation = 30,
@@ -72,6 +77,7 @@ local GolemConfig = {
 			Dark = rgb(180, 116, 150),
 			Accent = rgb(250, 226, 238),
 			Glow = rgb(255, 140, 210),
+			Spot = rgb(168, 124, 214),
 			Material = Enum.Material.Marble,
 			AccentMaterial = Enum.Material.Marble,
 			UnlockPopulation = 60,
@@ -82,6 +88,20 @@ local GolemConfig = {
 	DoorAjar = 70, -- degrees while walking about: people see in and out
 	DoorOpen = 125, -- while sitting to build
 	DoorShut = 0, -- in a fight
+	DoorStiffness = 55, -- pull of the hinge, and how much it is slowed down
+	DoorDamping = 11,
+
+	-- The heart
+	BeatsAtRest = 0.75, -- per second
+	BeatsRunning = 2.1,
+	BeatSize = 0.18, -- how much it swells
+	HeartLight = 1.6, -- brightness in a happy town
+	HeartRange = 2.6, -- body units its light reaches
+
+	BlinkSeconds = 0.16,
+	BlinkEvery = { 2.5, 6.5 },
+	SleepyLids = 0.42, -- Old Moss
+	AnimateWithin = 320, -- studs from the camera
 }
 
 return table.freeze(GolemConfig)

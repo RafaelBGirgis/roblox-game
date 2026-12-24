@@ -16,6 +16,7 @@ local PLAN: { [Types.DistrictId]: { string } } = {
 	RightShoulder = { "BridgeHouse", "Cottage", "Storehouse", "Square", "Dock", "Springs" },
 	Back = { "Cottage", "Hut", "Cottage", "IceMine", "Cottage", "Storehouse", "Hut", "RainBarrel" },
 	Head = { "Windmill", "Lantern", "Farm", "Farm", "Windmill" },
+	Chest = { "MushroomCellar", "Burrow", "DripWell", "Burrow", "EchoHall", "Storehouse", "Burrow", "HeartForge" },
 }
 
 local LEGENDS = {
@@ -23,6 +24,7 @@ local LEGENDS = {
 	"A bird asked him the time. He is still thinking about it.",
 	"He sneezed in spring. We named the new valley after it.",
 	"The Lantern Tower was lit, and he smiled in his sleep.",
+	"His heart beats once a minute. We set our clocks by it.",
 }
 
 function MossTown.Create(townId: number, name: string, tier: number, population: number): Types.TownState

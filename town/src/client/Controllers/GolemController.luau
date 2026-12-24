@@ -1,0 +1,284 @@
+--!strict
+-- What is alive about a golem, on every giant near the camera: the doors of the chest swing to the `ChestDoor`
+-- attribute, the heart beats (faster on the run, brighter in a happy town, dimmer as courage goes in a fight), the eyes
+-- blink. It also keeps arms and legs from swinging through the towns, and sits the golem down so that one can see into
+-- his chest. All of it is drawn on this screen only.
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Body = require(Shared.Body)
+local BodyConfig = require(Shared.Config.BodyConfig)
+local Golem = require(Shared.Golem)
+local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemShape = require(Shared.Config.GolemShape)
+local Types = require(Shared.Types)
+local WorldConfig = require(Shared.Config.WorldConfig)
+
+local GolemController = { Priority = 70 }
+
+local HOST_TAG = "TownHost"
+local SIDES: { [string]: number } = { Left = -1, Right = 1 }
+
+type Joint = Motor6D -- or an AnimationConstraint, which has a Transform just the same
+
+type Life = {
+	Shell: Instance,
+	Doors: { [number]: Motor6D }, -- by side
+	Door: number, -- degrees
+	DoorSpeed: number,
+	Heart: BasePart?,
+	Light: PointLight?,
+	HeartColor: Color3,
+	Beat: number, -- 0..1, where in a beat
+	BlinkAt: number,
+	Lids: string, -- what the eyelids were last set for
+	Sit: number, -- 0 standing .. 1 seated
+}
+
+local heartSize = Vector3.one
+for _, stone in GolemShape.Chest do
+	if stone.Name == "Heart" then
+		heartSize = stone.Size
+	end
+end
+
+local lives: { [Instance]: Life } = {}
+local random = Random.new()
+local store: any = nil
+local battle: any = nil
+
+-- Parts of a shell may arrive one after the other, so whatever is missing is looked up again.
+local function find(life: Life)
+	for side, sign in SIDES do
+		if life.Doors[sign] == nil then
+			local door = life.Shell:FindFirstChild("ChestDoor" .. side)
+			local hinge = door and door:FindFirstChild("Hinge")
+			if hinge and hinge:IsA("Motor6D") then
+				life.Doors[sign] = hinge
+			end
+		end
+	end
+	if life.Heart == nil then
+		local heart = life.Shell:FindFirstChild("Heart")
+		if heart and heart:IsA("BasePart") then
+			life.Heart = heart
+			life.HeartColor = heart.Color
+		end
+	end
+	if life.Heart and life.Light == nil then
+		life.Light = life.Heart:FindFirstChildOfClass("PointLight")
+	end
+end
+
+local function lifeOf(host: Model): Life?
+	local shell = host:FindFirstChild(Golem.Folder)
+	if shell == nil then
+		lives[host] = nil
+		return nil
+	end
+	local life = lives[host]
+	if life == nil or life.Shell ~= shell then
+		local goal = host:GetAttribute("ChestDoor")
+		local before = life
+		local new: Life = {
+			Shell = shell,
+			Doors = {},
+			-- A new shell on the same body goes on where the old one was
+			Door = if before then before.Door elseif typeof(goal) == "number" then goal else GolemConfig.DoorAjar,
+			DoorSpeed = 0,
+			Heart = nil,
+			Light = nil,
+			HeartColor = Color3.new(1, 1, 1),
+			Beat = random:NextNumber(),
+			BlinkAt = os.clock() + random:NextNumber(0, GolemConfig.BlinkEvery[2]),
+			Lids = "",
+			Sit = if before then before.Sit else 0,
+		}
+		lives[host] = new
+		life = new
+	end
+	find(life)
+	return life
+end
+
+local function number(host: Instance, name: string, default: number): number
+	local value = host:GetAttribute(name)
+	return if typeof(value) == "number" then value else default
+end
+
+local function swingDoors(host: Model, life: Life, dt: number)
+	local goal = number(host, "ChestDoor", GolemConfig.DoorAjar)
+	-- Heavy stone on a hinge: gets going slowly, swings a little too far, knocks against the frame when it shuts
+	local step = math.min(dt, 1 / 20)
+	life.DoorSpeed += ((goal - life.Door) * GolemConfig.DoorStiffness - life.DoorSpeed * GolemConfig.DoorDamping) * step
+	life.Door += life.DoorSpeed * step
+	if life.Door < 0 then
+		life.Door = 0
+		life.DoorSpeed = math.abs(life.DoorSpeed) * 0.25
+	end
+	for side, hinge in life.Doors do
+		hinge.Transform = CFrame.Angles(0, math.rad(-life.Door * side), 0)
+	end
+end
+
+-- 0..1 of a full run. The heart does not race when the body falls or is thrown.
+local function effort(host: Model, scale: number): number
+	local torso = host:FindFirstChild("UpperTorso")
+	if torso == nil or not torso:IsA("BasePart") then
+		return 0
+	end
+	local velocity = torso.AssemblyLinearVelocity
+	local top = WorldConfig.RunSpeed * (scale / 4) ^ BodyConfig.SpeedPower
+	return math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / top, 0, 1)
+end
+
+local function fighterOf(townId: number): Types.Fighter?
+	local state = (if battle then battle.State() else nil) :: Types.BattleState?
+	for _, fighter in if state then state.Fighters else {} do
+		if fighter.TownId == townId then
+			return fighter
+		end
+	end
+	return nil
+end
+
+-- One thump and a smaller one right after it
+local function thump(at: number): number
+	local first = math.max(0, 1 - at / 0.16)
+	local second = if at > 0.24 then math.max(0, 1 - (at - 0.24) / 0.16) * 0.6 else 0
+	return math.max(first, second)
+end
+
+local function beatHeart(life: Life, scale: number, run: number, joy: number, dt: number)
+	local heart = life.Heart
+	if heart == nil then
+		return
+	end
+	life.Beat = (
+		life.Beat + dt * (GolemConfig.BeatsAtRest + (GolemConfig.BeatsRunning - GolemConfig.BeatsAtRest) * run)
+	) % 1
+	local swell = thump(life.Beat)
+	heart.Size = heartSize * scale * (1 + GolemConfig.BeatSize * swell)
+	heart.Color = life.HeartColor:Lerp(Color3.new(0, 0, 0), (1 - joy) * 0.55)
+	local light = life.Light
+	if light then
+		light.Range = GolemConfig.HeartRange * scale
+		light.Brightness = GolemConfig.HeartLight * (0.25 + 0.75 * joy) * (0.8 + 0.4 * swell)
+	end
+end
+
+local function blink(host: Model, life: Life, scale: number, down: boolean, now: number)
+	local open = number(host, "Lids", 0)
+	local share = open
+	if down then
+		share = 0.8
+	elseif now >= life.BlinkAt then
+		local age = (now - life.BlinkAt) / GolemConfig.BlinkSeconds
+		if age >= 1 then
+			life.BlinkAt = now + random:NextNumber(GolemConfig.BlinkEvery[1], GolemConfig.BlinkEvery[2])
+		else
+			share = math.max(open, math.min(1, 2 - math.abs(age * 2 - 1) * 2))
+		end
+	end
+	-- Most of the time nothing moves, and then nothing is written
+	local key = `{share}|{scale}`
+	if key ~= life.Lids then
+		life.Lids = key
+		Golem.SetLids(life.Shell, scale, share, number(host, "Frown", 0))
+	end
+end
+
+-- Limbs --------------------------------------------------------------------------------------------------------
+
+local function jointOf(host: Model, part: string, name: string): Joint?
+	local limb = host:FindFirstChild(part)
+	local joint = limb and limb:FindFirstChild(name)
+	if joint and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+		return joint :: any
+	end
+	return nil
+end
+
+local PARTS: { [string]: string } = { Shoulder = "UpperArm", Elbow = "LowerArm", Hip = "UpperLeg", Ankle = "Foot" }
+
+local function holdLimbs(host: Model, life: Life, dt: number)
+	local seated = host:GetAttribute("Sitting") == true
+	life.Sit = math.clamp(life.Sit + (if seated then dt else -dt) / BodyConfig.SitTweenSeconds, 0, 1)
+	for side, sign in SIDES do
+		local joints: { [string]: Joint } = {}
+		for name, part in PARTS do
+			local joint = jointOf(host, side .. part, side .. name)
+			if joint then
+				joints[name] = joint
+				if life.Sit > 0 then
+					joint.Transform = joint.Transform:Lerp(Golem.SitPose[side .. name], life.Sit)
+				end
+			end
+		end
+		local shoulder, elbow, hip = joints.Shoulder, joints.Elbow, joints.Hip
+		if shoulder then
+			shoulder.Transform = Golem.Limit("Shoulder", shoulder.Transform, sign)
+			if elbow then
+				elbow.Transform = Golem.LimitElbow(elbow.Transform, shoulder.Transform)
+			end
+		end
+		if hip and life.Sit == 0 then
+			hip.Transform = Golem.Limit("Hip", hip.Transform, sign)
+		end
+	end
+end
+
+-- Every frame --------------------------------------------------------------------------------------------------
+
+local function step(dt: number)
+	local camera = workspace.CurrentCamera
+	local now = os.clock()
+	for _, host in CollectionService:GetTagged(HOST_TAG) do
+		if not host:IsA("Model") then
+			continue
+		end
+		local torso = host:FindFirstChild("UpperTorso")
+		if
+			torso == nil
+			or not torso:IsA("BasePart")
+			or camera == nil
+			or (torso.Position - camera.CFrame.Position).Magnitude > GolemConfig.AnimateWithin
+		then
+			continue
+		end
+		local life = lifeOf(host)
+		if life == nil then
+			continue
+		end
+		local scale = Body.Scale(host)
+		local townId = number(host, "TownId", 0)
+		local town = (if store then store.Get(townId) else nil) :: Types.TownState?
+		local fighter = fighterOf(townId)
+		local joy = if town then math.clamp(town.Mood, 0, 1) else 1
+		if fighter and fighter.MaxCourage > 0 then
+			joy = math.clamp(fighter.Courage / fighter.MaxCourage, 0, 1)
+		end
+		holdLimbs(host, life, dt)
+		swingDoors(host, life, dt)
+		beatHeart(life, scale, effort(host, scale), joy, dt)
+		blink(host, life, scale, fighter ~= nil and fighter.Status == "Down", now)
+	end
+	for host in lives do
+		if not host:IsDescendantOf(workspace) then
+			lives[host] = nil
+		end
+	end
+end
+
+function GolemController:Init(controllers: { [string]: any })
+	store = controllers.TownStore
+	battle = controllers.BattleController
+end
+
+function GolemController:Start()
+	RunService.PreSimulation:Connect(step) -- after the animations, before their poses are used
+end
+
+return GolemController
