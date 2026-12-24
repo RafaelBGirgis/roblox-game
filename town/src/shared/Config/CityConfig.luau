@@ -528,7 +528,7 @@ local CityConfig: { [string]: Entry } = {
 		3,
 		1,
 		3,
-		60,
+		64,
 		{ Bricks = 20, Iron = 4 },
 		60,
 		"Stands in a wall, over a road.",

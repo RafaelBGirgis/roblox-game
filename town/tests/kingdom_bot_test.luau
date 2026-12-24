@@ -36,11 +36,8 @@ return function(h)
 	end
 
 	test("an attentive player", function()
-		local log = play({ minutes = 180, jumpEvery = 60, jump = 0.5, show = true, map = true })
+		local log = play({ minutes = 180, jumpEvery = 60, jump = 0.5 })
 		report("attentive", log)
-		for _, news in log.News do
-			print(string.format("  %5.1f %s", news[1] / 60, news[2]))
-		end
 		local early, later = gaps(log, 15), gaps(log, 90)
 		print(
 			string.format(
@@ -60,7 +57,7 @@ return function(h)
 	end)
 
 	test("a lazy player gets there too", function()
-		local log = play({ minutes = 180, lazy = true, jumpEvery = 200, jump = 0.4, show = true, every = 600 })
+		local log = play({ minutes = 180, lazy = true, jumpEvery = 200, jump = 0.4 })
 		report("lazy", log)
 		check(log.Ranks.Crafters and log.Ranks.Crafters <= 40, `Crafters at {log.Ranks.Crafters}`)
 		check(log.Ranks.Guildfolk, "no Guildfolk")
