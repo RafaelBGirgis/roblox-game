@@ -1,8 +1,8 @@
 # Score game kit
 
-Server parts that any small solo score game needs, ready to build Flatten Everything, Knock Them In or Blow Out Your
-Candles on. Nothing here is part of Sky Orchard: its project file doesn't include this folder. The kit does use Sky
-Orchard's `src/shared/Util`, unchanged.
+Server parts that any small solo score game needs: ready to build Knock Them In or Blow Out Your Candles on, and to fill
+the gaps in the finished builds of Flatten Everything and The Bag Hits Back. Nothing here is part of Sky Orchard: its
+project file doesn't include this folder. The kit does use Sky Orchard's `src/shared/Util`, unchanged.
 
 | Service | What it does |
 |---|---|
@@ -36,6 +36,21 @@ Scores are whole numbers. For a timed game, set `LowerIsBetter` and score millis
 
 Every run counts for every board. A game with a separate daily challenge needs its own board for it, which the kit
 doesn't do yet.
+
+## Adding it to a game that already saves
+
+Flatten Everything and The Bag Hits Back have their own saving, boards and score checks. Keep those. What they lack is
+purchases, analytics and a streak: `PurchaseService`, `AnalyticsEventService` and `DailyService`. Never run
+`ProfileService` next to another save system. Instead, give the three a small `ProfileService` module that wraps the game's
+own saving:
+
+- `ProfileLoaded`: a signal with the player and their data.
+- `GetData(player)`: the live data, or nil. It needs the `Daily`, `Funnel` and `PurchaseIds` fields from
+  `ProfileTemplate.luau`.
+- `WaitForData(player, timeout)`: the same, but waits for loading.
+- `Save(player)`: returns true only when a write that started after the call is stored. Purchases depend on this.
+
+They also listen to a `RoundService` with `Started(player, runNumber)` and `Finished(player, result)` signals.
 
 ## Checks
 
