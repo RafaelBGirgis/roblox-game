@@ -136,7 +136,7 @@ end
 local function clampPan(pan: Vector2, zoom: number): Vector2
 	local id = district
 	local most = if id and GridConfig.Grids[id].Kind == "Deck"
-		then gridHalf * math.clamp(1 - zoom * 0.75, 0, 1) -- seen aslant, so only roughly
+		then gridHalf * math.clamp(1 - zoom * 0.5, 0, 1) -- seen aslant, so only roughly
 		else (gridHalf - seenHalf * zoom):Max(Vector2.zero)
 	return Vector2.new(math.clamp(pan.X, -most.X, most.X), math.clamp(pan.Y, -most.Y, most.Y))
 end
@@ -211,7 +211,8 @@ local function stepDistrict(camera: Camera, dt: number)
 	local viewport = camera.ViewportSize
 	local home = walkingFov or camera.FieldOfView
 	walkingFov = home
-	local wanted = if cave then UiConfig.CaveFieldOfView else home
+	-- Narrow on open land as well: seen aslant with a wide view the far cells would be half the size of the near ones
+	local wanted = if cave then UiConfig.CaveFieldOfView else CityUiConfig.DeckFieldOfView
 	local fov = camera.FieldOfView + (wanted - camera.FieldOfView) * alpha
 	camera.FieldOfView = if math.abs(fov - wanted) < 0.05 then wanted else fov
 	local center = freeCenter or viewport / 2

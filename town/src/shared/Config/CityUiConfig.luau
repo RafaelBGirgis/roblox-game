@@ -38,6 +38,8 @@ local CityUiConfig = {
 	GlanceBack = 9, -- body units behind the golem while it looks there
 	GlanceUp = 5,
 
+	DeckFieldOfView = 30, -- degrees
+
 	-- Strokes
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
 	BatchCells = 40, -- in one Paint remote

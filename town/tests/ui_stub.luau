@@ -4,7 +4,7 @@ local roblox = require("@lune/roblox")
 local task = require("@lune/task")
 local Loader = require("./roblox_loader")
 
-local Stub = { Loader = Loader, Taps = {} }
+local Stub = { Loader = Loader, ScreenSize = roblox.Vector2.new(740, 360) }
 
 local function signal()
 	local listeners = {}
@@ -45,6 +45,7 @@ local EVENTS = {
 	InputChanged = true,
 	Completed = true,
 	Changed = true,
+	Died = true,
 }
 
 local methods = {}
@@ -84,6 +85,10 @@ meta.__index = function(self, key)
 	elseif EVENTS[key] then
 		own.Events[key] = own.Events[key] or signal()
 		return own.Events[key]
+	elseif key == "Position" and own.Class == "Part" then
+		return own.Values.CFrame.Position
+	elseif key == "AbsoluteSize" and own.Class == "ScreenGui" then
+		return Stub.ScreenSize
 	elseif key == "AbsolutePosition" or key == "AbsoluteSize" then
 		return roblox.Vector2.new(0, 0)
 	end
