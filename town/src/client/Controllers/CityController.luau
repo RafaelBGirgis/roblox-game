@@ -132,6 +132,8 @@ local lastStroke = -math.huge
 local lastStep = 0
 local lookFor: number? = nil -- a cell to bring near once the camera has turned to the grid
 local whole = false -- all of the grid is in view
+local farthest = math.huge -- how far the camera can go from the land while it is near, in studs; then all is shown
+local settledAt = 0
 local lookedAt: number? = nil -- before that
 local lastDeck: GridId = CityUiConfig.FirstGrid
 local visited = false -- the player has been inside or outside in this session
@@ -184,6 +186,9 @@ end
 local function isTouch(): boolean
 	return Screen.Input() == "Touch"
 end
+
+-- Luau holds 200 names in one file; what is pressed and what is drawn are kept together
+local Act, Draw = {}, {}
 
 -- The kingdom ahead of the server -----------------------------------------------------------------
 
@@ -547,6 +552,8 @@ local function refresh()
 	end
 	local mode = modeNow()
 	local goal = goalNow()
+	local groups = CityWords.OpenGroups(state)
+	group = if groups[group] then group else "Homes"
 	view.SetMode(mode)
 	view.SetTools(CityWords.Tools(state, grid), tool, strokes.CanUndo(grid), strokes.CanRedo(grid))
 	-- The panel says it while there is a pick in hand
@@ -558,7 +565,7 @@ local function refresh()
 		view.SetCards(
 			CityFeed.Cards(state, group, grid, wanted),
 			group,
-			CityWords.OpenGroups(state),
+			groups,
 			if wanted then CityConfig[wanted].Group else nil
 		)
 	elseif mode == "Hold" and held then
@@ -768,7 +775,7 @@ local function build(found: Verdict)
 end
 
 -- Has the room dug that the thing in hand needs. It stays in hand, and can be built as soon as they are done.
-local function digOut(found: Verdict, cells: { number }, state: State)
+function Act.digOut(found: Verdict, cells: { number }, state: State)
 	local count, reason = strokes.Carve(grid, cells, "Dig", state)
 	lastStroke = os.clock()
 	forget()
@@ -785,7 +792,7 @@ local function digOut(found: Verdict, cells: { number }, state: State)
 end
 
 -- Lays the floor that is missing, and puts the thing on it.
-local function layFloor(found: Verdict, cells: { number }, state: State)
+function Act.layFloor(found: Verdict, cells: { number }, state: State)
 	local count, reason = strokes.Carve(grid, cells, "Floor", state)
 	lastStroke = os.clock()
 	forget()
@@ -810,13 +817,13 @@ local function place()
 	elseif found.Waits then
 		toast("They are still digging here.", "Info")
 	elseif found.Spot.Floor then
-		layFloor(found, found.Spot.Floor, state)
+		Act.layFloor(found, found.Spot.Floor, state)
 	elseif found.Spot.Dig then
-		digOut(found, found.Spot.Dig, state)
+		Act.digOut(found, found.Spot.Dig, state)
 	end
 end
 
-local function turnHeld()
+function Act.turnHeld()
 	if held and not isCave(grid) then
 		local found = judge()
 		turn = ((if found then found.Spot.Turn else turn) + 1) % 4
@@ -885,7 +892,7 @@ local function pick(kind: string)
 	end
 end
 
-local function undo()
+function Act.undo()
 	release()
 	local state = future()
 	local count = if state then strokes.Undo(grid, state) else 0
@@ -900,7 +907,7 @@ local function undo()
 	refresh()
 end
 
-local function redo()
+function Act.redo()
 	release()
 	local state = future()
 	if state and strokes.Redo(grid, state) > 0 then
@@ -914,7 +921,7 @@ local function redo()
 	refresh()
 end
 
-local function setBrush(brush: CityBuildView.Brush)
+function Act.setBrush(brush: CityBuildView.Brush)
 	release()
 	brushes[tool] = brush
 	play("Pick")
@@ -922,7 +929,7 @@ local function setBrush(brush: CityBuildView.Brush)
 end
 
 -- Everywhere: what is not dug yet stays rock. Can be undone, one part of the golem at a time.
-local function stopDigging()
+function Act.stopDigging()
 	release()
 	local state = future()
 	if state == nil then
@@ -941,7 +948,7 @@ local function stopDigging()
 	refresh()
 end
 
-local function repair()
+function Act.repair()
 	local state = mine()
 	local building = if state and inspecting then CityWords.Building(state, inspecting) else nil
 	local cost = if state and building then CityFeed.RepairWood(state, building) else nil
@@ -957,7 +964,7 @@ local function repair()
 	Feel.Buzz("Place")
 end
 
-local function rise()
+function Act.rise()
 	local state = mine()
 	local building = if state and inspecting then CityWords.Building(state, inspecting) else nil
 	local info = if state and building then CityWords.Rise(state, building) else nil
@@ -972,7 +979,7 @@ local function rise()
 	Feel.Buzz("Place")
 end
 
-local function remove()
+function Act.remove()
 	local id = inspecting
 	if id == nil then
 		return
@@ -990,9 +997,25 @@ end
 
 -- Looking ------------------------------------------------------------------------------------------------
 
+-- The room that is left for the view. CameraController fits the grid into it anew when the size changes, so a hair more or
+-- less makes it look at CityMath.SetWhole again.
+local hair = 0
+local function setFree(anew: boolean)
+	local current = layout
+	if current == nil then
+		return
+	end
+	hair = if anew then 0.02 - hair else hair
+	local free = current.Free
+	controllers.CameraController.SetFree(
+		mount.ToScreen(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)) + GuiService:GetGuiInset(),
+		Vector2.new(free.W + hair, free.H) * mount.Scale
+	)
+end
+
 -- Brings the view so near that cells are easy to hit, with one of them in the middle. The camera has just turned to the
 -- grid and stands over its middle.
-local function comeNear(cell: number)
+function Act.comeNear(cell: number)
 	local current, camera, eye = layout, workspace.CurrentCamera, controllers.CameraController
 	if current == nil or camera == nil then
 		return
@@ -1005,26 +1028,45 @@ local function comeNear(cell: number)
 		middle - camera.ViewportSize / 2,
 		Vector2.new(free.W, free.H) * mount.Scale
 	)
-	local pixels = (if cave then CityUiConfig.CavePixels else CityUiConfig.DeckPixels) * mount.Scale
-	local zoom = math.clamp(GridConfig.Cell / perPixel / pixels, UiConfig.CaveZoomMin, UiConfig.CaveZoomMax)
+	local pixels = (
+		if cave
+			then CityUiConfig.CavePixels
+			elseif GridConfig.Grids[grid].Shelf then CityUiConfig.ShelfPixels
+			else CityUiConfig.DeckPixels
+	) * mount.Scale
+	local zoom = math.max(GridConfig.Cell / perPixel / pixels, UiConfig.CaveZoomMin)
+	if zoom > CityUiConfig.NearZoomMost then
+		-- A big screen: perhaps all of the grid has cells of that size
+		local share = if GridConfig.Grids[grid].Shelf then CityUiConfig.ShelfShare else CityUiConfig.NearShare
+		if zoom * share >= 1 then
+			Act.seeWhole()
+			lookedAt = cell
+			return
+		end
+		zoom = CityUiConfig.NearZoomMost
+	end
 	eye.Zoom(1e-6) -- all the way in, so that the next step counts from there
 	eye.Zoom(zoom / UiConfig.CaveZoomMin)
 	local way = CityMath.FromMiddle(grid, cell)
+	local fov = if cave then UiConfig.CaveFieldOfView else CityUiConfig.DeckFieldOfView
+	farthest = perPixel * camera.ViewportSize.Y / 2 / math.tan(math.rad(fov) / 2) * UiConfig.CaveZoomMax * scale
+	settledAt = os.clock() + 1.5
 	eye.Pan(CityMath.Unslide(grid, way, eye.Yaw(), CityUiConfig.Views[grid].Pitch) / (perPixel * zoom))
 end
 
 local function lookAt(cell: number)
-	whole, lookFor = false, cell
+	whole, lookFor, farthest = false, cell, math.huge
+	CityMath.SetWhole(false)
+	setFree(true)
 	controllers.CameraController.FocusDistrict(grid)
 end
 
 -- All of the grid at once, and back to where the player was.
-local function seeWhole()
+function Act.seeWhole()
 	local state, current = mine(), layout
 	if state == nil or current == nil or not measure() then
 		return
 	end
-	play("Pick")
 	if whole then
 		lookAt(lookedAt or CityMath.Home(state, grid))
 		return
@@ -1033,7 +1075,29 @@ local function seeWhole()
 	local at = pointOn(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2), false)
 	lookedAt = if at then CityMath.CellAt(grid, at) else nil
 	whole = true
+	CityMath.SetWhole(true)
+	setFree(true)
 	controllers.CameraController.Zoom(1e6)
+end
+
+-- Zoomed out as far as the near view goes, the whole grid comes into view.
+function Act.leadOver(time: number)
+	local current, camera = layout, workspace.CurrentCamera
+	if whole or current == nil or camera == nil or base == nil or time < settledAt then
+		return
+	end
+	local free = current.Free
+	local at = pointOn(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2), false)
+	if at then
+		local cell = CityMath.CellAt(grid, at)
+		local there = if cell then Grid.Place(grid, cell) else nil
+		if there and isCave(grid) then
+			there = Vector3.new(there.X, there.Y, CityMath.Front(grid)) -- the face of the rock, not the room behind
+		end
+		if there and (camera.CFrame.Position - (base :: CFrame) * (there * scale)).Magnitude > farthest * 0.97 then
+			Act.seeWhole()
+		end
+	end
 end
 
 -- Going from part to part ----------------------------------------------------------------------------
@@ -1047,11 +1111,7 @@ function relayout()
 	view.Apply(new, canvas.Input)
 	marks.Apply(new.Free, canvas.Input)
 	if isOpen then
-		local free = new.Free
-		controllers.CameraController.SetFree(
-			mount.ToScreen(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)) + GuiService:GetGuiInset(),
-			Vector2.new(free.W, free.H) * mount.Scale
-		)
+		setFree(false)
 	end
 	CityController.Relaid:Fire()
 end
@@ -1080,7 +1140,7 @@ function setGrid(id: GridId)
 	refresh()
 end
 
-local function stepGrid(direction: number)
+function Act.stepGrid(direction: number)
 	local state = mine()
 	if state == nil then
 		return
@@ -1099,7 +1159,7 @@ local function stepGrid(direction: number)
 	end
 end
 
-local function go(id: string)
+function Act.go(id: string)
 	local state = mine()
 	if state and not state.Open[id :: GridId] then
 		refuse(`{GridConfig.Grids[id :: GridId].Name} opens at {GridConfig.Grids[id :: GridId].People} people.`)
@@ -1180,7 +1240,7 @@ end
 
 local dots: { CityMarks.Dot } = {}
 local dotPool: { CityMarks.Dot } = {}
-local function dot(point: Vector2?, size: number, color: Color3, transparency: number, square: boolean?)
+function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: number, square: boolean?)
 	if point == nil or layout == nil or not within(point, layout.Free) then
 		return
 	end
@@ -1198,7 +1258,7 @@ end
 
 -- The cells the hand shows: a room or a way that was asked for and is not there yet. Until the player has dug a little it
 -- shows a room in any case.
-local function hintCells(state: State): { number }?
+function Draw.hintCells(state: State): { number }?
 	if pointer or holding or os.clock() - lastStroke < CityUiConfig.HintRestSeconds then
 		return nil
 	end
@@ -1230,30 +1290,30 @@ local function hintCells(state: State): { number }?
 end
 
 -- About how wide a cell is on the screen, near this one.
-local function widthOf(cell: number): number
+function Draw.widthOf(cell: number): number
 	local column = Grid.At(grid, cell)
 	local here, beside = middleOf(cell), middleOf(if column > 1 then cell - 1 else cell + 1)
 	return if here and beside then (here - beside).Magnitude else 24
 end
 
 -- What waits to be dug.
-local function drawMarks(state: State)
+function Draw.marks(state: State)
 	local list = state.Marks and state.Marks[grid]
 	if list == nil or list[1] == nil then
 		return
 	end
-	local size = widthOf(list[1]) * 0.6
+	local size = Draw.widthOf(list[1]) * 0.6
 	local most = #dots + CityUiConfig.MarkDots
 	for _, cell in list do
 		if #dots >= most then
 			break
 		end
-		dot(middleOf(cell), size, Theme.Honey, 0.45, true)
+		Draw.dot(middleOf(cell), size, Theme.Honey, 0.45, true)
 	end
 end
 
 -- The rectangle being drawn: a plate over the face of the rock, its rim in dots on open ground.
-local function drawBox(corner: Vector2, to: Vector2)
+function Draw.box(corner: Vector2, to: Vector2)
 	local box = CityMath.BoxOf(grid, corner, to)
 	if box == nil then
 		return
@@ -1271,18 +1331,18 @@ local function drawBox(corner: Vector2, to: Vector2)
 	for row = box.Bottom, box.Top do
 		local rim = row == box.Bottom or row == box.Top
 		for column = box.Left, box.Right, if rim then 1 else math.max(1, box.Right - box.Left) do
-			dot(middleOf(Grid.Cell(grid, column, row)), 11, Theme.Honey, 0.15)
+			Draw.dot(middleOf(Grid.Cell(grid, column, row)), 11, Theme.Honey, 0.15)
 		end
 	end
 end
 
-local function drawPaint(state: State, time: number)
+function Draw.paint(state: State, time: number)
 	local still = GuiService.ReducedMotionEnabled
 	local at = pointer
 	local handAt: Vector2?, pressed = nil, false
 	local hintAt: Vector2? = nil
 	if tool == "Dig" or tool == "Unmark" then
-		drawMarks(state)
+		Draw.marks(state)
 	end
 	if tool == "Dig" then
 		local cells = edge or CityMath.Edge(state, grid)
@@ -1291,14 +1351,14 @@ local function drawPaint(state: State, time: number)
 		for _, cell in cells do
 			local point = middleOf(cell)
 			local far = if near and point then math.clamp((point - near).Magnitude / 90, 0, 1) else 1
-			dot(point, 7 - far * 2, Theme.OnColor, 0.2 + far * 0.4)
+			Draw.dot(point, 7 - far * 2, Theme.OnColor, 0.2 + far * 0.4)
 		end
 	end
-	local cells = hintCells(state)
+	local cells = Draw.hintCells(state)
 	if cells and #cells > 0 then
 		local breath = if still then 0 else 0.12 * math.sin(time * 4)
 		for _, cell in cells do
-			dot(middleOf(cell), 11, Theme.Honey, 0.3 + breath)
+			Draw.dot(middleOf(cell), 11, Theme.Honey, 0.3 + breath)
 		end
 		hintAt = middleOf(cells[1])
 		if Screen.Input() ~= "Gamepad" then
@@ -1323,7 +1383,7 @@ local function drawPaint(state: State, time: number)
 	local across = if type(brush) == "number" then brush else 1
 	if at and at.Box and at.At then
 		marks.SetRing(nil, 0, Theme.Honey)
-		drawBox(at.Box, at.At)
+		Draw.box(at.Box, at.At)
 	elseif at and at.Painting and at.Touch then
 		marks.SetRing(at.Point, 58, Theme.Honey)
 	elseif cursor then
@@ -1333,14 +1393,18 @@ local function drawPaint(state: State, time: number)
 			here = here:Lerp(middleOf(Grid.Cell(grid, column + 1, row + 1)) or here, 0.5)
 		end
 		local good = holding or at ~= nil or (CityLand.CanPaint(state, grid, cursor, tool :: KingdomTypes.Tool))
-		marks.SetRing(here, math.max(14, widthOf(cursor) * across * 1.05), if good then Theme.Honey else Theme.Stone)
+		marks.SetRing(
+			here,
+			math.max(14, Draw.widthOf(cursor) * across * 1.05),
+			if good then Theme.Honey else Theme.Stone
+		)
 	else
 		marks.SetRing(nil, 0, Theme.Honey)
 	end
 end
 
 -- The corners of a building on the screen.
-local function cornersOf(kind: string, plot: number, face: number): (Vector2?, Vector2?)
+function Draw.cornersOf(kind: string, plot: number, face: number): (Vector2?, Vector2?)
 	local bounds = CityMath.Bounds(grid, kind, plot, face)
 	local cell = GridConfig.Cell
 	local columns = GridConfig.Grids[grid].Columns
@@ -1369,7 +1433,7 @@ local function cornersOf(kind: string, plot: number, face: number): (Vector2?, V
 	return low, high
 end
 
-local function drawHold(state: State, host: Model, time: number)
+function Draw.hold(state: State, host: Model, time: number)
 	local kind = held :: string
 	local found = judge()
 	marks.SetRing(nil, 0, Theme.Honey)
@@ -1394,10 +1458,10 @@ local function drawHold(state: State, host: Model, time: number)
 		local cells: { number } = range or CityMath.Range(state, grid, kind, spot.Plot, spot.Turn, config.Range)
 		range = cells
 		for index = 1, math.min(#cells, CityUiConfig.RangeDots) do
-			dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
+			Draw.dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
 		end
 	end
-	local low, high = cornersOf(kind, spot.Plot, spot.Turn)
+	local low, high = Draw.cornersOf(kind, spot.Plot, spot.Turn)
 	local help: { Icon: string, Text: string }? = nil
 	if found.Problem == nil and not found.Waits and not (pointer and pointer.Moved) then
 		help = if spot.Floor
@@ -1406,7 +1470,7 @@ local function drawHold(state: State, host: Model, time: number)
 			else nil
 	end
 	if found.Waits then
-		drawMarks(state)
+		Draw.marks(state)
 	end
 	if low and high then
 		marks.SetFootprint({
@@ -1434,7 +1498,7 @@ end
 
 local signs: { CityMarks.Marker } = {}
 local signPool: { CityMarks.Marker } = {}
-local function drawSigns()
+function Draw.signs()
 	table.clear(signs)
 	local current = layout
 	if current == nil then
@@ -1464,7 +1528,7 @@ local pointAt: (point: Vector2) -> ()
 local moveCursor: (direction: Vector2) -> ()
 
 -- Keys, and a finger that paints at the edge of the picture, move the view along.
-local function moveView(time: number, dt: number)
+function Act.moveView(time: number, dt: number)
 	local eye, current = controllers.CameraController, layout
 	if current == nil then
 		return
@@ -1521,9 +1585,10 @@ local function step()
 	if lookFor then
 		local cell = lookFor
 		lookFor = nil
-		comeNear(cell)
+		Act.comeNear(cell)
 	end
-	moveView(time, dt)
+	Act.leadOver(time)
+	Act.moveView(time, dt)
 	local at = pointer
 	if at and tool ~= "Place" and not at.Painting and time - at.Time > UiConfig.StrokeSeconds then
 		begin(at)
@@ -1543,7 +1608,7 @@ local function step()
 	table.clear(dots)
 	local mode = modeNow()
 	if mode == "Hold" then
-		drawHold(state, host, time)
+		Draw.hold(state, host, time)
 	else
 		local renderer = controllers.StageController.Renderer
 		if shownGhost and renderer then
@@ -1552,7 +1617,7 @@ local function step()
 		end
 		marks.SetFootprint(nil)
 		if mode == "Paint" then
-			drawPaint(state, time)
+			Draw.paint(state, time)
 		else
 			marks.SetHand(nil, false)
 			marks.SetHint(nil, nil, 0)
@@ -1566,11 +1631,11 @@ local function step()
 				or CityMath.Range(state, grid, building.Kind, building.Plot, building.Turn, config.Range)
 			range = cells
 			for index = 1, math.min(#cells, CityUiConfig.RangeDots) do
-				dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
+				Draw.dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
 			end
 		end
 		if building then
-			local low, high = cornersOf(building.Kind, building.Plot, building.Turn)
+			local low, high = Draw.cornersOf(building.Kind, building.Plot, building.Turn)
 			if low and high then
 				local size = high - low
 				marks.SetRing((low + high) / 2, math.max(size.X, size.Y) * 1.1, Theme.Honey)
@@ -1578,7 +1643,7 @@ local function step()
 		end
 	end
 	marks.SetDots(dots)
-	drawSigns()
+	Draw.signs()
 end
 
 -- Opening and closing --------------------------------------------------------------------------------
@@ -1942,7 +2007,7 @@ local function direct(direction: Vector2, cards: boolean)
 	end
 end
 
-local function accept()
+function Act.accept()
 	local mode = modeNow()
 	if mode == "Hold" then
 		place()
@@ -1959,9 +2024,9 @@ local function accept()
 		local state = mine()
 		local building = if state and inspecting then CityWords.Building(state, inspecting) else nil
 		if state and building and CityFeed.RepairWood(state, building) then
-			repair()
+			Act.repair()
 		else
-			rise()
+			Act.rise()
 		end
 	elseif mode == "Cards" and area == "Cards" and focused then
 		pick(focused)
@@ -1981,7 +2046,7 @@ local function accept()
 	end
 end
 
-local function back()
+function Act.back()
 	if mapOpen then
 		mapOpen = false
 		refresh()
@@ -2001,14 +2066,14 @@ local function back()
 	end
 end
 
-local function openMap()
+function Act.openMap()
 	release()
 	mapOpen = not mapOpen
 	play("Pick")
 	refresh()
 end
 
-local function toolAt(index: number)
+function Act.toolAt(index: number)
 	local state = mine()
 	if state then
 		local tools = CityWords.Tools(state, grid)
@@ -2036,47 +2101,47 @@ local DIRECTIONS: { [Enum.KeyCode]: { Way: Vector2, Cards: boolean } } = {
 }
 
 local ACTIONS: { [Enum.KeyCode]: () -> () } = {
-	[Enum.KeyCode.ButtonA] = accept,
-	[Enum.KeyCode.Return] = accept,
-	[Enum.KeyCode.Space] = accept,
-	[Enum.KeyCode.ButtonB] = back,
-	[Enum.KeyCode.Backspace] = back,
+	[Enum.KeyCode.ButtonA] = Act.accept,
+	[Enum.KeyCode.Return] = Act.accept,
+	[Enum.KeyCode.Space] = Act.accept,
+	[Enum.KeyCode.ButtonB] = Act.back,
+	[Enum.KeyCode.Backspace] = Act.back,
 	[Enum.KeyCode.Q] = function()
-		stepGrid(-1)
+		Act.stepGrid(-1)
 	end,
 	[Enum.KeyCode.E] = function()
-		stepGrid(1)
+		Act.stepGrid(1)
 	end,
 	[Enum.KeyCode.ButtonL1] = function()
-		stepGrid(-1)
+		Act.stepGrid(-1)
 	end,
 	[Enum.KeyCode.ButtonR1] = function()
-		stepGrid(1)
+		Act.stepGrid(1)
 	end,
-	[Enum.KeyCode.ButtonSelect] = openMap,
-	[Enum.KeyCode.M] = openMap,
-	[Enum.KeyCode.Z] = undo,
-	[Enum.KeyCode.Y] = redo,
-	[Enum.KeyCode.F] = seeWhole,
-	[Enum.KeyCode.ButtonY] = undo,
+	[Enum.KeyCode.ButtonSelect] = Act.openMap,
+	[Enum.KeyCode.M] = Act.openMap,
+	[Enum.KeyCode.Z] = Act.undo,
+	[Enum.KeyCode.Y] = Act.redo,
+	[Enum.KeyCode.F] = Act.seeWhole,
+	[Enum.KeyCode.ButtonY] = Act.undo,
 	[Enum.KeyCode.R] = function()
 		if inspecting then
-			repair()
+			Act.repair()
 		else
-			turnHeld()
+			Act.turnHeld()
 		end
 	end,
-	[Enum.KeyCode.U] = rise,
-	[Enum.KeyCode.X] = remove,
+	[Enum.KeyCode.U] = Act.rise,
+	[Enum.KeyCode.X] = Act.remove,
 	[Enum.KeyCode.ButtonX] = function()
 		if inspecting then
-			remove()
+			Act.remove()
 		elseif held then
-			turnHeld()
+			Act.turnHeld()
 		else
 			local state = mine()
 			local tools = if state then CityWords.Tools(state, grid) else {}
-			toolAt(((table.find(tools :: { string }, tool) or 0) + 1) % (#tools + 1) + 1)
+			Act.toolAt(((table.find(tools :: { string }, tool) or 0) + 1) % (#tools + 1) + 1)
 		end
 	end,
 }
@@ -2257,7 +2322,7 @@ local function sheetOpen(): boolean
 end
 
 -- True when the key meant something here; then nobody else gets to see it.
-local function keyDown(key: Enum.KeyCode): boolean
+function Act.keyDown(key: Enum.KeyCode): boolean
 	if sheetOpen() or controllers.TownStore.IsFighting() then
 		return false
 	elseif key == Enum.KeyCode.I then
@@ -2293,12 +2358,12 @@ local function keyDown(key: Enum.KeyCode): boolean
 		if number == nil then
 			return false
 		end
-		toolAt(number)
+		Act.toolAt(number)
 	end
 	return true
 end
 
-local function keyUp(key: Enum.KeyCode)
+function Act.keyUp(key: Enum.KeyCode)
 	heldKeys[key] = nil
 	if key == heldKey then
 		heldKey = nil
@@ -2312,19 +2377,19 @@ local down: { [Enum.KeyCode]: boolean } = {} -- pressed here, so letting go belo
 local function onKey(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
 	local key = input.KeyCode
 	if inputState == Enum.UserInputState.Begin then
-		if UserInputService:GetFocusedTextBox() == nil and keyDown(key) then
+		if UserInputService:GetFocusedTextBox() == nil and Act.keyDown(key) then
 			down[key] = true
 			return Enum.ContextActionResult.Sink
 		end
 	elseif down[key] and inputState ~= Enum.UserInputState.Change then
 		down[key] = nil
-		keyUp(key)
+		Act.keyUp(key)
 		return Enum.ContextActionResult.Sink
 	end
 	return Enum.ContextActionResult.Pass
 end
 
-local function onRight(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
+function Act.onRight(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
 	if sheetOpen() then
 		rightAt = nil
 		return Enum.ContextActionResult.Pass
@@ -2344,7 +2409,13 @@ function bindKeys()
 	table.move(NUMBERS, 1, #NUMBERS, #keys + 1, keys)
 	ContextActionService:BindActionAtPriority(KEYS_ACTION, onKey, false, OVER_ROBLOX, table.unpack(keys))
 	-- CameraController turns the view with the right button unless somebody took it
-	ContextActionService:BindActionAtPriority(PAN_ACTION, onRight, false, OVER_ROBLOX, Enum.UserInputType.MouseButton2)
+	ContextActionService:BindActionAtPriority(
+		PAN_ACTION,
+		Act.onRight,
+		false,
+		OVER_ROBLOX,
+		Enum.UserInputType.MouseButton2
+	)
 end
 
 local function onBegan(input: InputObject, processed: boolean)
@@ -2447,14 +2518,17 @@ function CityController:Init(loaded: { [string]: any })
 			controllers.HudController.OpenSheet("Goods")
 		end,
 		Request = CityController.ShowRequest,
-		Map = openMap,
-		Go = go,
+		Map = Act.openMap,
+		Go = Act.go,
 		Tool = setTool,
-		Undo = undo,
-		Redo = redo,
-		Whole = seeWhole,
-		Brush = setBrush,
-		StopDigging = stopDigging,
+		Undo = Act.undo,
+		Redo = Act.redo,
+		Whole = function()
+			play("Pick")
+			Act.seeWhole()
+		end,
+		Brush = Act.setBrush,
+		StopDigging = Act.stopDigging,
 		Group = function(name: string)
 			group = name :: CityWords.Group
 			focused = nil
@@ -2462,12 +2536,12 @@ function CityController:Init(loaded: { [string]: any })
 			refresh()
 		end,
 		Pick = pick,
-		Turn = turnHeld,
+		Turn = Act.turnHeld,
 		Place = place,
-		PutBack = back,
-		Repair = repair,
-		Rise = rise,
-		Remove = remove,
+		PutBack = Act.back,
+		Repair = Act.repair,
+		Rise = Act.rise,
+		Remove = Act.remove,
 		CloseBuilding = closeInspect,
 		Preview = function(kind: string, viewport: ViewportFrame)
 			controllers.StageController.Preview(kind, viewport)

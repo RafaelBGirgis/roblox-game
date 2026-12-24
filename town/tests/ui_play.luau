@@ -158,6 +158,39 @@ services.UserInputService = {
 		return Vector2.zero
 	end,
 }
+services.UserInputService.GetFocusedTextBox = function() end
+-- Keys go to the highest action first, as in Roblox; what sinks them is "processed" for everybody else
+local actions = {}
+services.ContextActionService = {
+	BindActionAtPriority = function(_, name, fn, _, priority, ...)
+		actions[name] = { Run = fn, At = priority, Keys = { ... } }
+	end,
+	UnbindAction = function(_, name)
+		actions[name] = nil
+	end,
+}
+local cameraZooms = 0
+services.ContextActionService:BindActionAtPriority("RbxCameraKeypress", function()
+	cameraZooms += 1
+	return Enum.ContextActionResult.Pass
+end, false, Enum.ContextActionPriority.Medium.Value, Enum.KeyCode.I, Enum.KeyCode.O)
+local function sunk(input, code)
+	local list = {}
+	for name, action in actions do
+		if table.find(action.Keys, code) then
+			table.insert(list, { Name = name, Run = action.Run, At = action.At })
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.At > b.At
+	end)
+	for _, action in list do
+		if action.Run(action.Name, input.UserInputState, input) == Enum.ContextActionResult.Sink then
+			return true
+		end
+	end
+	return false
+end
 local walks = nil
 services.StarterGui = {
 	SetCoreGuiEnabled = function(_, _, on)
@@ -237,11 +270,6 @@ controllers.SoundController = {
 		sounds[name] = (sounds[name] or 0) + 1
 	end,
 }
-controllers.MarkerController = {
-	PlaceOf = function()
-		return Vector3.new(100, 5, 100)
-	end,
-}
 for _, name in
 	{
 		"TownStore",
@@ -249,6 +277,7 @@ for _, name in
 		"CameraController",
 		"CityController",
 		"HudController",
+		"MarkerController",
 		"BuildController",
 		"CaveController",
 	}
@@ -360,9 +389,10 @@ local function drag(points, kind)
 end
 local function key(name)
 	local pressed = event(Enum.UserInputType.Keyboard, nil, Enum.KeyCode[name])
-	input.InputBegan:Fire(pressed, false)
+	input.InputBegan:Fire(pressed, sunk(pressed, Enum.KeyCode[name]))
 	frames(1)
-	input.InputEnded:Fire(pressed, false)
+	pressed.UserInputState = Enum.UserInputState.End
+	input.InputEnded:Fire(pressed, sunk(pressed, Enum.KeyCode[name]))
 	frames(2)
 end
 local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
@@ -480,6 +510,13 @@ local function play()
 	check(not City.IsOpen(), "and nothing can be opened")
 	whole()
 	check(gui:FindFirstChild("TownHud").Root.Visible, "the HUD is there")
+	task.wait(2.2)
+	check(City.IsOpen() and City.Grid() == "Chest", "a newborn golem's camera goes inside by itself")
+	same(City.Tool(), "Dig", "ready to dig")
+	frames(40)
+	clock += 1
+	City.Toggle()
+	frames(40)
 	check(find("TownHud", "^/Inside$") ~= nil, "Inside is there from the first minute")
 	check(find("TownHud", "Battle") == nil, "the battle is not")
 
@@ -499,6 +536,18 @@ local function play()
 	same(pressed, 3, "three keys for the others")
 
 	-- "Show me" for the very first wish: into the chest, digging
+	frames(3)
+	check(find("TownMarker", "^/Chest$") ~= nil, "the key on the chest is there")
+	check(find("TownHud", "^/Outside$") ~= nil, "and the one that leads outside")
+	press("TownHud", "^/Outside$")
+	same(City.Grid(), "LeftShoulder", "outside is open from the first minute")
+	frames(5)
+	check(find("KingdomBuild", "^/Panel/Cards/List/House$") ~= nil, "a house can be chosen there")
+	City.GoInside()
+	same(City.Grid(), "Chest", "and inside from there")
+	clock += 1
+	City.Toggle()
+	frames(40)
 	press("TownHud", "^/Request")
 	check(City.IsOpen(), "Show me opens the golem")
 	same(City.Grid(), "Chest", "at the chest")
@@ -521,10 +570,10 @@ local function play()
 		end
 		return list
 	end
-	-- A stroke over the edge of the rock
+	check(width >= 24, `cells are big enough for a thumb: {width}`)
+	-- A stroke over the edge of the rock: people dig it, so it is only marked
 	local edge = edgeInView()
 	check(#edge >= 3, `rock to dig is in view: {#edge}`)
-	local before = controllers.TownStore.Mine().Land.Chest.Cells
 	local target = edge[1]
 	drag({ pixel("Chest", target), pixel("Chest", target) + Vector2.new(1, 0) })
 	local paint = last("Paint")
@@ -532,23 +581,80 @@ local function play()
 	if paint then
 		same(paint[1], "Chest", "in the chest")
 		same(paint[3], "Dig", "with the pick")
-		same(paint[2][1], target, "the cell under the finger")
-		check(controllers.TownStore.Mine().Land.Chest.Cells ~= before, "seen at once")
-		-- The server agrees
+		check(table.find(paint[2], target) ~= nil, "the cell under the finger")
+		local list = controllers.TownStore.Mine().Marks
+		check(list and table.find(list.Chest, target) ~= nil, "seen at once")
+		-- The server agrees, and a little later the people have dug one of them
+		local waits = table.clone(paint[2])
+		fire("TownChange", 1, { Marks = { Chest = waits }, DigRate = 2 })
+		frames(2)
+		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2], "and it stays")
+		check(find("KingdomBuild", "^/Panel/Paint/Stop$") ~= nil, "it can be stopped")
+		waits = table.clone(waits)
+		table.remove(waits, table.find(waits, target))
 		state.Land.Chest = table.clone(state.Land.Chest)
 		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, target, "1")
-		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) } })
+		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) }, Marks = { Chest = waits } })
+		fire("TownEvents", 1, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { target } } })
 		frames(2)
-		same(controllers.TownStore.Mine().Land.Chest.Cells, state.Land.Chest.Cells, "and it stays")
+		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2] - 1, "one less to dig")
+		press("KingdomBuild", "^/Panel/Paint/Stop$")
+		same(controllers.TownStore.Mine().Marks, nil, "stopped")
+		press("KingdomBuild", "^/Undo$")
+		check(controllers.TownStore.Mine().Marks ~= nil, "undo takes the stop back")
+		press("KingdomBuild", "^/Redo$")
+		same(controllers.TownStore.Mine().Marks, nil, "and redo stops again")
+		fire("TownChange", 1, { Cleared = { "Marks" } })
+		frames(20)
 	end
 	-- One that is refused
-	local dug = controllers.TownStore.Mine().Land.Chest.Cells
 	edge = edgeInView()
 	drag({ pixel("Chest", edge[#edge]), pixel("Chest", edge[#edge]) + Vector2.new(1, 0) })
-	check(controllers.TownStore.Mine().Land.Chest.Cells ~= dug, "a second stroke")
+	check(controllers.TownStore.Mine().Marks ~= nil, "a second stroke")
 	fire("Notify", "No.", "Bad")
 	frames(2)
-	same(controllers.TownStore.Mine().Land.Chest.Cells, dug, "goes back when the server says no")
+	same(controllers.TownStore.Mine().Marks, nil, "goes back when the server says no")
+	-- A rectangle, with a brush for that; and to the edge of the picture, where the view moves along
+	press("KingdomBuild", "^/Panel/Paint/BrushBox$")
+	local room = City.Layout().Free
+	local middle = Vector2.new(room.X + room.W / 2, room.Y + room.H / 2)
+	local from = pixel("Chest", 1)
+	edge = edgeInView()
+	local corner = pixel("Chest", edge[1])
+	drag({ corner, corner + Vector2.new(20, 20), corner + Vector2.new(60, 60) })
+	local boxed = controllers.TownStore.Mine().Marks
+	local count = if boxed then #boxed.Chest else 0
+	check(count >= 4, `a rectangle is marked: {count}`)
+	press("KingdomBuild", "^/Undo$")
+	same(controllers.TownStore.Mine().Marks, nil, "and unmarked in one go")
+	local finger = event(Enum.UserInputType.Touch, middle)
+	from = pixel("Chest", 1)
+	input.InputBegan:Fire(finger, false)
+	frames(2)
+	finger.Position = Vector3.new(room.X + room.W - 4, middle.Y, 0)
+	input.InputChanged:Fire(finger, false)
+	frames(30)
+	check(pixel("Chest", 1).X < from.X - 60, "at the right edge the view goes right")
+	input.InputEnded:Fire(finger, false)
+	frames(3)
+	press("KingdomBuild", "^/Undo$")
+	press("KingdomBuild", "^/Panel/Paint/Brush1$")
+	-- All of it, and back
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
+	local corners = 0
+	for _, cell in { 1, 40, 1561, 1600 } do
+		corners += if inView("Chest", cell) then 1 else 0
+	end
+	same(corners, 4, "all of the chest can be seen")
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
+	check((pixel("Chest", 2) - pixel("Chest", 1)).Magnitude >= 24, "and it comes near again")
+	Camera.Zoom(1e6)
+	frames(90)
+	check(inView("Chest", 1) and inView("Chest", 1600), "zooming out by hand leads to all of it as well")
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
 
 	-- Every screen of a bigger kingdom, by keys and by tapping
 	local kingdom = States.Kingdom()
@@ -596,7 +702,7 @@ local function play()
 			)
 		end
 		check(seen >= 45, `enough of {id} is in view: {seen}`)
-		check(least >= 16, `cells of {id} are big enough: {least}`)
+		check(least >= 24, `cells of {id} are big enough: {least}`)
 	end
 	local start = City.Grid()
 	key("E")
@@ -633,11 +739,9 @@ local function play()
 		check(fits, "that fits")
 	end
 	key("Backspace")
-	key("B")
+	City.GoOutside()
 	clock += 1
-	if City.IsOpen() then
-		City.Toggle()
-	end
+	key("B")
 	check(not City.IsOpen(), "B closes")
 	same(walks, true, "the chat is back")
 	same(last("Sit")[1], false, "the golem stands up")
@@ -694,15 +798,36 @@ local function play()
 	key("I")
 	frames(60)
 	check(City.IsOpen(), "I goes inside")
+	frames(30)
+	local cellNow = (pixel("Chest", 802) - pixel("Chest", 801)).Magnitude
+	check(cellNow > 28, `the chest is seen from near on a big screen too: {cellNow}`)
 	same(City.Grid(), "Chest", "to the chest")
 	local mouse = event(Enum.UserInputType.MouseMovement, pixel("Chest", 40))
 	input.InputChanged:Fire(mouse, false)
 	frames(3)
 	key("One")
 	key("Z")
-	for _, name in { "Right", "Down", "Left", "Up", "Space", "Tab" } do
+	for _, name in { "Right", "Down", "Left", "Up", "Space", "Tab", "Y", "F", "F", "Six" } do
 		key(name)
 	end
+	same(cameraZooms, 0, "Roblox's camera never gets to see I or O")
+	frames(40)
+	local seenAt = pixel("Chest", 800)
+	local held = event(Enum.UserInputType.Keyboard, nil, Enum.KeyCode.A)
+	sunk(held, Enum.KeyCode.A)
+	frames(20)
+	held.UserInputState = Enum.UserInputState.End
+	sunk(held, Enum.KeyCode.A)
+	frames(20)
+	check(pixel("Chest", 800).X > seenAt.X + 50, "A moves the view to the left")
+	seenAt = pixel("Chest", 800)
+	local right = event(Enum.UserInputType.MouseButton2, Vector2.new(400, 400))
+	check(actions.KingdomPan ~= nil, "the right button is taken")
+	actions.KingdomPan.Run("KingdomPan", Enum.UserInputState.Begin, right)
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, Vector2.new(320, 400)), false)
+	actions.KingdomPan.Run("KingdomPan", Enum.UserInputState.End, right)
+	frames(30)
+	check(pixel("Chest", 800).X < seenAt.X - 40, "and drags the land along")
 	-- The body falls apart and comes back
 	player.CharacterRemoving:Fire(host)
 	frames(2)

@@ -26,7 +26,7 @@ local CityUiConfig = {
 		RightShoulder = deck(24, 56),
 		LeftArm = cave(0, 4),
 		RightArm = cave(0, 4),
-		Back = deck(180, 40),
+		Back = deck(180, 46),
 		LeftLeg = cave(0, 6),
 		RightLeg = cave(0, 6),
 		Skull = cave(180, 3),
@@ -39,11 +39,17 @@ local CityUiConfig = {
 	GlanceUp = 5,
 
 	DeckFieldOfView = 30, -- degrees
-	ViewShare = 0.8, -- of a grid is in view at zoom 1; all of it when zoomed out as far as it goes
+	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
+	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.
+	NearShare = 0.5,
+	ShelfShare = 0.8, -- the same as NearShare, on terraces: the view reaches their corners only from further out
+	WholeShare = 0.8,
 	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
 	-- middle, and all are seen aslant.
+	NearZoomMost = 1.1, -- on big screens; where cells would be smaller than this makes them, all of the grid is shown
 	CavePixels = 27,
-	DeckPixels = 36,
+	DeckPixels = 38,
+	ShelfPixels = 23, -- on terraces, some of which are much nearer than their middle
 	PanSpeed = 620, -- layout pixels a second, for held keys and at the edge of the picture
 	EdgePixels = 30, -- so near the edge a finger that paints moves the view along
 	EdgeSeconds = 0.22, -- after resting there this long

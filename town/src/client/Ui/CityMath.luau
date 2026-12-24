@@ -463,11 +463,19 @@ function CityMath.Front(id: GridId): number
 end
 
 -- Points that have to be in view at zoom 1, relative to the grid's middle: its corners and the roofs over a deck, drawn
--- together a little (ViewShare), so that a big grid can be looked at from near and still be seen whole.
+-- together a little, so that a big grid can be looked at from near and still be seen whole.
+local wholeInView = false
+function CityMath.SetWhole(whole: boolean)
+	wholeInView = whole
+end
+
 function CityMath.Corners(id: GridId): { Vector3 }
 	local middle, half = CityMath.Middle(id)
 	local points = {}
-	local share = CityUiConfig.ViewShare
+	local share = if wholeInView
+		then CityUiConfig.WholeShare
+		elseif GridConfig.Grids[id].Shelf then CityUiConfig.ShelfShare
+		else CityUiConfig.NearShare
 	for _, x in { -1, 1 } do
 		for _, y in { -1, 1 } do
 			if GridConfig.Grids[id].Kind == "Cave" then

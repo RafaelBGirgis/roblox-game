@@ -60,6 +60,8 @@ function CityStrokes.new(actions: Actions)
 	local ops: { [GridId]: { [number]: Op } } = {}
 	local marks: Marks = {} -- as shown, in the order they were made
 	local marked: { [GridId]: { [number]: boolean } } = {} -- the same, to look up
+	local said: { [GridId]: { number } } = {} -- as the server last said
+	local saidSet: { [GridId]: { [number]: boolean } } = {}
 	local markOps: { [GridId]: { [number]: Op } } = {} -- Leaves is "+" or "-"
 	local queue: { Batch } = {} -- not sent yet
 	local flight: { Batch } = {} -- sent, oldest first
@@ -350,31 +352,39 @@ function CityStrokes.new(actions: Actions)
 
 	-- The server ------------------------------------------------------------------------------------
 
+	-- Forgets the marks of this player that the server knows about by now.
+	local function agree(id: GridId, time: number)
+		local set = saidSet[id] or {}
+		for cell, op in markOps[id] or {} do
+			local on, at = op.Leaves == "+", op.Batch.SentAt
+			local agreed = (set[cell] == true) == on or (on and CityLand.IsDug(truth[id] or Grid.Start(id), cell)) -- dug already
+			if agreed and at and (not op.Again or time - at > AGAIN_SECONDS) then
+				markOps[id][cell] = nil
+			end
+		end
+	end
+
+	-- What the server said, with the marks still on their way laid over it.
+	local function layMarks(id: GridId)
+		local list, set = table.clone(said[id] or {}), saidSet[id] or {}
+		for cell, op in markOps[id] or {} do
+			if op.Leaves == "+" and not set[cell] and not CityLand.IsDug(cellsOf(id), cell) then
+				table.insert(list, cell)
+			elseif op.Leaves == "-" and set[cell] then
+				table.remove(list, table.find(list, cell))
+			end
+		end
+		if #list > 0 or marks[id] then
+			setMarks(id, list)
+		end
+	end
+
 	local function meetMarks(state: State, time: number)
 		for _, id in Grid.Ids do
-			local list: { number } = table.clone((state.Marks and state.Marks[id]) or {})
-			local waiting = markOps[id]
-			if waiting and next(waiting) then
-				local set: { [number]: boolean } = {}
-				for _, cell in list do
-					set[cell] = true
-				end
-				for cell, op in waiting do
-					local on = op.Leaves == "+"
-					local agreed = (set[cell] == true) == on
-						or (on and CityLand.IsDug(truth[id] or Grid.Start(id), cell)) -- dug already
-					if agreed and op.Batch.SentAt and (not op.Again or time - op.Batch.SentAt > AGAIN_SECONDS) then
-						(waiting :: any)[cell] = nil
-					elseif not agreed and on then
-						table.insert(list, cell)
-					elseif not agreed then
-						table.remove(list, table.find(list, cell))
-					end
-				end
-			end
-			if #list > 0 or marks[id] then
-				setMarks(id, list)
-			end
+			local list: { number } = (state.Marks and state.Marks[id]) or {}
+			said[id], saidSet[id] = list, CityLand.Set(state, id)
+			agree(id, time)
+			layMarks(id)
 		end
 		state.Marks = strokes.Marks()
 	end
@@ -387,11 +397,11 @@ function CityStrokes.new(actions: Actions)
 			if (changed == nil or changed[id]) and Grid.Valid(id, land.Cells) then
 				truth[id] = land.Cells
 			end
-			local said = truth[id]
-			if said == nil then
+			local real = truth[id]
+			if real == nil then
 				continue
 			end
-			local cells = said
+			local cells = real
 			for cell, op in ops[id] or {} do
 				local at = op.Batch.SentAt
 				local agreed = string.sub(cells, cell, cell) == op.Leaves
@@ -412,34 +422,27 @@ function CityStrokes.new(actions: Actions)
 	-- Takes back what is left of a batch; true if anything was.
 	local function lose(batch: Batch): boolean
 		if CityLand.Marks(batch.Tool) then
-			local waiting, back = markOps[batch.Grid] or {}, {}
-			local list = table.clone(marks[batch.Grid] or {})
+			local back = {}
 			for _, cell in batch.Cells do
-				local op = waiting[cell]
+				local op = (markOps[batch.Grid] or {})[cell]
 				if op and op.Batch == batch then
-					(waiting :: any)[cell] = nil
+					markOps[batch.Grid][cell] = nil
 					table.insert(back, cell)
-					local index = table.find(list, cell)
-					if op.Leaves == "-" and index == nil then
-						table.insert(list, cell)
-					elseif op.Leaves == "+" and index then
-						table.remove(list, index)
-					end
 				end
 			end
 			if #back > 0 then
-				setMarks(batch.Grid, list)
+				layMarks(batch.Grid)
 				actions.Show(batch.Grid, back, batch.Tool)
 			end
 			return #back > 0
 		end
-		local list, said = ops[batch.Grid] or {}, truth[batch.Grid]
+		local list, real = ops[batch.Grid] or {}, truth[batch.Grid]
 		local lost = {}
 		for _, cell in batch.Cells do
 			local op = list[cell]
 			if op and op.Batch == batch then
 				(list :: any)[cell] = nil
-				local now = if said then string.sub(said, cell, cell) else op.Leaves
+				local now = if real then string.sub(real, cell, cell) else op.Leaves
 				if now ~= op.Leaves then
 					shown[batch.Grid] = Grid.Set(cellsOf(batch.Grid), cell, now)
 					table.insert(lost, cell)
@@ -463,6 +466,11 @@ function CityStrokes.new(actions: Actions)
 
 	-- When the oldest stroke still without an answer was sent, or nil.
 	function strokes.OldestSent(): number?
+		for id, list in markOps do
+			if next(list) then
+				agree(id, os.clock())
+			end
+		end
 		while flight[1] and answered(flight[1]) do
 			table.remove(flight, 1)
 		end
