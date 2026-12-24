@@ -47,6 +47,9 @@ local shakeStrength, shakeUntil = 0, 0
 local touches: { [InputObject]: Vector2 } = {}
 local mouseDrag: Vector2? = nil
 local walkScale: number? = nil -- body scale the walking distance was last set for
+local calmDistance: number? = nil -- body units; the player's own zoom from before a fight
+local walkSet = 0 -- the latest change of the distance wins
+local fightUnits: number? = nil -- body units; set during a fight
 
 local function hostRoot(host: Model): BasePart?
 	local root = host:FindFirstChild("HumanoidRootPart") or host.PrimaryPart
@@ -365,6 +368,23 @@ end
 
 -- Walking distance -------------------------------------------------------------------------------
 
+local function setWalking(distance: number, scale: number)
+	local least, most = UiConfig.WalkDistanceMin * scale, UiConfig.WalkDistanceMax * scale
+	distance = math.clamp(distance, least, most)
+	walkSet += 1
+	local mine = walkSet
+	-- Roblox's camera has no "set distance", but it obeys the limits at once. Widen them first: least must stay
+	-- below most at every moment.
+	player.CameraMinZoomDistance = 0.5
+	player.CameraMaxZoomDistance = distance
+	player.CameraMinZoomDistance = distance
+	task.wait(0.2)
+	if walkSet == mine then
+		player.CameraMaxZoomDistance = most
+		player.CameraMinZoomDistance = least
+	end
+end
+
 -- Bigger body, further camera. The player's own zoom is kept, in proportion.
 local function fitWalking(character: Model)
 	local scale = Body.Scale(character)
@@ -372,23 +392,28 @@ local function fitWalking(character: Model)
 	if scale == walkScale or camera == nil then
 		return
 	end
-	local distance = UiConfig.WalkDistance * scale
+	local distance = (fightUnits or UiConfig.WalkDistance) * scale
 	local before = walkScale
 	if before and district == nil and not leaving then
 		distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude * scale / before
 	end
 	walkScale = scale
-	local least, most = UiConfig.WalkDistanceMin * scale, UiConfig.WalkDistanceMax * scale
-	distance = math.clamp(distance, least, most)
-	-- Roblox's camera has no "set distance", but it obeys the limits at once. Widen them first: least must stay
-	-- below most at every moment.
-	player.CameraMinZoomDistance = 0.5
-	player.CameraMaxZoomDistance = distance
-	player.CameraMinZoomDistance = distance
-	task.wait(0.2)
-	if walkScale == scale then
-		player.CameraMaxZoomDistance = most
-		player.CameraMinZoomDistance = least
+	setWalking(distance, scale)
+end
+
+-- A wider view during a fight, `units` body units away; nil gives the player's own zoom back.
+function CameraController.SetFight(units: number?)
+	if units == fightUnits then
+		return
+	end
+	local camera, character = workspace.CurrentCamera, player.Character
+	local scale = if character then Body.Scale(character) else 1
+	if camera and units and fightUnits == nil then
+		calmDistance = (camera.CFrame.Position - camera.Focus.Position).Magnitude / scale
+	end
+	fightUnits = units
+	if character then
+		setWalking((units or calmDistance or UiConfig.WalkDistance) * scale, scale)
 	end
 end
 
