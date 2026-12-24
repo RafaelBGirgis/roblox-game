@@ -11,6 +11,8 @@
 --   ctx.At(x, y, z, rx?, ry?, rz?)   a place, turned by degrees
 --   ctx:Window(size, cframe)         glass that lights up at night
 --   ctx:Gable(width, depth, rise, cframe, roof, wall, eaves?)   pitched roof on wall tops, gable to the front (5 parts at Full, else 2)
+--   ctx:Peak(width, depth, cframe, roof)   the same roof as one part, width / 2 high, sunk into the walls: for Block. Keep it a little
+--       shallower than the walls, or its lower half shows
 --   ctx:Smoke(cframe)                where smoke leaves a chimney
 --   ctx:In(cframe, draw)             everything in `draw` is placed relative to `cframe`
 --   ctx:Spin(part, axis, pivot?) / ctx:Sway(part, axis, degrees, pivot?)   the renderer moves it: it multiplies the part's
@@ -255,6 +257,12 @@ function Ctx.Gable(
 		local dark = if CityStyle.Colors[roof .. "Dark"] then roof .. "Dark" else roof
 		self:Block("Ridge", Vector3.new(0.26, 0.2, depth + over * 1.7), cframe * CFrame.new(0, rise + 0.2, 0), dark)
 	end
+end
+
+-- The same kind of roof in one part, for far away: always as high as it is wide to one side
+function Ctx.Peak(self: Ctx, width: number, depth: number, cframe: CFrame, roof: string): BasePart
+	local side = width / math.sqrt(2)
+	return self:Block("Roof", Vector3.new(side, side, depth), cframe * Ctx.At(0, 0, 0, 0, 0, 45), roof)
 end
 
 function Ctx.Smoke(self: Ctx, cframe: CFrame)
