@@ -15,6 +15,7 @@
       "$properties": { "CameraMaxZoomDistance": 140, "CameraMinZoomDistance": 4 },
       "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
     },
-    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": false } }
+    "StarterGui": { "$properties": { "ScreenOrientation": "Sensor" } },
+    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": false, "PlayerCharacterDestroyBehavior": "Enabled" } }
   }
 }
