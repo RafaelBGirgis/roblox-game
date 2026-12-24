@@ -3,7 +3,6 @@
 -- anywhere else.
 --
 -- A fight uses a copy of the town. When it ends, the real town is as it was: see KeepDamageShare.
-local Types = require(script.Parent.Parent.Types)
 
 -- What a building does in a fight. Strength is multiplied by the building's health.
 export type Weapon = {
@@ -43,64 +42,130 @@ local BattleConfig = {
 	-- Courage is the health of a fighter: people and homes make it, damage to buildings and body spends it
 	BaseCourage = 100,
 	CouragePerPerson = 1.2,
-	MaxCourage = 260,
+	MaxCourage = 300,
 	BodyShare = 0.6, -- of a hit's damage goes to courage; the building nearest the hit takes it as health
+	BareShare = 0.75, -- the same where no building stands to take the hit
 	BuildingHealth = 60, -- damage that breaks a Fragile = 1 building
+	LeastFragile = 0.6, -- even springs give in at last
+	ShieldFloor = 0.45, -- share of a hit that gets through any number of shields
 
-	Shove = { Damage = 14, Range = 3.2, Angle = 70, Push = 95, Cooldown = 0.8 }, -- Range in body units
-	Stomp = { Damage = 18, Range = 6, Push = 45, Lift = 45, Cooldown = 5, WindUp = 0.45 },
-	Volley = { Range = 170, Cooldown = 4, Spread = 0.05, BaseShot = { Damage = 5, Speed = 150 } }, -- pebbles, if no building shoots
+	-- Range and Girth in body units: arm's length of the one who shoves, plus part of the other's body. Angle: to
+	-- either side of the aim.
+	Shove = { Damage = 16, Range = 3.2, Girth = 0.5, Angle = 70, Push = 95, Lift = 22, Cooldown = 0.8 },
+	-- WindUp: warning before it lands. EdgeShare: damage left at full range. JumpOver: feet this far up are missed.
+	Stomp = { Damage = 22, Range = 6, Push = 45, Lift = 45, Cooldown = 5, WindUp = 0.45, EdgeShare = 0.5, JumpOver = 5 },
+	-- FullShots strike with full force; more shots than that add less and less (CrowdPower 0 = no loss, 1 = no gain).
+	-- AssistAngle: a volley flies as far as the fighter nearest to the aim, within this many degrees.
+	Volley = {
+		Range = 170,
+		Cooldown = 4,
+		Spread = 0.05,
+		BaseShot = { Damage = 5, Speed = 150 }, -- pebbles, if no building shoots
+		FullShots = 5,
+		CrowdPower = 0.5,
+		AssistAngle = 14,
+		SplashShare = 0.5, -- of the damage, for whoever stands beside the bang
+	},
 	Brace = { DamageShare = 0.35, PushShare = 0.2, SpeedShare = 0.35, MaxSeconds = 3, Cooldown = 2 },
 	Dash = { Speed = 150, Seconds = 0.25, Cooldown = 3 },
+	SlowShare = 0.55, -- walking speed while slowed
+	WindUpShare = 0.3, -- and while winding up a stomp
 	-- A hit lands on the district that faces it; from behind that is the Back
+	BackFrom = 0.5, -- how far behind counts: cosine of the angle from straight behind
+	HeadFrom = 0.7, -- and how steeply from above counts as the Head
 	SizeShare = 0.5, -- how much of the extra size of a bigger giant counts as strength (0 = none): keeps small towns in it
+	-- Hits between towns of different size: (their buildings / my buildings) ^ Power, within limits. Small towns are brave.
+	Underdog = { Power = 0.37, Least = 0.65, Most = 1.6 },
+	StackShare = 0.7, -- each further building that strengthens the same move adds this share of the one before
+	WindmillDash = 0.5, -- of a windmill's strength goes to the dash too
 
-	Points = { Knockout = 3, Broken = 1, Fall = 2 }, -- Fall: knocked off the isle by you
+	Points = { Knockout = 5, Broken = 1, Fall = 4 }, -- Fall: knocked off the isle by you
+	CreditSeconds = 8, -- a fall counts for whoever hit last, this long
+
+	-- The body as a target, in body units from the middle of the upper torso
+	Torso = { Feet = 3.2, Crown = 2, Radius = 1.4 },
+	SettleSeconds = 1, -- after being put somewhere, before falling counts again
+	EarlySeconds = 0.06, -- a move this much before its time still counts: clocks and lines differ
+	StrayDistance = 500, -- a fighter further than this from the isle is brought back
+
+	-- Server
+	StepRate = 30,
+	StateSeconds = 0.25, -- how often BattleState is sent while there are fighters
+	StateLeastSeconds = 0.1, -- at most this often, when something changed
+	IdleStateSeconds = 3, -- and while there are none
+
+	-- Stone giants
+	Rivals = {
+		FirstTownId = -10,
+		Names = { "Gravel Greta", "Slate Sam", "Boulder Bo", "Mossy Maude", "Pebble Pete", "Cliff Clara", "Rubble Rue" },
+		TownShare = 0.9, -- buildings, compared to the average player here
+		MinBuildings = 5,
+		MaxBuildings = 22,
+		-- Each pair is { against a town of MinBuildings, against one of MaxBuildings }
+		Power = { 0.55, 0.95 }, -- of the damage
+		Pause = { 1.5, 0.6 }, -- seconds between moves
+		Warning = { 0.6, 0.35 }, -- glowing eyes before a shove or volley
+		AimError = { 9, 3 }, -- degrees
+		BraceChance = { 0.15, 0.4 }, -- when a stomp or volley is coming
+		SpeedShare = { 0.7, 0.9 }, -- of a player's walk
+		TurnSpeed = 4, -- radians per second
+		ThinkSeconds = 0.25,
+		RetargetSeconds = 5,
+		FarUnits = 11, -- how far away the ones who love volleys stay, in body units
+		EdgeShare = 0.72, -- of the isle's radius: further out they walk inwards
+		LookAhead = 0.55, -- seconds: no step onto a place that is not on the isle
+		Grip = 3.2, -- how fast a push wears off
+		StayAfterHit = 3, -- seconds before a rival who was just hit makes room for a player
+		RenewSteps = 3, -- buildings: rivals further off the players' size than this are replaced in the break
+		RenewAfter = 7, -- seconds into the break, so that the winner can enjoy it
+		Accelerate = 90, -- studs per second, per second
+		KnockLimit = 170, -- the fastest a push can make them
+	},
 }
 
 local Weapons: { [string]: Weapon } = {
-	Hut = { Name = "Brave Hearts", Text = "More courage.", Role = "Heart", Amount = 6 },
-	Cottage = { Name = "Brave Hearts", Text = "A lot more courage.", Role = "Heart", Amount = 14 },
+	Hut = { Name = "Brave Hearts", Text = "More courage.", Role = "Heart", Amount = 9 },
+	Cottage = { Name = "Brave Hearts", Text = "A lot more courage.", Role = "Heart", Amount = 20 },
 	RainBarrel = {
 		Name = "Water Cannon",
 		Text = "Splashes that push giants back.",
 		Role = "Shot",
-		Amount = 4,
+		Amount = 7,
 		Shot = { Look = "Water", Speed = 170, Arc = 0.2, Splash = 6, Push = 30 },
 	},
 	Farm = {
 		Name = "Pumpkin Catapult",
 		Text = "Slow, heavy pumpkins.",
 		Role = "Shot",
-		Amount = 9,
+		Amount = 11,
 		Shot = { Look = "Pumpkin", Speed = 115, Arc = 0.6, Splash = 9 },
 	},
-	Storehouse = { Name = "Ammo Store", Text = "Volleys come faster.", Role = "Reload", Amount = 0.12 },
+	Storehouse = { Name = "Ammo Store", Text = "Volleys come faster.", Role = "Reload", Amount = 0.25 },
 	Windmill = { Name = "Tailwind", Text = "Dash further, shove harder.", Role = "Shove", Amount = 0.2 },
-	Springs = { Name = "Spring Armour", Text = "Protects this part of town.", Role = "Shield", Amount = 0.3 },
+	Springs = { Name = "Spring Armour", Text = "Protects this part of town.", Role = "Shield", Amount = 0.2 },
 	Dock = {
 		Name = "Fish Slinger",
 		Text = "Quick slippery fish.",
 		Role = "Shot",
-		Amount = 5,
+		Amount = 8,
 		Shot = { Look = "Fish", Speed = 210, Arc = 0.15, Splash = 4 },
 	},
-	Square = { Name = "War Drums", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.35 },
+	Square = { Name = "War Drums", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.65 },
 	IceMine = {
 		Name = "Ice Hurler",
 		Text = "Slows whoever it hits.",
 		Role = "Shot",
-		Amount = 5,
+		Amount = 8,
 		Shot = { Look = "Ice", Speed = 150, Arc = 0.3, Splash = 5, Slow = 1.5 },
 	},
 	Lantern = {
 		Name = "Fireworks",
 		Text = "Rockets with a big bang.",
 		Role = "Shot",
-		Amount = 8,
+		Amount = 10,
 		Shot = { Look = "Firework", Speed = 190, Arc = 0.05, Splash = 12 },
 	},
-	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.02 },
+	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.08 },
 	SunTemple = {
 		Name = "Sun Flare",
 		Text = "A blazing shot.",
@@ -130,10 +195,13 @@ local Weapons: { [string]: Weapon } = {
 		Shot = { Look = "Star", Speed = 140, Arc = 0.9, Splash = 12, Slow = 2 },
 	},
 	KiteTower = { Name = "Kite Wings", Text = "Dash again much sooner.", Role = "Dash", Amount = 0.45 },
-	DreamGarden = { Name = "Lullaby Shield", Text = "Protects this part of town well.", Role = "Shield", Amount = 0.5 },
+	DreamGarden = { Name = "Lullaby Shield", Text = "Protects this part of town well.", Role = "Shield", Amount = 0.4 },
 }
 
 for _, weapon in Weapons do
+	if weapon.Shot then
+		table.freeze(weapon.Shot)
+	end
 	table.freeze(weapon)
 end
 
