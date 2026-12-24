@@ -31,9 +31,9 @@ REPO = TESTS.parent.parent
 UNIT = REPO / "tests" / "unit"
 
 # Runs with lune; the fights are cut into parts that don't need each other.
-LUNE_RUNS = [("walkable", ""), ("battle_run", "24"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
+LUNE_RUNS = [("walkable", ""), ("battle_run", "50"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
 
-SLOW = ["walkable", "battle_run 24", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
+SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (

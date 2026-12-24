@@ -1,13 +1,15 @@
 --!nonstrict
 return function(h)
 	local BattleSim = h.load("Sim/BattleSim")
-	local Cave = h.load("Cave")
 	local BattleConfig = h.load("Config/BattleConfig")
-	local BuildingConfig = h.load("Config/BuildingConfig")
-	local DistrictConfig = h.load("Config/DistrictConfig")
+	local CityConfig = h.load("Config/CityConfig")
 	local GolemConfig = h.load("Config/GolemConfig")
+	local Grid = h.load("Grid")
+	local GridConfig = h.load("Config/GridConfig")
+	local KingdomMaker = h.load("Sim/KingdomMaker")
+	local KingdomSim = h.load("Sim/KingdomSim")
+	local PowerConfig = h.load("Config/PowerConfig")
 	local TownConfig = h.load("Config/TownConfig")
-	local TownSim = h.load("Sim/TownSim")
 	local expect, test, check = h.expect, h.test, h.check
 	local RULES, WEAPONS = BattleConfig.Rules, BattleConfig.Weapons
 
@@ -28,25 +30,38 @@ return function(h)
 		check(math.abs(a - b) < 1e-6, `{why or ""} {a} is not {b}`)
 	end
 
-	-- kinds: { { kind, district, plot } }
+	-- kinds: { { kind, grid, plot } }; these tests put them down wherever they like
 	local function town(kinds, people)
-		local state = TownSim.new(1, "Test")
-		state.Population = people or 10
-		for id in DistrictConfig do
-			state.Unlocked[id] = true
+		local state = KingdomSim.new(1, "Test")
+		for rank in state.People do
+			state.People[rank] = 0
 		end
+		state.People.Settlers = people or 10
+		for _, id in Grid.Ids do
+			state.Open[id] = true
+		end
+		state.Buildings = {}
 		for index, entry in kinds do
 			table.insert(state.Buildings, {
 				Id = index,
 				Kind = entry[1],
-				District = entry[2],
+				Grid = entry[2],
 				Plot = entry[3],
+				Turn = 0,
+				Level = 1,
 				Health = 1,
 				Progress = 1,
+				Work = 1,
 			})
 		end
 		return state
 	end
+	local function crowd(people)
+		return RULES.PeopleCourage * people / (people + RULES.PeopleHalf)
+	end
+	-- Two places on the upper terrace of the back, left and right, and one on the lowest
+	local B1, B2, B3 = Grid.Cell("Back", 3, 3), Grid.Cell("Back", 18, 3), Grid.Cell("Back", 3, 13)
+	local L1, L2 = Grid.Cell("LeftShoulder", 3, 3), Grid.Cell("LeftShoulder", 3, 13)
 
 	local function fighter(state)
 		local view = {
@@ -64,7 +79,7 @@ return function(h)
 	end
 
 	test("every building has a weapon, and its texts fit", function()
-		for kind, config in BuildingConfig do
+		for kind, config in CityConfig do
 			if config.Decor then
 				expect(WEAPONS[kind], kind).toBe(nil)
 				continue
@@ -73,42 +88,92 @@ return function(h)
 			check(#WEAPONS[kind].Text <= 50, kind)
 			check((WEAPONS[kind].Role == "Shot") == (WEAPONS[kind].Shot ~= nil), kind)
 		end
+		for kind in WEAPONS do
+			check(CityConfig[kind] ~= nil, kind)
+		end
 	end)
 
 	test("loadout: homes and people give courage, up to the most there is", function()
-		near(BattleSim.Loadout(town({}, 10)).Courage, 100 + 12)
-		near(BattleSim.Loadout(town({ { "Hut", "Back", 1 } }, 10)).Courage, 112 + WEAPONS.Hut.Amount)
-		near(BattleSim.Loadout(town({}, 5000)).Courage, RULES.MaxCourage)
+		near(BattleSim.Loadout(town({}, 10)).Courage, RULES.BaseCourage + crowd(10))
+		near(
+			BattleSim.Loadout(town({ { "House", "Back", B1 } }, 10)).Courage,
+			RULES.BaseCourage + crowd(10) + WEAPONS.House.Amount
+		)
+		near(
+			BattleSim.Loadout(
+				town({ { "House", "Back", B1 }, { "Keep", "Back", B2 }, { "Barracks", "Back", B3 } }, 5000)
+			).Courage,
+			RULES.MaxCourage
+		)
 	end)
 
-	test("loadout: pebbles without a weapon, less for each shot in a crowd but more in all", function()
-		local none = BattleSim.Loadout(town({}))
-		expect(#none.Shots).toBe(1)
-		near(none.Shots[1].Damage, RULES.Volley.BaseShot.Damage)
-		local last = 0
-		for count = 1, 8 do
-			local farms = {}
-			for plot = 1, count do
-				farms[plot] = { "Farm", "Back", plot }
-			end
-			local total = 0
-			for _, shot in BattleSim.Loadout(town(farms)).Shots do
-				total += shot.Damage
-			end
-			check(total > last and total <= count * WEAPONS.Farm.Amount + 1e-6)
-			last = total
-		end
-		check(last < 8 * WEAPONS.Farm.Amount * 0.85)
+	test("loadout: a house of a higher level is braver", function()
+		local state = town({ { "House", "Back", B1 } }, 0)
+		state.Buildings[1].Level = 4
+		near(
+			BattleSim.Loadout(state).Courage,
+			RULES.BaseCourage + WEAPONS.House.Amount * (1 + 3 * RULES.HouseLevelCourage)
+		)
 	end)
+
+	test("loadout: the golem's power counts, softened", function()
+		local plain = BattleSim.Loadout(town({ { "GrainFarm", "Back", B1 }, { "Toolsmith", "Back", B2 } }))
+		local state = town({ { "GrainFarm", "Back", B1 }, { "Toolsmith", "Back", B2 } })
+		state.Power = { Skin = 5, Fists = 10, Core = 4, Pick = 15, Bag = 10 }
+		local strong = BattleSim.Loadout(state)
+		local function more(id, level)
+			return 1 + level * PowerConfig[id].PerLevel * PowerConfig[id].InBattle
+		end
+		near(strong.Courage, plain.Courage * more("Skin", 5))
+		near(strong.Shove, plain.Shove * more("Fists", 10))
+		near(strong.Stomp, plain.Stomp * more("Fists", 10))
+		near(strong.Shots[1].Damage, plain.Shots[1].Damage * more("Fists", 10))
+		near(strong.Mend, plain.Mend * more("Core", 4))
+		near(strong.Down, 1 / more("Core", 4))
+		expect(strong.Dash).toBe(plain.Dash)
+		for id, power in PowerConfig do
+			state.Power[id] = power.MostLevel
+		end
+		check(BattleSim.Loadout(state).Courage <= plain.Courage * 2, "the strongest skin more than doubles courage")
+	end)
+
+	test(
+		"loadout: pebbles without a weapon, less for each shot in a crowd but more in all, up to a full volley",
+		function()
+			local none = BattleSim.Loadout(town({}))
+			expect(#none.Shots).toBe(1)
+			near(none.Shots[1].Damage, RULES.Volley.BaseShot.Damage)
+			local last = 0
+			for count = 1, RULES.Volley.MostShots + 5 do
+				local farms = {}
+				for index = 1, count do
+					farms[index] = { "GrainFarm", "Back", index }
+				end
+				local total = 0
+				local shots = BattleSim.Loadout(town(farms)).Shots
+				for _, shot in shots do
+					total += shot.Damage
+				end
+				check(total <= count * WEAPONS.GrainFarm.Amount + 1e-6)
+				if count <= RULES.Volley.MostShots then
+					check(total > last)
+				else
+					near(total, last)
+					expect(#shots).toBe(RULES.Volley.MostShots)
+				end
+				last = total
+			end
+		end
+	)
 
 	test("loadout: the same effect again adds less", function()
-		local one = BattleSim.Loadout(town({ { "Windmill", "Head", 1 } })).Shove - 1
-		local two = BattleSim.Loadout(town({ { "Windmill", "Head", 1 }, { "Windmill", "Head", 2 } })).Shove - 1
+		local one = BattleSim.Loadout(town({ { "Windmill", "Crown", 1 } })).Shove - 1
+		local two = BattleSim.Loadout(town({ { "Windmill", "Crown", 1 }, { "Windmill", "Crown", 2 } })).Shove - 1
 		near(two, one * (1 + RULES.StackShare))
 	end)
 
 	test("loadout: broken and unfinished buildings give nothing", function()
-		local state = town({ { "Farm", "Back", 1 }, { "Lantern", "Back", 2 }, { "Windmill", "Back", 3 } })
+		local state = town({ { "GrainFarm", "Back", B1 }, { "Lantern", "Back", B2 }, { "Windmill", "Back", B3 } })
 		state.Buildings[1].Health = TownConfig.BrokenBelow - 0.01
 		state.Buildings[2].Progress = 0.9
 		local loadout = BattleSim.Loadout(state)
@@ -118,38 +183,66 @@ return function(h)
 		expect(BattleSim.Loadout(state).Shove).toBe(1)
 	end)
 
-	test("a hit lands on the district that faces it, never on wild land", function()
+	test("a hit lands on the grid that faces it, and never on wild land", function()
 		local state = town({})
-		expect(BattleSim.HitDistrict(state, v(-1, 0, -1))).toBe("LeftShoulder")
-		expect(BattleSim.HitDistrict(state, v(1, 0, -1))).toBe("RightShoulder")
-		expect(BattleSim.HitDistrict(state, v(0.2, 0, 1))).toBe("Back")
-		expect(BattleSim.HitDistrict(state, v(0.1, 1, 0.1))).toBe("Head")
-		expect(BattleSim.HitDistrict(state, v(0, 0, -1))).toBe("Chest")
-		expect(BattleSim.HitDistrict(state, v(0.5, 0.2, -1))).toBe("Chest")
-		state.Unlocked.Chest = false
-		expect(BattleSim.HitDistrict(state, v(0.5, 0, -1))).toBe("RightShoulder")
-		state.Unlocked = { LeftShoulder = true }
-		for _, from in { v(1, 0, 0), v(0, 0, 1), v(0, 1, 0), v(0, 0, -1), v(0, 0, 0) } do
-			expect(BattleSim.HitDistrict(state, from)).toBe("LeftShoulder")
+		local bare = {
+			{ v(-1, 0, -1), "LeftShoulder" },
+			{ v(1, 0, -1), "RightShoulder" },
+			{ v(0.2, 0, 1), "Back" },
+			{ v(0.1, 1, 0.1), "Back" }, -- nothing up there yet
+			{ v(0, 0, -1), "Chest" },
+			{ v(0.5, 0.2, -1), "Chest" },
+			{ v(1, -1, 0), "RightShoulder" },
+		}
+		for index, case in bare do
+			expect(BattleSim.HitGrid(state, case[1]), index).toBe(case[2])
+		end
+		local all = {}
+		for index, id in { "Crown", "Skull", "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
+			all[index] = { "Quarry", id, 5 }
+		end
+		state = town(all)
+		local full = {
+			{ v(0.1, 1, 0.1), "Crown" },
+			{ v(0.1, 0.5, 1), "Skull" },
+			{ v(0.1, 0, 1), "Back" },
+			{ v(-1, 0, 0), "LeftArm" },
+			{ v(1, 0, 0), "RightArm" },
+			{ v(1, 0.4, 0), "RightShoulder" },
+			{ v(1, -1, 0), "RightLeg" },
+			{ v(-0.1, -1, 1), "LeftLeg" },
+			{ v(0, 0, -1), "Chest" },
+		}
+		for index, case in full do
+			expect(BattleSim.HitGrid(state, case[1]), index).toBe(case[2])
+		end
+		state.Buildings[1].Health = 0
+		expect(BattleSim.HitGrid(state, v(0, 1, 0))).toBe("Skull")
+		state.Open = { LeftShoulder = true }
+		for _, from in { v(1, 0, 0), v(0, 0, 1), v(0, 1, 0), v(0, -1, 0), v(0, 0, -1), v(0, 0, 0) } do
+			expect(BattleSim.HitGrid(state, from)).toBe("LeftShoulder")
 		end
 	end)
 
 	test("a hit costs courage and hurts the building that faces it", function()
-		local state = town({ { "Hut", "Back", 1 }, { "Hut", "Back", 3 }, { "Hut", "LeftShoulder", 1 } })
+		local state = town({ { "House", "Back", B1 }, { "House", "Back", B2 }, { "House", "LeftShoulder", L1 } })
 		local view = fighter(state)
 		local before = view.Courage
 		local hit = BattleSim.ApplyHit(state, view, 10, "Back", false, v(0.8, 0, 0.6))
 		expect(hit.BuildingId).toBe(2)
 		near(hit.Amount, 10 * RULES.BodyShare)
 		near(view.Courage, before - hit.Amount)
-		near(state.Buildings[2].Health, 1 - 10 / RULES.BuildingHealth)
+		near(
+			state.Buildings[2].Health,
+			1 - 10 * math.max(RULES.LeastFragile, CityConfig.House.Fragile) / RULES.BuildingHealth
+		)
 		expect(state.Buildings[1].Health).toBe(1)
 		expect(state.Buildings[3].Health).toBe(1)
-		near(BattleSim.ApplyHit(state, view, 10, "Head", false, v(0, 1, 0)).Amount, 10 * RULES.BareShare)
+		near(BattleSim.ApplyHit(state, view, 10, "Crown", false, v(0, 1, 0)).Amount, 10 * RULES.BareShare)
 	end)
 
 	test("a building breaks once, and the next hit finds the next one", function()
-		local state = town({ { "Farm", "Back", 1 }, { "Hut", "Back", 2 } })
+		local state = town({ { "GrainFarm", "Back", B1 }, { "House", "Back", B2 } })
 		local view = fighter(state)
 		local first = BattleSim.ApplyHit(state, view, 90, "Back", false, v(-1, 0, 0))
 		check(first.Broken and first.BuildingId == 1)
@@ -159,7 +252,7 @@ return function(h)
 	end)
 
 	test("shields, bracing and their floor", function()
-		local state = town({ { "Springs", "Back", 1 } })
+		local state = town({ { "Springs", "Back", B1 } })
 		local view = fighter(state)
 		local share = 1 - WEAPONS.Springs.Amount
 		near(BattleSim.ApplyHit(state, view, 10, "Back", false).Amount, 10 * share * RULES.BodyShare)
@@ -176,7 +269,7 @@ return function(h)
 	end)
 
 	test("the chest's doors keep part of a hit out, and all of it from the town while bracing", function()
-		local state = town({ { "Burrow", "Chest", 1 }, { "Hut", "Back", 1 } })
+		local state = town({ { "House", "Chest", 22 }, { "House", "Back", B1 } })
 		local view = fighter(state)
 		near(BattleSim.ApplyHit(state, view, 10, "Chest", false).Amount, 10 * RULES.DoorShare * RULES.BodyShare)
 		check(state.Buildings[1].Health < 1)
@@ -190,21 +283,21 @@ return function(h)
 
 	test("a hit on the chest finds the house in front of it, and never a decoration", function()
 		local function at(column, row)
-			return Cave.Cell(Cave.Shape("Chest"), column, row)
+			return Grid.Cell("Chest", column, row)
 		end
 		-- Four corners and the middle, with a lamp in the very middle
 		local state = town({
-			{ "Hut", "Chest", at(2, 9) },
-			{ "Hut", "Chest", at(11, 9) },
-			{ "Hut", "Chest", at(2, 1) },
-			{ "Hut", "Chest", at(11, 1) },
-			{ "Hut", "Chest", at(6, 5) },
-			{ "CaveLamp", "Chest", at(6, 8) },
-			{ "Pond", "Chest", at(6, 4) },
+			{ "House", "Chest", at(3, 16) },
+			{ "House", "Chest", at(18, 16) },
+			{ "House", "Chest", at(3, 2) },
+			{ "House", "Chest", at(18, 2) },
+			{ "House", "Chest", at(10, 8) },
+			{ "CaveLamp", "Chest", at(10, 12) },
+			{ "Pond", "Chest", at(10, 7) },
 		})
 		local view = fighter(state)
 		for id, from in { v(-0.5, 0.6, -1), v(0.5, 0.6, -1), v(-0.5, -0.6, -1), v(0.5, -0.6, -1), v(0, 0, -1) } do
-			expect(BattleSim.HitDistrict(state, from)).toBe("Chest")
+			expect(BattleSim.HitGrid(state, from)).toBe("Chest")
 			expect(BattleSim.ApplyHit(state, view, 1, "Chest", false, from).BuildingId).toBe(id)
 		end
 		-- Level hits, as most are, go to the side they come from
@@ -221,31 +314,27 @@ return function(h)
 
 	test("decorations are not buildings in a fight", function()
 		local state =
-			town({ { "Hut", "Back", 1 }, { "Fern", "Chest", 1 }, { "Fern", "Chest", 2 }, { "Fern", "Chest", 3 } })
+			town({ { "House", "Back", B1 }, { "Fern", "Chest", 1 }, { "Fern", "Chest", 2 }, { "Fern", "Chest", 3 } })
 		expect(BattleSim.FinishedCount(state)).toBe(1)
 		expect((BattleSim.CanEnter(state))).toBe(false)
 		state.Buildings[2].Health = 0.1
 		BattleSim.Mend(state, 0.5)
 		expect(state.Buildings[2].Health).toBe(0.1)
-		near(BattleSim.Loadout(state).Courage, 112 + WEAPONS.Hut.Amount)
 	end)
 
-	test("the weapons of the inside count", function()
-		local loadout = BattleSim.Loadout(town({
-			{ "MushroomCellar", "Chest", 1 },
-			{ "DripWell", "Chest", 2 },
-			{ "Burrow", "Chest", 3 },
-			{ "HeartForge", "Chest", 4 },
-			{ "EchoHall", "Chest", 5 },
-		}))
-		expect(#loadout.Shots).toBe(1)
-		check(loadout.Shots[1].Slow > 0 and loadout.VolleyWait < 1 and loadout.Shove > 1 and loadout.Stomp > 1)
-		near(loadout.Courage, 112 + WEAPONS.Burrow.Amount)
-		expect(loadout.Shields.Chest).toBe(1)
+	test("damage stays on the town that waited only as far as the rules say", function()
+		local state = town({ { "House", "Back", B1 }, { "House", "Back", B2 } })
+		local fought = town({ { "House", "Back", B1 }, { "House", "Back", B2 } })
+		fought.Buildings[1].Health = 0.2
+		BattleSim.KeepDamage(state, fought, 0)
+		expect(state.Buildings[1].Health).toBe(1)
+		BattleSim.KeepDamage(state, fought, 0.5)
+		near(state.Buildings[1].Health, 0.6)
+		expect(state.Buildings[2].Health).toBe(1)
 	end)
 
 	test("courage ends at zero, once, and odd damage does nothing", function()
-		local state = town({ { "Hut", "Back", 1 } })
+		local state = town({ { "House", "Back", B1 } })
 		local view = fighter(state)
 		for _, damage in { 0, -5, 0 / 0, math.huge } do
 			expect(BattleSim.ApplyHit(state, view, damage, "Back", false).Amount).toBe(0)
@@ -259,7 +348,7 @@ return function(h)
 	end)
 
 	test("the repair crew mends what still works first", function()
-		local state = town({ { "Hut", "Back", 1 }, { "Hut", "Back", 2 } })
+		local state = town({ { "House", "Back", B1 }, { "House", "Back", B2 } })
 		state.Buildings[1].Health, state.Buildings[2].Health = 0.1, 0.6
 		BattleSim.Mend(state, 0.5)
 		expect(state.Buildings[2].Health).toBe(1)
@@ -308,55 +397,106 @@ return function(h)
 		expect(BattleSim.Winner({ result(1, 3, 10), result(-10, 3, 12) })).toBe(-10)
 	end)
 
-	test("stone giants' towns follow the rules of any town", function()
-		local function hasChestTown(state)
-			for _, building in state.Buildings do
-				if building.District == "Chest" and not BuildingConfig[building.Kind].Decor then
-					return true
-				end
-			end
-			return false
+	-- Every building stands where Grid would let it stand, on a road that leads home
+	local function sound(state, name)
+		for index, building in state.Buildings do
+			local others = table.clone(state)
+			others.Buildings = table.clone(state.Buildings)
+			table.remove(others.Buildings, index)
+			local fits, reason = Grid.Fits(others, building.Grid, building.Kind, building.Plot, building.Turn)
+			check(fits, `{name}: {building.Kind} in {building.Grid} {building.Plot}: {reason}`)
 		end
-		local inside, chests, caves = 0, 0, {}
-		for size = 1, 40 do
-			local state = BattleSim.MakeTown(-10, "Rival", size, dice(size))
-			expect(BattleSim.FinishedCount(state)).toBe(math.min(size, 33))
-			expect(state.MostPeople).toBe(state.Population)
-			check(GolemConfig.Kinds[state.Golem].UnlockPopulation <= state.Population, state.Golem)
-			inside += 1
-			check(state.Unlocked.Chest and #state.Caves.Chest.Dug == 144)
-			caves[state.Caves.Chest.Dug] = true
-			chests += if hasChestTown(state) then 1 else 0
-			local taken = {}
-			for _, building in state.Buildings do
-				local key = building.District .. building.Plot
-				check(not taken[key] and DistrictConfig[building.District].Plots[building.Plot] ~= nil, key)
-				check(state.Unlocked[building.District], key)
-				check(TownSim.CanStand(building.Kind, building.District), `{building.Kind} in {key}`)
-				local decor = BuildingConfig[building.Kind].Decor
-				check(decor or BuildingConfig[building.Kind].UnlockPopulation <= state.Population, building.Kind)
-				if building.District == "Chest" then
-					local others = table.clone(state.Buildings)
-					table.remove(others, table.find(others, building))
-					local fits, reason = Cave.Fits(
-						Cave.Shape("Chest"),
-						state.Caves.Chest.Dug,
-						others,
-						"Chest",
-						building.Kind,
-						building.Plot
-					)
-					check(fits, `{building.Kind} in {key}: {reason}`)
-				end
-				taken[key] = true
-			end
+		local reach = Grid.Reach(state)
+		for _, building in state.Buildings do
+			check(reach[building.Id] ~= nil, `{name}: {building.Kind} in {building.Grid} {building.Plot} is cut off`)
 		end
-		expect(chests, "towns in the chest").toBe(inside)
+	end
+
+	test("rivals' kingdoms follow the rules of any kingdom", function()
+		local looks, slowest = {}, 0
+		for size = RULES.Rivals.MinBuildings, RULES.Rivals.MaxBuildings, 3 do
+			local begun = os.clock()
+			local state = KingdomMaker.Rival(-10, "Rival", size, dice(size))
+			slowest = math.max(slowest, os.clock() - begun)
+			local people = 0
+			for _, count in state.People do
+				people += count
+			end
+			local count = BattleSim.FinishedCount(state)
+			check(count >= size and count <= size + 6, `{size}: {count} buildings`)
+			check(people >= size and people <= state.MostPeople, `{size}: {people} people`)
+			check(GolemConfig.Kinds[state.Golem].UnlockPopulation <= state.MostPeople, state.Golem)
+			sound(state, `size {size}`)
+			for _, building in state.Buildings do
+				check(CityConfig[building.Kind].People <= state.MostPeople, building.Kind)
+				check(state.Open[building.Grid])
+			end
+			looks[state.Land.Chest.Cells .. state.Buildings[2].Kind .. state.Buildings[3].Kind] = true
+			check((BattleSim.CanEnter(state)))
+		end
 		local different = 0
-		for _ in caves do
+		for _ in looks do
 			different += 1
 		end
-		check(different >= 8, `only {different} different caves`)
+		check(different >= 12, `only {different} different kingdoms`)
+		print(string.format("    the slowest rival took %.0f ms to make", slowest * 1000))
+	end)
+
+	test("Old Moss has a castle and one of nearly everything, and goes on living", function()
+		local begun = os.clock()
+		local state = KingdomMaker.OldMoss(-1, "Old Moss", 4)
+		local took = os.clock() - begun
+		sound(state, "Old Moss")
+		local has = {}
+		for _, building in state.Buildings do
+			has[building.Kind] = true
+		end
+		for kind, config in CityConfig do
+			check(has[kind] or config.Decor or config.Culture, `no {kind}`)
+		end
+		local calm = {
+			Speed = 0,
+			Impact = 0,
+			Rain = 0,
+			Sun = 1,
+			Cold = 0,
+			Submerged = 0,
+			StillSeconds = 100,
+			Night = false,
+			Friend = false,
+		}
+		local count = #state.Buildings
+		for _ = 1, 600 do
+			KingdomSim.Step(state, calm, 0.5)
+			KingdomMaker.Provide(state)
+		end
+		expect(#state.Buildings).toBe(count)
+		local people = 0
+		for _, amount in state.People do
+			people += amount
+		end
+		check(people > 300, `{people} people are left`)
+		check(
+			state.Castle.Rank >= 3,
+			`castle rank {state.Castle.Rank}, walls {state.Castle.Walls}, moat {state.Castle.Moat}`
+		)
+		local work, working = 0, 0
+		for _, building in state.Buildings do
+			if CityConfig[building.Kind].Workers > 0 then
+				work += building.Work
+				working += 1
+			end
+		end
+		print(
+			string.format(
+				"    Old Moss: %d buildings, %d people, castle rank %d, work %.2f, made in %.0f ms",
+				count,
+				people,
+				state.Castle.Rank,
+				work / working,
+				took * 1000
+			)
+		)
 	end)
 
 	-- Fights without geometry -----------------------------------------------------------------------------------
@@ -381,10 +521,11 @@ return function(h)
 				local function strike(damage, up)
 					local angle = (roll() - 0.5) * 2.2 + (if roll() < 0.2 then math.pi else 0)
 					local from = v(math.sin(angle), up, -math.cos(angle))
-					local district = BattleSim.HitDistrict(other.State, from)
-					local balance = BattleSim.Underdog(#me.State.Buildings, #other.State.Buildings)
+					local grid = BattleSim.HitGrid(other.State, from)
+					local balance =
+						BattleSim.Underdog(BattleSim.FinishedCount(me.State), BattleSim.FinishedCount(other.State))
 					local hit =
-						BattleSim.ApplyHit(other.State, other.View, damage * balance, district, roll() < BRACED, from)
+						BattleSim.ApplyHit(other.State, other.View, damage * balance, grid, roll() < BRACED, from)
 					if hit.Broken then
 						me.Broken += 1
 					end
@@ -442,12 +583,12 @@ return function(h)
 
 	local function sized(size)
 		return function(roll)
-			return BattleSim.MakeTown(1, "Test", size, roll)
+			return KingdomMaker.Rival(1, "Test", size, roll)
 		end
 	end
 
 	test("fights: a knockout takes about 15 to 30 seconds of contact", function()
-		for _, size in { 4, 10, 16, 25 } do
+		for _, size in { 5, 12, 25, 50 } do
 			local _, middle, broken, fast, slow = many(sized(size), sized(size), 400, size)
 			print(
 				string.format(
@@ -464,7 +605,7 @@ return function(h)
 	end)
 
 	test("fights: the bigger town is ahead, the smaller one has a chance", function()
-		for _, pair in { { 5, 10 }, { 10, 16 }, { 10, 25 }, { 16, 25 }, { 5, 16 } } do
+		for _, pair in { { 5, 10 }, { 10, 20 }, { 10, 40 }, { 25, 40 }, { 5, 25 } } do
 			local share, middle = many(sized(pair[1]), sized(pair[2]), 1000, pair[1] * 100 + pair[2])
 			print(
 				string.format("    %d against %d buildings: wins %.0f%%, %.0f s", pair[1], pair[2], share * 100, middle)
@@ -475,39 +616,31 @@ return function(h)
 
 	test("fights: no building is the only good one, and none is useless", function()
 		-- Everyone has the same six; each kind then plays every other, three of a kind against three of the other
-		-- (a wonder can only be built once, so it comes with two huts)
-		local BASE = { "Hut", "Cottage", "Farm", "RainBarrel", "Windmill", "Hut" }
-		local SPREAD = {
-			{ "LeftShoulder", 1 },
-			{ "RightShoulder", 1 },
-			{ "Back", 1 },
-			{ "LeftShoulder", 3 },
-			{ "RightShoulder", 3 },
-			{ "Back", 3 },
-			{ "LeftShoulder", 5 },
-			{ "RightShoulder", 5 },
-			{ "Back", 5 },
-		}
+		-- (what can only be built once comes with two houses)
+		local BASE = { "House", "House", "GrainFarm", "RainBarrel", "Windmill", "House" }
 		local function build(kind)
 			return function()
 				local kinds = {}
-				for index, place in SPREAD do
-					local extra = if index > 7 and BuildingConfig[kind].Culture then "Hut" else kind
+				for index = 1, 9 do
+					local grid = ({ "LeftShoulder", "RightShoulder", "Back" })[(index - 1) % 3 + 1]
+					local extra = if index > 7 and CityConfig[kind].OnlyOne then "House" else kind
 					local own = BASE[index] or extra
-					local inside = BuildingConfig[own].Place == "Inside"
-					-- In the chest: side by side on its lowest row
-					table.insert(
-						kinds,
-						{ own, if inside then "Chest" else place[1], if inside then index * 3 - 19 else place[2] }
-					)
+					local inside = CityConfig[own].Place == "Cave"
+					table.insert(kinds, {
+						own,
+						if inside then "Chest" else grid,
+						if inside
+							then index * 3 - 19
+							else Grid.Cell(grid, 4 + (index % 2) * 6, 2 + (index - 1) // 3 * 5),
+					})
 				end
-				local state = town(kinds, 25)
-				state.Unlocked.Head = false
+				local state = town(kinds, 50)
+				state.Open.Crown = false
 				return state
 			end
 		end
 		local names, sums = {}, {}
-		for kind, config in BuildingConfig do
+		for kind, config in CityConfig do
 			if not config.Decor then
 				table.insert(names, kind)
 				sums[kind] = 0

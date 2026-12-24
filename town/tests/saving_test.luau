@@ -27,17 +27,25 @@ return function(h)
 	end
 	local function storedWood()
 		local saved = record()
-		return saved and saved.Data.Town and saved.Data.Town.State.Resources.Wood
+		return saved and saved.Data.Town and saved.Data.Town.State.Goods.Wood
 	end
-	-- A new player who has built one hut, so that their town can be told from an empty one.
+	-- Both stand at the road where the way from the heart comes out
+	local HOUSE, NURSERY = 10 * 15 + 13, 5 * 15 + 12
+	local function buildHouse(server, player)
+		server:send("Build", player, "House", "LeftShoulder", HOUSE, 0)
+	end
+	local function buildNursery(server, player)
+		server:send("Build", player, "TreeNursery", "LeftShoulder", NURSERY, 2)
+	end
+	-- A new player who has built one house, so that their town can be told from an empty one.
 	local function settle(server)
 		local ann = server:join(1)
 		Sim.advance(2)
-		server:send("Build", ann, "Hut", "LeftShoulder", 3)
+		buildHouse(server, ann)
 		expect(#town(server, ann).Buildings).toBe(1)
 		return ann
 	end
-	-- Leaves a town with a hut in the store.
+	-- Leaves a town with a house in the store.
 	local function seedTown()
 		local server = Sim.server()
 		server:leave(settle(server))
@@ -61,8 +69,8 @@ return function(h)
 			local again = second:join(1)
 			Sim.advance(1)
 			local after = town(second, again)
-			expect(after.Buildings[1].Kind).toBe("Hut")
-			expect(after.NextBuildingId).toBe(before.NextBuildingId)
+			expect(after.Buildings[1].Kind).toBe("House")
+			expect(after.NextId).toBe(before.NextId)
 			check(after.Clock >= before.Clock)
 			expect(again.Tier).toBe(after.Tier)
 			expect(#second.Notes).toBe(0)
@@ -219,7 +227,7 @@ return function(h)
 		Sim.advance(70)
 		expect(#town(server, ann).Buildings).toBe(0)
 		check(string.find(server.Notes[#server.Notes], "safe", 1, true) ~= nil)
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		buildNursery(server, ann)
 		Sim.advance(120)
 		server:leave(ann)
 		Sim.outage = false
@@ -233,13 +241,13 @@ return function(h)
 		Sim.outage = true
 		local ann = server:join(1)
 		Sim.advance(70)
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		buildNursery(server, ann)
 		Sim.outage = false
 		Sim.advance(5)
-		expect(town(server, ann).Buildings[1].Kind).toBe("Hut")
+		expect(town(server, ann).Buildings[1].Kind).toBe("House")
 		server:leave(ann)
 		Sim.advance(2)
-		expect(record().Data.Town.State.Buildings[1].Kind).toBe("Hut")
+		expect(record().Data.Town.State.Buildings[1].Kind).toBe("House")
 	end)
 
 	test("a new player who began in an outage keeps that town once there is a store", function()
@@ -247,13 +255,13 @@ return function(h)
 		Sim.outage = true
 		local ann = server:join(1)
 		Sim.advance(70)
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		buildNursery(server, ann)
 		Sim.outage = false
 		Sim.advance(5)
-		expect(town(server, ann).Buildings[1].Kind).toBe("Farm")
+		expect(town(server, ann).Buildings[1].Kind).toBe("TreeNursery")
 		server:leave(ann)
 		Sim.advance(2)
-		expect(record().Data.Town.State.Buildings[1].Kind).toBe("Farm")
+		expect(record().Data.Town.State.Buildings[1].Kind).toBe("TreeNursery")
 	end)
 
 	test("a save that can't be read is left exactly as it is", function()
@@ -275,7 +283,7 @@ return function(h)
 			Sim.advance(70)
 			check(town(server, ann) ~= nil, `{name}: no town to play with`)
 			check(#server.Notes >= 1, `{name}: not told`)
-			server:send("Build", ann, "Hut", "LeftShoulder", 1)
+			buildHouse(server, ann)
 			Sim.advance(70)
 			server:leave(ann)
 			Sim.advance(10)
@@ -349,32 +357,33 @@ return function(h)
 		local real = town(server, ann)
 		local before = Sim.copy(real)
 		local copy = TownService:BeginBattle(ann)
-		check(copy ~= real and copy.Buildings[1] ~= real.Buildings[1] and copy.Resources ~= real.Resources)
+		check(copy ~= real and copy.Buildings[1] ~= real.Buildings[1] and copy.Goods ~= real.Goods)
 		expect(copy).toEqual(before)
 		expect(TownService:BeginBattle(ann)).toBeNil()
 		copy.Buildings[1].Health = 0
-		copy.Resources.Wood = 0
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
-		server:send("Remove", ann, 1)
+		copy.Goods.Wood = 0
+		buildNursery(server, ann)
+		server:send("Remove", ann, before.Buildings[1].Id)
+		server:send("BuyPower", ann, "Skin")
 		Sim.advance(10)
 		expect(#copy.Buildings).toBe(1)
-		expect(server.Sent.TownState.TownId).toBe(-1)
+		expect(server.Clients[ann].Towns[1].Buildings[1].Health).toBe(0)
 		expect(TownService:GetState(1)).toBe(copy)
 		expect(real).toEqual(before)
 
 		local samples = server.Samples
-		TownService:GiveSpoils(ann, { Wood = 5, Ore = 1e9, Gold = 5 })
+		TownService:GiveSpoils(ann, { Wood = 5, Ore = 1e9, Gold = 5, Clay = 0 / 0, Stone = -4 })
 		expect(TownService:GetState(1)).toBe(copy)
 		TownService:EndBattle(ann)
 		expect(server.Samples).toBe(samples + 1)
 		expect(town(server, ann)).toBe(real)
-		expect(server.Sent.TownState).toEqual(real)
+		expect(server.Clients[ann].Towns[1]).toEqual(real)
 		expect(real.Buildings[1].Health).toBe(1)
-		expect(real.Resources.Wood).toBe(before.Resources.Wood + 5)
-		expect(real.Resources.Ore).toBe(real.Capacity.Ore)
+		expect(real.Goods.Wood).toBe(before.Goods.Wood + 5)
+		expect(real.Goods.Ore).toBe(real.Limits.Ore)
 		TownService:GiveSpoils(ann, { Wood = 5 })
 		TownService:EndBattle(ann)
-		expect(real.Resources.Wood).toBe(before.Resources.Wood + 5)
+		expect(real.Goods.Wood).toBe(before.Goods.Wood + 5)
 	end)
 
 	for name, stop in
@@ -396,10 +405,10 @@ return function(h)
 				local server = Sim.server({ TownFirst = townFirst })
 				local ann = settle(server)
 				Sim.advance(6)
-				local wood = town(server, ann).Resources.Wood
+				local wood = town(server, ann).Goods.Wood
 				local copy = server.Services.TownService:BeginBattle(ann)
 				copy.Buildings[1].Health = 0
-				copy.Resources.Wood = 0
+				copy.Goods.Wood = 0
 				server.Services.TownService:GiveSpoils(ann, { Wood = 5 })
 				stop(server, ann)
 				Sim.advance(3)
@@ -415,13 +424,13 @@ return function(h)
 		Sim.outage = true
 		local ann = server:join(1)
 		Sim.advance(70)
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		buildNursery(server, ann)
 		local copy = server.Services.TownService:BeginBattle(ann)
 		Sim.outage = false
 		Sim.advance(5)
 		expect(town(server, ann)).toBe(copy)
 		server.Services.TownService:EndBattle(ann)
-		expect(town(server, ann).Buildings[1].Kind).toBe("Hut")
+		expect(town(server, ann).Buildings[1].Kind).toBe("House")
 	end)
 
 	test("spoils won with a borrowed town go to the saved one", function()
@@ -431,107 +440,13 @@ return function(h)
 		Sim.outage = true
 		local ann = server:join(1)
 		Sim.advance(70)
-		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		buildNursery(server, ann)
 		server.Services.TownService:BeginBattle(ann)
 		server.Services.TownService:GiveSpoils(ann, { Wood = 5 })
 		Sim.outage = false
 		Sim.advance(5)
 		server.Services.TownService:EndBattle(ann)
-		expect(town(server, ann).Resources.Wood).toBe(wood + 5)
-	end)
-
-	-- Caves ----------------------------------------------------------------------------------------------
-
-	local ROOM = { 97, 98, 99, 109, 110, 111, 121, 122, 123 } -- left of the first cave
-
-	test("digging is sent, saved and dug again", function()
-		local server = Sim.server()
-		local ann = settle(server)
-		local dug = town(server, ann).Caves.Chest.Dug
-		server:send("Dig", ann, "Chest", ROOM, false)
-		local after = town(server, ann).Caves.Chest.Dug
-		check(after ~= dug)
-		expect(server.Direct.TownState).toBe(1)
-		Sim.advance(1)
-		server:send("Build", ann, "Hut", "Chest", 98)
-		expect(#town(server, ann).Buildings).toBe(2)
-		server:send("Dig", ann, "Chest", { 97 }, true)
-		check(string.find(server.Notes[#server.Notes], "Hut", 1, true))
-		server:leave(ann)
-		Sim.advance(2)
-		expect(record().Data.Town.State.Caves.Chest.Dug).toBe(after)
-		local again = Sim.server()
-		local back = again:join(1)
-		Sim.advance(1)
-		expect(town(again, back).Caves.Chest.Dug).toBe(after)
-		expect(#town(again, back).Buildings).toBe(2)
-	end)
-
-	test("a Dig remote full of nonsense changes nothing and says nothing", function()
-		local server = Sim.server()
-		local ann = settle(server)
-		local before = Sim.copy(town(server, ann).Caves)
-		local many = {}
-		for index = 1, 25 do
-			many[index] = 98 + index
-		end
-		local bad = {
-			{ "Back", { 1 }, false },
-			{ "Elbow", { 1 }, false },
-			{ 5, { 1 }, false },
-			{ "Chest", 99, false },
-			{ "Chest", nil, false },
-			{ "Chest", {}, false },
-			{ "Chest", many, false },
-			{ "Chest", { 99 }, nil },
-			{ "Chest", { 99 }, 1 },
-			{ "Chest", { 99, 0 }, false },
-			{ "Chest", { 99, 145 }, false },
-			{ "Chest", { 99, 1.5 }, false },
-			{ "Chest", { 99, 0 / 0 }, false },
-			{ "Chest", { 99, "98" }, false },
-			{ "Chest", { 99, { 98 } }, false },
-			{ "Chest", { 99, x = 98 }, false },
-		}
-		for index, args in bad do
-			server:send("Dig", ann, args[1], args[2], args[3])
-			expect(town(server, ann).Caves, `case {index}`).toEqual(before)
-		end
-		expect(#server.Notes + #server.Warnings).toBe(0)
-		expect(server.Direct.TownState).toBeNil()
-	end)
-
-	test("painting: few states to the one who paints, few complaints, everything in the end", function()
-		local server = Sim.server()
-		local ann = settle(server)
-		-- Two seconds of painting as fast as the remote allows, half of it into solid rock
-		for index = 1, 14 do
-			server:send("Dig", ann, "Chest", { if index % 2 == 0 then ROOM[#ROOM - index // 2 + 1] else 1 }, false)
-			Sim.advance(1 / 7)
-		end
-		check(#server.Notes == 1, `{#server.Notes} complaints`)
-		check(server.Direct.TownState <= 14, `{server.Direct.TownState} states`)
-		Sim.advance(5)
-		server.Direct.TownState = 0
-		for _, cell in ROOM do
-			server:send("Dig", ann, "Chest", { cell }, true)
-		end
-		check(server.Direct.TownState < 9, `{server.Direct.TownState} states at once`)
-	end)
-
-	test("nobody digs in a fight", function()
-		local server = Sim.server()
-		local ann = settle(server)
-		local real = town(server, ann)
-		local before = Sim.copy(real.Caves)
-		local copy = server.Services.TownService:BeginBattle(ann)
-		server:send("Dig", ann, "Chest", ROOM, false)
-		expect(copy.Caves).toEqual(before)
-		expect(real.Caves).toEqual(before)
-		check(string.find(server.Notes[1], "fight", 1, true))
-		server.Services.TownService:EndBattle(ann)
-		server:send("Dig", ann, "Chest", ROOM, false)
-		check(real.Caves.Chest.Dug ~= before.Chest.Dug)
+		expect(town(server, ann).Goods.Wood).toBe(wood + 5)
 	end)
 
 	-- Stones ---------------------------------------------------------------------------------------------
@@ -541,19 +456,19 @@ return function(h)
 		local ann = settle(server)
 		expect(ann.Golem).toBe("Fieldstone")
 		for _, bad in { "Marzipan", 5, false, {} } do
-			server:send("GolemPick", ann, bad)
+			server:send("PickGolem", ann, bad)
 		end
 		expect(#server.Notes).toBe(0)
-		server:send("GolemPick", ann, "Crystal")
+		server:send("PickGolem", ann, "Crystal")
 		expect(#server.Notes).toBe(1)
 		expect(ann.Golem).toBe("Fieldstone")
 		server.Services.TownService:BeginBattle(ann)
-		server:send("GolemPick", ann, "Clay")
+		server:send("PickGolem", ann, "Clay")
 		expect(ann.Golem).toBe("Fieldstone")
 		server.Services.TownService:EndBattle(ann)
-		server:send("GolemPick", ann, "Clay")
+		server:send("PickGolem", ann, "Clay")
 		expect(ann.Golem).toBe("Clay")
-		expect(server.Sent.TownState.Golem).toBe("Clay")
+		expect(server.Clients[ann].Towns[1].Golem).toBe("Clay")
 		server:leave(ann)
 		Sim.advance(2)
 		local again = server:join(1)

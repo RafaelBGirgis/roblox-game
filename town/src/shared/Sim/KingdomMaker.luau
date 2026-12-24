@@ -164,8 +164,7 @@ local function build(state: KingdomState, kind: string, sites: { Site }, roll: (
 	local site = table.remove(sites, pick) :: Site
 	supply(state)
 	local lot = site.Lot
-	local built, reason =
-		KingdomSim.Build(state, kind, site.Grid, Grid.Cell(site.Grid, lot.Column, lot.Row), lot.Turn)
+	local built, reason = KingdomSim.Build(state, kind, site.Grid, Grid.Cell(site.Grid, lot.Column, lot.Row), lot.Turn)
 	assert(built, `{kind} in {site.Grid} at {lot.Column}, {lot.Row}: {reason}`)
 	local building = state.Buildings[#state.Buildings]
 	building.Progress = 1
@@ -187,8 +186,7 @@ local function settle(state: KingdomState, people: number)
 		for _, house in houses do
 			if beds < people and people >= HOUSE_FROM[level] and house.Level == level - 1 then
 				house.Level = level
-				beds += PeopleConfig.Ranks[PeopleConfig.Order[level]].PerHouse
-					- PeopleConfig.Ranks[PeopleConfig.Order[level - 1]].PerHouse
+				beds += PeopleConfig.Ranks[PeopleConfig.Order[level]].PerHouse - PeopleConfig.Ranks[PeopleConfig.Order[level - 1]].PerHouse
 			end
 		end
 	end
@@ -318,9 +316,11 @@ function KingdomMaker.OldMoss(townId: number, name: string, tier: number): Kingd
 	for _, kind in KingdomPlans.OldMoss do
 		assert(build(state, kind, sites), `no ground for {kind} on {name}`)
 	end
-	while build(state, "House", sites) do
-	end
-	while build(state, "Tree", sites) do
+	for _, kind in { "House", "Tree" } do
+		local built = true
+		while built do
+			built = build(state, kind, sites)
+		end
 	end
 	settle(state, MOSS_PEOPLE)
 	for _, building in state.Buildings do

@@ -103,7 +103,7 @@ function KingdomPatch.Base(state: KingdomState, view: View, now: number): Base
 	return base
 end
 
-local EVERY_PATCH = { Mine = 0, Step = 0 }
+local EVERY_PATCH: SendConfig.KeyRule = { Mine = 0, Step = 0 }
 
 -- What to send now, or nil. The patch shares tables with the state: send it at once. `hurry`: the player just did
 -- something, so nothing waits for its turn.
@@ -140,7 +140,7 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 		base.Values[key] = nil
 	end
 
-	local steps = SendConfig.Building[view]
+	local steps = if view == "Mine" then SendConfig.Building.Mine else SendConfig.Building.Theirs
 	local changed: { Building }, seen: { [number]: boolean } = {}, {}
 	for _, building in state.Buildings do
 		seen[building.Id] = true
