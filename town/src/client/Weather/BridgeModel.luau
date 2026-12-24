@@ -66,7 +66,7 @@ function BridgeModel.new(parent: Instance, scale: number): BridgeModel
 		Bodies = {},
 		Heads = {},
 		Parts = all,
-		Frames = table.create(80, CFrame.identity),
+		Frames = {}, -- filled by Update: exactly one per part, or BulkMoveTo refuses
 	}, BridgeModel)
 
 	for index = 1, PLANKS do
