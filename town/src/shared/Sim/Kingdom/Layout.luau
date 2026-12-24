@@ -1,0 +1,204 @@
+--!strict
+-- What follows from where things stand: who is in reach of which service, who gets workers first, and the castle's ring.
+local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
+local Core = require(script.Parent.Core)
+local Grid = require(script.Parent.Parent.Parent.Grid)
+local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
+local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+
+type KingdomState = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+
+local KINGDOM = TownConfig.Kingdom
+
+local Layout = {}
+
+-- Water and food first, then what homes need nearby, then all the rest in the order it was built.
+local function priority(kind: string): number
+	local config = CityConfig[kind]
+	local good = if config.Makes then config.Makes.Good else nil
+	if good == "Water" or good == "Mushrooms" or good == "Fish" then
+		return 1
+	elseif config.Serves == "Market" then
+		return 2
+	elseif good == "Wood" then
+		return 3
+	end
+	return 4
+end
+
+-- How far a ring round the Keep is closed. `closes` says which cells people can't pass. Spreads from the Keep; if it gets
+-- to the edge of the deck, the ring is open, and its share is that of the directions in which something stands.
+local function ring(id: any, inside: { [number]: boolean }, middle: number, closes: { [number]: boolean }): number
+	local columns = Grid.Of(id).Columns
+	local rows = Grid.Of(id).Rows
+	local start = Grid.Start(id)
+	local seen = table.clone(inside)
+	local queue: { number } = {}
+	for cell in inside do
+		table.insert(queue, cell)
+	end
+	local leaks = false
+	local index = 1
+	while index <= #queue and not leaks do
+		local column, row = Grid.At(id, queue[index])
+		index += 1
+		for side = 1, 4 do
+			local x = column + (if side == 1 then 1 elseif side == 2 then -1 else 0)
+			local y = row + (if side == 3 then 1 elseif side == 4 then -1 else 0)
+			local cell = (y - 1) * columns + x
+			if x < 1 or x > columns or y < 1 or y > rows or string.sub(start, cell, cell) == "x" then
+				leaks = true
+			elseif not seen[cell] and not closes[cell] then
+				seen[cell] = true
+				table.insert(queue, cell)
+			end
+		end
+	end
+	if not leaks then
+		return 1
+	end
+	local hits = 0
+	local column, row = Grid.At(id, middle)
+	for ray = 1, KINGDOM.CastleRays do
+		local angle = ray / KINGDOM.CastleRays * math.pi * 2
+		local dx, dy = math.cos(angle), math.sin(angle)
+		for step = 2, (columns + rows) * 2 do
+			local x, y = math.round(column + dx * step / 2), math.round(row + dy * step / 2)
+			if x < 1 or x > columns or y < 1 or y > rows then
+				break
+			end
+			if closes[(y - 1) * columns + x] then
+				hits += 1
+				break
+			end
+		end
+	end
+	return math.min(0.95, math.floor(hits / KINGDOM.CastleRays * 100) / 100)
+end
+
+-- Walls and Moat round the Keep, 0..1 each
+local function castle(state: KingdomState): (number, number)
+	local keep: Building? = nil
+	for _, building in state.Buildings do
+		if building.Kind == "Keep" and Core.Finished(building) then
+			keep = building
+		end
+	end
+	if keep == nil or Grid.Of(keep.Grid).Kind ~= "Deck" then
+		return 0, 0
+	end
+	local id = keep.Grid
+	local cells = state.Land[id].Cells
+	local columns = Grid.Of(id).Columns
+	local walls: { [number]: boolean } = {}
+	local moat: { [number]: boolean } = {}
+	for cell = 1, #cells do
+		local character = string.sub(cells, cell, cell)
+		if character == "#" then
+			walls[cell] = true
+		elseif character == "w" then
+			moat[cell] = true
+		elseif character == "r" then
+			-- A bridge: the road crosses the water
+			local column = Grid.At(id, cell)
+			local left = column > 1 and string.sub(cells, cell - 1, cell - 1) == "w"
+			local right = column < columns and string.sub(cells, cell + 1, cell + 1) == "w"
+			local front = cell > columns and string.sub(cells, cell - columns, cell - columns) == "w"
+			local back = string.sub(cells, cell + columns, cell + columns) == "w"
+			moat[cell] = (left and right) or (front and back) or nil
+		end
+	end
+	for _, building in state.Buildings do
+		if building.Grid == id and (building.Kind == "Gatehouse" or building.Kind == "Watchtower") then
+			for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
+				walls[cell] = true
+			end
+		end
+	end
+	local inside: { [number]: boolean } = {}
+	for _, cell in Grid.Footprint(id, "Keep", keep.Plot, keep.Turn) do
+		inside[cell] = true
+	end
+	return ring(id, inside, keep.Plot, walls), ring(id, inside, keep.Plot, moat)
+end
+
+-- Quick while nothing changed: Grid keeps what it found out, and gives the same table again.
+function Layout.Of(state: KingdomState): Core.Layout
+	local memory = Core.Memory(state)
+	local reach = Grid.Reach(state)
+	local kept = memory.Layout
+	if kept and kept.Reach == reach then
+		return kept
+	end
+	local crews: { Building } = {}
+	local near: { [number]: { [string]: { Building } } } = {}
+	local shore: { [number]: number } = {}
+	for _, building in state.Buildings do
+		if CityConfig[building.Kind].Workers > 0 then
+			table.insert(crews, building)
+		end
+		if building.Kind == "House" then
+			near[building.Id] = {}
+		end
+	end
+	table.sort(crews, function(a: Building, b: Building): boolean
+		local first, second = priority(a.Kind), priority(b.Kind)
+		return if first == second then a.Id < b.Id else first < second
+	end)
+	for _, building in state.Buildings do
+		local config = CityConfig[building.Kind]
+		if config.Serves and config.Range and reach[building.Id] then
+			for id in Grid.Near(state, building.Id, config.Range) do
+				local home = near[id]
+				if home then
+					local list = home[config.Serves] or {}
+					home[config.Serves] = list
+					table.insert(list, building)
+				end
+			end
+		end
+		if config.Makes and config.Makes.From == "Water" then
+			local wet = Grid.Beside(state, building.Grid, building.Kind, building.Plot, building.Turn, "w")
+			shore[building.Id] = math.min(1, wet / KINGDOM.DockCells)
+		end
+	end
+	local walls, moat = castle(state)
+	local made: Core.Layout = { Reach = reach, Crews = crews, Near = near, Shore = shore, Walls = walls, Moat = moat }
+	memory.Layout = made
+	return made
+end
+
+-- For what Grid does not look at, such as a Keep that was just finished
+function Layout.Forget(state: KingdomState)
+	Core.Memory(state).Layout = nil
+end
+
+-- The castle now: a rank for the Keep, closed walls, a closed moat, a gate with towers, and a tall Keep.
+function Layout.Castle(state: KingdomState): { Rank: number, Walls: number, Moat: number }
+	local layout = Layout.Of(state)
+	local level, gates, towers = 0, 0, 0
+	local home: string? = nil
+	for _, building in state.Buildings do
+		if building.Kind == "Keep" and Core.Standing(building) then
+			level, home = building.Level, building.Grid
+		end
+	end
+	for _, building in state.Buildings do
+		if building.Grid == home and Core.Standing(building) then
+			gates += if building.Kind == "Gatehouse" then 1 else 0
+			towers += if building.Kind == "Watchtower" then 1 else 0
+		end
+	end
+	local rank = 0
+	if level > 0 then
+		rank = 1
+			+ (if layout.Walls >= 1 then 1 else 0)
+			+ (if layout.Moat >= 1 then 1 else 0)
+			+ (if gates >= 1 and towers >= KINGDOM.CastleTowers then 1 else 0)
+			+ (if level >= KINGDOM.CastleKeepLevel then 1 else 0)
+	end
+	return { Rank = rank, Walls = layout.Walls, Moat = layout.Moat }
+end
+
+return table.freeze(Layout)
