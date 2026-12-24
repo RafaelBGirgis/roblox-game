@@ -40,7 +40,7 @@ for (const [name, scene] of Object.entries(scenes)) {
 	const width = 1500;
 	const height = Math.round(Math.min(1100, Math.max(420, (width * high) / wide)));
 	const fov = 24;
-	const away = (Math.max(high, (wide * height) / width) / 2 / Math.tan((fov * Math.PI) / 360)) * 1.02 + scene.deep / 2;
+	const away = (Math.max(high, (wide * height) / width) / 2 / Math.tan((fov * Math.PI) / 360)) * 0.86 + scene.deep * 0.4;
 	const middle = [0, scene.tall * 0.42, 0];
 	const eye = [-away * 0.12, middle[1] + away * Math.sin(pitch), -away * Math.cos(pitch)];
 	await page.evaluate(([s, v]) => window.show(s, v), [name, { night: name.endsWith("Night"), eye, look: middle, fov, width, height }]);
