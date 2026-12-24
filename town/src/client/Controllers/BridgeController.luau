@@ -154,8 +154,9 @@ local function step(dt: number)
 			bridge.Model = model
 		end
 		-- Rolls out quickly at first and settles softly
-		local out = 1 - (1 - math.clamp(bridge.Out, 0, 1)) ^ 2;
-		(model :: BridgeModel.BridgeModel):Update(from, to, out, clock)
+		local out = 1 - (1 - math.clamp(bridge.Out, 0, 1)) ^ 2
+		local shown = model :: BridgeModel.BridgeModel
+		shown:Update(from, to, out, clock)
 	end
 end
 
