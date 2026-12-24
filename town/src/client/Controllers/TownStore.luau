@@ -59,6 +59,9 @@ end
 
 -- Whether this player is on Battle Isle. False when there is no fighting mode.
 function TownStore.IsFighting(): boolean
+	if controllers.DeepController and controllers.DeepController.IsDeep() then
+		return true -- the same screens hide underground as in a fight
+	end
 	local ask: (() -> boolean)? = controllers.BattleController and controllers.BattleController.IsFighting
 	return ask ~= nil and ask() == true
 end

@@ -12,6 +12,7 @@ local GuiService = game:GetService("GuiService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
+local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
@@ -326,14 +327,19 @@ local function stepClear(camera: Camera, dt: number)
 	local id = district
 	local character = player.Character
 	local host = townStore and townStore.MyHost() or character
-	local deck = if id and host then Body.DeckCFrame(host, id) else nil
-	if id == nil or host == nil or deck == nil then
+	local grid = if id then GridConfig.Grids[id] else nil
+	local deck: CFrame? = nil
+	if id and host and grid then
+		deck = Grid.Look(host, id, Grid.Cell(id, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
+	end
+	if id == nil or host == nil or grid == nil or deck == nil then
 		ClearView.Step(dt, Vector3.zero, nil, 0, 0)
 		return
 	end
 	local scale = Body.Scale(host)
-	local target = deck.Position + Vector3.new(0, UiConfig.DistrictViews[id].Lift * scale, 0)
-	ClearView.Step(dt, camera.CFrame.Position, target, DistrictConfig[id].Size.X / 2 * scale, deck.Position.Y)
+	local half = math.max(grid.Columns, grid.Rows) / 2 * GridConfig.Cell * scale
+	local floor = deck.Position.Y - (if grid.Kind == "Cave" then half else 0)
+	ClearView.Step(dt, camera.CFrame.Position, deck.Position, half, floor)
 end
 
 local function step(dt: number)

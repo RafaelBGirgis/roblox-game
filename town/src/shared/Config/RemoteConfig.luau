@@ -31,6 +31,26 @@ local definitions: { [string]: RemoteDefinition } = {
 	BattleEvents = { Kind = "Event", Direction = "ToClient" },
 
 	-- Client → server
+	-- (order: "Board" | "Home", kinds: { string }) — kinds of BoardingConfig.Trained that go over
+	BoardingOrder = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- (kind: string)
+	Train = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- To clients: (snapshot: BoardingSim.Snapshot), ({ BoardingSim.Event })
+	BoardingState = { Kind = "Event", Direction = "ToClient" },
+	BoardingEvents = { Kind = "Event", Direction = "ToClient" },
+
+	-- The Deep. To this player: (state: DeepPlace.State, or {} back on the island), ({ DeepSim.Event }), and where the
+	-- mobs are (DeepPlace.PackMoves), ten times a second
+	DeepState = { Kind = "Event", Direction = "ToClient" },
+	DeepEvents = { Kind = "Event", Direction = "ToClient" },
+	DeepMoves = { Kind = "Event", Direction = "ToClient" },
+	-- Go down to the camp (0) or, with a lift, to a level. (level: number)
+	DeepEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- Go home to the island.
+	DeepLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },
+	-- (direction: Vector3, level, length 1)
+	DeepHit = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	DeepDash = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 2 },
 	-- Choose what stone the golem is made of. (kind: string, a key of GolemConfig.Kinds)
 	PickGolem = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 5 },
 	-- Go to Battle Isle, or back to the peaceful island. (enter: boolean)
