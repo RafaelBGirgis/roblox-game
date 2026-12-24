@@ -1157,7 +1157,8 @@ local function step(dt: number)
 		if chest.AssemblyLinearVelocity.Magnitude > STYLE.StillSpeed then
 			crowd.StillSince = now
 		end
-		local resting = now - crowd.StillSince > STYLE.RestSeconds
+		-- Not while the golem sits: its player digs and builds then, and wants to see the town live
+		local resting = now - crowd.StillSince > STYLE.RestSeconds and view.Host:GetAttribute("Sitting") ~= true
 		local activity = activityOf(crowd, state, chest.Position, resting, now)
 		local festival = if state.Festival then StyleConfig.Festivals[state.Festival] else nil
 		crowd.Dance = if festival then festival.Moves else "Turn"

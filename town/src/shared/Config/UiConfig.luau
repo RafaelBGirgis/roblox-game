@@ -61,6 +61,14 @@ local UiConfig = {
 	CaveZoomMax = 1.25,
 	CursorEdge = 0.72, -- the view follows a cursor further out than this share of the screen
 	CameraSpeed = 6, -- higher catches up sooner
+	-- Scenery in front of the body fades away
+	ClearView = {
+		Keep = { "Ground", "BattleIsle" }, -- parts of the island that always stay
+		LookSeconds = 0.15,
+		FadeSeconds = 0.25,
+		Steps = 12, -- places looked at between the camera and the body
+		EyeShare = 0.25, -- of the radius at the body, how wide it is right at the camera
+	},
 	EnterSeconds = 0.8,
 	LeaveSeconds = 0.5,
 	OrbitDegreesPerPixel = 0.35,

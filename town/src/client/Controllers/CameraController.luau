@@ -16,6 +16,7 @@ local Types = require(Shared.Types)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
+local ClearView = require(Ui.ClearView)
 local Feel = require(Ui.Feel)
 local Settings = require(Ui.Settings)
 local ViewMath = require(Ui.ViewMath)
@@ -307,6 +308,21 @@ local function stepArrival(camera: Camera)
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
 
+-- Trees and rocks do not stand in the way of building.
+local function stepClear(camera: Camera, dt: number)
+	local id = district
+	local character = player.Character
+	local host = townStore and townStore.MyHost() or character
+	local deck = if id and host then Body.DeckCFrame(host, id) else nil
+	if id == nil or host == nil or deck == nil then
+		ClearView.Step(dt, Vector3.zero, nil, 0, 0)
+		return
+	end
+	local scale = Body.Scale(host)
+	local target = deck.Position + Vector3.new(0, UiConfig.DistrictViews[id].Lift * scale, 0)
+	ClearView.Step(dt, camera.CFrame.Position, target, DistrictConfig[id].Size.X / 2 * scale, deck.Position.Y)
+end
+
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
 	if camera == nil then
@@ -317,6 +333,7 @@ local function step(dt: number)
 		warn("[CameraController] " .. tostring(problem))
 		handBack()
 	end
+	stepClear(camera, dt)
 	stepArrival(camera)
 	stepShake(camera)
 end
