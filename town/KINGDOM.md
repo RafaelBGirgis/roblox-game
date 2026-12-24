@@ -127,6 +127,7 @@ A mine under the island, far below it in the same server, entered from a stair i
 
 From the WayfarersHall: choose a place, how many free people, and for how long (15 minutes to 8 hours). Safe: everybody comes back.
 Clearly slower than playing: about a fifth of what the same time in the Deep gives. They go on while the player idles or is away.
+Rules are in `Sim/Expeditions`. `Left` changes all the time and is only sent with whole states; clients count down themselves.
 
 ## Boarding (third round, after the city)
 
@@ -134,6 +135,7 @@ Barracks turn weapons, food and coins into soldiers: Spears, Archers, Climbers. 
 sent over when two golems are close: ropes fly, soldiers land on a shoulder, the back or a foot and walk the real roads and tunnels
 towards the heart. Gates, towers, walls, moats and the defender's own soldiers slow them, and so does a cleverly dug cave. Holding the
 heart long enough takes the gemstone and wins the fight. The town is whole again afterwards.
+Soldiers are `KingdomState.Army`, trained with the remote `Train` (kind) and cleaned by `BoardingSim.CleanArmy` when loaded.
 
 ## Speed
 

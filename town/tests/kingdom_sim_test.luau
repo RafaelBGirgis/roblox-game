@@ -7,6 +7,9 @@ return function(h)
 	local TownConfig = h.load("Config/TownConfig")
 	local CityConfig = h.load("Config/CityConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
+	local BoardingConfig = h.load("Config/BoardingConfig")
+	local DeepSim = h.load("Sim/DeepSim")
+	local KingdomPatch = h.load("KingdomPatch")
 	local PeopleConfig = h.load("Config/PeopleConfig")
 	local PowerConfig = h.load("Config/PowerConfig")
 	local FestivalConfig = h.load("Config/FestivalConfig")
@@ -719,40 +722,184 @@ return function(h)
 		expect(KingdomSim.BuyPower(state, "Wings")).toBe(false)
 	end)
 
-	test("the seam for expeditions", function()
+	test("both price lists of the anvil are one, and golden things join in later", function()
 		local state = fresh()
-		local sent, reason = KingdomSim.Send(state, "Forest", 2, 900)
-		check(not sent and reason)
-		check(not KingdomSim.Unpack(state, 1))
-		local before = table.clone(KingdomSim.Expeditions)
-		local stepped, slept = 0, 0
-		KingdomSim.Expeditions.Step = function(_, dt)
-			stepped += dt
-			return { { Kind = "ExpeditionBack", Id = "Forest" } }
+		for id, config in PowerConfig do
+			for level = 0, config.MostLevel do
+				state.Power[id] = level
+				expect(KingdomSim.PowerCost(state, id)).toEqual(DeepSim.PowerCost(id, level))
+				for good in KingdomSim.PowerCost(state, id) or {} do
+					check(GoodsConfig[good], `{id} costs {good}`)
+				end
+			end
 		end
-		KingdomSim.Expeditions.Away = function(_, seconds)
-			slept = seconds
+		state.Power.Skin = 0
+		expect(KingdomSim.PowerCost(state, "Skin").Iron).toBe(nil)
+	end)
+
+	-- Leaving the town -------------------------------------------------------------------------------------------------
+
+	test("a party sets out, is missed at work, comes home and is unpacked", function()
+		local state = fresh()
+		state.MostPeople = 30
+		toShoulder(state)
+		local sent, reason = KingdomSim.Send(state, "Wood", 2, 900)
+		check(not sent and string.find(reason, "Hall"), reason)
+		place(state, "WayfarersHall", "LeftShoulder")
+		for _ = 1, 3 do
+			place(state, "House", "Chest")
 		end
-		local events = run(state, 1)
-		KingdomSim.Away(state, 60)
-		for key, value in before do
-			KingdomSim.Expeditions[key] = value
-		end
-		close(stepped, 1, 3)
-		expect(slept).toBe(60)
-		check(count(events, "ExpeditionBack") > 0)
-		-- Whoever is away does not work
-		place(state, "House", "Chest")
-		place(state, "House", "Chest")
 		state.People.Settlers = 10
 		run(state, 1)
-		expect(KingdomSim.FreePeople(state)).toBe(8)
+		expect(state.Workers.Settlers.Free).toBe(10)
+		expect(KingdomSim.Send(state, "Wood", 4, 900)).toBe(true)
+		run(state, 1)
+		expect(state.Workers.Settlers.Free).toBe(6)
+		check(state.People.Settlers >= 10, "they still live here")
+		check(not KingdomSim.Unpack(state, state.Expeditions[1].Id), "unpacked on the way")
+		state.Goods.Wood = 0
+		local events = run(state, 900, nil, 1)
+		expect(count(events, "ExpeditionBack", "Wood")).toBe(1)
+		expect(state.Totals.Expeditions).toBe(1)
+		expect(KingdomSim.Unpack(state, state.Expeditions[1].Id)).toBe(true)
+		expect(#state.Expeditions).toBe(0)
+		check(state.Goods.Wood > 0)
+	end)
+
+	test("a party walks on while the player is away, also for a short time", function()
+		local state = fresh()
 		table.insert(
 			state.Expeditions,
-			{ Id = 1, Place = "Forest", People = 4, Seconds = 900, Left = 900, Brings = {} }
+			{ Id = 1, Place = "Wood", People = 4, Seconds = 900, Left = 30, Brings = { Wood = 5 } }
 		)
+		KingdomSim.Away(state, 20)
+		expect(state.Expeditions[1].Left).toBe(10)
+		KingdomSim.Away(state, 20)
+		expect(state.Expeditions[1].Left).toBe(0)
+		expect(count(run(state, 1), "ExpeditionBack")).toBe(1)
+	end)
+
+	test("only news about a party makes a patch, not every step on its way", function()
+		local state = fresh()
+		state.Expeditions = {
+			{ Id = 1, Place = "Wood", People = 4, Seconds = 900, Left = 900, Brings = { Wood = 30 } },
+		}
+		local base = KingdomPatch.Base(state, "Mine", 0)
+		local function patch(now)
+			local found = KingdomPatch.Diff(base, state, now)
+			return if found then found.Expeditions else nil
+		end
+		state.Expeditions[1].Left = 300
+		expect(patch(100)).toBe(nil)
+		table.insert(
+			state.Expeditions,
+			{ Id = 2, Place = "Shore", People = 2, Seconds = 900, Left = 900, Brings = { Fish = 3 } }
+		)
+		expect(#patch(200)).toBe(2)
+		state.Expeditions[1].Left = 0
+		expect(patch(300)[1].Left).toBe(0)
+		state.Expeditions[1].Brings.Wood = 29
+		expect(patch(400)[1].Brings.Wood).toBe(29)
+		table.remove(state.Expeditions, 1)
+		expect(#patch(500)).toBe(1)
+		state.Expeditions[1].Left = 5
+		expect(patch(600)).toBe(nil)
+		state.Army.Spears = 1
+		expect(KingdomPatch.Diff(base, state, 700).Army).toEqual({ Spears = 1 })
+	end)
+
+	test("soldiers cost goods that somebody can make, and a save can't bring too many", function()
+		for _, kind in BoardingConfig.Trained do
+			for good in BoardingConfig.Kinds[kind].Cost do
+				check(GoodsConfig[good], `{kind} cost {good}`)
+			end
+		end
+		local state = rich(fresh())
+		check(not KingdomSim.Train(state, "Spears"), "without barracks")
+		toShoulder(state)
+		place(state, "Barracks", "LeftShoulder")
 		run(state, 1)
-		expect(KingdomSim.FreePeople(state)).toBe(4)
+		expect(KingdomSim.Train(state, "Spears")).toBe(true)
+		expect(state.Army).toEqual({ Spears = 1 })
+		local data = KingdomSim.Export(state)
+		assertStorable(data)
+		expect(KingdomSim.Import(data, -5, "Test").Army).toEqual({ Spears = 1 })
+		data.State.Army = { Spears = 1e9, Militia = 5, Archers = "many" }
+		local army = KingdomSim.Import(data, -5, "Test").Army
+		expect(army).toEqual({ Spears = BoardingConfig.MostSoldiers })
+		data.State.Army = nil
+		expect(KingdomSim.Import(data, -5, "Test").Army).toEqual({})
+	end)
+
+	test("they ask for the first trip, the Deep and soldiers, one step after the other", function()
+		local state = rich(fresh(7))
+		state.MostPeople = 1000
+		toShoulder(state)
+		local memory = Core.Memory(state)
+		local function ask(kind)
+			-- As if everything before it were done
+			table.clear(memory.Finished)
+			for id, request in RequestConfig do
+				if request.Order < RequestConfig[kind].Order then
+					memory.Finished[id] = 1
+				end
+			end
+			state.Request = nil
+			memory.RequestWait = 0
+			run(state, 1)
+			return state.Request and state.Request.Kind
+		end
+		local function finished(kind)
+			run(state, 1)
+			return memory.Finished[kind] ~= nil
+		end
+
+		check(ask("FirstExpedition") ~= "FirstExpedition", "a trip without a hall")
+		place(state, "WayfarersHall", "LeftShoulder")
+		state.People.Settlers = 12
+		run(state, 1)
+		expect(ask("FirstExpedition")).toBe("FirstExpedition")
+		check(not finished("FirstExpedition"))
+		expect(KingdomSim.Send(state, "Wood", 2, 900)).toBe(true)
+		check(finished("FirstExpedition"), "done as soon as they set out")
+
+		check(ask("FirstHaul") ~= "FirstHaul", "asks for a haul before the first visit")
+		expect(ask("FirstDeep")).toBe("FirstDeep")
+		check(not finished("FirstDeep"))
+		KingdomSim.CountDeep(state, { Deepest = 1 })
+		check(finished("FirstDeep"))
+		expect(ask("FirstHaul")).toBe("FirstHaul")
+		KingdomSim.CountDeep(state, { Mined = 12 })
+		check(not finished("FirstHaul"))
+		KingdomSim.CountDeep(state, { Mined = 8, MobsBeaten = 2 })
+		check(finished("FirstHaul"))
+		expect(ask("FirstPower")).toBe("FirstPower")
+		expect(KingdomSim.BuyPower(state, "Skin")).toBe(true)
+		check(finished("FirstPower"))
+
+		check(ask("FirstSoldiers") ~= "FirstSoldiers", "soldiers without barracks")
+		place(state, "Barracks", "LeftShoulder")
+		expect(ask("FirstSoldiers")).toBe("FirstSoldiers")
+		for _ = 1, 3 do
+			check(not finished("FirstSoldiers"))
+			expect(KingdomSim.Train(state, "Archers")).toBe(true)
+		end
+		check(finished("FirstSoldiers"))
+		-- Everything that has to be there first is asked for first
+		for _, pair in
+			{
+				{ "FirstHall", "FirstExpedition" },
+				{ "FirstDeep", "FirstHaul" },
+				{ "FirstHaul", "FirstPower" },
+				{ "FirstPower", "SecondLevel" },
+				{ "FirstForge", "FirstArmory" },
+				{ "FirstBakery", "FirstSoldiers" },
+				{ "FirstArmory", "FirstBarracks" },
+				{ "FirstBarracks", "FirstSoldiers" },
+			}
+		do
+			check(RequestConfig[pair[1]].Order < RequestConfig[pair[2]].Order, `{pair[2]} before {pair[1]}`)
+		end
 	end)
 
 	-- Saving -----------------------------------------------------------------------------------------------------------

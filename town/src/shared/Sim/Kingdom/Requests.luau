@@ -101,6 +101,9 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return (Core.Count(state, ExpeditionConfig.Hall)) > 0
 	elseif goal.Name == "Army" then
 		return (Core.Count(state, "Barracks")) > 0
+	elseif goal.Name == "Mined" or goal.Name == "Power" or (goal.Name == "Deep" and request.Amount > 1) then
+		-- Whoever let the first way down lie is not asked for more of it
+		return state.Totals.Deepest > 0
 	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
 		return (Core.Count(state, "Keep")) > 0
 	elseif goal.Name == "Dig" then
