@@ -9,7 +9,8 @@ local StyleConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("S
 local Kit = {}
 
 export type Shape = "Block" | "Wedge" | "Cylinder" | "Ball" | "Ellipsoid"
--- Smallest level of detail a shape is part of: 1 = even as blocks from far away, 2 = simple, 3 = only up close
+-- Levels of detail: 1 = blocks from far away, 2 = low, 3 = medium, 4 = high. A shape names the smallest level it is
+-- part of, and with `Until` the largest one: a plain stand-in for what the higher levels draw with more parts.
 export type Level = number
 
 export type Spec = {
@@ -18,12 +19,13 @@ export type Spec = {
 	At: CFrame,
 	Color: Color3,
 	Level: Level,
-	Tag: string?, -- "Window" (glows at night), "Glow" (stronger), "Roof", "Water", "Ground"
+	Until: Level?,
+	Tag: string?, -- "Window" and "Glow" (light up at night), "Lit" (always), "Crystal", "Wall", "Roof", "Water"
 	Joint: string?,
 	Transparency: number?,
 }
 
-export type Options = { Level: Level?, Tag: string?, Joint: string?, Transparency: number? }
+export type Options = { Level: Level?, Until: Level?, Tag: string?, Joint: string?, Transparency: number? }
 
 export type Item = { Spec: Spec, Part: BasePart, Weld: Weld? }
 
@@ -37,16 +39,29 @@ export type Handle = {
 	Scale: number,
 	BodyPart: BasePart?,
 	Night: boolean,
+	Placed: boolean, -- its parts have been put in place once; from then on only the welds move them
 }
 
 -- Sketch ----------------------------------------------------------------------------------------------------------
 
 local Sketch = {}
 Sketch.__index = Sketch
-export type Sketch = typeof(setmetatable({} :: { Specs: { Spec }, Pivots: { [string]: CFrame } }, Sketch))
+export type Sketch = typeof(setmetatable({} :: { Specs: { Spec }, Pivots: { [string]: CFrame }, Detail: Level }, Sketch))
 
 function Kit.Sketch(): Sketch
-	return setmetatable({ Specs = {}, Pivots = {} }, Sketch)
+	return setmetatable({ Specs = {}, Pivots = {}, Detail = 4 }, Sketch)
+end
+
+-- Leaves only what belongs to a level of detail.
+function Kit.Reduce(sketch: Sketch, level: Level)
+	local kept: { Spec } = {}
+	for _, spec in sketch.Specs do
+		if spec.Level <= level and level <= (spec.Until or 4) then
+			table.insert(kept, spec)
+		end
+	end
+	sketch.Specs = kept
+	sketch.Detail = level
 end
 
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
@@ -63,7 +78,8 @@ function Sketch.Add(self: Sketch, shape: Shape, size: Vector3, at: CFrame, color
 		Size = size,
 		At = at,
 		Color = color,
-		Level = o.Level or 3,
+		Level = o.Level or 4,
+		Until = o.Until,
 		Tag = o.Tag,
 		Joint = o.Joint,
 		Transparency = o.Transparency,
@@ -98,7 +114,10 @@ local function scaled(at: CFrame, scale: number): CFrame
 	return at.Rotation + at.Position * scale
 end
 
-local function makePart(spec: Spec): BasePart
+-- The smallest thing (cubic body units) that casts a shadow at each level of detail
+local SHADOW_FROM = { 0.05, 0.02, 0.006, 0.003 }
+
+local function makePart(spec: Spec, detail: Level): BasePart
 	local part: BasePart
 	if spec.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
@@ -119,14 +138,14 @@ local function makePart(spec: Spec): BasePart
 	local volume = size.X * size.Y * size.Z
 	part.Name = spec.Tag or spec.Shape
 	part.Color = spec.Color
-	part.Material = Enum.Material.SmoothPlastic
+	part.Material = if spec.Tag == "Lit" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	part.Transparency = spec.Transparency or 0
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Massless = true
 	part.RootPriority = -127 -- never become the root of the body it rides on
-	part.CastShadow = spec.Level <= 2 and volume > 0.002 and (spec.Transparency or 0) == 0
+	part.CastShadow = spec.Level <= 2 and volume > SHADOW_FROM[detail] and (spec.Transparency or 0) == 0
 	return part
 end
 
@@ -138,7 +157,8 @@ local function weldTo(part: BasePart, base: BasePart): Weld
 	return weld
 end
 
--- Puts every size and offset in place. `grow` swells the thing around its own origin (the pop of a finished house).
+-- Puts every size and offset in place. Parts that hang on a body are moved by their welds alone: setting the CFrame
+-- of a welded part would drag the whole giant along. `grow` swells the thing around its own origin (the pop of a finished house).
 function Kit.SetScale(handle: Handle, scale: number, grow: number?)
 	local inner = scale * (grow or 1)
 	handle.Scale = scale
@@ -148,8 +168,10 @@ function Kit.SetScale(handle: Handle, scale: number, grow: number?)
 	for _, item in handle.Items do
 		local spec = item.Spec
 		item.Part.Size = spec.Size * inner
-		item.Part.CFrame = world * base * scaled(spec.At, inner)
 		local weld = item.Weld
+		if weld == nil or not handle.Placed then
+			item.Part.CFrame = world * base * scaled(spec.At, inner)
+		end
 		if weld then
 			local jointRoot = if spec.Joint then handle.JointRoots[spec.Joint] else nil
 			if item == handle.Root then
@@ -161,6 +183,7 @@ function Kit.SetScale(handle: Handle, scale: number, grow: number?)
 			end
 		end
 	end
+	handle.Placed = true
 end
 
 function Kit.Build(sketch: Sketch, name: string, scale: number, origin: CFrame, bodyPart: BasePart?): Handle
@@ -170,7 +193,7 @@ function Kit.Build(sketch: Sketch, name: string, scale: number, origin: CFrame, 
 	local jointRoots: { [string]: Item } = {}
 	local root: Item? = nil
 	for _, spec in sketch.Specs do
-		local item: Item = { Spec = spec, Part = makePart(spec) }
+		local item: Item = { Spec = spec, Part = makePart(spec, sketch.Detail) }
 		table.insert(items, item)
 		if spec.Joint == nil then
 			root = root or item
@@ -202,6 +225,7 @@ function Kit.Build(sketch: Sketch, name: string, scale: number, origin: CFrame, 
 		Scale = scale,
 		BodyPart = bodyPart,
 		Night = false,
+		Placed = false,
 	}
 	Kit.SetScale(handle, scale)
 	if bodyPart == nil then

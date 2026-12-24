@@ -19,7 +19,7 @@ const server = createServer(async (request, response) => {
 	const path = normalize(new URL(request.url, "http://x").pathname);
 	const file = path.startsWith("/three/") ? join(three, path.slice(6)) : path.startsWith("/out/") ? join(out, path.slice(4)) : join(here, path);
 	try {
-		response.writeHead(200, { "content-type": types[extname(file)] ?? "text/plain" }).end(await readFile(file));
+		response.setHeader("content-type", types[extname(file)] ?? "text/plain").end(await readFile(file));
 	} catch {
 		response.writeHead(404).end();
 	}
@@ -44,7 +44,20 @@ const shots = {
 	young: ["young", { eye: [-9, 8, -30], look: [0, 0, 0] }],
 	hurt: ["hurt", { eye: [-15, 10, -11], look: [-5, 4.8, 0], fov: 38 }],
 	hurtBack: ["hurt", { eye: [6, 5, 17], look: [0, -0.8, 4], fov: 42 }],
-	simple: ["simple", { eye: [-9, 8, -30], look: [0, 0, 0] }],
+	medium: ["medium", { eye: [-9, 8, -30], look: [0, 0, 0] }],
+	mediumBack: ["medium", { eye: [12, 9, 30], look: [0, 0, 0] }],
+	mediumShoulder: ["medium", { eye: [-15, 10, -11], look: [-5, 4.8, 0], fov: 38 }],
+	low: ["low", { eye: [-9, 8, -30], look: [0, 0, 0] }],
+	lowBack: ["low", { eye: [12, 9, 30], look: [0, 0, 0] }],
+	lowShoulder: ["low", { eye: [-15, 10, -11], look: [-5, 4.8, 0], fov: 38 }],
+	grand: ["grand", { eye: [-9, 10, -30], look: [0, 2, 0] }],
+	grandBack: ["grand", { eye: [12, 11, 30], look: [0, 2, 0] }],
+	grandNight: ["grandNight", { night: true, eye: [-9, 10, -30], look: [0, 2, 0] }],
+	grandMedium: ["grandMedium", { eye: [-9, 10, -30], look: [0, 2, 0] }],
+	grandLow: ["grandLow", { eye: [-9, 10, -30], look: [0, 2, 0] }],
+	fightLow: ["fightLow", { eye: [-14, 12, -46], look: [0, 1, 0] }],
+	fightBlocks: ["fightBlocks", { eye: [-14, 12, -46], look: [0, 1, 0] }],
+	fightHigh: ["hurt", { eye: [-14, 12, -46], look: [0, 1, 0] }],
 	blocksNight: ["blocks", { night: true, eye: [-9, 8, -30], look: [0, 0, 0] }],
 };
 // Made by smoke.luau: a town that has been through the real controllers, people included
@@ -52,7 +65,28 @@ Object.assign(shots, {
 	live: ["live", { night: true, eye: [11, 10.5, -13], look: [6.5, 6, 0], fov: 36 }],
 	liveLeft: ["live", { night: true, eye: [-15, 10.5, -13], look: [-6.5, 6, 0], fov: 36 }],
 });
-for (const name of ["kinds", "kindsNight", "kindsBuild", "kindsDamaged", "kindsBroken", "kindsSimple", "kindsBlocks"]) {
+for (const name of ["wonders4", "wonders3", "wonders2", "wonders1", "wondersNight", "wondersDamaged", "wondersBroken", "wondersBuild"]) {
+	shots[name] = [name, { night: name === "wondersNight", eye: [-1.5, 6, -14], look: [0, 1.9, 0], fov: 40, width: 1700, height: 760 }];
+}
+["SunTemple", "RainOrgan", "CoralPalace", "StarDome", "KiteTower", "DreamGarden"].forEach((name, i) => {
+	const x = (i - 2.5) * 0.62 * 4;
+	shots[name] = ["wonders4", { eye: [x - 2.2, 4, -6.6], look: [x, 2.5, 0], fov: 50, width: 900, height: 900 }];
+});
+// Festivals and residents, from smoke.luau
+for (const id of ["QuietFeast", "RainDance", "LanternNight", "SnowDay", "Regatta", "TwoTowns"]) {
+	const night = id === "LanternNight" || id === "TwoTowns";
+	shots[id] = [id, { night, eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }];
+	shots[`${id}Back`] = [id, { night, eye: [13, 12, 27], look: [0, 3, 0], fov: 42 }];
+	shots[`${id}Close`] = [id, { night, eye: [15, 11, -12], look: [6, 6, 0], fov: 40 }];
+}
+Object.assign(shots, {
+	SnowDayMedium: ["SnowDayMedium", { eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }],
+	SnowDayLow: ["SnowDayLow", { eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }],
+	residents: ["residents", { eye: [14, 9.5, -11], look: [6, 5.4, 0], fov: 36 }],
+	residentsLeft: ["residents", { eye: [-14, 9.5, -11], look: [-6, 5.4, 0], fov: 36 }],
+	residentsLow: ["residentsLow", { eye: [14, 9.5, -11], look: [6, 5.4, 0], fov: 36 }],
+});
+for (const name of ["kinds", "kindsMedium", "kindsNight", "kindsBuild", "kindsDamaged", "kindsBroken", "kindsSimple", "kindsBlocks"]) {
 	shots[name] = [name, { night: name === "kindsNight", eye: [-2, 6.5, -13], look: [0, 0.6, 0.2], fov: 38, width: 1500, height: 850 }];
 }
 

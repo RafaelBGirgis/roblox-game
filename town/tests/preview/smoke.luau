@@ -1,5 +1,5 @@
 -- Runs the real TownStore, TownRenderer and PeopleController against a pretend client, without Roblox Studio:
--- a town growing, being hurt, flooding, the body growing and respawning, distance changes and removal.
+-- quality levels, residents, festivals, a fight, a town growing, being hurt, flooding, the body growing and respawning, distance changes and removal.
 -- It also poses the welds by hand and writes the picture to live.json. Run: lune run tests/preview/smoke.luau [out]
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -63,7 +63,7 @@ roblox.implementProperty("Instance", "TestVelocity", function()
 	return velocity
 end)
 roblox.implementProperty("Instance", "TestCamera", function()
-	return { CFrame = eye }
+	return { CFrame = eye, ViewportSize = roblox.Vector2.new(1280, 720) }
 end)
 
 local workspace = Instance.new("Folder")
@@ -120,6 +120,7 @@ local services = {
 		end,
 	},
 	RunService = { RenderStepped = stepped },
+	UserInputService = { TouchEnabled = false, MouseEnabled = true },
 	Players = { LocalPlayer = { UserId = ME } },
 	CollectionService = {
 		GetTagged = function()
@@ -173,6 +174,11 @@ environment = {
 	Vector2 = roblox.Vector2,
 	Color3 = roblox.Color3,
 	Enum = roblox.Enum,
+	UDim2 = roblox.UDim2,
+	NumberRange = roblox.NumberRange,
+	NumberSequence = roblox.NumberSequence,
+	NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
+	ColorSequence = roblox.ColorSequence,
 	typeof = typeof,
 }
 
@@ -191,15 +197,15 @@ people:Start()
 
 local function run(seconds)
 	local sinceCheck = 0
-	for _ = 1, math.ceil(seconds * 30) do
-		clock += 1 / 30
-		sinceCheck += 1 / 30
+	for _ = 1, math.ceil(seconds * 60) do
+		clock += 1 / 60
+		sinceCheck += 1 / 60
 		if sinceCheck > 0.3 then
 			sinceCheck = 0
 			local ok, problem = coroutine.resume(checker)
 			assert(ok, problem)
 		end
-		stepped:Fire(1 / 30)
+		stepped:Fire(1 / 60)
 	end
 end
 
@@ -270,26 +276,36 @@ local function makeState(id)
 		NextBuildingId = 99,
 		NextRequestId = 1,
 		Clock = 0,
+		Residents = {},
+		Festivals = {},
+		Discoveries = {},
 	}
 end
 
 local function count(id)
 	local folder = workspace.Towns:FindFirstChild(`Town_{id}`)
-	local result = { Parts = 0, People = 0, Lights = 0, Models = 0 }
+	local result = { Parts = 0, Draws = 0, People = 0, Residents = 0, Festive = 0, Names = 0, Lights = 0, Models = 0 }
 	if folder then
 		for _, thing in folder:GetDescendants() do
 			if thing:IsA("BasePart") then
 				result.Parts += 1
+				result.Draws += if thing.Transparency < 1 then 1 else 0
 				assert(thing:FindFirstChildOfClass("Weld"), "a part without a weld would fall off")
 				assert(not thing.CanCollide and not thing.CanQuery and not thing.CanTouch and thing.Massless)
 			elseif thing:IsA("PointLight") then
 				result.Lights += 1
+			elseif thing:IsA("BillboardGui") then
+				result.Names += 1
 			end
 		end
 		for _, model in folder:GetChildren() do
 			result.Models += 1
 			if model.Name == "Person" then
 				result.People += 1
+			elseif model.Name == "Resident" then
+				result.Residents += 1
+			elseif model.Name == "Festival" then
+				result.Festive += 1
 			end
 		end
 	end
@@ -297,7 +313,7 @@ local function count(id)
 end
 local function show(label, id)
 	local c = count(id)
-	print(`{label}: parts {c.Parts}, people {c.People}, lights {c.Lights}`)
+	print(`{label}: parts {c.Parts}, people {c.People}, residents {c.Residents}, lights {c.Lights}`)
 	return c
 end
 
@@ -311,6 +327,7 @@ run(3)
 local full = show("own town", ME)
 assert(full.People == 24 and full.Models == 24 + 4 + 16, "everything is standing")
 assert(full.Lights > 0 and full.Lights <= 6)
+assert(select(2, renderer.GetQuality()) == "High" and renderer.GetQuality() == "Auto")
 assert(hat.Transparency == 1, "the hat gave way to the head's town")
 
 -- Nothing is rebuilt when nothing changed
@@ -355,27 +372,177 @@ local function solve(part)
 	local weld = part:FindFirstChildOfClass("Weld")
 	return solve(weld.Part0) * weld.C0
 end
-local list = {}
-for _, part in workspace.Towns:GetDescendants() do
-	if part:IsA("BasePart") then
-		local color = part.Color
+local scenes = {}
+local function capture(name)
+	local list, labels = {}, {}
+	for _, part in workspace.Towns:GetDescendants() do
+		if part:IsA("BasePart") and part.Transparency < 1 then
+			local color = part.Color
+			local place = solve(part)
+			table.insert(list, {
+				shape = if part:IsA("WedgePart")
+					then "Wedge"
+					elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
+					else part.Shape.Name,
+				size = { part.Size.X, part.Size.Y, part.Size.Z },
+				cf = { place:GetComponents() },
+				color = { color.R, color.G, color.B },
+				material = part.Material.Name,
+				transparency = part.Transparency,
+				shadow = part.CastShadow,
+			})
+			local sign = part:FindFirstChildOfClass("BillboardGui")
+			if sign then
+				local at = place.Position + sign.StudsOffsetWorldSpace
+				local text = sign:FindFirstChildOfClass("TextLabel")
+				local ink = text.TextColor3
+				table.insert(labels, { text = text.Text, at = { at.X, at.Y, at.Z }, color = { ink.R, ink.G, ink.B } })
+			end
+		end
+	end
+	-- A plain body, so that the towns do not float
+	for _, block in
+		{
+			{ { 2, 1.6, 1 }, { 0, 0, 0 }, { 0.3, 0.46, 0.72 } },
+			{ { 1.15, 1.2, 1.15 }, { 0, 1.4, 0 }, { 0.96, 0.8, 0.62 } },
+			{ { 1, 2.2, 1 }, { -1.5, -0.4, 0 }, { 0.96, 0.8, 0.62 } },
+			{ { 1, 2.2, 1 }, { 1.5, -0.4, 0 }, { 0.96, 0.8, 0.62 } },
+			{ { 2, 3, 1 }, { 0, -2.3, 0 }, { 0.28, 0.3, 0.4 } },
+		}
+	do
+		local scale = renderer.GetView(ME).Scale
+		local size, at = block[1], block[2]
 		table.insert(list, {
-			shape = if part:IsA("WedgePart")
-				then "Wedge"
-				elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
-				else part.Shape.Name,
-			size = { part.Size.X, part.Size.Y, part.Size.Z },
-			cf = { solve(part):GetComponents() },
-			color = { color.R, color.G, color.B },
-			material = part.Material.Name,
-			transparency = part.Transparency,
-			shadow = part.CastShadow,
+			shape = "Block",
+			size = { size[1] * scale, size[2] * scale, size[3] * scale },
+			cf = { CFrame.new(at[1] * scale, at[2] * scale, at[3] * scale):GetComponents() },
+			color = block[3],
+			material = "SmoothPlastic",
+			transparency = 0,
+			shadow = true,
 		})
 	end
+	scenes[name] = { parts = list, labels = labels }
 end
-local out = process.args[1]
-if out then
-	fs.writeFile(out .. "/live.json", serde.encode("json", { live = { parts = list } }))
+capture("live")
+
+-- Residents: one figure each, in the look the config gives them, with a name
+for scale = 4.9, 4, -0.1 do
+	host:SetAttribute("BodyScale", scale)
+	signalOf(host, "AttributeBodyScale"):Fire()
+end
+workspace:SetAttribute("IsNight", false)
+local ResidentConfig = load(node("src/shared/Config/ResidentConfig"))
+for id in ResidentConfig do
+	table.insert(mine.Residents, id)
+end
+table.sort(mine.Residents, function(a, b)
+	return ResidentConfig[a].Order < ResidentConfig[b].Order
+end)
+remotes.TownState(mine)
+run(8)
+local lively = show("with residents", ME)
+assert(lively.Residents == #mine.Residents and lively.Names == #mine.Residents and lively.People == 24 - 12)
+capture("residents")
+
+-- Festivals come and go without a trace
+local FestivalConfig = load(node("src/shared/Config/FestivalConfig"))
+local StyleConfig = load(node("src/shared/Config/StyleConfig"))
+local before = count(ME)
+for id in FestivalConfig do
+	assert(StyleConfig.Festivals[id], `no look for {id}`)
+	workspace:SetAttribute("IsNight", id == "LanternNight" or id == "TwoTowns")
+	mine.Festival = id
+	remotes.TownState(mine)
+	run(9)
+	assert(count(ME).Festive == 4, "a festival in every district")
+	capture(id)
+	show(id, ME)
+end
+workspace:SetAttribute("IsNight", false)
+
+-- Every quality, by hand. The town is redrawn, nothing is left over.
+mine.Festival = "SnowDay"
+for _, name in { "Low", "Medium", "High" } do
+	renderer.SetQuality(name)
+	assert(renderer.GetQuality() == name)
+	mine.Festival = "SnowDay"
+	remotes.TownState(mine)
+	run(5)
+	if name ~= "High" then
+		capture("SnowDay" .. name)
+	end
+	show(`{name}, festival`, ME)
+	mine.Festival = nil
+	remotes.TownState(mine)
+	run(5)
+	local plain = show(`{name}`, ME)
+	assert(plain.Festive == 0 and plain.Residents == 12)
+	assert(name == "High" or plain.Parts <= (if name == "Low" then 250 else 450), "too many parts")
+	capture("residents" .. name)
+end
+assert(count(ME).Models == before.Models, "the festival was cleared away")
+renderer.SetQuality("Auto")
+if process.args[1] then
+	fs.writeFile(process.args[1] .. "/live.json", serde.encode("json", scenes))
+end
+
+-- A fight: a blow moves one weld; only a change of condition draws the building again
+local fighter = renderer.BuildingModel(ME, 1)
+mine.Buildings[1].Health = 0.7
+remotes.TownState(mine)
+run(1)
+local hurt = renderer.BuildingModel(ME, 1)
+assert(hurt ~= fighter)
+mine.Buildings[1].Health = 0.45
+remotes.TownState(mine)
+run(1)
+assert(renderer.BuildingModel(ME, 1) == hurt, "losing health within a condition draws nothing new")
+mine.Buildings[1].Health = 1
+remotes.TownState(mine)
+run(1)
+
+-- Automatic quality: down when it stutters, back up only after a long smooth stretch
+local Quality = load(node("src/client/Town/Quality"))
+local function watch(picker, rate, seconds)
+	for _ = 1, seconds * rate do
+		Quality.Step(picker, 1 / rate)
+	end
+	return Quality.Name(picker)
+end
+local picker = Quality.new("High", "High")
+assert(watch(picker, 60, 60) == "High")
+assert(watch(picker, 38, 9) == "Medium", "one step down")
+assert(watch(picker, 50, 120) == "Medium", "neither good nor bad: stay")
+assert(watch(picker, 60, 20) == "Medium" and watch(picker, 60, 15) == "High")
+assert(watch(picker, 38, 9) == "Medium" and watch(picker, 60, 60) == "Medium", "burnt once, waits longer")
+assert(watch(Quality.new("Medium", "Medium"), 60, 300) == "Medium", "a phone stays at medium")
+assert(watch(Quality.new("Medium", "Medium"), 30, 120) == "Medium", "held at 30 by the device")
+assert(watch(Quality.new("Medium", "Medium"), 20, 60) == "Low")
+
+-- Every building has a model of its own, at every level, standing on its plot
+local BuildingConfig = load(node("src/shared/Config/BuildingConfig"))
+local BuildingModels = load(node("src/client/Town/BuildingModels"))
+for kind, config in BuildingConfig do
+	assert(BuildingModels.Has(kind), `BuildingModels has no model for {kind}`)
+	local last = 0
+	for level = 1, 4 do
+		for _, condition in { "Broken", "Damaged", "Good" } do
+			local sketch = BuildingModels.Sketch(kind, { Level = level, Condition = condition })
+			assert(#sketch.Specs > 0)
+			if condition == "Good" then
+				assert(#sketch.Specs >= last, `{kind}: level {level} has less than the one below`)
+				last = #sketch.Specs
+				for _, spec in sketch.Specs do
+					local reach = math.max(math.abs(spec.At.Position.X), math.abs(spec.At.Position.Z))
+					assert(reach < 0.25, `{kind}: {spec.Shape} {reach} from the middle of its plot`)
+				end
+			end
+		end
+	end
+	if config.Culture then
+		assert(BuildingModels.Height(kind) > 0.85, `{kind} is no taller than a house`)
+	end
 end
 
 -- Somebody else's town, near and then far
@@ -402,7 +569,23 @@ run(1)
 makeHost(ME, 0)
 run(3)
 local again = show("after respawn", ME)
-assert(again.People == 24 and again.Models == 44)
+assert(again.People + again.Residents == 24 and again.Models == 44)
+
+-- Eight giants close together: what they cost all in all
+for id = 10, 15 do
+	makeHost(id, (id - 12) * 12)
+	remotes.TownState(makeState(id))
+end
+for _, name in { "High", "Medium", "Low" } do
+	renderer.SetQuality(name)
+	run(6)
+	local total = 0
+	for _, id in { ME, 9, 10, 11, 12, 13, 14, 15 } do
+		total += count(id).Parts
+	end
+	print(`eight giants, {name}: {total} parts`)
+	assert(total <= (if name == "High" then 2400 elseif name == "Medium" then 1500 else 1100))
+end
 
 remotes.TownRemoved(9)
 run(1)

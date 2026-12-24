@@ -1,6 +1,7 @@
 --!strict
 -- The tiny people. They walk the streets between front doors, wave when a request is done, run and tumble in a quake,
--- cheer while their giant gathers, and dance around the Town Square when he rests.
+-- cheer while their giant gathers, and dance around the Town Square when he rests. During a festival everybody dances
+-- the way that festival is danced. Residents walk among them in their own coat and hat, with their name overhead.
 --
 -- Each one is welded to the body and moved by changing that one weld, in the body's own space, so nobody ever lags
 -- behind however fast the giant runs. Purely for looks: nothing here is told to the server.
@@ -10,6 +11,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
+local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
@@ -26,6 +28,7 @@ type Activity = "Live" | "Panic" | "Wave" | "Cheer" | "Dance"
 
 type Person = {
 	Handle: Kit.Handle,
+	Resident: string?, -- key of ResidentConfig
 	District: DistrictId,
 	Seed: number,
 	Mode: "Walk" | "Enter" | "Stay" | "Leave",
@@ -47,6 +50,8 @@ type Crowd = {
 	People: { Person },
 	Epoch: number,
 	Scale: number,
+	Detail: number,
+	Dance: string, -- how they dance now
 	PanicUntil: number,
 	PanicFrom: number,
 	WaveUntil: number,
@@ -59,6 +64,7 @@ local PeopleController = { Priority = 30 }
 
 local STYLE = StyleConfig.People
 local COUNT_SECONDS = 0.5
+local ORDER: { DistrictId } = { "LeftShoulder", "RightShoulder", "Back", "Head" }
 
 local crowds: { [number]: Crowd } = {}
 local store: any
@@ -108,17 +114,63 @@ local function pick(list: { Color3 }): Color3
 	return list[random:NextInteger(1, #list)]
 end
 
--- 4 parts: coat, head, hat (or hair) and a pair of arms
-local function sketch(): Kit.Sketch
+local WHITE = Color3.new(1, 1, 1)
+local GOLD = Color3.fromRGB(255, 200, 60)
+
+type HatMaker = (b: Kit.Sketch, h: number, coat: Color3) -> ()
+
+-- 2 parts each, the one that makes the outline first: only that one is drawn at low quality
+local hats: { [string]: HatMaker } = {
+	Tall = function(b, h, coat)
+		b:Drum(h * 0.36, h * 0.44, Kit.At(0, h * 1.12, 0), coat:Lerp(StyleConfig.Dark, 0.65), { Level = 2 })
+		b:Drum(h * 0.62, h * 0.07, Kit.At(0, h * 0.92, 0), coat:Lerp(StyleConfig.Dark, 0.65), { Level = 3 })
+	end,
+	Wide = function(b, h)
+		b:Drum(h * 0.86, h * 0.07, Kit.At(0, h * 0.92, 0, 6), StyleConfig.Straw, { Level = 2 })
+		b:Blob(h * 0.4, h * 0.3, h * 0.4, Kit.At(0, h * 0.98, 0), StyleConfig.Straw, { Level = 3 })
+	end,
+	Hood = function(b, h, coat)
+		b:Blob(h * 0.56, h * 0.56, h * 0.5, Kit.At(0, h * 0.8, h * 0.08), coat:Lerp(WHITE, 0.15), { Level = 2 })
+		b:Drum(h * 0.52, h * 0.1, Kit.At(0, h * 0.56, 0), coat:Lerp(WHITE, 0.5), { Level = 3 })
+	end,
+	Cap = function(b, h, coat)
+		b:Blob(h * 0.5, h * 0.34, h * 0.5, Kit.At(0, h * 0.9, h * 0.02), coat:Lerp(WHITE, 0.25), { Level = 2 })
+		b:Block(
+			h * 0.4,
+			h * 0.05,
+			h * 0.24,
+			Kit.At(0, h * 0.86, -h * 0.28),
+			coat:Lerp(StyleConfig.Dark, 0.4),
+			{ Level = 3 }
+		)
+	end,
+	Crown = function(b, h)
+		b:Drum(h * 0.44, h * 0.2, Kit.At(0, h * 1.0, 0), GOLD, { Level = 2 })
+		b:Ball(h * 0.17, Kit.At(0, h * 1.13, 0), Color3.fromRGB(226, 70, 80), { Level = 3 })
+	end,
+	Flower = function(b, h)
+		b:Blob(h * 0.66, h * 0.13, h * 0.66, Kit.At(0, h * 0.97, 0, 10), Color3.fromRGB(255, 150, 190), { Level = 2 })
+		b:Ball(h * 0.2, Kit.At(0, h * 1.03, 0), GOLD, { Level = 3 })
+	end,
+}
+
+-- Coat and head; from medium quality a hat (or hair), at high quality arms to wave with. Residents never go bareheaded.
+local function sketch(detail: number, residentId: string?): Kit.Sketch
 	local b = Kit.Sketch()
-	local h = STYLE.HeightUnits
-	local shirt = pick(STYLE.Shirts)
-	b:Drum(h * 0.38, h * 0.58, Kit.At(0, h * 0.29, 0), shirt)
-	b:Ball(h * 0.42, Kit.At(0, h * 0.74, 0), pick(STYLE.Skins))
-	if random:NextNumber() < 0.5 then
-		b:Drum(h * 0.5, h * 0.12, Kit.At(0, h * 0.9, 0), pick(STYLE.Hats))
+	local resident = if residentId then ResidentConfig[residentId] else nil
+	local h = STYLE.HeightUnits * (if resident then STYLE.ResidentSize else 1)
+	local shirt = if resident
+		then Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3])
+		else pick(STYLE.Shirts)
+	-- A resident's coat is long and wide
+	b:Drum(h * (if resident then 0.46 else 0.38), h * 0.58, Kit.At(0, h * 0.29, 0), shirt, { Level = 1 })
+	b:Ball(h * 0.42, Kit.At(0, h * 0.74, 0), pick(STYLE.Skins), { Level = 1 })
+	if resident then
+		(hats[resident.Hat] or hats.Cap)(b, h, shirt)
+	elseif random:NextNumber() < 0.5 then
+		b:Drum(h * 0.5, h * 0.12, Kit.At(0, h * 0.9, 0), pick(STYLE.Hats), { Level = 3 })
 	else
-		b:Blob(h * 0.46, h * 0.26, h * 0.46, Kit.At(0, h * 0.86, h * 0.03), pick(STYLE.Hats))
+		b:Blob(h * 0.46, h * 0.26, h * 0.46, Kit.At(0, h * 0.86, h * 0.03), pick(STYLE.Hats), { Level = 3 })
 	end
 	b.Pivots.Arms = Kit.At(0, h * 0.46, 0)
 	b:Block(
@@ -126,10 +178,40 @@ local function sketch(): Kit.Sketch
 		h * 0.13,
 		h * 0.13,
 		Kit.At(0, h * 0.46, 0),
-		shirt:Lerp(Color3.new(1, 1, 1), 0.25),
-		{ Joint = "Arms" }
+		shirt:Lerp(WHITE, 0.25),
+		{ Joint = "Arms", Level = 4 }
 	)
+	Kit.Reduce(b, detail)
 	return b
+end
+
+-- At three heights, so that names in a crowd stay readable
+local function nameOffset(residentId: string, scale: number): Vector3
+	local step = ResidentConfig[residentId].Order % 3
+	return Vector3.new(0, (STYLE.HeightUnits * 1.55 + step * 0.075) * scale, 0)
+end
+
+-- Shown by the engine only while the camera is near
+local function addName(handle: Kit.Handle, residentId: string, scale: number)
+	local resident = ResidentConfig[residentId]
+	local sign = Instance.new("BillboardGui")
+	sign.Name = "Name"
+	sign.Size = UDim2.fromOffset(120, 18)
+	sign.StudsOffsetWorldSpace = nameOffset(residentId, scale)
+	sign.MaxDistance = STYLE.NameWithinUnits * scale
+	sign.LightInfluence = 0
+	sign.ResetOnSpawn = false
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.fromScale(1, 1)
+	label.Font = Enum.Font.FredokaOne
+	label.TextSize = 15
+	label.Text = resident.Name
+	label.TextColor3 = Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3]):Lerp(WHITE, 0.72)
+	label.TextStrokeColor3 = StyleConfig.Dark
+	label.TextStrokeTransparency = 0
+	label.Parent = sign
+	sign.Parent = handle.Root.Part
 end
 
 local function finishedIn(state: TownState, districtId: DistrictId): { Types.Building }
@@ -180,19 +262,29 @@ local function newErrand(person: Person, state: TownState)
 	end
 end
 
-local function spawnPerson(view: any, state: TownState, districtId: DistrictId): Person?
+local function spawnPerson(view: any, state: TownState, districtId: DistrictId, residentId: string?): Person?
 	local bodyPart = Body.Part(view.Host, districtId)
 	if bodyPart == nil then
 		return nil
 	end
-	local handle = Kit.Build(sketch(), "Person", view.Scale, Body.DeckOffset(districtId, 1), bodyPart)
+	local handle = Kit.Build(
+		sketch(view.Level, residentId),
+		if residentId then "Resident" else "Person",
+		view.Scale,
+		Body.DeckOffset(districtId, 1),
+		bodyPart
+	)
 	for _, item in handle.Items do
 		item.Part.CastShadow = false
+	end
+	if residentId then
+		addName(handle, residentId, view.Scale)
 	end
 	handle.Model.Parent = view.Folder
 	local along = random:NextNumber() * Deck.Street(districtId).Length
 	local person: Person = {
 		Handle = handle,
+		Resident = residentId,
 		District = districtId,
 		Seed = random:NextNumber() * 100,
 		Mode = "Walk",
@@ -247,25 +339,55 @@ local function clearCrowd(crowd: Crowd)
 	crowd.People = {}
 end
 
-local function recount(crowd: Crowd, view: any, state: TownState, mine: boolean, dancing: boolean)
-	local total = 0
-	if mine or view.Level >= 3 then
-		local limit = if mine then STYLE.MaxMine else STYLE.MaxNear
-		total = math.clamp(math.ceil(math.floor(state.Population) / STYLE.PerVisible), 0, limit)
+local function recount(crowd: Crowd, view: any, state: TownState, dancing: boolean)
+	-- Residents first: every one of them, on the own town. They spread over the districts in the order they came.
+	local limit = view.People
+	local homes: { DistrictId } = {}
+	for _, districtId in ORDER do
+		if state.Unlocked[districtId] then
+			table.insert(homes, districtId)
+		end
 	end
+	local missing: { [string]: DistrictId } = {}
+	local named = 0
+	if limit > 0 and #homes > 0 then
+		for i, id in state.Residents or {} do
+			if ResidentConfig[id] and (named < limit or view.Mine) then
+				missing[id] = homes[(i - 1) % #homes + 1]
+				named += 1
+			end
+		end
+	end
+	local total =
+		math.clamp(math.ceil(math.floor(state.Population) / STYLE.PerVisible) - named, 0, math.max(limit - named, 0))
 	local wanted = share(state, total, dancing)
 	for i = #crowd.People, 1, -1 do
 		local person = crowd.People[i]
-		local left = wanted[person.District] or 0
-		if left > 0 then
-			wanted[person.District] = left - 1
+		local id = person.Resident
+		local stays = false
+		if id then
+			stays = missing[id] ~= nil and state.Unlocked[person.District] == true
+			if stays then
+				missing[id] = nil
+			end
 		else
+			local left = wanted[person.District] or 0
+			stays = left > 0
+			wanted[person.District] = if stays then left - 1 else wanted[person.District]
+		end
+		if not stays then
 			Kit.Destroy(person.Handle)
 			table.remove(crowd.People, i)
 		end
 	end
-	for districtId, missing in wanted do
-		for _ = 1, missing do
+	for id, districtId in missing do
+		local person = spawnPerson(view, state, districtId, id)
+		if person then
+			table.insert(crowd.People, person)
+		end
+	end
+	for districtId, short in wanted do
+		for _ = 1, short do
 			local person = spawnPerson(view, state, districtId)
 			if person then
 				table.insert(crowd.People, person)
@@ -385,14 +507,48 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 		up = true
 		arms = raised
 		hop = math.max(0, math.sin(beat)) * h * 0.6
-	elseif activity == "Dance" and not walking then
-		up = math.sin(beat * 0.5) > 0
-		arms = if up
-			then raised * CFrame.Angles(0, 0, math.sin(beat) * 0.4)
-			else CFrame.Angles(0, 0, math.sin(beat) * 0.5)
-		hop = math.abs(math.sin(beat)) * h * 0.35
-		yaw = now * 2.2 + person.Seed
-		tilt = math.sin(beat) * 0.12
+	elseif activity == "Dance" then
+		local dance = crowd.Dance
+		local ring = person.ToSquare and person.Inside >= 1 and person.Plot ~= nil
+		if ring and (dance == "Ring" or dance == "Splash") then
+			-- Hand in hand around the square
+			local centre = DistrictConfig[person.District].Plots[person.Plot :: number]
+			local from = place - centre
+			local turn = CFrame.Angles(0, now * 0.5, 0)
+			local round = turn:VectorToWorldSpace(Vector3.new(from.X, 0, from.Z))
+			place = centre + round + Vector3.new(0, from.Y, 0)
+			yaw = math.atan2(round.X, round.Z) -- they look at the middle
+		elseif not walking then
+			yaw = if dance == "Turn" then now * 2.2 + person.Seed else yaw
+		end
+		if walking then
+			up = dance ~= "Turn" and dance ~= "Sway"
+			arms = if up then raised else arms
+		elseif dance == "Sway" then
+			-- Mouths full, they only rock from side to side
+			tilt = math.sin(beat * 0.4) * 0.16
+		elseif dance == "Lift" then
+			up = true
+			local outward = if person.District == "Back" then Vector3.zAxis else place
+			yaw = math.atan2(-outward.X, -outward.Z)
+			arms = raised * CFrame.Angles(0, 0, math.sin(beat * 0.35) * 0.35)
+			hop = math.max(0, math.sin(beat * 0.35)) * h * 0.15
+		elseif dance == "Jump" then
+			up = true
+			arms = raised * CFrame.Angles(math.sin(beat * 1.6) * 0.5, 0, 0)
+			hop = math.abs(math.sin(beat * 0.8)) ^ 0.7 * h * 0.9
+		elseif dance == "Wave" then
+			up = true
+			arms = raised * CFrame.Angles(0, 0, math.sin(beat * 1.6) * 0.6)
+			hop = math.max(0, math.sin(now * 3 - place.X * 5)) * h * 0.7 -- a wave runs through the crowd
+		else
+			up = math.sin(beat * 0.5) > 0
+			arms = if up
+				then raised * CFrame.Angles(0, 0, math.sin(beat) * 0.4)
+				else CFrame.Angles(0, 0, math.sin(beat) * 0.5)
+			hop = math.abs(math.sin(beat)) * h * 0.4
+			tilt = math.sin(beat) * 0.12
+		end
 	end
 
 	-- Turn smoothly, the short way round
@@ -425,11 +581,13 @@ local function gathering(position: Vector3): boolean
 	return near(WorldConfig.Groves) or near(WorldConfig.Outcrops)
 end
 
-local function activityOf(crowd: Crowd, position: Vector3, resting: boolean, now: number): Activity
+local function activityOf(crowd: Crowd, state: TownState, position: Vector3, resting: boolean, now: number): Activity
 	if now < crowd.PanicUntil then
 		return "Panic"
 	elseif now < crowd.WaveUntil then
 		return "Wave"
+	elseif state.Festival then
+		return "Dance"
 	elseif gathering(position) then
 		return "Cheer"
 	elseif resting then
@@ -441,7 +599,6 @@ end
 local function step(dt: number)
 	local now = os.clock()
 	local camera = workspace.CurrentCamera
-	local mine = store.Mine() :: TownState?
 	for townId, state in store.All() :: { [number]: TownState } do
 		local crowd = crowds[townId]
 		if crowd == nil then
@@ -449,6 +606,8 @@ local function step(dt: number)
 				People = {},
 				Epoch = -1,
 				Scale = 0,
+				Detail = 0,
+				Dance = "Turn",
 				PanicUntil = 0,
 				PanicFrom = 0,
 				WaveUntil = 0,
@@ -460,27 +619,32 @@ local function step(dt: number)
 		end
 		local view = renderer.GetView(townId)
 		local chest = if view then Body.Part(view.Host, "LeftShoulder") else nil
-		if view == nil or chest == nil or view.Epoch ~= crowd.Epoch then
-			-- The town was taken down, and these people with it
+		if view == nil or chest == nil or view.Epoch ~= crowd.Epoch or view.Level ~= crowd.Detail then
+			-- The town was taken down, and these people with it, or is drawn in another quality
 			clearCrowd(crowd)
 			crowd.Epoch = if view then view.Epoch else -1
+			crowd.Detail = if view then view.Level else 0
 			crowd.Counted = 0
 			continue
 		end
-		local isMine = mine ~= nil and mine.TownId == townId
-		if not isMine and view.Level < 3 and #crowd.People == 0 then
+		if view.People == 0 and #crowd.People == 0 then
 			continue
 		end
 		if view.Scale ~= crowd.Scale then
 			crowd.Scale = view.Scale
 			for _, person in crowd.People do
 				Kit.SetScale(person.Handle, view.Scale)
+				local sign = person.Handle.Root.Part:FindFirstChildOfClass("BillboardGui")
+				if sign then
+					sign.MaxDistance = STYLE.NameWithinUnits * view.Scale
+					sign.StudsOffsetWorldSpace = nameOffset(person.Resident :: string, view.Scale)
+				end
 			end
 		end
 
 		local distance = if camera then (camera.CFrame.Position - chest.Position).Magnitude else 0
 		crowd.Elapsed += dt
-		if crowd.Elapsed < 1 / (if distance < STYLE.NearWithin then STYLE.NearRate else STYLE.FarRate) then
+		if crowd.Elapsed < 1 / (if distance < STYLE.NearWithin then view.PeopleRate else STYLE.FarRate) then
 			continue
 		end
 		local elapsed = math.min(crowd.Elapsed, 0.25)
@@ -490,11 +654,13 @@ local function step(dt: number)
 			crowd.StillSince = now
 		end
 		local resting = now - crowd.StillSince > STYLE.RestSeconds
-		local activity = activityOf(crowd, chest.Position, resting, now)
+		local activity = activityOf(crowd, state, chest.Position, resting, now)
+		local festival = if state.Festival then StyleConfig.Festivals[state.Festival] else nil
+		crowd.Dance = if festival then festival.Moves else "Turn"
 
 		if now - crowd.Counted > COUNT_SECONDS then
 			crowd.Counted = now
-			recount(crowd, view, state, isMine, activity == "Dance")
+			recount(crowd, view, state, activity == "Dance")
 		end
 
 		for index, person in crowd.People do
