@@ -15,6 +15,7 @@ local PLAN: { [Types.DistrictId]: { string } } = {
 	LeftShoulder = { "Farm", "Cottage", "RainBarrel", "Hut", "Cottage", "Springs" },
 	RightShoulder = { "BridgeHouse", "Cottage", "Storehouse", "Square", "Dock", "Springs" },
 	Back = { "Cottage", "Hut", "Cottage", "IceMine", "Cottage", "Storehouse", "Hut", "RainBarrel" },
+	Chest = { "MushroomCellar", "DripWell", "Burrow", "Burrow", "HeartForge", "Burrow", "EchoHall", "Burrow" },
 	Head = { "Windmill", "Lantern", "Farm", "Farm", "Windmill" },
 	Chest = { "MushroomCellar", "Burrow", "DripWell", "Burrow", "EchoHall", "Storehouse", "Burrow", "HeartForge" },
 }

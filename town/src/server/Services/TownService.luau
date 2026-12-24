@@ -4,7 +4,8 @@
 -- visit only, and the saved one is never written to.
 --
 -- During a fight the town itself waits, unstepped, and clients see the copy that BeginBattle made. What is saved is
--- always the town itself.
+-- always the town itself. Spoils go to the town itself the moment they are won, so whoever hears first that a player
+-- leaves or the server closes saves them.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,6 +13,7 @@ local BattleConfig = require(ReplicatedStorage.Shared.Config.BattleConfig)
 local BuildingConfig = require(ReplicatedStorage.Shared.Config.BuildingConfig)
 local DistrictConfig = require(ReplicatedStorage.Shared.Config.DistrictConfig)
 local SaveConfig = require(ReplicatedStorage.Shared.Config.SaveConfig)
+local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
 local TownSim = require(ReplicatedStorage.Shared.Sim.TownSim)
@@ -24,7 +26,11 @@ local LONGEST_STEP = 2 -- after a server hiccup, never move a town further than 
 local TownService = { Priority = 50 }
 
 type SaveData = { Town: any, SavedAt: number } -- ProfileService's ProfileData
-type Fight = { Town: Types.TownState, Copy: Types.TownState }
+type Fight = {
+	Town: Types.TownState,
+	Copy: Types.TownState,
+	Spoils: { [string]: number }, -- already given to Town
+}
 
 local services: { [string]: any } = {}
 local towns: { [Player]: Types.TownState } = {}
@@ -35,6 +41,23 @@ local kept: { [Player]: boolean } = {} -- the town belongs to the player's save 
 local function shownTown(player: Player): Types.TownState?
 	local fight = fights[player]
 	return if fight then fight.Copy else towns[player]
+end
+
+-- Dresses the body in the town's stone. The body's trouble must never keep a town from loading.
+local function dress(player: Player, state: Types.TownState)
+	local bodies = services.BodyService
+	if bodies.SetGolem then
+		local ok, problem = pcall(bodies.SetGolem, bodies, player, state.Golem)
+		if not ok then
+			warn(`[TownService] {player.Name}'s golem: {problem}`)
+		end
+	end
+end
+
+local function giveAll(state: Types.TownState, goods: { [string]: number })
+	for resource, amount in goods do
+		TownSim.Give(state, resource :: Types.ResourceId, amount)
+	end
 end
 
 -- ProfileService calls this before every save.
@@ -91,7 +114,12 @@ local function onProfile(player: Player, data: SaveData?)
 		Remotes.FireClient("Notify", player, notice, "Bad")
 	end
 	if town ~= before then
+		local fight = fights[player]
+		if fight then
+			giveAll(town, fight.Spoils) -- the town that won them is gone
+		end
 		services.BodyService:SetTier(player, town.Tier)
+		dress(player, town)
 		Remotes.FireAllClients("TownState", shownTown(player))
 	end
 end
@@ -200,6 +228,21 @@ local function onRemove(player: Player, buildingId: unknown)
 	end
 end
 
+local function onGolemPick(player: Player, kind: unknown)
+	if not Validate.Key(kind, GolemConfig.Kinds) then
+		return
+	end
+	local state = openTown(player)
+	if state == nil or state.Golem == kind then
+		return
+	end
+	local done, reason = TownSim.PickGolem(state, kind :: string)
+	if done then
+		dress(player, state)
+	end
+	answer(player, state, done, reason)
+end
+
 function TownService:Init(loaded: { [string]: any })
 	services = loaded
 	-- Here, because ProfileService starts first and may have a save in at once
@@ -212,6 +255,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("Build", onBuild)
 	Remotes.OnServerEvent("Repair", onRepair)
 	Remotes.OnServerEvent("Remove", onRemove)
+	Remotes.OnServerEvent("GolemPick", onGolemPick)
 
 	Players.PlayerAdded:Connect(explainWait)
 	Players.PlayerRemoving:Connect(removePlayer)
@@ -259,14 +303,26 @@ function TownService:BeginBattle(player: Player): Types.TownState?
 		return nil
 	end
 	local copy = deepCopy(state) :: Types.TownState
-	fights[player] = { Town = state, Copy = copy }
+	fights[player] = { Town = state, Copy = copy, Spoils = {} }
 	Remotes.FireAllClients("TownState", copy)
 	return copy
 end
 
--- Brings the town itself back, with KeepDamageShare of the fight's damage and `reward` (resource -> amount) in store.
--- Does nothing for a player who is not fighting.
-function TownService:EndBattle(player: Player, reward: { [string]: number }?)
+-- Puts what a fighter has won (resource -> amount) into the stores of the town itself, right away. Clients see it when
+-- the fight ends. Does nothing for a player who is not fighting.
+function TownService:GiveSpoils(player: Player, spoils: { [string]: number })
+	local fight, state = fights[player], towns[player]
+	if fight == nil or state == nil then
+		return
+	end
+	for resource, amount in spoils do
+		fight.Spoils[resource] = (fight.Spoils[resource] or 0) + amount
+	end
+	giveAll(state, spoils)
+end
+
+-- Brings the town itself back, with KeepDamageShare of the fight's damage. Does nothing for a player who is not fighting.
+function TownService:EndBattle(player: Player)
 	local fight = fights[player]
 	local state = towns[player]
 	if fight == nil or state == nil then
@@ -276,9 +332,6 @@ function TownService:EndBattle(player: Player, reward: { [string]: number }?)
 	-- A save that came in during the fight brought another town, which did not fight.
 	if fight.Town == state then
 		TownSim.KeepDamage(state, fight.Copy, BattleConfig.Rules.KeepDamageShare)
-	end
-	for resource, amount in reward or {} do
-		TownSim.Give(state, resource :: Types.ResourceId, amount)
 	end
 	services.BodyService:Sample(player) -- forgets a landing on Battle Isle, which is no quake
 	Remotes.FireAllClients("TownState", state)

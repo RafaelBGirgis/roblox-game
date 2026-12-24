@@ -7,6 +7,7 @@ export type Festival = {
 	Hint: string,
 	Story: string, -- the legend it leaves the first time
 	Need: { [string]: number }, -- sensor → least value; Still = StillSeconds; Night and Friend = 1
+	Building: string?, -- a working one of these must stand as well as the square
 	HoldSeconds: number,
 	Seconds: number,
 	Mood: number, -- added to the mood target while it runs
@@ -80,6 +81,18 @@ local FestivalConfig: { [string]: Festival } = {
 		Mood = 0.3,
 		Reward = { Wood = 25, Ore = 15 },
 		Order = 6,
+	},
+	HearthNight = {
+		Name = "Hearth Night",
+		Hint = "Rest in the snow after dark, singing inside.",
+		Story = "Hearth Night: snow outside, soup inside, and your heart kept time.",
+		Need = { Cold = 0.5, Night = 1, Still = 6 },
+		Building = "EchoHall",
+		HoldSeconds = 4,
+		Seconds = 50,
+		Mood = 0.3,
+		Reward = { Food = 30, Ore = 15 },
+		Order = 7,
 	},
 }
 

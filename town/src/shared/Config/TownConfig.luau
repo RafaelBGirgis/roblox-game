@@ -8,9 +8,10 @@ local TownConfig = {
 	StartResources = { Water = 15, Food = 15, Wood = 30, Ore = 0 },
 	BaseCapacity = { Water = 30, Food = 30, Wood = 60, Ore = 30 },
 
-	WaterPerPerson = 0.012,
-	FoodPerPerson = 0.01,
+	WaterPerPerson = 0.016,
+	FoodPerPerson = 0.014,
 	BareRainRate = 0.3, -- water caught in cups and hats when no rain barrel works, so nobody is ever stuck
+	HeartAtRest = 0.25, -- how fast the heart beats while the body stands still; 1 = at a full run
 	GatherRate = 2.5, -- Wood or Ore while standing at a grove or outcrop
 	TradeRate = 0.4, -- of the scarcest good while a bridge is open
 

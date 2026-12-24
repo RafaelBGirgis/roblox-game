@@ -43,10 +43,10 @@ local BattleConfig = {
 	BaseCourage = 100,
 	CouragePerPerson = 1.2,
 	MaxCourage = 300,
-	BodyShare = 0.6, -- of a hit's damage goes to courage; the building nearest the hit takes it as health
-	BareShare = 0.75, -- the same where no building stands to take the hit
-	DoorShare = 0.55, -- of a hit on the front gets through the chest's stone doors
-	BuildingHealth = 60, -- damage that breaks a Fragile = 1 building
+	BodyShare = 0.68, -- of a hit's damage goes to courage; the building nearest the hit takes it as health
+	BareShare = 0.85, -- the same where no building stands to take the hit
+	DoorShare = 0.7, -- of a hit on the front gets through the chest's stone doors
+	BuildingHealth = 50, -- damage that breaks a Fragile = 1 building
 	LeastFragile = 0.6, -- even springs give in at last
 	ShieldFloor = 0.45, -- share of a hit that gets through any number of shields
 
@@ -71,12 +71,13 @@ local BattleConfig = {
 	Dash = { Speed = 150, Seconds = 0.25, Cooldown = 3 },
 	SlowShare = 0.55, -- walking speed while slowed
 	WindUpShare = 0.3, -- and while winding up a stomp
-	-- A hit lands on the district that faces it; from behind that is the Back
+	-- A hit lands on the district that faces it: from behind the Back, from straight ahead the Chest, else a shoulder
 	BackFrom = 0.5, -- how far behind counts: cosine of the angle from straight behind
+	FrontFrom = 0.8, -- the same from straight ahead, for the Chest
 	HeadFrom = 0.7, -- and how steeply from above counts as the Head
 	SizeShare = 0.5, -- how much of the extra size of a bigger giant counts as strength (0 = none): keeps small towns in it
 	-- Hits between towns of different size: (their buildings / my buildings) ^ Power, within limits. Small towns are brave.
-	Underdog = { Power = 0.37, Least = 0.65, Most = 1.6 },
+	Underdog = { Power = 0.41, Least = 0.65, Most = 1.6 },
 	StackShare = 0.7, -- each further building that strengthens the same move adds this share of the one before
 	WindmillDash = 0.5, -- of a windmill's strength goes to the dash too
 
@@ -126,7 +127,7 @@ local BattleConfig = {
 
 local Weapons: { [string]: Weapon } = {
 	Hut = { Name = "Brave Hearts", Text = "More courage.", Role = "Heart", Amount = 9 },
-	Cottage = { Name = "Brave Hearts", Text = "A lot more courage.", Role = "Heart", Amount = 20 },
+	Cottage = { Name = "Brave Hearts", Text = "A lot more courage.", Role = "Heart", Amount = 17 },
 	RainBarrel = {
 		Name = "Water Cannon",
 		Text = "Splashes that push giants back.",
@@ -143,7 +144,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Storehouse = { Name = "Ammo Store", Text = "Volleys come faster.", Role = "Reload", Amount = 0.25 },
 	Windmill = { Name = "Tailwind", Text = "Dash further, shove harder.", Role = "Shove", Amount = 0.2 },
-	Springs = { Name = "Spring Armour", Text = "Protects this part of town.", Role = "Shield", Amount = 0.2 },
+	Springs = { Name = "Spring Armour", Text = "Protects this part of town.", Role = "Shield", Amount = 0.25 },
 	Dock = {
 		Name = "Fish Slinger",
 		Text = "Quick slippery fish.",
@@ -166,7 +167,7 @@ local Weapons: { [string]: Weapon } = {
 		Amount = 10,
 		Shot = { Look = "Firework", Speed = 190, Arc = 0.05, Splash = 12 },
 	},
-	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.08 },
+	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.2 },
 	MushroomCellar = {
 		Name = "Spore Puff",
 		Text = "Clouds that slow giants down.",
@@ -174,10 +175,10 @@ local Weapons: { [string]: Weapon } = {
 		Amount = 4,
 		Shot = { Look = "Pumpkin", Speed = 120, Arc = 0.4, Splash = 10, Slow = 1.2 },
 	},
-	DripWell = { Name = "Cool Head", Text = "Volleys come faster.", Role = "Reload", Amount = 0.08 },
+	DripWell = { Name = "Cool Head", Text = "Volleys come faster.", Role = "Reload", Amount = 0.12 },
 	Burrow = { Name = "Brave Hearts", Text = "More courage, deep inside.", Role = "Heart", Amount = 12 },
-	HeartForge = { Name = "Molten Fists", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.25 },
-	EchoHall = { Name = "War Song", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.25 },
+	HeartForge = { Name = "Molten Fists", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.2 },
+	EchoHall = { Name = "War Song", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.35 },
 	SunTemple = {
 		Name = "Sun Flare",
 		Text = "A blazing shot.",
@@ -206,7 +207,7 @@ local Weapons: { [string]: Weapon } = {
 		Amount = 16,
 		Shot = { Look = "Star", Speed = 140, Arc = 0.9, Splash = 12, Slow = 2 },
 	},
-	KiteTower = { Name = "Kite Wings", Text = "Dash again much sooner.", Role = "Dash", Amount = 0.45 },
+	KiteTower = { Name = "Kite Wings", Text = "Dash again much sooner.", Role = "Dash", Amount = 0.5 },
 	DreamGarden = { Name = "Lullaby Shield", Text = "Protects this part of town well.", Role = "Shield", Amount = 0.4 },
 }
 

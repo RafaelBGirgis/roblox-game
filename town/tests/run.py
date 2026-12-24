@@ -5,8 +5,9 @@
     python3 tests/run.py bot        # only test files whose name contains "bot"
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
-Shared/Util mounted as in default.project.json and stand-ins for Vector3 and Vector2 added to the harness. The server's
-services are added to the generated sources as Server/<name>, for server_sim.luau.
+Shared/Util mounted as in default.project.json and stand-ins for Vector3, Vector2 and Enum added to the harness. The server's
+services are added to the generated sources as Server/<name>, for server_sim.luau. bot.luau is the simulated player that
+several test files share.
 """
 from __future__ import annotations
 
@@ -26,6 +27,9 @@ UNIT = REPO / "tests" / "unit"
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
     "\t\tVector3 = { new = function(x, y, z) return { X = x or 0, Y = y or 0, Z = z or 0 } end },\n"
+    "\t\tEnum = setmetatable({}, { __index = function(_, enum)\n"
+    "\t\t\treturn setmetatable({}, { __index = function(_, item) return enum .. \".\" .. item end })\n"
+    "\t\tend }),\n"
     "\t\tVector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end },\n"
 )
 
@@ -53,7 +57,8 @@ def main() -> int:
         shutil.copytree(REPO / "src" / "shared" / "Util", shared / "Util", dirs_exist_ok=True)
         shutil.copytree(TESTS.parent / "src" / "server" / "Services", shared / "Server")
         out.mkdir()
-        shutil.copyfile(TESTS / "server_sim.luau", out / "server_sim.luau")
+        for helper in ("server_sim.luau", "bot.luau"):
+            shutil.copyfile(TESTS / helper, out / helper)
         unit.SHARED = shared
         entry = unit.generate(out, tests)
 
