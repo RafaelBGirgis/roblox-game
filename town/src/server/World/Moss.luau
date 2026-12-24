@@ -112,14 +112,13 @@ function Moss.Build(parent: Instance): Model
 		)
 	end
 	-- Mushrooms on his knee and at his feet, where nobody has moved for years
-	for index, spot in
-		{
-			Vector3.new(-1.0, 1.0, -1.3),
-			Vector3.new(-0.84, 0.98, -1.42),
-			Vector3.new(1.75, 0.62, -0.5),
-			Vector3.new(1.95, 0.62, -0.3),
-		}
-	do
+	local spots: { Vector3 } = {
+		Vector3.new(-1.0, 1.0, -1.3),
+		Vector3.new(-0.84, 0.98, -1.42),
+		Vector3.new(1.75, 0.62, -0.5),
+		Vector3.new(1.95, 0.62, -0.3),
+	}
+	for index, spot in spots do
 		local size = scale * (if index % 2 == 1 then 0.2 else 0.13)
 		local foot = base * (spot * scale)
 		Kit.Drum(model, foot, size * 0.3, size, STEM, { Name = "Mushroom" })
