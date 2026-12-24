@@ -1,0 +1,438 @@
+--!nonstrict
+-- Runs the real ProfileService and TownService outside Roblox, on simulated servers that share one set of data stores.
+-- Time is virtual: Sim.advance(60) plays a minute in an instant. Only what those two use is imitated, and it is an
+-- imitation: passing here shows the logic is right, not that Roblox behaves the same. Adapted from kit/tests/sim.luau.
+local Sim = {}
+
+local START_TIME = 1_800_000_000 -- any fixed date
+local FRAME = 1 / 60
+
+local sources = {}
+local now = 0
+local sequence = 0
+local queue = {}
+local outageEnds = 0
+local cloud = {} -- store name -> key -> value; outlives the servers
+
+function Sim.configure(sourceTable)
+	sources = sourceTable
+end
+
+function Sim.reset()
+	now, sequence, queue, cloud = 0, 0, {}, {}
+	Sim.outage = false -- every data store request fails
+	Sim.loseReplies = false -- writes are stored but reported as failed
+	Sim.latency = 0.1
+	outageEnds = 0
+end
+
+-- An outage that ends by itself, for when the test is waiting on a shutdown.
+function Sim.outageSeconds(seconds)
+	outageEnds = now + seconds
+end
+
+function Sim.copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local result = {}
+	for key, item in value do
+		result[key] = Sim.copy(item)
+	end
+	return result
+end
+
+-- Roblox stores plain data only: a table is a list without holes or has nothing but text keys.
+function Sim.assertStorable(value)
+	local kind = type(value)
+	if kind == "table" then
+		local keys = 0
+		for key, item in value do
+			keys += 1
+			if #value > 0 then
+				assert(type(key) == "number" and key >= 1 and key <= #value, "data store: mixed or broken list")
+			else
+				assert(type(key) == "string" and utf8.len(key), "data store: bad key")
+			end
+			Sim.assertStorable(item)
+		end
+		assert(#value == 0 or keys == #value, "data store: list with holes")
+	else
+		assert(kind == "string" or kind == "number" or kind == "boolean", `data store: can't store a {kind}`)
+		if kind == "number" then
+			assert(value == value and math.abs(value) < math.huge, "data store: can't store NaN or infinity")
+		elseif kind == "string" then
+			assert(utf8.len(value), "data store: bad text")
+		end
+	end
+end
+
+function Sim.stored(storeName, key)
+	return Sim.copy(cloud[storeName] and cloud[storeName][key])
+end
+
+function Sim.seed(storeName, key, value)
+	cloud[storeName] = cloud[storeName] or {}
+	cloud[storeName][key] = Sim.copy(value)
+end
+
+function Sim.unixTime()
+	return START_TIME + math.floor(now)
+end
+
+-- Scheduler -------------------------------------------------------------------------------------
+
+local function schedule(server, delaySeconds, thread, ...)
+	sequence += 1
+	table.insert(queue, {
+		At = now + math.max(delaySeconds, FRAME),
+		Order = sequence,
+		Server = server,
+		Thread = thread,
+		Args = table.pack(...),
+	})
+end
+
+local function resume(thread, ...)
+	local ok, err = coroutine.resume(thread, ...)
+	if not ok then
+		error(`script error: {err}\n{debug.traceback(thread)}`, 0)
+	end
+end
+
+function Sim.advance(seconds)
+	local target = now + seconds
+	while true do
+		local first
+		for index, item in queue do
+			local best = queue[first]
+			if best == nil or item.At < best.At or (item.At == best.At and item.Order < best.Order) then
+				first = index
+			end
+		end
+		if first == nil or queue[first].At > target then
+			break
+		end
+		local item = table.remove(queue, first)
+		now = item.At
+		if not item.Server.Dead and coroutine.status(item.Thread) ~= "dead" then
+			resume(item.Thread, table.unpack(item.Args, 1, item.Args.n))
+		end
+	end
+	now = target
+end
+
+-- One simulated server --------------------------------------------------------------------------
+
+local function newEvent(taskLibrary)
+	local handlers = {}
+	return {
+		Connect = function(_, handler)
+			table.insert(handlers, handler)
+		end,
+		Fire = function(self, ...)
+			local order = table.clone(handlers)
+			if self.Backwards then
+				order = {}
+				for _, handler in handlers do
+					table.insert(order, 1, handler)
+				end
+			end
+			for _, handler in order do
+				taskLibrary.spawn(handler, ...)
+			end
+		end,
+	}
+end
+
+-- options: Studio, NoStore (GetDataStore fails), Unpublished, TownFirst (it hears PlayerRemoving first)
+function Sim.server(options)
+	options = options or {}
+	local server = { Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Sent = {}, Samples = 0 }
+	local closers = {}
+	local players = {}
+
+	local task = {}
+	function task.wait(seconds)
+		local before = now
+		schedule(server, seconds or 0, coroutine.running())
+		coroutine.yield()
+		return now - before
+	end
+	function task.spawn(fn, ...)
+		local thread = if type(fn) == "thread" then fn else coroutine.create(fn)
+		resume(thread, ...)
+		return thread
+	end
+
+	local function request(storeName, action)
+		task.wait(Sim.latency)
+		if Sim.outage or now < outageEnds then
+			error("502: simulated outage")
+		end
+		cloud[storeName] = cloud[storeName] or {}
+		local result = action(cloud[storeName])
+		if Sim.loseReplies then
+			error("504: simulated lost reply")
+		end
+		return result
+	end
+
+	local function openStore(_, name)
+		local store = {}
+		function store:GetAsync(key)
+			return request(name, function(values)
+				return Sim.copy(values[key])
+			end)
+		end
+		function store:UpdateAsync(key, transform)
+			return request(name, function(values)
+				local new = transform(Sim.copy(values[key]))
+				if new == nil then
+					return nil
+				end
+				Sim.assertStorable(new)
+				values[key] = Sim.copy(new)
+				return Sim.copy(new)
+			end)
+		end
+		return store
+	end
+
+	local guid = 0
+	local gameServices = {
+		Players = {
+			PlayerAdded = newEvent(task),
+			PlayerRemoving = newEvent(task),
+			GetPlayers = function()
+				return table.clone(players)
+			end,
+		},
+		DataStoreService = {
+			GetDataStore = function(self, name)
+				assert(not options.NoStore, "simulated: no data stores")
+				return openStore(self, name)
+			end,
+		},
+		HttpService = {
+			GenerateGUID = function()
+				guid += 1
+				return `{tostring(server)}-{guid}`
+			end,
+		},
+		RunService = {
+			IsStudio = function()
+				return options.Studio == true
+			end,
+		},
+	}
+
+	-- Script tree: only names that exist on disk resolve, as in Roblox.
+	local paths = {}
+	local cache = {}
+	local env
+	local handlers = {}
+	local fakes = {
+		-- Remotes with the network cut off: what is sent is noted, and server:send calls the handlers.
+		["Shared/Remotes"] = {
+			FireAllClients = function(name, value)
+				server.Sent[name] = Sim.copy(value)
+			end,
+			FireClient = function(name, _, value)
+				if name == "Notify" then
+					table.insert(server.Notes, value)
+				end
+			end,
+			OnServerEvent = function(name, handler)
+				handlers[name] = handler
+			end,
+		},
+	}
+	local function node(path, parent)
+		local children = {}
+		local self
+		self = setmetatable({}, {
+			__index = function(_, key)
+				if key == "Parent" then
+					return parent
+				elseif key == "WaitForChild" then
+					return function(_, name)
+						return self[name]
+					end
+				end
+				if children[key] == nil then
+					local childPath = `{path}/{key}`
+					local exists = sources[childPath] ~= nil or fakes[childPath] ~= nil
+					for sourcePath in sources do
+						exists = exists or string.sub(sourcePath, 1, #childPath + 1) == childPath .. "/"
+					end
+					if not exists then
+						error(`{key} is not a member of {path}`, 2)
+					end
+					children[key] = node(childPath, self)
+				end
+				return children[key]
+			end,
+		})
+		paths[self] = path
+		return self
+	end
+	local shared = node("Shared", nil)
+	gameServices.ReplicatedStorage = { Shared = shared }
+
+	local function requireNode(target)
+		local path = paths[target]
+		if fakes[path] then
+			return fakes[path]
+		elseif cache[path] == nil then
+			local chunk = assert(loadstring(sources[path], `={path}`))
+			setfenv(chunk, setmetatable({ script = target }, { __index = env }))
+			cache[path] = { chunk() }
+		end
+		return cache[path][1]
+	end
+
+	env = setmetatable({
+		game = {
+			PlaceId = if options.Unpublished then 0 else 1,
+			GetService = function(_, name)
+				return assert(gameServices[name], `no simulated {name}`)
+			end,
+			BindToClose = function(_, fn)
+				table.insert(closers, fn)
+			end,
+		},
+		task = task,
+		os = {
+			time = Sim.unixTime,
+			clock = function()
+				return now
+			end,
+		},
+		warn = function(message)
+			table.insert(server.Warnings, message)
+		end,
+		Vector3 = {
+			new = function(x, y, z)
+				return { X = x, Y = y, Z = z }
+			end,
+		},
+		Vector2 = {
+			new = function(x, y)
+				return { X = x, Y = y }
+			end,
+		},
+		require = requireNode,
+	}, { __index = getfenv() })
+
+	function server:join(userId)
+		local player =
+			{ UserId = userId, Name = `User{userId}`, DisplayName = `User{userId}`, Parent = gameServices.Players }
+		function player.Kick(kicked, message)
+			table.insert(server.Kicked, message)
+			server:leave(kicked)
+		end
+		table.insert(players, player)
+		gameServices.Players.PlayerAdded:Fire(player)
+		return player
+	end
+
+	function server:leave(player)
+		local index = table.find(players, player)
+		if index then
+			table.remove(players, index)
+			gameServices.Players.PlayerRemoving:Fire(player)
+			player.Parent = nil
+		end
+	end
+
+	-- Roblox closing the server: 30 seconds to finish, then everything stops.
+	function server:shutdown()
+		for _, closer in closers do
+			task.spawn(closer)
+		end
+		for _, player in table.clone(players) do
+			server:leave(player)
+		end
+		Sim.advance(30)
+		server.Dead = true
+	end
+
+	function server:crash()
+		server.Dead = true
+	end
+
+	-- What a client sends.
+	function server:send(name, player, ...)
+		handlers[name](player, ...)
+	end
+
+	function server:spawn(fn)
+		task.spawn(fn)
+	end
+
+	server.Config = requireNode(shared.Config.SaveConfig)
+	server.Sensors = {} -- what every body feels now, on top of standing in the shade
+	server.Services = {
+		BodyService = {
+			SetTier = function(_, player, tier)
+				player.Tier = tier
+			end,
+			Sample = function()
+				server.Samples += 1
+				local sensors = {
+					Speed = 0,
+					Impact = 0,
+					Rain = 0,
+					Sun = 0,
+					Cold = 0,
+					Submerged = 0,
+					StillSeconds = 0,
+					Night = false,
+					Friend = false,
+				}
+				for key, value in server.Sensors do
+					sensors[key] = value
+				end
+				return sensors
+			end,
+		},
+		BridgeService = {
+			IsOpen = function()
+				return false
+			end,
+		},
+		NpcService = {
+			GetState = function()
+				return { TownId = -1 }
+			end,
+		},
+	}
+	local servicesNode = node("Server", nil)
+	local ordered = {}
+	for _, name in { "ProfileService", "TownService" } do
+		local service = requireNode(servicesNode[name])
+		server.Services[name] = service
+		table.insert(ordered, { Name = name, Service = service })
+	end
+	if options.TownFirst then
+		gameServices.Players.PlayerRemoving.Backwards = true
+	end
+	-- In a thread, because Init may wait for a data store.
+	task.spawn(function()
+		for _, entry in ordered do
+			if entry.Service.Init then
+				entry.Service:Init(server.Services)
+			end
+		end
+		for _, entry in ordered do
+			if entry.Service.Start then
+				task.spawn(entry.Service.Start, entry.Service)
+			end
+		end
+	end)
+	Sim.advance(1)
+	return server
+end
+
+return Sim

@@ -4,10 +4,11 @@ local SaveConfig = {
 	DataStoreName = "YouAreTheTown_v1", -- never change once live: a new name is an empty save
 	StudioStoreSuffix = "_Studio", -- play-tests in Studio never touch live saves
 	AutosaveSeconds = 60,
-	SessionLockSeconds = 180, -- a lock this old belongs to a crashed server
-	LoadTimeoutSeconds = 60,
+	SessionLockSeconds = 180, -- a lock this old belongs to a crashed server; keep well above AutosaveSeconds
+	LoadTimeoutSeconds = 60, -- then the player gets a town that is not kept, while loading goes on behind it
 	LoadRetrySeconds = 3,
-	SaveAttempts = 4,
+	LoadNoticeSeconds = 6, -- a player who waits longer than this is told why
+	SaveAttempts = 4, -- while the player is here; the final save retries for as long as the server lives
 	SaveBackoffMaxSeconds = 30,
 	ShutdownWaitSeconds = 25, -- Roblox stops a closing server after 30
 

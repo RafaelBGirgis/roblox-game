@@ -5,6 +5,11 @@ return function(h)
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
 	local RequestConfig = h.load("Config/RequestConfig")
+	local ResidentConfig = h.load("Config/ResidentConfig")
+	local FestivalConfig = h.load("Config/FestivalConfig")
+	local DiscoveryConfig = h.load("Config/DiscoveryConfig")
+	local SaveConfig = h.load("Config/SaveConfig")
+	local assertStorable = require("./server_sim").assertStorable
 	local expect, test, check = h.expect, h.test, h.check
 	local DT = TownConfig.StepSeconds
 
@@ -336,6 +341,587 @@ return function(h)
 		end
 		for kind, request in RequestConfig do
 			check(#request.Text <= 60, `{kind}: {#request.Text}`)
+		end
+	end)
+
+	test("wonders: people, culture and only one of each", function()
+		local cultures = {}
+		for kind, config in BuildingConfig do
+			if config.Culture == nil then
+				expect(TownSim.CultureProgress(rich(), kind)).toBe(1)
+				continue
+			end
+			cultures[config.Culture] = true
+			local state = rich(7)
+			state.Culture[config.Culture] = config.CulturePoints
+			local allowed, reason = TownSim.CanBuild(state, kind, "LeftShoulder", 1)
+			expect(allowed, `{kind} without people`).toBe(false)
+			check(string.find(reason, "people", 1, true))
+			state.Population = config.UnlockPopulation
+			state.Culture[config.Culture] = config.CulturePoints / 2
+			expect(TownSim.CultureProgress(state, kind)).toBeNear(0.5)
+			allowed, reason = TownSim.Build(state, kind, "LeftShoulder", 1)
+			expect(allowed, `{kind} without culture`).toBe(false)
+			check(string.find(reason, "more days", 1, true))
+			expect(#state.Buildings).toBe(0)
+			state.Culture[config.Culture] = config.CulturePoints
+			for other in state.Culture do
+				state.Culture[other] += 500 -- another main culture does not matter
+			end
+			expect(TownSim.Build(state, kind, "LeftShoulder", 1)).toBe(true)
+			allowed, reason = TownSim.Build(state, kind, "LeftShoulder", 2)
+			expect(allowed, `a second {kind}`).toBe(false)
+			check(string.find(reason, "plenty", 1, true))
+			local events = run(state, config.BuildSeconds + 1)
+			expect(count(events, "Built")).toBe(1)
+			TownSim.Remove(state, 1)
+			state.Resources.Wood, state.Resources.Ore = 1000, 1000
+			expect(TownSim.Build(state, kind, "LeftShoulder", 2)).toBe(true)
+		end
+		for id in TownSim.new(7, "Test").Culture do
+			check(cultures[id], `no wonder for {id}`)
+		end
+	end)
+
+	test("every resident moves in for their own reason, once, one by one", function()
+		local reasons = {
+			Pim = function(s)
+				s.Population = 10
+			end,
+			Quill = function(s)
+				s.Population = 70
+			end,
+			Bram = function(s)
+				s.Totals.Quakes = 3
+			end,
+			Mossling = function(s)
+				s.Totals.FriendSeconds = 60
+			end,
+			Lune = function(s)
+				s.Totals.NightSeconds = 240
+			end,
+			Juniper = function(s)
+				place(s, "Springs", "LeftShoulder", 1)
+				place(s, "Springs", "LeftShoulder", 2)
+			end,
+			Fennel = function(s)
+				for _, id in { "OldBoot", "TeaTable", "SingingStones", "SunkenBell", "SummitChair" } do
+					s.Discoveries[id] = true
+				end
+			end,
+			Sol = function(s)
+				s.Festivals = { RainDance = 1, SnowDay = 2 }
+			end,
+		}
+		for id, resident in ResidentConfig do
+			local state = rich()
+			expect(#state.Residents).toBe(0)
+			expect(count(run(state, 5), "Resident"), id).toBe(0)
+			local when = resident.When
+			if when.Kind == "Culture" then
+				state.Culture[when.Id] = when.Amount
+			else
+				reasons[id](state)
+			end
+			local events = run(state, 60)
+			check(table.find(state.Residents, id), `{id} never came`)
+			local seen = 0
+			for _, event in events do
+				if event.Kind == "Resident" and event.Id == id then
+					seen += 1
+					expect(event.Text).toBe(resident.Hello)
+				end
+			end
+			expect(seen, id).toBe(1)
+		end
+
+		local state = rich()
+		for _, culture in { "Wind", "Rain", "Sea" } do
+			state.Culture[culture] = 60
+		end
+		expect(count(run(state, DT), "Resident")).toBe(1)
+		expect(count(run(state, TownConfig.ResidentGapSeconds - 2 * DT), "Resident")).toBe(0)
+		expect(count(run(state, TownConfig.ResidentGapSeconds * 2 + 1), "Resident")).toBe(2)
+	end)
+
+	test("every kind of gift does what it says", function()
+		-- What `measure` gives with this resident, over what it gives without.
+		local function effect(id, measure)
+			local with, without = rich(), rich()
+			with.Residents = { id }
+			for _, state in { with, without } do
+				-- Nobody else may come and disturb the comparison
+				for _, other in { "Pim" } do
+					if other ~= id then
+						table.insert(state.Residents, other)
+					end
+				end
+			end
+			return measure(with) / measure(without)
+		end
+		local function makes(kind, sensors)
+			return function(state)
+				state.Population = 0.001
+				state.Resources = { Water = 0, Food = 0, Wood = 0, Ore = 0 }
+				place(state, kind, "LeftShoulder", 1)
+				run(state, 2, sensors)
+				return state.Resources[BuildingConfig[kind].Makes.Resource]
+			end
+		end
+		expect(effect("Odda", makes("Farm", { Sun = 1 }))).toBeNear(1.2, 1e-3)
+		expect(effect("Captain", makes("Dock", { Submerged = 1 }))).toBeNear(1.2, 1e-3)
+		expect(effect("Wella", makes("RainBarrel", { Rain = 1 }))).toBeNear(1.25, 1e-3)
+		expect(effect("Hale", makes("IceMine", { Cold = 1 }))).toBeNear(1.3, 1e-3)
+		expect(effect("Hale", makes("Farm", { Sun = 1 }))).toBeNear(1, 1e-3)
+		expect(effect("Juniper", function(state)
+			local hut = place(state, "Hut", "LeftShoulder", 1)
+			run(state, DT, { Impact = 1 })
+			return 1 - hut.Health
+		end)).toBeNear(0.8, 1e-6)
+		expect(effect("Bram", function(state)
+			local hut = place(state, "Hut", "LeftShoulder", 1)
+			hut.Health = 0.4
+			run(state, 10, { StillSeconds = 10 })
+			return hut.Health - 0.4
+		end)).toBeNear(2, 1e-6)
+		expect(effect("Mossling", function(state)
+			state.Resources.Ore = 0
+			run(state, 4, { Friend = true })
+			return state.Resources.Ore
+		end)).toBeNear(1.4, 1e-6)
+		expect(effect("Fennel", function(state)
+			for plot = 1, 6 do
+				place(state, "Hut", "LeftShoulder", plot)
+			end
+			run(state, 10)
+			return state.Population - TownConfig.StartPopulation
+		end)).toBeNear(1.25, 1e-6)
+		for _, id in { "Lune", "Sol" } do
+			check(effect(id, function(state)
+				run(state, 60)
+				return state.Mood
+			end) > 1.01, id)
+		end
+		local state = rich()
+		state.Residents = { "Quill" }
+		expect(TownSim.CostOf(state, "Storehouse").Wood).toBe(13) -- 14 less a tenth, rounded up
+		expect(TownSim.CostOf(state, "Hut").Wood).toBe(8)
+		state.Population = 20
+		TownSim.Build(state, "Square", "LeftShoulder", 1)
+		expect(state.Resources.Wood).toBe(1000 - 18)
+		expect(state.Resources.Ore).toBe(1000 - 4)
+		check(TownSim.Remove(state, 1))
+		check(state.Resources.Wood <= 1000 - 18 + 9)
+	end)
+
+	test("every festival can be held, needs a square, and tells its story once", function()
+		for id, festival in FestivalConfig do
+			local sensors = {}
+			for name, least in festival.Need do
+				if name == "Still" then
+					sensors.StillSeconds = least
+				elseif name == "Night" or name == "Friend" then
+					sensors[name] = true
+				else
+					sensors[name] = least
+				end
+			end
+			local state = rich()
+			expect(count(run(state, 60, sensors), "FestivalStart"), `{id} without a square`).toBe(0)
+			local square = place(state, "Square", "LeftShoulder", 1)
+			square.Health = 0.1
+			expect(count(run(state, 5, sensors), "FestivalStart"), `{id} on a broken square`).toBe(0)
+			square.Health = 1
+
+			expect(count(run(state, festival.HoldSeconds - DT, sensors), "FestivalStart"), id).toBe(0)
+			local events = run(state, DT, sensors)
+			expect(state.Festival).toBe(id)
+			expect(count(events, "FestivalStart")).toBe(1)
+			expect(state.Festivals[id]).toBe(1)
+			check(table.find(state.Legends, festival.Story), `{id} left no legend`)
+			local mood = state.Mood
+			events = run(state, festival.Seconds - DT, sensors)
+			expect(count(events, "FestivalEnd"), id).toBe(0)
+			check(state.Mood > mood, "a festival cheers people up")
+			state.Resources = { Water = 0, Food = 0, Wood = 0, Ore = 0 }
+			events = run(state, DT, sensors)
+			expect(count(events, "FestivalEnd"), id).toBe(1)
+			expect(state.Festival).toBeNil()
+			for resource, amount in festival.Reward do
+				check(state.Resources[resource] >= math.min(amount, state.Capacity[resource]) - 1e-6, `{id} {resource}`)
+			end
+
+			-- After its rest it comes back, without the legend.
+			events = run(state, TownConfig.FestivalRestSeconds - DT, sensors)
+			for _, event in events do
+				check(event.Kind ~= "FestivalStart" or event.Id ~= id, `{id} did not rest`)
+			end
+			events = run(state, 200, sensors)
+			check(state.Festivals[id] >= 2, `{id} never came back`)
+			for _, event in events do
+				check(event.Text ~= festival.Story, `{id} told twice`)
+			end
+		end
+	end)
+
+	test("a disturbed festival ends and leaves part of its reward", function()
+		for _, trouble in { { Speed = 0.31 }, { Impact = 0.5 } } do
+			local state = rich()
+			place(state, "Square", "LeftShoulder", 1)
+			run(state, 5, { Rain = 1, StillSeconds = 10 })
+			expect(state.Festival).toBe("RainDance")
+			expect(count(run(state, 10, { Speed = 0.3, Impact = 0.2 }), "FestivalEnd")).toBe(0)
+			state.Resources.Water = 0
+			expect(count(run(state, DT, trouble), "FestivalEnd")).toBe(1)
+			expect(state.Festival).toBeNil()
+			check(state.Resources.Water > 5 and state.Resources.Water < 20)
+		end
+		-- The recipe has to hold without a break.
+		local state = rich()
+		place(state, "Square", "LeftShoulder", 1)
+		for _ = 1, 10 do
+			run(state, 3, { Rain = 1, StillSeconds = 10 })
+			run(state, DT, { Rain = 1 })
+		end
+		expect(next(state.Festivals)).toBeNil()
+	end)
+
+	test("discoveries are found once, some only at night", function()
+		for id, discovery in DiscoveryConfig do
+			local state = rich()
+			if discovery.NightOnly then
+				expect(count(run(state, 5, { At = id }), "Discovery"), id).toBe(0)
+			end
+			local events = run(state, 5, { At = id, Night = discovery.NightOnly == true })
+			expect(count(events, "Discovery"), id).toBe(1)
+			expect(state.Discoveries[id]).toBe(true)
+			expect(state.Legends[#state.Legends]).toBe(discovery.Story)
+		end
+		local state = rich()
+		run(state, 5, { At = "Atlantis" })
+		expect(next(state.Discoveries)).toBeNil()
+	end)
+
+	test("totals count quakes, nights, friends and visits", function()
+		local state = rich()
+		run(state, 10, { Impact = 1 })
+		check(state.Totals.Quakes >= 6)
+		run(state, 10, { Night = true, Friend = true })
+		run(state, 5)
+		run(state, 10, { Friend = true })
+		expect(state.Totals.NightSeconds).toBe(10)
+		expect(state.Totals.FriendSeconds).toBe(20)
+		expect(state.Totals.Visitors).toBe(2)
+	end)
+
+	test("fights: presents fit the stores, and a share of the damage can stay", function()
+		local state = TownSim.new(-5, "Test")
+		TownSim.Give(state, "Wood", 1e9)
+		expect(state.Resources.Wood).toBe(state.Capacity.Wood)
+		for _, amount in { 0 / 0, -5, math.huge } do
+			TownSim.Give(state, "Food", amount)
+		end
+		TownSim.Give(state, "Gold", 5)
+		expect(state.Resources.Food).toBe(TownConfig.StartResources.Food)
+		expect(state.Resources.Gold).toBeNil()
+
+		for share, health in { [0] = 0.9, [0.5] = 0.55, [1] = 0.2 } do
+			local real, fought = rich(), rich()
+			local hut, copy = place(real, "Hut", "LeftShoulder", 1), place(fought, "Hut", "LeftShoulder", 1)
+			local other, mended = place(real, "Hut", "LeftShoulder", 2), place(fought, "Hut", "LeftShoulder", 2)
+			hut.Health, copy.Health = 0.9, 0.2
+			other.Health, mended.Health = 0.5, 1
+			TownSim.KeepDamage(real, fought, share)
+			expect(hut.Health).toBeNear(health)
+			expect(other.Health).toBe(0.5)
+		end
+	end)
+
+	-- Saving -----------------------------------------------------------------------------------------------
+
+	-- A town in which every field and all of Memory hold something.
+	local function lived()
+		local state = rich(7)
+		state.Population = 30
+		for plot, kind in { "Hut", "Square", "Cottage", "RainBarrel", "Farm" } do
+			place(state, kind, "LeftShoulder", plot)
+		end
+		run(state, 40, { Rain = 1, Impact = 0.7, At = "OldBoot", Night = true, Friend = true })
+		state.Culture.Wind = 300
+		run(state, 80, { Sun = 1, Cold = 1, StillSeconds = 10, Night = true })
+		state.Resources.Wood, state.Resources.Ore = 100, 100
+		state.Population = 30.5
+		state.Unlocked.RightShoulder = true
+		check(TownSim.Build(state, "KiteTower", "RightShoulder", 1))
+		run(state, 25, { Rain = 1, StillSeconds = 10, Speed = 0.1 })
+		check(state.Festival and #state.Residents > 0 and state.Request and #state.Legends > 3)
+		return state
+	end
+
+	test("Export and Import give the same town, which goes on in the same way", function()
+		local state = lived()
+		local data = TownSim.Export(state)
+		assertStorable(data)
+		local copy = TownSim.Import(data, 7, "Test")
+		expect(copy).toEqual(state)
+		assertStorable(TownSim.Export(copy))
+		expect(TownSim.Export(copy)).toEqual(data)
+		for _, sensors in
+			{
+				{ StillSeconds = 10, Rain = 1 },
+				{ Speed = 1 },
+				{ Impact = 0.9 },
+				{ StillSeconds = 10, Night = true, Friend = true },
+				{ Gathering = "Wood", Sun = 1 },
+			}
+		do
+			local a, b = run(state, 60, sensors), run(copy, 60, sensors)
+			expect(b).toEqual(a)
+			expect(copy).toEqual(state)
+		end
+		expect(TownSim.Export(copy)).toEqual(TownSim.Export(state))
+	end)
+
+	test("an export is a copy, and an import keeps none of the data", function()
+		local state = lived()
+		local data = TownSim.Export(state)
+		local again = TownSim.Export(state)
+		local copy = TownSim.Import(data, 7, "Test")
+		run(state, 60, { Impact = 1, Speed = 1 })
+		run(copy, 60, { Impact = 1, Speed = 1 })
+		expect(data).toEqual(again)
+	end)
+
+	test("a town with broken numbers still exports plain data", function()
+		local state = TownSim.new(7, "Test")
+		place(state, "Hut", "LeftShoulder", 1).Health = 0 / 0
+		state.Mood = 0 / 0
+		state.Resources.Wood = math.huge
+		local data = TownSim.Export(state)
+		assertStorable(data)
+		check(TownSim.Import(data, 7, "Test"))
+	end)
+
+	test("what is not a town gives nil", function()
+		local newer = TownSim.Export(TownSim.new(7, "Test"))
+		newer.Version = 2
+		for _, data in { false, 5, "town", {}, { Version = 1 }, { State = {} }, newer } do
+			expect(TownSim.Import(data, 7, "Test")).toBeNil()
+		end
+		expect(TownSim.Import(nil, 7, "Test")).toBeNil()
+		for _, version in { 0 / 0, math.huge, -1, "1" } do
+			expect(TownSim.Import({ Version = version, State = {} }, 7, "Test")).toBeNil()
+		end
+	end)
+
+	test("an old save without the newer fields loads, and nothing earned is announced again", function()
+		local data = TownSim.Export(lived())
+		for _, field in { "Residents", "Festivals", "Festival", "Discoveries", "Totals", "Tier", "Unlocked" } do
+			data.State[field] = nil
+		end
+		data.Memory = nil
+		local state = TownSim.Import(data, 7, "Test")
+		expect(#state.Buildings).toBe(6)
+		expect(state.Totals.Quakes).toBe(0)
+		expect(state.Tier).toBe(3)
+		expect(state.Unlocked.Back).toBe(true)
+		local events = run(state, 5)
+		expect(count(events, "TierUp") + count(events, "DistrictUnlocked")).toBe(0)
+		check(TownSim.Import({ Version = 1, State = {} }, 7, "Test"))
+	end)
+
+	test("bad buildings are dropped or put right", function()
+		local function import(buildings)
+			local state = TownSim.Import({ Version = 1, State = { Buildings = buildings, NextBuildingId = 3 } }, 7, "T")
+			run(state, 5, { Impact = 1 })
+			local ids = {}
+			for _, building in state.Buildings do
+				check(building.Id >= 1 and building.Id < state.NextBuildingId and not ids[building.Id], "bad id")
+				ids[building.Id] = true
+			end
+			return state
+		end
+		local function hut(plot, changes)
+			local building =
+				{ Id = plot, Kind = "Hut", District = "LeftShoulder", Plot = plot, Health = 1, Progress = 1 }
+			for key, value in changes or {} do
+				building[key] = value
+			end
+			return building
+		end
+		expect(#import({ hut(1), hut(1, { Id = 2, Kind = "Farm" }) }).Buildings, "same plot").toBe(1)
+		expect(#import({ hut(1), hut(2, { Id = 1 }), hut(3, { Id = 0 / 0 }), hut(4, { Id = 1e300 }) }).Buildings).toBe(
+			4
+		)
+		for _, changes in
+			{
+				{ Kind = "Castle" },
+				{ Kind = 4 },
+				{ District = "Elbow" },
+				{ District = {} },
+				{ Plot = 7 },
+				{ Plot = 0 / 0 },
+				{ Plot = -1 },
+				{ Plot = "1" },
+			}
+		do
+			expect(#import({ hut(1, changes), hut(2) }).Buildings).toBe(1)
+		end
+		expect(#import({ 5, "hut", {}, hut(1) }).Buildings).toBe(1)
+		-- Two wonders of a kind can't be; one whose culture is not in the save stays.
+		local wonders = import({ hut(1, { Kind = "SunTemple" }), hut(2, { Kind = "SunTemple" }) })
+		expect(#wonders.Buildings).toBe(1)
+		expect(wonders.Culture.Sun).toBe(0)
+		-- Nobody loses a building because its land is locked.
+		expect(import({ hut(1, { District = "Head" }) }).Unlocked.Head).toBe(true)
+	end)
+
+	test("Import survives any damage to any field", function()
+		local function long(value)
+			local list = {}
+			for index = 1, 50000 do
+				list[index] = value
+			end
+			return list
+		end
+		local values = {
+			0 / 0,
+			math.huge,
+			-math.huge,
+			-1e300,
+			1e300,
+			0.5,
+			"text",
+			string.rep("x", 1e5),
+			"\255\254",
+			false,
+			true,
+			{},
+			long("Hut"),
+			long({ Kind = "Hut", District = "Back", Plot = 1 }),
+			{ 1, 2, x = 3 },
+			{ [0 / 1] = true, Water = {}, Sun = "a" },
+			function() end,
+		}
+		local original = lived()
+		local tried = 0
+		local function attempt(data)
+			tried += 1
+			local state = TownSim.Import(data, 7, "Test")
+			if state == nil then
+				return
+			end
+			check(#state.Buildings <= 25 and #state.Legends <= TownConfig.MaxLegends and #state.Residents <= 12)
+			TownSim.Away(state, 4000)
+			for _, sensors in { { StillSeconds = 10, Rain = 1 }, { Impact = 1, Speed = 1, Friend = true } } do
+				run(state, 10, sensors)
+			end
+			check(state.Mood >= 0 and state.Mood <= 1 and state.Population >= TownConfig.MinPopulation)
+			local export = TownSim.Export(state)
+			assertStorable(export)
+			check(TownSim.Import(export, 7, "Test"))
+		end
+		-- Every field, in turn, replaced by every value.
+		local function damage(data, parent)
+			for key, value in table.clone(parent) do
+				for _, bad in values do
+					parent[key] = bad
+					attempt(data)
+				end
+				parent[key] = nil
+				attempt(data)
+				parent[key] = value
+				if type(value) == "table" then
+					damage(data, value)
+				end
+			end
+		end
+		local data = TownSim.Export(original)
+		-- One building and one legend are as good as all of them.
+		data.State.Buildings = { data.State.Buildings[1], data.State.Buildings[6] }
+		data.State.Legends = { data.State.Legends[1] }
+		data.Memory.Told = { Swim = true }
+		damage(data, data)
+		check(tried > 1000)
+	end)
+
+	test("Import keeps strange text and endless lists out", function()
+		local data = TownSim.Export(TownSim.new(7, "Test"))
+		data.State.Legends = { "good", "\255\254", string.rep("x", 1000), 5 }
+		data.State.Residents = { "Pim", "Pim", "Nobody", 5, "Odda" }
+		data.State.Festivals = { RainDance = 2, Gone = 4 }
+		data.State.Discoveries = { OldBoot = true, Gone = true, TeaTable = "yes" }
+		data.State.Festival = "Gone"
+		data.State.Request = { Id = 5, Kind = "Gone", Progress = 0.5 }
+		data.Memory.Finished = { FirstHome = 1, Gone = 2 }
+		data.Memory.Told = {}
+		for index = 1, 5000 do
+			data.Memory.Told[`Story{index}`] = true
+		end
+		local state = TownSim.Import(data, 7, "Test")
+		expect(state.Legends).toEqual({ "good" })
+		expect(state.Residents).toEqual({ "Pim", "Odda" })
+		expect(state.Festivals).toEqual({ RainDance = 2 })
+		expect(state.Discoveries).toEqual({ OldBoot = true })
+		expect(state.Festival).toBeNil()
+		expect(state.Request).toBeNil()
+		local told = 0
+		for _ in TownSim.Export(state).Memory.Told do
+			told += 1
+		end
+		expect(told).toBe(300)
+	end)
+
+	test("Away mends, dries and fills the stores a little, and never takes anything", function()
+		local function tired()
+			local state = TownSim.new(7, "Test")
+			place(state, "Hut", "LeftShoulder", 1).Health = 0.1
+			place(state, "Farm", "LeftShoulder", 2).Progress = 0.2
+			place(state, "Storehouse", "LeftShoulder", 3)
+			run(state, DT)
+			state.Resources = { Water = 0, Food = 5, Wood = 95, Ore = 0 }
+			state.Population, state.Mood, state.Flood = 9, 0.1, 0.9
+			return state
+		end
+		for _, seconds in { 0, -5, 0 / 0, math.huge, SaveConfig.AwayFromSeconds - 1 } do
+			local state, same = tired(), tired()
+			TownSim.Away(state, seconds)
+			expect(state).toEqual(same)
+			expect(count(run(state, DT), "Away")).toBe(0)
+		end
+		local last = -1
+		for _, seconds in { SaveConfig.AwayFromSeconds, 3600, SaveConfig.AwayFullSeconds, 1e8 } do
+			local state = tired()
+			TownSim.Away(state, seconds)
+			expect(state.Buildings[1].Health).toBe(1)
+			expect(state.Flood).toBe(0)
+			expect(state.Population).toBe(9)
+			expect(state.Resources.Wood).toBe(95) -- already over the share
+			check(state.Mood >= TownConfig.Mood.Base)
+			check(state.Resources.Water <= state.Capacity.Water * SaveConfig.AwayStoreShare + 1e-6)
+			check(state.Resources.Water > last or seconds == 1e8)
+			last = state.Resources.Water
+			local events = run(state, DT)
+			expect(count(events, "Away")).toBe(1)
+			expect(events[1].Amount).toBe(seconds)
+			check(#events[1].Text > 0)
+			expect(count(events, "Built")).toBe(1)
+			expect(count(run(state, 5), "Away")).toBe(0)
+		end
+		expect(last).toBeNear((TownConfig.BaseCapacity.Water + 25) * SaveConfig.AwayStoreShare, 1e-6)
+	end)
+
+	test("giants without a player do not dream of wonders", function()
+		for townId, dreams in { [7] = 1, [-1] = 0 } do
+			local state = rich(townId)
+			state.Population = 30
+			state.Culture.Rest = 300
+			run(state, 5)
+			local told = 0
+			for _, legend in state.Legends do
+				told += if string.find(legend, "Dream Garden", 1, true) then 1 else 0
+			end
+			expect(told).toBe(dreams)
 		end
 	end)
 
