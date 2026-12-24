@@ -18,5 +18,7 @@ Keys: B build, M town book, Q and E change district, 1 to 9 pick a card, R repai
 - `./check.sh`: lint, format, types and the unit tests, including a simulated 30-minute player.
 - `lune run tests/walkable.luau`: the mountain and the shore can be climbed at every body size.
 - `lune run tests/preview/smoke.luau`: the town renderer against a stand-in for Roblox.
+- `lune run tests/preview/golem_smoke.luau`: golems in many poses: parts, both sides alike, chest and districts free.
+- Pictures of golems: see the first lines of `tests/preview/golem.luau` and `golem.mjs`.
 
 `DESIGN.md` explains how the parts fit together. Remotes and utilities are shared with Sky Orchard's `src/shared`.

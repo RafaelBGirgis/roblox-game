@@ -1,19 +1,37 @@
 --!strict
--- Old Moss: a giant of stone who sat down long ago and let a town grow on him.
--- Built in body units with the standard R15 torso and head, so the town renderer treats him like any other body.
+-- Old Moss: a golem who sat down long ago and let a town grow on him.
+-- An R15 body in body units, held in a sitting pose by anchored, invisible parts that one can stand on, and dressed by
+-- Shared/Golem like every other golem. What makes him Old Moss is added here: beard, brows, mushrooms, half-shut eyes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
 local Palette = require(script.Parent.Palette)
-local Config = ReplicatedStorage.Shared.Config
-local TownConfig = require(Config.TownConfig)
-local WorldConfig = require(Config.WorldConfig)
+local Shared = ReplicatedStorage.Shared
+local Golem = require(Shared.Golem)
+local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemShape = require(Shared.Config.GolemShape)
+local TownConfig = require(Shared.Config.TownConfig)
+local WorldConfig = require(Shared.Config.WorldConfig)
 
 local TIER = 4
-local STONE = Color3.fromRGB(162, 164, 150)
-local STONE_DARK = Color3.fromRGB(132, 136, 126)
+local ROOT_HEIGHT = 1.95 -- body units from the ground to the middle of the root: hips on a boulder, feet on the grass
+local STEM = Color3.fromRGB(236, 224, 204)
+local CAP = Color3.fromRGB(214, 92, 70)
 
 local Moss = { Tier = TIER, Scale = TownConfig.Tiers[TIER].Scale }
+
+local function pose(): { [string]: CFrame }
+	local turns: { [string]: CFrame } = {}
+	for _, side in { -1, 1 } do
+		local name = if side < 0 then "Left" else "Right"
+		turns[name .. "Hip"] = CFrame.Angles(0, side * -0.36, 0) * CFrame.Angles(1.4, 0, 0)
+		turns[name .. "Knee"] = CFrame.Angles(-0.58, 0, 0)
+		turns[name .. "Ankle"] = CFrame.Angles(-0.82, 0, 0)
+		turns[name .. "Shoulder"] = CFrame.Angles(0.12, 0, side * 0.05)
+		turns[name .. "Elbow"] = CFrame.Angles(0.3, 0, 0)
+	end
+	return turns
+end
 
 function Moss.Build(parent: Instance): Model
 	local scale = Moss.Scale
@@ -24,108 +42,96 @@ function Moss.Build(parent: Instance): Model
 	local base = CFrame.lookAt(at, Vector3.new(0, at.Y, 0))
 	local dice = Kit.Dice(11)
 
-	local function box(name: string, offset: CFrame, size: Vector3, color: Color3, props: Kit.Props?): Part
-		local given = table.clone(props or {}) :: any
+	local function box(name: string, frame: CFrame, size: Vector3, color: Color3, props: Kit.Props): Part
+		local given = table.clone(props) :: any
 		given.Name = name
-		return Kit.Box(model, base * CFrame.new(offset.Position * scale) * offset.Rotation, size * scale, color, given)
+		return Kit.Box(model, base * (frame.Rotation + frame.Position * scale), size * scale, color, given)
 	end
 	local rock: Kit.Props = { Material = Enum.Material.Slate, Collide = true, Shadow = true }
 	local fuzz: Kit.Props = { Material = Enum.Material.Grass }
-	local glow: Kit.Props = { Material = Enum.Material.Neon }
 
 	-- The boulder he sits on
-	box("Seat", CFrame.new(0, 0.12, 0.35) * CFrame.Angles(0, 0.06, 0), Vector3.new(3.4, 0.6, 2.7), Palette.Rock, rock)
-	box("Seat", CFrame.new(0.1, 0, 0.3) * CFrame.Angles(0, 0.7, 0), Vector3.new(3, 0.4, 3), Palette.RuinDark, rock)
+	box("Seat", CFrame.new(0, 0.3, 0.4) * CFrame.Angles(0, 0.06, 0), Vector3.new(3.7, 0.72, 2.5), Palette.Rock, rock)
+	box(
+		"Seat",
+		CFrame.new(0.1, 0.1, 0.35) * CFrame.Angles(0, 0.7, 0),
+		Vector3.new(3.2, 0.5, 3.2),
+		Palette.RuinDark,
+		rock
+	)
 
-	box("LowerTorso", CFrame.new(0, 0.65, 0), Vector3.new(1.9, 0.6, 1.1), STONE_DARK, rock)
-	local torso = box("UpperTorso", CFrame.new(0, 1.7, 0), Vector3.new(2, 1.6, 1), STONE, rock)
-	box("Head", CFrame.new(0, 3.12, 0), Vector3.new(1.2, 1.2, 1.2), STONE, rock)
-	box("Neck", CFrame.new(0, 2.5, 0), Vector3.new(0.9, 0.2, 0.8), STONE_DARK, rock)
+	-- The body: solid, but not seen
+	local frames = Golem.Frames(pose())
+	local solid: Kit.Props = { Collide = true, Transparency = 1 }
+	for _, joint in GolemShape.Joints do
+		local frame = frames[joint.Part]
+		box(joint.Part, frame + Vector3.new(0, ROOT_HEIGHT, 0), joint.Size, GolemConfig.Kinds.Fieldstone.Stone, solid)
+	end
+	local torso = model:FindFirstChild("UpperTorso") :: BasePart
+	local shell = Golem.Dress(model, scale, "Fieldstone", WorldConfig.OldMoss.TownId)
+	Golem.SetLids(shell, scale, GolemConfig.SleepyLids, -8)
 
+	-- `at` is from the middle of the head or torso
+	local head = frames.Head.Position + Vector3.new(0, ROOT_HEIGHT, 0)
+	local chest = frames.UpperTorso.Position + Vector3.new(0, ROOT_HEIGHT, 0)
 	for _, side in { -1, 1 } do
-		-- Legs bent over the edge, hands resting on the knees
-		box(
-			"Thigh",
-			CFrame.new(side * 0.6, 0.72, -1.15) * CFrame.Angles(0.06, side * -0.08, 0),
-			Vector3.new(0.92, 0.82, 1.9),
-			STONE_DARK,
-			rock
-		)
-		box("Shin", CFrame.new(side * 0.68, 0.3, -1.92), Vector3.new(0.86, 1, 0.8), STONE, rock)
-		box("Foot", CFrame.new(side * 0.72, 0.14, -2.3), Vector3.new(0.96, 0.42, 1.2), STONE_DARK, rock)
-		box(
-			"UpperArm",
-			CFrame.new(side * 1.42, 1.86, -0.12) * CFrame.Angles(0.25, 0, side * 0.08),
-			Vector3.new(0.8, 1.1, 0.85),
-			STONE_DARK,
-			rock
-		)
-		box(
-			"Forearm",
-			CFrame.new(side * 1.2, 1.28, -0.86) * CFrame.Angles(-0.22, side * 0.3, 0),
-			Vector3.new(0.7, 0.62, 1.5),
-			STONE,
-			rock
-		)
-		box("Hand", CFrame.new(side * 0.95, 1.22, -1.68), Vector3.new(0.74, 0.3, 0.7), STONE_DARK, rock)
-		-- Moss where rain collects
-		box("Moss", CFrame.new(side * 0.68, 1.2, -1.98), Vector3.new(0.7, 0.16, 0.5), Palette.Moss, fuzz)
 		box(
 			"Moss",
-			CFrame.new(side * 1.24, 1.62, -0.72) * CFrame.Angles(-0.22, side * 0.3, 0),
-			Vector3.new(0.6, 0.12, 0.7),
-			Palette.Moss,
+			CFrame.new(head + Vector3.new(side * 0.33, 0.4, -0.68)) * CFrame.Angles(0, 0, side * -0.26),
+			Vector3.new(0.62, 0.22, 0.3),
+			Kit.Shade(Palette.Moss, 0.12),
 			fuzz
 		)
-		box("Moss", CFrame.new(side * 0.72, 0.37, -2.6), Vector3.new(0.8, 0.12, 0.5), Palette.Moss, fuzz)
-		-- A sleepy, friendly face
-		box("Eye", CFrame.new(side * 0.27, 3.2, -0.6), Vector3.new(0.17, 0.2, 0.06), Palette.Glow, glow)
-		box("Eyelid", CFrame.new(side * 0.27, 3.31, -0.63), Vector3.new(0.26, 0.1, 0.1), STONE_DARK, fuzz)
-		box(
-			"Brow",
-			CFrame.new(side * 0.29, 3.46, -0.66) * CFrame.Angles(0, 0, side * -0.18),
-			Vector3.new(0.42, 0.13, 0.18),
-			Palette.Moss,
-			fuzz
-		)
-		box(
-			"Smile",
-			CFrame.new(side * 0.17, 2.87, -0.61) * CFrame.Angles(0, 0, side * 0.35),
-			Vector3.new(0.2, 0.05, 0.05),
-			Color3.fromRGB(84, 84, 78)
-		)
-		box("Ear", CFrame.new(side * 0.64, 3.1, 0.05), Vector3.new(0.16, 0.34, 0.3), STONE_DARK, rock)
-	end
-	box(
-		"Nose",
-		CFrame.new(0, 3.06, -0.68),
-		Vector3.new(0.26, 0.24, 0.22),
-		STONE_DARK,
-		{ Material = Enum.Material.Slate }
-	)
-	-- Beard: strands of moss hanging from the chin
-	for strand = -2, 2 do
-		local length = 0.62 - math.abs(strand) * 0.12 + dice.Range(-0.04, 0.04)
+		-- Moustache, off to both sides of the smile
 		box(
 			"Beard",
-			CFrame.new(strand * 0.2, 2.74 - length / 2, -0.6 - (2 - math.abs(strand)) * 0.03),
-			Vector3.new(0.19, length, 0.16),
-			Kit.Shade(Palette.Moss, dice.Range(-0.12, 0.12)),
+			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3),
+			Vector3.new(0.4, 0.13, 0.16),
+			Kit.Shade(Palette.Moss, 0.06),
 			fuzz
 		)
 	end
-	-- A stone in his chest that glows: his town's oldest lantern
+	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
 	box(
-		"Heart",
-		CFrame.new(0.42, 1.95, -0.5) * CFrame.Angles(0, 0, 0.78),
-		Vector3.new(0.2, 0.2, 0.08),
-		Palette.Glow,
-		glow
+		"Beard",
+		CFrame.new(chest + Vector3.new(0, 1.01, -0.96)) * CFrame.Angles(-0.1, 0, 0),
+		Vector3.new(1.24, 0.14, 0.62),
+		Palette.Moss,
+		fuzz
 	)
+	for strand = -4, 4 do
+		local far = math.abs(strand) / 4
+		local length = 0.2 + far * 0.5 + dice.Range(-0.04, 0.06)
+		box(
+			"Beard",
+			CFrame.new(chest + Vector3.new(strand * 0.2, 1.02 - length / 2, -1.29 + far * 0.03))
+				* CFrame.Angles(0, 0, strand * 0.02),
+			Vector3.new(0.21, length, 0.15),
+			Kit.Shade(Palette.Moss, dice.Range(-0.14, 0.1)),
+			fuzz
+		)
+	end
+	-- Mushrooms on his knee and at his feet, where nobody has moved for years
+	for index, spot in
+		{
+			Vector3.new(-1.0, 1.0, -1.3),
+			Vector3.new(-0.84, 0.98, -1.42),
+			Vector3.new(1.75, 0.62, -0.5),
+			Vector3.new(1.95, 0.62, -0.3),
+		}
+	do
+		local size = scale * (if index % 2 == 1 then 0.2 else 0.13)
+		local foot = base * (spot * scale)
+		Kit.Drum(model, foot, size * 0.3, size, STEM, { Name = "Mushroom" })
+		Kit.Drum(model, foot + Vector3.new(0, size, 0), size * 0.85, size * 0.3, CAP, { Name = "Mushroom" })
+		Kit.Drum(model, foot + Vector3.new(0, size * 1.3, 0), size * 0.5, size * 0.22, CAP, { Name = "Mushroom" })
+	end
 
 	model.PrimaryPart = torso
 	model:SetAttribute("BodyScale", scale)
 	model:SetAttribute("TownId", WorldConfig.OldMoss.TownId)
+	model:SetAttribute("ChestDoor", GolemConfig.DoorOpen)
+	model:SetAttribute("Lids", GolemConfig.SleepyLids)
 	model.Parent = parent
 	return model
 end

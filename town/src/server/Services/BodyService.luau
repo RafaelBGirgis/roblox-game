@@ -1,8 +1,8 @@
 --!strict
 -- Players' bodies: spawns them as giants, moves them, sits them down, grows them, and reads what they feel.
 --
--- How the size works: the character is loaded with the player's own look but standard R15 proportions
--- (HumanoidDescription scales), because districts are placed in units of that body; then Model:ScaleTo makes it a
+-- How the size works: the character is loaded as Roblox's plain R15 body, because districts are placed in units of
+-- that body and nobody sees it: it is invisible, and Shared/Golem dresses it in stone. Then Model:ScaleTo makes it a
 -- giant. ScaleTo also rewrites WalkSpeed, JumpHeight and HipHeight, so those are always set again after it.
 --
 -- Moving a body from here: its physics belong to the player's own machine, so a velocity written on the server is
@@ -18,6 +18,8 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
+local Golem = require(ReplicatedStorage.Shared.Golem)
+local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
@@ -64,6 +66,7 @@ local bodies: { [Player]: Body } = {}
 local tiers: { [Player]: number } = {}
 local loading: { [Player]: boolean } = {}
 local fighting: { [Player]: boolean } = {}
+local golems: { [Player]: string } = {} -- the stone each player is made of
 
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -99,6 +102,7 @@ end
 local function applyScale(body: Body, scale: number)
 	body.Scale = scale
 	body.Character:ScaleTo(scale)
+	Golem.Settle(body.Character)
 	body.Humanoid.HipHeight = body.Hip * scale
 	body.Humanoid.UseJumpPower = false
 	body.Humanoid.JumpHeight = WorldConfig.JumpHeight * sizeFactor(scale)
@@ -195,12 +199,9 @@ end
 
 -- Loading ------------------------------------------------------------------------------------------------
 
-local function describe(player: Player): HumanoidDescription
-	local ok, description = pcall(function()
-		return Players:GetHumanoidDescriptionFromUserIdAsync(player.UserId)
-	end)
-	-- Studio's test players have no avatar
-	local look = if ok and description then description else Instance.new("HumanoidDescription")
+-- The plain body, whoever plays: only the golem is seen, and its joints must be where Shared/Golem expects them.
+local function describe(): HumanoidDescription
+	local look = Instance.new("HumanoidDescription")
 	look.HeightScale = 1
 	look.WidthScale = 1
 	look.DepthScale = 1
@@ -242,6 +243,39 @@ local function joinGiants(character: Model)
 	end
 end
 
+-- The avatar disappears, also what of it loads late; only the stone is seen.
+local function hideAvatar(character: Model)
+	local function hide(item: Instance)
+		local shell = character:FindFirstChild(Golem.Folder)
+		if shell and item:IsDescendantOf(shell) then
+			return
+		end
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			item.Transparency = 1
+		elseif item:IsA("Accoutrement") or item:IsA("Clothing") or item:IsA("ShirtGraphic") then
+			-- Not at once: the engine is still busy adding it
+			task.defer(item.Destroy, item)
+		end
+	end
+	character.DescendantAdded:Connect(hide)
+	for _, item in character:GetDescendants() do
+		hide(item)
+	end
+end
+
+local function dress(body: Body)
+	Golem.Dress(body.Character, body.Scale, golems[body.Player] or GolemConfig.Default, body.Player.UserId)
+end
+
+-- Clients turn the doors of the chest to this many degrees.
+local function moveDoors(body: Body)
+	local open = if fighting[body.Player]
+		then GolemConfig.DoorShut
+		elseif body.Sitting then GolemConfig.DoorOpen
+		else GolemConfig.DoorAjar
+	body.Character:SetAttribute("ChestDoor", open)
+end
+
 local spawnBody: (player: Player) -> ()
 
 local function dropBody(player: Player)
@@ -266,6 +300,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		warn("[BodyService] this game needs Avatar Type = R15 in Game Settings")
 	end
 	root.Anchored = true
+	hideAvatar(character)
 	local deadline = os.clock() + BodyConfig.AppearanceSeconds
 	while not player:HasAppearanceLoaded() and os.clock() < deadline and character.Parent do
 		task.wait(0.1)
@@ -318,6 +353,8 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	bodies[player] = body
 	joinGiants(character)
 	applyScale(body, tierScale(player))
+	moveDoors(body)
+	dress(body)
 	place(body, homeSpot(player))
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
@@ -338,7 +375,7 @@ function spawnBody(player: Player)
 	end
 	loading[player] = true
 	local ok, problem = pcall(function()
-		local look = describe(player)
+		local look = describe()
 		if player.Parent ~= Players then
 			return
 		end
@@ -394,6 +431,7 @@ local function trySit(body: Body): boolean
 	body.Root.Anchored = true
 	body.Humanoid.Sit = true
 	body.Character:SetAttribute("Sitting", true)
+	moveDoors(body)
 	moveSeat(body, BodyConfig.SitTweenSeconds)
 	return true
 end
@@ -414,6 +452,7 @@ local function standUp(body: Body)
 	body.Root.CFrame = uprightAt(body, Vector3.new(at.X, ground + standHeight(body) + 0.3, at.Z))
 	body.Humanoid.Sit = false
 	body.Character:SetAttribute("Sitting", false)
+	moveDoors(body)
 	body.Root.Anchored = false
 	body.Root.AssemblyLinearVelocity = Vector3.zero
 	forgetMotion(body)
@@ -524,9 +563,25 @@ function BodyService:SetFighting(player: Player, isFighting: boolean)
 		body.Share = 1
 		applySpeed(body)
 	end
+	moveDoors(body)
 	body.Impact = 0
 	body.FallPeak = 0
 	body.QuietUntil = math.max(body.QuietUntil, os.clock() + BodyConfig.TeleportQuiet)
+end
+
+-- The stone ------------------------------------------------------------------------------------------------
+
+-- What the player's golem is made of, a key of GolemConfig.Kinds; kept for every body to come. May be called before
+-- there is a body. Who may choose what is decided by the caller.
+function BodyService:SetGolem(player: Player, kind: string)
+	if GolemConfig.Kinds[kind] == nil or golems[player] == kind or player.Parent ~= Players then
+		return
+	end
+	golems[player] = kind
+	local body = bodies[player]
+	if body then
+		dress(body)
+	end
 end
 
 -- Growing --------------------------------------------------------------------------------------------------
@@ -733,6 +788,7 @@ function BodyService:Start()
 		dropBody(player)
 		tiers[player] = nil
 		fighting[player] = nil
+		golems[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(spawnBody, player)

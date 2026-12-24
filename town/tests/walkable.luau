@@ -28,8 +28,10 @@ local solids, count = {}, 0
 for _, part in root:GetDescendants() do
 	if part.ClassName == "Part" then
 		count += 1
-		assert(part.Anchored, `{part.Name} is not anchored`)
-		if part.CanCollide and part.Transparency < 1 then
+		-- Old Moss's stones hang on his anchored body, which is solid and not seen
+		local held = part:FindFirstChildOfClass("Weld") or part:FindFirstChildOfClass("Motor6D")
+		assert(part.Anchored or held, `{part.Name} is not anchored`)
+		if part.CanCollide and (part.Transparency < 1 or part:FindFirstAncestor("Old Moss")) then
 			local size = part.Size
 			local reach = math.sqrt(size.X ^ 2 + size.Y ^ 2 + size.Z ^ 2) / 2
 			table.insert(

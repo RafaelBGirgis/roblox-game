@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleSim = require(Shared.Sim.BattleSim)
 local BodyConfig = require(Shared.Config.BodyConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local Remotes = require(Shared.Remotes)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
@@ -22,7 +23,6 @@ local UP = Vector3.yAxis
 local GIANTS = "Giants" -- see BodyService
 
 local EYES = {
-	Calm = Color3.fromRGB(255, 214, 120),
 	Warning = Color3.fromRGB(255, 86, 40),
 	Out = Color3.fromRGB(90, 92, 96),
 }
@@ -119,13 +119,13 @@ local function teleport(rival: Rival, spot: CFrame)
 	rival.Body.Model:PivotTo(place)
 end
 
--- Left arm, right arm, left leg, right leg. Arms stay under 1.8, or they would reach into the shoulder towns.
+-- Left arm, right arm, left leg, right leg. Arms stay under 1.45, or they would reach into the shoulder towns.
 local POSES: { [string]: { number } } = {
 	Stand = { 0, 0, 0, 0 },
 	StrideA = { 0.55, -0.55, -0.5, 0.5 },
 	StrideB = { -0.55, 0.55, 0.5, -0.5 },
-	Shove = { 1.5, 1.5, 0.2, -0.2 },
-	Volley = { 1.75, -0.5, 0, 0 },
+	Shove = { 1.4, 1.4, 0.2, -0.2 },
+	Volley = { 1.42, -0.5, 0, 0 },
 	Stomp = { -0.9, -0.9, 0, 1.1 },
 	Brace = { 1.2, 1.2, 0.25, -0.25 },
 	Down = { 0.7, 0.7, 1.4, 1.4 },
@@ -145,7 +145,7 @@ end
 
 local function showMood(rival: Rival, dt: number)
 	local entry = rival.Entry
-	local eyes = EYES.Calm
+	local eyes = rival.Body.EyeColor
 	if entry.View.Status == "Down" then
 		eyes = EYES.Out
 		pose(rival, "Down")
@@ -163,7 +163,12 @@ local function showMood(rival: Rival, dt: number)
 	else
 		pose(rival, "Stand")
 	end
-	if rival.Body.Eyes[1].Color ~= eyes then
+	-- The doors of the chest fall open when he is out
+	local doors = if entry.View.Status == "Down" then GolemConfig.DoorAjar else GolemConfig.DoorShut
+	if rival.Body.Model:GetAttribute("ChestDoor") ~= doors then
+		rival.Body.Model:SetAttribute("ChestDoor", doors)
+	end
+	if #rival.Body.Eyes > 0 and rival.Body.Eyes[1].Color ~= eyes then
 		for _, eye in rival.Body.Eyes do
 			eye.Color = eyes
 		end
