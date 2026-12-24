@@ -453,9 +453,9 @@ ask(
 ask(
 	"Sixty",
 	"People",
-	60,
-	"Can we be sixty? A forge wants a lot of helpers.",
-	"Sixty! The queue for the bath is a landmark.",
+	64,
+	"Can we be sixty-four? A forge wants a lot of helpers.",
+	"Sixty-four! The queue for the bath is a landmark.",
 	45,
 	{ Bricks = 8 }
 )
@@ -482,9 +482,9 @@ ask(
 ask(
 	"Eighty",
 	"People",
-	80,
-	"Eighty of us would need a proper toolsmith.",
-	"Eighty! Somebody brought a second tuba.",
+	88,
+	"Eighty-eight of us would need a proper toolsmith.",
+	"Eighty-eight! Somebody brought a second tuba.",
 	50,
 	{ Bricks = 10 }
 )
@@ -611,8 +611,8 @@ ask(
 ask(
 	"KeepPeople",
 	"People",
-	180,
-	"A hundred and eighty, and we could dare to build a Keep.",
+	200,
+	"Two hundred of us, and we could dare to build a Keep.",
 	"There's a flag. It needs something to fly from.",
 	120,
 	{ Bricks = 30 }
@@ -667,8 +667,8 @@ ask(
 ask(
 	"Audience",
 	"People",
-	200,
-	"Two hundred! A court needs an audience.",
+	225,
+	"Two hundred and twenty-five! A court needs an audience.",
 	"The queue for the bath has its own shop.",
 	200,
 	{ Tools = 10 }

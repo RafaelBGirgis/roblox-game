@@ -27,7 +27,7 @@ local PeopleConfig: { [string]: Rank } = {
 		Coins = 0.75,
 		Goods = { Water = 0.12, Food = 0.12, Bread = 0.08, Cloth = 0.04, Soap = 0.03 },
 		Services = { "Market", "Tavern", "School" },
-		Rise = { Cost = { Bricks = 24, Tools = 12 }, Coins = 200, Seconds = 300 },
+		Rise = { Cost = { Bricks = 24, Tools = 14 }, Coins = 200, Seconds = 420 },
 	},
 	Guildfolk = {
 		Name = "Guildfolk",
@@ -36,7 +36,7 @@ local PeopleConfig: { [string]: Rank } = {
 		Coins = 1,
 		Goods = { Water = 0.12, Bread = 0.08, Cloth = 0.04, Soap = 0.03, Stew = 0.06, Ale = 0.06, Tools = 0.012 },
 		Services = { "Market", "Tavern", "School", "Bathhouse", "EchoHall" },
-		Rise = { Cost = { Bricks = 40, Tools = 16, Jewels = 4 }, Coins = 800, Seconds = 480 },
+		Rise = { Cost = { Bricks = 40, Tools = 16, Jewels = 4 }, Coins = 800, Seconds = 900 },
 	},
 	Courtiers = {
 		Name = "Courtiers",
