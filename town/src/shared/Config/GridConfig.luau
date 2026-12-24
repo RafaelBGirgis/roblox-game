@@ -21,7 +21,8 @@ export type Grid = {
 	Name: string,
 	Kind: "Cave" | "Deck",
 	BodyPart: string, -- an R15 part
-	Center: Vector3, -- body units from the part's centre: the middle of the floor line (cave) or of the ground (deck)
+	Center: Vector3, -- body units from the part's centre: caves: the middle of the floor; decks: of the ground (of its
+	-- highest step)
 	Columns: number,
 	Rows: number,
 	Faces: "Front" | "Back", -- the side a cave is open to; doors on a deck face the nearest road
@@ -62,7 +63,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Left Shoulder",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(-1.36, 1.08, 0),
+		Center = v(-1.44, 1.08, 0),
 		Columns = 15,
 		Rows = 17,
 		Faces = "Front",
@@ -79,7 +80,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Right Shoulder",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(1.36, 1.08, 0),
+		Center = v(1.44, 1.08, 0),
 		Columns = 15,
 		Rows = 17,
 		Faces = "Front",
@@ -96,9 +97,9 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Left Arm",
 		Kind = "Cave",
 		BodyPart = "LeftLowerArm",
-		Center = v(-0.24, -0.5, -0.2),
+		Center = v(-0.24, -0.48, -0.18),
 		Columns = 9,
-		Rows = 9,
+		Rows = 7,
 		Faces = "Front",
 		Depth = 0.6,
 		People = 45,
@@ -113,9 +114,9 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Right Arm",
 		Kind = "Cave",
 		BodyPart = "RightLowerArm",
-		Center = v(0.24, -0.5, -0.2),
+		Center = v(0.24, -0.48, -0.18),
 		Columns = 9,
-		Rows = 9,
+		Rows = 7,
 		Faces = "Front",
 		Depth = 0.6,
 		People = 70,
@@ -130,7 +131,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Back",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(0, 0.35, 0.74),
+		Center = v(0, 0.35, 1.19),
 		Columns = 21,
 		Rows = 15,
 		Faces = "Back",
@@ -148,11 +149,11 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Left Leg",
 		Kind = "Cave",
 		BodyPart = "LeftLowerLeg",
-		Center = v(-0.07, -0.55, -0.2),
+		Center = v(-0.07, -0.41, -0.27),
 		Columns = 9,
-		Rows = 8,
+		Rows = 6,
 		Faces = "Front",
-		Depth = 0.6,
+		Depth = 0.44,
 		People = 140,
 		Sun = 0,
 		Rain = 0,
@@ -165,11 +166,11 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Right Leg",
 		Kind = "Cave",
 		BodyPart = "RightLowerLeg",
-		Center = v(0.07, -0.55, -0.2),
+		Center = v(0.07, -0.41, -0.27),
 		Columns = 9,
-		Rows = 8,
+		Rows = 6,
 		Faces = "Front",
-		Depth = 0.6,
+		Depth = 0.44,
 		People = 190,
 		Sun = 0,
 		Rain = 0,
@@ -184,7 +185,7 @@ local Grids: { [GridId]: Grid } = {
 		BodyPart = "Head",
 		Center = v(0, -0.42, 0.25),
 		Columns = 11,
-		Rows = 9,
+		Rows = 10,
 		Faces = "Back",
 		Depth = 0.6,
 		People = 250,
@@ -221,13 +222,100 @@ export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB
 local Ways: { Way } = {
 	{ A = "Chest", ColumnA = 1, RowA = 18, B = "LeftShoulder", ColumnB = 13, RowB = 9 },
 	{ A = "Chest", ColumnA = 20, RowA = 18, B = "RightShoulder", ColumnB = 3, RowB = 9 },
-	{ A = "LeftShoulder", ColumnA = 2, RowA = 9, B = "LeftArm", ColumnB = 5, RowB = 9 },
-	{ A = "RightShoulder", ColumnA = 14, RowA = 9, B = "RightArm", ColumnB = 5, RowB = 9 },
-	{ A = "Chest", ColumnA = 10, RowA = 5, B = "Back", ColumnB = 11, RowB = 1 },
-	{ A = "Chest", ColumnA = 5, RowA = 1, B = "LeftLeg", ColumnB = 5, RowB = 8 },
-	{ A = "Chest", ColumnA = 16, RowA = 1, B = "RightLeg", ColumnB = 5, RowB = 8 },
+	{ A = "LeftShoulder", ColumnA = 2, RowA = 9, B = "LeftArm", ColumnB = 5, RowB = 7 },
+	{ A = "RightShoulder", ColumnA = 14, RowA = 9, B = "RightArm", ColumnB = 5, RowB = 7 },
+	{ A = "Chest", ColumnA = 10, RowA = 10, B = "Back", ColumnB = 11, RowB = 6 },
+	{ A = "Chest", ColumnA = 5, RowA = 1, B = "LeftLeg", ColumnB = 5, RowB = 6 },
+	{ A = "Chest", ColumnA = 16, RowA = 1, B = "RightLeg", ColumnB = 5, RowB = 6 },
 	{ A = "Chest", ColumnA = 10, RowA = 20, B = "Skull", ColumnB = 6, RowB = 1 },
-	{ A = "Skull", ColumnA = 6, RowA = 9, B = "Crown", ColumnB = 9, RowB = 14 },
+	{ A = "Skull", ColumnA = 6, RowA = 10, B = "Crown", ColumnB = 9, RowB = 14 },
 }
 
-return table.freeze({ Cell = CELL, Grids = table.freeze(Grids), Ways = table.freeze(Ways) })
+-- How the golem opens for a cave in a limb or the skull (the chest has its own doors). tests/grid_fit checks these numbers
+-- with every kind of golem in every pose.
+--   * Stones held by the grid's BodyPart are hidden when Grid.Hides says so: they lie in the room or before its opening.
+--     Grid.Cut gives the pieces that stay of them behind the room, so the other side of the limb and the face do not change.
+--   * Rock takes the place of the rest: walls, floor, roof and back between the room that Grid.Room gives and the box from
+--     Low to High (body units from the BodyPart's centre). It is no bigger than the limb's own stones.
+--   * Moves are stones of other body parts that would reach into the room, written for the right side as in GolemShape
+--     (those on UpperTorso as they stand there). `From` tells stones of one name apart. Without a Size the stone is
+--     hidden while the cave is open; the others look the same while the limb is closed and can be set for good.
+--   * DoorLow does the same for GolemShape.Door.Low.
+export type Move = { Kind: string?, On: string, Name: string, From: Vector3?, At: Vector3?, Size: Vector3? }
+export type Shell = { Low: Vector3, High: Vector3, Moves: { Move } }
+local ELBOW: { Move } = {
+	{ On = "RightUpperArm", Name = "Arm", At = v(0.2, 0, 0), Size = v(0.74, 0.608, 0.4) },
+	{ Kind = "Clay", On = "RightHand", Name = "Fist", At = v(0.24, -0.234, -0.03), Size = v(0.76, 0.76, 0.76) },
+}
+local KNEE: { Move } = {
+	{ On = "RightUpperLeg", Name = "Thigh", At = v(0.04, -0.14, 0.22), Size = v(0.84, 0.94, 0.54) },
+}
+-- Lifted to sit, the shins come up against the lower corners of the chest
+local function knee(...: Move): { Move }
+	local moves = table.clone(KNEE)
+	for _, move in { ... } do
+		table.insert(moves, move)
+	end
+	return moves
+end
+local LEFT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(-0.8, -1.1, -1.12) }, {
+	On = "UpperTorso",
+	Name = "Rim",
+	From = v(-1.03, -0.56, -1.07),
+	At = v(-1.03, -0.42, -1.07),
+	Size = v(0.26, 0.5, 0.22),
+})
+local RIGHT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(0.84, -1.08, -1.13) }, {
+	On = "UpperTorso",
+	Name = "Rim",
+	From = v(1.04, -0.46, -1.09),
+	At = v(1.04, -0.38, -1.09),
+	Size = v(0.3, 0.56, 0.24),
+})
+local Shells: { [GridId]: Shell } = {
+	LeftArm = { Low = v(-0.78, -0.54, -0.5), High = v(0.3, 0.34, 0.18), Moves = ELBOW },
+	RightArm = { Low = v(-0.3, -0.54, -0.5), High = v(0.78, 0.34, 0.18), Moves = ELBOW },
+	LeftLeg = { Low = v(-0.59, -0.64, -0.51), High = v(0.45, 0.18, 0.01), Moves = LEFT_KNEE },
+	RightLeg = { Low = v(-0.45, -0.64, -0.51), High = v(0.59, 0.18, 0.01), Moves = RIGHT_KNEE },
+	Skull = { Low = v(-0.6, -0.54, -0.11), High = v(0.6, 0.56, 0.57), Moves = {} },
+}
+
+-- The hollow around the heart: open from birth, never filled, nothing is built in it.
+local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } =
+	{ Grid = "Chest", Left = 9, Right = 12, Bottom = 15, Top = 18 }
+
+-- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
+local Start = { Across = 5, Row = 16, Up = 2.6 }
+
+-- How often each find of SecretConfig lies in a cell of rock
+export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
+type Chance = { Id: Secret, Share: number }
+local function buried(ore: number, spring: number, timber: number, crystal: number, fossil: number): { Chance }
+	return {
+		{ Id = "Ore" :: Secret, Share = ore },
+		{ Id = "Spring" :: Secret, Share = spring },
+		{ Id = "Timber" :: Secret, Share = timber },
+		{ Id = "Crystal" :: Secret, Share = crystal },
+		{ Id = "Fossil" :: Secret, Share = fossil },
+	}
+end
+local ARM, LEG = buried(0.09, 0.02, 0.02, 0.02, 0.01), buried(0.05, 0.04, 0.02, 0.02, 0.03)
+local Secrets: { [GridId]: { Chance } } = {
+	Chest = buried(0.04, 0.025, 0.025, 0.015, 0.01),
+	LeftArm = ARM,
+	RightArm = ARM,
+	LeftLeg = LEG,
+	RightLeg = LEG,
+	Skull = buried(0.02, 0.02, 0.03, 0.05, 0.03),
+}
+
+return table.freeze({
+	Cell = CELL,
+	Grids = table.freeze(Grids),
+	Ways = table.freeze(Ways),
+	Shells = table.freeze(Shells),
+	DoorLow = v(1.06, -0.55, -1.08),
+	Heart = table.freeze(Heart),
+	Start = table.freeze(Start),
+	Secrets = table.freeze(Secrets),
+})
