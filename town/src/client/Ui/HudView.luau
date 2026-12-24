@@ -340,7 +340,7 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		end
 		people.Text = text
 		people.TextColor3 = if count >= homes then Theme.Persimmon else Theme.Ink
-		tier.Text = if count >= homes then "Full up!" else tierName
+		tier.Text = if homes == 0 then "No homes" elseif count >= homes then "Full up!" else tierName
 	end
 
 	function view.SetMood(value: number)
