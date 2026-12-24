@@ -11,6 +11,7 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
 local Kit = require(script.Parent.Kit)
+local Rooms = require(script.Parent.Rooms)
 local Wonders = require(script.Parent.Wonders)
 
 local at = Kit.At
@@ -23,11 +24,14 @@ export type Look = {
 	Progress: number?, -- 0..1, 1 = finished
 	Condition: Condition?,
 	Level: number?, -- Kit.Level: 4 = everything .. 1 = blocks
+	Inside: boolean?, -- in the golem's chest, where the next floor starts at 0.62: nothing is higher than ROOM
 }
 
 type Paint = Wonders.Paint
 
 local BuildingModels = {}
+
+local ROOM = 0.5
 
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
@@ -426,6 +430,9 @@ end
 for kind, painter in Wonders do
 	draw[kind] = painter
 end
+for kind, painter in Rooms.Own do
+	draw[kind] = painter
+end
 
 -- Looks -----------------------------------------------------------------------------------------------------------
 
@@ -490,7 +497,7 @@ end
 
 -- Poles, planks and a ladder around a building going up
 local function scaffold(b: Kit.Sketch, height: number, cut: number, level: number)
-	local tall = math.clamp(cut + 0.14, 0.2, height + 0.06)
+	local tall = math.clamp(cut + 0.14, 0.2, math.max(0.2, height + 0.04))
 	local pole, plank = LAND.WoodLight, LAND.Path
 	b:Block(0.4, 0.02, 0.4, at(0, 0, 0), LAND.Earth, { Level = 1 })
 	for i = 0, 3 do
@@ -571,7 +578,7 @@ local function damage(b: Kit.Sketch, height: number, variant: number, level: num
 end
 
 -- Stumps of the walls, the roof lying on them, and a dark pillar of dust that shows from afar
-local function ruin(b: Kit.Sketch, height: number, variant: number, level: number)
+local function ruin(b: Kit.Sketch, height: number, variant: number, level: number, inside: boolean)
 	local stump = math.min(height * 0.32, 0.16)
 	local standing = {}
 	local fallen = 0
@@ -617,7 +624,7 @@ local function ruin(b: Kit.Sketch, height: number, variant: number, level: numbe
 			size * 1.25,
 			size * 0.85,
 			size,
-			at(drift * ({ -0.03, 0.05, 0.0 })[i], stump + 0.05 + i * 0.12, 0.02),
+			at(drift * ({ -0.03, 0.05, 0.0 })[i], stump + 0.05 + i * (if inside then 0.07 else 0.12), 0.02),
 			StyleConfig.Smoke:Lerp(WHITE, i * 0.1),
 			{ Level = if i == 3 then 3 else i }
 		)
@@ -671,13 +678,26 @@ local function closeGaps(specs: { Kit.Spec })
 end
 
 function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
-	local painter = draw[kind] or draw.Hut
+	local inside = look.Inside == true
+	local painter = (if inside then Rooms.Low[kind] else nil) or draw[kind] or draw.Hut
 	local level = look.Level or 4
 	local condition = look.Condition or "Good"
 	local variant = look.Variant or 1
 	local b = Kit.Sketch()
 	painter(b, paintFor(kind, look))
 	local height = heightOf(b.Specs)
+	if inside and height > ROOM then
+		-- No low version of it: a small one, then
+		local share = ROOM / height
+		for _, spec in b.Specs do
+			spec.At = spec.At.Rotation + spec.At.Position * share
+			spec.Size *= share
+		end
+		for name, pivot in b.Pivots do
+			b.Pivots[name] = pivot.Rotation + pivot.Position * share
+		end
+		height = ROOM
+	end
 	local night: Kit.Spec? = nil
 	for _, spec in b.Specs do
 		if spec.Tag == "Window" and spec.Level == 2 then
@@ -708,7 +728,7 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 		scaffold(b, height, cut, level)
 		table.move(rising, 1, #rising, #b.Specs + 1, b.Specs)
 	elseif condition == "Broken" then
-		ruin(b, height, variant, level)
+		ruin(b, height, variant, level, inside)
 	elseif condition == "Damaged" then
 		damage(b, height, variant, level)
 	end
@@ -721,8 +741,8 @@ function BuildingModels.Build(kind: string, look: Look, scale: number, origin: C
 end
 
 -- Height in body units of the finished building, for signs and ghosts
-function BuildingModels.Height(kind: string): number
-	return heightOf(BuildingModels.Sketch(kind, {}).Specs)
+function BuildingModels.Height(kind: string, look: Look?): number
+	return heightOf(BuildingModels.Sketch(kind, look or {}).Specs)
 end
 
 -- A kind without a model of its own is drawn as a hut; tests/preview/smoke.luau makes sure there is none.

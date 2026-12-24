@@ -101,6 +101,22 @@ local StyleConfig = {
 		Blossom = rgb(255, 170, 190),
 		Flowers = { rgb(255, 122, 132), rgb(255, 214, 86), rgb(255, 255, 255), rgb(188, 140, 238) },
 	},
+	-- The rooms in the chest (client/Town/Hollow). Warm and rather light: little sun gets in.
+	Inside = {
+		Walls = { rgb(150, 112, 88), rgb(240, 204, 150), rgb(222, 142, 112) }, -- cellar, middle, by the heart
+		Boards = { rgb(206, 148, 92), rgb(184, 118, 78) },
+		Ground = rgb(150, 120, 98),
+		Beam = rgb(112, 72, 52),
+		Root = rgb(140, 104, 76),
+		BacklitShade = 0.5, -- how dark the walls glow at night where there is no real light: other towns, slow phones
+		LampLight = rgb(255, 190, 92),
+		Rug = rgb(176, 62, 72),
+		Runner = rgb(74, 142, 148),
+		-- While nobody lives there
+		Cave = rgb(104, 92, 88),
+		Dust = rgb(156, 144, 130),
+		Silk = rgb(236, 236, 240),
+	},
 	Stone = rgb(196, 188, 178),
 	StoneDark = rgb(146, 138, 134),
 	Iron = rgb(104, 110, 124),
@@ -180,6 +196,21 @@ local StyleConfig = {
 		PhoneSide = 600, -- a touch screen whose short side is under this many pixels never goes over Medium by itself
 	},
 
+	-- When the inside of the chest and the terraces on the back are drawn at all (client/Town/Sight). Degrees around
+	-- the body from straight in front, and up from the middle of the chest.
+	Sight = {
+		ChestAjar = 62, -- doors ajar hide the room from further round than this
+		ChestWide = 84,
+		ChestRise = 62,
+		Back = 54, -- from further in front than this, shoulders and arms hide the back
+		BackRise = 58,
+		Slack = 5,
+		DoorShut = 6, -- degrees; the doors count as shut below this
+		DoorWide = 100,
+		DoorSeconds = 1, -- shutting doors are given this long before the inside goes away
+		ChestWithin = 260, -- studs from the camera
+	},
+
 	-- Level of detail of other players' towns, by distance in studs from the camera. A body at scale 4 is ~21 studs tall.
 	Detail = {
 		MediumWithin = 85, -- level 3 and up
@@ -235,6 +266,7 @@ local StyleConfig = {
 	} :: { [string]: Festival },
 
 	FloodDepthUnits = 0.1, -- water over the ground at Flood = 1
+	FloodInside = 3, -- times deeper in the chest: it all runs down to the lowest floor
 	MillTurnsPerSecond = 0.12, -- at rest; the body's speed adds to it
 	MillTurnsPerSpeed = 0.012, -- extra turns per second for each stud per second of the body's speed
 	MovingBitsWithin = 160, -- studs from the camera in which sails turn and boats bob
@@ -252,6 +284,7 @@ local StyleConfig = {
 		NearWithin = 70,
 		ResidentSize = 1.3, -- residents are bigger than the rest, to be known by their hats
 		NameWithinUnits = 13, -- body units from the camera in which a resident's name shows
+		HeartVisits = 0.35, -- share of the errands in the chest that lead to the heart
 		Dancers = 9, -- people around each Town Square
 		Shirts = {
 			rgb(238, 92, 84),

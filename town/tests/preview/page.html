@@ -34,7 +34,7 @@ const shapes = {
 	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
 };
 
-window.show = (name, { night = false, eye, look, fov = 40, width = 1200, height = 900 }) => {
+window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900 }) => {
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(night ? 0x101833 : 0xa8dcf4);
 	scene.add(new THREE.HemisphereLight(night ? 0x4c5fa8 : 0xe8f4ff, night ? 0x20203a : 0xb0a890, night ? 0.9 : 1.7));
@@ -48,10 +48,18 @@ window.show = (name, { night = false, eye, look, fov = 40, width = 1200, height 
 	sun.shadow.normalBias = 0.02;
 	scene.add(sun);
 	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8fca6c }));
-	ground.position.y = /^(kinds|wonders)/.test(name) ? -0.06 : -15.3;
+	ground.position.y = /^(kinds|wonders|indoor)/.test(name) ? -0.06 : -15.3;
 	ground.receiveShadow = true;
 	scene.add(ground);
 	let lights = 0;
+	if (inside) {
+		// The renderer's own light in the chest, and what the heart gives
+		for (const [x, y, z, power] of [[0, 1.4, -1.6, 14], [0, -1.6, -1.4, 7]]) {
+			const lamp = new THREE.PointLight(0xffb860, power, 9);
+			lamp.position.set(x, y, z);
+			scene.add(lamp);
+		}
+	}
 	for (const part of scenes[name].parts) {
 		const neon = part.material === "Neon";
 		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
@@ -84,11 +92,14 @@ window.show = (name, { night = false, eye, look, fov = 40, width = 1200, height 
 		sprite.scale.set(2.2, 0.41, 1);
 		scene.add(sprite);
 	}
+	renderer.setPixelRatio(devicePixelRatio);
 	renderer.setSize(width, height);
 	const camera = new THREE.PerspectiveCamera(fov, width / height, 0.1, 500);
 	camera.position.set(...eye);
 	camera.lookAt(...look);
-	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType }));
+	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width * devicePixelRatio, height * devicePixelRatio, { samples: 4, type: THREE.HalfFloatType }));
+	composer.setPixelRatio(devicePixelRatio);
+	composer.setSize(width, height);
 	composer.addPass(new RenderPass(scene, camera));
 	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), night ? 0.45 : 0, 0.5, 0.85));
 	composer.addPass(new OutputPass());

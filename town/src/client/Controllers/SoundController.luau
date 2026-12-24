@@ -26,6 +26,7 @@ local folder: Folder = Instance.new("Folder")
 local loops: { [string]: Sound } = {}
 local lastPlayed: { [string]: number } = {}
 local townStore: any = nil
+local camera: any = nil
 
 local EVENT_SOUNDS: { [string]: string } = {
 	Arrived = "Arrived",
@@ -127,6 +128,9 @@ local function updateRain()
 		share = 1 - math.clamp((distance - WorldConfig.RainValley.CloudRadius) / UiConfig.RainFadeStuds, 0, 1)
 	end
 	local goal = SoundConfig.RainLoop.Layers[1].Volume * share * share
+	if camera and camera.Focused() == "Chest" then
+		goal *= UiConfig.RainInsideShare -- it drums on the roof
+	end
 	rain.Volume += (goal - rain.Volume) * 0.3
 	if goal > 0 and not rain.IsPlaying then
 		rain:Play()
@@ -157,6 +161,7 @@ end
 
 function SoundController:Init(controllers: { [string]: any })
 	townStore = controllers.TownStore
+	camera = controllers.CameraController
 	folder.Name = "TownSounds"
 	folder.Parent = SoundService
 	for name, def in SoundConfig do

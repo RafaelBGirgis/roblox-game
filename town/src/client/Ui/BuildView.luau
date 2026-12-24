@@ -17,6 +17,8 @@ export type Card = {
 	Wonder: boolean,
 	Owned: boolean, -- a wonder that already stands; one of each is enough
 	Progress: number?, -- 0..1 towards a wonder's culture, nil once there
+	Place: ("Inside" | "Outside")?, -- the only sort of place it can stand in
+	Elsewhere: string?, -- "Only outside", when it cannot stand in the district on screen
 }
 
 export type Marker = {
@@ -172,6 +174,7 @@ function BuildView.new(root: Frame, actions: Actions)
 	local cards: { [string]: CardParts } = {}
 	local order: { string } = {}
 	local signature = ""
+	local strangers = "" -- the kinds that could not stand in the district shown last
 	local picked: string? = nil
 	local focused: string? = nil
 
@@ -220,10 +223,27 @@ function BuildView.new(root: Frame, actions: Actions)
 			Ambient = Color3.fromRGB(170, 165, 160),
 			LightColor = Color3.fromRGB(255, 246, 226),
 			LightDirection = Vector3.new(-1, -2, -1),
-			ImageTransparency = if info.Locked or info.Progress then 0.5 else 0,
+			ImageTransparency = if info.Locked or info.Progress or info.Elsewhere then 0.5 else 0,
 			Parent = panel,
 		})
 		Kit.Corner(viewport, 9)
+		if info.Place then
+			-- Sky or cave, in the corner of the picture
+			local well = Kit.new("Frame", {
+				Name = "Place",
+				BackgroundColor3 = if info.Place == "Inside" then Theme.Persimmon else Theme.Sky,
+				Position = UDim2.fromOffset(6 + previewW - 25, 6 + previewH - 25),
+				Size = UDim2.fromOffset(22, 22),
+				ZIndex = 4,
+				Parent = panel,
+			})
+			Kit.Corner(well, 11)
+			Kit.Icon(info.Place, {
+				Position = UDim2.fromOffset(4, 4),
+				Size = UDim2.fromOffset(14, 14),
+				Parent = well,
+			})
+		end
 		local textX = if side then 78 else 7
 		local textW = size.W - textX - 6
 		local textY = if side then 6 else previewH + 9
@@ -231,8 +251,8 @@ function BuildView.new(root: Frame, actions: Actions)
 			Name = "Title",
 			Heading = true,
 			Text = info.Name,
-			TextSize = 15,
-			TextColor3 = if info.Locked or info.Progress then Theme.InkSoft else Theme.Ink,
+			TextSize = if #info.Name > 14 then 14 else 15,
+			TextColor3 = if info.Locked or info.Progress or info.Elsewhere then Theme.InkSoft else Theme.Ink,
 			Position = UDim2.fromOffset(textX, textY),
 			Size = UDim2.fromOffset(textW, 17),
 			Parent = panel,
@@ -294,6 +314,16 @@ function BuildView.new(root: Frame, actions: Actions)
 				Size = UDim2.fromOffset(textW - 19, 18),
 				Parent = panel,
 			})
+		elseif info.Elsewhere then
+			Kit.Label({
+				Name = "Elsewhere",
+				Text = info.Elsewhere,
+				TextSize = 13,
+				TextColor3 = Theme.Berry,
+				Position = UDim2.fromOffset(textX, costY),
+				Size = UDim2.fromOffset(textW, 18),
+				Parent = panel,
+			})
 		else
 			for slot, cost in info.Costs do
 				local x = textX + (slot - 1) * 48
@@ -345,12 +375,22 @@ function BuildView.new(root: Frame, actions: Actions)
 			return
 		end
 		local parts = { tostring(current.Side), tostring(current.Card.W), tostring(current.Card.H) }
+		local outOfPlace = ""
 		for _, info in infos do
-			table.insert(parts, `{info.Kind}:{info.Locked or ""}:{info.Wanted}:{info.Owned}:{info.Progress ~= nil}`)
+			table.insert(
+				parts,
+				`{info.Kind}:{info.Locked or ""}:{info.Wanted}:{info.Owned}:{info.Progress ~= nil}:{info.Elsewhere or ""}`
+			)
+			outOfPlace ..= if info.Elsewhere then `{info.Kind} ` else ""
 		end
 		local newSignature = table.concat(parts, "|")
 		if newSignature ~= signature then
 			signature = newSignature
+			if outOfPlace ~= strangers then
+				-- From the outside to the inside or back: another choice, from its start
+				strangers = outOfPlace
+				list.CanvasPosition = Vector2.zero
+			end
 			list:ClearAllChildren()
 			table.clear(cards)
 			table.clear(order)

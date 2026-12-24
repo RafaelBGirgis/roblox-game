@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BuildingConfig = require(Shared.Config.BuildingConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
@@ -23,8 +24,9 @@ export type Entry = {
 	Title: string,
 	Text: string, -- story or hint
 	Extra: string?, -- a short line under the story
-	Look: { Kind: "Person" | "Icon" | "Model" | "None", Coat: Color3?, Hat: string? },
+	Look: { Kind: "Person" | "Icon" | "Model" | "Golem" | "None", Coat: Color3?, Hat: string? },
 	Progress: number?, -- 0..1, for wonders that are still on their way
+	Pick: ("Free" | "Mine")?, -- a stone the golem can be made of, or is
 }
 
 export type Page = {
@@ -72,8 +74,9 @@ local function blank(key: string, title: string, tab: string, icon: string, heig
 	return { Key = key, Title = title, Tab = tab, Icon = icon, Height = height, Found = 0, Total = total, Entries = {} }
 end
 
--- `progress` says how near the town is to a wonder, 0..1. Parts of the state that are missing count as empty.
-function BookView.Read(state: Types.TownState, progress: (kind: string) -> number): { Page }
+-- `progress` says how near the town is to a wonder, 0..1. Parts of the state that are missing count as empty. `golem` is
+-- the stone to show as this golem's own, if that is not what the state says (yet).
+function BookView.Read(state: Types.TownState, progress: (kind: string) -> number, golem: string?): { Page }
 	local loose = state :: any
 	local lived: { string } = loose.Residents or {}
 	local held: { [string]: number } = loose.Festivals or {}
@@ -155,7 +158,24 @@ function BookView.Read(state: Types.TownState, progress: (kind: string) -> numbe
 		end
 	end
 
-	for _, page in { residents, festivals, places, wonders } do
+	local stones = blank("Golems", "What you are made of", "Your stone", "Golem", 92, 0)
+	local own = golem or loose.Golem or GolemConfig.Default
+	local most = math.floor(math.max(loose.MostPeople or 0, state.Population))
+	for _, id in sorted(GolemConfig.Kinds) do
+		local config = GolemConfig.Kinds[id]
+		local found = most >= config.UnlockPopulation or own == id
+		table.insert(stones.Entries, {
+			Id = id,
+			Found = found,
+			Title = config.Name,
+			Text = config.Text,
+			Extra = if found then nil else `Needs {config.UnlockPopulation} people. You had {most}.`,
+			Look = { Kind = "Golem" :: "Golem" },
+			Pick = if own == id then "Mine" :: "Mine" elseif found then "Free" :: "Free" else nil,
+		})
+	end
+
+	for _, page in { residents, festivals, places, wonders, stones } do
 		page.Total = #page.Entries
 	end
 
@@ -181,7 +201,7 @@ function BookView.Read(state: Types.TownState, progress: (kind: string) -> numbe
 			Look = { Kind = "None" :: "None" },
 		})
 	end
-	return { finish(residents), finish(festivals), finish(places), finish(wonders), legends }
+	return { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
 end
 
 -- View --------------------------------------------------------------------------------------------
@@ -190,6 +210,7 @@ export type Actions = {
 	Close: () -> (),
 	Turn: (key: string) -> (), -- a page was opened
 	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
+	Pick: (golem: string) -> (), -- be made of this stone from now on
 }
 
 type Tab = { Key: Kit.Key, Count: TextLabel, Dot: Frame }
@@ -235,7 +256,7 @@ function BookView.new(root: Frame, actions: Actions)
 	end)
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Book", Radius = 22, Active = true, Parent = shade })
-	Kit.Label({
+	local title = Kit.Label({
 		Name = "Title",
 		Heading = true,
 		Text = "Town book",
@@ -316,7 +337,13 @@ function BookView.new(root: Frame, actions: Actions)
 			Size = UDim2.fromOffset(PICTURE - 16, PICTURE - 16),
 			Parent = well,
 		})
-		if entry.Look.Kind == "Person" then
+		local stone = if entry.Look.Kind == "Golem" then GolemConfig.Kinds[entry.Id] else nil
+		if stone then
+			well.BackgroundColor3 = if entry.Found then stone.Stone:Lerp(Theme.OnColor, 0.62) else Theme.PaperDeep
+			-- Its colours show even while it is locked: something to look forward to
+			Icons.DrawGolem(holder, entry.Id, stone.Stone, stone.Dark, stone.Accent, stone.Glow)
+			return
+		elseif entry.Look.Kind == "Person" then
 			Icons.DrawPerson(holder, entry.Look.Coat or Theme.Persimmon, entry.Look.Hat or "", tint)
 		else
 			Icons.Draw(holder, if Icons.Exists(entry.Id) then entry.Id else "Places", tint)
@@ -350,6 +377,23 @@ function BookView.new(root: Frame, actions: Actions)
 			picture(entry, card)
 			left = 9 + PICTURE + 10
 		end
+		if entry.Pick then
+			local own = entry.Pick == "Mine"
+			local key = Kit.Key({
+				Name = "Pick",
+				Text = if own then "This is you" else "Choose",
+				TextSize = if own then 14 else 16,
+				Color = if own then Theme.Stone else Theme.Leaf,
+				Position = UDim2.new(1, -92, 1, -Theme.Tap - 10),
+				Size = UDim2.fromOffset(82, Theme.Tap),
+				Parent = card,
+			}, function()
+				if not own then
+					actions.Pick(entry.Id)
+				end
+			end)
+			key.Root.Selectable = not own
+		end
 		local top = 8
 		if entry.Title ~= "" then
 			Kit.Label({
@@ -363,6 +407,9 @@ function BookView.new(root: Frame, actions: Actions)
 				Parent = card,
 			})
 			top += 19
+		end
+		if entry.Pick then
+			right = 98 -- the text stays beside the key, the title may run over it
 		end
 		local under = if entry.Extra or entry.Progress then (if page.Height > 100 then 32 else 18) else 0
 		Kit.Label({
@@ -446,7 +493,10 @@ function BookView.new(root: Frame, actions: Actions)
 		local newOnes = fresh[current] or {}
 		local parts = { current, tostring(where.W), tostring(where.H) }
 		for _, entry in page.Entries do
-			table.insert(parts, `{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}`)
+			table.insert(
+				parts,
+				`{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}:{entry.Pick or ""}`
+			)
 		end
 		local newSignature = table.concat(parts, "|")
 		if newSignature ~= signature then
@@ -498,9 +548,13 @@ function BookView.new(root: Frame, actions: Actions)
 		local side = page.W >= 560
 		local index = 0
 		local contentAt: Layout.Rect
+		-- On a phone's side every line counts: the tabs say well enough what this is
+		local tight = side and page.H < 300
+		local from = if tight then 4 elseif side and page.H < 400 then 10 else 44
+		title.Visible = from > 10
 		if side then
-			tabHolder.Position = UDim2.fromOffset(12, 44)
-			tabHolder.Size = UDim2.fromOffset(162, page.H - 52)
+			tabHolder.Position = UDim2.fromOffset(12, from)
+			tabHolder.Size = UDim2.fromOffset(162, page.H - from - 8)
 			contentAt = { X = 188, Y = 10, W = page.W - 202, H = page.H - 20 }
 		else
 			tabHolder.Position = UDim2.fromOffset(10, 58)
@@ -511,9 +565,9 @@ function BookView.new(root: Frame, actions: Actions)
 			local tab = tabs[entry.Key]
 			local key = tab.Key
 			if side then
-				local each = math.min(58, (page.H - 52) / #pages)
+				local each = math.min(58, (page.H - from - (if tight then 4 else 8)) / #pages)
 				key.Root.Position = UDim2.fromOffset(0, index * each)
-				key.Root.Size = UDim2.fromOffset(162, each - 3)
+				key.Root.Size = UDim2.fromOffset(162, each - (if tight then 2 else 3))
 			else
 				local each = (page.W - 20) / #pages
 				key.Root.Position = UDim2.fromOffset(index * each + 2, 0)

@@ -193,11 +193,39 @@ local function wonderReason(state: TownState, kind: string): string?
 	return nil
 end
 
+-- Some buildings need the sky, some only work inside the golem. The words for it, or nil when it can stand there.
+local function placeReason(kind: string, where: DistrictId): string?
+	local config = BuildingConfig[kind]
+	local inside = DistrictConfig[where].Inside == true
+	if config.Place == "Inside" and not inside then
+		return `The {config.Name} only works inside your chest.`
+	elseif config.Place == "Outside" and inside then
+		return `The {config.Name} only works outside.`
+	end
+	return nil
+end
+
+-- Another place where a building can stand and there is room for it, or nil.
+local function placeFor(state: TownState, kind: string): DistrictId?
+	for _, id in districtOrder() do
+		if state.Unlocked[id] and placeReason(kind, id) == nil then
+			for index in DistrictConfig[id].Plots do
+				if buildingAt(state, id, index) == nil and pendingAt(id, index) == nil then
+					return id
+				end
+			end
+		end
+	end
+	return nil
+end
+
 -- What stands in the way of building, or nil.
 local function problemWith(state: TownState, kind: string, at: number): string?
 	local future = expected(state)
 	local ok, reason = TownSim.CanBuild(future, kind, district, at)
-	return wonderReason(future, kind) or (if ok then nil else reason or "That doesn't fit there.")
+	return placeReason(kind, district)
+		or wonderReason(future, kind)
+		or (if ok then nil else reason or "That doesn't fit there.")
 end
 
 -- The free plot nearest to the middle of the view.
@@ -225,7 +253,11 @@ end
 
 local function makeModel(kind: string, transparency: number): Model
 	local body = host()
-	local model: Model = controllers.TownRenderer.PreviewModel(kind, if body then Body.Scale(body) else 1)
+	local model: Model = controllers.TownRenderer.PreviewModel(
+		kind,
+		if body then Body.Scale(body) else 1,
+		DistrictConfig[district].Inside == true
+	)
 	model.WorldPivot = CFrame.identity -- it is built around the plot's ground, not around its own middle
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -277,6 +309,13 @@ local function cards(state: TownState): { BuildView.Card }
 	table.sort(kinds, function(a, b)
 		return BuildingConfig[a].Order < BuildingConfig[b].Order
 	end)
+	-- What can stand here comes first
+	local fitting, others = {}, {}
+	for _, kind in kinds do
+		table.insert(if placeReason(kind, district) == nil then fitting else others, kind)
+	end
+	kinds = fitting
+	table.move(others, 1, #others, #kinds + 1, kinds)
 	local list: { BuildView.Card } = {}
 	local locked = 0
 	for _, kind in kinds do
@@ -315,6 +354,10 @@ local function cards(state: TownState): { BuildView.Card }
 				Wonder = wonder,
 				Owned = owned,
 				Progress = if share < 1 then share else nil,
+				Place = config.Place,
+				Elsewhere = if placeReason(kind, district) and config.Place
+					then UiConfig.InsidePlaces[config.Place]
+					else nil,
 			})
 		end
 	end
@@ -325,7 +368,13 @@ local function showDistrict(state: TownState)
 	local config = DistrictConfig[district]
 	if not state.Unlocked[district] then
 		local people = math.floor(state.Population)
-		view.SetDistrict(config.Name, `Not yet: {people} of {config.UnlockPopulation} people.`, "No")
+		view.SetDistrict(
+			config.Name,
+			if config.Inside
+				then `An empty cave. {people} of {config.UnlockPopulation} people to move in.`
+				else `Not yet: {people} of {config.UnlockPopulation} people.`,
+			"No"
+		)
 		return
 	end
 	local kind = picked
@@ -433,6 +482,8 @@ local function refuse(reason: string)
 	play("No")
 end
 
+local setDistrict: (id: DistrictId) -> () -- further down
+
 local function place(at: number)
 	local state, kind = mine(), picked
 	if state == nil or kind == nil then
@@ -525,6 +576,22 @@ local function pick(kind: string)
 		refuse(reason)
 		return
 	end
+	if placeReason(kind, district) then
+		-- It cannot stand here: go where it can, with the building in hand
+		local where = placeFor(state, kind)
+		if where == nil then
+			local chest = DistrictConfig.Chest
+			refuse(
+				if config.Place == "Inside" and not state.Unlocked.Chest
+					then `That goes inside your chest. It opens at {chest.UnlockPopulation} people.`
+					else `{placeReason(kind, district)} There is no room left.`
+			)
+			return
+		end
+		toast(`{placeReason(kind, district)} Here is a good spot!`, "Info")
+		picked, waitingPlot = nil, nil
+		setDistrict(where)
+	end
 	local at = waitingPlot
 	waitingPlot = nil
 	if picked == kind and at == nil then
@@ -552,7 +619,7 @@ local function pick(kind: string)
 	refresh()
 end
 
-local function setDistrict(id: DistrictId)
+function setDistrict(id: DistrictId)
 	district = id
 	plot, waitingPlot, inspecting = nil, nil, nil
 	table.clear(points)
@@ -654,7 +721,8 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 		local base = project(camera, ground.Position)
 		local top = project(camera, (ground * CFrame.new(0, UiConfig.BuildingHeight * scale, 0)).Position)
 		if base and top then
-			table.insert(points, { Key = index, Base = base, Top = if building then top else base })
+			-- On the floors of the chest a tap anywhere in a room means its plot, not the one on the floor above
+			table.insert(points, { Key = index, Base = base, Top = if building or config.Inside then top else base })
 			local focus = usesFocus() and area == "Plots" and index == plot
 			local inFree = free == nil
 				or (base.X > free.X and base.X < free.X + free.W and base.Y > free.Y and base.Y < free.Y + free.H)
@@ -696,13 +764,13 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 		end
 	end
 	view.SetMarkers(markers)
-	if plot == nil and picked and unlocked then
+	if plot == nil and picked and unlocked and placeReason(picked, district) == nil then
 		plot = bestFreePlot(state)
 	end
 
 	-- The ghost
 	local kind, at = picked, plot
-	if kind and at and unlocked and isFree(state, at) then
+	if kind and at and unlocked and isFree(state, at) and placeReason(kind, district) == nil then
 		local current = ghost
 		if current == nil or current.Kind ~= kind then
 			dropGhost()
@@ -840,6 +908,9 @@ local function open()
 	end
 	-- What the people ask for is already in hand: one tap on a plot and it stands.
 	picked = wantedKind(state)
+	if picked and placeReason(picked, district) then
+		district = placeFor(state, picked) or district
+	end
 	BuildController.Opened:Fire()
 	setDistrict(district)
 	if picked then

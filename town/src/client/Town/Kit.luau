@@ -245,6 +245,26 @@ function Kit.Nudge(handle: Handle, offset: CFrame)
 	end
 end
 
+-- Fills the thing's place up to `height` body units with its root part: water in a room, seen from the side as well.
+function Kit.Fill(handle: Handle, height: number)
+	local tall = math.max(height, 0.002)
+	local size = handle.Root.Spec.Size
+	handle.Root.Part.Size = Vector3.new(size.X, tall, size.Z) * handle.Scale
+	Kit.Nudge(handle, CFrame.new(0, (tall / 2 + 0.006) * handle.Scale, 0))
+end
+
+-- Out of the world and back in, without building anything anew. Something out of the world costs nothing to draw.
+function Kit.Show(handle: Handle, parent: Instance?)
+	if parent == nil then
+		handle.Model.Parent = nil
+	elseif handle.Model.Parent ~= parent then
+		-- Like the first time: everything has to be in place before its welds take hold
+		handle.Placed = false
+		Kit.SetScale(handle, handle.Scale)
+		handle.Model.Parent = parent
+	end
+end
+
 -- Moves a joint around its pivot; the motion's position is in body units.
 function Kit.Turn(handle: Handle, joint: string, motion: CFrame)
 	local item = handle.JointRoots[joint]
@@ -264,6 +284,18 @@ function Kit.SetNight(handle: Handle, night: boolean)
 			item.Part.Color = if night then StyleConfig.WindowNight else item.Spec.Color
 		elseif tag == "Crystal" then
 			item.Part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
+	end
+end
+
+-- Rooms where no real light reaches: walls and floors shine dimly by themselves, and all that stands before them shows.
+function Kit.SetBacklit(handle: Handle, on: boolean)
+	for _, item in handle.Items do
+		if item.Spec.Tag == "Backlit" then
+			item.Part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			item.Part.Color = if on
+				then item.Spec.Color:Lerp(Color3.new(), StyleConfig.Inside.BacklitShade)
+				else item.Spec.Color
 		end
 	end
 end

@@ -8,6 +8,10 @@ export type DistrictView = {
 	Yaw: number, -- degrees around the body: 0 looks at its face, 180 at its back
 	Pitch: number, -- degrees above the horizon
 	Lift: number, -- body units above the deck that the camera looks at
+	-- How far it can be turned there, where that is not OrbitYawLimit, PitchMin and PitchMax
+	YawLimit: number?,
+	PitchMin: number?,
+	PitchMax: number?,
 }
 
 local UiConfig = {
@@ -20,6 +24,7 @@ local UiConfig = {
 	ConfirmSeconds = 3, -- how long "Really remove?" waits for the second tap
 	LockedCardsShown = 2,
 	WondersFromPeople = 8, -- wonders join the cards once this many live here
+	InsidePlaces = { Inside = "Only inside", Outside = "Only outside" } :: { [string]: string },
 	BuildingHeight = 0.5, -- body units; a tap anywhere up to here counts for the building
 
 	-- Camera while building
@@ -27,7 +32,8 @@ local UiConfig = {
 		LeftShoulder = { Yaw = -76, Pitch = 52, Lift = 0.1 },
 		RightShoulder = { Yaw = 76, Pitch = 52, Lift = 0.1 },
 		Head = { Yaw = 0, Pitch = 56, Lift = 0.1 },
-		Chest = { Yaw = 0, Pitch = 12, Lift = 0.9 }, -- straight in through the open front
+		-- Straight in through the open front. Higher up, each floor would hide the one below it.
+		Chest = { Yaw = 0, Pitch = 7, Lift = 0.93, YawLimit = 38, PitchMin = 0, PitchMax = 26 },
 		Back = { Yaw = 180, Pitch = 30, Lift = 0 },
 	} :: { [Types.DistrictId]: DistrictView },
 	FitMargin = 26, -- pixels kept between the outermost plots and the UI
@@ -62,6 +68,7 @@ local UiConfig = {
 	RateShownAbove = 0.08, -- units per second
 	RateJump = 7, -- faster than this is a payment or a gift, not production
 	LowShare = 0.12, -- water or food under this share of what fits gets a warning
+	GolemPickSeconds = 4, -- a stone that was picked shows at once, and goes back if the server says nothing for this long
 	ToastSeconds = 3.2,
 	CelebrateSeconds = 3.4,
 	StorySeconds = 4.6, -- moments with something to read
@@ -87,6 +94,7 @@ local UiConfig = {
 	MarkerBeamWidth = 7,
 
 	-- Sound
+	RainInsideShare = 0.35, -- how loud rain is while looking into the chest
 	RainFadeStuds = 90, -- the rain loop fades out over this distance from the edge of the cloud
 	QuakeHearStuds = 160, -- other giants' quakes are heard this far away
 }

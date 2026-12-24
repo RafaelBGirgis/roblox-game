@@ -49,7 +49,10 @@ local function signalOf(thing, name)
 	return signalFor(id, name)
 end
 local velocity = Vector3.zero
-local eye = CFrame.new(0, 10, -40)
+-- The one side from which both the open chest and the terraces on the back can be seen
+local SIDE = CFrame.new(33.9, 6, -21.2)
+local FRONT, BEHIND = CFrame.new(-6, 10, -40), CFrame.new(6, 10, 40)
+local eye = SIDE
 roblox.implementProperty("Instance", "AncestryChanged", function(self)
 	return signalOf(self, "Ancestry")
 end)
@@ -251,6 +254,14 @@ local function makeState(id)
 		{ "BridgeHouse", "Back", 5 },
 		{ "Hut", "Back", 1 },
 		{ "Lantern", "Head", 1 },
+		{ "MushroomCellar", "Chest", 1 },
+		{ "Storehouse", "Chest", 2 },
+		{ "DripWell", "Chest", 3 },
+		{ "Cottage", "Chest", 4 },
+		{ "HeartForge", "Chest", 5 },
+		{ "Hut", "Chest", 6 },
+		{ "Burrow", "Chest", 7 },
+		{ "EchoHall", "Chest", 8 },
 	}
 	local buildings = {}
 	for i, entry in plan do
@@ -268,7 +279,9 @@ local function makeState(id)
 		Resources = {},
 		Capacity = {},
 		Buildings = buildings,
-		Unlocked = { LeftShoulder = true, RightShoulder = true, Back = true, Head = true },
+		Unlocked = { LeftShoulder = true, RightShoulder = true, Back = true, Head = true, Chest = true },
+		Golem = "Fieldstone",
+		MostPeople = 60,
 		Culture = { Sun = 0, Rain = 0, Sea = 0, Peak = 0, Wind = 0, Rest = 0 },
 		Tier = 3,
 		Flood = 0,
@@ -325,7 +338,7 @@ assert(count(ME).Parts == 0)
 local host, hat = makeHost(ME, 0)
 run(3)
 local full = show("own town", ME)
-assert(full.People == 24 and full.Models == 24 + 4 + 16, "everything is standing")
+assert(full.People == 24 and full.Models == 24 + 5 + 24, "everything is standing")
 assert(full.Lights > 0 and full.Lights <= 6)
 assert(select(2, renderer.GetQuality()) == "High" and renderer.GetQuality() == "Auto")
 assert(hat.Transparency == 1, "the hat gave way to the head's town")
@@ -403,11 +416,16 @@ local function capture(name)
 	-- A plain body, so that the towns do not float
 	for _, block in
 		{
-			{ { 2, 1.6, 1 }, { 0, 0, 0 }, { 0.3, 0.46, 0.72 } },
-			{ { 1.15, 1.2, 1.15 }, { 0, 1.4, 0 }, { 0.96, 0.8, 0.62 } },
-			{ { 1, 2.2, 1 }, { -1.5, -0.4, 0 }, { 0.96, 0.8, 0.62 } },
-			{ { 1, 2.2, 1 }, { 1.5, -0.4, 0 }, { 0.96, 0.8, 0.62 } },
-			{ { 2, 3, 1 }, { 0, -2.3, 0 }, { 0.28, 0.3, 0.4 } },
+			{ { 2.1, 2, 0.17 }, { 0, -0.17, 0.415 }, { 0.6, 0.59, 0.55 } },
+			{ { 0.14, 2, 1.34 }, { -0.99, -0.17, -0.28 }, { 0.6, 0.59, 0.55 } },
+			{ { 0.14, 2, 1.34 }, { 0.99, -0.17, -0.28 }, { 0.6, 0.59, 0.55 } },
+			{ { 2.1, 0.12, 1.4 }, { 0, 0.82, -0.26 }, { 0.6, 0.59, 0.55 } },
+			{ { 2.1, 0.3, 1.5 }, { 0, -1.265, -0.28 }, { 0.46, 0.45, 0.43 } },
+			{ { 0.2, 0.26, 0.2 }, { 0, 0.36, -0.05 }, { 1, 0.77, 0.36 } },
+			{ { 1.15, 1.2, 1.15 }, { 0, 1.4, 0 }, { 0.6, 0.59, 0.55 } },
+			{ { 1, 2.2, 1 }, { -1.5, -0.4, 0 }, { 0.6, 0.59, 0.55 } },
+			{ { 1, 2.2, 1 }, { 1.5, -0.4, 0 }, { 0.6, 0.59, 0.55 } },
+			{ { 2, 1.7, 1 }, { 0, -2.26, 0 }, { 0.46, 0.45, 0.43 } },
 		}
 	do
 		local scale = renderer.GetView(ME).Scale
@@ -455,7 +473,7 @@ for id in FestivalConfig do
 	mine.Festival = id
 	remotes.TownState(mine)
 	run(9)
-	assert(count(ME).Festive == 4, "a festival in every district")
+	assert(count(ME).Festive == 5, "a festival in every district")
 	capture(id)
 	show(id, ME)
 end
@@ -478,7 +496,16 @@ for _, name in { "Low", "Medium", "High" } do
 	run(5)
 	local plain = show(`{name}`, ME)
 	assert(plain.Festive == 0 and plain.Residents == 12)
-	assert(name == "High" or plain.Parts <= (if name == "Low" then 250 else 450), "too many parts")
+	if name ~= "High" then
+		local most = if name == "Low" then 250 else 450
+		for label, place in { ["from the front"] = FRONT, ["from behind"] = BEHIND } do
+			eye = place
+			run(1)
+			assert(show(`{name}, {label}`, ME).Parts <= most, "too many parts")
+		end
+		eye = SIDE
+		run(1)
+	end
 	capture("residents" .. name)
 end
 assert(count(ME).Models == before.Models, "the festival was cleared away")
@@ -534,6 +561,7 @@ for kind, config in BuildingConfig do
 				assert(#sketch.Specs >= last, `{kind}: level {level} has less than the one below`)
 				last = #sketch.Specs
 				for _, spec in sketch.Specs do
+					assert(config.Place ~= "Inside" or spec.At.Position.Y > -0.02, `{kind} sinks into the floor below`)
 					local reach = math.max(math.abs(spec.At.Position.X), math.abs(spec.At.Position.Z))
 					assert(reach < 0.25, `{kind}: {spec.Shape} {reach} from the middle of its plot`)
 				end
@@ -542,6 +570,23 @@ for kind, config in BuildingConfig do
 	end
 	if config.Culture then
 		assert(BuildingModels.Height(kind) > 0.85, `{kind} is no taller than a house`)
+	end
+	if config.Place == "Outside" then
+		continue
+	end
+	-- Between the floors of the chest there is room for 0.5, and for no more than 0.56 with smoke and scaffolding
+	for level = 1, 4 do
+		local whole = BuildingModels.Height(kind, { Level = level, Inside = true })
+		assert(whole <= 0.505, `{kind} is {whole} high in the chest, at level {level}`)
+		for variant = 1, 4 do
+			for _, look in
+				{ { Condition = "Broken" }, { Condition = "Damaged" }, { Progress = 0.2 }, { Progress = 0.9 } }
+			do
+				look.Level, look.Inside, look.Variant = level, true, variant
+				local height = BuildingModels.Height(kind, look)
+				assert(height <= 0.565, `{kind} is {height} high in the chest: {look.Condition or look.Progress}`)
+			end
+		end
 	end
 end
 
@@ -557,7 +602,115 @@ assert(show("neighbour, further", 9).People == 0)
 eye = CFrame.new(0, 10, -600)
 run(2)
 show("neighbour, far", 9)
-eye = CFrame.new(0, 10, -40)
+eye = SIDE
+run(1)
+
+-- The inside of the chest: gone from behind, behind shut doors and from far away; back again whole
+local function inWorld(id)
+	return renderer.BuildingModel(ME, id).Parent ~= nil
+end
+local cellar, terrace = 17, 13
+assert(inWorld(cellar) and inWorld(terrace), "both can be seen from the side")
+local cellarModel = renderer.BuildingModel(ME, cellar)
+eye = BEHIND
+run(0.1)
+assert(not inWorld(cellar) and inWorld(terrace), "from behind only the back")
+eye = FRONT
+run(0.1)
+assert(inWorld(cellar) and not inWorld(terrace), "from the front only the chest")
+assert(renderer.BuildingModel(ME, cellar) == cellarModel, "nothing was built again")
+host = workspace:FindFirstChild("Giant")
+host:SetAttribute("ChestDoor", 0)
+run(0.5)
+assert(inWorld(cellar), "the doors are still closing")
+run(1)
+assert(not inWorld(cellar), "the doors are shut")
+local shut = count(ME)
+mine.Buildings[cellar].Health = 0.2
+remotes.TownState(mine)
+run(1)
+assert(count(ME).Parts <= shut.Parts + 1, "what nobody sees is not built")
+host:SetAttribute("ChestDoor", 70)
+run(1)
+assert(inWorld(cellar) and renderer.BuildingModel(ME, cellar) ~= cellarModel, "caught up with the damage")
+mine.Buildings[cellar].Health = 1
+remotes.TownState(mine)
+run(1)
+
+-- People inside: on the floors or on a ladder, never in a wall; they get to every floor and to the heart
+local Body = load(node("src/shared/Body"))
+local Deck = load(node("src/client/Town/Deck"))
+local Hollow = load(node("src/client/Town/Hollow"))
+local function insiders()
+	local list = {}
+	local torso = host.UpperTorso.CFrame * Body.DeckOffset("Chest", 4)
+	for _, model in workspace.Towns:FindFirstChild(`Town_{ME}`):GetChildren() do
+		if model.Name == "Person" or model.Name == "Resident" then
+			local at = torso:PointToObjectSpace(solve(model:FindFirstChildWhichIsA("BasePart")).Position) / 4
+			if math.abs(at.X) < 0.93 and math.abs(at.Z) < 0.66 and at.Y > 0 and at.Y < 1.86 then
+				table.insert(list, at)
+			end
+		end
+	end
+	return list
+end
+velocity = Vector3.new(0, 0, 9)
+local visits, seen = { 0, 0, 0 }, 0
+for _ = 1, 240 do
+	run(0.5)
+	for _, at in insiders() do
+		seen += 1
+		visits[math.clamp(math.floor(at.Y / 0.62) + 1, 1, 3)] += 1
+		assert(math.abs(at.X) < 0.88 and at.Z > -0.63 and at.Z < 0.5, `someone is in the wall at {at}`)
+	end
+end
+print(`in the chest: {seen / 240} people, by floor {visits[1]}, {visits[2]}, {visits[3]}`)
+assert(math.min(visits[1], visits[2], visits[3]) > seen * 0.08, "every floor is lived on")
+velocity = Vector3.zero
+run(40)
+local around = 0
+for _, at in insiders() do
+	local out = at - Hollow.HeartGround
+	around += if at.Y > 1.2 and (out.X ^ 2 + out.Z ^ 2) ^ 0.5 < 0.3 then 1 else 0
+end
+print(`resting: {around} of {#insiders()} around the heart`)
+assert(around >= 2 and around == #insiders(), "they gather around the heart when he rests")
+capture("chestLive")
+mine.Flood = 1
+remotes.TownState(mine)
+velocity = Vector3.new(0, 0, 9)
+run(25)
+for _, at in insiders() do
+	assert(at.Y > 0.2, "nobody walks about under water")
+end
+capture("chestFlood")
+velocity = Vector3.zero
+mine.Flood = 0
+mine.Festival = "TwoTowns"
+remotes.TownState(mine)
+run(9)
+capture("chestFestival")
+mine.Festival = nil
+
+-- Before anybody has moved in it is a cave, without people; the golem's stone gives the heart its colour
+mine.Unlocked.Chest = nil
+mine.Golem = "Clay"
+remotes.TownState(mine)
+run(3)
+local cave = workspace.Towns:FindFirstChild(`Town_{ME}`):FindFirstChild("Chest")
+assert(cave and #cave:GetChildren() < 60 and #insiders() == 0, "the cave is empty")
+mine.Unlocked.Chest = true
+mine.Golem = nil -- a server that knows no golems yet
+remotes.TownState(mine)
+run(3)
+assert(#insiders() > 0)
+mine.Golem = "Fieldstone"
+remotes.TownState(mine)
+if process.args[1] then
+	fs.writeFile(process.args[1] .. "/live.json", serde.encode("json", scenes))
+end
+eye = SIDE
+run(1)
 
 -- Respawn
 local oldHost = host
@@ -569,13 +722,14 @@ run(1)
 makeHost(ME, 0)
 run(3)
 local again = show("after respawn", ME)
-assert(again.People + again.Residents == 24 and again.Models == 44)
+assert(again.People + again.Residents == 24 and again.Models == 53)
 
 -- Eight giants close together: what they cost all in all
 for id = 10, 15 do
 	makeHost(id, (id - 12) * 12)
 	remotes.TownState(makeState(id))
 end
+eye = FRONT
 for _, name in { "High", "Medium", "Low" } do
 	renderer.SetQuality(name)
 	run(6)

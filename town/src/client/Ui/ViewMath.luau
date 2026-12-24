@@ -52,6 +52,12 @@ function ViewMath.Orbit(
 	return look * CFrame.new(-offset.X * studsPerPixel, offset.Y * studsPerPixel, 0)
 end
 
+-- How many degrees `Orbit` ends up beside the yaw it was given, because the free part is beside the middle of the
+-- screen. Take it off again to stand straight in front of something with walls, such as a room.
+function ViewMath.Sideways(offsetX: number, fovDegrees: number, viewHeight: number): number
+	return math.deg(math.atan(offsetX * math.tan(math.rad(fovDegrees) / 2) / (viewHeight / 2)))
+end
+
 local function toSegment(point: Vector2, a: Vector2, b: Vector2): number
 	local along = b - a
 	local length = along:Dot(along)
