@@ -44,7 +44,14 @@ local built = os.clock() - start
 start = os.clock()
 Walks.MakePlan(town, state)
 local planned = os.clock() - start
-print(string.format("      ways of ten districts %.1f ms, a plan for %d buildings %.1f ms", built * 1000, #state.Buildings, planned * 1000))
+print(
+	string.format(
+		"      ways of ten districts %.1f ms, a plan for %d buildings %.1f ms",
+		built * 1000,
+		#state.Buildings,
+		planned * 1000
+	)
+)
 check("all districts have ways", not more)
 
 local reach = Grid.Reach(state)
@@ -74,7 +81,11 @@ for kind, count in kinds do
 	table.insert(list, `{kind} {count}`)
 end
 table.sort(list)
-check("there is work of every kind", kinds.Carry and kinds.Work and kinds.Shop and kinds.Serve and kinds.Child and kinds.Herd and kinds.Visit, table.concat(list, ", "))
+check(
+	"there is work of every kind",
+	kinds.Carry and kinds.Work and kinds.Shop and kinds.Serve and kinds.Child and kinds.Herd and kinds.Visit,
+	table.concat(list, ", ")
+)
 
 -- Walkers: smooth, on the ways, and always arriving -----------------------------------------------------------------
 local jumps, off, lost, arrived, slow = 0, 0, 0, 0, 0
@@ -100,7 +111,12 @@ for id, bags in town.Plan do
 				if far > worst then
 					worst, where = far, `{id} {kind} {w.Mode} {w.Kind}`
 				end
-				if process.args[1] == "jumps" and far > People.Walk * dt * 2 and w.Kind ~= "Hop" and math.random() < 0.004 then
+				if
+					process.args[1] == "jumps"
+					and far > People.Walk * dt * 2
+					and w.Kind ~= "Hop"
+					and math.random() < 0.004
+				then
 					print(id, kind, w.Mode, w.Kind, w.Share, w.Off, far / (People.Walk * dt), at - before, w.At.Act)
 				end
 				jumps += if far > (if w.Kind == "Hop" then 0.0085 else People.Walk * dt * 2.4) then 1 else 0
@@ -165,7 +181,11 @@ for round = 1, 12 do
 				if result then
 					Walks.Stroll(w, dice)
 				end
-				if w.Mode ~= "Escape" and w.Mode ~= "Drop" and graph.Foot[Walks.CellAt(graph, w.X, w.Y + 0.002)] == 0 then
+				if
+					w.Mode ~= "Escape"
+					and w.Mode ~= "Drop"
+					and graph.Foot[Walks.CellAt(graph, w.X, w.Y + 0.002)] == 0
+				then
 					inRock += 1
 				end
 			end
@@ -179,9 +199,11 @@ check("nobody is in the rock while it is dug and filled", inRock == 0 and stuck 
 
 -- CityPeople --------------------------------------------------------------------------------------------------------
 local clock = 100
-Loader.Environment.os = setmetatable({ clock = function()
-	return clock
-end }, { __index = os })
+Loader.Environment.os = setmetatable({
+	clock = function()
+		return clock
+	end,
+}, { __index = os })
 Loader.Environment.workspace = { GetAttribute = function() end, CurrentCamera = { CFrame = CFrame.new() } }
 local real = Loader.Environment.game.GetService
 Loader.Environment.game = {
@@ -224,7 +246,8 @@ local function run(seconds, seen)
 		frames += 1
 		most = math.max(most, t)
 		local people, parts, rungs = CityPeople.Count()
-		peopleMost, partsMost, ladders = math.max(peopleMost, people), math.max(partsMost, parts), math.max(ladders, rungs)
+		peopleMost, partsMost, ladders =
+			math.max(peopleMost, people), math.max(partsMost, parts), math.max(ladders, rungs)
 		if seen then
 			seen()
 		end
@@ -241,10 +264,59 @@ for name, budget in People.Quality do
 		local children = #folder:GetChildren()
 		check(
 			`{name}, {view[1]} from {view[2]}`,
-			parts <= budget.Parts and people <= budget.People and ladders <= budget.Ladders and people >= math.min(8, budget.People),
-			string.format("%d people, %d parts, %d in ladders, %.2f ms a frame in lune, %.1f at most, %d in the folder", people, parts, ladders, mean, most, children)
+			parts <= budget.Parts
+				and people <= budget.People
+				and ladders <= budget.Ladders
+				and people >= math.min(8, budget.People),
+			string.format(
+				"%d people, %d parts, %d in ladders, %.2f ms a frame in lune, %.1f at most, %d in the folder",
+				people,
+				parts,
+				ladders,
+				mean,
+				most,
+				children
+			)
 		)
 	end
+end
+
+-- Sixty at once, more than are ever shown. Other programs on this computer make the mean waver: the middle
+-- frame is what a frame costs, the mean and the slowest twentieth are printed with it
+do
+	local high = People.Quality.High
+	local before = table.clone(high)
+	high.People, high.Parts, high.Full = 60, 180, 30
+	CityPeople.SetQuality("High")
+	lookAt("LeftShoulder", 3, 2.2)
+	run(1)
+	local times = {}
+	local sum = 0
+	for _ = 1, 60 * 30 do
+		clock += 1 / 60
+		local t = os.clock()
+		CityPeople.Step(1 / 60)
+		t = (os.clock() - t) * 1000
+		sum += t
+		table.insert(times, t)
+	end
+	table.sort(times)
+	local people, parts = CityPeople.Count()
+	local middle = times[#times // 2]
+	check(
+		"sixty people take under half a millisecond in the middle frame",
+		middle < 0.5 and people >= 55,
+		string.format(
+			"%d people, %d parts, middle %.2f ms, mean %.2f, slowest twentieth over %.2f, slowest %.1f",
+			people,
+			parts,
+			middle,
+			sum / #times,
+			times[#times * 19 // 20],
+			times[#times]
+		)
+	)
+	high.People, high.Parts, high.Full = before.People, before.Parts, before.Full
 end
 
 -- Things that happen

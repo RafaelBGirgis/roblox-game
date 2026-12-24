@@ -241,6 +241,7 @@ local CityPeopleConfig = {
 	WaySeconds = 0.8,
 	WayDeep = 0.1, -- the steps down from a deck
 	RopeDeep = 0.42,
+	RopeOut = 1.3, -- cells from the last ground, past the bushes on the rim
 
 	-- What they do, as shares of the figures. A share without errands goes to the others.
 	Shares = {
