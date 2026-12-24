@@ -114,6 +114,7 @@ local at = Kit.At
 local crowds: { [number]: Crowd } = {}
 local quality: CityPeopleConfig.Quality = PEOPLE.Quality.High
 local folder: Instance? = nil
+local renderer: any = nil -- CityRenderer, if there is one: it knows which districts are drawn at all
 local asked: GridId? = nil -- the district the player is building in
 local random = Random.new()
 local dice: Walks.Dice = random :: any
@@ -398,6 +399,9 @@ local function lookAround(crowd: Crowd, camera: Camera?, now: number)
 			continue
 		end
 		crowd.Mounts[id] = mount
+		if renderer and renderer.IsSeen and not renderer.IsSeen(crowd.Host, id) then
+			continue
+		end
 		if id == "Chest" and type(door) == "number" and door < 5 then
 			continue
 		end
@@ -417,17 +421,15 @@ local function lookAround(crowd: Crowd, camera: Camera?, now: number)
 			if facing < (if GridConfig.Grids[id].Kind == "Cave" then 0.12 else -0.1) - slack then
 				continue
 			end
-			local units = distance / crowd.Scale
-			local ahead = offset:Dot(camera.CFrame.LookVector) / distance
-			-- Off the picture, if it is not so near that it is all around the camera
-			if ahead < 0.72 - slack and units > middle.Size * 2 then
+			-- As much as it fills of the picture, seen from its open side; less towards the rim
+			local share = math.min(1, middle.Size * crowd.Scale / distance)
+			local off = math.acos(math.clamp(offset:Dot(camera.CFrame.LookVector) / distance, -1, 1))
+			local beyond = off - math.asin(share) * 0.7
+			if beyond > PEOPLE.ViewAngle * (1 + slack) then
 				continue
 			end
-			local nearer = units / PEOPLE.FocusWithin
-			weight = (0.2 + math.max(0, ahead) ^ 8) / (nearer * nearer + 0.05)
-			if units > PEOPLE.FocusWithin then
-				weight = (0.4 + math.max(0, ahead) ^ 2) * middle.Size / nearer
-			end
+			local rim = math.max(0, off / PEOPLE.ViewAngle)
+			weight = (share * share * math.max(0.1, facing) / (0.25 + rim * rim)) ^ PEOPLE.FocusPower
 		end
 		if id == asked and crowd.Mine then
 			weight *= 6
@@ -875,7 +877,7 @@ local function fill(crowd: Crowd, now: number)
 			local graph = crowd.Town.Graphs[id]
 			if graph and #graph.Ground > 0 and crowd.Mounts[id] then
 				-- No crowd where there is hardly any ground
-				local room = math.min(weight * wanted, #graph.Ground * 1.2)
+				local room = math.min(weight * wanted, math.max(PEOPLE.Least, #graph.Ground * PEOPLE.Crowded))
 				local missing = (room - (crowd.Counts[id] or 0)) / (weight + 0.05)
 				if missing > least then
 					best, least = id, missing
@@ -1814,7 +1816,8 @@ end
 
 -- What others call ------------------------------------------------------------------------------------------------
 
-function CityPeople.Start(_renderer: any, parent: Instance)
+function CityPeople.Start(cityRenderer: any, parent: Instance)
+	renderer = cityRenderer
 	folder = parent
 end
 
@@ -1960,6 +1963,26 @@ function CityPeople.Step(dt: number)
 		end
 		parts = stepCrowd(crowd, math.max(0, parts), camera, now, dt)
 	end
+end
+
+-- The shares of the people each district gets, and what they are up to: for tests
+function CityPeople.Look(townId: number): ({ [string]: number }, { [string]: number }, { [string]: number })
+	local crowd = crowds[townId]
+	local kinds: { [string]: number } = {}
+	local counts: { [string]: number } = {}
+	if crowd == nil then
+		return {}, counts, kinds
+	end
+	for _, person in crowd.People do
+		local errand = person.Errand
+		local kind = if person.WaitUntil > 0
+			then "Indoors"
+			elseif errand then `{errand.Kind} {person.Phase}`
+			else person.Phase
+		kinds[kind] = (kinds[kind] or 0) + 1
+		counts[person.Grid] = (counts[person.Grid] or 0) + 1
+	end
+	return crowd.Weights :: any, counts, kinds
 end
 
 -- How many figures and parts there are right now, for tests and for the curious
