@@ -418,6 +418,15 @@ local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: n
 		shade(4),
 		{ Level = 1, Material = kind.Material }
 	)
+	-- What the golem's own stones covered on the far side
+	b:Block(
+		ring.Side * 2 - 0.05,
+		ring.High - ring.Low - 0.02,
+		0.12,
+		at(0, (ring.High + ring.Low) / 2, ring.Rear - 0.07),
+		shade(1),
+		{ Level = 1, Material = kind.Material }
+	)
 	if level < 2 then
 		return
 	end
@@ -558,24 +567,28 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number)
 		end
 	end
 	local plainRock = level <= 1
-	for band = 0, if plainRock then 0 else 5 do
-		local rects = Land.Rects(columns, rows, function(column: number, row: number): boolean
-			return not open(column, row) and not kept(column, row) and (plainRock or layer(column, row) == band)
-		end)
+	local bands: { [number]: number } = {}
+	for row = 1, rows do
+		for column = 1, columns do
+			if not open(column, row) and not kept(column, row) then
+				bands[(row - 1) * columns + column] = if plainRock then 2 else layer(column, row)
+			end
+		end
+	end
+	for _, rect in Land.Rects(columns, rows, nil, bands) do
+		local band = rect.Kind
 		local front = if plainRock
 			then face(height / 2)
 			else face((band * thickness + 1) * CELL) + hash(band + 90) * 0.012
-		for _, rect in rects do
-			b.Key = `r{rect.R1 * wide + rect.C1}`
-			b:Block(
-				(rect.C2 - rect.C1 + 1) * CELL + 0.002,
-				(rect.R2 - rect.R1 + 1) * CELL + 0.002,
-				back - front,
-				at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
-				if plainRock then layers[2] else layers[band],
-				{ Level = 1, Material = material }
-			)
-		end
+		b.Key = `r{rect.R1 * wide + rect.C1}`
+		b:Block(
+			(rect.C2 - rect.C1 + 1) * CELL + 0.002,
+			(rect.R2 - rect.R1 + 1) * CELL + 0.002,
+			back - front,
+			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
+			layers[band],
+			{ Level = 1, Material = material }
+		)
 	end
 	if level <= 1 then
 		return

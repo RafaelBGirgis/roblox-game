@@ -20,7 +20,7 @@ export type View = {
 	Taken: { [number]: string }, -- cell → kind of the building on it
 	Paved: boolean, -- roads are laid with stone
 }
-export type Rect = { C1: number, R1: number, C2: number, R2: number }
+export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }
 -- The corner of an area where its edge turns inwards, to be cut off: the cell, which corner, and how long the legs are
 export type Cut = { C: number, R: number, X: number, Z: number, Size: number }
 -- A straight piece of the edge. `Side`: 1 towards -Z, 2 towards +X, 3 towards +Z, 4 towards -X. From cell A to B along it;
@@ -48,54 +48,57 @@ function Land.Spot(id: GridId, column: number, row: number): Vector3
 	)
 end
 
--- As few rectangles as a simple look gives, over all cells that `has` names. Tries both ways round.
-function Land.Rects(columns: number, rows: number, has: Has): { Rect }
-	local best: { Rect }? = nil
-	for way = 1, 2 do
-		local used: { [number]: boolean } = {}
-		local rects: { Rect } = {}
-		local function free(c: number, r: number): boolean
-			return c <= columns and r <= rows and not used[(r - 1) * columns + c] and has(c, r)
-		end
+-- As few rectangles as a simple look gives, over all cells that `has` names; tries both ways round. With `kinds` the cells
+-- of one rectangle are all of the same kind (`has` is not asked then, and a kind of nil means no).
+function Land.Rects(columns: number, rows: number, has: Has?, kinds: { [number]: number }?): { Rect }
+	local wanted: { [number]: number } = kinds or {}
+	if has then
 		for row = 1, rows do
 			for column = 1, columns do
-				if not free(column, row) then
+				if has(column, row) then
+					wanted[(row - 1) * columns + column] = 1
+				end
+			end
+		end
+	end
+	local best: { Rect }? = nil
+	for way = 1, 2 do
+		local left = table.clone(wanted)
+		local rects: { Rect } = {}
+		for row = 1, rows do
+			for column = 1, columns do
+				local kind = left[(row - 1) * columns + column]
+				if kind == nil then
 					continue
 				end
 				local c2, r2 = column, row
-				local function wider(): boolean
-					for r = row, r2 do
-						if not free(c2 + 1, r) then
-							return false
+				for turn = 1, 2 do
+					if (turn == 1) == (way == 1) then
+						local growing = c2 < columns
+						while growing do
+							for r = row, r2 do
+								growing = growing and left[(r - 1) * columns + c2 + 1] == kind
+							end
+							c2 += if growing then 1 else 0
+							growing = growing and c2 < columns
+						end
+					else
+						local growing = r2 < rows
+						while growing do
+							for c = column, c2 do
+								growing = growing and left[r2 * columns + c] == kind
+							end
+							r2 += if growing then 1 else 0
+							growing = growing and r2 < rows
 						end
 					end
-					c2 += 1
-					return true
-				end
-				local function longer(): boolean
-					for c = column, c2 do
-						if not free(c, r2 + 1) then
-							return false
-						end
-					end
-					r2 += 1
-					return true
-				end
-				local first, second = if way == 1 then wider else longer, if way == 1 then longer else wider
-				local growing = true
-				while growing do
-					growing = first()
-				end
-				growing = true
-				while growing do
-					growing = second()
 				end
 				for r = row, r2 do
 					for c = column, c2 do
-						used[(r - 1) * columns + c] = true
+						left[(r - 1) * columns + c] = nil
 					end
 				end
-				table.insert(rects, { C1 = column, R1 = row, C2 = c2, R2 = r2 })
+				table.insert(rects, { C1 = column, R1 = row, C2 = c2, R2 = r2, Kind = kind })
 			end
 		end
 		if best == nil or #rects < #best then

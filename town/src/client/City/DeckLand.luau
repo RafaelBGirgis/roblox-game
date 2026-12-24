@@ -38,6 +38,7 @@ type Field = {
 	Columns: number,
 	Y: number,
 	Z: number, -- of its middle
+	Round: boolean,
 	Drop: number, -- how far water falls over its back edge
 	Below: boolean, -- another shelf lies there
 	Walled: { [number]: boolean }, -- sides (see Land) where the body stands and no water runs off
@@ -61,7 +62,7 @@ end
 -- Reading ------------------------------------------------------------------------------------------------------------
 
 -- "X" or "Z": the way a bridge leads over the water on this road cell; nil for a road on land. A road may be two wide.
-local function bridgeAt(char: (number, number) -> number?, column: number, row: number): string?
+local function bridgeAt(char: (number, number) -> number?, rows: number, column: number, row: number): string?
 	if char(column, row) ~= ROAD then
 		return nil
 	end
@@ -78,8 +79,26 @@ local function bridgeAt(char: (number, number) -> number?, column: number, row: 
 			and char(column - dx * (low + 1), row - dz * (low + 1)) == WATER
 			and char(column + dx * (high + 1), row + dz * (high + 1)) == WATER
 	end
+	-- On the brink of a shelf or of the back: the river goes on under it and falls
+	local function brink(dz: number): boolean
+		local beyond = row + dz
+		if (beyond >= 1 and beyond <= rows) or char(column, row - dz) ~= WATER then
+			return false
+		end
+		local wide = 1
+		for _, by in { -1, 1 } do
+			local c = column + by
+			while wide < 4 and char(c, row) == ROAD and char(c, row - dz) == WATER do
+				c += by
+				wide += 1
+			end
+		end
+		return wide < 4 and (char(column - 1, row) == ROAD or char(column + 1, row) == ROAD)
+	end
 	if crossing(1, 0) then
 		return "Z"
+	elseif brink(1) or brink(-1) then
+		return "X"
 	elseif crossing(0, 1) then
 		return "X"
 	end
@@ -91,7 +110,7 @@ local function fieldsOf(view: View, level: number): { Field }
 	local columns = grid.Columns
 	local shelf = grid.Shelf
 	local rows = if shelf then shelf.Rows else grid.Rows
-	local cells = view.Cells
+	local codes = { string.byte(view.Cells, 1, -1) }
 	local fields: { Field } = {}
 	for index = 1, grid.Rows // rows do
 		local first = (index - 1) * rows
@@ -99,13 +118,13 @@ local function fieldsOf(view: View, level: number): { Field }
 			if column < 1 or column > columns or row < 1 or row > rows then
 				return nil
 			end
-			local found = string.byte(cells, (first + row - 1) * columns + column)
+			local found = codes[(first + row - 1) * columns + column]
 			return if found == NONE then nil else found
 		end
 		local wet: { [number]: boolean } = {}
 		for row = 1, rows do
 			for column = 1, columns do
-				if char(column, row) == WATER or bridgeAt(char, column, row) then
+				if char(column, row) == WATER or bridgeAt(char, rows, column, row) then
 					wet[(row - 1) * columns + column] = true
 				end
 			end
@@ -125,6 +144,7 @@ local function fieldsOf(view: View, level: number): { Field }
 			Columns = columns,
 			Y = middle.Y,
 			Z = middle.Z + (rows - 1) / 2 * CELL,
+			Round = grid.Round == true,
 			Drop = if shelf and first + rows < grid.Rows then shelf.Drop else LandStyle.FallLength,
 			Below = shelf ~= nil and first + rows < grid.Rows,
 			Walled = walled,
@@ -147,7 +167,7 @@ end
 local function grass(b: Kit.Sketch, field: Field)
 	local thick = LandStyle.GrassThick
 	local function dry(column: number, row: number): boolean
-		return plain(field, column, row) and not field.Water(column, row)
+		return plain(field, column, row) and (field.Level < 1 or not field.Water(column, row))
 	end
 	for _, rect in Land.Rects(field.Columns, field.Rows, dry) do
 		-- A little over the outermost cells, so that nothing stands right on the brink
@@ -182,7 +202,7 @@ local function grass(b: Kit.Sketch, field: Field)
 	end
 	local grid = GridConfig.Grids[field.View.Id]
 	if grid.Round then
-		local _, cuts = Land.Edge(field.Columns, field.Rows, air, dry, 2)
+		local _, cuts = Land.Edge(field.Columns, field.Rows, air, dry, 1)
 		for _, cut in cuts do
 			local leg = cut.Size * CELL
 			b.Key = `x{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`
@@ -246,14 +266,21 @@ local function water(b: Kit.Sketch, field: Field)
 			(rect.R2 - rect.R1 + 1) * CELL,
 			at(
 				(px(field, rect.C1) + px(field, rect.C2)) / 2,
-				field.Y + WATER_TOP - 0.015,
+				field.Y + (if field.Level < 1 then 0.004 else WATER_TOP) - 0.015,
 				(pz(field, rect.R1) + pz(field, rect.R2)) / 2
 			),
 			COLORS.Water,
 			SHINE
 		)
 	end
-	-- Off the rim it falls
+	if field.Level < 1 then
+		return
+	end
+	-- Where a river reaches the rim it falls; a moat along the rim has a bank there. Never over the golem's eyes.
+	local spills: { [number]: boolean } = {} -- cells beyond the rim, by side
+	local function beyond(side: number, c: number, r: number): number
+		return ((r + 1) * (field.Columns + 4) + c + 1) * 4 + side
+	end
 	for side = 1, 4 do
 		if field.Walled[side] or (side == 1 and field.First > 0) then
 			continue
@@ -263,10 +290,25 @@ local function water(b: Kit.Sketch, field: Field)
 			local first: number? = nil
 			for i = 1, (if alongX then field.Columns else field.Rows) + 1 do
 				local c, r = if alongX then i else line, if alongX then line else i
-				if wet(c, r) and not plain(field, c + Land.OutX[side], r + Land.OutZ[side]) then
+				local ox, oz = Land.OutX[side], Land.OutZ[side]
+				if
+					wet(c, r)
+					and not plain(field, c + ox, r + oz)
+					and (wet(c - ox, r - oz) or field.Char(c, r) == ROAD)
+					and not (field.Round and pz(field, r) < 0.2 and math.abs(px(field, c)) < 0.66)
+				then
 					first = first or i
 				elseif first then
-					fall(b, field, side, line, first, i - 1)
+					if
+						i - first <= 3
+						and not wet(c, r)
+						and not wet(if alongX then first - 1 else c, if alongX then r else first - 1)
+					then
+						fall(b, field, side, line, first, i - 1)
+						for k = first, i - 1 do
+							spills[beyond(side, if alongX then k else line, if alongX then line else k)] = true
+						end
+					end
 					first = nil
 				end
 			end
@@ -280,10 +322,12 @@ local function water(b: Kit.Sketch, field: Field)
 		if plain(field, column, row) then
 			return true
 		end
-		-- Where the body stands there is a bank as well
-		return (column < 1 and field.Walled[4] == true)
-			or (column > field.Columns and field.Walled[2] == true)
-			or (row < 1 and field.Walled[1] == true)
+		for side = 1, 4 do
+			if spills[beyond(side, column - Land.OutX[side], row - Land.OutZ[side])] then
+				return false
+			end
+		end
+		return true
 	end
 	local edges, cuts = Land.Edge(field.Columns, field.Rows, wet, shore, 1.5)
 	local bank = if field.Level >= 3 then 0.02 else 0.024
@@ -474,17 +518,18 @@ local function roads(b: Kit.Sketch, field: Field)
 	local done: { [number]: boolean } = {}
 	for row = 1, field.Rows do
 		for column = 1, field.Columns do
-			local along = bridgeAt(char, column, row)
+			local along = bridgeAt(char, field.Rows, column, row)
 			if along == nil or done[cellOf(field, column, row)] then
 				continue
 			end
 			local alongX = along == "X"
 			local c2, r2 = column, row
-			while bridgeAt(char, if alongX then c2 + 1 else c2, if alongX then r2 else r2 + 1) == along do
+			while bridgeAt(char, field.Rows, if alongX then c2 + 1 else c2, if alongX then r2 else r2 + 1) == along do
 				c2, r2 = if alongX then c2 + 1 else c2, if alongX then r2 else r2 + 1
 			end
 			-- And across, for a road two wide
-			local across = bridgeAt(char, if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2) == along
+			local across = bridgeAt(char, field.Rows, if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2)
+				== along
 			if across then
 				c2, r2 = if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2
 			end
@@ -511,25 +556,25 @@ local function roads(b: Kit.Sketch, field: Field)
 			for _, side in { -1, 1 } do
 				local x = side * (broad / 2 - 0.006)
 				if level < 4 then
-					b:Block(0.018, 0.022, long, frame * at(x, 0.062, 0), dark, ON)
+					b:Block(0.018, 0.022, long, frame * at(x, 0.05, 0), dark, ON)
 					continue
 				end
 				-- The rail rises over the middle
 				local ramp = long * 0.34
-				local rise = math.min(0.04, long * 0.12)
+				local rise = math.min(0.03, long * 0.1)
 				local lean = math.deg(math.atan2(rise, ramp))
 				local slope = math.sqrt(ramp * ramp + rise * rise) + 0.008
-				b:Block(0.018, 0.02, long - ramp * 2 + 0.01, frame * at(x, 0.056 + rise, 0), dark, ON)
+				b:Block(0.018, 0.02, long - ramp * 2 + 0.01, frame * at(x, 0.044 + rise, 0), dark, ON)
 				for _, fore in { -1, 1 } do
 					b:Block(
-						0.018,
-						0.02,
+						0.014,
+						0.016,
 						slope,
-						frame * at(x, 0.056 + rise / 2, fore * (long / 2 - ramp / 2), fore * lean, 0, 0),
+						frame * at(x, 0.044 + rise / 2, fore * (long / 2 - ramp / 2), fore * lean, 0, 0),
 						dark,
 						ON
 					)
-					b:Block(0.03, 0.09, 0.03, frame * at(x, 0.034, fore * (long / 2 - 0.012)), dark, ON)
+					b:Block(0.024, 0.07, 0.024, frame * at(x, 0.026, fore * (long / 2 - 0.012)), dark, ON)
 				end
 			end
 			if level >= 4 then
@@ -630,6 +675,9 @@ local function walls(b: Kit.Sketch, field: Field)
 			end
 		end
 	end
+	if level < 1 then
+		return
+	end
 	-- A round tower wherever the wall turns, forks or ends
 	local built: { [number]: boolean } = {}
 	for row = 1, field.Rows do
@@ -719,7 +767,7 @@ local function nature(b: Kit.Sketch, field: Field)
 			if wet then
 				if level >= 4 and dice > LandStyle.Reeds then
 					for i = 1, 2 do
-						local tall = between(cell + i, 0.07, 0.12)
+						local tall = between(cell + i, 0.05, 0.085)
 						b:Block(
 							0.012,
 							tall,
@@ -736,9 +784,9 @@ local function nature(b: Kit.Sketch, field: Field)
 							ON
 						)
 						b:Blob(
-							0.02,
-							0.04,
-							0.02,
+							0.015,
+							0.03,
+							0.015,
 							at(
 								x + (i - 1.5) * 0.034 - (i - 1.5) * tall * 0.24,
 								y + tall,
@@ -1069,7 +1117,9 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number)
 	for _, field in fields do
 		grass(b, field)
 		water(b, field)
-		roads(b, field)
+		if level >= 1 then
+			roads(b, field)
+		end
 		walls(b, field)
 		nature(b, field)
 	end

@@ -1,0 +1,1481 @@
+--!strict
+-- Draws the kingdoms on their golems: the rock and ground of the ten grids, roads, water, walls and all buildings.
+--
+--     CityRenderer.Start(folder)                     once; everything it makes goes into `folder`
+--     CityRenderer.SetState(host, state)             the whole KingdomState of the golem `host`
+--     CityRenderer.Patch(host, patch)                what changed (Shared/KingdomPatch): only that is drawn anew
+--     CityRenderer.Guess(host, grid, cells, tool)    show a stroke at once, before the server has answered
+--     CityRenderer.SetFocus(grid?)                   where the player builds: only this grid is drawn in full
+--
+-- All parts live on this client, outside the character, welded to the body and without mass. What the camera cannot see is
+-- not in the world. The parts of a golem never exceed the numbers in Config/LandStyle: Detail shares them out, and
+-- whatever is built is counted. Nothing is built twice: land is changed part by part (Kit.Redraw), a building is
+-- replaced only when its own look changes.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Body = require(Shared.Body)
+local CityConfig = require(Shared.Config.CityConfig)
+local CityStyle = require(Shared.Config.CityStyle)
+local Golem = require(Shared.Golem)
+local GolemConfig = require(Shared.Config.GolemConfig)
+local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
+local LandStyle = require(Shared.Config.LandStyle)
+local StyleConfig = require(Shared.Config.StyleConfig)
+local TownConfig = require(Shared.Config.TownConfig)
+
+local City = script.Parent
+local CaveLand = require(City.CaveLand)
+local DeckLand = require(City.DeckLand)
+local Detail = require(City.Detail)
+local Land = require(City.Land)
+local Models = require(City.Models)
+local Crumble = require(City.Parent.Town.Crumble)
+local Kit = require(City.Parent.Town.Kit)
+
+type GridId = GridConfig.GridId
+type KingdomState = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+type QualityName = LandStyle.QualityName
+
+-- One part of a building with where it belongs, so that a growing body can take it along
+type Bit = { Part: BasePart, Weld: Weld?, Size: Vector3, C0: CFrame, C1: CFrame }
+type Mover = { Weld: Weld, C0: CFrame, Axis: Vector3, Sways: boolean, Phase: number }
+type Placed = {
+	Model: Model,
+	Root: BasePart,
+	Weld: Weld,
+	Bits: { Bit },
+	Offset: CFrame, -- from the model's place to its root, in studs at BuiltAt
+	BuiltAt: number, -- the scale it was built for
+	Shown: number, -- the scale it has now
+	Movers: { Mover },
+	Windows: { BasePart },
+	Glows: BasePart?, -- something that shines, for a light
+	Night: boolean,
+	Count: number, -- parts in the world
+	Tilt: CFrame,
+	Health: number,
+	-- What it looks like. It is built again only when one of these changes.
+	Look: string,
+	Detail: Detail.Name,
+	Grid: GridId,
+	Plot: number,
+	Turn: number,
+}
+type LandDrawn = {
+	Handle: Kit.Handle,
+	Level: number,
+	Look: string, -- everything its picture depends on
+	DrawnAt: number,
+	Flood: Kit.Handle?,
+	FloodLook: string?,
+}
+type Guess = { Tool: string, Until: number }
+type Town = {
+	Id: number,
+	Host: Model,
+	Mine: boolean,
+	State: KingdomState,
+	Folder: Folder,
+	Scale: number,
+	Lands: { [GridId]: LandDrawn },
+	Placed: { [number]: Placed },
+	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
+	Taken: { [GridId]: { [number]: string } },
+	Costs: { [GridId]: { [number]: number } }, -- parts of its land by level, as last counted
+	Guesses: { [GridId]: { [number]: Guess } },
+	Seen: { [GridId]: boolean },
+	OutSince: { [GridId]: number }, -- when it left the picture
+	DoorShutAt: number?,
+	Near: boolean,
+	Plan: Detail.Plan?,
+	Replan: boolean,
+	Squeeze: number, -- lowered when a plan turned out too dear
+	Parts: number, -- in the world now
+	Dirty: boolean,
+	Restock: boolean, -- some building may look different; otherwise only land has changed
+	Lights: { [BasePart]: PointLight },
+	Relight: boolean,
+	Movers: { Mover },
+	Remove: boolean, -- the movers have to be gathered again
+	MovedAt: number,
+	Turned: number, -- what spins has turned so far; faster on the run
+}
+
+local CityRenderer = {}
+
+local CELL = GridConfig.Cell
+local ORDER: { GridId } = {}
+for id in GridConfig.Grids do
+	table.insert(ORDER, id)
+end
+table.sort(ORDER, function(a: GridId, b: GridId): boolean
+	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
+end)
+
+local GUESSED: { [string]: string } = { Dig = "1", Fill = "0", Road = "r", Water = "w", Wall = "#", Clear = "." }
+local LANTERNS: { [string]: boolean } =
+	{ CaveLamp = true, Lantern = true, HeartForge = true, GlowCaps = true, Keep = true }
+local LOOK_SECONDS = 0.1
+
+local root: Instance? = nil
+local towns: { [number]: Town } = {}
+local quality: QualityName = "Medium"
+local focus: GridId? = nil
+local budget = 0
+local lookAt = 0
+-- How many parts a model has, by kind, level, detail and place; learnt while building
+local modelCost: { [string]: number } = {}
+local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Speck = 1, None = 0 }
+local LAND_COST: { [string]: { [number]: number } } = {
+	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
+	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
+}
+
+local function clock(): number
+	return os.clock()
+end
+
+local function isNight(): boolean
+	return workspace:GetAttribute("IsNight") == true
+end
+
+local function scaled(at: CFrame, scale: number): CFrame
+	return at.Rotation + at.Position * scale
+end
+
+-- The body part that carries a grid, and where the R15 part would be from its centre (body units). Rivals have one part
+-- for a whole limb.
+local function carrierOf(host: Model, id: GridId): (BasePart?, CFrame)
+	local name = GridConfig.Grids[id].BodyPart
+	local part = host:FindFirstChild(name)
+	if part and part:IsA("BasePart") then
+		return part, CFrame.identity
+	end
+	local side = if string.sub(name, 1, 4) == "Left" then "Left" else "Right"
+	local limb = if string.find(name, "Arm")
+		then side .. "Arm"
+		elseif string.find(name, "Leg") then side .. "Leg"
+		else nil
+	local whole = if limb then host:FindFirstChild(limb) else nil
+	if limb and whole and whole:IsA("BasePart") then
+		return whole, Golem.InLimb(limb, name)
+	end
+	return nil, CFrame.identity
+end
+
+local function townOf(host: Instance): Town?
+	for _, town in towns do
+		if town.Host == host then
+			return town
+		end
+	end
+	return nil
+end
+
+-- Taking down --------------------------------------------------------------------------------------------------------
+
+local function dropLand(town: Town, id: GridId)
+	local land = town.Lands[id]
+	if land then
+		Kit.Destroy(land.Handle)
+		if land.Flood then
+			Kit.Destroy(land.Flood)
+		end
+		town.Lands[id] = nil
+	end
+end
+
+local function dropBuilding(town: Town, id: number)
+	local placed = town.Placed[id]
+	if placed then
+		-- Bits of a house under construction are not in the model yet
+		for _, bit in placed.Bits do
+			bit.Part:Destroy()
+		end
+		placed.Model:Destroy()
+		town.Placed[id] = nil
+		town.Relight, town.Remove = true, true
+	end
+end
+
+local function clear(town: Town)
+	for id in town.Lands do
+		dropLand(town, id)
+	end
+	for id in town.Placed do
+		dropBuilding(town, id)
+	end
+	town.Lights = {}
+	town.Movers = {}
+	town.Parts = 0
+	town.Dirty, town.Replan, town.Relight, town.Restock = true, true, true, true
+end
+
+local function countParts(town: Town): number
+	local total = 0
+	for id, land in town.Lands do
+		if town.Seen[id] then
+			total += #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0)
+		end
+	end
+	for _, placed in town.Placed do
+		if town.Seen[placed.Grid] then
+			total += placed.Count
+		end
+	end
+	return total
+end
+
+-- Land ---------------------------------------------------------------------------------------------------------------
+
+-- A grid's cells as this player should see them: what the server says, with the strokes of a moment ago.
+local function cellsOf(town: Town, id: GridId): string
+	local land = town.State.Land[id]
+	local cells = if land and Grid.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
+	local guesses = town.Guesses[id]
+	if guesses then
+		local now = clock()
+		for cell, guess in guesses do
+			if now > guess.Until or string.sub(cells, cell, cell) == guess.Tool then
+				guesses[cell] = nil
+			else
+				cells = Grid.Set(cells, cell, guess.Tool)
+			end
+		end
+		if next(guesses) == nil then
+			town.Guesses[id] = nil
+		end
+	end
+	return cells
+end
+
+local function readSpots(town: Town, id: GridId): string
+	local spots = town.Spots[id]
+	if spots == nil then
+		local taken: { [number]: string } = {}
+		local list: { string } = {}
+		for _, building in town.State.Buildings do
+			if building.Grid == id and CityConfig[building.Kind] then
+				for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
+					taken[cell] = building.Kind
+				end
+				table.insert(list, `{building.Kind}{building.Plot}.{building.Turn}`)
+			end
+		end
+		spots = table.concat(list, ",")
+		town.Spots[id], town.Taken[id] = spots, taken
+	end
+	return spots
+end
+
+local function viewOf(town: Town, id: GridId): (Land.View, string)
+	local state = town.State
+	local land = state.Land[id]
+	local spots = readSpots(town, id)
+	local view: Land.View = {
+		Id = id,
+		Cells = cellsOf(town, id),
+		Found = if land and type(land.Found) == "string" then land.Found else "",
+		Golem = state.Golem,
+		TownId = town.Id,
+		Taken = town.Taken[id],
+		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+	}
+	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
+end
+
+local function sketch(view: Land.View, level: number): Kit.Sketch
+	local b = Kit.Sketch()
+	b.Detail = math.max(level, 1)
+	if GridConfig.Grids[view.Id].Kind == "Cave" then
+		CaveLand.Draw(b, view, level)
+	else
+		DeckLand.Draw(b, view, level)
+	end
+	return b
+end
+
+local function originOf(id: GridId, limb: CFrame): CFrame
+	local grid = GridConfig.Grids[id]
+	return limb * (if grid.Kind == "Cave" then CaveLand.Turn(id) else CFrame.new(grid.Center))
+end
+
+local function drawFlood(town: Town, id: GridId, land: LandDrawn, view: Land.View)
+	local flood = town.State.Flood or 0
+	-- In steps nobody notices
+	local step = if flood < 0.02 or land.Level < 1 then 0 else math.ceil(flood * 10)
+	local cave = GridConfig.Grids[id].Kind == "Cave"
+	local look = if step == 0 then nil elseif cave then `{step}|{land.Look}` else `{step}`
+	if look == land.FloodLook then
+		return
+	end
+	local carrier, limb = carrierOf(town.Host, id)
+	if look == nil or carrier == nil then
+		if land.Flood then
+			Kit.Destroy(land.Flood)
+			land.Flood, land.FloodLook = nil, nil
+		end
+		return
+	end
+	local depth = step / 10 * StyleConfig.FloodDepthUnits
+	local b = Kit.Sketch()
+	b.Detail = 1
+	if cave then
+		CaveLand.Flood(b, view, depth * StyleConfig.FloodInside)
+	else
+		DeckLand.Flood(b, view)
+	end
+	local handle = land.Flood
+	if handle == nil then
+		handle = Kit.Build(b, "Flood", town.Scale, originOf(id, limb), carrier)
+		handle.Model.Parent = town.Folder
+		land.Flood = handle
+	elseif cave then
+		Kit.Redraw(handle, b)
+	end
+	if not cave and handle then
+		Kit.Nudge(handle, CFrame.new(0, depth * town.Scale, 0))
+	end
+	land.FloodLook = look
+end
+
+-- Returns false when it has to wait
+local function drawLand(town: Town, id: GridId, level: number): boolean
+	local land = town.Lands[id]
+	local view, look = viewOf(town, id)
+	local now = clock()
+	if land and land.Level == level then
+		if land.Look ~= look then
+			if now - land.DrawnAt < LandStyle.RedrawSeconds then
+				return false
+			end
+			-- Somebody paints: only the parts around the change are touched
+			budget -= Kit.Redraw(land.Handle, sketch(view, level))
+			land.Look, land.DrawnAt = look, now
+			local costs = town.Costs[id]
+			costs[level] = #land.Handle.Items
+		end
+	else
+		local carrier, limb = carrierOf(town.Host, id)
+		if budget <= 0 or carrier == nil then
+			return false
+		end
+		local b = sketch(view, level)
+		town.Costs[id][level] = #b.Specs
+		local handle = Kit.Build(b, id, town.Scale, originOf(id, limb), carrier)
+		budget -= #handle.Items
+		if land then
+			Kit.Destroy(land.Handle)
+			land.Handle, land.Level, land.Look, land.DrawnAt = handle, level, look, now
+		else
+			local fresh: LandDrawn = { Handle = handle, Level = level, Look = look, DrawnAt = now }
+			town.Lands[id] = fresh
+			land = fresh
+		end
+		handle.Model.Parent = town.Folder
+	end
+	drawFlood(town, id, land :: LandDrawn, view)
+	return true
+end
+
+-- Buildings ----------------------------------------------------------------------------------------------------------
+
+local function costKey(building: Building, detail: string): string
+	return `{building.Kind}{building.Level}{detail}{GridConfig.Grids[building.Grid].Kind}`
+end
+
+local function costOf(building: Building): { [string]: number }
+	local cost: { [string]: number } = { None = 0, Speck = 1 }
+	for _, detail in { "Block", "Simple", "Full" } do
+		cost[detail] = modelCost[costKey(building, detail)] or GUESS_COST[detail]
+	end
+	return cost
+end
+
+local function sizeOf(building: Building): number
+	local fit = CityConfig[building.Kind].Fit
+	return fit.W * fit.D * fit.H
+end
+
+-- How far over it leans with the health it has
+local function tiltOf(building: Building): CFrame
+	local health = building.Health
+	if health >= StyleConfig.DamagedBelow or building.Progress < 1 then
+		return CFrame.identity
+	end
+	local lost = math.min(1, (StyleConfig.DamagedBelow - health) / (StyleConfig.DamagedBelow - TownConfig.BrokenBelow))
+	local side = if building.Id % 2 == 0 then 1 else -1
+	return CFrame.Angles(0, 0, math.rad(StyleConfig.MostLean * lost * side))
+end
+
+local function lookOf(building: Building, detail: Detail.Name): string
+	local stage = if building.Progress >= 1
+		then StyleConfig.BuildStages
+		else math.floor(building.Progress * StyleConfig.BuildStages)
+	local broken = building.Health < TownConfig.BrokenBelow
+	return `{building.Kind}{building.Level}|{detail}|{stage}|{broken}|{building.Grid}{building.Plot}.{building.Turn}`
+end
+
+-- From the carrying part's centre to a building's ground, in body units
+local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame): CFrame
+	local facing = Grid.Facing(id, turn)
+	return limb * CFrame.new(Grid.Place(id, plot)) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
+end
+
+local function setNight(placed: Placed, night: boolean)
+	placed.Night = night
+	for _, part in placed.Windows do
+		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		part.Color = if night then CityStyle.Colors.WindowNight else CityStyle.Colors.Window
+	end
+end
+
+-- Puts a building where it belongs, at the body's present size. Its parts are out of the world or hang on welds already:
+-- setting the CFrame of a part that is welded to the golem would move the golem.
+local function settle(town: Town, placed: Placed, fresh: boolean)
+	local carrier, limb = carrierOf(town.Host, placed.Grid)
+	if carrier == nil then
+		return
+	end
+	local factor = town.Scale / placed.BuiltAt
+	if placed.Shown ~= town.Scale then
+		placed.Shown = town.Scale
+		for _, bit in placed.Bits do
+			bit.Part.Size = bit.Size * factor
+			if bit.Weld then
+				bit.Weld.C0, bit.Weld.C1 = scaled(bit.C0, factor), scaled(bit.C1, factor)
+			end
+		end
+		for _, mover in placed.Movers do
+			mover.C0 = scaled(mover.C0, factor)
+		end
+	end
+	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
+	placed.Weld.C0 = at * scaled(placed.Offset, factor)
+	if fresh then
+		-- In place before the welds take hold
+		placed.Root.CFrame = carrier.CFrame * placed.Weld.C0
+		for _, bit in placed.Bits do
+			local weld = bit.Weld
+			if weld and weld.Part0 then
+				bit.Part.CFrame = weld.Part0.CFrame * weld.C0 * weld.C1:Inverse()
+			end
+		end
+	end
+end
+
+-- Only the biggest part of a model, in its place
+local function speck(model: Model)
+	local biggest: BasePart? = nil
+	local most = 0
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local size = part.Size.X * part.Size.Y * part.Size.Z
+			if size > most then
+				biggest, most = part, size
+			end
+		end
+	end
+	local kept, first = biggest :: BasePart, model.PrimaryPart :: BasePart
+	if kept ~= first then
+		local offset = first.PivotOffset:Inverse() * first.CFrame:ToObjectSpace(kept.CFrame)
+		for _, joint in kept:GetChildren() do
+			if joint:IsA("Weld") then
+				joint:Destroy()
+			end
+		end
+		kept.Parent = model
+		kept.PivotOffset = offset:Inverse()
+		model.PrimaryPart = kept
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part ~= kept then
+			part:Destroy()
+		end
+	end
+end
+
+local CHAR = StyleConfig.Char
+
+local function build(town: Town, building: Building, detail: Detail.Name, look: string): boolean
+	local carrier = carrierOf(town.Host, building.Grid)
+	if carrier == nil then
+		return false
+	end
+	local cave = GridConfig.Grids[building.Grid].Kind == "Cave"
+	local model = Models.Build(
+		building.Kind,
+		building.Level,
+		if detail == "Speck" then "Block" else detail :: any,
+		building.Id,
+		CELL * town.Scale,
+		if cave then "Cave" else "Deck"
+	)
+	if detail == "Speck" then
+		speck(model)
+	end
+	local base = model.PrimaryPart :: BasePart
+	local broken = building.Health < TownConfig.BrokenBelow
+	local bits: { Bit } = {}
+	local movers: { Mover } = {}
+	local windows: { BasePart } = {}
+	local glows: BasePart? = nil
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") then
+			continue
+		end
+		local weld = part:FindFirstChildOfClass("Weld")
+		local identity = CFrame.identity
+		table.insert(bits, {
+			Part = part,
+			Weld = weld,
+			Size = part.Size,
+			C0 = if weld then weld.C0 else identity,
+			C1 = if weld then weld.C1 else identity,
+		})
+		if weld and not broken and building.Progress >= 1 then
+			local spin, sway = part:GetAttribute("Spin"), part:GetAttribute("Sway")
+			local axis = if typeof(spin) == "Vector3" then spin else sway
+			if typeof(axis) == "Vector3" then
+				table.insert(movers, {
+					Weld = weld,
+					C0 = weld.C0,
+					Axis = axis,
+					Sways = typeof(spin) ~= "Vector3",
+					Phase = building.Id * 1.7,
+				})
+			end
+		end
+		if part:GetAttribute("Window") then
+			table.insert(windows, part)
+		elseif glows == nil and part.Material == Enum.Material.Neon then
+			glows = part
+		end
+		if broken then
+			part.Color = part.Color:Lerp(CHAR, 0.62)
+			if part.Material == Enum.Material.Neon then
+				part.Material = Enum.Material.SmoothPlastic
+			end
+		end
+	end
+	modelCost[costKey(building, detail)] = #bits
+
+	-- Under construction it grows part by part, from the ground up
+	local count = #bits
+	if building.Progress < 1 then
+		local up: { Bit } = table.clone(bits)
+		local pivot = model:GetPivot()
+		local function height(bit: Bit): number
+			return pivot:PointToObjectSpace(bit.Part.CFrame.Position).Y - bit.Size.Y / 2
+		end
+		table.sort(up, function(a: Bit, b: Bit): boolean
+			return height(a) < height(b)
+		end)
+		count = math.max(1, math.ceil(#bits * building.Progress))
+		local left = count - 1
+		for _, bit in up do
+			if bit.Part ~= base then
+				if left <= 0 then
+					bit.Part.Parent = nil
+				end
+				left -= 1
+			end
+		end
+	end
+
+	local weld = Instance.new("Weld")
+	weld.Name = "Stand"
+	weld.Part0, weld.Part1 = carrier, base
+	local placed: Placed = {
+		Model = model,
+		Root = base,
+		Weld = weld,
+		Bits = bits,
+		Offset = base.PivotOffset:Inverse(),
+		BuiltAt = town.Scale,
+		Shown = town.Scale,
+		Movers = movers,
+		Windows = if broken then {} else windows,
+		Glows = if broken then nil else glows,
+		Night = false,
+		Count = count,
+		Tilt = tiltOf(building),
+		Health = building.Health,
+		Look = look,
+		Detail = detail,
+		Grid = building.Grid,
+		Plot = building.Plot,
+		Turn = building.Turn,
+	}
+	settle(town, placed, true)
+	weld.Parent = base
+	setNight(placed, cave or isNight())
+	dropBuilding(town, building.Id)
+	town.Placed[building.Id] = placed
+	model.Parent = town.Folder
+	budget -= count
+	town.Relight, town.Remove = true, true
+	return true
+end
+
+-- What to draw how well ----------------------------------------------------------------------------------------------
+
+local function limitOf(town: Town): number
+	if town.Mine then
+		return LandStyle.Parts[quality]
+	end
+	return LandStyle.OtherParts[quality] // (if town.Near then 1 else 2)
+end
+
+local function planFor(town: Town): Detail.Plan
+	local lands: { Detail.LandAsk } = {}
+	local buildings: { Detail.BuildingAsk } = {}
+	local work = if town.Mine then focus else nil
+	for _, id in ORDER do
+		if town.Seen[id] then
+			local costs = town.Costs[id]
+			if costs == nil then
+				costs = table.clone(LAND_COST[GridConfig.Grids[id].Kind])
+				town.Costs[id] = costs
+			end
+			-- A level never counts as cheaper than the one below, or it would be passed over
+			local cost: { [number]: number } = {}
+			local last = 0
+			for level = 0, 4 do
+				last = math.max(last, costs[level])
+				cost[level] = last
+			end
+			table.insert(lands, { Id = id, Focus = id == work, Cost = cost })
+		end
+	end
+	for _, building in town.State.Buildings do
+		if town.Seen[building.Grid] and CityConfig[building.Kind] then
+			table.insert(buildings, {
+				Id = building.Id,
+				Focus = building.Grid == work,
+				Size = sizeOf(building),
+				Cost = costOf(building),
+			})
+		end
+	end
+	return Detail.Share(quality, math.floor(limitOf(town) * town.Squeeze), town.Mine, lands, buildings)
+end
+
+-- Compares the state with what stands on the body. False when there is something left for the next frame.
+local function reconcile(town: Town): boolean
+	if town.Replan or town.Plan == nil then
+		town.Plan = planFor(town)
+		town.Replan, town.Restock = false, true
+	end
+	local plan = town.Plan :: Detail.Plan
+	local state = town.State
+	local limit = limitOf(town)
+	town.Parts = countParts(town)
+
+	for id in town.Lands do
+		if town.Seen[id] and plan.Lands[id] == nil then
+			dropLand(town, id)
+			town.Parts = countParts(town)
+		end
+	end
+	local settled = true
+	-- First what gets simpler, so that there is room
+	for turn = 1, 2 do
+		for _, id in ORDER do
+			local level = plan.Lands[id]
+			if level == nil or not town.Seen[id] then
+				continue
+			end
+			local land = town.Lands[id]
+			local before = if land then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
+			if (land ~= nil and land.Level >= level) == (turn == 1) then
+				if not drawLand(town, id, level) then
+					settled = false
+					continue
+				end
+				local now = town.Lands[id]
+				town.Parts += #now.Handle.Items + (if now.Flood then #now.Flood.Items else 0) - before
+			end
+		end
+	end
+	if not town.Restock and town.Parts <= limit then
+		return settled
+	end
+
+	local known: { [number]: Building } = {}
+	for _, building in state.Buildings do
+		known[building.Id] = building
+	end
+	for id, placed in town.Placed do
+		if known[id] == nil or (town.Seen[placed.Grid] and plan.Buildings[id] == "None") then
+			if town.Seen[placed.Grid] then
+				town.Parts -= placed.Count
+			end
+			dropBuilding(town, id)
+		end
+	end
+
+	local stocked = true
+	for turn = 1, 2 do
+		for _, building in state.Buildings do
+			local detail = plan.Buildings[building.Id]
+			if detail == nil or detail == "None" or not town.Seen[building.Grid] then
+				continue
+			end
+			local placed = town.Placed[building.Id]
+			if placed and placed.Health ~= building.Health then
+				-- One weld, so that every blow shows at once
+				placed.Health, placed.Tilt = building.Health, tiltOf(building)
+				settle(town, placed, false)
+			end
+			local look = lookOf(building, detail)
+			if placed and placed.Look == look then
+				continue
+			end
+			local simpler = placed ~= nil and GUESS_COST[placed.Detail] >= GUESS_COST[detail]
+			if simpler ~= (turn == 1) then
+				continue
+			end
+			if budget <= 0 then
+				stocked = false
+				continue
+			end
+			local before = if placed then placed.Count else 0
+			local expected = modelCost[costKey(building, detail)] or GUESS_COST[detail]
+			if town.Parts - before + expected > limit then
+				town.Squeeze *= 0.94
+				town.Replan = true
+				return false
+			end
+			if not build(town, building, detail, look) then
+				return false
+			end
+			town.Parts += town.Placed[building.Id].Count - before
+			if town.Parts > limit then
+				-- Never more than allowed, not even for a moment
+				town.Parts -= town.Placed[building.Id].Count
+				dropBuilding(town, building.Id)
+				town.Replan = true
+				return false
+			end
+		end
+	end
+	if town.Parts > limit then
+		town.Squeeze *= 0.94
+		town.Replan = true
+		return false
+	end
+	town.Restock = not stocked
+	return settled and stocked
+end
+
+-- Lights and moving bits ---------------------------------------------------------------------------------------------
+
+-- A few real lights on the player's own golem: lamps in the caves first, they shine by day as well
+local function placeLights(town: Town)
+	local wanted: { [BasePart]: boolean } = {} -- whether it shines by day
+	local left = if town.Mine then LandStyle.Lights[quality] else 0
+	for turn = 1, 3 do
+		for _, placed in town.Placed do
+			local part = placed.Glows
+			if left <= 0 or part == nil or not town.Seen[placed.Grid] or part.Parent == nil or wanted[part] ~= nil then
+				continue
+			end
+			local cave = GridConfig.Grids[placed.Grid].Kind == "Cave"
+			local lantern = LANTERNS[placed.Model.Name] == true
+			if (turn == 1 and lantern and cave) or (turn == 2 and lantern) or (turn == 3 and cave) then
+				wanted[part] = cave
+				left -= 1
+			end
+		end
+	end
+	for part, light in town.Lights do
+		if wanted[part] == nil then
+			light:Destroy()
+			town.Lights[part] = nil
+		end
+	end
+	for part, always in wanted do
+		local light = town.Lights[part]
+		if light == nil then
+			light = Instance.new("PointLight")
+			light.Color = StyleConfig.Lamp.Color
+			light.Brightness = StyleConfig.Lamp.Brightness
+			light.Shadows = false
+			light.Parent = part
+			town.Lights[part] = light
+		end
+		light.Range = StyleConfig.Lamp.RangeUnits * town.Scale
+		light.Enabled = always or isNight()
+	end
+end
+
+local function gatherMovers(town: Town)
+	table.clear(town.Movers)
+	local most = if town.Mine then LandStyle.Spins[quality] elseif town.Near then LandStyle.Spins[quality] // 4 else 0
+	for turn = 1, 2 do
+		for _, placed in town.Placed do
+			if town.Seen[placed.Grid] and (placed.Grid == focus) == (turn == 1) then
+				for _, mover in placed.Movers do
+					if #town.Movers >= most then
+						return
+					end
+					table.insert(town.Movers, mover)
+				end
+			end
+		end
+	end
+end
+
+local function moveBits(town: Town, now: number, dt: number)
+	if #town.Movers == 0 then
+		return
+	end
+	local part = town.Host:FindFirstChild("UpperTorso")
+	local speed = if part and part:IsA("BasePart") then math.min(part.AssemblyLinearVelocity.Magnitude, 120) else 0
+	town.Turned += dt * 2 * math.pi * (StyleConfig.MillTurnsPerSecond + speed * StyleConfig.MillTurnsPerSpeed)
+	for _, mover in town.Movers do
+		local axis = mover.Axis
+		local turn = if mover.Sways then axis * math.rad(math.sin(now * 1.6 + mover.Phase)) else axis * town.Turned
+		local angle = turn.Magnitude
+		if angle > 0.0001 then
+			mover.Weld.C0 = mover.C0 * CFrame.fromAxisAngle(turn / angle, angle % (2 * math.pi))
+		end
+	end
+end
+
+-- Seeing -------------------------------------------------------------------------------------------------------------
+
+local function show(town: Town, id: GridId, seen: boolean)
+	town.Seen[id] = if seen then true else nil
+	local parent = if seen then town.Folder else nil
+	local land = town.Lands[id]
+	if land then
+		Kit.Show(land.Handle, parent)
+		if land.Flood then
+			Kit.Show(land.Flood, parent)
+			land.FloodLook = nil -- put back at its height
+			if seen and GridConfig.Grids[id].Kind ~= "Cave" then
+				Kit.Destroy(land.Flood)
+				land.Flood = nil
+			end
+		end
+	end
+	for _, placed in town.Placed do
+		if placed.Grid == id then
+			if seen then
+				settle(town, placed, true)
+			end
+			placed.Model.Parent = parent
+		end
+	end
+	town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
+	town.Squeeze = 1
+end
+
+-- Which grids are in sight of the camera. Limbs and skull open only when somebody is near.
+local function look(town: Town, camera: Camera, now: number)
+	local frame = camera.CFrame
+	local size = camera.ViewportSize
+	local tall = math.tan(math.rad(camera.FieldOfView) / 2)
+	local half = Vector2.new(tall * size.X / math.max(size.Y, 1), tall)
+	local scale = town.Scale
+	local door = town.Host:GetAttribute("ChestDoor")
+	local open = typeof(door) ~= "number" or door >= LandStyle.DoorShut
+	if open then
+		town.DoorShutAt = nil
+	else
+		town.DoorShutAt = town.DoorShutAt or now
+		open = now - (town.DoorShutAt :: number) < LandStyle.DoorSeconds -- still closing
+	end
+	local limbs = if town.Mine then LandStyle.LimbWithin else LandStyle.LimbWithinOther[quality]
+	local near = false
+	for _, id in ORDER do
+		local grid = GridConfig.Grids[id]
+		local carrier, limb = carrierOf(town.Host, id)
+		local before = town.Seen[id] == true
+		local seen = false
+		if carrier and town.State.Open[id] then
+			local base = carrier.CFrame * scaled(limb, scale)
+			local eye = base:PointToObjectSpace(frame.Position) / scale
+			local distance = (eye - grid.Center).Magnitude * scale
+			if id == "LeftShoulder" then
+				near = distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
+			end
+			local slack = if before then 1.1 else 1
+			seen = Detail.Faces(id, eye, before)
+			if grid.Kind == "Cave" then
+				local reach = if id == "Chest" then LandStyle.CaveWithin else limbs
+				seen = seen and open and distance < reach * slack
+			end
+			if seen then
+				local wide, long = grid.Columns * CELL / 2, grid.Rows * CELL / 2
+				local middle = grid.Center + Vector3.new(0, if grid.Kind == "Cave" then long else 0, 0)
+				local radius = math.sqrt(wide * wide + long * long) + 0.25
+				local inside = Detail.InPicture(frame, half, base * (middle * scale), radius * scale)
+				if inside then
+					town.OutSince[id] = nil
+				elseif before then
+					local since = town.OutSince[id] or now
+					town.OutSince[id] = since
+					seen = now - since < LandStyle.HideSeconds
+				else
+					seen = false
+				end
+			end
+		end
+		if seen ~= before then
+			show(town, id, seen)
+		end
+	end
+	if near ~= town.Near then
+		town.Near = near
+		town.Replan, town.Dirty, town.Remove = true, true, true
+		town.Squeeze = 1
+	end
+end
+
+-- Is everything still welded to the body that is there now?
+local function intact(town: Town): boolean
+	for id, land in town.Lands do
+		local weld = land.Handle.Root.Weld
+		if weld == nil or weld.Parent == nil or weld.Part0 ~= carrierOf(town.Host, id) then
+			return false
+		end
+	end
+	return true
+end
+
+local function rescale(town: Town)
+	town.Scale = Body.Scale(town.Host)
+	for _, land in town.Lands do
+		Kit.SetScale(land.Handle, town.Scale)
+		if land.Flood then
+			Kit.SetScale(land.Flood, town.Scale)
+			land.FloodLook = nil
+		end
+	end
+	for _, placed in town.Placed do
+		settle(town, placed, false)
+	end
+	town.Relight, town.Dirty = true, true
+end
+
+-- Every frame --------------------------------------------------------------------------------------------------------
+
+local checkedAt = 0
+
+-- Start connects it to RenderStepped; checks call it themselves.
+function CityRenderer.Step(dt: number)
+	local camera = workspace.CurrentCamera
+	local now = clock()
+	budget = LandStyle.BuiltPerFrame[quality]
+	local looking = now - lookAt >= LOOK_SECONDS
+	if looking then
+		lookAt = now
+	end
+	local checking = now - checkedAt >= 0.3
+	if checking then
+		checkedAt = now
+	end
+	local night = isNight()
+	for _, town in towns do
+		if town.Host.Parent == nil then
+			continue
+		end
+		if Body.Scale(town.Host) ~= town.Scale then
+			rescale(town)
+		end
+		if checking then
+			if not intact(town) then
+				clear(town) -- a new body, or its joints broke
+			end
+			for _, guesses in town.Guesses do
+				for _, guess in guesses do
+					town.Dirty = town.Dirty or now > guess.Until -- the server did not agree
+				end
+			end
+			-- Windows light up one house at a time
+			for id, placed in town.Placed do
+				if
+					placed.Night ~= night
+					and GridConfig.Grids[placed.Grid].Kind == "Deck"
+					and Kit.Hash(id * 1.3 + math.floor(now)) > 0.7
+				then
+					setNight(placed, night)
+				end
+			end
+			for _, light in town.Lights do
+				town.Relight = town.Relight or light.Parent == nil
+			end
+		end
+		if looking and camera then
+			look(town, camera, now)
+		end
+	end
+	-- The player's own golem first
+	for turn = 1, 2 do
+		for _, town in towns do
+			if town.Mine ~= (turn == 1) or town.Host.Parent == nil then
+				continue
+			end
+			if town.Dirty then
+				town.Dirty = not reconcile(town)
+			end
+			if town.Relight and not town.Dirty then
+				town.Relight = false
+				placeLights(town)
+			end
+			if town.Remove then
+				town.Remove = false
+				gatherMovers(town)
+			end
+			moveBits(town, now, dt)
+		end
+	end
+	Crumble.Step(dt)
+end
+
+-- Public -------------------------------------------------------------------------------------------------------------
+
+function CityRenderer.Start(folder: Instance)
+	assert(root == nil, "CityRenderer has been started already")
+	root = folder
+	RunService.RenderStepped:Connect(CityRenderer.Step)
+end
+
+local function copied(state: KingdomState): KingdomState
+	-- Its own copy of what a patch changes; the values themselves are only read
+	local copy = table.clone(state)
+	copy.Land = table.clone(state.Land)
+	copy.Buildings = table.clone(state.Buildings)
+	return copy
+end
+
+-- Whether a building fills other cells, and so changes the ground around it
+local function moved(old: Building?, new: Building?): boolean
+	return old == nil
+		or new == nil
+		or old.Kind ~= new.Kind
+		or old.Plot ~= new.Plot
+		or old.Turn ~= new.Turn
+		or old.Grid ~= new.Grid
+end
+
+function CityRenderer.SetState(host: Model, state: KingdomState)
+	local town = towns[state.TownId]
+	if town and town.Host ~= host then
+		CityRenderer.Remove(state.TownId)
+		town = nil :: any
+	end
+	if town == nil then
+		local folder = Instance.new("Folder")
+		folder.Name = `City_{state.TownId}`
+		folder.Parent = root
+		local player = Players.LocalPlayer
+		local fresh: Town = {
+			Id = state.TownId,
+			Host = host,
+			Mine = player ~= nil and player.UserId == state.TownId,
+			State = copied(state),
+			Folder = folder,
+			Scale = Body.Scale(host),
+			Lands = {},
+			Placed = {},
+			Spots = {},
+			Taken = {},
+			Costs = {},
+			Guesses = {},
+			Seen = {},
+			OutSince = {},
+			Near = false,
+			Replan = true,
+			Squeeze = 1,
+			Parts = 0,
+			Dirty = true,
+			Restock = true,
+			Lights = {},
+			Relight = true,
+			Movers = {},
+			Remove = false,
+			MovedAt = 0,
+			Turned = 0,
+		}
+		towns[state.TownId] = fresh
+		return
+	end
+	local count = #town.State.Buildings
+	town.State = copied(state)
+	table.clear(town.Spots)
+	town.Dirty, town.Restock = true, true
+	if #state.Buildings ~= count then
+		town.Replan = true
+		town.Squeeze = 1
+	end
+	local plan = town.Plan
+	for _, building in state.Buildings do
+		if plan and town.Seen[building.Grid] and plan.Buildings[building.Id] == nil then
+			town.Replan = true
+		end
+	end
+end
+
+-- What changed, as Shared/KingdomPatch sends it. Do not call it with a state that is not there yet.
+function CityRenderer.Patch(host: Model, patch: { [string]: any })
+	local town = townOf(host)
+	if town == nil then
+		return
+	end
+	local state = town.State :: any
+	for key, value in patch do
+		if key ~= "Buildings" and key ~= "Land" and key ~= "Removed" and key ~= "Cleared" then
+			state[key] = value
+		end
+	end
+	for _, key in patch.Cleared or {} do
+		state[key] = nil
+	end
+	for id, land in patch.Land or {} do
+		state.Land[id] = land
+	end
+	if patch.Removed or patch.Buildings then
+		town.Restock = true
+		local places: { [number]: number } = {}
+		local list = town.State.Buildings
+		local gone: { [number]: boolean } = {}
+		for _, id in patch.Removed or {} do
+			gone[id] = true
+		end
+		for index = #list, 1, -1 do
+			if gone[list[index].Id] then
+				town.Spots[list[index].Grid] = nil
+				table.remove(list, index)
+				town.Replan, town.Squeeze = true, 1
+			end
+		end
+		for index, building in list do
+			places[building.Id] = index
+		end
+		for _, building in (patch.Buildings or {}) :: { Building } do
+			local index = places[building.Id]
+			local old = if index then list[index] else nil
+			if moved(old, building) then
+				town.Spots[building.Grid] = nil
+				if old then
+					town.Spots[old.Grid] = nil
+				end
+				town.Replan, town.Squeeze = true, 1
+			elseif old and old.Level ~= building.Level then
+				town.Replan = true
+			end
+			if index then
+				list[index] = building
+			else
+				table.insert(list, building)
+			end
+		end
+	end
+	town.Dirty = true
+end
+
+-- Shows a stroke of the player's right away; rock crumbles. If the server does not agree it is taken back.
+function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: string)
+	local town = townOf(host)
+	local letter = GUESSED[tool]
+	if town == nil or letter == nil then
+		return
+	end
+	local guesses = town.Guesses[id] or {}
+	town.Guesses[id] = guesses
+	for _, cell in cells do
+		guesses[cell] = { Tool = letter, Until = clock() + StyleConfig.Cave.GuessSeconds }
+	end
+	town.Dirty = true
+	CityRenderer.Crumble(host, id, cells, tool == "Fill")
+end
+
+-- Chips and dust out of the cells of a cave, wherever they can be seen. For strokes of other players.
+function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: boolean?)
+	local town = townOf(host)
+	if town == nil or not town.Seen[id] or GridConfig.Grids[id].Kind ~= "Cave" then
+		return
+	end
+	local carrier, limb = carrierOf(host, id)
+	local land = town.Lands[id]
+	local chips = if land then StyleConfig.Cave.Crumble.Chips[math.clamp(land.Level, 1, 4)] else 0
+	if carrier == nil or chips == 0 then
+		return
+	end
+	local kind = GolemConfig.Kinds[town.State.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default]
+	local turn = if GridConfig.Grids[id].Faces == "Back" then math.pi else 0
+	for index, cell in cells do
+		if index > StyleConfig.Cave.Crumble.Cells then
+			break
+		end
+		local place = carrier.CFrame
+			* scaled(limb * CFrame.new(CaveLand.Spot(id, cell)) * CFrame.Angles(0, turn, 0), town.Scale)
+		Crumble.Cell(place, CELL * town.Scale, kind.Stone, chips, fill == true)
+	end
+end
+
+function CityRenderer.Remove(townId: number)
+	local town = towns[townId]
+	if town then
+		clear(town)
+		town.Folder:Destroy()
+		towns[townId] = nil
+	end
+end
+
+-- A building's model while it stands in the world; its pivot is the middle of its ground.
+function CityRenderer.BuildingModel(townId: number, id: number): Model?
+	local town = towns[townId]
+	local placed = if town then town.Placed[id] else nil
+	return if placed and town.Seen[placed.Grid] then placed.Model else nil
+end
+
+-- Where a cell's floor is in the world now, looking out of the cave or to the golem's front.
+function CityRenderer.CellCFrame(host: Model, id: GridId, cell: number): CFrame?
+	local carrier, limb = carrierOf(host, id)
+	if carrier == nil or not Grid.IsCell(id, cell) then
+		return nil
+	end
+	return carrier.CFrame * scaled(placeOf(id, cell, 0, limb), Body.Scale(host))
+end
+
+-- Can the player see a grid of this golem right now? People need not walk where nobody looks.
+function CityRenderer.IsSeen(host: Model, id: GridId): boolean
+	local town = townOf(host)
+	return town ~= nil and town.Seen[id] == true
+end
+
+-- For GolemController: how far the stones in front of a limb's or the skull's cave should be open, 0 or 100. They may only
+-- open where the cave behind them is drawn. The stones are those of CaveLand.Doors, moved by Golem.SetDoors.
+function CityRenderer.DoorGoal(host: Model, id: GridId): number
+	local town = townOf(host)
+	if town == nil or town.Lands[id] == nil or not town.Seen[id] or town.DoorShutAt ~= nil then
+		return 0
+	end
+	return 100
+end
+
+-- Parts in the world for a golem: what was counted, and what is allowed.
+function CityRenderer.Count(townId: number): (number, number)
+	local town = towns[townId]
+	return if town then countParts(town) else 0, if town then limitOf(town) else 0
+end
+
+function CityRenderer.SetFocus(id: GridId?)
+	if id == focus then
+		return
+	end
+	focus = id
+	for _, town in towns do
+		if town.Mine then
+			town.Replan, town.Dirty, town.Remove = true, true, true
+			town.Squeeze = 1
+		end
+	end
+end
+
+function CityRenderer.SetQuality(name: QualityName)
+	if name == quality then
+		return
+	end
+	quality = name
+	for _, town in towns do
+		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
+		town.Squeeze = 1
+	end
+end
+
+-- Picking ------------------------------------------------------------------------------------------------------------
+
+-- How far along a ray a box round the origin of `frame` is entered; nil when it is missed
+local function hitBox(from: Vector3, along: Vector3, low: Vector3, high: Vector3): number?
+	local enter, leave = 0, math.huge
+	for axis = 1, 3 do
+		local start = if axis == 1 then from.X elseif axis == 2 then from.Y else from.Z
+		local pace = if axis == 1 then along.X elseif axis == 2 then along.Y else along.Z
+		local a = if axis == 1 then low.X elseif axis == 2 then low.Y else low.Z
+		local b = if axis == 1 then high.X elseif axis == 2 then high.Y else high.Z
+		if math.abs(pace) < 1e-6 then
+			if start < a or start > b then
+				return nil
+			end
+		else
+			local t1, t2 = (a - start) / pace, (b - start) / pace
+			enter = math.max(enter, math.min(t1, t2))
+			leave = math.min(leave, math.max(t1, t2))
+		end
+	end
+	return if enter <= leave then enter else nil
+end
+
+-- What a ray from the camera meets on a golem: the grid, the cell, and the building there if there is one. Rock is met at
+-- its face, a hollow in the middle of its room.
+function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
+	local town = townOf(host)
+	if town == nil then
+		return nil, nil, nil
+	end
+	local bestGrid: GridId?, bestCell: number?, bestBuilding: number? = nil, nil, nil
+	local best = math.huge
+	local along = ray.Direction.Unit
+	for _, id in ORDER do
+		local carrier, limb = carrierOf(host, id)
+		if not town.Seen[id] or carrier == nil then
+			continue
+		end
+		local grid = GridConfig.Grids[id]
+		local base = carrier.CFrame * scaled(limb, town.Scale)
+		local from = base:PointToObjectSpace(ray.Origin) / town.Scale
+		local dir = base:VectorToObjectSpace(along)
+		if grid.Kind == "Cave" then
+			local out = if grid.Faces == "Back" then 1 else -1
+			if dir.Z * out > -0.05 then
+				continue -- from behind
+			end
+			local cells = cellsOf(town, id)
+			-- The face of the rock first, then the middle of the room
+			for _, plane in { CaveLand.Spot(id, 1).Z, grid.Center.Z } do
+				local t = (plane - from.Z) / dir.Z
+				local place = from + dir * t
+				local cell = if t > 0 then Grid.CellAt(id, Vector3.new(place.X, place.Y, grid.Center.Z)) else nil
+				if cell == nil or t >= best then
+					continue
+				end
+				if string.byte(cells, cell) ~= 49 or plane == grid.Center.Z then
+					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
+					break
+				end
+			end
+		elseif dir.Y < -0.02 then
+			local shelf = grid.Shelf
+			for step = 0, if shelf then math.ceil(grid.Rows / shelf.Rows) - 1 else 0 do
+				local height = grid.Center.Y - (if shelf then shelf.Drop * step else 0)
+				local t = (height - from.Y) / dir.Y
+				if t <= 0 or t >= best then
+					continue
+				end
+				local place = from + dir * t
+				local cell = Grid.CellAt(id, Vector3.new(place.X, height, place.Z))
+				if cell and string.sub(Grid.Start(id), cell, cell) ~= "x" then
+					local _, row = Grid.At(id, cell)
+					if Grid.Shelf(id, row) == step then
+						best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
+					end
+				end
+			end
+		end
+		for _, building in town.State.Buildings do
+			local entry = CityConfig[building.Kind]
+			if building.Grid ~= id or entry == nil then
+				continue
+			end
+			local stand = placeOf(id, building.Plot, building.Turn, CFrame.identity)
+			local deep = if grid.Kind == "Cave" then math.min(entry.Fit.D, CityStyle.CaveDepth) else entry.Fit.D
+			local w, d, h = entry.Fit.W * CELL / 2 * 0.94, deep * CELL / 2 * 0.94, entry.Fit.H * CELL * 0.85
+			local bottom = if entry.Hangs then CELL - h else 0
+			local low, high = Vector3.new(-w, bottom, -d), Vector3.new(w, bottom + h, d)
+			local t = hitBox(stand:PointToObjectSpace(from), stand:VectorToObjectSpace(dir), low, high)
+			-- A little nearer than the ground it stands on
+			if t and t < best + CELL * 0.5 then
+				best, bestGrid, bestCell, bestBuilding = math.min(t, best), id, building.Plot, building.Id
+			end
+		end
+	end
+	return bestGrid, bestCell, bestBuilding
+end
+
+-- Ghosts -------------------------------------------------------------------------------------------------------------
+
+type GhostShown = {
+	Model: Model,
+	Root: BasePart,
+	Weld: Weld,
+	Offset: CFrame,
+	Key: string,
+	Ok: boolean?,
+	Tint: { BasePart },
+}
+local ghost: GhostShown? = nil
+
+function CityRenderer.ClearGhost()
+	local shown = ghost
+	if shown then
+		shown.Model:Destroy()
+		ghost = nil
+	end
+end
+
+-- A building that is being placed: see-through, green where it may stand and red where not. Call it as often as you like;
+-- only its place changes. It rides on the golem like everything else.
+function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number, turn: number, ok: boolean)
+	local entry = CityConfig[kind]
+	local carrier, limb = carrierOf(host, id)
+	if entry == nil or carrier == nil or not Grid.IsCell(id, plot) then
+		CityRenderer.ClearGhost()
+		return
+	end
+	local scale = Body.Scale(host)
+	local place: "Cave" | "Deck" = GridConfig.Grids[id].Kind
+	-- Another part of the body gets a new one: moving it over would drag the body along
+	local key = `{kind}|{place}|{scale}|{carrier.Name}`
+	local shown = ghost
+	if shown == nil or shown.Key ~= key or shown.Weld.Part0 ~= carrier then
+		CityRenderer.ClearGhost()
+		local model = Models.Build(kind, 1, "Simple", 1, CELL * scale, place)
+		model.Name = "Ghost"
+		local base = model.PrimaryPart :: BasePart
+		-- The ground it takes
+		local plate = Instance.new("Part")
+		local deep = if place == "Cave" then math.min(entry.Fit.D, CityStyle.CaveDepth) else entry.Fit.D
+		plate.Size = Vector3.new(entry.Fit.W, 0.12, deep) * CELL * scale
+		plate.CanCollide, plate.CanQuery, plate.CanTouch = false, false, false
+		plate.Massless = true
+		plate.RootPriority = -127
+		plate.Name = "Ground"
+		local joint = Instance.new("Weld")
+		joint.Part0, joint.Part1 = base, plate
+		joint.C0 = base.PivotOffset * CFrame.new(0, (if entry.Hangs then CELL else 0.012) * scale, 0)
+		joint.Parent = plate
+		plate.Parent = model
+		local tint: { BasePart } = {}
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.CastShadow = false
+				part.Transparency = if part == plate then 0.35 else 0.4
+				table.insert(tint, part)
+			end
+		end
+		local at = scaled(placeOf(id, plot, turn, limb), scale)
+		model:PivotTo(carrier.CFrame * at)
+		local weld = Instance.new("Weld")
+		weld.Part0, weld.Part1 = carrier, base
+		weld.C0 = at * base.PivotOffset:Inverse()
+		weld.Parent = base
+		model.Parent = root
+		local fresh: GhostShown =
+			{ Model = model, Root = base, Weld = weld, Offset = base.PivotOffset:Inverse(), Key = key, Tint = tint }
+		ghost, shown = fresh, fresh
+	end
+	local now = shown :: GhostShown
+	if now.Ok ~= ok then
+		now.Ok = ok
+		local color = if ok then LandStyle.Colors.Good else LandStyle.Colors.Bad
+		for _, part in now.Tint do
+			part.Color = color
+			part.Material = if part.Name == "Ground" then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		end
+	end
+	now.Weld.C0 = scaled(placeOf(id, plot, turn, limb), scale) * now.Offset
+end
+
+return table.freeze(CityRenderer)

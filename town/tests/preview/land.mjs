@@ -1,0 +1,60 @@
+// Pictures of a kingdom without Roblox Studio, drawn by page.html from the scenes of land.luau.
+//   lune run tests/preview/land.luau /tmp/land
+//   THREE_DIR=/somewhere/node_modules/three NODE_PATH=$(npm root -g) node tests/preview/land.mjs /tmp/land [--big] [name...]
+import { createRequire } from "node:module";
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const { chromium } = createRequire(import.meta.url)("playwright");
+const here = dirname(fileURLToPath(import.meta.url));
+const args = process.argv.slice(2);
+const big = args.includes("--big") ? 2 : 1;
+const [out = "/tmp/land", ...only] = args.filter((arg) => arg !== "--big");
+const three = process.env.THREE_DIR;
+if (!three) throw new Error("Set THREE_DIR to an installed three package");
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json" };
+const server = createServer(async (request, response) => {
+	const path = normalize(new URL(request.url, "http://x").pathname);
+	const file = path.startsWith("/three/") ? join(three, path.slice(6)) : path.startsWith("/out/") ? join(out, path.slice(4)) : join(here, path);
+	try {
+		response.setHeader("content-type", types[extname(file)] ?? "text/plain").end(await readFile(file));
+	} catch {
+		response.writeHead(404).end();
+	}
+});
+await new Promise((done) => server.listen(0, "127.0.0.1", done));
+
+// The golem faces -Z; soles at Y -15.3, 4 studs to the unit
+const front = { inside: true, eye: [-13, 7, -33], look: [0, -4, 0], fov: 42 };
+const back = { eye: [12, 9, 34], look: [0, -3, 1], fov: 42 };
+const top = { eye: [-7, 24, -15], look: [0, 1, 0], fov: 38 };
+const chest = { inside: true, eye: [-1.4, -1.2, -18], look: [0, -4, 0], fov: 28 };
+const crown = { eye: [-5, 13, -13], look: [0, 4.5, 0], fov: 34 };
+const left = { eye: [-13, 9, -11], look: [-5.4, 0.8, 0], fov: 34 };
+const right = { eye: [13, 9, -11], look: [5.4, 0.8, 0], fov: 34 };
+const terraces = { eye: [5, 6, 20], look: [0, -3.5, 4], fov: 36 };
+const arm = { inside: true, eye: [-8.5, -4.5, -11], look: [-6.8, -6, 0], fov: 26 };
+const leg = { inside: true, eye: [-3, -10, -12], look: [0, -11, 0], fov: 34 };
+const skull = { inside: true, eye: [2, 4, 15], look: [0, 1.6, 0], fov: 26 };
+const views = { front, back, top, chest, crown, left, right, terraces, arm, leg, skull };
+const shots = {};
+for (const scene of ["full", "night", "medium", "low", "clay", "slate", "shut", "empty"])
+	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];
+
+const scenes = JSON.parse(await readFile(join(out, "scenes.json")));
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1500, height: 1000 }, deviceScaleFactor: big });
+page.on("pageerror", (error) => console.error(error.message));
+await page.goto(`http://127.0.0.1:${server.address().port}/page.html`);
+await page.waitForFunction("window.ready", null, { timeout: 60000 });
+for (const [name, [scene, view]] of Object.entries(shots)) {
+	if ((only.length && !only.includes(name)) || !scenes[scene]) continue;
+	const size = { width: view.width ?? 1000, height: view.height ?? 900 };
+	await page.evaluate(([s, v]) => window.show(s, v), [scene, { ...view, ...size }]);
+	await page.locator("canvas").screenshot({ path: join(out, `${name}.png`) });
+}
+await browser.close();
+server.close();
