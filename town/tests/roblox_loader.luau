@@ -27,19 +27,26 @@ list("src")
 list("../src/shared/Util")
 files["../src/shared/Remotes.luau"] = true
 
-local function node(path: string): any
-	return setmetatable({ __path = path }, {
-		__index = function(_, key: string)
+-- A folder with an init.luau is a module with children, as in Rojo.
+local function node(file: string): any
+	local path = file:gsub("/init%.luau$", "")
+	return setmetatable({ __path = file }, {
+		__index = function(self, key: string)
 			if key == "Parent" then
 				return node((path:match("^(.*)/[^/]+$")))
+			elseif key == "FindFirstChild" then
+				return function(_, name: string)
+					local child = `{path}/{name}`
+					return if files[`{child}.luau`] or folders[child] then self[name] else nil
+				end
 			end
 			local folder = `{path}/{key}`
 			folder = MOUNTS[folder] or folder
-			local file = MOUNTS[folder .. ".luau"] or folder .. ".luau"
-			if files[file] then
-				return node(file)
+			local module = MOUNTS[folder .. ".luau"] or folder .. ".luau"
+			if files[module] then
+				return node(module)
 			elseif folders[folder] then
-				return node(folder)
+				return node(if files[`{folder}/init.luau`] then `{folder}/init.luau` else folder)
 			end
 			error(`no module {key} in {path}`)
 		end,
