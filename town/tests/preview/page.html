@@ -34,7 +34,7 @@ const shapes = {
 	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
 };
 
-window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900 }) => {
+window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6 }) => {
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(night ? 0x101833 : 0xa8dcf4);
 	scene.add(new THREE.HemisphereLight(night ? 0x4c5fa8 : 0xe8f4ff, night ? 0x20203a : 0xb0a890, night ? 0.9 : 1.7));
@@ -74,7 +74,7 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 		mesh.castShadow = part.shadow;
 		mesh.receiveShadow = !neon;
 		scene.add(mesh);
-		if (neon && part.shape !== "Block" && night && lights < 6 && part.color[0] > 0.9) {
+		if (neon && part.shape !== "Block" && night && lights < lamps && part.color[0] > 0.9) {
 			const lamp = new THREE.PointLight(0xffb860, 9, 7);
 			lamp.position.set(x, y + 0.3, z);
 			scene.add(lamp);
