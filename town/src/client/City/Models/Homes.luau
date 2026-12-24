@@ -321,7 +321,7 @@ local function vaulted(ctx: Ctx, side: number, roof: string, roofDark: string)
 	end
 	ctx:Block("Terrace", v(2.9, 0.2, 2.8), at(0, 0.1, 0), "StoneLight")
 	ctx:Block("Wall", v(1.7, 1.75, 2.1), at(0, 1.05, 0.2), wall)
-	Disc(ctx, "Roof", 1.9, 2.3, at(0, 1.92, 0.2), roof)
+	Disc(ctx, "Roof", 1.9, 2.16, at(0, 1.92, 0.25), roof)
 	Disc(ctx, "Pediment", 1.55, 0.2, at(0, 1.92, -0.95), wall)
 	Disc(ctx, "Rosette", 0.86, 0.16, at(0, 2.12, -1.02), "Gold")
 	Disc(ctx, "Window", 0.66, 0.2, at(0, 2.12, -1.04), "Window"):SetAttribute("Window", true)
@@ -395,7 +395,7 @@ end
 -- The same for the houses of courtiers: a dome under the ceiling and a rose window
 local function farPalace(ctx: Ctx, wall: string, roof: string, roofDark: string)
 	ctx:Block("Wall", v(2.7, 2.1, 1.7), at(0, 1.05, 0.5), wall)
-	ctx:Ball("Roof", v(2.5, 1.7, 1.8), at(0, 2.12, 0.4), roof)
+	ctx:Ball("Roof", v(2.5, 1.7, 1.6), at(0, 2.12, 0.55), roof)
 	if ctx.Rank == 1 then
 		return
 	end
@@ -469,7 +469,7 @@ local function nook(ctx: Ctx, side: number)
 	RoundWindow(ctx, 0.46, at(side * 0.52, 0.95, -0.38), "WoodLight")
 	ctx:Block("String", v(0.05, 0.4, 0.05), at(side * 1.3, 2.05, -0.75), "BeamDark")
 	ctx:Ball("Lantern", v(0.3, 0.36, 0.3), at(side * 1.3, 1.75, -0.75), "Glow")
-	Moss(ctx, 0.9, 0.34, at(side * -0.7, 2.62, -0.45))
+	Moss(ctx, 0.9, 0.34, at(side * -0.7, 2.54, -0.45))
 	ctx:Ball("Sack", v(0.5, 0.5, 0.46), at(side * 0.75, 0.24, -0.75), "Sand")
 end
 
@@ -598,8 +598,8 @@ local function grotto(ctx: Ctx, side: number, roof: string, roofDark: string)
 		return
 	end
 	ctx:Block("Wall", v(1.9, 2, 1.8), at(0, 1, 0.5), wall)
-	ctx:Ball("Roof", v(2, 1.7, 1.7), at(0, 2.08, 0.25), roof)
-	ctx:Cylinder("Cornice", v(2.06, 0.18, 1.76), at(0, 2.02, 0.25), "Marble")
+	ctx:Ball("Roof", v(2, 1.7, 1.6), at(0, 2.08, 0.5), roof)
+	ctx:Cylinder("Cornice", v(2.06, 0.18, 1.8), at(0, 2.02, 0.45), "Marble")
 	for _, x in { -1, 1 } do
 		ctx:Cylinder("Tower", v(0.86, 1.95, 0.86), at(x * 1.04, 0.97, -0.05), "Marble")
 		Strokes.Acorn(ctx, 0.9, 0.62, at(x * 1.04, 1.95, -0.05), roofDark, "Gold")

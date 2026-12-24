@@ -197,7 +197,7 @@ function Workshops.Brickworks(ctx)
 		ctx:Block("Shed", v(2.4, 1.5, 1.9), at(side * 1.1, 0.75, 0.4), "RoofOrange")
 		return
 	end
-	ctx:Cylinder("Kiln", v(1.25, 0.75, 1.25), at(x, 1.75, 0.35), "Brick")
+	ctx:Cylinder("Kiln", v(1.25, 1.1, 1.25), at(x, 1.6, 0.35), "Brick")
 	ctx:Block("Roof", v(2.6, 0.24, 2.3), at(side * 1.1, 1.9, 0.25, -16), "RoofOrange")
 	if ctx.Rank == 2 then
 		ctx:Block("Bricks", v(1.9, 1.1, 1), at(side * 1.15, 0.55, 0.3), "BrickDark")
