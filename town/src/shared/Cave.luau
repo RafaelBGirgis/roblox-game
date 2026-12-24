@@ -181,7 +181,10 @@ end
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
 function Cave.Secret(townId: number, district: DistrictId, cell: number): Secret?
 	local seed = (math.abs(townId) % 1000003) * 31 + cell * 7919 + DistrictConfig[district].Order * 104729
-	local dice = Random.new(seed):NextNumber()
+	for _ = 1, 3 do
+		seed = (seed % 2147483647 + 1) * 48271 % 2147483647
+	end
+	local dice = seed / 2147483647
 	return if dice < 0.07
 		then "Ore"
 		elseif dice < 0.11 then "Spring"
