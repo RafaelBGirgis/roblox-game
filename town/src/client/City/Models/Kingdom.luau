@@ -75,29 +75,22 @@ function Kingdom.Keep(ctx)
 	local plan = PLANS[level]
 	local cave = ctx.Cave
 	local core = plan.Core
-	local deep = if cave then 1.7 else core.Deep
-	local z = if cave then 0.55 else core.Z
+	local deep = if cave then 1.55 else core.Deep
+	local z = if cave then 0.33 else core.Z
 	local high = core.High
 	local front = z - deep / 2
 	local roof, dark = plan.Roof, plan.Roof .. "Dark"
 
 	if ctx.Rank == 1 then
-		if level == 1 then
-			ctx:Block("Core", v(2.8, high + 0.8, deep), at(0, high / 2 + 0.4, z), "Stone")
-			ctx:Peak(3.2, deep - 0.04, at(0, high + 0.5, z), roof)
+		if plan.Drum then
+			ctx:Block("Walls", v(6.2, 2.8, if cave then 2.4 else 5.2), at(0, 1.4, 0.1), "Stone")
+			ctx:Ball("Roof", if cave then v(2.7, 6, 2.2) else v(2.7, 6, 2.7), at(0, 3.9, z), roof)
 		else
-			local wide = if level == 2 then 4.6 else 6.2
-			ctx:Block(
-				"Walls",
-				v(wide, 1.4 + level * 0.4, if cave then 2.4 else wide - 1),
-				at(0, 0.7 + level * 0.2, 0.1),
-				"Stone"
-			)
-			if plan.Drum then
-				ctx:Ball("Roof", v(2.7, 6, 2.7), at(0, 3.9, z), roof)
-			else
-				ctx:Block("Core", v(2.8, high + 1.2, deep), at(0, high / 2 + 0.6, z), roof)
-			end
+			local wide = 2 + level
+			local thick = if cave then 2.1 else 1.8 + level * 0.8
+			local middle = if cave then 0.2 else 0.3
+			ctx:Block("Walls", v(wide, high + 0.4, thick), at(0, high / 2 + 0.2, middle), "Stone")
+			ctx:Peak(wide * 0.98, thick - 0.04, at(0, high + 0.3, middle), roof)
 		end
 		return
 	end
@@ -105,7 +98,7 @@ function Kingdom.Keep(ctx)
 	if ctx.Rank == 2 then
 		ctx:Block("Core", v(core.Wide, high + 0.6, deep), at(0, high / 2 + 0.3, z), "Stone")
 		if plan.Drum then
-			ctx:Ball("Roof", v(2.7, 4, 2.7) * (if cave then v(1, 1, 0.85) else Vector3.one), at(0, 4.9, z), roof)
+			ctx:Ball("Roof", if cave then v(2.7, 4, 2.2) else v(2.7, 4, 2.7), at(0, 4.9, z), roof)
 		else
 			ctx:Peak(3, deep - 0.04, at(0, high + 0.5, z), roof)
 		end
@@ -113,7 +106,7 @@ function Kingdom.Keep(ctx)
 			local wall = if cave then -0.5 else -1.9
 			ctx:Block("Gate", v(5.8, 1.9, 0.9), at(0, 0.95, wall), "StoneLight")
 			for _, side in { -1, 1 } do
-				ctx:Ball("Roof", v(1.6, 3.4, 1.6), at(side * 2.35, 2.5, if cave then -0.5 else wall + 0.3), roof)
+				ctx:Ball("Roof", v(1.6, 3.4, 1.6), at(side * 2.35, 2.5, if cave then -0.5 else wall + 0.2), roof)
 			end
 		elseif level == 2 then
 			ctx:Cylinder("Tower", v(1.4, 3.6, 1.4), at(1.85, 1.8, if cave then -0.4 else -0.5), "StoneLight")
@@ -140,7 +133,9 @@ function Kingdom.Keep(ctx)
 	end
 	ctx:Block("Core", v(core.Wide, high, deep), at(0, 0.3 + high / 2, z), "Stone")
 	local top = 0.3 + high
-	Trim.Door(ctx, 0.9, 1.4, at(0, 0.3, front - 0.05), "BeamDark")
+	if level < 4 then
+		Trim.Door(ctx, 0.9, 1.4, at(0, 0.3, front - 0.05), "BeamDark")
+	end
 
 	if plan.Drum then
 		-- Battlements, and a crowned round tower on top of the old one
@@ -150,16 +145,13 @@ function Kingdom.Keep(ctx)
 		end
 		local wide = if cave then 1.7 else 2
 		ctx:Cylinder("Drum", v(wide, 1.2, wide), at(0, top + 0.6, z), "Marble")
-		ctx:Cylinder("Ring", v(wide + 0.1, 0.14, wide + 0.1), at(0, top + 1.1, z), "Gold")
+		Trim.Moss(ctx, 1.1, 1.5, 0.3, at(-1.1, 1.5, front - 0.02, 0, 0, 24))
 		ctx:In(at(0, top + 1.2, z), function()
 			ctx:Ball("Brim", v(wide * 1.36, 0.5, wide * 1.36), at(0, 0, 0), dark)
 			ctx:Ball("Roof", v(wide * 1.12, 3.3, wide * 1.12), at(0, 0, 0), roof)
 			ctx:Ball("Star", v(0.42, 0.42, 0.42), at(0, 1.75, 0), "Glow")
 		end)
 		Trim.Porthole(ctx, 1, at(0, 2.75, front - 0.04), "Gold")
-		for _, x in { -0.42, 0.42 } do
-			ctx:Window(v(0.26, 0.5, 0.1), at(x, top + 0.62, z - wide / 2 + 0.06))
-		end
 	else
 		-- A timbered storey hangs over the stone, under a steep roof
 		ctx:Block("Storey", v(core.Wide + 0.36, 0.95, deep + 0.3), at(0, top + 0.4, z), "Plaster")
@@ -202,8 +194,8 @@ function Kingdom.Keep(ctx)
 		ctx:In(at(tower.X, 0.3, towerZ), function()
 			ctx:Cylinder("Tower", v(wide, tower.High, wide), at(0, tower.High / 2, 0), "StoneLight")
 			if tower.Z > 1 and level == 4 then
-				-- The rear pair, seen from further away: no brim
-				ctx:Ball("Roof", v(wide * 1.24, wide * 1.8, wide * 1.24), at(0, tower.High, 0), roof)
+				ctx:Ball("Brim", v(wide * 1.4, wide * 0.36, wide * 1.4), at(0, tower.High, 0), dark)
+				ctx:Ball("Roof", v(wide * 1.12, wide * 1.8, wide * 1.12), at(0, tower.High, 0), roof)
 			else
 				Trim.Cap(ctx, wide, at(0, tower.High, 0), roof)
 			end
@@ -286,7 +278,7 @@ end
 -- Pipes that catch a shower and sing, under a cloud of their own
 function Kingdom.RainOrgan(ctx)
 	if ctx.Rank == 1 then
-		ctx:Block("Organ", v(3.6, 3.8, 1.8), at(0, 1.9, 0.4), "Copper")
+		ctx:Block("Organ", v(3.2, 3.8, 1.6), at(0, 1.9, 0.4), "RoofBlue")
 		ctx:Ball("Cloud", v(3.6, 1.5, 2.2), at(0, 5, 0.2), "White")
 		return
 	end
@@ -363,7 +355,7 @@ function Kingdom.CoralPalace(ctx)
 	else
 		ctx:Block("Water", v(4.4, 0.1, 1.2), at(0, 0.22, -0.7), "Water")
 	end
-	for i, tower in towers do
+	for _, tower in towers do
 		local x: number, tz: number, thick: number, high: number = tower[1], tower[2], tower[3], tower[4]
 		ctx:In(at(x, high, tz), function()
 			ctx:Cylinder("Tower", v(thick, high, thick), at(0, -high / 2, 0), "Marble")
@@ -460,7 +452,7 @@ function Kingdom.KiteTower(ctx)
 	if ctx.Rank == 2 then
 		ctx:Block("Legs", v(1.6, 2.4, 1.6), at(0, 1.2, 0.2), "Beam")
 		ctx:Block("Cabin", v(2, 1.1, 1.9), at(0, 2.9, 0.2), "Plaster")
-		ctx:Peak(2.5, 1.88, at(0, 3.4, 0.2), "RoofGreen")
+		ctx:Peak(2.1, 1.88, at(0, 3.45, 0.2), "RoofGreen")
 		ctx:Block("Kite", v(1, 1, 0.08), at(1.6, 5, -0.4, 0, 20, 45), "Red")
 		ctx:Block("Kite", v(0.8, 0.8, 0.08), at(-1.7, 4.4, -0.6, 0, -20, 45), "Yellow")
 		return
@@ -507,10 +499,10 @@ end
 -- A blossom tree that caught the moon, and somebody asleep below
 function Kingdom.DreamGarden(ctx)
 	local cave = ctx.Cave
-	local flat = if cave then 0.6 else 1
+	local thin = if cave then 0.6 else 1
 	if ctx.Rank == 1 then
 		ctx:Cylinder("Trunk", v(0.8, 3, 0.8), at(0.3, 1.5, 0.3), "Bark")
-		ctx:Ball("Crown", v(4.4, 3, 4 * flat), at(0, 3.9, 0.1), "RoofPlum")
+		ctx:Ball("Crown", v(4.4, 3, 4 * thin), at(0, 3.9, 0.1), "RoofPlum")
 		return
 	end
 	if cave then
@@ -518,30 +510,30 @@ function Kingdom.DreamGarden(ctx)
 	else
 		ctx:Cylinder("Green", v(4.9, 0.24, 4.9), at(0, 0.12, 0), "Moss")
 	end
-	ctx:Cylinder("Trunk", v(0.8, 3.2, 0.8), at(0.8, 1.7, 0.6 * flat, 0, 0, 8), "Bark")
-	ctx:Ball("Crown", v(3.4, 1.9, 3 * flat), at(0.5, 3.8, 0.4 * flat), "RoofPlum")
-	ctx:Ball("Crown", v(2.2, 1.4, 2.2 * flat), at(-1.1, 3.4, 0.1), "Pink")
+	ctx:Cylinder("Trunk", v(0.8, 3.2, 0.8), at(0.8, 1.7, 0.6 * thin, 0, 0, 8), "Bark")
+	ctx:Ball("Crown", v(3.4, 1.9, 3 * thin), at(0.5, 3.8, 0.4 * thin), "RoofPlum")
+	ctx:Ball("Crown", v(2.2, 1.4, 2.2 * thin), at(-1.1, 3.4, 0.1), "Pink")
 	if ctx.Rank == 2 then
 		ctx:Ball("Moon", Vector3.one * 1, at(-0.7, 5.2, -0.2), "Glow")
 		return
 	end
-	ctx:Ball("Crown", v(2.4, 1.6, 2.2 * flat), at(0.9, 4.7, 0.3 * flat), "Purple")
-	ctx:Ball("Crown", v(1.5, 1.1, 1.4 * flat), at(1.6, 3.5, -0.9 * flat), "Pink")
-	ctx:Cylinder("Branch", v(0.36, 1.9, 0.36), at(-0.2, 2.8, 0.45 * flat, 0, 0, 52), "Bark")
-	ctx:Ball("Roots", v(1.7, 0.6, 1.5 * flat), at(1, 0.24, 0.6 * flat), "Bark")
+	ctx:Ball("Crown", v(2.4, 1.6, 2.2 * thin), at(0.9, 4.7, 0.3 * thin), "Purple")
+	ctx:Ball("Crown", v(1.5, 1.1, 1.4 * thin), at(1.6, 3.5, -0.9 * thin), "Pink")
+	ctx:Cylinder("Branch", v(0.36, 1.9, 0.36), at(-0.2, 2.8, 0.45 * thin, 0, 0, 52), "Bark")
+	ctx:Ball("Roots", v(1.7, 0.6, 1.5 * thin), at(1, 0.24, 0.6 * thin), "Bark")
 	-- Blossom hangs down in strings
 	for i, x in { -1.7, -0.9, 0.2, 1.9 } do
 		ctx:Ball(
 			"Blossom",
 			v(0.26, 1.1, 0.26),
-			at(x, 2.75 - i % 2 * 0.2, (if i % 2 == 0 then -0.8 else -0.2) * flat),
+			at(x, 2.75 - i % 2 * 0.2, (if i % 2 == 0 then -0.8 else -0.2) * thin),
 			if i % 2 == 0 then "Pink" else "Purple"
 		)
 	end
 	-- A crescent of five pieces hangs beside the crown
-	local moon = at(-1.25, 4.98, -0.25 * flat, 0, 0, 25)
+	local moon = at(-1.25, 4.98, -0.25 * thin, 0, 0, 25)
 	local middle = ctx:Ball("Moon", v(0.66, 0.42, 0.34), moon * at(0, 0, 0, 0, 0, 90) * at(0, 0.6, 0), "Glow")
-	ctx:Sway(middle, Vector3.zAxis, 6, at(-1.1, 5.8, -0.25 * flat))
+	ctx:Sway(middle, Vector3.zAxis, 6, at(-1.1, 5.8, -0.25 * thin))
 	ctx:On(middle, function()
 		for _, i in { -2, -1, 1, 2 } do
 			local ends = math.abs(i)
@@ -552,7 +544,6 @@ function Kingdom.DreamGarden(ctx)
 				"Glow"
 			)
 		end
-		ctx:Block("Star", v(0.24, 0.24, 0.08), moon * at(0.16, 0, 0, 0, 0, 30), "White")
 	end)
 	-- The hammock
 	ctx:Cylinder("Post", v(0.22, 1.5, 0.22), at(-2.1, 0.9, -0.35, 0, 0, 8), "Wood")
@@ -568,9 +559,9 @@ function Kingdom.DreamGarden(ctx)
 	Trim.GlowCap(ctx, 0.7, at(2, 0.2, if cave then -0.7 else -0.7))
 	Trim.GlowCap(ctx, 0.46, at(-0.4, 0.2, -1.1))
 	for i, place in { v(-2, 0.5, 0.7), v(-1.5, 0.5, 1), v(-1.9, 0.44, -1.1) } do
-		ctx:Ball("Lavender", v(0.36, 0.9, 0.36), CFrame.new(place * v(1, 1, flat)), if i == 2 then "Pink" else "Purple")
+		ctx:Ball("Lavender", v(0.36, 0.9, 0.36), CFrame.new(place * v(1, 1, thin)), if i == 2 then "Pink" else "Purple")
 	end
-	ctx:Ball("Stone", v(0.7, 0.4, 0.6), at(1.9, 0.26, 0.9 * flat), "Stone")
+	ctx:Ball("Stone", v(0.7, 0.4, 0.6), at(1.9, 0.26, 0.9 * thin), "Stone")
 end
 
 return Kingdom

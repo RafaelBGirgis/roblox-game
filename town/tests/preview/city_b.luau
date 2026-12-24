@@ -127,21 +127,25 @@ end
 
 local function sheet(name, items, detail, where, night, wide)
 	local list, labels = {}, {}
-	local x, z, tall = 0, 0, 0
+	local x, z, tall, row = 0, 0, 0, 0
 	local width = wide or 19
 	local spots, rowDeep = {}, 0
 	for _, item in items do
 		local fit = CityConfig[item.Kind].Fit
 		local d = if where == "Cave" then math.min(3, fit.D) else fit.D
 		if x + fit.W > width then
-			x, z, rowDeep = 0, z + rowDeep + (if where == "Cave" then 9 else 4.4), 0
+			row += 1
+			x, z, rowDeep = 0, z + rowDeep + (if where == "Cave" then 0 else 4.4), 0
 		end
-		table.insert(spots, { Item = item, X = x + fit.W / 2, Z = z + d / 2, D = d, Fit = fit })
+		table.insert(spots, { Item = item, X = x + fit.W / 2, Z = z + d / 2, Row = row, D = d, Fit = fit })
 		x += fit.W + 1.2
 		rowDeep = math.max(rowDeep, d)
 		tall = math.max(tall, fit.H)
 	end
-	local deep = z + rowDeep
+	-- Caves stand on shelves above each other, or their back walls would hide the next row
+	local shelf = where == "Cave"
+	local deep = if shelf then 3 else z + rowDeep
+	local floor = tall + 1
 	local right = 0
 	for _, spot in spots do
 		right = math.max(right, spot.X + spot.Fit.W / 2)
@@ -149,7 +153,11 @@ local function sheet(name, items, detail, where, night, wide)
 	for i, spot in spots do
 		local model = Models.Build(spot.Item.Kind, spot.Item.Level or 1, detail, spot.Item.Seed or i, CELL, where)
 		-- Seen from the front the first row is the farthest
-		local place = CFrame.new(-(spot.X - right / 2) * CELL, 0, (deep / 2 - spot.Z) * CELL)
+		local place = CFrame.new(
+			-(spot.X - right / 2) * CELL,
+			if shelf then (row - spot.Row) * floor * CELL else 0,
+			if shelf then 0 else (deep / 2 - spot.Z) * CELL
+		)
 		dump(list, model, place, night)
 		if where == "Cave" then
 			local fit = spot.Fit
@@ -170,7 +178,13 @@ local function sheet(name, items, detail, where, night, wide)
 			H = spot.Fit.H,
 		}, if detail == "Full" then big else BUDGET[detail][2])
 	end
-	scenes[name] = { parts = list, labels = labels, width = right * CELL, deep = deep * CELL, tall = tall * CELL }
+	scenes[name] = {
+		parts = list,
+		labels = labels,
+		width = right * CELL,
+		deep = deep * CELL,
+		tall = (if shelf then tall + row * floor else tall) * CELL,
+	}
 end
 
 for group, kinds in groups do
