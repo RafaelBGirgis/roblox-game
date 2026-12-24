@@ -39,6 +39,11 @@ export type TownState = {
 	NextBuildingId: number,
 	NextRequestId: number,
 	Clock: number, -- seconds this town has existed
+	Residents: { string }, -- keys of ResidentConfig, in the order they came
+	Festivals: { [string]: number }, -- key of FestivalConfig → times held
+	Festival: string?, -- the one going on now
+	Discoveries: { [string]: boolean }, -- keys of DiscoveryConfig
+	Totals: { Quakes: number, FriendSeconds: number, NightSeconds: number, Visitors: number },
 }
 
 -- What the body feels, sampled on the server once per simulation step. All 0..1 unless noted.
@@ -53,6 +58,7 @@ export type Sensors = {
 	Night: boolean,
 	Gathering: ResourceId?, -- Wood or Ore while standing at a grove or outcrop
 	Friend: boolean, -- a bridge to another town is open
+	At: string?, -- key of DiscoveryConfig while the body stands there
 }
 
 -- One-off things the simulation reports, in order. Sent to every client with TownEvent.
@@ -61,12 +67,14 @@ export type TownEvent = {
 	-- "Arrived" (Amount), "Left" (Amount), "Built" (BuildingId), "Damaged" (BuildingId), "Broken" (BuildingId),
 	-- "Repaired" (BuildingId), "Quake" (Amount 0..1), "FloodStart", "FloodEnd", "RequestNew" (Text),
 	-- "RequestDone" (Text), "DistrictUnlocked" (District), "TierUp" (Amount = new tier), "Legend" (Text),
-	-- "Shortage" (Resource)
+	-- "Shortage" (Resource), "Resident" (Id, Text), "FestivalStart" (Id), "FestivalEnd" (Id), "Discovery" (Id, Text),
+	-- "Away" (Amount = seconds, Text), once after coming back to a saved town
 	Amount: number?,
 	BuildingId: number?,
 	District: DistrictId?,
 	Resource: ResourceId?,
 	Text: string?,
+	Id: string?,
 }
 
 return nil

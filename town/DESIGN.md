@@ -56,3 +56,16 @@ Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.l
 
 Bright, toy-like and warm: rounded mossy decks with little cliffs, crooked roofs, glowing windows at night. Roof colour
 follows the town's main culture. Nothing copied from an existing game.
+
+## Depth (second round)
+
+- **Wonders**: six buildings in `BuildingConfig` with `Culture` and `CulturePoints`. One of each kind per town; can be
+  built once the town has that many points of that culture, whatever its main culture is.
+- **Residents** (`ResidentConfig`), **festivals** (`FestivalConfig`), **discoveries** (`DiscoveryConfig`): see the comments
+  there. All three are held in `TownState`, reported as `TownEvent`s, and collected in the town book.
+- `Sensors.At`: BodyService fills it from `WorldService:DiscoveryAt(position): string?` (NightOnly places need night).
+- **Saving**: `TownSim.Export(state): any` (plain table, versioned, includes Memory) and
+  `TownSim.Import(data, townId, name): TownState?` (validates everything, drops what the configs no longer know, nil if
+  unusable). `TownSim.Away(state, seconds)` applies an absence and queues the "Away" event for the next step.
+  `ProfileService` (Priority 5) follows the kit's service of the same name; TownService starts a town when its save is in.
+- `TownSim.CultureProgress(state, kind): number` — 0..1 towards a wonder's culture points, for cards.
