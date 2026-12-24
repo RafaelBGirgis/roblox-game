@@ -11,6 +11,7 @@ local DistrictConfig = require(Shared.Config.DistrictConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
+local Hollow = require(script.Parent.Hollow)
 local Kit = require(script.Parent.Kit)
 
 type DistrictId = Types.DistrictId
@@ -184,7 +185,8 @@ local function shoulder(b: Kit.Sketch, side: number)
 	slab(b, p(mid, -0.045, 0), 1.46, 1.64, 0.29, 0.075, LAND.Moss, 3, 3, 4)
 	b:Block(1.35, 0.17, 1.16, CFrame.new(p(mid, -0.185, 0)), LAND.Earth, L1)
 	b:Block(1.0, 0.17, 1.5, CFrame.new(p(mid, -0.185, 0)), LAND.Earth, L3)
-	b:Block(1.12, 0.14, 1.18, CFrame.new(p(mid - 0.01, -0.32, 0)), LAND.EarthDark, L2)
+	-- Stays outside the hollow in the chest (DistrictConfig.Chest)
+	b:Block(1.0, 0.14, 1.18, CFrame.new(p(mid + 0.05, -0.32, 0)), LAND.EarthDark, L2)
 	-- Lumps that break the straight edges
 	b:Drum(0.5, GROUND, at(side * 0.52, -GROUND / 2 - 0.004, 0.3), LAND.Grass)
 	b:Drum(0.6, GROUND, at(side * 0.1, -GROUND / 2 - 0.004, -0.53), LAND.Grass)
@@ -228,7 +230,7 @@ local function shoulder(b: Kit.Sketch, side: number)
 	end
 
 	-- Moss creeping over the chest, the back and the arm hides where land meets body
-	b:Blob(0.62, 0.34, 0.2, CFrame.new(p(-0.33, -0.34, -0.5)) * at(0, 0, 0, 0, 0, side * 8), LAND.Moss, L2)
+	b:Blob(0.44, 0.34, 0.2, CFrame.new(p(-0.18, -0.34, -0.5)) * at(0, 0, 0, 0, 0, side * 8), LAND.Moss, L2)
 	b:Blob(0.62, 0.3, 0.2, CFrame.new(p(-0.33, -0.33, 0.5)), LAND.Moss, L2)
 	b:Blob(0.2, 0.22, 0.7, CFrame.new(p(-0.66, -0.2, 0.05)), LAND.Moss)
 	b:Blob(0.12, 0.4, 0.56, CFrame.new(p(0.64, -0.38, 0.0)), LAND.MossDark, L3)
@@ -479,9 +481,16 @@ end
 
 -- Public ----------------------------------------------------------------------------------------------------------
 
-function Deck.Sketch(districtId: DistrictId, level: number): Kit.Sketch
+export type Look = {
+	Empty: boolean?, -- nobody has moved into the chest yet
+	Glow: Color3?, -- the golem's heart
+}
+
+function Deck.Sketch(districtId: DistrictId, level: number, look: Look?): Kit.Sketch
 	local b = Kit.Sketch()
-	if districtId == "LeftShoulder" then
+	if districtId == "Chest" then
+		Hollow.Draw(b, look ~= nil and look.Empty == true, if look then look.Glow else nil)
+	elseif districtId == "LeftShoulder" then
 		shoulder(b, -1)
 	elseif districtId == "RightShoulder" then
 		shoulder(b, 1)
@@ -500,10 +509,11 @@ function Deck.Build(
 	scale: number,
 	level: number,
 	bodyPart: BasePart?,
-	origin: CFrame?
+	origin: CFrame?,
+	look: Look?
 ): Kit.Handle
 	return Kit.Build(
-		Deck.Sketch(districtId, level),
+		Deck.Sketch(districtId, level, look),
 		districtId,
 		scale,
 		origin or Body.DeckOffset(districtId, 1),
@@ -511,12 +521,14 @@ function Deck.Build(
 	)
 end
 
--- Water standing on the ground: one thin sheet, or one per shelf. `Joint` "Flood" is what rises.
+-- Water standing on the ground: one thin sheet, or one per shelf; in the chest one block (see Kit.Fill).
 function Deck.BuildFlood(districtId: DistrictId, scale: number, bodyPart: BasePart?, origin: CFrame?): Kit.Handle
 	local b = Kit.Sketch()
 	local look: Kit.Options = { Tag = "Water", Transparency = 0.45 }
 	local thick = 0.02
-	if districtId == "Head" then
+	if districtId == "Chest" then
+		Hollow.Water(b)
+	elseif districtId == "Head" then
 		b:Drum(1.5, thick, at(0, 0, 0), LAND.Water, look)
 	elseif districtId == "Back" then
 		for index, terrace in SHELVES do
@@ -580,6 +592,7 @@ local streets: { [DistrictId]: Street } = {
 	RightShoulder = shoulderStreet(1),
 	Head = headStreet(),
 	Back = backStreet(),
+	Chest = measure(Hollow.Street(), false),
 }
 
 function Deck.Street(districtId: DistrictId): Street

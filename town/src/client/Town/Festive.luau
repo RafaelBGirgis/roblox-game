@@ -9,6 +9,7 @@ local DistrictConfig = require(Shared.Config.DistrictConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
+local Hollow = require(script.Parent.Hollow)
 local Kit = require(script.Parent.Kit)
 
 local at = Kit.At
@@ -211,6 +212,17 @@ function Festive.Sketch(districtId: Types.DistrictId, festivalId: string, level:
 			local last = BACK.Plots[8]
 			centrepiece(b, at(0.8, last.Y, last.Z + 0.03, 0, 180, 0), look, level)
 		end
+	elseif districtId == "Chest" then
+		-- Under the beams of the rooms, the heart's floor first; what everyone gathers around stands down in the cellar
+		for i = 1, math.min(counts.Back, #Hollow.Floors) do
+			local index = #Hollow.Floors + 1 - i
+			local top = Hollow.Floors[index].Y + 0.56
+			local z = Hollow.Floors[math.min(index + 1, #Hollow.Floors)].Edge + 0.03
+			garland(b, look, Vector3.new(-0.86, top, z), Vector3.new(0.86, top, z), counts.Long, level)
+		end
+		if centrepiece then
+			centrepiece(b, at(0, 0, -0.42), look, level)
+		end
 	else
 		local side = if districtId == "LeftShoulder" then -1 else 1
 		local corners = {
@@ -236,7 +248,7 @@ function Festive.Sketch(districtId: Types.DistrictId, festivalId: string, level:
 			centrepiece(b, at(side * -0.565, 0, -0.55, 0, side * -60, 0), look, level)
 		end
 	end
-	if festivalId == "LanternNight" or festivalId == "TwoTowns" then
+	if districtId ~= "Chest" and (festivalId == "LanternNight" or festivalId == "TwoTowns") then
 		local middle = if districtId == "Back" then Vector3.new(0, 0.35, 0.85) else Vector3.new(0, 1.05, 0)
 		floating(b, look, middle, counts.Float, #districtId)
 	end
@@ -255,7 +267,7 @@ function Festive.Build(
 ): Kit.Handle
 	local look = StyleConfig.Festivals[festivalId] or StyleConfig.Festivals.QuietFeast
 	local b = Festive.Sketch(districtId, festivalId, level)
-	if confetti > 0 then
+	if confetti > 0 and districtId ~= "Chest" then
 		-- An invisible sheet over the district (or on its ground) that the confetti comes from
 		local size = DistrictConfig[districtId].Size
 		local height = if look.Rises then 0.1 elseif districtId == "Back" then 1.2 else 1.3

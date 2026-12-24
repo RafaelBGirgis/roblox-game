@@ -14,6 +14,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local TownSim = require(Shared.Sim.TownSim)
@@ -25,6 +26,7 @@ local Deck = require(Town.Deck)
 local Festive = require(Town.Festive)
 local Kit = require(Town.Kit)
 local Quality = require(Town.Quality)
+local Sight = require(Town.Sight)
 
 type DistrictId = Types.DistrictId
 type TownState = Types.TownState
@@ -33,6 +35,9 @@ type Land = {
 	Handle: Kit.Handle,
 	Flood: Kit.Handle?,
 	Level: number,
+	Empty: boolean, -- the chest before anybody lives there
+	Glow: Color3?,
+	Backlit: boolean?,
 	Festive: Kit.Handle?,
 	Festival: string?, -- what Festive was put up for
 	FestiveLevel: number,
@@ -69,12 +74,14 @@ type Rendered = {
 	Shakes: { [number]: number },
 	Lights: { [BasePart]: PointLight },
 	Relight: boolean, -- something was built since the lights were placed
-	Hidden: { [Instance]: number }, -- accessory parts and decals → their own transparency
+	Bared: { [Instance]: number }, -- accessory parts and decals → their own transparency
 	Flood: number, -- units of water shown
 	FloodShown: number, -- where the water was last put
 	MillAngle: number,
 	Moved: number, -- when sails and boats were last moved
 	Dressed: number, -- when hats were last looked at
+	Hidden: { [DistrictId]: boolean }, -- districts that cannot be seen from here: kept, but out of the world
+	DoorShutAt: number?, -- since when the doors of the chest are shut
 }
 
 local TownRenderer = { Priority = 20 }
@@ -101,14 +108,26 @@ local function clear(town: Rendered)
 	for _, connection in town.Connections do
 		connection:Disconnect()
 	end
-	for thing, transparency in town.Hidden do
+	for thing, transparency in town.Bared do
 		(thing :: any).Transparency = transparency
+	end
+	-- What is out of sight does not go with the folder
+	for districtId in town.Hidden do
+		local land = town.Lands[districtId]
+		for _, handle in { land and land.Handle, land and land.Flood, land and land.Festive } :: { any } do
+			Kit.Destroy(handle)
+		end
+	end
+	for _, placed in town.Placed do
+		if town.Hidden[placed.District] then
+			Kit.Destroy(placed.Handle)
+		end
 	end
 	if town.Folder then
 		town.Folder:Destroy()
 	end
 	town.Connections = {}
-	town.Hidden = {}
+	town.Bared = {}
 	town.Lands = {}
 	town.Placed = {}
 	town.Pops = {}
@@ -163,14 +182,14 @@ local function hideAccessories(town: Rendered, state: TownState)
 		if
 			handle == nil
 			or not handle:IsA("BasePart")
-			or town.Hidden[handle]
+			or town.Bared[handle]
 			or handle:FindFirstChildOfClass("WrapLayer")
 		then
 			continue
 		end
 		for districtId, district in DistrictConfig do
 			local bodyPart = if state.Unlocked[districtId] then Body.Part(host, districtId) else nil
-			if bodyPart == nil then
+			if bodyPart == nil or district.Inside then
 				continue
 			end
 			local at = bodyPart.CFrame:ToObjectSpace(handle.CFrame)
@@ -188,7 +207,7 @@ local function hideAccessories(town: Rendered, state: TownState)
 			if math.min(overlapX, overlapY, overlapZ) > 0.08 then
 				for _, thing in { handle :: Instance, table.unpack(handle:GetDescendants()) } do
 					if thing:IsA("BasePart") or thing:IsA("Decal") then
-						town.Hidden[thing] = thing.Transparency
+						town.Bared[thing] = thing.Transparency
 						thing.Transparency = 1
 					end
 				end
@@ -217,15 +236,34 @@ local function placeLights(town: Rendered)
 			end
 		end
 	end
+	-- The chest has a light of its own that is always on: no daylight gets in there
+	local chest = town.Lands.Chest
+	local chestLamp: BasePart? = nil
+	if chest and not town.Hidden.Chest and quality.Lights > 0 then
+		local best = math.huge
+		for _, item in chest.Handle.Items do
+			-- The lamp nearest to the middle of the room
+			local off = math.abs(item.Spec.At.Position.Y - 1)
+			if item.Spec.Tag == "Lit" and off < best then
+				chestLamp, best = item.Part, off
+			end
+		end
+		if chestLamp then
+			wanted[chestLamp] = true
+			count += 1
+		end
+	end
 	local lanterns = 0
 	for _, placed in town.Placed do
-		if placed.Kind == "Lantern" and lanterns < 2 then
+		if placed.Kind == "Lantern" and lanterns < 2 and not town.Hidden[placed.District] then
 			lanterns += 1
 			want(placed.Handle)
 		end
 	end
-	for _, land in town.Lands do
-		want(land.Handle)
+	for districtId, land in town.Lands do
+		if not town.Hidden[districtId] then
+			want(land.Handle)
+		end
 	end
 	for part, light in town.Lights do
 		if not wanted[part] then
@@ -244,7 +282,8 @@ local function placeLights(town: Rendered)
 			town.Lights[part] = light
 		end
 		light.Range = StyleConfig.Lamp.RangeUnits * town.Scale
-		light.Enabled = isNight()
+		light.Enabled = part == chestLamp or isNight()
+		light:SetAttribute("Always", part == chestLamp)
 	end
 end
 
@@ -255,10 +294,16 @@ local function reconcile(town: Rendered, state: TownState): boolean
 	if host == nil or folder == nil then
 		return true
 	end
-	local night = isNight()
-	for districtId in DistrictConfig do
+	local golem = GolemConfig.Kinds[(state :: any).Golem or GolemConfig.Default]
+	for districtId, district in DistrictConfig do
+		if town.Hidden[districtId] then
+			continue -- caught up with when it is seen again
+		end
+		local night = isNight() or district.Inside == true
 		local land = town.Lands[districtId]
-		if not state.Unlocked[districtId] then
+		local empty = district.Inside == true and not state.Unlocked[districtId]
+		local glow = if district.Inside and golem then golem.Glow else nil
+		if not state.Unlocked[districtId] and not empty then
 			if land then
 				Kit.Destroy(land.Handle)
 				if land.Flood then
@@ -269,7 +314,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 				end
 				town.Lands[districtId] = nil
 			end
-		elseif land == nil or land.Level ~= town.Level then
+		elseif land == nil or land.Level ~= town.Level or land.Empty ~= empty or land.Glow ~= glow then
 			if budget <= 0 then
 				return false
 			end
@@ -277,7 +322,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			if bodyPart == nil then
 				return false
 			end
-			local handle = Deck.Build(districtId, town.Scale, town.Level, bodyPart)
+			local handle = Deck.Build(districtId, town.Scale, town.Level, bodyPart, nil, { Empty = empty, Glow = glow })
 			Kit.SetNight(handle, night)
 			handle.Model.Parent = folder
 			budget -= #handle.Items
@@ -285,9 +330,11 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			if land then
 				Kit.Destroy(land.Handle)
 				land.Handle = handle
-				land.Level = town.Level
+				land.Level, land.Empty, land.Glow = town.Level, empty, glow
+				land.Backlit = false
 			else
-				town.Lands[districtId] = { Handle = handle, Level = town.Level, FestiveLevel = 0 }
+				town.Lands[districtId] =
+					{ Handle = handle, Level = town.Level, Empty = empty, Glow = glow, FestiveLevel = 0 }
 			end
 		end
 	end
@@ -297,6 +344,10 @@ local function reconcile(town: Rendered, state: TownState): boolean
 	local level = town.Level
 	for _, building in state.Buildings do
 		seen[building.Id] = true
+		if town.Hidden[building.District] then
+			continue
+		end
+		local inside = DistrictConfig[building.District].Inside == true
 		local stage, condition = stageOf(building), conditionOf(building)
 		local placed = town.Placed[building.Id]
 		if placed and placed.Health ~= building.Health then
@@ -341,13 +392,14 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			Progress = stage,
 			Condition = condition,
 			Level = level,
+			Inside = inside,
 		}
 		local handle = BuildingModels.Build(building.Kind, look, town.Scale, origin, bodyPart)
 		local tilt = tiltOf(building)
 		if tilt ~= CFrame.identity then
 			Kit.Nudge(handle, tilt)
 		end
-		Kit.SetNight(handle, if placed then placed.Handle.Night else night)
+		Kit.SetNight(handle, inside or (if placed then placed.Handle.Night else isNight()))
 		handle.Model.Parent = folder
 		budget -= #handle.Items
 		town.Relight = true
@@ -379,6 +431,9 @@ local function reconcile(town: Rendered, state: TownState): boolean
 	-- Festivals go up district by district, and come down all at once
 	local festival = if level >= 2 then state.Festival else nil
 	for districtId, land in town.Lands do
+		if town.Hidden[districtId] or land.Empty then
+			continue
+		end
 		if land.Festival == festival and (festival == nil or land.FestiveLevel == level) then
 			continue
 		end
@@ -442,7 +497,7 @@ local function attach(town: Rendered, host: Model)
 				Kit.SetScale(land.Handle, town.Scale)
 				if land.Flood then
 					Kit.SetScale(land.Flood, town.Scale)
-					town.FloodShown = -1 -- put it back at its height
+					town.FloodShown = -2 -- put it back at its height
 				end
 				if land.Festive then
 					Kit.SetScale(land.Festive, town.Scale)
@@ -559,7 +614,7 @@ local function check(town: Rendered)
 
 	-- Windows light up one house at a time
 	for id, placed in town.Placed do
-		if placed.Handle.Night == night then
+		if placed.Handle.Night == night or DistrictConfig[placed.District].Inside then
 			placed.LightsAt = 0
 		elseif placed.LightsAt == 0 then
 			placed.LightsAt = now + Kit.Hash(id * 1.3) * StyleConfig.Lamp.SwitchSeconds
@@ -567,14 +622,22 @@ local function check(town: Rendered)
 			Kit.SetNight(placed.Handle, night)
 		end
 	end
-	for _, land in town.Lands do
-		if land.Handle.Night ~= night then
+	for districtId, land in town.Lands do
+		if land.Handle.Night ~= night and not DistrictConfig[districtId].Inside then
 			Kit.SetNight(land.Handle, night)
+		end
+	end
+	local chest = town.Lands.Chest
+	if chest then
+		local backlit = night and not (town.Mine and quality.Lights > 0)
+		if (chest.Backlit == true) ~= backlit then
+			chest.Backlit = backlit
+			Kit.SetBacklit(chest.Handle, backlit)
 		end
 	end
 	if not town.Relight then -- otherwise they are about to be placed anew, and some went with their lamps
 		for _, light in town.Lights do
-			light.Enabled = night
+			light.Enabled = night or light:GetAttribute("Always") == true
 		end
 	end
 end
@@ -594,6 +657,9 @@ local function showFlood(town: Rendered, state: TownState, dt: number)
 	local moved = math.abs(height - town.FloodShown) > 0.0008
 	for districtId, land in town.Lands do
 		local fresh = false
+		if town.Hidden[districtId] or land.Empty then
+			continue
+		end
 		if wet and land.Flood == nil and town.Host then
 			local bodyPart = Body.Part(town.Host, districtId)
 			if bodyPart then
@@ -607,7 +673,11 @@ local function showFlood(town: Rendered, state: TownState, dt: number)
 			land.Flood = nil
 		end
 		if land.Flood then
-			if fresh or moved then
+			if not (fresh or moved) then
+				continue
+			elseif DistrictConfig[districtId].Inside then
+				Kit.Fill(land.Flood, height * StyleConfig.FloodInside)
+			else
 				Kit.Nudge(land.Flood, CFrame.new(0, height * town.Scale, 0))
 			end
 		end
@@ -645,6 +715,20 @@ local movers: { [string]: (handle: Kit.Handle, t: number, mill: number, speed: n
 	StarDome = function(handle, t)
 		Kit.Turn(handle, "Orbit", CFrame.Angles(0, t * 0.8, 0) * CFrame.Angles(0, 0, 0.18))
 	end,
+	DripWell = function(handle, t)
+		-- Hangs, lets go, falls into the water
+		local beat = t * 0.6 % 1
+		local fall = math.max(0, beat - 0.55) / 0.45
+		Kit.Turn(handle, "Drop", CFrame.new(0, -0.15 * fall * fall, 0))
+	end,
+	HeartForge = function(handle, t, _mill, speed)
+		local beat = t * (0.9 + math.min(speed, 80) / 40) % 1
+		Kit.Turn(handle, "Hammer", CFrame.Angles(0, 0, -math.sin(math.min(1, beat * 1.4) * math.pi) * 0.9))
+	end,
+	EchoHall = function(handle, t)
+		Kit.Turn(handle, "SingA", CFrame.new(0, math.abs(math.sin(t * 2.2)) * 0.014, 0))
+		Kit.Turn(handle, "SingB", CFrame.new(0, math.abs(math.cos(t * 2.2)) * 0.014, 0))
+	end,
 	KiteTower = function(handle, t, _mill, speed)
 		-- The faster he runs, the further they stream behind
 		local wind = math.min(speed, 80) / 80
@@ -671,7 +755,7 @@ local function animate(town: Rendered, state: TownState, dt: number)
 				Kit.SetScale(placed.Handle, town.Scale)
 				Kit.Nudge(placed.Handle, placed.Tilt)
 			end
-		elseif town.Level < 4 then
+		elseif town.Level < 4 or DistrictConfig[placed.District].Inside then
 			-- One weld instead of every part: a hop
 			local hop = math.abs(math.sin(t * math.pi * 2)) * (1 - t) * 0.16
 			Kit.Nudge(placed.Handle, CFrame.new(0, hop * town.Scale, 0) * placed.Tilt)
@@ -710,7 +794,7 @@ local function animate(town: Rendered, state: TownState, dt: number)
 	town.MillAngle = (town.MillAngle + since * turns * 2 * math.pi) % (2 * math.pi)
 	for id, placed in town.Placed do
 		local move = movers[placed.Kind]
-		if move and next(placed.Handle.JointRoots) then
+		if move and next(placed.Handle.JointRoots) and not town.Hidden[placed.District] then
 			move(placed.Handle, now + id, town.MillAngle + id, speed)
 		end
 	end
@@ -718,6 +802,59 @@ local function animate(town: Rendered, state: TownState, dt: number)
 		if land.Festive then
 			local sway = CFrame.new(0, math.sin(now * 0.9) * 0.06, 0) * CFrame.Angles(0, math.sin(now * 0.3) * 0.4, 0)
 			Kit.Turn(land.Festive, "Float", sway)
+		end
+	end
+end
+
+-- What the body or its doors hide goes out of the world, and comes back when it can be seen
+local function look(town: Rendered)
+	local host, camera = town.Host, workspace.CurrentCamera
+	local chest = if host then Body.Part(host, "Chest") else nil
+	if host == nil or camera == nil or chest == nil then
+		return
+	end
+	local now = os.clock()
+	local eye = camera.CFrame.Position
+	local turn, rise = Sight.Angles(chest.CFrame, eye)
+	local stated = host:GetAttribute("ChestDoor")
+	local door = if typeof(stated) == "number" then stated else GolemConfig.DoorAjar
+	if door >= StyleConfig.Sight.DoorShut then
+		town.DoorShutAt = nil
+	elseif town.DoorShutAt == nil then
+		town.DoorShutAt = now
+	end
+	local shutAt = town.DoorShutAt
+	if shutAt and now - shutAt < StyleConfig.Sight.DoorSeconds then
+		door = GolemConfig.DoorAjar -- still closing
+	end
+	local near = (eye - chest.CFrame.Position).Magnitude < StyleConfig.Sight.ChestWithin
+	for _, districtId in { "Chest", "Back" } :: { DistrictId } do
+		local before = not town.Hidden[districtId]
+		local seen = if districtId == "Chest"
+			then near and Sight.Chest(turn, rise, door, before)
+			else Sight.Back(turn, rise, before)
+		if seen == before then
+			continue
+		end
+		town.Hidden[districtId] = if seen then nil else true
+		town.Dirty, town.Relight = true, true
+		local parent = if seen then town.Folder else nil
+		local land = town.Lands[districtId]
+		if land then
+			Kit.Show(land.Handle, parent)
+			if land.Flood then
+				Kit.Show(land.Flood, parent)
+				town.FloodShown = -2
+			end
+			if land.Festive then
+				Kit.Show(land.Festive, parent)
+			end
+		end
+		for _, placed in town.Placed do
+			if placed.District == districtId then
+				Kit.Show(placed.Handle, parent)
+				Kit.Nudge(placed.Handle, placed.Tilt)
+			end
 		end
 	end
 end
@@ -740,6 +877,9 @@ local function step(dt: number)
 		useQuality(Quality.Name(picker))
 	end
 	budget = quality.PartsPerFrame
+	for _, town in towns do
+		look(town)
+	end
 	local mine = store.Mine() :: TownState?
 	local first = if mine then towns[mine.TownId] else nil
 	if first and mine and first.Dirty then
@@ -767,6 +907,7 @@ export type View = {
 	Level: number,
 	Epoch: number,
 	Flood: number,
+	Hidden: { [DistrictId]: boolean }, -- nobody can be seen there from here
 	People: number, -- how many figures may be out
 	PeopleRate: number, -- moves per second when near
 }
@@ -785,6 +926,7 @@ function TownRenderer.GetView(townId: number): View?
 		Level = town.Level,
 		Epoch = town.Epoch,
 		Flood = town.Flood,
+		Hidden = town.Hidden,
 		People = if town.Mine then quality.People elseif town.Level >= 3 then quality.PeopleNear else 0,
 		PeopleRate = quality.PeopleRate,
 	}
@@ -810,12 +952,14 @@ function TownRenderer.BuildingModel(townId: number, buildingId: number): Model?
 	return if placed then placed.Handle.Model else nil
 end
 
--- A finished building in the player's own colours: unparented, anchored, pivot at the middle of its ground.
-function TownRenderer.PreviewModel(kind: string, scale: number): Model
+-- A finished building in the player's own colours: unparented, anchored, pivot at the middle of its ground. `inside`
+-- gives it the way it stands in the chest.
+function TownRenderer.PreviewModel(kind: string, scale: number, inside: boolean?): Model
 	local mine = if store then store.Mine() :: TownState? else nil
 	local culture = if mine then TownSim.MainCulture(mine) else nil
 	local level = math.max(quality.Level, 3) -- cards show buildings large
-	return BuildingModels.Build(kind, { Culture = culture, Level = level }, scale, CFrame.identity).Model
+	local style: BuildingModels.Look = { Culture = culture, Level = level, Inside = inside }
+	return BuildingModels.Build(kind, style, scale, CFrame.identity).Model
 end
 
 function TownRenderer:Init(controllers: { [string]: any })
@@ -859,9 +1003,10 @@ function TownRenderer:Init(controllers: { [string]: any })
 			Shakes = {},
 			Lights = {},
 			Relight = true,
+			Bared = {},
 			Hidden = {},
 			Flood = 0,
-			FloodShown = -1,
+			FloodShown = -2,
 			MillAngle = 0,
 			Moved = 0,
 			Dressed = 0,

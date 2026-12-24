@@ -1,7 +1,7 @@
 --!strict
 -- The tiny people. They walk the streets between front doors, wave when a request is done, run and tumble in a quake,
 -- cheer while their giant gathers, and dance around the Town Square when he rests. During a festival everybody dances
--- the way that festival is danced. Residents walk among them in their own coat and hat, with their name overhead.
+-- the way that festival is danced. In the chest they climb between the floors and like to stand by the heart. Residents walk among them in their own coat and hat, with their name overhead.
 --
 -- Each one is welded to the body and moved by changing that one weld, in the body's own space, so nobody ever lags
 -- behind however fast the giant runs. Purely for looks: nothing here is told to the server.
@@ -19,6 +19,7 @@ local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Town = script.Parent.Parent.Town
 local Deck = require(Town.Deck)
+local Hollow = require(Town.Hollow)
 local Kit = require(Town.Kit)
 
 type DistrictId = Types.DistrictId
@@ -64,7 +65,8 @@ local PeopleController = { Priority = 30 }
 
 local STYLE = StyleConfig.People
 local COUNT_SECONDS = 0.5
-local ORDER: { DistrictId } = { "LeftShoulder", "RightShoulder", "Back", "Head" }
+local ORDER: { DistrictId } = { "LeftShoulder", "RightShoulder", "Back", "Head", "Chest" }
+local HEART = 0 -- in place of a plot: the ground under the heart
 
 local crowds: { [number]: Crowd } = {}
 local store: any
@@ -106,6 +108,28 @@ for districtId, district in DistrictConfig do
 		list[plot] = { Door = door, Along = best }
 	end
 	doors[districtId] = list
+end
+
+do
+	-- Straight in front of the heart, on the top floor's walk
+	local street = Deck.Street("Chest")
+	local before = Hollow.HeartGround + Vector3.new(0, 0, -Hollow.HeartRing)
+	local best, bestDistance = 0, math.huge
+	for i = 0, 400 do
+		local along = street.Length * i / 400
+		local distance = (pointAt(street, along) - before).Magnitude
+		if distance < bestDistance then
+			best, bestDistance = along, distance
+		end
+	end
+	doors.Chest[HEART] = { Door = before, Along = best }
+end
+
+-- The middle of a plot, or of the heart's place
+local function centreOf(districtId: DistrictId, plot: number): Vector3
+	return if districtId == "Chest" and plot == HEART
+		then Hollow.HeartGround
+		else DistrictConfig[districtId].Plots[plot]
 end
 
 -- Making people ---------------------------------------------------------------------------------------------------
@@ -230,7 +254,7 @@ local function squareIn(state: TownState, districtId: DistrictId): number?
 			return building.Plot
 		end
 	end
-	return nil
+	return if districtId == "Chest" then HEART else nil
 end
 
 local function walkTo(person: Person, along: number)
@@ -252,7 +276,14 @@ local function newErrand(person: Person, state: TownState)
 	if person.Inside <= 0 then
 		person.Door = nil
 	end
-	if #buildings > 0 and random:NextNumber() < 0.8 then
+	if person.District == "Chest" and random:NextNumber() < STYLE.HeartVisits then
+		-- Somewhere around the front of it, looking up
+		local angle = random:NextNumber(-1.25, 1.25)
+		local reach = Hollow.HeartRing
+		person.Plot = HEART
+		person.Spot = Hollow.HeartGround + Vector3.new(math.sin(angle) * reach, 0, -math.cos(angle) * reach)
+		walkTo(person, doors.Chest[HEART].Along)
+	elseif #buildings > 0 and random:NextNumber() < 0.8 then
 		local plot = buildings[random:NextInteger(1, #buildings)].Plot
 		person.Plot = plot
 		walkTo(person, doors[person.District][plot].Along)
@@ -309,8 +340,9 @@ local function share(state: TownState, total: number, dancing: boolean): { [Dist
 	for districtId in DistrictConfig do
 		if state.Unlocked[districtId] then
 			local weight = 0.6 + #finishedIn(state, districtId)
-			if dancing and squareIn(state, districtId) then
-				weight += STYLE.Dancers
+			local square = if dancing then squareIn(state, districtId) else nil
+			if square then
+				weight += if square == HEART then STYLE.Dancers / 3 else STYLE.Dancers
 			end
 			weights[districtId] = weight
 			counts[districtId] = 0
@@ -433,7 +465,7 @@ local function advance(person: Person, state: TownState, activity: Activity, now
 		person.Inside = math.min(1, person.Inside + speed * dt / 0.12)
 		if person.Inside >= 1 then
 			person.Mode = "Stay"
-			person.Until = now + random:NextNumber(1.5, 6)
+			person.Until = now + random:NextNumber(1.5, 6) * (if person.Plot == HEART then 1.6 else 1)
 		end
 	elseif person.Mode == "Leave" then
 		person.Inside = math.max(0, person.Inside - speed * dt / 0.12)
@@ -455,12 +487,19 @@ local function headToSquare(person: Person, plot: number, index: number)
 	local angle = index * 2.4 -- spreads any number of dancers evenly
 	person.ToSquare = true
 	person.Plot = plot
-	local centre = DistrictConfig[person.District].Plots[plot]
-	person.Spot = centre + Vector3.new(math.cos(angle) * 0.14, 0.032, math.sin(angle) * 0.14)
+	local centre = centreOf(person.District, plot)
+	local reach = if plot == HEART then Hollow.HeartRing else 0.14
+	local lift = if plot == HEART then 0 else 0.032 -- the square's paving
+	person.Spot = centre + Vector3.new(math.cos(angle) * reach, lift, math.sin(angle) * reach)
 	if person.Inside <= 0 then
 		person.Door = nil -- otherwise leave the old doorstep first
 	end
 	walkTo(person, doors[person.District][plot].Along)
+end
+
+-- The way to look out at the world
+local function outwardFrom(districtId: DistrictId, place: Vector3): Vector3
+	return if districtId == "Back" then Vector3.zAxis elseif districtId == "Chest" then -Vector3.zAxis else place
 end
 
 local function pose(crowd: Crowd, person: Person, view: any, activity: Activity, now: number, dt: number)
@@ -480,7 +519,15 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 	local raised = CFrame.new(0, h * 0.42, 0)
 	local up = false
 	local walking = moved.X * moved.X + moved.Z * moved.Z > 1e-9
-	if walking then
+	local climbing = moved.Y * moved.Y > moved.X * moved.X + moved.Z * moved.Z
+	local inside = DistrictConfig[person.District].Inside == true
+	if inside and climbing then
+		yaw = math.pi -- up or down, they look at the rungs
+		hop = 0
+	elseif inside and not walking and person.Plot == HEART and person.Inside >= 1 then
+		local to = Hollow.HeartGround - place
+		yaw = math.atan2(-to.X, -to.Z)
+	elseif walking then
 		yaw = math.atan2(-moved.X, -moved.Z)
 		hop = math.abs(math.sin(beat * 1.3)) * h * 0.12
 	end
@@ -499,7 +546,7 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 	elseif activity == "Wave" then
 		up = true
 		-- Look up and out at whoever is watching
-		local outward = if person.District == "Back" then Vector3.zAxis else place
+		local outward = outwardFrom(person.District, place)
 		yaw = math.atan2(-outward.X, -outward.Z) + math.sin(beat * 0.3) * 0.3
 		arms = raised * CFrame.Angles(0, 0, math.sin(beat * 1.8) * 0.6)
 		hop = math.abs(math.sin(beat)) * h * 0.5
@@ -512,7 +559,7 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 		local ring = person.ToSquare and person.Inside >= 1 and person.Plot ~= nil
 		if ring and (dance == "Ring" or dance == "Splash") then
 			-- Hand in hand around the square
-			local centre = DistrictConfig[person.District].Plots[person.Plot :: number]
+			local centre = centreOf(person.District, person.Plot :: number)
 			local from = place - centre
 			local turn = CFrame.Angles(0, now * 0.5, 0)
 			local round = turn:VectorToWorldSpace(Vector3.new(from.X, 0, from.Z))
@@ -529,7 +576,7 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 			tilt = math.sin(beat * 0.4) * 0.16
 		elseif dance == "Lift" then
 			up = true
-			local outward = if person.District == "Back" then Vector3.zAxis else place
+			local outward = outwardFrom(person.District, place)
 			yaw = math.atan2(-outward.X, -outward.Z)
 			arms = raised * CFrame.Angles(0, 0, math.sin(beat * 0.35) * 0.35)
 			hop = math.max(0, math.sin(beat * 0.35)) * h * 0.15
@@ -557,6 +604,10 @@ local function pose(crowd: Crowd, person: Person, view: any, activity: Activity,
 
 	-- They swim with their heads above water
 	local ground = place.Y + math.max(0, view.Flood - h * 0.35)
+	if inside then
+		-- Only the lowest floor is under water, and deeper
+		ground = math.max(place.Y, view.Flood * StyleConfig.FloodInside - h * 0.35)
+	end
 	local middle = h * 0.5
 	local offset = CFrame.new(place.X, ground + hop, place.Z) * CFrame.Angles(0, person.Yaw, 0)
 	if tilt ~= 0 then
@@ -678,6 +729,16 @@ local function step(dt: number)
 			-- They stand still to wave; otherwise life goes on
 			if activity ~= "Wave" then
 				advance(person, state, activity, now, elapsed)
+			end
+			local model = person.Handle.Model
+			if view.Hidden[person.District] then
+				-- Life goes on where nobody can see it, but is not drawn
+				if model.Parent then
+					Kit.Show(person.Handle, nil)
+				end
+				continue
+			elseif model.Parent == nil then
+				Kit.Show(person.Handle, view.Folder)
 			end
 			pose(crowd, person, view, activity, now, elapsed)
 		end
