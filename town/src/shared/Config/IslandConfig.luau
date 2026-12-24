@@ -52,7 +52,6 @@ local IslandConfig = {
 		Middle = { Radius = 40, Layers = 6 },
 		Mounds = { Count = 4, At = 88, Radius = 24, Layers = 4 },
 		Rocks = { Count = 4, At = 84 },
-		CloudsAt = -34, -- a falling giant drops into these
 	},
 
 	RainFade = 0.18, -- outer share of the cloud where rain thins out

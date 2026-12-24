@@ -101,7 +101,7 @@ local GolemConfig = {
 	BlinkSeconds = 0.16,
 	BlinkEvery = { 2.5, 6.5 },
 	SleepyLids = 0.42, -- Old Moss
-	AnimateWithin = 320, -- studs from the camera
+	AnimateWithin = 640, -- studs from the camera
 }
 
 return table.freeze(GolemConfig)

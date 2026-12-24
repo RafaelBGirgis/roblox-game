@@ -15,15 +15,15 @@ local BattleFxConfig = {
 		TouchFactor = 1.4, -- a thumb gets this much more help
 		ShoveAngle = 80, -- a shove turns to a giant this far off to the side
 		ShoveReach = 1.7, -- times BattleConfig.Shove.Range
-		FarCost = 0.08, -- degrees added per stud of distance when choosing between two giants
+		FarCost = 0.04, -- degrees added per stud of distance when choosing between two giants
 		PitchMin = 0, -- without a target nobody shoots at his own feet; sine of the angle
 		PitchMax = 0.6,
 	},
 
 	-- Screen
 	CameraUnits = 15, -- distance of the camera during a fight, against UiConfig.WalkDistance
-	EdgeWarnStuds = 24, -- this close to the edge of the isle a warning shows
-	TagStuds = 320, -- names over giants are shown up to this far away
+	EdgeWarnStuds = 48, -- this close to the edge of the isle a warning shows
+	TagStuds = 640, -- names over giants are shown up to this far away
 	FeedSeconds = 6,
 	FeedMergeSeconds = 1.5, -- a fall right after a knockout is one line, not two
 	BannerSeconds = 2.4,
@@ -39,23 +39,23 @@ local BattleFxConfig = {
 	MaxParts = 260,
 	MaxDecorParts = 200, -- dust, planks and people stop here, so shots always find a part
 	MaxPeople = 9,
-	DrawWithin = 700, -- studs from the camera
-	FarFrom = 220, -- studs; beyond this only half of the dust and planks
+	DrawWithin = 1400, -- studs from the camera
+	FarFrom = 440, -- studs; beyond this only half of the dust and planks
 	ReducedShare = 0.35, -- share of dust and planks when reduced motion is on
 
 	PersonUnits = 0.24, -- height of a tiny person in the air; a bit bigger than at home, to be seen
-	ChuteFallSpeed = 13, -- studs per second under a parachute
+	ChuteFallSpeed = 26, -- studs per second under a parachute
 	CheerSeconds = 1.4, -- after landing
-	Gravity = 90, -- studs/s² for planks and people
+	Gravity = 180, -- studs/s² for planks and people
 	ShotUnits = 0.42, -- size of an ordinary shot
-	ShotHitReach = 40, -- studs: a Hit takes away its giant's nearest shot within this distance
+	ShotHitReach = 80, -- studs: a Hit takes away its giant's nearest shot within this distance
 
 	ShotMemorySeconds = 0.6, -- a shot that burst still explains hits for this long
 
 	ShakeHit = 0.55, -- of CameraController.Shake, for a hit of ShakeDamage on yourself
 	ShakeDamage = 20,
 	ShakeStomp = 0.35, -- standing next to somebody's stomp
-	HearStuds = 260,
+	HearStuds = 520,
 
 	Colors = {
 		Dust = rgb(240, 226, 200),

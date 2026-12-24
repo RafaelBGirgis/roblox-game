@@ -189,7 +189,7 @@ local function moveBody(rival: Rival, dt: number)
 	local top = WorldConfig.WalkSpeed
 		* (rival.Scale / TownConfig.Tiers[1].Scale) ^ BodyConfig.SpeedPower
 		* byLevel(TUNE.SpeedShare, rival.Level)
-		* rival.SpeedShare
+		* rival.SpeedShare -- with BattleConfig.Rules.WalkShare in it
 	local change = rival.Wish * top - rival.Walk
 	local most = TUNE.Accelerate * dt
 	rival.Walk += if change.Magnitude > most then change.Unit * most else change
@@ -201,7 +201,7 @@ local function moveBody(rival: Rival, dt: number)
 	if hit and at.Y - hit.Position.Y <= stand + rival.Scale + math.max(0, -rival.Rise * dt) then
 		rival.InAir = false
 		rival.Rise = 0
-		lift = math.clamp((hit.Position.Y + stand - at.Y) * 10, -80, 80)
+		lift = math.clamp((hit.Position.Y + stand - at.Y) * 10, -160, 160)
 	else
 		rival.InAir = true
 		rival.Rise -= workspace.Gravity * dt
@@ -233,7 +233,7 @@ local function pickTarget(rival: Rival, entries: { Entry }): Entry?
 			end
 		end
 		-- Nearest first, but not all on one, and players a little rather than each other
-		local score = flat(other.Position - rival.Entry.Position).Magnitude + 20
+		local score = flat(other.Position - rival.Entry.Position).Magnitude + 40
 		score *= (1 + 0.6 * crowd) * (if other.Player then 1 else 1.25) * random:NextNumber(0.8, 1.2)
 		if score < least then
 			best, least = other, score
@@ -269,7 +269,8 @@ local function safeWish(rival: Rival, wish: Vector3): Vector3
 		wish = wish.Unit
 	end
 	if wish.Magnitude > 0.05 then
-		local step = WorldConfig.WalkSpeed * TUNE.LookAhead + rival.Scale
+		local fast = (rival.Scale / TownConfig.Tiers[1].Scale) ^ BodyConfig.SpeedPower * RULES.WalkShare
+		local step = WorldConfig.WalkSpeed * fast * TUNE.LookAhead + rival.Scale
 		if not services.WorldService:IsOnIsle(at + wish.Unit * step) then
 			wish = if services.WorldService:IsOnIsle(at + home * step) then home else Vector3.zero
 		end
@@ -432,7 +433,7 @@ local function add(size: number)
 	local state = KingdomMaker.Rival(townId, pickName(), size, function()
 		return random:NextNumber()
 	end)
-	local scale = TownConfig.Tiers[state.Tier].Scale
+	local scale = BattleSim.BodySize(TownConfig.Kingdom.Tiers[state.Tier].Scale)
 	local body = RivalBody.Build(state.Name, townId, scale, random:NextInteger(1, 1000))
 	local level = BattleSim.Level(size)
 	local rival: Rival = {

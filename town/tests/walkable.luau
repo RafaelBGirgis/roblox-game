@@ -366,11 +366,12 @@ check("discovery parts", countParts(root.Discoveries) <= 500, `{countParts(root.
 -- Battle Isle
 local isle, shape = Config.Battle.Rules.Isle, Config.Island.Isle
 local floor = isle.Center.Y
+local SMALLEST = Config.Battle.Rules.Size.From -- of the bodies that fight there
 for index = 1, shape.Spawns do
 	local frame = Layout.IsleSpawn(index)
 	local at = frame.Position
 	local high, low = -math.huge, math.huge
-	for _, offset in { { 0, 0 }, { 14, 0 }, { -14, 0 }, { 0, 14 }, { 0, -14 } } do
+	for _, offset in { { 0, 0 }, { 28, 0 }, { -28, 0 }, { 0, 28 }, { 0, -28 } } do
 		local y = groundAt(at.X + offset[1], at.Z + offset[2])
 		high, low = math.max(high, y), math.min(low, y)
 	end
@@ -381,19 +382,19 @@ for index = 1, shape.Spawns do
 		end
 	end
 	local out = (at - isle.Center).Unit
-	-- To the middle and to the edge, small enough steps for even a body of normal size
-	local up = walk({ at, isle.Center }, 7)
-	local edgeUp, edgeDown = walk({ at, isle.Center + out * (isle.Radius - 2) }, 7)
+	-- To the middle and to the edge, steps so small that nobody notices them
+	local up = walk({ at, isle.Center }, SMALLEST)
+	local edgeUp, edgeDown = walk({ at, isle.Center + out * (isle.Radius - 4) }, SMALLEST)
 	local beyond = isle.Center + out * (isle.Radius + 3)
 	local look = (isle.Center - at).Unit
 	check(
 		`isle spawn {index}`,
 		math.abs(high - floor) < 0.3
 			and math.abs(low - floor) < 0.3
-			and near >= 90
-			and up <= 1
-			and edgeUp <= 1
-			and edgeDown >= -1
+			and near >= 180
+			and up <= SMALLEST / 4
+			and edgeUp <= SMALLEST / 4
+			and edgeDown >= -SMALLEST / 4
 			and groundAt(beyond.X, beyond.Z) == -math.huge
 			and look:Dot(Loader.Environment.CFrame.lookAt(at, isle.Center).LookVector) > 0.99
 			and frame.LookVector:Dot(look) > 0.99
