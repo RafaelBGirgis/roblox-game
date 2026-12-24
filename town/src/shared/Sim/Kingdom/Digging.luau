@@ -76,6 +76,7 @@ function Digging.Mark(state: KingdomState, grid: GridId, cells: { number }): (nu
 	end
 	local room = DIG.MostMarks - Digging.Count(state)
 	local count, reason = 0, nil :: string?
+	local full = false
 	for _, cell in cells do
 		if known[cell] or not Grid.IsCell(grid, cell) then
 			continue
@@ -84,7 +85,8 @@ function Digging.Mark(state: KingdomState, grid: GridId, cells: { number }): (nu
 		if not allowed then
 			reason = reason or problem
 		elseif count >= room then
-			return count, `That's plenty to dig! We'll do these {DIG.MostMarks} first.`
+			full = true
+			break
 		else
 			known[cell] = true
 			count += 1
@@ -94,6 +96,13 @@ function Digging.Mark(state: KingdomState, grid: GridId, cells: { number }): (nu
 			end
 			table.insert(list, cell)
 		end
+	end
+	if count > 0 then
+		local painted = Core.Memory(state).Painted
+		painted.Mark = (painted.Mark or 0) + count
+	end
+	if full then
+		return count, `That's plenty to dig! We'll do these {DIG.MostMarks} first.`
 	end
 	return count, if count == 0 then reason else nil
 end

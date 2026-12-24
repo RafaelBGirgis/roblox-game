@@ -12,8 +12,8 @@ export type Request = {
 	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Join:<grid>" its way is reached by road or
 	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level;
 	-- "Sent" expeditions that ever set out; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
-	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers.
-	-- From the moment they asked: "Dig", "Road", "Water" and "Wall" cells painted; "Gain:<good>"; "Feel:<sensor>", "Rest" and
+	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers; "Wonder" wonders that stand.
+	-- From the moment they asked: "Mark" cells marked to be dug; "Dig" cells dug; "Floor", "Road", "Water" and "Wall" cells painted; "Gain:<good>"; "Feel:<sensor>", "Rest" and
 	-- "Friend" seconds.
 	Goal: string,
 	Amount: number,
@@ -53,13 +53,13 @@ local function ask(
 	}
 end
 
--- The first quarter of an hour: rock, roofs, water, food, daylight, roads, planks, a market -------------------------
+-- The first quarter of an hour. It leads both ways: they dig what is marked while the golem builds outside -------------
 ask(
 	"FirstDig",
-	"Dig",
-	9,
-	"Hello, golem! Dig us a room, right beside your heart?",
-	"Look at that! Room for a house.",
+	"Mark",
+	12,
+	"Hello, golem! Mark us a room to dig, beside your heart?",
+	"Picks out! Dig, dig, dig. You go on, we've got this.",
 	5,
 	{ Wood = 4 },
 	{ Grid = "Chest" }
@@ -68,61 +68,41 @@ ask(
 	"FirstHouse",
 	"Build:House",
 	1,
-	"Perfect! Now put a house in the room you dug.",
-	"A home! We can hear your heart from bed.",
+	"While we dig: a house in the sun, by the road out there?",
+	"A home with a view! We waved at your ear.",
 	5,
 	{ Wood = 6 },
-	{ Grid = "Chest" }
+	{ Grid = "LeftShoulder" }
 )
 ask(
 	"FirstWell",
 	"Build:DripWell",
 	1,
-	"We're thirsty. Dig a bit more and build a drip well?",
+	"Thirsty work! Put a drip well in the room we dug.",
 	"You drip. We mean that kindly.",
 	5,
 	{ Wood = 8 },
 	{ Grid = "Chest" }
 )
 ask(
-	"FirstCellar",
-	"Build:MushroomCellar",
-	1,
-	"And our bellies rumble. Mushrooms love the dark!",
-	"Mushrooms! They grew while we looked.",
-	5,
-	{ Wood = 10 },
-	{ Grid = "Chest" }
-)
-ask(
-	"MoreHouses",
-	"Build:House",
-	2,
-	"Our cousins want to move in. A second house?",
-	"The cousins brought cake.",
-	10,
-	{ Wood = 8 },
-	{ Grid = "Chest" }
-)
-ask(
-	"SeeTheSun",
-	"Join:LeftShoulder",
-	1,
-	"Dig to the way out, up on the side. We miss the sun!",
-	"Daylight! And what a view!",
-	10,
-	{ Wood = 10 },
-	{ Grid = "Chest" }
-)
-ask(
 	"FirstRoad",
 	"Road",
 	5,
-	"Draw a road up here, so that nobody gets lost.",
+	"Make the road out on your shoulder a bit longer?",
 	"A road! It goes all the way to there!",
 	10,
 	{ Wood = 8 },
 	{ Grid = "LeftShoulder" }
+)
+ask(
+	"FirstCellar",
+	"Build:MushroomCellar",
+	1,
+	"Our bellies rumble. Mark a wider room, for mushrooms!",
+	"Mushrooms! They grew while we looked.",
+	5,
+	{ Wood = 10 },
+	{ Grid = "Chest" }
 )
 ask(
 	"FirstTrees",
@@ -133,6 +113,25 @@ ask(
 	10,
 	{ Wood = 10 },
 	{ Grid = "LeftShoulder" }
+)
+ask(
+	"MoreHouses",
+	"Build:House",
+	2,
+	"Our cousins want to move in. A second house?",
+	"The cousins brought cake.",
+	10,
+	{ Wood = 8 }
+)
+ask(
+	"BigDig",
+	"Mark",
+	40,
+	"Mark a whole hall for us. We'll dig while you see the world.",
+	"That will take a while. We packed sandwiches.",
+	10,
+	{ Wood = 8 },
+	{ Grid = "Chest" }
 )
 ask(
 	"GatherWood",
@@ -161,6 +160,16 @@ ask(
 	"Ooh. So that's what your ribs look like.",
 	10,
 	{ Wood = 8 },
+	{ Grid = "Chest" }
+)
+ask(
+	"FirstFloor",
+	"Floor",
+	5,
+	"One room above the other! Lay a floor across a tall cave?",
+	"Upstairs! We have an UPSTAIRS!",
+	10,
+	{ Wood = 10 },
 	{ Grid = "Chest" }
 )
 ask(
@@ -373,10 +382,20 @@ ask(
 	"ThirtyTwo",
 	"People",
 	32,
-	"The other shoulder looks nice too. Can we be thirty-two?",
-	"We put flags on it. It's ours. Yours. Ours.",
+	"There's talk of your other shoulder. Can we be thirty-two?",
+	"Thirty-two! The tuba is now a brass band.",
 	25,
 	{ Planks = 10 }
+)
+ask(
+	"OtherShoulder",
+	"Join:RightShoulder",
+	1,
+	"Mark a tunnel to your other shoulder? We'll do the rest.",
+	"Two shoulders! Twice the sheep!",
+	25,
+	{ Wood = 25 },
+	{ Grid = "Chest" }
 )
 ask(
 	"FirstTavern",
@@ -490,6 +509,16 @@ ask(
 	"Sixty-four! The queue for the bath is a landmark.",
 	45,
 	{ Bricks = 8 }
+)
+ask(
+	"DeepRoom",
+	"Dig",
+	60,
+	"A forge wants a hall of its own. Sixty cells, deep down?",
+	"Our arms are longer than this morning.",
+	45,
+	{ Stone = 20 },
+	{ Grid = "Chest" }
 )
 ask(
 	"FirstForge",
@@ -606,6 +635,16 @@ ask(
 	{ Bricks = 14 }
 )
 ask(
+	"ReachBack",
+	"Join:Back",
+	1,
+	"Three gardens on your back! Is there a way through?",
+	"We found a scarf back there. It's enormous.",
+	60,
+	{ Bricks = 14 },
+	{ Grid = "Chest" }
+)
+ask(
 	"FirstAle",
 	"Build:Brewery",
 	1,
@@ -669,6 +708,16 @@ ask(
 	{ Bricks = 20 }
 )
 ask(
+	"ReachSkull",
+	"Join:Skull",
+	1,
+	"What goes on in your head? We'd like to dig up and see.",
+	"It's roomy! In a good way.",
+	90,
+	{ Gems = 2 },
+	{ Grid = "Chest" }
+)
+ask(
 	"FirstEcho",
 	"Build:EchoHall",
 	1,
@@ -676,6 +725,16 @@ ask(
 	"We sang, and all of you sang back.",
 	90,
 	{ Planks = 20 }
+)
+ask(
+	"ReachCrown",
+	"Join:Crown",
+	1,
+	"Up through your head to the top! What a place for a castle.",
+	"We can see the sea. We can see TWO seas!",
+	100,
+	{ Bricks = 20 },
+	{ Grid = "Skull" }
 )
 ask(
 	"KeepPeople",
@@ -786,6 +845,194 @@ ask(
 	"We are a kingdom. You are our kingdom.",
 	1000,
 	{ Jewels = 10 }
+)
+
+-- A kingdom that fills the whole golem ---------------------------------------------------------------------------------
+ask(
+	"BusyBarracks",
+	"Army",
+	8,
+	"Eight soldiers could guard the heart in turns.",
+	"They guard it so well that nobody finds it. Even them.",
+	250,
+	{ Weapons = 8 }
+)
+ask(
+	"ThreeHundred",
+	"People",
+	300,
+	"Three hundred! We'd have a queue for the queue.",
+	"It has a very good atmosphere, that queue.",
+	300,
+	{ Bricks = 40 }
+)
+ask(
+	"ReachLeg",
+	"Join:LeftLeg",
+	1,
+	"All the way down to your knees! There's coal, they say.",
+	"Deep, dark and a bit ticklish. For you.",
+	300,
+	{ Coal = 40 },
+	{ Grid = "Chest" }
+)
+ask(
+	"GreatStores",
+	"Build:Storehouse",
+	5,
+	"Five storehouses, and nothing stands in the rain.",
+	"We lost Uncle Bo in the third one. Found him!",
+	300,
+	{ Planks = 40 }
+)
+ask(
+	"ThirdLevel",
+	"Deep",
+	3,
+	"Further down it glows, they say. Shall we look?",
+	"Mushrooms as big as houses! Can we live there? No?",
+	300,
+	{ Gems = 3 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"GuildTown",
+	"Rank:Guildfolk",
+	120,
+	"A hundred and twenty Guildfolk! Imagine the handshakes.",
+	"It took all day. Nobody was left out.",
+	400,
+	{ Tools = 15 }
+)
+ask(
+	"FourHundred",
+	"People",
+	400,
+	"Four hundred of us, and every one has a favourite toe.",
+	"It's the left big one. It wasn't close.",
+	400,
+	{ Bricks = 50 }
+)
+ask(
+	"Wonder",
+	"Wonder",
+	1,
+	"We dream of a wonder. Live your way, and we'll build it!",
+	"People come from far away just to stand and point.",
+	600,
+	{ Jewels = 4 }
+)
+ask(
+	"GreatHall",
+	"Dig",
+	250,
+	"The biggest cave there ever was! Take your time. We will.",
+	"We shouted in it. It's still coming back.",
+	400,
+	{ Gems = 4 }
+)
+ask(
+	"KeepGrandest",
+	"Keep",
+	4,
+	"One more floor for the Keep. The hats need a room, too.",
+	"The hats are very happy.",
+	800,
+	{ Jewels = 8 }
+)
+ask(
+	"StrongGolem",
+	"Power",
+	20,
+	"Twenty steps at the anvil, and nothing can shake us.",
+	"You flexed! We all fell over. Worth it.",
+	500,
+	{ Iron = 30 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"ReachOtherLeg",
+	"Join:RightLeg",
+	1,
+	"The other knee is jealous. A tunnel down there too?",
+	"Now you're the same on both sides. How elegant.",
+	400,
+	{ Coal = 40 },
+	{ Grid = "Chest" }
+)
+ask(
+	"SixtyHouses",
+	"Build:House",
+	60,
+	"Sixty houses! Somebody will have to number them.",
+	"He started at the wrong end. Don't tell him.",
+	600,
+	{ Bricks = 60 }
+)
+ask(
+	"SixHundred",
+	"People",
+	600,
+	"Six hundred! We need a bigger group picture.",
+	"Half of us blinked.",
+	600,
+	{ Tools = 20 }
+)
+ask(
+	"GrandArmy",
+	"Army",
+	20,
+	"Twenty soldiers, and a parade every Tuesday?",
+	"It's Tuesday every day now.",
+	600,
+	{ Weapons = 15 }
+)
+ask(
+	"GrandCourt",
+	"Rank:Courtiers",
+	150,
+	"A hundred and fifty Courtiers. Think of the wigs!",
+	"A bird has moved into one. It pays rent.",
+	1000,
+	{ Gems = 10 }
+)
+ask(
+	"EightHundred",
+	"People",
+	800,
+	"Eight hundred. You must feel us walking by now.",
+	"Sorry. We'll wear socks.",
+	800,
+	{ Bricks = 80 }
+)
+ask(
+	"LastLevel",
+	"Deep",
+	5,
+	"Nobody has ever seen the bottom of the Deep. Nobody yet.",
+	"It's warm down there. Like a heart.",
+	1000,
+	{ Gems = 10 },
+	{ Place = "DeepStair" }
+)
+ask(
+	"Thousand",
+	"People",
+	1000,
+	"A thousand people on one golem. Shall we be a legend?",
+	"A thousand! They'll sing about you. We'll start.",
+	3000,
+	{ Jewels = 20 }
+)
+ask(
+	"DigMore",
+	"Dig",
+	120,
+	"There's always room for one more cave. Dig with us?",
+	"And another one! We should write down where they are.",
+	80,
+	{ Stone = 30 },
+	{ Repeat = true }
 )
 
 -- For the fun of it, again and again ---------------------------------------------------------------------------------

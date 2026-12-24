@@ -17,6 +17,9 @@ local Requests = {}
 
 local requestOrder = Core.Ordered(KingdomRequestConfig)
 
+-- What counts cells painted since they asked
+local PAINTED: { [string]: boolean } = { Mark = true, Dig = true, Floor = true, Road = true, Water = true, Wall = true }
+
 type Goal = { Name: string, Argument: string }
 local goals: { [string]: Goal } = {}
 for kind, request in KingdomRequestConfig do
@@ -62,7 +65,7 @@ local function measure(
 			level = if building.Kind == "Keep" and building.Progress >= 1 then building.Level else level
 		end
 		return level, true
-	elseif name == "Dig" or name == "Road" or name == "Water" or name == "Wall" then
+	elseif PAINTED[name] then
 		return memory.Painted[name] or 0, false
 	elseif name == "Gain" then
 		return memory.Gained[argument] or 0, false
@@ -85,6 +88,12 @@ local function measure(
 			levels += level
 		end
 		return levels, true
+	elseif name == "Wonder" then
+		local count = 0
+		for _, building in state.Buildings do
+			count += if CityConfig[building.Kind].Culture and building.Progress >= 1 then 1 else 0
+		end
+		return count, true
 	elseif name == "Army" then
 		return BoardingSim.ArmySize(state.Army), true
 	end
@@ -106,7 +115,9 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return state.Totals.Deepest > 0
 	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
 		return (Core.Count(state, "Keep")) > 0
-	elseif goal.Name == "Dig" then
+	elseif goal.Name == "Join" then
+		return state.Open[goal.Argument :: any] == true
+	elseif goal.Name == "Dig" or goal.Name == "Mark" then
 		local rock = 0
 		for _, id in Grid.Ids do
 			if state.Open[id] and Grid.Of(id).Kind == "Cave" then
@@ -114,7 +125,7 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 				rock += count
 			end
 		end
-		return rock + (memory.Painted.Dig or 0) >= request.Amount
+		return rock + (memory.Painted.Dig or 0) >= request.Amount * 2
 	elseif goal.Name == "Build" then
 		local _, total = Core.Count(state, goal.Argument)
 		return total >= request.Amount or state.MostPeople >= CityConfig[goal.Argument].People
@@ -132,6 +143,7 @@ local OUTINGS: { [string]: boolean } = {
 	Deep = true,
 	Mined = true,
 	Power = true,
+	Wonder = true,
 }
 
 -- The next of the list that is neither done, nor put off, nor out of reach

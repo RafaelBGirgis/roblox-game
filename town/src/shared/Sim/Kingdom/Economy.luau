@@ -78,7 +78,7 @@ local function weather(building: Building, from: string, sensors: Types.Sensors,
 	elseif from == "Rain" then
 		strength = unit(sensors.Rain) * land.Rain
 	elseif from == "Wind" then
-		strength = math.max(land.Wind * KINGDOM.Breeze, unit(sensors.Speed))
+		strength = math.max(land.Wind * KINGDOM.Breeze, unit(sensors.Speed), unit(sensors.Wind or 0))
 	elseif from == "Motion" or from == "Heart" then
 		strength = unit(sensors.Speed)
 	elseif from == "Water" then

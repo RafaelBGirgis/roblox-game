@@ -286,7 +286,17 @@ local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: n
 	{ Grid = "Chest", Left = 17, Right = 24, Bottom = 29, Top = 36 }
 
 -- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
-local Start = { Across = 10, Row = 32, Up = 5.2 }
+local Start = {
+	Across = 10,
+	Row = 32,
+	Up = 5.2,
+	-- Open ground from birth, so that building outside works from the first minute: a tunnel from the heart to the way to the
+	-- left shoulder, and a road from its door
+	Paths = {
+		{ Grid = "Chest" :: GridId, Left = 1, Right = 17, Bottom = 35, Top = 36 },
+		{ Grid = "LeftShoulder" :: GridId, Left = 16, Right = 25, Bottom = 18, Top = 18 },
+	},
+}
 
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"

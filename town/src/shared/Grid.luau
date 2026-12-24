@@ -143,6 +143,17 @@ for _, shape in shapes do
 		if shape.Ways[cell] then
 			cells[cell] = if shape.Deck then "r" else "1"
 		end
+		for _, path in START.Paths do
+			if
+				path.Grid == shape.Id
+				and column >= path.Left
+				and column <= path.Right
+				and row >= path.Bottom
+				and row <= path.Top
+			then
+				cells[cell] = if shape.Deck then "r" else "1"
+			end
+		end
 	end
 	shape.Start = table.concat(cells)
 end

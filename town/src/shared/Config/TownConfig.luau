@@ -163,10 +163,18 @@ local TownConfig = {
 			RightLeg = { Stone = 1.5, Coal = 1.5 },
 		},
 		BareRain = 12, -- water in cups and hats at full rain
-		-- By hand, standing at a grove (Sensors.Gathering "Wood") or an outcrop ("Ore")
+		-- By hand, for each minute at such a place (Sensors.Gathering): a grove is "Wood", an outcrop "Ore"
 		Gather = {
 			Wood = { Wood = 40 },
 			Ore = { Stone = 24, Ore = 6 },
+			Fish = { Fish = 24 },
+			Mushrooms = { Mushrooms = 30 },
+			Grain = { Grain = 26 },
+			Clay = { Clay = 20 },
+			Herbs = { Herbs = 18 },
+			Wool = { Wool = 18 },
+			Coal = { Coal = 11 },
+			Gems = { Gems = 0.8 },
 		},
 		Trade = 12, -- of the scarcest raw good while a bridge is open
 

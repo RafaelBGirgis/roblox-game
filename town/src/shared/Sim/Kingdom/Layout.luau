@@ -153,10 +153,6 @@ local function spread(state: KingdomState, layout: Core.Layout)
 	layout.Near = near
 end
 
-local function look(state: KingdomState, layout: Core.Layout, building: Building)
-	layout.Around[building.Id] = Grid.Near(state, building.Id, CityConfig[building.Kind].Range or 0)
-end
-
 -- Quick while nothing changed: Grid keeps what it found out, and gives the same table again.
 function Layout.Of(state: KingdomState): Core.Layout
 	local memory = Core.Memory(state)
@@ -169,6 +165,7 @@ function Layout.Of(state: KingdomState): Core.Layout
 	local shore: { [number]: number } = {}
 	local around: { [number]: { [number]: number } } = {}
 	local stale: { Building } = {}
+	local unseen: { [number]: number } = {}
 	for _, building in state.Buildings do
 		if CityConfig[building.Kind].Workers > 0 then
 			table.insert(crews, building)
@@ -188,13 +185,16 @@ function Layout.Of(state: KingdomState): Core.Layout
 				local waited = kept and table.find(kept.Stale, building)
 				table.insert(stale, if waited then #stale + 1 else 1, building)
 			else
-				around[building.Id] = Grid.Near(state, building.Id, config.Range)
+				unseen[building.Id] = config.Range
 			end
 		end
 		if config.Makes and config.Makes.From == "Water" then
 			local wet = Grid.Beside(state, building.Grid, building.Kind, building.Plot, building.Turn, "w")
 			shore[building.Id] = math.min(1, wet / KINGDOM.DockCells)
 		end
+	end
+	for id, near in Grid.NearAll(state, unseen) do
+		around[id] = near
 	end
 	local walls, moat = castle(state)
 	local made: Core.Layout = {
@@ -218,11 +218,15 @@ function Layout.Refresh(state: KingdomState)
 	if #layout.Stale == 0 then
 		return
 	end
+	local ranges: { [number]: number } = {}
 	for _ = 1, KINGDOM.LooksPerStep do
 		local building = table.remove(layout.Stale)
 		if building then
-			look(state, layout, building)
+			ranges[building.Id] = CityConfig[building.Kind].Range or 0
 		end
+	end
+	for id, near in Grid.NearAll(state, ranges) do
+		layout.Around[id] = near
 	end
 	spread(state, layout)
 end
