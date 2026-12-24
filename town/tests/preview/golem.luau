@@ -22,7 +22,7 @@ local TOWN = {
 	RightShoulder = { "Windmill", "Hut", "Square", "Dock", "Cottage", "Springs" },
 	Back = { "Hut", "IceMine", "Cottage", "Farm", "BridgeHouse", "Hut", "Storehouse", "Square" },
 	Head = { "Lantern", "Windmill", "Hut", "Cottage", "Farm" },
-	Chest = { "Storehouse", "Cottage", "Hut", "Hut", "Springs", "Cottage", "Lantern", "Hut" },
+	Chest = { "DripWell", "Storehouse", "MushroomCellar", "Hut", "HeartForge", "Cottage", "EchoHall", "Burrow" },
 }
 
 local function write(list, part, at, shape, material)
@@ -45,39 +45,18 @@ local function shapeOf(part)
 		else part.Shape.Name
 end
 
-local function plain(list, scale, frame, size, color)
-	local part = roblox.Instance.new("Part")
-	part.Size = size * scale
-	part.Color = color
-	part.CastShadow = true
-	write(list, part, frame, "Block")
-end
-
--- The land and houses of the districts in `only`; the floors inside are stand-ins until Deck has them.
+-- The land and houses of the districts in `only`.
 local function addTown(list, model, scale, only)
 	for id in only do
 		local part = Body.Part(model, id)
 		local place = part.CFrame
 		local origin = (place.Rotation + place.Position / scale) * Body.DeckOffset(id, 1)
-		if id == "Chest" then
-			for floor = 0, 2 do
-				plain(
-					list,
-					scale,
-					place * CFrame.new(Vector3.new(0, -1.13 + floor * 0.62, -0.31) * scale),
-					Vector3.new(1.84, 0.06, 1.28),
-					Color3.fromRGB(178, 128, 82)
-				)
-			end
-		else
-			for _, item in Deck.Build(id, scale, 4, nil, origin).Items do
-				write(list, item.Part, item.Part.CFrame, item.Spec.Shape)
-			end
+		for _, item in Deck.Build(id, scale, 4, nil, origin).Items do
+			write(list, item.Part, item.Part.CFrame, item.Spec.Shape)
 		end
 		for plot, kind in TOWN[id] do
 			local at = (place.Rotation + place.Position / scale) * Body.PlotOffset(id, plot, 1)
-			local size = if id == "Chest" then 0.62 else 1
-			local handle = BuildingModels.Build(kind, { Variant = plot, Level = 4 }, scale * size, CFrame.new(), nil)
+			local handle = BuildingModels.Build(kind, { Variant = plot, Level = 4 }, scale, CFrame.new(), nil)
 			for _, item in handle.Items do
 				local frame = item.Part.CFrame
 				write(

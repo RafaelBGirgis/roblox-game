@@ -460,7 +460,7 @@ end)
 remotes.TownState(mine)
 run(8)
 local lively = show("with residents", ME)
-assert(lively.Residents == #mine.Residents and lively.Names == #mine.Residents and lively.People == 24 - 12)
+assert(lively.Residents == #mine.Residents and lively.Names == #mine.Residents and lively.People == 24 - #mine.Residents)
 capture("residents")
 
 -- Festivals come and go without a trace
