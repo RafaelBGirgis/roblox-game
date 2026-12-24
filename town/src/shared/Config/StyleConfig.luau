@@ -290,6 +290,7 @@ local StyleConfig = {
 	MovingBitsWithin = 160, -- studs from the camera in which sails turn and boats bob
 
 	People = {
+		ResidentsLow = 12, -- of them on the own town at the lowest quality
 		PerVisible = 2, -- population per figure drawn
 		HeightUnits = 0.15,
 		WalkUnits = 0.13, -- speed, units per second

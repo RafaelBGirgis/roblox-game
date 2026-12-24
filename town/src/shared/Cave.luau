@@ -390,11 +390,12 @@ end
 -- What is buried in a cell of this town's rock. It pays once, however often the cell is dug.
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
 function Cave.Secret(townId: number, district: DistrictId, cell: number): Secret?
-	local seed = (math.abs(townId) % 1000003) * 31 + cell * 7919 + DistrictConfig[district].Order * 104729
-	for _ = 1, 3 do
-		seed = (seed % 2147483647 + 1) * 48271 % 2147483647
+	local seed = ((math.abs(townId) % 1000003) * 31 + cell * 7919 + DistrictConfig[district].Order * 104729) % 2 ^ 32
+	-- Neighbours in the rock must not have neighbouring luck
+	for _ = 1, 4 do
+		seed = bit32.bxor(seed, bit32.rshift(seed, 15)) * 1103515 % 2 ^ 32
 	end
-	local dice = seed / 2147483647
+	local dice = bit32.bxor(seed, bit32.rshift(seed, 13)) / 2 ^ 32
 	return if dice < 0.07
 		then "Ore"
 		elseif dice < 0.11 then "Spring"

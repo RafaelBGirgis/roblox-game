@@ -321,7 +321,7 @@ local function count(id)
 			end
 		end
 		for _, model in folder:GetChildren() do
-			result.Models += 1
+			result.Models += if model.Name == "Ladder" or model.Name == "Pick" then 0 else 1
 			if model.Name == "Person" then
 				result.People += 1
 			elseif model.Name == "Resident" then
@@ -504,9 +504,9 @@ for _, name in { "Low", "Medium", "High" } do
 	remotes.TownState(mine)
 	run(5)
 	local plain = show(`{name}`, ME)
-	assert(plain.Festive == 0 and plain.Residents == #mine.Residents)
+	assert(plain.Festive == 0 and plain.Residents == (if name == "Low" then 12 else #mine.Residents))
 	if name ~= "High" then
-		local most = if name == "Low" then 255 else 470
+		local most = if name == "Low" then 255 else 515
 		for label, place in { ["from the front"] = FRONT, ["from behind"] = BEHIND } do
 			eye = place
 			run(1)

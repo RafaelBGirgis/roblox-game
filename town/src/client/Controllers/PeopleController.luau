@@ -424,7 +424,7 @@ local function recount(crowd: Crowd, view: any, state: TownState, dancing: boole
 			crowd.Squares[districtId] = square
 		end
 	end
-	-- Residents first: every one of them, on the own town. They spread over the districts in the order they came.
+	-- Residents first: every one of them on the own town, or the first few on a slow phone. They spread over the districts in the order they came.
 	local limit = view.People
 	local homes: { DistrictId } = {}
 	for _, districtId in ORDER do
@@ -434,9 +434,13 @@ local function recount(crowd: Crowd, view: any, state: TownState, dancing: boole
 	end
 	local missing: { [string]: DistrictId } = {}
 	local named = 0
+	local most = if not view.Mine
+		then limit
+		elseif view.Level > 2 then math.huge
+		else math.max(limit, STYLE.ResidentsLow)
 	if limit > 0 and #homes > 0 then
 		for i, id in state.Residents or {} do
-			if ResidentConfig[id] and (named < limit or view.Mine) then
+			if ResidentConfig[id] and named < most then
 				missing[id] = homes[(i - 1) % #homes + 1]
 				named += 1
 			end

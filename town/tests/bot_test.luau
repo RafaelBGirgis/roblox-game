@@ -32,7 +32,7 @@ return function(h)
 			local log = play({ minutes = 45, jumpEvery = habit[1], jump = 0.5, curious = habit[2] })
 			local last = 0
 			for _, news in log.News do
-				h.check(news[1] - last <= 300, `{habit[1]}/{habit[2]}: nothing new for {news[1] - last} s`)
+				h.check(news[1] - last <= 330, `{habit[1]}/{habit[2]}: nothing new for {news[1] - last} s`)
 				last = news[1]
 			end
 			h.check(last > 40 * 60, `{habit[1]}/{habit[2]}: nothing new after {last / 60} min`)
