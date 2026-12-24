@@ -1,0 +1,233 @@
+--!strict
+-- The land of the golem, second version: every district is a grid of small cells. It replaces the fixed plots.
+--
+-- "Cave" grids are rock seen from the front (or the back): Columns along X, Rows upwards. Cells are "0" rock, "1" dug.
+-- "Deck" grids are ground seen from above: Columns along X, Rows along Z from front (-Z) to back. Cells are "." free
+-- ground, "r" road, "w" water, "#" kingdom wall, "x" no ground (never changes).
+-- A state string has one character per cell; cells count from 1 along X, then the next row.
+export type GridId =
+	"Chest"
+	| "LeftShoulder"
+	| "RightShoulder"
+	| "LeftArm"
+	| "RightArm"
+	| "LeftLeg"
+	| "RightLeg"
+	| "Skull"
+	| "Back"
+	| "Crown"
+
+export type Grid = {
+	Name: string,
+	Kind: "Cave" | "Deck",
+	BodyPart: string, -- an R15 part
+	Center: Vector3, -- body units from the part's centre: the middle of the floor line (cave) or of the ground (deck)
+	Columns: number,
+	Rows: number,
+	Faces: "Front" | "Back", -- the side a cave is open to; doors on a deck face the nearest road
+	Depth: number, -- of a cave's room, in body units
+	Shelf: { Rows: number, Drop: number, Out: number }?, -- a deck in steps: after this many rows it goes down and out
+	Round: boolean?, -- corners of the deck are "x"
+	People: number, -- how many must live on the golem before it opens; 0 from birth
+	Sun: number, -- share of each weather that reaches it
+	Rain: number,
+	Wind: number,
+	Quake: number,
+	Hint: string,
+	Order: number,
+}
+
+local CELL = 0.092 -- body units, both ways: a cottage of 3 x 3 cells is about 0.28 wide
+
+local v = Vector3.new
+local Grids: { [GridId]: Grid } = {
+	Chest = {
+		Name = "Chest",
+		Kind = "Cave",
+		BodyPart = "UpperTorso",
+		Center = v(0, -1.1, -0.31),
+		Columns = 20,
+		Rows = 20,
+		Faces = "Front",
+		Depth = 1.28,
+		People = 0,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 0.5,
+		Hint = "Dig your own caves, right beside your heart.",
+		Order = 1,
+	},
+	LeftShoulder = {
+		Name = "Left Shoulder",
+		Kind = "Deck",
+		BodyPart = "UpperTorso",
+		Center = v(-1.36, 1.08, 0),
+		Columns = 15,
+		Rows = 17,
+		Faces = "Front",
+		Depth = 0,
+		People = 0,
+		Sun = 1,
+		Rain = 1,
+		Wind = 0.7,
+		Quake = 1,
+		Hint = "Sunny and open. Good for fields.",
+		Order = 2,
+	},
+	RightShoulder = {
+		Name = "Right Shoulder",
+		Kind = "Deck",
+		BodyPart = "UpperTorso",
+		Center = v(1.36, 1.08, 0),
+		Columns = 15,
+		Rows = 17,
+		Faces = "Front",
+		Depth = 0,
+		People = 30,
+		Sun = 1,
+		Rain = 1,
+		Wind = 0.7,
+		Quake = 1,
+		Hint = "Sunny and open. Good for fields.",
+		Order = 3,
+	},
+	LeftArm = {
+		Name = "Left Arm",
+		Kind = "Cave",
+		BodyPart = "LeftLowerArm",
+		Center = v(-0.24, -0.5, -0.2),
+		Columns = 9,
+		Rows = 9,
+		Faces = "Front",
+		Depth = 0.6,
+		People = 45,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 0.7,
+		Hint = "Swings when you walk. Rich in ore.",
+		Order = 4,
+	},
+	RightArm = {
+		Name = "Right Arm",
+		Kind = "Cave",
+		BodyPart = "RightLowerArm",
+		Center = v(0.24, -0.5, -0.2),
+		Columns = 9,
+		Rows = 9,
+		Faces = "Front",
+		Depth = 0.6,
+		People = 70,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 0.7,
+		Hint = "Swings when you walk. Rich in ore.",
+		Order = 5,
+	},
+	Back = {
+		Name = "Back",
+		Kind = "Deck",
+		BodyPart = "UpperTorso",
+		Center = v(0, 0.35, 0.74),
+		Columns = 21,
+		Rows = 15,
+		Faces = "Back",
+		Depth = 0,
+		Shelf = { Rows = 5, Drop = 0.6, Out = 0 },
+		People = 100,
+		Sun = 0.5,
+		Rain = 0.5,
+		Wind = 0.2,
+		Quake = 0.4,
+		Hint = "Three sheltered terraces.",
+		Order = 6,
+	},
+	LeftLeg = {
+		Name = "Left Leg",
+		Kind = "Cave",
+		BodyPart = "LeftLowerLeg",
+		Center = v(-0.07, -0.55, -0.2),
+		Columns = 9,
+		Rows = 8,
+		Faces = "Front",
+		Depth = 0.6,
+		People = 140,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 1.3,
+		Hint = "Deep and old. Stone and coal lie here.",
+		Order = 7,
+	},
+	RightLeg = {
+		Name = "Right Leg",
+		Kind = "Cave",
+		BodyPart = "RightLowerLeg",
+		Center = v(0.07, -0.55, -0.2),
+		Columns = 9,
+		Rows = 8,
+		Faces = "Front",
+		Depth = 0.6,
+		People = 190,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 1.3,
+		Hint = "Deep and old. Stone and coal lie here.",
+		Order = 8,
+	},
+	Skull = {
+		Name = "Skull",
+		Kind = "Cave",
+		BodyPart = "Head",
+		Center = v(0, -0.42, 0.25),
+		Columns = 11,
+		Rows = 9,
+		Faces = "Back",
+		Depth = 0.6,
+		People = 250,
+		Sun = 0,
+		Rain = 0,
+		Wind = 0,
+		Quake = 0.6,
+		Hint = "Behind your eyes. Ideas echo in here.",
+		Order = 9,
+	},
+	Crown = {
+		Name = "Crown",
+		Kind = "Deck",
+		BodyPart = "Head",
+		Center = v(0, 0.66, 0),
+		Columns = 17,
+		Rows = 17,
+		Faces = "Front",
+		Depth = 0,
+		Round = true,
+		People = 320,
+		Sun = 1,
+		Rain = 1.2,
+		Wind = 1.5,
+		Quake = 0.8,
+		Hint = "The top of your world. Fit for a castle.",
+		Order = 10,
+	},
+}
+
+-- Ways between districts. Both cells are always open ground ("1" or road) and nothing is built on them. A district is
+-- part of the town once its way is reached by road or tunnel. Caves: column, row. Decks: column, row.
+export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB: number, RowB: number }
+local Ways: { Way } = {
+	{ A = "Chest", ColumnA = 1, RowA = 18, B = "LeftShoulder", ColumnB = 13, RowB = 9 },
+	{ A = "Chest", ColumnA = 20, RowA = 18, B = "RightShoulder", ColumnB = 3, RowB = 9 },
+	{ A = "LeftShoulder", ColumnA = 2, RowA = 9, B = "LeftArm", ColumnB = 5, RowB = 9 },
+	{ A = "RightShoulder", ColumnA = 14, RowA = 9, B = "RightArm", ColumnB = 5, RowB = 9 },
+	{ A = "Chest", ColumnA = 10, RowA = 5, B = "Back", ColumnB = 11, RowB = 1 },
+	{ A = "Chest", ColumnA = 5, RowA = 1, B = "LeftLeg", ColumnB = 5, RowB = 8 },
+	{ A = "Chest", ColumnA = 16, RowA = 1, B = "RightLeg", ColumnB = 5, RowB = 8 },
+	{ A = "Chest", ColumnA = 10, RowA = 20, B = "Skull", ColumnB = 6, RowB = 1 },
+	{ A = "Skull", ColumnA = 6, RowA = 9, B = "Crown", ColumnB = 9, RowB = 14 },
+}
+
+return table.freeze({ Cell = CELL, Grids = table.freeze(Grids), Ways = table.freeze(Ways) })

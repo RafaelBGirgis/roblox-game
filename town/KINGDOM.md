@@ -1,0 +1,116 @@
+# From town to kingdom
+
+The plan for the second half of the game. Where it differs from DESIGN.md, this file wins.
+
+Rafael asked (2026-12-24): dig "in the arms and the head and the legs"; "I do like the grid system. Just allow a lot more
+grids"; city building with "a lot of inspiration from something like Anno 1800"; "these houses are only a small part of a
+town, of a kingdom. We create a castle with moats and rivers"; "an underground area so that you can mine ore and make
+yourself stronger as a golem", "pretty dangerous", with mobs, "a safe area", "a little bit grindy"; "train soldiers and
+send soldiers onto other people so that it fights their soldiers on their land", "the goal is to get to their central
+gemstone"; and, for when you are away, "sending your own people out to go farm for you in a safe way. But it's also a lot
+slower". The world above ground stays as it is for now. Ideas from city builders are welcome; names, art, texts and
+screens of existing games are not.
+
+## How the parts feed each other
+
+    weather and movement ──> raw goods ──> workshops ──> homes rise ──> more workers, coins, castle
+            the Deep ──> ore, coal, gems ──┘        └──> weapons ──> soldiers ──> gemstone fights
+                └──> gems, iron ──> golem power (skin, fists, pick, core) ──> deeper levels, stronger fights
+            expeditions ──> the same goods, slower, also while away
+
+- Nothing is needed from only one source: every good of the Deep also comes slowly from the golem's own rock or expeditions.
+- The body still matters: sun grows fields, rain fills barrels, running turns mills and beats the heart that fires the forge.
+
+## Land (`Config/GridConfig`, `Shared/Grid`)
+
+Ten districts, each a grid of cells: six caves to dig (chest, arms, legs, skull) and four decks to lay out (shoulders,
+back, crown), about 1,900 cells. All open one after the other as people arrive. `Grid.luau` replaces `Cave.luau`,
+`DistrictConfig` and the plots.
+- **Caves**: dig and fill, as now. Tunnels are the roads.
+- **Decks**: paint roads, water (rivers, moats, ponds) and kingdom walls with the same strokes that dig. Roads cost a
+  little wood, later stone; water is free; walls cost bricks.
+- **Ways** join the districts. A building works only if a road or tunnel leads from it to a storehouse; the heart's cave is the
+  first storehouse. Digging from the heart to a way is what opens an arm or a leg.
+- A building's `Plot` is the middle cell of its ground (deck) or the middle cell of its floor (cave). `Fit = { W, D, H }`, W and
+  D odd: W x D on a deck, W x H in a cave. `Turn` 0..3 on decks. The front must touch a road, or open ground in a cave.
+- State: `TownState.Land: { [GridId]: { Cells: string, Found: string } }`.
+
+`Grid.luau` (pure; owner "sim"):
+`Grid.Of(id)`, `Grid.Count(id)`, `Grid.Cell(id, column, row)`, `Grid.At(id, cell): (column, row)`, `Grid.Start(id): string`,
+`Grid.Place(id, cell): Vector3` (body units from the BodyPart's centre: middle of the cell's floor), `Grid.Facing(id, turn): Vector3`,
+`Grid.Footprint(id, kind, plot, turn): { number }`, `Grid.Owner(id, buildings): { [number]: Building }`,
+`Grid.Fits(state, id, kind, plot, turn): (boolean, string?)`, `Grid.CanPaint(state, id, cell, tool): (boolean, string?)` with
+tool "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear", `Grid.IsHeart(id, cell)`, `Grid.IsWay(id, cell)`,
+`Grid.Reach(state): { [number]: number }` (building id to steps to the nearest storehouse, nil when cut off), `Grid.Secret(townId, id, cell)`.
+
+## Goods (`Config/GoodsConfig`, owner "sim")
+
+Raw: Water, Wood, Grain, Mushrooms, Fish, Herbs, Wool, Clay, Stone, Coal, Ore, Gems.
+Made: Planks, Bricks, Flour, Bread, Ale, Cloth, Soap, Stew, Iron, Tools, Weapons, Jewels. And Coins, from homes.
+One stock for the whole town with a limit per good, raised by storehouses. The old "Food" is gone.
+
+## Buildings (`Config/BuildingConfig`, second version, owner "sim")
+
+    Homes      House (one building, Level 1..4: the home rises with its people)
+    Raw        RainBarrel DripWell TreeNursery GrainFarm MushroomCellar FishingDock HerbGarden Sheepfold ClayPit Quarry CoalPit OreMine
+    Workshops  Sawmill Brickworks Windmill Bakery Brewery Weaver SoapMaker Cookhouse HeartForge Toolsmith Armory Jeweller
+    Services   Storehouse Market Tavern EchoHall School Bathhouse Springs BridgeHouse Lantern WayfarersHall
+    Defence    Gatehouse Watchtower Barracks
+    Kingdom    Keep (Level 1..4) SunTemple RainOrgan CoralPalace StarDome KiteTower DreamGarden
+    Small      CaveLamp GlowCaps Bunk Bookshelf LongTable Pond Fern Banner Swing Statue Tree Fountain Bench Flowerbed
+
+Sizes: homes 3x3x3; raw 3x3 to 5x5; workshops 3x3x3 or 5x3x4; services 3x3 to 5x5; Keep 7x7x7; wonders 5x5x6; Gatehouse 3x1x3
+(stands in a wall line over a road); Watchtower 1x1x4; small things 1x1x1 to 3x1x2.
+Fields: Name, Description, Cost {good = n}, Coins, Upkeep, People (to unlock), Tier (who works there), Workers, Makes { Good, PerMinute, From? },
+Uses { [good] = PerMinute }, Range (services, in steps along roads), Serves (a need), Homes, Stock, Place, Fit, Group (as above), Order,
+Mood, QuakeGuard, FloodDrain, Fragile, Defence, Culture, CulturePoints, Decor, Hangs.
+
+Productivity of a building = connection x workers x goods in stock x weather x health; players must be able to see which one is missing.
+
+## People (`Config/PeopleConfig`, owner "sim")
+
+Four ranks: Settlers, Crafters, Guildfolk, Courtiers. Each lives in a House of that level, works in buildings of its Tier, pays
+coins, and has needs. Goods: Settlers water, mushrooms or fish; Crafters also bread, cloth, soap; Guildfolk also stew, ale, tools;
+Courtiers also jewels. Services: Market; Tavern, School; Bathhouse, EchoHall; Keep. When every need of a home is met for a while
+its people ask to rise: the player pays planks, bricks or tools and the house gets its next level. Needs that stop being met make
+people unhappy and slow, never a sudden collapse. Several hundred people in a full kingdom.
+The castle: Keep, closed walls, towers, gatehouse and a moat of water around them give a castle rank with its own rewards and defence.
+
+`TownState` second version: Land, Buildings (with Level, Turn), Goods, Limits, Rates { [good] = { In, Out } } per minute, Coins, People
+{ [rank] = number }, Workers { [rank] = { Free, Needed } }, Needs { [rank] = { [need] = share 0..1 } }, Castle { Rank, Walls, Moat },
+Power, Expeditions, plus what is still used of the first version. Per building only what clients need: `Work` 0..1 and `Lacks`
+("Road" | "Workers" | "Weather" | "Room" | a good | nil). State is sent as changes, not whole, once it gets big.
+
+## The Deep (owner "deep")
+
+A mine under the island, far below it in the same server, entered from a stair in the meadow and with the Deep button.
+- **Camp**: safe, warm, no mobs. Lift, chest where the haul is banked, anvil where the golem gets stronger, a map of the levels.
+- **Levels** 1..5, each deeper, darker and richer: big caves and tunnels for giants, veins to break with the pick (hit, crack, burst,
+  pieces fly to you), some cave-ins to dodge. New rocks and mobs after a while; the way changes from day to day.
+- **Mobs**, original, readable, and all telegraph: small ones in packs, one that shoots, one that hides as an ore vein, a big slow one,
+  and a boss on level 5. They come more often the longer one stays, so a player has to stay awake.
+- **Risk**: a bag with room for so much. Bank it at a lift. Knocked out: half of the bag stays behind for a few minutes, golem wakes in
+  the camp. The town is never hurt in the Deep.
+- **Power** (`Config/PowerConfig`), bought at the anvil with iron, gems and tools: Skin (base health), Fists, Pick, Bag, Core (recovery).
+  Many small steps, each a bit dearer. It counts in fights on Battle Isle too, softened so that a new golem still has a chance.
+- Everybody is the same size down there.
+- Contract: `TownService:Deposit(player, goods): goods` (what fitted), `TownService:GetPower(player): { [string]: number }`,
+  `TownService:BuyPower(player, id): (boolean, string?)`.
+
+## Expeditions (owner "sim", screens "ui")
+
+From the WayfarersHall: choose a place, how many free people, and for how long (15 minutes to 8 hours). Safe: everybody comes back.
+Clearly slower than playing: about a fifth of what the same time in the Deep gives. They go on while the player idles or is away.
+
+## Boarding (third round, after the city)
+
+Barracks turn weapons, food and coins into soldiers: Spears, Archers, Climbers. On Battle Isle golems still fight, and soldiers are
+sent over when two golems are close: ropes fly, soldiers land on a shoulder, the back or a foot and walk the real roads and tunnels
+towards the heart. Gates, towers, walls, moats and the defender's own soldiers slow them, and so does a cleverly dug cave. Holding the
+heart long enough takes the gemstone and wins the fight. The town is whole again afterwards.
+
+## Speed
+
+A full kingdom must run on phones. Only the district in view of the building camera is drawn in full; everything else in few parts.
+Budgets for the own golem, with people, land and buildings: high 1500, medium 700, low 380 parts; other golems 250, 120, 60.
+The simulation steps a kingdom of 150 buildings in under 1 ms.
