@@ -12,12 +12,37 @@ local Sample = { Grid = Grid, GridConfig = GridConfig, CityConfig = CityConfig }
 
 function Sample.Empty(id)
 	local state = {
-		Version = 2, TownId = id, Name = "Test", Land = Grid.NewLand(), Open = {}, Buildings = {}, Goods = {}, Limits = {},
-		Rates = {}, Coins = 100, CoinsPerMinute = 0,
+		Version = 2,
+		TownId = id,
+		Name = "Test",
+		Land = Grid.NewLand(),
+		Open = {},
+		Buildings = {},
+		Goods = {},
+		Limits = {},
+		Rates = {},
+		Coins = 100,
+		CoinsPerMinute = 0,
 		People = { Settlers = 4, Crafters = 0, Guildfolk = 0, Courtiers = 0 },
-		Homes = {}, Workers = {}, Needs = {}, Mood = 0.7, Castle = { Rank = 0, Walls = 0, Moat = 0 }, Power = {},
-		Expeditions = {}, Tier = 1, Culture = {}, Flood = 0, Legends = {}, NextId = 1, Clock = 0, Residents = {},
-		Festivals = {}, Discoveries = {}, Golem = "Fieldstone", MostPeople = 0, Totals = {},
+		Homes = {},
+		Workers = {},
+		Needs = {},
+		Mood = 0.7,
+		Castle = { Rank = 0, Walls = 0, Moat = 0 },
+		Power = {},
+		Expeditions = {},
+		Tier = 1,
+		Culture = {},
+		Flood = 0,
+		Legends = {},
+		NextId = 1,
+		Clock = 0,
+		Residents = {},
+		Festivals = {},
+		Discoveries = {},
+		Golem = "Fieldstone",
+		MostPeople = 0,
+		Totals = {},
 	}
 	for grid in GridConfig.Grids do
 		state.Open[grid] = GridConfig.Grids[grid].People == 0
@@ -43,7 +68,15 @@ function Sample.Put(state, id, kind, column, row, turn, more)
 	local ok, why = Grid.Fits(state, id, kind, plot, turn or 0)
 	assert(ok, `{kind} on {id} at {column}, {row}: {why}`)
 	local building = {
-		Id = state.NextId, Kind = kind, Grid = id, Plot = plot, Turn = turn or 0, Level = 1, Health = 1, Progress = 1, Work = 1,
+		Id = state.NextId,
+		Kind = kind,
+		Grid = id,
+		Plot = plot,
+		Turn = turn or 0,
+		Level = 1,
+		Health = 1,
+		Progress = 1,
+		Work = 1,
 	}
 	for key, value in more or {} do
 		building[key] = value
@@ -84,8 +117,31 @@ function Sample.Full()
 	paint(state, "Chest", "1", 3, 3, 9, 18)
 	paint(state, "Chest", "1", 3, 6, 14, 16)
 	paint(state, "Chest", "1", 10, 10, 18, 20)
-	auto(state, "Chest", { "Storehouse", "MushroomCellar", "Bakery", "House", "House", "HeartForge", "Tavern", "Cookhouse", "LongTable",
-		"House", "Toolsmith", "GlowCaps", "Bunk", "Bench", "Swing", "Bookshelf", "House", "Fern" }, { 1, 2, 3, 4 })
+	auto(
+		state,
+		"Chest",
+		{
+			"Storehouse",
+			"MushroomCellar",
+			"Bakery",
+			"House",
+			"House",
+			"HeartForge",
+			"Tavern",
+			"Cookhouse",
+			"LongTable",
+			"House",
+			"Toolsmith",
+			"GlowCaps",
+			"Bunk",
+			"Bench",
+			"Swing",
+			"Bookshelf",
+			"House",
+			"Fern",
+		},
+		{ 1, 2, 3, 4 }
+	)
 
 	paint(state, "LeftShoulder", "r", 1, 15, 9, 9)
 	paint(state, "LeftShoulder", "r", 1, 15, 4, 4)
@@ -93,16 +149,57 @@ function Sample.Full()
 	paint(state, "LeftShoulder", "r", 9, 9, 4, 15)
 	paint(state, "LeftShoulder", "r", 1, 15, 15, 15)
 	paint(state, "LeftShoulder", "w", 10, 10, 1, 1)
-	auto(state, "LeftShoulder", { "Sheepfold", "GrainFarm", "Market", "Windmill", "House", "House", "House", "TreeNursery", "Sawmill",
-		"WayfarersHall", "Flowerbed", "Tree", "Bench", "Bench", "Tree" }, { 1, 1, 2, 2 })
+	auto(
+		state,
+		"LeftShoulder",
+		{
+			"WayfarersHall",
+			"Sheepfold",
+			"GrainFarm",
+			"Market",
+			"Windmill",
+			"House",
+			"House",
+			"House",
+			"TreeNursery",
+			"Sawmill",
+			"Flowerbed",
+			"Tree",
+			"Bench",
+			"Bench",
+			"Tree",
+		},
+		{ 1, 1, 2, 2 }
+	)
 
+	paint(state, "RightShoulder", "w", 1, 15, 10, 10)
 	paint(state, "RightShoulder", "r", 1, 15, 9, 9)
 	paint(state, "RightShoulder", "r", 1, 15, 4, 4)
 	paint(state, "RightShoulder", "r", 7, 7, 4, 15)
 	paint(state, "RightShoulder", "r", 1, 15, 14, 14)
 	paint(state, "RightShoulder", "r", 15, 15, 4, 14)
-	auto(state, "RightShoulder", { "Barracks", "School", "Fountain", "House", "House", "Brewery", "HerbGarden", "Weaver", "SoapMaker",
-		"House", "House", "RainBarrel", "Tree", "Statue", "Flowerbed" }, { 2, 3, 2, 3 })
+	auto(
+		state,
+		"RightShoulder",
+		{
+			"Barracks",
+			"School",
+			"Fountain",
+			"House",
+			"House",
+			"Brewery",
+			"HerbGarden",
+			"Weaver",
+			"SoapMaker",
+			"House",
+			"House",
+			"RainBarrel",
+			"Tree",
+			"Statue",
+			"Flowerbed",
+		},
+		{ 2, 3, 2, 3 }
+	)
 
 	for _, id in { "LeftArm", "RightArm", "LeftLeg", "RightLeg" } do
 		local top = GridConfig.Grids[id].Rows
@@ -119,8 +216,25 @@ function Sample.Full()
 	end
 	paint(state, "Back", "r", 11, 11, 1, 15)
 	paint(state, "Back", "r", 1, 21, 15, 15)
-	auto(state, "Back", { "House", "Bathhouse", "House", "Storehouse", "Brickworks", "ClayPit", "House", "House", "Bakery", "House", "Bench",
-		"Tree" }, { 2, 3, 4 })
+	auto(
+		state,
+		"Back",
+		{
+			"House",
+			"Bathhouse",
+			"House",
+			"Storehouse",
+			"Brickworks",
+			"ClayPit",
+			"House",
+			"House",
+			"Bakery",
+			"House",
+			"Bench",
+			"Tree",
+		},
+		{ 2, 3, 4 }
+	)
 
 	paint(state, "Skull", "1", 2, 10, 1, 4)
 	paint(state, "Skull", "1", 6, 6, 1, 9)
