@@ -277,7 +277,8 @@ end
 function CityWords.Bar(state: State, count: number, focus: { string }?): { Chip }
 	local needed, known = CityWords.Needed(state), CityWords.Known(state)
 	local score: { [string]: number } = {}
-	local basics = { Water = 40, Wood = 38, Mushrooms = 30, Fish = 20, Stone = 18, Planks = 34, Bricks = 26, Bread = 24 }
+	local basics =
+		{ Water = 40, Wood = 38, Mushrooms = 30, Fish = 20, Stone = 18, Planks = 34, Bricks = 26, Bread = 24 }
 	for _, good in GOOD_ORDER do
 		if known[good] then
 			score[good] = ((basics :: any)[good] or 10) - GoodsConfig[good].Order * 0.01
@@ -353,10 +354,7 @@ function CityWords.Cost(state: State, goods: { [string]: number }, coins: number
 		end
 	end
 	if coins > 0 then
-		table.insert(
-			parts,
-			{ Good = "Coins", Amount = coins, Have = state.Coins, Short = state.Coins + 1e-6 < coins }
-		)
+		table.insert(parts, { Good = "Coins", Amount = coins, Have = state.Coins, Short = state.Coins + 1e-6 < coins })
 	end
 	return parts
 end
@@ -515,7 +513,7 @@ local WEATHER: { [string]: string } = {
 }
 
 -- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong.
-function CityWords.Lacks(state: State, building: Building): string?
+function CityWords.Lacks(building: Building): string?
 	local config, lacks = CityConfig[building.Kind], building.Lacks
 	if building.Progress < 1 then
 		return "Your people are still building this."
@@ -561,7 +559,10 @@ function CityWords.Work(building: Building): string
 		return "Broken"
 	end
 	local share = math.floor(building.Work * 100 + 0.5)
-	return if share >= 100 then "Working at full speed" elseif share <= 0 then "Standing still" else `Working at {share}%`
+	return if share >= 100
+		then "Working at full speed"
+		elseif share <= 0 then "Standing still"
+		else `Working at {share}%`
 end
 
 -- People ------------------------------------------------------------------------------------------
@@ -589,7 +590,10 @@ function CityWords.NeedsOf(state: State, rank: Rank): { Need }
 		if asked and met[id] == nil then
 			return
 		end
-		table.insert(needs, { Id = id, Name = name, Icon = icon, Met = math.clamp(met[id] or 0, 0, 1), Service = service })
+		table.insert(
+			needs,
+			{ Id = id, Name = name, Icon = icon, Met = math.clamp(met[id] or 0, 0, 1), Service = service }
+		)
 	end
 	if config.Goods.Food then
 		add("Food", "Mushrooms or fish", "Mushrooms", false)
@@ -620,9 +624,7 @@ function CityWords.Ranks(state: State): { RankInfo }
 			Free = if workers then math.floor(workers.Free + 1e-6) else 0,
 			Wanted = if workers then math.max(0, math.ceil(workers.Needed - 1e-6)) else 0,
 			Needs = CityWords.NeedsOf(state, id :: Rank),
-			Next = if people < 1 and before
-				then `Raise a home of {before} to bring the first {config.Name}.`
-				else nil,
+			Next = if people < 1 and before then `Raise a home of {before} to bring the first {config.Name}.` else nil,
 		})
 		before = config.Name
 		if people < 1 then
@@ -899,7 +901,9 @@ function CityWords.Goal(state: State, config: any): Goal?
 				if grid == nil or grid == (if onA then way.A else way.B) then
 					grid = if onA then way.A else way.B
 					local columns = GridConfig.Grids[grid :: GridId].Columns
-					cell = if onA then (way.RowA - 1) * columns + way.ColumnA else (way.RowB - 1) * columns + way.ColumnB
+					cell = if onA
+						then (way.RowA - 1) * columns + way.ColumnA
+						else (way.RowB - 1) * columns + way.ColumnB
 					break
 				end
 			end
@@ -946,7 +950,10 @@ function CityWords.Goal(state: State, config: any): Goal?
 	local amount = config.Amount or 1
 	return {
 		Text = config.Text,
-		Counted = if amount > 1 and verb ~= "Feel" and verb ~= "Friend" and verb ~= "Rest"
+		Counted = if amount > 1
+				and verb ~= "Feel"
+				and verb ~= "Friend"
+				and verb ~= "Rest"
 			then `{math.floor(request.Progress * amount + 0.01)} of {math.floor(amount)}`
 			else nil,
 		Share = math.clamp(request.Progress, 0, 1),

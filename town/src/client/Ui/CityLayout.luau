@@ -237,7 +237,7 @@ function CityLayout.Build(w: number, h: number): Build
 		local tools = rect(x, EDGE + top + GAP, column, if small then 50 else 58)
 		local panelY = tools.Y + tools.H + GAP
 		local panel = rect(x, panelY, column, h - EDGE - panelY)
-		local headerH = 40
+		local headerH = 46
 		local wide = x - EDGE * 2
 		local headerW = math.min(wide, 440)
 		local header = rect(EDGE + (wide - headerW) / 2, EDGE, headerW, headerH)
@@ -269,7 +269,7 @@ function CityLayout.Build(w: number, h: number): Build
 	local figure = rect(x, EDGE, 50, 48)
 	local done = rect(x + width - 72, EDGE, 72, 48)
 	local goods = rect(figure.X + 50 + GAP, EDGE, done.X - GAP - figure.X - 50 - GAP, 48)
-	local header = rect(x, EDGE + 48 + GAP, width, 40)
+	local header = rect(x, EDGE + 48 + GAP, width, 46)
 	local panelH = math.clamp(h * 0.3, 176, 250)
 	local panel = rect(x, h - EDGE - panelH, width, panelH)
 	local tools = rect(x, panel.Y - GAP - 52, width, 52)

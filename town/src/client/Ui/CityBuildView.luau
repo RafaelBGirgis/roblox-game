@@ -1,0 +1,1122 @@
+--!strict
+-- The picture of building mode: the little golem with its ten districts, goods, tools, and one panel that holds the
+-- cards, the thing in hand, a stroke, a building or the map of the golem. CityController decides what it shows.
+local CityLayout = require(script.Parent.CityLayout)
+local CityWords = require(script.Parent.CityWords)
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local Layout = require(script.Parent.Layout)
+local Pieces = require(script.Parent.Pieces)
+local Theme = require(script.Parent.Theme)
+
+export type Tool = "Place" | "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear"
+export type Mode = "Cards" | "Hold" | "Paint" | "Building" | "Map"
+
+export type Card = {
+	Kind: string,
+	Name: string,
+	Text: string,
+	Flow: CityWords.Flow,
+	Workers: string?, -- "3 Settlers"
+	Cost: { CityWords.CostPart },
+	Reason: string?, -- why it can't be built yet
+	Locked: boolean, -- not enough people yet
+	Elsewhere: boolean, -- it can only stand on another part of the golem
+	Wanted: boolean, -- the people are asking for one
+	Progress: number?, -- towards a wonder, 0..1
+}
+
+export type Hold = {
+	Card: Card,
+	Status: string,
+	Good: boolean,
+	CanTurn: boolean,
+	CanPlace: boolean,
+	Keys: boolean, -- show the keys' letters
+}
+
+export type Paint = {
+	Tool: Tool,
+	Title: string,
+	Text: string,
+	Now: string?, -- "12 pieces of road"
+	Cost: { CityWords.CostPart },
+	Problem: string?,
+	Tip: string,
+}
+
+export type Inspect = {
+	Title: string,
+	Work: string,
+	Share: number,
+	Broken: boolean,
+	Lacks: string?, -- in plain words; nil when all is well
+	Text: string,
+	Flow: CityWords.Flow,
+	Workers: string?,
+	Needs: { CityWords.Need }?,
+	Repair: { CityWords.CostPart }?,
+	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart } }?,
+	Remove: string, -- "Remove", or "Really?"
+	CanRemove: boolean,
+}
+
+export type Place = {
+	Id: string,
+	Name: string,
+	Open: boolean,
+	People: number, -- to open it
+	Alert: boolean, -- something there is broken or cut off
+	Wanted: boolean,
+}
+
+export type Actions = {
+	Done: () -> (),
+	Goods: () -> (),
+	Request: () -> (),
+	Map: () -> (), -- the little golem was tapped
+	Go: (grid: string) -> (),
+	Tool: (tool: Tool) -> (),
+	Undo: () -> (),
+	Group: (group: string) -> (),
+	Pick: (kind: string) -> (),
+	Turn: () -> (),
+	Place: () -> (),
+	PutBack: () -> (),
+	Repair: () -> (),
+	Rise: () -> (),
+	Remove: () -> (),
+	CloseBuilding: () -> (),
+	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
+}
+
+local STONE = Color3.fromRGB(176, 170, 158)
+local LETTERS: { [string]: string } = {
+	Place = "1",
+	Dig = "2",
+	Fill = "3",
+	Road = "2",
+	Water = "3",
+	Wall = "4",
+	Clear = "5",
+	Undo = "Z",
+}
+local PICTURE = 50
+
+local CityBuildView = {}
+
+function CityBuildView.new(root: Frame, actions: Actions)
+	local view = {}
+	local layout: CityLayout.Build? = nil
+	local input = "Touch"
+	local mode: Mode = "Cards"
+
+	-- The bar: which part of the golem, goods, done --------------------------------------------------
+
+	local figure = Kit.Key({ Name = "Figure", Color = Theme.Honey, ZIndex = 3, Parent = root }, actions.Map)
+	local blocks: { [string]: Frame } = {}
+	for id, at in CityLayout.Figure({ X = 7, Y = 3, W = 36, H = 38 }) do
+		if id ~= "Back" then
+			local block = Kit.new("Frame", {
+				Name = id,
+				BackgroundColor3 = STONE,
+				Position = UDim2.fromOffset(math.floor(at.X), math.floor(at.Y - 1)),
+				Size = UDim2.fromOffset(math.ceil(at.W) + 3, math.ceil(at.H) + 4),
+				Parent = figure.Face,
+			})
+			Kit.Corner(block, 3)
+			blocks[id] = block
+		end
+	end
+	local figureHint = Kit.Label({
+		Name = "KeyHint",
+		Heading = true,
+		Text = "Q E",
+		TextSize = 10,
+		TextColor3 = Theme.Ink,
+		Position = UDim2.new(1, -24, 0, 0),
+		Size = UDim2.fromOffset(22, 12),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Visible = false,
+		ZIndex = 9,
+		Parent = figure.Face,
+	})
+	local goods = Pieces.GoodsBar(root, actions.Goods)
+	local done = Kit.Key({
+		Name = "Done",
+		Text = "Done",
+		TextSize = 18,
+		Color = Theme.Leaf,
+		Parent = root,
+	}, actions.Done)
+
+	-- Where this is, and what the people ask for
+	local header = Kit.Panel({ Name = "Header", Radius = 13, Active = true, ZIndex = 3, Parent = root })
+	local title = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 15,
+		Position = UDim2.fromOffset(12, 3),
+		Size = UDim2.new(1, -90, 0, 16),
+		Parent = header,
+	})
+	local words = Kit.Label({
+		Name = "Words",
+		TextSize = 12,
+		TextWrapped = true,
+		LineHeight = 0.9,
+		TextColor3 = Theme.InkSoft,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(12, 20),
+		Size = UDim2.new(1, -20, 0, 24),
+		Parent = header,
+	})
+	local counted = Kit.Label({
+		Name = "Counted",
+		Heading = true,
+		TextSize = 12,
+		TextColor3 = Theme.Persimmon:Lerp(Theme.Ink, 0.25),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -130, 0, 3),
+		Size = UDim2.fromOffset(56, 16),
+		Parent = header,
+	})
+	local goal = Kit.Bar({
+		Name = "Goal",
+		Position = UDim2.new(1, -68, 0, 8),
+		Size = UDim2.fromOffset(56, 7),
+		Parent = header,
+	}, Theme.Persimmon)
+	Pieces.Touch(header, "Request", actions.Request)
+
+	-- Tools ----------------------------------------------------------------------------------------
+
+	local toolsBox = Kit.Box({ Name = "Tools", ZIndex = 3, Parent = root })
+	local toolKeys: { [string]: Kit.Key } = {}
+	local toolHints: { [string]: TextLabel } = {}
+	local shownTools = ""
+	local function toolKey(id: string): Kit.Key
+		local known = toolKeys[id]
+		if known then
+			return known
+		end
+		local info = CityWords.ToolInfo[id]
+		local key = Kit.Key({
+			Name = id,
+			Icon = if id == "Place" then "Hammer" elseif id == "Undo" then "Undo" else info.Icon,
+			IconSize = 21,
+			Text = if id == "Place" then "Build" elseif id == "Undo" then "Undo" else info.Name,
+			TextSize = 13,
+			Stack = true,
+			Radius = 12,
+			Color = if id == "Undo" then Theme.Stone else Theme.Sky,
+			Parent = toolsBox,
+		}, function()
+			if id == "Undo" then
+				actions.Undo()
+			else
+				actions.Tool(id :: Tool)
+			end
+		end)
+		toolHints[id] = Kit.Label({
+			Name = "KeyHint",
+			Heading = true,
+			TextSize = 11,
+			TextColor3 = Theme.OnColor,
+			TextTransparency = 0.15,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Position = UDim2.fromOffset(0, 2),
+			Size = UDim2.new(1, -7, 0, 12),
+			ZIndex = 20,
+			Parent = key.Face,
+		})
+		toolKeys[id] = key
+		return key
+	end
+
+	local toolList: { string } = {}
+	local function arrangeTools()
+		if layout == nil or #toolList == 0 then
+			return
+		end
+		local area = layout.Tools
+		local spots = CityLayout.Row({ X = 0, Y = 0, W = area.W, H = area.H }, #toolList, CityLayout.ToolGap)
+		for id, key in toolKeys do
+			local index = table.find(toolList, id)
+			key.Root.Visible = index ~= nil
+			if index then
+				Layout.Place(key.Root, spots[index])
+				toolHints[id].Text = if input == "Keys" then LETTERS[id] or "" else ""
+			end
+		end
+	end
+
+	function view.SetTools(tools: { string }, current: string, canUndo: boolean)
+		local list = { "Place" }
+		table.move(tools, 1, #tools, 2, list)
+		table.insert(list, "Undo")
+		local sign = table.concat(list, " ")
+		if sign ~= shownTools then
+			shownTools, toolList = sign, list
+			for _, id in list do
+				toolKey(id)
+			end
+			arrangeTools()
+		end
+		for id, key in toolKeys do
+			if id == "Undo" then
+				key.SetColor(if canUndo then Theme.Leaf else Theme.Stone)
+				key.SetEnabled(canUndo)
+				-- The hole in the arrow shows what is behind it
+				local hole = key.Icon and key.Icon:GetChildren()[2]
+				if hole and hole:IsA("Frame") then
+					hole.BackgroundColor3 = key.Face.BackgroundColor3
+				end
+			else
+				key.SetColor(if id == current then Theme.Persimmon else Theme.Sky)
+				key.SetFocus(id == current)
+			end
+		end
+	end
+
+	-- The panel ------------------------------------------------------------------------------------
+
+	local panel = Kit.Panel({ Name = "Panel", Active = true, Radius = 16, ZIndex = 3, Parent = root })
+	local pages: { [string]: Frame } = {}
+	for _, name in { "Cards", "Hold", "Paint", "Building", "Map" } do
+		pages[name] = Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), Visible = name == "Cards", Parent = panel })
+	end
+
+	function view.SetMode(new: Mode)
+		if new ~= mode then
+			mode = new
+			for name, page in pages do
+				page.Visible = name == new
+			end
+		end
+	end
+
+	function view.Mode(): Mode
+		return mode
+	end
+
+	-- A round window with the building's model in it
+	local function picture(parent: Instance, kind: string, size: number, dim: boolean): ViewportFrame
+		local wonder = kind == "Keep"
+		local viewport: ViewportFrame = Kit.new("ViewportFrame", {
+			Name = "Preview",
+			BackgroundColor3 = if wonder then Color3.fromRGB(255, 222, 150) else Color3.fromRGB(196, 224, 232),
+			Position = UDim2.fromOffset(6, 6),
+			Size = UDim2.fromOffset(size, size),
+			Ambient = Color3.fromRGB(170, 165, 160),
+			LightColor = Color3.fromRGB(255, 246, 226),
+			LightDirection = Vector3.new(-1, -2, -1),
+			ImageTransparency = if dim then 0.5 else 0,
+			Parent = parent,
+		})
+		Kit.Corner(viewport, 9)
+		actions.Preview(kind, viewport)
+		return viewport
+	end
+
+	-- What it makes, or what it is, and who works there; to the right of a picture
+	local function facts(parent: Instance, info: Card, x: number, y: number, w: number, minute: boolean): number
+		local items = Pieces.FlowItems(info.Flow)
+		if not minute and #items > 1 then
+			table.remove(items) -- "a minute" is only said where there is room
+		end
+		if #items > 0 then
+			y += Pieces.Row(parent, items, x, y, w, 12)
+		end
+		if info.Workers then
+			y += Pieces.Row(
+				parent,
+				{ { Icon = "Person" }, { Text = info.Workers, Color = Theme.InkSoft } },
+				x,
+				y,
+				w,
+				12
+			)
+		end
+		return y
+	end
+
+	-- Cards
+	local tabsBox = Kit.Box({ Name = "Tabs", Parent = pages.Cards })
+	local tabs: { [string]: Kit.Key } = {}
+	for _, info in CityWords.Groups do
+		tabs[info.Id] = Kit.Key({
+			Name = info.Id,
+			Icon = info.Icon,
+			IconSize = 20,
+			Text = info.Name,
+			TextSize = 10,
+			Stack = true,
+			Radius = 10,
+			Color = Theme.Stone,
+			Parent = tabsBox,
+		}, function()
+			actions.Group(info.Id)
+		end)
+	end
+	local tabDots: { [string]: Frame } = {}
+	for id, key in tabs do
+		local dot = Kit.new("Frame", {
+			Name = "Wanted",
+			BackgroundColor3 = Theme.Persimmon,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -5, 0, 5),
+			Size = UDim2.fromOffset(12, 12),
+			ZIndex = 6,
+			Visible = false,
+			Parent = key.Root,
+		})
+		Kit.Corner(dot, 6)
+		tabDots[id] = dot
+	end
+	local list = Pieces.List(pages.Cards, "List")
+	local cardRoots: { [string]: { Root: TextButton, Edge: UIStroke } } = {}
+	local order: { string } = {}
+	local signature = ""
+	local focused: string? = nil
+
+	local function makeCard(info: Card, where: Layout.Rect)
+		local soft = info.Locked or info.Elsewhere
+		local root_: TextButton = Kit.new("TextButton", {
+			Name = info.Kind,
+			Text = "",
+			AutoButtonColor = false,
+			Selectable = false, -- CityController moves the focus itself
+			BackgroundTransparency = 1,
+			Parent = list,
+		})
+		Layout.Place(root_, where)
+		local face = Kit.new("Frame", {
+			Name = "Panel",
+			BackgroundColor3 = if soft then Color3.fromRGB(250, 238, 212) else Theme.OnColor,
+			Size = UDim2.fromScale(1, 1),
+			Parent = root_,
+		})
+		Kit.Corner(face, 12)
+		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.PaperEdge)
+		picture(face, info.Kind, PICTURE, soft)
+		local x, w = PICTURE + 12, where.W - PICTURE - 17
+		local long = Pieces.Width(info.Name, 14) > w
+		Kit.Label({
+			Name = "Title",
+			Heading = true,
+			Text = info.Name,
+			TextSize = if long then 13 else 15,
+			TextWrapped = true,
+			LineHeight = 0.9,
+			TextColor3 = if soft then Theme.InkSoft else Theme.Ink,
+			TextYAlignment = Enum.TextYAlignment.Top,
+			Position = UDim2.fromOffset(x, 6),
+			Size = UDim2.fromOffset(w, if long then 26 else 17),
+			Parent = face,
+		})
+		local y = if long then 32 else 24
+		if #info.Flow.From > 0 or info.Flow.To or info.Workers then
+			y = facts(face, info, x, y, w, false)
+		else
+			Kit.Label({
+				Name = "Text",
+				Text = info.Text,
+				TextSize = 11.5,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextColor3 = Theme.InkSoft,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(x, y),
+				Size = UDim2.fromOffset(w, 36),
+				Parent = face,
+			})
+			y += 36
+		end
+		y = math.max(y, PICTURE + 10) + 2
+		if info.Progress then
+			local bar = Kit.Bar({
+				Name = "Progress",
+				Position = UDim2.fromOffset(9, y + 5),
+				Size = UDim2.fromOffset(where.W - 18, 8),
+				Parent = face,
+			}, Theme.Honey)
+			bar.Set(info.Progress)
+			y += 18
+		else
+			y += Pieces.Row(face, Pieces.CostItems(info.Cost, true), 8, y, where.W - 12, 13)
+		end
+		if info.Reason then
+			Kit.Label({
+				Name = "Reason",
+				Text = info.Reason,
+				TextSize = 12,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextColor3 = if soft then Theme.InkSoft else Pieces.Bad,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(9, y + 1),
+				Size = UDim2.fromOffset(where.W - 16, math.max(12, where.H - y - 4)),
+				Parent = face,
+			})
+		elseif info.Wanted then
+			Kit.Label({
+				Name = "Wanted",
+				Text = "Your people ask for this!",
+				TextSize = 12,
+				TextColor3 = Theme.Persimmon,
+				Position = UDim2.fromOffset(9, y),
+				Size = UDim2.fromOffset(where.W - 16, 16),
+				Parent = face,
+			})
+		end
+		root_.Activated:Connect(function()
+			actions.Pick(info.Kind)
+		end)
+		cardRoots[info.Kind] = { Root = root_, Edge = edge }
+	end
+
+	local function signOf(info: Card): string
+		local parts =
+			{ info.Kind, info.Reason or "", tostring(info.Wanted), tostring(info.Locked), tostring(info.Elsewhere) }
+		for _, part in info.Cost do
+			table.insert(parts, if part.Short then `{part.Good}{math.floor(part.Have)}` else part.Good)
+		end
+		return table.concat(parts, ",")
+	end
+
+	-- `group` is the one shown; `open` the groups that have anything in them yet.
+	function view.SetCards(cards: { Card }, group: string, open: { [string]: boolean }, wanted: string?)
+		local current = layout
+		if current == nil then
+			return
+		end
+		local parts = { group, `{current.Card.W}x{current.Card.H}` }
+		for _, info in cards do
+			table.insert(parts, signOf(info))
+		end
+		for _, info in CityWords.Groups do
+			table.insert(parts, tostring(open[info.Id]))
+		end
+		table.insert(parts, wanted or "")
+		local sign = table.concat(parts, "|")
+		if sign == signature then
+			return
+		end
+		local sameGroup = string.match(signature, "^%w+") == group
+		signature = sign
+		local shown = 0
+		for _, info in CityWords.Groups do
+			shown += if open[info.Id] then 1 else 0
+		end
+		local spots = CityLayout.Row(
+			{ X = 0, Y = 0, W = current.Tabs.W, H = current.Tabs.H },
+			math.max(shown, 4),
+			CityLayout.TabGap
+		)
+		local index = 0
+		for _, info in CityWords.Groups do
+			local key = tabs[info.Id]
+			key.Root.Visible = open[info.Id] == true
+			if open[info.Id] then
+				index += 1
+				Layout.Place(key.Root, spots[index])
+				key.SetColor(if info.Id == group then Theme.Persimmon else Theme.Stone)
+				tabDots[info.Id].Visible = info.Id == wanted and wanted ~= group
+			end
+		end
+		list:ClearAllChildren()
+		table.clear(cardRoots)
+		order = {}
+		local gap, size = CityLayout.CardGap, current.Card
+		local height = size.H - (if current.Down then 0 else 6)
+		for place, info in cards do
+			local column, line = place - 1, 0
+			if current.Down then
+				column, line = (place - 1) % current.Columns, (place - 1) // current.Columns
+			end
+			makeCard(info, {
+				X = 2 + column * (size.W + gap),
+				Y = 2 + line * (height + gap),
+				W = size.W,
+				H = height,
+			})
+			table.insert(order, info.Kind)
+		end
+		if current.Down then
+			list.ScrollingDirection = Enum.ScrollingDirection.Y
+			list.CanvasSize = UDim2.fromOffset(0, math.ceil(#cards / current.Columns) * (height + gap) + 4)
+		else
+			list.ScrollingDirection = Enum.ScrollingDirection.X
+			list.CanvasSize = UDim2.fromOffset(#cards * (size.W + gap) + 4, 0)
+		end
+		if not sameGroup then
+			list.CanvasPosition = Vector2.zero
+		end
+		view.FocusCard(focused)
+	end
+
+	function view.Order(): { string }
+		return order
+	end
+
+	function view.FocusCard(kind: string?)
+		if focused and cardRoots[focused] then
+			cardRoots[focused].Edge.Color = Theme.PaperEdge
+			cardRoots[focused].Edge.Thickness = 2
+		end
+		focused = kind
+		local card = if kind then cardRoots[kind] else nil
+		if card == nil then
+			return
+		end
+		card.Edge.Color = Theme.Sky
+		card.Edge.Thickness = 4
+		local at, size, seen = card.Root.Position, card.Root.Size, list.CanvasPosition
+		local x = math.clamp(seen.X, at.X.Offset + size.X.Offset - list.Size.X.Offset, math.max(0, at.X.Offset - 4))
+		local y = math.clamp(seen.Y, at.Y.Offset + size.Y.Offset - list.Size.Y.Offset, math.max(0, at.Y.Offset - 4))
+		list.CanvasPosition = Vector2.new(math.max(0, x), math.max(0, y))
+	end
+
+	function view.NudgeCards()
+		Kit.Bump(panel, 0.04)
+	end
+
+	-- The thing in hand
+	local holdBox = Kit.Box({ Name = "About", Size = UDim2.new(1, 0, 1, -56), Parent = pages.Hold })
+	local holdKind = ""
+	local status = Kit.Label({
+		Name = "Status",
+		TextSize = 14,
+		TextWrapped = true,
+		LineHeight = 0.95,
+		Position = UDim2.new(0, 12, 1, -96),
+		Size = UDim2.new(1, -24, 0, 38),
+		Parent = pages.Hold,
+	})
+	local turn = Kit.Key({
+		Name = "Turn",
+		Icon = "Turn",
+		IconSize = 22,
+		Text = "Turn",
+		TextSize = 15,
+		Color = Theme.Sky,
+		Parent = pages.Hold,
+	}, actions.Turn)
+	local place = Kit.Key({
+		Name = "Place",
+		Icon = "Check",
+		IconSize = 20,
+		Text = "Build here",
+		TextSize = 16,
+		Color = Theme.Leaf,
+		Parent = pages.Hold,
+	}, actions.Place)
+	local back = Kit.Key({
+		Name = "PutBack",
+		Text = "Back",
+		TextSize = 15,
+		Color = Theme.Stone,
+		Parent = pages.Hold,
+	}, actions.PutBack)
+
+	function view.SetHold(info: Hold)
+		local current = layout
+		if current == nil then
+			return
+		end
+		local w = current.Panel.W
+		local sign = `{info.Card.Kind} {w}`
+		for _, part in info.Card.Cost do
+			sign ..= if part.Short then ` {part.Good}{math.floor(part.Have)}` else ` {part.Good}`
+		end
+		if sign ~= holdKind then
+			holdKind = sign
+			holdBox:ClearAllChildren()
+			picture(holdBox, info.Card.Kind, 56, false)
+			Kit.Label({
+				Name = "Title",
+				Heading = true,
+				Text = info.Card.Name,
+				TextSize = 18,
+				Position = UDim2.fromOffset(70, 5),
+				Size = UDim2.new(1, -76, 0, 20),
+				Parent = holdBox,
+			})
+			local y = facts(holdBox, info.Card, 70, 26, w - 78, true)
+			if y < 40 then
+				Kit.Label({
+					Name = "Text",
+					Text = info.Card.Text,
+					TextSize = 13,
+					TextWrapped = true,
+					LineHeight = 0.95,
+					TextColor3 = Theme.InkSoft,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Position = UDim2.fromOffset(70, y),
+					Size = UDim2.new(1, -78, 0, 34),
+					Parent = holdBox,
+				})
+			end
+			Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), 10, math.max(66, y + 1), w - 20, 14)
+		end
+		status.Text = info.Status
+		status.TextColor3 = if info.Good then Pieces.Good else Pieces.Bad
+		turn.Root.Visible = info.CanTurn
+		if turn.Label then
+			turn.SetText(if info.Keys then "Turn (R)" else "Turn")
+		end
+		place.SetEnabled(info.CanPlace)
+		local keys = if info.CanTurn then { turn, place, back } else { place, back }
+		local shares = if info.CanTurn then { 0.32, 0.43, 0.25 } else { 0.7, 0.3 }
+		local x, room = 8, w - 16 - (#keys - 1) * 6
+		for index, key in keys do
+			key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
+			key.Root.Size = UDim2.fromOffset(math.round(room * shares[index]), 48)
+			x += room * shares[index] + 6
+		end
+	end
+
+	-- A stroke
+	local paintIcon = Kit.new("Frame", {
+		Name = "Icon",
+		BackgroundColor3 = Theme.Persimmon,
+		Position = UDim2.fromOffset(10, 10),
+		Size = UDim2.fromOffset(44, 44),
+		Parent = pages.Paint,
+	})
+	Kit.Corner(paintIcon, 12)
+	local paintPicture = Kit.Box({
+		Name = "Picture",
+		Position = UDim2.fromOffset(9, 9),
+		Size = UDim2.fromOffset(26, 26),
+		Parent = paintIcon,
+	})
+	local paintTitle = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 18,
+		Position = UDim2.fromOffset(64, 8),
+		Size = UDim2.new(1, -74, 0, 20),
+		Parent = pages.Paint,
+	})
+	local paintText = Kit.Label({
+		Name = "Text",
+		TextSize = 13,
+		TextWrapped = true,
+		LineHeight = 0.95,
+		TextColor3 = Theme.InkSoft,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(64, 28),
+		Size = UDim2.new(1, -74, 0, 32),
+		Parent = pages.Paint,
+	})
+	local paintNow = Kit.new("Frame", {
+		Name = "Now",
+		BackgroundColor3 = Theme.PaperDeep,
+		Position = UDim2.fromOffset(10, 64),
+		Size = UDim2.new(1, -20, 0, 50),
+		Parent = pages.Paint,
+	})
+	Kit.Corner(paintNow, 12)
+	local paintTip = Kit.Label({
+		Name = "Tip",
+		TextSize = 12.5,
+		TextWrapped = true,
+		TextColor3 = Theme.InkSoft,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(14, 120),
+		Size = UDim2.new(1, -28, 1, -126),
+		Parent = pages.Paint,
+	})
+	local paintSign = ""
+
+	function view.SetPaint(info: Paint)
+		Icons.Draw(paintPicture, CityWords.ToolInfo[info.Tool].Icon)
+		paintTitle.Text = info.Title
+		paintText.Text = info.Text
+		paintTip.Text = info.Tip
+		local sign = `{info.Now} {info.Problem}`
+		for _, part in info.Cost do
+			sign ..= `{part.Good}{math.ceil(part.Amount)}/{math.floor(part.Have)}`
+		end
+		if sign == paintSign or layout == nil then
+			return
+		end
+		paintSign = sign
+		paintNow:ClearAllChildren()
+		Kit.Corner(paintNow, 12)
+		Kit.Label({
+			Name = "Count",
+			Heading = true,
+			Text = info.Now or "One piece costs",
+			TextSize = 14,
+			Position = UDim2.fromOffset(10, 5),
+			Size = UDim2.new(1, -20, 0, 18),
+			Parent = paintNow,
+		})
+		if info.Problem then
+			Kit.Label({
+				Name = "Problem",
+				Text = info.Problem,
+				TextSize = 13,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextColor3 = Pieces.Bad,
+				Position = UDim2.fromOffset(10, 23),
+				Size = UDim2.new(1, -20, 0, 26),
+				Parent = paintNow,
+			})
+		else
+			local items: { Pieces.Item } = {}
+			for _, part in info.Cost do
+				local tenths = if part.Amount < 1
+					then CityWords.Rate(part.Amount)
+					else CityWords.Number(math.ceil(part.Amount - 1e-6))
+				table.insert(items, { Icon = part.Good })
+				table.insert(items, { Text = tenths, Color = if part.Short then Pieces.Bad else Theme.Ink })
+				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
+			end
+			if #items == 0 then
+				table.insert(items, { Text = "Nothing: it is free", Color = Pieces.Good })
+			end
+			Pieces.Row(paintNow, items, 10, 25, layout.Panel.W - 44, 14)
+		end
+	end
+
+	-- A building
+	local about = Kit.Box({ Name = "About", Size = UDim2.new(1, 0, 1, -56), Parent = pages.Building })
+	local aboutSign = ""
+	Kit.Key({
+		Name = "Close",
+		Icon = "Close",
+		IconSize = 16,
+		Color = Theme.Stone,
+		Position = UDim2.new(1, -52, 0, 6),
+		ZIndex = 4,
+		Parent = pages.Building,
+	}, actions.CloseBuilding)
+	local workBar = Kit.Bar({
+		Name = "Work",
+		Position = UDim2.fromOffset(12, 43),
+		Size = UDim2.new(1, -74, 0, 7),
+		Parent = pages.Building,
+	}, Theme.Leaf)
+	local repair = Kit.Key({
+		Name = "Repair",
+		Text = "Repair",
+		TextSize = 14,
+		Color = Theme.Persimmon,
+		Parent = pages.Building,
+	}, actions.Repair)
+	local rise = Kit.Key({
+		Name = "Rise",
+		Text = "Raise",
+		TextSize = 14,
+		Color = Theme.Leaf,
+		Parent = pages.Building,
+	}, actions.Rise)
+	local remove = Kit.Key({
+		Name = "Remove",
+		Text = "Remove",
+		TextSize = 14,
+		Color = Theme.Stone,
+		Parent = pages.Building,
+	}, actions.Remove)
+
+	function view.SetBuilding(info: Inspect)
+		local current = layout
+		if current == nil then
+			return
+		end
+		local w, h = current.Panel.W, current.Panel.H
+		workBar.Set(
+			info.Share,
+			if info.Broken or info.Share < 0.3 then Theme.Berry elseif info.Share < 0.75 then Theme.Honey else Theme.Leaf
+		)
+		local parts = { info.Title, info.Work, info.Lacks or info.Text, info.Workers or "", `{w}x{h}` }
+		for _, need in info.Needs or {} do
+			table.insert(parts, `{need.Id}{math.floor(need.Met * 10)}`)
+		end
+		if info.Rise then
+			table.insert(parts, info.Rise.Text)
+			table.insert(parts, tostring(info.Rise.Can))
+		end
+		for _, part in info.Flow.From do
+			table.insert(parts, CityWords.Rate(part.Rate))
+		end
+		if info.Flow.To then
+			table.insert(parts, CityWords.Rate(info.Flow.To.Rate))
+		end
+		local sign = table.concat(parts, "|")
+		if sign ~= aboutSign then
+			aboutSign = sign
+			about:ClearAllChildren()
+			Kit.Label({
+				Name = "Title",
+				Heading = true,
+				Text = info.Title,
+				TextSize = 18,
+				Position = UDim2.fromOffset(12, 5),
+				Size = UDim2.new(1, -72, 0, 20),
+				Parent = about,
+			})
+			Kit.Label({
+				Name = "Work",
+				Text = info.Work,
+				TextSize = 12.5,
+				TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
+				Position = UDim2.fromOffset(12, 25),
+				Size = UDim2.new(1, -72, 0, 16),
+				Parent = about,
+			})
+			Kit.Label({
+				Name = "Lacks",
+				Text = info.Lacks or info.Text,
+				TextSize = 13,
+				TextWrapped = true,
+				LineHeight = 0.93,
+				TextColor3 = if info.Lacks then Pieces.Bad else Theme.InkSoft,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(12, 54),
+				Size = UDim2.new(1, -24, 0, 30),
+				Parent = about,
+			})
+			local y = 86
+			if info.Needs then
+				-- Every need as a picture: green when it is met
+				local each = math.min(34, (w - 20) / math.max(1, #info.Needs))
+				for index, need in info.Needs do
+					local met = need.Met >= 0.9
+					local round = Kit.new("Frame", {
+						Name = need.Id,
+						BackgroundColor3 = if met
+							then Theme.Leaf
+							elseif need.Met >= 0.4 then Theme.Honey
+							else Theme.Berry,
+						Position = UDim2.fromOffset(12 + (index - 1) * each, y),
+						Size = UDim2.fromOffset(each - 4, each - 4),
+						Parent = about,
+					})
+					Kit.Corner(round, 9)
+					local well = Kit.new("Frame", {
+						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
+						Position = UDim2.fromOffset(3, 3),
+						Size = UDim2.new(1, -6, 1, -6),
+						Parent = round,
+					})
+					Kit.Corner(well, 7)
+					Kit.Icon(need.Icon, {
+						Position = UDim2.fromScale(0.1, 0.1),
+						Size = UDim2.fromScale(0.8, 0.8),
+						Parent = well,
+					})
+				end
+				y += 34
+			else
+				local items = Pieces.FlowItems(info.Flow)
+				if #items > 0 then
+					y += Pieces.Row(about, items, 12, y, w - 24, 13)
+				end
+				if info.Workers then
+					y += Pieces.Row(
+						about,
+						{ { Icon = "Person" }, { Text = info.Workers, Color = Theme.InkSoft } },
+						12,
+						y,
+						w - 24,
+						13
+					)
+				end
+			end
+			if info.Rise and h - 60 - y >= 16 then
+				Kit.Label({
+					Name = "RiseText",
+					Text = info.Rise.Text,
+					TextSize = 13,
+					TextWrapped = true,
+					LineHeight = 0.93,
+					TextColor3 = if info.Rise.Can then Pieces.Good else Theme.InkSoft,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Position = UDim2.fromOffset(12, y),
+					Size = UDim2.new(1, -24, 0, math.min(32, h - 60 - y)),
+					Parent = about,
+				})
+				y += 34
+				if h - 60 - y >= 18 then
+					Pieces.Row(about, Pieces.CostItems(info.Rise.Cost, true), 12, y, w - 24, 13)
+				end
+			end
+		end
+		-- The keys that mean something now, side by side
+		local shown: { { Key: Kit.Key, Share: number } } = {}
+		repair.Root.Visible = info.Repair ~= nil
+		rise.Root.Visible = info.Rise ~= nil
+		remove.Root.Visible = info.CanRemove
+		if info.Repair then
+			local cost = info.Repair[1]
+			repair.SetText(if cost then `Repair\n{math.ceil(cost.Amount)} {string.lower(cost.Good)}` else "Repair")
+			repair.SetEnabled(cost == nil or not cost.Short)
+			table.insert(shown, { Key = repair, Share = 1 })
+		end
+		if info.Rise then
+			rise.SetText(if info.Rise.Can then "Raise it!" else "Raise it")
+			rise.SetEnabled(info.Rise.Can)
+			table.insert(shown, { Key = rise, Share = 1.2 })
+		end
+		if info.CanRemove then
+			remove.SetText(info.Remove)
+			table.insert(shown, { Key = remove, Share = 1 })
+		end
+		local sum = 0
+		for _, entry in shown do
+			sum += entry.Share
+		end
+		local x, room = 8, math.min(w - 16 - (#shown - 1) * 6, #shown * 150)
+		for _, entry in shown do
+			local width = room * entry.Share / sum
+			entry.Key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
+			entry.Key.Root.Size = UDim2.fromOffset(math.round(width), 48)
+			x += width + 6
+		end
+	end
+
+	-- The golem, large enough to tap
+	type Block = { Key: Kit.Key, Lock: TextLabel, Dot: Frame }
+	local map: { [string]: Block } = {}
+	local function arrangeMap()
+		local current = layout
+		if current == nil then
+			return
+		end
+		local w, h = current.Panel.W - 16, math.min(300, current.Panel.H - 16)
+		for id, at in CityLayout.Figure({ X = 8, Y = 8, W = w, H = h }) do
+			local block = map[id]
+			if block then
+				Layout.Place(block.Key.Root, at)
+			end
+		end
+	end
+
+	function view.SetPlaces(places: { Place }, current: string)
+		for id, block in blocks do
+			block.BackgroundColor3 = STONE
+			block.BackgroundTransparency = 0
+			if id == current then
+				block.BackgroundColor3 = Theme.Persimmon
+			end
+		end
+		-- The back is behind everything
+		if current == "Back" then
+			for id, block in blocks do
+				if id == "Chest" or id == "LeftShoulder" or id == "RightShoulder" then
+					block.BackgroundColor3 = Theme.Persimmon:Lerp(STONE, 0.4)
+				end
+			end
+		end
+		for _, info in places do
+			local block = map[info.Id]
+			if block == nil then
+				local key = Kit.Key({
+					Name = info.Id,
+					Text = info.Name,
+					TextSize = 14,
+					Radius = 11,
+					Color = STONE,
+					Parent = pages.Map,
+				}, function()
+					actions.Go(info.Id)
+				end)
+				local dot = Kit.new("Frame", {
+					Name = "Dot",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.new(1, -8, 0, 8),
+					Size = UDim2.fromOffset(16, 16),
+					ZIndex = 6,
+					Visible = false,
+					Parent = key.Root,
+				})
+				Kit.Corner(dot, 8)
+				Kit.Icon("Alert", {
+					Position = UDim2.fromOffset(3, 3),
+					Size = UDim2.fromOffset(10, 10),
+					Parent = dot,
+				})
+				local new: Block = {
+					Key = key,
+					Lock = Kit.Label({
+						Name = "Lock",
+						TextSize = 11,
+						TextColor3 = Theme.OnColor,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						Position = UDim2.new(0, 0, 1, -17),
+						Size = UDim2.new(1, 0, 0, 13),
+						ZIndex = 3,
+						Parent = key.Face,
+					}),
+					Dot = dot,
+				}
+				block = new
+				map[info.Id] = new
+				arrangeMap()
+			end
+			local here = block :: Block
+			here.Key.SetColor(
+				if info.Id == current
+					then Theme.Persimmon
+					elseif info.Open then Theme.Sky:Lerp(STONE, 0.25)
+					else Theme.Stone:Lerp(Theme.PaperEdge, 0.35)
+			)
+			here.Lock.Text = if info.Open then "" else `at {info.People} people`
+			if here.Key.Label then
+				here.Key.Label.Position = UDim2.fromOffset(2, if info.Open then 0 else -7)
+				here.Key.Label.Size = UDim2.new(1, -4, 1, 0)
+			end
+			here.Dot.Visible = info.Open and (info.Alert or info.Wanted)
+			here.Dot.BackgroundColor3 = if info.Alert then Theme.Berry else Theme.Persimmon
+		end
+	end
+
+	-- The whole ----------------------------------------------------------------------------------------
+
+	view.SetGoods = goods.Set :: (chips: { CityWords.Chip }) -> ()
+
+	-- `numbers` as "3 of 9"; a `share` of nil hides the bar.
+	function view.SetHeader(name: string, text: string, share: number?, numbers: string?)
+		title.Text = name
+		words.Text = text
+		goal.Root.Visible = share ~= nil
+		goal.Set(share or 0)
+		counted.Text = numbers or ""
+	end
+
+	function view.Apply(new: CityLayout.Build, newInput: "Touch" | "Gamepad" | "Keys")
+		layout, input = new, newInput
+		Layout.Place(figure.Root, new.Figure)
+		figureHint.Visible = newInput == "Keys"
+		goods.Apply(new.Goods, new.GoodsShown)
+		Layout.Place(done.Root, new.Done)
+		Layout.Place(header, new.Header)
+		Layout.Place(toolsBox, new.Tools)
+		Layout.Place(panel, new.Panel)
+		Layout.Place(tabsBox, {
+			X = new.Tabs.X - new.Panel.X,
+			Y = new.Tabs.Y - new.Panel.Y,
+			W = new.Tabs.W,
+			H = new.Tabs.H,
+		})
+		Layout.Place(list, {
+			X = new.Cards.X - new.Panel.X,
+			Y = new.Cards.Y - new.Panel.Y,
+			W = new.Cards.W,
+			H = new.Cards.H,
+		})
+		arrangeMap()
+		signature, holdKind, aboutSign, paintSign = "", "", "", ""
+		arrangeTools()
+	end
+
+	return view
+end
+
+return CityBuildView

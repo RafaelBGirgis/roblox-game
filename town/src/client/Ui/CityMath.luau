@@ -238,9 +238,7 @@ end
 -- rises to the ceiling; where it fits comes first, then where the least rock is in the way. On a deck it goes there or
 -- right beside, its door to the nearest road unless the player has `turned` it.
 function CityMath.Snap(state: State, id: GridId, kind: string, cell: number, turn: number, turned: boolean): Spot
-	return if isCave(id)
-		then snapInCave(state, id, kind, cell)
-		else snapOnDeck(state, id, kind, cell, turn, turned)
+	return if isCave(id) then snapInCave(state, id, kind, cell) else snapOnDeck(state, id, kind, cell, turn, turned)
 end
 
 -- The rock that can be dug right now.

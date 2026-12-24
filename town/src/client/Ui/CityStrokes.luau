@@ -45,7 +45,8 @@ local MAX_CALLS = (paint.MaxCalls or CityUiConfig.PaintCalls) - 1 -- one to spar
 local MAX_CELLS = CityUiConfig.BatchCells
 local AGAIN_SECONDS = 0.6
 -- The tool that puts something back
-local TOOL_FOR: { [string]: Tool } = { ["1"] = "Dig", ["0"] = "Fill", r = "Road", w = "Water", ["#"] = "Wall", ["."] = "Clear" }
+local TOOL_FOR: { [string]: Tool } =
+	{ ["1"] = "Dig", ["0"] = "Fill", r = "Road", w = "Water", ["#"] = "Wall", ["."] = "Clear" }
 
 local CityStrokes = {}
 
@@ -78,7 +79,11 @@ function CityStrokes.new(actions: Actions)
 		local count, leaves = 0, Grid.Leaves(tool)
 		for id, list in ops do
 			for cell, op in list do
-				if op.Leaves == leaves and op.Batch.Tool == tool and string.sub(truth[id] or "", cell, cell) ~= leaves then
+				if
+					op.Leaves == leaves
+					and op.Batch.Tool == tool
+					and string.sub(truth[id] or "", cell, cell) ~= leaves
+				then
 					count += 1
 				end
 			end
