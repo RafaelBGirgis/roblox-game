@@ -678,6 +678,18 @@ local function reconcile(town: Town): boolean
 	local limit = limitOf(town)
 	town.Parts = countParts(town)
 
+	-- A grid that has just come into sight may bring too much along: what is to be simpler anyway goes at once
+	for id, placed in town.Placed do
+		if town.Parts <= limit then
+			break
+		end
+		local detail = plan.Buildings[id]
+		if town.Seen[placed.Grid] and detail and GUESS_COST[detail] < GUESS_COST[placed.Detail] then
+			town.Parts -= placed.Count
+			dropBuilding(town, id)
+			town.Restock = true
+		end
+	end
 	for id in town.Lands do
 		if town.Seen[id] and plan.Lands[id] == nil then
 			dropLand(town, id)
@@ -770,12 +782,52 @@ local function reconcile(town: Town): boolean
 		end
 	end
 	if town.Parts > limit then
-		town.Squeeze *= 0.985
-		town.Replan = true
+		if settled and stocked then
+			town.Squeeze *= 0.985
+			town.Replan = true
+		end
 		return false
 	end
 	town.Restock = not stocked
 	return settled and stocked
+end
+
+-- The limit holds in every single frame: what is over it goes at once and comes back as soon as there is room.
+-- True when something had to go.
+local function trim(town: Town): boolean
+	local limit = limitOf(town)
+	local over = countParts(town) - limit
+	if over <= 0 then
+		return false
+	end
+	local plan = town.Plan
+	-- First what is to be simpler anyway, then what is not being worked on, then the rest
+	for turn = 1, 3 do
+		for id, placed in town.Placed do
+			if over <= 0 then
+				break
+			end
+			local detail = if plan then plan.Buildings[id] else nil
+			local simpler = detail == nil or GUESS_COST[detail] < GUESS_COST[placed.Detail]
+			if town.Seen[placed.Grid] and (turn == 3 or (turn == 2 and placed.Grid ~= focus) or simpler) then
+				over -= placed.Count
+				dropBuilding(town, id)
+			end
+		end
+	end
+	for index = #ORDER, 1, -1 do
+		if over <= 0 then
+			break
+		end
+		local id = ORDER[index]
+		if town.Seen[id] and town.Lands[id] and id ~= focus then
+			dropLand(town, id)
+			over = countParts(town) - limit
+		end
+	end
+	town.Parts = limit + over
+	town.Restock = true
+	return true
 end
 
 -- Lights and moving bits ---------------------------------------------------------------------------------------------
@@ -1029,7 +1081,8 @@ function CityRenderer.Step(dt: number)
 				continue
 			end
 			if town.Dirty then
-				town.Dirty = not reconcile(town)
+				local done = reconcile(town)
+				town.Dirty = trim(town) or not done
 			end
 			if town.Relight and not town.Dirty then
 				town.Relight = false

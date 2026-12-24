@@ -367,7 +367,9 @@ local function water(b: Kit.Sketch, field: Field)
 		local corner = CFrame.new(px(field, cut.C) + cut.X * CELL / 2, field.Y, pz(field, cut.R) + cut.Z * CELL / 2)
 			* CFrame.Angles(0, math.atan2(cut.X, cut.Z), 0) -- Z points into the corner
 		b.Key = `c{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`
-		b:Block(long, tall, deep, corner * at(0, -tall / 2 - 0.001, -deep / 2), LAND.Grass, ON)
+		if plain(field, cut.C + cut.X, cut.R) and plain(field, cut.C, cut.R + cut.Z) then -- and not over the brink
+			b:Block(long, tall, deep, corner * at(0, -tall / 2 - 0.001, -deep / 2), LAND.Grass, ON)
+		end
 		strip(corner * CFrame.new(0, 0, -deep), long + bank * 0.8, cut.C * 31 + cut.R)
 	end
 
@@ -555,8 +557,8 @@ local function roads(b: Kit.Sketch, field: Field)
 			end
 			for _, side in { -1, 1 } do
 				local x = side * (broad / 2 - 0.006)
-				if level < 4 then
-					b:Block(0.018, 0.022, long, frame * at(x, 0.05, 0), dark, ON)
+				if level < 4 or span < 2 then
+					b:Block(0.016, 0.02, long, frame * at(x, 0.05, 0), dark, ON)
 					continue
 				end
 				-- The rail rises over the middle

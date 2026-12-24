@@ -101,6 +101,7 @@ towns.Name = "Cities"
 towns.Parent = world
 
 local slowest = 0
+local over = 0 -- parts more than allowed, in the worst frame of all
 local function run(seconds)
 	slowest = 0
 	for _ = 1, math.ceil(seconds * 60) do
@@ -108,6 +109,10 @@ local function run(seconds)
 		local begun = os.clock()
 		Renderer.Step(1 / 60)
 		slowest = math.max(slowest, os.clock() - begun)
+		for _, id in { ME, OTHER } do
+			local parts, limit = Renderer.Count(id)
+			over = math.max(over, parts - limit)
+		end
 	end
 end
 
@@ -208,12 +213,14 @@ for _, problem in problems do
 	print("  !", problem)
 end
 -- Small things until there are 150 buildings
-local SMALL = { "Flowerbed", "Tree", "Bench", "Lantern", "Statue" }
+local SMALL = { "Tree", "Flowerbed", "Bench", "Tree", "Lantern", "Fern", "Flowerbed", "Banner", "Tree", "Statue", "Flowerbed" }
 local fill = 0
+local FROM = { LeftShoulder = 24, RightShoulder = 48, Back = 74, Crown = 999 }
 for _, id in { "LeftShoulder", "RightShoulder", "Back", "Crown" } do
-	for cell = 1, Grid.Count(id) do
-		local kind = SMALL[cell % #SMALL + 1]
-		if #state.Buildings < 150 and (cell * 7) % 3 == 0 and Grid.Fits(state, id, kind, cell, 0) then
+	for each = 1, Grid.Count(id) * 2 do
+		local cell = each * 101 % Grid.Count(id) + 1
+		local kind = SMALL[each % #SMALL + 1]
+		if #state.Buildings < 150 and fill < FROM[id] and Grid.Fits(state, id, kind, cell, 0) then
 			fill += 1
 			table.insert(state.Buildings, {
 				Id = state.NextId, Kind = kind, Grid = id, Plot = cell, Turn = 0, Level = 1, Health = 1, Progress = 1, Work = 1,
@@ -521,4 +528,6 @@ if out then
 	fs.writeDir(out)
 	fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 end
+print(`the worst single frame had {over} parts too many`)
+assert(over == 0, "the limit holds in every single frame")
 print("city_smoke: all good")
