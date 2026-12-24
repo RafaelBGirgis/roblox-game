@@ -1,0 +1,283 @@
+-- Checks the people of the kingdom without Roblox Studio. Run from the town folder: lune run tests/preview/people_smoke.luau
+-- 1. Walks: ways, errands and walkers, in a full kingdom and in random caves. 2. CityPeople: budgets, what is seen, time.
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local Rig = require("./golem_rig")
+local Sample = require("./people_town")
+
+local Loader = Rig.Loader
+local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
+local Grid, GridConfig = Sample.Grid, Sample.GridConfig
+local People = Loader.Require("src/shared/Config/CityPeopleConfig.luau")
+local Walks = Loader.Require("src/client/City/Walks.luau")
+local CELL = GridConfig.Cell
+
+local failures = 0
+local function check(name, ok, detail)
+	failures += if ok then 0 else 1
+	print(`{if ok then "PASS" else "FAIL"}  {name}  ({detail or ""})`)
+end
+
+math.randomseed(5)
+local dice = {
+	NextNumber = function(_, a, b)
+		return if a then a + math.random() * (b - a) else math.random()
+	end,
+	NextInteger = function(_, a, b)
+		return math.random(a, b)
+	end,
+}
+
+local state = Sample.Full()
+if process.args[1] == "maps" then
+	for id in GridConfig.Grids do
+		print(id .. "\n" .. Sample.Map(state, id))
+	end
+end
+print("no room for" .. (Sample.Left or " nothing"))
+
+-- Ways ------------------------------------------------------------------------------------------------------------
+local town = Walks.Town()
+local start = os.clock()
+local _, more = Walks.Update(town, state, 10)
+local built = os.clock() - start
+start = os.clock()
+Walks.MakePlan(town, state)
+local planned = os.clock() - start
+print(string.format("      ways of ten districts %.1f ms, a plan for %d buildings %.1f ms", built * 1000, #state.Buildings, planned * 1000))
+check("all districts have ways", not more)
+
+local reach = Grid.Reach(state)
+local cut, doors = {}, 0
+for _, building in state.Buildings do
+	local graph = town.Graphs[building.Grid]
+	if Sample.CityConfig[building.Kind].Decor or building.Kind == "Gatehouse" then
+		continue
+	end
+	local door = graph.Doors[building.Id]
+	doors += if door then 1 else 0
+	if (door ~= nil) ~= (reach[building.Id] ~= nil) then
+		table.insert(cut, `{building.Grid} {building.Kind}`)
+	end
+end
+check("people get to every building that Grid.Reach reaches", #cut == 0, `{doors} doors {table.concat(cut, ", ")}`)
+
+local kinds, legs = {}, 0
+for _, bags in town.Plan do
+	for kind, bag in bags do
+		kinds[kind] = (kinds[kind] or 0) + #bag.List
+		legs += #bag.List
+	end
+end
+local list = {}
+for kind, count in kinds do
+	table.insert(list, `{kind} {count}`)
+end
+table.sort(list)
+check("there is work of every kind", kinds.Carry and kinds.Work and kinds.Shop and kinds.Serve and kinds.Child and kinds.Herd and kinds.Visit, table.concat(list, ", "))
+
+-- Walkers: smooth, on the ways, and always arriving -----------------------------------------------------------------
+local jumps, off, lost, arrived, slow = 0, 0, 0, 0, 0
+local worst, where = 0, ""
+for id, bags in town.Plan do
+	local graph = town.Graphs[id]
+	for kind, bag in bags do
+		for n = 1, 40 do
+			local errand = bag.List[math.random(#bag.List)]
+			if errand.From == nil then
+				continue
+			end
+			local w = Walks.New(graph, graph.Ground[1], math.random())
+			Walks.Emerge(w, graph, errand.From, errand.To)
+			local now, result = 0, nil
+			local dt = 1 / 60
+			local before = Vector3.new(w.X, w.Y, w.Z)
+			while now < 200 do
+				now += dt
+				result = Walks.Step(w, "Live", now, dt, People.Walk)
+				local at = Vector3.new(w.X, w.Y, w.Z)
+				local far = (at - before).Magnitude
+				if far > worst then
+					worst, where = far, `{id} {kind} {w.Mode} {w.Kind}`
+				end
+				if process.args[1] == "jumps" and far > People.Walk * dt * 2 and w.Kind ~= "Hop" and math.random() < 0.004 then
+					print(id, kind, w.Mode, w.Kind, w.Share, w.Off, far / (People.Walk * dt), at - before, w.At.Act)
+				end
+				jumps += if far > (if w.Kind == "Hop" then 0.0085 else People.Walk * dt * 2.4) then 1 else 0
+				before = at
+				if w.Mode == "Go" then
+					local cell = if graph.Cave then Walks.CellAt(graph, w.X, w.Y + 0.002) else Grid.CellAt(id, at)
+					off += if cell == nil or graph.Foot[cell] == 0 then 1 else 0
+				end
+				if result then
+					break
+				end
+			end
+			if result == "Lost" then
+				lost += 1
+			elseif result then
+				arrived += 1
+			else
+				slow += 1
+			end
+		end
+	end
+end
+check("everybody arrives", lost == 0 and slow == 0, `{arrived} arrived, {lost} lost, {slow} still under way`)
+check("nobody jumps", jumps == 0, string.format("%d jumps, the longest step %.4f units: %s", jumps, worst, where))
+check("nobody leaves the ways", off == 0, `{off} steps`)
+
+-- Digging under their feet --------------------------------------------------------------------------------------------
+local inRock, stuck = 0, 0
+for round = 1, 12 do
+	local cells = Grid.Start("Chest")
+	local land = Sample.Empty(9)
+	local graph = Walks.Build("Chest", cells, {})
+	local crowd = {}
+	for i = 1, 12 do
+		local w = Walks.New(graph, graph.Ground[math.random(#graph.Ground)], math.random())
+		Walks.PutAt(w, graph, Walks.Around(w, graph.Ground[math.random(#graph.Ground)], dice), 0, dice)
+		crowd[i] = w
+	end
+	local now = 0
+	for change = 1, 120 do
+		local cell = math.random(#cells)
+		for _ = 1, 60 do
+			local tool = if math.random() < 0.7 then "Dig" else "Fill"
+			if Grid.CanPaint(land, "Chest", cell, tool) then
+				cells = Grid.Set(cells, cell, if tool == "Dig" then "1" else "0")
+				break
+			end
+			cell = math.random(#cells)
+		end
+		land.Land.Chest.Cells = cells
+		graph = Walks.Build("Chest", cells, {})
+		for _, w in crowd do
+			if not Walks.Adapt(w, graph) then
+				Walks.Stroll(w, dice)
+			end
+		end
+		Walks.Notice(crowd, graph, { cell }, true, now, dice, function() end)
+		for _ = 1, 20 do
+			now += 1 / 30
+			for _, w in crowd do
+				local result = Walks.Step(w, "Live", now, 1 / 30, People.Walk)
+				if result then
+					Walks.Stroll(w, dice)
+				end
+				if w.Mode ~= "Escape" and w.Mode ~= "Drop" and graph.Foot[Walks.CellAt(graph, w.X, w.Y + 0.002)] == 0 then
+					inRock += 1
+				end
+			end
+		end
+	end
+	for _, w in crowd do
+		stuck += if w.X ~= w.X then 1 else 0
+	end
+end
+check("nobody is in the rock while it is dug and filled", inRock == 0 and stuck == 0, `{inRock} steps`)
+
+-- CityPeople --------------------------------------------------------------------------------------------------------
+local clock = 100
+Loader.Environment.os = setmetatable({ clock = function()
+	return clock
+end }, { __index = os })
+Loader.Environment.workspace = { GetAttribute = function() end, CurrentCamera = { CFrame = CFrame.new() } }
+local real = Loader.Environment.game.GetService
+Loader.Environment.game = {
+	GetService = function(self, name)
+		return if name == "Players" then { LocalPlayer = { UserId = 7 } } else real(self, name)
+	end,
+}
+Loader.Environment.Random = {
+	new = function()
+		return dice
+	end,
+}
+local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
+local SCALE = 5
+local host = Rig.Body(SCALE, Rig.Poses.Idle, CFrame.new())
+host:SetAttribute("BodyScale", SCALE)
+host:SetAttribute("ChestDoor", 100)
+host.UpperTorso.AssemblyLinearVelocity = Vector3.zero -- lune knows it but has no value for it
+local folder = roblox.Instance.new("Folder")
+CityPeople.Start(nil, folder)
+CityPeople.SetState(host, state)
+
+local function lookAt(id, far, up)
+	local part = host[GridConfig.Grids[id].BodyPart]
+	local middle = part.CFrame * (Grid.Place(id, (Grid.Count(id) + 1) // 2) * SCALE)
+	local out = if GridConfig.Grids[id].Faces == "Back" then 1 else -1
+	Loader.Environment.workspace.CurrentCamera.CFrame =
+		Loader.Environment.CFrame.lookAt(middle + Vector3.new(0, up, out * far) * SCALE, middle)
+end
+
+local function run(seconds, seen)
+	local spent, frames, most = 0, 0, 0
+	local peopleMost, partsMost, ladders = 0, 0, 0
+	for _ = 1, seconds * 60 do
+		clock += 1 / 60
+		local t = os.clock()
+		CityPeople.Step(1 / 60)
+		t = os.clock() - t
+		spent += t
+		frames += 1
+		most = math.max(most, t)
+		local people, parts, rungs = CityPeople.Count()
+		peopleMost, partsMost, ladders = math.max(peopleMost, people), math.max(partsMost, parts), math.max(ladders, rungs)
+		if seen then
+			seen()
+		end
+	end
+	return spent / frames * 1000, most * 1000, peopleMost, partsMost, ladders
+end
+
+for name, budget in People.Quality do
+	CityPeople.SetQuality(name)
+	for _, view in { { "LeftShoulder", 2.6, 1.8 }, { "Chest", 3, 0.4 }, { "Crown", 2.4, 2 }, { "Chest", 9, 1 } } do
+		lookAt(view[1], view[2], view[3])
+		run(1)
+		local mean, most, people, parts, ladders = run(20)
+		local children = #folder:GetChildren()
+		check(
+			`{name}, {view[1]} from {view[2]}`,
+			parts <= budget.Parts and people <= budget.People and ladders <= budget.Ladders and people >= math.min(8, budget.People),
+			string.format("%d people, %d parts, %d in ladders, %.2f ms a frame in lune, %.1f at most, %d in the folder", people, parts, ladders, mean, most, children)
+		)
+	end
+end
+
+-- Things that happen
+CityPeople.SetQuality("High")
+lookAt("LeftShoulder", 2.6, 1.8)
+run(2)
+CityPeople.Event(7, { Kind = "Quake", Amount = 1 })
+run(5)
+CityPeople.Event(7, { Kind = "TierUp" })
+run(5)
+state.Festival = "RainDance"
+CityPeople.SetState(host, state)
+run(15)
+state.Festival = nil
+state.Expeditions = { { Id = 900, Place = "Cave", People = 3, Seconds = 900, Left = 900, Brings = { Wood = 20 } } }
+CityPeople.SetState(host, state)
+run(40)
+state.Expeditions[1].Left = 0
+CityPeople.SetState(host, state)
+run(40)
+state.Flood = 0.8
+Loader.Environment.workspace.GetAttribute = function(_, name)
+	return if name == "RainCloudPosition" then Vector3.zero else nil
+end
+CityPeople.SetState(host, state)
+run(10)
+local small = Sample.Empty(7)
+CityPeople.SetState(host, small)
+lookAt("Chest", 3, 0.4)
+run(10)
+check("a new golem has people too", CityPeople.Count() >= 2, `{CityPeople.Count()}`)
+CityPeople.Remove(7)
+check("nothing is left behind", #folder:GetChildren() == 0, `{#folder:GetChildren()}`)
+if failures > 0 then
+	error(`{failures} failed`)
+end

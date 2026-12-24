@@ -209,7 +209,7 @@ local CityPeopleConfig = {
 	LoadSlow = 0.85,
 	CartSlow = 0.75,
 	Climb = 0.8, -- share of the walking speed
-	SideSpeed = 0.3, -- units per second towards the viewer or away
+	SideSpeed = 0.13, -- units per second towards the viewer or away
 	RoadUp = 0.006, -- a road lies this much higher than the ground
 	RoadLane = 0.24, -- in cells to the right of the middle: they pass each other
 	Lane = 0.215, -- in a cave they walk this far out from the middle, in front of the houses
@@ -218,6 +218,10 @@ local CityPeopleConfig = {
 	ClimbOut = 0.2,
 	DeepIn = 0.16, -- how far back they gather where nothing stands
 	OutBeyond = 0.05, -- in front of all rock
+
+	FloodDeep = 0.07, -- how high the water stands in the streets at flood 1; they swim in it
+	FloodInside = 1.6, -- times deeper in the caves
+	CastShare = 0.04, -- a district with a smaller share of the view gets nobody
 
 	-- Hopping, falling and ducking, as in client/Town/CaveWalk
 	HopSeconds = 0.5,

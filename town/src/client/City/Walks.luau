@@ -77,7 +77,18 @@ export type Graph = {
 	Fields: { [number]: { number } }, -- by goal: for every cell the next one on the shortest way. Filled when asked for
 }
 
-export type Kind = "Carry" | "Work" | "Shop" | "Serve" | "Child" | "Herd" | "Visit" | "Drill" | "Guard" | "Depart" | "Return"
+export type Kind =
+	"Carry"
+	| "Work"
+	| "Shop"
+	| "Serve"
+	| "Child"
+	| "Herd"
+	| "Visit"
+	| "Drill"
+	| "Guard"
+	| "Depart"
+	| "Return"
 -- One leg of what somebody is up to. Without From it starts wherever they are.
 export type Errand = {
 	Kind: Kind,
@@ -461,19 +472,23 @@ local function placeBuilding(graph: Graph, building: Building)
 	else
 		-- The road before the front, as near to its middle as possible; small things also beside and behind
 		local best = math.huge
-		for _, ground in graph.Ground do
-			local x, z = graph.X[ground] - px, graph.Z[ground] - pz
-			local ahead = (x * fx + z * fz) / CELL
-			local across = math.abs(x * rx + z * rz) / CELL
-			local far = math.max(math.abs(ahead) - deep, across - half)
-			if far > 0.6 or math.abs(graph.Y[ground] - py) > CELL then
-				continue
-			end
-			local before = ahead > deep and across < half
-			if before or config.Decor or (kind == "Gatehouse" and far <= 0) then
-				local score = across + (if before then 0 else 10)
-				if score < best then
-					best, cell = score, ground
+		local middle, line = columnRow(graph, plot)
+		local reach = (math.max(config.Fit.W, config.Fit.D) + 1) // 2
+		for row = math.max(1, line - reach), math.min(graph.Rows, line + reach) do
+			for column = math.max(1, middle - reach), math.min(graph.Columns, middle + reach) do
+				local ground = (row - 1) * graph.Columns + column
+				if graph.Foot[ground] == 0 or math.abs(graph.Y[ground] - py) > CELL then
+					continue
+				end
+				local ahead = (column - middle) * fx + (row - line) * fz
+				local across = math.abs((column - middle) * rx + (row - line) * rz)
+				local far = math.max(math.abs(ahead) - deep, across - half)
+				local before = ahead > deep and across < half
+				if far < 0.6 and (before or config.Decor or (kind == "Gatehouse" and far <= 0)) then
+					local score = across + (if before then 0 else 10)
+					if score < best then
+						best, cell = score, ground
+					end
 				end
 			end
 		end
@@ -535,7 +550,16 @@ local function placeBuilding(graph: Graph, building: Building)
 		for i = 1, PEOPLE.DrillMost do
 			local second = i > PEOPLE.DrillMost / 2
 			local along = (i - 1) % (PEOPLE.DrillMost / 2) - (PEOPLE.DrillMost / 2 - 1) / 2
-			table.insert(rows, at("Drill", (along + (if second then 0.3 else -0.2)) * 1.25, deep + (if second then 0.18 else 0.62), 0, out))
+			table.insert(
+				rows,
+				at(
+					"Drill",
+					(along + (if second then 0.3 else -0.2)) * 1.25,
+					deep + (if second then 0.18 else 0.62),
+					0,
+					out
+				)
+			)
 		end
 		graph.Guards[id] = rows
 	end
@@ -905,10 +929,22 @@ local function nearest(town: Town, from: Place, places: { Place }): Place?
 	return best
 end
 
-local RANK_OF_LEVEL: { Rank } = PeopleConfig.Order :: any
+local RANK_OF_LEVEL: { any } = PeopleConfig.Order
 
 local function rankOf(tier: string?): Rank
 	return (tier or "Settlers") :: Rank
+end
+
+-- A number that changes when there is something else to do, though the ways are the same.
+function Walks.Economy(state: KingdomState): number
+	local sign = 7
+	for _, building in state.Buildings do
+		sign = (sign * 31 + building.Id * 5 + building.Level * 3 + math.ceil((building.Work - 0.02) * 2)) % 2 ^ 40
+	end
+	for _, good in PEOPLE.Needy do
+		sign = (sign * 2 + (if (state.Goods[good] or 0) >= 1 then 1 else 0)) % 2 ^ 40
+	end
+	return sign
 end
 
 -- What there is to do right now. Every errand with a way into a district is in that district's bag.
@@ -956,14 +992,10 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 		local guards = graph.Guards[building.Id]
 		if guards then
 			for _, place in guards do
-				table.insert(drills[building.Grid], {
-					Kind = if place.Act == "Drill" then "Drill" else "Guard",
-					Grid = building.Grid,
-					From = door,
-					To = place,
-					Rank = "Settlers",
-					Weight = 1,
-				})
+				local kind: Kind = if place.Act == "Drill" then "Drill" else "Guard"
+				local post: Errand =
+					{ Kind = kind, Grid = building.Grid, From = door, To = place, Rank = "Settlers", Weight = 1 }
+				table.insert(drills[building.Grid], post)
 			end
 		end
 		if door == nil then
@@ -1014,7 +1046,14 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 		-- What it makes, to those who need it and to the store
 		local much = building.Work * math.sqrt(makes.PerMinute / 4)
 		local user = if users[makes.Good] then nearest(town, place, users[makes.Good]) else nil
-		go("Carry", rank, much * (if user then 1 - PEOPLE.UserShare else 1), place, nearest(town, place, stores), makes.Good)
+		go(
+			"Carry",
+			rank,
+			much * (if user then 1 - PEOPLE.UserShare else 1),
+			place,
+			nearest(town, place, stores),
+			makes.Good
+		)
 		go("Carry", rank, much * PEOPLE.UserShare, place, user, makes.Good)
 		-- What it needs and nobody makes here comes from the store
 		for good in config.Uses or {} do
@@ -1026,14 +1065,10 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 			end
 		end
 		for _, work in works or {} do
-			put({
-				Kind = "Work",
-				Grid = place.Grid,
-				From = place.Spot,
-				To = work,
-				Rank = rank,
-				Weight = 0.3 + building.Work,
-			})
+			local weight = 0.3 + building.Work
+			local shift: Errand =
+				{ Kind = "Work", Grid = place.Grid, From = place.Spot, To = work, Rank = rank, Weight = weight }
+			put(shift)
 		end
 		if building.Kind == "Sheepfold" then
 			local graph = town.Graphs[place.Grid]
@@ -1239,6 +1274,8 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 	return best
 end
 
+local STAY = PEOPLE.Stay
+
 -- 3. Walkers ------------------------------------------------------------------------------------------------------
 
 function Walks.New(graph: Graph, cell: number, taste: number): Walker
@@ -1335,6 +1372,69 @@ function Walks.Emerge(w: Walker, graph: Graph, from: Spot, to: Spot)
 	setBase(w, Walks.Toward(graph, from.Cell, to.Cell))
 end
 
+-- Right at a place, for people who were there before anybody looked.
+function Walks.PutAt(w: Walker, graph: Graph, at: Spot, now: number, dice: Dice)
+	w.Graph = graph
+	w.Mode, w.Off, w.Climbing, w.Hurry = "Stay", 1, false, 1
+	w.Cell, w.Next, w.Before, w.After, w.Share = at.Cell, at.Cell, at.Cell, 0, 0
+	w.At, w.To = at, at
+	w.X, w.Y, w.Z = at.X, at.Y, at.Z
+	setBase(w, 0)
+	w.Until = now + dice:NextNumber(0, STAY[at.Act][2])
+end
+
+-- Somewhere on the way from one place to another.
+function Walks.PutBetween(w: Walker, graph: Graph, from: Spot, to: Spot, dice: Dice)
+	w.Graph = graph
+	local cell: number, length = from.Cell, 0
+	while cell ~= to.Cell and length < 400 do
+		cell = Walks.Toward(graph, cell, to.Cell)
+		if cell == 0 then
+			break
+		end
+		length += 1
+	end
+	cell = from.Cell
+	local before: number = cell
+	for _ = 1, dice:NextInteger(0, math.max(0, length - 1)) do
+		before = cell
+		cell = Walks.Toward(graph, cell, to.Cell)
+	end
+	w.Mode, w.Off, w.Climbing, w.Hurry = "Go", 0, false, 1
+	w.Cell, w.Next, w.Before, w.After, w.Share = cell, cell, before, 0, 0
+	w.At, w.To = to, to
+	setBase(w, Walks.Toward(graph, cell, to.Cell))
+	w.X, w.Y, w.Z = w.BaseX, w.BaseY, w.BaseZ
+end
+
+-- The cells to dance on: around a fountain, before the market, around the heart, or anywhere.
+function Walks.PartyCells(state: KingdomState, graph: Graph): { number }
+	local cells: { number } = {}
+	for _, use in graph.Uses do
+		if use.Act == "Party" then
+			table.insert(cells, use.Cell)
+		end
+	end
+	if #cells == 0 and #graph.Heart > 0 then
+		return graph.Heart
+	end
+	for _, building in state.Buildings do
+		local door = if #cells == 0 and building.Kind == "Market" then graph.Doors[building.Id] else nil
+		if door then
+			table.insert(cells, door.Cell)
+		end
+	end
+	-- And what lies around those
+	for i = 1, math.min(#cells, 24) do
+		for _, near in graph.Links[cells[i]] or {} do
+			if #cells < 24 and graph.Foot[near] == near and table.find(cells, near) == nil then
+				table.insert(cells, near)
+			end
+		end
+	end
+	return if #cells > 0 then cells else graph.Ground
+end
+
 -- A place of one's own around the middle of a cell, for a stroll
 function Walks.Around(w: Walker, cell: number, dice: Dice): Spot
 	local graph = w.Graph
@@ -1426,15 +1526,26 @@ local function place(w: Walker, dt: number)
 		-- To the edge, down or up the ladder, and on
 		local low, high = Y[from], Y[to]
 		local edge = (Z[from] + Z[to]) / 2 + (if (low > high) == (Z[to] > Z[from]) then 1 else -1) * CELL * 0.3
-		local t = w.Share
-		w.X = X[from]
-		if t < 0.12 then
-			w.Y, w.Z = low, Z[from] + (edge - Z[from]) * t / 0.12
-		elseif t < 0.88 then
+		-- At one pace: as many shares of the way as each stretch is long. It begins and ends at the right hand side
+		local flat, climb = math.abs(edge - Z[from]), math.abs(low - high) / PEOPLE.Climb
+		local long = CELL + climb
+		local gone = w.Share * long
+		if gone < flat then
+			local t = gone / flat
+			w.X, w.Y = w.BaseX + (X[from] - w.BaseX) * t, low
+			w.Z = w.BaseZ + (edge - w.BaseZ) * t
+		elseif gone < flat + climb then
 			w.Climbing = true
-			w.Y, w.Z = low + (high - low) * (t - 0.12) / 0.76, edge
+			w.X, w.Y, w.Z = X[from], low + (high - low) * (gone - flat) / climb, edge
 		else
-			w.Y, w.Z = high, edge + (Z[to] - edge) * (t - 0.88) / 0.12
+			local t = (gone - flat - climb) / (CELL - flat)
+			local toX, toZ = X[to], Z[to]
+			local after = w.After
+			if after > 0 and Y[after] == high then
+				toX, toZ = toX - (Z[after] - Z[to]) * PEOPLE.RoadLane, toZ + (X[after] - X[to]) * PEOPLE.RoadLane
+			end
+			w.X, w.Y = X[from] + (toX - X[from]) * t, high
+			w.Z = edge + (toZ - edge) * t
 		end
 		return
 	end
@@ -1472,8 +1583,6 @@ local function place(w: Walker, dt: number)
 	w.Z = v * v * az + 2 * u * v * kz + u * u * bz
 	w.Y = Y[cell]
 end
-
-local STAY = PEOPLE.Stay
 
 export type Result = "Done" | "Inside" | "Lost"
 
@@ -1538,6 +1647,7 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 				w.Next, w.Share = next, 0
 				w.After = if graph.Cave then 0 else Walks.Toward(graph, next, goal)
 				w.Kind = Walks.Kind(graph, w.Cell, next)
+				w.BaseX, w.BaseZ = w.X, w.Z
 			end
 			local kind = w.Kind
 			local long = CELL
@@ -1585,8 +1695,6 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 		w.Z = w.BaseZ + (at.Z - w.BaseZ) * flat
 		if w.Off > 1 then
 			w.Y -= at.Deep * (w.Off - 1)
-		elseif at.Act == "Way" and at.Deep > 0 then
-			w.Y -= 0 -- the steps begin at the hole itself
 		end
 		if entering and w.Off >= (if at.Deep > 0 then 2 else 1) then
 			w.Mode = "Stay"
@@ -1606,7 +1714,7 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 	return nil
 end
 
--- Which way somebody on the move goes, or stands. nil: as before.
+-- Out of sight, behind a door or in a tunnel.
 function Walks.Indoors(w: Walker): boolean
 	local act = w.At.Act
 	return w.Mode == "Stay" and (act == "Door" or act == "Way" or act == "Rope")
