@@ -21,6 +21,7 @@ export type District = {
 	QuakeShare: number,
 	Hint: string,
 	Order: number,
+	Inside: boolean?, -- a hollow in the body: no weather gets in, see BuildingConfig.Place
 }
 
 local DistrictConfig: { [Types.DistrictId]: District } = {
@@ -61,13 +62,13 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 			Vector3.new(-0.12, 0, 0.48),
 		},
 		PlotSize = 0.42,
-		UnlockPopulation = 12,
+		UnlockPopulation = 16,
 		SunShare = 1,
 		RainShare = 1,
 		WindShare = 0.7,
 		QuakeShare = 1,
 		Hint = "Sunny and open. Good for farms.",
-		Order = 2,
+		Order = 3,
 	},
 	Back = {
 		Name = "Back",
@@ -92,7 +93,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 		WindShare = 0.2,
 		QuakeShare = 0.4,
 		Hint = "Sheltered. Quakes and rain are weaker here.",
-		Order = 3,
+		Order = 4,
 	},
 	Head = {
 		Name = "Head",
@@ -113,7 +114,35 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 		WindShare = 1.5,
 		QuakeShare = 0.8,
 		Hint = "High and windy. Windmills love it.",
-		Order = 4,
+		Order = 5,
+	},
+	-- The hollow in the golem's chest, open at the front like a doll's house: three floors, with the heart hanging in the
+	-- middle of the top one. The room is 1.84 wide, reaches from Z -0.95 (front) to 0.33 and from Y -1.1 to 0.76 around
+	-- the centre of UpperTorso; floors are 0.62 apart. People walk along the front of each floor; ladders join the floors.
+	Chest = {
+		Name = "Chest",
+		BodyPart = "UpperTorso",
+		Deck = Vector3.new(0, -1.1, -0.31),
+		Size = Vector2.new(1.84, 1.28),
+		Plots = {
+			Vector3.new(-0.58, 0, 0.2),
+			Vector3.new(0, 0, 0.2),
+			Vector3.new(0.58, 0, 0.2),
+			Vector3.new(-0.58, 0.62, 0.2),
+			Vector3.new(0, 0.62, 0.2),
+			Vector3.new(0.58, 0.62, 0.2),
+			Vector3.new(-0.58, 1.24, 0.2),
+			Vector3.new(0.58, 1.24, 0.2),
+		},
+		PlotSize = 0.44,
+		UnlockPopulation = 8,
+		SunShare = 0,
+		RainShare = 0,
+		WindShare = 0,
+		QuakeShare = 0.5,
+		Hint = "Warm and dry, right beside your heart.",
+		Order = 2,
+		Inside = true,
 	},
 }
 

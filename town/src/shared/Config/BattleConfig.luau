@@ -45,6 +45,7 @@ local BattleConfig = {
 	MaxCourage = 300,
 	BodyShare = 0.6, -- of a hit's damage goes to courage; the building nearest the hit takes it as health
 	BareShare = 0.75, -- the same where no building stands to take the hit
+	DoorShare = 0.55, -- of a hit on the front gets through the chest's stone doors
 	BuildingHealth = 60, -- damage that breaks a Fragile = 1 building
 	LeastFragile = 0.6, -- even springs give in at last
 	ShieldFloor = 0.45, -- share of a hit that gets through any number of shields
@@ -166,6 +167,17 @@ local Weapons: { [string]: Weapon } = {
 		Shot = { Look = "Firework", Speed = 190, Arc = 0.05, Splash = 12 },
 	},
 	BridgeHouse = { Name = "Repair Crew", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.08 },
+	MushroomCellar = {
+		Name = "Spore Puff",
+		Text = "Clouds that slow giants down.",
+		Role = "Shot",
+		Amount = 4,
+		Shot = { Look = "Pumpkin", Speed = 120, Arc = 0.4, Splash = 10, Slow = 1.2 },
+	},
+	DripWell = { Name = "Cool Head", Text = "Volleys come faster.", Role = "Reload", Amount = 0.08 },
+	Burrow = { Name = "Brave Hearts", Text = "More courage, deep inside.", Role = "Heart", Amount = 12 },
+	HeartForge = { Name = "Molten Fists", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.25 },
+	EchoHall = { Name = "War Song", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.25 },
 	SunTemple = {
 		Name = "Sun Flare",
 		Text = "A blazing shot.",

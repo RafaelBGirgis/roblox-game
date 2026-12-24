@@ -27,6 +27,8 @@ function Body.Facing(districtId: DistrictId, plot: number): Vector3
 	local at = DistrictConfig[districtId].Plots[plot]
 	if at == nil or districtId == "Back" then
 		return Vector3.new(0, 0, 1)
+	elseif districtId == "Chest" then
+		return Vector3.new(0, 0, -1) -- out of the open chest
 	elseif districtId == "Head" then
 		return Vector3.new(at.X, 0, at.Z).Unit
 	elseif math.abs(at.Z) > 0.2 then

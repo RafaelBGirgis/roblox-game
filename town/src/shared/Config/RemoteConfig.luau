@@ -29,6 +29,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	BattleEvents = { Kind = "Event", Direction = "ToClient" },
 
 	-- Client → server
+	-- Choose what stone the golem is made of. (kind: string, a key of GolemConfig.Kinds)
+	GolemPick = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 5 },
 	-- Go to Battle Isle, or back to the peaceful island. (enter: boolean)
 	BattleEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },
 	-- (move: BattleMove, aim: Vector3 unit direction, holding: boolean for Brace)

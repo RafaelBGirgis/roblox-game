@@ -27,6 +27,7 @@ local UiConfig = {
 		LeftShoulder = { Yaw = -76, Pitch = 52, Lift = 0.1 },
 		RightShoulder = { Yaw = 76, Pitch = 52, Lift = 0.1 },
 		Head = { Yaw = 0, Pitch = 56, Lift = 0.1 },
+		Chest = { Yaw = 0, Pitch = 12, Lift = 0.9 }, -- straight in through the open front
 		Back = { Yaw = 180, Pitch = 30, Lift = 0 },
 	} :: { [Types.DistrictId]: DistrictView },
 	FitMargin = 26, -- pixels kept between the outermost plots and the UI

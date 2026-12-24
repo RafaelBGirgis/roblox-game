@@ -11,14 +11,21 @@ export type Building = {
 	Order: number,
 	Housing: number?,
 	Capacity: { [Types.ResourceId]: number }?,
+	-- "Heart" is how fast the golem's heart beats: 0.25 at rest, 1 at a full run.
 	-- Output while the body does the thing. The sensor value (0..1) and the district's share scale it.
-	Makes: { Resource: Types.ResourceId, From: "Sun" | "Rain" | "Speed" | "Submerged" | "Cold" | "Always", Rate: number }?,
+	Makes: {
+		Resource: Types.ResourceId,
+		From: "Sun" | "Rain" | "Speed" | "Submerged" | "Cold" | "Always" | "Heart",
+		Rate: number,
+	}?,
 	Mood: number?, -- steady push on mood
 	RestMood: number?, -- extra mood while the body is still
 	QuakeGuard: number?, -- share of quake damage removed from its own district
 	FloodDrain: number?, -- flood removed per second, town-wide
 	TradeBonus: number?, -- extra goods per second while a bridge is open
 	Fragile: number, -- multiplies quake damage
+	-- "Outside" needs weather or sky; "Inside" only stands in a district with Inside = true. nil: anywhere.
+	Place: ("Inside" | "Outside")?,
 	-- Wonders: one per town of each kind, and only for a people who have lived that way
 	Culture: Types.CultureId?,
 	CulturePoints: number?,
@@ -36,6 +43,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 1,
 	},
 	RainBarrel = {
+		Place = "Outside",
 		Name = "Rain Barrel",
 		Description = "Fills with water when you stand in the rain.",
 		Cost = { Wood = 6 },
@@ -47,6 +55,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 0.7,
 	},
 	Farm = {
+		Place = "Outside",
 		Name = "Farm",
 		Description = "Grows food while the sun is on you.",
 		Cost = { Wood = 10 },
@@ -68,6 +77,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 0.8,
 	},
 	Windmill = {
+		Place = "Outside",
 		Name = "Windmill",
 		Description = "Run! The wind you make grinds food.",
 		Cost = { Wood = 18 },
@@ -88,6 +98,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 0,
 	},
 	Dock = {
+		Place = "Outside",
 		Name = "Dock",
 		Description = "Catches fish while you swim.",
 		Cost = { Wood = 16 },
@@ -120,6 +131,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 1.3,
 	},
 	IceMine = {
+		Place = "Outside",
 		Name = "Ice Mine",
 		Description = "Digs ore while you stand in the cold.",
 		Cost = { Wood = 24 },
@@ -140,6 +152,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 1.4,
 	},
 	BridgeHouse = {
+		Place = "Outside",
 		Name = "Bridge House",
 		Description = "Trade more with towns you stand beside.",
 		Cost = { Wood = 30, Ore = 16 },
@@ -149,7 +162,67 @@ local BuildingConfig: { [string]: Building } = {
 		TradeBonus = 0.8,
 		Fragile = 0.8,
 	},
+	MushroomCellar = {
+		Name = "Mushroom Cellar",
+		Description = "Food that grows in the dark. Slow but sure.",
+		Cost = { Wood = 12 },
+		BuildSeconds = 6,
+		UnlockPopulation = 8,
+		Order = 3.1,
+		Place = "Inside",
+		Capacity = { Food = 15 },
+		Makes = { Resource = "Food", From = "Always", Rate = 0.3 },
+		Fragile = 0.4,
+	},
+	DripWell = {
+		Name = "Drip Well",
+		Description = "Catches the drops that find a way in.",
+		Cost = { Wood = 10 },
+		BuildSeconds = 6,
+		UnlockPopulation = 8,
+		Order = 3.2,
+		Place = "Inside",
+		Capacity = { Water = 30 },
+		Makes = { Resource = "Water", From = "Always", Rate = 0.35 },
+		Fragile = 0.4,
+	},
+	Burrow = {
+		Name = "Crystal Burrow",
+		Description = "Cosy home for 10, dug into you.",
+		Cost = { Wood = 18, Ore = 4 },
+		BuildSeconds = 10,
+		UnlockPopulation = 14,
+		Order = 3.3,
+		Place = "Inside",
+		Housing = 10,
+		Mood = 0.01,
+		Fragile = 0.3,
+	},
+	HeartForge = {
+		Name = "Heart Forge",
+		Description = "Makes ore from your heartbeat. Run!",
+		Cost = { Wood = 24, Ore = 6 },
+		BuildSeconds = 14,
+		UnlockPopulation = 20,
+		Order = 8.1,
+		Place = "Inside",
+		Makes = { Resource = "Ore", From = "Heart", Rate = 0.5 },
+		Fragile = 0.6,
+	},
+	EchoHall = {
+		Name = "Echo Hall",
+		Description = "Choirs sing here and all of you hums.",
+		Cost = { Wood = 30, Ore = 10 },
+		BuildSeconds = 16,
+		UnlockPopulation = 32,
+		Order = 9.1,
+		Place = "Inside",
+		Mood = 0.05,
+		RestMood = 0.05,
+		Fragile = 0.6,
+	},
 	SunTemple = {
+		Place = "Outside",
 		Name = "Sun Temple",
 		Description = "Bread rises by itself. Farms grow more.",
 		Cost = { Wood = 70, Ore = 40 },
@@ -163,6 +236,7 @@ local BuildingConfig: { [string]: Building } = {
 		CulturePoints = 240,
 	},
 	RainOrgan = {
+		Place = "Outside",
 		Name = "Rain Organ",
 		Description = "Plays a tune with every shower.",
 		Cost = { Wood = 70, Ore = 40 },
@@ -178,6 +252,7 @@ local BuildingConfig: { [string]: Building } = {
 		CulturePoints = 240,
 	},
 	CoralPalace = {
+		Place = "Outside",
 		Name = "Coral Palace",
 		Description = "The sea moved in, and it has taste.",
 		Cost = { Wood = 70, Ore = 40 },
@@ -192,6 +267,7 @@ local BuildingConfig: { [string]: Building } = {
 		CulturePoints = 240,
 	},
 	StarDome = {
+		Place = "Outside",
 		Name = "Star Dome",
 		Description = "A telescope with a warm bench.",
 		Cost = { Wood = 60, Ore = 60 },
@@ -205,6 +281,7 @@ local BuildingConfig: { [string]: Building } = {
 		CulturePoints = 240,
 	},
 	KiteTower = {
+		Place = "Outside",
 		Name = "Kite Tower",
 		Description = "A hundred kites on one string.",
 		Cost = { Wood = 80, Ore = 30 },

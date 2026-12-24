@@ -1,7 +1,7 @@
 --!strict
 -- Every shape that crosses a module or network boundary.
 
-export type DistrictId = "LeftShoulder" | "RightShoulder" | "Head" | "Back"
+export type DistrictId = "LeftShoulder" | "RightShoulder" | "Head" | "Back" | "Chest"
 export type ResourceId = "Water" | "Food" | "Wood" | "Ore"
 export type CultureId = "Sun" | "Rain" | "Sea" | "Peak" | "Wind" | "Rest"
 
@@ -43,6 +43,8 @@ export type TownState = {
 	Festivals: { [string]: number }, -- key of FestivalConfig → times held
 	Festival: string?, -- the one going on now
 	Discoveries: { [string]: boolean }, -- keys of DiscoveryConfig
+	Golem: string, -- key of GolemConfig.Kinds
+	MostPeople: number, -- the most that ever lived here
 	Totals: { Quakes: number, FriendSeconds: number, NightSeconds: number, Visitors: number },
 }
 

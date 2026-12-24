@@ -90,3 +90,28 @@ Knocks are toy-like: planks, pumpkins and stars, no blood; tiny people tumble, d
   Sitting and building are off during a fight. Battle knocks never count as a town's quake.
 - Client: `BattleController` (Priority 65) with buttons, target help and keys; `BattleFx` (66) draws moves, shots, hits and falling
   pieces from BattleEvents; `HudController` shows the battle screen instead of the peaceful one while `BattleController.IsFighting()`.
+
+## Golems, and the town inside (third round)
+
+Rafael: "i would like the people to be golems and the town can also be inside of the person". Players, Old Moss and the
+rivals are golems; the tiny people stay people. The town grows on the golem and in the hollow of its chest.
+
+- **Body**: players keep an R15 rig in standard proportions, so walking, swimming and sitting keep working, but its parts
+  are invisible and the avatar's clothes and hair are gone. `Shared/Golem.luau` draws the golem on it:
+  `Golem.Dress(model: Model, scale: number, kind: string, seed: number)` welds a stone shell of massless, non-colliding
+  Parts to the rig's body parts, named after the R15 parts (rivals and Old Moss may use fewer; missing ones are skipped,
+  LeftArm/RightArm/LeftLeg/RightLeg of rivals are handled too). Heavy boulders for shoulders, forearms and shins, broad
+  barrel chest, small head low between the shoulders is NOT possible because the head district sits on it, so keep the
+  head's top at its R15 place. Shell sizes live in `Config/GolemShape.luau` as body units; about 60 parts at most.
+  Attributes on the host: `GolemKind`, and `ChestDoor` (degrees, server sets: DoorAjar, DoorOpen when Sitting, DoorShut when fighting).
+- **The chest** is hollow: see DistrictConfig.Chest for the room. The shell leaves the front open and has back wall, sides,
+  roof and floor, which are the room's walls. Two doors (parts named `ChestDoorLeft/Right`, hinged at the front corners,
+  each a Motor or Weld the client turns smoothly toward `ChestDoor`). Belly rock in front stays below the lowest floor.
+- **The heart**: a glowing crystal hanging in the middle of the top floor, part `Heart`, about (0, 0.36, -0.05) from the
+  UpperTorso's centre. The client makes it beat: faster when running, brighter with mood, dimming with courage in a fight.
+- **Deck** of Chest: three floors with a front walkway, ladders, lamps; people walk there. Buildings are up to 0.5 high there.
+- **Rules**: `BuildingConfig.Place` is enforced in CanBuild; `From = "Heart"`; the Chest opens second, at 8 people. Requests
+  must know what can stand where. In a fight the front of the body is the Chest, and its doors are armour
+  (`BattleConfig.Rules.DoorShare`, share of a front hit that gets in).
+- **Choosing a stone**: `GolemPick` remote, saved with the town (`TownState.Golem: string`), `BodyService:SetGolem(player, kind)`,
+  picker in the settings/book. Locked kinds show what they need.
