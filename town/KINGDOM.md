@@ -157,3 +157,32 @@ Remotes (client to server): `Paint` (grid, cells <= 40, tool), `Build` (kind, gr
 (place, people, seconds), `Unpack` (id), `PickGolem`, `BuyPower` (id), `DeepEnter`, `DeepLeave`, `DeepHit` (direction), `DeepDash`.
 Server to client: `TownState` (whole state, on join and every 20 s), `TownChange` (townId, patch: only the top-level keys, buildings and
 grids that changed), `TownEvent`, `DeepState`, `DeepEvents`.
+
+## Second round (2026-12-24, evening): bigger, slower digging, floors. This section wins over everything above.
+
+Rafael: "i want to scale to be a lot higher"; "build floors and levels after digging out so that they wont make mistake and its
+irreversible"; "i want the digging to take time not have it be automatic", "since they are able to build on top of the golem".
+
+**Scale.** GridConfig.Cell is 0.046: twice as many cells each way, 7,432 in all (chest 40 x 40). Buildings keep their Fit in cells, so
+they are half as wide on the body. The golem grows bigger too (TownConfig.Tiers, agent "deep"). A full kingdom has up to 400 buildings
+and well over a thousand people. Part budgets do not grow.
+
+**Cave cells**: "0" rock, "1" dug, "2" dug with a floor under it. A building in a cave stands on rock or on floors: under each cell of its bottom
+row there is rock, or that bottom cell is "2". People walk in every dug cell as before (ladders come by themselves). New tools:
+`Floor` ("1" to "2"; 1 Wood for each 4 cells, never in the heart, not under or in a building except where it keeps standing) and `Clear` in a cave ("2" to "1", refused with a reason while a
+building stands on it). `Fill` works on "1" and "2" without a building; it is quick and free. Everywhere in the code "dug" means "not 0": use Grid.IsDug(cells, cell).
+
+**Digging takes time.** `KingdomState.Marks: { [GridId]: { number } }`: cells the player wants dug, in the order they were marked, at most 600 in all.
+`Paint` with `Dig` only marks (what is already marked or dug is left out); `Unmark` takes marks away; both are free. Each step the people dig marked cells that
+touch dug space, oldest first: `KingdomState.DigRate` cells per second (shown to the player) from free workers, tools in stock and the Pick power, slower far from the heart and in
+limbs. The first 40 cells of a new kingdom go at 6 a second; later about 0.5 to 4 a second. The rest goes on while the player builds elsewhere, and while
+they are away. `Digging: { Grid, Cell, Share }?` is the cell being worked on now. A cell that is done gives what it hid and is told as the event
+"Painted" with Id "Dig" (Grid, Cells), several at once. Marks are allowed on rock that touches nothing yet, but only where Grid.CanDig would allow it once reached.
+
+**Tools** are now "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear".
+
+**Undo** (client): the last 20 strokes; undoing asks the server for the opposite (Unmark, Fill, Clear, the former tool). Not for what buildings stand on.
+
+Who does what: soldiers thread: Shared/Grid, GridConfig, grid tests, KingdomMaker, Boarding on the new grid. Expeditions thread: KingdomSim and Sim/Kingdom (marks, digging, save, requests, pace,
+150 to 400 buildings), KingdomTypes, StateService/TownService/KingdomPatch for marks. Deep thread: body size (Tiers, BodyConfig, camera distances, speeds, world and battle sizes that depend on it).
+In the lead's thread: City/* (drawing, people who dig, 400 buildings in budget), Ui and controllers.

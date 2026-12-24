@@ -4,7 +4,7 @@ local GridConfig = require(script.Parent.Config.GridConfig)
 
 export type GridId = GridConfig.GridId
 export type Rank = "Settlers" | "Crafters" | "Guildfolk" | "Courtiers"
-export type Tool = "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear"
+export type Tool = "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
 export type Goods = { [string]: number } -- keys of GoodsConfig
 
 export type Building = {
@@ -37,6 +37,9 @@ export type KingdomState = {
 	TownId: number, -- UserId, or a negative number for a giant without a player
 	Name: string,
 	Land: { [GridId]: { Cells: string, Found: string } },
+	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked
+	DigRate: number?, -- cells per second right now
+	Digging: { Grid: GridId, Cell: number, Share: number }?, -- the cell they work on
 	Open: { [GridId]: boolean },
 	Buildings: { Building },
 	Goods: Goods,

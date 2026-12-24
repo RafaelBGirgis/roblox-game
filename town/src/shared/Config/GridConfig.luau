@@ -38,7 +38,7 @@ export type Grid = {
 	Order: number,
 }
 
-local CELL = 0.092 -- body units, both ways: a cottage of 3 x 3 cells is about 0.28 wide
+local CELL = 0.046 -- body units, both ways: a cottage of 3 x 3 cells is about 0.14 wide
 
 local v = Vector3.new
 local Grids: { [GridId]: Grid } = {
@@ -47,8 +47,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "UpperTorso",
 		Center = v(0, -1.1, -0.31),
-		Columns = 20,
-		Rows = 20,
+		Columns = 40,
+		Rows = 40,
 		Faces = "Front",
 		Depth = 1.28,
 		People = 0,
@@ -64,8 +64,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
 		Center = v(-1.44, 1.08, 0),
-		Columns = 15,
-		Rows = 17,
+		Columns = 30,
+		Rows = 34,
 		Faces = "Front",
 		Depth = 0,
 		People = 0,
@@ -81,8 +81,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
 		Center = v(1.44, 1.08, 0),
-		Columns = 15,
-		Rows = 17,
+		Columns = 30,
+		Rows = 34,
 		Faces = "Front",
 		Depth = 0,
 		People = 30,
@@ -98,8 +98,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "LeftLowerArm",
 		Center = v(-0.24, -0.48, -0.18),
-		Columns = 9,
-		Rows = 7,
+		Columns = 18,
+		Rows = 14,
 		Faces = "Front",
 		Depth = 0.6,
 		People = 45,
@@ -115,8 +115,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "RightLowerArm",
 		Center = v(0.24, -0.48, -0.18),
-		Columns = 9,
-		Rows = 7,
+		Columns = 18,
+		Rows = 14,
 		Faces = "Front",
 		Depth = 0.6,
 		People = 70,
@@ -132,11 +132,11 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
 		Center = v(0, 0.35, 1.19),
-		Columns = 21,
-		Rows = 15,
+		Columns = 42,
+		Rows = 30,
 		Faces = "Back",
 		Depth = 0,
-		Shelf = { Rows = 5, Drop = 0.6, Out = 0 },
+		Shelf = { Rows = 20, Drop = 0.6, Out = 0 },
 		People = 100,
 		Sun = 0.5,
 		Rain = 0.5,
@@ -150,8 +150,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "LeftLowerLeg",
 		Center = v(-0.07, -0.41, -0.27),
-		Columns = 9,
-		Rows = 6,
+		Columns = 18,
+		Rows = 12,
 		Faces = "Front",
 		Depth = 0.44,
 		People = 220,
@@ -167,8 +167,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "RightLowerLeg",
 		Center = v(0.07, -0.41, -0.27),
-		Columns = 9,
-		Rows = 6,
+		Columns = 18,
+		Rows = 12,
 		Faces = "Front",
 		Depth = 0.44,
 		People = 280,
@@ -184,8 +184,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Cave",
 		BodyPart = "Head",
 		Center = v(0, -0.42, 0.25),
-		Columns = 11,
-		Rows = 10,
+		Columns = 22,
+		Rows = 20,
 		Faces = "Back",
 		Depth = 0.6,
 		People = 120,
@@ -201,8 +201,8 @@ local Grids: { [GridId]: Grid } = {
 		Kind = "Deck",
 		BodyPart = "Head",
 		Center = v(0, 0.66, 0),
-		Columns = 17,
-		Rows = 17,
+		Columns = 34,
+		Rows = 34,
 		Faces = "Front",
 		Depth = 0,
 		Round = true,
@@ -220,15 +220,15 @@ local Grids: { [GridId]: Grid } = {
 -- part of the town once its way is reached by road or tunnel. Caves: column, row. Decks: column, row.
 export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB: number, RowB: number }
 local Ways: { Way } = {
-	{ A = "Chest", ColumnA = 1, RowA = 18, B = "LeftShoulder", ColumnB = 13, RowB = 9 },
-	{ A = "Chest", ColumnA = 20, RowA = 18, B = "RightShoulder", ColumnB = 3, RowB = 9 },
-	{ A = "LeftShoulder", ColumnA = 2, RowA = 9, B = "LeftArm", ColumnB = 5, RowB = 7 },
-	{ A = "RightShoulder", ColumnA = 14, RowA = 9, B = "RightArm", ColumnB = 5, RowB = 7 },
-	{ A = "Chest", ColumnA = 10, RowA = 10, B = "Back", ColumnB = 11, RowB = 6 },
-	{ A = "Chest", ColumnA = 5, RowA = 1, B = "LeftLeg", ColumnB = 5, RowB = 6 },
-	{ A = "Chest", ColumnA = 16, RowA = 1, B = "RightLeg", ColumnB = 5, RowB = 6 },
-	{ A = "Chest", ColumnA = 10, RowA = 20, B = "Skull", ColumnB = 6, RowB = 1 },
-	{ A = "Skull", ColumnA = 6, RowA = 10, B = "Crown", ColumnB = 9, RowB = 14 },
+	{ A = "Chest", ColumnA = 1, RowA = 36, B = "LeftShoulder", ColumnB = 26, RowB = 18 },
+	{ A = "Chest", ColumnA = 40, RowA = 36, B = "RightShoulder", ColumnB = 6, RowB = 18 },
+	{ A = "LeftShoulder", ColumnA = 4, RowA = 18, B = "LeftArm", ColumnB = 10, RowB = 14 },
+	{ A = "RightShoulder", ColumnA = 28, RowA = 18, B = "RightArm", ColumnB = 10, RowB = 14 },
+	{ A = "Chest", ColumnA = 20, RowA = 20, B = "Back", ColumnB = 22, RowB = 12 },
+	{ A = "Chest", ColumnA = 10, RowA = 1, B = "LeftLeg", ColumnB = 10, RowB = 12 },
+	{ A = "Chest", ColumnA = 32, RowA = 1, B = "RightLeg", ColumnB = 10, RowB = 12 },
+	{ A = "Chest", ColumnA = 20, RowA = 40, B = "Skull", ColumnB = 12, RowB = 1 },
+	{ A = "Skull", ColumnA = 12, RowA = 20, B = "Crown", ColumnB = 18, RowB = 28 },
 }
 
 -- How the golem opens for a cave in a limb or the skull (the chest has its own doors). tests/grid_fit checks these numbers
@@ -282,10 +282,10 @@ local Shells: { [GridId]: Shell } = {
 
 -- The hollow around the heart: open from birth, never filled, nothing is built in it.
 local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } =
-	{ Grid = "Chest", Left = 9, Right = 12, Bottom = 15, Top = 18 }
+	{ Grid = "Chest", Left = 18, Right = 23, Bottom = 30, Top = 35 }
 
 -- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
-local Start = { Across = 5, Row = 16, Up = 2.6 }
+local Start = { Across = 8, Row = 32, Up = 4.2 }
 
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"

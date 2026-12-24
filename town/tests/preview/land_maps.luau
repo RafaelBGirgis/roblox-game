@@ -164,7 +164,13 @@ function Maps.State(Grid, CityConfig, land, townId)
 	local problems = {}
 	for id, picture in land do
 		state.Open[id] = true
-		local cells, places = Grid.ReadPlaces(id, picture, LEGEND)
+		local wide = {}
+		for _ = 1, 2 do
+			for _, line in picture do
+				table.insert(wide, line .. line)
+			end
+		end
+		local cells, places = Grid.ReadPlaces(id, wide, LEGEND)
 		state.Land[id].Cells = cells
 		for _, place in places do
 			local fits, why = Grid.Fits(state, id, place.Kind, place.Plot, place.Turn)
