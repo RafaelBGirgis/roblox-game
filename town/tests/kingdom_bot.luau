@@ -456,8 +456,21 @@ return function(h)
 					local cost = KingdomSim.RiseCost(state, b.Id)
 					local kept = false -- for the building they are waiting for
 					if goal == "Build" and count(argument) < request.Amount then
-						for good, amount in KingdomSim.CostOf(state, argument) do
+						local goods, coins = KingdomSim.CostOf(state, argument)
+						kept = state.Coins < coins + select(2, KingdomSim.RiseCost(state, b.Id))
+						for good, amount in goods do
 							kept = kept or (cost[good] ~= nil and state.Goods[good] < amount + cost[good])
+						end
+					end
+					if goal == "Keep" or goal == "Castle" then
+						for _, keep in state.Buildings do
+							if keep.Kind == "Keep" then
+								local goods, coins = KingdomSim.RiseCost(state, keep.Id)
+								kept = state.Coins < coins + select(2, KingdomSim.RiseCost(state, b.Id))
+								for good, amount in goods or {} do
+									kept = kept or (cost[good] ~= nil and state.Goods[good] < amount + cost[good])
+								end
+							end
 						end
 					end
 					if
@@ -529,12 +542,12 @@ return function(h)
 			-- Don't spend on other things what they are waiting for
 			saving = goal == "Rose" and need
 
-			if (goal == "Mark" or goal == "Dig") and KingdomSim.MarkCount(state) < 30 then
+			if (goal == "Mark" or goal == "Dig") and KingdomSim.MarkCount(state) < 60 then
 				-- Wide halls under the heart
 				local heart = GridConfig.Heart
-				local cells, wanted = {}, math.min(request.Amount * (1 - state.Request.Progress) + 1, 40)
-				for row = heart.Bottom - 1, 3, -1 do
-					for column = heart.Left, heart.Right + 6 do
+				local cells, wanted = {}, math.min(request.Amount * (1 - state.Request.Progress) + 1, 100)
+				for row = heart.Bottom - 1, 2, -1 do
+					for column = heart.Left - 14, heart.Right + 14 do
 						local cell = Grid.Cell("Chest", column, row)
 						if #cells < wanted and KingdomSim.CanPaint(state, "Chest", cell, "Dig") then
 							table.insert(cells, cell)
@@ -616,7 +629,7 @@ return function(h)
 					return took
 				end
 				saving, kept = need, argument
-			elseif goal == "Keep" then
+			elseif goal == "Keep" or goal == "Castle" then
 				for _, b in state.Buildings do
 					if b.Kind == "Keep" and KingdomSim.Rise(state, b.Id) then
 						news("Keep rises")

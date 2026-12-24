@@ -570,9 +570,9 @@ local CityConfig: { [string]: Entry } = {
 			Fragile = 0.2,
 			OnlyOne = true,
 			Levels = {
-				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 2000, People = 240 },
-				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 4000, People = 270 },
-				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 8000, People = 320 },
+				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 2500, People = 240 },
+				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 6000, People = 270 },
+				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 15000, People = 400 },
 			},
 		}
 	),

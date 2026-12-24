@@ -1,6 +1,6 @@
 --!strict
 -- Grown-up kingdoms for golems without a player, built the way a player builds: with KingdomSim, on the ground that
--- Config/KingdomPlans lays out. Pure; `roll` gives 0..1.
+-- Config/KingdomPlans lays out. Only the ground itself was dug long ago. Pure; `roll` gives 0..1.
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
@@ -20,7 +20,7 @@ local KingdomMaker = {}
 
 local PLENTY = 1e5
 local STORES = { Least = 0.5, Most = 0.8 } -- how full the stores of an old kingdom are; full ones would stop the work
-local MOSS_PEOPLE = 420 -- as many have lived there; fewer do now
+local MOSS_PEOPLE = 1200 -- as many have lived there; fewer do now
 local HOUSE_FROM = { 0, 30, 110, 250 } -- people a kingdom has before it has houses of each level
 local CALM = {
 	Speed = 0,
@@ -72,18 +72,38 @@ local function begin(townId: number, name: string, people: number): KingdomState
 	return state
 end
 
--- Digs or paints one rectangle.
-local function paint(state: KingdomState, id: GridId, stroke: KingdomPlans.Stroke)
-	local cells: { number } = {}
-	for row = stroke.Bottom, stroke.Top do
-		for column = stroke.Left, stroke.Right do
-			table.insert(cells, Grid.Cell(id, column, row))
+-- Digs or paints rectangles of one grid. All that is dug has been searched.
+local function paint(state: KingdomState, id: GridId, strokes: { KingdomPlans.Stroke })
+	local land, start = state.Land[id], Grid.Start(id)
+	local cells, found = string.split(land.Cells, ""), string.split(land.Found, "")
+	local cave = GridConfig.Grids[id].Kind == "Cave"
+	for _, stroke in strokes do
+		local leaves = Grid.Leaves(stroke.Tool)
+		for row = stroke.Bottom, stroke.Top do
+			for column = stroke.Left, stroke.Right do
+				local cell = Grid.Cell(id, column, row)
+				if not Grid.IsWay(id, cell) and string.byte(start, cell) ~= string.byte("x") then
+					cells[cell] = leaves
+					found[cell] = if cave then "1" else found[cell]
+				end
+			end
 		end
 	end
-	if stroke.Tool == "Dig" then
-		KingdomSim.DigNow(state, id, cells)
-	else
-		KingdomSim.Paint(state, id, cells, stroke.Tool)
+	land.Cells, land.Found = table.concat(cells), table.concat(found)
+end
+
+-- Floors for the lots of a cave that have no rock below
+local function layFloors(state: KingdomState, sites: { Site })
+	for _, site in sites do
+		local id, place = site.Grid, site.Lot
+		if GridConfig.Grids[id].Kind == "Cave" and place.Row > 1 then
+			local land, reach = state.Land[id], (place.W - 1) // 2
+			for column = place.Column - reach, place.Column + reach do
+				if Grid.IsDug(land.Cells, Grid.Cell(id, column, place.Row - 1)) then
+					land.Cells = Grid.Set(land.Cells, Grid.Cell(id, column, place.Row), "2")
+				end
+			end
+		end
 	end
 end
 
@@ -94,17 +114,20 @@ local function layOut(state: KingdomState, last: number): { Site }
 		for _, id in Grid.Ids do
 			local plan = KingdomPlans.Grids[id][stage]
 			if plan and state.Open[id] then
+				local strokes: { KingdomPlans.Stroke } = {}
 				for _, stroke in plan.Strokes do
 					if stroke.For == nil or state.Open[stroke.For :: GridId] then
-						paint(state, id, stroke)
+						table.insert(strokes, stroke)
 					end
 				end
+				paint(state, id, strokes)
 				for _, lot in plan.Lots do
 					table.insert(sites, { Grid = id, Lot = lot })
 				end
 			end
 		end
 	end
+	layFloors(state, sites)
 	return sites
 end
 
@@ -246,7 +269,7 @@ function KingdomMaker.Rival(townId: number, name: string, buildings: number, rol
 		end
 	end
 	local last = 1
-	while last < 3 and groundFor(state, last) < buildings * 1.2 do
+	while last < KingdomPlans.Stages and groundFor(state, last) < buildings * 1.2 do
 		last += 1
 	end
 	local sites = layOut(state, last)
@@ -318,15 +341,19 @@ function KingdomMaker.OldMoss(townId: number, name: string, tier: number): Kingd
 	state.Tier = tier
 	state.Culture.Rest = 300
 	state.Culture.Rain = 210
-	local sites = layOut(state, 3)
+	local sites = layOut(state, KingdomPlans.Stages)
 	for _, kind in KingdomPlans.OldMoss do
 		assert(build(state, kind, sites), `no ground for {kind} on {name}`)
 	end
-	for _, kind in { "House", "Tree" } do
-		local built = true
-		while built do
-			built = build(state, kind, sites)
+	local more = true
+	while more do
+		more = false
+		for _, kind in KingdomPlans.Rest do
+			more = build(state, kind, sites) or more
 		end
+	end
+	while build(state, "Tree", sites) do
+		-- Until every corner has one
 	end
 	settle(state, MOSS_PEOPLE)
 	for _, building in state.Buildings do

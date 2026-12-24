@@ -2,7 +2,8 @@
 -- What changed in a kingdom since it was last sent, and how a client puts it into the state it has. Pure.
 --
 -- A patch is a KingdomState with most of it left out: every top-level key in it replaces the old value whole, except
--- `Buildings` (only the ones that are new or changed, each whole) and `Land` (only the grids that changed, each whole).
+-- `Buildings` (only the ones that are new or changed, each whole) and `Land` (only the grids that changed: whole for its own
+-- player, whose client may have changed its picture already; for the others only the cells that changed, when they are few).
 -- `Marks` is text for each grid (MarkCode): "+" and what is new at the end, or "=" and all of them. That a dug cell is no
 -- longer marked goes without saying. The others hear of marks only with the whole state.
 -- Besides: `Removed`, ids of buildings that are gone, and `Cleared`, top-level keys that are nil now.
@@ -132,6 +133,43 @@ local function newMarks(old: { number }, new: { number }): string?
 	return if #new > #old then "+" .. MarkCode.Write(new, #old + 1) else nil
 end
 
+-- The cells that differ, by what is in them now; nil when it is shorter to send all of them.
+local function newCells(old: string, new: string): { [string]: string }?
+	if #old ~= #new then
+		return nil
+	end
+	local lists: { [string]: { number } } = {}
+	local count = 0
+	for cell = 1, #new do
+		if string.byte(old, cell) ~= string.byte(new, cell) then
+			local now = string.sub(new, cell, cell)
+			lists[now] = lists[now] or {}
+			table.insert(lists[now], cell)
+			count += 1
+		end
+	end
+	if count * 4 > #new then
+		return nil
+	end
+	local changes: { [string]: string } = {}
+	for now, cells in lists do
+		changes[now] = MarkCode.Write(cells)
+	end
+	return changes
+end
+
+local function withCells(old: string, changes: { [string]: string }): string
+	local letters = string.split(old, "")
+	for now, text in changes do
+		for _, cell in MarkCode.Read(text) do
+			if letters[cell] then
+				letters[cell] = now
+			end
+		end
+	end
+	return table.concat(letters)
+end
+
 -- The land and all marks of one grid as they are, for a client that showed something else.
 function KingdomPatch.Ground(state: KingdomState, id: KingdomTypes.GridId): Patch
 	local marks = if state.Marks then state.Marks[id] else nil
@@ -199,7 +237,9 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 	for id, ground in state.Land do
 		local before = base.Land[id]
 		if before == nil or before.Cells ~= ground.Cells or before.Found ~= ground.Found then
-			land[id] = ground
+			local cells = if before and view == "Theirs" then newCells(before.Cells, ground.Cells) else nil
+			local found = if before and cells then newCells(before.Found, ground.Found) else nil
+			land[id] = if cells and found then { Changed = cells, Looked = found } else ground
 			base.Land[id] = { Cells = ground.Cells, Found = ground.Found }
 			base.Marks[id] = stillRock(base.Marks[id], ground) :: any
 		end
@@ -245,7 +285,13 @@ function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 	for _, key in patch.Cleared or {} do
 		target[key] = nil
 	end
-	for id, land in patch.Land or {} do
+	for id, sent in patch.Land or {} do
+		local land = sent
+		if sent.Changed then
+			local before = target.Land[id]
+			land = { Cells = withCells(before.Cells, sent.Changed), Found = withCells(before.Found, sent.Looked) }
+			patch.Land[id] = land -- whoever looks at the patch finds the whole grid
+		end
 		target.Land[id] = land
 		if state.Marks then
 			state.Marks[id :: any] = stillRock(state.Marks[id :: any], land) :: any

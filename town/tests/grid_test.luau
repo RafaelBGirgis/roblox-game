@@ -110,6 +110,14 @@ return function(h)
 		end
 	end)
 
+	test("the left shoulder is joined from birth, so that a first house can stand there", function()
+		local state = fresh()
+		expect(Grid.Reached(state)).toEqual({ Chest = true, LeftShoulder = true })
+		local home = add(state, "LeftShoulder", "House", 20, 16, 2)
+		check(Grid.Fits(state, "LeftShoulder", "House", Grid.Cell("LeftShoulder", 20, 20), 0))
+		check(Grid.Reach(state)[home.Id])
+	end)
+
 	test("digging starts at an edge and leaves what holds something", function()
 		local state = fresh()
 		local function can(column, row, tool)
@@ -117,7 +125,7 @@ return function(h)
 		end
 		local ok, reason = can(3, 5)
 		refused(ok, reason, "edge")
-		check(can(2, 36), "beside the way")
+		check(can(39, 36), "beside the way")
 		check(select(2, can(20, 32)) == nil, "already open")
 		ok, reason = can(20, 32, "Fill")
 		refused(ok, reason, "heart")
@@ -284,7 +292,7 @@ return function(h)
 		no("no ground", "Storehouse", 2, 2, 0)
 		no("no ground", "House", 30, 34)
 		no("rock", "OreMine", 5, 5)
-		no("way", "House", 25, 18)
+		no("way", "House", 4, 18)
 		fill(state, id, 1, 13, 6, 6, "r")
 		no("road", "House", 5, 6)
 		check(fits("House", 5, 4) and fits("House", 5, 8))
@@ -352,6 +360,13 @@ return function(h)
 
 	-- Roads ----------------------------------------------------------------------------------------------------
 
+	-- With nothing but the first cave
+	local function closed()
+		local state = fresh()
+		fill(state, "Chest", 2, 13, 36, 37, "0")
+		return state
+	end
+
 	-- The way out of the start cave to the left shoulder
 	local function joined()
 		local state = fresh()
@@ -360,7 +375,7 @@ return function(h)
 	end
 
 	test("reach: roads, doors, storehouses, broken and unfinished ones", function()
-		local state = fresh()
+		local state = closed()
 		fill(state, "LeftShoulder", 6, 25, 18, 18, "r")
 		local home = add(state, "LeftShoulder", "House", 8, 16, 2)
 		expect(Grid.Reach(state)[home.Id]).toBeNil()
@@ -571,7 +586,7 @@ return function(h)
 		end
 		local self = Grid.Path(state, "Chest", heart, "Chest", heart)
 		expect(self).toEqual({ { Grid = "Chest", Cell = heart } })
-		expect(Grid.Path(fresh(), "Chest", heart, "Crown", Grid.Cell("Crown", 17, 17))).toBeNil()
+		expect(Grid.Path(closed(), "Chest", heart, "Crown", Grid.Cell("Crown", 17, 17))).toBeNil()
 		expect(Grid.Path(state, "Chest", 0, "Chest", heart)).toBeNil()
 	end)
 

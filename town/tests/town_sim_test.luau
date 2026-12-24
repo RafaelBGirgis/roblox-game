@@ -446,10 +446,10 @@ return function(h)
 				place(s, "HeartForge", "Chest", 1)
 			end,
 			Dibs = function(s)
-				s.Caves.Chest.Found = string.rep("1", 90) .. string.rep("0", 54)
+				s.Caves.Chest.Found = string.rep("1", 300) .. string.rep("0", 54)
 			end,
 			Flint = function(s)
-				s.Caves.Chest.Found = string.rep("1", 144)
+				s.Caves.Chest.Found = string.rep("1", 900) -- the rock of the kingdom, which he asks for, is bigger
 			end,
 			Twyla = function(s)
 				for index = 1, 12 do
@@ -473,7 +473,7 @@ return function(h)
 				place(s, "Springs", "LeftShoulder", 2)
 			end,
 			Fennel = function(s)
-				for _, id in { "OldBoot", "TeaTable", "SingingStones", "SunkenBell", "SummitChair" } do
+				for id in h.load("Config/DiscoveryConfig") do
 					s.Discoveries[id] = true
 				end
 			end,

@@ -140,19 +140,17 @@ for _, shape in shapes do
 				cells[cell] = "1"
 			end
 		end
-		if shape.Ways[cell] then
-			cells[cell] = if shape.Deck then "r" else "1"
+		local begun = shape.Ways[cell] ~= nil
+		for _, path in GridConfig.Paths do
+			begun = begun
+				or path.Grid == shape.Id
+					and column >= path.Left
+					and column <= path.Right
+					and row >= path.Bottom
+					and row <= path.Top
 		end
-		for _, path in START.Paths do
-			if
-				path.Grid == shape.Id
-				and column >= path.Left
-				and column <= path.Right
-				and row >= path.Bottom
-				and row <= path.Top
-			then
-				cells[cell] = if shape.Deck then "r" else "1"
-			end
+		if begun then
+			cells[cell] = if shape.Deck then "r" else "1"
 		end
 	end
 	shape.Start = table.concat(cells)
@@ -1008,17 +1006,19 @@ local function known(state: State): Memory
 	local memory = memories[state]
 	local changed = false
 	if memory == nil then
-		memory = {
+		local new: Memory = {
 			Cells = {},
 			Open = {},
 			Ground = blank(),
 			Marks = {},
 			Access = {},
+			Doors = nil,
 			Index = {},
 			Reach = {},
 			Reached = {},
 			Near = {},
 		}
+		memory = new
 		memories[state] = memory
 		changed = true
 	end

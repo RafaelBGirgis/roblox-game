@@ -898,8 +898,8 @@ ask(
 ask(
 	"GuildTown",
 	"Rank:Guildfolk",
-	120,
-	"A hundred and twenty Guildfolk! Imagine the handshakes.",
+	200,
+	"Two hundred Guildfolk! Imagine the handshakes.",
 	"It took all day. Nobody was left out.",
 	400,
 	{ Tools = 15 }

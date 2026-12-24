@@ -1051,7 +1051,9 @@ return function(h)
 		run(state, 1)
 		check(not table.find(KingdomSim.Missing(state, house.Id), "Market"), "the market is out of reach")
 		local cells = state.Land.Chest.Cells
-		state.Land.Chest.Cells = Grid.Start("Chest")
+		for row = 1, Grid.Of("Chest").Rows do
+			state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, Grid.Cell("Chest", 5, row), "0")
+		end
 		run(state, 60)
 		check(table.find(KingdomSim.Missing(state, house.Id), "Market"), "the market is still in reach")
 		state.Land.Chest.Cells = cells
