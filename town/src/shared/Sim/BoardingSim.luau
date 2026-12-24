@@ -44,7 +44,10 @@ export type Side = {
 	Army: Army,
 	Ways: Field, -- for everybody but climbers
 	ClimberWays: Field,
-	Key: string, -- of the buildings when the fields were made
+	Key: string, -- which buildings work; the other two are its value when each of the fields was made
+	WaysKey: string,
+	ClimberKey: string,
+	NextLook: number, -- battle clock: no field is made before
 	Posts: { number },
 	Towers: { { Node: number, Defence: number, Ready: number } },
 	Grip: Grip?,
@@ -101,6 +104,7 @@ local cellOf: { number } = {}
 local columnOf: { number } = {}
 local rowOf: { number } = {}
 local beside: { { number } } = {}
+local climbs: { { boolean } } = {} -- goes with `beside`: whether that step goes up or down in a cave
 local heart: { [number]: boolean } = {}
 local root = 0 -- the heart cell where every way ends
 for _, id in order do
@@ -114,6 +118,9 @@ for _, id in order do
 	end
 end
 local COUNT = #gridOf
+local TENTHS = 10
+local ROCK, ROAD, WATER, WALL, NOTHING =
+	string.byte("0"), string.byte("r"), string.byte("w"), string.byte("#"), string.byte("x")
 
 function BoardingSim.Node(id: GridId, cell: number): number
 	return firstNode[id] + cell
@@ -141,6 +148,11 @@ for node = 1, COUNT do
 		table.insert(list, node + grid.Columns)
 	end
 	beside[node] = list
+	local rises: { boolean } = {}
+	for index, other in list do
+		rises[index] = grid.Kind == "Cave" and math.abs(other - node) > 1
+	end
+	climbs[node] = rises
 	if Grid.IsHeart(id, cellOf[node]) then
 		heart[node] = true
 		root = if root == 0 then node else root
@@ -151,6 +163,8 @@ for _, way in GridConfig.Ways do
 	local b = BoardingSim.Node(way.B, Grid.Cell(way.B, way.ColumnB, way.RowB))
 	table.insert(beside[a], b)
 	table.insert(beside[b], a)
+	table.insert(climbs[a], false)
+	table.insert(climbs[b], false)
 end
 
 function BoardingSim.IsHeart(node: number): boolean
@@ -179,14 +193,14 @@ local function costs(state: State, ground: BoardingConfig.Ground): { [number]: n
 		local cave = GridConfig.Grids[id].Kind == "Cave"
 		local first = firstNode[id]
 		for cell = 1, Grid.Count(id) do
-			local letter = string.sub(cells, cell, cell)
+			local letter = string.byte(cells, cell)
 			if cave then
-				cost[first + cell] = if letter == "1" then ground.Road else ground.Rock
-			elseif letter ~= "x" then
-				cost[first + cell] = if letter == "r"
+				cost[first + cell] = if letter == ROCK then ground.Rock else ground.Road
+			elseif letter ~= NOTHING then
+				cost[first + cell] = if letter == ROAD
 					then ground.Road
-					elseif letter == "w" then ground.Water
-					elseif letter == "#" then ground.Wall
+					elseif letter == WATER then ground.Water
+					elseif letter == WALL then ground.Wall
 					else ground.Ground
 			end
 		end
@@ -218,58 +232,47 @@ local function climb(from: number, to: number, extra: number): number
 	return if id == gridOf[to] and rowOf[from] ~= rowOf[to] and GridConfig.Grids[id].Kind == "Cave" then extra else 0
 end
 
--- The best way to the heart from everywhere, for soldiers to whom the ground costs this much.
+-- The best way to the heart from everywhere, for soldiers to whom the ground costs this much. Costs are tenths at the
+-- finest, so the nodes can wait in one list for each length of way: far quicker than keeping them sorted.
 function BoardingSim.Field(state: State, ground: BoardingConfig.Ground): Field
 	local cost = costs(state, ground)
-	local left: { [number]: number } = { [root] = 0 }
+	local extra = math.round(ground.Climb * TENTHS)
+	local far = table.create(COUNT, math.huge) -- in tenths
 	local nextOf: { [number]: number } = {}
-	local heapNode, heapKey = { root }, { 0 }
-	local done: { [number]: boolean } = {}
-	while #heapNode > 0 do
-		-- Take the nearest out of the heap
-		local node = heapNode[1]
-		local size = #heapNode
-		local lastNode, lastKey = heapNode[size], heapKey[size]
-		heapNode[size], heapKey[size] = nil, nil
-		size -= 1
-		if size > 0 then
-			local at = 1
-			while true do
-				local child = at * 2
-				if child > size then
-					break
+	local waiting: { [number]: { number } } = { [0] = { root } }
+	local last, at = 0, 0
+	far[root] = 0
+	while at <= last do
+		local list = waiting[at]
+		if list then
+			for _, node in list do
+				if far[node] ~= at then
+					continue -- a shorter way was found since
 				end
-				if child < size and heapKey[child + 1] < heapKey[child] then
-					child += 1
+				local onto = at + math.round((cost[node] or ground.Road) * TENTHS)
+				local rises = climbs[node]
+				for index, other in beside[node] do
+					local total = if rises[index] then onto + extra else onto
+					if total < far[other] and cost[other] then
+						far[other] = total
+						nextOf[other] = node
+						local there = waiting[total]
+						if there then
+							table.insert(there, other)
+						else
+							waiting[total] = { other }
+							last = math.max(last, total)
+						end
+					end
 				end
-				if heapKey[child] >= lastKey then
-					break
-				end
-				heapNode[at], heapKey[at] = heapNode[child], heapKey[child]
-				at = child
 			end
-			heapNode[at], heapKey[at] = lastNode, lastKey
 		end
-		if done[node] then
-			continue
-		end
-		done[node] = true
-		local onto = left[node] + (cost[node] or ground.Road)
-		for _, other in beside[node] do
-			if done[other] or cost[other] == nil then
-				continue
-			end
-			local total = onto + climb(other, node, ground.Climb)
-			if left[other] == nil or total < left[other] then
-				left[other] = total
-				nextOf[other] = node
-				local at = #heapNode + 1
-				while at > 1 and heapKey[at // 2] > total do
-					heapNode[at], heapKey[at] = heapNode[at // 2], heapKey[at // 2]
-					at = at // 2
-				end
-				heapNode[at], heapKey[at] = other, total
-			end
+		at += 1
+	end
+	local left: { [number]: number } = {}
+	for node, total in far do
+		if total < math.huge then
+			left[node] = total / TENTHS
 		end
 	end
 	return { Next = nextOf, Left = left, Cost = cost }
@@ -388,7 +391,7 @@ local function report(battle: Battle, event: Event)
 	table.insert(battle.Events, event)
 end
 
--- Fields change only when something breaks or is mended.
+-- Ways, posts and towers change only when something breaks or is mended.
 local function buildingKey(state: State): string
 	local list: { string } = {}
 	for _, building in state.Buildings do
@@ -397,14 +400,27 @@ local function buildingKey(state: State): string
 	return table.concat(list)
 end
 
+-- Making a field takes milliseconds, so in a fight there is one at a time, and only while boarders are about.
+local function findWays(battle: Battle, side: Side)
+	if battle.Clock < side.NextLook or (side.WaysKey == side.Key and side.ClimberKey == side.Key) then
+		return
+	end
+	side.NextLook = battle.Clock + RULES.LookSeconds
+	if side.WaysKey ~= side.Key then
+		side.Ways = BoardingSim.Field(side.State, RULES.Ground)
+		side.WaysKey = side.Key
+	else
+		side.ClimberWays = BoardingSim.Field(side.State, RULES.ClimberGround)
+		side.ClimberKey = side.Key
+	end
+end
+
 local function survey(side: Side)
 	local key = buildingKey(side.State)
 	if key == side.Key then
 		return
 	end
 	side.Key = key
-	side.Ways = BoardingSim.Field(side.State, RULES.Ground)
-	side.ClimberWays = BoardingSim.Field(side.State, RULES.ClimberGround)
 	local posts: { number } = {}
 	local ready: { [number]: number } = {}
 	for _, tower in side.Towers do
@@ -429,6 +445,18 @@ local function survey(side: Side)
 		posts = { root }
 	end
 	side.Posts = posts
+end
+
+-- Everything at once, before a round
+local function prepare(battle: Battle, side: Side)
+	for _ = 1, 2 do
+		side.NextLook = battle.Clock
+		side.Key = buildingKey(side.State)
+		findWays(battle, side)
+	end
+	side.NextLook = battle.Clock
+	side.Key = "?" -- posts need the ways
+	survey(side)
 end
 
 local function postOf(side: Side, unit: Unit): number
@@ -462,6 +490,9 @@ function BoardingSim.Join(battle: Battle, state: State, army: Army)
 		Ways = empty,
 		ClimberWays = empty,
 		Key = "?",
+		WaysKey = "?",
+		ClimberKey = "?",
+		NextLook = 0,
 		Posts = {},
 		Towers = {},
 		Grip = nil,
@@ -469,7 +500,7 @@ function BoardingSim.Join(battle: Battle, state: State, army: Army)
 		NextWave = RULES.AfterSeconds,
 		Down = 0,
 	}
-	survey(side)
+	prepare(battle, side)
 	battle.Sides[state.TownId] = side
 	local people = 0
 	for _, count in state.People do
@@ -542,7 +573,7 @@ function BoardingSim.Restart(battle: Battle)
 	battle.Clock = 0
 	battle.Winner = nil
 	for _, side in battle.Sides do
-		survey(side)
+		prepare(battle, side)
 		side.Grip = nil
 		side.Contested = false
 		side.Down = 0
@@ -596,7 +627,7 @@ local function shore(side: Side, id: GridId): { number }
 		end
 		local depth: number
 		if grid.Kind == "Cave" then
-			if string.sub(cells, cell, cell) ~= "1" then
+			if not Grid.IsDug(cells, cell) then
 				continue
 			end
 			depth = row
@@ -796,7 +827,7 @@ local function sees(state: State, from: number, to: number): boolean
 		local column = math.round(columnOf[from] + dx * step / steps)
 		local row = math.round(rowOf[from] + dy * step / steps)
 		local cell = Grid.Cell(id, column, row)
-		if string.sub(cells, cell, cell) ~= "1" then
+		if not Grid.IsDug(cells, cell) then
 			return false
 		end
 	end
@@ -851,7 +882,7 @@ local function fight(battle: Battle, side: Side, unit: Unit, here: { Unit }, cro
 			continue
 		end
 		close = true
-		if distance < nearest and (config.Reach > 2 or (crowd[other] or 0) < RULES.Gang) then
+		if distance < nearest and (config.Shoots or (crowd[other] or 0) < RULES.Gang) then
 			best, nearest = other, distance
 		end
 	end
@@ -859,12 +890,12 @@ local function fight(battle: Battle, side: Side, unit: Unit, here: { Unit }, cro
 	if best == nil then
 		return close
 	end
-	if config.Reach <= 2 then
+	if not config.Shoots then
 		crowd[best] = (crowd[best] or 0) + 1
 	end
 	if unit.Ready <= 0 then
 		unit.Ready = config.Every
-		if config.Reach > 2 then
+		if config.Shoots then
 			report(battle, { Kind = "Arrow", To = side.TownId, Node = unit.Node, Target = best.Id })
 		end
 		hurt(battle, best, config.Damage * heartiness(battle, unit, best) / heartiness(battle, best, unit))
@@ -907,7 +938,7 @@ local function quarry(side: Side, raiders: { Unit }, chased: Crowd): Unit?
 	local best: Unit? = nil
 	local least = math.huge
 	for _, raider in raiders do
-		local urgency = (side.Ways.Left[raider.Node] or 999) + (chased[raider] or 0) * 12
+		local urgency = (side.Ways.Left[raider.Node] or 999) + (chased[raider] or 0) * RULES.ChasedCells
 		if active(raider) and urgency < least then
 			best, least = raider, urgency
 		end
@@ -1006,6 +1037,9 @@ local function stepSide(battle: Battle, side: Side, dt: number)
 				table.insert(raiders, unit)
 			end
 		end
+	end
+	if #raiders > 0 then
+		findWays(battle, side)
 	end
 	local crowd: Crowd, chased: Crowd = {}, {}
 	local standing: { [number]: Unit } = {}
