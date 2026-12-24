@@ -28,24 +28,45 @@ const server = createServer(async (request, response) => {
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 
 // The golem faces -Z; soles at Y -15.3, 4 studs to the unit
-const shots = {};
-const whole = { inside: true, eye: [-7, 0, -30], look: [0, -3.4, 0] };
-const close = { inside: true, eye: [-1.2, -1.6, -18], look: [0, -4.1, 0], fov: 34 };
+const whole = { inside: true, eye: [-9, 2, -31], look: [0, -4.2, 0], fov: 42 };
+const close = { inside: true, eye: [-1.4, -1.8, -18], look: [0, -4.1, 0], fov: 30, width: 1000, height: 900 };
+const side = { ...close, eye: [-9.5, -0.5, -15.5] };
+const night = { ...close, night: true };
+const shots = {
+	new: ["new", close],
+	home: ["home", close],
+	homeSide: ["home", side],
+	homeWhole: ["home", whole],
+	homeNight: ["homeNight", night],
+	homeWholeNight: ["homeNight", { ...whole, night: true }],
+	homeMedium: ["homeMedium", close],
+	homeLow: ["homeLow", close],
+	homeBlocks: ["homeBlocks", close],
+	tunnels: ["tunnels", close],
+	hollow: ["hollow", close],
+	hollowMedium: ["hollowMedium", close],
+	decor: ["decor", close],
+	decorLow: ["decorLow", close],
+	flood: ["flood", close],
+	walking: ["walking", { ...whole, eye: [-17, 2, -27] }],
+	closing: ["closing", whole],
+	fight: ["fight", { ...whole, eye: [-17, 2, -27] }],
+};
 for (const kind of ["Fieldstone", "Clay", "Slate", "Ember", "Crystal"]) {
-	shots[`whole${kind}`] = [`full${kind}`, whole];
-	shots[`close${kind}`] = [`full${kind}`, close];
-	shots[`new${kind}`] = [`new${kind}`, close];
+	shots[kind] = [kind, close];
+	shots[`whole${kind}`] = [kind, whole];
+	shots[`shut${kind}`] = [`${kind}Shut`, whole];
 }
 
 const scenes = JSON.parse(await readFile(join(out, "scenes.json")));
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1500 * big, height: 1000 * big } });
+const page = await browser.newPage({ viewport: { width: 1500, height: 1000 }, deviceScaleFactor: big });
 page.on("pageerror", (error) => console.error(error.message));
 await page.goto(`http://127.0.0.1:${server.address().port}/page.html`);
 await page.waitForFunction("window.ready", null, { timeout: 60000 });
 for (const [name, [scene, view]] of Object.entries(shots)) {
 	if ((only.length && !only.includes(name)) || !scenes[scene]) continue;
-	const size = { width: (view.width ?? 1000) * big, height: (view.height ?? 900) * big };
+	const size = { width: view.width ?? 1000, height: view.height ?? 900 };
 	await page.evaluate(([s, v]) => window.show(s, v), [scene, { ...view, ...size }]);
 	await page.locator("canvas").screenshot({ path: join(out, `${name}.png`) });
 }

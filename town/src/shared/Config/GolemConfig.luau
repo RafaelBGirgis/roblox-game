@@ -84,12 +84,12 @@ local GolemConfig = {
 			Order = 5,
 		},
 	} :: { [string]: Kind },
-	-- The chest's stone doors
-	DoorAjar = 70, -- degrees while walking about: people see in and out
-	DoorOpen = 125, -- while sitting to build
+	-- The chest's stone doors, as `ChestDoor` on the host: 0 shut .. 100 drawn back into the rim of the opening
+	DoorAjar = 100, -- while walking about
+	DoorOpen = 100, -- while sitting to build
 	DoorShut = 0, -- in a fight
-	DoorStiffness = 55, -- pull of the hinge, and how much it is slowed down
-	DoorDamping = 11,
+	DoorStiffness = 55, -- how eagerly the stone grows, and how much it is slowed down
+	DoorDamping = 13,
 
 	-- The heart
 	BeatsAtRest = 0.75, -- per second

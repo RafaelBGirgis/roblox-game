@@ -15,6 +15,7 @@ local Body = Loader.Require("src/shared/Body.luau")
 local DistrictConfig = Loader.Require("src/shared/Config/DistrictConfig.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 local Deck = Loader.Require("src/client/Town/Deck.luau")
+local Maps = require("./cave_maps")
 local BuildingModels = Loader.Require("src/client/Town/BuildingModels.luau")
 
 local TOWN = {
@@ -22,8 +23,13 @@ local TOWN = {
 	RightShoulder = { "Windmill", "Hut", "Square", "Dock", "Cottage", "Springs" },
 	Back = { "Hut", "IceMine", "Cottage", "Farm", "BridgeHouse", "Hut", "Storehouse", "Square" },
 	Head = { "Lantern", "Windmill", "Hut", "Cottage", "Farm" },
-	Chest = { "DripWell", "Storehouse", "MushroomCellar", "Hut", "HeartForge", "Cottage", "EchoHall", "Burrow" },
+	Chest = {},
 }
+-- In the caves a plot is a cell
+local HOME = Maps.Dug(Maps.home.Rock)
+for _, entry in Maps.home.Town do
+	TOWN.Chest[(entry[3] - 1) * 12 + entry[2]] = entry[1]
+end
 
 local function write(list, part, at, shape, material)
 	local c = part.Color
@@ -46,17 +52,18 @@ local function shapeOf(part)
 end
 
 -- The land and houses of the districts in `only`.
-local function addTown(list, model, scale, only)
+local function addTown(list, model, scale, only, kind)
 	for id in only do
 		local part = Body.Part(model, id)
+		local look = if id == "Chest" then { Golem = kind, TownId = 7, Dug = HOME, Taken = {} } else nil
 		local place = part.CFrame
 		local origin = (place.Rotation + place.Position / scale) * Body.DeckOffset(id, 1)
-		for _, item in Deck.Build(id, scale, 4, nil, origin).Items do
+		for _, item in Deck.Build(id, scale, 4, nil, origin, look).Items do
 			write(list, item.Part, item.Part.CFrame, item.Spec.Shape)
 		end
-		for plot, kind in TOWN[id] do
+		for plot, building in TOWN[id] do
 			local at = (place.Rotation + place.Position / scale) * Body.PlotOffset(id, plot, 1)
-			local handle = BuildingModels.Build(kind, { Variant = plot, Level = 4 }, scale, CFrame.new(), nil)
+			local handle = BuildingModels.Build(building, { Variant = plot, Level = 4, Inside = id == "Chest", Golem = kind }, scale, CFrame.new(), nil)
 			for _, item in handle.Items do
 				local frame = item.Part.CFrame
 				write(
@@ -82,10 +89,10 @@ local function golem(list, options)
 		* CFrame.Angles(0, math.rad(options.Yaw or 0), 0)
 	local model = Rig.Body(scale, options.Pose or Rig.Poses.Idle, frame)
 	Golem.Dress(model, scale, options.Kind or "Fieldstone", options.Seed or 7)
-	for _, item in Rig.Solve(model, options.Door or 70) do
+	for _, item in Rig.Solve(model, options.Door or 100) do
 		write(list, item.Part, item.At, shapeOf(item.Part))
 	end
-	addTown(list, model, scale, options.Town or {})
+	addTown(list, model, scale, options.Town or {}, options.Kind)
 	return list
 end
 
@@ -96,20 +103,20 @@ end
 
 local scenes = {
 	bare = { parts = golem({}, { Door = 0 }) },
-	open = { parts = golem({}, { Door = 70, Town = { Chest = true } }) },
-	town = { parts = golem({}, { Door = 125, Town = ALL }) },
-	young = { parts = golem({}, { Door = 70, Town = { LeftShoulder = true, Chest = true } }) },
+	open = { parts = golem({}, { Door = 100, Town = { Chest = true } }) },
+	town = { parts = golem({}, { Door = 100, Town = ALL }) },
+	young = { parts = golem({}, { Door = 100, Town = { LeftShoulder = true, Chest = true } }) },
 	walk = { parts = golem({}, { Pose = Rig.Poses.Walk, Town = ALL }) },
 	run = { parts = golem({}, { Pose = Rig.Poses.Run, Town = { LeftShoulder = true, Chest = true } }) },
 	jump = { parts = golem({}, { Pose = Rig.Poses.Jump, Town = ALL }) },
-	sit = { parts = golem({}, { Pose = Rig.Poses.Sit, Sit = true, Door = 125, Town = ALL }) },
+	sit = { parts = golem({}, { Pose = Rig.Poses.Sit, Sit = true, Door = 100, Town = ALL }) },
 }
 for name, look in
 	{
-		lineup = { Door = 70 },
+		lineup = { Door = 100 },
 		lineupShut = { Door = 0 },
 		lineupTown = { Door = 100, Town = ALL },
-		seeds = { Door = 20 },
+		seeds = { Door = 100 },
 	}
 do
 	local list = {}
@@ -126,7 +133,7 @@ do
 	scenes[name] = { parts = list }
 end
 for _, kind in KINDS do
-	scenes[kind] = { parts = golem({}, { Kind = kind, Door = 35, Town = { Chest = true } }) }
+	scenes[kind] = { parts = golem({}, { Kind = kind, Door = 100, Town = { Chest = true } }) }
 end
 
 -- Old Moss and a rival, built by the server's own code and moved in front of the camera
@@ -152,8 +159,8 @@ local function show(model, from, door, limbs, town)
 end
 local spot = WorldConfig.OldMoss.Position
 local mossAt = Loader.Environment.CFrame.lookAt(spot, Vector3.new(0, spot.Y, 0))
-scenes.moss = show(Moss.Build(Rig.Workspace), mossAt, 125, nil, {})
-scenes.mossTown = show(Moss.Build(Rig.Workspace), mossAt, 125, nil, ALL)
+scenes.moss = show(Moss.Build(Rig.Workspace), mossAt, 100, nil, {})
+scenes.mossTown = show(Moss.Build(Rig.Workspace), mossAt, 100, nil, ALL)
 scenes.rival = show(RivalBody.Build("Rival", -10, 4, 3).Model, CFrame.identity, 0, nil, {})
 scenes.rivalWalk = show(
 	RivalBody.Build("Rival", -10, 4, 12).Model,

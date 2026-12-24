@@ -6,12 +6,21 @@
 -- Named joints turn or bob in TownRenderer.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local GolemConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.GolemConfig)
 local StyleConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.StyleConfig)
 
 local Kit = require(script.Parent.Kit)
 
 -- What a building is drawn with
-export type Paint = { Roof: Color3, RoofDark: Color3, Wall: Color3, Trim: Color3, Accent: Color3, Variant: number }
+export type Paint = {
+	Roof: Color3,
+	RoofDark: Color3,
+	Wall: Color3,
+	Trim: Color3,
+	Accent: Color3,
+	Variant: number,
+	Golem: GolemConfig.Kind,
+}
 
 local at = Kit.At
 local rgb = Color3.fromRGB

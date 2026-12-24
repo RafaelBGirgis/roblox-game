@@ -23,9 +23,18 @@ export type Spec = {
 	Tag: string?, -- "Window" and "Glow" (light up at night), "Lit" (always), "Crystal", "Wall", "Roof", "Water"
 	Joint: string?,
 	Transparency: number?,
+	Material: Enum.Material?,
+	Key: string?, -- which shape it is in a thing that is redrawn (Kit.Redraw)
 }
 
-export type Options = { Level: Level?, Until: Level?, Tag: string?, Joint: string?, Transparency: number? }
+export type Options = {
+	Level: Level?,
+	Until: Level?,
+	Tag: string?,
+	Joint: string?,
+	Transparency: number?,
+	Material: Enum.Material?,
+}
 
 export type Item = { Spec: Spec, Part: BasePart, Weld: Weld? }
 
@@ -46,11 +55,18 @@ export type Handle = {
 
 local Sketch = {}
 Sketch.__index = Sketch
-type SketchData = { Specs: { Spec }, Pivots: { [string]: CFrame }, Detail: Level }
+type SketchData = {
+	Specs: { Spec },
+	Pivots: { [string]: CFrame },
+	Detail: Level,
+	Key: string?, -- goes onto every shape drawn from now on, together with its number under that key
+	Named: string?,
+	Count: number,
+}
 export type Sketch = typeof(setmetatable({} :: SketchData, Sketch))
 
 function Kit.Sketch(): Sketch
-	return setmetatable({ Specs = {}, Pivots = {}, Detail = 4 }, Sketch)
+	return setmetatable({ Specs = {}, Pivots = {}, Detail = 4, Count = 0 } :: SketchData, Sketch)
 end
 
 -- Leaves only what belongs to a level of detail.
@@ -74,6 +90,12 @@ end
 
 function Sketch.Add(self: Sketch, shape: Shape, size: Vector3, at: CFrame, color: Color3, options: Options?)
 	local o: Options = options or {}
+	local key: string? = nil
+	if self.Key then
+		self.Count = if self.Key == self.Named then self.Count + 1 else 1
+		self.Named = self.Key
+		key = self.Key .. "." .. self.Count
+	end
 	table.insert(self.Specs, {
 		Shape = shape,
 		Size = size,
@@ -84,6 +106,8 @@ function Sketch.Add(self: Sketch, shape: Shape, size: Vector3, at: CFrame, color
 		Tag = o.Tag,
 		Joint = o.Joint,
 		Transparency = o.Transparency,
+		Material = o.Material,
+		Key = key,
 	})
 end
 
@@ -118,6 +142,16 @@ end
 -- The smallest thing (cubic body units) that casts a shadow at each level of detail
 local SHADOW_FROM = { 0.05, 0.02, 0.006, 0.003 }
 
+local function paint(part: BasePart, spec: Spec, detail: Level)
+	local size = spec.Size
+	local clear = (spec.Transparency or 0) > 0
+	part.Name = spec.Tag or spec.Shape
+	part.Color = spec.Color
+	part.Material = if spec.Tag == "Lit" then Enum.Material.Neon else spec.Material or Enum.Material.SmoothPlastic
+	part.Transparency = spec.Transparency or 0
+	part.CastShadow = spec.Level <= 2 and size.X * size.Y * size.Z > SHADOW_FROM[detail] and not clear
+end
+
 local function makePart(spec: Spec, detail: Level): BasePart
 	local part: BasePart
 	if spec.Shape == "Wedge" then
@@ -135,18 +169,12 @@ local function makePart(spec: Spec, detail: Level): BasePart
 		end
 		part = plain
 	end
-	local size = spec.Size
-	local volume = size.X * size.Y * size.Z
-	part.Name = spec.Tag or spec.Shape
-	part.Color = spec.Color
-	part.Material = if spec.Tag == "Lit" then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	part.Transparency = spec.Transparency or 0
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.Massless = true
 	part.RootPriority = -127 -- never become the root of the body it rides on
-	part.CastShadow = spec.Level <= 2 and volume > SHADOW_FROM[detail] and (spec.Transparency or 0) == 0
+	paint(part, spec, detail)
 	return part
 end
 
@@ -237,20 +265,116 @@ function Kit.Build(sketch: Sketch, name: string, scale: number, origin: CFrame, 
 	return handle
 end
 
+-- Changes a standing thing into what `sketch` shows, and touches only what differs: shapes are told apart by Spec.Key.
+-- Where a shape disappears its part becomes one of the new ones, so little is ever created. The first shape is the root
+-- and has to stay the same; there are no joints. Returns how many parts were touched.
+function Kit.Redraw(handle: Handle, sketch: Sketch): number
+	local old: { [string]: Item } = {}
+	for _, item in handle.Items do
+		old[item.Spec.Key or ""] = item
+	end
+	local root = handle.Root
+	local items: { Item } = { root }
+	local new: { Spec } = {}
+	local touched = 0
+	local rootInverse = root.Spec.At:Inverse()
+	local scale = handle.Scale
+
+	local function change(item: Item, spec: Spec)
+		local before = item.Spec
+		local part, weld = item.Part, item.Weld
+		item.Spec = spec
+		if before.Size ~= spec.Size then
+			part.Size = spec.Size * scale
+		end
+		if before.At ~= spec.At then
+			if weld then
+				weld.C0 = scaled(rootInverse * spec.At, scale)
+			else
+				part.CFrame = scaled(handle.Origin, scale) * scaled(spec.At, scale)
+			end
+		end
+		if
+			before.Color ~= spec.Color
+			or before.Tag ~= spec.Tag
+			or before.Transparency ~= spec.Transparency
+			or before.Material ~= spec.Material
+			or before.Level ~= spec.Level
+			or before.Size ~= spec.Size
+		then
+			paint(part, spec, sketch.Detail)
+		end
+	end
+
+	for _, spec in sketch.Specs do
+		local key = spec.Key or ""
+		local item = old[key]
+		if item == nil or item.Spec.Shape ~= spec.Shape then
+			table.insert(new, spec)
+			continue
+		end
+		old[key] = nil
+		if item == root then
+			continue
+		end
+		local before = item.Spec
+		if before.Size ~= spec.Size or before.At ~= spec.At or before.Color ~= spec.Color or before.Tag ~= spec.Tag then
+			change(item, spec)
+			touched += 1
+		end
+		table.insert(items, item)
+	end
+	old[root.Spec.Key or ""] = nil
+	local spare: { [Shape]: { Item } } = {}
+	for _, item in old do
+		local list = spare[item.Spec.Shape] or {}
+		spare[item.Spec.Shape] = list
+		table.insert(list, item)
+	end
+	for _, spec in new do
+		local list = spare[spec.Shape]
+		local item = if list then table.remove(list) else nil
+		if item then
+			change(item, spec)
+		else
+			local part = makePart(spec, sketch.Detail)
+			part.Size = spec.Size * scale
+			local fresh: Item = { Spec = spec, Part = part }
+			if handle.BodyPart then
+				-- In place before the weld takes hold, or it would drag the body along
+				part.CFrame = root.Part.CFrame * scaled(rootInverse * spec.At, scale)
+				local weld = Instance.new("Weld")
+				weld.C0 = scaled(rootInverse * spec.At, scale)
+				weld.Part0 = root.Part
+				weld.Part1 = part
+				weld.Parent = part
+				fresh.Weld = weld
+			else
+				part.Anchored = true
+				part.CFrame = scaled(handle.Origin, scale) * scaled(spec.At, scale)
+			end
+			part.Parent = handle.Model
+			item = fresh
+		end
+		touched += 1
+		table.insert(items, item :: Item)
+	end
+	for _, list in spare do
+		for _, item in list do
+			item.Part:Destroy()
+			touched += 1
+		end
+	end
+	handle.Items = items
+	return touched
+end
+
 -- Moves the whole thing relative to its place, in studs.
 function Kit.Nudge(handle: Handle, offset: CFrame)
 	local weld = handle.Root.Weld
 	if weld then
 		weld.C0 = scaled(handle.Origin, handle.Scale) * offset * scaled(handle.Root.Spec.At, handle.Scale)
 	end
-end
-
--- Fills the thing's place up to `height` body units with its root part: water in a room, seen from the side as well.
-function Kit.Fill(handle: Handle, height: number)
-	local tall = math.max(height, 0.002)
-	local size = handle.Root.Spec.Size
-	handle.Root.Part.Size = Vector3.new(size.X, tall, size.Z) * handle.Scale
-	Kit.Nudge(handle, CFrame.new(0, (tall / 2 + 0.006) * handle.Scale, 0))
 end
 
 -- Out of the world and back in, without building anything anew. Something out of the world costs nothing to draw.
@@ -284,18 +408,6 @@ function Kit.SetNight(handle: Handle, night: boolean)
 			item.Part.Color = if night then StyleConfig.WindowNight else item.Spec.Color
 		elseif tag == "Crystal" then
 			item.Part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		end
-	end
-end
-
--- Rooms where no real light reaches: walls and floors shine dimly by themselves, and all that stands before them shows.
-function Kit.SetBacklit(handle: Handle, on: boolean)
-	for _, item in handle.Items do
-		if item.Spec.Tag == "Backlit" then
-			item.Part.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
-			item.Part.Color = if on
-				then item.Spec.Color:Lerp(Color3.new(), StyleConfig.Inside.BacklitShade)
-				else item.Spec.Color
 		end
 	end
 end

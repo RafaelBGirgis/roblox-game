@@ -103,14 +103,14 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
   Parts to the rig's body parts, named after the R15 parts (rivals and Old Moss may use fewer; missing ones are skipped,
   LeftArm/RightArm/LeftLeg/RightLeg of rivals are handled too). Heavy boulders for shoulders, forearms and shins, broad
   barrel chest, small head low between the shoulders is NOT possible because the head district sits on it, so keep the
-  head's top at its R15 place. Shell sizes live in `Config/GolemShape.luau` as body units; about 60 parts at most.
-  Attributes on the host: `GolemKind`, and `ChestDoor` (degrees, server sets: DoorAjar, DoorOpen when Sitting, DoorShut when fighting).
+  head's top at its R15 place. Shell sizes live in `Config/GolemShape.luau` as body units; about 80 parts at most.
+  Attributes on the host: `GolemKind`, and `ChestDoor` (0 shut .. 100 open, server sets: DoorAjar, DoorOpen when Sitting, DoorShut when fighting).
 - **The chest** is hollow: see DistrictConfig.Chest for the room. The shell leaves the front open and has back wall, sides,
-  roof and floor, which are the room's walls. Two doors (parts named `ChestDoorLeft/Right`, hinged at the front corners,
-  each a Motor or Weld the client turns smoothly toward `ChestDoor`). Belly rock in front stays below the lowest floor.
+  roof and floor, which are the room's walls. Two doors (parts named `ChestDoorLeft/Right`, and the stones on them)
+  grow over the opening when `ChestDoor` is 0 and shrink into its broken rim when it is open (`Golem.SetDoors`). Belly rock in front stays below the lowest floor.
 - **The heart**: a glowing crystal hanging in the middle of the top floor, part `Heart`, about (0, 0.36, -0.05) from the
   UpperTorso's centre. The client makes it beat: faster when running, brighter with mood, dimming with courage in a fight.
-- **Deck** of Chest: three floors with a front walkway, ladders, lamps; people walk there. Buildings are up to 0.5 high there.
+- **Deck** of Chest: caves, see "Caves" below. Buildings are as high as their `Fit` there.
 - **Rules**: `BuildingConfig.Place` is enforced in CanBuild; `From = "Heart"`; the Chest is open from the start. Requests
   must know what can stand where. In a fight the front of the body is the Chest, and its doors are armour
   (`BattleConfig.Rules.DoorShare`, share of a front hit that gets in).
@@ -143,4 +143,7 @@ and create other areas and fit certain things within their body." This replaces 
   by the heart, crystals, lamps and glowing mushrooms; roots, moss, drips. No straight floors, no wallpaper, no visible grid.
 - **Doors**: shut in a fight; otherwise the golem's chest is an opening of broken rock, not a cupboard with two doors.
 - **People** walk on dug ground and climb where they must; ladders and ropes appear by themselves.
+- **Drawing**: `CaveRock.Draw` makes the rock from the `Dug` string; every piece has a key, so `Kit.Redraw` touches only
+  what changed. `TownRenderer.Crumble(district, cells, fill?)` shows one's own digging at once, before the server answers;
+  the "Dug" event that follows is not played again, and without one the rock is back after `StyleConfig.Cave.GuessSeconds`.
 - **Digging**: paint with a finger, the mouse or a stick; rock crumbles at once, tiny people cheer. Tools: Dig, Fill, Place.

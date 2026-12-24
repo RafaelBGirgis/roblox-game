@@ -1,5 +1,5 @@
 --!strict
--- Which parts of a body's town can be seen at all. The rooms in the chest are hidden by the body from behind and by the
+-- Which parts of a body's town can be seen at all. The caves in the chest are hidden by the body from behind and by the
 -- doors in a fight; the terraces on the back are hidden by the body from the front. What cannot be seen is not drawn,
 -- so a town with a full chest costs no more than one without. No Roblox services.
 local StyleConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.StyleConfig)
@@ -16,14 +16,13 @@ function Sight.Angles(body: CFrame, eye: Vector3): (number, number)
 	return turn, math.deg(math.atan2(at.Y, flat))
 end
 
--- `door` is how far the doors stand open, in degrees; `before` whether it is drawn now (a border does not flicker).
+-- `door` is how far the doors are open (GolemConfig.DoorOpen); `before` whether it is drawn now (a border does not flicker).
 function Sight.Chest(turn: number, rise: number, door: number, before: boolean): boolean
 	if door < SIGHT.DoorShut then
 		return false
 	end
 	local slack = if before then SIGHT.Slack else 0
-	local most = if door > SIGHT.DoorWide then SIGHT.ChestWide else SIGHT.ChestAjar
-	return turn < most + slack and math.abs(rise) < SIGHT.ChestRise + slack
+	return turn < SIGHT.ChestWide + slack and math.abs(rise) < SIGHT.ChestRise + slack
 end
 
 function Sight.Back(turn: number, rise: number, before: boolean): boolean
