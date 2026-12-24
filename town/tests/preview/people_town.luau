@@ -93,9 +93,10 @@ function Sample.Full()
 	paint(state, "LeftShoulder", "r", 9, 9, 4, 15)
 	paint(state, "LeftShoulder", "r", 1, 15, 15, 15)
 	paint(state, "LeftShoulder", "w", 10, 10, 1, 1)
-	auto(state, "LeftShoulder", { "Sheepfold", "GrainFarm", "Market", "Windmill", "House", "House", "House", "TreeNursery", "Sawmill",
-		"WayfarersHall", "Flowerbed", "Tree", "Bench", "Bench", "Tree" }, { 1, 1, 2, 2 })
+	auto(state, "LeftShoulder", { "WayfarersHall", "Sheepfold", "GrainFarm", "Market", "Windmill", "House", "House", "House", "TreeNursery", "Sawmill",
+		"Flowerbed", "Tree", "Bench", "Bench", "Tree" }, { 1, 1, 2, 2 })
 
+	paint(state, "RightShoulder", "w", 1, 15, 10, 10)
 	paint(state, "RightShoulder", "r", 1, 15, 9, 9)
 	paint(state, "RightShoulder", "r", 1, 15, 4, 4)
 	paint(state, "RightShoulder", "r", 7, 7, 4, 15)

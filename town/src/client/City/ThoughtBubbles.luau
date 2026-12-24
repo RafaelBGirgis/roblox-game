@@ -59,7 +59,7 @@ local function newBubble(): Bubble
 	hook.Name = "Thought"
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "Thought"
-	gui.AlwaysOnTop = false
+	gui.AlwaysOnTop = true -- a cave's ceiling would cut it off
 	gui.LightInfluence = 0
 	gui.ResetOnSpawn = false
 	gui.StudsOffsetWorldSpace = Vector3.zero

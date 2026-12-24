@@ -210,8 +210,11 @@ local CityPeopleConfig = {
 	CartSlow = 0.75,
 	Climb = 0.8, -- share of the walking speed
 	SideSpeed = 0.13, -- units per second towards the viewer or away
-	RoadUp = 0.006, -- a road lies this much higher than the ground
+	TerraceOut = 0.075, -- from the middle of the last cell of a terrace to the top of its ladder (DeckLand draws it)
+	TerraceLean = 0.1, -- its foot stands this much further out
 	RoadLane = 0.24, -- in cells to the right of the middle: they pass each other
+	RoadSpread = 0.14, -- and some walk nearer to the middle than others
+	Crowded = 0.5, -- people per cell of ground at most
 	Lane = 0.215, -- in a cave they walk this far out from the middle, in front of the houses
 	LaneSpread = 0.022,
 	LadderOut = 0.17,
@@ -317,7 +320,8 @@ local CityPeopleConfig = {
 	} :: { [string]: string },
 
 	-- Which district the camera looks at
-	FocusWithin = 6, -- units from the camera to a district in which it takes nearly all people
+	ViewAngle = 0.62, -- radians from the middle of the picture to its rim
+	FocusPower = 1.6, -- how much more the district in the middle gets than the others
 	FarRate = 12, -- moves per second of a town far away
 	NearWithin = 80, -- studs
 }

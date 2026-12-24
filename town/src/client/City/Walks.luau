@@ -15,6 +15,7 @@ local CityPeopleConfig = require(Shared.Config.CityPeopleConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LandStyle = require(Shared.Config.LandStyle)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
@@ -201,7 +202,7 @@ end
 
 -- 1. Graphs -------------------------------------------------------------------------------------------------------
 
-local OPEN, ROAD = string.byte("1"), string.byte("r")
+local OPEN, ROAD, WATER = string.byte("1"), string.byte("r"), string.byte("w")
 local COST: { [Step]: number } = { Walk = 2, Hop = 3, Jump = 3, Climb = 3, Shelf = 20 }
 
 local function columnRow(graph: Graph, cell: number): (number, number)
@@ -367,7 +368,6 @@ local function linkCave(graph: Graph, open: { boolean }, crowded: { number })
 	end
 end
 
--- Roads, and a ladder where a road goes over the edge of a terrace
 local function linkDeck(graph: Graph, open: { boolean })
 	local columns, rows = graph.Columns, graph.Rows
 	local count = columns * rows
@@ -386,28 +386,7 @@ local function linkDeck(graph: Graph, open: { boolean })
 		if behind > count or not open[behind] then
 			continue
 		end
-		local drop = graph.Y[cell] - graph.Y[behind]
-		if math.abs(drop) <= CELL then
-			link(graph.Links, cell, behind)
-		else
-			-- A wide road needs one ladder, not one per lane
-			local column = (cell - 1) % columns + 1
-			if column > 1 and open[cell - 1] and open[behind - 1] then
-				continue
-			end
-			link(graph.Links, cell, behind)
-			local low = if drop > 0 then behind else cell
-			local out = if drop > 0 then 1 else -1
-			table.insert(graph.Ladders, {
-				Key = cell * 100 + 99,
-				Rope = true,
-				X = graph.X[low],
-				Y = graph.Y[low],
-				Z = (graph.Z[cell] + graph.Z[behind]) / 2 + out * CELL * 0.12,
-				Height = math.abs(drop),
-				Yaw = if out > 0 then math.pi else 0,
-			})
-		end
+		link(graph.Links, cell, behind) -- over the edge of a terrace the land puts a ladder on every road
 	end
 end
 
@@ -580,6 +559,25 @@ local function placeBuilding(graph: Graph, building: Building)
 	end
 end
 
+-- Water on both sides of a road, which may be two wide: people walk on a bridge
+local function onBridge(cells: string, columns: number, rows: number, cell: number): boolean
+	local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+	local function wet(dx: number, dz: number): boolean
+		for far = 1, 2 do
+			local c, r = column + dx * far, row + dz * far
+			if c < 1 or c > columns or r < 1 or r > rows then
+				return false
+			end
+			local ground = string.byte(cells, (r - 1) * columns + c)
+			if ground ~= ROAD then
+				return ground == WATER
+			end
+		end
+		return false
+	end
+	return (wet(-1, 0) and wet(1, 0)) or (wet(0, -1) and wet(0, 1))
+end
+
 local function findHeart(graph: Graph)
 	local count = graph.Columns * graph.Rows
 	local x, y, hearts = 0, 0, 0
@@ -620,7 +618,12 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local x, y, z = table.create(count, 0), table.create(count, 0), table.create(count, 0)
 	for cell = 1, count do
 		local place = Grid.Place(id, cell)
-		x[cell], y[cell], z[cell] = place.X, place.Y + (if cave then 0 else PEOPLE.RoadUp), place.Z
+		x[cell], y[cell], z[cell] = place.X, place.Y, place.Z
+		if not cave then
+			y[cell] += if string.byte(cells, cell) == ROAD and onBridge(cells, columns, rows, cell)
+				then LandStyle.BridgeTop
+				else LandStyle.RoadTop
+		end
 	end
 	local free = table.create(count, true)
 	local crowded = table.create(count, 0)
@@ -1317,6 +1320,10 @@ local function laneZ(w: Walker, cell: number, heading: number): number
 		+ w.Graph.Out * (PEOPLE.Lane + (w.Taste - 0.5) * PEOPLE.LaneSpread + heading * PEOPLE.LaneSpread)
 end
 
+local function roadLane(w: Walker): number
+	return PEOPLE.RoadLane + (w.Taste - 0.5) * PEOPLE.RoadSpread
+end
+
 -- Where the way begins or ends at a cell, for somebody going from there to `next` (0: nowhere yet)
 local function setBase(w: Walker, next: number)
 	local graph = w.Graph
@@ -1326,8 +1333,9 @@ local function setBase(w: Walker, next: number)
 		w.BaseZ = laneZ(w, cell, 0)
 	elseif next > 0 then
 		local dx, dz = graph.X[next] - w.BaseX, graph.Z[next] - w.BaseZ
-		w.BaseX -= dz * PEOPLE.RoadLane
-		w.BaseZ += dx * PEOPLE.RoadLane
+		local lane = roadLane(w)
+		w.BaseX -= dz * lane
+		w.BaseZ += dx * lane
 	end
 end
 
@@ -1481,6 +1489,20 @@ local function pickAt(w: Walker, front: Front, dice: Dice)
 	Walks.Send(w, own)
 end
 
+-- Between two terraces the land has a leaning ladder on every road. Where it is stepped on and off (Z), how long the road
+-- to it is, how long the climb takes as if it were level, and the whole length
+local function shelfWay(graph: Graph, from: number, to: number): (number, number, number, number, number)
+	local down = graph.Y[from] > graph.Y[to]
+	local up, low = if down then from else to, if down then to else from
+	local out = if graph.Z[low] > graph.Z[up] then 1 else -1
+	local top = graph.Z[up] + out * PEOPLE.TerraceOut
+	local foot = top + out * PEOPLE.TerraceLean
+	local on, off = if down then top else foot, if down then foot else top
+	local flat = math.abs(on - graph.Z[from])
+	local climb = math.abs(graph.Y[from] - graph.Y[to]) / PEOPLE.Climb
+	return on, off, flat, climb, flat + climb + math.abs(off - graph.Z[to])
+end
+
 -- Where the way puts them
 local function place(w: Walker, dt: number)
 	local graph = w.Graph
@@ -1523,29 +1545,28 @@ local function place(w: Walker, dt: number)
 		return
 	end
 	if w.Kind == "Shelf" then
-		-- To the edge, down or up the ladder, and on
+		-- To the edge, down or up the ladder, and on, all at one pace. It begins and ends at the right hand side
 		local low, high = Y[from], Y[to]
-		local edge = (Z[from] + Z[to]) / 2 + (if (low > high) == (Z[to] > Z[from]) then 1 else -1) * CELL * 0.3
-		-- At one pace: as many shares of the way as each stretch is long. It begins and ends at the right hand side
-		local flat, climb = math.abs(edge - Z[from]), math.abs(low - high) / PEOPLE.Climb
-		local long = CELL + climb
+		local edge, off, flat, climb, long = shelfWay(graph, from, to)
 		local gone = w.Share * long
 		if gone < flat then
 			local t = gone / flat
 			w.X, w.Y = w.BaseX + (X[from] - w.BaseX) * t, low
 			w.Z = w.BaseZ + (edge - w.BaseZ) * t
 		elseif gone < flat + climb then
+			local t = (gone - flat) / climb
 			w.Climbing = true
-			w.X, w.Y, w.Z = X[from], low + (high - low) * (gone - flat) / climb, edge
+			w.X, w.Y, w.Z = X[from], low + (high - low) * t, edge + (off - edge) * t
 		else
-			local t = (gone - flat - climb) / (CELL - flat)
+			local t = (gone - flat - climb) / math.max(1e-6, long - flat - climb)
 			local toX, toZ = X[to], Z[to]
 			local after = w.After
-			if after > 0 and Y[after] == high then
-				toX, toZ = toX - (Z[after] - Z[to]) * PEOPLE.RoadLane, toZ + (X[after] - X[to]) * PEOPLE.RoadLane
+			if after > 0 and math.abs(Y[after] - high) < CELL then
+				local lane = roadLane(w)
+				toX, toZ = toX - (Z[after] - Z[to]) * lane, toZ + (X[after] - X[to]) * lane
 			end
 			w.X, w.Y = X[from] + (toX - X[from]) * t, high
-			w.Z = edge + (toZ - edge) * t
+			w.Z = off + (toZ - off) * t
 		end
 		return
 	end
@@ -1556,11 +1577,11 @@ local function place(w: Walker, dt: number)
 	end
 	local cx, cz = X[cell], Z[cell]
 	local d1x, d1z = cx - X[before], cz - Z[before]
-	if math.abs(d1x) + math.abs(d1z) > CELL * 1.5 or Y[before] ~= Y[cell] then
+	if math.abs(d1x) + math.abs(d1z) > CELL * 1.5 or math.abs(Y[before] - Y[cell]) > CELL then
 		d1x, d1z = 0, 0
 	end
 	local d2x, d2z = 0, 0
-	if after > 0 and Y[after] == Y[cell] then
+	if after > 0 and math.abs(Y[after] - Y[cell]) < CELL then
 		d2x, d2z = X[after] - cx, Z[after] - cz
 	end
 	if d1x == 0 and d1z == 0 then
@@ -1568,7 +1589,7 @@ local function place(w: Walker, dt: number)
 	elseif d2x == 0 and d2z == 0 then
 		d2x, d2z = d1x, d1z
 	end
-	local lane = PEOPLE.RoadLane
+	local lane = roadLane(w)
 	local ax, az = cx - d1x / 2 - d1z * lane, cz - d1z / 2 + d1x * lane
 	local bx, bz = cx + d2x / 2 - d2z * lane, cz + d2z / 2 + d2x * lane
 	local kx, kz = cx - d1z * lane, cz + d1x * lane
@@ -1581,7 +1602,13 @@ local function place(w: Walker, dt: number)
 	local v = 1 - u
 	w.X = v * v * ax + 2 * u * v * kx + u * u * bx
 	w.Z = v * v * az + 2 * u * v * kz + u * u * bz
+	-- Up onto a bridge and down again
 	w.Y = Y[cell]
+	if d1x ~= 0 or d1z ~= 0 then
+		local fromY = if math.abs(Y[before] - Y[cell]) < CELL then (Y[before] + Y[cell]) / 2 else Y[cell]
+		local toY = if after > 0 and math.abs(Y[after] - Y[cell]) < CELL then (Y[after] + Y[cell]) / 2 else Y[cell]
+		w.Y = v * v * fromY + 2 * u * v * Y[cell] + u * u * toY
+	end
 end
 
 export type Result = "Done" | "Inside" | "Lost"
@@ -1658,7 +1685,7 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 			elseif kind == "Hop" then
 				long *= 1.3
 			elseif kind == "Shelf" then
-				long = math.abs(graph.Y[w.Cell] - graph.Y[w.Next]) / PEOPLE.Climb + CELL
+				_, _, _, _, long = shelfWay(graph, w.Cell, w.Next)
 			end
 			local rest = (1 - w.Share) * long
 			if rest > left then
