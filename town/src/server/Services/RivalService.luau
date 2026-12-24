@@ -512,7 +512,7 @@ local function fill(entries: { Entry }, phase: string, now: number)
 	elseif not renewed and now - breakSince >= TUNE.RenewAfter then
 		renewed = true
 		for _, rival in table.clone(rivals) do
-			if math.abs(#rival.State.Buildings - size) > TUNE.RenewSteps then
+			if math.abs(BattleSim.FinishedCount(rival.State) - size) > TUNE.RenewSteps then
 				drop(rival)
 			end
 		end

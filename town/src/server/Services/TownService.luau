@@ -35,6 +35,7 @@ type Fight = {
 local services: { [string]: any } = {}
 local towns: { [Player]: Types.TownState } = {}
 local fights: { [Player]: Fight } = {}
+local digs: { [Player]: { SentAt: number, ToldAt: number } } = {} -- when a painting player last heard from us
 local kept: { [Player]: boolean } = {} -- the town belongs to the player's save and may be written to it
 
 -- What clients see: the copy during a fight.
@@ -143,6 +144,7 @@ local function removePlayer(player: Player)
 	end
 	towns[player] = nil
 	fights[player] = nil
+	digs[player] = nil
 	kept[player] = nil
 	Remotes.FireAllClients("TownRemoved", state.TownId)
 end
@@ -208,6 +210,55 @@ local function onBuild(player: Player, kind: unknown, district: unknown, plot: u
 	end
 end
 
+-- Painting sends many of these. The one who digs sees the result at once, though not every time; everyone gets it with
+-- the events of the next step, which comes before long.
+local function onDig(player: Player, district: unknown, cells: unknown, fill: unknown)
+	if
+		not Validate.Key(district, DistrictConfig :: any)
+		or DistrictConfig[district :: Types.DistrictId].Cave == nil
+		or not Validate.Boolean(fill)
+		or typeof(cells) ~= "table"
+	then
+		return
+	end
+	local list = cells :: { unknown }
+	local plots = #DistrictConfig[district :: Types.DistrictId].Plots
+	if #list < 1 or #list > TownConfig.DigMostCells then
+		return
+	end
+	local wanted: { number } = {}
+	for key, cell in list do
+		if not Validate.Integer(key, 1, #list) or not Validate.Integer(cell, 1, plots) then
+			return
+		end
+		table.insert(wanted, cell :: number)
+	end
+
+	local state = towns[player]
+	if state == nil then
+		return
+	end
+	local now = os.clock()
+	local last = digs[player] or { SentAt = -math.huge, ToldAt = -math.huge }
+	digs[player] = last
+	local count, reason = 0, nil :: string?
+	if fights[player] then
+		reason = "Not in the middle of a fight!"
+	else
+		count, reason = TownSim.Dig(state, district :: Types.DistrictId, wanted, fill :: boolean)
+	end
+	if reason and now - last.ToldAt >= TownConfig.DigNoticeSeconds then
+		last.ToldAt = now
+		Remotes.FireClient("Notify", player, reason, "Bad")
+	end
+	-- Also when nothing changed: the client may have shown its hole already
+	local shown = shownTown(player)
+	if shown and (count == 0 or now - last.SentAt >= TownConfig.DigSendSeconds) then
+		last.SentAt = now
+		Remotes.FireClient("TownState", player, shown)
+	end
+end
+
 local function onRepair(player: Player, buildingId: unknown)
 	if not Validate.Integer(buildingId, 1, MAX_ID) then
 		return
@@ -253,6 +304,7 @@ end
 function TownService:Start()
 	Remotes.OnServerEvent("Ready", onReady)
 	Remotes.OnServerEvent("Build", onBuild)
+	Remotes.OnServerEvent("Dig", onDig)
 	Remotes.OnServerEvent("Repair", onRepair)
 	Remotes.OnServerEvent("Remove", onRemove)
 	Remotes.OnServerEvent("GolemPick", onGolemPick)

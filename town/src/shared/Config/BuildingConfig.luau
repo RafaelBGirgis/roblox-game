@@ -177,7 +177,7 @@ local BuildingConfig: { [string]: Building } = {
 		Order = 3.1,
 		Place = "Inside",
 		Capacity = { Food = 15 },
-		Makes = { Resource = "Food", From = "Always", Rate = 0.2 },
+		Makes = { Resource = "Food", From = "Always", Rate = 0.24 },
 		Fragile = 0.4,
 	},
 	DripWell = {
@@ -189,7 +189,7 @@ local BuildingConfig: { [string]: Building } = {
 		Order = 3.2,
 		Place = "Inside",
 		Capacity = { Water = 30 },
-		Makes = { Resource = "Water", From = "Always", Rate = 0.22 },
+		Makes = { Resource = "Water", From = "Always", Rate = 0.26 },
 		Fragile = 0.4,
 	},
 	Burrow = {

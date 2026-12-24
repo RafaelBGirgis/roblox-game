@@ -148,7 +148,8 @@ end
 -- options: Studio, NoStore (GetDataStore fails), Unpublished, TownFirst (it hears PlayerRemoving first)
 function Sim.server(options)
 	options = options or {}
-	local server = { Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Sent = {}, Samples = 0 }
+	local server =
+		{ Dead = false, Services = {}, Kicked = {}, Notes = {}, Warnings = {}, Sent = {}, Direct = {}, Samples = 0 }
 	local closers = {}
 	local players = {}
 
@@ -239,6 +240,7 @@ function Sim.server(options)
 				server.Sent[name] = Sim.copy(value)
 			end,
 			FireClient = function(name, _, value)
+				server.Direct[name] = (server.Direct[name] or 0) + 1
 				if name == "Notify" then
 					table.insert(server.Notes, value)
 				end

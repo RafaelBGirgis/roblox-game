@@ -4,6 +4,8 @@
 --
 -- Directions are in the frame of the giant who is hit: X to their right, Y up, Z behind them.
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
+local Cave = require(script.Parent.Parent.Cave)
+local CavePlans = require(script.Parent.Parent.Config.CavePlans)
 local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
@@ -55,6 +57,11 @@ local BASE_SCALE = TownConfig.Tiers[1].Scale
 local HEAD_ABOVE_TORSO = 1.42 -- between the centres of the two body parts, in body units
 local DISTRICTS: { DistrictId } = { "LeftShoulder", "Chest", "RightShoulder", "Back", "Head" }
 
+-- A thing to make a cave pretty: no weapon, no target, and nobody counts it.
+local function isDecor(building: Building): boolean
+	return BuildingConfig[building.Kind].Decor == true
+end
+
 function BattleSim.IsWorking(building: Building): boolean
 	return building.Progress >= 1 and building.Health >= TownConfig.BrokenBelow
 end
@@ -88,10 +95,11 @@ local function throughShields(state: TownState, district: DistrictId): number
 	return math.max(RULES.ShieldFloor, through)
 end
 
+-- Decorations are no weapons and don't count.
 function BattleSim.FinishedCount(state: TownState): number
 	local count = 0
 	for _, building in state.Buildings do
-		if building.Progress >= 1 then
+		if building.Progress >= 1 and not isDecor(building) then
 			count += 1
 		end
 	end
@@ -201,7 +209,7 @@ end
 function BattleSim.Mend(state: TownState, amount: number)
 	local best: Building? = nil
 	for _, building in state.Buildings do
-		if building.Progress < 1 or building.Health >= 1 then
+		if building.Progress < 1 or building.Health >= 1 or isDecor(building) then
 			continue
 		end
 		local works = BattleSim.IsWorking(building)
@@ -236,8 +244,38 @@ function BattleSim.HitDistrict(state: TownState, from: Vector3): DistrictId
 	return if from.X >= 0 and state.Unlocked.RightShoulder then "RightShoulder" else "LeftShoulder"
 end
 
+-- The working building of a cave nearest to where a hit from `from` lands on the chest: straight ahead is the middle of
+-- the rock, and the further to one side the hit comes from, the nearer to that side it lands.
+local function buildingInCave(state: TownState, district: DistrictId, shape: Cave.Shape, from: Vector3?): Building?
+	local x, y = (shape.Columns + 1) / 2, (shape.Rows + 1) / 2
+	if from then
+		local length = math.sqrt(from.X ^ 2 + from.Y ^ 2 + from.Z ^ 2)
+		if length > 1e-6 then
+			local edge = math.sqrt(1 - RULES.FrontFrom ^ 2) -- the furthest to the side that still counts as the front
+			x += math.clamp(from.X / length / edge, -1, 1) * (shape.Columns - 1) / 2
+			y += math.clamp(from.Y / length / RULES.HeadFrom, -1, 1) * (shape.Rows - 1) / 2
+		end
+	end
+	local best: Building? = nil
+	local least = math.huge
+	for _, building in state.Buildings do
+		if building.District == district and BattleSim.IsWorking(building) and not isDecor(building) then
+			local left, right, bottom, top = Cave.Footprint(shape, building.Kind, building.Plot)
+			local gap = (x - (left + right) / 2) ^ 2 + (y - (bottom + top) / 2) ^ 2 + building.Plot * 1e-6
+			if gap < least then
+				best, least = building, gap
+			end
+		end
+	end
+	return best
+end
+
 -- The working building of a district that stands furthest towards `from`.
 local function buildingFacing(state: TownState, district: DistrictId, from: Vector3?): Building?
+	local shape = Cave.Shape(district)
+	if shape then
+		return buildingInCave(state, district, shape, from)
+	end
 	local best: Building? = nil
 	local most = -math.huge
 	local land = DistrictConfig[district]
@@ -421,6 +459,62 @@ function BattleSim.Level(buildings: number): number
 	return math.clamp((buildings - rivals.MinBuildings) / (rivals.MaxBuildings - rivals.MinBuildings), 0, 1)
 end
 
+-- A cave made by hand for a town of this many people, sometimes the other way round.
+local function pickPlan(people: number, roll: () -> number): (CavePlans.Plan, boolean)
+	local most = 0
+	for _, plan in CavePlans.Rivals do
+		if plan.People <= people then
+			most = math.max(most, plan.People)
+		end
+	end
+	local plans: { CavePlans.Plan } = {}
+	for _, plan in CavePlans.Rivals do
+		if plan.People == most then
+			table.insert(plans, plan)
+		end
+	end
+	return plans[math.clamp(1 + math.floor(roll() * #plans), 1, #plans)], roll() < 0.5
+end
+
+-- Digs a hand-made cave into a district of a town without a player and puts its decorations in. Returns the rooms: the
+-- plot and the height of each. `flip` swaps left and right.
+function BattleSim.UsePlan(
+	state: TownState,
+	district: DistrictId,
+	plan: CavePlans.Plan,
+	flip: boolean
+): { { Plot: number, Height: number } }
+	local shape = assert(Cave.Shape(district), `no cave in {district}`)
+	local function across(column: number): number
+		return if flip then shape.Columns + 1 - column else column
+	end
+	local picture = plan.Picture
+	if flip then
+		picture = {}
+		for row, line in plan.Picture do
+			picture[row] = string.reverse(line)
+		end
+	end
+	local dug = Cave.Read(shape, picture)
+	state.Caves[district] = { Dug = dug, Found = dug }
+	for _, thing in plan.Things do
+		table.insert(state.Buildings, {
+			Id = state.NextBuildingId,
+			Kind = thing.Kind,
+			District = district,
+			Plot = Cave.Cell(shape, across(thing.Column), thing.Row),
+			Health = 1,
+			Progress = 1,
+		})
+		state.NextBuildingId += 1
+	end
+	local rooms = {}
+	for index, room in plan.Rooms do
+		rooms[index] = { Plot = Cave.Cell(shape, across(room.Column), room.Row), Height = room.Height }
+	end
+	return rooms
+end
+
 -- A finished town with about the people a player has at that size. `roll` gives 0..1.
 function BattleSim.MakeTown(townId: number, name: string, buildings: number, roll: () -> number): TownState
 	local state = TownSim.new(townId, name)
@@ -442,12 +536,19 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 		return BuildingConfig[a].Order < BuildingConfig[b].Order
 	end)
 
-	local plots: { { District: DistrictId, Plot: number } } = {}
+	local plots: { { District: DistrictId, Plot: number, Height: number } } = {}
 	for _, district in DISTRICTS do
 		if DistrictConfig[district].UnlockPopulation <= state.Population then
 			state.Unlocked[district] = true
-			for plot in DistrictConfig[district].Plots do
-				table.insert(plots, { District = district, Plot = plot })
+			if Cave.Shape(district) then
+				local plan, flip = pickPlan(state.Population, roll)
+				for _, room in BattleSim.UsePlan(state, district, plan, flip) do
+					table.insert(plots, { District = district, Plot = room.Plot, Height = room.Height })
+				end
+			else
+				for plot in DistrictConfig[district].Plots do
+					table.insert(plots, { District = district, Plot = plot, Height = math.huge })
+				end
 			end
 		end
 	end
@@ -461,20 +562,27 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 	table.sort(stones)
 	state.Golem = stones[math.clamp(1 + math.floor(roll() * #stones), 1, #stones)]
 
-	local function spotsFor(kind: string): { number }
-		local spots: { number } = {}
+	-- Where a kind can go. `inside`: only in a cave, unless there is no room in one.
+	local function spotsFor(kind: string, inside: boolean?): { number }
+		local fit = BuildingConfig[kind].Fit
+		local spots: { number }, caves: { number } = {}, {}
 		for index, place in plots do
-			if TownSim.CanStand(kind, place.District) then
+			if TownSim.CanStand(kind, place.District) and (if fit then fit.H else 3) <= place.Height then
 				table.insert(spots, index)
+				if DistrictConfig[place.District].Cave then
+					table.insert(caves, index)
+				end
 			end
 		end
-		return spots
+		return if inside and #caves > 0 then caves else spots
 	end
 
 	local used: { [string]: number } = {}
 	for index = 1, math.min(buildings, #plots) do
 		-- Every third is a home; the rest is anything, but not a third of the same and only one of each wonder
-		local kind = if roll() < 0.5 and state.Population >= BuildingConfig.Cottage.UnlockPopulation
+		local kind = if roll() < 0.5
+				and state.Population >= BuildingConfig.Cottage.UnlockPopulation
+				and #spotsFor("Cottage") > 0
 			then "Cottage"
 			else "Hut"
 		if index % 3 ~= 1 then
@@ -495,7 +603,7 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 			end
 		end
 		used[kind] = (used[kind] or 0) + 1
-		local spots = spotsFor(kind)
+		local spots = spotsFor(kind, index == 1) -- the first home is beside the heart
 		local place = table.remove(plots, spots[math.clamp(1 + math.floor(roll() * #spots), 1, #spots)]) :: any
 		table.insert(state.Buildings, {
 			Id = state.NextBuildingId,

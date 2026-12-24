@@ -4,6 +4,7 @@
 --
 -- `TownState` is exactly what clients receive. The few things only the simulation needs (cooldowns, which requests
 -- are done, which stories were told) live in `Memory`, held beside the state in a weak table. Export saves both.
+local Cave = require(script.Parent.Parent.Cave)
 local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
 local DiscoveryConfig = require(script.Parent.Parent.Config.DiscoveryConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
@@ -12,6 +13,7 @@ local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local RequestConfig = require(script.Parent.Parent.Config.RequestConfig)
 local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
+local SecretConfig = require(script.Parent.Parent.Config.SecretConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
 
@@ -39,6 +41,7 @@ type Memory = {
 	FestivalLeft: number, -- seconds left of the one going on
 	FestivalFrom: { [string]: number }, -- festival → town clock from which it can come back
 	Together: boolean, -- a bridge was open in the last step
+	Digging: number, -- cells dug since the last step; not saved
 }
 
 local TownSim = {}
@@ -122,10 +125,9 @@ local BUILDING_STORIES: { [string]: string } = {
 	Burrow = "Somebody lives right under your heart now. They sleep very well.",
 	HeartForge = "The Heart Forge is lit. The hammer keeps time with your heart.",
 	EchoHall = "The Echo Hall opened. We sang, and all of you sang back.",
-}
-
-local DISTRICT_STORIES: { [DistrictId]: string } = {
-	Chest = "We knocked on your chest and a door opened. It is warm in here.",
+	CaveLamp = "We hung a lamp inside you. Now you glow when you yawn.",
+	Pond = "Admiral has a pond now. He inspects it daily.",
+	Statue = "We put up a statue of you. The pigeons are very small.",
 }
 
 local SHORTAGE_STORIES: { [ResourceId]: string } = {
@@ -154,6 +156,7 @@ local function memoryOf(state: TownState): Memory
 			FestivalLeft = 0,
 			FestivalFrom = {},
 			Together = false,
+			Digging = 0,
 		}
 		memories[state] = memory
 	end
@@ -299,7 +302,8 @@ local function quake(state: TownState, memory: Memory, impact: number, events: {
 			* DistrictConfig[building.District].QuakeShare
 			* BuildingConfig[building.Kind].Fragile
 			* (passes[building.District] or 1)
-		if isFinished(building) and damage > 0 and building.Health > 0 then
+		local sturdy = BuildingConfig[building.Kind].Decor == true
+		if not sturdy and isFinished(building) and damage > 0 and building.Health > 0 then
 			local worked = isWorking(building)
 			building.Health = math.max(0, building.Health - damage)
 			if worked and not isWorking(building) then
@@ -478,8 +482,12 @@ local function moodTarget(state: TownState, resting: boolean): number
 	target -= weights.Homeless * unit(1 - state.Housing / state.Population)
 	target -= weights.Flood * state.Flood
 
-	local missing, finished, cheer = 0, 0, 0
+	local missing, finished, cheer, decor = 0, 0, 0, 0
 	for _, building in state.Buildings do
+		if BuildingConfig[building.Kind].Decor then
+			decor += if isWorking(building) then BuildingConfig[building.Kind].Mood or 0 else 0
+			continue
+		end
 		if isFinished(building) then
 			finished += 1
 			missing += 1 - building.Health
@@ -495,7 +503,7 @@ local function moodTarget(state: TownState, resting: boolean): number
 	if finished > 0 then
 		target -= weights.Damage * missing / finished
 	end
-	target += math.min(cheer, weights.MaxFromBuildings)
+	target += math.min(cheer, weights.MaxFromBuildings) + math.min(decor, weights.MaxFromDecor)
 	if resting then
 		target += weights.Rest
 	end
@@ -541,9 +549,8 @@ local function grow(state: TownState, events: { TownEvent })
 		if not state.Unlocked[id] and count >= district.UnlockPopulation then
 			state.Unlocked[id] = true
 			table.insert(events, { Kind = "DistrictUnlocked", District = id })
-			local story = DISTRICT_STORIES[id]
-				or `Brave explorers reached the {string.lower(district.Name)} and planted a flag.`
-			tellOnce(state, events, id, story)
+			local where = string.lower(district.Name)
+			tellOnce(state, events, id, `Brave explorers reached the {where} and planted a flag.`)
 		end
 	end
 	while state.Tier < #TownConfig.Tiers and count >= TownConfig.Tiers[state.Tier + 1].Population do
@@ -710,6 +717,21 @@ local function hasReason(state: TownState, resident: ResidentConfig.Resident): b
 		amount = state.Totals.FriendSeconds
 	elseif when.Kind == "Night" then
 		amount = state.Totals.NightSeconds
+	elseif when.Kind == "Age" then
+		amount = state.Clock
+	elseif when.Kind == "Dug" then
+		for id, cave in state.Caves do
+			local shape = Cave.Shape(id)
+			if shape then
+				local _, found = string.gsub(cave.Found, "1", "")
+				local _, born = string.gsub(Cave.Start(shape), "1", "")
+				amount += found - born
+			end
+		end
+	elseif when.Kind == "Decor" then
+		for _, building in state.Buildings do
+			amount += if BuildingConfig[building.Kind].Decor and isFinished(building) then 1 else 0
+		end
 	end
 	return amount >= when.Amount
 end
@@ -756,10 +778,82 @@ local function splitGoal(goal: string): (string, string)
 	return name or goal, argument or ""
 end
 
+-- How many rows below the cave of birth the deepest cave of the town reaches.
+local function depth(state: TownState): number
+	local deepest = 0
+	for id, cave in state.Caves do
+		local shape = Cave.Shape(id)
+		local first = if shape then string.find(cave.Dug, "1", 1, true) else nil
+		local start = if shape then string.find(Cave.Start(shape), "1", 1, true) else nil
+		if shape and first and start then
+			local _, row = Cave.At(shape, first)
+			local _, from = Cave.At(shape, start)
+			deepest = math.max(deepest, from - row)
+		end
+	end
+	return deepest
+end
+
+-- How much rock can still be dug, without taking anything down, and the lowest row that digging gets to.
+local function rockLeft(state: TownState): (number, number)
+	local count, lowest = 0, math.huge
+	for id, cave in state.Caves do
+		local shape = Cave.Shape(id)
+		if shape and state.Unlocked[id] then
+			for cell, steps in Cave.Survey(shape, cave.Dug, state.Buildings, id).Steps do
+				count += if steps > 0 then 1 else 0
+				local _, row = Cave.At(shape, cell)
+				lowest = math.min(lowest, row)
+			end
+		end
+	end
+	return count, lowest
+end
+
+-- Whether `wanted` more of a kind find a place, in the open or in a cave that can still be dug.
+local function hasRoom(state: TownState, kind: string, wanted: number): boolean
+	for _, id in districtOrder do
+		if state.Unlocked[id] and state.Caves[id] == nil and TownSim.CanStand(kind, id) then
+			wanted -= #DistrictConfig[id].Plots
+			for _, building in state.Buildings do
+				wanted += if building.District == id then 1 else 0
+			end
+		end
+	end
+	for id, cave in state.Caves do
+		local shape = Cave.Shape(id)
+		if shape == nil or not state.Unlocked[id] or not TownSim.CanStand(kind, id) then
+			continue
+		end
+		local dug, buildings = cave.Dug, table.clone(state.Buildings)
+		while wanted > 0 do
+			local plot, cells = Cave.FindRoom(shape, dug, buildings, id, kind)
+			if plot == nil then
+				break
+			end
+			for _, cell in cells do
+				dug = Cave.Set(dug, cell, true)
+			end
+			table.insert(buildings, { Id = 0, Kind = kind, District = id, Plot = plot, Health = 1, Progress = 0 })
+			wanted -= 1
+		end
+	end
+	return wanted <= 0
+end
+
 -- False when the giant could not do this now, whatever they tried.
 local function isPossible(state: TownState, kind: string): boolean
 	local request = RequestConfig[kind]
 	local goal, argument = splitGoal(request.Goal)
+	if goal == "Dig" then
+		local open = state.Request
+		local done = if open and open.Kind == kind then open.Progress else 0
+		local left = rockLeft(state) + memoryOf(state).Digging -- what was just dug is counted later in this step
+		return left >= request.Amount * (1 - done) - 1e-6
+	elseif goal == "Deep" then
+		local _, lowest = rockLeft(state)
+		return depth(state) >= request.Amount or lowest == 1
+	end
 	if goal ~= "Build" then
 		return true
 	end
@@ -779,16 +873,7 @@ local function isPossible(state: TownState, kind: string): boolean
 			return false
 		end
 	end
-	local free = 0
-	for _, id in districtOrder do
-		if state.Unlocked[id] and TownSim.CanStand(argument, id) then
-			free += #DistrictConfig[id].Plots
-			for _, building in state.Buildings do
-				free -= if building.District == id then 1 else 0
-			end
-		end
-	end
-	return total + free >= request.Amount
+	return hasRoom(state, argument, request.Amount - total)
 end
 
 local function pickRequest(state: TownState, memory: Memory): string?
@@ -822,6 +907,10 @@ local function requestGain(
 	local goal, argument = splitGoal(goalText)
 	if goal == "Build" then
 		return countKind(state, argument), true
+	elseif goal == "Dig" then
+		return memoryOf(state).Digging, false
+	elseif goal == "Deep" then
+		return depth(state), true
 	elseif goal == "Gain" then
 		return gained[argument :: ResourceId] or 0, false
 	elseif goal == "Feel" then
@@ -891,6 +980,14 @@ function TownSim.new(townId: number, name: string): TownState
 	for _, id in districtOrder do
 		unlocked[id] = DistrictConfig[id].UnlockPopulation <= TownConfig.StartPopulation
 	end
+	local caves: { [DistrictId]: { Dug: string, Found: string } } = {}
+	for _, id in districtOrder do
+		local shape = Cave.Shape(id)
+		if shape then
+			-- What is open from birth holds no secrets
+			caves[id] = { Dug = Cave.Start(shape), Found = Cave.Start(shape) }
+		end
+	end
 	local state: TownState = {
 		TownId = townId,
 		Name = name,
@@ -913,6 +1010,7 @@ function TownSim.new(townId: number, name: string): TownState
 		Festivals = {},
 		Festival = nil,
 		Discoveries = {},
+		Caves = caves,
 		Golem = GolemConfig.Default,
 		MostPeople = TownConfig.StartPopulation,
 		Totals = { Quakes = 0, FriendSeconds = 0, NightSeconds = 0, Visitors = 0 },
@@ -951,6 +1049,7 @@ function TownSim.Step(state: TownState, sensors: Sensors, dt: number): { TownEve
 	welcome(state, memory, dt, events)
 	dream(state, events)
 	ask(state, memory, sensors, gained, dt, events)
+	memory.Digging = 0
 	return events
 end
 
@@ -1002,7 +1101,13 @@ function TownSim.CanBuild(state: TownState, kind: string, district: DistrictId, 
 	if not state.Unlocked[district] then
 		return false, `We need {land.UnlockPopulation} people to settle there.`
 	end
-	if buildingAt(state, district, plot) then
+	local shape, cave = Cave.Shape(district), state.Caves[district]
+	if shape and cave then
+		local fits, problem = Cave.Fits(shape, cave.Dug, state.Buildings, district, kind, plot)
+		if not fits then
+			return false, problem
+		end
+	elseif buildingAt(state, district, plot) then
 		return false, "Something already stands there."
 	end
 	local cost = TownSim.CostOf(state, kind)
@@ -1033,6 +1138,98 @@ function TownSim.Build(state: TownState, kind: string, district: DistrictId, plo
 	})
 	state.NextBuildingId += 1
 	return true, nil
+end
+
+-- What was buried in a cell, if it has not been found yet.
+local function unearth(state: TownState, district: DistrictId, cell: number, events: { TownEvent })
+	local cave = state.Caves[district]
+	if string.sub(cave.Found, cell, cell) == "1" then
+		return
+	end
+	cave.Found = Cave.Set(cave.Found, cell, true)
+	local id = Cave.Secret(state.TownId, district, cell)
+	if id == nil then
+		return
+	end
+	local secret = SecretConfig[id]
+	for resource, amount in secret.Gives do
+		state.Resources[resource] += amount -- more than the stores hold, if need be: it never comes back
+	end
+	state.Mood = unit(state.Mood + (secret.Mood or 0))
+	local text = secret.Texts[cell % #secret.Texts + 1]
+	-- The event carries the text, so no "Legend" event repeats it.
+	local told = memoryOf(state).Told
+	if secret.Legend == "Always" or (secret.Legend == "First" and not told["Secret" .. id]) then
+		told["Secret" .. id] = true
+		addLegend(state, text)
+	end
+	table.insert(events, { Kind = "Secret", District = district, Amount = cell, Id = id, Text = text })
+end
+
+-- Digs out cells of a cave, or fills them with rock again, as many of them as can be, in whatever order works. Returns
+-- how many cells changed; if none did, a reason to show the player, or nil when there was nothing to do. The events
+-- come with the next step.
+function TownSim.Dig(state: TownState, district: DistrictId, cells: { number }, fill: boolean): (number, string?)
+	local shape, cave = Cave.Shape(district), state.Caves[district]
+	if shape == nil or cave == nil then
+		return 0, "There is no rock to dig there."
+	elseif not state.Unlocked[district] then
+		return 0, `We need {DistrictConfig[district].UnlockPopulation} people to settle there.`
+	end
+	local left: { number } = {}
+	local seen: { [number]: boolean } = {}
+	for _, cell in cells do
+		if
+			type(cell) == "number"
+			and cell >= 1
+			and cell <= shape.Columns * shape.Rows
+			and cell == math.floor(cell)
+			and not seen[cell]
+		then
+			seen[cell] = true
+			table.insert(left, cell)
+		end
+	end
+
+	local events = memoryOf(state).Pending
+	local changed: { number } = {}
+	local reason: string? = nil
+	local before = -1
+	-- A cell that can't be dug yet may touch a cave once the others are gone
+	while #left > 0 and #changed > before do
+		before = #changed
+		reason = nil
+		local waiting: { number } = {}
+		for _, cell in left do
+			local allowed, problem = (if fill then Cave.CanFill else Cave.CanDig)(
+				shape,
+				cave.Dug,
+				state.Buildings,
+				district,
+				cell
+			)
+			if allowed then
+				cave.Dug = Cave.Set(cave.Dug, cell, not fill)
+				table.insert(changed, cell)
+			else
+				reason = reason or problem
+				table.insert(waiting, cell)
+			end
+		end
+		left = waiting
+	end
+	if #changed == 0 then
+		return 0, reason
+	end
+	table.insert(events, { Kind = "Dug", District = district, Cells = changed, Amount = if fill then 0 else 1 })
+	if not fill then
+		memoryOf(state).Digging += #changed
+		tellOnce(state, events, "Dig", "Our first dig! You giggled, and we all held on.")
+		for _, cell in changed do
+			unearth(state, district, cell, events)
+		end
+	end
+	return #changed, nil
 end
 
 -- Wood for a full repair; nil when there is nothing to repair.
@@ -1163,6 +1360,10 @@ function TownSim.Export(state: TownState): any
 			Progress = plain(building.Progress),
 		}
 	end
+	local caves = {}
+	for id, cave in state.Caves do
+		caves[id] = { Dug = cave.Dug, Found = cave.Found }
+	end
 	local request = state.Request
 	return {
 		Version = SAVE_VERSION,
@@ -1186,6 +1387,7 @@ function TownSim.Export(state: TownState): any
 			Festivals = plainMap(state.Festivals),
 			Festival = state.Festival,
 			Discoveries = table.clone(state.Discoveries),
+			Caves = caves,
 			Golem = state.Golem,
 			MostPeople = plain(state.MostPeople),
 			Totals = plainMap(state.Totals :: any),
@@ -1228,10 +1430,58 @@ local function asKey(value: any, config: { [any]: any }): string?
 	return if type(value) == "string" and config[value] ~= nil then value else nil
 end
 
+-- The caves of a save. Returns the districts whose cave it does not have, or not in one piece: those keep the cave of
+-- birth, and importBuildings digs rooms for whoever lived there.
+local function importCaves(state: TownState, saved: { [any]: any }): { [DistrictId]: boolean }
+	local lost: { [DistrictId]: boolean } = {}
+	for id, cave in state.Caves do
+		local shape = Cave.Shape(id) :: Cave.Shape
+		local entry = asTable(saved[id])
+		local found = if Cave.Valid(shape, entry.Found) then entry.Found :: string else cave.Found
+		if Cave.Valid(shape, entry.Dug) then
+			cave.Dug = entry.Dug
+		else
+			lost[id] = true
+		end
+		for cell = 1, shape.Columns * shape.Rows do
+			if Cave.IsHeart(shape, Cave.At(shape, cell)) then
+				cave.Dug = Cave.Set(cave.Dug, cell, true)
+			end
+			-- What lies open has been looked at
+			if string.sub(cave.Dug, cell, cell) == "1" then
+				found = Cave.Set(found, cell, true)
+			end
+		end
+		cave.Found = found
+	end
+	return lost
+end
+
+-- Opens a room for a building in a cave, with a way there. nil when there is no room left.
+local function digRoom(state: TownState, kind: string, district: DistrictId): number?
+	local shape, cave = Cave.Shape(district) :: Cave.Shape, state.Caves[district]
+	local plot, cells = Cave.FindRoom(shape, cave.Dug, state.Buildings, district, kind)
+	if plot then
+		for _, cell in cells do
+			cave.Dug = Cave.Set(cave.Dug, cell, true)
+			cave.Found = Cave.Set(cave.Found, cell, true)
+		end
+	end
+	return plot
+end
+
+type Saved = { Entry: { [any]: any }, Index: number, Height: number }
+
 -- One building per plot, one wonder of each kind. A wonder that stands stays, even if its price in culture has gone up
 -- since: that is asked when building. Anything wrong with an Id only costs the Id. A building that can no longer stand
--- where it is, because the rules for the chest changed, is taken down; the result is its full price, to give back.
-local function importBuildings(state: TownState, saved: { [any]: any }): { [ResourceId]: number }
+-- where it is, because the rules changed or its cave has no room or ground for it, is taken down; the result is its
+-- full price, to give back. `lost`: districts whose cave is not in the save. Their plots mean nothing, so new rooms
+-- are dug, for the tallest first.
+local function importBuildings(
+	state: TownState,
+	saved: { [any]: any },
+	lost: { [DistrictId]: boolean }
+): { [ResourceId]: number }
 	local refund: { [ResourceId]: number } = {}
 	local cleared: { [string]: boolean } = {}
 	local plots = 0
@@ -1241,9 +1491,24 @@ local function importBuildings(state: TownState, saved: { [any]: any }): { [Reso
 	local used: { [number]: boolean } = {}
 	local unnamed: { Building } = {}
 	local highest = 0
+	local entries: { Saved } = {}
 	-- Looks a little further than there are plots, in case some entries are bad.
 	for index = 1, math.min(#saved, plots * 4) do
 		local entry = asTable(saved[index])
+		local kind = asKey(entry.Kind, BuildingConfig)
+		local fit = if kind then BuildingConfig[kind].Fit else nil
+		local moves = type(entry.District) == "string" and lost[entry.District :: DistrictId]
+		table.insert(entries, {
+			Entry = entry,
+			Index = index,
+			Height = if not moves then math.huge elseif fit then fit.H else 3,
+		})
+	end
+	table.sort(entries, function(a: Saved, b: Saved)
+		return if a.Height == b.Height then a.Index < b.Index else a.Height > b.Height
+	end)
+	for _, item in entries do
+		local entry = item.Entry
 		local kind = asKey(entry.Kind, BuildingConfig)
 		local district = asKey(entry.District, DistrictConfig) :: DistrictId?
 		local plot = asWhole(entry.Plot, 0, 0, plots)
@@ -1251,7 +1516,8 @@ local function importBuildings(state: TownState, saved: { [any]: any }): { [Reso
 			kind == nil
 			or district == nil
 			or DistrictConfig[district].Plots[plot] == nil
-			or buildingAt(state, district, plot)
+			or cleared[`{district} {plot}`]
+			or (not lost[district] and buildingAt(state, district, plot))
 		then
 			continue
 		end
@@ -1259,13 +1525,21 @@ local function importBuildings(state: TownState, saved: { [any]: any }): { [Reso
 		if BuildingConfig[kind].Culture and total > 0 then
 			continue
 		end
-		if not TownSim.CanStand(kind, district) then
-			local spot = `{district} {plot}`
-			if not cleared[spot] then
-				cleared[spot] = true
-				for resource, amount in BuildingConfig[kind].Cost do
-					refund[resource] = (refund[resource] or 0) + amount
-				end
+		local stands = TownSim.CanStand(kind, district)
+		local shape, cave = Cave.Shape(district), state.Caves[district]
+		if lost[district] then
+			cleared[`{district} {plot}`] = true
+		end
+		if stands and lost[district] then
+			local room = digRoom(state, kind, district)
+			stands, plot = room ~= nil, room or plot
+		elseif stands and shape and cave then
+			stands = Cave.Fits(shape, cave.Dug, state.Buildings, district, kind, plot)
+		end
+		if not stands then
+			cleared[`{district} {plot}`] = true
+			for resource, amount in BuildingConfig[kind].Cost do
+				refund[resource] = (refund[resource] or 0) + amount
 			end
 			continue
 		end
@@ -1398,7 +1672,8 @@ function TownSim.Import(data: any, townId: number, name: string): TownState?
 			state.Tier = tier
 		end
 	end
-	local refund = importBuildings(state, asTable(saved.Buildings))
+	local lost = importCaves(state, asTable(saved.Caves))
+	local refund = importBuildings(state, asTable(saved.Buildings), lost)
 	for resource, amount in refund do
 		state.Resources[resource] += amount -- more than the stores hold, if need be
 	end

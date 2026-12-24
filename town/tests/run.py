@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Run the tests in town/tests with the `luau` CLI.
+"""Run the tests in town/tests, side by side: the *_test.luau files with the `luau` CLI, the runs with `lune`.
 
-    python3 tests/run.py            # everything
-    python3 tests/run.py bot        # only test files whose name contains "bot"
+    python3 tests/run.py            # everything, about a minute on four cores
+    python3 tests/run.py bot        # only tests whose name contains "bot"
+
+Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run and walkable are left out, and it says so.
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
 Shared/Util mounted as in default.project.json and stand-ins for Vector3, Vector2 and Enum added to the harness. The server's
@@ -13,16 +15,24 @@ from __future__ import annotations
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 TESTS = Path(__file__).resolve().parent
 REPO = TESTS.parent.parent
 UNIT = REPO / "tests" / "unit"
+
+# Runs with lune; the fights are cut into parts that don't need each other.
+LUNE_RUNS = [("walkable", ""), ("battle_run", "24"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
+
+SLOW = ["walkable", "battle_run 24", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -36,13 +46,15 @@ HARNESS_EXTRA = (
 
 def main() -> int:
     wanted = sys.argv[1].lower() if len(sys.argv) > 1 else ""
-    path = os.environ.get("PATH", "") + os.pathsep + str(Path.home() / "tools" / "luau")
-    luau = shutil.which("luau", path=path)
+    tools = Path.home() / "tools"
+    path = os.pathsep.join([os.environ.get("PATH", ""), str(tools / "luau"), str(tools / "lune")])
+    luau, lune = shutil.which("luau", path=path), shutil.which("lune", path=path)
     if luau is None:
         print("error: `luau` not found", file=sys.stderr)
         return 2
     tests = sorted(p for p in TESTS.glob("*_test.luau") if wanted in p.stem.lower())
-    if not tests:
+    runs = [run for run in LUNE_RUNS if wanted in run[0]]
+    if not tests and not runs:
         print(f"error: no test file matches {wanted!r}", file=sys.stderr)
         return 2
 
@@ -56,27 +68,62 @@ def main() -> int:
         shutil.copytree(TESTS.parent / "src" / "shared", shared)
         shutil.copytree(REPO / "src" / "shared" / "Util", shared / "Util", dirs_exist_ok=True)
         shutil.copytree(TESTS.parent / "src" / "server" / "Services", shared / "Server")
-        out.mkdir()
-        for helper in ("server_sim.luau", "bot.luau"):
-            shutil.copyfile(TESTS / helper, out / helper)
         unit.SHARED = shared
-        entry = unit.generate(out, tests)
+        jobs: list[tuple[str, list[str], Path]] = []
+        for test in tests:
+            folder = out / test.stem
+            folder.mkdir(parents=True)
+            for helper in ("server_sim.luau", "bot.luau"):
+                shutil.copyfile(TESTS / helper, folder / helper)
+            entry = unit.generate(folder, [test])
+            harness = folder / "harness.luau"
+            text = harness.read_text(encoding="utf-8")
+            if text.count(HARNESS_ANCHOR) != 1:
+                print("error: tests/unit/harness.luau changed; update HARNESS_ANCHOR in tests/run.py", file=sys.stderr)
+                return 1
+            harness.write_text(text.replace(HARNESS_ANCHOR, HARNESS_ANCHOR + HARNESS_EXTRA), encoding="utf-8")
+            jobs.append((test.stem, [luau, str(entry)], folder))
+        lune_jobs = []
+        if lune:
+            for name, part in runs:
+                command = [lune, "run", f"tests/{name}.luau"] + ([part] if part else [])
+                lune_jobs.append((f"{name} {part}".strip(), command, TESTS.parent))
 
-        harness = out / "harness.luau"
-        text = harness.read_text(encoding="utf-8")
-        if text.count(HARNESS_ANCHOR) != 1:
-            print("error: tests/unit/harness.luau changed; update HARNESS_ANCHOR in town/tests/run.py", file=sys.stderr)
-            return 1
-        harness.write_text(text.replace(HARNESS_ANCHOR, HARNESS_ANCHOR + HARNESS_EXTRA), encoding="utf-8")
+        seconds: dict[str, float] = {}
 
-        result = subprocess.run([luau, str(entry)], cwd=out, capture_output=True, text=True)
+        def run(job: tuple[str, list[str], Path]) -> subprocess.CompletedProcess:
+            begun = time.monotonic()
+            result = subprocess.run(job[1], cwd=job[2], capture_output=True, text=True)
+            seconds[job[0]] = time.monotonic() - begun
+            return result
 
-    sys.stdout.write(result.stdout)
-    sys.stderr.write(result.stderr)
-    if result.returncode != 0 or "UNIT RESULT:" not in result.stdout:
-        print("error: the luau run crashed (see above)", file=sys.stderr)
-        return 1
-    return 0 if " failed=0 " in result.stdout else 1
+        with ThreadPoolExecutor(max(2, os.cpu_count() or 2)) as pool:
+            # The longest first, so that no core waits for one at the end
+            order = sorted(jobs + lune_jobs, key=lambda job: SLOW.index(job[0]) if job[0] in SLOW else len(SLOW))
+            waiting = {job[0]: pool.submit(run, job) for job in order}
+            results = [(job, waiting[job[0]].result()) for job in jobs + lune_jobs]
+
+    passed = failed = 0
+    broken: list[str] = []
+    for (name, command, _), result in results:
+        sys.stdout.write(result.stdout)
+        sys.stderr.write(result.stderr)
+        summary = re.search(r"^UNIT RESULT: total=\d+ passed=(\d+) failed=(\d+)", result.stdout, re.M)
+        if command[0] == lune:
+            print(f"{'PASS' if result.returncode == 0 else 'FAIL'}  {name}")
+            if result.returncode != 0:
+                broken.append(name)
+        elif result.returncode != 0 or summary is None:
+            print(f"error: the luau run of {name} crashed (see above)", file=sys.stderr)
+            broken.append(name)
+        else:
+            passed += int(summary.group(1))
+            failed += int(summary.group(2))
+    if runs and not lune:
+        print("SKIPPED without lune: " + ", ".join(sorted({name for name, _ in runs})))
+    print("\nSeconds: " + ", ".join(f"{name} {seconds[name]:.0f}" for name in sorted(seconds, key=seconds.get, reverse=True)))
+    print(f"ALL TESTS: passed={passed} failed={failed}, runs broken: {', '.join(broken) or 'none'}")
+    return 0 if failed == 0 and not broken else 1
 
 
 if __name__ == "__main__":

@@ -117,8 +117,8 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
   Bracing holds the doors shut: a front hit then costs a little courage and touches no building.
   `TownSim.CanStand(kind, district): boolean` says whether a kind belongs in a district at all.
 - **Why both**: outside makes much, but only while the giant does the right thing; inside makes little, but always.
-  Tall Houses are too tall for the chest, whose homes are huts and burrows. `tests/bot_test.luau` shows that a town
-  that uses only one of them stays smaller and costs its giant more time per person.
+  `tests/bot_test.luau` shows that a town that uses only one of them stays smaller, and that a town without an inside
+  costs its giant more time per person.
 - **Choosing a stone**: `GolemPick` remote, saved with the town (`TownState.Golem: string`), `TownSim.CanPickGolem(state, kind): (boolean, string?)`, `BodyService:SetGolem(player, kind)`,
   picker in the settings/book. Locked kinds show what they need.
 
@@ -135,6 +135,10 @@ and create other areas and fit certain things within their body." This replaces 
 - `TownSim.Dig(state, district, cells, fill): (number, string?)` returns how many cells changed and a reason if none did.
   Cells are taken in an order that works (each must touch a cave by then). Buried things pay once and are shown by glints in
   the rock beside open cells (`Cave.Secret`).
+  What they give is in `SecretConfig`; `Caves[id].Found` marks the cells that have nothing (more) to give, so no glint there.
+- `Cave.Survey` and `Cave.FindRoom` say what can be dug and where a building could go; `CavePlans` holds the hand-made
+  caves of Old Moss and the rivals.
+- **Decorations** cheer a little (`TownConfig.Mood.MaxFromDecor`), break in no quake or fight and are no weapons.
 - **Look**: a real cave, not shelves in a cupboard. Rounded, irregular rock with depth, the hollows dark at the back and lit
   by the heart, crystals, lamps and glowing mushrooms; roots, moss, drips. No straight floors, no wallpaper, no visible grid.
 - **Doors**: shut in a fight; otherwise the golem's chest is an opening of broken rock, not a cupboard with two doors.

@@ -1,6 +1,7 @@
 --!nonstrict
 return function(h)
 	local BattleSim = h.load("Sim/BattleSim")
+	local Cave = h.load("Cave")
 	local BattleConfig = h.load("Config/BattleConfig")
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
@@ -63,7 +64,11 @@ return function(h)
 	end
 
 	test("every building has a weapon, and its texts fit", function()
-		for kind in BuildingConfig do
+		for kind, config in BuildingConfig do
+			if config.Decor then
+				expect(WEAPONS[kind], kind).toBe(nil)
+				continue
+			end
 			check(WEAPONS[kind] ~= nil, kind)
 			check(#WEAPONS[kind].Text <= 50, kind)
 			check((WEAPONS[kind].Role == "Shot") == (WEAPONS[kind].Shot ~= nil), kind)
@@ -183,6 +188,48 @@ return function(h)
 		check(BattleSim.ApplyHit(state, view, 10, "Back", true).BuildingId == 2, "a brace shuts no door on the back")
 	end)
 
+	test("a hit on the chest finds the house in front of it, and never a decoration", function()
+		local function at(column, row)
+			return Cave.Cell(Cave.Shape("Chest"), column, row)
+		end
+		-- Four corners and the middle, with a lamp in the very middle
+		local state = town({
+			{ "Hut", "Chest", at(2, 9) },
+			{ "Hut", "Chest", at(11, 9) },
+			{ "Hut", "Chest", at(2, 1) },
+			{ "Hut", "Chest", at(11, 1) },
+			{ "Hut", "Chest", at(6, 5) },
+			{ "CaveLamp", "Chest", at(6, 8) },
+			{ "Pond", "Chest", at(6, 4) },
+		})
+		local view = fighter(state)
+		for id, from in { v(-0.5, 0.6, -1), v(0.5, 0.6, -1), v(-0.5, -0.6, -1), v(0.5, -0.6, -1), v(0, 0, -1) } do
+			expect(BattleSim.HitDistrict(state, from)).toBe("Chest")
+			expect(BattleSim.ApplyHit(state, view, 1, "Chest", false, from).BuildingId).toBe(id)
+		end
+		-- Level hits, as most are, go to the side they come from
+		expect(BattleSim.ApplyHit(state, view, 1, "Chest", false).BuildingId).toBe(5)
+		state.Buildings[5].Health = 0
+		check(BattleSim.ApplyHit(state, view, 1, "Chest", false, v(-0.4, 0, -1)).BuildingId % 2 == 1)
+		check(BattleSim.ApplyHit(state, view, 1, "Chest", false, v(0.4, 0, -1)).BuildingId % 2 == 0)
+		-- With every house broken the hit goes to the body
+		for id = 1, 5 do
+			state.Buildings[id].Health = 0
+		end
+		expect(BattleSim.ApplyHit(state, view, 1, "Chest", false, v(0, 0, -1)).BuildingId).toBe(nil)
+	end)
+
+	test("decorations are not buildings in a fight", function()
+		local state =
+			town({ { "Hut", "Back", 1 }, { "Fern", "Chest", 1 }, { "Fern", "Chest", 2 }, { "Fern", "Chest", 3 } })
+		expect(BattleSim.FinishedCount(state)).toBe(1)
+		expect((BattleSim.CanEnter(state))).toBe(false)
+		state.Buildings[2].Health = 0.1
+		BattleSim.Mend(state, 0.5)
+		expect(state.Buildings[2].Health).toBe(0.1)
+		near(BattleSim.Loadout(state).Courage, 112 + WEAPONS.Hut.Amount)
+	end)
+
 	test("the weapons of the inside count", function()
 		local loadout = BattleSim.Loadout(town({
 			{ "MushroomCellar", "Chest", 1 },
@@ -264,19 +311,21 @@ return function(h)
 	test("stone giants' towns follow the rules of any town", function()
 		local function hasChestTown(state)
 			for _, building in state.Buildings do
-				if building.District == "Chest" then
+				if building.District == "Chest" and not BuildingConfig[building.Kind].Decor then
 					return true
 				end
 			end
 			return false
 		end
-		local inside, chests = 0, 0
+		local inside, chests, caves = 0, 0, {}
 		for size = 1, 40 do
 			local state = BattleSim.MakeTown(-10, "Rival", size, dice(size))
-			expect(#state.Buildings).toBe(math.min(size, 33))
+			expect(BattleSim.FinishedCount(state)).toBe(math.min(size, 33))
 			expect(state.MostPeople).toBe(state.Population)
 			check(GolemConfig.Kinds[state.Golem].UnlockPopulation <= state.Population, state.Golem)
-			inside += if state.Unlocked.Chest then 1 else 0
+			inside += 1
+			check(state.Unlocked.Chest and #state.Caves.Chest.Dug == 144)
+			caves[state.Caves.Chest.Dug] = true
 			chests += if hasChestTown(state) then 1 else 0
 			local taken = {}
 			for _, building in state.Buildings do
@@ -284,11 +333,30 @@ return function(h)
 				check(not taken[key] and DistrictConfig[building.District].Plots[building.Plot] ~= nil, key)
 				check(state.Unlocked[building.District], key)
 				check(TownSim.CanStand(building.Kind, building.District), `{building.Kind} in {key}`)
-				check(BuildingConfig[building.Kind].UnlockPopulation <= state.Population, building.Kind)
+				local decor = BuildingConfig[building.Kind].Decor
+				check(decor or BuildingConfig[building.Kind].UnlockPopulation <= state.Population, building.Kind)
+				if building.District == "Chest" then
+					local others = table.clone(state.Buildings)
+					table.remove(others, table.find(others, building))
+					local fits, reason = Cave.Fits(
+						Cave.Shape("Chest"),
+						state.Caves.Chest.Dug,
+						others,
+						"Chest",
+						building.Kind,
+						building.Plot
+					)
+					check(fits, `{building.Kind} in {key}: {reason}`)
+				end
 				taken[key] = true
 			end
 		end
-		check(chests >= inside * 0.8, `{chests} of {inside} have a town in the chest`)
+		expect(chests, "towns in the chest").toBe(inside)
+		local different = 0
+		for _ in caves do
+			different += 1
+		end
+		check(different >= 8, `only {different} different caves`)
 	end)
 
 	-- Fights without geometry -----------------------------------------------------------------------------------
@@ -426,8 +494,12 @@ return function(h)
 				for index, place in SPREAD do
 					local extra = if index > 7 and BuildingConfig[kind].Culture then "Hut" else kind
 					local own = BASE[index] or extra
-					local district = if BuildingConfig[own].Place == "Inside" then "Chest" else place[1]
-					table.insert(kinds, { own, district, place[2] })
+					local inside = BuildingConfig[own].Place == "Inside"
+					-- In the chest: side by side on its lowest row
+					table.insert(
+						kinds,
+						{ own, if inside then "Chest" else place[1], if inside then index * 3 - 19 else place[2] }
+					)
 				end
 				local state = town(kinds, 25)
 				state.Unlocked.Head = false
@@ -435,9 +507,11 @@ return function(h)
 			end
 		end
 		local names, sums = {}, {}
-		for kind in BuildingConfig do
-			table.insert(names, kind)
-			sums[kind] = 0
+		for kind, config in BuildingConfig do
+			if not config.Decor then
+				table.insert(names, kind)
+				sums[kind] = 0
+			end
 		end
 		table.sort(names)
 		for i, kind in names do

@@ -34,6 +34,7 @@ local TownConfig = {
 		Flood = 0.35, -- at flood 1
 		Rest = 0.1, -- while the body is still for RestSeconds
 		MaxFromBuildings = 0.35,
+		MaxFromDecor = 0.06, -- fifteen small things in the caves; more are only for looks
 	},
 
 	-- Quakes come from hard landings, and a little from running
@@ -59,6 +60,11 @@ local TownConfig = {
 	RequestGapSeconds = 3, -- pause between a finished request and the next
 	RepeatGapSeconds = 20, -- extra pause before they ask for something they have asked before
 	FeelAbove = 0.4, -- a sensor over this counts for "Feel:" requests
+
+	-- Caves
+	DigMostCells = 24, -- in one Dig remote
+	DigSendSeconds = 0.2, -- a player who paints sees the true cave at least this far apart; others with the next step
+	DigNoticeSeconds = 3, -- the reason why digging fails is told at most this often
 
 	-- Festivals and residents
 	FestivalBreakSpeed = 0.3, -- moving faster than this ends a festival; so does a quake

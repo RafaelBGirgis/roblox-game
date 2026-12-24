@@ -1,6 +1,7 @@
 --!nonstrict
 return function(h)
 	local TownSim = h.load("Sim/TownSim")
+	local Cave = h.load("Cave")
 	local TownConfig = h.load("Config/TownConfig")
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
@@ -51,8 +52,18 @@ return function(h)
 		return n
 	end
 
-	-- A finished building, for free.
+	-- A finished building, for free. In the chest the `plot` is a number of a room: 1, 2, ... are dug out where one fits.
 	local function place(state, kind, district, plot)
+		local shape = Cave.Shape(district)
+		if shape then
+			local cave = state.Caves[district]
+			local cells
+			plot, cells = Cave.FindRoom(shape, cave.Dug, state.Buildings, district, kind)
+			check(plot, `no room for a {kind}`)
+			for _, cell in cells do
+				cave.Dug = Cave.Set(cave.Dug, cell, true)
+			end
+		end
 		local building =
 			{ Id = state.NextBuildingId, Kind = kind, District = district, Plot = plot, Health = 1, Progress = 1 }
 		state.NextBuildingId += 1
@@ -246,8 +257,15 @@ return function(h)
 		local state = rich(7)
 		place(state, "Hut", "LeftShoulder", 1)
 		place(state, "RainBarrel", "LeftShoulder", 2)
-		local events = run(state, 12)
-		expect(count(events, "RequestDone")).toBe(2)
+		run(state, 1)
+		expect(state.Request.Kind).toBe("FirstDig")
+		TownSim.Dig(state, "Chest", { 97, 98, 99 }, false)
+		local events = run(state, 5)
+		expect(count(events, "RequestDone")).toBe(0)
+		expect(state.Request.Progress).toBeNear(3 / RequestConfig.FirstDig.Amount)
+		TownSim.Dig(state, "Chest", { 109, 110, 111, 121, 122, 123 }, false)
+		events = run(state, 16)
+		expect(count(events, "RequestDone")).toBe(3)
 		expect(state.Request.Kind).toBe("FindRain")
 		run(state, 60, { Rain = 1 })
 		expect(state.Request.Kind).toBe("FirstFarm")
@@ -289,6 +307,18 @@ return function(h)
 					end
 					if standing < RequestConfig[state.Request.Kind].Amount then
 						local built = false
+						-- Enough rock is free for it: digging alone makes a room
+						if TownSim.CanStand(kind, "Chest") then
+							local plot, cells = Cave.FindRoom(
+								Cave.Shape("Chest"),
+								state.Caves.Chest.Dug,
+								state.Buildings,
+								"Chest",
+								kind
+							)
+							check(plot, `no room for a {kind}`)
+							expect(TownSim.Dig(state, "Chest", cells, false)).toBe(#cells)
+						end
 						for district, land in DistrictConfig do
 							for plot in land.Plots do
 								built = built or (TownSim.Build(state, kind, district, plot))
@@ -296,6 +326,16 @@ return function(h)
 						end
 						expect(built, kind).toBe(true)
 					end
+				elseif string.match(RequestConfig[state.Request.Kind].Goal, "^D") then
+					-- Rock at the edge of a cave: far down for "Deep", else high up beside the heart
+					local shape, best = Cave.Shape("Chest"), nil
+					for cell, steps in Cave.Survey(shape, state.Caves.Chest.Dug, state.Buildings, "Chest").Steps do
+						local lower = RequestConfig[state.Request.Kind].Goal == "Deep"
+						if steps == 1 and (best == nil or (cell < best) == lower) then
+							best = cell
+						end
+					end
+					expect(TownSim.Dig(state, "Chest", { best }, false)).toBe(1)
 				end
 			end
 		end
@@ -404,6 +444,20 @@ return function(h)
 			end,
 			Thump = function(s)
 				place(s, "HeartForge", "Chest", 1)
+			end,
+			Dibs = function(s)
+				s.Caves.Chest.Found = string.rep("1", 90) .. string.rep("0", 54)
+			end,
+			Flint = function(s)
+				s.Caves.Chest.Found = string.rep("1", 144)
+			end,
+			Twyla = function(s)
+				for index = 1, 12 do
+					place(s, if index % 2 == 0 then "Fern" else "CaveLamp", "Chest", index)
+				end
+			end,
+			Nan = function(s)
+				s.Clock = 2520
 			end,
 			Bram = function(s)
 				s.Totals.Quakes = 3
@@ -836,7 +890,7 @@ return function(h)
 			for _ in ResidentConfig do
 				residents += 1
 			end
-			check(#state.Buildings <= 33 and #state.Legends <= TownConfig.MaxLegends)
+			check(#state.Buildings <= 25 + 144 and #state.Legends <= TownConfig.MaxLegends)
 			check(#state.Residents <= residents)
 			check(GolemConfig.Kinds[state.Golem] and state.MostPeople >= math.floor(state.Population))
 			TownSim.Away(state, 4000)
@@ -953,8 +1007,8 @@ return function(h)
 	end)
 
 	test("no district can fill up before people can reach the next one", function()
-		-- A third of the plots so far, as plain huts, must hold the people that open the next district. The first
-		-- shoulder: two homes for the chest, with room for a barrel, a farm and two more.
+		-- A third of the plots so far, as plain huts, must hold the people that open the next district. A cave counts
+		-- as many plots as huts fit in it.
 		local order = {}
 		for _, district in DistrictConfig do
 			table.insert(order, district)
@@ -966,10 +1020,24 @@ return function(h)
 		local plots = 0
 		for index, district in order do
 			if index > 1 then
-				check(district.UnlockPopulation > order[index - 1].UnlockPopulation, district.Name)
+				local last = order[index - 1].UnlockPopulation
+				check(district.UnlockPopulation > last or index == 2, district.Name) -- the first two are there from birth
 				check(plots // 3 * BuildingConfig.Hut.Housing >= district.UnlockPopulation, district.Name)
 			end
-			plots += #district.Plots
+			if district.Cave then
+				local state = rich()
+				local room = true
+				while room do
+					room = Cave.FindRoom(district.Cave, state.Caves.Chest.Dug, state.Buildings, "Chest", "Hut")
+					if room then
+						place(state, "Hut", "Chest")
+						plots += 1
+					end
+				end
+				check(#state.Buildings >= 8, `only {#state.Buildings} huts fit inside`)
+			else
+				plots += #district.Plots
+			end
 		end
 	end)
 
@@ -985,7 +1053,13 @@ return function(h)
 				if config.Culture then
 					state.Culture[config.Culture] = config.CulturePoints
 				end
-				local allowed, reason = TownSim.Build(state, kind, id, 1)
+				local plot = 1
+				if land.Cave and TownSim.CanStand(kind, id) then
+					local cells
+					plot, cells = Cave.FindRoom(land.Cave, state.Caves[id].Dug, {}, id, kind)
+					TownSim.Dig(state, id, cells, false)
+				end
+				local allowed, reason = TownSim.Build(state, kind, id, plot)
 				local fits = config.Place == nil or (config.Place == "Inside") == (land.Inside == true)
 				expect(allowed, `{kind} in {id}`).toBe(fits)
 				expect(TownSim.CanStand(kind, id)).toBe(fits)
@@ -993,7 +1067,7 @@ return function(h)
 					inside += if config.Place == "Inside" then 1 else 0
 					outside += if config.Place == "Outside" then 1 else 0
 					check(string.find(reason, config.Name, 1, true) and #reason <= 60, reason)
-					expect(state.Resources.Wood).toBe(1000)
+					expect(#state.Buildings).toBe(0)
 				end
 			end
 		end
@@ -1037,26 +1111,22 @@ return function(h)
 		expect(dry.Health).toBe(1)
 	end)
 
-	test("the chest opens at eight, with a story and a request for the inside", function()
+	test("the chest is open from birth; without room in it nobody asks for a cellar", function()
 		local state = rich(7)
-		for plot = 1, 3 do
-			place(state, "Hut", "LeftShoulder", plot)
-		end
-		local memory = TownSim.Export(state)
-		memory.State.Population = 7.9
-		memory.Memory.Finished = { FirstHome = 1, FirstBarrel = 2, FindRain = 3, FirstFarm = 4, MoreHomes = 5 }
-		state = TownSim.Import(memory, 7, "Test")
-		expect(state.Unlocked.Chest).toBe(false)
-		local events = run(state, 40)
-		expect(count(events, "DistrictUnlocked")).toBe(1)
 		expect(state.Unlocked.Chest).toBe(true)
-		check(string.find(table.concat(state.Legends, " "), "chest", 1, true))
-		state.Request = nil
+		expect(state.Unlocked.RightShoulder).toBe(false)
+		expect(count(run(state, 5), "DistrictUnlocked")).toBe(0)
+		local finished = {}
+		for kind, request in RequestConfig do
+			finished[kind] = if request.Order < RequestConfig.LookInside.Order then 1 else nil
+		end
+		local save = TownSim.Export(state)
+		save.Memory.Finished, save.State.Request = finished, nil
+		state = TownSim.Import(save, 7, "Test")
 		run(state, 10)
 		expect(state.Request.Kind).toBe("LookInside")
-		-- No room inside: nobody asks for a cellar any more, although there is room outside
-		for plot in DistrictConfig.Chest.Plots do
-			place(state, "Burrow", "Chest", plot)
+		while Cave.FindRoom(Cave.Shape("Chest"), state.Caves.Chest.Dug, state.Buildings, "Chest", "Hut") do
+			place(state, "Hut", "Chest")
 		end
 		run(state, 10)
 		check(state.Request == nil or state.Request.Kind ~= "LookInside", "asked for a cellar without room")
@@ -1082,7 +1152,7 @@ return function(h)
 		expect(copy.MostPeople).toBe(30)
 	end)
 
-	test("saves: a stone that is not earned, and towns from before the chest", function()
+	test("saves: a stone that is not earned, and towns from before the chest and the right shoulder", function()
 		local function import(change)
 			local data = TownSim.Export(rich(7))
 			change(data.State)
@@ -1101,10 +1171,16 @@ return function(h)
 		end)
 		expect(old.Golem).toBe(GolemConfig.Default)
 		expect(old.MostPeople).toBe(TownConfig.Tiers[3].Population)
-		expect(old.Unlocked.Chest).toBe(false)
-		local events = run(old, 1)
-		expect(count(events, "DistrictUnlocked"), "the chest is news to them").toBe(1)
 		expect(old.Unlocked.Chest).toBe(true)
+		expect(old.Caves).toEqual(TownSim.new(7, "Test").Caves)
+		-- Land that the save has never heard of is news
+		local news = import(function(saved)
+			saved.MostPeople, saved.Unlocked.RightShoulder = 20, nil
+		end)
+		expect(news.Unlocked.RightShoulder).toBe(false)
+		local events = run(news, 1)
+		expect(count(events, "DistrictUnlocked")).toBe(1)
+		expect(news.Unlocked.RightShoulder).toBe(true)
 	end)
 
 	test("saves: a building on the wrong side of the stone is taken down and paid back", function()
@@ -1119,7 +1195,7 @@ return function(h)
 		add("Farm", "Chest", 1)
 		add("Farm", "Chest", 1) -- a bad save pays once per plot
 		add("HeartForge", "Back", 2)
-		add("Hut", "Chest", 3)
+		add("Hut", "Back", 3)
 		local state = TownSim.Import(data, 7, "Test")
 		expect(#state.Buildings).toBe(1)
 		expect(state.Buildings[1].Kind).toBe("Hut")

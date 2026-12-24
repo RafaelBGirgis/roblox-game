@@ -1,22 +1,25 @@
 --!strict
--- The town on Old Moss, already grown up. Follows the same rules as any town: one building per plot.
+-- The town on Old Moss, already grown up. Follows the same rules as any town: one building per plot, and in the caves of
+-- his chest one per room.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
+local BattleSim = require(Shared.Sim.BattleSim)
 local BuildingConfig = require(Shared.Config.BuildingConfig)
+local CavePlans = require(Shared.Config.CavePlans)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
 local TownSim = require(Shared.Sim.TownSim)
 local Types = require(Shared.Types)
 
 local MossTown = {}
 
--- One entry per plot, in plot order.
+-- One entry per plot, in plot order; in the chest one per room of CavePlans.OldMoss.
 local PLAN: { [Types.DistrictId]: { string } } = {
 	LeftShoulder = { "Farm", "Cottage", "RainBarrel", "Hut", "Cottage", "Springs" },
 	RightShoulder = { "BridgeHouse", "Cottage", "Storehouse", "Square", "Dock", "Springs" },
 	Back = { "Cottage", "Hut", "Cottage", "IceMine", "Cottage", "Storehouse", "Hut", "RainBarrel" },
 	Head = { "Windmill", "Lantern", "Farm", "Farm", "Windmill" },
-	Chest = { "MushroomCellar", "Burrow", "DripWell", "Burrow", "EchoHall", "Storehouse", "Burrow", "HeartForge" },
+	Chest = { "HeartForge", "EchoHall", "Burrow", "Burrow", "Storehouse", "Burrow", "MushroomCellar", "DripWell" },
 }
 
 local LEGENDS = {
@@ -37,7 +40,11 @@ function MossTown.Create(townId: number, name: string, tier: number, population:
 	state.Legends = table.clone(LEGENDS)
 	for district in DistrictConfig do
 		state.Unlocked[district] = true
-		for plot, kind in PLAN[district] do
+		local rooms = if DistrictConfig[district].Cave
+			then BattleSim.UsePlan(state, district, CavePlans.OldMoss, false)
+			else nil
+		for index, kind in PLAN[district] do
+			local plot = if rooms then rooms[index].Plot else index
 			assert(DistrictConfig[district].Plots[plot] and BuildingConfig[kind], `bad plan for {district} {plot}`)
 			table.insert(state.Buildings, {
 				Id = state.NextBuildingId,

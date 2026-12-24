@@ -7,7 +7,9 @@ export type Request = {
 	Done: string,
 	Place: "Meadow" | "RainValley" | "Lake" | "Mountain" | "Grove" | "Outcrop" | "OldMoss" | nil, -- where the marker points
 	District: Types.DistrictId?, -- where building mode opens for it, if there is room
-	Goal: string, -- how TownSim measures it; see Sim/TownSim
+	-- How TownSim measures it. "Build:<kind>": finished ones; "Gain:<resource>"; "Feel:<sensor>", "Rest" and "Friend":
+	-- seconds; "Dig": cells dug since they asked; "Deep": rows dug below the cave of birth.
+	Goal: string,
 	Amount: number,
 	Reward: { [Types.ResourceId]: number },
 	Order: number, -- the first requests teach the game in this order
@@ -63,6 +65,56 @@ local RequestConfig: { [string]: Request } = {
 		Order = 4,
 		Repeat = false,
 	},
+	FirstLamp = {
+		Text = "It's cosy in here, but dark. Hang up a cave lamp?",
+		Done = "Ooh. So that's what your ribs look like.",
+		District = "Chest",
+		Goal = "Build:CaveLamp",
+		Amount = 1,
+		Reward = { Wood = 8 },
+		Order = 4.5,
+		Repeat = false,
+	},
+	SecondRoom = {
+		Text = "We need a cellar. Dig us a second room? Any shape you like!",
+		Done = "Hello? Hello! It echoes!",
+		District = "Chest",
+		Goal = "Dig",
+		Amount = 12,
+		Reward = { Wood = 10 },
+		Order = 5.3,
+		Repeat = false,
+	},
+	FirstBunk = {
+		Text = "The night shift is tired. Find a nook for a bunk bed?",
+		Done = "Top bunk! No, MY top bunk!",
+		District = "Chest",
+		Goal = "Build:Bunk",
+		Amount = 1,
+		Reward = { Wood = 10 },
+		Order = 7.5,
+		Repeat = false,
+	},
+	DeepDown = {
+		Text = "What's at the very bottom of you? Dig down and look!",
+		Done = "It's your tummy. It says hello.",
+		District = "Chest",
+		Goal = "Deep",
+		Amount = 8,
+		Reward = { Wood = 10, Ore = 10 },
+		Order = 10.5,
+		Repeat = false,
+	},
+	FirstPond = {
+		Text = "We found a fish. He needs a pond, inside, somewhere quiet.",
+		Done = "Admiral is very pleased with you.",
+		District = "Chest",
+		Goal = "Build:Pond",
+		Amount = 1,
+		Reward = { Food = 10 },
+		Order = 12.5,
+		Repeat = false,
+	},
 	MoreHomes = {
 		Text = "Our cousins want to move in. Build a second hut?",
 		Done = "The cousins brought cake.",
@@ -73,8 +125,9 @@ local RequestConfig: { [string]: Request } = {
 		Repeat = false,
 	},
 	LookInside = {
-		Text = "It's nice and dark in your chest. Build a cellar in there?",
-		Done = "Mushrooms! They love the dark in here.",
+		Text = "Now a mushroom cellar in there? They love the dark.",
+		Done = "Mushrooms! They grew while we looked.",
+		District = "Chest",
 		Goal = "Build:MushroomCellar",
 		Amount = 1,
 		Reward = { Wood = 10 },
@@ -113,6 +166,7 @@ local RequestConfig: { [string]: Request } = {
 	FirstWell = {
 		Text = "Drip, drip. Build a well inside you to catch it?",
 		Done = "You drip. We mean that kindly.",
+		District = "Chest",
 		Goal = "Build:DripWell",
 		Amount = 1,
 		Reward = { Wood = 10 },
@@ -179,6 +233,7 @@ local RequestConfig: { [string]: Request } = {
 	FirstForge = {
 		Text = "Your heart could melt rock. Build a forge beside it?",
 		Done = "Clang! Clang! In time with you.",
+		District = "Chest",
 		Goal = "Build:HeartForge",
 		Amount = 1,
 		Reward = { Wood = 15 },
@@ -188,6 +243,7 @@ local RequestConfig: { [string]: Request } = {
 	FirstHall = {
 		Text = "We want to sing where it echoes. Build a hall inside?",
 		Done = "You hummed along!",
+		District = "Chest",
 		Goal = "Build:EchoHall",
 		Amount = 1,
 		Reward = { Food = 15 },

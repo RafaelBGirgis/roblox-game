@@ -1,8 +1,9 @@
 --!nonstrict
--- A simulated player: walks to where the town's needs are, builds, repairs, and goes on outings. Tests use it to see
+-- A simulated player: walks to where the town's needs are, digs, builds, repairs, and goes on outings. Tests use it to see
 -- how a town grows. local play = require("./bot")(h)
 return function(h)
 	local TownSim = h.load("Sim/TownSim")
+	local Cave = h.load("Cave")
 	local TownConfig = h.load("Config/TownConfig")
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
@@ -44,6 +45,15 @@ return function(h)
 		end
 	end
 	table.sort(WONDERS)
+	local DECOR = {}
+	for kind, building in BuildingConfig do
+		if building.Decor then
+			table.insert(DECOR, kind)
+		end
+	end
+	table.sort(DECOR, function(a, b)
+		return BuildingConfig[a].Order < BuildingConfig[b].Order
+	end)
 
 	local function isNight(clock)
 		return clock % WorldConfig.DaySeconds > WorldConfig.DaySeconds * (1 - WorldConfig.NightShare)
@@ -51,7 +61,7 @@ return function(h)
 
 	-- `curious`: seconds between outings, by turns to a festival and to a place nobody has been to.
 	-- `jumpEvery`: seconds between hard landings of strength `jump`. `absent`: never moves, never builds.
-	-- `only`: "Outside" never builds in the chest, "Inside" builds nowhere else once the chest is open.
+	-- `only`: "Outside" never digs or builds in the chest, "Inside" builds nowhere else.
 	-- `state`: carry on with this town. Goes on until the town's clock reaches `minutes`.
 	local function play(options)
 		local state = options.state or TownSim.new(1, "Bot")
@@ -69,6 +79,8 @@ return function(h)
 			Requests = {},
 			News = {},
 			Broken = 0,
+			Dug = 0,
+			Secrets = 0,
 			Fetching = 0,
 			Short = 0,
 			Low = math.huge,
@@ -82,13 +94,13 @@ return function(h)
 			local function mayUse(id)
 				if options.only == "Outside" then
 					return id ~= "Chest"
-				elseif options.only == "Inside" and state.Unlocked.Chest then
+				elseif options.only == "Inside" then
 					return id == "Chest"
 				end
 				return state.Unlocked[id]
 			end
 			for id, district in DistrictConfig do
-				if state.Unlocked[id] and mayUse(id) then
+				if state.Unlocked[id] and mayUse(id) and not district.Cave then
 					for plot = 1, #district.Plots do
 						local taken = false
 						for _, b in state.Buildings do
@@ -103,18 +115,53 @@ return function(h)
 			table.sort(free, function(a, b)
 				return a[3] * 100 + a[2] < b[3] * 100 + b[2]
 			end)
-			-- Where this kind can go. What can stand anywhere goes outside while there is plenty of room there.
+			local request = state.Request and RequestConfig[state.Request.Kind]
+			local asked = request and string.match(request.Goal, "^Build:(%a+)$")
+			local shape, cave = Cave.Shape("Chest"), state.Caves.Chest
+			-- The place in the cave that takes the least digging: { district, plot, _, cells to dig }
+			local function roomFor(kind, buildings)
+				if not mayUse("Chest") or not TownSim.CanStand(kind, "Chest") then
+					return nil
+				end
+				local plot, cells = Cave.FindRoom(shape, cave.Dug, buildings or state.Buildings, "Chest", kind)
+				return plot and { "Chest", plot, 0, cells }
+			end
+			-- Where this kind can go. What can stand anywhere goes outside while there is room there, unless they ask.
 			local function spotFor(kind)
-				local best
+				local wish = kind == asked and request.District
 				for _, spot in free do
-					if TownSim.CanStand(kind, spot[1]) then
-						best = best or spot
-						if BuildingConfig[kind].Place or options.only or spot[1] ~= "Chest" then
-							return spot
+					if TownSim.CanStand(kind, spot[1]) and (wish == nil or not wish or wish == spot[1]) then
+						return spot
+					end
+				end
+				return roomFor(kind)
+			end
+			-- The shortest way to the lowest row
+			local function shaft()
+				local steps = Cave.Survey(shape, cave.Dug, state.Buildings, "Chest").Steps
+				local at
+				for cell = 1, shape.Columns do
+					if steps[cell] and (at == nil or steps[cell] < steps[at]) then
+						at = cell
+					end
+				end
+				local cells = {}
+				while at and steps[at] > 0 do
+					table.insert(cells, 1, at)
+					for _, beside in Cave.Beside(shape, at) do
+						if steps[beside] == steps[at] - 1 then
+							at = beside
+							break
 						end
 					end
 				end
-				return best
+				return cells
+			end
+			local function dig(cells)
+				local count = TownSim.Dig(state, "Chest", { table.unpack(cells, 1, TownConfig.DigMostCells) }, false)
+				log.Dug += count
+				h.check(count > 0, "the bot could not dig what it wanted")
+				return nil, 5 -- sit and paint
 			end
 			-- The home that would make room for this kind: an old hut, or a better one for what only fits there
 			local function homeFor(kind)
@@ -131,7 +178,11 @@ return function(h)
 				for _, home in homes do
 					for _, b in state.Buildings do
 						if b.Kind == home and mayUse(b.District) and TownSim.CanStand(kind, b.District) then
-							return b
+							local others = table.clone(state.Buildings)
+							table.remove(others, table.find(others, b))
+							if b.District ~= "Chest" or roomFor(kind, others) then
+								return b
+							end
 						end
 					end
 				end
@@ -167,13 +218,61 @@ return function(h)
 				end
 			end
 			local want
-			local asked = state.Request and string.match(RequestConfig[state.Request.Kind].Goal, "^Build:(%a+)$")
 			local pop = math.floor(state.Population)
 			local function lacks(kind, n)
 				return want == nil
 					and pop >= BuildingConfig[kind].UnlockPopulation
 					and (count[kind] or 0) < n
 					and couldUse(kind)
+			end
+			if request and mayUse("Chest") and (request.Goal == "Dig" or request.Goal == "Deep") then
+				local cells = {}
+				if request.Goal == "Deep" then
+					cells = shaft()
+				else
+					-- Rooms for the houses to come
+					local dug, buildings = cave.Dug, table.clone(state.Buildings)
+					while #cells < request.Amount do
+						local plot, more = Cave.FindRoom(shape, dug, buildings, "Chest", "Hut")
+						if plot == nil then
+							break
+						end
+						for _, cell in more do
+							dug = Cave.Set(dug, cell, true)
+							table.insert(cells, cell)
+						end
+						table.insert(buildings, { Kind = "Hut", District = "Chest", Plot = plot })
+					end
+				end
+				if #cells == 0 then
+					-- The rock at the edge that lies lowest
+					for cell, steps in Cave.Survey(shape, cave.Dug, state.Buildings, "Chest").Steps do
+						if steps == 1 and (cells[1] == nil or cell < cells[1]) then
+							cells[1] = cell
+						end
+					end
+				end
+				return dig(cells)
+			end
+			-- Something pretty now and then; when there is no room for more, digging goes on for the fun of it
+			if state.Clock > (bot.NextDecor or 240) and r.Wood > 15 and mayUse("Chest") then
+				bot.NextDecor = state.Clock + 150
+				for _, kind in DECOR do
+					local spot = lacks(kind, 1 + pop // 30) and spotFor(kind)
+					if spot and #spot[4] == 0 and TownSim.Build(state, kind, spot[1], spot[2]) then
+						return nil, 5
+					end
+				end
+				local cells = {}
+				for cell, steps in Cave.Survey(shape, cave.Dug, state.Buildings, "Chest").Steps do
+					if steps > 0 and steps <= 3 and pop > 40 then
+						table.insert(cells, cell)
+					end
+				end
+				table.sort(cells)
+				if #cells > 0 then
+					return dig({ table.unpack(cells, 1, 8) })
+				end
 			end
 			if asked and (count[asked] or 0) < RequestConfig[state.Request.Kind].Amount and couldUse(asked) then
 				want = asked
@@ -195,9 +294,9 @@ return function(h)
 				want = "RainBarrel"
 			elseif lacks("Farm", 1 + pop // (if options.only then 16 else 24)) then
 				want = "Farm"
-			elseif lacks("MushroomCellar", 1 + pop // 40) then
+			elseif lacks("MushroomCellar", 1 + pop // (if options.only == "Inside" then 12 else 40)) then
 				want = "MushroomCellar"
-			elseif lacks("DripWell", 1 + pop // 40) then
+			elseif lacks("DripWell", 1 + pop // (if options.only == "Inside" then 12 else 40)) then
 				want = "DripWell"
 			elseif homes - pop < 4 then
 				want = "Hut"
@@ -209,7 +308,7 @@ return function(h)
 				for _, kind in
 					{ "Storehouse", "Windmill", "Springs", "Square", "Dock", "HeartForge", "EchoHall", "Lantern" }
 				do
-					if #free > 2 and lacks(kind, 1) then
+					if (#free > 2 or BuildingConfig[kind].Place == "Inside") and lacks(kind, 1) then
 						want = kind
 					end
 				end
@@ -219,7 +318,9 @@ return function(h)
 				local cost = BuildingConfig[want].Cost
 				local home = homeFor(want)
 				if home and (r.Wood < cost.Wood or r.Ore < (cost.Ore or 0)) then
-					need = table.clone(cost)
+					for resource, amount in cost do
+						need[resource] = if r[resource] < amount then amount else nil
+					end
 				elseif home then
 					TownSim.Remove(state, home.Id)
 					return nil, 3
@@ -227,6 +328,9 @@ return function(h)
 				want = nil
 			end
 			if want then
+				if spot[4] and #spot[4] > 0 then
+					return dig(spot[4])
+				end
 				if TownSim.Build(state, want, spot[1], spot[2]) then
 					return nil, 7 -- sit, choose, place
 				end
@@ -238,7 +342,7 @@ return function(h)
 			end
 
 			bot.Fetching = false
-			if r.Water < c.Water * 0.25 and count.RainBarrel then
+			if r.Water < c.Water * 0.25 and (count.RainBarrel or options.only == "Inside") then -- cups and hats do
 				bot.Fetching = true
 				return "RainValley", 14
 			elseif r.Food < c.Food * 0.25 and count.Farm then
@@ -255,7 +359,6 @@ return function(h)
 			elseif need.Wood then
 				return "Grove", 8
 			end
-			local request = state.Request and RequestConfig[state.Request.Kind]
 			if request and request.Goal == "Feel:Speed" then
 				return "Run", 6
 			end
@@ -400,10 +503,15 @@ return function(h)
 					end
 				elseif event.Kind == "Built" then
 					for _, building in state.Buildings do
+						if building.Id == event.BuildingId and building.District == "Chest" then
+							log.FirstRoom = log.FirstRoom or state.Clock / 60
+						end
 						if building.Id == event.BuildingId and BuildingConfig[building.Kind].Culture then
 							table.insert(log.News, { state.Clock, `wonder: {BuildingConfig[building.Kind].Name}` })
 						end
 					end
+				elseif event.Kind == "Secret" then
+					log.Secrets += 1
 				elseif event.Kind == "RequestDone" then
 					table.insert(log.Requests, state.Clock)
 				elseif event.Kind == "Broken" then
@@ -448,10 +556,25 @@ return function(h)
 			end
 		end
 		if options.show then
+			local shape = Cave.Shape("Chest")
+			for row = shape.Rows, 1, -1 do
+				local line = ""
+				for column = 1, shape.Columns do
+					local cell = Cave.Cell(shape, column, row)
+					local building = Cave.BuildingAt(shape, state.Buildings, "Chest", cell)
+					line ..= if building
+						then string.sub(building.Kind, 1, 1)
+						elseif Cave.IsOpen(shape, state.Caves.Chest.Dug, column, row) then "."
+						else "#"
+				end
+				print("    " .. line)
+			end
 			for _, news in log.News do
 				print(string.format("  %5.1f min  %s", news[1] / 60, news[2]))
 			end
-			print(`  broken {log.Broken} times, first request at {log.Requests[1]} s`)
+			print(
+				`  dug {log.Dug} cells, {log.Secrets} secrets; broken {log.Broken} times, first request at {log.Requests[1]} s`
+			)
 			for _, legend in state.Legends do
 				print("  - " .. legend)
 			end

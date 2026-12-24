@@ -15,6 +15,9 @@ export type Shape = { Columns: number, Rows: number, Cell: Vector2 }
 
 local Cave = {}
 
+local WASTE = 7 -- cells more to dig that FindRoom accepts to save room for a house
+local SHUT_OFF = 6 -- cells of rock that a house may cut off from all digging, if FindRoom has a choice
+local WIDE_LOOK = 16 -- how many places it tries for that
 local OPEN, ROCK = string.byte("1"), string.byte("0")
 
 function Cave.Shape(district: DistrictId): Shape?
@@ -38,6 +41,19 @@ end
 function Cave.IsHeart(shape: Shape, column: number, row: number): boolean
 	local middle = (shape.Columns + 1) / 2
 	return math.abs(column - middle) <= 0.5 and row >= shape.Rows - 3 and row <= shape.Rows - 1
+end
+
+-- Reads a cave drawn as text, the top row first: "." is dug, anything else is rock. For caves made by hand.
+function Cave.Read(shape: Shape, picture: { string }): string
+	assert(#picture == shape.Rows, "a cave picture needs a line per row")
+	local cells: { string } = {}
+	for row = shape.Rows, 1, -1 do
+		assert(#picture[row] == shape.Columns, "a cave picture needs a character per column")
+		for column = 1, shape.Columns do
+			table.insert(cells, if string.sub(picture[row], column, column) == "." then "1" else "0")
+		end
+	end
+	return table.concat(cells)
 end
 
 -- What a new golem starts with: a small round cave with the heart in it.
@@ -175,6 +191,200 @@ function Cave.Fits(
 		end
 	end
 	return true, nil
+end
+
+-- How many cells must be dug to get to each cell, and that cell itself: 0 where it is open, nil where no digging leads.
+-- Also the cells that buildings and the heart take, and the rock that must stay because it holds a building.
+export type Survey = {
+	Steps: { [number]: number },
+	Taken: { [number]: boolean },
+	Fixed: { [number]: boolean },
+}
+function Cave.Survey(shape: Shape, dug: string, buildings: { Building }, district: DistrictId): Survey
+	local steps: { [number]: number } = {}
+	local taken: { [number]: boolean } = {}
+	local fixed: { [number]: boolean } = {}
+	for _, building in buildings do
+		if building.District == district then
+			local left, right, bottom, top = Cave.Footprint(shape, building.Kind, building.Plot)
+			local ground = if BuildingConfig[building.Kind].Hangs then top + 1 else bottom - 1
+			for column = left, right do
+				for row = bottom, top do
+					taken[Cave.Cell(shape, column, row)] = true
+				end
+				if Cave.Within(shape, column, ground) then
+					fixed[Cave.Cell(shape, column, ground)] = true
+				end
+			end
+		end
+	end
+	local queue: { number } = {}
+	for cell = 1, shape.Columns * shape.Rows do
+		if string.byte(dug, cell) == OPEN then
+			steps[cell] = 0
+			table.insert(queue, cell)
+			if Cave.IsHeart(shape, Cave.At(shape, cell)) then
+				taken[cell] = true
+			end
+		end
+	end
+	local index = 1
+	while index <= #queue do
+		local cell = queue[index]
+		index += 1
+		for _, beside in Cave.Beside(shape, cell) do
+			if steps[beside] == nil and not fixed[beside] then
+				steps[beside] = steps[cell] + 1
+				table.insert(queue, beside)
+			end
+		end
+	end
+	return { Steps = steps, Taken = taken, Fixed = fixed }
+end
+
+-- The cells left, right, below and above.
+function Cave.Beside(shape: Shape, cell: number): { number }
+	local column, row = Cave.At(shape, cell)
+	local list: { number } = {}
+	if column > 1 then
+		table.insert(list, cell - 1)
+	end
+	if column < shape.Columns then
+		table.insert(list, cell + 1)
+	end
+	if row > 1 then
+		table.insert(list, cell - shape.Columns)
+	end
+	if row < shape.Rows then
+		table.insert(list, cell + shape.Columns)
+	end
+	return list
+end
+
+type Place = { Plot: number, Cost: number, Near: number }
+
+-- Where a building can stand after little digging, and the cells to dig for it, with a way there. nil when there is
+-- no such place without filling rock in or taking something down.
+function Cave.FindRoom(
+	shape: Shape,
+	dug: string,
+	buildings: { Building },
+	district: DistrictId,
+	kind: string
+): (number?, { number })
+	local survey = Cave.Survey(shape, dug, buildings, district)
+	local steps, taken, fixed = survey.Steps, survey.Taken, survey.Fixed
+	local hangs = BuildingConfig[kind].Hangs == true
+	local places: { Place } = {}
+	for plot = 1, shape.Columns * shape.Rows do
+		local left, right, bottom, top = Cave.Footprint(shape, kind, plot)
+		if left < 1 or right > shape.Columns or bottom < 1 or top > shape.Rows then
+			continue
+		end
+		local fits, rock, near = true, 0, math.huge
+		local ground = if hangs then top + 1 else bottom - 1
+		for column = left, right do
+			fits = fits and not Cave.IsOpen(shape, dug, column, ground)
+			for row = bottom, top do
+				local cell = Cave.Cell(shape, column, row)
+				fits = fits and not taken[cell] and not fixed[cell]
+				rock += if steps[cell] == 0 then 0 else 1
+				near = math.min(near, steps[cell] or math.huge)
+			end
+		end
+		if fits and near < math.huge then
+			-- A house should leave no strip along the wall that is too narrow for another
+			local waste = 0
+			for _, gap in { left - 1, shape.Columns - right } do
+				waste += if right > left and gap >= 1 and gap <= right - left then WASTE else 0
+			end
+			table.insert(places, { Plot = plot, Cost = rock + math.max(0, near - 1) + waste, Near = near })
+		end
+	end
+	table.sort(places, function(a: Place, b: Place)
+		return if a.Cost == b.Cost then a.Plot > b.Plot else a.Cost < b.Cost -- high up is near the heart
+	end)
+
+	local reached = 0
+	for _ in steps do
+		reached += 1
+	end
+	local spare: number?, spareCells = nil, {} :: { number }
+	for index, place in places do
+		if spare and index > WIDE_LOOK then
+			break
+		end
+		local left, right, bottom, top = Cave.Footprint(shape, kind, place.Plot)
+		local ground = if hangs then top + 1 else bottom - 1
+		local cells: { number } = {}
+		if place.Near > 1 then
+			-- A way there that does not dig away its own ground
+			local from: { [number]: number } = {}
+			local queue: { number } = {}
+			for cell, count in steps do
+				if count == 0 then
+					from[cell] = 0
+					table.insert(queue, cell)
+				end
+			end
+			table.sort(queue)
+			local head = 1
+			local arrived: number? = nil
+			while head <= #queue and arrived == nil do
+				local cell = queue[head]
+				head += 1
+				for _, beside in Cave.Beside(shape, cell) do
+					local column, row = Cave.At(shape, beside)
+					local wide = column >= left and column <= right
+					if from[beside] or fixed[beside] or (wide and row == ground) then
+						continue
+					end
+					from[beside] = cell
+					if wide and row >= bottom and row <= top then
+						arrived = cell
+						break
+					end
+					table.insert(queue, beside)
+				end
+			end
+			if arrived == nil then
+				continue
+			end
+			local cell = arrived
+			while from[cell] ~= 0 do
+				table.insert(cells, 1, cell)
+				cell = from[cell]
+			end
+		end
+		for row = top, bottom, -1 do
+			for column = left, right do
+				local cell = Cave.Cell(shape, column, row)
+				if steps[cell] ~= 0 then
+					table.insert(cells, cell)
+				end
+			end
+		end
+		-- Rather not where its ground would shut off the rock beyond
+		local after = dug
+		for _, cell in cells do
+			after = Cave.Set(after, cell, true)
+		end
+		local with = table.clone(buildings)
+		table.insert(
+			with,
+			{ Id = 0, Kind = kind, District = district, Plot = place.Plot, Health = 1, Progress = 0 } :: Building
+		)
+		local still = 0
+		for _ in Cave.Survey(shape, after, with, district).Steps do
+			still += 1
+		end
+		if reached - still <= (right - left + 1) + SHUT_OFF then
+			return place.Plot, cells
+		elseif spare == nil then
+			spare, spareCells = place.Plot, cells
+		end
+	end
+	return spare, spareCells
 end
 
 -- What is buried in a cell of this town's rock. It pays once, however often the cell is dug.

@@ -90,9 +90,22 @@ local function enter(solid, x: number, top: number, z: number): number?
 	return if near <= far then top - near else nil
 end
 
+-- Which parts can lie under a place: by squares, so that not every part is asked about every step
+local SQUARE = 24
+local squares = {}
+for _, solid in solids do
+	for column = (solid.At.X - solid.Reach) // SQUARE, (solid.At.X + solid.Reach) // SQUARE do
+		for row = (solid.At.Z - solid.Reach) // SQUARE, (solid.At.Z + solid.Reach) // SQUARE do
+			local key = column * 10000 + row
+			squares[key] = squares[key] or {}
+			table.insert(squares[key], solid)
+		end
+	end
+end
+
 local function groundAt(x: number, z: number): number
 	local best = -math.huge
-	for _, solid in solids do
+	for _, solid in squares[x // SQUARE * 10000 + z // SQUARE] or {} do
 		if (solid.At.X - x) ^ 2 + (solid.At.Z - z) ^ 2 <= solid.Reach ^ 2 then
 			local y = enter(solid, x, 400, z)
 			if y and y > best then
@@ -400,6 +413,7 @@ check(
 check("isle parts", countParts(root.BattleIsle) <= 350, `{countParts(root.BattleIsle)}`)
 
 -- Old Moss's town keeps to the building rules.
+local Cave = Loader.Require("src/shared/Cave.luau")
 local Districts = Loader.Require("src/shared/Config/DistrictConfig.luau")
 local Moss = Loader.Require("src/server/World/Moss.luau")
 local MossTown = Loader.Require("src/server/World/MossTown.luau")
@@ -408,6 +422,15 @@ local town = MossTown.Create(-1, "Old Moss", Moss.Tier, 58)
 local used, clash = {}, 0
 for _, building in town.Buildings do
 	local key = `{building.District}{building.Plot}`
+	local shape = Cave.Shape(building.District)
+	if shape then
+		local others = table.clone(town.Buildings)
+		table.remove(others, table.find(others, building))
+		local dug = town.Caves[building.District].Dug
+		if not Cave.Fits(shape, dug, others, building.District, building.Kind, building.Plot) then
+			clash += 1
+		end
+	end
 	if used[key] or Districts[building.District].Plots[building.Plot] == nil then
 		clash += 1
 	end

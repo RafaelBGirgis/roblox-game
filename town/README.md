@@ -15,8 +15,9 @@ Keys: B build, M town book, Q and E change district, 1 to 9 pick a card, R repai
 
 ## Checks
 
-- `./check.sh`: lint, format, types and the unit tests, including a simulated 30-minute player.
-- `lune run tests/walkable.luau`: the mountain and the shore can be climbed at every body size.
+- `./check.sh`: lint, format, types and all tests at once, including a simulated 45-minute player (about a minute).
+- `lune run tests/walkable.luau`: the mountain and the shore can be climbed at every body size. Part of `check.sh`.
+- `lune run tests/battle_run.luau`: whole rounds on Battle Isle with the real services. Part of `check.sh`.
 - `lune run tests/preview/smoke.luau`: the town renderer against a stand-in for Roblox.
 - `lune run tests/preview/golem_smoke.luau`: golems in many poses: parts, both sides alike, chest and districts free.
 - Pictures of golems: see the first lines of `tests/preview/golem.luau` and `golem.mjs`.

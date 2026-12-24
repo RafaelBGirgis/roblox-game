@@ -1,12 +1,15 @@
 -- Plays whole rounds with the real BattleService, RivalService and stone giants, on a flat round isle with a simple
 -- stand-in for physics and for the other services. Finds errors that only show while things run, and shows how
 -- players of different skill do against the stone giants.
---     cd town && ~/tools/lune/lune run tests/battle_run.luau
+--     cd town && ~/tools/lune/lune run tests/battle_run.luau          (a minute and a half; run.py plays the parts at once)
+--     cd town && ~/tools/lune/lune run tests/battle_run.luau 12       (one part: 5, 12, 24 buildings, or eight players)
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
 
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 local STEP = 1 / 30
+local PART = process.args[1]
 local now = 1000
 
 -- Engine --------------------------------------------------------------------------------------------------------
@@ -388,6 +391,9 @@ handlers.BattleEnter(small, true)
 assert(not BattleService:IsFighting(50), "a town of two buildings got in")
 
 for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, { 24, 0.8 } } do
+	if PART and PART ~= tostring(case[1]) then
+		continue
+	end
 	table.clear(tally)
 	local me = addPlayer(case[1] * 10 + case[2] * 10, case[1], case[2])
 	local whole = towns[me.UserId].Buildings[1].Health
@@ -444,6 +450,11 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, 
 	assert(#lastState.Fighters == 0 and lastState.Phase == "Waiting", "rivals stayed behind")
 end
 assert((bodies[watcher].Model.PrimaryPart.Position - HOME.Position).Magnitude < 1, "a peaceful giant was moved")
+
+if PART and PART ~= "eight" then
+	print("battle run: all checks passed")
+	process.exit(0)
+end
 
 -- Eight players: rivals make room; dying, leaving the game and shutting down give everything back
 local eight = {}

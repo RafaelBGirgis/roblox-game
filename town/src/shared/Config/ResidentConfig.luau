@@ -9,7 +9,18 @@ export type Resident = {
 	Hint: string, -- shown in the town book before they arrive
 	Hello: string, -- what they say on arriving
 	When: {
-		Kind: "Population" | "Culture" | "Building" | "Discovery" | "Festivals" | "Quakes" | "Friends" | "Night",
+		-- "Dug": cells of rock ever dug out; "Decor": small things standing in the caves; "Age": seconds lived in this town
+		Kind: "Population"
+			| "Culture"
+			| "Building"
+			| "Discovery"
+			| "Festivals"
+			| "Quakes"
+			| "Friends"
+			| "Night"
+			| "Dug"
+			| "Decor"
+			| "Age",
 		Id: string?,
 		Amount: number,
 	},
@@ -204,6 +215,54 @@ local ResidentConfig: { [string]: Resident } = {
 		Hat = "Flower",
 		Color = { 250, 200, 90 },
 		Order = 15,
+	},
+	Dibs = {
+		Name = "Dibs",
+		Role = "Tunneller",
+		Hint = "Follows the sound of a lot of digging.",
+		Hello = "Nice hole! I mean it. Lovely walls. Is it taken?",
+		When = { Kind = "Dug", Amount = 60 },
+		Gift = { Kind = "Make", Resource = "Ore", Amount = 0.1 },
+		GiftText = "Forges and mines make a tenth more.",
+		Hat = "Cap",
+		Color = { 222, 178, 84 },
+		Order = 16,
+	},
+	Twyla = {
+		Name = "Twyla",
+		Role = "Decorator",
+		Hint = "Likes caves with a dozen pretty things in them.",
+		Hello = "Who chose this fern? You? We'll get along.",
+		When = { Kind = "Decor", Amount = 12 },
+		Gift = { Kind = "Mood", Amount = 0.03 },
+		GiftText = "Everyone is a little happier.",
+		Hat = "Flower",
+		Color = { 204, 110, 170 },
+		Order = 17,
+	},
+	Flint = {
+		Name = "Old Flint",
+		Role = "Cave Reader",
+		Hint = "Looks for a golem who is hollow almost all the way.",
+		Hello = "The walls say you were once a very small hill.",
+		When = { Kind = "Dug", Amount = 95 },
+		Gift = { Kind = "Repair", Amount = 0.5 },
+		GiftText = "Things mend faster while you rest.",
+		Hat = "Hood",
+		Color = { 120, 116, 128 },
+		Order = 18,
+	},
+	Nan = {
+		Name = "Nan Tuck",
+		Role = "Storyteller",
+		Hint = "Visits towns that are old enough for stories.",
+		Hello = "I came for one night. That was six nights ago.",
+		When = { Kind = "Age", Amount = 2520 },
+		Gift = { Kind = "Mood", Amount = 0.03 },
+		GiftText = "Everyone is a little happier.",
+		Hat = "Wide",
+		Color = { 150, 122, 190 },
+		Order = 19,
 	},
 }
 

@@ -440,6 +440,100 @@ return function(h)
 		expect(town(server, ann).Resources.Wood).toBe(wood + 5)
 	end)
 
+	-- Caves ----------------------------------------------------------------------------------------------
+
+	local ROOM = { 97, 98, 99, 109, 110, 111, 121, 122, 123 } -- left of the first cave
+
+	test("digging is sent, saved and dug again", function()
+		local server = Sim.server()
+		local ann = settle(server)
+		local dug = town(server, ann).Caves.Chest.Dug
+		server:send("Dig", ann, "Chest", ROOM, false)
+		local after = town(server, ann).Caves.Chest.Dug
+		check(after ~= dug)
+		expect(server.Direct.TownState).toBe(1)
+		Sim.advance(1)
+		server:send("Build", ann, "Hut", "Chest", 98)
+		expect(#town(server, ann).Buildings).toBe(2)
+		server:send("Dig", ann, "Chest", { 97 }, true)
+		check(string.find(server.Notes[#server.Notes], "Hut", 1, true))
+		server:leave(ann)
+		Sim.advance(2)
+		expect(record().Data.Town.State.Caves.Chest.Dug).toBe(after)
+		local again = Sim.server()
+		local back = again:join(1)
+		Sim.advance(1)
+		expect(town(again, back).Caves.Chest.Dug).toBe(after)
+		expect(#town(again, back).Buildings).toBe(2)
+	end)
+
+	test("a Dig remote full of nonsense changes nothing and says nothing", function()
+		local server = Sim.server()
+		local ann = settle(server)
+		local before = Sim.copy(town(server, ann).Caves)
+		local many = {}
+		for index = 1, 25 do
+			many[index] = 98 + index
+		end
+		local bad = {
+			{ "Back", { 1 }, false },
+			{ "Elbow", { 1 }, false },
+			{ 5, { 1 }, false },
+			{ "Chest", 99, false },
+			{ "Chest", nil, false },
+			{ "Chest", {}, false },
+			{ "Chest", many, false },
+			{ "Chest", { 99 }, nil },
+			{ "Chest", { 99 }, 1 },
+			{ "Chest", { 99, 0 }, false },
+			{ "Chest", { 99, 145 }, false },
+			{ "Chest", { 99, 1.5 }, false },
+			{ "Chest", { 99, 0 / 0 }, false },
+			{ "Chest", { 99, "98" }, false },
+			{ "Chest", { 99, { 98 } }, false },
+			{ "Chest", { 99, x = 98 }, false },
+		}
+		for index, args in bad do
+			server:send("Dig", ann, args[1], args[2], args[3])
+			expect(town(server, ann).Caves, `case {index}`).toEqual(before)
+		end
+		expect(#server.Notes + #server.Warnings).toBe(0)
+		expect(server.Direct.TownState).toBeNil()
+	end)
+
+	test("painting: few states to the one who paints, few complaints, everything in the end", function()
+		local server = Sim.server()
+		local ann = settle(server)
+		-- Two seconds of painting as fast as the remote allows, half of it into solid rock
+		for index = 1, 14 do
+			server:send("Dig", ann, "Chest", { if index % 2 == 0 then ROOM[#ROOM - index // 2 + 1] else 1 }, false)
+			Sim.advance(1 / 7)
+		end
+		check(#server.Notes == 1, `{#server.Notes} complaints`)
+		check(server.Direct.TownState <= 14, `{server.Direct.TownState} states`)
+		Sim.advance(5)
+		server.Direct.TownState = 0
+		for _, cell in ROOM do
+			server:send("Dig", ann, "Chest", { cell }, true)
+		end
+		check(server.Direct.TownState < 9, `{server.Direct.TownState} states at once`)
+	end)
+
+	test("nobody digs in a fight", function()
+		local server = Sim.server()
+		local ann = settle(server)
+		local real = town(server, ann)
+		local before = Sim.copy(real.Caves)
+		local copy = server.Services.TownService:BeginBattle(ann)
+		server:send("Dig", ann, "Chest", ROOM, false)
+		expect(copy.Caves).toEqual(before)
+		expect(real.Caves).toEqual(before)
+		check(string.find(server.Notes[1], "fight", 1, true))
+		server.Services.TownService:EndBattle(ann)
+		server:send("Dig", ann, "Chest", ROOM, false)
+		check(real.Caves.Chest.Dug ~= before.Chest.Dug)
+	end)
+
 	-- Stones ---------------------------------------------------------------------------------------------
 
 	test("a picked stone is checked, worn, saved and worn again", function()
