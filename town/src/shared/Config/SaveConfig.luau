@@ -4,6 +4,7 @@ local SaveConfig = {
 	DataStoreName = "YouAreTheTown_v1", -- never change once live: a new name is an empty save
 	StudioStoreSuffix = "_Studio", -- play-tests in Studio never touch live saves
 	AutosaveSeconds = 60,
+	MostBytes = 1_000_000, -- of one town as JSON; a full kingdom takes about 30 thousand, Roblox stores 4 million
 	SessionLockSeconds = 180, -- a lock this old belongs to a crashed server; keep well above AutosaveSeconds
 	LoadTimeoutSeconds = 60, -- then the player gets a town that is not kept, while loading goes on behind it
 	LoadRetrySeconds = 3,

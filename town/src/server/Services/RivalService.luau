@@ -10,7 +10,8 @@ local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleSim = require(Shared.Sim.BattleSim)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
-local Remotes = require(Shared.Remotes)
+local KingdomMaker = require(Shared.Sim.KingdomMaker)
+local KingdomTypes = require(Shared.KingdomTypes)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -31,7 +32,7 @@ type Entry = any -- BattleService.Entry; requiring the service here would tie th
 
 type Rival = {
 	TownId: number,
-	State: Types.TownState,
+	State: KingdomTypes.KingdomState,
 	Body: RivalBody.RivalBody,
 	Entry: Entry,
 	Scale: number,
@@ -64,7 +65,6 @@ local services: { [string]: any } = {}
 local rivals: { Rival } = {}
 local random = Random.new()
 local checkAt = 0
-local sendAt = 0
 local breakSince: number? = nil
 local renewed = false
 
@@ -420,7 +420,7 @@ end
 
 local function add(size: number)
 	local townId = TUNE.FirstTownId - freeSlot()
-	local state = BattleSim.MakeTown(townId, pickName(), size, function()
+	local state = KingdomMaker.Rival(townId, pickName(), size, function()
 		return random:NextNumber()
 	end)
 	local scale = TownConfig.Tiers[state.Tier].Scale
@@ -467,7 +467,7 @@ local function add(size: number)
 		end,
 	}, byLevel(TUNE.Power, level))
 	table.insert(rivals, rival)
-	Remotes.FireAllClients("TownState", state)
+	services.StateService:Show(state)
 	-- Tagged last: from here on clients put the town on this body
 	CollectionService:AddTag(body.Model, "TownHost")
 end
@@ -479,7 +479,7 @@ local function drop(rival: Rival)
 	end
 	services.BattleService:Leave(rival.TownId)
 	rival.Body.Model:Destroy()
-	Remotes.FireAllClients("TownRemoved", rival.TownId)
+	services.StateService:Hide(rival.TownId)
 end
 
 -- Buildings of the average player here, a little less; and how many players there are.
@@ -542,12 +542,6 @@ function RivalService:Step(entries: { Entry }, phase: string, now: number, dt: n
 		stepMind(rival, entries, phase, now, dt)
 		moveBody(rival, dt)
 		showMood(rival, dt)
-	end
-	if now >= sendAt then
-		sendAt = now + TownConfig.SendSeconds
-		for _, rival in rivals do
-			Remotes.FireAllClients("TownState", rival.State)
-		end
 	end
 end
 

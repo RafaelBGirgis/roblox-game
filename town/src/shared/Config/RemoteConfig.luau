@@ -12,9 +12,11 @@ export type RemoteDefinition = {
 
 local definitions: { [string]: RemoteDefinition } = {
 	-- Server → client
-	-- One town's full state. Sent to everyone about once a second, and at once after a build. (state: Types.TownState)
+	-- One kingdom, whole: when it appears, after Ready, and every 20 seconds. (state: KingdomTypes.KingdomState)
 	TownState = { Kind = "Event", Direction = "ToClient" },
-	-- (townId: number, events: { Types.TownEvent })
+	-- What changed since. (townId: number, patch: KingdomPatch.Patch); use KingdomPatch.Apply(state, patch)
+	TownChange = { Kind = "Event", Direction = "ToClient" },
+	-- (townId: number, events: { KingdomTypes.KingdomEvent })
 	TownEvents = { Kind = "Event", Direction = "ToClient" },
 	-- (townId: number)
 	TownRemoved = { Kind = "Event", Direction = "ToClient" },
@@ -30,21 +32,30 @@ local definitions: { [string]: RemoteDefinition } = {
 
 	-- Client → server
 	-- Choose what stone the golem is made of. (kind: string, a key of GolemConfig.Kinds)
-	GolemPick = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 5 },
+	PickGolem = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 5 },
 	-- Go to Battle Isle, or back to the peaceful island. (enter: boolean)
 	BattleEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },
 	-- (move: BattleMove, aim: Vector3 unit direction, holding: boolean for Brace)
 	BattleMove = { Kind = "Event", Direction = "ToServer", MaxCalls = 20, WindowSeconds = 2 },
 	-- The client is ready for the state of every town.
 	Ready = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
-	-- (kind: string, district: string, plot: number)
-	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
-	-- Dig out cells of a cave, or fill them with rock again. (district: string, cells: { number } at most 24, fill: boolean)
-	Dig = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
+	-- Dig, fill or lay out cells with one stroke. (grid: GridId, cells: { number } at most SendConfig.PaintMostCells,
+	-- tool: KingdomTypes.Tool)
+	Paint = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
+	-- (kind: string, a key of CityConfig, grid: GridId, plot: number, turn: number 0..3)
+	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- A house or the Keep gets its next level. (buildingId: number)
+	Rise = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)
 	Repair = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)
-	Remove = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 2 },
+	Remove = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- (place: string, a key of ExpeditionConfig.Places, people: number, seconds: number)
+	SendExpedition = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- Take in what an expedition brought. (expeditionId: number)
+	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+	-- Make the golem stronger. (id: string, a key of PowerConfig)
+	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 }

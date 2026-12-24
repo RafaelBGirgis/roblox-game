@@ -21,6 +21,7 @@ local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
 local Golem = require(ReplicatedStorage.Shared.Golem)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
+local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -66,6 +67,8 @@ local bodies: { [Player]: Body } = {}
 local tiers: { [Player]: number } = {}
 local loading: { [Player]: boolean } = {}
 local fighting: { [Player]: boolean } = {}
+local skins: { [Player]: number } = {} -- level of Thick Skin
+local heldScales: { [Player]: number } = {} -- a size that counts instead of the town's, see HoldScale
 local golems: { [Player]: string } = {} -- the stone each player is made of
 
 local groundParams = RaycastParams.new()
@@ -74,6 +77,10 @@ groundParams.IgnoreWater = true
 groundParams.RespectCanCollide = true
 
 local function tierScale(player: Player): number
+	local held = heldScales[player]
+	if held then
+		return held
+	end
 	local tier = math.clamp(tiers[player] or 1, 1, #TownConfig.Tiers)
 	return TownConfig.Tiers[tier].Scale
 end
@@ -108,6 +115,18 @@ local function applyScale(body: Body, scale: number)
 	body.Humanoid.JumpHeight = WorldConfig.JumpHeight * sizeFactor(scale)
 	applySpeed(body)
 	body.Character:SetAttribute("BodyScale", scale)
+end
+
+-- Health of a body with the player's skin; a change keeps the share that is left.
+local function applyHealth(body: Body)
+	local most = BodyConfig.BaseHealth * (1 + PowerConfig.Skin.PerLevel * (skins[body.Player] or 0))
+	local humanoid = body.Humanoid
+	if humanoid.MaxHealth ~= most and humanoid.Health > 0 then
+		local share = humanoid.Health / humanoid.MaxHealth
+		humanoid.MaxHealth = most
+		humanoid.Health = most * share
+	end
+	body.Character:SetAttribute("BaseHealth", most)
 end
 
 local function groundUnder(position: Vector3, reach: number): number?
@@ -353,6 +372,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	bodies[player] = body
 	joinGiants(character)
 	applyScale(body, tierScale(player))
+	applyHealth(body)
 	moveDoors(body)
 	dress(body)
 	place(body, homeSpot(player))
@@ -619,6 +639,32 @@ function BodyService:SetTier(player: Player, tier: number)
 	end
 end
 
+-- Until it is let go (nil), the body has this size whatever the town's: everybody is equal in the Deep. Grows or shrinks
+-- over BodyConfig.GrowSeconds.
+function BodyService:HoldScale(player: Player, scale: number?)
+	if player.Parent ~= Players or (scale and not (scale >= 0.5 and scale <= 20)) then
+		return
+	end
+	heldScales[player] = scale
+	local body = bodies[player]
+	if body then
+		task.spawn(grow, body)
+	end
+end
+
+-- The player's levels by key of PowerConfig. The body takes its base health from them (Humanoid.MaxHealth, and the
+-- attribute "BaseHealth"); on Battle Isle courage counts instead, see BattleSim.
+function BodyService:SetPower(player: Player, power: { [string]: number })
+	if player.Parent ~= Players then
+		return
+	end
+	skins[player] = power.Skin or 0
+	local body = bodies[player]
+	if body then
+		applyHealth(body)
+	end
+end
+
 -- Senses ---------------------------------------------------------------------------------------------------
 
 local function submersion(body: Body): number
@@ -789,6 +835,8 @@ function BodyService:Start()
 		tiers[player] = nil
 		fighting[player] = nil
 		golems[player] = nil
+		skins[player] = nil
+		heldScales[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(spawnBody, player)
