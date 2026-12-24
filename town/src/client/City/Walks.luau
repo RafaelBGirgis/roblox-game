@@ -1265,7 +1265,7 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 				+ (if dx ~= 0 then 2 else 0)
 			if clear and far < bestFar then
 				bestFar = far
-				local reach = (steps + 0.72) * CELL
+				local reach = (steps + PEOPLE.RopeOut) * CELL
 				local place =
 					spot("Rope", cell, graph.X[cell] + dx * reach, graph.Y[cell], graph.Z[cell] + dz * reach, 0)
 				place.Yaw = yawOf(-dx, -dz) -- they climb with their face to the rock
