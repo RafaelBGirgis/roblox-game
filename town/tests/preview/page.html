@@ -48,7 +48,7 @@ window.show = (name, { night = false, eye, look, fov = 40, width = 1200, height 
 	sun.shadow.normalBias = 0.02;
 	scene.add(sun);
 	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x8fca6c }));
-	ground.position.y = name.startsWith("kinds") ? -0.06 : -15.3;
+	ground.position.y = /^(kinds|wonders)/.test(name) ? -0.06 : -15.3;
 	ground.receiveShadow = true;
 	scene.add(ground);
 	let lights = 0;
@@ -72,6 +72,17 @@ window.show = (name, { night = false, eye, look, fov = 40, width = 1200, height 
 			scene.add(lamp);
 			lights++;
 		}
+	}
+	for (const label of Object.values(scenes[name].labels ?? {})) {
+		const canvas = Object.assign(document.createElement("canvas"), { width: 512, height: 96 });
+		const pen = canvas.getContext("2d");
+		Object.assign(pen, { font: "bold 64px sans-serif", textAlign: "center", lineWidth: 14, strokeStyle: "#3a2c30", fillStyle: `rgb(${label.color.map((c) => c * 255)})` });
+		pen.strokeText(label.text, 256, 68);
+		pen.fillText(label.text, 256, 68);
+		const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(canvas), depthTest: true }));
+		sprite.position.set(...label.at);
+		sprite.scale.set(2.2, 0.41, 1);
+		scene.add(sprite);
 	}
 	renderer.setSize(width, height);
 	const camera = new THREE.PerspectiveCamera(fov, width / height, 0.1, 500);

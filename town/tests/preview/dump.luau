@@ -75,6 +75,7 @@ local BuildingConfig = load(shared.Config.BuildingConfig)
 local Kit = load(node(SRC .. "client/Town/Kit"))
 local Deck = load(node(SRC .. "client/Town/Deck"))
 local BuildingModels = load(node(SRC .. "client/Town/BuildingModels"))
+local WONDERS = { "SunTemple", "RainOrgan", "CoralPalace", "StarDome", "KiteTower", "DreamGarden" }
 
 local function numbers(cf)
 	return { cf:GetComponents() }
@@ -152,6 +153,14 @@ local TOWN = {
 	Head = { "Lantern", "Windmill", "Hut", "Cottage", "Farm" },
 }
 
+-- The same town once it has every wonder
+local GRAND = {
+	LeftShoulder = { "SunTemple", "RainBarrel", "Farm", "Cottage", "RainOrgan", "Storehouse" },
+	RightShoulder = { "CoralPalace", "Hut", "Square", "Dock", "Cottage", "KiteTower" },
+	Back = { "Hut", "DreamGarden", "Cottage", "Farm", "BridgeHouse", "Hut", "Storehouse", "Square" },
+	Head = { "Lantern", "Windmill", "Hut", "StarDome", "Farm" },
+}
+
 local function town(night, level, options)
 	options = options or {}
 	local list, counts = {}, {}
@@ -178,7 +187,7 @@ local function town(night, level, options)
 				"Flood"
 			)
 		end
-		for plot, kind in TOWN[districtId] do
+		for plot, kind in (options.Plan or TOWN)[districtId] do
 			id += 1
 			local handle = BuildingModels.Build(kind, {
 				Culture = options.Culture,
@@ -206,6 +215,9 @@ local function lineup(night, look)
 		kinds[config.Order] = kind
 	end
 	for i, kind in kinds do
+		if i > 12 then
+			break -- the wonders have a picture of their own
+		end
 		local place = CFrame.new(((i - 1) % 6 - 2.5) * 0.56, 0, if i > 6 then -0.35 else 0.35)
 		local l = table.clone(look)
 		l.Variant = i
@@ -216,14 +228,50 @@ local function lineup(night, look)
 	return { parts = list, counts = counts }
 end
 
+local function wonders(night, level, look)
+	local list, counts = {}, {}
+	for i, kind in WONDERS do
+		local l = table.clone(look or {})
+		l.Variant, l.Level = i, level
+		local place = CFrame.new((i - 3.5) * 0.62, 0, 0)
+		local handle = BuildingModels.Build(kind, l, SCALE, place, nil)
+		Kit.SetNight(handle, night)
+		dumpHandle(list, handle, counts, kind)
+	end
+	return { parts = list, counts = counts }
+end
+
 local scenes = {
-	day = town(false, 3),
-	night = town(true, 3),
-	stride = town(false, 3, { Stride = 0.9 }),
-	simple = town(false, 2, { Culture = "Sea" }),
+	medium = town(false, 3),
+	low = town(false, 2),
+	grand = town(false, 4, { Plan = GRAND }),
+	grandNight = town(true, 4, { Plan = GRAND }),
+	grandMedium = town(false, 3, { Plan = GRAND }),
+	grandLow = town(false, 2, { Plan = GRAND }),
+	fightLow = town(false, 2, {
+		Condition = function(id)
+			return if id % 3 == 0 then "Broken" elseif id % 3 == 1 then "Damaged" else nil
+		end,
+	}),
+	fightBlocks = town(false, 1, {
+		Condition = function(id)
+			return if id % 3 == 0 then "Broken" elseif id % 3 == 1 then "Damaged" else nil
+		end,
+	}),
+	wonders4 = wonders(false, 4),
+	wonders3 = wonders(false, 3),
+	wonders2 = wonders(false, 2),
+	wonders1 = wonders(false, 1),
+	wondersNight = wonders(true, 4),
+	wondersDamaged = wonders(false, 4, { Condition = "Damaged" }),
+	wondersBroken = wonders(false, 4, { Condition = "Broken" }),
+	wondersBuild = wonders(false, 4, { Progress = 0.6 }),
+	day = town(false, 4),
+	night = town(true, 4),
+	stride = town(false, 4, { Stride = 0.9 }),
 	blocks = town(true, 1),
-	young = town(false, 3, { Only = { LeftShoulder = true } }),
-	hurt = town(false, 3, {
+	young = town(false, 4, { Only = { LeftShoulder = true } }),
+	hurt = town(false, 4, {
 		Culture = "Rain",
 		Flood = true,
 		Condition = function(id)
@@ -238,13 +286,14 @@ local scenes = {
 	kindsBuild = lineup(false, { Progress = 0.6 }),
 	kindsDamaged = lineup(false, { Condition = "Damaged" }),
 	kindsBroken = lineup(false, { Condition = "Broken" }),
+	kindsMedium = lineup(false, { Level = 3 }),
 	kindsSimple = lineup(false, { Level = 2, Culture = "Sun" }),
 	kindsBlocks = lineup(false, { Level = 1, Culture = "Rest" }),
 }
 
 -- Every kind must have a body at every level, stage and condition
 for kind in BuildingConfig do
-	for level = 1, 3 do
+	for level = 1, 4 do
 		for _, look in { { Progress = 0 }, { Progress = 0.3 }, { Condition = "Damaged" }, { Condition = "Broken" }, {} } do
 			look.Level = level
 			for variant = 1, 4 do
@@ -256,7 +305,25 @@ for kind in BuildingConfig do
 end
 
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
-for _, name in { "day", "simple", "blocks", "kinds" } do
+for _, name in
+	{
+		"day",
+		"medium",
+		"low",
+		"blocks",
+		"grand",
+		"grandMedium",
+		"grandLow",
+		"kinds",
+		"kindsMedium",
+		"kindsSimple",
+		"kindsBlocks",
+		"wonders4",
+		"wonders3",
+		"wonders2",
+		"wonders1",
+	}
+do
 	local names = {}
 	for key, count in scenes[name].counts do
 		table.insert(names, `{key}={count}`)

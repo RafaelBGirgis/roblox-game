@@ -11,6 +11,7 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
 local Kit = require(script.Parent.Kit)
+local Wonders = require(script.Parent.Wonders)
 
 local at = Kit.At
 
@@ -21,11 +22,10 @@ export type Look = {
 	Variant: number?, -- the building's id: picks its roof colour and small differences
 	Progress: number?, -- 0..1, 1 = finished
 	Condition: Condition?,
-	Level: number?, -- Kit.Level: 3 = everything, 2 = simple, 1 = blocks
+	Level: number?, -- Kit.Level: 4 = everything .. 1 = blocks
 }
 
--- What a building is drawn with
-type Paint = { Roof: Color3, RoofDark: Color3, Wall: Color3, Trim: Color3, Accent: Color3, Variant: number }
+type Paint = Wonders.Paint
 
 local BuildingModels = {}
 
@@ -36,6 +36,7 @@ local GLASS = StyleConfig.WindowDay
 local LAND = StyleConfig.Land
 
 local WINDOW: Kit.Options = { Tag = "Window" }
+local MEDIUM_WINDOW: Kit.Options = { Tag = "Window", Level = 3 }
 local BIG_WINDOW: Kit.Options = { Tag = "Window", Level = 2 }
 
 local function dark(color: Color3, amount: number): Color3
@@ -46,8 +47,8 @@ local function light(color: Color3, amount: number): Color3
 	return color:Lerp(WHITE, amount)
 end
 
--- A pitched roof whose gable looks to the front: 2 gable infills, 2 thick slabs with eaves, 1 ridge beam.
--- `base` is the middle of the wall tops; everything leans with it.
+-- A pitched roof whose gable looks to the front: 2 gable infills, 2 thick slabs with eaves, 1 ridge beam. From
+-- further away it is 2 solid wedges. `base` is the middle of the wall tops; everything leans with it.
 local function gable(
 	b: Kit.Sketch,
 	base: CFrame,
@@ -55,8 +56,7 @@ local function gable(
 	depth: number,
 	rise: number,
 	eaves: number,
-	paint: Paint,
-	level: number?
+	paint: Paint
 )
 	local half = width / 2
 	for _, side in { -1, 1 } do
@@ -66,11 +66,12 @@ local function gable(
 			half,
 			base * at(side * half / 2, rise / 2, 0, 0, side * -90, 0),
 			paint.Wall,
-			{ Level = 2, Tag = "Roof" }
+			{ Level = 3, Tag = "Roof" }
 		)
 		local slope = math.sqrt(half * half + rise * rise)
 		local angle = math.deg(math.atan2(rise, half))
 		local long = slope + eaves
+		local color = if side == 1 then paint.Roof else dark(paint.Roof, 0.07)
 		-- The slab's lower face lies on the slope; it hangs over the wall by the eaves
 		local along = CFrame.new(0, rise, 0) * CFrame.Angles(0, 0, math.rad(-side * angle))
 		b:Block(
@@ -78,8 +79,19 @@ local function gable(
 			0.035,
 			depth + eaves * 1.4,
 			base * along * CFrame.new(side * long / 2, 0.0165, 0),
-			if side == 1 then paint.Roof else dark(paint.Roof, 0.07),
-			{ Level = level or 2, Tag = "Roof" }
+			color,
+			{ Level = 3, Tag = "Roof" }
+		)
+		-- The same slope as one solid piece, down to the eaves
+		local reach = half + eaves * 0.8
+		local tall = rise * reach / half + 0.03
+		b:Wedge(
+			depth + eaves,
+			tall,
+			reach,
+			base * at(side * reach / 2, rise + 0.03 - tall / 2, 0, 0, side * -90, 0),
+			color,
+			{ Level = 1, Until = 2, Tag = "Roof" }
 		)
 	end
 	b:Block(0.04, 0.03, depth + eaves * 1.7, base * at(0, rise + 0.03, 0), paint.RoofDark, { Tag = "Roof" })
@@ -87,46 +99,46 @@ end
 
 local function door(b: Kit.Sketch, place: CFrame, width: number, height: number, paint: Paint)
 	b:Block(width + 0.03, height + 0.018, 0.02, place * at(0, height / 2 + 0.009, 0.002), light(paint.Trim, 0.25))
-	b:Block(width, height, 0.02, place * at(0, height / 2, -0.008), dark(paint.Trim, 0.25))
+	b:Block(width, height, 0.02, place * at(0, height / 2, -0.008), dark(paint.Trim, 0.25), { Level = 3 })
 end
 
 local draw: { [string]: (b: Kit.Sketch, paint: Paint) -> () } = {}
 
--- 13 parts: a crooked little cottage with a chimney
+-- A crooked little cottage with a chimney
 function draw.Hut(b, paint)
 	b:Block(0.35, 0.05, 0.33, at(0, 0.005, 0.01), STONE)
 	b:Block(0.3, 0.16, 0.27, at(0, 0.1, 0.01), paint.Wall, { Level = 1, Tag = "Wall" })
-	gable(b, at(0, 0.18, 0.01, 0, 0, 3), 0.3, 0.27, 0.15, 0.055, paint, 1)
+	gable(b, at(0, 0.18, 0.01, 0, 0, 3), 0.3, 0.27, 0.15, 0.055, paint)
 	door(b, at(-0.045, 0.025, -0.127), 0.075, 0.12, paint)
 	b:Block(0.06, 0.06, 0.02, at(0.075, 0.12, -0.13), GLASS, BIG_WINDOW)
 	b:Block(0.02, 0.065, 0.07, at(0.151, 0.12, 0.03), GLASS, WINDOW)
 	b:Block(0.02, 0.065, 0.07, at(-0.151, 0.12, 0.03), GLASS, WINDOW)
-	b:Block(0.055, 0.17, 0.055, at(0.085, 0.31, 0.075, 0, 0, -4), STONE_DARK, { Tag = "Roof" })
+	b:Block(0.055, 0.17, 0.055, at(0.085, 0.31, 0.075, 0, 0, -4), STONE_DARK, { Tag = "Roof", Level = 3 })
 end
 
--- 14 parts: a fat barrel on legs under a leaf that catches the rain
+-- A fat barrel on legs under a leaf that catches the rain
 function draw.RainBarrel(b, paint)
 	local plank = light(paint.Trim, 0.22)
 	b:Drum(0.36, 0.03, at(0, 0.005, 0), STONE)
 	for _, side in { -1, 1 } do
-		b:Block(0.05, 0.08, 0.24, at(side * 0.08, 0.05, 0), paint.Trim)
+		b:Block(0.05, 0.08, 0.24, at(side * 0.08, 0.05, 0), paint.Trim, { Level = 3 })
 	end
 	b:Drum(0.25, 0.26, at(0, 0.21, 0), plank, { Level = 1, Tag = "Wall" })
-	b:Drum(0.275, 0.11, at(0, 0.21, 0), light(plank, 0.08), { Level = 2 })
-	b:Drum(0.284, 0.022, at(0, 0.265, 0), StyleConfig.Iron)
+	b:Drum(0.275, 0.11, at(0, 0.21, 0), light(plank, 0.08), { Level = 3 })
+	b:Drum(0.284, 0.022, at(0, 0.265, 0), StyleConfig.Iron, { Level = 3 })
 	b:Drum(0.284, 0.022, at(0, 0.155, 0), StyleConfig.Iron)
 	b:Drum(0.265, 0.03, at(0, 0.335, 0), paint.Roof, { Level = 2, Tag = "Roof" })
 	b:Drum(0.215, 0.01, at(0, 0.348, 0), LAND.Water, { Level = 1 })
 	-- Tap and bucket
 	b:Drum(0.03, 0.08, at(0, 0.13, -0.15, 90), StyleConfig.Iron)
-	b:Drum(0.075, 0.06, at(0, 0.05, -0.17), paint.Accent)
+	b:Drum(0.075, 0.06, at(0, 0.05, -0.17), paint.Accent, { Level = 3 })
 	b:Drum(0.055, 0.01, at(0, 0.078, -0.17), LAND.Water)
 	-- The leaf
-	b:Block(0.02, 0.5, 0.02, at(0.12, 0.255, 0.09, -2, 0, 4), LAND.MossDark)
-	b:Blob(0.26, 0.035, 0.17, at(0.02, 0.49, 0.03, 12, 24, 14), LAND.LeafLight, { Level = 2, Tag = "Roof" })
+	b:Block(0.02, 0.5, 0.02, at(0.12, 0.255, 0.09, -2, 0, 4), LAND.MossDark, { Level = 3 })
+	b:Blob(0.26, 0.035, 0.17, at(0.02, 0.49, 0.03, 12, 24, 14), LAND.LeafLight, { Level = 3, Tag = "Roof" })
 end
 
--- 18 parts: furrows of wheat and greens, pumpkins and a scarecrow
+-- Furrows of wheat and greens, pumpkins and a scarecrow
 function draw.Farm(b, paint)
 	b:Block(0.4, 0.04, 0.4, at(0, 0.005, 0), LAND.EarthDark, { Level = 1 })
 	local crops = { StyleConfig.Straw, LAND.LeafLight, light(StyleConfig.Straw, 0.12) }
@@ -147,14 +159,14 @@ function draw.Farm(b, paint)
 	b:Blob(0.065, 0.055, 0.065, at(0.16, 0.05, -0.035), light(pumpkin, 0.1))
 	-- The scarecrow watches from the corner
 	local crow = CFrame.new(0.145, 0, 0.11) * CFrame.Angles(0, math.rad(-20), math.rad(5))
-	b:Block(0.02, 0.24, 0.02, crow * at(0, 0.12, 0), paint.Trim)
+	b:Block(0.02, 0.24, 0.02, crow * at(0, 0.12, 0), paint.Trim, { Level = 3 })
 	b:Block(0.15, 0.022, 0.02, crow * at(0, 0.175, 0), paint.Trim)
-	b:Block(0.065, 0.085, 0.045, crow * at(0, 0.155, 0), paint.Roof)
-	b:Ball(0.065, crow * at(0, 0.235, 0), StyleConfig.Straw)
+	b:Block(0.065, 0.085, 0.045, crow * at(0, 0.155, 0), paint.Roof, { Level = 3 })
+	b:Ball(0.065, crow * at(0, 0.235, 0), StyleConfig.Straw, { Level = 3 })
 	b:Drum(0.09, 0.015, crow * at(0, 0.262, 0, 8), paint.RoofDark)
 end
 
--- 17 parts: a barn with a barrel roof, big doors and goods piled outside
+-- A barn with a barrel roof, big doors and goods piled outside
 function draw.Storehouse(b, paint)
 	b:Block(0.38, 0.05, 0.34, at(0, 0.005, 0.02), STONE)
 	b:Block(0.34, 0.17, 0.29, at(0, 0.11, 0.03), light(paint.Roof, 0.12), { Level = 1, Tag = "Wall" })
@@ -178,26 +190,27 @@ function draw.Storehouse(b, paint)
 		)
 	end
 	b:Block(0.265, 0.12, 0.29, at(0, 0.235, 0.03), light(paint.Roof, 0.12), { Level = 2, Tag = "Roof" })
-	b:Block(0.17, 0.15, 0.02, at(0, 0.1, -0.12), light(paint.Wall, 0.2), { Level = 2 })
-	b:Block(0.145, 0.13, 0.02, at(0, 0.093, -0.127), paint.Trim)
+	b:Block(0.17, 0.15, 0.02, at(0, 0.1, -0.12), light(paint.Wall, 0.2), { Level = 3 })
+	b:Block(0.145, 0.13, 0.02, at(0, 0.093, -0.127), paint.Trim, { Level = 3 })
 	b:Block(0.185, 0.02, 0.01, at(0, 0.093, -0.137, 0, 0, 42), light(paint.Wall, 0.2))
 	b:Block(0.185, 0.02, 0.01, at(0, 0.093, -0.137, 0, 0, -42), light(paint.Wall, 0.2))
 	b:Drum(0.075, 0.02, at(0, 0.238, -0.117, 90), GLASS, BIG_WINDOW)
 	-- Crates and a sack
-	b:Block(0.08, 0.08, 0.08, at(0.145, 0.05, -0.165, 0, 14, 0), LAND.WoodLight, { Level = 2 })
+	b:Block(0.08, 0.08, 0.08, at(0.145, 0.05, -0.165, 0, 14, 0), LAND.WoodLight, { Level = 3 })
 	b:Block(0.06, 0.06, 0.06, at(0.14, 0.12, -0.165, 0, 38, 0), LAND.Wood)
 	b:Drum(0.075, 0.09, at(-0.15, 0.05, -0.165), LAND.Wood)
 	b:Drum(0.08, 0.016, at(-0.15, 0.06, -0.165), StyleConfig.Iron)
 	b:Blob(0.075, 0.085, 0.065, at(-0.08, 0.05, -0.185), StyleConfig.Straw)
 end
 
--- 18 parts: a tapered tower with four turning sails
+-- A tapered tower with four turning sails
 function draw.Windmill(b, paint)
 	b:Drum(0.34, 0.05, at(0, 0.005, 0.02), STONE)
-	b:Drum(0.27, 0.17, at(0, 0.11, 0.02), paint.Wall, { Level = 1, Tag = "Wall" })
+	b:Drum(0.24, 0.44, at(0, 0.24, 0.02), paint.Wall, { Level = 1, Until = 2, Tag = "Wall" })
+	b:Drum(0.27, 0.17, at(0, 0.11, 0.02), paint.Wall, { Level = 3, Tag = "Wall" })
 	b:Drum(0.282, 0.02, at(0, 0.195, 0.02), paint.Trim)
-	b:Drum(0.232, 0.15, at(0, 0.27, 0.02), dark(paint.Wall, 0.03), { Level = 2, Tag = "Wall" })
-	b:Drum(0.195, 0.13, at(0, 0.4, 0.02), paint.Wall, { Level = 2, Tag = "Wall" })
+	b:Drum(0.232, 0.15, at(0, 0.27, 0.02), dark(paint.Wall, 0.03), { Level = 3, Tag = "Wall" })
+	b:Drum(0.195, 0.13, at(0, 0.4, 0.02), paint.Wall, { Level = 3, Tag = "Wall" })
 	b:Drum(0.25, 0.025, at(0, 0.465, 0.02), paint.RoofDark, { Tag = "Roof" })
 	b:Blob(0.235, 0.2, 0.26, at(0, 0.475, 0.02), paint.Roof, { Level = 1, Tag = "Roof" })
 	door(b, at(0, 0.025, -0.11), 0.08, 0.12, paint)
@@ -206,7 +219,7 @@ function draw.Windmill(b, paint)
 	-- Sails turn around the hub
 	local hub = at(0, 0.455, -0.125, 6)
 	b.Pivots.Sails = hub
-	b:Drum(0.055, 0.075, hub * at(0, 0, 0.02, 90), paint.Trim, { Joint = "Sails", Level = 2 })
+	b:Drum(0.055, 0.075, hub * at(0, 0, 0.02, 90), paint.Trim, { Joint = "Sails" })
 	for i = 0, 1 do
 		b:Block(
 			0.5,
@@ -214,7 +227,16 @@ function draw.Windmill(b, paint)
 			0.014,
 			hub * at(0, 0, -0.008, 0, 0, 45 + i * 90),
 			paint.Trim,
-			{ Joint = "Sails", Level = 2 }
+			{ Joint = "Sails", Level = 3 }
+		)
+		-- Two broad blades stand in for the four sails
+		b:Block(
+			0.5,
+			0.07,
+			0.014,
+			hub * at(0, 0, -0.008 - i * 0.004, 0, 0, 45 + i * 90),
+			if i == 0 then paint.Accent else light(paint.Wall, 0.4),
+			{ Joint = "Sails", Level = 1, Until = 2 }
 		)
 	end
 	for i = 0, 3 do
@@ -224,55 +246,51 @@ function draw.Windmill(b, paint)
 			0.008,
 			hub * at(0, 0, -0.004, 0, 0, 45 + i * 90) * at(0.155, 0.036, 0),
 			if i % 2 == 0 then paint.Accent else light(paint.Wall, 0.4),
-			{ Joint = "Sails", Level = 2 }
+			{ Joint = "Sails", Level = 3 }
 		)
 	end
 end
 
--- 20 parts: cushioned posts on fat coils
+-- Cushioned posts on fat coils
 function draw.Springs(b, paint)
 	b:Drum(0.4, 0.045, at(0, 0.005, 0), STONE, { Level = 1 })
-	local function post(x: number, z: number, size: number, rings: number, joint: string)
+	local function post(x: number, z: number, size: number, rings: number, joint: string, level: number)
 		local height = rings * 0.045 * size
-		b:Drum(0.06 * size, height + 0.05, at(x, height / 2 + 0.02, z), StyleConfig.Iron, { Level = 1 })
+		b:Drum(0.13 * size, height, at(x, height / 2 + 0.02, z), paint.Accent, { Level = level, Until = 2 })
+		b:Drum(0.06 * size, height + 0.05, at(x, height / 2 + 0.02, z), StyleConfig.Iron, { Level = 3 })
 		for i = 1, rings do
 			b:Drum(
 				(if i % 2 == 1 then 0.17 else 0.145) * size,
 				0.026 * size,
 				at(x, 0.02 + (i - 0.4) * 0.045 * size, z, 7, i * 40, 0),
-				if i % 2 == 1 then paint.Accent else light(StyleConfig.Iron, 0.4)
+				if i % 2 == 1 then paint.Accent else light(StyleConfig.Iron, 0.4),
+				{ Level = if i % 2 == 1 then 3 else 4 }
 			)
 		end
 		b.Pivots[joint] = at(x, height, z)
-		b:Drum(
-			0.21 * size,
-			0.05 * size,
-			at(x, height + 0.05, z),
-			paint.RoofDark,
-			{ Joint = joint, Level = 2, Tag = "Roof" }
-		)
+		b:Drum(0.21 * size, 0.05 * size, at(x, height + 0.05, z), paint.RoofDark, { Joint = joint, Tag = "Roof" })
 		b:Blob(
 			0.2 * size,
 			0.1 * size,
 			0.2 * size,
 			at(x, height + 0.05 + 0.025 * size, z),
 			paint.Roof,
-			{ Joint = joint, Level = 1, Tag = "Roof" }
+			{ Joint = joint, Level = level, Tag = "Roof" }
 		)
 	end
-	post(-0.06, 0.06, 1, 5, "BobA")
-	post(0.115, -0.03, 0.72, 3, "BobB")
-	post(-0.075, -0.13, 0.55, 2, "BobC")
+	post(-0.06, 0.06, 1, 5, "BobA", 1)
+	post(0.115, -0.03, 0.72, 3, "BobB", 1)
+	post(-0.075, -0.13, 0.55, 2, "BobC", 3)
 end
 
--- 17 parts: a pier over a pond, a fisher's shelter and a boat that bobs
+-- A pier over a pond, a fisher's shelter and a boat that bobs
 function draw.Dock(b, paint)
-	b:Drum(0.42, 0.04, at(0, 0, 0), STONE, { Level = 2 })
+	b:Drum(0.42, 0.04, at(0, 0, 0), STONE, { Level = 3 })
 	b:Drum(0.38, 0.012, at(0, 0.02, 0), LAND.Water, { Level = 1, Tag = "Water" })
 	b:Block(0.36, 0.03, 0.14, at(0, 0.06, 0.12), LAND.WoodLight, { Level = 1 })
 	b:Block(0.1, 0.03, 0.22, at(0.115, 0.061, -0.05), light(LAND.WoodLight, 0.12), { Level = 2 })
 	for _, place in { Vector3.new(0.17, 0, -0.15), Vector3.new(0.06, 0, -0.15) } do
-		b:Drum(0.03, 0.14, at(place.X, 0.055, place.Z), paint.Trim)
+		b:Drum(0.03, 0.14, at(place.X, 0.055, place.Z), paint.Trim, { Level = 3 })
 	end
 	-- Shelter
 	b:Block(0.17, 0.13, 0.11, at(-0.075, 0.135, 0.135), paint.Wall, { Level = 2, Tag = "Wall" })
@@ -288,56 +306,56 @@ function draw.Dock(b, paint)
 	b.Pivots.Boat = boat
 	b:Blob(0.085, 0.06, 0.19, boat, paint.Accent, { Joint = "Boat", Level = 2 })
 	b:Block(0.05, 0.012, 0.11, boat * at(0, 0.027, 0), LAND.Wood, { Joint = "Boat" })
-	b:Block(0.012, 0.2, 0.012, boat * at(0, 0.12, 0), paint.Trim, { Joint = "Boat" })
-	b:Wedge(0.008, 0.14, 0.075, boat * at(0, 0.135, 0.045, 0, 180, 0), WHITE, { Joint = "Boat" })
+	b:Block(0.012, 0.2, 0.012, boat * at(0, 0.12, 0), paint.Trim, { Joint = "Boat", Level = 3 })
+	b:Wedge(0.008, 0.14, 0.075, boat * at(0, 0.135, 0.045, 0, 180, 0), WHITE, { Joint = "Boat", Level = 3 })
 end
 
--- 19 parts: a round plaza with a fountain, a flag pole on each side and a string of flags between them
+-- A round plaza with a fountain, a flag pole on each side and a string of flags between them
 function draw.Square(b, paint)
 	b:Drum(0.42, 0.05, at(0, 0.004, 0), LAND.Path, { Level = 1 })
 	b:Drum(0.31, 0.052, at(0, 0.006, 0), light(paint.Roof, 0.35), { Level = 2 })
 	b:Drum(0.23, 0.054, at(0, 0.008, 0), light(LAND.Path, 0.25))
 	b:Drum(0.15, 0.06, at(0, 0.055, 0), STONE, { Level = 2 })
 	b:Drum(0.12, 0.01, at(0, 0.084, 0), LAND.Water, { Tag = "Water" })
-	b:Drum(0.04, 0.12, at(0, 0.12, 0), STONE)
+	b:Drum(0.04, 0.12, at(0, 0.12, 0), STONE, { Level = 2 })
 	b:Drum(0.08, 0.018, at(0, 0.17, 0), STONE_DARK)
-	b:Ball(0.055, at(0, 0.2, 0), LAND.Foam)
+	b:Ball(0.06, at(0, 0.2, 0), LAND.Foam, { Level = 2 })
 	for _, side in { -1, 1 } do
-		b:Drum(0.022, 0.34, at(side * 0.175, 0.18, 0.09, 0, 0, side * -3), paint.Trim, { Level = 2 })
-		b:Ball(0.055, at(side * 0.168, 0.365, 0.09), StyleConfig.Straw, { Tag = "Glow", Level = 2 })
+		b:Drum(0.022, 0.34, at(side * 0.175, 0.18, 0.09, 0, 0, side * -3), paint.Trim, { Level = 3 })
+		b:Ball(0.055, at(side * 0.168, 0.365, 0.09), StyleConfig.Straw, { Tag = "Glow", Level = 3 })
 	end
 	local flags = { paint.Accent, paint.Roof, light(LAND.Leaf, 0.2), paint.Roof, paint.Accent }
 	for i, color in flags do
 		local x = (i - 3) * 0.062
 		local sag = 0.32 - 0.035 * (1 - (x / 0.17) ^ 2)
-		b:Block(0.05, 0.05, 0.008, at(x, sag, 0.09, 0, 0, 45), color, { Level = if i % 2 == 1 then 2 else 3 })
+		b:Block(0.05, 0.05, 0.008, at(x, sag, 0.09, 0, 0, 45), color, { Level = if i % 2 == 1 then 3 else 4 })
 	end
 	b:Block(0.33, 0.008, 0.008, at(0, 0.312, 0.09), LAND.Foam)
 	b:Block(0.1, 0.045, 0.045, at(0, 0.045, -0.165), LAND.Wood)
 end
 
--- 20 parts: three crooked floors, each leaning a little further out than the one below
+-- Three crooked floors, each leaning a little further out than the one below
 function draw.Cottage(b, paint)
 	local timber = paint.Trim
 	b:Block(0.31, 0.16, 0.29, at(0, 0.07, 0.02), STONE, { Level = 1, Tag = "Wall" })
-	b:Block(0.35, 0.025, 0.33, at(0, 0.155, 0.015), timber, { Level = 2 })
+	b:Block(0.35, 0.025, 0.33, at(0, 0.155, 0.015), timber, { Level = 3 })
 	b:Block(0.32, 0.17, 0.3, at(0.004, 0.245, 0.015, 0, 0, -1.5), paint.Wall, { Level = 1, Tag = "Wall" })
-	b:Block(0.36, 0.025, 0.34, at(0.007, 0.338, 0.01, 0, 0, 1.5), timber, { Level = 2 })
+	b:Block(0.36, 0.025, 0.34, at(0.007, 0.338, 0.01, 0, 0, 1.5), timber, { Level = 3 })
 	local top = at(0.008, 0.345, 0.01, 0, 0, 2)
 	b:Block(0.31, 0.11, 0.29, top * at(0, 0.055, 0), paint.Wall, { Level = 2, Tag = "Wall" })
-	gable(b, top * at(0, 0.11, 0), 0.31, 0.29, 0.24, 0.05, paint, 1)
+	gable(b, top * at(0, 0.11, 0), 0.31, 0.29, 0.24, 0.05, paint)
 	door(b, at(0.06, 0, -0.127), 0.085, 0.13, paint)
 	b:Block(0.07, 0.06, 0.02, at(-0.07, 0.085, -0.13), GLASS, WINDOW)
 	b:Block(0.07, 0.085, 0.02, at(-0.07, 0.25, -0.138), GLASS, BIG_WINDOW)
-	b:Block(0.07, 0.085, 0.02, at(0.075, 0.25, -0.138), GLASS, BIG_WINDOW)
+	b:Block(0.07, 0.085, 0.02, at(0.075, 0.25, -0.138), GLASS, MEDIUM_WINDOW)
 	b:Block(0.02, 0.085, 0.09, at(0.168, 0.25, 0.02), GLASS, WINDOW)
 	b:Block(0.02, 0.085, 0.09, at(-0.158, 0.25, 0.02), GLASS, WINDOW)
-	b:Block(0.09, 0.1, 0.02, top * at(0, 0.115, -0.146), GLASS, BIG_WINDOW)
+	b:Block(0.09, 0.1, 0.02, top * at(0, 0.115, -0.146), GLASS, MEDIUM_WINDOW)
 	b:Block(0.22, 0.03, 0.03, at(0, 0.19, -0.152), LAND.Blossom)
-	b:Block(0.06, 0.26, 0.06, at(-0.115, 0.6, 0.08, 0, 0, 4), STONE_DARK, { Tag = "Roof" })
+	b:Block(0.06, 0.26, 0.06, at(-0.115, 0.6, 0.08, 0, 0, 4), STONE_DARK, { Tag = "Roof", Level = 3 })
 end
 
--- 18 parts: a snowy rock with a timbered tunnel, ice crystals and a cart of ore
+-- A snowy rock with a timbered tunnel, ice crystals and a cart of ore
 function draw.IceMine(b, paint)
 	b:Drum(0.4, 0.05, at(0, 0, 0), STONE_DARK)
 	b:Block(0.32, 0.27, 0.24, at(0.01, 0.1, 0.07, 4, 18, 7), LAND.Rock, { Level = 1, Tag = "Wall" })
@@ -348,27 +366,27 @@ function draw.IceMine(b, paint)
 	-- Tunnel
 	b:Block(0.12, 0.14, 0.06, at(-0.03, 0.09, -0.09), StyleConfig.Dark, { Level = 2 })
 	for _, side in { -1, 1 } do
-		b:Block(0.025, 0.16, 0.03, at(-0.03 + side * 0.068, 0.1, -0.12, 0, 0, side * 4), paint.Trim)
+		b:Block(0.025, 0.16, 0.03, at(-0.03 + side * 0.068, 0.1, -0.12, 0, 0, side * 4), paint.Trim, { Level = 3 })
 	end
-	b:Block(0.19, 0.03, 0.04, at(-0.03, 0.185, -0.12, 0, 0, -3), light(paint.Trim, 0.12))
+	b:Block(0.19, 0.03, 0.04, at(-0.03, 0.185, -0.12, 0, 0, -3), light(paint.Trim, 0.12), { Level = 3 })
 	b:Ball(0.04, at(-0.03, 0.155, -0.135), StyleConfig.Straw, { Tag = "Glow" })
 	-- Crystals
 	local ice: Kit.Options = { Tag = "Crystal", Level = 2 }
 	b:Block(0.055, 0.22, 0.055, at(0.15, 0.15, -0.09, -12, 30, -14), StyleConfig.Ice, ice)
 	b:Block(0.045, 0.14, 0.045, at(0.095, 0.1, -0.125, -18, 10, 6), light(StyleConfig.Ice, 0.25), { Tag = "Crystal" })
-	b:Block(0.05, 0.17, 0.05, at(0.04, 0.4, 0.13, 10, 25, -12), StyleConfig.Ice, ice)
+	b:Block(0.05, 0.17, 0.05, at(0.04, 0.4, 0.13, 10, 25, -12), StyleConfig.Ice, { Tag = "Crystal", Level = 3 })
 	-- Cart
 	b:Block(0.08, 0.012, 0.13, at(-0.075, 0.03, -0.15), StyleConfig.Iron)
-	b:Block(0.08, 0.06, 0.085, at(-0.08, 0.07, -0.15), paint.Roof)
-	b:Ball(0.055, at(-0.09, 0.105, -0.16), StyleConfig.Ice, { Tag = "Crystal" })
+	b:Block(0.08, 0.06, 0.085, at(-0.08, 0.07, -0.15), paint.Roof, { Level = 3 })
+	b:Ball(0.06, at(-0.085, 0.105, -0.155), StyleConfig.Ice, { Tag = "Crystal", Level = 3 })
 	b:Ball(0.05, at(-0.065, 0.1, -0.13), STONE)
 end
 
--- 18 parts: a lighthouse for tiny people
+-- A lighthouse for tiny people
 function draw.Lantern(b, paint)
 	b:Drum(0.34, 0.06, at(0, 0.01, 0), STONE_DARK)
-	b:Drum(0.27, 0.09, at(0, 0.07, 0), STONE, { Level = 2, Tag = "Wall" })
-	b:Drum(0.21, 0.18, at(0, 0.19, 0), paint.Wall, { Level = 1, Tag = "Wall" })
+	b:Drum(0.27, 0.09, at(0, 0.07, 0), STONE, { Level = 3, Tag = "Wall" })
+	b:Drum(0.21, 0.26, at(0, 0.15, 0), paint.Wall, { Level = 1, Tag = "Wall" })
 	b:Drum(0.186, 0.1, at(0, 0.32, 0), paint.Roof, { Level = 2, Tag = "Wall" })
 	b:Drum(0.165, 0.13, at(0, 0.43, 0), paint.Wall, { Level = 2, Tag = "Wall" })
 	b:Drum(0.26, 0.025, at(0, 0.505, 0), paint.Trim, { Level = 2 })
@@ -377,7 +395,7 @@ function draw.Lantern(b, paint)
 		local corner = CFrame.Angles(0, math.rad(45 + i * 90), 0)
 		b:Block(0.016, 0.14, 0.016, corner * at(0, 0.585, 0.082), paint.Trim)
 	end
-	b:Drum(0.235, 0.035, at(0, 0.665, 0), paint.RoofDark, { Level = 2, Tag = "Roof" })
+	b:Drum(0.235, 0.035, at(0, 0.665, 0), paint.RoofDark, { Level = 3, Tag = "Roof" })
 	b:Drum(0.17, 0.04, at(0, 0.7, 0), paint.Roof, { Level = 1, Tag = "Roof" })
 	b:Drum(0.1, 0.045, at(0, 0.74, 0), light(paint.Roof, 0.1), { Tag = "Roof" })
 	b:Ball(0.05, at(0, 0.78, 0), StyleConfig.Straw, { Tag = "Roof" })
@@ -385,30 +403,36 @@ function draw.Lantern(b, paint)
 	b:Block(0.045, 0.06, 0.03, at(0, 0.24, -0.098), GLASS, WINDOW)
 end
 
--- 20 parts: a small house on a humped stone bridge, hung with banners
+-- A small house on a humped stone bridge, hung with banners
 function draw.BridgeHouse(b, paint)
-	b:Block(0.2, 0.012, 0.4, at(0, 0.016, 0), LAND.Water, { Level = 2, Tag = "Water" })
+	b:Block(0.2, 0.012, 0.4, at(0, 0.016, 0), LAND.Water, { Tag = "Water" })
 	for _, side in { -1, 1 } do
 		b:Block(0.085, 0.15, 0.24, at(side * 0.155, 0.07, 0), STONE, { Level = 1, Tag = "Wall" })
-		b:Block(0.13, 0.04, 0.26, at(side * 0.15, 0.148, 0, 0, 0, side * -14), light(STONE, 0.15), { Level = 2 })
+		b:Block(0.13, 0.04, 0.26, at(side * 0.15, 0.148, 0, 0, 0, side * -14), light(STONE, 0.15), { Level = 3 })
 	end
 	b:Block(0.19, 0.045, 0.26, at(0, 0.165, 0), light(STONE, 0.15), { Level = 1 })
-	b:Drum(0.23, 0.2, at(0, 0.03, 0, 90), StyleConfig.Dark)
+	b:Drum(0.23, 0.2, at(0, 0.03, 0, 90), StyleConfig.Dark, { Level = 3 })
 	b:Block(0.21, 0.13, 0.19, at(0, 0.25, 0.015), paint.Wall, { Level = 2, Tag = "Wall" })
-	gable(b, at(0, 0.312, 0.015, 0, 0, -2.5), 0.21, 0.19, 0.13, 0.055, paint, 1)
+	gable(b, at(0, 0.312, 0.015, 0, 0, -2.5), 0.21, 0.19, 0.13, 0.055, paint)
 	b:Block(0.065, 0.1, 0.02, at(0, 0.235, -0.085), dark(paint.Trim, 0.2))
 	b:Block(0.02, 0.06, 0.065, at(0.108, 0.255, 0.015), GLASS, BIG_WINDOW)
-	b:Block(0.02, 0.06, 0.065, at(-0.108, 0.255, 0.015), GLASS, BIG_WINDOW)
+	b:Block(0.02, 0.06, 0.065, at(-0.108, 0.255, 0.015), GLASS, WINDOW)
 	for _, side in { -1, 1 } do
 		b:Drum(0.018, 0.27, at(side * 0.185, 0.28, -0.09), paint.Trim)
-		b:Block(0.06, 0.13, 0.008, at(side * 0.155, 0.335, -0.09), paint.Accent, { Level = 2 })
+		b:Block(0.06, 0.13, 0.008, at(side * 0.155, 0.335, -0.09), paint.Accent)
 	end
+end
+
+for kind, painter in Wonders do
+	draw[kind] = painter
 end
 
 -- Looks -----------------------------------------------------------------------------------------------------------
 
-local function paintFor(look: Look): Paint
-	local culture = look.Culture
+local function paintFor(kind: string, look: Look): Paint
+	-- A wonder keeps the colours of the culture that raised it
+	local building = BuildingConfig[kind]
+	local culture = if building and building.Culture then building.Culture else look.Culture
 	local palette = if culture then StyleConfig.Cultures[culture] else StyleConfig.Young
 	local variant = look.Variant or 1
 	local roof = palette.Roofs[(variant - 1) % #palette.Roofs + 1]
@@ -474,7 +498,7 @@ local function scaffold(b: Kit.Sketch, height: number, cut: number, level: numbe
 		local sz = if i < 2 then -1 else 1
 		b:Block(0.022, tall, 0.022, at(sx * 0.195, tall / 2, sz * 0.195, sz * 2, 0, sx * 2), pole, { Level = 2 })
 	end
-	if level < 3 then
+	if level < 4 then
 		return
 	end
 	local walk = math.max(0.08, cut)
@@ -498,13 +522,21 @@ local function ageColors(specs: { Kit.Spec }, amount: number)
 	end
 end
 
--- Leans, with cracks across the front, one window out and a prop holding it up
+-- Leans, darkened, one window out and two pale planks nailed across the front: seen at a glance from another giant
 local function damage(b: Kit.Sketch, height: number, variant: number, level: number)
-	local lean = CFrame.Angles(math.rad(2), 0, math.rad(if variant % 2 == 0 then 6 else -6))
+	local side = if variant % 2 == 0 then 1 else -1
+	local lean = CFrame.Angles(math.rad(2), 0, math.rad(side * 7))
 	local lost = false
+	local low, high = math.min(height * 0.42, 0.24), -math.huge
+	local front, width = -0.1, 0.2
 	for _, spec in b.Specs do
-		if spec.Tag == "Ground" then
-			continue
+		-- The wall the planks go on
+		local middle, half = extent(spec)
+		if spec.Tag == "Wall" and math.abs(middle - low) < half and half > high then
+			local drum = spec.Shape == "Cylinder"
+			high = half
+			front = spec.At.Position.Z - (if drum then spec.Size.Y else spec.Size.Z) / 2
+			width = if drum then spec.Size.Y else spec.Size.X
 		end
 		spec.At = lean * spec.At
 		if spec.Tag == "Window" and not lost then
@@ -513,40 +545,32 @@ local function damage(b: Kit.Sketch, height: number, variant: number, level: num
 			spec.Color = StyleConfig.WindowBroken
 		end
 		if spec.Tag == "Roof" or spec.Tag == "Wall" then
-			spec.Color = spec.Color:Lerp(StyleConfig.Char, 0.22)
+			spec.Color = spec.Color:Lerp(StyleConfig.Char, 0.38)
 		end
 	end
 	for name, pivot in b.Pivots do
 		b.Pivots[name] = lean * pivot
 	end
-	if level < 3 then
+	local long = math.clamp(width * 1.2, 0.2, 0.34)
+	for i, turn in { 38, -38 } do
+		b:Block(
+			long,
+			0.045,
+			0.02,
+			lean * at(0, low, front - 0.02 - i * 0.008, 0, 0, turn),
+			StyleConfig.Plank,
+			{ Level = 1 }
+		)
+	end
+	if level < 4 then
 		return
 	end
-	-- A crack down the front wall, wherever that wall is
-	local mid = height * 0.35
-	local front: number? = nil
-	for _, spec in b.Specs do
-		local middle, half = extent(spec)
-		if spec.Tag == "Wall" and math.abs(middle - mid) < half then
-			local depth = if spec.Shape == "Cylinder" then spec.Size.Y else spec.Size.Z
-			front = math.min(front or 0, spec.At.Position.Z - depth / 2)
-		end
-	end
-	if front then
-		b:Block(0.014, 0.1, 0.016, at(0.02, mid, front, 0, 0, 32), StyleConfig.Dark)
-		b:Block(0.014, 0.08, 0.016, at(-0.014, mid - 0.065, front, 0, 0, -28), StyleConfig.Dark)
-	end
-	b:Block(
-		0.03,
-		height * 0.75,
-		0.03,
-		at(if variant % 2 == 0 then -0.2 else 0.2, height * 0.3, -0.1, 0, 0, if variant % 2 == 0 then -16 else 16),
-		LAND.WoodLight
-	)
+	-- A prop holds it up
+	b:Block(0.03, height * 0.7, 0.03, at(side * -0.2, height * 0.28, -0.1, 0, 0, side * 16), LAND.WoodLight)
 	b:Block(0.07, 0.04, 0.05, at(0.1, 0.03, -0.18, 0, 30, 10), STONE_DARK)
 end
 
--- Stumps of the walls, the roof lying on them, and rubble
+-- Stumps of the walls, the roof lying on them, and a dark pillar of dust that shows from afar
 local function ruin(b: Kit.Sketch, height: number, variant: number, level: number)
 	local stump = math.min(height * 0.32, 0.16)
 	local standing = {}
@@ -586,13 +610,27 @@ local function ruin(b: Kit.Sketch, height: number, variant: number, level: numbe
 	end
 	b.Specs = standing
 	b.Pivots = {}
-	ageColors(b.Specs, 0.42)
-	if level < 2 then
+	ageColors(b.Specs, 0.55)
+	local drift = if variant % 2 == 0 then 1 else -1
+	for i, size in { 0.17, 0.21, 0.15 } do
+		b:Blob(
+			size * 1.25,
+			size * 0.85,
+			size,
+			at(drift * ({ -0.03, 0.05, 0.0 })[i], stump + 0.05 + i * 0.12, 0.02),
+			StyleConfig.Smoke:Lerp(WHITE, i * 0.1),
+			{ Level = if i == 3 then 3 else i }
+		)
+	end
+	if level < 3 then
 		return
 	end
-	for i = 1, 5 do
+	-- They give up, politely
+	b:Block(0.018, 0.3, 0.018, at(-0.13, 0.17, -0.11, 0, 0, 7), LAND.WoodLight)
+	b:Block(0.12, 0.08, 0.01, at(-0.09, 0.285, -0.112, 0, 0, 7), WHITE)
+	for i = 1, level - 1 do
 		local r = Kit.Hash(variant * 7 + i)
-		local angle = i * 72 + r * 40
+		local angle = i * (360 / (level - 1)) + r * 40
 		local size = 0.05 + r * 0.045
 		b:Block(
 			size * 1.3,
@@ -602,55 +640,57 @@ local function ruin(b: Kit.Sketch, height: number, variant: number, level: numbe
 			if i % 2 == 0 then STONE_DARK else LAND.RockDark
 		)
 	end
+	if level < 4 then
+		return
+	end
 	b:Block(0.028, 0.28, 0.028, at(-0.09, 0.13, 0.06, 18, 0, 22), StyleConfig.Char)
 	b:Block(0.028, 0.22, 0.028, at(0.12, 0.1, 0.1, -20, 0, -14), StyleConfig.Char)
 end
 
--- What is left of a building from further away. As blocks, the walls reach up to the roof and one window still glows.
-local function simplify(specs: { Kit.Spec }, level: number): { Kit.Spec }
-	local kept: { Kit.Spec } = {}
+-- As blocks: the walls reach up to the roof, so that nothing floats where the floors between are left out
+local function closeGaps(specs: { Kit.Spec })
 	local tallest: Kit.Spec? = nil
 	local top, eaves = -math.huge, math.huge
-	local window: Kit.Spec? = nil
 	for _, spec in specs do
-		if spec.Tag == "Window" and spec.Level <= 2 then
-			window = window or spec
-		end
-		if spec.Level > level then
-			continue
-		end
 		local middle, half = extent(spec)
 		if spec.Tag == "Wall" and middle + half > top then
 			tallest, top = spec, middle + half
-		elseif spec.Tag == "Roof" or spec.Tag == "Glow" then
-			eaves = math.min(eaves, middle)
-		end
-		table.insert(kept, spec)
-	end
-	if level == 1 then
-		if window then
-			table.insert(kept, window)
-		end
-		if tallest and eaves < math.huge and eaves > top then
-			local more = eaves - top
-			tallest.At = CFrame.new(0, more / 2, 0) * tallest.At
-			local size = tallest.Size
-			tallest.Size = if tallest.Shape == "Cylinder"
-				then Vector3.new(size.X + more, size.Y, size.Z)
-				else Vector3.new(size.X, size.Y + more, size.Z)
+		elseif spec.Joint == nil and (spec.Tag == "Roof" or spec.Tag == "Glow") then
+			-- A solid roof already reaches down to its walls
+			eaves = math.min(eaves, if spec.Shape == "Wedge" then middle - half * 0.7 else middle)
 		end
 	end
-	return kept
+	if tallest and eaves < math.huge and eaves > top then
+		local more = eaves - top
+		tallest.At = CFrame.new(0, more / 2, 0) * tallest.At
+		local size = tallest.Size
+		tallest.Size = if tallest.Shape == "Cylinder"
+			then Vector3.new(size.X + more, size.Y, size.Z)
+			else Vector3.new(size.X, size.Y + more, size.Z)
+	end
 end
 
 function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 	local painter = draw[kind] or draw.Hut
-	local level = look.Level or 3
+	local level = look.Level or 4
 	local condition = look.Condition or "Good"
 	local variant = look.Variant or 1
 	local b = Kit.Sketch()
-	painter(b, paintFor(look))
+	painter(b, paintFor(kind, look))
 	local height = heightOf(b.Specs)
+	local night: Kit.Spec? = nil
+	for _, spec in b.Specs do
+		if spec.Tag == "Window" and spec.Level == 2 then
+			night = night or spec
+		end
+	end
+	Kit.Reduce(b, level)
+	if level == 1 then
+		closeGaps(b.Specs)
+		if night then
+			table.insert(b.Specs, night) -- one light still shows from afar
+		end
+	end
 	local progress = look.Progress or 1
 	if progress < 1 then
 		local cut = height * math.clamp(progress, 0, 1)
@@ -672,9 +712,6 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 	elseif condition == "Damaged" then
 		damage(b, height, variant, level)
 	end
-	if level < 3 then
-		b.Specs = simplify(b.Specs, level)
-	end
 	return b
 end
 
@@ -688,8 +725,9 @@ function BuildingModels.Height(kind: string): number
 	return heightOf(BuildingModels.Sketch(kind, {}).Specs)
 end
 
-for kind in BuildingConfig do
-	assert(draw[kind], `BuildingModels has no model for {kind}`)
+-- A kind without a model of its own is drawn as a hut; tests/preview/smoke.luau makes sure there is none.
+function BuildingModels.Has(kind: string): boolean
+	return draw[kind] ~= nil
 end
 
 return table.freeze(BuildingModels)

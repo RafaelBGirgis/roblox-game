@@ -10,6 +10,27 @@ export type Palette = {
 	Accent: Color3, -- banners, cushions, sails
 }
 
+export type Quality = {
+	Level: number,
+	Near: { number },
+	PartsPerFrame: number,
+	People: number,
+	PeopleNear: number,
+	PeopleRate: number,
+	MotionRate: number,
+	Lights: number,
+	Confetti: number,
+}
+
+-- How a festival looks. Shapes that hang on the strings: see client/Town/Festive.
+export type Festival = {
+	Colors: { Color3 },
+	Hang: "Flag" | "Pennant" | "Lantern" | "Drop" | "Snowball",
+	Moves: "Sway" | "Splash" | "Lift" | "Jump" | "Wave" | "Ring", -- how the people dance
+	Confetti: { Color3 },
+	Rises: boolean, -- confetti floats up instead of down
+}
+
 local rgb = Color3.fromRGB
 
 local Cultures: { [Types.CultureId]: Palette } = {
@@ -87,7 +108,9 @@ local StyleConfig = {
 	Straw = rgb(250, 208, 96),
 	Snow = rgb(246, 250, 255),
 	Ice = rgb(142, 220, 246),
-	Char = rgb(92, 82, 82), -- what damage fades colours towards
+	Char = rgb(84, 74, 76), -- what damage fades colours towards
+	Plank = rgb(248, 214, 150), -- nailed across a damaged front
+	Smoke = rgb(66, 60, 68), -- over a ruin
 
 	WindowDay = rgb(150, 206, 226),
 	WindowNight = rgb(255, 112, 40), -- redder than it looks: Neon and the blue night tint pull it to gold
@@ -97,7 +120,6 @@ local StyleConfig = {
 		Color = rgb(255, 184, 96),
 		Brightness = 1.6,
 		RangeUnits = 1.5, -- of a point light
-		MaxPerTown = 6, -- point lights, on the player's own town only
 		SwitchSeconds = 5, -- windows come on one house at a time over this long
 	},
 
@@ -105,14 +127,112 @@ local StyleConfig = {
 	DamagedBelow = 0.8,
 	BuildStages = 6, -- how many times a building under construction changes its look
 
+	MostLean = 8, -- degrees a damaged building leans further as its health runs out
+	HitFrom = 0.025, -- health lost at once that makes a building shake
+
+	-- Quality of the picture. `Level` is what the own town is drawn at (4 = everything, 3 = medium, 2 = low); `Near`
+	-- gives the levels of other towns by how near they are, nearest first; the rest are blocks (1). A full town is about
+	-- 760, 420, 200 and 110 parts at levels 4 to 1 without its people, so eight full giants in a fight come to about
+	-- 2500, 1450 and 1100 parts.
+	Quality = {
+		High = {
+			Level = 4,
+			Near = { 3, 3, 2, 2 },
+			PartsPerFrame = 160, -- parts created per frame, so that a big town never freezes the screen
+			People = 24, -- figures on the own town, residents included
+			PeopleNear = 6, -- on others at level 3 and up
+			PeopleRate = 45, -- moves per second when the camera is close
+			MotionRate = 60, -- sails, boats, clouds
+			Lights = 6, -- point lights
+			Confetti = 12, -- per second and district
+		},
+		Medium = {
+			Level = 3,
+			Near = { 2, 2 },
+			PartsPerFrame = 70,
+			People = 15,
+			PeopleNear = 0,
+			PeopleRate = 30,
+			MotionRate = 30,
+			Lights = 3,
+			Confetti = 7,
+		},
+		Low = {
+			Level = 2,
+			Near = { 2 },
+			PartsPerFrame = 40,
+			People = 8,
+			PeopleNear = 0,
+			PeopleRate = 18,
+			MotionRate = 15,
+			Lights = 0,
+			Confetti = 3,
+		},
+	} :: { [string]: Quality },
+	-- How "Auto" picks one of them
+	AutoQuality = {
+		LowerBelow = 42, -- frames per second
+		LowerSeconds = 4, -- it has to last this long
+		RaiseAbove = 55,
+		RaiseSeconds = 25,
+		RaisePatience = 3, -- each raise that did not last makes the next one wait this many times longer
+		SettleSeconds = 4, -- not measured after a change, while the town is redrawn
+		PhoneSide = 600, -- a touch screen whose short side is under this many pixels never goes over Medium by itself
+	},
+
 	-- Level of detail of other players' towns, by distance in studs from the camera. A body at scale 4 is ~21 studs tall.
 	Detail = {
-		FullWithin = 85,
-		SimpleWithin = 200, -- beyond this only blocks
-		Slack = 0.1, -- share of the distance to move back before changing again
+		MediumWithin = 85, -- level 3 and up
+		SimpleWithin = 200, -- level 2; beyond this only blocks
+		Slack = 0.2, -- share of the distance to move back, or to be nearer than another giant, before changing again
+		HoldSeconds = 2.5, -- a town keeps its level at least this long, however the giants dance around
 		CheckSeconds = 0.3,
-		PartsPerFrame = 160, -- building parts created per frame, so that a big town never freezes a phone
 	},
+
+	Festivals = {
+		QuietFeast = {
+			Colors = { rgb(255, 206, 84), rgb(255, 255, 255), rgb(240, 116, 74) },
+			Hang = "Flag",
+			Moves = "Sway",
+			Confetti = { rgb(255, 214, 96), rgb(255, 250, 230) },
+			Rises = false,
+		},
+		RainDance = {
+			Colors = { rgb(70, 150, 226), rgb(150, 220, 246), rgb(252, 206, 84) },
+			Hang = "Drop",
+			Moves = "Splash",
+			Confetti = { rgb(110, 190, 245), rgb(220, 244, 255) },
+			Rises = false,
+		},
+		LanternNight = {
+			Colors = { rgb(255, 170, 74), rgb(255, 116, 92), rgb(255, 214, 120) },
+			Hang = "Lantern",
+			Moves = "Lift",
+			Confetti = { rgb(255, 190, 96), rgb(255, 230, 160) },
+			Rises = true,
+		},
+		SnowDay = {
+			Colors = { rgb(250, 252, 255), rgb(150, 206, 246), rgb(232, 82, 92) },
+			Hang = "Snowball",
+			Moves = "Jump",
+			Confetti = { rgb(255, 255, 255), rgb(214, 236, 255) },
+			Rises = false,
+		},
+		Regatta = {
+			Colors = { rgb(38, 170, 176), rgb(255, 255, 255), rgb(255, 122, 104) },
+			Hang = "Pennant",
+			Moves = "Wave",
+			Confetti = { rgb(120, 226, 226), rgb(255, 160, 140), rgb(255, 255, 255) },
+			Rises = false,
+		},
+		TwoTowns = {
+			Colors = { rgb(240, 92, 140), rgb(255, 208, 84), rgb(122, 104, 222) },
+			Hang = "Lantern",
+			Moves = "Ring",
+			Confetti = { rgb(255, 120, 160), rgb(255, 214, 96), rgb(150, 136, 246), rgb(120, 214, 160) },
+			Rises = false,
+		},
+	} :: { [string]: Festival },
 
 	FloodDepthUnits = 0.1, -- water over the ground at Flood = 1
 	MillTurnsPerSecond = 0.12, -- at rest; the body's speed adds to it
@@ -121,8 +241,6 @@ local StyleConfig = {
 
 	People = {
 		PerVisible = 2, -- population per figure drawn
-		MaxMine = 24,
-		MaxNear = 6, -- on other towns at full detail
 		HeightUnits = 0.15,
 		WalkUnits = 0.13, -- speed, units per second
 		PanicSpeedup = 3.4,
@@ -130,9 +248,10 @@ local StyleConfig = {
 		WaveSeconds = 4,
 		RestSeconds = 3, -- the body is still this long before the dancing starts
 		StillSpeed = 1.5, -- studs per second that still count as still
-		NearRate = 45, -- moves per second when the camera is close
-		FarRate = 12,
+		FarRate = 12, -- moves per second when the camera is far away
 		NearWithin = 70,
+		ResidentSize = 1.3, -- residents are bigger than the rest, to be known by their hats
+		NameWithinUnits = 13, -- body units from the camera in which a resident's name shows
 		Dancers = 9, -- people around each Town Square
 		Shirts = {
 			rgb(238, 92, 84),
