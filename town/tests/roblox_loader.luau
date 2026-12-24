@@ -25,6 +25,7 @@ local function list(folder: string)
 end
 list("src")
 list("../src/shared/Util")
+files["../src/shared/Remotes.luau"] = true
 
 local function node(path: string): any
 	return setmetatable({ __path = path }, {
@@ -86,6 +87,11 @@ end
 environment.CFrame = setmetatable({ lookAt = lookAt }, { __index = roblox.CFrame })
 
 Loader.Environment = environment -- add stand-ins here before loading a module that needs them
+
+-- Gives every module that asks for this path `value` instead.
+function Loader.Replace(path: string, value: any)
+	cache[MOUNTS[path] or path] = { Value = value }
+end
 
 function Loader.Require(path: string): any
 	if cache[path] == nil then

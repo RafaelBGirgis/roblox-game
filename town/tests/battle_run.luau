@@ -1,0 +1,485 @@
+-- Plays whole rounds with the real BattleService, RivalService and stone giants, on a flat round isle with a simple
+-- stand-in for physics and for the other services. Finds errors that only show while things run, and shows how
+-- players of different skill do against the stone giants.
+--     cd town && ~/tools/lune/lune run tests/battle_run.luau
+local roblox = require("@lune/roblox")
+local Loader = require("./roblox_loader")
+
+local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local STEP = 1 / 30
+local now = 1000
+
+-- Engine --------------------------------------------------------------------------------------------------------
+
+local dataModel = roblox.Instance.new("DataModel")
+local workspace = dataModel:GetService("Workspace")
+
+-- Lune knows these properties but gives them no value
+local function newInstance(class)
+	local item = roblox.Instance.new(class)
+	if class == "Part" then
+		item.Position = Vector3.zero
+		item.AssemblyMass = 1000
+		item.AssemblyLinearVelocity = Vector3.zero
+	end
+	return item
+end
+roblox.implementMethod("BasePart", "SetNetworkOwner", function() end)
+
+local function pivotTo(model, place)
+	assert(place.X == place.X, "bad place")
+	local turn = place * model.PrimaryPart.CFrame:Inverse()
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			local at = turn * part.CFrame
+			part.CFrame, part.Position = at, at.Position -- Lune keeps the two apart
+		end
+	end
+end
+roblox.implementMethod("Model", "PivotTo", pivotTo)
+roblox.implementMethod("Model", "GetPivot", function(model)
+	return model.PrimaryPart.CFrame
+end)
+
+local seed = 7
+local function roll()
+	seed = (seed * 48271) % 2147483647
+	return seed / 2147483647
+end
+local random = {
+	NextNumber = function(_, from, to)
+		return (from or 0) + ((to or 1) - (from or 0)) * roll()
+	end,
+	NextInteger = function(_, from, to)
+		return math.min(to, from + math.floor(roll() * (to - from + 1)))
+	end,
+	NextUnitVector = function()
+		return Vector3.new(roll() - 0.5, roll() - 0.5, roll() - 0.499).Unit
+	end,
+}
+
+local isleCenter, isleRadius
+local rays = 0
+local function onIsle(at)
+	return (Vector3.new(at.X, 0, at.Z) - Vector3.new(isleCenter.X, 0, isleCenter.Z)).Magnitude <= isleRadius
+end
+local function raycast(_, from, way)
+	rays += 1
+	if onIsle(from) and from.Y >= isleCenter.Y and from.Y + way.Y <= isleCenter.Y then
+		return { Position = Vector3.new(from.X, isleCenter.Y, from.Z) }
+	end
+	return nil
+end
+roblox.implementMethod("Workspace", "Raycast", raycast)
+roblox.implementMethod("Workspace", "GetServerTimeNow", function()
+	return now
+end)
+workspace.Gravity = 196.2
+
+local handlers, sent, heartbeat = {}, {}, nil
+local Players = { List = {} }
+local closing, leaving
+Players.PlayerRemoving = {
+	Connect = function(_, action)
+		leaving = action
+	end,
+}
+local environment = Loader.Environment
+local oldService = environment.game.GetService
+environment.workspace = workspace
+environment.Instance = { new = newInstance }
+environment.Random = {
+	new = function()
+		return random
+	end,
+}
+environment.RaycastParams = {
+	new = function()
+		return {}
+	end,
+}
+environment.PhysicalProperties = roblox.PhysicalProperties
+environment.warn = function(...)
+	error(table.concat({ ... }, " "), 2)
+end
+environment.task = require("@lune/task")
+local Remotes = {
+	OnServerEvent = function(name, action)
+		handlers[name] = action
+	end,
+	FireClient = function(name)
+		sent[name] = (sent[name] or 0) + 1
+	end,
+}
+local tally = {}
+local lastState
+function Remotes.FireAllClients(name, payload)
+	sent[name] = (sent[name] or 0) + 1
+	if name == "BattleEvents" then
+		for _, event in payload do
+			tally[event.Kind] = (tally[event.Kind] or 0) + 1
+			tally.Last = event
+			if event.Kind == "Fell" then
+				local who = (if event.To < 0 then "Rival" else "Player") .. (if event.From then "Pushed" else "Alone")
+				tally[who] = (tally[who] or 0) + 1
+			elseif event.Kind == "Down" then
+				local who = if event.To < 0 then "RivalDown" else "PlayerDown"
+				tally[who] = (tally[who] or 0) + 1
+			end
+		end
+	elseif name == "BattleState" then
+		lastState = payload
+	end
+end
+environment.game = {
+	GetService = function(_, name)
+		if name == "Players" then
+			return Players
+		elseif name == "RunService" then
+			return {
+				IsServer = function()
+					return true
+				end,
+				Heartbeat = {
+					Connect = function(_, action)
+						heartbeat = action
+					end,
+				},
+			}
+		elseif name == "CollectionService" then
+			return {
+				AddTag = function(_, item, tag)
+					item:AddTag(tag)
+				end,
+			}
+		end
+		return oldService(nil, name)
+	end,
+	BindToClose = function(_, action)
+		closing = action
+	end,
+}
+Loader.Replace("src/shared/Remotes.luau", Remotes)
+
+-- Other services --------------------------------------------------------------------------------------------------
+
+local RULES = Loader.Require("src/shared/Config/BattleConfig.luau").Rules
+local TownConfig = Loader.Require("src/shared/Config/TownConfig.luau")
+local BattleSim = Loader.Require("src/shared/Sim/BattleSim.luau")
+isleCenter, isleRadius = RULES.Isle.Center, RULES.Isle.Radius
+
+local bodies, towns, copies, rewards = {}, {}, {}, {}
+local HOME = CFrame.new(20, 12, 30)
+
+local function part(name, size, at, parent)
+	local item = roblox.Instance.new("Part")
+	item.Name, item.Size, item.CFrame, item.Position, item.Parent = name, size, CFrame.new(at), at, parent
+	return item
+end
+local function makeBody(player, scale)
+	local model = roblox.Instance.new("Model")
+	model.PrimaryPart = part("UpperTorso", Vector3.new(2, 1.6, 1) * scale, Vector3.new(0, 3.2 * scale, 0), model)
+	part("Head", Vector3.new(1.2, 1.2, 1.2) * scale, Vector3.new(0, 4.62 * scale, 0), model)
+	model:SetAttribute("BodyScale", scale)
+	model.Parent = workspace
+	bodies[player] = {
+		Model = model,
+		Scale = scale,
+		Knock = Vector3.zero,
+		Rise = 0,
+		Walk = Vector3.zero,
+		Share = 1,
+		Fighting = false,
+	}
+	pivotTo(model, HOME)
+end
+local BodyService = {}
+function BodyService:GetHost(player)
+	return bodies[player] and bodies[player].Model, 0
+end
+function BodyService:SetSitting() end
+function BodyService:Teleport(player, spot)
+	bodies[player].Knock, bodies[player].Rise = Vector3.zero, 0
+	pivotTo(bodies[player].Model, spot)
+end
+function BodyService:Push(player, velocity)
+	bodies[player].Knock += Vector3.new(velocity.X, 0, velocity.Z)
+	bodies[player].Rise = math.max(bodies[player].Rise, velocity.Y)
+end
+function BodyService:SetSpeedShare(player, share)
+	bodies[player].Share = share
+end
+function BodyService:SetFighting(player, fighting)
+	bodies[player].Fighting = fighting
+	bodies[player].Walk = Vector3.zero
+end
+local WorldService = {}
+function WorldService:IsleSpawn(index)
+	assert(index >= 1 and index <= RULES.MaxFighters, "bad spawn")
+	local angle = index / RULES.MaxFighters * 2 * math.pi
+	local at = isleCenter + Vector3.new(math.cos(angle), 0, math.sin(angle)) * isleRadius * 0.6 + Vector3.new(0, 14, 0)
+	return environment.CFrame.lookAt(at, isleCenter + Vector3.new(0, 14, 0))
+end
+function WorldService:IsOnIsle(at)
+	return onIsle(at)
+end
+local TownService = {}
+function TownService:GetState(townId)
+	return towns[townId]
+end
+function TownService:BeginBattle(player)
+	local copy = table.clone(towns[player.UserId])
+	copy.Buildings = {}
+	for index, building in towns[player.UserId].Buildings do
+		copy.Buildings[index] = table.clone(building)
+	end
+	copies[player] = copy
+	return copy
+end
+function TownService:EndBattle(player, reward)
+	assert(copies[player], "EndBattle twice")
+	copies[player] = nil
+	rewards[player] = reward
+end
+
+-- `skill` 0..1: how often and how well this player acts
+local function addPlayer(userId, size, skill)
+	local player = { UserId = userId, Name = `P{userId}`, DisplayName = `P{userId}`, Parent = Players, Skill = skill }
+	towns[userId] = BattleSim.MakeTown(userId, player.Name, size, roll)
+	makeBody(player, TownConfig.Tiers[towns[userId].Tier].Scale)
+	table.insert(Players.List, player)
+	return player
+end
+
+local BattleService = Loader.Require("src/server/Services/BattleService.luau")
+local RivalService = Loader.Require("src/server/Services/RivalService.luau")
+local services = {
+	BodyService = BodyService,
+	WorldService = WorldService,
+	TownService = TownService,
+	BattleService = BattleService,
+	RivalService = RivalService,
+}
+RivalService:Init(services)
+BattleService:Init(services)
+BattleService:Start()
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function hostOf(townId)
+	for player, body in bodies do
+		if player.UserId == townId then
+			return body.Model
+		end
+	end
+	for _, model in workspace:GetChildren() do
+		if model:GetAttribute("TownId") == townId then
+			return model
+		end
+	end
+	return nil
+end
+
+local function play(player, body)
+	local mine = body.Model.PrimaryPart.Position
+	local best, least = nil, math.huge
+	for _, fighter in lastState.Fighters do
+		local host = hostOf(fighter.TownId)
+		if fighter.TownId ~= player.UserId and fighter.Status ~= "Down" and host then
+			local distance = flat(host:FindFirstChild("UpperTorso").Position - mine).Magnitude
+			if distance < least then
+				best, least = host, distance
+			end
+		end
+	end
+	if best == nil then
+		body.Walk = Vector3.zero
+		return
+	end
+	local way = flat(best:FindFirstChild("UpperTorso").Position - mine)
+	local aim = way.Unit
+	local inside = flat(isleCenter - mine)
+	body.Walk = if inside.Magnitude > isleRadius * 0.85 then inside.Unit elseif least > 12 then aim else Vector3.zero
+	if roll() < STEP * (0.8 + 3 * player.Skill) then
+		local moves = if least < 18 then { "Shove", "Shove", "Stomp" } else { "Volley", "Dash" }
+		handlers.BattleMove(player, moves[random:NextInteger(1, #moves)], aim, false)
+	end
+	if roll() < STEP * 0.3 * player.Skill then
+		handlers.BattleMove(player, "Brace", aim, true)
+	end
+end
+
+local function physics()
+	for _, body in bodies do
+		local torso = body.Model.PrimaryPart
+		local stand = 3.2 * body.Scale
+		local grounded = body.Rise <= 0
+			and if body.Fighting
+				then onIsle(torso.Position) and torso.Position.Y - stand <= isleCenter.Y + 0.5
+				else true
+		body.Rise = if grounded then 0 else body.Rise - 196 * STEP
+		body.Knock *= math.exp(-3.2 * STEP)
+		local move = (body.Walk * 38 * body.Share + body.Knock + Vector3.new(0, body.Rise, 0)) * STEP
+		local at = torso.Position + move
+		if grounded and body.Fighting then
+			at = Vector3.new(at.X, isleCenter.Y + stand, at.Z)
+		end
+		local look = if body.Walk.Magnitude > 0.1 then body.Walk else torso.CFrame.LookVector
+		pivotTo(body.Model, environment.CFrame.lookAt(at, at + flat(look)))
+	end
+	for _, model in workspace:GetChildren() do
+		local root = model:FindFirstChild("Root")
+		if root then
+			local velocity = root.AssemblyLinearVelocity
+			assert(velocity.X == velocity.X and velocity.Magnitude < 1e4, "bad velocity")
+			local turn = root:FindFirstChildOfClass("AlignOrientation").CFrame
+			pivotTo(model, CFrame.new(root.Position + velocity * STEP) * turn.Rotation)
+		end
+	end
+end
+
+local function run(seconds, check)
+	for _ = 1, math.floor(seconds / STEP) do
+		now += STEP
+		for _, player in Players.List do
+			if
+				BattleService:IsFighting(player.UserId)
+				and bodies[player]
+				and lastState
+				and lastState.Phase == "Round"
+			then
+				play(player, bodies[player])
+			end
+		end
+		physics()
+		heartbeat(STEP + 1e-6)
+		if check then
+			check()
+		end
+	end
+end
+
+local function rivals()
+	local count = 0
+	for _, fighter in lastState.Fighters do
+		count += if fighter.TownId < 0 then 1 else 0
+	end
+	return count
+end
+
+-- Checks ------------------------------------------------------------------------------------------------------------
+
+run(1)
+assert(lastState.Phase == "Waiting" and #lastState.Fighters == 0)
+
+local watcher = addPlayer(99, 10, 0) -- stays at home the whole time
+local small = addPlayer(50, 2, 1)
+handlers.BattleEnter(small, true)
+assert(not BattleService:IsFighting(50), "a town of two buildings got in")
+
+for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, { 24, 0.8 } } do
+	table.clear(tally)
+	local me = addPlayer(case[1] * 10 + case[2] * 10, case[1], case[2])
+	local whole = towns[me.UserId].Buildings[1].Health
+	handlers.BattleEnter(me, true)
+	assert(BattleService:IsFighting(me.UserId))
+	run(1.5)
+	assert(rivals() == RULES.MinFighters - 1, "rivals did not come")
+	-- What must be ignored
+	for _, bad in { "Fly", 5, Vector3.zero, Vector3.new(0 / 0, 0, 0), Vector3.new(9, 9, 9) } do
+		handlers.BattleMove(me, "Shove", bad, false)
+		handlers.BattleMove(me, bad, Vector3.xAxis, false)
+	end
+	handlers.BattleMove(watcher, "Shove", Vector3.xAxis, false)
+	run(RULES.RoundSeconds * 3 + RULES.BreakSeconds * 3)
+	local function n(kind)
+		return tally[kind] or 0
+	end
+	print(
+		string.format(
+			"%2d buildings, skill %.1f, 3 rounds: knocked out %d, fell %d | rivals knocked out %d, pushed off %d, fell alone %d",
+			case[1],
+			case[2],
+			n("PlayerDown"),
+			n("PlayerPushed") + n("PlayerAlone"),
+			n("RivalDown"),
+			n("RivalPushed"),
+			n("RivalAlone")
+		)
+	)
+	print(
+		string.format(
+			"   shots %d, shoves %d, stomps %d, hits %d, braces %d, broken %d",
+			n("Shot"),
+			n("Shove"),
+			n("Stomp"),
+			n("Hit"),
+			n("BraceOn"),
+			n("BuildingBroken")
+		)
+	)
+	assert(n("RoundEnd") == 3 and n("Hit") > 0)
+	handlers.BattleEnter(me, false)
+	run(1)
+	assert(BattleService:IsFighting(me.UserId), "left too soon")
+	run(RULES.LeaveSeconds)
+	assert(not BattleService:IsFighting(me.UserId))
+	assert((bodies[me].Model.PrimaryPart.Position - HOME.Position).Magnitude < 1, "not home")
+	assert(bodies[me].Share == 1 and not bodies[me].Fighting and copies[me] == nil)
+	assert(towns[me.UserId].Buildings[1].Health == whole)
+	print(`   took home {rewards[me].Wood or 0} wood, {rewards[me].Ore or 0} ore`)
+	run(2)
+	assert(#lastState.Fighters == 0 and lastState.Phase == "Waiting", "rivals stayed behind")
+end
+assert((bodies[watcher].Model.PrimaryPart.Position - HOME.Position).Magnitude < 1, "a peaceful giant was moved")
+
+-- Eight players: rivals make room; dying, leaving the game and shutting down give everything back
+local eight = {}
+for index = 1, 8 do
+	eight[index] = addPlayer(index, 6 + index * 2, 0.7)
+	handlers.BattleEnter(eight[index], true)
+	run(3)
+end
+run(RULES.Rivals.StayAfterHit + 30)
+assert(rivals() == 0, "rivals did not make room")
+local ninth = addPlayer(9, 9, 1)
+handlers.BattleEnter(ninth, true)
+assert(not BattleService:IsFighting(9), "a ninth got in")
+
+local dead = eight[1]
+local old = bodies[dead]
+bodies[dead] = nil
+old.Model:Destroy()
+run(1)
+makeBody(dead, 4)
+run(RULES.DownSeconds + 1)
+assert(bodies[dead].Fighting and bodies[dead].Model.PrimaryPart.Position.Z < -1000, "not back on the isle")
+
+local gone = eight[2]
+gone.Parent = nil
+leaving(gone)
+table.remove(Players.List, table.find(Players.List, gone))
+bodies[gone] = nil
+assert(copies[gone] == nil and not BattleService:IsFighting(2))
+
+table.clear(sent)
+rays = 0
+local begun = os.clock()
+run(60)
+print(
+	string.format(
+		"seven players: %.2f ms per step here (with the stand-in physics), %d rays",
+		(os.clock() - begun) / 60 * STEP * 1000,
+		rays
+	)
+)
+print(
+	`per second: BattleState {math.floor((sent.BattleState or 0) / 6) / 10}, BattleEvents {math.floor(
+		(sent.BattleEvents or 0) / 6
+	) / 10}`
+)
+closing()
+assert(next(copies) == nil, "a town was not given back")
+print("battle run: all checks passed")
