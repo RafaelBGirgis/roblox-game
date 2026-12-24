@@ -1,0 +1,475 @@
+--!strict
+-- Writing a kingdom down for a data store and building it again from whatever comes back, however old or damaged.
+local BuildingConfig = require(script.Parent.Parent.Parent.Config.BuildingConfig)
+local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
+local Core = require(script.Parent.Core)
+local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
+local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
+local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
+local Grid = require(script.Parent.Parent.Parent.Grid)
+local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
+local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
+local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
+local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
+local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+
+type KingdomState = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+
+local KINGDOM = TownConfig.Kingdom
+
+local Save = {}
+
+Save.Version = 2 -- 1 was TownSim; raise it only when Import must treat older saves differently
+
+-- Limits for what is read back, far beyond any real town
+local MOST = 1e9
+local MOST_PEOPLE = 5000
+local MOST_GOODS = 1e5
+local MOST_STORIES = 400 -- in Memory.Told
+local MOST_BUILDINGS = 1200
+local MOST_EXPEDITIONS = 20
+local LONGEST_TEXT = 200
+
+-- Data stores refuse NaN, and infinity comes back as something else.
+local function plain(value: number): number
+	return if value == value then math.clamp(value, -1e15, 1e15) else 0
+end
+
+local function plainMap(map: { [any]: number }): { [string]: number }
+	local copy = {}
+	for key, value in map do
+		copy[key] = plain(value)
+	end
+	return copy
+end
+
+-- Everything worth keeping, as a new table that a data store accepts: text keys or lists, never both in one table.
+-- Beds, limits, workers, needs and rates follow from the rest; events not yet sent are for this visit only.
+function Save.Export(state: KingdomState): any
+	local memory = Core.Memory(state)
+	local buildings = {}
+	for index, building in state.Buildings do
+		buildings[index] = {
+			Id = plain(building.Id),
+			Kind = building.Kind,
+			Grid = building.Grid,
+			Plot = plain(building.Plot),
+			Turn = plain(building.Turn),
+			Level = plain(building.Level),
+			Health = plain(building.Health),
+			Progress = plain(building.Progress),
+			Rise = if building.Rise then plain(building.Rise) else nil,
+		}
+	end
+	local land = {}
+	for id, ground in state.Land do
+		land[id] = { Cells = ground.Cells, Found = ground.Found }
+	end
+	local expeditions = {}
+	for index, expedition in state.Expeditions do
+		expeditions[index] = {
+			Id = plain(expedition.Id),
+			Place = expedition.Place,
+			People = plain(expedition.People),
+			Seconds = plain(expedition.Seconds),
+			Left = plain(expedition.Left),
+			Brings = plainMap(expedition.Brings),
+		}
+	end
+	local request = state.Request
+	return {
+		Version = Save.Version,
+		State = {
+			Land = land,
+			Open = table.clone(state.Open :: any),
+			Buildings = buildings,
+			Goods = plainMap(state.Goods),
+			Coins = plain(state.Coins),
+			CoinsPerMinute = plain(state.CoinsPerMinute),
+			People = plainMap(state.People :: any),
+			Mood = plain(state.Mood),
+			Power = plainMap(state.Power),
+			Expeditions = expeditions,
+			Tier = plain(state.Tier),
+			Culture = plainMap(state.Culture),
+			Request = if request
+				then { Id = plain(request.Id), Kind = request.Kind, Progress = plain(request.Progress) }
+				else nil,
+			Flood = plain(state.Flood),
+			Legends = table.clone(state.Legends),
+			NextId = plain(state.NextId),
+			Clock = plain(state.Clock),
+			Residents = table.clone(state.Residents),
+			Festivals = plainMap(state.Festivals),
+			Festival = state.Festival,
+			Discoveries = table.clone(state.Discoveries),
+			Golem = state.Golem,
+			MostPeople = plain(state.MostPeople),
+			Totals = plainMap(state.Totals),
+		},
+		Memory = {
+			QuakeWait = plain(memory.QuakeWait),
+			Flooded = memory.Flooded,
+			Short = table.clone(memory.Short),
+			RequestWait = plain(memory.RequestWait),
+			Finished = plainMap(memory.Finished),
+			FinishedCount = plain(memory.FinishedCount),
+			Told = table.clone(memory.Told),
+			QuakeStories = plain(memory.QuakeStories),
+			NextQuakeStory = plain(memory.NextQuakeStory),
+			ResidentWait = plain(memory.ResidentWait),
+			Held = plainMap(memory.Held),
+			FestivalLeft = plain(memory.FestivalLeft),
+			FestivalFrom = plainMap(memory.FestivalFrom),
+			Together = memory.Together,
+			Best = plainMap(memory.Best),
+		},
+	}
+end
+
+local function asTable(value: any): { [any]: any }
+	return if type(value) == "table" then value else {}
+end
+
+local function asNumber(value: any, default: number, least: number, most: number): number
+	if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
+		return default
+	end
+	return math.clamp(value, least, most)
+end
+
+local function asWhole(value: any, default: number, least: number, most: number): number
+	return math.floor(asNumber(value, default, least, most))
+end
+
+local function asKey(value: any, config: { [any]: any }): string?
+	return if type(value) == "string" and config[value] ~= nil then value else nil
+end
+
+-- Land that is not in one piece starts again as it was at birth; what stood there is paid back.
+local function importLand(state: KingdomState, saved: { [any]: any })
+	for _, id in Grid.Ids do
+		local entry = asTable(saved[id])
+		local land = state.Land[id]
+		if Grid.Valid(id, entry.Cells) then
+			land.Cells = entry.Cells
+		end
+		if GridConfig.Grids[id].Kind == "Cave" then
+			local found = if type(entry.Found) == "string"
+					and #entry.Found == #land.Found
+					and string.match(entry.Found, "^[01]+$")
+				then entry.Found :: string
+				else land.Found
+			-- What lies open has been looked at
+			local cells: { string } = {}
+			for cell = 1, #found do
+				local open = string.sub(land.Cells, cell, cell) == "1" or string.sub(found, cell, cell) == "1"
+				cells[cell] = if open then "1" else "0"
+			end
+			land.Found = table.concat(cells)
+		end
+	end
+end
+
+local function payBack(state: KingdomState, kind: string, level: number)
+	local config = CityConfig[kind]
+	for good, amount in config.Cost do
+		state.Goods[good] += amount -- more than the stores hold, if need be
+	end
+	state.Coins += config.Coins
+	for index = 1, level - 1 do
+		local step = if config.Levels then config.Levels[index] else nil
+		if step then
+			for good, amount in step.Cost do
+				state.Goods[good] += amount
+			end
+			state.Coins += step.Coins
+		end
+	end
+end
+
+-- Whatever can no longer stand where it is, because the rules or the land changed, is taken down and paid back.
+local function importBuildings(state: KingdomState, saved: { [any]: any })
+	local used: { [number]: boolean } = {}
+	local single: { [string]: boolean } = {}
+	local unnamed: { Building } = {}
+	local highest = 0
+	-- Fits only asks for open districts; these are checked by where things stand
+	local opened = state.Open
+	local all: any = {}
+	for _, id in Grid.Ids do
+		all[id] = true
+	end
+	state.Open = all
+	for index = 1, math.min(#saved, MOST_BUILDINGS) do
+		local entry = asTable(saved[index])
+		local kind = asKey(entry.Kind, CityConfig)
+		local id = asKey(entry.Grid, GridConfig.Grids) :: any
+		if kind == nil or id == nil then
+			continue
+		end
+		local config = CityConfig[kind]
+		local level = asWhole(entry.Level, 1, 1, config.MaxLevel or 1)
+		local plot = asWhole(entry.Plot, 0, 0, MOST)
+		local turn = if GridConfig.Grids[id :: any].Kind == "Deck" then asWhole(entry.Turn, 0, 0, 3) else 0
+		if config.OnlyOne and single[kind] then
+			continue
+		elseif not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
+			payBack(state, kind, level)
+			continue
+		end
+		single[kind] = true
+		local number = asWhole(entry.Id, 0, 0, MOST)
+		local building: Building = {
+			Id = number,
+			Kind = kind,
+			Grid = id,
+			Plot = plot,
+			Turn = turn,
+			Level = level,
+			Health = asNumber(entry.Health, 1, 0, 1),
+			Progress = asNumber(entry.Progress, 1, 0, 1),
+			Work = 0,
+			Rise = if kind == "House" and level < 4 then asNumber(entry.Rise, 0, 0, 1) else nil,
+		}
+		if number >= 1 and number < MOST / 2 and not used[number] then
+			used[number] = true
+			highest = math.max(highest, number)
+		else
+			table.insert(unnamed, building)
+		end
+		table.insert(state.Buildings, building)
+		opened[id :: any] = true
+	end
+	state.Open = opened
+	for _, building in unnamed do
+		highest += 1
+		building.Id = highest
+	end
+	state.NextId = math.max(highest + 1, state.NextId)
+end
+
+local function importExpeditions(state: KingdomState, saved: { [any]: any })
+	for index = 1, math.min(#saved, MOST_EXPEDITIONS) do
+		local entry = asTable(saved[index])
+		if type(entry.Place) == "string" and string.match(entry.Place, "^%a+$") and #entry.Place <= 40 then
+			local brings: { [string]: number } = {}
+			local goods = asTable(entry.Brings)
+			for _, good in Core.Goods do
+				local amount = asNumber(goods[good], 0, 0, MOST_GOODS)
+				if amount > 0 then
+					brings[good] = amount
+				end
+			end
+			local seconds = asNumber(entry.Seconds, 60, 1, 7 * 86400)
+			local number = asWhole(entry.Id, state.NextId, 1, MOST / 2)
+			state.NextId = math.max(state.NextId, number + 1)
+			table.insert(state.Expeditions, {
+				Id = number,
+				Place = entry.Place,
+				People = asWhole(entry.People, 1, 0, MOST_PEOPLE),
+				Seconds = seconds,
+				Left = asNumber(entry.Left, 0, 0, seconds),
+				Brings = brings,
+			})
+		end
+	end
+end
+
+local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: boolean)
+	local memory = Core.Memory(state)
+	local clock = state.Clock
+	memory.QuakeWait = asNumber(saved.QuakeWait, 0, -MOST, TownConfig.QuakeCooldown)
+	memory.Flooded = saved.Flooded == true
+	memory.QuakeStories = asWhole(saved.QuakeStories, 0, 0, MOST)
+	memory.NextQuakeStory = asNumber(saved.NextQuakeStory, 0, 0, clock + TownConfig.QuakeLegendSeconds)
+	memory.ResidentWait = asNumber(saved.ResidentWait, 0, 0, TownConfig.ResidentGapSeconds)
+	memory.Together = saved.Together == true
+	memory.Sent = state.Totals.Expeditions
+
+	if not isOld then
+		-- The first version asked for other things
+		memory.RequestWait = asNumber(saved.RequestWait, 0, -MOST, TownConfig.RequestGapSeconds)
+		local short = asTable(saved.Short)
+		memory.Short.Water = if short.Water == true then true else nil
+		memory.Short.Food = if short.Food == true then true else nil
+		local finished = asTable(saved.Finished)
+		memory.FinishedCount = asWhole(saved.FinishedCount, 0, 0, MOST)
+		for kind in KingdomRequestConfig do
+			local count = asWhole(finished[kind], 0, 0, MOST)
+			if count > 0 then
+				memory.Finished[kind] = count
+				memory.FinishedCount = math.max(memory.FinishedCount, count)
+			end
+		end
+		local best = asTable(saved.Best)
+		local castle = asWhole(best.Castle, 0, 0, #KINGDOM.CastleGifts)
+		memory.Best.Castle = if castle > 0 then castle else nil
+		for _, rank in Core.Ranks do
+			local count = asWhole(best[rank], 0, 0, MOST_PEOPLE)
+			memory.Best[rank] = if count > 0 then count else nil
+		end
+	end
+	local stories = 0
+	for key, told in asTable(saved.Told) do
+		if type(key) == "string" and #key <= LONGEST_TEXT and utf8.len(key) and told == true then
+			memory.Told[key] = true
+			stories += 1
+			if stories >= MOST_STORIES then
+				break
+			end
+		end
+	end
+	local held, from = asTable(saved.Held), asTable(saved.FestivalFrom)
+	for id, festival in FestivalConfig do
+		local seconds = asNumber(held[id], 0, 0, festival.HoldSeconds)
+		if seconds > 0 then
+			memory.Held[id] = seconds
+		end
+		local back = asNumber(from[id], 0, 0, clock + TownConfig.FestivalRestSeconds)
+		if back > 0 then
+			memory.FestivalFrom[id] = back
+		end
+	end
+	local festival = state.Festival
+	if festival then
+		memory.FestivalLeft = asNumber(saved.FestivalLeft, 0, 0, FestivalConfig[festival].Seconds)
+		if memory.FestivalLeft <= 0 then
+			state.Festival = nil
+		end
+	end
+end
+
+-- A town of the first version: its people come along, its buildings and goods are paid out as the goods of today.
+local function importOld(state: KingdomState, saved: { [any]: any })
+	local lived = asNumber(saved.Population, KINGDOM.StartPeople, KINGDOM.StartPeople, MOST_PEOPLE)
+	state.People.Settlers = math.min(lived, KINGDOM.ImportPeople)
+	local goods = asTable(saved.Resources)
+	for old, good in Core.OldGoods do
+		state.Goods[good] += asNumber(goods[old], 0, 0, MOST_GOODS)
+	end
+	local buildings = asTable(saved.Buildings)
+	for index = 1, math.min(#buildings, MOST_BUILDINGS) do
+		local kind = asKey(asTable(buildings[index]).Kind, BuildingConfig)
+		if kind then
+			for old, amount in BuildingConfig[kind].Cost do
+				state.Goods[Core.OldGoods[old]] += amount
+			end
+			state.Coins += 5
+		end
+	end
+end
+
+-- Builds a kingdom from what Export (or TownSim.Export) made into the fresh `state`. Nothing in `data` is trusted, changed or
+-- kept. False means that this is no town, or one from a newer game: then the save must be left alone.
+function Save.Import(state: KingdomState, data: any): boolean
+	if type(data) ~= "table" or type(data.State) ~= "table" then
+		return false
+	end
+	local version = data.Version
+	if type(version) ~= "number" or not (version >= 1 and version <= Save.Version) then
+		return false
+	end
+	local isOld = version < 2
+	local saved: { [any]: any } = data.State
+
+	state.Mood = asNumber(saved.Mood, state.Mood, 0, 1)
+	state.Clock = asNumber(saved.Clock, 0, 0, MOST)
+	local culture = asTable(saved.Culture)
+	for _, id in Core.Cultures do
+		state.Culture[id] = asNumber(culture[id], 0, 0, MOST)
+	end
+
+	if isOld then
+		importOld(state, saved)
+	else
+		state.Flood = asNumber(saved.Flood, 0, 0, 1)
+		state.Coins = asNumber(saved.Coins, state.Coins, 0, MOST)
+		state.CoinsPerMinute = asNumber(saved.CoinsPerMinute, 0, -MOST, MOST)
+		state.NextId = asWhole(saved.NextId, 1, 1, MOST / 2)
+		local goods, people, power = asTable(saved.Goods), asTable(saved.People), asTable(saved.Power)
+		for _, good in Core.Goods do
+			state.Goods[good] = asNumber(goods[good], state.Goods[good], 0, MOST_GOODS)
+		end
+		for _, rank in Core.Ranks do
+			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0;
+			(state.People :: any)[rank] = asNumber(people[rank], least, least, MOST_PEOPLE)
+		end
+		for id, config in PowerConfig do
+			state.Power[id] = asWhole(power[id], 0, 0, config.MostLevel)
+		end
+	end
+
+	-- A save from before MostPeople was kept still knows how big the town once was.
+	local count = math.max(Core.People(state), asWhole(saved.MostPeople, 0, 0, MOST_PEOPLE))
+	if isOld then
+		local savedTier = asWhole(saved.Tier, 1, 1, #TownConfig.Tiers)
+		count = math.max(count, TownConfig.Tiers[savedTier].Population)
+		count = math.max(count, asWhole(saved.Population, 0, 0, MOST_PEOPLE))
+	end
+	state.MostPeople = count
+	local golem = asKey(saved.Golem, GolemConfig.Kinds)
+	if golem and count >= GolemConfig.Kinds[golem].UnlockPopulation then
+		state.Golem = golem
+	end
+	-- Land and size that the people have earned anyway are not announced again.
+	local open = asTable(saved.Open)
+	for _, id in Grid.Ids do
+		state.Open[id] = count >= GridConfig.Grids[id].People or (not isOld and open[id] == true)
+	end
+	for tier, config in KINGDOM.Tiers do
+		if count >= config.People then
+			state.Tier = tier
+		end
+	end
+	if not isOld then
+		importLand(state, asTable(saved.Land))
+		importBuildings(state, asTable(saved.Buildings))
+		importExpeditions(state, asTable(saved.Expeditions))
+		local request = asTable(saved.Request)
+		local kind = asKey(request.Kind, KingdomRequestConfig)
+		if kind then
+			local id = asWhole(request.Id, state.NextId, 1, MOST / 2)
+			state.Request = { Id = id, Kind = kind, Progress = asNumber(request.Progress, 0, 0, 1) }
+			state.NextId = math.max(state.NextId, id + 1)
+		end
+	end
+
+	local legends = asTable(saved.Legends)
+	for index = math.max(1, #legends - TownConfig.MaxLegends + 1), #legends do
+		local text = legends[index]
+		if type(text) == "string" and #text <= LONGEST_TEXT and utf8.len(text) then
+			table.insert(state.Legends, text)
+		end
+	end
+	local residents = asTable(saved.Residents)
+	for index = 1, math.min(#residents, 200) do
+		local id = asKey(residents[index], ResidentConfig)
+		if id and not table.find(state.Residents, id) then
+			table.insert(state.Residents, id)
+		end
+	end
+	local festivals, discoveries = asTable(saved.Festivals), asTable(saved.Discoveries)
+	for id in FestivalConfig do
+		local times = asWhole(festivals[id], 0, 0, MOST)
+		state.Festivals[id] = if times > 0 then times else nil
+	end
+	for id in DiscoveryConfig do
+		state.Discoveries[id] = if discoveries[id] == true then true else nil
+	end
+	local totals = asTable(saved.Totals)
+	for name in state.Totals do
+		state.Totals[name] = asNumber(totals[name], 0, 0, MOST)
+	end
+	state.Festival = asKey(saved.Festival, FestivalConfig)
+
+	importMemory(state, asTable(data.Memory), isOld)
+	if isOld then
+		state.Festival = nil
+	end
+	return true
+end
+
+return table.freeze(Save)

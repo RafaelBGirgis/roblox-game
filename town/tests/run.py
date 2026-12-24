@@ -80,7 +80,7 @@ def main() -> int:
         for test in tests:
             folder = out / test.stem
             folder.mkdir(parents=True)
-            for helper in ("server_sim.luau", "bot.luau"):
+            for helper in ("server_sim.luau", "bot.luau", "kingdom_bot.luau"):
                 shutil.copyfile(TESTS / helper, folder / helper)
             entry = unit.generate(folder, [test])
             harness = folder / "harness.luau"
