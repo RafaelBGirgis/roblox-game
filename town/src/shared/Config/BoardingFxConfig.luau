@@ -15,14 +15,14 @@ export type Quality = {
 local rgb = Color3.fromRGB
 
 local BoardingFxConfig = {
-	SoldierUnits = 0.21, -- height; townspeople are 0.15
+	SoldierUnits = 0.12, -- height; a cottage is 0.14 wide
 	StepSeconds = 0.2, -- expected time between two snapshots
 	FarStuds = 330, -- soldiers further than this from the camera are not drawn
 	RankSeconds = 0.25, -- how often it is decided who is drawn in full
 	HeartBonus = 45, -- studs that a soldier in the chest counts as nearer
 	OwnBonus = 60, -- and one on the player's own golem
 	FrontUnits = 0.1, -- how far behind a cave's opening they walk
-	Scatter = { Deck = 1.15, Side = 0.35, Depth = 1.2, Heart = { 2.6, 5 } }, -- cells beside the middle of theirs; in a cave to the side, and into it; in
+	Scatter = { Deck = 1.8, Side = 0.35, Depth = 1.2, Heart = { 5.2, 10 } }, -- cells beside the middle of theirs; in a cave to the side, and into it; in
 	-- the heart to the left and right of the gem
 	TurnSpeed = 10,
 
