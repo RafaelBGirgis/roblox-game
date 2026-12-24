@@ -1,0 +1,215 @@
+--!strict
+-- From the kingdom's state to what the screens draw: cards, the thing in hand, a stroke, a building, the map, the sheet.
+-- Pure; CityController and HudController pass the results on to the views.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityConfig = require(Shared.Config.CityConfig)
+local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
+local KingdomTypes = require(Shared.KingdomTypes)
+local PeopleConfig = require(Shared.Config.PeopleConfig)
+local TownConfig = require(Shared.Config.TownConfig)
+
+local CityBuildView = require(script.Parent.CityBuildView)
+local CitySheet = require(script.Parent.CitySheet)
+local CityWords = require(script.Parent.CityWords)
+
+type State = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+type GridId = KingdomTypes.GridId
+
+local CityFeed = {}
+
+function CityFeed.Card(state: State, kind: string, grid: GridId, wanted: string?): CityBuildView.Card
+	local config = CityConfig[kind]
+	local locked = CityWords.Most(state) < config.People
+	local elsewhere = CityWords.PlaceReason(kind, grid)
+	local wonder = CityWords.Wonder(state, kind)
+	local text = config.Description
+	if kind == "House" then
+		text = `A home for {PeopleConfig.Ranks.Settlers.PerHouse}. It rises when they have all they need.`
+	end
+	return {
+		Kind = kind,
+		Name = config.Name,
+		Text = text,
+		Flow = CityWords.Flow(kind),
+		Workers = CityWords.WorkerText(kind),
+		Cost = CityWords.KindCost(state, kind),
+		Reason = if locked
+			then `Opens at {config.People} people`
+			else CityWords.Blocked(state, kind) or (if elsewhere
+				then (if config.Place == "Cave"
+					then "Stands inside you. Tap to go there."
+					else "Stands in the open. Tap to go there.")
+				else nil),
+		Locked = locked,
+		Elsewhere = elsewhere ~= nil,
+		Wanted = kind == wanted,
+		Progress = if not locked and wonder < 1 then wonder else nil,
+	}
+end
+
+function CityFeed.Cards(state: State, group: CityWords.Group, grid: GridId, wanted: string?): { CityBuildView.Card }
+	local cards = {}
+	for _, kind in CityWords.Kinds(state, group, grid) do
+		local card = CityFeed.Card(state, kind, grid, wanted)
+		if card.Wanted then
+			table.insert(cards, 1, card)
+		else
+			table.insert(cards, card)
+		end
+	end
+	return cards
+end
+
+-- What a stroke is about. `cells` is how many were painted in it so far.
+function CityFeed.Paint(
+	state: State,
+	tool: KingdomTypes.Tool,
+	cells: number,
+	problem: string?,
+	touch: boolean
+): CityBuildView.Paint
+	local info = CityWords.ToolInfo[tool]
+	local each = KingdomSim.PaintCost(tool)
+	return {
+		Tool = tool,
+		Title = info.Name,
+		Text = info.Text,
+		Now = if cells > 0 then CityWords.Stroke(tool, cells) else nil,
+		Cost = CityWords.Cost(state, CityWords.StrokeCost(each, math.max(1, cells)), 0),
+		Problem = problem,
+		Tip = if touch
+			then "Two fingers move and zoom the view."
+			else "Scroll to zoom, hold the right button to turn, the middle one to move.",
+	}
+end
+
+local function inspectText(state: State, building: Building): string
+	local config = CityConfig[building.Kind]
+	if building.Kind == "House" then
+		return "Everybody here has what they need."
+	elseif config.Serves then
+		local homes = 0
+		for id in Grid.Near(state, building.Id, config.Range or 0) do
+			local near = CityWords.Building(state, id)
+			homes += if near and near.Kind == "House" then 1 else 0
+		end
+		return `{config.Description} {if homes == 1 then "1 home" else `{homes} homes`} in reach, along the dots.`
+	elseif building.Health < 0.7 then
+		return "A bit cracked. " .. config.Description
+	elseif config.Stock then
+		return `Room for {config.Stock} more of every good.`
+	elseif building.Kind == "Keep" then
+		return `Castle rank {state.Castle.Rank}. {config.Description}`
+	end
+	return config.Description
+end
+
+function CityFeed.Inspect(state: State, building: Building, repairWood: number?, sure: boolean): CityBuildView.Inspect
+	local config = CityConfig[building.Kind]
+	local broken = building.Progress >= 1 and building.Health < TownConfig.BrokenBelow
+	local lacks = CityWords.Lacks(building)
+	local rise = CityWords.Rise(state, building)
+	local title, work, share = config.Name, CityWords.Work(building), building.Work
+	local needs: { CityWords.Need }? = nil
+	if building.Progress < 1 then
+		share = building.Progress
+	elseif building.Kind == "House" then
+		local rank = CityWords.HouseRank(building)
+		title = `House of {PeopleConfig.Ranks[rank].Name}`
+		local found = CityWords.NeedsOf(state, rank)
+		-- Services reach some houses and not others
+		local missing = KingdomSim.Missing(state, building.Id)
+		for _, need in found do
+			if need.Service then
+				need.Met = if table.find(missing, need.Id) then 0 else 1
+			end
+		end
+		needs = found
+		local short = {}
+		for _, need in found do
+			if need.Met < 0.9 then
+				table.insert(short, if need.Id == "Food" then "food" else string.lower(need.Name))
+			end
+		end
+		if not broken then
+			local met = #found - #short
+			work, share = `{met} of {#found} needs met`, met / math.max(1, #found)
+			if lacks == nil and #short > 0 then
+				lacks = `They need more: {table.concat(short, ", ")}.`
+			end
+		end
+	elseif config.Workers <= 0 and config.Makes == nil and not broken then
+		work, share = if lacks then "Not in use" else "All is well", if lacks then 0 else 1
+	end
+	return {
+		Title = title,
+		Work = work,
+		Share = share,
+		Broken = broken,
+		Lacks = lacks,
+		Text = inspectText(state, building),
+		-- Standing still it says what it could do
+		Flow = CityWords.Flow(
+			building.Kind,
+			if building.Progress < 1 or building.Work <= 0.01 then 1 else building.Work
+		),
+		Workers = CityWords.WorkerText(building.Kind),
+		Needs = needs,
+		Repair = if repairWood and repairWood > 0 then CityWords.Cost(state, { Wood = repairWood }, 0) else nil,
+		Rise = if rise then { Can = rise.Can, Text = rise.Text, Cost = rise.Cost } else nil,
+		Remove = if sure then "Really?\nTap again" else "Remove",
+		CanRemove = building.Id > 0,
+	}
+end
+
+-- What a full repair costs in wood, or nil when there is nothing worth repairing.
+function CityFeed.RepairWood(state: State, building: Building): number?
+	return if building.Health > 0.99 then nil else KingdomSim.RepairCost(state, building.Id)
+end
+
+function CityFeed.Places(state: State, goal: CityWords.Goal?): { CityBuildView.Place }
+	local alerts: { [string]: boolean } = {}
+	for _, building in state.Buildings do
+		local config = CityConfig[building.Kind]
+		if building.Progress >= 1 and not config.Decor then
+			if building.Health < TownConfig.BrokenBelow or building.Lacks == "Road" then
+				alerts[building.Grid] = true
+			end
+		end
+	end
+	local list = {}
+	for _, id in CityWords.GridOrder do
+		local grid = GridConfig.Grids[id]
+		table.insert(list, {
+			Id = id :: string,
+			Name = grid.Name,
+			Open = state.Open[id] == true,
+			People = grid.People,
+			Alert = alerts[id] == true,
+			Wanted = goal ~= nil and goal.Grid == id,
+		})
+	end
+	return list
+end
+
+function CityFeed.Sheet(state: State): CitySheet.Data
+	local name, steps = CityWords.Castle(state)
+	return {
+		Coins = state.Coins,
+		CoinsPerMinute = state.CoinsPerMinute,
+		Lines = CityWords.Ledger(state),
+		Ranks = CityWords.Ranks(state),
+		Tip = CityWords.PeopleTip(state),
+		CastleName = name,
+		CastleRank = state.Castle.Rank,
+		CastleSteps = steps,
+		ShowCastle = CityWords.ShowsCastle(state),
+	}
+end
+
+return CityFeed

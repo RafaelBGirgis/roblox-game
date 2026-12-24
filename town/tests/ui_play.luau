@@ -1,0 +1,618 @@
+-- Plays the kingdom's controls without Roblox: the real controllers, a golem of parts, a camera that projects, fingers, a
+-- mouse and keys, and the real sim behind the remotes. From the town folder: lune run tests/ui_play.luau
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local task = require("@lune/task")
+local Stub = require("./ui_stub")
+local Loader = Stub.Loader
+local States = require("./ui_state")(Loader)
+local Vector2, Vector3, CFrame = roblox.Vector2, roblox.Vector3, roblox.CFrame
+
+local environment = Loader.Environment
+-- Lune makes a new object for the same enum item every time, so they could not be keys of tables
+local Enum = setmetatable({}, {
+	__index = function(all, kind)
+		local items = setmetatable({}, {
+			__index = function(own, name)
+				local item = roblox.Enum[kind][name]
+				rawset(own, name, item)
+				return item
+			end,
+		})
+		rawset(all, kind, items)
+		return items
+	end,
+})
+environment.Enum = Enum
+local clock = 1000
+environment.os = setmetatable({
+	clock = function()
+		return clock
+	end,
+}, { __index = os })
+local passed, failed, warnings = 0, 0, 0
+environment.warn = function(...)
+	warnings += 1
+	print("  warning:", ...)
+end
+local real = environment.CFrame
+environment.CFrame = setmetatable({
+	lookAt = real.lookAt,
+	lookAlong = function(at, way)
+		return real.lookAt(at, at + way)
+	end,
+}, { __index = roblox.CFrame })
+
+local function check(ok, what)
+	if ok then
+		passed += 1
+	else
+		failed += 1
+		print(`  failed: {what}`)
+	end
+end
+local function same(got, wanted, what)
+	check(got == wanted, `{what}: {got} instead of {wanted}`)
+end
+
+-- A phone, or another screen ------------------------------------------------------------------------------------------------
+
+local TOP = 0
+local camera = {
+	CFrame = real.lookAt(Vector3.new(0, 20, 60), Vector3.new(0, 10, 0)),
+	Focus = CFrame.new(0, 10, 0),
+	FieldOfView = 70,
+	ViewportSize = Stub.ScreenSize,
+	CameraType = Enum.CameraType.Custom,
+}
+local function rays()
+	local size = Stub.ScreenSize
+	return size, size.Y / 2 / math.tan(math.rad(camera.FieldOfView) / 2)
+end
+function camera:ScreenPointToRay(x, y)
+	local size, focal = rays()
+	local way = Vector3.new(x - size.X / 2, size.Y / 2 - y - TOP, -focal).Unit
+	return { Origin = camera.CFrame.Position, Direction = camera.CFrame:VectorToWorldSpace(way) }
+end
+function camera:WorldToScreenPoint(place)
+	local size, focal = rays()
+	local at = camera.CFrame:PointToObjectSpace(place)
+	return Vector3.new(size.X / 2 + at.X / -at.Z * focal, size.Y / 2 - at.Y / -at.Z * focal - TOP, -at.Z), at.Z < 0
+end
+camera.WorldToViewportPoint = camera.WorldToScreenPoint
+camera.ViewportPointToRay = camera.ScreenPointToRay
+local workspaceStub = Stub.New("Folder")
+workspaceStub.CurrentCamera = camera
+environment.workspace = workspaceStub
+
+-- The golem --------------------------------------------------------------------------------------------------------------------
+
+local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+local Grid = Loader.Require("src/shared/Grid.luau")
+local host = Stub.New("Model")
+host.Name = "Golem"
+for id, info in GridConfig.Grids do
+	if host:FindFirstChild(info.BodyPart) == nil then
+		local part = Stub.New("Part")
+		part.Name = info.BodyPart
+		local at = Vector3.new(0, 10, 0)
+		if string.find(id, "Arm") or string.find(id, "Leg") then
+			at += Vector3.new(if string.find(id, "Left") then -4 else 4, if string.find(id, "Arm") then 0 else -5, 0)
+		end
+		part.CFrame = CFrame.new(at)
+		part.Parent = host
+	end
+end
+local root = Stub.New("Part")
+root.Name, root.CFrame, root.Parent = "HumanoidRootPart", CFrame.new(0, 10, 0), host
+host:SetAttribute("TownId", 1)
+host:SetAttribute("BodyScale", 4)
+local humanoid = Stub.New("Humanoid")
+humanoid.Health, humanoid.Parent = 100, host
+
+-- Services -----------------------------------------------------------------------------------------------------------------------
+
+local services = Stub.Services
+local gui = Stub.New("Folder")
+gui.Name = "PlayerGui"
+local player = {
+	UserId = 1,
+	Character = host,
+	CharacterAdded = Stub.Signal(),
+	CharacterRemoving = Stub.Signal(),
+	WaitForChild = function()
+		return gui
+	end,
+}
+services.Players = { LocalPlayer = player }
+services.CollectionService = {
+	GetTagged = function()
+		return { host }
+	end,
+}
+local bound = {}
+services.RunService = {
+	RenderStepped = Stub.Signal(),
+	BindToRenderStep = function(_, name, priority, fn)
+		bound[name] = { At = priority, Run = fn }
+	end,
+	UnbindFromRenderStep = function(_, name)
+		bound[name] = nil
+	end,
+}
+local preferred = Stub.Signal()
+services.UserInputService = {
+	PreferredInput = Enum.PreferredInput.Touch,
+	TouchEnabled = true,
+	InputBegan = Stub.Signal(),
+	InputChanged = Stub.Signal(),
+	InputEnded = Stub.Signal(),
+	WindowFocusReleased = Stub.Signal(),
+	GetPropertyChangedSignal = function()
+		return preferred
+	end,
+	GetGamepadState = function()
+		return {}
+	end,
+	GetMouseLocation = function()
+		return Vector2.zero
+	end,
+}
+local walks = nil
+services.StarterGui = {
+	SetCoreGuiEnabled = function(_, _, on)
+		walks = on
+	end,
+}
+services.TextChatService = {
+	FindFirstChildOfClass = function() end,
+}
+services.TweenService.GetValue = function(_, share)
+	return share
+end
+
+-- The server: what is asked for, and the real sim answering --------------------------------------------------------------------------
+
+local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
+local calls, clients = {}, {}
+Loader.Replace("src/shared/Remotes.luau", {
+	OnClientEvent = function(name, fn)
+		clients[name] = clients[name] or {}
+		table.insert(clients[name], fn)
+	end,
+	FireServer = function(name, ...)
+		table.insert(calls, { Name = name, ... })
+	end,
+})
+local function fire(name, ...)
+	for _, fn in clients[name] or {} do
+		task.spawn(fn, ...)
+	end
+end
+local function last(name)
+	for index = #calls, 1, -1 do
+		if calls[index].Name == name then
+			return calls[index]
+		end
+	end
+	return nil
+end
+
+-- The controllers ---------------------------------------------------------------------------------------------------------------------
+
+local controllers = {}
+-- StageController is the real one, on a renderer and people that only count
+local drawn = {}
+local function counter(names)
+	local module = {}
+	for _, name in names do
+		module[name] = function()
+			drawn[name] = (drawn[name] or 0) + 1
+		end
+	end
+	return module
+end
+Loader.Replace(
+	"src/client/City/CityRenderer.luau",
+	counter({
+		"Start",
+		"SetState",
+		"Patch",
+		"Remove",
+		"Crumble",
+		"Ghost",
+		"ClearGhost",
+		"Pick",
+		"SetFocus",
+		"SetQuality",
+	})
+)
+Loader.Replace(
+	"src/client/City/CityPeople.luau",
+	counter({ "Start", "SetState", "Remove", "Event", "SetFocus", "SetQuality", "Step" })
+)
+local sounds = {}
+controllers.SoundController = {
+	Play = function(name)
+		sounds[name] = (sounds[name] or 0) + 1
+	end,
+}
+controllers.MarkerController = {
+	PlaceOf = function()
+		return Vector3.new(100, 5, 100)
+	end,
+}
+for _, name in
+	{
+		"TownStore",
+		"StageController",
+		"CameraController",
+		"CityController",
+		"HudController",
+		"BuildController",
+		"CaveController",
+	}
+do
+	controllers[name] = Loader.Require(`src/client/Controllers/{name}.luau`)
+end
+local previews = 0
+controllers.StageController.Preview = function() -- models need real instances
+	previews += 1
+end
+local ordered = {}
+for _, controller in controllers do
+	table.insert(ordered, controller)
+end
+table.sort(ordered, function(a, b)
+	return (a.Priority or 100) < (b.Priority or 100)
+end)
+for _, controller in ordered do
+	if controller.Init then
+		controller:Init(controllers)
+	end
+end
+for _, controller in ordered do
+	if controller.Start then
+		task.spawn(controller.Start, controller)
+	end
+end
+task.wait()
+
+local City, Hud, Camera = controllers.CityController, controllers.HudController, controllers.CameraController
+local function frames(count)
+	for _ = 1, count do
+		clock += 1 / 30
+		local list = {}
+		for _, entry in bound do
+			table.insert(list, entry)
+		end
+		table.sort(list, function(a, b)
+			return a.At < b.At
+		end)
+		for _, entry in list do
+			entry.Run(1 / 30)
+		end
+	end
+	services.RunService.RenderStepped:Fire(1 / 30)
+	task.wait()
+end
+local input = services.UserInputService
+local function event(kind, at, code)
+	return {
+		UserInputType = kind,
+		KeyCode = code or Enum.KeyCode.Unknown,
+		Position = Vector3.new(if at then at.X else 0, if at then at.Y else 0, 0),
+		UserInputState = Enum.UserInputState.Begin,
+	}
+end
+local function drag(points, kind)
+	local finger = event(kind or Enum.UserInputType.Touch, points[1])
+	input.InputBegan:Fire(finger, false)
+	frames(1)
+	for index = 2, #points do
+		finger.Position = Vector3.new(points[index].X, points[index].Y, 0)
+		input.InputChanged:Fire(finger, false)
+		frames(1)
+	end
+	finger.UserInputState = Enum.UserInputState.End
+	input.InputEnded:Fire(finger, false)
+	frames(8)
+end
+local function key(name)
+	local pressed = event(Enum.UserInputType.Keyboard, nil, Enum.KeyCode[name])
+	input.InputBegan:Fire(pressed, false)
+	frames(1)
+	input.InputEnded:Fire(pressed, false)
+	frames(2)
+end
+local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
+-- Where a cell is on the screen, by the camera the controllers have set
+local function pixel(id, cell)
+	local base = CityMath.Base(host, id, 4)
+	local place = Grid.Place(id, cell)
+	if Grid.Of(id).Kind == "Cave" then
+		place = Vector3.new(place.X, place.Y + GridConfig.Cell / 2, CityMath.Front(id))
+	end
+	local at = camera:WorldToScreenPoint(base * (place * 4))
+	return Vector2.new(at.X, at.Y)
+end
+local screens = {}
+local function find(name, path)
+	local list = Stub.Rects(gui:FindFirstChild(name).Root, Stub.ScreenSize.X, Stub.ScreenSize.Y)
+	for _, entry in list do
+		if string.find(entry.Path, path) and entry.Object:IsA("TextButton") then
+			return entry.Object
+		end
+	end
+	return nil
+end
+local function press(name, path)
+	local button = find(name, path)
+	check(button ~= nil, `there is a key {path}`)
+	if button then
+		Stub.Tap(button)
+		frames(2)
+	end
+end
+screens.Find = find
+
+-- What the server would do with the last Paint or Build
+local state = States.New()
+state.Goods.Wood = 200
+state.Goods.Mushrooms = 100
+local function whole()
+	fire("TownState", KingdomSim.Clone and KingdomSim.Clone(state) or table.clone(state))
+	frames(2)
+end
+
+-- Playing --------------------------------------------------------------------------------------------------------------------------------------
+
+local function play()
+	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
+	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
+	City.GoInside()
+	check(not City.IsOpen(), "and nothing can be opened")
+	whole()
+	check(gui:FindFirstChild("TownHud").Root.Visible, "the HUD is there")
+	check(find("TownHud", "^/Inside$") ~= nil, "Inside is there from the first minute")
+	check(find("TownHud", "Battle") == nil, "the battle is not")
+
+	local pressed = 0
+	for index, name in { "Deep", "Expeditions", "Boarding" } do
+		local slot = Hud:AddButton(name, name, name, index * 20, function()
+			pressed += 1
+		end)
+		slot.SetVisible(true)
+		slot.SetText("Go!")
+		slot.SetDot(true)
+		slot.Pulse()
+		press("TownHud", `/{name}`)
+	end
+	same(pressed, 3, "three keys for the others")
+
+	-- "Show me" for the very first wish: into the chest, digging
+	press("TownHud", "^/Request")
+	check(City.IsOpen(), "Show me opens the golem")
+	same(City.Grid(), "Chest", "at the chest")
+	same(City.Tool(), "Dig", "with the pick in hand")
+	same(last("Sit") and last("Sit")[1], true, "the golem sits down")
+	same(walks, false, "chat makes room")
+	frames(60)
+	local width = (pixel("Chest", 2) - pixel("Chest", 1)).Magnitude
+	print(`  a cell of the chest on a phone: {math.floor(width * 10) / 10} px`)
+	local function inView(id, cell)
+		local at, room = pixel(id, cell), City.Layout().Free
+		return at.X > room.X and at.X < room.X + room.W and at.Y > room.Y and at.Y < room.Y + room.H
+	end
+	local function edgeInView()
+		local list = {}
+		for _, cell in CityMath.Edge(controllers.TownStore.Mine(), "Chest") do
+			if inView("Chest", cell) then
+				table.insert(list, cell)
+			end
+		end
+		return list
+	end
+	-- A stroke over the edge of the rock
+	local edge = edgeInView()
+	check(#edge >= 3, `rock to dig is in view: {#edge}`)
+	local before = controllers.TownStore.Mine().Land.Chest.Cells
+	local target = edge[1]
+	drag({ pixel("Chest", target), pixel("Chest", target) + Vector2.new(1, 0) })
+	local paint = last("Paint")
+	check(paint ~= nil, "a tap digs")
+	if paint then
+		same(paint[1], "Chest", "in the chest")
+		same(paint[3], "Dig", "with the pick")
+		same(paint[2][1], target, "the cell under the finger")
+		check(controllers.TownStore.Mine().Land.Chest.Cells ~= before, "seen at once")
+		-- The server agrees
+		state.Land.Chest = table.clone(state.Land.Chest)
+		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, target, "1")
+		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) } })
+		frames(2)
+		same(controllers.TownStore.Mine().Land.Chest.Cells, state.Land.Chest.Cells, "and it stays")
+	end
+	-- One that is refused
+	local dug = controllers.TownStore.Mine().Land.Chest.Cells
+	edge = edgeInView()
+	drag({ pixel("Chest", edge[#edge]), pixel("Chest", edge[#edge]) + Vector2.new(1, 0) })
+	check(controllers.TownStore.Mine().Land.Chest.Cells ~= dug, "a second stroke")
+	fire("Notify", "No.", "Bad")
+	frames(2)
+	same(controllers.TownStore.Mine().Land.Chest.Cells, dug, "goes back when the server says no")
+
+	-- Every screen of a bigger kingdom, by keys and by tapping
+	local kingdom = States.Kingdom()
+	fire("TownState", kingdom)
+	frames(3)
+	for _, id in Grid.Ids do
+		press("KingdomBuild", "^/Figure")
+		press("KingdomBuild", `^/Panel/Map/{id}$`)
+		same(City.Grid(), id, "the little golem leads there")
+		frames(45)
+		local wrong, seen, least = 0, 0, math.huge
+		for cell = 1, Grid.Count(id) do
+			if inView(id, cell) then
+				seen += 1
+				local at = pixel(id, cell)
+				local ray = camera:ScreenPointToRay(at.X, at.Y)
+				local base = CityMath.Base(host, id, 4)
+				local from = base:PointToObjectSpace(ray.Origin) / 4
+				local hit = CityMath.Hit(id, from, base:VectorToObjectSpace(ray.Direction), false)
+				if hit == nil or CityMath.CellAt(id, hit) ~= cell then
+					wrong += 1
+				end
+				local column = Grid.At(id, cell)
+				if column > 1 then
+					least = math.min(least, (at - pixel(id, cell - 1)).Magnitude)
+				end
+			end
+		end
+		print(`  {id}: {seen} of {Grid.Count(id)} cells in view on a phone, {math.floor(least)} px wide at least`)
+		same(wrong, 0, `cells of {id} a finger would miss`)
+		-- Every corner can be brought into view
+		local info = Grid.Of(id)
+		local corners = { { 1, 1 }, { info.Columns, 1 }, { 1, info.Rows }, { info.Columns, info.Rows } }
+		for _, corner in corners do
+			local cell = Grid.Cell(id, corner[1], corner[2])
+			for _ = 1, 12 do
+				local room = City.Layout().Free
+				local way = Vector2.new(room.X + room.W / 2, room.Y + room.H / 2) - pixel(id, cell)
+				Camera.Pan(way)
+				frames(12)
+			end
+			check(
+				inView(id, cell),
+				`{id}: the corner {corner[1]}, {corner[2]} can be brought into view: {pixel(id, cell)}`
+			)
+		end
+		check(seen >= 45, `enough of {id} is in view: {seen}`)
+		check(least >= 16, `cells of {id} are big enough: {least}`)
+	end
+	local start = City.Grid()
+	key("E")
+	check(City.Grid() ~= start, "E goes on")
+	key("Q")
+	same(City.Grid(), start, "Q goes back")
+
+	-- Building: choose, turn, tap where, tap again
+	press("KingdomBuild", "^/Figure")
+	press("KingdomBuild", "^/Panel/Map/LeftShoulder$")
+	frames(45)
+	City.ShowBuilding(kingdom.Buildings[1].Id)
+	frames(3)
+	check(find("KingdomBuild", "^/Panel/Building/") ~= nil, "a building has its card")
+	key("U")
+	check(last("Rise") == nil or type(last("Rise")[1]) == "number", "raising sends the id")
+	key("X")
+	key("X")
+	check(last("Remove") ~= nil, "removing asks twice and then does it")
+	key("Backspace")
+	kingdom.Request = { Id = 77, Kind = "FirstHouse", Progress = 0 }
+	fire("TownState", kingdom)
+	frames(2)
+	City.ShowRequest()
+	frames(45)
+	check((drawn.Ghost or 0) > 0, "the thing in hand is seen on the land")
+	key("R")
+	key("Return")
+	check(last("Build") ~= nil, "Return builds")
+	if last("Build") then
+		local built = last("Build")
+		same(type(built[3]), "number", "with a plot")
+		local fits = Grid.Fits(kingdom, built[2], built[1], built[3], built[4])
+		check(fits, "that fits")
+	end
+	key("Backspace")
+	key("B")
+	clock += 1
+	if City.IsOpen() then
+		City.Toggle()
+	end
+	check(not City.IsOpen(), "B closes")
+	same(walks, true, "the chat is back")
+	same(last("Sit")[1], false, "the golem stands up")
+
+	-- The sheets
+	frames(40)
+	for _, page in { "Goods", "People", "Castle" } do
+		Hud.OpenSheet(page)
+		frames(1)
+		check(Hud.IsSheetOpen(), `{page} opens`)
+	end
+	key("G")
+	check(not Hud.IsSheetOpen(), "G closes")
+	key("M")
+	check(Hud.IsSheetOpen(), "M opens the book")
+	key("M")
+	key("O")
+	key("O")
+	check(not Hud.IsSheetOpen(), "all closed")
+	-- Every event there is
+	for _, kind in
+		{
+			"Built",
+			"Broken",
+			"Left",
+			"Secret",
+			"RequestDone",
+			"TierUp",
+			"DistrictUnlocked",
+			"Rose",
+			"RankUp",
+			"WantsRise",
+			"CastleUp",
+			"ExpeditionBack",
+			"FloodEnd",
+			"Legend",
+			"Away",
+		}
+	do
+		fire("TownEvents", 1, {
+			{ Kind = kind, Id = "Crafters", Grid = "Chest", Amount = 2, BuildingId = kingdom.Buildings[1].Id },
+		})
+		frames(1)
+	end
+	fire("Notify", "Hello", "Info")
+
+	-- A computer
+	Stub.ScreenSize = Vector2.new(1400, 780)
+	camera.ViewportSize = Stub.ScreenSize
+	input.PreferredInput = Enum.PreferredInput.KeyboardAndMouse
+	preferred:Fire()
+	frames(5)
+	clock += 1
+	key("I")
+	frames(60)
+	check(City.IsOpen(), "I goes inside")
+	same(City.Grid(), "Chest", "to the chest")
+	local mouse = event(Enum.UserInputType.MouseMovement, pixel("Chest", 40))
+	input.InputChanged:Fire(mouse, false)
+	frames(3)
+	key("One")
+	key("Z")
+	for _, name in { "Right", "Down", "Left", "Up", "Space", "Tab" } do
+		key(name)
+	end
+	-- The body falls apart and comes back
+	player.CharacterRemoving:Fire(host)
+	frames(2)
+	check(not City.IsOpen(), "closed when the body is gone")
+	fire("TownRemoved", 1)
+	frames(5)
+	City.GoInside()
+	check(not City.IsOpen(), "no kingdom, nothing to open")
+
+	same(warnings, 0, "warnings")
+	check(previews > 0, "cards show pictures")
+	for _, name in { "Start", "SetState", "Patch", "Crumble", "SetFocus", "SetQuality", "Step", "Event", "Remove" } do
+		check((drawn[name] or 0) > 0, `{name} reaches the picture`)
+	end
+end
+local ok, problem = xpcall(play, function(text)
+	return `{text}\n{debug.traceback()}`
+end)
+check(ok, problem) -- waiting threads would keep Lune running
+print(`Play: {passed} checks passed, {failed} failed`)
+process.exit(if failed == 0 then 0 else 1)

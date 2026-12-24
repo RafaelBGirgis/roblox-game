@@ -1,0 +1,206 @@
+--!strict
+-- Puts the kingdoms on their golems: passes every state and every patch from TownStore on to City/CityRenderer (land and
+-- buildings) and City/CityPeople, also after a golem got a new body, and chooses how much is drawn.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityConfig = require(Shared.Config.CityConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
+local StyleConfig = require(Shared.Config.StyleConfig)
+
+local Client = script.Parent.Parent
+local City = Client:WaitForChild("City")
+local Quality = require(Client:WaitForChild("Town").Quality)
+local Settings = require(Client:WaitForChild("Ui").Settings)
+
+type KingdomState = KingdomTypes.KingdomState
+type GridId = GridConfig.GridId
+
+-- A part of the picture that is missing leaves a gap, not a broken game.
+local function load(name: string): any
+	local module = City:FindFirstChild(name)
+	if module == nil then
+		warn(`[StageController] City/{name} is missing`)
+		return nil
+	end
+	return (require :: any)(module)
+end
+
+local StageController = {
+	Priority = 20,
+	Renderer = load("CityRenderer"),
+	People = load("CityPeople"),
+}
+
+local LOOK_SECONDS = 0.5
+
+local store: any = nil
+local hosts: { [number]: Model } = {} -- the body each kingdom was drawn on
+local picker: Quality.Picker
+local chosen: Settings.Quality = "Auto"
+
+local function show(townId: number, state: KingdomState)
+	local host: Model? = store.HostOf(townId)
+	if host == nil then
+		return
+	end
+	hosts[townId] = host
+	if StageController.Renderer then
+		StageController.Renderer.SetState(host, state)
+	end
+	if StageController.People then
+		StageController.People.SetState(host, state)
+	end
+end
+
+local function forget(townId: number)
+	hosts[townId] = nil
+	if StageController.Renderer then
+		StageController.Renderer.Remove(townId)
+	end
+	if StageController.People then
+		StageController.People.Remove(townId)
+	end
+end
+
+local function onChanged(townId: number, state: KingdomState, patch: { [string]: any }?)
+	local host = hosts[townId]
+	if patch == nil or host == nil or store.HostOf(townId) ~= host then
+		show(townId, state)
+		return
+	end
+	StageController.Patch(patch, townId)
+	if StageController.People then
+		StageController.People.SetState(host, state)
+	end
+end
+
+-- Draws a change; without `townId` one of the player's own that the server has not confirmed yet.
+function StageController.Patch(patch: { [string]: any }, townId: number?)
+	local host = hosts[townId or (Players.LocalPlayer :: Player).UserId]
+	if host and StageController.Renderer then
+		StageController.Renderer.Patch(host, patch)
+	end
+end
+
+-- Where the player builds, nil when nowhere: that part of the golem is drawn in full.
+function StageController.SetFocus(id: GridId?)
+	if StageController.Renderer then
+		StageController.Renderer.SetFocus(id)
+	end
+	if StageController.People then
+		StageController.People.SetFocus(id)
+	end
+end
+
+local function useQuality(name: Quality.Name)
+	if StageController.Renderer then
+		StageController.Renderer.SetQuality(name)
+	end
+	if StageController.People then
+		StageController.People.SetQuality(name)
+	end
+end
+
+function StageController.SetQuality(level: Settings.Quality)
+	chosen = level
+	useQuality(if level == "Auto" then Quality.Name(picker) else level)
+end
+
+-- A building's model in a viewport, seen from its front corner. Cards and the town book use it.
+function StageController.Preview(kind: string, viewport: ViewportFrame)
+	local config = CityConfig[kind]
+	local module = City:FindFirstChild("Models")
+	if config == nil or module == nil then
+		return
+	end
+	local models = (require :: any)(module)
+	local ok, model = pcall(models.Build, kind, 1, "Full", 1, 1, if config.Place == "Cave" then "Cave" else "Deck")
+	if not ok then
+		warn(`[StageController] No picture of {kind}: {model}`)
+		return
+	end
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.Anchored = true
+		end
+	end
+	model.Parent = viewport
+	local box, size = model:GetBoundingBox()
+	local camera = Instance.new("Camera")
+	camera.FieldOfView = 30
+	local distance = size.Magnitude / 2 / math.sin(math.rad(15)) * 0.92
+	camera.CFrame = CFrame.lookAt(box.Position + Vector3.new(0.56, 0.55, -0.83).Unit * distance, box.Position)
+	camera.Parent = viewport
+	viewport.CurrentCamera = camera
+end
+
+function StageController:Init(controllers: { [string]: any })
+	store = controllers.TownStore
+	local touch = UserInputService.TouchEnabled
+	local camera = workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else Vector2.zero
+	local phone = touch and (size.X < 2 or math.min(size.X, size.Y) < StyleConfig.AutoQuality.PhoneSide)
+	picker = Quality.new(if touch then "Medium" else "High", if phone then "Medium" else "High")
+	local folder = Instance.new("Folder")
+	folder.Name = "Kingdoms"
+	folder.Parent = workspace
+	if StageController.Renderer then
+		StageController.Renderer.Start(folder)
+	end
+	if StageController.People then
+		StageController.People.Start(StageController.Renderer, folder)
+	end
+	useQuality(Quality.Name(picker))
+	store.Changed:Connect(onChanged)
+	store.Removed:Connect(forget)
+	store.Event:Connect(function(townId: number, event: KingdomTypes.KingdomEvent)
+		if StageController.People then
+			StageController.People.Event(townId, event)
+		end
+		-- The player's own rock crumbles under the finger, not when the server has heard of it
+		if event.Kind == "Painted" and townId ~= (Players.LocalPlayer :: Player).UserId then
+			local host = hosts[townId]
+			if
+				host
+				and event.Grid
+				and event.Cells
+				and StageController.Renderer
+				and (event.Id == "Dig" or event.Id == "Fill")
+			then
+				StageController.Renderer.Crumble(host, event.Grid, event.Cells, event.Id == "Fill")
+			end
+		end
+	end)
+end
+
+function StageController:Start()
+	local broken = false
+	RunService.RenderStepped:Connect(function(dt: number)
+		if chosen == "Auto" and Quality.Step(picker, dt) then
+			useQuality(Quality.Name(picker))
+		end
+		if StageController.People and not broken then
+			local ok, problem = pcall(StageController.People.Step, dt)
+			if not ok then
+				broken = true
+				warn("[StageController] " .. tostring(problem))
+			end
+		end
+	end)
+	-- Bodies come and go without a word from the server
+	while true do
+		task.wait(LOOK_SECONDS)
+		for townId, state in store.All() do
+			if hosts[townId] == nil or not hosts[townId]:IsDescendantOf(workspace) then
+				show(townId, state)
+			end
+		end
+	end
+end
+
+return StageController

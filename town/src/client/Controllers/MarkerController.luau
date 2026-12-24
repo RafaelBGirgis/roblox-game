@@ -7,11 +7,12 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
-local RequestConfig = require(Shared.Config.RequestConfig)
+local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
+local CityLayout = require(Ui.CityLayout)
 local Icons = require(Ui.Icons)
 local Kit = require(Ui.Kit)
 local Layout = require(Ui.Layout)
@@ -110,12 +111,20 @@ local function findTarget(place: string, here: Vector3): Target?
 	return nil
 end
 
+-- Where a place that requests name is, near the player; for a look at it.
+function MarkerController.PlaceOf(place: string): Vector3?
+	local character = player.Character
+	local here = if character then character:GetPivot().Position else Vector3.zero
+	local target = findTarget(place, here)
+	return if target then target.Position + Vector3.new(0, target.Height * 0.3, 0) else nil
+end
+
 local function currentTarget(): (Target?, Vector3)
 	local character = player.Character
 	local here = if character then character:GetPivot().Position else Vector3.zero
 	local state = controllers.TownStore and controllers.TownStore.Mine()
 	local request = state and state.Request
-	local config = if request then RequestConfig[request.Kind] else nil
+	local config = if request then KingdomRequestConfig[request.Kind] else nil
 	if
 		character == nil
 		or config == nil
@@ -162,7 +171,7 @@ end
 function MarkerController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownMarker", 3, function(width, height, input)
-		bounds = Layout.Hud(width, height, input == "Touch").Marker
+		bounds = CityLayout.Hud(width, height, input == "Touch", false).Marker
 	end)
 	pin = PinView.new(mount.Root)
 	beam = Kit.new("Part", {

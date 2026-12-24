@@ -1,0 +1,351 @@
+--!strict
+-- Where everything of the kingdom's screens goes, as plain numbers, so it can be checked for every size without Roblox.
+-- Input is the safe area (below Roblox's top bar, clear of notches) in layout pixels.
+local Layout = require(script.Parent.Layout)
+
+export type Rect = Layout.Rect
+
+export type Hud = {
+	People: Rect, -- how many, how happy; opens the people page
+	Goods: Rect, -- the bar of goods; opens the ledger
+	GoodsShown: number, -- how many fit, coins included
+	Castle: Rect,
+	Book: Rect,
+	Settings: Rect,
+	Request: Rect,
+	Warning: Rect,
+	Toasts: Rect,
+	Banner: Rect, -- a big moment; takes the place of request and warning
+	Build: Rect,
+	Inside: Rect,
+	Slots: { Rect }, -- Battle and what other parts of the game add, see HudController.AddButton
+	Panel: Rect, -- settings, over everything
+	Page: Rect, -- the kingdom sheet and the town book, over everything
+	Marker: Rect, -- the pin of the request stays in here
+	Middle: Rect, -- where the golem stands; nothing that stays may cover it
+	Stick: Rect?,
+	Jump: Rect?,
+}
+
+export type Build = {
+	Side: boolean, -- the controls stand in a column at the right instead of above and below
+	Figure: Rect, -- the small golem: which district this is
+	Goods: Rect,
+	GoodsShown: number,
+	Done: Rect,
+	Tools: Rect,
+	Panel: Rect, -- cards, the thing in hand, a building, the map of the golem
+	Header: Rect, -- the district's name and the request, over the view
+	Free: Rect, -- where the district is seen
+	Toasts: Rect,
+	Page: Rect,
+	Tabs: Rect, -- inside Panel
+	Cards: Rect, -- inside Panel
+	Card: Rect, -- size of one card
+	Down: boolean, -- cards run down instead of across
+	Columns: number,
+}
+
+local CityLayout = {}
+
+local EDGE = 8
+local GAP = 6
+local ROW = 44
+CityLayout.ToolGap = 5
+CityLayout.TabGap = 4
+CityLayout.Tabs = 7
+CityLayout.Inset = 6 -- between a panel's edge and what is in it
+CityLayout.CardGap = 6
+CityLayout.Slots = 4
+
+local function rect(x: number, y: number, w: number, h: number): Rect
+	return { X = x, Y = y, W = w, H = h }
+end
+
+-- Roblox's own touch buttons (TouchJump and the dynamic thumbstick's resting place).
+local function thumbs(w: number, h: number): (Rect, Rect)
+	if math.min(w, h) <= 500 then
+		return rect(0, h - 130, 130, 130), rect(w - 100, h - 94, 80, 80)
+	end
+	return rect(0, h - 240, 240, 240), rect(w - 175, h - 215, 130, 130)
+end
+
+-- A phone on its side.
+local function isShort(w: number, h: number): boolean
+	return h < 430 and w >= 540
+end
+
+local function goodsShown(width: number, each: number): number
+	return math.clamp(math.floor((width - 30) / each), 2, 8)
+end
+
+-- Two rows of two, from the top right corner of the area they get.
+local function slots(right: number, top: number, w: number, h: number): { Rect }
+	local list = {}
+	for index = 0, CityLayout.Slots - 1 do
+		local column, row = 1 - index % 2, index // 2
+		table.insert(list, rect(right - (column + 1) * w - column * GAP, top + row * (h + GAP), w, h))
+	end
+	return list
+end
+
+-- `castle`: whether there is one to show already.
+function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): Hud
+	local short = isShort(w, h)
+	local oneRow = w >= 540
+	local total = math.min(w - EDGE * 2, 940)
+	local x = (w - total) / 2
+	local settings = rect(x + total - ROW, EDGE, ROW, ROW)
+	local book = rect(settings.X - GAP - ROW, EDGE, ROW, ROW)
+	local crown = rect(book.X - GAP - ROW, EDGE, ROW, ROW)
+	local until_ = if castle then crown.X - GAP else book.X - GAP
+	local people = rect(x, EDGE, if total < 640 then 112 else 128, ROW)
+	local goods: Rect
+	local below = EDGE + ROW + GAP
+	if oneRow then
+		goods = rect(people.X + people.W + GAP, EDGE, until_ - people.X - people.W - GAP, ROW)
+	else
+		goods = rect(EDGE, below, w - EDGE * 2, ROW)
+		below += ROW + GAP
+	end
+
+	local request: Rect, warning: Rect, toasts: Rect, banner: Rect
+	if short then
+		request = rect(EDGE, below, math.min(286, w / 2 - 74), 70)
+	elseif oneRow then
+		request = rect(math.min(x, 16), below, math.min(330, w / 2 - 90), 76)
+	else
+		request = rect(EDGE, below, w - EDGE * 2, 70)
+	end
+	warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
+
+	local stick: Rect?, jump: Rect? = nil, nil
+	local build: Rect, inside: Rect
+	local keys: { Rect }
+	local markerRight = w - 14
+	local markerBottom: number
+	if touch then
+		local s, j = thumbs(w, h)
+		stick, jump = s, j
+		local size = if math.min(w, h) <= 500 then 78 else 92
+		if short then
+			build = rect(j.X - 14 - size, h - 12 - size, size, size)
+			inside = rect(build.X - 8 - size, build.Y, size, size)
+			keys = slots(w - EDGE, below, 62, math.min(60, (build.Y - below - GAP - 4) / 2))
+			markerRight = keys[1].X - 8
+		else
+			build = rect(w - 12 - size, j.Y - 12 - size, size, size)
+			inside = rect(build.X, build.Y - 8 - size, size, size)
+			local top = if oneRow then below else warning.Y + warning.H + GAP
+			-- The lowest phones held upright: flatter keys, so that they end above Inside
+			keys = slots(w - EDGE, top, 62, math.clamp((inside.Y - top - GAP * 2) / 2, ROW, 60))
+			markerRight = build.X - 8
+		end
+		markerBottom = inside.Y - 10
+	else
+		local wide = if w >= 700 then 176 else 140
+		build = rect(w / 2 + 4, h - 16 - 58, wide, 58)
+		inside = rect(w / 2 - 4 - wide, build.Y, wide, 58)
+		keys = slots(w - 16, h - 16 - 52 * 2 - GAP, 118, 52)
+		if keys[1].X < build.X + build.W + 8 then
+			local up = build.Y - 12 - (52 * 2 + GAP)
+			keys = slots(w - 16, up, if short then 62 else 118, 52)
+		end
+		markerBottom = build.Y - 12
+	end
+
+	if short then
+		-- Down between the thumbs: a passing word may cover the feet, never the town
+		local left = if stick then stick.X + stick.W + 6 else EDGE
+		local width = math.min(320, inside.X - 8 - left)
+		toasts = rect(left, h - EDGE - 34, width, 34)
+		if width < 230 then
+			toasts = rect(warning.X, warning.Y, warning.W, 34)
+		elseif stick and CityLayout.Overlap(warning, stick) then
+			-- So low that a warning would lie under the left thumb: the two change places
+			toasts = rect(request.X, request.Y + request.H + GAP, request.W, 34)
+			warning = rect(left, h - EDGE - ROW, width, ROW)
+		end
+		banner = rect(EDGE, below, request.W, 106)
+	else
+		local width = math.min(w - EDGE * 2, 400)
+		if oneRow then
+			local room = w - (request.X + request.W) - EDGE * 2
+			width = math.min(width, room)
+			toasts = rect(math.max((w - width) / 2, request.X + request.W + EDGE), below, width, 74)
+		else
+			toasts = rect(EDGE, warning.Y + warning.H + GAP, keys[1].X - 8 - EDGE, 74)
+		end
+		banner = rect(request.X, below, if oneRow then math.min(440, w - 32) else request.W, 110)
+	end
+
+	local markerLeft = if short then request.X + request.W + 14 else 14
+	local markerTop = if short then below else warning.Y + warning.H + 8
+	local middle = rect(w / 2 - 55, below, 110, build.Y - below - 4)
+	if not oneRow then
+		middle.Y = warning.Y + warning.H + 80
+		middle.H = math.max(60, h - 200 - middle.Y)
+	end
+	local panelW, panelH = math.min(380, w - EDGE * 2), math.min(400, h - EDGE * 2)
+	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
+	return {
+		People = people,
+		Goods = goods,
+		GoodsShown = goodsShown(goods.W, if goods.W < 340 then 56 else 66),
+		Castle = crown,
+		Book = book,
+		Settings = settings,
+		Request = request,
+		Warning = warning,
+		Toasts = toasts,
+		Banner = banner,
+		Build = build,
+		Inside = inside,
+		Slots = keys,
+		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
+		Page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH),
+		Marker = rect(markerLeft, markerTop, markerRight - markerLeft, math.max(90, markerBottom - markerTop)),
+		Middle = middle,
+		Stick = stick,
+		Jump = jump,
+	}
+end
+
+-- What is in the panel: the groups in a row on top, the cards under it.
+local function fillPanel(panel: Rect): (Rect, Rect, Rect, boolean, number)
+	local inset = CityLayout.Inset
+	local tabs = rect(panel.X + inset, panel.Y + inset, panel.W - inset * 2, ROW)
+	local cards = rect(tabs.X, tabs.Y + ROW + 5, tabs.W, panel.H - inset * 2 - ROW - 5)
+	local down = cards.H >= 300
+	if down then
+		local columns = math.max(1, math.floor((cards.W + CityLayout.CardGap) / 190))
+		local width = (cards.W - 6 - (columns - 1) * CityLayout.CardGap) / columns
+		return tabs, cards, rect(0, 0, width, 134), true, columns
+	end
+	return tabs, cards, rect(0, 0, math.clamp(cards.W * 0.58, 184, 214), cards.H), false, 1
+end
+
+function CityLayout.Build(w: number, h: number): Build
+	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
+	local page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH)
+	if w >= 540 and w > h then
+		-- Everything to press stands beside the golem, near the right thumb
+		local small = h < 430
+		local column = if small
+			then math.clamp(w - (h - EDGE * 2) - EDGE * 3, math.min(344, w * 0.61), 392)
+			else math.clamp(w * 0.34, 340, 440)
+		local x = w - EDGE - column
+		local top = 48
+		local figure = rect(x, EDGE, 50, top)
+		local done = rect(x + column - 72, EDGE, 72, top)
+		local goods = rect(figure.X + 50 + GAP, EDGE, done.X - GAP - figure.X - 50 - GAP, top)
+		local tools = rect(x, EDGE + top + GAP, column, if small then 50 else 58)
+		local panelY = tools.Y + tools.H + GAP
+		local panel = rect(x, panelY, column, h - EDGE - panelY)
+		local headerH = 46
+		local wide = x - EDGE * 2
+		local headerW = math.min(wide, 440)
+		local header = rect(EDGE + (wide - headerW) / 2, EDGE, headerW, headerH)
+		local free = rect(EDGE, header.Y + headerH + 4, wide, h - EDGE - header.Y - headerH - 4)
+		local tabs, cards, card, down, columns = fillPanel(panel)
+		local toastW = math.min(wide, 340)
+		return {
+			Side = true,
+			Figure = figure,
+			Goods = goods,
+			GoodsShown = math.clamp(math.floor((goods.W - 26) / 50), 2, 6),
+			Done = done,
+			Tools = tools,
+			Panel = panel,
+			Header = header,
+			Free = free,
+			Toasts = rect(EDGE + (wide - toastW) / 2, h - EDGE - 34, toastW, 34),
+			Page = page,
+			Tabs = tabs,
+			Cards = cards,
+			Card = card,
+			Down = down,
+			Columns = columns,
+		}
+	end
+	-- Upright: what is happening above, what to do below
+	local width = math.min(w - EDGE * 2, 620)
+	local x = (w - width) / 2
+	local figure = rect(x, EDGE, 50, 48)
+	local done = rect(x + width - 72, EDGE, 72, 48)
+	local goods = rect(figure.X + 50 + GAP, EDGE, done.X - GAP - figure.X - 50 - GAP, 48)
+	local header = rect(x, EDGE + 48 + GAP, width, 46)
+	local panelH = math.clamp(h * 0.3, 176, 250)
+	local panel = rect(x, h - EDGE - panelH, width, panelH)
+	local tools = rect(x, panel.Y - GAP - 52, width, 52)
+	local top = header.Y + header.H + GAP
+	local tabs, cards, card, down, columns = fillPanel(panel)
+	return {
+		Side = false,
+		Figure = figure,
+		Goods = goods,
+		GoodsShown = math.clamp(math.floor((goods.W - 26) / 50), 2, 6),
+		Done = done,
+		Tools = tools,
+		Panel = panel,
+		Header = header,
+		Free = rect(EDGE, top, w - EDGE * 2, tools.Y - top - GAP),
+		Toasts = rect(x + 10, tools.Y - 40, width - 20, 34),
+		Page = page,
+		Tabs = tabs,
+		Cards = cards,
+		Card = card,
+		Down = down,
+		Columns = columns,
+	}
+end
+
+-- `count` keys side by side.
+function CityLayout.Row(area: Rect, count: number, gap: number): { Rect }
+	local each = (area.W - gap * (count - 1)) / count
+	local list = {}
+	for index = 0, count - 1 do
+		table.insert(list, rect(area.X + index * (each + gap), area.Y, each, area.H))
+	end
+	return list
+end
+
+-- The ten districts as blocks of a golem seen from the front: his right is on the left of the picture.
+local FIGURE: { [string]: { number } } = {
+	Crown = { 1, 0 },
+	Back = { 2, 0 },
+	RightShoulder = { 0, 1 },
+	Skull = { 1, 1 },
+	LeftShoulder = { 2, 1 },
+	RightArm = { 0, 2 },
+	Chest = { 1, 2 },
+	LeftArm = { 2, 2 },
+	RightLeg = { 0, 3 },
+	LeftLeg = { 2, 3 },
+}
+
+function CityLayout.Figure(area: Rect): { [string]: Rect }
+	local gap = if area.H < 200 then 3 else 5
+	local w, h = (area.W - gap * 2) / 3, (area.H - gap * 3) / 4
+	local list = {}
+	for id, at in FIGURE do
+		list[id] = rect(area.X + at[1] * (w + gap), area.Y + at[2] * (h + gap), w, h)
+	end
+	return list
+end
+
+-- The golem to tap needs four rows of keys: on low screens it takes the place of the tools too.
+function CityLayout.Map(build: Build): Rect
+	local need = 4 * ROW + 3 * 3 + 8
+	local panel = build.Panel
+	if panel.H >= need then
+		return rect(panel.X, panel.Y, panel.W, math.min(panel.H, 316))
+	end
+	return rect(panel.X, build.Tools.Y, panel.W, panel.Y + panel.H - build.Tools.Y)
+end
+
+function CityLayout.Overlap(a: Rect, b: Rect): boolean
+	return a.X < b.X + b.W - 0.5 and b.X < a.X + a.W - 0.5 and a.Y < b.Y + b.H - 0.5 and b.Y < a.Y + a.H - 0.5
+end
+
+return CityLayout

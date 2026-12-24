@@ -34,6 +34,10 @@ local function node(file: string): any
 		__index = function(self, key: string)
 			if key == "Parent" then
 				return node((path:match("^(.*)/[^/]+$")))
+			elseif key == "WaitForChild" then
+				return function(_: any, name: string)
+					return self[name]
+				end
 			elseif key == "FindFirstChild" then
 				return function(_, name: string)
 					local child = `{path}/{name}`
@@ -55,6 +59,12 @@ end
 
 local shared = setmetatable({}, {
 	__index = function(_, key)
+		if key == "WaitForChild" then
+			return function(_, name: string)
+				assert(name == "Shared", name)
+				return node("src/shared")
+			end
+		end
 		assert(key == "Shared", key)
 		return node("src/shared")
 	end,
@@ -93,6 +103,7 @@ local function lookAt(from: any, to: any, up: any?): any
 end
 environment.CFrame = setmetatable({ lookAt = lookAt }, { __index = roblox.CFrame })
 
+Loader.Shared = node("src/shared")
 Loader.Environment = environment -- add stand-ins here before loading a module that needs them
 
 -- Gives every module that asks for this path `value` instead.

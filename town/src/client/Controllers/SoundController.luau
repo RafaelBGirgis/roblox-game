@@ -6,7 +6,7 @@ local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DistrictConfig = require(Shared.Config.DistrictConfig)
+local GridConfig = require(Shared.Config.GridConfig)
 local Remotes = require(Shared.Remotes)
 local SoundConfig = require(Shared.Config.SoundConfig)
 local Types = require(Shared.Types)
@@ -43,6 +43,10 @@ local EVENT_SOUNDS: { [string]: string } = {
 	Secret = "Secret",
 	DistrictUnlocked = "BigCheer",
 	TierUp = "BigCheer",
+	Rose = "Cheer",
+	RankUp = "BigCheer",
+	CastleUp = "BigCheer",
+	ExpeditionBack = "Cheer",
 }
 
 local function makeSound(name: string, layer: SoundConfig.Layer): Sound
@@ -131,7 +135,7 @@ local function updateRain()
 	end
 	local goal = SoundConfig.RainLoop.Layers[1].Volume * share * share
 	local district = camera and camera.Focused()
-	if district and DistrictConfig[district].Inside then
+	if district and GridConfig.Grids[district].Kind == "Cave" then
 		goal *= UiConfig.RainInsideShare -- it drums on the roof
 	end
 	rain.Volume += (goal - rain.Volume) * 0.3
