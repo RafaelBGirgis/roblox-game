@@ -34,7 +34,7 @@ local BattleConfig = {
 
 	-- Far from the peaceful island. Its shape is in IslandConfig.Isle, in lengths for bodies of scale 4 to 7, and is built
 	-- Grow times as big for the bodies of Size. A falling giant drops into clouds at the height CloudsAt.
-	Isle = { Center = Vector3.new(0, 120, -1500), Radius = 340, FallBelow = 44, Grow = 2, CloudsAt = -60 },
+	Isle = { Center = Vector3.new(0, 120, -1900), Radius = 340, FallBelow = 44, Grow = 2, CloudsAt = -60 },
 	RoundSeconds = 150,
 	BreakSeconds = 15,
 	SpawnSafeSeconds = 3,
