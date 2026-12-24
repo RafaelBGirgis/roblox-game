@@ -5,6 +5,10 @@
 -- (HumanoidDescription scales), because districts are placed in units of that body; then Model:ScaleTo makes it a
 -- giant. ScaleTo also rewrites WalkSpeed, JumpHeight and HipHeight, so those are always set again after it.
 --
+-- Moving a body from here: its physics belong to the player's own machine, so a velocity written on the server is
+-- simply overwritten. What does reach the owner are positions, Anchored, and new instances. So Teleport holds the
+-- body anchored for a moment, and Push puts a short-lived LinearVelocity into it, which the owner's physics obeys.
+--
 -- Sensors are measured from the body's physics here, never reported by the client.
 local CollectionService = game:GetService("CollectionService")
 local PhysicsService = game:GetService("PhysicsService")
@@ -14,6 +18,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
+local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
@@ -22,6 +27,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local GIANTS = "Giants" -- collision group: giants walk through each other, so nobody can shove a town over
 local BASE_SCALE = 4 -- WorldConfig's speeds are for this size
+local PUSH_FORCE = 1e9
 local TORSO = Vector3.new(2, 1.6, 1)
 
 type Body = {
@@ -38,6 +44,9 @@ type Body = {
 	SitBefore: number?, -- a wish to sit that waits for the ground until this time
 	Growing: boolean,
 	SitTween: Tween?,
+	Share: number, -- of the usual speed, see SetSpeedShare
+	Hold: number, -- counts teleports, so that only the last one lets go
+	Drive: LinearVelocity?, -- the push going on now
 	-- senses
 	Last: Vector3,
 	Speed: number, -- smoothed, along the ground
@@ -54,6 +63,7 @@ local services: { [string]: any } = {}
 local bodies: { [Player]: Body } = {}
 local tiers: { [Player]: number } = {}
 local loading: { [Player]: boolean } = {}
+local fighting: { [Player]: boolean } = {}
 
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -80,6 +90,7 @@ end
 local function applySpeed(body: Body)
 	local speed = (WorldConfig.WalkSpeed + (WorldConfig.RunSpeed - WorldConfig.WalkSpeed) * body.Run)
 		* sizeFactor(body.Scale)
+		* body.Share
 	if math.abs(body.Humanoid.WalkSpeed - speed) > 0.25 then
 		body.Humanoid.WalkSpeed = speed
 	end
@@ -96,10 +107,15 @@ local function applyScale(body: Body, scale: number)
 end
 
 local function groundUnder(position: Vector3, reach: number): number?
-	-- Giants are not ground
+	-- Giants are not ground, except Old Moss, who doesn't mind
 	local giants: { Instance } = {}
+	for _, host in CollectionService:GetTagged("TownHost") do
+		if host:GetAttribute("TownId") ~= WorldConfig.OldMoss.TownId then
+			table.insert(giants, host)
+		end
+	end
 	for _, body in bodies do
-		table.insert(giants, body.Character)
+		table.insert(giants, body.Character) -- also before it has its tag
 	end
 	groundParams.FilterDescendantsInstances = giants
 	local hit = workspace:Raycast(position, Vector3.new(0, -reach, 0), groundParams)
@@ -115,25 +131,66 @@ local function forgetMotion(body: Body)
 	body.QuietUntil = os.clock() + BodyConfig.TeleportQuiet
 end
 
-local function uprightAt(body: Body, position: Vector3): CFrame
-	local look = body.Root.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	return if flat.Magnitude > 0.05 then CFrame.lookAt(position, position + flat) else CFrame.new(position)
+local function flatLook(frame: CFrame): Vector3
+	local look = Vector3.new(frame.LookVector.X, 0, frame.LookVector.Z)
+	return if look.Magnitude > 0.05 then look.Unit else Vector3.new(0, 0, -1)
 end
 
-local function putOnMeadow(body: Body)
-	local spot = WorldConfig.SpawnPosition
-	-- Side by side when several arrive at once
-	local angle = (body.Player.UserId % 8) * math.pi / 4
-	local at = Vector3.new(spot.X + math.cos(angle) * 9, 0, spot.Z + math.sin(angle) * 9)
-	local ground = groundUnder(at + Vector3.new(0, 40, 0), 80) or 0
-	local position = Vector3.new(at.X, ground + standHeight(body) + 0.5, at.Z)
-	-- Facing the mountain and Old Moss
-	local moss = WorldConfig.OldMoss.Position
+local function uprightAt(body: Body, position: Vector3): CFrame
+	return CFrame.lookAt(position, position + flatLook(body.Root.CFrame))
+end
+
+local function endPush(body: Body)
+	local drive = body.Drive
+	body.Drive = nil
+	if drive then
+		drive:Destroy()
+	end
+end
+
+-- Stands the body on the ground at `frame`, or under it if `frame` is up to a body's height above ground.
+local function place(body: Body, frame: CFrame)
+	local spot, stand = frame.Position, standHeight(body)
+	local ground = groundUnder(spot + Vector3.new(0, body.Scale, 0), body.Scale + stand * 2) or spot.Y
+	local position = Vector3.new(spot.X, ground + stand + 0.3, spot.Z)
+	endPush(body)
 	body.Root.AssemblyLinearVelocity = Vector3.zero
 	body.Root.AssemblyAngularVelocity = Vector3.zero
-	body.Character:PivotTo(CFrame.lookAt(position, Vector3.new(moss.X, position.Y, moss.Z)))
+	body.Character:PivotTo(CFrame.lookAt(position, position + flatLook(frame)))
 	forgetMotion(body)
+end
+
+-- Held still for a moment, the owner's machine forgets how the body was moving. Physics goes back to the owner by
+-- itself when the anchor is lifted.
+local function placeAndHold(body: Body, frame: CFrame)
+	body.Root.Anchored = true
+	place(body, frame)
+	body.Hold += 1
+	local hold = body.Hold
+	task.delay(BodyConfig.TeleportHold, function()
+		if bodies[body.Player] == body and body.Hold == hold and not body.Sitting then
+			body.Root.Anchored = false
+			forgetMotion(body)
+		end
+	end)
+end
+
+local function meadowSpot(player: Player): CFrame
+	local spot = WorldConfig.SpawnPosition
+	-- Side by side when several arrive at once
+	local angle = (player.UserId % 8) * math.pi / 4
+	local at = Vector3.new(spot.X + math.cos(angle) * 9, 0, spot.Z + math.sin(angle) * 9)
+	-- Facing the mountain and Old Moss
+	local moss = WorldConfig.OldMoss.Position
+	return CFrame.lookAt(at, Vector3.new(moss.X, 0, moss.Z))
+end
+
+-- Where a new or lost body belongs: a fighter's place is on Battle Isle, not the meadow.
+local function homeSpot(player: Player): CFrame
+	if fighting[player] then
+		return services.WorldService:IsleSpawn(math.random(1, IslandConfig.Isle.Spawns))
+	end
+	return meadowSpot(player)
 end
 
 -- Loading ------------------------------------------------------------------------------------------------
@@ -190,8 +247,11 @@ local spawnBody: (player: Player) -> ()
 local function dropBody(player: Player)
 	local body = bodies[player]
 	bodies[player] = nil
-	if body and body.SitTween then
-		body.SitTween:Cancel()
+	if body then
+		endPush(body)
+		if body.SitTween then
+			body.SitTween:Cancel()
+		end
 	end
 end
 
@@ -244,6 +304,9 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		SitBefore = nil,
 		Growing = false,
 		SitTween = nil,
+		Share = 1,
+		Hold = 0,
+		Drive = nil,
 		Last = root.Position,
 		Speed = 0,
 		Apex = root.Position.Y,
@@ -255,7 +318,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	bodies[player] = body
 	joinGiants(character)
 	applyScale(body, tierScale(player))
-	putOnMeadow(body)
+	place(body, homeSpot(player))
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
 	CollectionService:AddTag(character, "TownHost")
@@ -363,9 +426,107 @@ function BodyService:SetSitting(player: Player, sitting: boolean)
 	end
 	if not sitting then
 		standUp(body)
+	elseif fighting[player] then
+		return
 	elseif not body.Sitting and not trySit(body) then
 		body.SitBefore = os.clock() + BodyConfig.SitWaitSeconds
 	end
+end
+
+-- Moving ---------------------------------------------------------------------------------------------------
+
+-- Puts a body somewhere, standing, whatever its size. `frame` is the ground to stand on (or up to a body's height
+-- above it) and the way to look. Ends a push or a sit.
+function BodyService:Teleport(player: Player, frame: CFrame)
+	local body = bodies[player]
+	if body == nil or frame.Position ~= frame.Position then
+		return
+	end
+	standUp(body)
+	placeAndHold(body, frame)
+end
+
+-- Knocks a body away, in studs per second whatever its size. The push drives the body for BodyConfig.PushSeconds and
+-- leaves it with its speed; upwards only if the velocity goes up, so that a level push still drops off an edge.
+-- Pushes that overlap add up. A body that is just being teleported stays where it is put.
+function BodyService:Push(player: Player, velocity: Vector3)
+	local body = bodies[player]
+	if body == nil or velocity ~= velocity then
+		return
+	end
+	standUp(body)
+	if body.Root.Anchored then
+		return
+	end
+	local total = velocity + (if body.Drive then body.Drive.VectorVelocity else Vector3.zero)
+	if total.Magnitude < 1 then
+		endPush(body)
+		return
+	end
+	total = total.Unit * math.min(total.Magnitude, BodyConfig.MaxPush)
+	endPush(body)
+
+	local point = body.Root:FindFirstChild("PushPoint")
+	if point == nil or not point:IsA("Attachment") then
+		local made = Instance.new("Attachment")
+		made.Name = "PushPoint"
+		made.Parent = body.Root
+		point = made
+	end
+	local drive = Instance.new("LinearVelocity")
+	drive.Name = "Push"
+	drive.Attachment0 = point :: Attachment
+	drive.RelativeTo = Enum.ActuatorRelativeTo.World
+	drive.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	drive.VectorVelocity = total
+	drive.ForceLimitsEnabled = true
+	drive.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	-- Far more than legs can resist. Finite, because infinity times a zero axis is no number.
+	drive.MaxAxesForce = Vector3.new(PUSH_FORCE, if total.Y > 1 then PUSH_FORCE else 0, PUSH_FORCE)
+	drive.Parent = body.Root
+	body.Drive = drive
+	body.QuietUntil = math.max(body.QuietUntil, os.clock() + BodyConfig.TeleportQuiet)
+	task.delay(BodyConfig.PushSeconds, function()
+		if body.Drive == drive then
+			endPush(body)
+		end
+	end)
+end
+
+-- 1 is the usual speed. Holds through walking, running and growing, until changed or until the fight ends.
+function BodyService:SetSpeedShare(player: Player, share: number)
+	local body = bodies[player]
+	if body and share == share then
+		body.Share = math.clamp(share, 0, 3)
+		applySpeed(body)
+	end
+end
+
+-- The way the body faces, level, length 1.
+function BodyService:Look(player: Player): Vector3
+	local body = bodies[player]
+	return if body then flatLook(body.Root.CFrame) else Vector3.new(0, 0, -1)
+end
+
+-- During a fight nobody sits, and neither landings nor pushes shake the town. A fighter who loses the body, or falls
+-- out of the world, comes back on Battle Isle instead of the meadow. Does not move the body: Teleport does.
+function BodyService:SetFighting(player: Player, isFighting: boolean)
+	fighting[player] = if isFighting and player.Parent == Players then true else nil
+	local body = bodies[player]
+	if body == nil then
+		return
+	end
+	if isFighting then
+		standUp(body)
+		body.SitBefore = nil
+	else
+		endPush(body)
+		body.Share = 1
+		applySpeed(body)
+	end
+	body.Impact = 0
+	body.FallPeak = 0
+	body.QuietUntil = math.max(body.QuietUntil, os.clock() + BodyConfig.TeleportQuiet)
 end
 
 -- Growing --------------------------------------------------------------------------------------------------
@@ -420,7 +581,11 @@ end
 local function land(body: Body, now: number)
 	local peak, dropped = body.FallPeak, body.Apex - body.Root.Position.Y
 	body.FallPeak = 0
-	if now < body.QuietUntil or dropped < peak ^ 2 / (2 * workspace.Gravity) * BodyConfig.FallTrust then
+	if
+		fighting[body.Player]
+		or now < body.QuietUntil
+		or dropped < peak ^ 2 / (2 * workspace.Gravity) * BodyConfig.FallTrust
+	then
 		return
 	end
 	-- Bigger bodies jump higher, so their own jump must feel the same to the town
@@ -436,7 +601,7 @@ end
 local function feel(body: Body, dt: number, now: number)
 	local at = body.Root.Position
 	if at ~= at or at.Y < BodyConfig.LostBelow then
-		putOnMeadow(body)
+		placeAndHold(body, homeSpot(body.Player))
 		return
 	end
 	local moved = at - body.Last
@@ -465,7 +630,7 @@ end
 
 -- Walking turns into running by itself, so phones need no extra button.
 local function pace(body: Body, dt: number)
-	local steady = body.Speed > body.Humanoid.WalkSpeed * BodyConfig.RunKeepShare
+	local steady = body.Speed > math.max(WorldConfig.StillSpeed, body.Humanoid.WalkSpeed * BodyConfig.RunKeepShare)
 	body.Steady = if steady then body.Steady + dt else 0
 	if body.Steady >= BodyConfig.RunAfterSeconds then
 		body.Run = math.min(1, body.Run + dt / BodyConfig.RunRampSeconds)
@@ -479,6 +644,10 @@ local function update(dt: number)
 	local now = os.clock()
 	for _, body in bodies do
 		if body.Root.Parent == nil then
+			-- Destroyed under us, for example by falling past the end of the world
+			if body.Player.Character == body.Character or body.Player.Character == nil then
+				task.defer(spawnBody, body.Player)
+			end
 			continue
 		end
 		feel(body, dt, now)
@@ -510,6 +679,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 			Night = world:IsNight(),
 			Gathering = nil,
 			Friend = false,
+			At = nil,
 		}
 	end
 	local at = body.Root.Position
@@ -526,6 +696,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 		Night = world:IsNight(),
 		Gathering = world:GatheringAt(at),
 		Friend = services.BridgeService:IsOpen(player.UserId),
+		At = world:DiscoveryAt(at),
 	}
 end
 
@@ -534,13 +705,14 @@ function BodyService:BodyPosition(host: Model): Vector3?
 	return if torso and torso:IsA("BasePart") then torso.Position else nil
 end
 
--- The player's body once it is ready to carry a town, and for how long it has been still.
+-- The player's body once it is ready to carry a town, and for how long it has been still. A fighter never counts as
+-- still, so that no bridge opens in the middle of a fight.
 function BodyService:GetHost(player: Player): (Model?, number)
 	local body = bodies[player]
 	if body == nil then
 		return nil, 0
 	end
-	return body.Character, body.Still
+	return body.Character, if fighting[player] then 0 else body.Still
 end
 
 function BodyService:Init(loaded: { [string]: any })
@@ -560,6 +732,7 @@ function BodyService:Start()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		dropBody(player)
 		tiers[player] = nil
+		fighting[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(spawnBody, player)

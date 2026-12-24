@@ -201,7 +201,7 @@ local function scatter(folder: Instance, dice: Kit.Dice)
 			-- Trees come in clumps, with open ground between them.
 			for clump = 1, math.floor(dice.Range(2, 5)) do
 				local at = around(center, clump * 2.1, clump * 2.6)
-				if not Roads.IsOn(at, 4) then
+				if not Roads.IsOn(at, 4) and not Layout.NearDiscovery(at, 4) then
 					local foot = Vector3.new(at.X, onHill(at), at.Z)
 					if distance > 330 and dice.Range(0, 1) < 0.5 then
 						Trees.Pine(folder, foot, dice.Range(5.5, 10), dice)
@@ -211,7 +211,9 @@ local function scatter(folder: Instance, dice: Kit.Dice)
 					planted += 1
 				end
 			end
-			Trees.Bush(folder, Vector3.new(center.X, onHill(center), center.Z), dice.Range(1.2, 2.2), dice)
+			if not Layout.NearDiscovery(center, 2) then
+				Trees.Bush(folder, Vector3.new(center.X, onHill(center), center.Z), dice.Range(1.2, 2.2), dice)
+			end
 		end
 	end
 

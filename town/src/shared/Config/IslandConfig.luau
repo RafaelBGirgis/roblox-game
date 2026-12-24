@@ -32,6 +32,26 @@ local IslandConfig = {
 		ColdFull = 25, -- studs above ColdFrom until it is fully cold
 	},
 
+	-- A discovery counts from a little under its ground up to a giant standing or jumping there
+	DiscoveryBelow = 4,
+	DiscoveryAbove = 48,
+
+	-- Battle Isle. Where it floats, and its radius, are in BattleConfig.Rules.Isle. The arena is the same seen from
+	-- every spawn place: they sit halfway between a rock (cover) and a low mound.
+	Isle = {
+		Thick = 14,
+		Spawns = 8,
+		SpawnAt = 128, -- from the middle
+		SpawnRadius = 10,
+		Rim = 11, -- width of the striped edge
+		RimSegments = 48,
+		MoundStep = 0.9, -- mounds are stacks of low rings, so nobody has to jump
+		Middle = { Radius = 40, Layers = 6 },
+		Mounds = { Count = 4, At = 88, Radius = 24, Layers = 4 },
+		Rocks = { Count = 4, At = 84 },
+		CloudsAt = -34, -- a falling giant drops into these
+	},
+
 	RainFade = 0.18, -- outer share of the cloud where rain thins out
 }
 

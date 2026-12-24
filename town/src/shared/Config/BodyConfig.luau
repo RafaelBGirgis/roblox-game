@@ -22,8 +22,14 @@ local BodyConfig = {
 	FallTrust = 0.45, -- share of the height a fall at that speed needs, that must really have been dropped
 	SplashShare = 0.2, -- impact left when landing in water
 
+	TeleportHold = 0.15, -- seconds a body is held still where it was put
+
+	-- Pushes: see BodyService:Push
+	PushSeconds = 0.25, -- how long a push drives the body; then it slides or flies on by itself
+	MaxPush = 190, -- pushes that arrive together add up to this at most
+
 	RespawnSeconds = 2,
-	LostBelow = -90, -- a body under this height is put back on the meadow
+	LostBelow = -90, -- a body under this height is put back on the meadow, or on Battle Isle during a fight
 	AppearanceSeconds = 3, -- longest wait for clothes before the body appears anyway
 	-- Bodies whose parts are further off standard than this get the standard body parts (keeping colours, clothes, hair)
 	TorsoTolerance = 0.2,

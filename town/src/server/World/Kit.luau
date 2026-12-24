@@ -71,6 +71,19 @@ function Kit.Drum(parent: Instance, foot: Vector3, radius: number, height: numbe
 	return part
 end
 
+-- A cylinder with its foot at `frame` and its axis along the frame's Y.
+function Kit.Disc(parent: Instance, frame: CFrame, radius: number, height: number, color: Color3, props: Props?): Part
+	local part = Kit.Box(
+		parent,
+		frame * CFrame.new(0, height / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		Vector3.new(height, radius * 2, radius * 2),
+		color,
+		props
+	)
+	part.Shape = Enum.PartType.Cylinder
+	return part
+end
+
 function Kit.Ball(parent: Instance, center: Vector3, radius: number, color: Color3, props: Props?): Part
 	local part = Kit.Box(parent, CFrame.new(center), Vector3.one * radius * 2, color, props)
 	part.Shape = Enum.PartType.Ball
