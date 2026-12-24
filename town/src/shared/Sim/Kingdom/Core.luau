@@ -33,6 +33,8 @@ export type Memory = {
 	RequestWait: number,
 	Finished: { [string]: number }, -- request → how many were done when it was last done
 	FinishedCount: number,
+	Later: { [string]: boolean }, -- requests that the player let lie; they come back when nothing else is left
+	RequestAge: number,
 	Told: { [string]: boolean },
 	QuakeStories: number,
 	NextQuakeStory: number,
@@ -109,6 +111,8 @@ function Core.Memory(state: KingdomState): Memory
 			RequestWait = 0,
 			Finished = {},
 			FinishedCount = 0,
+			Later = {},
+			RequestAge = 0,
 			Told = {},
 			QuakeStories = 0,
 			NextQuakeStory = 0,

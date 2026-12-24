@@ -191,6 +191,8 @@ local TownConfig = {
 		CastleMood = 0.01,
 		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
 
+		PutOffSeconds = 240, -- a request to go somewhere that lies this long makes room for the next one
+		PutOffPatience = 6, -- other requests lie this many times as long before that
 		AwayCoinMinutes = 45, -- coins of so many minutes wait after a long sleep
 		ImportPeople = 40, -- from a town of the first version; the others follow when there are homes
 	},

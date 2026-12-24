@@ -101,7 +101,7 @@ return function(h)
 		return nil
 	end
 
-	-- `lazy`: looks at the town every 40 s, never fetches anything by hand, never mends. `jumpEvery`/`jump`: hard landings.
+	-- `lazy`: looks at the town every half minute, never fetches anything by hand, never mends. `jumpEvery`/`jump`: hard landings.
 	-- `absent`: does nothing at all. `state`: carry on with this one. `minutes`: until the clock says so.
 	local function play(options)
 		local state = options.state or KingdomSim.new(1, "Bot")
@@ -503,7 +503,9 @@ return function(h)
 						local cells = {}
 						for cell = 1, Grid.Count(b.Grid) do
 							local x, y = Grid.At(b.Grid, cell)
-							if math.max(math.abs(x - column), math.abs(y - row)) == far then
+							local crosses = (x == column or y == row)
+								and string.sub(state.Land[b.Grid].Cells, cell, cell) == "r"
+							if math.max(math.abs(x - column), math.abs(y - row)) == far and not crosses then
 								table.insert(cells, cell)
 							end
 						end
@@ -652,10 +654,10 @@ return function(h)
 		local function plan(): (string?, number)
 			local took = wishes()
 			if took then
-				return nil, took + (if options.lazy then 35 else 3)
+				return nil, took + (if options.lazy then 30 else 7)
 			end
 			if options.lazy then
-				return nil, 40
+				return nil, 30
 			end
 			local request = state.Request and KingdomRequestConfig[state.Request.Kind]
 			if request and request.Place then
@@ -841,6 +843,11 @@ return function(h)
 				line ..= `{kind} {number}, `
 			end
 			print(line)
+			for _, b in state.Buildings do
+				if b.Work < 0.5 and b.Lacks and b.Kind ~= "House" then
+					print(`    {b.Kind} in {b.Grid} works {b.Work}, lacks {b.Lacks}`)
+				end
+			end
 			for _, id in Grid.Ids do
 				if state.Open[id] then
 					print(`  {id}{if Grid.Reached(state)[id] then "" else " (not joined)"}`)

@@ -554,8 +554,8 @@ local CityConfig: { [string]: Entry } = {
 		7,
 		7,
 		180,
-		{ Stone = 200, Bricks = 140 },
-		1500,
+		{ Stone = 160, Bricks = 110 },
+		900,
 		"The middle of a castle. Give it walls and a moat.",
 		{
 			Place = "Deck",
