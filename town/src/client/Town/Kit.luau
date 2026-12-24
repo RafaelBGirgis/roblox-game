@@ -148,8 +148,12 @@ function Kit.SetScale(handle: Handle, scale: number, grow: number?)
 	for _, item in handle.Items do
 		local spec = item.Spec
 		item.Part.Size = spec.Size * inner
-		item.Part.CFrame = world * base * scaled(spec.At, inner)
 		local weld = item.Weld
+		-- Once it rides on a body in the world only the weld may move it: setting the CFrame of a welded part moves
+		-- everything it is welded to, and that is the giant.
+		if weld == nil or not item.Part:IsDescendantOf(workspace) then
+			item.Part.CFrame = world * base * scaled(spec.At, inner)
+		end
 		if weld then
 			local jointRoot = if spec.Joint then handle.JointRoots[spec.Joint] else nil
 			if item == handle.Root then

@@ -796,12 +796,10 @@ local function open()
 	end
 	if usesFocus() then
 		focusedCard = picked or view.Order()[1]
-		if Screen.Input() == "Gamepad" then
-			if picked then
-				area = "Plots"
-			else
-				view.FocusCard(focusedCard)
-			end
+		if picked then
+			area = "Plots"
+		elseif Screen.Input() == "Gamepad" then
+			view.FocusCard(focusedCard)
 		end
 	end
 	RunService:BindToRenderStep(STEP_NAME, Enum.RenderPriority.Camera.Value + 2, function(dt: number)

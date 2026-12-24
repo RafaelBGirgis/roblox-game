@@ -90,7 +90,7 @@ local StyleConfig = {
 	Char = rgb(92, 82, 82), -- what damage fades colours towards
 
 	WindowDay = rgb(150, 206, 226),
-	WindowNight = rgb(255, 196, 92),
+	WindowNight = rgb(255, 112, 40), -- redder than it looks: Neon and the blue night tint pull it to gold
 	WindowBroken = rgb(62, 56, 66),
 
 	Lamp = {

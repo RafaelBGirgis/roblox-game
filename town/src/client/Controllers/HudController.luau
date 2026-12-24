@@ -90,7 +90,7 @@ local function warn(state: TownState)
 	if state.Flood > TownConfig.FloodDamageAbove then
 		view.SetWarning("The flood is breaking homes! Get out of the rain!", "Drain", Theme.Sky)
 	elseif state.Flood > 0.08 then
-		view.SetWarning("Streets are flooding. Leave the rain for a while.", "Drain", Theme.Sky)
+		view.SetWarning("Streets are flooding. Stay out of the rain for a while.", "Drain", Theme.Sky)
 	elseif isLow(state, "Water") then
 		view.SetWarning(
 			if hasWorking(state, "Water")

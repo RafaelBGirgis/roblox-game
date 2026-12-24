@@ -50,8 +50,8 @@ local function applySky()
 	local light = daylight()
 	Lighting.ClockTime = clock % 24
 	-- Nights stay blue and readable, never black
-	Lighting.OutdoorAmbient = Color3.fromRGB(88, 98, 150):Lerp(Color3.fromRGB(150, 146, 138), light)
-	Lighting.Ambient = Color3.fromRGB(58, 62, 96):Lerp(Color3.fromRGB(104, 98, 92), light)
+	Lighting.OutdoorAmbient = Color3.fromRGB(116, 128, 188):Lerp(Color3.fromRGB(150, 146, 138), light)
+	Lighting.Ambient = Color3.fromRGB(86, 92, 138):Lerp(Color3.fromRGB(104, 98, 92), light)
 	Lighting.Brightness = 1.2 + 1.5 * light
 	workspace:SetAttribute("DayTime", dayTime)
 	workspace:SetAttribute("IsNight", dayTime >= DAY_SHARE)
