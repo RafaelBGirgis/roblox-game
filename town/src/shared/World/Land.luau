@@ -1,9 +1,11 @@
 --!strict
+--!native
 -- The shape of the overworld: how high the ground is anywhere, what it is made of, and which region it belongs to.
 -- Pure numbers, the same on server, clients and in tests. The ground itself is Terrain, written by World/Ground.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared").Config
+local DiscoveryConfig = require(Config.DiscoveryConfig)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -135,6 +137,32 @@ local roads = buckets(Land.Roads, function(): number
 	return RegionConfig.RoadHalf + 24
 end)
 
+-- Flat ground for every place of the configs, unless it is under water -------------------------------------------
+
+local pads: { RegionConfig.Pad } = table.clone(RegionConfig.Pads)
+for _, gather in WorldConfig.Gathers do
+	if gather.At.Y > LEVEL then
+		table.insert(pads, { X = gather.At.X, Z = gather.At.Z, Y = gather.At.Y, Radius = WorldConfig.GatherRadius + 4 })
+	end
+end
+for _, discovery in DiscoveryConfig do
+	local at = discovery.Position
+	if at.Y > LEVEL then
+		table.insert(pads, { X = at.X, Z = at.Z, Y = at.Y, Radius = discovery.Radius + 4 })
+	end
+end
+local padsNear: { [number]: { RegionConfig.Pad } } = {}
+for _, pad in pads do
+	local reach = pad.Radius + (pad.Blend or 60)
+	for x = floor((pad.X - reach) / BUCKET), floor((pad.X + reach) / BUCKET) do
+		for z = floor((pad.Z - reach) / BUCKET), floor((pad.Z + reach) / BUCKET) do
+			local at = x * 4096 + z
+			padsNear[at] = padsNear[at] or {}
+			table.insert(padsNear[at], pad)
+		end
+	end
+end
+
 -- Questions --------------------------------------------------------------------------------------------------------
 
 -- Where the coast is: 0 at the waterline, counted in studs, more inland.
@@ -203,7 +231,13 @@ function Land.HeightAt(x: number, z: number): number
 		local dx, dz = x - peak.X, z - peak.Z
 		local out = sqrt(dx * dx + dz * dz) / peak.Radius
 		if out < 1 then
-			local crest = 1 - min(1, math.abs(noise(tx / 230, SEED + 90.4 + index, tz / 230) + noise(tz / 105, SEED + 99.3, tx / 105) * 0.4) * 2.6)
+			local crest = 1
+				- min(
+					1,
+					math.abs(
+						noise(tx / 230, SEED + 90.4 + index, tz / 230) + noise(tz / 105, SEED + 99.3, tx / 105) * 0.4
+					) * 2.6
+				)
 			local rise = (1 - out) * (1 - out) * (1 + 2 * out)
 			-- Gullies fade out towards the top, so that the summit is a summit
 			height += peak.Height * rise * (1 - peak.Ridge * (1 - crest) * min(1, out * 3))
@@ -221,10 +255,14 @@ function Land.HeightAt(x: number, z: number): number
 				local bank = LEVEL + 5
 				if out > 0 then
 					-- A strip of low meadow beside the water, then the slope up
-					height = min(height, bank + max(0, height - bank) * smooth(12, river.Vale, out) + min(out, 12) * 0.2)
+					height =
+						min(height, bank + max(0, height - bank) * smooth(12, river.Vale, out) + min(out, 12) * 0.2)
 				end
 				if out < 14 then
-					height = min(height, LEVEL - RegionConfig.RiverDepth + (RegionConfig.RiverDepth + 5) * smooth(-river.Half, 14, out))
+					height = min(
+						height,
+						LEVEL - RegionConfig.RiverDepth + (RegionConfig.RiverDepth + 5) * smooth(-river.Half, 14, out)
+					)
 				end
 			end
 		end
@@ -248,7 +286,11 @@ function Land.HeightAt(x: number, z: number): number
 		end
 	end
 
-	for _, pad in RegionConfig.Pads do
+	local flat = padsNear[key(x, z)]
+	if flat == nil then
+		return height
+	end
+	for _, pad in flat do
 		local blend = pad.Blend or 60
 		local dx, dz = x - pad.X, z - pad.Z
 		local reach = pad.Radius + blend

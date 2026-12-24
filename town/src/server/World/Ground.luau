@@ -1,162 +1,204 @@
 --!strict
--- Grass, beach, sea bed and the lake's bowl. The ground is rows of slabs because it needs a hole for the lake.
+--!native
+-- Writes the ground and the water of the overworld into Terrain, from the numbers of Shared/World/Land. What is near the
+-- meadow is there at once, the rest follows over the first seconds of a server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
 local Palette = require(script.Parent.Palette)
 local Config = ReplicatedStorage.Shared.Config
 local IslandConfig = require(Config.IslandConfig)
+local Land = require(ReplicatedStorage.Shared.World.Land)
+local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
-local THICK = 14
+type Square = { X: number, Z: number, Far: number }
+
+local VOXEL = 4
+local CHUNK = IslandConfig.Chunk
+local COLUMNS = CHUNK / VOXEL
+local COARSE = 8 -- heights are asked for this far apart, and are straight lines between
+local LEVEL: number = WorldConfig.WaterLevel
+local BED = Land.SeaBed
+local UNDER = 12 -- ground below the lowest point of a square
+local AIR, WATER = Enum.Material.Air, Enum.Material.Water
+
+local rgb = Color3.fromRGB
+-- Terrain has one colour for each material, so each kind of ground has a material of its own
+local GROUNDS: { [Land.Ground]: { Material: Enum.Material, Color: Color3 } } = {
+	Grass = { Material = Enum.Material.Grass, Color = rgb(126, 184, 82) },
+	Lush = { Material = Enum.Material.LeafyGrass, Color = rgb(86, 150, 76) },
+	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(86, 150, 76) },
+	Dry = { Material = Enum.Material.Ground, Color = rgb(202, 190, 104) },
+	Mud = { Material = Enum.Material.Mud, Color = rgb(112, 104, 76) },
+	Sand = { Material = Enum.Material.Sand, Color = rgb(242, 218, 164) },
+	Red = { Material = Enum.Material.Sandstone, Color = rgb(214, 132, 88) },
+	RedRock = { Material = Enum.Material.Basalt, Color = rgb(164, 86, 62) },
+	Rock = { Material = Enum.Material.Rock, Color = rgb(140, 134, 136) },
+	Snow = { Material = Enum.Material.Snow, Color = rgb(244, 249, 255) },
+	Road = { Material = Enum.Material.Pavement, Color = rgb(224, 198, 150) },
+	Bed = { Material = Enum.Material.Slate, Color = rgb(70, 132, 148) },
+	Chalk = { Material = Enum.Material.Limestone, Color = rgb(206, 202, 176) },
+}
 
 local Ground = {}
 
--- A ring of tilted slabs whose upper surface runs from (radiusA, yA) out to (radiusB, yB).
-local function slopeRing(
-	parent: Instance,
-	center: Vector3,
-	radiusA: number,
-	yA: number,
-	radiusB: number,
-	yB: number,
-	segments: number,
-	color: Color3,
-	name: string
-)
-	local thick = 8
-	local half = math.pi / segments
-	local outer = math.max(radiusA, radiusB)
-	local width = 2 * outer * math.tan(half) + 2
-	for index = 1, segments do
-		local angle = index * 2 * half
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local a = center + out * radiusA + Vector3.new(0, yA, 0)
-		local b = center + out * radiusB + Vector3.new(0, yB, 0)
-		local frame = CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, -thick / 2, 0)
-		Kit.Box(
-			parent,
-			frame,
-			Vector3.new(width, thick, (b - a).Magnitude + 1),
-			color,
-			{ Name = name, Material = Enum.Material.Sand, Collide = true }
+local function isDeepSea(x: number, z: number): boolean
+	for ox = 0, CHUNK, CHUNK / 4 do
+		for oz = 0, CHUNK, CHUNK / 4 do
+			if Land.HeightAt(x + ox, z + oz) > BED then
+				return false
+			end
+		end
+	end
+	return true
+end
+
+-- One square of ground with its corner at (x, z), as the channels that Terrain takes, and the box they fill.
+function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
+	local side = CHUNK / COARSE + 2 -- one more on each side, for slopes
+	local coarse: { number } = table.create((side + 1) * (side + 1), 0)
+	local lowest, highest = math.huge, LEVEL
+	for i = 0, side do
+		for k = 0, side do
+			local height = Land.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE)
+			coarse[i * (side + 1) + k + 1] = height
+			lowest, highest = math.min(lowest, height), math.max(highest, height)
+		end
+	end
+	local function heightAt(px: number, pz: number): number -- from the corner
+		local fi, fk = px / COARSE + 1, pz / COARSE + 1
+		local i, k = math.floor(fi), math.floor(fk)
+		local at = i * (side + 1) + k + 1
+		local a, b = coarse[at], coarse[at + 1]
+		local c, d = coarse[at + side + 1], coarse[at + side + 2]
+		local near, far = a + (b - a) * (fk - k), c + (d - c) * (fk - k)
+		return near + (far - near) * (fi - i)
+	end
+
+	local bottom = math.floor((lowest - UNDER) / VOXEL) * VOXEL
+	local top = math.ceil(highest / VOXEL) * VOXEL + VOXEL
+	local layers = (top - bottom) / VOXEL
+	local materials: { { { Enum.Material } } } = table.create(COLUMNS)
+	local solids: { { { number } } } = table.create(COLUMNS)
+	local liquids: { { { number } } } = table.create(COLUMNS)
+	for i = 1, COLUMNS do
+		local material, solid, liquid = table.create(layers), table.create(layers), table.create(layers)
+		for layer = 1, layers do
+			material[layer] = table.create(COLUMNS, AIR)
+			solid[layer] = table.create(COLUMNS, 0)
+			liquid[layer] = table.create(COLUMNS, 0)
+		end
+		for k = 1, COLUMNS do
+			local px, pz = (i - 0.5) * VOXEL, (k - 0.5) * VOXEL
+			local height = heightAt(px, pz)
+			local dx = (heightAt(px + 4, pz) - heightAt(px - 4, pz)) / 8
+			local dz = (heightAt(px, pz + 4) - heightAt(px, pz - 4)) / 8
+			local kind = GROUNDS[Land.GroundAt(x + px, z + pz, height, math.sqrt(dx * dx + dz * dz))].Material
+			local full = (height - bottom) / VOXEL
+			for layer = 1, math.min(layers, math.ceil(full)) do
+				material[layer][k] = kind
+				solid[layer][k] = math.clamp(full - layer + 1, 0, 1)
+			end
+			if height < LEVEL then
+				local wet = (LEVEL - bottom) / VOXEL
+				for layer = math.max(1, math.floor(full) + 1), math.ceil(wet) do
+					liquid[layer][k] = math.clamp(wet - layer + 1, 0, 1)
+				end
+			end
+		end
+		materials[i], solids[i], liquids[i] = material, solid, liquid
+	end
+	return Region3.new(Vector3.new(x, bottom, z), Vector3.new(x + CHUNK, top, z + CHUNK)),
+		{ SolidMaterial = materials, SolidOccupancy = solids, LiquidOccupancy = liquids }
+end
+
+local function writeSquare(terrain: Terrain, square: Square)
+	if isDeepSea(square.X, square.Z) then
+		terrain:FillBlock(
+			CFrame.new(square.X + CHUNK / 2, (LEVEL + BED) / 2, square.Z + CHUNK / 2),
+			Vector3.new(CHUNK, LEVEL - BED, CHUNK),
+			WATER
 		)
+		return
+	end
+	local region, channels = Ground.Voxels(square.X, square.Z)
+	terrain:WriteVoxelChannels(region, VOXEL, channels)
+end
+
+-- Every square inside the unseen wall, the nearest to the meadow first.
+function Ground.Squares(): { Square }
+	local land, wall = RegionConfig.Land, RegionConfig.SeaWall
+	local list: { Square } = {}
+	local function first(from: number): number
+		return math.floor(from / CHUNK) * CHUNK
+	end
+	for x = first(land.X - wall.ReachX), land.X + wall.ReachX, CHUNK do
+		for z = first(land.Z - wall.ReachZ), land.Z + wall.ReachZ, CHUNK do
+			local mx, mz = x + CHUNK / 2, z + CHUNK / 2
+			local out = ((mx - land.X) / (wall.ReachX + CHUNK)) ^ 2 + ((mz - land.Z) / (wall.ReachZ + CHUNK)) ^ 2
+			if out < 1 then
+				table.insert(list, { X = x, Z = z, Far = math.sqrt(mx * mx + mz * mz) })
+			end
+		end
+	end
+	table.sort(list, function(a: Square, b: Square)
+		return a.Far < b.Far
+	end)
+	return list
+end
+
+-- The sea outside those squares: a thin skin, in broad blocks.
+local function fillSea(terrain: Terrain, squares: { Square })
+	local taken: { [number]: boolean } = {}
+	for _, square in squares do
+		taken[square.X * 100000 + square.Z] = true
+	end
+	local sea = IslandConfig.Sea
+	for x = sea.West, sea.East - CHUNK, CHUNK do
+		local from: number? = nil
+		for z = sea.North, sea.South, CHUNK do
+			local open = z < sea.South and not taken[x * 100000 + z]
+			if open and from == nil then
+				from = z
+			elseif not open and from ~= nil then
+				terrain:FillBlock(
+					CFrame.new(x + CHUNK / 2, LEVEL - 5, (from + z) / 2),
+					Vector3.new(CHUNK, 10, z - from),
+					WATER
+				)
+				from = nil
+			end
+		end
 	end
 end
 
--- A flat ring of slabs, its top just above the grass.
-local function lip(parent: Instance, center: Vector3, inner: number, outer: number, segments: number, name: string)
-	local half = math.pi / segments
-	for index = 1, segments do
-		local angle = index * 2 * half
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		Kit.Box(
-			parent,
-			CFrame.lookAt(center + out * (inner + outer) / 2, center + out * (outer + 1))
-				* CFrame.new(0, -THICK / 2 + 0.12 + (index % 2) * 0.03, 0),
-			Vector3.new(2 * outer * math.tan(half) + 0.5, THICK, outer - inner),
-			Palette.Sand,
-			{ Name = name, Material = Enum.Material.Sand, Collide = true }
-		)
-	end
-end
-
-local function rows(parent: Instance)
-	-- The rows stop short of both shores; a flat ring covers their stepped ends.
-	local radius = IslandConfig.Shore.Top - 1
-	local depth = IslandConfig.GroundRow
-	local lake = WorldConfig.Lake.Center
-	local hole = IslandConfig.LakeRim + 1
-	local function slab(fromX: number, toX: number, z: number)
-		if toX - fromX > 1 then
+local function seaBedAndWall(parent: Instance)
+	local folder = Kit.Folder(parent, "Ground")
+	local land, wall = RegionConfig.Land, RegionConfig.SeaWall
+	local wide, long = wall.ReachX * 2 + 400, wall.ReachZ * 2 + 400
+	for column = 0, 2 do
+		for row = 0, 2 do
 			Kit.Box(
-				parent,
-				CFrame.new((fromX + toX) / 2, -THICK / 2, z),
-				Vector3.new(toX - fromX, THICK, depth),
-				Palette.Grass,
-				{ Name = "Ground", Material = Enum.Material.Grass, Collide = true }
+				folder,
+				CFrame.new(land.X + (column - 1) * wide / 3, BED - 2.05, land.Z + (row - 1) * long / 3),
+				Vector3.new(wide / 3, 4, long / 3),
+				Palette.SeaBed,
+				{ Name = "SeaBed", Material = Enum.Material.Sand, Collide = true }
 			)
 		end
 	end
-	-- Near the lake the rows are thinner so that its rim is round.
-	local z = -radius
-	while z < radius do
-		local fine = math.abs(z + depth / 2 - lake.Z) < hole + depth
-		local step = if fine then depth / 2 else depth
-		depth = step
-		local middle = z + step / 2
-		local reach = math.sqrt(math.max(0, radius ^ 2 - (math.abs(middle) + step / 2) ^ 2))
-		local fromLake = math.max(0, math.abs(middle - lake.Z) - step / 2)
-		if fromLake < hole then
-			local gap = math.sqrt(hole ^ 2 - fromLake ^ 2)
-			slab(-reach, lake.X - gap, middle)
-			slab(lake.X + gap, reach, middle)
-		else
-			slab(-reach, reach, middle)
+	local walls = Kit.Folder(folder, "SeaWall")
+	for index = 1, wall.Segments do
+		local function corner(turn: number): Vector3
+			local angle = turn * 2 * math.pi / wall.Segments
+			return Vector3.new(land.X + math.cos(angle) * wall.ReachX, 0, land.Z + math.sin(angle) * wall.ReachZ)
 		end
-		z += step
-		depth = IslandConfig.GroundRow
-	end
-end
-
-function Ground.Build(parent: Instance)
-	local folder = Kit.Folder(parent, "Ground")
-	rows(folder)
-	local shore = IslandConfig.Shore
-	slopeRing(
-		folder,
-		Vector3.zero,
-		shore.Top,
-		0.1,
-		shore.Foot,
-		IslandConfig.SeaBed,
-		shore.Segments,
-		Palette.Sand,
-		"Beach"
-	)
-	lip(folder, Vector3.zero, shore.Top - 19, shore.Top + 1, shore.Segments, "Beach")
-	Kit.Box(
-		folder,
-		CFrame.new(0, IslandConfig.SeaBed - 2, 0),
-		Vector3.new(2040, 4, 2040),
-		Palette.SeaBed,
-		{ Name = "SeaBed", Material = Enum.Material.Sand, Collide = true }
-	)
-
-	local lake = WorldConfig.Lake.Center
-	local rim, shelf, floor = IslandConfig.LakeRim, IslandConfig.LakeShelf, IslandConfig.LakeFloor
-	local segments = IslandConfig.LakeSegments
-	lip(folder, lake, rim - 1, rim + 11, segments, "LakeBeach")
-	slopeRing(folder, lake, shelf.Radius, shelf.Y, rim, 0.1, segments, Palette.Sand, "LakeBeach")
-	slopeRing(
-		folder,
-		lake,
-		floor.Radius - 3,
-		floor.Y - 2,
-		shelf.Radius,
-		shelf.Y,
-		segments,
-		Palette.LakeBed,
-		"LakeSlope"
-	)
-	Kit.Drum(
-		folder,
-		lake + Vector3.new(0, floor.Y - 2, 0),
-		floor.Radius + 8,
-		2,
-		Palette.LakeDeep,
-		{ Name = "LakeFloor", Material = Enum.Material.Sand, Collide = true }
-	)
-
-	local wall = Kit.Folder(folder, "SeaWall")
-	local count = IslandConfig.SeaWallSegments
-	for index = 1, count do
-		local angle = index * 2 * math.pi / count
-		local at = Vector3.new(math.cos(angle), 0, math.sin(angle)) * IslandConfig.SeaWall
+		local a, b = corner(index), corner(index + 1)
 		local part = Kit.Box(
-			wall,
-			CFrame.lookAt(at, Vector3.zero) * CFrame.new(0, 60, 0),
-			Vector3.new(2 * IslandConfig.SeaWall * math.tan(math.pi / count) + 4, 240, 4),
+			walls,
+			CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, wall.Height / 2 - 60, 0),
+			Vector3.new(4, wall.Height, (b - a).Magnitude + 6),
 			Palette.SeaBed,
 			{ Name = "SeaWall", Transparency = 1, Collide = true }
 		)
@@ -164,46 +206,41 @@ function Ground.Build(parent: Instance)
 	end
 end
 
--- Real Terrain water, because only that gives Humanoids swimming, floating and waves. Nothing else is Terrain.
-function Ground.FillWater(terrain: Terrain)
-	local level = WorldConfig.WaterLevel
-	local cell = 64
-	local reach = math.ceil(IslandConfig.SeaReach / cell)
-	for x = -reach, reach - 1 do
-		for z = -reach, reach - 1 do
-			local middle = Vector3.new((x + 0.5) * cell, 0, (z + 0.5) * cell)
-			local distance = middle.Magnitude
-			if distance > IslandConfig.Shore.Top - 40 then
-				local bottom = if distance > IslandConfig.SeaThinFrom + cell then level - 10 else IslandConfig.SeaBed
-				terrain:FillBlock(
-					CFrame.new(middle.X, (level + bottom) / 2, middle.Z),
-					Vector3.new(cell, level - bottom, cell),
-					Enum.Material.Water
-				)
-			end
-		end
+-- What must be there before the first golem wakes up. Returns what is left for Ground.Finish.
+function Ground.Build(parent: Instance, terrain: Terrain): { Square }
+	seaBedAndWall(parent)
+	for _, ground in GROUNDS do
+		terrain:SetMaterialColor(ground.Material, ground.Color)
 	end
-	local more = IslandConfig.SeaUnderIsle
-	local north, south = more.North, -reach * cell
-	for x = more.West, more.East - cell, cell do
-		terrain:FillBlock(
-			CFrame.new(x + cell / 2, level - 5, (north + south) / 2),
-			Vector3.new(cell, 10, south - north),
-			Enum.Material.Water
-		)
-	end
-	local depth = level - IslandConfig.LakeFloor.Y
-	terrain:FillCylinder(
-		CFrame.new(WorldConfig.Lake.Center + Vector3.new(0, level - depth / 2, 0)),
-		depth,
-		WorldConfig.Lake.Radius + 6,
-		Enum.Material.Water
-	)
-	terrain.WaterColor = Color3.fromRGB(64, 176, 206)
+	terrain.WaterColor = rgb(64, 176, 206)
 	terrain.WaterTransparency = 0.55
 	terrain.WaterReflectance = 0.25
 	terrain.WaterWaveSize = 0.12
 	terrain.WaterWaveSpeed = 9
+
+	local squares = Ground.Squares()
+	fillSea(terrain, squares)
+	local left: { Square } = {}
+	for _, square in squares do
+		if square.Far < IslandConfig.FirstReach then
+			writeSquare(terrain, square)
+		else
+			table.insert(left, square)
+		end
+	end
+	return left
+end
+
+-- The rest of the ground, a little in every frame. Yields.
+function Ground.Finish(terrain: Terrain, squares: { Square })
+	local since = os.clock()
+	for _, square in squares do
+		writeSquare(terrain, square)
+		if os.clock() - since > IslandConfig.WriteShare then
+			task.wait()
+			since = os.clock()
+		end
+	end
 end
 
 return table.freeze(Ground)
