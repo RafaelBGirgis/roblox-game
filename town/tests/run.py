@@ -4,7 +4,7 @@
     python3 tests/run.py            # everything, about a minute on four cores
     python3 tests/run.py bot        # only tests whose name contains "bot"
 
-Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run and walkable are left out, and it says so.
+Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, grid_fit and walkable are left out, and it says so.
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
 Shared/Util mounted as in default.project.json and stand-ins for Vector3, Vector2 and Enum added to the harness. The server's
@@ -31,7 +31,7 @@ REPO = TESTS.parent.parent
 UNIT = REPO / "tests" / "unit"
 
 # Runs with lune; the fights are cut into parts that don't need each other.
-LUNE_RUNS = [("walkable", ""), ("battle_run", "24"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
+LUNE_RUNS = [("walkable", ""), ("grid_fit", ""), ("battle_run", "24"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
 
 SLOW = ["walkable", "battle_run 24", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 

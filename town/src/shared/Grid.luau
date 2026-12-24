@@ -1,4 +1,6 @@
 --!strict
+--!native
+--!optimize 2
 -- The land of the golem (KINGDOM.md, "Land"): caves to dig and decks to lay out, all of them grids of small cells.
 -- Pure, used by server and client; only Grid.Look touches the world.
 --
@@ -33,6 +35,10 @@ local LEAVES: { [Tool]: string } = { Dig = "1", Fill = "0", Road = "r", Water = 
 
 local WASTE = 7 -- cells more to dig that FindRoom accepts to save room for a house
 local SHUT_OFF = 6 -- cells of rock that a house may cut off from all digging, if FindRoom has a choice
+local GRAZE = 0.03 -- body units that a stone may reach into the rock at a room's edge
+local AHEAD = 0.6 -- how far before the opening stones are in the way
+local CRUMB = 0.05 -- pieces of stone thinner than this are not worth a part
+local PILE = { 0.92, 0.7, 0.36 } -- where the blocks begin that stand for a cut cylinder, in radii from its middle
 local WIDE_LOOK = 16 -- how many places it tries for that
 
 -- The shape of every grid ----------------------------------------------------------------------------------------
@@ -282,6 +288,88 @@ function Grid.CellAt(id: GridId, place: Vector3): number?
 	end
 	local cell = (row - 1) * shape.Columns + column
 	return if string.byte(shape.Start, cell) == NOTHING then nil else cell
+end
+
+-- The room of a cave, from the centre of the BodyPart: its lowest and its highest corner.
+function Grid.Room(id: GridId): (Vector3, Vector3)
+	local config = GridConfig.Grids[id]
+	local center, wide = config.Center, config.Columns * CELL / 2
+	return Vector3.new(center.X - wide, center.Y, center.Z - config.Depth / 2),
+		Vector3.new(center.X + wide, center.Y + config.Rows * CELL, center.Z + config.Depth / 2)
+end
+
+-- Whether a stone of the golem that hangs on the cave's BodyPart must go when the cave opens: it is in the room or before
+-- its opening. `at` from the BodyPart's centre, all in body units; see GridConfig.Shells.
+function Grid.Hides(id: GridId, at: CFrame, size: Vector3): boolean
+	local low, high = Grid.Room(id)
+	local graze, ahead = Vector3.new(GRAZE, GRAZE, GRAZE), Vector3.new(0, 0, AHEAD)
+	low += graze
+	high -= graze
+	if GridConfig.Grids[id].Faces == "Back" then
+		high += ahead
+	else
+		low -= ahead
+	end
+	-- Two boxes are apart if they are so along the sides of one of them
+	local half, room = size / 2, (high - low) / 2
+	local off = at.Position - (low + high) / 2
+	local x, y, z = at.RightVector, at.UpVector, at.LookVector
+	local reach = Vector3.new(
+		math.abs(x.X) * half.X + math.abs(y.X) * half.Y + math.abs(z.X) * half.Z,
+		math.abs(x.Y) * half.X + math.abs(y.Y) * half.Y + math.abs(z.Y) * half.Z,
+		math.abs(x.Z) * half.X + math.abs(y.Z) * half.Y + math.abs(z.Z) * half.Z
+	)
+	if
+		math.abs(off.X) >= room.X + reach.X
+		or math.abs(off.Y) >= room.Y + reach.Y
+		or math.abs(off.Z) >= room.Z + reach.Z
+	then
+		return false
+	end
+	for _, side in { { x, half.X }, { y, half.Y }, { z, half.Z } } do
+		local axis, long = side[1] :: Vector3, side[2] :: number
+		local across = math.abs(axis.X) * room.X + math.abs(axis.Y) * room.Y + math.abs(axis.Z) * room.Z
+		if math.abs(off:Dot(axis)) >= long + across then
+			return false
+		end
+	end
+	return true
+end
+
+export type Piece = { At: CFrame, Size: Vector3 }
+
+-- What is left of a stone that Grid.Hides takes away: blocks behind the room (before it in the skull), so that the limb looks
+-- the same from the other side. `shape` as in GolemShape. An upright cylinder leaves an edged pile, small round things nothing.
+function Grid.Cut(id: GridId, at: CFrame, size: Vector3, shape: string): { Piece }
+	local low, high = Grid.Room(id)
+	-- `into` points along Z from what stays to the room, `edge` is the room's far wall along it
+	local into = if GridConfig.Grids[id].Faces == "Back" then 1 else -1
+	local edge = if into > 0 then low.Z else -high.Z
+	local pieces: { Piece } = {}
+	if shape == "Cylinder" and math.abs(at.RightVector.Y) > 0.95 then
+		local radius = math.min(size.Y, size.Z) / 2
+		for _, share in PILE do
+			local far = into * at.Position.Z - radius * share
+			local long = edge - far
+			if long > CRUMB then
+				local wide = 2 * radius * math.sqrt(1 - share * share)
+				local middle = Vector3.new(at.Position.X, at.Position.Y, into * (far + long / 2))
+				table.insert(pieces, { At = CFrame.new(middle), Size = Vector3.new(wide, size.X, long) })
+			end
+		end
+	elseif shape == "Block" and math.abs(at.LookVector.Z) > 0.85 then
+		local toRoom = at.LookVector * (if at.LookVector.Z * into > 0 then 1 else -1)
+		local far = at.Position - toRoom * (size.Z / 2)
+		local tilt = (math.abs(at.RightVector.Z) * size.X + math.abs(at.UpVector.Z) * size.Y) / 2
+		local long = math.min(size.Z, (edge - into * far.Z - tilt) / math.abs(toRoom.Z))
+		if long > CRUMB then
+			table.insert(pieces, {
+				At = at.Rotation + (far + toRoom * (long / 2)),
+				Size = Vector3.new(size.X, size.Y, long),
+			})
+		end
+	end
+	return pieces
 end
 
 -- Which way a front door looks. On a deck turn 0 looks to the golem's front and each turn is a quarter to the left, as
