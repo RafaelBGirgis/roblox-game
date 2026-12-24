@@ -451,6 +451,15 @@ ask(
 	{ Grid = "LeftArm" }
 )
 ask(
+	"Sixty",
+	"People",
+	60,
+	"Can we be sixty? A forge wants a lot of helpers.",
+	"Sixty! The queue for the bath is a landmark.",
+	45,
+	{ Bricks = 8 }
+)
+ask(
 	"FirstForge",
 	"Build:HeartForge",
 	1,
@@ -471,11 +480,11 @@ ask(
 	{ Place = "Mountain", Repeat = true }
 )
 ask(
-	"Sixty",
+	"Eighty",
 	"People",
-	60,
-	"Sixty of us would need a proper toolsmith.",
-	"Sixty! The queue for the bath is a landmark.",
+	80,
+	"Eighty of us would need a proper toolsmith.",
+	"Eighty! Somebody brought a second tuba.",
 	50,
 	{ Bricks = 10 }
 )
@@ -518,10 +527,10 @@ ask(
 	{ Fish = 15 }
 )
 ask(
-	"Eighty",
+	"StewPeople",
 	"People",
-	80,
-	"Room for eighty? Somebody's aunt is on her way.",
+	95,
+	"Room for ninety-five? Somebody's aunt is on her way.",
 	"Auntie is here. Stand up straight.",
 	60,
 	{ Bricks = 14 }
@@ -546,11 +555,11 @@ ask(
 	{ Place = "Lake", Repeat = true }
 )
 ask(
-	"Ninety",
+	"BathFull",
 	"People",
-	90,
-	"Ninety of us could fill a bathhouse. Shall we?",
-	"Ninety! Nobody knows everybody any more.",
+	115,
+	"A hundred and fifteen could fill a bathhouse. Shall we?",
+	"A hundred and fifteen! Nobody knows everybody any more.",
 	60,
 	{ Bricks = 14 }
 )
@@ -600,10 +609,10 @@ ask(
 	{ Planks = 20 }
 )
 ask(
-	"HundredFifty",
+	"KeepPeople",
 	"People",
-	150,
-	"A hundred and fifty, and we could dare to build a Keep.",
+	180,
+	"A hundred and eighty, and we could dare to build a Keep.",
 	"There's a flag. It needs something to fly from.",
 	120,
 	{ Bricks = 30 }
@@ -656,10 +665,10 @@ ask(
 	{ Iron = 10 }
 )
 ask(
-	"TwoHundred",
+	"Audience",
 	"People",
-	220,
-	"Two hundred and twenty! A court needs an audience.",
+	200,
+	"Two hundred! A court needs an audience.",
 	"The queue for the bath has its own shop.",
 	200,
 	{ Tools = 10 }

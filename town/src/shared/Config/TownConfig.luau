@@ -150,6 +150,7 @@ local TownConfig = {
 		},
 		Trade = 12, -- of the scarcest raw good while a bridge is open
 
+		HelpShare = 0.5, -- how much somebody of a higher rank gets done in a simpler job
 		HappyWork = { Least = 0.6, From = 0.5 }, -- work of an unhappy rank; full work from this content
 		-- With a nearly empty purse, upkeep takes at most this share of the income; what is not paid slows the work.
 		PoorBelow = 40,
@@ -162,7 +163,7 @@ local TownConfig = {
 		RiseFade = 0.5, -- of the pace at which it grew, when a need is not met
 		LeastPay = 0.4, -- of their coins that people pay when nothing is met
 
-		SettleSeconds = 45, -- one person per this while a bed is free; faster with many free beds
+		SettleSeconds = 85, -- one person per this while a bed is free; faster with many free beds
 		SettleBeds = 5, -- each this many more free beds are one person more in that time
 		SettleSlowest = 0.2, -- of that pace, however sad the town
 		ComeBack = 2, -- times that pace until as many live here as once did
