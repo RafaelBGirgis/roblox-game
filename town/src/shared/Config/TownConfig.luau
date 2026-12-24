@@ -84,6 +84,115 @@ local TownConfig = {
 	CultureRates = { Sun = 0.2, Rain = 1, Sea = 1.5, Peak = 1.2, Wind = 0.6, Rest = 0.25 },
 	QuakeLegendSeconds = 120, -- at most one quake story per this many seconds
 	MaxLegends = 12,
+
+	-- The second version of the town (Sim/KingdomSim). Rates are per minute unless they say seconds. Of the numbers above
+	-- it still uses: quakes, flood, bare rain, resting, requests, festivals, residents, culture and legends.
+	Kingdom = {
+		StartPeople = 2,
+		StartCoins = 60,
+		-- As Tiers above, by the most people that ever lived here. The body sizes are the same.
+		Tiers = {
+			{ People = 0, Scale = 4, Name = "Camp" },
+			{ People = 12, Scale = 4.6, Name = "Hamlet" },
+			{ People = 45, Scale = 5.3, Name = "Village" },
+			{ People = 120, Scale = 6.1, Name = "Town" },
+			{ People = 250, Scale = 7, Name = "Kingdom" },
+		},
+
+		BuildSeconds = {
+			Homes = 6,
+			Raw = 8,
+			Workshops = 12,
+			Services = 12,
+			Defence = 10,
+			Kingdom = 45,
+			Small = 2,
+		},
+		RemoveShare = 0.5, -- of goods and coins; everything comes back from a building site and from a Keep
+		RepairShare = 0.2, -- wood for a full repair, as a share of all the goods it cost
+
+		-- What a stroke on the land costs per cell
+		Paint = {
+			Dig = {},
+			Fill = {},
+			Road = { Wood = 0.5 },
+			Water = {},
+			Wall = { Bricks = 1 },
+			Clear = {},
+		},
+		WallBack = 0.5, -- bricks that come back from a cleared wall cell
+		DigStone = 0.4, -- stone out of each cell that is dug for the first time
+
+		-- Weather never stops work: this share of full work is always done
+		Least = {
+			Sun = 0.35,
+			Rain = 0.25,
+			Wind = 0.4,
+			Motion = 0.5,
+			Heart = 0.5,
+			Dark = 1,
+			Water = 0,
+		},
+		Breeze = 0.6, -- of the district's wind while the body stands still; running brings the rest
+		DockCells = 3, -- painted water cells beside a dock for full work
+		-- What the rock of a district gives more of
+		Riches = {
+			LeftArm = { Ore = 1.5 },
+			RightArm = { Ore = 1.5 },
+			LeftLeg = { Stone = 1.5, Coal = 1.5 },
+			RightLeg = { Stone = 1.5, Coal = 1.5 },
+		},
+		BareRain = 12, -- water in cups and hats at full rain
+		-- By hand, standing at a grove (Sensors.Gathering "Wood") or an outcrop ("Ore")
+		Gather = {
+			Wood = { Wood = 40 },
+			Ore = { Stone = 24, Ore = 6 },
+		},
+		Trade = 12, -- of the scarcest raw good while a bridge is open
+
+		HappyWork = { Least = 0.6, From = 0.5 }, -- work of an unhappy rank; full work from this content
+		-- With a nearly empty purse, upkeep takes at most this share of the income; what is not paid slows the work.
+		PoorBelow = 40,
+		PoorShare = 0.7,
+		UnpaidWork = 0.6,
+
+		NeedSeconds = 12, -- how fast a need follows what is there
+		Vital = { Water = 2, Food = 2 }, -- weight in content; everything else 1
+		MetFrom = 0.9, -- a need met this well counts for rising
+		RiseFade = 0.5, -- of the pace at which it grew, when a need is not met
+		LeastPay = 0.4, -- of their coins that people pay when nothing is met
+
+		SettleSeconds = 45, -- one person per this while a bed is free; faster with many free beds
+		SettleBeds = 5, -- each this many more free beds are one person more in that time
+		SettleSlowest = 0.2, -- of that pace, however sad the town
+		ComeBack = 2, -- times that pace until as many live here as once did
+		LeaveSeconds = 25,
+		LeaveBelow = 0.3, -- content of a rank
+		StayShare = 0.5, -- of the beds stay taken whatever happens
+		HomelessSeconds = 90, -- one person without a bed leaves per this
+
+		Mood = {
+			Base = 0.3,
+			Content = 0.45,
+			Homeless = 0.2,
+			Damage = 0.25,
+			Flood = 0.3,
+			Rest = 0.05,
+			MaxFromBuildings = 0.25,
+			MaxFromDecor = 0.08,
+		},
+
+		-- The castle: a rank for the Keep itself, closed walls, a closed moat, a gate with two towers, a Keep of this level
+		CastleKeepLevel = 3,
+		CastleTowers = 2,
+		CastleRays = 32, -- directions in which an open ring is measured
+		CastleCoins = 0.04, -- more coins per rank
+		CastleMood = 0.01,
+		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
+
+		AwayCoinMinutes = 45, -- coins of so many minutes wait after a long sleep
+		ImportPeople = 40, -- from a town of the first version; the others follow when there are homes
+	},
 }
 
 return table.freeze(TownConfig)

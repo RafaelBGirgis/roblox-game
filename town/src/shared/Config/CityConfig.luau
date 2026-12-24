@@ -28,6 +28,13 @@ export type Entry = {
 	MaxLevel: number?,
 	Decor: boolean?,
 	Hangs: boolean?, -- hangs from a cave's ceiling
+	-- Wonders: one of each kind, and only for a people who have lived that way (points of KingdomState.Culture)
+	Culture: ("Sun" | "Rain" | "Sea" | "Peak" | "Wind" | "Rest")?,
+	CulturePoints: number?,
+	-- What its next levels cost, from level 2 on (the Keep; a House rises as PeopleConfig says)
+	Levels: { { Cost: { [string]: number }, Coins: number, People: number } }?,
+	Finds: { Good: string, PerMinute: number }?, -- now and then, beside what it makes
+	OnlyOne: boolean?,
 }
 
 local order = 0
@@ -214,18 +221,14 @@ local CityConfig: { [string]: Entry } = {
 		"Black, dusty and needed.",
 		{ Place = "Cave", Makes = makes("Coal", 4), Tier = "Settlers", Workers = 4, Upkeep = 2 }
 	),
-	OreMine = entry(
-		"Raw",
-		"Ore Mine",
-		5,
-		3,
-		4,
-		45,
-		{ Planks = 16, Stone = 20 },
-		60,
-		"Works best in the arms.",
-		{ Place = "Cave", Makes = makes("Ore", 3), Tier = "Crafters", Workers = 4, Upkeep = 3 }
-	),
+	OreMine = entry("Raw", "Ore Mine", 5, 3, 4, 45, { Planks = 16, Stone = 20 }, 60, "Works best in the arms.", {
+		Place = "Cave",
+		Makes = makes("Ore", 3),
+		Finds = { Good = "Gems", PerMinute = 0.12 },
+		Tier = "Crafters",
+		Workers = 4,
+		Upkeep = 3,
+	}),
 
 	Sawmill = entry(
 		"Workshops",
@@ -479,8 +482,8 @@ local CityConfig: { [string]: Entry } = {
 		60,
 		{ Stone = 40 },
 		60,
-		"Drains the streets and warms the feet.",
-		{ FloodDrain = 0.03, Mood = 0.04, Upkeep = 1 }
+		"Drains the streets and softens hard landings.",
+		{ FloodDrain = 0.03, QuakeGuard = 0.3, Mood = 0.04, Upkeep = 1 }
 	),
 	Bathhouse = entry(
 		"Services",
@@ -554,7 +557,22 @@ local CityConfig: { [string]: Entry } = {
 		{ Stone = 120, Bricks = 60 },
 		400,
 		"The middle of a castle. Give it walls and a moat.",
-		{ Serves = "Keep", Range = 40, Defence = 8, MaxLevel = 4, Upkeep = 8, Mood = 0.05, Fragile = 0.2 }
+		{
+			Place = "Deck",
+			Serves = "Keep",
+			Range = 60,
+			Defence = 8,
+			MaxLevel = 4,
+			Upkeep = 8,
+			Mood = 0.05,
+			Fragile = 0.2,
+			OnlyOne = true,
+			Levels = {
+				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 600, People = 200 },
+				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 1200, People = 280 },
+				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 2500, People = 380 },
+			},
+		}
 	),
 	SunTemple = entry(
 		"Kingdom",
@@ -566,7 +584,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 60, Stone = 60 },
 		300,
 		"For a people who know the light.",
-		{ Place = "Deck", Mood = 0.06, Upkeep = 4 }
+		{ Place = "Deck", Culture = "Sun", CulturePoints = 240, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 	RainOrgan = entry(
 		"Kingdom",
@@ -578,7 +596,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 60, Iron = 16 },
 		300,
 		"Every storm is a concert.",
-		{ Place = "Deck", Mood = 0.06, Upkeep = 4 }
+		{ Place = "Deck", Culture = "Rain", CulturePoints = 200, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 	CoralPalace = entry(
 		"Kingdom",
@@ -590,7 +608,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Stone = 80, Gems = 4 },
 		300,
 		"Grown, not built.",
-		{ Mood = 0.06, Upkeep = 4 }
+		{ Culture = "Sea", CulturePoints = 110, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 	StarDome = entry(
 		"Kingdom",
@@ -602,7 +620,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 50, Tools = 12 },
 		300,
 		"The sky, held still.",
-		{ Place = "Deck", Mood = 0.06, Upkeep = 4 }
+		{ Place = "Deck", Culture = "Peak", CulturePoints = 100, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 	KiteTower = entry(
 		"Kingdom",
@@ -614,7 +632,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 60, Cloth = 30 },
 		300,
 		"It pulls when you run.",
-		{ Place = "Deck", Mood = 0.06, Upkeep = 4 }
+		{ Place = "Deck", Culture = "Wind", CulturePoints = 220, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 	DreamGarden = entry(
 		"Kingdom",
@@ -626,7 +644,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 80, Herbs = 30 },
 		300,
 		"Quiet enough to hear your heart.",
-		{ Mood = 0.06, Upkeep = 4 }
+		{ Culture = "Rest", CulturePoints = 240, OnlyOne = true, Mood = 0.06, Upkeep = 4 }
 	),
 }
 

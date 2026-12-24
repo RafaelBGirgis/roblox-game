@@ -527,7 +527,13 @@ end
 
 -- Coming and going --------------------------------------------------------------------------------------------
 
-local function newEntry(state: KingdomTypes.KingdomState, actor: Actor, player: Player?, power: number, home: CFrame): Entry
+local function newEntry(
+	state: KingdomTypes.KingdomState,
+	actor: Actor,
+	player: Player?,
+	power: number,
+	home: CFrame
+): Entry
 	local view: Types.Fighter = {
 		TownId = state.TownId,
 		Name = state.Name,

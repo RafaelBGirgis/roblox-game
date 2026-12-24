@@ -1,0 +1,335 @@
+--!strict
+-- Grown-up kingdoms for golems without a player, built the way a player builds: with KingdomSim, on the ground that
+-- Config/KingdomPlans lays out. Pure; `roll` gives 0..1.
+local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
+local CityConfig = require(script.Parent.Parent.Config.CityConfig)
+local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
+local Grid = require(script.Parent.Parent.Grid)
+local GridConfig = require(script.Parent.Parent.Config.GridConfig)
+local KingdomPlans = require(script.Parent.Parent.Config.KingdomPlans)
+local KingdomSim = require(script.Parent.KingdomSim)
+local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
+local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
+local TownConfig = require(script.Parent.Parent.Config.TownConfig)
+
+type KingdomState = KingdomTypes.KingdomState
+type GridId = KingdomTypes.GridId
+type Site = { Grid: GridId, Lot: KingdomPlans.Lot }
+
+local KingdomMaker = {}
+
+local PLENTY = 1e5
+local STORE_SHARE = 0.6 -- how full the stores of an old kingdom are
+local MOSS_PEOPLE = 420
+local HOUSE_FROM = { 0, 30, 110, 250 } -- people a kingdom has before it has houses of each level
+local CALM = {
+	Speed = 0,
+	Impact = 0,
+	Rain = 0,
+	Sun = 0.6,
+	Cold = 0,
+	Submerged = 0,
+	StillSeconds = 0,
+	Night = false,
+	Friend = false,
+}
+
+local LEGENDS = {
+	"He sat down for one night. That was four hundred years ago.",
+	"A bird asked him the time. He is still thinking about it.",
+	"He sneezed in spring. We named the new valley after it.",
+	"The great lantern was lit, and he smiled in his sleep.",
+	"His heart beats once a minute. We set our clocks by it.",
+}
+
+local kinds: { string } = {}
+for kind in CityConfig do
+	if BattleConfig.Weapons[kind] then
+		table.insert(kinds, kind)
+	end
+end
+table.sort(kinds, function(a: string, b: string)
+	return CityConfig[a].Order < CityConfig[b].Order
+end)
+
+local function supply(state: KingdomState)
+	for good in state.Goods do
+		state.Goods[good] = PLENTY
+	end
+	state.Coins = PLENTY
+end
+
+local function peopleOf(state: KingdomState): number
+	local count = 0
+	for _, amount in state.People do
+		count += amount
+	end
+	return count
+end
+
+-- A new kingdom in which as many people have lived as it takes for its land.
+local function begin(townId: number, name: string, people: number): KingdomState
+	local state = KingdomSim.new(townId, name)
+	state.MostPeople = people
+	for _, id in Grid.Ids do
+		if people >= GridConfig.Grids[id].People then
+			state.Open[id] = true
+		end
+	end
+	supply(state)
+	return state
+end
+
+-- Digs or paints one rectangle. Digging only goes on from open ground, so a stroke is repeated until nothing changes.
+local function paint(state: KingdomState, id: GridId, stroke: KingdomPlans.Stroke)
+	local cells: { number } = {}
+	for row = stroke.Bottom, stroke.Top do
+		for column = stroke.Left, stroke.Right do
+			table.insert(cells, Grid.Cell(id, column, row))
+		end
+	end
+	repeat
+		local count = KingdomSim.Paint(state, id, cells, stroke.Tool)
+	until count == 0
+end
+
+-- Lays out the stages up to `last` of every open grid and returns the ground for buildings, the oldest parts first.
+local function layOut(state: KingdomState, last: number): { Site }
+	local sites: { Site } = {}
+	for stage = 1, last do
+		for _, id in Grid.Ids do
+			local plan = KingdomPlans.Grids[id][stage]
+			if plan and state.Open[id] then
+				for _, stroke in plan.Strokes do
+					paint(state, id, stroke)
+				end
+				for _, lot in plan.Lots do
+					table.insert(sites, { Grid = id, Lot = lot })
+				end
+			end
+		end
+	end
+	return sites
+end
+
+-- How many buildings bigger than a lantern the first stages have ground for.
+local function groundFor(state: KingdomState, last: number): number
+	local count = 0
+	for id, plan in KingdomPlans.Grids do
+		for stage = 1, math.min(last, #plan) do
+			if state.Open[id :: GridId] then
+				for _, lot in plan[stage].Lots do
+					count += if lot.W > 1 then 1 else 0
+				end
+			end
+		end
+	end
+	return count
+end
+
+-- 0 when the kind can't stand there, else better for ground that is just big enough.
+local function suits(kind: string, site: Site): number
+	local config, lot = CityConfig[kind], site.Lot
+	local cave = GridConfig.Grids[site.Grid].Kind == "Cave"
+	if (config.Place == "Deck" and cave) or (config.Place == "Cave" and not cave) then
+		return 0
+	end
+	local fit = config.Fit
+	local shore = config.Makes ~= nil and config.Makes.From == "Water"
+	if (lot.Water == true) ~= shore or fit.W > lot.W then
+		return 0
+	elseif (fit.W == 1) ~= (lot.W == 1) then
+		return 0
+	elseif if cave then fit.H > lot.D else fit.D ~= lot.D then
+		return 0
+	end
+	return if fit.W == lot.W then 2 else 1
+end
+
+-- Takes the ground it chose out of `sites`; false when there is none left for this kind.
+local function build(state: KingdomState, kind: string, sites: { Site }, roll: (() -> number)?): boolean
+	local best: { number }, score = {}, 1
+	for index, site in sites do
+		local suit = suits(kind, site)
+		if suit > score then
+			best, score = { index }, suit
+		elseif suit == score then
+			table.insert(best, index)
+		end
+	end
+	if #best == 0 then
+		return false
+	end
+	local pick = if roll then best[math.clamp(1 + math.floor(roll() * #best), 1, #best)] else best[1]
+	local site = table.remove(sites, pick) :: Site
+	supply(state)
+	local lot = site.Lot
+	local built, reason = KingdomSim.Build(state, kind, site.Grid, Grid.Cell(site.Grid, lot.Column, lot.Row), lot.Turn)
+	assert(built, `{kind} in {site.Grid} at {lot.Column}, {lot.Row}: {reason}`)
+	local building = state.Buildings[#state.Buildings]
+	building.Progress = 1
+	building.Work = 1
+	return true
+end
+
+-- Raises houses, the oldest first, until everybody has a bed, and moves the people in.
+local function settle(state: KingdomState, people: number)
+	local houses: { KingdomTypes.Building } = {}
+	local beds = 0
+	for _, building in state.Buildings do
+		if building.Kind == "House" then
+			table.insert(houses, building)
+			beds += PeopleConfig.Ranks.Settlers.PerHouse
+		end
+	end
+	for level = 2, #HOUSE_FROM do
+		for _, house in houses do
+			if beds < people and people >= HOUSE_FROM[level] and house.Level == level - 1 then
+				house.Level = level
+				beds += PeopleConfig.Ranks[PeopleConfig.Order[level]].PerHouse - PeopleConfig.Ranks[PeopleConfig.Order[level - 1]].PerHouse
+			end
+		end
+	end
+	for _, rank in PeopleConfig.Order do
+		(state.People :: any)[rank] = 0
+	end
+	for _, house in houses do
+		local rank = PeopleConfig.Order[house.Level]
+		local living = state.People :: any
+		living[rank] += PeopleConfig.Ranks[rank].PerHouse * math.min(1, people / math.max(1, beds))
+	end
+	for _, rank in PeopleConfig.Order do
+		local living = state.People :: any
+		living[rank] = math.floor(living[rank] + 0.5)
+	end
+	state.MostPeople = math.max(1, math.floor(math.max(people, peopleOf(state))))
+end
+
+-- The stores of an old kingdom are never empty, and nobody comes or goes.
+function KingdomMaker.Provide(state: KingdomState)
+	for good, limit in state.Limits do
+		state.Goods[good] = math.clamp(state.Goods[good], limit * STORE_SHARE, limit)
+	end
+	state.Coins = math.clamp(state.Coins, 200, 5000)
+end
+
+-- One step, so that work, needs and stores are counted; what it reports was long ago.
+local function finish(state: KingdomState, legends: { string })
+	local people = table.clone(state.People)
+	KingdomSim.Step(state, table.clone(CALM) :: any, TownConfig.StepSeconds)
+	state.People = people
+	state.Mood = 0.9
+	state.Request = nil
+	state.Legends = legends
+	state.Coins = 1000
+	KingdomMaker.Provide(state)
+end
+
+-- The people a kingdom with this many buildings usually has.
+function KingdomMaker.PeopleFor(buildings: number): number
+	return math.floor(buildings * 2 + buildings * buildings / 25 + 0.5)
+end
+
+-- A finished kingdom for a rival on Battle Isle, about as grown as a player's with this many buildings.
+function KingdomMaker.Rival(townId: number, name: string, buildings: number, roll: () -> number): KingdomState
+	local people = KingdomMaker.PeopleFor(buildings)
+	local state = begin(townId, name, people)
+	for index, tier in TownConfig.Kingdom.Tiers do
+		if people >= tier.People then
+			state.Tier = index
+		end
+	end
+	local last = 1
+	while last < 3 and groundFor(state, last) < buildings * 1.2 do
+		last += 1
+	end
+	local sites = layOut(state, last)
+
+	-- It has lived in one way or another, and may have built the wonder of it
+	local wonders: { string } = {}
+	for _, kind in kinds do
+		if CityConfig[kind].Culture then
+			table.insert(wonders, kind)
+		end
+	end
+	local wonder = wonders[math.clamp(1 + math.floor(roll() * #wonders), 1, #wonders)]
+	state.Culture[CityConfig[wonder].Culture :: string] = CityConfig[wonder].CulturePoints :: number
+
+	local used: { [string]: number } = {}
+	for index = 1, buildings do
+		-- Every third is a home; the rest is anything, but not a third of the same
+		local kind = "House"
+		if index % 3 ~= 1 then
+			local allowed: { string } = {}
+			for _, option in kinds do
+				local config = CityConfig[option]
+				if
+					option ~= "House"
+					and config.Fit.W > 1
+					and config.People <= people
+					and (config.Culture == nil or option == wonder)
+					and (used[option] or 0) < (if config.OnlyOne then 1 else 2 + buildings // 40)
+				then
+					for _, site in sites do
+						if suits(option, site) > 0 then
+							table.insert(allowed, option)
+							break
+						end
+					end
+				end
+			end
+			if #allowed > 0 then
+				kind = allowed[math.clamp(1 + math.floor(roll() * #allowed), 1, #allowed)]
+			end
+		end
+		if build(state, kind, sites, roll) then
+			used[kind] = (used[kind] or 0) + 1
+		end
+	end
+	if state.Open.Crown then
+		build(state, "Gatehouse", sites)
+	end
+	for _ = 1, buildings // 12 do
+		build(state, if people >= CityConfig.Watchtower.People and roll() < 0.5 then "Watchtower" else "Tree", sites)
+	end
+
+	local stones: { string } = {}
+	for kind, config in GolemConfig.Kinds do
+		if config.UnlockPopulation <= people then
+			table.insert(stones, kind)
+		end
+	end
+	table.sort(stones)
+	state.Golem = stones[math.clamp(1 + math.floor(roll() * #stones), 1, #stones)]
+	settle(state, people)
+	finish(state, {})
+	return state
+end
+
+-- The kingdom on Old Moss: everything there is, a castle on his head included.
+function KingdomMaker.OldMoss(townId: number, name: string, tier: number): KingdomState
+	local state = begin(townId, name, MOSS_PEOPLE)
+	state.Tier = tier
+	state.Culture.Rest = 300
+	state.Culture.Rain = 210
+	local sites = layOut(state, 3)
+	for _, kind in KingdomPlans.OldMoss do
+		assert(build(state, kind, sites), `no ground for {kind} on {name}`)
+	end
+	for _, kind in { "House", "Tree" } do
+		local built = true
+		while built do
+			built = build(state, kind, sites)
+		end
+	end
+	settle(state, MOSS_PEOPLE)
+	for _, building in state.Buildings do
+		if building.Kind == "Keep" then
+			building.Level = 3
+		end
+	end
+	finish(state, table.clone(LEGENDS))
+	return state
+end
+
+return table.freeze(KingdomMaker)

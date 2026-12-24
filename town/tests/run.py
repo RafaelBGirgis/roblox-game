@@ -31,9 +31,9 @@ REPO = TESTS.parent.parent
 UNIT = REPO / "tests" / "unit"
 
 # Runs with lune; the fights are cut into parts that don't need each other.
-LUNE_RUNS = [("walkable", ""), ("grid_fit", ""), ("battle_run", "24"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
+LUNE_RUNS = [("walkable", ""), ("grid_fit", ""), ("battle_run", "50"), ("battle_run", "12"), ("battle_run", "eight"), ("battle_run", "5")]
 
-SLOW = ["walkable", "battle_run 24", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
+SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -80,7 +80,7 @@ def main() -> int:
         for test in tests:
             folder = out / test.stem
             folder.mkdir(parents=True)
-            for helper in ("server_sim.luau", "bot.luau"):
+            for helper in ("server_sim.luau", "bot.luau", "kingdom_bot.luau"):
                 shutil.copyfile(TESTS / helper, folder / helper)
             entry = unit.generate(folder, [test])
             harness = folder / "harness.luau"
