@@ -163,7 +163,7 @@ local TownConfig = {
 		RiseFade = 0.5, -- of the pace at which it grew, when a need is not met
 		LeastPay = 0.4, -- of their coins that people pay when nothing is met
 
-		SettleSeconds = 75, -- one person per this while a bed is free; faster with many free beds
+		SettleSeconds = 85, -- one person per this while a bed is free; faster with many free beds
 		SettleBeds = 5, -- each this many more free beds are one person more in that time
 		SettleSlowest = 0.2, -- of that pace, however sad the town
 		ComeBack = 2, -- times that pace until as many live here as once did

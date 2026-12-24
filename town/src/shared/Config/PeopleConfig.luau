@@ -27,7 +27,7 @@ local PeopleConfig: { [string]: Rank } = {
 		Coins = 0.75,
 		Goods = { Water = 0.12, Food = 0.12, Bread = 0.08, Cloth = 0.04, Soap = 0.03 },
 		Services = { "Market", "Tavern", "School" },
-		Rise = { Cost = { Bricks = 20, Tools = 8 }, Coins = 200, Seconds = 180 },
+		Rise = { Cost = { Bricks = 24, Tools = 12 }, Coins = 200, Seconds = 300 },
 	},
 	Guildfolk = {
 		Name = "Guildfolk",

@@ -451,6 +451,15 @@ ask(
 	{ Grid = "LeftArm" }
 )
 ask(
+	"Sixty",
+	"People",
+	60,
+	"Can we be sixty? A forge wants a lot of helpers.",
+	"Sixty! The queue for the bath is a landmark.",
+	45,
+	{ Bricks = 8 }
+)
+ask(
 	"FirstForge",
 	"Build:HeartForge",
 	1,
@@ -471,11 +480,11 @@ ask(
 	{ Place = "Mountain", Repeat = true }
 )
 ask(
-	"Seventy",
+	"Eighty",
 	"People",
-	72,
-	"Seventy-two of us would need a proper toolsmith.",
-	"Seventy-two! The queue for the bath is a landmark.",
+	80,
+	"Eighty of us would need a proper toolsmith.",
+	"Eighty! Somebody brought a second tuba.",
 	50,
 	{ Bricks = 10 }
 )
@@ -518,10 +527,10 @@ ask(
 	{ Fish = 15 }
 )
 ask(
-	"Eighty",
+	"StewPeople",
 	"People",
-	85,
-	"Room for eighty-five? Somebody's aunt is on her way.",
+	95,
+	"Room for ninety-five? Somebody's aunt is on her way.",
 	"Auntie is here. Stand up straight.",
 	60,
 	{ Bricks = 14 }
@@ -548,9 +557,9 @@ ask(
 ask(
 	"BathFull",
 	"People",
-	105,
-	"A hundred and five could fill a bathhouse. Shall we?",
-	"A hundred and five! Nobody knows everybody any more.",
+	115,
+	"A hundred and fifteen could fill a bathhouse. Shall we?",
+	"A hundred and fifteen! Nobody knows everybody any more.",
 	60,
 	{ Bricks = 14 }
 )
