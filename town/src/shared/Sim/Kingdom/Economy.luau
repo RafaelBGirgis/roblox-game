@@ -56,6 +56,22 @@ local function crew(state: KingdomState, memory: Core.Memory, layout: Core.Layou
 			memory.Crew[building.Id] = got / config.Workers
 		end
 	end
+	-- Where hands are missing, idle people of a higher rank roll up their sleeves. They are slower at it.
+	for _, building in layout.Crews do
+		local config = CityConfig[building.Kind]
+		local here = memory.Crew[building.Id]
+		if here and here < 1 then
+			local missing = config.Workers * (1 - here)
+			local helped = 0
+			for index = (table.find(Core.Ranks, config.Tier :: string) or 1) + 1, #Core.Ranks do
+				local rank = Core.Ranks[index]
+				local got = math.min(missing - helped, free[rank])
+				free[rank] -= got
+				helped += got
+			end
+			memory.Crew[building.Id] = here + helped / config.Workers * KINGDOM.HelpShare
+		end
+	end
 	for _, rank in Core.Ranks do
 		local workers = (state.Workers :: any)[rank]
 		workers.Free, workers.Needed = free[rank], needed[rank]

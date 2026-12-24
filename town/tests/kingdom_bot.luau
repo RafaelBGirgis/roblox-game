@@ -63,7 +63,11 @@ return function(h)
 					while head <= #queue do
 						local cell = queue[head]
 						head += 1
-						if cell ~= goal and Grid.Walkable(state, from, cell) then
+						if
+							cell ~= goal
+							and Grid.Walkable(state, from, cell)
+							and Grid.Path(state, "Chest", Grid.Cell("Chest", 10, 16), from, cell)
+						then
 							local cells = {}
 							local at = back[cell]
 							while at ~= 0 do
@@ -131,6 +135,10 @@ return function(h)
 			return n
 		end
 
+		local function free(rank)
+			return state.Workers[rank].Free
+		end
+		local asked -- the building they are waiting for
 		local streets = {}
 		local saving, kept -- a good that is kept for the building they are waiting for
 		local need -- the good that the last wish lacked
@@ -138,7 +146,7 @@ return function(h)
 
 		-- Takes down a small house, or one too many of something, where that makes room
 		local function makeRoom(kind, only)
-			if kind == "House" or kind == "Storehouse" or CityConfig[kind].Decor then
+			if kind == "Storehouse" or CityConfig[kind].Decor then
 				return false
 			end
 			local others = table.clone(state.Buildings)
@@ -148,12 +156,14 @@ return function(h)
 			end)
 			for _, b in others do
 				local config = CityConfig[b.Kind]
-				local spare = (b.Kind == "House" and b.Level < 3)
-					or (count(b.Kind) > 1 and config.Group ~= "Homes" and (b.Lacks == "Room" or b.Kind == "Storehouse"))
-				local fits = config.Place == "Any" or config.Place == CityConfig[kind].Place
+				local spare = (b.Kind == "House" and b.Level == 1 and kind ~= "House" and free("Settlers") >= 5)
+					or (
+						count(b.Kind) > 1
+						and config.Group ~= "Homes"
+						and (b.Lacks == "Room" or b.Lacks == "Workers" or kind == asked)
+					)
 				if
 					spare
-					and fits
 					and (only == nil or only == b.Grid)
 					and (CityConfig[kind].Place ~= "Cave" or GridConfig.Grids[b.Grid].Kind == "Cave")
 					and (CityConfig[kind].Place ~= "Deck" or GridConfig.Grids[b.Grid].Kind == "Deck")
@@ -170,6 +180,68 @@ return function(h)
 				end
 			end
 			return false
+		end
+
+		-- The Keep with room for walls and a moat round it: on the crown, or on a shoulder that is cleared for it
+		local function raiseKeep()
+			local id = if Grid.Reached(state).Crown then "Crown" else "RightShoulder"
+			local x, y = if id == "Crown" then 9 else 8, if id == "Crown" then 8 else 9
+			local owner = Grid.Owner(id, state.Buildings)
+			local gone = {}
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				local b = owner[cell]
+				if math.max(math.abs(column - x), math.abs(row - y)) <= 5 and b and not gone[b.Id] then
+					gone[b.Id] = true
+					KingdomSim.Remove(state, b.Id)
+				end
+			end
+			local cells = {}
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				if math.max(math.abs(column - x), math.abs(row - y)) <= 3 then
+					table.insert(cells, cell)
+				end
+			end
+			KingdomSim.Paint(state, id, cells, "Clear")
+			local plot = Grid.Cell(id, x, y)
+			for turn = 0, 3 do
+				local copy = turn
+				if KingdomSim.CanBuild(state, "Keep", id, plot, copy) and #Grid.Front(id, "Keep", plot, copy) > 0 then
+					-- Its door at a road: the way comes in from the side on a shoulder, from behind on the crown
+					if (id == "Crown" and turn == 2) or (id ~= "Crown" and turn == 1) then
+						local done, reason = KingdomSim.Build(state, "Keep", id, plot, copy)
+						if done then
+							local road = {}
+							for step = 4, 7 do
+								local column = if id == "Crown" then x else x - step
+								local row = if id == "Crown" then y + step else y
+								if Grid.Within(id, column, row) then
+									table.insert(road, Grid.Cell(id, column, row))
+								end
+							end
+							KingdomSim.Paint(state, id, road, "Road")
+							-- Water keeps the ground of the walls free until there are bricks
+							local ring = {}
+							for cell = 1, Grid.Count(id) do
+								local column, row = Grid.At(id, cell)
+								local far = math.max(math.abs(column - x), math.abs(row - y))
+								if
+									(far == 4 or far == 5)
+									and Grid.Leaves("Road") ~= string.sub(state.Land[id].Cells, cell, cell)
+								then
+									table.insert(ring, cell)
+								end
+							end
+							KingdomSim.Paint(state, id, ring, "Water")
+							news(`+ Keep on {id}, {#gone} away`)
+							return 20
+						end
+						why = `Keep: {reason}`
+					end
+				end
+			end
+			return nil
 		end
 
 		-- Builds one, with the tunnels and roads it takes. Returns seconds it took, or nil.
@@ -195,6 +267,9 @@ return function(h)
 				end
 				return nil
 			end
+			if kind == "Keep" then
+				return raiseKeep()
+			end
 			local best
 			for _, id in Grid.Ids do
 				if state.Open[id] and Grid.Reached(state)[id] and (only == nil or only == id) then
@@ -210,11 +285,50 @@ return function(h)
 									and KingdomSim.Bonus(kind, id) == 1
 									and id ~= "Chest"
 									and id ~= "Skull"
-								then 8
+								then 45
 								else 0
 						)
 					if plot and (best == nil or cost < best[5]) then
 						best = { id, plot, turn, cells, cost, deck }
+					end
+				end
+			end
+			if best == nil and kind == "FishingDock" then
+				-- A pond beside free ground
+				for _, id in Grid.Ids do
+					local plot, turn, cells = Grid.FindRoom(state, id, "RainBarrel")
+					if plot and Grid.Reached(state)[id] then
+						KingdomSim.Paint(state, id, cells, "Road")
+						local column, row = Grid.At(id, plot)
+						local wet = {}
+						for step = -1, 1 do
+							for _, spot in
+								{
+									{ column + step, row - 2 },
+									{ column + step, row + 2 },
+									{ column - 2, row + step },
+									{ column + 2, row + step },
+								}
+							do
+								if Grid.Within(id, spot[1], spot[2]) then
+									local cell = Grid.Cell(id, spot[1], spot[2])
+									if string.sub(state.Land[id].Cells, cell, cell) == "." then
+										table.insert(wet, cell)
+									end
+								end
+							end
+						end
+						local door = Grid.Front(id, kind, plot, turn)
+						for index = #wet, 1, -1 do
+							if table.find(door, wet[index]) then
+								table.remove(wet, index)
+							end
+						end
+						KingdomSim.Paint(state, id, wet, "Water")
+						if KingdomSim.Build(state, kind, id, plot, turn) then
+							news("+ Fishing Dock")
+							return 14
+						end
 					end
 				end
 			end
@@ -240,42 +354,40 @@ return function(h)
 			return 9 + #cells * 0.25
 		end
 
-		local function free(rank)
-			return state.Workers[rank].Free
-		end
-		local function short(rank)
-			return state.Workers[rank].Needed + state.Workers[rank].Free - math.floor(state.People[rank]) -- those without a workplace are free; this is what is missing
-		end
-
-		-- One more maker of a good, or what that one lacks
-		local function supply(good, depth)
+		-- One more maker of a good, or what those that stand lack
+		local hands = {} -- ranks that are needed
+		local function supply(good, depth, most)
 			if depth > 4 then
 				return nil
 			end
 			for _, kind in MAKERS[good] or {} do
-				if state.MostPeople >= CityConfig[kind].People then
-					for input in CityConfig[kind].Uses or {} do
-						local stock = state.Goods[input] / state.Limits[input]
-						if
-							stock < 0.25
-							and state.Rates[input].In <= state.Rates[input].Out + CityConfig[kind].Uses[input]
-						then
-							local took = supply(input, depth + 1)
+				local config = CityConfig[kind]
+				if state.MostPeople < config.People then
+					continue
+				end
+				local fine = true
+				for _, b in state.Buildings do
+					if b.Kind == kind and b.Work < 0.75 then
+						if b.Progress < 1 or b.Lacks == "Room" or b.Lacks == "Road" then
+							return nil
+						elseif b.Lacks == "Workers" then
+							hands[config.Tier] = true
+							return nil
+						elseif b.Lacks and GoodsConfig[b.Lacks] then
+							local took = supply(b.Lacks, depth + 1)
 							if took then
 								return took
 							end
+							fine = false
 						end
 					end
-					local tier = CityConfig[kind].Tier
-					local idle = false
-					for _, b in state.Buildings do
-						if b.Kind == kind and (b.Progress < 1 or b.Lacks == "Workers" or b.Lacks == "Room") then
-							idle = true
-						end
+				end
+				if fine and count(kind) < math.min(most or 99, 1 + KingdomSim.People(state) // 25) then
+					if free(config.Tier) < config.Workers then
+						hands[config.Tier] = true
+						return nil
 					end
-					if not idle and free(tier) >= CityConfig[kind].Workers then
-						return build(kind)
-					end
+					return build(kind)
 				end
 			end
 			return nil
@@ -283,6 +395,8 @@ return function(h)
 
 		local function wishes(): (number?, string?)
 			need, why, saving, kept = nil, nil, nil, nil
+			local wanted = table.clone(hands) -- from the last look
+			table.clear(hands)
 			if not options.lazy then
 				for _, b in state.Buildings do
 					if b.Health < 0.6 and KingdomSim.Repair(state, b.Id) then
@@ -311,7 +425,11 @@ return function(h)
 					end
 					if
 						goal == "Rose"
-						or (spare >= 0 and not kept and (free(to) < 8 or (goal == "Rank" and argument == to)))
+						or (
+							spare >= 0
+							and not kept
+							and (free(to) < 3 or wanted[to] or goal == "People" or (goal == "Rank" and argument == to))
+						)
 					then
 						local done, reason = KingdomSim.Rise(state, b.Id)
 						if done then
@@ -395,7 +513,9 @@ return function(h)
 					end
 				end
 			elseif goal == "Build" and count(argument) < request.Amount then
+				asked = argument
 				local took = build(argument)
+				asked = nil
 				if took then
 					return took
 				end
@@ -472,7 +592,8 @@ return function(h)
 							for _, b in state.Buildings do
 								waiting = waiting or (b.Kind == id and (b.Progress < 1 or b.Work < 0.5))
 							end
-							if not waiting then
+							-- Another one only when a good share of the homes is too far away
+							if not waiting and count(id) < 1 + count("House") // 12 and met < 0.8 then
 								took = build(id)
 							end
 						end
@@ -492,7 +613,7 @@ return function(h)
 					and rate.In - rate.Out < least
 					and count("Sawmill") > 0
 				then
-					local took = supply(good, 0)
+					local took = supply(good, 0, 1 + KingdomSim.People(state) // 60)
 					if took then
 						return took
 					end
@@ -510,8 +631,8 @@ return function(h)
 				waiting = waiting or (b.Kind == "House" and b.Progress < 1)
 			end
 			-- Hands for the simple work, or as many as they ask for
-			local hands = free("Settlers") < (if state.Homes.Crafters > 0 then 5 else 3)
-			if beds - people < 3 and not waiting and (hands or goal == "People") then
+			local few = hands.Settlers or free("Settlers") < 4
+			if beds - people < 3 and not waiting and (few or goal == "People") then
 				local took = build("House")
 				if took then
 					return took
@@ -712,6 +833,14 @@ return function(h)
 			end
 		end
 		if options.map then
+			local kinds, line = {}, "  "
+			for _, b in state.Buildings do
+				kinds[b.Kind] = (kinds[b.Kind] or 0) + 1
+			end
+			for kind, number in kinds do
+				line ..= `{kind} {number}, `
+			end
+			print(line)
 			for _, id in Grid.Ids do
 				if state.Open[id] then
 					print(`  {id}{if Grid.Reached(state)[id] then "" else " (not joined)"}`)
