@@ -14,6 +14,8 @@ local BodyConfig = {
 	GrowSeconds = 1.8,
 	GrowSteps = 14,
 
+	BaseHealth = 100, -- of a golem whose skin was never made thicker; PowerConfig.Skin adds to it
+
 	-- Reading the body
 	SampleRate = 30,
 	SpeedWindow = 0.3,

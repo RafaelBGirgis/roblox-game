@@ -1,0 +1,600 @@
+--!nonstrict
+-- The golem's land (Shared/Grid): cells, digging, painting, what fits where, roads and ways, places for buildings.
+return function(h)
+	local Grid = h.load("Grid")
+	local GridConfig = h.load("Config/GridConfig")
+	local CityConfig = h.load("Config/CityConfig")
+	local SecretConfig = h.load("Config/SecretConfig")
+	local expect, test, check = h.expect, h.test, h.check
+
+	local function fresh()
+		local open = {}
+		for _, id in Grid.Ids do
+			open[id] = true
+		end
+		return { Land = Grid.NewLand(), Open = open, Buildings = {}, NextId = 1 }
+	end
+
+	local function put(state, id, column, row, character)
+		local land = state.Land[id]
+		land.Cells = Grid.Set(land.Cells, Grid.Cell(id, column, row), character)
+	end
+
+	local function fill(state, id, left, right, bottom, top, character)
+		for row = bottom, top do
+			for column = left, right do
+				put(state, id, column, row, character)
+			end
+		end
+	end
+
+	local function add(state, id, kind, column, row, turn)
+		local building = {
+			Id = state.NextId,
+			Kind = kind,
+			Grid = id,
+			Plot = Grid.Cell(id, column, row),
+			Turn = turn or 0,
+			Level = 1,
+			Health = 1,
+			Progress = 1,
+			Work = 0,
+		}
+		state.NextId += 1
+		table.insert(state.Buildings, building)
+		return building
+	end
+
+	local function refused(ok, reason, word)
+		check(not ok and reason and string.find(reason, word, 1, true), `{ok} {reason}, wanted {word}`)
+	end
+
+	local function dice(seed)
+		local value = seed * 7919 + 13
+		return function(most)
+			value = (value * 48271) % 2147483647
+			return value % most + 1
+		end
+	end
+
+	-- Digs or paints in the order given, as the sim will
+	local function paint(state, id, cells, tool)
+		for index, cell in cells do
+			local ok, reason = Grid.CanPaint(state, id, cell, tool)
+			check(ok, `{tool} {index} of {#cells} in {id}: {reason}`)
+			state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, Grid.Leaves(tool))
+		end
+	end
+
+	test("ten grids with sound starts, cells and places", function()
+		expect(#Grid.Ids).toBe(10)
+		local all = 0
+		for _, id in Grid.Ids do
+			local config, count = Grid.Of(id), Grid.Count(id)
+			all += count
+			expect(count).toBe(config.Columns * config.Rows)
+			check(Grid.Valid(id, Grid.Start(id)), id)
+			check(not Grid.Valid(id, Grid.Start(id) .. "0") and not Grid.Valid(id, 5), id)
+			for cell = 1, count do
+				local column, row = Grid.At(id, cell)
+				check(Grid.Within(id, column, row) and Grid.Cell(id, column, row) == cell, id)
+				local place = Grid.Place(id, cell)
+				local lifted = { X = place.X, Y = place.Y + GridConfig.Cell / 2, Z = place.Z }
+				if string.sub(Grid.Start(id), cell, cell) ~= "x" then
+					expect(Grid.CellAt(id, lifted), id).toBe(cell)
+				end
+			end
+			check(not Grid.IsCell(id, 0) and not Grid.IsCell(id, count + 1) and not Grid.IsCell(id, 1.5), id)
+			check(not Grid.IsCell(id, 0 / 0) and not Grid.IsCell(id, "1") and Grid.IsCell(id, count), id)
+		end
+		check(not Grid.IsCell("Elbow", 1) and not Grid.IsCell(nil, 1))
+		print(`  {all} cells`)
+		check(all >= 1500)
+	end)
+
+	test("ways lead there and back over ground that is always open", function()
+		for _, way in GridConfig.Ways do
+			local a, b = Grid.Cell(way.A, way.ColumnA, way.RowA), Grid.Cell(way.B, way.ColumnB, way.RowB)
+			check(Grid.Within(way.A, way.ColumnA, way.RowA) and Grid.Within(way.B, way.ColumnB, way.RowB), way.B)
+			check(Grid.IsWay(way.A, a) and Grid.IsWay(way.B, b))
+			expect(Grid.WayTo(way.A, a)).toEqual({ Grid = way.B, Cell = b })
+			expect(Grid.WayTo(way.B, b)).toEqual({ Grid = way.A, Cell = a })
+			for id, cell in { [way.A] = a, [way.B] = b } do
+				local open = if Grid.Of(id).Kind == "Deck" then "r" else "1"
+				expect(string.sub(Grid.Start(id), cell, cell)).toBe(open)
+				check(not Grid.IsHeart(id, cell))
+				for _, tool in { "Fill", "Clear", "Water", "Wall" } do
+					check(not Grid.CanPaint(fresh(), id, cell, tool), `{id} {tool}`)
+				end
+			end
+		end
+	end)
+
+	test("digging starts at an edge and leaves what holds something", function()
+		local state = fresh()
+		local function can(column, row, tool)
+			return Grid.CanPaint(state, "Chest", Grid.Cell("Chest", column, row), tool or "Dig")
+		end
+		local ok, reason = can(3, 5)
+		refused(ok, reason, "edge")
+		check(can(2, 18), "beside the way")
+		check(select(2, can(10, 16)) == nil, "already open")
+		ok, reason = can(10, 16, "Fill")
+		refused(ok, reason, "heart")
+		ok, reason = can(1, 18, "Fill")
+		refused(ok, reason, "way")
+		check(can(6, 16, "Fill"))
+		check(not can(6, 16, "Road") and not can(6, 16, "Dig") and not can(6, 16, "Pickle"))
+
+		fill(state, "Chest", 2, 4, 5, 7, "1")
+		add(state, "Chest", "House", 3, 5)
+		add(state, "Chest", "CaveLamp", 8, 17)
+		ok, reason = can(3, 4)
+		refused(ok, reason, "holds up")
+		ok, reason = can(2, 7, "Fill")
+		refused(ok, reason, "House")
+		check(can(1, 5) and can(3, 8))
+		ok, reason = can(8, 18, "Fill")
+		check(ok or reason)
+		state.Open.Chest = false
+		ok, reason = can(1, 5)
+		refused(ok, reason, "opens when")
+	end)
+
+	test("painting decks", function()
+		local state = fresh()
+		local id = "LeftShoulder"
+		local cell = Grid.Cell(id, 5, 5)
+		for _, tool in { "Road", "Water", "Wall", "Clear" } do
+			if tool == "Clear" then
+				check(Grid.CanPaint(state, id, cell, tool))
+			end
+			paint(state, id, { cell }, tool)
+			local ok, reason = Grid.CanPaint(state, id, cell, tool)
+			check(not ok and reason == nil, tool)
+			if tool == "Road" then
+				check(string.sub(state.Land[id].Cells, cell, cell) == "r")
+			end
+		end
+		check(not Grid.CanPaint(state, id, cell, "Dig") and not Grid.CanPaint(state, id, cell, "Fill"))
+		add(state, id, "House", 5, 5)
+		local ok, reason = Grid.CanPaint(state, id, Grid.Cell(id, 6, 6), "Road")
+		refused(ok, reason, "House")
+		check(Grid.CanPaint(state, id, Grid.Cell(id, 7, 6), "Road"))
+		check(not Grid.CanPaint(state, "Crown", 1, "Road"), "no ground")
+	end)
+
+	test("what fits in a cave", function()
+		local state = fresh()
+		local function fits(kind, column, row)
+			return Grid.Fits(state, "Chest", kind, Grid.Cell("Chest", column, row), 0)
+		end
+		local function no(kind, column, row, word)
+			local ok, reason = fits(kind, column, row)
+			refused(ok, reason, word)
+		end
+		no("House", 3, 5, "bigger")
+		fill(state, "Chest", 1, 8, 5, 8, "1")
+		check(fits("House", 2, 5))
+		no("House", 1, 5, "bigger")
+		no("House", 4, 6, "solid rock")
+		no("CaveLamp", 4, 7, "hang")
+		check(fits("CaveLamp", 4, 8) and fits("Swing", 4, 8))
+		no("TreeNursery", 4, 5, "sky")
+		no("Bunk", 10, 15, "heart")
+		no("Fern", 1, 18, "way")
+		add(state, "Chest", "House", 2, 5)
+		no("House", 4, 5, "already")
+		check(fits("House", 5, 5))
+		check(not fits("Rocket", 5, 5) and not Grid.Fits(state, "Chest", "House", 4000, 0))
+	end)
+
+	test("what fits on a deck, turned or not", function()
+		local state = fresh()
+		local id = "LeftShoulder"
+		local function fits(kind, column, row, turn, grid)
+			return Grid.Fits(state, grid or id, kind, Grid.Cell(grid or id, column, row), turn or 0)
+		end
+		local function no(word, ...)
+			local ok, reason = fits(...)
+			refused(ok, reason, word)
+		end
+		check(fits("House", 2, 2) and fits("Storehouse", 3, 2) and fits("Storehouse", 2, 3, 1))
+		no("no ground", "Storehouse", 2, 2, 0)
+		no("no ground", "House", 15, 17)
+		no("rock", "OreMine", 5, 5)
+		no("way", "House", 13, 9)
+		fill(state, id, 1, 13, 6, 6, "r")
+		no("road", "House", 5, 6)
+		check(fits("House", 5, 4) and fits("House", 5, 8))
+		no("water", "FishingDock", 5, 4)
+		put(state, id, 3, 4, "w")
+		check(fits("FishingDock", 5, 4))
+		no("wet", "House", 4, 4)
+		-- A gate stands in a wall over a road
+		fill(state, id, 8, 8, 1, 13, "#")
+		no("road", "Gatehouse", 8, 3, 1)
+		put(state, id, 8, 6, "r")
+		check(fits("Gatehouse", 8, 6, 1))
+		no("ground or wall", "Gatehouse", 8, 6, 0)
+		check(fits("Watchtower", 8, 2))
+		no("wall", "House", 8, 2)
+		add(state, id, "House", 5, 4)
+		no("already", "House", 5, 2)
+		-- Terraces and missing corners
+		check(fits("House", 5, 4, 0, "Back"))
+		no("level", "House", 5, 5, 0, "Back")
+		no("no ground", "House", 2, 2, 0, "Crown")
+		check(fits("Keep", 9, 7, 0, "Crown"))
+	end)
+
+	test("owner, footprint and what lies beside agree", function()
+		local random = dice(3)
+		for _, id in Grid.Ids do
+			for kind, config in CityConfig do
+				local plot, turn = random(Grid.Count(id)), random(4) - 1
+				local building = { Kind = kind, Grid = id, Plot = plot, Turn = turn }
+				local cells = Grid.Footprint(id, kind, plot, turn)
+				local owner = Grid.Owner(id, { building })
+				local count = 0
+				for _ in owner do
+					count += 1
+				end
+				expect(count).toBe(#cells)
+				check(#cells <= config.Fit.W * (if Grid.Of(id).Kind == "Deck" then config.Fit.D else config.Fit.H))
+				for cell = 1, Grid.Count(id) do
+					check((Grid.BuildingAt(id, { building }, cell) == building) == (owner[cell] ~= nil), kind)
+				end
+			end
+		end
+	end)
+
+	test("doors look where Facing says", function()
+		for turn = 0, 3 do
+			local facing = Grid.Facing("LeftShoulder", turn)
+			local plot = Grid.Cell("LeftShoulder", 7, 7)
+			local front = Grid.Front("LeftShoulder", "Storehouse", plot, turn)
+			expect(#front).toBe(5)
+			local middle = Grid.Place("LeftShoulder", front[3])
+			local at = Grid.Place("LeftShoulder", plot)
+			expect(middle.X - at.X).toBeNear(facing.X * 2 * GridConfig.Cell, 1e-9)
+			expect(middle.Z - at.Z).toBeNear(facing.Z * 2 * GridConfig.Cell, 1e-9)
+		end
+		expect(Grid.Facing("Skull", 2).Z).toBe(1)
+		expect(Grid.Facing("Chest", 1).Z).toBe(-1)
+		local state = fresh()
+		fill(state, "LeftShoulder", 10, 10, 1, 17, "r")
+		expect(Grid.BestTurn(state, "LeftShoulder", "House", Grid.Cell("LeftShoulder", 8, 5), 0)).toBe(3)
+		expect(Grid.BestTurn(state, "LeftShoulder", "House", Grid.Cell("LeftShoulder", 12, 5), 0)).toBe(1)
+		expect(Grid.BestTurn(state, "LeftShoulder", "House", Grid.Cell("LeftShoulder", 4, 5), 2)).toBe(2)
+	end)
+
+	-- Roads ----------------------------------------------------------------------------------------------------
+
+	-- The way out of the start cave to the left shoulder
+	local function joined()
+		local state = fresh()
+		fill(state, "Chest", 2, 8, 18, 18, "1")
+		return state
+	end
+
+	test("reach: roads, doors, storehouses, broken and unfinished ones", function()
+		local state = fresh()
+		fill(state, "LeftShoulder", 3, 13, 9, 9, "r")
+		local home = add(state, "LeftShoulder", "House", 4, 7, 2)
+		expect(Grid.Reach(state)[home.Id]).toBeNil()
+		expect(Grid.Reached(state).LeftShoulder).toBeNil()
+		fill(state, "Chest", 2, 8, 18, 18, "1")
+		expect(Grid.Reached(state).LeftShoulder).toBe(true)
+		-- (9,18) heart → (1,18): 8 steps, 1 over the way, 13 → 5: 8
+		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		check(Grid.Reach(state) == Grid.Reach(state), "kept")
+		home.Turn = 0
+		expect(Grid.Reach(state)[home.Id], "door to the other side").toBeNil()
+		home.Turn = 2
+		local store = add(state, "LeftShoulder", "Storehouse", 9, 7, 2)
+		expect(Grid.Reach(state)[home.Id]).toBe(2)
+		expect(Grid.Reach(state)[store.Id]).toBe(0)
+		store.Progress = 0.5
+		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		store.Progress, store.Health = 1, 0.1
+		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		store.Health = 1
+		expect(Grid.Reach(state)[home.Id]).toBe(2)
+		put(state, "Chest", 4, 18, "0")
+		expect(Grid.Reach(state)[home.Id], "a storehouse of its own is no town").toBeNil()
+		put(state, "Chest", 4, 18, "1")
+		state.Open.LeftShoulder = false
+		expect(Grid.Reach(state)[home.Id]).toBeNil()
+		state.Open.LeftShoulder = true
+		table.remove(state.Buildings, 2)
+		expect(Grid.Reach(state)[home.Id]).toBe(17)
+		expect(Grid.Reach(state)[store.Id]).toBeNil()
+		local near = Grid.Near(state, home.Id, 5)
+		expect(near).toEqual({ [home.Id] = 0 })
+		local market = add(state, "LeftShoulder", "Market", 9, 11, 0)
+		expect(Grid.Near(state, home.Id, 5)[market.Id]).toBe(2)
+		expect(Grid.Near(state, home.Id, 1)[market.Id]).toBeNil()
+	end)
+
+	-- Counted anew with plain tables, for comparison
+	local function slowReach(state)
+		local function key(id, column, row)
+			return `{id} {column} {row}`
+		end
+		local function walks(id, column, row)
+			local cell = Grid.Within(id, column, row) and Grid.Cell(id, column, row)
+			local letter = cell and state.Open[id] and string.sub(state.Land[id].Cells, cell, cell)
+			return letter == (if Grid.Of(id).Kind == "Deck" then "r" else "1")
+		end
+		local function spread(line)
+			local steps = {}
+			for _, at in line do
+				steps[key(at[1], at[2], at[3])] = 0
+			end
+			local head = 1
+			while line[head] do
+				local id, column, row = line[head][1], line[head][2], line[head][3]
+				head += 1
+				local next = {
+					{ id, column + 1, row },
+					{ id, column - 1, row },
+					{ id, column, row + 1 },
+					{ id, column, row - 1 },
+				}
+				for _, way in GridConfig.Ways do
+					if way.A == id and way.ColumnA == column and way.RowA == row then
+						table.insert(next, { way.B, way.ColumnB, way.RowB })
+					elseif way.B == id and way.ColumnB == column and way.RowB == row then
+						table.insert(next, { way.A, way.ColumnA, way.RowA })
+					end
+				end
+				for _, at in next do
+					if walks(at[1], at[2], at[3]) and steps[key(at[1], at[2], at[3])] == nil then
+						steps[key(at[1], at[2], at[3])] = steps[key(id, column, row)] + 1
+						table.insert(line, at)
+					end
+				end
+			end
+			return steps
+		end
+		local function doors(building)
+			local id, kind = building.Grid, building.Kind
+			if Grid.Of(id).Kind == "Cave" then
+				return Grid.Footprint(id, kind, building.Plot, building.Turn)
+			end
+			return Grid.Front(id, kind, building.Plot, building.Turn)
+		end
+		local function best(steps, building)
+			local least = nil
+			for _, cell in doors(building) do
+				local count = steps[key(building.Grid, Grid.At(building.Grid, cell))]
+				least = if count and (least == nil or count < least) then count else least
+			end
+			return least
+		end
+		local sources = {}
+		for cell = 1, Grid.Count("Chest") do
+			if Grid.IsHeart("Chest", cell) then
+				table.insert(sources, { "Chest", Grid.At("Chest", cell) })
+			end
+		end
+		local first = spread(table.clone(sources))
+		for _, building in state.Buildings do
+			if building.Kind == "Storehouse" and best(first, building) then
+				for _, cell in doors(building) do
+					local column, row = Grid.At(building.Grid, cell)
+					if walks(building.Grid, column, row) then
+						table.insert(sources, { building.Grid, column, row })
+					end
+				end
+			end
+		end
+		local steps, reach = spread(sources), {}
+		for _, building in state.Buildings do
+			reach[building.Id] = best(steps, building)
+		end
+		return reach
+	end
+
+	-- A town grown at random with FindRoom; returns it and how many buildings stand
+	local function grown(seed, wanted)
+		local random = dice(seed)
+		local state = joined()
+		local kinds =
+			{ "House", "House", "Bakery", "Storehouse", "Market", "Brewery", "Lantern", "House", "Watchtower" }
+		-- First the ways, so that every grid can be reached
+		for column = 9, 12 do
+			fill(state, "Chest", column, column, 19, 20, if column == 10 then "1" else "0")
+		end
+		fill(state, "Chest", 13, 20, 18, 18, "1")
+		fill(state, "Chest", 10, 10, 5, 14, "1")
+		fill(state, "Chest", 5, 16, 1, 1, "1")
+		fill(state, "Chest", 10, 10, 1, 5, "1")
+		fill(state, "LeftShoulder", 2, 13, 9, 9, "r")
+		fill(state, "RightShoulder", 3, 14, 9, 9, "r")
+		local skull = Grid.Of("Skull")
+		for row = 1, skull.Rows do
+			put(state, "Skull", 6, row, "1")
+		end
+		local tries = 0
+		while #state.Buildings < wanted and tries < wanted * 4 do
+			tries += 1
+			local id = Grid.Ids[random(#Grid.Ids)]
+			local kind = kinds[random(#kinds)]
+			local plot, turn, cells = Grid.FindRoom(state, id, kind)
+			if plot then
+				paint(state, id, cells, if Grid.Of(id).Kind == "Deck" then "Road" else "Dig")
+				local ok, reason = Grid.Fits(state, id, kind, plot, turn)
+				check(ok, `{kind} in {id}: {reason}`)
+				local column, row = Grid.At(id, plot)
+				add(state, id, kind, column, row, turn)
+			end
+		end
+		return state
+	end
+
+	test("towns grow by FindRoom, all joined to the heart; Reach agrees with a slow count", function()
+		for seed = 1, 6 do
+			local state = grown(seed, 60)
+			check(#state.Buildings >= 40, `only {#state.Buildings}`)
+			local reach, slow = Grid.Reach(state), nil
+			for _, building in state.Buildings do
+				check(reach[building.Id], `{building.Kind} in {building.Grid} is cut off`)
+			end
+			-- Without the kinds that may be reached from any side
+			local plain = table.clone(state)
+			plain.Buildings = {}
+			for _, building in state.Buildings do
+				if CityConfig[building.Kind].Fit.W > 1 then
+					table.insert(plain.Buildings, building)
+				end
+			end
+			local random = dice(seed)
+			for _ = 1, 25 do
+				reach, slow = Grid.Reach(plain), slowReach(plain)
+				for _, building in plain.Buildings do
+					expect(reach[building.Id], building.Kind).toBe(slow[building.Id])
+				end
+				-- Break something, without asking whether that is allowed
+				local id = Grid.Ids[random(#Grid.Ids)]
+				local cell = random(Grid.Count(id))
+				local land = table.clone(plain.Land)
+				if Grid.IsHeart(id, cell) then
+					continue
+				end
+				land[id] = {
+					Cells = Grid.Set(land[id].Cells, cell, if Grid.Of(id).Kind == "Deck" then "w" else "0"),
+					Found = "",
+				}
+				plain.Land = land
+				if random(4) == 1 then
+					table.remove(plain.Buildings, random(#plain.Buildings))
+				end
+			end
+		end
+	end)
+
+	test("a path walks cell by cell, over ways, as short as Reach says", function()
+		local state = grown(2, 50)
+		local heart = Grid.Cell("Chest", 10, 16)
+		for _, building in state.Buildings do
+			local path = Grid.Path(state, "Chest", heart, building.Grid, building.Plot)
+			check(path, building.Kind)
+			for index, spot in path do
+				check(Grid.Walkable(state, spot.Grid, spot.Cell), "off the road")
+				if index > 1 then
+					local found = false
+					for _, near in Grid.Neighbours(state, path[index - 1].Grid, path[index - 1].Cell) do
+						found = found or (near.Grid == spot.Grid and near.Cell == spot.Cell)
+					end
+					check(found, `jumps in {spot.Grid}`)
+				end
+			end
+			local back = Grid.Path(state, building.Grid, building.Plot, "Chest", heart)
+			expect(#back).toBe(#path)
+		end
+		local self = Grid.Path(state, "Chest", heart, "Chest", heart)
+		expect(self).toEqual({ { Grid = "Chest", Cell = heart } })
+		expect(Grid.Path(fresh(), "Chest", heart, "Crown", Grid.Cell("Crown", 9, 9))).toBeNil()
+		expect(Grid.Path(state, "Chest", 0, "Chest", heart)).toBeNil()
+	end)
+
+	test("at least 5 x 3 and a street fit into every cave, and every kind fits somewhere", function()
+		for _, id in Grid.Ids do
+			local config = Grid.Of(id)
+			check(config.Columns >= 7 and config.Rows >= 6, id)
+		end
+		for kind in CityConfig do
+			local found = false
+			for _, id in Grid.Ids do
+				local state = fresh()
+				if kind == "FishingDock" then
+					fill(state, id, 5, 5, 5, 5, if Grid.Of(id).Kind == "Deck" then "w" else "1")
+				end
+				if kind == "Gatehouse" then
+					found = true -- needs a road first
+				end
+				found = found or Grid.FindRoom(state, id, kind) ~= nil
+			end
+			check(found, `no place for {kind}`)
+		end
+	end)
+
+	test("pictures of kingdoms", function()
+		local rows = {}
+		for row = 1, 17 do
+			rows[row] = string.rep(if row == 9 then "r" else " ", 15)
+		end
+		rows[7] = "   H   M  ##G##"
+		rows[8] = string.rep(" ", 13) .. "w "
+		local cells, places = Grid.ReadPlaces("LeftShoulder", rows, { H = "House 2", M = "Market 2", G = "Gatehouse" })
+		check(Grid.Valid("LeftShoulder", cells))
+		expect(#places).toBe(3)
+		expect(places[1]).toEqual({ Kind = "House", Plot = Grid.Cell("LeftShoulder", 4, 7), Turn = 2 })
+		expect(string.sub(cells, places[3].Plot, places[3].Plot)).toBe("r")
+		local cave = {}
+		for row = 1, Grid.Of("Chest").Rows do
+			cave[row] = string.rep("#", 20)
+		end
+		cave[20] = "#..H" .. string.rep("#", 16)
+		cells, places = Grid.ReadPlaces("Chest", cave, { H = "House" })
+		check(Grid.Valid("Chest", cells))
+		expect(string.sub(cells, 1, 6)).toBe("011110")
+		expect(string.sub(cells, 23, 26)).toBe("1110")
+		expect(places[1].Plot).toBe(4)
+	end)
+
+	test("secrets are in SecretConfig, only in rock, and arms are rich in ore", function()
+		local count = {}
+		for _, id in Grid.Ids do
+			count[id] = 0
+			for town = 1, 60 do
+				for cell = 1, Grid.Count(id) do
+					local secret = Grid.Secret(town * 3779, id, cell)
+					check(secret == nil or SecretConfig[secret], secret)
+					count[id] += if secret == "Ore" then 1 / 60 / Grid.Count(id) else 0
+				end
+			end
+			check((count[id] == 0) == (Grid.Of(id).Kind == "Deck"), id)
+		end
+		check(count.LeftArm > count.Chest * 1.5)
+	end)
+
+	test("quick enough for a full kingdom", function()
+		local state = grown(5, 150)
+		local function time(name, most, times, run)
+			local begun = os.clock()
+			for turn = 1, times do
+				run(turn)
+			end
+			local each = (os.clock() - begun) / times * 1e6
+			print(string.format("  %s: %.0f us", name, each))
+			check(each < most * 6, `{name}: {each} us`) -- the other tests run beside it
+		end
+		print(`  {#state.Buildings} buildings`)
+		time("Reach, nothing changed", 20, 200, function()
+			Grid.Reach(state)
+		end)
+		local open, cell = true, Grid.Cell("Chest", 3, 18)
+		time("Reach after a change", 1500, 50, function()
+			open = not open
+			state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, cell, if open then "1" else "0")
+			Grid.Reach(state)
+		end)
+		local ids = state.Buildings
+		time("Path", 600, 100, function(turn)
+			local from, to = ids[turn % #ids + 1], ids[turn * 7 % #ids + 1]
+			Grid.Path(state, from.Grid, from.Plot, to.Grid, to.Plot)
+		end)
+		time("Fits", 60, 400, function(turn)
+			Grid.Fits(state, "Chest", "House", turn, 0)
+		end)
+		time("CanPaint", 60, 400, function(turn)
+			Grid.CanPaint(state, "Chest", turn, "Dig")
+		end)
+		time("FindRoom", 20000, 10, function(turn)
+			Grid.FindRoom(state, Grid.Ids[turn], "House")
+		end)
+	end)
+end

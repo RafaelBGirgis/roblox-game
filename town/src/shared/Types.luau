@@ -112,13 +112,16 @@ export type BattleEvent = {
 	Kind: string,
 	-- "Shove" | "Stomp" | "Dash" | "BraceOn" | "BraceOff" (From),
 	-- "Shot" (From, BuildingId?, Look, Start, Velocity, Gravity, Seconds): clients draw it, the server decides what it hits,
-	-- "Hit" (From, To, Amount, District, BuildingId?, Position), "BuildingBroken" (To, BuildingId), "Down" (From?, To),
-	-- "Fell" (From?, To), "Back" (To), "RoundStart", "RoundEnd" (To = winner)
+	-- "Hit" (From, To, Amount, Grid, BuildingId?, Position), "BuildingBroken" (To, BuildingId), "Down" (From?, To),
+	-- "Fell" (From?, To), "Back" (To), "RoundStart", "RoundEnd" (To = winner,
+	-- Reason? when it was won in another way than by points)
 	From: number?,
 	To: number?,
 	Amount: number?,
-	District: DistrictId?,
+	Grid: string?, -- key of GridConfig.Grids
+	District: DistrictId?, -- no longer sent
 	BuildingId: number?,
+	Reason: string?,
 	Look: string?,
 	Start: Vector3?,
 	Velocity: Vector3?,

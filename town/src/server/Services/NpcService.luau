@@ -1,40 +1,38 @@
 --!strict
--- Old Moss and his town. He never moves, so his weather is kind: sun by day, plenty of rest.
+-- Old Moss and his kingdom. He never moves, so his weather is kind: sun by day, plenty of rest.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Remotes = require(ReplicatedStorage.Shared.Remotes)
+local KingdomMaker = require(ReplicatedStorage.Shared.Sim.KingdomMaker)
+local KingdomSim = require(ReplicatedStorage.Shared.Sim.KingdomSim)
+local KingdomTypes = require(ReplicatedStorage.Shared.KingdomTypes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
-local TownSim = require(ReplicatedStorage.Shared.Sim.TownSim)
-local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local World = script.Parent.Parent.World
 local Moss = require(World.Moss)
-local MossTown = require(World.MossTown)
-
-local POPULATION = 58
 
 local NpcService = { Priority = 30 }
 
 local services: { [string]: any } = {}
 local host: Model
-local state: Types.TownState
+local state: KingdomTypes.KingdomState
 
 function NpcService:Init(loaded: { [string]: any })
 	services = loaded
 	local info = WorldConfig.OldMoss
-	state = MossTown.Create(info.TownId, info.Name, Moss.Tier, POPULATION)
+	state = KingdomMaker.OldMoss(info.TownId, info.Name, Moss.Tier)
 	host = Moss.Build(workspace)
 	CollectionService:AddTag(host, "TownHost")
 end
 
 function NpcService:Start()
+	services.StateService:Show(state)
 	local still = 0
 	while true do
 		local dt = math.min(task.wait(TownConfig.StepSeconds), 2)
 		still += dt
-		local events = TownSim.Step(state, {
+		local events = KingdomSim.Step(state, {
 			Speed = 0,
 			Impact = 0,
 			Rain = 0,
@@ -46,10 +44,8 @@ function NpcService:Start()
 			Gathering = nil,
 			Friend = services.BridgeService:IsOpen(state.TownId),
 		}, dt)
-		MossTown.Provide(state, POPULATION)
-		if #events > 0 then
-			Remotes.FireAllClients("TownEvents", state.TownId, events)
-		end
+		KingdomMaker.Provide(state)
+		services.StateService:Report(state.TownId, events)
 	end
 end
 
@@ -57,8 +53,7 @@ function NpcService:GetHost(): Model
 	return host
 end
 
--- Sent to clients by TownService together with the players' towns.
-function NpcService:GetState(): Types.TownState
+function NpcService:GetState(): KingdomTypes.KingdomState
 	return state
 end
 

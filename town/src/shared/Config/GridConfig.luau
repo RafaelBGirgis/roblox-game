@@ -230,4 +230,40 @@ local Ways: { Way } = {
 	{ A = "Skull", ColumnA = 6, RowA = 9, B = "Crown", ColumnB = 9, RowB = 14 },
 }
 
-return table.freeze({ Cell = CELL, Grids = table.freeze(Grids), Ways = table.freeze(Ways) })
+-- The hollow around the heart: open from birth, never filled, nothing is built in it.
+local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } =
+	{ Grid = "Chest", Left = 9, Right = 12, Bottom = 15, Top = 18 }
+
+-- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
+local Start = { Across = 5, Row = 16, Up = 2.6 }
+
+-- How often each find of SecretConfig lies in a cell of rock
+export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
+type Chance = { Id: Secret, Share: number }
+local function buried(ore: number, spring: number, timber: number, crystal: number, fossil: number): { Chance }
+	return {
+		{ Id = "Ore" :: Secret, Share = ore },
+		{ Id = "Spring" :: Secret, Share = spring },
+		{ Id = "Timber" :: Secret, Share = timber },
+		{ Id = "Crystal" :: Secret, Share = crystal },
+		{ Id = "Fossil" :: Secret, Share = fossil },
+	}
+end
+local ARM, LEG = buried(0.09, 0.02, 0.02, 0.02, 0.01), buried(0.05, 0.04, 0.02, 0.02, 0.03)
+local Secrets: { [GridId]: { Chance } } = {
+	Chest = buried(0.04, 0.025, 0.025, 0.015, 0.01),
+	LeftArm = ARM,
+	RightArm = ARM,
+	LeftLeg = LEG,
+	RightLeg = LEG,
+	Skull = buried(0.02, 0.02, 0.03, 0.05, 0.03),
+}
+
+return table.freeze({
+	Cell = CELL,
+	Grids = table.freeze(Grids),
+	Ways = table.freeze(Ways),
+	Heart = table.freeze(Heart),
+	Start = table.freeze(Start),
+	Secrets = table.freeze(Secrets),
+})
