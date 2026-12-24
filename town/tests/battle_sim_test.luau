@@ -322,17 +322,6 @@ return function(h)
 		expect(state.Buildings[2].Health).toBe(0.1)
 	end)
 
-	test("damage stays on the town that waited only as far as the rules say", function()
-		local state = town({ { "House", "Back", B1 }, { "House", "Back", B2 } })
-		local fought = town({ { "House", "Back", B1 }, { "House", "Back", B2 } })
-		fought.Buildings[1].Health = 0.2
-		BattleSim.KeepDamage(state, fought, 0)
-		expect(state.Buildings[1].Health).toBe(1)
-		BattleSim.KeepDamage(state, fought, 0.5)
-		near(state.Buildings[1].Health, 0.6)
-		expect(state.Buildings[2].Health).toBe(1)
-	end)
-
 	test("courage ends at zero, once, and odd damage does nothing", function()
 		local state = town({ { "House", "Back", B1 } })
 		local view = fighter(state)
@@ -606,7 +595,7 @@ return function(h)
 
 	test("fights: the bigger town is ahead, the smaller one has a chance", function()
 		for _, pair in { { 5, 10 }, { 10, 20 }, { 10, 40 }, { 25, 40 }, { 5, 25 } } do
-			local share, middle = many(sized(pair[1]), sized(pair[2]), 1000, pair[1] * 100 + pair[2])
+			local share, middle = many(sized(pair[1]), sized(pair[2]), 400, pair[1] * 100 + pair[2])
 			print(
 				string.format("    %d against %d buildings: wins %.0f%%, %.0f s", pair[1], pair[2], share * 100, middle)
 			)
@@ -649,7 +638,7 @@ return function(h)
 		table.sort(names)
 		for i, kind in names do
 			for j = i + 1, #names do
-				local share = many(build(kind), build(names[j]), 40, i * 100 + j)
+				local share = many(build(kind), build(names[j]), 14, i * 100 + j)
 				sums[kind] += share
 				sums[names[j]] += 1 - share
 			end

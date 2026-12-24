@@ -2,7 +2,14 @@
 -- Streets, tunnels and building ground made by hand, for golems without a player: Old Moss and the rivals of Battle Isle.
 -- Sim/KingdomMaker lays them out with KingdomSim. Cells are column, row as in GridConfig. A stage is only laid out when a
 -- kingdom needs its ground, so that small ones have few streets and little is dug.
-export type Stroke = { Tool: "Dig" | "Road" | "Water" | "Wall", Left: number, Bottom: number, Right: number, Top: number }
+export type Stroke = {
+	Tool: "Dig" | "Road" | "Water" | "Wall",
+	Left: number,
+	Bottom: number,
+	Right: number,
+	Top: number,
+	For: string?, -- only when this grid is open: the way there
+}
 export type Lot = {
 	Column: number, -- the middle cell of a building on it: of the ground (deck) or the floor (cave)
 	Row: number,
@@ -10,15 +17,20 @@ export type Lot = {
 	D: number, -- on a deck, or how high it is in a cave
 	Turn: number,
 	Water: boolean?, -- lies at the shore
+	Wall: boolean?, -- on a wall, where only a tower can stand
 }
 export type Stage = { Strokes: { Stroke }, Lots: { Lot } } -- lots of 1 x 1 are for lanterns, towers and trees
 
-local function stroke(tool: any, left: number, bottom: number, right: number, top: number): Stroke
-	return { Tool = tool, Left = left, Bottom = bottom, Right = right, Top = top }
+local function stroke(tool: any, left: number, bottom: number, right: number, top: number, to: string?): Stroke
+	return { Tool = tool, Left = left, Bottom = bottom, Right = right, Top = top, For = to }
 end
 
 local function lot(column: number, row: number, w: number, d: number, turn: number?, water: boolean?): Lot
 	return { Column = column, Row = row, W = w, D = d, Turn = turn or 0, Water = water }
+end
+
+local function tower(column: number, row: number): Lot
+	return { Column = column, Row = row, W = 1, D = 1, Turn = 0, Wall = true }
 end
 
 local LeftShoulder: { Stage } = {
@@ -112,17 +124,25 @@ local Back: { Stage } = {
 
 local Chest: { Stage } = {
 	{ -- one gallery right under the heart
-		Strokes = { stroke("Dig", 10, 10, 10, 14), stroke("Dig", 4, 10, 17, 12) },
+		Strokes = {
+			stroke("Dig", 10, 10, 10, 14),
+			stroke("Dig", 4, 10, 17, 12),
+			stroke("Dig", 2, 18, 8, 18, "LeftShoulder"),
+			stroke("Dig", 13, 18, 19, 18, "RightShoulder"),
+			stroke("Dig", 10, 6, 10, 9, "Back"),
+			stroke("Dig", 10, 1, 10, 4, "LeftLeg"),
+			stroke("Dig", 6, 1, 9, 1, "LeftLeg"),
+			stroke("Dig", 11, 1, 15, 1, "RightLeg"),
+			stroke("Dig", 10, 19, 10, 19, "Skull"),
+		},
 		Lots = { lot(8, 10, 3, 3), lot(12, 10, 3, 3), lot(5, 10, 3, 3), lot(15, 10, 3, 3), lot(11, 12, 1, 1) },
 	},
-	{ -- a hall under it, and the ways to the shoulders
+	{ -- a hall under it
 		Strokes = {
 			stroke("Dig", 1, 10, 3, 12),
 			stroke("Dig", 18, 10, 20, 12),
 			stroke("Dig", 10, 5, 10, 9),
 			stroke("Dig", 1, 6, 20, 8),
-			stroke("Dig", 2, 18, 8, 18),
-			stroke("Dig", 13, 18, 19, 18),
 			stroke("Dig", 1, 18, 4, 20),
 			stroke("Dig", 17, 18, 20, 20),
 		},
@@ -137,11 +157,10 @@ local Chest: { Stage } = {
 			lot(19, 10, 3, 3),
 		},
 	},
-	{ -- the deep hall, high enough for a forge, and the ways down to the legs and up to the head
+	{ -- the deep hall, high enough for a forge
 		Strokes = {
 			stroke("Dig", 10, 4, 10, 4),
 			stroke("Dig", 1, 1, 20, 4),
-			stroke("Dig", 10, 19, 10, 20),
 		},
 		Lots = { lot(8, 1, 5, 4), lot(13, 1, 5, 4), lot(2, 1, 3, 4), lot(19, 1, 3, 4) },
 	},
@@ -171,7 +190,7 @@ local Leg: { Stage } = {
 
 local Skull: { Stage } = {
 	{
-		Strokes = { stroke("Dig", 6, 2, 6, 4), stroke("Dig", 1, 1, 11, 4) },
+		Strokes = { stroke("Dig", 6, 2, 6, 8), stroke("Dig", 1, 1, 11, 4) },
 		Lots = { lot(3, 1, 5, 4), lot(9, 1, 5, 4) },
 	},
 	{
@@ -202,10 +221,10 @@ local Crown: { Stage } = {
 		Lots = {
 			lot(9, 8, 7, 7, 2),
 			lot(9, 13, 3, 1, 0),
-			lot(4, 12, 1, 1),
-			lot(14, 12, 1, 1),
-			lot(4, 4, 1, 1),
-			lot(14, 4, 1, 1),
+			tower(4, 12),
+			tower(14, 12),
+			tower(4, 4),
+			tower(14, 4),
 		},
 	},
 }

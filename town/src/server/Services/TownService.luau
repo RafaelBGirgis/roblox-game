@@ -12,9 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
-local BattleSim = require(Shared.Sim.BattleSim)
 local CityConfig = require(Shared.Config.CityConfig)
-local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -34,6 +32,7 @@ type Goods = KingdomTypes.Goods
 local FIRST_VERSION = 1 -- of a save, before the kingdom
 local MAX_ID = 1e9
 local MOST_PEOPLE = 10_000 -- on one expedition; KingdomSim knows how many are really free
+local LONGEST_PLACE = 40 -- letters
 local LONGEST_EXPEDITION = 24 * 3600
 local LONGEST_STEP = 2 -- after a server hiccup, never move a town further than this at once
 local TOOLS: { [string]: boolean } = { Dig = true, Fill = true, Road = true, Water = true, Wall = true, Clear = true }
@@ -312,7 +311,9 @@ end
 
 local function onSend(player: Player, place: unknown, people: unknown, seconds: unknown)
 	if
-		not Validate.Key(place, ExpeditionConfig.Places :: any)
+		-- Which places there are is for KingdomSim.Expeditions to know
+		not Validate.String(place, LONGEST_PLACE)
+		or string.match(place :: string, "^%a+$") == nil
 		or not Validate.Integer(people, 1, MOST_PEOPLE)
 		or not Validate.Integer(seconds, 1, LONGEST_EXPEDITION)
 	then
@@ -436,7 +437,7 @@ function TownService:EndBattle(player: Player)
 	fights[player] = nil
 	-- A save that came in during the fight brought another town, which did not fight.
 	if fight.Town == state then
-		BattleSim.KeepDamage(state, fight.Copy, BattleConfig.Rules.KeepDamageShare)
+		KingdomSim.KeepDamage(state, fight.Copy, BattleConfig.Rules.KeepDamageShare)
 	end
 	services.BodyService:Sample(player) -- forgets a landing on Battle Isle, which is no quake
 	services.StateService:Show(state, player)

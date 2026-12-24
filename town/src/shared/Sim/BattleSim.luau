@@ -250,23 +250,6 @@ function BattleSim.Mend(state: KingdomState, amount: number)
 	end
 end
 
--- Leaves a share of a fight's damage on the town that waited meanwhile; both are the same town.
-function BattleSim.KeepDamage(state: KingdomState, fought: KingdomState, share: number)
-	if not (share > 0) then
-		return
-	end
-	local after: { [number]: number } = {}
-	for _, building in fought.Buildings do
-		after[building.Id] = building.Health
-	end
-	for _, building in state.Buildings do
-		local health = after[building.Id]
-		if health and health < building.Health then
-			building.Health = lerp(building.Health, health, math.min(share, 1))
-		end
-	end
-end
-
 -- Hits --------------------------------------------------------------------------------------------------------
 
 local function hasTarget(state: KingdomState, grid: GridId): boolean
@@ -417,7 +400,7 @@ end
 -- Multiplies every hit from a town of `mine` buildings on one of `theirs`.
 function BattleSim.Underdog(mine: number, theirs: number): number
 	local rule = RULES.Underdog
-	return math.clamp((math.max(1, theirs) / math.max(1, mine)) ^ rule.Power, rule.Least, rule.Most)
+	return math.clamp(((theirs + rule.Head) / (mine + rule.Head)) ^ rule.Power, rule.Least, rule.Most)
 end
 
 function BattleSim.PushFactor(pusherScale: number, pushedScale: number, bracing: boolean): number

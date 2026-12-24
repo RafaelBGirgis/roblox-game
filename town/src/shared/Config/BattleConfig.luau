@@ -83,8 +83,9 @@ local BattleConfig = {
 	LegsFrom = 0.5, -- how steeply from below counts as a leg
 	ArmBelow = 0.12, -- from the side and no higher than this: an arm, not a shoulder
 	SizeShare = 0.5, -- how much of the extra size of a bigger giant counts as strength (0 = none): keeps small towns in it
-	-- Hits between towns of different size: (their buildings / my buildings) ^ Power, within limits. Small towns are brave.
-	Underdog = { Power = 0.41, Least = 0.65, Most = 1.6 },
+	-- Hits between towns of different size: ((their buildings + Head) / (mine + Head)) ^ Power,
+	-- within limits. Small towns are brave.
+	Underdog = { Power = 0.45, Head = 8, Least = 0.65, Most = 1.6 },
 	StackShare = 0.6, -- each further building that strengthens the same move adds this share of the one before
 	WindmillDash = 0.5, -- of a windmill's strength goes to the dash too
 

@@ -50,7 +50,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	Repair = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)
 	Remove = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
-	-- (place: string, a key of ExpeditionConfig.Places, people: number, seconds: number)
+	-- (place: string, only letters, people: number, seconds: number)
 	SendExpedition = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Take in what an expedition brought. (expeditionId: number)
 	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },

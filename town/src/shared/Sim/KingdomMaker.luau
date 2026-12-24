@@ -101,7 +101,9 @@ local function layOut(state: KingdomState, last: number): { Site }
 			local plan = KingdomPlans.Grids[id][stage]
 			if plan and state.Open[id] then
 				for _, stroke in plan.Strokes do
-					paint(state, id, stroke)
+					if stroke.For == nil or state.Open[stroke.For :: GridId] then
+						paint(state, id, stroke)
+					end
 				end
 				for _, lot in plan.Lots do
 					table.insert(sites, { Grid = id, Lot = lot })
@@ -136,14 +138,14 @@ local function suits(kind: string, site: Site): number
 	end
 	local fit = config.Fit
 	local shore = config.Makes ~= nil and config.Makes.From == "Water"
-	if (lot.Water == true) ~= shore or fit.W > lot.W then
+	if (lot.Water == true) ~= shore or (lot.Wall and kind ~= "Watchtower") or fit.W > lot.W then
 		return 0
 	elseif (fit.W == 1) ~= (lot.W == 1) then
 		return 0
 	elseif if cave then fit.H > lot.D else fit.D ~= lot.D then
 		return 0
 	end
-	return if fit.W == lot.W then 2 else 1
+	return if fit.W == lot.W and (lot.Wall or kind ~= "Watchtower") then 2 else 1
 end
 
 -- Takes the ground it chose out of `sites`; false when there is none left for this kind.
