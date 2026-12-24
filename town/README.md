@@ -1,0 +1,22 @@
+# You Are the Town
+
+Tiny people settle on your own avatar and build a city on it. Whatever your body does is their weather: stand in the
+rain and their barrels fill, run and their windmills spin, land hard and they get an earthquake.
+
+This is the first playable version. It has no saving, shop or publishing setup yet.
+
+## Play it in Studio
+
+1. `cd town && rojo build -o YouAreTheTown.rbxl`, then open that file in Roblox Studio.
+2. Set the avatar type to R15 in Game Settings if Studio asks.
+3. Press Play. For two players: Test, Clients and Servers, 2 players.
+
+Keys: B build, M town book, Q and E change district, 1 to 9 pick a card, R repair, X remove.
+
+## Checks
+
+- `./check.sh`: lint, format, types and the unit tests, including a simulated 30-minute player.
+- `lune run tests/walkable.luau`: the mountain and the shore can be climbed at every body size.
+- `lune run tests/preview/smoke.luau`: the town renderer against a stand-in for Roblox.
+
+`DESIGN.md` explains how the parts fit together. Remotes and utilities are shared with Sky Orchard's `src/shared`.
