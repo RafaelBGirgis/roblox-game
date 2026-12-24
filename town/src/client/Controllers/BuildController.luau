@@ -167,6 +167,22 @@ local function wantedKind(state: TownState): string?
 	return if config then string.match(config.Goal, "^Build:(%w+)$") else nil
 end
 
+-- Where the people would like it, if they said so and there is room.
+local function wantedDistrict(state: TownState): DistrictId?
+	local request = state.Request
+	local config = request and RequestConfig[request.Kind]
+	local wish = config and config.District
+	if wish == nil or not state.Unlocked[wish] then
+		return nil
+	end
+	for index in DistrictConfig[wish].Plots do
+		if buildingAt(state, wish, index) == nil and pendingAt(wish, index) == nil then
+			return wish
+		end
+	end
+	return nil
+end
+
 local function districtOrder(): { DistrictId }
 	local list: { DistrictId } = {}
 	for id in DistrictConfig do
@@ -882,7 +898,7 @@ local function tellCamera()
 	end
 end
 
-local function open()
+local function open(where: DistrictId?)
 	if controllers.TownStore.IsFighting() then
 		return
 	end
@@ -903,13 +919,18 @@ local function open()
 	mount.Root.Visible = true
 	tellCamera()
 	area = "Cards"
+	district = where or wantedDistrict(state) or district
 	if not state.Unlocked[district] then
 		district = "LeftShoulder"
 	end
 	-- What the people ask for is already in hand: one tap on a plot and it stands.
 	picked = wantedKind(state)
 	if picked and placeReason(picked, district) then
-		district = placeFor(state, picked) or district
+		if where then
+			picked = nil -- the player chose the place, so the building has to wait
+		else
+			district = placeFor(state, picked) or district
+		end
 	end
 	BuildController.Opened:Fire()
 	setDistrict(district)
@@ -947,6 +968,17 @@ function BuildController.Toggle()
 		close(true)
 	else
 		open()
+	end
+end
+
+-- Straight into the rooms in the golem's chest, from play or from another part of the body.
+function BuildController.GoInside()
+	if not isOpen then
+		lastToggle = os.clock()
+		open("Chest")
+	elseif district ~= "Chest" then
+		play("Pick")
+		setDistrict("Chest")
 	end
 end
 
@@ -1078,6 +1110,10 @@ local function onBegan(input: InputObject, processed: boolean)
 	end
 	if input.KeyCode == Enum.KeyCode.B or (input.KeyCode == Enum.KeyCode.ButtonY and not isOpen) then
 		BuildController.Toggle()
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.I then
+		BuildController.GoInside()
 		return
 	end
 	if not isOpen then

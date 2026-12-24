@@ -20,7 +20,7 @@ export type Moment = {
 	Person: { Coat: Color3, Hat: string }?,
 }
 
-export type Actions = { Build: () -> (), Book: () -> (), Settings: () -> (), Battle: () -> () }
+export type Actions = { Build: () -> (), Inside: () -> (), Book: () -> (), Settings: () -> (), Battle: () -> () }
 
 local ORDER = { "Water", "Food", "Wood", "Ore" }
 local SLOT = 34 -- height of a toast
@@ -311,6 +311,29 @@ function HudView.new(root: Frame, actions: Actions)
 	})
 	Kit.Corner(hint, 8)
 
+	-- Into the rooms in the chest
+	local inside = Kit.Key({
+		Name = "Inside",
+		Icon = "Chest",
+		IconSize = 34,
+		Text = "Inside",
+		TextSize = 18,
+		Stack = true,
+		Radius = 22,
+		Color = Theme.Honey,
+		Parent = root,
+	}, actions.Inside)
+	local wideInside = Kit.Key({
+		Name = "InsideWide",
+		Icon = "Chest",
+		IconSize = 32,
+		Text = "Inside",
+		TextSize = 24,
+		Radius = 18,
+		Color = Theme.Honey,
+		Parent = root,
+	}, actions.Inside)
+
 	-- The way to the fighting mode: a colour of its own and its own corner.
 	local battle = Kit.Key({
 		Name = "Battle",
@@ -345,6 +368,8 @@ function HudView.new(root: Frame, actions: Actions)
 		wideBattle.Root.Visible = playing and canBattle and not stackedBattle
 		build.Root.Visible = playing and not wide
 		wideBuild.Root.Visible = playing and wide
+		inside.Root.Visible = playing and not wide
+		wideInside.Root.Visible = playing and wide
 		request.Visible = playing and hasRequest and not celebrating
 		notices.Visible = not celebrating or fighting -- messages from the server still show during a fight
 		banner.Visible = celebrating and not fighting
@@ -377,6 +402,8 @@ function HudView.new(root: Frame, actions: Actions)
 		Layout.Place(request, newLayout.Request)
 		Layout.Place(build.Root, newLayout.Build)
 		Layout.Place(wideBuild.Root, newLayout.Build)
+		Layout.Place(inside.Root, newLayout.Inside)
+		Layout.Place(wideInside.Root, newLayout.Inside)
 		tail.Position = if newLayout.Tail == "Down" then UDim2.new(0.5, 0, 1, -2) else UDim2.new(1, -2, 0.5, 0)
 		words.TextSize = if newLayout.Tail == "Down" then 15 else 14
 		hint.Text = key

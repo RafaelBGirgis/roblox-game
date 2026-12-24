@@ -375,19 +375,7 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		HudController.Toast("A new story in your town book.", "Info")
 	elseif kind == "DistrictUnlocked" and event.District then
 		local district = DistrictConfig[event.District]
-		if district.Inside then
-			celebrate("Growth", {
-				Over = "They found a way in!",
-				Title = "A town in your chest",
-				Sub = "Three warm floors around your heart. Tap Build and look inside.",
-				Seconds = UiConfig.StorySeconds,
-				Color = Theme.Persimmon,
-				Confetti = true,
-				Icon = "Chest",
-			})
-		else
-			plain("New land to settle", district.Name .. "!", district.Hint)
-		end
+		plain("New land to settle", district.Name .. "!", district.Hint)
 	elseif kind == "TierUp" then
 		local tier = TownConfig.Tiers[event.Amount or (state and state.Tier) or 1]
 		if tier then
@@ -525,6 +513,9 @@ function HudController:Init(loaded: { [string]: any })
 	end)
 	mount.Root.Visible = false
 	view = HudView.new(mount.Root, {
+		Inside = function()
+			controllers.BuildController.GoInside()
+		end,
 		Build = function()
 			controllers.BuildController.Toggle()
 		end,

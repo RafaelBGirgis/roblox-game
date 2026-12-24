@@ -6,6 +6,7 @@ export type Request = {
 	Text: string, -- the people talking to you, under about 60 characters
 	Done: string,
 	Place: "Meadow" | "RainValley" | "Lake" | "Mountain" | "Grove" | "Outcrop" | "OldMoss" | nil, -- where the marker points
+	District: Types.DistrictId?, -- where building mode opens for it, if there is room
 	Goal: string, -- how TownSim measures it; see Sim/TownSim
 	Amount: number,
 	Reward: { [Types.ResourceId]: number },
@@ -15,8 +16,9 @@ export type Request = {
 
 local RequestConfig: { [string]: Request } = {
 	FirstHome = {
-		Text = "Hello, giant! May we live here? Sit and build us a hut.",
-		Done = "A home! On a giant!",
+		Text = "Hello, golem! Your chest looks cosy. Build us a hut inside?",
+		Done = "A home! Right beside your heart!",
+		District = "Chest",
 		Goal = "Build:Hut",
 		Amount = 1,
 		Reward = { Wood = 10 },
@@ -61,7 +63,7 @@ local RequestConfig: { [string]: Request } = {
 		Repeat = false,
 	},
 	LookInside = {
-		Text = "There's a room in your chest! Build a cellar in there?",
+		Text = "It's nice and dark in your chest. Build a cellar in there?",
 		Done = "Mushrooms! They love the dark in here.",
 		Goal = "Build:MushroomCellar",
 		Amount = 1,

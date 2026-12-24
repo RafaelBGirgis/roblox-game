@@ -62,7 +62,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 			Vector3.new(-0.12, 0, 0.48),
 		},
 		PlotSize = 0.42,
-		UnlockPopulation = 16,
+		UnlockPopulation = 12,
 		SunShare = 1,
 		RainShare = 1,
 		WindShare = 0.7,
@@ -120,7 +120,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 	-- middle of the top one. The room is 1.84 wide, reaches from Z -0.95 (front) to 0.33 and from Y -1.1 to 0.76 around
 	-- the centre of UpperTorso; floors are 0.62 apart. People walk along the front of each floor; ladders join the floors.
 	Chest = {
-		Name = "Chest",
+		Name = "Inside",
 		BodyPart = "UpperTorso",
 		Deck = Vector3.new(0, -1.1, -0.31),
 		Size = Vector2.new(1.84, 1.28),
@@ -135,7 +135,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 			Vector3.new(0.58, 1.24, 0.2),
 		},
 		PlotSize = 0.44,
-		UnlockPopulation = 8,
+		UnlockPopulation = 0,
 		SunShare = 0,
 		RainShare = 0,
 		WindShare = 0,

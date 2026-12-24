@@ -15,6 +15,7 @@ export type Hud = {
 	Notices: Rect,
 	Banner: Rect, -- replaces the request and the notices for a moment
 	Build: Rect,
+	Inside: Rect, -- into the golem's chest, right beside Build
 	Battle: Rect, -- away from everything peaceful
 	Panel: Rect, -- settings, over everything
 	Page: Rect, -- the open town book, over everything
@@ -110,7 +111,7 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	end
 
 	local stick: Rect?, jump: Rect? = nil, nil
-	local build: Rect, battle: Rect
+	local build: Rect, inside: Rect, battle: Rect
 	local markerBottom: number
 	if touch then
 		local s, j = thumbs(w, h)
@@ -120,14 +121,20 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 		build = if short
 			then rect(j.X - 14 - size, h - 14 - size, size, size)
 			else rect(w - 12 - size, j.Y - 12 - size, size, size)
+		inside = if short
+			then rect(build.X - 8 - size, build.Y, size, size)
+			else rect(build.X, build.Y - 8 - size, size, size)
 		-- At the edge away from Build, above where thumbs rest. On its side a phone only has room on the right.
 		battle = if short
 			then rect(w - EDGE - 116, notices.Y + notices.H + 8, 116, CHIP)
 			else rect(EDGE, math.max(notices.Y + notices.H + 8, math.min(h * 0.56, s.Y - 12) - 64), 64, 64)
-		markerBottom = build.Y - 10
+		markerBottom = inside.Y - 10
 	else
 		build = rect((w - 176) / 2, h - 16 - 58, 176, 58)
 		battle = rect(w - 16 - 150, h - 16 - 50, 150, 50)
+		-- Build and Inside stand side by side in the middle
+		build.X = w / 2 + 4
+		inside = rect(w / 2 - 4 - build.W, build.Y, build.W, build.H)
 		if battle.X < build.X + build.W + 8 then -- a narrow window: above Build
 			battle = rect(battle.X, build.Y - 8 - battle.H, battle.W, battle.H)
 		end
@@ -159,6 +166,7 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 		Notices = notices,
 		Banner = banner,
 		Build = build,
+		Inside = inside,
 		Battle = battle,
 		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
 		Page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH),
