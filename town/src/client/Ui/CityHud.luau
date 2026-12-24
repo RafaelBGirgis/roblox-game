@@ -354,7 +354,9 @@ function CityHud.new(root: Frame, actions: Actions)
 		show.Root.Visible = shows
 		local right = if shows then 76 else 10
 		local tag = if numbers then 52 else 0
-		words.Size = UDim2.new(1, -46 - right - 2, 1, -22)
+		local bar = share > 0 or numbers ~= nil
+		progress.Root.Visible = bar
+		words.Size = UDim2.new(1, -46 - right - 2, 1, if bar then -22 else -8)
 		progress.Root.Size = UDim2.new(1, -46 - right - tag - 2, 0, 7)
 		counted.Position = UDim2.new(1, -right - 52, 1, -18)
 		if text then

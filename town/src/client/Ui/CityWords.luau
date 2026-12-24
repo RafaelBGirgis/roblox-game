@@ -8,6 +8,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
@@ -198,7 +199,9 @@ function CityWords.Needed(state: State): { [string]: boolean }
 	local needed: { [string]: boolean } = {}
 	for rank, info in PeopleConfig.Ranks do
 		if (state.People[rank :: Rank] or 0) >= 1 then
-			for good in info.Goods do
+			-- Once the sim has said what they ask for, only that counts: nobody asks for what can't be made yet
+			local asked = state.Needs[rank :: Rank] or {}
+			for good in if next(asked) then asked else info.Goods do
 				if GoodsConfig[good] then
 					needed[good] = true
 				end
@@ -279,8 +282,10 @@ function CityWords.Bar(state: State, count: number, focus: { string }?): { Chip 
 	local score: { [string]: number } = {}
 	local basics =
 		{ Water = 40, Wood = 38, Mushrooms = 30, Fish = 20, Stone = 18, Planks = 34, Bricks = 26, Bread = 24 }
+	local young = CityWords.Most(state) < CityUiConfig.AllGoodsFrom
 	for _, good in GOOD_ORDER do
-		if known[good] then
+		local early = good == "Water" or good == "Wood" or good == "Mushrooms" or needed[good]
+		if known[good] and (early or not young) then
 			score[good] = ((basics :: any)[good] or 10) - GoodsConfig[good].Order * 0.01
 			if CityWords.IsLow(state, good, needed) then
 				score[good] += 100
@@ -359,6 +364,11 @@ function CityWords.Cost(state: State, goods: { [string]: number }, coins: number
 	return parts
 end
 
+-- What a building of this kind costs this town.
+function CityWords.KindCost(state: State, kind: string): { CostPart }
+	return CityWords.Cost(state, KingdomSim.CostOf(state, kind))
+end
+
 -- "We need 4 more wood and 10 more coins.", or nil when there is enough.
 function CityWords.Missing(parts: { CostPart }): string?
 	local words = {}
@@ -425,7 +435,14 @@ function CityWords.Blocked(state: State, kind: string): string?
 	elseif config.Culture and CityWords.Wonder(state, kind) < 1 then
 		return `{math.floor(CityWords.Wonder(state, kind) * 100)}% there. {UiConfig.Cultures[config.Culture].How}`
 	end
-	return CityWords.Missing(CityWords.Cost(state, config.Cost, config.Coins))
+	local parts = CityWords.KindCost(state, kind)
+	for _, part in parts do
+		local limit = state.Limits[part.Good]
+		if part.Short and limit and limit < part.Amount then
+			return `{part.Amount} {lower(part.Good)} are too much for our stores. Build a storehouse.`
+		end
+	end
+	return CityWords.Missing(parts)
 end
 
 -- The cards of a group for a grid: what can stand here first, then what stands elsewhere, then a look at what comes.
@@ -499,7 +516,8 @@ function CityWords.WorkerText(kind: string): string?
 	if config.Workers <= 0 or config.Tier == nil then
 		return nil
 	end
-	return `{config.Workers} {PeopleConfig.Ranks[config.Tier].Name}`
+	local name = PeopleConfig.Ranks[config.Tier].Name
+	return `{config.Workers} {if config.Workers == 1 then (string.gsub(name, "s$", "")) else name}`
 end
 
 local WEATHER: { [string]: string } = {

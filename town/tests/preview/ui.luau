@@ -245,7 +245,7 @@ for index, name in { "house", "house2", "barrel", "sawmill", "weaver", "market" 
 			building.Health = 0.6
 		end
 		view.SetMode("Building")
-		view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(building), false))
+		view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(village, building), false))
 		marks.SetMarkers({
 			{ Position = Vector2.new(120, 160), Look = "Broken" },
 			{ Position = Vector2.new(200, 160), Look = "Road" },

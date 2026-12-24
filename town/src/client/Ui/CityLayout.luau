@@ -215,7 +215,7 @@ local function fillPanel(panel: Rect): (Rect, Rect, Rect, boolean, number)
 	if down then
 		local columns = math.max(1, math.floor((cards.W + CityLayout.CardGap) / 190))
 		local width = (cards.W - 6 - (columns - 1) * CityLayout.CardGap) / columns
-		return tabs, cards, rect(0, 0, width, 150), true, columns
+		return tabs, cards, rect(0, 0, width, 134), true, columns
 	end
 	return tabs, cards, rect(0, 0, math.clamp(cards.W * 0.58, 184, 214), cards.H), false, 1
 end
@@ -248,7 +248,7 @@ function CityLayout.Build(w: number, h: number): Build
 			Side = true,
 			Figure = figure,
 			Goods = goods,
-			GoodsShown = math.clamp(math.floor(goods.W / 48), 2, 6),
+			GoodsShown = math.clamp(math.floor((goods.W - 26) / 50), 2, 6),
 			Done = done,
 			Tools = tools,
 			Panel = panel,
@@ -279,7 +279,7 @@ function CityLayout.Build(w: number, h: number): Build
 		Side = false,
 		Figure = figure,
 		Goods = goods,
-		GoodsShown = math.clamp(math.floor(goods.W / 48), 2, 6),
+		GoodsShown = math.clamp(math.floor((goods.W - 26) / 50), 2, 6),
 		Done = done,
 		Tools = tools,
 		Panel = panel,
@@ -320,7 +320,7 @@ local FIGURE: { [string]: { number } } = {
 }
 
 function CityLayout.Figure(area: Rect): { [string]: Rect }
-	local gap = 5
+	local gap = if area.H < 200 then 3 else 5
 	local w, h = (area.W - gap * 2) / 3, (area.H - gap * 3) / 4
 	local list = {}
 	for id, at in FIGURE do

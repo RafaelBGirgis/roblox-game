@@ -168,7 +168,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextColor3 = Theme.InkSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(12, 20),
-		Size = UDim2.new(1, -20, 0, 24),
+		Size = UDim2.new(1, -88, 0, 24),
 		Parent = header,
 	})
 	local counted = Kit.Label({
@@ -177,16 +177,35 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextSize = 12,
 		TextColor3 = Theme.Persimmon:Lerp(Theme.Ink, 0.25),
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(1, -130, 0, 3),
+		Position = UDim2.new(1, -200, 0, 3),
 		Size = UDim2.fromOffset(56, 16),
 		Parent = header,
 	})
 	local goal = Kit.Bar({
 		Name = "Goal",
-		Position = UDim2.new(1, -68, 0, 8),
+		Position = UDim2.new(1, -138, 0, 8),
 		Size = UDim2.fromOffset(56, 7),
 		Parent = header,
 	}, Theme.Persimmon)
+	-- The whole panel is the button; this only says so
+	local showMe = Kit.new("Frame", {
+		Name = "ShowMe",
+		BackgroundColor3 = Theme.Persimmon,
+		Position = UDim2.new(1, -73, 0.5, -15),
+		Size = UDim2.fromOffset(66, 30),
+		Parent = header,
+	})
+	Kit.Corner(showMe, 10)
+	Kit.Label({
+		Name = "Text",
+		Heading = true,
+		Text = "Show me",
+		TextSize = 13,
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+		Parent = showMe,
+	})
 	Pieces.Touch(header, "Request", actions.Request)
 
 	-- Tools ----------------------------------------------------------------------------------------
@@ -287,9 +306,21 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		pages[name] = Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), Visible = name == "Cards", Parent = panel })
 	end
 
+	-- A tall panel is only as tall as what it holds; the cards take all there is.
+	local function fitPanel()
+		if layout then
+			local where = table.clone(layout.Panel)
+			if mode ~= "Cards" then
+				where.H = math.min(where.H, if mode == "Map" then 316 else 240)
+			end
+			Layout.Place(panel, where)
+		end
+	end
+
 	function view.SetMode(new: Mode)
 		if new ~= mode then
 			mode = new
+			fitPanel()
 			for name, page in pages do
 				page.Visible = name == new
 			end
@@ -399,8 +430,10 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		})
 		Kit.Corner(face, 12)
 		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.PaperEdge)
-		picture(face, info.Kind, PICTURE, soft)
-		local x, w = PICTURE + 12, where.W - PICTURE - 17
+		local flat = where.H < 96 -- the smallest phones
+		local side = if flat then 38 else PICTURE
+		picture(face, info.Kind, side, soft)
+		local x, w = side + 12, where.W - side - 17
 		local long = Pieces.Width(info.Name, 14) > w
 		Kit.Label({
 			Name = "Title",
@@ -416,7 +449,10 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Parent = face,
 		})
 		local y = if long then 32 else 24
-		if #info.Flow.From > 0 or info.Flow.To or info.Workers then
+		if flat and #info.Flow.From > 0 then
+			Pieces.Row(face, Pieces.FlowItems({ From = info.Flow.From, To = info.Flow.To }), x, y - 2, w + 60, 11)
+			y += 18
+		elseif #info.Flow.From > 0 or info.Flow.To or info.Workers then
 			y = facts(face, info, x, y, w, false)
 		else
 			Kit.Label({
@@ -428,12 +464,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				TextColor3 = Theme.InkSoft,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Position = UDim2.fromOffset(x, y),
-				Size = UDim2.fromOffset(w, 36),
+				Size = UDim2.fromOffset(w, if flat then 24 else 36),
 				Parent = face,
 			})
 			y += 36
 		end
-		y = math.max(y, PICTURE + 10) + 2
+		local told = #info.Flow.From == 0 and info.Flow.To == nil and info.Workers == nil
+		y = if flat then side + 8 else math.max(y, PICTURE + 10) + 2
 		if info.Progress then
 			local bar = Kit.Bar({
 				Name = "Progress",
@@ -446,7 +483,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		else
 			y += Pieces.Row(face, Pieces.CostItems(info.Cost, true), 8, y, where.W - 12, 13)
 		end
-		if info.Reason then
+		if info.Reason and where.H - y >= 12 then
 			Kit.Label({
 				Name = "Reason",
 				Text = info.Reason,
@@ -459,7 +496,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Size = UDim2.fromOffset(where.W - 16, math.max(12, where.H - y - 4)),
 				Parent = face,
 			})
-		elseif info.Wanted then
+			y += math.ceil(Pieces.Width(info.Reason, 12) / (where.W - 20)) * 13 + 4
+		elseif info.Wanted and where.H - y >= 14 then
 			Kit.Label({
 				Name = "Wanted",
 				Text = "Your people ask for this!",
@@ -467,6 +505,21 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				TextColor3 = Theme.Persimmon,
 				Position = UDim2.fromOffset(9, y),
 				Size = UDim2.fromOffset(where.W - 16, 16),
+				Parent = face,
+			})
+			y += 20
+		end
+		if not told and where.H - y >= 34 then
+			Kit.Label({
+				Name = "Text",
+				Text = info.Text,
+				TextSize = 11.5,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextColor3 = Theme.InkSoft,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(9, y + 2),
+				Size = UDim2.fromOffset(where.W - 16, where.H - y - 6),
 				Parent = face,
 			})
 		end
@@ -816,6 +869,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Color = Theme.Leaf,
 		Parent = pages.Building,
 	}, actions.Rise)
+	local riseCost = Kit.Box({
+		Name = "Cost",
+		Position = UDim2.new(0, 10, 0, 22),
+		Size = UDim2.new(1, -14, 0, 20),
+		ZIndex = 4,
+		Parent = rise.Face,
+	})
+	local riseSign = ""
 	local remove = Kit.Key({
 		Name = "Remove",
 		Text = "Remove",
@@ -829,7 +890,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if current == nil then
 			return
 		end
-		local w, h = current.Panel.W, current.Panel.H
+		local w, h = current.Panel.W, math.min(240, current.Panel.H)
 		workBar.Set(
 			info.Share,
 			if info.Broken or info.Share < 0.3 then Theme.Berry elseif info.Share < 0.75 then Theme.Honey else Theme.Leaf
@@ -882,7 +943,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Size = UDim2.new(1, -24, 0, 30),
 				Parent = about,
 			})
-			local y = 86
+			local lines = if Pieces.Width(info.Lacks or info.Text, 13) > (w - 26) * 0.95 then 2 else 1
+			local y = if h < 200 and lines == 1 then 73 else 86
 			if info.Needs then
 				-- Every need as a picture: green when it is met
 				local each = math.min(34, (w - 20) / math.max(1, #info.Needs))
@@ -915,18 +977,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				y += 34
 			else
 				local items = Pieces.FlowItems(info.Flow)
+				if info.Workers then
+					if #items > 0 then
+						table.insert(items, { Text = "  " })
+					end
+					table.insert(items, { Icon = "Person" })
+					table.insert(items, { Text = info.Workers, Color = Theme.InkSoft })
+				end
 				if #items > 0 then
 					y += Pieces.Row(about, items, 12, y, w - 24, 13)
-				end
-				if info.Workers then
-					y += Pieces.Row(
-						about,
-						{ { Icon = "Person" }, { Text = info.Workers, Color = Theme.InkSoft } },
-						12,
-						y,
-						w - 24,
-						13
-					)
 				end
 			end
 			if info.Rise and h - 60 - y >= 16 then
@@ -942,10 +1001,6 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					Size = UDim2.new(1, -24, 0, math.min(32, h - 60 - y)),
 					Parent = about,
 				})
-				y += 34
-				if h - 60 - y >= 18 then
-					Pieces.Row(about, Pieces.CostItems(info.Rise.Cost, true), 12, y, w - 24, 13)
-				end
 			end
 		end
 		-- The keys that mean something now, side by side
@@ -960,9 +1015,30 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			table.insert(shown, { Key = repair, Share = 1 })
 		end
 		if info.Rise then
-			rise.SetText(if info.Rise.Can then "Raise it!" else "Raise it")
+			local costSign = tostring(info.Rise.Can)
+			for _, part in info.Rise.Cost do
+				costSign ..= `{part.Good}{part.Amount}{part.Short}`
+			end
+			if costSign ~= riseSign then
+				riseSign = costSign
+				rise.SetText(if info.Rise.Can then "Raise it!" else "Raise it")
+				riseCost:ClearAllChildren()
+				local items: { Pieces.Item } = {}
+				for _, part in info.Rise.Cost do
+					table.insert(items, { Icon = part.Good })
+					table.insert(items, {
+						Text = CityWords.Number(part.Amount),
+						Color = if part.Short then Color3.fromRGB(255, 214, 196) else Theme.OnColor,
+					})
+				end
+				Pieces.Row(riseCost, items, 0, 0, 400, 13)
+				if rise.Label then
+					rise.Label.Size = UDim2.new(1, -8, 0, 22)
+					rise.Label.Position = UDim2.fromOffset(4, 1)
+				end
+			end
 			rise.SetEnabled(info.Rise.Can)
-			table.insert(shown, { Key = rise, Share = 1.2 })
+			table.insert(shown, { Key = rise, Share = 1.6 })
 		end
 		if info.CanRemove then
 			remove.SetText(info.Remove)
@@ -972,7 +1048,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		for _, entry in shown do
 			sum += entry.Share
 		end
-		local x, room = 8, math.min(w - 16 - (#shown - 1) * 6, #shown * 150)
+		local x, room = 8, math.min(w - 16 - (#shown - 1) * 6, sum * 150)
 		for _, entry in shown do
 			local width = room * entry.Share / sum
 			entry.Key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
@@ -1085,7 +1161,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	function view.SetHeader(name: string, text: string, share: number?, numbers: string?)
 		title.Text = name
 		words.Text = text
-		goal.Root.Visible = share ~= nil
+		goal.Root.Visible = share ~= nil and (share > 0 or numbers ~= nil)
+		showMe.Visible = text ~= ""
 		goal.Set(share or 0)
 		counted.Text = numbers or ""
 	end
@@ -1098,7 +1175,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Layout.Place(done.Root, new.Done)
 		Layout.Place(header, new.Header)
 		Layout.Place(toolsBox, new.Tools)
-		Layout.Place(panel, new.Panel)
+		fitPanel()
 		Layout.Place(tabsBox, {
 			X = new.Tabs.X - new.Panel.X,
 			Y = new.Tabs.Y - new.Panel.Y,

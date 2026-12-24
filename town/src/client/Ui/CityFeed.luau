@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
@@ -35,7 +36,7 @@ function CityFeed.Card(state: State, kind: string, grid: GridId, wanted: string?
 		Text = text,
 		Flow = CityWords.Flow(kind),
 		Workers = CityWords.WorkerText(kind),
-		Cost = CityWords.Cost(state, config.Cost, config.Coins),
+		Cost = CityWords.KindCost(state, kind),
 		Reason = if locked
 			then `Opens at {config.People} people`
 			else CityWords.Blocked(state, kind) or (if elsewhere
@@ -115,6 +116,13 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 		local rank = CityWords.HouseRank(building)
 		title = `House of {PeopleConfig.Ranks[rank].Name}`
 		local found = CityWords.NeedsOf(state, rank)
+		-- Services reach some houses and not others
+		local missing = KingdomSim.Missing(state, building.Id)
+		for _, need in found do
+			if need.Service then
+				need.Met = if table.find(missing, need.Id) then 0 else 1
+			end
+		end
 		needs = found
 		local short = {}
 		for _, need in found do
@@ -139,7 +147,11 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 		Broken = broken,
 		Lacks = lacks,
 		Text = inspectText(state, building),
-		Flow = CityWords.Flow(building.Kind, if building.Progress < 1 then 1 else building.Work),
+		-- Standing still it says what it could do
+		Flow = CityWords.Flow(
+			building.Kind,
+			if building.Progress < 1 or building.Work <= 0.01 then 1 else building.Work
+		),
 		Workers = CityWords.WorkerText(building.Kind),
 		Needs = needs,
 		Repair = if repairWood and repairWood > 0 then CityWords.Cost(state, { Wood = repairWood }, 0) else nil,
@@ -149,16 +161,9 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 	}
 end
 
--- What a full repair costs in wood, or nil when nothing is broken. As KingdomSim.RepairCost.
-function CityFeed.RepairWood(building: Building): number?
-	if building.Progress < 1 or building.Health > 0.99 then
-		return nil
-	end
-	local sum = 0
-	for _, amount in CityConfig[building.Kind].Cost do
-		sum += amount
-	end
-	return math.max(1, math.ceil(sum * TownConfig.Kingdom.RepairShare * (1 - building.Health)))
+-- What a full repair costs in wood, or nil when there is nothing worth repairing.
+function CityFeed.RepairWood(state: State, building: Building): number?
+	return if building.Health > 0.99 then nil else KingdomSim.RepairCost(state, building.Id)
 end
 
 function CityFeed.Places(state: State, goal: CityWords.Goal?): { CityBuildView.Place }
