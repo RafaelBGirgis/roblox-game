@@ -137,6 +137,11 @@ function Golem.LimbCenter(limb: string): Vector3
 	return (REST[side .. segments[1]].Position + REST[side .. segments[3]].Position) / 2
 end
 
+-- Where a segment ("LeftLowerArm") of a one-part limb ("LeftArm") would be, from the limb's middle, in body units.
+function Golem.InLimb(limb: string, segment: string): CFrame
+	return CFrame.new(-Golem.LimbCenter(limb)) * BENT[segment]
+end
+
 -- The stones --------------------------------------------------------------------------------------------------
 
 local function makePart(name: string, stone: Stone, size: Vector3, color: Color3, material: Enum.Material): BasePart
