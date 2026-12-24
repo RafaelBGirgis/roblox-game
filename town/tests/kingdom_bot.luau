@@ -138,6 +138,7 @@ return function(h)
 		local function free(rank)
 			return state.Workers[rank].Free
 		end
+		local asked -- the building they are waiting for
 		local streets = {}
 		local saving, kept -- a good that is kept for the building they are waiting for
 		local need -- the good that the last wish lacked
@@ -156,7 +157,11 @@ return function(h)
 			for _, b in others do
 				local config = CityConfig[b.Kind]
 				local spare = (b.Kind == "House" and b.Level == 1 and kind ~= "House" and free("Settlers") >= 5)
-					or (count(b.Kind) > 1 and config.Group ~= "Homes" and (b.Lacks == "Room" or b.Lacks == "Workers"))
+					or (
+						count(b.Kind) > 1
+						and config.Group ~= "Homes"
+						and (b.Lacks == "Room" or b.Lacks == "Workers" or kind == asked)
+					)
 				if
 					spare
 					and (only == nil or only == b.Grid)
@@ -508,7 +513,9 @@ return function(h)
 					end
 				end
 			elseif goal == "Build" and count(argument) < request.Amount then
+				asked = argument
 				local took = build(argument)
+				asked = nil
 				if took then
 					return took
 				end
