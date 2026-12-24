@@ -103,7 +103,7 @@ local function buildCloud()
 	rain.Speed = NumberRange.new(WeatherConfig.RainSpeed * 0.9, WeatherConfig.RainSpeed)
 	rain.Lifetime = NumberRange.new(valley.CloudHeight / WeatherConfig.RainSpeed)
 	rain.Size = NumberSequence.new(1.1)
-	rain.Squash = NumberSequence.new(2.6)
+	rain.Squash = NumberSequence.new(-2.6) -- below 0 stretches a drop along the way it falls
 	rain.Color = ColorSequence.new(rgb(178, 214, 246))
 	rain.Transparency = NumberSequence.new(0.35)
 	rain.Rate = WeatherConfig.RainRate * share
