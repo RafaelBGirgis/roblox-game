@@ -8,7 +8,6 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local BattleConfig = require(Shared.Config.BattleConfig)
 local BuildingConfig = require(Shared.Config.BuildingConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
@@ -40,7 +39,7 @@ local view: any = nil
 local menu: any = nil
 local book: any = nil
 local mount: Screen.Mount
-local open: "Settings" | "Battle" | "Book" | nil = nil -- the sheet over everything
+local open: "Settings" | "Book" | nil = nil -- the sheet over everything
 local fighting = false
 local buildLayout: Layout.Build? = nil
 
@@ -179,28 +178,6 @@ local function forgetPage()
 	end
 end
 
-local function finishedBuildings(state: TownState): number
-	local count = 0
-	for _, building in state.Buildings do
-		if building.Progress >= 1 then
-			count += 1
-		end
-	end
-	return count
-end
-
-local function showBattle(state: TownState)
-	local rules = BattleConfig.Rules
-	local finished = finishedBuildings(state)
-	if finished < rules.MinBuildings then
-		menu.SetBattle(`Finish {rules.MinBuildings} buildings first. You have {finished}.`, false)
-	elseif rules.KeepDamageShare <= 0 then
-		menu.SetBattle("Your real town is safe. It is whole again after every fight.", true)
-	else
-		menu.SetBattle("Careful: some of the damage stays after the fight.", true)
-	end
-end
-
 local function refresh()
 	local state = mine()
 	if state == nil then
@@ -227,7 +204,6 @@ local function refresh()
 	warn(state)
 	showRequest(state)
 	updateBook(state)
-	showBattle(state)
 end
 
 -- One moment after the other. They wait while something else has the screen.
@@ -406,7 +382,7 @@ local function onEvent(townId: number, event: Types.TownEvent)
 end
 
 -- One sheet at a time; nil closes it.
-local function show(name: "Settings" | "Battle" | "Book" | nil)
+local function show(name: "Settings" | "Book" | nil)
 	if name ~= nil and (fighting or controllers.BuildController.IsOpen()) then
 		return
 	end
@@ -415,7 +391,7 @@ local function show(name: "Settings" | "Battle" | "Book" | nil)
 		return
 	end
 	open = name
-	menu.Open(if name == "Settings" or name == "Battle" then name else nil)
+	menu.Open(if name == "Settings" then name else nil)
 	if before == "Book" then
 		forgetPage()
 		book.SetOpen(false)
@@ -430,7 +406,7 @@ local function show(name: "Settings" | "Battle" | "Book" | nil)
 		else menu.First()
 end
 
-local function toggle(name: "Settings" | "Battle" | "Book")
+local function toggle(name: "Settings" | "Book")
 	show(if open == name then nil else name)
 end
 
@@ -439,17 +415,13 @@ local function hasBattle(): boolean
 	return battle ~= nil and battle.Enter ~= nil
 end
 
+-- BattleController explains the isle the first time, and says what is missing when the town is too small.
 local function fight()
-	local state = mine()
-	if state == nil or not hasBattle() then
-		return
+	if hasBattle() and not fighting and not controllers.BuildController.IsOpen() then
+		show(nil)
+		local battle: any = controllers.BattleController
+		battle.Enter()
 	end
-	if finishedBuildings(state) < BattleConfig.Rules.MinBuildings then
-		return -- the sheet says why
-	end
-	show(nil)
-	local battle: any = controllers.BattleController
-	battle.Enter()
 end
 
 local function applyQuality()
@@ -480,7 +452,13 @@ function HudController.Toast(text: string, tone: string)
 	if view == nil then
 		return
 	end
-	view.Toast(text, if tone == "Good" or tone == "Bad" then tone else "Info", UiConfig.ToastSeconds)
+	local kind: "Info" | "Good" | "Bad" = if tone == "Good" or tone == "Bad" then tone else "Info"
+	if fighting and hasBattle() then
+		local battle: any = controllers.BattleController
+		battle.Message(text, kind)
+	else
+		view.Toast(text, kind, UiConfig.ToastSeconds)
+	end
 end
 
 -- On a computer the chat window would sit on the left of our top row; the bottom corner is free there.
@@ -516,9 +494,7 @@ function HudController:Init(loaded: { [string]: any })
 		Settings = function()
 			toggle("Settings")
 		end,
-		Battle = function()
-			toggle("Battle")
-		end,
+		Battle = fight,
 	})
 	book = BookView.new(mount.Root, {
 		Close = function()
@@ -536,7 +512,6 @@ function HudController:Init(loaded: { [string]: any })
 		Close = function()
 			show(nil)
 		end,
-		Fight = fight,
 		Quality = Settings.SetQuality,
 		Toggle = function(name: string)
 			Settings.Set(name, not Settings.Get(name))
@@ -594,7 +569,7 @@ function HudController:Start()
 		elseif key == Enum.KeyCode.O or (key == Enum.KeyCode.DPadLeft and open == nil) then
 			toggle("Settings")
 		elseif (key == Enum.KeyCode.V or (key == Enum.KeyCode.DPadDown and open == nil)) and hasBattle() then
-			toggle("Battle")
+			fight()
 		end
 	end)
 	local first = mine()

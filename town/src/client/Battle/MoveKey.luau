@@ -161,7 +161,7 @@ function MoveKey.new(
 			end
 			local size = math.floor(rect.W * 0.42)
 			icon.Size = UDim2.fromOffset(size, size)
-			icon.Position = UDim2.new(0.5, 0, if hint then 0.46 else 0.41, 0)
+			icon.Position = UDim2.fromScale(0.5, if hint then 0.46 else 0.41)
 			label.TextSize = if rect.W >= 80 then 15 else 12
 			label.Size = UDim2.new(1, 0, 0, label.TextSize + 4)
 			label.Position = UDim2.new(0.5, 0, 1, if round then -math.floor(rect.W * 0.11) else -5)

@@ -50,6 +50,7 @@ local walkScale: number? = nil -- body scale the walking distance was last set f
 local calmDistance: number? = nil -- body units; the player's own zoom from before a fight
 local walkSet = 0 -- the latest change of the distance wins
 local fightUnits: number? = nil -- body units; set during a fight
+local lastRoot: Vector3? = nil
 
 local function hostRoot(host: Model): BasePart?
 	local root = host:FindFirstChild("HumanoidRootPart") or host.PrimaryPart
@@ -219,6 +220,27 @@ local function stepShake(camera: Camera)
 	camera.CFrame *= CFrame.new(math.noise(time, 0.5) * 2 * size, math.noise(0.5, time) * 2 * size, 0)
 end
 
+-- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
+-- Roblox's camera reads its own direction back every frame, so once is enough.
+local function stepArrival(camera: Camera)
+	local character = player.Character
+	local root = character and hostRoot(character)
+	if character == nil or root == nil or district ~= nil or leaving then
+		lastRoot = nil
+		return
+	end
+	local before = lastRoot
+	lastRoot = root.Position
+	if before == nil or (root.Position - before).Magnitude < UiConfig.TeleportStuds then
+		return
+	end
+	local scale = Body.Scale(character)
+	local distance = (fightUnits or calmDistance or UiConfig.WalkDistance) * scale
+	local head = root.Position + Vector3.new(0, 1.5 * scale, 0)
+	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
+	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
+end
+
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
 	if camera == nil then
@@ -229,6 +251,7 @@ local function step(dt: number)
 		warn("[CameraController] " .. tostring(problem))
 		handBack()
 	end
+	stepArrival(camera)
 	stepShake(camera)
 end
 

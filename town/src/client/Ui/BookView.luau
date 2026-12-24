@@ -224,8 +224,7 @@ function BookView.new(root: Frame, actions: Actions)
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = false,
-		BackgroundColor3 = Theme.Ink,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = false,
 		ZIndex = 10,
@@ -234,6 +233,7 @@ function BookView.new(root: Frame, actions: Actions)
 	shade.Activated:Connect(function()
 		actions.Close()
 	end)
+	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Book", Radius = 22, Active = true, Parent = shade })
 	Kit.Label({
 		Name = "Title",

@@ -128,7 +128,10 @@ function Layout.Hud(w: number, h: number, touch: boolean): Hud
 	else
 		build = rect((w - 176) / 2, h - 16 - 58, 176, 58)
 		battle = rect(w - 16 - 150, h - 16 - 50, 150, 50)
-		markerBottom = build.Y - 12
+		if battle.X < build.X + build.W + 8 then -- a narrow window: above Build
+			battle = rect(battle.X, build.Y - 8 - battle.H, battle.W, battle.H)
+		end
+		markerBottom = math.min(build.Y, battle.Y) - 12
 	end
 	local markerTop = if short then below else notices.Y + 34 + 6
 	local markerLeft, markerRight = 14, w - 14

@@ -46,7 +46,8 @@ export type Handle = {
 
 local Sketch = {}
 Sketch.__index = Sketch
-export type Sketch = typeof(setmetatable({} :: { Specs: { Spec }, Pivots: { [string]: CFrame }, Detail: Level }, Sketch))
+type SketchData = { Specs: { Spec }, Pivots: { [string]: CFrame }, Detail: Level }
+export type Sketch = typeof(setmetatable({} :: SketchData, Sketch))
 
 function Kit.Sketch(): Sketch
 	return setmetatable({ Specs = {}, Pivots = {}, Detail = 4 }, Sketch)

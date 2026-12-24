@@ -330,13 +330,13 @@ function BattleView.new(root: Frame, actions: Actions)
 		Text = "",
 		AutoButtonColor = false,
 		Selectable = false,
-		BackgroundColor3 = Theme.Ink,
-		BackgroundTransparency = 0.5,
+		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		ZIndex = 10,
 		Visible = false,
 		Parent = root,
 	})
+	Kit.Dim(shade, 0.5)
 	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
 	local cardTitle = Kit.Label({
 		Name = "Title",

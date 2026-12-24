@@ -71,6 +71,19 @@ function Kit.Box(props: Props): Frame
 	return frame
 end
 
+-- Darkens everything behind a sheet. Reaches past the edges, or the strip beside Roblox's own buttons stays bright.
+function Kit.Dim(parent: GuiObject, transparency: number)
+	Kit.new("Frame", {
+		Name = "Dim",
+		BackgroundColor3 = Theme.Ink,
+		BackgroundTransparency = transparency,
+		Position = UDim2.fromOffset(-200, -200),
+		Size = UDim2.new(1, 400, 1, 400),
+		ZIndex = 0,
+		Parent = parent,
+	})
+end
+
 -- A sheet of paper. `Radius` sets the corners, `Edge` the border colour.
 function Kit.Panel(props: Props): Frame
 	local frame = Kit.new("Frame", { BackgroundColor3 = Theme.Paper })

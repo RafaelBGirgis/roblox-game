@@ -60,7 +60,7 @@ function Layout.BedAt(position: Vector3): number
 	return IslandConfig.SeaBed * math.clamp((out - shore.Top) / (shore.Foot - shore.Top), 0, 1)
 end
 
--- nil on dry land, and out past the end of the sea, where Battle Isle floats over nothing at all.
+-- nil on dry land, and out past the sea around the island: under Battle Isle it is only for looks.
 function Layout.WaterSurfaceAt(position: Vector3): number?
 	if Layout.FlatDistance(position, Vector3.zero) > IslandConfig.SeaReach then
 		return nil

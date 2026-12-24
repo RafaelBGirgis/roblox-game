@@ -7,6 +7,9 @@ local IslandConfig = {
 	Shore = { Top = 462, Foot = 577, Segments = 48 },
 	SeaBed = -44,
 	SeaReach = 1000, -- how far out the water goes
+	-- The skin of water goes on under Battle Isle, or its end would look like a wall from up there. Nobody gets into
+	-- it: a fall ends above it (BattleConfig.Rules.Isle.FallBelow).
+	SeaUnderIsle = { West = -1536, East = 1536, North = -2624 },
 	SeaThinFrom = 660, -- past this it is only a skin of water
 	SeaWall = 620, -- unseen wall in the sea; nobody swims past it
 	SeaWallSegments = 32,

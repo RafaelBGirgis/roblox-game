@@ -50,6 +50,7 @@ local UiConfig = {
 	WalkDistance = 11,
 	WalkDistanceMin = 5,
 	WalkDistanceMax = 26,
+	TeleportStuds = 60, -- a body that moves this far between two frames was teleported
 
 	-- Shake: studs per unit of BodyScale at strength 1. Kept tiny.
 	ShakeStuds = 0.045,
