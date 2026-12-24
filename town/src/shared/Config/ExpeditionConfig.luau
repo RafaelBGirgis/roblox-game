@@ -36,12 +36,14 @@ local PLACES: { [string]: Place } = {
 	Meadow = place("Golden Meadow", 20, { Grain = 0.4, Wool = 0.3, Herbs = 0.3 }, "Farm work in the sun."),
 	Shore = place("Pebble Shore", 30, { Fish = 0.5, Clay = 0.5 }, "Nets out, buckets ready."),
 	Quarry = place("Grey Steps", 40, { Stone = 0.5, Coal = 0.5 }, "Rock and coal, cut in steps."),
-	Gems = place("Glimmer Grotto", 50, { Gems = 0.5, Stone = 0.5 }, "The walls sparkle here."),
+	Gems = place("Glimmer Grotto", 50, { Gems = 0.6, Stone = 0.4 }, "The walls sparkle here."),
 	Hills = place("Rusty Hills", 70, { Ore = 0.7, Coal = 0.3 }, "Red hills full of ore."),
 }
 
 return table.freeze({
-	DeepWorthPerHour = 1800, -- what an hour of playing in the Deep brings up, in Stone
+	-- What an hour in the Deep brings a new golem, in Stone: 900 stone, 600 coal and 250 ore, from simulated players. A
+	-- strong golem brings two to three times as much, so for them expeditions fall further behind.
+	DeepWorthPerHour = 2700,
 	Share = 0.2, -- of that, for everybody who may be out together
 	MostPeople = 12, -- out at once, over all parties; this many bring the full share
 	LeastPeople = 2, -- in one party: nobody walks alone

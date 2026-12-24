@@ -624,7 +624,7 @@ visit("full", function()
 		People = 12,
 		Seconds = 8 * HOUR,
 		Left = 0,
-		Brings = { Grain = 1152, Wool = 576, Herbs = 576 },
+		Brings = { Grain = 1728, Wool = 864, Herbs = 864 },
 	})
 	tap("Back")
 	push()
