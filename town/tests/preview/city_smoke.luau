@@ -17,15 +17,6 @@ local ME, OTHER = 7, 9
 local SCALE, GROUND = 4, -15.3
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
-if GridConfig.Grids.Back.Center.Z < 1 then
-	-- Until GridConfig says so: all of the back's terraces have to lie outside the golem
-	GridConfig = table.clone(GridConfig)
-	GridConfig.Grids = table.clone(GridConfig.Grids)
-	GridConfig.Grids.Back = table.clone(GridConfig.Grids.Back)
-	GridConfig.Grids.Back.Center = Vector3.new(0, 0.35, 1.19)
-	Loader.Replace("src/shared/Config/GridConfig.luau", GridConfig)
-	print("note: the back's Center was moved out to 1.19")
-end
 
 -- What Lune lacks --------------------------------------------------------------------------------------------------
 
@@ -91,6 +82,7 @@ local Grid = Loader.Require("src/shared/Grid.luau")
 local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
 local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
+local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 
 -- Helpers ------------------------------------------------------------------------------------------------------------
 
@@ -154,13 +146,13 @@ local FRONT = { Vector3.new(-13, 7, -33), Vector3.new(0, -4, 0) }
 local BEHIND = { Vector3.new(12, 9, 34), Vector3.new(0, -3, 1) }
 
 local scenes = {}
-local function moveDoors(host)
-	for id, grid in GridConfig.Grids do
-		local carrier = host:FindFirstChild(grid.BodyPart)
-		if grid.Kind == "Cave" and id ~= "Chest" then
-			local doors = host:GetAttribute("Doors" .. id)
-			assert(doors == nil)
-			Golem.SetDoors(CaveLand.Doors(host.Golem, carrier, id, SCALE), SCALE, Renderer.DoorGoal(host, id) / 100)
+local function openLimbs(host)
+	for id in GridConfig.Shells do
+		local goal = Renderer.DoorGoal(host, id) / 100
+		if goal > 0 then
+			local doors = LimbDoors.new(host, id, SCALE)
+			assert(#doors.Stones > 0, `nothing opens for {id}`)
+			LimbDoors.Set(doors, SCALE, goal)
 		end
 	end
 end
@@ -189,7 +181,7 @@ local function snap(name, host, options)
 	-- The golem's own stones, open where the renderer says so. A fresh shell each time, as the doors go by where they are
 	Golem.Dress(host, SCALE, options.Kind or "Fieldstone", 7)
 	Golem.SetDoors(Golem.Doors(host.Golem), SCALE, 1)
-	moveDoors(host)
+	openLimbs(host)
 	for _, item in Rig.Solve(host) do
 		write(item.Part, item.At)
 	end

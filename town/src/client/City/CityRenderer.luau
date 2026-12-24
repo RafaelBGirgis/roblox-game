@@ -749,8 +749,11 @@ local function reconcile(town: Town): boolean
 			local before = if placed then placed.Count else 0
 			local expected = modelCost[costKey(building, detail)] or GUESS_COST[detail]
 			if town.Parts - before + expected > limit then
-				town.Squeeze *= 0.94
-				town.Replan = true
+				if settled and stocked then
+					-- Everything that gets simpler is done: the guesses were too low. By now they are better.
+					town.Squeeze *= 0.985
+					town.Replan = true
+				end
 				return false
 			end
 			if not build(town, building, detail, look) then
@@ -767,7 +770,7 @@ local function reconcile(town: Town): boolean
 		end
 	end
 	if town.Parts > limit then
-		town.Squeeze *= 0.94
+		town.Squeeze *= 0.985
 		town.Replan = true
 		return false
 	end
@@ -1256,7 +1259,7 @@ function CityRenderer.IsSeen(host: Model, id: GridId): boolean
 end
 
 -- For GolemController: how far the stones in front of a limb's or the skull's cave should be open, 0 or 100. They may only
--- open where the cave behind them is drawn. The stones are those of CaveLand.Doors, moved by Golem.SetDoors.
+-- open where the cave behind them is drawn. LimbDoors moves them.
 function CityRenderer.DoorGoal(host: Model, id: GridId): number
 	local town = townOf(host)
 	if town == nil or town.Lands[id] == nil or not town.Seen[id] or town.DoorShutAt ~= nil then

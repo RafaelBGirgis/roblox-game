@@ -13,18 +13,10 @@ local out = process.args[1] or "/tmp/land"
 local SCALE, GROUND = 4, -15.3
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
-if GridConfig.Grids.Back.Center.Z < 1 then
-	-- Until GridConfig says so: all of the back's terraces have to lie outside the golem
-	GridConfig = table.clone(GridConfig)
-	GridConfig.Grids = table.clone(GridConfig.Grids)
-	GridConfig.Grids.Back = table.clone(GridConfig.Grids.Back)
-	GridConfig.Grids.Back.Center = Vector3.new(0, 0.35, 1.19)
-	Loader.Replace("src/shared/Config/GridConfig.luau", GridConfig)
-	print("note: the back's Center was moved out to 1.19")
-end
 local Grid = Loader.Require("src/shared/Grid.luau")
 local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
+local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
@@ -67,9 +59,8 @@ local function scene(options)
 	Golem.Dress(model, SCALE, kind, 7)
 	Golem.SetDoors(Golem.Doors(model.Golem), SCALE, 1)
 	for id, grid in GridConfig.Grids do
-		if grid.Kind == "Cave" and not hidden[id] and state.Open[id] then
-			local carrier = model:FindFirstChild(grid.BodyPart)
-			Golem.SetDoors(CaveLand.Doors(model.Golem, carrier, id, SCALE), SCALE, options.Door or 1)
+		if grid.Kind == "Cave" and id ~= "Chest" and not hidden[id] and state.Open[id] then
+			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
 		end
 	end
 	for _, item in Rig.Solve(model) do
