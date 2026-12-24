@@ -7,6 +7,8 @@ local roblox = require("@lune/roblox")
 
 local Loader = require("./roblox_loader")
 local Config = {
+	Battle = Loader.Require("src/shared/Config/BattleConfig.luau"),
+	Discovery = Loader.Require("src/shared/Config/DiscoveryConfig.luau"),
 	Island = Loader.Require("src/shared/Config/IslandConfig.luau"),
 	World = Loader.Require("src/shared/Config/WorldConfig.luau"),
 }
@@ -18,7 +20,7 @@ local MAX_SLOPE = 45 -- degrees; a Humanoid's own limit is 89
 local SCALES = { 4, 7 }
 
 local root = roblox.Instance.new("Folder")
-for _, name in { "Ground", "Mountain", "Nature", "Roads", "Ruins", "Moss" } do
+for _, name in { "Ground", "Mountain", "Nature", "Roads", "Ruins", "Moss", "Discoveries", "Isle" } do
 	Loader.Require(`src/server/World/{name}.luau`).Build(root)
 end
 
@@ -59,6 +61,13 @@ local function enter(solid, x: number, top: number, z: number): number?
 	if solid.Part.Shape.Name == "Block" then
 		slab(from.Y, along.Y, half.Y)
 		slab(from.Z, along.Z, half.Z)
+	elseif solid.Part.Shape.Name == "Ball" then
+		local b = from:Dot(along)
+		local root2 = b * b - (from:Dot(from) - half.X ^ 2)
+		if root2 < 0 then
+			return nil
+		end
+		near, far = -b - math.sqrt(root2), -b + math.sqrt(root2)
 	else -- cylinder along X
 		local a = along.Y ^ 2 + along.Z ^ 2
 		local b = from.Y * along.Y + from.Z * along.Z
@@ -212,7 +221,181 @@ for x = -600, 600, 37 do
 	end
 end
 check("water map matches the built bed", wrong == 0, `{wrong} places differ`)
-check("part count", count <= 2500, `{count} parts, {#solids} solid`)
+check("part count", count <= 3400, `{count} parts, {#solids} solid`)
+
+local function countParts(folder): number
+	local parts = 0
+	for _, item in folder:GetDescendants() do
+		parts += if item.ClassName == "Part" then 1 else 0
+	end
+	return parts
+end
+
+-- Discoveries: a giant gets there from the meadow, stands on clear ground in front of it, and is counted as there.
+local ROUTES = {
+	-- Around hills and the lake where the straight line would climb or swim
+	HatStump = { Vector3.new(-105, 0, 230), Vector3.new(-90, 0, 395) },
+	SingingStones = { Vector3.new(-80, 0, 150) },
+	FireflyHollow = { Vector3.new(40, 0, -230), Vector3.new(0, 0, -320) },
+}
+local STAND = { SummitChair = Vector3.new(0, 0, -12), SunkenBell = Vector3.new(0, 0, -20) }
+for id, discovery in Config.Discovery do
+	local home = discovery.Position
+	local toMeadow = Vector3.new(-home.X, 0, -home.Z).Unit
+	local spot = home + (STAND[id] or toMeadow * discovery.Radius * 0.85)
+	for _, scale in SCALES do
+		local up, down, height, where = 0, 0, groundAt(spot.X, spot.Z), ""
+		if id ~= "SummitChair" then -- the mountain paths above end on the summit
+			local points = { Vector3.zero }
+			for _, point in ROUTES[id] or {} do
+				table.insert(points, point)
+			end
+			table.insert(points, spot)
+			up, down, height, where = walk(points, scale)
+		end
+		local there = Layout.DiscoveryAt(Vector3.new(spot.X, height + 3 * scale, spot.Z)) == id
+		check(
+			`{id} at scale {scale}`,
+			up <= STEP_UNITS * scale
+				and there
+				and math.abs(height - home.Y) < 3
+				and groundAt(spot.X, spot.Z) > home.Y - 1,
+			string.format("highest step %.1f %s, ground %.1f, found %s", up, where, height, tostring(there))
+		)
+	end
+end
+-- A swimmer above the bell is near enough: nobody has to know how to dive
+local bell = Config.Discovery.SunkenBell.Position
+for _, scale in SCALES do
+	local afloat = Vector3.new(bell.X + 10, Config.World.WaterLevel + scale, bell.Z)
+	check(`swimming over the bell at scale {scale}`, Layout.DiscoveryAt(afloat) == "SunkenBell", tostring(afloat))
+end
+check(
+	"no discovery at the spawn or on the isle",
+	Layout.DiscoveryAt(Vector3.new(0, 12, 0)) == nil
+		and Layout.DiscoveryAt(Config.Battle.Rules.Isle.Center + Vector3.new(0, 12, 0)) == nil,
+	""
+)
+
+-- Points spread through a part, to see whether two parts share space
+local function points(part)
+	local list, half = {}, part.Size / 2
+	for x = -1, 1, 0.5 do
+		for y = -1, 1, 0.5 do
+			for z = -1, 1, 0.5 do
+				local at = Vector3.new(x * half.X, y * half.Y, z * half.Z)
+				local round = part.Shape.Name ~= "Block"
+				if not round or math.sqrt((at.Y / half.Y) ^ 2 + (at.Z / half.Z) ^ 2) <= 1 then
+					table.insert(list, part.CFrame:PointToWorldSpace(at))
+				end
+			end
+		end
+	end
+	return list
+end
+local function holds(part, list): boolean
+	local half = part.Size / 2
+	for _, point in list do
+		local at = part.CFrame:PointToObjectSpace(point)
+		if math.abs(at.X) < half.X and math.abs(at.Y) < half.Y and math.abs(at.Z) < half.Z then
+			if part.Shape.Name == "Block" or math.sqrt(at.Y ^ 2 + at.Z ^ 2) < half.Y then
+				return true
+			end
+		end
+	end
+	return false
+end
+local others = {}
+for _, name in { "Nature", "Roads", "Ruins", "Old Moss" } do
+	for _, part in root:FindFirstChild(name):GetDescendants() do
+		-- Region floors are flat colours on the ground; everything else is in the way
+		local floor = part.ClassName == "Part"
+			and part.Shape.Name == "Cylinder"
+			and part.Size.Y > 40
+			and part.Name ~= "Hill"
+		if part.ClassName == "Part" and not floor then
+			table.insert(others, { Part = part, Name = `{name}.{part.Name}`, Points = points(part) })
+		end
+	end
+end
+for _, place in root:FindFirstChild("Discoveries"):GetChildren() do
+	local clashes, first = 0, ""
+	local center = Config.Discovery[place.Name].Position
+	for _, part in place:GetDescendants() do
+		if part.ClassName ~= "Part" then
+			continue
+		end
+		local mine = points(part)
+		local reach = part.Size.Magnitude / 2
+		for _, other in others do
+			local gap = (other.Part.CFrame.Position - part.CFrame.Position).Magnitude
+			if
+				gap < reach + other.Part.Size.Magnitude / 2 and (holds(other.Part, mine) or holds(part, other.Points))
+			then
+				clashes += 1
+				first = `{part.Name} in {other.Name} at {part.CFrame.Position}`
+			end
+		end
+	end
+	check(`{place.Name} stands clear`, clashes == 0, `{clashes} overlaps {first}`)
+	local furthest = 0
+	for _, part in place:GetDescendants() do
+		if part.ClassName == "Part" then
+			furthest = math.max(furthest, Layout.FlatDistance(part.CFrame.Position, center))
+		end
+	end
+	check(`{place.Name} fits its radius`, furthest <= Config.Discovery[place.Name].Radius, `{math.ceil(furthest)}`)
+end
+check("discovery parts", countParts(root.Discoveries) <= 500, `{countParts(root.Discoveries)}`)
+
+-- Battle Isle
+local isle, shape = Config.Battle.Rules.Isle, Config.Island.Isle
+local floor = isle.Center.Y
+for index = 1, shape.Spawns do
+	local frame = Layout.IsleSpawn(index)
+	local at = frame.Position
+	local high, low = -math.huge, math.huge
+	for _, offset in { { 0, 0 }, { 14, 0 }, { -14, 0 }, { 0, 14 }, { 0, -14 } } do
+		local y = groundAt(at.X + offset[1], at.Z + offset[2])
+		high, low = math.max(high, y), math.min(low, y)
+	end
+	local near = math.huge
+	for other = 1, shape.Spawns do
+		if other ~= index then
+			near = math.min(near, (Layout.IsleSpawn(other).Position - at).Magnitude)
+		end
+	end
+	local out = (at - isle.Center).Unit
+	-- To the middle and to the edge, small enough steps for even a body of normal size
+	local up = walk({ at, isle.Center }, 7)
+	local edgeUp, edgeDown = walk({ at, isle.Center + out * (isle.Radius - 2) }, 7)
+	local beyond = isle.Center + out * (isle.Radius + 3)
+	local look = (isle.Center - at).Unit
+	check(
+		`isle spawn {index}`,
+		math.abs(high - floor) < 0.3
+			and math.abs(low - floor) < 0.3
+			and near >= 90
+			and up <= 1
+			and edgeUp <= 1
+			and edgeDown >= -1
+			and groundAt(beyond.X, beyond.Z) == -math.huge
+			and look:Dot(Loader.Environment.CFrame.lookAt(at, isle.Center).LookVector) > 0.99
+			and frame.LookVector:Dot(look) > 0.99
+			and Layout.IsOnIsle(at + Vector3.new(0, 12, 0)),
+		string.format("ground %.2f to %.2f, next %.0f away, highest step %.2f", low, high, near, math.max(up, edgeUp))
+	)
+end
+local lost = isle.Center + Vector3.new(0, -40, 0)
+check(
+	"beside and under the isle",
+	not Layout.IsOnIsle(isle.Center + Vector3.new(isle.Radius + 1, 12, 0))
+		and not Layout.IsOnIsle(lost)
+		and Layout.WaterSurfaceAt(lost) == nil
+		and Layout.WaterSurfaceAt(Vector3.new(0, 0, -600)) ~= nil,
+	"no ground, no water"
+)
+check("isle parts", countParts(root.BattleIsle) <= 350, `{countParts(root.BattleIsle)}`)
 
 -- Old Moss's town keeps to the building rules.
 local Districts = Loader.Require("src/shared/Config/DistrictConfig.luau")

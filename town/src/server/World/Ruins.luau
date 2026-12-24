@@ -121,35 +121,6 @@ local function hamlet(folder: Instance, center: Vector3, count: number, dice: Ki
 	end
 end
 
-local function lighthouse(folder: Instance, foot: Vector3)
-	Kit.Drum(folder, foot, 6, 2.4, Palette.Rock, STONE)
-	for band = 0, 4 do
-		Kit.Drum(
-			folder,
-			foot + Vector3.new(0, 2.4 + band * 4, 0),
-			3.1 - band * 0.3,
-			4,
-			if band % 2 == 0 then Palette.Snow else Palette.Roof,
-			{ Shadow = true, Collide = band < 3 }
-		)
-	end
-	local lamp = Kit.Drum(
-		folder,
-		foot + Vector3.new(0, 22.4, 0),
-		1.3,
-		2.4,
-		Palette.Glow,
-		{ Name = "Lamp", Material = Enum.Material.Neon }
-	)
-	Kit.Drum(folder, foot + Vector3.new(0, 24.8, 0), 2.2, 1, Palette.Roof)
-	Kit.Drum(folder, foot + Vector3.new(0, 25.8, 0), 1.2, 1, Palette.Roof)
-	local light = Instance.new("PointLight")
-	light.Color = Palette.Glow
-	light.Range = 60
-	light.Brightness = 2
-	light.Parent = lamp
-end
-
 -- A plank pier and moored boats; `out` points over the water.
 local function harbour(folder: Instance, from: Vector3, out: Vector3)
 	local side = Vector3.new(-out.Z, 0, out.X)
@@ -203,7 +174,6 @@ function Ruins.Build(parent: Instance)
 	hamlet(folder, Vector3.new(-78, 0, -20), 6, dice)
 	hamlet(folder, Vector3.new(406, 0, 48), 6, dice)
 	hamlet(folder, Vector3.new(-196, 0, -46), 5, dice)
-	lighthouse(folder, Vector3.new(440, 0, 20))
 	harbour(folder, Vector3.new(461, 0.6, 50), Vector3.new(461, 0, 50).Unit)
 	local lake = WorldConfig.Lake.Center
 	harbour(folder, Vector3.new(lake.X, 0.4, lake.Z - IslandConfig.LakeRim + 4), Vector3.new(0, 0, 1))

@@ -3,6 +3,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage.Shared.Config
+local BattleConfig = require(Config.BattleConfig)
+local DiscoveryConfig = require(Config.DiscoveryConfig)
 local IslandConfig = require(Config.IslandConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -58,8 +60,56 @@ function Layout.BedAt(position: Vector3): number
 	return IslandConfig.SeaBed * math.clamp((out - shore.Top) / (shore.Foot - shore.Top), 0, 1)
 end
 
+-- nil on dry land, and out past the end of the sea, where Battle Isle floats over nothing at all.
 function Layout.WaterSurfaceAt(position: Vector3): number?
+	if Layout.FlatDistance(position, Vector3.zero) > IslandConfig.SeaReach then
+		return nil
+	end
 	return if Layout.BedAt(position) < WorldConfig.WaterLevel then WorldConfig.WaterLevel else nil
+end
+
+-- True on or near the ground that a discovery stands on.
+function Layout.NearDiscovery(position: Vector3, margin: number): boolean
+	for _, discovery in DiscoveryConfig do
+		if Layout.FlatDistance(position, discovery.Position) < discovery.Radius + margin then
+			return true
+		end
+	end
+	return false
+end
+
+-- The discovery a body at this position stands at. Whether it can be found now (NightOnly) is WorldService's question.
+function Layout.DiscoveryAt(position: Vector3): string?
+	for id, discovery in DiscoveryConfig do
+		local height = position.Y - discovery.Position.Y
+		if
+			Layout.FlatDistance(position, discovery.Position) <= discovery.Radius
+			and height > -IslandConfig.DiscoveryBelow
+			and height < IslandConfig.DiscoveryAbove
+		then
+			return id
+		end
+	end
+	return nil
+end
+
+-- Where fighter `index` starts: soles on the ground, looking at the middle. Counts round after the last place.
+function Layout.IsleSpawn(index: number): CFrame
+	local shape, center = IslandConfig.Isle, BattleConfig.Rules.Isle.Center
+	-- Neighbours in the list start on opposite sides, so that two fighters never begin next to each other.
+	local half = shape.Spawns / 2
+	local turn = (math.floor(index) - 1) % shape.Spawns
+	local place = math.floor(turn / 2) + (turn % 2) * half
+	local angle = (place + 0.5) * 2 * math.pi / shape.Spawns
+	local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * shape.SpawnAt
+	return CFrame.lookAt(at, center)
+end
+
+function Layout.IsOnIsle(position: Vector3): boolean
+	local isle = BattleConfig.Rules.Isle
+	return Layout.FlatDistance(position, isle.Center) <= isle.Radius
+		and position.Y > isle.Center.Y - 1
+		and position.Y < isle.Center.Y + 300
 end
 
 -- Room for decoration: true when a thing of this radius stands clear of the special places.

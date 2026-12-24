@@ -1,16 +1,19 @@
 --!strict
--- Builds the island, moves the sun and the rain cloud, and answers what the weather is like at any place.
+-- Builds the island and Battle Isle, moves the sun and the rain cloud, and answers what the weather is like at any place.
 -- The cloud itself is drawn by each client (WeatherController) at the `RainCloudPosition` attribute, with the same
 -- radius that RainAt uses, so what players see is what they get.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DiscoveryConfig = require(ReplicatedStorage.Shared.Config.DiscoveryConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local World = script.Parent.Parent.World
+local Discoveries = require(World.Discoveries)
 local Ground = require(World.Ground)
+local Isle = require(World.Isle)
 local Layout = require(World.Layout)
 local Mountain = require(World.Mountain)
 local Nature = require(World.Nature)
@@ -86,6 +89,8 @@ function WorldService:Init(_services: { [string]: any })
 	Nature.Build(island)
 	Roads.Build(island)
 	Ruins.Build(island)
+	Discoveries.Build(island)
+	Isle.Build(island)
 	island.Parent = workspace
 	Ground.FillWater(workspace.Terrain)
 
@@ -102,6 +107,7 @@ function WorldService:Start()
 		dayTime = (MORNING + seconds / WorldConfig.DaySeconds) % 1
 		moveCloud(seconds)
 		applySky()
+		Discoveries.Animate(seconds, WorldService:IsNight())
 	end
 end
 
@@ -141,10 +147,31 @@ function WorldService:GatheringAt(position: Vector3): Types.ResourceId?
 	return nil
 end
 
+-- Key of DiscoveryConfig for the place this position is at, if it can be found now.
+function WorldService:DiscoveryAt(position: Vector3): string?
+	local id = Layout.DiscoveryAt(position)
+	if id and DiscoveryConfig[id].NightOnly and not WorldService:IsNight() then
+		return nil
+	end
+	return id
+end
+
+-- Where fighter `index` (1..8, counting round after that) starts on Battle Isle. The position is on the ground: give
+-- the frame to BodyService:Teleport, which knows how tall the body is.
+function WorldService:IsleSpawn(index: number): CFrame
+	return Layout.IsleSpawn(index)
+end
+
+-- False for a body that is falling past the edge.
+function WorldService:IsOnIsle(position: Vector3): boolean
+	return Layout.IsOnIsle(position)
+end
+
 function WorldService:IsNight(): boolean
 	return dayTime >= DAY_SHARE
 end
 
+-- nil where there is no water: on land, and everywhere around and under Battle Isle.
 function WorldService:WaterSurfaceAt(position: Vector3): number?
 	return Layout.WaterSurfaceAt(position)
 end
