@@ -495,7 +495,7 @@ for _, name in { "Low", "Medium", "High" } do
 	remotes.TownState(mine)
 	run(5)
 	local plain = show(`{name}`, ME)
-	assert(plain.Festive == 0 and plain.Residents == 12)
+	assert(plain.Festive == 0 and plain.Residents == #mine.Residents)
 	if name ~= "High" then
 		local most = if name == "Low" then 250 else 450
 		for label, place in { ["from the front"] = FRONT, ["from behind"] = BEHIND } do

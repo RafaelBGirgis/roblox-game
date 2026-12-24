@@ -263,6 +263,13 @@ local StyleConfig = {
 			Confetti = { rgb(255, 120, 160), rgb(255, 214, 96), rgb(150, 136, 246), rgb(120, 214, 160) },
 			Rises = false,
 		},
+		HearthNight = {
+			Colors = { rgb(214, 74, 58), rgb(255, 196, 92), rgb(246, 240, 226) },
+			Hang = "Lantern",
+			Moves = "Sway",
+			Confetti = { rgb(255, 170, 84), rgb(255, 236, 190) },
+			Rises = true,
+		},
 	} :: { [string]: Festival },
 
 	FloodDepthUnits = 0.1, -- water over the ground at Flood = 1
