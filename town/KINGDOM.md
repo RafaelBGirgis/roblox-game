@@ -24,7 +24,7 @@ screens of existing games are not.
 ## Land (`Config/GridConfig`, `Shared/Grid`)
 
 Ten districts, each a grid of cells: six caves to dig (chest, arms, legs, skull) and four decks to lay out (shoulders,
-back, crown), about 1,900 cells. All open one after the other as people arrive. `Grid.luau` replaces `Cave.luau`,
+back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.luau` replaces `Cave.luau`,
 `DistrictConfig` and the plots.
 - **Caves**: dig and fill, as now. Tunnels are the roads.
 - **Decks**: paint roads, water (rivers, moats, ponds) and kingdom walls with the same strokes that dig. Roads cost a
@@ -35,13 +35,39 @@ back, crown), about 1,900 cells. All open one after the other as people arrive. 
   D odd: W x D on a deck, W x H in a cave. `Turn` 0..3 on decks. The front must touch a road, or open ground in a cave.
 - State: `TownState.Land: { [GridId]: { Cells: string, Found: string } }`.
 
-`Grid.luau` (pure; owner "sim"):
-`Grid.Of(id)`, `Grid.Count(id)`, `Grid.Cell(id, column, row)`, `Grid.At(id, cell): (column, row)`, `Grid.Start(id): string`,
-`Grid.Place(id, cell): Vector3` (body units from the BodyPart's centre: middle of the cell's floor), `Grid.Facing(id, turn): Vector3`,
-`Grid.Footprint(id, kind, plot, turn): { number }`, `Grid.Owner(id, buildings): { [number]: Building }`,
-`Grid.Fits(state, id, kind, plot, turn): (boolean, string?)`, `Grid.CanPaint(state, id, cell, tool): (boolean, string?)` with
-tool "Dig" | "Fill" | "Road" | "Water" | "Wall" | "Clear", `Grid.IsHeart(id, cell)`, `Grid.IsWay(id, cell)`,
-`Grid.Reach(state): { [number]: number }` (building id to steps to the nearest storehouse, nil when cut off), `Grid.Secret(townId, id, cell)`.
+`Grid.luau` (pure except `Look`; owner "grid"). `state` is a KingdomState; `Land`, `Open` and `Buildings` are all it reads.
+- Cells: `Ids` (in order), `Of(id)`, `Count(id)`, `Cell(id, column, row)`, `At(id, cell): (column, row)`, `Within(id, column, row)`,
+  `IsCell(id: any, cell: any)` (check a client's words), `Start(id): string`, `NewLand()`, `Valid(id, cells)`, `Set(cells, cell, char)`,
+  `IsHeart(id, cell)`, `IsWay(id, cell)`, `WayTo(id, cell): Spot?`; `Spot = { Grid, Cell }`.
+- Places: `Place(id, cell): Vector3` (body units from the BodyPart's centre: middle of the cell's floor), `CellAt(id, place): cell?`,
+  `Shelf(id, row)`, `Facing(id, turn): Vector3`, `Look(host, id, cell, turn?): CFrame?` (in the world, on rivals too), `Room(id): (low, high)`.
+  Turn 0 looks to -Z on every deck, each turn is a quarter to the left: `CFrame.Angles(0, math.rad(90) * turn, 0)`.
+- Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door), `Owner(id, buildings)`,
+  `BuildingAt(id, buildings, cell)`, `Beside(state, id, kind, plot, turn, char): number`, `Fits(state, id, kind, plot, turn): (boolean, string?)`,
+  `BestTurn(state, id, kind, plot, turn)`, `FindRoom(state, id, kind): (plot?, turn, cells)` (cells to dig, or to paint as road, first).
+  `Fits` does not ask for a road: what has none is cut off (`Reach`). A gatehouse stands with its middle on a road, its sides on wall or
+  ground; a watchtower may stand on a wall; a fishing dock needs water beside it. A grid whose `Open` is not true takes nothing.
+- Strokes: `CanPaint(state, id, cell, tool): (boolean, string?)`, `Leaves(tool): char`. No reason means: nothing to change.
+- Roads: `Reach(state): { [building id]: steps }` (to the nearest storehouse joined to the heart, or the heart), `Reached(state): { [GridId]: true }`,
+  `Near(state, buildingId, range): { [building id]: steps }` (services), `Walkable`, `Neighbours(state, id, cell): { Spot }`,
+  `Path(state, id, fromCell, toGrid, toCell): { Spot }?`. In a cave people walk past buildings; on a deck a building stands for the road at
+  its door. All of it is kept until land or buildings change; do not write into the results.
+- By hand: `Read(id, picture)`, `ReadPlaces(id, picture, legend): (cells, { { Kind, Plot, Turn } })` with a legend like `{ H = "House 2" }`.
+- `Secret(townId, id, cell)`, shares in `GridConfig.Secrets`.
+
+### How the golem opens (owner "land"; numbers checked by `tests/grid_fit.luau`)
+
+Arms, legs and skull are solid stone until their cave opens. Then, for every stone of the shell:
+1. Held by the cave's BodyPart and `Grid.Hides(id, at, size)` (`at` = its weld's C0 in body units): hide it, and put the blocks of
+   `Grid.Cut(id, at, size, shape)` in its colour in its place. They keep the back of the limb, and the face.
+2. `GridConfig.Shells[id].Moves`: upper arm and thigh get shorter, the clay fist smaller, two broken stones at the chest's lower corners
+   go or shrink. What has a Size may as well be changed in GolemShape for good, and `Shells`' neighbour `DoorLow` into `Door.Low`.
+3. Rock walls between `Grid.Room(id)` and `Shells[id].Low/High`.
+
+What goes: arms: Forearm piles, moss, bands, spikes. Legs: Shin piles, bands. Skull: Skull, Jaw, Slate's Brow and Snow, Clay's Rim, seen
+from behind only. Eyes, nose, mouth, horns and ears stay. The arms' caves look forwards, the skull's backwards; a seated golem's shins lie
+flat, so the leg caves then look up: the camera must follow the grid's own up and front, `Grid.Look`. While he sits, the chest's floor
+cuts up to 0.07 (less than a cell) into the top inner corner of each leg's cave.
 
 ## Goods (`Config/GoodsConfig`, owner "sim")
 

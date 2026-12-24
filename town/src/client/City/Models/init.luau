@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityConfig)
 local Ctx = require(script.Ctx)
+local Walls = require(script.Walls)
 
 export type Draw = (ctx: Ctx.Ctx) -> ()
 
@@ -47,6 +48,28 @@ end
 
 function Models.Has(kind: string): boolean
 	return CityConfig[kind] ~= nil and draws[kind] ~= nil
+end
+
+-- One cell of kingdom wall. `mask` tells which neighbours are wall or gatehouse too: 1 = behind (+Z, next row), 2 = +X (next
+-- column), 4 = in front (-Z), 8 = -X. The pivot is the middle of the cell on the ground.
+function Models.Wall(mask: number, detail: Ctx.Detail, cell: number): Model
+	local ctx = Ctx.new("Wall", 1, detail, mask, cell, "Deck")
+	Walls.Cell(ctx, mask)
+	return ctx:Finish()
+end
+
+-- A straight piece of wall along X, `length` cells long, in far fewer parts than cell by cell. The pivot is its middle.
+function Models.WallRun(length: number, detail: Ctx.Detail, cell: number): Model
+	local ctx = Ctx.new("Wall", 1, detail, length, cell, "Deck")
+	Walls.Run(ctx, length)
+	return ctx:Finish()
+end
+
+-- One cell of road over water. It leads along Z; turn it for a road along X. Several in a row join up.
+function Models.Bridge(cell: number, detail: Ctx.Detail?): Model
+	local ctx = Ctx.new("Bridge", 1, detail or "Full", 1, cell, "Deck")
+	Walls.Bridge(ctx)
+	return ctx:Finish()
 end
 
 return table.freeze(Models)
