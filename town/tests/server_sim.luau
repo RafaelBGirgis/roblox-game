@@ -322,6 +322,20 @@ function Sim.server(options)
 				return { X = x, Y = y }
 			end,
 		},
+		Color3 = {
+			fromRGB = function(r, g, b)
+				return { R = r / 255, G = g / 255, B = b / 255 }
+			end,
+		},
+		Enum = setmetatable({}, {
+			__index = function(_, enum)
+				return setmetatable({}, {
+					__index = function(_, item)
+						return `{enum}.{item}`
+					end,
+				})
+			end,
+		}),
 		require = requireNode,
 	}, { __index = getfenv() })
 
@@ -377,6 +391,10 @@ function Sim.server(options)
 		BodyService = {
 			SetTier = function(_, player, tier)
 				player.Tier = tier
+			end,
+			SetGolem = function(_, player, kind)
+				player.Golem = kind
+				assert(not options.BrokenBody, "simulated: no body")
 			end,
 			Sample = function()
 				server.Samples += 1

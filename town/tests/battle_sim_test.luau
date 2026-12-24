@@ -4,6 +4,7 @@ return function(h)
 	local BattleConfig = h.load("Config/BattleConfig")
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
+	local GolemConfig = h.load("Config/GolemConfig")
 	local TownConfig = h.load("Config/TownConfig")
 	local TownSim = h.load("Sim/TownSim")
 	local expect, test, check = h.expect, h.test, h.check
@@ -118,8 +119,12 @@ return function(h)
 		expect(BattleSim.HitDistrict(state, v(1, 0, -1))).toBe("RightShoulder")
 		expect(BattleSim.HitDistrict(state, v(0.2, 0, 1))).toBe("Back")
 		expect(BattleSim.HitDistrict(state, v(0.1, 1, 0.1))).toBe("Head")
+		expect(BattleSim.HitDistrict(state, v(0, 0, -1))).toBe("Chest")
+		expect(BattleSim.HitDistrict(state, v(0.5, 0.2, -1))).toBe("Chest")
+		state.Unlocked.Chest = false
+		expect(BattleSim.HitDistrict(state, v(0.5, 0, -1))).toBe("RightShoulder")
 		state.Unlocked = { LeftShoulder = true }
-		for _, from in { v(1, 0, 0), v(0, 0, 1), v(0, 1, 0), v(0, 0, 0) } do
+		for _, from in { v(1, 0, 0), v(0, 0, 1), v(0, 1, 0), v(0, 0, -1), v(0, 0, 0) } do
 			expect(BattleSim.HitDistrict(state, from)).toBe("LeftShoulder")
 		end
 	end)
@@ -163,6 +168,33 @@ return function(h)
 			springs[plot] = { "Springs", "Back", plot }
 		end
 		near(BattleSim.Loadout(town(springs)).Shields.Back, RULES.ShieldFloor)
+	end)
+
+	test("the chest's doors keep part of a hit out, and all of it from the town while bracing", function()
+		local state = town({ { "Burrow", "Chest", 1 }, { "Hut", "Back", 1 } })
+		local view = fighter(state)
+		near(BattleSim.ApplyHit(state, view, 10, "Chest", false).Amount, 10 * RULES.DoorShare * RULES.BodyShare)
+		check(state.Buildings[1].Health < 1)
+		state.Buildings[1].Health = 1
+		local braced = BattleSim.ApplyHit(state, view, 10, "Chest", true)
+		near(braced.Amount, 10 * RULES.DoorShare * RULES.BareShare * RULES.Brace.DamageShare)
+		expect(braced.BuildingId).toBe(nil)
+		expect(state.Buildings[1].Health).toBe(1)
+		check(BattleSim.ApplyHit(state, view, 10, "Back", true).BuildingId == 2, "a brace shuts no door on the back")
+	end)
+
+	test("the weapons of the inside count", function()
+		local loadout = BattleSim.Loadout(town({
+			{ "MushroomCellar", "Chest", 1 },
+			{ "DripWell", "Chest", 2 },
+			{ "Burrow", "Chest", 3 },
+			{ "HeartForge", "Chest", 4 },
+			{ "EchoHall", "Chest", 5 },
+		}))
+		expect(#loadout.Shots).toBe(1)
+		check(loadout.Shots[1].Slow > 0 and loadout.VolleyWait < 1 and loadout.Shove > 1 and loadout.Stomp > 1)
+		near(loadout.Courage, 112 + WEAPONS.Burrow.Amount)
+		expect(loadout.Shields.Chest).toBe(1)
 	end)
 
 	test("courage ends at zero, once, and odd damage does nothing", function()
@@ -230,18 +262,33 @@ return function(h)
 	end)
 
 	test("stone giants' towns follow the rules of any town", function()
-		for size = 1, 30 do
+		local function hasChestTown(state)
+			for _, building in state.Buildings do
+				if building.District == "Chest" then
+					return true
+				end
+			end
+			return false
+		end
+		local inside, chests = 0, 0
+		for size = 1, 40 do
 			local state = BattleSim.MakeTown(-10, "Rival", size, dice(size))
-			expect(#state.Buildings).toBe(math.min(size, 25))
+			expect(#state.Buildings).toBe(math.min(size, 33))
+			expect(state.MostPeople).toBe(state.Population)
+			check(GolemConfig.Kinds[state.Golem].UnlockPopulation <= state.Population, state.Golem)
+			inside += if state.Unlocked.Chest then 1 else 0
+			chests += if hasChestTown(state) then 1 else 0
 			local taken = {}
 			for _, building in state.Buildings do
 				local key = building.District .. building.Plot
 				check(not taken[key] and DistrictConfig[building.District].Plots[building.Plot] ~= nil, key)
 				check(state.Unlocked[building.District], key)
+				check(TownSim.CanStand(building.Kind, building.District), `{building.Kind} in {key}`)
 				check(BuildingConfig[building.Kind].UnlockPopulation <= state.Population, building.Kind)
 				taken[key] = true
 			end
 		end
+		check(chests >= inside * 0.8, `{chests} of {inside} have a town in the chest`)
 	end)
 
 	-- Fights without geometry -----------------------------------------------------------------------------------
@@ -378,7 +425,9 @@ return function(h)
 				local kinds = {}
 				for index, place in SPREAD do
 					local extra = if index > 7 and BuildingConfig[kind].Culture then "Hut" else kind
-					table.insert(kinds, { BASE[index] or extra, place[1], place[2] })
+					local own = BASE[index] or extra
+					local district = if BuildingConfig[own].Place == "Inside" then "Chest" else place[1]
+					table.insert(kinds, { own, district, place[2] })
 				end
 				local state = town(kinds, 25)
 				state.Unlocked.Head = false

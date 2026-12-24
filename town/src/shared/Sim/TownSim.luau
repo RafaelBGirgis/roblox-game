@@ -8,6 +8,7 @@ local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
 local DiscoveryConfig = require(script.Parent.Parent.Config.DiscoveryConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
 local FestivalConfig = require(script.Parent.Parent.Config.FestivalConfig)
+local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local RequestConfig = require(script.Parent.Parent.Config.RequestConfig)
 local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
@@ -68,6 +69,7 @@ end
 local requestOrder = ordered(RequestConfig)
 local residentOrder = ordered(ResidentConfig)
 local festivalOrder = ordered(FestivalConfig)
+local golemOrder = ordered(GolemConfig.Kinds)
 local wonderOrder: { string } = {}
 for _, kind in ordered(BuildingConfig) do
 	if BuildingConfig[kind].Culture then
@@ -115,6 +117,15 @@ local BUILDING_STORIES: { [string]: string } = {
 	StarDome = "The Star Dome opened. We found a star shaped like you.",
 	KiteTower = "The Kite Tower is done. We only lost one uncle.",
 	DreamGarden = "The Dream Garden opened. The opening speech is still asleep.",
+	MushroomCellar = "We planted mushrooms inside you. You said it tickles.",
+	DripWell = "We dug a well in your chest. The water tastes of rain and rock.",
+	Burrow = "Somebody lives right under your heart now. They sleep very well.",
+	HeartForge = "The Heart Forge is lit. The hammer keeps time with your heart.",
+	EchoHall = "The Echo Hall opened. We sang, and all of you sang back.",
+}
+
+local DISTRICT_STORIES: { [DistrictId]: string } = {
+	Chest = "We knocked on your chest and a door opened. It is warm in here.",
 }
 
 local SHORTAGE_STORIES: { [ResourceId]: string } = {
@@ -208,6 +219,12 @@ local function countKind(state: TownState, kind: string): (number, number)
 		end
 	end
 	return finished, total
+end
+
+-- Whether this kind of building can stand in this district at all: weather outside, a roof of stone inside.
+function TownSim.CanStand(kind: string, district: DistrictId): boolean
+	local place = BuildingConfig[kind].Place
+	return place == nil or (place == "Inside") == (DistrictConfig[district].Inside == true)
 end
 
 -- Housing and Capacity follow from the working buildings.
@@ -331,6 +348,8 @@ local function produce(state: TownState, sensors: Sensors, dt: number): { [Resou
 				strength = unit(sensors.Submerged)
 			elseif makes.From == "Cold" then
 				strength = unit(sensors.Cold)
+			elseif makes.From == "Heart" then
+				strength = TownConfig.HeartAtRest + (1 - TownConfig.HeartAtRest) * unit(sensors.Speed)
 			end
 			gained[makes.Resource] += makes.Rate * strength * building.Health * (1 + gifts(
 				state,
@@ -410,7 +429,8 @@ local function flood(state: TownState, memory: Memory, sensors: Sensors, dt: num
 
 	if state.Flood > TownConfig.FloodDamageAbove then
 		for _, building in state.Buildings do
-			if isFinished(building) then
+			-- No water gets into the chest
+			if isFinished(building) and not DistrictConfig[building.District].Inside then
 				local worked = isWorking(building)
 				building.Health = math.max(0, building.Health - TownConfig.FloodDamage * dt)
 				if worked and not isWorking(building) then
@@ -504,6 +524,7 @@ local function live(state: TownState, resting: boolean, dt: number, events: { To
 		state.Population = math.min(state.Housing, state.Population + dt * pace)
 	end
 	local now = people(state)
+	state.MostPeople = math.max(state.MostPeople, now)
 	if now > before then
 		table.insert(events, { Kind = "Arrived", Amount = now - before })
 	elseif now < before then
@@ -513,14 +534,16 @@ local function live(state: TownState, resting: boolean, dt: number, events: { To
 end
 
 local function grow(state: TownState, events: { TownEvent })
-	local count = people(state)
+	local count = state.MostPeople
 	-- Land and size are never taken back.
 	for _, id in districtOrder do
 		local district = DistrictConfig[id]
 		if not state.Unlocked[id] and count >= district.UnlockPopulation then
 			state.Unlocked[id] = true
 			table.insert(events, { Kind = "DistrictUnlocked", District = id })
-			tellOnce(state, events, id, `Brave explorers reached the {string.lower(district.Name)} and planted a flag.`)
+			local story = DISTRICT_STORIES[id]
+				or `Brave explorers reached the {string.lower(district.Name)} and planted a flag.`
+			tellOnce(state, events, id, story)
 		end
 	end
 	while state.Tier < #TownConfig.Tiers and count >= TownConfig.Tiers[state.Tier + 1].Population do
@@ -628,16 +651,19 @@ local function celebrate(
 		return
 	end
 
-	local square = false
+	local working: { [string]: boolean } = {}
 	for _, building in state.Buildings do
-		square = square or (building.Kind == "Square" and isWorking(building))
+		if isWorking(building) then
+			working[building.Kind] = true
+		end
 	end
 	-- Of two that are ready together, the later in the book asks for more and is the rarer one.
 	local ready: string? = nil
 	for _, id in festivalOrder do
 		local config = FestivalConfig[id]
 		if
-			square
+			working.Square
+			and (config.Building == nil or working[config.Building])
 			and not disturbed
 			and state.Clock >= (memory.FestivalFrom[id] or 0)
 			and feelsLike(sensors, config.Need)
@@ -704,7 +730,7 @@ local function welcome(state: TownState, memory: Memory, dt: number, events: { T
 	end
 end
 
--- Says so once when a wonder comes within reach. A giant without a player cannot build one.
+-- Says so once when a wonder or a new stone comes within reach. A giant without a player can choose neither.
 local function dream(state: TownState, events: { TownEvent })
 	if state.TownId < 0 then
 		return
@@ -713,6 +739,12 @@ local function dream(state: TownState, events: { TownEvent })
 		local config = BuildingConfig[kind]
 		if people(state) >= config.UnlockPopulation and TownSim.CultureProgress(state, kind) >= 1 then
 			tellOnce(state, events, "Dream" .. kind, `We dreamed up a {config.Name}. We know how to build it now!`)
+		end
+	end
+	for _, kind in golemOrder do
+		local config = GolemConfig.Kinds[kind]
+		if config.UnlockPopulation > 0 and state.MostPeople >= config.UnlockPopulation then
+			tellOnce(state, events, "Golem" .. kind, `You could be made of {config.Name} now. We had a vote.`)
 		end
 	end
 end
@@ -747,10 +779,13 @@ local function isPossible(state: TownState, kind: string): boolean
 			return false
 		end
 	end
-	local free = -#state.Buildings
+	local free = 0
 	for _, id in districtOrder do
-		if state.Unlocked[id] then
+		if state.Unlocked[id] and TownSim.CanStand(argument, id) then
 			free += #DistrictConfig[id].Plots
+			for _, building in state.Buildings do
+				free -= if building.District == id then 1 else 0
+			end
 		end
 	end
 	return total + free >= request.Amount
@@ -878,6 +913,8 @@ function TownSim.new(townId: number, name: string): TownState
 		Festivals = {},
 		Festival = nil,
 		Discoveries = {},
+		Golem = GolemConfig.Default,
+		MostPeople = TownConfig.StartPopulation,
 		Totals = { Quakes = 0, FriendSeconds = 0, NightSeconds = 0, Visitors = 0 },
 	}
 	return state
@@ -942,6 +979,12 @@ function TownSim.CanBuild(state: TownState, kind: string, district: DistrictId, 
 	local land = DistrictConfig[district]
 	if config == nil or land == nil or land.Plots[plot] == nil then
 		return false, "We can't build that there."
+	end
+	if not TownSim.CanStand(kind, district) then
+		return false,
+			if config.Place == "Inside"
+				then `The {config.Name} belongs inside you, in the chest.`
+				else `The {config.Name} needs the open sky.`
 	end
 	if people(state) < config.UnlockPopulation then
 		return false, `We need {config.UnlockPopulation} people to build that.`
@@ -1049,6 +1092,25 @@ function TownSim.KeepDamage(state: TownState, fought: TownState, share: number)
 	refresh(state)
 end
 
+-- Whether the giant may be made of this stone; if not, a reason to show the player.
+function TownSim.CanPickGolem(state: TownState, kind: string): (boolean, string?)
+	local config = GolemConfig.Kinds[kind]
+	if config == nil then
+		return false, "Nobody knows that stone."
+	elseif state.MostPeople < config.UnlockPopulation then
+		return false, `{config.Name} comes with {config.UnlockPopulation} people.`
+	end
+	return true, nil
+end
+
+function TownSim.PickGolem(state: TownState, kind: string): (boolean, string?)
+	local allowed, reason = TownSim.CanPickGolem(state, kind)
+	if allowed then
+		state.Golem = kind
+	end
+	return allowed, reason
+end
+
 -- The culture with the most points, once it has enough to count.
 function TownSim.MainCulture(state: TownState): CultureId?
 	local best: CultureId? = nil
@@ -1124,6 +1186,8 @@ function TownSim.Export(state: TownState): any
 			Festivals = plainMap(state.Festivals),
 			Festival = state.Festival,
 			Discoveries = table.clone(state.Discoveries),
+			Golem = state.Golem,
+			MostPeople = plain(state.MostPeople),
 			Totals = plainMap(state.Totals :: any),
 		},
 		Memory = {
@@ -1165,8 +1229,11 @@ local function asKey(value: any, config: { [any]: any }): string?
 end
 
 -- One building per plot, one wonder of each kind. A wonder that stands stays, even if its price in culture has gone up
--- since: that is asked when building. Anything wrong with an Id only costs the Id.
-local function importBuildings(state: TownState, saved: { [any]: any })
+-- since: that is asked when building. Anything wrong with an Id only costs the Id. A building that can no longer stand
+-- where it is, because the rules for the chest changed, is taken down; the result is its full price, to give back.
+local function importBuildings(state: TownState, saved: { [any]: any }): { [ResourceId]: number }
+	local refund: { [ResourceId]: number } = {}
+	local cleared: { [string]: boolean } = {}
 	local plots = 0
 	for _, district in DistrictConfig do
 		plots += #district.Plots
@@ -1192,6 +1259,16 @@ local function importBuildings(state: TownState, saved: { [any]: any })
 		if BuildingConfig[kind].Culture and total > 0 then
 			continue
 		end
+		if not TownSim.CanStand(kind, district) then
+			local spot = `{district} {plot}`
+			if not cleared[spot] then
+				cleared[spot] = true
+				for resource, amount in BuildingConfig[kind].Cost do
+					refund[resource] = (refund[resource] or 0) + amount
+				end
+			end
+			continue
+		end
 		local id = asWhole(entry.Id, 0, 0, MOST)
 		local building: Building = {
 			Id = id,
@@ -1215,6 +1292,7 @@ local function importBuildings(state: TownState, saved: { [any]: any })
 		building.Id = highest
 	end
 	state.NextBuildingId = math.max(highest + 1, state.NextBuildingId)
+	return refund
 end
 
 local function importMemory(state: TownState, saved: { [any]: any })
@@ -1297,19 +1375,33 @@ function TownSim.Import(data: any, townId: number, name: string): TownState?
 		state.Culture[id] = asNumber(culture[id], 0, 0, MOST)
 	end
 
-	-- Land and size that the people have earned anyway are not announced again.
-	local count = people(state)
+	-- A save from before MostPeople was kept still knows how big the town once was.
+	local savedTier = asWhole(saved.Tier, 1, 1, #TownConfig.Tiers)
+	local count = math.max(people(state), TownConfig.Tiers[savedTier].Population)
+	count = math.max(count, asWhole(saved.MostPeople, 0, 0, MOST_PEOPLE))
+	state.MostPeople = count
+	local golem = asKey(saved.Golem, GolemConfig.Kinds)
+	if golem and TownSim.CanPickGolem(state, golem) then
+		state.Golem = golem
+	end
+	-- Land and size that the people have earned anyway are not announced again. Land that the save has never heard of
+	-- is new to them: the next step unlocks it with all the fuss.
+	local hasLand = type(saved.Unlocked) == "table"
 	local unlocked = asTable(saved.Unlocked)
 	for _, id in districtOrder do
-		state.Unlocked[id] = state.Unlocked[id] or unlocked[id] == true or count >= DistrictConfig[id].UnlockPopulation
+		local known = not hasLand or unlocked[id] ~= nil
+		local earned = known and count >= DistrictConfig[id].UnlockPopulation
+		state.Unlocked[id] = state.Unlocked[id] or earned or unlocked[id] == true
 	end
 	for tier, config in TownConfig.Tiers do
 		if count >= config.Population then
 			state.Tier = tier
 		end
 	end
-	state.Tier = math.max(state.Tier, asWhole(saved.Tier, 1, 1, #TownConfig.Tiers))
-	importBuildings(state, asTable(saved.Buildings))
+	local refund = importBuildings(state, asTable(saved.Buildings))
+	for resource, amount in refund do
+		state.Resources[resource] += amount -- more than the stores hold, if need be
+	end
 
 	local request = asTable(saved.Request)
 	local requestKind = asKey(request.Kind, RequestConfig)

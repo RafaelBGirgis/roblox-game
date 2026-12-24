@@ -121,6 +121,7 @@ local BuildingConfig: { [string]: Building } = {
 		Fragile = 0.6,
 	},
 	Cottage = {
+		Place = "Outside", -- taller than a floor in the chest
 		Name = "Tall House",
 		Description = "Home for 14.",
 		Cost = { Wood = 26, Ore = 10 },
@@ -171,7 +172,7 @@ local BuildingConfig: { [string]: Building } = {
 		Order = 3.1,
 		Place = "Inside",
 		Capacity = { Food = 15 },
-		Makes = { Resource = "Food", From = "Always", Rate = 0.3 },
+		Makes = { Resource = "Food", From = "Always", Rate = 0.2 },
 		Fragile = 0.4,
 	},
 	DripWell = {
@@ -183,7 +184,7 @@ local BuildingConfig: { [string]: Building } = {
 		Order = 3.2,
 		Place = "Inside",
 		Capacity = { Water = 30 },
-		Makes = { Resource = "Water", From = "Always", Rate = 0.35 },
+		Makes = { Resource = "Water", From = "Always", Rate = 0.22 },
 		Fragile = 0.4,
 	},
 	Burrow = {
@@ -249,7 +250,7 @@ local BuildingConfig: { [string]: Building } = {
 		FloodDrain = 0.02,
 		Fragile = 0.6,
 		Culture = "Rain",
-		CulturePoints = 240,
+		CulturePoints = 200,
 	},
 	CoralPalace = {
 		Place = "Outside",
@@ -264,7 +265,7 @@ local BuildingConfig: { [string]: Building } = {
 		FloodDrain = 0.03,
 		Fragile = 0.6,
 		Culture = "Sea",
-		CulturePoints = 240,
+		CulturePoints = 110,
 	},
 	StarDome = {
 		Place = "Outside",
@@ -278,7 +279,7 @@ local BuildingConfig: { [string]: Building } = {
 		Mood = 0.1,
 		Fragile = 0.6,
 		Culture = "Peak",
-		CulturePoints = 240,
+		CulturePoints = 100,
 	},
 	KiteTower = {
 		Place = "Outside",
@@ -292,7 +293,7 @@ local BuildingConfig: { [string]: Building } = {
 		Mood = 0.06,
 		Fragile = 0.6,
 		Culture = "Wind",
-		CulturePoints = 240,
+		CulturePoints = 220,
 	},
 	DreamGarden = {
 		Name = "Dream Garden",

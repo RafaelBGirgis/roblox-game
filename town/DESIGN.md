@@ -85,7 +85,8 @@ Knocks are toy-like: planks, pumpkins and stars, no blood; tiny people tumble, d
 - `RivalService` (server, 55): stone giants with towns of their own who fight when there are few players. Negative TownIds from -10 down.
 - `World/Isle.luau`: builds the isle.
 - `TownService:BeginBattle(player): TownState?` returns a deep copy that is stepped by nobody and sent to clients in place of the
-  real town; the real one waits, untouched. `TownService:EndBattle(player, reward)` puts the real town back, applies KeepDamageShare and gives the reward.
+  real town; the real one waits, untouched. `TownService:GiveSpoils(player, spoils)` puts winnings into the real town at once, so no
+  way of leaving loses them. `TownService:EndBattle(player)` puts the real town back and applies KeepDamageShare.
 - `BodyService:Teleport(player, cframe)`, `:Push(player, velocity)`, `:SetSpeedShare(player, share)`, `:Look(player): Vector3`.
   Sitting and building are off during a fight. Battle knocks never count as a town's quake.
 - Client: `BattleController` (Priority 65) with buttons, target help and keys; `BattleFx` (66) draws moves, shots, hits and falling
@@ -113,5 +114,10 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
 - **Rules**: `BuildingConfig.Place` is enforced in CanBuild; `From = "Heart"`; the Chest opens second, at 8 people. Requests
   must know what can stand where. In a fight the front of the body is the Chest, and its doors are armour
   (`BattleConfig.Rules.DoorShare`, share of a front hit that gets in).
-- **Choosing a stone**: `GolemPick` remote, saved with the town (`TownState.Golem: string`), `BodyService:SetGolem(player, kind)`,
+  Bracing holds the doors shut: a front hit then costs a little courage and touches no building.
+  `TownSim.CanStand(kind, district): boolean` says whether a kind belongs in a district at all.
+- **Why both**: outside makes much, but only while the giant does the right thing; inside makes little, but always.
+  Tall Houses are too tall for the chest, whose homes are huts and burrows. `tests/bot_test.luau` shows that a town
+  that uses only one of them stays smaller and costs its giant more time per person.
+- **Choosing a stone**: `GolemPick` remote, saved with the town (`TownState.Golem: string`), `TownSim.CanPickGolem(state, kind): (boolean, string?)`, `BodyService:SetGolem(player, kind)`,
   picker in the settings/book. Locked kinds show what they need.

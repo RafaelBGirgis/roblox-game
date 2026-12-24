@@ -6,6 +6,7 @@
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
 local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
+local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local TownSim = require(script.Parent.TownSim)
 local Types = require(script.Parent.Parent.Types)
@@ -52,7 +53,7 @@ local BattleSim = {}
 local RULES = BattleConfig.Rules
 local BASE_SCALE = TownConfig.Tiers[1].Scale
 local HEAD_ABOVE_TORSO = 1.42 -- between the centres of the two body parts, in body units
-local DISTRICTS: { DistrictId } = { "LeftShoulder", "RightShoulder", "Back", "Head" }
+local DISTRICTS: { DistrictId } = { "LeftShoulder", "Chest", "RightShoulder", "Back", "Head" }
 
 function BattleSim.IsWorking(building: Building): boolean
 	return building.Progress >= 1 and building.Health >= TownConfig.BrokenBelow
@@ -229,6 +230,9 @@ function BattleSim.HitDistrict(state: TownState, from: Vector3): DistrictId
 	if flat > 1e-6 and from.Z / flat >= RULES.BackFrom and state.Unlocked.Back then
 		return "Back"
 	end
+	if flat > 1e-6 and -from.Z / flat >= RULES.FrontFrom and state.Unlocked.Chest then
+		return "Chest"
+	end
 	return if from.X >= 0 and state.Unlocked.RightShoulder then "RightShoulder" else "LeftShoulder"
 end
 
@@ -257,6 +261,7 @@ local function buildingFacing(state: TownState, district: DistrictId, from: Vect
 end
 
 -- Takes courage from the fighter and health from a building of theirs. `from` picks the building that faces the hit.
+-- The chest's doors keep part of a hit out. Bracing holds them shut: then the giant feels the hit, but not the town inside.
 function BattleSim.ApplyHit(
 	state: TownState,
 	fighter: Fighter,
@@ -272,8 +277,12 @@ function BattleSim.ApplyHit(
 	if bracing then
 		left *= RULES.Brace.DamageShare
 	end
+	local inside = DistrictConfig[district].Inside == true
+	if inside then
+		left *= RULES.DoorShare
+	end
 
-	local building = buildingFacing(state, district, from)
+	local building = if inside and bracing then nil else buildingFacing(state, district, from)
 	local broken = false
 	if building then
 		local fragile = math.max(RULES.LeastFragile, BuildingConfig[building.Kind].Fragile)
@@ -416,6 +425,7 @@ end
 function BattleSim.MakeTown(townId: number, name: string, buildings: number, roll: () -> number): TownState
 	local state = TownSim.new(townId, name)
 	state.Population = math.max(TownConfig.StartPopulation, math.floor(buildings * 3))
+	state.MostPeople = state.Population
 	while state.Tier < #TownConfig.Tiers and state.Population >= TownConfig.Tiers[state.Tier + 1].Population do
 		state.Tier += 1
 	end
@@ -442,6 +452,25 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 		end
 	end
 
+	local stones: { string } = {}
+	for kind, config in GolemConfig.Kinds do
+		if config.UnlockPopulation <= state.Population then
+			table.insert(stones, kind)
+		end
+	end
+	table.sort(stones)
+	state.Golem = stones[math.clamp(1 + math.floor(roll() * #stones), 1, #stones)]
+
+	local function spotsFor(kind: string): { number }
+		local spots: { number } = {}
+		for index, place in plots do
+			if TownSim.CanStand(kind, place.District) then
+				table.insert(spots, index)
+			end
+		end
+		return spots
+	end
+
 	local used: { [string]: number } = {}
 	for index = 1, math.min(buildings, #plots) do
 		-- Every third is a home; the rest is anything, but not a third of the same and only one of each wonder
@@ -452,7 +481,12 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 			local allowed: { string } = {}
 			for _, option in kinds do
 				local limit = if BuildingConfig[option].Culture then 1 else 2
-				if option ~= "Hut" and option ~= "Cottage" and (used[option] or 0) < limit then
+				if
+					option ~= "Hut"
+					and option ~= "Cottage"
+					and (used[option] or 0) < limit
+					and #spotsFor(option) > 0
+				then
 					table.insert(allowed, option)
 				end
 			end
@@ -461,7 +495,8 @@ function BattleSim.MakeTown(townId: number, name: string, buildings: number, rol
 			end
 		end
 		used[kind] = (used[kind] or 0) + 1
-		local place = table.remove(plots, math.clamp(1 + math.floor(roll() * #plots), 1, #plots)) :: any
+		local spots = spotsFor(kind)
+		local place = table.remove(plots, spots[math.clamp(1 + math.floor(roll() * #spots), 1, #spots)]) :: any
 		table.insert(state.Buildings, {
 			Id = state.NextBuildingId,
 			Kind = kind,

@@ -363,14 +363,17 @@ return function(h)
 		expect(real).toEqual(before)
 
 		local samples = server.Samples
-		TownService:EndBattle(ann, { Wood = 5, Ore = 1e9, Gold = 5 })
+		TownService:GiveSpoils(ann, { Wood = 5, Ore = 1e9, Gold = 5 })
+		expect(TownService:GetState(1)).toBe(copy)
+		TownService:EndBattle(ann)
 		expect(server.Samples).toBe(samples + 1)
 		expect(town(server, ann)).toBe(real)
 		expect(server.Sent.TownState).toEqual(real)
 		expect(real.Buildings[1].Health).toBe(1)
 		expect(real.Resources.Wood).toBe(before.Resources.Wood + 5)
 		expect(real.Resources.Ore).toBe(real.Capacity.Ore)
-		TownService:EndBattle(ann, { Wood = 5 })
+		TownService:GiveSpoils(ann, { Wood = 5 })
+		TownService:EndBattle(ann)
 		expect(real.Resources.Wood).toBe(before.Resources.Wood + 5)
 	end)
 
@@ -378,7 +381,7 @@ return function(h)
 		{
 			leaving = function(server, ann)
 				server:leave(ann)
-				server.Services.TownService:EndBattle(ann, { Wood = 5 })
+				server.Services.TownService:EndBattle(ann) -- BattleService hears of it last
 			end,
 			["a closing server"] = function(server)
 				server:shutdown()
@@ -389,7 +392,7 @@ return function(h)
 		}
 	do
 		for _, townFirst in { false, true } do
-			test(`{name} mid-fight saves the real town ({townFirst})`, function()
+			test(`{name} mid-fight saves the real town with its spoils ({townFirst})`, function()
 				local server = Sim.server({ TownFirst = townFirst })
 				local ann = settle(server)
 				Sim.advance(6)
@@ -397,9 +400,10 @@ return function(h)
 				local copy = server.Services.TownService:BeginBattle(ann)
 				copy.Buildings[1].Health = 0
 				copy.Resources.Wood = 0
+				server.Services.TownService:GiveSpoils(ann, { Wood = 5 })
 				stop(server, ann)
 				Sim.advance(3)
-				expect(storedWood()).toBe(wood)
+				expect(storedWood()).toBe(wood + 5)
 				expect(record().Data.Town.State.Buildings[1].Health).toBe(1)
 			end)
 		end
@@ -416,7 +420,60 @@ return function(h)
 		Sim.outage = false
 		Sim.advance(5)
 		expect(town(server, ann)).toBe(copy)
-		server.Services.TownService:EndBattle(ann, nil)
+		server.Services.TownService:EndBattle(ann)
 		expect(town(server, ann).Buildings[1].Kind).toBe("Hut")
+	end)
+
+	test("spoils won with a borrowed town go to the saved one", function()
+		seedTown()
+		local wood = storedWood()
+		local server = Sim.server()
+		Sim.outage = true
+		local ann = server:join(1)
+		Sim.advance(70)
+		server:send("Build", ann, "Farm", "LeftShoulder", 1)
+		server.Services.TownService:BeginBattle(ann)
+		server.Services.TownService:GiveSpoils(ann, { Wood = 5 })
+		Sim.outage = false
+		Sim.advance(5)
+		server.Services.TownService:EndBattle(ann)
+		expect(town(server, ann).Resources.Wood).toBe(wood + 5)
+	end)
+
+	-- Stones ---------------------------------------------------------------------------------------------
+
+	test("a picked stone is checked, worn, saved and worn again", function()
+		local server = Sim.server()
+		local ann = settle(server)
+		expect(ann.Golem).toBe("Fieldstone")
+		for _, bad in { "Marzipan", 5, false, {} } do
+			server:send("GolemPick", ann, bad)
+		end
+		expect(#server.Notes).toBe(0)
+		server:send("GolemPick", ann, "Crystal")
+		expect(#server.Notes).toBe(1)
+		expect(ann.Golem).toBe("Fieldstone")
+		server.Services.TownService:BeginBattle(ann)
+		server:send("GolemPick", ann, "Clay")
+		expect(ann.Golem).toBe("Fieldstone")
+		server.Services.TownService:EndBattle(ann)
+		server:send("GolemPick", ann, "Clay")
+		expect(ann.Golem).toBe("Clay")
+		expect(server.Sent.TownState.Golem).toBe("Clay")
+		server:leave(ann)
+		Sim.advance(2)
+		local again = server:join(1)
+		Sim.advance(1)
+		expect(again.Golem).toBe("Clay")
+		expect(town(server, again).Golem).toBe("Clay")
+	end)
+
+	test("trouble with the body does not keep a town from loading", function()
+		seedTown()
+		local server = Sim.server({ BrokenBody = true })
+		local ann = server:join(1)
+		Sim.advance(1)
+		expect(#town(server, ann).Buildings).toBe(1)
+		expect(#server.Warnings).toBe(1)
 	end)
 end

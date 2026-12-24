@@ -119,7 +119,9 @@ function Remotes.FireAllClients(name, payload)
 		for _, event in payload do
 			tally[event.Kind] = (tally[event.Kind] or 0) + 1
 			tally.Last = event
-			if event.Kind == "Fell" then
+			if event.Kind == "Hit" and event.District == "Chest" then
+				tally.ChestHit = (tally.ChestHit or 0) + 1
+			elseif event.Kind == "Fell" then
 				local who = (if event.To < 0 then "Rival" else "Player") .. (if event.From then "Pushed" else "Alone")
 				tally[who] = (tally[who] or 0) + 1
 			elseif event.Kind == "Down" then
@@ -236,10 +238,16 @@ function TownService:BeginBattle(player)
 	copies[player] = copy
 	return copy
 end
-function TownService:EndBattle(player, reward)
+function TownService:GiveSpoils(player, spoils)
+	assert(copies[player], "spoils without a fight")
+	rewards[player] = rewards[player] or {}
+	for resource, amount in spoils do
+		rewards[player][resource] = (rewards[player][resource] or 0) + amount
+	end
+end
+function TownService:EndBattle(player)
 	assert(copies[player], "EndBattle twice")
 	copies[player] = nil
-	rewards[player] = reward
 end
 
 -- `skill` 0..1: how often and how well this player acts
@@ -393,13 +401,13 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, 
 		handlers.BattleMove(me, bad, Vector3.xAxis, false)
 	end
 	handlers.BattleMove(watcher, "Shove", Vector3.xAxis, false)
-	run(RULES.RoundSeconds * 3 + RULES.BreakSeconds * 3)
+	run(RULES.RoundSeconds * 2 + RULES.BreakSeconds * 2)
 	local function n(kind)
 		return tally[kind] or 0
 	end
 	print(
 		string.format(
-			"%2d buildings, skill %.1f, 3 rounds: knocked out %d, fell %d | rivals knocked out %d, pushed off %d, fell alone %d",
+			"%2d buildings, skill %.1f, 2 rounds: knocked out %d, fell %d | rivals knocked out %d, pushed off %d, fell alone %d",
 			case[1],
 			case[2],
 			n("PlayerDown"),
@@ -411,16 +419,18 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, 
 	)
 	print(
 		string.format(
-			"   shots %d, shoves %d, stomps %d, hits %d, braces %d, broken %d",
+			"   shots %d, shoves %d, stomps %d, hits %d (%d on the chest), braces %d, broken %d",
 			n("Shot"),
 			n("Shove"),
 			n("Stomp"),
 			n("Hit"),
+			n("ChestHit"),
 			n("BraceOn"),
 			n("BuildingBroken")
 		)
 	)
-	assert(n("RoundEnd") == 3 and n("Hit") > 0)
+	assert(n("RoundEnd") == 2 and n("Hit") > 0)
+	assert(n("ChestHit") > 0, "nobody was hit in the chest")
 	handlers.BattleEnter(me, false)
 	run(1)
 	assert(BattleService:IsFighting(me.UserId), "left too soon")
@@ -429,7 +439,7 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 24, 0.2 }, 
 	assert((bodies[me].Model.PrimaryPart.Position - HOME.Position).Magnitude < 1, "not home")
 	assert(bodies[me].Share == 1 and not bodies[me].Fighting and copies[me] == nil)
 	assert(towns[me.UserId].Buildings[1].Health == whole)
-	print(`   took home {rewards[me].Wood or 0} wood, {rewards[me].Ore or 0} ore`)
+	print(`   took home {(rewards[me] or {}).Wood or 0} wood, {(rewards[me] or {}).Ore or 0} ore`)
 	run(2)
 	assert(#lastState.Fighters == 0 and lastState.Phase == "Waiting", "rivals stayed behind")
 end

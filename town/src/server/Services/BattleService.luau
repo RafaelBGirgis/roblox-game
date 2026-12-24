@@ -54,7 +54,6 @@ export type Entry = {
 	WholeRound: boolean,
 	-- players only
 	Home: CFrame,
-	Reward: { [Types.ResourceId]: number },
 }
 
 type Flying = {
@@ -553,7 +552,6 @@ local function newEntry(state: Types.TownState, actor: Actor, player: Player?, p
 		Dealt = 0,
 		WholeRound = false,
 		Home = home,
-		Reward = {} :: any,
 	}
 end
 
@@ -597,7 +595,7 @@ local function release(entry: Entry)
 		end)
 	end
 	try("town", function()
-		services.TownService:EndBattle(player, entry.Reward)
+		services.TownService:EndBattle(player)
 	end)
 end
 
@@ -643,7 +641,7 @@ local function enter(player: Player)
 		return
 	end
 	if player.Parent ~= Players then
-		services.TownService:EndBattle(player, {})
+		services.TownService:EndBattle(player)
 		return
 	end
 	local entry = newEntry(copy, playerActor(player), player, 1, home)
@@ -722,8 +720,10 @@ local function giveSpoils()
 			wood += RULES.SpoilsWinner.Wood
 			ore += RULES.SpoilsWinner.Ore
 		end
-		entry.Reward.Wood = (entry.Reward.Wood or 0) + wood
-		entry.Reward.Ore = (entry.Reward.Ore or 0) + ore
+		-- At once, so that no way of leaving can lose them
+		try("spoils", function()
+			services.TownService:GiveSpoils(player, { Wood = wood, Ore = ore })
+		end)
 		local spoils = if ore > 0 then `{wood} wood and {ore} ore` else `{wood} wood`
 		notify(player, `{spoils} to take home!`, "Good")
 	end

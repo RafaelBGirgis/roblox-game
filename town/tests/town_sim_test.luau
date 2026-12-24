@@ -8,6 +8,7 @@ return function(h)
 	local ResidentConfig = h.load("Config/ResidentConfig")
 	local FestivalConfig = h.load("Config/FestivalConfig")
 	local DiscoveryConfig = h.load("Config/DiscoveryConfig")
+	local GolemConfig = h.load("Config/GolemConfig")
 	local SaveConfig = h.load("Config/SaveConfig")
 	local assertStorable = require("./server_sim").assertStorable
 	local expect, test, check = h.expect, h.test, h.check
@@ -287,9 +288,13 @@ return function(h)
 						standing += if building.Kind == kind then 1 else 0
 					end
 					if standing < RequestConfig[state.Request.Kind].Amount then
-						local free = #state.Buildings
-						local district = if free < 6 then "LeftShoulder" else "RightShoulder"
-						expect(TownSim.Build(state, kind, district, free % 6 + 1)).toBe(true)
+						local built = false
+						for district, land in DistrictConfig do
+							for plot in land.Plots do
+								built = built or (TownSim.Build(state, kind, district, plot))
+							end
+						end
+						expect(built, kind).toBe(true)
 					end
 				end
 			end
@@ -391,6 +396,15 @@ return function(h)
 			Quill = function(s)
 				s.Population = 70
 			end,
+			Crumb = function(s)
+				s.Population = 90
+			end,
+			Tumble = function(s)
+				s.Population = 105
+			end,
+			Thump = function(s)
+				place(s, "HeartForge", "Chest", 1)
+			end,
 			Bram = function(s)
 				s.Totals.Quakes = 3
 			end,
@@ -423,7 +437,7 @@ return function(h)
 			else
 				reasons[id](state)
 			end
-			local events = run(state, 60)
+			local events = run(state, 100)
 			check(table.find(state.Residents, id), `{id} never came`)
 			local seen = 0
 			for _, event in events do
@@ -532,6 +546,13 @@ return function(h)
 			square.Health = 0.1
 			expect(count(run(state, 5, sensors), "FestivalStart"), `{id} on a broken square`).toBe(0)
 			square.Health = 1
+			if festival.Building then
+				expect(count(run(state, 5, sensors), "FestivalStart"), `{id} without its building`).toBe(0)
+				-- Another festival with the same weather may have started: a fresh town has none of that behind it
+				state = rich()
+				place(state, "Square", "LeftShoulder", 1)
+				place(state, festival.Building, if festival.Building == "EchoHall" then "Chest" else "LeftShoulder", 2)
+			end
 
 			expect(count(run(state, festival.HoldSeconds - DT, sensors), "FestivalStart"), id).toBe(0)
 			local events = run(state, DT, sensors)
@@ -811,7 +832,13 @@ return function(h)
 			if state == nil then
 				return
 			end
-			check(#state.Buildings <= 25 and #state.Legends <= TownConfig.MaxLegends and #state.Residents <= 12)
+			local residents = 0
+			for _ in ResidentConfig do
+				residents += 1
+			end
+			check(#state.Buildings <= 33 and #state.Legends <= TownConfig.MaxLegends)
+			check(#state.Residents <= residents)
+			check(GolemConfig.Kinds[state.Golem] and state.MostPeople >= math.floor(state.Population))
 			TownSim.Away(state, 4000)
 			for _, sensors in { { StillSeconds = 10, Rain = 1 }, { Impact = 1, Speed = 1, Friend = true } } do
 				run(state, 10, sensors)
@@ -926,8 +953,178 @@ return function(h)
 	end)
 
 	test("no district can fill up before people can reach the next one", function()
-		-- The first shoulder must hold homes for the right shoulder with room for a barrel, a farm and two more.
-		local plots = #DistrictConfig.LeftShoulder.Plots
-		check((plots - 4) * BuildingConfig.Hut.Housing >= DistrictConfig.RightShoulder.UnlockPopulation)
+		-- A third of the plots so far, as plain huts, must hold the people that open the next district. The first
+		-- shoulder: two homes for the chest, with room for a barrel, a farm and two more.
+		local order = {}
+		for _, district in DistrictConfig do
+			table.insert(order, district)
+		end
+		table.sort(order, function(a, b)
+			return a.Order < b.Order
+		end)
+		expect(order[2].Inside).toBe(true)
+		local plots = 0
+		for index, district in order do
+			if index > 1 then
+				check(district.UnlockPopulation > order[index - 1].UnlockPopulation, district.Name)
+				check(plots // 3 * BuildingConfig.Hut.Housing >= district.UnlockPopulation, district.Name)
+			end
+			plots += #district.Plots
+		end
+	end)
+
+	-- The town inside --------------------------------------------------------------------------------------
+
+	test("what needs weather stays outside, what needs shelter goes in the chest", function()
+		local inside, outside = 0, 0
+		for kind, config in BuildingConfig do
+			for id, land in DistrictConfig do
+				local state = rich()
+				state.Population = 200
+				state.Unlocked[id] = true
+				if config.Culture then
+					state.Culture[config.Culture] = config.CulturePoints
+				end
+				local allowed, reason = TownSim.Build(state, kind, id, 1)
+				local fits = config.Place == nil or (config.Place == "Inside") == (land.Inside == true)
+				expect(allowed, `{kind} in {id}`).toBe(fits)
+				expect(TownSim.CanStand(kind, id)).toBe(fits)
+				if not fits then
+					inside += if config.Place == "Inside" then 1 else 0
+					outside += if config.Place == "Outside" then 1 else 0
+					check(string.find(reason, config.Name, 1, true) and #reason <= 60, reason)
+					expect(state.Resources.Wood).toBe(1000)
+				end
+			end
+		end
+		check(inside > 0 and outside > 0)
+	end)
+
+	test("the heart works a little at rest and a lot at a run", function()
+		local function ore(sensors)
+			local state = rich()
+			state.Resources.Ore = 0
+			state.Residents = { "Thump" } -- would come and help halfway through
+			place(state, "HeartForge", "Chest", 1)
+			run(state, 5, sensors)
+			return state.Resources.Ore
+		end
+		local rate = BuildingConfig.HeartForge.Makes.Rate * 5 * (1 + ResidentConfig.Thump.Gift.Amount)
+		expect(ore({ Speed = 1 })).toBeNear(rate, 0.01)
+		expect(ore({ Speed = 0 })).toBeNear(rate * TownConfig.HeartAtRest, 0.01)
+		check(ore({ Speed = 0.5 }) > ore({}) and ore({ Speed = 0.5 }) < rate)
+	end)
+
+	test("a cellar and a well give the same whatever the weather", function()
+		for _, sensors in { {}, { Rain = 1, Speed = 1 }, { Sun = 1 }, { Submerged = 1, Night = true } } do
+			local state = rich()
+			state.Population = 0.001
+			state.Resources = { Water = 0, Food = 0, Wood = 0, Ore = 0 }
+			place(state, "MushroomCellar", "Chest", 1)
+			place(state, "DripWell", "Chest", 2)
+			run(state, 10, sensors)
+			expect(state.Resources.Food).toBeNear(BuildingConfig.MushroomCellar.Makes.Rate * 10, 0.01)
+			local cups = TownConfig.BareRainRate * (sensors.Rain or 0)
+			expect(state.Resources.Water).toBeNear((BuildingConfig.DripWell.Makes.Rate + cups) * 10, 0.01)
+		end
+	end)
+
+	test("a deep flood never reaches the chest", function()
+		local state = TownSim.new(-5, "Test")
+		local dry, wet = place(state, "Hut", "Chest", 1), place(state, "Hut", "LeftShoulder", 1)
+		run(state, 90, { Rain = 1 })
+		check(wet.Health < 1)
+		expect(dry.Health).toBe(1)
+	end)
+
+	test("the chest opens at eight, with a story and a request for the inside", function()
+		local state = rich(7)
+		for plot = 1, 3 do
+			place(state, "Hut", "LeftShoulder", plot)
+		end
+		local memory = TownSim.Export(state)
+		memory.State.Population = 7.9
+		memory.Memory.Finished = { FirstHome = 1, FirstBarrel = 2, FindRain = 3, FirstFarm = 4, MoreHomes = 5 }
+		state = TownSim.Import(memory, 7, "Test")
+		expect(state.Unlocked.Chest).toBe(false)
+		local events = run(state, 40)
+		expect(count(events, "DistrictUnlocked")).toBe(1)
+		expect(state.Unlocked.Chest).toBe(true)
+		check(string.find(table.concat(state.Legends, " "), "chest", 1, true))
+		state.Request = nil
+		run(state, 10)
+		expect(state.Request.Kind).toBe("LookInside")
+		-- No room inside: nobody asks for a cellar any more, although there is room outside
+		for plot in DistrictConfig.Chest.Plots do
+			place(state, "Burrow", "Chest", plot)
+		end
+		run(state, 10)
+		check(state.Request == nil or state.Request.Kind ~= "LookInside", "asked for a cellar without room")
+	end)
+
+	test("stones: only those the town has earned, and never lost with the people", function()
+		local state = rich(7)
+		expect(state.Golem).toBe(GolemConfig.Default)
+		expect((TownSim.PickGolem(state, "Clay"))).toBe(true)
+		local allowed, reason = TownSim.PickGolem(state, "Ember")
+		expect(allowed).toBe(false)
+		check(string.find(reason, "30", 1, true))
+		expect((TownSim.PickGolem(state, "Marzipan"))).toBe(false)
+		expect(state.Golem).toBe("Clay")
+		state.Population = 30
+		run(state, 1)
+		state.Population = 5
+		run(state, 1)
+		expect(state.MostPeople).toBe(30)
+		expect((TownSim.PickGolem(state, "Ember"))).toBe(true)
+		local copy = TownSim.Import(TownSim.Export(state), 7, "Test")
+		expect(copy.Golem).toBe("Ember")
+		expect(copy.MostPeople).toBe(30)
+	end)
+
+	test("saves: a stone that is not earned, and towns from before the chest", function()
+		local function import(change)
+			local data = TownSim.Export(rich(7))
+			change(data.State)
+			return TownSim.Import(data, 7, "Test")
+		end
+		for _, golem in { "Crystal", "Marzipan", 5, {} } do
+			expect(import(function(saved)
+				saved.Golem = golem
+			end).Golem).toBe(GolemConfig.Default)
+		end
+		-- People may have left since; the size the giant kept shows how many there were
+		local old = import(function(saved)
+			saved.Golem, saved.MostPeople, saved.Unlocked.Chest = nil, nil, nil
+			saved.Population, saved.Tier = 5, 3
+			saved.Unlocked.RightShoulder = true
+		end)
+		expect(old.Golem).toBe(GolemConfig.Default)
+		expect(old.MostPeople).toBe(TownConfig.Tiers[3].Population)
+		expect(old.Unlocked.Chest).toBe(false)
+		local events = run(old, 1)
+		expect(count(events, "DistrictUnlocked"), "the chest is news to them").toBe(1)
+		expect(old.Unlocked.Chest).toBe(true)
+	end)
+
+	test("saves: a building on the wrong side of the stone is taken down and paid back", function()
+		local data = TownSim.Export(TownSim.new(7, "Test"))
+		data.State.Resources = { Water = 0, Food = 0, Wood = 5, Ore = 0 }
+		local function add(kind, district, plot)
+			table.insert(
+				data.State.Buildings,
+				{ Id = plot, Kind = kind, District = district, Plot = plot, Health = 0.5, Progress = 1 }
+			)
+		end
+		add("Farm", "Chest", 1)
+		add("Farm", "Chest", 1) -- a bad save pays once per plot
+		add("HeartForge", "Back", 2)
+		add("Hut", "Chest", 3)
+		local state = TownSim.Import(data, 7, "Test")
+		expect(#state.Buildings).toBe(1)
+		expect(state.Buildings[1].Kind).toBe("Hut")
+		local forge = BuildingConfig.HeartForge.Cost
+		expect(state.Resources.Wood).toBe(5 + BuildingConfig.Farm.Cost.Wood + forge.Wood)
+		expect(state.Resources.Ore).toBe(forge.Ore)
 	end)
 end
