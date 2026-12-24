@@ -52,10 +52,11 @@ local LandStyle = {
 	},
 	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
 
-	Wall = { Width = 0.6, Height = 1.5, Tower = 1.2, TowerHeight = 2.2 }, -- cells
+	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
-	Reeds = 0.84, -- of 1: a dice over this grows something
-	TreeFrom = 0.66,
+	LadderOut = 0.075, -- from the middle of a terrace's last cell to the top of the ladder down
+	Reeds = 0.9, -- of 1: a dice over this grows something
+	TreeFrom = 0.72,
 	MeadowFrom = 0.58,
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).
