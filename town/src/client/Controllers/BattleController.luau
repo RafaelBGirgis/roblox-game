@@ -361,6 +361,11 @@ function BattleController.IsFighting(): boolean
 end
 
 -- The latest news from the isle, whoever fights there; nil when there is none.
+-- News during a fight goes into the feed: the winner's banner covers the place where it shows at home.
+function BattleController.Message(text: string, tone: "Info" | "Good" | "Bad")
+	view.Feed(text, tone, FX.FeedSeconds)
+end
+
 function BattleController.State(): BattleState?
 	return state
 end

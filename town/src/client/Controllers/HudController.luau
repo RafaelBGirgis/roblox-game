@@ -452,7 +452,13 @@ function HudController.Toast(text: string, tone: string)
 	if view == nil then
 		return
 	end
-	view.Toast(text, if tone == "Good" or tone == "Bad" then tone else "Info", UiConfig.ToastSeconds)
+	local kind: "Info" | "Good" | "Bad" = if tone == "Good" or tone == "Bad" then tone else "Info"
+	if fighting and hasBattle() then
+		local battle: any = controllers.BattleController
+		battle.Message(text, kind)
+	else
+		view.Toast(text, kind, UiConfig.ToastSeconds)
+	end
 end
 
 -- On a computer the chat window would sit on the left of our top row; the bottom corner is free there.
