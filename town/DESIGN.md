@@ -69,3 +69,24 @@ follows the town's main culture. Nothing copied from an existing game.
   unusable). `TownSim.Away(state, seconds)` applies an absence and queues the "Away" event for the next step.
   `ProfileService` (Priority 5) follows the kit's service of the same name; TownService starts a town when its save is in.
 - `TownSim.CultureProgress(state, kind): number` — 0..1 towards a wonder's culture points, for cards.
+
+## Fighting mode
+
+One game, one town, two ways to play. The island stays peaceful: nobody can be hurt there. The Battle button takes the
+giant to Battle Isle, far away in the same server, where giants fight with the towns on their bodies. What you built is
+your loadout (`BattleConfig.Weapons`), and where you built it matters, because a hit lands on the district facing it.
+Knocks are toy-like: planks, pumpkins and stars, no blood; tiny people tumble, dust themselves off and cheer.
+
+- `Shared/Sim/BattleSim.luau` (pure): `BattleSim.Loadout(state)` (courage, shots, shields and move strengths from a town),
+  `BattleSim.HitDistrict(state, localDirection): DistrictId` , `BattleSim.ApplyHit(state, fighter, damage, district, bracing)`,
+  and the rest of the arithmetic. BuildingConfig.Fragile counts here too.
+- `BattleService` (server, Priority 60): entering and leaving, rounds, moves, shots, knockouts, falls, points, spoils.
+  `:IsFighting(townId): boolean`. Everything is decided on the server; clients send a move and an aim only.
+- `RivalService` (server, 55): stone giants with towns of their own who fight when there are few players. Negative TownIds from -10 down.
+- `World/Isle.luau`: builds the isle.
+- `TownService:BeginBattle(player): TownState?` returns a deep copy that is stepped by nobody and sent to clients in place of the
+  real town; the real one waits, untouched. `TownService:EndBattle(player, reward)` puts the real town back, applies KeepDamageShare and gives the reward.
+- `BodyService:Teleport(player, cframe)`, `:Push(player, velocity)`, `:SetSpeedShare(player, share)`, `:Look(player): Vector3`.
+  Sitting and building are off during a fight. Battle knocks never count as a town's quake.
+- Client: `BattleController` (Priority 65) with buttons, target help and keys; `BattleFx` (66) draws moves, shots, hits and falling
+  pieces from BattleEvents; `HudController` shows the battle screen instead of the peaceful one while `BattleController.IsFighting()`.

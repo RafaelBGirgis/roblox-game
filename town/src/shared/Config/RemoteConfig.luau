@@ -23,7 +23,16 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- Short message for this player. (text: string, kind: "Info" | "Good" | "Bad")
 	Notify = { Kind = "Event", Direction = "ToClient" },
 
+	-- (state: Types.BattleState)
+	BattleState = { Kind = "Event", Direction = "ToClient" },
+	-- (events: { Types.BattleEvent })
+	BattleEvents = { Kind = "Event", Direction = "ToClient" },
+
 	-- Client → server
+	-- Go to Battle Isle, or back to the peaceful island. (enter: boolean)
+	BattleEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },
+	-- (move: BattleMove, aim: Vector3 unit direction, holding: boolean for Brace)
+	BattleMove = { Kind = "Event", Direction = "ToServer", MaxCalls = 20, WindowSeconds = 2 },
 	-- The client is ready for the state of every town.
 	Ready = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 	-- (kind: string, district: string, plot: number)

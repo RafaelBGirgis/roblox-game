@@ -77,4 +77,48 @@ export type TownEvent = {
 	Id: string?,
 }
 
+-- Fighting mode -------------------------------------------------------------------------------------------
+
+export type BattleMove = "Shove" | "Stomp" | "Volley" | "Dash" | "Brace"
+
+-- Sent to every client with BattleState, a few times a second while a round runs.
+export type Fighter = {
+	TownId: number,
+	Name: string,
+	Courage: number,
+	MaxCourage: number,
+	Points: number,
+	Status: "Fighting" | "Safe" | "Down",
+	Bracing: boolean,
+	SlowUntil: number, -- workspace:GetServerTimeNow()
+	ReadyAt: { [BattleMove]: number }, -- workspace:GetServerTimeNow() when each move can be used again
+}
+
+export type BattleState = {
+	Phase: "Waiting" | "Round" | "Break",
+	EndsAt: number, -- workspace:GetServerTimeNow()
+	Fighters: { Fighter },
+	Winner: number?, -- TownId, during Break
+}
+
+-- Sent with BattleEvents, in order.
+export type BattleEvent = {
+	Kind: string,
+	-- "Shove" | "Stomp" | "Dash" | "BraceOn" | "BraceOff" (From),
+	-- "Shot" (From, BuildingId?, Look, Start, Velocity, Gravity, Seconds): clients draw it, the server decides what it hits,
+	-- "Hit" (From, To, Amount, District, BuildingId?, Position), "BuildingBroken" (To, BuildingId), "Down" (From?, To),
+	-- "Fell" (From?, To), "Back" (To), "RoundStart", "RoundEnd" (To = winner)
+	From: number?,
+	To: number?,
+	Amount: number?,
+	District: DistrictId?,
+	BuildingId: number?,
+	Look: string?,
+	Start: Vector3?,
+	Velocity: Vector3?,
+	Gravity: number?,
+	Seconds: number?,
+	Position: Vector3?,
+}
+
 return nil
