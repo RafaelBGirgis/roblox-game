@@ -131,13 +131,54 @@ return function(h)
 			return n
 		end
 
+		local streets = {}
+		local saving, kept -- a good that is kept for the building they are waiting for
 		local need -- the good that the last wish lacked
 		local why
+
+		-- Takes down a small house, or one too many of something, where that makes room
+		local function makeRoom(kind, only)
+			if kind == "House" or kind == "Storehouse" or CityConfig[kind].Decor then
+				return false
+			end
+			local others = table.clone(state.Buildings)
+			table.sort(others, function(a, b)
+				local first, second = a.Kind == "House" and a.Level or 9, b.Kind == "House" and b.Level or 9
+				return if first == second then a.Id > b.Id else first < second
+			end)
+			for _, b in others do
+				local config = CityConfig[b.Kind]
+				local spare = (b.Kind == "House" and b.Level < 3)
+					or (count(b.Kind) > 1 and config.Group ~= "Homes" and (b.Lacks == "Room" or b.Kind == "Storehouse"))
+				local fits = config.Place == "Any" or config.Place == CityConfig[kind].Place
+				if
+					spare
+					and fits
+					and (only == nil or only == b.Grid)
+					and (CityConfig[kind].Place ~= "Cave" or GridConfig.Grids[b.Grid].Kind == "Cave")
+					and (CityConfig[kind].Place ~= "Deck" or GridConfig.Grids[b.Grid].Kind == "Deck")
+				then
+					local index = table.find(state.Buildings, b)
+					table.remove(state.Buildings, index)
+					local plot = Grid.FindRoom(state, b.Grid, kind)
+					table.insert(state.Buildings, index, b)
+					if plot then
+						KingdomSim.Remove(state, b.Id)
+						news(`- {config.Name} for {kind}`)
+						return true
+					end
+				end
+			end
+			return false
+		end
 
 		-- Builds one, with the tunnels and roads it takes. Returns seconds it took, or nil.
 		local function build(kind, only)
 			local config = CityConfig[kind]
 			if state.MostPeople < config.People then
+				return nil
+			end
+			if kept and kept ~= kind and saving and (KingdomSim.CostOf(state, kind))[saving] then
 				return nil
 			end
 			local allowed, reason = KingdomSim.CanAfford(state, kind)
@@ -161,7 +202,8 @@ return function(h)
 					-- Rich rock is for mines; daylight is for fields
 					local deck = GridConfig.Grids[id].Kind == "Deck"
 					local cost = #cells
-						+ (if deck and config.Place ~= "Deck" then 25 else 0)
+						+ (if deck and config.Place ~= "Deck" and kind ~= "House" then 25 else 0)
+						+ (if not deck and kind == "House" and state.MostPeople > 12 then 30 else 0)
 						- (KingdomSim.Bonus(kind, id) - 1) * 40
 						+ (
 							if not deck
@@ -175,6 +217,9 @@ return function(h)
 						best = { id, plot, turn, cells, cost, deck }
 					end
 				end
+			end
+			if best == nil and makeRoom(kind, only) then
+				return 6
 			end
 			if best == nil then
 				why = `{kind}: no room`
@@ -192,7 +237,7 @@ return function(h)
 				return nil
 			end
 			news(`+ {config.Name}`)
-			return 4 + #cells * 0.2
+			return 9 + #cells * 0.25
 		end
 
 		local function free(rank)
@@ -237,7 +282,7 @@ return function(h)
 		end
 
 		local function wishes(): (number?, string?)
-			need, why = nil, nil
+			need, why, saving, kept = nil, nil, nil, nil
 			if not options.lazy then
 				for _, b in state.Buildings do
 					if b.Health < 0.6 and KingdomSim.Repair(state, b.Id) then
@@ -255,15 +300,26 @@ return function(h)
 			for _, b in state.Buildings do
 				local from = RANKS[b.Level]
 				if b.Kind == "House" and (b.Rise or 0) >= 1 then
+					local to = RANKS[b.Level + 1]
 					local spare = free(from) - PeopleConfig.Ranks[from].PerHouse
-					if spare >= 0 or goal == "Rose" then
+					local cost = KingdomSim.RiseCost(state, b.Id)
+					local kept = false -- for the building they are waiting for
+					if goal == "Build" and count(argument) < request.Amount then
+						for good, amount in KingdomSim.CostOf(state, argument) do
+							kept = kept or (cost[good] ~= nil and state.Goods[good] < amount + cost[good])
+						end
+					end
+					if
+						goal == "Rose"
+						or (spare >= 0 and not kept and (free(to) < 8 or (goal == "Rank" and argument == to)))
+					then
 						local done, reason = KingdomSim.Rise(state, b.Id)
 						if done then
 							news(`{from} house rises`)
 							return 3
 						end
 						why = why or `rise: {reason}`
-						for good, amount in KingdomSim.RiseCost(state, b.Id) do
+						for good, amount in cost do
 							if state.Goods[good] < amount then
 								need = need or good
 							end
@@ -273,7 +329,7 @@ return function(h)
 			end
 
 			-- Don't spend on other things what they are waiting for
-			local saving = need ~= nil and goal == "Rose"
+			saving = goal == "Rose" and need
 
 			if goal == "Dig" then
 				local cells = {}
@@ -343,6 +399,12 @@ return function(h)
 				if took then
 					return took
 				end
+				-- More of what it lacks
+				took = need and need ~= "Coins" and supply(need, 0)
+				if took then
+					return took
+				end
+				saving, kept = need, argument
 			elseif goal == "Keep" then
 				for _, b in state.Buildings do
 					if b.Kind == "Keep" and KingdomSim.Rise(state, b.Id) then
@@ -358,6 +420,26 @@ return function(h)
 				if cells and (id ~= "LeftShoulder" or goal == "Join" or state.Clock > 400) then
 					if KingdomSim.Paint(state, from, cells, tool) > 0 then
 						return 2 + #cells * 0.25
+					end
+				end
+			end
+
+			-- Streets first, houses later
+			for _, id in { "LeftShoulder", "RightShoulder", "Back" } do
+				if Grid.Reached(state)[id] and not streets[id] and state.Goods.Wood > 16 and goal ~= "Road" then
+					streets[id] = true
+					local cells = {}
+					for cell = 1, Grid.Count(id) do
+						local column, row = Grid.At(id, cell)
+						local street = if id == "Back"
+							then row % 5 == 1 or column == 11
+							else (row == 9 and column < 15) or (column == 8 and row > 1 and row < 17)
+						if street then
+							table.insert(cells, cell)
+						end
+					end
+					if KingdomSim.Paint(state, id, cells, "Road") > 0 then
+						return 5
 					end
 				end
 			end
@@ -399,10 +481,6 @@ return function(h)
 						end
 					end
 				end
-			end
-
-			if saving then
-				return nil
 			end
 
 			-- What building and rising use
@@ -453,7 +531,7 @@ return function(h)
 		local function plan(): (string?, number)
 			local took = wishes()
 			if took then
-				return nil, took + (if options.lazy then 35 else 2)
+				return nil, took + (if options.lazy then 35 else 3)
 			end
 			if options.lazy then
 				return nil, 40
@@ -629,6 +707,29 @@ return function(h)
 								print(`        {level} misses {lacks}`)
 							end
 						end
+					end
+				end
+			end
+		end
+		if options.map then
+			for _, id in Grid.Ids do
+				if state.Open[id] then
+					print(`  {id}{if Grid.Reached(state)[id] then "" else " (not joined)"}`)
+					local config, owner = GridConfig.Grids[id], Grid.Owner(id, state.Buildings)
+					for index = 1, config.Rows do
+						local row = if config.Kind == "Cave" then config.Rows + 1 - index else index
+						local line = "    "
+						for column = 1, config.Columns do
+							local cell = Grid.Cell(id, column, row)
+							local b = owner[cell]
+							local ground = string.sub(state.Land[id].Cells, cell, cell)
+							line ..= if b
+								then (if b.Kind == "House" then tostring(b.Level) else string.sub(b.Kind, 1, 1))
+								elseif config.Kind == "Cave" then (if ground == "1" then " " else ":")
+								elseif ground == "r" then "="
+								else ground
+						end
+						print(line)
 					end
 				end
 			end

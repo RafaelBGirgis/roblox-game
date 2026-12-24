@@ -111,7 +111,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 12 },
 		0,
 		"Slow, sure water out of the rock.",
-		{ Place = "Cave", Makes = makes("Water", 5), Tier = "Settlers", Workers = 1 }
+		{ Place = "Cave", Makes = makes("Water", 6), Tier = "Settlers", Workers = 1 }
 	),
 	MushroomCellar = entry(
 		"Raw",
@@ -123,7 +123,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 14 },
 		0,
 		"Mushrooms love the dark.",
-		{ Place = "Cave", Makes = makes("Mushrooms", 6, "Dark"), Tier = "Settlers", Workers = 2 }
+		{ Place = "Cave", Makes = makes("Mushrooms", 8, "Dark"), Tier = "Settlers", Workers = 2 }
 	),
 	TreeNursery = entry(
 		"Raw",
@@ -135,7 +135,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 10 },
 		0,
 		"Small trees, cut and planted again.",
-		{ Place = "Deck", Makes = makes("Wood", 7, "Sun"), Tier = "Settlers", Workers = 2 }
+		{ Place = "Deck", Makes = makes("Wood", 9, "Sun"), Tier = "Settlers", Workers = 2 }
 	),
 	Quarry = entry(
 		"Raw",
@@ -159,7 +159,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 20 },
 		10,
 		"Needs painted water beside it.",
-		{ Place = "Deck", Makes = makes("Fish", 5, "Water"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Fish", 7, "Water"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	Sheepfold = entry(
 		"Raw",
@@ -171,7 +171,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 24 },
 		20,
 		"Woolly, loud and content.",
-		{ Place = "Deck", Makes = makes("Wool", 4, "Sun"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Wool", 6, "Sun"), Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	ClayPit = entry(
 		"Raw",
@@ -195,7 +195,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 26 },
 		25,
 		"Gold in the sun.",
-		{ Place = "Deck", Makes = makes("Grain", 6, "Sun"), Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Place = "Deck", Makes = makes("Grain", 9, "Sun"), Tier = "Settlers", Workers = 3, Upkeep = 1 }
 	),
 	HerbGarden = entry(
 		"Raw",
@@ -240,7 +240,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 30, Stone = 6 },
 		20,
 		"Wood in, planks out. Running turns the saw.",
-		{ Makes = makes("Planks", 4, "Motion"), Uses = { Wood = 6 }, Tier = "Settlers", Workers = 3, Upkeep = 1 }
+		{ Makes = makes("Planks", 6, "Motion"), Uses = { Wood = 7 }, Tier = "Settlers", Workers = 3, Upkeep = 1 }
 	),
 	Weaver = entry(
 		"Workshops",
@@ -266,8 +266,8 @@ local CityConfig: { [string]: Entry } = {
 		"Turns with the wind and with you.",
 		{
 			Place = "Deck",
-			Makes = makes("Flour", 5, "Wind"),
-			Uses = { Grain = 5 },
+			Makes = makes("Flour", 7, "Wind"),
+			Uses = { Grain = 7 },
 			Tier = "Settlers",
 			Workers = 2,
 			Upkeep = 2,
@@ -283,7 +283,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Planks = 14, Stone = 10 },
 		40,
 		"The best smell in town.",
-		{ Makes = makes("Bread", 5), Uses = { Flour = 4, Water = 2 }, Tier = "Crafters", Workers = 3, Upkeep = 2 }
+		{ Makes = makes("Bread", 6), Uses = { Flour = 5, Water = 2 }, Tier = "Crafters", Workers = 3, Upkeep = 2 }
 	),
 	Brickworks = entry(
 		"Workshops",
@@ -411,7 +411,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Wood = 30 },
 		20,
 		"Homes nearby get their goods here.",
-		{ Serves = "Market", Range = 18, Tier = "Settlers", Workers = 2, Upkeep = 1 }
+		{ Serves = "Market", Range = 26, Tier = "Settlers", Workers = 2, Upkeep = 1 }
 	),
 	Lantern = entry(
 		"Services",
@@ -432,7 +432,7 @@ local CityConfig: { [string]: Entry } = {
 		3,
 		4,
 		20,
-		{ Planks = 20, Stone = 10 },
+		{ Planks = 14, Stone = 10 },
 		40,
 		"Sends people out to gather while you rest.",
 		{ Upkeep = 1 }
@@ -444,10 +444,10 @@ local CityConfig: { [string]: Entry } = {
 		3,
 		3,
 		30,
-		{ Planks = 20 },
+		{ Planks = 14 },
 		50,
 		"Songs until late.",
-		{ Serves = "Tavern", Range = 16, Tier = "Settlers", Workers = 2, Upkeep = 2, Mood = 0.03 }
+		{ Serves = "Tavern", Range = 26, Tier = "Settlers", Workers = 2, Upkeep = 2, Mood = 0.03 }
 	),
 	BridgeHouse = entry(
 		"Services",
@@ -471,7 +471,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 16, Planks = 16 },
 		80,
 		"Crafters want their children to read.",
-		{ Serves = "School", Range = 18, Tier = "Crafters", Workers = 3, Upkeep = 3 }
+		{ Serves = "School", Range = 30, Tier = "Crafters", Workers = 3, Upkeep = 3 }
 	),
 	Springs = entry(
 		"Services",
@@ -495,7 +495,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 30, Planks = 10 },
 		140,
 		"Guildfolk like to be clean.",
-		{ Serves = "Bathhouse", Range = 16, Uses = { Water = 6, Soap = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 4 }
+		{ Serves = "Bathhouse", Range = 28, Uses = { Water = 6, Soap = 1 }, Tier = "Crafters", Workers = 3, Upkeep = 4 }
 	),
 	EchoHall = entry(
 		"Services",
@@ -507,7 +507,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 40, Planks = 20 },
 		220,
 		"Music that you can feel in your bones.",
-		{ Serves = "EchoHall", Range = 20, Tier = "Guildfolk", Workers = 4, Upkeep = 6, Mood = 0.04 }
+		{ Serves = "EchoHall", Range = 34, Tier = "Guildfolk", Workers = 4, Upkeep = 6, Mood = 0.04 }
 	),
 
 	Watchtower = entry(
