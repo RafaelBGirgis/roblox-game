@@ -81,6 +81,69 @@ local SoundConfig: { [string]: SoundDef } = {
 		Layers = { { Id = SHIELD, Volume = 0.45, Speed = 0.9 }, { Id = COINS, Volume = 0.3, Speed = 1.1, Delay = 0.2 } },
 	},
 
+	-- Fighting
+	BattleSwing = { Layers = { { Id = WHOOSH, Volume = 0.45, Speed = 1.5 } }, Vary = 0.1 },
+	BattleHit = {
+		Layers = { { Id = POP, Volume = 0.7, Speed = 0.55 }, { Id = SHIELD, Volume = 0.35, Speed = 0.8 } },
+		Vary = 0.12,
+		Rest = 0.05,
+	},
+	BattleClank = { Layers = { { Id = SHIELD, Volume = 0.6, Speed = 1.6 } }, Vary = 0.08, Rest = 0.08 },
+	BattleWindUp = { Layers = { { Id = WHOOSH, Volume = 0.35, Speed = 0.6 } }, Vary = 0.05 },
+	BattleStomp = {
+		Layers = {
+			{ Id = SHIELD, Volume = 0.8, Speed = 0.35 },
+			{ Id = WHOOSH, Volume = 0.6, Speed = 0.45, Delay = 0.03 },
+		},
+		Vary = 0.06,
+		Rest = 0.1,
+	},
+	BattleThrow = {
+		Layers = { { Id = POP, Volume = 0.45, Speed = 0.8 }, { Id = WHOOSH, Volume = 0.35, Speed = 1.2, Delay = 0.04 } },
+		Vary = 0.1,
+		Rest = 0.1,
+	},
+	BattleThud = { Layers = { { Id = POP, Volume = 0.55, Speed = 0.45 } }, Vary = 0.15, Rest = 0.05 },
+	BattleSplash = {
+		Layers = { { Id = POP, Volume = 0.4, Speed = 0.9 }, { Id = WHOOSH, Volume = 0.3, Speed = 1.9 } },
+		Vary = 0.15,
+		Rest = 0.05,
+	},
+	BattleBang = {
+		Layers = {
+			{ Id = SHIELD, Volume = 0.55, Speed = 0.55 },
+			{ Id = COINS, Volume = 0.25, Speed = 1.7, Delay = 0.06 },
+		},
+		Vary = 0.1,
+		Rest = 0.05,
+	},
+	BattleDash = { Layers = { { Id = WHOOSH, Volume = 0.5, Speed = 1.15 } }, Vary = 0.08 },
+	BattleBrace = { Layers = { { Id = SHIELD, Volume = 0.35, Speed = 1.15 } }, Vary = 0.05 },
+	BattleDown = {
+		Layers = {
+			{ Id = SHIELD, Volume = 0.7, Speed = 0.45 },
+			{ Id = COINS, Volume = 0.35, Speed = 1.4, Delay = 0.12 },
+		},
+	},
+	BattleFall = { Layers = { { Id = WHOOSH, Volume = 0.6, Speed = 0.4 } } },
+	BattleBack = { Layers = { { Id = COINS, Volume = 0.3, Speed = 1.2 } } },
+	BattleReady = { Layers = { { Id = POP, Volume = 0.16, Speed = 1.7 } }, Rest = 0.1 },
+	BattleEdge = { Layers = { { Id = ERROR, Volume = 0.3, Speed = 0.8 } }, Rest = 1.5 },
+	BattleTick = { Layers = { { Id = CLICK, Volume = 0.35, Speed = 0.8 } }, Rest = 0.5 },
+	BattleStart = {
+		Layers = {
+			{ Id = LEVEL_UP, Volume = 0.5, Speed = 1.1 },
+			{ Id = SHIELD, Volume = 0.4, Speed = 0.7, Delay = 0.1 },
+		},
+	},
+	BattleWin = {
+		Layers = {
+			{ Id = LEVEL_UP, Volume = 0.6, Speed = 1 },
+			{ Id = COINS, Volume = 0.4, Speed = 1, Delay = 0.2 },
+			{ Id = LEVEL_UP, Volume = 0.4, Speed = 1.35, Delay = 0.4 },
+		},
+	},
+
 	RainLoop = { Layers = { { Id = RAIN, Volume = 0.45, Speed = 1 } }, Looped = true },
 	Music = { Layers = { { Id = MUSIC, Volume = 0.2, Speed = 1 } }, Looped = true },
 	NightMusic = { Layers = { { Id = NIGHT_MUSIC, Volume = 0.2, Speed = 1 } }, Looped = true },
