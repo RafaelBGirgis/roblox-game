@@ -11,11 +11,15 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleFxConfig = require(Shared.Config.BattleFxConfig)
+local BattleSim = require(Shared.Sim.BattleSim)
+local BoardingConfig = require(Shared.Config.BoardingConfig)
+local BoardingSim = require(Shared.Sim.BoardingSim)
 local Body = require(Shared.Body)
-local DistrictConfig = require(Shared.Config.DistrictConfig)
+local CityConfig = require(Shared.Config.CityConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
-local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
 
 local Client = script.Parent.Parent
@@ -28,6 +32,7 @@ local BattleLayout = require(Client:WaitForChild("Battle").BattleLayout)
 type BattleMove = Types.BattleMove
 type BattleState = Types.BattleState
 type Fighter = Types.Fighter
+type KingdomState = KingdomTypes.KingdomState
 type Press = { At: number, ServerAt: number, Until: number } -- a move sent that the server has not answered yet
 
 local BattleController = {
@@ -93,8 +98,8 @@ local function hostOf(townId: number): Model?
 end
 
 local function chest(host: Model): Vector3
-	local part = Body.Part(host, "LeftShoulder")
-	return if part then part.Position else host:GetPivot().Position
+	local part = host:FindFirstChild("UpperTorso")
+	return if part and part:IsA("BasePart") then part.Position else host:GetPivot().Position
 end
 
 local function flat(v: Vector3): Vector3
@@ -295,35 +300,51 @@ local function listWeapons(found: { [string]: number }): string
 	return table.concat(parts, ", ")
 end
 
+-- "3 spears, 2 archers"
+local function listSoldiers(army: BoardingSim.Army): string
+	local parts = {}
+	for _, kind in BoardingConfig.Trained do
+		local count = army[kind] or 0
+		if count > 0 then
+			table.insert(parts, `{count} {string.lower(BoardingConfig.Kinds[kind].Name)}`)
+		end
+	end
+	return table.concat(parts, ", ")
+end
+
 -- What this town gives its giant in a fight, sorted into a few plain lines.
-local function townLines(town: Types.TownState): { BattleView.Line }
+local function townLines(town: KingdomState): { BattleView.Line }
 	local shots: { [string]: number } = {}
 	local moves: { [string]: number } = {}
 	local helpers: { [string]: number } = {}
 	local homes = 0
-	local shielded: { [string]: boolean } = {}
+	local shielded: { [GridConfig.GridId]: boolean } = {}
 	for _, building in town.Buildings do
 		local weapon = BattleConfig.Weapons[building.Kind]
-		if weapon == nil or building.Progress < 1 or building.Health < TownConfig.BrokenBelow then
+		if weapon == nil or not BattleSim.IsWorking(building) then
 			continue
 		end
 		local role = weapon.Role
 		if role == "Heart" then
 			homes += 1
 		elseif role == "Shield" then
-			shielded[building.District] = true
+			shielded[building.Grid] = true
 		else
 			local group = if role == "Shot" then shots elseif role == "Reload" or role == "Mend" then helpers else moves
 			group[building.Kind] = (group[building.Kind] or 0) + 1
 		end
 	end
-	local folk = math.floor(town.Population)
+	local folk = 0
+	for _, count in town.People do
+		folk += count
+	end
+	folk = math.floor(folk + 1e-6)
 	local lines: { BattleView.Line } = {
 		{
 			Icon = "Volley",
 			Color = Theme.Berry,
 			Title = "Your volley",
-			Text = if next(shots) then listWeapons(shots) else "Only pebbles. Farms and docks shoot better.",
+			Text = if next(shots) then listWeapons(shots) else "Only pebbles. Rain barrels and quarries shoot better.",
 		},
 		{
 			Icon = "HeartPale",
@@ -334,13 +355,22 @@ local function townLines(town: Types.TownState): { BattleView.Line }
 				else "homes"} cheer you on.`,
 		},
 	}
+	local army = BoardingSim.CleanArmy((town :: any).Army)
+	table.insert(lines, {
+		Icon = "Brace",
+		Color = Theme.Plum,
+		Title = "Your soldiers",
+		Text = if next(army)
+			then `{listSoldiers(army)}. Stay close to send them over.`
+			else "None yet. Barracks train them.",
+	})
 	if next(moves) then
 		table.insert(lines, { Icon = "Stomp", Color = Theme.Wood, Title = "Stronger moves", Text = listWeapons(moves) })
 	end
 	if next(shielded) then
 		local places = {}
-		for district in shielded do
-			table.insert(places, DistrictConfig[district :: Types.DistrictId].Name)
+		for id in shielded do
+			table.insert(places, GridConfig.Grids[id].Name)
 		end
 		table.sort(places)
 		table.insert(lines, {
@@ -375,15 +405,13 @@ function BattleController.Enter()
 	if fighting or cardOpen or os.clock() < enteringUntil then
 		return
 	end
-	local town = controllers.TownStore.Mine() :: Types.TownState?
+	local town = controllers.TownStore.Mine() :: KingdomState?
 	if town == nil then
 		return
 	end
-	local finished, rising = 0, 0
+	local finished, rising = BattleSim.FinishedCount(town), 0
 	for _, building in town.Buildings do
-		if building.Progress >= 1 then
-			finished += 1
-		else
+		if building.Progress < 1 and not CityConfig[building.Kind].Decor then
 			rising += 1
 		end
 	end
@@ -409,7 +437,7 @@ function BattleController.Enter()
 	end
 	openCard({
 		Title = "Battle Isle",
-		Sub = "Push giants off the isle and knock them out. Most points wins the round.",
+		Sub = "Knock giants out for points, or let your soldiers take a gemstone and win at once.",
 		Lines = townLines(town),
 		Foot = if RULES.KeepDamageShare <= 0
 			then "Your town is whole again after the fight."
@@ -536,7 +564,7 @@ local function nameOf(townId: number?): string
 	if townId == nil then
 		return "Someone"
 	end
-	local town = controllers.TownStore.Get(townId) :: Types.TownState?
+	local town = controllers.TownStore.Get(townId) :: KingdomState?
 	return names[townId] or (if town then town.Name else "Someone")
 end
 
@@ -576,12 +604,17 @@ local function onEvents(events: { Types.BattleEvent })
 		if event.Kind == "Down" or event.Kind == "Fell" then
 			tell(event)
 		elseif event.Kind == "RoundStart" then
-			view.Banner("Fight!", "Most points wins.", Theme.Persimmon, FX.BannerSeconds)
+			view.Banner("Fight!", "Most points wins, or the first gemstone.", Theme.Persimmon, FX.BannerSeconds)
 		elseif event.Kind == "RoundEnd" then
 			stopBrace()
 			local mine = me
 			local points = if mine then mine.Points else 0
 			local score = if points == 1 then "You got 1 point." else `You got {points} points.`
+			if event.Reason == "Gemstone" and event.To then
+				score = if event.To == player.UserId
+					then "Your soldiers took a gemstone!"
+					else "with a stolen gemstone!"
+			end
 			if event.To == nil then
 				view.Banner("Nobody wins!", score, Theme.Sky, FX.WinnerSeconds)
 			elseif event.To == player.UserId then
@@ -592,7 +625,7 @@ local function onEvents(events: { Types.BattleEvent })
 				local long = #name > 12
 				view.Banner(
 					if long then name else `{name} wins!`,
-					if long then `wins the round! {score}` else score,
+					if long then `wins the round{if event.Reason == "Gemstone" then " " else "! "}{score}` else score,
 					Theme.Sky,
 					FX.WinnerSeconds
 				)

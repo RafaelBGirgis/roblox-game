@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local BoardingConfig = require(Shared.Config.BoardingConfig)
 local BoardingSim = require(Shared.Sim.BoardingSim)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local Remotes = require(Shared.Remotes)
@@ -39,6 +40,7 @@ local battle = BoardingSim.new(function(): number
 end)
 local golems: { [number]: Golem } = {}
 local thinkAt: { [number]: number } = {} -- stone giants, on the battle's clock
+local chests: { [number]: boolean } = {} -- whose chest has enemies in it
 local waited = 0
 local sinceSent = 0
 
@@ -136,8 +138,28 @@ local function think(townId: number)
 	local grip = side.Grip
 	if grip and grip.Share >= RIVALS.HomeFrom then
 		BoardingSim.Recall(battle, townId)
-	elseif board(townId, nil) then
+	elseif BoardingSim.AtHome(battle, townId) >= RIVALS.LeastWave and board(townId, nil) then
 		thinkAt[townId] = battle.Clock + BoardingConfig.WaveSeconds + RIVALS.PauseSeconds
+	end
+end
+
+-- Enemies in a chest: its doors stand open, so that everybody sees what happens to the gem.
+local function lookAtChests()
+	table.clear(chests)
+	for _, unit in battle.Units do
+		if unit.Status == "Aboard" and not chests[unit.On] and BoardingSim.Place(unit.Node) == "Chest" then
+			chests[unit.On] = true
+		end
+	end
+	for townId, golem in golems do
+		-- RivalService moves the doors of stone giants, and BodyService those of players when they come and go
+		local host = golem.Host
+		if golem.Player and host then
+			local doors = if chests[townId] then GolemConfig.DoorOpen else GolemConfig.DoorShut
+			if host:GetAttribute("ChestDoor") ~= doors then
+				host:SetAttribute("ChestDoor", doors)
+			end
+		end
 	end
 end
 
@@ -158,17 +180,26 @@ end
 
 function BoardingService:Join(golem: Golem)
 	local state = golem.State
+	local players, soldiers = 0, 0
+	for townId, other in golems do
+		local side = battle.Sides[townId]
+		if other.Player and side then
+			players += 1
+			soldiers += BoardingSim.ArmySize(side.Army)
+		end
+	end
 	golems[state.TownId] = golem
 	thinkAt[state.TownId] = nil
 	-- Army is part of a player's town; stone giants get one that fits theirs
 	local army = if golem.Player
 		then BoardingSim.CleanArmy((state :: any).Army)
-		else BoardingSim.RivalArmy(#state.Buildings)
+		else BoardingSim.RivalArmy(#state.Buildings, if players > 0 then soldiers / players else nil)
 	BoardingSim.Join(battle, state, army)
 end
 
 function BoardingService:Leave(townId: number)
 	golems[townId] = nil
+	chests[townId] = nil
 	thinkAt[townId] = nil
 	BoardingSim.Leave(battle, townId)
 	-- At once, also when nobody is left to step
@@ -180,6 +211,17 @@ function BoardingService:Restart()
 	table.clear(thinkAt)
 	waited = 0
 	BoardingSim.Restart(battle)
+	lookAtChests()
+	sinceSent = BoardingConfig.SendSeconds
+	send()
+end
+
+-- The round is over. After a gem was taken everybody stays where they are, to enjoy it or not.
+function BoardingService:Finish()
+	if battle.Winner == nil then
+		BoardingSim.Finish(battle)
+		lookAtChests()
+	end
 	sinceSent = BoardingConfig.SendSeconds
 	send()
 end
@@ -191,9 +233,14 @@ function BoardingService:Step(dt: number): number?
 	end
 	waited += dt
 	sinceSent += dt
+	local stepped = false
 	while waited >= BoardingConfig.StepSeconds do
 		waited -= BoardingConfig.StepSeconds
 		BoardingSim.Step(battle, BoardingConfig.StepSeconds)
+		stepped = true
+	end
+	if stepped then
+		lookAtChests()
 	end
 	for _, rope in BoardingSim.Ropes(battle) do
 		local from, to = golems[rope.From], golems[rope.To]
@@ -227,14 +274,34 @@ function BoardingService:Knockdown(townId: number, seconds: number)
 	BoardingSim.Knockdown(battle, townId, seconds)
 end
 
--- Enemies are in the chest: its doors stand open, so that everybody sees what happens to the gem.
 function BoardingService:IsChestBoarded(townId: number): boolean
+	return chests[townId] == true
+end
+
+-- How many enemies are on this golem.
+function BoardingService:Boarders(townId: number): number
+	local count = 0
 	for _, unit in battle.Units do
-		if unit.On == townId and unit.Status == "Aboard" and BoardingSim.Place(unit.Node) == "Chest" then
+		if unit.On == townId and unit.Status == "Aboard" then
+			count += 1
+		end
+	end
+	return count
+end
+
+-- Has soldiers who could go over now, or are on the ropes: a stone giant then walks up to somebody.
+function BoardingService:WantsClose(townId: number): boolean
+	local side = battle.Sides[townId]
+	if side == nil or battle.Winner then
+		return false
+	end
+	for _, unit in battle.Units do
+		if unit.Owner == townId and unit.Status == "Crossing" then
 			return true
 		end
 	end
-	return false
+	return battle.Clock >= math.max(side.NextWave, thinkAt[townId] or 0)
+		and BoardingSim.AtHome(battle, townId) >= RIVALS.LeastWave
 end
 
 function BoardingService:Start()

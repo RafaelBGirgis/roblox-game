@@ -133,16 +133,17 @@ local BoardingConfig = {
 	StepSeconds = 0.1,
 	Gang = 3, -- so many can strike one soldier at the same time; in a tunnel numbers count for less
 	HealPerSecond = 4, -- at home, while nobody is aboard
-	RestSeconds = { Raider = 22, Defender = 20 }, -- knocked out, until they are back at home
+	RestSeconds = { Raider = 15, Defender = 40 }, -- knocked out, until they are back at home
 	-- Working buildings with CityConfig.Defence shoot at boarders (barracks don't)
 	Tower = { Reach = 7, Damage = 3, Every = 1.2 }, -- Damage per point of Defence, to the power of 0.7
 
 	-- What the golems do to the soldiers on them
 	Stomp = { Damage = 12, DeckDaze = 1.2, CaveDaze = 0.4 }, -- one's own stomp, on boarders; Damage on decks only
-	Hit = { Share = 0.6, Daze = 0.5 }, -- share of a golem's hit that everybody on that district feels
+	-- Shares of a golem's hit that its own soldiers and the boarders on that district feel; Daze for its own only
+	Hit = { Share = 0.4, BoarderShare = 0.1, Daze = 0.3 },
 
 	-- The gemstone
-	HoldSeconds = 12,
+	HoldSeconds = 9,
 	HoldPerCastle = 1.2, -- more for each castle rank
 	HoldCrowd = 0.15, -- faster with each further soldier on it,
 	HoldMost = 1.6, -- up to this
@@ -154,6 +155,9 @@ local BoardingConfig = {
 		PerBuildings = 2.5,
 		Least = 2,
 		Most = 14,
+		LeastWave = 2, -- nobody goes alone
+		StompChance = 0.35, -- each time they think, while enemies are aboard
+		CloseUnits = 5, -- how near they walk up to throw ropes
 		PauseSeconds = 9, -- on top of WaveSeconds
 		HomeFrom = 0.35, -- call everybody home when their own gem is held this far
 	},

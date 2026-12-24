@@ -4,6 +4,8 @@
 --
 -- Everyone who fights is an Entry, player or stone giant. Only entries can be hit, so whoever stayed on the peaceful
 -- island is safe from everything here. An entry's body is reached through its Actor.
+--
+-- The soldiers of the fighters are in BoardingService. It is told what happens here, and says when a gemstone is taken.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -220,8 +222,12 @@ local function goDown(entry: Entry, now: number)
 	entry.View.Courage = 0
 	entry.View.Status = "Down"
 	entry.StompAt = nil
-	entry.BackAt = now + RULES.DownSeconds * entry.Loadout.Down
+	local seconds = RULES.DownSeconds * entry.Loadout.Down
+	entry.BackAt = now + seconds
 	stateDue = true
+	try("soldiers", function()
+		services.BoardingService:Knockdown(entry.View.TownId, seconds)
+	end)
 end
 
 local function score(entry: Entry, points: number)
@@ -253,6 +259,9 @@ local function strike(from: Entry, to: Entry, damage: number, source: Vector3, p
 		Position = at,
 	})
 	to.Loadout = BattleSim.Refresh(to.State, to.View)
+	try("soldiers", function()
+		services.BoardingService:Hit(to.View.TownId, grid, hit.Amount)
+	end)
 	if hit.Broken then
 		score(from, RULES.Points.Broken)
 		report({ Kind = "BuildingBroken", To = to.View.TownId, BuildingId = hit.BuildingId })
@@ -325,6 +334,9 @@ end
 
 local function stomp(entry: Entry)
 	local rule = RULES.Stomp
+	try("soldiers", function()
+		services.BoardingService:Stomp(entry.View.TownId)
+	end)
 	local ground = entry.Position.Y - RULES.Torso.Feet * entry.Scale
 	for _, other in table.clone(entries) do
 		if not canBeHit(entry, other) then
@@ -579,6 +591,9 @@ local function join(entry: Entry)
 	refit(entry, now)
 	place(entry, quietSpawn(entry), now)
 	sense(entry)
+	try("soldiers", function()
+		services.BoardingService:Join(entry)
+	end)
 end
 
 local function remove(entry: Entry)
@@ -588,6 +603,9 @@ local function remove(entry: Entry)
 	end
 	byTown[entry.View.TownId] = nil
 	stateDue = true
+	try("soldiers", function()
+		services.BoardingService:Leave(entry.View.TownId)
+	end)
 end
 
 -- Gives a player everything back: town, speed, and the place they came from.
@@ -637,6 +655,10 @@ end
 local function enter(player: Player)
 	if playerCount() >= RULES.MaxFighters then
 		notify(player, "Battle Isle is full right now. Try again soon.", "Bad")
+		return
+	end
+	if services.DeepService and services.DeepService:IsDeep(player) then
+		notify(player, "Come up from the Deep first.", "Bad")
 		return
 	end
 	local town: KingdomTypes.KingdomState? = services.TownService:GetState(player.UserId)
@@ -722,6 +744,9 @@ local function startRound(now: number)
 		refit(entry, now)
 		place(entry, services.WorldService:IsleSpawn((index - 1) % RULES.MaxFighters + 1), now)
 	end
+	try("soldiers", function()
+		services.BoardingService:Restart()
+	end)
 	report({ Kind = "RoundStart" })
 end
 
@@ -804,6 +829,9 @@ local function endRound(now: number, champion: Entry?, reason: string?)
 	phase = "Break"
 	endsAt = now + RULES.BreakSeconds
 	table.clear(shots)
+	try("soldiers", function()
+		services.BoardingService:Finish()
+	end)
 	endAllClose()
 	for _, entry in entries do
 		entry.StompAt = nil
@@ -820,6 +848,9 @@ local function stepPhase(now: number)
 		endsAt = now
 		winner = nil
 		table.clear(shots)
+		try("soldiers", function()
+			services.BoardingService:Finish()
+		end)
 		stateDue = true
 	elseif phase == "Round" and now >= endsAt then
 		endRound(now)
@@ -932,6 +963,14 @@ local function step(dt: number)
 		services.RivalService:Step(entries, phase, now, dt)
 	end)
 	try("close fighters", stepClose)
+	if phase == "Round" then
+		try("soldiers", function()
+			local taker = services.BoardingService:Step(dt)
+			if taker then
+				BattleService:Win(taker, "Gemstone")
+			end
+		end)
+	end
 	try("round", function()
 		stepPhase(now)
 	end)

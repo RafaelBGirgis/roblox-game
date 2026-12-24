@@ -266,7 +266,7 @@ function BoardingSim.Field(state: State, ground: BoardingConfig.Ground): Field
 				local at = #heapNode + 1
 				while at > 1 and heapKey[at // 2] > total do
 					heapNode[at], heapKey[at] = heapNode[at // 2], heapKey[at // 2]
-					at //= 2
+					at = at // 2
 				end
 				heapNode[at], heapKey[at] = other, total
 			end
@@ -366,10 +366,14 @@ function BoardingSim.CleanArmy(data: any): Army
 	return army
 end
 
--- The army of a stone giant whose town has this many buildings.
-function BoardingSim.RivalArmy(buildings: number): Army
+-- The army of a stone giant whose town has this many buildings. `against` is how many soldiers the players there have on
+-- average: nobody meets an army far bigger than their own.
+function BoardingSim.RivalArmy(buildings: number, against: number?): Army
 	local rule = RULES.Rivals
 	local size = math.clamp(math.floor(buildings / rule.PerBuildings), rule.Least, rule.Most)
+	if against then
+		size = math.min(size, math.ceil(against) + rule.Least)
+	end
 	local climbers, archers = size // 4, size // 3
 	return { Spears = size - climbers - archers, Archers = archers, Climbers = climbers }
 end
@@ -547,6 +551,17 @@ function BoardingSim.Restart(battle: Battle)
 	for _, unit in battle.Units do
 		unit.Health = 0
 		settle(battle.Sides[unit.Owner], unit)
+	end
+end
+
+-- A round that ended without a gem being taken: whoever is away goes home, and nobody holds a gem any more.
+function BoardingSim.Finish(battle: Battle)
+	for townId, side in battle.Sides do
+		if callHome(battle, townId) > 0 then
+			report(battle, { Kind = "Home", From = townId })
+		end
+		side.Grip = nil
+		side.Contested = false
 	end
 end
 
@@ -1081,13 +1096,15 @@ function BoardingSim.Stomp(battle: Battle, townId: number)
 	end
 end
 
--- A golem was hit there: everybody on that district feels it, friend and enemy.
+-- A golem was hit there: its own soldiers on that district are thrown about, boarders hold on to their ropes.
 function BoardingSim.Hit(battle: Battle, townId: number, id: GridId, damage: number)
 	local rule = RULES.Hit
 	for _, unit in battle.Units do
 		if unit.On == townId and active(unit) and gridOf[unit.Node] == id then
-			unit.Dazed = math.max(unit.Dazed, rule.Daze)
-			hurt(battle, unit, damage * rule.Share)
+			if unit.Status == "Home" then
+				unit.Dazed = math.max(unit.Dazed, rule.Daze)
+			end
+			hurt(battle, unit, damage * (if unit.Status == "Home" then rule.Share else rule.BoarderShare))
 		end
 	end
 end

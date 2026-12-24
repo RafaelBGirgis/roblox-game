@@ -14,9 +14,12 @@ local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleFxConfig = require(Shared.Config.BattleFxConfig)
 local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
+local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
+local KingdomTypes = require(Shared.KingdomTypes)
 local Remotes = require(Shared.Remotes)
 local StyleConfig = require(Shared.Config.StyleConfig)
-local TownSim = require(Shared.Sim.TownSim)
 local Types = require(Shared.Types)
 
 local Client = script.Parent.Parent
@@ -29,6 +32,7 @@ local PartPool = require(Battle.PartPool)
 local Poses = require(Battle.Poses)
 
 type BattleEvent = Types.BattleEvent
+type KingdomState = KingdomTypes.KingdomState
 type Held = { Part: BasePart, Offset: CFrame }
 type Thing = {
 	Held: { Held },
@@ -55,6 +59,7 @@ local store: any = nil
 local battle: any = nil
 local cameras: any = nil
 local sounds: any = nil
+local stage: any = nil
 
 local things: { Thing } = {}
 local shots: { Shot } = {}
@@ -112,8 +117,8 @@ local function hostOf(townId: number?): Model?
 end
 
 local function chest(host: Model): Vector3
-	local part = Body.Part(host, "LeftShoulder")
-	return if part then part.Position else host:GetPivot().Position
+	local part = host:FindFirstChild("UpperTorso")
+	return if part and part:IsA("BasePart") then part.Position else host:GetPivot().Position
 end
 
 local function soles(host: Model): Vector3
@@ -353,16 +358,18 @@ local function person(position: Vector3, velocity: Vector3, scale: number)
 	end, true)
 end
 
+-- Where a cell's floor is right now: as the city is drawn, or worked out when it is not.
+local function groundOf(host: Model, id: GridConfig.GridId, cell: number, turn: number): Vector3?
+	local renderer = stage and stage.Renderer
+	local drawn: CFrame? = if renderer then renderer.CellCFrame(host, id, cell) else nil
+	local frame = drawn or Grid.Look(host, id, cell, turn)
+	return if frame then frame.Position else nil
+end
+
 -- A house, or an empty piece of land, loses planks, roof tiles and some surprised people.
-local function townBurst(
-	townId: number,
-	buildingId: number?,
-	district: Types.DistrictId?,
-	at: Vector3?,
-	strength: number
-)
+local function townBurst(townId: number, buildingId: number?, grid: string?, at: Vector3?, strength: number)
 	local host = hostOf(townId)
-	local state = store.Get(townId) :: Types.TownState?
+	local state = store.Get(townId) :: KingdomState?
 	if host == nil then
 		return
 	end
@@ -371,19 +378,23 @@ local function townBurst(
 	if state and buildingId then
 		for _, building in state.Buildings do
 			if building.Id == buildingId then
-				local ground = Body.PlotCFrame(host, building.District, building.Plot)
+				local ground = groundOf(host, building.Grid, building.Plot, building.Turn)
 				if ground then
-					position = ground.Position + Vector3.new(0, 0.2 * scale, 0)
+					position = ground + Vector3.new(0, 0.2 * scale, 0)
 				end
+				break
 			end
 		end
-	elseif district and position == nil then
-		local deck = Body.DeckCFrame(host, district)
-		position = if deck then deck.Position else nil
+	elseif grid and position == nil then
+		local id = grid :: GridConfig.GridId
+		local land = GridConfig.Grids[id]
+		if land then
+			position = groundOf(host, id, Grid.Cell(id, (land.Columns + 1) // 2, (land.Rows + 1) // 2), 0)
+		end
 	end
 	local from = position or chest(host)
-	local culture = if state then TownSim.MainCulture(state) else nil
-	local paint = if culture then StyleConfig.Cultures[culture] else StyleConfig.Young
+	local culture = if state then KingdomSim.MainCulture(state) else nil
+	local paint = if culture then StyleConfig.Cultures[culture :: Types.CultureId] else StyleConfig.Young
 	local colors = { COLORS.Plank, paint.Trim, paint.Wall, paint.Roofs[1], paint.Roofs[2] }
 	local away = from - chest(host)
 	away = if away.Magnitude > 0.1 then away.Unit else Vector3.new(0, 1, 0)
@@ -435,7 +446,7 @@ end
 
 -- What shot this is, from the building that throws it: big ones look big.
 local function radiusOf(event: BattleEvent): number
-	local state = if event.From then store.Get(event.From) :: Types.TownState? else nil
+	local state = if event.From then store.Get(event.From) :: KingdomState? else nil
 	if state and event.BuildingId then
 		for _, building in state.Buildings do
 			if building.Id == event.BuildingId then
@@ -758,7 +769,7 @@ function handlers.Hit(event)
 		ring(position, (position - chest(host)).Unit, scale * 1.2, COLORS.Brace, 0.3)
 		play("BattleClank", position)
 	elseif amount > 0 then
-		townBurst(townId, event.BuildingId, event.District, position, math.clamp(amount / 25, 0.1, 1))
+		townBurst(townId, event.BuildingId, event.Grid, position, math.clamp(amount / 25, 0.1, 1))
 	end
 	if amount >= 0.5 and (mine or event.From == player.UserId) then
 		popup(
@@ -1005,6 +1016,7 @@ function BattleFx:Init(controllers: { [string]: any })
 	battle = controllers.BattleController
 	cameras = controllers.CameraController
 	sounds = controllers.SoundController
+	stage = controllers.StageController
 end
 
 function BattleFx:Start()

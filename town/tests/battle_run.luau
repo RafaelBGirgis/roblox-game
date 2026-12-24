@@ -3,6 +3,7 @@
 -- players of different skill do against the stone giants.
 --     cd town && ~/tools/lune/lune run tests/battle_run.luau          (a minute and a half; run.py plays the parts at once)
 --     cd town && ~/tools/lune/lune run tests/battle_run.luau 12       (one part: 5, 12, 50 buildings, or eight players)
+--     cd town && ~/tools/lune/lune run tests/battle_run.luau 12 20    (20 rounds: how often a gemstone decides)
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
@@ -10,6 +11,8 @@ local Loader = require("./roblox_loader")
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 local STEP = 1 / 30
 local PART = process.args[1]
+local NO_ARMY = process.args[3] == "none" -- the player never trained anybody
+local ROUNDS = tonumber(process.args[2]) or 3 -- of every case
 local now = 1000
 
 -- Engine --------------------------------------------------------------------------------------------------------
@@ -115,7 +118,10 @@ local Remotes = {
 	end,
 }
 local tally = {}
-local lastState
+local soldiers = {} -- BoardingEvents by kind
+local winners = {} -- of every round: { Reason, Mine, At }
+local roundAt = 0
+local lastState, lastBoarding
 function Remotes.FireAllClients(name, payload)
 	sent[name] = (sent[name] or 0) + 1
 	if name == "BattleEvents" then
@@ -123,6 +129,15 @@ function Remotes.FireAllClients(name, payload)
 			tally[event.Kind] = (tally[event.Kind] or 0) + 1
 			tally.Last = event
 			tally.Reason = event.Reason or tally.Reason
+			if event.Kind == "RoundStart" then
+				roundAt = now
+			elseif event.Kind == "RoundEnd" then
+				table.insert(winners, {
+					Gem = event.Reason == "Gemstone",
+					Mine = event.To ~= nil and event.To > 0,
+					Seconds = now - roundAt,
+				})
+			end
 			if event.Kind == "Hit" and event.Grid == "Chest" then
 				tally.ChestHit = (tally.ChestHit or 0) + 1
 			elseif event.Kind == "Fell" then
@@ -133,6 +148,12 @@ function Remotes.FireAllClients(name, payload)
 				tally[who] = (tally[who] or 0) + 1
 			end
 		end
+	elseif name == "BoardingEvents" then
+		for _, event in payload do
+			soldiers[event.Kind] = (soldiers[event.Kind] or 0) + 1
+		end
+	elseif name == "BoardingState" then
+		lastBoarding = payload
 	elseif name == "BattleState" then
 		lastState = payload
 	end
@@ -172,6 +193,9 @@ Loader.Replace("src/shared/Remotes.luau", Remotes)
 local RULES = Loader.Require("src/shared/Config/BattleConfig.luau").Rules
 local TownConfig = Loader.Require("src/shared/Config/TownConfig.luau")
 local BattleSim = Loader.Require("src/shared/Sim/BattleSim.luau")
+local BoardingSim = Loader.Require("src/shared/Sim/BoardingSim.luau")
+local BoardingConfig = Loader.Require("src/shared/Config/BoardingConfig.luau")
+local GolemConfig = Loader.Require("src/shared/Config/GolemConfig.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 isleCenter, isleRadius = RULES.Isle.Center, RULES.Isle.Radius
 
@@ -259,12 +283,14 @@ end
 local function addPlayer(userId, size, skill)
 	local player = { UserId = userId, Name = `P{userId}`, DisplayName = `P{userId}`, Parent = Players, Skill = skill }
 	towns[userId] = KingdomMaker.Rival(userId, player.Name, size, roll)
+	towns[userId].Army = if NO_ARMY then {} else BoardingSim.RivalArmy(size)
 	makeBody(player, TownConfig.Tiers[towns[userId].Tier].Scale)
 	table.insert(Players.List, player)
 	return player
 end
 
 local BattleService = Loader.Require("src/server/Services/BattleService.luau")
+local BoardingService = Loader.Require("src/server/Services/BoardingService.luau")
 local RivalService = Loader.Require("src/server/Services/RivalService.luau")
 local StateService = { Shown = {} }
 function StateService:Show(state)
@@ -289,10 +315,12 @@ local services = {
 	TownService = TownService,
 	BattleService = BattleService,
 	RivalService = RivalService,
+	BoardingService = BoardingService,
 }
 RivalService:Init(services)
 BattleService:Init(services)
 BattleService:Start()
+BoardingService:Start()
 
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
@@ -335,6 +363,13 @@ local function play(player, body)
 	if roll() < STEP * (0.8 + 3 * player.Skill) then
 		local moves = if least < 18 then { "Shove", "Shove", "Stomp" } else { "Volley", "Dash" }
 		handlers.BattleMove(player, moves[random:NextInteger(1, #moves)], aim, false)
+	end
+	-- Soldiers go over when somebody is near, and stomps shake off those of others
+	if roll() < STEP * player.Skill then
+		handlers.BoardingOrder(player, "Board", BoardingConfig.Trained)
+	end
+	if BoardingService:Boarders(player.UserId) > 0 and roll() < STEP * player.Skill then
+		handlers.BattleMove(player, "Stomp", aim, false)
 	end
 	if roll() < STEP * 0.3 * player.Skill then
 		handlers.BattleMove(player, "Brace", aim, true)
@@ -426,13 +461,26 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 50, 0.2 }, 
 		handlers.BattleMove(me, bad, Vector3.xAxis, false)
 	end
 	handlers.BattleMove(watcher, "Shove", Vector3.xAxis, false)
-	run(RULES.RoundSeconds * 2 + RULES.BreakSeconds * 2)
+	table.clear(winners)
+	table.clear(soldiers)
+	local boardedDoors = 0
+	while #winners < ROUNDS do
+		run(1, function()
+			for _, body in { bodies[me] } do
+				local open = body.Model:GetAttribute("ChestDoor") == GolemConfig.DoorOpen
+				if lastState.Phase == "Round" and BoardingService:IsChestBoarded(me.UserId) then
+					assert(open, "the doors must show who is inside")
+					boardedDoors += 1
+				end
+			end
+		end)
+	end
 	local function n(kind)
 		return tally[kind] or 0
 	end
 	print(
 		string.format(
-			"%2d buildings, skill %.1f, 2 rounds: knocked out %d, fell %d | rivals knocked out %d, pushed off %d, fell alone %d",
+			"%2d buildings, skill %.1f: knocked out %d, fell %d | rivals knocked out %d, pushed off %d, fell alone %d",
 			case[1],
 			case[2],
 			n("PlayerDown"),
@@ -454,7 +502,41 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 50, 0.2 }, 
 			n("BuildingBroken")
 		)
 	)
-	assert(n("RoundEnd") == 2 and n("Hit") > 0)
+	local gems, gemsMine, wins, seconds = 0, 0, 0, 0
+	for _, round in winners do
+		gems += if round.Gem then 1 else 0
+		gemsMine += if round.Gem and round.Mine then 1 else 0
+		wins += if round.Mine then 1 else 0
+		seconds += round.Seconds
+		assert(round.Gem or round.Seconds > RULES.RoundSeconds - 1, "a round ended early for no reason")
+	end
+	print(
+		string.format(
+			"   %d rounds of %d s: %d won by a gemstone (%d by the player), %d by points; the player won %d",
+			#winners,
+			seconds / #winners,
+			gems,
+			gemsMine,
+			#winners - gems,
+			wins
+		)
+	)
+	print(
+		string.format(
+			"   ropes %d, torn %d, landed %d, knocked out %d, gems held %d, freed %d, the chest was open for %d s",
+			soldiers.Rope or 0,
+			soldiers.Snap or 0,
+			soldiers.Landed or 0,
+			soldiers.Out or 0,
+			soldiers.Held or 0,
+			soldiers.Freed or 0,
+			boardedDoors * STEP
+		)
+	)
+	assert((soldiers.Rope or 0) > 0 and (soldiers.Landed or 0) > 0, "nobody was boarded")
+	assert((soldiers.Taken or 0) == gems, "a gem was taken and nobody won")
+	assert(n("RoundEnd") == ROUNDS and n("Hit") > 0)
+	assert(#lastBoarding.Sides == #lastState.Fighters, "soldiers without a golem")
 	assert(n("ChestHit") > 0, "nobody was hit in the chest")
 	assert(closed > 0, "nobody ever came close")
 	assert(next(StateService.Shown), "clients never saw the rivals")
@@ -463,7 +545,7 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 50, 0.2 }, 
 	assert(lastState.Phase == "Round" and not BattleService:Win(12345, "Gemstone"))
 	assert(BattleService:Win(me.UserId, "Gemstone") and closePairs == 0)
 	run(1)
-	assert(tally.RoundEnd == 3 and tally.Reason == "Gemstone")
+	assert(tally.RoundEnd == ROUNDS + 1 and tally.Reason == "Gemstone")
 	assert(lastState.Phase == "Break" and lastState.Winner == me.UserId)
 	assert(not BattleService:Win(me.UserId, "Gemstone"), "won in the break")
 	handlers.BattleEnter(me, false)
@@ -477,6 +559,7 @@ for _, case in { { 5, 0.2 }, { 5, 0.8 }, { 12, 0.2 }, { 12, 0.8 }, { 50, 0.2 }, 
 	print(`   took home {(rewards[me] or {}).Wood or 0} wood, {(rewards[me] or {}).Ore or 0} ore`)
 	run(2)
 	assert(#lastState.Fighters == 0 and lastState.Phase == "Waiting", "rivals stayed behind")
+	assert(#lastBoarding.Sides == 0, "soldiers stayed behind")
 end
 assert((bodies[watcher].Model.PrimaryPart.Position - HOME.Position).Magnitude < 1, "a peaceful giant was moved")
 

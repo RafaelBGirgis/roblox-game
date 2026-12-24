@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
 local BattleSim = require(Shared.Sim.BattleSim)
+local BoardingConfig = require(Shared.Config.BoardingConfig)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local KingdomMaker = require(Shared.Sim.KingdomMaker)
@@ -163,8 +164,11 @@ local function showMood(rival: Rival, dt: number)
 	else
 		pose(rival, "Stand")
 	end
-	-- The doors of the chest fall open when he is out
-	local doors = if entry.View.Status == "Down" then GolemConfig.DoorAjar else GolemConfig.DoorShut
+	-- The doors of the chest fall open when he is out, and all the way when enemies are inside
+	local doors = if services.BoardingService:IsChestBoarded(rival.TownId)
+		then GolemConfig.DoorOpen
+		elseif entry.View.Status == "Down" then GolemConfig.DoorAjar
+		else GolemConfig.DoorShut
 	if rival.Body.Model:GetAttribute("ChestDoor") ~= doors then
 		rival.Body.Model:SetAttribute("ChestDoor", doors)
 	end
@@ -303,10 +307,14 @@ local function chooseMove(rival: Rival, target: Entry, now: number)
 	local shoveReach = BattleSim.Reach(RULES.Shove.Range, entry.Scale, target.Scale)
 	local stompReach = BattleSim.Reach(RULES.Stomp.Range, entry.Scale, target.Scale)
 	local warning = byLevel(TUNE.Warning, rival.Level)
+	local stompChance = if distance <= stompReach * 0.75 then 0.4 else 0
+	if services.BoardingService:Boarders(rival.TownId) > 0 then
+		stompChance = math.max(stompChance, BoardingConfig.Rivals.StompChance) -- shakes them off
+	end
 
 	if flat(entry.Position - RULES.Isle.Center).Magnitude > RULES.Isle.Radius * 0.88 and now >= ready.Dash then
 		act(rival, "Dash", unitOr(flat(RULES.Isle.Center - entry.Position), ahead(rival)), false, now)
-	elseif distance <= stompReach * 0.75 and now >= ready.Stomp and random:NextNumber() < 0.4 then
+	elseif now >= ready.Stomp and random:NextNumber() < stompChance then
 		act(rival, "Stomp", ahead(rival), false, now)
 	elseif distance <= shoveReach * 0.95 and now >= ready.Shove then
 		rival.Pending = { Move = "Shove", At = now + warning }
@@ -339,9 +347,10 @@ local function think(rival: Rival, entries: { Entry }, now: number)
 
 	local way = flat(target.Position - entry.Position)
 	local toward = unitOr(way, ahead(rival))
-	local want = if rival.Likes == "Far"
-		then TUNE.FarUnits * rival.Scale
-		else BattleSim.Reach(RULES.Shove.Range, entry.Scale, target.Scale) * 0.7
+	local want = if rival.Likes ~= "Far"
+		then BattleSim.Reach(RULES.Shove.Range, entry.Scale, target.Scale) * 0.7
+		elseif services.BoardingService:WantsClose(rival.TownId) then BoardingConfig.Rivals.CloseUnits * rival.Scale
+		else TUNE.FarUnits * rival.Scale
 	local sideways = toward:Cross(UP) * rival.Side
 	local distance = way.Magnitude
 	local wish: Vector3
