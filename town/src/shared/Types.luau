@@ -43,6 +43,8 @@ export type TownState = {
 	Festivals: { [string]: number }, -- key of FestivalConfig → times held
 	Festival: string?, -- the one going on now
 	Discoveries: { [string]: boolean }, -- keys of DiscoveryConfig
+	-- What has been dug in each cave district, and which cells already gave what was buried there; see Shared/Cave
+	Caves: { [DistrictId]: { Dug: string, Found: string } },
 	Golem: string, -- key of GolemConfig.Kinds
 	MostPeople: number, -- the most that ever lived here
 	Totals: { Quakes: number, FriendSeconds: number, NightSeconds: number, Visitors: number },
@@ -70,9 +72,11 @@ export type TownEvent = {
 	-- "Repaired" (BuildingId), "Quake" (Amount 0..1), "FloodStart", "FloodEnd", "RequestNew" (Text),
 	-- "RequestDone" (Text), "DistrictUnlocked" (District), "TierUp" (Amount = new tier), "Legend" (Text),
 	-- "Shortage" (Resource), "Resident" (Id, Text), "FestivalStart" (Id), "FestivalEnd" (Id), "Discovery" (Id, Text),
+	-- "Dug" (District, Cells, Amount = 1 dug or 0 filled), "Secret" (District, Amount = cell, Id = Cave.Secret, Text),
 	-- "Away" (Amount = seconds, Text), once after coming back to a saved town
 	Amount: number?,
 	BuildingId: number?,
+	Cells: { number }?,
 	District: DistrictId?,
 	Resource: ResourceId?,
 	Text: string?,

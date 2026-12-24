@@ -15,8 +15,18 @@ export type Request = {
 }
 
 local RequestConfig: { [string]: Request } = {
+	FirstDig = {
+		Text = "Hello, golem! Your chest looks cosy. Dig us a room in there?",
+		Done = "Look at that! Room for a house.",
+		District = "Chest",
+		Goal = "Dig",
+		Amount = 9,
+		Reward = { Wood = 5 },
+		Order = 0.5,
+		Repeat = false,
+	},
 	FirstHome = {
-		Text = "Hello, golem! Your chest looks cosy. Build us a hut inside?",
+		Text = "Perfect! Now put a hut in the room you dug.",
 		Done = "A home! Right beside your heart!",
 		District = "Chest",
 		Goal = "Build:Hut",

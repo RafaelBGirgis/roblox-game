@@ -39,6 +39,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	Ready = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
 	-- (kind: string, district: string, plot: number)
 	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- Dig out cells of a cave, or fill them with rock again. (district: string, cells: { number } at most 24, fill: boolean)
+	Dig = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
 	-- (buildingId: number)
 	Repair = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)

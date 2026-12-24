@@ -111,7 +111,7 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
 - **The heart**: a glowing crystal hanging in the middle of the top floor, part `Heart`, about (0, 0.36, -0.05) from the
   UpperTorso's centre. The client makes it beat: faster when running, brighter with mood, dimming with courage in a fight.
 - **Deck** of Chest: three floors with a front walkway, ladders, lamps; people walk there. Buildings are up to 0.5 high there.
-- **Rules**: `BuildingConfig.Place` is enforced in CanBuild; `From = "Heart"`; the Chest opens second, at 8 people. Requests
+- **Rules**: `BuildingConfig.Place` is enforced in CanBuild; `From = "Heart"`; the Chest is open from the start. Requests
   must know what can stand where. In a fight the front of the body is the Chest, and its doors are armour
   (`BattleConfig.Rules.DoorShare`, share of a front hit that gets in).
   Bracing holds the doors shut: a front hit then costs a little courage and touches no building.
@@ -121,3 +121,22 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
   that uses only one of them stays smaller and costs its giant more time per person.
 - **Choosing a stone**: `GolemPick` remote, saved with the town (`TownState.Golem: string`), `TownSim.CanPickGolem(state, kind): (boolean, string?)`, `BodyService:SetGolem(player, kind)`,
   picker in the settings/book. Locked kinds show what they need.
+
+## Caves (fourth round)
+
+Rafael, on the three floors: "I don't like how it looks. I want it to be more of like a cave system that has more of the
+ability for people to do their own thing. So they'll have the same amount of space, but they have the ability to like dig
+and create other areas and fit certain things within their body." This replaces the floors, walkways and ladders above.
+
+- `Shared/Cave.luau` is the contract: a 12 x 12 grid of rock (DistrictConfig.Chest.Cave), dug and filled cell by cell by the
+  player, from the first minute, free of charge. Everybody has the same rock; what they make of it is theirs. More of the
+  body may get a `Cave` later, so never write "Chest" where "a district with a Cave" is meant.
+- A building's `Plot` in a cave is a cell. `Fit` is its size, `Hangs` its way up, `Decor` marks small personal things.
+- `TownSim.Dig(state, district, cells, fill): (number, string?)` returns how many cells changed and a reason if none did.
+  Cells are taken in an order that works (each must touch a cave by then). Buried things pay once and are shown by glints in
+  the rock beside open cells (`Cave.Secret`).
+- **Look**: a real cave, not shelves in a cupboard. Rounded, irregular rock with depth, the hollows dark at the back and lit
+  by the heart, crystals, lamps and glowing mushrooms; roots, moss, drips. No straight floors, no wallpaper, no visible grid.
+- **Doors**: shut in a fight; otherwise the golem's chest is an opening of broken rock, not a cupboard with two doors.
+- **People** walk on dug ground and climb where they must; ladders and ropes appear by themselves.
+- **Digging**: paint with a finger, the mouse or a stick; rock crumbles at once, tiny people cheer. Tools: Dig, Fill, Place.
