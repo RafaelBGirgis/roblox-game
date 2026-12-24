@@ -8,7 +8,7 @@ local BodyConfig = {
 
 	HeightUnits = 5.2, -- soles to crown
 	StandUnits = 3, -- soles to the middle of the root part
-	SitUnits = 1.35, -- the same while sitting on the ground
+	SitUnits = 1.46, -- the same while sitting on the ground
 	SitTweenSeconds = 0.35,
 	SitWaitSeconds = 3, -- a sit asked for in mid-air waits this long for the ground
 	GrowSeconds = 1.8,
