@@ -340,7 +340,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	humanoid.BreakJointsOnDeath = false
 	humanoid.RequiresNeck = false
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-	humanoid.NameDisplayDistance = 260
+	humanoid.NameDisplayDistance = 520
 	-- Tripping would shake a town for no reason. The client owns the states, see BodyController.
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
 	humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
@@ -640,14 +640,18 @@ function BodyService:SetTier(player: Player, tier: number)
 end
 
 -- Until it is let go (nil), the body has this size whatever the town's: everybody is equal in the Deep. Grows or shrinks
--- over BodyConfig.GrowSeconds.
-function BodyService:HoldScale(player: Player, scale: number?)
+-- over BodyConfig.GrowSeconds, or `atOnce` for a body that is about to be teleported.
+function BodyService:HoldScale(player: Player, scale: number?, atOnce: boolean?)
 	if player.Parent ~= Players or (scale and not (scale >= 0.5 and scale <= 20)) then
 		return
 	end
 	heldScales[player] = scale
 	local body = bodies[player]
-	if body then
+	if body and atOnce then
+		if body.Scale ~= tierScale(player) then
+			applyScale(body, tierScale(player))
+		end
+	elseif body then
 		task.spawn(grow, body)
 	end
 end
@@ -675,7 +679,7 @@ local function submersion(body: Body): number
 	end
 	local below = if body.Sitting then BodyConfig.SitUnits * body.Scale else standHeight(body)
 	local feet = at.Y - below
-	return math.clamp((surface - feet) / (BodyConfig.HeightUnits * body.Scale), 0, 1)
+	return math.clamp((surface - feet) / math.min(BodyConfig.HeightUnits * body.Scale, BodyConfig.DeepWater), 0, 1)
 end
 
 -- A landing counts only if the body really dropped about as far as that speed needs.

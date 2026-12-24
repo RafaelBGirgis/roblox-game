@@ -186,3 +186,9 @@ they are away. `Digging: { Grid, Cell, Share }?` is the cell being worked on now
 Who does what: soldiers thread: Shared/Grid, GridConfig, grid tests, KingdomMaker, Boarding on the new grid. Expeditions thread: KingdomSim and Sim/Kingdom (marks, digging, save, requests, pace,
 150 to 400 buildings), KingdomTypes, StateService/TownService/KingdomPatch for marks. Deep thread: body size (Tiers, BodyConfig, camera distances, speeds, world and battle sizes that depend on it).
 In the lead's thread: City/* (drawing, people who dig, 400 buildings in budget), Ui and controllers.
+
+**Sizes** (agent "deep"). Tiers are 4, 5.5, 7.5, 10.5 and 14: a new golem is 21 studs tall, a full-grown one 73, twice the largest before.
+Speed grows with the root of the size (RunSpeed 58 to 108), so a giant feels heavy. Fights have sizes of their own: `BattleSim.BodySize` maps
+4..14 onto 8..14 (`BattleConfig.Rules.Size`), which is exactly twice the old 4..7. The isle, reach, pushes, shots and speeds are twice as big
+too, so a fight keeps its old length and balance. `BodyService:HoldScale(player, scale, true)` sets such a size at once, before a teleport.
+The Deep holds everybody at 4. Old Moss is 8 (`WorldConfig.OldMoss.Scale`).

@@ -110,7 +110,9 @@ end
 local function spawnPads(folder: Instance)
 	local shape = IslandConfig.Isle
 	for index = 1, shape.Spawns do
-		local foot = Layout.IsleSpawn(index)
+		-- Layout knows the grown isle; everything here is still small
+		local isle, spawnAt = BattleConfig.Rules.Isle, Layout.IsleSpawn(index)
+		local foot = spawnAt.Rotation + isle.Center + (spawnAt.Position - isle.Center) / isle.Grow
 		Kit.Disc(folder, foot * CFrame.new(0, -1.8, 0), shape.SpawnRadius, 2, Palette.IsleSand, {
 			Name = "SpawnPad",
 			Material = Enum.Material.Sand,
@@ -215,7 +217,8 @@ end
 
 -- Heaps of cloud under the edge, close together and flat, so that a fall ends in something soft.
 local function clouds(folder: Instance, at: Place, dice: Kit.Dice)
-	local y = IslandConfig.Isle.CloudsAt - BattleConfig.Rules.Isle.Center.Y
+	local isle = BattleConfig.Rules.Isle
+	local y = (isle.CloudsAt - isle.Center.Y) / isle.Grow
 	local heaps = 9
 	for heap = 1, heaps do
 		local angle = heap * 2 * math.pi / heaps
@@ -230,7 +233,8 @@ end
 
 function Isle.Build(parent: Instance)
 	local folder = Kit.Folder(parent, "BattleIsle")
-	local radius = BattleConfig.Rules.Isle.Radius
+	local grow = BattleConfig.Rules.Isle.Grow
+	local radius = BattleConfig.Rules.Isle.Radius / grow
 	local center = CFrame.new(BattleConfig.Rules.Isle.Center)
 	local dice = Kit.Dice(IslandConfig.Seed + 5)
 	-- A frame at that angle and distance from the middle, looking at the middle
@@ -245,6 +249,13 @@ function Isle.Build(parent: Instance)
 	underside(folder, center, at, radius, dice)
 	spectators(folder, at, dice)
 	clouds(folder, at, dice)
+	for _, item in folder:GetDescendants() do
+		if item:IsA("BasePart") then
+			local place = item.CFrame
+			item.Size *= grow
+			item.CFrame = place.Rotation + center.Position + (place.Position - center.Position) * grow
+		end
+	end
 end
 
 return table.freeze(Isle)

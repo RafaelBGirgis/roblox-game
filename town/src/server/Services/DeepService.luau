@@ -110,7 +110,7 @@ end
 local function setBody(session: Session)
 	local player = session.Player
 	services.BodyService:SetFighting(player, true) -- no sitting, no quakes, doors shut
-	services.BodyService:HoldScale(player, TownConfig.Tiers[1].Scale) -- everybody is the same size down here
+	services.BodyService:HoldScale(player, TownConfig.Tiers[1].Scale, true) -- everybody is the same size down here
 	services.BodyService:SetSpeedShare(player, if session.Miner.Down then 0 else 1)
 end
 
@@ -329,7 +329,7 @@ local function release(session: Session)
 		services.BodyService:SetFighting(player, false)
 	end)
 	try("size", function()
-		services.BodyService:HoldScale(player, nil)
+		services.BodyService:HoldScale(player, nil, true)
 	end)
 	try("way home", function()
 		if hostOf(player) then

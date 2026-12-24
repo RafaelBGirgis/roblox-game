@@ -346,7 +346,17 @@ return function(h)
 	end)
 
 	test("size counts for half, and the brave get more out of a hit", function()
-		check(BattleSim.FightScale(7) < 7 and BattleSim.FightScale(7) > 4)
+		check(BattleSim.FightScale(14) < 14 and BattleSim.FightScale(14) > 8)
+		-- On the isle a full-grown golem is less than twice as big as a new one, whatever they are at home
+		local tiers, last = TownConfig.Kingdom.Tiers, 0
+		for _, tier in tiers do
+			local size = BattleSim.BodySize(tier.Scale)
+			check(size > last)
+			last = size
+		end
+		near(BattleSim.BodySize(tiers[1].Scale), RULES.Size.From)
+		near(last, RULES.Size.To)
+		check(last < RULES.Size.From * 2)
 		check(BattleSim.Underdog(8, 20) > 1 and BattleSim.Underdog(20, 8) < 1)
 		near(BattleSim.PushFactor(5, 5, false), 1)
 		near(BattleSim.PushFactor(5, 5, true), RULES.Brace.PushShare)

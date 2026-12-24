@@ -101,7 +101,7 @@ function Layout.IsleSpawn(index: number): CFrame
 	local turn = (math.floor(index) - 1) % shape.Spawns
 	local place = math.floor(turn / 2) + (turn % 2) * half
 	local angle = (place + 0.5) * 2 * math.pi / shape.Spawns
-	local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * shape.SpawnAt
+	local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * shape.SpawnAt * BattleConfig.Rules.Isle.Grow
 	return CFrame.lookAt(at, center)
 end
 
@@ -109,7 +109,7 @@ function Layout.IsOnIsle(position: Vector3): boolean
 	local isle = BattleConfig.Rules.Isle
 	return Layout.FlatDistance(position, isle.Center) <= isle.Radius
 		and position.Y > isle.Center.Y - 1
-		and position.Y < isle.Center.Y + 300
+		and position.Y < isle.Center.Y + 600
 end
 
 -- Room for decoration: true when a thing of this radius stands clear of the special places.
@@ -120,7 +120,7 @@ function Layout.IsFree(position: Vector3, radius: number): boolean
 	local taken: { { At: Vector3, Radius: number } } = {
 		{ At = WorldConfig.Lake.Center, Radius = IslandConfig.LakeRim + 4 },
 		{ At = WorldConfig.Mountain.Center, Radius = WorldConfig.Mountain.Radius + 2 },
-		{ At = WorldConfig.OldMoss.Position, Radius = 34 },
+		{ At = WorldConfig.OldMoss.Position, Radius = WorldConfig.OldMoss.Scale * 5.6 },
 		{ At = Vector3.zero, Radius = 34 },
 	}
 	for _, place in taken do

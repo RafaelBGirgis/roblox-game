@@ -10,7 +10,6 @@ local Shared = ReplicatedStorage.Shared
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GolemShape = require(Shared.Config.GolemShape)
-local TownConfig = require(Shared.Config.TownConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local TIER = 4
@@ -18,7 +17,7 @@ local ROOT_HEIGHT = 1.95 -- body units from the ground to the middle of the root
 local STEM = Color3.fromRGB(236, 224, 204)
 local CAP = Color3.fromRGB(214, 92, 70)
 
-local Moss = { Tier = TIER, Scale = TownConfig.Tiers[TIER].Scale }
+local Moss = { Tier = TIER, Scale = WorldConfig.OldMoss.Scale }
 
 local function pose(): { [string]: CFrame }
 	local turns: { [string]: CFrame } = {}

@@ -18,6 +18,7 @@ local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
+local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
 local Validate = require(Shared.Util.Validate)
 
@@ -189,7 +190,7 @@ local function applySpeed(entry: Entry, now: number)
 	end
 	if share ~= entry.Speed then
 		entry.Speed = share
-		entry.Actor.SetSpeedShare(share)
+		entry.Actor.SetSpeedShare(share * RULES.WalkShare)
 	end
 end
 
@@ -569,7 +570,7 @@ local function newEntry(
 		Look = Vector3.new(0, 0, -1),
 		Scale = 1,
 		SettledAt = 0,
-		Speed = 1,
+		Speed = -1,
 		SafeUntil = 0,
 		BackAt = 0,
 		BraceUntil = 0,
@@ -618,6 +619,9 @@ local function release(entry: Entry)
 	if player.Parent == Players then
 		try("speed", function()
 			entry.Actor.SetSpeedShare(1)
+		end)
+		try("size", function()
+			services.BodyService:HoldScale(player, nil, true)
 		end)
 		try("way home", function()
 			-- Without a body there is nothing to move: the next one wakes up on the meadow anyway
@@ -686,6 +690,7 @@ local function enter(player: Player)
 	local entry = newEntry(copy, playerActor(player), player, 1, home)
 	local ok, problem = pcall(function()
 		services.BodyService:SetFighting(player, true)
+		services.BodyService:HoldScale(player, BattleSim.BodySize(TownConfig.Kingdom.Tiers[town.Tier].Scale), true)
 		join(entry)
 	end)
 	if not ok then
