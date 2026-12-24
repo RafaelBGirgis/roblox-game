@@ -183,6 +183,15 @@ function Ground.FillWater(terrain: Terrain)
 			end
 		end
 	end
+	local more = IslandConfig.SeaUnderIsle
+	local north, south = more.North, -reach * cell
+	for x = more.West, more.East - cell, cell do
+		terrain:FillBlock(
+			CFrame.new(x + cell / 2, level - 5, (north + south) / 2),
+			Vector3.new(cell, 10, south - north),
+			Enum.Material.Water
+		)
+	end
 	local depth = level - IslandConfig.LakeFloor.Y
 	terrain:FillCylinder(
 		CFrame.new(WorldConfig.Lake.Center + Vector3.new(0, level - depth / 2, 0)),

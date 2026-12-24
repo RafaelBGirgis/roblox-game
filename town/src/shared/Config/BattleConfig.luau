@@ -32,7 +32,7 @@ local BattleConfig = {
 	MinFighters = 3,
 	MaxFighters = 8,
 
-	Isle = { Center = Vector3.new(0, 60, -1500), Radius = 170, FallBelow = 0 }, -- far from the peaceful island
+	Isle = { Center = Vector3.new(0, 60, -1500), Radius = 170, FallBelow = 22 }, -- far from the peaceful island
 	RoundSeconds = 150,
 	BreakSeconds = 15,
 	SpawnSafeSeconds = 3,
@@ -51,7 +51,7 @@ local BattleConfig = {
 
 	-- Range and Girth in body units: arm's length of the one who shoves, plus part of the other's body. Angle: to
 	-- either side of the aim.
-	Shove = { Damage = 16, Range = 3.2, Girth = 0.5, Angle = 70, Push = 95, Lift = 22, Cooldown = 0.8 },
+	Shove = { Damage = 16, Range = 3.2, Girth = 0.5, Angle = 70, Push = 125, Lift = 32, Cooldown = 0.8 },
 	-- WindUp: warning before it lands. EdgeShare: damage left at full range. JumpOver: feet this far up are missed.
 	Stomp = { Damage = 22, Range = 6, Push = 45, Lift = 45, Cooldown = 5, WindUp = 0.45, EdgeShare = 0.5, JumpOver = 5 },
 	-- FullShots strike with full force; more shots than that add less and less (CrowdPower 0 = no loss, 1 = no gain).
@@ -112,7 +112,7 @@ local BattleConfig = {
 		ThinkSeconds = 0.25,
 		RetargetSeconds = 5,
 		FarUnits = 11, -- how far away the ones who love volleys stay, in body units
-		EdgeShare = 0.72, -- of the isle's radius: further out they walk inwards
+		EdgeShare = 0.8, -- of the isle's radius: further out they walk inwards
 		LookAhead = 0.55, -- seconds: no step onto a place that is not on the isle
 		Grip = 3.2, -- how fast a push wears off
 		StayAfterHit = 3, -- seconds before a rival who was just hit makes room for a player
