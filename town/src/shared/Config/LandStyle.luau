@@ -74,7 +74,9 @@ local LandStyle = {
 	Spins = { High = 40, Medium = 16, Low = 6 } :: { [QualityName]: number }, -- moving bits at most
 
 	ShadowFrom = 0.0007, -- cubic body units: smaller bits of land cast no shadow
-	SketchCost = 50, -- a slice of thinking about land counts as so many parts of BuiltPerFrame
+	BuildCost = 3, -- every model counts as so many parts more than it has
+	PlanCost = 40, -- sharing out the parts anew
+	SketchCost = 45, -- a slice of thinking about land counts as so many parts of BuiltPerFrame
 	WakeCost = 0.35, -- and so does each part of a building that comes back into sight
 
 	-- When a grid can be seen. Degrees between the way a cave opens and the eye.

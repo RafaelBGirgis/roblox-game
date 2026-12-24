@@ -223,7 +223,9 @@ local function grass(b: Kit.Sketch, field: Field)
 	end
 	local grid = GridConfig.Grids[field.View.Id]
 	if grid.Round then
+		Land.Breathe(field.Memo, 100)
 		local _, cuts = Land.Edge(field.Columns, field.Rows, air, dry, 1)
+		Land.Breathe(field.Memo, 160)
 		for _, cut in cuts do
 			local leg = cut.Size * CELL
 			if again(b, field, `x{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`, `{leg}`) then
@@ -303,6 +305,7 @@ local function water(b: Kit.Sketch, field: Field)
 	if field.Level < 1 then
 		return
 	end
+	Land.Breathe(field.Memo, 100)
 	-- Where a river reaches the rim it falls; a moat along the rim has a bank there. Never over the golem's eyes.
 	local spills: { [number]: boolean } = {} -- cells beyond the rim, by side
 	local function beyond(side: number, c: number, r: number): number
@@ -356,7 +359,9 @@ local function water(b: Kit.Sketch, field: Field)
 		end
 		return true
 	end
+	Land.Breathe(field.Memo, 60)
 	local edges, cuts = Land.Edge(field.Columns, field.Rows, wet, shore, 2.5)
+	Land.Breathe(field.Memo, 160)
 	local bank = if field.Level >= 3 then 0.012 else 0.014
 	local tall = LandStyle.GrassThick
 	-- A strip of sand along the water and, close up, shallow water beside it
@@ -819,6 +824,7 @@ local function nature(b: Kit.Sketch, field: Field)
 			end
 		end
 	end
+	Land.Breathe(field.Memo, 60)
 	-- Everything else grows where three by three cells are free, so that the meadow stays calm
 	for row = 2, field.Rows - 1, 3 do
 		for column = 2, field.Columns - 1, 3 do
@@ -1153,16 +1159,53 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		shoulder(b, view, level, memo)
 	end
 	for _, field in fields do
-		grass(b, field)
-		Land.Breathe(memo, 80)
-		water(b, field)
-		Land.Breathe(memo, 120)
-		if level >= 1 then
-			roads(b, field)
+		-- Each of these depends on some of the cells only
+		local cells = string.sub(view.Cells, field.First * field.Columns + 1, (field.First + field.Rows) * field.Columns)
+		local bridges: { number } = {}
+		for cell in field.Bridge do
+			table.insert(bridges, cell)
 		end
-		Land.Breathe(memo, 80)
-		walls(b, field)
-		Land.Breathe(memo, 40)
+		table.sort(bridges)
+		local wet = string.gsub(cells, "[^wx]", ".") .. table.concat(bridges, ",")
+		if not Land.Phase(b, memo, `grass{field.Key}`, wet) then
+			grass(b, field)
+			Land.Breathe(memo, 80)
+		end
+		if not Land.Phase(b, memo, `water{field.Key}`, wet) then
+			water(b, field)
+			Land.Breathe(memo, 60)
+		end
+		-- A ladder down needs its road on the next shelf as well
+		local below = if field.Below
+			then string.sub(
+				view.Cells,
+				(field.First + field.Rows) * field.Columns + 1,
+				(field.First + field.Rows + 1) * field.Columns
+			)
+			else ""
+		if level >= 1 and not Land.Phase(b, memo, `roads{field.Key}`, string.gsub(cells .. below, "[^rw]", ".") .. "") then
+			roads(b, field)
+			Land.Breathe(memo, 80)
+		end
+		local towers: { number } = {}
+		for cell, kind in view.Taken do
+			if kind == "Gatehouse" or kind == "Watchtower" then
+				table.insert(towers, cell)
+			end
+		end
+		table.sort(towers)
+		if
+			not Land.Phase(
+				b,
+				memo,
+				`walls{field.Key}`,
+				string.gsub(cells, "[^#]", ".") .. table.concat(towers, ",")
+			)
+		then
+			walls(b, field)
+			Land.Breathe(memo, 40)
+		end
+		Land.Phase(b, memo, "", "")
 		nature(b, field)
 	end
 end

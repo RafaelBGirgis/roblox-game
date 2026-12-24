@@ -114,9 +114,13 @@ end
 -- What was drawn last time, by key. What looks the same is taken over as it is, down to the very same shapes, so that a
 -- stroke of the brush costs little. A drawing that runs in a coroutine also rests now and then.
 type Group = { Sign: string, Specs: { Kit.Spec } }
+type Phase = { Sign: string, Keys: { string } }
 export type Memo = {
 	Old: { [string]: Group },
 	New: { [string]: Group },
+	OldPhases: { [string]: Phase },
+	NewPhases: { [string]: Phase },
+	Phase: Phase?,
 	Current: Group?,
 	From: number, -- where its shapes begin
 	Work: number,
@@ -124,7 +128,7 @@ export type Memo = {
 }
 
 function Land.Memo(): Memo
-	return { Old = {}, New = {}, From = 1, Work = 0, Rest = 400 }
+	return { Old = {}, New = {}, OldPhases = {}, NewPhases = {}, From = 1, Work = 0, Rest = 200 }
 end
 
 local function close(b: Kit.Sketch, memo: Memo)
@@ -142,7 +146,13 @@ end
 function Land.Done(b: Kit.Sketch, memo: Memo)
 	close(b, memo)
 	memo.Old, memo.New = memo.New, {}
+	memo.OldPhases, memo.NewPhases, memo.Phase = memo.NewPhases, {}, nil
 	memo.Work = 0
+end
+
+-- Forgets a drawing that was left unfinished
+function Land.Restart(memo: Memo)
+	memo.New, memo.NewPhases, memo.Phase, memo.Current, memo.Work = {}, {}, nil, nil, 0
 end
 
 function Land.Breathe(memo: Memo?, work: number)
@@ -163,6 +173,9 @@ function Land.Again(b: Kit.Sketch, memo: Memo?, key: string, sign: string): bool
 	end
 	close(b, memo)
 	Land.Breathe(memo, 1)
+	if memo.Phase then
+		table.insert(memo.Phase.Keys, key)
+	end
 	local group = memo.Old[key]
 	if group and group.Sign == sign then
 		for _, spec in group.Specs do
@@ -173,6 +186,35 @@ function Land.Again(b: Kit.Sketch, memo: Memo?, key: string, sign: string): bool
 	end
 	local fresh: Group = { Sign = sign, Specs = {} }
 	memo.New[key], memo.Current, memo.From = fresh, fresh, #b.Specs + 1
+	return false
+end
+
+-- The same for many groups at once: everything that is drawn from here to the next phase depends on `sign` alone. True when
+-- it was the same last time and is there already. An empty name ends the last phase.
+function Land.Phase(b: Kit.Sketch, memo: Memo?, name: string, sign: string): boolean
+	if memo == nil then
+		return false
+	end
+	close(b, memo)
+	memo.Phase = nil
+	if name == "" then
+		return false
+	end
+	local before = memo.OldPhases[name]
+	if before and before.Sign == sign then
+		for _, key in before.Keys do
+			local group = memo.Old[key]
+			for _, spec in group.Specs do
+				table.insert(b.Specs, spec)
+			end
+			memo.New[key] = group
+		end
+		memo.NewPhases[name] = before
+		Land.Breathe(memo, 5)
+		return true
+	end
+	local fresh: Phase = { Sign = sign, Keys = {} }
+	memo.NewPhases[name], memo.Phase = fresh, fresh
 	return false
 end
 

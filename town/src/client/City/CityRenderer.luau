@@ -76,6 +76,7 @@ type LandDrawn = {
 	Level: number,
 	Look: string, -- everything its picture depends on
 	DrawnAt: number,
+	Away: boolean, -- out of the world until reconcile brings it back
 	Change: LandParts.Change?, -- what is still to be done
 	Flood: Kit.Handle?,
 	FloodLook: string?,
@@ -148,8 +149,8 @@ local quality: QualityName = "Medium"
 local focus: GridId? = nil
 local budget = 0
 local lookAt = 0
--- How many parts a model has, by kind, level, detail and place; learnt while building
-local modelCost: { [string]: number } = {}
+-- How many parts a model has by its detail, for every kind, level and place; learnt while building
+local modelCosts: { [string]: { [number]: { [string]: number } } } = {}
 local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Speck = 1, None = 0 }
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
@@ -255,7 +256,7 @@ end
 
 local function landParts(town: Town, id: GridId): number
 	local land = town.Lands[id]
-	return if land then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
+	return if land and not land.Away then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
 end
 
 local function markParts(town: Town): number
@@ -349,7 +350,7 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 		town.Memos[view.Id] = known
 	end
 	local memo = known.Memo
-	memo.New, memo.Current, memo.Work = {}, nil, 0 -- an unfinished picture may have been left behind
+	Land.Restart(memo) -- an unfinished picture may have been left behind
 	local b = Kit.Sketch()
 	b.Detail = math.max(level, 1)
 	local thread = coroutine.create(function()
@@ -414,6 +415,19 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 		return true
 	end
 	local land = town.Lands[id]
+	if land and land.Away then
+		if budget <= 0 or countParts(town) + #land.Handle.Items > limit then
+			town.Stuck = town.Stuck or budget > 0
+			return false
+		end
+		land.Away = false
+		budget -= #land.Handle.Items * LandStyle.WakeCost
+		Kit.Show(land.Handle, town.Folder)
+		if land.Flood then
+			Kit.Destroy(land.Flood)
+			land.Flood, land.FloodLook = nil, nil -- drawn anew at its height
+		end
+	end
 	local function change(): boolean
 		local now = land and land.Change
 		if land and now then
@@ -467,7 +481,7 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 		table.insert(first.Specs, work.Sketch.Specs[1])
 		local handle = Kit.Build(first, id, town.Scale, originOf(id, limb), carrier)
 		handle.Model.Parent = town.Folder
-		land = { Handle = handle, Level = level, Look = work.Look, DrawnAt = 0 } :: LandDrawn
+		land = { Handle = handle, Level = level, Look = work.Look, DrawnAt = 0, Away = false } :: LandDrawn
 		town.Lands[id] = land
 	end
 	local drawn = land :: LandDrawn
@@ -619,14 +633,18 @@ end
 
 -- Buildings ----------------------------------------------------------------------------------------------------------
 
-local function costKey(building: Building, detail: string): string
-	return `{building.Kind}{building.Level}{detail}{GridConfig.Grids[building.Grid].Kind}`
-end
-
+-- By Detail.Name; the same table every time
 local function costOf(building: Building): { [string]: number }
-	local cost: { [string]: number } = { None = 0, Speck = 1 }
-	for _, detail in { "Block", "Simple", "Full" } do
-		cost[detail] = modelCost[costKey(building, detail)] or GUESS_COST[detail]
+	local levels = modelCosts[building.Kind]
+	if levels == nil then
+		levels = {}
+		modelCosts[building.Kind] = levels
+	end
+	local key = building.Level * 2 + (if GridConfig.Grids[building.Grid].Kind == "Cave" then 1 else 0)
+	local cost = levels[key]
+	if cost == nil then
+		cost = table.clone(GUESS_COST)
+		levels[key] = cost
 	end
 	return cost
 end
@@ -797,7 +815,9 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 			end
 		end
 	end
-	modelCost[costKey(building, detail)] = #bits
+	if detail ~= "Speck" then
+		costOf(building)[detail] = #bits
+	end
 
 	-- Under construction it grows part by part, from the ground up
 	local count = #bits
@@ -853,7 +873,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 	dropBuilding(town, building.Id)
 	town.Placed[building.Id] = placed
 	model.Parent = town.Folder
-	budget -= count
+	budget -= count + LandStyle.BuildCost
 	town.Relight, town.Remove = true, true
 	return true
 end
@@ -917,6 +937,7 @@ end
 local function reconcile(town: Town): boolean
 	if town.Replan or town.Plan == nil then
 		town.Plan = planFor(town)
+		budget -= LandStyle.PlanCost
 		town.Replan, town.Restock = false, true
 	end
 	local plan = town.Plan :: Detail.Plan
@@ -1027,7 +1048,7 @@ local function reconcile(town: Town): boolean
 				continue
 			end
 			local before = if placed then placed.Count else 0
-			local expected = modelCost[costKey(building, detail)] or GUESS_COST[detail]
+			local expected = costOf(building)[detail]
 			if town.Parts - before + expected > limit - (if expected > before then owed else 0) then
 				if (settled or town.Stuck) and stocked then
 					-- Everything that gets simpler is done: the guesses were too low. By now they are better.
@@ -1177,17 +1198,12 @@ end
 
 local function show(town: Town, id: GridId, seen: boolean)
 	town.Seen[id] = if seen then true else nil
-	local parent = if seen then town.Folder else nil
 	local land = town.Lands[id]
-	if land then
-		Kit.Show(land.Handle, parent)
+	if land and not seen then
+		land.Away = true
+		Kit.Show(land.Handle, nil)
 		if land.Flood then
-			Kit.Show(land.Flood, parent)
-			land.FloodLook = nil -- put back at its height
-			if seen and GridConfig.Grids[id].Kind ~= "Cave" then
-				Kit.Destroy(land.Flood)
-				land.Flood = nil
-			end
+			Kit.Show(land.Flood, nil)
 		end
 	end
 	if not seen then
