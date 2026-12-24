@@ -2,6 +2,8 @@
 -- Tuning for the screen, the camera and touch. Pixels are layout pixels (before Ui/Screen scales big monitors).
 local Types = require(script.Parent.Parent.Types)
 
+export type CultureText = { Name: string, How: string }
+
 export type DistrictView = {
 	Yaw: number, -- degrees around the body: 0 looks at its face, 180 at its back
 	Pitch: number, -- degrees above the horizon
@@ -17,6 +19,7 @@ local UiConfig = {
 	PendingSeconds = 4, -- a placed building with no answer from the server goes away after this
 	ConfirmSeconds = 3, -- how long "Really remove?" waits for the second tap
 	LockedCardsShown = 2,
+	WondersFromPeople = 8, -- wonders join the cards once this many live here
 	BuildingHeight = 0.5, -- body units; a tap anywhere up to here counts for the building
 
 	-- Camera while building
@@ -59,8 +62,22 @@ local UiConfig = {
 	LowShare = 0.12, -- water or food under this share of what fits gets a warning
 	ToastSeconds = 3.2,
 	CelebrateSeconds = 3.4,
+	StorySeconds = 4.6, -- moments with something to read
+	AwaySeconds = 8,
+	MomentGap = 0.4, -- seconds between two moments
+	MaxMoments = 4, -- waiting; more than this only leave a mark on the town book
 	RequestDoneSeconds = 2.6,
 	WarningSeconds = 5, -- a "Shortage" event keeps the warning up at least this long
+
+	-- What to do for each culture, on wonder cards
+	Cultures = {
+		Sun = { Name = "Sun", How = "Enjoy the sun to earn it." },
+		Rain = { Name = "Rain", How = "Stand in the rain to earn it." },
+		Sea = { Name = "Sea", How = "Swim in the lake to earn it." },
+		Peak = { Name = "Peak", How = "Go up in the cold to earn it." },
+		Wind = { Name = "Wind", How = "Run a lot to earn it." },
+		Rest = { Name = "Rest", How = "Sit still to earn it." },
+	} :: { [Types.CultureId]: CultureText },
 
 	-- Request marker
 	MarkerHideShare = 0.7, -- hidden once this deep inside the place
@@ -76,5 +93,9 @@ for _, view in UiConfig.DistrictViews do
 	table.freeze(view)
 end
 table.freeze(UiConfig.DistrictViews)
+for _, culture in UiConfig.Cultures do
+	table.freeze(culture)
+end
+table.freeze(UiConfig.Cultures)
 
 return table.freeze(UiConfig)

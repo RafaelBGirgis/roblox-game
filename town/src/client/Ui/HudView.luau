@@ -1,11 +1,26 @@
 --!strict
 -- The picture of the HUD during play. HudController feeds it; it knows nothing about the town's state.
+local BookView = require(script.Parent.BookView)
 local Kit = require(script.Parent.Kit)
 local Icons = require(script.Parent.Icons)
 local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
 
 export type Tone = "Info" | "Good" | "Bad"
+
+-- Something worth stopping for. With a picture the text stands beside it, otherwise in the middle.
+export type Moment = {
+	Over: string,
+	Title: string,
+	Sub: string,
+	Seconds: number,
+	Color: Color3,
+	Confetti: boolean,
+	Icon: string?,
+	Person: { Coat: Color3, Hat: string }?,
+}
+
+export type Actions = { Build: () -> (), Book: () -> (), Settings: () -> (), Battle: () -> () }
 
 local ORDER = { "Water", "Food", "Wood", "Ore" }
 local SLOT = 34 -- height of a toast
@@ -18,9 +33,11 @@ local TONES: { [Tone]: { Back: Color3, Text: Color3 } } = {
 local HudView = {}
 HudView.Order = ORDER
 
-function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
+function HudView.new(root: Frame, actions: Actions)
 	local layout: Layout.Hud? = nil
 	local building: Layout.Build? = nil -- set while the player is building
+	local fighting = false
+	local canBattle = false
 	local view = {}
 
 	-- Town: people and tier
@@ -107,20 +124,14 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		chips[id] = { Holder = holder, Card = card, Amount = amount, Bar = bar, Tag = tag, Rate = rate, Color = color }
 	end
 
-	-- Menu key, with a dot when there is a new legend
-	local menu =
-		Kit.Key({ Name = "Menu", Icon = "Book", IconSize = 26, Color = Theme.Honey, Parent = root }, actions.Menu)
-	local dot = Kit.new("Frame", {
-		Name = "Dot",
-		BackgroundColor3 = Theme.Berry,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -5, 0, 5),
-		Size = UDim2.fromOffset(12, 12),
-		ZIndex = 5,
-		Visible = false,
-		Parent = menu.Root,
-	})
-	Kit.Corner(dot, 6)
+	-- The book key, with a dot when something new came in, and the settings
+	local book =
+		Kit.Key({ Name = "Book", Icon = "Book", IconSize = 26, Color = Theme.Honey, Parent = root }, actions.Book)
+	local dot = BookView.Dot(book.Root)
+	local settings = Kit.Key(
+		{ Name = "Settings", Icon = "Gear", IconSize = 26, Color = Theme.Stone, Parent = root },
+		actions.Settings
+	)
 
 	-- The town talks
 	local request = Kit.Box({ Name = "Request", Visible = false, Parent = root })
@@ -207,11 +218,10 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		end
 	end
 
-	-- Big moments
+	-- Big moments. A tap sends one away early.
 	local banner = Kit.Box({ Name = "Banner", Visible = false, ZIndex = 6, Parent = root })
 	local ribbon = Kit.Panel({
 		Name = "Ribbon",
-		BackgroundColor3 = Theme.Persimmon,
 		Edge = Theme.OnColor,
 		Radius = 22,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -221,35 +231,46 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		Parent = banner,
 	})
 	local bannerScale = Kit.new("UIScale", { Parent = ribbon })
+	local portrait = Kit.new("Frame", {
+		Name = "Portrait",
+		BackgroundColor3 = Color3.fromRGB(255, 226, 160),
+		AnchorPoint = Vector2.new(0, 0.5),
+		Parent = ribbon,
+	})
+	Kit.Corner(portrait, 16)
+	local portraitIcon = Kit.Box({
+		Name = "Icon",
+		Position = UDim2.fromScale(0.12, 0.12),
+		Size = UDim2.fromScale(0.76, 0.76),
+		Parent = portrait,
+	})
 	local bannerTop = Kit.Label({
 		Name = "Over",
-		TextSize = 14,
-		TextColor3 = Color3.fromRGB(255, 226, 170),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(8, 12),
-		Size = UDim2.new(1, -16, 0, 16),
+		TextSize = 13,
+		TextColor3 = Color3.fromRGB(255, 232, 186),
 		Parent = ribbon,
 	})
-	local bannerTitle = Kit.Label({
-		Name = "Title",
-		Heading = true,
-		TextSize = 34,
-		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.fromOffset(8, 28),
-		Size = UDim2.new(1, -16, 0, 40),
-		Parent = ribbon,
-	})
+	local bannerTitle = Kit.Label({ Name = "Title", Heading = true, TextColor3 = Theme.OnColor, Parent = ribbon })
 	local bannerSub = Kit.Label({
 		Name = "Sub",
-		TextSize = 14,
 		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Center,
 		TextWrapped = true,
-		Position = UDim2.fromOffset(12, 68),
-		Size = UDim2.new(1, -24, 0, 22),
+		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = ribbon,
 	})
+	local dismissed = false
+	local dismiss: TextButton = Kit.new("TextButton", {
+		Name = "Dismiss",
+		Text = "",
+		BackgroundTransparency = 1,
+		Selectable = false,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 5,
+		Parent = ribbon,
+	})
+	dismiss.Activated:Connect(function()
+		dismissed = true
+	end)
 	local celebrating = false
 
 	local build = Kit.Key({
@@ -290,24 +311,57 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 	})
 	Kit.Corner(hint, 8)
 
-	local hasRequest, wide = false, false
+	-- The way to the fighting mode: a colour of its own and its own corner.
+	local battle = Kit.Key({
+		Name = "Battle",
+		Icon = "Swords",
+		IconSize = 30,
+		Text = "Battle",
+		TextSize = 14,
+		Stack = true,
+		Radius = 18,
+		Color = Theme.Plum,
+		Parent = root,
+	}, actions.Battle)
+	local wideBattle = Kit.Key({
+		Name = "BattleWide",
+		Icon = "Swords",
+		IconSize = 28,
+		Text = "Battle",
+		TextSize = 18,
+		Radius = 16,
+		Color = Theme.Plum,
+		Parent = root,
+	}, actions.Battle)
+
+	local hasRequest, wide, stackedBattle = false, false, false
 	local function refresh()
-		local playing = building == nil
+		local playing = building == nil and not fighting
 		town.Visible = playing
 		mood.Visible = playing
-		menu.Root.Visible = playing
+		book.Root.Visible = playing
+		settings.Root.Visible = playing
+		battle.Root.Visible = playing and canBattle and stackedBattle
+		wideBattle.Root.Visible = playing and canBattle and not stackedBattle
 		build.Root.Visible = playing and not wide
 		wideBuild.Root.Visible = playing and wide
 		request.Visible = playing and hasRequest and not celebrating
-		notices.Visible = not celebrating
+		notices.Visible = not celebrating or fighting -- messages from the server still show during a fight
+		banner.Visible = celebrating and not fighting
 		if layout == nil then
 			return
 		end
 		local resources = if building then building.Resources else layout.Resources
 		for index, id in ORDER do
 			Layout.Place(chips[id].Holder, resources[index])
+			chips[id].Holder.Visible = not fighting
 		end
 		Layout.Place(notices, if building then building.Notices else layout.Notices)
+		local bannerAt = layout.Banner
+		if building then
+			bannerAt = { X = building.Notices.X, Y = building.Notices.Y, W = building.Notices.W, H = bannerAt.H }
+		end
+		Layout.Place(banner, bannerAt)
 	end
 
 	function view.Apply(newLayout: Layout.Hud, touch: boolean, key: string)
@@ -315,21 +369,35 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		wide = not touch
 		Layout.Place(town, newLayout.Town)
 		Layout.Place(mood, newLayout.Mood)
-		Layout.Place(menu.Root, newLayout.Menu)
+		Layout.Place(book.Root, newLayout.Book)
+		Layout.Place(settings.Root, newLayout.Settings)
+		stackedBattle = newLayout.Battle.H > 50 and touch
+		Layout.Place(battle.Root, newLayout.Battle)
+		Layout.Place(wideBattle.Root, newLayout.Battle)
 		Layout.Place(request, newLayout.Request)
-		Layout.Place(banner, newLayout.Banner)
 		Layout.Place(build.Root, newLayout.Build)
 		Layout.Place(wideBuild.Root, newLayout.Build)
 		tail.Position = if newLayout.Tail == "Down" then UDim2.new(0.5, 0, 1, -2) else UDim2.new(1, -2, 0.5, 0)
 		words.TextSize = if newLayout.Tail == "Down" then 15 else 14
 		hint.Text = key
-		bannerTitle.TextSize = math.min(34, newLayout.Banner.W / 10.5)
 		refresh()
 	end
 
 	-- The build screen's layout while building, nil in normal play.
 	function view.SetBuilding(newLayout: Layout.Build?)
 		building = newLayout
+		refresh()
+	end
+
+	-- On Battle Isle only messages stay on screen.
+	function view.SetFighting(on: boolean)
+		fighting = on
+		refresh()
+	end
+
+	-- Shows the Battle key; there may be no fighting mode at all.
+	function view.SetCanBattle(on: boolean)
+		canBattle = on
 		refresh()
 	end
 
@@ -444,19 +512,63 @@ function HudView.new(root: Frame, actions: { Build: () -> (), Menu: () -> () })
 		end
 	end
 
+	local function dress(moment: Moment)
+		local size = banner.Size
+		local width, height = size.X.Offset, size.Y.Offset
+		local pictured = moment.Icon ~= nil or moment.Person ~= nil
+		local left, align = 12, Enum.TextXAlignment.Center
+		if pictured then
+			local side = if width < 320 then 48 else 64
+			portrait.Size = UDim2.fromOffset(side, side)
+			portrait.Position = UDim2.new(0, 12, 0.5, 0)
+			left, align = 12 + side + 11, Enum.TextXAlignment.Left
+			if moment.Person then
+				Icons.DrawPerson(portraitIcon, moment.Person.Coat, moment.Person.Hat)
+			elseif moment.Icon then
+				Icons.Draw(portraitIcon, moment.Icon)
+			end
+		end
+		portrait.Visible = pictured
+		local room = width - left - 12
+		local titleSize =
+			math.clamp(math.floor(room / (math.max(1, #moment.Title) * 0.58)), 12, if pictured then 26 else 34)
+		local titleHeight = titleSize + 4
+		local subSize = if room < 200 then 12 else 14
+		local lines = math.clamp(math.ceil(#moment.Sub * subSize * 0.54 / room), 1, 3)
+		local top = math.max(5, (height - 16 - titleHeight - lines * subSize * 1.25) / 2)
+		for label, place in
+			{
+				[bannerTop] = { top, 16 },
+				[bannerTitle] = { top + 16, titleHeight },
+				[bannerSub] = { top + 17 + titleHeight, height - top - 19 - titleHeight },
+			} :: { [TextLabel]: { number } }
+		do
+			label.TextXAlignment = align
+			label.Position = UDim2.fromOffset(left, place[1])
+			label.Size = UDim2.new(1, -left - 12, 0, place[2])
+		end
+		bannerTitle.TextSize, bannerSub.TextSize = titleSize, subSize
+		bannerTop.Text, bannerTitle.Text, bannerSub.Text = moment.Over, moment.Title, moment.Sub
+		ribbon.BackgroundColor3 = moment.Color
+	end
+
 	-- Yields until the moment has passed.
-	function view.Celebrate(over: string, title: string, sub: string, seconds: number, still: boolean)
-		bannerTop.Text, bannerTitle.Text, bannerSub.Text = over, title, sub
+	function view.Celebrate(moment: Moment, still: boolean)
+		dismissed = false
 		celebrating = true
 		refresh()
-		banner.Visible = true
+		dress(moment)
 		bannerScale.Scale = if still then 1 else 0.4
 		if not still then
-			confetti(36)
+			if moment.Confetti then
+				confetti(36)
+			end
 			Kit.Tween(bannerScale, 0.5, { Scale = 1 }, Enum.EasingStyle.Back)
 		end
-		task.wait(seconds)
-		banner.Visible = false
+		local over = os.clock() + moment.Seconds
+		while os.clock() < over and not dismissed and not fighting do
+			task.wait(0.1)
+		end
 		celebrating = false
 		refresh()
 	end

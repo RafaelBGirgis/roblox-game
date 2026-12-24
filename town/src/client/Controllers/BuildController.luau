@@ -178,6 +178,28 @@ local function districtOrder(): { DistrictId }
 	return list
 end
 
+-- Why a wonder can't be built yet: one of each, and only for a people who have lived that way.
+local function wonderReason(state: TownState, kind: string): string?
+	local config = BuildingConfig[kind]
+	if config.Culture == nil then
+		return nil
+	elseif controllers.TownStore.Has(state, kind) then
+		return `You have a {config.Name}. One is enough!`
+	end
+	local share = controllers.TownStore.WonderProgress(state, kind)
+	if share < 1 then
+		return `{math.floor(share * 100)}% there. {UiConfig.Cultures[config.Culture].How}`
+	end
+	return nil
+end
+
+-- What stands in the way of building, or nil.
+local function problemWith(state: TownState, kind: string, at: number): string?
+	local future = expected(state)
+	local ok, reason = TownSim.CanBuild(future, kind, district, at)
+	return wonderReason(future, kind) or (if ok then nil else reason or "That doesn't fit there.")
+end
+
 -- The free plot nearest to the middle of the view.
 local function bestFreePlot(state: TownState): number?
 	local best: number?, bestDistance = nil, math.huge
@@ -260,10 +282,16 @@ local function cards(state: TownState): { BuildView.Card }
 	for _, kind in kinds do
 		local config = BuildingConfig[kind]
 		local open = people >= config.UnlockPopulation
-		if not open then
+		local wonder = config.Culture ~= nil
+		local owned = wonder and controllers.TownStore.Has(future, kind)
+		local share = if wonder and not owned then controllers.TownStore.WonderProgress(state, kind) else 1
+		if not open and not wonder then
 			locked += 1
 		end
-		if open or locked <= UiConfig.LockedCardsShown then
+		local shown = if wonder
+			then owned or people >= UiConfig.WondersFromPeople
+			else open or locked <= UiConfig.LockedCardsShown
+		if shown then
 			local costs = {}
 			for _, resource in RESOURCES do
 				local amount = config.Cost[resource]
@@ -278,10 +306,15 @@ local function cards(state: TownState): { BuildView.Card }
 			table.insert(list, {
 				Kind = kind,
 				Name = config.Name,
-				Description = config.Description,
+				Description = if share < 1 and config.Culture
+					then UiConfig.Cultures[config.Culture].How
+					else config.Description,
 				Costs = costs,
 				Locked = if open then nil else `Needs {config.UnlockPopulation} people`,
 				Wanted = kind == wanted,
+				Wonder = wonder,
+				Owned = owned,
+				Progress = if share < 1 then share else nil,
 			})
 		end
 	end
@@ -302,8 +335,8 @@ local function showDistrict(state: TownState)
 			view.SetDistrict(config.Name, "No room left here. Try another place.", "No")
 			return
 		end
-		local ok, reason = TownSim.CanBuild(expected(state), kind, district, at)
-		if ok then
+		local reason = problemWith(state, kind, at)
+		if reason == nil then
 			local how = Screen.Input()
 			local text = if how == "Gamepad"
 				then "Choose a plot, then press A."
@@ -311,7 +344,7 @@ local function showDistrict(state: TownState)
 				else "Tap a glowing plot."
 			view.SetDistrict(config.Name, text, "Do")
 		else
-			view.SetDistrict(config.Name, reason or "", "No")
+			view.SetDistrict(config.Name, reason, "No")
 		end
 	elseif waitingPlot then
 		view.SetDistrict(config.Name, "Good spot! Now pick a building.", "Do")
@@ -376,16 +409,21 @@ local function fillPreview(kind: string, viewport: ViewportFrame)
 	viewport.CurrentCamera = camera
 end
 
-local function aimPreview(kind: string, angle: number)
-	local viewport: ViewportFrame? = view.Viewport(kind)
-	local camera = viewport and viewport.CurrentCamera
-	if viewport == nil or camera == nil then
+local function aim(viewport: ViewportFrame, angle: number)
+	local camera = viewport.CurrentCamera
+	if camera == nil then
 		return
 	end
 	local center = viewport:GetAttribute("Center") :: Vector3
 	local distance = viewport:GetAttribute("Distance") :: number
 	local direction = Vector3.new(math.sin(angle), 0.55, -math.cos(angle)).Unit
 	camera.CFrame = CFrame.lookAt(center + direction * distance, center)
+end
+
+-- Puts a building's model in a viewport, standing still. The town book uses it.
+function BuildController.Preview(kind: string, viewport: ViewportFrame)
+	fillPreview(kind, viewport)
+	aim(viewport, 0.6)
 end
 
 -- Doing ------------------------------------------------------------------------------------------
@@ -400,9 +438,9 @@ local function place(at: number)
 	if state == nil or kind == nil then
 		return
 	end
-	local ok, reason = TownSim.CanBuild(expected(state), kind, district, at)
-	if not ok then
-		refuse(reason or "That doesn't fit there.")
+	local reason = problemWith(state, kind, at)
+	if reason then
+		refuse(reason)
 		return
 	end
 	table.insert(pending, {
@@ -415,6 +453,9 @@ local function place(at: number)
 	play("Place")
 	Feel.Buzz("Place")
 	plot = if usesFocus() and area == "Plots" then at else nil
+	if BuildingConfig[kind].Culture then
+		picked, plot = nil, nil -- there is only one
+	end
 	refresh()
 end
 
@@ -476,8 +517,12 @@ local function pick(kind: string)
 		return
 	end
 	local config = BuildingConfig[kind]
-	if math.floor(state.Population) < config.UnlockPopulation then
-		refuse(`We need {config.UnlockPopulation} people to build that.`)
+	local reason = wonderReason(expected(state), kind)
+	if reason == nil and math.floor(state.Population) < config.UnlockPopulation then
+		reason = `We need {config.UnlockPopulation} people to build that.`
+	end
+	if reason then
+		refuse(reason)
 		return
 	end
 	local at = waitingPlot
@@ -669,7 +714,7 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 		if ground then
 			model:PivotTo(ground * CFrame.new(0, (0.03 + 0.02 * math.sin(time * 4)) * scale, 0))
 		end
-		local ok = TownSim.CanBuild(expected(state), kind, district, at)
+		local ok = problemWith(state, kind, at) == nil
 		outline.Adornee = model
 		outline.FillColor = if ok then Theme.Leaf else Theme.Berry
 		outline.Enabled = true
@@ -688,7 +733,10 @@ local function stepPlots(state: TownState, body: Model, camera: Camera, dt: numb
 
 	spin += dt
 	for _, name in view.Order() do
-		aimPreview(name, if name == picked then 0.6 + spin * 1.2 else 0.6)
+		local viewport = view.Viewport(name)
+		if viewport then
+			aim(viewport, if name == picked then 0.6 + spin * 1.2 else 0.6)
+		end
 	end
 end
 
@@ -767,6 +815,9 @@ local function tellCamera()
 end
 
 local function open()
+	if controllers.TownStore.IsFighting() then
+		return
+	end
 	local state, body = mine(), host()
 	if state == nil or body == nil or layout == nil then
 		toast("Your people are still unpacking. One moment!", "Info")
@@ -1099,6 +1150,14 @@ function BuildController:Start()
 			end
 		end
 	end)
+	local battle = controllers.BattleController
+	if battle and battle.Changed then
+		battle.Changed:Connect(function()
+			if controllers.TownStore.IsFighting() then
+				close(true)
+			end
+		end)
+	end
 	UserInputService.InputBegan:Connect(onBegan)
 	UserInputService.InputChanged:Connect(onChanged)
 	UserInputService.InputEnded:Connect(onEnded)

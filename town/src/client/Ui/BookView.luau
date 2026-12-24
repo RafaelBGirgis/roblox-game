@@ -1,0 +1,633 @@
+--!strict
+-- The town book: everything there is to find, a page for each kind. What was found is shown with its story, the rest
+-- as a silhouette with a hint. BookView.Read turns a town into pages; the view draws one page at a time.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local BuildingConfig = require(Shared.Config.BuildingConfig)
+local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
+local FestivalConfig = require(Shared.Config.FestivalConfig)
+local ResidentConfig = require(Shared.Config.ResidentConfig)
+local TownConfig = require(Shared.Config.TownConfig)
+local Types = require(Shared.Types)
+local UiConfig = require(Shared.Config.UiConfig)
+
+local Icons = require(script.Parent.Icons)
+local Kit = require(script.Parent.Kit)
+local Layout = require(script.Parent.Layout)
+local Theme = require(script.Parent.Theme)
+
+export type Entry = {
+	Id: string,
+	Found: boolean,
+	Title: string,
+	Text: string, -- story or hint
+	Extra: string?, -- a short line under the story
+	Look: { Kind: "Person" | "Icon" | "Model" | "None", Coat: Color3?, Hat: string? },
+	Progress: number?, -- 0..1, for wonders that are still on their way
+}
+
+export type Page = {
+	Key: string,
+	Title: string,
+	Tab: string,
+	Icon: string,
+	Height: number, -- of a card
+	Found: number,
+	Total: number,
+	Entries: { Entry },
+}
+
+export type Fresh = { [string]: { [string]: boolean } } -- page → entry → not read yet
+
+local BookView = {}
+
+local SHADE = Color3.fromRGB(176, 152, 118) -- silhouettes
+local PICTURE = 56
+local GAP = 8
+
+-- Pages -------------------------------------------------------------------------------------------
+
+local function sorted(config: { [string]: any }): { string }
+	local keys = {}
+	for key in config do
+		table.insert(keys, key)
+	end
+	table.sort(keys, function(a, b)
+		return config[a].Order < config[b].Order
+	end)
+	return keys
+end
+
+local function finish(page: Page): Page
+	for _, entry in page.Entries do
+		if entry.Found then
+			page.Found += 1
+		end
+	end
+	return page
+end
+
+local function blank(key: string, title: string, tab: string, icon: string, height: number, total: number): Page
+	return { Key = key, Title = title, Tab = tab, Icon = icon, Height = height, Found = 0, Total = total, Entries = {} }
+end
+
+-- `progress` says how near the town is to a wonder, 0..1. Parts of the state that are missing count as empty.
+function BookView.Read(state: Types.TownState, progress: (kind: string) -> number): { Page }
+	local loose = state :: any
+	local lived: { string } = loose.Residents or {}
+	local held: { [string]: number } = loose.Festivals or {}
+	local seen: { [string]: boolean } = loose.Discoveries or {}
+
+	local residents = blank("Residents", "Residents", "Residents", "Person", 104, 0)
+	for _, id in sorted(ResidentConfig) do
+		local config = ResidentConfig[id]
+		local found = table.find(lived, id) ~= nil
+		table.insert(residents.Entries, {
+			Id = id,
+			Found = found,
+			Title = if found then config.Name else "???",
+			Text = if found then `"{config.Hello}"` else config.Hint,
+			Extra = if found then `{config.Role}: {config.GiftText}` else nil,
+			Look = {
+				Kind = "Person" :: "Person",
+				Coat = Color3.fromRGB(config.Color[1], config.Color[2], config.Color[3]),
+				Hat = config.Hat :: string,
+			},
+		})
+	end
+
+	local festivals = blank("Festivals", "Festivals", "Festivals", "Festival", 96, 0)
+	for _, id in sorted(FestivalConfig) do
+		local config = FestivalConfig[id]
+		local times = held[id] or 0
+		local now = loose.Festival == id
+		local found = times > 0 or now
+		table.insert(festivals.Entries, {
+			Id = id,
+			Found = found,
+			Title = if found then config.Name else "???",
+			Text = if found then config.Story else config.Hint,
+			Extra = if now
+				then "Going on right now!"
+				elseif times == 1 then "Held once"
+				elseif times > 1 then `Held {times} times`
+				else nil,
+			Look = { Kind = "Icon" :: "Icon" },
+		})
+	end
+
+	local places = blank("Places", "Hidden places", "Places", "Places", 84, 0)
+	for _, id in sorted(DiscoveryConfig) do
+		local config = DiscoveryConfig[id]
+		local found = seen[id] == true
+		table.insert(places.Entries, {
+			Id = id,
+			Found = found,
+			Title = if found then config.Name else "???",
+			Text = if found then config.Story else config.Hint,
+			Look = { Kind = "Icon" :: "Icon" },
+		})
+	end
+
+	local wonders = blank("Wonders", "Wonders", "Wonders", "Wonder", 90, 0)
+	for _, kind in sorted(BuildingConfig) do
+		local config = BuildingConfig[kind]
+		local culture = config.Culture
+		if culture then
+			local found = false
+			for _, building in state.Buildings do
+				found = found or (building.Kind == kind and building.Progress >= 1)
+			end
+			local share = if found then nil else progress(kind)
+			table.insert(wonders.Entries, {
+				Id = kind,
+				Found = found,
+				Title = config.Name,
+				Text = if found
+					then config.Description
+					elseif share and share >= 1 then "Ready! Build it on your body."
+					else UiConfig.Cultures[culture].How,
+				Extra = if found then "Built by your people" else nil,
+				Look = { Kind = "Model" :: "Model" },
+				Progress = share,
+			})
+		end
+	end
+
+	for _, page in { residents, festivals, places, wonders } do
+		page.Total = #page.Entries
+	end
+
+	local legends = blank("Legends", "Town legends", "Legends", "Book", 56, TownConfig.MaxLegends)
+	for index = #state.Legends, 1, -1 do -- newest first
+		table.insert(legends.Entries, {
+			Id = state.Legends[index],
+			Found = true,
+			Title = "",
+			Text = state.Legends[index],
+			Look = { Kind = "None" :: "None" },
+		})
+	end
+	finish(legends)
+	if #state.Legends < TownConfig.MaxLegends then
+		table.insert(legends.Entries, {
+			Id = "Next",
+			Found = false,
+			Title = "",
+			Text = if #state.Legends == 0
+				then "No stories yet. Do something people will talk about."
+				else "The next page is empty. What will you do?",
+			Look = { Kind = "None" :: "None" },
+		})
+	end
+	return { finish(residents), finish(festivals), finish(places), finish(wonders), legends }
+end
+
+-- View --------------------------------------------------------------------------------------------
+
+export type Actions = {
+	Close: () -> (),
+	Turn: (key: string) -> (), -- a page was opened
+	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
+}
+
+type Tab = { Key: Kit.Key, Count: TextLabel, Dot: Frame }
+
+local function dotIn(parent: Instance): Frame
+	local dot = Kit.new("Frame", {
+		Name = "Dot",
+		BackgroundColor3 = Theme.Berry,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(1, -5, 0, 5),
+		Size = UDim2.fromOffset(12, 12),
+		ZIndex = 5,
+		Visible = false,
+		Parent = parent,
+	})
+	Kit.Corner(dot, 6)
+	return dot
+end
+BookView.Dot = dotIn
+
+function BookView.new(root: Frame, actions: Actions)
+	local view = {}
+	local pages: { Page } = {}
+	local fresh: Fresh = {}
+	local current = "Residents"
+	local signature = ""
+	local area: Layout.Rect? = nil
+	local isOpen = false
+
+	local shade: TextButton = Kit.new("TextButton", {
+		Name = "BookShade",
+		Text = "",
+		AutoButtonColor = false,
+		Selectable = false,
+		BackgroundColor3 = Theme.Ink,
+		BackgroundTransparency = 0.55,
+		Size = UDim2.fromScale(1, 1),
+		Visible = false,
+		ZIndex = 10,
+		Parent = root,
+	})
+	shade.Activated:Connect(function()
+		actions.Close()
+	end)
+	local panel = Kit.Panel({ Name = "Book", Radius = 22, Active = true, Parent = shade })
+	Kit.Label({
+		Name = "Title",
+		Heading = true,
+		Text = "Town book",
+		TextSize = 22,
+		Position = UDim2.fromOffset(18, 8),
+		Size = UDim2.fromOffset(160, 34),
+		Parent = panel,
+	})
+	local close = Kit.Key({
+		Name = "Close",
+		Icon = "Close",
+		IconSize = 18,
+		Color = Theme.Stone,
+		Position = UDim2.new(1, -54, 0, 8),
+		Parent = panel,
+	}, actions.Close)
+
+	local tabs: { [string]: Tab } = {}
+	local tabHolder = Kit.Box({ Name = "Tabs", Parent = panel })
+	local content = Kit.Box({ Name = "Content", Parent = panel })
+	local heading = Kit.Label({
+		Name = "Heading",
+		Heading = true,
+		TextSize = 20,
+		Size = UDim2.new(1, -110, 0, 24),
+		Parent = content,
+	})
+	local count = Kit.Label({
+		Name = "Count",
+		Heading = true,
+		TextSize = 16,
+		TextColor3 = Theme.InkSoft,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		AnchorPoint = Vector2.new(1, 0),
+		Size = UDim2.fromOffset(100, 24),
+		Parent = content,
+	})
+	local bar = Kit.Bar({ Name = "Bar", Size = UDim2.new(1, 0, 0, 8), Parent = content }, Theme.Leaf)
+	local list: ScrollingFrame = Kit.new("ScrollingFrame", {
+		Name = "List",
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = Theme.PaperEdge,
+		ScrollingDirection = Enum.ScrollingDirection.Y,
+		CanvasSize = UDim2.new(),
+		Selectable = false,
+		Parent = content,
+	})
+	local bars: { [string]: { Bar: Kit.Bar, Text: TextLabel } } = {}
+
+	local function picture(entry: Entry, parent: Frame)
+		local well = Kit.new("Frame", {
+			Name = "Picture",
+			BackgroundColor3 = if entry.Found then Color3.fromRGB(255, 226, 160) else Theme.PaperDeep,
+			Position = UDim2.fromOffset(9, 9),
+			Size = UDim2.fromOffset(PICTURE, PICTURE),
+			Parent = parent,
+		})
+		Kit.Corner(well, 14)
+		local tint = if entry.Found then nil else SHADE
+		if entry.Look.Kind == "Model" then
+			local viewport: ViewportFrame = Kit.new("ViewportFrame", {
+				Name = "Preview",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				Ambient = Color3.fromRGB(170, 165, 160),
+				LightColor = Color3.fromRGB(255, 246, 226),
+				LightDirection = Vector3.new(-1, -2, -1),
+				ImageColor3 = if entry.Found then Color3.new(1, 1, 1) else Color3.fromRGB(110, 92, 72),
+				Parent = well,
+			})
+			actions.Preview(entry.Id, viewport)
+			return
+		end
+		local holder = Kit.Box({
+			Name = "Icon",
+			Position = UDim2.fromOffset(8, 8),
+			Size = UDim2.fromOffset(PICTURE - 16, PICTURE - 16),
+			Parent = well,
+		})
+		if entry.Look.Kind == "Person" then
+			Icons.DrawPerson(holder, entry.Look.Coat or Theme.Persimmon, entry.Look.Hat or "", tint)
+		else
+			Icons.Draw(holder, if Icons.Exists(entry.Id) then entry.Id else "Places", tint)
+		end
+		if not entry.Found then
+			Kit.Label({
+				Text = "?",
+				Heading = true,
+				TextSize = 24,
+				TextColor3 = Theme.OnColor,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 9,
+				Parent = well,
+			})
+		end
+	end
+
+	local function makeCard(page: Page, entry: Entry, where: Layout.Rect, isNew: boolean)
+		local card = Kit.new("Frame", {
+			Name = "Card",
+			BackgroundColor3 = if entry.Found then Theme.OnColor else Color3.fromRGB(250, 238, 212),
+			Selectable = true, -- lets a gamepad walk down the page
+			Parent = list,
+		})
+		Layout.Place(card, where)
+		Kit.Corner(card, 14)
+		Kit.Stroke(card, if isNew then Theme.Persimmon else Theme.PaperEdge)
+		local left, right = 14, if isNew and entry.Title == "" then 52 else 12
+		if entry.Look.Kind ~= "None" then
+			picture(entry, card)
+			left = 9 + PICTURE + 10
+		end
+		local top = 8
+		if entry.Title ~= "" then
+			Kit.Label({
+				Name = "Title",
+				Heading = true,
+				Text = entry.Title,
+				TextSize = 16,
+				TextColor3 = if entry.Found then Theme.Ink else Theme.InkSoft,
+				Position = UDim2.fromOffset(left, top - 1),
+				Size = UDim2.new(1, -left - right, 0, 19),
+				Parent = card,
+			})
+			top += 19
+		end
+		local under = if entry.Extra or entry.Progress then (if page.Height > 100 then 32 else 18) else 0
+		Kit.Label({
+			Name = "Text",
+			Text = entry.Text,
+			TextSize = 13,
+			TextWrapped = true,
+			TextColor3 = if entry.Found then Theme.Ink else Theme.InkSoft,
+			TextYAlignment = if entry.Title == "" then Enum.TextYAlignment.Center else Enum.TextYAlignment.Top,
+			LineHeight = 0.95,
+			Position = UDim2.fromOffset(left, top),
+			Size = UDim2.new(1, -left - right, 1, -top - under - 6),
+			Parent = card,
+		})
+		if entry.Extra then
+			Kit.Label({
+				Name = "Extra",
+				Text = entry.Extra,
+				TextSize = 12,
+				TextWrapped = true,
+				TextColor3 = Theme.Leaf:Lerp(Theme.Ink, 0.35),
+				TextYAlignment = Enum.TextYAlignment.Top,
+				LineHeight = 0.95,
+				Position = UDim2.new(0, left, 1, -under - 4),
+				Size = UDim2.new(1, -left - right, 0, under),
+				Parent = card,
+			})
+		elseif entry.Progress then
+			local progress = Kit.Bar({
+				Name = "Progress",
+				Position = UDim2.new(0, left, 1, -19),
+				Size = UDim2.new(1, -left - right - 44, 0, 8),
+				Parent = card,
+			}, Theme.Honey)
+			local text = Kit.Label({
+				Name = "Percent",
+				Heading = true,
+				TextSize = 13,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Position = UDim2.new(1, -right - 40, 1, -24),
+				Size = UDim2.fromOffset(40, 18),
+				Parent = card,
+			})
+			bars[entry.Id] = { Bar = progress, Text = text }
+		end
+		if isNew then
+			local tag = Kit.new("Frame", {
+				Name = "New",
+				BackgroundColor3 = Theme.Persimmon,
+				Position = UDim2.new(1, -46, 0, 6),
+				Size = UDim2.fromOffset(40, 18),
+				ZIndex = 4,
+				Parent = card,
+			})
+			Kit.Corner(tag, 9)
+			Kit.Label({
+				Text = "New",
+				TextSize = 12,
+				TextColor3 = Theme.OnColor,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.fromScale(1, 1),
+				Parent = tag,
+			})
+		end
+	end
+
+	local function pageOf(key: string): Page?
+		for _, page in pages do
+			if page.Key == key then
+				return page
+			end
+		end
+		return nil
+	end
+
+	local function draw()
+		local where, page = area, pageOf(current)
+		if not isOpen or where == nil or page == nil then
+			return
+		end
+		local newOnes = fresh[current] or {}
+		local parts = { current, tostring(where.W), tostring(where.H) }
+		for _, entry in page.Entries do
+			table.insert(parts, `{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}`)
+		end
+		local newSignature = table.concat(parts, "|")
+		if newSignature ~= signature then
+			signature = newSignature
+			list:ClearAllChildren()
+			table.clear(bars)
+			local wide = list.Size.X.Offset - 10 -- room for the scroll bar
+			local columns = if wide >= 480 then 2 else 1
+			local width = (wide - 4 - (columns - 1) * GAP) / columns
+			for index, entry in page.Entries do
+				local column, line = (index - 1) % columns, (index - 1) // columns
+				makeCard(page, entry, {
+					X = 2 + column * (width + GAP),
+					Y = 2 + line * (page.Height + GAP),
+					W = width,
+					H = page.Height,
+				}, newOnes[entry.Id] == true)
+			end
+			local lines = math.ceil(#page.Entries / columns)
+			list.CanvasSize = UDim2.fromOffset(0, lines * (page.Height + GAP) + 4)
+		end
+		for _, entry in page.Entries do
+			local shown = bars[entry.Id]
+			if shown and entry.Progress then
+				shown.Bar.Set(entry.Progress)
+				shown.Text.Text = `{math.floor(entry.Progress * 100)}%`
+			end
+		end
+		heading.Text = page.Title
+		count.Text = `{page.Found} of {page.Total}`
+		bar.Set(if page.Total > 0 then page.Found / page.Total else 0)
+	end
+
+	local function paintTabs()
+		for _, page in pages do
+			local tab = tabs[page.Key]
+			tab.Key.SetColor(if page.Key == current then Theme.Sky else Theme.Stone)
+			tab.Count.Text = `{page.Found}/{page.Total}`
+			tab.Dot.Visible = page.Key ~= current and next(fresh[page.Key] or {}) ~= nil
+		end
+	end
+
+	local function arrange()
+		local page = area
+		if page == nil then
+			return
+		end
+		Layout.Place(panel, page)
+		local side = page.W >= 560
+		local index = 0
+		local contentAt: Layout.Rect
+		if side then
+			tabHolder.Position = UDim2.fromOffset(12, 44)
+			tabHolder.Size = UDim2.fromOffset(162, page.H - 52)
+			contentAt = { X = 188, Y = 10, W = page.W - 202, H = page.H - 20 }
+		else
+			tabHolder.Position = UDim2.fromOffset(10, 58)
+			tabHolder.Size = UDim2.fromOffset(page.W - 20, 56)
+			contentAt = { X = 14, Y = 122, W = page.W - 28, H = page.H - 132 }
+		end
+		for _, entry in pages do
+			local tab = tabs[entry.Key]
+			local key = tab.Key
+			if side then
+				local each = math.min(58, (page.H - 52) / #pages)
+				key.Root.Position = UDim2.fromOffset(0, index * each)
+				key.Root.Size = UDim2.fromOffset(162, each - 3)
+			else
+				local each = (page.W - 20) / #pages
+				key.Root.Position = UDim2.fromOffset(index * each + 2, 0)
+				key.Root.Size = UDim2.fromOffset(each - 4, 56)
+			end
+			if key.Icon then
+				key.Icon.Position = if side then UDim2.new(0, 22, 0.5, 0) else UDim2.new(0.5, 0, 0, 19)
+			end
+			if key.Label then
+				key.Label.Visible = side
+			end
+			tab.Count.Position = if side then UDim2.new(1, -46, 0, 0) else UDim2.new(0, 0, 1, -19)
+			tab.Count.Size = if side then UDim2.new(0, 40, 1, 0) else UDim2.new(1, 0, 0, 16)
+			tab.Count.TextXAlignment = if side then Enum.TextXAlignment.Right else Enum.TextXAlignment.Center
+			index += 1
+		end
+		Layout.Place(content, contentAt)
+		local clear = if side then 52 else 0 -- the close key sits beside the heading
+		heading.Position = UDim2.fromOffset(0, if side then 4 else 0)
+		count.Position = UDim2.new(1, -clear, 0, if side then 4 else 0)
+		bar.Root.Position = UDim2.fromOffset(0, if side then 34 else 27)
+		bar.Root.Size = UDim2.new(1, -clear, 0, 8)
+		local top = if side then 48 else 42
+		list.Position = UDim2.fromOffset(0, top)
+		list.Size = UDim2.fromOffset(contentAt.W, contentAt.H - top)
+	end
+
+	local function turn(key: string)
+		current = key
+		list.CanvasPosition = Vector2.zero
+		actions.Turn(key)
+		paintTabs()
+		draw()
+	end
+
+	-- The pages and what is new on them. Cheap to call often: it only rebuilds what changed.
+	function view.Set(newPages: { Page }, newFresh: Fresh)
+		pages, fresh = newPages, newFresh
+		if next(tabs) == nil then
+			for _, page in pages do
+				local key = Kit.Key({
+					Name = page.Key .. "Tab",
+					Icon = page.Icon,
+					IconSize = 26,
+					Text = page.Tab,
+					TextSize = 15,
+					Parent = tabHolder,
+				}, function()
+					turn(page.Key)
+				end)
+				if key.Label then
+					key.Label.TextXAlignment = Enum.TextXAlignment.Left
+					key.Label.Size = UDim2.new(1, -84, 1, 0)
+				end
+				tabs[page.Key] = {
+					Key = key,
+					Count = Kit.Label({
+						Name = "Count",
+						TextSize = 12,
+						TextColor3 = Theme.OnColor,
+						ZIndex = 3,
+						Parent = key.Face,
+					}),
+					Dot = dotIn(key.Root),
+				}
+			end
+			arrange()
+		end
+		paintTabs()
+		draw()
+	end
+
+	function view.Apply(layout: Layout.Hud)
+		area = layout.Page
+		arrange()
+		draw()
+	end
+
+	-- Opens on the first page with something new, or where it was closed.
+	function view.SetOpen(open: boolean)
+		isOpen = open
+		shade.Visible = open
+		if not open then
+			signature = ""
+			list:ClearAllChildren() -- models and all
+			table.clear(bars)
+			return
+		end
+		local key = current
+		if next(fresh[key] or {}) == nil then
+			for _, page in pages do
+				if next(fresh[page.Key] or {}) ~= nil then
+					key = page.Key
+					break
+				end
+			end
+		end
+		turn(key)
+		Kit.Bump(panel, 0.03)
+	end
+
+	-- To the page before or after.
+	function view.Step(direction: number)
+		for index, page in pages do
+			if page.Key == current then
+				turn(pages[(index - 1 + direction) % #pages + 1].Key)
+				return
+			end
+		end
+	end
+
+	-- Where a gamepad starts.
+	view.First = close.Root
+	return view
+end
+
+return BookView

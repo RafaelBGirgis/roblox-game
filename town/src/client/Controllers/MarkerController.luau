@@ -116,7 +116,13 @@ local function currentTarget(): (Target?, Vector3)
 	local state = controllers.TownStore and controllers.TownStore.Mine()
 	local request = state and state.Request
 	local config = if request then RequestConfig[request.Kind] else nil
-	if character == nil or config == nil or config.Place == nil or controllers.BuildController.IsOpen() then
+	if
+		character == nil
+		or config == nil
+		or config.Place == nil
+		or controllers.BuildController.IsOpen()
+		or controllers.TownStore.IsFighting()
+	then
 		return nil, here
 	end
 	local target = findTarget(config.Place :: string, here)
