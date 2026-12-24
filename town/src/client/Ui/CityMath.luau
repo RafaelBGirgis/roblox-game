@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 
 type State = KingdomTypes.KingdomState
@@ -208,7 +209,8 @@ local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, 
 				if cost == 0 then
 					firstReason = reason
 					if best == nil then
-						best = { Plot = plot, Turn = face, Fits = false, Reason = reason }
+						local first: Spot = { Plot = plot, Turn = face, Fits = false, Reason = reason }
+						best = first
 					end
 				end
 				if fits and cost < bestCost then
@@ -218,20 +220,20 @@ local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, 
 			end
 		end
 	end
-	local found: Spot = best or { Plot = cell, Turn = turn, Fits = false }
-	if not found.Fits then
+	if best and (best :: Spot).Fits then
+		return best :: Spot
+	else
 		-- As pointed at, not as last tried
 		local area = CityMath.Bounds(id, kind, cell, turn)
 		local c = column + math.max(0, 1 - area.Left) - math.max(0, area.Right - columns)
 		local r = row + math.max(0, 1 - area.Bottom) - math.max(0, area.Top - rows)
-		found = {
+		return {
 			Plot = if Grid.Within(id, c, r) then Grid.Cell(id, c, r) else cell,
 			Turn = turn,
 			Fits = false,
 			Reason = firstReason or "That doesn't fit there.",
 		}
 	end
-	return found
 end
 
 -- What a thumb on `cell` means for the thing in hand. In a cave it covers that cell, or drops from it to the ground, or
@@ -304,6 +306,147 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 		end
 	end
 	return way
+end
+
+-- Between the grids and the world ---------------------------------------------------------------------------------------
+
+local CELL = GridConfig.Cell
+
+-- The body part that carries a grid, in the world; the places of Shared/Grid times the body's scale are measured from it.
+function CityMath.Base(host: Instance, id: GridId, scale: number): CFrame?
+	local at, facing = Grid.Look(host, id, 1, 0), Grid.Facing(id, 0)
+	return if at
+		then at * (CFrame.new(Grid.Place(id, 1) * scale) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)):Inverse()
+		else nil
+end
+
+-- The middle of a grid in body units: of the rock's face for a cave, of the ground for a deck. And half its size, along
+-- X and along Y or Z.
+function CityMath.Middle(id: GridId): (Vector3, Vector2)
+	local grid = GridConfig.Grids[id]
+	local half = Vector2.new(grid.Columns, grid.Rows) * CELL / 2
+	if grid.Kind == "Cave" then
+		return grid.Center + Vector3.new(0, half.Y, CityMath.Front(id) - grid.Center.Z), half
+	end
+	local first, last = Grid.Place(id, 1), Grid.Place(id, Grid.Count(id))
+	return (first + last) / 2, Vector2.new(half.X, math.abs(last.Z - first.Z) / 2 + CELL / 2)
+end
+
+-- Where the face of a cave's rock is, along Z.
+function CityMath.Front(id: GridId): number
+	local grid = GridConfig.Grids[id]
+	return grid.Center.Z + (if grid.Faces == "Back" then 1 else -1) * grid.Depth / 2
+end
+
+-- Points that have to be in view for a grid to be in view, relative to its middle: corners, and the roofs over a deck.
+function CityMath.Corners(id: GridId): { Vector3 }
+	local middle, half = CityMath.Middle(id)
+	local points = {}
+	for _, x in { -1, 1 } do
+		for _, y in { -1, 1 } do
+			if GridConfig.Grids[id].Kind == "Cave" then
+				table.insert(points, Vector3.new(x * half.X, y * half.Y, 0))
+			else
+				local columns = GridConfig.Grids[id].Columns
+				local cell = if y < 0 then 1 else Grid.Count(id) - columns + 1
+				local ground = Vector3.new(x * half.X, Grid.Place(id, cell).Y - middle.Y, y * half.Y)
+				table.insert(points, ground)
+				table.insert(points, ground + Vector3.new(0, CELL * 2, 0))
+			end
+		end
+	end
+	return points
+end
+
+-- A way over the screen, in pixels, as a way over the grid: along X, and up a cave or back over a deck. The view goes
+-- the other way than the finger, so that what is under it stays there. `yaw` and `pitch` are the camera's.
+function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number): Vector2
+	if GridConfig.Grids[id].Kind == "Cave" then
+		return Vector2.new(if GridConfig.Grids[id].Faces == "Back" then -delta.X else delta.X, delta.Y)
+	end
+	local turn, steep = math.rad(yaw), math.max(0.3, math.sin(math.rad(pitch)))
+	local along, deep = delta.X, delta.Y / steep
+	return Vector2.new(math.cos(turn) * along - math.sin(turn) * deep, math.sin(turn) * along + math.cos(turn) * deep)
+end
+
+-- What a ray in body units, measured from the grid's body part, meets: cells from the outer corner of cell 1, also beside
+-- the grid, so that strokes can leave it and come back. In a cave at the face of the rock, or with `inside` in the middle
+-- of the room. nil when it meets nothing.
+function CityMath.Hit(id: GridId, from: Vector3, along: Vector3, inside: boolean): Vector2?
+	local grid = GridConfig.Grids[id]
+	local center = grid.Center
+	if grid.Kind == "Cave" then
+		if math.abs(along.Z) < 1e-4 then
+			return nil
+		end
+		local far = ((if inside then center.Z else CityMath.Front(id)) - from.Z) / along.Z
+		if far <= 0 then
+			return nil
+		end
+		local at = from + along * far
+		return Vector2.new((at.X - center.X) / CELL + grid.Columns / 2, (at.Y - center.Y) / CELL)
+	elseif along.Y > -1e-3 then
+		return nil
+	end
+	local shelf = grid.Shelf
+	local steps = if shelf then math.ceil(grid.Rows / shelf.Rows) else 1
+	local front = center.Z - grid.Rows * CELL / 2
+	local beside: Vector2? = nil
+	for step = 0, steps - 1 do
+		local far = (center.Y - (if shelf then shelf.Drop * step else 0) - from.Y) / along.Y
+		local at = from + along * far
+		local column = (at.X - center.X) / CELL + grid.Columns / 2
+		if shelf == nil then
+			return if far > 0 then Vector2.new(column, (at.Z - front) / CELL) else nil
+		end
+		local row = (at.Z - front - step * (shelf.Rows * CELL + shelf.Out)) / CELL
+		if far > 0 and row >= 0 and row < shelf.Rows then
+			return Vector2.new(column, step * shelf.Rows + row)
+		elseif far > 0 and (beside == nil or row >= shelf.Rows) then
+			-- Between two steps, or off the last one
+			beside =
+				Vector2.new(column, step * shelf.Rows + (if row < 0 then math.min(row, -0.01) else shelf.Rows - 0.01))
+		end
+	end
+	return beside
+end
+
+-- The cells of this grid that a service reaches along roads and tunnels, itself left out, nearest first.
+function CityMath.Range(state: State, id: GridId, kind: string, plot: number, turn: number, range: number): { number }
+	local cells: { number } = {}
+	local steps: { [number]: number } = {}
+	for _, cell in Grid.Front(id, kind, plot, turn) do
+		if Grid.Walkable(state, id, cell) then
+			steps[cell] = 0
+			table.insert(cells, cell)
+		end
+	end
+	local head = 1
+	while head <= #cells do
+		local cell = cells[head]
+		head += 1
+		if steps[cell] < range then
+			for _, spot in Grid.Neighbours(state, id, cell) do
+				if spot.Grid == id and steps[spot.Cell] == nil then
+					steps[spot.Cell] = steps[cell] + 1
+					table.insert(cells, spot.Cell)
+				end
+			end
+		end
+	end
+	return cells
+end
+
+-- One cell further for a key or stick pushed `direction` (Y down, as on the screen), seen with this yaw.
+function CityMath.StepCell(id: GridId, cell: number, direction: Vector2, yaw: number): number?
+	local way = CityMath.Slide(id, -direction, yaw, 90)
+	local column, row = Grid.At(id, cell)
+	if math.abs(way.X) >= math.abs(way.Y) then
+		column += math.sign(way.X)
+	else
+		row += math.sign(way.Y)
+	end
+	return if Grid.Within(id, column, row) then Grid.Cell(id, column, row) else nil
 end
 
 return CityMath

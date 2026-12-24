@@ -59,6 +59,7 @@ local CityUiConfig = {
 	FlatRate = 0.25, -- per minute; less than this is standing still
 	-- Warnings
 	WarnEvery = 45, -- seconds before the same warning may come back after it went away
+	WarnShow = 25, -- it has been read by then, and rests for WarnEvery although nothing changed
 	WarnHold = 5, -- and how long it stays at least
 	WarnCutOff = 1, -- this many buildings without a road are worth a word
 

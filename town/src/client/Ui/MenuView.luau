@@ -138,7 +138,7 @@ function MenuView.new(root: Frame, actions: Actions)
 		end
 	end
 
-	function view.Apply(layout: Layout.Hud)
+	function view.Apply(layout: { Panel: Layout.Rect })
 		bounds = layout.Panel
 		arrange()
 	end

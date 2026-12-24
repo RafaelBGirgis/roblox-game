@@ -487,12 +487,12 @@ function CityWords.Tools(state: State, grid: GridId): { Tool }
 	local most = CityWords.Most(state)
 	local tools: { Tool } = { "Road" }
 	if most >= CityUiConfig.WaterFrom then
-		table.insert(tools, "Water")
+		table.insert(tools, "Water" :: Tool)
 	end
 	if most >= CityUiConfig.WallFrom then
-		table.insert(tools, "Wall")
+		table.insert(tools, "Wall" :: Tool)
 	end
-	table.insert(tools, "Clear")
+	table.insert(tools, "Clear" :: Tool)
 	return tools
 end
 
@@ -501,7 +501,7 @@ export type Flow = { From: { { Good: string, Rate: number } }, To: { Good: strin
 function CityWords.Flow(kind: string, work: number?): Flow
 	local config, share = CityConfig[kind], work or 1
 	local from = {}
-	local uses = config.Uses or {}
+	local uses: { [string]: number } = config.Uses or {}
 	for _, good in GOOD_ORDER do
 		if uses[good] then
 			table.insert(from, { Good = good, Rate = uses[good] * share })
@@ -897,7 +897,8 @@ function CityWords.Goal(state: State, config: any): Goal?
 	if request == nil or config == nil then
 		return nil
 	end
-	local verb, what = string.match(config.Goal, "^(%w+):?(%w*)$")
+	local first, second = string.match(config.Goal, "^(%w+):?(%w*)$")
+	local verb, what = first or "", second or ""
 	local grid: GridId? = config.Grid
 	if grid and (GridConfig.Grids[grid] == nil or not state.Open[grid]) then
 		grid = nil

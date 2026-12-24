@@ -1,6 +1,7 @@
 --!strict
--- Turns the state of this player's town and its events into what the HUD shows: the numbers, the town's requests, big
--- moments one at a time, the town book, settings, and the door to Battle Isle.
+-- Turns the state of this player's kingdom and its events into what the HUD shows: people, goods, the request, one warning
+-- at most, big moments one at a time, the kingdom sheet, the town book and settings. Other parts of the game put their own
+-- key on it with HudController:AddButton.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,29 +9,38 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local BuildingConfig = require(Shared.Config.BuildingConfig)
+local CityConfig = require(Shared.Config.CityConfig)
+local CityUiConfig = require(Shared.Config.CityUiConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
-local DistrictConfig = require(Shared.Config.DistrictConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
+local KingdomTypes = require(Shared.KingdomTypes)
+local PeopleConfig = require(Shared.Config.PeopleConfig)
 local Remotes = require(Shared.Remotes)
-local RequestConfig = require(Shared.Config.RequestConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
-local Types = require(Shared.Types)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local BookView = require(Ui.BookView)
+local CityFeed = require(Ui.CityFeed)
+local CityHud = require(Ui.CityHud)
+local CityLayout = require(Ui.CityLayout)
+local CitySheet = require(Ui.CitySheet)
+local CityWarn = require(Ui.CityWarn)
+local CityWords = require(Ui.CityWords)
 local Feel = require(Ui.Feel)
-local HudView = require(Ui.HudView)
-local Layout = require(Ui.Layout)
 local MenuView = require(Ui.MenuView)
+local MomentView = require(Ui.MomentView)
 local Screen = require(Ui.Screen)
 local Settings = require(Ui.Settings)
 local Theme = require(Ui.Theme)
 
-type TownState = Types.TownState
+type State = KingdomTypes.KingdomState
+type Sheet = "Settings" | "Book" | "Kingdom"
 
 local HudController = { Priority = 50 }
 
@@ -39,16 +49,21 @@ local controllers: { [string]: any } = {}
 local view: any = nil
 local menu: any = nil
 local book: any = nil
+local sheet: any = nil
+local battleKey: CityHud.Slot? = nil
 local mount: Screen.Mount
-local open: "Settings" | "Book" | nil = nil -- the sheet over everything
+local open: Sheet? = nil -- the sheet over everything
+local canvas = { W = 0, H = 0, Input = "Touch" :: Screen.Input }
+local layout: CityLayout.Hud? = nil
+local castle = false -- whether there is a castle to show
 local fighting = false
 
-local rates: { [string]: number } = {}
-local lastState: { Clock: number, Resources: { [string]: number } }? = nil
 local doneText: string? = nil
 local doneUntil = 0
-local shortageUntil: { [string]: number } = {}
-type Queued = { Key: string, Moment: HudView.Moment }
+local warn = CityWarn.new()
+local warning: CityWords.Warning? = nil -- on screen
+local wantsAt = -math.huge -- when we last said that a house wants to rise
+type Queued = { Key: string, Moment: MomentView.Moment }
 local moments: { Queued } = {}
 local celebrating = false
 
@@ -57,122 +72,37 @@ local fresh: BookView.Fresh = {} -- found since, and not read yet
 local reading: string? = nil -- the page of the book that is open
 local stone: { Kind: string, Until: number }? = nil -- picked just now, the server has not said yes yet
 
-local function mine(): TownState?
+local function mine(): State?
 	return controllers.TownStore and controllers.TownStore.Mine()
 end
 
--- Whether something stands that turns the sun, or the rain, into this
-local function hasWorking(state: TownState, resource: string, from: string): boolean
-	for _, building in state.Buildings do
-		local makes = BuildingConfig[building.Kind].Makes
-		if makes and makes.Resource == resource and makes.From == from then
-			return true
-		end
-	end
-	return false
-end
-
--- What the body is making right now, from how the stores change. Payments and gifts are left out.
-local function measure(state: TownState)
-	local before = lastState
-	if before and state.Clock <= before.Clock then
-		return -- the same moment again, sent after a build
-	end
-	if before then
-		local seconds = state.Clock - before.Clock
-		for _, id in HudView.Order do
-			local rate = (state.Resources[id :: any] - (before.Resources[id] or 0)) / seconds
-			if rate >= 0 and rate < UiConfig.RateJump then
-				rates[id] = (rates[id] or 0) * (1 - UiConfig.RateSmoothing) + rate * UiConfig.RateSmoothing
-			elseif rate < 0 and rate > -1 then
-				rates[id] = (rates[id] or 0) * (1 - UiConfig.RateSmoothing)
-			end
-		end
-	end
-	lastState = { Clock = state.Clock, Resources = table.clone(state.Resources) :: any }
-end
-
-local function isLow(state: TownState, id: string): boolean
-	if id ~= "Water" and id ~= "Food" then
-		return false
-	end
-	return state.Resources[id :: any] < state.Capacity[id :: any] * UiConfig.LowShare
-		or os.clock() < (shortageUntil[id] or 0)
-end
-
-local function warn(state: TownState)
-	if state.Flood > TownConfig.FloodDamageAbove then
-		view.SetWarning("The flood is breaking homes! Get out of the rain!", "Drain", Theme.Sky)
-	elseif state.Flood > 0.08 then
-		view.SetWarning("Streets are flooding. Stay out of the rain for a while.", "Drain", Theme.Sky)
-	elseif isLow(state, "Water") then
-		view.SetWarning(
-			if hasWorking(state, "Water", "Rain")
-				then "We're thirsty! Stand under the rain cloud."
-				else "We're thirsty! Build a rain barrel.",
-			"Water",
-			Theme.Berry
-		)
-	elseif isLow(state, "Food") then
-		view.SetWarning(
-			if hasWorking(state, "Food", "Sun")
-				then "We're hungry! Take our farms into the sun."
-				else "We're hungry! Build a farm.",
-			"Food",
-			Theme.Berry
-		)
-	else
-		view.SetWarning(nil, "Alert", Theme.Berry)
-	end
-end
-
--- What the people ask to be built or dug, if that is what they ask for, and whether it belongs inside the golem.
-local function buildRequest(state: TownState): (boolean, boolean)
+local function goalOf(state: State): CityWords.Goal?
 	local request = state.Request
-	local config = request and RequestConfig[request.Kind]
-	if config == nil then
-		return false, false
-	end
-	local land = if config.District then DistrictConfig[config.District] else nil
-	local kind = string.match(config.Goal, "^Build:(%w+)$")
-	local place = if kind and BuildingConfig[kind] then BuildingConfig[kind].Place else nil
-	return kind ~= nil or config.Goal == "Dig",
-		config.Goal == "Dig" or place == "Inside" or (land ~= nil and land.Inside == true)
+	return if request then CityWords.Goal(state, KingdomRequestConfig[request.Kind]) else nil
 end
 
-local function showRequest(state: TownState)
+local function showRequest(state: State)
 	if doneText and os.clock() < doneUntil then
-		view.SetRequest(doneText, 1, true)
+		view.SetRequest(doneText, 1, true, nil, false)
 		return
 	end
-	local request = state.Request
-	local config = request and RequestConfig[request.Kind]
-	if request and config then
-		local done, amount = controllers.CaveController.Goal(state)
-		if done == nil and config.Amount > 1 and string.find(config.Goal, "^Build:") then
-			done, amount = math.floor(request.Progress * config.Amount + 0.01), config.Amount
-		end
-		view.SetRequest(
-			config.Text,
-			request.Progress,
-			false,
-			if done then `{done} of {amount}` else nil,
-			(buildRequest(state))
-		)
+	local goal = goalOf(state)
+	if goal then
+		view.SetRequest(goal.Text, goal.Share, false, goal.Counted, true)
 	else
-		view.SetRequest(nil, 0, false)
+		view.SetRequest(nil, 0, false, nil, false)
 	end
 end
 
 local function progressOf(kind: string): number
 	local state = mine()
-	return if state then controllers.TownStore.WonderProgress(state, kind) else 0
+	return if state then KingdomSim.CultureProgress(state, kind) else 0
 end
 
 -- Compares the book with what it held before. What a town has when it first arrives here is not news.
-local function updateBook(state: TownState)
+local function updateBook(state: State)
 	local waiting = stone
-	if waiting and ((state :: any).Golem == waiting.Kind or os.clock() > waiting.Until) then
+	if waiting and (state.Golem == waiting.Kind or os.clock() > waiting.Until) then
 		stone = nil
 	end
 	local pages = BookView.Read(state, progressOf, if stone then stone.Kind else nil)
@@ -211,7 +141,7 @@ local function pickStone(kind: string)
 		return
 	end
 	stone = { Kind = kind, Until = os.clock() + UiConfig.GolemPickSeconds }
-	Remotes.FireServer("GolemPick", kind)
+	Remotes.FireServer("PickGolem", kind)
 	Feel.Buzz("Place")
 	updateBook(state)
 	task.delay(UiConfig.GolemPickSeconds + 0.1, function()
@@ -229,6 +159,19 @@ local function forgetPage()
 	end
 end
 
+local function relayout()
+	if canvas.W > 0 then
+		local touch = canvas.Input == "Touch"
+		local new = CityLayout.Hud(canvas.W, canvas.H, touch, castle)
+		layout = new
+		local pad = canvas.Input == "Gamepad"
+		view.Apply(new, touch, if pad then "Y" else "B", if pad then "X" else "I")
+		menu.Apply(new)
+		book.Apply(new)
+		sheet.Apply(new)
+	end
+end
+
 local function refresh()
 	local state = mine()
 	if state == nil then
@@ -239,22 +182,24 @@ local function refresh()
 		return -- what comes now is the copy that fights
 	end
 	mount.Root.Visible = true
-	local tier = TownConfig.Tiers[state.Tier]
-	view.SetPeople(math.floor(state.Population), state.Housing, if tier then tier.Name else "Camp")
-	view.SetMood(state.Mood)
-	for _, id in HudView.Order do
-		local rate = rates[id] or 0
-		view.SetResource(
-			id,
-			state.Resources[id :: any],
-			state.Capacity[id :: any],
-			if rate > UiConfig.RateShownAbove then rate else nil,
-			isLow(state, id)
-		)
+	if castle ~= CityWords.ShowsCastle(state) then
+		castle = not castle
+		relayout()
 	end
-	warn(state)
+	local tier = TownConfig.Kingdom.Tiers[state.Tier]
+	view.SetPeople(CityWords.People(state), CityWords.Beds(state), state.Mood, if tier then tier.Name else "Camp")
+	view.SetGoods(CityWords.Bar(state, if layout then layout.GoodsShown else 4))
+	view.SetCastle(if castle then state.Castle.Rank else nil)
+	if battleKey then
+		battleKey.SetVisible(CityWords.Most(state) >= CityUiConfig.BattleFrom)
+	end
+	warning = warn(CityWords.Warning(state), os.clock())
+	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
 	updateBook(state)
+	if open == "Kingdom" then
+		sheet.Set(CityFeed.Sheet(state))
+	end
 end
 
 -- One moment after the other. They wait while something else has the screen.
@@ -264,7 +209,7 @@ local function runMoments()
 	end
 	celebrating = true
 	while moments[1] do
-		if fighting or open ~= nil or controllers.CaveController.Tool() ~= nil then
+		if fighting or open ~= nil or controllers.CityController.IsOpen() then
 			task.wait(0.3)
 			continue
 		end
@@ -276,7 +221,7 @@ local function runMoments()
 	celebrating = false
 end
 
-local function celebrate(key: string, moment: HudView.Moment)
+local function celebrate(key: string, moment: MomentView.Moment)
 	if #moments >= UiConfig.MaxMoments then
 		return -- the mark on the book is enough
 	end
@@ -307,25 +252,9 @@ local function timeAway(seconds: number): string
 	return say(math.max(1, math.floor(seconds / 60)), "minute")
 end
 
-local function buildingName(state: TownState?, id: number?): string
-	if state and id then
-		for _, building in state.Buildings do
-			if building.Id == id then
-				return BuildingConfig[building.Kind].Name
-			end
-		end
-	end
-	return "building"
-end
-
-local function finishedWonder(state: TownState?, id: number?): BuildingConfig.Building?
-	for _, building in if state then state.Buildings else {} do
-		if building.Id == id then
-			local config = BuildingConfig[building.Kind]
-			return if config.Culture then config else nil
-		end
-	end
-	return nil
+local function buildingName(state: State?, id: number?): string
+	local building = if state and id then CityWords.Building(state, id) else nil
+	return if building then CityConfig[building.Kind].Name else "building"
 end
 
 -- Events about something in the town book. Kinds and ids this client doesn't know are passed over.
@@ -374,29 +303,26 @@ local function onFound(kind: string, id: string)
 	end
 end
 
-local function onEvent(townId: number, event: Types.TownEvent)
+local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId or fighting then
 		return
 	end
 	local state = mine()
 	local kind, id = event.Kind, event.Id
+	local building = controllers.CityController.IsOpen()
 	if kind == "Broken" then
-		HudController.Toast(`Your {buildingName(state, event.BuildingId)} broke. Sit down to repair it.`, "Bad")
+		HudController.Toast(`Your {buildingName(state, event.BuildingId)} broke. Repair it!`, "Bad")
 	elseif kind == "Left" then
 		HudController.Toast("Someone packed a tiny bag and left.", "Bad")
-	elseif kind == "Shortage" and event.Resource then
-		shortageUntil[event.Resource] = os.clock() + UiConfig.WarningSeconds
-		refresh()
 	elseif kind == "FloodEnd" then
 		HudController.Toast("The streets are dry again.", "Good")
 	elseif kind == "Secret" then
-		-- CaveController lets it jump out of the rock while the cave is in view; the rare ones are worth a word
-		local rare = id == "Crystal" or id == "Fossil"
-		if rare or controllers.CaveController.Tool() == nil then
+		-- CityController lets it jump out of the rock while the cave is in view; the rare ones are worth a word
+		if id == "Crystal" or id == "Fossil" or not building then
 			HudController.Toast(event.Text or "Something was hidden in the rock!", "Good")
 		end
 	elseif kind == "RequestDone" then
-		if controllers.BuildController.IsOpen() then
+		if building then
 			HudController.Toast(event.Text or "Thank you, giant!", "Good") -- the bubble is not on screen now
 		end
 		doneText = event.Text or "Thank you, giant!"
@@ -405,21 +331,55 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		task.delay(UiConfig.RequestDoneSeconds + 0.05, refresh)
 	elseif kind == "Legend" then
 		HudController.Toast("A new story in your town book.", "Info")
-	elseif kind == "DistrictUnlocked" and event.District then
-		local district = DistrictConfig[event.District]
-		plain("New land to settle", district.Name .. "!", district.Hint)
+	elseif kind == "DistrictUnlocked" and event.Grid then
+		local grid = GridConfig.Grids[event.Grid]
+		plain("New land to settle", grid.Name .. "!", grid.Hint)
 	elseif kind == "TierUp" then
-		local tier = TownConfig.Tiers[event.Amount or (state and state.Tier) or 1]
+		local tier = TownConfig.Kingdom.Tiers[event.Amount or (state and state.Tier) or 1]
 		if tier then
-			plain("Look how big you are!", `You're a {tier.Name}!`, `{tier.Population} tiny people call you home.`)
+			plain("Look how big you are!", `You're a {tier.Name}!`, `{tier.People} tiny people call you home.`)
 		end
+	elseif kind == "RankUp" and id and PeopleConfig.Ranks[id] then
+		plain(
+			"They rose!",
+			`Your first {PeopleConfig.Ranks[id].Name}!`,
+			"They can do new work, and they wish for new things."
+		)
+	elseif kind == "Rose" then
+		if not (event.BuildingId and buildingName(state, event.BuildingId) == CityConfig.Keep.Name) then
+			local rank = PeopleConfig.Order[event.Amount or 2]
+			HudController.Toast(
+				`A house of {if rank then PeopleConfig.Ranks[rank].Name else "finer people"} now!`,
+				"Good"
+			)
+		else
+			HudController.Toast("Your Keep grew taller!", "Good")
+		end
+	elseif kind == "WantsRise" then
+		if os.clock() - wantsAt > CityUiConfig.WarnEvery then
+			wantsAt = os.clock()
+			HudController.Toast("A house is ready to rise. Look for the green arrow!", "Good")
+		end
+	elseif kind == "CastleUp" then
+		celebrate("Castle", {
+			Over = "Trumpets!",
+			Title = `{CityWords.CastleNames[math.clamp(event.Amount or 1, 1, #CityWords.CastleNames)]}!`,
+			Sub = "Your castle has a new rank.",
+			Seconds = UiConfig.StorySeconds,
+			Color = Theme.Persimmon,
+			Confetti = true,
+			Icon = "Castle",
+		})
+	elseif kind == "ExpeditionBack" then
+		HudController.Toast("Your travellers are back, with full bags!", "Good")
 	elseif kind == "Built" then
-		local built = finishedWonder(state, event.BuildingId)
-		if built then
+		local built = if state and event.BuildingId then CityWords.Building(state, event.BuildingId) else nil
+		local config = if built then CityConfig[built.Kind] else nil
+		if config and (config.Culture or config.Group == "Kingdom") then
 			celebrate("Wonder", {
-				Over = "Your people built a wonder!",
-				Title = built.Name,
-				Sub = built.Description,
+				Over = "Your people finished something great!",
+				Title = config.Name,
+				Sub = config.Description,
 				Seconds = UiConfig.StorySeconds,
 				Color = Theme.Persimmon,
 				Confetti = true,
@@ -442,32 +402,65 @@ local function onEvent(townId: number, event: Types.TownEvent)
 end
 
 -- One sheet at a time; nil closes it.
-local function show(name: "Settings" | "Book" | nil)
-	if name ~= nil and (fighting or controllers.BuildController.IsOpen()) then
+local function show(name: Sheet?, page: CitySheet.Page?)
+	-- While building only the kingdom sheet opens; the others would cover the work for no reason
+	if name ~= nil and (fighting or (name ~= "Kingdom" and controllers.CityController.IsOpen())) then
 		return
 	end
 	local before = open
-	if name == before then
+	if name == before and page == nil then
 		return
 	end
 	open = name
 	menu.Open(if name == "Settings" then name else nil)
-	if before == "Book" then
+	if before == "Book" and name ~= "Book" then
 		forgetPage()
 		book.SetOpen(false)
 	end
-	if name == "Book" then
+	if name == "Book" and before ~= "Book" then
 		book.SetOpen(true)
 	end
+	local state = mine()
+	if name == "Kingdom" and state then
+		sheet.Set(CityFeed.Sheet(state))
+	end
+	sheet.Open(if name == "Kingdom" then page or "Goods" else nil)
 	refresh()
 	GuiService.SelectedObject = if name == nil or Screen.Input() ~= "Gamepad"
 		then nil
 		elseif name == "Book" then book.First
+		elseif name == "Kingdom" then sheet.First
 		else menu.First()
 end
 
 local function toggle(name: "Settings" | "Book")
 	show(if open == name then nil else name)
+end
+
+-- The kingdom sheet at one of its pages: goods, people or castle.
+function HudController.OpenSheet(page: CitySheet.Page?)
+	show("Kingdom", page or "Goods")
+end
+
+function HudController.IsSheetOpen(): boolean
+	return open ~= nil
+end
+
+local COLORS: { [string]: Color3 } =
+	{ Battle = Theme.Plum, Deep = Theme.Sky, Expeditions = Theme.Leaf, Boarding = Theme.Berry }
+
+-- One more key on the HUD, for other parts of the game. `icon` is a name of Ui/Icons ("Deep", "Expedition" and "Boarding"
+-- are there), `text` about nine letters; lower `order` comes first, and Battle has 10. Four keys fit. Call it from Start, or
+-- from an Init later than Priority 50. The answer has SetVisible, SetText, SetDot, SetColor and Pulse.
+-- An unknown icon is an empty picture. A second call with the same id replaces the key.
+function HudController:AddButton(id: string, icon: string, text: string, order: number, onPress: () -> ()): CityHud.Slot
+	assert(view, "HudController has not started yet: call AddButton from Start")
+	return view.AddSlot(id, icon, text, order, COLORS[id] or Theme.Sky, function()
+		if not fighting and not controllers.CityController.IsOpen() then
+			show(nil)
+			onPress()
+		end
+	end)
 end
 
 local function hasBattle(): boolean
@@ -477,7 +470,7 @@ end
 
 -- BattleController explains the isle the first time, and says what is missing when the town is too small.
 local function fight()
-	if hasBattle() and not fighting and not controllers.BuildController.IsOpen() then
+	if hasBattle() and not fighting and not controllers.CityController.IsOpen() then
 		show(nil)
 		local battle: any = controllers.BattleController
 		battle.Enter()
@@ -485,10 +478,7 @@ local function fight()
 end
 
 local function applyQuality()
-	local set: ((level: Settings.Quality) -> ())? = controllers.TownRenderer and controllers.TownRenderer.SetQuality
-	if set then
-		set(Settings.GetQuality())
-	end
+	controllers.StageController.SetQuality(Settings.GetQuality())
 end
 
 -- The battle screen takes over while this player fights, and hands everything back afterwards.
@@ -499,10 +489,9 @@ local function onBattle()
 	end
 	if now then
 		show(nil)
-		view.SetWarning(nil, "Alert", Theme.Berry)
+		view.SetWarning(nil, "Alert")
 	end
 	fighting = now
-	lastState = nil -- spoils are not production
 	view.SetFighting(now)
 	refresh()
 end
@@ -535,30 +524,40 @@ end
 function HudController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownHud", 7, function(width, height, input)
-		local layout = Layout.Hud(width, height, input == "Touch")
-		view.Apply(layout, input == "Touch", if input == "Gamepad" then "Y" else "B")
-		menu.Apply(layout)
-		book.Apply(layout)
+		canvas.W, canvas.H, canvas.Input = width, height, input
+		relayout()
+		refresh()
 		moveChat(input)
 	end)
 	mount.Root.Visible = false
-	view = HudView.new(mount.Root, {
+	view = CityHud.new(mount.Root, {
 		Request = function()
-			local state = mine()
-			if state then
-				local _, inside = buildRequest(state)
-				if inside then
-					controllers.BuildController.GoInside()
-				else
-					controllers.BuildController.Toggle()
-				end
+			controllers.CityController.ShowRequest()
+		end,
+		Warning = function()
+			local now = warning
+			if now and now.Building then
+				controllers.CityController.ShowBuilding(now.Building)
+			elseif now and now.Good then
+				show("Kingdom", "Goods")
 			end
 		end,
+		People = function()
+			show("Kingdom", "People")
+		end,
+		Goods = function()
+			show("Kingdom", "Goods")
+		end,
+		Castle = function()
+			show("Kingdom", "Castle")
+		end,
 		Inside = function()
-			controllers.BuildController.GoInside()
+			show(nil)
+			controllers.CityController.GoInside()
 		end,
 		Build = function()
-			controllers.BuildController.Toggle()
+			show(nil)
+			controllers.CityController.Toggle()
 		end,
 		Book = function()
 			toggle("Book")
@@ -566,8 +565,19 @@ function HudController:Init(loaded: { [string]: any })
 		Settings = function()
 			toggle("Settings")
 		end,
-		Battle = fight,
 	})
+	sheet = CitySheet.new(mount.Root, {
+		Close = function()
+			show(nil)
+		end,
+		Turn = function(page: CitySheet.Page)
+			show("Kingdom", page)
+		end,
+	})
+	if hasBattle() then
+		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 10, fight);
+		(battleKey :: CityHud.Slot).SetVisible(false)
+	end
 	book = BookView.new(mount.Root, {
 		Close = function()
 			show(nil)
@@ -577,7 +587,7 @@ function HudController:Init(loaded: { [string]: any })
 			reading = key
 		end,
 		Preview = function(kind: string, viewport: ViewportFrame)
-			controllers.BuildController.Preview(kind, viewport)
+			controllers.StageController.Preview(kind, viewport)
 		end,
 		Pick = pickStone,
 	})
@@ -597,15 +607,13 @@ function HudController:Init(loaded: { [string]: any })
 end
 
 function HudController:Start()
-	local store, builder = controllers.TownStore, controllers.BuildController
-	store.Changed:Connect(function(townId: number, state: TownState)
+	local store, builder = controllers.TownStore, controllers.CityController
+	store.Changed:Connect(function(townId: number)
 		if townId == player.UserId then
-			measure(state)
 			refresh()
 		end
 	end)
 	store.Event:Connect(onEvent)
-	view.SetCanBattle(hasBattle())
 	Settings.Changed:Connect(function(name: string, value: any)
 		if name == "Quality" then
 			menu.SetQuality(value)
@@ -642,6 +650,12 @@ function HudController:Start()
 			book.Step(if key == Enum.KeyCode.ButtonL1 then -1 else 1)
 		elseif processed or fighting or builder.IsOpen() then
 			return
+		elseif key == Enum.KeyCode.G or (key == Enum.KeyCode.DPadRight and open == nil) then
+			show(if open == "Kingdom" then nil else "Kingdom", "Goods")
+		elseif key == Enum.KeyCode.P then
+			show("Kingdom", "People")
+		elseif key == Enum.KeyCode.ButtonX and open == nil then
+			builder.GoInside()
 		elseif key == Enum.KeyCode.M or (key == Enum.KeyCode.DPadUp and open == nil) then
 			toggle("Book")
 		elseif key == Enum.KeyCode.O or (key == Enum.KeyCode.DPadLeft and open == nil) then
@@ -650,21 +664,20 @@ function HudController:Start()
 			fight()
 		end
 	end)
-	local first = mine()
-	if first then
-		measure(first)
-	end
 	refresh()
-	-- While the people wait for a building or a room, the key that leads there breathes.
+	-- While the people wait for something to be built or dug, the key that leads there breathes.
 	while true do
 		task.wait(2)
 		local state = mine()
-		if state and not builder.IsOpen() and not fighting then
-			local building, inside = buildRequest(state)
-			if building and inside then
-				view.PulseInside()
-			elseif building then
-				view.PulseBuild(true)
+		if state and not builder.IsOpen() and not fighting and open == nil then
+			refresh() -- warnings come and go with time as well
+			local goal = goalOf(state)
+			if goal and (goal.Kind or goal.Tool) then
+				if goal.Grid == "Chest" then
+					view.PulseInside()
+				else
+					view.PulseBuild()
+				end
 			end
 		end
 	end

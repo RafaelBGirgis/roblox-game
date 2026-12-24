@@ -793,7 +793,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		for _, part in info.Cost do
 			sign ..= `{part.Good}{math.ceil(part.Amount)}/{math.floor(part.Have)}`
 		end
-		if sign == paintSign or layout == nil then
+		local current = layout
+		if sign == paintSign or current == nil then
 			return
 		end
 		paintSign = sign
@@ -833,7 +834,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			if #items == 0 then
 				table.insert(items, { Text = "Nothing: it is free", Color = Pieces.Good })
 			end
-			Pieces.Row(paintNow, items, 10, 25, layout.Panel.W - 44, 14)
+			Pieces.Row(paintNow, items, 10, 25, current.Panel.W - 44, 14)
 		end
 	end
 

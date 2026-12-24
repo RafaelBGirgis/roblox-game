@@ -11,16 +11,18 @@ local GuiService = game:GetService("GuiService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
-local DistrictConfig = require(Shared.Config.DistrictConfig)
-local Types = require(Shared.Types)
+local CityUiConfig = require(Shared.Config.CityUiConfig)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
+local CityMath = require(Ui.CityMath)
 local Feel = require(Ui.Feel)
 local Settings = require(Ui.Settings)
 local ViewMath = require(Ui.ViewMath)
 
-type DistrictId = Types.DistrictId
+type DistrictId = GridConfig.GridId
 
 local CameraController = { Priority = 35 }
 
@@ -28,11 +30,12 @@ local STEP_NAME = "TownCamera"
 local player = Players.LocalPlayer :: Player
 local townStore: any = nil
 
+-- How the camera should stand
 type Aim = {
 	Yaw: number,
 	Pitch: number,
 	Zoom: number,
-	Pan: Vector2, -- body units from the middle of a cave, X and Y of the body
+	Pan: Vector2, -- body units from the middle of the grid: X, and Y in a cave or Z on a deck
 }
 
 local district: DistrictId? = nil
@@ -55,9 +58,12 @@ local touches: { [InputObject]: Vector2 } = {}
 local mouseDrag: Vector2? = nil
 local mouseButton: Enum.UserInputType? = nil
 local painting = false -- one finger and the left button belong to somebody else
--- Of a cave, as last fitted: body units for a pixel at zoom 1, how much of it is in view then, and half its size
+-- As last fitted: body units for a pixel at zoom 1, how much of the grid is in view then, and half its size
 local unitsPerPixel = 0
-local seenHalf, caveHalf = Vector2.zero, Vector2.zero
+local seenHalf, gridHalf = Vector2.zero, Vector2.zero
+local glance: { Position: Vector3, Until: number }? = nil
+-- The last fit is good until the grid or the room for it changes
+local fitted = { Id = nil :: DistrictId?, Free = Vector2.zero, Offset = Vector2.zero, Fov = 0, Distance = 1 }
 local walkScale: number? = nil -- body scale the walking distance was last set for
 local calmDistance: number? = nil -- body units; the player's own zoom from before a fight
 local walkSet = 0 -- the latest change of the distance wins
@@ -71,7 +77,7 @@ end
 
 local function handBack()
 	district, from, nowTarget, mouseDrag = nil, nil, nil, nil
-	leaving = false
+	leaving, glance = false, nil
 	glide = 1
 	table.clear(touches)
 	local camera = workspace.CurrentCamera
@@ -127,35 +133,38 @@ local function ease(share: number): number
 	return TweenService:GetValue(share, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
 end
 
--- The ground and the roof of every plot, from the point the camera looks at, in body units.
-local function plotPoints(id: DistrictId): { Vector3 }
-	local lift = UiConfig.DistrictViews[id].Lift
-	local points = {}
-	local cave = DistrictConfig[id].Cave
-	if cave then
-		-- The corners of the rock's face, which is what the camera looks at
-		for _, x in { -0.5, 0.5 } do
-			for _, y in { 0, cave.Rows * cave.Cell.Y } do
-				table.insert(points, Vector3.new(x * cave.Columns * cave.Cell.X, y - lift, 0))
-			end
-		end
-		return points
-	end
-	for _, at in DistrictConfig[id].Plots do
-		table.insert(points, at - Vector3.new(0, lift, 0))
-		table.insert(points, at + Vector3.new(0, UiConfig.BuildingHeight * 0.6 - lift, 0))
-	end
-	return points
+local function clampPan(pan: Vector2, zoom: number): Vector2
+	local id = district
+	local most = if id and GridConfig.Grids[id].Kind == "Deck"
+		then gridHalf * math.clamp(1 - zoom * 0.75, 0, 1) -- seen aslant, so only roughly
+		else (gridHalf - seenHalf * zoom):Max(Vector2.zero)
+	return Vector2.new(math.clamp(pan.X, -most.X, most.X), math.clamp(pan.Y, -most.Y, most.Y))
 end
 
-local function clampPan(pan: Vector2, zoom: number): Vector2
-	local most = (caveHalf - seenHalf * zoom):Max(Vector2.zero)
-	return Vector2.new(math.clamp(pan.X, -most.X, most.X), math.clamp(pan.Y, -most.Y, most.Y))
+-- Looks over the golem's shoulder at a place in the world for a moment. True while it does.
+local function stepGlance(camera: Camera, root: BasePart, humanoid: Humanoid?, scale: number, dt: number): boolean
+	local seen = glance
+	if seen == nil then
+		return false
+	end
+	if os.clock() > seen.Until or (humanoid and humanoid.MoveDirection.Magnitude > 0.1) then
+		glance = nil
+		from, glide, leaving = camera.CFrame, 0, true
+		return false
+	end
+	camera.CameraType = Enum.CameraType.Scriptable
+	local head = root.Position + Vector3.new(0, 1.5 * scale, 0)
+	local away = Vector3.new(seen.Position.X - head.X, 0, seen.Position.Z - head.Z)
+	away = if away.Magnitude > 1 then away.Unit else root.CFrame.LookVector
+	local eye = head - away * CityUiConfig.GlanceBack * scale + Vector3.new(0, CityUiConfig.GlanceUp * scale, 0)
+	glide = math.min(1, glide + dt / CityUiConfig.GlanceGlide)
+	camera.CFrame = (from or camera.CFrame):Lerp(CFrame.lookAt(eye, seen.Position), ease(glide))
+	return true
 end
 
 local function stepDistrict(camera: Camera, dt: number)
 	local id = district
-	if id == nil and not leaving then
+	if id == nil and not leaving and glance == nil then
 		return
 	end
 	local character = player.Character
@@ -169,6 +178,9 @@ local function stepDistrict(camera: Camera, dt: number)
 	camera.CameraType = Enum.CameraType.Scriptable
 	local scale = Body.Scale(host)
 
+	if id == nil and stepGlance(camera, root, humanoid, scale, dt) then
+		return
+	end
 	if leaving then
 		glide = math.min(1, glide + dt / UiConfig.LeaveSeconds)
 		local start = from or camera.CFrame
@@ -182,20 +194,20 @@ local function stepDistrict(camera: Camera, dt: number)
 		return
 	end
 
-	local view = UiConfig.DistrictViews[id :: DistrictId]
-	local deck = Body.DeckCFrame(host, id :: DistrictId)
-	if deck == nil then
+	if id == nil then
+		return
+	end
+	local base = CityMath.Base(host, id, scale)
+	if base == nil then
 		return
 	end
 	readSticks(dt)
 
 	-- Everything drifts to its goal; travelling far lifts the camera away a little so it passes around the head.
 	local alpha = 1 - math.exp(-dt * UiConfig.CameraSpeed)
-	local land = DistrictConfig[id :: DistrictId]
-	local cave = land.Cave
-	local goalTarget = if cave
-		then deck * (Vector3.new(0, view.Lift, -land.Size.Y / 2) * scale) - root.Position
-		else deck.Position + Vector3.new(0, view.Lift * scale, 0) - root.Position
+	local cave = GridConfig.Grids[id].Kind == "Cave"
+	local middle, half = CityMath.Middle(id)
+	local goalTarget = base * (middle * scale) - root.Position
 	local viewport = camera.ViewportSize
 	local home = walkingFov or camera.FieldOfView
 	walkingFov = home
@@ -205,38 +217,37 @@ local function stepDistrict(camera: Camera, dt: number)
 	local center = freeCenter or viewport / 2
 	local free = if freeCenter then freeSize else viewport * 0.7
 	local goalOffset = center - viewport / 2
-	local edge = if cave then UiConfig.CaveMargin else math.min(UiConfig.FitMargin, free.Y * UiConfig.FitMarginShare)
-	local margin = Vector2.new(edge, edge) * 2
-	local points = plotPoints(id :: DistrictId)
-	local fit = if cave
-		then ViewMath.FitOrbit(
-			points,
-			view.Yaw,
-			view.Pitch,
-			wanted,
-			viewport.Y,
-			goalOffset,
-			free - margin,
-			UiConfig.CaveNearest
-		)
-		else ViewMath.FitDistance(
-			points,
-			view.Yaw,
-			view.Pitch,
-			wanted,
-			viewport.Y,
-			free - margin,
-			UiConfig.NearestView
-		)
-	if cave then
-		unitsPerPixel = fit * math.tan(math.rad(wanted) / 2) / (viewport.Y / 2)
-		seenHalf = free / 2 * unitsPerPixel
-		caveHalf = Vector2.new(cave.Columns * cave.Cell.X, cave.Rows * cave.Cell.Y) / 2
-		if untouched then
-			aim.Zoom = math.min(1, cave.Cell.X / unitsPerPixel / UiConfig.CaveCellPixels)
-		end
-		aim.Pan = clampPan(aim.Pan, aim.Zoom)
+	if fitted.Id ~= id or fitted.Free ~= free or fitted.Offset ~= goalOffset or fitted.Fov ~= wanted then
+		local edge = if cave
+			then UiConfig.CaveMargin
+			else math.min(UiConfig.FitMargin, free.Y * UiConfig.FitMarginShare)
+		local view = CityUiConfig.Views[id]
+		fitted = {
+			Id = id,
+			Free = free,
+			Offset = goalOffset,
+			Fov = wanted,
+			Distance = ViewMath.FitOrbit(
+				CityMath.Corners(id),
+				view.Yaw,
+				view.Pitch,
+				wanted,
+				viewport.Y,
+				goalOffset,
+				free - Vector2.new(edge, edge) * 2,
+				UiConfig.CaveNearest
+			),
+		}
 	end
+	local fit = fitted.Distance
+	unitsPerPixel = fit * math.tan(math.rad(wanted) / 2) / (viewport.Y / 2)
+	seenHalf = free / 2 * unitsPerPixel
+	gridHalf = half
+	if untouched then
+		-- Cells no finger can hit are of no use: a small screen starts nearer
+		aim.Zoom = math.clamp(GridConfig.Cell / unitsPerPixel / UiConfig.CaveCellPixels, UiConfig.CaveZoomMin, 1)
+	end
+	aim.Pan = clampPan(aim.Pan, aim.Zoom)
 	if nowTarget == nil then
 		nowTarget, nowDistance, nowOffset = goalTarget, fit, goalOffset
 		now = table.clone(aim)
@@ -249,7 +260,8 @@ local function stepDistrict(camera: Camera, dt: number)
 	now.Pitch += (aim.Pitch - now.Pitch) * alpha
 	now.Zoom += (aim.Zoom - now.Zoom) * alpha
 	now.Pan = now.Pan:Lerp(aim.Pan, alpha)
-	local panned = target + (deck.Rotation * Vector3.new(now.Pan.X, now.Pan.Y, 0)) * scale
+	local pan = if cave then Vector3.new(now.Pan.X, now.Pan.Y, 0) else Vector3.new(now.Pan.X, 0, now.Pan.Y)
+	local panned = target + (base.Rotation * pan) * scale
 
 	local travel = (goalTarget - target).Magnitude
 	local distance = nowDistance * scale * now.Zoom + travel * 0.6
@@ -333,14 +345,16 @@ function CameraController.FocusDistrict(id: DistrictId?)
 			glide = 0
 			leaving = true
 			district = nil
+			fitted.Id = nil
 			mouseDrag = nil
 			table.clear(touches)
 		end
 		return
 	end
-	if DistrictConfig[id] == nil then
+	if GridConfig.Grids[id] == nil then
 		return
 	end
+	glance = nil
 	if district == nil then
 		from = camera.CFrame
 		glide = 0
@@ -348,7 +362,7 @@ function CameraController.FocusDistrict(id: DistrictId?)
 	end
 	leaving = false
 	district = id
-	local view = UiConfig.DistrictViews[id]
+	local view = CityUiConfig.Views[id]
 	aim = { Yaw = view.Yaw, Pitch = view.Pitch, Zoom = 1, Pan = Vector2.zero }
 	untouched = true
 end
@@ -367,17 +381,16 @@ function CameraController.Orbit(yaw: number, pitch: number)
 	if district == nil then
 		return
 	end
-	local view = UiConfig.DistrictViews[district :: DistrictId]
-	local home, limit = view.Yaw, view.YawLimit or UiConfig.OrbitYawLimit
+	local view = CityUiConfig.Views[district :: DistrictId]
+	local home, limit = view.Yaw, view.YawLimit
 	aim.Yaw = math.clamp(aim.Yaw + yaw, home - limit, home + limit)
-	aim.Pitch = math.clamp(aim.Pitch + pitch, view.PitchMin or UiConfig.PitchMin, view.PitchMax or UiConfig.PitchMax)
+	aim.Pitch = math.clamp(aim.Pitch + pitch, view.PitchMin, view.PitchMax)
 end
 
--- `at` stays where it is on the screen in a cave: a point as InputObject.Position gives it.
+-- `at` stays where it is on the screen: a point as InputObject.Position gives it.
 function CameraController.Zoom(factor: number, at: Vector2?)
-	local cave = district and DistrictConfig[district :: DistrictId].Cave
-	if cave == nil then
-		aim.Zoom = math.clamp(aim.Zoom * factor, UiConfig.ZoomMin, UiConfig.ZoomMax)
+	local id = district
+	if id == nil then
 		return
 	end
 	local before = aim.Zoom
@@ -385,27 +398,45 @@ function CameraController.Zoom(factor: number, at: Vector2?)
 	untouched = false
 	local center = freeCenter
 	if at and center then
-		-- The right of the screen is the body's X-
 		local beside = at + GuiService:GetGuiInset() - center
-		aim.Pan -= beside * unitsPerPixel * (before - aim.Zoom)
+		aim.Pan -= CityMath.Slide(id, beside, aim.Yaw, aim.Pitch) * unitsPerPixel * (before - aim.Zoom)
 	end
 	aim.Pan = clampPan(aim.Pan, aim.Zoom)
 end
 
--- Moves the view over a cave with a drag of so many pixels. Returns the pixels there was no more room for.
+-- Moves the view over the grid with a drag of so many pixels. Returns the pixels there was no more room for.
 function CameraController.Pan(delta: Vector2): Vector2
-	local perPixel = unitsPerPixel * aim.Zoom
-	if district == nil or DistrictConfig[district :: DistrictId].Cave == nil or perPixel <= 0 then
+	local id, perPixel = district, unitsPerPixel * aim.Zoom
+	if id == nil or perPixel <= 0 then
 		return delta
 	end
-	local wanted = aim.Pan + delta * perPixel
-	aim.Pan = clampPan(wanted, aim.Zoom)
-	return (wanted - aim.Pan) / perPixel
+	local way = CityMath.Slide(id, delta, aim.Yaw, aim.Pitch) * perPixel
+	local before = aim.Pan
+	aim.Pan = clampPan(before + way, aim.Zoom)
+	local share = if way.Magnitude > 1e-6 then math.clamp((aim.Pan - before).Magnitude / way.Magnitude, 0, 1) else 1
+	return delta * (1 - share)
 end
 
--- Moves the view so that a place in the cave is well inside it: body units from the middle of the rock.
+-- The angle the view is turned to, for keys that move a cursor over the ground.
+function CameraController.Yaw(): number
+	return aim.Yaw
+end
+
+-- Looks at a place in the world for a moment, then hands the camera back. Walking on ends it at once.
+function CameraController.Glance(position: Vector3)
+	local camera = workspace.CurrentCamera
+	if camera and district == nil and not leaving then
+		from, glide = camera.CFrame, 0
+		glance = { Position = position, Until = os.clock() + CityUiConfig.GlanceSeconds }
+	end
+end
+
+-- Moves the view so that a place of the grid is well inside it: body units from its middle, as Aim.Pan.
 function CameraController.Show(place: Vector2)
 	local reach = seenHalf * aim.Zoom * UiConfig.CursorEdge
+	if untouched and aim.Zoom < 1 then
+		untouched = false -- the player looks closer now; a new layout must not throw the view back
+	end
 	local pan = aim.Pan
 	aim.Pan = clampPan(
 		Vector2.new(
@@ -481,12 +512,10 @@ local function onChanged(input: InputObject, processed: boolean)
 			if was > 10 and is > 10 then
 				CameraController.Zoom(was / is, (position + other) / 2)
 			end
-			if painting then
-				-- Over the cave as far as it goes, then around it
-				drag(CameraController.Pan((position - before) / 2))
-			end
+			-- Over the land as far as it goes, then around it
+			drag(CameraController.Pan((position - before) / 2))
 		elseif not painting then
-			drag(position - before)
+			drag(CameraController.Pan(position - before))
 		end
 	elseif input.UserInputType == Enum.UserInputType.MouseMovement then
 		local before = mouseDrag
@@ -495,6 +524,8 @@ local function onChanged(input: InputObject, processed: boolean)
 			mouseDrag = position
 			if mouseButton == Enum.UserInputType.MouseButton3 then
 				CameraController.Pan(position - before)
+			elseif mouseButton == Enum.UserInputType.MouseButton1 then
+				drag(CameraController.Pan(position - before))
 			else
 				drag(position - before)
 			end
@@ -596,7 +627,7 @@ function CameraController:Start()
 		table.clear(touches)
 	end)
 	if townStore then
-		townStore.Event:Connect(function(townId: number, event: Types.TownEvent)
+		townStore.Event:Connect(function(townId: number, event: KingdomTypes.KingdomEvent)
 			if townId == player.UserId and event.Kind == "Quake" then
 				CameraController.Shake(event.Amount or 0.5)
 				Feel.Buzz("Quake")

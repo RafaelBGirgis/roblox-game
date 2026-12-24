@@ -76,7 +76,9 @@ function CitySheet.new(root: Frame, actions: Actions)
 		ZIndex = 10,
 		Parent = root,
 	})
-	shade.Activated:Connect(actions.Close)
+	shade.Activated:Connect(function()
+		actions.Close()
+	end)
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Sheet", Radius = 22, Active = true, Parent = shade })
 	local close = Kit.Key({

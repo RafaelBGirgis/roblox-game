@@ -4,13 +4,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local BuildingConfig = require(Shared.Config.BuildingConfig)
+local CityConfig = require(Shared.Config.CityConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
-local Types = require(Shared.Types)
+local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Icons = require(script.Parent.Icons)
@@ -76,7 +76,7 @@ end
 
 -- `progress` says how near the town is to a wonder, 0..1. Parts of the state that are missing count as empty. `golem` is
 -- the stone to show as this golem's own, if that is not what the state says (yet).
-function BookView.Read(state: Types.TownState, progress: (kind: string) -> number, golem: string?): { Page }
+function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string) -> number, golem: string?): { Page }
 	local loose = state :: any
 	local lived: { string } = loose.Residents or {}
 	local held: { [string]: number } = loose.Festivals or {}
@@ -134,8 +134,8 @@ function BookView.Read(state: Types.TownState, progress: (kind: string) -> numbe
 	end
 
 	local wonders = blank("Wonders", "Wonders", "Wonders", "Wonder", 90, 0)
-	for _, kind in sorted(BuildingConfig) do
-		local config = BuildingConfig[kind]
+	for _, kind in sorted(CityConfig) do
+		local config = CityConfig[kind]
 		local culture = config.Culture
 		if culture then
 			local found = false
@@ -160,7 +160,11 @@ function BookView.Read(state: Types.TownState, progress: (kind: string) -> numbe
 
 	local stones = blank("Golems", "What you are made of", "Your stone", "Golem", 92, 0)
 	local own = golem or loose.Golem or GolemConfig.Default
-	local most = math.floor(math.max(loose.MostPeople or 0, state.Population))
+	local living = 0
+	for _, count in state.People do
+		living += count
+	end
+	local most = math.floor(math.max(state.MostPeople or 0, living))
 	for _, id in sorted(GolemConfig.Kinds) do
 		local config = GolemConfig.Kinds[id]
 		local found = most >= config.UnlockPopulation or own == id
@@ -640,7 +644,7 @@ function BookView.new(root: Frame, actions: Actions)
 		draw()
 	end
 
-	function view.Apply(layout: Layout.Hud)
+	function view.Apply(layout: { Page: Layout.Rect })
 		area = layout.Page
 		arrange()
 		draw()

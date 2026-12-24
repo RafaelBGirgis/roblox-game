@@ -263,12 +263,13 @@ function CityHud.new(root: Frame, actions: Actions)
 		wideInside.Root.Visible = playing and wide
 		request.Visible = playing and hasRequest and not celebrating
 		warning.Visible = playing and warningText ~= "" and not celebrating
+		local current = layout
 		local slot = 0
 		for _, entry in added do
-			local place = nil
-			if entry.Visible and layout then
+			local place: Layout.Rect? = nil
+			if entry.Visible and current then
 				slot += 1
-				place = layout.Slots[slot]
+				place = current.Slots[slot]
 			end
 			entry.Key.Root.Visible = playing and place ~= nil
 			if place then
@@ -431,7 +432,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		}, press)
 		local entry: Added = { Id = id, Order = order, Visible = true, Key = key, Dot = BookView.Dot(key.Root) }
 		table.insert(added, entry)
-		table.sort(added, function(a, b)
+		table.sort(added, function(a: Added, b: Added): boolean
 			return a.Order < b.Order
 		end)
 		refresh()

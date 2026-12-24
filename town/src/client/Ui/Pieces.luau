@@ -97,7 +97,9 @@ function Pieces.Touch(parent: Instance, name: string, onPress: () -> ()): TextBu
 		ZIndex = 5,
 		Parent = parent,
 	})
-	button.Activated:Connect(onPress)
+	button.Activated:Connect(function()
+		onPress()
+	end)
 	return button
 end
 

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -73,7 +74,7 @@ function CityFeed.Paint(
 	touch: boolean
 ): CityBuildView.Paint
 	local info = CityWords.ToolInfo[tool]
-	local each = TownConfig.Kingdom.Paint[tool]
+	local each = KingdomSim.PaintCost(tool)
 	return {
 		Tool = tool,
 		Title = info.Name,
@@ -92,7 +93,12 @@ local function inspectText(state: State, building: Building): string
 	if building.Kind == "House" then
 		return "Everybody here has what they need."
 	elseif config.Serves then
-		return `{config.Description} The dots show how far it reaches.`
+		local homes = 0
+		for id in Grid.Near(state, building.Id, config.Range or 0) do
+			local near = CityWords.Building(state, id)
+			homes += if near and near.Kind == "House" then 1 else 0
+		end
+		return `{config.Description} {if homes == 1 then "1 home" else `{homes} homes`} in reach, along the dots.`
 	elseif building.Health < 0.7 then
 		return "A bit cracked. " .. config.Description
 	elseif config.Stock then
