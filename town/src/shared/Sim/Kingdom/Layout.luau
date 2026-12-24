@@ -99,20 +99,25 @@ local function castle(state: KingdomState): (number, number)
 			walls[cell] = true
 		elseif character == "w" then
 			moat[cell] = true
-		elseif character == "r" then
-			-- A bridge: the road crosses the water
-			local column = Grid.At(id, cell)
-			local left = column > 1 and string.sub(cells, cell - 1, cell - 1) == "w"
-			local right = column < columns and string.sub(cells, cell + 1, cell + 1) == "w"
-			local front = cell > columns and string.sub(cells, cell - columns, cell - columns) == "w"
-			local back = string.sub(cells, cell + columns, cell + columns) == "w"
-			moat[cell] = (left and right) or (front and back) or nil
 		end
 	end
 	for _, building in state.Buildings do
 		if building.Grid == id and (building.Kind == "Gatehouse" or building.Kind == "Watchtower") then
 			for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
 				walls[cell] = true
+			end
+		end
+	end
+	-- Where a road goes through, with wall or water on both sides, stands an open gate or a bridge: the ring is closed there
+	for cell = 1, #cells do
+		if string.sub(cells, cell, cell) == "r" then
+			local column = Grid.At(id, cell)
+			for _, ring in { walls, moat } do
+				local across = column > 1 and column < columns and ring[cell - 1] and ring[cell + 1]
+				local along = ring[cell - columns] and ring[cell + columns]
+				if across or along then
+					ring[cell] = true
+				end
 			end
 		end
 	end

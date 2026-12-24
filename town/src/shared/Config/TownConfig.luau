@@ -163,7 +163,7 @@ local TownConfig = {
 		RiseFade = 0.5, -- of the pace at which it grew, when a need is not met
 		LeastPay = 0.4, -- of their coins that people pay when nothing is met
 
-		SettleSeconds = 85, -- one person per this while a bed is free; faster with many free beds
+		SettleSeconds = 95, -- one person per this while a bed is free; faster with many free beds
 		SettleBeds = 5, -- each this many more free beds are one person more in that time
 		SettleSlowest = 0.2, -- of that pace, however sad the town
 		ComeBack = 2, -- times that pace until as many live here as once did
@@ -191,6 +191,8 @@ local TownConfig = {
 		CastleMood = 0.01,
 		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
 
+		PutOffSeconds = 240, -- a request to go somewhere that lies this long makes room for the next one
+		PutOffPatience = 6, -- other requests lie this many times as long before that
 		AwayCoinMinutes = 45, -- coins of so many minutes wait after a long sleep
 		ImportPeople = 40, -- from a town of the first version; the others follow when there are homes
 	},

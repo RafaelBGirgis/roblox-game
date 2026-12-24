@@ -86,6 +86,8 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return false
 	elseif goal.Name == "Sent" then
 		return canSend
+	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
+		return (Core.Count(state, "Keep")) > 0
 	elseif goal.Name == "Dig" then
 		local rock = 0
 		for _, id in Grid.Ids do
@@ -102,16 +104,33 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 	return true
 end
 
-local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
+-- What one has to leave the town for. Whoever doesn't feel like it is soon asked something else.
+local OUTINGS: { [string]: boolean } = { Feel = true, Gain = true, Friend = true, Rest = true, Sent = true }
+
+-- The next of the list that is neither done, nor put off, nor out of reach
+local function nextNew(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
 	for _, kind in requestOrder do
-		if memory.Finished[kind] == nil and isPossible(state, memory, kind, canSend) then
+		if memory.Finished[kind] == nil and not memory.Later[kind] and isPossible(state, memory, kind, canSend) then
 			return kind
 		end
+	end
+	return nil
+end
+
+local function pick(state: KingdomState, memory: Core.Memory, canSend: boolean): string?
+	local new = nextNew(state, memory, canSend)
+	if new then
+		return new
 	end
 	if memory.RequestWait > -TownConfig.RepeatGapSeconds then
 		return nil
 	end
-	-- Everything new is done or out of reach: the one they have not asked for the longest
+	-- Everything new is done or out of reach. First what was put off, then the one they have not asked for the longest
+	for _, kind in requestOrder do
+		if memory.Finished[kind] == nil and memory.Later[kind] and isPossible(state, memory, kind, canSend) then
+			return kind
+		end
+	end
 	local best: string? = nil
 	local oldest = math.huge
 	for _, kind in requestOrder do
@@ -150,6 +169,7 @@ function Requests.Step(
 		if memory.RequestWait <= 0 then
 			local kind = pick(state, memory, canSend)
 			if kind then
+				memory.RequestAge = 0
 				state.Request = { Id = state.NextId, Kind = kind, Progress = 0 }
 				state.NextId += 1
 				table.insert(events, { Kind = "RequestNew", Id = kind, Text = KingdomRequestConfig[kind].Text })
@@ -159,7 +179,24 @@ function Requests.Step(
 		local config = KingdomRequestConfig[open.Kind]
 		local amount, isTotal = measure(state, memory, open.Kind, sensors, dt)
 		open.Progress = Core.Unit((if isTotal then 0 else open.Progress) + amount / config.Amount)
-		if open.Progress >= 1 - 1e-6 then
+		memory.RequestAge += dt
+		if
+			(open.Progress < 0.5 or not OUTINGS[goals[open.Kind].Name])
+			and memory.RequestAge
+				> TownConfig.Kingdom.PutOffSeconds * (if OUTINGS[goals[open.Kind].Name]
+					then 1
+					else TownConfig.Kingdom.PutOffPatience)
+		then
+			-- Only if there is something else to ask
+			memory.RequestAge = 0
+			memory.Later[open.Kind] = true
+			if nextNew(state, memory, canSend) then
+				state.Request = nil
+			else
+				memory.Later[open.Kind] = nil
+			end
+		elseif open.Progress >= 1 - 1e-6 then
+			memory.Later[open.Kind] = nil
 			memory.FinishedCount += 1
 			memory.Finished[open.Kind] = memory.FinishedCount
 			memory.RequestWait = TownConfig.RequestGapSeconds

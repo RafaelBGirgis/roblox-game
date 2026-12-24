@@ -116,6 +116,7 @@ function Save.Export(state: KingdomState): any
 			RequestWait = plain(memory.RequestWait),
 			Finished = plainMap(memory.Finished),
 			FinishedCount = plain(memory.FinishedCount),
+			Later = table.clone(memory.Later),
 			Told = table.clone(memory.Told),
 			QuakeStories = plain(memory.QuakeStories),
 			NextQuakeStory = plain(memory.NextQuakeStory),
@@ -295,9 +296,10 @@ local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: b
 		local short = asTable(saved.Short)
 		memory.Short.Water = if short.Water == true then true else nil
 		memory.Short.Food = if short.Food == true then true else nil
-		local finished = asTable(saved.Finished)
+		local finished, later = asTable(saved.Finished), asTable(saved.Later)
 		memory.FinishedCount = asWhole(saved.FinishedCount, 0, 0, MOST)
 		for kind in KingdomRequestConfig do
+			memory.Later[kind] = if later[kind] == true then true else nil
 			local count = asWhole(finished[kind], 0, 0, MOST)
 			if count > 0 then
 				memory.Finished[kind] = count
