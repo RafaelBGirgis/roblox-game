@@ -9,7 +9,7 @@ local DistrictConfig = require(Shared.Config.DistrictConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
-local Hollow = require(script.Parent.Hollow)
+local CaveRock = require(script.Parent.CaveRock)
 local Kit = require(script.Parent.Kit)
 
 local at = Kit.At
@@ -172,7 +172,12 @@ local BACK = DistrictConfig.Back
 local BACK_RIM = 0.245 -- from the middle of a shelf's plots, just inside its edge
 
 -- Everything but the confetti
-function Festive.Sketch(districtId: Types.DistrictId, festivalId: string, level: number): Kit.Sketch
+function Festive.Sketch(
+	districtId: Types.DistrictId,
+	festivalId: string,
+	level: number,
+	dug: string? -- of a district with a cave
+): Kit.Sketch
 	local look = StyleConfig.Festivals[festivalId] or StyleConfig.Festivals.QuietFeast
 	local counts = COUNTS[math.clamp(level, 2, 4)]
 	local color = look.Colors[1]
@@ -212,16 +217,24 @@ function Festive.Sketch(districtId: Types.DistrictId, festivalId: string, level:
 			local last = BACK.Plots[8]
 			centrepiece(b, at(0.8, last.Y, last.Z + 0.03, 0, 180, 0), look, level)
 		end
-	elseif districtId == "Chest" then
-		-- Under the beams of the rooms, the heart's floor first; what everyone gathers around stands down in the cellar
-		for i = 1, math.min(counts.Back, #Hollow.Floors) do
-			local index = #Hollow.Floors + 1 - i
-			local top = Hollow.Floors[index].Y + 0.56
-			local z = Hollow.Floors[math.min(index + 1, #Hollow.Floors)].Edge + 0.03
-			garland(b, look, Vector3.new(-0.86, top, z), Vector3.new(0.86, top, z), counts.Long, level)
+	elseif DistrictConfig[districtId].Cave then
+		-- In the widest cave: strings under its ceiling, and what everyone gathers around in front
+		local ground, wide, high = CaveRock.Hall(districtId, dug)
+		local reach = Vector3.new(wide / 2 - 0.03, 0, 0)
+		for i = 1, math.min(counts.Back, 2) do
+			local top = ground
+				+ Vector3.new(0, math.min(high, 0.72) - 0.05, CaveRock.Face(ground.Y) + 0.06 + (i - 1) * 0.2)
+			garland(
+				b,
+				look,
+				top - reach,
+				top + reach,
+				math.max(2, math.min(counts.Long, math.floor(wide / 0.13))),
+				level
+			)
 		end
-		if centrepiece then
-			centrepiece(b, at(0, 0, -0.42), look, level)
+		if centrepiece and wide > 0.4 and high > 0.4 then
+			centrepiece(b, at(ground.X, ground.Y, CaveRock.Face(ground.Y) + 0.12), look, level)
 		end
 	else
 		local side = if districtId == "LeftShoulder" then -1 else 1
@@ -248,7 +261,7 @@ function Festive.Sketch(districtId: Types.DistrictId, festivalId: string, level:
 			centrepiece(b, at(side * -0.565, 0, -0.55, 0, side * -60, 0), look, level)
 		end
 	end
-	if districtId ~= "Chest" and (festivalId == "LanternNight" or festivalId == "TwoTowns") then
+	if not DistrictConfig[districtId].Cave and (festivalId == "LanternNight" or festivalId == "TwoTowns") then
 		local middle = if districtId == "Back" then Vector3.new(0, 0.35, 0.85) else Vector3.new(0, 1.05, 0)
 		floating(b, look, middle, counts.Float, #districtId)
 	end
@@ -263,11 +276,12 @@ function Festive.Build(
 	level: number,
 	confetti: number,
 	bodyPart: BasePart?,
-	origin: CFrame?
+	origin: CFrame?,
+	dug: string?
 ): Kit.Handle
 	local look = StyleConfig.Festivals[festivalId] or StyleConfig.Festivals.QuietFeast
-	local b = Festive.Sketch(districtId, festivalId, level)
-	if confetti > 0 and districtId ~= "Chest" then
+	local b = Festive.Sketch(districtId, festivalId, level, dug)
+	if confetti > 0 and not DistrictConfig[districtId].Cave then
 		-- An invisible sheet over the district (or on its ground) that the confetti comes from
 		local size = DistrictConfig[districtId].Size
 		local height = if look.Rises then 0.1 elseif districtId == "Back" then 1.2 else 1.3

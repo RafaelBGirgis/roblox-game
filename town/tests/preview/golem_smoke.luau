@@ -10,7 +10,7 @@ local Rig = require("./golem_rig")
 
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 local Golem, Shape, Config = Rig.Golem, Rig.Shape, Rig.Config
-local MOST_PARTS = 70
+local MOST_PARTS = 80
 
 local failures = 0
 local function check(name, ok, detail)
@@ -186,11 +186,11 @@ for id in Config.Kinds do
 		end
 	end
 	for name, pose in Rig.Poses do
-		try(name, if name == "Sit" then pose else limited(pose), { 0, 45, 70, 125 })
+		try(name, if name == "Sit" then pose else limited(pose), { 0, 50, 100 })
 	end
 	for index, pose in wild do
 		if index % 5 == 0 then
-			try("wild", limited(pose), { 70 })
+			try("wild", limited(pose), { 100 })
 		end
 	end
 	local list = {}
@@ -411,8 +411,10 @@ do
 		end
 	end
 	local function opened(): number
-		local out = shell.ChestDoorRight.Hinge.TestTransform * v(-1, 0, 0)
-		return math.deg(math.atan2(-out.Z, -out.X))
+		-- How much of the way from its shut to its open size a door stone has gone
+		local slab = shell.ChestDoorRight
+		local shut, waits = slab:GetAttribute("ShutSize").Y, slab:GetAttribute("OpenSize").Y
+		return (slab.Size.Y / 4 - shut) / (waits - shut) * 100
 	end
 	run(20, Rig.Turn(170, 0, 0))
 	check(
@@ -421,20 +423,21 @@ do
 		string.format("%.2f to %.2f studs", least, most)
 	)
 	check("eyes blink", blinks >= 2 and blinks <= 9, `{blinks} times in 20 s`)
-	check("doors stand ajar", math.abs(opened() - Config.DoorAjar) < 1, string.format("%.0f degrees", opened()))
+	check("the chest is open", math.abs(opened() - Config.DoorAjar) < 1, string.format("%.0f", opened()))
 	local raised = shoulder.TestTransform * v(0, -1, 0)
 	check("an arm flung up is held below the town", raised.Y < 0, string.format("%.2f", raised.Y))
 	body:SetAttribute("Sitting", true)
 	body:SetAttribute("ChestDoor", Config.DoorOpen)
 	run(3, CFrame.identity)
-	check("sitting opens the doors", math.abs(opened() - Config.DoorOpen) < 1, string.format("%.0f degrees", opened()))
+	check("sitting opens the doors", math.abs(opened() - Config.DoorOpen) < 1, string.format("%.0f", opened()))
 	local hip = body.LeftUpperLeg.LeftHip.TestTransform
 	check("sitting spreads the legs", (hip * v(0, -1, 0)).X < -0.4, string.format("%.2f", (hip * v(0, -1, 0)).X))
 	body:SetAttribute("Sitting", false)
 	body:SetAttribute("ChestDoor", Config.DoorShut)
 	courage = 0
 	run(3, CFrame.identity)
-	check("doors shut", math.abs(opened()) < 1, string.format("%.0f degrees", opened()))
+	check("a shut door is there to be seen", shell.ChestDoorRight.Transparency == 0, "")
+	check("doors shut", math.abs(opened()) < 1, string.format("%.0f", opened()))
 	check("a beaten rival shuts its eyes", rival.Golem.LidLeft.Size.Y > 1, `{rival.Golem.LidLeft.Size.Y}`)
 end
 

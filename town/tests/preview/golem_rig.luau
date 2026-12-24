@@ -133,22 +133,22 @@ function Rig.Body(scale, pose, frame)
 	return model
 end
 
--- Every visible part of the model with its place, doors opened by `degrees`; `limbs` turns a rival's motors (radians).
-function Rig.Solve(model, degrees, limbs)
+-- Every visible part of the model with its place, doors as open as ChestDoor = `door` says; `limbs` turns a rival's motors (radians).
+function Rig.Solve(model, door, limbs)
+	local shell = model:FindFirstChild(Rig.Golem.Folder)
+	if shell and door then
+		Rig.Golem.SetDoors(Rig.Golem.Doors(shell), model.UpperTorso.Size.Y / 1.6, math.clamp(door / 100, 0, 1))
+	end
 	local function solve(part)
 		local motor = limbs and limbs[part.Name] and model.UpperTorso:FindFirstChild(part.Name)
 		if motor then
 			return motor.Part0.CFrame * motor.C0 * CFrame.Angles(0, 0, limbs[part.Name]) * motor.C1:Inverse()
 		end
-		local link = part:FindFirstChildOfClass("Weld") or part:FindFirstChildOfClass("Motor6D")
+		local link = part:FindFirstChildOfClass("Weld")
 		if link == nil or link.Part0 == nil then
 			return part.CFrame
 		end
-		local swing = CFrame.identity
-		if link.Name == "Hinge" then
-			swing = turn(0, if part.Name:find("Left") then degrees or 0 else -(degrees or 0))
-		end
-		return solve(link.Part0) * link.C0 * swing * link.C1:Inverse()
+		return solve(link.Part0) * link.C0 * link.C1:Inverse()
 	end
 	local list = {}
 	for _, part in model:GetDescendants() do

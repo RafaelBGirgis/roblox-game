@@ -101,21 +101,34 @@ local StyleConfig = {
 		Blossom = rgb(255, 170, 190),
 		Flowers = { rgb(255, 122, 132), rgb(255, 214, 86), rgb(255, 255, 255), rgb(188, 140, 238) },
 	},
-	-- The rooms in the chest (client/Town/Hollow). Warm and rather light: little sun gets in.
-	Inside = {
-		Walls = { rgb(150, 112, 88), rgb(240, 204, 150), rgb(222, 142, 112) }, -- cellar, middle, by the heart
-		Boards = { rgb(206, 148, 92), rgb(184, 118, 78) },
-		Ground = rgb(150, 120, 98),
-		Beam = rgb(112, 72, 52),
+	-- The caves in the golem (client/Town/CaveRock). Their rock is his own stone, see GolemConfig.
+	Cave = {
+		Warm = rgb(140, 100, 80), -- deep layers lean towards this
+		Night = rgb(34, 22, 34), -- the back of the caves
+		Soil = rgb(112, 84, 64), -- trodden ground
+		Dust = rgb(214, 200, 184),
 		Root = rgb(140, 104, 76),
-		BacklitShade = 0.5, -- how dark the walls glow at night where there is no real light: other towns, slow phones
-		LampLight = rgb(255, 190, 92),
-		Rug = rgb(176, 62, 72),
-		Runner = rgb(74, 142, 148),
-		-- While nobody lives there
-		Cave = rgb(104, 92, 88),
-		Dust = rgb(156, 144, 130),
-		Silk = rgb(236, 236, 240),
+		Stem = rgb(236, 226, 204),
+		Shine = rgb(92, 232, 206), -- mushrooms
+		Treasure = {
+			Ore = rgb(255, 164, 24),
+			Spring = rgb(80, 184, 255),
+			Timber = rgb(196, 134, 82),
+			Crystal = rgb(196, 112, 255),
+			Fossil = rgb(250, 238, 208),
+		},
+		RedrawSeconds = 0.14, -- while somebody digs, the rock is drawn at most this often
+		GuessSeconds = 1.5, -- how long digging that the server has not confirmed yet is shown
+		Lights = 3, -- of Quality.Lights go to lamps inside
+		DripEvery = { 1.2, 4 }, -- seconds between drops from the ceiling
+		Crumble = {
+			Chips = { 0, 4, 6, 9 }, -- per cell, by level of detail
+			Cells = 8, -- with chips at once; the rest just goes
+			Most = 90,
+			PoolMost = 260, -- together with a fight's
+			Seconds = 0.75,
+			Fall = 34, -- cells per second, per second
+		},
 	},
 	Stone = rgb(196, 188, 178),
 	StoneDark = rgb(146, 138, 134),
@@ -148,7 +161,7 @@ local StyleConfig = {
 
 	-- Quality of the picture. `Level` is what the own town is drawn at (4 = everything, 3 = medium, 2 = low); `Near`
 	-- gives the levels of other towns by how near they are, nearest first; the rest are blocks (1). A full town is about
-	-- 760, 420, 200 and 110 parts at levels 4 to 1 without its people, so eight full giants in a fight come to about
+	-- 760, 420, 200 and 110 parts at levels 4 to 1 without its people and caves (these add 210, 95, 55 and 15 of rock), so eight full giants in a fight come to about
 	-- 2500, 1450 and 1100 parts.
 	Quality = {
 		High = {
@@ -196,17 +209,15 @@ local StyleConfig = {
 		PhoneSide = 600, -- a touch screen whose short side is under this many pixels never goes over Medium by itself
 	},
 
-	-- When the inside of the chest and the terraces on the back are drawn at all (client/Town/Sight). Degrees around
+	-- When the caves in the chest and the terraces on the back are drawn at all (client/Town/Sight). Degrees around
 	-- the body from straight in front, and up from the middle of the chest.
 	Sight = {
-		ChestAjar = 62, -- doors ajar hide the room from further round than this
-		ChestWide = 84,
+		ChestWide = 80,
 		ChestRise = 62,
 		Back = 54, -- from further in front than this, shoulders and arms hide the back
 		BackRise = 58,
 		Slack = 5,
-		DoorShut = 6, -- degrees; the doors count as shut below this
-		DoorWide = 100,
+		DoorShut = 6, -- of 100; the doors count as shut below this
 		DoorSeconds = 1, -- shutting doors are given this long before the inside goes away
 		ChestWithin = 260, -- studs from the camera
 	},
@@ -273,7 +284,7 @@ local StyleConfig = {
 	} :: { [string]: Festival },
 
 	FloodDepthUnits = 0.1, -- water over the ground at Flood = 1
-	FloodInside = 3, -- times deeper in the chest: it all runs down to the lowest floor
+	FloodInside = 3, -- times deeper in the caves: it all runs down to the lowest ground
 	MillTurnsPerSecond = 0.12, -- at rest; the body's speed adds to it
 	MillTurnsPerSpeed = 0.012, -- extra turns per second for each stud per second of the body's speed
 	MovingBitsWithin = 160, -- studs from the camera in which sails turn and boats bob

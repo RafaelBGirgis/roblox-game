@@ -150,15 +150,32 @@ local function shoulder(paint: Paint): { Stone }
 	}
 end
 
--- The hollow chest, the doors and the heart: the same for every golem
+-- The hollow chest, its doors and the heart: the same for every golem. The doors are only there when they are shut: they
+-- grow over the opening from its rim, and draw back into it (Golem.SetDoors).
 local CHEST: { Stone } = {
 	stone("UpperTorso", "Dark", v(0, -0.15, 0.415), v(2.1, 1.96, 0.17), { Name = "Back" }),
 	stone("UpperTorso", "Dark", v(1.01, -0.16, -0.22), v(0.18, 1.96, 1.46), { Name = "Wall", Pair = true }),
 	stone("UpperTorso", "Dark", v(0, 0.84, -0.24), v(2.2, 0.16, 1.48), { Name = "Roof" }),
 	stone("UpperTorso", "Dark", v(0, -1.15, -0.24), v(2.12, 0.1, 1.48), { Name = "Floor" }),
-	-- Hinged at the front corners, see Door
 	stone("UpperTorso", "Dark", v(0.515, -0.16, -1.04), v(1, 1.86, 0.12), { Name = "ChestDoor", Pair = true }),
 	stone("UpperTorso", "Glow", v(0, 0.36, -0.05), v(0.23, 0.23, 0.23), { Name = "Heart", Turn = v(45, 0, 35.3) }),
+}
+
+-- The opening: stone broken away in lumps, no two alike. It stays outside the room, or just in front of it
+local function shard(at: Vector3, size: Vector3, turn: Vector3, shade: number): Stone
+	return stone("UpperTorso", "Stone", at, size, { Name = "Rim", Turn = turn, Shade = shade, Rough = true })
+end
+local RIM: { Stone } = {
+	shard(v(-0.82, 0.74, -1.11), v(0.56, 0.34, 0.2), v(6, 4, 33), -0.05),
+	shard(v(0.86, 0.68, -1.12), v(0.62, 0.3, 0.2), v(4, -5, -42), 0.02),
+	shard(v(1.03, 0.24, -1.07), v(0.26, 0.66, 0.22), v(3, -8, -6), -0.09),
+	shard(v(-1.05, 0.2, -1.08), v(0.28, 0.76, 0.22), v(-3, 9, 4), 0.03),
+	shard(v(1.04, -0.46, -1.09), v(0.3, 0.72, 0.24), v(-4, -10, 7), 0.05),
+	shard(v(-1.03, -0.56, -1.07), v(0.26, 0.6, 0.22), v(4, 8, -9), -0.08),
+	shard(v(0.84, -1.08, -1.13), v(0.6, 0.36, 0.24), v(-5, -6, 28), -0.04),
+	shard(v(-0.8, -1.1, -1.12), v(0.52, 0.4, 0.24), v(-6, 7, -35), 0.05),
+	shard(v(-0.24, -1.24, -1.15), v(0.74, 0.24, 0.26), v(-6, 3, 5), -0.02),
+	shard(v(0.38, -1.25, -1.14), v(0.62, 0.22, 0.24), v(-5, -4, -6), 0.06),
 }
 
 -- What is mostly out of sight, but holds the big stones together
@@ -213,8 +230,13 @@ local GolemShape = {
 		Arm = { "UpperArm", "LowerArm", "Hand" },
 		Leg = { "UpperLeg", "LowerLeg", "Foot" },
 	} :: { [string]: { string } },
+	-- Where the stones of an open door wait, beside the opening (the right one's, from UpperTorso's centre). One stone
+	-- of each half stays there as a piece of the rim, the others are gone.
 	Door = {
-		Hinge = v(1.02, -0.16, -0.98), -- the right door's, from UpperTorso's centre
+		High = v(0.62, 0.83, -1.12),
+		Low = v(1.06, -0.86, -1.08),
+		Size = v(0.34, 0.24, 0.2),
+		Gone = v(1.04, 0, -1.04),
 	},
 	-- Open and closed eyelids (0 and 1 in Golem.SetLids): height of the middle on the head, and thickness
 	Lid = { Open = v(0.29, 0.275, -0.66), Shut = v(0.29, 0.06, -0.66), Size = v(0.42, 0.07, 0.1), ShutHeight = 0.42 },
@@ -231,6 +253,7 @@ local GolemShape = {
 	LegSwing = { Front = 80, Back = 40, Out = 30, In = 5, Twist = 20 },
 	ForearmFront = 112, -- upper arm and elbow together
 	Chest = CHEST,
+	Rim = RIM,
 	Core = CORE,
 	Face = FACE,
 	Picks = 3,

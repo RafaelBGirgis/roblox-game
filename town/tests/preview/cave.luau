@@ -1,66 +1,35 @@
--- Pictures of the caves: writes scenes for page.html, drawn by cave.mjs.
+-- Pictures of the caves: writes scenes for page.html, drawn by cave.mjs. Also prints how many parts the rock takes.
 --   lune run tests/preview/cave.luau /tmp/cave-preview
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local Rig = require("./golem_rig")
+local Maps = require("./cave_maps")
 
-local CFrame, Vector3, Color3 = roblox.CFrame, roblox.Vector3, roblox.Color3
+local CFrame = roblox.CFrame
 local Loader, Golem = Rig.Loader, Rig.Golem
 local out = process.args[1] or "/tmp/cave-preview"
 local Body = Loader.Require("src/shared/Body.luau")
+local BuildingConfig = Loader.Require("src/shared/Config/BuildingConfig.luau")
 local Cave = Loader.Require("src/shared/Cave.luau")
+-- All five kinds of treasure, wherever the player's own number would have put them
+Cave = table.clone(Cave)
+Cave.Secret = function(_, _, cell)
+	local dice = math.sin(cell * 12.9898) * 43758.5453 % 1
+	return if dice < 0.22 then ({ "Ore", "Spring", "Timber", "Crystal", "Fossil", "Ore" })[math.floor(dice * 22 / 0.22 % 6) + 1] else nil
+end
+Loader.Replace("src/shared/Cave.luau", Cave)
+local CaveRock = Loader.Require("src/client/Town/CaveRock.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 local Deck = Loader.Require("src/client/Town/Deck.luau")
 local BuildingModels = Loader.Require("src/client/Town/BuildingModels.luau")
-local CaveRock = Loader.Require("src/client/Town/CaveRock.luau")
 
--- Top row first; "." is dug
-local MAPS = {
-	full = {
-		{
-			"############",
-			"###......###",
-			"#..........#",
-			"#..........#",
-			"#..........#",
-			"###.####.###",
-			"##..##.....#",
-			"#...##.....#",
-			"#....#.....#",
-			"#.#.....####",
-			"#.........##",
-			"#.........##",
-		},
-		{
-			{ "Hut", 3, 8 },
-			{ "Burrow", 10, 8 },
-			{ "HeartForge", 9, 4 },
-			{ "MushroomCellar", 9, 1 },
-			{ "DripWell", 3, 1 },
-		},
-	},
-	new = {
-		{
-			"############",
-			"####....####",
-			"###......###",
-			"###......###",
-			"####....####",
-			"############",
-			"############",
-			"############",
-			"############",
-			"############",
-			"############",
-			"############",
-		},
-		{},
-	},
-}
+local SCALE = 4
+local GROUND = -15.3 -- of page.html
+local SHAPE = Cave.Shape("Chest")
 
-local function write(list, part, at)
+local function write(list, part, at, body)
 	local c = part.Color
 	table.insert(list, {
 		shape = if part:IsA("WedgePart")
@@ -73,73 +42,126 @@ local function write(list, part, at)
 		material = part.Material.Name,
 		transparency = part.Transparency,
 		shadow = part.CastShadow,
+		heart = part.Name == "Heart" or nil,
+		body = body,
 	})
 end
 
-local scenes = {}
-for name, map in MAPS do
-	for id, kind in Rig.Config.Kinds do
-		if name == "new" and id ~= "Fieldstone" then
-			continue
-		end
-		local list, scale = {}, 4
-		local model = Rig.Body(scale, Rig.Poses.Idle, CFrame.new(0, -15.3 + 3 * scale, 0))
-		Golem.Dress(model, scale, id, 7)
-		for _, item in Rig.Solve(model, 125) do
-			local at, inDoor = item.Part, false
-			while at do
-				inDoor = inDoor or string.find(at.Name, "ChestDoor") ~= nil
-				at = at.Parent
-			end
-			if not inDoor and item.Part.Transparency < 1 then
-				write(list, item.Part, item.At)
-			end
-		end
-		local dug = {}
-		for row = 12, 1, -1 do
-			for c in string.gmatch(map[1][row], ".") do
-				table.insert(dug, if c == "." then "1" else "0")
-			end
-		end
-		local torso = Body.Part(model, "Chest").CFrame
-		local place = (torso.Rotation + torso.Position / scale) * Body.DeckOffset("Chest", 1)
-		local b = Kit.Sketch()
-		CaveRock.Draw(b, "Chest", table.concat(dug), {
-			Stone = kind.Stone, Dark = kind.Dark, Accent = kind.Accent, Glow = kind.Glow, TownId = 7,
-		})
-		-- Broken rock around the opening
-		local n = 0
-		for i = 0, 30 do
-			local t = i / 31 * 4
-			local side, f = t // 1, t % 1
-			local x = if side == 0 then -0.97 + f * 1.94 elseif side == 1 then 0.97 elseif side == 2 then 0.97 - f * 1.94 else -0.97
-			local y = if side == 0 then -0.03 elseif side == 1 then f * 1.9 elseif side == 2 then 1.9 else 1.9 - f * 1.9
-			n += 11
-			local s = 0.2 + Kit.Hash(n) * 0.13
-			b:Block(s * 1.2, s, 0.3, Kit.At(x, y, -0.7, Kit.Hash(n + 1) * 40 - 20, Kit.Hash(n + 2) * 40 - 20, Kit.Hash(n + 3) * 80 - 40),
-				kind.Stone:Lerp(kind.Dark, Kit.Hash(n + 4) * 0.5), { Level = 1 })
-		end
-		local count = #b.Specs
-		for _, item in Kit.Build(b, "Rock", scale, place, nil).Items do
+local OUTSIDE = {
+	LeftShoulder = { "Hut", "RainBarrel", "Farm", "Cottage", "Hut", "Storehouse" },
+	RightShoulder = { "Windmill", "Hut", "Square", "Dock", "Cottage", "Springs" },
+	Head = { "Lantern", "Windmill", "Hut", "Cottage", "Farm" },
+}
+
+local function scene(options)
+	local list, counts = {}, {}
+	local level = options.Level or 4
+	local map = Maps[options.Map or "home"]
+	local pose = options.Pose or Rig.Poses.Idle
+	local model = Rig.Body(SCALE, pose, CFrame.new(0, GROUND + 3 * SCALE, 0))
+	Golem.Dress(model, SCALE, options.Kind or "Fieldstone", options.Seed or 7)
+	Golem.SetDoors(Golem.Doors(model.Golem), SCALE, options.Door or 1)
+	for _, item in Rig.Solve(model) do
+		write(list, item.Part, item.At, true)
+	end
+	local function origin(id, offset)
+		local part = Body.Part(model, id).CFrame
+		return (part.Rotation + part.Position / SCALE) * offset
+	end
+	local function put(handle, key, lit)
+		Kit.SetNight(handle, lit)
+		counts[key] = (counts[key] or 0) + #handle.Items
+		for _, item in handle.Items do
 			write(list, item.Part, item.Part.CFrame)
 		end
-		for _, entry in map[2] do
-			local plot = (entry[3] - 1) * 12 + entry[2]
-			local at = (torso.Rotation + torso.Position / scale) * Body.PlotOffset("Chest", plot, 1)
-			for _, item in BuildingModels.Build(entry[1], { Variant = plot, Level = 4, Inside = true }, scale, at, nil).Items do
-				write(list, item.Part, item.Part.CFrame)
-			end
-		end
-		for _, id2 in { "LeftShoulder", "RightShoulder", "Head" } do
-			if name == "full" then
-				local part = Body.Part(model, id2).CFrame
-				for _, item in Deck.Build(id2, scale, 4, nil, (part.Rotation + part.Position / scale) * Body.DeckOffset(id2, 1)).Items do
-					write(list, item.Part, item.Part.CFrame)
+	end
+	if options.Door == nil or options.Door > 0.1 then
+		local dug = Maps.Dug(map.Rock)
+		local taken, standing = {}, {}
+		for _, entry in map.Town do
+			local plot = Cave.Cell(SHAPE, entry[2], entry[3])
+			local fits, why = Cave.Fits(SHAPE, dug, standing, "Chest", entry[1], plot)
+			assert(fits, `{options.Map}: {entry[1]} at {entry[2]}, {entry[3]}: {why}`)
+			table.insert(standing, { Kind = entry[1], District = "Chest", Plot = plot })
+			local left, right, bottom, top = Cave.Footprint(SHAPE, entry[1], plot)
+			for column = left, right do
+				for row = bottom, top do
+					taken[Cave.Cell(SHAPE, column, row)] = true
 				end
 			end
 		end
-		print(name, id, count, "rock parts")
-		scenes[name .. id] = { parts = list }
+		local look = { Golem = options.Kind or "Fieldstone", TownId = 7, Dug = dug, Taken = taken }
+		local deck = origin("Chest", Body.DeckOffset("Chest", 1))
+		put(Deck.Build("Chest", SCALE, options.RockLevel or level, nil, deck, look), "rock", true)
+		if options.Flood then
+			local b = Kit.Sketch()
+			CaveRock.Water(b, "Chest", dug, options.Flood)
+			put(Kit.Build(b, "Flood", SCALE, deck, nil), "water", true)
+		end
+		for i, entry in map.Town do
+			local handle = BuildingModels.Build(entry[1], {
+				Variant = i,
+				Level = level,
+				Inside = true,
+				Culture = options.Culture,
+				Condition = options.Condition and options.Condition(i),
+			}, SCALE, origin("Chest", Body.PlotOffset("Chest", Cave.Cell(SHAPE, entry[2], entry[3]), 1)), nil)
+			put(handle, if BuildingConfig[entry[1]].Decor then "decor" else "houses", true)
+		end
 	end
+	for id, plan in if options.Outside then OUTSIDE else {} do
+		put(Deck.Build(id, SCALE, level, nil, origin(id, Body.DeckOffset(id, 1))), "outside", options.Night)
+		for plot, kind in plan do
+			put(
+				BuildingModels.Build(
+					kind,
+					{ Variant = plot, Level = level },
+					SCALE,
+					origin(id, Body.PlotOffset(id, plot, 1)),
+					nil
+				),
+				"outside",
+				options.Night
+			)
+		end
+	end
+	return { parts = list, counts = counts }
 end
+
+local scenes = {
+	new = scene({ Map = "new" }),
+	home = scene({ Outside = true }),
+	homeNight = scene({ Outside = true, Night = true }),
+	homeMedium = scene({ Level = 3 }),
+	homeLow = scene({ Level = 2 }),
+	homeBlocks = scene({ Level = 1 }),
+	tunnels = scene({ Map = "tunnels" }),
+	hollow = scene({ Map = "hollow" }),
+	hollowMedium = scene({ Map = "hollow", Level = 3 }),
+	decor = scene({ Map = "decor" }),
+	decorLow = scene({ Map = "decor", Level = 2 }),
+	flood = scene({ Flood = 0.3 }),
+	walking = scene({ Outside = true, Pose = Rig.Poses.Walk }),
+	closing = scene({ Outside = true, Door = 0.5 }),
+	fight = scene({ Outside = true, Door = 0, Pose = Rig.Poses.Run }),
+}
+for kind in Rig.Config.Kinds do
+	scenes[kind] = scene({ Kind = kind, Outside = true })
+	scenes[kind .. "Shut"] = scene({ Kind = kind, Door = 0 })
+end
+
+fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
+local names = {}
+for name in scenes do
+	table.insert(names, name)
+end
+table.sort(names)
+for _, name in names do
+	local line = {}
+	for key, count in scenes[name].counts do
+		table.insert(line, `{key} {count}`)
+	end
+	table.sort(line)
+	print(name, table.concat(line, ", "))
+end

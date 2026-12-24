@@ -108,7 +108,7 @@ function Own.DripWell(b, paint)
 	end
 	-- Two posts and a crooked little roof
 	for _, side in { -1, 1 } do
-		b:Block(0.028, 0.3, 0.028, at(side * 0.145, 0.27, 0.03, 0, 0, side * 2), paint.Trim, L3)
+		b:Block(0.028, 0.3, 0.028, at(side * 0.145, 0.27, 0.03, 0, 0, side * 2), paint.Trim, { Level = 2 })
 		b:Wedge(
 			0.2,
 			0.09,
@@ -121,7 +121,7 @@ function Own.DripWell(b, paint)
 	b:Drum(0.022, 0.29, at(0, 0.37, 0.03, 0, 0, 90), LAND.WoodLight, L3)
 	b:Drum(0.045, 0.1, at(0, 0.37, 0.03, 0, 0, 90), LAND.Path)
 	-- The root it all came from, and the drop
-	b:Drum(0.035, 0.08, at(0.03, 0.345, -0.05, 14, 0, 10), StyleConfig.Inside.Root)
+	b:Drum(0.035, 0.08, at(0.03, 0.345, -0.05, 14, 0, 10), StyleConfig.Cave.Root)
 	b.Pivots.Drop = at(0.03, 0.31, -0.05)
 	b:Blob(0.034, 0.05, 0.034, at(0.03, 0.31, -0.05), light(LAND.Water, 0.35), { Level = 3, Joint = "Drop" })
 	-- Buckets

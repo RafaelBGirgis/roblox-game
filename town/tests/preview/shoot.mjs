@@ -60,19 +60,10 @@ const shots = {
 	fightHigh: ["hurt", { eye: [-14, 12, -46], look: [0, 1, 0] }],
 	blocksNight: ["blocks", { night: true, eye: [-9, 8, -30], look: [0, 0, 0] }],
 };
-// The rooms in the chest, seen the way the building camera looks in
-for (const name of ["chest4", "chest3", "chest2", "chest1", "chestNight", "chestNight2", "chestOthers", "chestBare", "chestEmpty4", "chestEmpty3", "chestEmpty2", "chestHurt", "chestBuild"]) {
-	shots[name] = [name, { inside: name !== "chestNight2", night: name.startsWith("chestNight"), eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }];
+// From smoke.luau, seen the way the building camera looks in; more of the caves in cave.mjs
+for (const name of ["chestLive", "chestFlood", "chestFestival"]) {
+	shots[name] = [name, { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }];
 }
-Object.assign(shots, {
-	chestSide: ["chest4", { inside: true, eye: [-9, 3.5, -15], look: [0, -0.68, -1.24], fov: 36 }],
-	chestLive: ["chestLive", { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }],
-	chestFlood: ["chestFlood", { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }],
-	chestFestival: ["chestFestival", { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }],
-	chestWalk: ["day", { inside: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
-	chestShut: ["shut", { inside: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
-	chestWalkNight: ["night", { inside: true, night: true, eye: [-9, 5, -30], look: [0, 0, 0], fov: 40 }],
-});
 for (const name of ["indoor4", "indoor3", "indoor2", "indoor1", "indoorDamaged", "indoorBroken"]) {
 	shots[name] = [name, { eye: [-1.4, 5, -10], look: [0, 0.6, 0.2], fov: 38, width: 1500, height: 850 }];
 }

@@ -2,7 +2,7 @@
 -- Draws the golem: welds a shell of stone (Config/GolemShape, colours from Config/GolemConfig) onto the parts of a body.
 -- The parts are massless and touch nothing, so the body walks, swims and falls exactly as it did without them.
 --
--- The shell is made at the body's present size. It holds plain Parts, Welds and Motor6Ds only, all of which
+-- The shell is made at the body's present size. It holds plain Parts and Welds only, all of which
 -- Model:ScaleTo resizes by itself.
 local Config = script.Parent.Config
 local GolemConfig = require(Config.GolemConfig)
@@ -173,6 +173,37 @@ local function makePart(name: string, stone: Stone, size: Vector3, color: Color3
 	return part
 end
 
+-- The middle of the right (1) or left door
+local function doorSlab(side: number): Vector3
+	for _, stone in GolemShape.Chest do
+		if stone.Name == "ChestDoor" then
+			return Vector3.new(stone.At.X * side, stone.At.Y, stone.At.Z)
+		end
+	end
+	return Vector3.zero
+end
+
+-- Notes on a stone of the doors where it is with shut and with open doors, in body units: see Golem.SetDoors
+local function remember(part: BasePart, stone: Stone, shut: CFrame, side: number)
+	local waits = GolemShape.Door
+	local high = shut.Position.Y > doorSlab(side).Y
+	local stays = stone.Paint == "Stone" and stone.Shape ~= "Cylinder"
+	local rest = if not stays
+		then Vector3.new(waits.Gone.X, shut.Position.Y, waits.Gone.Z)
+		elseif high then waits.High
+		else waits.Low
+	part:SetAttribute("ShutAt", shut)
+	part:SetAttribute("ShutSize", stone.Size)
+	part:SetAttribute(
+		"OpenAt",
+		CFrame.new(rest.X * side, rest.Y, rest.Z)
+			* shut.Rotation
+			* CFrame.Angles(0, 0, side * (if high then -0.3 else 0.4))
+	)
+	part:SetAttribute("OpenSize", if stays then waits.Size else stone.Size * 0.1)
+	part:SetAttribute("OpenGone", not stays)
+end
+
 -- Dresses a body in stone; a shell it already has is replaced. `scale` is the body's size now, `kind` a key of
 -- GolemConfig.Kinds, `seed` makes one golem differ a little from the next.
 function Golem.Dress(model: Model, scale: number, kind: string, seed: number): Folder
@@ -208,9 +239,22 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 		end
 		local suffix = if stone.Pair then (if side < 0 then "Left" else "Right") else ""
 		local on = if side < 0 then stone.On:gsub("Right", "Left") else stone.On
-		local holder: BasePart?, base = made[on], CFrame.identity
+		local holder: BasePart? = made[on]
+		local base: CFrame = CFrame.identity
+		local door = 0 -- which half of the doors it belongs to
+		if stone.Name == "ChestDoor" then
+			door = side
+		elseif on == "ChestDoorLeft" or on == "ChestDoorRight" then
+			-- Every stone of a door hangs on the body by itself, so that each can grow and shrink
+			door = if on == "ChestDoorLeft" then -1 else 1
+			on = "UpperTorso"
+			holder = nil
+			base = CFrame.new(doorSlab(door))
+		end
 		if holder == nil then
-			holder, base = carrier(model, on)
+			local carried, offset = carrier(model, on)
+			holder = carried
+			base = offset * base
 		end
 		if holder == nil then
 			return
@@ -236,25 +280,16 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 		end
 		local part = makePart((stone.Name or stone.Paint) .. suffix, stone, size * scale, color, material)
 
-		local link: Weld | Motor6D
-		if stone.Name == "ChestDoor" then
-			-- Turned about its Y by whoever sees it (client GolemController), through Transform
-			local hinge = GolemShape.Door.Hinge
-			local pin = Vector3.new(hinge.X * side, hinge.Y, hinge.Z)
-			local motor = Instance.new("Motor6D")
-			motor.C0 = scaled(base * CFrame.new(pin), scale)
-			motor.C1 = CFrame.new((pin - at) * scale)
-			link = motor
-		else
-			local weld = Instance.new("Weld")
-			weld.C0 = scaled(frame, scale)
-			link = weld
+		if door ~= 0 then
+			remember(part, stone, frame, door)
 		end
-		link.Name = if stone.Name == "ChestDoor" then "Hinge" else "Hold"
+		local weld = Instance.new("Weld")
+		weld.Name = "Hold"
+		weld.C0 = scaled(frame, scale)
 		-- In place before it is joined: moving a joined part would move the whole giant
 		part.CFrame = holder.CFrame * scaled(frame, scale)
-		link.Part0, link.Part1 = holder, part
-		link.Parent = part
+		weld.Part0, weld.Part1 = holder, part
+		weld.Parent = part
 		part.Parent = folder
 		if stone.Name == "Heart" then
 			local light = Instance.new("PointLight")
@@ -270,7 +305,7 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 	end
 
 	local kindStones = GolemShape.Kinds[id] or GolemShape.Kinds[GolemConfig.Default]
-	for _, list in { GolemShape.Chest, GolemShape.Core, kindStones, GolemShape.Face } do
+	for _, list in { GolemShape.Chest, GolemShape.Rim, GolemShape.Core, kindStones, GolemShape.Face } do
 		for _, stone in list do
 			local lean = (roll() - 0.5) * 9 -- the same on both sides
 			if stone.Pair then
@@ -286,6 +321,48 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 	end
 	folder.Parent = model
 	return folder
+end
+
+export type DoorStone = {
+	Part: BasePart,
+	Weld: Weld,
+	ShutAt: CFrame,
+	ShutSize: Vector3,
+	OpenAt: CFrame,
+	OpenSize: Vector3,
+	Gone: boolean, -- not there at all while the doors are open
+}
+
+-- The stones of both doors; an empty list while the shell is still arriving.
+function Golem.Doors(shell: Instance): { DoorStone }
+	local list: { DoorStone } = {}
+	for _, part in shell:GetChildren() do
+		local shutAt = if part:IsA("BasePart") then part:GetAttribute("ShutAt") else nil
+		local weld = part:FindFirstChild("Hold")
+		if shutAt and part:IsA("BasePart") and weld and weld:IsA("Weld") then
+			table.insert(list, {
+				Part = part,
+				Weld = weld,
+				ShutAt = shutAt :: any,
+				ShutSize = part:GetAttribute("ShutSize") :: any,
+				OpenAt = part:GetAttribute("OpenAt") :: any,
+				OpenSize = part:GetAttribute("OpenSize") :: any,
+				Gone = part:GetAttribute("OpenGone") == true,
+			})
+		end
+	end
+	return list
+end
+
+-- `open` from 0 (stone has grown over the whole chest) to 1 (a hole with a broken rim). Only sizes and welds change, so
+-- the body does not notice.
+function Golem.SetDoors(stones: { DoorStone }, scale: number, open: number)
+	for _, stone in stones do
+		local gone = stone.Gone and open >= 1
+		stone.Part.Transparency = if gone then 1 else 0
+		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, open) * scale
+		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, open), scale)
+	end
 end
 
 -- Lowers the eyelids: 0 open, 1 closed. `frown` tilts them, in degrees: above 0 is cross.

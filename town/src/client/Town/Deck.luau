@@ -11,7 +11,7 @@ local DistrictConfig = require(Shared.Config.DistrictConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
-local Hollow = require(script.Parent.Hollow)
+local CaveRock = require(script.Parent.CaveRock)
 local Kit = require(script.Parent.Kit)
 
 type DistrictId = Types.DistrictId
@@ -481,15 +481,11 @@ end
 
 -- Public ----------------------------------------------------------------------------------------------------------
 
-export type Look = {
-	Empty: boolean?, -- nobody has moved into the chest yet
-	Glow: Color3?, -- the golem's heart
-}
-
-function Deck.Sketch(districtId: DistrictId, level: number, look: Look?): Kit.Sketch
+-- `cave` is how a district with a cave was dug; left out, it is that of a new golem.
+function Deck.Sketch(districtId: DistrictId, level: number, cave: CaveRock.Look?): Kit.Sketch
 	local b = Kit.Sketch()
-	if districtId == "Chest" then
-		Hollow.Draw(b, look ~= nil and look.Empty == true, if look then look.Glow else nil)
+	if DistrictConfig[districtId].Cave then
+		CaveRock.Draw(b, districtId, cave or { TownId = 0 }, level)
 	elseif districtId == "LeftShoulder" then
 		shoulder(b, -1)
 	elseif districtId == "RightShoulder" then
@@ -510,10 +506,10 @@ function Deck.Build(
 	level: number,
 	bodyPart: BasePart?,
 	origin: CFrame?,
-	look: Look?
+	cave: CaveRock.Look?
 ): Kit.Handle
 	return Kit.Build(
-		Deck.Sketch(districtId, level, look),
+		Deck.Sketch(districtId, level, cave),
 		districtId,
 		scale,
 		origin or Body.DeckOffset(districtId, 1),
@@ -521,14 +517,12 @@ function Deck.Build(
 	)
 end
 
--- Water standing on the ground: one thin sheet, or one per shelf; in the chest one block (see Kit.Fill).
+-- Water standing on the ground: one thin sheet, or one per shelf. In caves it is CaveRock.Water.
 function Deck.BuildFlood(districtId: DistrictId, scale: number, bodyPart: BasePart?, origin: CFrame?): Kit.Handle
 	local b = Kit.Sketch()
 	local look: Kit.Options = { Tag = "Water", Transparency = 0.45 }
 	local thick = 0.02
-	if districtId == "Chest" then
-		Hollow.Water(b)
-	elseif districtId == "Head" then
+	if districtId == "Head" then
 		b:Drum(1.5, thick, at(0, 0, 0), LAND.Water, look)
 	elseif districtId == "Back" then
 		for index, terrace in SHELVES do
@@ -592,7 +586,7 @@ local streets: { [DistrictId]: Street } = {
 	RightShoulder = shoulderStreet(1),
 	Head = headStreet(),
 	Back = backStreet(),
-	Chest = measure(Hollow.Street(), false),
+	Chest = measure({ Vector3.new(-0.3, 1.24, -0.24), Vector3.new(0.3, 1.24, -0.24) }, false), -- see CavePaths
 }
 
 function Deck.Street(districtId: DistrictId): Street

@@ -13,6 +13,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
+local Cave = require(Shared.Cave)
+local BuildingConfig = require(Shared.Config.BuildingConfig)
 local DistrictConfig = require(Shared.Config.DistrictConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -22,6 +24,8 @@ local Types = require(Shared.Types)
 
 local Town = script.Parent.Parent.Town
 local BuildingModels = require(Town.BuildingModels)
+local CaveRock = require(Town.CaveRock)
+local Crumble = require(Town.Crumble)
 local Deck = require(Town.Deck)
 local Festive = require(Town.Festive)
 local Kit = require(Town.Kit)
@@ -35,12 +39,13 @@ type Land = {
 	Handle: Kit.Handle,
 	Flood: Kit.Handle?,
 	Level: number,
-	Empty: boolean, -- the chest before anybody lives there
-	Glow: Color3?,
-	Backlit: boolean?,
+	Cave: string?, -- all that the look of its rock depends on, in a district with a cave
+	DrawnAt: number,
+	FloodCave: string?, -- the caves the water was put in
 	Festive: Kit.Handle?,
 	Festival: string?, -- what Festive was put up for
 	FestiveLevel: number,
+	FestiveDug: string?,
 }
 type Placed = {
 	Handle: Kit.Handle,
@@ -53,6 +58,7 @@ type Placed = {
 	Stage: number,
 	Condition: BuildingModels.Condition,
 	Culture: Types.CultureId?,
+	Golem: string?, -- of statues only
 	Level: number,
 	Health: number,
 }
@@ -82,13 +88,18 @@ type Rendered = {
 	Dressed: number, -- when hats were last looked at
 	Hidden: { [DistrictId]: boolean }, -- districts that cannot be seen from here: kept, but out of the world
 	DoorShutAt: number?, -- since when the doors of the chest are shut
+	Guesses: { [DistrictId]: { [number]: Guess } }, -- cells this player has just dug or filled
+	DripAt: number,
 }
+-- What the server will most likely say in a moment, so that rock gives way under the finger at once
+type Guess = { Open: boolean, Until: number, Heard: boolean } -- Heard: its event has come, and needs no more chips
 
 local TownRenderer = { Priority = 20 }
 
 local DETAIL = StyleConfig.Detail
 local POP_SECONDS = 0.55
 local SHAKE_SECONDS = 0.6
+local CAVE = StyleConfig.Cave
 
 local towns: { [number]: Rendered } = {}
 local root: Folder
@@ -132,6 +143,7 @@ local function clear(town: Rendered)
 	town.Placed = {}
 	town.Pops = {}
 	town.Shakes = {}
+	town.Guesses = {}
 	town.Lights = {}
 	town.Folder = nil
 	town.Host = nil
@@ -236,26 +248,36 @@ local function placeLights(town: Rendered)
 			end
 		end
 	end
-	-- The chest has a light of its own that is always on: no daylight gets in there
-	local chest = town.Lands.Chest
-	local chestLamp: BasePart? = nil
-	if chest and not town.Hidden.Chest and quality.Lights > 0 then
-		local best = math.huge
-		for _, item in chest.Handle.Items do
-			-- The lamp nearest to the middle of the room
-			local off = math.abs(item.Spec.At.Position.Y - 1)
-			if item.Spec.Tag == "Lit" and off < best then
-				chestLamp, best = item.Part, off
+	-- No daylight gets into the caves: lamps and glowing things in there shine by day as well, those with a real light
+	-- first the lamps the player hung. The heart has a light of its own.
+	local always: { [BasePart]: boolean } = {}
+	for _, kinds in { { CaveLamp = true, Lantern = true }, { HeartForge = true, GlowCaps = true } } do
+		for _, placed in town.Placed do
+			if
+				count >= math.min(CAVE.Lights, quality.Lights)
+				or not (kinds :: { [string]: boolean })[placed.Kind]
+				or DistrictConfig[placed.District].Cave == nil
+				or town.Hidden[placed.District]
+			then
+				continue
 			end
-		end
-		if chestLamp then
-			wanted[chestLamp] = true
-			count += 1
+			for _, item in placed.Handle.Items do
+				if item.Spec.Tag == "Lit" or item.Spec.Tag == "Glow" then
+					wanted[item.Part], always[item.Part] = true, true
+					count += 1
+					break
+				end
+			end
 		end
 	end
 	local lanterns = 0
 	for _, placed in town.Placed do
-		if placed.Kind == "Lantern" and lanterns < 2 and not town.Hidden[placed.District] then
+		if
+			placed.Kind == "Lantern"
+			and lanterns < 2
+			and not town.Hidden[placed.District]
+			and not DistrictConfig[placed.District].Cave
+		then
 			lanterns += 1
 			want(placed.Handle)
 		end
@@ -282,9 +304,57 @@ local function placeLights(town: Rendered)
 			town.Lights[part] = light
 		end
 		light.Range = StyleConfig.Lamp.RangeUnits * town.Scale
-		light.Enabled = part == chestLamp or isNight()
-		light:SetAttribute("Always", part == chestLamp)
+		light.Enabled = always[part] == true or isNight()
+		light:SetAttribute("Always", always[part] == true)
 	end
+end
+
+-- A district's caves as this player should see them: what the server says, with the cells dug a moment ago.
+local function dugOf(town: Rendered, state: TownState, districtId: DistrictId): (string, string)
+	local shape = Cave.Shape(districtId) :: Cave.Shape
+	local caves = state.Caves and state.Caves[districtId]
+	local dug = if caves and Cave.Valid(shape, caves.Dug) then caves.Dug else Cave.Start(shape)
+	local guesses = town.Guesses[districtId]
+	if guesses then
+		local now = os.clock()
+		for cell, guess in guesses do
+			local column, row = Cave.At(shape, cell)
+			if now > guess.Until or Cave.IsOpen(shape, dug, column, row) == guess.Open then
+				if now > guess.Until or guess.Heard then
+					guesses[cell] = nil
+				end
+			else
+				dug = Cave.Set(dug, cell, guess.Open)
+			end
+		end
+	end
+	return dug, if caves and type(caves.Found) == "string" then caves.Found else ""
+end
+
+local function caveLook(town: Rendered, state: TownState, districtId: DistrictId): (CaveRock.Look, string)
+	local shape = Cave.Shape(districtId) :: Cave.Shape
+	local dug, found = dugOf(town, state, districtId)
+	local taken: { [number]: boolean } = {}
+	local spots = {}
+	for _, building in state.Buildings do
+		if building.District == districtId and BuildingConfig[building.Kind] then
+			local left, right, bottom, top = Cave.Footprint(shape, building.Kind, building.Plot)
+			for column = left, right do
+				for row = bottom, top do
+					taken[Cave.Cell(shape, column, row)] = true
+				end
+			end
+			table.insert(spots, building.Kind .. building.Plot)
+		end
+	end
+	local golem = state.Golem or GolemConfig.Default
+	return { Golem = golem, TownId = state.TownId, Dug = dug, Found = found, Taken = taken },
+		`{golem}|{dug}|{found}|{table.concat(spots, ",")}`
+end
+
+-- Other golems' rock is drawn a level simpler than their houses.
+local function landLevel(town: Rendered, districtId: DistrictId): number
+	return if DistrictConfig[districtId].Cave and not town.Mine then math.max(1, town.Level - 1) else town.Level
 end
 
 -- Compares the state with what stands on the body. Returns true when everything is up to date; false when this
@@ -294,16 +364,15 @@ local function reconcile(town: Rendered, state: TownState): boolean
 	if host == nil or folder == nil then
 		return true
 	end
-	local golem = GolemConfig.Kinds[(state :: any).Golem or GolemConfig.Default]
+	local settled = true
 	for districtId, district in DistrictConfig do
 		if town.Hidden[districtId] then
 			continue -- caught up with when it is seen again
 		end
 		local night = isNight() or district.Inside == true
 		local land = town.Lands[districtId]
-		local empty = district.Inside == true and not state.Unlocked[districtId]
-		local glow = if district.Inside and golem then golem.Glow else nil
-		if not state.Unlocked[districtId] and not empty then
+		local level = landLevel(town, districtId)
+		if not state.Unlocked[districtId] and not district.Cave then
 			if land then
 				Kit.Destroy(land.Handle)
 				if land.Flood then
@@ -314,7 +383,21 @@ local function reconcile(town: Rendered, state: TownState): boolean
 				end
 				town.Lands[districtId] = nil
 			end
-		elseif land == nil or land.Level ~= town.Level or land.Empty ~= empty or land.Glow ~= glow then
+			continue
+		end
+		local look: CaveRock.Look?, cave: string? = nil, nil
+		if district.Cave then
+			look, cave = caveLook(town, state, districtId)
+		end
+		if land and land.Level == level and land.Cave ~= cave then
+			-- Somebody is digging: only the parts around the change are touched
+			if os.clock() - land.DrawnAt < CAVE.RedrawSeconds then
+				settled = false
+				continue
+			end
+			budget -= Kit.Redraw(land.Handle, Deck.Sketch(districtId, level, look))
+			land.Cave, land.DrawnAt = cave, os.clock()
+		elseif land == nil or land.Level ~= level then
 			if budget <= 0 then
 				return false
 			end
@@ -322,19 +405,17 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			if bodyPart == nil then
 				return false
 			end
-			local handle = Deck.Build(districtId, town.Scale, town.Level, bodyPart, nil, { Empty = empty, Glow = glow })
+			local handle = Deck.Build(districtId, town.Scale, level, bodyPart, nil, look)
 			Kit.SetNight(handle, night)
 			handle.Model.Parent = folder
 			budget -= #handle.Items
 			town.Relight = true
 			if land then
 				Kit.Destroy(land.Handle)
-				land.Handle = handle
-				land.Level, land.Empty, land.Glow = town.Level, empty, glow
-				land.Backlit = false
+				land.Handle, land.Level, land.Cave, land.DrawnAt = handle, level, cave, os.clock()
 			else
 				town.Lands[districtId] =
-					{ Handle = handle, Level = town.Level, Empty = empty, Glow = glow, FestiveLevel = 0 }
+					{ Handle = handle, Level = level, Cave = cave, DrawnAt = os.clock(), FestiveLevel = 0 }
 			end
 		end
 	end
@@ -349,6 +430,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 		end
 		local inside = DistrictConfig[building.District].Inside == true
 		local stage, condition = stageOf(building), conditionOf(building)
+		local golem = if building.Kind == "Statue" then state.Golem else nil
 		local placed = town.Placed[building.Id]
 		if placed and placed.Health ~= building.Health then
 			-- Every blow shows at once, and moving one weld is all it takes
@@ -367,6 +449,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			and placed.Stage == stage
 			and placed.Level == level
 			and placed.Culture == culture
+			and placed.Golem == golem
 			and placed.Kind == building.Kind
 			and placed.Plot == building.Plot
 			and placed.District == building.District
@@ -384,7 +467,8 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			return false
 		end
 		-- A few degrees off straight, so that streets look settled rather than stamped
-		local turn = (Kit.Hash(building.Id * 3.7) - 0.5) * 12
+		local small = BuildingConfig[building.Kind] and BuildingConfig[building.Kind].Decor
+		local turn = if small then 0 else (Kit.Hash(building.Id * 3.7) - 0.5) * 12
 		local origin = Body.PlotOffset(building.District, building.Plot, 1) * CFrame.Angles(0, math.rad(turn), 0)
 		local look: BuildingModels.Look = {
 			Culture = culture,
@@ -393,6 +477,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			Condition = condition,
 			Level = level,
 			Inside = inside,
+			Golem = state.Golem,
 		}
 		local handle = BuildingModels.Build(building.Kind, look, town.Scale, origin, bodyPart)
 		local tilt = tiltOf(building)
@@ -416,6 +501,7 @@ local function reconcile(town: Rendered, state: TownState): boolean
 			Stage = stage,
 			Condition = condition,
 			Culture = culture,
+			Golem = golem,
 			Level = level,
 			Health = building.Health,
 		}
@@ -431,10 +517,14 @@ local function reconcile(town: Rendered, state: TownState): boolean
 	-- Festivals go up district by district, and come down all at once
 	local festival = if level >= 2 then state.Festival else nil
 	for districtId, land in town.Lands do
-		if town.Hidden[districtId] or land.Empty then
+		if town.Hidden[districtId] then
 			continue
 		end
-		if land.Festival == festival and (festival == nil or land.FestiveLevel == level) then
+		-- In a cave the strings hang where the walls are
+		local dug = if festival and DistrictConfig[districtId].Cave then dugOf(town, state, districtId) else nil
+		if
+			land.Festival == festival and (festival == nil or (land.FestiveLevel == level and land.FestiveDug == dug))
+		then
 			continue
 		end
 		local festive = land.Festive
@@ -452,20 +542,20 @@ local function reconcile(town: Rendered, state: TownState): boolean
 		if bodyPart == nil then
 			return false
 		end
-		local handle =
-			Festive.Build(districtId, festival, town.Scale, level, if town.Mine then quality.Confetti else 0, bodyPart)
+		local confetti = if town.Mine then quality.Confetti else 0
+		local handle = Festive.Build(districtId, festival, town.Scale, level, confetti, bodyPart, nil, dug)
 		handle.Model.Parent = folder
 		budget -= #handle.Items
 		if festive then
 			Kit.Destroy(festive)
 		end
-		land.Festive, land.Festival, land.FestiveLevel = handle, festival, level
+		land.Festive, land.Festival, land.FestiveLevel, land.FestiveDug = handle, festival, level, dug
 	end
 	if town.Relight then
 		town.Relight = false
 		placeLights(town)
 	end
-	return true
+	return settled
 end
 
 -- Keeping up with the body ----------------------------------------------------------------------------------------
@@ -592,6 +682,14 @@ local function chooseLevels()
 end
 
 local function check(town: Rendered)
+	-- The server did not agree to a dig, or never heard of it: the rock goes back
+	for _, guesses in town.Guesses do
+		for _, guess in guesses do
+			if os.clock() > guess.Until then
+				town.Dirty = true
+			end
+		end
+	end
 	local host = store.HostOf(town.TownId) :: Model?
 	if host and (Body.Part(host, "LeftShoulder") == nil or Body.Part(host, "Head") == nil) then
 		host = nil -- still loading
@@ -627,14 +725,6 @@ local function check(town: Rendered)
 			Kit.SetNight(land.Handle, night)
 		end
 	end
-	local chest = town.Lands.Chest
-	if chest then
-		local backlit = night and not (town.Mine and quality.Lights > 0)
-		if (chest.Backlit == true) ~= backlit then
-			chest.Backlit = backlit
-			Kit.SetBacklit(chest.Handle, backlit)
-		end
-	end
 	if not town.Relight then -- otherwise they are about to be placed anew, and some went with their lamps
 		for _, light in town.Lights do
 			light.Enabled = night or light:GetAttribute("Always") == true
@@ -643,6 +733,41 @@ local function check(town: Rendered)
 end
 
 -- Every frame -----------------------------------------------------------------------------------------------------
+
+-- Water runs down through the caves and stands in the lowest of them.
+local function floodCave(
+	town: Rendered,
+	state: TownState,
+	districtId: DistrictId,
+	land: Land,
+	wet: boolean,
+	depth: number
+)
+	local bodyPart = if town.Host then Body.Part(town.Host, districtId) else nil
+	if not wet or depth <= 0 or bodyPart == nil then
+		if land.Flood then
+			Kit.Destroy(land.Flood)
+			land.Flood, land.FloodCave = nil, nil
+		end
+		return
+	end
+	-- In steps nobody notices, so that the water is not put in anew every frame
+	local step = math.ceil(depth * 150)
+	local look = `{step}|{land.Cave}`
+	if land.Flood and land.FloodCave == look then
+		return
+	end
+	local b = Kit.Sketch()
+	CaveRock.Water(b, districtId, dugOf(town, state, districtId), step / 150)
+	if land.Flood then
+		Kit.Redraw(land.Flood, b)
+	else
+		local flood = Kit.Build(b, "Flood", town.Scale, Body.DeckOffset(districtId, 1), bodyPart)
+		flood.Model.Parent = town.Folder
+		land.Flood = flood
+	end
+	land.FloodCave = look
+end
 
 local function showFlood(town: Rendered, state: TownState, dt: number)
 	local goal = state.Flood * StyleConfig.FloodDepthUnits
@@ -657,7 +782,11 @@ local function showFlood(town: Rendered, state: TownState, dt: number)
 	local moved = math.abs(height - town.FloodShown) > 0.0008
 	for districtId, land in town.Lands do
 		local fresh = false
-		if town.Hidden[districtId] or land.Empty then
+		if town.Hidden[districtId] then
+			continue
+		end
+		if DistrictConfig[districtId].Cave then
+			floodCave(town, state, districtId, land, wet, town.Flood * StyleConfig.FloodInside)
 			continue
 		end
 		if wet and land.Flood == nil and town.Host then
@@ -675,11 +804,8 @@ local function showFlood(town: Rendered, state: TownState, dt: number)
 		if land.Flood then
 			if not (fresh or moved) then
 				continue
-			elseif DistrictConfig[districtId].Inside then
-				Kit.Fill(land.Flood, height * StyleConfig.FloodInside)
-			else
-				Kit.Nudge(land.Flood, CFrame.new(0, height * town.Scale, 0))
 			end
+			Kit.Nudge(land.Flood, CFrame.new(0, height * town.Scale, 0))
 		end
 	end
 	if moved then
@@ -729,6 +855,20 @@ local movers: { [string]: (handle: Kit.Handle, t: number, mill: number, speed: n
 		Kit.Turn(handle, "SingA", CFrame.new(0, math.abs(math.sin(t * 2.2)) * 0.014, 0))
 		Kit.Turn(handle, "SingB", CFrame.new(0, math.abs(math.cos(t * 2.2)) * 0.014, 0))
 	end,
+	Swing = function(handle, t, _mill, speed)
+		Kit.Turn(handle, "Seat", CFrame.Angles(math.sin(t * 2.4) * (0.22 + math.min(speed, 60) * 0.006), 0, 0))
+	end,
+	Banner = function(handle, t, _mill, speed)
+		local flutter = 0.05 + math.min(speed, 60) * 0.003
+		Kit.Turn(handle, "Cloth", CFrame.Angles(math.sin(t * 1.6) * flutter, 0, math.sin(t * 1.1) * 0.03))
+	end,
+	CaveLamp = function(handle, t, _mill, speed)
+		Kit.Turn(handle, "Lamp", CFrame.Angles(0, 0, math.sin(t * 1.8) * (0.05 + math.min(speed, 60) * 0.004)))
+	end,
+	Pond = function(handle, t)
+		-- Admiral goes round
+		Kit.Turn(handle, "Fish", CFrame.Angles(0, t * 0.7, 0))
+	end,
 	KiteTower = function(handle, t, _mill, speed)
 		-- The faster he runs, the further they stream behind
 		local wind = math.min(speed, 80) / 80
@@ -743,6 +883,81 @@ local movers: { [string]: (handle: Kit.Handle, t: number, mill: number, speed: n
 		)
 	end,
 }
+
+-- Where a point of a district is in the world now; `at` in body units from its deck
+local function worldAt(town: Rendered, districtId: DistrictId, at: Vector3): CFrame?
+	local deck = if town.Host then Body.DeckCFrame(town.Host, districtId) else nil
+	return if deck then deck * CFrame.new(at * town.Scale) else nil
+end
+
+local function drip(town: Rendered, state: TownState, dice: number)
+	for districtId, district in DistrictConfig do
+		if district.Cave and not town.Hidden[districtId] and town.Lands[districtId] then
+			local from, far = CaveRock.Drip(districtId, dugOf(town, state, districtId), dice)
+			local place = if from then worldAt(town, districtId, from) else nil
+			if place then
+				Crumble.Drip(place.Position, far * town.Scale, 0.022 * town.Scale, StyleConfig.Land.Water)
+			end
+		end
+	end
+end
+
+-- Chips and dust out of the cells of a cave, wherever they can be seen
+local function crumble(town: Rendered, districtId: DistrictId, cells: { number }, fill: boolean)
+	local shape = Cave.Shape(districtId)
+	if shape == nil or town.Hidden[districtId] or town.Host == nil then
+		return
+	end
+	local state = store.Get(town.TownId) :: TownState?
+	local kind = GolemConfig.Kinds[state and state.Golem or GolemConfig.Default] or GolemConfig.Kinds.Fieldstone
+	local chips = CAVE.Crumble.Chips[landLevel(town, districtId)]
+	if chips == 0 then
+		return
+	end
+	for index, cell in cells do
+		if index > CAVE.Crumble.Cells then
+			break
+		end
+		local place = worldAt(town, districtId, CaveRock.Spot(districtId, cell))
+		if place then
+			Crumble.Cell(place, shape.Cell.X * town.Scale, kind.Stone, chips, fill)
+		end
+	end
+end
+
+-- "Dug" and "Secret" events. What this player dug has crumbled already, when the finger touched it.
+local function onDug(town: Rendered, event: Types.TownEvent)
+	local districtId = event.District
+	if districtId == nil or Cave.Shape(districtId) == nil then
+		return
+	end
+	town.Dirty = true
+	if event.Kind == "Secret" then
+		local color = (CAVE.Treasure :: { [string]: Color3 })[event.Id or ""] :: Color3?
+		local cell = event.Amount
+		local place = if cell
+				and color
+				and not town.Hidden[districtId]
+			then worldAt(town, districtId, CaveRock.Spot(districtId, cell))
+			else nil
+		if place and color and town.Level >= 2 then
+			Crumble.Flash(place, 0.16 * town.Scale, color)
+		end
+		return
+	end
+	local fill = event.Amount == 0
+	local guesses = town.Guesses[districtId]
+	local fresh = {}
+	for _, cell in event.Cells or {} do
+		local guess = guesses and guesses[cell]
+		if guess and guess.Open ~= fill and not guess.Heard then
+			guess.Heard = true
+		else
+			table.insert(fresh, cell)
+		end
+	end
+	crumble(town, districtId, fresh, fill)
+end
 
 local function animate(town: Rendered, state: TownState, dt: number)
 	local now = os.clock()
@@ -779,6 +994,10 @@ local function animate(town: Rendered, state: TownState, dt: number)
 		end
 	end
 	showFlood(town, state, dt)
+	if town.Mine and town.Level >= 3 and now >= town.DripAt then
+		town.DripAt = now + CAVE.DripEvery[1] + Kit.Hash(now) * (CAVE.DripEvery[2] - CAVE.DripEvery[1])
+		drip(town, state, Kit.Hash(now * 1.7))
+	end
 
 	if town.Level < 2 or now - town.Moved < 1 / quality.MotionRate - 0.002 then
 		return
@@ -885,6 +1104,7 @@ local function step(dt: number)
 	if first and mine and first.Dirty then
 		first.Dirty = not reconcile(first, mine)
 	end
+	Crumble.Step(dt)
 	for townId, town in towns do
 		local state = store.Get(townId) :: TownState?
 		if state == nil or town.Host == nil then
@@ -952,13 +1172,32 @@ function TownRenderer.BuildingModel(townId: number, buildingId: number): Model?
 	return if placed then placed.Handle.Model else nil
 end
 
+-- Rock of the player's own golem gives way (or closes again, with `fill`) right now, before the server has answered:
+-- chips fly and the cells are drawn dug. The "Dug" event that follows is not shown a second time; if none comes, the
+-- rock is back after StyleConfig.Cave.GuessSeconds. Call it once for the cells of each Dig that is sent.
+function TownRenderer.Crumble(districtId: DistrictId, cells: { number }, fill: boolean?)
+	local mine = if store then store.Mine() :: TownState? else nil
+	local town = if mine then towns[mine.TownId] else nil
+	if town == nil or Cave.Shape(districtId) == nil then
+		return
+	end
+	local guesses = town.Guesses[districtId] or {}
+	town.Guesses[districtId] = guesses
+	for _, cell in cells do
+		guesses[cell] = { Open = not fill, Until = os.clock() + CAVE.GuessSeconds, Heard = false }
+	end
+	town.Dirty = true
+	crumble(town, districtId, cells, fill == true)
+end
+
 -- A finished building in the player's own colours: unparented, anchored, pivot at the middle of its ground. `inside`
 -- gives it the way it stands in the chest.
 function TownRenderer.PreviewModel(kind: string, scale: number, inside: boolean?): Model
 	local mine = if store then store.Mine() :: TownState? else nil
 	local culture = if mine then TownSim.MainCulture(mine) else nil
 	local level = math.max(quality.Level, 3) -- cards show buildings large
-	local style: BuildingModels.Look = { Culture = culture, Level = level, Inside = inside }
+	local style: BuildingModels.Look =
+		{ Culture = culture, Level = level, Inside = inside, Golem = if mine then mine.Golem else nil }
 	return BuildingModels.Build(kind, style, scale, CFrame.identity).Model
 end
 
@@ -1010,6 +1249,8 @@ function TownRenderer:Init(controllers: { [string]: any })
 			MillAngle = 0,
 			Moved = 0,
 			Dressed = 0,
+			Guesses = {},
+			DripAt = 0,
 		}
 		towns[townId] = fresh
 	end)
@@ -1022,6 +1263,9 @@ function TownRenderer:Init(controllers: { [string]: any })
 	end)
 	store.Event:Connect(function(townId: number, event: Types.TownEvent)
 		local town, id = towns[townId], event.BuildingId
+		if town and (event.Kind == "Dug" or event.Kind == "Secret") then
+			onDug(town, event)
+		end
 		if town == nil or id == nil or town.Level < 2 then
 			return
 		end

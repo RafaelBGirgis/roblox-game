@@ -1,6 +1,6 @@
 --!strict
--- What is alive about a golem, on every giant near the camera: the doors of the chest swing to the `ChestDoor`
--- attribute, the heart beats (faster on the run, brighter in a happy town, dimmer as courage goes in a fight), the eyes
+-- What is alive about a golem, on every giant near the camera: stone grows over the chest and draws back,
+-- as the `ChestDoor` attribute says, the heart beats (faster on the run, brighter in a happy town, dimmer as courage goes in a fight), the eyes
 -- blink. It also keeps arms and legs from swinging through the towns, and sits the golem down so that one can see into
 -- his chest. All of it is drawn on this screen only.
 local CollectionService = game:GetService("CollectionService")
@@ -25,9 +25,11 @@ type Joint = Motor6D -- or an AnimationConstraint, which has a Transform just th
 
 type Life = {
 	Shell: Instance,
-	Doors: { [number]: Motor6D }, -- by side
-	Door: number, -- degrees
+	Doors: { Golem.DoorStone },
+	Door: number, -- like ChestDoor: 0 shut .. 100 open
 	DoorSpeed: number,
+	DoorShown: number, -- 0..1, what its stones were last set for
+	DoorsAt: number, -- when to look for its stones again
 	Heart: BasePart?,
 	Light: PointLight?,
 	HeartColor: Color3,
@@ -50,15 +52,10 @@ local store: any = nil
 local battle: any = nil
 
 -- Parts of a shell may arrive one after the other, so whatever is missing is looked up again.
-local function find(life: Life)
-	for side, sign in SIDES do
-		if life.Doors[sign] == nil then
-			local door = life.Shell:FindFirstChild("ChestDoor" .. side)
-			local hinge = door and door:FindFirstChild("Hinge")
-			if hinge and hinge:IsA("Motor6D") then
-				life.Doors[sign] = hinge
-			end
-		end
+local function find(life: Life, now: number)
+	if now >= life.DoorsAt then
+		life.DoorsAt = now + 1
+		life.Doors = Golem.Doors(life.Shell)
 	end
 	if life.Heart == nil then
 		local heart = life.Shell:FindFirstChild("Heart")
@@ -88,6 +85,8 @@ local function lifeOf(host: Model): Life?
 			-- A new shell on the same body goes on where the old one was
 			Door = if before then before.Door elseif typeof(goal) == "number" then goal else GolemConfig.DoorAjar,
 			DoorSpeed = 0,
+			DoorShown = -1,
+			DoorsAt = 0,
 			Heart = nil,
 			Light = nil,
 			HeartColor = Color3.new(1, 1, 1),
@@ -99,7 +98,7 @@ local function lifeOf(host: Model): Life?
 		lives[host] = new
 		life = new
 	end
-	find(life)
+	find(life, os.clock())
 	return life
 end
 
@@ -108,18 +107,29 @@ local function number(host: Instance, name: string, default: number): number
 	return if typeof(value) == "number" then value else default
 end
 
-local function swingDoors(host: Model, life: Life, dt: number)
+local function moveDoors(host: Model, life: Life, scale: number, dt: number)
 	local goal = number(host, "ChestDoor", GolemConfig.DoorAjar)
-	-- Heavy stone on a hinge: gets going slowly, swings a little too far, knocks against the frame when it shuts
+	-- Heavy stone: gets going slowly and knocks together when it shuts
 	local step = math.min(dt, 1 / 20)
 	life.DoorSpeed += ((goal - life.Door) * GolemConfig.DoorStiffness - life.DoorSpeed * GolemConfig.DoorDamping) * step
 	life.Door += life.DoorSpeed * step
-	if life.Door < 0 then
+	if math.abs(goal - life.Door) < 0.2 and math.abs(life.DoorSpeed) < 2 then
+		life.Door, life.DoorSpeed = goal, 0
+	elseif life.Door < 0 then
 		life.Door = 0
 		life.DoorSpeed = math.abs(life.DoorSpeed) * 0.25
 	end
-	for side, hinge in life.Doors do
-		hinge.Transform = CFrame.Angles(0, math.rad(-life.Door * side), 0)
+	local open = math.clamp(life.Door / 100, 0, 1)
+	-- Nothing is written while nothing moves. The server's own sizes come back when the body grows: those are put right.
+	for _, stone in life.Doors do
+		if
+			open ~= life.DoorShown
+			or (stone.Part.Size - stone.ShutSize:Lerp(stone.OpenSize, open) * scale).Magnitude > 0.002 * scale
+		then
+			life.DoorShown = open
+			Golem.SetDoors(life.Doors, scale, open)
+			break
+		end
 	end
 end
 
@@ -261,7 +271,7 @@ local function step(dt: number)
 			joy = math.clamp(fighter.Courage / fighter.MaxCourage, 0, 1)
 		end
 		holdLimbs(host, life, dt)
-		swingDoors(host, life, dt)
+		moveDoors(host, life, scale, dt)
 		beatHeart(life, scale, effort(host, scale), joy, dt)
 		blink(host, life, scale, fighter ~= nil and fighter.Status == "Down", now)
 	end

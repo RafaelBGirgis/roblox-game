@@ -7,9 +7,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BuildingConfig = require(Shared.Config.BuildingConfig)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local Types = require(Shared.Types)
 
+local Decor = require(script.Parent.Decor)
 local Kit = require(script.Parent.Kit)
 local Rooms = require(script.Parent.Rooms)
 local Wonders = require(script.Parent.Wonders)
@@ -24,14 +26,15 @@ export type Look = {
 	Progress: number?, -- 0..1, 1 = finished
 	Condition: Condition?,
 	Level: number?, -- Kit.Level: 4 = everything .. 1 = blocks
-	Inside: boolean?, -- in the golem's chest, where the next floor starts at 0.62: nothing is higher than ROOM
+	Inside: boolean?, -- in a cave: nothing is higher than its Fit
+	Golem: string?, -- whose town it is: a key of GolemConfig.Kinds
 }
 
 type Paint = Wonders.Paint
 
 local BuildingModels = {}
 
-local ROOM = 0.5
+local CELL = 0.155 -- height of a cell in a cave
 
 local BLACK = Color3.new(0, 0, 0)
 local WHITE = Color3.new(1, 1, 1)
@@ -433,6 +436,9 @@ end
 for kind, painter in Rooms.Own do
 	draw[kind] = painter
 end
+for kind, painter in Decor do
+	draw[kind] = painter
+end
 
 -- Looks -----------------------------------------------------------------------------------------------------------
 
@@ -450,6 +456,7 @@ local function paintFor(kind: string, look: Look): Paint
 		Trim = palette.Trim,
 		Accent = palette.Accent,
 		Variant = variant,
+		Golem = GolemConfig.Kinds[look.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default],
 	}
 end
 
@@ -686,9 +693,12 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 	local b = Kit.Sketch()
 	painter(b, paintFor(kind, look))
 	local height = heightOf(b.Specs)
-	if inside and height > ROOM then
-		-- No low version of it: a small one, then
-		local share = ROOM / height
+	local building = BuildingConfig[kind]
+	local fit = if building then building.Fit else nil
+	local room = (if fit then fit.H else 3) * CELL - 0.02
+	if inside and height > room and not (building and building.Hangs) then
+		-- A little smaller than outside, then
+		local share = room / height
 		for _, spec in b.Specs do
 			spec.At = spec.At.Rotation + spec.At.Position * share
 			spec.Size *= share
@@ -696,7 +706,7 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 		for name, pivot in b.Pivots do
 			b.Pivots[name] = pivot.Rotation + pivot.Position * share
 		end
-		height = ROOM
+		height = room
 	end
 	local night: Kit.Spec? = nil
 	for _, spec in b.Specs do
@@ -712,7 +722,18 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 		end
 	end
 	local progress = look.Progress or 1
-	if progress < 1 then
+	if building and building.Decor then
+		if progress < 1 then
+			-- Carved out of raw wood first; paint and light come last
+			for _, spec in b.Specs do
+				if spec.Tag ~= "Lit" then
+					spec.Color = spec.Color:Lerp(StyleConfig.Plank, 0.75)
+				elseif spec.Transparency == nil then
+					spec.Color, spec.Tag = StyleConfig.Dark, nil
+				end
+			end
+		end
+	elseif progress < 1 then
 		local cut = height * math.clamp(progress, 0, 1)
 		local rising = cutAt(b.Specs, cut)
 		-- Nothing turns, bobs or glows before the opening day
@@ -725,7 +746,7 @@ function BuildingModels.Sketch(kind: string, look: Look): Kit.Sketch
 		end
 		b.Pivots = {}
 		b.Specs = {}
-		scaffold(b, height, cut, level)
+		scaffold(b, if inside then height - 0.04 else height, cut, level)
 		table.move(rising, 1, #rising, #b.Specs + 1, b.Specs)
 	elseif condition == "Broken" then
 		ruin(b, height, variant, level, inside)

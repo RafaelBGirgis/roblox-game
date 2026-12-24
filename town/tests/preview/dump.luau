@@ -1,5 +1,6 @@
 -- Builds a blocky giant and a whole town with the game's real Deck and BuildingModels, without Roblox Studio, and
 -- writes every part to JSON for page.html. Run: lune run tests/preview/dump.luau <out folder>   (see shoot.mjs)
+-- The caves in the chest have pictures of their own: cave.luau.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -162,11 +163,8 @@ local TOWN = {
 	RightShoulder = { "Windmill", "Hut", "Square", "Dock", "Cottage", "Springs" },
 	Back = { "Hut", "IceMine", "Cottage", "Farm", "BridgeHouse", "Hut", "Storehouse", "Square" },
 	Head = { "Lantern", "Windmill", "Hut", "Cottage", "Farm" },
-	Chest = { "MushroomCellar", "Storehouse", "DripWell", "Cottage", "HeartForge", "Hut", "Burrow", "EchoHall" },
 }
 
--- What else may stand in the chest
-local OTHERS = { "Springs", "Square", "Lantern", "Burrow", "DreamGarden", "MushroomCellar", "Hut", "EchoHall" }
 local INDOOR = { "MushroomCellar", "DripWell", "Burrow", "HeartForge", "EchoHall", "Cottage", "Lantern", "DreamGarden" }
 
 -- The same town once it has every wonder
@@ -175,7 +173,6 @@ local GRAND = {
 	RightShoulder = { "CoralPalace", "Hut", "Square", "Dock", "Cottage", "KiteTower" },
 	Back = { "Hut", "DreamGarden", "Cottage", "Farm", "BridgeHouse", "Hut", "Storehouse", "Square" },
 	Head = { "Lantern", "Windmill", "Hut", "StarDome", "Farm" },
-	Chest = TOWN.Chest,
 }
 
 local function town(night, level, options)
@@ -183,36 +180,21 @@ local function town(night, level, options)
 	local list, counts = {}, {}
 	giant(list, options.Stride or 0, options.Door)
 	local id = 0
-	for _, districtId in { "LeftShoulder", "RightShoulder", "Back", "Head", "Chest" } do
+	for _, districtId in { "LeftShoulder", "RightShoulder", "Back", "Head" } do
 		if options.Only and not options.Only[districtId] then
 			continue
 		end
 		local origin = partOrigin(districtId)
-		local inside = DistrictConfig[districtId].Inside == true
-		local lit = night or inside
 		local deck = Deck.Build(
 			districtId,
 			SCALE,
 			level,
 			nil,
-			origin * Body.DeckOffset(districtId, 1),
-			{ Empty = options.Empty }
+			origin * Body.DeckOffset(districtId, 1)
 		)
-		Kit.SetNight(deck, lit)
-		if options.Backlit then
-			Kit.SetBacklit(deck, true)
-		end
+		Kit.SetNight(deck, night)
 		dumpHandle(list, deck, counts, "Deck " .. districtId)
-		if options.Empty then
-			continue
-		end
-		if options.Flood and inside then
-			local water = Deck.BuildFlood(districtId, SCALE, nil, origin * Body.DeckOffset(districtId, 1))
-			local part, height = water.Root.Part, 0.24
-			part.Size = Vector3.new(part.Size.X, height * SCALE, part.Size.Z)
-			part.CFrame *= CFrame.new(0, height / 2 * SCALE, 0)
-			dumpHandle(list, water, counts, "Flood")
-		elseif options.Flood then
+		if options.Flood then
 			dumpHandle(
 				list,
 				Deck.BuildFlood(
@@ -233,14 +215,13 @@ local function town(night, level, options)
 				Level = level,
 				Condition = if options.Condition then options.Condition(id) else nil,
 				Progress = if options.Progress then options.Progress(id) else nil,
-				Inside = inside,
 			}, SCALE, origin * Body.PlotOffset(districtId, plot, 1), nil)
-			Kit.SetNight(handle, lit)
+			Kit.SetNight(handle, night)
 			dumpHandle(
 				list,
 				handle,
 				counts,
-				if inside or districtId == "Back" then `{districtId} buildings` else "Buildings"
+				if districtId == "Back" then `{districtId} buildings` else "Buildings"
 			)
 		end
 	end
@@ -301,37 +282,7 @@ local function indoor(night, look)
 	return { parts = list, counts = counts }
 end
 
-local CHEST = { Only = { Chest = true }, Door = 125 }
-local function chest(night, level, extra)
-	local options = table.clone(CHEST)
-	for key, value in extra or {} do
-		options[key] = value
-	end
-	return town(night, level, options)
-end
-local function hurt(id)
-	return if id % 3 == 0 then "Broken" elseif id % 3 == 1 then "Damaged" else nil
-end
-
 local scenes = {
-	shut = town(false, 4, { Door = 0 }),
-	chest4 = chest(false, 4),
-	chest3 = chest(false, 3),
-	chest2 = chest(false, 2),
-	chest1 = chest(false, 1),
-	chestNight = chest(true, 4),
-	chestNight2 = chest(true, 2, { Backlit = true }),
-	chestOthers = chest(false, 4, { Plan = { Chest = OTHERS }, Culture = "Rest" }),
-	chestBare = chest(false, 4, { Plan = { Chest = {} } }),
-	chestEmpty4 = chest(false, 4, { Empty = true }),
-	chestEmpty3 = chest(false, 3, { Empty = true }),
-	chestEmpty2 = chest(false, 2, { Empty = true }),
-	chestHurt = chest(false, 4, { Condition = hurt, Flood = true }),
-	chestBuild = chest(false, 4, {
-		Progress = function(id)
-			return id / 9
-		end,
-	}),
 	indoor4 = indoor(true, {}),
 	indoor3 = indoor(true, { Level = 3 }),
 	indoor2 = indoor(true, { Level = 2 }),
@@ -403,13 +354,6 @@ end
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 for _, name in
 	{
-		"chest4",
-		"chest3",
-		"chest2",
-		"chest1",
-		"chestEmpty4",
-		"chestEmpty3",
-		"chestEmpty2",
 		"indoor4",
 		"indoor3",
 		"indoor2",
