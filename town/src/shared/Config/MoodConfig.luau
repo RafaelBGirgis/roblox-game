@@ -24,8 +24,8 @@ export type Mood = {
 
 local rgb = Color3.fromRGB
 
--- Tuned by eye in Studio in the late afternoon; Neutral and Home in the morning, when more haze than this turned the
--- meadow and its sky a milky grey. Haze under about 2 lets the bright blue of the default sky through.
+-- Tuned by eye in Studio, in the morning and the late afternoon. Haze under about 2 lets the bright blue of the default sky
+-- through; above it the days turn a milky grey.
 local Neutral: Mood = {
 	Density = 0.2,
 	Offset = 0.1,
@@ -78,9 +78,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Soft grey-gold, overcast, drizzle
 	Fen = {
-		Density = 0.32,
+		Density = 0.26,
 		Offset = 0,
-		Haze = 2.8,
+		Haze = 1.8,
 		Glare = 0.35,
 		Color = rgb(236, 222, 204),
 		Decay = rgb(240, 222, 190),
@@ -94,9 +94,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Clear cold blue
 	Frostcrown = {
-		Density = 0.27,
+		Density = 0.22,
 		Offset = 0.15,
-		Haze = 2.4,
+		Haze = 1.3,
 		Glare = 0.3,
 		Color = rgb(206, 220, 236),
 		Decay = rgb(222, 230, 242),
@@ -110,9 +110,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Golden
 	Downs = {
-		Density = 0.3,
+		Density = 0.22,
 		Offset = 0.1,
-		Haze = 2.35,
+		Haze = 1.2,
 		Glare = 0.6,
 		Color = rgb(220, 222, 222),
 		Decay = rgb(255, 220, 158),
@@ -126,9 +126,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- The rose mist of a dawn
 	Rest = {
-		Density = 0.33,
+		Density = 0.27,
 		Offset = 0.05,
-		Haze = 2.6,
+		Haze = 1.7,
 		Glare = 0.3,
 		Color = rgb(244, 216, 214),
 		Decay = rgb(250, 204, 190),
@@ -142,9 +142,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Green shade with amber light in it
 	Elderwood = {
-		Density = 0.32,
+		Density = 0.24,
 		Offset = 0,
-		Haze = 2.5,
+		Haze = 1.4,
 		Glare = 0.3,
 		Color = rgb(224, 224, 194),
 		Decay = rgb(244, 222, 158),
@@ -158,9 +158,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Hot apricot
 	RedSteps = {
-		Density = 0.29,
+		Density = 0.22,
 		Offset = 0.05,
-		Haze = 2.5,
+		Haze = 1.3,
 		Glare = 0.5,
 		Color = rgb(244, 220, 192),
 		Decay = rgb(250, 196, 144),
@@ -174,9 +174,9 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	},
 	-- Clear and warm
 	Shallows = {
-		Density = 0.27,
+		Density = 0.2,
 		Offset = 0.12,
-		Haze = 2.15,
+		Haze = 1,
 		Glare = 0.4,
 		Color = rgb(196, 224, 246),
 		Decay = rgb(252, 234, 204),
