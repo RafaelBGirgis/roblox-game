@@ -21,9 +21,9 @@ export type GridId =
 	| "Back"
 	| "Crown"
 
--- The switch of CAVERNS.md. Tests and previews run with it on without touching this line in the repository: see
+-- The switch of CAVERNS.md. The game runs with it on; tests and previews set it themselves, whatever it says here: see
 -- "Running with the switch on" there. Keep the line exactly like this, they look for it.
-local CAVERNS = false
+local CAVERNS = true
 
 export type Grid = {
 	Name: string,

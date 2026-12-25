@@ -553,6 +553,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	end
 	if moved then
 		moveOut(state, moved)
+	elseif next(resized) then
+		Core.Legend(state, "Your inside grew into wide halls! All we had built in there is packed up and paid back.")
 	end
 	local residents = asTable(saved.Residents)
 	for index = 1, math.min(#residents, 200) do

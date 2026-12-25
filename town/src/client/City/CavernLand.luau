@@ -71,6 +71,7 @@ local CRAGS: { Kit.Shape } = { "Crag1", "Crag2" }
 local STONES: { Kit.Shape } = { "Boulder1", "Boulder2" }
 -- The meshes carry their own shades, so they need no material
 local BARE: Kit.Options = { Level = 1 }
+local LAMP = "^l%d+%.1$" -- the key of the shape that carries a road lamp's light
 local ROOF: Kit.Options = { Level = 1, Tag = "Roof" }
 local CEILINGS = CarveConfig.Ceilings
 local PLAIN = CarveConfig.Born -- the ceiling's level where nobody says anything else
@@ -1764,7 +1765,7 @@ function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [str
 	end
 	for _, spec in b.Specs do
 		local key = spec.Key
-		if key and left > 0 and string.match(key, "^l%d+%.1$") then
+		if key and left > 0 and string.match(key, LAMP) then
 			left -= 1
 			local light = CavernStyle.Lamp.Light
 			glows[key] = { Color = CavernStyle.Lamp.Color, Range = light.Range, Brightness = light.Brightness }
@@ -1785,9 +1786,13 @@ local waits = false
 local function veil(handle: Kit.Handle)
 	local shown = look == "Foot"
 	for _, item in handle.Items do
-		if item.Spec.Key == "heart.1" then
+		local key = item.Spec.Key or ""
+		local style = if key == "heart.1"
+			then CavernStyle.Heart.Light
+			elseif string.match(key, LAMP) then CavernStyle.Lamp.Light
+			else nil
+		if style then
 			local light = item.Part:FindFirstChildOfClass("PointLight")
-			local style = CavernStyle.Heart.Light
 			if light then
 				light.Brightness = style.Brightness * (if shown then style.Foot else 1)
 			end

@@ -169,7 +169,7 @@ local CavernStyle = {
 		Ring = 2.4, -- the glowing ring on the floor under it, across
 		-- Range in studs; more burns out the floor of a small hollow. `Foot`: this share of it for the hero on foot, who
 		-- stands right beside it and has a lantern besides.
-		Light = { Range = 60, Brightness = 1.7, Foot = 0.4 },
+		Light = { Range = 60, Brightness = 1.7, Foot = 0.3 },
 		Warm = rgb(255, 170, 96), -- the heart's glow leans towards this, so that the light is warm
 		WarmShare = 0.2,
 	},
@@ -185,7 +185,7 @@ local CavernStyle = {
 		Out = 0.5, -- from the middle of the road's cell
 		Wood = rgb(92, 66, 50),
 		Color = rgb(255, 190, 104),
-		Light = { Range = 34, Brightness = 1.7 }, -- Range in studs
+		Light = { Range = 34, Brightness = 1.7, Foot = 0.24 }, -- Range in studs; `Foot` as for the heart
 	},
 
 	-- Rock that is marked to be dug, ceiling that is marked to be raised, and where they are at work
