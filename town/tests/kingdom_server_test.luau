@@ -8,6 +8,8 @@ return function(h)
 	local expect, check = h.expect, h.check
 	local GridConfig = h.load("Config/GridConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
+	local SendConfig = h.load("Config/SendConfig")
+	local TownConfig = h.load("Config/TownConfig")
 	local KingdomMaker = h.load("Sim/KingdomMaker")
 	local TownSim = h.load("Sim/TownSim")
 
@@ -227,11 +229,21 @@ return function(h)
 	test("nonsense from clients changes nothing and says nothing", function()
 		local server, ann = start()
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
+		server:send("PlansWait", ann, true)
+		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 20, 20) }, 0, false)
 		Sim.advance(10)
 		local real = town(server, ann)
-		local nan, many = 0 / 0, {}
+		expect(#real.Plans).toBe(1)
+		local house = real.Buildings[1].Id
+		local nan, many, row, plans = 0 / 0, {}, {}, {}
 		for index = 1, 41 do
 			many[index] = index
+		end
+		for index = 1, TownConfig.Kingdom.Planning.MostRow + 1 do
+			row[index] = cell("LeftShoulder", index * 2, 30)
+		end
+		for index = 1, TownConfig.Kingdom.Planning.MostPlans + 1 do
+			plans[index] = index
 		end
 		local place = "Forest"
 		local bad = {
@@ -285,6 +297,73 @@ return function(h)
 			},
 			PickGolem = { {}, { "Marzipan" }, { 5 }, { {} } },
 			BuyPower = { {}, { "Wings" }, { 5 }, { {} } },
+			Plan = {
+				{},
+				{ "Castle", "LeftShoulder", { 700 }, 0, false },
+				{ "House", "Elbow", { 700 }, 0, false },
+				{ "House", "LeftShoulder", 700, 0, false },
+				{ "House", "LeftShoulder", {}, 0, false },
+				{ "House", "LeftShoulder", row, 0, false },
+				{ "Tree", "LeftShoulder", row, 0, true },
+				{ "House", "LeftShoulder", { 700, 0 }, 0, false },
+				{ "House", "LeftShoulder", { 700, 1021 }, 0, false },
+				{ "House", "LeftShoulder", { 700, 20.5 }, 0, false },
+				{ "House", "LeftShoulder", { 700, nan }, 0, false },
+				{ "House", "LeftShoulder", { 700, "701" }, 0, false },
+				{ "House", "LeftShoulder", { 700, { 701 } }, 0, false },
+				{ "House", "LeftShoulder", { 700, x = 701 }, 0, false },
+				{ "House", "LeftShoulder", { 700 }, 4, false },
+				{ "House", "LeftShoulder", { 700 }, -1, true },
+				{ "House", "LeftShoulder", { 700 }, nan, false },
+				{ "House", "LeftShoulder", { 700 }, 0.5, false },
+				{ "House", "LeftShoulder", { 700 } },
+				{ "House", "LeftShoulder", { 700 }, 0 },
+				{ "House", "LeftShoulder", { 700 }, 0, 1 },
+				{ "House", "LeftShoulder", { 700 }, 0, "true" },
+				{ "House", "LeftShoulder", { 700 }, 0, {} },
+				{ {}, {}, {}, {}, {} },
+				{ 1, 2, 3, 0, true },
+			},
+			-- Without anything Unplan takes all plans away: that is no nonsense, and not in here
+			Unplan = {
+				{ 0 },
+				{ "all" },
+				{ true },
+				{ {} },
+				{ plans },
+				{ { 0 } },
+				{ { -1 } },
+				{ { 1.5 } },
+				{ { nan } },
+				{ { math.huge } },
+				{ { "1" } },
+				{ { { 1 } } },
+				{ { 1, x = 2 } },
+			},
+			PlansWait = { {}, { 1 }, { 0 }, { "false" }, { nan }, { {} } },
+			Move = {
+				{},
+				{ 0, "LeftShoulder", 700, 0 },
+				{ -1, "LeftShoulder", 700, 0 },
+				{ 1.5, "LeftShoulder", 700, 0 },
+				{ nan, "LeftShoulder", 700, 0 },
+				{ math.huge, "LeftShoulder", 700, 0 },
+				{ "1", "LeftShoulder", 700, 0 },
+				{ {}, "LeftShoulder", 700, 0 },
+				{ house, "Elbow", 700, 0 },
+				{ house, 7, 700, 0 },
+				{ house, "LeftShoulder", 0, 0 },
+				{ house, "LeftShoulder", 1021, 0 },
+				{ house, "LeftShoulder", nan, 0 },
+				{ house, "LeftShoulder", 700.5, 0 },
+				{ house, "LeftShoulder", "700", 0 },
+				{ house, "LeftShoulder", { 700 }, 0 },
+				{ house, "LeftShoulder", 700 },
+				{ house, "LeftShoulder", 700, 4 },
+				{ house, "LeftShoulder", 700, -1 },
+				{ house, "LeftShoulder", 700, nan },
+				{ house, "LeftShoulder", 700, 0.5 },
+			},
 		}
 		for _, name in { "Rise", "Repair", "Remove", "Unpack" } do
 			bad[name] = { {}, { 0 }, { -1 }, { 1.5 }, { nan }, { math.huge }, { "1" }, { {} } }
@@ -298,12 +377,17 @@ return function(h)
 				Power = real.Power,
 				Golem = real.Golem,
 				Expeditions = real.Expeditions,
+				Plans = real.Plans,
+				PlansWait = real.PlansWait,
+				NextId = real.NextId,
 			}
 		end
 		local before = Sim.copy(still())
+		expect(#before.Plans).toBe(1)
+		expect(before.PlansWait).toBe(true)
 		for name, cases in bad do
 			for index, args in cases do
-				server:send(name, ann, args[1], args[2], args[3], args[4])
+				server:send(name, ann, args[1], args[2], args[3], args[4], args[5])
 				expect(still(), `{name} {index}`).toEqual(before)
 			end
 		end
@@ -324,14 +408,166 @@ return function(h)
 				{ "SendExpedition", "Nowhere", 2, 900 },
 				{ "BuyPower", "Core" },
 				{ "PickGolem", "Crystal" },
+				{ "Plan", "Keep", "LeftShoulder", { 430 }, 0, false },
+				{ "Plan", "House", "Crown", { 430 }, 0, true },
+				{ "Plan", "House", "LeftShoulder", { 1 }, 0, false },
+				{ "Move", 999, "LeftShoulder", 430, 0 },
 			}
 		do
-			server:send(case[1], ann, case[2], case[3], case[4], case[5])
+			server:send(case[1], ann, case[2], case[3], case[4], case[5], case[6])
 			expect(#server.Notes, case[1]).toBe(index)
 			check(#server.Notes[index] > 5, "no reason")
 		end
 		expect(town(server, ann).Buildings).toEqual(before)
+		expect(town(server, ann).Plans).toBeNil()
+		-- A building that is there, to where it can't stand
+		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
+		local house = town(server, ann).Buildings[1]
+		local notes = #server.Notes
+		for index, case in
+			{
+				{ "LeftShoulder", HOUSE, 0 }, -- where it stands
+				{ "LeftShoulder", 1, 0 }, -- over the edge
+				{ "Crown", 430, 0 }, -- a closed district
+				{ "Chest", 5, 0 }, -- rock
+			}
+		do
+			server:send("Move", ann, house.Id, case[1], case[2], case[3])
+			expect(#server.Notes, `Move {index}`).toBe(notes + index)
+			check(#server.Notes[notes + index] > 5, "no reason")
+		end
+		expect(house.Grid).toBe("LeftShoulder")
+		expect(house.Plot).toBe(HOUSE)
+		-- Taking away plans that are not there, and waiting twice, is nothing to speak of
+		server:send("Unplan", ann)
+		server:send("Unplan", ann, { 5, 6 })
+		server:send("PlansWait", ann, false)
+		expect(#server.Notes).toBe(notes + 4)
 		expect(#server.Warnings).toBe(0)
+	end)
+
+	test("plans are laid out, built by the people, kept in the save, and nobody else hears of them", function()
+		local server, ann, bob = start()
+		local state = town(server, ann)
+		local function plot(column, row)
+			return cell("LeftShoulder", column, row)
+		end
+		local function mine()
+			return server.Clients[ann].Towns[1]
+		end
+		local function theirs()
+			return server.Clients[bob].Towns[1]
+		end
+		local wood = state.Goods.Wood
+		server:send("PlansWait", ann, true)
+		expect(state.PlansWait).toBe(true)
+		expect(mine().PlansWait).toBe(true)
+		-- A row; a plot that is in it twice counts once
+		server:send(
+			"Plan",
+			ann,
+			"House",
+			"LeftShoulder",
+			{ plot(17, 20), plot(20, 20), plot(23, 20), plot(20, 20) },
+			0,
+			false
+		)
+		expect(#state.Plans).toBe(3)
+		expect(#state.Buildings).toBe(0)
+		expect(state.Goods.Wood).toBe(wood)
+		expect(mine().Plans).toEqual(state.Plans)
+		-- Long enough for every kind of message, the whole state too
+		Sim.advance(SendConfig.WholeSeconds + 5)
+		expect(#state.Buildings).toBe(0)
+		expect(mine().Plans).toEqual(state.Plans)
+		expect(mine().PlansWait).toBe(true)
+		expect(theirs().Plans).toBeNil()
+		expect(theirs().PlansWait).toBeNil()
+		expect(theirs().Land).toEqual(state.Land)
+		-- One of them is taken back
+		server:send("Unplan", ann, { state.Plans[2].Id })
+		expect(#state.Plans).toBe(2)
+		expect(mine().Plans).toEqual(state.Plans)
+		-- A row to be built now: what can be paid stands at once
+		server:send("Plan", ann, "House", "LeftShoulder", { plot(17, 16), plot(20, 16) }, 2, true)
+		expect(#state.Buildings).toBe(2)
+		expect(#mine().Buildings).toBe(2)
+		expect(#state.Plans).toBe(2)
+		expect(state.Buildings[1].Turn).toBe(2)
+		-- Go: one a second
+		server:send("PlansWait", ann, false)
+		expect(mine().PlansWait).toBeNil()
+		Sim.advance(4)
+		expect(#state.Buildings).toBe(4)
+		expect(state.Plans).toBeNil()
+		expect(mine().Plans).toBeNil()
+		expect(#mine().Buildings).toBe(4)
+		expect(#theirs().Buildings).toBe(4)
+		check(math.abs(state.Goods.Wood - (wood - 4 * 12)) < 1, `{state.Goods.Wood} wood`)
+		-- A late joiner sees the town, not the plans; the player who comes back finds them
+		server:send("PlansWait", ann, true)
+		server:send("Plan", ann, "House", "LeftShoulder", { plot(23, 16), plot(5, 5) }, 2, false)
+		expect(#state.Plans).toBe(2)
+		local cat = server:join(3)
+		Sim.advance(2)
+		expect(#server.Clients[cat].Towns[1].Buildings).toBe(4)
+		expect(server.Clients[cat].Towns[1].Plans).toBeNil()
+		expect(server.Clients[cat].Towns[1].PlansWait).toBeNil()
+		local kept = Sim.copy(state.Plans)
+		server:leave(ann)
+		Sim.advance(2)
+		ann = server:join(1)
+		Sim.advance(2)
+		local after = town(server, ann)
+		check(after ~= state, "the town was not loaded again")
+		expect(after.Plans).toEqual(kept)
+		expect(after.PlansWait).toBe(true)
+		expect(server.Clients[ann].Towns[1].Plans).toEqual(kept)
+		expect(#after.Buildings).toBe(4)
+		expect(theirs().Plans).toBeNil()
+		expect(#server.Notes + #server.Warnings).toBe(0)
+	end)
+
+	test("a building is moved for its player at once and for the others soon, and says so", function()
+		local server, ann, bob = start()
+		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
+		Sim.advance(3)
+		local state = town(server, ann)
+		local house = state.Buildings[1]
+		local progress, goods = house.Progress, Sim.copy(state.Goods)
+		check(progress > 0 and progress < 1, "the house is no site")
+		local to = cell("LeftShoulder", 20, 20)
+		server:send("Move", ann, house.Id, "LeftShoulder", to, 3)
+		expect(#state.Buildings).toBe(1)
+		expect(house.Plot).toBe(to)
+		expect(house.Turn).toBe(3)
+		expect(house.Progress).toBe(progress)
+		expect(state.Goods).toEqual(goods)
+		local mine = server.Clients[ann].Towns[1].Buildings
+		expect(#mine).toBe(1)
+		expect(mine[1].Id).toBe(house.Id)
+		expect(mine[1].Plot).toBe(to)
+		expect(mine[1].Turn).toBe(3)
+		Sim.advance(3)
+		local theirs = server.Clients[bob].Towns[1].Buildings
+		expect(#theirs).toBe(1)
+		expect(theirs[1].Plot).toBe(to)
+		expect(theirs[1].Turn).toBe(3)
+		for _, player in { ann, bob } do
+			local moved = 0
+			for _, entry in server.Clients[player].Events do
+				if entry.TownId == 1 and entry.Event.Kind == "Moved" then
+					moved += 1
+					expect(entry.Event.BuildingId).toBe(house.Id)
+					expect(entry.Event.Grid).toBe("LeftShoulder")
+				end
+			end
+			expect(moved).toBe(1)
+		end
+		-- It goes on being built where it stands now
+		Sim.advance(10)
+		expect(house.Progress).toBe(1)
+		expect(#server.Notes + #server.Warnings).toBe(0)
 	end)
 
 	test("a stroke in a cave marks at once, and is dug bit by bit; unmark and floors come through too", function()
@@ -365,13 +601,32 @@ return function(h)
 	test("nobody changes a town in a fight", function()
 		local server, ann = start()
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
+		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 20, 20) }, 0, false)
+		server:send("PlansWait", ann, true)
 		local real = town(server, ann)
+		expect(#real.Plans).toBe(1)
 		local before = Sim.copy(real)
 		local copy = server.Services.TownService:BeginBattle(ann)
 		server:send("Paint", ann, "LeftShoulder", { 1 }, "Water")
 		server:send("Build", ann, "House", "LeftShoulder", 20, 0)
 		server:send("Remove", ann, before.Buildings[1].Id)
 		server:send("PickGolem", ann, "Clay")
+		expect(#server.Notes).toBe(4)
+		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 23, 20) }, 0, true)
+		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 23, 20) }, 0, false)
+		server:send("Unplan", ann)
+		server:send("Unplan", ann, { before.Plans[1].Id })
+		server:send("PlansWait", ann, false)
+		server:send("Move", ann, before.Buildings[1].Id, "LeftShoulder", cell("LeftShoulder", 23, 20), 0)
+		expect(#server.Notes).toBe(10)
+		for _, note in server.Notes do
+			check(string.find(note, "fight", 1, true), note)
+		end
+		-- Nor does time: the plan is not built while the town waits
+		real.PlansWait, before.PlansWait, copy.PlansWait = nil, nil, nil
+		Sim.advance(5)
+		expect(#real.Plans).toBe(1)
+		expect(#real.Buildings).toBe(1)
 		expect(copy).toEqual(before)
 		expect(real).toEqual(before)
 		check(string.find(server.Notes[1], "fight", 1, true))

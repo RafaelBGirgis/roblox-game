@@ -54,7 +54,8 @@ local FIND_HINTS = { "The guardian has it.", "A riddle of this level.", "Behind 
 local REWARD_WORDS: { [string]: string } =
 	{ Health = "health", Fist = "fist", Pick = "pick", Bag = "bag", Heal = "healing" }
 local SPEECH_SECONDS = 6
-local MARKS: { [string]: Color3 } = { Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey }
+local MARKS: { [string]: Color3 } =
+	{ Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey, Guardian = Theme.Berry }
 local MOODS =
 	{ "Quiet", "Quiet", "Restless", "Restless", "Dangerous", "Dangerous", "Very dangerous", "Get out!", "Get out!" }
 
@@ -883,7 +884,8 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Lamp.BackgroundTransparency = if can == "Locked" then 0.75 else 0
 			stop.Name.TextColor3 = if can == "Locked" then Theme.InkSoft else Theme.Ink
 			if can == "Locked" then
-				stop.Text.Text = `Find the shaft on level {level - 1}.`
+				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
+				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
 			elseif can == "Here" then
 				stop.Text.Text = "You are here."
 			elseif can == "Camp" then

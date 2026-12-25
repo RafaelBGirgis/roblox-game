@@ -4,7 +4,8 @@
 --
 -- `KingdomState` is exactly what clients receive. What only the simulation needs lives beside it (Kingdom/Core, `Memory`);
 -- Export saves both. The work is done in Sim/Kingdom: Economy (workers, weather, goods, coins), Life (people, quakes,
--- festivals, castle), Requests, Layout (who reaches what) and Save. Here are the public functions and all actions.
+-- festivals, castle), Requests, Layout (who reaches what), Plans (planning, moving, what a place is worth) and Save. Here
+-- are the public functions and all actions.
 local BoardingSim = require(script.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Kingdom.Core)
@@ -19,6 +20,7 @@ local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Kingdom.Layout)
 local Life = require(script.Parent.Kingdom.Life)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
+local Plans = require(script.Parent.Kingdom.Plans)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
@@ -37,16 +39,6 @@ type Goods = KingdomTypes.Goods
 local KINGDOM = TownConfig.Kingdom
 
 local KingdomSim = {}
-
--- How to live that way; finishes "needs more days ..."
-local CULTURE_WAYS: { [string]: string } = {
-	Sun = "in the sun",
-	Rain = "in the rain",
-	Sea = "in the water",
-	Peak = "in the snow",
-	Wind = "of running",
-	Rest = "of rest",
-}
 
 function KingdomSim.new(townId: number, name: string): KingdomState
 	local goods: Goods, limits: Goods, rates = {}, {}, {}
@@ -128,6 +120,7 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	local resting = sensors.StillSeconds >= TownConfig.RestSeconds
 
 	local shaken = Life.Quake(state, memory, sensors, dt, events)
+	Plans.Step(state, dt, events)
 	Life.Construct(state, resting, dt, events)
 	Core.Refresh(state)
 	Layout.Refresh(state)
@@ -185,8 +178,9 @@ function KingdomSim.CanAfford(state: KingdomState, kind: string): (boolean, stri
 			return false, `One {config.Name} is plenty.`
 		end
 	end
-	if config.Culture and Core.CultureProgress(state, kind) < 1 then
-		return false, `The {config.Name} needs more days {CULTURE_WAYS[config.Culture]}.`
+	local known, why = Core.Unlocked(state, kind)
+	if not known then
+		return false, why
 	end
 	local cost, coins = Core.CostOf(state, kind)
 	return Core.CanPay(state, cost, coins)
@@ -223,21 +217,84 @@ function KingdomSim.Build(
 	end
 	local cost, coins = Core.CostOf(state, kind)
 	Core.Pay(state, cost, coins)
-	table.insert(state.Buildings, {
-		Id = state.NextId,
-		Kind = kind,
-		Grid = grid,
-		Plot = plot,
-		Turn = if GridConfig.Grids[grid].Kind == "Deck" then turn else 0,
-		Level = 1,
-		Health = 1,
-		Progress = 0,
-		Work = 0,
-		Lacks = nil,
-		Rise = if kind == "House" then 0 else nil,
-	})
-	state.NextId += 1
+	Plans.Raise(state, kind, grid, plot, turn, nil)
 	return true, nil
+end
+
+-- Planning, moving and what a place is worth (KINGDOM.md, "City planning"; Kingdom/Plans) --------------------------
+
+-- Whether one of this kind may be laid out there to be built later. Goods and coins don't matter.
+function KingdomSim.CanPlan(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.CanPlan(state, kind, grid, plot, turn)
+end
+
+-- A row of one kind, at most TownConfig.Kingdom.Planning.MostRow plots. With `now`, each is built if it can be paid at
+-- this moment and planned if not; else all are planned. Returns how many were built, how many planned, and a reason
+-- when some could be neither.
+function KingdomSim.Plan(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plots: { number },
+	turn: number,
+	now: boolean
+): (number, number, string?)
+	return Plans.Plan(state, kind, grid, plots, turn, now)
+end
+
+-- Takes the plans with these ids away, or all of them. Returns how many.
+function KingdomSim.Unplan(state: KingdomState, ids: { number }?): number
+	return Plans.Unplan(state, ids)
+end
+
+-- true: the plans are laid out only, and nothing of them is built until this is false again.
+function KingdomSim.SetPlansWait(state: KingdomState, wait: boolean)
+	Plans.SetWait(state, wait)
+end
+
+function KingdomSim.CanMove(
+	state: KingdomState,
+	buildingId: number,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.CanMove(state, buildingId, grid, plot, turn)
+end
+
+-- Puts a building or a site somewhere else, also in another district. Free; everything but the place stays.
+function KingdomSim.Move(
+	state: KingdomState,
+	buildingId: number,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.Move(state, buildingId, grid, plot, turn)
+end
+
+-- The homes a service of this kind would reach from there, and how many of them have no such service yet. `moving`: the
+-- Id of the building in the player's hand, if it is one that stands already.
+function KingdomSim.Cover(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plot: number,
+	turn: number,
+	moving: number?
+): Plans.Cover
+	return Plans.Cover(state, kind, grid, plot, turn, moving)
+end
+
+-- Which services would reach a house there.
+function KingdomSim.Around(state: KingdomState, grid: GridId, plot: number, turn: number): { [string]: boolean }
+	return Plans.Around(state, grid, plot, turn)
 end
 
 -- Wood for a full repair; nil when there is nothing to repair.
@@ -446,9 +503,73 @@ end
 
 -- Painting ---------------------------------------------------------------------------------------------------------
 
--- What one cell of a stroke costs
-function KingdomSim.PaintCost(tool: Tool): Goods
-	return (KINGDOM.Paint :: any)[tool] or {}
+local FREE: Goods = table.freeze({} :: Goods)
+-- The brushes that lay something at once; what they leave can be taken up again (Dig only marks)
+local LAYING: { Tool } = { "Floor", "Road", "Water", "Wall", "Fill", "Clear" }
+local laid: { [GridId]: { [string]: Goods } } = {}
+
+-- What lies in the cells of a grid at a price: a letter of its land → what a cell of it cost
+local function laidOn(grid: GridId): { [string]: Goods }
+	local known = laid[grid]
+	if known == nil then
+		known = {}
+		for _, tool in LAYING do
+			local cost: Goods? = (KINGDOM.Paint :: any)[tool]
+			local leaves = Grid.Leaves(tool, grid)
+			if cost and next(cost) and known[leaves] == nil then
+				known[leaves] = cost
+			end
+		end
+		laid[grid] = known
+	end
+	return known
+end
+
+-- What one cell of a stroke costs. With the cell named: nothing where the brush only lays again what lay there when the
+-- golem was born, a road of the first street. What is painted over comes off the price (KingdomSim.PaintBack).
+function KingdomSim.PaintCost(tool: Tool, grid: GridId?, cell: number?): Goods
+	local cost: Goods = (KINGDOM.Paint :: any)[tool] or FREE
+	if grid and cell and next(cost) and string.sub(Grid.Start(grid), cell, cell) == Grid.Leaves(tool, grid) then
+		return FREE
+	end
+	return cost
+end
+
+-- What comes back when a cell with `now` in it (a letter of the land) is cleared or painted over: the price of the road,
+-- wall or floor there, times TownConfig.Kingdom.PaintBack. Nothing for what lay there when the golem was born: that was
+-- never paid for, and it costs nothing to lay again.
+function KingdomSim.PaintBack(grid: GridId, cell: number, now: string): Goods
+	local cost = laidOn(grid)[now]
+	if cost == nil or KINGDOM.PaintBack <= 0 or string.sub(Grid.Start(grid), cell, cell) == now then
+		return FREE
+	end
+	local back: Goods = {}
+	for good, amount in cost do
+		back[good] = amount * KINGDOM.PaintBack
+	end
+	return back
+end
+
+-- What painting a cell takes from the stores and what it puts into them, once what lay there is set against the price
+local function strokeDue(grid: GridId, cell: number, tool: Tool, now: string): (Goods, Goods)
+	local cost, back = KingdomSim.PaintCost(tool, grid, cell), KingdomSim.PaintBack(grid, cell, now)
+	if next(back) == nil or next(cost) == nil then
+		return cost, back
+	end
+	local pays: Goods, gets: Goods = {}, {}
+	for good, amount in cost do
+		local rest = amount - (back[good] or 0)
+		if rest > 0 then
+			pays[good] = rest
+		end
+	end
+	for good, amount in back do
+		local rest = amount - (cost[good] or 0)
+		if rest > 0 then
+			gets[good] = rest
+		end
+	end
+	return pays, gets
 end
 
 -- Whether one cell can be painted now; if not, a reason, or nil when there is nothing to change. For "Dig" that is
@@ -464,13 +585,19 @@ function KingdomSim.CanPaint(state: KingdomState, grid: GridId, cell: number, to
 	if not allowed then
 		return false, reason
 	end
-	return Core.CanPay(state, KingdomSim.PaintCost(tool), 0)
+	local land = state.Land[grid]
+	local now = string.sub(if land then land.Cells else Grid.Start(grid), cell, cell)
+	return Core.CanPay(state, (strokeDue(grid, cell, tool, now)), 0)
 end
 
 -- Marks rock to be dug or takes the marks away, or fills, lays floors, roads, water and walls: as many of the cells as can
 -- be. Returns how many changed; if none did, a reason to show the player, or nil when there was nothing to do. If not all of
 -- them could be paid for or marked, both a number and a reason. Digging itself takes time (Kingdom/Digging). The events
 -- come with the next step.
+--
+-- The price of what a cell held comes back, whatever takes it away (KingdomSim.PaintBack), as far as the stores have
+-- room: every cell is worth its price or, as it was at birth, nothing, and a stroke takes or gives the difference. So no
+-- round of strokes leaves more than there was, and undoing one gives back what it took.
 function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, tool: Tool): (number, string?)
 	if state.Land[grid] == nil or (KINGDOM.Paint :: any)[tool] == nil then
 		return 0, "There is nothing to paint there."
@@ -480,20 +607,21 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 		return Digging.Unmark(state, grid, cells), nil
 	end
 	local land = state.Land[grid]
-	local cost, leaves = KingdomSim.PaintCost(tool), Grid.Leaves(tool, grid)
+	local leaves = Grid.Leaves(tool, grid)
 	local changed: { number } = {}
 	local reason, short = nil :: string?, nil :: string?
 	for _, cell in cells do
 		local allowed, problem = Grid.CanPaint(state, grid, cell, tool)
 		if allowed then
-			local paid, missing = Core.CanPay(state, cost, 0)
+			local pays, gets = strokeDue(grid, cell, tool, string.sub(land.Cells, cell, cell))
+			local paid, missing = Core.CanPay(state, pays, 0)
 			if not paid then
 				short = missing
 				break
 			end
-			Core.Pay(state, cost, 0)
-			if string.sub(land.Cells, cell, cell) == "#" then
-				Core.Give(state, "Bricks", KINGDOM.WallBack)
+			Core.Pay(state, pays, 0)
+			for good, amount in gets do
+				Core.Give(state, good, amount)
 			end
 			land.Cells = Grid.Set(land.Cells, cell, leaves)
 			table.insert(changed, cell)
@@ -701,6 +829,7 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	state.Coins += math.floor(
 		math.max(0, state.CoinsPerMinute) * math.min(seconds / 60, KINGDOM.AwayCoinMinutes * math.sqrt(share))
 	)
+	Plans.Away(state)
 	table.insert(memory.Pending, {
 		Kind = "Away",
 		Amount = seconds,

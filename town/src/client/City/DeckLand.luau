@@ -435,20 +435,41 @@ local function water(b: Kit.Sketch, field: Field)
 		return true
 	end
 	Land.Breathe(field.Memo, 60)
-	local edges, cuts = Land.Edge(field.Columns, field.Rows, wet, shore, 3)
+	-- A corner is cut off as far as the water is wide there: a stream one cell wide keeps flowing round its bends
+	local edges, cuts = Land.Edge(
+		field.Columns,
+		field.Rows,
+		wet,
+		shore,
+		LandStyle.CornerCut,
+		function(column, row, x, z)
+			return if wet(column - x, row - z) then LandStyle.CornerCut else 1
+		end
+	)
 	Land.Breathe(field.Memo, 160)
-	local bank = if field.Level >= 3 then 0.012 else 0.014
+	local broad = if field.Level >= 3 then LandStyle.BankWide else LandStyle.BankWideFar
 	local tall = LandStyle.GrassThick
-	-- A strip of sand along the water and, close up, shallow water beside it
-	local function strip(frame: CFrame, long: number, seed: number)
-		b:Block(long, tall, bank, frame * at(0, -tall / 2 - 0.004, -bank / 2), COLORS.Sand, ON)
-		if field.Level >= 4 then
-			local wide = between(seed, 0.007, 0.011)
+	-- A strip of sand `bank` wide along the water and, close up, shallow water beside it
+	local function strip(frame: CFrame, long: number, seed: number, bank: number, bare: boolean?)
+		b:Block(long, tall, bank, frame * at(0, LandStyle.BankTop - tall / 2, -bank / 2), COLORS.Sand, ON)
+		if field.Level >= 4 and not bare then
+			local wide = if bank < broad
+				then LandStyle.ShallowsNarrow
+				else between(seed, LandStyle.Shallows[1], LandStyle.Shallows[2])
 			b:Block(long, 0.01, wide, frame * at(0, WATER_TOP - 0.003, -bank - wide / 2), COLORS.Shallow, ON)
 		end
 	end
 	for _, edge in edges do
 		local alongX = edge.Side % 2 == 1
+		local ox, oz = Land.OutX[edge.Side], Land.OutZ[edge.Side]
+		-- Slim beside water that is one cell wide anywhere along it: most of the cell stays water
+		local bank = broad
+		for i = edge.A, edge.B do
+			if not wet((if alongX then i else edge.Line) - ox, (if alongX then edge.Line else i) - oz) then
+				bank = LandStyle.BankNarrow
+				break
+			end
+		end
 		-- Where the bank turns outwards it goes round the corner
 		local a = if edge.TrimA > 0 then edge.TrimA * CELL else -bank
 		local z = if edge.TrimB > 0 then edge.TrimB * CELL else -bank
@@ -459,12 +480,11 @@ local function water(b: Kit.Sketch, field: Field)
 		local middle = if alongX
 			then (px(field, edge.A) + px(field, edge.B) + a - z) / 2
 			else (pz(field, edge.A) + pz(field, edge.B) + a - z) / 2
-		local ox, oz = Land.OutX[edge.Side], Land.OutZ[edge.Side]
 		local line = if alongX then pz(field, edge.Line) + oz * CELL / 2 else px(field, edge.Line) + ox * CELL / 2
 		local frame = CFrame.new(if alongX then middle else line, field.Y, if alongX then line else middle)
 			* CFrame.Angles(0, math.atan2(ox, oz), 0)
 		local cell = cellOf(field, if alongX then edge.A else edge.Line, if alongX then edge.Line else edge.A)
-		if again(b, field, `b{edge.Side}.{cell}`, `{edge.B}.{a}.{z}`) then
+		if again(b, field, `b{edge.Side}.{cell}`, `{edge.B}.{a}.{z}.{bank}`) then
 			continue
 		end
 		local c1, r1 = if alongX then edge.A else edge.Line, if alongX then edge.Line else edge.A
@@ -488,7 +508,7 @@ local function water(b: Kit.Sketch, field: Field)
 				)
 			end)
 		else
-			strip(frame, long, cell + edge.Side)
+			strip(frame, long, cell + edge.Side, bank)
 		end
 	end
 	for _, cut in cuts do
@@ -502,13 +522,15 @@ local function water(b: Kit.Sketch, field: Field)
 			pz(field, cut.R) + cut.Z * CELL / 2
 		) * CFrame.Angles(0, math.atan2(cut.X, cut.Z), 0) -- Z points into the corner
 		local inland = plain(field, cut.C + cut.X, cut.R) and plain(field, cut.C, cut.R + cut.Z)
-		if again(b, field, `c{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`, `{cut.Size}{inland}`) then
+		local bank = if wet(cut.C - cut.X, cut.R - cut.Z) then broad else LandStyle.BankNarrow
+		if again(b, field, `c{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`, `{cut.Size}{inland}{bank}`) then
 			continue
 		end
 		if inland then -- and not over the brink
 			b:Block(long, tall, deep, corner * at(0, -tall / 2 - 0.001, -deep / 2), LAND.Grass, ON)
 		end
-		strip(corner * CFrame.new(0, 0, -deep), long + bank * 0.8, cut.C * 31 + cut.R)
+		-- No shallows across the bend of a narrow stream: they would lie right over it
+		strip(corner * CFrame.new(0, 0, -deep), long + bank * 0.8, cut.C * 31 + cut.R, bank, bank < broad)
 	end
 
 	if field.Level < 3 then

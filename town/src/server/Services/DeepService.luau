@@ -342,6 +342,12 @@ local function release(session: Session)
 	Remotes.FireClient("DeepState", player, {})
 end
 
+-- Whoever has been further down before may always go there again.
+local function mayGoDown(player: Player, number: number): boolean
+	local town = services.TownService
+	return town:GetDeepest(player) > number or DeepSim.IsGateOpen(number, town:GetFinds(player), town:GetPower(player))
+end
+
 local function near(session: Session, spot: { X: number, Z: number }): boolean
 	local miner = session.Miner
 	return (miner.X - spot.X) ^ 2 + (miner.Z - spot.Z) ^ 2 <= (RULES.UseRadius * 1.3) ^ 2
@@ -376,6 +382,9 @@ local function onEnter(player: Player, number: unknown)
 		local level = levels[session.Level]
 		local lift = if level then DeepSim.LiftAt(level.Map, session.Miner.X, session.Miner.Z) else nil
 		if lift == nil or (goal ~= 0 and not (lift == "Shaft" and goal == session.Level + 1)) then
+			return
+		elseif goal ~= 0 and not mayGoDown(player, session.Level) then
+			notify(player, "This shaft is still barred.", "Bad")
 			return
 		end
 		session.BankAt = 0
@@ -607,7 +616,7 @@ local function stepSession(session: Session, dt: number, now: number)
 		end
 	end
 
-	-- Reaching the shaft opens the next level for good
+	-- Reaching the shaft opens the next level for good, once it is not barred any more
 	local level = levels[session.Level]
 	local deeper = session.Level + 1
 	if
@@ -615,6 +624,7 @@ local function stepSession(session: Session, dt: number, now: number)
 		and deeper <= #DeepConfig.Levels
 		and DeepSim.LiftAt(level.Map, miner.X, miner.Z) == "Shaft"
 		and services.TownService:GetDeepest(player) < deeper
+		and mayGoDown(player, session.Level)
 	then
 		services.TownService:CountDeep(player, { Deepest = deeper })
 		tell(session, { Kind = "Deeper", Amount = deeper })
