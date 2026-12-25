@@ -9,6 +9,12 @@ local CavernStyle = {
 	MassShade = 0.3, -- how dark the plain rock is, of black
 	MassBelow = 0.4, -- how far it goes on under the floor
 
+	Ceilings = { 4, 7, 11, 16 }, -- the height of each level of the ceiling
+
+	-- The soft lines along what is dug: how much the edges of the nooks before and after count at one of them, and how far
+	-- at most the line is pulled off them
+	Line = { Weights = { 0.25, 0.6, 0.9, 1, 0.9, 0.6, 0.25 }, Soft = 0.32 },
+
 	Bed = 0.03, -- the dark under all rock, over the floor
 	RoadTop = 0.045, -- of the roads over the floor
 
@@ -34,6 +40,8 @@ local CavernStyle = {
 		Nook = { Wide = 3.8, Deep = 3, Low = 0.2, High = 3.3 },
 		Top = { High = 1.3, Over = 0.3 },
 		Slope = { High = 9, Deep = 10 },
+		Roof = { Low = 0.5, High = 1.5 }, -- from the ceiling's own height
+		Crag = { Front = 0.9, Back = 2.2 },
 		Rib = { Wide = 1.9, High = 5, Tip = 4.75 },
 	},
 
@@ -41,7 +49,8 @@ local CavernStyle = {
 	Cliff = {
 		Step = { 7.5, 6.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
 		Jitter = 0.6,
-		Soft = 0.34, -- how far the line is pulled off the edges of the cells, so that it runs softly
+		Least = 1.1, -- a shorter piece goes with the one before
+		Pillar = 1.7, -- half the length of a rock that one round pier stands for
 		Bend = 0.45, -- a piece is cut where the line leaves the straight way this far
 		Past = 0.55, -- a piece goes on under the next one
 		PastCorner = 0.25,
@@ -92,12 +101,47 @@ local CavernStyle = {
 		Across = 13,
 	},
 
-	-- The roof over the hero on foot
-	Vault = {
-		High = 13,
-		Broad = 1.02, -- of the drawn rock
-		Under = 0.6,
-		StoneShare = 0.8,
+	-- The ceiling over the hero on foot: plates of rock at the height of its level
+	Roof = {
+		Step = { 9, 7.5, 6, 5.4 },
+		More = 0.7, -- a higher level has bigger ones
+		Broad = 1.12, -- half of a plate's width, of the step
+		Sure = 0.8, -- of its half: so far from its middle it closes the roof
+		Into = 0.45, -- it may stand out under a higher part so far
+		Least = 1.4,
+		Leave = 1.5, -- closer to a higher part than this the crags are the roof
+		Lift = { 0, 0.22 },
+		Lean = 1.6, -- degrees
+		Warm = rgb(150, 122, 104),
+		WarmShare = 0.25,
+		Tint = 0.06,
+		-- Dripstones, by level: the share of the plates with one, and how broad they are
+		Drips = { 0, 0.45, 0.6, 0.75 },
+		Drip = { 1.1, 2 },
+	},
+	-- The rock between the heights of two levels
+	Crag = {
+		Step = { 11, 9, 6.4, 5.8 },
+		Least = 2,
+		Narrow = 2.4,
+		Bend = 0.55,
+		Past = 0.3,
+		Under = 0.45, -- it begins so far under the lower level
+		Over = 0.5,
+		Capital = 0.18, -- a pillar grows by this with every level
+		Tint = 0.07,
+	},
+	-- What glows under the high parts
+	Crystal = {
+		From = 3, -- the lowest level that has them
+		Most = { 0, 1, 2, 3 },
+		Step = 13,
+		Room = 60, -- nooks of that height around it, at least
+		Hang = 3, -- under the roof
+		Size = 0.5,
+		Color = rgb(255, 206, 150),
+		Share = 0.5,
+		Light = { Range = 60, Brightness = 2.4 },
 	},
 
 	Pool = {

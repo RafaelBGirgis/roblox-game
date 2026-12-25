@@ -398,68 +398,80 @@ def worn(name, V, F, light, most, seed, box, angle=32):
     return one
 
 
-def vault(name, seed, most):
-    """The roof of a cavern, seen from below only: its faces look inwards, so the view from above goes through it"""
-    big, small, fine = ripples(seed, 3.2), ripples(seed + 1, 7.5), ripples(seed + 2, 15)
+def roof(name, seed, most, across=10.0):
+    """A plate of the ceiling, seen from below only: a cluster of worn, rounded stones that bulge down, the rim turned up so that
+    the next one covers it. Its faces look down, so whoever is above it looks through. Height 0 is the ceiling's own."""
     r = np.random.default_rng(seed)
-    # Dripstones grow out of it; the clouds of bumps below them hide where they begin
-    hang = []
-    while len(hang) < 15:
-        one = np.array([r.uniform(-0.66, 0.66), r.uniform(-0.66, 0.66)])
-        if all(np.linalg.norm(one - other) > 0.2 for other in hang):
-            hang.append(one)
-    drops = [(*one, 0.075, 0.09) for one in hang] + [(r.uniform(-0.72, 0.72), r.uniform(-0.72, 0.72), r.uniform(0.05, 0.1), r.uniform(0.1, 0.24)) for _ in range(14)]
+    n = 45
+    line = np.linspace(-1, 1, n)
+    x, z = np.meshgrid(line, line, indexing="ij")
+    seeds = []
+    while len(seeds) < 15:
+        one = r.uniform(-1, 1, 2)
+        if all(np.linalg.norm(one - other) > 0.36 for other in seeds):
+            seeds.append(one)
+    seeds = np.array(seeds)
+    count = len(seeds)
+    drop, tilt = r.uniform(0.0, 0.42, count), r.normal(0, 0.07, (count, 2))
+    p = np.stack([x, z], -1).reshape(-1, 1, 2)
+    wave = ripples(seed, 2.6)(np.stack([x, x * 0, z], -1)).reshape(-1)
+    p = p + 0.06 * wave[:, None, None]
+    far = np.linalg.norm(p - seeds[None], axis=-1)
+    order = np.sort(far, axis=1)
+    each = drop + ((p - seeds[None]) * tilt * across / 2).sum(-1)
+    weight = np.exp(-(far - order[:, :1]) * 22)
+    h = (each * weight).sum(1) / weight.sum(1)
+    seam = np.clip((order[:, 1] - order[:, 0]) / 0.26, 0, 1)
+    bulge = np.sqrt(1 - (1 - seam) ** 2)
+    h = 0.42 * bulge + h - 0.36 + 0.06 * wave
+    angle = np.arctan2(z, x).reshape(-1)
+    waves = [r.uniform(0, math.tau) for _ in range(3)]
+    edge = 0.95 + 0.03 * np.sin(angle * 3 + waves[0]) + 0.02 * np.sin(angle * 5 + waves[1])
+    square = (np.abs(x) ** 3 + np.abs(z) ** 3).reshape(-1) ** (1 / 3)
+    rim = np.clip((edge - square) / 0.24, 0, 1)
+    h = h * rim - (1 - rim) ** 2 * 1.5
+    V = np.stack([x.reshape(-1) * across / 2, -h, z.reshape(-1) * across / 2], -1)
+    pull = np.minimum(1, edge * 1.02 / np.maximum(square, 1e-6))
+    V[:, 0] *= pull
+    V[:, 2] *= pull
+    i, j = np.meshgrid(np.arange(n - 1), np.arange(n - 1), indexing="ij")
+    a, b, c, d = (i * n + j).ravel(), ((i + 1) * n + j).ravel(), ((i + 1) * n + j + 1).ravel(), (i * n + j + 1).ravel()
+    F = np.concatenate([np.stack([a, c, d], -1), np.stack([a, b, c], -1)])
+    light = 0.44 + 0.46 * bulge + 0.05 * wave + r.uniform(-0.05, 0.05, count)[far.argmin(1)]
+    light = light * (0.7 + 0.3 * rim)
+    return worn(name, V, F, light, most, seed, ((-across / 2, across / 2), (-0.5, 1.5), (-across / 2, across / 2)), 34)
 
-    def place(u, v):
-        # The square of the grid onto a round-cornered floor plan
-        longest = np.maximum(np.abs(u), np.abs(v))
-        length = np.maximum((np.abs(u) ** 5 + np.abs(v) ** 5) ** (1 / 5), 1e-6)
-        x, z = u * longest / length, v * longest / length
-        far = longest
-        p = np.stack([x, x * 0, z], -1)
-        inside = np.clip((1 - far) * 5, 0, 1)
-        y = (1 - far ** 3.4) ** 0.72
-        y = y + inside * (0.085 * big(p) + 0.05 * np.abs(small(p)) + 0.018 * fine(p))
-        light = 0.66 + 0.14 * big(p) + 0.26 * np.abs(small(p))
-        for dx, dz, wide, long in drops:
-            near = np.clip(1 - np.sqrt((x - dx) ** 2 + (z - dz) ** 2) / wide, 0, 1)
-            y = y - long * near ** 1.6 * inside
-            light = light + 0.12 * near
-        return np.stack([x, y, z], -1), light * (0.75 + 0.25 * (1 - far))
 
-    V, F, light = sheet(name, seed, most, 49, 49, place)
-    roof = worn(name, V, F[:, ::-1], light, most, seed, ((-0.5, 0.5), (0, 0.98), (-0.5, 0.5)), 26)
-    # Lengths of the drawn Chest, so that the dripstones keep their shape there
-    wide, high, long = 59, 13, 55
-    low, up = V.min(0), V.max(0)
-    points, dark, faces = [corners(roof)[0]], [np.array([c.color[:3] for c in roof.data.color_attributes["Col"].data])], []
-    roof.data.calc_loop_triangles()
-    faces.append(np.array([t.vertices[:] for t in roof.data.loop_triangles]))
-    for i, (x, z) in enumerate(hang):
-        size, tall = r.uniform(1.7, 3.6), r.uniform(1.7, 2.8)
-        field, bounds = spire(20 + i % 3)
-        P, T = skin(field, bounds, 0.13)
-        n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
-        T = T[(P[T].mean(1)[:, 1] > 0.25) | (n[:, 1] > 0)]  # not its flat end inside the roof
-        drip = thing("Drip", P, T, 72)
-        P, N = corners(drip)
-        deep, _ = shade(field)(P, N)
-        drip.data.calc_loop_triangles()
-        T = np.array([t.vertices[:] for t in drip.data.loop_triangles])
-        at = np.argmin((V[:, 0] - x) ** 2 + (V[:, 2] - z) ** 2)
-        P = P - [0.1, 0, 0]
-        # Hung upside down, which is half a turn and keeps the outside out
-        P = np.stack([P[:, 0] * size / 3, 2.4 - P[:, 1] * (size * tall + 2.4) / 3, -P[:, 2] * size / 3], -1) / [wide, high, long]
-        P = P + [V[at, 0] / 2, (V[at, 1] - low[1]) / (up[1] - low[1]) * 0.98, V[at, 2] / 2]
-        faces.append(T + sum(len(p) for p in points))
-        points.append(P)
-        dark.append(tone(0.3 + 0.42 * deep, P, seed))
-        bpy.data.objects.remove(drip)
-    bpy.data.objects.remove(roof)
-    whole = thing(name, np.concatenate(points), np.concatenate(faces), 10**6, 40)
-    paint(whole, np.concatenate(dark))
-    fit(whole, ((-0.5, 0.5), (0, 1), (-0.5, 0.5)))
-    return whole
+def crag(seed, columns):
+    """The wall over a cliff, and the shoulder where the roof steps up: rounded blocks that come forward the higher they
+    are, until the roof goes on from them; closed below, where it hangs over a lower roof."""
+    r = np.random.default_rng(seed)
+    wide = 4.4
+    blocks = []
+    levels = [(0.05, 1.55, -0.2), (1.25, 2.85, -0.3), (2.5, 4.0, -0.72)]
+    for course, (low, top, front) in enumerate(levels):
+        edges = np.linspace(-wide / 2, wide / 2, columns[course] + 1)
+        edges[1:-1] += r.uniform(-0.4, 0.4, len(edges) - 2)
+        for a, b in zip(edges[:-1], edges[1:]):
+            half = [(b - a) / 2 + 0.14, (top - low) / 2 + r.uniform(0.0, 0.3), 1.0]
+            out = front + r.uniform(-0.16, 0.18) + 0.12 * abs(a + b) / wide
+            where = [(a + b) / 2, (low + top) / 2 + r.uniform(-0.2, 0.2), out + half[2]]
+            turn = turned(r.uniform(-18, 18), r.uniform(-14, 2), r.uniform(-12, 12))
+            blocks.append((where, half, r.uniform(0.34, 0.52), turn, chisel(r, half, 5)))
+    noise = ripples(seed, 2.0)
+
+    def field(p):
+        d = block(p, [0, 2.1, 1.2], [wide / 2 - 0.1, 1.85, 1.0], 0.5)
+        for where, half, soft, turn, cuts in blocks:
+            d = melt(d, block(p, where, half, soft, turn, cuts), 0.12)
+        return d + 0.05 * noise(p)
+
+    return field, ((-2.7, 2.7), (-0.6, 4.7), (-1.4, 2.4))
+
+
+def unseen(at, normal):
+    """The back and the top of a crag"""
+    return ((at[:, 2] > 1.9) & (normal[:, 2] > 0.6)) | ((at[:, 1] > 3.7) & (normal[:, 1] > 0.7))
 
 
 def heart(name, seed):
@@ -494,6 +506,7 @@ def hidden(back=None):
 
 # Name: how it is made. The box is what CavernStyle.Mesh reads: x, y and z from the line where rock and floor meet.
 WALL = ((-2.2, 2.2), (-0.25, 4.0), (-0.55, 2.75))
+CRAG = ((-2.2, 2.2), (0, 4.0), (-0.9, 2.2))
 SHAPES = {
     "Cliff1": lambda n: stone(n, cliff(3, (4, 3, 3), 9), 3, WALL, 580, drop=hidden(2.45)),
     "Cliff2": lambda n: stone(n, cliff(12, (3, 3, 2), 12), 12, WALL, 580, drop=hidden(2.45)),
@@ -503,7 +516,10 @@ SHAPES = {
     "Top1": lambda n: top(n, 4, 420),
     "Top2": lambda n: top(n, 15, 420),
     "Slope": lambda n: slope(n, 6, 260),
-    "Vault": lambda n: vault(n, 11, 1200),
+    "Roof1": lambda n: roof(n, 11, 460),
+    "Roof2": lambda n: roof(n, 23, 460),
+    "Crag1": lambda n: stone(n, crag(4, (3, 3, 2)), 4, CRAG, 420, drop=unseen, top=0.85),
+    "Crag2": lambda n: stone(n, crag(19, (2, 3, 3)), 19, CRAG, 420, drop=unseen, top=0.85),
     "Boulder1": lambda n: stone(n, boulder(2, [1, 0.72, 0.85], 7), 2, ((-0.5, 0.5),) * 3, 160, step=0.11, top=0.8),
     "Boulder2": lambda n: stone(n, boulder(9, [1, 0.85, 0.7], 8), 9, ((-0.5, 0.5),) * 3, 160, step=0.11, top=0.8),
     "Rubble": lambda n: stone(n, rubble(4), 4, ((-0.5, 0.5), (0, 0.5), (-0.5, 0.5)), 260, step=0.055, drop=hidden(), top=0.85),
@@ -529,8 +545,8 @@ def picture(path, things):
     for i, one in enumerate(things):
         big = max(one.dimensions)
         one.scale = (4.2 / big,) * 3
-        one.rotation_euler = (0, 0, math.radians(25) if one.name != "Vault" else 0)
-        if one.name == "Vault":
+        one.rotation_euler = (0, 0, math.radians(25))
+        if one.name.startswith("Roof"):
             one.rotation_euler = (math.radians(180), 0, 0)
         one.location = ((i % 5 - 2) * 5, -(i // 5) * 5.5, 0)
         one.data.materials.clear()
