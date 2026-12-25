@@ -502,6 +502,20 @@ local function play()
 	end
 	if not InsideConfig.OnFoot then
 		-- The game as Rafael wants it: no walking on foot in the towns
+		for index, id in { "Chest", "LeftShoulder" } do
+			table.insert(new.Buildings, {
+				Id = 900 + index,
+				Kind = "Tree",
+				Grid = id,
+				Plot = 5,
+				Turn = 0,
+				Level = 1,
+				Health = 1,
+				Progress = 1,
+				Work = 1,
+			})
+		end
+		fire("TownState", new)
 		enter(new)
 		frames(60)
 		check(City.IsOpen() and City.Grid() == "Chest", `going in opens the city view: {City.Grid()}`)
@@ -527,6 +541,47 @@ local function play()
 		City.GoInside()
 		frames(5)
 		check(last("InsideLeave") ~= nil, "the key to the inside leads out as well")
+		comeOut()
+		-- One tap leads to what lies on the other side
+		frames(60)
+		clock += 2
+		City.GoOutside()
+		frames(30)
+		check(City.IsOpen() and City.Grid() == "LeftShoulder", `planning outside: {City.Grid()}`)
+		calls = {}
+		clock += 2
+		City.ShowBuilding(new.Buildings[1].Id)
+		frames(5)
+		check(not City.IsOpen() and last("InsideEnter") ~= nil, "a house inside: the way in is asked for")
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", `and its card is open in there: {City.Grid()}`)
+		calls = {}
+		clock += 2
+		City.ShowBuilding(new.Buildings[2].Id)
+		frames(5)
+		check(
+			City.IsOpen() and City.Grid() == "LeftShoulder",
+			`a house on the shoulder is seen from inside: {City.Grid()}`
+		)
+		check(last("InsideLeave") == nil, "nobody has to leave for that")
+		clock += 2
+		City.Toggle()
+		comeOut()
+		frames(60)
+		clock += 2
+		City.GoOutside()
+		frames(30)
+		-- The server said no: nothing happens much later
+		clock += 2
+		City.ShowBuilding(new.Buildings[1].Id)
+		frames(5)
+		clock += 60
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", "an old wish is forgotten, the city view opens as always")
+		clock += 2
+		City.Toggle()
 		comeOut()
 		check(warnings == 0, `{warnings} warnings`)
 		return
