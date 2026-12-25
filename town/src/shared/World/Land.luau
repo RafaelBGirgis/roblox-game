@@ -341,7 +341,7 @@ function Land.SlopeAt(x: number, z: number): number
 	return sqrt(dx * dx + dz * dz) / 8
 end
 
-local FROST = table.find(ids, "Frostcrown") or 1
+local FROST = table.find(ids :: { string }, "Frostcrown") or 1
 local FOOT = 62 -- in the Frostcrown the snow lies from this height on, elsewhere from SnowFrom
 
 -- What the ground is made of. Pass what is known already: it is asked for every column of the terrain.
