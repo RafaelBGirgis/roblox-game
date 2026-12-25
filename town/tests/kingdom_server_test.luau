@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- The whole server on the kingdom: what clients are sent and how much of it, every remote with good and bad input, the
 -- contract with the Deep, and saves of the first version.
 local Sim = require("./server_sim")
@@ -39,6 +40,17 @@ return function(h)
 		end
 	end
 	local HOUSE = cell("LeftShoulder", 13, 11)
+	local Carve = h.load("Carve")
+	-- A client keeps the rock of a cavern as it was sent, packed; compared is what it says
+	local function plain(state)
+		local seen = table.clone(state)
+		seen.Land = {}
+		for id, land in state.Land do
+			seen.Land[id] =
+				{ Cells = land.Cells, Found = land.Found, Rock = Carve.Is(id) and Carve.Rock(id, land) or nil }
+		end
+		return seen
+	end
 	local LAND = { "Land", "Buildings", "Open", "Castle", "Tier", "Golem", "Festival", "Residents" }
 
 	local function start()
@@ -84,12 +96,12 @@ return function(h)
 		local before = town(server, ann).Land.LeftShoulder.Cells
 		server:send("Paint", ann, "LeftShoulder", { cell("LeftShoulder", 12, 9), cell("LeftShoulder", 11, 9) }, "Road")
 		check(town(server, ann).Land.LeftShoulder.Cells ~= before, "no road")
-		expect(server.Clients[ann].Towns[1].Land).toEqual(town(server, ann).Land)
+		expect(plain(server.Clients[ann].Towns[1]).Land).toEqual(plain(town(server, ann)).Land)
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
 		expect(#server.Clients[ann].Towns[1].Buildings).toBe(1)
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(0)
 		Sim.advance(3)
-		expect(server.Clients[bob].Towns[1].Land).toEqual(town(server, ann).Land)
+		expect(plain(server.Clients[bob].Towns[1]).Land).toEqual(plain(town(server, ann)).Land)
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(1)
 		local id = town(server, ann).Buildings[1].Id
 		server:send("Remove", ann, id)
@@ -127,8 +139,8 @@ return function(h)
 		end
 		server.Sensors = {}
 		Sim.advance(25)
-		local real = town(server, ann)
-		local mine, theirs = server.Clients[ann].Towns[1], server.Clients[bob].Towns[1]
+		local real = plain(town(server, ann))
+		local mine, theirs = plain(server.Clients[ann].Towns[1]), plain(server.Clients[bob].Towns[1])
 		for _, key in LAND do
 			if key ~= "Buildings" then
 				expect(mine[key], key).toEqual(real[key])
@@ -494,7 +506,7 @@ return function(h)
 		expect(mine().PlansWait).toBe(true)
 		expect(theirs().Plans).toBeNil()
 		expect(theirs().PlansWait).toBeNil()
-		expect(theirs().Land).toEqual(state.Land)
+		expect(plain(theirs()).Land).toEqual(plain(state).Land)
 		-- One of them is taken back
 		server:send("Unplan", ann, { state.Plans[2].Id })
 		expect(#state.Plans).toBe(2)
@@ -584,8 +596,9 @@ return function(h)
 	test("a stroke in a cave marks at once, and is dug bit by bit; unmark and floors come through too", function()
 		local server, ann = start()
 		local cells = {}
+		local top = if GridConfig.Caverns then 6 else 24 -- rock either way
 		for column = 18, 23 do
-			for row = 24, 21, -1 do
+			for row = top, top - 3, -1 do
 				table.insert(cells, cell("Chest", column, row))
 			end
 		end
