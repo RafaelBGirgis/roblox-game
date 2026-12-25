@@ -10,6 +10,7 @@ export type Piece = {
 	Size: Vector3,
 	Tint: ("Wall" | "Roof")?, -- its Color is the plaster or the roof colour; every other piece stays white
 	Glass: boolean?, -- window panes: lit at night
+	Glow: boolean?, -- a lamp or a fire, always lit; its name is its colour in CityStyle
 	-- A piece that moves: it turns (Spin, Amount = pace, 1 is normal) or rocks (Sway, Amount = degrees) round this axis
 	-- through Pivot
 	Spin: Vector3?,

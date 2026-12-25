@@ -269,6 +269,7 @@ group("Defence")
 
 
 def defence(kind, level, fit):
+    level = {1: 1, 3: 2, 5: 3}[level]  # the looks were drawn as 1, 3 and 5
     return asset(kind, level, 1, fit=fit, tints={"Roof": "RoofRed"}, lean=0.012)
 
 
@@ -663,7 +664,7 @@ def bush(loc, r=0.22, c="Leaf"):
 
 def tower_house(level):
     """Levels 1 and 2: a stone tower house on a knoll, with a timbered storey under a steep roof."""
-    two = level == 2
+    two = level >= 2
     cx, cy = (-0.3, 0.5) if two else (0.0, 0.3)
     crag(2.9 if two else 2.3, 0, 0.3, n=14, inset=0.35, seed=level, loc=(0.2 if two else 0, 0))
     crag(2.55 if two else 1.95, 0.3, 0.42, "Grass", n=14, inset=0.12, seed=level, vary=0.05, loc=(0.2 if two else 0, 0))
@@ -713,6 +714,17 @@ def tower_house(level):
             with at((tx, ty, z), rz=rz):
                 with at((0, -0.61, 0)):
                     slit(0.11, 0.32)
+        if level == 3:
+            # a second tower behind the house, taller than all, and banners at the gate
+            bx, by = -1.55, 1.55
+            bt, br = tower(0.62, 5.0, (bx, by, 0), c=0.93, piece="Wall", taper=0.86, rings=6, vary=0.09, corbel=0.08, foot=None)
+            merlons(br, (bx, by, bt), n=8, h=0.17, c=0.98, piece="Wall", turn=22.5)
+            cone(br - 0.12, 1.7, (bx, by, bt + 0.08), flare=0.1, courses=4)
+            flag((bx, by, bt + 1.8), 0.7, 0.5)
+            for z in (3.4, 4.4):
+                with at((bx, by, z)):
+                    with at((0, -0.56, 0)):
+                        slit(0.11, 0.32)
         hx, hy = -1.95, -0.6
         ht, hw, hd = keep_block(1.3, 1.9, 1.75, (hx, hy, 0), 0.93, "Wall", taper=0.95, rings=3, vary=0.09, corbel=0.05)
         gable(hw, hd, 0.9, (hx, hy, ht), ridge="y", over=0.14, wall="Plaster", wallpiece="Trim", courses=4, sag=0.04)
@@ -739,8 +751,9 @@ def tower_house(level):
 
 
 def castle(level):
-    """Levels 4 and 6: the white castle on its crag, under blue spires."""
+    """Levels 4 to 6: the white castle on its crag, under blue spires."""
     big = level == 6
+    rich = level >= 5
     B = 0.5
     crag(3.42, 0, 0.36, n=18, inset=0.3, seed=level)
     crag(3.06, 0.36, B, "Grass", n=18, inset=0.1, seed=level, vary=0.05)
@@ -749,9 +762,9 @@ def castle(level):
     # the four corner towers
     hf, hb = (3.3, 4.5) if big else (2.95, 3.9)
     castle_tower(X, YF, 0.52, hf, 1.5 if big else 1.25, flagged=RED, slits=(0, 90), courses=2)
-    castle_tower(-X, YF, 0.52, hf, 1.5 if big else 1.25, flagged=RED if big else None, slits=(0,), courses=2)
+    castle_tower(-X, YF, 0.52, hf, 1.5 if big else 1.25, flagged=RED if rich else None, slits=(0,), courses=2)
     castle_tower(X, YB, 0.6, hb, 1.9 if big else 1.6, flagged=RED, slits=(0, 90))
-    castle_tower(-X, YB, 0.58, hb - 0.55, 1.75 if big else 1.5, flagged=RED if big else None, slits=(0,))
+    castle_tower(-X, YB, 0.58, hb - 0.55, 1.75 if big else 1.5, flagged=RED if rich else None, slits=(0,))
     curtain((-X, YB), (X, YB), wt)
     curtain((X, YB), (X, YF), wt)
     curtain((-X, YF), (-X, YB), wt)
@@ -815,7 +828,7 @@ def castle(level):
     else:
         cone(rt - 0.14, 1.7, (0, cy, dt + 0.06), flare=0.12, courses=4)
         flag((0, cy, dt + 1.81), 0.62, 0.56)
-    if big:
+    if rich:
         # a slim tower beside the keep, and a hall with a tall window
         castle_tower(1.42, cy - 0.75, 0.4, B + 3.95, 1.45, flagged=None, slits=(0,), n=6, courses=2)
         hx, hy = -1.5, -0.75
@@ -835,7 +848,7 @@ def castle(level):
     mark("Door", (0, YF - 1.1, 0))
 
 
-for lv, tint, roof in ((1, "Stone", "RoofRed"), (2, "StoneLight", "RoofRed"), (4, "Marble", "RoofBlue"), (6, "White", "RoofBlue")):
+for lv, tint, roof in ((1, "Stone", "RoofRed"), (2, "StoneLight", "RoofRed"), (3, "StoneLight", "RoofBlue"), (4, "Marble", "RoofBlue"), (5, "Marble", "RoofBlue"), (6, "White", "RoofBlue")):
     with asset("Keep", lv, 1, fit=(7, 7, 7 if lv < 6 else 8), tints={"Wall": tint, "Roof": roof}, lean=0.008):
         (tower_house if lv < 4 else castle)(lv)
 

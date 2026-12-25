@@ -132,6 +132,8 @@ def export(assets):
                     more += f', Tint = "{piece}"'
                 if piece == "Glass":
                     more += ", Glass = true"
+                if piece in kit.GLOWS:
+                    more += ", Glow = true"
                 if piece in a.moves:
                     how, axis, amount, pivot = a.moves[piece]
                     more += f", {how} = v({f(kit.game(axis))}), Amount = {amount:g}, Pivot = v({f(kit.game(pivot))})"

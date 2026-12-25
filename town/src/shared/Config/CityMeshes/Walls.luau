@@ -13,7 +13,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallStraight_1_1_Trim", At = v(0, 0.8342, -0.0437), Size = v(1, 1.7316, 1.0434) },
+			{ Name = "Trim", Mesh = "WallStraight_1_1_Trim", At = v(0, 0.8389, -0.0059), Size = v(1, 1.7221, 0.8986) },
 		},
 	},
 	WallStraight_1_2 = {
@@ -25,7 +25,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallStraight_1_2_Trim", At = v(0, 0.8335, -0.0038), Size = v(1, 1.733, 1.0554) },
+			{ Name = "Trim", Mesh = "WallStraight_1_2_Trim", At = v(0, 0.8396, -0.0038), Size = v(1, 1.7208, 0.9042) },
 		},
 	},
 	WallStraight_1_3 = {
@@ -37,7 +37,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallStraight_1_3_Trim", At = v(-0.0201, 1.2868, -0.0545), Size = v(1.0401, 2.6465, 1.0309) },
+			{ Name = "Trim", Mesh = "WallStraight_1_3_Trim", At = v(0, 1.3041, -0.0003), Size = v(1, 2.6119, 0.9224) },
 			{ Name = "Roof", Mesh = "WallStraight_1_3_Roof", At = v(0, 2.14, 0), Size = v(0.6505, 0.68, 0.6505), Tint = "Roof" },
 		},
 	},
@@ -50,7 +50,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallCorner_1_1_Trim", At = v(-0.0094, 1.4723, 0.0074), Size = v(0.9813, 2.9553, 0.9852) },
+			{ Name = "Trim", Mesh = "WallCorner_1_1_Trim", At = v(-0.0218, 1.475, 0.0218), Size = v(0.9564, 2.95, 0.9564) },
 			{ Name = "Roof", Mesh = "WallCorner_1_1_Roof", At = v(0, 2.4, 0), Size = v(0.85, 0.84, 0.85), Tint = "Roof" },
 		},
 	},
@@ -63,7 +63,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallTee_1_1_Trim", At = v(-0.0103, 1.0238, -0.0265), Size = v(1.0206, 2.1925, 1.053) },
+			{ Name = "Trim", Mesh = "WallTee_1_1_Trim", At = v(0, 1.0483, 0.0218), Size = v(1, 2.1435, 0.9564) },
 		},
 	},
 	WallCross_1_1 = {
@@ -87,7 +87,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallEnd_1_1_Trim", At = v(0.0409, 1.4653, 0), Size = v(1.0818, 2.9694, 0.9128) },
+			{ Name = "Trim", Mesh = "WallEnd_1_1_Trim", At = v(-0.0218, 1.4692, 0), Size = v(0.9564, 2.9617, 0.9128) },
 			{ Name = "Roof", Mesh = "WallEnd_1_1_Roof", At = v(0, 2.4, 0), Size = v(0.85, 0.84, 0.85), Tint = "Roof" },
 		},
 	},
@@ -100,7 +100,7 @@ return table.freeze({
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "WallPost_1_1_Trim", At = v(-0.0162, 1.4633, -0.0068), Size = v(1.0077, 2.9733, 0.9264) },
+			{ Name = "Trim", Mesh = "WallPost_1_1_Trim", At = v(0, 1.4733, -0.0068), Size = v(0.9128, 2.9533, 0.9264) },
 			{ Name = "Roof", Mesh = "WallPost_1_1_Roof", At = v(0, 2.4, 0), Size = v(0.85, 0.84, 0.85), Tint = "Roof" },
 		},
 	},
@@ -108,12 +108,12 @@ return table.freeze({
 		Kind = "Bridge",
 		Level = 1,
 		Variant = 1,
-		Triangles = 260,
+		Triangles = 240,
 		Tints = {  },
 		Smoke = {  },
 		Marks = {  },
 		Pieces = {
-			{ Name = "Trim", Mesh = "Bridge_1_1_Trim", At = v(-0.0138, 0.31, 0), Size = v(1.0376, 0.62, 1) },
+			{ Name = "Trim", Mesh = "Bridge_1_1_Trim", At = v(0, 0.31, 0), Size = v(1.01, 0.62, 1) },
 		},
 	},
 })

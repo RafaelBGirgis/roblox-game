@@ -199,6 +199,14 @@ These count different meshes in memory, not clones. The golem's set takes about 
 in use everything together is about 60 MB. If a phone can't take that, city and overworld are cut first. In view at once: at most
 500,000 triangles on a phone. Merge what never moves apart: one house is one mesh, not twenty.
 
+## The city from Blender
+
+`art/city` models every building of `CityConfig` with its raised levels, the kingdom's wall, props, people and heroes; `art/city/README.md`
+says how. `build.py export <module>` writes the sets `City<Group>` and `Config/CityMeshes/<Group>` (pieces, joints, smoke, all in cells).
+`client/City/Models` asks `Models/Meshed` first and draws today's parts when the meshes are not there, from far away, and where a
+building is too high or deep for a cave. One shape gives many houses: plaster and roof are tinted. `CityProps`, `CityPeople` and
+`CityHero` are lazy: whoever uses them asks with `Meshes.Want` on the server, then `Meshed.Prop` or `Meshed.Figure`.
+
 ## The sculpted golem
 
 Golems wear a body modelled in Blender, one for each kind, instead of stones put together from parts (`GolemConfig.Sculpted`).

@@ -354,15 +354,18 @@ for _, group in groups do
 		local model, seed = nil, 0
 		for try = 1, 200 do
 			local candidate = Models.Build(kind, level, "Full", try, CELL, "Deck")
-			local first = candidate.PrimaryPart
-			local mine = false
+			local mine = true
 			for _, piece in asset.Pieces do
-				mine = mine
-					or (
-						first:IsA("MeshPart")
-						and near(first.Size, piece.Size * CELL)
-						and near(first.CFrame.Position, piece.At * CELL)
-					)
+				local here = false
+				for _, part in partsOf(candidate) do
+					here = here
+						or (
+							part:IsA("MeshPart")
+							and near(part.Size, piece.Size * CELL)
+							and near(part.CFrame.Position, piece.At * CELL)
+						)
+				end
+				mine = mine and here
 			end
 			if mine then
 				model, seed = candidate, try
@@ -375,14 +378,17 @@ for _, group in groups do
 		end
 		built += 1
 		local parts, meshes = partsOf(model)
-		local lamps = if asset.Marks.Glow then 1 else 0
+		local lamps = 0
+		for _, piece in asset.Pieces do
+			lamps += if piece.Glow then 1 else 0
+		end
 		local neon = 0
 		for _, part in parts do
 			neon += if part.Material.Name == "Neon" and not part:GetAttribute("Window") then 1 else 0
 		end
-		check(neon == lamps, `{key}: a Neon ball for the renderer's light where the mark Glow is, and nowhere else`)
+		check(neon == lamps, `{key}: Neon for its lamps and fires, and nowhere else`)
 		check(
-			meshes == #asset.Pieces and #parts == meshes + lamps,
+			meshes == #asset.Pieces and #parts == meshes,
 			`{key} Full: one MeshPart for each piece ({meshes} of {#asset.Pieces})`
 		)
 		check(model.Name == kind, `{key}: the model has the kind's name`)
@@ -395,7 +401,7 @@ for _, group in groups do
 			for _, part in parts do
 				if near(part.Size, piece.Size * CELL) and near(part.CFrame.Position, piece.At * CELL) then
 					found = true
-					local tinted = piece.Glass or piece.Tint ~= nil
+					local tinted = piece.Glass or piece.Glow or piece.Tint ~= nil
 					check(
 						tinted or near(Vector3.new(part.Color.R, part.Color.G, part.Color.B), Vector3.one),
 						`{key}.{piece.Name} is white`
@@ -448,7 +454,7 @@ for _, group in groups do
 		local simple = Models.Build(kind, level, "Simple", seed, CELL, "Deck")
 		local simpleParts, simpleMeshes = partsOf(simple)
 		check(
-			simpleMeshes == #asset.Pieces - glass and #simpleParts == simpleMeshes + lamps,
+			simpleMeshes == #asset.Pieces - glass and #simpleParts == simpleMeshes,
 			`{key} Simple: the pieces without the glass`
 		)
 		check(
@@ -581,8 +587,7 @@ for _, group in { "Props", "People", "Hero" } do
 		check(model ~= nil, `{group}.{key} can be made`)
 		if model then
 			local parts, meshes = partsOf(model)
-			local lamps = if asset.Marks.Glow and not figure then 1 else 0
-			check(meshes == #asset.Pieces and #parts == meshes + lamps, `{group}.{key}: one MeshPart for each piece`)
+			check(meshes == #asset.Pieces and #parts == meshes, `{group}.{key}: one MeshPart for each piece`)
 			sound(model, `{group}.{key}`, if figure then "Motor6D" else "Weld")
 			if figure and asset.Pieces[1] then
 				local body = false

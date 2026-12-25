@@ -115,9 +115,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "FishingDock_1_1_Trim", At = v(0.01, 1.145, 0.0042), Size = v(2.88, 2.29, 2.9535) },
 			{ Name = "Wall", Mesh = "FishingDock_1_1_Wall", At = v(0.6275, 1.225, 0.6676), Size = v(1.3168, 1.57, 1.2666), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "FishingDock_1_1_Roof", At = v(0.6317, 1.6556, 0.6701), Size = v(1.5129, 0.9089, 1.5401), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "FishingDock_1_1_Glass", At = v(0.1439, 0.95, 0.3976), Size = v(0.4386, 0.28, 0.8091), Glass = true },
 			{ Name = "Fish", Mesh = "FishingDock_1_1_Fish", At = v(-0.82, 2.4378, 0.0813), Size = v(1.3278, 0.6956, 0.3481), Sway = v(0, 1, 0), Amount = 10, Pivot = v(-0.6596, 2.2, 0.1056) },
 			{ Name = "Line", Mesh = "FishingDock_1_1_Line", At = v(-0.9755, 1.2015, -1.3592), Size = v(0.1651, 0.997, 0.1115), Sway = v(0, 0, 1), Amount = 8, Pivot = v(-0.98, 1.7, -1.36) },
+			{ Name = "Glass", Mesh = "FishingDock_1_1_Glass", At = v(0.1439, 0.95, 0.3976), Size = v(0.4386, 0.28, 0.8091), Glass = true },
 		},
 	},
 	DripWell_1_1 = {
@@ -142,7 +142,7 @@ return table.freeze({
 		Marks = {  },
 		Pieces = {
 			{ Name = "Trim", Mesh = "MushroomCellar_1_1_Trim", At = v(-0.0437, 1.3116, 0.006), Size = v(4.7287, 2.7032, 2.7535) },
-			{ Name = "Glass", Mesh = "MushroomCellar_1_1_Glass", At = v(1.8233, 1.08, -1.1222), Size = v(0.1817, 0.216, 0.1814), Glass = true },
+			{ Name = "Glow", Mesh = "MushroomCellar_1_1_Glow", At = v(1.8233, 1.08, -1.1222), Size = v(0.1817, 0.216, 0.1814), Glow = true },
 		},
 	},
 	Quarry_1_1 = {
@@ -180,7 +180,7 @@ return table.freeze({
 		Marks = {  },
 		Pieces = {
 			{ Name = "Trim", Mesh = "CoalPit_1_1_Trim", At = v(-0.0108, 0.8416, 0.0128), Size = v(4.7023, 2.7371, 2.8577) },
-			{ Name = "Glass", Mesh = "CoalPit_1_1_Glass", At = v(1.05, 1.62, 0.08), Size = v(0.2, 0.24, 0.2), Glass = true },
+			{ Name = "Glow", Mesh = "CoalPit_1_1_Glow", At = v(1.05, 1.62, 0.08), Size = v(0.2, 0.24, 0.2), Glow = true },
 		},
 	},
 	OreMine_1_1 = {
@@ -194,7 +194,7 @@ return table.freeze({
 		Pieces = {
 			{ Name = "Trim", Mesh = "OreMine_1_1_Trim", At = v(0.0242, 1.5127, 0.0447), Size = v(4.8142, 3.6023, 2.8614) },
 			{ Name = "Wheel", Mesh = "OreMine_1_1_Wheel", At = v(0.8801, 3.22, -0.42), Size = v(1.2802, 1.2999, 0.14), Spin = v(0, 0, 1), Amount = 1, Pivot = v(0.9, 3.22, -0.42) },
-			{ Name = "Glass", Mesh = "OreMine_1_1_Glass", At = v(1.7, 1.75, -0.28), Size = v(0.19, 0.228, 0.19), Glass = true },
+			{ Name = "Glow", Mesh = "OreMine_1_1_Glow", At = v(1.7, 1.75, -0.28), Size = v(0.19, 0.228, 0.19), Glow = true },
 		},
 	},
 })

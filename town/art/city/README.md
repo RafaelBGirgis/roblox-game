@@ -11,7 +11,7 @@ like berries, soft stone.
 - `kit.py` is the modelling kit (read its docstrings: `asset`, `at`, `box`, `lathe`, `cyl`, `rod`, `sweep`, `gable`, `spire`,
   `dome`, `blob`, `plate`, `walls`, `frame`, `window`, `door`, `chimney`, `stones`, `tree`, `smoke`, `mark`, `spin`, `sway`).
   It runs on the `bpy` package (Blender as a Python module, already installed here). `homes.py` is the example.
-- One module per group: `homes.py`, `raw.py`, `workshops.py`, `services.py`, `kingdom.py`, `props.py`, `people.py`.
+- One module per group: `homes.py`, `raw.py`, `workshops.py`, `services.py`, `kingdom.py` (also Defence and Walls), `props.py` (also Small), `people.py` (also Hero).
   Each starts with `from kit import *` and `group("<Group>")`, and builds its assets when imported.
 - From `town/`: `python3 art/city/build.py sheet <module>[:<KeyPrefix>] /tmp/city/<name>.png` renders a picture (look at it
   with the Read tool, every time: the picture is the test). `SAMPLES=16 PCT=60` for quick drafts, `MIX=1` for mixed roof and
@@ -29,7 +29,7 @@ like berries, soft stone.
 - Asset key: `<Kind>_<level>_<variant>`. The game picks by kind and level, and among variants by the building's id; a missing
   level falls back to the nearest lower one, so level 1 variant 1 must exist for every kind.
 - Pieces: `Wall` and `Roof` are tinted by the game (give shades, 1.0 = the tint itself) so one shape serves many colours;
-  `Trim` is everything with fixed colours; `Glass` is every window pane (lit at night); a moving thing is a piece of its
+  `Trim` is everything with fixed colours; `Glass` is every window pane (lit at night), and with the colour Glow, GlowHot or GlowTeal a lamp or fire that always burns; a moving thing is a piece of its
   own with `spin` or `sway`. Use at most 4 pieces plus the moving ones. A kind with one fixed look may put everything in Trim.
 - Colours are names from `src/shared/Config/CityStyle.luau` (or "#rrggbb" when really nothing fits).
 - Budget (`kit.BUDGET`, checked by `build.py count`): triangles of a whole asset. Stay under it; a home is copied hundreds

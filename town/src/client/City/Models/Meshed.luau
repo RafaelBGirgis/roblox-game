@@ -6,9 +6,8 @@
 -- What comes back is the same kind of model as Ctx makes: the pivot is the middle of the footprint on the ground, the
 -- front looks to -Z, the parts are not anchored and hang on the PrimaryPart by a Weld of their own, sizes are in cells
 -- times `cell`. Window panes are named "Window" and have the attribute "Window"; a piece that moves has "Spin" or
--- "Sway" and its Weld sits in its pivot; smoke leaves at the attachments "Smoke" of the PrimaryPart. Where the asset has
--- the mark "Glow" (kit.mark("Glow", place), the middle of a lamp) hangs a small Neon ball: that is what the renderer gives
--- a real light, as it does with the lamp of today's Lantern. Meshes themselves never shine but for the panes at night.
+-- "Sway" and its Weld sits in its pivot; smoke leaves at the attachments "Smoke" of the PrimaryPart. Lamps and fires are
+-- pieces named after their colour (Glow, GlowHot, GlowTeal): Neon by day and night, so the renderer gives them a real light.
 --
 --   Meshed.Build(kind, level, detail, seed, cell, place)   a building of CityConfig
 --   Meshed.Wall(mask, detail, cell), .WallRun(length, detail, cell), .Bridge(cell, detail)
@@ -68,8 +67,6 @@ local QUARTER = math.pi / 2
 -- Somebody's pieces that have no pivot of their own turn in these marks, and what is held hangs on the arm that holds it
 local JOINTS: { [string]: string } = { Head = "Neck", Tool = "HandR" }
 local HOLDS: { [string]: string } = { Tool = "ArmR" }
-local GLOW = "Glow" -- the mark, the part and its colour
-local GLOW_SIZE = 0.14 -- cells: it sits inside the lamp that was modelled
 
 local Meshed = {}
 
@@ -212,7 +209,10 @@ local function planOf(entry: Entry, glass: boolean, prefer: string): Plan?
 		-- What carries the others: never a piece that moves; the body or the walls if there are any, else the biggest
 		if piece.Spin == nil and piece.Sway == nil then
 			local volume = piece.Size.X * piece.Size.Y * piece.Size.Z
-			local weight = if piece.Name == prefer then math.huge elseif piece.Glass then volume * 1e-6 else volume
+			local weight = if piece.Name == prefer
+				then math.huge
+				elseif piece.Glass or piece.Glow then volume * 1e-6
+				else volume
 			if weight > most then
 				first, most = index, weight
 			end
@@ -266,6 +266,10 @@ local function one(work: Work, plan: Plan, index: number, offset: CFrame, look: 
 		part.Material = MATERIALS.Window or Enum.Material.SmoothPlastic
 		part.Transparency = TRANSPARENCY.Window or 0
 		part:SetAttribute("Window", true)
+	elseif piece.Glow then
+		part.Color = COLORS[piece.Name]
+		part.Material = Enum.Material.Neon
+		part.Transparency = 0
 	else
 		part.Color = if piece.Tint == "Wall" then look.Wall elseif piece.Tint == "Roof" then look.Roof else WHITE
 		part.Material = Enum.Material.SmoothPlastic
@@ -323,28 +327,6 @@ local function put(work: Work, plan: Plan, offset: CFrame, look: Look, moves: bo
 		point.Name = "Smoke"
 		point.CFrame = root.CFrame:ToObjectSpace(scaled(offset * CFrame.new(at), work.Cell))
 		point.Parent = root
-	end
-	local lamp = plan.Entry.Asset.Marks[GLOW]
-	if lamp and not work.Figure then
-		local part = Instance.new("Part")
-		part.Shape = Enum.PartType.Ball
-		part.Name = GLOW
-		part.Size = Vector3.one * GLOW_SIZE * work.Cell
-		part.CFrame = scaled(offset * CFrame.new(lamp), work.Cell)
-		part.Color = COLORS[GLOW]
-		part.Material = Enum.Material.Neon
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Massless = true
-		part.RootPriority = -127
-		part.Parent = work.Model
-		local joint = Instance.new("Weld")
-		joint.C0 = root.CFrame:ToObjectSpace(part.CFrame)
-		joint.Part0 = root
-		joint.Part1 = part
-		joint.Parent = part
 	end
 	if work.Tags then
 		for name, at in plan.Entry.Asset.Marks do

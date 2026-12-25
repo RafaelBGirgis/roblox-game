@@ -1,5 +1,9 @@
 """Services: what the people need besides goods. Storehouse, Market, Lantern, Wayfarers' Hall, Tavern, Bridge House,
-School, Warm Springs, Bathhouse and the Echo Hall (levels 1, 3 and 5)."""
+School, Warm Springs, Bathhouse and the Echo Hall (Storehouse, Market, Tavern and Echo Hall at levels 1 to 3)."""
+import math
+
+import kit
+import numpy as np
 from kit import *
 
 group("Services")
@@ -109,58 +113,104 @@ def bush(r, loc, c="Leaf"):
 
 # ---- Storehouse ------------------------------------------------------------------------------------------------------
 
-with asset("Storehouse", 1, 1, fit=(5, 3, 3), tints={"Wall": "PlasterWarm", "Roof": "RoofGreen"}, lean=0.04):
-    w, d, cy = 4.3, 2.1, 0.22
-    top = walls(w, d, 1.25, (0, cy, 0), foot="StoneDark", footh=0.22)
-    R = d / 2 + 0.13
-    sweep(vault_profile(R, 8, zs=1.03), [(-w / 2 - 0.12, 0.03, 1), (0, -0.05, 1), (w / 2 + 0.12, 0.03, 1)], 1.0, "Roof", axis="x", vary=0.08, loc=(0, cy, top))
-    for sx in (-1, 1):
-        # the end walls up into the vault, and a darker rib over each end
-        sweep(arc(R - 0.08, 8, zs=1.03), [(sx * (w / 2 - 0.08), 0, 1), (sx * w / 2, 0, 1)], 0.97, "Wall", axis="x", loc=(0, cy, top))
-        sweep(vault_profile(R + 0.05, 6, thick=0.14, lip=0, zs=1.03), [(sx * (w / 2 + 0.06), 0.03, 1), (sx * (w / 2 + 0.22), 0.03, 1)], 0.76, "Roof", axis="x", loc=(0, cy, top))
-        with at((sx * w / 2, cy, 0.22), rz=90 * sx):
-            frame(d, top - 0.22, brace="x", posts=1)
-        with at((sx * (w / 2 + 0.005), cy, top + 0.45), rz=90 * sx):
-            porthole(0.18)
-    fy = cy - d / 2
-    with at((0, cy + d / 2, 0.8), rz=180):
-        window(0.4, 0.3, sill=False)
-    # the porch with the big doors
-    box((1.8, 0.62, 1.6), (0, fy - 0.08, 0.8), "WoodLight", vary=0.05)
-    for x in (-0.6, 0, 0.6):
-        box((0.05, 0.02, 1.6), (x * 1.45, fy - 0.4, 0.8), "Wood")
-    gable(1.8, 1.25, 0.8, (0, fy + 0.22, 1.6), ridge="y", wall="WoodLight", wallpiece="Trim", courses=3, over=0.14, sag=0.03, c=0.9)
-    py = fy - 0.39
-    for sx in (-1, 1):
-        box((0.52, 0.04, 1.12), (sx * 0.27, py - 0.02, 0.6), "Beam", vary=0.06)
-        box((0.5, 0.02, 0.06), (sx * 0.27, py - 0.05, 0.95), "IronDark")
-        box((0.5, 0.02, 0.06), (sx * 0.27, py - 0.05, 0.3), "IronDark")
-    box((1.2, 0.06, 0.08), (0, py - 0.02, 1.2), "BeamDark")
-    box((1.3, 0.3, 0.05), (0, py - 0.12, 0.025), "Stone", bevel=0.012)
-    with at((0, py - 0.005, 1.9)):
-        porthole(0.15)
-    # a beam with a hook over the eye
-    box((0.07, 0.4, 0.07), (0, py - 0.12, 2.25), "BeamDark")
-    rod((0, py - 0.27, 2.22), (0, py - 0.27, 2.0), 0.012, "Path", n=3)
-    # timber and a window on each side of the porch
-    for sx in (-1, 1):
-        with at((sx * 1.53, fy, 0.22)):
-            frame(1.24, top - 0.22, brace=None, posts=0)
-        with at((sx * 1.53, fy, 0.78)):
-            window(0.34, 0.3, shutters="RoofGreenDark")
-    # what does not fit inside
-    crate(0.58, (1.55, -1.14, 0), 12, "Wood")
-    crate(0.38, (1.5, -1.12, 0.47), -16, "WoodLight", fill="Pumpkin")
-    crate(0.4, (2.12, -1.18, 0), -8, "WoodLight", fill="LeafLight")
-    sack(0.27, (-1.3, -1.15, 0), "Path")
-    sack(0.23, (-1.82, -1.18, 0), "Straw")
-    barrel(0.24, 0.5, (-2.2, -1.1, 0))
-    # moss creeps over the roof, and grass grows at the foot
-    blob(0.42, (-1.35, cy + 0.1, top + R * 1.0), "Moss", s=(1.5, 1.0, 0.28), detail=0, bumps=0.3)
-    blob(0.3, (0.9, cy + 0.55, top + R * 0.84), "MossDark", s=(1.4, 1.0, 0.3), detail=0, bumps=0.3)
-    bush(0.22, (2.25, 0.9, 0), "LeafDark")
+def storehouse(lv):
+    with asset("Storehouse", lv, 1, fit=(5, 3, 3), tints={"Wall": "PlasterWarm", "Roof": "RoofGreen"}, lean=0.04):
+        w, d, cy = 4.3, 2.1, 0.22
+        lift = 0 if lv == 1 else 0.55  # raised: a loft
+        top = walls(w, d, 1.25 + lift, (0, cy, 0), foot="StoneDark" if lv == 1 else "Brick", footh=0.22 if lv == 1 else 0.5)
+        R = d / 2 + 0.13
+        sweep(vault_profile(R, 8, zs=1.03), [(-w / 2 - 0.12, 0.03, 1), (0, -0.05, 1), (w / 2 + 0.12, 0.03, 1)], 1.0, "Roof", axis="x", vary=0.08, loc=(0, cy, top))
+        for sx in (-1, 1):
+            # the end walls up into the vault, and a darker rib over each end
+            sweep(arc(R - 0.08, 8, zs=1.03), [(sx * (w / 2 - 0.08), 0, 1), (sx * w / 2, 0, 1)], 0.97, "Wall", axis="x", loc=(0, cy, top))
+            sweep(vault_profile(R + 0.05, 6, thick=0.14, lip=0, zs=1.03), [(sx * (w / 2 + 0.06), 0.03, 1), (sx * (w / 2 + 0.22), 0.03, 1)], 0.76, "Roof", axis="x", loc=(0, cy, top))
+            with at((sx * w / 2, cy, 0.22), rz=90 * sx):
+                frame(d, top - 0.22, brace="x", posts=1)
+            with at((sx * (w / 2 + 0.005), cy, top + 0.45), rz=90 * sx):
+                porthole(0.18)
+        fy = cy - d / 2
+        with at((0, cy + d / 2, 0.8), rz=180):
+            window(0.4, 0.3, sill=False)
+        # the porch with the big doors
+        box((1.8, 0.62, 1.6), (0, fy - 0.08, 0.8), "WoodLight", vary=0.05)
+        for x in (-0.6, 0, 0.6):
+            box((0.05, 0.02, 1.6), (x * 1.45, fy - 0.4, 0.8), "Wood")
+        gable(1.8, 1.25, 0.8, (0, fy + 0.22, 1.6), ridge="y", wall="WoodLight", wallpiece="Trim", courses=3, over=0.14, sag=0.03, c=0.9)
+        py = fy - 0.39
+        for sx in (-1, 1):
+            box((0.52, 0.04, 1.12), (sx * 0.27, py - 0.02, 0.6), "Beam", vary=0.06)
+            box((0.5, 0.02, 0.06), (sx * 0.27, py - 0.05, 0.95), "IronDark")
+            box((0.5, 0.02, 0.06), (sx * 0.27, py - 0.05, 0.3), "IronDark")
+        box((1.2, 0.06, 0.08), (0, py - 0.02, 1.2), "BeamDark")
+        box((1.3, 0.3, 0.05), (0, py - 0.12, 0.025), "Stone", bevel=0.012)
+        with at((0, py - 0.005, 1.9)):
+            porthole(0.15)
+        # a beam with a hook over the eye
+        box((0.07, 0.4, 0.07), (0, py - 0.12, 2.25), "BeamDark")
+        rod((0, py - 0.27, 2.22), (0, py - 0.27, 2.0), 0.012, "Path", n=3)
+        # timber and a window on each side of the porch
+        for sx in (-1, 1):
+            with at((sx * 1.53, fy, 0.22)):
+                frame(1.24, top - 0.22, brace=None, posts=0)
+            with at((sx * 1.53, fy, 0.78)):
+                window(0.34, 0.3, shutters="RoofGreenDark")
+        if lv > 1:
+            # windows of the loft, the hoist that swings a crate up to it, and a lantern on the ridge that lets the air through
+            for x in (-1.85, -1.25, 1.25, 1.85)[: 2 if lv == 3 else 4]:
+                with at((x, fy, top - 0.3)):
+                    window(0.28, 0.3, sill=False)
+            rod((0, py - 0.27, 2.2), (0, py - 0.27, 1.75), 0.02, "Path", "Load", n=3)
+            box((0.34, 0.32, 0.3), (0, py - 0.27, 1.62), "WoodLight", "Load")
+            sway("Load", (0, 1, 0), 7, (0, py - 0.27, 2.2))
+            zr = top + R * 1.03
+            box((0.95, 0.75, 0.4), (0, cy, zr + 0.1), "WoodLight", vary=0.05)
+            for s in (-1, 1):
+                box((0.7, 0.02, 0.18), (0, cy + s * 0.38, zr + 0.14), 1.0, "Glass")
+            gable(0.95, 0.75, 0.36, (0, cy, zr + 0.3), ridge="x", courses=1, over=0.12, sag=0, ends=0.12, wall="WoodLight", wallpiece="Trim", c=0.85)
+        if lv == 3:
+            # the silo with its hat
+            sx_, sy_ = 1.72, -0.86
+            lathe([(0.52, 0), (0.5, 0.12), (0.46, 0.13), (0.44, 1.5), (0.46, 2.9), (0.52, 2.98)], 10, (sx_, sy_, 0), "StoneLight", vary=0.07)
+            for z in (0.9, 1.8, 2.66):
+                lathe([(0.475, 0), (0.475, 0.09)], 10, (sx_, sy_, z), "Gold")
+            spire(0.5, 0.95, (sx_, sy_, 2.98), n=10, flare=0.12, c=0.95)
+            blob(0.08, (sx_, sy_, 3.95), "Gold", detail=0, bumps=0)
+            with at((sx_, sy_ - 0.45, 0)):
+                door(0.26, 0.42, arch=True, step=None)
+        # what does not fit inside
+        if lv < 3:
+            crate(0.58, (1.55, -1.14, 0), 12, "Wood")
+            crate(0.38, (1.5, -1.12, 0.47), -16, "WoodLight", fill="Pumpkin")
+            crate(0.4, (2.12, -1.18, 0), -8, "WoodLight", fill="LeafLight")
+        sack(0.27, (-1.3, -1.15, 0), "Path")
+        sack(0.23, (-1.82, -1.18, 0), "Straw")
+        barrel(0.24, 0.5, (-2.2, -1.1, 0))
+        # moss creeps over the roof, and grass grows at the foot
+        blob(0.42, (-1.35, cy + 0.1, top + R * 1.0), "Moss", s=(1.5, 1.0, 0.28), detail=0, bumps=0.3)
+        blob(0.3, (0.9, cy + 0.55, top + R * 0.84), "MossDark", s=(1.4, 1.0, 0.3), detail=0, bumps=0.3)
+        bush(0.22, (2.25, 0.9, 0), "LeafDark")
+
+
+for _lv in (1, 2, 3):
+    storehouse(_lv)
 
 # ---- Market ----------------------------------------------------------------------------------------------------------
+
+
+def tent(profile, n, loc, colours):
+    """A round tent: stripes of cloth that run up to the middle, seen from inside as well."""
+    V, faces, cols = [], [], []
+    for r, z in profile:
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            V.append((loc[0] + r * math.cos(a), loc[1] + r * math.sin(a), loc[2] + z))
+    for k in range(len(profile) - 1):
+        for i in range(n):
+            j = (i + 1) % n
+            f = [k * n + i, k * n + j, (k + 1) * n + j, (k + 1) * n + i]
+            faces += [f, f[::-1]] if k < 2 else [f]
+            cols += [np.array(colour(colours[i % len(colours)]))] * (2 if k < 2 else 1)
+    kit._cur.raw.setdefault("Trim", []).append((np.array(V, float), faces, cols, False))
 
 
 def stall(x, cloth, goods, high=0.0, y=0.0, table="Wood", peak=False):
@@ -173,6 +223,8 @@ def stall(x, cloth, goods, high=0.0, y=0.0, table="Wood", peak=False):
             gx = (i - (len(goods) - 1) / 2) * 1.2 / len(goods)
             blob(0.15, (gx, -0.36 + 0.06 * (i % 2), 0.7), g, s=(1.1, 1, 0.75), detail=0, bumps=0.25, vary=0.12)
             blob(0.11, (gx + 0.03, -0.82, 0.6), goods[(i + 1) % len(goods)], s=(1.2, 1, 0.7), detail=0, bumps=0.25, vary=0.12)
+        if cloth is None:
+            return
         zf, zb = 1.42 + high, (1.5 if peak else 2.0) + high
         for sx in (-1, 1):
             box((0.07, 0.07, zf), (sx * 0.68, -0.98, zf / 2), "Beam")
@@ -192,33 +244,63 @@ def stall(x, cloth, goods, high=0.0, y=0.0, table="Wood", peak=False):
             box((0.3, 0.035, 0.2 if i % 2 == 0 else 0.13), (sx, -1.09, zf - (0.07 if i % 2 == 0 else 0.035)), c)
 
 
-with asset("Market", 1, 1, fit=(5, 3, 3), lean=0.035):
-    plate([(-2.4, -1.3), (-1.2, -1.44), (0.4, -1.4), (2.38, -1.3), (2.44, 0.3), (2.3, 1.36), (0.2, 1.42), (-2.36, 1.3), (-2.44, -0.2)], 0, 0.06, "Path")
-    stall(1.6, "Red", ["Pumpkin", "Red", "Yellow"])
-    stall(0, "Yellow", ["Bread", "Straw", "Bread"], high=0.2, y=0.08, table="WoodLight", peak=True)
-    stall(-1.6, "RoofTeal", ["LeafLight", "Purple", "Coral"])
-    # the back: boards, and the store of crates and barrels
-    box((4.5, 0.08, 0.5), (0, 0.98, 0.42), "Beam", vary=0.06)
-    crate(0.42, (1.9, 1.02, 0.06), 8, "Wood", fill="Red")
-    crate(0.36, (1.42, 1.1, 0.06), -12, "WoodLight")
-    barrel(0.2, 0.46, (-1.25, 1.14, 0.06))
-    barrel(0.2, 0.46, (-1.7, 1.12, 0.06), "WoodLight")
-    sack(0.2, (-2.14, 1.0, 0.06), "Straw")
-    # pumpkins and baskets spill out at the front corners
-    crate(0.36, (0.8, -1.2, 0.06), 20, "WoodLight", fill="Coral")
-    crate(0.34, (-0.8, -1.22, 0.06), -14, "Wood", fill="LeafLight")
-    blob(0.17, (2.22, -1.12, 0.19), "Pumpkin", s=(1, 1, 0.8), detail=0, bumps=0.1)
-    blob(0.12, (2.02, -1.26, 0.15), "Pumpkin", s=(1, 1, 0.8), detail=0, bumps=0.1)
-    sack(0.19, (-2.2, -1.1, 0.06), "Path")
-    # a lamp under the middle cloth
-    box((1.6, 0.06, 0.06), (0, -0.06, 2.3), "Beam")
-    rod((0, -0.06, 2.3), (0, -0.06, 1.86), 0.012, "IronDark", n=3)
-    lamp((0, -0.06, 1.8), 0.13)
-    # the pole with the pennant
-    cyl(0.05, 2.95, (0, 1.02, 0), "Beam", n=5, r2=0.035)
-    blob(0.06, (0, 1.02, 2.98), "Gold", detail=0, bumps=0)
-    sweep([(0.03, 0), (0.7, -0.16), (0.03, -0.34)], [(-0.012, 0, 1), (0.012, 0, 1)], "Purple", "Flag", axis="y", loc=(0, 1.02, 2.9))
-    sway("Flag", (0, 0, 1), 12, (0, 1.02, 2.75))
+def market(lv):
+    with asset("Market", lv, 1, fit=(5, 3, 3), lean=0.035):
+        plate([(-2.4, -1.3), (-1.2, -1.44), (0.4, -1.4), (2.38, -1.3), (2.44, 0.3), (2.3, 1.36), (0.2, 1.42), (-2.36, 1.3), (-2.44, -0.2)], 0, 0.06, "Path" if lv < 3 else "StoneLight")
+        stall(1.6, "Red", ["Pumpkin", "Red", "Yellow"])
+        stall(0, "Yellow" if lv == 1 else None, ["Bread", "Straw", "Bread"], high=0.2, y=0.08, table="WoodLight", peak=True)
+        stall(-1.6, "RoofTeal", ["LeafLight", "Purple", "Coral"])
+        # the back: boards, and the store of crates and barrels
+        box((4.5, 0.08, 0.5), (0, 0.98, 0.42), "Beam", vary=0.06)
+        crate(0.42, (1.9, 1.02, 0.06), 8, "Wood", fill="Red")
+        crate(0.36, (1.42, 1.1, 0.06), -12, "WoodLight")
+        barrel(0.2, 0.46, (-1.25, 1.14, 0.06))
+        barrel(0.2, 0.46, (-1.7, 1.12, 0.06), "WoodLight")
+        sack(0.2, (-2.14, 1.0, 0.06), "Straw")
+        # pumpkins and baskets spill out at the front corners
+        crate(0.36, (0.8, -1.2, 0.06), 20, "WoodLight", fill="Coral")
+        crate(0.34, (-0.8, -1.22, 0.06), -14, "Wood", fill="LeafLight")
+        blob(0.17, (2.22, -1.12, 0.19), "Pumpkin", s=(1, 1, 0.8), detail=0, bumps=0.1)
+        blob(0.12, (2.02, -1.26, 0.15), "Pumpkin", s=(1, 1, 0.8), detail=0, bumps=0.1)
+        sack(0.19, (-2.2, -1.1, 0.06), "Path")
+        if lv > 1:
+            # the round tent over the middle, higher and in two tiers at level 3
+            r = 1.15 if lv == 2 else 1.36
+            z = 2.05
+            for a in (45, 135, 225, 315):
+                x, y = 0.93 * r * math.cos(math.radians(a)), 0.05 + 0.93 * r * math.sin(math.radians(a))
+                cyl(0.05, z + 0.08, (x, y, 0), "Beam", n=5)
+            stripes = ("Yellow", "White") if lv == 2 else ("Purple", "White")
+            tent([(r + 0.03, -0.2), (r, 0.08), (r * 0.52, 0.5), (0.05, 1.05)] if lv == 2 else [(r + 0.03, -0.2), (r, 0.08), (r * 0.6, 0.48), (r * 0.56, 0.5)], 12, (0, 0.05, z), stripes)
+            top = z + 1.05
+            if lv == 3:
+                tent([(r * 0.6, 0.0), (r * 0.58, 0.32), (r * 0.66, 0.34), (r * 0.3, 0.75), (0.05, 1.3)], 12, (0, 0.05, z + 0.48), ("Yellow", "White"))
+                top = z + 1.76
+                for s in (-1, 1):
+                    cyl(0.045, 3.0, (s * 2.3, 0.98, 0), "Beam", n=5)
+                    box((0.5, 0.03, 1.1), (s * 2.05, 0.96, 2.35), "Purple")
+                    box((0.5, 0.036, 0.12), (s * 2.05, 0.96, 1.86), "Gold")
+                    blob(0.07, (s * 2.3, 0.98, 3.02), "Gold", detail=0, bumps=0)
+            blob(0.1 if lv == 3 else 0.07, (0, 0.05, top), "Gold", detail=0, bumps=0)
+            cyl(0.03, 0.7, (0, 0.05, top), "WoodLight", n=4)
+            sweep([(0.03, 0), (0.6, -0.14), (0.03, -0.3)], [(-0.012, 0, 1), (0.012, 0, 1)], "Red", "Flag", axis="y", loc=(0, 0.05, top + 0.68))
+            sway("Flag", (0, 0, 1), 12, (0, 0.05, top + 0.5))
+            for s in (-1, 1):
+                lamp((s * r * 0.62, 0.05 - r * 0.62, z - 0.22), 0.12)
+            return
+        # a lamp under the middle cloth
+        box((1.6, 0.06, 0.06), (0, -0.06, 2.3), "Beam")
+        rod((0, -0.06, 2.3), (0, -0.06, 1.86), 0.012, "IronDark", n=3)
+        lamp((0, -0.06, 1.8), 0.13)
+        # the pole with the pennant
+        cyl(0.05, 2.95, (0, 1.02, 0), "Beam", n=5, r2=0.035)
+        blob(0.06, (0, 1.02, 2.98), "Gold", detail=0, bumps=0)
+        sweep([(0.03, 0), (0.7, -0.16), (0.03, -0.34)], [(-0.012, 0, 1), (0.012, 0, 1)], "Purple", "Flag", axis="y", loc=(0, 1.02, 2.9))
+        sway("Flag", (0, 0, 1), 12, (0, 1.02, 2.75))
+
+
+for _lv in (1, 2, 3):
+    market(_lv)
 
 # ---- Lantern ---------------------------------------------------------------------------------------------------------
 
@@ -300,49 +382,75 @@ with asset("WayfarersHall", 1, 1, fit=(5, 3, 4), tints={"Wall": "PlasterMint", "
 
 # ---- Tavern ----------------------------------------------------------------------------------------------------------
 
-with asset("Tavern", 1, 1, fit=(3, 3, 3), tints={"Roof": "RoofRed"}, lean=0.05):
-    cz, back = 1.1, 1.35
-    lathe([(0.97, 0), (1.12, 0.5), (1.15, 1.15), (1.12, 1.8), (0.97, 2.3)], 14, (0, back, cz), "Wood", vary=0.1, rx=90)
-    lathe([(0.9, 0), (0.9, 0.025)], 14, (0, back - 2.29, cz), "WoodLight", vary=0.04, rx=90)
-    for y in (back - 0.34, back - 2.02):
-        lathe([(1.165, 0), (1.165, 0.16)], 14, (0, y, cz), "IronDark", rx=90)
-    for sx in (-1, 1):
-        box((0.42, 1.9, 0.5), (sx * 0.98, 0.2, 0.25), "StoneDark", bevel=0.06, vary=0.08)
-        blob(0.2, (sx * 1.02, -0.72, 0.16), "Stone", detail=0)
-    # the crooked roof sits on it like a hat
-    gable(1.9, 2.36, 0.95, (0, 0.14, 1.88), ridge="y", over=0.3, courses=3, sag=0.07, wall="Wood", wallpiece="Trim", vary=0.09)
-    fy = back - 2.3
-    with at((0, fy - 0.02, 0.1)):
-        door(0.5, 0.82, c="BeamDark", framec="Beam", arch=True)
-    with at((0.6, fy - 0.03, 1.28)):
-        porthole(0.17)
-    with at((-0.6, fy - 0.03, 1.02)):
-        porthole(0.17)
-    with at((0, fy - 0.06, 2.28)):
-        porthole(0.13)
-    # the sign: a foaming mug
-    box((0.07, 0.55, 0.07), (-0.86, fy - 0.2, 1.86), "Beam")
-    rod((-0.86, fy - 0.36, 1.84), (-0.86, fy - 0.36, 1.68), 0.014, "IronDark", "Sign", n=3)
-    lathe([(0.15, 0), (0.17, 0.36)], 7, (-0.86, fy - 0.36, 1.3), "Yellow", "Sign")
-    box((0.05, 0.12, 0.2), (-0.86, fy - 0.36 + 0.2, 1.49), "Yellow", "Sign")
-    blob(0.17, (-0.86, fy - 0.36, 1.68), "White", "Sign", s=(1, 1, 0.5), detail=0, bumps=0.2)
-    sway("Sign", (0, 1, 0), 9, (-0.86, fy - 0.36, 1.84))
-    # a crooked chimney at the back
-    with at((0.38, 0.85, 2.3), ry=5):
-        chimney(0.72, (0, 0, 0), w=0.22, c="StoneDark", pot="StoneShade")
-    # the yard: a table on a keg, benches, barrels, a lamp
-    barrel(0.22, 0.46, (-1.2, -1.15, 0))
-    barrel(0.17, 0.36, (-1.22, -0.72, 0), "WoodLight")
-    barrel(0.2, 0.4, (0.95, -1.12, 0), "WoodLight", band=None)
-    lathe([(0.3, 0.4), (0.3, 0.45)], 8, (0.95, -1.12, 0), "Wood")
-    for dx, dy in ((-0.1, 0.05), (0.12, -0.06)):
-        cyl(0.045, 0.1, (0.95 + dx, -1.12 + dy, 0.45), "Yellow", n=5)
-    bench(0.62, (0.95, -1.4, 0))
-    bench(0.5, (1.36, -1.05, 0), rz=90)
-    box((0.05, 0.2, 0.05), (0.42, fy - 0.1, 1.72), "IronDark")
-    lamp((0.42, fy - 0.19, 1.62), 0.1)
-    blob(0.3, (0.6, -0.3, 2.32), "Moss", s=(1.0, 1.3, 0.3), detail=0, bumps=0.3)
-    flowers((-0.42, -1.2, 0), 3, 0.06, 0.12)
+def tavern(lv):
+    with asset("Tavern", lv, 1, fit=(3, 3, 3), tints={"Roof": "RoofRed"}, lean=0.05):
+        cz, back = 1.1, 1.35
+        lathe([(0.97, 0), (1.12, 0.5), (1.15, 1.15), (1.12, 1.8), (0.97, 2.3)], 14, (0, back, cz), "Wood", vary=0.1, rx=90)
+        lathe([(0.9, 0), (0.9, 0.025)], 14, (0, back - 2.29, cz), "WoodLight", vary=0.04, rx=90)
+        for y in (back - 0.34, back - 2.02):
+            lathe([(1.165, 0), (1.165, 0.16)], 14, (0, y, cz), "IronDark" if lv < 3 else "Gold", rx=90)
+        for sx in (-1, 1):
+            box((0.42, 1.9, 0.5), (sx * 0.98, 0.2, 0.25), "StoneDark", bevel=0.06, vary=0.08)
+            blob(0.2, (sx * 1.02, -0.72, 0.16), "Stone", detail=0)
+        lift = 0 if lv == 1 else 0.8
+        if lv > 1:
+            # a timbered room sits on the barrel
+            box((1.86, 2.3, 1.1), (0, 0.16, 2.13), "Plaster")
+            box((1.98, 2.42, 0.08), (0, 0.16, 1.96), "Beam")
+            with at((0, 0.16 - 1.15, 2.0)):
+                frame(1.86, 0.68, brace="v", posts=1)
+            for s in (-1, 1):
+                with at((s * 0.45, 0.16 - 1.15, 2.36)):
+                    window(0.26, 0.3, sill=False, box_="Wood" if lv == 3 else None)
+                with at((s * 0.93, 0.16, 2.0), rz=90 * s):
+                    frame(2.3, 0.68, brace="x", posts=1)
+        if lv == 3:
+            # the stair turret with its hat
+            lathe([(0.46, 0), (0.42, 0.2), (0.4, 3.0), (0.47, 3.1)], 8, (0.98, 0.95, 0), "StoneLight", turn=22.5, vary=0.09)
+            spire(0.45, 1.15, (0.98, 0.95, 3.1), n=8, turn=22.5, flare=0.13)
+            blob(0.07, (0.98, 0.95, 4.27), "Gold", detail=0, bumps=0)
+            for z in (1.5, 2.6):
+                with at((0.98, 0.95, z), rz=90):
+                    with at((0, -0.4, 0)):
+                        window(0.14, 0.26, c="Stone", sill=False)
+        # the crooked roof sits on it like a hat
+        gable(1.9, 2.36, 0.95, (0, 0.14, 1.88 + lift), ridge="y", over=0.3, courses=3, sag=0.07, wall="Wood", wallpiece="Trim", vary=0.09)
+        fy = back - 2.3
+        with at((0, fy - 0.02, 0.1)):
+            door(0.5, 0.82, c="BeamDark", framec="Beam", arch=True)
+        with at((0.6, fy - 0.03, 1.28)):
+            porthole(0.17)
+        with at((-0.6, fy - 0.03, 1.02)):
+            porthole(0.17)
+        with at((0, fy - 0.06, 2.28 + lift)):
+            porthole(0.13)
+        # the sign: a foaming mug
+        box((0.07, 0.55, 0.07), (-0.86, fy - 0.2, 1.86), "Beam")
+        rod((-0.86, fy - 0.36, 1.84), (-0.86, fy - 0.36, 1.68), 0.014, "IronDark", "Sign", n=3)
+        lathe([(0.15, 0), (0.17, 0.36)], 7, (-0.86, fy - 0.36, 1.3), "Yellow", "Sign")
+        box((0.05, 0.12, 0.2), (-0.86, fy - 0.36 + 0.2, 1.49), "Yellow", "Sign")
+        blob(0.17, (-0.86, fy - 0.36, 1.68), "White", "Sign", s=(1, 1, 0.5), detail=0, bumps=0.2)
+        sway("Sign", (0, 1, 0), 9, (-0.86, fy - 0.36, 1.84))
+        # a crooked chimney at the back
+        with at((0.38 if lv < 3 else -0.4, 0.85, 2.3 + lift), ry=5):
+            chimney(0.72, (0, 0, 0), w=0.22, c="StoneDark", pot="StoneShade")
+        # the yard: a table on a keg, benches, barrels, a lamp
+        barrel(0.22, 0.46, (-1.2, -1.15, 0))
+        barrel(0.17, 0.36, (-1.22, -0.72, 0), "WoodLight")
+        barrel(0.2, 0.4, (0.95, -1.12, 0), "WoodLight", band=None)
+        lathe([(0.3, 0.4), (0.3, 0.45)], 8, (0.95, -1.12, 0), "Wood")
+        for dx, dy in ((-0.1, 0.05), (0.12, -0.06)):
+            cyl(0.045, 0.1, (0.95 + dx, -1.12 + dy, 0.45), "Yellow", n=5)
+        bench(0.62, (0.95, -1.4, 0))
+        bench(0.5, (1.36, -1.05, 0), rz=90)
+        box((0.05, 0.2, 0.05), (0.42, fy - 0.1, 1.72), "IronDark")
+        lamp((0.42, fy - 0.19, 1.62), 0.1)
+        blob(0.3, (0.6, -0.3, 2.32 + lift), "Moss", s=(1.0, 1.3, 0.3), detail=0, bumps=0.3)
+        flowers((-0.42, -1.2, 0), 3, 0.06, 0.12)
+
+
+for _lv in (1, 2, 3):
+    tavern(_lv)
 
 # ---- Bridge House ----------------------------------------------------------------------------------------------------
 
@@ -556,7 +664,7 @@ with asset("Bathhouse", 1, 1, fit=(5, 3, 3), tints={"Wall": "Marble", "Roof": "R
 
 def echo_hall(level):
     grand = {1: 0, 3: 1, 5: 2}[level]
-    with asset("EchoHall", level, 1, fit=(5, 5, 4), tints={"Roof": "RoofPlum"}, lean=0.015):
+    with asset("EchoHall", grand + 1, 1, fit=(5, 5, 4), tints={"Roof": "RoofPlum"}, lean=0.015):
         sz = 0.4
         if grand:
             lathe([(2.48, 0), (2.48, 0.14)], 12, (0, 0, 0), "StoneLight" if grand == 1 else "Marble", vary=0.05)

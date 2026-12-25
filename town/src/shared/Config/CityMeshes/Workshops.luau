@@ -16,8 +16,8 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Sawmill_1_1_Trim", At = v(-0.0045, 0.9242, -0.007), Size = v(4.7908, 2.0169, 2.8143) },
 			{ Name = "Roof", Mesh = "Sawmill_1_1_Roof", At = v(-0.919, 1.8603, 0.5372), Size = v(3.0354, 1.2273, 1.9116), Tint = "Roof" },
 			{ Name = "Wall", Mesh = "Sawmill_1_1_Wall", At = v(-1.811, 0.805, 0.5596), Size = v(0.9225, 1.45, 1.421), Tint = "Wall" },
-			{ Name = "Glass", Mesh = "Sawmill_1_1_Glass", At = v(-2.0085, 0.925, 0.2504), Size = v(0.6158, 0.45, 0.8934), Glass = true },
 			{ Name = "Saw", Mesh = "Sawmill_1_1_Saw", At = v(0.35, 0.84, -0.76), Size = v(1.1897, 1.1897, 0.08), Spin = v(0, 0, 1), Amount = 2, Pivot = v(0.35, 0.84, -0.74) },
+			{ Name = "Glass", Mesh = "Sawmill_1_1_Glass", At = v(-2.0085, 0.925, 0.2504), Size = v(0.6158, 0.45, 0.8934), Glass = true },
 		},
 	},
 	Weaver_1_1 = {
@@ -32,9 +32,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Weaver_1_1_Trim", At = v(0.066, 1.1742, -0.0357), Size = v(2.8528, 2.4017, 2.8094) },
 			{ Name = "Wall", Mesh = "Weaver_1_1_Wall", At = v(-0.5292, 1.235, 0.4705), Size = v(1.6133, 2.07, 1.7724), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Weaver_1_1_Roof", At = v(-0.5291, 1.7007, 0.4735), Size = v(1.9117, 1.3387, 1.9795), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Weaver_1_1_Glass", At = v(-0.7101, 1.1693, 0.0649), Size = v(1.2087, 1.1386, 1.0819), Glass = true },
 			{ Name = "ClothA", Mesh = "Weaver_1_1_ClothA", At = v(0.89, 1.4494, -0.7525), Size = v(0.81, 1.8313, 0.185), Sway = v(-1, 0, 0), Amount = 7, Pivot = v(0.89, 2.3, -0.68) },
 			{ Name = "ClothB", Mesh = "Weaver_1_1_ClothB", At = v(0.89, 1.651, -0.7468), Size = v(0.25, 1.428, 0.1736), Sway = v(-1, 0, 0), Amount = 9, Pivot = v(0.89, 2.3, -0.68) },
+			{ Name = "Glass", Mesh = "Weaver_1_1_Glass", At = v(-0.7101, 1.1693, 0.0649), Size = v(1.2087, 1.1386, 1.0819), Glass = true },
 		},
 	},
 	Windmill_1_1 = {
@@ -65,8 +65,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Bakery_1_1_Trim", At = v(0.0146, 1.2936, -0.0407), Size = v(2.7608, 2.6428, 2.6931) },
 			{ Name = "Wall", Mesh = "Bakery_1_1_Wall", At = v(-0.5646, 1.21, 0.3974), Size = v(1.557, 2.02, 1.7625), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Bakery_1_1_Roof", At = v(-0.5652, 1.6476, 0.3367), Size = v(1.8612, 1.3448, 2.0946), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Bakery_1_1_Glass", At = v(-0.1795, 0.99, -0.0114), Size = v(2.2908, 1.38, 1.1436), Glass = true },
 			{ Name = "Sign", Mesh = "Bakery_1_1_Sign", At = v(-0.5284, 1.003, -0.6607), Size = v(0.5109, 0.4339, 0.2562), Sway = v(-1, 0, 0), Amount = 7, Pivot = v(-0.53, 1.23, -0.65) },
+			{ Name = "Glass", Mesh = "Bakery_1_1_Glass", At = v(-0.8923, 1.14, 0.0097), Size = v(0.8652, 1.08, 1.1015), Glass = true },
+			{ Name = "GlowHot", Mesh = "Bakery_1_1_GlowHot", At = v(0.7124, 0.56, -0.5677), Size = v(0.507, 0.52, 0.0311), Glow = true },
 		},
 	},
 	Brickworks_1_1 = {
@@ -79,9 +80,10 @@ return table.freeze({
 		Marks = {  },
 		Pieces = {
 			{ Name = "Trim", Mesh = "Brickworks_1_1_Trim", At = v(-0.0279, 1.3024, 0.0022), Size = v(4.8042, 2.8352, 2.65) },
-			{ Name = "Glass", Mesh = "Brickworks_1_1_Glass", At = v(0.0419, 0.62, -0.0329), Size = v(4.543, 0.84, 1.4323), Glass = true },
 			{ Name = "Roof", Mesh = "Brickworks_1_1_Roof", At = v(1.1552, 1.6449, 0.4569), Size = v(2.607, 1.0462, 2.0777), Tint = "Roof" },
 			{ Name = "Wall", Mesh = "Brickworks_1_1_Wall", At = v(1.8892, 0.675, 0.5356), Size = v(0.7685, 1.33, 1.4113), Tint = "Wall" },
+			{ Name = "GlowHot", Mesh = "Brickworks_1_1_GlowHot", At = v(-1.3424, 0.6, -0.4669), Size = v(1.7744, 0.8, 0.5643), Glow = true },
+			{ Name = "Glass", Mesh = "Brickworks_1_1_Glass", At = v(2.0541, 0.795, 0.2297), Size = v(0.5186, 0.49, 0.9071), Glass = true },
 		},
 	},
 	SoapMaker_1_1 = {
@@ -96,8 +98,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "SoapMaker_1_1_Trim", At = v(0.0052, 1.3645, -0.0231), Size = v(2.7537, 2.871, 2.6668) },
 			{ Name = "Wall", Mesh = "SoapMaker_1_1_Wall", At = v(-0.5093, 1.175, 0.4627), Size = v(1.5032, 1.95, 1.621), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "SoapMaker_1_1_Roof", At = v(-0.5066, 1.5813, 0.4608), Size = v(1.709, 1.3375, 2.0221), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "SoapMaker_1_1_Glass", At = v(-0.0702, 0.8951, -0.2377), Size = v(2.4808, 1.7501, 1.6643), Glass = true },
 			{ Name = "Bubbles", Mesh = "SoapMaker_1_1_Bubbles", At = v(0.7892, 1.97, -0.6977), Size = v(1.0362, 1.38, 0.7207), Sway = v(0, 0, 1), Amount = 10, Pivot = v(0.72, 0.9, -0.62) },
+			{ Name = "Glass", Mesh = "SoapMaker_1_1_Glass", At = v(-0.6942, 1.1851, 0.0987), Size = v(1.2329, 1.1701, 0.9914), Glass = true },
+			{ Name = "GlowHot", Mesh = "SoapMaker_1_1_GlowHot", At = v(0.7202, 0.09, -0.6198), Size = v(0.9001, 0.14, 0.9001), Glow = true },
 		},
 	},
 	HeartForge_1_1 = {
@@ -127,8 +130,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Toolsmith_1_1_Trim", At = v(0.0708, 1.2672, 0.002), Size = v(2.8298, 2.6557, 2.7748) },
 			{ Name = "Wall", Mesh = "Toolsmith_1_1_Wall", At = v(-0.5135, 1.21, 0.4893), Size = v(1.6067, 2.02, 1.7616), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Toolsmith_1_1_Roof", At = v(-0.2833, 1.6804, 0.4914), Size = v(2.3767, 1.2792, 1.9675), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Toolsmith_1_1_Glass", At = v(-0.2948, 0.71, 0.2439), Size = v(2.0032, 0.44, 1.2103), Glass = true },
 			{ Name = "Cog", Mesh = "Toolsmith_1_1_Cog", At = v(-0.5192, 1.6174, -0.445), Size = v(0.5584, 0.5511, 0.09), Spin = v(0, 0, 1), Amount = 0.5, Pivot = v(-0.52, 1.62, -0.4) },
+			{ Name = "Glass", Mesh = "Toolsmith_1_1_Glass", At = v(-0.6327, 0.765, 0.1337), Size = v(1.3274, 0.33, 0.9899), Glass = true },
+			{ Name = "GlowHot", Mesh = "Toolsmith_1_1_GlowHot", At = v(0.505, 0.51, 0.5986), Size = v(0.4035, 0.04, 0.5009), Glow = true },
 		},
 	},
 	Cookhouse_1_1 = {
@@ -143,8 +147,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Cookhouse_1_1_Trim", At = v(0.0603, 1.1882, -0.0624), Size = v(2.8381, 2.4637, 2.7066) },
 			{ Name = "Wall", Mesh = "Cookhouse_1_1_Wall", At = v(-0.4935, 1.175, 0.4235), Size = v(1.5133, 1.95, 1.6349), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Cookhouse_1_1_Roof", At = v(-0.4958, 1.5813, 0.3807), Size = v(1.7262, 1.3375, 2.1079), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Cookhouse_1_1_Glass", At = v(-0.108, 0.87, -0.2777), Size = v(2.3752, 1.7, 1.6844), Glass = true },
 			{ Name = "Spoon", Mesh = "Cookhouse_1_1_Spoon", At = v(0.3269, 1.9739, -0.6135), Size = v(0.5527, 1.5722, 0.2572), Sway = v(0, 1, 0), Amount = 14, Pivot = v(0.66, 1.3, -0.7) },
+			{ Name = "Glass", Mesh = "Cookhouse_1_1_Glass", At = v(-0.6732, 1.16, 0.0693), Size = v(1.2448, 1.12, 0.9905), Glass = true },
+			{ Name = "GlowHot", Mesh = "Cookhouse_1_1_GlowHot", At = v(0.6596, 0.11, -0.6999), Size = v(0.84, 0.18, 0.84), Glow = true },
 		},
 	},
 	Brewery_1_1 = {
@@ -159,8 +164,8 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Brewery_1_1_Trim", At = v(0.0152, 1.3006, 0.0108), Size = v(4.6452, 2.6188, 2.7011) },
 			{ Name = "Wall", Mesh = "Brewery_1_1_Wall", At = v(-1.2633, 1.2, 0.4355), Size = v(1.9454, 2, 1.6624), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Brewery_1_1_Roof", At = v(-1.2644, 1.6038, 0.4406), Size = v(2.1502, 1.3924, 2.0694), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Brewery_1_1_Glass", At = v(-1.8847, 1.175, 0.071), Size = v(0.7677, 1.15, 1.0146), Glass = true },
 			{ Name = "Sign", Mesh = "Brewery_1_1_Sign", At = v(-0.8, 0.945, -0.585), Size = v(0.34, 0.33, 0.195), Sway = v(-1, 0, 0), Amount = 7, Pivot = v(-0.8, 1.12, -0.585) },
+			{ Name = "Glass", Mesh = "Brewery_1_1_Glass", At = v(-1.8847, 1.175, 0.071), Size = v(0.7677, 1.15, 1.0146), Glass = true },
 		},
 	},
 	Armory_1_1 = {
@@ -190,8 +195,9 @@ return table.freeze({
 			{ Name = "Trim", Mesh = "Jeweller_1_1_Trim", At = v(0, 1.32, 0.0708), Size = v(2.5, 2.64, 2.7584) },
 			{ Name = "Wall", Mesh = "Jeweller_1_1_Wall", At = v(-0.0036, 0.79, 0.2424), Size = v(1.9414, 1.22, 1.947), Tint = "Wall" },
 			{ Name = "Roof", Mesh = "Jeweller_1_1_Roof", At = v(-0.0083, 1.9, 0.2344), Size = v(2.08, 0.72, 2.08), Tint = "Roof" },
-			{ Name = "Glass", Mesh = "Jeweller_1_1_Glass", At = v(-0.0035, 1.575, 0.0444), Size = v(1.8681, 1.89, 1.692), Glass = true },
 			{ Name = "Gem", Mesh = "Jeweller_1_1_Gem", At = v(0, 2.92, 0.25), Size = v(0.48, 0.6, 0.48), Spin = v(0, 1, 0), Amount = 0.5, Pivot = v(0, 2.92, 0.25) },
+			{ Name = "Glass", Mesh = "Jeweller_1_1_Glass", At = v(-0.0035, 1.575, 0.0444), Size = v(1.8681, 1.89, 1.692), Glass = true },
+			{ Name = "Glow", Mesh = "Jeweller_1_1_Glow", At = v(-0.5856, 1.17, -0.7415), Size = v(0.1031, 0.14, 0.1025), Glow = true },
 		},
 	},
 })

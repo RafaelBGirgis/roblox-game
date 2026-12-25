@@ -216,7 +216,7 @@ def tool(a, b, head, headc="Iron", r=0.035, c="WoodLight"):
 
 def lantern(loc, s=1.0, string=0.2):
     with at(loc, s=s):
-        box((0.2, 0.2, 0.24), (0, 0, 0), "#ffd98a", "Glass", taper=0.85)
+        box((0.2, 0.2, 0.24), (0, 0, 0), "Glow", "Glass", taper=0.85)
         box((0.26, 0.26, 0.05), (0, 0, 0.14), "IronDark", taper=0.6)
         box((0.2, 0.2, 0.04), (0, 0, -0.13), "IronDark")
         if string:

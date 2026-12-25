@@ -640,7 +640,6 @@ def long_fountain(variant):
 
 
 long_fountain(1)
-long_fountain(2)
 
 
 # =====================================================================================================================
@@ -915,7 +914,6 @@ with asset("Bunting", fit=(1, 1, 1.2), lean=0):
     for i, (a, b) in enumerate(zip(pts, pts[1:])):
         mx, mz = (a[0] + b[0]) / 2, (a[2] + b[2]) / 2
         faces([(a[0] + 0.012, 0, a[2]), (b[0] - 0.012, 0, b[2]), (mx + J(0.01), 0.02 * math.sin(i * 2.0), mz - 0.17)], [(0, 1, 2)], cols[i], "Cloth", both=True)
-    sway("Cloth", (1, 0, 0), 9, (0, 0, 1.1))
     mark("Left", (-0.5, 0, 1.1))
     mark("Right", (0.5, 0, 1.1))
 

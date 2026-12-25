@@ -6,7 +6,7 @@ centred on the origin and stands on z = 0. An asset is a handful of *pieces*, ea
     Wall   tinted in the game (plaster colours); give a shade from 0 to 1 instead of a colour
     Roof   tinted in the game (roof colours); a shade as well
     Trim   everything with fixed colours: timber, stone, doors, plants (names from CityStyle.Colors, or "#rrggbb")
-    Glass  window panes; they light up at night
+    Glass  window panes; they light up at night (its colour does not matter, but Glow, GlowHot and GlowTeal make lamps and fires)
     any other name   a piece of its own with fixed colours, for parts that turn or sway (see spin / sway)
 
     with asset("House", level=2, variant=1, fit=(2, 2, 3), tints={"Wall": "Plaster", "Roof": "RoofRed"}):
@@ -31,10 +31,11 @@ STYLE = os.path.join(HERE, "..", "..", "src", "shared", "Config", "CityStyle.lua
 
 # Triangles of one asset, all pieces together. Agreed for the whole game: the city's meshes together stay under 150,000
 # triangles and 3 MB of text; a home is copied hundreds of times, so it is the lightest.
-BUDGET = {"Homes": 1000, "Small": 300, "Raw": 1200, "Workshops": 1400, "Services": 1600, "Defence": 1800, "Kingdom": 4000,
+BUDGET = {"Homes": 1000, "Small": 300, "Raw": 1200, "Workshops": 1400, "Services": 2200, "Defence": 1800, "Kingdom": 4000,
           "Walls": 500, "Nature": 350, "Props": 250, "People": 400, "Hero": 2500}
 
 TINTED = ("Wall", "Roof")
+GLOWS = ("Glow", "GlowHot", "GlowTeal")  # put these colours into the piece "Glass": lamps and fires, lit day and night
 
 
 def _palette():
@@ -445,6 +446,15 @@ def tree(h=1.6, r=0.5, loc=(0, 0, 0), leaf="Leaf", bark="Bark", kind="round", pi
 
 
 def _finish(a, lean, ao):
+    # the game colours panes by day and night, so they are white here; what always burns is a piece named after its light
+    for V, faces, cols, flat in a.raw.pop("Glass", []):
+        light = next((g for g in GLOWS if np.abs(np.array(PALETTE[g]) - cols[0]).max() < 0.12), "Glass")
+        a.raw.setdefault(light, []).append((V, faces, [np.ones(3)] * len(faces), flat))
+    if "Glass" in a.moves and "Glass" not in a.raw:  # a lamp that swings
+        move = a.moves.pop("Glass")
+        for piece in GLOWS:
+            if piece in a.raw:
+                a.moves[piece] = move
     q = a.rnd
     ph = [q.uniform(0, 6.28) for _ in range(4)]
     H = max(a.fit[2], 1)
@@ -511,6 +521,8 @@ def _finish(a, lean, ao):
                 dirs.append(d.normalized())
         reach = 0.55
         for piece, (P, N, C, _) in built.items():
+            if piece == "Glass" or piece in GLOWS:
+                continue
             shade = np.ones(len(P))
             cache = {}
             for i in range(len(P)):
@@ -551,6 +563,10 @@ def game(p):
 
 
 def tint_of(a, piece):
+    if piece in GLOWS:
+        return colour(piece)
+    if piece == "Glass":
+        return colour("#ffe9a8")
     t = a.tints.get(piece)
     return colour(t) if t is not None else (1, 1, 1)
 
@@ -569,7 +585,7 @@ def to_blender(a, loc=(0, 0, 0), rz=0, tints=None):
         loops = np.empty(len(me.loops), np.int32)
         me.loops.foreach_get("vertex_index", loops)
         me.normals_split_custom_set_from_vertices(m["N"].tolist())
-        me.materials.append(_material(piece == "Glass"))
+        me.materials.append(_material(piece == "Glass" or piece in GLOWS))
         o = bpy.data.objects.new(me.name, me)
         o.location = loc
         o.rotation_euler = (0, 0, math.radians(rz))
