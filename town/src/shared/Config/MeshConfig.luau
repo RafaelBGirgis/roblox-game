@@ -53,9 +53,28 @@ local MeshConfig = {
 		WorldElderwood = { Order = 10 },
 		WorldRedSteps = { Order = 11 },
 		WorldShallows = { Order = 12 },
+		-- Villages, people and animals of the regions, after all land
+		WorldRestFolk = { Order = 13 },
+		WorldFenFolk = { Order = 13 },
+		WorldFrostcrownFolk = { Order = 13 },
+		WorldDownsFolk = { Order = 13 },
+		WorldElderwoodFolk = { Order = 13 },
+		WorldRedStepsFolk = { Order = 13 },
+		WorldShallowsFolk = { Order = 13 },
 		-- The rock inside (CAVERNS.md, art/cavern). Nobody sees it as long as the caverns are off.
 		Cavern = { Order = 1, Lazy = not GridConfig.Caverns },
 	} :: { [string]: Set },
+	-- The villages and what lives round them; every village also uses WorldHomeFolk
+	Folk = {
+		"WorldHomeFolk",
+		"WorldRestFolk",
+		"WorldFenFolk",
+		"WorldFrostcrownFolk",
+		"WorldDownsFolk",
+		"WorldElderwoodFolk",
+		"WorldRedStepsFolk",
+		"WorldShallowsFolk",
+	},
 	-- By the name of the mesh, which is the Kit.Shape
 	Shapes = {
 		Cliff1 = cavern("Block"),

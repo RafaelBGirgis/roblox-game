@@ -10,13 +10,10 @@ local FenScenes = require(script.Parent.FenScenes)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
-local rgb = Color3.fromRGB
 
 local SURFACE = WorldConfig.WaterLevel
-local PLANKS = { rgb(196, 160, 112), rgb(176, 138, 98), rgb(210, 178, 128) }
-local POST = rgb(98, 72, 60)
-local WOOD: Kit.Props = { Material = Enum.Material.Wood }
 
 export type IsOpen = (x: number, z: number, radius: number) -> boolean
 
@@ -35,38 +32,20 @@ local function outward(at: Vector3): Vector3?
 	return best
 end
 
--- Planks on posts that zigzag from the bank out over the water, a lantern and a boat at the end. Too small for a
--- golem and nothing collides: it is the tiny people's way to their fishing. 16 parts.
-function FenGround.Boardwalk(parent: Instance, shore: Vector3, way: Vector3, dice: Kit.Dice)
-	local side = Vector3.new(-way.Z, 0, way.X)
+-- Two lengths of pier that bend on their way over the water, a lantern, somebody fishing under an umbrella, and a boat at
+-- the end. Too small for a golem and nothing collides: it is the tiny people's way to their fishing.
+function FenGround.Boardwalk(parent: Instance, shore: Vector3, way: Vector3, dice: Kit.Dice, index: number)
 	local deck = SURFACE + 2.4
 	local from = Vector3.new(shore.X, deck, shore.Z) - way * 12
-	for index = 1, 4 do
-		local to = from + way * 13 + side * (if index % 2 == 0 then 5 else -5)
-		Kit.Box(
-			parent,
-			CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, 0, dice.Range(-0.06, 0.06)),
-			Vector3.new(4.4, 0.6, (to - from).Magnitude + 1.6),
-			PLANKS[1 + index % 3],
-			WOOD
-		)
-		local bed = math.min(Land.HeightAt(to.X, to.Z), SURFACE) - 1
-		Kit.Beam(parent, Vector3.new(to.X, bed, to.Z), to + Vector3.new(0, 1.8, 0), 0.8, POST, WOOD)
-		from = to
-	end
-	local jetty = from + way * 5
-	Kit.Box(parent, CFrame.lookAt(jetty, jetty + way), Vector3.new(11, 0.7, 9), PLANKS[1], WOOD)
-	Kit.Beam(parent, jetty + way * 4 - Vector3.new(0, 8, 0), jetty + way * 4 + Vector3.new(0, 2, 0), 0.9, POST, WOOD)
-	FenFolk.Lantern(parent, jetty + side * 3.4, 8, dice, true)
-	FenScenes.Boat(
-		parent,
-		CFrame.lookAt(Vector3.new(jetty.X, SURFACE, jetty.Z) + way * 9 - side * 3, jetty + side * 30)
-	)
-	-- Somebody is fishing
-	local seat = jetty - side * 3 + way * 3.6
-	Kit.Box(parent, CFrame.new(seat + Vector3.new(0, 1.2, 0)), Vector3.new(1.1, 1.7, 1.1), rgb(120, 176, 220))
-	Kit.Ball(parent, seat + Vector3.new(0, 2.6, 0), 0.7, rgb(255, 222, 190))
-	Kit.Beam(parent, seat + Vector3.new(0, 1.6, 0), seat + way * 7 + Vector3.new(0, 4.6, 0), 0.25, POST)
+	local first = CFrame.lookAt(from, from + way) * CFrame.Angles(0, 0.18, 0)
+	local second = first * CFrame.new(0, -0.05, -28) * CFrame.Angles(0, -0.42, 0)
+	Models.Place(parent, "WorldMarks", "Pier", first, 1)
+	Models.Place(parent, "WorldMarks", "Pier", second, 1)
+	FenFolk.Lantern(parent, second * Vector3.new(1.4, 0, -20), 9, dice, true)
+	FenScenes.Parasol(parent, second * CFrame.new(-0.6, 0, -25) * CFrame.Angles(0.12, 0, 0.1), 0.75, index)
+	Models.Place(parent, "WorldFen", "Picker", second * CFrame.new(-1, 0, -28) * CFrame.Angles(0, 0.4, 0), 1)
+	local mooring = second * Vector3.new(6, 0, -24)
+	FenScenes.Boat(parent, CFrame.new(mooring.X, SURFACE - 0.3, mooring.Z) * CFrame.Angles(0, index, 0), 1.3)
 end
 
 function FenGround.Build(folder: Folder, dice: Kit.Dice, isOpen: IsOpen)
@@ -84,7 +63,7 @@ function FenGround.Build(folder: Folder, dice: Kit.Dice, isOpen: IsOpen)
 			local way = outward(at)
 			if way and isOpen(at.X + way.X * 30, at.Z + way.Z * 30, 20) then
 				walks += 1
-				FenGround.Boardwalk(Kit.Folder(folder, `Boardwalk{walks}`), at, way, dice)
+				FenGround.Boardwalk(Kit.Folder(folder, `Boardwalk{walks}`), at, way, dice, walks)
 			end
 		end
 	end)
@@ -115,7 +94,7 @@ function FenGround.Build(folder: Folder, dice: Kit.Dice, isOpen: IsOpen)
 			return
 		end
 		count += 1
-		FenPlants.Humps(humps, Field.At, at.X, at.Z, dice.Range(11, 19), 3, dice)
+		FenPlants.Humps(humps, Field.At, at.X, at.Z, dice.Range(11, 19), dice)
 		if count % 3 == 0 then
 			local angle = dice.Range(0, math.pi * 2)
 			local x, z = at.X + math.cos(angle) * 30, at.Z + math.sin(angle) * 30

@@ -11,7 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Meshes = require(script.Parent.Meshes)
 
-export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean? }
+export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean?, Stone: boolean? }
 
 export type Options = {
 	Name: string?,
@@ -45,7 +45,10 @@ local function dress(part: BasePart, data: Data, options: Options)
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	part.CastShadow = options.Shadow == true
-	part.Material = if data.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if data.Neon
+		then Enum.Material.Neon
+		elseif data.Stone then Enum.Material.Plaster -- like the golem
+		else Enum.Material.SmoothPlastic
 	part.Transparency = options.Transparency or 0
 end
 
@@ -106,6 +109,7 @@ local function wait(one: Waiting)
 	task.delay(PATIENCE, function()
 		for _, late in queues[one.Set] or {} do
 			showPlain(late.Holder, Models.Data(late.Set, late.Name), late.Options)
+			late.Color = late.Holder.Color -- not a colour somebody gave it: the mesh must not be tinted with it
 		end
 	end)
 end

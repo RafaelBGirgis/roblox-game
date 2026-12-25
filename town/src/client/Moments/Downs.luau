@@ -6,7 +6,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 local WeatherConfig = require(ReplicatedStorage.Shared.Config.WeatherConfig)
+
+local SET = "WorldDownsFolk" -- art/world/downsfolk.py
+local AWAY = CFrame.new(0, -500, 0)
+local ON_EDGE = CFrame.Angles(0, 0, -math.pi / 2) -- a hat with its crown to +X
 
 local rgb = Color3.fromRGB
 local WIND = WeatherConfig.WindWay.Unit
@@ -18,6 +23,7 @@ local LONG = 900 -- studs along the wind before a wave comes round again
 local BROAD = 460 -- across the wind
 local SPEED = 96 -- studs a second: a little faster than most golems run
 local WATER = -6
+local KITE = 2.3 -- times the modelled one, which is 7 broad
 local LOOK = 4 -- frames between two looks at the ground under one thing
 
 local LEAVES = { rgb(244, 178, 62), rgb(226, 108, 62), rgb(170, 196, 84), rgb(250, 214, 110) }
@@ -44,20 +50,9 @@ local passed: { [number]: number } = {}
 local sound: ((key: string, at: Vector3) -> ())?
 local frame = 0
 
-local function part(folder: Folder, size: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local made = Instance.new("Part")
-	made.Anchored = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	made.Material = Enum.Material.SmoothPlastic
-	made.Shape = shape or Enum.PartType.Block
-	made.Size = size
-	made.Color = color
-	made.Transparency = 1
-	made.Parent = folder
-	return made
+-- A model of the set, unseen until its wave comes
+local function model(folder: Folder, name: string, scale: number, color: Color3?): BasePart
+	return Models.Place(folder, SET, name, AWAY, scale, { Tint = color, Transparency = 1 })
 end
 
 local function add(
@@ -105,34 +100,35 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	for wave = 1, WAVES do
 		-- The streaks of the front: long, pale, low over the grass
 		for index = 1, 3 do
-			local streak = part(folder, Vector3.new(BROAD * 0.22, 2.6, 13), PALE)
-			streak.Material = Enum.Material.Neon
+			local streak = model(folder, "Gust_glow", BROAD * 0.0022, PALE)
 			add(streak, "Streak", wave, -18 * index, BROAD * (index / 3) + wave * 70, 2 + index * 4, 0.45)
 		end
 		for _ = 1, 6 do
 			local size = 5 + spread() * 3.5
-			local leaf = part(folder, Vector3.new(size, 0.3, size * 0.62), LEAVES[1 + count % #LEAVES])
+			local leaf = model(folder, "Leaf", size / 10, LEAVES[1 + count % #LEAVES])
 			add(leaf, "Leaf", wave, 4 + spread() * 34, spread() * BROAD, 4 + spread() * 10, 0)
 		end
 		for index = 1, 3 do
 			local wide = 7.5 + spread() * 4
-			local hat = part(
-				folder,
-				Vector3.new(wide * 0.55, wide, wide),
-				HATS[1 + (wave + index) % #HATS],
-				Enum.PartType.Cylinder
-			)
+			local hat = model(folder, "FeltHat", wide / 2, HATS[1 + (wave + index) % #HATS])
 			add(hat, "Hat", wave, -4 - spread() * 30, spread() * BROAD, wide / 2, 0)
 		end
 		for index = 1, 2 do
 			local color = HATS[1 + (wave * 2 + index) % #HATS]
 			local side, along, high = spread() * BROAD, -12 - spread() * 44, 40 + spread() * 30
-			local kite = add(part(folder, Vector3.new(15, 15, 0.6), color), "Kite", wave, along, side, high, 0)
-			local tail = add(part(folder, Vector3.new(1.2, 1.2, 26), PALE), "Tail", wave, along, side, high, 0)
+			local kite = add(model(folder, "KiteSail", KITE, color), "Kite", wave, along, side, high, 0)
+			local tail = add(model(folder, "KiteTail", KITE, color), "Tail", wave, along, side, high, 0)
 			tail.Seed = kite.Seed
 		end
 		-- What the front kicks up: one unseen part that rides its middle and throws leaves
-		local dust = part(folder, Vector3.new(BROAD * 0.3, 2, 8), PALE)
+		local dust = Instance.new("Part")
+		dust.Name = "Dust"
+		dust.Anchored = true
+		dust.CanCollide, dust.CanQuery, dust.CanTouch, dust.CastShadow = false, false, false, false
+		dust.Transparency = 1
+		dust.Size = Vector3.new(BROAD * 0.3, 2, 8)
+		dust.CFrame = AWAY
+		dust.Parent = folder
 		add(dust, "Dust", wave, 0, BROAD * 0.5 + wave * 150, 4, 1)
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Rate = 0
@@ -159,13 +155,8 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		emitter.Parent = dust
 		table.insert(emitters, emitter)
 	end
-	-- The mayor's hat: with the second wave, three parts
-	local crown = part(folder, Vector3.new(15, 17, 17), HATS[4], Enum.PartType.Cylinder)
-	local brim = part(folder, Vector3.new(2.4, 32, 32), HATS[4], Enum.PartType.Cylinder)
-	local band = part(folder, Vector3.new(4, 17.8, 17.8), HATS[3], Enum.PartType.Cylinder)
-	for _, made in { crown, brim, band } do
-		add(made, "Great", 2, -64, BROAD * 0.5, 16, 0)
-	end
+	-- The mayor's hat comes with the second wave
+	add(model(folder, "MayorHat", 1.6), "Great", 2, -64, BROAD * 0.5, 16, 0)
 end
 
 local function step(_folder: Folder, share: number, clock: number, golem: Vector3)
@@ -230,42 +221,41 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 		local ground = Vector3.new(x, thing.Ground, z)
 		if kind == "Streak" or kind == "Dust" then
 			local wave = math.sin(time * 2.2) * 1.5
-			made.CFrame = CFrame.lookAt(ground + UP * (thing.High + wave), ground + UP * (thing.High + wave) + WIND)
-			if kind == "Streak" then
+			local at = ground + UP * (thing.High + wave)
+			local way = CFrame.lookAt(at, at + WIND)
+			if kind == "Dust" then
+				made.CFrame = way
+			else
 				made.Size = Vector3.new(thing.Size.X * (0.7 + 0.3 * math.sin(time * 0.9)), thing.Size.Y, thing.Size.Z)
+				Models.Move(made, way)
 			end
 		elseif kind == "Leaf" then
 			local hop = math.abs(math.sin(time * 2.6)) * thing.High
-			made.CFrame = CFrame.new(ground + UP * (1 + hop)) * CFrame.Angles(time * 5.3, time * 3.1, time * 4.2)
+			Models.Move(made, CFrame.new(ground + UP * (1 + hop)) * CFrame.Angles(time * 5.3, time * 3.1, time * 4.2))
 		elseif kind == "Hat" then
 			-- Bowls along on its brim, with a hop over every bump
 			local hop = math.abs(math.sin(time * 1.9)) ^ 2 * 9
-			made.CFrame = CFrame.fromMatrix(ground + UP * (thing.High + hop), ACROSS, UP)
+			local wheel = CFrame.fromMatrix(ground + UP * (thing.High + hop), ACROSS, UP)
 				* CFrame.Angles(-time * 7, 0, 0)
 				* CFrame.Angles(0, 0.35 * math.sin(time * 1.3), 0)
+			Models.Move(made, wheel * ON_EDGE)
 		elseif kind == "Kite" or kind == "Tail" then
 			local high = thing.High + math.sin(time * 1.1) * 7
 			local at = ground + UP * high
 			local nose = CFrame.lookAt(at, at + WIND + UP * 0.45) * CFrame.Angles(0, 0, math.sin(time * 1.6) * 0.3)
 			if kind == "Kite" then
-				made.CFrame = nose * CFrame.Angles(0, 0, math.pi / 4)
+				Models.Move(made, nose)
 			else
-				made.CFrame = nose
-					* CFrame.new(0, 0, 21)
-					* CFrame.Angles(math.sin(time * 4) * 0.2, math.cos(time * 3.1) * 0.25, 0)
+				-- From the lower corner of the sail, waving
+				local corner = nose * CFrame.new(0, -5.5 * KITE, 0)
+				Models.Move(made, corner * CFrame.Angles(math.sin(time * 4) * 0.2, math.cos(time * 3.1) * 0.25, 0))
 			end
 		else
 			-- The mayor's hat tumbles end over end, slow and stately
 			local hop = math.abs(math.sin(clock * 0.8)) * 26
 			local spin = CFrame.fromMatrix(ground + UP * (thing.High + hop), UP, -WIND)
 				* CFrame.Angles(0, 0, -clock * 1.4)
-			if thing.Size.X > 10 then
-				made.CFrame = spin
-			elseif thing.Size.X < 3 then
-				made.CFrame = spin * CFrame.new(-8.7, 0, 0)
-			else
-				made.CFrame = spin * CFrame.new(-5.4, 0, 0)
-			end
+			Models.Move(made, spin * CFrame.new(-8.7, 0, 0) * ON_EDGE)
 		end
 	end
 end

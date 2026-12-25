@@ -1,11 +1,15 @@
 --!strict
 -- What the player who does a deed of the Waking Meadow sees change. The parts are the server's (World/Deeds/Home);
 -- far ones may be missing.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Models = require(ReplicatedStorage.Shared.Models)
+
 local Carries: { [string]: () -> Model } = {}
 local Shows: { [string]: (folder: Folder, step: number, share: number, done: boolean) -> () } = {}
 
 local GLOW = Color3.fromRGB(255, 214, 128)
-local STONE = Color3.fromRGB(186, 182, 176)
+local STONE = Color3.new(1, 1, 1) -- the model has its own colours
 local SKIN = Color3.fromRGB(250, 232, 180)
 
 -- Shows the parts named "After": all when it is done, else those whose Order the share has reached.
@@ -15,6 +19,10 @@ local function after(folder: Folder, share: number, done: boolean)
 			local order = child:GetAttribute("Order")
 			local seen = done or (share > 0 and type(order) == "number" and order > 0 and share >= order)
 			child.Transparency = if seen then 0 else 1
+			local glow = child:FindFirstChild("Glow")
+			if glow and glow:IsA("BasePart") then
+				glow.Transparency = child.Transparency
+			end
 		end
 	end
 end
@@ -32,7 +40,7 @@ Shows.HomeWash = function(folder: Folder, step: number, share: number, done: boo
 	after(folder, if step == 1 then share else 0, done)
 end
 
--- The blades turn faster the longer the run lasts; when it is done they stand as crosses and the pennants are up.
+-- The sails turn faster the longer the run lasts; when it is done they stand still and the pennants are up.
 Shows.HomeWhirl = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, 0, done)
 	local angle = if step == 1 then share * share * 40 else 0
@@ -40,7 +48,7 @@ Shows.HomeWhirl = function(folder: Folder, step: number, share: number, done: bo
 		if child.Name == "Blade" and child:IsA("BasePart") then
 			local hub, turn = child:GetAttribute("Hub"), child:GetAttribute("Turn")
 			if typeof(hub) == "CFrame" and type(turn) == "number" then
-				child.CFrame = hub * CFrame.Angles(0, 0, turn + angle + (if done then math.pi / 4 else 0))
+				Models.Move(child, hub * CFrame.Angles(0, 0, turn + angle + (if done then math.pi / 4 else 0)))
 			end
 		end
 	end
@@ -72,33 +80,10 @@ end
 Carries.Log = function(): Model
 	local model = Instance.new("Model")
 	model.Name = "Log"
-	local function part(size: Vector3, offset: number, color: Color3, material: Enum.Material): Part
-		local piece = Instance.new("Part")
-		piece.Shape = Enum.PartType.Cylinder
-		piece.Size = size
-		piece.CFrame = CFrame.new(offset, 0, 0)
-		piece.Color = color
-		piece.Material = material
-		piece.Anchored = false
-		piece.Massless = true
-		piece.CanCollide = false
-		piece.CanQuery = false
-		piece.CanTouch = false
-		piece.TopSurface = Enum.SurfaceType.Smooth
-		piece.BottomSurface = Enum.SurfaceType.Smooth
-		piece.Parent = model
-		return piece
-	end
-	local trunk = part(Vector3.new(4.4, 1, 1), 0, Color3.fromRGB(128, 88, 60), Enum.Material.Wood)
-	for _, side in { -1, 1 } do
-		local face =
-			part(Vector3.new(0.12, 0.8, 0.8), side * 2.2, Color3.fromRGB(250, 232, 180), Enum.Material.SmoothPlastic)
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = trunk
-		weld.Part1 = face
-		weld.Parent = face
-	end
-	model.PrimaryPart = trunk
+	local log = Models.Place(model, "WorldNature", "Log", CFrame.new(0, -0.6, 0), 0.49, { Name = "Log" })
+	log.Anchored = false
+	log.Massless = true
+	model.PrimaryPart = log
 	return model
 end
 

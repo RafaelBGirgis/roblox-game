@@ -1,5 +1,9 @@
 --!strict
 -- Elderwood. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Land = require(ReplicatedStorage.Shared.World.Land)
+local RegionConfig = require(ReplicatedStorage.Shared.Config.RegionConfig)
 local World = script.Parent.Parent
 local ElderPlaces = require(World.Places.ElderPlaces)
 local ElderScenes = require(World.Places.ElderScenes)
@@ -20,10 +24,11 @@ local HOUSES = {
 	{ X = 1236, Z = 1640, Height = 164, Deck = 121 },
 }
 local BRIDGES = { { 1, 2 }, { 1, 3 }, { 3, 4 } }
-local DECK = 14
+local DECK = 17
 
 local TREES = 39 -- and the four with houses
-local YOUNG = 2
+local YOUNG = 10
+local FILL = 460 -- small things on the floor between them
 -- Seen from between trunks: the Hollow Tree, the Moon Mushrooms, the waystone, the road in the west, the brook
 local SIGHTS = {
 	{ 1876, 1628 },
@@ -104,14 +109,15 @@ local function scenes(folder: Folder, spots: { Spot })
 	end
 	local stump = false
 	for index, kind in SCENES do
-		local at = open[math.floor((index - 0.5) * #open / #SCENES) + 1]
+		local at: Vector3? = open[math.floor((index - 0.5) * #open / #SCENES) + 1]
 		if at == nil then
 			break
 		end
 		if kind == "Stump" and not stump then
 			-- The stump is solid and wants the most room: the open place with that much room nearest to the middle
 			stump = true
-			local best: Vector3?, least = nil, math.huge
+			local best: Vector3? = nil
+			local least = math.huge
 			for _, wide in open do
 				local far = (wide.X - 1400) ^ 2 + (wide.Z - 1640) ^ 2
 				if far < least and clear(spots, wide.X, wide.Z, 74) then
@@ -214,21 +220,72 @@ local function more(floor: Folder, spots: { Spot }, dice: Kit.Dice)
 		end
 	)
 	ElderFloor.Heart(floor, ELDER.X, ELDER.Z, dice, function(at: Vector3, radius: number)
-		ElderPlaces.LightSpot(floor, at, Field.Frame(at.X, at.Z, 0), radius)
+		ElderPlaces.LightSpot(floor, Field.Frame(at.X, at.Z, 0), radius)
 	end)
+end
+
+-- Where the brook is narrow enough, roots of the old trees step over it.
+local function brookRoots(floor: Folder, dice: Kit.Dice)
+	for _, river in RegionConfig.Rivers do
+		if river.Name ~= "Elder Brook" then
+			continue
+		end
+		for index = 1, #river.Points - 1 do
+			local from = Vector3.new(river.Points[index][1], 0, river.Points[index][2])
+			local to = Vector3.new(river.Points[index + 1][1], 0, river.Points[index + 1][2])
+			local way = (to - from).Unit
+			local across = Vector3.new(-way.Z, 0, way.X)
+			for along = 50, (to - from).Magnitude - 20, 95 do
+				local on = from + way * along
+				-- From the deepest place out to both banks
+				local middle, deepest = 0, math.huge
+				for off = -45, 45, 3 do
+					local high = Field.At(on.X + across.X * off, on.Z + across.Z * off).Y
+					if high < deepest then
+						middle, deepest = off, high
+					end
+				end
+				local banks = {}
+				for _, sign in { -1, 1 } do
+					local off = 0
+					while
+						off < 60
+						and Field.At(
+								on.X + across.X * (middle + sign * off),
+								on.Z + across.Z * (middle + sign * off)
+							).Y
+							< 1.5
+					do
+						off += 2
+					end
+					table.insert(banks, middle + sign * off)
+				end
+				local long = banks[2] - banks[1]
+				local at = on + across * (banks[1] + banks[2]) / 2
+				if
+					deepest < -2
+					and long < 74
+					and Land.RegionAt(at.X, at.Z) == "Elderwood"
+					and Field.IsFree(at.X, at.Z, 20)
+				then
+					ElderFloor.BrookRoot(floor, Vector3.new(at.X, 0.5, at.Z), across, long + 6, dice)
+				end
+			end
+		end
+	end
 end
 
 local Elderwood = {}
 
 function Elderwood.Build(folder: Folder, dice: Kit.Dice)
-	ElderTrees.Elder(Field.Landmark(folder, "Elder"), Field.At(ELDER.X, ELDER.Z), dice)
+	ElderTrees.Elder(Field.Landmark(folder, "Elder"), Field.At(ELDER.X, ELDER.Z))
 	local spots: { Spot } = { { X = ELDER.X, Z = ELDER.Z, Room = 62 } }
 
 	local village = Kit.Folder(folder, "TreeHouses")
 	local big = Kit.Folder(folder, "Trees")
 	local decks: { Vector3 } = {}
 	for index, house in HOUSES do
-		ElderTrees.Round(big, Field.At(house.X, house.Z), house.Height, dice)
+		ElderTrees.House(big, Field.At(house.X, house.Z), house.Height, dice)
 		decks[index] = Vector3.new(house.X, house.Deck, house.Z)
 		table.insert(spots, { X = house.X, Z = house.Z, Room = APART / 2 })
 	end
@@ -245,7 +302,7 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 	for _, bridge in BRIDGES do
 		local a, b = decks[bridge[1]], decks[bridge[2]]
 		local way = Vector3.new(b.X - a.X, 0, b.Z - a.Z).Unit * (DECK - 1)
-		ElderPlaces.RopeBridge(village, a + way, b - way, 7)
+		ElderPlaces.RopeBridge(village, a + way, b - way)
 	end
 
 	local floor = Kit.Folder(folder, "Floor")
@@ -311,7 +368,7 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 		local x, z = at.X + 42, at.Z - 14
 		if shafts < 8 and index % 4 == 1 and Field.IsFree(x, z, 10) and Field.At(x, z).Y > -2 then
 			shafts += 1
-			ElderPlaces.LightSpot(floor, Field.At(x, z), Field.Frame(x, z, 0), dice.Range(8, 12))
+			ElderPlaces.LightSpot(floor, Field.Frame(x, z, 0), dice.Range(8, 12))
 		end
 	end
 
@@ -327,6 +384,15 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 
 	scenes(Kit.Folder(folder, "Scenes"), spots)
 	more(floor, spots, grown)
+	brookRoots(floor, grown)
+	-- And everything between, so that the floor of the wood is full
+	local filled = 0
+	Field.Scatter("Elderwood", grown, { Apart = 40, Radius = 9, Slope = 0.7, From = 0.5, Most = FILL }, function(at)
+		if clear(spots, at.X, at.Z, -12) then
+			filled += 1
+			ElderFloor.Filler(floor, at, filled, grown)
+		end
+	end)
 end
 
 Elderwood.Discoveries = {

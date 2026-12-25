@@ -7,7 +7,7 @@ The file holds functions with a capital letter that take a Model (see model.py).
     src/shared/Config/ModelData/<Set>.luau        its size, middle, weight and mean colour, for Shared/Models
 <Set> is the file's name with a capital letter; `# set: Name` in its first lines says otherwise. With --only, the others stay.
 """
-import argparse, glob, importlib.util, json, os, re, sys, time
+import argparse, glob, importlib.util, json, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.dirname(HERE)]
@@ -85,12 +85,12 @@ def main():
     folder, index = f"{TOWN}/src/server/Sculpture/{name}", f"{TOWN}/src/shared/Config/ModelData/{name}.luau"
     rows = {}
     if only and os.path.exists(index):
-        for line in open(index):
-            found = re.match(r"\t(\w+) = \{", line)
-            if found:
-                rows[found.group(1)] = line
+        # Over several lines too, as StyLua writes long rows
+        for key, inside in re.findall(r"^\t(\w+) = \{(.*?)\},$", open(index).read(), re.M | re.S):
+            rows[key] = f"\t{key} = {{ {' '.join(inside.split()).rstrip(',')} }},\n"
     if not given.dry:
         os.makedirs(folder, exist_ok=True)
+    stone = getattr(source, "ROUGH", ())
     made = []
     for key, maker in makers:
         if only and key not in only:
@@ -105,7 +105,7 @@ def main():
             size, middle = high - low, (low + high) / 2
             f = lambda v: ", ".join(f"{x:.3f}".rstrip("0").rstrip(".") for x in v)
             mean = ", ".join(str(int(x)) for x in (K.srgb(C.mean(0)) * 255).round())
-            rows[part] = f"\t{part} = {{ Size = v({f(size)}), At = v({f(middle)}), Tris = {len(T)}, Color = c({mean}){', Neon = true' if neon else ''} }},\n"
+            rows[part] = f"\t{part} = {{ Size = v({f(size)}), At = v({f(middle)}), Tris = {len(T)}, Color = c({mean}){', Neon = true' if neon else ''}{', Stone = true' if part in stone else ''} }},\n"
             if not given.dry:
                 for old in glob.glob(f"{folder}/{part}_[0-9]*.luau"):
                     os.remove(old)
@@ -123,6 +123,8 @@ def main():
                 f"--!strict\n-- Written by art/kit/export.py from {os.path.relpath(given.file, TOWN)}; Shared/Models reads it.\nlocal v, c = Vector3.new, Color3.fromRGB\n\nreturn table.freeze({{\n"
                 + "".join(rows[k] for k in sorted(rows)) + "})\n"
             )
+        if shutil.which("stylua"):
+            subprocess.run(["stylua", index], cwd=os.path.dirname(TOWN), check=True)
     if given.sheet:
         import picture
         picture.sheet([(key, pieces, 0) for key, pieces in made], given.sheet)
