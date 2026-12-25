@@ -25,8 +25,16 @@ local AIR, WATER = Enum.Material.Air, Enum.Material.Water
 
 local rgb = Color3.fromRGB
 -- Terrain has one colour for each material, so each kind of ground has a material of its own
-local GROUNDS: { [Land.Ground]: { Material: Enum.Material, Color: Color3 } } = {
+-- (Forest and Lush share one). Grass is the only one that grows blades when Terrain.Decoration is on. The finer
+-- covers take materials whose grain suits them and that the caves do not colour: Concrete is smooth (meadow),
+-- Cobblestone lumpy (moss), Asphalt crumbly (soil), Salt grainy (thin snow on grass), Glacier blue ice.
+local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
 	Grass = { Material = Enum.Material.Grass, Color = rgb(126, 184, 82) },
+	Meadow = { Material = Enum.Material.Concrete, Color = rgb(160, 200, 90) },
+	Moss = { Material = Enum.Material.Cobblestone, Color = rgb(104, 136, 58) },
+	Soil = { Material = Enum.Material.Asphalt, Color = rgb(98, 84, 60) },
+	Ice = { Material = Enum.Material.Glacier, Color = rgb(150, 204, 236) },
+	Frost = { Material = Enum.Material.Salt, Color = rgb(206, 226, 214) },
 	Lush = { Material = Enum.Material.LeafyGrass, Color = rgb(86, 150, 76) },
 	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(86, 150, 76) },
 	Dry = { Material = Enum.Material.Ground, Color = rgb(202, 190, 104) },
@@ -34,12 +42,17 @@ local GROUNDS: { [Land.Ground]: { Material: Enum.Material, Color: Color3 } } = {
 	Sand = { Material = Enum.Material.Sand, Color = rgb(242, 218, 164) },
 	Red = { Material = Enum.Material.Sandstone, Color = rgb(214, 132, 88) },
 	RedRock = { Material = Enum.Material.Basalt, Color = rgb(164, 86, 62) },
-	Rock = { Material = Enum.Material.Rock, Color = rgb(140, 134, 136) },
+	Rock = { Material = Enum.Material.Rock, Color = rgb(122, 118, 128) },
 	Snow = { Material = Enum.Material.Snow, Color = rgb(244, 249, 255) },
 	Road = { Material = Enum.Material.Pavement, Color = rgb(224, 198, 150) },
 	Bed = { Material = Enum.Material.Slate, Color = rgb(70, 132, 148) },
 	Chalk = { Material = Enum.Material.Limestone, Color = rgb(206, 202, 176) },
 }
+
+local MATERIALS: { [Land.Cover]: Enum.Material } = {}
+for cover, ground in GROUNDS do
+	MATERIALS[cover] = ground.Material
+end
 
 local Ground = {}
 
@@ -95,7 +108,8 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 			local height = heightAt(px, pz)
 			local dx = (heightAt(px + 4, pz) - heightAt(px - 4, pz)) / 8
 			local dz = (heightAt(px, pz + 4) - heightAt(px, pz - 4)) / 8
-			local kind = GROUNDS[Land.GroundAt(x + px, z + pz, height, math.sqrt(dx * dx + dz * dz))].Material
+			local _, cover = Land.GroundAt(x + px, z + pz, height, math.sqrt(dx * dx + dz * dz))
+			local kind = MATERIALS[cover]
 			local full = (height - bottom) / VOXEL
 			for layer = 1, math.min(layers, math.ceil(full)) do
 				material[layer][k] = kind

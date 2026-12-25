@@ -64,6 +64,7 @@ export type Sensors = {
 	Wind: number?, -- 0..1: blows on a body that stands still, too. It is no movement
 	Friend: boolean, -- a bridge to another town is open
 	At: string?, -- key of DiscoveryConfig while the body stands there
+	GatherShare: number?, -- by how much gathering by hand counts here: more near a hamlet that grew (HamletRules)
 }
 
 -- One-off things the simulation reports, in order. Sent to every client with TownEvent.
