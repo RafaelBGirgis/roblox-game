@@ -282,7 +282,8 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 	end
 
 	-- Bridges and stairs between two towns that are both open
-	local links = blank("Links", "Bridges and stairs", "Bridges", "Bridge", 112, 0)
+	local links = blank("Links", "Bridges and stairs", "Bridges", "Bridge", 136, 0)
+	links.Wide = true
 	for _, id in sorted(LinkConfig.Links) do
 		local config = LinkConfig.Links[id]
 		if loose.Land == nil or not (loose.Open[config.A] and loose.Open[config.B]) then
@@ -560,13 +561,12 @@ function BookView.new(root: Frame, actions: Actions)
 		end
 		local link = entry.Link
 		if link then
-			right = 104
 			local key = Kit.Key({
 				Name = "Link",
 				Text = link.Word,
 				TextSize = 15,
 				Color = if link.Can then Theme.Leaf else Theme.Stone,
-				Position = UDim2.new(1, -96, 0.5, -Theme.Tap / 2),
+				Position = UDim2.new(1, -96, 1, -Theme.Tap - 8),
 				Size = UDim2.fromOffset(86, Theme.Tap),
 				Parent = card,
 			}, function()
@@ -641,6 +641,9 @@ function BookView.new(root: Frame, actions: Actions)
 			right = 98 -- the text stays beside the key, the title may run over it
 		end
 		local under = if entry.Extra or entry.Progress then (if page.Height > 100 then 32 else 18) else 0
+		if link or page.Key == "Links" then
+			under = 50 -- the price stands beside the key, in up to three lines
+		end
 		Kit.Label({
 			Name = "Text",
 			Text = entry.Text,
@@ -663,7 +666,7 @@ function BookView.new(root: Frame, actions: Actions)
 				TextYAlignment = Enum.TextYAlignment.Top,
 				LineHeight = 0.95,
 				Position = UDim2.new(0, left, 1, -under - 4),
-				Size = UDim2.new(1, -left - right, 0, under),
+				Size = UDim2.new(1, -left - (if link then 104 else right), 0, under),
 				Parent = card,
 			})
 		elseif entry.Progress then

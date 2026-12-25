@@ -88,7 +88,7 @@ local LinkConfig = {
 			Name = { Bridge = "Rope bridge", Stairs = "Rough steps" },
 			Cost = { Wood = 20, Stone = 15 },
 			Stock = 0,
-			Text = "People walk across, and markets and storehouses serve both towns.",
+			Text = "People walk across: shops, stores and schools serve both towns.",
 		},
 		{
 			Name = { Bridge = "Chain bridge", Stairs = "Grand stairs" },
