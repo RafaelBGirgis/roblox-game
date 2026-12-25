@@ -14,7 +14,8 @@ local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 
 type KingdomState = KingdomTypes.KingdomState
 type GridId = KingdomTypes.GridId
-type Site = { Grid: GridId, Lot: KingdomPlans.Lot }
+-- `Suits`: what `suits` said of each kind; sites of the same sort share it.
+type Site = { Grid: GridId, Lot: KingdomPlans.Lot, Suits: { [string]: number } }
 
 local KingdomMaker = {}
 
@@ -114,6 +115,7 @@ end
 -- Lays out the stages up to `last` of every open grid and returns the ground for buildings, the oldest parts first.
 local function layOut(state: KingdomState, last: number): { Site }
 	local sites: { Site } = {}
+	local sorts: { [string]: { [string]: number } } = {}
 	for stage = 1, last do
 		for _, id in Grid.Ids do
 			local plan = KingdomPlans.Grids[id][stage]
@@ -126,7 +128,10 @@ local function layOut(state: KingdomState, last: number): { Site }
 				end
 				paint(state, id, strokes)
 				for _, lot in plan.Lots do
-					table.insert(sites, { Grid = id, Lot = lot })
+					local sort = `{id} {lot.W} {lot.D} {lot.Water == true} {lot.Wall == true}`
+					local known = sorts[sort] or {}
+					sorts[sort] = known
+					table.insert(sites, { Grid = id, Lot = lot, Suits = known })
 				end
 			end
 		end
@@ -150,8 +155,7 @@ local function groundFor(state: KingdomState, last: number): number
 	return count
 end
 
--- 0 when the kind can't stand there, else better for ground that is just big enough.
-local function suits(kind: string, site: Site): number
+local function judge(kind: string, site: Site): number
 	local config, lot = CityConfig[kind], site.Lot
 	local cave = GridConfig.Grids[site.Grid].Kind == "Cave"
 	local cavern = Grid.Shape(site.Grid).Cavern
@@ -168,6 +172,17 @@ local function suits(kind: string, site: Site): number
 		return 0
 	end
 	return if fit.W == lot.W and (lot.Wall or kind ~= "Watchtower") then 2 else 1
+end
+
+-- 0 when the kind can't stand there, else better for ground that is just big enough. A big kingdom asks this for every
+-- house and every site, so each sort of site is judged only once.
+local function suits(kind: string, site: Site): number
+	local known = site.Suits[kind]
+	if known == nil then
+		known = judge(kind, site)
+		site.Suits[kind] = known
+	end
+	return known
 end
 
 -- Takes the ground it chose out of `sites`; false when there is none left for this kind.

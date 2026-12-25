@@ -112,6 +112,7 @@ type Town = {
 	MarksAt: number, -- when the chalk was looked at last
 	ScaledAt: number, -- when it was last fitted to the body's size
 	Resize: boolean, -- houses still have the size from before
+	Moves: { number }, -- houses that still stand where they stood before the golem grew; the last one goes first
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
 	DiggingAt: number, -- when the share of the cell was told
@@ -1499,11 +1500,19 @@ local function rescale(town: Town)
 			land.FloodLook = nil
 		end
 	end
-	for _, placed in town.Placed do
-		if not placed.Away then
-			settle(town, placed, false, true) -- the others when they come back
+	-- Those still waiting from the last time go first
+	local waiting: { [number]: boolean } = {}
+	for _, id in town.Moves do
+		waiting[id] = true
+	end
+	local moves: { number } = {}
+	for id, placed in town.Placed do
+		if not placed.Away and not waiting[id] then -- the others when they come back
+			table.insert(moves, id)
 		end
 	end
+	table.move(town.Moves, 1, #town.Moves, #moves + 1, moves)
+	town.Moves = moves
 	town.Resize = true
 	for id in town.Marked do
 		dropMarks(town, id)
@@ -1515,9 +1524,21 @@ local function rescale(town: Town)
 	town.Relight, town.Dirty = true, true
 end
 
--- After rescale: the parts of the houses, a few houses per frame. With thousands of parts on the golem each joint takes long.
+-- After rescale: the places of the houses, then their parts, a few houses per frame. With thousands of parts on the golem
+-- each joint takes long. One step of growing is small, so a house that waits a few frames for its place doesn't show.
 local function resize(town: Town)
 	local began = os.clock()
+	local moves = town.Moves
+	while #moves > 0 do
+		if os.clock() - began > LandStyle.ResizeSeconds then
+			return
+		end
+		local id = table.remove(moves) :: number
+		local placed = town.Placed[id]
+		if placed and not placed.Away then
+			settle(town, placed, false, true)
+		end
+	end
 	for id, placed in town.Placed do
 		if not placed.Away and placed.Shown ~= town.Scale and town.Pops[id] == nil then
 			if os.clock() - began > LandStyle.ResizeSeconds then
@@ -1693,6 +1714,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			MarksAt = 0,
 			ScaledAt = 0,
 			Resize = false,
+			Moves = {},
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
