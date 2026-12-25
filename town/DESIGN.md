@@ -188,7 +188,7 @@ Budget (Claude's targets, to be checked on a phone):
 
 | | triangles a mesh | a whole set |
 |---|---|---|
-| golem, each kind | 14,000 at most | 62,000 |
+| golem, each kind | 14,000 at most | 69,000 |
 | house, tree, rock, prop | 150 to 600 | |
 | landmark, castle, big creature | 1,500 to 4,000 | |
 | city buildings, all sets | | 120,000 |

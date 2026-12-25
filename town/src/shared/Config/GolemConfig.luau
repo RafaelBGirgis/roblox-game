@@ -21,9 +21,9 @@ local GolemConfig = {
 		Fieldstone = {
 			Name = "Fieldstone",
 			Text = "Mossy, steady, a little slow to wake.",
-			Stone = rgb(178, 172, 158),
+			Stone = rgb(194, 187, 173),
 			Dark = rgb(116, 110, 104),
-			Accent = rgb(112, 164, 82),
+			Accent = rgb(116, 179, 63),
 			Glow = rgb(255, 196, 92),
 			Spot = rgb(222, 88, 70),
 			Material = Enum.Material.Slate,
@@ -94,6 +94,7 @@ local GolemConfig = {
 		Ember = "GolemEmber",
 		Crystal = "GolemCrystal",
 	} :: { [string]: string },
+	SculptedMaterial = Enum.Material.SmoothPlastic, -- the same as the overworld's rocks; the colours are painted on the mesh
 	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
 	SculptedVeils = {
 		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg" },
