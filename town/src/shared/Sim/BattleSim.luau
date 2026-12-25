@@ -506,6 +506,21 @@ function BattleSim.Winner(results: { { TownId: number, Points: number, Dealt: nu
 	return if best then best.TownId else nil
 end
 
+-- The order of the score list: most points first. `winner` stands on top whatever the points say, because a gemstone
+-- wins a round without any.
+function BattleSim.Ranking<T>(fighters: { T & { TownId: number, Points: number } }, winner: number?): { T }
+	local list = table.clone(fighters)
+	table.sort(list, function(a, b)
+		if (a.TownId == winner) ~= (b.TownId == winner) then
+			return a.TownId == winner
+		elseif a.Points ~= b.Points then
+			return a.Points > b.Points
+		end
+		return a.TownId < b.TownId
+	end)
+	return list :: any
+end
+
 -- Stone giants ------------------------------------------------------------------------------------------------
 
 -- 0 for the smallest town, 1 for the biggest.

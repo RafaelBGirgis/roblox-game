@@ -494,13 +494,9 @@ end
 -- What the server says ---------------------------------------------------------------------------------------------
 
 local function showPoints(current: BattleState)
-	local list: { Fighter } = table.clone(current.Fighters)
-	table.sort(list, function(a: Fighter, b: Fighter)
-		if a.Points ~= b.Points then
-			return a.Points > b.Points
-		end
-		return a.TownId < b.TownId
-	end)
+	-- Whoever won the round stands on top in the break, also with a gemstone and no points
+	local winner = if current.Phase == "Break" then current.Winner else nil
+	local list: { Fighter } = BattleSim.Ranking(current.Fighters, winner)
 	local rows: { BattleView.Row } = {}
 	for _, fighter in list do
 		local mine = fighter.TownId == player.UserId
