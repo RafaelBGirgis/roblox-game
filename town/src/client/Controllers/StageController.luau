@@ -169,7 +169,8 @@ function StageController:Init(controllers: { [string]: any })
 	local camera = workspace.CurrentCamera
 	local size = if camera then camera.ViewportSize else Vector2.zero
 	local phone = touch and (size.X < 2 or math.min(size.X, size.Y) < StyleConfig.AutoQuality.PhoneSide)
-	picker = Quality.new(if touch then "Medium" else "High", if phone then "Medium" else "High")
+	-- Everybody starts at Medium: a slow computer that starts at High stutters through its first minute
+	picker = Quality.new("Medium", if phone then "Medium" else "High")
 	local folder = Instance.new("Folder")
 	folder.Name = "Kingdoms"
 	folder.Parent = workspace
