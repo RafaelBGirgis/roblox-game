@@ -48,7 +48,7 @@ return function(h)
 		state.Goods.Wood = 55
 		state.Coins = 321
 		for _, id in Grid.Ids do
-			state.Open[id] = true
+			state.Open[id] = not Grid.Shape(id).Storey -- those open by their stairs (STOREYS.md)
 		end
 		local street = {}
 		for column = 10, 15 do

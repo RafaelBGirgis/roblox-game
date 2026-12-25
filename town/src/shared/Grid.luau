@@ -202,10 +202,7 @@ for _, shape in shapes do
 		end
 	end
 	shape.Start = table.concat(cells)
-	shape.Searched = if shape.Over
-		then "" -- there is nothing to be found in a timber floor
-		elseif shape.Cavern then (string.gsub(shape.Start, "[^0]", "1"))
-		else shape.Start
+	shape.Searched = if shape.Cavern then (string.gsub(shape.Start, "[^0]", "1")) else shape.Start
 end
 
 local Grid = {
@@ -322,7 +319,7 @@ function Grid.NewLand(): { [GridId]: { Cells: string, Found: string, Rock: strin
 end
 
 -- `Found` of a new golem's land: in caves and caverns "1" for every cell that is open from birth, "0" for rock that
--- nobody has looked into yet. On a deck it means nothing and is the start itself.
+-- nobody has looked into yet. On a deck or a storey it means nothing and is the start itself.
 function Grid.Searched(id: GridId): string
 	return shapes[id].Searched
 end

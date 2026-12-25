@@ -81,7 +81,9 @@ function Save.Export(state: KingdomState): any
 		end
 		-- A cavern's rock by run lengths; its marks are of nooks, and the marked cells follow from them
 		local rock = if Carve.Is(id) then Carve.Pack(Carve.Rock(id, ground)) else nil
-		land[id] = { Cells = ground.Cells, Found = ground.Found, Rock = rock }
+		-- There is nothing to be found in the floor of a storey
+		local found = if Grid.Shape(id).Storey then nil else ground.Found
+		land[id] = { Cells = ground.Cells, Found = found, Rock = rock }
 	end
 	local marks, carving, raising = {}, {}, {}
 	for id, cells in state.Marks or {} :: any do

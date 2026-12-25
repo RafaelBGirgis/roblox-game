@@ -54,7 +54,8 @@ return function(h)
 
 	test("every cave has strata and every deck has none", function()
 		for _, id in Grid.Ids do
-			local isCave = GridConfig.Grids[id].Kind ~= "Deck" -- a cave, or a cavern (CAVERNS.md)
+			local kind = GridConfig.Grids[id].Kind
+			local isCave = kind == "Cave" or kind == "Cavern" -- (CAVERNS.md); a storey is a timber floor (STOREYS.md)
 			expect((InnerConfig.Strata[id] ~= nil)).toBe(isCave)
 			expect((Inner.Rock(1, id, 1)) ~= nil).toBe(isCave)
 		end
