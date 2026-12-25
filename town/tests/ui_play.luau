@@ -366,10 +366,20 @@ local function frames(count)
 	task.wait()
 end
 local input = services.UserInputService
+-- Marks as the server sends them: the whole list of a grid
+local MarkCode = Loader.Require("src/shared/MarkCode.luau")
+local function sent(cells)
+	return "=" .. MarkCode.Write(cells)
+end
+-- Some versions of Lune call it None
+local known, unknown = pcall(function()
+	return Enum.KeyCode.Unknown
+end)
+local NO_KEY = if known then unknown else Enum.KeyCode.None
 local function event(kind, at, code)
 	return {
 		UserInputType = kind,
-		KeyCode = code or Enum.KeyCode.Unknown,
+		KeyCode = code or NO_KEY,
 		Position = Vector3.new(if at then at.X else 0, if at then at.Y else 0, 0),
 		UserInputState = Enum.UserInputState.Begin,
 	}
@@ -586,7 +596,7 @@ local function play()
 		check(list and table.find(list.Chest, target) ~= nil, "seen at once")
 		-- The server agrees, and a little later the people have dug one of them
 		local waits = table.clone(paint[2])
-		fire("TownChange", 1, { Marks = { Chest = waits }, DigRate = 2 })
+		fire("TownChange", 1, { Marks = { Chest = sent(waits) }, DigRate = 2 })
 		frames(2)
 		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2], "and it stays")
 		check(find("KingdomBuild", "^/Panel/Paint/Stop$") ~= nil, "it can be stopped")
@@ -594,7 +604,7 @@ local function play()
 		table.remove(waits, table.find(waits, target))
 		state.Land.Chest = table.clone(state.Land.Chest)
 		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, target, "1")
-		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) }, Marks = { Chest = waits } })
+		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) }, Marks = { Chest = sent(waits) } })
 		fire("TownEvents", 1, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { target } } })
 		frames(2)
 		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2] - 1, "one less to dig")
@@ -604,7 +614,7 @@ local function play()
 		check(controllers.TownStore.Mine().Marks ~= nil, "undo takes the stop back")
 		press("KingdomBuild", "^/Redo$")
 		same(controllers.TownStore.Mine().Marks, nil, "and redo stops again")
-		fire("TownChange", 1, { Cleared = { "Marks" } })
+		fire("TownChange", 1, { Marks = { Chest = sent({}) } })
 		frames(20)
 	end
 	-- One that is refused
