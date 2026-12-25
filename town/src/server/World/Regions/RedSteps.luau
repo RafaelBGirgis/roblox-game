@@ -4,6 +4,7 @@ local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
 local RedCraft = require(World.Places.RedCraft)
+local RedScenes = require(World.Places.RedScenes)
 local RedSights = require(World.Places.RedSights)
 local RedThings = require(World.Places.RedThings)
 
@@ -188,6 +189,8 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 			spots.Take(camp[1], camp[2], 16)
 		end
 	end
+
+	RedScenes.Build(folder, spots, dice)
 
 	Field.Scatter("RedSteps", dice, { Apart = 150, Slope = 0.6, Most = 17 }, function(at)
 		if spots.Free(at.X, at.Z, 6) then

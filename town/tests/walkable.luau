@@ -8,6 +8,7 @@ local Loader = require("./roblox_loader")
 local Stage = require("./world_stage")
 local Config = {
 	Battle = Loader.Require("src/shared/Config/BattleConfig.luau"),
+	Deed = Loader.Require("src/shared/Config/DeedConfig.luau"),
 	Discovery = Loader.Require("src/shared/Config/DiscoveryConfig.luau"),
 	Island = Loader.Require("src/shared/Config/IslandConfig.luau"),
 	Region = Loader.Require("src/shared/Config/RegionConfig.luau"),
@@ -351,6 +352,11 @@ for id in Config.Region.Regions do
 	for place, discovery in Config.Discovery do
 		if discovery.Region == id and not discovery.Deed then
 			parts += countParts(root.Discoveries:FindFirstChild(place))
+		end
+	end
+	for deed, region in Config.Deed.RegionOf do
+		if region == id then
+			parts += countParts(root.Deeds:FindFirstChild(deed))
 		end
 	end
 	check(`parts of {id}`, parts <= 1600, `{parts}`)

@@ -16,6 +16,6 @@
       "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
     },
     "StarterGui": { "$properties": { "ScreenOrientation": "Sensor" } },
-    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": true, "StreamingMinRadius": 640, "StreamingTargetRadius": 1536, "PlayerCharacterDestroyBehavior": "Enabled" } }
+    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": true, "StreamingMinRadius": 512, "StreamingTargetRadius": 1024, "PlayerCharacterDestroyBehavior": "Enabled" } }
   }
 }

@@ -58,7 +58,7 @@ end
 function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 	local side = CHUNK / COARSE + 2 -- one more on each side, for slopes
 	local coarse: { number } = table.create((side + 1) * (side + 1), 0)
-	local lowest, highest = math.huge, LEVEL
+	local lowest: number, highest: number = math.huge, LEVEL
 	for i = 0, side do
 		for k = 0, side do
 			local height = Land.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE)
@@ -78,7 +78,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 
 	local bottom = math.floor((lowest - UNDER) / VOXEL) * VOXEL
 	local top = math.ceil(highest / VOXEL) * VOXEL + VOXEL
-	local layers: number = (top - bottom) / VOXEL
+	local layers = ((top - bottom) :: number) / VOXEL
 	local materials: { { { Enum.Material } } } = {}
 	local solids: { { { number } } } = {}
 	local liquids: { { { number } } } = {}

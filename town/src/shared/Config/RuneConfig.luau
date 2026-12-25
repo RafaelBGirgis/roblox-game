@@ -2,10 +2,11 @@
 -- Runes: what the deeds of Giants' Rest give, once, for good. A rune is kept like a found place, in state.Discoveries
 -- under its Discovery id, so saving and the book need nothing new.
 --
--- Only the Runner does something yet: DeedService hands its Share to BodyService as walking speed. Digger, Gatherer
--- and Rain are meant to change what the simulation yields; that is for the thread that owns the simulation
--- (Shared/Sim/Kingdom). Until then they are Ready = false: the golem gets the glowing mark, and no text that players
--- see may promise more. Set Ready and write the true Text when the effect is in.
+-- The Runner: DeedService hands its Share to BodyService as walking speed. Digger, Gatherer and Rain change what the
+-- simulation yields (Shared/Sim/Kingdom: Digging.rateAt, Economy's gathering and rain), which reads them from
+-- state.Discoveries and so needs nothing from the server. None of them counts on Battle Isle: the town is not stepped
+-- during a fight, and BattleSim knows no runes (tests/rune_test).
+-- A rune that is not Ready gives only its glowing mark, and no text that players see may promise more.
 export type Rune = {
 	Name: string,
 	Text: string, -- shown to players: only what is true today
@@ -30,29 +31,29 @@ local RuneConfig: { [string]: Rune } = {
 	},
 	Digger = {
 		Name = "Rune of the Digger",
-		Text = "A new mark glows on your golem's chest.",
+		Text = "Your people dig marked rock 8% faster.",
 		Color = rgb(196, 150, 255),
-		Share = 0.1, -- meant: more from the mine and the Deep
+		Share = 0.08, -- of the digging rate, before its least and most
 		Discovery = "RuneDigger",
-		Ready = false,
+		Ready = true,
 		Order = 2,
 	},
 	Gatherer = {
 		Name = "Rune of the Gatherer",
-		Text = "A new mark glows on your golem's chest.",
+		Text = "Gather places give 15% more.",
 		Color = rgb(140, 226, 120),
-		Share = 0.1, -- meant: more from gather places
+		Share = 0.15, -- of what standing at a gather place brings
 		Discovery = "RuneGatherer",
-		Ready = false,
+		Ready = true,
 		Order = 3,
 	},
 	Rain = {
 		Name = "Rune of the Rain",
-		Text = "A new mark glows on your golem's chest.",
+		Text = "Rain counts 15% stronger for what works by rain.",
 		Color = rgb(110, 200, 255),
-		Share = 0.1, -- meant: more water from rain
+		Share = 0.15, -- of the rain's strength at buildings that work by rain; full rain stays full
 		Discovery = "RuneRain",
-		Ready = false,
+		Ready = true,
 		Order = 4,
 	},
 }

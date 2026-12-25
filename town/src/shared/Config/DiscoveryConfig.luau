@@ -112,7 +112,7 @@ local DiscoveryConfig: { [string]: Discovery } = {
 	},
 	DrownedMill = {
 		Name = "The Drowned Mill",
-		Hint = "Its wheel still turns, in the south of the fen.",
+		Hint = "Its wheel stopped long ago, in the south of the fen.",
 		Story = "The miller left a note: back when it stops raining.",
 		Position = Vector3.new(-1416, 9, 642),
 		Radius = 48,

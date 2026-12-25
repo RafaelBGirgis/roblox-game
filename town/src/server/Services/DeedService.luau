@@ -160,7 +160,7 @@ local function lookAtRunes(player: Player)
 	for id, rune in RuneConfig do
 		if state.Discoveries[rune.Discovery] then
 			table.insert(ids, id)
-			-- Only the Runner works yet, see RuneConfig
+			-- The others work in Sim/Kingdom, from the saved discoveries
 			if id == "Runner" and rune.Ready then
 				speed += rune.Share
 			end
