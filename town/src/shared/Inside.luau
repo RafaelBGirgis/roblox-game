@@ -29,8 +29,8 @@ type Building = KingdomTypes.Building
 -- Caves: "Rock", "Platform" (a floor), "Building", "Back", "Side", "Bottom", "Roof", "Front" (unseen, at the open side).
 -- Decks: "Ground", "Hill", "Water", "Wall" (of the kingdom), "Building", "Rim" (unseen, round the deck).
 -- Caverns: "Ground", "Rock" (thin walls along the line round open ground, far higher than they are drawn), "Water", "Building".
--- `Turn`: such a wall that lies aslant, turned round the upright axis as CFrame.Angles(0, Turn, 0) does it.
--- `Right`, `Up`: a plate that lies on a slope.
+-- `Turn`: such a wall that lies aslant, turned round the upright axis as CFrame.Angles(0, Turn, 0) does it. `Right` and
+-- `Up`: a plate on a slope lies along these.
 export type Box = {
 	Key: string,
 	Center: Vector3,
