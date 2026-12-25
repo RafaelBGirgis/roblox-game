@@ -3,8 +3,9 @@
 -- Windows (RevealConfig), so what everybody sees at the start is shown once behind the cover, and the pictures on the cards
 -- are filled one shape after the other, only on cards that can be seen.
 --
---     Reveal.Warm(sets)                 behind the cover; yields until all shapes of the sets have been shown
---     Reveal.Warmed()                   how many of its sets are done, and of how many
+--     Reveal.Warm(till, sets)           behind the cover; yields until all shapes in the world and in the sets have been shown
+--     Reveal.Warmed()                   how many of them are done, and of how many
+--     Reveal.Settle(most)               yields until the picture runs smoothly
 --     Reveal.Picture(viewport, key, build)   puts a model into a card's viewport, as soon as it can be seen
 --     Reveal.Busy()                     true while pictures are being filled
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -20,84 +21,151 @@ local Reveal = {}
 
 -- Behind the cover ----------------------------------------------------------------------------------------------------
 
-local warmed, toWarm = 0, 0
+local shown, toShow = 0, 0
+local usual = RevealConfig.Usual -- seconds of a frame on this device
 
-local function byFidelity(folder: Folder): { [Enum.RenderFidelity]: { MeshPart } }
-	local groups: { [Enum.RenderFidelity]: { MeshPart } } = {}
-	for _, item in folder:GetChildren() do
-		if item:IsA("MeshPart") then
-			local group = groups[item.RenderFidelity] or {}
-			groups[item.RenderFidelity] = group
-			table.insert(group, item)
-		end
-	end
-	return groups
+-- What the camera sees behind the cover: straight up from where it is
+function Reveal.Sky(view: CFrame): CFrame
+	return CFrame.new(view.Position) * CFrame.Angles(math.pi / 2, 0, 0)
 end
 
--- Shows a few shapes in front of the camera; returns the seconds this took longer than the frames themselves
-local function showBlock(holder: Folder, templates: { MeshPart }, from: number): number
-	local camera = workspace.CurrentCamera
-	local shown: { BasePart } = {}
-	for index = from, math.min(from + RevealConfig.Block - 1, #templates) do
-		local part = templates[index]:Clone()
-		local size = part.Size
-		part.Size = size * RevealConfig.Size / math.max(size.X, size.Y, size.Z)
-		part.CFrame = camera.CFrame * CFrame.new((index - from) - RevealConfig.Block / 2, 0, -RevealConfig.Ahead)
-		part.CastShadow = false
-		part.Parent = holder
-		table.insert(shown, part)
-	end
-	local over = 0
-	for _ = 1, RevealConfig.Rest do
-		over += math.max(0, RunService.RenderStepped:Wait() - 1 / 60)
-		for index, part in shown do
-			part.CFrame = camera.CFrame * CFrame.new(index - RevealConfig.Block / 2, 0, -RevealConfig.Ahead)
+-- Everything in the world, and in these sets, whose shape has not been shown yet: one part for each shape, the sets and
+-- what is near first
+local function unseen(sets: { string }, known: { [string]: boolean }): { MeshPart }
+	local from = workspace.CurrentCamera.CFrame.Position
+	local nearest: { [string]: { Part: MeshPart, Far: number } } = {}
+	local function look(item: Instance, near: boolean)
+		local set = item:GetAttribute("MeshSet")
+		if item:IsA("MeshPart") and typeof(set) == "string" then
+			local shape = `{set}/{tostring(item.MeshSize)}` -- parts are renamed, their mesh is not
+			local far = if near then 0 else (item.Position - from).Magnitude
+			if not known[shape] and (nearest[shape] == nil or far < nearest[shape].Far) then
+				nearest[shape] = { Part = item, Far = far }
+			end
 		end
 	end
-	for _, part in shown do
+	for _, item in workspace:GetDescendants() do
+		look(item, false)
+	end
+	for _, set in sets do
+		local folder = Meshes.Find(set)
+		for _, item in if folder then folder:GetChildren() else {} do
+			look(item, true)
+		end
+	end
+	local list: { { Part: MeshPart, Far: number } } = {}
+	for shape, one in nearest do
+		known[shape] = true
+		table.insert(list, one)
+	end
+	table.sort(list, function(one: { Part: MeshPart, Far: number }, other: { Part: MeshPart, Far: number }): boolean
+		return one.Far < other.Far
+	end)
+	local parts: { MeshPart } = {}
+	for index, one in list do
+		parts[index] = one.Part
+	end
+	return parts
+end
+
+-- Frames as quick as usual again, or `most` seconds gone. Returns the seconds this took longer than usual.
+local function settle(most: number, frames: number): number
+	local began, quick, over = os.clock(), 0, 0
+	while quick < frames and os.clock() - began < most do
+		local dt = RunService.RenderStepped:Wait()
+		over += math.max(0, dt - usual)
+		quick = if dt < usual * RevealConfig.Quick then quick + 1 else 0
+	end
+	return over
+end
+
+-- What a frame takes here while there is nothing to see: 33 ms on many phones
+local function measure()
+	local frames: { number } = {}
+	for index = 1, RevealConfig.Sample do
+		frames[index] = RunService.RenderStepped:Wait()
+	end
+	table.sort(frames)
+	usual = math.clamp(frames[math.ceil(#frames / 2)], RevealConfig.Usual, 1 / 20)
+end
+
+-- Shows a few shapes in front of the camera, and waits until that is digested
+local function showBlock(holder: Folder, parts: { MeshPart }, from: number, number: number): number
+	local sky = Reveal.Sky(workspace.CurrentCamera.CFrame)
+	local wide = math.ceil(math.sqrt(number))
+	local copies: { MeshPart } = {}
+	for index = from, math.min(from + number - 1, #parts) do
+		local part = parts[index]:Clone()
+		part:ClearAllChildren()
+		local size = part.Size
+		local place = index - from
+		part.Size = size * RevealConfig.Size / math.max(size.X, size.Y, size.Z)
+		part.Anchored, part.CastShadow, part.Transparency = true, false, 0
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+		part.CFrame = sky * CFrame.new(place % wide - wide / 2, place // wide - wide / 2, -RevealConfig.Ahead)
+		part.Parent = holder
+		table.insert(copies, part)
+	end
+	local over = settle(RevealConfig.RestMost, 3)
+	for _, part in copies do
 		part:Destroy()
 	end
 	return over
 end
 
-function Reveal.Warm(sets: { string })
-	toWarm += #sets
+-- Yields until every shape that stands in the world or belongs to the sets has been shown, or until os.clock() says `till`. The camera has to
+-- look at Reveal.Sky meanwhile (LoadingController).
+function Reveal.Warm(till: number, sets: { string })
+	measure()
 	local holder = Instance.new("Folder")
 	holder.Name = "Warming"
 	holder.Parent = workspace
-	local count: { [string]: number } = {}
-	local cost: { [string]: number } = {}
-	for _, set in sets do
-		local folder = Meshes.Find(set)
-		while folder == nil do
-			task.wait()
-			folder = Meshes.Find(set)
+	local known: { [string]: boolean } = {}
+	local count: { [number]: number } = {}
+	local cost: { [number]: number } = {}
+	local turn = 0
+	local since = os.clock()
+	while os.clock() < till and os.clock() - since < RevealConfig.Look do
+		local parts = unseen(sets, known)
+		toShow += #parts
+		local from = 1
+		while from <= #parts and os.clock() < till do
+			local number = RevealConfig.Blocks[turn % #RevealConfig.Blocks + 1]
+			turn += 1
+			cost[number] = (cost[number] or 0) + showBlock(holder, parts, from, number)
+			local done = math.min(number, #parts - from + 1)
+			count[number] = (count[number] or 0) + done
+			shown += done
+			from += number
 		end
-		for fidelity, templates in byFidelity(folder :: Folder) do
-			for from = 1, #templates, RevealConfig.Block do
-				cost[fidelity.Name] = (cost[fidelity.Name] or 0) + showBlock(holder, templates, from)
-			end
-			count[fidelity.Name] = (count[fidelity.Name] or 0) + #templates
+		if #parts > 0 then
+			since = os.clock()
 		end
-		warmed += 1
+		task.wait(0.1)
 	end
 	holder:Destroy()
 	if RunService:IsStudio() then
-		for name, shapes in count do
+		for number, shapes in count do
 			print(
 				string.format(
-					"[Pace] first look at %d shapes (%s): %.0f ms each",
+					"[Pace] first look, %d at a time: %d shapes, %.0f ms each",
+					number,
 					shapes,
-					name,
-					cost[name] / shapes * 1000
+					cost[number] / shapes * 1000
 				)
 			)
 		end
 	end
 end
 
+-- How many shapes have been shown behind the cover, and how many are known
 function Reveal.Warmed(): (number, number)
-	return warmed, toWarm
+	return shown, toShow
+end
+
+-- Yields until the picture runs smoothly, at most this many seconds
+function Reveal.Settle(most: number)
+	settle(most, 10)
 end
 
 -- Pictures on cards ---------------------------------------------------------------------------------------------------

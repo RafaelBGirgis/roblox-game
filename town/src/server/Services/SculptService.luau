@@ -29,7 +29,7 @@ local function pacer(): () -> ()
 	end
 end
 
-local function meshPart(sculpted: Sculpture.Sculpted, fidelity: Enum.RenderFidelity, rest: () -> ()): MeshPart
+local function meshPart(sculpted: Sculpture.Sculpted, rest: () -> ()): MeshPart
 	local mesh = (AssetService :: any):CreateEditableMesh()
 	for _ = 1, MeshConfig.Tries do
 		if mesh then
@@ -64,7 +64,7 @@ local function meshPart(sculpted: Sculpture.Sculpted, fidelity: Enum.RenderFidel
 		assert(made == Enum.CreateContentResult.Success, tostring(made))
 		result = AssetService:CreateMeshPartAsync(content, {
 			CollisionFidelity = Enum.CollisionFidelity.Box,
-			RenderFidelity = fidelity,
+			RenderFidelity = Enum.RenderFidelity.Automatic, -- Precise takes twice as long to show for the first time on Windows
 		})
 	end)
 	mesh:Destroy()
@@ -88,7 +88,9 @@ local function make(set: string)
 		problem = missing
 	end
 	-- Making a mesh is mostly waiting for the engine, so several are made side by side
-	local pace = if MeshConfig.Sets[set].Order <= MeshConfig.First.Upto then MeshConfig.First else MeshConfig.Later
+	local known = MeshConfig.Sets[set]
+	local soon = known.Order <= (if known.Lazy then MeshConfig.First.Upto else MeshConfig.First.UptoEager)
+	local pace = if soon then MeshConfig.First else MeshConfig.Later
 	slice = pace.Slice
 	local after, busy = 0, 0
 	local caller = coroutine.running()
@@ -96,13 +98,10 @@ local function make(set: string)
 	local function work()
 		while problem == nil and after < #names do
 			after += 1
-			local index = after
-			local name = names[index]
+			local name = names[after]
 			local made, why = pcall(function(): ()
 				local rest = pacer()
-				-- Half of them each way, until a log from Windows tells which one is quicker to show (client/Town/Reveal)
-				local fidelity = if index % 2 == 0 then Enum.RenderFidelity.Precise else Enum.RenderFidelity.Automatic
-				local part = meshPart(Sculpture.Read(set, name, rest), fidelity, rest)
+				local part = meshPart(Sculpture.Read(set, name, rest), rest)
 				part.Name = name
 				part:SetAttribute("MeshSet", set) -- copies keep it; PaceController counts by it
 				part.Anchored = true

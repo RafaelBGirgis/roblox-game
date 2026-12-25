@@ -51,8 +51,8 @@ local MeshConfig = {
 		CliffEmberLight = { Order = 3, Lazy = true },
 		CliffCrystalLight = { Order = 3, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
-		CityHomes = { Order = 3 },
-		CityProps = { Order = 3 },
+		CityHomes = { Order = 4 },
+		CityProps = { Order = 4 },
 		CityWalls = { Order = 3, Lazy = true },
 		CityRaw = { Order = 4 },
 		CityWorkshops = { Order = 4 },
@@ -73,30 +73,31 @@ local MeshConfig = {
 		DeepViolet = { Order = 4, Lazy = true },
 		DeepEmber = { Order = 4, Lazy = true },
 		-- The overworld (art/world). The town uses WorldNature as well.
-		-- The first four are what a new golem sees around it (LoadingConfig.Sets).
+		-- The first four are what a new golem sees around it (LoadingConfig.Sets). All the others can be seen from there on the
+		-- horizon, and are made behind the cover too (LoadingConfig.Far).
 		WorldNature = { Order = 2 },
 		WorldLand = { Order = 2 },
 		WorldMarks = { Order = 2 },
 		WorldHome = { Order = 2 },
-		WorldHomeFolk = { Order = 5 },
+		WorldHomeFolk = { Order = 3 },
 		-- Caravans and the little kingdoms (TRADE.md)
-		WorldTrade = { Order = 5 },
-		WorldRealm = { Order = 5 },
-		WorldRest = { Order = 6 },
-		WorldFen = { Order = 7 },
-		WorldFrostcrown = { Order = 8 },
-		WorldDowns = { Order = 9 },
-		WorldElderwood = { Order = 10 },
-		WorldRedSteps = { Order = 11 },
-		WorldShallows = { Order = 12 },
-		-- Villages, people and animals of the regions, after all land
-		WorldRestFolk = { Order = 13 },
-		WorldFenFolk = { Order = 13 },
-		WorldFrostcrownFolk = { Order = 13 },
-		WorldDownsFolk = { Order = 13 },
-		WorldElderwoodFolk = { Order = 13 },
-		WorldRedStepsFolk = { Order = 13 },
-		WorldShallowsFolk = { Order = 13 },
+		WorldTrade = { Order = 3 },
+		WorldRealm = { Order = 3 },
+		WorldRest = { Order = 3 },
+		WorldFen = { Order = 3 },
+		WorldFrostcrown = { Order = 3 },
+		WorldDowns = { Order = 3 },
+		WorldElderwood = { Order = 3 },
+		WorldRedSteps = { Order = 3 },
+		WorldShallows = { Order = 3 },
+		-- Villages, people and animals of the regions
+		WorldRestFolk = { Order = 3 },
+		WorldFenFolk = { Order = 3 },
+		WorldFrostcrownFolk = { Order = 3 },
+		WorldDownsFolk = { Order = 3 },
+		WorldElderwoodFolk = { Order = 3 },
+		WorldRedStepsFolk = { Order = 3 },
+		WorldShallowsFolk = { Order = 3 },
 		-- The rock inside (CAVERNS.md, art/cavern). Nobody sees it as long as the caverns are off.
 		Cavern = { Order = 1, Lazy = not GridConfig.Caverns },
 	} :: { [string]: Set },
@@ -135,7 +136,8 @@ local MeshConfig = {
 	-- Meshes made at the same time, and seconds of each frame for unpacking them. First for what everybody waits for behind the
 	-- cover (LoadingConfig.Sets), then for the rest, while people play: at full speed that made the game stutter for its first 50
 	-- seconds on Rafael's PC, where one computer is server and client.
-	First = { Upto = 2, Workers = 8, Slice = 0.012 }, -- Upto: the last Order of these; with 64 workers the server falls to 43 frames a second
+	-- Upto: the last Order of these; UptoEager: of those that are not Lazy, which nobody asks for while playing;
+	First = { Upto = 2, UptoEager = 3, Workers = 8, Slice = 0.012 }, -- with 64 workers the server falls to 43 frames a second
 	Later = { Workers = 4, Slice = 0.002 },
 	Tries = 20, -- when the memory for unfinished meshes is full
 	TryAgainSeconds = 0.25,

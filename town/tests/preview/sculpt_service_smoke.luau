@@ -41,7 +41,7 @@ local serve
 local modules = {
 	MeshConfig = {
 		Sets = sets,
-		First = { Upto = 1, Workers = 8, Slice = 1 },
+		First = { Upto = 1, UptoEager = 1, Workers = 8, Slice = 1 },
 		Later = { Workers = 4, Slice = 1 },
 		Tries = 20,
 		TryAgainSeconds = 0.02,

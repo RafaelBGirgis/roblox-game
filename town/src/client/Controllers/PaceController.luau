@@ -49,10 +49,11 @@ function PaceController:Start()
 	if not RunService:IsStudio() then
 		return
 	end
-	local frames, seconds, worst, slow = 0, 0, 0, 0
+	local frames, seconds, worst, slow, render = 0, 0, 0, 0, 0
 	RunService.Heartbeat:Connect(function(dt: number)
 		frames += 1
 		seconds += dt
+		render += math.max(0, count("RenderCPUFrameTime"))
 		worst = math.max(worst, dt)
 		if dt > PaceConfig.Slow then
 			slow += 1
@@ -75,7 +76,7 @@ function PaceController:Start()
 					frames / seconds,
 					worst * 1000,
 					slow,
-					count("RenderCPUFrameTime") * 1000,
+					render / frames * 1000,
 					count("RenderGPUFrameTime") * 1000,
 					Settings.Level(),
 					count("SceneTriangleCount") / 1000,
@@ -86,7 +87,7 @@ function PaceController:Start()
 				)
 			)
 		end
-		frames, seconds, worst, slow = 0, 0, 0, 0
+		frames, seconds, worst, slow, render = 0, 0, 0, 0, 0
 	end
 end
 

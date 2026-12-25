@@ -3,6 +3,7 @@
 -- around it. Without it a new player looks at a ladder and a crystal floating in the air.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Golem = require(Shared.Golem)
@@ -27,7 +28,7 @@ local cover: CanvasGroup
 local words: TextLabel
 local bar: Kit.Bar
 
--- Of the golem and its cave, and of the world around: how much is there, and how much there will be
+-- Of the golem and its cave: how much is there, and how much there will be
 local function own(): (number, number)
 	local store = controllers.TownStore
 	local state = store.Mine()
@@ -46,14 +47,14 @@ local function own(): (number, number)
 	return there, 3
 end
 
-local function world(): (number, number)
+local function arrived(sets: { string }): number
 	local there = 0
-	for _, set in LoadingConfig.Sets do
-		if Meshes.Find(set) then
+	for _, set in sets do
+		if Meshes.Find(set) or MeshConfig.Sets[set] == nil then
 			there += 1
 		end
 	end
-	return there, #LoadingConfig.Sets
+	return there
 end
 
 function LoadingController.Init(_, loaded: { [string]: any })
@@ -105,36 +106,66 @@ function LoadingController.Init(_, loaded: { [string]: any })
 	gui.Parent = player:WaitForChild("PlayerGui")
 end
 
+-- Draws nothing but sky until the returned function is called. The cameras go on from where they were the frame before, so
+-- each frame begins with the view they left, and only its drawing is turned.
+local function lookAtSky(): () -> ()
+	local view: CFrame? = nil
+	local function back()
+		local camera = workspace.CurrentCamera
+		if view and camera then
+			camera.CFrame = view
+		end
+		view = nil
+	end
+	RunService:BindToRenderStep("LoadingBack", Enum.RenderPriority.First.Value - 1, back)
+	RunService:BindToRenderStep("LoadingSky", Enum.RenderPriority.Last.Value + 1, function()
+		local camera = workspace.CurrentCamera
+		if camera then
+			view = camera.CFrame
+			camera.CFrame = Reveal.Sky(camera.CFrame)
+		end
+	end)
+	return function()
+		RunService:UnbindFromRenderStep("LoadingBack")
+		RunService:UnbindFromRenderStep("LoadingSky")
+		back()
+	end
+end
+
 function LoadingController.Start()
 	local began = os.clock()
-	local warm: { string } = {}
-	for _, set in LoadingConfig.Warm do
-		local known = MeshConfig.Sets[set]
-		if known and not known.Lazy then
-			table.insert(warm, set)
-		end
-	end
-	task.spawn(Reveal.Warm, warm)
-	local since: number? = nil -- when everything was there
+	local lookBack = lookAtSky()
+	local stage = 0 -- making, showing, done
+	local sets = #LoadingConfig.Sets + #LoadingConfig.Far
 	while true do
 		local passed = os.clock() - began
 		local mine, mineOf = own()
-		local around, aroundOf = world()
+		local near, far = arrived(LoadingConfig.Sets), arrived(LoadingConfig.Far)
 		local seen, seenOf = Reveal.Warmed()
-		bar.Set((mine + around + seen) / (mineOf + aroundOf + seenOf))
+		local looks = if stage == 2 then 1 elseif seenOf == 0 then 0 else seen / seenOf
+		bar.Set(0.6 * (mine + near + far) / (mineOf + sets) + 0.4 * looks)
 		local word = math.floor(passed / LoadingConfig.WordSeconds) % #LoadingConfig.Words + 1
 		words.Text = LoadingConfig.Words[word]
 
-		local ready = mine == mineOf
-			and ((around == aroundOf and seen == seenOf) or passed > LoadingConfig.MostForWorld)
-		since = if ready then since or passed else nil
-		if passed > LoadingConfig.Most then
-			break
-		elseif since and passed > LoadingConfig.Least and passed - since > LoadingConfig.Settle then
+		if
+			stage == 0
+			and mine == mineOf
+			and (near == #LoadingConfig.Sets or passed > LoadingConfig.MostForWorld)
+			and (far == #LoadingConfig.Far or passed > LoadingConfig.MostForFar)
+		then
+			stage = 1
+			task.spawn(function()
+				Reveal.Warm(began + LoadingConfig.MostForLook, LoadingConfig.Soon)
+				stage = 2
+			end)
+		end
+		if passed > LoadingConfig.Most or (stage == 2 and passed > LoadingConfig.Least) then
 			break
 		end
 		task.wait(LOOK_EVERY)
 	end
+	lookBack()
+	Reveal.Settle(LoadingConfig.Calm)
 	LoadingController.Open = false
 	bar.Set(1)
 	Kit.Tween(cover, LoadingConfig.Fade, { GroupTransparency = 1 })
