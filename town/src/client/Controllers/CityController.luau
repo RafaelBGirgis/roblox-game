@@ -65,8 +65,7 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending =
-	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -116,7 +115,12 @@ local grid: GridId = "Chest"
 local tool: Tool = "Place"
 local group: CityWords.Group = "Homes"
 local held: string? = nil
-local brushes: { [string]: CityBuildView.Brush } = { Dig = 2, Raise = 2, Unmark = 2, Fill = 2 } -- 1 for the others
+local brushes: { [string]: CityBuildView.Brush } = {
+	Dig = 3, -- the first room is wide enough for a house at once
+	Raise = 2,
+	Unmark = 2,
+	Fill = 2,
+} -- 1 for the others
 local turn, turned = 0, false -- `turned` by the player, so the nearest road no longer decides
 local inspecting: number? = nil -- building id
 local confirmUntil = 0
@@ -248,6 +252,7 @@ local Plan = ({} :: any) :: Planning
 Act.plans = nil :: any -- CityPlans.new, once there are strokes
 Act.check = CityCheck.new()
 Act.gap = require(Ui.CityGap)
+Act.onFoot = require(Shared.Config.InsideConfig).OnFoot :: boolean
 Act.sight = require(Ui.CitySight) -- pointing at bodies, the grid, signs and cards of the city view
 Act.see = {
 	Plan = nil :: number?, -- the plan whose card is open, by the id the screen knows it by
@@ -265,6 +270,7 @@ Act.see = {
 	Services = nil :: { CityCheck.Service }?,
 	Lit = {} :: { Building }, -- homes the service in hand would reach
 	EdgeSince = nil :: number?, -- since when the mouse has rested at the edge of the screen
+	Crossing = nil :: { Next: () -> (), Since: number, Inside: boolean }?, -- on the way in or out of the golem
 	Led = nil :: number?, -- the building without a road whose gap was shown last
 	Tiles = false, -- the city view: the groups and their tiles are open
 	Told = nil :: number?, -- the request that was unfolded by itself for a new player
@@ -1266,10 +1272,11 @@ local function hold(kind: string?)
 end
 
 -- Another open part of the golem where a kind can stand, the one with room first.
-local function gridFor(state: State, kind: string): GridId?
+-- `away`: only on the other side, in or out of the golem.
+local function gridFor(state: State, kind: string, away: boolean?): GridId?
 	local any: GridId? = nil
 	for _, id in CityWords.GridOrder do
-		if state.Open[id] and CityWords.PlaceReason(kind, id) == nil and not Act.isAway(id, true) then
+		if state.Open[id] and CityWords.PlaceReason(kind, id) == nil and Act.isAway(id, true) == (away == true) then
 			any = if any then any else id :: GridId
 			if Grid.FindRoom(state, id, kind) then
 				return id
@@ -1279,7 +1286,8 @@ local function gridFor(state: State, kind: string): GridId?
 	return any
 end
 
-local function pick(kind: string)
+local pick: (kind: string) -> ()
+function pick(kind: string)
 	local state = future()
 	if state == nil then
 		return
@@ -1296,6 +1304,16 @@ local function pick(kind: string)
 	hold(kind)
 	if elsewhere then
 		local where = gridFor(state, kind)
+		local over = if where == nil then gridFor(state, kind, true) else nil
+		if over then
+			hold(nil)
+			if Act.cross(function()
+				setGrid(over)
+				pick(kind)
+			end) then
+				return
+			end
+		end
 		if where == nil then
 			hold(nil)
 			Act.see.Tiles = true
@@ -2174,13 +2192,51 @@ end
 -- Caverns lie on the hero's stage alone (CAVERNS.md): from a golem's body they can't be planned in, and the camera would
 -- have nothing to look at. Says so, and whether that is so for this grid.
 function Act.isAway(id: GridId, quiet: boolean?): boolean
-	if CityMath.IsThere(hostNow(), id) then
+	local hero = controllers.InsideController
+	-- The stage has the decks as well, under no sky: without walking there on foot they are planned outside
+	local under = Inside.On() and not Act.onFoot and hero ~= nil and hero.IsInside()
+	if CityMath.IsThere(hostNow(), id) and not (under and GridConfig.Grids[id].Kind == "Deck") then
 		return false
 	end
 	if not quiet then
 		toast(`{GridConfig.Grids[id].Name} lies deep inside your golem. Go in to build there!`, "Info")
 	end
 	return true
+end
+
+-- To the other side, in or out of the golem, with the city view open there again; then `next` happens. Going inside is no
+-- walk (InsideConfig.OnFoot), so whatever lies there is one tap away. False when that can't be done.
+function Act.cross(next: () -> ()): boolean
+	local hero = controllers.InsideController
+	if not Inside.On() or Act.onFoot or hero == nil or controllers.TownStore.IsFighting() then
+		return false
+	end
+	local inside = hero.IsInside()
+	if isOpen then
+		Act.close(true) -- inside that asks for the way out as well
+	elseif inside then
+		hero.Toggle()
+	end
+	if not inside then
+		hero.Toggle()
+	end
+	Act.see.Crossing = { Next = next, Since = os.clock(), Inside = not inside }
+	return true
+end
+
+-- What was to happen after crossing, once we are there. Forgotten when it takes too long: the server said no.
+function Act.crossed(): (() -> ())?
+	local crossing = Act.see.Crossing
+	local hero = controllers.InsideController
+	if crossing == nil or hero == nil then
+		return nil
+	elseif os.clock() - crossing.Since > CityUiConfig.CrossSeconds then
+		Act.see.Crossing = nil
+		return nil
+	elseif hero.IsInside() ~= crossing.Inside then
+		return nil
+	end
+	return crossing.Next
 end
 
 -- From a cave to open land, and back, the screen is laid out anew.
@@ -2252,9 +2308,13 @@ function Act.go(id: string)
 	local state = mine()
 	if state and not state.Open[id :: GridId] then
 		refuse(`{GridConfig.Grids[id :: GridId].Name} opens at {GridConfig.Grids[id :: GridId].People} people.`)
-	elseif not Act.isAway(id :: GridId) then
+	elseif not Act.isAway(id :: GridId, true) then
 		play("Pick")
 		setGrid(id :: GridId)
+	elseif not Act.cross(function()
+		setGrid(id :: GridId)
+	end) then
+		Act.isAway(id :: GridId) -- says where it is
 	end
 end
 
@@ -2270,12 +2330,19 @@ function Act.lookAtRock()
 	end
 end
 
-local function takeUp(goal: CityWords.Goal)
+local takeUp: (goal: CityWords.Goal) -> ()
+function takeUp(goal: CityWords.Goal)
 	local state = future()
 	local where: GridId = if goal.Grid then goal.Grid else grid
 	if state == nil then
 		return
-	elseif Act.isAway(where) then
+	elseif Act.isAway(where, true) then
+		if Act.cross(function()
+			takeUp(goal)
+		end) then
+			return
+		end
+		Act.isAway(where)
 		held, tool = nil, "Place"
 		setGrid(where)
 		return
@@ -3026,6 +3093,7 @@ local function close(standUp: boolean)
 	end
 	CityController.Closed:Fire()
 end
+Act.close = close
 
 -- further down
 local bindKeys: () -> ()
@@ -3179,6 +3247,12 @@ function CityController.GoOutside()
 	elseif Inside.On() and hero and hero.IsInside() then
 		-- For a hero the key says "Plan city": the ground it stands on, seen from above
 		open(function()
+			local next = Act.crossed()
+			if next then
+				Act.see.Crossing = nil
+				next()
+				return
+			end
 			local goal, here = goalNow(), hero.Grid() or GridConfig.Heart.Grid
 			if goal and goal.Grid == here and (goal.Kind or goal.Tool or goal.Building) then
 				takeUp(goal)
@@ -3242,11 +3316,16 @@ function CityController.ShowBuilding(id: number)
 	end
 	local function show()
 		held, tool = nil, "Place"
-		local away = Act.isAway(building.Grid)
-		setGrid(building.Grid)
-		if away then
+		if Act.isAway(building.Grid, true) then
+			if not Act.cross(function()
+				CityController.ShowBuilding(id)
+			end) then
+				Act.isAway(building.Grid)
+				setGrid(building.Grid)
+			end
 			return
 		end
+		setGrid(building.Grid)
 		inspecting = id
 		lookFor = building.Plot
 		refresh()
@@ -4185,6 +4264,18 @@ function CityController:Start()
 		hero.Changed:Connect(function()
 			if isOpen and Act.isAway(grid, true) then
 				setGrid(grid)
+			end
+			-- Back outside with something still to do there: as soon as the golem is up. Going in, the city view opens by
+			-- itself (InsideController).
+			while not hero.IsInside() and not isOpen do
+				local next = Act.crossed()
+				if next == nil then
+					break
+				elseif hostNow() and open(next) then
+					Act.see.Crossing = nil
+					break
+				end
+				task.wait(0.2)
 			end
 		end)
 	end

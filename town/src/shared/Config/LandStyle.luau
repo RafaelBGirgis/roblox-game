@@ -149,6 +149,7 @@ local LandStyle = {
 		SlabClose = { [0] = 0.05, [1] = 0.03, [2] = 0.018, [3] = 0.014, [4] = 0.014 } :: { [number]: number },
 		SlabThick = 0.09,
 		SlabMore = 0.35, -- cells
+		SlabAskew = 0.6, -- so many cells at most its ends may lie aside of the cells it stands for
 
 		Grove = 7, -- cells: trees stand in groups about this far apart
 		GroveFrom = 0.55, -- dice of a group's place over this: trees
@@ -170,6 +171,8 @@ local LandStyle = {
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).
 	Parts = { High = 1350, Medium = 630, Low = 340 } :: { [QualityName]: number },
+	-- And without a touch screen: from 1000 on the parts next to the one being worked on have roofs and walls too
+	ComputerParts = { High = 1350, Medium = 1000, Low = 340 } :: { [QualityName]: number },
 	-- Every other golem, people included
 	OtherParts = { High = 250, Medium = 120, Low = 60 } :: { [QualityName]: number },
 	Rest = 0.03, -- of the parts, kept free for painting
@@ -200,7 +203,7 @@ local LandStyle = {
 	DoorShut = 6,
 	DoorSeconds = 1,
 	ScaleSeconds = 0.45, -- while the golem grows, his town and its people are fitted to him at most this often
-	ResizeSeconds = 0.002, -- of a frame, for moving the houses after that and then sizing their parts
+	ResizeSeconds = 0.002, -- of a frame, for that: whole grids with their houses, at least one, and then the sizes of the houses' parts
 	RedrawSeconds = 0.1, -- land being painted is drawn at most this often
 }
 

@@ -21,9 +21,9 @@ export type GridId =
 	| "Back"
 	| "Crown"
 
--- The switch of CAVERNS.md. Tests and previews run with it on without touching this line in the repository: see
+-- The switch of CAVERNS.md. The game runs with it on; tests and previews set it themselves, whatever it says here: see
 -- "Running with the switch on" there. Keep the line exactly like this, they look for it.
-local CAVERNS = false
+local CAVERNS = true
 
 export type Grid = {
 	Name: string,
@@ -37,6 +37,7 @@ export type Grid = {
 	Depth: number, -- of a cave's room, in body units
 	Shelf: { Rows: number, Drop: number, Out: number }?, -- a deck in steps: after this many rows it goes down and out
 	Round: boolean?, -- corners of the deck are "x"
+	Land: { { number } }?, -- of a deck whose rim is uneven: the first and the last column of each row; all others are "x"
 	People: number, -- how many must live on the golem before it opens; 0 from birth
 	Sun: number, -- share of each weather that reaches it
 	Rain: number,
@@ -49,6 +50,25 @@ export type Grid = {
 local CELL = 0.046 -- body units, both ways: a cottage of 3 x 3 cells is about 0.14 wide
 
 local v = Vector3.new
+-- Behind the head there is a hollow, and at both ends of the first rows the turf of the shoulders hangs down; further out
+-- the green thins out unevenly into bare rock
+local BackLand: { { number } } = {
+	{ 8, 35 },
+	{ 8, 35 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 42 },
+	{ 1, 41 },
+	{ 2, 39 },
+	{ 4, 36 },
+	{ 7, 33 },
+	{ 8, 16 },
+}
+
 local Grids: { [GridId]: Grid } = {
 	Chest = {
 		Name = "Chest",
@@ -135,22 +155,22 @@ local Grids: { [GridId]: Grid } = {
 		Hint = "Swings when you walk. Rich in ore.",
 		Order = 5,
 	},
-	Back = {
+	Back = { -- the green top of his round back, behind the head and the shoulders
 		Name = "Back",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(0, 0.35, 1.19),
+		Center = v(0, 0.7, 1.122),
 		Columns = 42,
-		Rows = 30,
+		Rows = 14,
+		Land = BackLand,
 		Faces = "Back",
 		Depth = 0,
-		Shelf = { Rows = 10, Drop = 0.6, Out = 0 },
 		People = 100,
 		Sun = 0.5,
 		Rain = 0.5,
 		Wind = 0.2,
 		Quake = 0.4,
-		Hint = "Three sheltered terraces.",
+		Hint = "A sheltered slope behind your shoulders.",
 		Order = 6,
 	},
 	LeftLeg = {
@@ -258,7 +278,7 @@ local Ways: { Way } = {
 	{ A = "Chest", ColumnA = 40, RowA = 36, B = "RightShoulder", ColumnB = 6, RowB = 18 },
 	{ A = "LeftShoulder", ColumnA = 4, RowA = 18, B = "LeftArm", ColumnB = 10, RowB = 14 },
 	{ A = "RightShoulder", ColumnA = 27, RowA = 18, B = "RightArm", ColumnB = 9, RowB = 14 },
-	{ A = "Chest", ColumnA = 20, RowA = 20, B = "Back", ColumnB = 22, RowB = 12 },
+	{ A = "Chest", ColumnA = 20, RowA = 20, B = "Back", ColumnB = 22, RowB = 8 },
 	{ A = "Chest", ColumnA = 10, RowA = 1, B = "LeftLeg", ColumnB = 10, RowB = 12 },
 	{ A = "Chest", ColumnA = 31, RowA = 1, B = "RightLeg", ColumnB = 9, RowB = 12 },
 	{ A = "Chest", ColumnA = 20, RowA = 40, B = "Skull", ColumnB = 12, RowB = 1 },
@@ -273,7 +293,7 @@ local CavernWays: { Way } = {
 	{ A = "Chest", ColumnA = 48, RowA = 22, B = "RightShoulder", ColumnB = 6, RowB = 18 },
 	{ A = "LeftShoulder", ColumnA = 4, RowA = 18, B = "LeftArm", ColumnB = 11, RowB = 1 },
 	{ A = "RightShoulder", ColumnA = 27, RowA = 18, B = "RightArm", ColumnB = 11, RowB = 1 },
-	{ A = "Chest", ColumnA = 1, RowA = 22, B = "Back", ColumnB = 22, RowB = 12 },
+	{ A = "Chest", ColumnA = 1, RowA = 22, B = "Back", ColumnB = 22, RowB = 8 },
 	{ A = "Chest", ColumnA = 2, RowA = 44, B = "LeftLeg", ColumnB = 11, RowB = 1 },
 	{ A = "Chest", ColumnA = 47, RowA = 44, B = "RightLeg", ColumnB = 11, RowB = 1 },
 	{ A = "Chest", ColumnA = 24, RowA = 44, B = "Skull", ColumnB = 16, RowB = 1 },
@@ -357,28 +377,17 @@ local CavernPaths: typeof(Paths) = {
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
--- Gentle hills on the Back's terraces, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
+-- Small hills on a level deck, the same on every golem: none now that every deck is a slope. Nothing but water is forbidden on them: a building stands as high as
 -- its middle cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there
 -- (cells), Up its height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
 -- Between the hills of a deck valleys lead to its rim, wide enough for a river; tests/grid_test checks that.
 -- A rocky hill has steeper sides, and rock shows on them.
 export type Hill = { Column: number, Row: number, Wide: number, Deep: number, Up: number, Rocky: boolean? }
-local function hill(column: number, row: number, wide: number, deep: number, up: number, rocky: boolean?): Hill
-	return { Column = column, Row = row, Wide = wide, Deep = deep, Up = up, Rocky = rocky }
-end
 -- A hill is the cap of a flattened ball that is this much wider than what shows of it
 local HillWider = { Gentle = 1.05, Rocky = 1.02 }
-local Hills: { [GridId]: { Hill } } = {
-	Back = { -- each on one terrace
-		hill(10, 6.5, 8, 3.4, 0.055),
-		hill(33, 6.3, 7, 3.4, 0.06),
-		hill(9, 16.8, 7.5, 3.4, 0.06),
-		hill(35, 16.6, 6.5, 3.6, 0.055),
-		hill(21, 26.8, 9, 3.4, 0.055),
-	},
-}
+local Hills: { [GridId]: { Hill } } = {}
 
--- The shoulders and the crown are each ONE mountain, one smooth uneven slope: highest near the middle, running out near
+-- The shoulders, the crown and the back are each ONE mountain, one smooth uneven slope: highest near the middle, running out near
 -- the rim in spurs and hollows. Column and Row are its middle (cells). Tiers are the outlines that give it its shape, from the foot to the summit:
 -- Wide and Deep how far one reaches from the middle (cells), Up how high the ground lies inside it, over the flat ground
 -- (body units). An outline is |x / Wide| ^ Power + |z / Deep| ^ Power = 1, where the radius swells and shrinks by the Waves
@@ -433,6 +442,22 @@ local Mountains: { [GridId]: Mountain } = {
 	LeftShoulder = { Column = 16, Row = 17.5, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
 	-- The left one seen in a mirror
 	RightShoulder = { Column = 15, Row = 17.5, Mirror = true, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
+	-- His back falls away from the shoulders outwards: only the outer side of a broad mountain, whose summit would lie
+	-- where his head is
+	Back = {
+		Column = 21.5,
+		Row = -1,
+		Waves = { wave(3, 0.5, 0.4), wave(5, 0.65, 1.7), wave(8, 0.35, 0.3) },
+		Twist = 0.35,
+		Tiers = {
+			tier(35, 15.6, 0.08, 0, 0, 0.8),
+			tier(34, 13.5, 0.2, 0, 0, 0.8),
+			tier(33, 11.6, 0.32, 0, 0, 0.8),
+			tier(32, 9.6, 0.42, 0, 0, 0.8),
+			tier(31, 7, 0.51, 0, 0, 0.6),
+			tier(30, 4, 0.58, 0, 0, 0.4),
+		},
+	},
 	-- For a castle on the summit; the fourth tier is wide and level, for a wall and a closed moat (KingdomPlans). The
 	-- summit lies towards the face, so that the meadow round it is broad behind and narrow in front
 	Crown = {

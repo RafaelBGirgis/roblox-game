@@ -144,6 +144,10 @@ for _, shape in shapes do
 				cells[cell] = "x"
 			end
 		end
+		local span = if config.Land then config.Land[row] else nil
+		if span and (column < span[1] or column > span[2]) then
+			cells[cell] = "x"
+		end
 		if shape.Id == HEART.Grid then
 			-- A small round cave with the heart in it
 			local x = (column - (HEART.Left + HEART.Right) / 2) / START.Across

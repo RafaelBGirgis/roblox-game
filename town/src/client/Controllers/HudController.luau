@@ -117,9 +117,12 @@ local GROWS = {
 	Head = "Head",
 }
 
--- Rock that was packed on is heard and seen where it lands
+-- Rock that was packed on, and what was built in it, is heard and seen where it lands
 local function feelMass(state: State)
 	local before, now = packed, table.clone(state.Mass or {})
+	for id, list in (state :: any).Cliffs or {} do
+		now[id] = (now[id] or 0) + #list -- either of them grows by one
+	end
 	packed = now
 	local juice: any = controllers.JuiceController
 	if before == nil or juice == nil then
@@ -196,6 +199,13 @@ end
 local function packMass(part: string, more: boolean)
 	if mine() and not fighting then
 		Remotes.FireServer("PackMass", part, more)
+		Feel.Buzz("Place")
+	end
+end
+
+local function settleCliff(part: string, kind: string | false)
+	if mine() and not fighting then
+		Remotes.FireServer("SettleCliff", part, kind)
 		Feel.Buzz("Place")
 	end
 end
@@ -759,6 +769,7 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 		Pick = pickStone,
 		Pack = packMass,
+		Settle = settleCliff,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()

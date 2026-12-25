@@ -7,6 +7,7 @@ local Sim = require("./server_sim")
 return function(h)
 	local STORE = "YouAreTheTown_v1"
 	local expect, check = h.expect, h.check
+	local Carve = h.load("Carve")
 	local GridConfig = h.load("Config/GridConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
 	local SendConfig = h.load("Config/SendConfig")
@@ -26,6 +27,16 @@ return function(h)
 		end)
 	end
 
+	-- A cavern's rock may be packed on one side and not on the other (KingdomPatch): what it says has to be the same
+	local function ground(lands)
+		local plain = {}
+		for id, land in lands do
+			local rock = if Carve.Is(id) then Carve.Rock(id, land) else nil
+			plain[id] = { Cells = land.Cells, Found = land.Found, Rock = rock }
+		end
+		return plain
+	end
+
 	local function town(server, player)
 		return server.Services.TownService:GetState(player.UserId)
 	end
@@ -40,17 +51,6 @@ return function(h)
 		end
 	end
 	local HOUSE = cell("LeftShoulder", 13, 11)
-	local Carve = h.load("Carve")
-	-- A client keeps the rock of a cavern as it was sent, packed; compared is what it says
-	local function plain(state)
-		local seen = table.clone(state)
-		seen.Land = {}
-		for id, land in state.Land do
-			seen.Land[id] =
-				{ Cells = land.Cells, Found = land.Found, Rock = Carve.Is(id) and Carve.Rock(id, land) or nil }
-		end
-		return seen
-	end
 	local LAND = { "Land", "Buildings", "Open", "Castle", "Tier", "Golem", "Festival", "Residents" }
 
 	local function start()
@@ -96,12 +96,12 @@ return function(h)
 		local before = town(server, ann).Land.LeftShoulder.Cells
 		server:send("Paint", ann, "LeftShoulder", { cell("LeftShoulder", 12, 9), cell("LeftShoulder", 11, 9) }, "Road")
 		check(town(server, ann).Land.LeftShoulder.Cells ~= before, "no road")
-		expect(plain(server.Clients[ann].Towns[1]).Land).toEqual(plain(town(server, ann)).Land)
+		expect(ground(server.Clients[ann].Towns[1].Land)).toEqual(ground(town(server, ann).Land))
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
 		expect(#server.Clients[ann].Towns[1].Buildings).toBe(1)
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(0)
 		Sim.advance(3)
-		expect(plain(server.Clients[bob].Towns[1]).Land).toEqual(plain(town(server, ann)).Land)
+		expect(ground(server.Clients[bob].Towns[1].Land)).toEqual(ground(town(server, ann).Land))
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(1)
 		local id = town(server, ann).Buildings[1].Id
 		server:send("Remove", ann, id)
@@ -139,12 +139,17 @@ return function(h)
 		end
 		server.Sensors = {}
 		Sim.advance(25)
-		local real = plain(town(server, ann))
-		local mine, theirs = plain(server.Clients[ann].Towns[1]), plain(server.Clients[bob].Towns[1])
+		local real = town(server, ann)
+		local mine, theirs = server.Clients[ann].Towns[1], server.Clients[bob].Towns[1]
 		for _, key in LAND do
 			if key ~= "Buildings" then
-				expect(mine[key], key).toEqual(real[key])
-				expect(theirs[key], key).toEqual(real[key])
+				local plain = if key == "Land"
+					then ground
+					else function(value)
+						return value
+					end
+				expect(plain(mine[key]), key).toEqual(plain(real[key]))
+				expect(plain(theirs[key]), key).toEqual(plain(real[key]))
 			end
 		end
 		expect(#mine.Buildings).toBe(#real.Buildings)
@@ -430,6 +435,7 @@ return function(h)
 				{ "SendExpedition", "Nowhere", 2, 900 },
 				{ "BuyPower", "Core" },
 				{ "PackMass", "Belly", false },
+				{ "SettleCliff", "Belly", false },
 				{ "PickGolem", "Crystal" },
 				{ "Plan", "Keep", "LeftShoulder", { 430 }, 0, false },
 				{ "Plan", "House", "Crown", { 430 }, 0, true },
@@ -506,7 +512,7 @@ return function(h)
 		expect(mine().PlansWait).toBe(true)
 		expect(theirs().Plans).toBeNil()
 		expect(theirs().PlansWait).toBeNil()
-		expect(plain(theirs()).Land).toEqual(plain(state).Land)
+		expect(ground(theirs().Land)).toEqual(ground(state.Land))
 		-- One of them is taken back
 		server:send("Unplan", ann, { state.Plans[2].Id })
 		expect(#state.Plans).toBe(2)
@@ -594,11 +600,13 @@ return function(h)
 	end)
 
 	test("a stroke in a cave marks at once, and is dug bit by bit; unmark and floors come through too", function()
+		if GridConfig.Caverns then
+			return -- carve_sim_test has the caverns' strokes
+		end
 		local server, ann = start()
 		local cells = {}
-		local top = if GridConfig.Caverns then 6 else 24 -- rock either way
 		for column = 18, 23 do
-			for row = top, top - 3, -1 do
+			for row = 24, 21, -1 do
 				table.insert(cells, cell("Chest", column, row))
 			end
 		end
@@ -634,7 +642,22 @@ return function(h)
 		server:send("PackMass", ann, "Belly", true)
 		expect(state.Mass.Belly).toBe(1)
 		expect(ann.Mass.Belly).toBe(1) -- the body heard of it
+		state.MostPeople = step.People
+		server:send("PackMass", ann, "Belly", true)
+		state.Goods.Wood = 100
+		for _, bad in { { "Belly", "Castle" }, { "Head", "Homes" }, { "Belly", 7 }, { "Belly" }, { {}, false } } do
+			server:send("SettleCliff", ann, bad[1], bad[2])
+		end
+		expect(state.Cliffs).toEqual({})
+		server:send("SettleCliff", ann, "Belly", "Homes")
+		expect(state.Cliffs).toEqual({ Belly = { "Homes" } })
+		expect(ann.Cliffs).toEqual({ Belly = { "Homes" } })
+		server:send("PackMass", ann, "Belly", false)
+		expect(state.Mass.Belly).toBe(2) -- somebody lives there
 		state.MostPeople = 0
+		server:send("SettleCliff", ann, "Belly", false)
+		expect(state.Cliffs).toEqual({})
+		server:send("PackMass", ann, "Belly", false)
 		server:send("PackMass", ann, "Belly", false)
 		expect(state.Mass.Belly or 0).toBe(0)
 	end)
@@ -754,7 +777,7 @@ return function(h)
 		ann = server:join(1)
 		Sim.advance(0.2)
 		local after = town(server, ann)
-		expect(after.Land).toEqual(before.Land)
+		expect(ground(after.Land)).toEqual(ground(before.Land))
 		expect(#after.Buildings).toBe(#before.Buildings)
 		for good in GoodsConfig do
 			check(math.abs(after.Goods[good] - before.Goods[good]) < 5, good)

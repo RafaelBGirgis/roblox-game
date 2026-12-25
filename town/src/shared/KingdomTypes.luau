@@ -84,6 +84,8 @@ export type KingdomState = {
 	Castle: { Rank: number, Walls: number, Moat: number }, -- Rank 0..5; shares of the ring round the Keep
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
+	-- Key of MassConfig.Parts → what stands on the ledges in its rock, from the first on (keys of CliffConfig.Kinds)
+	Cliffs: { [string]: { string } },
 	Expeditions: { Expedition },
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,

@@ -172,7 +172,7 @@ local function fieldsOf(view: View, level: number, memo: Land.Memo?): { Field }
 		Land.Breathe(memo, 60)
 		local middle = Land.Spot(view.Id, 1, first + 1)
 		local walled: { [number]: boolean } = {}
-		if shelf then
+		if shelf or grid.Land then
 			walled[1] = true
 		elseif grid.BodyPart ~= "Head" then
 			walled[if grid.Center.X < 0 then 2 else 4] = true -- the neck
@@ -1270,110 +1270,37 @@ end
 
 local SKIN = 0.5 -- the golem's back, from the middle of the chest
 
-local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number, memo: Land.Memo?)
-	if Land.Again(b, memo, "root", "") then
+-- The green top of his back has its mesh and lies on his own rock. While one of them is missing: earth down into his body
+local function back(b: Kit.Sketch, view: View, field: Field, level: number, memo: Land.Memo?)
+	-- The rock of the sculpture takes its place as soon as that is there
+	local bare = view.Meshed and view.Sculpted
+	if Land.Again(b, memo, "root", if bare then "bare" else "") or bare then
 		return
 	end
-	local grid = GridConfig.Grids[view.Id]
-	local body = SKIN - grid.Center.Z
-	local w = grid.Columns * CELL + LEDGE * 2
-	for index, field in fields do
-		local rim = field.Z + field.Rows / 2 * CELL
-		local inner = field.Z - field.Rows / 2 * CELL - (if index == 1 then 0.03 else 0.12)
-		b.Key = if index == 1 then "root" else `root{index}`
-		b:Block(
-			w,
-			0.09,
-			rim + LEDGE - inner,
-			at(0, field.Y + BASE_TOP - 0.045, (rim + LEDGE + inner) / 2),
-			LAND.Moss,
-			ON
-		)
-		if view.Sculpted then
-			continue
-		end
-		-- The earth reaches from the skin to just behind the rim, down to the next shelf
-		local down = if field.Below then field.Drop else 0.2
-		local deep = rim - 0.07 - body
-		b.Key = `earth{index}`
-		b:Block(
-			w - 0.1,
-			down,
-			deep,
-			at(0, field.Y - 0.07 - down / 2, body + deep / 2),
-			if index == 2 then LAND.Earth:Lerp(LAND.EarthDark, 0.35) else LAND.Earth,
-			ON
-		)
-		if level < 2 then
-			continue
-		end
-		b.Key = `rim{index}`
-		skirt(
-			b,
-			Vector3.new(-w / 2, field.Y, rim + LEDGE),
-			Vector3.new(w / 2, field.Y, rim + LEDGE),
-			Vector3.zAxis,
-			math.min(level, 3),
-			300 + index * 50
-		)
-		if level >= 3 then
-			for _, side in { -1, 1 } do
-				drip(
-					b,
-					Vector3.new(side * w / 2, field.Y - 0.06, field.Z + 0.08),
-					Vector3.xAxis * side,
-					0.28,
-					260 + index
-				)
-			end
-			if field.Below then
-				for i = 1, if level >= 4 then 4 else 2 do
-					boulder(
-						b,
-						Vector3.new(
-							(i - 2.5) * 0.42 + between(index * 9 + i, -0.1, 0.1),
-							field.Y - between(index * 5 + i, 0.32, 0.48),
-							rim - 0.08
-						),
-						between(index * 17 + i, 0.15, 0.24),
-						900 + index * 50 + i * 7
-					)
+	local body = SKIN - GridConfig.Grids[view.Id].Center.Z
+	local every = if level < 2 then 3 else 2
+	for first = 1, field.Rows, every do
+		local last = math.min(field.Rows, first + every - 1)
+		local left, right, low = field.Columns, 1, math.huge
+		for row = first, last do
+			for column = 1, field.Columns do
+				if field.Char(column, row) then
+					left, right = math.min(left, column), math.max(right, column)
+					low = math.min(low, field.Rise(column, row))
 				end
 			end
 		end
-	end
-	if level < 2 or view.Sculpted then
-		return
-	end
-	-- Under the lowest shelf the earth thins out until only roots hang on the back
-	local last = fields[#fields]
-	local rim = last.Z + last.Rows / 2 * CELL - body
-	b.Key = "roots"
-	b:Block(w - 0.24, 0.24, rim * 0.78, at(0, last.Y - 0.33, body + rim * 0.36, -12), LAND.EarthDark, ON)
-	b:Block(w - 0.5, 0.26, rim * 0.5, at(0, last.Y - 0.46, body + rim * 0.2, -20), LAND.RockDark, ON)
-	if level >= 3 then
-		for i = 0, 4 do
-			boulder(
-				b,
-				Vector3.new(
-					-0.7 + i * 0.35,
-					last.Y - between(i + 300, 0.36, 0.52),
-					body + rim * between(i + 310, 0.3, 0.7)
-				),
-				between(i + 320, 0.2, 0.3),
-				330 + i * 7
-			)
-		end
-		for i = 0, 2 do
-			b:Blob(
-				0.72,
-				between(i + 340, 0.2, 0.3),
-				0.14,
-				at(-0.65 + i * 0.65, 0.12, body),
-				if i % 2 == 0 then LAND.Moss else LAND.MossDark,
-				ON
-			)
-		end
+		local rim = pz(field, last) + CELL / 2
+		local tall = 0.5
+		b.Key = `earth{first}`
+		b:Block(
+			(right - left + 1) * CELL,
+			tall,
+			rim - body,
+			at((px(field, left) + px(field, right)) / 2, low - 0.05 - tall / 2, (body + rim) / 2),
+			LAND.Earth,
+			ON
+		)
 	end
 end
 
@@ -1383,7 +1310,7 @@ local RIM = 5 -- cells from the rim of a deck: water further in is not near it
 local function rimWater(view: View): string
 	local grid = GridConfig.Grids[view.Id]
 	local wet = string.gsub(view.Cells, "[^w]", ".")
-	if grid.Round or grid.Shelf then
+	if grid.Round or grid.Shelf or grid.Land then
 		return wet
 	end
 	local rows: { string } = {}
@@ -1425,7 +1352,7 @@ end
 -- Meadow hanging over the straight rims
 local function lips(b: Kit.Sketch, view: View, fields: { Field }, level: number, memo: Land.Memo?)
 	local grid = GridConfig.Grids[view.Id]
-	if level < 2 or view.Meshed or Land.Again(b, memo, "lip", rimWater(view)) then
+	if level < 2 or view.Meshed or grid.Land or Land.Again(b, memo, "lip", rimWater(view)) then
 		return
 	end
 	local x = grid.Columns * CELL / 2 + LEDGE
@@ -1492,7 +1419,7 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	if view.Id == "Crown" then
 		crown(b, view, level, memo)
 	elseif view.Id == "Back" then
-		back(b, view, fields, level, memo)
+		back(b, view, fields[1], level, memo)
 	else
 		shoulder(b, view, level, memo)
 	end
