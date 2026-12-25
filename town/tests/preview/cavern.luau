@@ -388,6 +388,9 @@ local function scene(name, eye, look, seconds, fresh)
 			continue
 		end
 		if thing:IsA("BasePart") then
+			if process.env.SWEEP and thing:GetAttribute("Overhead") and math.max(thing.Size.X, thing.Size.Z) > 40 * 6 then
+				continue -- the dark box behind everything would hide the holes
+			end
 			land += 1
 			kinds[key] = (kinds[key] or 0) + 1
 			write(list, thing, solve(thing), thing:GetAttribute("Overhead"))

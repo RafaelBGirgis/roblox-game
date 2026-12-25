@@ -1246,6 +1246,14 @@ local function keysOf(set: { [number]: boolean }): { number }
 	return keys
 end
 
+-- Places around a plate's rim: the angle, and how far off in halves of its width. A plate is a rounded square.
+local RIM: { Vector2 } = {}
+for i = 0, 15 do
+	local angle = i / 16 * math.pi * 2
+	local square = (math.abs(math.cos(angle)) ^ 3 + math.abs(math.sin(angle)) ^ 3) ^ (1 / 3)
+	table.insert(RIM, Vector2.new(angle, 1 / square))
+end
+
 -- The plates over what is at one level. They may reach into the rock and over lower parts, where nobody sees them, but not
 -- under a higher part: there the crags' lower ends close the roof.
 local function plates(b: Kit.Sketch, field: Field, level: number)
@@ -1285,6 +1293,20 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 	local y = CEILINGS[level]
 	local function lay(key: string, cell: number, x: number, z: number, dice: number): boolean
 		local half = math.min(broad, math.floor((far[cell] + style.Into) * 4 + 0.5) / 4)
+		-- Its rim must not come out of the crags where the roof is higher
+		local turned = between(dice + 4, 0, 360)
+		local corner = 1
+		while bounded and corner <= #RIM and half >= style.Least do
+			local spot = RIM[corner]
+			local angle = math.rad(turned) + spot.X
+			local off = half * spot.Y + style.Clear
+			if (levelAt(field, x + math.cos(angle) * off, z - math.sin(angle) * off) or 0) > level then
+				half -= 0.25
+				corner = 1
+			else
+				corner += 1
+			end
+		end
 		if half < style.Least then
 			return false
 		end
@@ -1311,7 +1333,7 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 				(y + lift + (MESH.Roof.High - MESH.Roof.Low) / 2 * share) * CELL,
 				fz(field, z),
 				between(dice + 3, -style.Lean, style.Lean),
-				between(dice + 4, 0, 360),
+				turned,
 				between(dice + 5, -style.Lean, style.Lean)
 			),
 			tint(roofColor(field, x, z), dice + 6, style.Tint),
