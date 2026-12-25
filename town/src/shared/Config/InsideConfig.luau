@@ -107,6 +107,10 @@ local Heroes: { [string]: Hero } = {
 }
 
 return table.freeze({
+	-- The whole of the hero's game. While this is false, going inside is the camera on the golem's chest as before and
+	-- nothing of what follows is used. Switched on after a run in Studio.
+	Enabled = false,
+
 	Cell = CELL,
 	Scale = SCALE,
 
@@ -147,6 +151,33 @@ return table.freeze({
 		Out = 9, -- how far before that wall one arrives
 	}),
 	StartOut = 30, -- how far before the heart the hero begins
+
+	-- Coming and going (InsideService)
+	Slots = 64, -- stages there is room for; nobody else gets in while all are taken
+	ReadySeconds = 5, -- the hero is held at the start until the client has built its ground, or for this long
+	EnterRest = 1.5, -- seconds between two times of going in or out
+	SleepLids = 1, -- the eyelids of the golem that waits outside: shut
+	DoorRest = 0.6, -- seconds after a door before the next one takes the hero
+	Reach = 0.5, -- studs a hero may be outside a door's block and still be taken through
+
+	-- The camera behind the hero (view "Foot"): Roblox's own, with these limits in studs
+	Foot = table.freeze({ Zoom = 16, ZoomMin = 4, ZoomMax = 60, Down = 0.35 }),
+	-- The camera over the grid (view "Above", Shared/InsideCamera). A grid that stands as a wall of rooms (a cave of
+	-- KINGDOM.md) is looked at from before its open side instead, nearly level.
+	Above = table.freeze({
+		Pitch = 55, -- degrees down
+		WallPitch = 12,
+		WallTurn = 50, -- degrees to each side of straight on, before a wall
+		Zoom = 110, -- studs from what it looks at, at first
+		ZoomMin = 30,
+		ZoomMax = 320,
+		FieldOfView = 50,
+		Glide = 10, -- how fast the view follows what was asked for
+		KeySlide = 0.9, -- of the zoom, in studs per second, with the keys
+		KeyTurn = 90, -- degrees per second with Q and E
+		WheelZoom = 0.88,
+		TwistLeast = 6, -- pixels two fingers must be apart before their twist counts
+	}),
 
 	Heroes = table.freeze(Heroes),
 })

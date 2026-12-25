@@ -418,7 +418,9 @@ local function lookAround(crowd: Crowd, camera: Camera?, now: number)
 			local eye = camera.CFrame.Position
 			local offset = world - eye
 			local distance = math.max(0.01, offset.Magnitude)
-			local facing = -offset:Dot((place:VectorToWorldSpace(middle.Out))) / distance
+			-- On the hero's stage (HERO.md) the camera stands in the district itself, behind its middle as often as before it
+			local within = crowd.Host:GetAttribute("Stage") == true and distance < middle.Size * crowd.Scale * 1.5
+			local facing = if within then 1 else -offset:Dot((place:VectorToWorldSpace(middle.Out))) / distance
 			local slack = if before[id] then 0.05 else 0
 			if facing < (if GridConfig.Grids[id].Kind == "Cave" then 0.12 else -0.1) - slack then
 				continue
@@ -427,7 +429,7 @@ local function lookAround(crowd: Crowd, camera: Camera?, now: number)
 			local share = math.min(1, middle.Size * crowd.Scale / distance)
 			local off = math.acos(math.clamp(offset:Dot(camera.CFrame.LookVector) / distance, -1, 1))
 			local beyond = off - math.asin(share) * 0.7
-			if beyond > PEOPLE.ViewAngle * (1 + slack) then
+			if beyond > PEOPLE.ViewAngle * (1 + slack) and not within then
 				continue
 			end
 			local rim = math.max(0, off / PEOPLE.ViewAngle)

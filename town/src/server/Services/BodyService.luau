@@ -21,13 +21,18 @@ local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
 local DeedRules = require(ReplicatedStorage.Shared.DeedRules)
 local Golem = require(ReplicatedStorage.Shared.Golem)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
+local HeroLook = require(ReplicatedStorage.Shared.HeroLook)
+local InsideConfig = require(ReplicatedStorage.Shared.Config.InsideConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
+local TravelConfig = require(ReplicatedStorage.Shared.Config.TravelConfig)
 local Types = require(ReplicatedStorage.Shared.Types)
 local Validate = require(ReplicatedStorage.Shared.Util.Validate)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
+
+local Sleeper = require(script.Parent.Parent.World.Sleeper)
 
 local GIANTS = "Giants" -- collision group: giants walk through each other, so nobody can shove a town over
 local BASE_SCALE = 4 -- WorldConfig's speeds are for this size
@@ -62,6 +67,17 @@ type Body = {
 	QuietUntil: number,
 }
 
+-- A player who walks inside the golem as its hero (HERO.md): the body is the hero's, and the golem sits in the world
+-- without it. See BecomeHero.
+type Hero = {
+	StandIn: Model, -- the golem that waits, with the town on it
+	Scale: number, -- its size
+	Ground: number, -- the height it sits on
+	Seat: CFrame, -- of its root
+	Back: CFrame, -- the ground the golem stands on again, and the way it looks
+	At: Vector3, -- where its senses are read
+}
+
 local BodyService = { Priority = 20 }
 
 local services: { [string]: any } = {}
@@ -75,6 +91,8 @@ local golems: { [Player]: string } = {} -- the stone each player is made of
 local runeSpeed: { [Player]: number } = {} -- share of speed that runes add, see SetRunes
 local runeMarks: { [Player]: string } = {}
 local foundNext: { [Player]: string } = {} -- a place the next Sample reports, see Found
+local heroes: { [Player]: Hero } = {}
+local comeBack: { [Player]: CFrame } = {} -- where the next body stands: its golem sat there when the hero's body was lost
 
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -103,6 +121,13 @@ local function standHeight(body: Body): number
 end
 
 local function applySpeed(body: Body)
+	if heroes[body.Player] then
+		local pace = InsideConfig.Hero.WalkSpeed * body.Share
+		if math.abs(body.Humanoid.WalkSpeed - pace) > 0.25 then
+			body.Humanoid.WalkSpeed = pace
+		end
+		return
+	end
 	local speed = (WorldConfig.WalkSpeed + (WorldConfig.RunSpeed - WorldConfig.WalkSpeed) * body.Run)
 		* sizeFactor(body.Scale)
 		* body.Share
@@ -118,7 +143,9 @@ local function applyScale(body: Body, scale: number)
 	Golem.Settle(body.Character)
 	body.Humanoid.HipHeight = body.Hip * scale
 	body.Humanoid.UseJumpPower = false
-	body.Humanoid.JumpHeight = WorldConfig.JumpHeight * sizeFactor(scale)
+	body.Humanoid.JumpHeight = if heroes[body.Player]
+		then InsideConfig.Hero.JumpHeight
+		else WorldConfig.JumpHeight * sizeFactor(scale)
 	applySpeed(body)
 	body.Character:SetAttribute("BodyScale", scale)
 end
@@ -216,6 +243,10 @@ end
 
 -- Where a new or lost body belongs: a fighter's place is on Battle Isle, not the meadow.
 local function homeSpot(player: Player): CFrame
+	local back = comeBack[player]
+	if back and not fighting[player] then
+		return back
+	end
 	if fighting[player] then
 		return services.WorldService:IsleSpawn(math.random(1, IslandConfig.Isle.Spawns))
 	end
@@ -275,6 +306,10 @@ local function hideAvatar(character: Model)
 		if shell and item:IsDescendantOf(shell) then
 			return
 		end
+		local kit = character:FindFirstChild(HeroLook.Folder)
+		if kit and item:IsDescendantOf(kit) then
+			return -- what a hero wears is seen
+		end
 		if item:IsA("BasePart") or item:IsA("Decal") then
 			item.Transparency = 1
 		elseif item:IsA("Accoutrement") or item:IsA("Clothing") or item:IsA("ShirtGraphic") then
@@ -288,7 +323,13 @@ local function hideAvatar(character: Model)
 	end
 end
 
+local refreshHero: (body: Body) -> ()
+
 local function dress(body: Body)
+	if heroes[body.Player] then
+		refreshHero(body) -- the stone is on the golem that waits outside
+		return
+	end
 	Golem.Dress(body.Character, body.Scale, golems[body.Player] or GolemConfig.Default, body.Player.UserId)
 end
 
@@ -303,9 +344,12 @@ end
 
 local spawnBody: (player: Player) -> ()
 
+local endHero: (player: Player) -> ()
+
 local function dropBody(player: Player)
 	local body = bodies[player]
 	bodies[player] = nil
+	endHero(player) -- a hero's body that is lost: the next one is the golem again
 	if body then
 		endPush(body)
 		if body.SitTween then
@@ -384,6 +428,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	moveDoors(body)
 	dress(body)
 	place(body, homeSpot(player))
+	comeBack[player] = nil
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
 	character:SetAttribute("Runes", runeMarks[player] or "")
@@ -421,6 +466,22 @@ function spawnBody(player: Player)
 	end
 	if bodies[player] == nil and player.Parent == Players then
 		task.delay(BodyConfig.RespawnSeconds, spawnBody, player)
+	end
+end
+
+local becomeGolem: (player: Player) -> boolean
+
+-- Whoever moves a golem or takes it into a fight gets the golem: a player who is inside as a hero comes out first.
+local function wake(player: Player)
+	if heroes[player] == nil then
+		return
+	end
+	local inside: any = services.InsideService
+	if inside then
+		inside:Leave(player)
+	end
+	if heroes[player] then
+		becomeGolem(player)
 	end
 end
 
@@ -489,8 +550,8 @@ end
 
 function BodyService:SetSitting(player: Player, sitting: boolean)
 	local body = bodies[player]
-	if body == nil then
-		return
+	if body == nil or heroes[player] then
+		return -- a hero's golem sits already, and the hero does not
 	end
 	if not sitting then
 		standUp(body)
@@ -506,6 +567,7 @@ end
 -- Puts a body somewhere, standing, whatever its size. `frame` is the ground to stand on (or up to a body's height
 -- above it) and the way to look. Ends a push or a sit.
 function BodyService:Teleport(player: Player, frame: CFrame)
+	wake(player)
 	local body = bodies[player]
 	if body == nil or frame.Position ~= frame.Position then
 		return
@@ -519,7 +581,7 @@ end
 -- Pushes that overlap add up. A body that is just being teleported stays where it is put.
 function BodyService:Push(player: Player, velocity: Vector3)
 	local body = bodies[player]
-	if body == nil or velocity ~= velocity then
+	if body == nil or velocity ~= velocity or heroes[player] then
 		return
 	end
 	standUp(body)
@@ -579,6 +641,9 @@ end
 -- During a fight nobody sits, and neither landings nor pushes shake the town. A fighter who loses the body, or falls
 -- out of the world, comes back on Battle Isle instead of the meadow. Does not move the body: Teleport does.
 function BodyService:SetFighting(player: Player, isFighting: boolean)
+	if isFighting then
+		wake(player)
+	end
 	fighting[player] = if isFighting and player.Parent == Players then true else nil
 	local body = bodies[player]
 	if body == nil then
@@ -643,9 +708,14 @@ local function grow(body: Body)
 end
 
 function BodyService:SetTier(player: Player, tier: number)
+	local changed = tiers[player] ~= tier
 	tiers[player] = tier
 	local body = bodies[player]
-	if body then
+	if body and heroes[player] then
+		if changed then
+			refreshHero(body) -- the golem that waits outside grows; the hero does not
+		end
+	elseif body then
 		task.spawn(grow, body)
 	end
 end
@@ -767,6 +837,13 @@ local function update(dt: number)
 			end
 			continue
 		end
+		if heroes[body.Player] then
+			-- The golem rests while its player walks inside; what the hero does there shakes nothing
+			body.Still += dt
+			body.Speed, body.Impact, body.Felt, body.FallPeak = 0, 0, 0, 0
+			body.Last = body.Root.Position
+			continue
+		end
 		feel(body, dt, now)
 		if body.Sitting then
 			continue
@@ -801,16 +878,17 @@ function BodyService:Sample(player: Player): Types.Sensors
 			At = found,
 		}
 	end
-	local at = body.Root.Position
+	local hero = heroes[player]
+	local at = if hero then hero.At else body.Root.Position
 	local impact = body.Impact
 	body.Impact = 0
 	return {
-		Speed = math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
-		Impact = impact,
+		Speed = if hero then 0 else math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
+		Impact = if hero then 0 else impact,
 		Rain = world:RainAt(at),
 		Sun = world:SunAt(at),
 		Cold = world:ColdAt(at),
-		Submerged = submersion(body),
+		Submerged = if hero then 0 else submersion(body),
 		StillSeconds = body.Still,
 		Night = world:IsNight(),
 		Gathering = world:GatheringAt(at),
@@ -824,7 +902,7 @@ end
 -- here takes nothing from Sample. nil without a body.
 function BodyService:Feel(player: Player): DeedRules.Sample?
 	local body = bodies[player]
-	if body == nil or body.Root.Parent == nil then
+	if body == nil or body.Root.Parent == nil or heroes[player] then
 		return nil
 	end
 	local world = services.WorldService
@@ -865,6 +943,10 @@ function BodyService:SetRunes(player: Player, marks: string, speed: number)
 		body.Character:SetAttribute("Runes", marks)
 		applySpeed(body)
 	end
+	local hero = heroes[player]
+	if hero then
+		hero.StandIn:SetAttribute("Runes", marks)
+	end
 end
 
 function BodyService:BodyPosition(host: Model): Vector3?
@@ -879,7 +961,233 @@ function BodyService:GetHost(player: Player): (Model?, number)
 	if body == nil then
 		return nil, 0
 	end
+	local hero = heroes[player]
+	if hero then
+		return hero.StandIn, body.Still -- the golem that waits outside carries the town
+	end
 	return body.Character, if fighting[player] then 0 else body.Still
+end
+
+-- The hero ---------------------------------------------------------------------------------------------------
+-- HERO.md. The player's own body is the hero: the stone comes off, the body is held at ordinary size and wears the kit
+-- of its golem kind. The golem stays in the world as a seated stand-in (World/Sleeper) that carries the tag, the town's
+-- id and everything else clients and services know a golem by, so GetHost, the bridges and the weather go on with it.
+
+local function seatOf(ground: Vector3, look: Vector3, scale: number): CFrame
+	local at = ground + Vector3.new(0, BodyConfig.SitUnits * scale, 0)
+	return CFrame.lookAt(at, at + look)
+end
+
+local function standIn(player: Player, seat: CFrame, scale: number): Model
+	local kind = golems[player] or GolemConfig.Default
+	local model = Sleeper.Build(seat, scale, kind, player.UserId, player.DisplayName)
+	model:SetAttribute("TownId", player.UserId)
+	model:SetAttribute("Runes", runeMarks[player] or "")
+	CollectionService:AddTag(model, "TownHost")
+	model.Parent = workspace
+	return model
+end
+
+-- The body as a hero is seen: skin and clothes in the hero's colours, and the kit
+local function showHero(body: Body)
+	local kind = golems[body.Player] or GolemConfig.Default
+	local character = body.Character
+	local colors = HeroLook.Colors(kind)
+	local own = character:FindFirstChildOfClass("BodyColors")
+	if own then
+		own:Destroy() -- or it would paint over the hero's
+	end
+	for _, part in character:GetChildren() do
+		local color = colors[part.Name]
+		if part:IsA("BasePart") and color then
+			part.Color = color
+			part.Material = Enum.Material.SmoothPlastic
+			part.Transparency = 0
+			for _, item in part:GetChildren() do
+				if item:IsA("Decal") then
+					item.Transparency = 0
+				end
+			end
+		end
+	end
+	HeroLook.Dress(character, kind)
+	character:SetAttribute("Hero", kind)
+end
+
+-- And as the body inside a golem is: not at all
+local function hideHero(body: Body)
+	local character = body.Character
+	HeroLook.Undress(character)
+	character:SetAttribute("Hero", nil)
+	for _, item in character:GetDescendants() do
+		if item:IsA("BasePart") or item:IsA("Decal") then
+			item.Transparency = 1
+		end
+	end
+end
+
+-- The stone or the size of a golem changed while its player is inside
+function refreshHero(body: Body)
+	local player = body.Player
+	local hero = heroes[player]
+	if hero == nil then
+		return
+	end
+	local held = heldScales[player]
+	heldScales[player] = nil
+	local scale = tierScale(player)
+	heldScales[player] = held
+	local look = hero.Seat.LookVector
+	local ground = Vector3.new(hero.Seat.Position.X, hero.Ground, hero.Seat.Position.Z)
+	local before = hero.StandIn
+	hero.Scale = scale
+	hero.Seat = seatOf(ground, look, scale)
+	hero.StandIn = standIn(player, hero.Seat, scale)
+	before:Destroy()
+	local torso = hero.StandIn:FindFirstChild("UpperTorso")
+	hero.At = if torso and torso:IsA("BasePart") then torso.Position else hero.Seat.Position
+	showHero(body)
+end
+
+function endHero(player: Player)
+	local hero = heroes[player]
+	if hero == nil then
+		return
+	end
+	heroes[player] = nil
+	heldScales[player] = nil
+	hero.StandIn:Destroy()
+	if player.Parent == Players then
+		comeBack[player] = hero.Back
+	end
+end
+
+function BodyService:IsHero(player: Player): boolean
+	return heroes[player] ~= nil
+end
+
+-- Where a hero's body is now, nil without one
+function BodyService:HeroPosition(player: Player): Vector3?
+	local body = bodies[player]
+	return if body and heroes[player] and body.Root.Parent then body.Root.Position else nil
+end
+
+-- Puts a hero somewhere on its stage: `frame` is the ground to stand on and the way to look. The server has no ground
+-- there (each player's machine builds its own), so the body is held still until HoldHero lets it go.
+function BodyService:PlaceHero(player: Player, frame: CFrame)
+	local body = bodies[player]
+	if body == nil or heroes[player] == nil or frame.Position ~= frame.Position then
+		return
+	end
+	body.Root.Anchored = true
+	body.Hold += 1 -- no earlier teleport lets go of it now
+	endPush(body)
+	local at = frame.Position + Vector3.new(0, standHeight(body) + 0.3, 0)
+	body.Root.AssemblyLinearVelocity = Vector3.zero
+	body.Root.AssemblyAngularVelocity = Vector3.zero
+	body.Character:PivotTo(CFrame.lookAt(at, at + flatLook(frame)))
+	forgetMotion(body)
+end
+
+function BodyService:HoldHero(player: Player, held: boolean)
+	local body = bodies[player]
+	if body and heroes[player] then
+		body.Hold += 1
+		body.Root.Anchored = held
+	end
+end
+
+-- The player becomes the hero of their golem and stands at `start` (see PlaceHero), held. The golem sits down where it
+-- stands and waits. False, and why, when that can't be now.
+function BodyService:BecomeHero(player: Player, start: CFrame): (boolean, string?)
+	local body = bodies[player]
+	if heroes[player] then
+		return false, nil
+	elseif body == nil or body.Root.Parent == nil or body.Humanoid.Health <= 0 or player.Parent ~= Players then
+		return false, "Your golem is not ready yet."
+	elseif fighting[player] then
+		return false, "Finish your fight first."
+	end
+	local at = body.Root.Position
+	local ground = groundUnder(at, standHeight(body) * 1.25)
+	local falling = not body.Sitting and math.abs(body.Root.AssemblyLinearVelocity.Y) > WorldConfig.SoftLanding
+	if ground == nil or falling then
+		return false, "Find solid ground to sit on."
+	end
+	standUp(body)
+	body.SitBefore = nil
+	endPush(body)
+	local scale = body.Scale
+	local look = flatLook(body.Root.CFrame)
+	local foot = Vector3.new(at.X, ground, at.Z)
+	local seat = seatOf(foot, look, scale)
+	local model = standIn(player, seat, scale)
+	local torso = model:FindFirstChild("UpperTorso")
+	heroes[player] = {
+		StandIn = model,
+		Scale = scale,
+		Ground = ground,
+		Seat = seat,
+		Back = CFrame.lookAt(foot, foot + look),
+		At = if torso and torso:IsA("BasePart") then torso.Position else seat.Position,
+	}
+	-- The body is no golem now: nobody draws a town on it
+	local character = body.Character
+	CollectionService:RemoveTag(character, "TownHost")
+	character:SetAttribute("TownId", nil)
+	Golem.Undress(character)
+	body.Share = 1
+	BodyService:HoldScale(player, InsideConfig.Hero.Scale, true) -- before the teleport, at once
+	applySpeed(body)
+	showHero(body)
+	BodyService:PlaceHero(player, start)
+	return true, nil
+end
+
+-- The player is the golem again, standing where it sat. True when there was a hero to end. A body that is dead or gone
+-- stays as it is: the next one wakes there as the golem (dropBody).
+function becomeGolem(player: Player): boolean
+	local hero = heroes[player]
+	if hero == nil then
+		return false
+	end
+	local body = bodies[player]
+	if body == nil or body.Root.Parent == nil or body.Humanoid.Health <= 0 then
+		return true
+	end
+	heroes[player] = nil
+	local character = body.Character
+	hideHero(body)
+	body.Root.Anchored = true
+	BodyService:HoldScale(player, nil, true) -- before the teleport, at once
+	body.Share = 1
+	applySpeed(body)
+	dress(body)
+	character:SetAttribute("TownId", player.UserId)
+	character:SetAttribute("Sitting", false)
+	CollectionService:AddTag(character, "TownHost")
+	hero.StandIn:Destroy()
+	moveDoors(body)
+	-- Held until the island is there again on the player's own machine, which owns the body: it was far away, and the
+	-- golem would fall through land that has not arrived. A teleport that follows (a fight) takes over.
+	body.Root.Anchored = true
+	place(body, hero.Back)
+	body.Hold += 1
+	local hold = body.Hold
+	task.spawn(function()
+		pcall(function()
+			player:RequestStreamAroundAsync(hero.Back.Position, TravelConfig.StreamSeconds)
+		end)
+		if bodies[player] == body and body.Hold == hold and not body.Sitting and not heroes[player] then
+			body.Root.Anchored = false
+			forgetMotion(body)
+		end
+	end)
+	return true
+end
+
+function BodyService:BecomeGolem(player: Player): boolean
+	return becomeGolem(player)
 end
 
 function BodyService:Init(loaded: { [string]: any })
@@ -911,6 +1219,7 @@ function BodyService:Start()
 		foundNext[player] = nil
 		skins[player] = nil
 		heldScales[player] = nil
+		comeBack[player] = nil
 	end)
 	for _, player in Players:GetPlayers() do
 		task.spawn(spawnBody, player)

@@ -20,6 +20,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -2522,6 +2523,16 @@ end
 
 -- Straight into the caves, from play or from another part of the body.
 function CityController.GoInside()
+	-- The hero's game (HERO.md): the way in is a walk through the kingdom, and the same key leads out again
+	local hero = controllers.InsideController
+	if InsideConfig.Enabled and hero then
+		visited = true
+		if isOpen then
+			close(true)
+		end
+		hero.Toggle()
+		return
+	end
 	local home = GridConfig.Heart.Grid
 	local function inside()
 		local goal, state = goalNow(), mine()
@@ -3380,6 +3391,9 @@ end
 -- The first time the camera goes in by itself: the caves are what this game is about, and nobody should have to look for
 -- them. Who has dug already only gets the arrow on the HUD.
 local function welcome()
+	if InsideConfig.Enabled and controllers.InsideController then
+		return -- nobody is made a hero without asking
+	end
 	task.wait(CityUiConfig.ArriveSeconds)
 	local since = os.clock()
 	while not visited and os.clock() - since < CityUiConfig.ArriveWithin do

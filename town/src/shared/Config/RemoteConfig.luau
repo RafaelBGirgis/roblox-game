@@ -97,6 +97,15 @@ local definitions: { [string]: RemoteDefinition } = {
 	Deed = { Kind = "Event", Direction = "ToClient" },
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+
+	-- The hero inside the golem (HERO.md), behind InsideConfig.Enabled. No arguments: the golem sits down where it
+	-- stands and the player walks through the kingdom as its hero; back out again; "my ground is built, let go of me".
+	InsideEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	InsideLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	InsideReady = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 4 },
+	-- To this player. (state: { Inside: boolean, Slot: number, Hero: string }): Slot is the stage's, for Inside.Origin;
+	-- Hero a key of InsideConfig.Heroes
+	InsideState = { Kind = "Event", Direction = "ToClient" },
 }
 
 for _, definition in definitions do
