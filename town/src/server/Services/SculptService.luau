@@ -104,6 +104,7 @@ local function make(set: string)
 				local fidelity = if index % 2 == 0 then Enum.RenderFidelity.Precise else Enum.RenderFidelity.Automatic
 				local part = meshPart(Sculpture.Read(set, name, rest), fidelity, rest)
 				part.Name = name
+				part:SetAttribute("MeshSet", set) -- copies keep it; PaceController counts by it
 				part.Anchored = true
 				part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 				part.Color, part.Material = Color3.new(1, 1, 1), Enum.Material.SmoothPlastic
