@@ -19,6 +19,7 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local Types = require(Shared.Types)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
+local Settings = require(script.Parent.Parent:WaitForChild("Ui"):WaitForChild("Settings"))
 local LimbDoors = require(script.Parent.Parent:WaitForChild("City"):WaitForChild("LimbDoors"))
 
 local GolemController = { Priority = 70 }
@@ -56,7 +57,7 @@ for _, stone in GolemShape.Chest do
 end
 
 -- What was last shown of a golem: every stone, or the big ones only
-type Look = { Shell: Instance, Near: boolean, At: number }
+type Look = { Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number }
 
 local lives: { [Instance]: Life } = {}
 local looks: { [Instance]: Look } = {}
@@ -131,8 +132,41 @@ local function showDetail(host: Model, far: number, now: number)
 	local near = far <= reach * (if same and look.Near then GolemConfig.DetailSlack else 1)
 	-- Stones of a far shell may still arrive: looked through again now and then
 	if look == nil or not same or look.Near ~= near or (not near and now >= look.At) then
-		looks[host] = { Shell = shell, Near = near, At = now + GolemConfig.DetailLookSeconds }
+		local new: Look = {
+			Shell = shell,
+			Near = near,
+			At = now + GolemConfig.DetailLookSeconds,
+			-- As the server dresses it, until showWear has been here
+			Light = look ~= nil and same and look.Light,
+			Shadow = look == nil or not same or look.Shadow,
+			Count = if look and same then look.Count else 0,
+		}
+		looks[host] = new
 		Golem.ShowDetail(shell, near)
+	end
+end
+
+-- A sculpted golem wears lighter meshes on phones and far away. The server's parts stay; only their shape changes here.
+local function showWear(host: Model, far: number)
+	local look = looks[host]
+	if look == nil or look.Shell:GetAttribute(Golem.Sculpted) ~= true then
+		return
+	end
+	local light, shadow = Golem.Wears(Settings.Level(), far, Body.Scale(host), look.Light, look.Shadow)
+	local count = #look.Shell:GetChildren()
+	local more = count ~= look.Count -- stones that arrived late came as the server made them
+	look.Count = count
+	if shadow ~= look.Shadow or (more and not shadow) then
+		look.Shadow = shadow
+		Golem.Shade(look.Shell, shadow)
+	end
+	local kind = host:GetAttribute("GolemKind")
+	if
+		typeof(kind) == "string"
+		and (light ~= look.Light or (more and light))
+		and Golem.Wear(look.Shell, kind, light)
+	then
+		look.Light = light
 	end
 end
 
@@ -336,6 +370,7 @@ local function step(dt: number)
 		end
 		local far = (torso.Position - camera.CFrame.Position).Magnitude
 		showDetail(host, far, now)
+		showWear(host, far)
 		if far > GolemConfig.AnimateWithin then
 			continue
 		end

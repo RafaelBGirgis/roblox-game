@@ -12,6 +12,20 @@ function Rules.FactorOf(degrees: number): number
 	return 1 / math.tan(math.rad(math.clamp(degrees, 0.05, 45)))
 end
 
+-- What scenery is drawn at, of a quality of Ui/Settings. Phones are one step lower than what the player chose; with "Auto"
+-- it is `measured`, what this device manages.
+function Rules.Level(quality: string, measured: string, touch: boolean): string
+	if quality == "Auto" then
+		return measured
+	end
+	return if touch then DetailConfig.TouchStep[quality] or quality else quality
+end
+
+-- Whether scenery of this size casts a shadow at a level of Rules.Level. Every caster is drawn about four times more.
+function Rules.Casts(level: string, longest: number): boolean
+	return longest >= (DetailConfig.ShadowFrom[level] or 0)
+end
+
 -- The factor for a quality of Ui/Settings; phones are one step lower.
 function Rules.Factor(quality: string, touch: boolean): number
 	local level = if touch then DetailConfig.TouchStep[quality] or quality else quality

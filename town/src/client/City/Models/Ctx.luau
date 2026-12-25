@@ -23,6 +23,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityConfig)
 local CityStyle = require(ReplicatedStorage:WaitForChild("Shared").Config.CityStyle)
+local Shade = require(script.Parent.Shade)
 
 export type Detail = "Full" | "Simple" | "Block"
 export type Place = "Deck" | "Cave"
@@ -325,7 +326,7 @@ function Ctx.Finish(self: Ctx): Model
 		return a.Volume > b.Volume
 	end)
 	for i = 1, math.min(#parts, SHADOWS[self.Detail]) do
-		parts[i].Part.CastShadow = true
+		Shade.Cast(parts[i].Part, self.Cell)
 	end
 	table.clear(self.Drawn)
 	return self.Model

@@ -50,6 +50,7 @@ LUNE_RUNS = [
     ("deeds_run", ""),
     ("detail_run", ""),
     ("mass_body", ""),
+    ("phone_limits", ""),
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("camera_glide", ""),
