@@ -15,11 +15,29 @@ local IslandConfig = {
 		Below = 0.8, -- studs under the surface, or it flickers against the water that is there
 		Thick = 0.02,
 		Move = 16, -- studs: they follow the golem in steps of this
-		Color = Color3.fromRGB(41, 95, 105), -- looks like the water around noon and at night
-		-- Under a low sun a flat part loses light and water does not, so the colour is then made up for it: measured on the
-		-- screen in Studio from 8 in the morning to midnight, within 3 of 255 but for dusk (8)
-		Sun = { Full = 4.33, Water = 0.262, Shade = 0.083, Light = 0.21 },
-		SunSeconds = 1,
+		-- A flat part takes the light of the sun otherwise than water does, so it gets a colour for every hour, with straight
+		-- lines between: measured on the screen in Studio against the water beside it
+		Colors = {
+			{ Hour = 0, Color = Color3.fromRGB(38, 88, 97) },
+			{ Hour = 5.8, Color = Color3.fromRGB(33, 91, 100) },
+			{ Hour = 6.07, Color = Color3.fromRGB(42, 111, 99) },
+			{ Hour = 6.16, Color = Color3.fromRGB(40, 142, 100) },
+			{ Hour = 6.24, Color = Color3.fromRGB(39, 143, 100) },
+			{ Hour = 6.42, Color = Color3.fromRGB(40, 140, 130) },
+			{ Hour = 6.62, Color = Color3.fromRGB(35, 130, 135) },
+			{ Hour = 8, Color = Color3.fromRGB(29, 108, 119) },
+			{ Hour = 10, Color = Color3.fromRGB(22, 92, 103) },
+			{ Hour = 12, Color = Color3.fromRGB(19, 89, 99) },
+			{ Hour = 14, Color = Color3.fromRGB(22, 92, 103) },
+			{ Hour = 16, Color = Color3.fromRGB(29, 108, 119) },
+			{ Hour = 17, Color = Color3.fromRGB(32, 127, 135) },
+			{ Hour = 17.5, Color = Color3.fromRGB(34, 135, 139) },
+			{ Hour = 17.65, Color = Color3.fromRGB(33, 103, 107) },
+			{ Hour = 17.8, Color = Color3.fromRGB(35, 92, 99) },
+			{ Hour = 18.3, Color = Color3.fromRGB(37, 91, 99) },
+			{ Hour = 24, Color = Color3.fromRGB(38, 88, 97) },
+		},
+		ColorSeconds = 0.25, -- how often: a day is only 7 minutes long
 	},
 
 	Chunk = 128, -- the ground is written in squares this wide

@@ -37,7 +37,7 @@ local function build()
 		part.Anchored = true
 		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
 		part.Material = Enum.Material.SmoothPlastic
-		part.Color = LOOK.Color
+		part.Color = LOOK.Colors[1].Color
 		part.Size = Vector3.new(BIGGEST, 1, BIGGEST)
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.Brick
@@ -60,12 +60,16 @@ end
 
 -- As bright as the water beside it at this time of day
 local function tint()
-	local sun = LOOK.Sun
-	local high = math.max(Lighting:GetSunDirection().Y, 0)
-	local more = 1 + (sun.Water / (sun.Shade + sun.Light * high) - 1) * math.min(high * sun.Full, 1)
-	local share = more ^ (1 / 2.2)
-	local base = LOOK.Color
-	local color = Color3.new(base.R * share, base.G * share, base.B * share)
+	local hour = Lighting.ClockTime
+	local colors = LOOK.Colors
+	local color = colors[#colors].Color
+	for index = 2, #colors do
+		local before, after = colors[index - 1], colors[index]
+		if hour <= after.Hour then
+			color = before.Color:Lerp(after.Color, (hour - before.Hour) / (after.Hour - before.Hour))
+			break
+		end
+	end
 	for _, sheet in sheets do
 		sheet.Part.Color = color
 	end
@@ -74,7 +78,7 @@ end
 local function step(dt: number)
 	wait -= dt
 	if wait <= 0 then
-		wait = LOOK.SunSeconds
+		wait = LOOK.ColorSeconds
 		tint()
 	end
 	local character = player.Character
