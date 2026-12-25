@@ -1,5 +1,5 @@
 --!nonstrict
--- Travelling between waystones: the real TravelService with its real rules, on stand-ins for bodies, time and the
+-- Travelling to found places: the real TravelService with its real rules, on stand-ins for bodies, time and the
 -- network. Every refusal, the wait before the jump, and where golems of all sizes end up.
 local Vector = {}
 local function vector(x, y, z)
@@ -115,7 +115,15 @@ return function(h)
 					return frame
 				end,
 			},
-			Enum = { RaycastFilterType = {} },
+			Enum = setmetatable({}, {
+				__index = function()
+					return setmetatable({}, {
+						__index = function(_, name)
+							return name
+						end,
+					})
+				end,
+			}),
 			OverlapParams = {
 				new = function()
 					return {}
@@ -270,7 +278,7 @@ return function(h)
 	h.test("nonsense from a client is dropped without a word", function()
 		local server = start()
 		local ann = server.Join(1)
-		for _, junk in { 5, true, {}, "", "Nowhere", string.rep("x", 5000), 0 / 0, "OldBoot", "__index" } do
+		for _, junk in { 5, true, {}, "", "Nowhere", string.rep("x", 5000), 0 / 0, "RuneRunner", "__index" } do
 			server.Ask(ann, junk)
 		end
 		server.Ask(ann, nil)
@@ -290,7 +298,9 @@ return function(h)
 			check(string.find(told, text) ~= nil, `said "{told}"`)
 			expect(#server.Jumps).toBe(0)
 		end
-		refused("Walk to that stone", "WayFen")
+		refused("Walk there once", "WayFen")
+		refused("Walk there once", "TeaTable")
+		refused("Walk there once", "Harrowmead")
 		server.Fighting[1] = true
 		refused("fight")
 		server.Fighting[1] = nil
@@ -357,11 +367,25 @@ return function(h)
 		expect(#server.Jumps).toBe(0)
 	end)
 
-	h.test("eight golems of any size fit around every stone, dry and apart", function()
-		for id, stone in Discoveries do
-			if not stone.Waystone then
-				continue
-			end
+	h.test("every hidden place, kingdom and the stair to the Deep can be travelled to", function()
+		local Destinations = h.load("Destinations")
+		local Realms = h.load("Config/RealmConfig").Realms
+		for id, place in Discoveries do
+			check((Destinations.Places[id] ~= nil) == not place.Deed, id)
+		end
+		for id, realm in Realms do
+			check(Destinations.Places[id] ~= nil, id)
+			local gate = vector(realm.Gate[1], realm.Y + 12, realm.Gate[2])
+			expect(Destinations.SiteAt(gate)).toBe(id)
+		end
+		expect(Destinations.SiteAt(Destinations.Places.DeepDoor.Position)).toBe("DeepDoor")
+		expect(Destinations.SiteAt(World.SpawnPosition)).toBeNil()
+		expect(Destinations.SiteAt(vector(0, 5000, 0))).toBeNil()
+	end)
+
+	h.test("eight golems of any size fit around every place, dry, apart and in its own region", function()
+		local Land = h.load("World/Land")
+		for id, stone in h.load("Destinations").Places do
 			for _, scale in { 4, 7.5, 14 } do
 				local server = start()
 				local players = {}
@@ -376,6 +400,7 @@ return function(h)
 				expect(#server.Jumps, `{id} at {scale}`).toBe(8)
 				for index, jump in server.Jumps do
 					local at = jump.Frame
+					check(Land.RegionAt(at.X, at.Z) == stone.Region, `{id}: in another region at {scale}`)
 					check(at.Y > World.WaterLevel, `{id}: in the water at {scale}`)
 					check(flat(at, stone.Position) >= stone.Radius + scale * 0.9, `{id}: too close at {scale}`)
 					for other = index + 1, 8 do

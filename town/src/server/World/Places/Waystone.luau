@@ -1,5 +1,5 @@
 --!strict
--- A tall leaning stone with a rune that glows: the same warm stone in every area, because the same giants set them. Whoever has found one can travel to it from the map.
+-- A tall leaning stone with a rune that glows: the same warm stone in every area, because the same giants set them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent

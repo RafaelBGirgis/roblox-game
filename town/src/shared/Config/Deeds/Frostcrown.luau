@@ -1,7 +1,7 @@
 --!strict
 -- Things to do on the Frostcrown, all for the Snowed-in One and those who live under his hand: his watch fires, the shafts that the
 -- snow shut, the road house in the ice, the cairn at the pass. What stands there is in World/Deeds/Frostcrown, what the doer
--- sees change in client/Deeds/Frostcrown. Within is three to five times what the smallest golem needs (scale 4, 58 studs a
+-- sees change in client/Deeds/Frostcrown. Within is three to five times what the smallest golem needs (scale 4, 29 studs a
 -- second, 0.7 of that uphill): quick, but never unfair.
 local Types = require(script.Parent.Types)
 
@@ -13,16 +13,16 @@ local deeds: { Types.Deed } = {
 		Done = "Four fires on his back! Nobody will lose the way tonight.",
 		Steps = {
 			{ Kind = "Stomp", Text = "Stomp to strike the first spark", X = 884, Z = 34, Radius = 32, Count = 1 },
-			{ Kind = "Reach", Text = "Carry the fire to the next bowl", X = 910, Z = -80, Radius = 30, Within = 15 },
+			{ Kind = "Reach", Text = "Carry the fire to the next bowl", X = 910, Z = -80, Radius = 30, Within = 30 },
 			{
 				Kind = "Reach",
 				Text = "On along the ridge, before it dies",
 				X = 920,
 				Z = -190,
 				Radius = 30,
-				Within = 13,
+				Within = 26,
 			},
-			{ Kind = "Reach", Text = "The last bowl", X = 910, Z = -270, Radius = 30, Within = 11 },
+			{ Kind = "Reach", Text = "The last bowl", X = 910, Z = -270, Radius = 30, Within = 22 },
 		},
 		Reward = { Ore = 8 },
 		Again = 900,
@@ -55,7 +55,7 @@ local deeds: { Types.Deed } = {
 				Z = 226,
 				Radius = 32,
 				Carry = "Ember",
-				Within = 26,
+				Within = 52,
 			},
 			{
 				Kind = "Stand",

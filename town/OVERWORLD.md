@@ -5,7 +5,13 @@ organic", "take inspiration from age of empires two for the hills" (clear high a
 He chose Roblox's smooth Terrain for the ground. Everything that stands on it is made of Parts in code.
 
 About 4,300 by 3,900 studs, eight regions, 18 times the land of the first island. Golems are 21 to 73 studs tall (scale 4 to 14)
-and run 58 to 108 studs a second, so something worth seeing comes every 10 seconds or so.
+and go slowly, like giants: at full stride 29 to 54 studs a second (`WorldConfig.StrollShare`, half of what they run in fights and in the
+Deep). So something worth seeing comes every 20 seconds or so, and the map takes a golem back to wherever it has been.
+
+**Teleports.** `Shared/Destinations` lists where one can travel from the map: every place of `DiscoveryConfig` but the runes, and the sites, which
+are the little kingdoms and the stair to the Deep. Each opens by going there once (kept in `state.Discoveries`) and glows on the map from then on.
+`TravelService` decides and finds dry, free ground beside the place in the same region; how close counts as found is `TravelConfig.SiteReach`.
+A new kind of place needs only an entry in Destinations.
 
 - `Config/RegionConfig`: regions, coast, peaks, rivers, roads. `Config/WorldConfig`: gather places, clouds, lake, mountain.
   `Config/DiscoveryConfig`: places to find, each with the region that builds it. Positions are on the ground; the land is flattened there.

@@ -88,7 +88,7 @@ local deeds: { Types.Deed } = {
 				Z = STONES[2][2],
 				Radius = 26,
 				Count = 2,
-				Within = 45,
+				Within = 90,
 			},
 			{
 				Kind = "Stomp",
@@ -97,7 +97,7 @@ local deeds: { Types.Deed } = {
 				Z = STONES[3][2],
 				Radius = 26,
 				Count = 3,
-				Within = 45,
+				Within = 90,
 			},
 			{
 				Kind = "Stomp",
@@ -106,7 +106,7 @@ local deeds: { Types.Deed } = {
 				Z = STONES[4][2],
 				Radius = 28,
 				Count = 4,
-				Within = 45,
+				Within = 90,
 			},
 		},
 		Reward = { Herbs = 14, Clay = 10 },

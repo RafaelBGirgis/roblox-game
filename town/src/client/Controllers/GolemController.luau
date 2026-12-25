@@ -269,7 +269,7 @@ local function effort(host: Model, scale: number): number
 		return 0
 	end
 	local velocity = torso.AssemblyLinearVelocity
-	local top = WorldConfig.RunSpeed * (scale / 4) ^ BodyConfig.SpeedPower
+	local top = WorldConfig.RunSpeed * WorldConfig.StrollShare * (scale / 4) ^ BodyConfig.SpeedPower
 	return math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / top, 0, 1)
 end
 

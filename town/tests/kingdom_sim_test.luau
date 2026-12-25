@@ -978,6 +978,15 @@ return function(h)
 		local events = run(state, 2, { At = "OldBoot" })
 		expect(count(events, "Discovery", "OldBoot")).toBe(1)
 		expect(state.Discoveries.OldBoot).toBe(true)
+		-- A kingdom, and quietly the stair to the Deep: once, no hidden places, kept in the save
+		events = run(state, 2, { At = "Harrowmead" })
+		expect(count(events, "SiteFound", "Harrowmead")).toBe(1)
+		expect(count(events, "Discovery")).toBe(0)
+		expect(count(run(state, 2, { At = "Harrowmead" }), "SiteFound")).toBe(0)
+		expect(count(run(state, 2, { At = "DeepDoor" }), "SiteFound")).toBe(0)
+		local back = KingdomSim.Import(KingdomSim.Export(state), 3, "Back")
+		expect(back.Discoveries.Harrowmead).toBe(true)
+		expect(back.Discoveries.DeepDoor).toBe(true)
 		state.Totals.Quakes = 3
 		state.Culture.Wind = 100
 		events = run(state, 90)

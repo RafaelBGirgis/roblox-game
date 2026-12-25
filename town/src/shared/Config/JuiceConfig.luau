@@ -150,7 +150,7 @@ local JuiceConfig = {
 		Dust = 8,
 		SlowSpeed = 0.35, -- studs/s per unit of scale under which it stands
 		LeastRest = 0.16, -- seconds between two steps
-		RunSpeed = 7.5, -- studs/s per unit of scale at which a step is at its loudest
+		RunSpeed = 3.75, -- studs/s per unit of scale at which a step is at its loudest
 	},
 	-- Falling speeds (studs/s, at scale 4) at which a landing is just felt and at its hardest
 	-- Gap: how far under the soles the ground is when it has landed and when it has left it, per unit of scale

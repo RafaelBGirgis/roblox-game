@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeedConfig = require(Shared.Config.DeedConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
+local Destinations = require(Shared.Destinations)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Land = require(Shared.World.Land)
@@ -31,7 +32,7 @@ local Screen = require(Ui.Screen)
 
 local CLIENT = TravelConfig.Client
 local ANSWER_SECONDS = 3 -- how long the key waits for the server
-local DOOR = "DeepDoor"
+local DOOR = Destinations.Door
 local MOSS = "OldMoss"
 local GOLD = Color3.fromRGB(246, 184, 62)
 local KEY_NAMES: { [string]: string } = { Keys = "N", Gamepad = "L1" }
@@ -96,6 +97,24 @@ local function regionName(id: string): string
 	return RegionConfig.Regions[DiscoveryConfig[id].Region].Name
 end
 
+-- Where a journey goes: a waystone stands for its region.
+local function placeName(id: string): string
+	local place = DiscoveryConfig[id]
+	return if place and place.Waystone then regionName(id) else Destinations.Places[id].Name
+end
+
+-- Whether the golem has been there and the way is open.
+local function canTravel(id: string): boolean
+	local place, state = Destinations.Places[id], mine()
+	return place ~= nil and state ~= nil and isFound(id) and Unlocks.IsRegionOpen(state, place.Region)
+end
+
+-- What the key on the card would travel to.
+local function destination(): string?
+	local id = chosen or looked
+	return if id and canTravel(id) then id else nil
+end
+
 -- What goes on in the world: MomentController knows, and without it the clock that it reads itself.
 local function momentNow(): MapGuide.Moment?
 	local found, now = pcall(function(): any
@@ -133,7 +152,7 @@ local function refreshSigns()
 	end
 	local found: { string } = {}
 	for id, is in state.Discoveries or {} do
-		if is and DiscoveryConfig[id] then
+		if is and (DiscoveryConfig[id] or Destinations.Sites[id]) then
 			table.insert(found, id)
 		end
 	end
@@ -141,18 +160,19 @@ local function refreshSigns()
 	local moment = momentNow()
 	local double = if moment and moment.Running then moment.Region else ""
 	local stars, regions = MapGuide.Stars(state)
-	local what = `signs {table.concat(found, " ")} stars {stars} going {seen.Going or ""} double {double} cooling`
+	local gamepad = Screen.Input() == "Gamepad"
+	local what =
+		`signs {table.concat(found, " ")} stars {stars} going {seen.Going or ""} double {double} gamepad {gamepad} cooling`
 	for _, deed in DeedConfig.List do
 		if isCooling(deed.Id) then
 			what ..= " " .. deed.Id
 		end
 	end
 	local realms: { string } = {}
-	if Unlocks.IsOpen(state, "Trade") then
-		for id, realm in RealmConfig.Realms do
-			if Unlocks.IsRegionOpen(state, realm.Region) then
-				table.insert(realms, id)
-			end
+	local trades = Unlocks.IsOpen(state, "Trade")
+	for id, realm in RealmConfig.Realms do
+		if Unlocks.IsRegionOpen(state, realm.Region) and (trades or isFound(id)) then
+			table.insert(realms, id)
 		end
 	end
 	table.sort(realms)
@@ -168,8 +188,9 @@ local function refreshSigns()
 
 	local known: { [string]: boolean } = {}
 	for _, id in found do
-		if DiscoveryConfig[id].Waystone then
-			known[DiscoveryConfig[id].Region] = true
+		local place = DiscoveryConfig[id]
+		if place and place.Waystone then
+			known[place.Region] = true
 		end
 	end
 	local ids: { string } = {}
@@ -182,10 +203,11 @@ local function refreshSigns()
 	local stones: { MapView.Stone } = {}
 	local signs: { MapView.Sign } = {}
 	local function sign(new: MapView.Sign)
+		new.Key = new.Go and gamepad
 		table.insert(signs, new)
 	end
 	local doorX, doorY = MapLayout.At(DeepConfig.Door.Position.X, DeepConfig.Door.Position.Z)
-	sign({ Id = DOOR, X = doorX, Y = doorY, Look = "Door", Icon = "Deep" })
+	sign({ Id = DOOR, X = doorX, Y = doorY, Look = "Door", Icon = "Deep", Go = canTravel(DOOR) })
 	-- He never walks, and may be too far away to be there on this machine
 	local mossX, mossY = MapLayout.At(WorldConfig.OldMoss.Position.X, WorldConfig.OldMoss.Position.Z)
 	sign({ Id = MOSS, X = mossX, Y = mossY, Look = "Moss", Icon = "Golem" })
@@ -206,15 +228,15 @@ local function refreshSigns()
 			}
 			table.insert(stones, stone)
 		elseif isFound(id) then
-			sign({ Id = id, X = x, Y = y, Look = "Place", Icon = id })
+			sign({ Id = id, X = x, Y = y, Look = "Place", Icon = id, Go = canTravel(id) })
 		elseif known[place.Region] then
 			sign({ Id = id, X = x, Y = y, Look = "Unknown", Icon = "" })
 		end
 	end
-	-- The little kingdoms, once this town trades (TRADE.md)
+	-- The little kingdoms, once this town trades (TRADE.md) or has been there
 	for _, id in realms do
 		local x, y = MapLayout.At(RealmConfig.Realms[id].X, RealmConfig.Realms[id].Z)
-		sign({ Id = id, X = x, Y = y, Look = "Place", Icon = "Castle" })
+		sign({ Id = id, X = x, Y = y, Look = "Place", Icon = "Castle", Go = canTravel(id) })
 	end
 	for index, gather in WorldConfig.Gathers do
 		local at = Land.RegionAt(gather.At.X, gather.At.Z)
@@ -312,27 +334,47 @@ local function regionCard(id: string)
 	}, nil)
 end
 
+-- What the key to travel says, and whether it can be pressed.
+local function goKey(): (string, boolean)
+	local left = readyAt - os.clock()
+	if asked then
+		return "...", false
+	end
+	return if left > 0 then `In {math.ceil(left)} s` else "Go!", left <= 0
+end
+
 local function refreshCard()
 	local id = chosen
 	if id == nil then
 		if looked then
 			local name, text = describe(looked)
-			local more = if regionOf(looked) then ABOUT else nil
-			view.SetCard({ Name = name, Text = text, CanGo = false, More = more }, nil)
+			local inRegions = regionOf(looked) ~= nil
+			if destination() == nil then
+				if Destinations.Sites[looked] and not isFound(looked) then
+					text ..= " Go there once, and you can travel back."
+				end
+				view.SetCard({ Name = name, Text = text, CanGo = false, More = if inRegions then ABOUT else nil }, nil)
+				return
+			end
+			local go, ready = goKey()
+			view.SetCard(
+				{ Name = name, Text = text, Go = go, CanGo = ready, More = if inRegions then ABOUT_SHORT else nil },
+				nil
+			)
 			return
 		elseif about then
 			regionCard(about)
 			return
 		end
 		local any = false
-		for other, place in DiscoveryConfig do
-			any = any or (place.Waystone == true and isFound(other))
+		for other in Destinations.Places do
+			any = any or canTravel(other)
 		end
 		view.SetCard({
 			Name = "Where to?",
 			Text = if any
-				then "Choose a glowing stone to travel there. Tap the land to see what a region holds."
-				else "Find a tall stone with a light in it to travel back to it. Tap the land to see what a region holds.",
+				then "Choose a place that glows to travel there. Tap the land to see what a region holds."
+				else "Find a place, and you can travel back to it. Look for a tall stone with a light. Tap the land to see what a region holds.",
 			CanGo = false,
 		}, nil)
 		return
@@ -342,13 +384,12 @@ local function refreshCard()
 		view.SetCard({ Name = "Not found yet", Text = place.Hint, CanGo = false, More = ABOUT }, id)
 		return
 	end
-	local left = readyAt - os.clock()
-	local waiting = asked ~= nil
+	local go, ready = goKey()
 	view.SetCard({
 		Name = `Travel to {regionName(id)}?`,
 		Text = RegionConfig.Regions[place.Region].Text,
-		Go = if waiting then "..." elseif left > 0 then `In {math.ceil(left)} s` else "Go!",
-		CanGo = not waiting and left <= 0,
+		Go = go,
+		CanGo = ready,
 		More = ABOUT_SHORT,
 	}, id)
 end
@@ -518,8 +559,8 @@ local function toggle()
 end
 
 local function go()
-	local id = chosen
-	if id == nil or not isFound(id) or asked or os.clock() < readyAt then
+	local id = destination()
+	if id == nil or asked or os.clock() < readyAt then
 		return
 	end
 	asked = { Id = id, Until = os.clock() + ANSWER_SECONDS }
@@ -546,11 +587,11 @@ end
 
 local function onTravelled(step: string, id: string)
 	asked = nil
-	if step == "Go" and DiscoveryConfig[id] then
+	if step == "Go" and Destinations.Places[id] then
 		jump += 1
 		covered = true
 		MapController.Close()
-		curtain.Close(`Off to {regionName(id)}...`)
+		curtain.Close(`Off to {placeName(id)}...`)
 		refreshKey()
 		uncover(jump, CLIENT.MostCovered)
 	elseif step == "There" then
@@ -634,6 +675,12 @@ function MapController:Init(loaded: { [string]: any })
 			refreshCard()
 			refreshMoment()
 		end,
+		Sign = function(id: string)
+			chosen, looked, about = nil, id, nil
+			refreshCard()
+			refreshMoment()
+			focus()
+		end,
 		Go = go,
 		More = function()
 			local thing = chosen or looked
@@ -713,9 +760,9 @@ function MapController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		local code = input.KeyCode
 		if open and code == Enum.KeyCode.ButtonB then
-			if (chosen or about) and Screen.Input() == "Gamepad" then
-				local before = chosen
-				chosen, about = nil, nil
+			if (chosen or looked or about) and Screen.Input() == "Gamepad" then
+				local before = chosen or looked
+				chosen, looked, about = nil, nil, nil
 				refreshCard()
 				refreshMoment()
 				GuiService.SelectedObject = view.First(before)

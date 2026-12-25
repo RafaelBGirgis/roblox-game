@@ -82,8 +82,8 @@ local deeds: { Types.Deed } = {
 		Done = "The light went all the way along! And look what came up out of the ground behind it.",
 		Steps = {
 			{ Kind = "Reach", Text = "Touch the first root stone", X = 1340, Z = 1952, Radius = 30 },
-			{ Kind = "Reach", Text = "Run with the light to the next", X = 1354, Z = 2004, Radius = 30, Within = 14 },
-			{ Kind = "Reach", Text = "And on to the last stone", X = 1392, Z = 2044, Radius = 30, Within = 14 },
+			{ Kind = "Reach", Text = "Run with the light to the next", X = 1354, Z = 2004, Radius = 30, Within = 28 },
+			{ Kind = "Reach", Text = "And on to the last stone", X = 1392, Z = 2044, Radius = 30, Within = 28 },
 			{
 				Kind = "Run",
 				Text = "Run round it until it stays",

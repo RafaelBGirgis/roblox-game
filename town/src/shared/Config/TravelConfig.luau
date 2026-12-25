@@ -1,19 +1,22 @@
 --!strict
--- Travelling between waystones, and the map of the world. Studs and seconds; pixels are layout pixels.
+-- Travelling to found places, and the map of the world. Studs and seconds; pixels are layout pixels.
 local rgb = Color3.fromRGB
 
 local TravelConfig = {
-	Gap = 1, -- a golem arrives this far outside the waystone's own circle, for each unit of its scale: half a body
-	-- Two bodies arriving at one stone stay this far apart, for each unit of their scales, plus Room
+	Gap = 1, -- a golem arrives this far outside the place's own circle, for each unit of its scale: half a body
+	-- Two bodies arriving at one place stay this far apart, for each unit of their scales, plus Room
 	BodyShare = 1.1,
 	Room = 4,
-	Rings = 3, -- circles of places around a stone, one behind the other
+	Rings = 10, -- circles of spots around a place, one behind the other: so many reach the shore from inside the big lake
 	RingStep = 30,
 	PlacesOnRing = 16,
 	DryAbove = 1.5, -- over the water's surface
 	SteepMost = 0.55, -- rise over run
 	Lift = 1, -- the body is let down onto the ground from here
 	ReserveSeconds = 3, -- a place stays taken this long for a body that is on its way
+
+	-- How far outside its own circle a kingdom, or the stair to the Deep, counts as found; Height: up or down
+	SiteReach = { Realm = 40, Door = 24, Height = 120 },
 
 	Cooldown = 8, -- after arriving
 	FadeSeconds = 0.55, -- the server waits this long, so that the screen is covered when the body jumps

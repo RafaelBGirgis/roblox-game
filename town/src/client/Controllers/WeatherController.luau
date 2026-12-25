@@ -253,7 +253,7 @@ end
 local function moveStreaks(dt: number, root: BasePart, scale: number)
 	local velocity = root.AssemblyLinearVelocity
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
-	local top = WorldConfig.RunSpeed * (scale / 4) ^ BodyConfig.SpeedPower
+	local top = WorldConfig.RunSpeed * WorldConfig.StrollShare * (scale / 4) ^ BodyConfig.SpeedPower
 	local from = WeatherConfig.WindFrom
 	local running = math.clamp((flat.Magnitude / top - from) / (1 - from), 0, 1)
 	local wind = Weather.WindAt(root.Position)

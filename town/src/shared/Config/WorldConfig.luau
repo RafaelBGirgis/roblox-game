@@ -78,7 +78,9 @@ local WorldConfig = {
 	DaySeconds = 420, -- a whole day and night
 	NightShare = 0.35,
 
-	-- Movement of a body at scale 4; bigger bodies are a little faster
+	-- Movement of a body at scale 4; bigger bodies are a little faster. On Battle Isle and in the Deep it is as quick as
+	-- this; everywhere else a golem goes at StrollShare of it, slowly, like the giant that it is.
+	StrollShare = 0.5,
 	WalkSpeed = 34,
 	RunSpeed = 58,
 	JumpHeight = 16,
