@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityConfig)
 local Ctx = require(script.Ctx)
+local Meshed = require(script.Meshed)
 local Walls = require(script.Walls)
 
 export type Draw = (ctx: Ctx.Ctx) -> ()
@@ -40,6 +41,11 @@ function Models.Build(
 	cell: number,
 	place: Ctx.Place
 ): Model
+	-- Made in Blender, if its meshes are there (Meshed); else of parts
+	local meshed = Meshed.Build(kind, level, detail, seed, cell, place)
+	if meshed then
+		return meshed
+	end
 	local ctx = Ctx.new(kind, level, detail, seed, cell, place)
 	local draw = draws[kind] or plain
 	draw(ctx)
@@ -53,6 +59,10 @@ end
 -- One cell of kingdom wall. `mask` tells which neighbours are wall or gatehouse too: 1 = behind (+Z, next row), 2 = +X (next
 -- column), 4 = in front (-Z), 8 = -X. The pivot is the middle of the cell on the ground.
 function Models.Wall(mask: number, detail: Ctx.Detail, cell: number): Model
+	local meshed = Meshed.Wall(mask, detail, cell)
+	if meshed then
+		return meshed
+	end
 	local ctx = Ctx.new("Wall", 1, detail, mask, cell, "Deck")
 	Walls.Cell(ctx, mask)
 	return ctx:Finish()
@@ -60,6 +70,10 @@ end
 
 -- A straight piece of wall along X, `length` cells long, in far fewer parts than cell by cell. The pivot is its middle.
 function Models.WallRun(length: number, detail: Ctx.Detail, cell: number): Model
+	local meshed = Meshed.WallRun(length, detail, cell)
+	if meshed then
+		return meshed
+	end
 	local ctx = Ctx.new("Wall", 1, detail, length, cell, "Deck")
 	Walls.Run(ctx, length)
 	return ctx:Finish()
@@ -67,9 +81,18 @@ end
 
 -- One cell of road over water. It leads along Z; turn it for a road along X. Several in a row join up.
 function Models.Bridge(cell: number, detail: Ctx.Detail?): Model
+	local meshed = Meshed.Bridge(cell, detail)
+	if meshed then
+		return meshed
+	end
 	local ctx = Ctx.new("Bridge", 1, detail or "Full", 1, cell, "Deck")
 	Walls.Bridge(ctx)
 	return ctx:Finish()
 end
+
+-- For the renderer: Stamp(kind, detail) is part of a building's look and changes when its meshes arrive; Arrived(callback)
+-- tells when to look again
+Models.Stamp = Meshed.Stamp
+Models.Arrived = Meshed.Arrived
 
 return table.freeze(Models)

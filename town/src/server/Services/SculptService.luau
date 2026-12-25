@@ -76,6 +76,10 @@ local function want(set: string)
 	if asked[set] or MeshConfig.Sets[set] == nil then
 		return
 	end
+	-- Named in MeshConfig before its shapes were written: nothing to make, and nothing to warn about
+	if script.Parent.Parent.Sculpture:FindFirstChild(set) == nil then
+		return
+	end
 	asked[set] = true
 	table.insert(queue, set)
 	if working then
