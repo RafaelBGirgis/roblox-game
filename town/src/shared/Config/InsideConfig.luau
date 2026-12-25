@@ -157,6 +157,8 @@ return table.freeze({
 		Level = -360, -- of their floors, from the stage's origin; over Floor
 		Gap = 72, -- between the rock of one and the rock of the next: the slopes at their rims fall away into it
 		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
+		Short = 0.3, -- cells: a piece of the line in a room's corner that is shorter gets no wall of its own
+		WallThick = 1, -- of that wall, behind the line that is drawn
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
 
