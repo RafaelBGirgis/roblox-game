@@ -61,7 +61,7 @@ check(
 check(model:GetAttribute("ChestDoor") == GolemConfig.DoorAjarSculpted, "a hole in the chest while walking about")
 
 local doors = Golem.Doors(shell)
-check(#doors == 14, `{#doors} stones close the chest`)
+check(#doors == 20, `{#doors} stones close the chest`)
 local function gone()
 	local n = 0
 	for _, stone in doors do
@@ -72,9 +72,9 @@ end
 Golem.SetDoors(doors, SCALE, 0)
 check(gone() == 0, "shut: all are there")
 Golem.SetDoors(doors, SCALE, GolemConfig.DoorAjarSculpted / 100)
-check(gone() >= 2 and gone() <= 6, `ajar: {gone()} have made way`)
+check(gone() == 8, `ajar: {gone()} have made way`)
 Golem.SetDoors(doors, SCALE, 1)
-check(gone() == 14, "open: all have")
+check(gone() == 20, "open: all have")
 Golem.SetLids(shell, SCALE, 1, 0)
 check(math.abs(shell.LidLeft.Size.Y - GolemShape.SculptedLid.ShutHeight * SCALE) < 1e-3, "eyes shut")
 

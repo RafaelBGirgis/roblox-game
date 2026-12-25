@@ -310,6 +310,7 @@ end
 local Fakes = { Deep = 0, Below = false, Trips = false, Barracks = false, Bags = 0 }
 controllers.DeepController = {
 	Changed = Stub.Signal(),
+	NearChanged = Stub.Signal(),
 	Enter = function()
 		Fakes.Deep += 1
 	end,

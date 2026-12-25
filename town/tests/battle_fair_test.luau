@@ -76,6 +76,20 @@ return function(h)
 		expect(BattleSim.RockShare(false, false, false)).toBe(1)
 	end)
 
+	test("a shove of a giant who goes for another one passes a player by", function()
+		local function hits(goesFor, byRival)
+			return BattleSim.ShoveHits({
+				{ Distance = 12, Share = BattleSim.RockShare(byRival, false, false) }, -- another giant
+				{ Distance = 5, Share = BattleSim.RockShare(byRival, true, goesFor) }, -- a player, nearer
+			})
+		end
+		expect(hits(false, true)).toBe(1) -- meant for the giant behind the player, and it lands there
+		expect(hits(true, true)).toBe(2) -- the giant who goes for the player hits them as ever
+		expect(hits(false, false)).toBe(2) -- and so does another player: the nearest
+		expect(BattleSim.ShoveHits({ { Distance = 5, Share = BattleSim.RockShare(true, true, false) } })).toBe(nil)
+		expect(BattleSim.ShoveHits({})).toBe(nil)
+	end)
+
 	test("every golem in a round has its own kind of stone", function()
 		local kinds = { "Slate", "Clay", "Ember", "Fieldstone", "Crystal" }
 		local taken = { "Clay" } -- the player's

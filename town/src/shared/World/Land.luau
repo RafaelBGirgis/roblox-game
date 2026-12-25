@@ -31,6 +31,7 @@ type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, O
 
 local SEED = RegionConfig.Seed
 local LEVEL: number = WorldConfig.WaterLevel
+local LIFT: number = WorldConfig.TerrainLift
 local BED = -44 -- of the sea
 local BUCKET = 128
 local WARP = 230 -- how far the borders of regions wander
@@ -305,6 +306,13 @@ function Land.HeightAt(x: number, z: number): number
 		end
 	end
 	return height
+end
+
+-- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
+-- HeightAt is what World/Ground asks for, and Terrain shows it higher, see WorldConfig.TerrainLift. Not for water, for
+-- what flies, or for the terrain, the map and the server's things, which all count from HeightAt.
+function Land.StandAt(x: number, z: number): number
+	return Land.HeightAt(x, z) + LIFT
 end
 
 function Land.RegionAt(x: number, z: number): RegionId?

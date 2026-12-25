@@ -72,7 +72,7 @@ local function chance(a: number, b: number): number
 end
 
 local function ground(x: number, z: number): Vector3
-	return v3(x, math.max(Land.HeightAt(x, z), -6), z)
+	return v3(x, math.max(Land.StandAt(x, z), -6), z)
 end
 
 -- The biggest blocks of a sleeper near (x, z), if the land there is loaded: chest, hips, head, thighs

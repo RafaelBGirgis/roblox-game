@@ -200,7 +200,7 @@ end
 local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 	local function at(x: number, z: number): Vector3
 		local point = base * Vector3.new(x, 0, z)
-		return Vector3.new(point.X, Land.HeightAt(point.X, point.Z), point.Z)
+		return Vector3.new(point.X, Land.StandAt(point.X, point.Z), point.Z)
 	end
 	local middle = at(0, 2)
 	local signAt = at(-10, -20)

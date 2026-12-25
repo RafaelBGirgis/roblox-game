@@ -8,6 +8,9 @@ local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
 local Models = require(ReplicatedStorage.Shared.Models)
 
 local SET = "WorldHomeFolk"
+local RABBIT = LifeConfig.Rabbit
+-- The model is moved by its middle: so far that is above its feet
+local RABBIT_MIDDLE = Models.Data(SET, "Rabbit").Size.Y / 2 * RABBIT.Scale
 
 local rgb = Color3.fromRGB
 local WINGS = { rgb(255, 150, 170), rgb(255, 220, 96), rgb(150, 200, 255), rgb(196, 150, 250), rgb(255, 255, 250) }
@@ -94,7 +97,7 @@ local Rabbit: LifeConfig.Kind = {
 	Where = "Ground",
 	Build = function(): Model
 		local model = creature("Rabbit")
-		body(model, "Rabbit", 0.95, FUR[1 + built % #FUR])
+		body(model, "Rabbit", RABBIT.Scale, FUR[1 + built % #FUR])
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -118,8 +121,7 @@ local Rabbit: LifeConfig.Kind = {
 		memory.Duck = (memory.Duck or 0) + (duck - (memory.Duck or 0)) * math.min(1, dt * 6)
 		local hop = if moving then math.abs(math.sin(state.Clock * (if speed > 20 then 12 else 6))) * 1.8 else 0
 		local nibble = if moving then 0 else math.sin(state.Clock * 5 + state.Seed * 7) * 0.08
-		local ground = Land.HeightAt(spot.X, spot.Z)
-		local y = ground + 1.5 + hop * (1 - memory.Duck) - memory.Duck * 3.3
+		local y = Land.StandAt(spot.X, spot.Z) + RABBIT_MIDDLE + hop * (1 - memory.Duck) - memory.Duck * RABBIT.Duck
 		return facing(state, Vector3.new(spot.X, y, spot.Z), step) * CFrame.Angles(nibble - hop * 0.12, 0, 0)
 	end,
 }

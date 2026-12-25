@@ -42,6 +42,11 @@ end
 -- Everything else about the shape of the land is in RegionConfig.
 local WorldConfig = {
 	WaterLevel = -6, -- the sea, the rivers and the lakes
+	-- How far the surface of the Terrain lies above Land.HeightAt. World/Ground fills voxels of 4 studs up to that height,
+	-- the top one in part (its occupancy). Roblox does not draw the surface at the top of that filling but half a voxel
+	-- over it, between the middles of the voxels: 2 studs on level ground (HeightAt 0 is walked on at 2.00), and down
+	-- to 1.5 on hills, where it rounds slopes off.
+	TerrainLift = 2,
 	SpawnPosition = Vector3.new(0, 4, 0),
 
 	Meadow = { Center = Vector3.new(0, 0, 0), Radius = 170 },

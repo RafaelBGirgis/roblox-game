@@ -187,7 +187,7 @@ for _, group in groups do
 			if entry and entry.Place == "Cave" then
 				check(high.Y <= fit.H + OVER, `{group}.{key} is {high.Y} high under a ceiling at {fit.H}`)
 			elseif entry and high.Y > fit.H + OVER then
-				print(`note  {group}.{key} is {high.Y} high, Fit.H is {fit.H}: in a cave it stays today's parts`)
+				print(`note  {group}.{key} is {high.Y} high, Fit.H is {fit.H}: in a cave it is pressed lower`)
 			end
 		end
 		local joins = WALLS[asset.Kind]
@@ -468,15 +468,29 @@ for _, group in groups do
 		local _, far = partsOf(Models.Build(kind, level, "Block", seed, CELL, "Deck"))
 		check(far == 0, `{key} Block is made of parts`)
 
-		-- In a cave only what fits the room
-		local high, deep = 0, 0
-		for _, piece in asset.Pieces do
-			high = math.max(high, piece.At.Y + piece.Size.Y / 2)
-			deep = math.max(deep, math.abs(piece.At.Z) + piece.Size.Z / 2)
+		-- In a cave it is pressed into the room, as high as Fit.H and as deep as CaveDepth, and still stands on the floor
+		local caved = Models.Build(kind, level, "Full", seed, CELL, "Cave")
+		local inside, inCave = partsOf(caved)
+		check(inCave == #asset.Pieces, `{key} in a cave: every piece is a mesh`)
+		local high, deep, low, ground = 0, 0, math.huge, math.huge
+		for _, part in inside do
+			local at = part.CFrame.Position
+			high = math.max(high, at.Y + part.Size.Y / 2)
+			low = math.min(low, at.Y - part.Size.Y / 2)
+			deep = math.max(deep, math.abs(at.Z) + part.Size.Z / 2)
 		end
-		local fits = deep <= CityStyle.CaveDepth / 2 + OVER and high <= entry.Fit.H + OVER
-		local _, inCave = partsOf(Models.Build(kind, level, "Full", seed, CELL, "Cave"))
-		check((inCave > 0) == fits, `{key} in a cave: {if fits then "fits, so meshes" else "does not fit, so parts"}`)
+		for _, piece in asset.Pieces do
+			ground = math.min(ground, piece.At.Y - piece.Size.Y / 2)
+		end
+		check(
+			high <= (entry.Fit.H + OVER) * CELL + EPSILON and deep <= (CityStyle.CaveDepth / 2 + OVER) * CELL + EPSILON,
+			string.format("%s in a cave fits the room: %.2f high, %.2f deep", key, high / CELL, deep / CELL)
+		)
+		check(
+			low >= math.min(ground, 0) * CELL - EPSILON and low <= math.max(ground, 0) * CELL + EPSILON,
+			`{key} in a cave stands on the floor`
+		)
+		sound(caved, `{key} in a cave`, "Weld")
 
 		-- One mesh missing: the whole model is parts
 		local gone = set:FindFirstChild(asset.Pieces[#asset.Pieces].Mesh)

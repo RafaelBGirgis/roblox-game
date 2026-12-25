@@ -76,7 +76,7 @@ end
 -- A place of the hamlet, on the ground: x to the right, z to the back, turned about the upright.
 local function stand(base: CFrame, x: number, z: number, turn: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
-	return CFrame.new(at.X, Land.HeightAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
+	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 
 -- Turned so that its front (-Z) looks at the middle of the hamlet.

@@ -441,7 +441,7 @@ local GolemShape = {
 		Size = v(0.44, 0.05, 0.08),
 		ShutHeight = 0.36,
 	},
-	SculptedOpens = v(0, 0.3, -1.1), -- the chest's stones make way from here on, the nearest first
+	SculptedOpens = v(0, -0.18, -1.1), -- the chest's stones make way from here on, the nearest first
 	Picks = 3,
 	Kinds = {} :: { [string]: { Stone } },
 }
