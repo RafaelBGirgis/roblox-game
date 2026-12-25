@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- How a kingdom grows, from birth: an attentive player (kingdom_lazy_test has the others).
 -- Minutes, not feelings.
 return function(h)

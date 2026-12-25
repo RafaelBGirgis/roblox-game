@@ -39,10 +39,12 @@ for _, part in world.Root:GetDescendants() do
 		total += 1
 		local at = part.CFrame.Position
 		if
-			part.Transparency < 1
+			(part.Transparency < 1 or part:GetAttribute("Model"))
 			and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2
 		then
-			local color = part.Color
+			local color = if part:GetAttribute("Model")
+				then part:GetAttribute("Tint") or Roblox.Color3.new(1, 1, 1)
+				else part.Color
 			local frame = { part.CFrame:GetComponents() }
 			for index, value in frame do
 				frame[index] = math.floor(value * 1000 + 0.5) / 1000
@@ -52,7 +54,8 @@ for _, part in world.Root:GetDescendants() do
 				z = { part.Size.X, part.Size.Y, part.Size.Z },
 				f = frame,
 				c = { color.R, color.G, color.B },
-				t = part.Transparency,
+				t = if part:GetAttribute("Model") then 0 else part.Transparency,
+				m = part:GetAttribute("Model"),
 				n = part.Material.Name == "Neon",
 			})
 		end
@@ -61,23 +64,23 @@ end
 
 -- As in World/Ground
 local COLORS = {
-	Grass = { 126, 184, 82 },
-	Meadow = { 160, 200, 90 },
-	Moss = { 104, 136, 58 },
-	Soil = { 98, 84, 60 },
+	Grass = { 124, 186, 78 },
+	Meadow = { 104, 170, 72 },
+	Moss = { 104, 156, 62 },
+	Soil = { 112, 104, 76 },
 	Ice = { 150, 204, 236 },
 	Frost = { 206, 226, 214 },
-	Lush = { 86, 150, 76 },
-	Forest = { 86, 150, 76 },
-	Dry = { 202, 190, 104 },
+	Lush = { 104, 170, 72 },
+	Forest = { 104, 170, 72 },
+	Dry = { 214, 190, 126 },
 	Mud = { 112, 104, 76 },
-	Sand = { 242, 218, 164 },
-	Red = { 214, 132, 88 },
-	RedRock = { 164, 86, 62 },
-	Rock = { 122, 118, 128 },
+	Sand = { 244, 222, 170 },
+	Red = { 222, 140, 94 },
+	RedRock = { 188, 96, 66 },
+	Rock = { 190, 182, 168 },
 	Snow = { 244, 249, 255 },
-	Road = { 224, 198, 150 },
-	Bed = { 70, 132, 148 },
+	Road = { 214, 190, 126 },
+	Bed = { 84, 156, 168 },
 	Chalk = { 206, 202, 176 },
 }
 local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)

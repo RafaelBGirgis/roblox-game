@@ -82,7 +82,7 @@ local function scene(options)
 	Golem.SetDoors(Golem.Doors(model.Golem), SCALE, 1)
 	for id, grid in GridConfig.Grids do
 		if grid.Kind == "Cave" and id ~= "Chest" and not hidden[id] and state.Open[id] then
-			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
+			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1, true)
 		end
 	end
 	for _, item in if options.Town then {} else Rig.Solve(model) do

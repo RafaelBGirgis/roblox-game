@@ -1,7 +1,11 @@
 -- Loads the game's modules in Lune (https://lune-org.github.io) with real Roblox data types and a small `game`.
 -- Run from the town folder. local Loader = require("./roblox_loader"); local Layout = Loader.Require("src/server/World/Layout.luau")
+--
+-- Caverns (CAVERNS.md): with TOWN_CAVERNS=1 in the environment, or after Loader.Caverns(true) and before anything is
+-- loaded, Config/GridConfig is read with its switch on: its line `local CAVERNS = false` then says `true`.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local Loader = {}
@@ -9,6 +13,9 @@ local MOUNTS =
 	{ ["src/shared/Util"] = "../src/shared/Util", ["src/shared/Remotes.luau"] = "../src/shared/Remotes.luau" }
 
 local cache = {}
+local SWITCH =
+	{ File = "src/shared/Config/GridConfig.luau", Off = "local CAVERNS = false\n", On = "local CAVERNS = true\n" }
+local caverns = process.env.TOWN_CAVERNS ~= nil and process.env.TOWN_CAVERNS ~= "" and process.env.TOWN_CAVERNS ~= "0"
 
 -- Listed up front: Lune cannot touch the disk inside a metamethod.
 local files, folders = {}, {}
@@ -80,6 +87,10 @@ local environment = {
 for name, value in roblox do
 	environment[name] = value
 end
+-- Nothing that is put off happens in a test: Lune would wait for it at the end.
+local later = table.clone(require("@lune/task")) :: any
+later.delay = function() end
+environment.task = later
 
 -- Lune 0.10's CFrame.lookAt returns the inverse rotation, so tests get a correct one.
 local function lookAt(from: any, to: any, up: any?): any
@@ -111,6 +122,12 @@ function Loader.Replace(path: string, value: any)
 	cache[MOUNTS[path] or path] = { Value = value }
 end
 
+-- Switches the caverns on or off for everything loaded from now on. Call it first: what is loaded stays as it is.
+function Loader.Caverns(on: boolean)
+	assert(cache[SWITCH.File] == nil, "Loader.Caverns comes before the first Loader.Require")
+	caverns = on
+end
+
 function Loader.Require(path: string): any
 	if cache[path] == nil then
 		local own = table.clone(environment)
@@ -118,7 +135,13 @@ function Loader.Require(path: string): any
 		own.require = function(target)
 			return Loader.Require(target.__path)
 		end
-		local run = luau.load(fs.readFile(path), { debugName = path, environment = own, injectGlobals = true })
+		local source = fs.readFile(path)
+		if caverns and path == SWITCH.File then
+			local from, to = string.find(source, SWITCH.Off, 1, true)
+			assert(from and to, `{path} has no line "local CAVERNS = false"`)
+			source = string.sub(source, 1, from - 1) .. SWITCH.On .. string.sub(source, to + 1)
+		end
+		local run = luau.load(source, { debugName = path, environment = own, injectGlobals = true })
 		cache[path] = { Value = run() }
 	end
 	return cache[path].Value

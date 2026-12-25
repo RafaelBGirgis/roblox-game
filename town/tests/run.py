@@ -3,6 +3,12 @@
 
     python3 tests/run.py            # everything, about a minute on four cores
     python3 tests/run.py bot        # only tests whose name contains "bot"
+    TOWN_CAVERNS=1 python3 tests/run.py cavern   # everything that matches with GridConfig.Caverns on (CAVERNS.md)
+
+Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
+"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = false` in
+Config/GridConfig; for those runs it reads `true` in the copy of the sources the tests are made of. Runs with lune look
+at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
 Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
 
@@ -35,6 +41,7 @@ LUNE_RUNS = [
     ("walkable", ""),
     ("grid_fit", ""),
     ("city_levels", ""),
+    ("city_meshes", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),
@@ -44,6 +51,7 @@ LUNE_RUNS = [
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("camera_glide", ""),
+    ("cavern_parts", ""),
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),
@@ -58,6 +66,9 @@ LUNE_RUNS = [
 ]
 
 SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
+
+CAVERNS_OFF, CAVERNS_ON = "local CAVERNS = false\n", "local CAVERNS = true\n"
+CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both)\s*$", re.M)
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -111,10 +122,30 @@ def main() -> int:
         for module in ("CavePaths.luau", "CaveWalk.luau"):
             shutil.copyfile(TESTS.parent / "src" / "client" / "Town" / module, shared / "Client" / module)
         shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "ViewMath.luau", shared / "Client" / "ViewMath.luau")
-        unit.SHARED = shared
-        jobs: list[tuple[str, list[str], Path]] = []
+        # The same sources with the caverns switched on
+        caverns = root / "caverns"
+        shutil.copytree(shared, caverns)
+        switch = caverns / "Config" / "GridConfig.luau"
+        text = switch.read_text(encoding="utf-8")
+        if text.count(CAVERNS_OFF) != 1:
+            print("error: Config/GridConfig.luau has no line `local CAVERNS = false`; see tests/run.py", file=sys.stderr)
+            return 1
+        switch.write_text(text.replace(CAVERNS_OFF, CAVERNS_ON), encoding="utf-8")
+        everywhere = os.environ.get("TOWN_CAVERNS", "") not in ("", "0")
+        variants: list[tuple[str, Path, Path]] = []
         for test in tests:
-            folder = out / test.stem
+            mark = CAVERNS_MARK.search("\n".join(test.read_text(encoding="utf-8").splitlines()[:10]))
+            wanted_on = mark.group(1) if mark else ""
+            if everywhere or wanted_on == "on":
+                variants.append((test.stem, test, caverns))
+            else:
+                variants.append((test.stem, test, shared))
+                if wanted_on == "both":
+                    variants.append((f"{test.stem} (caverns)", test, caverns))
+        jobs: list[tuple[str, list[str], Path]] = []
+        for name, test, sources in variants:
+            unit.SHARED = sources
+            folder = out / name.replace(" (caverns)", "_caverns")
             folder.mkdir(parents=True)
             for helper in ("server_sim.luau", "bot.luau", "kingdom_bot.luau", "deep_bot.luau"):
                 shutil.copyfile(TESTS / helper, folder / helper)
@@ -125,7 +156,7 @@ def main() -> int:
                 print("error: tests/unit/harness.luau changed; update HARNESS_ANCHOR in tests/run.py", file=sys.stderr)
                 return 1
             harness.write_text(text.replace(HARNESS_ANCHOR, HARNESS_ANCHOR + HARNESS_EXTRA), encoding="utf-8")
-            jobs.append((test.stem, [luau, str(entry)], folder))
+            jobs.append((name, [luau, str(entry)], folder))
         lune_jobs = []
         if lune:
             for name, part in runs:

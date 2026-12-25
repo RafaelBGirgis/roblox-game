@@ -5,7 +5,8 @@
 --
 -- GolemController keeps one of these for each cave and golem:
 --     local doors = LimbDoors.new(host, "LeftArm", scale)   when it starts to open; nil while the shell is arriving
---     LimbDoors.Set(doors, scale, open)                     0 shut .. 1 open; only sizes and welds change
+--     LimbDoors.Set(doors, scale, open, seated)             0 shut .. 1 open; only sizes and welds change. The body's own
+--                                                           stones fade only while he sits: standing, he is looked at
 --     LimbDoors.Destroy(doors)                              once it is shut: everything is as Golem.Dress made it
 -- It may only open while the cave is drawn (CityRenderer.DoorGoal), because the ring of stone round it belongs to the cave.
 -- Make a new one when the shell was replaced (LimbDoors.Holds is false then).
@@ -28,15 +29,33 @@ type Stone = {
 	Gone: boolean, -- out of sight once it is open
 }
 export type Doors = {
+	Id: GridId,
 	Shell: Instance,
 	Stones: { Stone },
 	Pieces: { Stone }, -- what stays of the stones on the other side
 	Veiled: { BasePart }, -- stones of the chest's own doors: Golem.SetDoors sizes and places them, here they only fade
 	Scale: number,
 	Open: number,
+	Veil: number, -- how far these doors fade the veiled stones
 }
 
 local LimbDoors = {}
+
+-- Several caves can lie behind the same stone: it fades as far as the most open of them asks for. Each notes its wish on it
+local function veil(doors: Doors, share: number)
+	doors.Veil = share
+	for _, part in doors.Veiled do
+		part:SetAttribute("Veil" .. doors.Id, if share > 0 then share else nil)
+		local most = 0
+		for id in GridConfig.Shells do
+			local asked = part:GetAttribute("Veil" .. id)
+			if typeof(asked) == "number" then
+				most = math.max(most, asked)
+			end
+		end
+		part.LocalTransparencyModifier = most
+	end
+end
 
 local SHRUNK = 0.15 -- of its size, when a stone is about to vanish
 
@@ -81,7 +100,8 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 	if shell == nil or config == nil or carrier == nil then
 		return nil
 	end
-	local doors: Doors = { Shell = shell, Stones = {}, Pieces = {}, Veiled = {}, Scale = scale, Open = 0 }
+	local doors: Doors =
+		{ Id = id, Shell = shell, Stones = {}, Pieces = {}, Veiled = {}, Scale = scale, Open = 0, Veil = 0 }
 	local kind = host:GetAttribute("GolemKind")
 	local side = if string.sub(id, 1, 4) == "Left" then "Left" else "Right"
 	local low, high = Grid.Room(id)
@@ -209,15 +229,16 @@ function LimbDoors.Holds(doors: Doors, host: Instance): boolean
 	return doors.Shell.Parent == host
 end
 
-function LimbDoors.Set(doors: Doors, scale: number, open: number)
+function LimbDoors.Set(doors: Doors, scale: number, open: number, seated: boolean)
 	doors.Open = open
 	for _, stone in doors.Stones do
 		stone.Part.Transparency = if stone.Gone and open >= 1 then 1 else 0
 		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, open) * scale
 		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, open), scale)
 	end
-	for _, part in doors.Veiled do
-		part.LocalTransparencyModifier = open
+	local share = if seated or not doors.Shell:GetAttribute(Golem.Sculpted) then open else 0
+	if share ~= doors.Veil then
+		veil(doors, share)
 	end
 	if doors.Scale ~= scale then
 		doors.Scale = scale
@@ -230,7 +251,7 @@ end
 
 function LimbDoors.Destroy(doors: Doors)
 	if doors.Open > 0 then
-		LimbDoors.Set(doors, doors.Scale, 0)
+		LimbDoors.Set(doors, doors.Scale, 0, false)
 	end
 	for _, piece in doors.Pieces do
 		piece.Part:Destroy()

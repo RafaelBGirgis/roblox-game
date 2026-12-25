@@ -1,0 +1,885 @@
+--!strict
+-- The kingdom as a place to walk in (HERO.md, "The space"): the player's hero is as small as the tiny people, so the whole
+-- kingdom stands around them on a stage, InsideConfig.Scale times as big as on the golem. This tells where everything is
+-- there, what a body can't pass, where it climbs and where the doors between the districts are.
+--
+-- Pure: no CFrame and no Instance, so it runs in the tests. The stage's own space is studs from the middle of the root of a
+-- golem that stands upright and looks to -Z, as a body's own space is. No body part is turned there, so the frame of a
+-- part is only a place: CFrame.new(Inside.Frame(grid)) for whoever builds the stage.
+local CityConfig = require(script.Parent.Config.CityConfig)
+local CityPeopleConfig = require(script.Parent.Config.CityPeopleConfig)
+local GolemShape = require(script.Parent.Config.GolemShape)
+local Grid = require(script.Parent.Grid)
+local GridConfig = require(script.Parent.Config.GridConfig)
+local InsideConfig = require(script.Parent.Config.InsideConfig)
+local KingdomTypes = require(script.Parent.KingdomTypes)
+
+type GridId = GridConfig.GridId
+type State = KingdomTypes.KingdomState
+type Building = KingdomTypes.Building
+
+-- Something a body can't pass: a block that stands straight in the stage. The same Key always means the same block, so
+-- whoever builds them keeps those whose key is still there and makes only the new ones.
+-- Caves: "Rock", "Platform" (a floor), "Building", "Back", "Side", "Bottom", "Roof", "Front" (unseen, at the open side).
+-- Decks: "Ground", "Hill", "Water", "Wall" (of the kingdom), "Building", "Rim" (unseen, round the deck).
+export type Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string }
+-- A ladder: fill the block with trusses. "Ladder" in a cave, as wide as its cell, from the ground of Cell up to the floor
+-- of Top; one gets off onto every ledge beside it on the way. "Terrace" on a deck, where a road goes down a terrace.
+export type Climb = {
+	Key: string,
+	Grid: GridId,
+	Kind: "Ladder" | "Terrace",
+	Cell: number, -- the ground it stands on
+	Top: number, -- the cell whose floor it reaches
+	Center: Vector3,
+	Size: Vector3,
+}
+-- One end of a way of GridConfig.Ways. Whoever walks into the block (Center, Size) of an open door stands at Arrive next,
+-- in the grid To.Grid. A door is shut while one of its two grids is not open; People is what the far one asks for.
+export type Door = {
+	Key: string,
+	Grid: GridId,
+	Cell: number,
+	To: Grid.Spot,
+	Name: string, -- of the district behind it
+	Open: boolean,
+	People: number,
+	Center: Vector3,
+	Size: Vector3,
+	Arrive: Vector3,
+}
+
+local Inside = {
+	Scale = InsideConfig.Scale,
+}
+
+local SCALE = InsideConfig.Scale
+local CELL = InsideConfig.Cell
+local WALL = InsideConfig.Wall
+local GROUND = InsideConfig.Ground
+local TRUSS = InsideConfig.Truss
+local RIM = InsideConfig.Rim
+local ROCK, FLOOR = string.byte("0"), string.byte("2")
+local ROAD, FREE, WATER, KINGDOM_WALL, NOTHING =
+	string.byte("r"), string.byte("."), string.byte("w"), string.byte("#"), string.byte("x")
+local NEAR = 1e-6 -- body units: a place on a floor belongs to the cell over it
+
+-- Where things stand ------------------------------------------------------------------------------------------------
+
+-- The body parts of a golem at rest: no joint is turned, so each is its parent's place and the joint's two ends
+local FRAMES: { [string]: Vector3 } = {}
+do
+	local places: { [string]: Vector3 } = { Root = Vector3.zero }
+	for _, joint in GolemShape.Joints do
+		local place = places[joint.Parent] + joint.C0 - joint.C1
+		places[joint.Part] = place
+		FRAMES[joint.Part] = place * SCALE
+	end
+end
+
+-- Where every R15 part of the stage's host stands: anchored, unseen, not turned, with BodyScale = Inside.Scale on the host
+function Inside.PartFrames(): { [string]: Vector3 }
+	return table.clone(FRAMES)
+end
+
+-- Where the body part that holds a grid stands
+function Inside.Frame(grid: GridId): Vector3
+	return FRAMES[GridConfig.Grids[grid].BodyPart]
+end
+
+-- Where the stage of a player's slot has its origin in the world
+function Inside.Origin(slot: number): Vector3
+	return InsideConfig.Origin + InsideConfig.Apart * slot
+end
+
+-- The middle of a cell's floor. The same place as Grid.Look gives on the stage's host.
+function Inside.Place(grid: GridId, cell: number): Vector3
+	return Inside.Frame(grid) + Grid.Place(grid, cell) * SCALE
+end
+
+-- The cell at a place: seen from the front in a cave, from above on a deck. Nil outside the grid, however near.
+function Inside.CellAt(grid: GridId, position: Vector3): number?
+	local place = (position - Inside.Frame(grid)) / SCALE
+	if GridConfig.Grids[grid].Kind == "Cave" then
+		place += Vector3.new(0, NEAR, 0)
+	end
+	return Grid.CellAt(grid, place)
+end
+
+-- The room of a cave, and the box a deck lies in: the lowest and the highest corner
+function Inside.Room(grid: GridId): (Vector3, Vector3)
+	local config, frame = GridConfig.Grids[grid], Inside.Frame(grid)
+	if config.Kind == "Cave" then
+		local low, high = Grid.Room(grid)
+		return frame + low * SCALE, frame + high * SCALE
+	end
+	local first, last = Inside.Place(grid, 1), Inside.Place(grid, config.Columns * config.Rows)
+	local highest = frame.Y + config.Center.Y * SCALE
+	return Vector3.new(
+		first.X - CELL / 2,
+		last.Y - Grid.Rise(grid, config.Columns, config.Rows) * SCALE,
+		first.Z - CELL / 2
+	),
+		Vector3.new(last.X + CELL / 2, highest + InsideConfig.Sky, last.Z + CELL / 2)
+end
+
+type Room = {
+	Columns: number,
+	Rows: number,
+	Left: number,
+	Right: number,
+	Bottom: number,
+	Top: number,
+	Middle: number, -- along Z
+	Back: number,
+	Front: number,
+	Out: number, -- the way from the back to the open front along Z, -1 or 1
+}
+local rooms: { [GridId]: Room } = {}
+for id, config in GridConfig.Grids do
+	if config.Kind == "Cave" then
+		local low, high = Inside.Room(id)
+		local out = if config.Faces == "Back" then 1 else -1
+		rooms[id] = {
+			Columns = config.Columns,
+			Rows = config.Rows,
+			Left = low.X,
+			Right = high.X,
+			Bottom = low.Y,
+			Top = high.Y,
+			Middle = (low.Z + high.Z) / 2,
+			Back = if out > 0 then low.Z else high.Z,
+			Front = if out > 0 then high.Z else low.Z,
+			Out = out,
+		}
+	end
+end
+
+-- The grid a place is in: inside a cave's room, or over a deck's ground, no higher than InsideConfig.Sky
+function Inside.GridAt(position: Vector3): GridId?
+	for _, id in Grid.Ids do
+		local room = rooms[id]
+		if
+			room
+			and position.X >= room.Left
+			and position.X <= room.Right
+			and position.Y >= room.Bottom - 0.5
+			and position.Y <= room.Top
+			and position.Z >= math.min(room.Back, room.Front)
+			and position.Z <= math.max(room.Back, room.Front)
+		then
+			return id
+		end
+	end
+	for _, id in Grid.Ids do
+		if rooms[id] == nil then
+			local cell = Inside.CellAt(id, position)
+			local floor = if cell then Inside.Place(id, cell).Y else 0
+			if cell and position.Y >= floor - 0.5 and position.Y <= floor + InsideConfig.Sky then
+				return id
+			end
+		end
+	end
+	return nil
+end
+
+-- Blocks -------------------------------------------------------------------------------------------------------------
+
+local function block(
+	key: string,
+	kind: string,
+	x1: number,
+	x2: number,
+	y1: number,
+	y2: number,
+	z1: number,
+	z2: number
+): Box
+	return {
+		Key = key,
+		Kind = kind,
+		Center = Vector3.new((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2),
+		Size = Vector3.new(math.abs(x2 - x1), math.abs(y2 - y1), math.abs(z2 - z1)),
+	}
+end
+
+type Rect = { Left: number, Bottom: number, Right: number, Top: number, Value: number }
+
+-- Covers the cells of a stretch of a grid with few rectangles, greedily: along the row as far as it goes, then up while the
+-- whole row goes on. `value` tells what is in a cell; 0 is nothing, and only cells of one value go together. No rectangle
+-- leaves its square of `chunk` cells, so what changes in one square never moves a rectangle in another.
+local function cover(
+	left: number,
+	right: number,
+	bottom: number,
+	top: number,
+	chunk: number,
+	value: (column: number, row: number) -> number
+): { Rect }
+	local rects: { Rect } = {}
+	local wide = right - left + 1
+	local done: { [number]: boolean } = {}
+	for chunkBottom = bottom, top, chunk do
+		local chunkTop = math.min(top, chunkBottom + chunk - 1)
+		for chunkLeft = left, right, chunk do
+			local chunkRight = math.min(right, chunkLeft + chunk - 1)
+			for row = chunkBottom, chunkTop do
+				for column = chunkLeft, chunkRight do
+					local index = (row - bottom) * wide + column - left
+					local found = if done[index] then 0 else value(column, row)
+					if found == 0 then
+						continue
+					end
+					local last = column
+					while last < chunkRight and not done[index + last + 1 - column] and value(last + 1, row) == found do
+						last += 1
+					end
+					local high = row
+					while high < chunkTop do
+						local whole = true
+						for across = column, last do
+							if done[(high + 1 - bottom) * wide + across - left] or value(across, high + 1) ~= found then
+								whole = false
+								break
+							end
+						end
+						if not whole then
+							break
+						end
+						high += 1
+					end
+					for up = row, high do
+						for across = column, last do
+							done[(up - bottom) * wide + across - left] = true
+						end
+					end
+					table.insert(rects, { Left = column, Bottom = row, Right = last, Top = high, Value = found })
+				end
+			end
+		end
+	end
+	return rects
+end
+
+local function named(letter: string, rect: Rect): string
+	return `{letter}{rect.Left}_{rect.Bottom}_{rect.Right}_{rect.Top}`
+end
+
+local function cellsOf(state: State, id: GridId): string
+	local land = state.Land[id]
+	return if land then land.Cells else Grid.Start(id)
+end
+
+-- First and last column, first and last row of what a building stands on
+local function bounds(building: Building): (number, number, number, number)
+	local left, right, bottom, top = math.huge, 0, math.huge, 0
+	for _, cell in Grid.Footprint(building.Grid, building.Kind, building.Plot, building.Turn) do
+		local column, row = Grid.At(building.Grid, cell)
+		left, right = math.min(left, column), math.max(right, column)
+		bottom, top = math.min(bottom, row), math.max(top, row)
+	end
+	return left, right, bottom, top
+end
+
+-- Caves --------------------------------------------------------------------------------------------------------------
+
+type Ladder = { Foot: number, Rise: number }
+type Candidate = { Foot: number, Side: number, Rise: number, Rank: number }
+
+-- Where the hero needs a ladder, found as the people's are (client/City/Walks, linkCave): every dug cell lies in a shaft
+-- with ground at its foot; a floor ends a shaft. Ground beside ground is walked, one cell higher is hopped, and only as
+-- many ladders are put up as it takes to join the rest, the shortest first and always in the same order. Unlike the people
+-- the hero does not jump over the mouth of a shaft, so now and then there is a ladder more than theirs. Also tells the
+-- floors that a ladder comes up through.
+local function laddersIn(state: State, id: GridId): ({ Ladder }, { [number]: boolean })
+	local room = rooms[id]
+	local columns, rows = room.Columns, room.Rows
+	local count = columns * rows
+	local cells = cellsOf(state, id)
+	local foot = table.create(count, 0)
+	local ground: { number } = {}
+	for cell = 1, count do
+		local now = string.byte(cells, cell)
+		if now ~= ROCK then
+			local below = cell - columns
+			if below >= 1 and foot[below] > 0 and now ~= FLOOR then
+				foot[cell] = foot[below]
+			else
+				foot[cell] = cell
+				table.insert(ground, cell)
+			end
+		end
+	end
+
+	-- A ladder before a house counts as longer, twice that before its door
+	local crowded = table.create(count, 0)
+	for _, building in state.Buildings do
+		if building.Grid == id and CityConfig[building.Kind] then
+			local middle = (building.Plot - 1) % columns + 1
+			for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
+				crowded[cell] = if (cell - 1) % columns + 1 == middle then 2 else 1
+			end
+		end
+	end
+
+	local parent: { [number]: number } = {}
+	local function find(cell: number): number
+		while parent[cell] do
+			cell = parent[cell]
+		end
+		return cell
+	end
+	local function join(a: number, b: number): boolean
+		a, b = find(a), find(b)
+		if a == b then
+			return false
+		end
+		parent[math.max(a, b)] = math.min(a, b)
+		return true
+	end
+
+	local noisy = CityPeopleConfig.LadderNoise
+	local candidates: { Candidate } = {}
+	for _, cell in ground do
+		local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+		local under = if row > 1 then foot[cell - columns] else 0
+		if under > 0 then
+			-- Up through a floor, where there is no other way
+			local rise = row - ((under - 1) // columns + 1)
+			table.insert(candidates, {
+				Foot = under,
+				Side = 0,
+				Rise = rise,
+				Rank = ((rise + 2 + (crowded[under] + crowded[cell]) * noisy) * count + under) * 2,
+			})
+		end
+		for side = -1, 1, 2 do
+			if column + side < 1 or column + side > columns or foot[cell + side] == 0 then
+				continue
+			end
+			-- This ground is the higher one, or both are level
+			local other = foot[cell + side]
+			local rise = row - ((other - 1) // columns + 1)
+			if rise <= 1 then
+				join(cell, other)
+			else
+				local noise = 0
+				for up = 0, rise do
+					noise = math.max(noise, crowded[other + up * columns])
+				end
+				table.insert(candidates, {
+					Foot = other,
+					Side = -side, -- of the ladder on which the ledge is
+					Rise = rise,
+					Rank = ((rise + noise * noisy) * count + other) * 2 + (if side == 1 then 1 else 0),
+				})
+			end
+		end
+	end
+	table.sort(candidates, function(a: Candidate, b: Candidate): boolean
+		return a.Rank < b.Rank
+	end)
+
+	local rises: { [number]: number } = {}
+	local hatches: { [number]: boolean } = {}
+	for _, candidate in candidates do
+		local top = candidate.Foot + candidate.Rise * columns
+		if join(candidate.Foot, top + candidate.Side) then
+			rises[candidate.Foot] = math.max(rises[candidate.Foot] or 0, candidate.Rise)
+			if candidate.Side == 0 then
+				hatches[top] = true
+			end
+		end
+	end
+	local ladders: { Ladder } = {}
+	for _, cell in ground do
+		if rises[cell] then
+			table.insert(ladders, { Foot = cell, Rise = rises[cell] })
+		end
+	end
+	return ladders, hatches
+end
+
+-- Where a ladder stands in the depth of a cave's room: its middle, and the side of it the hero climbs
+local function ladderAt(room: Room): (number, number)
+	local half = math.abs(room.Front - room.Middle)
+	local middle = room.Middle + room.Out * math.min(InsideConfig.LadderOut, half - TRUSS)
+	return middle, middle + room.Out * TRUSS / 2
+end
+
+local function caveSolids(state: State, id: GridId): { Box }
+	local room = rooms[id]
+	local columns, rows = room.Columns, room.Rows
+	local cells = cellsOf(state, id)
+	local low, high = math.min(room.Back, room.Front), math.max(room.Back, room.Front)
+	local boxes: { Box } = {
+		block(
+			"Back",
+			"Back",
+			room.Left - WALL,
+			room.Right + WALL,
+			room.Bottom - WALL,
+			room.Top + WALL,
+			room.Back,
+			room.Back - room.Out * WALL
+		),
+		block(
+			"Front",
+			"Front",
+			room.Left - WALL,
+			room.Right + WALL,
+			room.Bottom - WALL,
+			room.Top + WALL,
+			room.Front,
+			room.Front + room.Out * WALL
+		),
+		block("Left", "Side", room.Left - WALL, room.Left, room.Bottom - WALL, room.Top + WALL, low, high),
+		block("Right", "Side", room.Right, room.Right + WALL, room.Bottom - WALL, room.Top + WALL, low, high),
+		block("Bottom", "Bottom", room.Left, room.Right, room.Bottom - WALL, room.Bottom, low, high),
+		block("Roof", "Roof", room.Left, room.Right, room.Top, room.Top + WALL, low, high),
+	}
+	local function x(column: number): number -- of its left edge
+		return room.Left + (column - 1) * CELL
+	end
+	local function y(row: number): number -- of its floor
+		return room.Bottom + (row - 1) * CELL
+	end
+
+	for _, rect in
+		cover(1, columns, 1, rows, InsideConfig.Chunk, function(column: number, row: number): number
+			return if string.byte(cells, (row - 1) * columns + column) == ROCK then 1 else 0
+		end)
+	do
+		table.insert(
+			boxes,
+			block(named("R", rect), "Rock", x(rect.Left), x(rect.Right + 1), y(rect.Bottom), y(rect.Top + 1), low, high)
+		)
+	end
+
+	-- Floors over open space; over rock the rock is the ground
+	local _, hatches = laddersIn(state, id)
+	local thick = InsideConfig.Platform
+	for _, rect in
+		cover(1, columns, 2, rows, InsideConfig.Chunk, function(column: number, row: number): number
+			local cell = (row - 1) * columns + column
+			return if string.byte(cells, cell) == FLOOR
+					and string.byte(cells, cell - columns) ~= ROCK
+					and not hatches[cell]
+				then row
+				else 0
+		end)
+	do
+		local top = y(rect.Bottom)
+		table.insert(
+			boxes,
+			block(named("P", rect), "Platform", x(rect.Left), x(rect.Right + 1), top - thick, top, low, high)
+		)
+	end
+	local _, climbed = ladderAt(room)
+	local hole = climbed + room.Out * InsideConfig.Hatch
+	for cell in hatches do
+		local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+		local top = y(row)
+		local behind = climbed - room.Out * TRUSS
+		table.insert(
+			boxes,
+			block(`Pa{column}_{row}`, "Platform", x(column), x(column + 1), top - thick, top, room.Back, behind)
+		)
+		if (room.Front - hole) * room.Out > 1 then
+			table.insert(
+				boxes,
+				block(`Pb{column}_{row}`, "Platform", x(column), x(column + 1), top - thick, top, hole, room.Front)
+			)
+		end
+	end
+
+	local before = room.Back + (room.Front - room.Back) * InsideConfig.BuildingDepth
+	for _, building in state.Buildings do
+		if building.Grid == id and CityConfig[building.Kind] then
+			local left, right, bottom, top = bounds(building)
+			if right >= left then
+				local key = `B{building.Id}:{left}_{bottom}_{right}_{top}`
+				table.insert(
+					boxes,
+					block(key, "Building", x(left), x(right + 1), y(bottom), y(top + 1), room.Back, before)
+				)
+			end
+		end
+	end
+	return boxes
+end
+
+local function caveClimbs(state: State, id: GridId): { Climb }
+	local room = rooms[id]
+	local climbs: { Climb } = {}
+	local middle = ladderAt(room)
+	for _, ladder in laddersIn(state, id) do
+		local foot = Inside.Place(id, ladder.Foot)
+		local tall = ladder.Rise * CELL
+		table.insert(climbs, {
+			Key = `L{ladder.Foot}_{ladder.Rise}`,
+			Grid = id,
+			Kind = "Ladder" :: "Ladder",
+			Cell = ladder.Foot,
+			Top = ladder.Foot + ladder.Rise * room.Columns,
+			Center = Vector3.new(foot.X, foot.Y + tall / 2, middle),
+			Size = Vector3.new(CELL, tall, TRUSS),
+		})
+	end
+	return climbs
+end
+
+-- Decks --------------------------------------------------------------------------------------------------------------
+
+type Deck = {
+	Columns: number,
+	Rows: number,
+	Left: number, -- of the first column's edge
+	Levels: { number }, -- by terrace, from 0: how high its flat ground lies
+	Front: { number }, -- by row: its edge towards the golem's front
+	Steps: { number }, -- by cell: how many InsideConfig.HillStep the ground lies over its terrace
+	Highest: number, -- hill, in studs
+	Boxes: { Box }, -- ground, hills and rim: these never change
+}
+local decks: { [GridId]: Deck } = {}
+
+local function deckOf(id: GridId): Deck
+	local known = decks[id]
+	if known then
+		return known
+	end
+	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
+	local columns, rows = config.Columns, config.Rows
+	local start = Grid.Start(id)
+	local shelf = config.Shelf
+	local deck: Deck = {
+		Columns = columns,
+		Rows = rows,
+		Left = frame.X + (config.Center.X - columns * GridConfig.Cell / 2) * SCALE,
+		Levels = {},
+		Front = {},
+		Steps = table.create(columns * rows, 0),
+		Highest = 0,
+		Boxes = {},
+	}
+	for row = 1, rows do
+		local terrace = Grid.Shelf(id, row)
+		deck.Levels[terrace] = frame.Y + (config.Center.Y - (if shelf then shelf.Drop * terrace else 0)) * SCALE
+		deck.Front[row] = Inside.Place(id, (row - 1) * columns + 1).Z - CELL / 2
+		for column = 1, columns do
+			local cell = (row - 1) * columns + column
+			if string.byte(start, cell) ~= NOTHING then
+				local steps = math.floor(Grid.Rise(id, column, row) * SCALE / InsideConfig.HillStep + 0.5)
+				deck.Steps[cell] = steps
+				deck.Highest = math.max(deck.Highest, steps * InsideConfig.HillStep)
+			end
+		end
+	end
+	local last = Grid.Shelf(id, rows)
+	local whole = math.max(columns, rows)
+	local function x(column: number): number
+		return deck.Left + (column - 1) * CELL
+	end
+	local function ground(column: number, row: number): number
+		return if string.byte(start, (row - 1) * columns + column) == NOTHING then 0 else 1 + Grid.Shelf(id, row)
+	end
+	local boxes = deck.Boxes
+	local railTop = deck.Highest + RIM.High
+
+	-- A terrace's ground goes down to the next one, so its edge is a cliff
+	for _, rect in cover(1, columns, 1, rows, whole, ground) do
+		local terrace = rect.Value - 1
+		local level = deck.Levels[terrace]
+		local under = deck.Levels[math.min(last, terrace + 1)] - GROUND
+		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+		table.insert(
+			boxes,
+			block(named("G", rect), "Ground", x(rect.Left), x(rect.Right + 1), under, level, front, back)
+		)
+	end
+	-- Hills in layers, each a HillStep thick: a layer is all cells at least that high, which few rectangles cover
+	for layer = 1, math.floor(deck.Highest / InsideConfig.HillStep + 0.5) do
+		for _, rect in
+			cover(1, columns, 1, rows, whole, function(column: number, row: number): number
+				return if deck.Steps[(row - 1) * columns + column] >= layer then 1 + Grid.Shelf(id, row) else 0
+			end)
+		do
+			local top = deck.Levels[rect.Value - 1] + layer * InsideConfig.HillStep
+			local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+			local key = named(`H{layer}:`, rect)
+			table.insert(
+				boxes,
+				block(key, "Hill", x(rect.Left), x(rect.Right + 1), top - InsideConfig.HillStep, top, front, back)
+			)
+		end
+	end
+	-- Nobody falls off: a rail where there is no ground, and round the whole deck
+	for _, rect in
+		cover(1, columns, 1, rows, whole, function(column: number, row: number): number
+			return if ground(column, row) == 0 then 1 + Grid.Shelf(id, row) else 0
+		end)
+	do
+		local level = deck.Levels[rect.Value - 1]
+		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+		table.insert(
+			boxes,
+			block(
+				named("X", rect),
+				"Rim",
+				x(rect.Left),
+				x(rect.Right + 1),
+				level - GROUND,
+				level + railTop,
+				front,
+				back
+			)
+		)
+	end
+	local first = 1
+	for row = 1, rows do
+		local terrace = Grid.Shelf(id, row)
+		if row < rows and Grid.Shelf(id, row + 1) == terrace then
+			continue
+		end
+		local level = deck.Levels[terrace]
+		local low, high = level - GROUND, level + railTop
+		local front, back = deck.Front[first], deck.Front[row] + CELL
+		local left, right = x(1), x(columns + 1)
+		table.insert(boxes, block(`Rim{terrace}L`, "Rim", left - RIM.Thick, left, low, high, front, back))
+		table.insert(boxes, block(`Rim{terrace}R`, "Rim", right, right + RIM.Thick, low, high, front, back))
+		if terrace == 0 then
+			table.insert(
+				boxes,
+				block("RimF", "Rim", left - RIM.Thick, right + RIM.Thick, low, high, front - RIM.Thick, front)
+			)
+		end
+		if terrace == last then
+			table.insert(
+				boxes,
+				block("RimB", "Rim", left - RIM.Thick, right + RIM.Thick, low, high, back, back + RIM.Thick)
+			)
+		end
+		first = row + 1
+	end
+	decks[id] = deck
+	return deck
+end
+
+local function deckSolids(state: State, id: GridId): { Box }
+	local deck = deckOf(id)
+	local columns, rows = deck.Columns, deck.Rows
+	local cells = cellsOf(state, id)
+	local boxes = table.clone(deck.Boxes)
+	local function x(column: number): number
+		return deck.Left + (column - 1) * CELL
+	end
+	local function painted(byte: number): (column: number, row: number) -> number
+		return function(column: number, row: number): number
+			return if string.byte(cells, (row - 1) * columns + column) == byte then 1 + Grid.Shelf(id, row) else 0
+		end
+	end
+	-- The highest ground under a rectangle, over its terrace
+	local function rise(rect: Rect): number
+		local most = 0
+		for row = rect.Bottom, rect.Top do
+			for column = rect.Left, rect.Right do
+				most = math.max(most, deck.Steps[(row - 1) * columns + column])
+			end
+		end
+		return most * InsideConfig.HillStep
+	end
+
+	for _, rect in cover(1, columns, 1, rows, InsideConfig.Chunk, painted(WATER)) do
+		local level = deck.Levels[rect.Value - 1]
+		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+		local top = level + InsideConfig.WaterHigh
+		table.insert(boxes, block(named("W", rect), "Water", x(rect.Left), x(rect.Right + 1), level, top, front, back))
+	end
+	for _, rect in cover(1, columns, 1, rows, InsideConfig.Chunk, painted(KINGDOM_WALL)) do
+		local level = deck.Levels[rect.Value - 1]
+		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+		local top = level + rise(rect) + InsideConfig.KingdomWallHigh
+		table.insert(boxes, block(named("K", rect), "Wall", x(rect.Left), x(rect.Right + 1), level, top, front, back))
+	end
+	-- A building stands as high as its middle cell. The road through a gatehouse stays free.
+	for _, building in state.Buildings do
+		local entry = CityConfig[building.Kind]
+		if building.Grid ~= id or entry == nil then
+			continue
+		end
+		local left, right, bottom, top = bounds(building)
+		if right < left then
+			continue
+		end
+		local level = deck.Levels[Grid.Shelf(id, bottom)]
+		local roof = level + deck.Steps[building.Plot] * InsideConfig.HillStep + entry.Fit.H * CELL
+		for _, rect in
+			cover(left, right, bottom, top, math.max(columns, rows), function(column: number, row: number): number
+				return if string.byte(cells, (row - 1) * columns + column) == ROAD then 0 else 1
+			end)
+		do
+			local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
+			table.insert(
+				boxes,
+				block(
+					named(`B{building.Id}:`, rect),
+					"Building",
+					x(rect.Left),
+					x(rect.Right + 1),
+					level,
+					roof,
+					front,
+					back
+				)
+			)
+		end
+	end
+	return boxes
+end
+
+-- Where a road goes over the edge of a terrace and on below, the land has a ladder (client/City/DeckLand)
+local function deckClimbs(state: State, id: GridId): { Climb }
+	local deck = deckOf(id)
+	local columns = deck.Columns
+	local cells = cellsOf(state, id)
+	local climbs: { Climb } = {}
+	for row = 1, deck.Rows - 1 do
+		local upper, lower = Grid.Shelf(id, row), Grid.Shelf(id, row + 1)
+		if upper == lower then
+			continue
+		end
+		local top, foot =
+			math.max(deck.Levels[upper], deck.Levels[lower]), math.min(deck.Levels[upper], deck.Levels[lower])
+		for column = 1, columns do
+			local above, below = (row - 1) * columns + column, row * columns + column
+			if string.byte(cells, above) ~= ROAD or string.byte(cells, below) ~= ROAD then
+				continue
+			end
+			if deck.Levels[upper] < deck.Levels[lower] then
+				above, below = below, above
+			end
+			-- It stands on the lower terrace, against the cliff
+			local edge = deck.Front[row + 1]
+			local out = if deck.Levels[upper] > deck.Levels[lower] then TRUSS / 2 else -TRUSS / 2
+			table.insert(climbs, {
+				Key = `T{below}`,
+				Grid = id,
+				Kind = "Terrace" :: "Terrace",
+				Cell = below,
+				Top = above,
+				Center = Vector3.new(deck.Left + (column - 0.5) * CELL, (top + foot) / 2, edge + out),
+				Size = Vector3.new(CELL, top - foot, TRUSS),
+			})
+		end
+	end
+	return climbs
+end
+
+-- What a body can't pass in a grid, as it is now
+function Inside.Solids(state: State, grid: GridId): { Box }
+	return if rooms[grid] then caveSolids(state, grid) else deckSolids(state, grid)
+end
+
+-- Where the hero climbs
+function Inside.Climbs(state: State, grid: GridId): { Climb }
+	return if rooms[grid] then caveClimbs(state, grid) else deckClimbs(state, grid)
+end
+
+-- Doors and the start ------------------------------------------------------------------------------------------------
+
+-- Where one stands who came through a way to this cell: before the doorway at the back of a cave, beside the hole on a deck
+local function arrival(state: State, id: GridId, cell: number): Vector3
+	local place = Inside.Place(id, cell)
+	local room = rooms[id]
+	if room then
+		local door = InsideConfig.Door
+		return Vector3.new(place.X, place.Y, room.Back + room.Out * (door.Deep + door.Out))
+	end
+	local deck = deckOf(id)
+	local cells = cellsOf(state, id)
+	local owner = Grid.Owner(id, state.Buildings)
+	local column, row = Grid.At(id, cell)
+	local best, bestRank = cell, 0
+	for index, step in { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } } do
+		local nextColumn, nextRow = column + step[1], row + step[2]
+		if not Grid.Within(id, nextColumn, nextRow) or Grid.Shelf(id, nextRow) ~= Grid.Shelf(id, row) then
+			continue
+		end
+		local near = (nextRow - 1) * deck.Columns + nextColumn
+		local byte = string.byte(cells, near)
+		local rank = if owner[near] or Grid.IsWay(id, near)
+			then 0
+			elseif byte == ROAD then 20 - index
+			elseif byte == FREE then 10 - index
+			else 0
+		if rank > bestRank then
+			best, bestRank = near, rank
+		end
+	end
+	return Inside.Place(id, best)
+end
+
+-- The doors of a grid: one for each way that begins or ends in it
+function Inside.Doors(state: State, grid: GridId): { Door }
+	local doors: { Door } = {}
+	local room = rooms[grid]
+	for _, way in GridConfig.Ways do
+		if way.A ~= grid and way.B ~= grid then
+			continue
+		end
+		local here = if way.A == grid
+			then Grid.Cell(grid, way.ColumnA, way.RowA)
+			else Grid.Cell(grid, way.ColumnB, way.RowB)
+		local to = Grid.WayTo(grid, here)
+		if to == nil then
+			continue
+		end
+		local place = Inside.Place(grid, here)
+		local deep = if room then InsideConfig.Door.Deep else CELL
+		local middle = if room then room.Back + room.Out * deep / 2 else place.Z
+		local far = GridConfig.Grids[to.Grid]
+		table.insert(doors, {
+			Key = `D{here}`,
+			Grid = grid,
+			Cell = here,
+			To = to,
+			Name = far.Name,
+			Open = state.Open[grid] == true and state.Open[to.Grid] == true,
+			People = far.People,
+			Center = Vector3.new(place.X, place.Y + CELL / 2, middle),
+			Size = Vector3.new(CELL, CELL, deep),
+			Arrive = arrival(state, to.Grid, to.Cell),
+		})
+	end
+	return doors
+end
+
+-- Where a hero begins: on the ground under the heart, before it. If the rock under the heart is gone, on the highest ground
+-- that is left under it.
+function Inside.Start(state: State): (GridId, Vector3)
+	local heart = GridConfig.Heart
+	local id = heart.Grid
+	local room = rooms[id]
+	local cells = cellsOf(state, id)
+	local middle = (heart.Left + heart.Right) / 2
+	local best, bestRank = 0, -math.huge
+	for column = heart.Left, heart.Right do
+		local row = heart.Bottom
+		while
+			row > 1
+			and string.byte(cells, (row - 1) * room.Columns + column) ~= FLOOR
+			and string.byte(cells, (row - 2) * room.Columns + column) ~= ROCK
+		do
+			row -= 1
+		end
+		local rank = row * 100 - math.abs(column - middle)
+		if rank > bestRank then
+			best, bestRank = (row - 1) * room.Columns + column, rank
+		end
+	end
+	local place = Inside.Place(id, best)
+	local half = math.abs(room.Front - room.Middle)
+	return id, Vector3.new(place.X, place.Y, room.Middle + room.Out * math.min(InsideConfig.StartOut, half - TRUSS))
+end
+
+return table.freeze(Inside)

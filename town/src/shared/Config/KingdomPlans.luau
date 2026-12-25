@@ -2,6 +2,11 @@
 -- Streets, tunnels and building ground made by hand, for golems without a player: Old Moss and the rivals of Battle Isle.
 -- Sim/KingdomMaker lays them out. Cells are column, row as in GridConfig. A stage is only laid out when a kingdom needs its
 -- ground, so that small ones have few streets and little is dug.
+--
+-- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): their ground is laid out like a deck's, with rock dug
+-- away first. Those plans stand below the caves' own.
+local GridConfig = require(script.Parent.GridConfig)
+
 export type Stroke = {
 	Tool: "Dig" | "Road" | "Water" | "Wall",
 	Left: number,
@@ -333,18 +338,152 @@ local Crown: { Stage } = {
 	},
 }
 
-local Plans: { [string]: { Stage } } = {
-	Chest = Chest,
-	LeftShoulder = LeftShoulder,
-	RightShoulder = mirrored(LeftShoulder, 30),
-	LeftArm = LeftArm,
-	RightArm = mirrored(LeftArm, 18),
-	Back = Back,
-	LeftLeg = Leg,
-	RightLeg = mirrored(Leg, 18),
-	Skull = Skull,
-	Crown = Crown,
+-- Caverns. A Dig stroke only takes rock, so roads laid by an earlier stage stay.
+-- The chest: the road from the mouth is there from birth (column 24), the heart's hollow is columns 21..28, rows 19..26.
+local function dugRoad(left: number, bottom: number, right: number, top: number, to: string?): { Stroke }
+	return { stroke("Dig", left, bottom, right, top, to), stroke("Road", left, bottom, right, top, to) }
+end
+local function strokes(...: { Stroke }): { Stroke }
+	local all: { Stroke } = {}
+	for _, some in { ... } do
+		table.move(some, 1, #some, #all + 1, all)
+	end
+	return all
+end
+local CavernChest: { Stage } = {
+	{ -- a hall before the heart with a street across the first road, and a road to every door that leads somewhere
+		Strokes = strokes(
+			{ stroke("Dig", 12, 2, 37, 18) },
+			dugRoad(12, 9, 37, 9),
+			dugRoad(29, 22, 47, 22, "RightShoulder"),
+			dugRoad(2, 22, 20, 22, "Back"),
+			dugRoad(24, 27, 24, 43, "Skull"),
+			dugRoad(2, 22, 20, 22, "LeftLeg"),
+			dugRoad(2, 23, 2, 43, "LeftLeg"),
+			dugRoad(29, 22, 47, 22, "RightLeg"),
+			dugRoad(47, 23, 47, 43, "RightLeg")
+		),
+		Lots = join(
+			along(9, 1, 12, "F h h l"),
+			along(9, 1, 25, "h F W"),
+			along(9, -1, 12, "h W h l"),
+			along(9, -1, 25, "W h W")
+		),
+	},
+	{ -- left and right of the heart, along the roads to the side doors
+		Strokes = strokes(
+			{ stroke("Dig", 2, 16, 18, 28), stroke("Dig", 31, 16, 47, 28) },
+			dugRoad(2, 22, 20, 22),
+			dugRoad(29, 22, 47, 22)
+		),
+		Lots = join(
+			along(22, 1, 3, "W h W h"),
+			along(22, -1, 3, "h W h W"),
+			along(22, 1, 31, "h W h W"),
+			along(22, -1, 31, "W h W h")
+		),
+	},
+	{ -- the hall behind the heart, with the stairs to the skull and the doors to the legs
+		Strokes = strokes(
+			{ stroke("Dig", 2, 29, 47, 43) },
+			dugRoad(24, 27, 24, 43),
+			dugRoad(2, 36, 47, 36),
+			dugRoad(2, 37, 2, 43),
+			dugRoad(47, 37, 47, 43)
+		),
+		Lots = join(
+			along(36, 1, 3, "W W h h W"),
+			along(36, 1, 25, "W h h W W l"),
+			along(36, -1, 3, "F . . . . . . F W"),
+			along(36, -1, 25, "W F . . . . . . F l")
+		),
+	},
 }
+-- Arms and legs: 22 x 36, the mouth in the middle of the front edge (column 11)
+local CavernLimb: { Stage } = {
+	{
+		Strokes = strokes(
+			{ stroke("Dig", 2, 2, 21, 17) },
+			dugRoad(11, 2, 11, 17),
+			dugRoad(2, 6, 21, 6),
+			dugRoad(2, 13, 21, 13)
+		),
+		Lots = join(
+			along(6, 1, 2, "h W l"),
+			along(6, 1, 12, "W W"),
+			along(6, -1, 2, "W h l"),
+			along(6, -1, 12, "h h h l"),
+			along(13, 1, 2, "W h l"),
+			along(13, 1, 12, "W W")
+		),
+	},
+	{
+		Strokes = strokes(
+			{ stroke("Dig", 2, 18, 21, 35) },
+			dugRoad(11, 18, 11, 35),
+			dugRoad(2, 22, 21, 22),
+			dugRoad(2, 31, 21, 31)
+		),
+		Lots = join(
+			along(22, 1, 2, "W h l"),
+			along(22, 1, 12, "h W ."),
+			along(31, -1, 2, "F h l"),
+			along(31, -1, 12, "h F .")
+		),
+	},
+}
+-- The skull: 32 x 30, the stairs from the chest at the front (column 16), the way up to the crown at the back
+local CavernSkull: { Stage } = {
+	{
+		Strokes = strokes(
+			{ stroke("Dig", 2, 2, 31, 15) },
+			dugRoad(16, 2, 16, 15),
+			dugRoad(2, 8, 31, 8),
+			dugRoad(16, 16, 16, 29, "Crown")
+		),
+		Lots = join(
+			along(8, 1, 2, "W W h l"),
+			along(8, 1, 17, "h W W l"),
+			along(8, -1, 2, "h h W h"),
+			along(8, -1, 17, "W h h h")
+		),
+	},
+	{
+		Strokes = strokes({ stroke("Dig", 2, 16, 31, 29) }, dugRoad(16, 16, 16, 29), dugRoad(2, 22, 31, 22)),
+		Lots = join(
+			along(22, 1, 2, "F F h l"),
+			along(22, 1, 17, "h F F"),
+			along(22, -1, 2, "W . . . W"),
+			along(22, -1, 17, "h W . . . l")
+		),
+	},
+}
+
+local Plans: { [string]: { Stage } } = if GridConfig.Caverns
+	then {
+		Chest = CavernChest,
+		LeftShoulder = LeftShoulder,
+		RightShoulder = mirrored(LeftShoulder, 30),
+		LeftArm = CavernLimb,
+		RightArm = CavernLimb,
+		Back = Back,
+		LeftLeg = CavernLimb,
+		RightLeg = CavernLimb,
+		Skull = CavernSkull,
+		Crown = Crown,
+	}
+	else {
+		Chest = Chest,
+		LeftShoulder = LeftShoulder,
+		RightShoulder = mirrored(LeftShoulder, 30),
+		LeftArm = LeftArm,
+		RightArm = mirrored(LeftArm, 18),
+		Back = Back,
+		LeftLeg = Leg,
+		RightLeg = mirrored(Leg, 18),
+		Skull = Skull,
+		Crown = Crown,
+	}
 
 -- Everything that stands on Old Moss, in the order in which it finds its place
 local OldMoss: { string } = {

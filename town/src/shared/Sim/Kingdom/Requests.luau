@@ -125,10 +125,13 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return (Core.Count(state, goal.Argument)) > 0
 	elseif goal.Name == "Join" then
 		return state.Open[goal.Argument :: any] == true
+	elseif goal.Name == "Floor" then
+		-- A cavern has no room above another: its floors only cover pools (CAVERNS.md)
+		return not Grid.Shape(request.Grid or "Chest").Cavern
 	elseif goal.Name == "Dig" or goal.Name == "Mark" then
 		local rock = 0
 		for _, id in Grid.Ids do
-			if state.Open[id] and Grid.Of(id).Kind == "Cave" then
+			if state.Open[id] and Grid.Of(id).Kind ~= "Deck" then
 				local _, count = string.gsub(state.Land[id].Cells, "0", "")
 				rock += count
 			end

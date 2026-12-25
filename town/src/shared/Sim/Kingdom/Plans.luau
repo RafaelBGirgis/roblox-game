@@ -56,7 +56,7 @@ end
 
 -- A building's turn as it is kept: caves know none
 local function turnIn(grid: GridId, turn: number): number
-	return if GridConfig.Grids[grid].Kind == "Deck" then turn else 0
+	return if GridConfig.Grids[grid].Kind ~= "Cave" then turn else 0
 end
 
 -- Who stands on which cell. Grid gives another table for Reach whenever land or buildings changed, so this is made once
