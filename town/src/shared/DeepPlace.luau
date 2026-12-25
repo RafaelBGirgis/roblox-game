@@ -3,7 +3,9 @@
 -- those of a level count from its corner, as in Sim/DeepMap.
 local DeepConfig = require(script.Parent.Config.DeepConfig)
 local DeepMap = require(script.Parent.Sim.DeepMap)
+local DeepCrew = require(script.Parent.Sim.DeepCrew)
 local DeepSim = require(script.Parent.Sim.DeepSim)
+local PartyConfig = require(script.Parent.Config.PartyConfig)
 
 local RULES = DeepConfig.Rules
 local HALF = RULES.Cell * RULES.Size / 2
@@ -27,6 +29,14 @@ export type State = {
 	Goods: { [string]: number }, -- in the town, for the anvil
 	Stash: { Level: number, X: number, Z: number, Seconds: number, Count: number }?,
 	Finds: number, -- see DeepSim.HasFind
+	Party: {
+		Hero: string, -- a key of PartyConfig.Heroes
+		Level: number,
+		Share: number, -- of the way to the next level
+		Skill: number, -- seconds until the rune can be called
+		Up: { [string]: number }, -- who still stands, by kind
+		Hurt: { [string]: number }, -- who was knocked out
+	},
 	Friends: { [string]: number }, -- UserId as text → level, of everybody down here
 }
 
@@ -95,6 +105,65 @@ function DeepPlace.UnpackMoves(packed: buffer): { Move }
 		})
 	end
 	return moves
+end
+
+-- The people of a party, as often: 12 bytes each ---------------------------------------------------------------------
+
+export type Step = {
+	Owner: number, -- which party of this level, counted from 1
+	Id: number,
+	Kind: string,
+	Figure: number,
+	State: string,
+	X: number,
+	Z: number,
+	Angle: number,
+	Health: number,
+	Swing: number,
+}
+local DOES = { "Follow", "Fight", "Dig" }
+
+function DeepPlace.PackCrew(parties: { { DeepCrew.Mate } }): buffer
+	local count = 0
+	for _, mates in parties do
+		count += #mates
+	end
+	local packed = buffer.create(count * EACH)
+	local at = 0
+	for owner, mates in parties do
+		for _, mate in mates do
+			buffer.writeu8(packed, at, owner)
+			buffer.writeu8(packed, at + 1, -mate.Id)
+			buffer.writeu8(packed, at + 2, (table.find(PartyConfig.Order, mate.Kind) or 1) * 16 + mate.Figure)
+			buffer.writeu8(packed, at + 3, (table.find(DOES, mate.State) or 1) * 16 + mate.Swing % 16)
+			buffer.writeu16(packed, at + 4, math.clamp(math.floor(mate.X * 64 + 0.5), 0, 65535))
+			buffer.writeu16(packed, at + 6, math.clamp(math.floor(mate.Z * 64 + 0.5), 0, 65535))
+			buffer.writei16(packed, at + 8, math.floor(math.atan2(mate.DZ, mate.DX) * 10000))
+			buffer.writeu16(packed, at + 10, math.clamp(math.ceil(mate.Health / mate.MaxHealth * 65535), 0, 65535))
+			at += EACH
+		end
+	end
+	return packed
+end
+
+function DeepPlace.UnpackCrew(packed: buffer): { Step }
+	local steps: { Step } = {}
+	for at = 0, buffer.len(packed) - EACH, EACH do
+		local look, does = buffer.readu8(packed, at + 2), buffer.readu8(packed, at + 3)
+		table.insert(steps, {
+			Owner = buffer.readu8(packed, at),
+			Id = buffer.readu8(packed, at + 1),
+			Kind = PartyConfig.Order[look // 16] or PartyConfig.Order[1],
+			Figure = look % 16,
+			State = DOES[does // 16] or DOES[1],
+			X = buffer.readu16(packed, at + 4) / 64,
+			Z = buffer.readu16(packed, at + 6) / 64,
+			Angle = buffer.readi16(packed, at + 8) / 10000,
+			Health = buffer.readu16(packed, at + 10) / 65535,
+			Swing = does % 16,
+		})
+	end
+	return steps
 end
 
 return table.freeze(DeepPlace)

@@ -44,7 +44,16 @@ local definitions: { [string]: RemoteDefinition } = {
 	DeepState = { Kind = "Event", Direction = "ToClient" },
 	DeepEvents = { Kind = "Event", Direction = "ToClient" },
 	DeepMoves = { Kind = "Event", Direction = "ToClient" },
-	-- Go down to the camp (0) or, with a lift, to a level. (level: number)
+	-- The people of the parties on this level (DeepPlace.PackCrew), as often
+	DeepCrew = { Kind = "Event", Direction = "ToClient" },
+	-- A hero and people of the town set out for the mine: `seconds` 0 leads them, else they go alone for so long, one of
+	-- ExpeditionConfig.Seconds. (level: number, hero: string, crew: { [kind]: number }, seconds: number)
+	PartyGo = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 4 },
+	-- The party screen is open: have the sculptures made that a trip needs. No arguments
+	PartyLook = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
+	-- The hero's rune. No arguments
+	DeepSkill = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
+	-- With a lift, to the camp (0) or to a level. (level: number)
 	DeepEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Go home to the island.
 	DeepLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },

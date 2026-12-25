@@ -1,6 +1,6 @@
 --!strict
 -- Where everything on the screens of the Deep goes, as plain numbers (see Ui/Layout), and which stops of the lift can
--- be reached. Thumbs first: Hit and Dash sit around Roblox's jump button, the middle stays free for what bites.
+-- be reached. Thumbs first: Hit, Dash and the rune sit around Roblox's jump button, the middle stays free for what bites.
 local CityLayout = require(script.Parent.CityLayout)
 local Layout = require(script.Parent.Layout)
 
@@ -9,6 +9,7 @@ type Rect = Layout.Rect
 export type Mine = {
 	Health: Rect,
 	Bag: Rect,
+	Party: Rect, -- the hero, and who still stands
 	Danger: Rect, -- and the name of the level
 	Leave: Rect,
 	Compass: { Rect },
@@ -17,6 +18,7 @@ export type Mine = {
 	Loot: Rect, -- what just went into the bag floats up here
 	Hit: Rect,
 	Dash: Rect,
+	Skill: Rect, -- the hero's rune
 	Round: boolean, -- round keys for thumbs
 	Near: Rect, -- the key for what one stands at
 	Stick: Rect?,
@@ -76,7 +78,7 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 	local narrow = w < 610 and not short
 
 	-- Keys
-	local hit: Rect, dash: Rect, near: Rect
+	local hit: Rect, dash: Rect, skill: Rect, near: Rect
 	local nearW, nearH = 176, 56
 	if jump and stick then
 		local small = math.min(w, h) <= 500
@@ -85,29 +87,33 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 		local middleX, middleY = jump.X + jump.W / 2, jump.Y + jump.H / 2
 		hit = rect(jump.X - 10 - big, math.min(middleY - big / 2, h - EDGE - big), big, big)
 		dash = rect(math.min(w - EDGE - size, middleX - size / 2), jump.Y - 10 - size, size, size)
+		skill = rect(math.min(hit.X + (big - size) / 2, dash.X - 10 - size), hit.Y - 10 - size, size, size)
 		local from, to = stick.X + stick.W + GAP, hit.X - GAP
 		if to - from >= nearW then
 			near = rect((from + to - nearW) / 2, h - 14 - nearH, nearW, nearH)
 		else
-			near = rect((w - nearW) / 2, dash.Y - 10 - nearH, nearW, nearH)
+			near = rect((w - nearW) / 2, math.min(dash.Y, skill.Y) - 10 - nearH, nearW, nearH)
 		end
 	else
 		local size = 78
-		hit = rect(w / 2 - GAP - size, h - 14 - size, size, size)
-		dash = rect(w / 2 + GAP, h - 14 - size, size, size)
+		hit = rect(w / 2 - size * 1.5 - GAP * 2, h - 14 - size, size, size)
+		dash = rect(w / 2 - size / 2, h - 14 - size, size, size)
+		skill = rect(w / 2 + size / 2 + GAP * 2, h - 14 - size, size, size)
 		near = if h < 430
-			then rect(dash.X + size + 16, h - 14 - nearH, nearW, nearH)
+			then rect(skill.X + size + 16, h - 14 - nearH, nearW, nearH)
 			else rect((w - nearW) / 2, hit.Y - 16 - nearH, nearW, nearH)
 	end
 
 	-- What one has
 	local leave = rect(w - EDGE - TOP, EDGE, TOP, TOP)
 	local second = EDGE + TOP + GAP
-	local health: Rect, bag: Rect, danger: Rect, boss: Rect, notice: Rect, loot: Rect, banner: Rect
+	local health: Rect, bag: Rect, party: Rect, danger: Rect, boss: Rect, notice: Rect, loot: Rect, banner: Rect
 	local compass: { Rect } = {}
 	if narrow then
 		local half = (w - EDGE * 2 - GAP) / 2
-		health = rect(EDGE, EDGE, leave.X - GAP - EDGE, TOP)
+		local top = (leave.X - GAP * 2 - EDGE) / 2
+		health = rect(EDGE, EDGE, top, TOP)
+		party = rect(EDGE + top + GAP, EDGE, top, TOP)
 		danger = rect(EDGE, second, half, TOP)
 		bag = rect(EDGE + half + GAP, second, half, TOP)
 		local third = second + TOP + GAP
@@ -124,6 +130,7 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 		local middle = math.min(if short then 230 else 300, w - 2 * (EDGE + side + GAP * 2))
 		health = rect(EDGE, EDGE, side, TOP)
 		bag = rect(EDGE, second, side, TOP)
+		party = rect(EDGE, second + TOP + GAP, side, if short then 34 else TOP)
 		danger = rect((w - middle) / 2, EDGE, middle, TOP)
 		for index = 0, 2 do
 			compass[index + 1] = rect(w - EDGE - 112, second + index * (30 + 4), 112, 30)
@@ -134,13 +141,14 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 		boss = rect(x, second, width, 34)
 		notice = rect(x, second + 34 + GAP, width, 36)
 		banner = rect(x, second + 34 + GAP, width, if short then 74 else 92)
-		loot = rect(EDGE, second + TOP + GAP, side, DeepLayout.LootRow * 4)
+		loot = rect(EDGE, party.Y + party.H + GAP, side, DeepLayout.LootRow * 4)
 	end
 
 	local confirmW, downW = 250, math.min(w - EDGE * 2, 380)
 	return {
 		Health = health,
 		Bag = bag,
+		Party = party,
 		Danger = danger,
 		Leave = leave,
 		Compass = compass,
@@ -149,6 +157,7 @@ function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine
 		Loot = loot,
 		Hit = hit,
 		Dash = dash,
+		Skill = skill,
 		Round = touch,
 		Near = near,
 		Stick = stick,

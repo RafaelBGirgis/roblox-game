@@ -24,7 +24,6 @@ local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local GolemMass = require(ReplicatedStorage.Shared.GolemMass)
 local HeroLook = require(ReplicatedStorage.Shared.HeroLook)
-local Inside = require(ReplicatedStorage.Shared.Inside)
 local InsideConfig = require(ReplicatedStorage.Shared.Config.InsideConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Meshes = require(ReplicatedStorage.Shared.Meshes)
@@ -82,6 +81,13 @@ type Hero = {
 	Seat: CFrame, -- of its root
 	Back: CFrame, -- the ground the golem stands on again, and the way it looks
 	At: Vector3, -- where its senses are read
+	Errand: Errand?,
+}
+-- What is different about a hero who is not walking inside the golem, but leads a party in the mine
+export type Errand = {
+	Kind: string, -- which hero, a key of InsideConfig.Heroes; need not be the one of their golem
+	Size: number, -- of the body, times a player's
+	Speed: number, -- studs per second
 }
 
 local BodyService = { Priority = 20 }
@@ -131,8 +137,10 @@ local function standHeight(body: Body): number
 end
 
 local function applySpeed(body: Body)
-	if heroes[body.Player] then
-		local pace = InsideConfig.Hero.WalkSpeed * body.Share
+	local hero = heroes[body.Player]
+	if hero then
+		local usual = if hero.Errand then hero.Errand.Speed else InsideConfig.Hero.WalkSpeed
+		local pace = usual * body.Share
 		if math.abs(body.Humanoid.WalkSpeed - pace) > 0.25 then
 			body.Humanoid.WalkSpeed = pace
 		end
@@ -597,7 +605,8 @@ end
 -- Pushes that overlap add up. A body that is just being teleported stays where it is put.
 function BodyService:Push(player: Player, velocity: Vector3)
 	local body = bodies[player]
-	if body == nil or velocity ~= velocity or heroes[player] then
+	local hero = heroes[player]
+	if body == nil or velocity ~= velocity or (hero and hero.Errand == nil) then
 		return
 	end
 	standUp(body)
@@ -1036,8 +1045,10 @@ end
 
 -- The body as a hero is seen: the figure from Blender, or what stands in for it until the meshes are there
 local function showHero(body: Body)
-	local kind = golems[body.Player] or GolemConfig.Default
-	local worn = body.Worn or HeroLook.Begin(body.Character, body.Humanoid)
+	local hero = heroes[body.Player]
+	local errand = if hero then hero.Errand else nil
+	local kind = if errand then errand.Kind else golems[body.Player] or GolemConfig.Default
+	local worn = body.Worn or HeroLook.Begin(body.Character, body.Humanoid, if errand then errand.Size else 1)
 	body.Worn = worn
 	local stood = standHeight(body)
 	HeroLook.Wear(worn, kind)
@@ -1135,8 +1146,8 @@ function BodyService:HoldHero(player: Player, held: boolean)
 end
 
 -- The player becomes the hero of their golem and stands at `start` (see PlaceHero), held. The golem sits down where it
--- stands and waits. False, and why, when that can't be now.
-function BodyService:BecomeHero(player: Player, start: CFrame): (boolean, string?)
+-- stands and waits. False, and why, when that can't be now. With an `errand` it may be another hero, of another size.
+function BodyService:BecomeHero(player: Player, start: CFrame, errand: Errand?): (boolean, string?)
 	local body = bodies[player]
 	if heroes[player] then
 		return false, nil
@@ -1167,6 +1178,7 @@ function BodyService:BecomeHero(player: Player, start: CFrame): (boolean, string
 		Seat = seat,
 		Back = CFrame.lookAt(foot, foot + look),
 		At = if torso and torso:IsA("BasePart") then torso.Position else seat.Position,
+		Errand = errand,
 	}
 	-- The body is no golem now: nobody draws a town on it
 	local character = body.Character
@@ -1175,7 +1187,7 @@ function BodyService:BecomeHero(player: Player, start: CFrame): (boolean, string
 	Golem.Undress(character)
 	Golem.Hunch(character, false)
 	body.Share = 1
-	BodyService:HoldScale(player, InsideConfig.Hero.Scale, true) -- before the teleport, at once
+	BodyService:HoldScale(player, if errand then errand.Size else InsideConfig.Hero.Scale, true) -- before the teleport, at once
 	applySpeed(body)
 	showHero(body)
 	BodyService:PlaceHero(player, start)
@@ -1265,16 +1277,14 @@ function BodyService:Start()
 			end
 		end)
 	end
-	if Inside.On() then
-		-- The hero's figure as well: whoever is inside by then changes on the spot
-		Meshes.When(HeroLook.Set, function()
-			for _, body in bodies do
-				if heroes[body.Player] then
-					showHero(body)
-				end
+	-- The hero's figure as well: whoever is inside or in the mine by then changes on the spot
+	Meshes.When(HeroLook.Set, function()
+		for _, body in bodies do
+			if heroes[body.Player] then
+				showHero(body)
 			end
-		end)
-	end
+		end
+	end)
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		dropBody(player)

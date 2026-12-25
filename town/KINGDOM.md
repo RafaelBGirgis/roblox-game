@@ -132,7 +132,8 @@ Power, Expeditions, plus what is still used of the first version. Per building o
 
 ## The Deep (owner "deep")
 
-A mine under the island, far below it in the same server, entered from a stair in the meadow and with the Deep button.
+A mine under the island, far below it in the same server, entered from a stair in the meadow and with the Deep button. A hero
+with settlers and soldiers goes down, not the golem: DEEP.md, "Parties".
 - **Camp**: safe, warm, no mobs. Lift, chest where the haul is banked, anvil where the golem gets stronger, a map of the levels.
 - **Levels** 1..5, each deeper, darker and richer: big caves and tunnels for giants, veins to break with the pick (hit, crack, burst,
   pieces fly to you), some cave-ins to dodge. New rocks and mobs after a while; the way changes from day to day.

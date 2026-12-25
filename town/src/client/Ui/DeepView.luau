@@ -1,5 +1,5 @@
 --!strict
--- The screens of the Deep: health, bag, danger, the two keys, the way home, the anvil and the lift. DeepController
+-- The screens of the Deep: health, bag, party, danger, the three keys, the way home, the anvil and the lift. DeepController
 -- feeds it; it decides nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -8,6 +8,8 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local InsideConfig = require(Shared.Config.InsideConfig)
+local PartyConfig = require(Shared.Config.PartyConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 
 local MoveKey = require(script.Parent.Parent:WaitForChild("Battle").MoveKey)
@@ -25,6 +27,7 @@ export type Actions = {
 	HitDown: () -> (),
 	HitUp: () -> (),
 	Dash: () -> (),
+	Skill: () -> (),
 	Leave: () -> (), -- the player said yes
 	Use: (place: Place) -> (),
 	Go: (level: number) -> (),
@@ -43,7 +46,7 @@ local PLACES: { [Place]: { Text: string, Icon: string, Color: Color3 } } = {
 	Anvil = { Text = "Anvil", Icon = "Anvil", Color = Theme.Persimmon },
 	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Leaf },
 	Stair = { Text = "Go home", Icon = "Up", Color = Theme.Sky },
-	Door = { Text = "Go down", Icon = "Down", Color = Theme.Wood },
+	Door = { Text = "The mine", Icon = "Down", Color = Theme.Wood },
 	Smith = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
 	Keeper = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
 	Cook = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
@@ -228,6 +231,34 @@ function DeepView.new(root: Frame, actions: Actions)
 		Kit.Corner(bagFills[good], 3)
 	end
 
+	-- The hero, how far they are to their next level, and who still stands
+	local party = Kit.Panel({ Name = "Party", Parent = hud })
+	local partyName = Kit.Label({
+		Name = "Name",
+		Heading = true,
+		TextSize = 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(9, 3),
+		Size = UDim2.new(1, -62, 0, 19),
+		Parent = party,
+	})
+	icon("Person", { Position = UDim2.new(1, -50, 0, 4), Size = UDim2.fromOffset(17, 17), Parent = party })
+	local partyCount = Kit.Label({
+		Name = "Count",
+		Heading = true,
+		TextSize = 15,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -36, 0, 3),
+		Size = UDim2.fromOffset(28, 19),
+		Parent = party,
+	})
+	local partyBar = Kit.Bar({
+		Name = "Bar",
+		Position = UDim2.new(0, 9, 1, -12),
+		Size = UDim2.new(1, -18, 0, 7),
+		Parent = party,
+	}, Theme.Honey)
+
 	-- Where one is and how dangerous it has become
 	local danger = Kit.Panel({ Name = "Danger", Parent = hud })
 	local dangerEdge = danger:FindFirstChildOfClass("UIStroke") :: UIStroke
@@ -283,11 +314,11 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 		local now = state
 		if mode == "Camp" then
-			confirmTitle.Text, confirmText.Text = "Go home?", "Back up to the island."
+			confirmTitle.Text, confirmText.Text = "Go home?", "Everybody comes along, back up to your golem."
 		elseif now and now.Lift == nil and next(now.Bag) then
 			confirmTitle.Text, confirmText.Text = "Give up here?", "You lose half your bag. At a lift you keep it all."
 		else
-			confirmTitle.Text, confirmText.Text = "Back to the camp?", "Nothing gets lost."
+			confirmTitle.Text, confirmText.Text = "Go home?", "Everybody comes along. Nothing gets lost."
 		end
 	end
 	local leave = Kit.Key({ Name = "Leave", Color = Theme.Stone, Parent = hud }, function()
@@ -475,7 +506,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	Kit.Label({
 		Name = "Title",
 		Heading = true,
-		Text = "You were knocked out",
+		Text = "Your hero was knocked out",
 		TextSize = 24,
 		TextXAlignment = CENTER,
 		Position = UDim2.fromOffset(10, 16),
@@ -484,7 +515,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	})
 	Kit.Label({
 		Name = "Text",
-		Text = "Half your bag stays behind.\nGo and fetch it, if you are quick.",
+		Text = "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!",
 		TextSize = 15,
 		TextColor3 = Theme.InkSoft,
 		TextWrapped = true,
@@ -523,7 +554,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	local nextLoot = 0
 
 	-- Keys
-	local held = { Hit = false, Dash = false }
+	local held = { Hit = false, Dash = false, Skill = false }
 	local hit = MoveKey.new(hud, "Hit", "Hit", Theme.Persimmon, function()
 		held.Hit = true
 		actions.HitDown()
@@ -541,6 +572,35 @@ function DeepView.new(root: Frame, actions: Actions)
 	end, function()
 		held.Dash = false
 	end)
+	-- The rune has the colour and the sign of whoever leads, so it is made when that is known
+	local rune: MoveKey.MoveKey? = nil
+	local runeOf, runeHint = "", nil :: string?
+	local function showRune(hero: string)
+		local config = PartyConfig.Heroes[hero]
+		if hero == runeOf or config == nil then
+			return
+		end
+		if rune then
+			rune.Root:Destroy()
+		end
+		runeOf = hero
+		local shown = config.Skill.Color:Lerp(Theme.Ink, 0.22) -- white must stay readable on it
+		local key = MoveKey.new(hud, "Skill", "Rune", shown, function()
+			held.Skill = true
+			actions.Skill()
+		end, function()
+			held.Skill = false
+		end)
+		local sign = key.Root:FindFirstChild("Icon", true)
+		if sign then
+			DeepIcons.Draw(config.Skill.Kind, sign :: Frame)
+		end
+		if layout then
+			key.Apply(layout.Skill, layout.Round, runeHint)
+		end
+		key.Root.Visible = mode == "Mine"
+		rune = key
+	end
 	local nearPlace: Place? = nil
 	local nearKeys: { [string]: Kit.Key } = {}
 	for place, look in PLACES do
@@ -1099,6 +1159,9 @@ function DeepView.new(root: Frame, actions: Actions)
 		hud.Visible = below
 		hit.Root.Visible = mode == "Mine"
 		dash.Root.Visible = mode == "Mine"
+		if rune then
+			rune.Root.Visible = mode == "Mine"
+		end
 		for place, key in nearKeys do
 			key.Root.Visible = place == nearPlace and mode ~= "None"
 		end
@@ -1113,6 +1176,9 @@ function DeepView.new(root: Frame, actions: Actions)
 		askLeave(false)
 		hit.LetGo()
 		dash.LetGo()
+		if rune then
+			rune.LetGo()
+		end
 		if open then
 			show(nil)
 			actions.Closed()
@@ -1147,6 +1213,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		showParts()
 		Layout.Place(health, new.Health)
 		Layout.Place(bag, new.Bag)
+		Layout.Place(party, new.Party)
 		Layout.Place(danger, new.Danger)
 		Layout.Place(leave.Root, new.Leave)
 		Layout.Place(boss, new.Boss)
@@ -1164,10 +1231,14 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 		local hints: { [string]: string } = if touch
 			then {}
-			elseif input == "Gamepad" then { Hit = "RT", Dash = "B" }
-			else { Hit = "Click", Dash = "Q" }
+			elseif input == "Gamepad" then { Hit = "RT", Dash = "B", Skill = "Y" }
+			else { Hit = "Click", Dash = "Q", Skill = "R" }
 		hit.Apply(new.Hit, new.Round, hints.Hit)
 		dash.Apply(new.Dash, new.Round, hints.Dash)
+		runeHint = hints.Skill
+		if rune then
+			rune.Apply(new.Skill, new.Round, runeHint)
+		end
 		bannerTitle.TextSize = math.min(30, new.Banner.W / 11)
 		-- In a small panel the level's name and the word for the danger do not fit beside each other
 		local roomy = new.Danger.W >= 250
@@ -1208,6 +1279,29 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 	end
 
+	local function drawParty(new: DeepPlace.State)
+		local up, all = 0, 0
+		for _, count in new.Party.Up do
+			up += count
+		end
+		all = up
+		for _, count in new.Party.Hurt do
+			all += count
+		end
+		local hero = InsideConfig.Heroes[new.Party.Hero]
+		partyName.Text = `{if hero then hero.Name else "Hero"}, level {new.Party.Level}`
+		local text = `{up}/{all}`
+		if text ~= partyCount.Text then
+			if partyCount.Text ~= "" and up < all then
+				Kit.Bump(party, 0.08)
+			end
+			partyCount.Text = text
+			partyCount.TextColor3 = if up * 2 < all then Theme.Berry else Theme.Ink
+		end
+		partyBar.Set(new.Party.Share)
+		showRune(new.Party.Hero)
+	end
+
 	local function drawDanger(new: DeepPlace.State)
 		local level = new.Level or 0
 		levelName.Text = if level == 0 then DeepConfig.Camp.Name else `{level}  {DeepConfig.Levels[level].Name}`
@@ -1244,6 +1338,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		healthBar.Set(share, if share > 0.6 then Theme.Leaf elseif share > 0.3 then Theme.Honey else Theme.Berry)
 		healthText.TextColor3 = if share <= 0.3 then Theme.Berry else Theme.Ink
 		drawBag(new)
+		drawParty(new)
 		drawDanger(new)
 		if open == "Anvil" then
 			drawAnvil()
@@ -1252,13 +1347,16 @@ function DeepView.new(root: Frame, actions: Actions)
 		end
 	end
 
-	-- Every frame. `Hit` and `Dash`: share of the cooldown left.
-	function view.Tick(seconds: { Hit: number, Dash: number }, compass: { Mark })
+	-- Every frame. `Hit` and `Dash`: share of the cooldown left. `Skill`: seconds left
+	function view.Tick(seconds: { Hit: number, Dash: number, Skill: number }, compass: { Mark })
 		if mode ~= "Mine" then
 			return
 		end
 		hit.Set(seconds.Hit, seconds.Hit * RULES.Hit.Cooldown, held.Hit, true)
 		dash.Set(seconds.Dash, seconds.Dash * RULES.Dash.Cooldown, held.Dash, true)
+		if rune then
+			rune.Set(seconds.Skill / PartyConfig.Heroes[runeOf].Skill.Cooldown, seconds.Skill, held.Skill, true)
+		end
 		for index, chip in markViews do
 			local mark = compass[index]
 			if mark == nil then
