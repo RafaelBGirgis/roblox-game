@@ -25,6 +25,9 @@ local wasLit: boolean? = nil
 function Discoveries.Build(parent: Instance, builders: { [string]: Builder })
 	local folder = Kit.Folder(parent, "Discoveries")
 	for id, discovery in DiscoveryConfig do
+		if discovery.Deed then
+			continue -- given by a deed, nothing stands there
+		end
 		local build = if discovery.Waystone then Waystone.Build else builders[id]
 		assert(build, `nothing to build for the discovery {id}`)
 		local at = discovery.Position

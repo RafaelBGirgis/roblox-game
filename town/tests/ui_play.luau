@@ -108,7 +108,7 @@ root.Name, root.CFrame, root.Parent = "HumanoidRootPart", CFrame.new(0, 10, 0), 
 host:SetAttribute("TownId", 1)
 host:SetAttribute("BodyScale", 4)
 local humanoid = Stub.New("Humanoid")
-humanoid.Health, humanoid.Parent = 100, host
+humanoid.Health, humanoid.CameraOffset, humanoid.Parent = 100, Vector3.new(0, 0, 0), host
 
 -- Services -----------------------------------------------------------------------------------------------------------------------
 
@@ -118,6 +118,8 @@ gui.Name = "PlayerGui"
 local player = {
 	UserId = 1,
 	Character = host,
+	CameraMinZoomDistance = 0.5,
+	CameraMaxZoomDistance = 128,
 	CharacterAdded = Stub.Signal(),
 	CharacterRemoving = Stub.Signal(),
 	WaitForChild = function()
@@ -490,6 +492,70 @@ end
 
 -- Playing --------------------------------------------------------------------------------------------------------------------------------------
 
+-- Roblox's own camera behind the golem, as it obeys the limits; `wall` is how near something pushes it
+local function playWalking()
+	local at, focus = camera.CFrame, camera.Focus
+	local wish, wall = 0, math.huge
+	local function walk(count)
+		local jolt, last = 0, nil
+		for _ = 1, count do
+			wish = math.clamp(wish, player.CameraMinZoomDistance, player.CameraMaxZoomDistance)
+			local eye = root.CFrame.Position + Vector3.new(0, 2, 0) + humanoid.CameraOffset
+			local far = math.min(wish, wall)
+			jolt = math.max(jolt, if last then math.abs(far / last - 1) else 0)
+			last = far
+			camera.Focus = CFrame.new(eye)
+			camera.CFrame = real.lookAt(eye + Vector3.new(0, 0, far), eye)
+			frames(1)
+		end
+		return jolt
+	end
+	local function grow(to)
+		local jolt, step = 0, (to - host:GetAttribute("BodyScale")) / 14
+		for _ = 1, 14 do
+			host:SetAttribute("BodyScale", host:GetAttribute("BodyScale") + step)
+			jolt = math.max(jolt, walk(4))
+		end
+		host:SetAttribute("BodyScale", to)
+		return math.max(jolt, walk(60))
+	end
+	local function near(got, wanted, what)
+		check(math.abs(got - wanted) < 0.02 * wanted, `{what}: {got} instead of {wanted}`)
+	end
+	player.CameraMaxZoomDistance, wish = 128, 44
+	walk(30)
+	near(wish, 44, "the player's zoom is left alone")
+	near(humanoid.CameraOffset.Y + 2, 6, "at the height of the chest")
+	player.CameraMaxZoomDistance, wish = 128, 60
+	walk(30)
+	local jolt = grow(5.5)
+	near(wish, 60 / 4 * 5.5, "growing keeps the player's zoom")
+	check(jolt < 0.06, `growing does not jolt the camera: {jolt} in one frame`)
+	near(humanoid.CameraOffset.Y + 2, 5.5 * 1.5, "the view rises with the body")
+	wall = 20
+	walk(15)
+	grow(7.5)
+	wall = math.huge
+	walk(30)
+	near(wish, 60 / 4 * 7.5, "a wall behind the golem while it grows changes nothing")
+	wish = 45
+	walk(120)
+	grow(10.5)
+	near(wish, 45 / 7.5 * 10.5, "nearer by the player's own wish stays nearer")
+	Camera.SetFight(15)
+	walk(10)
+	near(wish, 15 * 10.5, "further away in a fight")
+	Camera.SetFight(nil)
+	walk(10)
+	near(wish, 45 / 7.5 * 10.5, "and back afterwards")
+	host:SetAttribute("BodyScale", 4)
+	walk(2)
+	near(wish, 45 / 7.5 * 4, "another size for another place comes at once")
+	check(player.CameraMinZoomDistance <= player.CameraMaxZoomDistance, "limits in order")
+	camera.CFrame, camera.Focus = at, focus
+	frames(1)
+end
+
 -- Keys and sheets of the Deep, the hall and the barracks
 local function playPlaces()
 	local newborn = States.New()
@@ -842,7 +908,8 @@ local function play()
 		press("KingdomBuild", `^/Panel/Map/{id}$`)
 		same(City.Grid(), id, "the little golem leads there")
 		frames(45)
-		local wrong, seen, least = 0, 0, math.huge
+		-- Cells on the far side of a hill look narrow from the first view; turning it brings them round
+		local wrong, seen, least, leastOnHill = 0, 0, math.huge, math.huge
 		for cell = 1, Grid.Count(id) do
 			if inView(id, cell) then
 				seen += 1
@@ -856,7 +923,12 @@ local function play()
 				end
 				local column = Grid.At(id, cell)
 				if column > 1 then
-					least = math.min(least, (at - pixel(id, cell - 1)).Magnitude)
+					local wide = (at - pixel(id, cell - 1)).Magnitude
+					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) then
+						leastOnHill = math.min(leastOnHill, wide)
+					else
+						least = math.min(least, wide)
+					end
 				end
 			end
 		end
@@ -880,6 +952,7 @@ local function play()
 		end
 		check(seen >= 45, `enough of {id} is in view: {seen}`)
 		check(least >= 24, `cells of {id} are big enough: {least}`)
+		check(leastOnHill >= 12, `cells on the hills of {id} are big enough to tap: {leastOnHill}`)
 	end
 	local start = City.Grid()
 	key("E")
@@ -1064,6 +1137,10 @@ local function play()
 		same(calls[#calls].Name, "Paint", "rock is dug first")
 		same(calls[#calls][3], "Dig", "with the pick")
 	end
+	City.Toggle()
+	frames(60)
+	check(not City.IsOpen(), "building ends")
+	playWalking()
 	-- The body falls apart and comes back
 	player.CharacterRemoving:Fire(host)
 	frames(2)

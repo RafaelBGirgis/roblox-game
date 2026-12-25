@@ -11,8 +11,8 @@ export type View = {
 	PitchMax: number,
 }
 
-local function cave(yaw: number, pitch: number): View
-	return { Yaw = yaw, Pitch = pitch, YawLimit = 34, PitchMin = -10, PitchMax = 28 }
+local function cave(yaw: number, pitch: number, limit: number?): View
+	return { Yaw = yaw, Pitch = pitch, YawLimit = limit or 34, PitchMin = -10, PitchMax = 28 }
 end
 
 local function deck(yaw: number, pitch: number): View
@@ -22,13 +22,14 @@ end
 local CityUiConfig = {
 	Views = {
 		Chest = cave(0, 3),
-		LeftShoulder = deck(-24, 56),
-		RightShoulder = deck(24, 56),
+		LeftShoulder = deck(-24, 62),
+		RightShoulder = deck(24, 62),
 		LeftArm = cave(0, 4),
 		RightArm = cave(0, 4),
 		Back = deck(180, 46),
-		LeftLeg = cave(0, 6),
-		RightLeg = cave(0, 6),
+		-- Turned less far: over a seated golem's shin the camera would swing into the chest beside it
+		LeftLeg = cave(0, 6, 20),
+		RightLeg = cave(0, 6, 20),
 		Skull = cave(180, 3),
 		Crown = deck(0, 58),
 	} :: { [GridConfig.GridId]: View },
@@ -37,6 +38,14 @@ local CityUiConfig = {
 	GlanceGlide = 0.7,
 	GlanceBack = 9, -- body units behind the golem while it looks there
 	GlanceUp = 5,
+
+	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
+	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
+	LieFrom = 0.6, -- a seated golem's forearms lean at 0.39 and stay with the body
+	LieTo = 0.85,
+	RefitDegrees = 4, -- a limb that has turned this far from where its cave was fitted to the screen is fitted anew
+	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near
+	LiePitchMost = 10, -- and at most, however the player turns the view: further out the floors are seen from below
 
 	DeckFieldOfView = 30, -- degrees
 	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is

@@ -45,7 +45,15 @@ Each region should have: its own look and plants, small life, sounds, one landma
 go there: Home the start and the mine; Fen rain, herbs, clay; Frostcrown gems and cold; Downs grain, wool, wind; Rest runes; Elderwood wood
 and mushrooms; RedSteps coal; Shallows fish. No new big systems (bosses, alliances, currencies). Original ideas only.
 
+Streaming: up to 1,024 studs around a player are loaded, and what is farther is taken out again. At the meadow that is about 3,600 parts of land.
+
 Budgets: 1,600 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
+Life keeps at most 20 hidden models for reuse (`LifeConfig.PoolTotal`), and none of a region that has been out of sight for 20 seconds.
+
+Drawn: `DetailController` leaves out scenery that looks smaller than 1 degree (High), 1.5 (Medium) or 2.2 (Low; phones one step lower), through
+`LocalTransparencyModifier`; numbers in `Config/DetailConfig`, rules in `Shared/DetailRules`. Never: solid parts wider than 12 studs, landmarks, waystones,
+the folder of the deed going on. Client code that fades scenery itself asks `Ui/ClearView` first (`Holds`, `Rest`). At most 3,000 scenery parts drawn on
+High and 1,600 on Low from 60 studs above any place: `tests/detail_run.luau` counts it (2,013 and 1,444 at worst on 2026-12-25).
 
 ## Deeds
 `Config/Deeds/Types` says what a deed is. `Config/Deeds/R` returns `{ Types.Deed }`, 3 to 5 of them. Rewards: about what 60 to 90 seconds of standing at a

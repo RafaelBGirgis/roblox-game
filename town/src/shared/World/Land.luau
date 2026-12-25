@@ -150,7 +150,7 @@ for _, gather in WorldConfig.Gathers do
 end
 for _, discovery in DiscoveryConfig do
 	local at = discovery.Position
-	if at.Y > LEVEL then
+	if at.Y > LEVEL and not discovery.Deed then
 		table.insert(pads, { X = at.X, Z = at.Z, Y = at.Y, Radius = discovery.Radius + 4 } :: RegionConfig.Pad)
 	end
 end

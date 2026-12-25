@@ -105,6 +105,7 @@ type Town = {
 	Placed: { [number]: Placed },
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
+	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
 	Costs: { [GridId]: { [number]: number } }, -- parts of its land by level, as last counted
 	Guesses: { [GridId]: { [number]: Guess } },
 	Seen: { [GridId]: boolean },
@@ -129,6 +130,7 @@ type Town = {
 local CityRenderer = {}
 
 local CELL = GridConfig.Cell
+local CAVE_LOOKS = 12 -- between the face of the rock and the middle of a room, for picking
 local ORDER: { GridId } = {}
 for id in GridConfig.Grids do
 	table.insert(ORDER, id)
@@ -287,7 +289,7 @@ end
 -- A grid's cells as this player should see them: what the server says, with the strokes of a moment ago.
 local function cellsOf(town: Town, id: GridId): string
 	local land = town.State.Land[id]
-	local cells = if land and Land.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
+	local cells = if land and Grid.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
 	local guesses = town.Guesses[id]
 	if guesses then
 		local now = clock()
@@ -310,16 +312,27 @@ local function readSpots(town: Town, id: GridId): string
 	if spots == nil then
 		local taken: { [number]: string } = {}
 		local list: { string } = {}
+		-- The ground each building of a deck covers, for the stone base under it on a slope
+		local stands: { Land.Stand }? = if GridConfig.Grids[id].Kind == "Deck" then {} else nil
 		for _, building in town.State.Buildings do
 			if building.Grid == id and CityConfig[building.Kind] then
+				local stand = { C1 = math.huge, C2 = 0, R1 = math.huge, R2 = 0, Plot = building.Plot }
 				for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
 					taken[cell] = building.Kind
+					if stands then
+						local column, row = Grid.At(id, cell)
+						stand.C1, stand.C2 = math.min(stand.C1, column), math.max(stand.C2, column)
+						stand.R1, stand.R2 = math.min(stand.R1, row), math.max(stand.R2, row)
+					end
+				end
+				if stands then
+					table.insert(stands, stand)
 				end
 				table.insert(list, `{building.Kind}{building.Plot}.{building.Turn}`)
 			end
 		end
 		spots = table.concat(list, ",")
-		town.Spots[id], town.Taken[id] = spots, taken
+		town.Spots[id], town.Taken[id], town.Stands[id] = spots, taken, stands
 	end
 	return spots
 end
@@ -336,6 +349,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+		Stands = town.Stands[id],
 	}
 	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
 end
@@ -526,7 +540,7 @@ local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	end
 	local cells = cellsOf(town, id)
 	for cell in marks do
-		if Land.IsDug(cells, cell) then
+		if Grid.IsDug(cells, cell) then
 			marks[cell] = nil
 		end
 	end
@@ -598,7 +612,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Seen[id]
 		or town.Lands[id] == nil
 		or GridConfig.Grids[id].Kind ~= "Cave"
-		or Land.IsDug(cellsOf(town, id), digging.Cell)
+		or Grid.IsDug(cellsOf(town, id), digging.Cell)
 	then
 		if dug then
 			Kit.Destroy(dug.Handle)
@@ -1484,6 +1498,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Placed = {},
 			Spots = {},
 			Taken = {},
+			Stands = {},
 			Costs = {},
 			Guesses = {},
 			Seen = {},
@@ -1772,15 +1787,16 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 				continue -- from behind
 			end
 			local cells = cellsOf(town, id)
-			-- The face of the rock first, then the middle of the room
-			for _, plane in { CaveLand.Spot(id, 1).Z, grid.Center.Z } do
-				local t = (plane - from.Z) / dir.Z
+			-- The first rock from the face to the middle of the room, which may be a room's ceiling; else what lies there
+			local face, middle = CaveLand.Spot(id, 1).Z, grid.Center.Z
+			for step = 0, CAVE_LOOKS do
+				local t = (face + (middle - face) * step / CAVE_LOOKS - from.Z) / dir.Z
 				local place = from + dir * t
-				local cell = if t > 0 then Grid.CellAt(id, Vector3.new(place.X, place.Y, grid.Center.Z)) else nil
+				local cell = if t > 0 then Grid.CellAt(id, Vector3.new(place.X, place.Y, middle)) else nil
 				if cell == nil or t >= best then
 					continue
 				end
-				if not Land.IsDug(cells, cell) or plane == grid.Center.Z then
+				if not Grid.IsDug(cells, cell) or step == CAVE_LOOKS then
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end
@@ -1789,7 +1805,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 			local shelf = grid.Shelf
 			for step = 0, if shelf then math.ceil(grid.Rows / shelf.Rows) - 1 else 0 do
 				local height = grid.Center.Y - (if shelf then shelf.Drop * step else 0)
-				local t = (height - from.Y) / dir.Y
+				local t = Grid.Meets(id, from, dir, step)
 				if t <= 0 or t >= best then
 					continue
 				end

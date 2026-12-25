@@ -423,8 +423,11 @@ for _, one in
 		{ "Chest", 12, 25, "0", "1" },
 		{ "Chest", 25, 22, "1", "2" },
 		{ "Chest", 26, 22, "1", "2" },
-		{ "LeftShoulder", 12, 22, ".", "w" },
-		{ "LeftShoulder", 12, 23, ".", "w" },
+		-- In the valley: water is not painted on a hill
+		{ "LeftShoulder", 16, 22, ".", "w" },
+		{ "LeftShoulder", 16, 23, ".", "w" },
+		-- A land from before that rule: water on a hill is still drawn, running down it
+		{ "LeftShoulder", 8, 9, ".", "w" },
 		{ "LeftShoulder", 26, 28, ".", "r" },
 		{ "Crown", 6, 16, ".", "r" },
 		{ "RightShoulder", 9, 32, ".", "#" },
@@ -548,7 +551,10 @@ for each = 1, Grid.Count("Chest"), 7 do
 	if rock then
 		local eye = camera.CFrame.Position
 		local found, there = Renderer.Pick({ Origin = eye, Direction = spot.Position - eye }, host)
-		assert(found == "Chest" and math.abs(there - each) <= 20, `rock {each} was picked as {found} {there}`)
+		assert(
+			found == "Chest" and math.abs(there - each) <= GridConfig.Grids.Chest.Columns + 2,
+			`rock {each} was picked as {found} {there}`
+		)
 	end
 end
 

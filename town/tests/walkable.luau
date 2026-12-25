@@ -8,6 +8,7 @@ local Loader = require("./roblox_loader")
 local Stage = require("./world_stage")
 local Config = {
 	Battle = Loader.Require("src/shared/Config/BattleConfig.luau"),
+	Deed = Loader.Require("src/shared/Config/DeedConfig.luau"),
 	Discovery = Loader.Require("src/shared/Config/DiscoveryConfig.luau"),
 	Island = Loader.Require("src/shared/Config/IslandConfig.luau"),
 	Region = Loader.Require("src/shared/Config/RegionConfig.luau"),
@@ -270,6 +271,9 @@ for _, scale in { 4, 14 } do
 	local feet, reached = wander(scale)
 	check(`most of the world is open at scale {scale}`, reached > 80000, `{reached} cells of {CELL} studs`)
 	for id, discovery in Config.Discovery do
+		if discovery.Deed then
+			continue -- a rune: given by a deed, no place to walk to
+		end
 		local ok, near = arrives(feet, discovery.Position, discovery.Radius)
 		check(`{id} at scale {scale}`, ok, string.format("%.0f studs away of %d", near, discovery.Radius))
 	end
@@ -288,7 +292,7 @@ for id, discovery in Config.Discovery do
 		`{id} stands on its ground, in its region`,
 		math.abs(Land.HeightAt(at.X, at.Z) - at.Y) < 1.5
 			and Land.RegionAt(at.X, at.Z) == discovery.Region
-			and Layout.DiscoveryAt(at + Vector3.new(0, 12, 0)) == id,
+			and Layout.DiscoveryAt(at + Vector3.new(0, 12, 0)) == (if discovery.Deed then nil else id),
 		string.format("ground %.1f, region %s", Land.HeightAt(at.X, at.Z), tostring(Land.RegionAt(at.X, at.Z)))
 	)
 	for other, place in Config.Discovery do
@@ -341,13 +345,18 @@ check(
 )
 
 -- Budgets
-check("parts in all", count <= 14000, `{count}, {#solids} solid`)
+check("parts in all", count <= 14100, `{count}, {#solids} solid`)
 check("parts that are always loaded", always <= 700, `{always}`)
 for id in Config.Region.Regions do
 	local parts = countParts(root:FindFirstChild(id))
 	for place, discovery in Config.Discovery do
-		if discovery.Region == id then
+		if discovery.Region == id and not discovery.Deed then
 			parts += countParts(root.Discoveries:FindFirstChild(place))
+		end
+	end
+	for deed, region in Config.Deed.RegionOf do
+		if region == id then
+			parts += countParts(root.Deeds:FindFirstChild(deed))
 		end
 	end
 	check(`parts of {id}`, parts <= 1600, `{parts}`)

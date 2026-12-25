@@ -86,6 +86,11 @@ local UiConfig = {
 	WalkDistance = 11,
 	WalkDistanceMin = 5,
 	WalkDistanceMax = 26,
+	WalkHeight = 1.5, -- what the camera looks at, above the middle of the hips
+	RobloxCameraHeight = 2, -- studs; where Roblox's camera looks by itself when the Humanoid does not scale the body
+	WalkHoldSeconds = 0.2, -- the distance stays put this long after it was set
+	WalkGrowStep = 1, -- a body that changes by more at once has not grown but was given another size
+	WalkLearnSeconds = 2.5, -- nearer than before for this long: the player wants it so, it is not a wall
 	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
 
 	-- Shake: studs per unit of BodyScale at strength 1. Kept tiny.

@@ -14,6 +14,7 @@ local shapeOf: { [BasePart]: Shape } = {} -- parts in use
 local count = 0
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
+local late: { BasePart } = {} -- given back while a move of theirs was still waiting
 
 local function make(shape: Shape): BasePart
 	local part: BasePart
@@ -81,6 +82,9 @@ function PartPool.Give(part: BasePart)
 	shapeOf[part] = nil
 	count -= 1
 	part.CFrame = PARK -- at once: a queued move could overtake that of its next user
+	if #moveParts > 0 then
+		table.insert(late, part)
+	end
 	local list = free[shape]
 	if list == nil then
 		list = {}
@@ -101,6 +105,13 @@ function PartPool.Flush()
 		table.clear(moveParts)
 		table.clear(moveFrames)
 	end
+	-- Its own waiting move would bring a part that was given back out of the park again, to lie about where it was
+	for _, part in late do
+		if shapeOf[part] == nil then
+			part.CFrame = PARK
+		end
+	end
+	table.clear(late)
 end
 
 return PartPool

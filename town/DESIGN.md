@@ -101,9 +101,11 @@ rivals are golems; the tiny people stay people. The town grows on the golem and 
   are invisible and the avatar's clothes and hair are gone. `Shared/Golem.luau` draws the golem on it:
   `Golem.Dress(model: Model, scale: number, kind: string, seed: number)` welds a stone shell of massless, non-colliding
   Parts to the rig's body parts, named after the R15 parts (rivals and Old Moss may use fewer; missing ones are skipped,
-  LeftArm/RightArm/LeftLeg/RightLeg of rivals are handled too). Heavy boulders for shoulders, forearms and shins, broad
-  barrel chest, small head low between the shoulders is NOT possible because the head district sits on it, so keep the
-  head's top at its R15 place. Shell sizes live in `Config/GolemShape.luau` as body units; about 80 parts at most.
+  LeftArm/RightArm/LeftLeg/RightLeg of rivals are handled too). The shape is a standing giant: shoulders as broad
+  tables that slope away, long forearms with fists and fingers, a heavy belly on short legs, a carved face. The head
+  cannot sit lower than its R15 place, because the head district sits on it. Shell sizes live in `Config/GolemShape.luau`
+  as body units; at most `GolemConfig.Parts.Near` parts, and far from the camera only the `Far` stones are shown
+  (`GolemConfig.Parts.Far`, `DetailWithin`; GolemController hides the others on its own screen).
   Attributes on the host: `GolemKind`, and `ChestDoor` (0 shut .. 100 open, server sets: DoorAjar, DoorOpen when Sitting, DoorShut when fighting).
 - **The chest** is hollow: see DistrictConfig.Chest for the room. The shell leaves the front open and has back wall, sides,
   roof and floor, which are the room's walls. Two doors (parts named `ChestDoorLeft/Right`, and the stones on them)

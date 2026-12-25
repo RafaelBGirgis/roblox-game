@@ -399,6 +399,64 @@ for name, pose in { Rest = {}, Sit = Rig.Poses.Sit } do
 	check(`{name}: districts apart`, #list == 0, `{#all} boxes; {table.concat(list, ", ")}`)
 end
 
+-- Hills are balls that reach under the ground of their deck: none may come out in a cave's room
+for name, pose in { Rest = {}, Sit = Rig.Poses.Sit } do
+	local frames = Golem.Frames(pose)
+	local pokes, nearest, mounds = {}, math.huge, 0
+	for id in GridConfig.Hills do
+		local config = Grid.Of(id)
+		local frame = frames[config.BodyPart]
+		for index, mound in Grid.Mounds(id) do
+			mounds += 1
+			-- Its middle: the flat ground under the cell it lies in, and how far it is from that cell's middle
+			local column = math.clamp(math.round(mound.Column), 1, config.Columns)
+			local row = math.clamp(math.round(mound.Row), 1, config.Rows)
+			local ground = Grid.Place(id, Grid.Cell(id, column, row)) - v(0, Grid.Rise(id, column, row), 0)
+			local middle = ground + v((mound.Column - column) * CELL, mound.Middle, (mound.Row - row) * CELL)
+			for _, cave in Grid.Ids do
+				if Grid.Of(cave).Kind ~= "Cave" then
+					continue
+				end
+				local low, high = Grid.Room(cave)
+				local other = frames[Grid.Of(cave).BodyPart]
+				local deepest = -math.huge -- how far inside the room the ball comes, less than 0: stays out
+				local apart = (other:PointToObjectSpace(frame * middle) - (low + high) / 2).Magnitude
+				if apart > mound.Size.Magnitude / 2 + (high - low).Magnitude / 2 + 0.5 then
+					continue -- nowhere near
+				end
+				for x = -12, 12 do
+					for y = -12, 12 do
+						for z = -12, 12 do
+							local at = v(x / 12, y / 12, z / 12)
+							if at.Magnitude <= 1 then
+								local point = other:PointToObjectSpace(frame * (middle + at * mound.Size / 2))
+								local inside = math.min(
+									point.X - low.X,
+									high.X - point.X,
+									point.Y - low.Y,
+									high.Y - point.Y,
+									point.Z - low.Z,
+									high.Z - point.Z
+								)
+								deepest = math.max(deepest, inside)
+							end
+						end
+					end
+				end
+				nearest = math.min(nearest, -deepest)
+				if deepest > 0 then
+					table.insert(pokes, string.format("%s hill %d in %s by %.3f", id, index, cave, deepest))
+				end
+			end
+		end
+	end
+	check(
+		`{name}: hills stay out of the caves`,
+		#pokes == 0 and mounds > 0,
+		if #pokes > 0 then table.concat(pokes, "; ") else string.format("%d hills, %.3f away at least", mounds, nearest)
+	)
+end
+
 local rest = Golem.Frames()
 for _, way in GridConfig.Ways do
 	local a = rest[Grid.Of(way.A).BodyPart] * Grid.Place(way.A, Grid.Cell(way.A, way.ColumnA, way.RowA))

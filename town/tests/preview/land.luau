@@ -19,6 +19,7 @@ local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
 local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
+local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
 local function write(list, part, at, night)
@@ -44,7 +45,15 @@ end
 local function scene(options)
 	local list, counts = {}, { land = 0, buildings = 0 }
 	local kind = options.Kind or "Fieldstone"
-	local state, problems = Maps.State(Grid, CityConfig, options.Land or Maps.Full)
+	local state, problems
+	if options.Moss then
+		state, problems = KingdomMaker.OldMoss(-1, "Old Moss", 4), {}
+		if options.Bare then
+			state.Buildings = {}
+		end
+	else
+		state, problems = Maps.State(Grid, CityConfig, options.Land or Maps.Full)
+	end
 	if options.Level == 4 and options.Night == nil then
 		for _, problem in problems do
 			print("  !", problem)
@@ -87,7 +96,16 @@ local function scene(options)
 			TownId = 7,
 			Taken = taken,
 			Paved = options.Paved == true,
+			Stands = {},
 		}
+		for _, building in state.Buildings do
+			if building.Grid == id then
+				local cells = Grid.Footprint(id, building.Kind, building.Plot, building.Turn)
+				local c1, r1 = Grid.At(id, cells[1])
+				local c2, r2 = Grid.At(id, cells[#cells])
+				table.insert(view.Stands, { C1 = c1, C2 = c2, R1 = r1, R2 = r2, Plot = building.Plot })
+			end
+		end
 		local b = Kit.Sketch()
 		local origin
 		if grid.Kind == "Cave" then
@@ -144,6 +162,9 @@ local function scene(options)
 end
 
 local scenes = {
+	moss = scene({ Level = 3, Detail = "Full", Moss = true, Paved = true }),
+	mossLow = scene({ Level = 1, Detail = "Block", Moss = true }),
+	hills = scene({ Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true }),
 	full = scene({ Level = 4, Detail = "Full", Paved = true }),
 	night = scene({ Level = 4, Detail = "Full", Paved = true, Night = true }),
 	medium = scene({ Level = 2, Detail = "Simple" }),

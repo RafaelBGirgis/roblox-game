@@ -1235,7 +1235,9 @@ function DeepView.new(root: Frame, actions: Actions)
 	function view.State(new: DeepPlace.State)
 		state = new
 		local share = new.Health / math.max(1, new.MaxHealth)
-		healthText.Text = `{math.ceil(new.Health)}/{math.floor(new.MaxHealth + 0.5)}`
+		-- Never above the most: 220.00000000000003 would be shown as 221/220
+		local most = math.floor(new.MaxHealth + 0.5)
+		healthText.Text = `{math.min(most, math.ceil(new.Health))}/{most}`
 		healthBar.Set(share, if share > 0.6 then Theme.Leaf elseif share > 0.3 then Theme.Honey else Theme.Berry)
 		healthText.TextColor3 = if share <= 0.3 then Theme.Berry else Theme.Ink
 		drawBag(new)

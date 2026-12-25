@@ -14,6 +14,15 @@ local hidden: { [BasePart]: number } = {} -- 0..1, how far gone
 local blocking: { [BasePart]: boolean } = {}
 local looked = 0
 
+-- DetailController leaves tiny far scenery out through the same property. It says here what a part shall be when
+-- nothing is in the way (0 drawn, 1 left out), and asks Holds before it writes: so the two never undo each other.
+ClearView.Rest = nil :: ((part: BasePart) -> number)?
+
+local function rest(part: BasePart): number
+	local ask = ClearView.Rest
+	return if ask then ask(part) else 0
+end
+
 -- Only what is near: the overworld has more than ten thousand parts, and a body that builds sits still
 local function list(target: Vector3): { Thing }
 	local found: { Thing } = {}
@@ -80,16 +89,22 @@ function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: numb
 		for _, thing in all do
 			if thing.Top > floor and inTheWay(thing, eye, target, radius) then
 				blocking[thing.Part] = true
-				hidden[thing.Part] = hidden[thing.Part] or 0
+				hidden[thing.Part] = hidden[thing.Part] or rest(thing.Part)
 			end
 		end
 	end
 	local change = dt / VIEW.FadeSeconds
 	for part, gone in hidden do
-		gone = math.clamp(gone + (if blocking[part] then change else -change), 0, 1)
+		local least = rest(part)
+		gone = math.clamp(gone + (if blocking[part] then change else -change), least, 1)
 		part.LocalTransparencyModifier = gone
-		hidden[part] = if gone > 0 or blocking[part] then gone else nil
+		hidden[part] = if gone > least or blocking[part] then gone else nil
 	end
+end
+
+-- Whether this module is fading the part just now: nobody else shall write its LocalTransparencyModifier then.
+function ClearView.Holds(part: BasePart): boolean
+	return hidden[part] ~= nil
 end
 
 return ClearView
