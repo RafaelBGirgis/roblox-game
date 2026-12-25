@@ -419,7 +419,7 @@ local function stepAbove(dt: number)
 			local size = camera.ViewportSize
 			zoom = InsideCamera.ZoomFor(over, span, size.X / math.max(size.Y, 1))
 			-- All of a small cavern; of a big one what is round the hero
-			at = if span <= ABOVE.SpanMost then middle + Vector3.new(0, 3, 0) else at
+			at = if span <= ABOVE.SpanMost then middle + Vector3.new(0, 3, span * ABOVE.SpanNear) else at
 		end
 		wanted = InsideCamera.Start(over, at, zoom)
 		seen = table.clone(wanted)

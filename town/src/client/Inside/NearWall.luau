@@ -16,24 +16,22 @@ type GridId = KingdomTypes.GridId
 local WALL = InsideConfig.Above.NearWall
 local ROCK = 48
 
--- Places on top of a part, as shares of its half size: its middle, its corners and the middles of its sides
-local SAMPLES = {
-	Vector3.new(0, 1, 0),
-	Vector3.new(-0.9, 1, -0.9),
-	Vector3.new(0.9, 1, -0.9),
-	Vector3.new(-0.9, 1, 0.9),
-	Vector3.new(0.9, 1, 0.9),
-	Vector3.new(-0.9, 1, 0),
-	Vector3.new(0.9, 1, 0),
-	Vector3.new(0, 1, -0.9),
-	Vector3.new(0, 1, 0.9),
-}
+-- Places of a part, as shares of its half size: near its corners, and the middles of its sides. Stones lie any way up.
+local SAMPLES: { Vector3 } = {}
+for _, x in { -0.85, 0, 0.85 } do
+	for _, y in { -0.85, 0, 0.85 } do
+		for _, z in { -0.85, 0, 0.85 } do
+			table.insert(SAMPLES, Vector3.new(x, y, z))
+		end
+	end
+end
 
 local NearWall = {}
 
 local faded: { [BasePart]: number } = {} -- how far each is seen through now
 local hiding: { [BasePart]: boolean } = {} -- those that are in the way
 local waited = math.huge
+local lookedFrom, lookedAt = Vector3.zero, Vector3.zero
 
 local function cellAt(id: GridId, x: number, z: number): number?
 	return Inside.CellAt(id, Vector3.new(x, Inside.Frame(id).Y, z))
@@ -43,24 +41,21 @@ end
 -- counts: further away the rock is a hill in the picture, not a wall before it.
 function NearWall.Hides(state: State, id: GridId, frame: CFrame, size: Vector3, eye: Vector3): boolean
 	local cells, floor = state.Land[id].Cells, Inside.Frame(id).Y
+	local stands, hides = false, false -- in the rock, as a lamp or the heart's ribs do not; before open floor
 	for _, sample in SAMPLES do
-		local top = frame * (sample * size / 2)
-		local high = top.Y - floor
-		if high < WALL.Low or eye.Y <= top.Y + 1 then
-			continue
+		local at = frame * (sample * size / 2)
+		local own = cellAt(id, at.X, at.Z)
+		stands = stands or own == nil or string.byte(cells, own) == ROCK
+		local high = at.Y - floor
+		if not hides and high >= WALL.Low and eye.Y > at.Y + 1 then
+			local way = at - eye
+			local on = high / -way.Y
+			if math.sqrt(way.X * way.X + way.Z * way.Z) * on <= WALL.Reach then
+				local behind = cellAt(id, at.X + way.X * on, at.Z + way.Z * on)
+				hides = behind ~= nil and string.byte(cells, behind) ~= ROCK
+			end
 		end
-		local own = cellAt(id, top.X, top.Z)
-		if own and string.byte(cells, own) ~= ROCK then
-			continue -- a lamp or the heart, in the open
-		end
-		local way = top - eye
-		local on = high / -way.Y
-		local reach = math.sqrt(way.X * way.X + way.Z * way.Z) * on
-		if reach > WALL.Reach then
-			continue
-		end
-		local behind = cellAt(id, top.X + way.X * on, top.Z + way.Z * on)
-		if behind and string.byte(cells, behind) ~= ROCK then
+		if stands and hides then
 			return true
 		end
 	end
@@ -86,7 +81,8 @@ function NearWall.Crosses(frame: CFrame, size: Vector3, eye: Vector3, goal: Vect
 			end
 		else
 			local a, b = (-reach - at) / along, (reach - at) / along
-			first, last = math.max(first, math.min(a, b)), math.min(last, math.max(a, b))
+			first = math.max(first, math.min(a, b))
+			last = math.min(last, math.max(a, b))
 			if first > last then
 				return false
 			end
@@ -133,8 +129,16 @@ function NearWall.Step(
 	waited += dt
 	if land == nil then
 		table.clear(hiding)
-	elseif waited >= WALL.Every then
+	elseif
+		waited >= WALL.Still
+		or (
+			waited >= WALL.Every
+			and ((eye - lookedFrom).Magnitude > 0.5 or ((goal or Vector3.zero) - lookedAt).Magnitude > 0.5)
+		)
+	then
+		-- Standing still only the digging changes what is in the way
 		waited = 0
+		lookedFrom, lookedAt = eye, goal or Vector3.zero
 		look(land, state, id, origin, eye, goal)
 	end
 	local share = 1 - math.exp(-dt * WALL.Glide)

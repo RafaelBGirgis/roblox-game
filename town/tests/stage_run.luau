@@ -565,6 +565,152 @@ for index, one in { { ME, "own" }, { OTHER, "another's" } } do
 	CityPeople.Remove(one[1])
 	host:Destroy()
 end
+-- 4. Rock before the camera: seen through, and only that ----------------------------------------------------------------
+
+do
+	local NearWall = Loader.Require("src/client/Inside/NearWall.luau")
+	local InsideCamera = Loader.Require("src/shared/InsideCamera.luau")
+	for name, state in { New = KingdomSim.new(ME, "New"), Moss = kingdom(ME) } do
+		local stage = Stage.Build(Vector3.zero, ME)
+		Renderer.SetQuality("High")
+		Renderer.SetState(stage, state)
+		Renderer.SetFocus("Chest")
+		local low, high = Inside.Room("Chest")
+		local area = { Low = low, High = high, Wall = false, Out = -1 }
+		-- Over the near end of the open floor, where a wall hides most
+		local near = nil
+		for cell in Inside.Walkable(state, "Chest") do
+			local place = Inside.Place("Chest", cell)
+			near = if near == nil or place.Z > near.Z then place else near
+		end
+		local view = InsideCamera.Start(area, near, 110)
+		local eye, focus = InsideCamera.Pose(area, view, low.Y)
+		lookAt(eye, focus)
+		run(4)
+		local land = Renderer.LandModel(ME, "Chest")
+		check(`{name}: the cavern's land is drawn`, land ~= nil)
+		local parts, boxes = {}, {}
+		for _, part in land:GetDescendants() do
+			if part:IsA("BasePart") then
+				table.insert(parts, part)
+				table.insert(boxes, { Part = part, Frame = solve(part) })
+			end
+		end
+		local function hidden(solid)
+			local count, all = 0, 0
+			for cell in Inside.Walkable(state, "Chest") do
+				local place = Inside.Place("Chest", cell)
+				if math.abs(place.X - near.X) < 90 and near.Z - place.Z < 60 then
+					all += 1
+					for _, box in boxes do
+						if
+							solid(box.Part, box.Frame)
+							and NearWall.Crosses(box.Frame, box.Part.Size, eye, place + Vector3.new(0, 2, 0))
+						then
+							count += 1
+							break
+						end
+					end
+				end
+			end
+			return count / all, all
+		end
+		-- The heart with its ribs, and the lamps, stand in the open and may be before a street
+		local function heart(frame, part)
+			local at = frame.Position - Inside.Frame("Chest")
+			return part.Name == "Lit" or math.max(math.abs(at.X), math.abs(at.Z)) < 4.5 * InsideConfig.Cell
+		end
+		local clear, wrong = {}, 0
+		for _, box in boxes do
+			clear[box.Part] = NearWall.Hides(state, "Chest", box.Frame, box.Part.Size, eye)
+			wrong += if clear[box.Part] and heart(box.Frame, box.Part) then 1 else 0
+		end
+		local before = hidden(function(part, frame)
+			return not heart(frame, part)
+		end)
+		local after, all = hidden(function(part, frame)
+			return not heart(frame, part) and not clear[part]
+		end)
+		local faded = 0
+		for _, on in clear do
+			faded += if on then 1 else 0
+		end
+		check(
+			`{name}: rock before the camera does not hide the last streets`,
+			after < 0.12 and after <= before and wrong == 0,
+			string.format(
+				"%.2f of %d cells hidden, %.2f without it; %d of %d parts seen through",
+				after,
+				all,
+				before,
+				faded,
+				#parts
+			)
+		)
+		Renderer.Remove(ME)
+		CityPeople.Remove(ME)
+		stage:Destroy()
+	end
+end
+
+-- 5. Soldiers who board, shots and the build screen's ground --------------------------------------------------------------
+
+do
+	local Places = Loader.Require("src/client/Boarding/BoardingPlaces.luau")
+	local Sim = Loader.Require("src/shared/Sim/BoardingSim.luau")
+	local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
+	local stage = Stage.Build(Vector3.new(0, 3000, 0), ME)
+	local body = Instance.new("Model")
+	body:SetAttribute("BodyScale", SCALE)
+	for _, grid in GridConfig.Grids do
+		if body:FindFirstChild(grid.BodyPart) == nil then
+			local part = Instance.new("Part")
+			part.Name = grid.BodyPart
+			part.CFrame = CFrame.new(0, 50, 0)
+			part.Parent = body
+		end
+	end
+	body.Parent = world
+	local cave = GridConfig.Caves.Chest
+	local out, off, nodes, limbs = 0, 0, 0, 0
+	for _, id in CAVERNS do
+		for cell = 1, Grid.Count(id), 7 do
+			local node = Sim.Node(id, cell)
+			local on = Places.Frame(body, node, SCALE)
+			local at = (on.Position - Vector3.new(0, 50, 0)) / SCALE - GridConfig.Caves[id].Center
+			nodes += 1
+			if id == "Chest" then
+				local style = LandStyle.ChestMouth
+				local inside = math.abs(at.X) < cave.Columns * CELL / 2 - style.Thick
+					and at.Y >= style.Thick - 1e-3
+					and at.Y < 0.3
+					and at.Z > style.Front
+					and at.Z < style.Back
+				out += if inside then 0 else 1
+			else
+				limbs += if at.Magnitude < 1.2 then 0 else 1
+			end
+			local there = Places.Frame(stage, node, Inside.Scale)
+			local place = Vector3.new(0, 3000, 0) + Inside.Place(id, cell)
+			off += if (there.Position - place).Magnitude < 0.05 then 0 else 1
+		end
+	end
+	check("who boards a golem walks in the lit hollow of its chest", out == 0, `{out} of {nodes} places outside`)
+	check("in the limbs they stay in the stone", limbs == 0, `{limbs}`)
+	check("on the stage they walk where the cavern is", off == 0, `{off}`)
+	local lost = 0
+	for _, id in CAVERNS do
+		lost += if CityMath.Base(body, id, SCALE) == nil and CityMath.Base(stage, id, Inside.Scale) then 0 else 1
+		local mouth = Grid.Mouth(body, id)
+		local far = (mouth.Position - Vector3.new(0, 50, 0) - GridConfig.Caves[id].Center * SCALE).Magnitude
+		lost += if far < 0.01 then 0 else 1
+	end
+	check("the build screen looks at caverns on the stage only, shots leave by the mouth", lost == 0, `{lost}`)
+	check("a deck has no mouth", Grid.Mouth(body, "Back") == nil and CityMath.Base(body, "Back", SCALE) ~= nil)
+	body:Destroy()
+	stage:Destroy()
+end
+
 check("never more parts than allowed on bodies", over <= 0, `{over}`)
 
 print(`stage_run: {passed} passed, {failed} failed`)

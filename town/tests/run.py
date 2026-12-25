@@ -49,6 +49,7 @@ LUNE_RUNS = [
     ("detail_run", ""),
     ("cavern_parts", ""),
     ("stage_run", ""),
+    ("inside_play", ""),
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),

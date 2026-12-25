@@ -189,9 +189,10 @@ return table.freeze({
 		-- not less, with so much of the picture's height left round it
 		SpanLeast = 84,
 		SpanMost = 190,
-		SpanRoom = 1.12,
+		SpanRoom = 1.3,
+		SpanNear = 0.06, -- so much of it nearer than its middle: what is near takes more of the picture
 		-- Rock between the camera and the floor it looks at is seen through (Inside/NearWall)
-		NearWall = table.freeze({ Clear = 0.85, Reach = 34, Low = 3, Glide = 9, Every = 0.12 }),
+		NearWall = table.freeze({ Clear = 0.85, Reach = 34, Low = 3, Glide = 9, Every = 0.12, Still = 0.8 }),
 	}),
 
 	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the
