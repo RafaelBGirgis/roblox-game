@@ -23,12 +23,14 @@ function DeepLight.Enter(level: number)
 	wanted = {
 		Ambient = look.Ambient,
 		OutdoorAmbient = look.Ambient,
-		Brightness = 0,
-		ClockTime = 0,
+		-- A little light from above without shadows: under Ambient alone a boulder is one flat colour
+		Brightness = 0.6,
+		ClockTime = 14,
+		GlobalShadows = false,
 		ColorShift_Top = BLACK,
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0,
-		ExposureCompensation = 0.25,
+		ExposureCompensation = 0,
 		FogColor = look.Fog,
 		FogStart = look.Sight * 0.2,
 		FogEnd = look.Sight,
@@ -68,8 +70,9 @@ local function carryLantern(host: Model?)
 		point.Position = Vector3.new(0, root.Size.Y * 1.1, -root.Size.Z * 2)
 		local light = Instance.new("PointLight")
 		light.Color = Color3.fromRGB(255, 224, 176)
-		light.Range = 60
-		light.Brightness = 1.5
+		-- Weak: the stones of a golem are pale, and lamps wash them out long before they light a wall
+		light.Range = 70
+		light.Brightness = 0.6
 		light.Shadows = false
 		light.Parent = point
 		point.Parent = root

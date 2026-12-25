@@ -29,6 +29,9 @@ export type PoseInfo = {
 }
 
 export type Area = {
+	-- The sculptures of Shared/Meshes it draws with. They are made when the game starts; until then, and where the
+	-- engine makes none, MeshKit.Has says false and the area draws with plain pieces.
+	Meshes: { string }?,
 	-- Against the walls. 18 on High, 11 on Medium, 3 on Low: about 6 pieces each
 	Growth: (roll: Roll, glow: Color3) -> { Piece },
 	-- By key of the area's Mobs; "Hidden" for a lurker that pretends (roles named Eye open now and then)

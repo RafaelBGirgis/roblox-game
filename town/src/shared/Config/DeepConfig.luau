@@ -290,7 +290,7 @@ local Camp = {
 	Floor = rgb(116, 94, 72),
 	Glow = rgb(255, 196, 110),
 	Fog = rgb(40, 28, 20),
-	Ambient = rgb(140, 122, 102),
+	Ambient = rgb(190, 166, 140),
 	Sight = 420,
 	-- Where things stand, from the middle
 	Lift = { X = 0, Z = -62 },
@@ -302,6 +302,12 @@ local Camp = {
 
 -- On the island: the stair down. Out is so far off that the camera, behind the golem's back, sees past the rocks.
 local Door = { Position = Vector3.new(-86, 0, 34), Radius = 26, Out = Vector3.new(-8, 0, 3) }
+
+-- The sets of sculptures (MeshConfig) the mine is drawn with: everywhere, and on each level
+local Sets = {
+	Always = { "DeepCave", "DeepShared", "DeepCamp" },
+	Levels = { "DeepMossy", "DeepAmber", "DeepGlowcap", "DeepViolet", "DeepEmber" },
+}
 
 -- The most precious last: when the bag is full it pushes out what comes before it
 local Worth = { "Stone", "Coal", "Ore", "Gems" }
@@ -316,5 +322,6 @@ return table.freeze({
 	Levels = table.freeze(Levels),
 	Camp = table.freeze(Camp),
 	Door = table.freeze(Door),
+	Sets = table.freeze(Sets),
 	Worth = table.freeze(Worth),
 })

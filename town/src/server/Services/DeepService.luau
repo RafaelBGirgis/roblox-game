@@ -15,6 +15,7 @@ local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
+local Meshes = require(Shared.Meshes)
 local TownConfig = require(Shared.Config.TownConfig)
 
 local DeepDoor = require(script.Parent.Parent.World.DeepDoor)
@@ -229,8 +230,23 @@ local function bank(session: Session, now: number)
 	count(session)
 end
 
+-- Asks for the sculptures of a place, and of the levels one can go to from there.
+local function wantSculptures(session: Session, number: number)
+	for _, set in DeepConfig.Sets.Always do
+		Meshes.Want(set)
+	end
+	local next = if number == 0 then services.TownService:GetDeepest(session.Player) else number + 1
+	for _, level in { math.max(number, 1), next } do
+		local set = DeepConfig.Sets.Levels[level]
+		if set then
+			Meshes.Want(set)
+		end
+	end
+end
+
 -- To the camp (0) or a level, whatever was before.
 local function go(session: Session, number: number)
+	wantSculptures(session, number)
 	local miner = session.Miner
 	local before = levels[session.Level]
 	if before then

@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local MeshKit = require(Shared.MeshKit)
 
 local DeepModels = require(script.Parent.Parent.DeepModels)
 local AreaTypes = require(script.Parent.AreaTypes)
@@ -13,11 +14,35 @@ type Roll = DeepModels.Roll
 type Quality = DeepModels.Quality
 
 local box, egg, drum, rad, shade = DeepModels.Box, DeepModels.Egg, DeepModels.Drum, DeepModels.Turn, DeepModels.Shade
-local piece = DeepModels.Piece
+local piece, mesh = DeepModels.Piece, DeepModels.Mesh
 
 local rgb = Color3.fromRGB
 local MOSS, FERN, STONE, ROOT = rgb(86, 146, 66), rgb(120, 190, 84), rgb(150, 156, 140), rgb(96, 72, 52)
 local WATER, FLY, EYE = rgb(110, 230, 214), rgb(220, 255, 130), rgb(190, 255, 130)
+
+-- The sculptures of art/deep/mossy.py. Where the engine makes none, everything is drawn with the plain pieces below.
+local MESHES = {
+	"MossyMossbackBody",
+	"MossyMossbackFace",
+	"MossyDripBody",
+	"MossyDripHead",
+	"MossyRootjawBody",
+	"MossyRootjawHead",
+	"MossyRootjawJaw",
+	"MossyRootjawArm",
+	"MossyRootjawFoot",
+	"MossyStone",
+	"MossyPillar",
+	"MossyHead",
+	"MossyRoot",
+	"MossyFern",
+	"MossyBasin",
+	"MossyBell",
+}
+-- The guardian is painted for this grey instead of white, so that a hit can still flash it brighter
+local WOOD = rgb(184, 184, 184)
+-- How large the sculptures are, for stretching them to a height
+local STONE_HIGH, PILLAR_HIGH, ROOT_LONG = 12.3, 30.8, 32.6
 
 local function add(list: { Piece }, ...: Piece)
 	for _, made in { ... } do
@@ -27,7 +52,7 @@ end
 
 -- Mobs --------------------------------------------------------------------------------------------------------------
 
-local function mossback(): DeepModels.Mob
+local function mossbackPlain(): DeepModels.Mob
 	local look = DeepConfig.Mobs.Mossback
 	local stone, glow = look.Color, look.Glow
 	local dark = shade(stone, -0.35)
@@ -65,8 +90,58 @@ local function mossback(): DeepModels.Mob
 	}
 end
 
+-- A shell of fitted boulders under moss, and the old stone face it hides behind. The sculptures take its colour.
+local function mossback(): DeepModels.Mob
+	if not MeshKit.Has("MossyMossbackBody") then
+		return mossbackPlain()
+	end
+	local look = DeepConfig.Mobs.Mossback
+	local stone, glow = look.Color, look.Glow
+	local dark, stalk = shade(stone, -0.3), rgb(232, 226, 200)
+	local list = {
+		mesh("MossyMossbackBody", 0, 0, 0, stone),
+		-- Caps that glow on its back
+		drum(-3, 12.2, 0.6, 0.4, 2.6, stalk),
+		egg(-3, 13.6, 0.6, 2.8, 1.6, 2.8, glow, { Neon = true }),
+		drum(2.6, 11.4, 5, 0.35, 2, stalk),
+		egg(2.6, 12.4, 5, 2, 1.2, 2, glow, { Neon = true }),
+		-- The face is of paler stone than the shell
+		mesh("MossyMossbackFace", 0, 0, 0, shade(stone, 0.35), { Role = "Head" }),
+		-- Its eyes, deep in the face; one is narrower
+		egg(-2.45, 7.5, -8.3, 1.7, 1.1, 0.8, glow, { Neon = true, Role = "Head", Turn = rad(-8, 0, 12) }),
+		egg(2.45, 7.5, -8.3, 1.5, 0.8, 0.8, glow, { Neon = true, Role = "Head", Turn = rad(-8, 0, -12) }),
+		-- A lip and feet of stone
+		mesh("MossyStone", 0, 2.6, -8.5, dark, {
+			Role = "Jaw",
+			Scale = Vector3.new(0.72, 0.12, 0.34),
+			Turn = rad(0, 180, 0),
+		}),
+	}
+	for index, at in
+		{ Vector3.new(-5.4, 0, -3), Vector3.new(5.4, 0, 7), Vector3.new(5.4, 0, -3), Vector3.new(-5.4, 0, 7) }
+	do
+		table.insert(
+			list,
+			mesh("MossyStone", at.X, 0, at.Z, dark, {
+				Role = if index <= 2 then "LegA" else "LegB",
+				Scale = Vector3.new(0.74, 0.31, 0.58),
+				Turn = rad(0, if at.X < 0 then -90 else 90, 0), -- the carved ring looks inwards
+			})
+		)
+	end
+	return {
+		Pieces = list,
+		Pivots = {
+			Head = Vector3.new(0, 5.6, -4),
+			Jaw = Vector3.new(0, 4, -6),
+			LegA = Vector3.new(0, 4, 2),
+			LegB = Vector3.new(0, 4, 2),
+		},
+	}
+end
+
 -- A drop of pond water on two feet; `s` makes the small one.
-local function drip(kind: string, s: number): DeepModels.Mob
+local function dripPlain(kind: string, s: number): DeepModels.Mob
 	local look = DeepConfig.Mobs[kind]
 	local water, glow = look.Color, look.Glow
 	local dark = rgb(22, 52, 56)
@@ -108,7 +183,55 @@ local function drip(kind: string, s: number): DeepModels.Mob
 	}
 end
 
-local function rootjaw(): DeepModels.Mob
+-- The same drop, sculpted: its tip curls to one side, and one eye is larger. Its arms and feet are small drops.
+local function drip(kind: string, s: number): DeepModels.Mob
+	if not MeshKit.Has("MossyDripBody") then
+		return dripPlain(kind, s)
+	end
+	local look = DeepConfig.Mobs[kind]
+	local water, glow = look.Color, look.Glow
+	local dark = rgb(22, 52, 56)
+	local list = {
+		mesh("MossyDripBody", 0, 3.6 * s, 0, water, { Scale = s, Clear = 0.25 }),
+		mesh("MossyDripHead", 0, 0, 0, water, { Scale = s, Clear = 0.2, Role = "Head" }),
+		egg(0, 3.4 * s, 0.2 * s, 3.4 * s, 3 * s, 3.4 * s, glow, { Neon = true, Role = "Core" }),
+		piece("Ball", -1.4 * s, 6.9 * s, -2.6 * s, Vector3.one * 1.7 * s, dark, { Role = "Head" }),
+		piece("Ball", 1.4 * s, 6.75 * s, -2.7 * s, Vector3.one * 1.35 * s, dark, { Role = "Head" }),
+		piece("Ball", -1.3 * s, 7.15 * s, -3.2 * s, Vector3.one * 0.65 * s, glow, { Neon = true, Role = "Head" }),
+		piece("Ball", 1.5 * s, 6.95 * s, -3.2 * s, Vector3.one * 0.5 * s, glow, { Neon = true, Role = "Head" }),
+		egg(0.2 * s, 5 * s, -3.1 * s, 2.2 * s, 0.8 * s, 0.9 * s, dark, { Role = "Jaw", Turn = rad(0, 0, 6) }),
+	}
+	for _, side in { -1, 1 } do
+		add(
+			list,
+			-- An arm hangs like a drop about to fall
+			mesh("MossyDripBody", side * 4.2 * s, 4.2 * s, -0.6 * s, water, {
+				Role = if side < 0 then "ArmL" else "ArmR",
+				Scale = 0.32 * s,
+				Turn = rad(0, 0, side * 24) * rad(90, 0, 0),
+			}),
+			mesh("MossyDripBody", side * 1.9 * s, 0.8 * s, -0.8 * s, shade(water, -0.25), {
+				Role = if side < 0 then "LegA" else "LegB",
+				Scale = Vector3.new(0.36, 0.25, 0.4) * s,
+				Turn = rad(0, 180 + side * 14, 0),
+			})
+		)
+	end
+	return {
+		Pieces = list,
+		Pivots = {
+			Head = Vector3.new(0, 5 * s, 0),
+			Jaw = Vector3.new(0, 5 * s, -2 * s),
+			Core = Vector3.new(0, 3.4 * s, 0.2 * s),
+			ArmL = Vector3.new(-3.4 * s, 5 * s, 0),
+			ArmR = Vector3.new(3.4 * s, 5 * s, 0),
+			LegA = Vector3.new(0, 2 * s, 0),
+			LegB = Vector3.new(0, 2 * s, 0),
+		},
+	}
+end
+
+local function rootjawPlain(): DeepModels.Mob
 	local look = DeepConfig.Mobs.OldRootjaw
 	local bark, glow = look.Color, look.Glow
 	local pale, dark = shade(bark, 0.2), shade(bark, -0.4)
@@ -163,9 +286,70 @@ local function rootjaw(): DeepModels.Mob
 	}
 end
 
+-- An old stump with a brow of moss and antlers of dead branches; its jaw juts, with a beard of roots. The light in its
+-- hollow shows when the lid of its head opens.
+local function rootjaw(): DeepModels.Mob
+	if not MeshKit.Has("MossyRootjawBody") then
+		return rootjawPlain()
+	end
+	local glow = DeepConfig.Mobs.OldRootjaw.Glow
+	local list = {
+		mesh("MossyRootjawBody", 0, 0, 0, WOOD),
+		egg(0, 12.6, 1.4, 6, 6, 6, glow, { Neon = true, Role = "Core" }),
+		mesh("MossyRootjawHead", 0, 0, 0, WOOD, { Role = "Head" }),
+		-- Eyes deep under the brow: the one under the moss is half shut
+		egg(-4.4, 20, -8.1, 3.4, 2.5, 1.8, glow, { Neon = true, Role = "Head", Turn = rad(0, 14, -16) }),
+		egg(4.4, 19.8, -8.1, 3, 1.7, 1.8, glow, { Neon = true, Role = "Head", Turn = rad(0, -14, 16) }),
+		-- Lights in its antlers
+		egg(-8.4, 36.6, 2, 2, 2, 2, FLY, { Neon = true, Role = "Head" }),
+		egg(9.2, 37.6, 1.4, 2, 2, 2, FLY, { Neon = true, Role = "Head" }),
+		egg(12.8, 34.2, 2.8, 1.4, 1.4, 1.4, FLY, { Neon = true, Role = "Head" }),
+		mesh("MossyRootjawJaw", 0, 0, 0, WOOD, { Role = "Jaw" }),
+	}
+	for _, side in { -1, 1 } do
+		add(
+			list,
+			mesh("MossyRootjawArm", side * 10.4, 19, 0, WOOD, {
+				Role = if side < 0 then "ArmL" else "ArmR",
+				Turn = rad(0, 0, side * 14),
+			}),
+			mesh("MossyRootjawFoot", side * 5.6, 0, -1, WOOD, {
+				Role = if side < 0 then "LegA" else "LegB",
+				Turn = rad(0, side * -14, 0),
+			})
+		)
+	end
+	return {
+		Pieces = list,
+		Pivots = {
+			Head = Vector3.new(0, 16, 8),
+			Jaw = Vector3.new(0, 12, 0),
+			Core = Vector3.new(0, 12.6, 1.4),
+			ArmL = Vector3.new(-10.4, 19, 0),
+			ArmR = Vector3.new(10.4, 19, 0),
+			LegA = Vector3.new(0, 5, 0),
+			LegB = Vector3.new(0, 5, 0),
+		},
+	}
+end
+
 -- Places ------------------------------------------------------------------------------------------------------------
 
+-- A darker or lighter copy of a sculpture that is painted in its own colours.
+local function tone(amount: number): Color3
+	return shade(Color3.new(1, 1, 1), amount)
+end
+
+-- A boulder `size` studs across: the standing stone, flattened.
+local function boulder(x: number, z: number, size: number, turn: number, tint: Color3?): Piece
+	return mesh("MossyStone", x, 0, z, tint, { Scale = Vector3.new(0.13, 0.05, 0.14) * size, Turn = rad(0, turn, 0) })
+end
+
 local function fern(list: { Piece }, x: number, z: number, size: number, blades: number)
+	if MeshKit.Has("MossyFern") then
+		table.insert(list, mesh("MossyFern", x, 0, z, nil, { Scale = size / 9, Turn = rad(0, x * 50 + z * 31, 0) }))
+		return
+	end
 	for index = 1, blades do
 		table.insert(
 			list,
@@ -183,7 +367,7 @@ local function fern(list: { Piece }, x: number, z: number, size: number, blades:
 	end
 end
 
-local function growth(roll: Roll, glow: Color3): { Piece }
+local function growthPlain(roll: Roll, glow: Color3): { Piece }
 	local list = { egg(0, 0.3, 0, roll(14, 22), 2, roll(10, 16), MOSS) }
 	local pick = roll(0, 1)
 	if pick < 0.3 then
@@ -230,12 +414,86 @@ local function growth(roll: Roll, glow: Color3): { Piece }
 	return list
 end
 
+local function growth(roll: Roll, glow: Color3): { Piece }
+	if not MeshKit.Has("MossyStone") then
+		return growthPlain(roll, glow)
+	end
+	local list = { egg(0, 0.3, 0, roll(14, 22), 2, roll(10, 16), MOSS) }
+	local pick = roll(0, 1)
+	if pick < 0.3 then
+		-- A broken pillar with a root climbing it, and a cap that glows on a boulder
+		local h = roll(14, 34)
+		add(
+			list,
+			mesh("MossyPillar", 0, 0, 2, nil, {
+				Scale = Vector3.new(1, h / PILLAR_HIGH, 1),
+				Turn = rad(roll(-5, 5), roll(0, 360), roll(-5, 5)),
+			}),
+			boulder(8, -2, roll(6, 8), roll(0, 360), tone(-0.1)),
+			drum(8.4, 5.4, -2, 0.4, 2.4, rgb(226, 232, 200)),
+			egg(8.4, 6.8, -2, 3.2, 1.8, 3.2, glow, { Neon = true, Role = "Lamp" })
+		)
+	elseif pick < 0.6 then
+		-- Ferns around glowing caps
+		fern(list, -4, 0, roll(10, 14), 3)
+		fern(list, 5.4, 2, roll(5, 7), 3)
+		local h = roll(4, 7)
+		add(
+			list,
+			drum(4, h / 2, -2, 0.5, h, rgb(226, 232, 200)),
+			egg(4, h, -2, 3.6, 2.2, 3.6, glow, { Neon = true }),
+			drum(1.6, h * 0.3, -3.4, 0.35, h * 0.6, rgb(226, 232, 200)),
+			egg(1.6, h * 0.6, -3.4, 2.2, 1.4, 2.2, glow, { Neon = true })
+		)
+	elseif pick < 0.82 then
+		-- Roots that hang down the wall, with a light among them
+		for index = 1, 3 do
+			local h = roll(22, 44)
+			table.insert(
+				list,
+				mesh("MossyRoot", index * 5 - 10, 60, 3, tone(index * 0.08 - 0.2), {
+					Scale = Vector3.new(1.2, h / ROOT_LONG, 1.2),
+					Turn = rad(0, roll(0, 360), 0),
+					Role = "Sway",
+				})
+			)
+		end
+		add(
+			list,
+			egg(0, roll(20, 30), 1, 2, 2, 2, FLY, { Neon = true, Role = "Float" }),
+			boulder(6, -3, roll(5, 7), roll(0, 360))
+		)
+	else
+		-- A small pond in a ring of stones, and a drop that hangs over it
+		add(
+			list,
+			mesh("MossyBasin", 0, 0, -2, nil, { Turn = rad(0, roll(0, 360), 0) }),
+			drum(0, 0.9, -2, 5.7, 0.3, WATER, { Clear = 0.35 }),
+			egg(0, roll(10, 16), -2, 0.8, 1.6, 0.8, WATER, { Neon = true, Role = "Float" }),
+			boulder(-9.6, 2.4, roll(5, 7), roll(0, 360), tone(-0.12)),
+			egg(3, 3, 5, 9, 6, 7, shade(MOSS, -0.2))
+		)
+		fern(list, 9.4, 1, roll(5, 8), 3)
+	end
+	return list
+end
+
 -- A golem's head of long ago, fallen on its cheek.
 local function head(list: { Piece }, x: number, z: number, s: number, turn: number, quality: Quality)
 	local at = CFrame.new(x, 0, z) * rad(0, turn, 0)
 	local function put(made: Piece)
 		made.At = at * made.At
 		table.insert(list, made)
+	end
+	if MeshKit.Has("MossyHead") then
+		-- The sculpture is 22 across; the eye that looks up still glows
+		local k = s / 22
+		local lying = CFrame.new(0, s * 0.06, 0) * rad(0, 0, 24)
+		put(mesh("MossyHead", 0, s * 0.06, 0, nil, { Scale = k, Turn = rad(0, 0, 24) }))
+		local eye = egg(0, 0, 0, 3.8 * k, 2.4 * k, 1.6 * k, EYE, { Neon = true, Role = "Lamp" })
+		eye.At = lying * CFrame.new(4.5 * k, 9.6 * k, -7.7 * k) * rad(0, 0, -8)
+		put(eye)
+		return
 	end
 	put(box(0, s * 0.42, 0, s, s * 0.86, s * 0.9, STONE, { Turn = rad(0, 0, 24) }))
 	put(
@@ -258,7 +516,7 @@ local function head(list: { Piece }, x: number, z: number, s: number, turn: numb
 	end
 end
 
-local function hall(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
+local function hallPlain(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
 	local list: { Piece } = {}
 	local start = roll(0, 360)
 	local far = radius * 0.72
@@ -301,8 +559,55 @@ local function hall(radius: number, index: number, roll: Roll, quality: Quality)
 	return list
 end
 
+local function hall(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
+	if not MeshKit.Has("MossyPillar") then
+		return hallPlain(radius, index, roll, quality)
+	end
+	local list: { Piece } = {}
+	local start = roll(0, 360)
+	local far = radius * 0.72
+	head(list, math.cos(math.rad(start)) * far, math.sin(math.rad(start)) * far, 26, 90 - start, quality)
+	-- Pillars that held the roof once
+	local pillars = if quality == "High" then 3 elseif quality == "Medium" then 2 else 1
+	for count = 1, pillars do
+		local angle = math.rad(start + count * 360 / (pillars + 1) + roll(-12, 12))
+		local x, z, h = math.cos(angle) * radius * 0.78, math.sin(angle) * radius * 0.78, roll(30, 84)
+		table.insert(
+			list,
+			mesh("MossyPillar", x, 0, z, tone(roll(-0.12, 0)), {
+				Scale = Vector3.new(1.25, h / PILLAR_HIGH, 1.25),
+				Turn = rad(roll(-3, 3), roll(0, 360), roll(-3, 3)),
+			})
+		)
+		if quality ~= "Low" then
+			table.insert(list, boulder(x + roll(7, 10), z + roll(-8, 8), roll(8, 12), roll(0, 360), tone(-0.1)))
+		end
+	end
+	if quality == "Low" then
+		return list
+	end
+	-- Roots from the roof, and lights among them
+	local roots = if quality == "High" then 3 else 2
+	for count = 1, roots do
+		local angle, out = math.rad(start + count * 97 + index * 40), radius * roll(0.15, 0.5)
+		local h = roll(16, 34)
+		table.insert(
+			list,
+			mesh("MossyRoot", math.cos(angle) * out, 82, math.sin(angle) * out, tone(count * 0.06 - 0.15), {
+				Scale = Vector3.new(1.7, h / ROOT_LONG, 1.7),
+				Turn = rad(0, roll(0, 360), 0),
+				Role = "Sway",
+			})
+		)
+	end
+	if quality == "High" then
+		table.insert(list, egg(roll(-20, 20), 50, roll(-20, 20), 2.6, 2.6, 2.6, FLY, { Neon = true, Role = "Float" }))
+	end
+	return list
+end
+
 -- A shallow pond in a ring of standing stones; the roots of the roof hang over it.
-local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
+local function arenaPlain(radius: number, roll: Roll, quality: Quality): { Piece }
 	local list = {
 		drum(0, 0.12, 0, radius * 0.5, 0.2, WATER, { Neon = true, Clear = 0.8 }),
 	}
@@ -353,9 +658,71 @@ local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
 	return list
 end
 
+-- The pond lies in a rim of flat stones; each standing stone bears the ring of the old people, which glows.
+local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
+	if not MeshKit.Has("MossyStone") then
+		return arenaPlain(radius, roll, quality)
+	end
+	local wide = radius * 0.5 / 9.3
+	local list = {
+		mesh("MossyBasin", 0, 0, 0, nil, { Scale = Vector3.new(wide, 0.7, wide) }),
+		drum(0, 0.5, 0, wide * 5.8, 0.3, shade(WATER, -0.25), { Clear = 0.4 }),
+	}
+	local stones = if quality == "High" then 8 elseif quality == "Medium" then 6 else 5
+	for index = 1, stones do
+		local angle = index / stones * math.pi * 2
+		local x, z, h = math.cos(angle) * radius * 0.9, math.sin(angle) * radius * 0.9, roll(26, 54)
+		-- It looks at the middle
+		local tall = h / STONE_HIGH
+		local at = CFrame.new(x, 0, z) * CFrame.Angles(0, math.pi / 2 - angle, 0) * rad(roll(-4, 4), 0, roll(-4, 4))
+		local stone = mesh("MossyStone", 0, 0, 0, tone(roll(-0.2, 0)), { Scale = Vector3.new(1.3, tall, 1.3) })
+		stone.At = at * stone.At
+		table.insert(list, stone)
+		if quality == "High" or (quality == "Medium" and index < 6) then
+			local ring = egg(0, 7.9 * tall, -2.75, 2.2, 1.9 * tall, 1, EYE, { Neon = true, Role = "Lamp" })
+			ring.At = at * ring.At
+			table.insert(list, ring)
+		end
+	end
+	if quality ~= "Low" then
+		-- Lights over the water
+		for index = 1, if quality == "High" then 5 else 3 do
+			local angle, out = index * 2.4, radius * roll(0.08, 0.26)
+			table.insert(
+				list,
+				egg(
+					math.cos(angle) * out,
+					roll(3, 8),
+					math.sin(angle) * out,
+					1.4,
+					1.4,
+					1.4,
+					FLY,
+					{ Neon = true, Role = "Float" }
+				)
+			)
+		end
+	end
+	if quality == "High" then
+		for index = 1, 6 do
+			local angle, h = index / 6 * math.pi * 2 + 0.4, roll(18, 36)
+			local out = radius * roll(0.2, 0.7)
+			table.insert(
+				list,
+				mesh("MossyRoot", math.cos(angle) * out, 83, math.sin(angle) * out, tone(index * 0.04 - 0.2), {
+					Scale = Vector3.new(2, h / ROOT_LONG, 2),
+					Turn = rad(0, roll(0, 360), 0),
+					Role = "Sway",
+				})
+			)
+		end
+	end
+	return list
+end
+
 -- Sites -------------------------------------------------------------------------------------------------------------
 
-local function bell(_roll: Roll, used: boolean, _quality: Quality): { Piece }
+local function bellPlain(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	local bronze = rgb(150, 164, 138)
 	return {
 		box(-6.4, 9, 0, 3, 18, 3.4, STONE, { Turn = rad(0, 0, -3) }),
@@ -386,7 +753,32 @@ local function bell(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	}
 end
 
-local function spring(roll: Roll, used: boolean, _quality: Quality): { Piece }
+-- The bell of the halls under a gate of three stones. Rung, it hangs aslant and swings.
+local function bell(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("MossyBell") then
+		return bellPlain(roll, used, quality)
+	end
+	local list = {
+		mesh("MossyStone", -6.6, 0, 0, nil, { Scale = Vector3.new(0.46, 1.5, 0.66), Turn = rad(0, 14, -3) }),
+		mesh("MossyStone", 6.6, 0, 0, tone(-0.1), { Scale = Vector3.new(0.46, 1.5, 0.66), Turn = rad(0, 200, -3) }),
+		-- The lintel is a stone lying down
+		mesh("MossyStone", 10, 19, 0, nil, { Scale = Vector3.new(0.44, 1.62, 0.84), Turn = rad(0, 0, 90) }),
+		egg(-2, 20.6, 0, 9, 1.6, 3.8, MOSS),
+		mesh("MossyBell", 0, 17.7, 0, nil, {
+			Scale = 0.8,
+			Turn = rad(if used then 16 else 0, 0, 0),
+			Role = if used then "Sway" else nil,
+		}),
+	}
+	if used then
+		table.insert(list, drum(0, 7.4, 0, 3.4, 0.4, EYE, { Neon = true, Role = "Pulse" }))
+	else
+		table.insert(list, egg(0, 11.6, -3.1, 1.2, 2.8, 0.6, EYE, { Neon = true, Role = "Pulse" }))
+	end
+	return list
+end
+
+local function springPlain(roll: Roll, used: boolean, _quality: Quality): { Piece }
 	local list = {
 		drum(0, 1.2, 0, 8, 2.4, STONE),
 		drum(
@@ -413,7 +805,30 @@ local function spring(roll: Roll, used: boolean, _quality: Quality): { Piece }
 	return list
 end
 
-local function seed(_roll: Roll, used: boolean, _quality: Quality): { Piece }
+-- Water runs from the ring of a standing stone into a basin of fitted stones. Drunk dry, the basin is empty.
+local function spring(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("MossyBasin") then
+		return springPlain(roll, used, quality)
+	end
+	local list = {
+		mesh("MossyBasin", 0, 0, 0, nil, { Scale = Vector3.new(0.9, 1.1, 0.9) }),
+		mesh("MossyStone", 0, 0, 7.4, tone(-0.08), { Scale = Vector3.new(1.3, 1.5, 1.1), Turn = rad(-5, 0, 3) }),
+		boulder(-8.6, 6.4, 7, 70, tone(-0.15)),
+	}
+	if not used then
+		add(
+			list,
+			drum(0, 1, 0, 5.1, 0.3, WATER, { Clear = 0.3 }),
+			drum(0, 6.4, 3.9, 0.4, 10.6, WATER, { Neon = true, Clear = 0.3, Role = "Pulse" }),
+			egg(0, 11.8, 4.5, 2.4, 2.4, 1.2, WATER, { Neon = true }),
+			egg(0, 1.6, 2.6, 3, 1, 3, shade(WATER, 0.5), { Neon = true, Role = "Float" })
+		)
+	end
+	fern(list, roll(-10, -8), 0, 7, 3)
+	return list
+end
+
+local function seedPlain(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	-- A small golem of the old people, sitting, with its hands held out
 	local list = {
 		box(0, 4.4, 2, 8, 8, 6.4, STONE, { Turn = rad(-6, 0, 0) }),
@@ -430,6 +845,35 @@ local function seed(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	return list
 end
 
+-- The small golem, sculpted: a boulder of a body, the head of the old golems, arms of stone held out.
+local function seed(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("MossyHead") then
+		return seedPlain(roll, used, quality)
+	end
+	local k = 0.3
+	local neck = CFrame.new(0, 7.6, 1.4) * rad(10, 0, 0)
+	local list = {
+		mesh("MossyStone", 0, 0, 2, nil, { Scale = Vector3.new(1.1, 0.68, 1.15), Turn = rad(-6, 180, 0) }),
+		mesh("MossyHead", 0, 7.6, 1.4, nil, { Scale = k, Turn = rad(10, 0, 0) }),
+	}
+	for _, side in { -1, 1 } do
+		local eye = egg(0, 0, 0, 3.6 * k, 2.3 * k, 1.6 * k, EYE, { Neon = true, Clear = if used then 0.7 else 0 })
+		eye.At = neck * CFrame.new(side * 4.5 * k, 9.6 * k, -7.7 * k)
+		add(
+			list,
+			eye,
+			mesh("MossyStone", side * 3.7, 5, 0.4, tone(-0.15), {
+				Scale = Vector3.new(0.32, 0.5, 0.42),
+				Turn = rad(0, side * 16, 0) * rad(-78, 0, 0),
+			})
+		)
+	end
+	if not used then
+		table.insert(list, egg(0, 7.4, -5.6, 3.4, 4.4, 3.4, FLY, { Neon = true, Role = "Float" }))
+	end
+	return list
+end
+
 local function fallen(roll: Roll, _used: boolean, quality: Quality): { Piece }
 	local list: { Piece } = {}
 	head(list, 0, 0, 15, roll(-25, 25), quality)
@@ -439,7 +883,7 @@ local function fallen(roll: Roll, _used: boolean, quality: Quality): { Piece }
 	return list
 end
 
-local function root(roll: Roll): { Piece }
+local function rootPlain(roll: Roll): { Piece }
 	return {
 		egg(0, 0.3, 0, 13, 1.2, 13, shade(ROOT, -0.45)),
 		box(-2, 1.6, 0, 1.6, 5, 1.6, ROOT, { Turn = rad(roll(20, 50), roll(0, 360), 30) }),
@@ -448,7 +892,27 @@ local function root(roll: Roll): { Piece }
 	}
 end
 
+-- Roots that push up out of dark ground.
+local function root(roll: Roll): { Piece }
+	if not MeshKit.Has("MossyRoot") then
+		return rootPlain(roll)
+	end
+	return {
+		egg(0, 0.3, 0, 13, 1.2, 13, shade(ROOT, -0.45)),
+		mesh("MossyRoot", -2, -0.6, 0, nil, {
+			Scale = Vector3.new(0.9, 0.24, 0.9),
+			Turn = rad(0, roll(0, 360), 0) * rad(roll(140, 160), 0, 0),
+		}),
+		mesh("MossyRoot", 2.4, -0.6, 1, tone(-0.15), {
+			Scale = Vector3.new(0.8, 0.18, 0.8),
+			Turn = rad(0, roll(0, 360), 0) * rad(roll(145, 165), 0, 0),
+		}),
+		egg(0, 0.9, -1, 1.8, 1.2, 1.8, rgb(255, 196, 110), { Neon = true, Role = "Pulse" }),
+	}
+end
+
 local Area: AreaTypes.Area = {
+	Meshes = MESHES,
 	Growth = growth,
 	Mobs = {
 		Mossback = mossback,
