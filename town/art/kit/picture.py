@@ -64,7 +64,7 @@ def place(me, frame=None, tint=(1, 1, 1)):
     return o
 
 
-def light(size, samples, sky=("#f1e9d8", "#6fb0e6"), haze=0):
+def light(size, samples, sky=("#c4e2f2", "#5fa8e4"), haze=0):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = samples, True, 4
@@ -83,7 +83,7 @@ def light(size, samples, sky=("#f1e9d8", "#6fb0e6"), haze=0):
     at, split, ramp = n.nodes.new("ShaderNodeTexCoord"), n.nodes.new("ShaderNodeSeparateXYZ"), n.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].color = (*K.linear(sky[0]), 1)
     ramp.color_ramp.elements[1].color = (*K.linear(sky[1]), 1)
-    ramp.color_ramp.elements[1].position = 0.55
+    ramp.color_ramp.elements[1].position = 0.4
     n.links.new(at.outputs["Generated"], split.inputs[0])
     n.links.new(split.outputs[2], ramp.inputs[0])
     n.links.new(ramp.outputs[0], back.inputs[0])
