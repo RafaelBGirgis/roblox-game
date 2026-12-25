@@ -34,10 +34,8 @@ function Carving.Rock(state: KingdomState, id: GridId): string
 end
 
 -- Another rock, and the cells that follow from it
-function Carving.Put(state: KingdomState, id: GridId, rock: string)
-	local land = state.Land[id]
-	land.Cells = Carve.Cells(id, rock, land.Cells)
-	land.Rock = rock
+function Carving.Put(state: KingdomState, id: GridId, rock: string, dug: { number }?)
+	Carve.Put(id, state.Land[id], rock, dug)
 end
 
 -- Marks ----------------------------------------------------------------------------------------------------------------
@@ -66,12 +64,14 @@ local function setRaising(state: KingdomState, id: GridId, list: { number })
 	state.Raising = put(state.Raising, id, list)
 end
 
+local NONE: { number } = table.freeze({} :: { number }) :: any
+
 function Carving.Marked(state: KingdomState, id: GridId): { number }
-	return (if state.Carving then state.Carving[id] else nil) or {}
+	return (if state.Carving then state.Carving[id] else nil) or NONE
 end
 
 function Carving.Raised(state: KingdomState, id: GridId): { number }
-	return (if state.Raising then state.Raising[id] else nil) or {}
+	return (if state.Raising then state.Raising[id] else nil) or NONE
 end
 
 -- Whether anything waits in the caverns
@@ -285,6 +285,10 @@ function Carving.IsTrodden(state: KingdomState, id: GridId, nook: number): boole
 	return buffer.readu8(reachOf(state, id, rock, buffer.fromstring(rock)), nook) == 1
 end
 
+-- Lists of marks of which nothing could be done: not looked through again before they, or the rock, are others. A list is
+-- never changed, only another one put in its place.
+local idle: { [{ number }]: { Rock: string, Raise: { number } } } = setmetatable({}, { __mode = "k" }) :: any
+
 export type Done = {
 	Dug: { number }, -- nooks that are open now
 	Raised: { number },
@@ -301,6 +305,10 @@ function Carving.Work(state: KingdomState, id: GridId, dig: { number }, raise: {
 		return done
 	end
 	local rock = Carving.Rock(state, id)
+	local known = idle[dig]
+	if known and known.Rock == rock and known.Raise == raise then
+		return done
+	end
 	local shape = Carve.Shape(id)
 	local columns, count = shape.Columns, shape.Count
 	local field = buffer.fromstring(rock)
@@ -320,26 +328,25 @@ function Carving.Work(state: KingdomState, id: GridId, dig: { number }, raise: {
 		buffer.writeu8(field, nook - 1, ROCK + level + 1)
 		table.insert(done.Raised, nook)
 	end
-	local left = dig
+	-- As long as something opens, those before it in the list may have become reachable
 	local before = -1
-	while done.Next == nil and #left > 0 and #done.Dug > before do
+	while done.Next == nil and #done.Dug > before do
 		before = #done.Dug
-		local waiting: { number } = {}
-		for index, nook in left do
+		for _, nook in dig do
 			if buffer.readu8(field, nook - 1) ~= ROCK then
 				continue
 			end
 			local column = (nook - 1) % columns
-			local beside = (column > 0 and buffer.readu8(reach, nook - 1) == 1)
+			if
+				(column > 0 and buffer.readu8(reach, nook - 1) == 1)
 				or (column < columns - 1 and buffer.readu8(reach, nook + 1) == 1)
 				or (nook > columns and buffer.readu8(reach, nook - columns) == 1)
 				or (nook + columns <= count and buffer.readu8(reach, nook + columns) == 1)
-			if not beside then
-				table.insert(waiting, nook)
-			elseif done.Spent + PART > work then
-				done.Next = nook
-				break
-			else
+			then
+				if done.Spent + PART > work then
+					done.Next = nook
+					break
+				end
 				done.Spent += PART
 				buffer.writeu8(field, nook - 1, ROCK + 1)
 				buffer.writeu8(reach, nook, 1)
@@ -348,14 +355,22 @@ function Carving.Work(state: KingdomState, id: GridId, dig: { number }, raise: {
 				table.insert(done.Dug, nook)
 			end
 		end
-		left = waiting
+	end
+	if done.Next == nil and #done.Dug == 0 and #done.Raised == 0 then
+		idle[dig] = { Rock = rock, Raise = raise }
 	end
 	if #done.Dug > 0 or #done.Raised > 0 then
 		rock = buffer.tostring(field)
 		trodden[state][id] = { Rock = rock, Reach = reach }
-		Carving.Put(state, id, rock)
+		Carving.Put(state, id, rock, done.Dug)
 		if #done.Dug > 0 then
-			setCarving(state, id, (without(Carving.Marked(state, id), setOf(done.Dug))))
+			local kept: { number } = {}
+			for _, nook in Carving.Marked(state, id) do
+				if buffer.readu8(field, nook - 1) == ROCK then
+					table.insert(kept, nook)
+				end
+			end
+			setCarving(state, id, kept)
 		end
 		if #done.Raised > 0 then
 			setRaising(state, id, (without(Carving.Raised(state, id), setOf(done.Raised))))

@@ -143,6 +143,7 @@ local function apply(state: State, grid: GridId)
 	for _, name in add do
 		local box = want.Solids[name]
 		have.Solids[name] = block(name, box.Center, box.Size, parent)
+		have.Solids[name].CFrame *= CFrame.Angles(0, box.Turn or 0, 0)
 	end
 
 	add, drop = InsideGround.Diff(have.Climbs, want.Climbs)
