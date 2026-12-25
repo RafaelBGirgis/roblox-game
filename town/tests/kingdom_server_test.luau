@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- The whole server on the kingdom: what clients are sent and how much of it, every remote with good and bad input, the
 -- contract with the Deep, and saves of the first version.
 local Sim = require("./server_sim")
@@ -6,6 +7,7 @@ local Sim = require("./server_sim")
 return function(h)
 	local STORE = "YouAreTheTown_v1"
 	local expect, check = h.expect, h.check
+	local Carve = h.load("Carve")
 	local GridConfig = h.load("Config/GridConfig")
 	local GoodsConfig = h.load("Config/GoodsConfig")
 	local SendConfig = h.load("Config/SendConfig")
@@ -23,6 +25,16 @@ return function(h)
 			Sim.reset()
 			fn()
 		end)
+	end
+
+	-- A cavern's rock may be packed on one side and not on the other (KingdomPatch): what it says has to be the same
+	local function ground(lands)
+		local plain = {}
+		for id, land in lands do
+			local rock = if Carve.Is(id) then Carve.Rock(id, land) else nil
+			plain[id] = { Cells = land.Cells, Found = land.Found, Rock = rock }
+		end
+		return plain
 	end
 
 	local function town(server, player)
@@ -84,12 +96,12 @@ return function(h)
 		local before = town(server, ann).Land.LeftShoulder.Cells
 		server:send("Paint", ann, "LeftShoulder", { cell("LeftShoulder", 12, 9), cell("LeftShoulder", 11, 9) }, "Road")
 		check(town(server, ann).Land.LeftShoulder.Cells ~= before, "no road")
-		expect(server.Clients[ann].Towns[1].Land).toEqual(town(server, ann).Land)
+		expect(ground(server.Clients[ann].Towns[1].Land)).toEqual(ground(town(server, ann).Land))
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
 		expect(#server.Clients[ann].Towns[1].Buildings).toBe(1)
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(0)
 		Sim.advance(3)
-		expect(server.Clients[bob].Towns[1].Land).toEqual(town(server, ann).Land)
+		expect(ground(server.Clients[bob].Towns[1].Land)).toEqual(ground(town(server, ann).Land))
 		expect(#server.Clients[bob].Towns[1].Buildings).toBe(1)
 		local id = town(server, ann).Buildings[1].Id
 		server:send("Remove", ann, id)
@@ -131,8 +143,13 @@ return function(h)
 		local mine, theirs = server.Clients[ann].Towns[1], server.Clients[bob].Towns[1]
 		for _, key in LAND do
 			if key ~= "Buildings" then
-				expect(mine[key], key).toEqual(real[key])
-				expect(theirs[key], key).toEqual(real[key])
+				local plain = if key == "Land"
+					then ground
+					else function(value)
+						return value
+					end
+				expect(plain(mine[key]), key).toEqual(plain(real[key]))
+				expect(plain(theirs[key]), key).toEqual(plain(real[key]))
 			end
 		end
 		expect(#mine.Buildings).toBe(#real.Buildings)
@@ -494,7 +511,7 @@ return function(h)
 		expect(mine().PlansWait).toBe(true)
 		expect(theirs().Plans).toBeNil()
 		expect(theirs().PlansWait).toBeNil()
-		expect(theirs().Land).toEqual(state.Land)
+		expect(ground(theirs().Land)).toEqual(ground(state.Land))
 		-- One of them is taken back
 		server:send("Unplan", ann, { state.Plans[2].Id })
 		expect(#state.Plans).toBe(2)
@@ -582,6 +599,9 @@ return function(h)
 	end)
 
 	test("a stroke in a cave marks at once, and is dug bit by bit; unmark and floors come through too", function()
+		if GridConfig.Caverns then
+			return -- carve_sim_test has the caverns' strokes
+		end
 		local server, ann = start()
 		local cells = {}
 		for column = 18, 23 do
@@ -741,7 +761,7 @@ return function(h)
 		ann = server:join(1)
 		Sim.advance(0.2)
 		local after = town(server, ann)
-		expect(after.Land).toEqual(before.Land)
+		expect(ground(after.Land)).toEqual(ground(before.Land))
 		expect(#after.Buildings).toBe(#before.Buildings)
 		for good in GoodsConfig do
 			check(math.abs(after.Goods[good] - before.Goods[good]) < 5, good)
