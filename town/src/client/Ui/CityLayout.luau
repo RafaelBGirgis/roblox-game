@@ -54,6 +54,7 @@ export type Build = {
 	City: boolean?,
 	Rooms: { [string]: Rect }?, -- by mode, and "BuildingLeft" for a card that would cover its building on the right
 	Compass: Rect?,
+	Low: boolean?, -- so little height that keys which are not needed now make room
 	ToolSize: number?, -- of one round key
 	ToolColumns: number?, -- the tools stand in so many columns; 0: in a row
 	HeaderOpen: Rect?, -- the request unfolded; Header is the folded one
@@ -433,13 +434,16 @@ function CityLayout.City(w: number, h: number): Build
 	end
 	-- The groups and their tiles
 	local tile = rect(0, 0, 184, 62)
+	if barW % (tile.W + CityLayout.CardGap) < 24 or barW % (tile.W + CityLayout.CardGap) > 178 then
+		tile.W = 170 -- a piece of the next one is always seen: the row goes on
+	end
 	local cards = rect(barX, barBottom - (ROW + 5 + tile.H + 4), barW, ROW + 5 + tile.H + 4)
 	-- A brush: one line that leaves the tools where they are, to change to another
-	local paintW = math.min(barW, 470)
+	local paintW = math.min(barW, if h < 300 then 370 else 470)
 	local paint = rect(barX + (barW - paintW) / 2, barBottom - CityLayout.BarHeight, paintW, CityLayout.BarHeight)
 	-- The thing in hand: it takes the place of the tools
 	local wide = if side then w - edge - leftEdge else w - edge * 2
-	local holdW = math.min(wide, 640)
+	local holdW = math.min(wide, if side and h < 300 then 460 else 640)
 	local slim = holdW >= 440
 	local holdH = if slim then CityLayout.BarHeight else 106
 	local holdX = if side then leftEdge + (wide - holdW) / 2 else (w - holdW) / 2
@@ -447,7 +451,7 @@ function CityLayout.City(w: number, h: number): Build
 	local checkH = if holdW >= 600 then CityLayout.BarHeight else 106
 	-- A building
 	local cardW = math.min(barW, math.clamp(w / 3, 344, 400))
-	local cardH = math.clamp(h * 0.4, 136, 236)
+	local cardH = math.clamp(h * 0.4, 136, 210)
 	local card: Rect, cardLeft: Rect
 	if big then
 		-- Down the side, under the line on top
@@ -499,6 +503,7 @@ function CityLayout.City(w: number, h: number): Build
 			Map = map,
 		},
 		Compass = compass,
+		Low = side and h < 300,
 		ToolSize = key,
 		ToolColumns = columns,
 		HeaderOpen = headerOpen,
@@ -525,29 +530,6 @@ function CityLayout.ToolSpots(build: Build, count: number): { Rect }
 		table.insert(list, rect(x + index * (size + 6), 0, size, size))
 	end
 	return list
-end
-
--- How much of the screen the panels of a city view cover with the panel in a mode, 0..1: the line on top, the tools,
--- the small keys, and the room of that mode (nil: the panel is away). The real views are measured in tests/ui_run.
-function CityLayout.Covered(build: Build, mode: string?, w: number, h: number): number
-	local list =
-		{ build.Figure, build.Goods, build.Done, build.Header, build.Corner[1], build.Corner[2], build.Corner[3] }
-	table.insert(list, build.Check)
-	if build.Compass then
-		table.insert(list, build.Compass)
-	end
-	local room = if mode and build.Rooms then build.Rooms[mode] else nil
-	if room == nil or not CityLayout.Overlap(room, build.Tools) then
-		table.insert(list, build.Tools)
-	end
-	if room then
-		table.insert(list, room)
-	end
-	local sum = 0
-	for _, box in list do
-		sum += box.W * box.H
-	end
-	return sum / (w * h)
 end
 
 -- `count` keys side by side.

@@ -70,7 +70,7 @@ type Picture = (parent: Instance, kind: string, size: number, dim: boolean) -> V
 local CityBar = {}
 
 local KEY = 46 -- the keys of a bar
-local PICTURE = 46
+local PICTURE = 42
 
 -- `pages`: the frames "Tiles", "Bar" and "Brush" inside the panel.
 function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Picture)
@@ -137,7 +137,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.PaperEdge)
 		local window = picture(face, info.Kind, PICTURE, soft)
 		window.Position = UDim2.fromOffset(6, (where.H - PICTURE) / 2)
-		local x, w = PICTURE + 13, where.W - PICTURE - 19
+		local x, w = PICTURE + 12, where.W - PICTURE - 17
 		local long = Pieces.Width(info.Name, 14) > w
 		Kit.Label({
 			Name = "Title",
@@ -173,7 +173,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			}, Theme.Honey)
 			bar.Set(info.Progress)
 		else
-			local tall = Pieces.Row(face, Pieces.CostItems(info.Cost, true), x - 2, 25, w + 8, 11)
+			local tall = Pieces.Row(face, Pieces.CostItems(info.Cost, true), x - 2, 25, math.max(w + 8, 124), 11)
 			if info.Wanted and tall < 24 then
 				Kit.Label({
 					Name = "Wanted",

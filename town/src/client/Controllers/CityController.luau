@@ -262,6 +262,8 @@ Act.see = {
 	Told = nil :: number?, -- the request that was unfolded by itself for a new player
 	AsideAt = 0, -- when the view may slide again to show the building under its card
 	AsideTries = 0,
+	AsideFrom = Vector2.zero, -- where the building was at the last try, and how many tries did not move it
+	AsideStuck = 0,
 }
 
 -- The kingdom ahead of the server -----------------------------------------------------------------
@@ -435,6 +437,15 @@ function Act.rayAt(point: Vector2): (Vector3?, Vector3)
 	local ray = camera:ScreenPointToRay(screen.X, screen.Y)
 	local along: Vector3 = frame:VectorToObjectSpace(ray.Direction)
 	return frame:PointToObjectSpace(ray.Origin) / scale, along
+end
+
+-- Where a point of the screen meets level ground of a height; nil on the sky.
+function Act.groundAt(point: Vector2, height: number): Vector3?
+	local from, along = Act.rayAt(point)
+	if from == nil or along.Y > -0.03 then
+		return nil
+	end
+	return from + along * ((height - from.Y) / along.Y)
 end
 
 -- On open land: what stands under a finger, plans and all. Seen from low down a building's body counts, not its ground.
@@ -1985,7 +1996,7 @@ end
 function setGrid(id: GridId)
 	release()
 	grid = id
-	Act.see.Tiles = false
+	Act.see.Tiles, Act.see.AsideAt, Act.see.AsideTries = false, 0, 0
 	Act.fitLayout()
 	cursor, inspecting, mapOpen, turned, digging = nil, nil, false, false, nil
 	Act.see.Plan, Act.see.List = nil, false
@@ -2441,28 +2452,61 @@ end
 
 -- The card of a building never lies over the building: it goes to the other side, and where it would cover it there too
 -- the view slides just so far that it comes out. `low` and `high` are the building's corners on the screen.
-function Act.showBeside(low: Vector2, high: Vector2, mode: CityBuildView.Mode, time: number)
+function Act.showBeside(building: Building, low: Vector2, high: Vector2, mode: CityBuildView.Mode, time: number)
 	local current, see = layout, Act.see
 	local rooms = if current then current.Rooms else nil
-	if current == nil or rooms == nil or pointer or pinching or (mode ~= "Building" and mode ~= "Plan") then
+	if current == nil or rooms == nil or (mode ~= "Building" and mode ~= "Plan") then
+		return
+	elseif pointer or pinching then
+		see.AsideTries = 0 -- the player moves the view: what follows is a new view
 		return
 	elseif not Act.sight.Covers(current.Panel, low, high) then
-		return
+		-- Near things slide faster than the ground in the middle: one that was slid out of the picture comes back
+		if see.AsideTries == 0 or Act.sight.Covers(current.Free, low, high) then
+			return
+		end
 	end
 	local right, left = rooms[mode], if mode == "Building" then rooms.BuildingLeft else rooms.PlanLeft
 	local onLeft = current.Panel.X == left.X and left.X ~= right.X
 	if not Act.sight.Covers(if onLeft then right else left, low, high) then
 		view.SetSide(not onLeft)
 		return
-	elseif time < see.AsideAt or see.AsideTries >= 8 then
+	elseif time < see.AsideAt or see.AsideTries >= 12 then
 		return
 	end
 	see.AsideAt, see.AsideTries = time + CityUiConfig.AsideSeconds, see.AsideTries + 1
-	local way = Act.sight.Away(current.Panel, current.Free, low, high)
-	if way then
-		controllers.CameraController.Pan(way * mount.Scale)
+	if see.AsideTries == 1 then
+		see.AsideStuck = 0
+	elseif (low - see.AsideFrom).Magnitude < 3 then
+		see.AsideStuck += 1
+	end
+	see.AsideFrom = low
+	if see.AsideTries == 7 then
+		Act.eye.LookAt(building.Plot) -- lost from afar: once more, from as near as a district opens
+		see.AsideStuck = 0
+		return
+	end
+	local way = Act.sight.Away(current.Panel, current.Free, low, high, see.AsideStuck)
+	if way == nil and Act.sight.Away(if onLeft then right else left, current.Free, low, high) then
+		view.SetSide(not onLeft) -- beside the card on the other side there is room for it
+		return
+	end
+	local free = current.Free
+	local center = Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)
+	local ground = middleOf(building.Plot)
+	if way and ground then
+		-- The same way over the ground, counted from the middle of the view: what is near slides faster on the screen
+		local height = Grid.Place(grid, building.Plot).Y
+		local here, from, to =
+			Act.groundAt(center, height), Act.groundAt(ground, height), Act.groundAt(ground + way, height)
+		local seen = if here and from and to then project(here + to - from) else nil
+		controllers.CameraController.Pan((if seen then seen - center else way) * mount.Scale)
+	elseif see.AsideTries % 2 == 1 and ((low + high) / 2 - center).Magnitude > 60 then
+		Act.eye.LookAt(building.Plot, true) -- near the edge it looks larger than it is
 	else
-		controllers.CameraController.Zoom(1 / CityUiConfig.Orbit.KeyZoom) -- it is too large for what is left
+		-- It is too large for what is left
+		local by = Act.sight.TooLarge(current.Panel, current.Free, low, high)
+		controllers.CameraController.Zoom(math.clamp(by * 1.1, 1.1, 2))
 	end
 end
 
@@ -2612,7 +2656,7 @@ local function step()
 			if low and high then
 				local size = high - low
 				marks.SetRing((low + high) / 2, math.max(size.X, size.Y) * 1.1, Theme.Honey)
-				Act.showBeside(low, high, mode, time)
+				Act.showBeside(building, low, high, mode, time)
 			end
 		end
 	end

@@ -560,7 +560,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			if panelEdge then
 				panelEdge.Enabled = mode ~= "Cards"
 			end
-			toolsBox.Visible = mode == "Look" or not CityLayout.Overlap(where, layout.Tools)
+			-- A thing in hand and the check need no brushes; a card or the map may lie where they are
+			toolsBox.Visible = mode == "Look"
+				or not (mode == "Hold" or mode == "Check" or CityLayout.Overlap(where, layout.Tools))
 			Layout.Place(panel, where)
 		elseif layout then
 			panel.BackgroundTransparency, panel.Active = 0, true
@@ -582,7 +584,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local function coverPlans()
 		local over = nil
 		if layout and layout.City then
-			over = if mode == "Map" then layout.Panel elseif headerOpen then layout.HeaderOpen else nil
+			over = if mode == "Map"
+				then layout.Panel
+				elseif headerOpen then layout.HeaderOpen
+				elseif mode == "Paint" and layout.Low then layout.Plans
+				else nil
 		end
 		planning.SetCovered(over)
 	end
