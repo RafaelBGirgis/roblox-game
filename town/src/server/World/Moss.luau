@@ -3,7 +3,7 @@
 -- An R15 body in body units, held in a sitting pose by anchored, invisible parts that one can stand on, and dressed by
 -- Shared/Golem like every other golem. What makes him Old Moss is added here (models of WorldMarks, in body units, made to
 -- fit the sculpted body): a heavy brow, shut lids and a long beard of moss over his face, runes on his arms, moss and an
--- oak on his shoulders.
+-- oak on his shoulders, and in his chest a dark cave with a few lit houses deep inside.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
@@ -20,6 +20,7 @@ local ROOT_HEIGHT = 1.95 -- body units from the ground to the middle of the root
 local SET = "WorldMarks"
 local UNDER = 4 -- body units from the middle of a limb down to the foot of what is laid over it (art/world/marks.py)
 local ASLEEP = 1 -- his lids: shut
+local AGED = Vector3.new(0.88, 0.82, 0.8) -- of the colours of a young golem: his moss is old and dull
 
 local Moss = {
 	Tier = TIER,
@@ -78,6 +79,12 @@ function Moss.Build(parent: Instance): Model
 	local function dress(): boolean
 		local shell = Golem.Dress(model, scale, "Fieldstone", WorldConfig.OldMoss.TownId)
 		Golem.SetLids(shell, scale, ASLEEP, 0)
+		for _, stone in shell:GetDescendants() do
+			if stone:IsA("MeshPart") then
+				local fresh = stone.Color
+				stone.Color = Color3.new(fresh.R * AGED.X, fresh.G * AGED.Y, fresh.B * AGED.Z)
+			end
+		end
 		return shell:GetAttribute(Golem.Sculpted) == true
 	end
 	if not dress() then
@@ -93,6 +100,7 @@ function Moss.Build(parent: Instance): Model
 		place(name, SET, kind, frames[limb] + Vector3.new(0, ROOT_HEIGHT, 0), 1, UNDER)
 	end
 	wear("Face", "MossFace", "Head")
+	wear("Cave", "MossCave", "UpperTorso")
 	for index, limb in Moss.Runes do
 		wear("Rune", `MossRune{index}`, limb)
 	end
@@ -121,6 +129,7 @@ function Moss.Build(parent: Instance): Model
 	model:SetAttribute("BodyScale", scale)
 	model:SetAttribute("TownId", WorldConfig.OldMoss.TownId)
 	model:SetAttribute("ChestDoor", GolemConfig.DoorOpen)
+	model:SetAttribute("OwnChest", true) -- client/City/ChestMouth draws no hollow of its own
 	model:SetAttribute("Lids", ASLEEP)
 	model.Parent = parent
 	return model

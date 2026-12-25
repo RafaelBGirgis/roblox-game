@@ -111,7 +111,7 @@ Sounds only with keys of SoundConfig or LifeConfig.Sounds, through the `play` th
   height it lays pads, and those win. A road joins another at the height that one has: put the start on it.
 - `Land.WayAt(x, z)`: the height wagons and people go at on a road, on bridges their deck. `HeightAt` is the river bed there.
 - `Land.Bridges`: both ends of each. `World/Bridges` builds them from `StoneSpan`, `TimberSpan` and `BridgeHead` (art/world/land.py), called by
-  `Outcrops.Build` for each region; the bridge of the Waking Meadow is its own.
+  `Outcrops.Build` for each region; the bridge of the Waking Meadow is its own. The invisible solid decks and ramps of all are made there too.
 - **Ground**: `Land.GroundAt` gives the kind in broad strokes and the cover the Terrain shows; the materials and their colours are `Ground.Looks` in
   `World/Ground`, which `tests/preview/world_view.luau` reads too. Edges are strewn voxel by voxel, so that no border is a line. Roads are
   worn earth, chalk in Giants' Rest, pale dust in the Red Steps. Frost begins before the Frostcrown's village, snow in it.

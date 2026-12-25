@@ -12,7 +12,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local SET = "WorldShallows"
 local SOLID: Kit.Props = { Transparency = 1, Collide = true }
-local DULL_RUNE = Color3.fromRGB(96, 84, 64)
+local DULL_RUNE = Color3.fromRGB(110, 101, 84)
 local BEARING = 152 -- he looks south-east, out to sea
 -- His foot is his water line
 local AT = CFrame.new(1122, WorldConfig.WaterLevel, 2802) * CFrame.Angles(0, -math.rad(BEARING), 0)

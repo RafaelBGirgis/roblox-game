@@ -20,8 +20,8 @@ from scipy.spatial import cKDTree
 
 # One palette for the golem and the land he walks on (agreed with art/golem). Use these before any colour of your own.
 ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#b8a88a", "#d6c6a4", "#8e7d61", "#5d4e3a"
-MOSS, MOSS_TOP, MOSS_LOW = "#64ab2f", "#8bc944", "#4d8f26"
-LEAF, LEAF_TOP, LEAF_LOW = "#5fa53a", "#b4dc55", "#357a3c"
+MOSS, MOSS_TOP, MOSS_LOW = "#5a7034", "#6c803c", "#43552a"  # old moss of the land; the bright one is the player's golem alone (art/golem)
+LEAF, LEAF_TOP, LEAF_LOW = "#5c8f3c", "#9fba58", "#386d38"
 BARK, BARK_LOW = "#96663f", "#63432b"
 CALM = 1.0  # of the saturation of any colour that is painted
 
@@ -283,11 +283,97 @@ def lighter(mesh, tris):
     return out
 
 
+def built(maker):
+    """The skin of a finished model just as the game shows it, for what is cut into it (see engraved)"""
+    if maker.__name__ not in BUILT:
+        m = Model(maker.__name__)
+        maker(m)
+        BUILT[maker.__name__] = lighter(merged(*m.parts), m.tris)
+    return BUILT[maker.__name__]
+
+
+BUILT = {}
+GROOVE = 0.6  # how bright a groove is beside its stone
+
+
+def engraved(skin, lines, at, way, right, up, wide, lift=0.05, ends=1.0, size=1.0):
+    """Signs cut flat into a skin: what is seen of it, looking along `way`, inside strokes `wide` broad with pointed ends. lines: points
+    (a, b) that lie at `at` + right * a * size + up * b * size. It stands out by `lift` only so that the two don't flicker."""
+    at, way, right, up = (np.asarray(v, float) for v in (at, way, right, up))
+    way, right = way / np.linalg.norm(way), right / np.linalg.norm(right)
+    up = np.asarray(up, float) - (np.asarray(up, float) @ way) * way
+    up /= np.linalg.norm(up)
+    right = right - (right @ way) * way - (right @ up) * up
+    right /= np.linalg.norm(right)
+    flat = np.stack([(skin.V - at) @ right, (skin.V - at) @ up], -1)
+    corners = skin.V[skin.T]
+    n = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    seen = n @ way < -0.12
+    low, high = flat[skin.T].min(1), flat[skin.T].max(1)
+    tree, half, far = BVHTree.FromPolygons(skin.V.tolist(), skin.T.tolist()), wide / 2, np.ptp(skin.V, axis=0).max() * 2
+    V, T, known, deep = [], [], {}, []
+    pieces = []
+    for line in lines:
+        P = np.asarray(line, float)[:, :2] * size
+        closed = np.linalg.norm(P[0] - P[-1]) < 1e-6
+        for i, (a, b) in enumerate(zip(P, P[1:])):
+            along = (b - a) / max(np.linalg.norm(b - a), 1e-9)
+            side = np.array((-along[1], along[0]))
+            first, last = i == 0 and not closed, i == len(P) - 2 and not closed
+            # a pointed end where the chisel came out, a blunt one where the next stroke goes on
+            rim = [a - along * half * (ends if first else 0.35), a - side * half * (1 if not first else 0.8), b - side * half * (1 if not last else 0.8)]
+            rim += [b + along * half * (ends if last else 0.35), b + side * half * (1 if not last else 0.8), a + side * half * (1 if not first else 0.8)]
+            rim = np.array(rim)
+            for f in np.nonzero(seen & (low < rim.max(0)).all(1) & (high > rim.min(0)).all(1))[0]:
+                Q = corners[f]
+                for k in range(6):
+                    p, q = rim[k], rim[(k + 1) % 6]
+                    inward = np.array((p[1] - q[1], q[0] - p[0]))
+                    d = np.stack([(Q - at) @ right, (Q - at) @ up], -1) @ inward - p @ inward
+                    out = []
+                    for j in range(len(Q)):
+                        e = (j + 1) % len(Q)
+                        if d[j] >= 0:
+                            out.append(Q[j])
+                        if (d[j] >= 0) != (d[e] >= 0):
+                            out.append(Q[j] + (Q[e] - Q[j]) * d[j] / (d[j] - d[e]))
+                    Q = np.array(out)
+                    if len(Q) < 3:
+                        break
+                if len(Q) < 3:
+                    continue
+                mid = Q.mean(0)
+                hit = tree.ray_cast(Vector(mid - way * far), Vector(way))[0]
+                if hit is not None and (mid - np.array(hit)) @ way < 0.35 * half + lift:
+                    pieces.append(Q)
+                    deep.append(mid @ way)
+    assert pieces, "the sign meets no skin"
+    middle = np.median(deep)
+    for Q, d in zip(pieces, deep):
+        if abs(d - middle) > 4 * max(size, wide * 3):
+            continue
+        index = []
+        for p in Q - way * lift:
+            key = tuple(np.round(p / (wide * 0.02)).astype(int))
+            if key not in known:
+                known[key] = len(V)
+                V.append(p)
+            if known[key] not in index:
+                index.append(known[key])
+        T += [(index[0], index[k], index[k + 1]) for k in range(1, len(index) - 1)]
+    return Mesh(V, T)
+
+
 # ---- colour (linear inside, sRGB in hex and in the files)
 
 
 def linear(text):
     v = np.array([int(text.lstrip("#")[i : i + 2], 16) for i in (0, 2, 4)]) / 255
+    return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def linear_of(v):
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 
 
@@ -350,7 +436,7 @@ def shade(mesh, amount=0.55, reach=None, floor=True, rays=40):
 
 class Model:
     def __init__(self, name):
-        self.name, self.parts, self.lights = name, [], []
+        self.name, self.parts, self.lights, self.cuts = name, [], [], []
         self.tris = 600
         self.shaded = 0.42
         self.reach = None
@@ -366,11 +452,25 @@ class Model:
     def glow(self, mesh, colour):
         self.lights.append(paint(mesh, colour, patchy=0))
 
+    def cut(self, lines, at, way, right, up, wide, glows=None, **how):
+        """Cuts a sign into the finished skin (see engraved): a groove a little darker than its stone, or with a colour a light of its own"""
+        self.cuts.append((glows, (lines, at, way, right, up, wide), how))
+
     def finished(self):
         """[(name, mesh, neon)]"""
         out = []
         if self.parts:
-            out.append((self.name, shade(lighter(merged(*self.parts), self.tris), self.shaded, self.reach), False))
+            whole = shade(lighter(merged(*self.parts), self.tris), self.shaded, self.reach)
+            dark = []
+            for glows, what, how in self.cuts:
+                sign = engraved(whole, *what, **how)
+                if glows:
+                    self.glow(sign, glows)
+                else:
+                    sign.C = linear_of(srgb(whole.C[cKDTree(whole.V).query(sign.V)[1]]) * GROOVE)
+                    sign.S = np.full(len(sign.V), 80.0)
+                    dark.append(sign)
+            out.append((self.name, merged(whole, *dark), False))
         if self.lights:
             out.append((self.name + "_glow", merged(*self.lights), True))
         return out

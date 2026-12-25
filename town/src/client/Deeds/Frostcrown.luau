@@ -10,7 +10,7 @@ local rgb = Color3.fromRGB
 local FIRE = rgb(255, 150, 60)
 local WARM = rgb(255, 214, 128)
 local COLD = rgb(112, 118, 140)
-local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(92, 82, 70)
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(108, 104, 96)
 
 type Show = (folder: Folder, step: number, share: number, done: boolean) -> ()
 
@@ -118,7 +118,7 @@ function shows.FrostcrownSnowman(folder: Folder, step: number, share: number, do
 			part.CFrame = frame * CFrame.new(0, (1 - much) * (1 - much) * -3, 0)
 			if order == 4 then
 				part.Color = if done then RUNE else DULL_RUNE
-				part.Material = if done then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				part.Material = if done then Enum.Material.Neon else Enum.Material.Plaster
 			end
 		end)
 	end

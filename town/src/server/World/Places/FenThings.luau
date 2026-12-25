@@ -18,7 +18,8 @@ local SPRAY = rgb(232, 242, 240)
 local UNSEEN: Kit.Props = { Name = "Solid", Collide = true, Transparency = 1 }
 
 local FenThings = {
-	Dark = rgb(66, 82, 84), -- a rune that sleeps
+	Dark = rgb(105, 98, 82), -- a rune that sleeps
+	Awake = rgb(127, 230, 242),
 }
 
 -- Where the Weeping One kneels, looking south over his pool. Everything of him is modelled in this frame.
@@ -90,10 +91,13 @@ function FenThings.WeepingOne(folder: Instance)
 	Models.Place(giant, SET, "SleeperHead", frame, 1, { Shadow = true })
 	-- Dark until the village grows: client/Hamlets/Fen wakes them on the screen of the player who helped
 	for index = 0, 3 do
-		Models.Place(giant, SET, `SleeperRune{index}_glow`, frame, 1, {
+		local rune = Models.Place(giant, SET, `SleeperRune{index}_glow`, frame, 1, {
 			Name = `Rune{index}`,
-			Tint = if index == 0 then nil else FenThings.Dark,
+			Tint = if index == 0 then FenThings.Awake else FenThings.Dark,
 		})
+		if index > 0 then
+			rune.Material = Enum.Material.Plaster
+		end
 	end
 	Models.Place(giant, SET, "SleeperTears", frame, 1, { Name = "Tears", Transparency = 0.28 })
 	for _, eye in EYES do
@@ -126,10 +130,13 @@ end
 -- A stone that listens, 17 high at size 1, with two runes. Dark ones are lit by whoever helps there (client/Deeds/Fen).
 function FenThings.Listener(parent: Instance, frame: CFrame, size: number, name: string?, awake: boolean?)
 	Models.Place(parent, SET, "Listener", frame, size, { Shadow = true })
-	Models.Place(parent, SET, "ListenerRune_glow", frame, size, {
+	local rune = Models.Place(parent, SET, "ListenerRune_glow", frame, size, {
 		Name = name or "Rune",
-		Tint = if awake then nil else FenThings.Dark,
+		Tint = if awake then FenThings.Awake else FenThings.Dark,
 	})
+	if not awake then
+		rune.Material = Enum.Material.Plaster
+	end
 end
 
 -- Reeds in clumps along a shore: from { x, z } in the water look outwards between two angles (degrees, 0 east, 90 south) and

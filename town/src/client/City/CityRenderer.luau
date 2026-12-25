@@ -543,7 +543,7 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 	local mouth = isMouth(town.Host, view.Id)
 	local thread = coroutine.create(function()
 		if mouth then
-			ChestMouth.Draw(b, view.Golem)
+			ChestMouth.Draw(b, view.Golem, town.Host:GetAttribute("OwnChest") == true)
 		elseif CavernLand.Is(view.Id) then
 			CavernLand.Draw(b, view, level, memo)
 		elseif StoreyLand.Is(view.Id) then

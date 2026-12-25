@@ -7,11 +7,12 @@ export type Hamlet = {
 	Name: string,
 	X: number, -- its middle, on level ground; nothing else stands within Room of it
 	Z: number,
+	Room: number?, -- when it spreads wider than the others
 }
 
 local Hamlets: { [RegionConfig.RegionId]: Hamlet } = {
 	Home = { Name = "Little Yawn", X = -92, Z = -112 },
-	Fen = { Name = "Reedwake", X = -988, Z = 246 },
+	Fen = { Name = "Reedwake", X = -988, Z = 246, Room = 58 },
 	Frostcrown = { Name = "Rimehollow", X = 735, Z = 137 },
 	Downs = { Name = "Breathlee", X = -1398, Z = 1398 },
 	Rest = { Name = "Wakestone", X = 312, Z = 1214 },

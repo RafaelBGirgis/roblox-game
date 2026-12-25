@@ -11,7 +11,7 @@ local FrostSleeper = {}
 local SCALE = 0.9
 local FOOT = Vector3.new(834, 13.4, -22) -- before his chest
 local FRONT = Vector3.new(-0.99, 0, 0.139)
-local DULL = Color3.fromRGB(92, 82, 70)
+local DULL = Color3.fromRGB(108, 104, 96)
 
 function FrostSleeper.Build(folder: Folder)
 	local him = Field.Landmark(folder, "SnowedInOne")

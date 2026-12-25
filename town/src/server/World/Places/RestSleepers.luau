@@ -29,7 +29,7 @@ local RestSleepers = {}
 -- A rune that sleeps until the village has reached `stage`
 local function rune(part: Instance?, stage: number)
 	if part and part:IsA("BasePart") then
-		part.Color = Sleepers.Asleep
+		part.Color, part.Material = Sleepers.Asleep, Enum.Material.Plaster
 		part:SetAttribute("Tint", Sleepers.Asleep)
 		part:SetAttribute(Sleepers.Wakes, stage)
 	end

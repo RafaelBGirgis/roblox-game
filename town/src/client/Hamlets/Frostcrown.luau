@@ -12,7 +12,7 @@ local Models = require(ReplicatedStorage.Shared.Models)
 
 local LAND, SET, HOME = "WorldFrostcrown", "WorldFrostcrownFolk", "WorldHomeFolk"
 local rgb = Color3.fromRGB
-local RUNE, DULL = rgb(127, 230, 242), rgb(92, 82, 70)
+local RUNE, DULL = rgb(127, 230, 242), rgb(108, 104, 96)
 local BOARD = rgb(186, 160, 124)
 local TRODDEN = rgb(186, 174, 160)
 local WOOD = rgb(107, 74, 51)
@@ -112,7 +112,7 @@ local function paint(him: Instance)
 		if rune and rune:IsA("BasePart") then
 			local awake = stageNow >= from
 			rune.Color = if awake then RUNE else DULL
-			rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			rune.Material = if awake then Enum.Material.Neon else Enum.Material.Plaster
 		end
 	end
 end

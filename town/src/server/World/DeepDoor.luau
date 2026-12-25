@@ -1,16 +1,15 @@
 --!strict
 -- The way down to the Deep, on the meadow: the head of a giant who sleeps up to his chin in the ground. His open mouth is the
--- mine, with timber props, lanterns that can be seen from where new golems wake up, and rails that run out of the dark.
+-- mine: timber props, two dim lamps, a way that goes back into the dark, and rails that run out of it.
 -- One model (WorldMarks/MineMouth); only the rock around the mouth is solid.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DeepConfig = require(ReplicatedStorage.Shared.Config.DeepConfig)
-local Meshes = require(ReplicatedStorage.Shared.Meshes)
 local Models = require(ReplicatedStorage.Shared.Models)
 local Kit = require(script.Parent.Kit)
 
 local rgb = Color3.fromRGB
-local ROCK, LAMP = rgb(184, 168, 138), rgb(255, 204, 112)
+local ROCK, LAMP = rgb(143, 136, 120), rgb(236, 168, 88)
 
 local DeepDoor = {}
 
@@ -31,19 +30,13 @@ function DeepDoor.Build(parent: Instance)
 	box(21, 15, 13, Vector3.new(15, 32, 28), ROCK, solid)
 	box(0, 40, 13, Vector3.new(52, 18, 28), ROCK, solid)
 	box(0, 16, 27, Vector3.new(40, 34, 9), ROCK, solid)
-	-- Nothing to see behind the steps
-	local dark = box(0, 14, 21.6, Vector3.new(27, 30, 2), rgb(14, 12, 20), { Transparency = 1 })
-	-- Only once the rock stands around it: alone it is a black square in the meadow
-	Meshes.When("WorldMarks", function()
-		dark.Transparency = 0
-	end)
-
-	for _, side in { -1, 1 } do
-		local lamp = box(side * 13.4, 22.7, -11.2, Vector3.one, LAMP, { Name = "Lamp", Transparency = 1 })
+	-- The two small lamps of the model, the second far in: they show the timber and leave the end of the way dark
+	for _, place in { Vector3.new(-8.6, 21, -2.6), Vector3.new(6.4, 17.7, 11.5) } do
+		local lamp = box(place.X, place.Y, place.Z, Vector3.one, LAMP, { Name = "Lamp", Transparency = 1 })
 		local light = Instance.new("PointLight")
 		light.Color = LAMP
-		light.Range = 40
-		light.Brightness = 1.4
+		light.Range = 20
+		light.Brightness = 0.8
 		light.Parent = lamp
 	end
 end

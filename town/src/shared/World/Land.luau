@@ -359,6 +359,30 @@ local function shapeAt(x: number, z: number): number
 	return height
 end
 
+-- A bank never stands higher than the deck of the bridge that leads over it (the bow of the Waking Meadow is high enough)
+local function underDeck(x: number, z: number, height: number): number
+	for _, bridge in Land.Bridges do
+		if bridge.Region == "Home" then
+			continue
+		end
+		local from, to = bridge.From, bridge.To
+		local dx, dz = to.X - from.X, to.Z - from.Z
+		local long = sqrt(dx * dx + dz * dz)
+		local along = ((x - from.X) * dx + (z - from.Z) * dz) / long
+		local past = max(0, -along, along - long)
+		if past < ROAD_REACH then
+			local at = clamp(along, 0, long)
+			local ox, oz = x - from.X - dx * along / long, z - from.Z - dz * along / long
+			local out = max(0, sqrt(ox * ox + oz * oz) - RegionConfig.RoadHalf - 1)
+			if out < ROAD_REACH then
+				local deck = from.Y + (to.Y - from.Y) * at / long
+				height = min(height, deck - min(0.4, min(at, long - at) * 0.1) + past * 0.6 + out)
+			end
+		end
+	end
+	return height
+end
+
 -- Studs above 0 of the ground, or of the bed where there is water. Roads are cut into slopes and banked up over hollows.
 function Land.HeightAt(x: number, z: number): number
 	local height = shapeAt(x, z)
@@ -367,8 +391,10 @@ function Land.HeightAt(x: number, z: number): number
 		return height
 	end
 	local most, sum, total = 0, 0, 0
+	local open = false
 	for _, piece in near do
 		if piece.Open then
+			open = true
 			continue
 		end
 		local px, pz = x - piece.AX, z - piece.AZ
@@ -387,7 +413,8 @@ function Land.HeightAt(x: number, z: number): number
 			total += weight * (piece.From + piece.Rise * at)
 		end
 	end
-	return if sum > 0 then height + (total / sum - height) * most else height
+	height = if sum > 0 then height + (total / sum - height) * most else height
+	return if open then underDeck(x, z, height) else height
 end
 
 -- Where wagons and people go on a road: the ground, or the deck of a bridge.

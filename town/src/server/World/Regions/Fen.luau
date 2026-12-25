@@ -7,9 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local World = script.Parent.Parent
 local FenThings = require(World.Places.FenThings)
 local Field = require(World.Field)
-local HomeThings = require(World.Places.HomeThings)
 local Kit = require(World.Kit)
-local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
 local SET, NATURE = "WorldFen", "WorldNature"
@@ -164,12 +162,6 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 	FenThings.ClayYard(work)
 	FenThings.Landing(work, -880, 206, -900, 200)
 	FenThings.Landing(work, -1010, 356, -1012, 380)
-	for _, road in Land.Roads do
-		local from, to = HomeThings.Crossing(road)
-		if from and to and Land.RegionAt(from.X, from.Z) == "Fen" then
-			HomeThings.Bridge(Kit.Folder(folder, "Bridge"), from, to, dice)
-		end
-	end
 	gate(work, -652, 222, -600, 206)
 
 	local woods = Kit.Folder(folder, "Woods")

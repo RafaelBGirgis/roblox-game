@@ -143,8 +143,9 @@ for _, instance in root:GetDescendants() do
 	end
 end
 for id, hamlet in HamletConfig.Hamlets do
-	for dx = -HamletConfig.Room, HamletConfig.Room, 6 do
-		for dz = -HamletConfig.Room, HamletConfig.Room, 6 do
+	local room = hamlet.Room or HamletConfig.Room
+	for dx = -room, room, 6 do
+		for dz = -room, room, 6 do
 			local x, z = hamlet.X + dx, hamlet.Z + dz
 			if HamletRules.OnGround(x, z) then
 				local _, cover = Land.GroundAt(x, z, Land.HeightAt(x, z), Land.SlopeAt(x, z))

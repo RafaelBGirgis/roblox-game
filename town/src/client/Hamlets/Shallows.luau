@@ -17,7 +17,7 @@ local QUAY = 3.5 -- the top of the harbour wall
 
 local rgb = Color3.fromRGB
 local v3 = Vector3.new
-local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(96, 84, 64)
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(110, 101, 84)
 local BOARD = rgb(196, 181, 149)
 local WOOD = rgb(128, 98, 74)
 local GLOW = rgb(255, 196, 112)
@@ -147,7 +147,7 @@ local function wake(folder: Folder, stage: number)
 			if rune and rune:IsA("BasePart") then
 				local awake = stage >= index
 				rune.Color = if awake then RUNE else DULL_RUNE
-				rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				rune.Material = if awake then Enum.Material.Neon else Enum.Material.Plaster
 				if rune:GetAttribute("Tint") then
 					rune:SetAttribute("Tint", rune.Color)
 				end

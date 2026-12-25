@@ -68,7 +68,8 @@ function RedEmber.Build(folder: Folder)
 	glow.Range = 56
 	glow.Brightness = 1.6
 	glow.Parent = heart
-	Models.Place(ember, SET, "EmberRunes_glow", base, SIZE, { Name = "Runes" })
+	local runes = Models.Place(ember, SET, "EmberRunes_glow", base, SIZE, { Name = "Runes", Tint = Ember.Asleep })
+	runes.Material = Enum.Material.Plaster
 	local function box(x: number, row: { number })
 		solid(
 			ember,

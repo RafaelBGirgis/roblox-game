@@ -27,7 +27,8 @@ function ChestMouth.Origin(): CFrame
 	return CFrame.new((GridConfig.Caves[ChestMouth.Id] or GridConfig.Grids[ChestMouth.Id]).Center)
 end
 
-function ChestMouth.Draw(b: Kit.Sketch, golem: string?)
+-- own: something of the host's own fills the hollow (attribute "OwnChest", Old Moss's cave), only the dark stays behind it
+function ChestMouth.Draw(b: Kit.Sketch, golem: string?, own: boolean?)
 	local cave = GridConfig.Caves[ChestMouth.Id]
 	local kind = GolemConfig.Kinds[golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default]
 	local wide, high = cave.Columns * GridConfig.Cell, cave.Rows * GridConfig.Cell
@@ -39,6 +40,9 @@ function ChestMouth.Draw(b: Kit.Sketch, golem: string?)
 	local at = Kit.At
 	b.Key = "back"
 	b:Block(wide, high, thick, at(0, high / 2, back - thick / 2), dark, plain)
+	if own then
+		return
+	end
 	b.Key = "shell"
 	b:Block(wide, thick, deep, at(0, thick / 2, middle), stone, plain)
 	b:Block(wide, thick, deep, at(0, high - thick / 2, middle), dark, plain)

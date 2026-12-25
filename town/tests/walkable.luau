@@ -11,6 +11,7 @@ local Config = {
 	Deed = Loader.Require("src/shared/Config/DeedConfig.luau"),
 	Discovery = Loader.Require("src/shared/Config/DiscoveryConfig.luau"),
 	Island = Loader.Require("src/shared/Config/IslandConfig.luau"),
+	Realm = Loader.Require("src/shared/Config/RealmConfig.luau"),
 	Region = Loader.Require("src/shared/Config/RegionConfig.luau"),
 	World = Loader.Require("src/shared/Config/WorldConfig.luau"),
 }
@@ -282,6 +283,115 @@ for _, scale in { 4, 14 } do
 		check(`{gather.Good} {index} at scale {scale}`, ok, string.format("%.0f studs away", near))
 	end
 	check(`the Deep's door at scale {scale}`, arrives(feet, Vector3.new(-86, 0, 34), 80), "")
+end
+
+-- Bridges ----------------------------------------------------------------------------------------------------------
+-- The ground of a golem that walks over one: the land or what is solid on it, whichever is higher
+local function footing(x: number, z: number): number
+	return math.max(groundAt(x, z), Land.HeightAt(x, z))
+end
+
+check("bridges", #Land.Bridges >= 12, `{#Land.Bridges}`)
+for index, bridge in Land.Bridges do
+	local flat = Vector3.new(bridge.To.X - bridge.From.X, 0, bridge.To.Z - bridge.From.Z)
+	local long, way = flat.Magnitude, flat.Unit
+	local side = Vector3.new(-way.Z, 0, way.X)
+	local step, sunk, where, off, high = 0, 0, "", 0, ""
+	-- In the middle and near both rails, as the feet of small and big golems go
+	for _, lane in { -6, -3, 0, 3, 6 } do
+		local last: number? = nil
+		for along = -24, long + 24, 0.5 do
+			local x = bridge.From.X + way.X * along + side.X * lane
+			local z = bridge.From.Z + way.Z * along + side.Z * lane
+			local height = footing(x, z)
+			if last and math.abs(height - last) > step then
+				step, where = math.abs(height - last), string.format("%.0f, %.0f", x, z)
+			end
+			last = height
+			if along > 0.1 and along < long - 0.1 then
+				local deck = Land.WayAt(x, z)
+				sunk = math.max(sunk, deck - height)
+				local over = height - math.max(deck, Land.HeightAt(x, z))
+				if over > off then
+					off, high = over, string.format(" at %.0f, %.0f", x, z)
+				end
+			end
+		end
+	end
+	check(
+		`bridge {index} in {bridge.Region} carries a golem from bank to bank`,
+		step <= 1 and sunk < 0.3 and off < 0.6,
+		string.format("step %.2f at %s, %.2f under and %.2f over the way%s", step, where, sunk, off, high)
+	)
+end
+
+-- Kingdoms ---------------------------------------------------------------------------------------------------------
+-- A body is a round post as wide as its root and torso: it bumps into what is higher than its hips and lower than its head.
+local HIPS, HALF = 2, 1
+local FINE, ROOM = 2, 80
+local function yard(realm, scale: number, shut: boolean): (boolean, number)
+	local near = {}
+	for _, solid in solids do
+		if (solid.At.X - realm.X) ^ 2 + (solid.At.Z - realm.Z) ^ 2 < (ROOM + solid.Reach) ^ 2 then
+			table.insert(near, { Frame = solid.Frame, Half = solid.Half, At = solid.At })
+		end
+	end
+	if shut then
+		local gate = Vector3.new(realm.Gate[1], realm.Y + 7, realm.Gate[2])
+		table.insert(near, {
+			Frame = Loader.Environment.CFrame.lookAt(gate, Vector3.new(realm.X, gate.Y, realm.Z)),
+			Half = Vector3.new(9, 8, 2),
+			At = gate,
+		})
+	end
+	local function free(x: number, z: number): boolean
+		local ground = footing(x, z)
+		for _, solid in near do
+			local at = solid.Frame:PointToObjectSpace(Vector3.new(x, solid.At.Y, z))
+			local dx = math.max(0, math.abs(at.X) - solid.Half.X)
+			local dz = math.max(0, math.abs(at.Z) - solid.Half.Z)
+			if
+				dx * dx + dz * dz < (HALF * scale) ^ 2
+				and solid.At.Y + solid.Half.Y > Land.HeightAt(x, z) + HIPS * scale
+				and solid.At.Y - solid.Half.Y < ground + HEIGHT_UNITS * scale
+			then
+				return false
+			end
+		end
+		return true
+	end
+	-- From the middle of the yard outward
+	local size = ROOM // FINE
+	local been, queue, first, out = { [0] = true }, { { 0, 0 } }, 1, false
+	while first <= #queue do
+		local i, k = queue[first][1], queue[first][2]
+		first += 1
+		if i * i + k * k > (66 / FINE) ^ 2 then
+			out = true
+			continue
+		end
+		for _, step in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local ni, nk = i + step[1], k + step[2]
+			local key = ni * 1000 + nk
+			if not been[key] and math.max(math.abs(ni), math.abs(nk)) <= size then
+				been[key] = true
+				if free(realm.X + ni * FINE, realm.Z + nk * FINE) then
+					table.insert(queue, { ni, nk })
+				end
+			end
+		end
+	end
+	return out, #queue
+end
+for id, realm in Config.Realm.Realms do
+	for _, scale in { 1, 2.5, 4, 5.5, 5.8, 6.9, 7.1, 7.5, 8.3, 10.5, 14 } do
+		local tall = math.round(scale * HEIGHT_UNITS)
+		check(`{id}: a golem {tall} tall goes in and out`, (yard(realm, scale, false)), "")
+		if scale <= 5.8 then
+			local over, cells = yard(realm, scale, true)
+			check(`{id}: only through the gate when he is {tall} tall`, not over, `{cells} cells inside`)
+		end
+	end
 end
 
 -- Places -----------------------------------------------------------------------------------------------------------

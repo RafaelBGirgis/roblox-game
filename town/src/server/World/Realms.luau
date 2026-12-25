@@ -14,8 +14,10 @@ local SET, NATURE, HOME = "WorldRealm", "WorldNature", "WorldHome"
 local WALL_LONG, SHORT_LONG = 46, 18 -- of the models
 local GATE_HALF = 16 -- where the gate's towers end and the wall goes on
 local WAY_HALF = 8.3 -- what stays open in the gate
--- A golem walks through the gate as long as it is narrower than that; one that is wider steps over what is this high
-local SOLID_WALL = 8
+-- A golem of scale s is 5.2 s tall and 2 s wide, and steps over what is lower than his hips, 2 s. Walls this high hold everyone
+-- up to 36 studs tall, who is 14 wide and fits through the gate (16.6); whoever is bigger steps over them, so nobody is shut in.
+local WALL_TOP = 14
+local SOLID_HOUSE = 8
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
 
 type Roof = "Tile" | "Thatch" | "Snow"
@@ -125,7 +127,7 @@ local PLANS: { [string]: Plan } = {
 		Stalls = { { X = 17, Z = -14 } },
 		Cloth = rgb(108, 138, 192),
 	},
-	-- Shepherds: a low long wall without towers, and the longest hall of the land
+	-- Shepherds: a low long wall, the longest hall of the land, and a watchtower that looks over the hill to the roads
 	Larkmoor = {
 		Corners = {
 			{ 28, -43 },
@@ -153,6 +155,31 @@ local PLANS: { [string]: Plan } = {
 		Stalls = { { X = 16, Z = -11 }, { X = -16.5, Z = -5 } },
 		Cloth = rgb(240, 226, 176),
 		Extra = function(folder: Folder, base: CFrame)
+			local tall = Vector3.new(1.2, 1.8, 1.2)
+			local foot = base * CFrame.new(-31, 0, 28)
+			Models.Place(
+				folder,
+				SET,
+				"Tower",
+				foot,
+				tall,
+				{ Name = "WatchTower", Tint = rgb(255, 250, 232), Shadow = true }
+			)
+			Models.Place(
+				folder,
+				SET,
+				"BannerLarkmoor",
+				foot * CFrame.new(0, 20.4 * tall.Y, 0),
+				1.6,
+				{ Name = "Banner", Shadow = true }
+			)
+			Kit.Box(
+				folder,
+				foot * CFrame.new(0, 17, 0),
+				Vector3.new(10.5, 36, 10.5),
+				rgb(255, 255, 255),
+				{ Name = "Solid", Transparency = 1, Collide = true }
+			)
 			-- The shearing pen
 			local pen = base * CFrame.new(33, 0, 14)
 			for side = 0, 3 do
@@ -194,13 +221,13 @@ local PLANS: { [string]: Plan } = {
 			end
 		end,
 	},
-	-- Potters: four square walls of cream clay, flat roofs in steps, one dome over all
+	-- Potters: four square walls of the red land's sandstone, flat roofs in steps, one dome over all
 	Rustgate = {
 		Corners = { { 32, -42 }, { 37, 37 }, { -37, 37 }, { -32, -42 } },
 		Towers = { 1, 2, 3, 4 },
 		Capped = {},
 		TowerSize = Vector3.new(1.2, 1, 1.2),
-		Stone = rgb(255, 226, 184),
+		Stone = rgb(255, 184, 158),
 		Roof = "Tile",
 		Banners = { { 9.4, 7, -49.2, 1 }, { -9.4, 7, -49.2, 1 } },
 		Houses = {},
@@ -330,7 +357,7 @@ local function side(folder: Folder, plan: Plan, base: CFrame, index: number)
 			{ Tint = if timber then plan.Wood else plan.Stone, Shadow = true }
 		)
 	end
-	solid(folder, frame, Vector3.new(long + 2, SOLID_WALL + 1, 3.6))
+	solid(folder, frame, Vector3.new(long + 2, WALL_TOP + 1, 3.6))
 	if plan.Moat then
 		Models.Place(folder, SET, "Moat", frame * CFrame.new(0, 0, -6.6), Vector3.new((long + 14) / WALL_LONG, 1, 1))
 	end
@@ -374,7 +401,7 @@ local function gate(folder: Folder, plan: Plan, base: CFrame)
 		solid(
 			folder,
 			frame * CFrame.new(hand * (WAY_HALF + reach) / 2, 0, 0),
-			Vector3.new(reach - WAY_HALF, SOLID_WALL + 1, 6)
+			Vector3.new(reach - WAY_HALF, WALL_TOP + 1, 6)
 		)
 		if plan.GateRoofs then
 			cap(
@@ -428,6 +455,7 @@ local function build(folder: Folder, name: string, plan: Plan, base: CFrame)
 		if table.find(plan.Capped, index) then
 			cap(folder, plan, frame * CFrame.new(0, (if timber then 19.2 else 22.3) * towerSize.Y, 0), 1)
 		end
+		solid(folder, frame, Vector3.new(9 * towerSize.X, WALL_TOP + 1, 9 * towerSize.Z))
 	end
 	gate(folder, plan, base)
 	Models.Place(folder, SET, "Square", base, Vector3.new(1, 1, 1), { Name = "Square" })
@@ -449,7 +477,7 @@ local function build(folder: Folder, name: string, plan: Plan, base: CFrame)
 		local frame = at(base, plan.Hall)
 		local part = Models.Place(folder, SET, "Hall", frame, size, { Shadow = true })
 		roof(folder, plan, frame * CFrame.new(0, 8 * size, 0), Vector3.new(1.35, 1.4, 2.33) * size)
-		solid(folder, frame, Vector3.new(13.6 * size, SOLID_WALL + 4, 28.6 * size))
+		solid(folder, frame, Vector3.new(13.6 * size, SOLID_HOUSE + 4, 28.6 * size))
 		fire(part, frame, Vector3.new(2.6, 19, 8) * size)
 	end
 	for _, spot in plan.Houses do
@@ -457,7 +485,7 @@ local function build(folder: Folder, name: string, plan: Plan, base: CFrame)
 		local size = spot.Size or 1.2
 		local part = Models.Place(folder, SET, "House", frame, size, { Shadow = true })
 		roof(folder, plan, frame * CFrame.new(0, 5 * size, 0), Vector3.new(0.8, 0.8, 0.83) * size)
-		solid(folder, frame, Vector3.new(8.6, SOLID_WALL, 10.6) * size)
+		solid(folder, frame, Vector3.new(8.6, SOLID_HOUSE, 10.6) * size)
 		fire(part, frame, Vector3.new(1.9, 11.8, 2.6) * size)
 	end
 	for _, spot in plan.LongHouses do
@@ -466,14 +494,14 @@ local function build(folder: Folder, name: string, plan: Plan, base: CFrame)
 		local frame = at(base, spot) * CFrame.Angles(0, math.pi / 2, 0)
 		local part = Models.Place(folder, SET, "HouseLong", frame, size, { Name = "House", Shadow = true })
 		roof(folder, plan, frame * CFrame.new(0, 6 * size, 0), Vector3.new(0.9, 0.95, 1.3) * size)
-		solid(folder, frame, Vector3.new(9.8, SOLID_WALL, 16.6) * size)
+		solid(folder, frame, Vector3.new(9.8, SOLID_HOUSE, 16.6) * size)
 		fire(part, frame, Vector3.new(-1.6, 14.2, -4.6) * size)
 	end
 	for _, spot in plan.ClayHouses do
 		local size = spot.Size or 1
 		local frame = at(base, spot)
 		local part = Models.Place(folder, SET, "ClayHouse", frame, size, { Name = "House", Shadow = true })
-		solid(folder, frame, Vector3.new(11, SOLID_WALL, 11) * size)
+		solid(folder, frame, Vector3.new(11, SOLID_HOUSE, 11) * size)
 		fire(part, frame, Vector3.new(-1.9, 12.4, 1.6) * size)
 	end
 

@@ -13,11 +13,11 @@ from model import _noise
 
 from downs import dig, ellipsoid, limb, melt, skin_of, thinned
 
-ROUGH = "SleeperBody SleeperHead SleeperHands Menhir1 Menhir2 Menhir3 RingFloor RuneStone Palm Slab Kerb Basin Block Altar".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "SleeperBody SleeperHead SleeperHands Menhir1 Menhir2 Menhir3 RingFloor RuneStone Palm Slab Kerb Basin Block Altar Rune1 Rune2 Rune3 Rune4".split()  # rough stone in the game (Plaster), the rest is smooth
 
 STONE, STONE_TOP, STONE_LOW = "#b3a78f", "#d2c6ac", "#857a66"
 CHALK, CHALK_TOP, CHALK_LOW = "#d3c9b2", "#e2dac6", "#b0a58e"
-TURF, TURF_TOP, TURF_LOW = "#6f9444", "#94b058", "#4d6f38"
+TURF, TURF_TOP, TURF_LOW = "#5c7038", "#728244", "#43572f"
 TIMBER, TIMBER_LOW = "#6f5540", "#46352a"
 STRAW, STRAW_LOW = "#dcb765", "#a07c3e"
 WHITE = "#ffffff"
@@ -113,10 +113,27 @@ def reach(skin, a, b, axis, r):
 
 
 def cushion(m, at, r, seed=0, tris=60, lumps=0):
-    """A soft dome of moss"""
-    dome = rough_(ball(r=1, detail=3), 0.6, 0.3, seed)
-    dome.V[:, 2] = np.maximum(dome.V[:, 2], -0.35)
-    m.add(dome.moved(at, size=r), MOSS, tris=tris, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
+    """A low cushion of old moss, its edge torn and thin"""
+    dome = ball(r=1, detail=3)
+    a = np.arctan2(dome.V[:, 1], dome.V[:, 0])
+    torn = 1 + 0.16 * np.sin(3 * a + seed * 1.7) + 0.13 * np.sin(5 * a + seed * 2.9) + 0.09 * np.sin(8 * a + seed)
+    dome.V[:, :2] *= (torn * (1 - 0.25 * np.clip(dome.V[:, 2], 0, 1)))[:, None]
+    dome = rough_(dome, 0.45, 0.3, seed)
+    dome.V[:, 2] = np.maximum(dome.V[:, 2] * 0.85, -0.35)
+    m.add(dome.moved(at, size=r), MOSS, tris=tris, top=MOSS_TOP, low=MOSS_LOW, sharp=70, patchy=0.35, seed=seed)
+
+
+def mossed(m, skin, least=0.62, thick=0.2, tris=40, seed=0, wide=0.3, tear=0.55):
+    """Moss that has grown over what looks up: a thin torn piece of the skin itself. wide: how big its patches are, as a share of the skin"""
+    span = np.ptp(skin.V, axis=0).max()
+    N, n = skin.normals(), _noise(skin.V, span * wide * 0.5, seed) + 0.5 * _noise(skin.V, span * wide * 0.2, seed + 1)
+    want = N[:, 2] + tear * n - least
+    T = skin.T[(want[skin.T] > 0).all(1)]
+    if len(T) < 8:
+        return
+    used, index = np.unique(T, return_inverse=True)
+    lift = (np.clip(want[used] * 5, 0, 1) - 0.25)[:, None] * thick
+    m.add(lighter(Mesh(skin.V[used] + N[used] * lift, index.reshape(-1, 3)), tris), MOSS, top=MOSS_TOP, low=MOSS_LOW, patchy=0.4, sharp=75, seed=seed)
 
 
 def ladder(m, at, tall, lean):
@@ -309,23 +326,9 @@ STROKES = (
 )
 
 
-def carve(m, skins, middle, way_in, right, up, size, which, r=0.09, steps=2):
-    """A rune drawn on skins: every stroke follows them. White: the game gives it its colour, dark or alight"""
-    middle, way_in, right, up = (np.asarray(v, float) for v in (middle, way_in, right, up))
-    whole = merged(*[Mesh(s.V, s.T) for s in skins])
-    tree = BVHTree.FromPolygons(whole.V.tolist(), whole.T.tolist())
-    lines, near = [], 1e9
-    for a, b in STROKES[which % len(STROKES)]:
-        lines.append(line := [])
-        for t in np.linspace(0, 1, steps + 1):
-            u, v = (np.array(a) * (1 - t) + np.array(b) * t) * size / 6
-            start = middle - way_in * size * 4 + right * u + up * v
-            at = tree.ray_cast(Vector(start), Vector(way_in), size * 9)[0]
-            deep = (np.array(at) - start) @ way_in if at is not None else 1e9
-            near = min(near, deep)
-            line.append((start, deep))
-    for line in lines:  # over a joint it goes straight on
-        m.glow(tube([p + way_in * (min(d, near + size * 0.16) - r * size * 0.25) for p, d in line], r * size * 0.5, 4), WHITE)
+def carve(m, skin, middle, way_in, right, up, size, which, r=0.09):
+    """A rune cut flat into the finished skin. White: the game gives it its colour, a dark groove or a light"""
+    m.glow(engraved(skin, STROKES[which % len(STROKES)], middle, way_in, right, up, r * size * 1.15, 0.012 * size, size=size / 6), WHITE)
 
 
 def body_parts():
@@ -345,12 +348,6 @@ def body_parts():
             tube([(226, k * 21, 34), (250, k * 20, 24), (272, k * 20, 17)], [16.5, 14.5, 12], 10),
         ]
     return s
-
-
-def body_skin():
-    if "body" not in MADE:
-        MADE["body"] = fused(body_parts(), 2.0, 2)
-    return MADE["body"]
 
 
 def SleeperBody(m):
@@ -380,13 +377,11 @@ def SleeperHands(m):
 
 def SleeperRunes(m):
     """What wakes on him: one rune on his brow, and a band of them down his arm"""
-    skin, _ = face_skin()
-    head = lying(skin)
     top = np.array(lying(Mesh([(0, 0, 0), (0, 1, 0), (1, 0, 0), (0, 0, 1), (0, 0, 21.4)], [(0, 1, 2)])).V)
-    carve(m, [head], top[4], top[0] - top[1], top[2] - top[0], top[3] - top[0], 8.5, 4, 0.1)
+    carve(m, built(SleeperHead), top[4], top[0] - top[1], top[2] - top[0], top[3] - top[0], 8.5, 4, 0.1)
     slope = np.array((0, -0.94, -0.34))
     for i, (x, z) in enumerate(((84, 24), (104, 18), (123, 15))):
-        carve(m, [body_skin()], (x, 60, z), slope, (-1, 0, 0), (0, -0.34, 0.94), 13, (0, 3, 1)[i], 0.085)
+        carve(m, built(SleeperBody), (x, 60, z), slope, (-1, 0, 0), (0, -0.34, 0.94), 13, (0, 3, 1)[i], 0.085)
     m.tris = 400
 
 
@@ -406,10 +401,10 @@ def menhir(m, tall, seed, runes, wide, lean):
     t = np.clip(body.V[:, 2] / tall, 0, 1)
     body.V[:, :2] *= (1.1 - 0.4 * t**1.3)[:, None]
     body = bent(body, lean, tall)
-    m.add(body, STONE, tris=170, top=STONE_TOP, low=STONE_LOW, moss=TURF, mossy=0.7, sharp=22, seed=seed, patchy=0.35)
+    stone = lighter(paint(body, STONE, top=STONE_TOP, low=STONE_LOW, moss=TURF, mossy=0.7, sharp=22, seed=seed, patchy=0.35), 170)
+    m.add(stone)
     for i, k in enumerate(runes):
-        carve(m, [body], (lean * (0.72 - i * 0.17) ** 2, 0, tall * (0.72 - i * 0.17)), (0, -1, 0), (-1, 0, 0), (0, 0, 1), tall * 0.13, k, 0.1, 1)
-    m.tris = 300
+        carve(m, stone, (lean * (0.72 - i * 0.17) ** 2, 0, tall * (0.72 - i * 0.17)), (0, -1, 0), (-1, 0, 0), (0, 0, 1), tall * 0.13, k, 0.1)
 
 
 def Menhir1(m):
@@ -464,14 +459,15 @@ def RuneStone(m):
 
 
 def sign(m, which):
-    for a, b in STROKES[which]:
-        m.add(tube([(-a[0] * 1.45, 0, a[1] * 1.45), (-b[0] * 1.45, 0, b[1] * 1.45)], 0.42, 4), WHITE, patchy=0, sharp=40)
+    lines = [[(-a * 1.45, b * 1.45) for a, b in line] for line in STROKES[which]]
+    cutting = engraved(built(RuneStone), lines, (0, 0, 10.6), (0, -1, 0), (1, 0, 0), (0, 0, 1), 0.85, 0.05)
+    m.add(cutting.moved((0, -2.65, -10.6)), WHITE, patchy=0, sharp=40)  # where Deeds/Rest puts it on the stone
     m.shaded = 0
-    m.tris = 90
+    m.tris = 999
 
 
 def Rune1(m):
-    """The four runes of the sleepers, 9 high, flat to the front, white; 0,0,0 is the middle"""
+    """The four runes of the sleepers, 9 high, cut into the field of RuneStone, white; 0,0,0 is the middle"""
     sign(m, 5)
 
 

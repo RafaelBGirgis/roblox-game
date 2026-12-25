@@ -17,7 +17,7 @@ local SET, MARKS, NATURE = "WorldHome", "WorldMarks", "WorldNature"
 local SOLID: Kit.Props = { Transparency = 1, Collide = true }
 local WATER = Color3.fromRGB(236, 248, 252)
 local DULL_WHEAT = Color3.fromRGB(196, 200, 112)
-local DULL_RUNE = Color3.fromRGB(96, 84, 64)
+local DULL_RUNE = Color3.fromRGB(110, 101, 84)
 local FACE_NORTH_EAST = math.rad(-60) -- Field.Frame's angle
 
 -- A model that is seen only when the deed is done, or from `order` (0..1) of its last step on.

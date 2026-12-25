@@ -112,7 +112,7 @@ def Crest(m):
 def BankLip(m):
     """A grassy lip that hangs over the water (+Y), earth and roots under it. Its foot is the water line."""
     turf = fused([ball((x, 0.6 + 0.5 * math.sin(i * 2.1), 1.9 + 0.25 * math.cos(i * 1.7)), (2.9, 3.3 + 0.5 * math.sin(i), 1.0), 2) for i, x in enumerate((-6, -3.2, -0.4, 2.6, 5.6))], 0.3, 2)
-    m.add(rough_(turf, 2, 0.15, 2), "#6fa23c", top="#a9d05c", low="#4f7f33", sharp=85, tris=130)
+    m.add(rough_(turf, 2, 0.15, 2), "#64793c", top="#85944c", low="#4a6030", sharp=85, tris=130)
     earth = fused([rock((x, -1.0, 0.4), (5.2, 4.2, 3.4), 70 + i) for i, x in enumerate((-5.2, -1.6, 2.0, 5.4))], 0.34, 1)
     m.add(earth, "#8a6a4c", top="#a98a62", low="#4d3a2c", tris=110)
     for i, x in enumerate((-5.4, -2.2, 1.0, 4.4)):
@@ -221,78 +221,76 @@ SIGNS = (
 )
 
 
-def flags(m, inner, outer, wide, rows, seed, gap=0.5, tall=0.22):
-    """Worn flagstones in a sector `wide` degrees broad; what is missing has long been grass"""
+def flags(m, inner, outer, wide, rows, seed, gap=1.5, tall=0.2):
+    """Broad worn flagstones in a sector `wide` degrees wide: no two alike, none quite straight, moss grown wide between them and over some"""
     rng = np.random.default_rng(seed)
     edge = np.linspace(inner, outer, rows + 1)
     for row in range(rows):
-        r0, r1 = edge[row] + gap / 2, edge[row + 1] - gap / 2
-        count = max(2, round(math.radians(wide) * (r0 + r1) / 2 / (r1 - r0) / 1.25))
-        cuts = np.linspace(-wide / 2, wide / 2, count + 1)
-        cuts[1:-1] += rng.uniform(-0.16, 0.16, count - 1) * wide / count
+        r0, r1 = edge[row], edge[row + 1]
+        count = max(2, round(math.radians(wide) * (r0 + r1) / 2 / (r1 - r0) / 1.35))
+        cuts = np.linspace(-wide / 2, wide / 2, count + 1) + (row % 2) * wide / count / 2
+        cuts[1:-1] += rng.uniform(-0.2, 0.2, count - 1) * wide / count
         for k in range(count):
-            if rng.random() < 0.1:
-                continue
-            pad = math.degrees(gap / 2 / r0)
-            h = tall * rng.uniform(0.5, 1.0)
+            a0, a1 = math.radians(cuts[k]), math.radians(cuts[k + 1])
+            half, mid = (a1 - a0) * (r0 + r1) / 4, (a0 + a1) / 2
+            deep, turn = (r1 - r0) / 2, rng.uniform(-0.05, 0.05)
+            # Six corners round its middle, each worn away by a different amount
+            rim = [(-1, -1), (rng.uniform(-0.3, 0.3), -1.02), (1, -1), (1, 1), (rng.uniform(-0.3, 0.3), 1.03), (-1, 1)]
+            rim = [(x * (half - gap / 2) - rng.uniform(0, 0.9) * np.sign(x), y * (deep - gap / 2) - rng.uniform(0, 0.8) * np.sign(y)) for x, y in rim]
+            h, tip = tall * rng.uniform(0.55, 1.0), rng.uniform(-0.05, 0.05, 2)
             V = []
-            for z, inset in ((-0.3, 0), (h, 0.12)):
-                for r, a in ((r0 + inset, cuts[k] + pad), (r0 + inset, cuts[k + 1] - pad), (r1 - inset, cuts[k + 1] - pad), (r1 - inset, cuts[k] + pad)):
-                    a = math.radians(a)
-                    V.append((r * math.sin(a), r * math.cos(a), z))
-            T = [(4, 6, 5), (4, 7, 6)]
-            for q in range(4):
-                n = (q + 1) % 4
-                T += [(q, q + 4, n + 4), (q, n + 4, n)]
+            for down, inset in ((True, 1.0), (False, 0.95)):
+                for x, y in rim:
+                    x, y = x * inset, y * inset
+                    x, y = x * math.cos(turn) - y * math.sin(turn), y * math.cos(turn) + x * math.sin(turn)
+                    r = (r0 + r1) / 2 + y
+                    V.append((r * math.sin(mid) + x * math.cos(mid), r * math.cos(mid) - x * math.sin(mid), -0.3 if down else h + tip[0] * x / half + tip[1] * y / deep))
+            T = [(6, 6 + q, 7 + q) for q in range(1, 5)]
+            for q in range(6):
+                n = (q + 1) % 6
+                T += [(q, n, n + 6), (q, n + 6, q + 6)]
             tone = rng.random()
-            m.add(Mesh(V, T), "#a99c80" if tone < 0.4 else "#bcae90" if tone < 0.82 else "#8d9468", patchy=0.1, seed=k, sharp=25)
+            m.add(Mesh(V, T), "#a99c80" if tone < 0.42 else "#b7a98b" if tone < 0.86 else "#959a72", patchy=0.2, seed=seed * 9 + k, sharp=25)
     m.shaded = 0.15
 
 
 def IsleFloorIn(m):
     """30 degrees of the paved ring round the middle"""
-    flags(m, 43, 61, 30, 3, 5)
+    flags(m, 42, 61.5, 30, 2, 5)
     m.tris = 260
 
 
 def IsleFloorOut(m):
     """22.5 degrees of the outer one"""
-    flags(m, 101, 117, 22.5, 2, 7)
+    flags(m, 100, 117.5, 22.5, 1, 7)
     m.tris = 200
 
 
 def IsleRunes(m):
-    """45 degrees of the rune circle: a band of smooth stone, two grooves and three signs that glow"""
-    for r0, r1, colour in ((62.4, 72.6, "#8e8268"),):
+    """45 degrees of the rune circle: three rings of smooth stone; what glows lies down in the two grooves between them, and three signs
+    are cut into the broad one"""
+    for r0, r1, top in ((62.2, 63.3, 0.17), (63.9, 71.1, 0.14), (71.7, 72.8, 0.17)):
         a = np.radians(np.linspace(-22.5, 22.5, 7))
-        V = [(r * math.sin(x), r * math.cos(x), z) for x in a for r, z in ((r0, -0.3), (r0, 0.14), (r1, 0.14), (r1, -0.3))]
+        V = [(r * math.sin(x), r * math.cos(x), z) for x in a for r, z in ((r0, -0.3), (r0, top), (r1, top), (r1, -0.3))]
         T = []
         for k in range(6):
             for q in range(3):
                 b = k * 4 + q
-                T += [(b, b + 1, b + 5), (b, b + 5, b + 4)]
-        band = Mesh(V, T)
-        if band.normals()[1][2] < 0:
-            band.T = band.T[:, ::-1]
-        m.add(band, colour, patchy=0.15, sharp=20)
-
-    def stroke(p, q, half=0.22):
-        p, q = np.array(p, float), np.array(q, float)
-        middle, long = (p + q) / 2, np.linalg.norm(q - p)
-        mesh = box((*middle, 0.14), (half * 2, long + half, 0.3), 0, (0, 0, -math.degrees(math.atan2((q - p)[0], (q - p)[1]))))
-        m.glow(mesh, LIGHT)
-
-    for r in (63.4, 71.6):
+                T += [(b, b + 5, b + 1), (b, b + 4, b + 5)]
+        m.add(Mesh(V, T), "#8e8268", patchy=0.15, sharp=20)
+    for r0, r1 in ((63.2, 64.0), (71.0, 71.8)):  # the bottom of a groove, just over the floor
         a = np.radians(np.linspace(-22.5, 22.5, 7))
-        for x, y in zip(a, a[1:]):
-            stroke((r * math.sin(x), r * math.cos(x)), (r * math.sin(y), r * math.cos(y)))
+        V = [(r * math.sin(x), r * math.cos(x), 0.05) for x in a for r in (r0, r1)]
+        T = [t for k in range(6) for t in ((k * 2, k * 2 + 1, k * 2 + 3), (k * 2, k * 2 + 3, k * 2 + 2))]
+        m.glow(Mesh(V, T), LIGHT)
     for k, angle in enumerate((-15, 0, 15)):
         t = math.radians(angle)
-        for p, q in SIGNS[k * 2 + (k == 1)]:
-            at = lambda v: ((67.5 + v[1] * 2.5) * math.sin(t) + v[0] * 2.5 * math.cos(t), (67.5 + v[1] * 2.5) * math.cos(t) - v[0] * 2.5 * math.sin(t))
-            stroke(at(p), at(q), 0.3)
+        at, right, up = (67.5 * math.sin(t), 67.5 * math.cos(t), 0.14), (math.cos(t), -math.sin(t), 0), (math.sin(t), math.cos(t), 0)
+        lines = SIGNS[k * 2 + (k == 1)]
+        m.cut(lines, at, (0, 0, -1), right, up, 0.95, lift=0.03, size=2.5)  # the dark sides of the cut
+        m.cut(lines, at, (0, 0, -1), right, up, 0.5, LIGHT, lift=0.08, size=2.5)
     m.shaded = 0
-    m.tris = 120
+    m.tris = 160
 
 
 def IsleCover(m):

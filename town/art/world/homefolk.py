@@ -178,7 +178,7 @@ def RuneHill(m):
 
 def Well(m):
     ring, joint = stones(fine(lathe([(0, 0), (2.35, 0), (2.45, 1.5), (2.2, 1.95), (1.65, 1.95), (1.6, 1.3), (0, 1.3)], sides=14), 0.3), 1.2, seed=2)
-    m.add(ring, STONE, joint=joint, top="#d6c7a8", low="#8a7d6c", moss="#7da23f", mossy=0.8, tris=200)
+    m.add(ring, STONE, joint=joint, top="#d6c7a8", low="#8a7d6c", moss=MOSS_TOP, mossy=0.8, tris=200)
     m.add(lathe([(0, 1.62), (1.7, 1.6)], sides=10), "#6ebee8", patchy=0.05)
     for side in (-1, 1):
         m.add(tube(curve([(side * 2.0, 0, 0.5), (side * 2.1, 0, 2.6), (side * 1.9, 0, 4.6)], 4), 0.2, 5), WOOD, low=DARK)
@@ -404,22 +404,23 @@ def TrodPath(m):
     rows = []
     for j, y in enumerate(np.linspace(-4, 4, 10)):
         end = j in (0, 9)
-        left, right = rng.uniform(1.7, 2.5, 2) * (0.62 if end else 1)
-        mid = 0.2 * math.sin(y * 1.1)
-        z = -0.3 if end else 0.16
+        left, right = rng.uniform(1.1, 2.6, 2) * (0.62 if end else 1)
+        mid = 0.35 * math.sin(y * 1.1)
+        z = -0.3 if end else 0.16 if j % 4 != 2 else -0.06
         rows.append([(mid - left, y, -0.3), (mid - left * 0.62, y, z), (mid + right * 0.62, y, z), (mid + right, y, -0.3)])
     trodden(m, worn(rows, False))
     m.shaded, m.tris = 0, 60
 
 
 def TrodRing(m):
-    """The same round a green, 9.5 from its middle"""
+    """The same round a green, 9.5 from its middle; grass has closed over it here and there"""
     rng = np.random.default_rng(6)
     rows = []
     for j in range(20):
         a = j / 20 * math.tau
-        inner, outer = 7.3 + rng.uniform(-0.5, 0.5), 11.7 + rng.uniform(-0.6, 0.9)
-        rows.append([(r * math.cos(a), r * math.sin(a), z) for r, z in ((inner, -0.3), (inner + 0.9, 0.16), (outer - 1.0, 0.16), (outer, -0.3))])
+        inner, outer = 7.8 + rng.uniform(-1.3, 0.8), 11.2 + rng.uniform(-1.2, 1.5)
+        high = -0.35 if j in (3, 4, 9, 15) else 0.02 if j % 5 == 1 else 0.16  # grass has grown over it here and there
+        rows.append([(r * math.cos(a), r * math.sin(a), z) for r, z in ((inner, -0.35), (inner + 0.8, high), (outer - 0.9, high), (outer, -0.35))])
     trodden(m, worn(rows, True))
     m.shaded, m.tris = 0, 120
 

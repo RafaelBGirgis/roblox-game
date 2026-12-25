@@ -20,7 +20,7 @@ local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblo
 
 local rgb = Color3.fromRGB
 local WHITE = Color3.new(1, 1, 1)
-local DARK = rgb(66, 82, 84) -- a rune that sleeps
+local RUNE, DARK = rgb(127, 230, 242), rgb(105, 98, 82) -- a rune that is awake, one that sleeps
 local WOOD = rgb(96, 74, 54)
 local BOARD = rgb(214, 192, 150)
 local GLOW = rgb(255, 196, 112)
@@ -31,67 +31,75 @@ local REEDS = { WHITE, rgb(244, 238, 226), rgb(232, 230, 216) }
 -- All places are studs east and south of the middle of the village, whichever way it is turned
 type Home = { Stage: number, Kind: string, Size: number, At: { number }, Door: { number }, Smoke: Vector3 }
 local HOMES: { Home } = {
-	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { -30, -13 }, Door = { -29, 0 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { -31, -14 }, Door = { -29, 0 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
 	{
 		Stage = 0,
 		Kind = "HutSmall",
 		Size = 1.2,
-		At = { -11, 13 },
+		At = { -14, 17 },
 		Door = { -13, -2 },
 		Smoke = Vector3.new(2, 11.6, 1.2),
 	},
-	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { 1, -23 }, Door = { 10, -14 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { 3, -25 }, Door = { 10, -14 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
 	{
 		Stage = 1,
 		Kind = "HutLong",
 		Size = 1.15,
-		At = { -33, 18 },
-		Door = { -30, 0 },
+		At = { -31, -41 },
+		Door = { -15, -42 },
 		Smoke = Vector3.new(3.7, 13.8, 1.5),
 	},
 	{
 		Stage = 1,
 		Kind = "HutSmall",
 		Size = 1.25,
-		At = { 29, -21 },
-		Door = { 17, -26 },
+		At = { 33, -26 },
+		Door = { 18, -26 },
 		Smoke = Vector3.new(2, 11.6, 1.2),
 	},
-	{ Stage = 2, Kind = "Hut", Size = 1.15, At = { 8, 19 }, Door = { 12, 4 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{ Stage = 2, Kind = "Hut", Size = 1.15, At = { 14, 26 }, Door = { 15, 8 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
 	{
 		Stage = 2,
 		Kind = "HutLong",
 		Size = 1.1,
-		At = { -17, -34 },
-		Door = { -14, -16 },
+		At = { 7, -47 },
+		Door = { -14, -43 },
 		Smoke = Vector3.new(3.7, 13.8, 1.5),
 	},
-	{ Stage = 3, Kind = "HutSmall", Size = 1.2, At = { 27, 21 }, Door = { 22, 6 }, Smoke = Vector3.new(2, 11.6, 1.2) },
+	{ Stage = 3, Kind = "HutSmall", Size = 1.2, At = { 40, 28 }, Door = { 35, 12 }, Smoke = Vector3.new(2, 11.6, 1.2) },
 }
 
 -- Walks of planks: from which stage, and the points they lead through
 local WALKS: { { Stage: number, Points: { { number } } } } = {
 	{ Stage = 0, Points = { { -43, 1 }, { -29, 0 }, { -14, -2 }, { -1, -7 }, { 10, -14 }, { 17, -24 } } },
-	{ Stage = 1, Points = { { 17, -24 }, { 21, -36 }, { 22, -47 } } },
-	{ Stage = 2, Points = { { -1, -7 }, { 11, 3 }, { 22, 4 } } },
-	{ Stage = 2, Points = { { -14, -2 }, { -15, -21 } } },
+	{ Stage = 1, Points = { { -14, -2 }, { -16, -22 }, { -14, -46 } } }, -- north along the shore
+	{ Stage = 1, Points = { { 17, -24 }, { 24, -39 } } },
+	{ Stage = 2, Points = { { -1, -7 }, { 13, 7 }, { 36, 12 } } }, -- and south-east over the pool
+	{ Stage = 3, Points = { { 36, 12 }, { 41, 6.5 } } },
 }
 -- { from stage, x, z }
-local LAMPS: { { number } } =
-	{ { 0, -27, 2.6 }, { 0, 2, -5 }, { 1, 14, -14 }, { 1, 23.4, -36 }, { 2, 10, 5.6 }, { 3, -16.8, -12 } }
+local LAMPS: { { number } } = {
+	{ 0, -27, 2.6 },
+	{ 0, 2, -5 },
+	{ 1, 14, -14 },
+	{ 1, 25, -36 },
+	{ 2, 12, 9.4 },
+	{ 3, -18.4, -24 },
+	{ 3, 27, 12.6 },
+}
 -- { from stage, x, z, x and z of what they look at }
 local PEOPLE: { { number } } = {
 	{ 0, -26, -1, -40, 0 },
-	{ 0, -12, 1, -11, 10 },
+	{ 0, -12, 0, -14, 10 },
 	{ 0, 6, -11, 60, -60 }, -- looks over to the Weeping One
-	{ 1, 18, -28, 24, -22 },
-	{ 1, -34, 6, -33, 14 },
-	{ 1, 21, -44, 60, -120 },
-	{ 2, 8, 1, 0, -6 },
+	{ 1, 20, -30, 28, -27 },
+	{ 1, -15, -36, -26, -40 },
+	{ 1, 23, -37, 60, -120 },
+	{ 2, 8, 2, 0, -6 },
 	{ 2, -15, -15, -14, 0 },
 	{ 2, -36, -4, -30, -8 },
-	{ 3, 20, 3, 30, 0 },
-	{ 3, 15, 4, 20, 4 },
+	{ 3, 24, 9.4, 34, 12 },
+	{ 3, 34, 11.4, 45, 2 },
 	{ 3, -19, 0, -30, 0 },
 }
 -- Three stones that listen at the lane's end: each wakes with a stage
@@ -204,7 +212,8 @@ local watched: Instance? = nil
 local function wake(rune: Instance)
 	local index = tonumber(string.match(rune.Name, "^Rune(%d)$"))
 	if index and rune:IsA("BasePart") then
-		rune.Color = if index <= awake then WHITE else DARK
+		rune.Color = if index <= awake then RUNE else DARK
+		rune.Material = if index <= awake then Enum.Material.Neon else Enum.Material.Plaster
 	end
 end
 
@@ -242,10 +251,11 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKi
 	for index, stone in STONES do
 		local frame = onGround(base, stone[1], stone[2], -60, stone[2]) * CFrame.new(0, -0.3, 0)
 		Models.Place(folder, FEN, "Listener", frame, stone[3], { Shadow = true })
-		Models.Place(folder, FEN, "ListenerRune_glow", frame, stone[3], {
+		local rune = Models.Place(folder, FEN, "ListenerRune_glow", frame, stone[3], {
 			Name = "Rune",
-			Tint = if index <= stage then nil else DARK,
+			Tint = if index <= stage then RUNE else DARK,
 		})
+		rune.Material = if index <= stage then Enum.Material.Neon else Enum.Material.Plaster
 	end
 	HamletKit.Sign(folder, onGround(base, -39, 5.5, -60, 3), NAME, BOARD, nil, 6)
 	for _, lamp in LAMPS do
@@ -266,13 +276,13 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKi
 		{
 			{ 0, FEN, "Punt", 17, -7, 26, -12, 1.1, true },
 			{ 0, SET, "Nets", 7, -4, 8, 6, 1.1, true },
-			{ 0, FEN, "HerbRack", -21, 7, -20, -2, 0.75, false },
-			{ 1, FEN, "Punt", 29, -36, 34, -48, 1.1, true },
-			{ 1, HOME, "KitchenGarden", -42, 27, -40, 40, 0.95, false },
-			{ 2, SET, "Nets", 28, -10, 22, 4, 1.1, true },
-			{ 2, FEN, "Punt", 25, 9, 40, 8, 1.1, true },
-			{ 2, FEN, "HerbRack", -40, -22, -30, -34, 0.75, false },
-			{ 3, HOME, "KitchenGarden", -39, -31, -40, -40, 0.9, false },
+			{ 0, FEN, "HerbRack", -25, 8, -24, -2, 0.75, false },
+			{ 1, FEN, "Punt", 32, -40, 38, -52, 1.1, true },
+			{ 1, HOME, "KitchenGarden", -33, 17, -33, 40, 0.95, false },
+			{ 2, SET, "Nets", 24, -9, 20, 4, 1.1, true },
+			{ 2, FEN, "Punt", 28, 4, 42, 6, 1.1, true },
+			{ 2, FEN, "HerbRack", -40, -27, -30, -30, 0.75, false },
+			{ 3, HOME, "KitchenGarden", -30, 31, -30, 50, 0.9, false },
 			{ 3, HOME, "Stall", -21, -4.4, -20, 2, 0.85, false },
 		} :: { { any } }
 	do
@@ -284,7 +294,7 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKi
 			Models.Place(folder, thing[2], thing[3], frame, thing[8], { Shadow = true })
 		end
 	end
-	for index, green in { { 0, -40, -14, 0.9 }, { 0, -22, 26, 0.8 }, { 1, -46, 20, 0.75 }, { 2, -28, -40, 0.85 } } do
+	for index, green in { { 0, -40, -14, 0.9 }, { 0, -14, 34, 0.8 }, { 1, -46, 22, 0.75 }, { 2, -47, -30, 0.85 } } do
 		if green[1] <= stage then
 			local frame = onGround(base, green[2], green[3], index * 9, 30) * CFrame.new(0, -0.3, 0)
 			Models.Place(folder, FEN, "WillowYoung", frame, green[4], { Shadow = true })
@@ -292,8 +302,8 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKi
 	end
 	Models.Place(folder, NATURE, "Fern", onGround(base, -37, -9, 0, 0), 1.3)
 	if stage >= 3 then
-		local at = offset(base, 33, 2)
-		local frame = looking(Vector3.new(at.X, DECK + 0.2, at.Z), offset(base, 20, 4))
+		local at = offset(base, 46, 1)
+		local frame = looking(Vector3.new(at.X, DECK + 0.2, at.Z), offset(base, 36, 11))
 		Models.Place(folder, SET, "RainHouse", frame, 1.12, { Name = "RainHouse", Shadow = true })
 	end
 	wakeSleeper(stage)

@@ -9,7 +9,7 @@ local Models = require(ReplicatedStorage.Shared.Models)
 local Carries: { [string]: () -> Model } = {}
 local Shows: { [string]: (folder: Folder, step: number, share: number, done: boolean) -> () } = {}
 
-local RUNE, DULL_RUNE = Color3.fromRGB(127, 230, 242), Color3.fromRGB(96, 84, 64)
+local RUNE, DULL_RUNE = Color3.fromRGB(127, 230, 242), Color3.fromRGB(110, 101, 84)
 local GREEN, DULL_WHEAT = Color3.fromRGB(150, 212, 88), Color3.fromRGB(196, 200, 112)
 local FLAT = math.rad(-74) -- how far the wheat lies over
 local STEP = TweenInfo.new(0.25, Enum.EasingStyle.Linear) -- a little longer than from one call to the next
@@ -114,7 +114,7 @@ Shows.HomeSundial = function(folder: Folder, step: number, share: number, done: 
 			local order = child:GetAttribute("Order")
 			local lit = done or (step == 1 and type(order) == "number" and share >= order)
 			child.Color = if lit then RUNE else DULL_RUNE
-			child.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			child.Material = if lit then Enum.Material.Neon else Enum.Material.Plaster
 		end
 	end
 end

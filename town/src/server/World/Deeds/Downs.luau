@@ -14,7 +14,7 @@ local Types = require(ReplicatedStorage.Shared.Config.Deeds.Types)
 type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()
 
 local SET, FOLK, HOME = DownsThings.Set, DownsThings.Folk, "WorldHome"
-local DULL_RUNE = Color3.fromRGB(96, 84, 64)
+local DULL_RUNE = Color3.fromRGB(221, 112, 88) -- over the blue of the sign: a groove a little darker than its stone
 local BREATH = DownsThings.Breath
 local SIDE = Vector3.new(-BREATH.Z, 0, BREATH.X)
 local FLAT = math.rad(-78) -- how far a stook lies over
@@ -40,7 +40,7 @@ local function mark(
 	)
 	local glow = stone:FindFirstChild("Glow")
 	if glow and glow:IsA("BasePart") then
-		glow.Color = DULL_RUNE
+		glow.Color, glow.Material = DULL_RUNE, Enum.Material.Plaster
 	end
 	return stone
 end

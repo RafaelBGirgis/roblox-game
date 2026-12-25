@@ -16,7 +16,7 @@ local WOOD = rgb(94, 70, 50)
 local BOARD = rgb(206, 170, 120)
 local INK = rgb(52, 36, 24)
 local GLOW = rgb(255, 204, 122)
-local RUNE, DARK = rgb(127, 230, 242), rgb(70, 82, 66)
+local RUNE, DARK = rgb(127, 230, 242), rgb(112, 105, 88)
 local CLOTHES = {
 	rgb(96, 112, 68), -- moss
 	rgb(142, 96, 62), -- bark brown
@@ -156,7 +156,7 @@ local function wake(folder: Folder, stage: number)
 			-- The last deed wakes two: the one over his heart and the one on his brow
 			local awake = index <= stage or stage >= 3
 			rune.Color = if awake then RUNE else DARK
-			rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			rune.Material = if awake then Enum.Material.Neon else Enum.Material.Plaster
 			rune:SetAttribute("Tint", rune.Color) -- for the mesh that comes in its place
 		end
 	end

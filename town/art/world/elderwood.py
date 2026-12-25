@@ -9,7 +9,7 @@ from rest import finger, fitted
 ROUGH = ["RootedBody", "RootedHead", "RootedHand"]  # rough stone in the game (Plaster), the rest is smooth
 
 # The moss of deep woods, on him and on everything here
-MOSS, MOSS_TOP, MOSS_LOW = "#548a2d", "#86ad42", "#3b6a26"
+MOSS, MOSS_TOP, MOSS_LOW = "#4c6630", "#66793a", "#384e28"
 TIMBER, TIMBER_TOP, TIMBER_LOW = "#6d5038", "#8a6a4a", "#3d2c20"
 WOOD, WOOD_TOP, WOOD_LOW, GROOVE = "#735a41", "#94785a", "#4a3a2b", "#33271d"
 CUT = "#d8b077"
@@ -124,7 +124,7 @@ def RootedHand(m):
     finger(m, [(-17, 6, 4), (-27, 18, 9.5), (-33, 29, 14), (-33.5, 34, 23)], 6.6, 90)
     dome = rough_(ball(r=1, detail=2), 0.6, 0.14, 2)
     dome.V[:, 2] = np.maximum(dome.V[:, 2], -0.4)
-    m.add(dome.moved((0, 20, 8.2), size=(16.5, 15.5, 6)), "#6b9c37", top="#9cbf4e", low=MOSS_LOW, tris=54, sharp=88)
+    m.add(dome.moved((0, 20, 8.2), size=(16.5, 15.5, 6)), MOSS, top=MOSS_TOP, low=MOSS_LOW, tris=54, sharp=88)
     # with the forearm's end: from the wrist to where it lies
     for group in (m.parts,):
         group[:] = [p.moved(WRIST, (0, 0, POINTS)) for p in group]
@@ -236,39 +236,33 @@ GROW = [[(0, -1), (0, 0), (0, 1)], [(0, 0.1), (0.3, 0.42), (0.6, 0.75)], [(0, -0
 RISE = [[(-0.7, -0.5), (0, 0.1), (0.7, -0.5)], [(-0.7, 0.1), (0, 0.7), (0.7, 0.1)], [(0, -0.9), (0, -0.4)]]
 
 
-def carved(m, tree, strokes, at, u, v, size, r, frame=None, lift=0.0):
-    """Strokes laid on the skin, which glow. White: the place gives them their colour"""
-    u, v = Vector(u).normalized(), Vector(v).normalized()
-    n = u.cross(v)
-    for stroke in strokes:
-        pts = []
-        for a in stroke:
-            q = Vector(at) + u * size * a[0] + v * size * a[1]
-            hits = [h[0] for h in (tree.ray_cast(q + n * 40, -n), tree.ray_cast(q - n * 40, n)) if h[0]]
-            pts.append(np.array(min(hits, key=lambda h: (h - q).length) + n * (r * 0.6 + lift) if hits else q))
-        line = tube(pts, r, 3)
-        m.glow(line.moved(**frame) if frame else line, WHITE)
+def carved(m, skin, strokes, at, u, v, size, wide):
+    """A sign cut flat into the finished skin. White: the place gives it its colour, a dark groove or a light"""
+    way = -np.cross(np.asarray(u, float), np.asarray(v, float))
+    m.glow(engraved(skin, strokes, at, way, u, v, wide, 0.1, size=size), WHITE)
 
 
 def RuneSleep(m):
     """On his chest: the closed eye in its ring"""
-    carved(m, body_skin()[1], SLEEP, (-2, 27, 68), (-1, 0, 0), (0, 0, 1), 11.5, 1.0, None, 0.9)
+    carved(m, built(RootedBody), SLEEP, (-2, 27, 68), (-1, 0, 0), (0, 0, 1), 11.5, 1.8)
 
 
 def RuneGrow(m):
     """On both upper arms"""
-    carved(m, body_skin()[1], GROW, (-70, 14, 66), (-1, 0.2, 0), (0, 0, 1), 8, 0.75)
-    carved(m, body_skin()[1], GROW, (69, 14, 70), (-1, -0.2, 0), (0, 0, 1), 8, 0.75)
+    carved(m, built(RootedBody), GROW, (-70, 14, 66), (-1, 0.2, 0), (0, 0, 1), 8, 1.4)
+    carved(m, built(RootedBody), GROW, (69, 14, 70), (-1, -0.2, 0), (0, 0, 1), 8, 1.4)
 
 
 def RuneShin(m):
     """On the shin that stands by the village"""
-    carved(m, body_skin()[1], RISE, (-50, 104, 24), (-1, 0, 0), (0, 0, 1), 6, 0.6)
+    carved(m, built(RootedBody), RISE, (-50, 104, 24), (-1, 0, 0), (0, 0, 1), 6, 1.2)
 
 
 def RuneBrow(m):
     """On his forehead"""
-    carved(m, head_skin()[1], GROW, (0, 20, 19.5), (-1, 0, 0), (0, -0.2, 1), 3.8, 0.5, NECK)
+    turned = rotation(*NECK["turn"])
+    at = turned @ (np.array((0, 20, 19.5)) * NECK.get("size", 1)) + NECK["at"]
+    carved(m, built(RootedHead), GROW, at, turned @ (-1, 0, 0), turned @ (0, -0.2, 1), 3.8 * NECK.get("size", 1), 1.0)
 
 
 # ---- the trees. The trunk and its crowns have the same foot, so that they are put in the same frame

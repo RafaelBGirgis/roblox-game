@@ -7,7 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Models = require(ReplicatedStorage.Shared.Models)
 local rgb = Color3.fromRGB
 
-local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(96, 84, 64)
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(110, 101, 84)
 local HERRING = 9
 
 type Shows = (folder: Folder, step: number, share: number, done: boolean) -> ()
@@ -125,7 +125,7 @@ SHOWS.ShallowsShells = function(folder: Folder, step: number, _share: number, do
 			end
 			if name == "Rune" then
 				part.Color = if up then RUNE else DULL_RUNE
-				part.Material = if up then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				part.Material = if up then Enum.Material.Neon else Enum.Material.Plaster
 			end
 		end
 	end

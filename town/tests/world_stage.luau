@@ -52,6 +52,7 @@ function Stage.Build(only: { [string]: boolean }?, ground: boolean?)
 	end
 	Loader.Require("src/server/World/Moss.luau").Build(world.Root)
 	Loader.Require("src/server/World/DeepDoor.luau").Build(world.Root)
+	Loader.Require("src/server/World/Realms.luau").Build(Kit.Folder(world.Root, "Realms"))
 	return world
 end
 

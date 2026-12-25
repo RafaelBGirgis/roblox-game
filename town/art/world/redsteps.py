@@ -11,7 +11,7 @@ from rest import fitted
 GIANT = dict(colour="#8a4636", top="#c06c4e", low="#5a2a26", joint="#43191a")
 SKIN = dict(top="#ad5a42", low="#652f29")
 STRATA = ("#8f3f2c", "#b9563a", "#c8693f", "#a5472f", "#efc895", "#bd5c3b")  # from the foot up
-SHADOW, WARM, EMBER, RUNE = "#3a2620", "#ffc061", "#ff7a26", "#7fe6f2"
+SHADOW, WARM, EMBER, RUNE, WHITE = "#3a2620", "#ffc061", "#ff7a26", "#7fe6f2", "#ffffff"
 SEAT = 26  # studs from his soles to where he sits
 
 
@@ -125,23 +125,15 @@ def EmberHeart(m):
 
 
 def EmberRunes(m):
-    """Three signs, cut into his brow and his right arm"""
-    arm = fused([rock((-70, -4, 112), (46, 48, 48), 59, cuts=20), rock((-76, 4, 92), (37, 38, 44), 62), rock((-77, 14, 74), (36, 38, 30), 65)], 2.8, 2)
-    brow = fused([rock((0, -4, 4), (50, 46, 46), 1, cuts=22), rock((0, -4, 20), (46, 44, 20), 2)], 2.2, 2).moved((0, 0, 0), HEAD["turn"], HEAD["size"]).moved(HEAD["at"])
+    """Three signs, cut into his brow and his right arm. White: the game gives them their colour"""
+    arm, brow = built(EmberArms), built(EmberHead)
     signs = (
         (arm, (-79, 101), 6.5, 0.8, [[(0, -1.1), (0, 1.1)], [(0, 0.9), (-0.7, 0.3), (0, -0.2)], [(0, -0.2), (0.7, -0.8)]]),
         (arm, (-79, 84), 6, 0.8, [[(-0.6, 0.9), (0, 0.2), (0.6, 0.9)], [(0, 0.2), (0, -0.9)]]),
         (brow, (0.5, 176), 5, 0.7, [[(-0.55, -0.7), (0, 0.8), (0.55, -0.7)], [(0, 0.15), (0, -0.9)]]),
     )
     for skin, at, size, r, strokes in signs:
-        for line in strokes:
-            for (a, b), (c, d) in zip(line, line[1:]):
-                P = []
-                for t in np.linspace(0, 1, 3):
-                    x, z = at[0] + (a + (c - a) * t) * size, at[1] + (b + (d - b) * t) * size
-                    near = np.hypot(skin.V[:, 0] - x, skin.V[:, 2] - z) < 3.4
-                    P.append((x, skin.V[near, 1].max() + r * 0.55, z))
-                m.glow(tube(P, r, 4), RUNE)
+        m.glow(engraved(skin, strokes, (at[0], 0, at[1]), (0, -1, 0), (1, 0, 0), (0, 0, 1), r * 2, 0.12, size=size), WHITE)
 
 
 # ---- the land
@@ -348,12 +340,19 @@ def Puff(m):
 
 
 def Patch(m):
-    """A flat patch of sand or ash with ripples, 24 across and white: tint it"""
-    p = rough_(lathe([(0, -1.6), (12, -1.6), (11.6, 0), (9, 0.5), (5, 0.6), (0, 0.65)], sides=16), 6, 0.9, 3)
-    p.V[:, 2] = np.minimum(p.V[:, 2], 0.7)
-    m.add(p, "#f4ecdc", top="#ffffff", low="#d8ccb8", sharp=80)
-    m.tris = 90
-    m.shaded = 0.15
+    """Bare earth, sand or ash where many have trodden: a dozen low spots with torn edges inside a round of 24, the ground itself between
+    them. White: tint it"""
+    rng = np.random.default_rng(8)
+    spots = [(0.4, -0.3, 4.6)] + [(r * math.cos(a), r * math.sin(a), w) for a, r, w in ((0.3, 5.9, 3.0), (1.5, 6.4, 2.7), (2.5, 5.6, 3.3), (3.7, 6.6, 2.5), (4.6, 5.4, 3.1), (5.6, 7.2, 2.3), (0.9, 9.6, 1.7), (3.1, 9.9, 1.6), (4.2, 10.2, 1.3), (2.0, 10.0, 1.2))]
+    for k, (x, y, w) in enumerate(spots):
+        n = 9 if k == 0 else 8
+        a = (np.arange(n) + rng.uniform(-0.3, 0.3, n)) * math.tau / n
+        r = w * rng.uniform(0.62, 1.25, n)
+        turn = rng.uniform(0.6, 1.0)
+        V = [(x, y, 0.42)] + [(x + p * math.cos(q), y + p * math.sin(q) * turn, -0.42) for p, q in zip(r, a)]
+        m.add(Mesh(V, [(0, 1 + i, 1 + (i + 1) % n) for i in range(n)]), "#e8e0d2", top="#f6f0e4", low="#b8ad9a", patchy=0.3, sharp=80, seed=k)
+    m.tris = 95
+    m.shaded = 0
 
 
 def Pots(m):

@@ -58,6 +58,11 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			end
 			continue
 		end
+		-- Nets hang in the water, not over the beach
+		local dry = Land.HeightAt(foot.X, foot.Z) > surface.Y - 0.5 or Land.HeightAt(after.X, after.Z) > surface.Y - 0.5
+		if dry then
+			continue
+		end
 		-- One gap in the nets, to walk in
 		if index ~= POLES then
 			Models.Place(

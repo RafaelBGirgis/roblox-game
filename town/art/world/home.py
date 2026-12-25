@@ -2,13 +2,13 @@
 # set: WorldHome
 from model import *
 
-ROUGH = ["PathStone"]  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = ["PathStone", "WheatField", "YoungWheat"]  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 import downs
 
 WALL, WALL_LOW = "#f0dab0", "#ac956c"
-ROOF, ROOF_TOP, ROOF_LOW = "#a05a40", "#c08660", "#6d3c2c"
-TILES = (ROOF, "#8d4e39", "#ae6a4c")  # rows of clay that weathered each in its own way
+ROOF, ROOF_TOP, ROOF_LOW = "#84523f", "#9e745a", "#593628"
+TILES = (ROOF, "#744737", "#8f5e49")  # rows of clay that weathered each in its own way
 BEAM = "#6b4630"
 STONE, STONE_TOP, STONE_LOW = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOOD_TOP, WOOD_LOW = "#a67c4e", "#cfa972", "#6d4c30"
@@ -276,12 +276,17 @@ def Well(m):
 
 
 def Crops(m):
-    """A strip of field 8 wide and 16 long, nearly white: tint it"""
-    for i in range(4):
-        x = -3 + i * 2
-        row = tube([(x + 0.3 * math.sin(i + y), y, -0.3 + 0.2 * math.cos(y * 0.7 + i)) for y in np.linspace(-8, 8, 6)], [0.9, 1.25, 1.15, 1.3, 1.2, 0.9], 6)
-        row.V[:, 2] = row.V[:, 2] * 1.25 + 0.1
-        m.add(rough_(row, 1.5, 0.2, i), "#f4efdc", top="#ffffff", low="#b9b296", sharp=80)
+    """A strip of turned earth 8 wide and 16 long, four uneven ridges with torn ends, nearly white: tint it"""
+    rng = np.random.default_rng(5)
+    V, w, n = [], 9, 8
+    for j in range(n):
+        for i in range(w):
+            edge = i in (0, w - 1) or j in (0, n - 1)
+            x = -4 + i + rng.uniform(-0.18, 0.18) + 0.25 * math.sin(j * 1.1)
+            y = (-8 + 16 * j / (n - 1)) * (1 if 0 < j < n - 1 else rng.uniform(0.88, 1.03)) + rng.uniform(-0.3, 0.3)
+            V.append((x, y, -0.6 if edge else rng.uniform(0.75, 1.3) if i % 2 else rng.uniform(0.0, 0.3)))
+    T = [t for j in range(n - 1) for i in range(w - 1) for t in ((j * w + i, j * w + i + 1, (j + 1) * w + i + 1), (j * w + i, (j + 1) * w + i + 1, (j + 1) * w + i))]
+    m.add(Mesh(V, T), "#efe8da", top="#ffffff", low="#aca38e", sharp=55, patchy=0.35)
     m.tris = 170
 
 
@@ -349,7 +354,7 @@ def Cart(m):
         m.add(tube([(s * 1.2, 3.3, 1.9), (s * 0.9, 6.5, 1.0), (s * 0.7, 9.2, 0.15)], 0.2, 4), WOOD, low=WOOD_LOW)
     m.add(tube([(-0.9, 8.4, 0.4), (0.9, 8.4, 0.4)], 0.16, 4), WOOD)
     hay = rough_(ball((0, -0.3, 3.9), (2.2, 3.2, 1.7), 2), 1.2, 0.35, 4)
-    m.add(hay, "#ecc85a", top="#fbe592", low="#b88f38", tris=110, sharp=85)
+    m.add(hay, "#bd9f56", top="#d0b775", low="#8d7238", tris=110, sharp=85)
     for i, (x, y, z, r) in enumerate(((-1.0, 2.2, 4.3, 0.95), (0.9, 1.4, 4.9, 0.8), (0.2, -2.6, 5.0, 1.0))):
         m.add(ball((x, y, z), (r, r, r * 0.8), 1), "#f08a2c", top="#ffb35c", low="#b85a1c", tris=44, sharp=85)
         m.add(tube([(x, y, z + r * 0.7), (x + 0.15, y, z + r * 1.1)], 0.1, 3, False), "#5c9440")
@@ -453,7 +458,7 @@ FOOT = [(0, -17, 9.5), (0.8, 3.5, 11.5), (-0.6, -6, 8.6)] + [((i - 2) * 7.4 + 1,
 
 def DrySpring(m):
     """A giant's footprint 54 long, toes to the front, its bed dry and cracked. SpringWater rises in it"""
-    m.add(basin(FOOT, 1.35, 0.15, 1.5, ("#c4ab7c", "#86b347", "#74a63f", "#ab9064"), wide=4.5, blend=0.35))
+    m.add(basin(FOOT, 1.35, 0.15, 1.5, ("#c4ab7c", "#6c803c", "#5a7034", "#ab9064"), wide=4.5, blend=0.35))
     rng = np.random.default_rng(4)
 
     def crack(x, y, way, long, wide):
@@ -521,14 +526,13 @@ def YoungWheat(m):
     """A row of young wheat, 12 long and 3.6 high, thin to front and back, nearly white: tint it green. It turns about its foot"""
     rng = np.random.default_rng(6)
     V, T, C = [], [], []
-    low, tip = linear("#d2d8b8"), linear("#ffffff")
-    for i in range(46):
-        x, y = -6 + 12 * (i + rng.uniform(0, 1)) / 46, rng.uniform(-0.9, 0.9)
-        h, r, slip = rng.uniform(2.8, 3.7), rng.uniform(0.2, 0.32), rng.uniform(-0.35, 0.35)
+    low, tip = linear("#c2c8a8"), linear("#ffffff")
+    for i in range(92):  # seen from both sides (Data.Sheet)
+        x, y = -6 + 12 * (i + rng.uniform(0, 1)) / 92, rng.uniform(-0.9, 0.9)
+        h, r, slip = rng.uniform(2.5, 3.7), rng.uniform(0.1, 0.17), rng.uniform(-0.45, 0.45)
         k = len(V)
-        V += [(x - r, y, -0.5), (x + r, y, -0.5), (x + slip + r * 0.8, y + 0.2, h * 0.62), (x + slip - r * 0.8, y + 0.2, h * 0.62), (x + slip * 1.7, y + 0.55, h)]
+        V += [(x - r, y, -0.5), (x + r, y, -0.5), (x + slip + r * 0.9, y + 0.2, h * 0.62), (x + slip - r * 0.9, y + 0.2, h * 0.62), (x + slip * 1.7, y + 0.55, h)]
         T += [(k, k + 1, k + 2), (k, k + 2, k + 3), (k + 3, k + 2, k + 4)]
-        T += [(k, k + 2, k + 1), (k, k + 3, k + 2), (k + 3, k + 4, k + 2)]
         C += [low, low, (low + tip) / 2, (low + tip) / 2, tip]
     m.add(Mesh(V, T, np.array(C), np.full(len(V), 60.0)))
     m.shaded = 0

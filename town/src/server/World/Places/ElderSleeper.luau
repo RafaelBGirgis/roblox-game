@@ -13,7 +13,7 @@ local Models = require(ReplicatedStorage.Shared.Models)
 local SET = "WorldElderwood"
 local AT = Vector3.new(1564, 1.2, 1692)
 local LOOKS = Vector3.new(-0.99, 0, -0.139) -- to the bridge and the road that comes down the hill
-local DARK = Color3.fromRGB(70, 82, 66) -- a rune that sleeps
+local DARK = Color3.fromRGB(112, 105, 88) -- a rune that sleeps
 local RUNES = { "RuneShin", "RuneGrow", "RuneSleep", "RuneBrow" } -- in the order in which they wake
 local WHITE = Color3.new(1, 1, 1)
 
@@ -53,7 +53,7 @@ function ElderSleeper.Build(parent: Instance)
 	end
 	for index, name in RUNES do
 		local rune = Models.Place(him, SET, `{name}_glow`, frame, 1, { Name = `Rune{index}`, Tint = DARK })
-		rune.Material = Enum.Material.SmoothPlastic
+		rune.Material = Enum.Material.Plaster
 	end
 	for _, row in TREES do
 		ElderTrees.Great(him, frame * CFrame.new(row[1] :: Vector3), row[2], row[3], 1.05, false)

@@ -3,7 +3,7 @@
 from model import *
 
 GREY, WOOD, DARK, PLANK = "#b3a58c", "#9d7f5e", "#574433", "#a8916f"
-REED, REED_TOP, REED_LOW = "#bf9d62", "#e0c68c", "#8f754a"
+REED, REED_TOP, REED_LOW = "#9c8458", "#b8a376", "#756140"
 STONES = ("#a99c84", "#b5a88e", "#978b74")
 LAMP = "#ffc46a"
 TWINE = "#b9a47c"

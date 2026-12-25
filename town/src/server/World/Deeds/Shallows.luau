@@ -16,7 +16,7 @@ type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()
 local SURFACE = WorldConfig.WaterLevel
 local SET, FOLK = "WorldShallows", "WorldShallowsFolk"
 local SILVER = rgb(196, 214, 222)
-local DULL_RUNE = rgb(96, 84, 64)
+local DULL_RUNE = rgb(110, 101, 84)
 local HERRING = 9
 
 local function surface(x: number, z: number): Vector3

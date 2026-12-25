@@ -15,7 +15,7 @@ ROUGH = "SleeperBody SleeperHead StoneFoot Tower Bowl Listener".split()  # rough
 
 RUNE = "#7fe6f2"
 STONE, STONE_TOP, STONE_LOW = "#b3a58b", "#cfc2a4", "#7f745f"
-DAMP, DAMP_TOP, DAMP_LOW = "#66803c", "#8fa04c", "#43592f"  # moss that has had a thousand years of rain
+DAMP, DAMP_TOP, DAMP_LOW = "#5a6e38", "#728244", "#3d5029"  # moss that has had a thousand years of rain
 THATCH, THATCH_TOP, THATCH_LOW = "#9c8350", "#bfa66c", "#665334"
 TIMBER, TIMBER_LOW, BOARD = "#5f4833", "#3b2d22", "#8b7355"
 CLAY, CLAY_LOW = "#a9684a", "#74452f"
@@ -122,18 +122,11 @@ SIGNS = [  # each a few strokes in a field 1 wide and 1.6 high; signs of rain an
 ]
 
 
-def rune(m, tree, at, size, sign, turn=0.0, wide=0.6, lift=0.15):
+def rune(m, skin, at, size, sign, turn=0.0, wide=0.6, lift=0.1):
+    """Cut flat into the finished skin. White: the game gives it its colour, a dark groove or a light"""
     c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-    for stroke in SIGNS[sign % len(SIGNS)]:
-        pts = []
-        for (a, b), (d, e) in zip(stroke, stroke[1:]):
-            for t in np.linspace(0, 1, 3 if math.hypot(d - a, e - b) * size > 5 else 2):
-                x, z = (a + (d - a) * t) * size, (b + (e - b) * t - 0.8) * size
-                p = onto(tree, at[0] + x * c - z * s, at[1] + x * s + z * c, lift)
-                if p is not None and (not pts or np.linalg.norm(p - pts[-1]) > 0.05):
-                    pts.append(p)
-        if len(pts) > 1:
-            m.glow(tube(pts, wide, 3, False), RUNE)
+    lines = [[(a * c - (b - 0.8) * s, a * s + (b - 0.8) * c) for a, b in stroke] for stroke in SIGNS[sign % len(SIGNS)]]
+    m.glow(engraved(skin, lines, (at[0], 0, at[1]), (0, -1, 0), (1, 0, 0), (0, 0, 1), wide * 1.8, lift, size=size), "#ffffff")
 
 
 def pelt(m, skin, least, thick, tris, seed, keep=None, tear=0.4):
@@ -220,11 +213,6 @@ def leg_parts(s):
     ]
 
 
-def skins():
-    """The whole of him but his face, for runes and for water to run over"""
-    return [fused(torso_parts(), 2.6, 2)] + [fused(leg_parts(s), 2.6, 2) for s in (-1, 1)] + [fused([capsule(a, [20, 17, 15]), capsule(b, [15, 13.5, 11])], 2.2, 2) for a, b in ARMS]
-
-
 def SleeperBody(m):
     """The Weeping One without his head: 170 wide, he kneels with his hands cupped in his lap"""
     look = dict(gap=0.035, bulge=0.045)
@@ -308,13 +296,12 @@ def SleeperHead(m):
 def SleeperRune0(m):
     """On his brow"""
     q = seated((0, 28, 25.5))
-    rune(m, tree_of(bowed(face_skin())), (q[0], q[2]), 7.5, 5, 7, 0.8, 0.7)
+    rune(m, built(SleeperHead), (q[0], q[2]), 7.5, 5, 7, 0.8)
 
 
-def _column(m, x, heights, signs, size=9, lift=1.5):
-    tree = tree_of(merged(*skins()))
+def _column(m, x, heights, signs, size=9):
     for z, sign in zip(heights, signs):
-        rune(m, tree, (x, z), size, sign, 0, 0.8, lift)
+        rune(m, built(SleeperBody), (x, z), size, sign, 0, 0.8)
 
 
 def SleeperRune1(m):
@@ -326,8 +313,8 @@ def SleeperRune2(m):
 
 
 def SleeperRune3(m):
-    _column(m, 44, (22,), (4,), 15, 2.4)
-    _column(m, -44, (22,), (1,), 15, 2.4)
+    _column(m, 44, (22,), (4,), 15)
+    _column(m, -44, (22,), (1,), 15)
 
 
 POOL = 57.5  # height of the water in his hands
@@ -490,46 +477,43 @@ def willow(m, tall, seed, count, spread, lean=2.0, limbs=7):
         o = np.array((math.cos(a), math.sin(a), 0))
         m.add(tube([o * tall * 0.04 + (0, 0, 2.2), o * tall * 0.15 + (0, 0, -1)], [1.1, 0.4], 4), "#5b4d3b", low="#3a3227")
     top = np.array((lean * 1.2, -0.4, tall * 0.56))
-    leaf, sunny, deep = (linear(c) for c in ("#78874a", "#b5b765", "#3f5434"))
+    greens = [linear(c) for c in ("#6b7a45", "#7f8a50", "#5d7048", "#8a8c56")]
+    deep = linear("#3c4c31")
     lines = []
     for i in range(limbs):
         a = i * TAU / limbs + rng.uniform(-0.25, 0.25)
         o = np.array((math.cos(a), math.sin(a), 0))
         far, up = spread * rng.uniform(0.75, 1.05), tall * rng.uniform(0.32, 0.42)
         pts = curve([top, top + o * far * 0.35 + (0, 0, up * 0.75), top + o * far * 0.75 + (0, 0, up), top + o * far * 1.1 + (0, 0, up * 0.72)], 9)
-        m.add(tube(pts[:7:3], [tall * 0.02, tall * 0.014, 0.15], 4, False), "#5f503d", low="#42382b")
+        m.add(tube(pts[:7:3], [tall * 0.018, tall * 0.011, 0.12], 4, False), "#5f503d", low="#42382b")
         lines.append(pts)
     V, T, C = [], [], []
-    for i in range(count):  # a curtain: a long folded ribbon that ends in points
+    for i in range(count):  # one hanging twig with its leaves: a narrow ribbon that swings out, bends and ends in a point
         pts = lines[i % limbs]
-        t = rng.uniform(1.2, 7.8) if i % 3 else rng.uniform(5.5, 8)
-        at = pts[int(t)] + (pts[min(int(t) + 1, 8)] - pts[int(t)]) * (t % 1) + rng.normal(0, tall * 0.04, 3) * (1, 1, 0.3)
-        o = at - top
-        o[2] = 0
+        t = rng.uniform(0.3, 4.8) if i % 5 < 2 else rng.uniform(4.6, 8)
+        at = pts[int(t)] + (pts[min(int(t) + 1, 8)] - pts[int(t)]) * (t % 1) + rng.normal(0, tall * 0.075, 3) * (1, 1, 0.45)
+        o = (at - top) * (1, 1, 0)
         o = o / max(np.linalg.norm(o), 1e-3)
-        side = np.array((-o[1], o[0], 0)) * math.cos(0.4) + o * math.sin(rng.uniform(-0.5, 0.5))
-        long = min(at[2] - rng.uniform(0.6, tall * 0.22), tall * rng.uniform(0.5, 0.85))
-        light, w0 = np.clip(0.5 + rng.uniform(-0.35, 0.35), 0, 1), rng.uniform(0.028, 0.05) * tall
-        rows = 3
-        first = len(V)
+        turn = rng.uniform(-1.2, 1.2)
+        side = np.array((-o[1], o[0], 0)) * math.cos(turn) + o * math.sin(turn)
+        long = min(at[2] - rng.uniform(0.4, tall * 0.26), tall * rng.uniform(0.42, 0.86))
+        green, w0 = greens[rng.integers(4)] * rng.uniform(0.8, 1.15), rng.uniform(0.013, 0.024) * tall
+        out_, sway, rows, first = rng.uniform(0.1, 0.24), rng.uniform(-0.1, 0.1), 4, len(V)
         for j in range(rows + 1):
             u = j / rows
-            mid = at + (0, 0, tall * 0.03) + o * (0.15 * long * math.sin(u * 2.4)) - (0, 0, long * u) + side * rng.uniform(-0.25, 0.25) * w0
-            w = w0 * (0.55 if j == 0 else 1.05 - 0.55 * u) * rng.uniform(0.85, 1.15)
-            g = np.clip(light + 0.35 * (1 - u) - 0.2, 0, 1)
-            c = deep * (1 - g) + leaf * g + (sunny - leaf) * max(0, g - 0.45) * 1.3
+            mid = at + (0, 0, tall * 0.03) + o * (out_ * long * math.sin(u * 2.7)) + side * (sway * long * math.sin(u * 3.6)) - (0, 0, long * u)
+            c = green * (1.12 - 0.3 * u) if u else (green + deep) / 2
             if j == rows:
-                V += [mid - (0, 0, w0)]
-                C += [c]
+                V.append(mid)
+                C.append(c)
             else:
-                V += [mid - side * w - o * 0.25 * w, mid + o * 0.45 * w, mid + side * w - o * 0.25 * w]
-                C += [c * 0.72, c * 1.15, c * 0.8]
+                w = w0 * (0.5, 1.0, 0.9, 0.62)[j]
+                V += [mid - side * w, mid + side * w]
+                C += [c * 0.86, c]
         for j in range(rows - 1):
-            for k in (0, 1):
-                a = first + j * 3 + k
-                T += [(a, a + 3, a + 1), (a + 1, a + 3, a + 4)]
-        a = first + (rows - 1) * 3
-        T += [(a, a + 3, a + 1), (a + 1, a + 3, a + 2)]
+            a = first + j * 2
+            T += [(a, a + 2, a + 1), (a + 1, a + 2, a + 3)]
+        T.append((first + rows * 2 - 2, first + rows * 2, first + rows * 2 - 1))
     m.add(Mesh(np.array(V), T, np.clip(np.array(C), 0, 1), np.full(len(V), 60.0)))
     m.shaded = 0.0
     m.tris = 9000
@@ -537,12 +521,12 @@ def willow(m, tall, seed, count, spread, lean=2.0, limbs=7):
 
 def WillowOld(m):
     """38 tall"""
-    willow(m, 38, 3, 72, 17)
+    willow(m, 38, 3, 101, 17)
 
 
 def WillowYoung(m):
     """24 tall"""
-    willow(m, 24, 7, 28, 9, -1.5, 5)
+    willow(m, 24, 7, 39, 9, -1.5, 5)
 
 
 def ReedBed(m):
@@ -592,8 +576,8 @@ def _listener():
 
 
 def ListenerRune(m):
-    rune(m, tree_of(_listener()), (0.9, 11.6), 3.3, 1, 0, 0.42)
-    rune(m, tree_of(_listener()), (0.3, 5.9), 3.0, 2, 0, 0.42)
+    rune(m, built(Listener), (0.9, 11.6), 3.3, 1, 0, 0.34, 0.05)
+    rune(m, built(Listener), (0.3, 5.9), 3.0, 2, 0, 0.34, 0.05)
 
 
 def StoneFoot(m):

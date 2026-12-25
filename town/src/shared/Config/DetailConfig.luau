@@ -32,7 +32,7 @@ return {
 	CellsPerFrame = 120, -- squares looked at in one frame (most need no look at their parts)
 
 	-- Never left out
-	Folders = { "Gathers", "Discoveries", "Deeds" }, -- of workspace.Island, besides the regions' folders
+	Folders = { "Gathers", "Discoveries", "Deeds", "Realms" }, -- of workspace.Island, besides the regions' folders
 	DeedsFolder = "Deeds", -- the folder of the deed that is going on is left alone
 	SolidStuds = 12, -- parts with collision whose longest side is more than this
 }

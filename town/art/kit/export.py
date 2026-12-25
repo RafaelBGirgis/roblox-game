@@ -15,6 +15,7 @@ import bpy
 import numpy as np
 import model as K
 import pack
+from facing import facing, hidden
 
 TOWN = os.path.dirname(os.path.dirname(HERE))
 
@@ -52,13 +53,15 @@ def game(P):
     return np.stack([P[:, 0], P[:, 2], -P[:, 1]], -1)
 
 
-def ready(mesh):
-    """V, N, C, T in the game's axes"""
+def ready(mesh, neon=False):
+    """V, N, C, T in the game's axes, and whether it is of thin sheets that are seen from both sides"""
     T = mesh.T
     a, b, c = (mesh.V[T[:, i]] for i in range(3))
     T = T[np.linalg.norm(np.cross(b - a, c - a), axis=1) > 1e-9]
+    T, thin, _ = facing(game(mesh.V), T, neon)
+    T = T[~hidden(game(mesh.V), T, thin)]
     P, N, C, T = corners(K.Mesh(mesh.V, T, mesh.C, mesh.S))
-    return game(P), game(N), C, T
+    return game(P), game(N), C, T, thin
 
 
 def main():
@@ -100,12 +103,12 @@ def main():
         maker(m)
         pieces = m.finished()
         for part, mesh, neon in pieces:
-            V, N, C, T = ready(mesh)
+            V, N, C, T, thin = ready(mesh, neon or "Rune" in part)  # a rune lies on its stone: its back is never seen
             low, high = V.min(0), V.max(0)
             size, middle = high - low, (low + high) / 2
             f = lambda v: ", ".join(f"{x:.3f}".rstrip("0").rstrip(".") for x in v)
             mean = ", ".join(str(int(x)) for x in (K.srgb(C.mean(0)) * 255).round())
-            rows[part] = f"\t{part} = {{ Size = v({f(size)}), At = v({f(middle)}), Tris = {len(T)}, Color = c({mean}){', Neon = true' if neon else ''}{', Stone = true' if part in stone else ''} }},\n"
+            rows[part] = f"\t{part} = {{ Size = v({f(size)}), At = v({f(middle)}), Tris = {len(T)}, Color = c({mean}){', Neon = true' if neon else ''}{', Stone = true' if part in stone else ''}{', Sheet = true' if thin else ''} }},\n"
             if not given.dry:
                 for old in glob.glob(f"{folder}/{part}_[0-9]*.luau"):
                     os.remove(old)

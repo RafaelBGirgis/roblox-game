@@ -122,22 +122,15 @@ def skinned(parts, voxel=3.6):
     return fused(parts, voxel, 2)
 
 
-def groove(m, skin, strokes, r=1.0):
-    """The dark bed of a rune cut into the front of the skin; the rune itself is a model of its own, so that it can wake"""
-    for line in strokes:
-        m.add(tube(laid(skin, line) + (0, 0.5, 0), r * 2.0, 4), JOINT, patchy=0, sharp=80)
-
-
 def laid(skin, line):
     Q = [(a, b) for p, q in zip(line, line[1:]) for a, b in zip(np.linspace(p[0], q[0], 4)[:-1], np.linspace(p[1], q[1], 4)[:-1])] + [line[-1]]
     return np.array([(x, reach(skin, x, z, 1, 2.5), z) for x, z in Q])
 
 
-def rune(m, skin, strokes, r=1.0):
-    """White, to be tinted: dark while his land sleeps"""
-    for line in strokes:
-        m.add(tube(laid(skin, line) + (0, 0.9 + r, 0), r * 0.9, 4), "#ffffff", patchy=0, sharp=80)
-    m.shaded = 0
+def rune(m, skin, strokes, wide=2.4):
+    """Cut flat into the finished skin. White, to be tinted: a dark groove while his land sleeps"""
+    m.add(engraved(skin, strokes, (0, 0, 0), (0, -1, 0), (1, 0, 0), (0, 0, 1), wide, 0.12), "#ffffff", patchy=0, sharp=80)
+    m.shaded, m.tris = 0, 999
 
 
 def icicle(at, r, long, sides=4):
@@ -198,13 +191,12 @@ def SleeperHead(m):
         m.add(tube(P_, np.array((5.4, 7.2, 4.6, 0.4)) * rng.uniform(0.9, 1.15), 5, False), ("#dfeaf4", "#c3dcec", "#eef4fa")[i % 3], low="#8fbfdc", sharp=60)
     for x in (-37, -33, -28.5, -23, 24, 29, 33, 37.5):
         ice(m, icicle((x + rng.uniform(-1, 1), 48 - abs(x) * 0.1, 18), 1.7, rng.uniform(7, 15)))
-    groove(m, fused([face_(), rock((0, -4, 38), (82, 82, 32), 2)], 2.5, 1), BROW, 0.75)
     m.tris = 1880
 
 
 def RuneBrow(m):
     """On his forehead; stands where SleeperHead stands"""
-    rune(m, fused([face_(), rock((0, -4, 38), (82, 82, 32), 2)], 2.5, 1), BROW, 0.8)
+    rune(m, built(SleeperHead), BROW)
 
 
 def fore():
@@ -216,15 +208,12 @@ def SleeperArm(m):
     fitted(m, fore(), 3.0, 24, each=17, core=130, seed=7, joint=JOINT, mossy=0.75)
     skin = skinned(fore(), 3.0)
     snowcap(m, skin, 9, 6, 0.62, 150)
-    for sign in ARM_RUNES:
-        groove(m, skin, sign, 0.7)
     m.tris = 1000
 
 
 def RuneArm(m):
-    skin = skinned(fore(), 3.0)
     for sign in ARM_RUNES:
-        rune(m, skin, sign, 0.75)
+        rune(m, built(SleeperArm), sign, 2.2)
 
 
 def SleeperHand(m):
@@ -701,6 +690,7 @@ def CairnTop(m):
 
 def CairnRune(m):
     """On its middle; white, to be tinted"""
-    for line in ([(0, 0), (0, 6)], [(-2.6, 3.4), (0, 6), (2.6, 3.4)]):
-        m.add(tube([(x, 0, z) for x, z in line], 0.4, 4), "#ffffff", patchy=0)
-    m.shaded = 0
+    lines = ([(0, 0), (0, 6)], [(-2.6, 3.4), (0, 6), (2.6, 3.4)])  # 8.9 before the middle of the cairn and 1.2 up its middle part
+    cutting = engraved(built(CairnMiddle), lines, (0, 0, 1.2), (0, -1, 0), (1, 0, 0), (0, 0, 1), 0.9, 0.08)
+    m.add(cutting.moved((0, -8.9, -1.2)), "#ffffff", patchy=0)
+    m.shaded, m.tris = 0, 999

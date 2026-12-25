@@ -4,7 +4,7 @@ from functools import lru_cache
 
 from model import *
 
-ROUGH = "WaderBody WaderArm WaderHead WaderSeat Quay FireTower Flagstone TideStone FireRing".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "WaderBody WaderArm WaderHead WaderSeat Quay FireTower Flagstone TideStone FireRing WaderRune1 WaderRune2 WaderRune3 SeatRune TideRune".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import foliage
 from rest import cushion, fitted, lump
@@ -49,16 +49,9 @@ RUNES = [
 ]
 
 
-def strokes(m, tree, rune, at, way, right, up, size, r):
-    """A rune cast along `way` on the skin. White: the game tints it, dark stone or a glow"""
-    at, way, right, up = (np.array(v, float) for v in (at, way, right, up))
-    for line in rune:
-        line = np.array(line, float)
-        dense = np.concatenate([np.linspace(a, b, 4)[: 4 if k == len(line) - 2 else 3] for k, (a, b) in enumerate(zip(line, line[1:]))])
-        got = [hit(tree, at + right * u * size + up * v * size - way * 60, way) for u, v in dense]
-        got = [g[0] + g[1] * r * 0.2 for g in got if g]
-        if len(got) > 1:
-            m.add(tube(got, r, 3, False), WHITE, patchy=0, sharp=80)
+def strokes(m, skin, rune, at, way, right, up, size, r):
+    """A rune cut flat into the finished skin, looking along `way`. White: the game tints it, a dark groove or a light"""
+    m.add(engraved(skin, rune, at, way, right, up, r * 2, 0.02 + r * 0.1, size=size), WHITE, patchy=0, sharp=80)
 
 
 # ---- the Wader. 0 is the water line; he looks along +Y, his right hand (+X) lies on the water
@@ -155,8 +148,13 @@ def WaderHead(m):
     _wader(m, "Head")
 
 
+@lru_cache
+def whole_wader():
+    return merged(built(WaderBody), built(WaderArm), built(WaderHead))
+
+
 def _rune(m, rune, at, way, right, size, r):
-    strokes(m, wader()[1], RUNES[rune], np.array(at) * SIZE, way, right, (0, 0, 1), size * SIZE, r * SIZE)
+    strokes(m, whole_wader(), RUNES[rune], np.array(at) * SIZE, way, right, (0, 0, 1), size * SIZE, r * SIZE)
     m.tris, m.shaded = 999, 0
 
 
@@ -188,11 +186,8 @@ def WaderSeat(m):
 
 def SeatRune(m):
     """The rune on the front of the seat; white, to be tinted"""
-    s = Model("s")
-    WaderSeat(s)
-    tree = skinned(*s.parts)
     for i, x in enumerate((8, 0, -8)):
-        strokes(m, tree, RUNES[(4, 0, 1)[i]], (x, 40, 5.8), (0, -1, 0), (-1, 0, 0), (0, 0, 1), 2.5, 0.36)
+        strokes(m, built(WaderSeat), RUNES[(4, 0, 1)[i]], (x, 40, 5.8), (0, -1, 0), (-1, 0, 0), (0, 0, 1), 2.5, 0.36)
     m.shaded = 0
 
 
@@ -242,10 +237,8 @@ def TideStone(m):
 
 def TideRune(m):
     """The two runes of the TideStone; white, to be tinted"""
-    s = Model("s")
-    TideStone(s)
     for i, z in enumerate((9.8, 6.0)):
-        strokes(m, skinned(*s.parts), RUNES[i + 2], (0, 40, z), (0, -1, 0), (-1, 0, 0), (0, 0, 1), 1.35, 0.24)
+        strokes(m, built(TideStone), RUNES[i + 2], (0, 40, z), (0, -1, 0), (-1, 0, 0), (0, 0, 1), 1.35, 0.24)
     m.shaded = 0
 
 

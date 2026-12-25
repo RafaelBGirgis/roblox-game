@@ -13,7 +13,7 @@ local Kit = require(World.Kit)
 local rgb = Color3.fromRGB
 local SET, FOLK, NATURE, MARKS = "WorldElderwood", "WorldElderwoodFolk", "WorldNature", "WorldMarks"
 local WHITE = Color3.new(1, 1, 1)
-local RUNE, DARK = rgb(127, 230, 242), rgb(70, 82, 66)
+local RUNE, DARK = rgb(127, 230, 242), rgb(112, 105, 88)
 local BROWN = rgb(214, 160, 104)
 
 type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()

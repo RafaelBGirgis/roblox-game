@@ -170,7 +170,7 @@ local function wake(folder: Folder, stage: number)
 			if type(from) == "number" and item:IsA("BasePart") then
 				local awake = stage >= from
 				item.Color = if awake then Sleepers.Runes else Sleepers.Asleep
-				item.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				item.Material = if awake then Enum.Material.Neon else Enum.Material.Plaster
 				if item:GetAttribute("Tint") then
 					item:SetAttribute("Tint", item.Color)
 				end

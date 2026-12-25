@@ -18,7 +18,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 local SET, FOLK, NATURE = "WorldShallows", "WorldShallowsFolk", "WorldNature"
 local LEVEL = WorldConfig.WaterLevel
 local SOLID: Kit.Props = { Transparency = 1, Collide = true }
-local DULL_RUNE = Color3.fromRGB(96, 84, 64)
+local DULL_RUNE = Color3.fromRGB(110, 101, 84)
 local DUNE = Color3.fromRGB(255, 244, 206) -- grass by the sea is paler
 local WIND = math.rad(-35) -- where the pines lean to: away from the open sea
 

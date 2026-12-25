@@ -88,7 +88,7 @@ local function ground(folder: Instance, center: CFrame, at: Place, radius: numbe
 			folder,
 			LAND,
 			"IsleRunes",
-			center * CFrame.new(0, top + 0.12, 0) * CFrame.Angles(0, index * math.pi / 4, 0),
+			center * CFrame.new(0, top + 0.19, 0) * CFrame.Angles(0, index * math.pi / 4, 0),
 			Vector3.new(0.2, 0.4, 0.2)
 		)
 	end

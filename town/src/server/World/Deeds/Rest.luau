@@ -49,7 +49,7 @@ local function runner(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 		local stone = put(folder, "Menhir3", frame, v3(0.62, 0.7, 0.7), nil, `Mark{index}`)
 		local glow = stone:FindFirstChild("Glow")
 		if glow and glow:IsA("BasePart") then
-			glow.Color = ASLEEP
+			glow.Color, glow.Material = ASLEEP, Enum.Material.Plaster
 			glow:SetAttribute("Tint", ASLEEP)
 		end
 		put(folder, "Slab", CFrame.new(at + v3(0, 0.1, 0)) * turn(0, index, 0), v3(0.8, 0.6, 0.8))

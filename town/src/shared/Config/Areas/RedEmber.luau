@@ -7,5 +7,6 @@ return table.freeze({
 	Place = Place, -- between his soles
 	Looks = Looks,
 	Size = 0.84, -- of his models
+	Asleep = Color3.fromRGB(80, 46, 36), -- of a rune on him that sleeps: a groove a little darker than his red stone
 	Frame = CFrame.lookAt(Place, Place + Looks),
 })

@@ -6,7 +6,8 @@ local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 type First = { Frame: CFrame, Size: Vector3 }
 
-local RUNE, DULL_RUNE = Color3.fromRGB(127, 230, 242), Color3.fromRGB(96, 84, 64)
+local WHITE = Color3.new(1, 1, 1)
+local DULL_RUNE = Color3.fromRGB(221, 112, 88) -- over the blue of the sign: a groove a little darker than its stone
 local FLAT = math.rad(-78)
 
 local first: { [BasePart]: First } = setmetatable({}, { __mode = "k" }) :: any
@@ -52,7 +53,9 @@ local function wake(folder: Folder, awake: number)
 	for _, stone in marks do
 		local glow = stone:FindFirstChild("Glow")
 		if glow and glow:IsA("BasePart") then
-			glow.Color = if awake * #marks >= order(stone) - 0.01 then RUNE else DULL_RUNE
+			local lit = awake * #marks >= order(stone) - 0.01
+			glow.Color = if lit then WHITE else DULL_RUNE
+			glow.Material = if lit then Enum.Material.Neon else Enum.Material.Plaster
 		end
 	end
 end

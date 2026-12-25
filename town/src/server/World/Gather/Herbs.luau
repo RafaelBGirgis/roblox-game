@@ -9,7 +9,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local rgb = Color3.fromRGB
 local NATURE = "WorldNature"
-local FLOOR, SOIL = rgb(118, 132, 84), rgb(132, 106, 80)
+local FLOOR, SOIL = rgb(112, 98, 74), rgb(112, 90, 68)
 -- One herb for each bed: a model, its tint, and its size at 1
 local HERBS: { { Model: string, Tint: Color3?, Size: number } } = {
 	{ Model = "Lavender", Tint = rgb(214, 208, 220), Size = 1.3 },

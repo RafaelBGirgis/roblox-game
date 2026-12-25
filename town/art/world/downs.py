@@ -10,13 +10,13 @@ from skimage.measure import marching_cubes
 
 from nature import leaf, leaves, limb as bough, trunk
 
-ROUGH = "BreathingBody BreathingHand DryStone WindStone ThreshFloor".split()  # rough stone in the game (Plaster)
+ROUGH = "BreathingBody BreathingHead BreathingHand DryStone WindStone ThreshFloor Stook LongHouse Farm Cottage".split()  # rough stone in the game (Plaster)
 
 RUNE = "#7fe6f2"
 STONE, STONE_TOP, STONE_LOW = "#c2b294", "#ddcfae", "#94836a"
-TURF, TURF_TOP, TURF_LOW = "#8fa047", "#b5b458", "#6f8238"
-WHEAT, WHEAT_TOP, WHEAT_LOW = "#d9a441", "#f4d488", "#a07a34"
-THATCH, THATCH_TOP, THATCH_LOW = "#c49a55", "#e2c283", "#86683a"
+TURF, TURF_TOP, TURF_LOW = "#7a8742", "#96984e", "#616d35"
+WHEAT, WHEAT_TOP, WHEAT_LOW = "#ae8f4c", "#c4a868", "#7a6135"
+THATCH, THATCH_TOP, THATCH_LOW = "#9c8052", "#b4996a", "#695436"
 TIMBER, TIMBER_TOP, TIMBER_LOW = "#7d5a3c", "#a67e55", "#4c3524"
 LIT = "#ffd98a"
 POPLAR = ("#7d9a40", "#c6c45e", "#48662f")
@@ -526,7 +526,7 @@ def WoolSack(m):
 
 def Heap(m):
     """Threshed grain, 4 across and 2 high"""
-    m.add(rough_(lathe([(2.1, -0.3), (1.8, 0.3), (0.9, 1.3), (0.2, 1.9), (0, 1.95)], sides=9), 1.2, 0.18, 1), "#d3a550", top="#eccb80", low="#a07c3a", sharp=80, patchy=0.2)
+    m.add(rough_(lathe([(2.1, -0.3), (1.8, 0.3), (0.9, 1.3), (0.2, 1.9), (0, 1.95)], sides=9), 1.2, 0.18, 1), "#ae8f4c", top="#eccb80", low="#a07c3a", sharp=80, patchy=0.2)
     m.tris = 70
 
 
@@ -556,7 +556,7 @@ def WindStone(m):
     skin, joint = stones(rough_(skin_of(field, (-8, -5, -5), (9, 5, 24), 0.45), 3, 0.35, 2), 9, 0.03, 0.03, 4)
     m.add(skin, STONE, top=STONE_TOP, low=STONE_LOW, joint=joint, moss=MOSS_TOP, mossy=0.75, sharp=50, seed=5, tris=250)
     for s in (-1, 1):
-        carve(m, np.array((0.5, s * 20, 8.6)), np.array((0, -s * 1.0, 0)), np.array((-s * 1.0, 0, 0)), np.array((0, 0, 1.0)), LINES[1:], 2.6, 0.32)
+        m.cut(LINES[1:], (0.5, 0, 8.6), (0, -s, 0), (-s, 0, 0), (0, 0, 1), 0.6, RUNE, size=2.6)
     m.tris, m.shaded, m.reach = 250, 0.5, 6
 
 
@@ -597,50 +597,37 @@ def Poplar(m):
 
 
 def grain_field(m):
-    """24 by 12 of ripe wheat combed by the wind: long waves, and on them hundreds of ears that all lean over to +Y"""
+    """24 by 12 of ripe wheat: rows of thin upright ears, no two of a height, and between them the ridges of turned soil"""
     rng = np.random.default_rng(3)
-    high = lambda x, y: 2.5 + 0.55 * math.sin(y * 1.05 + 0.5 * math.sin(x * 0.45)) + 0.25 * math.sin(x * 0.55 - y * 0.3)
-    xs = np.array([-12.3, -12, -9, -6, -3, 0, 3, 6, 9, 12, 12.3])
-    ys = np.array([-6.4, -6.0, -4.5, -3, -1.5, 0, 1.5, 3, 4.5, 6.0, 6.4])
-    V, T, w = [], [], len(xs)
-    for j, y in enumerate(ys):
-        for i, x in enumerate(xs):
-            edge = i in (0, w - 1) or j in (0, len(ys) - 1)
-            rim = i in (1, w - 2) or j in (1, len(ys) - 2)
-            V.append((x, y, -1.8 if edge else high(x, y) - (0.9 if rim else 0.25)))
-    for j in range(len(ys) - 1):
-        for i in range(w - 1):
-            a, b, c, d = j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i
-            T += [(a, b, c), (a, c, d)] if (i + j) % 2 else [(a, b, d), (b, c, d)]
-    body = paint(Mesh(V, T), "#eebb45", sharp=85, patchy=0.1)
-    z = body.V[:, 2]
-    crest = np.clip((np.sin(body.V[:, 1] * 1.05 + 0.5 * np.sin(body.V[:, 0] * 0.45)) + 1) / 2, 0, 1)
-    body.C = np.where((z < 0)[:, None], linear("#b89a3c"), linear("#e0a030") * (1 - crest[:, None]) + linear("#ffd860") * crest[:, None])
-    m.add(body)
+    V, T = [], []
+    rows = [-5.4 + 1.8 * j for j in range(7)]
+    for j, y in enumerate(rows):  # the soil: a low ridge under each row
+        for i, x in enumerate(np.linspace(-12, 12, 5)):
+            wide, high = rng.uniform(0.6, 0.85), (rng.uniform(0.16, 0.4) if 0 < i < 4 else -0.3)
+            V += [(x, y - wide, -0.5), (x, y + rng.uniform(-0.15, 0.15), high), (x, y + wide, -0.5)]
+            if i:
+                k = len(V) - 6
+                T += [t for q in (k, k + 1) for t in ((q, q + 3, q + 4), (q, q + 4, q + 1))]
+    m.add(Mesh(V, T), "#6d5a40", top="#7d694c", low="#5a4a35", sharp=50, patchy=0.3)
     V, T, C = [], [], []
-    root, tip = linear("#efb23c"), linear("#fff2ae")
-    rows, cols = 8, 12
-    for j in range(rows):
-        for i in range(cols):
-            x = -11.6 + 23.2 * (i + 0.5 * (j % 2) + rng.uniform(0, 0.5)) / cols
-            y = -5.9 + 11.6 * (j + rng.uniform(0.1, 0.9)) / rows
-            h, r, a = rng.uniform(1.0, 1.6), rng.uniform(0.4, 0.58), rng.uniform(-0.5, 0.5)
-            z = high(x, y) - 0.35
-            k = len(V)
-            # An ear is a fat blade across the wind, bowed over at its tip
-            V += [(x - r * math.cos(a), y - r * math.sin(a), z), (x + r * math.cos(a), y + r * math.sin(a), z), (x, y + 0.5, z + 0.1), (x + rng.uniform(-0.2, 0.2), y + h * 1.05, z + 0.35 + h * 0.72)]
-            T += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3), (k + 2, k, k + 3)]
-            C += [root, root, root, tip * rng.uniform(0.86, 1)]
-    # Stalks that lean out at the rim, so that a field has no walls
-    rim = [(x, s * 5.9, 0, s) for s in (-1, 1) for x in np.linspace(-11.4, 11.4, 18)] + [(s * 11.9, y, s, 0) for s in (-1, 1) for y in np.linspace(-5.2, 5.2, 7)]
-    for x, y, ox, oy in rim:
-        k, h, r, slip = len(V), rng.uniform(2.6, 3.7), rng.uniform(0.45, 0.7), rng.uniform(-0.5, 0.5)
-        V += [(x - r * oy + ox * 0.5, y + r * ox + oy * 0.5, -0.8), (x + r * oy + ox * 0.5, y - r * ox + oy * 0.5, -0.8), (x + ox * 1.0 + slip * oy, y + oy * 1.0 + slip * ox, h)]
-        T += [(k, k + 1, k + 2)]
-        C += [linear("#c4a03c"), linear("#c4a03c"), tip]
-    m.add(Mesh(V, T, np.array(C), np.full(len(V), 20.0)))
-    m.tris = 545
-    m.shaded = 0.12
+    foot, middle, tip = linear("#978148"), linear("#cbac5e"), linear("#dcbf7a")
+    each = 30
+    for j, y0 in enumerate(rows):
+        for i in range(each):  # an ear on its stalk: narrow below, broadest under the tip
+            x = -11.9 + 23.8 * (i + rng.uniform(0.1, 0.9)) / each
+            y = y0 + rng.normal(0, 0.2)
+            h = 3.3 + 0.35 * math.sin(x * 0.5 + y0 * 0.7) + rng.uniform(-0.65, 0.5)
+            r, a = rng.uniform(0.18, 0.3), rng.uniform(-1.1, 1.1)
+            lean = np.array((rng.uniform(-0.3, 0.3), rng.uniform(0.1, 0.65), 0))
+            k, side = len(V), np.array((r * math.cos(a), r * math.sin(a), 0))
+            at = np.array((x, y, 0.0))
+            V += [at + (0, 0, -0.4), at + side + lean * 0.5 + (0, 0, h * 0.64), at + lean + (0, 0, h), at - side + lean * 0.5 + (0, 0, h * 0.62)]
+            T += [(k, k + 1, k + 2), (k, k + 2, k + 3)]
+            much = rng.uniform(0.82, 1.1)
+            C += [foot * much, middle * much, tip * much, middle * much]
+    m.add(Mesh(np.array(V), T, np.clip(np.array(C), 0, 1), np.full(len(V), 60.0)))
+    m.shaded = 0
+    m.tris = 999
 
 
 GrainField = functools.partial(grain_field)  # home.py makes the wheat of both areas from it: WorldHome/WheatField

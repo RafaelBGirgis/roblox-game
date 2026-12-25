@@ -12,7 +12,7 @@ local FrostThings = require(script.Parent.Parent.Places.FrostThings)
 local rgb = Color3.fromRGB
 local FIRE = rgb(255, 150, 60)
 local COLD_WINDOW = rgb(112, 118, 140)
-local DULL_RUNE = rgb(92, 82, 70)
+local DULL_RUNE = rgb(108, 104, 96)
 local ASH = rgb(70, 62, 66)
 local put, facing = FrostThings.Put, FrostThings.Facing
 

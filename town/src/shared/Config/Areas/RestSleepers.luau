@@ -31,7 +31,7 @@ return table.freeze({
 	end,
 	Circle = Vector3.new(397, 26, 1194), -- its middle, as in DiscoveryConfig
 	Runes = Color3.fromRGB(127, 230, 242), -- a rune that a golem has woken
-	Asleep = Color3.fromRGB(74, 66, 54), -- one that nobody has
+	Asleep = Color3.fromRGB(106, 99, 85), -- one that nobody has
 	-- An attribute of every rune part: the stage of the village from which it glows
 	Wakes = "Wakes",
 })

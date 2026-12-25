@@ -4,7 +4,7 @@
 local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 local rgb = Color3.fromRGB
-local AWAKE, ASLEEP = Color3.new(1, 1, 1), rgb(66, 82, 84) -- of a rune
+local AWAKE, ASLEEP = rgb(127, 230, 242), rgb(105, 98, 82) -- of a rune
 local HERB, HERB_DRY = Color3.new(1, 1, 1), rgb(226, 204, 140)
 
 local function part(folder: Instance, name: string): BasePart?
@@ -28,6 +28,7 @@ local function light(folder: Instance, name: string, share: number)
 	local rune = part(folder, name)
 	if rune then
 		rune.Color = ASLEEP:Lerp(AWAKE, math.clamp(share, 0, 1))
+		rune.Material = if share > 0.05 then Enum.Material.Neon else Enum.Material.Plaster
 	end
 end
 

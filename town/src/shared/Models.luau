@@ -11,7 +11,15 @@ local RunService = game:GetService("RunService")
 
 local Meshes = require(script.Parent.Meshes)
 
-export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean?, Stone: boolean? }
+export type Data = {
+	Size: Vector3,
+	At: Vector3,
+	Tris: number,
+	Color: Color3,
+	Neon: boolean?,
+	Stone: boolean?,
+	Sheet: boolean?, -- thin leaves, cloth or boards that are seen from both sides (art/kit/facing.py)
+}
 
 export type Options = {
 	Name: string?,
@@ -58,6 +66,7 @@ local function fromMesh(mesh: MeshPart, data: Data, frame: CFrame, scale: Vector
 	part.Size = data.Size * scale
 	part.CFrame = frame
 	dress(part, data, options)
+	part.DoubleSided = data.Sheet == true
 	part.Color = options.Tint or Color3.new(1, 1, 1)
 	return part
 end
@@ -82,6 +91,7 @@ local function exchange(set: string)
 			end
 			part.Name = holder.Name
 			part.Transparency = one.Options.Transparency or 0
+			part.Material = holder.Material -- a rune that sleeps is no neon
 			for key, value in holder:GetAttributes() do
 				part:SetAttribute(key, value)
 			end

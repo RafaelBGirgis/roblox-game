@@ -25,7 +25,7 @@ end
 local function glow(found: Instance?, on: boolean, color: Color3?)
 	if found and found:IsA("BasePart") then
 		found.Color = if on then color or RUNES else ASLEEP
-		found.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		found.Material = if on then Enum.Material.Neon else Enum.Material.Plaster
 	end
 end
 

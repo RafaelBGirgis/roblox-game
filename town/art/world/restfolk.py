@@ -9,7 +9,7 @@ from model import *
 ROUGH = "HouseTurf HouseLow HouseSlate KeepersHall".split()  # rough stone in the game (Plaster), the rest is smooth
 
 WALL, WALL_TOP, WALL_LOW = "#a89c86", "#cbbfa6", "#857a68"
-TURF, TURF_TOP, TURF_LOW = "#6f9444", "#9dba5c", "#4d6f38"
+TURF, TURF_TOP, TURF_LOW = "#657c42", "#83964f", "#4a6035"
 SLATE, SLATE_TOP, SLATE_LOW = "#6f7782", "#939ba2", "#4d545f"
 TIMBER, TIMBER_LOW = "#6f5540", "#46352a"
 BOARD, BOARD_LOW = "#c4b595", "#a0926f"

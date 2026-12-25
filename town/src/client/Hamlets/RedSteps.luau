@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
+local Ember = require(ReplicatedStorage.Shared.Config.Areas.RedEmber)
 
 local OWN, SHARED, REGION, MARKS = "WorldRedStepsFolk", "WorldHomeFolk", "WorldRedSteps", "WorldMarks"
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
@@ -17,7 +18,7 @@ local SIZE = 1.1 -- of the houses
 
 local rgb = Color3.fromRGB
 local BOARD, POST, GLOW = rgb(224, 190, 140), rgb(134, 92, 62), rgb(255, 208, 128)
-local RUNE, ASLEEP = rgb(127, 230, 242), rgb(104, 88, 72)
+local RUNE, ASLEEP = rgb(127, 230, 242), rgb(110, 101, 84)
 local CLOTHES = {
 	rgb(172, 92, 66), -- rust
 	rgb(198, 154, 82), -- ochre
@@ -158,9 +159,8 @@ local function breathe(folder: Folder, stage: number)
 					end
 				end
 				if runes and runes:IsA("BasePart") then
-					local awake = 0.22 + 0.78 * share
-					runes.Color = Color3.new(awake, awake, awake)
-					runes.Material = if stage > 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+					runes.Color = if stage > 0 then Color3.new():Lerp(RUNE, 0.35 + 0.65 * share) else Ember.Asleep
+					runes.Material = if stage > 0 then Enum.Material.Neon else Enum.Material.Plaster
 				end
 			end
 			task.wait(0.1)
@@ -202,7 +202,7 @@ local function build(stage: number, folder: Folder, _base: CFrame, dice: HamletK
 		local awake = index <= stage
 		local rune =
 			Models.Place(folder, MARKS, stone[2], frame, 0.8, { Name = "Rune", Tint = if awake then RUNE else ASLEEP })
-		rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+		rune.Material = if awake then Enum.Material.Neon else Enum.Material.Plaster
 	end
 	HamletKit.Sign(folder, spot(-921, 2540, -880, 2566), "Emberfoot", BOARD, nil, 6.5)
 	Models.Place(folder, SHARED, "Bench", spot(-934, 2536, -920, 2552), 0.85, { Name = "Bench" })
