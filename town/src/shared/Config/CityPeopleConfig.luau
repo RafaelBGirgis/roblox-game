@@ -212,8 +212,6 @@ local CityPeopleConfig = {
 	CartSlow = 0.75,
 	Climb = 0.8, -- share of the walking speed
 	SideSpeed = 0.08, -- units per second towards the viewer or away
-	TerraceOut = 0.075, -- from the middle of the last cell of a terrace to the top of its ladder (DeckLand draws it)
-	TerraceLean = 0.1, -- its foot stands this much further out
 	RoadLane = 0.24, -- in cells to the right of the middle: they pass each other
 	RoadSpread = 0.14, -- and some walk nearer to the middle than others
 	Crowded = 0.5, -- people per cell of ground at most
@@ -237,6 +235,9 @@ local CityPeopleConfig = {
 	RopeFrom = 8, -- a climb of so many cells gets a rope ladder
 	LadderNoise = 3, -- a ladder in front of a house counts as so many cells longer, twice that before its door
 	HangRows = 12,
+	-- Body units between two neighbouring cells of a deck: a higher step is the edge of a terrace, with a ladder; a lower
+	-- one is the slope of a hill, a bridge included, and people walk it (tests/grid_test)
+	Ledge = 0.12,
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight

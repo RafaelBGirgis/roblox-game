@@ -301,6 +301,55 @@ local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top:
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
+-- Gentle hills on the decks, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
+-- its middle cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there
+-- (cells), Up its height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
+-- Between the hills of a deck valleys lead to its rim, wide enough for a river; tests/grid_test checks that.
+-- A rocky hill has steeper sides, and rock shows on them.
+export type Hill = { Column: number, Row: number, Wide: number, Deep: number, Up: number, Rocky: boolean? }
+local function hill(column: number, row: number, wide: number, deep: number, up: number, rocky: boolean?): Hill
+	return { Column = column, Row = row, Wide = wide, Deep = deep, Up = up, Rocky = rocky }
+end
+-- A hill is the cap of a flattened ball that is this much wider than what shows of it
+local HillWider = { Gentle = 1.05, Rocky = 1.02 }
+local SHOULDER: { Hill } = {
+	-- A valley runs from the front rim to the back one between them, and one across along the first street
+	hill(10, 26, 6, 7, 0.108), -- the outer back corner, with a knoll on it
+	hill(9.8, 26.8, 4.2, 4.6, 0.145),
+	hill(23.2, 8.5, 6.6, 7, 0.125),
+	hill(7.4, 9, 5.8, 6.4, 0.105),
+	hill(24.5, 27.5, 5, 5.6, 0.09),
+}
+local function mirrored(hills: { Hill }, columns: number): { Hill }
+	local result: { Hill } = {}
+	for index, one in hills do
+		result[index] = hill(columns + 1 - one.Column, one.Row, one.Wide, one.Deep, one.Up, one.Rocky)
+	end
+	return result
+end
+local Hills: { [GridId]: { Hill } } = {
+	LeftShoulder = SHOULDER,
+	RightShoulder = mirrored(SHOULDER, Grids.RightShoulder.Columns),
+	Back = { -- each on one terrace
+		hill(10, 6.5, 8, 3.4, 0.055),
+		hill(33, 6.3, 7, 3.4, 0.06),
+		hill(9, 16.8, 7.5, 3.4, 0.06),
+		hill(35, 16.6, 6.5, 3.6, 0.055),
+		hill(21, 26.8, 9, 3.4, 0.055),
+	},
+	Crown = {
+		-- For a castle. No higher: under it lies the skull's cave (tests/grid_fit)
+		hill(18, 15.5, 8.5, 7.5, 0.1, true),
+		hill(11, 30, 5, 2.6, 0.045),
+		hill(26.2, 30, 4.2, 2.6, 0.04),
+	},
+}
+
+-- Water is level or falls, so it stays in the valleys: a cell may be painted with it where the ground of every hill, its
+-- foot under the meadow included (Grid.Skin), lies lower than this. Just under a river's surface (LandStyle.WaterTop), so
+-- that no hill shows in the water.
+local HillFoot = -0.024
+
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
 type Chance = { Id: Secret, Share: number }
@@ -332,5 +381,8 @@ return table.freeze({
 	Heart = table.freeze(Heart),
 	Start = table.freeze(Start),
 	Paths = table.freeze(Paths),
+	Hills = table.freeze(Hills),
+	HillFoot = HillFoot,
+	HillWider = table.freeze(HillWider),
 	Secrets = table.freeze(Secrets),
 })
