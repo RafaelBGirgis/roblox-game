@@ -14,6 +14,7 @@ local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
+local Unlocks = require(Shared.Unlocks)
 
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
@@ -229,7 +230,11 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 			Look = { Kind = "None" :: "None" },
 		})
 	end
-	return { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), shape, legends }
+	local pages = { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
+	if Unlocks.IsOpen(loose, "Mass") or shape.Found > 0 then
+		table.insert(pages, (#pages), shape) -- before the legends
+	end
+	return pages
 end
 
 -- View --------------------------------------------------------------------------------------------
@@ -666,8 +671,11 @@ function BookView.new(root: Frame, actions: Actions)
 				end
 			end
 		end
-		if next(tabs) == nil then
-			for _, page in pages do
+		-- A page may open later than the others
+		local more = false
+		for _, page in pages do
+			if tabs[page.Key] == nil then
+				more = true
 				local key = Kit.Key({
 					Name = page.Key .. "Tab",
 					Icon = page.Icon,
@@ -694,6 +702,8 @@ function BookView.new(root: Frame, actions: Actions)
 					Dot = dotIn(key.Root),
 				}
 			end
+		end
+		if more then
 			arrange()
 		end
 		paintTabs()

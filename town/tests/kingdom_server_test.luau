@@ -609,6 +609,23 @@ return function(h)
 		check(server.Direct.TownChange >= 5)
 	end)
 
+	test("rock is packed on from its step on, and may always come off", function()
+		local server, ann = start()
+		local state = town(server, ann)
+		local step = h.load("Config/UnlockConfig").Steps.Mass
+		state.Limits.Stone, state.Goods.Stone, state.MostPeople = 1000, 500, step.People - 1
+		server:send("PackMass", ann, "Belly", true)
+		expect(state.Mass).toEqual({})
+		check(string.find(server.Notes[#server.Notes], tostring(step.People)), "says when it opens")
+		state.MostPeople = step.People
+		server:send("PackMass", ann, "Belly", true)
+		expect(state.Mass.Belly).toBe(1)
+		expect(ann.Mass.Belly).toBe(1) -- the body heard of it
+		state.MostPeople = 0
+		server:send("PackMass", ann, "Belly", false)
+		expect(state.Mass.Belly or 0).toBe(0)
+	end)
+
 	test("nobody changes a town in a fight", function()
 		local server, ann = start()
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)

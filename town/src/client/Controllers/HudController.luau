@@ -2,6 +2,7 @@
 -- Turns the state of this player's kingdom and its events into what the HUD shows: people, goods, the request, one warning
 -- at most, big moments one at a time, the kingdom sheet, the town book and settings. Other parts of the game put their own
 -- key on it with HudController:AddButton.
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -75,6 +76,7 @@ local celebrating = false
 
 local known: BookView.Fresh? = nil -- everything the book held when we last looked
 local fresh: BookView.Fresh = {} -- found since, and not read yet
+local packed: { [string]: number }? = nil -- levels of rock on each part when we last looked
 local reading: string? = nil -- the page of the book that is open
 local stone: { Kind: string, Until: number }? = nil -- picked just now, the server has not said yes yet
 
@@ -103,6 +105,38 @@ end
 local function progressOf(kind: string): number
 	local state = mine()
 	return if state then KingdomSim.CultureProgress(state, kind) else 0
+end
+
+-- Which part of the body stands for a part of MassConfig that has just grown
+local GROWS = {
+	LeftArm = "LeftLowerArm",
+	RightArm = "RightLowerArm",
+	LeftLeg = "LeftLowerLeg",
+	RightLeg = "RightLowerLeg",
+	Belly = "LowerTorso",
+	Head = "Head",
+}
+
+-- Rock that was packed on is heard and seen where it lands
+local function feelMass(state: State)
+	local before, now = packed, table.clone(state.Mass or {})
+	packed = now
+	local juice: any = controllers.JuiceController
+	if before == nil or juice == nil then
+		return
+	end
+	for id, level in now do
+		if level <= (before[id] or 0) then
+			continue
+		end
+		for _, host in CollectionService:GetTagged("TownHost") do
+			local part = host:FindFirstChild(GROWS[id] or "")
+			local scale = host:GetAttribute("BodyScale")
+			if host:GetAttribute("TownId") == Players.LocalPlayer.UserId and part and part:IsA("BasePart") then
+				juice.Play("Mass", { At = CFrame.new(part.Position), Size = (tonumber(scale) or 4) * 1.5 })
+			end
+		end
+	end
 end
 
 -- Compares the book with what it held before. What a town has when it first arrives here is not news.
@@ -138,6 +172,7 @@ local function updateBook(state: State)
 	end
 	view.SetDot(news)
 	book.Set(pages, fresh)
+	feelMass(state)
 end
 
 -- Shows at once; the body follows when the server agrees.

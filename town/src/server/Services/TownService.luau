@@ -28,6 +28,7 @@ local SaveConfig = require(Shared.Config.SaveConfig)
 local SendConfig = require(Shared.Config.SendConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
+local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 
 type KingdomState = KingdomTypes.KingdomState
@@ -494,6 +495,11 @@ local function onPackMass(player: Player, part: unknown, more: unknown)
 	end
 	local state = openTown(player)
 	if state then
+		local shut = if more then Unlocks.Refusal(state, "Mass") else nil
+		if shut then
+			answer(player, state, false, shut)
+			return
+		end
 		local done, reason = KingdomSim.PackMass(state, part :: string, more)
 		if done then
 			strengthen(player, state)
