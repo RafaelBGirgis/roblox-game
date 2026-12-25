@@ -152,7 +152,12 @@ local CavernStyle = {
 	},
 
 	-- A way out: the road goes on into the rock for a few cells
-	Mouth = { Long = 3, Deep = 2.4, Dark = rgb(98, 88, 92) },
+	Mouth = {
+		Long = 3,
+		Deep = 2.4,
+		Dark = rgb(98, 88, 92),
+		Doors = 0.7, -- cells from the middle of the way's last cell to the doors
+	},
 
 	-- What glows in the city's caverns is Neon, which shines brighter than its colour: so much darker is it painted, so
 	-- that it has a colour of its own and doesn't burn to white. Its light keeps the full colour.
