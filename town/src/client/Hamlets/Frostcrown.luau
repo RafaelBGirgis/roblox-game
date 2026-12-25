@@ -21,7 +21,7 @@ local WOOL = { RED, rgb(64, 168, 176), rgb(240, 184, 72), rgb(150, 110, 200), rg
 -- A frame on the ground, `x` to the side and `z` behind the hamlet's middle, turned by `turn`.
 local function spot(base: CFrame, x: number, z: number, turn: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
-	return CFrame.new(at.X, Land.HeightAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
+	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 
 -- A round hut whose roof is a knitted hat: brim, crown and bobble. Its door looks at the square. 7 parts.

@@ -149,7 +149,7 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 	if #seeds == 0 or golem.X ~= golem.X then
 		return
 	end
-	local ground = Land.HeightAt(golem.X, golem.Z)
+	local ground = Land.StandAt(golem.X, golem.Z)
 	-- How tall the golem is, as far as can be told from where its middle is
 	local tall = math.clamp((golem.Y - ground) * 2, 21, 75)
 	local feet = Vector3.new(golem.X, ground, golem.Z)

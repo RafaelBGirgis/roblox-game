@@ -177,6 +177,20 @@ local function relayout()
 	end
 end
 
+local function showsWayIn(state: State): boolean
+	local deep: any = controllers.DeepController
+	return CityLand.ShowsWayIn(state, deep ~= nil and deep.IsNear())
+end
+
+local function showWayIn(state: State)
+	view.SetWayIn(
+		if not showsWayIn(state)
+			then nil
+			elseif canvas.Input == "Touch" then "Your caves are in here. Tap Inside!"
+			else "Your caves are in here. Click Inside!"
+	)
+end
+
 local function refresh()
 	local state = mine()
 	if state == nil then
@@ -211,12 +225,7 @@ local function refresh()
 	warning = warn(CityWords.Warning(state), os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
-	view.SetWayIn(
-		if not CityLand.IsLearning(state)
-			then nil
-			elseif canvas.Input == "Touch" then "Your caves are in here. Tap Inside!"
-			else "Your caves are in here. Click Inside!"
-	)
+	showWayIn(state)
 	updateBook(state)
 	if open == "Kingdom" then
 		sheet.Set(CityFeed.Sheet(state))
@@ -719,6 +728,12 @@ function HudController:Start()
 	local deep: any = controllers.DeepController
 	if deep then
 		deep.Changed:Connect(onBattle) -- the same things hide underground
+		deep.NearChanged:Connect(function()
+			local state = mine()
+			if state and not fighting then
+				showWayIn(state)
+			end
+		end)
 	end
 	local trips: any = controllers.ExpeditionController
 	if trips and tripsKey then
@@ -788,7 +803,7 @@ function HudController:Start()
 		if state and not builder.IsOpen() and not fighting and open == nil then
 			refresh() -- warnings come and go with time as well
 			local goal = goalOf(state)
-			if CityLand.IsLearning(state) then
+			if showsWayIn(state) then
 				view.PulseWayIn()
 			elseif goal and (goal.Kind or goal.Tool) then
 				if goal.Grid == "Chest" then
