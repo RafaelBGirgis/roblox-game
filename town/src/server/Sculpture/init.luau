@@ -93,7 +93,7 @@ function Sculpture.Read(set: string, name: string): Sculpted
 		if module == nil then
 			break
 		end
-		table.insert(texts, (require :: any)(module))
+		table.insert(texts, (require :: any)(module) :: string)
 	end
 	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
 end
