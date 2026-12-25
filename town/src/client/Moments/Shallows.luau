@@ -2,16 +2,18 @@
 -- The Old Whale of the Coral Shallows: a whale as long as two golems are tall swims slow rounds in the deep water
 -- east of Low Tide. It blows, waves a flipper at a golem that comes near, and every half minute it dives and lifts
 -- its tail high out of the sea. On its back it carries a tiny village of its own, lantern and all: it is one of us.
--- Four stiff pieces (body, tail, two flippers), a spout and a ring of foam; where it is follows from `share` alone,
+-- Stiff models (body, village, tail, two flippers), a spout and a ring of foam; where it is follows from `share` alone,
 -- so everybody sees the same whale. OVERWORLD.md, "Moments".
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MomentConfig = require(ReplicatedStorage.Shared.Config.MomentConfig)
 
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldShallowsFolk" -- art/world/shallowsfolk.py
+
 local rgb = Color3.fromRGB
-local BLUE, DEEP, BELLY = rgb(84, 128, 190), rgb(62, 98, 160), rgb(250, 240, 220)
-local WHITE, DARK, PINK = rgb(255, 255, 255), rgb(40, 44, 66), rgb(255, 160, 176)
-local SHELL, WOOD, RED, GLOW = rgb(244, 232, 206), rgb(150, 104, 70), rgb(236, 88, 78), rgb(255, 216, 120)
+local WHITE, GLOW = rgb(255, 255, 255), rgb(255, 216, 120)
 
 local MIDDLE = Vector3.new(1235, 0, 2950) -- of its round: the sea is 38 studs deep all about
 local ROUND = 150 -- studs from the middle
@@ -25,13 +27,12 @@ local SLAP_AT = DIVE_AT + 7.6 -- the tail comes down
 local GREET = 420 -- studs: nearer golems are waved at
 local TAIL_AT = CFrame.new(0, 0, 44)
 local SPOUT_AT = CFrame.new(0, 16, -19)
+local VILLAGE_AT = CFrame.new(0, 16.6, 1)
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder's axis is X
 
-type Piece = { { Part: BasePart, Offset: CFrame } }
-
-local body: Piece, tail: Piece, finLeft: Piece, finRight: Piece = {}, {}, {}, {}
-local column: Part? = nil
-local puffs: { Part } = {}
+local whale: { Body: BasePart, Village: BasePart, Tail: BasePart, Left: BasePart, Right: BasePart }? = nil
+local column: BasePart? = nil
+local puffs: { BasePart } = {}
 local foam: Part? = nil
 local spray: ParticleEmitter? = nil
 local splash: ParticleEmitter? = nil
@@ -39,53 +40,8 @@ local wake: ParticleEmitter? = nil
 local sound: ((key: string, at: Vector3) -> ())? = nil
 local blown, slapped, sung = -1, -1, -1 -- the cycle in which each was last heard
 
-local function make(
-	folder: Folder,
-	piece: Piece?,
-	offset: CFrame,
-	size: Vector3,
-	color: Color3,
-	shape: Enum.PartType?,
-	material: Enum.Material?
-): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.CastShadow = false
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.Color = color
-	part.CFrame = offset
-	part.Parent = folder
-	if piece then
-		table.insert(piece, { Part = part, Offset = offset })
-	end
-	return part
-end
-
-local function ball(
-	folder: Folder,
-	piece: Piece,
-	at: Vector3,
-	across: number,
-	color: Color3,
-	material: Enum.Material?
-): Part
-	return make(folder, piece, CFrame.new(at), Vector3.one * across, color, Enum.PartType.Ball, material)
-end
-
--- A point on a ball of the body: `turn` from straight ahead (-Z) to the right, `rise` up from level.
-local function on(middle: Vector3, radius: number, turn: number, rise: number): Vector3
-	return middle
-		+ Vector3.new(math.sin(turn) * math.cos(rise), math.sin(rise), -math.cos(turn) * math.cos(rise)) * radius
-end
-
--- A flat disc lying on a ball, at `at` with the ball's middle at `middle`
-local function disc(folder: Folder, piece: Piece, middle: Vector3, at: Vector3, across: number, color: Color3)
-	local frame = CFrame.lookAt(at, at + (at - middle)) * CFrame.Angles(0, math.pi / 2, 0)
-	make(folder, piece, frame, Vector3.new(0.7, across, across), color, Enum.PartType.Cylinder)
+local function water(folder: Folder, name: string): BasePart
+	return Models.Place(folder, SET, name, CFrame.new(MIDDLE), 1, { Transparency = 1 })
 end
 
 local function emitter(
@@ -112,116 +68,6 @@ local function emitter(
 	return made
 end
 
-local HEAD = Vector3.new(0, 0, -30)
-
-local function buildBody(folder: Folder)
-	-- Balls along the spine, fat in front and thin to the tail: the whole body (6), and a pale chin and belly (2)
-	local spine = { { -30, 30 }, { -14, 34 }, { 2, 34 }, { 18, 29 }, { 31, 21 }, { 41, 14 } }
-	for _, bead in spine do
-		ball(folder, body, Vector3.new(0, 0, bead[1]), bead[2], BLUE)
-	end
-	ball(folder, body, Vector3.new(0, -4.6, -31), 27, BELLY)
-	ball(folder, body, Vector3.new(0, -3.6, -8), 31, BELLY)
-	-- One drum through the thick of it, so that it reads as one smooth back
-	make(
-		folder,
-		body,
-		CFrame.new(0, 0, -8) * CFrame.Angles(0, math.pi / 2, 0),
-		Vector3.new(34, 33, 33),
-		BLUE,
-		Enum.PartType.Cylinder
-	)
-	for _, side in { -1, 1 } do
-		-- A big kind eye, a smile that curls up at its end, a rosy cheek (5 a side)
-		local eye = on(HEAD, 13.6, side * 1.02, 0.5)
-		ball(folder, body, eye, 4.4, WHITE)
-		ball(folder, body, on(HEAD, 15.1, side * 1.0, 0.5), 2.4, DARK)
-		local corners =
-			{ on(HEAD, 15, side * 0.45, -0.1), on(HEAD, 15, side * 0.95, -0.08), on(HEAD, 15, side * 1.35, 0.12) }
-		for index = 1, 2 do
-			local from, to = corners[index], corners[index + 1]
-			local frame = CFrame.lookAt((from + to) / 2, to)
-			make(folder, body, frame, Vector3.new(0.9, 1.1, (to - from).Magnitude + 0.6), DARK)
-		end
-		disc(folder, body, HEAD, on(HEAD, 14.9, side * 1.55, 0.3), 4.6, PINK)
-	end
-	-- Barnacles and the blowhole (5)
-	local shoulders, back = Vector3.new(0, 0, -14), Vector3.new(0, 0, 2)
-	ball(folder, body, on(shoulders, 17, 0.9, 0.8), 2.6, SHELL)
-	ball(folder, body, on(shoulders, 17, 1.2, 0.62), 1.7, SHELL)
-	ball(folder, body, on(HEAD, 15, -0.5, 0.75), 2.2, SHELL)
-	ball(folder, body, on(Vector3.new(0, 0, 18), 14.5, 2.4, 0.8), 2.4, SHELL)
-	disc(folder, body, shoulders, on(shoulders, 16.9, 0, 1.3), 3.4, DARK)
-	-- The village on its back: a hut, a flag, a lantern, three who wave (11)
-	local top = back + Vector3.new(0, 16.6, 0)
-	make(folder, body, CFrame.new(top + Vector3.new(0, 1.3, 3)), Vector3.new(3.4, 2.8, 3.4), SHELL)
-	ball(folder, body, top + Vector3.new(0, 2.9, 3), 4.2, RED)
-	make(
-		folder,
-		body,
-		CFrame.new(top + Vector3.new(0, 4.2, -3)) * UPRIGHT,
-		Vector3.new(9, 0.4, 0.4),
-		WOOD,
-		Enum.PartType.Cylinder
-	)
-	make(folder, body, CFrame.new(top + Vector3.new(0, 7.6, -1.4)), Vector3.new(0.2, 1.8, 2.8), RED)
-	local lantern = ball(folder, body, top + Vector3.new(0, 9, -3), 1.5, GLOW, Enum.Material.Neon)
-	local light = Instance.new("PointLight")
-	light.Color = GLOW
-	light.Range = 40
-	light.Brightness = 1.2
-	light.Shadows = false
-	light.Parent = lantern
-	for index, place in { Vector3.new(-3.6, 0, -1), Vector3.new(3.8, 0, 0.5), Vector3.new(-2.6, 0, 6.5) } do
-		local foot = top + place - Vector3.new(0, 0.5, 0)
-		local cloth = ({ rgb(255, 200, 72), rgb(96, 190, 140), rgb(252, 250, 244) })[index]
-		make(folder, body, CFrame.new(foot + Vector3.new(0, 0.8, 0)), Vector3.new(0.9, 1.6, 0.7), cloth)
-		ball(folder, body, foot + Vector3.new(0, 2, 0), 1, rgb(240, 200, 160))
-	end
-end
-
-local function buildTail(folder: Folder)
-	ball(folder, tail, Vector3.new(0, 0, 3), 10, BLUE)
-	make(
-		folder,
-		tail,
-		CFrame.new(0, 0, 9) * CFrame.Angles(0, math.pi / 2, 0),
-		Vector3.new(14, 8, 8),
-		BLUE,
-		Enum.PartType.Cylinder
-	)
-	for _, side in { -1, 1 } do
-		-- Each fluke: a big disc and a smaller one swept back
-		make(
-			folder,
-			tail,
-			CFrame.new(side * 9, 0, 19) * UPRIGHT,
-			Vector3.new(2.6, 22, 22),
-			BLUE,
-			Enum.PartType.Cylinder
-		)
-		make(
-			folder,
-			tail,
-			CFrame.new(side * 19, 0, 24) * UPRIGHT,
-			Vector3.new(2.2, 13, 13),
-			DEEP,
-			Enum.PartType.Cylinder
-		)
-	end
-end
-
-local function buildFin(folder: Folder, piece: Piece, side: number)
-	make(folder, piece, CFrame.new(side * 8, 0, 2) * CFrame.Angles(0, side * -0.25, 0), Vector3.new(15, 1.8, 8), DEEP)
-	make(folder, piece, CFrame.new(side * 16, 0, 4.2) * UPRIGHT, Vector3.new(1.8, 9, 9), DEEP, Enum.PartType.Cylinder)
-end
-
-local function place(piece: Piece, frame: CFrame)
-	for _, item in piece do
-		item.Part.CFrame = frame * item.Offset
-	end
-end
-
 local function smooth(share: number): number
 	local x = math.clamp(share, 0, 1)
 	return x * x * (3 - 2 * x)
@@ -233,33 +79,50 @@ local function window(now: number, from: number, to: number, edge: number): numb
 end
 
 local function Start(folder: Folder, play: (key: string, at: Vector3) -> ())
-	body, tail, finLeft, finRight, puffs = {}, {}, {}, {}, {}
+	puffs = {}
 	blown, slapped, sung = -1, -1, -1
 	sound = play
-	buildBody(folder)
-	buildTail(folder)
-	buildFin(folder, finLeft, -1)
-	buildFin(folder, finRight, 1)
-	local spout = make(folder, nil, CFrame.new(MIDDLE), Vector3.new(1, 3, 3), WHITE, Enum.PartType.Cylinder)
-	spout.Transparency = 1
+	local there = CFrame.new(MIDDLE - Vector3.new(0, 60, 0))
+	local made = {
+		Body = Models.Place(folder, SET, "WhaleBody", there),
+		Village = Models.Place(folder, SET, "WhaleVillage", there),
+		Tail = Models.Place(folder, SET, "WhaleTail", there),
+		Left = Models.Place(folder, SET, "WhaleFin", there),
+		Right = Models.Place(folder, SET, "WhaleFin", there),
+	}
+	whale = made
+	local light = Instance.new("PointLight")
+	light.Color = GLOW
+	light.Range = 40
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Parent = made.Village:FindFirstChild("Glow") or made.Village
+	local spout = water(folder, "Puff")
 	column = spout
 	for _ = 1, 3 do
-		local puff = make(folder, nil, CFrame.new(MIDDLE), Vector3.one, WHITE, Enum.PartType.Ball)
-		puff.Transparency = 1
-		table.insert(puffs, puff)
+		table.insert(puffs, water(folder, "Puff"))
 	end
-	local ring = make(folder, nil, CFrame.new(MIDDLE), Vector3.new(0.4, 58, 58), WHITE, Enum.PartType.Cylinder)
+	-- The foam is a flat round of water
+	local ring = Instance.new("Part")
+	ring.Shape = Enum.PartType.Cylinder
+	ring.Anchored = true
+	ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = false, false, false, false
+	ring.Material = Enum.Material.SmoothPlastic
+	ring.Color = WHITE
+	ring.Size = Vector3.new(0.4, 58, 58)
+	ring.CFrame = CFrame.new(MIDDLE)
 	ring.Transparency = 1
+	ring.Parent = folder
 	foam = ring
 	spray = emitter(spout, "Spray", 60, NumberRange.new(50, 70), NumberRange.new(1.2, 2))
-	splash = emitter(tail[1].Part, "Splash", 80, NumberRange.new(30, 55), NumberRange.new(1, 1.8))
+	splash = emitter(made.Tail, "Splash", 80, NumberRange.new(30, 55), NumberRange.new(1, 1.8))
 	wake = emitter(ring, "Wake", 14, NumberRange.new(4, 9), NumberRange.new(1.5, 2.5));
 	(wake :: ParticleEmitter).SpreadAngle = Vector2.new(80, 80)
 end
 
 local function Step(_folder: Folder, share: number, _clock: number, golem: Vector3)
-	local spout, ring = column, foam
-	if spout == nil or ring == nil or #body == 0 then
+	local spout, ring, it = column, foam, whale
+	if spout == nil or ring == nil or it == nil then
 		return
 	end
 	local long = MomentConfig.Long
@@ -276,13 +139,14 @@ local function Step(_folder: Folder, share: number, _clock: number, golem: Vecto
 	local roll = math.sin(now * 0.45) * 0.05
 	local frame = CFrame.lookAt(at + Vector3.new(0, height, 0), at + Vector3.new(0, height, 0) + ahead)
 		* CFrame.Angles(pitch, 0, roll)
-	place(body, frame)
+	Models.Move(it.Body, frame)
+	Models.Move(it.Village, frame * VILLAGE_AT)
 
 	-- The tail beats slowly; in a dive it is lifted high, held, and brought down with a slap
 	local lift = window(phase, DIVE_AT + 2, SLAP_AT + 0.6, 2.2)
 	local beat = math.sin(now * 1.5) * 0.2 * (1 - lift)
 	local tailFrame = frame * TAIL_AT * CFrame.Angles(beat - lift * 0.75, 0, 0)
-	place(tail, tailFrame)
+	Models.Move(it.Tail, tailFrame)
 
 	-- Flippers row gently; the one on the golem's side waves when the golem is near
 	local toGolem = frame:PointToObjectSpace(golem)
@@ -291,7 +155,12 @@ local function Step(_folder: Folder, share: number, _clock: number, golem: Vecto
 		local wave = if toGolem.X * side > 0 then near * (0.95 + math.sin(now * 3.2) * 0.4) else 0
 		local row = 0.18 + math.sin(now * 1.1 + side) * 0.14
 		local shoulder = frame * CFrame.new(side * 14, -4, -17) * CFrame.Angles(0, side * -0.35, side * (wave - row))
-		place(if side < 0 then finLeft else finRight, shoulder)
+		-- The flipper was modelled for the right side; rolled over it is the left one
+		if side < 0 then
+			Models.Move(it.Left, shoulder * CFrame.Angles(0, 0, math.pi))
+		else
+			Models.Move(it.Right, shoulder)
+		end
 	end
 
 	-- The blow: a white column that shoots up and three puffs that drift off it
@@ -302,8 +171,8 @@ local function Step(_folder: Folder, share: number, _clock: number, golem: Vecto
 		local rise = smooth(blow / 0.5)
 		local fade = smooth((blow - 1.4) / (BLOW_LONG - 1.4))
 		local high = 6 + rise * 40
-		spout.Size = Vector3.new(high, 3 + rise * 2.5, 3 + rise * 2.5)
-		spout.CFrame = CFrame.new(base.Position + Vector3.new(0, high / 2, 0)) * UPRIGHT
+		spout.Size = Vector3.new(4 + rise * 3.5, high, 4 + rise * 3.5)
+		spout.CFrame = CFrame.new(base.Position + Vector3.new(0, high / 2, 0))
 		spout.Transparency = 0.25 + fade * 0.75
 		for index, puff in puffs do
 			local out = CFrame.Angles(0, index * 2.1 + cycle, 0) * Vector3.new(4 + blow * 3.5, 0, 0)
@@ -355,7 +224,7 @@ local function Step(_folder: Folder, share: number, _clock: number, golem: Vecto
 end
 
 local function Stop(_folder: Folder)
-	body, tail, finLeft, finRight, puffs = {}, {}, {}, {}, {}
+	whale, puffs = nil, {}
 	column, foam, spray, splash, wake, sound = nil, nil, nil, nil, nil, nil
 end
 

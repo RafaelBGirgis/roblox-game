@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
+local Models = require(ReplicatedStorage.Shared.Models)
 local RedCraft = require(World.Places.RedCraft)
 local RedThings = require(World.Places.RedThings)
 local Land = require(ReplicatedStorage.Shared.World.Land)
@@ -14,22 +15,19 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local C = RedThings.Colors
 local rgb = Color3.fromRGB
-local CAP = { rgb(64, 188, 178), rgb(250, 208, 96), rgb(244, 128, 150) }
-local STALK = rgb(246, 226, 190)
-local COAL = rgb(52, 48, 58)
-local RAIL = rgb(120, 124, 140)
-local PRINT = rgb(150, 74, 58)
-local GARDEN = rgb(116, 186, 96)
-local POOL = rgb(112, 190, 206)
+local CAP = { rgb(96, 226, 214), rgb(255, 220, 110), rgb(255, 160, 180) }
+local COAL = rgb(112, 100, 124)
+local POOL = rgb(96, 210, 236)
 
-local ROCK: Kit.Props = { Name = "Rock", Material = Enum.Material.Sandstone, Collide = true, Shadow = true }
-local STONE: Kit.Props = { Name = "Stone", Material = Enum.Material.Sandstone }
-local STEAM: Kit.Props = { Name = "Steam", Transparency = 0.35 }
+local SET = "WorldRedSteps"
+local SHADOW: Models.Options = { Shadow = true }
 
 local RedScenes = {}
 
-local function layer(index: number): Color3
-	return C.Layers[(index - 1) % #C.Layers + 1]
+-- A cloud of steam or smoke, `radius` in radius
+function RedScenes.Puff(folder: Instance, at: Vector3, radius: number, clear: number, name: string?): BasePart
+	local frame = CFrame.new(at) * CFrame.Angles(0, at.X + at.Y, 0)
+	return Models.Place(folder, SET, "Puff", frame, radius / 2, { Name = name or "Steam", Transparency = clear })
 end
 
 -- The first dry, flat, free spot on rings around a point, or nil
@@ -58,8 +56,6 @@ end
 
 -- A table mountain in stripes, with somebody's hut on top
 function RedScenes.Butte(folder: Instance, foot: Vector3, radius: number, height: number, dice: Kit.Dice)
-	local first = math.floor(dice.Range(1, 7))
-	local bands = { 0.34, 0.2, 0.28, 0.18 }
 	-- Down to the lowest ground under its rim, so that its foot never shows over a slope
 	local low = foot.Y
 	for step = 0, 11 do
@@ -71,110 +67,84 @@ function RedScenes.Butte(folder: Instance, foot: Vector3, radius: number, height
 			)
 		end
 	end
-	local deep = foot.Y - low + 8
-	local y = -deep
-	for index, share in bands do
-		local tall = (height + deep) * share
-		local wide = radius * (1.16 - index * 0.08) * (if index % 2 == 0 then 0.93 else 1)
-		Kit.Disc(folder, CFrame.new(foot + Vector3.new(0, y, 0)), wide, tall + 1, layer(first + index), ROCK)
-		y += tall
-	end
-	-- A skirt of fallen rock where the ground drops away, so the wall does not meet the slope in a straight line
-	if deep > 20 then
-		Kit.Disc(folder, CFrame.new(foot + Vector3.new(0, -deep, 0)), radius * 1.3, deep * 0.45, layer(first), ROCK)
-	end
-	local top = foot + Vector3.new(dice.Range(-0.3, 0.3) * radius, height, dice.Range(-0.3, 0.3) * radius)
-	Kit.Drum(folder, top, 5, 5, C.Carved, STONE)
-	Kit.Ball(folder, top + Vector3.new(0, 5.4, 0), 5.6, dice.Pick(C.Cloth), { Name = "Roof" })
-	Kit.Beam(folder, top + Vector3.new(9, 0, 2), top + Vector3.new(9, 14, 2), 0.9, C.Wood)
-	Kit.Box(folder, CFrame.new(top + Vector3.new(12, 12, 2)), Vector3.new(6, 4, 0.4), dice.Pick(C.Cloth))
+	local deep = foot.Y - low
+	local sink = math.max(0, deep + 1 - height * 0.2) -- the model reaches that much below its foot
+	Models.Place(
+		folder,
+		SET,
+		"Butte",
+		CFrame.new(foot - Vector3.new(0, sink, 0)) * CFrame.Angles(0, dice.Range(0, 6), 0),
+		Vector3.new(radius / 40, (height + sink) / 74, radius / 40),
+		SHADOW
+	)
+	local solid: Kit.Props = { Name = "Rock", Collide = true, Transparency = 1 }
+	local half = (height + deep) / 2
+	Kit.Drum(folder, foot - Vector3.new(0, deep + 4, 0), radius * 1.08, half + 4, C.Dark, solid)
+	Kit.Drum(folder, foot + Vector3.new(0, half - deep, 0), radius * 0.88, half, C.Dark, solid)
 end
 
 -- A hole that breathes
 function RedScenes.Vent(folder: Instance, at: Vector3, size: number)
-	local frame = Field.Frame(at.X, at.Z, 0, 0.6)
-	Kit.Disc(folder, frame * CFrame.new(0, -1.5, 0), size, 3.4, C.Dark, STONE)
-	local glow = Kit.Disc(
-		folder,
-		frame * CFrame.new(0, 1.7, 0),
-		size * 0.62,
-		0.4,
-		C.Ember,
-		{ Name = "Glow", Material = Enum.Material.Neon }
-	)
-	RedCraft.Light(glow, C.Ember, 28, 1.1)
-	for puff = 1, 3 do
-		local props: Kit.Props = table.clone(STEAM)
-		props.Transparency = 0.2 + puff * 0.18
-		Kit.Ball(
+	local vent = Models.Place(folder, SET, "Vent", Field.Frame(at.X, at.Z, size * 9, 0.6), size / 4.6, SHADOW)
+	RedCraft.Shine(vent, C.Ember, 28, 1.1)
+	for puff = 1, 2 do
+		RedScenes.Puff(
 			folder,
-			at + Vector3.new(puff * size * 0.22, size * (0.5 + puff * 1.15), puff * size * 0.1),
-			size * (0.5 + puff * 0.22),
-			C.Smoke,
-			props
+			at + Vector3.new(puff * size * 0.3, size * (0.3 + puff * 1.5), puff * size * 0.12),
+			size * (0.45 + puff * 0.3),
+			0.2 + puff * 0.2
 		)
 	end
 end
 
 -- Our own plant: a pale bent stalk with a flat, bright cap that throws a round shadow
 function RedScenes.Shadecap(folder: Instance, foot: Vector3, height: number, dice: Kit.Dice)
-	local lean = Vector3.new(dice.Range(-0.2, 0.2), 0, dice.Range(-0.2, 0.2)) * height
-	local head = foot + lean + Vector3.new(0, height, 0)
-	Kit.Beam(folder, foot - Vector3.new(0, 1.5, 0), head, height * 0.09 + 0.5, STALK, { Name = "Shadecap" })
-	local tilt = CFrame.new(head) * CFrame.Angles(lean.Z / height * 0.8, 0, -lean.X / height * 0.8)
-	local color = dice.Pick(CAP)
-	Kit.Disc(
-		folder,
-		tilt * CFrame.new(0, -0.4, 0),
-		height * 0.46,
-		height * 0.1 + 0.4,
-		color,
-		{ Name = "Shadecap", Shadow = true }
-	)
-	Kit.Ball(folder, (tilt * CFrame.new(0, height * 0.1, 0)).Position, height * 0.2, Kit.Shade(color, 0.25))
+	local frame = CFrame.new(foot) * CFrame.Angles(0, dice.Range(0, 6), 0)
+	Models.Place(folder, SET, "Shadecap", frame, height / 22, { Tint = dice.Pick(CAP), Shadow = true })
 end
 
 -- Low layered rock that the ground lost a bit of
 function RedScenes.Shelf(folder: Instance, at: Vector3, size: number, dice: Kit.Dice)
-	local first = math.floor(dice.Range(1, 7))
-	local frame = Field.Frame(at.X, at.Z, dice.Range(0, 6), 0.7)
-	Kit.Disc(folder, frame * CFrame.new(0, -2, 0), size * 1.25, 3.6, layer(first), STONE)
-	Kit.Disc(folder, frame * CFrame.new(size * 0.22, 1.4, size * 0.12), size * 0.86, 2.4, layer(first + 2), STONE)
-	Kit.Disc(folder, frame * CFrame.new(size * 0.4, 3.6, size * 0.26), size * 0.5, 2, layer(first + 5), STONE)
+	Models.Place(folder, SET, "Shelf", Field.Frame(at.X, at.Z, dice.Range(0, 6), 0.7), size / 9.6, SHADOW)
 end
 
--- Rails in a half ring around the coal, three little wagons, and a hole in a heap where they come from
+-- Rails in a half ring around the coal, three little wagons, and the mine they come from
 function RedScenes.Railway(folder: Instance, middle: Vector3, radius: number, dice: Kit.Dice)
 	local pieces, from = 9, dice.Range(0, 6)
-	local function point(index: number, out: number): Vector3
+	local function point(index: number): Vector3
 		local angle = from + index * math.pi / pieces
-		return Field.At(middle.X + math.cos(angle) * out, middle.Z + math.sin(angle) * out) + Vector3.new(0, 0.5, 0)
+		return Field.At(middle.X + math.cos(angle) * radius, middle.Z + math.sin(angle) * radius)
+			+ Vector3.new(0, 0.5, 0)
 	end
 	for index = 0, pieces - 1 do
-		Kit.Beam(folder, point(index, radius), point(index + 1, radius), 3.4, C.Wood, { Name = "Sleepers" })
-		for _, side in { -1.1, 1.1 } do
-			local a, b = point(index, radius + side), point(index + 1, radius + side)
-			Kit.Beam(folder, a + Vector3.new(0, 1.6, 0), b + Vector3.new(0, 1.6, 0), 0.6, RAIL, { Name = "Rail" })
+		local a, b = point(index), point(index + 1)
+		-- Three lengths of rail in each piece, so that the sleepers keep their distance
+		local way = b - a
+		local count = math.max(1, math.floor(way.Magnitude / 13 + 0.5))
+		for step = 0, count - 1 do
+			local size = Vector3.new(1.3, 1.3, way.Magnitude / count / 10)
+			Models.Place(folder, SET, "Track", CFrame.lookAt(a + way * (step / count), b + way), size)
 		end
 		if index % 3 == 1 then
-			local a, b = point(index, radius), point(index + 0.4, radius)
-			local frame = CFrame.lookAt(a + Vector3.new(0, 3.6, 0), b + Vector3.new(0, 3.6, 0))
-			Kit.Box(folder, frame, Vector3.new(3.4, 2.6, 4.6), dice.Pick(C.Cloth), { Name = "Wagon" })
-			Kit.Ball(folder, frame.Position + Vector3.new(0, 1.5, 0), 1.7, COAL, { Name = "Coal" })
+			local frame = CFrame.lookAt(a:Lerp(b, 0.4) + Vector3.new(0, 1.2, 0), b + Vector3.new(0, 1.2, 0))
+			Models.Place(folder, "WorldHomeFolk", "OreCart", frame, 1.35, { Name = "Wagon", Shadow = true })
 		end
 	end
-	local mouth = point(0, radius)
-	Kit.Ball(folder, mouth - Vector3.new(0, 2, 0), 9, layer(3), STONE)
-	Kit.Ball(
-		folder,
-		mouth + (point(1, radius) - mouth).Unit * 5.6 + Vector3.new(0, 1, 0),
-		4,
-		C.Hollow,
-		{ Name = "Mouth" }
-	)
-	local stop = point(pieces, radius)
-	Kit.Box(folder, CFrame.new(stop + Vector3.new(0, 2, 0)), Vector3.new(4.4, 3, 4.4), C.Carved, STONE)
-	Kit.Ball(folder, stop + Vector3.new(6, 1, 3), 4.5, COAL, { Name = "Coal" })
+	local mouth, first = point(0), point(1)
+	local out = Vector3.new(first.X - mouth.X, 0, first.Z - mouth.Z).Unit
+	RedThings.Doorway(folder, CFrame.lookAt(mouth, mouth + out), 13)
+	local stop = point(pieces)
+	Models.Place(folder, "WorldHomeFolk", "Stall", CFrame.lookAt(stop, middle), 1.5, SHADOW)
+	for lump = 1, 2 do
+		Models.Place(
+			folder,
+			"WorldNature",
+			"Rock",
+			CFrame.new(stop + Vector3.new(2 + lump * 4, -0.5, lump * 3)) * CFrame.Angles(0, lump * 2, 0),
+			1.4 + lump * 0.5,
+			{ Name = "Coal", Tint = COAL }
+		)
+	end
 end
 
 -- Three beehive kilns in a row, one of them hot, and what came out of them
@@ -182,63 +152,34 @@ function RedScenes.Kilns(folder: Instance, at: Vector3, dice: Kit.Dice)
 	local frame = Field.Frame(at.X, at.Z, dice.Range(0, 6), 0)
 	for index = -1, 1 do
 		local size = 6 + (index + 1) * 1.2
-		local kiln = frame * CFrame.new(index * 15, 0, 0)
-		Kit.Ball(
-			folder,
-			(kiln * CFrame.new(0, size * 0.35, 0)).Position,
-			size,
-			C.Clay,
-			{ Name = "Kiln", Shadow = true }
-		)
-		Kit.Drum(
-			folder,
-			(kiln * CFrame.new(0, size * 1.1, 0)).Position,
-			size * 0.3,
-			size * 0.6,
-			C.Dark,
-			{ Name = "Kiln" }
-		)
-		local hot = index == 1
-		local door = Kit.Ball(
-			folder,
-			(kiln * CFrame.new(0, size * 0.3, -size * 0.82)).Position,
-			size * 0.36,
-			if hot then C.Ember else C.Hollow,
-			{ Name = "Door", Material = if hot then Enum.Material.Neon else Enum.Material.SmoothPlastic }
-		)
-		if hot then
-			RedCraft.Light(door, C.Ember, 44, 1.8)
-			local puff = kiln * CFrame.new(1, size * 2.2, 0)
-			Kit.Ball(folder, puff.Position, size * 0.42, C.Smoke, STEAM)
-			Kit.Ball(folder, (puff * CFrame.new(2, size * 0.7, 1)).Position, size * 0.6, C.Smoke, STEAM)
+		local kiln = frame * CFrame.new(index * 15, 0, 0) * CFrame.Angles(0, index * -0.15, 0)
+		Models.Place(folder, SET, "Kiln", kiln, size / 6, SHADOW)
+		if index == 1 then
+			local fire = Models.Place(folder, SET, "Embers", kiln * CFrame.new(0, 0, -size * 1.3), 1.2)
+			RedCraft.Shine(fire, C.Ember, 44, 1.8)
+			local puff = (kiln * CFrame.new(1, size * 2.2, 0)).Position
+			RedScenes.Puff(folder, puff, size * 0.42, 0.25)
+			RedScenes.Puff(folder, puff + Vector3.new(2, size * 0.8, 1), size * 0.6, 0.45)
 		end
 	end
-	for pot = 1, 7 do
-		local foot = frame * CFrame.new(-21 + pot * 5.2, 0, -13 - (pot % 2) * 3)
-		local tall = dice.Range(2.4, 4.4)
-		Kit.Drum(folder, foot.Position, tall * 0.42, tall, Kit.Shade(C.Clay, dice.Range(-0.15, 0.3)), { Name = "Pot" })
+	for side = -1, 1, 2 do
+		local pots = frame * CFrame.new(side * 10, 0, -14 + side) * CFrame.Angles(0, side * 0.2, 0)
+		Models.Place(folder, SET, "Pots", pots, dice.Range(0.9, 1.15), SHADOW)
 	end
 end
 
 -- Where an old giant stepped when the rock was soft. Rain stays in the heel, so the tiny people garden there.
 function RedScenes.Footprint(folder: Instance, at: Vector3, angle: number, left: boolean, dice: Kit.Dice)
-	local frame = Field.Frame(at.X, at.Z, angle, 0.5) * CFrame.new(0, -0.5, 0)
+	local frame = Field.Frame(at.X, at.Z, angle, 0.7)
 	local side = if left then -1 else 1
-	local flat: Kit.Props = { Name = "Footprint", Material = Enum.Material.Sandstone }
-	Kit.Disc(folder, frame * CFrame.new(0, 0, 12), 9, 1, PRINT, flat)
-	Kit.Disc(folder, frame * CFrame.new(side * 1.5, 0, -7), 11.5, 1, PRINT, flat)
-	Kit.Box(folder, frame * CFrame.new(side * 0.8, 0.5, 3), Vector3.new(15, 1, 16), PRINT, flat)
-	for toe = 0, 3 do
-		local out = (toe - 1.5) * 6.4 * -side + side * 1.5
-		Kit.Disc(folder, frame * CFrame.new(out, 0, -21.5 + math.abs(toe - 1) * 1.6), 3.3 - toe * 0.3, 1, PRINT, flat)
-	end
-	Kit.Disc(folder, frame * CFrame.new(0, 0.3, 12.5), 5.6, 1, POOL, { Name = "Pool", Material = Enum.Material.Glass })
-	local garden = frame * CFrame.new(side * 2, 1, -7)
-	Kit.Disc(folder, garden, 7, 0.5, GARDEN, { Name = "Garden" })
-	Kit.Ball(folder, (garden * CFrame.new(-3, 1.6, 2)).Position, 2, Kit.Shade(GARDEN, -0.15))
-	Kit.Ball(folder, (garden * CFrame.new(3, 1.3, -2.4)).Position, 1.5, dice.Pick(C.Flowers))
-	Kit.Drum(folder, (garden * CFrame.new(1.4, 0, 3)).Position, 1.5, 2, C.Carved, STONE)
-	Kit.Ball(folder, (garden * CFrame.new(1.4, 2.1, 3)).Position, 1.7, dice.Pick(C.Cloth), { Name = "Roof" })
+	Models.Place(folder, "WorldHome", "Footprint", frame, Vector3.new(1.5, 1.5, 1.6), {
+		Tint = rgb(255, 190, 150),
+	})
+	Kit.Disc(folder, frame * CFrame.new(0, 0.1, 12), 5.4, 0.6, POOL, { Name = "Pool", Material = Enum.Material.Glass })
+	local garden = frame * CFrame.new(side * 2, 0.3, -7)
+	Models.Place(folder, SET, "Cushion", garden * CFrame.new(-3.5, 0, 2), 0.45)
+	Models.Place(folder, SET, "Cushion", garden * CFrame.new(3.6, 0, -3), 0.32, { Tint = dice.Pick(C.Flowers) })
+	Models.Place(folder, "WorldMarks", "Hut", garden * CFrame.new(1.4, 0, 3), 1.2, SHADOW)
 end
 
 -- x, z, radius, height

@@ -4,29 +4,24 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 
-local rgb = Color3.fromRGB
+local SET = "WorldRestFolk"
 local v3 = Vector3.new
 
-local function part(model: Model, shape: Enum.PartType, size: Vector3, offset: CFrame, color: Color3): Part
-	local piece = Instance.new("Part")
-	piece.Shape = shape
-	piece.Size = size
-	piece.CFrame = offset
-	piece.Color = color
-	piece.Material = Enum.Material.SmoothPlastic
-	piece.TopSurface = Enum.SurfaceType.Smooth
-	piece.BottomSurface = Enum.SurfaceType.Smooth
-	piece.Anchored = true
-	piece.CanCollide = false
-	piece.CanQuery = false
-	piece.CanTouch = false
-	piece.CastShadow = false
-	piece.Parent = model
-	if not model.PrimaryPart then
-		model.PrimaryPart = piece
+-- One model of art/world/restfolk.py as the whole creature
+local function creature(name: string, mesh: string): () -> Model
+	return function(): Model
+		local model = Instance.new("Model")
+		model.Name = name
+		model.PrimaryPart = Models.Place(model, SET, mesh, CFrame.identity, 1, { Name = "Body" })
+		return model
 	end
-	return piece
+end
+
+-- A creature is moved by the middle of its body; this puts its feet at `frame` instead
+local function standing(frame: CFrame, mesh: string): CFrame
+	return frame * CFrame.new(Models.Data(SET, mesh).At)
 end
 
 local function flat(from: Vector3, to: Vector3): (Vector3, number)
@@ -49,22 +44,12 @@ end
 -- Stone wrens: sit on the ground in a round little heap; fly up in a ring when a golem comes, come down when it stands still.
 local Wren: LifeConfig.Kind = {
 	Name = "StoneWren",
+	Meshes = SET,
 	Most = 12,
 	Apart = 70,
 	Where = "Ground",
 	Night = false,
-	Build = function(): Model
-		local model = Instance.new("Model")
-		model.Name = "StoneWren"
-		local body = part(model, Enum.PartType.Ball, v3(2.6, 2.6, 2.6), CFrame.new(0, 1.3, 0), rgb(252, 250, 244))
-		part(model, Enum.PartType.Ball, v3(1.7, 1.7, 1.7), body.CFrame * CFrame.new(0, 1, -1), rgb(252, 250, 244))
-		part(model, Enum.PartType.Block, v3(0.4, 0.4, 1), body.CFrame * CFrame.new(0, 0.9, -2.1), rgb(255, 168, 70))
-		for _, side in { -1, 1 } do
-			local wing = body.CFrame * CFrame.new(side * 1.6, 0.3, 0.3) * CFrame.Angles(0, 0, side * 0.5)
-			part(model, Enum.PartType.Block, v3(2.2, 0.3, 1.6), wing, rgb(196, 190, 174))
-		end
-		return model
-	end,
+	Build = creature("StoneWren", "Wren"),
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
 		local _, far = flat(state.Home, golem)
@@ -79,28 +64,21 @@ local Wren: LifeConfig.Kind = {
 		local at = state.Home
 			+ ring * (3 + up * 22)
 			+ v3(0, hop + up * (16 + state.Seed * 10) + math.sin(state.Clock * 9) * up * 0.6, 0)
-		return facing(at, v3(-ring.Z, 0, ring.X)) * CFrame.Angles(up * 0.2, 0, math.sin(state.Clock * 9) * up * 0.25)
+		return standing(
+			facing(at, v3(-ring.Z, 0, ring.X)) * CFrame.Angles(up * 0.2, 0, math.sin(state.Clock * 9) * up * 0.25),
+			"Wren"
+		)
 	end,
 }
 
 -- Pebble mice: grey and round. They trot about; when a golem is near they tuck in and are a pebble.
 local Mouse: LifeConfig.Kind = {
 	Name = "PebbleMouse",
+	Meshes = SET,
 	Most = 10,
 	Apart = 55,
 	Where = "Ground",
-	Build = function(): Model
-		local model = Instance.new("Model")
-		model.Name = "PebbleMouse"
-		local body = part(model, Enum.PartType.Ball, v3(2.4, 2.4, 2.4), CFrame.new(0, 1, 0), rgb(158, 156, 148))
-		part(model, Enum.PartType.Ball, v3(1.4, 1.4, 1.4), body.CFrame * CFrame.new(0, 0.2, -1.3), rgb(172, 170, 160))
-		for _, side in { -1, 1 } do
-			local ear = body.CFrame * CFrame.new(side * 0.6, 0.9, -1.2)
-			part(model, Enum.PartType.Ball, v3(0.8, 0.8, 0.8), ear, rgb(232, 178, 170))
-		end
-		part(model, Enum.PartType.Block, v3(0.25, 0.25, 2), body.CFrame * CFrame.new(0, -0.5, 1.9), rgb(232, 178, 170))
-		return model
-	end,
+	Build = creature("PebbleMouse", "Mouse"),
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
 		local _, far = flat(state.Home, golem)
@@ -115,29 +93,18 @@ local Mouse: LifeConfig.Kind = {
 		local at = state.Home + v3(math.cos(turn) * wide, 0, math.sin(turn * 1.3) * wide * 0.6)
 		local way = v3(-math.sin(turn) * wide, 0, math.cos(turn * 1.3) * wide * 0.78)
 		local bob = math.abs(math.sin(clock * 7)) * 0.35 * (1 - hide)
-		return facing(at + v3(0, bob - hide * 0.9, 0), way) * CFrame.Angles(-hide * 0.5, 0, 0)
+		return standing(facing(at + v3(0, bob - hide * 0.9, 0), way) * CFrame.Angles(-hide * 0.5, 0, 0), "Mouse")
 	end,
 }
 
 -- Long-eared hares: curious. They come a little way after a golem that walks by, and stop at a polite distance.
 local Hare: LifeConfig.Kind = {
 	Name = "RestHare",
+	Meshes = SET,
 	Most = 8,
 	Apart = 95,
 	Where = "Ground",
-	Build = function(): Model
-		local model = Instance.new("Model")
-		model.Name = "RestHare"
-		local body = part(model, Enum.PartType.Ball, v3(3.4, 3.4, 3.4), CFrame.new(0, 1.6, 0), rgb(214, 196, 164))
-		local head =
-			part(model, Enum.PartType.Ball, v3(2.2, 2.2, 2.2), body.CFrame * CFrame.new(0, 1.7, -1), rgb(222, 206, 176))
-		for _, side in { -1, 1 } do
-			local ear = head.CFrame * CFrame.new(side * 0.5, 1.9, 0.2) * CFrame.Angles(0.15, 0, side * -0.12)
-			part(model, Enum.PartType.Block, v3(0.6, 2.8, 0.4), ear, rgb(222, 206, 176))
-		end
-		part(model, Enum.PartType.Ball, v3(1.2, 1.2, 1.2), body.CFrame * CFrame.new(0, -0.3, 1.7), rgb(252, 250, 244))
-		return model
-	end,
+	Build = creature("RestHare", "Hare"),
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
 		local way, far = flat(state.Home, golem)
@@ -155,29 +122,19 @@ local Hare: LifeConfig.Kind = {
 		-- Standing still, it sits up and looks at the golem
 		local look = if moving then step else flat(at, golem)
 		local sit = if moving then 0 else 0.35 + math.sin(state.Clock * 1.3 + state.Seed * 6) * 0.05
-		return facing(at + v3(0, hop, 0), look) * CFrame.Angles(sit, 0, 0)
+		return standing(facing(at + v3(0, hop, 0), look) * CFrame.Angles(sit, 0, 0), "Hare")
 	end,
 }
 
 -- Dusk moths: pale lights that drift over the meadow at night and gather round a golem like a slow crown.
 local Moth: LifeConfig.Kind = {
 	Name = "DuskMoth",
+	Meshes = SET,
 	Most = 14,
 	Apart = 60,
 	Where = "Air",
 	Night = true,
-	Build = function(): Model
-		local model = Instance.new("Model")
-		model.Name = "DuskMoth"
-		local body = part(model, Enum.PartType.Ball, v3(1.2, 1.2, 1.2), CFrame.new(), rgb(206, 196, 255))
-		body.Material = Enum.Material.Neon
-		for _, side in { -1, 1 } do
-			local wing = CFrame.new(side * 1.1, 0.2, 0) * CFrame.Angles(0, 0, side * 0.6)
-			local piece = part(model, Enum.PartType.Block, v3(1.8, 0.15, 1.3), wing, rgb(236, 232, 255))
-			piece.Transparency = 0.25
-		end
-		return model
-	end,
+	Build = creature("DuskMoth", "Moth"),
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
 		local _, far = flat(state.Home, golem)

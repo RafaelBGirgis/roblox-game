@@ -26,6 +26,30 @@ local function fail(text: string)
 	table.insert(failures, text)
 end
 
+-- How far it is seen: further for a big golem and a camera far away, up to a limit; never more of it alive.
+do
+	local Rules = Loader.Require("src/shared/LifeRules.luau")
+	local reach, away = LifeConfig.SpawnDistance, LifeConfig.DropDistance
+	for what, holds in
+		{
+			["a small golem, the camera close"] = Rules.Stretch(1, 0) == 1,
+			["a bigger golem"] = Rules.Stretch(10, 50) > Rules.Stretch(5, 50),
+			["a camera further away"] = Rules.Stretch(5, 200) > Rules.Stretch(5, 50),
+			["the limit"] = Rules.Stretch(1000, 1e6) == LifeConfig.StretchMost,
+			["no number"] = Rules.Stretch(0 / 0, 10) == 1,
+			["near stays"] = Rules.Keeps(reach, reach, away, false),
+			["in view stays longer"] = Rules.Keeps(away - 1, reach, away, true)
+				and not Rules.Keeps(away - 1, reach, away, false),
+			["beyond both goes"] = not Rules.Keeps(away + 1, reach, away, true),
+			["at most 40 alive"] = LifeConfig.Creatures <= 40,
+		}
+	do
+		if not holds then
+			fail(`LifeRules: {what}`)
+		end
+	end
+end
+
 -- The extra sounds use only the recordings SoundConfig has.
 local known = {}
 for _, def in SoundConfig do

@@ -129,4 +129,17 @@ return function(h)
 		check(Rules.Reach == 900, "900 studs, as OVERWORLD.md says")
 		check(Rules.Clock(125) == "2:05" and Rules.Clock(0) == "0:00" and Rules.Clock(59.2) == "1:00", "m:ss")
 	end)
+
+	h.test("the end is told once it is over, to those who were told of the beginning", function()
+		for index, moment in Config.Moments do
+			local begun = first + (index - 1) * every
+			check(Rules.Farewell(index, Rules.At(begun + long / 2)) == nil, `{index}: told while it is on`)
+			for _, seconds in { begun + long + 0.1, begun + every + 0.1 } do -- just after, or when the next is on already
+				local line = Rules.Farewell(index, Rules.At(seconds))
+				check(line ~= nil and line:find(moment.Name, 1, true) == 1, `{index}: no word at its end`)
+				check(line == nil or #line <= 70, `{index}: too long`)
+				check(Rules.Farewell(nil, Rules.At(seconds)) == nil, `{index}: told to somebody who knew of nothing`)
+			end
+		end
+	end)
 end

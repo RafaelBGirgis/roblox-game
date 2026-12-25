@@ -5,11 +5,14 @@
 -- without lag, and moving it (a shake, a drop) is a single Weld.C0. Named joints are bits that turn or bob.
 -- With no body part the shapes are anchored instead (previews, ghosts).
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local MeshConfig = require(Shared.Config.MeshConfig)
+local Meshes = require(Shared.Meshes)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
 local Kit = {}
 
--- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks)
+-- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks). From "Cliff1" on: meshes of a cavern's rock
+-- (art/cavern, MeshConfig.Shapes)
 export type Shape =
 	"Block"
 	| "Wedge"
@@ -22,6 +25,21 @@ export type Shape =
 	| "Rock4"
 	| "Rock5"
 	| "Rock6"
+	| "Cliff1"
+	| "Cliff2"
+	| "Cliff3"
+	| "Nose"
+	| "Nook"
+	| "Top1"
+	| "Top2"
+	| "Slope"
+	| "Vault"
+	| "Boulder1"
+	| "Boulder2"
+	| "Rubble"
+	| "Spire"
+	| "Rib"
+	| "Heart"
 -- Levels of detail: 1 = blocks from far away, 2 = low, 3 = medium, 4 = high. A shape names the smallest level it is
 -- part of, and with `Until` the largest one: a plain stand-in for what the higher levels draw with more parts.
 export type Level = number
@@ -165,8 +183,35 @@ local function paint(part: BasePart, spec: Spec, detail: Level)
 	part.CastShadow = spec.Level <= 2 and size.X * size.Y * size.Z > SHADOW_FROM[detail] and not clear
 end
 
--- A boulder, or nil if the shape is none. Without the imported meshes (Shared.Rocks) it is a plain block.
+-- A mesh out of MeshConfig.Shapes, or what stands in for it
+local function modelled(shape: Shape): BasePart?
+	local known = MeshConfig.Shapes[shape]
+	if known == nil then
+		return nil
+	end
+	local mesh = Meshes.Get(known.Set, shape)
+	if mesh then
+		local part = mesh:Clone()
+		part.Anchored = false
+		return part
+	end
+	local part = Instance.new("Part")
+	if known.StandIn ~= "Block" then
+		local round = Instance.new("SpecialMesh")
+		round.MeshType = Enum.MeshType.Sphere
+		round.Scale = if known.StandIn == "None" then Vector3.zero else Vector3.one
+		round.Parent = part
+	end
+	return part
+end
+
+-- A boulder or a modelled mesh, or nil if the shape is neither. Without the imported meshes (Shared.Rocks) a boulder is a
+-- plain block.
 function Kit.Rock(shape: Shape): BasePart?
+	local made = modelled(shape)
+	if made then
+		return made
+	end
 	if string.sub(shape, 1, 4) ~= "Rock" then
 		return nil
 	end
@@ -400,6 +445,40 @@ function Kit.Redraw(handle: Handle, sketch: Sketch): number
 	end
 	handle.Items = items
 	return touched
+end
+
+-- Puts the modelled meshes in where parts stood in for them until now. Returns how many. A part that rides on a body gets a
+-- weld of its own before it comes into the world, so nothing moves.
+function Kit.Dress(handle: Handle): number
+	local dressed = 0
+	for _, item in handle.Items do
+		local old = item.Part
+		if item == handle.Root or MeshConfig.Shapes[item.Spec.Shape] == nil or old:IsA("MeshPart") then
+			continue
+		end
+		local part = modelled(item.Spec.Shape)
+		if part == nil or not part:IsA("MeshPart") then
+			continue
+		end
+		part.Name, part.Color, part.Material = old.Name, old.Color, old.Material
+		part.Transparency, part.CastShadow = old.Transparency, old.CastShadow
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+		part.Massless, part.RootPriority, part.Anchored = true, -127, old.Anchored
+		part.Size, part.CFrame = old.Size, old.CFrame
+		local weld = item.Weld
+		if weld then
+			local fresh = Instance.new("Weld")
+			fresh.C0, fresh.C1 = weld.C0, weld.C1
+			fresh.Part0, fresh.Part1 = weld.Part0, part
+			fresh.Parent = part
+			item.Weld = fresh
+		end
+		part.Parent = old.Parent
+		item.Part = part
+		old:Destroy()
+		dressed += 1
+	end
+	return dressed
 end
 
 -- Moves the whole thing relative to its place, in studs.
