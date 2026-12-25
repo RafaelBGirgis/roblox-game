@@ -323,7 +323,7 @@ do
 			end
 			if goal and goal.Tool and goal.Grid then
 				local cave = Words.IsCave(goal.Grid)
-				local digs = table.find({ "Dig", "Unmark", "Fill", "Floor" }, goal.Tool) ~= nil
+				local digs = table.find({ "Dig", "Unmark", "Fill", "Floor", "Raise" }, goal.Tool) ~= nil
 				check(cave == digs, `{id}: {goal.Tool} in {goal.Grid}`)
 			end
 			check(#request.Text <= 74, `{id} is short enough: {#request.Text}`)
