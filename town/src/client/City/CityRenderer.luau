@@ -30,6 +30,7 @@ local TownConfig = require(Shared.Config.TownConfig)
 
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
+local InnerLand = require(City.InnerLand)
 local DeckLand = require(City.DeckLand)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
@@ -336,8 +337,9 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+		Inner = (state :: any).Inner,
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
+	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{InnerLand.Sign(view)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.

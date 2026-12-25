@@ -18,6 +18,7 @@ local GridConfig = require(Shared.Config.GridConfig)
 local LandStyle = require(Shared.Config.LandStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
+local InnerLand = require(script.Parent.InnerLand)
 local Kit = require(script.Parent.Parent.Town.Kit)
 local Land = require(script.Parent.Land)
 
@@ -337,13 +338,13 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		local band = if level <= 1 then 1 else (row - 1) // ROCK.Band + 1
 		for column = 1, columns do
 			if open[row * wide + column] == 0 then
-				kinds[(row - 1) * columns + column] = band
+				kinds[(row - 1) * columns + column] = band * 4 + InnerLand.Layer(view.Id, column, row)
 			end
 		end
 	end
 	Land.Breathe(memo, 30)
 	for _, rect in Land.Rects(columns, rows, nil, kinds) do
-		local band = rect.Kind
+		local band, depth = rect.Kind // 4, rect.Kind % 4
 		if again(`r{rect.R1 * wide + rect.C1}`, `{rect.C2}.{rect.R2}`) then
 			continue
 		end
@@ -353,7 +354,7 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			(rect.R2 - rect.R1 + 1) * CELL + 0.001,
 			back - front,
 			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
-			if level <= 1 then layer((rect.R1 + rect.R2) // 2) else layers[band],
+			InnerLand.Ground(view.Id, depth, if level <= 1 then layer((rect.R1 + rect.R2) // 2) else layers[band]),
 			stone
 		)
 	end
@@ -434,6 +435,18 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			end
 		end
 	end
+	InnerLand.Draw(b, {
+		View = view,
+		Level = level,
+		Memo = memo,
+		Kind = kind,
+		Wall = wall,
+		Face = function(y: number): number
+			return faceAt(shape, y)
+		end,
+	}, function(column: number, row: number): boolean
+		return (open[row * wide + column] or 0) ~= 0
+	end)
 	if level < 2 then
 		return
 	end
