@@ -656,7 +656,7 @@ function CityMath.Hit(id: GridId, from: Vector3, along: Vector3, inside: boolean
 	local front = center.Z - grid.Rows * CELL / 2
 	local beside: Vector2? = nil
 	for step = 0, steps - 1 do
-		local far = (center.Y - (if shelf then shelf.Drop * step else 0) - from.Y) / along.Y
+		local far = Grid.Meets(id, from, along, step) -- on a hill sooner than on level ground
 		local at = from + along * far
 		local column = (at.X - center.X) / CELL + grid.Columns / 2
 		if shelf == nil then

@@ -54,7 +54,18 @@ SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "bat
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
-    "\t\tVector3 = { new = function(x, y, z) return { X = x or 0, Y = y or 0, Z = z or 0 } end },\n"
+    # With the arithmetic that Config/GolemShape does while it loads
+    "\t\tVector3 = (function()\n"
+    "\t\t\tlocal meta = {}\n"
+    "\t\t\tlocal function new(x, y, z) return setmetatable({ X = x or 0, Y = y or 0, Z = z or 0 }, meta) end\n"
+    "\t\t\tlocal function each(a) return if type(a) == 'number' then new(a, a, a) else a end\n"
+    "\t\t\tmeta.__add = function(a, b) return new(a.X + b.X, a.Y + b.Y, a.Z + b.Z) end\n"
+    "\t\t\tmeta.__sub = function(a, b) return new(a.X - b.X, a.Y - b.Y, a.Z - b.Z) end\n"
+    "\t\t\tmeta.__unm = function(a) return new(-a.X, -a.Y, -a.Z) end\n"
+    "\t\t\tmeta.__mul = function(a, b) a, b = each(a), each(b) return new(a.X * b.X, a.Y * b.Y, a.Z * b.Z) end\n"
+    "\t\t\tmeta.__div = function(a, b) a, b = each(a), each(b) return new(a.X / b.X, a.Y / b.Y, a.Z / b.Z) end\n"
+    "\t\t\treturn { new = new, zero = new(0, 0, 0), one = new(1, 1, 1) }\n"
+    "\t\tend)(),\n"
     "\t\tEnum = setmetatable({}, { __index = function(_, enum)\n"
     "\t\t\treturn setmetatable({}, { __index = function(_, item) return enum .. \".\" .. item end })\n"
     "\t\tend }),\n"
@@ -92,6 +103,7 @@ def main() -> int:
         (shared / "Client").mkdir()
         for module in ("CavePaths.luau", "CaveWalk.luau"):
             shutil.copyfile(TESTS.parent / "src" / "client" / "Town" / module, shared / "Client" / module)
+        shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "ViewMath.luau", shared / "Client" / "ViewMath.luau")
         unit.SHARED = shared
         jobs: list[tuple[str, list[str], Path]] = []
         for test in tests:

@@ -30,6 +30,13 @@ return function(h)
 		for _, id in Grid.Ids do
 			check(Grid.Valid(id, state.Land[id].Cells), `{name}: {id}`)
 			check(#state.Land[id].Found == Grid.Count(id), `{name}: {id}`)
+			-- Moats and ponds lie in the valleys, as a player's do
+			for cell = 1, Grid.Count(id) do
+				if string.sub(state.Land[id].Cells, cell, cell) == "w" and Grid.OnHill(id, cell) then
+					local column, row = Grid.At(id, cell)
+					check(false, `{name}: water on a hill of {id} at {column}, {row}`)
+				end
+			end
 		end
 	end
 

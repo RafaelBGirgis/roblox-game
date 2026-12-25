@@ -243,8 +243,10 @@ local Ways: { Way } = {
 --     (those on UpperTorso as they stand there). `Kind` keeps a move to one kind of stone. `From` tells stones of one name apart. Without a Size the stone is
 --     hidden while the cave is open; the others look the same while the limb is closed and can be set for good.
 --   * DoorLow does the same for GolemShape.Door.Low.
+--   * Door: the stone of the open chest door that waits low on this side lies on a seated golem's shin, before the
+--     opening: it is not shown while the cave is open.
 export type Move = { Kind: string?, On: string, Name: string, From: Vector3?, At: Vector3?, Size: Vector3? }
-export type Shell = { Low: Vector3, High: Vector3, Moves: { Move } }
+export type Shell = { Low: Vector3, High: Vector3, Moves: { Move }, Door: boolean? }
 -- A bent elbow brings the cave up against the front of the upper arm: that draws back. Clay's is round
 local ELBOW: { Move } = {
 	{ Kind = "Clay", On = "RightUpperArm", Name = "Arm", At = v(0.3, 0.011, 0.16), Size = v(0.56, 0.68, 0.68) },
@@ -257,7 +259,8 @@ end
 local KNEE: { Move } = {
 	{ On = "RightUpperLeg", Name = "Thigh", At = v(0.04, -0.14, 0.225), Size = v(1.0, 0.94, 0.53) },
 }
--- Lifted to sit, the shins come up against the lower corners of the chest
+-- Lifted to sit, the shins come up against the lower corners of the chest. A seated golem's shin is looked into from
+-- above, so nothing of the chest may hang over its room either: both stones of the corner are hidden, none is moved
 local function knee(...: Move): { Move }
 	local moves = table.clone(KNEE)
 	for _, move in { ... } do
@@ -265,25 +268,19 @@ local function knee(...: Move): { Move }
 	end
 	return moves
 end
-local LEFT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(-0.8, -1.1, -1.12) }, {
-	On = "UpperTorso",
-	Name = "Rim",
-	From = v(-1.03, -0.56, -1.07),
-	At = v(-1.03, -0.42, -1.07),
-	Size = v(0.26, 0.5, 0.22),
-})
-local RIGHT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(0.84, -1.08, -1.13) }, {
-	On = "UpperTorso",
-	Name = "Rim",
-	From = v(1.04, -0.46, -1.09),
-	At = v(1.04, -0.38, -1.09),
-	Size = v(0.3, 0.56, 0.24),
-})
+local LEFT_KNEE = knee(
+	{ On = "UpperTorso", Name = "Rim", From = v(-0.8, -1.1, -1.12) },
+	{ On = "UpperTorso", Name = "Rim", From = v(-1.03, -0.56, -1.07) }
+)
+local RIGHT_KNEE = knee(
+	{ On = "UpperTorso", Name = "Rim", From = v(0.84, -1.08, -1.13) },
+	{ On = "UpperTorso", Name = "Rim", From = v(1.04, -0.46, -1.09) }
+)
 local Shells: { [GridId]: Shell } = {
 	LeftArm = { Low = v(-0.84, -0.9, -0.52), High = v(0.28, 0.34, 0.18), Moves = ELBOW },
 	RightArm = { Low = v(-0.28, -0.9, -0.52), High = v(0.84, 0.34, 0.18), Moves = ELBOW },
-	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE },
-	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE },
+	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE, Door = true },
+	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE, Door = true },
 	Skull = { Low = v(-0.62, -0.6, -0.11), High = v(0.62, 0.56, 0.57), Moves = {} },
 }
 
@@ -300,6 +297,55 @@ local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top:
 	{ Grid = "Chest", Left = 1, Right = 16, Bottom = 36, Top = 37 },
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
+
+-- Gentle hills on the decks, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
+-- its middle cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there
+-- (cells), Up its height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
+-- Between the hills of a deck valleys lead to its rim, wide enough for a river; tests/grid_test checks that.
+-- A rocky hill has steeper sides, and rock shows on them.
+export type Hill = { Column: number, Row: number, Wide: number, Deep: number, Up: number, Rocky: boolean? }
+local function hill(column: number, row: number, wide: number, deep: number, up: number, rocky: boolean?): Hill
+	return { Column = column, Row = row, Wide = wide, Deep = deep, Up = up, Rocky = rocky }
+end
+-- A hill is the cap of a flattened ball that is this much wider than what shows of it
+local HillWider = { Gentle = 1.05, Rocky = 1.02 }
+local SHOULDER: { Hill } = {
+	-- A valley runs from the front rim to the back one between them, and one across along the first street
+	hill(10, 26, 6, 7, 0.108), -- the outer back corner, with a knoll on it
+	hill(9.8, 26.8, 4.2, 4.6, 0.145),
+	hill(23.2, 8.5, 6.6, 7, 0.125),
+	hill(7.4, 9, 5.8, 6.4, 0.105),
+	hill(24.5, 27.5, 5, 5.6, 0.09),
+}
+local function mirrored(hills: { Hill }, columns: number): { Hill }
+	local result: { Hill } = {}
+	for index, one in hills do
+		result[index] = hill(columns + 1 - one.Column, one.Row, one.Wide, one.Deep, one.Up, one.Rocky)
+	end
+	return result
+end
+local Hills: { [GridId]: { Hill } } = {
+	LeftShoulder = SHOULDER,
+	RightShoulder = mirrored(SHOULDER, Grids.RightShoulder.Columns),
+	Back = { -- each on one terrace
+		hill(10, 6.5, 8, 3.4, 0.055),
+		hill(33, 6.3, 7, 3.4, 0.06),
+		hill(9, 16.8, 7.5, 3.4, 0.06),
+		hill(35, 16.6, 6.5, 3.6, 0.055),
+		hill(21, 26.8, 9, 3.4, 0.055),
+	},
+	Crown = {
+		-- For a castle. No higher: under it lies the skull's cave (tests/grid_fit)
+		hill(18, 15.5, 8.5, 7.5, 0.1, true),
+		hill(11, 30, 5, 2.6, 0.045),
+		hill(26.2, 30, 4.2, 2.6, 0.04),
+	},
+}
+
+-- Water is level or falls, so it stays in the valleys: a cell may be painted with it where the ground of every hill, its
+-- foot under the meadow included (Grid.Skin), lies lower than this. Just under a river's surface (LandStyle.WaterTop), so
+-- that no hill shows in the water.
+local HillFoot = -0.024
 
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
@@ -332,5 +378,8 @@ return table.freeze({
 	Heart = table.freeze(Heart),
 	Start = table.freeze(Start),
 	Paths = table.freeze(Paths),
+	Hills = table.freeze(Hills),
+	HillFoot = HillFoot,
+	HillWider = table.freeze(HillWider),
 	Secrets = table.freeze(Secrets),
 })

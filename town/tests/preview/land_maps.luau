@@ -233,9 +233,9 @@ Maps.Full = {
 		p:Row(31, 36, { "House", 1, "GlowCaps" })
 	end,
 	LeftShoulder = function(p)
-		-- Fields along a brook
-		p:Line("w", 2, { { 17, 1 }, { 16, 9 }, { 18, 18 }, { 16, 26 }, { 17, 34 } })
-		p:Box(15, 12, 20, 15, "w")
+		-- Fields along a brook, which keeps to the valley between the hills and widens into a pond where they part
+		p:Line("w", 2, { { 14, 1 }, { 14, 14 }, { 17, 18 }, { 17, 34 } })
+		p:Box(14, 15, 18, 17, "w")
 		p:Line("r", 1, { { 26, 17 }, { 4, 17 } })
 		p:Line("r", 1, { { 4, 18 }, { 4, 18 } })
 		p:Line("r", 1, { { 7, 17 }, { 7, 4 }, { 13, 4 } })
@@ -284,7 +284,8 @@ Maps.Full = {
 		p:Row(4, 2, { "OreMine", 1, "CoalPit" })
 	end,
 	Back = function(p)
-		p:Line("w", 2, { { 31, 1 }, { 31, 7 }, { 33, 13 }, { 32, 20 }, { 32, 30 } })
+		-- The stream falls from terrace to terrace between the hills, and goes round the last one
+		p:Line("w", 2, { { 24, 1 }, { 24, 21 }, { 31, 21 }, { 31, 30 } })
 		p:Line("r", 1, { { 2, 12 }, { 41, 12 } })
 		p:Line("r", 1, { { 8, 4 }, { 8, 30 } })
 		p:Line("r", 1, { { 8, 4 }, { 38, 4 }, { 38, 25 } })
@@ -322,9 +323,10 @@ Maps.Full = {
 	end,
 	Crown = function(p)
 		-- The river comes in at the back, runs round the castle as its moat and falls over the brow
-		p:Box(7, 5, 28, 24, "w")
-		p:Box(9, 7, 26, 22, ".")
-		p:Line("w", 2, { { 24, 34 }, { 23, 28 }, { 24, 24 } })
+		-- It keeps to the foot of the castle's hill
+		p:Box(6, 5, 29, 25, "w")
+		p:Box(8, 7, 27, 23, ".")
+		p:Line("w", 2, { { 20, 34 }, { 20, 25 } })
 		p:Line("w", 2, { { 7, 10 }, { 1, 12 } })
 		p:Line("#", 1, { { 9, 7 }, { 26, 7 }, { 26, 22 }, { 9, 22 }, { 9, 7 } })
 		p:Line("r", 1, { { 18, 1 }, { 18, 9 } })
