@@ -12,6 +12,7 @@ export type Act =
 	| "Hoe"
 	| "Hammer"
 	| "Pick"
+	| "Dig" -- at a marked cell of rock
 	| "Fish"
 	| "Water"
 	| "Drill"
@@ -189,19 +190,20 @@ local CityPeopleConfig = {
 	CastPerFrame = 2, -- new figures at most
 	PlanSeconds = 3, -- errands are planned anew at most this often
 	GraphsPerFrame = 1, -- districts whose ways are worked out anew
+	GraphSeconds = 0.7, -- and none more often than this, however fast they dig
 
-	-- A body, in units: a cottage is 0.28 high
-	Height = 0.076,
+	-- A body, in units: a cottage is 0.14 high, a cell 0.046, and a tunnel may be one cell high
+	Height = 0.04,
 	Skins = { rgb(255, 219, 186), rgb(234, 186, 142), rgb(190, 132, 92), rgb(128, 86, 62), rgb(248, 204, 160) },
 	ChildSize = 0.68,
 	ResidentSize = 1.14,
 	HatRoom = 1.24, -- how much higher than their body a resident is with a hat on
-	NameWithin = 7, -- units from the camera in which a resident's name shows
+	NameWithin = 4.5, -- units from the camera in which a resident's name shows
 	Soldier = { Coat = rgb(176, 52, 52), Trim = rgb(236, 224, 200), Hat = rgb(150, 158, 176) },
 	Traveller = { Pack = rgb(150, 104, 62) }, -- on the back of those who set out
 
 	-- Walking
-	Walk = 0.105,
+	Walk = 0.07,
 	PanicSpeedup = 3.2,
 	Hurry = 2.1,
 	ChildHurry = 1.5,
@@ -209,17 +211,17 @@ local CityPeopleConfig = {
 	LoadSlow = 0.85,
 	CartSlow = 0.75,
 	Climb = 0.8, -- share of the walking speed
-	SideSpeed = 0.13, -- units per second towards the viewer or away
+	SideSpeed = 0.08, -- units per second towards the viewer or away
 	TerraceOut = 0.075, -- from the middle of the last cell of a terrace to the top of its ladder (DeckLand draws it)
 	TerraceLean = 0.1, -- its foot stands this much further out
 	RoadLane = 0.24, -- in cells to the right of the middle: they pass each other
 	RoadSpread = 0.14, -- and some walk nearer to the middle than others
 	Crowded = 0.5, -- people per cell of ground at most
-	Lane = 0.215, -- in a cave they walk this far out from the middle, in front of the houses
-	LaneSpread = 0.022,
-	LadderOut = 0.17,
-	ClimbOut = 0.2,
-	DeepIn = 0.16, -- how far back they gather where nothing stands
+	Lane = 0.115, -- in a cave they walk this far out from the middle, in front of the houses
+	LaneSpread = 0.012,
+	LadderOut = 0.135,
+	ClimbOut = 0.152,
+	DeepIn = 0.03, -- how far back they gather where nothing stands
 	OutBeyond = 0.05, -- in front of all rock
 
 	FloodDeep = 0.07, -- how high the water stands in the streets at flood 1; they swim in it
@@ -227,21 +229,21 @@ local CityPeopleConfig = {
 	CastShare = 0.04, -- a district with a smaller share of the view gets nobody
 
 	-- Hopping, falling and ducking, as in client/Town/CaveWalk
-	HopSeconds = 0.5,
-	JumpHeight = 0.04,
-	DropSpeed = 0.5,
-	DropGain = 1.4,
-	DuckSpeed = 1.3,
-	RopeFrom = 5, -- a climb of so many cells gets a rope ladder
+	HopSeconds = 0.4,
+	JumpHeight = 0.02,
+	DropSpeed = 0.4,
+	DropGain = 1,
+	DuckSpeed = 0.8,
+	RopeFrom = 8, -- a climb of so many cells gets a rope ladder
 	LadderNoise = 3, -- a ladder in front of a house counts as so many cells longer, twice that before its door
-	HangRows = 6,
+	HangRows = 12,
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight
 	WaySeconds = 0.8,
-	WayDeep = 0.1, -- the steps down from a deck
+	WayDeep = 0.06, -- the steps down from a deck
 	RopeDeep = 0.42,
-	RopeOut = 1.3, -- cells from the last ground, past the bushes on the rim
+	RopeOut = 2.4, -- cells from the last ground, past the bushes on the rim
 
 	-- What they do, as shares of the figures. A share without errands goes to the others.
 	Shares = {
@@ -260,9 +262,9 @@ local CityPeopleConfig = {
 	UserShare = 0.6, -- of what is made goes straight to a workshop that needs it, if there is one
 	Needy = { "Bread", "Fish", "Mushrooms", "Stew", "Cloth", "Soap", "Ale", "Water" }, -- in the shoppers' baskets
 	CartShare = 0.4, -- of the carriers whose way is all road
-	CartFrom = 5, -- cells at least
-	CartLag = 0.08,
-	SheepLag = 0.055,
+	CartFrom = 9, -- cells at least
+	CartLag = 0.045,
+	SheepLag = 0.03,
 	HerdSheep = 2,
 	PartyMost = 4, -- people seen leaving on one expedition
 	PartySeconds = 30, -- a return seen later than this is not played
@@ -287,6 +289,7 @@ local CityPeopleConfig = {
 		Hoe = { 7, 16 },
 		Hammer = { 7, 16 },
 		Pick = { 6, 14 },
+		Dig = { 4, 8 },
 		Fish = { 10, 22 },
 		Water = { 5, 11 },
 		Drill = { 40, 60 },
@@ -300,12 +303,17 @@ local CityPeopleConfig = {
 	} :: { [string]: { number } },
 
 	-- When the player digs
-	SeenWithin = 0.6,
+	SeenWithin = 0.35,
 	CheerSeconds = 0.9,
-	CheerAgain = 3,
-	Diggers = 4,
-	DigWithin = 7,
-	NewCaveCells = 24,
+	CheerAgain = 9,
+	Diggers = 5, -- in one cave
+	DigPlaces = 12, -- marked cells at the edge of a cave where they may work at the same time
+	DigUp = 6, -- cells over their heads at most
+	DigHurry = 1.6, -- times as fast on their way to the rock
+	HaulShare = 0.4, -- of those whose rock is dug away: they carry it off, the others take the next one
+	Rubble = "Stone", -- what they carry away looks like this good
+	DigWithin = 14,
+	NewCaveCells = 40,
 
 	-- A bubble over a home whose people miss something
 	NeedBelow = 0.6, -- of a need met, 0..1

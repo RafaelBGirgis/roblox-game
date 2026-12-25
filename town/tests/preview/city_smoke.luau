@@ -31,12 +31,16 @@ Loader.Environment.workspace = {
 		return name == "IsNight" and night
 	end,
 }
-Loader.Environment.os = { clock = function()
-	return clock
-end }
-Loader.Environment.Ray = { new = function(origin, direction)
-	return { Origin = origin, Direction = direction }
-end }
+Loader.Environment.os = {
+	clock = function()
+		return clock
+	end,
+}
+Loader.Environment.Ray = {
+	new = function(origin, direction)
+		return { Origin = origin, Direction = direction }
+	end,
+}
 local shared = Loader.Environment.game:GetService("ReplicatedStorage")
 Loader.Environment.game = {
 	GetService = function(_, name)
@@ -130,7 +134,13 @@ local function count(id)
 		if thing:IsA("BasePart") then
 			total += 1
 			assert(thing:FindFirstChildOfClass("Weld"), `{thing:GetFullName()} would fall off`)
-			assert(not thing.CanCollide and not thing.CanQuery and not thing.CanTouch and thing.Massless and not thing.Anchored)
+			assert(
+				not thing.CanCollide
+					and not thing.CanQuery
+					and not thing.CanTouch
+					and thing.Massless
+					and not thing.Anchored
+			)
 		end
 	end
 	return total
@@ -199,8 +209,13 @@ local function snap(name, host, options)
 	scenes[name] = {
 		parts = list,
 		view = {
-			eye = { eye.X, eye.Y, eye.Z }, look = { middle.X, middle.Y, middle.Z }, fov = camera.FieldOfView, night = night,
-			inside = options.Inside ~= false, width = 1280, height = 900,
+			eye = { eye.X, eye.Y, eye.Z },
+			look = { middle.X, middle.Y, middle.Z },
+			fov = camera.FieldOfView,
+			night = night,
+			inside = options.Inside ~= false,
+			width = 1280,
+			height = 900,
 		},
 	}
 end
@@ -213,7 +228,8 @@ for _, problem in problems do
 	print("  !", problem)
 end
 -- More houses and small things wherever there is room, until there are 400 buildings
-local MORE = { "House", "Tree", "Flowerbed", "Lantern", "Bench", "Fern", "House", "Banner", "Tree", "Statue", "Flowerbed" }
+local MORE =
+	{ "House", "Tree", "Flowerbed", "Lantern", "Bench", "Fern", "House", "Banner", "Tree", "Statue", "Flowerbed" }
 local fill = 0
 for each = 1, 1600 do
 	for _, id in { "LeftShoulder", "RightShoulder", "Back", "Crown", "Chest" } do
@@ -224,8 +240,15 @@ for each = 1, 1600 do
 			if Grid.Fits(state, id, kind, cell, 0) then
 				fill += 1
 				table.insert(state.Buildings, {
-					Id = state.NextId, Kind = kind, Grid = id, Plot = cell, Turn = 0, Level = 1 + each % 2,
-					Health = 1, Progress = 1, Work = 1,
+					Id = state.NextId,
+					Kind = kind,
+					Grid = id,
+					Plot = cell,
+					Turn = 0,
+					Level = 1 + each % 2,
+					Health = 1,
+					Progress = 1,
+					Work = 1,
 				})
 				state.NextId += 1
 			end
@@ -342,7 +365,8 @@ local function parts(grid)
 	for _, thing in towns:FindFirstChild(`City_{ME}`):FindFirstChild(grid):GetDescendants() do
 		if thing:IsA("BasePart") then
 			local at = solve(thing).Position
-			local key = string.format("%s %.3f %.3f %.3f %s", tostring(thing.Size), at.X, at.Y, at.Z, tostring(thing.Color))
+			local key =
+				string.format("%s %.3f %.3f %.3f %s", tostring(thing.Size), at.X, at.Y, at.Z, tostring(thing.Color))
 			list[key] = (list[key] or 0) + 1
 		end
 	end
@@ -366,7 +390,12 @@ local function cellNear(grid, column, row, letter)
 		local c, r = Grid.At(grid, cell)
 		local far = math.abs(c - column) + math.abs(r - row)
 		local alone = not owner[cell] and not owner[cell + 1] and not owner[cell - 1]
-		if far < least and alone and not Grid.IsWay(grid, cell) and string.sub(state.Land[grid].Cells, cell, cell) == letter then
+		if
+			far < least
+			and alone
+			and not Grid.IsWay(grid, cell)
+			and string.sub(state.Land[grid].Cells, cell, cell) == letter
+		then
 			best, least = cell, far
 		end
 	end
@@ -389,10 +418,17 @@ end
 local worst = 0
 for _, one in
 	{
-		{ "Chest", 27, 22, "1", "0" }, { "Chest", 16, 24, "1", "0" }, { "Chest", 12, 25, "0", "1" },
-		{ "Chest", 25, 22, "1", "2" }, { "Chest", 26, 22, "1", "2" },
-		{ "LeftShoulder", 12, 22, ".", "w" }, { "LeftShoulder", 12, 23, ".", "w" }, { "LeftShoulder", 26, 28, ".", "r" },
-		{ "Crown", 6, 16, ".", "r" }, { "RightShoulder", 9, 32, ".", "#" }, { "RightShoulder", 10, 32, ".", "#" },
+		{ "Chest", 27, 22, "1", "0" },
+		{ "Chest", 16, 24, "1", "0" },
+		{ "Chest", 12, 25, "0", "1" },
+		{ "Chest", 25, 22, "1", "2" },
+		{ "Chest", 26, 22, "1", "2" },
+		{ "LeftShoulder", 12, 22, ".", "w" },
+		{ "LeftShoulder", 12, 23, ".", "w" },
+		{ "LeftShoulder", 26, 28, ".", "r" },
+		{ "Crown", 6, 16, ".", "r" },
+		{ "RightShoulder", 9, 32, ".", "#" },
+		{ "RightShoulder", 10, 32, ".", "#" },
 	}
 do
 	local grid, column, row, from, to = table.unpack(one)

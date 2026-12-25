@@ -259,9 +259,9 @@ local function corner(
 	color: Color3,
 	options: Kit.Options
 )
-	local frame = CFrame.new(x - side * along / 2, y + (if ceiling then -up else up) / 2, (front + back) / 2)
+	local place = CFrame.new(x - side * along / 2, y + (if ceiling then -up else up) / 2, (front + back) / 2)
 		* CFrame.Angles(0, side * math.pi / 2, 0)
-	b:Wedge(back - front, up, along, if ceiling then frame * CFrame.Angles(0, 0, math.pi) else frame, color, options)
+	b:Wedge(back - front, up, along, if ceiling then place * CFrame.Angles(0, 0, math.pi) else place, color, options)
 end
 
 -- Draws in the space of CaveLand.Turn.
@@ -314,8 +314,8 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, wall), glow, LIT)
 			-- Its own light on the rock behind it
 			b:Block(
-				right - left,
-				high - low,
+				right - left + 0.3, -- on behind the rock, for whoever looks in from the side
+				high - low + 0.3,
 				0.01,
 				at((left + right) / 2, (low + high) / 2, back - 0.012),
 				ROCK.Glow:Lerp(kind.Glow, 0.3),

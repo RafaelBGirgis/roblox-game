@@ -39,6 +39,7 @@ export type Spot = {
 	Deep: number, -- and then so far down
 	Id: number, -- of the building, or 0
 	Side: number, -- of the rock a pick swings at
+	Rock: number?, -- the marked cell they dig
 	Busy: boolean, -- somebody is there or on the way; only for places with room for one
 }
 export type Ladder = {
@@ -80,6 +81,7 @@ export type Graph = {
 
 export type Kind =
 	"Carry"
+	| "Dig"
 	| "Work"
 	| "Shop"
 	| "Serve"
@@ -202,7 +204,7 @@ end
 
 -- 1. Graphs -------------------------------------------------------------------------------------------------------
 
-local OPEN, ROAD, WATER = string.byte("1"), string.byte("r"), string.byte("w")
+local ROCK, FLOOR, ROAD, WATER = string.byte("0"), string.byte("2"), string.byte("r"), string.byte("w")
 local COST: { [Step]: number } = { Walk = 2, Hop = 3, Jump = 3, Climb = 3, Shelf = 20 }
 
 local function columnRow(graph: Graph, cell: number): (number, number)
@@ -261,7 +263,8 @@ local function joiner(): (a: number, b: number) -> boolean
 	end
 end
 
--- Shafts, hops and ladders, as in client/Town/CavePaths
+-- Shafts, hops and ladders, as in client/Town/CavePaths. A floor ends a shaft; where there is no other way they climb through
+-- a hatch in it.
 local function linkCave(graph: Graph, open: { boolean }, crowded: { number })
 	local columns, rows = graph.Columns, graph.Rows
 	local count = columns * rows
@@ -269,7 +272,7 @@ local function linkCave(graph: Graph, open: { boolean }, crowded: { number })
 	for cell = 1, count do
 		if open[cell] then
 			local below = cell - columns
-			if below >= 1 and foot[below] > 0 then
+			if below >= 1 and foot[below] > 0 and string.byte(graph.Cells, cell) ~= FLOOR then
 				foot[cell] = foot[below]
 			else
 				foot[cell] = cell
@@ -281,7 +284,9 @@ local function linkCave(graph: Graph, open: { boolean }, crowded: { number })
 	for cell = count, 1, -1 do
 		if foot[cell] > 0 then
 			local above = cell + columns
-			ceiling[cell] = if above <= count and foot[above] > 0 then ceiling[above] else (cell - 1) // columns + 1
+			ceiling[cell] = if above <= count and foot[above] == foot[cell]
+				then ceiling[above]
+				else (cell - 1) // columns + 1
 		end
 	end
 
@@ -289,6 +294,17 @@ local function linkCave(graph: Graph, open: { boolean }, crowded: { number })
 	local climbs: { Climb } = {}
 	for _, cell in ground do
 		local column, row = columnRow(graph, cell)
+		local under = if row > 1 then foot[cell - columns] else 0
+		if under > 0 then
+			local rise = row - ((under - 1) // columns + 1)
+			local noise = crowded[under] + crowded[cell]
+			table.insert(climbs, {
+				Foot = under,
+				Side = 0,
+				Rise = rise,
+				Rank = ((rise + 2 + noise * PEOPLE.LadderNoise) * count + under) * 2,
+			})
+		end
 		for side = -1, 1, 2 do
 			if column + side < 1 or column + side > columns then
 				continue
@@ -559,11 +575,11 @@ local function placeBuilding(graph: Graph, building: Building)
 	end
 end
 
--- Water on both sides of a road, which may be two wide: people walk on a bridge
+-- Water on both sides of a road, which may be four wide: people walk on a bridge
 local function onBridge(cells: string, columns: number, rows: number, cell: number): boolean
 	local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
 	local function wet(dx: number, dz: number): boolean
-		for far = 1, 2 do
+		for far = 1, 4 do
 			local c, r = column + dx * far, row + dz * far
 			if c < 1 or c > columns or r < 1 or r > rows then
 				return false
@@ -594,7 +610,7 @@ local function findHeart(graph: Graph)
 	for _, cell in graph.Ground do
 		local distance = (math.abs(graph.X[cell] - x) + math.abs(graph.Y[cell] - y) * 1.5) / CELL
 		far[cell] = distance + cell / 1000
-		if distance <= 6 then
+		if distance <= 11 then
 			table.insert(graph.Heart, cell)
 		end
 	end
@@ -640,9 +656,9 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		end
 	end
 	local open = table.create(count, false)
-	local walkable = if cave then OPEN else ROAD
 	for cell = 1, count do
-		open[cell] = string.byte(cells, cell) == walkable and (cave or not covered[cell])
+		local ground = string.byte(cells, cell)
+		open[cell] = if cave then ground ~= ROCK else ground == ROAD and not covered[cell]
 	end
 	for _, way in GridConfig.Ways do
 		if way.A == id then
@@ -700,7 +716,7 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		local place: Spot
 		if cave then
 			-- To the back of the cave, where the tunnel starts
-			place = spot("Way", cell, x[cell], y[cell], z[cell] - graph.Out * config.Depth / 2, 0)
+			place = spot("Way", cell, x[cell], y[cell], z[cell] - graph.Out * LandStyle.Rock.Wall, 0)
 			place.Yaw = if graph.Out < 0 then math.pi else 0
 		elseif row == 1 then
 			-- Into the wall behind the terrace
@@ -950,6 +966,55 @@ function Walks.Economy(state: KingdomState): number
 	return sign
 end
 
+-- Where people stand to dig the marked cells that touch a hollow: beside the rock, on it, or under it. The first marks first.
+function Walks.DigPlaces(graph: Graph, state: KingdomState): { Spot }
+	local places: { Spot } = {}
+	local marks: { number }? = if state.Marks then state.Marks[graph.Id] else nil
+	if marks == nil or not graph.Cave then
+		return places
+	end
+	local columns, rows = graph.Columns, graph.Rows
+	local taken: { [number]: boolean } = {}
+	local function offer(rock: number)
+		local column, row = columnRow(graph, rock)
+		if graph.Foot[rock] > 0 then
+			return -- dug by now
+		end
+		for way = 1, 4 do
+			local side = if way == 1 then -1 elseif way == 2 then 1 else 0
+			local up = if way == 3 then 1 elseif way == 4 then -1 else 0
+			local c, r = column + side, row + up
+			local cell = (r - 1) * columns + c
+			local ground = if c >= 1 and c <= columns and r >= 1 and r <= rows then graph.Foot[cell] else 0
+			-- What is too high they hack at from the ground under it; nobody floats
+			if ground == 0 or taken[ground] or (cell - ground) // columns > PEOPLE.DigUp then
+				continue
+			end
+			taken[ground] = true
+			local x = graph.X[ground] - side * CELL * 0.1
+			local yaw = if side < 0 then -HALF_PI elseif side > 0 then HALF_PI else 0
+			local place = spot("Dig", ground, x, graph.Y[ground], graph.Z[ground] + graph.Out * PEOPLE.Lane, yaw)
+			if side == 0 then
+				place.Yaw = if graph.Out < 0 then math.pi else 0 -- with their back to whoever looks
+			end
+			place.Side, place.Rock = -side, rock
+			table.insert(places, place)
+			return
+		end
+	end
+	local digging = state.Digging
+	if digging and digging.Grid == graph.Id then
+		offer(digging.Cell)
+	end
+	for _, rock in marks do
+		if #places >= PEOPLE.DigPlaces then
+			break
+		end
+		offer(rock)
+	end
+	return places
+end
+
 -- What there is to do right now. Every errand with a way into a district is in that district's bag.
 function Walks.MakePlan(town: Town, state: KingdomState)
 	local plan: Plan = {}
@@ -1076,10 +1141,10 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 		if building.Kind == "Sheepfold" then
 			local graph = town.Graphs[place.Grid]
 			-- Out to pasture: the furthest road of this district
-			local best, bestFar = 0, 3 * CELL
+			local best, bestFar = 0, 6 * CELL
 			for _, cell in graph.Ground do
 				local far = math.abs(graph.X[cell] - place.Spot.X) + math.abs(graph.Z[cell] - place.Spot.Z)
-				if graph.Part[cell] == graph.Part[place.Spot.Cell] and far > bestFar and far < 9 * CELL then
+				if graph.Part[cell] == graph.Part[place.Spot.Cell] and far > bestFar and far < 18 * CELL then
 					best, bestFar = cell, far
 				end
 			end
@@ -1229,7 +1294,7 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 	local config = GridConfig.Grids[graph.Id]
 	if graph.Cave then
 		local cell = near.Cell
-		local z = graph.Z[cell] + graph.Out * (config.Depth / 2 + PEOPLE.OutBeyond)
+		local z = graph.Z[cell] + graph.Out * (PEOPLE.OutBeyond - LandStyle.Rock.Face)
 		local place = spot("Rope", cell, graph.X[cell], graph.Y[cell], z, if graph.Out < 0 then math.pi else 0)
 		place.Deep = PEOPLE.RopeDeep
 		return place
@@ -1453,7 +1518,7 @@ function Walks.Around(w: Walker, cell: number, dice: Dice): Spot
 	own.X, own.Y = graph.X[cell] + (a - 0.5) * CELL * 0.5, graph.Y[cell]
 	if graph.Cave then
 		local lane = laneZ(w, cell, 0)
-		own.Z = lane - graph.Out * (if graph.Free[cell] then b * (PEOPLE.Lane + PEOPLE.DeepIn) else b * 0.03)
+		own.Z = lane - graph.Out * (if graph.Free[cell] then b * (PEOPLE.Lane + PEOPLE.DeepIn) else b * 0.016)
 	else
 		own.Z = graph.Z[cell] + (b - 0.5) * CELL * 0.5
 	end
@@ -1622,9 +1687,9 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 		-- Out in front of the rock and into the cave again
 		w.Share = math.min(1, w.Share + dt / PEOPLE.HopSeconds)
 		local t = smooth(w.Share / 0.7)
-		local out = graph.Z[w.Next] + graph.Out * (GridConfig.Grids[graph.Id].Depth / 2 + PEOPLE.OutBeyond)
+		local out = graph.Z[w.Next] + graph.Out * (PEOPLE.OutBeyond - LandStyle.Rock.Face)
 		w.X = w.BaseX + (graph.X[w.Next] - w.BaseX) * t
-		w.Y = w.BaseY + (graph.Y[w.Next] - w.BaseY) * t + 0.03 * math.sin(t * math.pi)
+		w.Y = w.BaseY + (graph.Y[w.Next] - w.BaseY) * t + 0.016 * math.sin(t * math.pi)
 		w.Z = out + (laneZ(w, w.Next, 0) - out) * smooth((w.Share - 0.7) / 0.3)
 		if w.Share >= 1 then
 			w.Mode, w.Speed, w.Share = "Drop", 0, 0
@@ -1825,6 +1890,7 @@ function Walks.Adapt(w: Walker, graph: Graph): boolean
 	end
 	return graph.Links[w.To.Cell] ~= nil
 		and graph.Part[w.To.Cell] == graph.Part[w.Cell]
+		and not (w.To.Rock and graph.Foot[w.To.Rock] > 0)
 		and not (w.To.Act == "Pick" and w.To.Side ~= 0 and graph.Foot[w.To.Cell + w.To.Side] > 0)
 end
 

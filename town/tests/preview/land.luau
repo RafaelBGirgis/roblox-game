@@ -80,7 +80,12 @@ local function scene(options)
 			taken[cell] = building.Kind
 		end
 		local view = {
-			Id = id, Cells = state.Land[id].Cells, Found = state.Land[id].Found, Golem = kind, TownId = 7, Taken = taken,
+			Id = id,
+			Cells = state.Land[id].Cells,
+			Found = state.Land[id].Found,
+			Golem = kind,
+			TownId = 7,
+			Taken = taken,
 			Paved = options.Paved == true,
 		}
 		local b = Kit.Sketch()
@@ -121,9 +126,8 @@ local function scene(options)
 				continue
 			end
 			local detail = if id == options.Focus then "Full" else options.Detail or "Simple"
-			local house = Models.Build(
-				building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind
-			)
+			local house =
+				Models.Build(building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind)
 			local facing = Grid.Facing(id, building.Turn)
 			local place = carrier
 				* CFrame.new(Grid.Place(id, building.Plot) * SCALE)

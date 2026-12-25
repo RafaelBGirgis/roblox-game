@@ -77,11 +77,12 @@ function Detail.Share(
 	local rest = math.floor(parts * LandStyle.Rest)
 	local landSpent = 0
 
+	local earlier: { [GridId]: number } = if before then before.Lands else {}
 	local function raiseLand(ask: LandAsk, level: number, most: number)
 		local now = plan.Lands[ask.Id]
 		while now and now < level do
 			local more = ask.Cost[now + 1] - ask.Cost[now]
-			local kept = before ~= nil and (before.Lands[ask.Id] or -1) > now
+			local kept = (earlier[ask.Id] or -1) > now
 			if spent + more > (if kept then parts else parts - rest) or (more > 0 and landSpent + more > most) then
 				return
 			end

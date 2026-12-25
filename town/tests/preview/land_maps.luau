@@ -71,7 +71,13 @@ function Pen:Fits(kind, cell, turn)
 			return false, "no room"
 		end
 		local hangs = self.Config[kind].Hangs
-		if index <= fit.W and not hangs and self.Cells[one] ~= "2" and one > columns and self.Cells[one - columns] ~= "0" then
+		if
+			index <= fit.W
+			and not hangs
+			and self.Cells[one] ~= "2"
+			and one > columns
+			and self.Cells[one - columns] ~= "0"
+		then
 			return false, "nothing to stand on"
 		end
 		if hangs and self.Cells[one + columns] ~= "0" then
@@ -91,8 +97,15 @@ function Pen:Add(kind, column, row, turn, level)
 	local state = self.State
 	local most = self.Config[kind].MaxLevel
 	table.insert(state.Buildings, {
-		Id = state.NextId, Kind = kind, Grid = self.Id, Plot = cell, Turn = turn or 0,
-		Level = if most then math.min(level or 1 + state.NextId * 7 % 3, most) else 1, Health = 1, Progress = 1, Work = 1,
+		Id = state.NextId,
+		Kind = kind,
+		Grid = self.Id,
+		Plot = cell,
+		Turn = turn or 0,
+		Level = if most then math.min(level or 1 + state.NextId * 7 % 3, most) else 1,
+		Health = 1,
+		Progress = 1,
+		Work = 1,
 	})
 	state.NextId += 1
 	for _, one in self.Grid.Footprint(self.Id, kind, cell, turn or 0) do
@@ -215,7 +228,7 @@ Maps.Full = {
 		p:Row(19, 6, { "Bathhouse", "DripWell" })
 		p:Box(28, 4, 30, 5, "1")
 		p:Box(28, 1, 29, 5, "1")
-		p:Row(13, 29, { "GlowCaps" })
+		p:Row(15, 29, { "GlowCaps" })
 		p:Row(2, 36, { 1, "House", 1, "Statue" })
 		p:Row(31, 36, { "House", 1, "GlowCaps" })
 	end,
@@ -259,15 +272,15 @@ Maps.Full = {
 		p:Box(10, 1, 10, 14, "1")
 		p:Hall(3, 8, 16, 12)
 		p:Hall(2, 2, 16, 6)
-		p:Row(3, 8, { "OreMine", 3, "House" })
+		p:Row(5, 8, { "OreMine", 1, "House" })
 		p:Row(3, 2, { "Quarry" })
-		p:Row(12, 2, { "OreMine" })
+		p:Row(11, 2, { "OreMine" })
 	end,
 	RightArm = function(p)
 		p:Box(10, 5, 11, 14, "1")
 		p:Hall(3, 9, 16, 12)
 		p:Hall(3, 2, 15, 6)
-		p:Row(4, 9, { "House", 4, "House" })
+		p:Row(4, 9, { "House", 5, "House" })
 		p:Row(4, 2, { "OreMine", 1, "CoalPit" })
 	end,
 	Back = function(p)
@@ -302,9 +315,9 @@ Maps.Full = {
 		p:Hall(3, 2, 20, 7)
 		p:Hall(4, 11, 19, 17)
 		p:Box(4, 14, 11, 14, "2")
-		p:Row(4, 2, { "EchoHall", 3, "School" })
+		p:Row(4, 2, { "EchoHall", 4, "School" })
 		p:Row(4, 11, { "House", "House" })
-		p:Row(4, 14, { "House", "Bunk" })
+		p:Row(5, 14, { "House", "Bunk" })
 		p:Row(14, 11, { "Jeweller" })
 	end,
 	Crown = function(p)
@@ -322,7 +335,7 @@ Maps.Full = {
 		p:Line("r", 1, { { 18, 19 }, { 18, 21 } })
 		p:Line("r", 1, { { 5, 27 }, { 18, 27 } })
 		p:Line("r", 1, { { 18, 29 }, { 30, 29 } })
-		p:Line("r", 1, { { 31, 8 }, { 31, 26 }, { 28, 29 } })
+		p:Line("r", 1, { { 31, 8 }, { 31, 25 }, { 29, 25 }, { 29, 29 } })
 		p:Add("Gatehouse", 18, 7, 0)
 		p:Add("Gatehouse", 18, 22, 2)
 		p:Add("Keep", 18, 14, 0, 4)
@@ -338,7 +351,7 @@ Maps.Full = {
 -- The day it was born, with the shoulder still empty
 Maps.Empty = {
 	Chest = function(p)
-		p:Row(13, 29, { "GlowCaps" })
+		p:Row(15, 29, { "GlowCaps" })
 	end,
 	LeftShoulder = function() end,
 }
@@ -346,9 +359,23 @@ Maps.Empty = {
 -- A whole kingdom's state. `land` is a table like Maps.Full; grids that are left out are not open yet.
 function Maps.State(Grid, CityConfig, land, townId)
 	local state = {
-		Version = 2, TownId = townId or 7, Name = "Test", Land = Grid.NewLand(), Open = {}, Buildings = {}, Tier = 3,
-		Golem = "Fieldstone", Goods = {}, Mood = 1, Flood = 0, NextId = 1, People = {}, Culture = {}, Expeditions = {},
-		Marks = {}, DigRate = 1,
+		Version = 2,
+		TownId = townId or 7,
+		Name = "Test",
+		Land = Grid.NewLand(),
+		Open = {},
+		Buildings = {},
+		Tier = 3,
+		Golem = "Fieldstone",
+		Goods = {},
+		Mood = 1,
+		Flood = 0,
+		NextId = 1,
+		People = {},
+		Culture = {},
+		Expeditions = {},
+		Marks = {},
+		DigRate = 1,
 	}
 	local problems = {}
 	for id in land do
@@ -364,7 +391,13 @@ function Maps.State(Grid, CityConfig, land, townId)
 	for _, id in order do
 		local start = string.split(Grid.Start(id), "")
 		local pen = setmetatable({
-			Id = id, Grid = Grid, Config = CityConfig, State = state, Start = start, Cells = table.clone(start), Used = {},
+			Id = id,
+			Grid = Grid,
+			Config = CityConfig,
+			State = state,
+			Start = start,
+			Cells = table.clone(start),
+			Used = {},
 			Problems = problems,
 		}, Pen)
 		land[id](pen)
@@ -386,6 +419,7 @@ function Maps.Mark(Grid, state)
 			end
 		end
 	end
+	box(8, 25, 9, 25)
 	box(4, 26, 13, 29)
 	box(37, 21, 39, 23)
 	state.Marks = { Chest = marks }

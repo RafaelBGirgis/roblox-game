@@ -137,8 +137,7 @@ table.sort(ORDER, function(a: GridId, b: GridId): boolean
 	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
 end)
 
-local GUESSED: { [string]: string } =
-	{ Fill = "0", Floor = "2", Road = "r", Water = "w", Wall = "#", Clear = "." }
+local GUESSED: { [string]: string } = { Fill = "0", Floor = "2", Road = "r", Water = "w", Wall = "#", Clear = "." }
 local LANTERNS: { [string]: boolean } =
 	{ CaveLamp = true, Lantern = true, HeartForge = true, GlowCaps = true, Keep = true }
 local LOOK_SECONDS = 0.1
@@ -508,7 +507,8 @@ end
 -- The cells of a grid with chalk around them, as this player should see them
 local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	local marks: { [number]: boolean } = {}
-	for _, cell in (town.State.Marks or {})[id] or {} do
+	local listed = if town.State.Marks then town.State.Marks[id] else nil
+	for _, cell in listed or {} :: { number } do
 		marks[cell] = true
 	end
 	local guesses = town.MarkGuesses[id]
@@ -721,7 +721,7 @@ local function settle(town: Town, placed: Placed, fresh: boolean)
 	end
 end
 
--- Only the biggest part of a model, in its place
+-- Only the biggest part of a model, in its place and in the colour of its roof: that is what is seen of it from afar
 local function speck(model: Model)
 	local biggest: BasePart? = nil
 	local most = 0
@@ -732,6 +732,18 @@ local function speck(model: Model)
 				biggest, most = part, size
 			end
 		end
+	end
+	local top, roof = -math.huge, nil :: BasePart?
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Size.X * part.Size.Y * part.Size.Z > most * 0.12 then
+			local height = part.CFrame.Position.Y + part.Size.Y / 2
+			if height > top then
+				top, roof = height, part
+			end
+		end
+	end
+	if biggest and roof then
+		biggest.Color = roof.Color
 	end
 	local kept, first = biggest :: BasePart, model.PrimaryPart :: BasePart
 	if kept ~= first then
@@ -930,7 +942,14 @@ local function planFor(town: Town): Detail.Plan
 			})
 		end
 	end
-	return Detail.Share(quality, math.floor((limitOf(town) - markRoom(town)) * town.Squeeze), town.Mine, lands, buildings, town.Plan)
+	return Detail.Share(
+		quality,
+		math.floor((limitOf(town) - markRoom(town)) * town.Squeeze),
+		town.Mine,
+		lands,
+		buildings,
+		town.Plan
+	)
 end
 
 -- Compares the state with what stands on the body. False when there is something left for the next frame.
@@ -1006,7 +1025,7 @@ local function reconcile(town: Town): boolean
 
 	local stocked = true
 	-- Back into the world, a few per frame
-	for id, placed in town.Placed do
+	for _, placed in town.Placed do
 		if placed.Away and town.Seen[placed.Grid] then
 			if budget <= 0 or town.Parts + placed.Count > limit then
 				stocked = false

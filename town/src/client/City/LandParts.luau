@@ -96,7 +96,11 @@ end
 
 local function same(a: Kit.Spec, b: Kit.Spec): boolean
 	return a == b
-		or a.Size == b.Size and a.At == b.At and a.Color == b.Color and a.Tag == b.Tag and a.Transparency == b.Transparency
+		or a.Size == b.Size
+			and a.At == b.At
+			and a.Color == b.Color
+			and a.Tag == b.Tag
+			and a.Transparency == b.Transparency
 end
 
 function LandParts.Plan(handle: Kit.Handle, sketch: Kit.Sketch): Change

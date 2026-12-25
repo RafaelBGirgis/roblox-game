@@ -261,7 +261,14 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 	local out = CFrame.new(x, field.Y, z) * CFrame.Angles(0, math.atan2(ox, oz), 0)
 	local down = if side == 3 then field.Drop else LandStyle.FallLength
 	local reach = LEDGE + 0.03
-	if again(b, field, `f{side}.{cellOf(field, if alongX then first else line, if alongX then line else first)}`, `{last}`) then
+	if
+		again(
+			b,
+			field,
+			`f{side}.{cellOf(field, if alongX then first else line, if alongX then line else first)}`,
+			`{last}`
+		)
+	then
 		return
 	end
 	b:Block(wide, 0.02, reach + 0.01, out * at(0, WATER_TOP - 0.01, reach / 2 - 0.005), COLORS.Water, SHINE)
@@ -537,7 +544,12 @@ local function roads(b: Kit.Sketch, field: Field)
 		for row = 1, field.Rows do
 			for column = 1, field.Columns do
 				local cell = cellOf(field, column, row)
-				if road(column, row) and not field.Water(column, row) and hash(cell * 2.7) > 0.88 and not again(b, field, `k{cell}`, "") then
+				if
+					road(column, row)
+					and not field.Water(column, row)
+					and hash(cell * 2.7) > 0.88
+					and not again(b, field, `k{cell}`, "")
+				then
 					b:Drum(
 						between(cell, 0.014, 0.022),
 						0.03,
@@ -572,11 +584,7 @@ local function roads(b: Kit.Sketch, field: Field)
 			end
 			-- And across, for a broad road
 			local across = 1
-			while
-				across < 4
-				and bridge(if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2)
-					== along
-			do
+			while across < 4 and bridge(if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2) == along do
 				c2, r2 = if alongX then c2 else c2 + 1, if alongX then r2 + 1 else r2
 				across += 1
 			end
@@ -649,7 +657,8 @@ local function roads(b: Kit.Sketch, field: Field)
 				road(column, field.Rows)
 				and string.byte(view.Cells, (field.First + field.Rows) * grid.Columns + column) == ROAD
 			then
-				local topAt = Vector3.new(px(field, column), field.Y + 0.05, pz(field, field.Rows) + LandStyle.LadderOut)
+				local topAt =
+					Vector3.new(px(field, column), field.Y + 0.05, pz(field, field.Rows) + LandStyle.LadderOut)
 				local foot = Vector3.new(topAt.X, field.Y - field.Drop, topAt.Z + 0.1)
 				local along = CFrame.lookAt(foot, topAt)
 				local length = (topAt - foot).Magnitude
@@ -1160,7 +1169,8 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	end
 	for _, field in fields do
 		-- Each of these depends on some of the cells only
-		local cells = string.sub(view.Cells, field.First * field.Columns + 1, (field.First + field.Rows) * field.Columns)
+		local cells =
+			string.sub(view.Cells, field.First * field.Columns + 1, (field.First + field.Rows) * field.Columns)
 		local bridges: { number } = {}
 		for cell in field.Bridge do
 			table.insert(bridges, cell)
@@ -1183,7 +1193,9 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 				(field.First + field.Rows + 1) * field.Columns
 			)
 			else ""
-		if level >= 1 and not Land.Phase(b, memo, `roads{field.Key}`, string.gsub(cells .. below, "[^rw]", ".") .. "") then
+		if
+			level >= 1 and not Land.Phase(b, memo, `roads{field.Key}`, string.gsub(cells .. below, "[^rw]", ".") .. "")
+		then
 			roads(b, field)
 			Land.Breathe(memo, 80)
 		end
@@ -1195,12 +1207,7 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		end
 		table.sort(towers)
 		if
-			not Land.Phase(
-				b,
-				memo,
-				`walls{field.Key}`,
-				string.gsub(cells, "[^#]", ".") .. table.concat(towers, ",")
-			)
+			not Land.Phase(b, memo, `walls{field.Key}`, string.gsub(cells, "[^#]", ".") .. table.concat(towers, ","))
 		then
 			walls(b, field)
 			Land.Breathe(memo, 40)
