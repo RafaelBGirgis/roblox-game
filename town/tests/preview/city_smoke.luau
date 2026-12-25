@@ -529,17 +529,65 @@ local grid, cell = pick("LeftShoulder", cellNear("LeftShoulder", 12, 20, "."))
 print("picked", grid, if cell then Grid.At(grid, cell) else nil)
 look(Vector3.new(-6, 22, -6), Vector3.new(-5.4, 0.8, 0))
 run(1)
-local wrong = 0
+-- On a mountain a cell may lie behind a higher terrace: then the line from the eye meets that terrace's ground or riser
+-- first, and exactly the cell it meets there has to be picked. Worked out here by walking along the line.
+local function meets(id, cell)
+	local config = GridConfig.Grids[id]
+	-- Three cells of the flat ground give the deck's own axes, one cell long, in studs
+	local a
+	for each = 1, Grid.Count(id) do
+		local column, row = Grid.At(id, each)
+		if
+			column < config.Columns
+			and row < config.Rows
+			and Grid.Tier(id, each) == 0
+			and Grid.Tier(id, each + 1) == 0
+			and Grid.Tier(id, each + config.Columns) == 0
+		then
+			a = each
+			break
+		end
+	end
+	local origin = Renderer.CellCFrame(host, id, a)
+	local x = Renderer.CellCFrame(host, id, a + 1).Position - origin.Position
+	local z = Renderer.CellCFrame(host, id, a + config.Columns).Position - origin.Position
+	local up = origin.UpVector
+	local unit = x.Magnitude / GridConfig.Cell
+	local column0, row0 = Grid.At(id, a)
+	local eye = camera.CFrame.Position
+	local target = Renderer.CellCFrame(host, id, cell).Position
+	local count = 1500
+	for index = 0, count do
+		local place = eye:Lerp(target, index / count) - origin.Position
+		local column = math.floor(column0 + place:Dot(x) / x:Dot(x) + 0.5)
+		local row = math.floor(row0 + place:Dot(z) / z:Dot(z) + 0.5)
+		if column >= 1 and column <= config.Columns and row >= 1 and row <= config.Rows then
+			local here = Grid.Cell(id, column, row)
+			if
+				here ~= cell
+				and string.sub(Grid.Start(id), here, here) ~= "x"
+				and place:Dot(up) / unit < Grid.Rise(id, column, row) - 1e-4
+			then
+				return here
+			end
+		end
+	end
+	return cell
+end
+local wrong, hidden = 0, 0
 for _, id in { "LeftShoulder", "Crown" } do
 	for each = 1, Grid.Count(id) do
 		if string.sub(Grid.Start(id), each, each) ~= "x" and Grid.BuildingAt(id, state.Buildings, each) == nil then
 			local found, there, building = pick(id, each)
-			if building == nil and (found ~= id or there ~= each) then
+			local expected = meets(id, each)
+			hidden += if expected ~= each then 1 else 0
+			if building == nil and (found ~= id or there ~= expected) then
 				wrong += 1
 			end
 		end
 	end
 end
+print(`picking every free cell of two mountains: {wrong} wrong, {hidden} of them lie behind a higher terrace`)
 assert(wrong < 60, `{wrong} cells were picked wrongly`) -- some lie behind the head's rim
 local _, _, building = pick("LeftShoulder", neighbour.Plot, 0.3)
 assert(building == neighbour.Id, "a building is picked")
@@ -729,6 +777,7 @@ do
 		local yaw, pitch = math.rad(view.Yaw), math.rad(view.Pitch)
 		local way = -Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
 		local looks, seen, blind, hiders = 0, 0, {}, {}
+		local hidden = 0
 		for cell = 1, Grid.Count(id) do
 			if string.sub(state.Land[id].Cells, cell, cell) ~= "w" or Grid.OnHill(id, cell) then
 				continue
@@ -738,9 +787,29 @@ do
 			for _, by in { { 0, 0 }, { -0.3, 0 }, { 0.3, 0 }, { 0, -0.3 }, { 0, 0.3 } } do
 				local place = Vector3.new(
 					(column + by[1] - (grid.Columns + 1) / 2) * GridConfig.Cell,
-					LandStyle.WaterTop,
+					-- The water's surface: on a mountain on the terrace of its cell, and a little over the ground
+					LandStyle.WaterTop
+						+ Grid.Rise(id, column, row)
+						+ (if GridConfig.Mountains[id] then LandStyle.Mountain.WaterLift else 0),
 					(row + by[2] - (grid.Rows + 1) / 2) * GridConfig.Cell
 				)
+				-- Not from behind a higher terrace: the mountain itself (Grid.Rise) hides that from this camera, whatever is
+				-- drawn. Everything else must show: nothing that DeckLand adds to the terraces may hide water.
+				local behind = false
+				for back = 1, 160 do
+					local at = place - way * (back * GridConfig.Cell * 0.1)
+					local c = math.floor(at.X / GridConfig.Cell + (grid.Columns + 1) / 2 + 0.5)
+					local r = math.floor(at.Z / GridConfig.Cell + (grid.Rows + 1) / 2 + 0.5)
+					if (c ~= column or r ~= row) and at.Y < Grid.Rise(id, c, r) - 1e-4 then
+						behind = true
+						break
+					end
+				end
+				if behind then
+					hidden += 1
+					any = true
+					continue
+				end
 				local from = place - way * 2
 				local nearest, first = math.huge, nil
 				for _, one in solids do
@@ -774,7 +843,7 @@ do
 				worst, most = name, times
 			end
 		end
-		return if looks > 0 then seen / looks else 1, blind, `{worst} hides {most} of {looks}`
+		return if looks > 0 then seen / looks else 1, blind, `{worst} hides {most} of {looks}`, hidden, looks + hidden
 	end
 
 	local narrow = Maps.State(Grid, CityConfig, Maps.Moat(1))
@@ -788,10 +857,11 @@ do
 		-- Broad water has a broad bank, and its corners are cut further
 		table.insert(cases, { State = broad, Kind = kind, Level = 4, Least = 0.6, Name = "a grown kingdom" })
 	end
-	local lowest = 1
+	local lowest, behindMost = 1, 0
 	for _, case in cases do
 		for _, id in { "Crown", "LeftShoulder", "RightShoulder" } do
-			local share, blind, why = showing(case.State, case.Kind, id, case.Level)
+			local share, blind, why, hidden, all = showing(case.State, case.Kind, id, case.Level)
+			behindMost = math.max(behindMost, hidden / math.max(all, 1))
 			local label = `{case.Name}, {case.Kind}, level {case.Level}, {id}`
 			assert(
 				share >= case.Least,
@@ -809,6 +879,12 @@ do
 		end
 	end
 	print(string.format("water shows from the building camera: %.0f%% of every stream's places at least", lowest * 100))
+	print(
+		string.format(
+			"  not counted: places behind a higher terrace, %.0f%% of a deck's water at most",
+			behindMost * 100
+		)
+	)
 end
 
 if out then

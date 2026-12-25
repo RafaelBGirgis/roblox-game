@@ -150,7 +150,7 @@ local function scene(options)
 				Models.Build(building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind)
 			local facing = Grid.Facing(id, building.Turn)
 			local place = carrier
-				* CFrame.new(Grid.Place(id, building.Plot) * SCALE)
+				* CFrame.new(Grid.Stand(id, building.Kind, building.Plot, building.Turn) * SCALE)
 				* CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
 			for _, part in house:GetDescendants() do
 				if part:IsA("BasePart") then
