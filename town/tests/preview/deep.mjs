@@ -34,6 +34,18 @@ const wedge = new THREE.BufferGeometry();
 }
 const ball = new THREE.SphereGeometry(0.5, 20, 14);
 const shapes = { Block: new THREE.BoxGeometry(1, 1, 1), Wedge: wedge, Cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 32).rotateZ(Math.PI / 2), Ball: ball, Ellipsoid: ball };
+for (const [name, m] of Object.entries(await (await fetch("/out/meshes.json")).json())) {
+	const g = new THREE.BufferGeometry();
+	const colors = new Float32Array(m.C.length);
+	for (let i = 0; i < m.C.length; i += 3) new THREE.Color().setRGB(m.C[i], m.C[i + 1], m.C[i + 2], THREE.SRGBColorSpace).toArray(colors, i);
+	g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(m.V), 3));
+	g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(m.N), 3));
+	g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+	g.setIndex(m.T.map((i) => i - 1));
+	// Roblox works the normals out itself, from the corners
+	g.computeVertexNormals();
+	shapes["Mesh:" + name] = g;
+}
 const tint = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace);
 window.show = (name) => {
 	const data = scenes[name], scene = new THREE.Scene();
@@ -41,7 +53,13 @@ window.show = (name) => {
 	if (data.sight < 2000 && !/^above/.test(name)) scene.fog = new THREE.Fog(tint(data.fog), data.sight * 0.2, data.sight);
 	// Ambient light in Roblox is not quite flat: a little more from above keeps shapes readable here
 	const ambient = tint(data.ambient);
-	scene.add(new THREE.HemisphereLight(ambient, ambient.clone().multiplyScalar(0.6), data.day ? 6 : 5.2));
+	scene.add(new THREE.HemisphereLight(ambient, ambient.clone().multiplyScalar(0.6), data.day ? 6 : 3.3));
+	if (!data.day) {
+		// The faint light from above of DeepLight
+		const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+		sun.position.set(-40, 80, 30);
+		scene.add(sun);
+	}
 	if (data.day) {
 		const sun = new THREE.DirectionalLight(0xfff0d4, 2);
 		sun.position.set(-40, 70, -60);
@@ -56,7 +74,7 @@ window.show = (name) => {
 	}
 	for (const part of data.parts) {
 		const color = tint(part.color), neon = part.material === "Neon";
-		const material = neon ? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.25) }) : new THREE.MeshLambertMaterial({ color });
+		const material = neon ? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.25) }) : new THREE.MeshLambertMaterial({ color, vertexColors: part.shape.startsWith("Mesh:") });
 		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: 1 - part.transparency, depthWrite: false });
 		const mesh = new THREE.Mesh(shapes[part.shape], material);
 		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;

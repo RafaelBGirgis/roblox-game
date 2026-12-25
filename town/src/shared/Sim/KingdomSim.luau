@@ -519,7 +519,8 @@ local function laidOn(grid: GridId): { [string]: Goods }
 		for _, tool in LAYING do
 			local cost: Goods? = (KINGDOM.Paint :: any)[tool]
 			local leaves = Grid.Leaves(tool, grid)
-			if cost and next(cost) and known[leaves] == nil then
+			-- In a cavern Floor leaves plain floor, as digging does: that is worth nothing
+			if cost and next(cost) and known[leaves] == nil and leaves ~= "." then
 				known[leaves] = cost
 			end
 		end
@@ -611,6 +612,7 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 	end
 	local land = state.Land[grid]
 	local leaves = Grid.Leaves(tool, grid)
+	local fed = tool == "Clear" and Grid.Shape(grid).Cavern -- a pool may come back
 	local changed: { number } = {}
 	local reason, short = nil :: string?, nil :: string?
 	-- Returns the cells that could not change
@@ -630,7 +632,7 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 				for good, amount in gets do
 					Core.Give(state, good, amount)
 				end
-				land.Cells = Grid.Set(land.Cells, cell, leaves)
+				land.Cells = Grid.Set(land.Cells, cell, if fed then Grid.Paints(state, grid, cell, tool) else leaves)
 				table.insert(changed, cell)
 			else
 				reason = reason or problem

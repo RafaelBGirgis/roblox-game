@@ -324,6 +324,7 @@ local services = {
 	BoardingService = BoardingService,
 }
 RivalService:Init(services)
+BoardingService:Init(services)
 BattleService:Init(services)
 BattleService:Start()
 BoardingService:Start()

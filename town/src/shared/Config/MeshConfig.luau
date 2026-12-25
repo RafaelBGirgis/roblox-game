@@ -22,6 +22,15 @@ local MeshConfig = {
 		CityDefence = { Order = 5 },
 		CityKingdom = { Order = 5 },
 		CityHero = { Order = 6, Lazy = true },
+		-- The mine (DeepConfig.Sets): its rock, lift and camp when the first player goes down, a level when one gets there
+		DeepCave = { Order = 3, Lazy = true },
+		DeepShared = { Order = 3, Lazy = true },
+		DeepCamp = { Order = 3, Lazy = true },
+		DeepMossy = { Order = 4, Lazy = true },
+		DeepAmber = { Order = 4, Lazy = true },
+		DeepGlowcap = { Order = 4, Lazy = true },
+		DeepViolet = { Order = 4, Lazy = true },
+		DeepEmber = { Order = 4, Lazy = true },
 		-- The overworld (art/world). The town uses WorldNature as well.
 		WorldNature = { Order = 3 },
 		WorldLand = { Order = 4 },

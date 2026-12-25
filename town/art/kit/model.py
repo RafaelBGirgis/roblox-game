@@ -19,11 +19,11 @@ from scipy.spatial import cKDTree
 
 
 # One palette for the golem and the land he walks on (agreed with art/golem). Use these before any colour of your own.
-ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#8b857d", "#aca69c", "#5d564d", "#40392f"
-MOSS, MOSS_TOP, MOSS_LOW = "#446b2c", "#5c8439", "#3f5c2a"
-LEAF, LEAF_TOP, LEAF_LOW = "#4d7434", "#84a047", "#2c4a2b"
-BARK, BARK_LOW = "#6b4c36", "#41301f"
-CALM = 0.84  # of the saturation of any colour that is painted
+ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#c2bbad", "#e6dfd0", "#978c7a", "#6e6350"
+MOSS, MOSS_TOP, MOSS_LOW = "#74b33f", "#97cf55", "#5f9a35"
+LEAF, LEAF_TOP, LEAF_LOW = "#5fa53a", "#b4dc55", "#357a3c"
+BARK, BARK_LOW = "#96663f", "#63432b"
+CALM = 1.0  # of the saturation of any colour that is painted
 
 
 class Mesh:
@@ -352,7 +352,7 @@ class Model:
     def __init__(self, name):
         self.name, self.parts, self.lights = name, [], []
         self.tris = 600
-        self.shaded = 0.55
+        self.shaded = 0.42
         self.reach = None
 
     def add(self, mesh, colour=None, tris=None, **how):

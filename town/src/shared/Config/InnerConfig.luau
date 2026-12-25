@@ -140,9 +140,11 @@ export type Strata = {
 	Seams: { Seam },
 }
 
+-- Caverns are bigger than the caves were (CAVERNS.md), so their layers begin further in
+local CAVERNS = GridConfig.Caverns
 local ARM: Strata = {
 	Says = "Hard flint with ribs of iron. The best ore in the body.",
-	Far = { 5, 10 },
+	Far = if CAVERNS then { 12, 24 } else { 5, 10 },
 	Ground = { "Flint", "Flint", "Oldslate" },
 	Seams = {
 		{ Rock = "Ironrib", Share = 0.32, Size = 4 },
@@ -151,7 +153,7 @@ local ARM: Strata = {
 }
 local LEG: Strata = {
 	Says = "The oldest rock, black with coal. Slow to dig, and worth it.",
-	Far = { 5, 10 },
+	Far = if CAVERNS then { 12, 24 } else { 5, 10 },
 	Ground = { "Greystone", "Oldslate", "Oldslate" },
 	Seams = {
 		{ Rock = "Coalseam", Share = 0.3, Size = 5 },
@@ -162,7 +164,7 @@ local LEG: Strata = {
 local Strata: { [GridId]: Strata } = {
 	Chest = {
 		Says = "Warm heartstone around the heart, older and harder further down.",
-		Far = { 13, 22 },
+		Far = if CAVERNS then { 12, 21 } else { 13, 22 },
 		Ground = { "Heartstone", "Greystone", "Oldslate" },
 		Seams = {
 			{ Rock = "Claybank", Share = 0.16, Size = 5 },
@@ -177,7 +179,7 @@ local Strata: { [GridId]: Strata } = {
 	RightLeg = LEG,
 	Skull = {
 		Says = "Light chalk shot through with dreamquartz. Gems, and strange echoes.",
-		Far = { 7, 13 },
+		Far = if CAVERNS then { 11, 20 } else { 7, 13 },
 		Ground = { "Chalk", "Chalk", "Greystone" },
 		Seams = {
 			{ Rock = "Dreamquartz", Share = 0.24, Size = 4 },
@@ -204,6 +206,7 @@ export type Place = {
 	Wide: number,
 	High: number,
 	Opens: boolean?, -- hollow already: all of it is open as soon as one cell is
+	Pool: boolean?, -- in a cavern its open cells hold water; a timber floor covers it (CAVERNS.md)
 	Gives: { [string]: number }?, -- once, when found; times the layer
 	Coins: number?, -- once; times the layer
 	Mood: number?, -- once
@@ -250,6 +253,7 @@ local Places: { [PlaceId]: Place } = {
 		Says = "Fresh water for ever, rain or no rain.",
 		Wide = 3,
 		High = 2,
+		Pool = true,
 		Gives = { Water = 20 },
 		Yields = { Water = 6 },
 		Hint = "Drip",

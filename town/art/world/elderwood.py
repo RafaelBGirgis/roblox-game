@@ -1,0 +1,586 @@
+# set: WorldElderwood
+"""Elderwood: ancient trees with buttress roots, the burning mother tree, and what tiny people built between them."""
+from model import *
+from model import _noise
+from world.nature import puff, leaf, arc, mix, toadstool
+
+DUSK = "#3b2a20"
+WOOD, WOOD_TOP = "#6f4e38", "#8c6a4a"
+GREEN = ("#3f7038", "#93b850", "#21452c")
+SOFT = ("#55823a", "#a9c65a", "#2c5230")
+DEEP = ("#33664a", "#7fae5e", "#1c4034")
+FIRE = ("#e0742a", "#ffc24c", "#9a3a22")
+EMBER = ("#ee8f34", "#ffd766", "#b04a22")
+CUT, CUT_RING = "#d9b98a", "#a57d55"
+PLANK, PLANK_LOW = "#c49a68", "#8a6644"
+ROOF, ROOF_TOP, ROOF_LOW = "#b4513c", "#d4795a", "#7c3230"
+WALL = "#eadcc0"
+LAMP = "#ffd98a"
+CREAM = "#f1e6cf"
+
+
+def g(angle, out, high):
+    """The game's cos, height, sin as a point here"""
+    return (math.cos(angle) * out, -math.sin(angle) * out, high)
+
+
+def bark(m, mesh, tris=None, mossy=0.8, colour=WOOD):
+    m.add(mesh, colour, top=WOOD_TOP, low=DUSK, moss=MOSS, mossy=mossy, sharp=60, tris=tris)
+
+
+def bole(m, points, radii, sides=10, count=9, colour=WOOD, seed=0):
+    """A trunk that is wide at the foot, with slow bumps"""
+    P = curve(points, count)
+    t = np.linspace(0, 1, count)
+    R = np.interp(t, np.linspace(0, 1, len(radii)), radii)
+    bark(m, rough_(tube(P, R, sides), R[0] * 1.6, R[0] * 0.12, seed), colour=colour, mossy=0.9)
+
+
+def buttress(m, angle, r, out, high, thick, seed=0, sides=5, colour=WOOD, ground=-1.5):
+    """A root like a wall: it leaves the trunk `high` up and reaches the ground `out` away"""
+    d = np.array((math.cos(angle), math.sin(angle), 0))
+    side = np.array((-d[1], d[0], 0))
+    wob = math.sin(seed * 2.1) * thick
+    P = [d * r * 0.3 + (0, 0, high), d * (r + out * 0.18) + side * wob + (0, 0, high * 0.5), d * (r + out * 0.55) - side * wob + (0, 0, high * 0.16), d * (r + out) + (0, 0, ground)]
+    P = curve(P, 5)
+    t = tube(P, np.array([1.5, 1.25, 0.95, 0.7, 0.3]) * thick, sides)
+    # taller than wide
+    mid = np.repeat(P, sides, 0)
+    core = t.V[: len(mid)]
+    core[:, 2] = mid[:, 2] + (core[:, 2] - mid[:, 2]) * np.repeat(np.array([2.4, 2.3, 1.9, 1.4, 1.0]), sides)
+    bark(m, t, colour=colour, mossy=0.72)
+
+
+def bough(m, points, r0, r1, sides=5, count=4, colour=WOOD):
+    m.add(tube(curve(points, count), np.linspace(r0, r1, count), sides), colour, low=DUSK)
+
+
+def hollow(m, at, r, yaw):
+    """A dark knot hole with a lip, on a trunk; yaw: where it looks, degrees from +X"""
+    ring = lathe([(r * 1.15, -0.3 * r), (r * 1.2, 0.12 * r), (r * 0.85, 0.2 * r), (r * 0.7, -0.1 * r), (0, -0.25 * r)], sides=7)
+    ring = paint(ring, WOOD_TOP, patchy=0.05, sharp=60)
+    ring.C = mix(ring.C, linear("#1c130f"), (np.hypot(ring.V[:, 0], ring.V[:, 1]) < r * 0.8) * 1.0)
+    ring.V[:, 1] *= 1.35
+    m.add(ring.moved(at, (0, 90, yaw)))
+
+
+def shelf(m, at, r, yaw, colour=CREAM):
+    """A bracket mushroom on a trunk"""
+    s = lathe([(0, -0.25 * r), (r * 0.9, -0.1 * r), (r, 0.05 * r), (r * 0.6, 0.3 * r), (0, 0.36 * r)], sides=7)
+    s = paint(s, colour, top="#fff3d6", low="#b99a70", sharp=70, patchy=0.05)
+    m.add(s.moved(at, (0, 0, yaw)))
+
+
+def lamp(m, at, r=1.0, hang=0.0):
+    """A round lantern with a little hat; hang: the cord above it"""
+    m.glow(lathe([(0, -r), (r * 0.8, -r * 0.6), (r, 0.1 * r), (r * 0.6, r * 0.8), (0, r)], at, 6), LAMP)
+    m.add(lathe([(r * 0.75, r * 0.7), (r * 0.9, r * 0.8), (r * 0.3, r * 1.3), (0, r * 1.35)], at, 6), ROOF, top=ROOF_TOP, patchy=0)
+    if hang:
+        m.add(tube([np.add(at, (0, 0, r)), np.add(at, (0, 0, r + hang))], r * 0.12, 3), PLANK_LOW)
+
+
+def window(m, at, wide, tall, yaw, sill=True):
+    """A lit window that looks along `yaw` (degrees from +X)"""
+    m.glow(box(at, (0.5, wide, tall), 0.12, (0, 0, yaw)), LAMP)
+    a = math.radians(yaw)
+    if sill:
+        m.add(box(np.add(at, (math.cos(a) * 0.25, math.sin(a) * 0.25, -tall * 0.6)), (1.4, wide * 1.3, tall * 0.16), 0.1, (0, 0, yaw)), PLANK, low=PLANK_LOW, patchy=0.04)
+
+
+def door(m, at, wide, tall, yaw, colour=ROOF):
+    """A plank door with a round top and a pale frame, looking along yaw"""
+    for scale, deep, c in ((1.22, 0.0, PLANK), (1.0, 0.3, colour)):
+        a = math.radians(yaw)
+        w, h = wide * scale, tall * (scale * 0.5 + 0.5)
+        pts = [(-w / 2, 0), (w / 2, 0), (w / 2, h * 0.7), (w * 0.3, h * 0.94), (0, h), (-w * 0.3, h * 0.94), (-w / 2, h * 0.7)]
+        s = sheet([(0, x, z) for x, z in pts], [list(range(7))], 0.6)
+        m.add(s.moved(np.add(at, (math.cos(a) * deep, math.sin(a) * deep, 0)), (0, 0, yaw)), c, low=PLANK_LOW if scale > 1 else ROOF_LOW, sharp=30, patchy=0.05)
+
+
+def hut(m, at, size, yaw, roof=ROOF):
+    """A tiny house: plaster box, a gabled roof that hangs over, door and a lit window"""
+    w, d, h = size
+    m.add(box(np.add(at, (0, 0, h / 2)), (w, d, h), 0.3, (0, 0, yaw)), WALL, low="#b9a580", sharp=30, patchy=0.05)
+    pts = [(-w * 0.62, -d * 0.66, h * 0.92), (-w * 0.62, 0, h * 1.62), (-w * 0.62, d * 0.66, h * 0.92), (w * 0.62, -d * 0.66, h * 0.92), (w * 0.62, 0, h * 1.66), (w * 0.62, d * 0.66, h * 0.92)]
+    top = sheet(pts, [(0, 1, 4, 3), (1, 2, 5, 4)], 0.7)
+    top.V[:, 2] -= 0.05 * np.abs(top.V[:, 0]) / w * h
+    m.add(top.moved(at, (0, 0, yaw)), roof, top=ROOF_TOP, low=ROOF_LOW, sharp=30, patchy=0.1)
+    a = math.radians(yaw - 90)
+    f = np.array((math.cos(a), math.sin(a), 0))
+    s = np.array((-f[1], f[0], 0))
+    door(m, np.add(at, f * (d / 2) - s * w * 0.2), w * 0.26, h * 0.62, yaw - 90, PLANK_LOW)
+    window(m, np.add(at, f * (d / 2 + 0.1) + s * w * 0.22 + (0, 0, h * 0.55)), w * 0.24, h * 0.3, yaw - 90)
+
+
+def crowns(m, tufts, colours, seed=0, lumps=9, lump=0.5):
+    for i, (at, r, tris) in enumerate(tufts):
+        m.add(puff(at, r, seed + i, colours, lumps=lumps, lump=lump, tris=tris))
+
+
+def roots(m, count, r, out, high, thick, turn=0.3, colour=WOOD):
+    for i in range(count):
+        a = turn + i * 2 * math.pi / count + 0.25 * math.sin(i * 1.7)
+        buttress(m, a, r, out * (0.8 + 0.35 * (i % 3) / 2), high * (0.75 + 0.4 * ((i * 2) % 3) / 2), thick, seed=i, colour=colour)
+
+
+# ---- the elder trees, 130 tall; the trunk stays within 2 studs of the middle up to 100
+
+
+def ElderRound(m):
+    """A cloud of leaves on heavy arms"""
+    bole(m, [(0, 0, -4), (1.2, 0.4, 30), (-1.2, 0.2, 62), (0.6, -0.6, 92)], [12, 8.6, 7.6, 6.4, 5.0], seed=1)
+    roots(m, 6, 7, 20, 20, 2.6)
+    bough(m, [(0, 0, 60), (16, 3, 72), (27, 5, 84)], 4.0, 1.8)
+    bough(m, [(-1, 0, 66), (-17, -4, 76), (-26, -7, 88)], 3.8, 1.8)
+    bough(m, [(0, 0, 70), (3, 16, 82), (5, 23, 92)], 3.2, 1.6)
+    hollow(m, (7.6, -2.6, 34), 3.6, -18)
+    crowns(m, [((1, 0, 108), (31, 29, 21), 150), ((30, 6, 92), (21, 19, 14), 100), ((-29, -8, 96), (22, 20, 15), 100), ((5, 26, 98), (19, 18, 13), 85), ((-3, -27, 90), (20, 18, 13), 85)], GREEN, 61)
+    m.add(puff((-8.5, 2, 44), (5, 3.6, 3), 70, SOFT, tris=40))
+    m.tris = 760
+    m.shaded = 0.5
+
+
+def ElderLayered(m):
+    """Broad pads of leaves, one over the other, with sky between"""
+    bole(m, [(0, 0, -4), (-1.5, 0.6, 28), (1.5, -0.4, 60), (0, 0.6, 98)], [11, 8, 7, 5.6, 4.0], seed=2)
+    roots(m, 5, 6.5, 24, 24, 2.5, 1.1)
+    tiers = [((22, 4, 66), (24, 22, 6.5), 95), ((-20, -10, 78), (25, 22, 7), 95), ((6, 22, 90), (23, 21, 6.5), 90), ((-4, -14, 103), (26, 24, 7.5), 100), ((2, 2, 119), (20, 19, 9), 100)]
+    for at, r, tris in tiers[:3]:
+        bough(m, [(0, 0, at[2] - 14), (at[0] * 0.5, at[1] * 0.5, at[2] - 7), (at[0] * 0.9, at[1] * 0.9, at[2] - 2)], 3.4, 1.4)
+    crowns(m, tiers, SOFT, 31, lumps=11, lump=0.46)
+    hollow(m, (-7.4, 2.8, 40), 3.2, 160)
+    shelf(m, (6.8, 4.5, 24), 4.2, 30)
+    shelf(m, (5.4, 6.0, 30), 3.2, 50)
+    m.tris = 760
+    m.shaded = 0.5
+
+
+def ElderSpire(m):
+    """Straight as a mast, with skirts of dark needles"""
+    bole(m, [(0, 0, -4), (0.6, 0, 40), (-0.6, 0.4, 84), (1.5, 0, 122)], [10, 7, 6, 4.4, 1.6], seed=3, sides=9)
+    roots(m, 5, 6, 17, 17, 2.3, 0.7)
+    for i in range(6):
+        z = 54 + i * 13.5
+        r = 25 - i * 3.7
+        skirt = puff((math.sin(i * 2.3) * 2.4, math.cos(i * 1.7) * 2.4, z), (r, r * 0.94, 8.5 - i * 0.5), 40 + i, DEEP, lumps=10, lump=0.44, tris=95 - i * 6)
+        skirt.V[:, 2] -= 0.22 * np.hypot(skirt.V[:, 0], skirt.V[:, 1])
+        m.add(skirt)
+    hollow(m, (0.5, -7.0, 30), 2.8, -90)
+    m.tris = 640
+    m.shaded = 0.5
+
+
+def ElderYoung(m):
+    """Half grown, 70 tall: still taller than most golems"""
+    bole(m, [(0, 0, -2), (2, 0, 20), (-1, 1, 38), (3, 0, 52)], [3.6, 2.6, 2.2, 1.6], sides=7, count=6, seed=4)
+    roots(m, 4, 2.2, 6, 6, 0.9)
+    crowns(m, [((3, 0, 58), (14, 13, 11), 90), ((-8, 3, 47), (10, 9, 7), 50), ((10, -4, 46), (9, 8, 6.5), 45)], GREEN, 81)
+    m.tris = 250
+
+
+def Elder(m):
+    """The mother tree, 240 tall and burning orange. Her six roots are arches that small golems walk under."""
+    wood = "#8a6450"
+    bole(m, [(0, 0, -14), g(0.4, 3, 70), g(2.4, 6, 132), g(4, 4, 196)], [25, 19, 16.5, 15, 12, 9.5, 7], sides=11, count=9, colour=wood, seed=5)
+    for i in range(1, 7):
+        a = i * math.pi / 3
+        P = curve([g(a, 10, 63), g(a - 0.05, 40, 51), g(a + 0.04, 62, 34), g(a + 0.12, 78, -8)], 6)
+        bark(m, rough_(tube(P, [9.5, 7.4, 6.6, 6.0, 5.4, 4.4], 6), 14, 0.9, i), colour=wood, mossy=0.7)
+    crown = []
+    for i in range(1, 8):
+        a = i * math.pi * 2 / 7
+        y, out = 122 + (i % 3) * 21, 62 - (i % 3) * 9
+        at = g(a, out, y + 26)
+        bough(m, [g(a, 6, y - 12), g(a, out * 0.55, y + 4), at], 5.6, 2.4, colour=wood)
+        crown.append(((at[0], at[1], at[2] + 5), (31, 29, 15), 125))
+    for i in range(1, 5):
+        at = g(i * math.pi / 2 + 0.5, 27, 190 + i * 3)
+        crown.append((at, (25, 24, 19), 105))
+    crown.append(((0, 0, 216), (30, 29, 24), 190))
+    for i, (at, r, tris) in enumerate(crown):
+        m.add(puff(at, r, 100 + i, EMBER if i % 3 == 1 else FIRE, tris=tris))
+    for i in range(1, 4):
+        shelf(m, g(3.6 + i * 0.42, 17.5, 60 + i * 13), 11 - i, -math.degrees(3.6 + i * 0.42))
+    hollow(m, g(1.5, 16.2, 84), 8, -math.degrees(1.5))
+    m.glow(ball(g(1.5, 16.5, 82), 3.2, 1), LAMP)
+    for i in (1, 2):
+        lamp(m, g(i * 2.4, 48, 118 + i * 6), 3, 22)
+    m.add(puff(g(5.0, 20, 40), (9, 6, 5), 77, SOFT, tris=40))
+    m.tris = 2350
+    m.shaded = 0.5
+    m.reach = 30
+
+
+# ---- what lies and stands between them
+
+
+def Fallen(m):
+    """A giant that fell long ago: 100 long along X, 8.5 thick, hollow at one end. Golems walk along it."""
+    r, z = 8.5, 8.5 * 0.62
+    P = curve([(-50, 0, z), (-18, 0.6, z + 0.5), (16, -0.5, z - 0.3), (50, 0.3, z - 1)], 8)
+    body = rough_(tube(P, [r * 1.08, r, r * 0.97, r, r * 0.95, r * 0.93, r * 0.9, r * 0.88], 10, False), 14, 0.9, 7)
+    m.add(body, WOOD, top=WOOD_TOP, low=DUSK, moss=MOSS_TOP, mossy=0.62, sharp=60)
+    for x, turn, k, deep in ((-50, -90, 1.08, 9), (50, 90, 0.88, 1.2)):
+        end = lathe([(r * k, -0.4), (r * k * 0.96, 0.5), (r * k * 0.62, 0.6), (r * k * 0.5, -deep), (0, -deep)], sides=10)
+        cut = paint(end, CUT, patchy=0.06, sharp=30)
+        ring = np.hypot(end.V[:, 0], end.V[:, 1]) / (r * k)
+        cut.C = mix(cut.C, linear(CUT_RING), (ring > 0.94) * 1.0)
+        cut.C = mix(cut.C, linear("#20150f"), (end.V[:, 2] < -0.1) * 1.0)
+        m.add(cut.moved((x, 0, z if x < 0 else z - 1), (0, turn, 0)))
+    for i, (x, a) in enumerate(((-52, 2.2), (-51, 0.9), (-53, 4.0))):
+        bough(m, [(x + 3, 0, z), (x - 4, math.cos(a) * r * 1.2, z + math.sin(a) * r * 1.3), (x - 9, math.cos(a) * r * 2.0, z + math.sin(a) * r * 1.9 + 2)], 2.2, 0.5)
+    bough(m, [(14, 0, z + 4), (17, 6, z + 15), (15, 9, z + 22)], 2.4, 1.1)
+    m.add(puff((-20, 2.5, z + r * 0.95), (11, 5.5, 2.6), 9, SOFT, lumps=7, tris=45))
+    m.add(puff((28, -2, z + r * 0.9), (9, 5, 2.2), 10, SOFT, lumps=7, tris=40))
+    shelf(m, (0, -r * 0.92, z + 2), 3.4, -90)
+    shelf(m, (4, -r * 0.95, z - 0.5), 2.4, -90)
+    toadstool(m, (38, 1.5, z + r * 0.86), 4.4, 4.6, (0, 0, 40), dots=3, sides=7, seed=4)
+    m.tris = 420
+
+
+def HollowTree(m):
+    """The library in a hollow trunk, about 100 studs to its broken rim. Front (+Y): door, balcony, the big window."""
+    trunk = lathe([(0, -3), (30, -3), (27, 3), (24.6, 16), (23.6, 44), (23.2, 76), (24, 95), (21, 96), (20, 84), (0, 82)], sides=16)
+    a = np.arctan2(trunk.V[:, 1], trunk.V[:, 0])
+    up = trunk.V[:, 2] > 83
+    trunk.V[:, 2] += up * (6 * np.sin(a * 3 + 1) + 4 * np.sin(a * 5))
+    trunk = rough_(trunk, 22, 1.2, 3)
+    skin = paint(trunk, WOOD, top=WOOD_TOP, low=DUSK, moss=MOSS, mossy=0.8, sharp=60)
+    inside = (np.hypot(trunk.V[:, 0], trunk.V[:, 1]) < 21.6) & (trunk.V[:, 2] > 70)
+    skin.C = mix(skin.C, linear("#20150f"), inside * 1.0)
+    m.add(skin)
+    for i in range(7):
+        an = i * math.pi * 2 / 7 + 0.45
+        buttress(m, math.pi / 2 - an, 21, 22, 20, 3.4, seed=i, ground=-4)
+    # the door, its step and lamps
+    door(m, (0, 25.6, 0), 10.5, 19, 90)
+    m.glow(ball((0, 26.6, 13.8), 1.7, 1).moved(size=(1, 0.4, 1)), LAMP)
+    m.add(rock((0, 30, 0.3), (17, 8, 2.4), 3, detail=2), ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, sharp=40, tris=40)
+    for s in (-1, 1):
+        bough(m, [(s * 9.4, 23.6, 14), (s * 9.6, 27.5, 14.4)], 0.4, 0.4, 4, 2)
+        lamp(m, (s * 9.6, 27.4, 11.8), 1.5, 1.4)
+    # the big window with the library behind it
+    m.glow(box((0, 22.3, 52), (33, 1.0, 40), 0.3), "#ffcf86")
+    frame = PLANK
+    for x in (-17, -5.6, 5.6, 17):
+        m.add(box((x, 23.5, 52), (1.6 if abs(x) > 10 else 0.9, 2.2, 42), 0.2), frame, low=PLANK_LOW, patchy=0.04, sharp=30)
+    for z in (31.5, 73):
+        m.add(box((0, 23.6, z), (36, 2.6, 1.8), 0.2), frame, low=PLANK_LOW, patchy=0.04, sharp=30)
+    books = ["#b4513c", "#4f7fa3", "#d9a94e", "#5d8f5f", "#8a6a9e", "#eadcc0"]
+    rng = np.random.default_rng(4)
+    for level in range(4):
+        z = 34.5 + level * 9.6
+        m.add(box((0, 23.0, z), (33, 1.4, 0.8), 0), WOOD, patchy=0.04, sharp=30)
+        x = -15.5
+        k = 0
+        while x < 13:
+            wide, tall = rng.uniform(4.5, 8), rng.uniform(4.6, 7.2)
+            m.add(box((x + wide / 2, 23.0, z + 0.4 + tall / 2), (wide - 0.4, 1.2, tall), 0, (0, 8 if k == 2 else 0, 0)), books[(level * 2 + k) % 6], patchy=0.05, sharp=30)
+            x += wide
+            k += 1
+    # the balcony
+    m.add(box((0, 29, 25.4), (25, 11, 1.4), 0.2), PLANK, low=PLANK_LOW, patchy=0.08, sharp=30)
+    m.add(tube([(-12, 34, 30.6), (0, 34.3, 30.2), (12, 34, 30.6)], 0.5, 4), PLANK)
+    for x in (-12, -4, 4, 12):
+        m.add(tube([(x, 34, 26), (x, 34, 30.8)], 0.4, 4), PLANK, low=PLANK_LOW)
+    for s in (-1, 1):
+        bough(m, [(s * 9, 23, 16), (s * 10, 33, 24.6)], 0.8, 0.7, 4, 2)
+    # somebody is up on every floor
+    for i in range(9):
+        an = 1.2 + i * 0.62 + (i % 2) * 0.2
+        z = 20 + (i * 37 % 60)
+        yaw = math.degrees(math.pi / 2 - an)
+        d = (math.sin(an) * 23.9, math.cos(an) * 23.9, z)
+        if i % 3 == 0:
+            m.glow(lathe([(0, -0.3), (2.6, -0.3), (2.6, 0.3), (0, 0.4)], d, 8, (0, 90, yaw)), LAMP)
+        else:
+            window(m, d, 3.8, 5.4, yaw, sill=i % 2 == 0)
+    # still alive: three arms with leaves, and a chimney
+    for i, (an, r) in enumerate(((0.7, 17), (2.7, 15), (4.5, 19))):
+        o = np.array((math.sin(an), math.cos(an), 0))
+        at = o * 40 + (0, 0, 112 + i * 4)
+        bough(m, [o * 21 + (0, 0, 78), o * 33 + (0, 0, 98), at], 4.0, 1.8)
+        m.add(puff(at + (0, 0, 4), (r * 1.15, r * 1.05, r * 0.62), 50 + i, GREEN if i != 1 else SOFT, tris=110))
+    skin, joint = stones(fine(box((-8, -6, 104), (6.5, 6.5, 30), 0.8), 0.9), 3.2, seed=2)
+    m.add(skin, ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, joint=joint, sharp=50, tris=70)
+    m.add(box((-8, -6, 119.6), (8.4, 8.4, 2), 0.5), ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, sharp=40)
+    m.add(puff((14, 20, 2), (7, 5, 3.5), 12, SOFT, tris=40))
+    m.tris = 1150
+    m.shaded = 0.5
+    m.reach = 14
+
+
+def DanceStump(m):
+    """The one tree a giant ever cut here: 27 wide across, 9 high. The axe is still in it; tiny people live inside and dance on the rings."""
+    r = 27
+    body = lathe([(0, -6), (r * 1.12, -6), (r * 1.04, 0), (r * 0.98, 4.5), (r, 8.4), (r * 0.94, 9), (0, 9)], sides=16)
+    wav = np.arctan2(body.V[:, 1], body.V[:, 0])
+    side = (body.V[:, 2] < 8.9) & (np.hypot(body.V[:, 0], body.V[:, 1]) > 1)
+    body.V[:, :2] *= (1 + side * 0.05 * np.sin(wav * 7))[:, None]
+    skin = paint(body, WOOD, top=WOOD_TOP, low=DUSK, sharp=50)
+    ring = np.hypot(body.V[:, 0], body.V[:, 1]) / r
+    skin.C = mix(skin.C, linear(CUT), (body.V[:, 2] > 8.9) * 1.0)
+    skin.C = mix(skin.C, linear(CUT_RING), (body.V[:, 2] > 8.9) * (ring > 0.9) * 1.0)
+    m.add(skin)
+    for k in (0.3, 0.52, 0.72):
+        m.add(lathe([(r * k, 9.02), (r * k + 0.7, 9.1), (r * k + 1.4, 9.02)], sides=14), CUT_RING, patchy=0)
+    roots(m, 6, r * 0.8, 13, 7, 2.6, 0.2)
+    # the axe of a giant
+    bite, grip = np.array(g(0.4, 17, 11)), np.array(g(0.4, 51, 55))
+    way = (grip - bite) / np.linalg.norm(grip - bite)
+    m.add(tube(curve([bite - way * 3, (bite + grip) / 2 + (0, 0, 1.2), grip], 5), [2.0, 2.2, 2.1, 2.4, 2.9], 6), PLANK, low=PLANK_LOW, sharp=60)
+    across = np.cross(way, (math.sin(0.4), math.cos(0.4), 0))
+    head = [bite + way * 2 + across * 2, bite + way * 10 + across * 2, bite + way * 12.5 - across * 13, bite - way * 1.5 - across * 13]
+    blade = sheet(head, [(0, 1, 2, 3)], 3.0)
+    m.add(blade, "#8f969c", top="#b9c0c4", low="#5c6268", moss=MOSS_TOP, mossy=0.7, sharp=25, patchy=0.1)
+    # their door and windows in the bark, poles with flags and lamps, the band's stage
+    door(m, (0, r * 1.03, 0), 3.4, 6.2, 90)
+    window(m, (5.6, r * 1.0, 4.6), 2.2, 2.2, 78)
+    window(m, (-6.4, r * 0.99, 4.2), 2.0, 2.4, 104, sill=False)
+    posts = []
+    for i in range(1, 6):
+        p = np.array(g(1.6 + i * 0.95, 21, 9))
+        posts.append(p + (0, 0, 6))
+        m.add(tube([p, p + (0, 0, 6)], 0.32, 4), PLANK, low=PLANK_LOW)
+        m.glow(ball(p + (0, 0, 6.4), 1.0, 1), LAMP)
+    flags = ["#b4513c", "#d9a94e", "#4f7fa3", "#eadcc0"]
+    for i in range(4):
+        a, b = posts[i], posts[i + 1]
+        for t in (0.25, 0.5, 0.75):
+            p = a + (b - a) * t - (0, 0, 0.6 + 1.2 * math.sin(t * math.pi))
+            d = (b - a) / np.linalg.norm(b - a)
+            m.add(sheet([p - d * 0.9, p + d * 0.9, p - (0, 0, 2.2)], [(0, 1, 2)], 0.15), flags[(i + int(t * 4)) % 4], patchy=0)
+    m.add(lathe([(0, 9), (3.4, 9), (3.2, 10.4), (0, 10.6)], sides=8), ROOF, top=ROOF_TOP, patchy=0.05)
+    m.add(puff((-14, -22, 9.6), (7, 5, 2.2), 5, SOFT, lumps=6, tris=40))
+    m.tris = 560
+
+
+def TreeHouse(m):
+    """A deck 14 wide round a trunk (its middle at 0, 0, the planks at 0 high) and a house that leans on the trunk"""
+    deck = lathe([(5, -5.5), (9, -5.2), (10.4, -1.9), (14.2, -1.6), (14.2, -0.2), (5, -0.2)], sides=12)
+    m.add(deck, PLANK, low=PLANK_LOW, top="#d8b07c", patchy=0.1, sharp=30)
+    for i in range(6):
+        a = i * math.pi / 3 + 0.3
+        m.add(tube([g(a, 13.6, -0.4), g(a, 13.8, 3.2)], 0.35, 4), PLANK, low=PLANK_LOW)
+        if i not in (1, 4):
+            b = a + math.pi / 3
+            m.add(tube([g(a, 13.8, 3.0), g((a + b) / 2, 13.2, 2.5), g(b, 13.8, 3.0)], 0.22, 3), "#d9c7a0")
+        m.add(tube([g(a, 6.5, -12), g(a, 12.4, -2)], 0.5, 4), PLANK_LOW)
+    hut(m, (-6.6, 5.4, -0.2), (9, 8, 7.4), 23)
+    lamp(m, g(4.2, 13.8, 4.4), 1.1)
+    lamp(m, g(1.0, 13.8, 4.4), 1.1)
+    m.add(puff((7.5, -6, 1.2), (3, 2.6, 1.6), 3, SOFT, lumps=5, tris=30))
+    m.tris = 400
+
+
+def RopeBridge(m):
+    """100 long along X, its ends at 0 high, hanging 7 lower in the middle, with two lamps under it"""
+    on = lambda x: (x, 0, -7 * 4 * (x / 100 + 0.5) * (0.5 - x / 100))
+    n = 14
+    for i in range(n):
+        x0, x1 = -50 + i * 100 / n, -50 + (i + 1) * 100 / n
+        a, b = np.array(on(x0)), np.array(on(x1))
+        slope = math.degrees(math.atan2(b[2] - a[2], b[0] - a[0]))
+        m.add(box((a + b) / 2, (100 / n - 1.1, 4.6 - (i % 3) * 0.3, 0.5), 0, (0, -slope, (i % 2) * 6 - 3)), PLANK if i % 2 else "#b58a5c", patchy=0.1, sharp=30)
+    for s in (-1, 1):
+        P = [np.add(on(x), (0, s * 2.4, 3.4 - 1.2 * math.sin((x + 50) / 100 * math.pi))) for x in np.linspace(-50, 50, 9)]
+        m.add(tube(P, 0.22, 3), "#d9c7a0")
+        for x in (-50, -25, 0, 25, 50):
+            p = np.add(on(x), (0, s * 2.4, 0))
+            m.add(tube([p, p + (0, 0, 3.5 - 1.2 * math.sin((x + 50) / 100 * math.pi))], 0.16 if abs(x) < 50 else 0.4, 3), PLANK_LOW)
+    for x in (-20, 20):
+        lamp(m, np.add(on(x), (0, 0, -6)), 1.3, 4.4)
+    m.tris = 330
+    m.shaded = 0.3
+
+
+def MushroomFamily(m):
+    """One as tall as a golem's hip (30) with a door and a lit window in its foot, and the children round it"""
+    toadstool(m, (0, 0, 0), 30, 27, (0, 0, 0), cap="#b9482f", dots=7, sides=12, seed=5)
+    toadstool(m, (13, 4, 0), 16, 14, (0, 5, 110), cap="#c2562f", dots=4, sides=9, seed=6)
+    toadstool(m, (-10, 9, 0), 11, 10, (4, 0, 230), cap="#b9482f", dots=3, sides=8, seed=7)
+    toadstool(m, (4, 15, 0), 6.5, 6.5, (0, 6, 30), cap="#d0703a", dots=2, sides=7, seed=8)
+    door(m, (0.6, 6.4, 0), 2.6, 4.6, 90)
+    window(m, (3.6, 4.6, 7), 1.7, 1.7, 60)
+    m.glow(ball((-3.0, 4.6, 11), 0.8, 1), LAMP)
+    m.add(tube([(-2, -3, 20), (-6, -5, 23), (-6.4, -5.2, 27)], 0.8, 4), ROCK, low=ROCK_LOW)
+    m.add(puff((-7, -6, 1.2), (6, 4.6, 2.4), 8, SOFT, lumps=6, tris=40))
+    m.tris = 520
+
+
+def MoonCap(m):
+    """A tall pale mushroom, 40 high, that bows to the front; what glows under its cap is the game's own light"""
+    stem = tube(curve([(0, 0, -1), (0, -2.6, 16), (0, -0.6, 30), (0, 2.0, 32)], 6), [4.4, 3.6, 3.2, 3.3, 3.6, 2.0], 7)
+    m.add(stem, "#e6e4ee", low="#a9a8c0", sharp=70, patchy=0.05)
+    m.add(lathe([(3.4, 0), (4.6, -0.8), (5.2, -2.2), (3.6, -1.8)], (0, -1.8, 21), 7), "#d3d2e4", patchy=0)
+    cap = lathe([(0, -0.5), (8, -1.4), (15.2, -2.6), (16.2, -0.6), (14, 2.6), (10.5, 5.4), (6.4, 7.6), (0, 8.6)], sides=11)
+    cap = rough_(cap, 12, 0.7, 2)
+    N = cap.normals()[:, 2]
+    skin = paint(cap, "#dfe1f2", top="#f6f5ff", low="#a7abd0", sharp=70, patchy=0.06)
+    skin.C = mix(skin.C, linear("#8fb4d8"), (N < -0.3) * 0.8)
+    m.add(skin.moved((0, 2.0, 31.2), (-8, 0, 0)))
+    for i in range(5):
+        a, r = i * 2.4, 5 + 2.3 * (i % 3)
+        dot = lathe([(0, -0.1), (1.5, 0), (0, 0.7)], sides=5)
+        m.add(dot.moved((math.cos(a) * r, 2 + math.sin(a) * r, 39.4 - 0.022 * r * r), (-math.sin(a) * 28 - 8, math.cos(a) * 28, 0)), "#b9c4ea", patchy=0)
+    m.tris = 230
+
+
+def MossMound(m):
+    """A soft hump 40 wide of moss cushions grown into each other, with a few big leaves"""
+    lumps = [((0, 0, -2), (19, 17, 8.4)), ((11, 6, -2), (10, 9, 6.2)), ((-11, -5, -2), (11, 9, 6.6)), ((-5, 11, -2), (9, 8, 5.4)), ((7, -10, -2), (9, 8, 5.2))]
+    hump = fused([ball(at, r, 2) for at, r in lumps], 1.6, 1)
+    hump.T = hump.T[(hump.V[hump.T][:, :, 2] > -1.2).any(1)]
+    m.add(hump, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=85, patchy=0.2, tris=110)
+    for i in range(3):
+        P = arc(g(i * 2.2, 9, 3.6), i * 2.2 + 0.5, 5.5, 3.6, 2.4, 4)
+        m.add(leaf(P, [0.3, 1.7, 1.4, 0.1], 0.4, 0.12), "#4c8f3e", top="#a8d05a", low="#2a5f35", sharp=40)
+    m.tris = 170
+    m.shaded = 0.35
+
+
+def FernBed(m):
+    """A thick bed of ferns on its own dark hump, 36 wide: fronds as long as a golem's leg"""
+    hump = lathe([(18, -1), (14, 2.2), (7, 4.4), (0, 5)], sides=9)
+    m.add(rough_(hump, 9, 1.0, 3), MOSS_LOW, top=MOSS, low="#2c4426", sharp=85, patchy=0.2)
+    for i in range(11):
+        big = i % 2 == 0
+        a = i * 2.39996
+        out = 2 + (i % 4) * 2.6
+        P = arc((math.cos(a) * out, math.sin(a) * out, 3.2), a + 0.2 * math.sin(i), 17 if big else 11, 10 if big else 13, 9 if big else 3, 5)
+        m.add(leaf(P, [0.5, 3.4, 3.2, 1.8, 0.1] if big else [0.4, 2.3, 2.2, 1.2, 0.1], 0.5, 0.15), "#4c8f3e" if i % 3 else "#3f7d4a", top="#a8d05a", low="#2a5f35", sharp=40)
+    m.tris = 280
+    m.shaded = 0.35
+
+
+def BrookLeaves(m):
+    """What likes wet feet: round leaves as big as shields on bent stalks"""
+    for i in range(4):
+        a = i * 1.9 + 0.4
+        out, high, r = 3 + i * 1.4, 4 + i * 2.2, 5.6 + (i % 2) * 1.6
+        top = np.array((math.cos(a) * out, math.sin(a) * out, high))
+        m.add(tube(curve([(math.cos(a) * 0.8, math.sin(a) * 0.8, -1), top * (0.5, 0.5, 0.6), top], 4), 0.34, 4), "#5d8a3c", low="#2a5f35")
+        pad = lathe([(0, 0), (r * 0.6, 0.7), (r, 1.1), (r * 0.98, 1.5), (r * 0.5, 0.6), (0, 0.4)], sides=9)
+        pad.T = pad.T[~((pad.V[pad.T][:, :, 1] > 0).all(1) & (np.abs(pad.V[pad.T][:, :, 0]) < r * 0.3).all(1))]
+        m.add(pad.moved(top, (math.sin(a) * 22, -math.cos(a) * 22, math.degrees(a) - 90)), "#4f9048", top="#a6cf62", low="#2a5f35", sharp=60, patchy=0.1)
+    m.tris = 230
+    m.shaded = 0.3
+
+
+def BrookRoot(m):
+    """A root that steps over the brook: 30 from foot to foot along X, 9 high"""
+    P = curve([(-17, 0, -3), (-12, 0.6, 4.5), (-2, -0.8, 8.6), (8, 0.6, 7), (14, 0, 1.5), (17, -0.4, -3)], 8)
+    bark(m, rough_(tube(P, [2.6, 2.2, 1.9, 1.8, 1.8, 1.9, 2.3, 2.7], 6), 5, 0.4, 2), mossy=0.6)
+    bough(m, [(-3, 0, 8), (-5, 3, 3), (-4, 5, -2)], 0.9, 0.5, 4, 3)
+    m.add(puff((1, -0.2, 9.9), (5, 2.2, 1.2), 4, SOFT, lumps=5, tris=30))
+    toadstool(m, (9, 0.4, 7.4), 3.0, 3.2, (0, 0, 80), dots=2, sides=6, seed=3)
+    m.tris = 200
+
+
+def Lantern(m):
+    """A post 14 high with a lantern, at the roadside"""
+    m.add(tube(curve([(0, 0, -1), (0.3, 0, 7), (-0.1, 0, 12.2), (0, 1.6, 14.4), (0, 2.6, 13.6)], 7), [0.6, 0.5, 0.45, 0.4, 0.34, 0.3, 0.25], 5), PLANK, low=PLANK_LOW, sharp=60)
+    lamp(m, (0, 2.6, 11.4), 1.25, 1.2)
+    m.add(rock((0, 0, 0.3), (2.6, 2.4, 1.6), 3, detail=1), ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, sharp=40)
+    m.tris = 170
+
+
+def TinyLanterns(m):
+    """A string of the tiny people's lanterns between two twigs: 20 long along X, 4 high"""
+    for x in (-10, 10):
+        m.add(tube([(x, 0, -0.8), (x * 1.02, 0.2, 2), (x, 0, 4.2)], 0.28, 4), PLANK_LOW)
+    P = [(x, 0, 3.9 - 0.7 * math.sin((x + 10) / 20 * math.pi)) for x in np.linspace(-10, 10, 6)]
+    m.add(tube(P, 0.09, 3), "#5f4c3c")
+    for i in range(4):
+        x = -7.5 + i * 5
+        m.glow(lathe([(0, -0.9), (0.7, -0.4), (0.8, 0.2), (0, 0.8)], (x, 0, 3.0 - 0.7 * math.sin((x + 10) / 20 * math.pi)), 5), LAMP)
+    m.tris = 130
+    m.shaded = 0.2
+
+
+def Hoard(m):
+    """What a squirrel family put aside for the winter: acorns as big as barrels, in a heap"""
+    places = [(0, 0, 0), (8.5, 1, 0), (-4, 7.5, 0), (-6, -6, 0), (1.5, 1, 6.5), (5, -8, 0)]
+    for i, (x, y, z) in enumerate(places):
+        r = 4.4 + (i % 3) * 0.45
+        turn = ((i * 37) % 80 - 40, (i * 53) % 80 - 40, i * 60)
+        nut = lathe([(0, -r * 1.25), (r * 0.5, -r * 0.95), (r * 0.94, -r * 0.2), (r, r * 0.35)], sides=8)
+        cup = lathe([(r * 1.08, r * 0.2), (r * 1.12, r * 0.55), (r * 0.7, r * 1.0), (r * 0.16, r * 1.12), (r * 0.14, r * 1.5), (0, r * 1.5)], sides=8)
+        at = (x, y, z + r * 0.9)
+        m.add(nut.moved(at, turn), "#b88446", top="#d9a85e", low="#7c5230", sharp=70, patchy=0.06)
+        m.add(rough_(cup, 1.5, 0.12, i).moved(at, turn), "#6b4c36", top="#8c6a4a", low="#41301f", sharp=50, patchy=0.15)
+    m.add(leaf(arc((9, -6, 0.3), -0.6, 8, 1.6, 0.6, 4), [0.3, 2.4, 2.0, 0.1], 0.3, 0.15), "#b0702e", top="#d9a04a", sharp=40)
+    m.tris = 420
+
+
+def TwigCamp(m):
+    """Where the tiny woodcutters work: stacks of twigs, their hut, a saw and the fire they cook on. Front +Y."""
+    for stack in range(2):
+        x = -9 + stack * 15
+        for i in range(3):
+            side, high = (0, 3.1) if i == 2 else (i * 2.4 - 1.2, 1.1)
+            log = tube([(x + side, -6, high), (x + side + 0.2, 0, high + 0.1), (x + side, 6, high)], 1.2, 6)
+            skin = paint(log, WOOD if stack else "#7d5a40", top=WOOD_TOP, sharp=60)
+            skin.C = mix(skin.C, linear(CUT), (np.abs(log.V[:, 1]) > 5.99) * (np.hypot(log.V[:, 0] - x - side, log.V[:, 2] - high) < 0.5) * 1.0)
+            m.add(skin)
+    hut(m, (-1.5, 15, 0), (7, 5.5, 4), 180)
+    saw = sheet([(3.4, 13, 0.6), (10.4, 15.6, 3.6), (10.2, 15.7, 4.8), (3.2, 13.1, 1.6)], [(0, 1, 2, 3)], 0.2)
+    m.add(saw, "#9aa1a8", top="#c4cace", sharp=25, patchy=0.05)
+    for i in range(6):
+        a = i * math.pi / 3
+        m.add(rock((-1 + math.cos(a) * 1.7, -13 + math.sin(a) * 1.7, 0.3), (1.3, 1.2, 0.9), i, detail=1), ROCK, top=ROCK_TOP, low=ROCK_LOW, sharp=40, tris=16)
+    m.glow(lathe([(0, 0.2), (0.9, 0.5), (0.6, 1.4), (0, 2.6)], (-1, -13, 0), 5), "#ffb054")
+    m.tris = 420
+
+
+# ---- the deeds
+
+
+def Sawmill(m):
+    """A bench as long as a golem's log (along X) and the sawyers' hut beside it, as high as a golem's ankle"""
+    for s in (-1, 1):
+        m.add(box((s * 9, 0, 2.5), (2.4, 9, 5), 0.3), WOOD, top=WOOD_TOP, low=DUSK, sharp=30)
+    m.add(box((0, 0, 5.4), (26, 8, 1), 0.2), PLANK, top="#d8b07c", low=PLANK_LOW, sharp=30, patchy=0.1)
+    m.add(box((0, 1, 6.2), (1.6, 3.6, 2.2), 0.2), ROOF, low=ROOF_LOW, sharp=30)
+    hut(m, (-21, 3, 0), (11, 9, 8), 180)
+    m.add(tube([(-18, 4, 11), (-18, 4.2, 15.5)], 1.0, 5), ROCK, top=ROCK_TOP, low=ROCK_LOW)
+    m.tris = 260
+
+
+def SawBlade(m):
+    """Turns about X: 13 across, its middle at 0, 0, 0"""
+    blade = lathe([(0, -0.3), (5.6, -0.3), (6.5, 0), (5.6, 0.3), (0, 0.3)], sides=14)
+    r = np.hypot(blade.V[:, 0], blade.V[:, 1])
+    a = np.arctan2(blade.V[:, 1], blade.V[:, 0])
+    blade.V[:, :2] *= (1 - (r > 6) * 0.1 * (np.round(a / (2 * math.pi / 14)) % 2))[:, None]
+    m.add(blade.moved(turn=(0, 90, 0)), "#aab1b8", top="#d2d8dc", sharp=25, patchy=0.05)
+    m.add(lathe([(0, -0.6), (1.7, -0.6), (1.7, 0.6), (0, 0.6)], sides=7, turn=(0, 90, 0)), ROOF, patchy=0)
+    m.tris = 110
+    m.shaded = 0.2
+
+
+def Cone(m):
+    """A cone of the Elderwood pine, 5 high, its middle at 0, 0, 0"""
+    cone = lathe([(0, -2.5), (1.2, -2.0), (1.7, -1.0), (1.3, -0.9), (1.6, 0.1), (1.15, 0.2), (1.3, 1.1), (0.8, 1.2), (0.7, 2.0), (0, 2.5)], sides=6)
+    m.add(cone, "#9a6a3c", top="#c08a50", low="#5f3f26", sharp=40, patchy=0.05)
+    m.tris = 110
+    m.shaded = 0.4
+
+
+def Shy(m):
+    """Who lives in the burrows: round, glowing, with two eyes that look to the front (+Y)"""
+    m.glow(lathe([(0, -2.4), (1.8, -1.9), (2.5, -0.2), (2.0, 1.6), (0.9, 2.6), (0.5, 3.6), (0, 4.2)], (0, 0, 2.4), 8), "#ffffff")
+    for s in (-1, 1):
+        m.add(ball((s * 0.9, 2.1, 3.0), (0.5, 0.4, 0.6), 1), "#1c1a22", patchy=0)
+        m.add(lathe([(0, 0), (0.5, 0.1), (0.3, 0.7), (0, 1.5)], (s * 1.1, 0, 4.2), 4, (0, s * 25, 0)), MOSS_TOP)
+    m.tris = 210
+    m.shaded = 0.2
+
+
+def Burrow(m):
+    """A mound of old leaves, 12 wide, with a dark door at the front"""
+    mound = rough_(lathe([(6.4, -1), (5.6, 1.4), (3.4, 3.4), (0, 4)], sides=9), 4, 0.5, 2)
+    m.add(mound, "#7a6238", top="#a08a4e", low="#4a3a24", moss=MOSS, mossy=0.86, sharp=85, patchy=0.25)
+    hollow(m, (0, 4.9, 1.5), 1.9, 90)
+    m.add(leaf(arc((2, -1, 3.2), 0.4, 3.4, 1.0, 1.2, 4), [0.2, 1.1, 0.9, 0.05], 0.4, 0.1), "#b0702e", top="#d9a04a", sharp=40)
+    m.tris = 130

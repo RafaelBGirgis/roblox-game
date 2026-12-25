@@ -49,9 +49,11 @@ local function pickKind(dice: Kit.Dice): string
 	return dice.Pick(kinds)
 end
 
-function RivalBody.Build(name: string, townId: number, scale: number, look: number): RivalBody
+-- `stone`: a key of GolemConfig.Kinds; without it the dice choose.
+function RivalBody.Build(name: string, townId: number, scale: number, look: number, stoneKind: string?): RivalBody
 	local dice = Kit.Dice(look)
-	local kind = pickKind(dice)
+	local picked = pickKind(dice)
+	local kind = if stoneKind and GolemConfig.Kinds[stoneKind] then stoneKind else picked
 	local paint = dice.Pick(PAINTS)
 	local stone = GolemConfig.Kinds[kind].Stone
 	local hidden: Kit.Props = { Transparency = 1 }
