@@ -41,6 +41,9 @@ local MOST_BUILDINGS = 1200
 local MOST_EXPEDITIONS = 20
 local LONGEST_TEXT = 200
 
+-- The back once had three terraces, 30 rows in all. Of these the 14 after the first 4 are its land today, as wide as before.
+local OldBack = { Cells = 42 * 30, Before = 42 * 4 }
+
 -- Data stores refuse NaN, and infinity comes back as something else.
 local function plain(value: number): number
 	return if value == value then math.clamp(value, -1e15, 1e15) else 0
@@ -185,6 +188,42 @@ end
 -- Land that is not in one piece starts again as it was at birth; what stood there is paid back.
 -- Returns the grids whose saved land has another size than the grid has today: a cave saved before it became a cavern,
 -- or the other way round (CAVERNS.md). Nothing that was said about their cells means anything now.
+-- Moves what was saved on the terraced back to the rows of today: its streets, water and walls, and where its buildings
+-- and plans stand. What stood on a row that is gone gets a plot that no grid has, so that it is paid back.
+local function moveBack(saved: { [any]: any }): { [any]: any }
+	local land, start = asTable(saved.Land), Grid.Start("Back")
+	local old = asTable(land.Back)
+	if type(old.Cells) ~= "string" or #old.Cells ~= OldBack.Cells then
+		return saved
+	end
+	local cells = string.split(string.sub(old.Cells, OldBack.Before + 1, OldBack.Before + #start), "")
+	for cell in cells do
+		local born = string.sub(start, cell, cell)
+		if born == "x" or Grid.IsWay("Back", cell) then
+			cells[cell] = born
+		end
+	end
+	local function moved(list: any): { any }
+		local all = {}
+		for index, entry in asTable(list) do
+			if type(entry) == "table" and entry.Grid == "Back" and type(entry.Plot) == "number" then
+				entry = table.clone(entry)
+				entry.Plot = math.max(0, entry.Plot - OldBack.Before)
+			end
+			all[index] = entry
+		end
+		return all
+	end
+	local back = table.clone(old)
+	back.Cells = table.concat(cells)
+	land = table.clone(land)
+	land.Back = back
+	saved = table.clone(saved)
+	saved.Land, saved.Buildings = land, moved(saved.Buildings)
+	saved.Plans = if type(saved.Plans) == "table" then moved(saved.Plans) else saved.Plans
+	return saved
+end
+
 local function importLand(state: KingdomState, saved: { [any]: any }): { [any]: boolean }
 	local resized: { [any]: boolean } = {}
 	for _, id in Grid.Ids do
@@ -499,6 +538,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 		if version < 3 then
 			moved = asTable(saved.Buildings)
 		else
+			saved = moveBack(saved)
 			resized = importLand(state, asTable(saved.Land))
 			importBuildings(state, asTable(saved.Buildings), resized)
 			local marks, carving, raising = asTable(saved.Marks), asTable(saved.Carving), asTable(saved.Raising)
@@ -553,6 +593,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	end
 	if moved then
 		moveOut(state, moved)
+	elseif next(resized) then
+		Core.Legend(state, "Your inside grew into wide halls! All we had built in there is packed up and paid back.")
 	end
 	local residents = asTable(saved.Residents)
 	for index = 1, math.min(#residents, 200) do

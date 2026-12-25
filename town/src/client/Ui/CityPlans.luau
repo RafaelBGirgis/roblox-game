@@ -44,7 +44,7 @@ type Op = {
 	Plot: number,
 }
 type Entry = {
-	Type: "Stroke" | "Build" | "Plan" | "Unplan" | "Move",
+	Type: "Stroke" | "Carve" | "Build" | "Plan" | "Unplan" | "Move", -- "Carve": a free stroke in a cavern (CityCarve)
 	Grid: GridId,
 	Other: GridId?, -- where a moved building came from
 	Parts: { Part },
@@ -59,6 +59,7 @@ export type Actions = {
 	Patch: (patch: { [string]: any }) -> (), -- StageController.Patch
 	Host: () -> Instance?, -- the body the kingdom is drawn on
 	Strokes: any, -- CityStrokes
+	Carve: any?, -- CityCarve
 	-- Takes away a site the player built by hand: (true) done, or it will be the moment the server answers; (false, why)
 	-- it can't be; (false) there is none any more; (nil) not yet, ask again
 	Unbuild: (kind: string, grid: GridId, plot: number) -> (boolean?, string?),
@@ -663,7 +664,7 @@ function CityPlans.new(actions: Actions)
 		end
 	end
 
-	local function entryOf(type: "Stroke" | "Build" | "Plan" | "Unplan" | "Move", grid: GridId): Entry
+	local function entryOf(type: "Stroke" | "Carve" | "Build" | "Plan" | "Unplan" | "Move", grid: GridId): Entry
 		return { Type = type, Grid = grid, Parts = {}, Now = false, Id = 0 }
 	end
 
@@ -849,6 +850,10 @@ function CityPlans.new(actions: Actions)
 		keep(entryOf("Stroke", grid))
 	end
 
+	function plans.Carved(grid: GridId)
+		keep(entryOf("Carve", grid))
+	end
+
 	function plans.Built(kind: string, grid: GridId, plot: number, turn: number)
 		local entry = entryOf("Build", grid)
 		entry.Parts = { { Kind = kind, Grid = grid, Turn = turn, Plots = { plot } } }
@@ -862,11 +867,15 @@ function CityPlans.new(actions: Actions)
 	-- The last thing done on a part of the golem, and where it is in the list: every part has its own order, so the key
 	-- always takes back what the player did last where they are looking. A stroke CityStrokes no longer keeps says
 	-- nothing any more.
-	local function last(list: { Entry }, grid: GridId, can: (grid: GridId) -> boolean): (Entry?, number)
+	local function last(list: { Entry }, grid: GridId, can: "CanUndo" | "CanRedo"): (Entry?, number)
 		for index = #list, 1, -1 do
 			local entry = list[index]
 			if isHere(entry, grid) then
-				if entry.Type ~= "Stroke" or can(entry.Grid) then
+				local keeper: any = if entry.Type == "Stroke"
+					then actions.Strokes
+					elseif entry.Type == "Carve" then actions.Carve
+					else nil
+				if keeper == nil or keeper[can](entry.Grid) then
 					return entry, index
 				end
 				table.remove(list, index)
@@ -876,11 +885,11 @@ function CityPlans.new(actions: Actions)
 	end
 
 	function plans.CanUndo(grid: GridId): boolean
-		return last(undo, grid, actions.Strokes.CanUndo) ~= nil
+		return last(undo, grid, "CanUndo") ~= nil
 	end
 
 	function plans.CanRedo(grid: GridId): boolean
-		return last(redo, grid, actions.Strokes.CanRedo) ~= nil
+		return last(redo, grid, "CanRedo") ~= nil
 	end
 
 	-- A site that a row builds at once and that is still on its way: (true) it is gone, or will be the moment the server
@@ -950,7 +959,7 @@ function CityPlans.new(actions: Actions)
 	-- Takes back the last thing done here, and only that: never an older thing in its place while the last one stands.
 	-- Returns whether anything changed, and a word for the player when not all of it could be.
 	function plans.Undo(grid: GridId, state: State): (boolean, string?)
-		local entry, index = last(undo, grid, actions.Strokes.CanUndo)
+		local entry, index = last(undo, grid, "CanUndo")
 		if entry == nil then
 			return false, "Nothing to undo."
 		end
@@ -960,6 +969,8 @@ function CityPlans.new(actions: Actions)
 			local count, why = actions.Strokes.Undo(entry.Grid, state)
 			done = count > 0
 			reason = if done then why else why or "Nothing is left of that."
+		elseif entry.Type == "Carve" then
+			done = (actions.Carve :: any).Undo(entry.Grid)
 		elseif entry.Type == "Build" or entry.Type == "Plan" then
 			local count, why, there = takeBack(entry.Parts)
 			if not there then
@@ -993,7 +1004,7 @@ function CityPlans.new(actions: Actions)
 	end
 
 	function plans.Redo(grid: GridId, state: State): (boolean, string?)
-		local entry, index = last(redo, grid, actions.Strokes.CanRedo)
+		local entry, index = last(redo, grid, "CanRedo")
 		if entry == nil then
 			return false, "Nothing to do again."
 		end
@@ -1001,6 +1012,9 @@ function CityPlans.new(actions: Actions)
 		local done, reason = false, nil :: string?
 		if entry.Type == "Stroke" then
 			done = actions.Strokes.Redo(entry.Grid, state) > 0
+			reason = if done then nil else "That can't be done again."
+		elseif entry.Type == "Carve" then
+			done = (actions.Carve :: any).Redo(entry.Grid, state)
 			reason = if done then nil else "That can't be done again."
 		elseif entry.Type == "Build" then
 			local part = entry.Parts[1]

@@ -152,7 +152,14 @@ local CityUiConfig = {
 	-- Finding what keeps a building from the roads (Ui/CityGap): what a square costs on the way that is looked for. Rock
 	-- to dig and free ground to lay a road on count the same; a way through water or a wall is taken only to save a long one
 	Gap = { Rock = 1, Ground = 1, Painted = 4 },
+	CrossSeconds = 8, -- going in or out of the golem on the way to something: after this long it is forgotten
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
+	-- The round brush in caverns (CityCarve): the same keys stand for CarveConfig.Radius, without the box
+	Carve = {
+		Apart = 0.75, -- cells between two points of a stroke
+		Rim = 26, -- dots of the ring that shows the brush on the ground
+		CoverDots = 160, -- at most so many dots show what will be filled
+	},
 	StuckSigns = 40, -- marked rock that nobody can get to wears a sign: on so many cells at most, spread over all of them
 	StuckSignPixels = 15,
 
@@ -171,6 +178,7 @@ local CityUiConfig = {
 	-- Things that show up only when they are useful, by how many people have ever lived here
 	WaterFrom = 8,
 	WallFrom = 32,
+	RaiseFrom = 10, -- the brush that raises a cavern's ceiling; what needs it before says so and asks for it
 	AllGoodsFrom = 8, -- before, the bar holds only water, wood and food
 	CastleFrom = 90,
 	LockedShown = 2, -- cards that can't be built yet, for each group

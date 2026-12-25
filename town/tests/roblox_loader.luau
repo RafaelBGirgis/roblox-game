@@ -2,7 +2,7 @@
 -- Run from the town folder. local Loader = require("./roblox_loader"); local Layout = Loader.Require("src/server/World/Layout.luau")
 --
 -- Caverns (CAVERNS.md): with TOWN_CAVERNS=1 in the environment, or after Loader.Caverns(true) and before anything is
--- loaded, Config/GridConfig is read with its switch on: its line `local CAVERNS = false` then says `true`.
+-- loaded, Config/GridConfig is read with its switch on, otherwise with it off, whatever its line `local CAVERNS = true` says.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -136,10 +136,16 @@ function Loader.Require(path: string): any
 			return Loader.Require(target.__path)
 		end
 		local source = fs.readFile(path)
-		if caverns and path == SWITCH.File then
-			local from, to = string.find(source, SWITCH.Off, 1, true)
-			assert(from and to, `{path} has no line "local CAVERNS = false"`)
-			source = string.sub(source, 1, from - 1) .. SWITCH.On .. string.sub(source, to + 1)
+		if path == SWITCH.File then
+			local wanted, other = SWITCH.Off, SWITCH.On
+			if caverns then
+				wanted, other = other, wanted
+			end
+			local from, to = string.find(source, other, 1, true)
+			if from and to then
+				source = string.sub(source, 1, from - 1) .. wanted .. string.sub(source, to + 1)
+			end
+			assert(string.find(source, wanted, 1, true), `{path} has no line "local CAVERNS = true"`)
 		end
 		local run = luau.load(source, { debugName = path, environment = own, injectGlobals = true })
 		cache[path] = { Value = run() }

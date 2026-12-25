@@ -13,6 +13,7 @@ local Vector2, Vector3, CFrame = roblox.Vector2, roblox.Vector3, roblox.CFrame
 do
 	local config = table.clone(Loader.Require("src/shared/Config/InsideConfig.luau"))
 	config.Enabled = true
+	config.OnFoot = process.args[1] ~= "above" -- "above": the game without walking on foot, at the end of this file
 	Loader.Replace("src/shared/Config/InsideConfig.luau", table.freeze(config))
 end
 
@@ -431,6 +432,8 @@ local Body = Loader.Require("src/shared/Body.luau")
 local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
 local Inside = Loader.Require("src/shared/Inside.luau")
 local InsideConfig = Loader.Require("src/shared/Config/InsideConfig.luau")
+local Carve = Loader.Require("src/shared/Carve.luau")
+local CavernStyle = Loader.Require("src/shared/Config/CavernStyle.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local NearWall = Loader.Require("src/client/Inside/NearWall.luau")
 assert(GridConfig.Caverns and InsideConfig.Enabled, "this run is about both switches")
@@ -496,6 +499,92 @@ local function play()
 		player.CharacterAdded:Fire(host)
 		fire("InsideState", { Inside = false, Slot = 0 })
 		frames(3)
+	end
+	if not InsideConfig.OnFoot then
+		-- The game as Rafael wants it: no walking on foot in the towns
+		for index, id in { "Chest", "LeftShoulder" } do
+			table.insert(new.Buildings, {
+				Id = 900 + index,
+				Kind = "Tree",
+				Grid = id,
+				Plot = 5,
+				Turn = 0,
+				Level = 1,
+				Health = 1,
+				Progress = 1,
+				Work = 1,
+			})
+		end
+		fire("TownState", new)
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", `going in opens the city view: {City.Grid()}`)
+		check(camera.CFrame.LookVector.Y < -0.6, "the camera looks down on the cavern")
+		Hero.SetView("Foot")
+		check(Hero.View() == "Above", "nobody walks there on foot")
+		calls = {}
+		clock += 2
+		City.Toggle()
+		frames(5)
+		check(not City.IsOpen() and last("InsideLeave") ~= nil, "closing the city view leads out again")
+		check(Hero.View() == "Above", "and never to the hero's feet")
+		comeOut()
+		frames(30)
+		check(camera.CameraType == Enum.CameraType.Custom, "the camera is Roblox's, for the golem")
+		-- And once more: the city view opens each time
+		clock += 2
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", "the second time as well")
+		calls = {}
+		clock += 2
+		City.GoInside()
+		frames(5)
+		check(last("InsideLeave") ~= nil, "the key to the inside leads out as well")
+		comeOut()
+		-- One tap leads to what lies on the other side
+		frames(60)
+		clock += 2
+		City.GoOutside()
+		frames(30)
+		check(City.IsOpen() and City.Grid() == "LeftShoulder", `planning outside: {City.Grid()}`)
+		calls = {}
+		clock += 2
+		City.ShowBuilding(new.Buildings[1].Id)
+		frames(5)
+		check(not City.IsOpen() and last("InsideEnter") ~= nil, "a house inside: the way in is asked for")
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", `and its card is open in there: {City.Grid()}`)
+		calls = {}
+		clock += 2
+		City.ShowBuilding(new.Buildings[2].Id)
+		frames(5)
+		check(
+			City.IsOpen() and City.Grid() == "LeftShoulder",
+			`a house on the shoulder is seen from inside: {City.Grid()}`
+		)
+		check(last("InsideLeave") == nil, "nobody has to leave for that")
+		clock += 2
+		City.Toggle()
+		comeOut()
+		frames(60)
+		clock += 2
+		City.GoOutside()
+		frames(30)
+		-- The server said no: nothing happens much later
+		clock += 2
+		City.ShowBuilding(new.Buildings[1].Id)
+		frames(5)
+		clock += 60
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", "an old wish is forgotten, the city view opens as always")
+		clock += 2
+		City.Toggle()
+		comeOut()
+		check(warnings == 0, `{warnings} warnings`)
+		return
 	end
 	local grid, start, look = enter(new)
 	local stage = Hero.Host()
@@ -648,11 +737,12 @@ local function play()
 		local mine = Store.Get(1)
 		local _, _, _, rock = Grid.FindRoom(mine, "Chest", "House")
 		check(rock ~= nil and #rock > 0, "a first house needs some rock dug")
-		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]))
-		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]))
+		local top = Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell * Body.Scale(stage)
+		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]) + top)
+		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]) + top)
 		local finger = {
 			UserInputType = Enum.UserInputType.MouseButton1,
-			KeyCode = Enum.KeyCode.Unknown,
+			KeyCode = Enum.KeyCode.World95, -- no key; not every Lune knows "Unknown"
 			Position = Vector3.new(from.X, from.Y, 0),
 			UserInputState = Enum.UserInputState.Begin,
 		}
@@ -660,13 +750,52 @@ local function play()
 		input.InputBegan:Fire(finger, false)
 		frames(2)
 		finger.Position = Vector3.new(to.X, to.Y, 0)
-		input.InputChanged:Fire(finger, false)
+		input.InputChanged:Fire({
+			UserInputType = Enum.UserInputType.MouseMovement,
+			KeyCode = finger.KeyCode,
+			Position = finger.Position,
+			UserInputState = Enum.UserInputState.Change,
+		}, false)
 		frames(2)
 		finger.UserInputState = Enum.UserInputState.End
 		input.InputEnded:Fire(finger, false)
 		frames(20)
-		local sent = last("Paint")
-		check(sent ~= nil and sent[3] == "Dig" and sent[1] == "Chest", "a drag over the rock is sent to be dug")
+		local sent = last("Carve")
+		check(sent ~= nil and sent[2] == "Dig" and sent[1] == "Chest", "a drag over the rock is sent to be dug")
+		-- What the player saw under the finger is what is dug: the stroke covers the rock it began and ended on
+		if sent then
+			local under = {}
+			for _, cell in Carve.CellsOf("Chest", Carve.Stroke("Chest", sent[3], sent[4])) do
+				under[cell] = true
+			end
+			check(under[rock[1]] and under[rock[#rock]], "just where the finger was on the rock's top")
+		end
+
+		-- On the face of a wall behind open floor it is that wall, not the floor that lies hidden behind it
+		clock += 5
+		local columns = GridConfig.Grids.Chest.Columns
+		local away = if camera.CFrame.LookVector.Z > 0 then columns else -columns
+		local cells = mine.Land.Chest.Cells
+		local wall = Grid.Cell("Chest", GridConfig.Heart.Left, GridConfig.Heart.Bottom)
+		while Grid.IsDug(cells, wall) do
+			wall += away
+		end
+		local face = Inside.Place("Chest", wall):Lerp(Inside.Place("Chest", wall - away), 0.45)
+		local seen = camera:WorldToScreenPoint(origin + face + top * 0.4)
+		calls = {}
+		finger.Position = Vector3.new(seen.X, seen.Y, 0)
+		finger.UserInputState = Enum.UserInputState.Begin
+		input.InputBegan:Fire(finger, false)
+		frames(2)
+		finger.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(finger, false)
+		frames(20)
+		sent = last("Carve")
+		local near = sent and Vector2.new((wall - 1) % columns + 0.5, (wall - 1) // columns + 0.5)
+		check(
+			sent ~= nil and (sent[3][1] - near).Magnitude < 1,
+			`a tap on a wall digs that wall: {sent and sent[3][1]}, {near}`
+		)
 	end
 	clock += 5
 	City.Toggle()

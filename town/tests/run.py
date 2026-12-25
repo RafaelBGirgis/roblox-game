@@ -6,8 +6,8 @@
     TOWN_CAVERNS=1 python3 tests/run.py cavern   # everything that matches with GridConfig.Caverns on (CAVERNS.md)
 
 Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
-"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = false` in
-Config/GridConfig; for those runs it reads `true` in the copy of the sources the tests are made of. Runs with lune look
+"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = true` in
+Config/GridConfig; in the copies of the sources the tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
 at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
 Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
@@ -49,8 +49,10 @@ LUNE_RUNS = [
     ("hamlets_run", ""),
     ("deeds_run", ""),
     ("detail_run", ""),
+    ("share_run", ""),
     ("mass_body", ""),
     ("phone_limits", ""),
+    ("ui_carve", ""),
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("ui_orbit", "cavern"),
@@ -58,6 +60,7 @@ LUNE_RUNS = [
     ("cavern_parts", ""),
     ("stage_run", ""),
     ("inside_play", ""),
+    ("inside_play", "above"),
     ("hero_run", ""),
     ("cavern_rock", ""),
     ("ui_run", ""),
@@ -138,10 +141,11 @@ def main() -> int:
         shutil.copytree(shared, caverns)
         switch = caverns / "Config" / "GridConfig.luau"
         text = switch.read_text(encoding="utf-8")
-        if text.count(CAVERNS_OFF) != 1:
-            print("error: Config/GridConfig.luau has no line `local CAVERNS = false`; see tests/run.py", file=sys.stderr)
+        if text.count(CAVERNS_OFF) + text.count(CAVERNS_ON) != 1:
+            print("error: Config/GridConfig.luau has no line `local CAVERNS = true`; see tests/run.py", file=sys.stderr)
             return 1
         switch.write_text(text.replace(CAVERNS_OFF, CAVERNS_ON), encoding="utf-8")
+        (shared / "Config" / "GridConfig.luau").write_text(text.replace(CAVERNS_ON, CAVERNS_OFF), encoding="utf-8")
         everywhere = os.environ.get("TOWN_CAVERNS", "") not in ("", "0")
         variants: list[tuple[str, Path, Path]] = []
         for test in tests:

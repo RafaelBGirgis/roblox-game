@@ -40,7 +40,7 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   down it as a slanting stream; on the level ring it stands level. People have their feet on the slope everywhere
   (`Grid.Ground`), are slower uphill and take a gentler road if it is not much longer; the last bit up to a door that lies
   over the road is a short straight path. Soldiers of a boarding stand on it too (`BoardingPlaces.Settle`). The Back keeps
-  its three terraces with ladders and its small smooth hills (`GridConfig.Hills`), where water is refused.
+  one gentle slope of 498 squares with an uneven rim (`Land` in `GridConfig`), on his own rounded rock.
 - **Hill towns**: Old Moss and the rivals build along the slope. `Sim/LotFinder.luau` paints streets, the wall and the moat as
   closed rings (`Ring(id, tool, tier, "In" | "Out")`: the cells of a tier that touch a higher one or lower ground; `Grid.Tier`
   is for this) and finds the lots beside the streets (`Stages`): one by one, always the one under which the ground climbs

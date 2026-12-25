@@ -4,7 +4,8 @@ local GridConfig = require(script.Parent.Config.GridConfig)
 
 export type GridId = GridConfig.GridId
 export type Rank = "Settlers" | "Crafters" | "Guildfolk" | "Courtiers"
-export type Tool = "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
+-- "Raise" is only a free stroke (CarveTool): the Paint remote does not know it
+export type Tool = "Dig" | "Raise" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
 -- What a free stroke in a cavern does (KingdomSim.Carve): marks rock, marks ceilings, puts rock back, takes marks away; or
 -- takes back the last stroke there, which needs no points
 export type CarveTool = "Dig" | "Raise" | "Fill" | "Unmark" | "Undo"

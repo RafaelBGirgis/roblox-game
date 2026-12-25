@@ -167,7 +167,9 @@ local CavernStyle = {
 		RibWide = 0.62,
 		Iron = rgb(70, 58, 56),
 		Ring = 2.4, -- the glowing ring on the floor under it, across
-		Light = { Range = 60, Brightness = 1.7 }, -- Range in studs; more burns out the floor of a small hollow
+		-- Range in studs; more burns out the floor of a small hollow. `Foot`: this share of it for the hero on foot, who
+		-- stands right beside it and has a lantern besides.
+		Light = { Range = 60, Brightness = 1.7, Foot = 0.3 },
 		Warm = rgb(255, 170, 96), -- the heart's glow leans towards this, so that the light is warm
 		WarmShare = 0.2,
 	},
@@ -183,7 +185,7 @@ local CavernStyle = {
 		Out = 0.5, -- from the middle of the road's cell
 		Wood = rgb(92, 66, 50),
 		Color = rgb(255, 190, 104),
-		Light = { Range = 34, Brightness = 1.7 }, -- Range in studs
+		Light = { Range = 34, Brightness = 1.7, Foot = 0.24 }, -- Range in studs; `Foot` as for the heart
 	},
 
 	-- Rock that is marked to be dug, ceiling that is marked to be raised, and where they are at work
@@ -192,7 +194,8 @@ local CavernStyle = {
 		Up = rgb(255, 186, 84),
 		Wide = 0.14,
 		Bend = 0.14, -- how far a stroke of chalk may be off the line
-		Over = 0.66, -- above the top of the rock, over its flat stones
+		Coarser = 6, -- so often it is drawn coarser until there are parts enough for all that is marked
+		Over = 0.66, -- above the top of the rock, over its flat stones; the round brush aims at this height too
 		Before = 0.95, -- from the line of the rock to the chalk on the floor
 		Floor = 0.09, -- of the chalk over the floor
 		Every = 2.6, -- from one flag to the next

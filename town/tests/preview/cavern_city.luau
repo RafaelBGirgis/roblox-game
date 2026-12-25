@@ -86,6 +86,12 @@ local function stroke(columns, rows, wanted)
 	end
 	return list
 end
+-- What the player draws in the pictures of cavernview.luau, as columns and rows: from the open floor into the rock at the
+-- far end, and over the low ceiling along the wall
+City.Strokes = {
+	Dig = { { 27, 34 }, { 28.5, 35.5 }, { 30, 37 }, { 32, 37.6 }, { 33.5, 37 } },
+	Raise = { { 38, 17 }, { 38.8, 18.5 }, { 39.2, 20 }, { 39, 21 } },
+}
 function City.Dig(columns, rows)
 	return stroke(columns, rows, function(x, z)
 		return at(x, z) == 0 and near(x, z, { { 6.8, 24, 1.5 }, { 5.8, 27.5, 1.5 }, { 7.8, 30.4, 1.6 } }) < 0

@@ -355,7 +355,8 @@ end
 -- reach (down the right edge of a phone held sideways, else along the bottom), small keys down the left edge, and for
 -- what the panel shows a low room along the bottom: tiles, a bar for the thing in hand, a compact card for a building.
 -- With nothing open (mode "Look") there is no panel at all.
-function CityLayout.City(w: number, h: number): Build
+-- `keys`: how many round keys the tools have at most, Build and its brushes; 5 where nothing is said.
+function CityLayout.City(w: number, h: number, keys: number?): Build
 	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
 	local page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH)
 	local side = w >= 540 and h < 500 -- a phone on its side
@@ -382,7 +383,7 @@ function CityLayout.City(w: number, h: number): Build
 	end
 
 	-- The tools
-	local most = 5 -- Build and four brushes
+	local most = keys or 5 -- Build and four brushes; in a cavern one more
 	local tools: Rect
 	local columns = 0
 	if side then
@@ -394,6 +395,7 @@ function CityLayout.City(w: number, h: number): Build
 		local wide = columns * key + (columns - 1) * 4
 		tools = rect(w - edge - wide, below, wide, rows * (key + 4) - 4)
 	else
+		key = math.clamp(math.floor((w - edge * 2 + 6) / most) - 6, ROW, key)
 		local wide = most * (key + 6) - 6
 		tools = rect((w - wide) / 2, h - edge - key, wide, key)
 	end

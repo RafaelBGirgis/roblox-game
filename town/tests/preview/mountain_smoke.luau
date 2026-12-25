@@ -19,7 +19,7 @@ local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
 local CELL, PAST, NEAR = GridConfig.Cell, 0.3, 0.003
-local DECKS = { "LeftShoulder", "RightShoulder", "Crown" }
+local DECKS = { "LeftShoulder", "RightShoulder", "Crown", "Back" }
 
 -- How far a place lies outside the deck; less than 0 inside
 local function past(id, x, z)
@@ -250,5 +250,44 @@ for _, id in DECKS do
 	print(string.format("%s without its mesh: %d slabs, %.3f to %.3f over the slope", id, #slabs, under, over))
 	-- Two slabs that lean apart overlap by up to half a cell where a spur bends
 	assert(under > -0.02 and over < 0.025, `{id}: the slabs are not the ground`)
+end
+-- His own rock, for every kind: nowhere above the ground of a town, and all round the rim as high as the meadow there, so
+-- that no edge of the land lies on top of him
+local Bodies = Loader.Require("src/shared/Config/GolemMeshData/init.luau")
+local Frames = { UpperTorso = { "LeftShoulder", "RightShoulder", "Back" }, Head = { "Crown" } }
+for kind, body in Bodies do
+	for part, decks in Frames do
+		local mesh = Stage.Read(`Golem{kind}`, part)
+		for _, id in decks do
+			local center = GridConfig.Grids[id].Center
+			local poke, around, met = 0, {}, 0
+			for _, point in mesh.Points do
+				local at = point + body[part].At
+				local x, z = at.X - center.X, at.Z - center.Z
+				local column, row = cellsAt(id, x, z)
+				local inside = isLand(id, math.round(column), math.round(row))
+				local gap = Grid.Ground(id, at.X, at.Z) - at.Y
+				if inside then
+					if gap < 0.5 then
+						poke = math.max(poke, -gap)
+					end
+				elseif math.abs(gap) < 0.12 then
+					-- Which way from the middle of the deck, in 48 parts
+					local way = math.floor((math.atan2(z, x) / math.pi + 1) * 24) % 48
+					local out = past(id, x, z)
+					if out < 0.2 or id == "Back" then
+						around[way] = true
+					end
+				end
+			end
+			for _ in around do
+				met += 1
+			end
+			print(string.format("%s %s: rock %.3f over the ground, meets it on %d of 48 sides", kind, id, poke, met))
+			assert(poke < 0.015, `{kind}: rock comes through the ground of {id}`)
+			-- A big flat stone may have no corner of its mesh on a side
+			assert(met >= 36, `{kind}: the land of {id} lies on top of him`)
+		end
+	end
 end
 print("mountain_smoke: all good")
