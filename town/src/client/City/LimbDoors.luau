@@ -5,8 +5,8 @@
 --
 -- GolemController keeps one of these for each cave and golem:
 --     local doors = LimbDoors.new(host, "LeftArm", scale)   when it starts to open; nil while the shell is arriving
---     LimbDoors.Set(doors, scale, open, seated)             0 shut .. 1 open; only sizes and welds change. The body's own
---                                                           stones fade only while he sits: standing, he is looked at
+--     LimbDoors.Set(doors, scale, open, looked)             0 shut .. 1 open; only sizes and welds change. The body's own
+--                                                           stones fade only while one looks into this very cave
 --     LimbDoors.Destroy(doors)                              once it is shut: everything is as Golem.Dress made it
 -- It may only open while the cave is drawn (CityRenderer.DoorGoal), because the ring of stone round it belongs to the cave.
 -- Make a new one when the shell was replaced (LimbDoors.Holds is false then).
@@ -229,14 +229,14 @@ function LimbDoors.Holds(doors: Doors, host: Instance): boolean
 	return doors.Shell.Parent == host
 end
 
-function LimbDoors.Set(doors: Doors, scale: number, open: number, seated: boolean)
+function LimbDoors.Set(doors: Doors, scale: number, open: number, looked: boolean)
 	doors.Open = open
 	for _, stone in doors.Stones do
 		stone.Part.Transparency = if stone.Gone and open >= 1 then 1 else 0
 		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, open) * scale
 		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, open), scale)
 	end
-	local share = if seated or not doors.Shell:GetAttribute(Golem.Sculpted) then open else 0
+	local share = if looked or not doors.Shell:GetAttribute(Golem.Sculpted) then open else 0
 	if share ~= doors.Veil then
 		veil(doors, share)
 	end
