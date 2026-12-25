@@ -51,6 +51,7 @@ export type Orbit = {
 	Eased: { Lift: number, Pull: number }?,
 	Held: Held?, -- what the last zoom held, for the next one at the same place of the screen
 	Roof: ((x: number, z: number) -> number)?, -- how high a building stands over the ground there, in body units
+	Shape: ((x: number, z: number) -> number)?, -- the same as a pointer meets it, without the empty corners of its box
 }
 
 -- Two fingers: what they have done since they came down.
@@ -520,6 +521,7 @@ function CityOrbit.new(id: GridId, screen: Screen): Orbit
 		Eased = nil,
 		Held = nil,
 		Roof = nil,
+		Shape = nil,
 	}
 	measure(orbit)
 	orbit.Goal.Distance = orbit.First
@@ -664,7 +666,7 @@ end
 -- What a pixel shows, houses and all, where the ground at `found` is seen or would be behind them. The view tips as it
 -- comes nearer, and a roof then moves a good way against the ground behind it: so the roof itself must be held.
 local function touched(orbit: Orbit, aim: Aim, pixel: Vector2, found: Vector3): Vector3
-	local roof = orbit.Roof
+	local roof = orbit.Shape or orbit.Roof
 	if roof == nil then
 		return found
 	end

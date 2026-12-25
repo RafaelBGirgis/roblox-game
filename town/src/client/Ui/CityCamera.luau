@@ -47,8 +47,10 @@ local mouseButton: Enum.UserInputType? = nil
 -- The roofs of the town in view, looked up once for each change of its buildings
 local roofsOf: any = nil
 local roofs: { [number]: number } = {}
+local shapes: { [number]: number } = {} -- the same with lower eaves, as a roof looks
 
-local function roofAt(id: GridId, x: number, z: number): number
+-- `seen`: what a pointer meets there. Without it the whole box, which the eye stays over.
+local function roofAt(id: GridId, x: number, z: number, seen: boolean): number
 	local state = if town then town() else nil
 	if state == nil then
 		return 0
@@ -56,9 +58,23 @@ local function roofAt(id: GridId, x: number, z: number): number
 	if roofsOf ~= state.Buildings then
 		roofsOf = state.Buildings
 		table.clear(roofs)
-		for cell, building in Grid.Owner(id, state.Buildings) do
+		table.clear(shapes)
+		local owner = Grid.Owner(id, state.Buildings)
+		local columns = GridConfig.Grids[id].Columns
+		for cell, building in owner do
 			local config = CityConfig[building.Kind]
-			roofs[cell] = if config then config.Fit.H * CELL else 0
+			local high = if config then config.Fit.H else 0
+			roofs[cell] = high * CELL
+			-- One looks past the upper corners of a large building's box: nothing is drawn there
+			local rim = config ~= nil
+				and math.min(config.Fit.W, config.Fit.D) >= RULES.EavesFrom
+				and not (
+					owner[cell - 1] == building
+					and owner[cell + 1] == building
+					and owner[cell - columns] == building
+					and owner[cell + columns] == building
+				)
+			shapes[cell] = (if rim then math.max(high - RULES.EavesLower, high / 2) else high) * CELL
 		end
 	end
 	local cell = Grid.CellAt(id, Vector3.new(x, 0, z))
@@ -66,7 +82,7 @@ local function roofAt(id: GridId, x: number, z: number): number
 	if Inside.IsStaged(id) and (cell == nil or not Grid.IsDug(state.Land[staged].Cells, cell)) then
 		return ROCK_HIGH - Grid.HighOf(id) * CELL -- the rock around a cavern
 	end
-	return if cell then roofs[cell] or 0 else 0
+	return if cell then (if seen then shapes else roofs)[cell] or 0 else 0
 end
 
 local function screenOf(viewport: Vector2): CityOrbit.Screen
@@ -123,7 +139,10 @@ function CityCamera.Open(id: GridId?)
 		new.Goal, new.Now = table.clone(own.Goal), table.clone(own.Now)
 	end
 	new.Roof = function(x: number, z: number): number
-		return roofAt(id, x, z)
+		return roofAt(id, x, z, false)
+	end
+	new.Shape = function(x: number, z: number): number
+		return roofAt(id, x, z, true)
 	end
 	roofsOf = nil
 	orbit, fingers, mouseDrag, mouseButton = new, nil, nil, nil
@@ -158,7 +177,7 @@ end
 
 -- How high a house stands at a place of the open district, in body units; 0 without one.
 function CityCamera.RoofAt(x: number, z: number): number
-	return if orbit then roofAt(orbit.Id, x, z) else 0
+	return if orbit then roofAt(orbit.Id, x, z, false) else 0
 end
 
 -- `finger`: a finger points, which needs bigger cells than a mouse; the view comes nearer once, as it takes something up
