@@ -725,7 +725,9 @@ function Carve.Outline(id: GridId, rock: string): { Line }
 		table.insert(lines, finish(round(field, corners), field.Margin))
 	end
 	table.insert(list, 1, { Rock = rock, Lines = lines })
-	list[KEPT + 1] = nil
+	if #list > KEPT then
+		table.remove(list)
+	end
 	return lines
 end
 

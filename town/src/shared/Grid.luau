@@ -224,8 +224,8 @@ function Grid.Start(id: GridId): string
 end
 
 -- The land of a new golem
-function Grid.NewLand(): { [GridId]: { Cells: string, Found: string } }
-	local land: { [GridId]: { Cells: string, Found: string } } = {}
+function Grid.NewLand(): { [GridId]: { Cells: string, Found: string, Rock: string? } }
+	local land: { [GridId]: { Cells: string, Found: string, Rock: string? } } = {}
 	for _, id in IDS do
 		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Searched }
 	end

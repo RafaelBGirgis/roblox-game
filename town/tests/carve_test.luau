@@ -390,7 +390,16 @@ return function(h)
 			for _, line in Carve.Outline("Chest", one) do
 				count += #line.Points
 			end
-			print(string.format("  %s: %d of %d nooks open, %d points, %.2f ms", name, openNooks(one), #one, count, times[6]))
+			print(
+				string.format(
+					"  %s: %d of %d nooks open, %d points, %.2f ms",
+					name,
+					openNooks(one),
+					#one,
+					count,
+					times[6]
+				)
+			)
 			check(times[1] < 20, `{times[1]} ms`)
 		end
 	end)

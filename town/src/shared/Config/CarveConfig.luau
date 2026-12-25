@@ -18,6 +18,7 @@ return table.freeze({
 	RaiseToil = table.freeze({ 1, 0.75, 1, 1.25 }),
 	-- Marked nooks in all caverns, to be dug and to be raised: as many as TownConfig.Kingdom.Digging.MostMarks cells
 	MostMarks = 2400,
+	UndoStrokes = 30, -- the last strokes of each cavern that can be taken back
 
 	-- Room that a building needs over its highest point, so that its smoke gets out
 	Air = 0.6,
