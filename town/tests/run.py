@@ -7,8 +7,8 @@
 
 Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
 "-- CAVERNS: both" runs twice, the second time as "<name> (caverns)", and one with "-- CAVERNS: off", about the caves of
-before, always runs without. The switch is the line `local CAVERNS = true` in Config/GridConfig; in the copies of the
-sources the tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
+before, never with it. The switch is the line `local CAVERNS = true` in Config/GridConfig; in the copies of the sources the
+tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
 at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
 Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
@@ -64,6 +64,7 @@ LUNE_RUNS = [
     ("camera_glide", ""),
     ("cavern_parts", ""),
     ("stage_run", ""),
+    ("storey_run", ""),
     ("inside_play", ""),
     ("inside_play", "above"),
     ("hero_run", ""),

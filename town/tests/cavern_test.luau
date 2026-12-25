@@ -229,7 +229,17 @@ return function(h)
 		do
 			check(joined[pair], pair)
 		end
-		expect(#GridConfig.Ways, 9)
+		local plain, stairs = 0, 0
+		for _, way in GridConfig.Ways do
+			if way.Stairs then
+				stairs += 1
+				check(Grid.Of(way.B).Kind == "Storey", way.B)
+			else
+				plain += 1
+			end
+		end
+		expect(plain, 9)
+		expect(stairs, 7) -- up to the storeys (STOREYS.md)
 		-- The chest's other doors: one in each side, the legs at the back corners, stairs to the skull at the back
 		local doors = {}
 		for cell = 1, Grid.Count("Chest") do

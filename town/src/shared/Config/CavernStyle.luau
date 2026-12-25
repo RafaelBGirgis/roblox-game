@@ -154,13 +154,17 @@ local CavernStyle = {
 	-- A way out: the road goes on into the rock for a few cells
 	Mouth = { Long = 3, Deep = 2.4, Dark = rgb(98, 88, 92) },
 
+	-- What glows in the city's caverns is Neon, which shines brighter than its colour: so much darker is it painted, so
+	-- that it has a colour of its own and doesn't burn to white. Its light keeps the full colour.
+	GlowDim = 0.4,
+
 	-- The heart stone hangs over the middle of its hollow, held by ribs of stone
 	Heart = {
 		High = 2.6, -- of its middle over the floor
 		Size = 1.3,
 		Grow = 0.22, -- for each level of the heart
 		Halo = 1.9, -- times its size
-		HaloClear = 0.78,
+		HaloClear = 0.9,
 		Ribs = 4,
 		RibOut = 3.3, -- from the middle to a rib's foot
 		RibThick = 0.5,
@@ -169,7 +173,7 @@ local CavernStyle = {
 		Ring = 2.4, -- the glowing ring on the floor under it, across
 		-- Range in studs; more burns out the floor of a small hollow. `Foot`: this share of it for the hero on foot, who
 		-- stands right beside it and has a lantern besides.
-		Light = { Range = 60, Brightness = 1.7, Foot = 0.3 },
+		Light = { Range = 42, Brightness = 0.75, Foot = 0.68 },
 		Warm = rgb(255, 170, 96), -- the heart's glow leans towards this, so that the light is warm
 		WarmShare = 0.2,
 	},
@@ -185,7 +189,7 @@ local CavernStyle = {
 		Out = 0.5, -- from the middle of the road's cell
 		Wood = rgb(92, 66, 50),
 		Color = rgb(255, 190, 104),
-		Light = { Range = 34, Brightness = 1.7, Foot = 0.24 }, -- Range in studs; `Foot` as for the heart
+		Light = { Range = 28, Brightness = 0.8, Foot = 0.51 }, -- Range in studs; `Foot` as for the heart
 	},
 
 	-- Rock that is marked to be dug, ceiling that is marked to be raised, and where they are at work

@@ -38,6 +38,8 @@ local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
 local Save = require(script.Parent.Kingdom.Save)
 local SaveConfig = require(script.Parent.Parent.Config.SaveConfig)
+local Storeys = require(script.Parent.Kingdom.Storeys)
+local StoreyConfig = require(script.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
 
@@ -60,7 +62,8 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 	end
 	local open: any, power = {}, {}
 	for _, id in Grid.Ids do
-		open[id] = GridConfig.Grids[id].People <= KINGDOM.StartPeople
+		-- A storey opens by its stairs, never by people (STOREYS.md)
+		open[id] = GridConfig.Grids[id].People <= KINGDOM.StartPeople and not Grid.Shape(id).Storey
 	end
 	for id in PowerConfig do
 		power[id] = 0
@@ -449,10 +452,10 @@ function KingdomSim.Missing(state: KingdomState, buildingId: number): { string }
 	return missing
 end
 
--- Why the ceiling over a building hangs too low for its next level; nil when it does not
+-- Why the ceiling over a building, or the next floor, hangs too low for its next level; nil when it does not
 function KingdomSim.LowRoof(state: KingdomState, building: Building): string?
 	local land = state.Land[building.Grid]
-	return (Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn))
+	return (Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn, state))
 end
 
 function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, string?)
@@ -547,7 +550,10 @@ local laid: { [GridId]: { [string]: Goods } } = {}
 -- What lies in the cells of a grid at a price: a letter of its land → what a cell of it cost
 local function laidOn(grid: GridId): { [string]: Goods }
 	local known = laid[grid]
-	if known == nil then
+	if known == nil and Grid.Shape(grid).Storey then
+		known = { ["."] = StoreyConfig.Cell, r = (KINGDOM.Paint :: any).Road }
+		laid[grid] = known
+	elseif known == nil then
 		known = {}
 		for _, tool in LAYING do
 			local cost: Goods? = (KINGDOM.Paint :: any)[tool]
@@ -566,6 +572,9 @@ end
 -- golem was born, a road of the first street. What is painted over comes off the price (KingdomSim.PaintBack).
 function KingdomSim.PaintCost(tool: Tool, grid: GridId?, cell: number?): Goods
 	local cost: Goods = (KINGDOM.Paint :: any)[tool] or FREE
+	if grid and tool == "Floor" and Grid.Shape(grid).Storey then
+		cost = StoreyConfig.Cell -- paid when it is laid, not when it is marked
+	end
 	if grid and cell and next(cost) and string.sub(Grid.Start(grid), cell, cell) == Grid.Leaves(tool, grid) then
 		return FREE
 	end
@@ -592,6 +601,8 @@ local function strokeDue(grid: GridId, cell: number, tool: Tool, now: string): (
 	local cost, back = KingdomSim.PaintCost(tool, grid, cell), KingdomSim.PaintBack(grid, cell, now)
 	if next(back) == nil or next(cost) == nil then
 		return cost, back
+	elseif now == "." and Grid.Shape(grid).Storey then
+		return cost, FREE -- a road lies on the floor, which stays
 	end
 	local pays: Goods, gets: Goods = {}, {}
 	for good, amount in cost do
@@ -610,12 +621,15 @@ local function strokeDue(grid: GridId, cell: number, tool: Tool, now: string): (
 end
 
 -- Whether one cell can be painted now; if not, a reason, or nil when there is nothing to change. For "Dig" that is
--- whether it can be marked.
+-- whether it can be marked, and so it is for "Floor" on a storey.
 function KingdomSim.CanPaint(state: KingdomState, grid: GridId, cell: number, tool: Tool): (boolean, string?)
 	if tool == "Unmark" then
 		local list = if state.Marks then state.Marks[grid] else nil
 		return list ~= nil and table.find(list, cell) ~= nil, nil
-	elseif tool == "Dig" then
+	elseif tool == "Dig" or tool == "Floor" and Grid.Shape(grid).Storey then
+		if tool == "Dig" and Grid.Shape(grid).Storey then
+			return false, nil
+		end
 		return Grid.CanMark(state, grid, cell)
 	end
 	local allowed, reason = Grid.CanPaint(state, grid, cell, tool)
@@ -635,17 +649,27 @@ end
 -- The price of what a cell held comes back, whatever takes it away (KingdomSim.PaintBack), as far as the stores have
 -- room: every cell is worth its price or, as it was at birth, nothing, and a stroke takes or gives the difference. So no
 -- round of strokes leaves more than there was, and undoing one gives back what it took.
+--
+-- On a storey (STOREYS.md) "Floor" only marks as well; "Unmark", and "Clear" on a marked cell, take the marks away.
 function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, tool: Tool): (number, string?)
 	if state.Land[grid] == nil or (KINGDOM.Paint :: any)[tool] == nil then
 		return 0, "There is nothing to paint there."
-	elseif tool == "Dig" then
+	end
+	local storey = Grid.Shape(grid).Storey
+	if tool == "Dig" then
+		if storey then
+			return 0, nil
+		end
 		return Digging.Mark(state, grid, cells)
 	elseif tool == "Unmark" then
 		return Digging.Unmark(state, grid, cells), nil
+	elseif tool == "Floor" and storey then
+		return Storeys.Mark(state, grid, cells)
 	end
 	local land = state.Land[grid]
 	local leaves = Grid.Leaves(tool, grid)
-	local fed = tool == "Clear" and Grid.Shape(grid).Cavern -- a pool may come back
+	local fed = tool == "Clear" and (Grid.Shape(grid).Cavern or storey) -- a pool may come back, or the floor go
+	local unmarked = if tool == "Clear" and storey then Digging.Unmark(state, grid, cells) else 0
 	local changed: { number } = {}
 	local reason, short = nil :: string?, nil :: string?
 	-- Returns the cells that could not change
@@ -677,7 +701,8 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 	local left = pass(cells, 1, #cells)
 	-- Rock that would have walled something in (Grid.CanPaint) may come once the cells behind it are rock: the rest again
 	-- from the other end, so that a tunnel can be filled from either side
-	for _ = 1, if tool == "Fill" and short == nil then KINGDOM.FillPasses else 0 do
+	-- Floor that others hang on (Grid.CanPaint) goes the same way
+	for _ = 1, if (tool == "Fill" or (tool == "Clear" and storey)) and short == nil then KINGDOM.FillPasses else 0 do
 		local still = pass(left, #left, 1)
 		if #still == #left then
 			break
@@ -685,7 +710,7 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 		left = still
 	end
 	if #changed == 0 then
-		return 0, short or reason
+		return unmarked, if unmarked == 0 then short or reason else nil
 	end
 	local memory = Core.Memory(state)
 	if Carve.Is(grid) then
@@ -703,7 +728,23 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 	end
 	table.insert(memory.Pending, { Kind = "Painted", Grid = grid, Cells = changed, Id = tool })
 	memory.Painted[tool] = (memory.Painted[tool] or 0) + #changed
-	return #changed, short
+	return #changed + unmarked, short
+end
+
+-- What the stairs to a storey cost, with their landing: goods and coins
+function KingdomSim.StoreyCost(id: GridId): (Goods, number)
+	return Storeys.Cost(id)
+end
+
+-- Whether the stairs to a storey can be built now; if not, a reason to show the player.
+function KingdomSim.CanOpenStorey(state: KingdomState, id: GridId): (boolean, string?)
+	return Storeys.CanOpen(state, id)
+end
+
+-- Builds the stairs up to a storey (STOREYS.md), a key of StoreyConfig.Storeys, and their landing. Its floor is laid with
+-- KingdomSim.Paint(state, id, cells, "Floor").
+function KingdomSim.OpenStorey(state: KingdomState, id: GridId): (boolean, string?)
+	return Storeys.Open(state, id)
 end
 
 local CARVE_TOOLS: { [string]: boolean } = { Dig = true, Raise = true, Fill = true, Unmark = true, Undo = true }

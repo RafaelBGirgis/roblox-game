@@ -13,6 +13,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 
@@ -61,7 +62,8 @@ local function roofAt(id: GridId, x: number, z: number): number
 		end
 	end
 	local cell = Grid.CellAt(id, Vector3.new(x, 0, z))
-	if GridConfig.Grids[id].Kind == "Cavern" and (cell == nil or not Grid.IsDug(state.Land[id].Cells, cell)) then
+	local staged = Grid.Storeys(id)[1] -- of a storey the rock around it is its cavern's
+	if Inside.IsStaged(id) and (cell == nil or not Grid.IsDug(state.Land[staged].Cells, cell)) then
 		return ROCK_HIGH -- the rock around a cavern
 	end
 	return if cell then roofs[cell] or 0 else 0

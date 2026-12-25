@@ -426,10 +426,10 @@ end
 -- The golem -------------------------------------------------------------------------------------------------------
 
 -- The part a district rides on. Golems without a player have one part for a whole limb.
--- A cavern is only on the hero's stage: on a body nobody is in it.
+-- A cavern and its storeys are only on the hero's stage: on a body nobody is in them.
 local function mountOf(host: Instance, id: GridId): Mount?
 	local held = GridConfig.Grids[id].BodyPart
-	if GridConfig.Grids[id].Kind == "Cavern" then
+	if Inside.IsStaged(id) then
 		if host:GetAttribute("Stage") ~= true then
 			return nil
 		end
@@ -484,7 +484,7 @@ for id, config in GridConfig.Grids do
 	local first, last = Grid.Place(id, 1), Grid.Place(id, config.Columns * config.Rows)
 	MIDDLES[id] = {
 		At = (first + last) / 2,
-		Out = if config.Kind == "Cavern" or (config.Kind == "Deck" and config.Shelf == nil)
+		Out = if Inside.IsStaged(id) or (config.Kind == "Deck" and config.Shelf == nil)
 			then Vector3.yAxis
 			elseif config.Shelf then Vector3.new(0, 0.7, 0.7)
 			else Vector3.new(0, 0, if config.Faces == "Back" then 1 else -1),

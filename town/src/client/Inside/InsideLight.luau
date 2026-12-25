@@ -22,7 +22,7 @@ local on = false
 local wanted: { [string]: any } = {}
 local wrote: { [string]: any } = {} -- as Lighting gave it back: it keeps fewer digits
 local before: { [string]: any } = {} -- the server's newest
-local away: { Instance } = {} -- the island's Atmosphere and Sky, while they are out of Lighting
+local away: { Instance } = {} -- the island's Atmosphere, Sky and bloom, while they are out of Lighting
 local dark: Sky? = nil
 local vault: Folder? = nil
 local vaultAt = Vector3.zero
@@ -160,9 +160,10 @@ function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vec
 			wrote[name] = lighting[name]
 		end
 	end
-	-- Fog does not show while there is an Atmosphere, and the sky would show over the rock
+	-- Fog does not show while there is an Atmosphere, and the sky would show over the rock. The island's bloom is meant for
+	-- sunlight: in the dark it makes every lamp and window run out over the rock.
 	for _, thing in Lighting:GetChildren() do
-		if (thing:IsA("Atmosphere") or thing:IsA("Sky")) and thing ~= dark then
+		if (thing:IsA("Atmosphere") or thing:IsA("Sky") or thing:IsA("BloomEffect")) and thing ~= dark then
 			table.insert(away, thing)
 			thing.Parent = nil
 		end

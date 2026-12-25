@@ -68,7 +68,7 @@ local function begin(townId: number, name: string, people: number): KingdomState
 	local state = KingdomSim.new(townId, name)
 	state.MostPeople = people
 	for _, id in Grid.Ids do
-		if people >= GridConfig.Grids[id].People then
+		if people >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey then
 			state.Open[id] = true
 		end
 	end
@@ -121,7 +121,8 @@ local function layOut(state: KingdomState, last: number): { Site }
 	local sorts: { [string]: { [string]: number } } = {}
 	for stage = 1, last do
 		for _, id in Grid.Ids do
-			local plan = KingdomPlans.Grids[id][stage]
+			local stages = KingdomPlans.Grids[id] -- none for the storeys of a cavern
+			local plan = if stages then stages[stage] else nil
 			if plan and state.Open[id] then
 				local strokes: { KingdomPlans.Stroke } = {}
 				for _, stroke in plan.Strokes do

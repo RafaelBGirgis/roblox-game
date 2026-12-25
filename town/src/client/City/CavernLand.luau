@@ -26,6 +26,7 @@ local InnerConfig = require(Shared.Config.InnerConfig)
 local InnerStyle = require(Shared.Config.InnerStyle)
 local LandStyle = require(Shared.Config.LandStyle)
 local MeshConfig = require(Shared.Config.MeshConfig)
+local StoreyStyle = require(Shared.Config.StoreyStyle)
 local Meshes = require(Shared.Meshes)
 
 local CavernLines = require(script.Parent.CavernLines)
@@ -1542,7 +1543,7 @@ local function heart(b: Kit.Sketch, field: Field)
 	local z = ((home.R1 + home.R2) / 2 - (cavern.Rows + 1) / 2) * CELL
 	local size = (style.Size + style.Grow * home.Level) * CELL
 	local y = style.High * CELL
-	local glow = heartGlow(cavern.Kind)
+	local glow = heartGlow(cavern.Kind):Lerp(BLACK, CavernStyle.GlowDim)
 	-- A light in the middle of the stone: a small part of the engine's own, which is there from the start
 	b:Ball(size * 0.8, at(x, y, z), glow, { Level = 1, Tag = "Lit" })
 	b:Add("Heart", Vector3.new(size, size * 1.5, size) * 1.2, at(x, y, z, 0, 20, 6), glow, { Level = 1, Tag = "Lit" })
@@ -1578,7 +1579,15 @@ local function heart(b: Kit.Sketch, field: Field)
 end
 
 -- Lamps along the roads: the first shape of each is its light
-local function lamps(b: Kit.Sketch, field: Field)
+-- What lamps ask of a floor: a storey's have it too
+type Lit = {
+	Cavern: { Columns: number, Rows: number, Cells: string, Taken: { [number]: string } },
+	Level: number,
+	Memo: Land.Memo?,
+	Codes: { number },
+	Dice: number,
+}
+local function lamps(b: Kit.Sketch, field: Lit)
 	local cavern, style = field.Cavern, CavernStyle.Lamp
 	local most = style.Most[field.Level] or 0
 	if most == 0 then
@@ -1632,7 +1641,14 @@ local function lamps(b: Kit.Sketch, field: Field)
 				local x = (column + OUT_X[side] * style.Out - (columns + 1) / 2) * CELL
 				local z = (row + OUT_Z[side] * style.Out - (cavern.Rows + 1) / 2) * CELL
 				local high, head = style.High * CELL, style.Head * CELL
-				b:Block(head, head, head, at(x, high, z), style.Color, { Level = 1, Tag = "Lit" })
+				b:Block(
+					head,
+					head,
+					head,
+					at(x, high, z),
+					style.Color:Lerp(BLACK, CavernStyle.GlowDim),
+					{ Level = 1, Tag = "Lit" }
+				)
 				b:Block(style.Post * CELL, high, style.Post * CELL, at(x, high / 2, z), style.Wood, { Level = 1 })
 				b:Block(head * 1.5, head * 0.3, head * 1.5, at(x, high + head * 0.6, z), style.Wood, { Level = 1 })
 				break
@@ -1662,7 +1678,19 @@ function CavernLand.Sketch(b: Kit.Sketch, cavern: Cavern, level: number, memo: L
 	end
 	flags(b, field)
 	heart(b, field)
-	lamps(b, field)
+	lamps(b, field :: any)
+end
+
+-- Lamps along the roads of a storey, as in a cavern
+function CavernLand.Lamps(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
+	local grid = GridConfig.Grids[view.Id]
+	lamps(b, {
+		Cavern = { Columns = grid.Columns, Rows = grid.Rows, Cells = view.Cells, Taken = view.Taken },
+		Level = level,
+		Memo = memo,
+		Codes = { string.byte(view.Cells, 1, -1) },
+		Dice = view.TownId % 977 * 0.61 + #view.Id * 11.9,
+	})
 end
 
 -- Whether a grid is a cavern (GridConfig.Caverns is on)
@@ -1729,29 +1757,46 @@ end
 -- Shapes of roads that have been let into the floor
 local sunk: { [Kit.Spec]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Roads on the floor of a cavern or a storey. `most`: how deep they may reach under their top, where that is seen from below
+function CavernLand.Roads(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?, most: number?)
+	local first = #b.Specs + 1
+	DeckLand.Roads(b, view, level, memo)
+	-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
+	-- taken over as it is, so each is let down once.
+	for index = first, #b.Specs do
+		local spec = b.Specs[index]
+		if not sunk[spec] then
+			sunk[spec] = true
+			spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
+			if most then
+				-- Which of its own sides is upright: drums and corners lie on theirs
+				for _, way in { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis } do
+					local up = spec.At:VectorToWorldSpace(way).Y
+					local high = spec.Size:Dot(way)
+					if math.abs(up) > 0.99 and high > most then
+						spec.At *= CFrame.new(way * (high - most) / 2 * math.sign(up))
+						spec.Size -= way * (high - most)
+					end
+				end
+			end
+		end
+	end
+end
+
 function CavernLand.Draw(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
 	local cavern = CavernLand.Of(view)
 	cavern.Roads = function(sketch: Kit.Sketch)
-		local first = #sketch.Specs + 1
-		DeckLand.Roads(sketch, view, level, memo)
-		-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
-		-- taken over as it is, so each is let down once.
-		for index = first, #sketch.Specs do
-			local spec = sketch.Specs[index]
-			if not sunk[spec] then
-				sunk[spec] = true
-				spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
-			end
-		end
+		CavernLand.Roads(sketch, view, level, memo)
 	end
 	CavernLand.Sketch(b, cavern, level, memo)
 end
 
--- The real lights of a cavern that has been drawn at `level`: by the key of the shape that carries each.
-function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [string]: Glow }
+-- The real lights of a cavern that has been drawn at `level`: by the key of the shape that carries each. `most`: of the
+-- lamps', where they are not a cavern's own number.
+function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number, most: { number }?): { [string]: Glow }
 	local kind = GolemConfig.Kinds[view.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default]
 	local glows: { [string]: Glow } = {}
-	local left = CavernStyle.Lamp.Lights[math.clamp(level, 1, 4)] or 0
+	local left = (most or CavernStyle.Lamp.Lights)[math.clamp(level, 1, 4)] or 0
 	for _, spec in b.Specs do
 		local key = spec.Key
 		if key == "heart.1" then
@@ -1780,6 +1825,8 @@ export type Look = "Foot" | "Above"
 
 local handles: { [Kit.Handle]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local look: Look = "Above"
+local cut = 0 -- from above: the walls that stand between the ceilings are shown up to this level's, for a storey (Cut)
+local cutFrom: Vector3? = nil -- the way to the camera, along the floor
 local waits = false
 
 -- What only the hero on foot sees goes out of the picture from above: all that hangs over the walls, and its lights
@@ -1798,7 +1845,13 @@ local function veil(handle: Kit.Handle)
 			end
 		end
 		if string.byte(item.Spec.Key or "") == OVERHEAD then
-			item.Part.Transparency = if shown then item.Spec.Transparency or 0 else 1
+			local wall = if cut > 0 then string.match(item.Spec.Key :: string, "^v(%d+)c") else nil
+			local up = shown or (wall ~= nil and tonumber(wall) :: number <= cut)
+			if up and not shown and cutFrom and item.Spec.Shape ~= "Nose" then
+				-- Only their faces are modelled: from behind they are splinters, and in the way
+				up = item.Spec.At.LookVector:Dot(cutFrom :: Vector3) > StoreyStyle.Cut.Faces
+			end
+			item.Part.Transparency = if up then item.Spec.Transparency or 0 else 1
 			local light = item.Part:FindFirstChildOfClass("PointLight")
 			if light then
 				light.Enabled = shown
@@ -1831,6 +1884,28 @@ end
 function CavernLand.SetView(view: Look)
 	if view ~= look then
 		look = view
+		for handle in handles do
+			veil(handle)
+		end
+	end
+end
+
+function CavernLand.View(): Look
+	return look
+end
+
+-- While a storey is looked at from above the rock goes up to its own ceiling: `level` of CarveConfig.Ceilings. nil: the
+-- cavern's floor is looked at, and the rock ends where its cliffs do. `from`: the way to the camera on the stage; what
+-- turns its back to it is left out. That changes with every step the camera is turned by (StoreyStyle.Cut), not every frame.
+function CavernLand.Cut(level: number?, from: Vector3?)
+	local new, way = level or 0, nil :: Vector3?
+	if new > 0 and from and Vector2.new(from.X, from.Z).Magnitude > 1e-3 then
+		local step = 2 * math.pi / StoreyStyle.Cut.Headings
+		local heading = math.round(math.atan2(from.Z, from.X) / step) * step
+		way = Vector3.new(math.cos(heading), 0, math.sin(heading))
+	end
+	if new ~= cut or way ~= cutFrom then
+		cut, cutFrom = new, way
 		for handle in handles do
 			veil(handle)
 		end

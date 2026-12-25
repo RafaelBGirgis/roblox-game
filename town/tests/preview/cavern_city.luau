@@ -163,6 +163,49 @@ function City.Cells(columns, rows, heart)
 	return (City.Land(columns, rows, heart))
 end
 
+-- A timber floor over a part of it (STOREYS.md), wherever the ceiling is high enough: from the landing of its stairs to the
+-- west, along that side and across the back. `start`: its cells as the stairs bring them (Grid.Start)
+function City.Storey(columns, rows, nooks, start, needs)
+	local cells = {}
+	for row = 1, rows do
+		for column = 1, columns do
+			local first = (row * 2 - 2) * columns * 2 + column * 2 - 1
+			local high = true
+			for _, nook in { first, first + 1, first + columns * 2, first + columns * 2 + 1 } do
+				high = high and tonumber(string.sub(nooks, nook, nook)) >= needs
+			end
+			local wanted = (row >= 14 and row <= 18 and column <= 24) or column <= 18 or row >= 28
+			local paved = (row == 17 and column >= 15 and column <= 24)
+				or (column == 15 and row >= 17 and row <= 30)
+				or (row == 30 and column >= 15)
+			local cell = (row - 1) * columns + column
+			local already = string.sub(start, cell, cell)
+			table.insert(
+				cells,
+				if already ~= "x" then already elseif not (high and wanted) then "x" elseif paved then "r" else "."
+			)
+		end
+	end
+	return table.concat(cells)
+end
+
+-- What stands up there; `put` as in City.Build, on the storey
+function City.BuildStorey(put)
+	put("House", 13, 24)
+	put("Bakery", 18, 15)
+	put("House", 12, 20)
+	put("Tavern", 20, 32)
+	put("House", 24, 32, nil, 2)
+	put("Weaver", 17, 20)
+	put("Lantern", 20, 18)
+	put("Lantern", 16, 22)
+	put("Lantern", 20, 29)
+	put("Lantern", 24, 29)
+	put("Lantern", 28, 29)
+	put("Lantern", 30, 29)
+	put("Bench", 26, 29)
+end
+
 -- `put(kind, column, row, turn?, level?)`: the middle cell of the building
 function City.Build(put)
 	-- Along the cross street, between it and the ring around the heart
@@ -294,6 +337,67 @@ function City.Shots(tools)
 		Side = 2,
 		LookUp = 2,
 		Ahead = 30,
+		Fov = 70,
+	})
+	-- Floors above each other: the second one as the planner sees it, what is under it dimmed
+	eye, look = tools.Above(23, 23, 300, 52, 14)
+	tools.Scene("storey-above", eye, look, 30, false, "Above")
+	tools.Shot(
+		"storey-from-above",
+		"storey-above",
+		eye,
+		look,
+		{ Column = 22, Row = 17, Face = math.pi / 2, On = "Chest2" }
+	)
+	eye, look = tools.Above(21, 17, 110, 44, 20)
+	tools.Shot("storey-stairs-close", "storey-above", eye, look, { Column = 23.9, Row = 17.6, Face = 2, On = "Chest2" })
+	-- On foot: up there along the street, down over the railing at the heart, and from below
+	eye, look = tools.Above(20, 22, 60, 30, 40)
+	tools.Scene("storey-foot", eye, look, 30, false, "Foot")
+	tools.Shot("storey-on-foot", "storey-foot", eye, look, {
+		Column = 21,
+		Row = 16.6,
+		Face = math.pi / 2 + 0.25,
+		Behind = 14,
+		Up = 3,
+		Side = 2,
+		LookUp = 1,
+		Ahead = 30,
+		Fov = 70,
+		On = "Chest2",
+	})
+	tools.Shot("storey-over-the-railing", "storey-foot", eye, look, {
+		Column = 17.4,
+		Row = 24,
+		Face = -math.pi / 2 - 0.2,
+		Behind = 13,
+		Up = 5,
+		Side = 3,
+		LookUp = -4,
+		Ahead = 30,
+		Fov = 70,
+		On = "Chest2",
+	})
+	tools.Shot("storey-from-below", "storey-foot", eye, look, {
+		Column = 23.9,
+		Row = 11.6,
+		Face = math.pi - 0.15,
+		Behind = 14,
+		Up = 0,
+		Side = 2,
+		LookUp = 12,
+		Ahead = 30,
+		Fov = 70,
+	})
+	tools.Shot("storey-stairs-on-foot", "storey-foot", eye, look, {
+		Column = 23.6,
+		Row = 18,
+		Face = -math.pi / 2,
+		Behind = 14,
+		Up = 2,
+		Side = 5,
+		LookUp = 6,
+		Ahead = 16,
 		Fov = 70,
 	})
 	-- What a new golem starts with: the round cavern around the heart, and the road to the mouth

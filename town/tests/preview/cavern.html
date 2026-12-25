@@ -110,6 +110,25 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 		if (through.has(part)) Object.assign(material, { transparent: true, opacity: 1 - (foot ? LOOK.Clear : LOOK.ClearAbove), depthWrite: false });
 		material.fog = !neon;
 		material.vertexColors = modelled.has(part.shape);
+		// The joints of Roblox's WoodPlanks, about as far apart: a stand-in for that material
+		if (part.material === "WoodPlanks") {
+			material.onBeforeCompile = (shader) => {
+				shader.vertexShader = shader.vertexShader
+					.replace("#include <common>", "#include <common>\nvarying vec3 vPlank;")
+					.replace("#include <begin_vertex>", "#include <begin_vertex>\nvPlank = (modelMatrix * vec4(position, 1.0)).xyz;");
+				shader.fragmentShader = shader.fragmentShader
+					.replace("#include <common>", "#include <common>\nvarying vec3 vPlank;")
+					.replace(
+						"#include <color_fragment>",
+						`#include <color_fragment>
+						float line = vPlank.z / 1.6;
+						float flat_ = step(0.5, abs(normalize(cross(dFdx(vPlank), dFdy(vPlank))).y));
+						float joint = flat_ * smoothstep(0.05 + fwidth(line), 0.05, abs(fract(line) - 0.5) * 2.0);
+						float shade = fract(sin(floor(line + 0.5) * 91.7) * 43758.5);
+						diffuseColor.rgb *= mix(1.0, 0.86 + 0.2 * shade, 0.7 * flat_) * (1.0 - 0.45 * joint);`,
+					);
+			};
+		}
 		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);
 		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
 		mesh.matrixAutoUpdate = false;

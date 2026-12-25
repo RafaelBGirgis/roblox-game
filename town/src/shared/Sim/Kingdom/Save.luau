@@ -27,6 +27,8 @@ local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local RealmConfig = require(script.Parent.Parent.Parent.Config.RealmConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
+local Storeys = require(script.Parent.Storeys)
+local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local TradeConfig = require(script.Parent.Parent.Parent.Config.TradeConfig)
 
@@ -88,9 +90,14 @@ function Save.Export(state: KingdomState): any
 	end
 	local land = {}
 	for id, ground in state.Land do
+		if Grid.Shape(id).Storey and not state.Open[id] then
+			continue -- there is nothing of it yet
+		end
 		-- A cavern's rock by run lengths; its marks are of nooks, and the marked cells follow from them
 		local rock = if Carve.Is(id) then Carve.Pack(Carve.Rock(id, ground)) else nil
-		land[id] = { Cells = ground.Cells, Found = ground.Found, Rock = rock }
+		-- There is nothing to be found in the floor of a storey
+		local found = if Grid.Shape(id).Storey then nil else ground.Found
+		land[id] = { Cells = ground.Cells, Found = found, Rock = rock }
 	end
 	local marks, carving, raising = {}, {}, {}
 	for id, cells in state.Marks or {} :: any do
@@ -290,7 +297,7 @@ local function importLand(state: KingdomState, saved: { [any]: any }): { [any]: 
 		elseif type(entry.Cells) == "string" and #entry.Cells ~= #land.Cells then
 			resized[id] = true
 		end
-		if GridConfig.Grids[id].Kind ~= "Deck" then
+		if GridConfig.Grids[id].Kind ~= "Deck" and not Grid.Shape(id).Storey then
 			local found = if type(entry.Found) == "string"
 					and #entry.Found == #land.Found
 					and string.match(entry.Found, "^[01]+$")
@@ -364,14 +371,18 @@ local function importBuildings(state: KingdomState, saved: { [any]: any }, resiz
 	local opened = state.Open
 	local all: any = {}
 	for _, id in Grid.Ids do
-		all[id] = true
+		-- Stairs and floors that are not there are in nobody's way, and nothing stands on them
+		all[id] = if Grid.Shape(id).Storey then opened[id] else true
 	end
 	state.Open = all
 	for index = 1, math.min(#saved, MOST_BUILDINGS) do
 		local entry = asTable(saved[index])
 		local kind = asKey(entry.Kind, CityConfig)
 		local id = asKey(entry.Grid, GridConfig.Grids) :: any
-		if kind == nil or id == nil then
+		if kind and id == nil and type(entry.Grid) == "string" and StoreyConfig.Storeys[entry.Grid] then
+			payBack(state, kind, asWhole(entry.Level, 1, 1, CityConfig[kind].MaxLevel or 1)) -- without caverns: no storeys
+			continue
+		elseif kind == nil or id == nil then
 			continue
 		end
 		local config = CityConfig[kind]
@@ -381,11 +392,12 @@ local function importBuildings(state: KingdomState, saved: { [any]: any }, resiz
 		if config.OnlyOne and single[kind] then
 			continue
 		end
-		if Carve.Is(id) and not resized[id] and Grid.IsCell(id, plot) then
+		local cavern, ceiling = Carve.CavernOf(id), Carve.LevelFor(id, kind, level)
+		if cavern and ceiling and opened[id :: any] ~= nil and not resized[id] and Grid.IsCell(id, plot) then
 			-- Nothing is lost because a ceiling hangs too low by the rules of today
 			local under = Grid.Footprint(id, kind, plot, turn)
-			state.Land[id :: any].Rock =
-				Carve.Lift(id, Carve.Rock(id, state.Land[id :: any]), under, Carve.Tall(kind, level))
+			local land = state.Land[cavern]
+			land.Rock = Carve.Lift(cavern, Carve.Rock(cavern, land), under, ceiling)
 		end
 		if resized[id] or not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
 			payBack(state, kind, level)
@@ -678,7 +690,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	-- Land and size that the people have earned anyway are not announced again.
 	local open = asTable(saved.Open)
 	for _, id in Grid.Ids do
-		state.Open[id] = count >= GridConfig.Grids[id].People or (not isOld and open[id] == true)
+		local earned = count >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey
+		state.Open[id] = earned or (not isOld and open[id] == true)
 	end
 	for tier, config in KINGDOM.Tiers do
 		if count >= config.People then
@@ -691,6 +704,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 		else
 			saved = moveBack(saved)
 			resized = importLand(state, asTable(saved.Land))
+			Storeys.Restore(state, resized)
+			Storeys.PayBack(state, open, asTable(saved.Land))
 			importBuildings(state, asTable(saved.Buildings), resized)
 			importLinks(state, asTable(saved.Links))
 			local marks, carving, raising = asTable(saved.Marks), asTable(saved.Carving), asTable(saved.Raising)
@@ -698,7 +713,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 				if resized[id] then
 					continue
 				end
-				if Carve.Is(id) and type(carving[id]) == "string" then
+				if Grid.Shape(id).Storey then
+					Storeys.Mark(state, id, MarkCode.Read(marks[id]))
+				elseif Carve.Is(id) and type(carving[id]) == "string" then
 					Carving.Mark(state, id, Carve.Read(id, carving[id]))
 				else
 					Digging.Mark(state, id, MarkCode.Read(marks[id]))

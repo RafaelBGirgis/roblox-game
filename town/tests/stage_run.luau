@@ -123,7 +123,7 @@ local CELL = GridConfig.Cell
 local function kingdom(id)
 	local state = KingdomMaker.OldMoss(id, "Test", 5)
 	for grid in GridConfig.Grids do
-		state.Open[grid] = true
+		state.Open[grid] = not Grid.Shape(grid).Storey -- those open by their stairs, see storey_run (STOREYS.md)
 	end
 	return state
 end

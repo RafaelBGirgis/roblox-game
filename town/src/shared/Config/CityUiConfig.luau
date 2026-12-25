@@ -24,7 +24,7 @@ end
 -- A cavern is a floor on the hero's stage: looked at from the back over the front, as Shared/InsideCamera does, and
 -- turned as far as a deck
 local function cavern(id: GridConfig.GridId, view: View): View
-	return if GridConfig.Grids[id].Kind == "Cavern"
+	return if GridConfig.Grids[id].Kind == "Cavern" or GridConfig.Grids[id].Kind == "Storey"
 		then { Yaw = 180, Pitch = 55, YawLimit = 75, PitchMin = 30, PitchMax = 80 }
 		else view
 end
@@ -209,12 +209,11 @@ local CityUiConfig = {
 	RangeDots = 90, -- cells drawn for the range of a service
 }
 
--- The floors above a cavern's ground (STOREYS.md) are looked at like the cavern itself
 for id, grid in GridConfig.Grids do
-	local over: GridConfig.GridId? = (grid :: any).Over
-	if over then
-		CityUiConfig.Views[id] = CityUiConfig.Views[over]
+	if grid.Kind == "Storey" and grid.Over then
+		CityUiConfig.Views[id] = cavern(id, CityUiConfig.Views[grid.Over]) -- seen as the cavern it lies in
 	end
 end
+
 table.freeze(CityUiConfig.Views)
 return table.freeze(CityUiConfig)

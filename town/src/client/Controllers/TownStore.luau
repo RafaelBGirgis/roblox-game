@@ -125,6 +125,7 @@ function TownStore:Start()
 		if type(state) ~= "table" or state.Land == nil then
 			return
 		end
+		KingdomPatch.Fill(state)
 		if state.TownId == me then
 			saidMarks = state.Marks
 			if TownStore.Predict then

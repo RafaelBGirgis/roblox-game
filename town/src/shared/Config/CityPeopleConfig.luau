@@ -281,6 +281,7 @@ local CityPeopleConfig = {
 
 	-- Tunnels between districts: seconds out of sight
 	WaySeconds = 0.8,
+	StairOut = 0.35, -- cells from the middle of the stairs' way towards their landing, where people go up or down
 	WayDeep = 0.06, -- the steps down from a deck
 	RopeDeep = 0.42,
 	RopeOut = 2.4, -- cells from the last ground, past the bushes on the rim

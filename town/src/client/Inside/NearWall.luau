@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Carve = require(Shared.Carve)
+local Grid = require(Shared.Grid)
 local Inside = require(Shared.Inside)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -15,9 +16,10 @@ type State = KingdomTypes.KingdomState
 type GridId = KingdomTypes.GridId
 
 local WALL = InsideConfig.Above.NearWall
-local ROCK = 48
+local ROCK, NOTHING = string.byte("0"), string.byte("x")
 local ROOF = "Roof" -- the name of the ceiling's parts (City/CavernLand)
 local LIT = "Lit" -- and of what glows
+local STOREY = "Storey" -- and of a timber floor's (City/StoreyLand): they hide what is under them and behind them
 
 -- Places along one side of a part, as shares of its half size: near its ends and between them, close enough together that a
 -- long block has one near every cell of its edge. Stones lie any way up.
@@ -48,13 +50,16 @@ local function openAt(state: State, id: GridId, x: number, z: number): boolean?
 		return if nook then Carve.LevelAt(Carve.Rock(id, land), nook) > 0 else nil
 	end
 	local cell = Inside.CellAt(id, Vector3.new(x, frame.Y, z))
+	if cell and Grid.Shape(id).Storey then
+		return string.byte(land.Cells, cell) ~= NOTHING -- where no floor is there may be rock
+	end
 	return if cell then string.byte(land.Cells, cell) ~= ROCK else nil
 end
 
 -- Does a part of the rock hide open floor from an eye? All in the stage's own space. Only floor close behind the part
 -- counts: further away the rock is a hill in the picture, not a wall before it.
 function NearWall.Hides(state: State, id: GridId, frame: CFrame, size: Vector3, eye: Vector3): boolean
-	local floor = Inside.Frame(id).Y
+	local floor = Inside.Level(id)
 	local stands, hides = false, false -- in the rock, as a lamp or the heart's ribs do not; before open floor
 	if math.max(size.X, size.Z) > WALL.Roof then
 		return false
@@ -137,19 +142,20 @@ function NearWall.Blocks(
 	return NearWall.Covers(frame, size, eye, goal)
 		and (
 			name == ROOF
+			or name == STOREY
 			or (name == LIT and size.Y >= WALL.Stone)
 			or not openAt(state, id, frame.Position.X, frame.Position.Z)
 		)
 end
 
--- Which parts of the cavern's land are in the way: `goal` is the hero's head on foot, nil from above
+-- Which parts of the cavern's land, or its floors', are in the way: `goal` is the hero's head on foot, nil from above
 local function look(land: Instance, state: State, id: GridId, origin: Vector3, eye: Vector3, goal: Vector3?)
-	table.clear(hiding)
-	local floor = Inside.Frame(id).Y
+	local floor = Inside.Level(id)
 	for _, part in land:GetDescendants() do
 		if
 			not part:IsA("BasePart")
 			or part.Transparency >= 1 -- the roof, from above
+			or (goal == nil and part.Name == STOREY) -- what is seen from above lies on it
 			or math.max(part.Size.X, part.Size.Z) > WALL.Roof
 			or part.Position.Y - origin.Y + part.Size.Magnitude / 2 < floor + WALL.Low
 		then
@@ -163,15 +169,12 @@ local function look(land: Instance, state: State, id: GridId, origin: Vector3, e
 			hiding[part] = true
 		end
 	end
-	for part in hiding do
-		faded[part] = faded[part] or 0
-	end
 end
 
--- Every frame in a cavern. `land` is the model its land is drawn in, as far as it is there.
+-- Every frame in a cavern. `lands` are the models its land and its floors' are drawn in, as far as they are there.
 function NearWall.Step(
 	dt: number,
-	land: Instance?,
+	lands: { Instance },
 	state: State,
 	id: GridId,
 	origin: Vector3,
@@ -179,7 +182,7 @@ function NearWall.Step(
 	goal: Vector3?
 )
 	waited += dt
-	if land == nil then
+	if #lands == 0 then
 		table.clear(hiding)
 	elseif
 		waited >= WALL.Still
@@ -191,7 +194,13 @@ function NearWall.Step(
 		-- Standing still only the digging changes what is in the way
 		waited = 0
 		lookedFrom, lookedAt = eye, goal or Vector3.zero
-		look(land, state, id, origin, eye, goal)
+		table.clear(hiding)
+		for _, land in lands do
+			look(land, state, id, origin, eye, goal)
+		end
+		for part in hiding do
+			faded[part] = faded[part] or 0
+		end
 	end
 	local share = 1 - math.exp(-dt * WALL.Glide)
 	local clear = if goal then WALL.Clear else WALL.ClearAbove

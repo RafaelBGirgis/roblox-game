@@ -17,6 +17,7 @@ local BodyConfig = require(Shared.Config.BodyConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
@@ -264,7 +265,7 @@ local function stepDistrict(camera: Camera, dt: number)
 	end
 	local base = CityMath.Base(host, id, scale)
 	if base == nil then
-		if GridConfig.Grids[id].Kind == "Cavern" then
+		if not CityMath.IsThere(host, id) then
 			handBack() -- there is no such ground on this host, and there won't be
 		end
 		return
@@ -467,7 +468,7 @@ local function stepClear(camera: Camera, dt: number)
 	local host = townStore and townStore.MyHost() or character
 	local grid = if id then GridConfig.Grids[id] else nil
 	local deck: CFrame? = nil
-	if id and host and grid and grid.Kind ~= "Cavern" then -- nothing of the island stands on the stage
+	if id and host and grid and not Inside.IsStaged(id) then -- nothing of the island stands on the stage
 		deck = Grid.Look(host, id, Grid.Cell(id, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
 	end
 	if id == nil or host == nil or grid == nil or deck == nil then

@@ -9,6 +9,8 @@
 -- Caverns (CARVING.md): in `Land` the rock goes as `Carved`, by level the nooks that have it now, or packed whole as `Rock`; and
 -- `Carving` and `Raising` are text for each grid as `Marks` is, of nooks. The marked cells follow from them. After Apply the
 -- patch holds the whole land and the whole lists.
+-- The storeys over them (STOREYS.md) go as decks do, but for their own player packed by run lengths; the cells marked for
+-- floor are their `Marks`.
 -- Besides: `Removed`, ids of buildings that are gone, and `Cleared`, top-level keys that are nil now.
 -- `Plans` and `PlansWait` are for the kingdom's own player alone: KingdomPatch.Outside is the whole state for the others.
 --
@@ -114,7 +116,8 @@ local function packed(id: any, land: any): any
 end
 
 -- The whole state to be sent: the state itself, or with caverns a copy of its first level with the rock packed
--- (Carve.Rock reads it either way).
+-- (Carve.Rock reads it either way) and without the land of storeys that nobody has built yet. Whoever gets it calls
+-- KingdomPatch.Fill.
 function KingdomPatch.Whole(state: KingdomState): KingdomState
 	local seen: any = state
 	for id, land in state.Land do
@@ -124,9 +127,24 @@ function KingdomPatch.Whole(state: KingdomState): KingdomState
 				seen.Land = table.clone(state.Land :: any)
 			end
 			seen.Land[id] = packed(id, land)
+		elseif Grid.Shape(id).Storey and not state.Open[id] then
+			if seen == state then
+				seen = table.clone(state :: any)
+				seen.Land = table.clone(state.Land :: any)
+			end
+			seen.Land[id] = nil
 		end
 	end
 	return seen
+end
+
+-- Puts back into a whole state that was sent what goes without saying: the land of storeys that are not there yet.
+function KingdomPatch.Fill(state: KingdomState)
+	for _, id in Grid.Ids do
+		if state.Land[id] == nil and Grid.Shape(id).Storey then
+			state.Land[id] = { Cells = Grid.Start(id), Found = Grid.Searched(id) }
+		end
+	end
 end
 
 -- The whole state as the others may see it: the state itself, or a copy of its first level without what is private.
@@ -389,6 +407,8 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 					local waiting = base.Nooks[key][id]
 					base.Nooks[key][id] = stillWaiting(key, waiting, if before then before.Rock else nil, rock) :: any
 				end
+			elseif Grid.Shape(id).Storey and not cells then
+				land[id] = { Cells = Carve.PackCells(ground.Cells) or ground.Cells } :: any
 			else
 				land[id] = if cells and found then { Changed = cells, Looked = found } else ground
 			end
@@ -483,6 +503,7 @@ end
 -- Puts a patch into a state in place. Buildings keep their order; new ones come last.
 function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 	local target = state :: any
+	KingdomPatch.Fill(state)
 	for key, value in patch do
 		if not OWN_WAY[key] and key ~= "Removed" and key ~= "Cleared" then
 			target[key] = value
@@ -529,6 +550,9 @@ function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 			local before = target.Land[id]
 			land = { Cells = withCells(before.Cells, sent.Changed), Found = withCells(before.Found, sent.Looked) }
 			patch.Land[id] = land -- whoever looks at the patch finds the whole grid
+		elseif Grid.Shape(id :: any).Storey then
+			land = { Cells = Carve.UnpackCells(id :: any, sent.Cells), Found = Grid.Searched(id :: any) }
+			patch.Land[id] = land
 		end
 		target.Land[id] = land
 		if state.Marks then
