@@ -81,13 +81,13 @@ def cliff(seed, columns, lean):
     levels = [(-0.35, 1.25, -0.42), (1.05, 2.65, -0.12), (2.4, 3.8, 0.28)]
     for course, (low, top, front) in enumerate(levels):
         edges = np.linspace(-wide / 2, wide / 2, columns[course] + 1)
-        edges[1:-1] += r.uniform(-0.3, 0.3, len(edges) - 2)
+        edges[1:-1] += r.uniform(-0.38, 0.38, len(edges) - 2)
         for a, b in zip(edges[:-1], edges[1:]):
-            half = [(b - a) / 2 + 0.12, (top - low) / 2 + r.uniform(-0.05, 0.22), 0.95]
+            half = [(b - a) / 2 + 0.12, (top - low) / 2 + r.uniform(-0.05, 0.4), 0.95]
             out = front + r.uniform(-0.16, 0.2) + 0.12 * abs(a + b) / wide
-            where = [(a + b) / 2, (low + top) / 2 + r.uniform(-0.12, 0.12), out + half[2]]
-            turn = turned(r.uniform(-14, 14), r.uniform(0, lean), r.uniform(-7, 7))
-            blocks.append((where, half, r.uniform(0.22, 0.36), turn, chisel(r, half, 6)))
+            where = [(a + b) / 2, (low + top) / 2 + r.uniform(-0.28, 0.28), out + half[2]]
+            turn = turned(r.uniform(-22, 22), r.uniform(0, lean), r.uniform(-15, 15))
+            blocks.append((where, half, r.uniform(0.28, 0.46), turn, chisel(r, half, 6)))
     noise = ripples(seed, 2.1)
 
     def field(p):
@@ -402,7 +402,13 @@ def vault(name, seed, most):
     """The roof of a cavern, seen from below only: its faces look inwards, so the view from above goes through it"""
     big, small, fine = ripples(seed, 3.2), ripples(seed + 1, 7.5), ripples(seed + 2, 15)
     r = np.random.default_rng(seed)
-    drops = [(r.uniform(-0.72, 0.72), r.uniform(-0.72, 0.72), r.uniform(0.05, 0.1), r.uniform(0.1, 0.24)) for _ in range(26)]
+    # Dripstones grow out of it; the clouds of bumps below them hide where they begin
+    hang = []
+    while len(hang) < 15:
+        one = np.array([r.uniform(-0.66, 0.66), r.uniform(-0.66, 0.66)])
+        if all(np.linalg.norm(one - other) > 0.2 for other in hang):
+            hang.append(one)
+    drops = [(*one, 0.075, 0.09) for one in hang] + [(r.uniform(-0.72, 0.72), r.uniform(-0.72, 0.72), r.uniform(0.05, 0.1), r.uniform(0.1, 0.24)) for _ in range(14)]
 
     def place(u, v):
         # The square of the grid onto a round-cornered floor plan
@@ -422,7 +428,38 @@ def vault(name, seed, most):
         return np.stack([x, y, z], -1), light * (0.75 + 0.25 * (1 - far))
 
     V, F, light = sheet(name, seed, most, 49, 49, place)
-    return worn(name, V, F[:, ::-1], light, most, seed, ((-0.5, 0.5), (0, 1), (-0.5, 0.5)), 26)
+    roof = worn(name, V, F[:, ::-1], light, most, seed, ((-0.5, 0.5), (0, 0.98), (-0.5, 0.5)), 26)
+    # Lengths of the drawn Chest, so that the dripstones keep their shape there
+    wide, high, long = 59, 13, 55
+    low, up = V.min(0), V.max(0)
+    points, dark, faces = [corners(roof)[0]], [np.array([c.color[:3] for c in roof.data.color_attributes["Col"].data])], []
+    roof.data.calc_loop_triangles()
+    faces.append(np.array([t.vertices[:] for t in roof.data.loop_triangles]))
+    for i, (x, z) in enumerate(hang):
+        size, tall = r.uniform(1.7, 3.6), r.uniform(1.7, 2.8)
+        field, bounds = spire(20 + i % 3)
+        P, T = skin(field, bounds, 0.13)
+        n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]])
+        T = T[(P[T].mean(1)[:, 1] > 0.25) | (n[:, 1] > 0)]  # not its flat end inside the roof
+        drip = thing("Drip", P, T, 72)
+        P, N = corners(drip)
+        deep, _ = shade(field)(P, N)
+        drip.data.calc_loop_triangles()
+        T = np.array([t.vertices[:] for t in drip.data.loop_triangles])
+        at = np.argmin((V[:, 0] - x) ** 2 + (V[:, 2] - z) ** 2)
+        P = P - [0.1, 0, 0]
+        # Hung upside down, which is half a turn and keeps the outside out
+        P = np.stack([P[:, 0] * size / 3, 2.4 - P[:, 1] * (size * tall + 2.4) / 3, -P[:, 2] * size / 3], -1) / [wide, high, long]
+        P = P + [V[at, 0] / 2, (V[at, 1] - low[1]) / (up[1] - low[1]) * 0.98, V[at, 2] / 2]
+        faces.append(T + sum(len(p) for p in points))
+        points.append(P)
+        dark.append(tone(0.3 + 0.42 * deep, P, seed))
+        bpy.data.objects.remove(drip)
+    bpy.data.objects.remove(roof)
+    whole = thing(name, np.concatenate(points), np.concatenate(faces), 10**6, 40)
+    paint(whole, np.concatenate(dark))
+    fit(whole, ((-0.5, 0.5), (0, 1), (-0.5, 0.5)))
+    return whole
 
 
 def heart(name, seed):

@@ -38,18 +38,18 @@ local CavernStyle = {
 
 	-- The cliffs between rock and floor
 	Cliff = {
-		Step = { 5, 4.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
+		Step = { 7.5, 6.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
 		Jitter = 0.6,
 		Soft = 0.34, -- how far the line is pulled off the edges of the cells, so that it runs softly
-		Bend = 0.8, -- a piece is cut where the line leaves the straight way this far
+		Bend = { 0.75, 0.75, 0.6, 0.6 }, -- a piece is cut where the line leaves the straight way this far
 		Past = 0.55, -- a piece goes on under the next one
 		PastCorner = 0.15,
 		Narrow = 2.3,
 		Thin = 0.7,
 		Tight = 0.2, -- set back beside a road or a building
-		High = { 0.9, 1.08 },
+		High = { 0.86, 1 },
 		Lean = 2.5, -- degrees
-		RockShare = 0.5, -- of the rock's own colour; the rest is the golem's stone
+		RockShare = 0.42, -- of the rock's own colour; the rest is the golem's stone
 		Tint = 0.07,
 		FadeDark = 0.35, -- towards the edge of the drawn rock, like its top
 		Sharp = 48, -- degrees by which the line turns in a corner
@@ -65,24 +65,24 @@ local CavernStyle = {
 
 	-- The top of the rock: slabs that lie over each other's rims
 	Top = {
-		Step = { 0, 9, 6.6, 5.4 },
+		Step = { 13, 10, 6.6, 5.4 },
 		Broad = 0.95, -- half of a slab's width, of the step
-		Behind = 1.1, -- cells between the floor and a slab
+		Behind = 0.9, -- cells between the floor and a slab
 		Least = 1.4,
 		Bed = 0.55, -- how far the solid rock lies under them
 		Lift = { 0, 0.1 },
 		Lean = 0.8, -- degrees
-		RockShare = 0.22,
+		RockShare = 0.15,
 		Dark = 0.45, -- towards the plain dark rock
-		Shade = 0.84, -- of the slabs' own grey: the bed under them has none
+		Shade = 0.8, -- of the slabs' own grey: the bed under them has none
 		Tint = 0.02,
 		Fade = 6, -- cells from the edge of the drawn rock where it begins to go dark
-		FadeDark = 0.4,
+		FadeDark = 0.28,
 	},
 
 	-- Where the drawn rock ends
 	Slope = {
-		Every = { 0, 30, 14, 11 },
+		Every = { 60, 60, 14, 11 },
 		Broad = 1.3,
 		Lift = -0.1,
 		Under = 1.5,
@@ -95,10 +95,7 @@ local CavernStyle = {
 		High = 13,
 		Broad = 1.02, -- of the drawn rock
 		Under = 0.6,
-		StoneShare = 0.6,
-		Hang = { 0, 0, 6, 12 }, -- dripstones
-		Hung = 1.3, -- cells of a dripstone inside the roof
-		Size = { 1.6, 3.4 },
+		StoneShare = 0.8,
 	},
 
 	Pool = {

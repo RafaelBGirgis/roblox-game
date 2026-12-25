@@ -421,11 +421,15 @@ local function cliffColor(field: Field, column: number, row: number): Color3
 	return rockColor(field, column, row, style.RockShare):Lerp(BLACK, outside(field, column, row) * style.FadeDark)
 end
 
+-- As the tops look on average, so that a seam between them does not show
+local function bedColor(field: Field): Color3
+	local plain = field.Cavern.Kind.Stone:Lerp(BLACK, InnerStyle.Shade * InnerConfig.Layers[2].Shade)
+	return plain:Lerp(rockDark(field), CavernStyle.Top.Dark):Lerp(BLACK, 1 - CavernStyle.Top.Shade)
+end
+
 -- The solid rock under its tops: as few blocks as cover it
 local function mass(b: Kit.Sketch, field: Field)
-	-- As its tops look on average, so that a seam between them does not show
-	local plain = field.Cavern.Kind.Stone:Lerp(BLACK, InnerStyle.Shade * InnerConfig.Layers[2].Shade)
-	local color = plain:Lerp(rockDark(field), CavernStyle.Top.Dark):Lerp(BLACK, 1 - CavernStyle.Top.Shade)
+	local color = bedColor(field)
 	-- Not the cells beside the floor: there the cliffs stand, and no straight edge shows
 	local function solid(column: number, row: number): boolean
 		if open(field, column, row) then
@@ -555,7 +559,7 @@ local function slopes(b: Kit.Sketch, field: Field)
 	if every == 0 or Land.Again(b, field.Memo, "slopes", "") then
 		return
 	end
-	local color = rockDark(field)
+	local color = bedColor(field)
 	local wide, long = field.Wide / 2, field.Long / 2
 	local function slope(x: number, z: number, across: number, yaw: number, dice: number)
 		b:Add(
@@ -846,7 +850,7 @@ local function cliffs(b: Kit.Sketch, field: Field)
 		local function cut(first: number, last: number, depth: number)
 			local a, z = points[first], points[last]
 			local way = z - a
-			local worst, at_ = if level >= 3 then style.Bend else style.Bend * 1.5, 0
+			local worst, at_ = style.Bend[level], 0
 			for i = first + 1, last - 1 do
 				local to = points[i] - a
 				local off = if way.Magnitude < 0.3
@@ -977,21 +981,6 @@ local function vault(b: Kit.Sketch, field: Field)
 	local wide, long, high = field.Wide * style.Broad, field.Long * style.Broad, style.High
 	local foot = CavernStyle.WallHigh - style.Under
 	b:Add("Vault", Vector3.new(wide, high, long) * CELL, at(0, (foot + high / 2) * CELL, 0), color, ROOF)
-	for i = 1, style.Hang[field.Level] or 0 do
-		local dice = field.Dice + i * 9.13
-		local u, v = between(dice, -0.55, 0.55), between(dice + 1, -0.55, 0.55)
-		local far = math.max(math.abs(u), math.abs(v))
-		local top = foot + high * (1 - far ^ 3.4) ^ 0.72 + style.Hung
-		local size = between(dice + 2, style.Size[1], style.Size[2])
-		local tall = size * between(dice + 3, 1.6, 2.6) + style.Hung
-		b:Add(
-			"Spire",
-			Vector3.new(size, tall, size) * CELL,
-			at(u * wide / 2 * CELL, (top - tall / 2) * CELL, v * long / 2 * CELL, 180, between(dice + 4, 0, 360), 0),
-			tint(color, dice + 5, 0.1),
-			ROOF
-		)
-	end
 end
 
 -- Light --------------------------------------------------------------------------------------------------------------

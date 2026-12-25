@@ -124,6 +124,21 @@ roblox.implementMethod("Model", "PivotTo", function(model, to)
 	end
 end)
 Loader.Replace("src/client/Town/Crumble.luau", { Step = function() end, Cell = function() end })
+local CavernLand = Loader.Require("src/client/City/CavernLand.luau")
+CavernLand.SetView("Foot")
+local LEVEL = tonumber(process.env.LEVEL or "")
+if LEVEL then
+	-- LEVEL=1 to 3: the cavern's land as phones get it, whatever there is room for here
+	local plain = table.clone(CavernLand)
+	plain.Draw = function(b, view, _, memo)
+		b.Detail = LEVEL
+		CavernLand.Draw(b, view, LEVEL, memo)
+	end
+	plain.Glows = function(b, view)
+		return CavernLand.Glows(b, view, LEVEL)
+	end
+	Loader.Replace("src/client/City/CavernLand.luau", plain)
+end
 local PATH = "src/client/City/CityRenderer.luau"
 do
 	local own = table.clone(Loader.Environment)
@@ -140,8 +155,6 @@ end
 local Renderer = Loader.Require(PATH)
 local Grid = Loader.Require("src/shared/Grid.luau")
 local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
-local CavernLand = Loader.Require("src/client/City/CavernLand.luau")
-CavernLand.SetView("Foot")
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
 local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
 
