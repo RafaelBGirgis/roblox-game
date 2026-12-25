@@ -64,15 +64,14 @@ def place(me, frame=None, tint=(1, 1, 1)):
     return o
 
 
-def light(size, samples, sky=("#c4e2f2", "#5fa8e4"), haze=0):
+def light(size, samples, sky=("#cdeaf8", "#4aa3ec"), haze=0):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = samples, True, 4
     s.cycles.use_adaptive_sampling = True
     s.render.resolution_x, s.render.resolution_y = size
-    s.view_settings.view_transform = "AgX"
-    s.view_settings.look = "AgX - Punchy"
-    s.view_settings.exposure = 0.55
+    s.view_settings.view_transform = "Standard"
+    s.view_settings.exposure = 0
     s.render.image_settings.file_format = "JPEG"
     s.render.image_settings.quality = 92
     w = bpy.data.worlds.new("w")
@@ -87,10 +86,10 @@ def light(size, samples, sky=("#c4e2f2", "#5fa8e4"), haze=0):
     n.links.new(at.outputs["Generated"], split.inputs[0])
     n.links.new(split.outputs[2], ramp.inputs[0])
     n.links.new(ramp.outputs[0], back.inputs[0])
-    back.inputs[1].default_value = 1.05
+    back.inputs[1].default_value = 0.9
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.data.color = 6.0, math.radians(2), (1, 0.9, 0.74)
-    sun.rotation_euler = (math.radians(56), math.radians(6), math.radians(-42))
+    sun.data.energy, sun.data.angle, sun.data.color = 3.4, math.radians(2), (1, 0.94, 0.82)
+    sun.rotation_euler = (math.radians(46), math.radians(6), math.radians(-42))
     bpy.context.collection.objects.link(sun)
     if haze:
         s.view_layers[0].use_pass_mist = True
@@ -142,7 +141,7 @@ def sheet(models, path, across=None):
     bpy.ops.mesh.primitive_plane_add(size=400)
     bpy.context.object.data.materials.append(ground)
     wide, deep = across * 2.3, down * 3.1
-    light((min(1800, 320 * across), int(min(1800, 320 * across) * (deep * 0.86 + 0.9) / wide)), 24)
+    light((min(1800, 320 * across), int(min(1800, 320 * across) * (deep * 0.86 + 0.9) / wide)), 10)
     c = bpy.data.objects.new("c", bpy.data.cameras.new("c"))
     c.data.type, c.data.ortho_scale = "ORTHO", max(wide, deep * 0.86 + 0.9) if wide >= deep * 0.86 + 0.9 else deep * 0.86 + 0.9
     look = Vector(((across - 1) * 1.15, -(down - 1) * 1.55, 0.45))
@@ -216,7 +215,7 @@ def world(path, out, views, size, samples, haze, golems=()):
     T = np.r_[np.c_[a, a + side, a + 1], np.c_[a + 1, a + side, a + side + 1]]
     place(data("ground", flip(V), T, np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4), solid))
     bpy.ops.mesh.primitive_plane_add(size=side * step, location=(s["x"] + side * step / 2, -(s["z"] + side * step / 2), -6))
-    bpy.context.object.data.materials.append(vertex_material("sea", colour=K.linear("#3aa6c8"), alpha=0.72, rough=0.12))
+    bpy.context.object.data.materials.append(vertex_material("sea", colour=K.linear("#40b4d4"), alpha=0.72, rough=0.12))
     shapes, known, glass = basic(), {}, {}
     turn = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     for p in s["parts"]:

@@ -7,10 +7,10 @@ STONE, LIGHT, FOOT = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOODLOW, ROOF, ROOFTOP = "#8a5f3c", "#553a28", "#c9553f", "#e68a5c"
 
 
-def stony(m, parts, voxel, size, seed=0, tris=None, colour=STONE, mossy=0.6, crack=0.16, bulge=0.09, soft=2):
+def stony(m, parts, voxel, size, seed=0, tris=None, colour=STONE, mossy=0.6, crack=0.13, bulge=0.07, soft=2):
     """Shapes grown together and broken into fitted boulders, painted like the golem"""
-    skin, joint = stones(fused(parts, voxel, soft), size, crack, bulge, seed)
-    m.add(skin, colour, tris=tris, top=LIGHT, low=FOOT, moss=MOSS, joint=joint, mossy=mossy, sharp=60, seed=seed)
+    skin, joint = stones(fused(parts, voxel, soft), size, crack, bulge, seed)  # a voxel skin is fine already
+    m.add(skin, colour, tris=tris, top=LIGHT, low=FOOT, moss=MOSS_TOP, joint=joint, mossy=mossy, sharp=62, seed=seed)
     return skin
 
 
@@ -51,14 +51,14 @@ def toadstool(m, at, tall, cap="#d6523f", glow=False):
 def Waystone(m):
     """86 tall, leaning; the rune looks to the front"""
     body = [rock((0, 0, 40), (25, 15, 96), 4, cuts=22), rock((-5, -1, 16), (26, 17, 40), 7), rock((4, 1, 70), (20, 13, 34), 9), rock((2, 0, 2), (38, 26, 12), 12)]
-    skin = fused(body, 1.1, 2)
+    skin = fine(fused(body, 1.5, 3), 0.9)
     skin = bent(skin, 9, 86)
     skin.V[:, 1] += 3.5 * (np.clip(skin.V[:, 2], 0, None) / 86) ** 2
-    skin, joint = stones(skin, 17, 0.07, 0.05, 3)
+    skin, joint = stones(skin, 12, 0.12, 0.06, 3)
     # the carved band: a groove all round, above and below the rune
     for z in (30, 66):
         skin.V -= skin.normals() * (0.9 * np.exp(-((skin.V[:, 2] - z) / 1.6) ** 2))[:, None]
-    m.add(skin, STONE, tris=1250, top=LIGHT, low=FOOT, moss=MOSS, joint=joint, mossy=0.5, sharp=50, seed=2)
+    m.add(skin, STONE, tris=1400, top=LIGHT, low=FOOT, moss=MOSS_TOP, joint=joint, mossy=0.5, sharp=62, seed=2)
     # the rune: a spiral with a stroke through it and three dots
     def carved(points, r):
         P = [(x, front(skin, x, z, 2.2) - r * 0.35, z) for x, z in points]
@@ -70,17 +70,18 @@ def Waystone(m):
         m.glow(ball((cx + dx, front(skin, cx + dx, cz + dz, 2.2) - 0.3, cz + dz), 0.9, 1), "#7fe6f2")
     # moss cushions and a bird's nest of a cap
     for at, r, seed in (((10.5, 3.5, 88), (8.5, 6, 3.2), 1), ((-9, 4, 26), (6, 4, 2.4), 2), ((9, -2, 9), (9, 7, 3), 3), ((-12, 6, 6), (7, 6, 2.6), 4)):
-        m.add(crown(at, r, seed, lumps=8, voxel=0.16), "#6f9a3c", tris=70, top="#a9cf5a", low="#4c7a33", sharp=88)
+        m.add(crown(at, r, seed, lumps=8, voxel=0.16), MOSS, tris=60, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
     # the plinth and the ring of small stones, one for each region
     plinth = wobbly(lathe([(0, -3), (30, -3), (30.5, -0.2), (27, 0.7), (25.5, 1.2), (0, 1.3)], sides=22), 0.025, 7)
-    m.add(rough_(plinth, 9, 0.5, 5), "#a8957b", top="#cdbb9c", low=FOOT, moss=MOSS, mossy=0.93, sharp=50)
+    pskin, pjoint = stones(fine(rough_(plinth, 9, 0.5, 5), 0.9), 9, 0.08, 0.04, 6)
+    m.add(pskin, STONE, tris=330, top=LIGHT, low=FOOT, moss=MOSS_TOP, joint=pjoint, mossy=0.86, sharp=62)
     for i in range(8):
         a = i * math.pi / 4 + 0.2
         tall = 7 + 3 * ((i * 5) % 4) / 3
         small = rock((0, 0, tall / 2 - 0.4), (4.4, 3.4, tall + 1), 20 + i, detail=2).moved((27 * math.cos(a), 27 * math.sin(a), 1), (8 * math.sin(i * 2.1), 7 * math.cos(i * 1.3), math.degrees(a)))
-        m.add(small, STONE, tris=56, top=LIGHT, low=FOOT, moss=MOSS, mossy=0.7)
+        m.add(small, STONE, tris=44, top=LIGHT, low=FOOT, moss=MOSS_TOP, mossy=0.7)
     m.reach = 14
-    m.tris = 2500
+    m.tris = 2600
 
 
 # ---- the mouth of the mine
@@ -101,7 +102,7 @@ def MineMouth(m):
         parts.append(rock((x, -1.5, 28.6 - abs(x) * 0.12), (3.6, 4.4, 5.6 + (i % 2)), 30 + i, detail=2))
     for i, x in enumerate((-12.6, 12.6)):
         parts.append(rock((x, 0, 2.2), (4.2, 5, 6.5), 40 + i, detail=2))
-    skin = stony(m, parts, 1.05, 11, 5, tris=1900, crack=0.13, bulge=0.07, mossy=0.5)
+    skin = stony(m, parts, 0.8, 9.5, 5, tris=2400, crack=0.13, bulge=0.07, mossy=0.5)
     m.add(ball((0, -19.5, 15), (13.5, 2.5, 15.5), 2), "#15121c", patchy=0, tris=60)  # the dark
     # sleepy eyes under the brows
     for side in (-1, 1):
@@ -116,7 +117,7 @@ def MineMouth(m):
     # steps that sink in, each a worn slab
     for i in range(6):
         slab = rock((0, 1.4 - i * 3.6, 0.55 - i * 0.2), (25.5 - i * 0.6, 3.5, 1.5), 50 + i, cuts=8, detail=2)
-        m.add(slab, "#a39078", tris=44, top="#c9b797", low="#5a4b3f")
+        m.add(slab, STONE, tris=44, top=LIGHT, low=FOOT)
     # timber props: two leaning posts, a sagging lintel, braces, a signboard with crossed picks
     for side in (-1, 1):
         m.add(beam((side * 14.6, 3.2, -0.5), (side * 13.2, 2.4, 30), 1.75, side + 2), WOOD, low=WOODLOW, top="#b08455", sharp=30)
@@ -145,7 +146,7 @@ def MineMouth(m):
     for i in range(5):
         m.add(rock((-26.5 - (i % 2) * 2.4, 12.5 + i * 1.5, 0.8 + (i % 3) * 0.5), (2.6, 2.4, 2.0), 60 + i, detail=1), ("#8fb6c9", "#b9a487", "#d6a85a")[i % 3], top=LIGHT)
     m.reach = 9
-    m.tris = 3700
+    m.tris = 4100
 
 
 # ---- ruins of the small people
@@ -179,7 +180,7 @@ def Castle(m):
     parts.append(tower(2.4, -3, 10.4, 1.5, 7))
     for i in range(6):  # what fell out of the east wall
         parts.append(rock((10.6 + i * 0.7 + (i % 2), 5 - i * 2.1, 0.4), (1.7, 1.5, 1.3), 80 + i, detail=1).moved(turn=(0, 0, i * 50)))
-    stony(m, parts, 0.3, 2.3, 8, tris=760, colour="#cdbfa3", crack=0.1, bulge=0.05, mossy=0.72, soft=1)
+    stony(m, parts, 0.3, 2.3, 8, tris=760, crack=0.1, bulge=0.05, mossy=0.72, soft=1)
     hat(m, -9, 7, 9.0, 2.7, 4.6, 1, 60)
     hat(m, 9, -7, 10.4, 2.7, 5.2, 2, 60)
     hat(m, 2.4, -3, 11.2, 2.0, 4.4, 3, 50)
@@ -204,19 +205,19 @@ def Arch(m):
     """A pillar and the arch that springs from it to the next one, 7.5 away along +X"""
     span = tube(curve([(0, 0, 6.0), (1.1, 0, 8.2), (3.74, 0, 9.3), (6.4, 0, 8.2), (7.47, 0, 6.0)], 9), 0.7, 6)
     span.V[:, 1] *= 1.25
-    stony(m, [pillar(7, 1), span], 0.3, 1.7, 3, tris=210, colour="#cdbfa3", crack=0.1, bulge=0.06, mossy=0.75, soft=1)
+    stony(m, [pillar(7, 1), span], 0.3, 1.7, 3, tris=210, crack=0.1, bulge=0.06, mossy=0.75, soft=1)
     m.reach = 2.5
     m.tris = 230
 
 
 def Pillar(m):
-    stony(m, [pillar(7, 2)], 0.3, 1.7, 4, tris=90, colour="#cdbfa3", crack=0.1, bulge=0.06, mossy=0.75, soft=1)
+    stony(m, [pillar(7, 2)], 0.3, 1.7, 4, tris=90, crack=0.1, bulge=0.06, mossy=0.75, soft=1)
     m.tris = 90
 
 
 def Stub(m):
     """A pillar that broke, and the piece beside it"""
-    stony(m, [pillar(3.4, 3), rock((1.7, 0.6, 0.45), (1.9, 1.3, 1.2), 2, detail=2)], 0.3, 1.7, 5, tris=90, colour="#cdbfa3", crack=0.1, bulge=0.06, mossy=0.6, soft=1)
+    stony(m, [pillar(3.4, 3), rock((1.7, 0.6, 0.45), (1.9, 1.3, 1.2), 2, detail=2)], 0.3, 1.7, 5, tris=90, crack=0.1, bulge=0.06, mossy=0.6, soft=1)
     m.tris = 90
 
 
@@ -268,12 +269,62 @@ def Boat(m):
 def Menhir(m):
     """A small standing stone of the waking ring, 5 tall"""
     stone = bent(rock((0, 0, 2.3), (2.6, 1.7, 5.6), 6, cuts=12, detail=2), 0.35, 5)
-    m.add(stone, STONE, top=LIGHT, low=FOOT, moss=MOSS, mossy=0.55, sharp=60)
-    m.add(crown((0.25, 0, 5.05), (1.3, 1.0, 0.45), 3, lumps=5, voxel=0.2), "#6f9a3c", tris=40, top="#a9cf5a", sharp=88)
+    m.add(stone, STONE, top=LIGHT, low=FOOT, moss=MOSS_TOP, mossy=0.55, sharp=60)
+    m.add(crown((0.25, 0, 5.05), (1.3, 1.0, 0.45), 3, lumps=5, voxel=0.2), MOSS, tris=40, top=MOSS_TOP, sharp=88)
     m.tris = 120
 
 
 # ---- what giants left lying about
+
+
+def WakingRing(m):
+    """Where giants wake up: a low worn circle of paving stones, 24 in radius, grass between them. The ground is at 0.5."""
+    rng = np.random.default_rng(7)
+    turf = wobbly(lathe([(0, -1.5), (24.6, -1.5), (24.2, 0.3), (21, 0.52), (0, 0.6)], sides=20), 0.02, 5)
+    m.add(turf, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=80, patchy=0.2)
+    rings = ((0, 3.6, 1), (4.3, 9.4, 6), (10.1, 15.6, 10), (16.4, 22.6, 15))
+    for k, (r0, r1, count) in enumerate(rings):
+        for i in range(count):
+            if k == 3 and i in (4, 11):
+                continue  # two are gone; grass grew over the gap
+            a0 = (i + 0.07 + rng.uniform(-0.03, 0.03)) * 2 * math.pi / count + k * 0.37
+            a1 = (i + 0.93 + rng.uniform(-0.03, 0.03)) * 2 * math.pi / count + k * 0.37
+            lo, hi = r0 + rng.uniform(-0.2, 0.3), r1 + rng.uniform(-0.4, 0.3)
+            rim = []
+            if count == 1:
+                rim = [(hi * (1 + 0.06 * math.sin(j * 2.2)) * math.cos(j * math.pi / 4), hi * (1 + 0.06 * math.sin(j * 2.2)) * math.sin(j * math.pi / 4)) for j in range(8)]
+            else:
+                cut = 0.5 / max(lo, 1)  # corners are worn round
+                for r, angles in ((hi, (a0 + 0.012, a0 + 0.03 + cut * 0.1, (a0 + a1) / 2, a1 - 0.03 - cut * 0.1, a1 - 0.012)), (lo, (a1 - cut * 0.2, (a0 + a1) / 2, a0 + cut * 0.2))):
+                    for j, a in enumerate(angles):
+                        worn = 0.4 if j in (0, len(angles) - 1) else 0.0
+                        rim.append(((r - worn * (1 if r == hi else -1)) * math.cos(a), (r - worn * (1 if r == hi else -1)) * math.sin(a)))
+            rim = np.array(rim)
+            mid = rim.mean(0)
+            high = 0.78 + rng.uniform(-0.06, 0.1)
+            tip = np.array((rng.uniform(-0.02, 0.02), rng.uniform(-0.02, 0.02)))
+            n = len(rim)
+            V = [(mid[0], mid[1], high + 0.07)]
+            V += [(mid[0] + (x - mid[0]) * 0.86, mid[1] + (y - mid[1]) * 0.86, high + (np.array((x, y)) - mid) @ tip) for x, y in rim]
+            V += [(x, y, 0.35) for x, y in rim]
+            T = []
+            for j in range(n):
+                b = (j + 1) % n
+                T += [(0, 1 + j, 1 + b), (1 + j, 1 + n + j, 1 + n + b), (1 + j, 1 + n + b, 1 + b)]
+            slab = Mesh(V, T)
+            if slab.normals()[0][2] < 0:
+                slab.T = slab.T[:, ::-1]
+            shadeof = rng.uniform(0.9, 1.06)
+            done = paint(slab, STONE, top=LIGHT, sharp=35, patchy=0.1, seed=i + k * 20)
+            done.C = np.clip(done.C * shadeof, 0, 1)
+            done.C[1 + n :] = linear(MOSS_LOW)  # the foot stands in the grass
+            m.add(done)
+    for i in range(9):  # tufts in the joints
+        a, r = i * 2.4 + 0.5, (9.8, 16.0, 3.9)[i % 3]
+        m.add(crown((r * math.cos(a), r * math.sin(a), 0.75), (1.3, 1.0, 0.45), i, lumps=4, voxel=0.25), MOSS_TOP, tris=24, top="#8fb24a", low=MOSS, sharp=88)
+    m.shaded = 0.3
+    m.reach = 2
+    m.tris = 1100
 
 
 def HatStump(m):
