@@ -152,7 +152,7 @@ local CavernStyle = {
 	},
 
 	-- A way out: the road goes on into the rock for a few cells
-	Mouth = { Long = 3, Dark = rgb(44, 36, 40) },
+	Mouth = { Long = 3, Deep = 2.4, Dark = rgb(98, 88, 92) },
 
 	-- The heart stone hangs over the middle of its hollow, held by ribs of stone
 	Heart = {

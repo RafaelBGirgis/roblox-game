@@ -428,15 +428,16 @@ local function floor(b: Kit.Sketch, field: Field)
 					color:Lerp(BLACK, 0.25),
 					field.Stone
 				)
-				-- The dark it leads into
+				-- The dark it leads into, as high as the rock beside it, so that no gap shows from above
+				local deep = CavernStyle.Mouth.Deep
 				b:Block(
-					if along then CELL * 1.1 else CELL * 0.4,
-					HIGH * 0.6,
-					if along then CELL * 0.4 else CELL * 1.1,
+					if along then CELL * 1.6 else CELL * deep,
+					HIGH * 0.92,
+					if along then CELL * deep else CELL * 1.6,
 					at(
-						fx(field, column + MARGIN) + OUT_X[side] * (long + 0.3) * CELL,
-						HIGH * 0.3,
-						fz(field, row + MARGIN) + OUT_Z[side] * (long + 0.3) * CELL
+						fx(field, column + MARGIN) + OUT_X[side] * (long + 0.1 + deep / 2) * CELL,
+						HIGH * 0.46,
+						fz(field, row + MARGIN) + OUT_Z[side] * (long + 0.1 + deep / 2) * CELL
 					),
 					CavernStyle.Mouth.Dark,
 					{ Level = 1 }

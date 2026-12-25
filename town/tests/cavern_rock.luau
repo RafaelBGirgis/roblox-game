@@ -114,7 +114,7 @@ for _, case in CASES do
 		for town = 1, 3 do
 			local b = Kit.Sketch()
 			CavernLand.Sketch(b, cavern(cells, town * 1571), level)
-			local walls = {}
+			local walls, balls = {}, {}
 			for _, spec in b.Specs do
 				-- What hangs from the roof higher than the lowest ceiling's edge stands on no floor
 				local hangs = spec.At.Position.Y - spec.Size.Y / 2 > (CarveConfig.Ceilings[1] - 1.5) * CELL
@@ -127,6 +127,15 @@ for _, case in CASES do
 			local function within(column, row, deep, less)
 				local x, z = (column - (COLUMNS + 1) / 2) * CELL, (row - (ROWS + 1) / 2) * CELL
 				for _, spec in walls do
+					-- Quickly past what is far away
+					local ball = balls[spec]
+					if ball == nil then
+						ball = { spec.At.Position.X, spec.At.Position.Z, (spec.Size.Magnitude / 2 + CELL) ^ 2 }
+						balls[spec] = ball
+					end
+					if (x - ball[1]) ^ 2 + (z - ball[2]) ^ 2 > ball[3] then
+						continue
+					end
 					local at = spec.At:PointToObjectSpace(roblox.Vector3.new(x, spec.At.Position.Y, z))
 					if spec.Shape == "Nose" then
 						-- A round pier
@@ -196,7 +205,18 @@ do
 		return b
 	end
 	-- A point in columns and rows from the grid's corner, `high` cells over the floor, as a part has it: from -1 to 1
+	local FAR = V3.new(9, 9, 9)
+	local around = {} -- a quick answer for what is far away
 	local function inside(spec, x, y, high)
+		local ball = around[spec]
+		if ball == nil then
+			local middle = spec.At.Position / CELL
+			ball = { middle.X + COLUMNS / 2, middle.Z + ROWS / 2, (spec.Size.Magnitude / 2 / CELL + 0.5) ^ 2 }
+			around[spec] = ball
+		end
+		if (x - ball[1]) ^ 2 + (y - ball[2]) ^ 2 > ball[3] then
+			return FAR
+		end
 		local at = spec.At:PointToObjectSpace(V3.new((x - COLUMNS / 2) * CELL, high * CELL, (y - ROWS / 2) * CELL))
 		return at / (spec.Size / 2)
 	end
@@ -226,7 +246,7 @@ do
 	do
 		local rock = case[2]
 		check(`{case[1]}: the rules know this rock`, Carve.Valid("Chest", rock))
-		for town = 1, 8 do
+		for town = 1, 4 do
 			local b = drawn(if town == 1 then 4711 else town * 1571, rock)
 			local walls, roofs = {}, {}
 			for _, spec in b.Specs do

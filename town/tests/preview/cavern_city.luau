@@ -219,8 +219,8 @@ function City.Shots(tools)
 	tools.Shot("streets-close", "cavern", eye, look, { Column = MAIN, Row = 12.3, Face = math.pi - 0.5 })
 	-- On foot in the high hall, along the ring street to the heart
 	tools.Shot("high-hall-on-foot", "cavern", eye, look, {
-		Column = 24.2,
-		Row = 15.7,
+		Column = 24.5,
+		Row = 15.75,
 		Face = math.pi - 0.1,
 		Behind = 15,
 		Up = 1.2,
