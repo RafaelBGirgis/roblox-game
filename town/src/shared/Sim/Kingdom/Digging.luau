@@ -33,6 +33,9 @@ local heartColumn, heartRow = (heart.Left + heart.Right) / 2, (heart.Bottom + he
 -- How much longer a cell takes than one of plain rock beside the heart: the way there is long, and rock differs (INNER.md)
 local function toil(townId: number, grid: GridId, cell: number): number
 	local rock = Inner.Toil(townId, grid, cell)
+	if GridConfig.Caverns then
+		rock *= DIG.Cavern
+	end
 	if grid ~= heart.Grid then
 		return DIG.Limb * rock
 	end

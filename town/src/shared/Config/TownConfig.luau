@@ -141,6 +141,7 @@ local TownConfig = {
 			PickShare = 0.5, -- of what a level of the golem's Pick adds in the Deep
 			Limb = 1.5, -- times as long in arms, legs and head, and this far from the heart
 			FarCells = 30,
+			Cavern = 1.3, -- times as long for every cell of a cavern (CAVERNS.md): there is more rock in the way of a room
 			Least = 0.4,
 			Most = 4,
 			TogetherSeconds = 2, -- cells open together this far apart
