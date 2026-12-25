@@ -232,7 +232,8 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 	end
 	local pages = { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
 	if Unlocks.IsOpen(loose, "Mass") or shape.Found > 0 then
-		table.insert(pages, (#pages), shape) -- before the legends
+		local last = #pages
+		table.insert(pages, last, shape) -- before the legends
 	end
 	return pages
 end
