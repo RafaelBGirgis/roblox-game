@@ -1,5 +1,6 @@
 -- Checks golems without Roblox Studio. Run from the town folder: lune run tests/preview/golem_smoke.luau
--- Every kind, several seeds: the number of parts, that they weigh nothing and touch nothing, that both sides reach
+-- Every kind, several seeds: the number of parts near the camera and far from it (GolemConfig.Parts), that small stones
+-- cast no shadow, that they weigh nothing and touch nothing, that both sides reach
 -- equally far, that soles are where R15 soles are, and that no stone enters the chest room or stands on a district's
 -- ground, in the poses of Roblox's animations and in wild ones that go through the limits of the client.
 local fs = require("@lune/fs")
@@ -10,7 +11,6 @@ local Rig = require("./golem_rig")
 
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
 local Golem, Shape, Config = Rig.Golem, Rig.Shape, Rig.Config
-local MOST_PARTS = 80
 
 local failures = 0
 local function check(name, ok, detail)
@@ -59,7 +59,11 @@ local function intrusion(model, items): string?
 			if (frame.Position - middle).Magnitude > half.Magnitude + part.Size.Magnitude / 2 then
 				continue
 			end
-			local shape = if part:FindFirstChildOfClass("SpecialMesh") then "Blob" else part.Shape.Name
+			-- A wedge counts as the whole block it is cut from
+			local shape = if part:FindFirstChildOfClass("SpecialMesh")
+				then "Blob"
+				elseif part.ClassName == "Part" then part.Shape.Name
+				else "Block"
 			for x = 0, STEPS do
 				for y = 0, STEPS do
 					for z = 0, STEPS do
@@ -126,7 +130,7 @@ local function corners(item, visit)
 end
 
 for id in Config.Kinds do
-	local most, sole, lopsided, wrong = 0, 0, 0, 0
+	local most, far, sole, lopsided, wrong, shadows = 0, 0, 0, 0, 0, 0
 	local trouble = {}
 	local looks = {}
 	for seed = 1, 12 do
@@ -135,9 +139,15 @@ for id in Config.Kinds do
 		local items = Rig.Solve(model, 0)
 		most = math.max(most, #items)
 		local left, right, low = 0, 0, 0
-		local sum = 0
+		local sum, kept = 0, 0
 		for _, item in items do
 			local part = item.Part
+			if not part:GetAttribute(Golem.Detail) then
+				kept += 1
+			end
+			if part.CastShadow and part.Size.X * part.Size.Y * part.Size.Z <= Config.ShadowVolume then
+				shadows += 1
+			end
 			if part.Anchored or part.CanCollide or part.CanQuery or part.CanTouch or not part.Massless then
 				wrong += 1
 			end
@@ -154,11 +164,14 @@ for id in Config.Kinds do
 				low = math.min(low, at.Y)
 			end)
 		end
+		far = math.max(far, kept)
 		looks[string.format("%.3f", sum)] = true
 		lopsided = math.max(lopsided, math.abs(left - right))
 		sole = math.max(sole, math.abs(low + Shape.RootHeight))
 	end
-	check(`{id}: parts`, most <= MOST_PARTS, `{most} at most`)
+	check(`{id}: parts`, most <= Config.Parts.Near, `{most} at most, {Config.Parts.Near} allowed`)
+	check(`{id}: parts from far away`, far <= Config.Parts.Far, `{far} at most, {Config.Parts.Far} allowed`)
+	check(`{id}: small stones cast no shadow`, shadows == 0, `{shadows} do`)
 	check(`{id}: weightless and welded`, wrong == 0, `{wrong} wrong`)
 	check(`{id}: both sides reach equally far`, lopsided < 0.02, string.format("%.3f", lopsided))
 	check(`{id}: stands on R15 soles`, sole < 0.035, string.format("off by %.3f", sole))
@@ -303,8 +316,9 @@ do
 	roblox.implementProperty("Instance", "TestVelocity", function()
 		return v(speed, 0, 0)
 	end)
+	local cameraAt = CFrame.new()
 	roblox.implementProperty("Instance", "TestCamera", function()
-		return { CFrame = CFrame.new() }
+		return { CFrame = cameraAt }
 	end)
 	local tagged = {}
 	local found = {
@@ -327,6 +341,20 @@ do
 	own.require = function(target)
 		return Rig.Loader.Require(target.__path)
 	end
+	-- The controller asks for its neighbour, the City folder
+	own.script = {
+		Parent = {
+			Parent = {
+				WaitForChild = function(_, folder)
+					return {
+						WaitForChild = function(_, name)
+							return { __path = `src/client/{folder}/{name}.luau` }
+						end,
+					}
+				end,
+			},
+		},
+	}
 	own.game = {
 		GetService = function(_, name)
 			return found[name]
@@ -439,6 +467,44 @@ do
 	check("a shut door is there to be seen", shell.ChestDoorRight.Transparency == 0, "")
 	check("doors shut", math.abs(opened()) < 1, string.format("%.0f", opened()))
 	check("a beaten rival shuts its eyes", rival.Golem.LidLeft.Size.Y > 1, `{rival.Golem.LidLeft.Size.Y}`)
+
+	-- Far from the camera only the big stones are shown, and all of them again when it comes back
+	local function shown(): number
+		local stones = 0
+		for _, part in shell:GetChildren() do
+			-- Lune cannot read this property before it was set
+			local read, hidden = pcall(function()
+				return part.LocalTransparencyModifier
+			end)
+			if not read or hidden < 1 then
+				stones += 1
+			end
+		end
+		return stones
+	end
+	local all, finger = shown(), shell.FingerLeft.Size
+	cameraAt = CFrame.new(0, 0, Config.DetailWithin * 4 * 1.5)
+	run(1, CFrame.identity)
+	local few = shown()
+	check(
+		"far away the small stones are not shown",
+		few < all and few <= Config.Parts.Far and shell.FingerLeft.LocalTransparencyModifier == 1,
+		`{few} of {all} stones`
+	)
+	check(
+		"and nothing else about them changes",
+		shell.FingerLeft.Transparency == 0 and shell.FingerLeft.Size == finger and shell.FingerLeft.Parent == shell,
+		""
+	)
+	cameraAt = CFrame.new(0, 0, Config.AnimateWithin * 2)
+	run(1, CFrame.identity)
+	check("nor further away, where nothing moves any more", shown() == few, `{shown()}`)
+	cameraAt = CFrame.new(0, 0, Config.DetailWithin * 4 * 1.1)
+	run(1, CFrame.identity)
+	check("they stay away a little longer than they came", shown() == few, `{shown()}`)
+	cameraAt = CFrame.new(0, 0, Config.DetailWithin * 4 * 0.9)
+	run(1, CFrame.identity)
+	check("near the camera every stone is shown again", shown() == all, `{shown()} of {all}`)
 end
 
 process.exit(if failures == 0 then 0 else 1)

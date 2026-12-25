@@ -95,8 +95,16 @@ local GolemConfig = {
 	BeatsAtRest = 0.75, -- per second
 	BeatsRunning = 2.1,
 	BeatSize = 0.18, -- how much it swells
-	HeartLight = 1.6, -- brightness in a happy town
-	HeartRange = 2.6, -- body units its light reaches
+	HeartLight = 2.2, -- brightness in a happy town
+	HeartRange = 3.4, -- body units its light reaches: out of the chest and onto the rim of its opening
+
+	-- Phones show several full-grown golems at once. Most stones a dressed golem may have, near the camera and far
+	-- from it; tests/preview/golem_smoke.luau counts them for every kind.
+	Parts = { Near = 98, Far = 56 },
+	DetailWithin = 30, -- studs from the camera for each unit of body scale; further away only `Far` stones are shown
+	DetailSlack = 1.15, -- and this much further before they go again
+	DetailLookSeconds = 1, -- how often a far golem is looked through for stones that arrived late
+	ShadowVolume = 0.05, -- cubic body units; smaller stones cast no shadow
 
 	BlinkSeconds = 0.16,
 	BlinkEvery = { 2.5, 6.5 },
