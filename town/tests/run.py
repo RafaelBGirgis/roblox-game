@@ -119,6 +119,7 @@ def main() -> int:
         for module in ("CavePaths.luau", "CaveWalk.luau"):
             shutil.copyfile(TESTS.parent / "src" / "client" / "Town" / module, shared / "Client" / module)
         shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "ViewMath.luau", shared / "Client" / "ViewMath.luau")
+        shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "CityLand.luau", shared / "Client" / "CityLand.luau")
         # The same sources with the caverns switched on
         caverns = root / "caverns"
         shutil.copytree(shared, caverns)
