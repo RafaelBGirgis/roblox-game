@@ -42,6 +42,19 @@ for (const [name, faces] of Object.entries(await rocks.json())) {
 	shapes[name].computeVertexNormals();
 }
 
+// The meshes modelled in Blender (server/Sculpture), as boxes of size 1 like the parts. As in Roblox their faces have one side
+// only, and their colours are multiplied by the part's.
+const modelled = new Set();
+for (const [name, { points, normals, colors, faces }] of Object.entries(await (await fetch("/out/meshes.json")).json())) {
+	const shape = (shapes[name] = new THREE.BufferGeometry());
+	shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(points.flat()), 3));
+	shape.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(normals.flat()), 3));
+	const color = new THREE.Color();
+	shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colors.flatMap((c) => color.setRGB(...c, THREE.SRGBColorSpace).toArray())), 3));
+	shape.setIndex(faces.flat().map((corner) => corner - 1));
+	modelled.add(name);
+}
+
 function sky(top, bottom) {
 	const canvas = Object.assign(document.createElement("canvas"), { width: 4, height: 256 });
 	const pen = canvas.getContext("2d");
@@ -77,6 +90,7 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: (1 - part.transparency) * (neon ? 0.6 : 1), depthWrite: false });
 		if (neon && part.transparency > 0) material.color.multiplyScalar(0.5);
 		material.fog = !neon;
+		material.vertexColors = modelled.has(part.shape);
 		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);
 		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
 		mesh.matrixAutoUpdate = false;

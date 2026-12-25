@@ -6,8 +6,10 @@ local rgb = Color3.fromRGB
 local CavernStyle = {
 	Margin = 5, -- solid rock drawn around the grid, so that a cavern dug to its edge still lies in rock
 	WallHigh = 3.6, -- the rock stands this high over the floor
-	MassShade = 0.5, -- how dark the plain rock is, of black
+	MassShade = 0.3, -- how dark the plain rock is, of black
 	MassBelow = 0.4, -- how far it goes on under the floor
+
+	RoadTop = 0.045, -- of the roads over the floor
 
 	Floor = {
 		Thick = 0.3,
@@ -18,40 +20,84 @@ local CavernStyle = {
 		FlagStep = { 0, 0, 4, 3 },
 		FlagShare = 0.62,
 		FlagSize = { 1.5, 2.9 },
-		FlagHigh = 0.035,
+		FlagHigh = 0.03,
 		FlagTint = 0.09, -- lighter or darker than the floor
+		FlagLight = 0.12, -- against the shade in the mesh
 	},
 
-	-- The boulders along the border between rock and floor. `Step`: cells from one to the next.
-	Boulder = {
-		Step = { 4.2, 3.4, 2.8, 2.4 },
-		Jitter = 0.7, -- of a step: how far a boulder's place is off the lattice
-		Wide = { 2.2, 4.6 },
-		Deep = { 2.1, 2.9 },
-		High = { 0.8, 1.12 }, -- of WallHigh
-		Over = { 0.2, 0.6 }, -- how far its face reaches over the edge of the floor
-		OverTight = 0.06, -- the same beside a road or a building
-		Turn = 16, -- degrees off the way it faces
-		Lean = 6,
-		RockShare = 0.62, -- of the rock's own colour; the rest is the golem's stone
-		Tint = 0.1,
-		-- Smaller stones on top of the first row, set back, so that the wall is no fence
-		Crown = { 0, 0, 0.45, 0.7 }, -- share of the boulders that carry one
-		CrownSize = { 1.3, 2.4 },
-		-- Stones fallen at the foot of some of them
-		Foot = { 0, 0, 0.25, 0.5 },
-		FootSize = { 0.45, 0.95 },
+	-- The boxes of the meshes (art/cavern/make.py, SHAPES), in cells. `Front` and `Back` count from the line where rock and
+	-- floor meet, `Low` and `High` from the floor.
+	Mesh = {
+		Wall = { Wide = 4.4, Low = 0.25, High = 4, Front = 0.55, Back = 2.75 },
+		Nose = { Wide = 2.8, Deep = 2.8, Low = 0.25, High = 4 },
+		Nook = { Wide = 3.8, Deep = 3, Low = 0.2, High = 3.3 },
+		Top = { High = 1.3, Over = 0.3 },
+		Slope = { High = 9, Deep = 10 },
+		Rib = { Wide = 1.9, High = 5, Tip = 4.75 },
 	},
 
-	-- Broad flat stones on top of the rock, so that it is no table. They show the rock's kind, darker.
+	-- The cliffs between rock and floor
+	Cliff = {
+		Step = { 5, 4.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
+		Jitter = 0.6,
+		Soft = 0.34, -- how far the line is pulled off the edges of the cells, so that it runs softly
+		Bend = 0.8, -- a piece is cut where the line leaves the straight way this far
+		Past = 0.55, -- a piece goes on under the next one
+		PastCorner = 0.15,
+		Narrow = 2.3,
+		Thin = 0.7,
+		Tight = 0.2, -- set back beside a road or a building
+		High = { 0.9, 1.08 },
+		Lean = 2.5, -- degrees
+		RockShare = 0.5, -- of the rock's own colour; the rest is the golem's stone
+		Tint = 0.07,
+		FadeDark = 0.35, -- towards the edge of the drawn rock, like its top
+		Sharp = 48, -- degrees by which the line turns in a corner
+		Corners = { 0, 0, 0.5, 0.8 }, -- share of the corners that get a pier or fallen blocks
+		Nose = { 0.7, 0.95 },
+		Nook = { 0.55, 0.85 },
+		-- Stones on the floor before the wall
+		Foot = { 0, 0, 0.25, 0.45 },
+		FootSize = { 0.5, 1.05 },
+		FootOut = { 0.55, 1.1 },
+		Spires = 0.3, -- of them dripstones
+	},
+
+	-- The top of the rock: slabs that lie over each other's rims
 	Top = {
-		Step = { 0, 0, 6, 4.4 },
-		Shade = 0.36,
-		RockShare = 0.5,
-		High = { 0.2, 0.6 },
-		Over = 0.75, -- cells by which one overlaps the next
-		Turn = 12,
-		Least = 0.45, -- of its ground must still be rock
+		Step = { 0, 9, 6.6, 5.4 },
+		Broad = 0.95, -- half of a slab's width, of the step
+		Behind = 1.5, -- cells between the floor and a slab
+		Least = 1.4,
+		Bed = 0.35, -- how far the solid rock lies under them
+		Lift = { 0, 0.1 },
+		Lean = 0.8, -- degrees
+		RockShare = 0.35,
+		Dark = 0.55, -- towards the plain dark rock
+		Tint = 0.02,
+		Fade = 6, -- cells from the edge of the drawn rock where it begins to go dark
+		FadeDark = 0.4,
+	},
+
+	-- Where the drawn rock ends
+	Slope = {
+		Every = { 0, 30, 14, 11 },
+		Broad = 1.3,
+		Lift = -0.1,
+		Under = 1.5,
+		Corner = 1.5,
+		Across = 13,
+	},
+
+	-- The roof over the hero on foot
+	Vault = {
+		High = 13,
+		Broad = 1.02, -- of the drawn rock
+		Under = 0.6,
+		StoneShare = 0.6,
+		Hang = { 0, 0, 6, 12 }, -- dripstones
+		Hung = 0.93,
+		Size = { 1.6, 3.4 },
 	},
 
 	Pool = {
@@ -75,6 +121,7 @@ local CavernStyle = {
 		Ribs = 4,
 		RibOut = 3.3, -- from the middle to a rib's foot
 		RibThick = 0.5,
+		RibWide = 0.62,
 		Iron = rgb(70, 58, 56),
 		Ring = 2.4, -- the glowing ring on the floor under it, across
 		Light = { Range = 60, Brightness = 3.2 }, -- Range in studs
