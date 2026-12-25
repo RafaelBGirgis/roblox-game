@@ -357,13 +357,15 @@ together; all of them have a light set as well. `tests/cliff_body.luau` keeps th
 
 ## Screens
 
-- **Look** (`Ui/Theme`, `Ui/Kit`, `Ui/Skin`): made by the townspeople. Pages are deep blue cloth in oak edges, keys are painted
+- **Look** (`Ui/Theme`, `Ui/Kit`, `Ui/Skin`): made by the townspeople. Pages are tanned leather in oak edges, keys are painted
   oak, letters and requests are parchment with a wax seal, the ways into the golem are its own stone, the other round keys are
-  slices of wood. Amber (`Accent`) marks what is chosen; cyan (`Rune`) is only for magic. `Persimmon` is for the one main action,
+  slices of wood. Shortcut letters stand on `Kit.Shortcut`, never loose on a key. Amber (`Accent`) marks what is chosen; cyan (`Rune`) is only for magic. `Persimmon` is for the one main action,
   `Leaf` for "yes". `Theme.Title` only from 24 pixels up. No screen has colours or fonts of its own.
 - **Pictures**: icons and frames are modelled and rendered in Blender (`art/ui/build.py`), packed as text into `Ui/Pictures`
   (`art/ui/pack.py`) and unpacked into two EditableImages by `Ui/Skin`, without an upload. `Ui/Icons` and `Kit` draw simpler shapes
   where a picture is missing or memory is short, so every screen must work without them. Never edit `Ui/Pictures` by hand.
+- **Map of the world**: painted by `art/ui/map.py` from the land as `MapLayout` measures it. Paint it again (see the head of that file)
+  whenever the land, its roads or its rivers change; nothing in the game notices that the picture is old.
 - **Main screen** (`CityLayout.Hud`): who lives here on the banner at the top left, goods on the beam in the middle, castle, book and
   settings at the top right, one request as a letter (the whole letter is the key), one row of keys at the foot.
   `HudController:AddButton` adds to that row.

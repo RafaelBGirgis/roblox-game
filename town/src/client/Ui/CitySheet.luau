@@ -119,7 +119,10 @@ function CitySheet.new(root: Frame, actions: Actions)
 
 	local function drawGoods(now: Data, w: number): number
 		local columns = if w >= 560 then 2 else 1
-		local gap, rowH = 6, 46
+		local gap = 8
+		local count = #now.Lines + 1
+		-- A young town knows few goods: then each gets more room
+		local rowH = if columns == 2 and count <= 10 then 72 else 58
 		local each = (w - (columns - 1) * gap) / columns
 		local function place(index: number): Layout.Rect
 			return {
@@ -129,88 +132,96 @@ function CitySheet.new(root: Frame, actions: Actions)
 				H = rowH,
 			}
 		end
-		local function rates(parent: Frame, x: number, into: number, out: number)
-			if into > 0.04 then
-				text(parent, `+{CityWords.Rate(into)}`, x, 5, 46, 18, {
-					TextColor3 = Pieces.Good,
-					TextXAlignment = Enum.TextXAlignment.Right,
-				})
-			end
-			if out > 0.04 then
-				text(parent, `-{CityWords.Rate(out)}`, x, 23, 46, 18, {
-					TextColor3 = Pieces.Bad,
-					TextXAlignment = Enum.TextXAlignment.Right,
-				})
-			end
-		end
-		local coins = card(list, place(0))
-		Kit.Icon("Coins", { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(28, 28), Parent = coins })
-		text(coins, "Coins", 46, 4, 90, 18, { Heading = true, TextSize = 14 })
-		text(
-			coins,
-			"From happy homes, after upkeep",
-			46,
-			23,
-			each - 160,
-			16,
-			{ TextSize = 12, TextColor3 = Theme.TextSoft }
+		local tall = rowH - 20
+		local left, up = tall + 18, (rowH - 58) / 2
+		-- One good: what it is, where it comes from, how much there is and whether that grows. What runs low is lit up.
+		local function row(
+			index: number,
+			good: string,
+			name: string,
+			hint: string,
+			amount: number,
+			net: number,
+			low: boolean
 		)
-		text(coins, CityWords.Number(now.Coins), each - 124, 4, 66, 38, {
-			Heading = true,
-			TextSize = 17,
-			TextXAlignment = Enum.TextXAlignment.Right,
-		})
-		if now.CoinsPerMinute >= 0 then
-			rates(coins, each - 56, now.CoinsPerMinute, 0)
-		else
-			rates(coins, each - 56, 0, -now.CoinsPerMinute)
-		end
-		for index, line in now.Lines do
-			local row = card(list, place(index))
-			if line.Low then
-				row.BackgroundColor3 = Theme.BadWash
+			local box = card(list, place(index))
+			if low then
+				box.BackgroundColor3 = Theme.BadWash
 			end
-			Kit.Icon(line.Good, { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(28, 28), Parent = row })
-			text(row, line.Name, 46, 4, 90, 18, { Heading = true, TextSize = 14 })
-			text(
-				row,
-				line.Hint,
-				46,
-				21,
-				each - 172,
-				22,
-				{ TextSize = 12, TextColor3 = Theme.TextSoft, LineHeight = 0.9 }
+			Kit.Icon(
+				good,
+				{ Position = UDim2.fromOffset(8, (rowH - tall) / 2), Size = UDim2.fromOffset(tall, tall), Parent = box }
 			)
-			text(row, CityWords.Number(line.Amount), each - 124, 4, 66, 20, {
+			text(box, name, left, up + 4, each - left - 96, 20, { Heading = true, TextSize = 16 })
+			text(box, hint, left, up + 24, each - left - 104, 30, {
+				TextColor3 = if low then Theme.OnColor else Theme.TextSoft,
+				LineHeight = 0.9,
+				TextYAlignment = Enum.TextYAlignment.Top,
+			})
+			text(box, CityWords.Number(amount), each - 98, up + 3, 88, 24, {
 				Heading = true,
-				TextSize = 16,
-				TextColor3 = if line.Low then Theme.Bad else Theme.Text,
+				TextSize = 19,
+				TextColor3 = if low then Theme.OnColor else Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
-			text(row, `of {CityWords.Number(line.Limit)}`, each - 124, 22, 66, 12, {
-				TextSize = 12,
-				TextColor3 = Theme.TextSoft,
-				TextXAlignment = Enum.TextXAlignment.Right,
-			})
+			local still = math.abs(net) < 0.05
+			local sign = if net > 0 then "+" else "-"
+			text(
+				box,
+				if still then "steady" else `{sign}{CityWords.Rate(math.abs(net))} a min`,
+				each - 98,
+				up + 26,
+				88,
+				16,
+				{
+					TextColor3 = if low
+						then Theme.OnColor
+						elseif still then Theme.TextSoft
+						elseif net > 0 then Pieces.Good
+						else Pieces.Bad,
+					TextXAlignment = Enum.TextXAlignment.Right,
+				}
+			)
+			return box
+		end
+		row(
+			0,
+			"Coins",
+			"Coins",
+			"From happy homes, after upkeep",
+			now.Coins,
+			now.CoinsPerMinute,
+			now.Coins < 1 and now.CoinsPerMinute < 0
+		)
+		-- What runs low comes first, the rest keeps its order
+		local lines = {}
+		for _, low in { true, false } do
+			for _, line in now.Lines do
+				if line.Low == low then
+					table.insert(lines, line)
+				end
+			end
+		end
+		for index, line in lines do
+			local box = row(index, line.Good, line.Name, line.Hint, line.Amount, line.In - line.Out, line.Low)
+			local share = if line.Limit > 0 then line.Amount / line.Limit else 0
 			local bar = Kit.Bar({
 				Name = "Stock",
-				Position = UDim2.fromOffset(each - 116, 36),
-				Size = UDim2.fromOffset(58, 4),
-				Parent = row,
+				Position = UDim2.fromOffset(each - 90, up + 46),
+				Size = UDim2.fromOffset(80, 5),
+				Parent = box,
 			}, Theme.Leaf)
-			local share = if line.Limit > 0 then line.Amount / line.Limit else 0
 			bar.Set(share, if line.Low then Theme.Berry elseif share > 0.99 then Theme.Honey else Theme.Leaf)
-			rates(row, each - 56, line.In, line.Out)
 		end
 		local last = place(#now.Lines)
 		text(
 			list,
-			"+ comes in, - is used, each minute. New goods show up here once your town knows them.",
+			"The bar shows how full the store is. New goods show up here once your town knows them.",
 			4,
 			last.Y + rowH + 6,
 			w - 8,
 			30,
-			{ TextSize = 12, TextColor3 = Theme.TextSoft }
+			{ TextColor3 = Theme.TextSoft }
 		)
 		return last.Y + rowH + 40
 	end

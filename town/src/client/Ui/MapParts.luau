@@ -35,17 +35,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		Color = Theme.Stone,
 		Parent = root,
 	}, onPress)
-	local letter = Kit.Label({
-		Name = "Hint",
-		TextSize = 12,
-		TextTransparency = 0.25,
-		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(1, -30, 0, 3),
-		Size = UDim2.fromOffset(24, 13),
-		ZIndex = 4,
-		Parent = key.Face,
-	})
+	local letter = Kit.Shortcut(key.Root, "")
 	return {
 		SetVisible = function(visible: boolean)
 			key.Root.Visible = visible
@@ -54,7 +44,6 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		Apply = function(where: Layout.Rect, hint: string?)
 			Layout.Place(key.Root, where)
 			Pieces.FitTile(key, where)
-			letter.Visible = hint ~= nil
 			letter.Text = hint or ""
 		end,
 	}

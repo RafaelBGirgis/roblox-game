@@ -426,6 +426,37 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 	}
 end
 
+-- The key of the keyboard that does the same: a scrap of parchment on the corner of `key`, its letter in the middle.
+-- Clear its Text to hide it.
+function Kit.Shortcut(key: GuiObject, text: string): TextLabel
+	local chip = Kit.Label({
+		Name = "KeyHint",
+		Heading = true,
+		Text = text,
+		TextSize = 12,
+		TextColor3 = Theme.Ink,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		BackgroundColor3 = Theme.Paper,
+		BackgroundTransparency = 0,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.92, 0, 0.08, 1),
+		Size = UDim2.fromOffset(18, 18),
+		Visible = text ~= "",
+		ZIndex = 20,
+		Parent = key,
+	})
+	Kit.new("UICorner", { CornerRadius = UDim.new(0, 5), Parent = chip })
+	Kit.new(
+		"UIStroke",
+		{ Color = Theme.Shade, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = chip }
+	)
+	chip:GetPropertyChangedSignal("Text"):Connect(function()
+		chip.Visible = chip.Text ~= ""
+	end)
+	return chip
+end
+
 -- A fat arrow that points down; its tip is where it is put. The caller moves it up and down.
 function Kit.Arrow(parent: Instance, zIndex: number): Frame
 	local arrow = Kit.Box({

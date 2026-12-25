@@ -1,12 +1,12 @@
 --!strict
--- The look: things the townspeople could have made. Deep blue cloth in oak edges, painted oak keys, parchment for what
+-- The look: things the townspeople could have made. Tanned leather in oak edges, painted oak keys, parchment for what
 -- somebody writes, the golem's own stone for the ways into it. The pictures are in Ui/Skin; every colour and font is here.
 local Theme = {
-	-- Cloth
-	Slate = Color3.fromRGB(32, 61, 77), -- a panel
-	Card = Color3.fromRGB(43, 77, 95), -- something raised on it
-	Well = Color3.fromRGB(22, 43, 55), -- something cut into it: tracks, unpicked cards
-	Seam = Color3.fromRGB(74, 112, 130), -- between the entries of a list
+	-- Leather
+	Slate = Color3.fromRGB(70, 43, 35), -- a panel
+	Card = Color3.fromRGB(92, 60, 47), -- something raised on it
+	Well = Color3.fromRGB(46, 28, 23), -- something cut into it: tracks, unpicked cards
+	Seam = Color3.fromRGB(122, 84, 62), -- between the entries of a list
 	Edge = Color3.fromRGB(150, 104, 62), -- oak
 	Shade = Color3.fromRGB(33, 21, 15), -- behind sheets, under keys, round words in the world
 	Paper = Color3.fromRGB(240, 222, 180), -- parchment
@@ -15,7 +15,7 @@ local Theme = {
 
 	-- Words
 	Text = Color3.fromRGB(250, 240, 216),
-	TextSoft = Color3.fromRGB(186, 200, 200), -- 6:1 on Slate
+	TextSoft = Color3.fromRGB(221, 198, 166), -- 6:1 on Slate
 	OnColor = Color3.fromRGB(255, 249, 232), -- on keys and pictures
 	Good = Color3.fromRGB(174, 217, 116),
 	Bad = Color3.fromRGB(255, 157, 130),
@@ -24,10 +24,10 @@ local Theme = {
 
 	-- Washes for a whole row
 	GoodWash = Color3.fromRGB(52, 92, 66),
-	BadWash = Color3.fromRGB(116, 56, 50),
+	BadWash = Color3.fromRGB(156, 48, 38),
 	TipWash = Color3.fromRGB(96, 78, 48),
 	RuneWash = Color3.fromRGB(34, 96, 112),
-	Picture = Color3.fromRGB(118, 160, 172), -- behind a building's picture
+	Picture = Color3.fromRGB(150, 178, 176), -- behind a building's picture
 
 	-- Keys and signs
 	Persimmon = Color3.fromRGB(226, 104, 44), -- the main action, and what is chosen

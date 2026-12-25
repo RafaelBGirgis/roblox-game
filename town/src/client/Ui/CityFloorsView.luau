@@ -25,8 +25,8 @@ export type Actions = {
 	NewFloor: (grid: string) -> (),
 }
 
-local STONE = Color3.fromRGB(176, 170, 158)
-local ROCK = Color3.fromRGB(139, 132, 120)
+local STONE = Color3.fromRGB(190, 168, 134)
+local ROCK = Color3.fromRGB(158, 136, 108)
 local HOLLOW = Color3.fromRGB(66, 54, 46)
 local WOOD = Color3.fromRGB(196, 138, 84)
 local GRASS = Color3.fromRGB(112, 152, 78)
@@ -37,8 +37,10 @@ local CityFloorsView = {}
 local function colorOf(floor: Floor): Color3
 	return if floor.Look == "Here"
 		then Theme.Persimmon
-		elseif floor.Look == "New" then (if floor.Can then Theme.Leaf else Theme.Stone)
-		else Theme.Sky:Lerp(STONE, 0.25)
+		elseif floor.Look == "New" then (if floor.Can
+			then Theme.Leaf:Lerp(Theme.Stone, 0.35)
+			else Theme.Stone:Lerp(HOLLOW, 0.4))
+		else Theme.Stone
 end
 
 function CityFloorsView.new(root: Instance, page: Instance, actions: Actions)

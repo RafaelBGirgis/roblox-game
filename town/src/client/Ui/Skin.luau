@@ -6,7 +6,7 @@ local AssetService = game:GetService("AssetService")
 
 local Map = require(script.Parent.Pictures.Map)
 
-export type Kind = "Icon" | "Piece"
+export type Kind = "Icon" | "Piece" | "World"
 type Place = { X: number, Y: number, W: number, H: number, Slice: Rect? }
 -- `Shown`: the labels that wait for the exchange, held for real: a weak table forgets labels that are still on the screen
 type Sheet = { Content: Content?, Shown: { [ImageLabel]: boolean }? }
@@ -15,7 +15,7 @@ local HALF = 0.5 -- the pieces are drawn twice as large as they stand on screen
 
 local Skin = {}
 
-local places: { [string]: { [string]: Place } } = { Icon = {}, Piece = {} }
+local places: { [string]: { [string]: Place } } = { Icon = {}, Piece = {}, World = {} }
 local sheets: { [string]: Sheet } = {}
 
 local function read(kind: Kind, list: { { any } })
@@ -100,11 +100,20 @@ end
 
 read("Icon", Map.Icon)
 read("Piece", Map.Piece)
+read("World", Map.World)
 make("Icon", "Icons", Map.Icons, Map.Icon)
 make("Piece", "Pieces", Map.Pieces, Map.Piece)
 
 function Skin.Has(kind: Kind, name: string): boolean
-	return places[kind][name] ~= nil and sheets[kind].Content ~= nil
+	return places[kind][name] ~= nil and sheets[kind] ~= nil and sheets[kind].Content ~= nil
+end
+
+-- The painted map of the world is only unpacked once somebody opens it.
+function Skin.HasWorld(): boolean
+	if sheets.World == nil then
+		make("World", "World", Map.Worlds, Map.World)
+	end
+	return Skin.Has("World", "World")
 end
 
 -- Shows a picture on a label. Ask Has first.

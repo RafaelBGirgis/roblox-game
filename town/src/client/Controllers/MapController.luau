@@ -455,6 +455,10 @@ local function draw()
 		return
 	end
 	drawing = true
+	if view.Paint() then
+		drawn = true
+		return
+	end
 	local begun = os.clock()
 	local tiles = MapLayout.Tiles(function()
 		if os.clock() - begun > TravelConfig.Map.BudgetSeconds then
