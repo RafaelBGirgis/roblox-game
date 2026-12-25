@@ -8,6 +8,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LandStyle = require(Shared.Config.LandStyle)
 
 local CityLand = require(script.Parent.CityLand)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
@@ -28,6 +29,8 @@ export type Spot = {
 }
 
 local CityMath = {}
+
+local ROCK = LandStyle.Rock
 
 local FAR = 60 -- cells outside the grid that a stroke may swing out to
 
@@ -456,10 +459,12 @@ function CityMath.Middle(id: GridId): (Vector3, Vector2)
 	return (first + last) / 2, Vector2.new(half.X, math.abs(last.Z - first.Z) / 2 + CELL / 2)
 end
 
--- Where the face of a cave's rock is, along Z.
+-- Where the face of a cave's rock is, along Z: where City/CaveLand draws it, halfway up its lean. The rock lies back from
+-- the front of the grid's box; a pointer that met the box would dig cells away from where it points.
 function CityMath.Front(id: GridId): number
 	local grid = GridConfig.Grids[id]
-	return grid.Center.Z + (if grid.Faces == "Back" then 1 else -1) * grid.Depth / 2
+	local face = math.max(ROCK.Face, 0.03 - grid.Depth / 2) + ROCK.Lean / 2
+	return grid.Center.Z + (if grid.Faces == "Back" then -face else face)
 end
 
 -- Points that have to be in view at zoom 1, relative to the grid's middle: its corners and the roofs over a deck, drawn
