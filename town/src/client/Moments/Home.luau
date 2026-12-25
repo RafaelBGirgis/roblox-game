@@ -4,6 +4,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldHomeFolk"
+local AWAY = CFrame.new(0, -500, 0)
 
 local rgb = Color3.fromRGB
 local WHITE = rgb(255, 255, 250)
@@ -29,18 +33,16 @@ local NEAR = 150 -- a golem this near a peg calls the kite down
 type Kite = {
 	Peg: Vector3,
 	At: Vector3,
-	Sail: Part,
-	Inner: Part,
+	Sail: BasePart,
 	String: Part,
-	Tails: { Part },
+	Tails: { BasePart },
 	High: number,
 	Wide: number,
 	Seed: number,
 }
 type Show = {
 	Kites: { Kite },
-	Dragon: { Part },
-	Eyes: { Part },
+	Dragon: { BasePart }, -- the head and then the body's paper lanterns
 	Play: (key: string, at: Vector3) -> (),
 	Clock: number,
 	NextSound: number,
@@ -48,7 +50,7 @@ type Show = {
 
 local shows: { [Folder]: Show } = {}
 
-local function piece(folder: Folder, name: string, size: Vector3, color: Color3, shape: Enum.PartType?): Part
+local function piece(folder: Folder, name: string, size: Vector3, color: Color3): Part
 	local part = Instance.new("Part")
 	part.Name = name
 	part.Anchored = true
@@ -57,10 +59,9 @@ local function piece(folder: Folder, name: string, size: Vector3, color: Color3,
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Material = Enum.Material.SmoothPlastic
-	part.Shape = shape or Enum.PartType.Block
 	part.Size = size
 	part.Color = color
-	part.CFrame = CFrame.new(0, -500, 0)
+	part.CFrame = AWAY
 	part.Parent = folder
 	return part
 end
@@ -72,15 +73,14 @@ end
 
 local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
 	folder:ClearAllChildren()
-	local show: Show = { Kites = {}, Dragon = {}, Eyes = {}, Play = play, Clock = 0, NextSound = 0 }
+	local show: Show = { Kites = {}, Dragon = {}, Play = play, Clock = 0, NextSound = 0 }
 	for index, row in KITES do
 		local x, z, wide = row[1] :: number, row[2] :: number, row[4] :: number
 		local peg = Vector3.new(x, Land.HeightAt(x, z), z)
 		local kite: Kite = {
 			Peg = peg,
 			At = peg,
-			Sail = piece(folder, "Sail", Vector3.new(wide, wide, 0.8), row[5] :: Color3),
-			Inner = piece(folder, "Sail", Vector3.new(wide * 0.5, wide * 0.5, 1.2), row[6] :: Color3),
+			Sail = Models.Place(folder, SET, "BigKite", AWAY, wide / 30, { Tint = row[5] :: Color3, Name = "Sail" }),
 			String = piece(folder, "String", Vector3.new(0.8, 0.8, 1), WHITE),
 			Tails = {},
 			High = row[3] :: number,
@@ -89,17 +89,21 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
 		}
 		for tail = 1, TAILS do
 			local color = if tail % 2 == 1 then row[6] :: Color3 else row[5] :: Color3
-			table.insert(kite.Tails, piece(folder, "Tail", Vector3.new(wide * 0.3, wide * 0.13, 0.6), color))
+			table.insert(
+				kite.Tails,
+				Models.Place(folder, SET, "KiteBow", AWAY, wide / 30, { Tint = color, Name = "Tail" })
+			)
 		end
 		table.insert(show.Kites, kite)
 	end
-	for index = 1, DRAGON do
-		local wide = if index == 1 then 22 else 17 - index * 0.8
-		local color = if index == 1 then RED else if index % 2 == 0 then GOLD else RED
-		table.insert(show.Dragon, piece(folder, "Dragon", Vector3.one * wide, color, Enum.PartType.Ball))
-	end
-	for _ = 1, 2 do
-		table.insert(show.Eyes, piece(folder, "Eye", Vector3.one * 5, WHITE, Enum.PartType.Ball))
+	table.insert(show.Dragon, Models.Place(folder, SET, "DragonHead", AWAY, 1, { Name = "Dragon" }))
+	for index = 2, DRAGON do
+		local wide = 17 - index * 0.8
+		local color = if index % 2 == 0 then GOLD else RED
+		table.insert(
+			show.Dragon,
+			Models.Place(folder, SET, "DragonSegment", AWAY, wide / 14, { Tint = color, Name = "Dragon" })
+		)
 	end
 	-- Paper snippets fall from the dragon's tail
 	local confetti = Instance.new("ParticleEmitter")
@@ -155,19 +159,16 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 		-- Leans back on the wind and rocks; shown as a diamond
 		local roll = math.sin(clock * 1.3 + kite.Seed) * 0.18
 		local yaw = math.sin(clock * 0.45 + kite.Seed * 3) * 0.7
-		local frame = CFrame.lookAt(at, at + WIND)
-			* CFrame.Angles(0, yaw, 0)
-			* CFrame.Angles(-0.7 * lift, 0, roll + math.pi / 4)
-		kite.Sail.CFrame = frame
-		kite.Inner.CFrame = frame
-		local corner = frame * Vector3.new(-kite.Wide / 2, -kite.Wide / 2, 0)
+		local frame = CFrame.lookAt(at, at + WIND) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(-0.7 * lift, 0, roll)
+		Models.Move(kite.Sail, frame)
+		local corner = frame * Vector3.new(0, -kite.Wide * 0.77, 0)
 		for tail, part in kite.Tails do
 			local wave = math.sin(clock * 3 - tail * 1.1 + kite.Seed) * kite.Wide * 0.12
 			local below = corner
 				+ Vector3.new(0, -kite.Wide * 0.3 * tail, 0)
 				+ WIND * kite.Wide * 0.16 * tail * lift
 				+ Vector3.new(-WIND.Z, 0, WIND.X) * wave
-			part.CFrame = CFrame.lookAt(below, below + WIND) * CFrame.Angles(0, 0, wave * 0.1 + tail)
+			Models.Move(part, CFrame.lookAt(below, below + WIND) * CFrame.Angles(0, 0, wave * 0.1 + tail))
 		end
 		local long = (at - kite.Peg).Magnitude
 		if long > 1 then
@@ -175,26 +176,16 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 			kite.String.CFrame = CFrame.lookAt(kite.Peg:Lerp(at, 0.5), at, Vector3.xAxis)
 		end
 	end
-	-- The dragon: each ball a little behind the one before it, on a wavy ring
+	-- The dragon: each paper lantern a little behind the one before it, on a wavy ring, looking where it swims
 	local rise = smooth(share / 0.12) * falling
-	local head: CFrame? = nil
-	for index, ball in show.Dragon do
-		local turn = clock * 0.16 - (index - 1) * 0.055
+	local function swims(turn: number): Vector3
 		local high = (HIGH + math.sin(turn * 7) * 26) * rise - 40 * (1 - rise)
 		local out = RING + math.sin(turn * 3) * 40
-		local at = Vector3.new(math.cos(turn) * out, high, math.sin(turn) * out)
-		if index == 1 then
-			local ahead = clock * 0.16 + 0.03
-			local outAhead = RING + math.sin(ahead * 3) * 40
-			local to = Vector3.new(math.cos(ahead) * outAhead, high, math.sin(ahead) * outAhead)
-			head = CFrame.lookAt(at, to)
-		end
-		ball.CFrame = CFrame.new(at)
+		return Vector3.new(math.cos(turn) * out, high, math.sin(turn) * out)
 	end
-	if head then
-		for index, eye in show.Eyes do
-			eye.CFrame = head * CFrame.new(if index == 1 then -6 else 6, 6, -6)
-		end
+	for index, lantern in show.Dragon do
+		local turn = clock * 0.16 - (index - 1) * 0.055
+		Models.Move(lantern, CFrame.lookAt(swims(turn), swims(turn + 0.03)))
 	end
 	if clock >= show.NextSound and nearest and rise > 0.5 then
 		show.NextSound = clock + 7

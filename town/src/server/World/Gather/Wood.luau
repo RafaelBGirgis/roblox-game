@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
 local Kit = require(World.Kit)
+local Models = require(ReplicatedStorage.Shared.Models)
 local Palette = require(World.Palette)
 local Trees = require(World.Trees)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
@@ -48,15 +49,6 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 		end
 	end
 	local heap = CFrame.new(around(0.5, 31)) * CFrame.Angles(0, -open, 0)
-	for log = 0, 5 do
-		local row = if log < 3 then 0 elseif log < 5 then 1 else 2
-		local across = (if row == 0 then log - 1 elseif row == 1 then log - 3.5 else 0) * 2.1
-		Kit.Box(
-			folder,
-			heap * CFrame.new(across, 1.2 + row * 1.75, 0) * CFrame.Angles(0, math.pi / 2, 0),
-			Vector3.new(dice.Range(9, 11), 2, 2),
-			Kit.Shade(Palette.Trunk, dice.Range(-0.1, 0.15)),
-			{ Material = Enum.Material.Wood, Shape = Enum.PartType.Cylinder }
-		)
-	end
+	Models.Place(folder, "WorldHomeFolk", "LogPile", heap, 1, { Name = "LogPile", Shadow = true })
+	Models.Place(folder, "WorldHomeFolk", "ChopStump", heap * CFrame.new(9, 0, -3), 1.3, { Name = "ChopStump" })
 end

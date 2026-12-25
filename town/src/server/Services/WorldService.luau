@@ -18,6 +18,7 @@ local Ground = require(World.Ground)
 local Isle = require(World.Isle)
 local Kit = require(World.Kit)
 local Layout = require(World.Layout)
+local Outcrops = require(World.Outcrops)
 
 local TICK = 0.2
 local MORNING = 0.06 -- DayTime when a server starts
@@ -88,6 +89,7 @@ function WorldService:Init(_services: { [string]: any })
 	for id, region in RegionConfig.Regions do
 		local module = require((World.Regions :: any)[id]) :: any
 		module.Build(Kit.Folder(island, id), Kit.Dice(IslandConfig.Seed + region.Order))
+		Outcrops.Build(island:FindFirstChild(id) :: Instance, id, Kit.Dice(IslandConfig.Seed + region.Order + 500))
 		for place, build in module.Discoveries do
 			builders[place] = build
 		end
