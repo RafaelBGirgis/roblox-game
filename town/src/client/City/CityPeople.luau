@@ -19,6 +19,7 @@ local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -102,6 +103,7 @@ type Crowd = {
 	Away: { [number]: boolean }, -- expeditions that are out
 	Known: boolean, -- those have been read once
 	Trips: { Trip },
+	Over: { [string]: { At: number, Back: boolean } }, -- when somebody is sent over a link next, and from which end
 	Rope: { Handle: Kit.Handle, Trip: Trip }?,
 	Ladders: { [string]: { Handle: Kit.Handle, Level: number, Version: Walks.Ladder } },
 	LadderVersion: number,
@@ -827,8 +829,13 @@ local function arrived(crowd: Crowd, person: Person, result: Walks.Result, now: 
 	local errand = person.Errand
 	if result == "Inside" then
 		local onward = if errand and person.Phase == "Bring" then errand.Next else nil
-		if onward and crowd.Weights[onward.Grid] and crowd.Town.Graphs[onward.Grid] and crowd.Mounts[onward.Grid] then
-			local link = w.At.Link
+		local link = w.At.Link
+		if
+			onward
+			and (link or crowd.Weights[onward.Grid])
+			and crowd.Town.Graphs[onward.Grid]
+			and crowd.Mounts[onward.Grid]
+		then
 			if link then
 				person.Cross = { Link = link, Share = 0 }
 			else
@@ -836,7 +843,7 @@ local function arrived(crowd: Crowd, person: Person, result: Walks.Result, now: 
 			end
 			return true
 		elseif w.At.Act == "Link" then
-			anew(crowd, person) -- nobody looks at the other side: they turn round
+			anew(crowd, person) -- the other side is gone: they turn round
 			return true
 		elseif person.Phase == "Fetch" or (person.Role == "Resident" and w.At.Act == "Door") then
 			person.WaitUntil = w.Until
@@ -1997,6 +2004,78 @@ local function sendDiggers(crowd: Crowd)
 	end
 end
 
+-- Whether somebody has nothing in hand or on the way, and can walk to a cell of their district
+local function isFree(person: Person, cell: number): boolean
+	local w, errand = person.Walker, person.Errand
+	if (person.Role ~= "Rank" and person.Role ~= "Child") or person.Party or person.WaitUntil > 0 then
+		return false
+	elseif person.Cross or #person.Trails > 0 or person.Good then
+		return false
+	elseif errand and (errand.Kind == "Dig" or errand.Next) then
+		return false
+	end
+	return (w.Mode == "Go" or w.Mode == "Stay") and w.Graph.Part[w.Cell] == w.Graph.Part[cell]
+end
+
+-- Bridges and stairs are never empty for long: whoever is free and nearest gets something to do on the other side, now
+-- from the one end, now from the other
+local function sendOver(crowd: Crowd, now: number)
+	local links = crowd.State.Links
+	if links == nil or next(links) == nil then
+		return
+	end
+	local under: { [string]: number }, all = {}, 0
+	for _, person in crowd.People do
+		local errand = person.Errand
+		local link = if errand and person.Phase == "Bring" then errand.To.Link else nil
+		if link then
+			under[link] = (under[link] or 0) + 1
+			all += 1
+		end
+	end
+	for link in links do
+		local due = crowd.Over[link]
+		if due == nil then
+			due = { At = now + random:NextNumber(0, PEOPLE.OverSeconds[1]), Back = random:NextNumber() < 0.5 }
+			crowd.Over[link] = due
+		end
+		if now < due.At or (under[link] or 0) >= PEOPLE.OverMost or all >= #crowd.People * PEOPLE.OverShare then
+			continue
+		end
+		local config = LinkConfig.Links[link]
+		local sent = false
+		for _ = 1, 2 do
+			local from = if due.Back then config.B else config.A
+			due.Back = not due.Back
+			local errand = if crowd.Weights[from] then Walks.Over(crowd.Town, crowd.State, link, from, dice) else nil
+			if errand == nil then
+				continue
+			end
+			local best: Person?, least = nil, math.huge
+			for _, person in crowd.People do
+				local w = person.Walker
+				if person.Grid ~= from or not isFree(person, errand.To.Cell) then
+					continue
+				end
+				local far = math.abs(w.X - errand.To.X) + math.abs(w.Z - errand.To.Z)
+				if far < least then
+					least, best = far, person
+				end
+			end
+			if best then
+				letGo(best)
+				equip(best, nil, errand.Good)
+				best.Errand, best.Phase = errand, "Bring"
+				Walks.Send(best.Walker, errand.To)
+				all += 1
+				sent = true
+				break
+			end
+		end
+		due.At = now + (if sent then random:NextNumber(PEOPLE.OverSeconds[1], PEOPLE.OverSeconds[2]) else 1)
+	end
+end
+
 local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: number, dt: number): number
 	local host = crowd.Host
 	local chest = host:FindFirstChild("UpperTorso")
@@ -2072,13 +2151,17 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 		lookAround(crowd, camera, now)
 		for i = #crowd.People, 1, -1 do
 			local person = crowd.People[i]
-			if crowd.Weights[person.Grid] == nil or crowd.Mounts[person.Grid] == nil then
+			local onward = if person.Cross and person.Errand then person.Errand.Next else nil
+			-- On a bridge they stay as long as one of its ends is in sight
+			local seen = crowd.Weights[person.Grid] ~= nil or (onward ~= nil and crowd.Weights[onward.Grid] ~= nil)
+			if not seen or crowd.Mounts[person.Grid] == nil then
 				remove(crowd, i)
 			elseif person.WaitUntil <= 0 then
 				ride(crowd, person.Figure, person.Grid) -- the body may have been put together anew
 				rideTrails(person)
 			end
 		end
+		sendOver(crowd, now)
 		keepRope(crowd)
 		setBubbles(crowd, now)
 		sendDiggers(crowd)
@@ -2196,6 +2279,7 @@ function CityPeople.SetState(host: Model, state: KingdomState)
 			Away = {},
 			Known = false,
 			Trips = {},
+			Over = {},
 			Ladders = {},
 			LadderVersion = -1,
 			Bubbles = {},

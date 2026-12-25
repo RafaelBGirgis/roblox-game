@@ -113,6 +113,8 @@ local LandStyle = {
 		Slack = 0.002, -- so far the head may move before a bridge follows
 		LongLeast = 0.6, -- a bridge to the head is drawn together or out to no less and no more than this share of its length
 		LongMost = 1.8,
+		Taut = 0.35, -- an end that has moved this share of the length pulls a bridge all the way up,
+		Lift = 2, -- by so many times what it sags: over the slope that the head turns under it
 		Step = 0.03,
 		Rise = 0.022,
 		Detail = { High = 2, Medium = 1, Low = 0 } :: { [QualityName]: number }, -- of the player's own; others' are plain
