@@ -42,10 +42,13 @@ const leg = { inside: true, eye: [-3, -10, -12], look: [0, -11, 0], fov: 34 };
 const skull = { inside: true, eye: [2, 4, 15], look: [0, 1.6, 0], fov: 26 };
 const views = { front, back, top, chest, room, crown, left, right, terraces, arm, leg, skull };
 const shots = {};
-for (const scene of ["moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
+for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];
 
 const scenes = JSON.parse(await readFile(join(out, "scenes.json")));
+// Every scene also brings the views a player builds its decks from: moat_buildCrown, moat_buildCrownFar ...
+for (const [scene, made] of Object.entries(scenes))
+	for (const [name, view] of Object.entries(made.views ?? {})) shots[`${scene}_${name}`] = [scene, view];
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1500, height: 1000 }, deviceScaleFactor: big });
 page.on("pageerror", (error) => console.error(error.message));

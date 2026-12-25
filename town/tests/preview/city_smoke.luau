@@ -618,6 +618,199 @@ check("another golem far away", OTHER)
 Renderer.Remove(OTHER)
 assert(towns:FindFirstChild(`City_{OTHER}`) == nil)
 
+-- Water shows -------------------------------------------------------------------------------------------------------------
+-- Every cell of level water must show water to the camera a player builds with (CityUiConfig.Views): nothing of the golem
+-- under the deck may lie over it (its moss mats once hid every river), and banks and cut corners must leave a stream one
+-- cell wide open. Looked at along the camera's own line, at five places in every cell.
+do
+	local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
+	local CityUiConfig = Loader.Require("src/shared/Config/CityUiConfig.luau")
+	local Kit = Loader.Require("src/client/Town/Kit.luau")
+	local COLORS = LandStyle.Colors
+	local wet = { [tostring(COLORS.Shallow)] = true, [tostring(COLORS.Foam)] = true }
+	wet[tostring(COLORS.Shallow:Lerp(COLORS.Foam, 0.5))] = true
+
+	-- A shape as the ray sees it: a box, or the ball inside it. Drums and wedges count as their boxes: more hides than less
+	local function solid(frame, size, round, water, name)
+		return {
+			Inverse = frame:Inverse(),
+			Half = size / 2,
+			Round = round,
+			Water = water,
+			Name = name,
+			X = frame.X,
+			Y = frame.Y,
+			Z = frame.Z,
+			Reach = size.Magnitude / 2,
+		}
+	end
+	-- How far along the ray it is met, or nil
+	local function meet(one, from, way)
+		local o, d, half = one.Inverse * from, one.Inverse.Rotation * way, one.Half
+		if one.Round then
+			o, d = o / half, d / half
+			local a, b, c = d:Dot(d), o:Dot(d), o:Dot(o) - 1
+			local root = b * b - a * c
+			return if root < 0 then nil else (-b - math.sqrt(root)) / a
+		end
+		local near, far = -math.huge, math.huge
+		for _, axis in { "X", "Y", "Z" } do
+			local at, by, reach = o[axis], d[axis], half[axis]
+			if math.abs(by) < 1e-9 then
+				if math.abs(at) > reach then
+					return nil
+				end
+			else
+				local a, z = (-reach - at) / by, (reach - at) / by
+				near, far = math.max(near, math.min(a, z)), math.min(far, math.max(a, z))
+			end
+		end
+		return if near <= far and far > 0 then near else nil
+	end
+
+	local stones = {} -- by kind of golem and deck: what the body has there, in body units from the deck's middle
+	local function stonesOf(kind, id)
+		local key = kind .. id
+		if stones[key] == nil then
+			local model = Rig.Body(SCALE, Rig.Poses.Rest, CFrame.new())
+			Golem.Dress(model, SCALE, kind, 7)
+			local grid = GridConfig.Grids[id]
+			local middle = model:FindFirstChild(grid.BodyPart).CFrame * CFrame.new(grid.Center * SCALE)
+			local list = {}
+			for _, item in Rig.Solve(model) do
+				local at = middle:ToObjectSpace(item.At)
+				local part = item.Part
+				local round = part:FindFirstChildOfClass("SpecialMesh") ~= nil
+					or (part:IsA("Part") and part.Shape.Name == "Ball")
+				table.insert(
+					list,
+					solid(at.Rotation + at.Position / SCALE, part.Size / SCALE, round, false, `the golem's {part.Name}`)
+				)
+			end
+			stones[key] = list
+		end
+		return stones[key]
+	end
+
+	-- The share of the looks at level water that show water, the cells that show none, and what hides the most
+	local function showing(state, kind, id, level)
+		local grid = GridConfig.Grids[id]
+		local taken = {}
+		for cell, building in Grid.Owner(id, state.Buildings) do
+			taken[cell] = building.Kind
+		end
+		local b = Kit.Sketch()
+		DeckLand.Draw(b, {
+			Id = id,
+			Cells = state.Land[id].Cells,
+			Found = state.Land[id].Found,
+			Golem = kind,
+			TownId = ME,
+			Taken = taken,
+			Paved = false,
+			Stands = {},
+		}, level)
+		local solids = table.clone(stonesOf(kind, id))
+		for _, spec in b.Specs do
+			-- Not what stands tall on the land (DeckLand's keys "v": what grows, "m" and "t": walls and their towers): a
+			-- tree or a tower may stand before a stream
+			local grown = string.find(spec.Key or "", "^[vt]%d") ~= nil
+				or string.find(spec.Key or "", "^m[XZ]%d") ~= nil
+			if spec.Level <= level and (spec.Until == nil or spec.Until >= level) and not grown then
+				-- Ripples and water lilies (keys "r") lie on it
+				local water = spec.Tag == "Water"
+					or wet[tostring(spec.Color)] == true
+					or string.find(spec.Key or "", "^r%d") ~= nil
+				local round = spec.Shape == "Ball" or spec.Shape == "Ellipsoid"
+				table.insert(solids, solid(spec.At, spec.Size, round, water, spec.Key or "land"))
+			end
+		end
+		local view = CityUiConfig.Views[id]
+		local yaw, pitch = math.rad(view.Yaw), math.rad(view.Pitch)
+		local way = -Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
+		local looks, seen, blind, hiders = 0, 0, {}, {}
+		for cell = 1, Grid.Count(id) do
+			if string.sub(state.Land[id].Cells, cell, cell) ~= "w" or Grid.OnHill(id, cell) then
+				continue
+			end
+			local column, row = Grid.At(id, cell)
+			local any = false
+			for _, by in { { 0, 0 }, { -0.3, 0 }, { 0.3, 0 }, { 0, -0.3 }, { 0, 0.3 } } do
+				local place = Vector3.new(
+					(column + by[1] - (grid.Columns + 1) / 2) * GridConfig.Cell,
+					LandStyle.WaterTop,
+					(row + by[2] - (grid.Rows + 1) / 2) * GridConfig.Cell
+				)
+				local from = place - way * 2
+				local nearest, first = math.huge, nil
+				for _, one in solids do
+					-- Only what lies near the line
+					local x, y, z = one.X - from.X, one.Y - from.Y, one.Z - from.Z
+					local along = x * way.X + y * way.Y + z * way.Z
+					if x * x + y * y + z * z - along * along > one.Reach * one.Reach then
+						continue
+					end
+					local far = meet(one, from, way)
+					if far and far < nearest then
+						nearest, first = far, one
+					end
+				end
+				looks += 1
+				if first and first.Water then
+					seen += 1
+					any = true
+				else
+					local name = if first then string.match(first.Name, "^%a[%a' ]*") or first.Name else "nothing"
+					hiders[name] = (hiders[name] or 0) + 1
+				end
+			end
+			if not any then
+				table.insert(blind, `{column},{row}`)
+			end
+		end
+		local worst, most = "", 0
+		for name, times in hiders do
+			if times > most then
+				worst, most = name, times
+			end
+		end
+		return if looks > 0 then seen / looks else 1, blind, `{worst} hides {most} of {looks}`
+	end
+
+	local narrow = Maps.State(Grid, CityConfig, Maps.Moat(1))
+	local broad = Maps.State(Grid, CityConfig, Maps.Full)
+	local cases = {}
+	for level = 1, 4 do
+		table.insert(cases, { State = narrow, Kind = "Fieldstone", Level = level, Least = 0.8, Name = "one cell wide" })
+	end
+	for kind in Rig.Config.Kinds do
+		table.insert(cases, { State = narrow, Kind = kind, Level = 3, Least = 0.8, Name = "one cell wide" })
+		-- Broad water has a broad bank, and its corners are cut further
+		table.insert(cases, { State = broad, Kind = kind, Level = 4, Least = 0.6, Name = "a grown kingdom" })
+	end
+	local lowest = 1
+	for _, case in cases do
+		for _, id in { "Crown", "LeftShoulder", "RightShoulder" } do
+			local share, blind, why = showing(case.State, case.Kind, id, case.Level)
+			local label = `{case.Name}, {case.Kind}, level {case.Level}, {id}`
+			assert(
+				share >= case.Least,
+				string.format("%s: water shows in %.0f%% of its places (%s)", label, share * 100, why)
+			)
+			-- In broad water a cut corner may cover a whole cell
+			assert(
+				case.State ~= narrow or #blind == 0,
+				`{label}: no water shows in {#blind} cells: {table.concat(blind, " ", 1, math.min(#blind, 8))} ({why})`
+			)
+			lowest = math.min(lowest, share)
+			if process.env.WATER then
+				print(string.format("  %s: %.0f%% (%s)", label, share * 100, why))
+			end
+		end
+	end
+	print(string.format("water shows from the building camera: %.0f%% of every stream's places at least", lowest * 100))
+end
+
 if out then
 	fs.writeDir(out)
 	fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
