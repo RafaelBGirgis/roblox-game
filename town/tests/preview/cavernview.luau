@@ -177,6 +177,10 @@ for _, entry in SHOTS do
 	local roots = {}
 	for _, each in Play.Gui:GetChildren() do
 		local root = each:FindFirstChild("Root")
+		local said = root and root:FindFirstChild("Toasts")
+		if said then
+			said.Visible = false -- no server answers here, so the game would say that the strokes were lost
+		end
 		if root and root.Visible and each.Enabled ~= false then
 			table.insert(roots, { Order = each.DisplayOrder, Root = root })
 		end
