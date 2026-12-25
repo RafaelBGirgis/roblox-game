@@ -11,17 +11,18 @@ local Body = require(Shared.Body)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
+local Land = require(Shared.World.Land)
 local GridConfig = require(Shared.Config.GridConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local CityLand = require(Ui.CityLand)
-local CityLayout = require(Ui.CityLayout)
 local CityMath = require(Ui.CityMath)
 local Icons = require(Ui.Icons)
 local Kit = require(Ui.Kit)
 local Layout = require(Ui.Layout)
+local MapLayout = require(Ui.MapLayout)
 local PinView = require(Ui.PinView)
 local Screen = require(Ui.Screen)
 local Theme = require(Ui.Theme)
@@ -44,6 +45,16 @@ local function flat(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
 end
 
+-- On the ground there, or on the water. Asked for every frame, and most places never move: the last answer is kept.
+local lastX, lastZ, lastY = math.huge, math.huge, 0
+local function onGround(at: Vector3): Vector3
+	if math.abs(at.X - lastX) + math.abs(at.Z - lastZ) > 2 then
+		lastX, lastZ = at.X, at.Z
+		lastY = math.max(Land.HeightAt(at.X, at.Z), WorldConfig.WaterLevel)
+	end
+	return Vector3.new(at.X, lastY, at.Z)
+end
+
 local function nearest(places: { Vector3 }, here: Vector3): Vector3
 	local best, bestDistance = places[1], math.huge
 	for _, place in places do
@@ -61,7 +72,7 @@ local function findTarget(place: string, here: Vector3): Target?
 	if place == "RainValley" then
 		local cloud = workspace:GetAttribute("RainCloudPosition")
 		local valley = WorldConfig.RainValley
-		local at = if typeof(cloud) == "Vector3" then Vector3.new(cloud.X, 0, cloud.Z) else valley.Center
+		local at = onGround(if typeof(cloud) == "Vector3" then cloud else valley.Center)
 		return {
 			Position = at,
 			Height = height,
@@ -72,7 +83,7 @@ local function findTarget(place: string, here: Vector3): Target?
 	elseif place == "Lake" then
 		local lake = WorldConfig.Lake
 		return {
-			Position = lake.Center,
+			Position = onGround(lake.Center),
 			Height = height,
 			Icon = "Drain",
 			Beam = true,
@@ -81,14 +92,14 @@ local function findTarget(place: string, here: Vector3): Target?
 	elseif place == "Mountain" then
 		local mountain = WorldConfig.Mountain
 		return {
-			Position = mountain.Center,
-			Height = mountain.Height + height * 0.5,
+			Position = onGround(mountain.Center),
+			Height = height,
 			Icon = "Up",
 			Beam = true,
 			Arrived = flat(mountain.Center, here) < mountain.Radius and here.Y > mountain.ColdFrom,
 		}
 	elseif place == "Grove" or place == "Outcrop" then
-		local at = nearest(if place == "Grove" then WorldConfig.Groves else WorldConfig.Outcrops, here)
+		local at = onGround(nearest(if place == "Grove" then WorldConfig.Groves else WorldConfig.Outcrops, here))
 		return {
 			Position = at,
 			Height = height,
@@ -98,8 +109,9 @@ local function findTarget(place: string, here: Vector3): Target?
 		}
 	elseif place == "OldMoss" then
 		local moss = controllers.TownStore.HostOf(WorldConfig.OldMoss.TownId)
-		local at = if moss then moss:GetPivot().Position else WorldConfig.OldMoss.Position
-		local scale = if moss then Body.Scale(moss) else 4
+		-- From far away he may not be there yet: then where he always is
+		local at = if moss then moss:GetPivot().Position else onGround(WorldConfig.OldMoss.Position)
+		local scale = if moss then Body.Scale(moss) else WorldConfig.OldMoss.Scale
 		return {
 			Position = at,
 			Height = 5 * scale,
@@ -110,7 +122,7 @@ local function findTarget(place: string, here: Vector3): Target?
 	elseif place == "DeepStair" then
 		local door = DeepConfig.Door
 		return {
-			Position = door.Position,
+			Position = onGround(door.Position),
 			Height = height,
 			Icon = "Deep",
 			Beam = true,
@@ -119,7 +131,7 @@ local function findTarget(place: string, here: Vector3): Target?
 	elseif place == "Meadow" then
 		local meadow = WorldConfig.Meadow
 		return {
-			Position = meadow.Center,
+			Position = onGround(meadow.Center),
 			Height = height,
 			Icon = "Plus",
 			Beam = true,
@@ -239,7 +251,7 @@ end
 function MarkerController:Init(loaded: { [string]: any })
 	controllers = loaded
 	mount = Screen.Mount("TownMarker", 3, function(width, height, input)
-		bounds = CityLayout.Hud(width, height, input == "Touch", false).Marker
+		bounds = MapLayout.Marker(width, height, input == "Touch")
 	end)
 	pin = PinView.new(mount.Root)
 	local size = CityUiConfig.ChestPixels

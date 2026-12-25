@@ -112,4 +112,16 @@ function Kit.Shade(color: Color3, amount: number): Color3
 	return if amount >= 0 then color:Lerp(Color3.new(1, 1, 1), amount) else color:Lerp(Color3.new(0, 0, 0), -amount)
 end
 
+-- Makes everything that was built under `folder` bigger, standing where it stood.
+function Kit.Grow(folder: Instance, base: Vector3, factor: number)
+	for _, item in folder:GetDescendants() do
+		if item:IsA("BasePart") then
+			item.Size *= factor
+			item.CFrame = item.CFrame.Rotation + base + (item.CFrame.Position - base) * factor
+		elseif item:IsA("PointLight") or item:IsA("SpotLight") then
+			item.Range = math.min(60, item.Range * factor)
+		end
+	end
+end
+
 return table.freeze(Kit)

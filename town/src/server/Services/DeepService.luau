@@ -676,8 +676,9 @@ end
 function DeepService:Init(loaded: { [string]: any })
 	services = loaded
 	loaded.TownService.MayUseAnvil = mayUseAnvil
-	local folder = Instance.new("Folder")
+	local folder = Instance.new("Model")
 	folder.Name = "DeepFloors"
+	folder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	for index = 1, #DeepConfig.Levels + 1 do
 		local number = index - 1
 		local look = DeepConfig.Levels[number]
