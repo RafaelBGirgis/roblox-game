@@ -51,7 +51,7 @@ for _, id in Grid.Ids do
 			Low = { center.X - wide, center.Y, center.Z - deep },
 			High = { center.X + wide, center.Y + top, center.Z + deep },
 		})
-		if config.Land then
+		if mountain then
 			-- The rock under it follows its ground and its rim
 			local rise, land = {}, {}
 			for cell = 1, Grid.Count(id) do

@@ -41,10 +41,12 @@ const hunch = { eye: [6, 13, 19], look: [0, 1.5, 3], fov: 36 }; // the town on h
 const aside = { eye: [27, 7, 24], look: [0, -3.5, 0.5], fov: 40 };
 const arm = { inside: true, eye: [-8.5, -4.5, -11], look: [-6.8, -6, 0], fov: 26 };
 const leg = { inside: true, eye: [-3, -10, -12], look: [0, -11, 0], fov: 34 };
+const seam = { eye: [17, 8, -17], look: [6, 0.8, -1.5], fov: 24 }; // where the shoulder's hill meets his rock
+const seamSide = { eye: [30, 4, -3], look: [2, 0.5, 0], fov: 36 };
 const skull = { inside: true, eye: [2, 4, 15], look: [0, 1.6, 0], fov: 26 };
-const views = { front, back, top, above, chest, room, crown, left, right, hunch, aside, arm, leg, skull };
+const views = { front, back, top, above, chest, room, crown, left, right, hunch, aside, seam, seamSide, arm, leg, skull };
 const shots = {};
-for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
+for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "outside", "empty", "marks"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];
 
 const scenes = JSON.parse(await readFile(join(out, "scenes.json")));
