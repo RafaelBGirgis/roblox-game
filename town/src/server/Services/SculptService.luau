@@ -30,6 +30,7 @@ local function meshPart(sculpted: Sculpture.Sculpted): MeshPart
 		local faces = mesh:BatchAdd(Enum.MeshAttribute.Face, ids(corners))
 		mesh:BatchSetFaceAttributes(faces, ids(normals))
 		mesh:BatchSetFaceAttributes(faces, ids(colors))
+		-- selene: allow(undefined_variable)
 		local made, content = (AssetService :: any):CreateDataModelContentAsync(Content.fromObject(mesh))
 		assert(made == Enum.CreateContentResult.Success, tostring(made))
 		result = AssetService:CreateMeshPartAsync(content, {
@@ -38,7 +39,7 @@ local function meshPart(sculpted: Sculpture.Sculpted): MeshPart
 		})
 	end)
 	mesh:Destroy()
-	assert(ok and result, problem)
+	assert(ok and result, tostring(problem))
 	return result :: MeshPart
 end
 

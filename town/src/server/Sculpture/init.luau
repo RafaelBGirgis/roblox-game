@@ -79,7 +79,7 @@ function Sculpture.Read(kind: string, name: string, size: Vector3): Sculpted
 		if module == nil then
 			break
 		end
-		table.insert(texts, (require :: any)(module))
+		table.insert(texts, (require :: any)(module) :: string)
 	end
 	assert(#texts > 0, `no shape {name} for {kind}`)
 	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)), size)
