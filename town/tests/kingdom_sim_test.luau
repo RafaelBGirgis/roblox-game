@@ -571,10 +571,11 @@ return function(h)
 		for id in state.Open do
 			state.Open[id] = true
 		end
-		-- On the hill in the back corner of the shoulder: walls on its slope, the moat in the valleys round its foot
-		local x, y = 21, 26
+		-- On the summit of the shoulder's mountain: walls round its brim and down its steps, the moat a terrace lower
+		local mountain = GridConfig.Mountains.RightShoulder
+		local x, y = math.floor(mountain.Column), math.ceil(mountain.Row) + 1
 		local middle = Grid.Cell("RightShoulder", x, y)
-		check(Grid.OnHill("RightShoulder", middle))
+		expect(Grid.Tier("RightShoulder", middle)).toBe(#mountain.Tiers)
 		state.Land.RightShoulder.Cells = Grid.Start("RightShoulder")
 		local done, reason = KingdomSim.Build(state, "Keep", "RightShoulder", middle, 1)
 		check(done, reason)
@@ -604,32 +605,26 @@ return function(h)
 		check(share > 0.2 and share < 0.9, `half a wall counts {share}`)
 		KingdomSim.Paint(state, "RightShoulder", walls, "Wall")
 		expect(KingdomSim.CastleOf(state).Walls).toBe(1)
-		-- A ring one cell further out is refused on the hill
-		local high, why = KingdomSim.Paint(state, "RightShoulder", ring(5), "Water")
-		expect(why).toBe("Water stays in the valleys.")
-		check(KingdomSim.CastleOf(state).Moat < 1, `{high} cells of water on the hill`)
-		KingdomSim.Paint(state, "RightShoulder", ring(5), "Clear")
-		-- The level ground next to the hill, all round it
-		local moat = {}
-		for cell = 1, Grid.Count("RightShoulder") do
-			local column, row = Grid.At("RightShoulder", cell)
-			local beside = false
-			for c = column - 1, column + 1 do
-				for r = row - 1, row + 1 do
-					beside = beside
-						or Grid.Within("RightShoulder", c, r)
-							and c >= 15
-							and r >= 18
-							and Grid.OnHill("RightShoulder", Grid.Cell("RightShoulder", c, r))
-				end
-			end
-			if beside and not Grid.OnHill("RightShoulder", cell) then
-				table.insert(moat, cell)
-			end
+		-- On the smooth hills of the Back water is refused, and a ring with a hole is no moat
+		local hill
+		for cell = 1, Grid.Count("Back") do
+			hill = hill or (if Grid.OnHill("Back", cell) then cell else nil)
 		end
+		local _, why = KingdomSim.Paint(state, "Back", { hill }, "Water")
+		expect(why).toBe("Water stays in the valleys.")
+		local moat = ring(5)
+		local steps = {}
+		for _, cell in moat do
+			steps[Grid.Tier("RightShoulder", cell)] = true
+		end
+		check(steps[#mountain.Tiers] and steps[#mountain.Tiers - 1], "the moat runs over a step")
+		local last = table.remove(moat, #moat // 2) -- in a side, not at a corner
 		expect(KingdomSim.Paint(state, "RightShoulder", moat, "Water")).toBe(#moat)
+		check(KingdomSim.CastleOf(state).Moat < 1, "a moat with a hole")
+		-- Closed, over the steps of the mountain: between two terraces the water falls
+		expect(KingdomSim.Paint(state, "RightShoulder", { last }, "Water")).toBe(1)
 		local castle = KingdomSim.CastleOf(state)
-		expect(castle.Moat, "the valleys round the hill make a moat").toBe(1)
+		expect(castle.Moat, "water round the summit makes a moat").toBe(1)
 		expect(castle.Rank).toBe(3)
 		local coins = state.Coins
 		local events = run(state, 3)

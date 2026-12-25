@@ -26,7 +26,7 @@ type Rank = KingdomTypes.Rank
 
 export type Act = CityPeopleConfig.Act
 export type Activity = "Live" | "Panic" | "Wave" | "Cheer" | "Dance"
-export type Step = "Walk" | "Hop" | "Jump" | "Climb" | "Shelf"
+export type Step = "Walk" | "Hop" | "Jump" | "Climb" | "Shelf" | "Stair"
 
 -- A place beside the ways: walk to Cell, then go there
 export type Spot = {
@@ -206,7 +206,7 @@ end
 -- 1. Graphs -------------------------------------------------------------------------------------------------------
 
 local ROCK, FLOOR, ROAD, WATER = string.byte("0"), string.byte("2"), string.byte("r"), string.byte("w")
-local COST: { [Step]: number } = { Walk = 2, Hop = 3, Jump = 3, Climb = 3, Shelf = 20 }
+local COST: { [Step]: number } = { Walk = 2, Hop = 3, Jump = 3, Climb = 3, Shelf = 20, Stair = PEOPLE.StairCost }
 
 local function columnRow(graph: Graph, cell: number): (number, number)
 	return (cell - 1) % graph.Columns + 1, (cell - 1) // graph.Columns + 1
@@ -214,7 +214,11 @@ end
 
 function Walks.Kind(graph: Graph, from: number, to: number): Step
 	if not graph.Cave then
-		return if math.abs(graph.Y[from] - graph.Y[to]) > LEDGE then "Shelf" else "Walk"
+		-- A step of a mountain is climbed where one stands, on a road by its stair; the brink of a terrace by a ladder
+		return if math.abs(graph.Y[from] - graph.Y[to]) <= LEDGE
+			then "Walk"
+			elseif GridConfig.Mountains[graph.Id] then "Stair"
+			else "Shelf"
 	end
 	local columns = graph.Columns
 	local across = (to - 1) % columns - (from - 1) % columns
@@ -437,6 +441,15 @@ local function placeBuilding(graph: Graph, building: Building)
 	local id, kind = building.Id, building.Kind
 	local plot = building.Plot
 	local px, py, pz = graph.X[plot], graph.Y[plot], graph.Z[plot]
+	local stepped = not graph.Cave and GridConfig.Mountains[graph.Id] ~= nil
+	local beneath: { [number]: boolean } = {}
+	if not graph.Cave then
+		-- Where it stands: across a step of a mountain as high as its highest cell
+		py += Grid.Stand(graph.Id, kind, plot, building.Turn).Y - Grid.Place(graph.Id, plot).Y
+		for _, taken in Grid.Footprint(graph.Id, kind, plot, building.Turn) do
+			beneath[taken] = true
+		end
+	end
 	local facing = if graph.Cave then Vector3.new(0, 0, graph.Out) else Grid.Facing(graph.Id, building.Turn)
 	local fx, fz = facing.X, facing.Z
 	-- Along the front
@@ -473,7 +486,10 @@ local function placeBuilding(graph: Graph, building: Building)
 		for row = math.max(1, line - reach), math.min(graph.Rows, line + reach) do
 			for column = math.max(1, middle - reach), math.min(graph.Columns, middle + reach) do
 				local ground = (row - 1) * graph.Columns + column
-				if graph.Foot[ground] == 0 or math.abs(graph.Y[ground] - py) > LEDGE then
+				-- Not from another terrace of the Back. On a mountain a door may open onto a lower step: the stone base
+				-- has stairs there, but level ground before the door is better
+				local higher = math.abs(graph.Y[ground] - py)
+				if graph.Foot[ground] == 0 or (higher > LEDGE and not stepped) then
 					continue
 				end
 				local ahead = (column - middle) * fx + (row - line) * fz
@@ -481,7 +497,7 @@ local function placeBuilding(graph: Graph, building: Building)
 				local far = math.max(math.abs(ahead) - deep, across - half)
 				local before = ahead > deep and across < half
 				if far < 0.6 and (before or config.Decor or (kind == "Gatehouse" and far <= 0)) then
-					local score = across + (if before then 0 else 10)
+					local score = across + (if before then 0 else 10) + (if higher > LEDGE then PEOPLE.StepDoor else 0)
 					if score < best then
 						best, cell = score, ground
 					end
@@ -495,15 +511,21 @@ local function placeBuilding(graph: Graph, building: Building)
 
 	local function at(act: Act, along: number, ahead: number, up: number, yaw: number): Spot
 		-- In cells from the middle of the plot
-		return spot(
-			act,
-			cell,
-			px + (rx * along + fx * ahead) * CELL,
-			py + up * CELL,
-			pz + (rz * along + fz * ahead) * CELL,
-			yaw,
-			id
-		)
+		local x, z = px + (rx * along + fx * ahead) * CELL, pz + (rz * along + fz * ahead) * CELL
+		local y = py
+		if not graph.Cave then
+			-- Outside the building they stand on the ground of the cell they are in, not at the building's height:
+			-- on a slope or across a step those differ
+			local column = math.clamp(math.floor((x - graph.X[1]) / CELL + 0.5) + 1, 1, graph.Columns)
+			local row = math.clamp(math.floor((z - graph.Z[1]) / CELL + 0.5) + 1, 1, graph.Rows)
+			local ground = (row - 1) * graph.Columns + column
+			if not beneath[ground] and math.abs(graph.Z[ground] - z) <= CELL and graph.Foot[ground] ~= 0 then
+				y = graph.Y[ground]
+			elseif not beneath[ground] then
+				y = graph.Y[cell]
+			end
+		end
+		return spot(act, cell, x, y + up * CELL, z, yaw, id)
 	end
 	if config.Decor or use then
 		if use then
@@ -1569,6 +1591,35 @@ local function shelfWay(graph: Graph, from: number, to: number): (number, number
 	return on, off, flat, climb, flat + climb + math.abs(off - graph.Z[to])
 end
 
+-- Up or down a step of a mountain: along the lower cell to the foot of the stair, which leans against the riser, up it
+-- to the brim, and on over the upper cell; down the other way round. Where it is stepped on and off (X, Z), how long the
+-- way to it is, where it leads in the end, how long the stair takes as if it were level, and the whole length. Off the
+-- roads there is no stair:
+-- they climb the riser in the same place, only slower.
+local function stairWay(w: Walker): (number, number, number, number, number, number, number, number, number)
+	local graph, from, to = w.Graph, w.Cell, w.Next
+	local X, Y, Z = graph.X, graph.Y, graph.Z
+	-- It ends in the middle of the cell, or on their side of the road that leads on from it
+	local toX, toZ = X[to], Z[to]
+	local after = w.After
+	if after > 0 and math.abs(Y[after] - Y[to]) < LEDGE then
+		local lane = roadLane(w)
+		toX, toZ = toX - (Z[after] - Z[to]) * lane, toZ + (X[after] - X[to]) * lane
+	end
+	local down = graph.Y[from] > graph.Y[to]
+	local up, low = if down then from else to, if down then to else from
+	local brimX, brimZ = (X[up] + X[low]) / 2, (Z[up] + Z[low]) / 2
+	local footX = brimX + (X[low] - X[up]) * PEOPLE.StairRun
+	local footZ = brimZ + (Z[low] - Z[up]) * PEOPLE.StairRun
+	local onX, onZ = if down then brimX else footX, if down then brimZ else footZ
+	local offX, offZ = if down then footX else brimX, if down then footZ else brimZ
+	local flat = math.sqrt((onX - w.BaseX) ^ 2 + (onZ - w.BaseZ) ^ 2)
+	local road = string.byte(graph.Cells, from) == ROAD and string.byte(graph.Cells, to) == ROAD
+	local climb = math.abs(Y[from] - Y[to]) / (if road then PEOPLE.Stair else PEOPLE.Scramble)
+	local rest = math.sqrt((toX - offX) ^ 2 + (toZ - offZ) ^ 2)
+	return onX, onZ, offX, offZ, toX, toZ, flat, climb, flat + climb + rest
+end
+
 -- Where the way puts them
 local function place(w: Walker, dt: number)
 	local graph = w.Graph
@@ -1633,6 +1684,24 @@ local function place(w: Walker, dt: number)
 			end
 			w.X, w.Y = X[from] + (toX - X[from]) * t, high
 			w.Z = off + (toZ - off) * t
+		end
+		return
+	end
+	if w.Kind == "Stair" then
+		local low, high = Y[from], Y[to]
+		local onX, onZ, offX, offZ, toX, toZ, flat, climb, long = stairWay(w)
+		local gone = w.Share * long
+		if gone < flat then
+			local t = gone / math.max(1e-6, flat)
+			w.X, w.Y, w.Z = w.BaseX + (onX - w.BaseX) * t, low, w.BaseZ + (onZ - w.BaseZ) * t
+		elseif gone < flat + climb then
+			local t = (gone - flat) / climb
+			-- Without a stair they go up the rock with hands and feet
+			w.Climbing = string.byte(graph.Cells, from) ~= ROAD or string.byte(graph.Cells, to) ~= ROAD
+			w.X, w.Y, w.Z = onX + (offX - onX) * t, low + (high - low) * t, onZ + (offZ - onZ) * t
+		else
+			local t = (gone - flat - climb) / math.max(1e-6, long - flat - climb)
+			w.X, w.Y, w.Z = offX + (toX - offX) * t, high, offZ + (toZ - offZ) * t
 		end
 		return
 	end
@@ -1753,6 +1822,8 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 				long *= 1.3
 			elseif kind == "Shelf" then
 				_, _, _, _, long = shelfWay(graph, w.Cell, w.Next)
+			elseif kind == "Stair" then
+				_, _, _, _, _, _, _, _, long = stairWay(w)
 			end
 			local rest = (1 - w.Share) * long
 			if rest > left then

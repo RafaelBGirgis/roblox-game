@@ -294,7 +294,7 @@ local function stepDistrict(camera: Camera, dt: number)
 	now.Pan = now.Pan:Lerp(aim.Pan, alpha)
 	local pan = if cave
 		then Vector3.new(now.Pan.X, now.Pan.Y, 0)
-		else Vector3.new(now.Pan.X, CityMath.Rise(id, now.Pan.Y), now.Pan.Y)
+		else Vector3.new(now.Pan.X, CityMath.Rise(id, now.Pan.Y, now.Pan.X), now.Pan.Y)
 	local panned = target + (base.Rotation * pan) * scale
 
 	local travel = (goalTarget - target).Magnitude

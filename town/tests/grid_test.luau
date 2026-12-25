@@ -156,6 +156,145 @@ return function(h)
 		end
 	end)
 
+	test("mountains step down from the middle to the rim, one tier at a time", function()
+		local ledge = h.load("Config/CityPeopleConfig").Ledge
+		for id, mountain in GridConfig.Mountains do
+			local config = Grid.Of(id)
+			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
+			local count = table.create(#mountain.Tiers + 1, 0)
+			local last = 0
+			for index, tier in mountain.Tiers do
+				check(tier.Up > last + 2 * GridConfig.Cell, `{id}: tier {index} is no step`)
+				check(tier.Up - last > ledge, `{id}: people would walk up tier {index} as if it were a slope`)
+				last = tier.Up
+			end
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				local tier = Grid.Tier(id, cell)
+				check(tier % 1 == 0 and tier >= 0 and tier <= #mountain.Tiers, `{id} {cell}: tier {tier}`)
+				count[tier + 1] += 1
+				local up = if tier == 0 then 0 else mountain.Tiers[tier].Up
+				expect(Grid.Rise(id, column, row)).toBe(up)
+				-- The whole cell is level
+				for _, x in { -0.49, 0, 0.49 } do
+					for _, z in { -0.49, 0, 0.49 } do
+						expect(Grid.Rise(id, column + x, row + z)).toBe(up)
+					end
+				end
+				expect(Grid.Place(id, cell).Y).toBeNear(config.Center.Y + up, 1e-9)
+				check(not Grid.OnHill(id, cell), `{id} {cell} is on a hill`)
+				if column == 1 or row == 1 or column == config.Columns or row == config.Rows then
+					check(tier == 0, `{id} {column}, {row}: the mountain reaches the rim`)
+				end
+				if string.sub(Grid.Start(id), cell, cell) == "x" then
+					check(tier == 0, `{id} {column}, {row}: a mountain without ground`)
+				end
+				-- Never more than one step to a neighbour, corners included: stairs are one tier high
+				for _, side in { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } } do
+					if Grid.Within(id, column + side[1], row + side[2]) then
+						local other = Grid.Tier(id, Grid.Cell(id, column + side[1], row + side[2]))
+						check(math.abs(other - tier) <= 1, `{id} {column}, {row}: {tier} beside {other}`)
+					end
+				end
+				-- Inwards it never goes down
+				local x, z = column - mountain.Column, row - mountain.Row
+				local inner = Grid.Cell(id, math.round(mountain.Column + x * 0.8), math.round(mountain.Row + z * 0.8))
+				check(Grid.Tier(id, inner) >= tier, `{id} {column}, {row}: a hollow`)
+			end
+			-- Every terrace is wide enough for a street with houses, and the summit for more than one house
+			for index = 1, #mountain.Tiers + 1 do
+				check(count[index] >= 50, `{id}: tier {index - 1} has {count[index]} cells`)
+			end
+			local top = Grid.Cell(id, math.floor(mountain.Column), math.floor(mountain.Row))
+			expect(Grid.Tier(id, top)).toBe(#mountain.Tiers)
+			-- The outline wobbles a little, and smoothly
+			for step = 0, 359 do
+				local swell = Grid.Wobble(id, math.rad(step))
+				check(math.abs(swell - 1) <= mountain.Wobble + 1e-9, `{id}: wobble {swell}`)
+				check(math.abs(Grid.Wobble(id, math.rad(step + 1)) - swell) < 0.01, `{id}: a kink at {step}`)
+			end
+		end
+		expect(Grid.Tier("Chest", 20)).toBe(0)
+		expect(Grid.Tier("Back", 20)).toBe(0)
+		expect(Grid.Tier("Crown", 0)).toBe(0)
+		expect(Grid.Wobble("Back", 1)).toBe(1)
+		for cell = 1, Grid.Count("LeftShoulder") do
+			local column, row = Grid.At("LeftShoulder", cell)
+			expect(Grid.Tier("RightShoulder", Grid.Cell("RightShoulder", 31 - column, row))).toBe(
+				Grid.Tier("LeftShoulder", cell)
+			)
+		end
+	end)
+
+	test("a building across a step stands on its highest cell, on a base down to the lowest", function()
+		for id, mountain in GridConfig.Mountains do
+			local config = Grid.Of(id)
+			local level, across = 0, 0
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				for _, kind in { "House", "Keep", "Lantern" } do
+					for turn = 0, 1 do
+						local stand, place = Grid.Stand(id, kind, cell, turn), Grid.Place(id, cell)
+						local low, high = math.huge, 0
+						for _, under in Grid.Footprint(id, kind, cell, turn) do
+							local c, r = Grid.At(id, under)
+							low, high = math.min(low, Grid.Rise(id, c, r)), math.max(high, Grid.Rise(id, c, r))
+						end
+						expect(stand.X).toBe(place.X)
+						expect(stand.Z).toBe(place.Z)
+						expect(stand.Y).toBeNear(config.Center.Y + high, 1e-9)
+						expect(Grid.Foot(id, kind, cell, turn)).toBeNear(high - low, 1e-9)
+						check(stand.Y >= place.Y - 1e-9, `{id} {column}, {row}: {kind} sinks`)
+						if kind == "House" and turn == 0 then
+							level += if high == low then 1 else 0
+							across += if high > low then 1 else 0
+						end
+					end
+				end
+			end
+			check(across > 50 and level > across, `{id}: {level} places for a house are level, {across} across a step`)
+			expect(Grid.Foot(id, "House", 1, 0)).toBe(0)
+			check(mountain.Tiers[1].Up > 0)
+		end
+		-- Elsewhere a building stands where its middle cell is
+		for _, id in { "Back", "Chest" } do
+			for cell = 1, Grid.Count(id), 7 do
+				local stand, place = Grid.Stand(id, "House", cell, 0), Grid.Place(id, cell)
+				check(stand.X == place.X and stand.Y == place.Y and stand.Z == place.Z, `{id} {cell}`)
+				expect(Grid.Foot(id, "House", cell, 0)).toBe(0)
+			end
+		end
+		-- Steps forbid nothing that level ground allows
+		local state = fresh()
+		for id in GridConfig.Mountains do
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				local start = string.sub(Grid.Start(id), cell, cell)
+				if start == "x" or Grid.IsWay(id, cell) then
+					continue
+				end
+				for _, tool in { "Water", "Wall", "Road" } do
+					if not (tool == "Road" and start == "r") then
+						local ok, reason = Grid.CanPaint(state, id, cell, tool)
+						check(ok, `{id} {column}, {row}: {tool}: {reason}`)
+					end
+				end
+			end
+		end
+		local shoulder = GridConfig.Mountains.LeftShoulder
+		-- A house half on the summit, half a tier lower
+		local edge
+		for column = math.floor(shoulder.Column), Grid.Of("LeftShoulder").Columns do
+			local cell = Grid.Cell("LeftShoulder", column, 24)
+			if Grid.Tier("LeftShoulder", cell) < Grid.Tier("LeftShoulder", cell - 1) then
+				edge = cell
+				break
+			end
+		end
+		check(edge ~= nil and Grid.Fits(state, "LeftShoulder", "House", edge, 0), "a house across a step")
+		check(Grid.Foot("LeftShoulder", "House", edge, 0) > 0.1)
+	end)
+
 	test("the left shoulder is joined from birth, so that a first house can stand there", function()
 		local state = fresh()
 		expect(Grid.Reached(state)).toEqual({ Chest = true, LeftShoulder = true })
@@ -343,55 +482,87 @@ return function(h)
 		check(not Grid.OnHill("Chest", 5) and not Grid.OnHill("Crown", 0) and not Grid.OnHill("Crown", 1e6))
 	end)
 
-	test("a moat goes all round the castle on the Crown's hill, with room for walls inside", function()
+	test("the Keep stands on the Crown's summit, walls round it, and a closed moat on the terrace below", function()
 		local id = "Crown"
 		local state = fresh()
-		local castle = GridConfig.Hills[id][1]
-		check(castle.Rocky == true, "the castle's hill comes first")
-		local keep = Grid.Cell(id, math.round(castle.Column), math.floor(castle.Row))
+		local mountain = GridConfig.Mountains[id]
+		local summit = #mountain.Tiers
+		local keep = Grid.Cell(id, math.floor(mountain.Column), math.ceil(mountain.Row))
 		check(Grid.Fits(state, id, "Keep", keep, 0))
-		local stands = Grid.Footprint(id, "Keep", keep, 0)
-		local k1, kr1 = Grid.At(id, stands[1])
-		local k2, kr2 = Grid.At(id, stands[#stands])
-		-- The box round everything of the hill that refuses water: the moat is the ring just outside it
-		local c1, r1, c2, r2 = math.huge, math.huge, 0, 0
-		for cell = 1, Grid.Count(id) do
-			local column, row = Grid.At(id, cell)
-			if
-				Grid.OnHill(id, cell)
-				and math.abs(column - castle.Column) <= castle.Wide + 2
-				and math.abs(row - castle.Row) <= castle.Deep + 2
-			then
-				c1, r1, c2, r2 = math.min(c1, column), math.min(r1, row), math.max(c2, column), math.max(r2, row)
-			end
+		local stands = {}
+		for _, cell in Grid.Footprint(id, "Keep", keep, 0) do
+			stands[cell] = true
+			expect(Grid.Tier(id, cell)).toBe(summit)
 		end
-		local ring = 0
-		for row = r1 - 1, r2 + 1 do
-			for column = c1 - 1, c2 + 1 do
-				if column >= c1 and column <= c2 and row >= r1 and row <= r2 then
-					continue
+		expect(Grid.Foot(id, "Keep", keep, 0)).toBe(0)
+		local function around(cell, corners)
+			local column, row = Grid.At(id, cell)
+			local list = {}
+			for z = -1, 1 do
+				for x = -1, 1 do
+					if
+						(x ~= 0 or z ~= 0)
+						and (corners or x == 0 or z == 0)
+						and Grid.Within(id, column + x, row + z)
+					then
+						table.insert(list, Grid.Cell(id, column + x, row + z))
+					end
 				end
-				check(Grid.Within(id, column, row), `the moat leaves the deck at {column}, {row}`)
-				local cell = Grid.Cell(id, column, row)
+			end
+			return list
+		end
+		-- The wall is the summit's brim, the moat the cells of the terrace below that touch the summit
+		local walls, moat = 0, 0
+		for cell = 1, Grid.Count(id) do
+			local tier = Grid.Tier(id, cell)
+			local brim, foot = false, false
+			for _, other in around(cell, false) do
+				brim = brim or tier == summit and Grid.Tier(id, other) < summit
+				foot = foot or tier == summit - 1 and Grid.Tier(id, other) == summit
+			end
+			local column, row = Grid.At(id, cell)
+			if brim then
+				walls += 1
+				check(not stands[cell], `the Keep reaches the brim at {column}, {row}`)
+				-- A lawn between the Keep's sides and the wall; the wall's bends may touch its corners
+				for _, other in around(cell, false) do
+					check(not stands[other], `no lawn between Keep and wall at {column}, {row}`)
+				end
+				check(Grid.CanPaint(state, id, cell, "Wall"), `a wall at {column}, {row}`)
+				state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, "#")
+			elseif foot then
+				moat += 1
 				local ok, reason = Grid.CanPaint(state, id, cell, "Water")
 				check(ok, `no water at {column}, {row}: {reason}`)
 				state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, "w")
-				ring += 1
 			end
 		end
-		check(ring == 2 * (c2 - c1 + r2 - r1) + 8 and Grid.Valid(id, state.Land[id].Cells))
-		-- Near enough to belong to the castle, and far enough for a wall with a lawn on both sides
-		for _, gap in { k1 - c1 + 1, c2 + 1 - k2, kr1 - r1 + 1, r2 + 1 - kr2 } do
-			check(gap >= 4 and gap <= 7, `{gap} cells from the Keep to its moat`)
-		end
-		for row = kr1 - 2, kr2 + 2 do
-			for column = k1 - 2, k2 + 2 do
-				if column < k1 - 1 or column > k2 + 1 or row < kr1 - 1 or row > kr2 + 1 then
-					check(Grid.CanPaint(state, id, Grid.Cell(id, column, row), "Wall"), `a wall at {column}, {row}`)
+		check(walls >= 24 and moat >= walls, `{walls} cells of wall, {moat} of moat`)
+		check(Grid.Valid(id, state.Land[id].Cells))
+		-- Closed: from the Keep nobody comes to the lower terraces without crossing the water, and inside the wall
+		-- nobody comes to the water
+		for _, stop in { "w", "#" } do
+			local seen, queue = { [keep] = true }, { keep }
+			while #queue > 0 do
+				local cell = table.remove(queue)
+				for _, other in around(cell, false) do
+					local ground = string.sub(state.Land[id].Cells, other, other)
+					if not seen[other] and ground ~= stop and ground ~= "x" then
+						seen[other] = true
+						table.insert(queue, other)
+					end
+				end
+			end
+			for cell in seen do
+				local column, row = Grid.At(id, cell)
+				if stop == "w" then
+					check(Grid.Tier(id, cell) >= summit - 1, `the moat is open: {column}, {row}`)
+				else
+					check(Grid.Tier(id, cell) == summit, `the wall is open: {column}, {row}`)
 				end
 			end
 		end
-		-- And the Keep still fits with the water round it
+		-- And the Keep still fits with wall and water round it
 		check(Grid.Fits(state, id, "Keep", keep, 0))
 	end)
 
@@ -424,9 +595,86 @@ return function(h)
 			expect(missed, id).toBe(0)
 		end
 		-- Level ground, and a ray that points away from it
-		local far = Grid.Meets("LeftShoulder", { X = -1.44, Y = 3.08, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0)
+		local far = Grid.Meets("Back", { X = 0.9, Y = 2.35, Z = 1.19 - 14.5 * 0.046 }, { X = 0, Y = -1, Z = 0 }, 0)
 		expect(far).toBeNear(2, 1e-9)
 		check(Grid.Meets("LeftShoulder", { X = -1.44, Y = 0, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0) <= 0)
+	end)
+
+	test("a ray meets the tops and the risers of a mountain, and a riser belongs to the upper cell", function()
+		local CELL = GridConfig.Cell
+		for id, mountain in GridConfig.Mountains do
+			local config = Grid.Of(id)
+			local function riseAt(x, z)
+				local column = (x - config.Center.X) / CELL + config.Columns / 2 + 0.5
+				local row = (z - config.Center.Z) / CELL + config.Rows / 2 + 0.5
+				return Grid.Rise(id, column, row)
+			end
+			-- Slowly along the ray, to compare with
+			local function slow(from, along, flat)
+				local steps = 6000
+				for index = 0, steps do
+					local at = flat * index / steps
+					local x, y, z = from.X + along.X * at, from.Y + along.Y * at, from.Z + along.Z * at
+					if y - config.Center.Y <= riseAt(x, z) then
+						return at
+					end
+				end
+				return flat
+			end
+			local tops, risers, hidden, clipped = 0, 0, 0, 0
+			for cell = 1, Grid.Count(id) do
+				if string.sub(Grid.Start(id), cell, cell) == "x" then
+					continue
+				end
+				local place = Grid.Place(id, cell)
+				-- Straight from above every cell is met, at its own height
+				local over = { X = place.X + 0.004, Y = place.Y + 3, Z = place.Z - 0.003 }
+				expect(Grid.Meets(id, over, { X = 0, Y = -1, Z = 0 }, 0)).toBeNear(3, 1e-9)
+				-- From where a camera looks, in front and to the sides (odd numbers, so that no ray runs exactly
+				-- through the corners of cells or along a brim, where it may or may not graze a cell it only touches)
+				for _, eye in
+					{ { 0.31, 5.03, -4.07 }, { -2.53, 3.07, -2.31 }, { 3.01, 2.43, 0.47 }, { 0.23, 2.09, 2.97 } }
+				do
+					local from = { X = place.X + eye[1], Y = place.Y + eye[2], Z = place.Z + eye[3] }
+					local along = { X = -eye[1], Y = -eye[2], Z = -eye[3] }
+					local flat = (config.Center.Y - from.Y) / along.Y
+					local met = Grid.Meets(id, from, along, 0)
+					-- Never later than the slow way finds ground; sooner only where the slow steps skip a brim that the ray
+					-- just clips, which the checks below hold to be real ground
+					local slowly = slow(from, along, flat)
+					check(met <= slowly + flat / 3000, `{id} {cell}: met at {met}, ground at {slowly}`)
+					if met < slowly - flat / 3000 then
+						clipped += 1
+					end
+					check(met <= 1 + 1e-6, `{id} {cell}: the ray goes through the ground to {met}`)
+					local at = { X = from.X + along.X * met, Y = from.Y + along.Y * met, Z = from.Z + along.Z * met }
+					local found = Grid.CellAt(id, at)
+					if met > 1 - 1e-6 then
+						tops += 1
+						expect(found, `{id} {cell}`).toBe(cell)
+					elseif found then
+						-- Something higher stands before it: its top or its riser, never the air above a lower cell
+						hidden += 1
+						local column, row = Grid.At(id, found)
+						local rise = Grid.Rise(id, column, row)
+						check(
+							Grid.Tier(id, found) > Grid.Tier(id, cell),
+							`{id} {cell}: hidden by lower ground at {found}, {met}`
+						)
+						check(at.Y - config.Center.Y <= rise + 1e-6, `{id} {cell}: met in the air over {found}`)
+						if at.Y - config.Center.Y < rise - 1e-6 then
+							risers += 1
+							check(
+								at.Y - config.Center.Y > rise - mountain.Tiers[1].Up * 1.5,
+								`{id} {cell}: inside the rock`
+							)
+						end
+					end
+				end
+			end
+			check(tops > hidden * 2 and risers > 30, `{id}: {tops} tops, {hidden} hidden, {risers} risers`)
+			check(clipped < 12, `{id}: {clipped} rays met ground long before the slow way did`)
+		end
 	end)
 
 	test("valleys two cells wide lead across every deck and to its rim", function()

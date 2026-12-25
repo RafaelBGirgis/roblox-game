@@ -53,6 +53,7 @@ local CityUiConfig = {
 	NearShare = 0.5,
 	ShelfShare = 0.5, -- the same as NearShare, on terraces
 	ShelfRamp = 2, -- cells on either side of a terrace's brink over which the view climbs to the next one
+	MountainRamp = 2, -- cells on every side of a place whose heights run together for the view over a mountain
 	WholeShare = 0.8,
 	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
 	-- middle, and all are seen aslant.

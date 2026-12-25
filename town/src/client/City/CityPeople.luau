@@ -1153,7 +1153,7 @@ local function setBubbles(crowd: Crowd, now: number)
 					then "Road"
 					else ThoughtBubbles.Missing(state, ThoughtBubbles.RankOf(building.Level))
 				if need then
-					local ground = Grid.Place(building.Grid, building.Plot)
+					local ground = Grid.Stand(building.Grid, building.Kind, building.Plot, building.Turn)
 					local config = GridConfig.Grids[building.Grid]
 					if config.Kind == "Cave" then
 						-- Before the upper floor, or the rock over it would hide it

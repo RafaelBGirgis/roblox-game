@@ -29,6 +29,13 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
 - **Caves**: dig and fill, as now. Tunnels are the roads.
 - **Decks**: paint roads, water (rivers, moats, ponds) and kingdom walls with the same strokes that dig. Roads cost a
   little wood, later stone; water is free; walls cost bricks.
+- **Mountains**: each shoulder and the crown is one terraced mountain (`GridConfig.Mountains`): three tiers, highest in
+  the middle (0.51 on the shoulders, 0.63 on the crown), stepping down to the deck's flat ground near the rim. Every cell
+  is level; a cell belongs to the highest tier whose outline holds its middle. Nothing is forbidden there that flat ground
+  allows: water falls from tier to tier, a road across a step is a stair, and a building across a step stands at the
+  height of its highest cell on a stone base (`Grid.Stand`, `Grid.Foot`). People climb the steps where they are, by the
+  stair on a road and slower up the bare rock. The Back keeps its three terraces with ladders and its small smooth hills
+  (`GridConfig.Hills`), where water is refused.
 - **Ways** join the districts. A building works only if a road or tunnel leads from it to a storehouse; the heart's cave is the
   first storehouse. Digging from the heart to a way is what opens an arm or a leg.
 - A building's `Plot` is the middle cell of its ground (deck) or the middle cell of its floor (cave). `Fit = { W, D, H }`, W and
@@ -40,7 +47,12 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   `IsCell(id: any, cell: any)` (check a client's words), `Start(id): string`, `NewLand()`, `Valid(id, cells)`, `Set(cells, cell, char)`,
   `IsHeart(id, cell)`, `IsWay(id, cell)`, `WayTo(id, cell): Spot?`; `Spot = { Grid, Cell }`.
 - Places: `Place(id, cell): Vector3` (body units from the BodyPart's centre: middle of the cell's floor), `CellAt(id, place): cell?`,
-  `Shelf(id, row)`, `Facing(id, turn): Vector3`, `Look(host, id, cell, turn?): CFrame?` (in the world, on rivals too), `Room(id): (low, high)`.
+  `Shelf(id, row)`, `Facing(id, turn): Vector3`, `Look(host, id, cell, turn?, kind?): CFrame?` (in the world, on rivals too; with a
+  kind where that building stands), `Room(id): (low, high)`. Heights: `Tier(id, cell)` (0 flat, 1.. up the mountain),
+  `Rise(id, column, row)` (over the deck's flat ground; constant over a cell on a mountain, smooth on the Back's hills),
+  `OnHill(id, cell)` (only the Back's hills), `Stand(id, kind, plot, turn): Vector3` (where a building stands: use it wherever
+  one is placed, drawn, hit or ghosted), `Foot(id, kind, plot, turn)` (the height of its stone base), `Wobble(id, angle)`,
+  `Meets(id, from, along, terrace)` (a ray against the ground: tier tops and risers, a riser belongs to the upper cell).
   Turn 0 looks to -Z on every deck, each turn is a quarter to the left: `CFrame.Angles(0, math.rad(90) * turn, 0)`.
 - Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door), `Owner(id, buildings)`,
   `BuildingAt(id, buildings, cell)`, `Beside(state, id, kind, plot, turn, char): number`, `Fits(state, id, kind, plot, turn): (boolean, string?)`,

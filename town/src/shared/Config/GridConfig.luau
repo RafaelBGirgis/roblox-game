@@ -298,7 +298,7 @@ local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top:
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
--- Gentle hills on the decks, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
+-- Gentle hills on the Back's terraces, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
 -- its middle cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there
 -- (cells), Up its height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
 -- Between the hills of a deck valleys lead to its rim, wide enough for a river; tests/grid_test checks that.
@@ -309,24 +309,7 @@ local function hill(column: number, row: number, wide: number, deep: number, up:
 end
 -- A hill is the cap of a flattened ball that is this much wider than what shows of it
 local HillWider = { Gentle = 1.05, Rocky = 1.02 }
-local SHOULDER: { Hill } = {
-	-- A valley runs from the front rim to the back one between them, and one across along the first street
-	hill(10, 26, 6, 7, 0.108), -- the outer back corner, with a knoll on it
-	hill(9.8, 26.8, 4.2, 4.6, 0.145),
-	hill(23.2, 8.5, 6.6, 7, 0.125),
-	hill(7.4, 9, 5.8, 6.4, 0.105),
-	hill(24.5, 27.5, 5, 5.6, 0.09),
-}
-local function mirrored(hills: { Hill }, columns: number): { Hill }
-	local result: { Hill } = {}
-	for index, one in hills do
-		result[index] = hill(columns + 1 - one.Column, one.Row, one.Wide, one.Deep, one.Up, one.Rocky)
-	end
-	return result
-end
 local Hills: { [GridId]: { Hill } } = {
-	LeftShoulder = SHOULDER,
-	RightShoulder = mirrored(SHOULDER, Grids.RightShoulder.Columns),
 	Back = { -- each on one terrace
 		hill(10, 6.5, 8, 3.4, 0.055),
 		hill(33, 6.3, 7, 3.4, 0.06),
@@ -334,11 +317,35 @@ local Hills: { [GridId]: { Hill } } = {
 		hill(35, 16.6, 6.5, 3.6, 0.055),
 		hill(21, 26.8, 9, 3.4, 0.055),
 	},
+}
+
+-- The shoulders and the crown are each ONE terraced mountain: highest in the middle, stepping down to the deck's flat
+-- ground near the rim. Column and Row are its middle (cells), Tiers go from the lowest to the summit: Wide and Deep how far
+-- a tier reaches from the middle (cells), Up its height over the flat ground (body units). A cell belongs to the highest
+-- tier whose outline holds its middle: |x / Wide| ^ Power + |z / Deep| ^ Power <= 1, where the radius swells and shrinks
+-- by Wobble with the angle (Grid.Wobble), so that the outlines look grown. The whole cell is level: Grid.Tier, Grid.Rise.
+-- Nothing is forbidden on a mountain that is allowed on flat ground; a building across a step stands at the height of
+-- its highest cell (Grid.Stand). tests/grid_test checks that neighbours are never more than one tier apart, tests/grid_fit
+-- that roofs up there stay clear of the head and the arms.
+export type Tier = { Wide: number, Deep: number, Up: number }
+export type Mountain = { Column: number, Row: number, Wobble: number, Mirror: boolean?, Tiers: { Tier } }
+local function tier(wide: number, deep: number, up: number): Tier
+	return { Wide = wide, Deep = deep, Up = up }
+end
+local MountainPower = 2.5
+-- Three terraces each: a ring is about four cells wide, so that a street and a row of houses fit on it side by side.
+-- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
+local SHOULDER: { Tier } = { tier(12.4, 15.5, 0.17), tier(8.4, 11, 0.34), tier(4.4, 6.2, 0.51) }
+local Mountains: { [GridId]: Mountain } = {
+	LeftShoulder = { Column = 16.5, Row = 17.5, Wobble = 0.05, Tiers = SHOULDER },
+	-- The left one seen in a mirror
+	RightShoulder = { Column = 14.5, Row = 17.5, Wobble = 0.05, Mirror = true, Tiers = SHOULDER },
+	-- For a castle on the summit, with a wall round its brim and a moat at its foot
 	Crown = {
-		-- For a castle. No higher: under it lies the skull's cave (tests/grid_fit)
-		hill(18, 15.5, 8.5, 7.5, 0.1, true),
-		hill(11, 30, 5, 2.6, 0.045),
-		hill(26.2, 30, 4.2, 2.6, 0.04),
+		Column = 17.5,
+		Row = 17.5,
+		Wobble = 0.04,
+		Tiers = { tier(14.6, 14.6, 0.21), tier(10.7, 10.7, 0.42), tier(6.6, 6.6, 0.63) },
 	},
 }
 
@@ -379,6 +386,8 @@ return table.freeze({
 	Start = table.freeze(Start),
 	Paths = table.freeze(Paths),
 	Hills = table.freeze(Hills),
+	Mountains = table.freeze(Mountains),
+	MountainPower = MountainPower,
 	HillFoot = HillFoot,
 	HillWider = table.freeze(HillWider),
 	Secrets = table.freeze(Secrets),

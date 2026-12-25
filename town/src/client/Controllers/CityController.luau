@@ -1431,7 +1431,7 @@ function Draw.cornersOf(kind: string, plot: number, face: number): (Vector2?, Ve
 				+ (if corner // 2 % 2 == 0 then bounds.Bottom - 1 else bounds.Top) * cell
 			point = project(Vector3.new(x, y, GridConfig.Grids[grid].Center.Z))
 		else
-			local ground = Grid.Place(grid, plot)
+			local ground = Grid.Stand(grid, kind, plot, face)
 			local deep = (if corner // 2 % 2 == 0 then bounds.Bottom - 0.5 else bounds.Top + 0.5)
 				- (bounds.Bottom + bounds.Top) / 2
 			local z = ground.Z + deep * cell
@@ -1516,7 +1516,7 @@ function Draw.signs()
 	end
 	for _, entry in marked do
 		local building = entry.Building
-		local ground = Grid.Place(grid, building.Plot)
+		local ground = Grid.Stand(grid, building.Kind, building.Plot, building.Turn)
 		local config = CityConfig[building.Kind]
 		local top = if isCave(grid) and config.Hangs
 			then 0.5

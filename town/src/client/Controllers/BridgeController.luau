@@ -40,10 +40,12 @@ local function keyOf(a: number, b: number): string
 	return `{math.min(a, b)}:{math.max(a, b)}`
 end
 
--- The middle of a shoulder's ground
+-- The middle of a shoulder's flat ground: under its mountain, level with the rim
 local function deckOf(host: Model, shoulder: GridConfig.GridId): CFrame?
 	local grid = GridConfig.Grids[shoulder]
-	return Grid.Look(host, shoulder, Grid.Cell(shoulder, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
+	local column, row = math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)
+	local middle = Grid.Look(host, shoulder, Grid.Cell(shoulder, column, row))
+	return if middle then middle * CFrame.new(0, -Grid.Rise(shoulder, column, row) * Body.Scale(host), 0) else nil
 end
 
 -- Where the edge of a shoulder's ground is nearest to a place

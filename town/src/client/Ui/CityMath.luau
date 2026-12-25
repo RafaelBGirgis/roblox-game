@@ -516,13 +516,35 @@ local function terrace(id: GridId, back: number): (number, number)
 	return level, change
 end
 
+-- How high a mountain is around a place, `across` and `back` body units from its grid's middle: the heights of the
+-- cells around it run together, so that the view climbs its steps without a jump.
+local function swell(id: GridId, across: number, back: number): number
+	local _, half = CityMath.Middle(id)
+	local column, row = (across + half.X) / CELL + 0.5, (back + half.Y) / CELL + 0.5
+	local reach = CityUiConfig.MountainRamp
+	local left, front = math.floor(column), math.floor(row)
+	local x, z = column - left, row - front
+	local sum = 0
+	for c = -reach, reach do
+		for r = -reach, reach do
+			sum += Grid.Rise(id, left + c, front + r) * (1 - x) * (1 - z) + Grid.Rise(id, left + c + 1, front + r) * x * (1 - z) + Grid.Rise(
+				id,
+				left + c,
+				front + r + 1
+			) * (1 - x) * z + Grid.Rise(id, left + c + 1, front + r + 1) * x * z
+		end
+	end
+	return sum / (2 * reach + 1) ^ 2
+end
+
 -- How far above the middle of its grid the camera looks when the view has moved `back` body units over a deck. Over
 -- terraces it stays on the ground of the one below it, so that each is seen from as far as the others, and near a
--- brink it glides to the next without a jump. Zero on level ground.
-function CityMath.Rise(id: GridId, back: number): number
+-- brink it glides to the next without a jump. On a mountain it stays on the ground too, which needs `across` as well.
+-- Zero on level ground.
+function CityMath.Rise(id: GridId, back: number, across: number?): number
 	local shelf = GridConfig.Grids[id].Shelf
 	if shelf == nil then
-		return 0
+		return if GridConfig.Mountains[id] and across then swell(id, across, back) else 0
 	end
 	local middle = CityMath.Middle(id)
 	return Grid.Place(id, 1).Y - middle.Y - shelf.Drop * (terrace(id, back))

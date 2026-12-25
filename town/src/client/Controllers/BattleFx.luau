@@ -359,10 +359,15 @@ local function person(position: Vector3, velocity: Vector3, scale: number)
 end
 
 -- Where a cell's floor is right now: as the city is drawn, or worked out when it is not.
-local function groundOf(host: Model, id: GridConfig.GridId, cell: number, turn: number): Vector3?
+-- With a `kind`: where a building of that kind stands, which on a mountain's step is as high as its highest cell.
+local function groundOf(host: Model, id: GridConfig.GridId, cell: number, turn: number, kind: string?): Vector3?
 	local renderer = stage and stage.Renderer
 	local drawn: CFrame? = if renderer then renderer.CellCFrame(host, id, cell) else nil
 	local frame = drawn or Grid.Look(host, id, cell, turn)
+	if frame and kind then
+		local higher = Grid.Stand(id, kind, cell, turn).Y - Grid.Place(id, cell).Y
+		frame *= CFrame.new(0, higher * Body.Scale(host), 0)
+	end
 	return if frame then frame.Position else nil
 end
 
@@ -378,7 +383,7 @@ local function townBurst(townId: number, buildingId: number?, grid: string?, at:
 	if state and buildingId then
 		for _, building in state.Buildings do
 			if building.Id == buildingId then
-				local ground = groundOf(host, building.Grid, building.Plot, building.Turn)
+				local ground = groundOf(host, building.Grid, building.Plot, building.Turn, building.Kind)
 				if ground then
 					position = ground + Vector3.new(0, 0.2 * scale, 0)
 				end

@@ -238,6 +238,13 @@ local CityPeopleConfig = {
 	-- Body units between two neighbouring cells of a deck: a higher step is the edge of a terrace, with a ladder; a lower
 	-- one is the slope of a hill, a bridge included, and people walk it (tests/grid_test)
 	Ledge = 0.12,
+	-- The steps of a mountain (GridConfig.Mountains) are higher than that, but no terrace's edge: people climb them where
+	-- they are. On a road by its stair, which leans against the riser on the lower cell; elsewhere they scramble up
+	StairRun = 0.45, -- cells from the riser to the foot of a stair
+	Stair = 0.7, -- how fast they gain height on a stair, as a share of the walking speed
+	Scramble = 0.35, -- the same up the bare rock
+	StairCost = 6, -- a step counts as so many halves of a cell when they choose their way (a ladder: 20)
+	StepDoor = 0.4, -- cells that a door onto a lower or higher step counts as further from the front's middle
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight
