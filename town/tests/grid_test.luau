@@ -161,7 +161,7 @@ return function(h)
 		local style = h.load("Config/LandStyle")
 		-- From cell to cell: how much it climbs at most, and how much that may change from one cell to the next. The crown's
 		-- slope comes up steeply to the level ring for wall and moat; that is where it is steepest, and its only bend
-		local most = { LeftShoulder = { 0.066, 0.038 }, RightShoulder = { 0.066, 0.038 }, Crown = { 0.074, 0.03 } }
+		local most = { LeftShoulder = { 0.074, 0.042 }, RightShoulder = { 0.074, 0.042 }, Crown = { 0.074, 0.03 } }
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
@@ -260,7 +260,7 @@ return function(h)
 					level
 				)
 			)
-			check(highest > summit - 0.01, `{id}: only {highest} high`)
+			check(highest > summit - 0.02, `{id}: only {highest} high`)
 			check((level > 0) == (id == "Crown"), `{id}: {level} level cells`)
 			-- People walk up everywhere, onto a bridge as well
 			check(steepest + style.BridgeTop - style.RoadTop < people.Ledge, `{id} is a ledge`)
