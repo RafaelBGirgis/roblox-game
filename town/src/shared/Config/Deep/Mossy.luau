@@ -14,7 +14,7 @@ local Mobs: { [string]: Types.MobKind } = {
 		Speed = 17,
 		Radius = 7,
 		Height = 11,
-		Loot = { Stone = 2, Ore = 0.7 },
+		Loot = { Stone = 3, Ore = 0.7 },
 		Attacks = {
 			{ Look = "Slam", Damage = 10, Warning = 1.1, Rest = 2.2, Range = 12, Radius = 16, Push = 40 },
 		},
@@ -30,7 +30,7 @@ local Mobs: { [string]: Types.MobKind } = {
 		Speed = 30,
 		Radius = 4.5,
 		Height = 9,
-		Loot = { Coal = 0.6 },
+		Loot = { Coal = 0.6, Stone = 0.5 },
 		Attacks = {
 			{ Look = "Lunge", Damage = 7, Warning = 0.75, Rest = 1.3, Range = 18, Radius = 5, Length = 24, Push = 20 },
 		},
@@ -46,7 +46,7 @@ local Mobs: { [string]: Types.MobKind } = {
 		Speed = 42,
 		Radius = 3,
 		Height = 5,
-		Loot = { Stone = 0.5, Coal = 0.3 },
+		Loot = { Stone = 1, Coal = 0.3 },
 		Attacks = {
 			{ Look = "Lunge", Damage = 4, Warning = 0.6, Rest = 1.1, Range = 15, Radius = 4, Length = 20, Push = 12 },
 		},
