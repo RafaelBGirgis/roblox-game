@@ -128,6 +128,9 @@ return table.freeze({
 	-- nothing of what follows is used. It belongs together with GridConfig.Caverns:
 	-- the hero's game runs only while both are on. Ask Inside.On(), never this line.
 	Enabled = true,
+	-- Walking through the towns on foot. Rafael, 2026-12-25: "Get rid of the first person in the cities and towns". While
+	-- this is false, going inside opens the city view from above, and closing that leads out again.
+	OnFoot = false,
 
 	Cell = CELL,
 	Scale = SCALE,

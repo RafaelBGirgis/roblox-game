@@ -1,5 +1,8 @@
 # The hero inside the golem
 
+**Since 2026-12-25 nobody walks through the towns on foot** (`InsideConfig.OnFoot = false`, Rafael's wish): going inside
+opens the city view from above, and closing it leads out again. What this file says about the view on foot is the other setting.
+
 Rafael (2026-12-25): "when you go inside, you take the form of like a character. Let's say you get one specific hero per golem
 that you can see on the inside of the golem, and then it'd be the same as like a regular Roblox game where you see that whole
 3D space and you can move around and run around and then do the city planning from there."
