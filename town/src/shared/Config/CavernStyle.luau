@@ -9,6 +9,7 @@ local CavernStyle = {
 	MassShade = 0.3, -- how dark the plain rock is, of black
 	MassBelow = 0.4, -- how far it goes on under the floor
 
+	Bed = 0.03, -- the dark under all rock, over the floor
 	RoadTop = 0.045, -- of the roads over the floor
 
 	Floor = {
@@ -41,11 +42,12 @@ local CavernStyle = {
 		Step = { 7.5, 6.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
 		Jitter = 0.6,
 		Soft = 0.34, -- how far the line is pulled off the edges of the cells, so that it runs softly
-		Bend = { 0.75, 0.75, 0.6, 0.6 }, -- a piece is cut where the line leaves the straight way this far
+		Bend = 0.45, -- a piece is cut where the line leaves the straight way this far
 		Past = 0.55, -- a piece goes on under the next one
-		PastCorner = 0.15,
+		PastCorner = 0.25,
+		Tooth = 1.7, -- a pier where a single cell of rock stands out
 		Narrow = 2.3,
-		Thin = 0.7,
+		Thin = 0.9,
 		Tight = 0.2, -- set back beside a road or a building
 		High = { 0.86, 1 },
 		Lean = 2.5, -- degrees
