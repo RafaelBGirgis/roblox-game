@@ -27,6 +27,7 @@ local CampArea = require(Deep:WaitForChild("Areas").Camp)
 local CampConfig = require(Shared.Config.Deep.Camp)
 local Ui = Client:WaitForChild("Ui")
 local DeepView = require(Ui.DeepView)
+local PlayerList = require(Ui.PlayerList)
 local Screen = require(Ui.Screen)
 local Settings = require(Ui.Settings)
 
@@ -283,6 +284,7 @@ local function leave()
 	DeepLight.Leave()
 	DeepLight.Step(host())
 	player.CameraMaxZoomDistance = usualZoom
+	PlayerList.Hide("Deep", false)
 	DeepController.Changed:Fire(false)
 end
 
@@ -301,6 +303,7 @@ local function draw(new: DeepPlace.State, level: number)
 	if first then
 		usualZoom = player.CameraMaxZoomDistance
 		player.CameraMaxZoomDistance = CAMERA_FAR
+		PlayerList.Hide("Deep", true) -- it would lie over Leave
 		DeepController.Changed:Fire(true)
 	end
 	local look = DeepConfig.Levels[level]
