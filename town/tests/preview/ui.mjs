@@ -42,8 +42,13 @@ const scenes = {
 };
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 for (const s of shots) {
-	const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.w < 800 ? 2 : 1 });
-	await page.setContent(`<style>${css}</style><svg style="position:absolute" width="${s.w}" height="${s.h}">${scenes[s.scene](s.w, s.h)}</svg>${html(s.root, s.w, s.h)}`);
+	const page = await browser.newPage({ viewport: { width: s.w, height: s.h }, deviceScaleFactor: s.w < 800 || s.picture ? 2 : 1 });
+	// Behind it the world as land.mjs has drawn it (cityview.luau), or a stand-in; `scale` is the layout's (Ui/Screen)
+	const [w, h, scale] = [s.w, s.h, s.scale ?? 1];
+	const world = s.picture
+		? `<img style="position:absolute;left:0;top:0;width:${w}px;height:${h}px" src="data:image/png;base64,${readFileSync(s.picture).toString("base64")}">`
+		: `<svg style="position:absolute" width="${w}" height="${h}">${scenes[s.scene](w, h)}</svg>`;
+	await page.setContent(`<style>${css}</style>${world}<div style="left:0;top:0;width:${w / scale}px;height:${h / scale}px;transform-origin:0 0;transform:scale(${scale})">${html(s.root, w / scale, h / scale)}</div>`);
 	await page.evaluate(() => document.fonts.ready);
 	const bad = await page.evaluate(() => [...document.querySelectorAll(".t")].flatMap((t) => {
 		const box = t.parentElement, range = document.createRange();
@@ -53,7 +58,7 @@ for (const s of shots) {
 		return over[0] > 2 || over[1] > 5 ? [`"${t.dataset.text}" ${over}`] : [];
 	}));
 	for (const line of new Set(bad)) console.log(`${s.name}: does not fit: ${line}`);
-	await page.screenshot({ path: `${out}/city_ui_${s.name}.png` });
+	await page.screenshot({ path: `${out}/${s.picture ? "" : "city_ui_"}${s.name}.png` });
 	await page.close();
 }
 await browser.close();

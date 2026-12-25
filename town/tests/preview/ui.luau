@@ -6,6 +6,7 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local Stub = require("../ui_stub")
 local Loader = Stub.Loader
+local dump = require("./ui_dump")(Stub)
 
 local States = require("../ui_state")(Loader)
 local Rules = { Sim = Loader.Require("src/shared/Sim/KingdomSim.luau") }
@@ -18,57 +19,6 @@ local CityWords, CityFeed, CityMarks, Kit, Theme =
 	ui("CityWords"), ui("CityFeed"), ui("CityMarks"), ui("Kit"), ui("Theme")
 local Requests = Loader.Require("src/shared/Config/KingdomRequestConfig.luau")
 local Vector2 = roblox.Vector2
-
-local function color(c)
-	return `rgb({math.round(c.R * 255)},{math.round(c.G * 255)},{math.round(c.B * 255)})`
-end
-
-local function dump(object)
-	local own = Stub.Data[object]
-	local size, position, anchor = object.Size, object.Position, object.AnchorPoint
-	local node = {
-		n = object.Name,
-		c = object.ClassName,
-		s = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
-		p = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
-		a = { anchor.X, anchor.Y },
-		z = object.ZIndex,
-		r = object.Rotation,
-		b = color(object.BackgroundColor3),
-		o = 1 - object.BackgroundTransparency,
-		kids = {},
-	}
-	if object:IsA("TextLabel") and object.Text ~= "" then
-		node.t = object.Text
-		node.ts = object.TextSize
-		node.tc = color(object.TextColor3)
-		node.to = 1 - object.TextTransparency
-		node.f = if string.find(object.FontFace.Family, "Fredoka") then "h" else "b"
-		node.x = object.TextXAlignment.Name
-		node.y = object.TextYAlignment.Name
-		node.w = object.TextWrapped
-		node.l = object.LineHeight
-	end
-	if object:IsA("ScrollingFrame") then
-		node.clip = true
-		node.scroll = { object.CanvasPosition.X, object.CanvasPosition.Y }
-	end
-	if object.ClipsDescendants then
-		node.clip = true
-	end
-	for _, child in own.Children do
-		if child:IsA("GuiObject") then
-			if child.Visible then
-				table.insert(node.kids, dump(child))
-			end
-		elseif child.ClassName == "UICorner" then
-			node.k = { child.CornerRadius.Scale, child.CornerRadius.Offset }
-		elseif child.ClassName == "UIStroke" and child.Enabled ~= false then
-			node.st = { child.Thickness, color(child.Color) }
-		end
-	end
-	return node
-end
 
 local nothing = setmetatable({}, {
 	__index = function()

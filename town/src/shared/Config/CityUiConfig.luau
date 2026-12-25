@@ -11,6 +11,8 @@ export type View = {
 	PitchMax: number,
 }
 
+export type Box = { Low: Vector3, High: Vector3 }
+
 local function cave(yaw: number, pitch: number, limit: number?): View
 	return { Yaw = yaw, Pitch = pitch, YawLimit = limit or 34, PitchMin = -10, PitchMax = 28 }
 end
@@ -49,13 +51,79 @@ local CityUiConfig = {
 
 	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
 	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
-	LieFrom = 0.6, -- a seated golem's forearms stay below it and go with the body
+	LieFrom = 0.6, -- a seated golem's forearms stay below it: the camera goes around the body, and leans with them
 	LieTo = 0.85,
 	RefitDegrees = 4, -- a limb that has turned this far from where its cave was fitted to the screen is fitted anew
 	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near
 	LiePitchMost = 10, -- and at most, however the player turns the view: further out the floors are seen from below
 
+	-- How the camera leans with a limb that is propped up (ViewMath.Lean); body units and degrees
+	-- FitShare: of the turn to the side, when the cave is fitted to the screen; its near end may then stick out a little
+	Lean = { FitShare = 0.75, Least = 0.35, Out = 24, OutFrom = 0.7, OutMost = 20, Whole = 28 },
+	-- From one district to another the camera swings around the body; from further away than this, in body units, it cuts
+	SwingSeconds = 0.9,
+	SwingMost = 30,
+	SwingClear = 1.4, -- body units further out, halfway on a swing to the other side
+
 	DeckFieldOfView = 30, -- degrees
+	-- The city view: the free camera over an open district (Ui/CityOrbit). Degrees, and body units of the grid's body
+	-- part. Yaw 0 looks from the part's front to its back.
+	Orbit = {
+		FieldOfView = 40,
+		PitchMin = 20, -- above the horizon
+		PitchMax = 78,
+		PitchOver = 88, -- as steep as the eye is lifted when ground or a roof is in its way
+		-- The tilt the camera takes by itself, until the player tilts it: at street level, near enough to put things on cells, from far away
+		PitchNear = 27,
+		PitchFirst = 40,
+		PitchFar = 58,
+		Lift = 9, -- degrees the camera looks higher than at its place when tilted lowest: the sky is in the picture
+		Turned = 30,
+		-- North of each district, and how it opens: turned a little, on the side away from the head
+		North = { LeftShoulder = 0, RightShoulder = 0, Back = 180, Crown = 0 } :: { [string]: number },
+		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
+		HouseCells = 3, -- a house, so many cells high,
+		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
+		-- Layout pixels for a cell in the middle of the view as it opens: this share of the screen's shorter side, so that
+		-- a phone shows a street or two as well, and enough to tap buildings
+		FirstShare = 0.038,
+		FirstLeast = 15,
+		FirstMost = 34,
+		HandPixels = 34, -- and at least while a finger has something in hand to put on a cell
+		Around = 1.3, -- zoomed out: the district, and so much of what lies around it
+		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
+		EaseQuick = 2, -- it makes way so much quicker than the view glides otherwise
+		PullMost = 0.6, -- of the distance at street level: no nearer is the eye pulled in before the golem's stone
+		BrinkCells = 1, -- on either side of a terrace's brink the view sinks to the next one
+		-- Over hills the camera keeps its height; up a mountain it goes along (CityMath.Climb): from where the land, seen
+		-- as smoothly as a brush of SmoothCells paints it, is higher than HillMost, and within HillSoft more all the way
+		HillMost = 0.16,
+		HillFrom = 0.11,
+		HillSoft = 0.04,
+		SmoothCells = 3,
+		SightMost = 0.7, -- a mountain may not stand in the way over this much of the way from the eye to its place
+		-- Over a mountain's brow the land can't stay under a finger. When that would hold the view back to less than
+		-- BrowLeast of a slide over level ground, it goes on by BrowSlide of it.
+		BrowLeast = 0.1,
+		BrowSlide = 0.3,
+		Peak = 0.35, -- a castle stands on it: so much over a mountain's top is in the picture of the whole district
+		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
+		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
+		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist
+		KeyZoom = 0.8, -- one press of a zoom key
+		EdgeSeconds = 0.12, -- the mouse rests at the edge of the screen this long before the view slides
+		-- Signs over buildings thin out with distance: a cell narrower than this many layout pixels shows only the
+		-- signs that tell of trouble, and none of the small ones
+		SignsFrom = 13,
+		GridCells = 5, -- the grid of cells shows this far around the thing or brush in hand
+		-- Stone of the golem beside a deck that the eye must not go into: his head between the shoulders, and his
+		-- trunk and head before the back. Measured as GolemShape does.
+		Body = {
+			LeftShoulder = { { Low = Vector3.new(-0.7, 0.2, -0.95), High = Vector3.new(0.7, 2.3, 0.95) } },
+			RightShoulder = { { Low = Vector3.new(-0.7, 0.2, -0.95), High = Vector3.new(0.7, 2.3, 0.95) } },
+			Back = { { Low = Vector3.new(-2.2, -2.4, -1.3), High = Vector3.new(2.2, 2.3, 0.45) } },
+		} :: { [string]: { Box } },
+	},
 	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
 	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.
 	NearShare = 0.5,
@@ -69,6 +137,9 @@ local CityUiConfig = {
 	DeckPixels = 38,
 	ShelfPixels = 30, -- on terraces, which are seen from lower down: more rows fit, and the far ones stay wide enough
 	PanSpeed = 620, -- layout pixels a second, for held keys and at the edge of the picture
+	GridFrom = 11, -- layout pixels a cell is wide at least for the lines of the grid to show
+	UnfoldBelow = 12, -- people who ever lived here: below, the city view opens with the whole request, not its short line
+	AsideSeconds = 0.6, -- the view glides this long before it slides again to show a building beside its card
 	EdgePixels = 30, -- so near the edge a finger that paints moves the view along
 	EdgeSeconds = 0.22, -- after resting there this long
 	FirstGrid = "LeftShoulder" :: GridConfig.GridId, -- what "Outside" opens first

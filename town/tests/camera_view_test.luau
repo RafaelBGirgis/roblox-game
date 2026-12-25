@@ -235,25 +235,42 @@ return function(h)
 		local around = if options and options.Old
 			then body
 			else ViewMath.Facing(body, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
-		local fit = ViewMath.FitOrbit(
-			if options and options.Old then corners else ViewMath.Turned(corners, around, base.Rotation),
-			view.Yaw,
-			view.Pitch,
-			FOV,
-			screen.View.Y,
-			offset,
-			room,
-			UiConfig.CaveNearest
-		)
+		-- A limb that is propped up: the camera leans with it, not into the ground
+		local target = base * (middle * scale)
+		local _, lies = ViewMath.Facing(body, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
+		local opening = if grid.Faces == "Back" then -base.LookVector else base.LookVector
+		local beside = body:VectorToObjectSpace((target - root.Position) / scale) + v(0, BodyConfig.SitUnits, 0)
+		local function lean(pitch, distance)
+			if options and options.Old then
+				return 0, 0
+			end
+			return ViewMath.Lean(pitch, opening, lies, beside, distance, CityUiConfig.Lean)
+		end
+		local fit = UiConfig.CaveNearest
+		local aside, down
+		for _ = 1, 4 do -- how far it leans depends on how far away it is
+			aside, down = lean(view.Pitch, fit)
+			fit = ViewMath.FitOrbit(
+				if options and options.Old then corners else ViewMath.Turned(corners, around, base.Rotation),
+				view.Yaw + aside * CityUiConfig.Lean.FitShare,
+				view.Pitch + down,
+				FOV,
+				screen.View.Y,
+				offset,
+				room,
+				UiConfig.CaveNearest
+			)
+		end
 		local zoom = options and options.Zoom or 1
 		local pan = options and options.Pan or v()
-		local target = base * (middle * scale)
-		local facing, lies = ViewMath.Facing(body, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
+		local facing = ViewMath.Facing(body, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
 		local pitch = options and options.Pitch or view.Pitch
+		aside, down = lean(pitch, fit * zoom)
+		pitch += down
 		local camera = ViewMath.Orbit(
 			target + base.Rotation:VectorToWorldSpace(pan) * scale,
 			if options and options.Old then body else facing,
-			view.Yaw + (options and options.Yaw or 0),
+			view.Yaw + aside + (options and options.Yaw or 0),
 			if options and options.Old
 				then pitch
 				else ViewMath.LiePitch(pitch, lies, CityUiConfig.LiePitch, CityUiConfig.LiePitchMost),
@@ -552,10 +569,77 @@ return function(h)
 		end
 	)
 
+	test("a seated golem's arms lean back, and their caves are seen nearly square, from over the ground", function()
+		local OLD, NEW, NEAR = 0, 0, 0
+		for _, id in { "LeftArm", "RightArm" } do
+			local view = CityUiConfig.Views[id]
+			for _, scale in SCALES do
+				for name, screen in SCREENS do
+					for _, whole in { false, true } do
+						for _, zoom in { UiConfig.CaveZoomMin, 1, UiConfig.CaveZoomMax } do
+							for _, pitch in { view.PitchMin, view.Pitch, view.PitchMax } do
+								local with = { Whole = whole, Zoom = zoom, Pitch = pitch }
+								local shot = shoot(id, SIT, scale, screen, with)
+								local label = `{id} x{scale} {name} whole {whole} zoom {zoom} pitch {pitch}`
+								check(finite(shot.Camera), `{label}: not a number`)
+								local ground = shot.Root.Position.Y - BodyConfig.SitUnits * scale
+								local over = (shot.Camera.Position.Y - ground) / scale
+								check(over > 0.15, `{label}: only {over} body units over the ground`)
+								with.Old = true
+								local old = shoot(id, SIT, scale, screen, with)
+								local before = 0
+								if pitch == view.Pitch then
+									local off = math.deg(math.acos(math.min(1, shot.Camera.LookVector:Dot(shot.Into))))
+									local was = math.deg(math.acos(math.min(1, old.Camera.LookVector:Dot(old.Into))))
+									OLD, NEW = math.max(OLD, was), math.max(NEW, off)
+									if not whole and zoom < 1 then
+										NEAR = math.max(NEAR, off)
+									end
+								end
+								-- Nothing of the body comes before the cave that was not there before
+								local now = 0
+								for _, solid in solids(shot, scale) do
+									if solid.On == GridConfig.Grids[id].BodyPart then
+										continue
+									end
+									local spots = { shot.Target }
+									for _, corner in shot.Corners do
+										table.insert(
+											spots,
+											shot.Target + shot.Base.Rotation:VectorToWorldSpace(corner) * scale
+										)
+									end
+									for _, spot in spots do
+										if crosses(solid.At, solid.Size, 0, shot.Camera.Position, spot) then
+											now += 1
+										end
+										if crosses(solid.At, solid.Size, 0, old.Camera.Position, spot) then
+											before += 1
+										end
+									end
+								end
+								-- One corner behind his knee, for every kind of golem, is no matter
+								check(
+									pitch ~= view.Pitch or now <= before + 6,
+									`{label}: {now} looks are blocked by the body, before {before}`
+								)
+							end
+						end
+					end
+				end
+			end
+		end
+		print(`      a seated arm is seen {NEW} degrees off square at most, from near {NEAR}, not {OLD}`)
+		check(OLD > 30, `the old view was {OLD} degrees off`)
+		check(NEAR < 8, `from near {NEAR} degrees off square`)
+		check(NEW < 25, `{NEW} degrees off square`)
+	end)
+
+	-- But for a seated golem's arms (the test above): the camera leans with them
 	test("no other view moves: chest, arms, skull and a standing leg are seen around the body, as before", function()
 		for _, pose in { SIT, REST } do
 			for _, id in CAVES do
-				if pose == REST or not table.find(LEGS, id) then
+				if pose == REST or not (table.find(LEGS, id) or string.find(id, "Arm")) then
 					for _, scale in { 4, 14 } do
 						local shot = shoot(id, pose, scale, SCREENS.Desktop, { Yaw = 11, Pitch = 17 })
 						local old = shoot(id, pose, scale, SCREENS.Desktop, { Yaw = 11, Pitch = 17, Old = true })
