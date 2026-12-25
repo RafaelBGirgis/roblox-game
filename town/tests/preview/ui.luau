@@ -260,6 +260,18 @@ build("card_keep_desktop", kingdom, 1400, 820, "Keys", "Crown", "Place", functio
 	view.SetMode("Building")
 	view.SetBuilding(CityFeed.Inspect(kingdom, kingdom.Buildings[8], nil, false))
 end)
+-- The smallest phone: all a card says has to fit over its keys
+for index, name in { [2] = "house2", [6] = "market" } do
+	build(`card_{name}_small`, village, 568, 262, "Touch", "LeftShoulder", "Place", function(view)
+		local building = village.Buildings[index]
+		view.SetMode("Building")
+		view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(village, building), false))
+	end)
+end
+build("card_keep_small", kingdom, 568, 262, "Touch", "Crown", "Place", function(view)
+	view.SetMode("Building")
+	view.SetBuilding(CityFeed.Inspect(kingdom, kingdom.Buildings[8], nil, false))
+end)
 build("card_courtiers_phone", kingdom, 740, 302, "Touch", "RightShoulder", "Place", function(view)
 	local house = kingdom.Buildings[10]
 	view.SetMode("Building")

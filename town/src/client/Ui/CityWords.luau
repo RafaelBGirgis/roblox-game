@@ -8,6 +8,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local Core = require(Shared.Sim.Kingdom.Core)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
@@ -732,6 +733,7 @@ function CityWords.Rise(state: State, building: Building): Rise
 		local cost = CityWords.Cost(state, following.Cost, following.Coins)
 		local missing = if most < following.People
 			then `Grows further at {following.People} people. You had {most}.`
+			elseif building.Health < TownConfig.BrokenBelow then "It needs mending first."
 			else CityWords.Missing(cost)
 		return {
 			Can = missing == nil,
@@ -766,6 +768,75 @@ function CityWords.Rise(state: State, building: Building): Rise
 		Cost = cost,
 		Level = building.Level + 1,
 	}
+end
+
+-- A whole number as it is, anything else with one place: "3", "4.5".
+local function plain(value: number): string
+	return if math.abs(value - math.round(value)) < 0.05
+		then tostring(math.round(value))
+		else string.format("%.1f", value)
+end
+
+-- Which level a building has, of how many, and what the next one gives: only what the rules change for its kind.
+-- nil for a kind that never rises. Next is nil at the top.
+export type Grade = { Level: number, Of: number, Text: string, Next: string? }
+function CityWords.Grade(building: Building): Grade?
+	local config = CityConfig[building.Kind]
+	local top = if building.Kind == "House" then #PeopleConfig.Order elseif config.Levels then #config.Levels + 1 else 1
+	if top <= 1 then
+		return nil
+	end
+	local level = math.clamp(building.Level, 1, top)
+	local grade: Grade = { Level = level, Of = top, Text = `Level {level} of {top}`, Next = nil }
+	if level >= top then
+		return grade
+	end
+	local gains: { string } = {}
+	if building.Kind == "House" then
+		local rank = PeopleConfig.Ranks[PeopleConfig.Order[level]]
+		local above = PeopleConfig.Ranks[PeopleConfig.Order[level + 1]]
+		local more = above.PerHouse - rank.PerHouse
+		local text = `a home for {above.PerHouse} {above.Name}`
+		if more > 0 then
+			text ..= `, {plural(more, "more person", "more people")}`
+		end
+		table.insert(gains, text .. ".")
+	else
+		-- The same building one level up, asked the way the rules ask
+		local higher = table.clone(building)
+		higher.Level = level + 1
+		local now, after = Core.Worth(building), Core.Worth(higher)
+		if config.Stock then
+			local more = config.Stock * (after - now)
+			table.insert(gains, `stores hold up to {plain(more)} more of each good.`)
+		end
+		if config.Serves and config.Range then
+			local more = config.Range * (after - now)
+			table.insert(gains, `reaches {plain(more)} {if more == 1 then "step" else "steps"} further.`)
+		end
+		if config.Soldiers then
+			local more = math.floor(config.Soldiers * after) - math.floor(config.Soldiers * now)
+			table.insert(gains, `room for {plural(more, "more soldier", "more soldiers")}.`)
+		elseif config.Defence then
+			-- Barracks never shoot, so their Defence is not counted
+			table.insert(gains, `arrows hit {plain(config.Defence * after)}, not {plain(config.Defence * now)}.`)
+		end
+		if building.Kind == "Keep" and level + 1 == TownConfig.Kingdom.CastleKeepLevel then
+			table.insert(gains, "castle rank +1.")
+		end
+		if config.Upkeep > 0 then
+			-- Upkeep is paid once for every level
+			table.insert(gains, `upkeep +{plain(config.Upkeep)} a minute.`)
+		end
+	end
+	if #gains == 0 then
+		return grade
+	end
+	for index, gain in gains do
+		gains[index] = if index == 1 then gain else string.upper(string.sub(gain, 1, 1)) .. string.sub(gain, 2)
+	end
+	grade.Next = "Next: " .. table.concat(gains, " ")
+	return grade
 end
 
 function CityWords.HouseRank(building: Building): Rank
