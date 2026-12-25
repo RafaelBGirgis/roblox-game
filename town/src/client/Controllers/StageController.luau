@@ -79,6 +79,29 @@ local function onChanged(townId: number, state: KingdomState, patch: { [string]:
 	end
 end
 
+-- Rock crumbles where the people have dug a cell ("Painted" with Id "Dig": Grid, Cells), in every kingdom that is drawn, and
+-- where somebody else filled one. What this player fills is rock again under the finger (CityController), not when the
+-- server has heard of it. The chips need the cave and where its cells are, not the land of the state, so it does not
+-- matter whether the patch with the open cells came before the event or comes after it.
+local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
+	if StageController.People then
+		StageController.People.Event(townId, event)
+	end
+	local renderer, grid, cells = StageController.Renderer, event.Grid, event.Cells
+	if event.Kind ~= "Painted" or renderer == nil or grid == nil or cells == nil or #cells == 0 then
+		return
+	end
+	local fill = event.Id == "Fill"
+	if event.Id ~= "Dig" and not (fill and townId ~= (Players.LocalPlayer :: Player).UserId) then
+		return
+	end
+	-- Only on the body the kingdom is drawn on now: none yet, or one that is gone, shows nothing
+	local host = hosts[townId]
+	if host and store.HostOf(townId) == host then
+		renderer.Crumble(host, grid, cells, fill)
+	end
+end
+
 -- Draws a change; without `townId` one of the player's own that the server has not confirmed yet.
 function StageController.Patch(patch: { [string]: any }, townId: number?)
 	local host = hosts[townId or (Players.LocalPlayer :: Player).UserId]
@@ -158,25 +181,7 @@ function StageController:Init(controllers: { [string]: any })
 	useQuality(Quality.Name(picker))
 	store.Changed:Connect(onChanged)
 	store.Removed:Connect(forget)
-	store.Event:Connect(function(townId: number, event: KingdomTypes.KingdomEvent)
-		if StageController.People then
-			StageController.People.Event(townId, event)
-		end
-		-- What the player fills is rock again under the finger, not when the server has heard of it. Digging takes the
-		-- people their time, for everybody.
-		if event.Kind == "Painted" and (event.Id == "Dig" or townId ~= (Players.LocalPlayer :: Player).UserId) then
-			local host = hosts[townId]
-			if
-				host
-				and event.Grid
-				and event.Cells
-				and StageController.Renderer
-				and (event.Id == "Dig" or event.Id == "Fill")
-			then
-				StageController.Renderer.Crumble(host, event.Grid, event.Cells, event.Id == "Fill")
-			end
-		end
-	end)
+	store.Event:Connect(onEvent)
 end
 
 function StageController:Start()

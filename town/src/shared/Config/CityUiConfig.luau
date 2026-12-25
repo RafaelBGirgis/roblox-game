@@ -42,14 +42,15 @@ local CityUiConfig = {
 	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
 	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.
 	NearShare = 0.5,
-	ShelfShare = 0.8, -- the same as NearShare, on terraces: the view reaches their corners only from further out
+	ShelfShare = 0.5, -- the same as NearShare, on terraces
+	ShelfRamp = 2, -- cells on either side of a terrace's brink over which the view climbs to the next one
 	WholeShare = 0.8,
 	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
 	-- middle, and all are seen aslant.
 	NearZoomMost = 1.1, -- on big screens; where cells would be smaller than this makes them, all of the grid is shown
 	CavePixels = 27,
 	DeckPixels = 38,
-	ShelfPixels = 23, -- on terraces, some of which are much nearer than their middle
+	ShelfPixels = 30, -- on terraces, which are seen from lower down: more rows fit, and the far ones stay wide enough
 	PanSpeed = 620, -- layout pixels a second, for held keys and at the edge of the picture
 	EdgePixels = 30, -- so near the edge a finger that paints moves the view along
 	EdgeSeconds = 0.22, -- after resting there this long
@@ -57,11 +58,9 @@ local CityUiConfig = {
 
 	-- Strokes
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
-	BatchCells = 40, -- in one Paint remote
+	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
-	MostMarks = 600, -- cells waiting to be dug at once
-	MarkDots = 260, -- of them drawn at once
 
 	-- The first minutes
 	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained

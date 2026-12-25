@@ -14,8 +14,6 @@ local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 
-local CityLand = require(script.Parent.CityLand)
-
 type State = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
 type GridId = KingdomTypes.GridId
@@ -417,7 +415,7 @@ end
 
 -- What is still to be dug: "34 squares left, about 40 s". nil when nothing is.
 function CityWords.Digging(state: State): string?
-	local left = CityLand.Count(state)
+	local left = KingdomSim.MarkCount(state)
 	if left == 0 then
 		return nil
 	end
