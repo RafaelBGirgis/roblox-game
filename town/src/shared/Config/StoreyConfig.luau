@@ -103,6 +103,7 @@ return table.freeze({
 	Price = table.freeze(Price),
 	Cell = table.freeze({ Wood = 1 }) :: Goods, -- a cell of floor; all of it comes back when the cell is taken away
 	Toil = 1, -- how long a cell of floor takes, in cells of plain rock beside the heart
+	AskFrom = 25, -- people: from then on they ask for the first stairs themselves (KingdomRequestConfig.SecondFloor)
 	MostMarks = 300, -- cells of floor marked and not yet laid, in all storeys
 	-- For drawing: a floor's edge has a post at least every so many cells
 	PostEvery = 5,

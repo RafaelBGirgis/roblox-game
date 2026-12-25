@@ -172,7 +172,7 @@ return function(h)
 			for good in request.Reward do
 				check(GoodsConfig[good], `{id} gives {good}`)
 			end
-			local goal, argument = string.match(request.Goal, "^(%a+):?(%a*)$")
+			local goal, argument = string.match(request.Goal, "^(%a+):?(%w*)$")
 			if goal == "People" then
 				check(request.Amount > people, `{id} asks for fewer people than before`)
 				people = request.Amount

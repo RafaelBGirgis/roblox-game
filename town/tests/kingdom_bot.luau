@@ -654,7 +654,7 @@ return function(h)
 			local request = state.Request and KingdomRequestConfig[state.Request.Kind]
 			local goal, argument = "", ""
 			if request then
-				goal, argument = string.match(request.Goal, "^(%a+):?(%a*)$")
+				goal, argument = string.match(request.Goal, "^(%a+):?(%w*)$")
 			end
 
 			-- Homes that ask to rise, as long as enough hands are left for the simple work
@@ -795,6 +795,22 @@ return function(h)
 					end
 				end
 				if KingdomSim.Paint(state, "Chest", cells, "Floor") > 0 then
+					return 4
+				end
+			elseif goal == "Storey" then
+				local low = KingdomSim.LowForStorey(state, argument)
+				local raising = state.Raising and state.Raising.Chest
+				if #low > 0 and (raising == nil or #raising == 0) then
+					local places = {}
+					for _, cell in low do
+						local column, row = Grid.At("Chest", cell)
+						table.insert(places, { X = column - 0.5, Y = row - 0.5 })
+					end
+					if KingdomSim.Carve(state, "Chest", "Raise", places, 1) > 0 then
+						return 4
+					end
+				elseif KingdomSim.CanOpenStorey(state, argument) then
+					KingdomSim.OpenStorey(state, argument)
 					return 4
 				end
 			elseif goal == "Join" then

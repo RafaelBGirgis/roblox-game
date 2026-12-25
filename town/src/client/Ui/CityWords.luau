@@ -1121,7 +1121,8 @@ export type Goal = {
 	Tool: Tool?, -- to be painted with
 	Building: number?, -- to be looked at
 	Grid: GridId?, -- where, if they said so or there is only one sensible place
-	Cell: number?, -- a way to dig or draw to
+	Cell: number?, -- a way to dig or draw to, or where stairs will stand
+	Floor: GridId?, -- to be reached by new stairs
 	Place: string?, -- in the world
 	Page: ("Goods" | "People" | "Castle")?, -- of the kingdom sheet, when there is nothing to show in the world
 	Sheet: Sheet?, -- the building's own sheet: that is where it is done
@@ -1270,7 +1271,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	end
 	local kind: string?, tool: Tool?, building: Building?, cell: number? = nil, nil, nil, nil
 	local page: ("Goods" | "People" | "Castle")? = nil
-	local sheet: Sheet? = nil
+	local sheet: Sheet?, floor: GridId? = nil, nil
 	if verb == "Build" and CityConfig[what] then
 		kind = what
 	elseif verb == "People" then
@@ -1308,6 +1309,13 @@ function CityWords.Goal(state: State, config: any): Goal?
 		end
 		if grid then
 			tool = if CityWords.IsRock(grid) then "Dig" else "Road"
+		end
+	elseif verb == "Storey" then
+		-- With the brush for ceilings in hand they are shown in colours: that is what is missing most of the time
+		tool = "Raise"
+		if GridConfig.Grids[what :: GridId] then
+			floor = what :: GridId
+			cell = select(2, KingdomSim.LowForStorey(state, what :: GridId))
 		end
 	elseif verb == "Walls" or verb == "Moat" or verb == "Keep" then
 		building = find(state, function(each)
@@ -1366,6 +1374,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 		Building = if building then building.Id else nil,
 		Grid = grid,
 		Cell = cell,
+		Floor = floor,
 		Place = config.Place,
 		Page = page,
 		Sheet = sheet,

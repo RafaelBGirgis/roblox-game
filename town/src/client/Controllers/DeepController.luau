@@ -126,6 +126,8 @@ end
 
 -- Striking -------------------------------------------------------------------------------------------------------------
 
+local misses, hintedUntil = 0, 0 -- strikes at nothing in a row, and when the next word about it may come
+
 -- At the nearest mob in reach, else the nearest vein, else where the hero goes or looks.
 local function strikeWay(body: Model, from: Vector3): Vector3
 	local best: Vector3?, nearest = nil, RULES.Hit.Reach
@@ -149,6 +151,36 @@ local function strikeWay(body: Model, from: Vector3): Vector3
 	return walkWay(body) or (if look.Magnitude > 0.05 then look.Unit else cameraWay())
 end
 
+-- Who strikes at nothing a few times in a row is told what there is to hit, and where.
+local function tellWhere(from: Vector3)
+	local hint = RULES.MissHint
+	local vein = DeepWorld.NearestVein(from)
+	local way = if vein then flat(vein - from) else nil
+	local far = if way then way.Magnitude else math.huge
+	local now = os.clock()
+	if DeepMobs.Nearest(from, RULES.Hit.Reach) or far < RULES.Hit.Reach + 12 then
+		misses = 0
+		return
+	end
+	misses += 1
+	if misses < hint.After or now < hintedUntil then
+		return
+	end
+	misses, hintedUntil = 0, now + hint.Pause
+	if way == nil then
+		view.Notice("Nothing to hit here. Strike at monsters and at ore in the walls.", "Info")
+		return
+	end
+	local ahead = cameraWay()
+	local forward, right = way.Unit:Dot(ahead), way.Unit:Dot(Vector3.new(-ahead.Z, 0, ahead.X))
+	local side = if forward > 0.7
+		then "ahead"
+		elseif forward < -0.7 then "behind you"
+		elseif right > 0 then "to your right"
+		else "to your left"
+	view.Notice(`Nothing to hit here. The nearest ore is {side}, {math.ceil(far / 10) * 10} steps away.`, "Info")
+end
+
 local function canAct(): boolean
 	return state ~= nil and number ~= nil and number > 0 and not state.Down and not view.IsOpen()
 end
@@ -164,6 +196,7 @@ local function strike()
 	comboUntil = now + RULES.Combo.Within
 	Remotes.FireServer("DeepHit", strikeWay(body, from))
 	DeepFx.Swing(player.UserId, combo)
+	tellWhere(from)
 end
 
 local function dash()

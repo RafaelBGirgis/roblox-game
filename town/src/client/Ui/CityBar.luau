@@ -248,7 +248,13 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		signature = sign
 		local room = layout.Panel
 		Layout.Place(tabsBox, { X = 0, Y = 0, W = layout.Tabs.W, H = layout.Tabs.H })
-		Layout.Place(list, { X = 0, Y = layout.Cards.Y - room.Y, W = layout.Cards.W, H = layout.Cards.H })
+		-- No wider than its tiles: a list takes every touch on it, and beside them the land is to be moved
+		local size, gap = layout.Card, CityLayout.CardGap
+		local all = #cards * (size.W + gap) + 4
+		Layout.Place(
+			list,
+			{ X = 0, Y = layout.Cards.Y - room.Y, W = math.min(layout.Cards.W, all), H = layout.Cards.H }
+		)
 		local x = 0
 		for _, info in CityWords.Groups do
 			local key = tabs[info.Id]
@@ -263,13 +269,12 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		list:ClearAllChildren()
 		table.clear(tiles)
 		order = {}
-		local size, gap = layout.Card, CityLayout.CardGap
 		for place, info in cards do
 			makeTile(info, { X = 2 + (place - 1) * (size.W + gap), Y = 2, W = size.W, H = size.H })
 			table.insert(order, info.Kind)
 		end
 		list.ScrollingDirection = Enum.ScrollingDirection.X
-		list.CanvasSize = UDim2.fromOffset(#cards * (size.W + gap) + 4, 0)
+		list.CanvasSize = UDim2.fromOffset(all, 0)
 		if not sameGroup then
 			list.CanvasPosition = Vector2.zero
 		end

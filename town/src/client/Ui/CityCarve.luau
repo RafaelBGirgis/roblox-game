@@ -79,6 +79,36 @@ function CityCarve.Over(id: GridId, kind: string, plot: number, turn: number): {
 	return places
 end
 
+-- Some cells as a line for the smallest brush, row by row.
+function CityCarve.Through(id: GridId, cells: { number }): { Vector2 }
+	local places: { Vector2 } = {}
+	local sorted = table.clone(cells)
+	table.sort(sorted)
+	for _, cell in sorted do
+		local column, row = Grid.At(id, cell)
+		table.insert(places, Vector2.new(column - 0.5, row - 0.5))
+	end
+	return places
+end
+
+-- Whether people are to raise the ceiling over all of these cells already.
+function CityCarve.Raises(state: State, id: GridId, cells: { number }): boolean
+	local waiting: { [number]: boolean } = {}
+	for _, nook in if state.Raising then state.Raising[id] or {} else {} do
+		waiting[nook] = true
+	end
+	for _, cell in cells do
+		local any = false -- not all of its corners need to be low
+		for _, nook in { Carve.NooksOf(id, cell) } do
+			any = any or waiting[nook] == true
+		end
+		if not any then
+			return false
+		end
+	end
+	return true
+end
+
 -- What is all that a building lacks at a place of a cavern: rock to be dug away, or a higher ceiling; and whether people
 -- are to do that already. nil when it stands there as it is, and when more than that is wrong.
 function CityCarve.Room(

@@ -741,6 +741,11 @@ function KingdomSim.CanOpenStorey(state: KingdomState, id: GridId): (boolean, st
 	return Storeys.CanOpen(state, id)
 end
 
+-- The cells whose ceiling has to be raised before the stairs to a storey fit, and the cell to look at for them
+function KingdomSim.LowForStorey(state: KingdomState, id: GridId): ({ number }, number)
+	return Storeys.Low(state, id), Storeys.Way(id)
+end
+
 -- Builds the stairs up to a storey (STOREYS.md), a key of StoreyConfig.Storeys, and their landing. Its floor is laid with
 -- KingdomSim.Paint(state, id, cells, "Floor").
 function KingdomSim.OpenStorey(state: KingdomState, id: GridId): (boolean, string?)

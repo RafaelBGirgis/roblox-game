@@ -5,8 +5,11 @@ local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local ExpeditionConfig = require(script.Parent.Parent.Parent.Config.ExpeditionConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
+local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
+local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
+local Storeys = require(script.Parent.Storeys)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Parent.Types)
 local UnlockConfig = require(script.Parent.Parent.Parent.Config.UnlockConfig)
@@ -25,7 +28,7 @@ local PAINTED: { [string]: boolean } = { Mark = true, Dig = true, Floor = true, 
 type Goal = { Name: string, Argument: string }
 local goals: { [string]: Goal } = {}
 for kind, request in KingdomRequestConfig do
-	local name, argument = string.match(request.Goal, "^(%a+):(%a+)$")
+	local name, argument = string.match(request.Goal, "^(%a+):(%w+)$")
 	goals[kind] = { Name = name or request.Goal, Argument = argument or "" }
 end
 
@@ -86,6 +89,8 @@ local function measure(
 		return if sensors.Friend then dt else 0, false
 	elseif name == "Sent" then
 		return state.Totals.Expeditions + #state.Expeditions, true
+	elseif name == "Storey" then
+		return if state.Open[argument :: any] then 1 else 0, true
 	elseif name == "Deep" then
 		return state.Totals.Deepest, true
 	elseif name == "Mined" then
@@ -134,6 +139,15 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 	elseif goal.Name == "Floor" then
 		-- A cavern has no room above another: its floors only cover pools (CAVERNS.md)
 		return not Grid.Shape(request.Grid or "Chest").Cavern
+	elseif goal.Name == "Storey" then
+		if not GridConfig.Caverns or state.MostPeople < StoreyConfig.AskFrom then
+			return false
+		end
+		-- Only where they fit, and once the stores hold what they cost, or everybody would wait for them instead of growing
+		local storey = goal.Argument :: any
+		local asked = state.Request and state.Request.Kind == kind
+		return state.Open[storey] == true
+			or Storeys.HasPlace(state, storey) and (asked or (Core.CanPay(state, Storeys.Cost(storey))))
 	elseif goal.Name == "Dig" or goal.Name == "Mark" then
 		local rock = 0
 		for _, id in Grid.Ids do

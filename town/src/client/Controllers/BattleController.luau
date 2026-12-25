@@ -281,6 +281,7 @@ local function sendEnter()
 end
 
 -- "Pumpkin Catapult x2, Water Cannon", or one weapon with what it does.
+local WEAPONS_NAMED = 3 -- kinds that a line of the card has room for
 local function listWeapons(found: { [string]: number }): string
 	local kinds = {}
 	for kind in found do
@@ -294,7 +295,11 @@ local function listWeapons(found: { [string]: number }): string
 		return a < b
 	end)
 	local parts = {}
-	for _, kind in kinds do
+	for index, kind in kinds do
+		if index > WEAPONS_NAMED and #kinds > WEAPONS_NAMED + 1 then
+			table.insert(parts, `and {#kinds - WEAPONS_NAMED} more`)
+			break
+		end
 		local count = found[kind]
 		table.insert(parts, BattleConfig.Weapons[kind].Name .. (if count > 1 then ` x{count}` else ""))
 	end

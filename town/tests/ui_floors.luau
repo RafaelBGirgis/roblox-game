@@ -242,6 +242,10 @@ do
 	if name == "computer" then
 		check(why ~= nil and written(string.sub(why, 1, 20)) ~= nil, `{name}: the key says why: {why}`)
 	end
+	if #(KingdomSim.LowForStorey(server, "Chest2")) > 0 then
+		press("^/Floors/Floor1$")
+		same(serve().Carve, 1, `{name}: a second press has the ceiling raised`)
+	end
 	-- High enough: one press, and the view goes up
 	server = town(true)
 	serve()

@@ -65,6 +65,7 @@ local swung: number? = nil -- how far round the body it goes (ViewMath.Swing)
 local glideSeconds = UiConfig.EnterSeconds
 local walkingFov: number? = nil -- Roblox's own field of view, while it is changed
 local leaving = false
+local arrivedAt = -math.huge -- when the body last jumped to another place
 
 local shakeStrength, shakeUntil = 0, 0
 local kickStrength, kickedAt = 0, -math.huge
@@ -433,7 +434,8 @@ local function stepKick(camera: Camera)
 end
 
 -- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
--- Roblox's camera reads its own direction back every frame, so once is enough.
+-- Roblox's camera reads its own direction back every frame. The place and the direction of a body may arrive one after the
+-- other, so it stays behind for a moment (UiConfig.ArriveSeconds).
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
@@ -444,13 +446,15 @@ local function stepArrival(camera: Camera)
 		cameOut = false -- the next thing he saw was his kingdom
 	end
 	if character == nil or root == nil or district ~= nil or leaving then
-		lastRoot = nil
+		lastRoot, arrivedAt = nil, -math.huge
 		return
 	end
 	local before = lastRoot
 	lastRoot = root.Position
 	-- Out of the golem is as far as any teleport, and the camera still looks the way it did in there
-	if not cameOut and (before == nil or (root.Position - before).Magnitude < UiConfig.TeleportStuds) then
+	if cameOut or (before and (root.Position - before).Magnitude >= UiConfig.TeleportStuds) then
+		arrivedAt = os.clock()
+	elseif os.clock() - arrivedAt > UiConfig.ArriveSeconds then
 		return
 	end
 	cameOut = false

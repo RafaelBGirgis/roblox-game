@@ -273,6 +273,52 @@ return function(h)
 		check(Grid.Reached(state).Chest2 and Grid.Reached(state).Chest3, "one walks up from floor to floor")
 	end)
 
+	test("they ask for the first stairs once the town can pay, and raising the ceiling makes room", function()
+		local state = KingdomSim.new(7, "Tester")
+		local config = h.load("Config/KingdomRequestConfig")
+		local function asks()
+			for _ = 1, 40 do
+				run(state, 30)
+				local request = state.Request
+				if request and request.Kind == "SecondFloor" then
+					return true
+				end
+				if request then
+					-- Everything else counts as done
+					request.Progress = 1
+					local goal = config[request.Kind].Goal
+					state.Request = nil
+					h.load("Sim/Kingdom/Core").Memory(state).Finished[request.Kind] = 1
+					check(goal ~= nil)
+				end
+			end
+			return false
+		end
+		state.MostPeople = StoreyConfig.AskFrom
+		state.Goods.Wood, state.Goods.Stone, state.Coins = 0, 0, 0
+		check(not asks(), "nobody asks for what can't be paid")
+		local goods, coins = KingdomSim.StoreyCost("Chest2")
+		h.load("Sim/Kingdom/Core").Memory(state).Finished = {}
+		for good, amount in goods do
+			state.Goods[good] = amount
+		end
+		state.Coins = coins
+		check(asks(), "they ask for stairs")
+		local low = KingdomSim.LowForStorey(state, "Chest2")
+		check(#low > 0, "the ceiling is low at first")
+		local rock = Carve.Rock("Chest", state.Land.Chest)
+		Carve.Put("Chest", state.Land.Chest, Carve.Lift("Chest", rock, low, 3))
+		check(#KingdomSim.LowForStorey(state, "Chest2") == 0, "and is high enough then")
+		for good, amount in goods do
+			state.Goods[good] = amount
+		end
+		state.Coins = coins
+		local open, why = KingdomSim.OpenStorey(state, "Chest2")
+		check(open, `{why}`)
+		run(state, 5)
+		check(state.Request == nil or state.Request.Kind ~= "SecondFloor", "and are happy with them")
+	end)
+
 	test("a town of forty has room for the price of the second floor; the third costs more", function()
 		local state = KingdomSim.new(7, "Test")
 		local second, coins = KingdomSim.StoreyCost("Chest2")

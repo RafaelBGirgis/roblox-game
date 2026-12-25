@@ -270,6 +270,8 @@ Act.see = {
 	AskedAt = 0,
 	PricedFloor = nil :: string?, -- the floor whose price was named last, and when
 	PricedAt = 0,
+	LowFloor = nil :: GridId?, -- a floor whose first press said that the ceiling is too low for its stairs
+	LowAt = 0,
 	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
 	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
@@ -2428,6 +2430,39 @@ function Act.stepFloor(way: number)
 	end
 end
 
+-- The stairs don't fit yet: shows where they will stand. Is only the ceiling too low there, a second press has it raised.
+function Act.roomForStairs(state: State, id: GridId, floor: CityFloors.Floor)
+	local low, way = KingdomSim.LowForStorey(state, id)
+	local cavern = CityFloors.Ground(id)
+	lookFor = way -- floors above each other count their cells alike
+	refresh()
+	if #low == 0 then
+		refuse(floor.Text)
+		return
+	elseif CityCarve.Raises(state, cavern, low) then
+		toast("They are still raising the ceiling for the stairs.", "Info")
+		return
+	end
+	local now = os.clock()
+	if Act.see.LowFloor ~= id or now - Act.see.LowAt > CityUiConfig.FloorAskSeconds then
+		Act.see.LowFloor, Act.see.LowAt = id, now
+		play("Pick")
+		toast("The ceiling is too low for stairs here. Press again to raise it.", "Info")
+		return
+	end
+	Act.see.LowFloor = nil
+	local count, reason = Act.carve.Draw(cavern, "Raise", CityCarve.Through(cavern, low), 1, state)
+	lastStroke = os.clock()
+	if count == 0 then
+		refuse(reason or "That can't be done here.")
+	else
+		play("Dig")
+		Feel.Buzz("Place")
+		toast("Your people raise the ceiling. Then the stairs can be built!", "Info")
+	end
+	refresh()
+end
+
 -- The key of a floor that isn't there yet: the server is asked for it, and the view goes there once it is.
 function Act.newFloor(id: string)
 	local state = mine()
@@ -2451,7 +2486,7 @@ function Act.newFloor(id: string)
 				Act.see.NewFloor, Act.see.AskedAt = floor.Id :: GridId, os.clock()
 				Remotes.FireServer("OpenStorey", id)
 			else
-				refuse(floor.Text)
+				Act.roomForStairs(state, id :: GridId, floor)
 			end
 			return
 		end
@@ -2541,7 +2576,10 @@ function takeUp(goal: CityWords.Goal)
 		refresh()
 	end
 	local building = if inspecting then CityWords.Building(state, inspecting) else nil
-	if goal.Cell then
+	if goal.Floor then
+		lookFor = goal.Cell
+		Act.newFloor(goal.Floor)
+	elseif goal.Cell then
 		lookFor = goal.Cell
 	elseif building then
 		lookFor = building.Plot

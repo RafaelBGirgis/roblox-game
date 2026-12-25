@@ -802,13 +802,17 @@ function BookView.new(root: Frame, actions: Actions)
 			tabHolder.Size = UDim2.fromOffset(page.W - 20, 56)
 			contentAt = { X = 14, Y = 122, W = page.W - 28, H = page.H - 132 }
 		end
+		-- With many pages on a low screen the tabs stand in two columns, without their names, so that a thumb hits each
+		local long, between = page.H - from - (if tight then 4 else 8), if tight then 2 else 3
+		local columns = if side and long / #pages < Theme.Tap + between then 2 else 1
 		for _, entry in pages do
 			local tab = tabs[entry.Key]
 			local key = tab.Key
 			if side then
-				local each = math.min(58, (page.H - from - (if tight then 4 else 8)) / #pages)
-				key.Root.Position = UDim2.fromOffset(0, index * each)
-				key.Root.Size = UDim2.fromOffset(162, each - (if tight then 2 else 3))
+				local each = math.min(58, long / math.ceil(#pages / columns))
+				local wide = 162 / columns
+				key.Root.Position = UDim2.fromOffset((index % columns) * wide, index // columns * each)
+				key.Root.Size = UDim2.fromOffset(if columns == 1 then wide else wide - between, each - between)
 			else
 				local each = (page.W - 20) / #pages
 				key.Root.Position = UDim2.fromOffset(index * each + 2, 0)
@@ -818,7 +822,7 @@ function BookView.new(root: Frame, actions: Actions)
 				key.Icon.Position = if side then UDim2.new(0, 22, 0.5, 0) else UDim2.new(0.5, 0, 0, 19)
 			end
 			if key.Label then
-				key.Label.Visible = side
+				key.Label.Visible = side and columns == 1
 			end
 			tab.Count.Position = if side then UDim2.new(1, -46, 0, 0) else UDim2.new(0, 0, 1, -19)
 			tab.Count.Size = if side then UDim2.new(0, 40, 1, 0) else UDim2.new(1, 0, 0, 16)

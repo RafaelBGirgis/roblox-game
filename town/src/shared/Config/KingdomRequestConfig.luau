@@ -11,7 +11,7 @@ export type Request = {
 	-- How it is measured. Totals, which count what is already there: "Build:<kind>" finished ones; "People" the most ever;
 	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Raised:<kind>" the highest level of one; "Join:<grid>" its way is reached by road or
 	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level;
-	-- "Sent" expeditions that ever set out; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
+	-- "Sent" expeditions that ever set out; "Storey:<grid>" its stairs stand; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
 	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers; "Wonder" wonders that stand.
 	-- From the moment they asked: "Mark" cells marked to be dug; "Dig" cells dug; "Floor", "Road", "Water" and "Wall" cells painted; "Gain:<good>"; "Feel:<sensor>", "Rest" and
 	-- "Friend" seconds.
@@ -172,6 +172,16 @@ ask(
 	"Upstairs! We have an UPSTAIRS!",
 	10,
 	{ Wood = 10 },
+	{ Grid = "Chest" }
+)
+ask(
+	"SecondFloor",
+	"Storey:Chest2",
+	1,
+	"It gets tight in here. Stairs to a floor above our heads?",
+	"Upstairs! We have an UPSTAIRS!",
+	20,
+	{ Wood = 30 },
 	{ Grid = "Chest" }
 )
 ask(

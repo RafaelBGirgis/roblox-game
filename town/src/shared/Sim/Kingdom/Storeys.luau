@@ -54,10 +54,9 @@ function Storeys.Cost(id: GridId): (Goods, number)
 	return price.Goods, price.Coins
 end
 
--- Why the place itself has no room for the stairs and their landing; nil when it has
-local function blocked(state: KingdomState, id: GridId): string?
+-- What is on the ground where the stairs go; nil when it is free
+local function taken(state: KingdomState, id: GridId): string?
 	local from = StoreyConfig.Storeys[id].Stairs.From :: GridId
-	local cavern = GridConfig.Grids[id].Over :: GridId
 	local ground, below = grounds[id], state.Land[from].Cells
 	for _, cell in ground.Well do
 		local letter = string.sub(below, cell, cell)
@@ -74,6 +73,17 @@ local function blocked(state: KingdomState, id: GridId): string?
 			return "Clear the road where the stairs go first."
 		end
 	end
+	return nil
+end
+
+-- Why the place itself has no room for the stairs and their landing; nil when it has
+local function blocked(state: KingdomState, id: GridId): string?
+	local why = taken(state, id)
+	if why then
+		return why
+	end
+	local cavern = GridConfig.Grids[id].Over :: GridId
+	local ground = grounds[id]
 	local rock = Carve.Rock(cavern, state.Land[cavern])
 	local lowest = math.min(Carve.Lowest(cavern, rock, ground.Well), Carve.Lowest(cavern, rock, ground.Landing))
 	if lowest < 1 then
@@ -92,6 +102,42 @@ local function blocked(state: KingdomState, id: GridId): string?
 		end
 	end
 	return nil
+end
+
+-- The cells of the stairs and their landing whose ceiling is too low for them, on the floor they start from; empty as well
+-- while more than that is wrong with the place
+function Storeys.Low(state: KingdomState, id: GridId): { number }
+	local from = StoreyConfig.Storeys[id].Stairs.From :: GridId
+	local list: { number } = {}
+	if state.Open[id] or not state.Open[from] then
+		return list
+	end
+	local cavern = GridConfig.Grids[id].Over :: GridId
+	local rock, needed =
+		Carve.Rock(cavern, state.Land[cavern]), StoreyConfig.Needs[GridConfig.Grids[id].Storey :: number]
+	for _, cells in { grounds[id].Well, grounds[id].Landing } do
+		for _, cell in cells do
+			local now = Carve.CeilingAt(cavern, rock, cell)
+			if now < 1 then
+				return {}
+			elseif now < needed then
+				table.insert(list, cell)
+			end
+		end
+	end
+	return list
+end
+
+-- Whether nothing is in the way of the stairs but, at most, a low ceiling
+function Storeys.HasPlace(state: KingdomState, id: GridId): boolean
+	return state.Open[StoreyConfig.Storeys[id].Stairs.From :: GridId] == true
+		and taken(state, id) == nil
+		and (#Storeys.Low(state, id) > 0 or blocked(state, id) == nil)
+end
+
+-- The way's cell on the floor they start from, and above: where to look for them
+function Storeys.Way(id: GridId): number
+	return grounds[id].Way
 end
 
 -- Whether the stairs to a storey can be built now; if not, why.

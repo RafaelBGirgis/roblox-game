@@ -530,7 +530,8 @@ local function stepStone(dt: number)
 		dt,
 		origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2),
 		above,
-		if Inside.IsStaged(id) then goal else nil
+		if Inside.IsStaged(id) then goal else nil,
+		camera.CFrame.Position
 	)
 	if goal and state and zoomHeldUntil == 0 then
 		stayUnder(dt, state, id, goal - origin)

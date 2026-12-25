@@ -26,6 +26,7 @@ local away: { Instance } = {} -- the island's Atmosphere, Sky and bloom, while t
 local dark: Sky? = nil
 local vault: Folder? = nil
 local vaultAt = Vector3.zero
+local vaultFar = 0
 local lantern: Part? = nil
 
 local function enter(above: boolean)
@@ -49,16 +50,18 @@ local function enter(above: boolean)
 end
 
 -- A dark box round the cavern, in the colour the fog ends in: there is no sky to see over the rock
-local function holdVault(middle: Vector3)
+local function holdVault(middle: Vector3, distance: number)
 	local folder = vault
-	if folder and vaultAt == middle then
+	-- On a phone all of a cavern is only seen from far away: the box grows in steps, or the camera would look at its outside
+	local far, thick =
+		math.max(LOOK.Vault, math.ceil((distance + LOOK.VaultStep / 4) / LOOK.VaultStep) * LOOK.VaultStep), 4
+	if folder and vaultAt == middle and vaultFar >= far then
 		return
 	elseif folder then
 		folder:Destroy()
 	end
 	local fresh = Instance.new("Folder")
 	fresh.Name = "InsideVault"
-	local far, thick = LOOK.Vault, 4
 	for _, way in { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis } do
 		for _, side in { -1, 1 } do
 			local part = Instance.new("Part")
@@ -73,7 +76,7 @@ local function holdVault(middle: Vector3)
 		end
 	end
 	fresh.Parent = workspace
-	vault, vaultAt = fresh, middle
+	vault, vaultAt, vaultFar = fresh, middle, far
 end
 
 local function dropLantern()
@@ -129,16 +132,18 @@ function InsideLight.Leave()
 end
 
 -- Every frame in a cave or cavern: `middle` is that of its floor in the world, `above` whether it is seen from above,
--- `head` where the hero's is, while there is one on foot.
-function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vector3?)
+-- `head` where the hero's is, while there is one on foot, `eye` the camera's place.
+function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vector3?, eye: Vector3?)
 	if not on then
 		enter(above)
 	end
 	local fog = if above then LOOK.Above else LOOK.Foot
+	local distance = if eye and above then (eye - middle).Magnitude else 0
+	local later = if above then math.max(0, distance + LOOK.Beyond - fog.Start) else 0 -- it begins behind the cavern however far the camera is
 	local share = 1 - math.exp(-dt * LOOK.Glide)
 	local exposure = if above then AIR.Exposure else AIR.ExposureFoot
 	for name, goal in
-		{ FogStart = fog.Start, FogEnd = fog.End, ExposureCompensation = exposure } :: { [string]: number }
+		{ FogStart = fog.Start + later, FogEnd = fog.End + later, ExposureCompensation = exposure } :: { [string]: number }
 	do
 		local now: number = wanted[name]
 		if now ~= goal then
@@ -176,7 +181,7 @@ function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vec
 		sky.Parent = Lighting
 		dark = sky
 	end
-	holdVault(middle)
+	holdVault(middle, distance)
 	if head and not above then
 		holdLantern(head)
 	else

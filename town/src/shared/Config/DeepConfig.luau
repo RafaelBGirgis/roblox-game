@@ -53,6 +53,7 @@ local Rules = {
 	Hit = { Reach = 15, Angle = 75, Cooldown = 0.42, Most = 3, Knock = 9, Stun = 0.35 },
 	-- Every third blow in a row is a big one
 	Combo = { Every = 3, Within = 1.1, Force = 1.8, Stun = 0.8, Knock = 20 },
+	MissHint = { After = 3, Pause = 25 }, -- strikes at nothing in a row, and seconds, until the next word on where ore is
 	Dash = { Speed = 130, Cooldown = 1.6, SafeSeconds = 0.45 },
 	HelpShare = 0.1, -- of a vein or mob, to get its loot
 

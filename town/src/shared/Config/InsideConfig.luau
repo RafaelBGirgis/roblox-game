@@ -273,11 +273,14 @@ return table.freeze({
 		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25, ExposureFoot = 0.25 }),
 		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
 		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
-		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away
+		Above = table.freeze({ Start = 640, End = 1000 }), -- or later: it begins `Beyond` studs behind its middle
+		Beyond = 260,
 		-- What the hero sees by where no lamp is near: a soft light over the head, on this screen only
 		Lantern = table.freeze({ Color = rgb(255, 214, 170), Range = 44, Brightness = 0.2, High = 7 }),
 		Glide = 5, -- how fast the fog moves when the view changes
-		Vault = 700, -- from the middle of the cavern to each side of the dark box around it, further than the camera goes
+		-- From the middle of the cavern to each side of the dark box around it; more, in steps, when the camera is further away
+		Vault = 700,
+		VaultStep = 400,
 	}),
 
 	Heroes = table.freeze(Heroes),

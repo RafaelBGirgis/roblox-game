@@ -609,11 +609,19 @@ local function play()
 	lighting.ClockTime, lighting.Brightness = 14, 2.5
 	frames(1)
 	check(lighting.ClockTime == 0 and lighting.Brightness == 0, "also after the server has written the time of day")
-	frames(60)
+	frames(120)
 	check(lighting.FogEnd == LIGHT.Foot.End, "the dark is near on foot")
 	Hero.SetView("Above")
 	frames(60)
-	check(lighting.FogStart == LIGHT.Above.Start, "and far from above")
+	local eye = (camera.CFrame.Position - origin).Magnitude
+	check(lighting.FogStart >= LIGHT.Above.Start and lighting.FogStart > eye, "and far from above")
+	do
+		local lid = math.huge
+		for _, part in vault and workspaceStub:FindFirstChild("InsideVault"):GetChildren() or {} do
+			lid = math.min(lid, (part.Position - origin).Magnitude)
+		end
+		check(lid > eye, `the camera is inside the dark vault: {eye} of {lid}`)
+	end
 
 	-- 4. From above ----------------------------------------------------------------------------------------------------------------
 
