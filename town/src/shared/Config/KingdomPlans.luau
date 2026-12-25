@@ -42,20 +42,6 @@ local function along(street: number, side: number, left: number, letters: string
 	return lots
 end
 
--- The same along a street that runs from front to back in this column, on its right (1) or left (-1) side
-local function beside(street: number, side: number, bottom: number, letters: string): { Lot }
-	local lots: { Lot } = {}
-	for letter in string.gmatch(letters, "%S") do
-		local size = SIZES[letter]
-		if size then
-			local column = street + side * (size[2] + 1) / 2
-			table.insert(lots, lot(column, bottom + (size[1] - 1) / 2, size[1], size[2], if side > 0 then 1 else 3))
-		end
-		bottom += if size then size[1] else 1
-	end
-	return lots
-end
-
 -- On the floor of a hall in a cave, `high` cells up to its ceiling. Where nothing is below, KingdomMaker lays floors.
 local function hall(floor: number, high: number, left: number, letters: string): { Lot }
 	local lots: { Lot } = {}
@@ -71,6 +57,7 @@ end
 
 local TASTE: { [string]: LotFinder.Taste } = {
 	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2.8, Apart = 2 },
+	Back = { Slope = 0.8, Door = 0.1, Touch = 5, Front = 1, Most = 2.8, Apart = 2 },
 	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 3.2, Apart = 2 },
 }
 
@@ -149,51 +136,22 @@ local function mirrored(stages: { Stage }, columns: number): { Stage }
 	return result
 end
 
-local Back: { Stage } = {
-	{ -- houses and workshops on the middle terrace
-		Strokes = { stroke("Road", 22, 11, 22, 20), stroke("Road", 1, 14, 42, 14) },
-		Lots = join(
-			along(14, -1, 1, "h h h h h h h"),
-			along(14, -1, 23, "h h h h h h l"),
-			along(14, 1, 1, "W W W W l"),
-			along(14, 1, 23, "W h h h h l")
-		),
+-- The town that spills over from the shoulders: a street winds along his back, past the way out of the chest, and an
+-- alley runs below it, where the houses thin out
+local Back: { Stage } = LotFinder.Stages("Back", {
+	{
+		Strokes = streets(LotFinder.Ring("Back", "Road", 4, "Out"), stroke("Road", 22, 7, 22, 8)),
+		Wishes = { wish("F", 1), wish("W", 3), wish("h", 9), wish("l", 4) },
 	},
-	{ -- fields on the upper one
-		Strokes = { stroke("Road", 22, 1, 22, 10), stroke("Road", 1, 4, 42, 4) },
-		Lots = join(
-			along(4, -1, 1, "W W W h h"),
-			along(4, -1, 23, "W W h h h l"),
-			along(4, 1, 1, "F F h h h l"),
-			along(4, 1, 23, "h F F F l")
-		),
+	{ -- up to the hollow behind his head
+		Strokes = streets(stroke("Road", 12, 1, 12, 7), stroke("Road", 31, 1, 31, 7), stroke("Road", 13, 1, 30, 1)),
+		Wishes = { wish("W", 2), wish("h", 12), wish("l", 4) },
 	},
-	{ -- alleys on the lowest one
-		Strokes = {
-			stroke("Road", 1, 21, 42, 21),
-			stroke("Road", 4, 22, 4, 30),
-			stroke("Road", 11, 22, 11, 30),
-			stroke("Road", 18, 22, 18, 30),
-			stroke("Road", 25, 22, 25, 30),
-			stroke("Road", 32, 22, 32, 30),
-			stroke("Road", 39, 22, 39, 30),
-		},
-		Lots = join(
-			beside(4, -1, 22, "h h h"),
-			beside(4, 1, 22, "W h l"),
-			beside(11, -1, 22, "h h h"),
-			beside(11, 1, 22, "h W l"),
-			beside(18, -1, 22, "h h h"),
-			beside(18, 1, 22, "W h l"),
-			beside(25, -1, 22, "h h h"),
-			beside(25, 1, 22, "h W l"),
-			beside(32, -1, 22, "W h l"),
-			beside(32, 1, 22, "h h h"),
-			beside(39, -1, 22, "h W l"),
-			beside(39, 1, 22, "h h h")
-		),
+	{ -- and down to where the rock begins
+		Strokes = streets(stroke("Road", 22, 9, 22, 11), LotFinder.Ring("Back", "Road", 2, "Out")),
+		Wishes = { wish("W", 1), wish("h", 8), wish("l", 5) },
 	},
-}
+}, TASTE.Back)
 
 local Chest: { Stage } = {
 	{ -- one gallery under the heart, and the ways to what is open

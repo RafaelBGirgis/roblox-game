@@ -174,7 +174,10 @@ def mix(a, b, t):
     return a + (b - a) * np.clip(t, 0, 1)[:, None]
 
 
-def colours(V, N, inside=None, calm=None):
+MEADOW = ("#76b02c", "#8ac036")  # the ground of his towns (art/land/mountains.py: FOOT, GREEN)
+
+
+def colours(V, N, inside=None, calm=None, rim=None):
     r1, r2, joint, moss, g1, g2 = [linear(c) for c in STYLE.colours]
     gap, stand, slow = boulders(V)
     fine = noise(V, 0.035)
@@ -184,8 +187,16 @@ def colours(V, N, inside=None, calm=None):
     C = mix(C, joint, seam * 0.8)
     C = mix(C, moss, seam * STYLE.moss * smooth(0.0, 0.6, up + 0.25 * slow))
     high = 0.2 * smooth(1.3, 1.5, V[:, 1]) * (np.abs(V[:, 0]) > 1) + 0.16 * smooth(2.2, 2.35, V[:, 1])  # greener above
+    # Behind the shoulders the green runs out over the rim of the town, and thins out lower down
+    high = high + 0.45 * smooth(0.95, 1.3, V[:, 1] + 0.1 * np.sin(5 * V[:, 0] + 1) + 0.12 * slow) * smooth(0.3, 0.5, V[:, 2]) * (V[:, 1] < 1.75)
     green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + STYLE.patches * slow + 0.03 * fine)
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
+    if rim is not None:
+        # The meadow of a town runs out over his boulders, over some further than over others, whatever stone he is of
+        reach = 0.13 + 0.08 * np.clip(stand, -1, 1) + 0.05 * slow
+        sod = smooth(reach + 0.07, reach - 0.07, rim) * smooth(-0.1, 0.45, up + 0.15 * slow)
+        turf = mix(np.broadcast_to(linear(MEADOW[0]), V.shape), linear(MEADOW[1]), 0.5 + 0.45 * slow)
+        C = mix(C, turf * (1 - 0.25 * seam)[:, None], sod)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
     C = C * (1 - 0.2 * smooth(0.3, 0.95, -up))[:, None]
     # What he has walked through clings to his feet: green around them. The soles are plain stone, for one looks at them
@@ -254,14 +265,56 @@ def torso(f, d):
             ((1.6, -0.42, -0.7), (0.52, 0.36, 0.34)),
         ):
             f.join(f.ell((s * at[0], DECK + at[1], at[2]), r), 0.2)
-        fall(f, (s * 1.44, 0), (0.69, 0.78), DECK, 0.9)
     f.join(f.ell((0, 0.62, 0.35), (1.0, 0.44, 0.6)), 0.2)  # a hunched back behind the head
     f.join(f.ell((0, -1.04, -1.1), (1.08, 0.17, 0.6)), 0.12)  # a ledge under the cave
-    # The back goes down in three steps
-    f.join(f.box((0, 0.1, 0.62), (2.1, 0.94, 0.95), 0.14), 0.12)
-    f.join(f.box((0, -0.4, 1.02), (2.08, 0.74, 0.98), 0.14), 0.12)
-    f.join(f.box((0, -0.86, 1.4), (2.06, 0.46, 1.1), 0.16), 0.12)
-    f.join(f.ell((0, -0.75, 0.75), (0.95, 0.55, 0.85)), 0.2)
+    # A round, hunched back: two uneven humps, and boulders down to the hips
+    f.join(f.ell((0, 0.35, 0.5), (1.3, 1.1, 0.95)), 0.25)
+    f.join(f.ell((-0.72, 0.62, 0.72), (0.78, 1.02, 0.72)), 0.3)
+    f.join(f.ell((0.62, 0.55, 0.8), (0.86, 0.9, 0.74)), 0.3)
+    f.join(f.ell((0.05, -0.45, 0.6), (1.12, 0.85, 0.72)), 0.3)
+    for id in ("LeftShoulder", "RightShoulder", "Back"):
+        foothill(f, d, id)
+
+
+def foothill(f, d, id, far=0.34, thick=0.45):
+    """The rock around a town: as high as its ground at the rim, and from there it rounds down into the body, so that the
+    mountain grows out of him. The boulders of rock() stand up out of it and lie sunk in it."""
+    top, off = slope(f, d, id)
+    out = np.maximum(off, 0)
+    ground = top - 0.25 * out - 1.5 * np.minimum(out, 0.35) ** 2 - 1.05 * np.maximum(out - 0.35, 0)
+    f.join(np.maximum(np.maximum(f.Y - ground, off - far), top - thick - f.Y), 0.1)
+    aside = off - 0.6
+    if id == "Back":  # behind the head only
+        aside = np.maximum(off - 0.3, 0.8 - f.Z)
+    elif id != "Crown":  # on its own side only
+        aside = np.maximum(aside, 0.3 - f.X * (-1 if id == "LeftShoulder" else 1))
+    f.cut(np.maximum(ground + 0.02 - f.Y, aside), 0.05)
+
+
+def slope(f, d, id):
+    """A town on a mountain: its ground at every X and Z, also beyond it, and how far outside its rim that is"""
+    look = lay(d, id)
+    top, off = look(f.X[:, 0, 0][:, None], f.Z[0, 0][None])
+    return top[:, None, :], off[:, None, :]
+
+
+def lay(d, id):
+    grid = d["Grids"][id]
+    low = np.array(grid["Steps"][0]["Low"]) + np.array(d["Poses"]["Rest"][grid["Part"]][:3])
+    cell, shape = grid["Cell"], (grid["Rows"], grid["Columns"])
+    pad = 12
+    rise = np.pad(np.array(grid["Rise"]).reshape(shape), pad, mode="edge")
+    land = np.pad(np.array(grid["Land"]).reshape(shape), pad)
+    _, near = ND.distance_transform_edt(~land, return_indices=True)
+    rise = rise[tuple(near)]  # beyond the rim it is as high as at the nearest place on it
+    off = ND.distance_transform_edt(~land) - ND.distance_transform_edt(land)
+    off = np.where(off > 0, off - 0.5, off + 0.5) * cell
+
+    def look(x, z):
+        at = np.stack(np.broadcast_arrays((z - low[2]) / cell - 0.5 + pad, (x - low[0]) / cell - 0.5 + pad))
+        return [ND.map_coordinates(a, at, order=1, mode="nearest").astype(np.float32) + more for a, more in ((rise, np.float32(low[1])), (off, np.float32(0)))]
+
+    return look
 
 
 def mouth(f, low, high, front, seed, grow=0.07, square=3.2, flare=0.3):
@@ -342,17 +395,6 @@ def hand(f, d, s):
     f.calm = np.maximum(f.calm, 0.45 * (1 - smooth(-0.05, 0.06, fingers)))
 
 
-def fall(f, middle, half, top, steep=0.5):
-    """Outside a deck the rock goes on falling, so that the mountain has no rim."""
-    qx = np.maximum(np.abs(f.X - middle[0]) - half[0] + 0.2, 0)
-    qz = np.maximum(np.abs(f.Z - middle[1]) - half[1] + 0.2, 0)
-    out = np.sqrt(qx**2 + qz**2) - 0.2
-    over = (top + 0.05 - steep * np.maximum(out - 0.06, 0) - f.Y) / 1.1
-    if middle[0]:  # only on this side
-        over = np.maximum(over, 0.3 - f.X * np.sign(middle[0]))
-    f.cut(over, 0.05)
-
-
 def upper_leg(f, d, s):
     f.join(f.cap((s * 0.57, -1.35, 0.28), (s * 0.6, -1.95, 0.3), 0.37, 0.38), 0.02)  # any further forward it would reach into the chest when he sits
     f.join(f.ell((s * 0.62, -1.75, 0.3), (0.46, 0.45, 0.38)), 0.1)
@@ -399,10 +441,10 @@ def head(f, d):
         for z in np.arange(-1.62, -1.1, 0.06):
             f.cut(f.cap((x0, y0, z), (x1, y1, z), r0, r1), 0.015)
     f.join(f.box((0, y + 0.56, 0), (1.8, 0.3, 1.8), 0.14), 0.1)  # boulders that the mountain on top stands on
-    fall(f, (0, 0), (0.782, 0.782), 2.26, 0.9)
     face = f.box((0, y - 0.06, -1.3), (1.3, 0.8, 0.5), 0.1)
     f.calm = np.maximum(f.calm, 0.75 * (1 - smooth(-0.1, 0.1, face)))
     f.Y, f.Z = f.Y + HEAD_Y, f.Z + HEAD_Z
+    foothill(f, d, "Crown", 0.2, 0.25)
 
 
 PARTS = {
@@ -432,22 +474,11 @@ def keep_free(f, name, d, rest):
     for id, grid in d["Grids"].items():
         if grid["Kind"] != "Deck" or grid["Part"] != name:
             continue
-        for step in grid["Steps"]:
-            low, high = np.array(step["Low"]) + rest, np.array(step["High"]) + rest
-            ground = low[1] - 0.06  # under the river beds (LandStyle.BaseTop)
-            grow = 0.0 if id == "Back" else 0.02
-            r = 0.2 if grid["Round"] else 0.001
-            qx = np.abs(f.X - (low[0] + high[0]) / 2) - (high[0] - low[0]) / 2 - grow + r
-            qz = np.abs(f.Z - (low[2] + high[2]) / 2) - (high[2] - low[2]) / 2 - grow + r
-            flat = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r
-            if id == "Back":  # the walls behind the shelves are fitted stones too, set back where they are uneven
-                flat = np.array(np.broadcast_to(flat, f.n))
-                I = np.argwhere(np.abs(flat) < 0.14)
-                gap, stand, _ = boulders(f.low + I * VOX)
-                deep = STYLE.crack * np.exp(-gap / STYLE.soft) + STYLE.bulge * (1 - np.clip(stand, -1, 1)) * 0.8
-                flat[tuple(I.T)] -= deep
-            over = np.maximum(flat, ground - f.Y)
-            f.cut(over, 0.001)
+        top, off = slope(f, d, id)
+        f.cut(np.maximum(top - 0.06 - f.Y, off - 0.01), 0.001)  # under the river beds (LandStyle.BaseTop)
+        # Outside the rim boulders lean back from it: no wall stands along it
+        wave = 0.02 * np.sin(9 * f.X + 1) * np.sin(11 * f.Z + 2)
+        f.cut(np.maximum(top - 0.015 + 1.3 * off + wave * smooth(0.02, 0.08, off) - f.Y, off - 0.3), 0.005)
     if name == "UpperTorso":  # room for the head between them
         f.cut(np.maximum(np.maximum(1.02 - f.Y, np.abs(f.X) - 0.72), f.Z - 0.78 - HEAD_Z), 0.02)
 
@@ -616,7 +647,13 @@ def main(body, folder, kind="Fieldstone", only=None):
                     a, b = np.array(grid["Low"]) + rest, np.array(grid["High"]) + rest
                     off = np.max(np.maximum(a - V, V - b), axis=1)
                     inside = 1 - smooth(0.02, 0.06, off)
-            C = colours(V, N, inside, calm)
+            rim = None
+            for id, grid in d["Grids"].items():
+                if grid["Kind"] == "Deck" and grid["Part"] == key and "Rise" in grid:
+                    top, off = lay(d, id)(V[:, 0], V[:, 2])
+                    off = np.maximum(off, 0) + np.maximum(top - 0.3 - V[:, 1], 0)
+                    rim = off if rim is None else np.minimum(rim, off)
+            C = colours(V, N, inside, calm, rim)
             if name == "Head":  # dark sockets, and the eyes' glow on them
                 C = lipped(V, sockets(V, C, linear(GLOW[kind])))
             shade.add(field, low)

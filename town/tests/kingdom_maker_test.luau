@@ -97,8 +97,12 @@ return function(h)
 			-- lots more (a third of the crown's). The crown is steep between its spurs, so it holds fewer
 			local mean = climbs / math.max(1, lots)
 			print(string.format("    %s: %d lots, the ground climbs %.3f under each", id, lots, mean))
-			check(lots >= (if id == "Crown" then 25 else 40), `{id}: {lots} lots`)
-			check(mean < (if id == "Crown" then 0.1 else 0.065), `{id}: the ground climbs {mean} under a lot`)
+			-- His back is small: the land ends where the rock begins
+			check(lots >= (if id == "Crown" then 25 elseif id == "Back" then 20 else 40), `{id}: {lots} lots`)
+			check(
+				mean < (if id == "Crown" or id == "Back" then 0.1 else 0.065),
+				`{id}: the ground climbs {mean} under a lot`
+			)
 		end
 		local state = KingdomMaker.OldMoss(-1, "Old Moss", 4)
 		local castle = KingdomSim.CastleOf(state)
@@ -134,7 +138,8 @@ return function(h)
 	end)
 
 	test("rivals of every size up to a full golem", function()
-		for _, size in { 5, 20, 60, 120, 200, 300 } do
+		-- In a battle they have at most BattleConfig.Rivals.MaxBuildings, 60. All the ground there is holds about 290
+		for _, size in { 5, 20, 60, 120, 200, 280 } do
 			local state = KingdomMaker.Rival(-7, "Rival", size, dice(size))
 			sound(state, `size {size}`)
 			check(#state.Buildings >= size, `{size}: only {#state.Buildings}`)
@@ -151,7 +156,7 @@ return function(h)
 		for _, building in state.Buildings do
 			on[building.Grid] = (on[building.Grid] or 0) + 1
 		end
-		check(#state.Buildings >= 350 and #state.Buildings <= 420, `{#state.Buildings} buildings`)
+		check(#state.Buildings >= 320 and #state.Buildings <= 420, `{#state.Buildings} buildings`)
 		check(people > 1000, `{people} people`)
 		for _, id in Grid.Ids do
 			check((on[id] or 0) >= 6, `{on[id]} in {id}`)
