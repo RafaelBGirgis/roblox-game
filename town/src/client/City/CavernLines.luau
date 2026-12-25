@@ -76,7 +76,7 @@ function CavernLines.Around(
 				until edge == first
 				-- And softly: every middle is pulled towards those before and after it
 				local count = #xs
-				local line: Line = table.create(count)
+				local line: Line = {}
 				for i = 1, count do
 					local x, z, total = 0, 0, 0
 					for step = -REACH, REACH do
@@ -101,6 +101,27 @@ function CavernLines.Around(
 		end
 	end
 	return lines
+end
+
+-- A line that has points only where it bends, with more on its straight pieces, moved by `by`. They lie at every half column
+-- or row, so that they stay where they are when the piece gets longer.
+function CavernLines.Divide(line: Line, by: Vector2): Line
+	local divided: Line = {}
+	for index, from in line do
+		local way = line[index % #line + 1] - from
+		table.insert(divided, from + by)
+		local long, start = way.X, from.X
+		if math.abs(way.Y) > math.abs(way.X) then
+			long, start = way.Y, from.Y
+		end
+		local sign = if long < 0 then -1 else 1
+		local step = math.floor(start * 2 * sign + 0.4) + 1
+		while step / 2 < start * sign + math.abs(long) - 0.2 do
+			table.insert(divided, from + way * ((step / 2 - start * sign) / math.abs(long)) + by)
+			step += 1
+		end
+	end
+	return divided
 end
 
 -- Which way what a line goes round lies, at one of its points

@@ -9,8 +9,6 @@ local CavernStyle = {
 	MassShade = 0.3, -- how dark the plain rock is, of black
 	MassBelow = 0.4, -- how far it goes on under the floor
 
-	Ceilings = { 4, 7, 11, 16 }, -- the height of each level of the ceiling
-
 	-- The soft lines along what is dug: how much the edges of the nooks before and after count at one of them, and how far
 	-- at most the line is pulled off them
 	Line = { Weights = { 0.25, 0.6, 0.9, 1, 0.9, 0.6, 0.25 }, Soft = 0.32 },
@@ -58,7 +56,7 @@ local CavernStyle = {
 		Narrow = 2.3,
 		Thin = 0.9,
 		Tight = 0.2, -- set back beside a road or a building
-		High = { 0.86, 1 },
+		High = { 0.95, 1.04 },
 		Lean = 2.5, -- degrees
 		RockShare = 0.42, -- of the rock's own colour; the rest is the golem's stone
 		Tint = 0.07,
@@ -103,13 +101,14 @@ local CavernStyle = {
 
 	-- The ceiling over the hero on foot: plates of rock at the height of its level
 	Roof = {
-		Step = { 9, 7.5, 6, 5.4 },
-		More = 0.7, -- a higher level has bigger ones
+		Step = { 9, 8, 6.8, 6.4 },
+		More = 0.6, -- a higher level has bigger ones
 		Broad = 1.12, -- half of a plate's width, of the step
 		Sure = 0.8, -- of its half: so far from its middle it closes the roof
-		Into = 0.45, -- it may stand out under a higher part so far
-		Least = 1.4,
-		Leave = 1.5, -- closer to a higher part than this the crags are the roof
+		Into = -0.05, -- how far it may stand out under a higher part
+		Least = 1.1,
+		Much = 0.4, -- of a place's own ground: those with less lay a plate only where it is needed
+		Leave = 1.1, -- closer to a higher part than this the crags are the roof
 		Lift = { 0, 0.22 },
 		Lean = 1.6, -- degrees
 		Warm = rgb(150, 122, 104),
@@ -121,12 +120,12 @@ local CavernStyle = {
 	},
 	-- The rock between the heights of two levels
 	Crag = {
-		Step = { 11, 9, 6.4, 5.8 },
+		Step = { 12, 10, 8, 7 },
 		Least = 2,
 		Narrow = 2.4,
-		Bend = 0.55,
-		Past = 0.3,
-		Under = 0.45, -- it begins so far under the lower level
+		Bend = 0.8,
+		Past = 0.4,
+		Under = 0.8, -- it begins so far under the lower level
 		Over = 0.5,
 		Capital = 0.18, -- a pillar grows by this with every level
 		Tint = 0.07,
@@ -187,15 +186,34 @@ local CavernStyle = {
 		Light = { Range = 34, Brightness = 1.7 }, -- Range in studs
 	},
 
-	-- Rock that is marked to be dug, and the cell that is being dug
+	-- Rock that is marked to be dug, ceiling that is marked to be raised, and where they are at work
 	Mark = {
 		Chalk = rgb(250, 246, 226),
-		Wide = 0.08,
+		Up = rgb(255, 186, 84),
+		Wide = 0.14,
+		Bend = 0.14, -- how far a stroke of chalk may be off the line
 		Over = 0.66, -- above the top of the rock, over its flat stones
+		Before = 0.95, -- from the line of the rock to the chalk on the floor
+		Floor = 0.09, -- of the chalk over the floor
+		Every = 2.6, -- from one flag to the next
+		PegHigh = 0.8,
+		SignEvery = 6, -- nooks from one sign to the next
+		SignHigh = 1.5,
+		Scaffold = 1.3, -- across
 		Rubble = rgb(176, 160, 142),
 		Wood = rgb(150, 104, 66),
 		Prop = 0.2, -- how thick the timber before a cell that is being dug is
 		PropHigh = 2.1,
+	},
+
+	-- The levels of the ceiling, shown on the floor from above: from a cool dark for the lowest to a warm light for the highest
+	Tint = {
+		Colors = { rgb(52, 84, 140), rgb(62, 146, 160), rgb(150, 190, 120), rgb(250, 214, 120) },
+		Edges = { rgb(70, 104, 160), rgb(86, 170, 184), rgb(176, 212, 142), rgb(255, 226, 146) },
+		Clear = 0.42,
+		Most = { Low = 220, Medium = 320, High = 420 } :: { [string]: number }, -- parts
+		High = 0.08, -- over the floor
+		Line = 0.3,
 	},
 }
 

@@ -15,6 +15,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Carve = require(Shared.Carve)
+local CarveConfig = require(Shared.Config.CarveConfig)
 local CavernStyle = require(Shared.Config.CavernStyle)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
@@ -48,6 +50,9 @@ export type Cavern = {
 	-- One character for each nook, a square of half a cell: "0" rock, "1" to "4" open with the ceiling at that level. Without
 	-- it the open cells are the open nooks, with a ceiling at level 2 (CARVING.md).
 	Nooks: string?,
+	-- The walls, where the rules have them already (Carve.Outline): the hero feels the same line that is drawn. In columns and
+	-- rows of cells, as CavernLines has them; without it they are made here.
+	Walls: { CavernLines.Line }?,
 	Roads: ((b: Kit.Sketch) -> ())?, -- draws the roads
 }
 -- A real light the renderer should hang on a part: the part's key
@@ -67,8 +72,9 @@ local STONES: { Kit.Shape } = { "Boulder1", "Boulder2" }
 -- The meshes carry their own shades, so they need no material
 local BARE: Kit.Options = { Level = 1 }
 local ROOF: Kit.Options = { Level = 1, Tag = "Roof" }
-local CEILINGS = CavernStyle.Ceilings
-local PLAIN = 2 -- the ceiling's level where nobody says anything else
+local CEILINGS = CarveConfig.Ceilings
+local PLAIN = CarveConfig.Born -- the ceiling's level where nobody says anything else
+local OVERHEAD = string.byte("v") -- the first letter of the keys of everything that belongs to the ceiling
 local ROCK, ROAD, WATER, FREE = string.byte("0"), string.byte("r"), string.byte("w"), string.byte(".")
 
 -- The cavern with a rim of rock around it: columns and rows of the wider field are those of the grid plus MARGIN
@@ -263,6 +269,16 @@ local function linesOf(field: Field, level: number): { CavernLines.Line }
 	local known = field.Lines[level]
 	if known then
 		return known
+	end
+	local walls = field.Cavern.Walls
+	if level == 1 and walls then
+		local moved: { CavernLines.Line } = {}
+		for _, line in walls do
+			table.insert(moved, CavernLines.Divide(line, Vector2.new(MARGIN, MARGIN)))
+			Land.Breathe(field.Memo, #line)
+		end
+		field.Lines[level] = moved
+		return moved
 	end
 	local has: { [number]: boolean } = {}
 	for nook, ceiling in field.Nooks do
@@ -746,7 +762,7 @@ local function runsOf(
 	end
 	for _, line in lines do
 		local count = #line
-		local owners: { number } = table.create(count)
+		local owners: { number } = {}
 		for index, place in line do
 			owners[index] = ownerOf(place)
 		end
@@ -1285,27 +1301,43 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 		end
 		return true
 	end
-	-- Every place of the lattice lays one, on that cell of its own which has most room
+	-- Every place of the lattice lays one, on that cell of its own which has most room: first those with much to cover, then
+	-- the others where something is still open
 	local best: { [number]: number }, where: { [number]: number } = {}, {}
+	local counts: { [number]: number }, bareYet: { [number]: boolean } = {}, {}
 	for cell in wanted do
 		local index = lattice.Owner[cell]
 		local column, row = (cell - 1) % wide + 1, (cell - 1) // wide + 1
 		local off = (lattice.X[index] - column) ^ 2 + (lattice.Z[index] - row) ^ 2
 		local room = math.min(far[cell], broad) - off * 0.02 + cell * 1e-7
+		counts[index] = (counts[index] or 0) + 1
 		if best[index] == nil or room > best[index] then
 			best[index], where[index] = room, cell
 		end
 	end
-	for index = 1, lattice.Count do
-		local cell = where[index]
-		if cell then
-			lay(
-				`v{level}p{index}`,
-				cell,
-				(cell - 1) % wide + 1,
-				(cell - 1) // wide + 1,
-				field.Dice + index * 3.77 + level * 31
-			)
+	for turn = 1, 2 do
+		for index = 1, lattice.Count do
+			local cell = where[index]
+			if
+				cell
+				and (counts[index] >= step * step * style.Much) == (turn == 1)
+				and (turn == 1 or bareYet[index])
+			then
+				lay(
+					`v{level}p{index}`,
+					cell,
+					(cell - 1) % wide + 1,
+					(cell - 1) // wide + 1,
+					field.Dice + index * 3.77 + level * 31
+				)
+			end
+		end
+		if turn == 1 then
+			for cell in wanted do
+				if not covered[cell] and far[cell] > style.Leave then
+					bareYet[lattice.Owner[cell]] = true
+				end
+			end
 		end
 	end
 	-- What is still open gets plates of its own. Close to a higher part the crags are the roof.
@@ -1549,6 +1581,19 @@ function CavernLand.Is(id: GridId): boolean
 	return (GridConfig.Grids[id].Kind :: string) == "Cavern"
 end
 
+-- The walls as the rules have them: there open ground lies to the right, and places count from the grid's corner
+local function wallsOf(id: GridId, rock: string): { CavernLines.Line }
+	local walls: { CavernLines.Line } = {}
+	for _, line in Carve.Outline(id, rock) do
+		local points: CavernLines.Line = {}
+		for index = #line.Points, 1, -1 do
+			table.insert(points, line.Points[index] + Vector2.new(0.5, 0.5))
+		end
+		table.insert(walls, points)
+	end
+	return walls
+end
+
 -- The cavern of a view, as the rules have it
 function CavernLand.Of(view: Land.View): Cavern
 	local id = view.Id
@@ -1588,6 +1633,7 @@ function CavernLand.Of(view: Land.View): Cavern
 			then { C1 = home.Left, C2 = home.Right, R1 = home.Bottom, R2 = home.Top, Level = heartLevel }
 			else nil,
 		Mouths = mouths,
+		Walls = if view.Rock and #view.Rock == grid.Columns * grid.Rows * 4 then wallsOf(id, view.Rock) else nil,
 	}
 end
 
@@ -1622,7 +1668,15 @@ function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [str
 		if key == "heart.1" then
 			local light = CavernStyle.Heart.Light
 			glows[key] = { Color = heartGlow(kind), Range = light.Range, Brightness = light.Brightness }
-		elseif key and left > 0 and string.match(key, "^l%d+%.1$") then
+		elseif key and string.match(key, "^v0l%d+%.2$") then
+			local light = CavernStyle.Crystal.Light
+			glows[key] = { Color = CavernStyle.Crystal.Color, Range = light.Range, Brightness = light.Brightness }
+			left -= 1 -- a light fewer along the roads: together they are never more
+		end
+	end
+	for _, spec in b.Specs do
+		local key = spec.Key
+		if key and left > 0 and string.match(key, "^l%d+%.1$") then
 			left -= 1
 			local light = CavernStyle.Lamp.Light
 			glows[key] = { Color = CavernStyle.Lamp.Color, Range = light.Range, Brightness = light.Brightness }
@@ -1639,11 +1693,16 @@ local handles: { [Kit.Handle]: boolean } = setmetatable({}, { __mode = "k" }) ::
 local look: Look = "Above"
 local waits = false
 
--- What only the hero on foot sees goes out of the picture from above
+-- What only the hero on foot sees goes out of the picture from above: all that hangs over the walls, and its lights
 local function veil(handle: Kit.Handle)
+	local shown = look == "Foot"
 	for _, item in handle.Items do
-		if item.Spec.Tag == "Roof" then
-			item.Part.Transparency = if look == "Foot" then 0 else 1
+		if string.byte(item.Spec.Key or "") == OVERHEAD then
+			item.Part.Transparency = if shown then item.Spec.Transparency or 0 else 1
+			local light = item.Part:FindFirstChildOfClass("PointLight")
+			if light then
+				light.Enabled = shown
+			end
 		end
 	end
 end
@@ -1702,104 +1761,378 @@ function CavernLand.Light(handle: Kit.Handle, glows: { [string]: Glow }, scale: 
 			light.Brightness = glow.Brightness
 		end
 	end
+	veil(handle)
 end
 
--- Marks and digging --------------------------------------------------------------------------------------------------
+-- Marks, digging and the levels of the ceiling ---------------------------------------------------------------------------
+-- They are drawn over the land, as things of their own, from sets of nooks of the grid (without the rim that `Field` has).
 
--- Chalk around the rock that is to be dug, on top of it: at most `most` parts
-function CavernLand.Marks(b: Kit.Sketch, view: Land.View, marks: { [number]: boolean }, most: number)
+-- What holds the others: nothing to see, and always the same, as Kit.Redraw wants its first shape
+local function peg(b: Kit.Sketch)
+	b.Key = "peg"
+	b:Block(0.001, 0.001, 0.001, CFrame.identity, BLACK, { Level = 1, Transparency = 1 })
+end
+
+-- A place on the grid, in columns and rows of cells, in body units
+local function spotOf(id: GridId, place: Vector2, y: number): Vector3
+	local grid = GridConfig.Grids[id]
+	return Vector3.new((place.X - (grid.Columns + 1) / 2) * CELL, y, (place.Y - (grid.Rows + 1) / 2) * CELL)
+end
+
+-- The ceiling's level over a place of a view, nil in rock and outside the grid
+local function ceilingAt(view: Land.View, place: Vector2): number?
 	local grid = GridConfig.Grids[view.Id]
-	local style = CavernStyle.Mark
-	local function marked(column: number, row: number): boolean
-		return marks[(row - 1) * grid.Columns + column] == true
+	local column, row = CavernLines.At(place.X), CavernLines.At(place.Y)
+	if column < 1 or column > grid.Columns * 2 or row < 1 or row > grid.Rows * 2 then
+		return nil
 	end
-	local y = HIGH + style.Over * CELL
-	local wide = style.Wide * CELL
-	local options: Kit.Options = { Level = 1, Tag = "Lit" }
+	local rock = view.Rock
+	if rock and #rock == grid.Columns * grid.Rows * 4 then
+		local level = string.byte(rock, (row - 1) * grid.Columns * 2 + column) - ROCK
+		return if level > 0 then level else nil
+	end
+	local code = string.byte(view.Cells, ((row + 1) // 2 - 1) * grid.Columns + (column + 1) // 2)
+	return if code == FREE or code == ROAD or code == WATER then PLAIN else nil
+end
+
+-- One stroke of chalk
+local function chalk(b: Kit.Sketch, id: GridId, from: Vector2, to: Vector2, y: number, wide: number, color: Color3)
+	local a, z = spotOf(id, from, y), spotOf(id, to, y)
+	if (z - a).Magnitude < 1e-5 then
+		return
+	end
+	b:Block(
+		wide * CELL,
+		wide * 0.4 * CELL,
+		(z - a).Magnitude + wide * 0.8 * CELL,
+		CFrame.lookAt((a + z) / 2, z),
+		color,
+		{ Level = 1, Tag = "Lit" }
+	)
+end
+
+-- A chalk line all around a set of nooks; `y` in cells. Returns how many strokes it took, no more than `most`.
+local function ring(
+	b: Kit.Sketch,
+	id: GridId,
+	key: string,
+	lines: { CavernLines.Line },
+	y: number,
+	wide: number,
+	color: Color3,
+	most: number
+): number
 	local used = 0
-	for _, rect in Land.Rects(grid.Columns, grid.Rows, marked) do
-		if used + 4 > most then
+	for index, line in lines do
+		local points = table.clone(line)
+		table.insert(points, line[1])
+		local cuts = CavernLines.Cuts(points, CavernStyle.Mark.Bend)
+		if used + #cuts - 1 > most then
 			break
 		end
-		used += 4
-		b.Key = `k{rect.C1}.{rect.R1}`
-		local x = ((rect.C1 + rect.C2) / 2 - (grid.Columns + 1) / 2) * CELL
-		local z = ((rect.R1 + rect.R2) / 2 - (grid.Rows + 1) / 2) * CELL
-		local w, d = (rect.C2 - rect.C1 + 1) * CELL - wide, (rect.R2 - rect.R1 + 1) * CELL - wide
-		for _, side in { -1, 1 } do
-			b:Block(w + wide, wide * 0.4, wide, at(x, y, z + side * d / 2), style.Chalk, options)
-			b:Block(wide, wide * 0.4, d - wide, at(x + side * w / 2, y, z), style.Chalk, options)
+		b.Key = `{key}{index}`
+		for i = 1, #cuts - 1 do
+			chalk(b, id, points[cuts[i]], points[cuts[i + 1]], y * CELL, wide, color)
+			used += 1
+		end
+	end
+	return used
+end
+
+local function around(id: GridId, set: { [number]: boolean }): { CavernLines.Line }
+	local grid = GridConfig.Grids[id]
+	return CavernLines.Around(grid.Columns * 2, grid.Rows * 2, set)
+end
+
+-- The nooks of whole cells
+function CavernLand.Nooks(id: GridId, cells: { [number]: boolean }): { [number]: boolean }
+	local columns = GridConfig.Grids[id].Columns
+	local nooks: { [number]: boolean } = {}
+	for cell in cells do
+		local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+		for r = row * 2 - 1, row * 2 do
+			for c = column * 2 - 1, column * 2 do
+				nooks[(r - 1) * columns * 2 + c] = true
+			end
+		end
+	end
+	return nooks
+end
+
+-- What is to be done, at most `most` parts. Rock that will be dug has a chalk line around it on top of the rock, for the
+-- view from above, and one along the foot of the wall with small flags, for the hero. A ceiling that will be raised has a
+-- line of its own colour around it on the floor and signs in it that point up.
+function CavernLand.Marks(
+	b: Kit.Sketch,
+	view: Land.View,
+	dig: { [number]: boolean },
+	raise: { [number]: boolean }?,
+	most: number
+)
+	local id = view.Id
+	local style = CavernStyle.Mark
+	local used = 1
+	peg(b)
+	if next(dig) ~= nil then
+		local lines = around(id, dig)
+		used += ring(b, id, "k", lines, CavernStyle.WallHigh + style.Over, style.Wide, style.Chalk, most // 2)
+		for index, line in lines do
+			-- Along the open floor, a little before the rock
+			b.Key = `kf{index}`
+			local last: Vector2? = nil
+			local gone = math.huge
+			for step = 1, #line + 1 do
+				local at_ = (step - 1) % #line + 1
+				local out = CavernLines.Out(line, at_)
+				local place = line[at_] - out * style.Before
+				if ceilingAt(view, place) == nil or used + 4 > most then
+					last = nil
+					continue
+				end
+				local from = last
+				if from == nil then
+					last = place
+				elseif (place - from).Magnitude >= 0.9 then
+					chalk(b, id, from, place, style.Floor * CELL, style.Wide, style.Chalk)
+					used += 1
+					gone += (place - from).Magnitude
+					last = place
+					if gone >= style.Every then
+						gone = 0
+						local foot = spotOf(id, place, 0)
+						local high = style.PegHigh * CELL
+						local turn = CFrame.lookAt(foot, foot + Vector3.new(out.X, 0, out.Y))
+						b:Block(0.1 * CELL, high, 0.1 * CELL, turn * at(0, high / 2, 0), style.Wood, { Level = 1 })
+						b:Block(
+							0.5 * CELL,
+							0.32 * CELL,
+							0.05 * CELL,
+							turn * at(0.26 * CELL, high - 0.2 * CELL, 0),
+							style.Chalk,
+							{ Level = 1, Tag = "Lit" }
+						)
+						used += 2
+					end
+				end
+			end
+		end
+	end
+	if raise and next(raise) ~= nil then
+		local lines = around(id, raise)
+		used += ring(b, id, "r", lines, style.Floor, style.Wide * 1.4, style.Up, most - used)
+		-- The signs: at fixed places, so that they do not wander while one paints
+		local columns = GridConfig.Grids[id].Columns
+		local placed = 0
+		for nook in raise do
+			local column, row = (nook - 1) % (columns * 2) + 1, (nook - 1) // (columns * 2) + 1
+			if (column + 3) % style.SignEvery ~= 0 or (row + 3) % style.SignEvery ~= 0 or used + 3 > most then
+				continue
+			end
+			placed += 1
+			used += CavernLand.Sign(b, id, Vector2.new(CavernLines.Middle(column), CavernLines.Middle(row)), `rs{nook}`)
+		end
+		local first = lines[1]
+		if placed == 0 and first and used + 3 <= most then
+			local middle = Vector2.zero
+			for _, place in first do
+				middle += place / #first
+			end
+			CavernLand.Sign(b, id, middle, "rs")
 		end
 	end
 end
 
--- The cell that is being dug, in `step` 0 to 3: props and a lamp before it where the floor is, and rubble that grows
-function CavernLand.Digging(b: Kit.Sketch, id: GridId, cells: string, cell: number, step: number)
-	local grid = GridConfig.Grids[id]
-	local columns = grid.Columns
-	local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+-- An arrow that points up, on a post; it looks to the front, where the view from above starts. Returns its parts.
+function CavernLand.Sign(b: Kit.Sketch, id: GridId, place: Vector2, key: string): number
 	local style = CavernStyle.Mark
-	b.Key = "digging"
-	for side = 1, 4 do
-		local c, r = column + OUT_X[side], row + OUT_Z[side]
-		local code = if c >= 1
-				and c <= columns
-				and r >= 1
-				and r <= grid.Rows
-			then string.byte(cells, (r - 1) * columns + c)
-			else ROCK
-		if code ~= FREE and code ~= ROAD then
-			continue
-		end
-		-- Looks at the rock from the floor before it
-		local frame = CFrame.lookAt(
-			Vector3.new((c - (columns + 1) / 2) * CELL, 0, (r - (grid.Rows + 1) / 2) * CELL),
-			Vector3.new((column - (columns + 1) / 2) * CELL, 0, (row - (grid.Rows + 1) / 2) * CELL)
+	b.Key = key
+	local foot = CFrame.new(spotOf(id, place, 0))
+	local high = style.SignHigh * CELL
+	local lit: Kit.Options = { Level = 1, Tag = "Lit" }
+	b:Block(0.12 * CELL, high, 0.12 * CELL, foot * at(0, high / 2, 0), style.Up, lit)
+	for _, hand in { -1, 1 } do
+		b:Block(
+			0.62 * CELL,
+			0.14 * CELL,
+			0.14 * CELL,
+			foot * at(hand * 0.2 * CELL, high - 0.16 * CELL, 0, 0, 0, hand * -48),
+			style.Up,
+			lit
 		)
-		local wood: Kit.Options = { Level = 1 }
-		local high, post = style.PropHigh * CELL, style.Prop * CELL
-		for _, hand in { -1, 1 } do
+	end
+	return 3
+end
+
+-- Where they are at work now, in `step` 0 to 3: at `place`, in columns and rows of cells. Before rock stand props and a lamp,
+-- with rubble that grows. Where the ceiling is raised (`up`) stands a scaffold that reaches to it.
+function CavernLand.Digging(b: Kit.Sketch, view: Land.View, place: Vector2, step: number, up: boolean?)
+	local id = view.Id
+	local style = CavernStyle.Mark
+	local wood: Kit.Options = { Level = 1 }
+	local lit: Kit.Options = { Level = 1, Tag = "Lit" }
+	local post = style.Prop * CELL
+	peg(b)
+	b.Key = "digging"
+	if up then
+		local level = ceilingAt(view, place) or 1
+		local foot = CFrame.new(spotOf(id, place, 0)) * CFrame.Angles(0, 0.4, 0)
+		local high = (CEILINGS[level] - 1.3) * CELL
+		local wide = style.Scaffold * CELL
+		for _, x in { -1, 1 } do
+			for _, z in { -1, 1 } do
+				b:Block(post, high, post, foot * at(x * wide / 2, high / 2, z * wide / 2), style.Wood, wood)
+			end
+		end
+		b:Block(wide * 1.25, post * 0.6, wide * 1.25, foot * at(0, high, 0), style.Wood, wood)
+		for stage = 1, math.max(1, level * 2 - 1) do
+			local y = high * stage / (level * 2)
+			local way = if stage % 2 == 0 then 1 else -1
 			b:Block(
-				post,
-				high,
-				post,
-				frame * at(hand * 0.4 * CELL, high / 2, 0.12 * CELL, 8, 0, hand * 4),
-				style.Wood,
+				wide * 1.2,
+				post * 0.6,
+				post * 0.5,
+				foot * at(0, y, way * wide / 2, 0, 0, way * 24),
+				style.Wood:Lerp(BLACK, 0.2),
 				wood
 			)
 		end
-		b:Block(CELL, post * 1.2, post * 1.2, frame * at(0, high, 0.04 * CELL), style.Wood, wood)
-		b:Block(
-			post * 1.6,
-			post * 1.6,
-			post * 1.6,
-			frame * at(0, high - post * 1.9, 0.04 * CELL),
-			CavernStyle.Lamp.Color,
-			{
-				Level = 1,
-				Tag = "Lit",
-			}
-		)
-		for stone = 1, 3 + step * 2 do
-			local dice = cell * 3.3 + stone * 11.1
-			local size = between(dice, 0.35, 0.8) * CELL
+		b:Block(post * 1.7, post * 1.7, post * 1.7, foot * at(wide * 0.62, high + post, 0), CavernStyle.Lamp.Color, lit)
+		for stone = 1, 2 + step * 2 do
+			local dice = place.X * 3.3 + place.Y * 7.1 + stone * 11.1
+			local size = between(dice, 0.3, 0.7) * CELL
+			local angle = between(dice + 1, 0, math.pi * 2)
+			local far = between(dice + 2, 0.7, 1.3) * CELL
 			b:Add(
 				STONES[stone % #STONES + 1],
 				Vector3.new(size, size * 0.7, size * 0.8),
-				frame
-					* at(
-						between(dice + 1, -0.6, 0.6) * CELL,
-						size * 0.15,
-						between(dice + 2, 0, 0.6) * CELL,
-						0,
-						between(dice + 3, 0, 360),
-						0
-					),
+				foot * at(math.cos(angle) * far, size * 0.15, math.sin(angle) * far, 0, between(dice + 3, 0, 360), 0),
 				style.Rubble:Lerp(BLACK, between(dice + 4, 0, 0.25)),
 				wood
 			)
 		end
 		return
+	end
+	-- The way to the nearest floor
+	local floorAt: Vector2? = nil
+	for ring_ = 1, 4 do
+		for way = 0, 7 do
+			local angle = way * math.pi / 4
+			local there = place + Vector2.new(math.cos(angle), math.sin(angle)) * ring_ * 0.4
+			if ceilingAt(view, there) ~= nil then
+				floorAt = floorAt or there
+			end
+		end
+		if floorAt then
+			break
+		end
+	end
+	if floorAt == nil then
+		return
+	end
+	-- Looks at the rock from the floor before it, clear of the foot of the wall
+	local out = (floorAt - place).Unit
+	local frame = CFrame.lookAt(spotOf(id, floorAt + out * 0.55, 0), spotOf(id, place, 0))
+	local high = style.PropHigh * CELL
+	for _, hand in { -1, 1 } do
+		b:Block(
+			post,
+			high,
+			post,
+			frame * at(hand * 0.5 * CELL, high / 2, 0.12 * CELL, 8, 0, hand * 4),
+			style.Wood,
+			wood
+		)
+	end
+	b:Block(1.25 * CELL, post * 1.2, post * 1.2, frame * at(0, high, 0.04 * CELL), style.Wood, wood)
+	b:Block(
+		post * 1.6,
+		post * 1.6,
+		post * 1.6,
+		frame * at(0, high - post * 1.9, 0.04 * CELL),
+		CavernStyle.Lamp.Color,
+		lit
+	)
+	for stone = 1, 3 + step * 2 do
+		local dice = place.X * 3.3 + place.Y * 7.1 + stone * 11.1
+		local size = between(dice, 0.35, 0.8) * CELL
+		b:Add(
+			STONES[stone % #STONES + 1],
+			Vector3.new(size, size * 0.7, size * 0.8),
+			frame
+				* at(
+					between(dice + 1, -0.8, 0.8) * CELL,
+					size * 0.15,
+					between(dice + 2, -0.2, 0.5) * CELL,
+					0,
+					between(dice + 3, 0, 360),
+					0
+				),
+			style.Rubble:Lerp(BLACK, between(dice + 4, 0, 0.25)),
+			wood
+		)
+	end
+end
+
+-- The levels of the ceiling on the floor, for the view from above: a clear tint for each and a line around everything that
+-- is higher. At most `most` parts.
+local ceilings = false
+function CavernLand.ShowCeilings(on: boolean)
+	ceilings = on
+end
+function CavernLand.ShowsCeilings(): boolean
+	return ceilings and look == "Above"
+end
+
+function CavernLand.Ceilings(b: Kit.Sketch, view: Land.View, most: number)
+	local id = view.Id
+	local style = CavernStyle.Tint
+	local grid = GridConfig.Grids[id]
+	local levels: { [number]: number } = {}
+	local columns, rows = grid.Columns * 2, grid.Rows * 2
+	for row = 1, rows do
+		for column = 1, columns do
+			local place = Vector2.new(CavernLines.Middle(column), CavernLines.Middle(row))
+			levels[(row - 1) * columns + column] = ceilingAt(view, place) :: any
+		end
+	end
+	local used = 1
+	peg(b)
+	for level = 1, #CEILINGS do
+		local has: { [number]: boolean } = {}
+		for nook, now in levels do
+			if now >= level then
+				has[nook] = true
+			end
+		end
+		if level > 1 and next(has) ~= nil then -- the first one's line is the wall itself
+			used += ring(
+				b,
+				id,
+				`cl{level}.`,
+				around(id, has),
+				style.High + 0.02,
+				style.Line,
+				style.Edges[level],
+				most // 2 - used
+			)
+		end
+	end
+	for _, rect in Land.Rects(columns, rows, nil, levels) do
+		used += 1
+		if used > most then
+			return
+		end
+		b.Key = `ct{rect.C1}.{rect.R1}`
+		local low = Vector2.new(CavernLines.Middle(rect.C1), CavernLines.Middle(rect.R1))
+		local high = Vector2.new(CavernLines.Middle(rect.C2), CavernLines.Middle(rect.R2))
+		b:Block(
+			(high.X - low.X + 0.5) * CELL,
+			0.02 * CELL,
+			(high.Y - low.Y + 0.5) * CELL,
+			CFrame.new(spotOf(id, (low + high) / 2, style.High * CELL)),
+			style.Colors[rect.Kind],
+			{ Level = 1, Transparency = style.Clear }
+		)
 	end
 end
 
