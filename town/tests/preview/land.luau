@@ -30,8 +30,9 @@ local function write(list, part, at, night)
 		c, material = roblox.Color3.fromRGB(255, 160, 70), "Neon"
 	end
 	table.insert(list, {
-		shape = if part:IsA("WedgePart")
-			then "Wedge"
+		shape = if part:GetAttribute("Rock")
+			then part:GetAttribute("Rock")
+			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
 		size = { part.Size.X, part.Size.Y, part.Size.Z },
@@ -99,6 +100,7 @@ local function scene(options)
 			Taken = taken,
 			Paved = options.Paved == true,
 			Stands = {},
+			Inner = { Found = {}, Heart = 3 },
 		}
 		for _, building in state.Buildings do
 			if building.Grid == id then

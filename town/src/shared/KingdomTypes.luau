@@ -41,6 +41,10 @@ export type Expedition = {
 	Brings: Goods, -- decided when it sets out
 }
 
+-- What is known of the inside of the golem (INNER.md, Shared/Inner): the hidden places that were found, by their key, the
+-- heart's level 0..5, and the heart shards found so far
+export type Inner = { Found: { [string]: boolean }, Heart: number, Shards: number }
+
 export type KingdomState = {
 	Version: number,
 	TownId: number, -- UserId, or a negative number for a giant without a player
@@ -49,6 +53,7 @@ export type KingdomState = {
 	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked
 	DigRate: number?, -- cells per second right now
 	Digging: { Grid: GridId, Cell: number, Share: number }?, -- the cell they work on
+	Inner: Inner?, -- nil until something was found
 	Open: { [GridId]: boolean },
 	Buildings: { Building },
 	Plans: { Plan }?, -- in the order they were planned; nil when there are none. Only the town's own player hears of them
@@ -91,7 +96,8 @@ export type KingdomState = {
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
 -- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "WantsRise" (BuildingId: its people ask for the next
 -- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
--- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid).
+-- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
+-- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).
 export type KingdomEvent = {
 	Kind: string,
 	Amount: number?,

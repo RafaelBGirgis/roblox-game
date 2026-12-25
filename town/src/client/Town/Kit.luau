@@ -4,11 +4,24 @@
 -- One root part is welded to the body and everything else to the root, so the whole thing follows the animation
 -- without lag, and moving it (a shake, a drop) is a single Weld.C0. Named joints are bits that turn or bob.
 -- With no body part the shapes are anchored instead (previews, ghosts).
-local StyleConfig = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Config.StyleConfig)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local StyleConfig = require(Shared.Config.StyleConfig)
 
 local Kit = {}
 
-export type Shape = "Block" | "Wedge" | "Cylinder" | "Ball" | "Ellipsoid"
+-- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks)
+export type Shape =
+	"Block"
+	| "Wedge"
+	| "Cylinder"
+	| "Ball"
+	| "Ellipsoid"
+	| "Rock1"
+	| "Rock2"
+	| "Rock3"
+	| "Rock4"
+	| "Rock5"
+	| "Rock6"
 -- Levels of detail: 1 = blocks from far away, 2 = low, 3 = medium, 4 = high. A shape names the smallest level it is
 -- part of, and with `Until` the largest one: a plain stand-in for what the higher levels draw with more parts.
 export type Level = number
@@ -152,9 +165,29 @@ local function paint(part: BasePart, spec: Spec, detail: Level)
 	part.CastShadow = spec.Level <= 2 and size.X * size.Y * size.Z > SHADOW_FROM[detail] and not clear
 end
 
+-- A boulder, or nil if the shape is none. Without the imported meshes (Shared.Rocks) it is a plain block.
+function Kit.Rock(shape: Shape): BasePart?
+	if string.sub(shape, 1, 4) ~= "Rock" then
+		return nil
+	end
+	local rocks = Shared:FindFirstChild("Rocks")
+	local mesh = if rocks then rocks:FindFirstChild(shape) else nil
+	if mesh and mesh:IsA("MeshPart") then
+		local part = mesh:Clone()
+		part.Anchored = false
+		return part
+	end
+	local part = Instance.new("Part")
+	part:SetAttribute("Rock", shape)
+	return part
+end
+
 local function makePart(spec: Spec, detail: Level): BasePart
 	local part: BasePart
-	if spec.Shape == "Wedge" then
+	local rock = Kit.Rock(spec.Shape)
+	if rock then
+		part = rock
+	elseif spec.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else
 		local plain = Instance.new("Part")
