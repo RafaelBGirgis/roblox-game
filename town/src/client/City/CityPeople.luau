@@ -1261,7 +1261,7 @@ local function setBubbles(crowd: Crowd, now: number)
 					then "Road"
 					else ThoughtBubbles.Missing(state, ThoughtBubbles.RankOf(building.Level))
 				if need then
-					local ground = Grid.Place(building.Grid, building.Plot)
+					local ground = Grid.Stand(building.Grid, building.Kind, building.Plot, building.Turn)
 					local config = GridConfig.Grids[building.Grid]
 					if config.Kind == "Cave" then
 						-- Before the upper floor, or the rock over it would hide it
@@ -1566,6 +1566,11 @@ end
 
 local function pull(person: Person, dt: number)
 	local x, y, z = person.Walker.X, person.Walker.Y, person.Walker.Z
+	local graph = person.Walker.Graph
+	-- On a mountain every one of them is on the ground where it is, as high over it as the first on road or bridge
+	local lift = if graph.Slope
+		then math.clamp(y - Grid.Ground(graph.Id, x, z), LandStyle.RoadTop, LandStyle.BridgeTop)
+		else 0
 	for index, trail in person.Trails do
 		local dx, dz = x - trail.X, z - trail.Z
 		local far = math.sqrt(dx * dx + dz * dz)
@@ -1575,12 +1580,22 @@ local function pull(person: Person, dt: number)
 			trail.Z += dz * by
 			local difference = (math.atan2(-dx, -dz) - trail.Yaw + math.pi) % TAU - math.pi
 			trail.Yaw += difference * math.min(1, dt * PEOPLE.TurnSpeed)
-			trail.Y += (y - trail.Y) * math.min(1, dt * 8)
+			local tilt = 0
+			if graph.Slope then
+				local ground = Grid.Ground(graph.Id, trail.X, trail.Z)
+				trail.Y = ground + lift
+				if trail.Cart then
+					local ahead = Grid.Ground(graph.Id, trail.X + dx / far * CELL / 2, trail.Z + dz / far * CELL / 2)
+					tilt = math.atan2(ahead - ground, CELL / 2)
+				end
+			else
+				trail.Y += (y - trail.Y) * math.min(1, dt * 8)
+			end
 			local up = H * 0.45 - (if trail.Cart then 0 else H * 0.08)
 			if not trail.Cart then
 				up += math.abs(math.sin((trail.X + trail.Z) * 60 + index)) * H * 0.12
 			end
-			PeopleFigure.Move(trail.Figure, trail.X, trail.Y + up, trail.Z, 0, trail.Yaw, 0)
+			PeopleFigure.Move(trail.Figure, trail.X, trail.Y + up, trail.Z, tilt, trail.Yaw, 0)
 		end
 		x, y, z = trail.X, trail.Y, trail.Z
 	end

@@ -291,6 +291,21 @@ Golems wear a body modelled in Blender, one for each kind, instead of stones put
 APIs"), the golem wears its plain stones. The body stays below
 the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
 
+## The mountains on the golem
+
+Both shoulders and the crown wear one mesh each (set `LandMountains`): the slope of `Grid.Rise`, with turf that hangs over the rim.
+
+1. `lune run tests/preview/heights_dump.luau /tmp/heights.json` writes the height of every cell.
+2. `python3 art/land/mountains.py /tmp/heights.json` models the mountains and the small shapes that lie on them (lane, stream and
+   its bend, bank, knoll, boulder), and writes the set and `Config/LandMeshData.luau` (never edit that).
+3. `lune run tests/preview/mountain_smoke.luau` checks that the drawn ground is `Grid.Rise` within 0.003 body units, that nothing
+   reaches more than 0.3 past the rim, and prints the parts of every level.
+
+**Run all three again when `GridConfig.Mountains`, `Cell` or the size of a deck changes**: feet and houses follow `Grid.Rise`, the mesh does
+not. `client/City/Mountain.luau` draws them. Without the meshes a mountain is a few tilted slabs along the same slope, and it draws itself again
+when the set arrives. Lanes take the soft line through their cells (`Hills.Smooth`), a house stands on a knoll that covers how far
+the ground falls under it (`Grid.Foot`).
+
 ## Rock packed onto the golem
 
 Players make parts of their golem bigger with stone: each arm, each leg, the belly and the head, `MassConfig.MostLevel` levels

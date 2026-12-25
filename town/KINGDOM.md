@@ -29,6 +29,23 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
 - **Caves**: dig and fill, as now. Tunnels are the roads.
 - **Decks**: paint roads, water (rivers, moats, ponds) and kingdom walls with the same strokes that dig. Roads cost a
   little wood, later stone; water is free; walls cost bricks.
+- **Mountains**: each shoulder and the crown is one mountain (`GridConfig.Mountains`), a smooth, rounded slope without
+  steps: highest in the middle (0.42 and 0.46), running out near the rim. Its seven tiers are only the outlines that give
+  it its shape. `Grid.Rise` is a table of heights at the middles of cells, rounded, and bilinear in between, so a straight
+  way from cell to cell lies on the ground; the mesh of the land has its corners there. From one cell to the next the
+  shoulders climb at most 0.039, the crown 0.073 just below its fourth tier (0.264). That one is wide and marked `Level`:
+  exactly level, for a wall and a moat. Nothing is forbidden there that flat ground allows. A building stands at the height
+  of its highest cell on a base down to the lowest (`Grid.Stand`, `Grid.Foot`); ground that differs by less than
+  `LevelWithin` (0.01) counts as level and needs no base, as under the Keep on the summit. Water lies on the slope and runs
+  down it as a slanting stream; on the level ring it stands level. People have their feet on the slope everywhere
+  (`Grid.Ground`), are slower uphill and take a gentler road if it is not much longer; the last bit up to a door that lies
+  over the road is a short straight path. Soldiers of a boarding stand on it too (`BoardingPlaces.Settle`). The Back keeps
+  its three terraces with ladders and its small smooth hills (`GridConfig.Hills`), where water is refused.
+- **Hill towns**: Old Moss and the rivals build along the slope. `Sim/LotFinder.luau` paints streets, the wall and the moat as
+  closed rings (`Ring(id, tool, tier, "In" | "Out")`: the cells of a tier that touch a higher one or lower ground; `Grid.Tier`
+  is for this) and finds the lots beside the streets (`Stages`): one by one, always the one under which the ground climbs
+  least and that leaves no scraps, without dice. `Config/KingdomPlans.luau` says which streets and how many lots; it is
+  worked out once, when it loads.
 - **Ways** join the districts. A building works only if a road or tunnel leads from it to a storehouse; the heart's cave is the
   first storehouse. Digging from the heart to a way is what opens an arm or a leg.
 - A building's `Plot` is the middle cell of its ground (deck) or the middle cell of its floor (cave). `Fit = { W, D, H }`, W and
@@ -40,7 +57,13 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   `IsCell(id: any, cell: any)` (check a client's words), `Start(id): string`, `NewLand()`, `Valid(id, cells)`, `Set(cells, cell, char)`,
   `IsHeart(id, cell)`, `IsWay(id, cell)`, `WayTo(id, cell): Spot?`; `Spot = { Grid, Cell }`.
 - Places: `Place(id, cell): Vector3` (body units from the BodyPart's centre: middle of the cell's floor), `CellAt(id, place): cell?`,
-  `Shelf(id, row)`, `Facing(id, turn): Vector3`, `Look(host, id, cell, turn?): CFrame?` (in the world, on rivals too), `Room(id): (low, high)`.
+  `Shelf(id, row)`, `Facing(id, turn): Vector3`, `Look(host, id, cell, turn?, kind?): CFrame?` (in the world, on rivals too; with a
+  kind where that building stands), `Room(id): (low, high)`. Heights: `Tier(id, cell)` (between which outlines of its
+  mountain a cell lies, 0.. from the foot up; only for planning), `Rise(id, column, row)` (over the deck's flat ground, also
+  between the middles of cells), `Ground(id, x, z)` (the same as a height from the BodyPart's centre, for any place),
+  `OnHill(id, cell)` (only the Back's hills), `Stand(id, kind, plot, turn): Vector3` (where a building stands: use it wherever
+  one is placed, drawn, hit or ghosted), `Foot(id, kind, plot, turn)` (the height of its stone base), `Spur(id, angle, index)`,
+  `Meets(id, from, along, terrace)` (a ray against the ground; exact on a mountain).
   Turn 0 looks to -Z on every deck, each turn is a quarter to the left: `CFrame.Angles(0, math.rad(90) * turn, 0)`.
 - Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door), `Owner(id, buildings)`,
   `BuildingAt(id, buildings, cell)`, `Beside(state, id, kind, plot, turn, char): number`, `Fits(state, id, kind, plot, turn): (boolean, string?)`,

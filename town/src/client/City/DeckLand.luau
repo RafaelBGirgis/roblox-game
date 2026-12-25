@@ -4,6 +4,7 @@
 --
 -- Body units around the grid's Center, Y = 0 is the ground. Every shape has a key that belongs to its spot, so that
 -- painting a cell changes a handful of parts (Kit.Redraw). Levels of detail: 0 far away .. 4 everything.
+-- Shoulders and crown are mountains: their ground and what lies along it is drawn by Mountain.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -15,6 +16,7 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 local Kit = require(script.Parent.Parent.Town.Kit)
 local Hills = require(script.Parent.Hills)
 local Land = require(script.Parent.Land)
+local Mountain = require(script.Parent.Mountain)
 
 type View = Land.View
 
@@ -25,32 +27,14 @@ local CELL = GridConfig.Cell
 local LAND = StyleConfig.Land
 local COLORS = LandStyle.Colors
 local WALL = LandStyle.Wall
+local MOUNTAIN = LandStyle.Mountain
 local BASE_TOP, WATER_TOP = LandStyle.BaseTop, LandStyle.WaterTop
 local LEDGE = 0.04 -- how far the land goes on past its outermost cells
 local ON: Kit.Options = table.freeze({ Level = 1 }) :: any
 local SHINE: Kit.Options = table.freeze({ Level = 1, Tag = "Water" }) :: any
 local WHITE = Color3.new(1, 1, 1)
 
--- One level piece of ground: a whole deck, or one shelf of the back
-type Field = {
-	View: View,
-	Level: number,
-	First: number, -- rows before it
-	Rows: number,
-	Columns: number,
-	Y: number,
-	Z: number, -- of its middle
-	Round: boolean,
-	Drop: number, -- how far water falls over its back edge
-	Below: boolean, -- another shelf lies there
-	Walled: { [number]: boolean }, -- sides (see Land) where the body stands and no water runs off
-	Char: (column: number, row: number) -> number?, -- nil beyond the edge
-	Water: Land.Has, -- bridges stand in the water too
-	Rise: (column: number, row: number) -> number, -- of the hill there
-	Bridge: { [number]: string }, -- by cell of the field: the way a bridge leads there
-	Key: string,
-	Memo: Land.Memo?,
-}
+type Field = Land.Field
 
 local ROAD, WATER, STONE, NONE = string.byte("r"), string.byte("w"), string.byte("#"), string.byte("x")
 
@@ -213,6 +197,7 @@ local function fieldsOf(view: View, level: number, memo: Land.Memo?): { Field }
 				return Grid.Rise(view.Id, column, first + row)
 			end,
 			Bridge = bridge,
+			Mountain = Mountain.Is(view.Id),
 			Key = if shelf then `{index}` else "",
 			Memo = memo,
 		})
@@ -259,44 +244,6 @@ local function grass(b: Kit.Sketch, field: Field)
 			ON
 		)
 	end
-	if field.Level < 2 then
-		return
-	end
-	-- Where the edge of a round deck goes in steps, meadow fills the corners
-	local function air(column: number, row: number): boolean
-		return column >= 1
-			and column <= field.Columns
-			and row >= 1
-			and row <= field.Rows
-			and not plain(field, column, row)
-	end
-	local grid = GridConfig.Grids[field.View.Id]
-	if grid.Round then
-		Land.Breathe(field.Memo, 100)
-		local _, cuts = Land.Edge(field.Columns, field.Rows, air, dry, 1)
-		Land.Breathe(field.Memo, 160)
-		for _, cut in cuts do
-			local leg = cut.Size * CELL
-			if again(b, field, `x{cellOf(field, cut.C, cut.R)}.{cut.X}.{cut.Z}`, `{leg}`) then
-				continue
-			end
-			b:Block(
-				leg * math.sqrt(2),
-				thick,
-				leg / math.sqrt(2),
-				at(
-					px(field, cut.C) + cut.X * CELL / 2,
-					field.Y - thick / 2 - 0.001,
-					pz(field, cut.R) + cut.Z * CELL / 2,
-					0,
-					45 * cut.X * cut.Z,
-					0
-				) * CFrame.new(0, 0, -cut.Z * leg / math.sqrt(2) / 2),
-				LAND.Grass,
-				ON
-			)
-		end
-	end
 end
 
 local function fall(b: Kit.Sketch, field: Field, side: number, line: number, first: number, last: number)
@@ -340,6 +287,10 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 end
 
 local function water(b: Kit.Sketch, field: Field)
+	if field.Mountain then
+		Mountain.Water(b, field)
+		return
+	end
 	local wet = field.Water
 	local function level(column: number, row: number): boolean
 		return wet(column, row) and not hilly(field, column, row)
@@ -544,7 +495,7 @@ local function water(b: Kit.Sketch, field: Field)
 			end
 			local cell = cellOf(field, column, row)
 			local dice = hash(cell * 1.93)
-			if dice > 0.88 then
+			if dice > (if field.Level >= 4 then 0.88 else 0.94) then
 				local wide = wet(column - 1, row) and wet(column + 1, row)
 				if not again(b, field, `r{cell}`, `{wide}`) then
 					b:Block(
@@ -601,59 +552,71 @@ local function roads(b: Kit.Sketch, field: Field)
 	end
 	local top = if view.Paved then COLORS.Paved else COLORS.Road
 	local edge = if view.Paved then COLORS.PavedEdge else COLORS.RoadEdge
-	local wide = CELL * 0.88
-	local kerbs = level >= 4
+	if field.Mountain then
+		Mountain.Lanes(b, field, road, top, edge)
+	else
+		local wide = CELL * 0.88
+		local kerbs = level >= 4
 
-	-- Squares first: places where several roads run side by side
-	local inside: { [number]: boolean } = {} -- cells within such a place
-	for _, rect in Land.Rects(field.Columns, field.Rows, road) do
-		if rect.C2 > rect.C1 and rect.R2 > rect.R1 then
-			for r = rect.R1, rect.R2 do
-				for c = rect.C1, rect.C2 do
-					inside[cellOf(field, c, r)] = true
-				end
-			end
-			if again(b, field, `q{cellOf(field, rect.C1, rect.R1)}`, `{rect.C2}.{rect.R2}`) then
-				continue
-			end
-			if rough(field, rect.C1, rect.R1, rect.C2, rect.R2) then
+		-- Squares first: places where several roads run side by side
+		local inside: { [number]: boolean } = {} -- cells within such a place
+		for _, rect in Land.Rects(field.Columns, field.Rows, road) do
+			if rect.C2 > rect.C1 and rect.R2 > rect.R1 then
 				for r = rect.R1, rect.R2 do
-					drape(field, { C1 = rect.C1 - 0.4, R1 = r, C2 = rect.C2 + 0.4, R2 = r }, function(frame, long)
-						b:Block(CELL * 1.02, 0.03, long + 0.006, frame * at(0, LandStyle.RoadTop - 0.015, 0), top, ON)
-					end)
+					for c = rect.C1, rect.C2 do
+						inside[cellOf(field, c, r)] = true
+					end
 				end
+				if again(b, field, `q{cellOf(field, rect.C1, rect.R1)}`, `{rect.C2}.{rect.R2}`) then
+					continue
+				end
+				if rough(field, rect.C1, rect.R1, rect.C2, rect.R2) then
+					for r = rect.R1, rect.R2 do
+						drape(field, { C1 = rect.C1 - 0.4, R1 = r, C2 = rect.C2 + 0.4, R2 = r }, function(frame, long)
+							b:Block(
+								CELL * 1.02,
+								0.03,
+								long + 0.006,
+								frame * at(0, LandStyle.RoadTop - 0.015, 0),
+								top,
+								ON
+							)
+						end)
+					end
+					continue
+				end
+				local x, z =
+					(px(field, rect.C1) + px(field, rect.C2)) / 2, (pz(field, rect.R1) + pz(field, rect.R2)) / 2
+				local w, d = (rect.C2 - rect.C1) * CELL + wide, (rect.R2 - rect.R1) * CELL + wide
+				b:Block(w, 0.03, d, at(x, field.Y + LandStyle.RoadTop - 0.015, z), top, ON)
+				if kerbs then
+					b:Block(w + 0.01, 0.03, d + 0.01, at(x, field.Y + LandStyle.RoadTop - 0.02, z), edge, ON)
+				end
+			end
+		end
+		local function square(column: number, row: number): boolean
+			return inside[cellOf(field, column, row)] == true
+		end
+		for _, stroke in Hills.Strokes(field.Columns, field.Rows, road, square) do
+			-- Rows of the whole grid in the key: the terraces of the back have roads in the same places
+			local key = `p{stroke.C1}.{field.First + stroke.R1}.{stroke.C2}.{field.First + stroke.R2}`
+			if again(b, field, key, "") then
 				continue
 			end
-			local x, z = (px(field, rect.C1) + px(field, rect.C2)) / 2, (pz(field, rect.R1) + pz(field, rect.R2)) / 2
-			local w, d = (rect.C2 - rect.C1) * CELL + wide, (rect.R2 - rect.R1) * CELL + wide
-			b:Block(w, 0.03, d, at(x, field.Y + LandStyle.RoadTop - 0.015, z), top, ON)
-			if kerbs then
-				b:Block(w + 0.01, 0.03, d + 0.01, at(x, field.Y + LandStyle.RoadTop - 0.02, z), edge, ON)
-			end
+			-- A little further than it is long, so that the pieces join up at a bend and on a slope
+			local slants = stroke.C1 ~= stroke.C2 and stroke.R1 ~= stroke.R2
+			local bends = slants or stroke.C1 % 1 + stroke.C2 % 1 + stroke.R1 % 1 + stroke.R2 % 1 > 0
+			local past = wide * (if bends then 0.42 else 1)
+			local lift = LandStyle.RoadTop - (if slants then 0.0006 else 0)
+			drape(field, stroke, function(frame, long)
+				b:Block(wide, 0.03, long + past, frame * at(0, lift - 0.015, 0), top, ON)
+				if kerbs then
+					b:Block(wide + 0.01, 0.03, long + past + 0.01, frame * at(0, lift - 0.02, 0), edge, ON)
+				end
+			end)
 		end
 	end
-	local function square(column: number, row: number): boolean
-		return inside[cellOf(field, column, row)] == true
-	end
-	for _, stroke in Hills.Strokes(field.Columns, field.Rows, road, square) do
-		-- Rows of the whole grid in the key: the terraces of the back have roads in the same places
-		local key = `p{stroke.C1}.{field.First + stroke.R1}.{stroke.C2}.{field.First + stroke.R2}`
-		if again(b, field, key, "") then
-			continue
-		end
-		-- A little further than it is long, so that the pieces join up at a bend and on a slope
-		local slants = stroke.C1 ~= stroke.C2 and stroke.R1 ~= stroke.R2
-		local bends = slants or stroke.C1 % 1 + stroke.C2 % 1 + stroke.R1 % 1 + stroke.R2 % 1 > 0
-		local past = wide * (if bends then 0.42 else 1)
-		local lift = LandStyle.RoadTop - (if slants then 0.0006 else 0)
-		drape(field, stroke, function(frame, long)
-			b:Block(wide, 0.03, long + past, frame * at(0, lift - 0.015, 0), top, ON)
-			if kerbs then
-				b:Block(wide + 0.01, 0.03, long + past + 0.01, frame * at(0, lift - 0.02, 0), edge, ON)
-			end
-		end)
-	end
-	if level >= 4 then
+	if level >= 4 and not field.Mountain then
 		-- Stones and ruts, so that a long road is no ribbon
 		for row = 1, field.Rows do
 			for column = 1, field.Columns do
@@ -715,6 +678,16 @@ local function roads(b: Kit.Sketch, field: Field)
 				field.Y + math.max(field.Rise(column, row), field.Rise(c2, r2)),
 				(pz(field, row) + pz(field, r2)) / 2
 			) * CFrame.Angles(0, if alongX then math.rad(90) else 0, 0) -- Z along the bridge
+			if field.Mountain then
+				-- It leans with the ground from bank to bank
+				local c, r = (column + c2) / 2, (row + r2) / 2
+				local reach = span / 2 + 0.4
+				local dc, dr = if alongX then reach else 0, if alongX then 0 else reach
+				local low, high = field.Rise(c - dc, r - dr), field.Rise(c + dc, r + dr)
+				frame = CFrame.new(px(field, 0) + c * CELL, field.Y + (low + high) / 2, pz(field, 0) + r * CELL)
+					* CFrame.Angles(0, if alongX then math.rad(90) else 0, 0)
+					* CFrame.Angles(math.atan2(low - high, reach * 2 * CELL), 0, 0)
+			end
 			local wood = if view.Paved then COLORS.Wall else LAND.WoodLight
 			local dark = if view.Paved then COLORS.WallDark else LAND.Wood
 			if again(b, field, `d{cellOf(field, column, row)}`, `{c2}.{r2}`) then
@@ -811,6 +784,10 @@ local function walls(b: Kit.Sketch, field: Field)
 	end
 	local function joins(column: number, row: number): boolean
 		return char(column, row) == STONE or gate(column, row) or towered(column, row)
+	end
+	if field.Mountain then
+		Mountain.Walls(b, field, wall, joins, gate)
+		return
 	end
 	local high, wide = WALL.Height * CELL, WALL.Width * CELL
 	for _, run in runsOf(field, wall) do
@@ -934,7 +911,7 @@ end
 local function steep(field: Field, column: number, row: number): boolean
 	local x = field.Rise(column + 1, row) - field.Rise(column - 1, row)
 	local z = field.Rise(column, row + 1) - field.Rise(column, row - 1)
-	return math.sqrt(x * x + z * z) / 2 > LandStyle.Hills.Steep
+	return math.sqrt(x * x + z * z) / 2 > (if field.Mountain then MOUNTAIN.Steep else LandStyle.Hills.Steep)
 end
 
 -- What grows by itself -----------------------------------------------------------------------------------------------
@@ -990,7 +967,18 @@ local function nature(b: Kit.Sketch, field: Field)
 			if not open or again(b, field, `v{cell}`, "") then
 				continue
 			end
-			local c, r = column + between(cell + 11, -0.4, 0.4), row + between(cell + 12, -0.4, 0.4)
+			if field.Mountain then
+				-- Trees in groups: a wood here, open meadow there
+				local grove = hash((column // MOUNTAIN.Grove) * 57.3 + (row // MOUNTAIN.Grove) * 131.7 + field.Columns)
+				if grove > MOUNTAIN.GroveFrom then
+					dice = if dice > MOUNTAIN.GroveTree then math.max(dice, LandStyle.TreeFrom + 0.01) else dice
+				elseif dice > LandStyle.TreeFrom then
+					dice = if dice > MOUNTAIN.BushFrom + 0.2 then MOUNTAIN.BushFrom + 0.01 else 0.5
+				end
+			end
+			-- On a mountain they stray over all of their nine cells, so that no rows show from above
+			local stray = if field.Mountain then MOUNTAIN.Stray else 0.4
+			local c, r = column + between(cell + 11, -stray, stray), row + between(cell + 12, -stray, stray)
 			local x, y, z = px(field, c), field.Y + field.Rise(c, r), pz(field, r)
 			if dice > LandStyle.TreeFrom then
 				local size = between(cell + 5, 0.75, 1.1)
@@ -1006,6 +994,16 @@ local function nature(b: Kit.Sketch, field: Field)
 			elseif level >= 3 and dice > LandStyle.RockFrom and steep(field, column, row) then
 				-- Rock breaks out of the slope
 				local size = between(cell + 2, 0.035, 0.065)
+				if field.Mountain and view.Meshed then
+					b:Add(
+						"Stone",
+						Vector3.new(size * 1.4, size * 0.9, size * 1.1),
+						Mountain.Lean(field, c, r, 0, 1) * at(0, size * 0.12, 0, 0, cell * 77, 0),
+						WHITE,
+						ON
+					)
+					continue
+				end
 				b:Block(
 					size * 1.3,
 					size,
@@ -1014,12 +1012,12 @@ local function nature(b: Kit.Sketch, field: Field)
 					if cell % 3 == 0 then LAND.RockDark else LAND.Rock,
 					ON
 				)
-			elseif level >= 3 and dice > LandStyle.MeadowFrom then
+			elseif level >= 3 and dice > (if field.Mountain then MOUNTAIN.BushFrom else LandStyle.MeadowFrom) then
 				b:Blob(0.075, 0.05, 0.065, at(x, y + 0.012, z), LAND.Leaf, ON)
 				if level >= 4 then
 					b:Blob(0.045, 0.036, 0.045, at(x + 0.03, y + 0.008, z + 0.016), LAND.LeafLight, ON)
 				end
-			elseif level >= 3 and dice < 0.2 and not hilly(field, column, row) then
+			elseif level >= 3 and dice < 0.2 and not field.Mountain and not hilly(field, column, row) then
 				-- Lighter grass
 				b:Drum(between(cell, 0.1, 0.15), 0.02, at(x, y - 0.0075, z), LAND.GrassLight, ON)
 			elseif level >= 4 and dice < 0.42 then
@@ -1091,20 +1089,17 @@ local function nature(b: Kit.Sketch, field: Field)
 			if again(b, field, `u{down}`, "") then
 				continue
 			end
-			b:Drum(0.07, 0.03, at(x, field.Y + 0.004, z), LAND.Rock, ON)
-			b:Drum(0.047, 0.03, at(x, field.Y + 0.0065, z), COLORS.Hole, ON)
+			-- It lies in the slope
+			local foot = if field.Mountain
+				then Mountain.Lean(field, (down - 1) % field.Columns + 1, row, 0, 1)
+				else at(x, field.Y, z)
+			b:Drum(0.07, 0.03, foot * at(0, 0.004, 0), LAND.Rock, ON)
+			b:Drum(0.047, 0.03, foot * at(0, 0.0065, 0), COLORS.Hole, ON)
 			if level >= 4 then
 				for _, side in { -1, 1 } do
-					b:Block(
-						0.007,
-						0.05,
-						0.007,
-						at(x + side * 0.012, field.Y + 0.02, z + 0.014, 10, 0, 0),
-						LAND.WoodLight,
-						ON
-					)
+					b:Block(0.007, 0.05, 0.007, foot * at(side * 0.012, 0.02, 0.014, 10, 0, 0), LAND.WoodLight, ON)
 				end
-				b:Block(0.024, 0.006, 0.006, at(x, field.Y + 0.032, z + 0.016), LAND.WoodLight, ON)
+				b:Block(0.024, 0.006, 0.006, foot * at(0, 0.032, 0.016), LAND.WoodLight, ON)
 			end
 		end
 	end
@@ -1162,14 +1157,30 @@ local function skirt(b: Kit.Sketch, start: Vector3, stop: Vector3, outward: Vect
 	end
 end
 
+-- What a mountain begins with: its root, a small block deep in the ground that stays the same whatever is drawn round it
+-- (Kit.Redraw). True when all under the deck is there already.
+local function under(b: Kit.Sketch, view: View, memo: Land.Memo?): boolean
+	if Land.Again(b, memo, "root", if view.Meshed then "meshed" else "") then
+		return true
+	end
+	b:Block(0.5, 0.05, 0.5, at(0, BASE_TOP - 0.12, 0), LAND.EarthDark, ON)
+	return false
+end
+
 local function shoulder(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
 	local grid = GridConfig.Grids[view.Id]
 	local side = math.sign(grid.Center.X)
 	local w, d = grid.Columns * CELL + LEDGE * 2, grid.Rows * CELL + LEDGE * 2
-	if Land.Again(b, memo, "root", "") then
+	if under(b, view, memo) then
 		return
 	end
-	b:Block(w, 0.09, d, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	if not view.Meshed then
+		b.Key = "base"
+		b:Block(w, 0.09, d, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	end
+	if view.Sculpted then
+		return -- the shell has its own rock and moss under the deck
+	end
 	b.Key = "earth"
 	b:Block(w - 0.1, 0.17, d - 0.36, at(0, -0.2, 0), LAND.Earth, ON)
 	if level < 2 then
@@ -1178,6 +1189,9 @@ local function shoulder(b: Kit.Sketch, view: View, level: number, memo: Land.Mem
 	b:Block(w - 0.36, 0.17, d - 0.08, at(0, -0.2, 0), LAND.Earth, ON)
 	-- Stays outside the hollow of the chest
 	b:Block(1.0, 0.14, 1.18, at(side * 0.08, -0.33, 0), LAND.EarthDark, ON)
+	if view.Meshed then
+		return -- its turf hangs over the rim
+	end
 	b.Key = "moss"
 	b:Blob(0.44, 0.34, 0.2, at(side * -0.18, -0.34, -0.5, 0, 0, side * 8), LAND.Moss, ON)
 	b:Blob(0.62, 0.3, 0.2, at(side * -0.33, -0.33, 0.5), LAND.Moss, ON)
@@ -1191,16 +1205,25 @@ end
 
 local function crown(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
 	local size = GridConfig.Grids[view.Id].Columns * CELL + LEDGE * 2 + 0.03
-	if Land.Again(b, memo, "root", "") then
+	if under(b, view, memo) then
 		return
 	end
-	b:Drum(size, 0.09, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	if not view.Meshed then
+		b.Key = "base"
+		b:Drum(size, 0.09, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	end
+	if view.Sculpted then
+		return
+	end
 	b.Key = "earth"
 	b:Drum(size - 0.14, 0.16, at(0, -0.2, 0), LAND.Earth, ON)
 	if level < 2 then
 		return
 	end
 	b:Drum(size - 0.3, 0.1, at(0, -0.31, 0.02), LAND.EarthDark, ON)
+	if view.Meshed then
+		return
+	end
 	-- Short over the eyes, long mossy locks down the back, with a gap for the caves in the skull
 	b.Key = "hair"
 	for i = 0, 10 do
@@ -1266,6 +1289,9 @@ local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 			LAND.Moss,
 			ON
 		)
+		if view.Sculpted then
+			continue
+		end
 		-- The earth reaches from the skin to just behind the rim, down to the next shelf
 		local down = if field.Below then field.Drop else 0.2
 		local deep = rim - 0.07 - body
@@ -1316,7 +1342,7 @@ local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 			end
 		end
 	end
-	if level < 2 then
+	if level < 2 or view.Sculpted then
 		return
 	end
 	-- Under the lowest shelf the earth thins out until only roots hang on the back
@@ -1399,7 +1425,7 @@ end
 -- Meadow hanging over the straight rims
 local function lips(b: Kit.Sketch, view: View, fields: { Field }, level: number, memo: Land.Memo?)
 	local grid = GridConfig.Grids[view.Id]
-	if level < 2 or Land.Again(b, memo, "lip", rimWater(view)) then
+	if level < 2 or view.Meshed or Land.Again(b, memo, "lip", rimWater(view)) then
 		return
 	end
 	local x = grid.Columns * CELL / 2 + LEDGE
@@ -1476,7 +1502,12 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			return Land.Spot(view.Id, column, math.round(row)) + Vector3.new(0, 0, (row - math.round(row)) * CELL)
 		end)
 	end
-	stands(b, view, level, memo)
+	if fields[1].Mountain then
+		Mountain.Ground(b, fields[1])
+		Mountain.Knolls(b, fields[1])
+	else
+		stands(b, view, level, memo)
+	end
 	for _, field in fields do
 		-- Each of these depends on some of the cells only
 		local cells =
@@ -1490,7 +1521,7 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			bridges[index] = `{cell}{field.Bridge[cell]}` -- and which way it leads
 		end
 		local wet = string.gsub(cells, "[^wx]", ".") .. table.concat(bridges, ",")
-		if not Land.Phase(b, memo, `grass{field.Key}`, wet) then
+		if not field.Mountain and not Land.Phase(b, memo, `grass{field.Key}`, wet) then
 			grass(b, field)
 			Land.Breathe(memo, 80)
 		end

@@ -19,6 +19,7 @@ if MOUNTAIN then
 	-- The crown: one hill as GridConfig has them. The shoulder: a cone with a flat top and a soft foot (below).
 	GridConfig = table.clone(GridConfig)
 	GridConfig.Hills = table.clone(GridConfig.Hills)
+	GridConfig.Mountains = {} -- or they would be the land, and not these
 	for _, id in { "LeftShoulder", "Crown" } do
 		local grid = GridConfig.Grids[id]
 		local wide, deep = grid.Columns / 2 - 1, grid.Rows / 2 - 1

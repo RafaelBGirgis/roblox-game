@@ -357,7 +357,7 @@ local function stepDistrict(camera: Camera, dt: number)
 	now.Pan = now.Pan:Lerp(aim.Pan, alpha)
 	local pan = if cave
 		then Vector3.new(now.Pan.X, now.Pan.Y, 0)
-		else Vector3.new(now.Pan.X, CityMath.Rise(id, now.Pan.Y), now.Pan.Y)
+		else Vector3.new(now.Pan.X, CityMath.Rise(id, now.Pan.Y, now.Pan.X), now.Pan.Y)
 	local panned = (target + base.Rotation * pan) * scale
 	local distance = nowDistance * size * now.Zoom
 	-- A cave in a limb that lies down is looked into along its own axes, not the body's: a seated golem's shins

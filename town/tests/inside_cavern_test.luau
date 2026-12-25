@@ -279,6 +279,25 @@ return function(h)
 					local what = `{name}: {id} to {door.To.Grid}`
 					-- In the open, and walked into from the cell of the way
 					for _, box in solids[id] do
+						if box.Up then
+							-- A plate on a slope: the middle of the doorway is over its top
+							local up, right = box.Up, box.Right
+							local x, y, z =
+								door.Center.X - box.Center.X, door.Center.Y - box.Center.Y, door.Center.Z - box.Center.Z
+							local over = x * up.X + y * up.Y + z * up.Z
+							local aside = x * right.X + y * right.Y + z * right.Z
+							local along = x * (right.Y * up.Z - right.Z * up.Y)
+								+ y * (right.Z * up.X - right.X * up.Z)
+								+ z * (right.X * up.Y - right.Y * up.X)
+							check(
+								math.abs(aside) > box.Size.X / 2
+									or math.abs(along) > box.Size.Z / 2
+									or over > box.Size.Y / 2
+									or over < -box.Size.Y / 2,
+								`{what}: the doorway is inside {box.Key}`
+							)
+							continue
+						end
 						check(
 							not (
 									math.abs(box.Center.X - door.Center.X) < box.Size.X / 2
@@ -302,6 +321,12 @@ return function(h)
 						local over = math.abs(box.Center.X - at.X) < box.Size.X / 2 + HALF
 							and math.abs(box.Center.Z - at.Z) < box.Size.Z / 2 + HALF
 						local top = box.Center.Y + box.Size.Y / 2
+						local up = box.Up
+						if up then
+							-- A plate on a slope: as high as it is right here
+							local x, z = box.Center.X + up.X * box.Size.Y / 2, box.Center.Z + up.Z * box.Size.Y / 2
+							top = box.Center.Y + up.Y * box.Size.Y / 2 - ((at.X - x) * up.X + (at.Z - z) * up.Z) / up.Y
+						end
 						check(
 							not (over and top > at.Y + 2.5 and top - box.Size.Y < at.Y + 5),
 							`{what}: arrives inside {box.Key}`

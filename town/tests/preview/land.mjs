@@ -31,6 +31,7 @@ await new Promise((done) => server.listen(0, "127.0.0.1", done));
 const front = { inside: true, eye: [-13, 7, -33], look: [0, -4, 0], fov: 42 };
 const back = { eye: [12, 9, 34], look: [0, -3, 1], fov: 42 };
 const top = { eye: [-7, 24, -15], look: [0, 1, 0], fov: 38 };
+const above = { eye: [0, 46, -0.02], look: [0, 0, 0], fov: 30 };
 const chest = { inside: true, eye: [-1.4, -1.2, -18], look: [0, -4, 0], fov: 28 };
 const room = { inside: true, eye: [1.6, -2.4, -9], look: [1.6, -4.4, 0], fov: 30 };
 const crown = { eye: [-5, 13, -13], look: [0, 4.5, 0], fov: 34 };
@@ -40,7 +41,7 @@ const terraces = { eye: [5, 6, 20], look: [0, -3.5, 4], fov: 36 };
 const arm = { inside: true, eye: [-8.5, -4.5, -11], look: [-6.8, -6, 0], fov: 26 };
 const leg = { inside: true, eye: [-3, -10, -12], look: [0, -11, 0], fov: 34 };
 const skull = { inside: true, eye: [2, 4, 15], look: [0, 1.6, 0], fov: 26 };
-const views = { front, back, top, chest, room, crown, left, right, terraces, arm, leg, skull };
+const views = { front, back, top, above, chest, room, crown, left, right, terraces, arm, leg, skull };
 const shots = {};
 for (const scene of ["moat", "moat3", "moat2", "moat1", "moatWide", "moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];

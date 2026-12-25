@@ -15,6 +15,7 @@ end
 local MeshConfig = {
 	Sets = {
 		GolemFieldstone = { Order = 1 }, -- what new golems are made of
+		LandMountains = { Order = 1 }, -- the land on his head and shoulders (art/land)
 		GolemClay = { Order = 2, Lazy = true },
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },

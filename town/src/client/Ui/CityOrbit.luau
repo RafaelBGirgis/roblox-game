@@ -654,6 +654,18 @@ function CityOrbit.Show(orbit: Orbit, place: Vector2, share: number)
 	end
 end
 
+-- Slides the view until a place of the grid is seen `way` camera pixels from where it is now. Unlike Pan, which counts from
+-- the middle of the view: up and down a mountain what lies elsewhere goes another way than the middle does.
+function CityOrbit.Carry(orbit: Orbit, place: Vector2, way: Vector2)
+	local middle = CityMath.Middle(orbit.Id)
+	local x, z = middle.X + place.X, middle.Z + place.Y
+	local there = Vector3.new(x, CityOrbit.Ground(orbit.Id, x, z), z)
+	local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, orbit.Goal), there)
+	if seen then
+		bring(orbit, there, seen + way, level(orbit, way))
+	end
+end
+
 -- Looks at a place of the grid, from `distance` if one is given.
 function CityOrbit.LookAt(orbit: Orbit, place: Vector2, distance: number?)
 	orbit.Goal.Pan = place

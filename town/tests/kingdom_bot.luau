@@ -273,11 +273,11 @@ return function(h)
 			return ring
 		end
 
-		-- The Keep with room for walls and a moat round it: on the crown's hill, or on the hill in the back corner of a
-		-- shoulder that is cleared for it. Both have valleys all round.
+		-- The Keep with room for walls and a moat round it: on the crown's summit, or on the back slope of a shoulder that is
+		-- cleared for it, away from the high street over the top.
 		local function raiseKeep()
 			local id = if Grid.Reached(state).Crown then "Crown" else "RightShoulder"
-			local x, y = if id == "Crown" then 18 else 21, if id == "Crown" then 16 else 26
+			local x, y = if id == "Crown" then 18 else 21, if id == "Crown" then 18 else 26
 			local owner = Grid.Owner(id, state.Buildings)
 			local gone = {}
 			for cell = 1, Grid.Count(id) do
@@ -324,7 +324,7 @@ return function(h)
 								assert(Grid.IsWay(id, way), "the way of the right shoulder moved")
 							end
 							KingdomSim.Paint(state, id, road, "Road")
-							-- Water keeps the ground of the walls free until there are bricks; on a hill a lane does
+							-- Water keeps the ground of the walls free until there are bricks; on a smooth hill a lane does
 							local ring, lane = {}, {}
 							for cell = 1, Grid.Count(id) do
 								local column, row = Grid.At(id, cell)

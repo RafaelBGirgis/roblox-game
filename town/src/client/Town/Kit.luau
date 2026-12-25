@@ -11,8 +11,9 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 
 local Kit = {}
 
--- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks). From "Cliff1" on: meshes of a cavern's rock
--- (art/cavern, MeshConfig.Shapes)
+-- "Rock1" to "Rock6" are boulders with their face towards -Z (art/rocks). From "LeftShoulder" on: the golem's mountains and
+-- what lies on them, the set LandMountains (art/land): ask for them only while it is there (City/Mountain). From "Cliff1"
+-- on: meshes of a cavern's rock (art/cavern, MeshConfig.Shapes)
 export type Shape =
 	"Block"
 	| "Wedge"
@@ -25,6 +26,17 @@ export type Shape =
 	| "Rock4"
 	| "Rock5"
 	| "Rock6"
+	| "LeftShoulder"
+	| "RightShoulder"
+	| "Crown"
+	| "Lane"
+	| "Stream"
+	| "StreamBend"
+	| "Bank"
+	| "Knoll"
+	| "KnollSide"
+	| "KnollCorner"
+	| "Stone"
 	| "Cliff1"
 	| "Cliff2"
 	| "Cliff3"
@@ -183,6 +195,8 @@ local function paint(part: BasePart, spec: Spec, detail: Level)
 	part.CastShadow = spec.Level <= 2 and size.X * size.Y * size.Z > SHADOW_FROM[detail] and not clear
 end
 
+local PLAIN: { [string]: boolean } = { Block = true, Wedge = true, Cylinder = true, Ball = true, Ellipsoid = true }
+
 -- A mesh out of MeshConfig.Shapes, or what stands in for it
 local function modelled(shape: Shape): BasePart?
 	local known = MeshConfig.Shapes[shape]
@@ -205,33 +219,37 @@ local function modelled(shape: Shape): BasePart?
 	return part
 end
 
--- A boulder or a modelled mesh, or nil if the shape is neither. Without the imported meshes (Shared.Rocks) a boulder is a
--- plain block.
-function Kit.Rock(shape: Shape): BasePart?
+-- A shape from Blender, or nil if it is none. Without its mesh (Shared.Rocks, or the set LandMountains) it is a plain block.
+function Kit.Mesh(shape: Shape): BasePart?
 	local made = modelled(shape)
 	if made then
 		return made
 	end
-	if string.sub(shape, 1, 4) ~= "Rock" then
+	if PLAIN[shape] then
 		return nil
 	end
-	local rocks = Shared:FindFirstChild("Rocks")
-	local mesh = if rocks then rocks:FindFirstChild(shape) else nil
+	local boulder = string.sub(shape, 1, 4) == "Rock"
+	local rocks = if boulder then Shared:FindFirstChild("Rocks") else nil
+	local mesh = if boulder
+		then (if rocks then rocks:FindFirstChild(shape) else nil)
+		else Meshes.Get("LandMountains", shape)
 	if mesh and mesh:IsA("MeshPart") then
 		local part = mesh:Clone()
 		part.Anchored = false
 		return part
 	end
 	local part = Instance.new("Part")
-	part:SetAttribute("Rock", shape)
+	if boulder then
+		part:SetAttribute("Rock", shape)
+	end
 	return part
 end
 
 local function makePart(spec: Spec, detail: Level): BasePart
 	local part: BasePart
-	local rock = Kit.Rock(spec.Shape)
-	if rock then
-		part = rock
+	local shaped = Kit.Mesh(spec.Shape)
+	if shaped then
+		part = shaped
 	elseif spec.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else

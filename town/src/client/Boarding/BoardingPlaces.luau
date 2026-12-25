@@ -14,7 +14,10 @@ local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local LandStyle = require(Shared.Config.LandStyle)
 
-type Spot = { Part: string, At: Vector3, Front: number } -- Front: Z direction of a cave's open side, 0 on a deck
+-- Front: Z direction of a cave's open side, 0 on a deck. Slope: the grid, if it is a mountain
+type Spot = { Part: string, At: Vector3, Front: number, Slope: GridConfig.GridId? }
+-- Where somebody is: in a cell, or on the way from there to the next
+export type Way = { Node: number, To: number?, Share: number }
 
 local BoardingPlaces = {}
 
@@ -43,7 +46,8 @@ function BoardingPlaces.Spot(node: number, host: Model?): Spot
 		if GridConfig.Grids[id].Kind == "Cavern" then
 			local there = staged[node]
 			if there == nil then
-				there = { Part = Inside.Carrier(id), At = Grid.Place(id, cell), Front = 0 }
+				local fresh: Spot = { Part = Inside.Carrier(id), At = Grid.Place(id, cell), Front = 0 }
+				there = fresh
 				staged[node] = there
 			end
 			return there
@@ -63,7 +67,8 @@ function BoardingPlaces.Spot(node: number, host: Model?): Spot
 		if front ~= 0 then
 			at = Vector3.new(at.X, at.Y, grid.Center.Z + front * (grid.Depth / 2 - BoardingFxConfig.FrontUnits))
 		end
-		spot = { Part = grid.BodyPart, At = at, Front = front }
+		local slope = if GridConfig.Mountains[id] then id else nil
+		spot = { Part = grid.BodyPart, At = at, Front = front, Slope = slope }
 		spots[node] = spot
 	end
 	return spot
@@ -92,6 +97,33 @@ function BoardingPlaces.Frame(host: Model, node: number, scale: number): CFrame?
 	local spot = BoardingPlaces.Spot(node, host)
 	local part = BoardingPlaces.Part(host, spot.Part)
 	return if part then part.CFrame * CFrame.new(spot.At * scale) else nil
+end
+
+-- On the way from one cell to the next, `share` 0..1. Between the middles of cells a mountain's ground runs straight, so a
+-- straight way lies on it.
+function BoardingPlaces.Between(host: Model, node: number, to: number, share: number, scale: number): CFrame?
+	local from, there = BoardingPlaces.Frame(host, node, scale), BoardingPlaces.Frame(host, to, scale)
+	return if from and there then from:Lerp(there, share) else nil
+end
+
+-- Whether two places, and where they lead, are all in one district
+function BoardingPlaces.Together(a: Way, b: Way): boolean
+	local id = BoardingSim.Place(a.Node)
+	return id == BoardingSim.Place(b.Node)
+		and id == BoardingSim.Place(a.To or a.Node)
+		and id == BoardingSim.Place(b.To or b.Node)
+end
+
+-- A frame beside the middle of a node's cell, set down on the slope if the cell lies on one
+function BoardingPlaces.Settle(host: Model, node: number, frame: CFrame, scale: number): CFrame
+	local spot = BoardingPlaces.Spot(node)
+	local part = if spot.Slope then BoardingPlaces.Part(host, spot.Part) else nil
+	if spot.Slope == nil or part == nil then
+		return frame
+	end
+	local at = part.CFrame:PointToObjectSpace(frame.Position) / scale
+	local ground = Grid.Ground(spot.Slope, at.X, at.Z)
+	return frame + part.CFrame.UpVector * ((ground - at.Y) * scale)
 end
 
 -- A point of the body, in body units from the middle of a part.

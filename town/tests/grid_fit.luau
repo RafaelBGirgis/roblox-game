@@ -166,6 +166,30 @@ local function steps(id, up)
 			High = v(b.X + CELL / 2 - edge, a.Y + up, b.Z + CELL / 2 - edge),
 		})
 	end
+	-- On a mountain the same over every terrace: the cells that lie at least that high, four rows together, as wide as
+	-- the widest of them
+	local mountain = GridConfig.Mountains[id]
+	for tier, step in (if mountain then mountain.Tiers else {}) :: { any } do
+		for bottom = 1, config.Rows, 4 do
+			local first, last, low, high
+			for row = bottom, math.min(config.Rows, bottom + 3) do
+				for column = 1, config.Columns do
+					if Grid.Tier(id, Grid.Cell(id, column, row)) >= tier then
+						first, last = math.min(first or column, column), math.max(last or column, column)
+						low, high = low or row, row
+					end
+				end
+			end
+			if first then
+				local a = Grid.Place(id, Grid.Cell(id, first, low))
+				local b = Grid.Place(id, Grid.Cell(id, last, high))
+				table.insert(boxes, {
+					Low = v(a.X - CELL / 2, config.Center.Y + step.Up, a.Z - CELL / 2),
+					High = v(b.X + CELL / 2, config.Center.Y + step.Up + up, b.Z + CELL / 2),
+				})
+			end
+		end
+	end
 	return boxes
 end
 
@@ -368,7 +392,10 @@ for name, pose in { Rest = {}, Sit = Rig.Poses.Sit } do
 	local clash = {}
 	for _, a in all do
 		for _, b in all do
-			if a.Id ~= b.Id then
+			-- Only boxes that can touch: a mountain has many
+			local apart = (a.Frame * ((a.Box.Low + a.Box.High) / 2) - b.Frame * ((b.Box.Low + b.Box.High) / 2)).Magnitude
+			local reach = ((a.Box.High - a.Box.Low).Magnitude + (b.Box.High - b.Box.Low).Magnitude) / 2
+			if a.Id ~= b.Id and apart <= reach then
 				local low, high = a.Box.Low, a.Box.High
 				for x = 0, 8 do
 					for y = 0, 8 do

@@ -334,7 +334,7 @@ local function buildingFacing(state: KingdomState, grid: GridId, from: Vector3?)
 		if building.Grid ~= grid or isDecor(building) or not BattleSim.IsWorking(building) then
 			continue
 		end
-		local at = Grid.Place(grid, building.Plot)
+		local at = Grid.Stand(grid, building.Kind, building.Plot, building.Turn)
 		local score = -building.Plot * 1e-6
 		if cave then
 			local middle = at.Y + CityConfig[building.Kind].Fit.H * GridConfig.Cell / 2

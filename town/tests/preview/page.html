@@ -42,11 +42,32 @@ if (rocks.ok)
 		shapes[name].computeVertexNormals();
 	}
 
+// Meshes from Blender, by mesh_stage.luau: "Mesh:<set>/<name>", with colours at their corners
+const packed = await fetch("/out/meshes.json");
+if (packed.ok)
+	for (const [name, { V, N, C, T }] of Object.entries(await packed.json())) {
+		const shape = (shapes["Mesh:" + name] = new THREE.BufferGeometry());
+		const colour = new THREE.Color();
+		shape.setAttribute("position", new THREE.BufferAttribute(new Float32Array(V.flat()), 3));
+		shape.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N.flat()), 3));
+		shape.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C.flatMap((c) => colour.setRGB(...c, THREE.SRGBColorSpace).toArray())), 3));
+		shape.setIndex(T.flat());
+	}
+
 window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6, near = 0, extra = [] }) => {
 	const scene = new THREE.Scene();
+	// Kingdoms (land.luau) under the sky, on the meadow and in the strong colours of the game itself
+	const bright = scenes[name].bright && !night;
 	scene.background = new THREE.Color(night ? 0x101833 : 0xa8dcf4);
-	scene.add(new THREE.HemisphereLight(night ? 0x4c5fa8 : 0xe8f4ff, night ? 0x20203a : 0xb0a890, night ? 0.9 : 1.7));
-	const sun = new THREE.DirectionalLight(night ? 0x8fa8ff : 0xfff0d4, night ? 0.45 : 2.4);
+	if (bright) {
+		const sky = Object.assign(document.createElement("canvas"), { width: 4, height: 256 }), pen = sky.getContext("2d");
+		const blue = pen.createLinearGradient(0, 0, 0, 256);
+		for (const [at, color] of [[0, "#4fb4dc"], [0.55, "#8fd0e8"], [1, "#d2eef4"]]) blue.addColorStop(at, color);
+		Object.assign(pen, { fillStyle: blue }).fillRect(0, 0, 4, 256);
+		scene.background = Object.assign(new THREE.CanvasTexture(sky), { colorSpace: THREE.SRGBColorSpace });
+	}
+	scene.add(new THREE.HemisphereLight(night ? 0x4c5fa8 : 0xe8f4ff, night ? 0x20203a : bright ? 0xb4c090 : 0xb0a890, night ? 0.9 : bright ? 1.9 : 1.7));
+	const sun = new THREE.DirectionalLight(night ? 0x8fa8ff : 0xfff0d4, night ? 0.45 : bright ? 2.7 : 2.4);
 	sun.position.set(-30, 45, -28).multiplyScalar(1);
 	if (eye[2] > 5) sun.position.z *= -1;
 	sun.castShadow = true;
@@ -73,7 +94,7 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 		Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
 	}
 	scene.add(sun);
-	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: near ? 0x4db4e6 : 0x8fca6c }));
+	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: near ? 0x4db4e6 : bright ? 0x86bc38 : 0x8fca6c }));
 	ground.position.y = /^(kinds|wonders|indoor)/.test(name) ? -0.06 : -15.3;
 	ground.receiveShadow = true;
 	if (near) {
@@ -107,7 +128,7 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
 		const material = neon
 			? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.5) })
-			: new THREE.MeshLambertMaterial({ color });
+			: new THREE.MeshLambertMaterial({ color, vertexColors: part.shape.startsWith("Mesh:") });
 		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: 1 - part.transparency });
 		const mesh = new THREE.Mesh(shapes[part.shape], material);
 		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
