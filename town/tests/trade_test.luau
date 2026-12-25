@@ -72,7 +72,8 @@ return function(h)
 				local x, z, dx, dz = TradeRoute.At(route, studs)
 				check(math.sqrt((x - x0) ^ 2 + (z - z0) ^ 2) < 4.5, `{id} jumps at {studs}`)
 				check(math.abs(dx * dx + dz * dz - 1) < 0.01, "no direction")
-				if Land.WaterAt(x, z) then
+				local _, afloat = Land.TravelAt(x, z)
+				if afloat then
 					wet += 4
 				end
 				x0, z0 = x, z

@@ -1,6 +1,6 @@
 --!strict
 -- Where fish can be picked up by hand. The floor shows how far that reaches (WorldConfig.GatherRadius).
--- Stands in shallow water: `at` is on the bed, poles with a net between them stand around it.
+-- Stands in shallow water: `at` is on the bed. A weir of wattle leads the fish into the pound, nets on poles close it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
@@ -11,10 +11,9 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 local rgb = Color3.fromRGB
 
 local SET = "WorldShallows"
-local FLOAT = { rgb(240, 92, 78), rgb(255, 250, 238) }
-local FISH = { rgb(255, 150, 72), rgb(96, 176, 230), rgb(255, 208, 92), rgb(244, 122, 146) }
-local FOAM = rgb(236, 250, 255)
+local FISH = { rgb(140, 148, 146), rgb(118, 124, 112), rgb(150, 142, 124) } -- they all look much alike: silver, olive, brown
 local POLES = 12
+local WATTLE = 7 -- so many of the sides between two poles are weir, the others net
 
 -- Looks along the frame's -Z.
 local function fish(folder: Instance, frame: CFrame, long: number, color: Color3)
@@ -27,42 +26,57 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 	local function around(angle: number, out: number, up: number): Vector3
 		return surface + Vector3.new(math.cos(angle) * out, up, math.sin(angle) * out)
 	end
-	local turn = dice.Range(0, 1)
-	local tops: { Vector3 } = {}
-	for index = 1, POLES do
-		local angle = turn + index * 2 * math.pi / POLES
-		local foot = around(angle, radius, 0)
+	-- Where the weir stands: from one side of the pound to the other, so that the nets look to the shore
+	local turn, driest = 0, -math.huge
+	for try = 0, 11 do
+		local foot = around(try * math.pi / 6, radius, 0)
 		local ground = Land.HeightAt(foot.X, foot.Z)
-		local high = math.max(surface.Y, ground) + dice.Range(6, 9)
-		tops[index] = Vector3.new(foot.X, high, foot.Z)
-		-- The model's top is 9.4 above its water line and its foot 22 below
-		Models.Place(
-			folder,
-			SET,
-			"NetPost",
-			CFrame.new(foot.X, high - 9.4 * 0.7, foot.Z) * CFrame.Angles(0, dice.Range(0, 6), 0),
-			0.7,
-			{ Name = "Pole" }
-		)
-		-- A float between this pole and the next
-		local middle = angle + math.pi / POLES
-		local float = around(middle, radius - 1, 0.2)
-		float = Vector3.new(float.X, math.max(float.Y, Land.HeightAt(float.X, float.Z) + 1.2), float.Z)
-		Models.Place(folder, SET, "Float", CFrame.new(float), 1.5, { Tint = FLOAT[index % 2 + 1] })
+		if ground > driest then
+			turn, driest = try * math.pi / 6, ground
+		end
 	end
-	for index, top in tops do
-		-- One gap in the net, to walk in
-		if index ~= 1 then
-			local drop = Vector3.new(0, 1.2, 0)
-			local from, to = top - drop, tops[index % POLES + 1] - drop
+	local feet: { Vector3 } = {}
+	for index = 1, POLES do
+		local foot = around(turn + (index - 0.5) * 2 * math.pi / POLES, radius, 0)
+		feet[index] = Vector3.new(foot.X, math.max(surface.Y, Land.HeightAt(foot.X, foot.Z)), foot.Z)
+	end
+	for index, foot in feet do
+		local after = feet[index % POLES + 1]
+		local side = CFrame.lookAt((foot + after) / 2, after) * CFrame.Angles(0, math.pi / 2, 0)
+		local long = (after - foot).Magnitude
+		local from = (POLES - WATTLE) // 2 + 1
+		if index >= from and index < from + WATTLE then
+			for half = -1, 1, 2 do
+				Models.Place(
+					folder,
+					"WorldNature",
+					"Weir",
+					side * CFrame.new(half * long / 4, 0, 0),
+					Vector3.new(long / 24, 1, 1),
+					{ Name = "Weir" }
+				)
+			end
+			continue
+		end
+		-- One gap in the nets, to walk in
+		if index ~= POLES then
 			Models.Place(
 				folder,
 				SET,
 				"Net",
-				CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0),
-				Vector3.new((to - from).Magnitude / 13, 0.6, 1),
+				side * CFrame.new(0, 4.4, 0),
+				Vector3.new(long / 13, 0.5, 1),
 				{ Name = "Net" }
 			)
+			local float = around(turn + index * 2 * math.pi / POLES, radius - 2, 0.1)
+			if Land.HeightAt(float.X, float.Z) < surface.Y - 0.5 then
+				Models.Place(folder, SET, "Float", CFrame.new(float), 0.8)
+			end
+		end
+		for _, pole in { foot, after } do
+			-- The model's top is 9.4 above its water line and its foot 22 below
+			local frame = CFrame.new(pole) * CFrame.Angles(0, dice.Range(0, 6), 0)
+			Models.Place(folder, SET, "NetPost", frame, 0.55, { Name = "Pole" })
 		end
 	end
 	-- Where the beach reaches into the ring, the fish keep to the water
@@ -75,39 +89,18 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 		end
 		return around(angle, 0, up)
 	end
-	-- Under the surface, and out of it
-	for index = 1, 3 do
-		local angle = turn + index * 2.1
-		local place = wet(angle, 12 + index * 5, -1.2)
-		fish(folder, CFrame.new(place) * CFrame.Angles(0, dice.Range(0, 6), 0), dice.Range(5, 8), FISH[index])
+	for index = 1, 7 do
+		local place = wet(turn + index * 2.1, 8 + index * 3.4, -0.9)
+		local way = CFrame.Angles(0, dice.Range(0, 6), 0)
+		fish(folder, CFrame.new(place) * way, dice.Range(3, 4.6), FISH[index % 3 + 1])
 	end
-	for index = 1, 3 do
-		local angle = turn + 1 + index * 2.1
-		local place = wet(angle, 7 + index * 6, 0)
-		local long = dice.Range(6, 9)
-		fish(
-			folder,
-			CFrame.new(place + Vector3.new(0, 3.5 + index * 1.6, 0))
-				* CFrame.Angles(0, dice.Range(0, 6), 0)
-				* CFrame.Angles(0.9 - index * 0.55, 0, 0),
-			long,
-			FISH[index + 1]
-		)
-		Kit.Drum(folder, place, long * 0.45, 0.3, FOAM, { Transparency = 0.3 })
-	end
-	-- A rack for drying, on its own small raft
-	local raft = CFrame.new(around(turn + 0.3, radius - 9, 0.4)) * CFrame.Angles(0, dice.Range(0, 3), 0)
-	Models.Place(folder, "WorldElderwood", "Planks", raft * CFrame.new(0, -0.6, 0), Vector3.new(1.7, 0.4, 0.95), {
+	-- A raft with a rack for drying, and the punt that brings the catch over
+	local raft = CFrame.new(wet(turn + 0.5, radius - 13, 0.4)) * CFrame.Angles(0, -turn, 0)
+	Models.Place(folder, "WorldElderwood", "Planks", raft * CFrame.new(0, -0.6, 0), Vector3.new(1.5, 0.3, 0.95), {
 		Name = "Raft",
+		Tint = rgb(188, 176, 160),
 	})
-	-- The line hangs from the first post to the second, 10 along its frame's -Z
-	for _, side in { -1, 1 } do
-		Models.Place(folder, "WorldHome", "WashPole", raft * CFrame.new(side * 6.5, 0.4, 0), 0.8, { Name = "Rack" })
-	end
-	local line = raft * CFrame.new(-6.5, 8.6, 0) * CFrame.Angles(0, -math.pi / 2, 0)
-	Models.Place(folder, "WorldHome", "WashLine", line, Vector3.new(1, 1, 1.3), { Name = "Line" })
-	for index = 1, 4 do
-		local hook = raft * CFrame.new(-6.4 + index * 2.55, 5.8, 0) * CFrame.Angles(math.pi / 2, 0, 0)
-		fish(folder, hook, 3.6, FISH[index])
-	end
+	Models.Place(folder, "WorldShallowsFolk", "FishRack", raft * CFrame.new(0, 0.6, 0), 1.1, { Name = "Rack" })
+	local punt = CFrame.new(wet(turn - 0.7, radius - 14, 0)) * CFrame.Angles(0, dice.Range(0, 3), 0)
+	Models.Place(folder, "WorldFen", "Punt", punt, 1.2, { Name = "Punt", Shadow = true })
 end

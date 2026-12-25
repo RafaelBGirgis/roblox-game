@@ -19,12 +19,10 @@ local Area: Types.Area = {
 		{ { 1380, 1700 }, { 1424, 1691 }, { 1470, 1689 }, { 1500, 1689 } },
 		-- To the saw pit and the woodcutters' grove
 		{ { 1396, 1697 }, { 1399, 1730 }, { 1394, 1768 }, { 1404, 1812 } },
-		-- On this side of the brook: the waystone, and the mushroom pickers' hollow
-		{ { 1306, 1628 }, { 1292, 1668 }, { 1288, 1712 }, { 1254, 1762 } },
 		-- Round the lake to the First Tree
 		{ { 1262, 1582 }, { 1294, 1548 }, { 1340, 1510 }, { 1400, 1480 }, { 1460, 1466 }, { 1494, 1446 } },
 		-- To the Pale Ring
-		{ { 1238, 1950 }, { 1206, 1950 } },
+		{ { 1222, 1950 }, { 1206, 1950 } },
 	},
 }
 

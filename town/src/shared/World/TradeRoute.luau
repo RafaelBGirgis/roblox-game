@@ -129,7 +129,8 @@ end
 local function wet(a: Point, b: Point): boolean
 	for step = 1, 6 do
 		local share = step / 7
-		if Land.WaterAt(a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share) then
+		local _, afloat = Land.TravelAt(a[1] + (b[1] - a[1]) * share, a[2] + (b[2] - a[2]) * share)
+		if afloat then
 			return true
 		end
 	end

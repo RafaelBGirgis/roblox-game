@@ -100,7 +100,14 @@ local function plant(
 	dice: Kit.Dice
 )
 	local frame = CFrame.new(Field.At(x, z) - Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
-	Models.Place(folder, set, name, frame, size, { Shadow = size > 0.9 and name ~= "DryGrass", Tint = tint })
+	Models.Place(
+		folder,
+		set,
+		name,
+		frame,
+		size,
+		{ Shadow = size > 0.9 and name ~= "DryGrass" and name ~= "ThornBush", Tint = tint }
+	)
 end
 
 local function way(degrees: number): Vector3

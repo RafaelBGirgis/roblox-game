@@ -9,6 +9,7 @@ from scipy.spatial import cKDTree
 import model as K
 from model import *
 from model import _from, _noise
+from downs import dig, ellipsoid, limb, melt, skin_of, thinned
 
 ROUGH = "SleeperBody SleeperHead StoneFoot Tower Bowl Listener".split()  # rough stone in the game (Plaster), the rest is smooth
 
@@ -155,26 +156,38 @@ def pelt(m, skin, least, thick, tris, seed, keep=None, tear=0.4):
 # ---- the Weeping One
 
 
+def face_field(X):
+    """How far each place is from the skin of his head, round 0,0,0, the face to +Y: the brow drawn up in the middle by sorrow, the lids
+    closed and heavy, the corners of the mouth low"""
+    M = X * (1, 1, 1)
+    M[..., 0] = np.abs(M[..., 0])
+    d = ellipsoid(X, (0, -5, 7), (29, 27, 25))
+    d = melt(d, ellipsoid(X, (0, 3, -10), (25, 21, 23)), 10)
+    d = melt(d, ellipsoid(X, (0, 7, 17), (22, 17, 13)), 7)  # the forehead
+    d = melt(d, limb(M, (0, 10, -28), (19, 1, -16), 6.5, 6.5), 7)  # the jaw
+    d = melt(d, limb(M, (0, 22.0, 15.5), (5, 24.6, 15.8), 3.6, 4.4), 3)  # the brow, falling to the outside
+    d = melt(d, limb(M, (5, 24.6, 15.8), (18, 20.6, 10.4), 4.4, 4.2), 3)
+    d = melt(d, limb(M, (18, 20.6, 10.4), (26, 8, 4.0), 4.2, 2.6), 3)
+    socket = M @ rotation(0, 14, 0)
+    d = dig(d, ellipsoid(socket, (12.0, 25, 7.2), (10.2, 11, 6.6)), 3)
+    d = melt(d, ellipsoid(socket, (12.4, 13.6, 5.0), (9.6, 7.0, 5.8)), 0.7)  # the lids
+    d = melt(d, limb(M, (6.0, 19.0, -5.4), (17.5, 14.6, -6.6), 2.0, 2.4), 2)  # a fold under each eye
+    d = melt(d, limb(M, (15, 14.5, -9), (22, 8, -4.5), 5.0, 4.6), 6)  # the cheekbone
+    d = dig(d, ellipsoid(M, (19, 20, -19), (6.5, 9, 9)), 8)
+    d = melt(d, limb(X, (0, 24, 14), (0, 32.0, -8.4), 3.1, 4.3), 3)  # the nose
+    d = melt(d, ellipsoid(M, (4.4, 26.6, -9.8), (3.5, 5, 3)), 2)
+    d = melt(d, ellipsoid(X, (0, 14.5, -20), (12.5, 9.5, 8.5)), 7)
+    d = melt(d, limb(M, (0, 24.0, -18.0), (10.2, 18.8, -21.4), 2.9, 1.4), 1.2)  # the mouth
+    d = melt(d, limb(M, (0, 23.4, -24.2), (8.4, 18.8, -23.8), 3.1, 1.5), 1.1)
+    d = dig(d, ellipsoid(X, (0, 26, -28.6), (7.5, 5.5, 2)), 1.8)
+    d = melt(d, ellipsoid(X, (0, 15.5, -32.5), (10, 8, 5)), 3)
+    return melt(d, ellipsoid(M, (30.5, -4, 0), (4, 8.5, 12)), 2.5)
+
+
 def face_skin():
-    """The head round 0,0,0, face to +Y: heavy brow drawn up in the middle, eyes closed, mouth at rest"""
-    parts = [rock((0, -4, 8), (60, 56, 48), 1, cuts=18), rock((0, 4, -13), (52, 44, 34), 2, cuts=14), rock((0, 11, -2), (52, 32, 42), 3, cuts=12), rock((0, 19, -28), (26, 17, 14), 8)]
-    m = fused(parts, 1.1, 2)
-    for s in (-1, 1):  # sockets
-        d = (m.V - (s * 13.5, 26, 1.5)) / (11.5, 12, 8.5)
-        m.V[:, 1] -= 9.5 * np.exp(-(d**2).sum(1)) * (m.V[:, 1] > 5)
-    more = [m, tube(curve([(0, 24, 13), (0, 27.5, 6), (0, 31, -3), (0, 32.5, -8)], 7), np.linspace(3.6, 5.0, 7), 9), ball((0, 30.5, -9.5), (6.2, 5, 4.2), 2)]
-    for s in (-1, 1):
-        for k, (a, b, c, d, e, g) in enumerate(((7.5, 26.6, 16.5, 13, 9, 7), (19.5, 23.0, 12.0, 15, 10, 7.4))):  # two slabs of brow, falling to the outside
-            more.append(rock((0, 0, 0), (d, e, g), 21 + k + s, cuts=12).moved((s * a, b, c), (0, s * (16 + 8 * k), -s * (8 + 18 * k))))
-        more.append(ball((s * 13.6, 20.6, 1.6), (9.6, 6.6, 7.2), 3))
-        more.append(ball((s * 5, 28.4, -10.4), (3.6, 4, 3), 2))
-        more.append(rock((s * 18, 18, -12.5), (17, 15, 15), 31 + s, cuts=12))
-        more.append(rock((s * 30, -4, 0), (9, 17, 23), 4 + s))
-    more.append(tube(curve([(-11, 22.5, -21.6), (-5, 26.4, -19.0), (0, 27.4, -19.2), (5, 26.4, -19.0), (11, 22.5, -21.6)], 7), [1.2, 2.2, 2.6, 2.4, 2.6, 2.2, 1.2], 7))
-    more.append(tube(curve([(-8, 23, -22.8), (-4, 26, -23), (0, 26.6, -23.2), (4, 26, -23), (8, 23, -22.8)], 7), [1.0, 1.7, 2.0, 2.1, 2.0, 1.7, 1.0], 7))
-    return rough_(fused(more, 0.75, 1), 7, 0.9, 4)
-
-
+    if not hasattr(face_skin, "known"):
+        face_skin.known = skin_of(face_field, (-40, -36, -42), (40, 42, 38), 1.0)
+    return face_skin.known
 
 
 HEAD_AT, HEAD_TURN, HEAD_SIZE = np.array((2.0, 32.0, 126.0)), (-25, 7, -5), 1.16
@@ -214,16 +227,16 @@ def skins():
 
 def SleeperBody(m):
     """The Weeping One without his head: 170 wide, he kneels with his hands cupped in his lap"""
-    look = dict(gap=0.02, bulge=0.04)
-    done = [fitted(m, torso_parts(), 2.6, 38, each=12, core=90, deep=0.07, seed=3, mossy=0.55, **look)]
+    look = dict(gap=0.035, bulge=0.045)
+    done = [fitted(m, torso_parts(), 2.6, 39, each=14, core=84, deep=0.1, seed=3, mossy=0.55, **look)]
     for p in m.parts:  # under his chin and in his lap it is dark and wet
         lap = np.clip((p.V[:, 1] + 24) / 24, 0, 1) * np.clip((92 - p.V[:, 2]) / 26, 0, 1) * np.clip((56 - np.abs(p.V[:, 0])) / 14, 0, 1)
         p.C *= 1 - 0.55 * lap[:, None] * (1, 0.88, 0.92)
     for i, s in enumerate((-1, 1)):
-        done.append(fitted(m, leg_parts(s), 2.4, 34, each=11, core=44, deep=0.07, seed=21 + i, mossy=0.6, **look))
+        done.append(fitted(m, leg_parts(s), 2.4, 40, each=13, core=40, deep=0.1, seed=21 + i, mossy=0.6, **look))
     for i, (upper, fore) in enumerate(ARMS):
-        done.append(fitted(m, [capsule(upper, [20, 17, 15])], 2.0, 26, each=11, core=30, deep=0.07, seed=30 + i, mossy=0.7, **look))
-        done.append(fitted(m, [capsule(fore, [15, 13.5, 11])], 1.8, 21, each=11, core=26, deep=0.07, seed=35 + i, mossy=0.75, **look))
+        done.append(fitted(m, [capsule(upper, [20, 17, 15])], 2.0, 29, each=15, core=30, deep=0.11, seed=30 + i, mossy=0.7, **look))
+        done.append(fitted(m, [capsule(fore, [15, 13.5, 11])], 1.8, 25, each=15, core=26, deep=0.11, seed=35 + i, mossy=0.75, **look))
     for part in m.parts:  # the wet line at his knees
         wet = np.clip((9 - part.V[:, 2]) / 8, 0, 1) * np.clip((part.V[:, 1] - 45) / 20, 0, 1)
         part.C *= (1 - 0.5 * wet)[:, None]
@@ -264,21 +277,27 @@ def bowed(mesh):
 def SleeperHead(m):
     """His bowed head, eyes closed"""
     plain = face_skin()
+    P = plain.V
+    hewn, joint = stones(plain, 21, crack=0.06, bulge=0.02, seed=6)
+    front = np.clip((P[:, 1] - 10) / 7, 0, 1) * np.clip((23 - np.abs(P[:, 0])) / 5, 0, 1) * np.clip((25 - P[:, 2]) / 4, 0, 1)
+    hewn.V = P + (hewn.V - P) * (1 - front)[:, None]
     face = bowed(plain)
-    m.add(face, STONE, tris=800, top=STONE_TOP, low="#97896f", moss=DAMP_TOP, mossy=0.86, sharp=38, patchy=0.35, seed=4)
-    skin = m.parts[-1]
-    q = ((skin.V - HEAD_AT) @ rotation(*HEAD_TURN)) / HEAD_SIZE
-    run = np.clip(_noise(q * (1, 1, 0.12), 4.5, 9) * 2.2, 0, 1) * 0.3
+    skin = paint(bowed(hewn), STONE, top=STONE_TOP, low="#97896f", moss=DAMP_TOP, joint=joint * (1 - 0.8 * front), mossy=0.86, sharp=38, patchy=0.3, seed=4)
+    run = np.clip(_noise(P * (1, 1, 0.12), 4.5, 9) * 2.2, 0, 1) * 0.25
     skin.C *= (1 - run)[:, None]
-    for s in (-1, 1):  # wet where the tears go
-        wet = np.exp(-(((q[:, 0] - s * 14) / 4.5) ** 2)) * (q[:, 2] < -3) * (q[:, 1] > 5)
-        skin.C *= (1 - 0.45 * wet)[:, None]
+    X = np.abs(P) * (1, 0, 0) + P * (0, 1, 1)
+    socket = np.clip(1.5 - 1.5 * np.linalg.norm((X - (12.5, 19, 7.5)) / (12, 9, 5.4), axis=1), 0, 1)
+    wet = np.exp(-(((X[:, 0] - 13.5) / 4.0) ** 2)) * (P[:, 2] < -2) * (P[:, 1] > 5)  # where the tears go
+    skin.C *= ((1 - 0.6 * socket) * (1 - 0.4 * wet))[:, None]
+    m.parts.append(thinned(skin, 820, 0.05 + 0.95 * np.clip((14 - P[:, 1]) / 8, 0, 1)))
     ft = tree_of(plain)
-    for s in (-1, 1):  # closed lids: one long dark line, heavier in the middle
-        pts = [onto(ft, s * (13.6 + 9.6 * u), 0.8 - 4.2 * (1 - u * u) - 1.4 * u, 0.75) for u in np.linspace(-1, 1, 7)]
-        m.add(bowed(tube(pts, [0.4, 1.0, 1.3, 1.4, 1.3, 1.0, 0.4], 4)), "#352d24", patchy=0, sharp=88)
-    pts = [onto(ft, 10.5 * u, -21.0 - 1.6 * u * u, 0.6) for u in np.linspace(-1, 1, 7)]
-    m.add(bowed(tube(pts, [0.3, 0.6, 0.75, 0.75, 0.75, 0.6, 0.3], 4)), "#352d24", patchy=0, sharp=88)
+    for s in (-1, 1):  # the lids meet in one dark line, low at the outside
+        pts = [onto(ft, s * (12.6 + 8.6 * u), 0.6 - 2.0 * (1 - u * u) - 2.0 * u, 0.0) for u in np.linspace(-1, 1, 6)]
+        m.add(bowed(tube(pts, [0.2, 0.8, 1.0, 1.0, 0.8, 0.2], 3, False)), "#352d24", patchy=0, sharp=88)
+    pts = [onto(ft, 9.8 * u, -21.2 - 1.6 * u * u, 0.35) for u in np.linspace(-1, 1, 6)]
+    m.add(bowed(tube(pts, [0.2, 0.75, 0.9, 0.9, 0.75, 0.2], 3, False)), "#352d24", patchy=0, sharp=88)
+    crack = [onto(ft, x, z, 0.0) for x, z in ((-20, -5), (-17, -12), (-20.5, -18), (-16, -26))]
+    m.add(bowed(tube(crack, [0.1, 0.6, 0.6, 0.1], 3, False)), CRACK, patchy=0, sharp=88)
     strands(m, tree_of(face), 5)
     back = rotation(*HEAD_TURN)
     pelt(m, face, 0.6, 3.0, 190, 12, keep=lambda V: (((V - HEAD_AT) @ back)[:, 2] > 17 * HEAD_SIZE) | (((V - HEAD_AT) @ back)[:, 1] < -6))
@@ -289,13 +308,13 @@ def SleeperHead(m):
 def SleeperRune0(m):
     """On his brow"""
     q = seated((0, 28, 25.5))
-    rune(m, tree_of(bowed(face_skin())), (q[0], q[2]), 7.5, 5, 7, 0.8, 1.5)
+    rune(m, tree_of(bowed(face_skin())), (q[0], q[2]), 7.5, 5, 7, 0.8, 0.7)
 
 
-def _column(m, x, heights, signs, size=9):
+def _column(m, x, heights, signs, size=9, lift=1.5):
     tree = tree_of(merged(*skins()))
     for z, sign in zip(heights, signs):
-        rune(m, tree, (x, z), size, sign, 0, 0.8)
+        rune(m, tree, (x, z), size, sign, 0, 0.8, lift)
 
 
 def SleeperRune1(m):
@@ -307,8 +326,8 @@ def SleeperRune2(m):
 
 
 def SleeperRune3(m):
-    _column(m, 44, (22,), (4,), 15)
-    _column(m, -44, (22,), (1,), 15)
+    _column(m, 44, (22,), (4,), 15, 2.4)
+    _column(m, -44, (22,), (1,), 15, 2.4)
 
 
 POOL = 57.5  # height of the water in his hands
@@ -318,7 +337,7 @@ def SleeperTears(m):
     """From his eyes into his hands, and over the tips of his fingers into the pool; water, seen through in the game"""
     ft = tree_of(bowed(face_skin()))
     for s in (-1, 1):
-        a = seated((s * 14, 24, -4.5))
+        a = seated((s * 13.4, 24, -2.6))
         pts, front = [], -99
         for z in np.linspace(a[2], a[2] - 30, 12):  # down the cheek
             p = onto(ft, a[0], z, 0.7)

@@ -118,7 +118,7 @@ return table.freeze({
 		Color = c(255, 204, 112),
 		Neon = true,
 	},
-	MossFace = { Size = v(2.113, 2.258, 1.115), At = v(-0.014, 3.637, -1.164), Tris = 1500, Color = c(135, 145, 91) },
+	MossFace = { Size = v(2.356, 2.662, 1.547), At = v(-0.001, 3.427, -1.357), Tris = 1370, Color = c(131, 136, 91) },
 	MossGarden = { Size = v(2.737, 0.46, 1.74), At = v(0.013, 0.129, 0.053), Tris = 270, Color = c(107, 136, 61) },
 	MossLit1_glow = {
 		Size = v(0.835, 0.95, 0.457),

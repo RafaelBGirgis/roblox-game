@@ -131,7 +131,7 @@ end
 
 local function nature(folder: Instance, name: string, x: number, z: number, size: number, dice: Kit.Dice)
 	local frame = CFrame.new(Field.At(x, z) - v3(0, 0.3, 0)) * turn(0, dice.Range(0, math.pi * 2), 0)
-	Models.Place(folder, NATURE, name, frame, size, { Shadow = size > 1.5 })
+	Models.Place(folder, NATURE, name, frame, size, { Shadow = size > 1.5 and name ~= "Bush" and name ~= "Fern" })
 end
 
 local function yew(folder: Instance, x: number, z: number, size: number, dice: Kit.Dice)

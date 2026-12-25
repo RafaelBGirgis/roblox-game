@@ -245,7 +245,8 @@ function MapView.new(root: Frame, actions: Actions)
 		end
 	end
 
-	local function drawStone(stone: Stone, now: MapLayout.Sheet): Layout.Rect
+	-- `taken`: the names that are there already
+	local function drawStone(stone: Stone, now: MapLayout.Sheet, all: { Stone }, taken: { Layout.Rect }): Layout.Rect
 		local size = if now.Small then 26 else 38
 		local x, y = stone.X * now.Map.W, stone.Y * now.Map.H
 		local button: TextButton = Kit.new("TextButton", {
@@ -307,6 +308,40 @@ function MapView.new(root: Frame, actions: Actions)
 			count += 1
 		end
 		local w, h = longest * textSize * 0.62 + 6, count * textSize + 2
+		-- The name stands under its stone, or where that is not free above it or beside it
+		local under: Layout.Rect = { X = x - w / 2, Y = y + size / 2 + 2, W = w, H = h + 1 }
+		local spot = under
+		for _, try in
+			{
+				under,
+				{ X = x - w / 2, Y = y - size / 2 - h - 3, W = w, H = h + 1 },
+				{ X = x + size / 2 + 3, Y = y - h / 2, W = w, H = h + 1 },
+				{ X = x - size / 2 - 3 - w, Y = y - h / 2, W = w, H = h + 1 },
+			} :: { Layout.Rect }
+		do
+			local free = try.X >= 0 and try.Y >= 0 and try.X + w <= now.Map.W and try.Y + h <= now.Map.H
+			for _, name in taken do
+				if
+					try.X < name.X + name.W
+					and name.X < try.X + try.W
+					and try.Y < name.Y + name.H
+					and name.Y < try.Y + try.H
+				then
+					free = false
+				end
+			end
+			for _, other in all do
+				local dx = math.abs(other.X * now.Map.W - try.X - w / 2)
+				local dy = math.abs(other.Y * now.Map.H - try.Y - h / 2)
+				if other ~= stone and dx < (w + size) / 2 + 1 and dy < (h + size) / 2 + 1 then
+					free = false
+				end
+			end
+			if free then
+				spot = try
+				break
+			end
+		end
 		local label = Kit.Label({
 			Name = "Name",
 			Heading = true,
@@ -314,8 +349,7 @@ function MapView.new(root: Frame, actions: Actions)
 			TextSize = textSize,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.new(0.5, 0, 0.5, size / 2 + 3),
+			Position = UDim2.new(0.5, spot.X - x, 0.5, spot.Y - y + 1),
 			Size = UDim2.fromOffset(w, h),
 			ZIndex = 3,
 			Parent = button,
@@ -324,7 +358,7 @@ function MapView.new(root: Frame, actions: Actions)
 		button.Activated:Connect(function()
 			actions.Stone(stone.Id)
 		end)
-		return { X = x - w / 2, Y = y + size / 2 + 2, W = w, H = h + 1 }
+		return spot
 	end
 
 	local function drawSign(sign: Sign, at: MapLayout.Sign)
@@ -383,7 +417,7 @@ function MapView.new(root: Frame, actions: Actions)
 		table.clear(spread)
 		local fixed: { Layout.Rect } = {}
 		for _, stone in stones do
-			table.insert(fixed, drawStone(stone, now))
+			table.insert(fixed, drawStone(stone, now, stones, fixed))
 			local half = if now.Small then 15 else 22
 			table.insert(fixed, {
 				X = stone.X * now.Map.W - half,

@@ -367,7 +367,7 @@ check(find("TownMap", "Star") == nil and text("StarsText") == "0 of 8", text("St
 do
 	openRegion("Rest")
 	local all = readAll("runes")
-	has(all, "Rune of the Runner: not yours yet. Do the deed The Old Runners' Round", "runes")
+	has(all, "Rune of the Runner: not yours yet. Do the deed The Runner's Round", "runes")
 	town.Discoveries.RuneRunner = true
 	push()
 	has(readAll("runes"), "Rune of the Runner: yours. Your golem walks 6% faster.", "runes")
@@ -406,9 +406,9 @@ end
 town.Helped = { Fen = 4, Downs = 9 }
 push()
 openRegion("Fen")
-has(readAll("hamlet"), "Puddleby is a village. 5 more deeds here and it grows.", "hamlet")
+has(readAll("hamlet"), "Reedwake is a village. 5 more deeds here and it grows.", "hamlet")
 openRegion("Downs")
-has(readAll("hamlet"), "Hatsoff is a small town, as big as it gets.", "hamlet")
+has(readAll("hamlet"), "Breathlee is a small town, as big as it gets.", "hamlet")
 check(find("TownMap", "Star") == nil and not Guide.HasStar(town, "Downs"), "a star without every place")
 for _, place in Guide.Places("Downs") do
 	town.Discoveries[place] = true

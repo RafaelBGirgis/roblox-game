@@ -9,6 +9,9 @@ import math
 import numpy as np
 from mathutils.bvhtree import BVHTree
 from model import *
+from model import _noise
+
+from downs import dig, ellipsoid, limb, melt, skin_of, thinned
 
 ROUGH = "SleeperBody SleeperHead SleeperHands Menhir1 Menhir2 Menhir3 RingFloor RuneStone Palm Slab Kerb Basin Block Altar".split()  # rough stone in the game (Plaster), the rest is smooth
 
@@ -199,24 +202,47 @@ def hewn(m, at, size, turn=(0, 0, 0), seed=0, tris=26, colour=STONE, top=STONE_T
     return b
 
 
-def upright_face():
-    """His face before he lies: up is +Z, the face looks to +Y; 62 high"""
-    s = [
-        ball((0, -3, 9), (22, 23, 23), 3),
-        ball((0, 3, -4), (18.5, 18, 21), 3),
-        ball((0, 9, -17), (13.5, 11.5, 9.5), 3),  # jaw
-        tube([(0, 18.6, 9), (0, 24.4, 1), (0, 28.6, -5.2), (0, 23, -7.4)], [3.0, 3.4, 4.6, 3.2], 8),  # nose
-        ball((0, 18.4, -13.2), (7.4, 3.8, 1.9), 2),
-        ball((0, 18.0, -16.8), (6.2, 4.0, 2.1), 2),
-    ]
-    for k in (-1, 1):
-        s += [
-            tube([(0, 19.9, 10.4), (k * 7, 21.8, 12.0), (k * 14, 17.2, 11.2), (k * 18.6, 8.5, 7.5)], [3.9, 4.7, 4.2, 2.8], 8),  # brow
-            ball((k * 12.4, 12.2, -3.6), (6.4, 7.0, 6), 2),  # cheek
-            ball((k * 4.2, 22.4, -5.4), (2.9, 3.2, 2.4), 2),
-            ball((k * 21.4, -3, 1), (3.0, 5.4, 8), 2),  # ear
-        ]
-    return s
+def finger(m, points, r, seed, sides=5, blunt=0.62, colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP):
+    """One worn finger or toe through its joints: thinner at each of them, round at the tip"""
+    points = np.array(points, float)
+    way, R = [points[0]], [r]
+    for a, b in zip(points, points[1:]):
+        way += [a * 0.45 + b * 0.55, b]
+        R += [r * 1.02, r * 0.9]
+        r *= 0.93
+    tip = way[-1] - way[-2]
+    tip /= np.linalg.norm(tip)
+    R[-1] = r * 0.95
+    way.append(way[-1] + tip * r * 0.55)
+    R.append(r * blunt)
+    m.add(tube(way, R, sides), colour, top=top, low=low, moss=moss, mossy=0.8, sharp=48, seed=seed, patchy=0.18)
+
+
+MADE = {}
+
+
+def face_field(X):
+    """How far each place is from the skin of his face before he lies: up is +Z, the face looks to +Y; 62 high. The oldest of them: a broad
+    brow, deep sockets, the lids closed for good"""
+    M = X * (1, 1, 1)
+    M[..., 0] = np.abs(M[..., 0])
+    d = ellipsoid(X, (0, -4, 9), (22.5, 23, 22.5))
+    d = melt(d, ellipsoid(X, (0, 2, -6), (18.5, 18, 21)), 9)
+    d = melt(d, ellipsoid(X, (0, 6, 18), (17.5, 14.5, 11)), 6)  # the forehead
+    d = melt(d, limb(M, (0, 8, -20), (15, 1, -11), 6, 5.5), 6)  # the jaw
+    d = melt(d, limb(M, (0, 20.8, 11.4), (12.5, 20.0, 11.8), 3.8, 4.4), 2.4)  # the brow
+    d = melt(d, limb(M, (12.5, 20.0, 11.8), (21, 8.5, 7.0), 4.4, 2.8), 3)
+    d = dig(d, ellipsoid(M, (9.2, 21.5, 4.2), (8, 10, 5.6)), 2.4)
+    d = melt(d, ellipsoid(M, (9.4, 11.0, 3.0), (7.4, 5.8, 4.7)), 0.6)  # the lids
+    d = melt(d, limb(M, (4.6, 16, -3.6), (16.5, 9.5, -3.2), 3.0, 4.2), 4)  # the cheekbone
+    d = dig(d, ellipsoid(M, (14.5, 18, -13.5), (5, 8, 7)), 7)
+    d = melt(d, limb(X, (0, 20.5, 11), (0, 28.0, -5.4), 2.8, 3.7), 2.2)  # the nose
+    d = melt(d, ellipsoid(M, (3.9, 22.6, -6.6), (3, 4.4, 2.5)), 1.5)
+    d = melt(d, ellipsoid(X, (0, 12.5, -15), (9.5, 8, 7)), 6)
+    d = melt(d, limb(M, (0, 20.2, -13.2), (7.8, 16.6, -15.2), 2.3, 1.1), 1)  # the mouth
+    d = melt(d, limb(M, (0, 19.6, -18.2), (6.4, 16.6, -17.4), 2.5, 1.2), 0.9)
+    d = melt(d, ellipsoid(M, (23.4, -3, 1), (3.8, 8, 11.5)), 1.5)  # the ear, with its hollow
+    return dig(d, ellipsoid(M, (28, -1, 2.5), (3.2, 4.4, 6.6)), 1)
 
 
 def lying(mesh, roll=58, at=(33, 0, 41), nod=8):
@@ -228,37 +254,48 @@ def lying(mesh, roll=58, at=(33, 0, 41), nod=8):
 
 
 def face_skin():
-    skin = fused(upright_face(), 0.85, 2)
-    V = skin.V
-    for k in (-1, 1):  # sockets under the brow
-        d = np.linalg.norm((V - (k * 8.4, 19.5, 4.4)) / (6.8, 6, 4.8), axis=1)
-        V[:, 1] -= 5.0 * np.clip(1 - d, 0, 1) ** 0.7 * (V[:, 1] > 5)
-    back = np.clip((9 - V[:, 1]) / 12, 0, 1)  # the skull is laid in stones, the face is one
-    laid, joint = stones(skin, 16, 0.1, 0.05, 4)
-    skin.V = V + (laid.V - V) * back[:, None]
-    return skin, joint * back
+    if "face" not in MADE:
+        skin = skin_of(face_field, (-30, -32, -34), (30, 38, 36), 0.85)
+        front = np.clip((skin.V[:, 1] - 9) / 5, 0, 1) * np.clip((17 - np.abs(skin.V[:, 0])) / 4, 0, 1) * np.clip((26 - skin.V[:, 2]) / 3, 0, 1)
+        laid, joint = stones(skin, 18, 0.08, 0.02, 4)  # the skull is laid in stones, the face is one
+        MADE["face"] = Mesh(skin.V + (laid.V - skin.V) * (1 - front)[:, None], skin.T), joint * (1 - 0.8 * front)
+    return MADE["face"]
 
 
 def SleeperHead(m):
-    skin, dark = face_skin()
+    skin, joint = face_skin()
     V = skin.V
-    for at, r, much in (((8.4, 18, 5.2), (8, 9, 5), 0.8), ((-8.4, 18, 5.2), (8, 9, 5), 0.8), ((0, 21, -10), (5.5, 7, 2.6), 0.6), ((0, 19, -15), (9.5, 7, 1.9), 0.8), ((13, 14, -12), (5, 8, 7), 0.35), ((-13, 14, -12), (5, 8, 7), 0.35)):
-        dark = np.maximum(dark, much * np.clip(1.5 * (1 - np.linalg.norm((V - at) / r, axis=1)), 0, 1))
-    m.add(skin, STONE, top=STONE_TOP, low=STONE, joint=dark, patchy=0.25, sharp=50, seed=3, tris=920)
-    for k in (-1, 1):
-        lid = ball((k * 8.4, 14.0, 4.0), (6.2, 4.4, 3.6), 3)
-        m.add(lid, STONE_TOP, low=STONE, tris=60, sharp=88, patchy=0.04)
-        a = np.radians(np.linspace(196, 344, 6))
-        seam = np.stack([k * 8.4 + 6.0 * np.cos(a), 17.8 - 3.4 * np.cos(a) ** 2, 3.4 + 2.0 * np.sin(a)], -1)
-        m.add(tube(seam, [0.3, 1.0, 1.2, 1.2, 1.0, 0.3], 3), CRACK, patchy=0, sharp=88)
-    m.add(tube([(-7.2, 18.3, -15.4), (0, 21.8, -15.1), (7.2, 18.3, -15.4)], [0.4, 1.2, 0.4], 3), CRACK, patchy=0, sharp=88)
+    tree = BVHTree.FromPolygons(V.tolist(), skin.T.tolist())
+    face = paint(skin, STONE, top=STONE_TOP, low=STONE, joint=joint, patchy=0.2, sharp=38, seed=3)
+    X = np.abs(V) * (1, 0, 0) + V * (0, 1, 1)
+    dark = np.zeros(len(V))
+    for at, r, much in (((9.4, 16, 6.6), (9.6, 8, 4.6), 0.62), ((3.2, 23, -9.4), (3.4, 5, 2), 0.5), ((14, 14, -13), (4.5, 7, 7), 0.3), ((26, -1, 2.5), (3, 4.6, 7), 0.5)):
+        dark = np.maximum(dark, much * np.clip(1.5 - 1.5 * np.linalg.norm((X - at) / r, axis=1), 0, 1))
+    face.C *= (1 - dark)[:, None]
+    m.parts.append(thinned(face, 720, 0.05 + 0.95 * np.clip((9 - V[:, 1]) / 7, 0, 1)))
+    # moss where his hair was: it begins above the brow, comes down before the ears, and is torn at its edge
+    N = skin.normals()
+    hair = V[:, 2] - 20 - 0.42 * np.maximum(V[:, 1], 0) + 0.7 * np.maximum(-V[:, 1], 0) + 11 * _noise(V, 9, 2) + 5 * _noise(V, 4, 5)
+    grown = hair > 0
+    T = skin.T[grown[skin.T].all(1)]
+    rim = np.zeros(len(V), bool)
+    rim[skin.T[~grown[skin.T].all(1)]] = True
+    used, index = np.unique(T, return_inverse=True)
+    pelt = lighter(Mesh((V + N * np.where(rim, -0.6, 1.0)[:, None])[used], index.reshape(-1, 3)), 200)
+    m.add(pelt, TURF, top=TURF, low=TURF_LOW, patchy=0.6, sharp=50, seed=2)
+    ahead = Vector((0, -1, 0))
+    onto = lambda x, z: np.array(tree.ray_cast(Vector((x, 60, z)), ahead)[0])
+    lines = [[onto(k * 9.4 + x, 0.5 - 1.5 * (1 - (x / 6.6) ** 2)) for x in np.linspace(-6.6, 6.6, 6)] for k in (-1, 1)]
+    lines += [[onto(x, -15.6 - 0.006 * x * x) + (0, 0.3, 0) for x in np.linspace(-7.4, 7.4, 6)]]
+    for line in lines:
+        m.add(tube(line, [0.2, 0.7, 0.85, 0.85, 0.7, 0.2], 3, False), CRACK, patchy=0, sharp=88)
     for i, x in enumerate(np.linspace(-13.5, 13.5, 7)):  # a beard of long stone locks
         far = 1 - abs(x) / 17
         drop, y = 17 + 19 * far + (i % 2) * 3, 9 + 9.5 * far
         lock = tube(curve([(x, y - 3, -13 - 6 * far), (x * 0.95, y + 2.6, -21 - 4 * far), (x * 0.7, y + 1.5, -21 - drop * 0.55), (x * 0.42 + (-1) ** i, y - 2, -20 - drop)], 5), [2.4, 4.4, 4.5, 3.4, 0.6], 5)
         m.add(lock, STONE, top=STONE_TOP, low=STONE_LOW, sharp=40, seed=i, patchy=0.15)
     m.parts = [lying(p) for p in m.parts]
-    m.tris = 1480
+    m.tris, m.shaded, m.reach = 1480, 0.5, 20
 
 
 # strokes on a field of 4 by 6
@@ -310,9 +347,6 @@ def body_parts():
     return s
 
 
-MADE = {}
-
-
 def body_skin():
     if "body" not in MADE:
         MADE["body"] = fused(body_parts(), 2.0, 2)
@@ -321,38 +355,35 @@ def body_skin():
 
 def SleeperBody(m):
     look = dict(colour=STONE, top=STONE_TOP, low=STONE_LOW)
-    fitted(m, body_parts(), 2.0, 19, each=17, core=200, deep=0.11, gap=0.015, bulge=0.035, seed=5, mossy=0.8, joint="#5f6a45", moss=TURF, under=TURF, **look)
+    fitted(m, body_parts(), 2.0, 22.5, each=16, core=170, deep=0.11, gap=0.015, bulge=0.035, seed=5, mossy=0.8, joint="#5f6a45", moss=TURF, under=TURF, **look)
     m.add(rock((28, 0, 9), (58, 70, 36), 8, cuts=9, rough=0.015), STONE_LOW, tris=70, top=STONE, low=STONE_LOW, moss=TURF, mossy=0.95, sharp=35)  # pillow
     for k in (-1, 1):  # feet: soles down the valley, toes to the sky
         hewn(m, (277, k * 21, 23), (21, 23, 46), (0, 8, 0), 20 + k, 40)
         for i in range(4):
             hewn(m, (281 - i * 0.6, k * 21 + (i - 1.5) * 5.9, 47 - abs(i - 1) * 1.6), (11, 5.7, 13), (0, 14, 0), 30 + i, 18)
-    m.tris = 2540
+    m.tris = 2460
 
 
 def SleeperHands(m):
     """Folded on his chest, one over the other: hewn, every finger of three blocks"""
     for side, z, k in ((1, 60, 0), (-1, 68.5, 1)):
         hewn(m, (115, side * 9, z), (31, 24, 10), (side * 10, 0, 0), 40 + k, 40, STONE_TOP, top="#ddd2ba", low=STONE)
+        look = dict(colour=STONE_TOP, top="#ddd2ba", low=STONE_LOW, moss=TURF)
+        s = -side  # the way the fingers go
         for i, long in enumerate((0.88, 1.04, 1.0, 0.8)):
             x = 103.4 + i * 7.8
-            s = -side  # the way the fingers go
-            y = s * (13 * 1) - side * 0  # knuckles
-            spots = (((y * 0.55, z + 1.4), 13, 8), ((s * (13 + 5.2 * long), z - 1.0), 12.5 * long, 40), ((s * (15.5 + 9.6 * long), z - 9.5), 12 * long, 74))
-            for j, ((py, pz), deep, tilt) in enumerate(spots):
-                if k == 0 and j == 2:
-                    continue  # under the other hand's arm
-                hewn(m, (x, py, pz), (7.4 - j * 0.4, deep, 7.6 - j * 0.5), (-s * tilt, 0, 0), 50 + i * 3 + j + k * 17, 22, STONE_TOP, top="#ddd2ba", low=STONE_LOW)
-        hewn(m, (98.5, side * 3, z + 0.5), (7, 17, 7.4), (0, 0, side * 22), 90 + k, 24, STONE_TOP, low=STONE)
-    m.tris = 640
+            way = [(x, s * 1, z + 1.6), (x, s * (12 + 3 * long), z + 1.0), (x, s * (15.5 + 9 * long), z - 6.0 * long), (x, s * (16 + 9.5 * long), z - 14.5 * long)]
+            finger(m, way[: 3 if k == 0 else 4], 4.2, 50 + i + k * 17, **look)
+        finger(m, [(101, side * 12, z), (97.5, side * 3, z + 1), (97, -side * 6, z)], 4.2, 90 + k, **look)
+    m.tris = 760
 
 
 def SleeperRunes(m):
     """What wakes on him: one rune on his brow, and a band of them down his arm"""
     skin, _ = face_skin()
     head = lying(skin)
-    top = np.array(lying(Mesh([(0, 0, 0), (0, 1, 0), (1, 0, 0), (0, 0, 1), (0, 0, 19)], [(0, 1, 2)])).V)
-    carve(m, [head], top[4], top[0] - top[1], top[2] - top[0], top[3] - top[0], 10, 4, 0.085)
+    top = np.array(lying(Mesh([(0, 0, 0), (0, 1, 0), (1, 0, 0), (0, 0, 1), (0, 0, 21.4)], [(0, 1, 2)])).V)
+    carve(m, [head], top[4], top[0] - top[1], top[2] - top[0], top[3] - top[0], 8.5, 4, 0.1)
     slope = np.array((0, -0.94, -0.34))
     for i, (x, z) in enumerate(((84, 24), (104, 18), (123, 15))):
         carve(m, [body_skin()], (x, 60, z), slope, (-1, 0, 0), (0, -0.34, 0.94), 13, (0, 3, 1)[i], 0.085)

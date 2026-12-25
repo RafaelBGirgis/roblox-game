@@ -309,17 +309,32 @@ def BreathingHead(m):
     crown_only = lambda V: np.clip(((V - HEAD) @ UP - 14 - 0.35 * np.maximum((V - HEAD) @ OUT, 0)) / 6, 0, 1)
     whole = hewn(m, head, 26, 9, 0.12, 60000, 0.022, crown_only)
     q = np.stack([(whole.V - HEAD) @ a for a in (SIDE, UP, OUT)], -1)
+    # the skull and the jaw are laid in stones, moss between them; round his eyes, nose and mouth he is one stone
+    laid_, joint = stones(head, 21, 0.085, 0.03, 12)
+    x, y = np.abs(q[:, 0]), q[:, 1]
+    still = np.clip((1.25 - np.hypot(x / 19, (y + 6) / 21)) * 5, 0, 1) * np.clip((q[:, 2] - 4) / 6, 0, 1)
+    whole.V += (laid_.V - head.V) * (1 - still)[:, None]
+    bare = (1 - still) * (1 - crown_only(whole.V))
+    whole.C += (linear(TURF_LOW) * 0.8 - whole.C) * np.clip(joint * 1.5, 0, 0.9)[:, None] * bare[:, None]
+    damp = np.clip((_noise(head.V, 11, 21) + 0.35 * _noise(head.V, 4, 5) - 0.12) * 5, 0, 0.8) * bare
+    whole.C += (linear(TURF) * 0.85 - whole.C) * damp[:, None]
+    socket = np.clip(1.4 - 1.4 * np.linalg.norm((np.stack([x, y, q[:, 2]], -1) - (11.5, 7, 21)) / (10, 4.5, 9), axis=1), 0, 1)
+    whole.C *= (1 - 0.45 * socket)[:, None]
+    whole.S[:] = 46
     inside = (ellipsoid(q, (0, -19.1, 27), (7.3, 2.15, 13)) < 0) & (q[:, 2] > 10)
     whole.C[inside] = linear("#2a2018")
     # Most of what it may weigh goes into the face, little into what nobody sees
-    m.parts = [thinned(whole, 1500, 0.12 + 0.5 * np.clip(1 - (q[:, 2] - 2) / 14, 0, 1))]
+    m.parts = [thinned(whole, 1470, 0.12 + 0.5 * np.clip(1 - (q[:, 2] - 2) / 14, 0, 1))]
     tree = BVHTree.FromPolygons(whole.V.tolist(), whole.T.tolist())
     for s in (-1, 1):  # the closed lids meet in one dark line
         line = []
         for t in np.linspace(-1, 1, 7):
             start = HEAD + SIDE * s * (11.8 + 8.0 * t) + UP * (1.2 - 3.6 * math.sqrt(1 - (t * 0.95) ** 2)) + OUT * 60
-            line.append(np.array(tree.ray_cast(Vector(start), Vector(-OUT))[0]) - OUT * 0.15)
+            line.append(np.array(tree.ray_cast(Vector(start), Vector(-OUT))[0]) + OUT * 0.2)
         m.add(tube(line, [0.3, 0.75, 0.95, 1.0, 0.95, 0.75, 0.3], 4), "#4a3b29", patchy=0, sharp=80)
+    for way in (((-15, 14), (-17.5, 6), (-16, -2), (-18.5, -9)),):  # old joints
+        line = [np.array(tree.ray_cast(Vector(HEAD + SIDE * a_ + UP * b_ + OUT * 60), Vector(-OUT))[0]) for a_, b_ in way]
+        m.add(tube(line, [0.15] + [0.55] * (len(line) - 2) + [0.15], 3, False), "#5c5334", patchy=0, sharp=80)
     carve(m, HEAD + OUT * 60 + UP * 18.5 - SIDE * 1, -OUT, SIDE, UP, LINES, 4.2, 0.5)
     studs(m)
     m.tris, m.shaded, m.reach = 1620, 0.5, 26

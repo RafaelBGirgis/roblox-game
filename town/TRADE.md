@@ -35,19 +35,16 @@ the stores can hold stays at home.
 | `Services/TradeService` | where each golem stands; the first visit to a gate |
 | `Services/TownService` | the remotes `SendCaravan` and `CaravanAgain` |
 | `Controllers/CaravanController` | draws the wagons: `TradeConfig.Look.Most` at once, 11 parts each |
-| `Controllers/RealmController` | draws a kingdom when the camera is within 1,000 studs: 89 parts, fewer on Low |
+| `server/World/Realms` | the seven castles, built by the overworld (`art/world/realm.py`), 49 to 58 parts each |
 | `Controllers/TradeController`, `Ui/TradeView`, `Ui/TradeLayout` | the sheet. It shares the HUD's "Trips" key with the expeditions |
 | `art/world/trade.py`, `art/world/realm.py` | the models |
 
-The overworld's makers own the places and looks: change `RealmConfig` and `RealmController` freely. The wagons only need `Gate`,
+The overworld's makers own the places and looks: change `RealmConfig` and `World/Realms` freely. The wagons only need `Gate`,
 `Road` (where the lane leaves a road of `RegionConfig.Roads`) and an open gate 12 studs wide.
 
 ## Open
 
-- The overworld thread builds the real castles (`server/World/Realms.luau`), bridges, a flat yard for each kingdom and a better place
-  for Rustgate (now on a slope, its walls climb 34 studs). When they are joined, `RealmController` and `art/world/realm.py` go.
-- Until the bridges stand, a raft carries wagons over water at five places (x, z): 448,2395 to 334,2211; -16,919 to -26,880;
-  63,479 to 68,431; -1267,616 to -1168,406; -1071,334 to -782,283.
+- Where a road crosses water there is a bridge (`Land.Bridges`); `Land.TravelAt` gives the wagons its deck, and a raft where there is none.
 - Not yet seen in Roblox, nor measured on a phone.
 
 Tests: `trade_test` (rules, roads, saves), `trade_ui` (the sheet on ten screens), `trade_run` (wagons and kingdoms).

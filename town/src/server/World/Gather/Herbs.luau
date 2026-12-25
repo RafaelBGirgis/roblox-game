@@ -9,15 +9,15 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local rgb = Color3.fromRGB
 local NATURE = "WorldNature"
-local FLOOR, SOIL = rgb(182, 216, 124), rgb(176, 130, 94)
+local FLOOR, SOIL = rgb(118, 132, 84), rgb(132, 106, 80)
 -- One herb for each bed: a model, its tint, and its size at 1
 local HERBS: { { Model: string, Tint: Color3?, Size: number } } = {
-	{ Model = "Lavender", Size = 1.5 },
-	{ Model = "Daisy", Size = 1.6 },
-	{ Model = "Flowers", Tint = rgb(255, 214, 96), Size = 1.5 },
-	{ Model = "Flowers", Tint = rgb(255, 150, 184), Size = 1.5 },
-	{ Model = "Fern", Size = 1.2 },
-	{ Model = "Poppy", Size = 1.6 },
+	{ Model = "Lavender", Tint = rgb(214, 208, 220), Size = 1.3 },
+	{ Model = "Tuft", Tint = rgb(196, 208, 178), Size = 1.5 }, -- sage
+	{ Model = "Daisy", Tint = rgb(226, 222, 200), Size = 1.1 }, -- camomile
+	{ Model = "Fern", Tint = rgb(206, 214, 180), Size = 1.1 },
+	{ Model = "Flowers", Tint = rgb(204, 176, 104), Size = 1.1 }, -- yarrow
+	{ Model = "Tuft", Tint = rgb(176, 188, 160), Size = 1.2 }, -- thyme
 }
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)
@@ -36,7 +36,7 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			Name = "Bed",
 			Tint = SOIL,
 		})
-		local count = if row == 2 or row == 4 then 3 else 4
+		local count = if herb.Model == "Tuft" then 6 else 4
 		for index = 1, count do
 			local z = ((index - 0.5) / count * 2 - 1) * half * 0.86 + dice.Range(-2, 2)
 			Models.Place(

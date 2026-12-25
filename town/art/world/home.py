@@ -6,8 +6,9 @@ ROUGH = ["PathStone"]  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 import downs
 
-WALL, WALL_LOW = "#f0e3c6", "#b7a487"
-ROOF, ROOF_TOP, ROOF_LOW = "#c9503c", "#ee8158", "#8c3329"
+WALL, WALL_LOW = "#f0dab0", "#ac956c"
+ROOF, ROOF_TOP, ROOF_LOW = "#a05a40", "#c08660", "#6d3c2c"
+TILES = (ROOF, "#8d4e39", "#ae6a4c")  # rows of clay that weathered each in its own way
 BEAM = "#6b4630"
 STONE, STONE_TOP, STONE_LOW = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOOD_TOP, WOOD_LOW = "#a67c4e", "#cfa972", "#6d4c30"
@@ -31,6 +32,42 @@ def roof(w, d, h, z, over=0.8, sag=0.3, thick=0.4, steps=4):
     return sheet(P, F, thick)
 
 
+def tiled(m, w, d, h, z, over=0.8, sag=0.3, rows=(3, 4), turn=0, at=(0, 0, 0), thick=0.3):
+    """A roof() of clay tiles: every row lies on the one below it, its lower edge a dark line"""
+    long, half = d + 2 * over, w / 2 + over
+    line = [(half, -0.35, 0), (w * 0.27, h * 0.4, 0.5), (0, h, 1)]
+    ys = (-long / 2, 0, long / 2)
+
+    def at_(x, up, share):
+        return [(x, y, z + up + (0.15 if y else -sag) * share) for y in ys]
+
+    k = 0
+    for (x0, z0, s0), (x1, z1, s1), n in zip(line, line[1:], rows):
+        for i in range(n):
+            a, b = i / n, (i + 1) / n
+            mix = lambda t, lift: at_(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t + lift, s0 + (s1 - s0) * t)
+            foot, low, high = mix(a, -0.02 if k else -thick), mix(a, 0.17), mix(b, 0)
+            for s in (-1, 1):
+                P = [(s * x, y, zz) for row in (foot, low, high) for x, y, zz in row]
+                lip = [(0, 1, 4), (0, 4, 3), (1, 2, 5), (1, 5, 4)]
+                top = [(q[0] + 3, q[1] + 3, q[2] + 3) for q in lip]
+                flip = (lambda T: T) if s > 0 else (lambda T: [t[::-1] for t in T])
+                m.add(Mesh(P, flip(top)).moved(at, (0, 0, turn)), TILES[(k * 2 + (s > 0)) % 3], top=ROOF_TOP, patchy=0.2, seed=k, sharp=20)
+                m.add(Mesh(P[:6], flip(lip)).moved(at, (0, 0, turn)), ROOF_LOW, patchy=0.1, sharp=20)
+            k += 1
+    # The two ends, and the ridge tiles over it all
+    for y in (-long / 2, long / 2):
+        side = [(x, zz + 0.12, sh) for x, zz, sh in line] + [(-x, zz + 0.12, sh) for x, zz, sh in line[-2::-1]]
+        P = [(x, y, z + up + 0.15 * sh) for x, up, sh in side] + [(x, y, z + up - thick - 0.15 + 0.15 * sh) for x, up, sh in side]
+        T = []
+        for i in range(4):
+            q = (i, i + 1, i + 6, i + 5)
+            T += [(q[0], q[1], q[2]), (q[0], q[2], q[3])] if y > 0 else [(q[2], q[1], q[0]), (q[3], q[2], q[0])]
+        m.add(Mesh(P, T).moved(at, (0, 0, turn)), BEAM, sharp=20)
+    ridge = tube([(0, y, z + h + (0.2 if y else 0.05 - sag)) for y in ys], 0.24, 4, False)
+    m.add(ridge.moved(at, (0, 0, turn)), "#b0704f", patchy=0.15)
+
+
 def gable(w, d, h, z):
     """What fills the wall under a roof()"""
     side = [(-w / 2, 0), (-w * 0.27, h * 0.4 - 0.25), (0, h - 0.4), (w * 0.27, h * 0.4 - 0.25), (w / 2, 0)]
@@ -39,7 +76,7 @@ def gable(w, d, h, z):
     return Mesh(V, T)
 
 
-def window(m, at, turn=0, w=0.9, h=1.2, shutters="#4f8f8a"):
+def window(m, at, turn=0, w=0.9, h=1.2, shutters="#5d7a70"):
     """A lit pane with shutters, on a wall that looks along +Y before it is turned"""
     at = np.asarray(at, float)
     r = rotation(0, 0, turn)
@@ -50,11 +87,11 @@ def window(m, at, turn=0, w=0.9, h=1.2, shutters="#4f8f8a"):
     m.add(box(at + r @ (0, 0.04, -h / 2 - 0.12), (w + 0.5, 0.3, 0.2), 0, (0, 0, turn)), BEAM)
 
 
-def door(m, at, turn=0, colour="#3f7f8c", w=1.3, h=2.3):
+def door(m, at, turn=0, colour="#5d7a70", w=1.3, h=2.3):
     at = np.asarray(at, float)
-    leaf = lathe([(0, 0), (w / 2, 0), (w / 2, h - w / 2), (w * 0.35, h - w * 0.15), (0, h)], sides=8)
-    leaf.V[:, 1] *= 0.22
-    m.add(leaf.moved(at, (0, 0, turn)), colour, low=BEAM, patchy=0, sharp=30)
+    r = rotation(0, 0, turn)
+    m.add(box(at + r @ (0, 0.03, h / 2), (w, 0.2, h), 0, (0, 0, turn)), colour, low=BEAM, patchy=0.05, sharp=30)
+    m.add(box(at + r @ (0, 0.06, h + 0.1), (w + 0.6, 0.26, 0.3), 0, (0, 0, turn)), BEAM, sharp=30)
     m.add(box(at + rotation(0, 0, turn) @ (0, 0.5, 0.1), (w + 0.9, 1.1, 0.25), 0.08, (0, 0, turn)), STONE, top=STONE_TOP)
 
 
@@ -101,8 +138,11 @@ def Cottage(m):
     w, d, h, r = 6.6, 6.0, 3.5, 4.4
     walls(m, w, d, h)
     m.add(gable(w, d, r, h), WALL, sharp=30)
-    m.add(roof(w, d, r, h), ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=50)
+    tiled(m, w, d, r, h)
     beams(m, w, d / 2 + 0.04, h)
+    for s in (-1, 1):
+        for y in (-d / 2 + 0.2, 1.2 * s):
+            m.add(box((s * (w / 2 + 0.05), y, 2.2), (0.2, 0.32, 2.7), 0), BEAM)
     m.add(box((0, d / 2 + 0.05, h + 1.6), (0.3, 0.18, 2.6), 0), BEAM)
     door(m, (-1.2, d / 2, 0.5))
     window(m, (1.5, d / 2 + 0.03, 2.2))
@@ -119,16 +159,19 @@ def CottageTall(m):
     w, d, h = 5.0, 5.0, 3.2
     walls(m, w, d, h)
     upper = box((0, 0.3, h + 1.5), (w + 0.9, d + 0.9, 3.0), 0.2)
-    m.add(upper, "#f3e9d2", low=WALL_LOW, sharp=30)
+    m.add(upper, "#f2dfb8", low=WALL_LOW, sharp=30)
     m.add(box((0, 0.3, h + 0.05), (w + 1.1, d + 1.1, 0.35), 0), BEAM)
     top, r = h + 3.0, 5.6
-    m.add(gable(w + 0.9, d + 0.9, r, top).moved((0, 0.3, 0)), "#f3e9d2", sharp=30)
-    m.add(roof(w + 0.9, d + 0.9, r, top, over=0.7, sag=0.5).moved((0, 0.3, 0)), ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=50)
+    m.add(gable(w + 0.9, d + 0.9, r, top).moved((0, 0.3, 0)), "#f2dfb8", sharp=30)
+    tiled(m, w + 0.9, d + 0.9, r, top, over=0.7, sag=0.5, at=(0, 0.3, 0))
     for x in (-w / 2 - 0.3, w / 2 + 0.3):
         m.add(box((x, d / 2 + 0.78, h + 1.5), (0.3, 0.2, 3.0), 0), BEAM)
+    for x in (-w / 2 - 0.3, w / 2 + 0.3):  # the back
+        m.add(box((x, -d / 2 - 0.17, h + 1.5), (0.3, 0.2, 3.0), 0), BEAM)
+    m.add(box((0, -d / 2 - 0.17, top - 0.1), (w + 0.9, 0.2, 0.32), 0), BEAM)
     m.add(box((0.2, d / 2 + 0.78, h + 1.5), (0.26, 0.18, 4.6), 0, (0, 50, 0)), BEAM)
     m.add(box((-0.2, d / 2 + 0.78, h + 1.5), (0.26, 0.18, 4.6), 0, (0, -50, 0)), BEAM)
-    door(m, (0, d / 2, 0.5), colour="#b5483a")
+    door(m, (0, d / 2, 0.5), colour="#8a4c3a")
     window(m, (-1.3, d / 2 + 0.8, h + 1.7), w=0.8, shutters=None)
     window(m, (1.3, d / 2 + 0.8, h + 1.7), w=0.8, shutters=None)
     window(m, (0, d / 2 + 0.8, top + 2.0), w=0.7, h=0.9, shutters=None)
@@ -144,7 +187,7 @@ def CottageLong(m):
     w, d, h, r = 6.0, 10.5, 3.2, 3.9
     walls(m, w, d, h)
     m.add(gable(w, d, r, h), WALL, sharp=30)
-    m.add(roof(w, d, r, h, sag=0.55, steps=5), ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=50)
+    tiled(m, w, d, r, h, sag=0.55)
     for y in (-3.2, 0, 3.2):
         m.add(box((w / 2 + 0.04, y + 1.6, 2.0), (0.2, 0.3, h - 1.0), 0), BEAM)
     m.add(box((w / 2 + 0.04, 0, h - 0.15), (0.2, d, 0.32), 0), BEAM)

@@ -28,7 +28,7 @@ export type Ground =
 	| "Bed"
 	| "Chalk"
 -- What the terrain shows: a kind of ground, or one of the finer covers that are only for the eye
-export type Cover = Ground | "Meadow" | "Moss" | "Soil" | "Ice" | "Frost" | "Short"
+export type Cover = Ground | "Meadow" | "Moss" | "Soil" | "Ice" | "Frost" | "Short" | "Crag"
 -- Where a road crosses water: the two ends of the deck, on dry ground
 export type Bridge = { From: Vector3, To: Vector3, Region: RegionId }
 
@@ -231,6 +231,24 @@ local function weigh(x: number, z: number): { number }
 	return shares
 end
 
+-- The ribs that run down the flanks of a mountain: 1 on the edge of one, 0 in the gully between two. (ux, uz) is the way
+-- out from its middle, `out` how far, 0..1.
+local function ribAt(ux: number, uz: number, out: number): number
+	return 1
+		- min(
+			1,
+			math.abs(noise(ux * 2.3 + 7.3, out * 1.7, uz * 2.3) + noise(ux * 4.9, out * 3.1 + 3.7, uz * 4.9) * 0.45)
+				* 2.3
+		)
+end
+
+-- How bare and ribbed a mountain is there: not at its top, not on the gentle ground at its foot, and least where the way
+-- to the summit goes up, on its western side.
+local function bareAt(ux: number, uz: number, out: number): number
+	local way = if ux < 0 then 1 - 0.75 * smooth(0.95, 0.6, math.abs(uz + 0.45) + 0.45) else 1
+	return smooth(0.07, 0.2, out) * smooth(0.66, 0.42, out) * way
+end
+
 -- Steps of high ground with slopes between, `ramp` being the share that is slope
 local function terrace(value: number, ramp: number): number
 	local level = floor(value)
@@ -274,7 +292,12 @@ local function shapeAt(x: number, z: number): number
 				)
 			local rise = (1 - out) * (1 - out) * (1 + 2 * out)
 			-- Gullies fade out towards the top, so that the summit is a summit
-			height += peak.Height * rise * (1 - peak.Ridge * (1 - crest) * min(1, out * 3))
+			local cut = peak.Ridge * (1 - crest) * min(1, out * 3)
+			if peak.Ribs and out > 0.07 and out < 0.66 then
+				local ux, uz = dx / (out * peak.Radius), dz / (out * peak.Radius)
+				cut += peak.Ribs * (1 - ribAt(ux, uz, out)) * bareAt(ux, uz, out)
+			end
+			height += peak.Height * rise * (1 - cut)
 		end
 	end
 
@@ -391,6 +414,20 @@ function Land.WayAt(x: number, z: number): number
 	return Land.HeightAt(x, z)
 end
 
+-- As high as someone travels at a place: a road's bridge, the water's surface on a raft, or the ground. The second value
+-- says whether it is a raft.
+function Land.TravelAt(x: number, z: number): (number, boolean)
+	local water = Land.WaterAt(x, z)
+	if water == nil then
+		return Land.WayAt(x, z), false
+	end
+	local way = Land.WayAt(x, z)
+	if way > water then
+		return way, false
+	end
+	return water, true
+end
+
 -- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
 -- World/Ground fills the Terrain so that what is seen lies at HeightAt, within half a stud on hills.
 function Land.StandAt(x: number, z: number): number
@@ -498,8 +535,22 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	-- Bare rock
 	local steep = RegionConfig.RockSlope + grit * 0.12 + (other - 0.5) * 0.16
 	if white > 1.4 then
-		-- Snow clings to more than grass does, and runs down the gullies in streaks
-		steep += 0.5 + patch * 0.35 + noise(x / 26, SEED + 170, z / 26) * 0.7
+		-- Snow clings to far steeper slopes than grass does; only the ribs of a high mountain are bare
+		steep += 1.9 + patch * 0.35 + noise(x / 26, SEED + 170, z / 26) * 0.7
+		if slope > 0.8 then
+			for _, peak in RegionConfig.Peaks do
+				local dx, dz = x - peak.X, z - peak.Z
+				local far = sqrt(dx * dx + dz * dz)
+				local out = far / peak.Radius
+				if peak.Ribs and out > 0.07 and out < 0.66 then
+					local ux, uz = dx / far, dz / far
+					local rib = ribAt(ux, uz, out)
+					local bare = smooth(0.35, 0.8, rib) * smooth(0.04, 0.16, out) * smooth(0.66, 0.42, out)
+					-- White streaks down the rock, where a gully is too small to be in the ground
+					steep -= bare * 1.5 - noise(ux * 13, out * 2.4, uz * 13) * 1.8
+				end
+			end
+		end
 	end
 	if slope > steep then
 		if id == "RedSteps" then
@@ -507,7 +558,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 			local layer = (height + patch * 5) % 17
 			return "RedRock", if layer < 3.6 then "Sand" else "RedRock"
 		end
-		return "Rock", "Rock"
+		return "Rock", if white > 1.4 then "Crag" else "Rock"
 	end
 
 	-- Shores: wide beaches at the sea, a narrow rim along rivers and lakes

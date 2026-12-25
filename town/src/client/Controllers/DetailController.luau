@@ -360,7 +360,7 @@ end
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
 	local root = island
-	if camera == nil or root == nil then
+	if not camera or not root then
 		return
 	end
 	local thin = DetailRules.ThinsGrass(levelNow(), touch)

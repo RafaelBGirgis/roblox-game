@@ -29,9 +29,9 @@ local function realm(
 end
 
 local Realms: { [string]: Realm } = {
-	Harrowmead = realm("Harrowmead", "Home", 366, 21, 22.5, { 347.5, 60.9 }, { 333, 92 }),
+	Harrowmead = realm("Harrowmead", "Home", 366, 21, 22.5, { 347.5, 60.9 }, { 339.3, 92.5 }),
 	Sallowmere = realm("Sallowmere", "Fen", -763, 186, 2.5, { -743.3, 225.4 }, { -728, 256 }),
-	Hoarhold = realm("Hoarhold", "Frostcrown", 636, 107, 12.5, { 629.2, 150.5 }, { 624, 184 }),
+	Hoarhold = realm("Hoarhold", "Frostcrown", 610, 300, 5, { 616, 256 }, { 624, 185 }),
 	Larkmoor = realm("Larkmoor", "Downs", -1304, 1725, 82.5, { -1262.7, 1709.7 }, { -1231, 1698 }),
 	Thornhallow = realm("Thornhallow", "Elderwood", 876, 1417, 6, { 888.9, 1374.9 }, { 899, 1342 }),
 	Rustgate = realm("Rustgate", "RedSteps", -1130, 2020, 92, { -1097.5, 1990.3 }, { -1084.3, 1978.2 }),

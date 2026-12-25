@@ -115,7 +115,10 @@ end
 
 local function plant(folder: Instance, set: string, name: string, x: number, z: number, size: number, dice: Kit.Dice)
 	local frame = CFrame.new(Field.At(x, z) - Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
-	Models.Place(folder, set, name, frame, size, { Shadow = size > 0.8 })
+	-- The old willows stand so close that their shadows cost more than all else in the fen; two young ones in five cast one,
+	-- and nothing low does (tests/detail_run)
+	local shadow = name == "WillowYoung" and math.floor(math.abs(x) + math.abs(z)) % 5 < 2
+	Models.Place(folder, set, name, frame, size, { Shadow = shadow })
 end
 
 -- One wood: the oldest willows in the middle, young ones round them, ferns and a mossy stone at its edge

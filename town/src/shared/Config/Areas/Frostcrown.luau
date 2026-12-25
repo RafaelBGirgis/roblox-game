@@ -17,8 +17,8 @@ local Area: Types.Area = {
 		-- From the highroad past Hoarhold's wall to the mine, and on to the old shafts
 		{ { 703, 192 }, { 697, 150 }, { 699, 104 }, { 702, 60 }, { 714, 34 }, { 740, 26 } },
 		{ { 702, 60 }, { 668, 26 }, { 656, -40 }, { 622, -96 } },
-		-- Along the foot of the mountain to the ore and the road house
-		{ { 703, 192 }, { 732, 216 }, { 800, 228 }, { 890, 228 } },
+		-- From the highroad to the road house
+		{ { 846, 211 }, { 868, 222 }, { 890, 228 } },
 	},
 }
 

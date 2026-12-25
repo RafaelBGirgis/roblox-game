@@ -5,7 +5,7 @@ local v, c = Vector3.new, Color3.fromRGB
 return table.freeze({
 	Basket = { Size = v(3.212, 2.903, 3.249), At = v(0.043, 1.442, 0.006), Tris = 150, Color = c(197, 134, 95) },
 	Beam = { Size = v(24.14, 2.34, 2.34), At = v(0, 0, 0), Tris = 80, Color = c(156, 130, 100) },
-	Boat = { Size = v(2.731, 8.2, 6.6), At = v(0, 2.7, 0), Tris = 132, Color = c(176, 151, 130) },
+	Boat = { Size = v(2.731, 8.2, 6.6), At = v(0, 2.7, 0), Tris = 132, Color = c(171, 151, 130) },
 	Bridge = { Size = v(12.005, 13.769, 41.998), At = v(0.074, 0.825, -20.077), Tris = 430, Color = c(141, 114, 79) },
 	Bridge_glow = {
 		Size = v(11.526, 1.7, 41.712),
@@ -15,8 +15,8 @@ return table.freeze({
 		Neon = true,
 	},
 	Cart = { Size = v(6.825, 6.28, 14.767), At = v(-0.143, 2.99, -1.882), Tris = 320, Color = c(152, 122, 88) },
-	Cottage = { Size = v(8.952, 8.811, 7.892), At = v(0.323, 3.97, -0.118), Tris = 470, Color = c(150, 127, 100) },
-	CottageLong = { Size = v(12.329, 8.909, 9.019), At = v(0.166, 4.02, -0.569), Tris = 540, Color = c(150, 121, 95) },
+	Cottage = { Size = v(8.833, 8.774, 7.876), At = v(0.383, 3.951, -0.11), Tris = 470, Color = c(137, 110, 82) },
+	CottageLong = { Size = v(12.332, 8.868, 8.889), At = v(0.165, 4, -0.633), Tris = 540, Color = c(141, 114, 85) },
 	CottageLong_glow = {
 		Size = v(8.984, 3.35, 3.53),
 		At = v(-0.784, 3.275, -1.365),
@@ -28,7 +28,7 @@ return table.freeze({
 		Size = v(9.396, 10.808, 9.167),
 		At = v(-0.021, 4.966, -0.056),
 		Tris = 480,
-		Color = c(141, 123, 82),
+		Color = c(139, 121, 78),
 	},
 	CottageRound_glow = {
 		Size = v(5.279, 1, 0.679),
@@ -37,7 +37,7 @@ return table.freeze({
 		Color = c(255, 217, 138),
 		Neon = true,
 	},
-	CottageTall = { Size = v(7.617, 12.715, 7.385), At = v(-0.263, 5.788, -0.3), Tris = 500, Color = c(151, 130, 108) },
+	CottageTall = { Size = v(7.48, 12.806, 7.384), At = v(-0.322, 5.833, -0.3), Tris = 500, Color = c(140, 114, 87) },
 	CottageTall_glow = {
 		Size = v(4.848, 4.45, 3.83),
 		At = v(-0.88, 6.425, -1.465),
@@ -62,7 +62,7 @@ return table.freeze({
 	HoistTop = { Size = v(23.831, 22.504, 3.151), At = v(0, 16.148, 0), Tris = 339, Color = c(153, 139, 123) },
 	Jetty = { Size = v(4.531, 6.131, 13.857), At = v(-0.08, -1.458, -7.027), Tris = 240, Color = c(136, 113, 82) },
 	Jetty_glow = { Size = v(0.716, 0.8, 0.681), At = v(1.8, 2, -1.5), Tris = 20, Color = c(255, 217, 138), Neon = true },
-	Mill = { Size = v(15.88, 25.044, 14.8), At = v(0.199, 11.378, 0), Tris = 600, Color = c(159, 134, 100) },
+	Mill = { Size = v(15.88, 25.044, 14.8), At = v(0.199, 11.378, 0), Tris = 600, Color = c(154, 132, 98) },
 	MillSails = { Size = v(24, 24, 1.616), At = v(0, 0, -0.1), Tris = 220, Color = c(133, 109, 92) },
 	Mill_glow = {
 		Size = v(5.145, 3.55, 3.786),
@@ -82,8 +82,8 @@ return table.freeze({
 	SpringWater = { Size = v(37.035, 0.2, 53.05), At = v(0.583, 0.1, 0.675), Tris = 189, Color = c(168, 228, 243) },
 	Trestles = { Size = v(24.359, 5.526, 12.577), At = v(-3.194, 2.254, 0.821), Tris = 249, Color = c(144, 117, 87) },
 	WashLine = { Size = v(0.354, 1.34, 10.062), At = v(0, -0.553, -5), Tris = 66, Color = c(246, 202, 138) },
-	WashPole = { Size = v(2.186, 13.27, 2.6), At = v(0.265, 5.565, 0), Tris = 74, Color = c(168, 113, 75) },
-	Well = { Size = v(5.309, 6.881, 4.047), At = v(0.564, 3.016, -0), Tris = 230, Color = c(154, 128, 110) },
+	WashPole = { Size = v(2.186, 13.27, 2.6), At = v(0.265, 5.565, 0), Tris = 74, Color = c(155, 114, 76) },
+	Well = { Size = v(5.309, 6.881, 4.047), At = v(0.564, 3.016, -0), Tris = 230, Color = c(146, 129, 111) },
 	WheatField = { Size = v(25.8, 6.124, 13.8), At = v(0, 1.262, 0), Tris = 538, Color = c(231, 192, 107) },
 	YoungWheat = { Size = v(12.177, 4.196, 2.252), At = v(-0.016, 1.598, -0.313), Tris = 276, Color = c(229, 233, 216) },
 })

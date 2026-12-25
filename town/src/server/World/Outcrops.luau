@@ -43,7 +43,11 @@ local LOOKS: { [RegionId]: Look } = {
 	RedSteps = { Cliffs = { "RedWall", "RedSteps", "RedBand", "RedSteps" }, Tint = rgb(255, 178, 142), Most = 84 },
 	Elderwood = { Cliffs = BEIGE, Tint = rgb(232, 244, 214), Turf = rgb(206, 218, 180), Most = 88 },
 	Fen = { Cliffs = BEIGE, Tint = rgb(236, 242, 226), Turf = rgb(206, 214, 176), Most = 34 },
-	Shallows = { Cliffs = { "CoralWall", "CoralWall", "CliffBand" }, Tint = rgb(255, 232, 226), Most = 48 },
+	Shallows = {
+		Cliffs = { "CliffBand", "CliffWall", "CliffBand", "CliffSteps" },
+		Tint = rgb(236, 226, 200),
+		Most = 48,
+	}, -- sea stone
 }
 
 local Outcrops = {}

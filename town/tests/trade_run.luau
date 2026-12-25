@@ -181,7 +181,7 @@ local function follow(id: string, walkAway: boolean?)
 			for index, cover in list do
 				local at = cover.CFrame.Position
 				now[index] = at
-				local ground = Land.WaterAt(at.X, at.Z) or Land.StandAt(at.X, at.Z)
+				local ground = Land.TravelAt(at.X, at.Z)
 				local up = at.Y - ground - 2.842 * Config.Look.Scale
 				check(math.abs(up) < 2.5, `{id}: a wagon {up} studs off the ground at {at}`)
 				local before = if #list == #last then last[index] else nil

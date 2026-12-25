@@ -16,11 +16,11 @@ local HEIGHT = 2.5 -- of a villager
 local rgb = Color3.fromRGB
 local WHITE = Color3.new(1, 1, 1)
 local WOOD = rgb(150, 112, 74)
-local BOARD = rgb(240, 222, 182)
-local PATH = rgb(208, 184, 126)
+local BOARD = rgb(206, 178, 134)
+local PATH = rgb(180, 150, 108)
 local GLOW = rgb(255, 217, 138)
 local YELLOW = rgb(255, 226, 120)
-local WALLS = { WHITE, rgb(255, 246, 230), rgb(250, 240, 222) }
+local WALLS = { WHITE, rgb(255, 247, 234), rgb(250, 242, 228) }
 local CLOTHES = {
 	rgb(158, 92, 68), -- russet
 	rgb(188, 148, 84), -- ochre
@@ -34,7 +34,6 @@ local SKINS = { rgb(246, 206, 166), rgb(214, 162, 122), rgb(152, 106, 78), rgb(2
 
 -- All places are { x, z } from the middle of the village; the front (-Z) looks to the road and the waking ring.
 local GREEN = { 0, 2 } -- the middle of the green
-local ROUND, LANE = 9.5, 4 -- of the lane round it: how far out, how wide
 
 type Home = {
 	Stage: number, -- it stands from this stage on
@@ -154,19 +153,9 @@ end
 -- A strip of trodden earth between two places
 local function path(folder: Folder, base: CFrame, x: number, z: number, toX: number, toZ: number, wide: number)
 	local from, to = spot(base, x, z).Position, spot(base, toX, toZ).Position
-	local long = (to - from).Magnitude
-	local frame = CFrame.lookAt(from:Lerp(to, 0.5), to) * CFrame.new(0, 0.02, 0)
-	HamletKit.Box(folder, frame, Vector3.new(wide, 0.3, long + 0.6), PATH, { Name = "Path" })
-end
-
-local function round(folder: Folder, base: CFrame)
-	local count = 14
-	local each = 2 * (ROUND + LANE / 2) * math.tan(math.pi / count)
-	for index = 1, count do
-		local angle = index / count * math.pi * 2
-		local x, z = GREEN[1] + math.sin(angle) * ROUND, GREEN[2] + math.cos(angle) * ROUND
-		HamletKit.Box(folder, spot(base, x, z, angle), Vector3.new(each, 0.3, LANE), PATH, { Name = "Path" })
-	end
+	-- One model for all, 4 wide and 8 long; its edge and its ends lie under the grass
+	local size = Vector3.new(wide / 4, 1, ((to - from).Magnitude + 3) / 8)
+	Models.Place(folder, SET, "TrodPath", CFrame.lookAt(from:Lerp(to, 0.5), to), size, { Name = "Path", Tint = PATH })
 end
 
 local function wall(folder: Folder, base: CFrame, x: number, z: number, toX: number, toZ: number)
@@ -220,7 +209,7 @@ end
 
 local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
 	wake(stage, folder)
-	round(folder, base)
+	Models.Place(folder, SET, "TrodRing", spot(base, GREEN[1], GREEN[2]), 1, { Name = "Path", Tint = PATH })
 	for _, way in PATHS do
 		if way[1] <= stage then
 			path(folder, base, way[2], way[3], way[4], way[5], way[6])

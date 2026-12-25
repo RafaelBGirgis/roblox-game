@@ -14,7 +14,7 @@ local LAND, SET, HOME = "WorldFrostcrown", "WorldFrostcrownFolk", "WorldHomeFolk
 local rgb = Color3.fromRGB
 local RUNE, DULL = rgb(127, 230, 242), rgb(92, 82, 70)
 local BOARD = rgb(186, 160, 124)
-local TRODDEN = rgb(196, 190, 186)
+local TRODDEN = rgb(186, 174, 160)
 local WOOD = rgb(107, 74, 51)
 local FIRE = { 729, 132 } -- the middle of the village
 local WAKES: { [string]: number } = { Rune1 = 1, Rune2 = 2 } -- from which stage each rune on the sleeper shines
@@ -140,9 +140,9 @@ local function build(stage: number, folder: Folder, _base: CFrame, dice: HamletK
 	for _, way in PATHS do
 		if way[1] <= stage then
 			local from, to = spot(way[2], way[3], way[4], way[5]), spot(way[4], way[5], way[2], way[3])
-			local long = (to.Position - from.Position).Magnitude
+			local size = Vector3.new(way[6] / 4, 1, ((to.Position - from.Position).Magnitude + 3) / 8)
 			local frame = CFrame.lookAt(from.Position:Lerp(to.Position, 0.5), to.Position)
-			HamletKit.Box(folder, frame, Vector3.new(way[6], 0.3, long + 1), TRODDEN, { Name = "Path" })
+			Models.Place(folder, HOME, "TrodPath", frame, size, { Name = "Path", Tint = TRODDEN })
 		end
 	end
 	for _, home in HOMES do

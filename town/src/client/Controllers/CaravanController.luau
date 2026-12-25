@@ -145,7 +145,7 @@ local function follow(walk: Walk, dt: number): boolean
 end
 
 local function groundAt(x: number, z: number): number
-	return Land.WaterAt(x, z) or Land.StandAt(x, z)
+	return (Land.TravelAt(x, z))
 end
 
 local parts: { BasePart } = {}
@@ -172,7 +172,7 @@ local function place(walk: Walk, wagon: Wagon, index: number, clock: number)
 		front = back + Vector3.new(dx, 0, dz) * sign
 	end
 	local middle = (front + back) / 2
-	local afloat = Land.WaterAt(middle.X, middle.Z) ~= nil
+	local _, afloat = Land.TravelAt(middle.X, middle.Z)
 	local frame = CFrame.lookAt(middle, middle + (front - back))
 	local roll = CFrame.Angles(-(walk.Studs * sign) / WHEEL, 0, 0)
 	for _, one in wagon.Parts do
@@ -237,7 +237,7 @@ local function pick()
 			local way = walk.Way
 			if way then
 				local x, z = TradeRoute.At(way, walk.Studs)
-				walk.Far = (Vector3.new(x, Land.StandAt(x, z), z) - eye).Magnitude
+				walk.Far = (Vector3.new(x, groundAt(x, z), z) - eye).Magnitude
 			end
 			if walk.Far < LOOK.Within then
 				table.insert(near, walk)

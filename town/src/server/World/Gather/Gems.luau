@@ -9,7 +9,8 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local rgb = Color3.fromRGB
 local SET = "WorldFrostcrown"
-local GEMS = { rgb(190, 140, 255), rgb(124, 168, 255), rgb(222, 164, 255), rgb(112, 212, 255) }
+local GEMS = { rgb(104, 72, 134), rgb(74, 82, 130), rgb(120, 70, 104) } -- amethyst, sapphire, garnet: dark, no light in them
+local ROCK = rgb(172, 170, 176)
 local SNOW = rgb(248, 252, 255)
 local WHITE = Color3.new(1, 1, 1)
 
@@ -25,8 +26,8 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 		Tint = SNOW,
 	})
 
-	-- Three clusters of different size, each bursting from snowy rocks
-	local clusters = { { 4, 6, 44 }, { -20, -8, 27 }, { 16, -21, 20 } }
+	-- Three outcrops of dark rock under snow, small gems in their cracks and broken ones at their feet
+	local clusters = { { 4, 6, 40 }, { -20, -8, 27 }, { 16, -21, 20 } }
 	for number, cluster in clusters do
 		local middle = at + Vector3.new(cluster[1], 0, cluster[2])
 		local tall = cluster[3]
@@ -36,40 +37,33 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			local foot = middle + Vector3.new(math.cos(angle), 0, math.sin(angle)) * tall * 0.16
 			local turn = CFrame.new(foot) * CFrame.Angles(0, dice.Range(0, 6), 0)
 			Kit.Box(folder, turn * CFrame.new(0, size * 0.2, 0), Vector3.new(size * 1.2, size, size), WHITE, STONE)
-			Models.Place(folder, SET, "Boulder", turn, size / 14, { Shadow = true })
-		end
-		-- A big fan of gems, and a smaller one that leans out of it
-		for fan = 1, 2 do
-			local share = if fan == 1 then 1 else 0.6
-			local color = GEMS[(number + fan) % #GEMS + 1]
-			local gem = Models.Place(
+			Models.Place(folder, SET, "Boulder", turn, size / 14, { Shadow = true, Tint = ROCK })
+			-- Between this stone and the next, leaning out
+			local between = CFrame.new(middle) * CFrame.Angles(0, -angle - 1.05 - math.pi / 2, 0)
+			Models.Place(
 				folder,
 				SET,
 				"Gem",
-				CFrame.new(middle)
-					* CFrame.Angles(0, dice.Range(0, 6), 0)
-					* CFrame.Angles(0, 0, if fan == 1 then 0.06 else 0.5),
-				tall * share / 29,
-				{ Name = "Gem", Shadow = true, Tint = color }
+				between * CFrame.new(0, tall * 0.05, -tall * 0.3) * CFrame.Angles(-0.45, index, 0),
+				tall * dice.Range(0.0075, 0.0105),
+				{ Name = "Gem", Tint = GEMS[(number + index) % #GEMS + 1] }
 			)
-			if fan == 1 then
-				local light = Instance.new("PointLight")
-				light.Color = color
-				light.Range = tall
-				light.Brightness = 2
-				light.Parent = gem
-			end
 		end
+		local heap = middle + Vector3.new(-tall * 0.42, 0, tall * 0.3)
+		Models.Place(
+			folder,
+			SET,
+			"Spoil",
+			CFrame.new(heap) * CFrame.Angles(0, number * 2, 0),
+			0.45 + tall * 0.008,
+			{ Tint = ROCK }
+		)
 	end
-	-- Splinters lying about; every third still glows
-	for index = 1, 12 do
+	-- Splinters lying about
+	for _ = 1, 8 do
 		local angle, out = dice.Range(0, 6.28), dice.Range(15, reach - 4)
 		local foot = CFrame.new(at + Vector3.new(math.cos(angle) * out, 0.4, math.sin(angle) * out))
 			* CFrame.Angles(0, dice.Range(0, 6), 0)
-		if index % 3 == 0 then
-			Models.Place(folder, "WorldNature", "Crystal", foot, dice.Range(0.6, 1), { Name = "Gem" })
-		else
-			Models.Place(folder, SET, "Gem", foot, dice.Range(0.1, 0.2), { Name = "Gem", Tint = dice.Pick(GEMS) })
-		end
+		Models.Place(folder, SET, "Gem", foot, dice.Range(0.07, 0.12), { Name = "Gem", Tint = dice.Pick(GEMS) })
 	end
 end

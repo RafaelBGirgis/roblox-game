@@ -9,7 +9,7 @@ local Palette = require(World.Palette)
 local Trees = require(World.Trees)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
-local LITTER = Color3.fromRGB(196, 186, 104)
+local LITTER = Color3.fromRGB(142, 138, 86)
 local TREES = 14
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)
@@ -40,7 +40,7 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 		end
 	end
 
-	-- The camp of the tiny woodcutters, in the open: stumps, and logs in a heap
+	-- The camp of the woodcutters, in the open: stumps, and logs in a heap
 	for stump = 1, 5 do
 		local foot = around(stump * 0.24 - 0.75, 21 + (stump * 7) % 12)
 		Models.Place(

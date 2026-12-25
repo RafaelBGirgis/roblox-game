@@ -2,14 +2,13 @@
 # set: WorldLand
 from model import *
 
-ROUGH = "CliffWall CliffProw CliffSteps CliffBand CliffTeeth FrostWall FrostProw FrostTeeth RedWall RedSteps RedBand CoralWall Ledge Crest RiverStones StepStone StoneSpan BridgeHead IsleFloorIn IsleFloorOut IsleCover IsleRoot".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "CliffWall CliffProw CliffSteps CliffBand CliffTeeth FrostWall FrostProw FrostTeeth RedWall RedSteps RedBand Ledge Crest RiverStones StepStone StoneSpan BridgeHead IsleFloorIn IsleFloorOut IsleCover IsleRoot".split()  # rough stone in the game (Plaster), the rest is smooth
 from nature import fitted
 
 BEIGE = dict(colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, crack="#857a66", mossy=0.7)
 SLATE = dict(colour="#94a5bd", top="#c3d2e4", low="#6d7f9b", moss="#f5f8fc", crack="#5f7190", mossy=0.62)
 RED = dict(colour="#dd7447", top="#f7aa70", low="#b0513a", moss="#cfc456", crack="#9a4430", mossy=0.86)
 TILT = 5.0
-CORAL = dict(colour="#ead9c8", top="#fff4e4", low="#d99f98", moss="#86cdb4", crack="#b77f7c", mossy=0.7)
 
 
 def face(blocks, seed, look, tris, stone=9.0, voxel=0.62, lean=0.0):
@@ -93,12 +92,6 @@ def RedSteps(m):
 
 def RedBand(m):
     piece(m, BAND, 11, RED, 380, bands=True)
-
-
-def CoralWall(m):
-    m.add(face([((0, 0, 6), (22, 13, 15), 51), ((-10, 1, 4), (12, 11, 10), 52), ((9, 2, 3), (12, 10, 8), 53), ((3, -1, 12), (10, 9, 6), 54)], 12, CORAL, 420, stone=6.5))
-    m.tris = 470
-    m.reach = 6
 
 
 def Ledge(m):

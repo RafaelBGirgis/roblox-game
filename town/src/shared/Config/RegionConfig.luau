@@ -140,12 +140,12 @@ RegionConfig.Regions = {
 
 -- Real mountains, on top of the hills. Ridge is how deep the gullies between their shoulders are cut, 0..1.
 RegionConfig.Peaks = {
-	{ X = 1290, Z = 90, Radius = 620, Height = 400, Ridge = 0.34 }, -- the Frostcrown itself
+	{ X = 1290, Z = 90, Radius = 620, Height = 400, Ridge = 0.34, Ribs = 0.32 }, -- the Frostcrown itself
 	{ X = 1690, Z = 560, Radius = 380, Height = 210, Ridge = 0.4 },
 	{ X = 850, Z = -290, Radius = 330, Height = 150, Ridge = 0.35 },
 	{ X = -1700, Z = 1930, Radius = 330, Height = 130, Ridge = 0.3 },
 	{ X = 620, Z = 1930, Radius = 300, Height = 105, Ridge = 0.3 },
-}
+} :: { Types.Peak }
 RegionConfig.SnowFrom = 215 -- height of the ground
 RegionConfig.RockSlope = 0.85 -- steeper than this (rise over run) shows bare rock
 
@@ -217,7 +217,26 @@ RegionConfig.BridgeOpen = 64
 RegionConfig.DamPart = 170
 RegionConfig.Roads = {
 	{ { 0, 40 }, { -120, 110 }, { -330, 150 }, { -620, 210 }, { -900, 330 }, { -1130, 330 } },
-	{ { 30, 20 }, { 250, 60 }, { 480, 150 }, { 760, 190 }, { 930, 60 }, { 1010, -120 } },
+	-- Up to the pass it goes round by the valley and winds up the shoulder of the mountain
+	{
+		{ 30, 20 },
+		{ 250, 60 },
+		{ 480, 150 },
+		{ 624, 185 },
+		{ 703, 192 },
+		{ 800, 226 },
+		{ 868, 206 },
+		{ 932, 230 },
+		{ 975, 296 },
+		{ 1030, 360 },
+		{ 1078, 370 },
+		{ 1080, 328 },
+		{ 1042, 278 },
+		{ 998, 212 },
+		{ 950, 136 },
+		{ 920, 66 },
+		{ 1010, -120 },
+	},
 	{ { 10, 40 }, { 60, 220 }, { 60, 500 }, { -40, 760 }, { 40, 1100 }, { 160, 1400 } },
 	{ { 160, 1400 }, { 480, 1420 }, { 820, 1330 }, { 1120, 1450 }, { 1380, 1700 } },
 	{
@@ -232,7 +251,21 @@ RegionConfig.Roads = {
 	{ { 160, 1400 }, { -260, 1420 }, { -720, 1370 }, { -1060, 1480 }, { -1330, 1400 } },
 	{ { -1330, 1400 }, { -1190, 1800 }, { -1010, 2100 }, { -920, 2350 } },
 	{ { 160, 1400 }, { 240, 1700 }, { 260, 2050 }, { 420, 2350 }, { 600, 2620 } },
-	{ { 1380, 1700 }, { 1180, 2060 }, { 860, 2380 }, { 600, 2620 } },
+	-- South from the brook's western bank: past the waystone, the mushroom pickers and the Pale Ring
+	{
+		{ 1306, 1628 },
+		{ 1292, 1668 },
+		{ 1288, 1712 },
+		{ 1264, 1732 },
+		{ 1255, 1762 },
+		{ 1250, 1812 },
+		{ 1230, 1862 },
+		{ 1222, 1910 },
+		{ 1222, 1960 },
+		{ 1180, 2060 },
+		{ 860, 2380 },
+		{ 600, 2620 },
+	},
 }
 
 -- Flat ground for what stands on it: the middle, the height, and how far it is quite flat. The land blends in around it.

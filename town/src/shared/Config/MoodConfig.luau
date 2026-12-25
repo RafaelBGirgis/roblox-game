@@ -66,8 +66,8 @@ local Moods: { [RegionConfig.RegionId]: Mood } = {
 	Downs = mood({ 0.25, 0.15, 1.4, 0.4 }, rgb(238, 227, 198), rgb(232, 198, 132), rgb(255, 250, 235), 0.05, 0),
 	-- The rose mist of a dawn
 	Rest = mood({ 0.31, 0.12, 2.1, 0.2 }, rgb(236, 218, 214), rgb(226, 180, 174), rgb(255, 246, 242), -0.02, 0),
-	-- Green shade
-	Elderwood = mood({ 0.3, 0.1, 1.9, 0.1 }, rgb(208, 220, 188), rgb(164, 180, 118), rgb(246, 254, 237), 0.03, 0),
+	-- Green shade with amber light in it: the trees make it dark enough
+	Elderwood = mood({ 0.25, 0.16, 1.4, 0.3 }, rgb(224, 230, 202), rgb(214, 200, 132), rgb(255, 253, 240), 0.07, 0.02),
 	-- Hot apricot
 	RedSteps = mood({ 0.27, 0.15, 1.7, 0.4 }, rgb(242, 216, 186), rgb(232, 162, 110), rgb(255, 245, 231), 0.03, 0),
 	-- Clear and warm

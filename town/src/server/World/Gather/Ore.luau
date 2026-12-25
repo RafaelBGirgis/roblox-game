@@ -11,23 +11,24 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 local rgb = Color3.fromRGB
 local NATURE = "WorldNature"
 local WHITE = Color3.new(1, 1, 1)
-local RED = rgb(255, 178, 142) -- as World/Outcrops tints the rock of the Red Steps
-local CRYSTALS = { WHITE, rgb(255, 214, 246), rgb(214, 255, 226), rgb(255, 238, 196) }
+local DARK = rgb(178, 172, 166) -- rock with metal in it is darker than the rest
+local RED = rgb(204, 142, 114) -- on the Red Steps
+local METALS = { WHITE, rgb(214, 226, 214), rgb(236, 206, 190) } -- bronze, green with age, or rusty
 local STONE: Kit.Props = { Name = "Rock", Collide = true, Transparency = 1 }
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)
-	local rock = if Land.RegionAt(at.X, at.Z) == "RedSteps" then RED else WHITE
+	local rock = if Land.RegionAt(at.X, at.Z) == "RedSteps" then RED else DARK
 	local wide = WorldConfig.GatherRadius / 12
 	Models.Place(folder, "WorldRedSteps", "Patch", CFrame.new(at), Vector3.new(wide, 0.6, wide), {
 		Name = "OutcropFloor",
-		Tint = rgb(166, 150, 118):Lerp(rock, if rock == WHITE then 0 else 0.4),
+		Tint = rgb(142, 128, 104):Lerp(rock, if rock == DARK then 0 else 0.4),
 	})
 	local center = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
-	local bright = dice.Pick(CRYSTALS)
+	local metal = dice.Pick(METALS)
 
-	-- `long` is how high the longest of the bunch is
-	local function crystals(frame: CFrame, long: number)
-		Models.Place(folder, NATURE, "Crystal", frame, long / 6.4, { Name = "Crystal", Tint = bright })
+	-- A lump of ore, so many studs long
+	local function lump(frame: CFrame, long: number)
+		Models.Place(folder, NATURE, "Crystal", frame, long / 5, { Name = "Ore", Tint = metal })
 	end
 
 	-- The outcrop: crags that all lean the same way, as if they had been pushed up out of the ground, highest at the back.
@@ -66,12 +67,14 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			)
 		end
 	end
-	crystals(center * CFrame.new(-7, 1, -6) * CFrame.Angles(-0.35, 0, 0.1), 15)
-	crystals(center * CFrame.new(8, 1, -4) * CFrame.Angles(-0.3, 0, -0.2), 12)
-	crystals(center * CFrame.new(6, 17, 7) * CFrame.Angles(0.1, 0, -0.4), 11)
-	crystals(center * CFrame.new(-19, 9, 7) * CFrame.Angles(0, 0, 0.5), 9)
+	-- Where the metal comes out: in the cracks between the crags, and low on their faces
+	lump(center * CFrame.new(-6, 2, -5) * CFrame.Angles(-0.7, 0, 0.1), 9)
+	lump(center * CFrame.new(8, 3, -4) * CFrame.Angles(-0.8, 0.6, -0.2), 8)
+	lump(center * CFrame.new(6, 12, 3) * CFrame.Angles(-0.8, 0.3, -0.3), 7)
+	lump(center * CFrame.new(-17, 5, 1) * CFrame.Angles(-0.6, 0, 0.5), 6)
+	lump(center * CFrame.new(17, 4, -5) * CFrame.Angles(-0.7, 1, -0.2), 5)
 
-	-- Loose rocks in heaps towards the edge of the floor, some with a crystal in them
+	-- Loose rocks in heaps towards the edge of the floor, some with ore in them
 	for heap = 1, 5 do
 		local spot = center
 			* CFrame.Angles(0, heap * 1.256 + dice.Range(-0.3, 0.3), 0)
@@ -88,14 +91,14 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			)
 		end
 		if heap % 2 == 1 then
-			crystals(spot * CFrame.new(-1, 0.5, 1), 5.5)
+			lump(spot * CFrame.new(-1, 0.4, 1), 5)
 		end
 	end
 
-	-- The way in of the tiny miners with their rails, and a cart full of ore
+	-- The way in of the miners with their rails, and a cart full of ore
 	local door = center * CFrame.new(-3, 0, -8.6)
 	Models.Place(folder, "WorldHomeFolk", "MineDoor", door, 1, { Name = "MineDoor" })
 	local cart = door * CFrame.new(0, 0.5, -13)
 	Models.Place(folder, "WorldHomeFolk", "OreCart", cart, 1)
-	crystals(cart * CFrame.new(0, 2, 0), 2.6)
+	lump(cart * CFrame.new(0, 1.8, 0), 2.8)
 end

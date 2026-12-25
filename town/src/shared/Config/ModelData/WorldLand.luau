@@ -46,13 +46,6 @@ return table.freeze({
 		Color = c(164, 158, 119),
 		Stone = true,
 	},
-	CoralWall = {
-		Size = v(31.203, 16.915, 14.532),
-		At = v(-0.524, 6.779, -0.266),
-		Tris = 469,
-		Color = c(214, 194, 180),
-		Stone = true,
-	},
 	Crest = {
 		Size = v(19.216, 9.4, 14.216),
 		At = v(0.147, 2.277, -0.187),

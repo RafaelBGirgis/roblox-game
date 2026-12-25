@@ -50,6 +50,7 @@ local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
 	Red = { Material = Enum.Material.Sandstone, Color = rgb(200, 118, 80) },
 	RedRock = { Material = Enum.Material.Sandstone, Color = rgb(200, 118, 80) },
 	Rock = { Material = Enum.Material.Rock, Color = rgb(168, 158, 142) },
+	Crag = { Material = Enum.Material.Pavement, Color = rgb(146, 149, 153) }, -- rock between snow, cold and grey
 	Bed = { Material = Enum.Material.Slate, Color = rgb(84, 148, 158) },
 }
 

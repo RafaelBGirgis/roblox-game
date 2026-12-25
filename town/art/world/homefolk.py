@@ -1,7 +1,7 @@
 """Little Yawn beside Old Moss, the hamlets' kit and its people, the meadow's small life, runes for his song, gathering places."""
 # set: WorldHomeFolk
 from model import *
-from home import BEAM, ROOF, ROOF_LOW, ROOF_TOP, WALL, beams, door, gable, roof, walls, window
+from home import BEAM, ROOF, ROOF_LOW, ROOF_TOP, WALL, beams, door, gable, tiled, walls, window
 
 CREAM, WOOD, DARK, STONE, WHITE = "#f6ecd2", "#96683f", "#5a3d28", "#b9ad9c", "#fbf8f0"
 PALE, GREY = "#f4f0e8", "#b9b2a6"
@@ -45,7 +45,7 @@ def YawnHall(m):
     w, d, h, r = 11.0, 14.0, 5.6, 7.0
     walls(m, w, d, h, bulge=0.04)
     m.add(gable(w, d, r, h), WALL, sharp=30)
-    m.add(roof(w, d, r, h, over=1.1, sag=0.45, steps=4), ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=50)
+    tiled(m, w, d, r, h, over=1.1, sag=0.45, rows=(4, 5))
     front = d / 2 + 0.05
     beams(m, w, front, h, cross=False)
     for s in (-1, 1):
@@ -71,7 +71,7 @@ def YawnHall(m):
     spire = lathe([(0, 0.1), (3.3, 0), (2.0, 1.9), (1.0, 4.3), (0, 7.4)], (0, 0, 0), 4).moved((0, y, foot + 9.0), (0, 0, 45))
     m.add(spire, ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=25)
     m.reach = 5
-    m.tris = 980
+    m.tris = 870
 
 
 def StoneWall(m):
@@ -107,7 +107,7 @@ def KitchenGarden(m):
         m.add(tube([(x, -2.4, 0.3), (x + 0.1, -2.4, 3.1)], 0.07, 3, False), "#a67c4e")
         m.add(rough_(lathe([(0, 0.5), (0.5, 0.7), (0.38, 1.8), (0, 2.8)], (x, -2.4, 0), 5), 0.8, 0.15, i), LEAF, top=LEAF_TOP, low=LEAF_LOW, sharp=80)
     m.shaded = 0.35
-    m.tris = 420
+    m.tris = 335
 
 
 def Firewood(m):
@@ -124,7 +124,7 @@ def Firewood(m):
         m.add(box((x, 0.75, 1.4), (0.22, 1.1, 2.8), 0), BARK_LOW)
     m.add(box((0, 0.75, 2.95), (6.2, 2.1, 0.2), 0, (-8, 0, 0)), "#a67c4e", top="#cfa972", low="#6d4c30")
     m.shaded = 0.3
-    m.tris = 520
+    m.tris = 430
 
 
 def Bench(m):
@@ -141,15 +141,6 @@ def FolkHat(m):
     m.add(lathe([(0.34, 0.19), (0.345, 0.27), (0.3, 0.28)], sides=9), "#8d7f70", patchy=0)
     m.shaded = 0.2
     m.tris = 90
-
-
-def YawnWindow(m):
-    """A round lit pane; other villages use it too"""
-    m.add(drum((0, -0.12, 0), 0.62, 0.3, sides=8, turn=(-90, 0, 0)), "#ffe08a", patchy=0)
-    m.add(box((0, 0.2, 0), (0.12, 0.1, 1.3), 0), WOOD)
-    m.add(box((0, 0.2, 0), (1.3, 0.1, 0.12), 0), WOOD)
-    m.shaded = 0.2
-    m.tris = 60
 
 
 # ---------------------------------------------------------------- Old Moss's song: runes that lie on the ground, 7 wide
@@ -185,40 +176,6 @@ def RuneHill(m):
 # ---------------------------------------------------------------- what other villages and deeds use as well
 
 
-def PinPole(m):
-    m.add(tube(curve([(0, 0, -0.3), (0.12, 0, 4), (-0.08, 0, 8), (0, 0, 12)], 6), [0.36, 0.33, 0.3, 0.28, 0.26, 0.24], 6), WHITE, low="#bdb6a6")
-    for i in range(4):
-        m.add(lathe([(0.34, 0), (0.4, 0.3), (0.34, 0.6)], (0, 0, 1.6 + i * 2.6), 6), RED)
-    m.add(box((0, 0.35, 12), (0.3, 1.0, 0.3), 0.05), DARK)
-    m.tris = 90
-
-
-def PinHead(m):
-    """Turns about X: the wheel stands in the Y-Z plane"""
-    for k in range(4):
-        blade = sheet([(0, 0, 0), (0.4, 0, 5.4), (-2.9, 0.7, 2.9), (-0.6, 1.0, 1.2)], [(0, 1, 2), (0, 2, 3)], 0.12)
-        m.add(blade.moved((0, 0, 0), (0, k * 90, 0)).moved((0, 0, 0), (0, 0, 90)), RED if k % 2 == 0 else GOLD, patchy=0.03)
-    m.add(ball((0.6, 0, 0), 0.5, 1), WHITE)
-    m.shaded = 0.2
-    m.tris = 70
-
-
-def Bunting(m):
-    for side in (-1, 1):
-        m.add(tube(curve([(side * 12, 0, -0.3), (side * 12.15, 0.1, 3), (side * 11.9, 0, 6.4)], 5), np.linspace(0.3, 0.2, 5), 5), WOOD, low=DARK)
-        m.add(ball((side * 11.9, 0, 6.5), 0.32, 1), GOLD)
-    xs = np.linspace(-11.9, 11.9, 9)
-    rope = [(x, 0, 6.2 - 1.7 * math.sin((x + 12) / 24 * math.pi)) for x in xs]
-    m.add(tube(rope, 0.07, 3, False), WHITE)
-    for i in range(7):
-        x = -12 + 24 * (i + 1) / 8
-        z = 6.2 - 1.7 * math.sin((x + 12) / 24 * math.pi)
-        flag = sheet([(-0.65, 0, 0), (0.65, 0, 0), (0.1 * (-1) ** i, 0.15, -1.5)], [(0, 1, 2)], 0.07)
-        m.add(flag.moved((x, 0, z)), CAPS[i % 5], patchy=0)
-    m.shaded = 0.2
-    m.tris = 170
-
-
 def Well(m):
     ring, joint = stones(fine(lathe([(0, 0), (2.35, 0), (2.45, 1.5), (2.2, 1.95), (1.65, 1.95), (1.6, 1.3), (0, 1.3)], sides=14), 0.3), 1.2, seed=2)
     m.add(ring, STONE, joint=joint, top="#d6c7a8", low="#8a7d6c", moss="#7da23f", mossy=0.8, tris=200)
@@ -233,17 +190,6 @@ def Well(m):
     m.add(roof, BLUE, top="#8fbcf5", low="#3f6fb8")
     nightcap(m, (0, 0, 5.4), 0.9, BLUE, sides=7)
     m.tris = 380
-
-
-def Tent(m):
-    side = [(-2.6, 0), (0, 3.7), (2.6, 0)]
-    cloth = prism(side + [(0, 0.05)], [-1.9, 0, 1.9], 0.25)
-    m.add(cloth, WHITE, low="#cfc8b8", patchy=0.06)
-    m.add(sheet([(-1.0, 1.95, 0), (0, 1.95, 2.5), (1.0, 1.95, 0)], [(0, 1, 2)], 0.1), "#4a3b30", patchy=0)
-    m.add(tube([(0, -2.3, 3.45), (0, 2.4, 3.6)], 0.12, 4), WOOD)
-    for x, y in ((-3.2, 1.9), (3.2, 1.9), (-3.2, -1.9), (3.2, -1.9)):
-        m.add(tube([(x * 0.8, y, 0.1), (x, y * 1.15, -0.1)], 0.05, 3, False), "#d8d0c0")
-    m.tris = 90
 
 
 def Fire(m):
@@ -417,7 +363,65 @@ def Sign(m):
     m.add(box((0, 0, 2.9), (5.0, 0.24, 1.8), 0.1), "#fbf6ec", low="#d8cfbf")
     m.add(box((0, 0, 3.86), (5.2, 0.34, 0.16), 0.04), "#a08a70")
     m.add(box((0, 0, 1.94), (5.2, 0.34, 0.16), 0.04), "#a08a70")
-    m.tris = 80
+    for s in (-1, 1):  # carved: a line under and over the name, and a rune's strokes at its sides
+        y = s * 0.123
+        cuts = [((-2.3, 3.62), (2.3, 3.62), 0.035), ((-2.3, 2.18), (2.3, 2.18), 0.035)]
+        cuts += [((e * 2.3, 2.5), (e * 2.3, 3.3), 0.03) for e in (-1, 1)] + [((e * 2.3, 3.3), (e * 2.1, 3.05), 0.03) for e in (-1, 1)]
+        for (x0, z0), (x1, z1), half in cuts:
+            along = np.array((x1 - x0, z1 - z0)) / math.hypot(x1 - x0, z1 - z0)
+            ox, oz = -along[1] * half, along[0] * half
+            P = [(x0 + ox, y, z0 + oz), (x0 - ox, y, z0 - oz), (x1 - ox, y, z1 - oz), (x1 + ox, y, z1 + oz)]
+            T = [(0, 1, 2), (0, 2, 3)]
+            cut = Mesh(P, T)
+            m.add(cut if cut.normals()[0][1] * s > 0 else Mesh(P, [t[::-1] for t in T]), "#6a5a48", patchy=0)
+    m.tris = 104
+
+
+def worn(rows, closed):
+    """A skin over the ground from rows of points (inner edge, inner, outer, outer edge): its edges and ends lie under the grass"""
+    n, V, T = len(rows), [p for row in rows for p in row], []
+    for j in range(n if closed else n - 1):
+        for i in range(3):
+            a, b = j * 4 + i, ((j + 1) % n) * 4 + i
+            T += [(a, a + 1, b + 1), (a, b + 1, b)]
+    out = Mesh(V, T)
+    if out.normals()[1][2] < 0:
+        out.T = out.T[:, ::-1]
+    return out
+
+
+def trodden(m, skin):
+    """Pale and hard in the middle, dark and grassy towards the edge. White: tinted in the game"""
+    skin = paint(skin, "#ffffff", patchy=0.14, sharp=85)
+    edge = np.arange(len(skin.V)) % 4
+    skin.C[(edge == 0) | (edge == 3)] *= 0.7
+    m.parts.append(skin)
+
+
+def TrodPath(m):
+    """A path of worn earth 4 wide and 8 long along Y, its edge never straight; its middle 0.16 over the ground"""
+    rng = np.random.default_rng(4)
+    rows = []
+    for j, y in enumerate(np.linspace(-4, 4, 10)):
+        end = j in (0, 9)
+        left, right = rng.uniform(1.7, 2.5, 2) * (0.62 if end else 1)
+        mid = 0.2 * math.sin(y * 1.1)
+        z = -0.3 if end else 0.16
+        rows.append([(mid - left, y, -0.3), (mid - left * 0.62, y, z), (mid + right * 0.62, y, z), (mid + right, y, -0.3)])
+    trodden(m, worn(rows, False))
+    m.shaded, m.tris = 0, 60
+
+
+def TrodRing(m):
+    """The same round a green, 9.5 from its middle"""
+    rng = np.random.default_rng(6)
+    rows = []
+    for j in range(20):
+        a = j / 20 * math.tau
+        inner, outer = 7.3 + rng.uniform(-0.5, 0.5), 11.7 + rng.uniform(-0.6, 0.9)
+        rows.append([(r * math.cos(a), r * math.sin(a), z) for r, z in ((inner, -0.3), (inner + 0.9, 0.16), (outer - 1.0, 0.16), (outer, -0.3))])
+    trodden(m, worn(rows, True))
+    m.shaded, m.tris = 0, 120
 
 
 def body(m, profile, legs=True):
@@ -568,7 +572,7 @@ def OreCart(m):
         for y in (-1.4, 1.4):
             m.add(drum((x - 0.14 * np.sign(x), y, 0.55), 0.55, 0.28, sides=8, turn=(0, 90 * np.sign(x), 0)).moved((0, 0, 0)), "#5a5560")
     for i in range(5):
-        m.add(rock((-0.6 + 0.6 * (i % 3), -1.3 + i * 0.65, 2.5 + 0.2 * (i % 2)), (1.3, 1.2, 1.0), i, 6, 1), "#8a8290", top="#c8c0d0")
+        m.add(rock((-0.6 + 0.6 * (i % 3), -1.3 + i * 0.65, 2.5 + 0.2 * (i % 2)), (1.3, 1.2, 1.0), i, 6, 1), "#5f584f", top="#8a7355")
     m.tris = 300
 
 

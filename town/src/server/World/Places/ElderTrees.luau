@@ -21,15 +21,23 @@ export type Kind = "Wide" | "Tall"
 
 local ElderTrees = {}
 
--- What a trunk stands on is at `foot`, in studs. `tall` is its height. `solid`: golems bump into it
-function ElderTrees.Great(parent: Instance, foot: CFrame, tall: number, kind: Kind, stout: number?, solid: boolean?)
+-- What a trunk stands on is at `foot`, in studs. `tall` is its height. `solid`: golems bump into it. `shadow`: it casts one
+function ElderTrees.Great(
+	parent: Instance,
+	foot: CFrame,
+	tall: number,
+	kind: Kind,
+	stout: number?,
+	solid: boolean?,
+	shadow: boolean?
+)
 	local size = tall / TALL
 	local thick = size * (stout or 1)
 	local scale = Vector3.new(thick, size, thick)
-	Models.Place(parent, SET, "Trunk", foot, scale, { Shadow = true })
+	Models.Place(parent, SET, "Trunk", foot, scale, { Shadow = shadow ~= false })
 	local tint = LEAVES[1 + math.floor(math.abs(foot.X) * 0.7 + math.abs(foot.Z) * 0.3) % #LEAVES]
 	local wide = Vector3.new(size, size, size)
-	Models.Place(parent, SET, `Crown{kind}`, foot, wide, { Shadow = true, Tint = tint })
+	Models.Place(parent, SET, `Crown{kind}`, foot, wide, { Shadow = shadow ~= false, Tint = tint })
 	if solid ~= false then
 		Kit.Drum(
 			parent,
@@ -82,7 +90,7 @@ function ElderTrees.Shade(parent: Instance, x: number, z: number, index: number,
 end
 
 -- One stand of trees: the oldest in the middle, lower ones that keep their boughs at its edge, and ferns at their feet.
--- `clear` says where a trunk may stand.
+-- `clear` says where a trunk may stand. One tree in three casts a shadow (tests/detail_run).
 function ElderTrees.Stand(
 	parent: Instance,
 	x: number,
@@ -103,7 +111,7 @@ function ElderTrees.Stand(
 		local high = tall * (1 - 0.1 * math.sqrt((tree - 1) / trees) * 2) * dice.Range(0.92, 1.08)
 		local frame = CFrame.new(Field.At(px, pz) - Vector3.new(0, 1, 0)) * CFrame.Angles(0, dice.Range(0, 6.28), 0)
 		local kind: Kind = if tree % 3 == 0 then "Tall" else "Wide"
-		ElderTrees.Great(parent, frame, high, kind, dice.Range(0.95, 1.2))
+		ElderTrees.Great(parent, frame, high, kind, dice.Range(0.95, 1.2), nil, tree % 3 == 1)
 		for low = 1, 2 do
 			local side = angle + low * 2.3 + dice.Range(-0.4, 0.4)
 			local far = dice.Range(15, 21)

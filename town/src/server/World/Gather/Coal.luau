@@ -9,9 +9,8 @@ local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local rgb = Color3.fromRGB
 local NATURE = "WorldNature"
-local ROCKS = { rgb(255, 178, 142), rgb(255, 192, 156), rgb(246, 168, 136) }
-local COAL = { rgb(112, 100, 124), rgb(124, 112, 138), rgb(98, 88, 112) }
-local DUST = rgb(206, 158, 140)
+local COAL = { rgb(88, 88, 100), rgb(104, 104, 118), rgb(74, 74, 86) }
+local DUST = rgb(128, 98, 84)
 local WHITE = Color3.new(1, 1, 1)
 
 local ROCK: Kit.Props = { Name = "Rock", Collide = true, Transparency = 1 }
@@ -27,43 +26,38 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 	})
 	local base = CFrame.new(at) * CFrame.Angles(0, 0.7, 0)
 
-	-- A hump of rock at the back, with coal that sticks out of it
-	local lumps = { { -13, 22, 20, 26 }, { 4, 25, 25, 34 }, { 20, 20, 17, 21 } }
-	for index, lump in lumps do
-		local wide, tall = lump[3], lump[4]
-		local turn = base
-			* CFrame.new(lump[1], tall / 2 - 3, lump[2])
-			* CFrame.Angles(dice.Range(-0.08, 0.08), dice.Range(-0.3, 0.3), dice.Range(-0.1, 0.1))
-		Kit.Box(folder, turn, Vector3.new(wide, tall, 17), WHITE, ROCK)
+	-- A crag of the red rock at the back, with a black seam that comes out at its foot. What is solid stands unseen inside
+	for _, block in { { -13, 24, 20, 20 }, { 5, 26, 24, 28 }, { 21, 23, 16, 18 } } do
+		local inside = base * CFrame.new(block[1], block[4] / 2 - 3, block[2])
+		Kit.Box(folder, inside, Vector3.new(block[3], block[4], 15), WHITE, ROCK)
+	end
+	Models.Place(
+		folder,
+		"WorldRedSteps",
+		"CliffA",
+		base * CFrame.new(3, -2, 26),
+		Vector3.new(0.95, 0.8, 0.62),
+		{ Name = "Crag", Shadow = true }
+	)
+	for index, seam in { { -17, 1, 15, 0.9 }, { -9, 4, 15.5, 0.7 }, { 12, 1.5, 14.5, 1 }, { 20, 3, 15, 0.75 } } do
 		Models.Place(
 			folder,
 			NATURE,
-			"Boulder",
-			turn * CFrame.new(0, 2 - tall / 2, 0),
-			Vector3.new(wide / 18, tall / 15.5, 1.2),
-			{ Name = "Hump", Shadow = true, Tint = ROCKS[index] }
+			"Crystal",
+			base * CFrame.new(seam[1], seam[2], seam[3]) * CFrame.Angles(0, index * 1.9, 0.15),
+			seam[4] * 2,
+			{ Name = "Coal", Tint = COAL[index % 3 + 1] }
 		)
-		for seam = 0, 1 do
-			local side = if (index + seam) % 2 == 0 then 1 else -1
-			Models.Place(
-				folder,
-				NATURE,
-				"BigRock",
-				turn * CFrame.new(side * wide * 0.32, tall * (0.02 + seam * 0.2), -5.5) * CFrame.Angles(0, index, 0.2),
-				0.8 - seam * 0.2,
-				{ Name = "Coal", Tint = COAL[seam + 1] }
-			)
-		end
 	end
-	-- The way in for the tiny people, and their rails to the edge, with carts on them
+	-- The way in for the miners, and their rails to the edge, with carts on them
 	local door = Models.Place(folder, "WorldHomeFolk", "MineDoor", base * CFrame.new(2, 0.3, 13), 2.2, {
 		Name = "MineDoor",
 		Shadow = true,
 	})
 	local light = Instance.new("PointLight")
 	light.Color = rgb(255, 196, 100)
-	light.Range = 36
-	light.Brightness = 1.6
+	light.Range = 24
+	light.Brightness = 0.9
 	light.Parent = door:FindFirstChild("Glow") or door
 	for index, z in { 3, -9, -23 } do
 		local cart = base * CFrame.new(2, 0.8, z)
@@ -85,11 +79,11 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 			Models.Place(
 				folder,
 				NATURE,
-				if index == 6 then "BigRock" else "Rock",
+				if index == 6 then "Crystal" else "Rock",
 				base
 					* CFrame.new(heap[1] + math.cos(angle) * out, 0.3, heap[2] + math.sin(angle) * out)
 					* CFrame.Angles(0, dice.Range(0, 6), 0),
-				size / (if index == 6 then 8 else 3),
+				size / (if index == 6 then 4 else 3),
 				{ Name = "Coal", Shadow = index == 6, Tint = dice.Pick(COAL) }
 			)
 		end

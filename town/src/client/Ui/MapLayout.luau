@@ -424,6 +424,8 @@ function MapLayout.Tiles(rest: () -> ()): { Tile }
 	return tiles
 end
 
+local ROAD_STRAYS = 14 -- studs; a square of the map is three times as wide
+
 local function piece(from: { number }, to: { number }): Line
 	local wide, down = to[1] - from[1], to[2] - from[2]
 	local x, y = MapLayout.At((to[1] + from[1]) / 2, (to[2] + from[2]) / 2)
@@ -435,15 +437,27 @@ local function piece(from: { number }, to: { number }): Line
 	}
 end
 
--- Roads as straight pieces. X and Y are the middle of one, Long a share of the map's width.
+-- How far the farthest point between two of a road lies from the straight line through them, in studs
+local function strays(road: { { number } }, from: number, to: number): number
+	local a, b = road[from], road[to]
+	local wide, down = b[1] - a[1], b[2] - a[2]
+	local long = math.max(math.sqrt(wide * wide + down * down), 1)
+	local widest = 0
+	for index = from + 1, to - 1 do
+		widest = math.max(widest, math.abs((road[index][1] - a[1]) * down - (road[index][2] - a[2]) * wide) / long)
+	end
+	return widest
+end
+
+-- Roads as straight pieces, as few as show the way. X and Y are the middle of one, Long a share of the map's width.
 function MapLayout.Roads(): { Line }
 	local lines: { Line } = {}
 	for _, road in Land.Roads do
-		local last = road[1]
+		local last = 1
 		for index = 2, #road do
-			if (index - 1) % 4 == 0 or index == #road then
-				table.insert(lines, piece(last, road[index]))
-				last = road[index]
+			if index == #road or strays(road, last, index + 1) > ROAD_STRAYS then
+				table.insert(lines, piece(road[last], road[index]))
+				last = index
 			end
 		end
 	end

@@ -546,15 +546,67 @@ def Pebbles(m):
 
 
 def Crystal(m):
-    stone(m, chisel((0, 0, 0.5), (5.2, 4.4, 1.9), 31, 8, 2), 70, 0.9, "#8c8078")
-    for i, (x, y, h, r, tx, ty) in enumerate(((0, 0, 6.4, 0.95, 4, -5), (1.3, 0.5, 4.2, 0.7, -8, 22), (-1.2, 0.4, 3.6, 0.65, 6, -24), (0.2, -1.1, 3.0, 0.55, 26, 4), (-0.5, 1.2, 2.5, 0.5, -28, -8), (1.9, -0.8, 1.9, 0.4, 20, 34))):
-        shard = lathe([(0, 0), (r, 0.1), (r * 0.95, h * 0.72), (0, h)], sides=6).moved((x, y, 0.4), (tx, ty, i * 25))
-        if i == 0:
-            m.glow(shard, "#9ff2ff")
-        else:
-            m.add(shard, "#58c8e6", top="#d9fbff", low="#2c6fb0", sharp=20, patchy=0.04)
-    m.shaded = 0.3
-    m.tris = 260
+    """Ore as it breaks out of the ground: dark rock, and in it blunt pieces of dull bronze and rust. 6 long, 3 high"""
+    m.add(lighter(chisel((0, 0, 0.6), (5.4, 4.4, 2.6), 31, 8, 2), 70), "#5b554c", top="#7a7265", low="#3f3a34", sharp=24, patchy=0.15)
+    look = (("#8a5a3a", "#b98a58", "#4f3022"), ("#6f5a3c", "#a48a56", "#3d3020"))
+    for i, (x, y, h, r, tx, ty) in enumerate(((0.1, 0.3, 2.9, 0.75, 8, -10), (1.4, 0.7, 2.2, 0.6, -12, 26), (-1.3, 0.5, 2.1, 0.6, 10, -28), (0.4, -1.1, 1.9, 0.5, 30, 6), (-0.7, 1.3, 1.6, 0.45, -30, -10))):
+        colour, top, low = look[i % 2]
+        shard = lathe([(0, 0), (r, 0.1), (r * 0.9, h * 0.78), (0, h)], sides=5).moved((x, y, 0.8), (tx, ty, i * 25))
+        m.add(shard, colour, top=top, low=low, sharp=20, patchy=0.15)
+    m.shaded = 0.4
+    m.tris = 150
+
+
+# ---- the gathering places
+
+
+def ClayBank(m):
+    """A bank of wet clay cut with the spade in three steps; 15 long along X, 8 high, its cut face to the front"""
+    rng = np.random.default_rng(12)
+    wet, dry = ("#6b4b34", "#83603f", "#4a3325"), ("#8f6c46", "#a98458", "#664a33")
+    for step, (y, deep, tall) in enumerate(((2.6, 4.6, 2.4), (0, 4.4, 5.0), (-2.8, 4.6, 7.4))):
+        x = -7.5
+        while x < 7.4:
+            wide = min(rng.uniform(2.8, 4.6), 7.5 - x)
+            wide = 7.5 - x if 7.5 - x - wide < 1.6 else wide
+            up = tall * (1 - 0.018 * (x + wide / 2) ** 2 / 2) + rng.uniform(-0.3, 0.3)
+            colour, top, low = wet if step == 0 or rng.random() < 0.4 else dry
+            cut = box((x + wide / 2, y + rng.uniform(-0.35, 0.35), up / 2 - 0.6), (wide + 0.5, deep, up + 1.2), 0, (rng.uniform(6, 11), 0, rng.uniform(-3, 3)))
+            cut.V += rng.uniform(-0.38, 0.38, cut.V.shape)
+            m.add(cut, colour, top=top, low=low, patchy=0.3, seed=step * 9 + int(x + 8), sharp=30)
+            x += wide
+    m.shaded = 0.45
+    m.tris = 200
+
+
+def HandCart(m):
+    """A two-wheeled hand cart, its shafts to the front, resting on them; 9 long"""
+    wood, pale, low = "#76593d", "#957553", "#4d3a29"
+    bed = [box((0, -0.8, 1.9), (3.0, 4.6, 0.25), 0)]
+    bed += [box((s * 1.5, -0.8, 2.6), (0.22, 4.6, 1.2), 0, (0, s * 9, 0)) for s in (-1, 1)] + [box((0, -3.0, 2.6), (3.0, 0.22, 1.2), 0)]
+    for i, part in enumerate(bed):
+        m.add(part.moved((0, 0, 0), (-9, 0, 0)), wood, top=pale, low=low, patchy=0.25, seed=i, sharp=30)
+    for s in (-1, 1):
+        m.add(tube([(s * 1.3, 0.8, 1.75), (s * 1.1, 5.6, 0.2)], 0.16, 4, False), pale, low=low)
+        m.add(drum((s * 1.95, -1.0, 1.55), 1.55, 0.26, sides=9, turn=(0, 90, 0)), low, top=wood, patchy=0.1, sharp=30)
+        m.add(drum((s * 2.1, -1.0, 1.55), 0.42, 0.4, sides=5, turn=(0, 90, 0)), pale, patchy=0, sharp=30)
+    m.shaded = 0.4
+    m.tris = 170
+
+
+def Weir(m):
+    """A panel of a fish weir: rods woven round stakes. 12 long along X, 3 over the water line at 0, 2 below it, the stakes 9"""
+    rng = np.random.default_rng(5)
+    stakes = np.linspace(-6, 6, 5)
+    for i, x in enumerate(stakes):
+        m.add(tube([(x, 0, -9), (x + rng.uniform(-0.25, 0.25), 0, rng.uniform(3.2, 4.4))], [0.3, 0.2], 4), "#6d5c47", top="#93836a", low="#454534")
+    for k in range(6):
+        z = -1.9 + k * 0.88
+        side = 1 if k % 2 else -1
+        pts = [(x, side * (-1) ** i * 0.24, z + rng.uniform(-0.08, 0.08)) for i, x in enumerate(stakes)]
+        m.add(tube(pts, 0.52, 3, False), ("#8b7452", "#77644a", "#99845f")[k % 3], low="#50503a", patchy=0.15)
+    m.shaded = 0.35
+    m.tris = 220
 
 
 # ---- water
