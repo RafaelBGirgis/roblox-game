@@ -112,15 +112,11 @@ function StageController.Patch(patch: { [string]: any }, townId: number?)
 	end
 end
 
--- What the ground costs: in the meadow it is three quarters of all triangles, its blades of grass half of all shadows.
--- In the mine DeepLight keeps shadows off and puts this back afterwards.
+-- Shadows are half of all triangles, the ground's own among them. Terrain's blades of grass are off in the place file for
+-- everybody: they cost as much shadow as all the rest, and a script may not switch them. In the mine DeepLight keeps shadows off and puts this back afterwards.
 local function light()
 	local indoors = focused ~= nil and GridConfig.Grids[focused].Kind == "Cave" -- nothing outside can be seen
 	Lighting.GlobalShadows = level ~= "Low" and not indoors
-	-- Off in the place file, so that it stays off if Roblox should not let a client switch it
-	pcall(function()
-		(workspace.Terrain :: any).Decoration = level == "High"
-	end)
 end
 
 -- Where the player builds, nil when nowhere: that part of the golem is drawn in full.
