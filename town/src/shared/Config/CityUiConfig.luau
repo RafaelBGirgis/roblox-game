@@ -21,18 +21,26 @@ local function deck(yaw: number, pitch: number): View
 	return { Yaw = yaw, Pitch = pitch, YawLimit = 75, PitchMin = 16, PitchMax = 80 }
 end
 
+-- A cavern is a floor on the hero's stage: looked at from the back over the front, as Shared/InsideCamera does, and
+-- turned as far as a deck
+local function cavern(id: GridConfig.GridId, view: View): View
+	return if GridConfig.Grids[id].Kind == "Cavern"
+		then { Yaw = 180, Pitch = 55, YawLimit = 75, PitchMin = 30, PitchMax = 80 }
+		else view
+end
+
 local CityUiConfig = {
 	Views = {
-		Chest = cave(0, 3),
+		Chest = cavern("Chest", cave(0, 3)),
 		LeftShoulder = deck(-24, 62),
 		RightShoulder = deck(24, 62),
-		LeftArm = cave(0, 4),
-		RightArm = cave(0, 4),
+		LeftArm = cavern("LeftArm", cave(0, 4)),
+		RightArm = cavern("RightArm", cave(0, 4)),
 		Back = deck(180, 46),
 		-- Turned less far: over a seated golem's shin the camera would swing into the chest beside it
-		LeftLeg = cave(0, 6, 20),
-		RightLeg = cave(0, 6, 20),
-		Skull = cave(180, 3),
+		LeftLeg = cavern("LeftLeg", cave(0, 6, 20)),
+		RightLeg = cavern("RightLeg", cave(0, 6, 20)),
+		Skull = cavern("Skull", cave(180, 3)),
 		Crown = deck(0, 58),
 	} :: { [GridConfig.GridId]: View },
 	-- Which way a point of the body lies on the little golem

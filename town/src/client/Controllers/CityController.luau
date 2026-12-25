@@ -1094,7 +1094,7 @@ end
 local function gridFor(state: State, kind: string): GridId?
 	local any: GridId? = nil
 	for _, id in CityWords.GridOrder do
-		if state.Open[id] and CityWords.PlaceReason(kind, id) == nil then
+		if state.Open[id] and CityWords.PlaceReason(kind, id) == nil and not Act.isAway(id, true) then
 			any = if any then any else id :: GridId
 			if Grid.FindRoom(state, id, kind) then
 				return id
@@ -1997,14 +1997,30 @@ function Act.fitLayout()
 	end
 end
 
+-- Caverns lie on the hero's stage alone (CAVERNS.md): from a golem's body they can't be planned in, and the camera would
+-- have nothing to look at. Says so, and whether that is so for this grid.
+function Act.isAway(id: GridId, quiet: boolean?): boolean
+	if CityMath.IsThere(hostNow(), id) then
+		return false
+	end
+	if not quiet then
+		toast(`{GridConfig.Grids[id].Name} lies deep inside your golem. Go in to build there!`, "Info")
+	end
+	return true
+end
+
 function setGrid(id: GridId)
+	if Act.isAway(id, true) then
+		local state = mine()
+		id = if state and state.Open[lastDeck] then lastDeck else CityUiConfig.FirstGrid
+	end
 	release()
 	grid = id
 	Act.see.Tiles, Act.see.AsideAt, Act.see.AsideTries = false, 0, 0
 	Act.fitLayout()
 	cursor, inspecting, mapOpen, turned, digging = nil, nil, false, false, nil
 	Act.see.Plan, Act.see.List = nil, false
-	if not isCave(id) then
+	if GridConfig.Grids[id].Kind == "Deck" then
 		lastDeck = id
 	end
 	local state = mine()
@@ -2041,7 +2057,7 @@ function Act.stepGrid(direction: number)
 	local index = table.find(order, grid) or 1
 	for _ = 1, #order do
 		index = (index - 1 + direction) % #order + 1
-		if state.Open[order[index]] then
+		if state.Open[order[index]] and not Act.isAway(order[index], true) then
 			break
 		end
 	end
@@ -2055,7 +2071,7 @@ function Act.go(id: string)
 	local state = mine()
 	if state and not state.Open[id :: GridId] then
 		refuse(`{GridConfig.Grids[id :: GridId].Name} opens at {GridConfig.Grids[id :: GridId].People} people.`)
-	else
+	elseif not Act.isAway(id :: GridId) then
 		play("Pick")
 		setGrid(id :: GridId)
 	end
@@ -2066,6 +2082,10 @@ local function takeUp(goal: CityWords.Goal)
 	local state = future()
 	local where: GridId = if goal.Grid then goal.Grid else grid
 	if state == nil then
+		return
+	elseif Act.isAway(where) then
+		held, tool = nil, "Place"
+		setGrid(where)
 		return
 	end
 	local tiles = false
@@ -2800,6 +2820,9 @@ local function open(start: (() -> ())?): boolean
 	forget()
 	local request = state.Request
 	followed = if request then request.Id else nil
+	-- A hero plans where it stands
+	local hero = controllers.InsideController
+	grid = if InsideConfig.Enabled and hero then hero.Grid() or grid else grid
 	if start then
 		start()
 	else
@@ -2871,6 +2894,9 @@ function CityController.GoInside()
 		return
 	end
 	local home = GridConfig.Heart.Grid
+	if Act.isAway(home) then
+		return
+	end
 	local function inside()
 		local goal, state = goalNow(), mine()
 		if goal and goal.Grid == home and (goal.Kind or goal.Tool or goal.Building) then
@@ -2897,7 +2923,7 @@ function CityController.GoOutside()
 	local function outside()
 		local goal, state = goalNow(), mine()
 		local there = if goal then goal.Grid else nil
-		if goal and there and not isCave(there) and CityWords.Leads(goal) then
+		if goal and there and GridConfig.Grids[there].Kind == "Deck" and CityWords.Leads(goal) then
 			takeUp(goal)
 		else
 			held, tool = nil, "Place"
@@ -2905,7 +2931,7 @@ function CityController.GoOutside()
 		end
 	end
 	if isOpen then
-		if isCave(grid) then
+		if GridConfig.Grids[grid].Kind ~= "Deck" then
 			outside()
 		end
 	else
@@ -2959,7 +2985,11 @@ function CityController.ShowBuilding(id: number)
 	end
 	local function show()
 		held, tool = nil, "Place"
+		local away = Act.isAway(building.Grid)
 		setGrid(building.Grid)
+		if away then
+			return
+		end
 		inspecting = id
 		lookFor = building.Plot
 		refresh()
@@ -3849,6 +3879,15 @@ function CityController:Start()
 		refresh()
 	end)
 	controllers.TownStore.Event:Connect(onEvent)
+	local hero: any = controllers.InsideController
+	if InsideConfig.Enabled and hero then
+		-- Taken out of the golem while planning in a cavern
+		hero.Changed:Connect(function()
+			if isOpen and Act.isAway(grid, true) then
+				setGrid(grid)
+			end
+		end)
+	end
 	Remotes.OnClientEvent("Notify", function(_: string, tone: string)
 		-- The server said no to the oldest thing still waiting. The HUD shows the reason.
 		if tone ~= "Bad" then

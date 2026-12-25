@@ -10,6 +10,50 @@ local serde = require("@lune/serde")
 local Loader = require("../roblox_loader")
 
 Loader.Caverns(true) -- CAVERNS.md, "Running with the switch on"
+
+-- The meshes as the game has them: templates out of the packed shapes of server/Sculpture. BARE=1 shows what stands in for
+-- them until they are there. A part says by its attribute which shape it is.
+local modelled = {}
+do
+	local Sculpture = Loader.Require("src/server/Sculpture/init.luau")
+	local set = "Cavern"
+	local templates = {}
+	for _, file in fs.readDir(`src/server/Sculpture/{set}`) do
+		local name = string.match(file, "^(.+)_1%.luau$")
+		if name then
+			local texts = {}
+			while fs.isFile(`src/server/Sculpture/{set}/{name}_{#texts + 1}.luau`) do
+				table.insert(texts, Loader.Require(`src/server/Sculpture/{set}/{name}_{#texts + 1}.luau`))
+			end
+			local shape = Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
+			local out = { points = {}, normals = {}, colors = {}, faces = shape.Triangles }
+			local low, high = shape.Points[1], shape.Points[1]
+			for _, point in shape.Points do
+				low, high = low:Min(point), high:Max(point)
+			end
+			for index, point in shape.Points do
+				local at, normal, color = point / (high - low), shape.Normals[index], shape.Colors[index]
+				out.points[index] = { at.X, at.Y, at.Z }
+				-- For the box that is stretched to the part's size again
+				local bent = normal * (high - low)
+				out.normals[index] = { bent.X, bent.Y, bent.Z }
+				out.colors[index] = { color.R, color.G, color.B }
+			end
+			modelled[name] = out
+			local template = roblox.Instance.new("MeshPart")
+			template.Name = name
+			template:SetAttribute("Mesh", name)
+			templates[name] = template
+		end
+	end
+	local bare = process.env.BARE == "1"
+	Loader.Replace("src/shared/Meshes.luau", {
+		Get = function(_, name)
+			return if bare then nil else templates[name]
+		end,
+		When = function() end,
+	})
+end
 local Rig = require("./golem_rig")
 local City = require("./cavern_city")
 
@@ -80,6 +124,21 @@ roblox.implementMethod("Model", "PivotTo", function(model, to)
 	end
 end)
 Loader.Replace("src/client/Town/Crumble.luau", { Step = function() end, Cell = function() end })
+local CavernLand = Loader.Require("src/client/City/CavernLand.luau")
+CavernLand.SetView("Foot")
+local LEVEL = tonumber(process.env.LEVEL or "")
+if LEVEL then
+	-- LEVEL=1 to 3: the cavern's land as phones get it, whatever there is room for here
+	local plain = table.clone(CavernLand)
+	plain.Draw = function(b, view, _, memo)
+		b.Detail = LEVEL
+		CavernLand.Draw(b, view, LEVEL, memo)
+	end
+	plain.Glows = function(b, view)
+		return CavernLand.Glows(b, view, LEVEL)
+	end
+	Loader.Replace("src/client/City/CavernLand.luau", plain)
+end
 local PATH = "src/client/City/CityRenderer.luau"
 do
 	local own = table.clone(Loader.Environment)
@@ -169,6 +228,13 @@ host:SetAttribute("TownId", state.TownId)
 host:SetAttribute("BodyScale", SCALE)
 host:SetAttribute("ChestDoor", 100)
 host.UpperTorso.AssemblyLinearVelocity = Vector3.zero
+host:SetAttribute("Stage", true) -- caverns are drawn on the hero's stage alone
+do
+	local floor = Loader.Environment.Instance.new("Part")
+	floor.Name = Loader.Require("src/shared/Inside.luau").Carrier("Chest")
+	floor.Size, floor.CFrame, floor.Transparency = Vector3.one, CFrame.identity, 1
+	floor.Parent = host
+end
 host.Parent = world
 
 local towns = Instance.new("Folder")
@@ -191,13 +257,15 @@ local function solve(part)
 end
 
 local function write(list, part, at)
-	if part.Transparency >= 1 then
+	local special = part:FindFirstChildOfClass("SpecialMesh")
+	if part.Transparency >= 1 or (special and special.Scale.X == 0) then
 		return
 	end
 	local c = part.Color
 	table.insert(list, {
-		shape = if part:GetAttribute("Rock")
-			then part:GetAttribute("Rock")
+		shape = if part:GetAttribute("Mesh")
+			then part:GetAttribute("Mesh")
+			elseif part:GetAttribute("Rock") then part:GetAttribute("Rock")
 			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
@@ -207,6 +275,7 @@ local function write(list, part, at)
 		material = part.Material.Name,
 		transparency = part.Transparency,
 		shadow = part.CastShadow,
+		roof = part.Name == "Roof" and part:GetAttribute("Mesh") ~= nil or nil, -- of a cavern: only in pictures on foot
 	})
 end
 
@@ -363,13 +432,33 @@ local function shot(name, from, eye, look, options)
 	}
 end
 
+-- The planning view (Ui/CityOrbit) as it opens, turned, and near enough to build
+local function plans()
+	local CityOrbit = Loader.Require("src/client/Ui/CityOrbit.luau")
+	local size = roblox.Vector2.new(1440, 900)
+	for name, how in { ["plan-opens"] = { 0, 0 }, ["plan-turned"] = { 100, 0 }, ["plan-near"] = { 20, 0.45 } } do
+		local orbit = CityOrbit.new("Chest", { Size = size, Center = size / 2, Free = size * 0.9, Scale = 1 })
+		CityOrbit.Turn(orbit, how[1], 0)
+		if how[2] > 0 then
+			CityOrbit.Zoom(orbit, how[2])
+		end
+		CityOrbit.Settle(orbit)
+		local middle = floor(24.5, 22.5)
+		local at = CityOrbit.Frame(orbit)
+		local eye = middle + at.Position * SCALE
+		shot(name, "cavern", eye, eye + at.LookVector * 50, { Column = 24, Row = 12.3 })
+	end
+end
+
 local fine, problem = xpcall(function()
 	City.Shots({ Scene = scene, Shot = shot, Above = above, Floor = floor, State = state, Grid = Grid, Run = run })
+	plans()
 end, debug.traceback)
 assert(fine, problem)
 
 if not fs.isDir(out) then
 	fs.writeDir(out)
 end
+fs.writeFile(out .. "/meshes.json", serde.encode("json", modelled))
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 fs.writeFile(out .. "/shots.json", serde.encode("json", shots))

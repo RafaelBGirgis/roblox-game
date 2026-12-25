@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
@@ -25,6 +26,7 @@ local CityCamera = {}
 
 local RULES = CityUiConfig.Orbit
 local CELL = GridConfig.Cell
+local ROCK_HIGH = CavernStyle.WallHigh * CELL
 
 local orbit: CityOrbit.Orbit? = nil
 local freeCenter: Vector2? = nil -- viewport pixels
@@ -58,6 +60,9 @@ local function roofAt(id: GridId, x: number, z: number): number
 		end
 	end
 	local cell = Grid.CellAt(id, Vector3.new(x, 0, z))
+	if GridConfig.Grids[id].Kind == "Cavern" and (cell == nil or not Grid.IsDug(state.Land[id].Cells, cell)) then
+		return ROCK_HIGH -- the rock around a cavern
+	end
 	return if cell then roofs[cell] or 0 else 0
 end
 
@@ -102,7 +107,7 @@ end
 -- Takes over for an open district; nil, or a cave, gives the camera back to CameraController.
 function CityCamera.Open(id: GridId?)
 	local own = orbit
-	if id == nil or GridConfig.Grids[id] == nil or GridConfig.Grids[id].Kind ~= "Deck" then
+	if id == nil or GridConfig.Grids[id] == nil or GridConfig.Grids[id].Kind == "Cave" then
 		orbit, fingers, mouseDrag, mouseButton = nil, nil, nil, nil
 		table.clear(touches)
 		return

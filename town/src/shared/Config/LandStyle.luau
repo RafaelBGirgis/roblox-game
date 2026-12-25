@@ -63,6 +63,22 @@ local LandStyle = {
 		ArchAlong = 2.5, -- cells of a vault's corner at most
 		ArchUp = 1.8,
 	},
+	-- The hollow behind the chest's doors while the caves are caverns (client/City/ChestMouth), in body units
+	ChestMouth = {
+		Front = -0.2, -- from the middle of the cave's old room
+		Back = 0.36,
+		Thick = 0.08,
+		Arch = { Wide = 0.8, High = 1.15, Deep = 0.14, At = 0.1 },
+		Shade = 0.45, -- of black in the stone
+		Dark = 0.68,
+		Warm = rgb(255, 170, 96),
+		WarmShare = 0.7, -- the rest is the golem's own glow
+		GlowShade = 0.25,
+		Path = rgb(128, 96, 72),
+		Range = 2.4, -- of its light
+		Brightness = 1.6,
+		Cost = 14, -- parts, counted as land
+	},
 	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
 
 	Hills = {

@@ -134,6 +134,18 @@ function City.Shots(tools)
 		Ahead = 30,
 		Fov = 70,
 	})
+	-- On foot: from the end of the east street, along it
+	tools.Shot("cavern-street-end", "cavern", eye, look, {
+		Column = 39.6,
+		Row = 23,
+		Face = math.pi / 2,
+		Behind = 14,
+		Up = 4,
+		Side = -2,
+		LookUp = 3,
+		Ahead = 30,
+		Fov = 70,
+	})
 	-- The east side, where they dig
 	eye, look = tools.Above(40.5, 21.5, 118, 52, -50)
 	tools.Shot("cavern-digging", "cavern", eye, look, { Column = 38.5, Row = 22, Face = -math.pi / 2 })
