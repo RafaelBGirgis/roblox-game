@@ -50,13 +50,14 @@ local Inner = {}
 -- What lasts is asked for in every step, and changes only when something is found or the heart grows
 type Lasting = { Yields: { [string]: number }?, Cheer: number? }
 local lasting: { [KingdomTypes.Inner]: Lasting } = setmetatable({}, { __mode = "k" }) :: any
-local NOTHING: { [string]: number } = table.freeze({})
+local NOTHING: { [string]: number } = table.freeze({}) :: any
 
 local function lastingOf(now: KingdomTypes.Inner): Lasting
 	local known = lasting[now]
 	if known == nil then
-		known = {}
-		lasting[now] = known
+		local fresh: Lasting = {}
+		lasting[now] = fresh
+		return fresh
 	end
 	return known
 end

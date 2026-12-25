@@ -36,8 +36,7 @@ local MOTH_SIDE, MOTH_UP = 0.2, 0.15 -- cells a moth leaves the middle of its ce
 local SNAIL_IN, FISH_IN = 0.25, 0.8 -- cells a snail's and a fish's middle keeps from the end of its floor
 
 -- As CaveLand has it: where the rock's face is at the bottom, how far it leans, and the wall behind the rooms
-type Shape =
-	{ Low: number, Lean: number, Wall: number, Height: number, Columns: number, Rows: number, Mirrored: boolean }
+type Shape = { Low: number, Lean: number, Wall: number, Height: number, Columns: number, Rows: number, Mirrored: boolean }
 local shapes: { [GridId]: Shape } = {}
 for id, grid in GridConfig.Grids do
 	if grid.Kind == "Cave" then
@@ -315,7 +314,7 @@ local function people(handle: Kit.Handle, state: State, view: Land.View, level: 
 	local wide = shape.Columns + 2
 	local most = LIFE.Most[math.clamp(level, 1, 4)] or 0
 	if state.Id ~= "Chest" then
-		most //= 2
+		most = most // 2
 	end
 	local creatures = state.Creatures
 	local count = 0
