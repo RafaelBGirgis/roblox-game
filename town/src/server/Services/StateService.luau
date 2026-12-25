@@ -45,9 +45,9 @@ local function sendWhole(entry: Shown, now: number)
 	-- Plans are nobody else's business
 	local owner = entry.Owner
 	if owner and ready[owner] then
-		Remotes.FireClient("TownState", owner, entry.State)
+		Remotes.FireClient("TownState", owner, KingdomPatch.Whole(entry.State))
 	end
-	sendOthers(owner, "TownState", KingdomPatch.Outside(entry.State))
+	sendOthers(owner, "TownState", KingdomPatch.Whole(KingdomPatch.Outside(entry.State)))
 end
 
 local function sendMine(entry: Shown, now: number, hurry: boolean)
@@ -136,7 +136,7 @@ function StateService:Start()
 		ready[player] = true
 		for _, entry in shown do
 			local whole = if entry.Owner == player then entry.State else KingdomPatch.Outside(entry.State)
-			Remotes.FireClient("TownState", player, whole)
+			Remotes.FireClient("TownState", player, KingdomPatch.Whole(whole))
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)

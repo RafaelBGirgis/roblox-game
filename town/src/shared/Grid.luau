@@ -225,8 +225,8 @@ function Grid.Start(id: GridId): string
 end
 
 -- The land of a new golem
-function Grid.NewLand(): { [GridId]: { Cells: string, Found: string } }
-	local land: { [GridId]: { Cells: string, Found: string } } = {}
+function Grid.NewLand(): { [GridId]: { Cells: string, Found: string, Rock: string? } }
+	local land: { [GridId]: { Cells: string, Found: string, Rock: string? } } = {}
 	for _, id in IDS do
 		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Searched }
 	end
@@ -269,6 +269,13 @@ end
 local feeds: ((state: State, id: GridId, cell: number) -> boolean)? = nil
 function Grid.Springs(ask: (state: State, id: GridId, cell: number) -> boolean)
 	feeds = ask
+end
+
+-- Why a building of this kind has too little room under the ceiling of a cavern; nil when it has enough. Shared/Carve tells,
+-- because it knows the ceilings (CARVING.md).
+local roofs: ((land: any, id: GridId, kind: string, plot: number, turn: number) -> string?)? = nil
+function Grid.Roofs(ask: (land: any, id: GridId, kind: string, plot: number, turn: number) -> string?)
+	roofs = ask
 end
 
 -- Whether a spring feeds this cell of a cavern: dug, it is a pool; with a timber floor over it, Clear gives the pool back.
@@ -1130,7 +1137,9 @@ function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: n
 	if shape.Deck and needsWater(kind) and Grid.Beside(state, id, kind, plot, turn, "w") == 0 then
 		return false, "It needs water beside it."
 	end
-	return true, nil
+	local land = state.Land[id]
+	local low = if shape.Cavern and roofs and land then roofs(land, id, kind, plot, turn) else nil
+	return low == nil, low
 end
 
 -- The turn that puts the front door at a road, the given one if it does or if none does. Always 0 in a cave.

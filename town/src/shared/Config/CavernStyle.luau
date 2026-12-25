@@ -9,7 +9,10 @@ local CavernStyle = {
 	MassShade = 0.3, -- how dark the plain rock is, of black
 	MassBelow = 0.4, -- how far it goes on under the floor
 
-	Bed = 0.03, -- the dark under all rock, over the floor
+	-- The soft lines along what is dug: how much the edges of the nooks before and after count at one of them, and how far
+	-- at most the line is pulled off them
+	Line = { Weights = { 0.25, 0.6, 0.9, 1, 0.9, 0.6, 0.25 }, Soft = 0.32 },
+
 	RoadTop = 0.045, -- of the roads over the floor
 
 	Floor = {
@@ -34,6 +37,8 @@ local CavernStyle = {
 		Nook = { Wide = 3.8, Deep = 3, Low = 0.2, High = 3.3 },
 		Top = { High = 1.3, Over = 0.3 },
 		Slope = { High = 9, Deep = 10 },
+		Roof = { Low = 0.5, High = 1.5 }, -- from the ceiling's own height
+		Crag = { Front = 0.9, Back = 3.2, Fan = 6.4 / 4.4 }, -- behind it is so much broader than its face
 		Rib = { Wide = 1.9, High = 5, Tip = 4.75 },
 	},
 
@@ -41,15 +46,16 @@ local CavernStyle = {
 	Cliff = {
 		Step = { 7.5, 6.6, 3.8, 3.4 }, -- cells from one of the places they belong to to the next
 		Jitter = 0.6,
-		Soft = 0.34, -- how far the line is pulled off the edges of the cells, so that it runs softly
-		Bend = 0.45, -- a piece is cut where the line leaves the straight way this far
+		Least = 1.1, -- a shorter piece goes with the one before
+		Pillar = 1.7, -- half the length of a rock that one round pier stands for
+		Bend = 0.52, -- a piece is cut where the line leaves the straight way this far
 		Past = 0.55, -- a piece goes on under the next one
 		PastCorner = 0.25,
 		Tooth = 1.7, -- a pier where a single cell of rock stands out
 		Narrow = 2.3,
-		Thin = 0.9,
+		Thin = 0.8,
 		Tight = 0.2, -- set back beside a road or a building
-		High = { 0.86, 1 },
+		High = { 0.95, 1.04 },
 		Lean = 2.5, -- degrees
 		RockShare = 0.42, -- of the rock's own colour; the rest is the golem's stone
 		Tint = 0.07,
@@ -67,7 +73,7 @@ local CavernStyle = {
 
 	-- The top of the rock: slabs that lie over each other's rims
 	Top = {
-		Step = { 13, 10, 6.6, 5.4 },
+		Step = { 13, 10, 7, 6.2 },
 		Broad = 0.95, -- half of a slab's width, of the step
 		Behind = 0.9, -- cells between the floor and a slab
 		Least = 1.4,
@@ -75,7 +81,7 @@ local CavernStyle = {
 		Lift = { 0, 0.1 },
 		Lean = 0.8, -- degrees
 		RockShare = 0.15,
-		Dark = 0.45, -- towards the plain dark rock
+		Dark = 0.1, -- towards the plain dark rock
 		Shade = 0.8, -- of the slabs' own grey: the bed under them has none
 		Tint = 0.02,
 		Fade = 6, -- cells from the edge of the drawn rock where it begins to go dark
@@ -84,7 +90,7 @@ local CavernStyle = {
 
 	-- Where the drawn rock ends
 	Slope = {
-		Every = { 60, 60, 14, 11 },
+		Every = { 60, 60, 15, 14 },
 		Broad = 1.3,
 		Lift = -0.1,
 		Under = 1.5,
@@ -92,12 +98,49 @@ local CavernStyle = {
 		Across = 13,
 	},
 
-	-- The roof over the hero on foot
-	Vault = {
-		High = 13,
-		Broad = 1.02, -- of the drawn rock
-		Under = 0.6,
-		StoneShare = 0.8,
+	-- The ceiling over the hero on foot: plates of rock at the height of its level
+	Roof = {
+		Step = { 9, 8, 6.8, 6.4 },
+		More = 0.6, -- a higher level has bigger ones
+		Broad = 1.12, -- half of a plate's width, of the step
+		Sure = 0.8, -- of its half: so far from its middle it closes the roof
+		Into = -0.05, -- how far it may stand out under a higher part
+		Under = -0.3, -- so far its rim may come under a higher part (less than nothing: it stays away)
+		Least = 1.1,
+		Much = 0.4, -- of a place's own ground: those with less lay a plate only where it is needed
+		Leave = 1.6, -- closer to a higher part than this the crags are the roof
+		Lift = { 0, 0.22 },
+		Lean = 1.6, -- degrees
+		Warm = rgb(150, 122, 104),
+		WarmShare = 0.25,
+		Tint = 0.06,
+		-- Dripstones, by level: the share of the plates with one, and how broad they are
+		Drips = { 0, 0.3, 0.5, 0.7 },
+		Drip = { 1.1, 2 },
+	},
+	-- The rock between the heights of two levels
+	Crag = {
+		Step = { 12, 10, 8, 7 },
+		Least = 2,
+		Narrow = 2.4,
+		Bend = 0.8,
+		Past = 0.4,
+		Under = 1.2, -- it begins so far under the lower level
+		Over = 0.5,
+		Capital = 0.18, -- a pillar grows by this with every level
+		Tint = 0.07,
+	},
+	-- What glows under the high parts
+	Crystal = {
+		From = 3, -- the lowest level that has them
+		Most = { 0, 1, 2, 3 },
+		Step = 13,
+		Room = 60, -- nooks of that height around it, at least
+		Hang = 3, -- under the roof
+		Size = 0.5,
+		Color = rgb(255, 206, 150),
+		Share = 0.5,
+		Light = { Range = 60, Brightness = 2.4 },
 	},
 
 	Pool = {
@@ -109,7 +152,7 @@ local CavernStyle = {
 	},
 
 	-- A way out: the road goes on into the rock for a few cells
-	Mouth = { Long = 3, Dark = rgb(26, 20, 24) },
+	Mouth = { Long = 3, Deep = 2.4, Dark = rgb(98, 88, 92) },
 
 	-- The heart stone hangs over the middle of its hollow, held by ribs of stone
 	Heart = {
@@ -124,9 +167,9 @@ local CavernStyle = {
 		RibWide = 0.62,
 		Iron = rgb(70, 58, 56),
 		Ring = 2.4, -- the glowing ring on the floor under it, across
-		Light = { Range = 60, Brightness = 3.2 }, -- Range in studs
+		Light = { Range = 60, Brightness = 1.7 }, -- Range in studs; more burns out the floor of a small hollow
 		Warm = rgb(255, 170, 96), -- the heart's glow leans towards this, so that the light is warm
-		WarmShare = 0.35,
+		WarmShare = 0.2,
 	},
 
 	-- Lamps along the roads
@@ -143,15 +186,34 @@ local CavernStyle = {
 		Light = { Range = 34, Brightness = 1.7 }, -- Range in studs
 	},
 
-	-- Rock that is marked to be dug, and the cell that is being dug
+	-- Rock that is marked to be dug, ceiling that is marked to be raised, and where they are at work
 	Mark = {
 		Chalk = rgb(250, 246, 226),
-		Wide = 0.08,
+		Up = rgb(255, 186, 84),
+		Wide = 0.14,
+		Bend = 0.14, -- how far a stroke of chalk may be off the line
 		Over = 0.66, -- above the top of the rock, over its flat stones
+		Before = 0.95, -- from the line of the rock to the chalk on the floor
+		Floor = 0.09, -- of the chalk over the floor
+		Every = 2.6, -- from one flag to the next
+		PegHigh = 0.8,
+		SignEvery = 6, -- nooks from one sign to the next
+		SignHigh = 1.5,
+		Scaffold = 1.3, -- across
 		Rubble = rgb(176, 160, 142),
 		Wood = rgb(150, 104, 66),
 		Prop = 0.2, -- how thick the timber before a cell that is being dug is
 		PropHigh = 2.1,
+	},
+
+	-- The levels of the ceiling, shown on the floor from above: from a cool dark for the lowest to a warm light for the highest
+	Tint = {
+		Colors = { rgb(52, 84, 140), rgb(62, 146, 160), rgb(150, 190, 120), rgb(250, 214, 120) },
+		Edges = { rgb(120, 156, 214), rgb(150, 222, 232), rgb(214, 240, 180), rgb(255, 240, 190) },
+		Clear = 0.42,
+		Most = { Low = 260, Medium = 400, High = 560 } :: { [string]: number }, -- parts
+		High = 0.08, -- over the floor
+		Line = 0.26,
 	},
 }
 

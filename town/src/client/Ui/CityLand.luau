@@ -24,6 +24,11 @@ function CityLand.IsCave(id: GridId): boolean
 	return GridConfig.Grids[id].Kind == "Cave"
 end
 
+-- Rock that people dig: a cave seen from the front, or a cavern seen from above.
+function CityLand.IsRock(id: GridId): boolean
+	return GridConfig.Grids[id].Kind ~= "Deck"
+end
+
 -- Digging and its opposite change the list of marks, not the land.
 function CityLand.Marks(tool: Tool): boolean
 	return tool == "Dig" or tool == "Unmark"
@@ -38,7 +43,9 @@ end
 function CityLand.With(state: State, id: GridId, cells: string): State
 	local copy = table.clone(state)
 	copy.Land = table.clone(state.Land)
-	copy.Land[id] = { Cells = cells, Found = if state.Land[id] then state.Land[id].Found else cells }
+	local land = state.Land[id]
+	copy.Land[id] =
+		{ Cells = cells, Found = if land then land.Found else cells, Rock = if land then land.Rock else nil }
 	return copy
 end
 
@@ -122,7 +129,7 @@ local counted: { [string]: { Cells: string, Count: number } } = {}
 local function rockless(id: string, cells: string): number
 	local kept = counted[id]
 	if kept == nil or kept.Cells ~= cells then
-		local _, count = string.gsub(cells, "[12]", "")
+		local _, count = string.gsub(cells, "[^0]", "")
 		kept = { Cells = cells, Count = count }
 		counted[id] = kept
 	end
@@ -131,7 +138,7 @@ end
 function CityLand.Dug(state: State): number
 	local count = 0
 	for _, id in Grid.Ids do
-		if CityLand.IsCave(id) and state.Land[id] then
+		if CityLand.IsRock(id) and state.Land[id] then
 			count += rockless(id, state.Land[id].Cells) - rockless(id .. " start", Grid.Start(id))
 		end
 	end

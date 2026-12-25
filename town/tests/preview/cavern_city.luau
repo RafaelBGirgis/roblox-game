@@ -2,36 +2,99 @@
 -- Cells are column, row of the Chest as a cavern: 48 x 44, row 1 at the front (the mouth), the heart's hollow in the middle.
 local City = {}
 
-local MIDDLE_COLUMN, MIDDLE_ROW = 24.5, 22.5
-local ACROSS, ALONG = 14.6, 13.2 -- half the cavern, in cells
 local MAIN = 24 -- the column of the street from the mouth to the heart
 
--- Rock that is marked to be dug, and the bay that has just been dug, at the east side
-City.Marks =
-	{ { 41, 19 }, { 42, 19 }, { 41, 20 }, { 42, 20 }, { 43, 20 }, { 42, 21 }, { 43, 21 }, { 43, 22 }, { 44, 22 } }
-City.Digging = { 41, 21 }
-
-local function dug(column, row)
-	local x, z = column - MIDDLE_COLUMN, row - MIDDLE_ROW
-	local angle = math.atan2(z, x)
-	-- An uneven round: nobody digs along a ruler
+-- Places are columns and rows of cells and may be fractions; the middle of cell 1 is 1.
+local function near(x, z, points)
+	-- How far a place is from a path: { column, row, half its width there }, less that width
+	local best = math.huge
+	for i = 1, #points - 1 do
+		local a, b = points[i], points[i + 1]
+		local wx, wz = b[1] - a[1], b[2] - a[2]
+		local share = math.clamp(((x - a[1]) * wx + (z - a[2]) * wz) / (wx * wx + wz * wz), 0, 1)
+		local far = math.sqrt((x - a[1] - wx * share) ^ 2 + (z - a[2] - wz * share) ^ 2)
+		best = math.min(best, far - (a[3] + (b[3] - a[3]) * share))
+	end
+	return best
+end
+local function blob(x, z, column, row, across, along, seed)
+	local dx, dz = x - column, z - row
+	local angle = math.atan2(dz, dx)
 	local reach = 1
-		+ 0.07 * math.sin(angle * 3 + 1)
-		+ 0.05 * math.sin(angle * 5 + 2.3)
-		+ 0.035 * math.sin(angle * 9 + 0.4)
-	if math.abs(x / (ACROSS * reach)) ^ 2.7 + math.abs(z / (ALONG * reach)) ^ 2.7 < 1 then
-		return true
+		+ 0.1 * math.sin(angle * 2 + seed)
+		+ 0.075 * math.sin(angle * 3 + seed * 2.3)
+		+ 0.05 * math.sin(angle * 5 + seed * 3.1)
+		+ 0.025 * math.sin(angle * 9 + seed)
+	return (math.sqrt((dx / across) ^ 2 + (dz / along) ^ 2) - reach) * math.min(across, along)
+end
+
+-- The way in from the mouth, low and a little crooked; the tunnel that winds from the great hall to the small one
+local WAY_IN = { { 24, 1, 0.6 }, { 24, 3, 1.4 }, { 24.4, 6, 1.7 }, { 23.7, 9, 1.6 }, { 24, 12, 2.4 } }
+local TUNNEL = {
+	{ 37, 22, 1.8 },
+	{ 41, 21.7, 1.5 },
+	{ 44.6, 23.2, 1.45 },
+	{ 45.2, 26.6, 1.4 },
+	{ 43, 29.6, 1.5 },
+	{ 42.4, 32.6, 1.4 },
+	{ 44, 35.4, 1.5 },
+	{ 42.4, 39, 1.8 },
+}
+-- Bays that were dug on, and pillars that were left
+local BAYS =
+	{ { 8.4, 21.5, 3.2, 2.6, 2 }, { 12.6, 35.4, 3.6, 3, 4 }, { 34, 35.6, 2.8, 2.6, 1 }, { 13.6, 8.6, 2.8, 2.2, 3 } }
+local PILLARS = { { 29.4, 34.6, 0.95 }, { 11.6, 28.6, 1.1 }, { 37, 27.4, 0.8 } }
+
+-- The level of the ceiling at a place, 0 in rock
+local function at(x, z)
+	local hall = blob(x, z, 24.2, 22.6, 15.6, 14, 1.3)
+	for _, bay in BAYS do
+		hall = math.min(hall, blob(x, z, table.unpack(bay)))
 	end
-	-- The way in from the mouth, wider here and there
-	if row <= 12 and math.abs(column - MAIN) <= (if row % 5 == 2 or row % 7 == 3 then 2 else 1) then
-		return row > 1 or column == MAIN
+	for _, pillar in PILLARS do
+		hall = math.max(hall, pillar[3] - math.sqrt((x - pillar[1]) ^ 2 + (z - pillar[2]) ^ 2))
 	end
-	-- A bay at the east side that has just been dug
-	if column >= 40 and column <= 44 and row >= 23 and row <= 26 and not (column == 44 and row == 23) then
-		return true
+	if hall < 0 then
+		-- Highest over the heart; the bays are still low
+		if blob(x, z, 24.8, 22, 10.6, 9.4, 0.4) < 0 then
+			return 4
+		elseif blob(x, z, 24.2, 22.4, 13.2, 11.8, 1.1) < 0 then
+			return 3
+		elseif blob(x, z, 24.2, 22.6, 14.9, 13.3, 1.3) < 0 then
+			return 2
+		end
+		return 1
 	end
-	-- And a side chamber at the back
-	return (column - 13) ^ 2 + (row - 35) ^ 2 < 9.5
+	local small = blob(x, z, 38.6, 39.4, 4.6, 3.3, 5)
+	if small < 0 then
+		return if blob(x, z, 38.4, 39.4, 3.6, 2.6, 5) < 0 then 2 else 1
+	end
+	return if near(x, z, WAY_IN) < 0 or near(x, z, TUNNEL) < 0 then 1 else 0
+end
+
+-- Rock that is marked to be dug: a stroke of the brush that makes the bay in the west go on. Ceiling that is marked to be
+-- raised: over the bay itself. Both as nooks.
+local function stroke(columns, rows, wanted)
+	local list = {}
+	for row = 1, rows * 2 do
+		for column = 1, columns * 2 do
+			local x, z = column / 2 + 0.25, row / 2 + 0.25
+			if wanted(x, z) then
+				table.insert(list, (row - 1) * columns * 2 + column)
+			end
+		end
+	end
+	return list
+end
+function City.Dig(columns, rows)
+	return stroke(columns, rows, function(x, z)
+		return at(x, z) == 0 and near(x, z, { { 6.8, 24, 1.5 }, { 5.8, 27.5, 1.5 }, { 7.8, 30.4, 1.6 } }) < 0
+	end)
+end
+function City.Raise(columns, rows)
+	return stroke(columns, rows, function(x, z)
+		return at(x, z) == 1 and near(x, z, { { 7.6, 20.3, 1.5 }, { 9, 22, 1.5 } }) < 0
+	end)
 end
 
 local function road(column, row, heart)
@@ -43,29 +106,55 @@ local function road(column, row, heart)
 			and column <= heart.Right + 1
 	return ring
 		or (column == MAIN and row < heart.Bottom)
-		or (column == MAIN and row > heart.Top and row <= 33)
-		or (row == 13 and column >= 15 and column <= 34)
+		or (column == MAIN and row > heart.Top and row <= 32)
+		or (row == 13 and column >= 16 and column <= 33)
 		or (row == 23 and column >= 11 and column < heart.Left)
-		or (row == 22 and column > heart.Right and column <= 39)
-		or (row == 31 and column >= 14 and column <= 24)
-		or (column == 14 and row >= 31 and row <= 33)
+		or (row == 22 and column > heart.Right and column <= 41)
+		or (row == 31 and column >= 15 and column <= 24)
 end
 
-function City.Cells(columns, rows, heart)
+-- The cells and the nooks (CARVING.md) of the city
+function City.Land(columns, rows, heart)
+	local nooks = {}
+	local function inHeart(column, row)
+		return column >= heart.Left and column <= heart.Right and row >= heart.Bottom and row <= heart.Top
+	end
+	for row = 1, rows * 2 do
+		for column = 1, columns * 2 do
+			local level = at(column / 2 + 0.25, row / 2 + 0.25)
+			local c, r = (column + 1) // 2, (row + 1) // 2
+			if level == 0 and (inHeart(c, r) or (c == MAIN and r == 1)) then
+				level = 1
+			end
+			table.insert(nooks, tostring(level))
+		end
+	end
 	local cells = {}
 	for row = 1, rows do
 		for column = 1, columns do
-			local inHeart = column >= heart.Left and column <= heart.Right and row >= heart.Bottom and row <= heart.Top
-			local open = inHeart or dug(column, row)
-			-- A pool in the side chamber
-			local wet = (column - 12.5) ^ 2 + (row - 35.5) ^ 2 < 2.6
+			local first = (row * 2 - 2) * columns * 2 + column * 2 - 1
+			local open = nooks[first] ~= "0"
+				and nooks[first + 1] ~= "0"
+				and nooks[first + columns * 2] ~= "0"
+				and nooks[first + columns * 2 + 1] ~= "0"
+			-- A pool in the bay at the back
+			local wet = (column - 11.7) ^ 2 + (row - 36) ^ 2 < 2.6
 			table.insert(
 				cells,
-				if not open then "0" elseif wet then "w" elseif not inHeart and road(column, row, heart) then "r" else "."
+				if not open
+					then "0"
+					elseif wet then "w"
+					elseif not inHeart(column, row) and road(column, row, heart) then "r"
+					else "."
 			)
 		end
 	end
-	return table.concat(cells)
+	return table.concat(cells), table.concat(nooks)
+end
+
+-- The same as cells alone, for tests that know no nooks
+function City.Cells(columns, rows, heart)
+	return (City.Land(columns, rows, heart))
 end
 
 -- `put(kind, column, row, turn?, level?)`: the middle cell of the building
@@ -114,46 +203,108 @@ function City.Build(put)
 end
 
 function City.Shots(tools)
-	local floor = tools.Floor
 	-- The whole cavern as the planner sees it
-	local eye, look = tools.Above(24.5, 21.5, 330, 55)
+	local eye, look = tools.Above(26, 21.5, 322, 56)
 	tools.Scene("cavern", eye, look, 30)
 	tools.Shot("cavern-from-above", "cavern", eye, look, { Column = MAIN, Row = 8.5, Face = math.pi })
+	tools.Shot(
+		"ceilings-from-above",
+		"cavern",
+		eye,
+		look,
+		{ Column = MAIN, Row = 8.5, Face = math.pi, Ceilings = true }
+	)
 	-- Nearer: the streets before the heart
-	eye, look = tools.Above(24.5, 14.5, 92, 55, -14)
-	tools.Shot("cavern-city-close", "cavern", eye, look, { Column = MAIN, Row = 12.3, Face = math.pi - 0.5 })
-	-- On foot: on the street from the mouth, the heart ahead
-	tools.Shot("cavern-on-foot", "cavern", eye, look, {
-		Column = MAIN + 0.1,
-		Row = 8.6,
-		Face = math.pi,
+	eye, look = tools.Above(24.5, 15.5, 104, 48, -16)
+	tools.Shot("streets-close", "cavern", eye, look, { Column = MAIN, Row = 12.3, Face = math.pi - 0.5 })
+	-- On foot in the high hall, along the ring street to the heart
+	tools.Shot("high-hall-on-foot", "cavern", eye, look, {
+		Column = 24.5,
+		Row = 15.75,
+		Face = math.pi - 0.1,
 		Behind = 15,
-		Up = 4.4,
+		Up = 1.2,
 		Side = 3,
+		LookUp = 9,
+		Ahead = 30,
+		Fov = 70,
+	})
+	-- On foot: out of the low way in, the hall before him
+	tools.Shot("out-of-the-tunnel", "cavern", eye, look, {
+		Column = 24.1,
+		Row = 7.4,
+		Face = math.pi,
+		Behind = 14,
+		Up = 2.5,
+		Side = 1.5,
+		LookUp = 5,
+		Ahead = 30,
+		Fov = 70,
+	})
+	-- From the end of the street in the west, along it
+	tools.Shot("street-end-on-foot", "cavern", eye, look, {
+		Column = 38.4,
+		Row = 22.1,
+		Face = math.pi / 2,
+		Behind = 14,
+		Up = 2,
+		Side = -2,
+		LookUp = 7,
+		Ahead = 30,
+		Fov = 70,
+	})
+	-- His back to a wall, so that the camera stands in the rock; and inside the low tunnel in the east
+	tools.Shot("back-to-the-wall", "cavern", eye, look, {
+		Column = 24.1,
+		Row = 8.6,
+		Face = math.pi / 2,
+		Behind = 15,
+		Up = 6,
+		Side = 0,
+		LookUp = 1,
+		Ahead = 14,
+		Fov = 70,
+	})
+	tools.Shot("in-the-low-tunnel", "cavern", eye, look, {
+		Column = 42.8,
+		Row = 31.2,
+		Face = math.pi,
+		Behind = 14,
+		Up = 4,
+		Side = 1,
+		LookUp = 1,
+		Ahead = 20,
+		Fov = 70,
+	})
+	-- The west side, where they dig
+	eye, look = tools.Above(11, 24, 120, 52, 40)
+	tools.Shot("digging-from-above", "cavern", eye, look, { Column = 13, Row = 22, Face = -math.pi / 2 })
+	tools.Shot("digging-on-foot", "cavern", eye, look, {
+		Column = 9.7,
+		Row = 24.3,
+		Face = math.pi / 2 + 0.1,
+		Behind = 13,
+		Up = 2,
+		Side = 2,
 		LookUp = 2,
 		Ahead = 30,
 		Fov = 70,
 	})
-	-- On foot: from the end of the east street, along it
-	tools.Shot("cavern-street-end", "cavern", eye, look, {
-		Column = 39.6,
-		Row = 23,
-		Face = math.pi / 2,
-		Behind = 14,
-		Up = 4,
-		Side = -2,
-		LookUp = 3,
-		Ahead = 30,
-		Fov = 70,
-	})
-	-- The east side, where they dig
-	eye, look = tools.Above(40.5, 21.5, 118, 52, -50)
-	tools.Shot("cavern-digging", "cavern", eye, look, { Column = 38.5, Row = 22, Face = -math.pi / 2 })
 	-- What a new golem starts with: the round cavern around the heart, and the road to the mouth
 	eye, look = tools.Above(24.5, 19, 250, 55)
 	tools.Scene("new", eye, look, 30, true)
 	tools.Shot("cavern-of-a-new-golem", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
-	local _ = floor
+	tools.Shot("hollow-of-a-new-golem", "new", eye, look, {
+		Column = 21,
+		Row = 19.5,
+		Face = math.pi - 0.4,
+		Behind = 14,
+		Up = 2,
+		Side = 1.5,
+		LookUp = 3,
+		Ahead = 30,
+		Fov = 70,
+	})
 end
 
 return City

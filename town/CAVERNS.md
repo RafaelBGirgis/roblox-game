@@ -153,18 +153,26 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
   CityRenderer draws it on a host with the attribute `Stage` only (`Inside.Carrier(id)` names the part that holds it).
 - Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Its shapes are the mesh set `Cavern`, modelled by
   `art/cavern/make.py` (`pip install bpy scipy scikit-image`, then `python3 art/cavern/make.py [sheet.png]` in `town/`).
-  Cliffs follow a smoothed line along the border, with piers at outer corners and heaps in inner ones; every piece belongs
-  to a fixed place of a lattice, so a stroke of digging changes few. Broad slabs lie over each other on top, slopes fall
-  away at the rim. Closed blocks of the same grey lie under all of it, so a late mesh never shows a hole.
+  Cliffs follow `Carve.Outline`, with piers at outer corners and heaps in inner ones; every piece belongs to a fixed place
+  of a lattice, so a stroke of digging changes few. Broad slabs lie over each other on top, slopes fall away at the rim.
+  Under them the floor goes on: there is no block of a cell that could come to light. Lines: `City/CavernLines`.
+- Ceiling, on foot only (keys that begin with "v"): at each level's height plates seen from below only (`Roof1`, `Roof2`),
+  between two levels rock that comes forward (`Crag1`, `Crag2`) along the line of the higher one, dripstones, and glowing
+  crystals that take their lights from the lamps' number (heart and six at most). A dark box stands behind all of it.
+- `CavernLand.ShowCeilings(on)`: from above, a tint with an edge for each level on the floor of the cavern that is looked at
+  (an overlay that does not count among the parts; `CavernStyle.Tint.Most` by quality). Off until the Raise tool calls it.
+- Marks: a white line around nooks to be dug, a gold one with an arrow up around ceiling to be raised.
 - Before the meshes are there, plain parts stand in (`MeshConfig.Shapes`); `Kit.Dress` puts the meshes in their place.
 - `CavernLand.SetView("Foot" | "Above")`: the roof with its dripstones shows only on foot. Until it is called: "Above".
 - Roads lie `CavernStyle.RoadTop` cells over the floor, much lower than a deck's `LandStyle.RoadTop`.
 - A way's cell on the edge opens a short passage outwards.
-- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 327, half dug with streets 559, all dug 435.
-  tests/cavern_rock.luau: a wall before all rock at every level, no floor buried, the meshes' arrival, the roof.
+- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 297, half dug with streets 564, all dug 479, the
+  freely carved city of the pictures with four ceilings 628. tests/cavern_rock.luau: a wall along every line and a roof over
+  every nook, no floor buried, no roof too low, the meshes' arrival.
 - Pictures: `lune run tests/preview/cavern.luau /tmp/cavern`, then `node tests/preview/cavern.mjs /tmp/cavern <folder>`
   (cavern.html; THREE_DIR and NODE_PATH as for hero.mjs). The city of the pictures is tests/preview/cavern_city.luau.
-  `LEVEL=1` to `3` draws a lower level, `BARE=1` what stands in before the meshes are there.
+  `LEVEL=1` to `3` draws a lower level, `BARE=1` what stands in before the meshes are there. `SWEEP=1` looks around from all
+  over the floor; with `HOLES=1` for cavern.mjs what shows nothing is magenta.
 
 ## Both switches together, as built (`GridConfig.Caverns` and `InsideConfig.Enabled`)
 
@@ -181,7 +189,9 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
 - **Light** (`Inside/InsideLight`, `InsideConfig.Light`): in a cavern (and an old cave) of the stage; a deck has the island's
   sky. Weather, its colours, the request's pin and the golem's far view rest while the player is a hero.
 - **View from above**: starts over the open floor, as near as fills the picture (`InsideConfig.Above.Span...`). Rock between
-  the camera and open floor, or between it and the hero, is seen through (`Inside/NearWall`).
+  the camera and open floor, or between it and the hero, is seen through (`Inside/NearWall`), from above only half, so that
+  the shape of the cavern stays. On foot the camera's farthest distance follows the ceiling (`InsideConfig.Foot.Under`), and
+  the hero has a soft light of its own (`InsideConfig.Light.Lantern`).
 - **Planning** opens in a cavern only on the stage (`CityMath.IsThere`); from a golem's body it goes to a deck and says so. The
   camera and pointer work there; the tools, words and marks of the screens for caverns are the planning thread's to do.
 - **Where the golem is**: `TownStore.Golem()` (the one that sleeps outside while the player is a hero), `IsHero()`,

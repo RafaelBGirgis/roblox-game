@@ -145,6 +145,8 @@ local function apply(state: State, grid: GridId)
 		local part = block(name, box.Center, box.Size, parent)
 		if box.Right and box.Up then
 			part.CFrame = CFrame.fromMatrix(origin + box.Center, box.Right, box.Up) -- a plate on a slope
+		elseif box.Turn then
+			part.CFrame *= CFrame.Angles(0, box.Turn, 0)
 		end
 		have.Solids[name] = part
 	end

@@ -13,10 +13,16 @@ export type Piece = {
 	Color: Color3,
 	Glows: boolean?,
 }
+-- How far the limbs of a hero's figure swing at most, in degrees to the front and to the back, whatever the animation asks
+-- for: legs without knees stay under a skirt, and what the right hand holds stays clear of face and body
+export type Swing = { LegFront: number, LegBack: number, ToolFront: number, ToolBack: number }
 export type Hero = {
 	Name: string,
 	Title: string, -- after the name: "Bram the Mason"
 	Says: string,
+	Figure: string, -- its key in Config/CityMeshes/Hero; the rest is what stands in until those meshes are there
+	Swing: Swing,
+	Hold: Vector3?, -- degrees the tool is turned in the hand from how it was modelled
 	Skin: Color3,
 	Hair: Color3,
 	Top: Color3,
@@ -33,6 +39,9 @@ local Heroes: { [string]: Hero } = {
 		Name = "Bram",
 		Title = "the Mason",
 		Says = "Measure the rock twice, dig it once.",
+		Figure = "HeroBram_1_1",
+		Swing = { LegFront = 48, LegBack = 38, ToolFront = 34, ToolBack = 24 },
+		Hold = Vector3.new(-20, 0, -15), -- the mallet leaned into his beard
 		Skin = rgb(214, 170, 132),
 		Hair = rgb(92, 70, 52),
 		Top = rgb(128, 130, 128),
@@ -48,6 +57,8 @@ local Heroes: { [string]: Hero } = {
 		Name = "Odile",
 		Title = "the Potter",
 		Says = "Everything here was mud once. Look at it now.",
+		Figure = "HeroOdile_1_1",
+		Swing = { LegFront = 14, LegBack = 22, ToolFront = 40, ToolBack = 6 },
 		Skin = rgb(176, 124, 92),
 		Hair = rgb(58, 40, 34),
 		Top = rgb(232, 214, 186),
@@ -63,6 +74,8 @@ local Heroes: { [string]: Hero } = {
 		Name = "Corvin",
 		Title = "the Scribe",
 		Says = "I write down every tunnel, so that none is lost.",
+		Figure = "HeroCorvin_1_1",
+		Swing = { LegFront = 13, LegBack = 24, ToolFront = 40, ToolBack = 6 },
 		Skin = rgb(226, 196, 170),
 		Hair = rgb(40, 44, 58),
 		Top = rgb(62, 92, 148),
@@ -78,6 +91,8 @@ local Heroes: { [string]: Hero } = {
 		Name = "Hesper",
 		Title = "the Smith",
 		Says = "Warm rock, good iron. Mind the sparks.",
+		Figure = "HeroHesper_1_1",
+		Swing = { LegFront = 30, LegBack = 32, ToolFront = 20, ToolBack = 8 },
 		Skin = rgb(150, 104, 80),
 		Hair = rgb(196, 72, 40),
 		Top = rgb(66, 50, 44),
@@ -93,6 +108,8 @@ local Heroes: { [string]: Hero } = {
 		Name = "Linnea",
 		Title = "the Cutter",
 		Says = "Every stone has one true face. I only find it.",
+		Figure = "HeroLinnea_1_1",
+		Swing = { LegFront = 7, LegBack = 14, ToolFront = 36, ToolBack = 22 },
 		Skin = rgb(238, 214, 200),
 		Hair = rgb(232, 226, 240),
 		Top = rgb(240, 228, 234),
@@ -108,7 +125,8 @@ local Heroes: { [string]: Hero } = {
 
 return table.freeze({
 	-- The whole of the hero's game. While this is false, going inside is the camera on the golem's chest as before and
-	-- nothing of what follows is used. Switched on after a run in Studio.
+	-- nothing of what follows is used. Switched on after a run in Studio. It belongs together with GridConfig.Caverns:
+	-- the hero's game runs only while both are on. Ask Inside.On(), never this line.
 	Enabled = false,
 
 	Cell = CELL,
@@ -126,6 +144,12 @@ return table.freeze({
 		WalkSpeed = 22,
 		JumpHeight = 8, -- a cell is 6 high: one is hopped, a kingdom wall is not
 		Scale = 1,
+		-- Of every hero, as Swing: the arm without a tool, and how far limbs may go out to the side
+		ArmFront = 80,
+		ArmBack = 50,
+		ArmOut = 30,
+		LegOut = 8,
+		LeastHip = 0.5, -- studs: a body whose legs are very short for its hero still has room under it for a step
 	}),
 
 	-- What a body can't pass (Inside.Solids), in studs
@@ -165,6 +189,8 @@ return table.freeze({
 		Level = -360, -- of their floors, from the stage's origin; over Floor
 		Gap = 72, -- between the rock of one and the rock of the next: the slopes at their rims fall away into it
 		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
+		Short = 0.3, -- cells: a piece of the line in a room's corner that is shorter gets no wall of its own
+		WallThick = 1, -- of that wall, behind the line that is drawn
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
 
@@ -176,8 +202,16 @@ return table.freeze({
 	DoorRest = 0.6, -- seconds after a door before the next one takes the hero
 	Reach = 0.5, -- studs a hero may be outside a door's block and still be taken through
 
-	-- The camera behind the hero (view "Foot"): Roblox's own, with these limits in studs
-	Foot = table.freeze({ Zoom = 16, ZoomMin = 4, ZoomMax = 60, Down = 0.35 }),
+	-- The camera behind the hero (view "Foot"): Roblox's own, with these limits in studs. `Under`: the most under each level
+	-- of a cavern's ceiling, so that it stays below a low roof or close over it
+	Foot = table.freeze({
+		Zoom = 16,
+		ZoomMin = 4,
+		ZoomMax = 60,
+		Down = 0.35,
+		Under = { 32, 44, 60, 60 },
+		UnderGlide = 3,
+	}),
 	-- The camera over the grid (view "Above", Shared/InsideCamera). A grid that stands as a wall of rooms (a cave of
 	-- KINGDOM.md) is looked at from before its open side instead, nearly level.
 	Above = table.freeze({
@@ -205,8 +239,11 @@ return table.freeze({
 			Roof = 200,
 			Step = 9,
 			Clear = 0.85,
+			ClearAbove = 0.5, -- from above its shape is still to be made out
 			Reach = 34,
 			Low = 3,
+			Beside = 1.6, -- on foot: studs to each side of the hero that must be seen too
+			Feet = 3, -- and so far under the head
 			Glide = 9,
 			Every = 0.12,
 			Still = 0.8,
@@ -216,11 +253,15 @@ return table.freeze({
 	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the
 	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
 	Light = table.freeze({
-		Ambient = rgb(74, 78, 100),
-		Exposure = 0.25,
+		Ambient = rgb(112, 114, 136),
+		Exposure = 0.3,
+		-- In the small caves of KINGDOM.md (GridConfig.Caverns off), whose rooms the lamps reach all of
+		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25 }),
 		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
 		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
 		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away
+		-- What the hero sees by where no lamp is near: a soft light over the head, on this screen only
+		Lantern = table.freeze({ Color = rgb(255, 214, 170), Range = 44, Brightness = 0.7, High = 7 }),
 		Glide = 5, -- how fast the fog moves when the view changes
 		Vault = 700, -- from the middle of the cavern to each side of the dark box around it, further than the camera goes
 	}),

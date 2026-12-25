@@ -1,5 +1,5 @@
 --!strict
--- The hero inside the golem (HERO.md, CAVERNS.md), behind InsideConfig.Enabled: asks the server to go inside and back
+-- The hero inside the golem (HERO.md, CAVERNS.md), behind Inside.On(): asks the server to go inside and back
 -- out, builds the stage the player's own kingdom is drawn on while inside, keeps solid ground under the hero
 -- (Inside/Ground), takes the hero through the doors between the districts, and has the two views of that space:
 --
@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Carve = require(Shared.Carve)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local InsideCamera = require(Shared.InsideCamera)
@@ -29,6 +30,7 @@ local Signal = require(Shared.Util.Signal)
 local Client = script.Parent.Parent
 local CavernLand = require(Client:WaitForChild("City"):WaitForChild("CavernLand"))
 local Ground = require(Client:WaitForChild("Inside"):WaitForChild("Ground"))
+local HeroPose = require(Client:WaitForChild("Inside"):WaitForChild("HeroPose"))
 local InsideHud = require(Client:WaitForChild("Inside"):WaitForChild("InsideHud"))
 local InsideLight = require(Client:WaitForChild("Inside"):WaitForChild("InsideLight"))
 local NearWall = require(Client:WaitForChild("Inside"):WaitForChild("NearWall"))
@@ -58,6 +60,7 @@ local origin = Vector3.zero
 local host: Model? = nil
 local grid: GridId? = nil
 local view: View = "Foot"
+local farBack: number = FOOT.ZoomMax -- how far the camera may go behind the hero now
 local hud: InsideHud.Hud? = nil
 local askedAt = -math.huge
 local arrived = false -- the hero has been seen on the stage since coming in
@@ -344,7 +347,8 @@ local function stepHero()
 	end
 	if zoomHeldUntil > 0 and os.clock() >= zoomHeldUntil then
 		zoomHeldUntil = 0
-		limitZoom(FOOT.ZoomMin, FOOT.ZoomMax)
+		farBack = FOOT.ZoomMax
+		limitZoom(FOOT.ZoomMin, farBack)
 	end
 	Ground.Step()
 
@@ -449,6 +453,21 @@ local function stepAbove(dt: number)
 	camera.Focus = CFrame.new(origin + focus)
 end
 
+-- Under a low ceiling the camera cannot go as far back as in a high hall: it glides in, so that it does not jump at the end
+-- of a tunnel.
+local function stayUnder(dt: number, state: State, id: GridId, at: Vector3)
+	local most = FOOT.ZoomMax
+	local cell = Inside.CellAt(id, at)
+	if cell and Carve.Is(id) then
+		most = FOOT.Under[Carve.CeilingAt(id, Carve.Rock(id, state.Land[id]), cell)] or farBack
+	end
+	if math.abs(most - farBack) > 0.05 then
+		farBack += (most - farBack) * (1 - math.exp(-dt * FOOT.UnderGlide))
+		farBack = if math.abs(most - farBack) <= 0.05 then most else farBack
+		limitZoom(FOOT.ZoomMin, farBack)
+	end
+end
+
 -- What only counts under the stone: its light, and rock that is in the camera's way. The Deep has its own light.
 local function stepStone(dt: number)
 	local id, camera, state = grid, workspace.CurrentCamera, myState()
@@ -470,12 +489,20 @@ local function stepStone(dt: number)
 	local taken = cameraTaken()
 	local above = view == "Above" or taken
 	local low, high = Inside.Room(id)
-	InsideLight.Step(dt, origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2), above)
+	local _, root = heroParts()
+	local goal = if above or root == nil then nil else root.Position + Vector3.new(0, 1.5, 0)
+	InsideLight.Step(
+		dt,
+		origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2),
+		above,
+		if GridConfig.Grids[id].Kind == "Cavern" then goal else nil
+	)
+	if goal and state and zoomHeldUntil == 0 then
+		stayUnder(dt, state, id, goal - origin)
+	end
 	local stage = controllers.StageController
 	local renderer = stage and stage.Renderer
 	if GridConfig.Grids[id].Kind == "Cavern" and state and renderer then
-		local _, root = heroParts()
-		local goal = if above or root == nil then nil else root.Position + Vector3.new(0, 1.5, 0)
 		NearWall.Step(dt, renderer.LandModel(player.UserId, id), state, id, origin, camera.CFrame.Position, goal)
 	end
 end
@@ -623,7 +650,7 @@ end
 
 -- Asks the server to go inside, or back outside. It answers with InsideState, or with a word why not.
 function InsideController.Toggle()
-	if not InsideConfig.Enabled or os.clock() - askedAt < ASK_REST then
+	if not Inside.On() or os.clock() - askedAt < ASK_REST then
 		return
 	end
 	askedAt = os.clock()
@@ -635,15 +662,10 @@ function InsideController:Init(loaded: { [string]: any })
 end
 
 function InsideController:Start()
-	if not InsideConfig.Enabled then
+	if not Inside.On() then
 		return
 	end
 	hud = InsideHud.new({
-		Leave = function()
-			if inside then
-				InsideController.Toggle()
-			end
-		end,
 		View = function()
 			InsideController.SetView(if view == "Above" then "Foot" else "Above")
 		end,
@@ -693,6 +715,11 @@ function InsideController:Start()
 		local ok, problem = pcall(step, dt)
 		if not ok then
 			warn("[InsideController] " .. tostring(problem))
+		end
+	end)
+	RunService.PreSimulation:Connect(function()
+		if inside then
+			HeroPose.Step(player.Character)
 		end
 	end)
 	UserInputService.InputBegan:Connect(onBegan)

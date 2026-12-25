@@ -3,20 +3,34 @@
 <style>body { margin: 0; overflow: hidden; background: #000 }</style>
 <script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
 <script type="module">
-// Draws a scene of cavern.luau: a cavern inside the golem, from above or as the hero sees it. No sun: the heart, the lamps
-// the renderer has lit (no further than a Roblox PointLight reaches), things that glow, and the dim light Roblox's Ambient
-// leaves everywhere, a little cooler from above so that the top of the rock can be told from the dark.
+// Draws a scene of cavern.luau: a cavern inside the golem, from above or as the hero sees it. Only what Roblox can do, with the
+// numbers of InsideConfig.Light: one Ambient colour from all sides, Exposure, fog, and point lights that end at their Range (60
+// studs at most) and cast no shadows. A light is as strong as its Brightness beside it and falls off smoothly to nothing; how
+// exactly Roblox does that is not written down, so this is close and no more.
 import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
+THREE.ShaderChunk.lights_pars_begin = THREE.ShaderChunk.lights_pars_begin.replace(
+	/float getDistanceAttenuation\([^{]*\{[\s\S]*?\n\}/,
+	`float getDistanceAttenuation( const in float lightDistance, const in float cutoffDistance, const in float decayExponent ) {
+		float share = saturate( 1.0 - pow2( lightDistance / cutoffDistance ) );
+		return share * share;
+	}`,
+);
+if (!THREE.ShaderChunk.lights_pars_begin.includes("float share =")) throw new Error("three has changed its lights");
+
+const colour = (c) => new THREE.Color().setRGB(...c, THREE.SRGBColorSpace);
 const scenes = await (await fetch("/out/scenes.json")).json();
+const LOOK = await (await fetch("/out/light.json")).json();
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+// three's curve shows what is as bright as white a good deal darker; Roblox's Exposure counts in stops
+renderer.toneMappingExposure = 1.35 * 2 ** LOOK.Exposure;
 document.body.append(renderer.domElement);
 
 const wedge = new THREE.BufferGeometry();
@@ -68,28 +82,32 @@ function sky(top, bottom) {
 	return texture;
 }
 
-window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, light = {} }) => {
+window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, ceilings = false, hero, clear = [], holes = false }) => {
 	const data = scenes[name];
 	const scene = new THREE.Scene();
-	scene.background = sky("#0c0a10", "#1a1416");
-	scene.add(new THREE.AmbientLight(0xffe0c0, light.ambient ?? 0.85));
-	scene.add(new THREE.HemisphereLight(0xa8b8d8, 0x30241c, light.above ?? 0.9));
-	// On foot the dark closes over; from above the fog only takes the far rock
-	scene.fog = foot ? new THREE.Fog(0x120e10, 170, 900) : new THREE.Fog(0x0c0a10, 500, 1400);
-	for (const lamp of data.lights) {
-		const point = new THREE.PointLight(new THREE.Color().setRGB(...lamp.color, THREE.SRGBColorSpace), lamp.brightness * (lamp.heart ? 15 : 10), lamp.range * 1.15, 1);
-		point.position.set(...lamp.at);
+	scene.background = holes ? new THREE.Color(1, 0, 1) : colour(LOOK.Dark);
+	scene.add(new THREE.AmbientLight(colour(LOOK.Ambient), Math.PI));
+	const fog = foot ? LOOK.Foot : LOOK.Above;
+	scene.fog = new THREE.Fog(colour(LOOK.Dark), fog.Start, fog.End);
+	const lamp = (at, color, range, brightness) => {
+		const point = new THREE.PointLight(colour(color), brightness * Math.PI, range);
+		point.position.set(...at);
 		scene.add(point);
-	}
-	for (const part of [...data.parts, ...data.people, ...extra]) {
+	};
+	for (const light of data.lights) if (foot || !light.roof) lamp(light.at, light.color, light.range, light.brightness);
+	if (LOOK.Lantern && foot) lamp([hero[0], hero[1] + LOOK.Lantern.High, hero[2]], LOOK.Lantern.Color, LOOK.Lantern.Range, LOOK.Lantern.Brightness);
+	const through = new Set(Object.values(clear).map((index) => data.parts[index]));
+	for (const part of [...data.parts, ...data.people, ...extra, ...(ceilings ? data.tint : [])]) {
 		if (part.roof && !foot) continue;
 		const neon = part.material === "Neon";
-		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
+		const color = colour(part.color);
 		const material = neon
 			? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.8) })
 			: new THREE.MeshLambertMaterial({ color, flatShading: part.shape.startsWith("Rock") });
 		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: (1 - part.transparency) * (neon ? 0.6 : 1), depthWrite: false });
 		if (neon && part.transparency > 0) material.color.multiplyScalar(0.5);
+		// client/Inside/NearWall: rock between the camera and what it looks at
+		if (through.has(part)) Object.assign(material, { transparent: true, opacity: 1 - (foot ? LOOK.Clear : LOOK.ClearAbove), depthWrite: false });
 		material.fog = !neon;
 		material.vertexColors = modelled.has(part.shape);
 		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);
@@ -106,7 +124,7 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType }));
 	composer.setSize(width, height);
 	composer.addPass(new RenderPass(scene, camera));
-	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), light.bloom ?? (foot ? 0.22 : 0.35), 0.5, 0.9));
+	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), foot ? 0.2 : 0.25, 0.5, 0.9));
 	composer.addPass(new OutputPass());
 	composer.render();
 };

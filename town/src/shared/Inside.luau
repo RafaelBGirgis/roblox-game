@@ -9,6 +9,7 @@
 --
 -- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): wide floors that are not on the golem at all. Each has
 -- a flat ground of its own far under the decks, held by a part of its own on the stage's host (Inside.Carrier).
+local Carve = require(script.Parent.Carve)
 local CavernStyle = require(script.Parent.Config.CavernStyle)
 local CityConfig = require(script.Parent.Config.CityConfig)
 local CityPeopleConfig = require(script.Parent.Config.CityPeopleConfig)
@@ -27,8 +28,18 @@ type Building = KingdomTypes.Building
 -- whoever builds them keeps those whose key is still there and makes only the new ones.
 -- Caves: "Rock", "Platform" (a floor), "Building", "Back", "Side", "Bottom", "Roof", "Front" (unseen, at the open side).
 -- Decks: "Ground", "Hill", "Water", "Wall" (of the kingdom), "Building", "Rim" (unseen, round the deck).
--- Caverns: "Ground", "Rock" (only what touches open floor, far higher than it is drawn), "Water", "Building".
-export type Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string, Right: Vector3?, Up: Vector3? }
+-- Caverns: "Ground", "Rock" (thin walls along the line round open ground, far higher than they are drawn), "Water", "Building".
+-- `Turn`: such a wall that lies aslant, turned round the upright axis as CFrame.Angles(0, Turn, 0) does it.
+-- `Right`, `Up`: a plate that lies on a slope.
+export type Box = {
+	Key: string,
+	Center: Vector3,
+	Size: Vector3,
+	Kind: string,
+	Turn: number?,
+	Right: Vector3?,
+	Up: Vector3?,
+}
 -- A ladder: fill the block with trusses. "Ladder" in a cave, as wide as its cell, from the ground of Cell up to the floor
 -- of Top; one gets off onto every ledge beside it on the way. "Terrace" on a deck, where a road goes down a terrace.
 export type Climb = {
@@ -71,6 +82,12 @@ local ROAD, FREE, WATER, KINGDOM_WALL, NOTHING =
 	string.byte("r"), string.byte("."), string.byte("w"), string.byte("#"), string.byte("x")
 local SHELVES = 8 -- more than any deck has
 local NEAR = 1e-6 -- body units: a place on a floor belongs to the cell over it
+
+-- Is the hero's game on? Its two switches belong together: in the caves without caverns a hero walks through the back wall
+-- and is gone (seen in Studio), so InsideConfig.Enabled alone does nothing. Nobody else reads that line.
+function Inside.On(): boolean
+	return InsideConfig.Enabled and GridConfig.Caverns
+end
 
 -- Where things stand ------------------------------------------------------------------------------------------------
 
@@ -334,6 +351,10 @@ end
 local function cellsOf(state: State, id: GridId): string
 	local land = state.Land[id]
 	return if land then land.Cells else Grid.Start(id)
+end
+
+local function landOf(state: State, id: GridId): Carve.Land
+	return state.Land[id] or { Cells = Grid.Start(id), Found = "" }
 end
 
 -- First and last column, first and last row of what a building stands on
@@ -1110,6 +1131,43 @@ local function waysOf(id: GridId): { number }
 	return list
 end
 
+-- The line as walls follow it: a short piece in the bend of a room goes, and the two beside it meet farther out in the rock,
+-- by less than half a stud. Nothing open is lost, and a room's corner takes two walls instead of three.
+local function plainer(points: { Vector2 }): { Vector2 }
+	local count = #points
+	local kept: { Vector2 } = {}
+	local skip: { [number]: Vector2 | boolean } = {}
+	for index = 1, count do
+		if skip[index] then
+			continue
+		end
+		local second = index % count + 1
+		local before, from = points[(index - 2) % count + 1], points[index]
+		local to, after = points[second], points[second % count + 1]
+		local x, y = to.X - from.X, to.Y - from.Y
+		local inX, inY, outX, outY = from.X - before.X, from.Y - before.Y, after.X - to.X, after.Y - to.Y
+		local turnIn, turnOut, whole = inX * y - inY * x, x * outY - y * outX, inX * outY - inY * outX
+		local short = InsideConfig.Cavern.Short
+		if count < 6 or x * x + y * y > short * short or turnIn <= 0 or turnOut <= 0 or whole <= 1e-6 then
+			continue
+		end
+		local along = turnOut / whole -- how far the piece before goes on, in its own length
+		local goes = along * math.sqrt(inX * inX + inY * inY)
+		if goes < short and skip[second] == nil then
+			skip[index], skip[second] = Vector2.new(from.X + inX * along, from.Y + inY * along), true
+		end
+	end
+	for index, point in points do
+		local now = skip[index]
+		if now == nil then
+			table.insert(kept, point)
+		elseif now ~= true then
+			table.insert(kept, now :: Vector2)
+		end
+	end
+	return kept
+end
+
 local function cavernSolids(state: State, id: GridId): { Box }
 	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
 	local columns, rows = config.Columns, config.Rows
@@ -1134,63 +1192,50 @@ local function cavernSolids(state: State, id: GridId): { Box }
 		),
 	}
 
-	-- Open floor, by cell of the grid with the rock around it: with the passages that lead out
-	local wide = columns + 2 * MARGIN
-	local open: { [number]: boolean } = {}
-	local function at(column: number, row: number): number
-		return (row + MARGIN - 1) * wide + column + MARGIN
-	end
-	for row = 1, rows do
-		for column = 1, columns do
-			local byte = string.byte(cells, (row - 1) * columns + column)
-			if byte == FREE or byte == ROAD or byte == WATER then
-				open[at(column, row)] = true
-			end
-		end
-	end
-	for _, cell in waysOf(id) do
-		local column, row = Grid.At(id, cell)
-		local across, along = Inside.WayOut(id, cell)
-		for step = 1, PASSAGE do
-			open[at(column + across * step, row + along * step)] = true
-		end
-	end
-	-- Only rock that open floor touches with a side. Two walls that meet at a corner leave no gap.
+	-- Along the line that is drawn (Carve.Outline), on the side of the rock. Where the room turns a corner each wall goes on
+	-- into the rock, so that none leaves a gap; round a corner of rock they lie over each other anyway.
 	local top = level + InsideConfig.Cavern.WallHigh
-	for _, rect in
-		cover(
-			1 - MARGIN,
-			columns + MARGIN,
-			1 - MARGIN,
-			rows + MARGIN,
-			InsideConfig.Chunk,
-			function(column: number, row: number): number
-				local here = at(column, row)
-				if open[here] then
-					return 0
-				end
-				return if open[here - wide]
-						or open[here + wide]
-						or (column > 1 - MARGIN and open[here - 1])
-						or (column < columns + MARGIN and open[here + 1])
-					then 1
-					else 0
+	local thick = InsideConfig.Cavern.WallThick
+	local tall, middle = top - level + GROUND, (top + level - GROUND) / 2
+	for _, line in Carve.Outline(id, Carve.Rock(id, landOf(state, id))) do
+		local points = plainer(line.Points)
+		local count = #points
+		for index, from in points do
+			local before, to = points[(index - 2) % count + 1], points[index % count + 1]
+			local after = points[(index + 1) % count + 1]
+			local alongX, alongZ = to.X - from.X, to.Y - from.Y
+			local long = math.sqrt(alongX * alongX + alongZ * alongZ)
+			alongX, alongZ = alongX / long, alongZ / long
+			local early = (from.X - before.X) * alongZ - (from.Y - before.Y) * alongX > 0
+			local late = alongX * (after.Y - to.Y) - alongZ * (after.X - to.X) > 0
+			local first, last = if early then -thick else 0, long * CELL + (if late then thick else 0)
+			local half = (first + last) / 2
+			local box: Box = {
+				Key = string.format(
+					"R%.3f_%.3f_%.3f_%.3f%s%s",
+					from.X,
+					from.Y,
+					to.X,
+					to.Y,
+					if early then "a" else "",
+					if late then "b" else ""
+				),
+				Kind = "Rock",
+				-- The rock is on the left hand
+				Center = Vector3.new(
+					x(1) + from.X * CELL + alongX * half + alongZ * thick / 2,
+					middle,
+					z(1) + from.Y * CELL + alongZ * half - alongX * thick / 2
+				),
+				Size = Vector3.new(last - first, tall, thick),
+			}
+			if math.abs(alongX) < 1e-6 then
+				box.Size = Vector3.new(thick, tall, last - first)
+			elseif math.abs(alongZ) > 1e-6 then
+				box.Turn = math.atan2(-alongZ, alongX)
 			end
-		)
-	do
-		table.insert(
-			boxes,
-			block(
-				named("R", rect),
-				"Rock",
-				x(rect.Left),
-				x(rect.Right + 1),
-				level - GROUND,
-				top,
-				z(rect.Bottom),
-				z(rect.Top + 1)
-			)
-		)
+			table.insert(boxes, box)
+		end
 	end
 
 	for _, rect in
@@ -1239,45 +1284,64 @@ local function cavernSolids(state: State, id: GridId): { Box }
 end
 
 -- The cells of a cavern that a hero can walk to from the heart's hollow (from its ways where there is no heart), over
--- floor, roads and pools and round the buildings. Open cells only.
+-- floor, roads and pools and round the buildings. The way there may lead through cells that are open only in part; those
+-- themselves are not named.
 function Inside.Walkable(state: State, id: GridId): { [number]: boolean }
-	local columns = GridConfig.Grids[id].Columns
-	local count = Grid.Count(id)
-	local cells = cellsOf(state, id)
-	local owner = Grid.Owner(id, state.Buildings)
+	local rock = Carve.Rock(id, landOf(state, id))
+	local shape = Carve.Shape(id)
+	local columns, count = shape.Columns, shape.Count
 	local heart = GridConfig.Heart
-	local reached: { [number]: boolean } = {}
-	local queue: { number } = {}
-	local function visit(cell: number)
-		local byte = string.byte(cells, cell)
-		if not reached[cell] and owner[cell] == nil and (byte == FREE or byte == ROAD or byte == WATER) then
-			reached[cell] = true
-			table.insert(queue, cell)
+	-- 1: open and not reached yet
+	local field = buffer.create(count + 1)
+	for nook = 1, count do
+		if string.byte(rock, nook) ~= ROCK then
+			buffer.writeu8(field, nook, 1)
 		end
 	end
-	if heart.Grid == id then
-		visit(Grid.Cell(id, heart.Left, heart.Bottom))
-	else
-		for _, cell in waysOf(id) do
-			visit(cell)
+	for cell in Grid.Owner(id, state.Buildings) do
+		for _, nook in { Carve.NooksOf(id, cell) } do
+			buffer.writeu8(field, nook, 0)
 		end
+	end
+	local reached: { [number]: boolean } = {}
+	local queue: { number } = {}
+	local function visit(nook: number)
+		if buffer.readu8(field, nook) == 1 then
+			buffer.writeu8(field, nook, 2)
+			table.insert(queue, nook)
+		end
+	end
+	local from = if heart.Grid == id then { Grid.Cell(id, heart.Left, heart.Bottom) } else waysOf(id)
+	for _, cell in from do
+		visit((Carve.NooksOf(id, cell)))
 	end
 	local index = 1
 	while index <= #queue do
-		local cell = queue[index]
+		local nook = queue[index]
 		index += 1
-		local column = (cell - 1) % columns + 1
+		local column = (nook - 1) % columns + 1
 		if column > 1 then
-			visit(cell - 1)
+			visit(nook - 1)
 		end
 		if column < columns then
-			visit(cell + 1)
+			visit(nook + 1)
 		end
-		if cell > columns then
-			visit(cell - columns)
+		if nook > columns then
+			visit(nook - columns)
 		end
-		if cell + columns <= count then
-			visit(cell + columns)
+		if nook + columns <= count then
+			visit(nook + columns)
+		end
+	end
+	for cell = 1, Grid.Count(id) do
+		local a, b, c, d = Carve.NooksOf(id, cell)
+		if
+			buffer.readu8(field, a) == 2
+			and buffer.readu8(field, b) == 2
+			and buffer.readu8(field, c) == 2
+			and buffer.readu8(field, d) == 2
+		then
+			reached[cell] = true
 		end
 	end
 	return reached
@@ -1328,7 +1392,10 @@ function Inside.Unstick(state: State, id: GridId, position: Vector3): Vector3?
 	local owned = Grid.Owner(id, state.Buildings)[cell]
 	local entry = if owned then CityConfig[owned.Kind] else nil
 	local onRoof = entry ~= nil and position.Y > Inside.Frame(id).Y + entry.Fit.H * CELL
-	local rock = string.byte(cellsOf(state, id), cell) == ROCK
+	-- Behind the wall that a body feels, not only in a cell that is not open whole
+	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
+	local x, y = (position.X - frame.X) / CELL + config.Columns / 2, (position.Z - frame.Z) / CELL + config.Rows / 2
+	local rock = not Carve.Inside(id, Carve.Rock(id, landOf(state, id)), x, y)
 	if not rock and (owned == nil or onRoof) then
 		return nil
 	end

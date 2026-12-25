@@ -1,6 +1,12 @@
 --!strict
 -- Digging takes time (KINGDOM.md, "Second round"). A stroke only marks rock; the people dig the marked cells that touch a
 -- cave, oldest first, whatever else the player does, and also while the player is away.
+--
+-- In a cavern they dig nook by nook, four to a cell, and raise ceilings (CARVING.md): Kingdom/Carving keeps those marks. What
+-- is said here of cells there holds for all four nooks of them.
+local Carve = require(script.Parent.Parent.Parent.Carve)
+local CarveConfig = require(script.Parent.Parent.Parent.Config.CarveConfig)
+local Carving = require(script.Parent.Carving)
 local Core = require(script.Parent.Core)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
@@ -44,9 +50,9 @@ local function toil(townId: number, grid: GridId, cell: number): number
 	return (1 + (DIG.Limb - 1) * math.min(1, away / DIG.FarCells)) * rock
 end
 
--- Cells a second, as things are now, at this cell
-local function rateAt(state: KingdomState, grid: GridId, cell: number): number
-	if state.Totals.Dug < DIG.QuickCells then
+-- Cells a second, as things are now, at this cell. The quick start of a new town is for its first rooms, not for ceilings.
+local function rateAt(state: KingdomState, grid: GridId, cell: number, raise: boolean?): number
+	if not raise and state.Totals.Dug < DIG.QuickCells then
 		return DIG.QuickRate
 	end
 	local free = 0
@@ -78,8 +84,45 @@ function Digging.Count(state: KingdomState): number
 	return count
 end
 
+-- A stroke of cells in a cavern marks the nooks of each that are rock.
+local function markNooks(state: KingdomState, grid: GridId, cells: { number }): (number, string?)
+	local known: { [number]: boolean } = {}
+	for _, nook in Carving.Marked(state, grid) do
+		known[nook] = true
+	end
+	local rock = Carving.Rock(state, grid)
+	local wanted: { number } = {}
+	local reason: string? = nil
+	for _, cell in cells do
+		if not Grid.IsCell(grid, cell) then
+			continue
+		end
+		local allowed, problem = Grid.CanMark(state, grid, cell)
+		if not allowed then
+			reason = reason or problem
+			continue
+		end
+		for _, nook in { Carve.NooksOf(grid, cell) } do
+			if not known[nook] and Carve.LevelAt(rock, nook) == 0 then
+				known[nook] = true
+				table.insert(wanted, nook)
+			end
+		end
+	end
+	local new, full = Carving.Mark(state, grid, wanted)
+	local count = #Carve.CellsOf(grid, new)
+	if count > 0 then
+		local painted = Core.Memory(state).Painted
+		painted.Mark = (painted.Mark or 0) + count
+	end
+	return count, full or (if count == 0 then reason else nil)
+end
+
 -- Marks cells to be dug. Returns how many are new, and why not all of them, if there is something to say.
 function Digging.Mark(state: KingdomState, grid: GridId, cells: { number }): (number, string?)
+	if Carve.Is(grid) then
+		return markNooks(state, grid, cells)
+	end
 	local marks: { [GridId]: { number } } = state.Marks or {}
 	local list = marks[grid] or {}
 	local known: { [number]: boolean } = {}
@@ -140,6 +183,18 @@ end
 
 -- Takes marks away. Returns how many there were.
 function Digging.Unmark(state: KingdomState, grid: GridId, cells: { number }): number
+	if Carve.Is(grid) then
+		local nooks: { number } = {}
+		for _, cell in cells do
+			if Grid.IsCell(grid, cell) then
+				for _, nook in { Carve.NooksOf(grid, cell) } do
+					table.insert(nooks, nook)
+				end
+			end
+		end
+		local dig = Carving.Unmark(state, grid, nooks, false)
+		return #Carve.CellsOf(grid, dig)
+	end
 	local gone: { [number]: boolean } = {}
 	for _, cell in cells do
 		gone[cell] = true
@@ -153,8 +208,15 @@ function Digging.Unmark(state: KingdomState, grid: GridId, cells: { number }): n
 end
 
 -- What the rock of a cell gives, and the hidden place it belongs to (INNER.md). Returns the cells of rock that open with it.
-local function reveal(state: KingdomState, grid: GridId, cell: number, events: { KingdomEvent }): { number }?
-	local find = Inner.Unearth(state, grid, cell)
+-- `glimpse`: only a part of the cell is open.
+local function reveal(
+	state: KingdomState,
+	grid: GridId,
+	cell: number,
+	events: { KingdomEvent },
+	glimpse: boolean?
+): { number }?
+	local find = Inner.Unearth(state, grid, cell, glimpse)
 	local spot = find.Spot
 	for good, amount in find.Goods do
 		if spot then
@@ -208,6 +270,96 @@ local function unearth(state: KingdomState, grid: GridId, cell: number, events: 
 	end
 	table.insert(events, { Kind = "Secret", Grid = grid, Amount = cell, Id = id, Text = text })
 	return opens
+end
+
+-- What follows from open nooks: hidden places are found with the first nook of any of their cells, what lies in a cell
+-- when it is open whole.
+local function finishNooks(
+	state: KingdomState,
+	grid: GridId,
+	nooks: { number },
+	before: string,
+	events: { KingdomEvent }
+)
+	if #nooks == 0 then
+		return
+	end
+	local land = state.Land[grid]
+	local memory = Core.Memory(state)
+	Core.TellOnce(state, events, "Dig", "Our first dig! You giggled, and we all held on.")
+	-- An old chamber is hollow: all of it is open as soon as somebody breaks through
+	local chambers: { { number } } = {}
+	local found: { KingdomEvent } = {}
+	local touched = Carve.CellsOf(grid, nooks)
+	for _, cell in touched do
+		local spot = Inner.SpotAt(state.TownId, grid, cell)
+		if spot and not Inner.IsFound(state, spot) and reveal(state, grid, cell, found, true) then
+			table.insert(chambers, spot.Cells)
+		end
+	end
+	for _, cells in chambers do
+		local also = Carving.Open(state, grid, cells, CarveConfig.Chamber)
+		table.move(also, 1, #also, #nooks + 1, nooks)
+		table.move(cells, 1, #cells, #touched + 1, touched)
+	end
+	table.insert(events, { Kind = "Carved", Grid = grid, Nooks = nooks, Id = "Dig" })
+	local whole: { number }, seen: { [number]: boolean } = {}, {}
+	for _, cell in touched do
+		if not seen[cell] and not Grid.IsDug(before, cell) and Grid.IsDug(land.Cells, cell) then
+			seen[cell] = true
+			table.insert(whole, cell)
+		end
+	end
+	if #whole > 0 then
+		memory.Painted.Dig = (memory.Painted.Dig or 0) + #whole
+		state.Totals.Dug += #whole
+		table.insert(events, { Kind = "Painted", Grid = grid, Cells = whole, Id = "Dig" })
+	end
+	table.move(found, 1, #found, #events + 1, events)
+	for _, cell in whole do
+		unearth(state, grid, cell, events)
+	end
+	-- A spring that has been found fills its cells with water as they open
+	local wet = land.Cells
+	for _, cell in whole do
+		if string.sub(wet, cell, cell) == "." and Grid.IsFed(state, grid, cell) then
+			wet = Grid.Set(wet, cell, "w")
+		end
+	end
+	land.Cells = wet
+end
+
+-- They dig and raise in the caverns for this much work, in cells. Returns how much they used, and where they go on.
+local function workNooks(
+	state: KingdomState,
+	work: number,
+	order: { GridId },
+	events: { KingdomEvent }
+): (number, GridId?, number?, boolean)
+	local spent = 0
+	for _, id in order do
+		local dig, raise = Carving.Marked(state, id), Carving.Raised(state, id)
+		if #dig == 0 and #raise == 0 then
+			continue
+		end
+		local before = state.Land[id].Cells
+		local done = Carving.Work(state, id, dig, raise, work - spent)
+		spent += done.Spent
+		if #done.Raised > 0 then
+			table.insert(events, { Kind = "Carved", Grid = id, Nooks = done.Raised, Id = "Raise" })
+		end
+		finishNooks(state, id, done.Dug, before, events)
+		local following = done.Next
+		if following then
+			-- The chamber they broke into may have opened it
+			local rock = Carving.Rock(state, id)
+			if done.Raise or Carve.LevelAt(rock, following) == 0 then
+				return spent, id, following, done.Raise
+			end
+			return spent, id, nil, false
+		end
+	end
+	return spent, nil, nil, false
 end
 
 -- Opens up to `most` of the cells that can be dug now, the first ones first; one that can't yet may touch a cave once the
@@ -313,8 +465,7 @@ local function finish(state: KingdomState, grid: GridId, dug: { number }, events
 end
 
 -- Where they dig: they finish the cave they are in before they walk to another. Digs up to `most` cells.
-local function work(state: KingdomState, most: number, events: { KingdomEvent }): (number, GridId?, number?)
-	local count = 0
+local function orderOf(state: KingdomState): { GridId }
 	local at = state.Digging
 	local order: { GridId } = if at then { at.Grid } else {}
 	for _, id in caves do
@@ -322,7 +473,12 @@ local function work(state: KingdomState, most: number, events: { KingdomEvent })
 			table.insert(order, id)
 		end
 	end
-	for _, id in order do
+	return order
+end
+
+local function work(state: KingdomState, most: number, events: { KingdomEvent }): (number, GridId?, number?)
+	local count = 0
+	for _, id in orderOf(state) do
 		local list = if state.Marks then state.Marks[id] else nil
 		if list then
 			local dug, following = open(state, id, list, most - count)
@@ -338,12 +494,85 @@ end
 
 -- Opens these cells at once, marked or not: for towns that are laid out rather than played. Returns how many.
 function Digging.Now(state: KingdomState, grid: GridId, cells: { number }): number
+	if Carve.Is(grid) then
+		local nooks: { number } = {}
+		for _, cell in cells do
+			for _, nook in { Carve.NooksOf(grid, cell) } do
+				table.insert(nooks, nook)
+			end
+		end
+		local before = state.Land[grid].Cells
+		local done = Carving.Work(state, grid, nooks, {}, math.huge)
+		finishNooks(state, grid, done.Dug, before, Core.Memory(state).Pending)
+		local count, now = 0, state.Land[grid].Cells
+		for _, cell in cells do
+			count += if not Grid.IsDug(before, cell) and Grid.IsDug(now, cell) then 1 else 0
+		end
+		return count
+	end
 	local dug = open(state, grid, cells, math.huge)
 	finish(state, grid, dug, Core.Memory(state).Pending)
 	return #dug
 end
 
+-- How much of the cell in work is done: its open nooks and a part of this one; of a ceiling, that of the nook.
+local function shareOf(state: KingdomState, id: GridId, nook: number, raise: boolean, work: number): number
+	local rock = Carving.Rock(state, id)
+	local share
+	if raise then
+		local toil = CarveConfig.RaiseToil[Carve.LevelAt(rock, nook) + 1] or 1
+		share = work / (Carving.Part * toil)
+	else
+		local open = 0
+		for _, one in { Carve.NooksOf(id, Carve.CellOf(id, nook)) } do
+			open += if Carve.LevelAt(rock, one) > 0 then 1 else 0
+		end
+		share = open * Carving.Part + math.min(work, Carving.Part)
+	end
+	return math.floor(math.min(1, share) * 100) / 100
+end
+
+local function stepNooks(state: KingdomState, memory: Core.Memory, dt: number, events: { KingdomEvent })
+	if not Carving.Waits(state) then
+		state.Digging, memory.DigWork = nil, 0
+		state.DigRate = round(rateAt(state, heart.Grid, Grid.Cell(heart.Grid, heart.Left, heart.Bottom)))
+		return
+	end
+	memory.DigLook -= dt
+	local at = state.Digging
+	if at then
+		local rate = rateAt(state, at.Grid, at.Cell, at.Raise)
+		state.DigRate = round(rate)
+		memory.DigWork += rate * dt
+		if at.Nook then
+			at.Share = shareOf(state, at.Grid, at.Nook, at.Raise == true, memory.DigWork)
+		end
+	end
+	if memory.DigLook > 0 and state.Totals.Dug >= DIG.QuickCells then
+		return
+	end
+	memory.DigLook = DIG.TogetherSeconds
+	local spent, grid, nook, raise = workNooks(state, memory.DigWork, orderOf(state), events)
+	memory.DigWork = math.max(0, memory.DigWork - spent)
+	if grid and nook then
+		state.Digging = {
+			Grid = grid,
+			Cell = Carve.CellOf(grid, nook),
+			Share = shareOf(state, grid, nook, raise, memory.DigWork),
+			Nook = nook,
+			Raise = if raise then true else nil,
+		}
+	else
+		state.Digging = nil
+		memory.DigWork = 0
+	end
+end
+
 function Digging.Step(state: KingdomState, memory: Core.Memory, dt: number, events: { KingdomEvent })
+	if GridConfig.Caverns then
+		stepNooks(state, memory, dt, events)
+		return
+	end
 	if state.Marks == nil then
 		state.Digging, memory.DigWork = nil, 0
 		-- What they could do is worth knowing before anything is marked
@@ -376,11 +605,16 @@ end
 
 -- They went on while nobody was there.
 function Digging.Away(state: KingdomState, seconds: number)
-	if state.Marks == nil then
+	if state.Marks == nil and not Carving.Waits(state) then
 		return
 	end
 	local rate = math.clamp(state.DigRate or DIG.Least, DIG.Least, DIG.Most)
 	local events = Core.Memory(state).Pending
+	if GridConfig.Caverns then
+		workNooks(state, math.min(DIG.MostMarks, rate * seconds), orderOf(state), events)
+		state.Digging = nil
+		return
+	end
 	work(state, math.min(DIG.MostMarks, math.floor(rate * seconds)), events)
 	state.Digging = nil
 end

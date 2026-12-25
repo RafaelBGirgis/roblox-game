@@ -63,12 +63,29 @@ return function(h)
 		local shut, tops = table.create(wide * long, true), table.create(wide * long, -math.huge)
 		for _, box in Inside.Solids(state, id) do
 			local reach = if box.Kind == "Ground" then 0 else HALF
-			local x1 = math.max(0, math.ceil((box.Center.X - box.Size.X / 2 - reach - x0) / STEP + 1e-6))
-			local x2 = math.min(wide - 1, math.floor((box.Center.X + box.Size.X / 2 + reach - x0) / STEP - 1e-6))
-			local z1 = math.max(0, math.ceil((box.Center.Z - box.Size.Z / 2 - reach - z0) / STEP + 1e-6))
-			local z2 = math.min(long - 1, math.floor((box.Center.Z + box.Size.Z / 2 + reach - z0) / STEP - 1e-6))
+			-- A wall that lies aslant: its two axes, and how far it goes along the axes of the stage
+			local turn = box.Turn or 0
+			local cos, sin = math.cos(turn), math.sin(turn)
+			local halfX, halfZ = box.Size.X / 2, box.Size.Z / 2
+			local farX = math.abs(cos) * halfX + math.abs(sin) * halfZ
+			local farZ = math.abs(sin) * halfX + math.abs(cos) * halfZ
+			local x1 = math.max(0, math.ceil((box.Center.X - farX - reach - x0) / STEP + 1e-6))
+			local x2 = math.min(wide - 1, math.floor((box.Center.X + farX + reach - x0) / STEP - 1e-6))
+			local z1 = math.max(0, math.ceil((box.Center.Z - farZ - reach - z0) / STEP + 1e-6))
+			local z2 = math.min(long - 1, math.floor((box.Center.Z + farZ + reach - z0) / STEP - 1e-6))
 			for z = z1, z2 do
 				for x = x1, x2 do
+					if box.Turn then
+						-- The body is a square: apart from the wall if it is along one of the wall's axes
+						local a, b = x0 + x * STEP - box.Center.X, z0 + z * STEP - box.Center.Z
+						local body = reach * (math.abs(cos) + math.abs(sin))
+						if
+							math.abs(a * cos - b * sin) >= halfX + body
+							or math.abs(a * sin + b * cos) >= halfZ + body
+						then
+							continue
+						end
+					end
 					local index = z * wide + x + 1
 					if box.Kind == "Ground" then
 						shut[index] = false

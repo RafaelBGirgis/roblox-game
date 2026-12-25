@@ -1,6 +1,6 @@
 -- Pictures of a cavern (CAVERNS.md) without Roblox Studio: the Chest as a wide floor in the rock with a small city in it,
--- drawn by the real CityRenderer (CavernLand, the buildings) and CityPeople on a stage host at 6 studs a cell, with the box
--- hero of hero.luau standing in a street. Writes scenes and shots for cavern.html, drawn by cavern.mjs.
+-- drawn by the real CityRenderer (CavernLand, the buildings from Blender) and CityPeople on a stage host at 6 studs a cell, with
+-- Bram the Mason (set CityHero) standing in a street. Writes scenes and shots for cavern.html, drawn by cavern.mjs.
 --   lune run tests/preview/cavern.luau /tmp/cavern
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -11,50 +11,72 @@ local Loader = require("../roblox_loader")
 
 Loader.Caverns(true) -- CAVERNS.md, "Running with the switch on"
 
--- The meshes as the game has them: templates out of the packed shapes of server/Sculpture. BARE=1 shows what stands in for
--- them until they are there. A part says by its attribute which shape it is.
-local modelled = {}
+-- The meshes as the game has them: templates out of the packed shapes of server/Sculpture, the cavern's and the city's. BARE=1
+-- shows what stands in for them until they are there. A part says by its attribute which shape it is.
+local modelled, used = {}, {}
 do
 	local Sculpture = Loader.Require("src/server/Sculpture/init.luau")
-	local set = "Cavern"
-	local templates = {}
-	for _, file in fs.readDir(`src/server/Sculpture/{set}`) do
-		local name = string.match(file, "^(.+)_1%.luau$")
-		if name then
+	local sets = {}
+	local function read(set)
+		local folder = roblox.Instance.new("Folder")
+		folder.Name = set
+		sets[set] = folder
+		for _, file in fs.readDir(`src/server/Sculpture/{set}`) do
+			local name = string.match(file, "^(.+)_1%.luau$")
+			if name == nil or not fs.isFile(`src/server/Sculpture/{set}/{name}_1.luau`) then
+				continue
+			end
+			-- "House_1_1.luau" may be the first piece of "House_1" or the start of another name
 			local texts = {}
 			while fs.isFile(`src/server/Sculpture/{set}/{name}_{#texts + 1}.luau`) do
 				table.insert(texts, Loader.Require(`src/server/Sculpture/{set}/{name}_{#texts + 1}.luau`))
 			end
-			local shape = Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
+			local fine, shape = pcall(function()
+				return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
+			end)
+			if not fine then
+				print(`  {set}/{name}: {shape}`)
+				continue
+			end
 			local out = { points = {}, normals = {}, colors = {}, faces = shape.Triangles }
 			local low, high = shape.Points[1], shape.Points[1]
 			for _, point in shape.Points do
 				low, high = low:Min(point), high:Max(point)
 			end
+			local box = (high - low):Max(roblox.Vector3.one * 1e-4)
 			for index, point in shape.Points do
-				local at, normal, color = point / (high - low), shape.Normals[index], shape.Colors[index]
+				local at, normal, color = point / box, shape.Normals[index], shape.Colors[index]
 				out.points[index] = { at.X, at.Y, at.Z }
 				-- For the box that is stretched to the part's size again
-				local bent = normal * (high - low)
+				local bent = normal * box
 				out.normals[index] = { bent.X, bent.Y, bent.Z }
 				out.colors[index] = { color.R, color.G, color.B }
 			end
-			modelled[name] = out
+			modelled[`{set}/{name}`] = out
 			local template = roblox.Instance.new("MeshPart")
 			template.Name = name
-			template:SetAttribute("Mesh", name)
-			templates[name] = template
+			template:SetAttribute("Mesh", `{set}/{name}`)
+			template.Parent = folder
+		end
+	end
+	for _, set in fs.readDir("src/server/Sculpture") do
+		if set == "Cavern" or string.sub(set, 1, 4) == "City" then
+			read(set)
 		end
 	end
 	local bare = process.env.BARE == "1"
 	Loader.Replace("src/shared/Meshes.luau", {
-		Get = function(_, name)
-			return if bare then nil else templates[name]
+		Get = function(set, name)
+			return if bare or sets[set] == nil then nil else sets[set]:FindFirstChild(name)
 		end,
-		When = function() end,
+		When = function(set, callback)
+			if not bare and sets[set] then
+				callback(sets[set])
+			end
+		end,
+		Want = function() end,
 	})
 end
-local Rig = require("./golem_rig")
 local City = require("./cavern_city")
 
 local CFrame, Vector3, Instance, Color3 = roblox.CFrame, roblox.Vector3, roblox.Instance, roblox.Color3
@@ -69,6 +91,9 @@ local clock = 100
 math.randomseed(3)
 local camera = { CFrame = CFrame.new(0, 0, -300), FieldOfView = 70, ViewportSize = roblox.Vector2.new(1600, 1000) }
 local world = Instance.new("Folder")
+-- The stage makes real parts in the workspace; the renderer asks it only for the camera and the night
+Loader.Environment.workspace = world
+local Stage = Loader.Require("src/client/Inside/Stage.luau")
 Loader.Environment.workspace = {
 	CurrentCamera = camera,
 	GetAttribute = function()
@@ -190,7 +215,8 @@ end
 
 do
 	-- The ways out are roads, whatever is dug (Grid.Valid)
-	local cells = City.Cells(columns, rows, GridConfig.Heart)
+	local cells, rock = City.Land(columns, rows, GridConfig.Heart)
+	state.Land.Chest.Rock = rock
 	for cell = 1, columns * rows do
 		if Grid.IsWay("Chest", cell) then
 			cells = Grid.Set(cells, cell, "r")
@@ -201,12 +227,15 @@ do
 end
 City.Build(put, CityConfig)
 state.Tier = 3
-state.Marks = state.Marks or {}
-state.Marks.Chest = {}
-for _, at in City.Marks do
-	table.insert(state.Marks.Chest, Grid.Cell("Chest", at[1], at[2]))
+-- What is marked, by nooks (CARVING.md), and where they are at work
+state.Carving = { Chest = City.Dig(columns, rows) }
+state.Raising = { Chest = City.Raise(columns, rows) }
+do
+	local nook = state.Carving.Chest[1]
+	local column, row = (nook - 1) % (columns * 2) + 1, (nook - 1) // (columns * 2) + 1
+	state.Digging =
+		{ Grid = "Chest", Nook = nook, Cell = Grid.Cell("Chest", (column + 1) // 2, (row + 1) // 2), Share = 0.6 }
 end
-state.Digging = { Grid = "Chest", Cell = Grid.Cell("Chest", City.Digging[1], City.Digging[2]), Share = 0.6 }
 print(`{#state.Buildings} buildings`)
 
 local owner = Grid.Owner("Chest", state.Buildings)
@@ -223,10 +252,7 @@ end
 
 -- The stage -------------------------------------------------------------------------------------------------------------
 
-local host = Rig.Body(SCALE, Rig.Poses.Rest, CFrame.identity)
-host:SetAttribute("TownId", state.TownId)
-host:SetAttribute("BodyScale", SCALE)
-host:SetAttribute("ChestDoor", 100)
+local host = Stage.Build(Vector3.zero, state.TownId)
 host.UpperTorso.AssemblyLinearVelocity = Vector3.zero
 host:SetAttribute("Stage", true) -- caverns are drawn on the hero's stage alone
 do
@@ -256,15 +282,19 @@ local function solve(part)
 	return solve(link.Part0) * link.C0 * link.C1:Inverse()
 end
 
-local function write(list, part, at)
+local function write(list, part, at, roof)
 	local special = part:FindFirstChildOfClass("SpecialMesh")
 	if part.Transparency >= 1 or (special and special.Scale.X == 0) then
 		return
 	end
 	local c = part.Color
+	local mesh = part:GetAttribute("Mesh")
+	if mesh then
+		used[mesh] = modelled[mesh]
+	end
 	table.insert(list, {
 		shape = if part:GetAttribute("Mesh")
-			then part:GetAttribute("Mesh")
+			then mesh
 			elseif part:GetAttribute("Rock") then part:GetAttribute("Rock")
 			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
@@ -275,59 +305,26 @@ local function write(list, part, at)
 		material = part.Material.Name,
 		transparency = part.Transparency,
 		shadow = part.CastShadow,
-		roof = part.Name == "Roof" and part:GetAttribute("Mesh") ~= nil or nil, -- of a cavern: only in pictures on foot
+		roof = roof or nil, -- of a cavern: only in pictures on foot
 	})
 end
 
-local function box(list, size, at, color, more)
-	local item = {
-		shape = "Block",
-		size = { size.X, size.Y, size.Z },
-		cf = { at:GetComponents() },
-		color = { color.R, color.G, color.B },
-		material = "SmoothPlastic",
-		transparency = 0,
-		shadow = true,
-	}
-	for key, value in more or {} do
-		item[key] = value
-	end
-	table.insert(list, item)
-end
-
-local rgb = Color3.fromRGB
--- Bram the Mason, as in hero.luau: R15 proportions, 5 studs to the top of the head; `at` is the ground under the feet
+-- Bram the Mason as he was modelled (art/city), standing; `at` is the ground under the feet
+local Meshed = Loader.Require("src/client/City/Models/Meshed.luau")
 local function hero(list, at)
-	local skin, tunic, cloak = rgb(236, 196, 158), rgb(150, 156, 164), rgb(134, 138, 146)
-	local trousers, boots, hat = rgb(104, 88, 76), rgb(66, 54, 50), rgb(140, 134, 128)
-	local function b(x, y, z, sx, sy, sz, color, turn, more)
-		box(list, Vector3.new(sx, sy, sz), at * CFrame.new(x, y, z) * (turn or CFrame.identity), color, more)
-	end
-	for _, side in { -1, 1 } do
-		b(side * 0.5, 0.2, -0.05, 0.95, 0.4, 1.1, boots)
-		b(side * 0.5, 1.2, 0, 0.9, 1.6, 0.9, trousers)
-		local swing = CFrame.Angles(math.rad(if side == 1 then 24 else -6), 0, 0)
-		local shoulder = at * CFrame.new(side * 1.45, 3.9, 0) * swing
-		box(list, Vector3.new(0.85, 1.3, 0.85), shoulder * CFrame.new(0, -0.65, 0), tunic)
-		box(list, Vector3.new(0.8, 0.7, 0.8), shoulder * CFrame.new(0, -1.6, 0), skin)
-		if side == 1 then
-			box(list, Vector3.new(0.16, 0.16, 0.7), shoulder * CFrame.new(0, -1.95, -0.5), rgb(120, 82, 50))
-			box(list, Vector3.new(0.5, 0.06, 0.8), shoulder * CFrame.new(0, -1.95, -1.2), rgb(196, 200, 206))
+	local model = Meshed.Figure("HeroBram_1_1", 6)
+	assert(model, "Bram is not there")
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") then
+			write(list, part, at * part.CFrame)
 		end
 	end
-	b(0, 3, 0, 2, 2, 1, tunic)
-	b(0, 2.15, -0.02, 2.06, 0.3, 1.06, rgb(70, 54, 44))
-	b(0, 4.6, 0, 1.2, 1.2, 1.2, skin)
-	b(0, 2.5, 0.62, 2.3, 3, 0.22, cloak, CFrame.Angles(math.rad(-5), 0, 0))
-	b(0, 1.15, 0.78, 2.6, 0.5, 0.22, cloak:Lerp(Color3.new(0, 0, 0), 0.15), CFrame.Angles(math.rad(-5), 0, 0))
-	b(0, 3.98, 0.1, 2.5, 0.3, 1.3, cloak:Lerp(Color3.new(1, 1, 1), 0.08))
-	b(0, 5.25, 0, 2.3, 0.14, 2.3, hat)
-	b(0, 5.62, 0.05, 1.25, 0.62, 1.25, hat:Lerp(Color3.new(1, 1, 1), 0.06))
-	b(0.3, 5.36, 0.5, 0.9, 0.16, 0.8, rgb(96, 148, 70))
-	b(-0.25, 5.96, -0.1, 0.6, 0.12, 0.7, rgb(120, 170, 84))
 end
 
+local NearWall = Loader.Require("src/client/Inside/NearWall.luau")
+local WALL = Loader.Require("src/shared/Config/InsideConfig.luau").Above.NearWall
 local scenes, shots = {}, {}
+local drawn = {} -- by scene: the cavern's own parts, for the rock that is seen through
 
 local function gather()
 	local list = {}
@@ -348,7 +345,7 @@ local function run(seconds)
 end
 
 -- The middle of a cell's floor on the stage; columns and rows may be fractions
-local origin = Grid.Look(host, "Chest", Grid.Cell("Chest", 1, 1), 0).Position
+local origin = Loader.Require("src/shared/Inside.luau").Place("Chest", Grid.Cell("Chest", 1, 1))
 local function floor(column, row)
 	return origin + Vector3.new((column - 1) * 6, 0, (row - 1) * 6)
 end
@@ -366,7 +363,36 @@ local function scene(name, eye, look, seconds, fresh)
 	CityPeople.SetState(host, shown)
 	run(seconds or 8)
 	local list, lights = {}, {}
+	-- What goes when the view from above comes on (CavernLand.SetView)
+	local visible = {}
+	for _, thing in towns:GetDescendants() do
+		if thing:IsA("BasePart") and thing.Transparency < 1 then
+			table.insert(visible, thing)
+		end
+	end
+	CavernLand.SetView("Above")
+	for _, thing in towns:GetDescendants() do
+		thing:SetAttribute("Overhead", nil) -- from another scene: a part that is left over is used again
+	end
+	for _, thing in visible do
+		if thing.Transparency >= 1 then
+			thing:SetAttribute("Overhead", true)
+		end
+	end
+	-- And what comes while the levels of the ceiling are asked for
+	CavernLand.ShowCeilings(true)
+	run(0.2)
+	local tint = {}
+	for _, thing in towns:GetDescendants() do
+		if thing:IsA("BasePart") and thing:FindFirstAncestor("Ceilings") then
+			write(tint, thing, solve(thing))
+		end
+	end
+	CavernLand.ShowCeilings(false)
+	CavernLand.SetView("Foot")
+	run(0.2)
 	local land, kinds = 0, {}
+	local mine = {}
 	for _, thing in towns:GetDescendants() do
 		local model = thing:FindFirstAncestorOfClass("Model")
 		local key = if model then model.Name else "?"
@@ -376,9 +402,26 @@ local function scene(name, eye, look, seconds, fresh)
 			continue
 		end
 		if thing:IsA("BasePart") then
+			if
+				process.env.SWEEP
+				and thing:GetAttribute("Overhead")
+				and math.max(thing.Size.X, thing.Size.Z) > 40 * 6
+			then
+				continue -- the dark box behind everything would hide the holes
+			end
 			land += 1
 			kinds[key] = (kinds[key] or 0) + 1
-			write(list, thing, solve(thing))
+			local before = #list
+			write(list, thing, solve(thing), thing:GetAttribute("Overhead"))
+			if key == "Chest" and #list > before then
+				table.insert(mine, {
+					Index = #list - 1,
+					Name = thing.Name,
+					Frame = solve(thing),
+					Size = thing.Size,
+					Roof = thing:GetAttribute("Overhead"),
+				})
+			end
 		elseif thing:IsA("PointLight") and thing.Enabled then
 			local at = solve(thing.Parent).Position
 			table.insert(lights, {
@@ -386,11 +429,21 @@ local function scene(name, eye, look, seconds, fresh)
 				color = { thing.Color.R, thing.Color.G, thing.Color.B },
 				range = math.min(thing.Range, ROBLOX_LIGHT),
 				brightness = thing.Brightness,
-				heart = thing.Range >= ROBLOX_LIGHT,
+				roof = thing.Parent:GetAttribute("Overhead"),
 			})
 		end
 	end
 	local folk = gather()
+	if process.env.TELL then
+		local kinds = {}
+		for _, item in towns:FindFirstChild("Chest", true):GetChildren() do
+			local key = item:GetAttribute("Mesh") or item.Name
+			kinds[key] = (kinds[key] or 0) + 1
+		end
+		for key, count in kinds do
+			print("   ", key, count)
+		end
+	end
 	local counted, limit = Renderer.Count(state.TownId)
 	print(
 		`{name}: {land} parts ({kinds.Chest or 0} of them the cavern's land; {counted} counted, {limit} allowed), {#folk} parts of {CityPeople.Count()} people, {#lights} lights; chest {if Renderer.IsSeen(
@@ -400,7 +453,9 @@ local function scene(name, eye, look, seconds, fresh)
 			then "in sight"
 			else "out of sight"}`
 	)
-	scenes[name] = { parts = list, people = folk, lights = lights }
+	drawn[name] = { Parts = mine, State = shown }
+	scenes[name] = { parts = list, people = folk, lights = lights, tint = tint }
+	print(`  {#tint} parts for the levels of the ceiling`)
 end
 
 -- The view from above: `tilt` degrees down, from the front, `far` studs from what it looks at
@@ -422,13 +477,37 @@ local function shot(name, from, eye, look, options)
 		eye = (head * CFrame.new(options.Side or 2.5, options.Up or 3.5, options.Behind)).Position
 		look = (head * CFrame.new(options.LookSide or 0, options.LookUp or 0, -(options.Ahead or 14))).Position
 	end
+	-- What NearWall sees through, as in the game
+	local clear = {}
+	local head = facing.Position + Vector3.new(0, 4.5, 0)
+	for _, part in drawn[from].Parts do
+		local own = part.Frame
+		if
+			math.max(part.Size.X, part.Size.Z) <= WALL.Roof
+			and own.Position.Y - facing.Position.Y + part.Size.Magnitude / 2 >= WALL.Low
+			and (
+				if options.Behind
+					then NearWall.Blocks(drawn[from].State, "Chest", part.Name, own, part.Size, eye, head)
+					else not part.Roof and NearWall.Hides(drawn[from].State, "Chest", own, part.Size, eye)
+			)
+		then
+			table.insert(clear, part.Index)
+		end
+	end
 	shots[name] = {
 		scene = from,
+		clear = clear,
 		eye = { eye.X, eye.Y, eye.Z },
 		look = { look.X, look.Y, look.Z },
 		fov = options.Fov or 40,
 		extra = extra,
 		foot = options.Behind ~= nil,
+		ceilings = options.Ceilings,
+		hero = {
+			floor(options.Column, options.Row).X,
+			floor(options.Column, options.Row).Y,
+			floor(options.Column, options.Row).Z,
+		},
 	}
 end
 
@@ -456,9 +535,49 @@ local fine, problem = xpcall(function()
 end, debug.traceback)
 assert(fine, problem)
 
+-- SWEEP=1: looks from everywhere on the floor in all directions, for HOLES=1 of cavern.mjs
+if process.env.SWEEP == "1" then
+	shots = {}
+	local cells = state.Land.Chest.Cells
+	local count = 0
+	for cell = 1, #cells, 23 do
+		if string.find(".r", string.sub(cells, cell, cell), 1, true) then
+			count += 1
+			local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+			local eye = floor(column, row) + Vector3.new(0, 7, 0)
+			for turn = 1, 4 do
+				local angle = turn * math.pi / 2 + count * 0.7
+				local look = eye + Vector3.new(math.cos(angle), if turn % 2 == 0 then 0.65 else 0.1, math.sin(angle))
+				shots[string.format("sweep-%02d-%d-at-%d-%d", count, turn, column, row)] = {
+					scene = "cavern",
+					eye = { eye.X, eye.Y, eye.Z },
+					look = { look.X, look.Y, look.Z },
+					fov = 85,
+					foot = true,
+					hero = { eye.X, 0, eye.Z },
+				}
+			end
+		end
+	end
+end
 if not fs.isDir(out) then
 	fs.writeDir(out)
 end
-fs.writeFile(out .. "/meshes.json", serde.encode("json", modelled))
+fs.writeFile(out .. "/meshes.json", serde.encode("json", used))
+-- The light the game sets under the stone (Inside/InsideLight)
+local LIGHT = Loader.Require("src/shared/Config/InsideConfig.luau").Light
+local function plain(value)
+	if type(value) == "table" then
+		local copy = {}
+		for key, inner in value do
+			copy[key] = plain(inner)
+		end
+		return copy
+	end
+	return if typeof(value) == "Color3" then { value.R, value.G, value.B } else value
+end
+local looks = plain(LIGHT)
+looks.Clear, looks.ClearAbove = WALL.Clear, WALL.ClearAbove
+fs.writeFile(out .. "/light.json", serde.encode("json", looks))
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 fs.writeFile(out .. "/shots.json", serde.encode("json", shots))

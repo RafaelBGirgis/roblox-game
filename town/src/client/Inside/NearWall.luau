@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Carve = require(Shared.Carve)
 local Inside = require(Shared.Inside)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -15,6 +16,7 @@ type GridId = KingdomTypes.GridId
 
 local WALL = InsideConfig.Above.NearWall
 local ROCK = 48
+local ROOF = "Roof" -- the name of the ceiling's parts (City/CavernLand)
 
 -- Places along one side of a part, as shares of its half size: near its ends and between them, close enough together that a
 -- long block has one near every cell of its edge. Stones lie any way up.
@@ -34,16 +36,26 @@ local hiding: { [BasePart]: boolean } = {} -- those that are in the way
 local waited = math.huge
 local lookedFrom, lookedAt = Vector3.zero, Vector3.zero
 
-local function cellAt(id: GridId, x: number, z: number): number?
-	return Inside.CellAt(id, Vector3.new(x, Inside.Frame(id).Y, z))
+-- Is there open floor at a place of the stage? Nil outside the grid. What is dug by nooks is asked by nooks.
+local function openAt(state: State, id: GridId, x: number, z: number): boolean?
+	local land, frame = state.Land[id], Inside.Frame(id)
+	if Carve.Is(id) then
+		local shape = Carve.Shape(id)
+		local column = (x - frame.X) / InsideConfig.Cell + shape.Columns / 4
+		local row = (z - frame.Z) / InsideConfig.Cell + shape.Rows / 4
+		local nook = Carve.NookAt(id, column, row)
+		return if nook then Carve.LevelAt(Carve.Rock(id, land), nook) > 0 else nil
+	end
+	local cell = Inside.CellAt(id, Vector3.new(x, frame.Y, z))
+	return if cell then string.byte(land.Cells, cell) ~= ROCK else nil
 end
 
 -- Does a part of the rock hide open floor from an eye? All in the stage's own space. Only floor close behind the part
 -- counts: further away the rock is a hill in the picture, not a wall before it.
 function NearWall.Hides(state: State, id: GridId, frame: CFrame, size: Vector3, eye: Vector3): boolean
-	local cells, floor = state.Land[id].Cells, Inside.Frame(id).Y
+	local floor = Inside.Frame(id).Y
 	local stands, hides = false, false -- in the rock, as a lamp or the heart's ribs do not; before open floor
-	if size.X > WALL.Roof then
+	if math.max(size.X, size.Z) > WALL.Roof then
 		return false
 	end
 	local half = size / 2
@@ -52,15 +64,13 @@ function NearWall.Hides(state: State, id: GridId, frame: CFrame, size: Vector3, 
 		for _, y in ups do
 			for _, z in deeps do
 				local at = frame * (Vector3.new(x, y, z) * half)
-				local own = cellAt(id, at.X, at.Z)
-				stands = stands or own == nil or string.byte(cells, own) == ROCK
+				stands = stands or not openAt(state, id, at.X, at.Z)
 				local high = at.Y - floor
 				if not hides and high >= WALL.Low and eye.Y > at.Y + 1 then
 					local way = at - eye
 					local on = high / -way.Y
 					if math.sqrt(way.X * way.X + way.Z * way.Z) * on <= WALL.Reach then
-						local behind = cellAt(id, at.X + way.X * on, at.Z + way.Z * on)
-						hides = behind ~= nil and string.byte(cells, behind) ~= ROCK
+						hides = openAt(state, id, at.X + way.X * on, at.Z + way.Z * on) == true
 					end
 				end
 				if stands and hides then
@@ -101,6 +111,32 @@ function NearWall.Crosses(frame: CFrame, size: Vector3, eye: Vector3, goal: Vect
 	return true
 end
 
+-- Is a part between an eye and a hero, head, feet or sides? The hero is seen, not only the hat.
+function NearWall.Covers(frame: CFrame, size: Vector3, eye: Vector3, goal: Vector3): boolean
+	local way = goal - eye
+	local side = Vector3.new(-way.Z, 0, way.X)
+	side = if side.Magnitude > 1e-3 then side.Unit * WALL.Beside else Vector3.xAxis * WALL.Beside
+	return NearWall.Crosses(frame, size, eye, goal)
+		or NearWall.Crosses(frame, size, eye, goal + side)
+		or NearWall.Crosses(frame, size, eye, goal - side)
+		or NearWall.Crosses(frame, size, eye, goal - Vector3.new(0, WALL.Feet, 0))
+end
+
+-- Is a part in the hero's way on foot: rock, or what hangs over open floor, but not a lamp or the heart? In the stage's own
+-- space.
+function NearWall.Blocks(
+	state: State,
+	id: GridId,
+	name: string,
+	frame: CFrame,
+	size: Vector3,
+	eye: Vector3,
+	goal: Vector3
+): boolean
+	return NearWall.Covers(frame, size, eye, goal)
+		and (name == ROOF or not openAt(state, id, frame.Position.X, frame.Position.Z))
+end
+
 -- Which parts of the cavern's land are in the way: `goal` is the hero's head on foot, nil from above
 local function look(land: Instance, state: State, id: GridId, origin: Vector3, eye: Vector3, goal: Vector3?)
 	table.clear(hiding)
@@ -108,18 +144,15 @@ local function look(land: Instance, state: State, id: GridId, origin: Vector3, e
 	for _, part in land:GetDescendants() do
 		if
 			not part:IsA("BasePart")
-			or part.Size.X > WALL.Roof
+			or part.Transparency >= 1 -- the roof, from above
+			or math.max(part.Size.X, part.Size.Z) > WALL.Roof
 			or part.Position.Y - origin.Y + part.Size.Magnitude / 2 < floor + WALL.Low
 		then
 			continue
 		end
 		if goal then
-			if NearWall.Crosses(part.CFrame, part.Size, eye, goal) then
-				local at = part.Position - origin
-				local own = cellAt(id, at.X, at.Z)
-				if own == nil or string.byte(state.Land[id].Cells, own) == ROCK then
-					hiding[part] = true
-				end
+			if NearWall.Blocks(state, id, part.Name, part.CFrame - origin, part.Size, eye - origin, goal - origin) then
+				hiding[part] = true
 			end
 		elseif NearWall.Hides(state, id, part.CFrame - origin, part.Size, eye - origin) then
 			hiding[part] = true
@@ -156,8 +189,9 @@ function NearWall.Step(
 		look(land, state, id, origin, eye, goal)
 	end
 	local share = 1 - math.exp(-dt * WALL.Glide)
+	local clear = if goal then WALL.Clear else WALL.ClearAbove
 	for part, now in faded do
-		local wanted = if hiding[part] then WALL.Clear else 0
+		local wanted = if hiding[part] then clear else 0
 		local new = now + (wanted - now) * share
 		if wanted == 0 and new < 0.02 then
 			part.LocalTransparencyModifier = 0

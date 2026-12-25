@@ -93,8 +93,29 @@ space (under everything). No body part is turned on the stage, and the tests hav
     Crystal      Linnea the Cutter    pale robe, a rose-quartz crown
 
 The hero is the player's own character (R15) with a fixed `HumanoidDescription` (plain body, the hero's colours) and the hero's
-kit welded on (`Shared/HeroLook.luau`, sketched like the golem's stones). The same hero stands as a small figure in the heart
+kit welded on (`Shared/HeroLook.luau`, sketched like the golem's stones) until the figure from Blender is there; see "The
+figure on the player's body". The same hero stands as a small figure in the heart
 hollow when the kingdom is seen from outside, so that others can see who lives in this golem.
+
+### The figure on the player's body
+
+- **Meshes**: the lazy set `CityHero` with `Config/CityMeshes/Hero`, one figure a kind (`InsideConfig.Heroes[kind].Figure`), 5
+  studs high at 6 studs a cell. The first player who goes in asks for it (`Meshes.Want`). Nobody waits: the hero wears the
+  sketch, `BodyService` dresses it again in `Meshes.When`, and without meshes the sketch stays.
+- **Joints** (`Shared/HeroRig`, pure): the figures bend lower than an R15 body. `HeroRig.Fit` measures the body that is there
+  and gives the C0 of both hips, both shoulders and the neck, so that they lie on the pieces' `Pivot` and on `Marks.Neck`, the
+  `HipHeight` that puts the soles on the ground (about 1.4 instead of 2), and the part and offset of every weld. No C1, no
+  size and no other joint changes. It works on Motor6Ds and on AnimationConstraints (there the attachment moves).
+- **Pieces**: LegL and LegR on the upper legs, ArmL and ArmR on the upper arms, Body on UpperTorso, Head on Head, Tool on the
+  right upper arm. Knees, elbows and what hangs behind them are unseen; the unseen feet reach into the ground.
+- **What collides** is the body's own HumanoidRootPart, LowerTorso, UpperTorso and Head, unseen; it stays over the ground and
+  under 5.5 studs. Arms, legs and all pieces never collide.
+- **Back again**: `HeroLook.Begin` remembers, every change is written down with what was before, `HeroLook.End` takes all of
+  it back. In between nobody may call `Model:ScaleTo` on the body: `BodyService` sets the size before and after.
+- **Swing** (`client/Inside/HeroPose`, every frame after the animations): limbs without knees would come through skirts, and
+  the hammers through the faces. `InsideConfig.Heroes[kind].Swing` says how far legs and the arm with the tool go at most;
+  `Hold` turns Bram's mallet in his hand, which was modelled into his beard.
+- Tests: `lune run tests/hero_run.luau`. Picture: `tests/preview/heroes.luau`, then `heroes.mjs` (how is written there).
 
 ## The client
 
@@ -133,9 +154,11 @@ hollow when the kingdom is seen from outside, so that others can see who lives i
 2. Planning from there (walk view marking and placing; plan view).
 3. Stand-in golem, hero figure in the heart, visiting a friend's inside.
 
-## Step 1 as built (behind `InsideConfig.Enabled`, false until a run in Studio)
+## Step 1 as built (behind `Inside.On()`, false until a run in Studio)
 
-- **Switch**: `InsideConfig.Enabled`. Off: nothing below runs; key I and the Inside key are the old camera on the chest.
+- **Switch**: `Inside.On()`: `InsideConfig.Enabled` and `GridConfig.Caverns`, both. They belong together: in the old caves
+  a hero could walk through the back wall and vanish (seen in Studio), so `Enabled` alone does nothing. Nobody reads
+  `InsideConfig.Enabled` but that function. Off: nothing below runs; key I and the Inside key are the old camera on the chest.
   On: `CityController.GoInside` (key I, the Inside key, gamepad X, the chest pin) asks `InsideController.Toggle()`.
 - **Remotes**: `InsideEnter`, `InsideLeave`, `InsideReady` (to the server, no arguments, rate limited) and `InsideState`
   (`{ Inside, Slot, Hero }`, to the player).

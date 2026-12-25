@@ -55,7 +55,11 @@ local function floorFor(state: State, id: GridId, cells: string, cell: number): 
 	end
 	local with = table.clone(state)
 	with.Land = table.clone(state.Land)
-	with.Land[id] = { Cells = Grid.Set(cells, above, Grid.Leaves("Floor")), Found = state.Land[id].Found }
+	with.Land[id] = {
+		Cells = Grid.Set(cells, above, Grid.Leaves("Floor")),
+		Found = state.Land[id].Found,
+		Rock = state.Land[id].Rock,
+	}
 	return if Grid.CanMark(with, id, cell) then CityConfig[standing.Kind].Name else nil
 end
 

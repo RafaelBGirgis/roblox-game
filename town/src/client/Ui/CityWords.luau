@@ -198,6 +198,11 @@ function CityWords.IsCave(grid: GridId): boolean
 	return GridConfig.Grids[grid].Kind == "Cave"
 end
 
+-- A cave or a cavern: rock that people dig.
+function CityWords.IsRock(grid: GridId): boolean
+	return GridConfig.Grids[grid].Kind ~= "Deck"
+end
+
 -- Goods -------------------------------------------------------------------------------------------
 
 function CityWords.Trend(state: State, good: string): Trend
@@ -483,10 +488,10 @@ end
 -- Where a kind can stand at all, or nil when it can stand on this grid.
 function CityWords.PlaceReason(kind: string, grid: GridId): string?
 	local config = CityConfig[kind]
-	local cave = CityWords.IsCave(grid)
-	if config.Place == "Cave" and not cave then
+	local inside = CityWords.IsRock(grid)
+	if config.Place == "Cave" and not inside then
 		return `The {config.Name} has to stand inside you.`
-	elseif config.Place == "Deck" and cave then
+	elseif config.Place == "Deck" and inside then
 		return `The {config.Name} needs the open sky.`
 	end
 	return nil
@@ -569,6 +574,8 @@ end
 function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
 		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
+	elseif CityWords.IsRock(grid) then
+		return { "Dig", "Unmark", "Fill", "Road", "Clear" }
 	end
 	local most = CityWords.Most(state)
 	local tools: { Tool } = { "Road" }
@@ -1220,7 +1227,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 			end
 		end
 		if grid then
-			tool = if CityWords.IsCave(grid) then "Dig" else "Road"
+			tool = if CityWords.IsRock(grid) then "Dig" else "Road"
 		end
 	elseif verb == "Walls" or verb == "Moat" or verb == "Keep" then
 		building = find(state, function(each)
@@ -1261,7 +1268,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	elseif grid == nil and tool then
 		local digs = tool == "Dig" or tool == "Fill"
 		grid = firstGrid(state, function(id)
-			return CityWords.IsCave(id) == digs
+			return CityWords.IsRock(id) == digs
 		end)
 	end
 	local amount = config.Amount or 1

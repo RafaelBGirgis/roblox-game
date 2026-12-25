@@ -2,6 +2,7 @@
 -- Grown-up kingdoms for golems without a player, built the way a player builds: with KingdomSim, on the ground that
 -- Config/KingdomPlans lays out. Only the ground itself was dug long ago. Pure; `roll` gives 0..1.
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
+local Carve = require(script.Parent.Parent.Carve)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
@@ -185,6 +186,15 @@ local function suits(kind: string, site: Site): number
 	return known
 end
 
+-- In a cavern: the ceiling as high as a building of this kind and level needs it
+local function raise(state: KingdomState, id: GridId, kind: string, level: number, plot: number, turn: number)
+	if Carve.Is(id) then
+		local land = state.Land[id]
+		local cells = Grid.Footprint(id, kind, plot, turn)
+		land.Rock = Carve.Lift(id, Carve.Rock(id, land), cells, Carve.Tall(kind, level))
+	end
+end
+
 -- Takes the ground it chose out of `sites`; false when there is none left for this kind.
 local function build(state: KingdomState, kind: string, sites: { Site }, roll: (() -> number)?): boolean
 	local best: { number }, score = {}, 1
@@ -203,7 +213,9 @@ local function build(state: KingdomState, kind: string, sites: { Site }, roll: (
 	local site = table.remove(sites, pick) :: Site
 	supply(state)
 	local lot = site.Lot
-	local built, reason = KingdomSim.Build(state, kind, site.Grid, Grid.Cell(site.Grid, lot.Column, lot.Row), lot.Turn)
+	local plot = Grid.Cell(site.Grid, lot.Column, lot.Row)
+	raise(state, site.Grid, kind, 1, plot, lot.Turn)
+	local built, reason = KingdomSim.Build(state, kind, site.Grid, plot, lot.Turn)
 	assert(built, `{kind} in {site.Grid} at {lot.Column}, {lot.Row}: {reason}`)
 	local building = state.Buildings[#state.Buildings]
 	building.Progress = 1
@@ -264,6 +276,9 @@ end
 
 -- One step, so that work, needs and stores are counted; what it reports was long ago.
 local function finish(state: KingdomState, legends: { string })
+	for _, building in state.Buildings do
+		raise(state, building.Grid, building.Kind, building.Level, building.Plot, building.Turn)
+	end
 	local people = table.clone(state.People)
 	KingdomSim.Step(state, table.clone(CALM) :: any, TownConfig.StepSeconds)
 	state.People = people

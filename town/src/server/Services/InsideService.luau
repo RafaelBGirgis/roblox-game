@@ -1,5 +1,5 @@
 --!strict
--- The hero inside the golem (HERO.md, "Coming and going"), behind InsideConfig.Enabled. A player asks to go inside: the
+-- The hero inside the golem (HERO.md, "Coming and going"), behind Inside.On(). A player asks to go inside: the
 -- golem sits down where it stands and waits there (BodyService:BecomeHero), and the player's body, as the hero of its
 -- golem kind, stands at Inside.Start on a stage of its own, far from the island. Asking to leave, dying, leaving the game
 -- and anything that moves the golem or takes it into a fight end the visit: the player is the golem again where it sat.
@@ -185,7 +185,7 @@ function InsideService:Init(loaded: { [string]: any })
 end
 
 function InsideService:Start()
-	if not InsideConfig.Enabled then
+	if not Inside.On() then
 		return
 	end
 	Remotes.OnServerEvent("InsideEnter", onEnter)
