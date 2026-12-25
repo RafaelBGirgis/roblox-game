@@ -17,14 +17,21 @@ export type Footprint = {
 	Text: string?,
 	Help: { Icon: string, Text: string }?, -- a key that puts right what is wrong: digs, or lays a floor
 }
-export type Look = "Broken" | "Road" | "Rise" | "Focus"
-export type Marker = { Position: Vector2, Look: Look }
+-- The last six are for check mode and for plans: how a building does, a site, and a plan that is not begun
+export type Look = "Broken" | "Road" | "Rise" | "Focus" | "Fine" | "Slow" | "Stopped" | "Waiting" | "Site" | "Plan"
+export type Marker = { Position: Vector2, Look: Look, Icon: string? } -- `Icon` instead of the look's own: what it lacks
 
 local LOOKS: { [string]: { Icon: string, Color: Color3 } } = {
 	Broken = { Icon = "Alert", Color = Theme.Berry },
 	Road = { Icon = "Road", Color = Theme.Berry },
 	Rise = { Icon = "Up", Color = Theme.Leaf },
 	Focus = { Icon = "House", Color = Theme.Honey },
+	Fine = { Icon = "Check", Color = Theme.Leaf },
+	Slow = { Icon = "Alert", Color = Theme.Honey },
+	Stopped = { Icon = "Alert", Color = Theme.Berry },
+	Waiting = { Icon = "Alert", Color = Theme.Sky },
+	Site = { Icon = "Hammer", Color = Theme.Stone },
+	Plan = { Icon = "Plus", Color = Theme.Sky:Lerp(Theme.OnColor, 0.25) },
 }
 local KEY_H = 44
 local BUBBLE_H = 26
@@ -332,7 +339,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			sign.BackgroundTransparency = 0.1
 			sign.BackgroundColor3 = LOOKS[marker.Look].Color
 			edge.Color = Theme.OnColor
-			Icons.Draw(icon, LOOKS[marker.Look].Icon)
+			Icons.Draw(icon, marker.Icon or LOOKS[marker.Look].Icon)
 		end
 		for index = #wanted + 1, #pool do
 			pool[index].Visible = false

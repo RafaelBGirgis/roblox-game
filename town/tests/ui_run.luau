@@ -5,6 +5,8 @@ local roblox = require("@lune/roblox")
 local Stub = require("./ui_stub")
 local Loader = Stub.Loader
 local States = require("./ui_state")(Loader)
+-- The rules of city planning; a stand-in for them while they are not joined (see ui_rules.luau)
+local Rules = require("./ui_rules")(Loader)
 local Vector2, Vector3 = roblox.Vector2, roblox.Vector3
 
 local clock = 100
@@ -1257,6 +1259,668 @@ do
 				local where = `{w}x{h} house {level} at {share}`
 				show(where, view, root, w, h, state, house, false)
 				sweep(where, root, w, h)
+			end
+		end
+	end
+end
+
+-- City planning ------------------------------------------------------------------------------------------------------------------
+
+-- Rows: wall to wall along a road and round its corner, straight where there is none, never through what stands there
+do
+	local Plans = ui("CityPlans")
+	local function roads(state, id, cells)
+		local land = state.Land[id]
+		local text = string.split(Land.CellsOf(state, id), "")
+		for _, cell in cells do
+			text[cell] = "r"
+		end
+		land.Cells = table.concat(text)
+	end
+	-- Every one of a row fits after those before it, as the server will see them one by one
+	local function sound(where, state, id, kind, row)
+		local work = table.clone(state)
+		work.Buildings = table.clone(state.Buildings)
+		for index, spot in row do
+			check(Grid.Fits(work, id, kind, spot.Plot, spot.Turn), `{where}: number {index} of the row fits`)
+			States.Building(work, kind, id, 1, 1, { Plot = spot.Plot, Turn = spot.Turn })
+		end
+	end
+	local id = "LeftShoulder"
+	local info = Grid.Of(id)
+	local state = States.New()
+	state.Open[id] = true
+	local first, far = Grid.Cell(id, 3, 4), Grid.Cell(id, info.Columns - 1, 4)
+	check(Grid.Fits(state, id, "House", first, 0), "a house fits on the open deck")
+	local straight = Plans.Row(state, id, "House", first, 0, far, 12)
+	check(#straight >= 3, `a straight row has several houses: {#straight}`)
+	same(straight[1].Plot, first, "the row begins where the first one stands")
+	sound("straight", state, id, "House", straight)
+	for _, spot in straight do
+		local _, row = Grid.At(id, spot.Plot)
+		same(row, 4, "a straight row stays in its line")
+	end
+	same(#Plans.Row(state, id, "House", first, 0, far, 2), 2, "a row is never longer than it may be")
+	same(#Plans.Row(state, id, "House", first, 0, first, 12), 1, "no drag, no row")
+	-- Something in the way is left out, and the row goes on behind it
+	local blocked = States.New()
+	blocked.Open[id] = true
+	local second = straight[2]
+	local stone = States.Building(blocked, "House", id, 1, 1, { Plot = second.Plot, Turn = 0 })
+	local around = Plans.Row(blocked, id, "House", first, 0, far, 12)
+	sound("round a house", blocked, id, "House", around)
+	for _, spot in around do
+		check(spot.Plot ~= stone.Plot, "a row leaves out what is in the way")
+	end
+	check(#around >= 2, "and goes on behind it")
+	-- Along a road: every door on the road; round the corner the houses turn with it
+	local town = States.New()
+	town.Open[id] = true
+	local street = {}
+	local corner = math.min(info.Columns - 3, 16)
+	for column = 2, corner do
+		table.insert(street, Grid.Cell(id, column, 9))
+	end
+	for row = 10, math.min(info.Rows - 1, 17) do
+		table.insert(street, Grid.Cell(id, corner, row))
+	end
+	roads(town, id, street)
+	local function onRoad(spot)
+		for _, cell in Grid.Front(id, "House", spot.Plot, spot.Turn) do
+			if table.find(street, cell) then
+				return true
+			end
+		end
+		return false
+	end
+	local start = nil
+	for turn = 0, 3 do
+		for row = 5, 8 do
+			local plot = Grid.Cell(id, 3, row)
+			if start == nil and Grid.Fits(town, id, "House", plot, turn) and onRoad({ Plot = plot, Turn = turn }) then
+				start = { Plot = plot, Turn = turn }
+			end
+		end
+	end
+	check(start ~= nil, "a house can stand with its door on the road")
+	if start then
+		local _, startRow = Grid.At(id, start.Plot)
+		local along = Plans.Row(town, id, "House", start.Plot, start.Turn, Grid.Cell(id, corner - 3, startRow), 12)
+		check(#along >= 3, `a row along the road has several houses: {#along}`)
+		sound("along the road", town, id, "House", along)
+		for index, spot in along do
+			check(onRoad(spot), `along the road: number {index} has its door on the road`)
+			same(spot.Turn, start.Turn, "along a straight road they all face the same way")
+		end
+		local goal = Grid.Cell(id, corner + (if startRow < 9 then 2 else -2), math.min(info.Rows - 2, 15))
+		local bent = Plans.Row(town, id, "House", start.Plot, start.Turn, goal, 12)
+		sound("round the corner", town, id, "House", bent)
+		local turned = 0
+		for index, spot in bent do
+			check(onRoad(spot), `round the corner: number {index} has its door on the road`)
+			turned += if spot.Turn ~= start.Turn then 1 else 0
+		end
+		check(turned > 0, `round the corner the houses turn with the road: {#bent} houses`)
+		local parts = Plans.Parts("House", id, bent)
+		check(#parts >= 2, "and are sent as one part for each way they face")
+		local sum = 0
+		for _, part in parts do
+			sum += #part.Plots
+		end
+		same(sum, #bent, "every house of the row is in a part")
+	end
+	-- Inside the golem a row lies on the floor, side by side
+	local cave = States.New()
+	local dug = string.split(Land.CellsOf(cave, "Chest"), "")
+	local spot = nil
+	for _, row in { 24, 23, 25, 22 } do
+		for column = 4, 30 do
+			local plot = Grid.Cell("Chest", column, row)
+			if spot == nil and Grid.Fits(cave, "Chest", "House", plot, 0) then
+				spot = plot
+			end
+		end
+	end
+	if spot then
+		local column, row = Grid.At("Chest", spot)
+		local inside = Plans.Row(cave, "Chest", "House", spot, 0, Grid.Cell("Chest", column + 8, row - 3), 12)
+		sound("in the chest", cave, "Chest", "House", inside)
+		for _, one in inside do
+			local _, r = Grid.At("Chest", one.Plot)
+			same(r, row, "a row in a cave stays on its floor")
+		end
+	end
+	check(#dug > 0, "the chest has cells")
+end
+
+-- Plans ahead of the server: seen at once, sent in order, undone and done again, and back to the truth when it says no
+do
+	local Plans, Planning = ui("CityPlans"), ui("CityRules")
+	local id = "LeftShoulder"
+	local sent, patches, lost = {}, {}, 0
+	local strokes = { Undone = 0 }
+	strokes.CanUndo = function()
+		return (strokes.Kept or 0) > 0
+	end
+	strokes.CanRedo = function()
+		return false
+	end
+	strokes.Undo = function()
+		strokes.Kept -= 1
+		strokes.Undone += 1
+		return 1
+	end
+	strokes.Redo = function()
+		return 0
+	end
+	local unbuilt = {}
+	local host = {}
+	local plans = Plans.new({
+		Send = function(name, ...)
+			table.insert(sent, { Name = name, ... })
+		end,
+		Patch = function(patch)
+			table.insert(patches, patch)
+		end,
+		Host = function()
+			return host
+		end,
+		Strokes = strokes,
+		Unbuild = function(kind, grid, plot)
+			table.insert(unbuilt, plot)
+			return true, nil
+		end,
+		Rebuild = function()
+			return true
+		end,
+		Lost = function()
+			lost += 1
+		end,
+	})
+	local server = States.New()
+	server.Open[id] = true
+	server.MostPeople = 40
+	server.Goods.Wood = 0
+	local function seen()
+		local copy = table.clone(server)
+		copy.Buildings = table.clone(server.Buildings)
+		copy.Goods = table.clone(server.Goods)
+		plans.Foresee(copy)
+		return copy
+	end
+	-- The server does what was sent, and says so
+	local function answer()
+		local from = #sent
+		clock += 0.5
+		plans.Step(clock, false)
+		for index = from + 1, #sent do
+			local call = sent[index]
+			if call.Name == "Plan" then
+				Rules.Sim.Plan(server, call[1], call[2], call[3], call[4], call[5])
+			elseif call.Name == "Unplan" then
+				Rules.Sim.Unplan(server, call[1])
+			elseif call.Name == "PlansWait" then
+				Rules.Sim.SetPlansWait(server, call[1])
+			elseif call.Name == "Move" then
+				Rules.Sim.Move(server, call[1], call[2], call[3], call[4])
+			end
+		end
+		plans.Meet(server, nil)
+		return #sent - from
+	end
+	plans.Meet(server, nil)
+	same(#plans.List(), 0, "no plans at first")
+	check(not plans.CanUndo(id), "and nothing to undo")
+	local row = Plans.Row(server, id, "House", Grid.Cell(id, 3, 4), 0, Grid.Cell(id, 14, 4), 3)
+	same(#row, 3, "three houses in a row")
+	local built, planned, reason = plans.Lay(seen(), Plans.Parts("House", id, row), true)
+	same(built, 0, "without wood nothing is built")
+	same(planned, 3, "three are planned")
+	same(reason, nil, "and nothing is wrong with that")
+	same(#plans.List(), 3, "they are seen at once")
+	same(#sent, 0, "before anything is sent")
+	for _, plan in plans.List() do
+		check(Plans.IsPlan(plan.Id), "a plan's id on the screen is one no building has")
+		check(plan.PlanId == nil, "the server's id is not known yet")
+	end
+	local future = seen()
+	same(#future.Buildings, 3, "what is foreseen has them as sites")
+	check(not Grid.Fits(future, id, "House", row[2].Plot, 0), "so nothing else goes there")
+	check(#patches > 0, "the picture is told")
+	local shown = patches[#patches].Buildings or {}
+	check(#shown > 0 and shown[1].Id < 0 and shown[1].Progress <= UiConfig.PlanProgress, "as sites that have not begun")
+	same(answer(), 1, "one call for the row")
+	same(sent[1].Name, "Plan", "the Plan remote")
+	same(#sent[1][3], 3, "with three plots")
+	same(sent[1][5], true, "to be built as soon as they can be")
+	same(#Planning.Plans(server), 3, "the rules took all three")
+	same(#plans.List(), 3, "and the screen still shows three")
+	check(plans.List()[1].PlanId ~= nil, "now by the server's ids")
+	check(not plans.Busy(), "nothing is on its way any more")
+	-- Cancel one
+	local gone = plans.List()[2]
+	local count = plans.Unplan({ gone.Id })
+	same(count, 1, "one plan cancelled")
+	same(#plans.List(), 2, "gone at once")
+	check(plans.At(id, gone.Plot) == nil, "nothing is planned there any more")
+	check(Grid.Fits(seen(), id, "House", gone.Plot, 0), "and the spot is free on the screen")
+	answer()
+	same(sent[#sent].Name, "Unplan", "the Unplan remote")
+	same(sent[#sent][1][1], gone.PlanId, "with the server's id")
+	same(#Planning.Plans(server), 2, "two are left with the rules")
+	-- Undo and redo, in one order
+	check(plans.CanUndo(id), "the cancelling can be undone")
+	local ok = plans.Undo(id, seen())
+	check(ok, "undo plans it again")
+	same(#plans.List(), 3, "three again")
+	answer()
+	same(#Planning.Plans(server), 3, "with the rules too")
+	ok = plans.Undo(id, seen())
+	check(ok, "undo again takes the row away")
+	same(#plans.List(), 0, "all three, also the one that was planned again")
+	answer()
+	same(#Planning.Plans(server), 0, "with the rules too")
+	check(plans.CanRedo(id), "it can be done again")
+	ok = plans.Redo(id, seen())
+	check(ok, "redo lays the row out again")
+	same(#plans.List(), 3, "three once more")
+	answer()
+	same(#Planning.Plans(server), 3, "with the rules")
+	check(not plans.CanUndo("RightShoulder"), "undo belongs to the part of the golem it happened on")
+	-- A stroke and a building by hand stand in the same line
+	strokes.Kept = 1
+	plans.Stroke(id)
+	plans.Built("House", id, Grid.Cell(id, 3, 12), 0)
+	ok = plans.Undo(id, seen())
+	check(ok and #unbuilt == 1, "the last thing was a building: its site is taken away")
+	ok = plans.Undo(id, seen())
+	check(ok and strokes.Undone == 1, "before it a stroke: CityStrokes undoes it")
+	same(#plans.List(), 3, "the plans were not touched")
+	-- The server says no: the screen is back at the truth
+	local full = seen()
+	local more = Plans.Row(full, id, "House", Grid.Cell(id, 3, 12), 0, Grid.Cell(id, 14, 12), 2)
+	plans.Lay(full, Plans.Parts("House", id, more), true)
+	same(#plans.List(), 3 + #more, "more plans on the screen")
+	clock += 0.5
+	plans.Step(clock, false)
+	check(plans.OldestSent() ~= nil, "sent, and not answered")
+	plans.Refused()
+	same(#plans.List(), 3, "refused: only what the server has is shown")
+	check(not plans.Busy(), "and nothing waits")
+	-- It never answers
+	plans.Lay(seen(), Plans.Parts("House", id, more), true)
+	clock += 0.5
+	plans.Step(clock, false)
+	clock += 60
+	plans.Step(clock, false)
+	same(lost, 1, "an answer that never comes is given up")
+	same(#plans.List(), 3, "and the screen is back at the truth")
+	-- Wood comes: a plan is built now
+	server.Goods.Wood = 500
+	plans.Meet(server, nil)
+	local one = plans.List()[1]
+	local paid = plans.BuildNow(seen(), one.Id)
+	check(paid, "a plan that can be paid is built now")
+	same(#plans.List(), 2, "it leaves the list")
+	answer()
+	same(#Planning.Plans(server), 2, "with the rules too")
+	same(#server.Buildings, 1, "and stands as a site")
+	-- Moving
+	local site = server.Buildings[1]
+	local to = Grid.Cell(id, 16, 14)
+	local moved, why = plans.Move(seen(), site.Id, id, to, 0)
+	check(moved, `a building moves: {why}`)
+	local after = seen()
+	for _, building in after.Buildings do
+		if building.Id == site.Id then
+			same(building.Plot, to, "it is foreseen where it goes")
+		end
+	end
+	local taken = plans.Move(seen(), site.Id, id, plans.List()[1].Plot, 0)
+	check(not taken, "not onto a plan")
+	local from = site.Plot
+	answer()
+	same(sent[#sent].Name, "Move", "the Move remote")
+	same(site.Plot, to, "the rules moved it")
+	ok = plans.Undo(id, seen())
+	check(ok, "undo moves it back")
+	answer()
+	same(site.Plot, from, "with the rules too")
+	ok = plans.Redo(id, seen())
+	answer()
+	check(ok and site.Plot == to, "and redo moves it again")
+	-- Waiting
+	plans.SetWait(true)
+	check(plans.Waits(), "plans wait at once")
+	answer()
+	check(Planning.Waits(server), "with the rules too")
+	plans.Clear()
+	same(#plans.List(), 0, "all cleared")
+	check(not plans.Waits(), "an empty list does not wait")
+	answer()
+	same(#Planning.Plans(server), 0, "no plans with the rules")
+	check(not Planning.Waits(server), "and no waiting")
+	-- No more than there may be
+	local crowd = States.New()
+	crowd.MostPeople = 40
+	crowd.Goods.Wood = 0
+	for _, part in { "LeftShoulder", "RightShoulder" } do
+		crowd.Open[part] = true
+	end
+	local many = Plans.new({
+		Send = function() end,
+		Patch = function() end,
+		Host = function()
+			return host
+		end,
+		Strokes = strokes,
+		Unbuild = function()
+			return true, nil
+		end,
+		Rebuild = function()
+			return true
+		end,
+		Lost = function() end,
+	})
+	many.Meet(crowd, nil)
+	local last = nil
+	for _ = 1, 200 do
+		local work = table.clone(crowd)
+		work.Buildings = {}
+		many.Foresee(work)
+		local found = false
+		for _, part in { "LeftShoulder", "RightShoulder" } do
+			for cell = 1, Grid.Of(part).Columns * Grid.Of(part).Rows do
+				if not found and Grid.Fits(work, part, "Lantern", cell, 0) then
+					found = true
+					local _, laid, said =
+						many.Lay(work, { { Kind = "Lantern", Grid = part, Turn = 0, Plots = { cell } } }, true)
+					last = if laid == 0 then said else nil
+				end
+			end
+		end
+		if last or not found then
+			break
+		end
+	end
+	check(#many.List() <= Planning.MostPlans, `never more plans than there may be: {#many.List()}`)
+	if #many.List() == Planning.MostPlans then
+		check(type(last) == "string" and #last > 0, "and the player is told why")
+	end
+end
+
+-- Check mode: one sign each, the worst first, and words a child can read
+do
+	local Check, Planning = ui("CityCheck"), ui("CityRules")
+	local town = States.Village()
+	town.Buildings[2].Health = 0.1
+	States.Building(town, "Lantern", "LeftShoulder", 15, 9, { Progress = 0.4 })
+	local report = Check.Report(town, "LeftShoulder")
+	local here = 0
+	for _, building in town.Buildings do
+		here += if building.Grid == "LeftShoulder" then 1 else 0
+	end
+	same(#report.Signs, here, "one sign for each building of the district")
+	local looks = {}
+	for _, sign in report.Signs do
+		looks[sign.Look] = (looks[sign.Look] or 0) + 1
+		same(sign.Building.Grid, "LeftShoulder", "only this district's")
+	end
+	same(looks.Broken, 1, "the broken one")
+	same(looks.Site, 1, "the one being built")
+	check((looks.Stopped or 0) >= 1, "the one without a road stands still")
+	check((looks.Slow or 0) >= 1, "slow ones")
+	check((looks.Fine or 0) >= 1, "and fine ones")
+	check(
+		#report.Problems >= 1 and #report.Problems <= UiConfig.ProblemsShown,
+		`at most three problems: {#report.Problems}`
+	)
+	same(report.Problems[1].Id, town.Buildings[2].Id, "the worst comes first")
+	same(report.Problems[1].Text, "Broken", "in a word")
+	local last = math.huge
+	for _, problem in report.Problems do
+		local building = Words.Building(town, problem.Id)
+		local _, weight, brief = Check.Grade(building)
+		check(weight > 0 and weight <= last, "problems are in order, the worst first")
+		last = weight
+		same(problem.Text, brief, "a problem says what its sign says")
+		check(#problem.Text <= 18 and not string.find(problem.Text, "\u{2014}"), `short words: {problem.Text}`)
+	end
+	check(string.find(report.Text, "fine") ~= nil, `the line counts them: {report.Text}`)
+	local calm = States.New()
+	local fine = Check.Report(calm, "LeftShoulder")
+	same(#fine.Problems, 0, "an empty district has no problems")
+	-- Every reason the rules know has its sign and its words
+	for _, lacks in { "Road", "Workers", "Weather", "Room", "Food", "Coins", "Mood", "Shore", "Wood", "Repair" } do
+		local building = States.Building(States.New(), "Sawmill", "LeftShoulder", 5, 5, { Lacks = lacks, Work = 0 })
+		local look, weight, brief, icon = Check.Grade(building)
+		check(look ~= "Fine" and weight > 0, `{lacks}: a sign that something is wrong`)
+		check(#brief > 0 and #brief <= 18 and #icon > 0, `{lacks}: a few words and a picture: {brief}`)
+	end
+	same(Check.ReachText({ Homes = { 1, 2, 3, 4, 5, 6, 7, 8 }, Fresh = 5 }), "Reaches 8 homes, 5 of them new.", "reach")
+	same(Check.ReachText({ Homes = {}, Fresh = 0 }), "Reaches no homes from here.", "no reach")
+	check(string.find(Check.ReachText({ Homes = { 1 }, Fresh = 1 }), "1 home") ~= nil, "one home")
+	local services = Check.Services(States.Kingdom(), { Market = true })
+	check(#services >= 2, "a kingdom knows several services")
+	for _, service in services do
+		same(service.On, service.Id == "Market", `{service.Id} reaches or not`)
+		check(#service.Name > 0 and #service.Icon > 0, "with a name and a picture")
+	end
+	-- The rules are asked ten times a second at most, however fast the hand moves
+	local asker = Check.new()
+	local state = States.Village()
+	local time = 500
+	local fresh = 0
+	for frame = 1, 120 do
+		time += 1 / 60
+		local _, new =
+			asker.Cover(state, "Market", "LeftShoulder", Grid.Cell("LeftShoulder", 3 + frame % 9, 9), 0, time)
+		fresh += if new then 1 else 0
+		asker.Around(state, "LeftShoulder", Grid.Cell("LeftShoulder", 3 + frame % 7, 9), 0, time)
+	end
+	check(asker.Asked <= 21, `two seconds of moving ask the rules at most 20 times: {asker.Asked}`)
+	check(asker.Asked >= 10 and fresh >= 5, `and often enough to follow the hand: {asker.Asked}`)
+	local before = asker.Asked
+	for _ = 1, 60 do
+		time += 1 / 60
+		asker.Cover(state, "Market", "LeftShoulder", Grid.Cell("LeftShoulder", 5, 9), 0, time)
+	end
+	check(asker.Asked - before <= 1, "a hand that rests asks once")
+	asker.Forget()
+	time += 1
+	local _, again = asker.Cover(state, "Market", "LeftShoulder", Grid.Cell("LeftShoulder", 5, 9), 0, time)
+	check(again, "after the kingdom changed it is asked anew")
+	local cover = Planning.Cover(state, "Market", "LeftShoulder", Grid.Cell("LeftShoulder", 6, 9), 0)
+	check(
+		type(cover.Homes) == "table" and cover.Fresh <= #cover.Homes,
+		"what a market reaches: homes, some of them new"
+	)
+end
+
+-- The planning screens at every size: keys for thumbs, on the screen, apart, and nothing too small to read
+do
+	local Check = ui("CityCheck")
+	local function readable(where, root, w, h)
+		for _, entry in Stub.Rects(root, w, h) do
+			local object = entry.Object
+			-- The pages and keys of planning; the hints of older keys are not looked at here
+			local mine = string.find(entry.Path, "^/Panel/")
+				or string.find(entry.Path, "^/Check")
+				or string.find(entry.Path, "^/Plans")
+			if mine and (object:IsA("TextLabel") or object:IsA("TextButton")) and object.Text ~= "" then
+				check(object.TextSize >= 11, `{where}: {entry.Path} is written at {object.TextSize} px`)
+				check(not string.find(object.Text, "\u{2014}"), `{where}: {entry.Path} has a long dash`)
+			end
+		end
+	end
+	local function has(root, w, h, path)
+		for _, key in keysOf(root, w, h) do
+			if string.find(key.Path, path) then
+				return key
+			end
+		end
+		return nil
+	end
+	for _, size in SIZES do
+		local w, h = size[1], size[2]
+		local build = Layout.Build(w, h)
+		local where = `plans {w}x{h}`
+		for _, name in { "Check", "Plans" } do
+			local box = build[name]
+			inside(where, name, box, w, h)
+			check(box.W >= TAP and box.H >= TAP, `{where}: {name} is too small: {box.W}x{box.H}`)
+			for _, other in { "Figure", "Goods", "Done", "Tools", "Panel", "Header" } do
+				check(not Layout.Overlap(box, build[other]), `{where}: {name} lies over {other}`)
+			end
+			for index, other in build.Corner do
+				check(not Layout.Overlap(box, other), `{where}: {name} lies over corner key {index}`)
+			end
+		end
+		check(not Layout.Overlap(build.Check, build.Plans), `{where}: Check lies over Plans`)
+		for _, input in { "Touch", "Keys" } do
+			if input == "Keys" and h < 500 then
+				continue
+			end
+			local touch = input == "Touch"
+			local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(w, h) })
+			local view = BuildView.new(root, nothing)
+			view.Apply(build, input)
+			view.SetTools(Words.Tools(kingdom, "LeftShoulder"), "Place", true, true)
+			view.SetGoods(Words.Bar(kingdom, build.GoodsShown))
+			where = `plans {w}x{h} {input}`
+			-- A new player: no key of planning anywhere
+			view.SetCorner(false, false, 0, false)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = Feed.Card(village, "House", "LeftShoulder", nil),
+				Status = "Tap where it goes, then build.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+			})
+			for _, name in { "/Check$", "/Plans$", "/Hold/Plan$", "/Hold/Row$" } do
+				check(has(root, w, h, name) == nil, `{where}: a new player has no key {name}`)
+			end
+			-- Every key at once: turn, row, place, plan, back; with the services, and with what a market reaches
+			view.SetCorner(true, false, 12, true)
+			for _, rowing in { false, true } do
+				view.SetHold({
+					Card = Feed.Card(kingdom, "House", "LeftShoulder", nil),
+					Status = "8 in a row: 6 built now, 2 planned.",
+					Good = true,
+					CanTurn = true,
+					CanPlace = true,
+					Place = "Plan it",
+					Keys = not touch,
+					Plan = true,
+					Row = true,
+					Rowing = rowing,
+					Services = Check.Services(kingdom, { Market = true, Tavern = true }),
+				})
+				sweep(`{where} hold, all keys`, root, w, h)
+				readable(`{where} hold, all keys`, root, w, h)
+				for _, name in { "/Check$", "/Plans$", "/Hold/Plan$", "/Hold/Row$", "/Hold/Place$", "/Hold/PutBack$" } do
+					check(has(root, w, h, name) ~= nil, `{where}: the key {name} is there`)
+				end
+			end
+			view.SetHold({
+				Card = Feed.Card(kingdom, "Market", "LeftShoulder", nil),
+				Status = "Tap where it goes, then build.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Plan = true,
+				Reach = Check.ReachText({ Homes = { 1, 2, 3, 4, 5, 6, 7, 8 }, Fresh = 5 }),
+			})
+			sweep(`{where} hold a market`, root, w, h)
+			readable(`{where} hold a market`, root, w, h)
+			local said = false
+			for _, entry in Stub.Rects(root, w, h) do
+				if entry.Object:IsA("TextLabel") and entry.Object.Text == "Reaches 8 homes, 5 of them new." then
+					said = true
+					inside(`{where}: the reach`, entry.Path, entry, w, h)
+				end
+			end
+			check(said, `{where}: what a market reaches is written`)
+			-- A planned building's card, that can be built and that can't
+			view.SetMode("Plan")
+			for _, can in { true, false } do
+				local cost = Words.KindCost(village, "Sawmill")
+				view.SetPlan({
+					Title = "Planned: Mushroom Cellar",
+					Text = "We need 12 more planks and 30 more wood. Then it is built.",
+					Cost = cost,
+					CanBuild = can,
+				})
+				sweep(`{where} plan card`, root, w, h)
+				readable(`{where} plan card`, root, w, h)
+			end
+			-- The list
+			view.SetMode("Plans")
+			for _, waits in { true, false } do
+				view.SetPlans({
+					Count = 60,
+					Waits = waits,
+					Cost = Words.Cost(village, { Wood = 1200, Planks = 240, Stone = 300 }, 6000),
+					Text = if waits
+						then "Laid out and waiting. Press Build them when you are ready."
+						else "Built one by one, as the goods come in.",
+				})
+				sweep(`{where} plans list`, root, w, h)
+				readable(`{where} plans list`, root, w, h)
+				local go = has(root, w, h, "/Plans/Go$")
+				check(go ~= nil, `{where}: the list has its key`)
+				local written = false
+				for _, entry in Stub.Rects(root, w, h) do
+					local object = entry.Object
+					local label = object:IsA("TextLabel") or object:IsA("TextButton")
+					if
+						go
+						and string.find(entry.Path, go.Path, 1, true) == 1
+						and label
+						and object.Text == (if waits then "Build them" else "Wait")
+					then
+						written = true
+					end
+				end
+				check(written, `{where}: the key of the list says {if waits then "Build them" else "Wait"}`)
+			end
+			-- Check mode: three problems, one, none
+			view.SetMode("Check")
+			view.SetCorner(true, true, 3, false)
+			local three = {
+				{ Id = 1, Name = "Mushroom Cellar", Text = "Waiting for wood", Icon = "Wood", Look = "Waiting" },
+				{ Id = 2, Name = "Weaver", Text = "No road", Icon = "Road", Look = "Stopped" },
+				{ Id = 3, Name = "Rain Barrel", Text = "Bad weather", Icon = "Outside", Look = "Slow" },
+			}
+			for count = 3, 0, -1 do
+				local problems = {}
+				for index = 1, count do
+					problems[index] = three[index]
+				end
+				view.SetCheck({
+					Title = "Check: Left Shoulder",
+					Text = "2 fine, 2 slow, 1 stands still, 1 broken, 1 being built.",
+					Problems = problems,
+				})
+				sweep(`{where} check with {count}`, root, w, h)
+				readable(`{where} check with {count}`, root, w, h)
+				local found = 0
+				for _, key in keysOf(root, w, h) do
+					found += if string.find(key.Path, "/Check/Problem%d$") then 1 else 0
+				end
+				same(found, count, `{where}: a key for each problem`)
+			end
+			-- The Move key of a building's card
+			view.SetMode("Building")
+			for _, building in village.Buildings do
+				view.SetBuilding(Feed.Inspect(village, building, Feed.RepairWood(village, building), false))
+				check(has(root, w, h, "/Building/Move$") ~= nil, `{where}: a {building.Kind} can be moved`)
+				sweep(`{where} card of a {building.Kind} with the corner keys`, root, w, h)
 			end
 		end
 	end

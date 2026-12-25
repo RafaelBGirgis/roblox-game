@@ -8,6 +8,8 @@ local Stub = require("../ui_stub")
 local Loader = Stub.Loader
 
 local States = require("../ui_state")(Loader)
+-- The rules of city planning; a stand-in for them while they are not joined (see ui_rules.luau)
+local Rules = require("../ui_rules")(Loader)
 local function ui(name)
 	return Loader.Require(`src/client/Ui/{name}.luau`)
 end
@@ -277,6 +279,227 @@ build("card_courtiers_phone", kingdom, 740, 302, "Touch", "RightShoulder", "Plac
 	view.SetMode("Building")
 	view.SetBuilding(CityFeed.Inspect(kingdom, house, nil, true))
 end)
+
+-- City planning: phone, desktop, and the smallest phone -----------------------------------------------------------------
+do
+	local CityCheck = ui("CityCheck")
+	local KingdomSim = Rules.Sim
+	local SCREENS = {
+		{ "phone", 740, 360, "Touch" },
+		{ "desktop", 1400, 820, "Keys" },
+		{ "small", 568, 262, "Touch" },
+	}
+	local function corner(view, count, checking)
+		view.SetCorner(true, checking == true, count, false)
+	end
+	-- Where things are on the stand-in ground of ui.mjs
+	local function at(w, h, x, y)
+		return Vector2.new(w * (0.08 + x * 0.34), h * (0.3 + y * 0.55))
+	end
+	local function squares(marks, w, h, from, count)
+		local dots = {}
+		for index = 1, count do
+			local middle = at(w, h, from + index * 0.17, 0.2)
+			for dx = -1, 1 do
+				for dy = -1, 1 do
+					table.insert(dots, {
+						Position = middle + Vector2.new(dx * 13, dy * 9),
+						Size = 11,
+						Color = Theme.Leaf,
+						Transparency = 0.3,
+						Square = true,
+					})
+				end
+			end
+		end
+		marks.SetDots(dots)
+	end
+	for _, screen in SCREENS do
+		local name, w, h, input = screen[1], screen[2], screen[3], screen[4]
+		local touch = input == "Touch"
+		-- A thing in hand that can't be paid: its key plans it
+		local poor = States.Village()
+		poor.Goods.Planks = 4
+		build(`plan_hold_{name}`, poor, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 2)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(poor, "Sawmill", "LeftShoulder", nil),
+				Status = "Built when the goods are there.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Plan it",
+				Keys = not touch,
+				Plan = true,
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+		end)
+		-- A row of houses being dragged
+		build(`plan_row_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			local card = CityFeed.Card(village, "House", "LeftShoulder", nil)
+			local cost, coins = KingdomSim.CostOf(village, "House")
+			card.Cost = CityWords.Cost(village, CityWords.StrokeCost(cost, 8), coins * 8)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = card,
+				Status = "8 in a row: 6 built now, 2 planned.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Row = touch,
+				Rowing = true,
+				Services = CityCheck.Services(village, { Market = true }),
+			})
+			local low = at(w, h, 0, 0.1)
+			marks.SetFootprint({
+				Low = low,
+				High = low + Vector2.new(44, 34),
+				Plate = false,
+				Good = true,
+				Text = "8 in a row",
+			})
+			squares(marks, w, h, 0.08, 4)
+		end)
+		-- A market in hand: the homes it would reach light up
+		build(`plan_market_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(village, "Market", "LeftShoulder", nil),
+				Status = if touch then "Tap where it goes, then build." else "Click where it goes.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Plan = true,
+				Reach = CityCheck.ReachText({ Homes = { 1, 2, 3, 4, 5, 6, 7, 8 }, Fresh = 5 }),
+			})
+			local low = at(w, h, 0.45, 0.45)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+			local homes, dots = {}, {}
+			for index = 1, 8 do
+				local where = at(w, h, 0.05 + (index - 1) % 4 * 0.24, if index > 4 then 0.85 else 0.05)
+				table.insert(homes, { Position = where, Look = "Focus" })
+			end
+			for index = 0, 14 do
+				table.insert(dots, {
+					Position = at(w, h, 0.03 + index * 0.066, 0.52),
+					Size = 7,
+					Color = Theme.Sky,
+					Transparency = 0.25,
+				})
+			end
+			marks.SetMarkers(homes)
+			marks.SetDots(dots)
+		end)
+		-- A house in hand: which services reach the spot
+		build(`plan_house_{name}`, kingdom, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(kingdom, "House", "LeftShoulder", nil),
+				Status = if touch then "Tap where it goes, then build." else "Click where it goes. Drag for a row.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Plan = true,
+				Row = touch,
+				Services = CityCheck.Services(kingdom, { Market = true, Tavern = true, School = true }),
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(44, 34), Plate = false, Good = true })
+		end)
+		-- The list of plans
+		local planner = States.Village()
+		planner.Goods.Wood = 40
+		build(`plan_list_{name}`, planner, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 12)
+			view.SetMode("Plans")
+			local cost = CityWords.Cost(planner, { Wood = 120, Planks = 24 }, 60)
+			view.SetPlans({
+				Count = 12,
+				Waits = false,
+				Cost = cost,
+				Text = "Built one by one, as the goods come in.",
+			})
+			local signs = {}
+			for index = 1, 6 do
+				table.insert(signs, { Position = at(w, h, 0.1 + index * 0.13, 0.2), Look = "Plan" })
+			end
+			marks.SetMarkers(signs)
+		end)
+		-- A planned building's card
+		build(`plan_card_{name}`, planner, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 3)
+			view.SetMode("Plan")
+			local parts = CityWords.KindCost(planner, "Sawmill")
+			view.SetPlan({
+				Title = "Planned: Sawmill",
+				Text = `{CityWords.Missing(parts) or "We need 2 more planks."} Then it is built.`,
+				Cost = parts,
+				CanBuild = false,
+			})
+			marks.SetRing(at(w, h, 0.4, 0.4), 64, Theme.Honey)
+			marks.SetMarkers({
+				{ Position = at(w, h, 0.75, 0.15), Look = "Plan" },
+				{ Position = at(w, h, 0.9, 0.15), Look = "Plan" },
+			})
+		end)
+		-- A building's card, with Move; and the building in hand
+		build(`plan_move_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view)
+			corner(view, 0)
+			local building = village.Buildings[4]
+			view.SetMode("Building")
+			view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(village, building), false))
+		end)
+		build(`plan_moving_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			local card = CityFeed.Card(village, "Sawmill", "LeftShoulder", nil)
+			card.Name, card.Cost, card.Reason = "Move: Sawmill", {}, nil
+			card.Text, card.Flow, card.Workers = "Moving is free. It keeps all it has.", { From = {} }, nil
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = card,
+				Status = if touch then "Tap where it goes, then put it down." else "Click where it goes.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Put it here",
+				Keys = not touch,
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+		end)
+		-- Check mode
+		local troubled = States.Village()
+		troubled.Buildings[2].Health = 0.2
+		States.Building(troubled, "House", "LeftShoulder", 12, 13)
+		States.Building(troubled, "Lantern", "LeftShoulder", 15, 9, { Progress = 0.4 })
+		build(`plan_check_{name}`, troubled, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0, true)
+			local report = CityCheck.Report(troubled, "LeftShoulder")
+			view.SetMode("Check")
+			view.SetCheck({ Title = "Check: Left Shoulder", Text = report.Text, Problems = report.Problems })
+			local signs = {}
+			for index, sign in report.Signs do
+				table.insert(signs, {
+					Position = at(w, h, 0.12 + (index - 1) % 4 * 0.24, if index > 4 then 0.75 else 0.2),
+					Look = sign.Look,
+					Icon = sign.Icon,
+				})
+			end
+			marks.SetMarkers(signs)
+		end)
+	end
+end
 
 local out = process.args[1] or "/tmp/city_ui.json"
 fs.writeFile(out, serde.encode("json", shots))
