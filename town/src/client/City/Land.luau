@@ -19,6 +19,7 @@ export type View = {
 	Cells: string, -- see GridConfig
 	Found: string, -- cave cells whose treasure is gone
 	Golem: string?, -- key of GolemConfig.Kinds
+	Sculpted: boolean?, -- the host wears the body made of meshes, whose rock goes right up to the caves
 	TownId: number,
 	Taken: { [number]: string }, -- cell → kind of the building on it
 	Paved: boolean, -- roads are laid with stone

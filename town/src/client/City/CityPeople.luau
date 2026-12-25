@@ -299,18 +299,16 @@ local function equip(person: Person, tool: string?, good: string?)
 	local h = H * person.Size
 	if good then
 		PeopleFigure.Give(person.Figure, LOAD, loadOf(person, good))
-	elseif person.Meshed and (tool == "Spear" and person.Role == "Soldier" or tool == nil) then
-		-- The figure has its weapon or its pack already
-		PeopleFigure.Give(person.Figure, LOAD, nil)
-	elseif tool then
+	elseif tool and not (person.Meshed and tool == "Spear" and person.Role == "Soldier") then
 		local made = TOOLS[tool]
 		local place = CFrame.new(h * 0.27, h * 0.5 - person.Middle, -h * 0.18)
 		PeopleFigure.Give(person.Figure, LOAD, wear("Block", made.Size * h, place, made.Color, made.From))
-	elseif person.Role == "Traveller" then
+	elseif person.Role == "Traveller" and not person.Meshed then
 		local size = Vector3.new(0.4, 0.42, 0.24) * h
 		local place = CFrame.new(0, h * 0.42 - person.Middle, h * 0.26)
 		PeopleFigure.Give(person.Figure, LOAD, wear("Block", size, place, PEOPLE.Traveller.Pack, 2))
 	else
+		-- Nothing to carry, or a figure from Blender, which has its weapon or its pack already
 		PeopleFigure.Give(person.Figure, LOAD, nil)
 	end
 end

@@ -139,8 +139,7 @@ local LandStyle = {
 	FrameSlack = 0.12, -- of a view's half width: a grid just outside the picture stays
 	HideSeconds = 0.8, -- out of the picture this long before it goes
 	CaveWithin = 520, -- studs from the camera, of the chest
-	LimbWithin = 110, -- the limbs open when one is this near
-	LimbWithinOther = { High = 60, Medium = 0, Low = 0 } :: { [QualityName]: number },
+	LimbWithin = 110, -- in the inside view, limbs and skull open when one is this near
 	OtherFar = 200, -- from here on another golem gets half
 	DoorShut = 6,
 	DoorSeconds = 1,

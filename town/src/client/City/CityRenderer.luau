@@ -119,6 +119,7 @@ type Town = {
 	Seen: { [GridId]: boolean },
 	OutSince: { [GridId]: number }, -- when it left the picture
 	DoorShutAt: number?,
+	InsideAt: number?, -- when the player was last in the inside view
 	Near: boolean,
 	Plan: Detail.Plan?,
 	Replan: boolean,
@@ -372,6 +373,12 @@ local function readSpots(town: Town, id: GridId): string
 end
 
 local NOBODY: { [number]: string } = {}
+
+local function sculpted(town: Town): boolean
+	local shell = town.Host:FindFirstChild(Golem.Folder)
+	return shell ~= nil and shell:GetAttribute(Golem.Sculpted) == true
+end
+
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
 	if isMouth(town.Host, id) then
@@ -393,18 +400,19 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Cells = cellsOf(town, id),
 		Found = if land and type(land.Found) == "string" then land.Found else "",
 		Golem = state.Golem,
+		Sculpted = sculpted(town),
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{InnerLand.Sign(view)}`
+	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
 local function newJob(town: Town, view: Land.View, look: string, level: number): Job
-	local key = `{level}{view.Golem}{view.Paved}`
+	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}`
 	local known = town.Memos[view.Id]
 	if known == nil or known.Key ~= key then
 		known = { Key = key, Memo = Land.Memo() }
@@ -1345,7 +1353,13 @@ local function show(town: Town, id: GridId, seen: boolean)
 	town.Squeeze = 1
 end
 
--- Which grids are in sight of the camera. Limbs and skull open only when somebody is near.
+-- The inside view: the player plans one of the own golem's caves. Only then are limbs and skull open; otherwise, and on
+-- every other golem, they are solid rock, and the chest alone has an opening.
+local function lookingInside(): boolean
+	return focus ~= nil and GridConfig.Grids[focus].Kind == "Cave"
+end
+
+-- Which grids are in sight of the camera
 local function look(town: Town, camera: Camera, now: number)
 	local frame = camera.CFrame
 	local size = camera.ViewportSize
@@ -1360,7 +1374,14 @@ local function look(town: Town, camera: Camera, now: number)
 		town.DoorShutAt = town.DoorShutAt or now
 		open = now - (town.DoorShutAt :: number) < LandStyle.DoorSeconds -- still closing
 	end
-	local limbs = if town.Mine then LandStyle.LimbWithin else LandStyle.LimbWithinOther[quality]
+	-- What is in a limb stays there until its stone has closed over it
+	local inside = town.Mine and lookingInside()
+	if inside then
+		town.InsideAt = now
+	end
+	local limbs = if inside or now - (town.InsideAt or -math.huge) < LandStyle.DoorSeconds
+		then LandStyle.LimbWithin
+		else 0
 	-- The hero's stage (HERO.md): the camera stands in the grids themselves, and the distances above, which are studs
 	-- on a golem, mean nothing at its size. Whatever is in the picture there is seen.
 	local stage = isStage(town.Host)
@@ -1396,8 +1417,8 @@ local function look(town: Town, camera: Camera, now: number)
 				local wide, long = grid.Columns * CELL / 2, grid.Rows * CELL / 2
 				local middle = center + Vector3.new(0, if grid.Kind == "Cave" then long else 0, 0)
 				local radius = math.sqrt(wide * wide + long * long) + 0.25
-				local inside = Detail.InPicture(frame, half, base * (middle * scale), radius * scale)
-				if inside then
+				local shown = Detail.InPicture(frame, half, base * (middle * scale), radius * scale)
+				if shown then
 					town.OutSince[id] = nil
 				elseif before then
 					local since = town.OutSince[id] or now
@@ -1835,7 +1856,7 @@ function CityRenderer.DoorGoal(host: Model, id: GridId): number
 	if town == nil or town.Lands[id] == nil or not town.Seen[id] or town.DoorShutAt ~= nil then
 		return 0
 	end
-	return 100
+	return if town.Host:GetAttribute("Stage") == true or (town.Mine and lookingInside()) then 100 else 0
 end
 
 -- Parts in the world for a golem: what was counted, and what is allowed.

@@ -117,8 +117,8 @@ local TREASURES: { [string]: (b: Kit.Sketch, spot: CFrame, more: boolean) -> () 
 -- The ring of stone round the opening of a limb, in place of the stones that have drawn back
 local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: number)
 	local shell = GridConfig.Shells[view.Id]
-	if shell == nil then
-		return
+	if shell == nil or view.Sculpted then
+		return -- a sculpted body has its rock around the cave already
 	end
 	local grid = GridConfig.Grids[view.Id]
 	-- The box of stone, in the space the cave is drawn in
