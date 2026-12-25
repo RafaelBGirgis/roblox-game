@@ -77,13 +77,17 @@ function Moss.Build(parent: Instance): Model
 	local hair: { [BasePart]: number } = {}
 	local function comb()
 		for part, out in hair do
+			if part.Name == "Moss" then
+				part:Destroy() -- the sculpted brows have moss of their own
+				continue
+			end
 			part.CFrame += base:VectorToWorldSpace(Vector3.new(0, 0, -out * scale))
 		end
 	end
 	local sculpted = dress()
 	if not sculpted then
-		Golem.WhenSculpted(function(kind: string)
-			if kind == "Fieldstone" and model.Parent and dress() then
+		Golem.WhenSculpted("Fieldstone", function()
+			if model.Parent and dress() then
 				comb()
 			end
 		end)

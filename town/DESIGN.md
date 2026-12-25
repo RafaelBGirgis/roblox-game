@@ -150,16 +150,53 @@ and create other areas and fit certain things within their body." This replaces 
   the "Dug" event that follows is not played again, and without one the rock is back after `StyleConfig.Cave.GuessSeconds`.
 - **Digging**: paint with a finger, the mouse or a stick; rock crumbles at once, tiny people cheer. Tools: Dig, Fill, Place.
 
+## Meshes
+
+Everything modelled in Blender comes into the game without an upload: as text in ModuleScripts that the server turns into
+MeshParts after it has started.
+
+1. Model it. Write it from Python with `art/pack.py`: `out = pack.start("Trees")`, then `pack.write_object(out, "Oak", object)` or
+   `pack.write(out, "Oak", V, T, C)`. That makes `src/server/Sculpture/Trees`. Never edit those files. Commit the script that
+   models it under `art/<set>/`.
+2. Name the set in `Config/MeshConfig.luau`, with its `Order`. `Lazy` sets are only made when the server calls `Meshes.Want(set)`.
+3. Clone it on server or client: `Meshes.Get("Trees", "Oak")`, and `Meshes.When("Trees", redraw)`.
+
+Rules:
+
+- **Never wait for a mesh.** `Get` gives nil at first, and for good if Roblox refuses. Draw the parts you have now, and draw again in `When`.
+- One mesh for one thing that moves or repeats. No textures, only vertex colours; leave `Color` white or nearly so. Windows and lamps that
+  glow stay small Neon parts.
+- Collision stays with plain invisible parts, or `CollisionFidelity.Box`; meshes come without any.
+- The front looks towards -Z, Y is up. The origin is the middle of the box, so set the foot with `Size.Y / 2`.
+- Repeat few shapes often, turned and scaled: a clone costs nearly nothing, a new shape costs memory on every phone.
+
+Loading: sets are made one after the other in their `Order`, a few milliseconds a frame. The golem's 62,000 triangles took 2.7 s in Studio.
+So: what the first minute shows gets a low `Order`, far regions, the mine and rare things are `Lazy`.
+
+Budget (Claude's targets; Studio on the Mac is measured, phones are not):
+
+| | triangles a mesh | a whole set |
+|---|---|---|
+| golem, each kind | 14,000 at most | 62,000 |
+| house, tree, rock, prop | 150 to 600 | |
+| landmark, castle, big creature | 1,500 to 4,000 | |
+| city buildings, all sets | | 120,000 |
+| overworld, all sets | | 120,000 |
+| mine, all sets | | 40,000 |
+
+These count different meshes in memory, not clones. The golem's set takes about 11 MB of graphics memory, so with two kinds of stone
+in use everything together is about 60 MB. If a phone can't take that, city and overworld are cut first. In view at once: at most
+500,000 triangles on a phone. Merge what never moves apart: one house is one mesh, not twenty.
+
 ## The sculpted golem
 
-Fieldstone golems wear a body modelled in Blender instead of stones put together from parts (`GolemConfig.Sculpted`).
+Golems wear a body modelled in Blender, one for each kind, instead of stones put together from parts (`GolemConfig.Sculpted`).
 
 1. `lune run tests/preview/body_dump.luau /tmp/body.json` writes the skeleton, the rooms and the decks.
-2. `python3 art/golem/sculpt.py /tmp/body.json /tmp/gol` models the body around them (numpy, scipy, scikit-image).
-3. `python3 art/golem/export.py /tmp/gol /tmp/body.json /tmp/golem.fbx src/shared/Config/GolemMeshData.luau src/server/Sculpture/Fieldstone`
-   makes it light (Blender's `bpy`) and writes it as ModuleScripts.
+2. `python3 art/golem/sculpt.py /tmp/body.json /tmp/gol Fieldstone` models the body around them (numpy, scipy, scikit-image).
+3. `python3 art/golem/export.py /tmp/gol /tmp/body.json Fieldstone` makes it light (Blender's `bpy`) and writes it as a set.
 4. `python3 art/golem/render.py /tmp/gol picture.png` shows it.
 
-Nothing is uploaded: `SculptService` makes the meshes when the server starts and `Golem.Dress` puts them on. Until then, or if
-Roblox refuses (a published game needs "Allow Mesh / Image APIs"), the golem wears its plain stones. The body stays below
+`Golem.Dress` puts the meshes on. Until they are there, or if Roblox refuses (a published game needs "Allow Mesh / Image
+APIs"), the golem wears its plain stones. The body stays below
 the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
