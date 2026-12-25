@@ -28,7 +28,8 @@ export type Seen = { Id: number, PlanId: number?, Kind: string, Grid: GridId, Pl
 export type Part = { Kind: string, Grid: GridId, Turn: number, Plots: { number } }
 type Where = { Grid: GridId, Plot: number, Turn: number }
 
-type Site = { Key: number, Plot: number, Built: boolean, Met: boolean }
+-- `Gone`: taken back before the server answered. It is off the screen at once, and taken away the moment it stands.
+type Site = { Key: number, Plot: number, Built: boolean, Met: boolean, Gone: boolean? }
 type Op = {
 	Type: "Plan" | "Unplan" | "Wait" | "Move",
 	SentAt: number?,
@@ -58,7 +59,8 @@ export type Actions = {
 	Patch: (patch: { [string]: any }) -> (), -- StageController.Patch
 	Host: () -> Instance?, -- the body the kingdom is drawn on
 	Strokes: any, -- CityStrokes
-	-- Takes away a site the player built by hand: (true) done, (false, why) not, (nil) the server has not answered yet
+	-- Takes away a site the player built by hand: (true) done, or it will be the moment the server answers; (false, why)
+	-- it can't be; (false) there is none any more; (nil) not yet, ask again
 	Unbuild: (kind: string, grid: GridId, plot: number) -> (boolean?, string?),
 	Rebuild: (kind: string, grid: GridId, plot: number, turn: number) -> boolean,
 	Lost: () -> (), -- the server never answered, and the screen is back at what is true
@@ -306,7 +308,7 @@ function CityPlans.new(actions: Actions)
 		for _, entry in ops do
 			if entry.Type == "Plan" then
 				for _, site in entry.Sites do
-					if not site.Met and not site.Built then
+					if not site.Met and not site.Built and not site.Gone then
 						table.insert(list, {
 							Id = site.Key,
 							Kind = entry.Kind,
@@ -350,7 +352,7 @@ function CityPlans.new(actions: Actions)
 		for _, entry in ops do
 			if entry.Type == "Plan" then
 				for _, site in entry.Sites do
-					if site.Built and not site.Met then
+					if site.Built and not site.Met and not site.Gone then
 						local cost, coins = KingdomSim.CostOf(copy, entry.Kind)
 						for good, amount in cost do
 							copy.Goods[good] = (copy.Goods[good] or 0) - amount
@@ -392,7 +394,7 @@ function CityPlans.new(actions: Actions)
 		for _, entry in ops do
 			if entry.Type == "Plan" then
 				for _, site in entry.Sites do
-					if site.Built and not site.Met then
+					if site.Built and not site.Met and not site.Gone then
 						local begun = fake(site.Key, entry.Kind, entry.Grid, site.Plot, entry.Turn)
 						begun.Progress = CityUiConfig.PlanProgress
 						wanted[site.Key] = begun
@@ -450,12 +452,32 @@ function CityPlans.new(actions: Actions)
 		return false
 	end
 
+	-- What was taken back while it was on its way stands now: away with it. Returns the plans to cancel.
+	local function settle(entry: Op, site: Site, state: State, ids: { number })
+		for _, plan in CityRules.Plans(state) do
+			if plan.Kind == entry.Kind and plan.Grid == entry.Grid and plan.Plot == site.Plot then
+				table.insert(ids, plan.Id)
+				return
+			end
+		end
+		actions.Unbuild(entry.Kind, entry.Grid, site.Plot)
+	end
+
 	local function answered(entry: Op, state: State): boolean
 		if entry.Type == "Plan" then
 			local all = true
+			local ids: { number } = {}
 			for _, site in entry.Sites do
-				site.Met = site.Met or stands(state, entry.Kind, entry.Grid, site.Plot)
+				if not site.Met and stands(state, entry.Kind, entry.Grid, site.Plot) then
+					site.Met = true
+					if site.Gone then
+						settle(entry, site, state, ids)
+					end
+				end
 				all = all and site.Met
+			end
+			if #ids > 0 then
+				op("Unplan").Ids = ids
 			end
 			return all
 		elseif entry.Type == "Unplan" then
@@ -569,6 +591,21 @@ function CityPlans.new(actions: Actions)
 	-- One part, as the rules will take it: each plot built if `now` and it can be paid at this moment, else planned.
 	-- `state` is the kingdom with everything on its way. Returns the plots taken, how many of them are built, and why the
 	-- first one that was not taken could not be.
+	-- A site that was taken back while the server had not answered, to do it again after all
+	local function revive(kind: string, grid: GridId, plot: number): Site?
+		for _, entry in ops do
+			if entry.Type == "Plan" and entry.Kind == kind and entry.Grid == grid then
+				for _, site in entry.Sites do
+					if site.Plot == plot and site.Gone and not site.Met then
+						site.Gone = nil
+						return site
+					end
+				end
+			end
+		end
+		return nil
+	end
+
 	local function lay(state: State, part: Part, now: boolean): ({ number }, number, string?)
 		local work = withBuildings(state)
 		work.Goods = table.clone(state.Goods)
@@ -577,6 +614,15 @@ function CityPlans.new(actions: Actions)
 		local taken: { number } = {}
 		local built, reason = 0, nil :: string?
 		for _, plot in part.Plots do
+			local back = revive(part.Kind, part.Grid, plot)
+			if back then
+				-- Taken back a moment ago and still on its way: it simply stays
+				table.insert(taken, plot)
+				built += if back.Built then 1 else 0
+				room -= if back.Built then 0 else 1
+				table.insert(work.Buildings, fake(back.Key, part.Kind, part.Grid, plot, part.Turn))
+				continue
+			end
 			local ok, why = CityRules.CanPlan(work, part.Kind, part.Grid, plot, part.Turn)
 			if not ok then
 				reason = reason or why or "That doesn't fit there."
@@ -659,7 +705,8 @@ function CityPlans.new(actions: Actions)
 	plans.SetWait = setWait
 
 	-- Cancels plans by the ids the screen knows them by. One the server has not heard of is simply not sent.
-	local function cancel(ids: { number }): ({ Part }, boolean)
+	-- With `owing`, one that is on its way is taken off the screen and cancelled the moment the server knows it.
+	local function cancel(ids: { number }, owing: boolean?): ({ Part }, boolean)
 		local parts: { Part } = {}
 		local known: { number } = {}
 		local late = false
@@ -688,8 +735,19 @@ function CityPlans.new(actions: Actions)
 					end
 				end
 				if not dropped then
-					late = true -- sent, and the server has not said which plan it is
-					continue
+					-- Sent, and the server has not said which plan it is
+					local owed = false
+					for _, entry in if owing then ops else {} do
+						for _, site in if entry.Type == "Plan" then entry.Sites else {} do
+							if site.Key == id then
+								site.Gone, owed = true, true
+							end
+						end
+					end
+					if not owed then
+						late = true
+						continue
+					end
 				end
 			end
 			table.insert(parts, { Kind = seen.Kind, Grid = seen.Grid, Turn = seen.Turn, Plots = { seen.Plot } })
@@ -801,52 +859,57 @@ function CityPlans.new(actions: Actions)
 		return entry.Grid == grid or entry.Other == grid
 	end
 
-	-- A stroke CityStrokes no longer keeps says nothing any more.
-	local function top(list: { Entry }, can: (grid: GridId) -> boolean): Entry?
-		while #list > 0 do
-			local last = list[#list]
-			if last.Type ~= "Stroke" or can(last.Grid) then
-				return last
+	-- The last thing done on a part of the golem, and where it is in the list: every part has its own order, so the key
+	-- always takes back what the player did last where they are looking. A stroke CityStrokes no longer keeps says
+	-- nothing any more.
+	local function last(list: { Entry }, grid: GridId, can: (grid: GridId) -> boolean): (Entry?, number)
+		for index = #list, 1, -1 do
+			local entry = list[index]
+			if isHere(entry, grid) then
+				if entry.Type ~= "Stroke" or can(entry.Grid) then
+					return entry, index
+				end
+				table.remove(list, index)
 			end
-			table.remove(list)
 		end
-		return nil
+		return nil, 0
 	end
 
 	function plans.CanUndo(grid: GridId): boolean
-		local last = top(undo, actions.Strokes.CanUndo)
-		return last ~= nil and isHere(last, grid)
+		return last(undo, grid, actions.Strokes.CanUndo) ~= nil
 	end
 
 	function plans.CanRedo(grid: GridId): boolean
-		local last = top(redo, actions.Strokes.CanRedo)
-		return last ~= nil and isHere(last, grid)
+		return last(redo, grid, actions.Strokes.CanRedo) ~= nil
 	end
 
-	-- A site that a row builds at once and that is still on its way: (true) it was never sent and is gone, (false) the
-	-- server has not answered yet, (nil) there is none.
-	local function dropSite(kind: string, grid: GridId, plot: number): (boolean?, string?)
+	-- A site that a row builds at once and that is still on its way: (true) it is gone, or will be the moment the server
+	-- answers; (nil) there is none.
+	local function dropSite(kind: string, grid: GridId, plot: number): boolean?
 		for index, entry in ops do
 			if entry.Type == "Plan" and entry.Kind == kind and entry.Grid == grid then
 				for at, site in entry.Sites do
-					if site.Plot == plot and site.Built and not site.Met then
+					if site.Plot == plot and site.Built and not site.Met and not site.Gone then
 						if entry.SentAt then
-							return false, WAITS
+							site.Gone = true
+							return true
 						end
 						table.remove(entry.Sites, at)
 						if #entry.Sites == 0 then
 							table.remove(ops, index)
 						end
-						return true, nil
+						return true
 					end
 				end
 			end
 		end
-		return nil, nil
+		return nil
 	end
 
-	-- Takes away what a part put there: plans are cancelled, sites that have not been finished are removed.
-	local function takeBack(parts: { Part }): (number, string?)
+	-- Takes away what a part put there: plans are cancelled, sites that have not been finished are removed; what is
+	-- still on its way goes the moment the server answers. Returns how many, why the first of the others could not be,
+	-- and whether anything of it was still there at all.
+	local function takeBack(parts: { Part }): (number, string?, boolean)
 		local count = 0
 		local reasons: { string } = {}
 		local ids: { number } = {}
@@ -860,19 +923,20 @@ function CityPlans.new(actions: Actions)
 					end
 				end
 				if not found then
-					local ok, why = dropSite(part.Kind, part.Grid, plot)
+					local ok, why = dropSite(part.Kind, part.Grid, plot), nil :: string?
 					if ok == nil then
 						ok, why = actions.Unbuild(part.Kind, part.Grid, plot)
+						why = if ok == nil then WAITS else why
 					end
 					if ok then
 						count += 1
-					else
-						table.insert(reasons, why or WAITS)
+					elseif why then
+						table.insert(reasons, why)
 					end
 				end
 			end
 		end
-		local cancelled, late = cancel(ids)
+		local cancelled, late = cancel(ids, true)
 		count += #cancelled
 		if count > 0 and #plans.List() == 0 then
 			setWait(false)
@@ -880,25 +944,31 @@ function CityPlans.new(actions: Actions)
 		if late then
 			table.insert(reasons, WAITS)
 		end
-		return count, reasons[1]
+		return count, reasons[1], count > 0 or #reasons > 0
 	end
 
-	-- Takes back the last thing done here. Returns whether anything changed, and a word for the player when not all of
-	-- it could be.
+	-- Takes back the last thing done here, and only that: never an older thing in its place while the last one stands.
+	-- Returns whether anything changed, and a word for the player when not all of it could be.
 	function plans.Undo(grid: GridId, state: State): (boolean, string?)
-		local entry = top(undo, actions.Strokes.CanUndo)
-		if entry == nil or not isHere(entry, grid) then
+		local entry, index = last(undo, grid, actions.Strokes.CanUndo)
+		if entry == nil then
 			return false, "Nothing to undo."
 		end
-		table.remove(undo)
+		table.remove(undo, index)
 		local done, reason = false, nil :: string?
 		if entry.Type == "Stroke" then
-			done = actions.Strokes.Undo(entry.Grid, state) > 0
-			if not done then
-				return plans.Undo(grid, state) -- nothing was left of it: the one before
-			end
+			local count, why = actions.Strokes.Undo(entry.Grid, state)
+			done = count > 0
+			reason = if done then why else why or "Nothing is left of that."
 		elseif entry.Type == "Build" or entry.Type == "Plan" then
-			local count, why = takeBack(entry.Parts)
+			local count, why, there = takeBack(entry.Parts)
+			if not there then
+				-- The server never took it, or the player removed it since: what was done before it is the last thing
+				plans.Show()
+				return plans.Undo(grid, state)
+			elseif count == 0 and why == WAITS then
+				table.insert(undo, index, entry) -- still the last thing done: the key stays with it
+			end
 			done, reason = count > 0, why
 		elseif entry.Type == "Unplan" then
 			local parts, built, planned = layAll(state, entry.Parts, false)
@@ -921,17 +991,15 @@ function CityPlans.new(actions: Actions)
 	end
 
 	function plans.Redo(grid: GridId, state: State): (boolean, string?)
-		local entry = top(redo, actions.Strokes.CanRedo)
-		if entry == nil or not isHere(entry, grid) then
+		local entry, index = last(redo, grid, actions.Strokes.CanRedo)
+		if entry == nil then
 			return false, "Nothing to do again."
 		end
-		table.remove(redo)
+		table.remove(redo, index)
 		local done, reason = false, nil :: string?
 		if entry.Type == "Stroke" then
 			done = actions.Strokes.Redo(entry.Grid, state) > 0
-			if not done then
-				return plans.Redo(grid, state)
-			end
+			reason = if done then nil else "That can't be done again."
 		elseif entry.Type == "Build" then
 			local part = entry.Parts[1]
 			done = actions.Rebuild(part.Kind, part.Grid, part.Plots[1], part.Turn)

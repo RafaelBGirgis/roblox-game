@@ -497,6 +497,104 @@ return function(h)
 
 	-- Land -------------------------------------------------------------------------------------------------------------
 
+	test("filling buries nobody, from whichever end, and a stroke of 600 cells is cheap", function()
+		local function hall(state, left, right, bottom, top)
+			local land = state.Land.Chest
+			for row = bottom, top do
+				for column = left, right do
+					land.Cells = Grid.Set(land.Cells, Grid.Cell("Chest", column, row), "1")
+				end
+			end
+		end
+		local function house(state, column, row)
+			local building = {
+				Id = state.NextId,
+				Kind = "House",
+				Grid = "Chest",
+				Plot = Grid.Cell("Chest", column, row),
+				Turn = 0,
+				Level = 1,
+				Health = 1,
+				Progress = 1,
+				Work = 0,
+				Rise = 0,
+			}
+			state.NextId += 1
+			table.insert(state.Buildings, building)
+			return building
+		end
+		-- A hall of 38 x 16 under the first cave, with a house at its far end
+		local state = fresh()
+		hall(state, 22, 22, 19, 26)
+		hall(state, 2, 39, 3, 18)
+		local home = house(state, 4, 3)
+		check(Grid.Reach(state)[home.Id], "people get to the house")
+		local all = {}
+		for row = 3, 18 do
+			for column = 2, 39 do
+				table.insert(all, Grid.Cell("Chest", column, row))
+			end
+		end
+		check(#all >= 600, "a stroke of 600 cells or more")
+		local began = os.clock()
+		local filled, reason = KingdomSim.Paint(state, "Chest", all, "Fill")
+		local took = os.clock() - began
+		check(filled > 400 and filled <= #all - 9, `most of the hall is rock again: {filled} {reason}`)
+		check(Grid.Reach(state)[home.Id], "and people still get to the house")
+		print(`  Fill, {#all} cells of a hall: {math.round(took * 1e4) / 10} ms`)
+		check(took < 0.5, `a stroke of 600 cells took {took} seconds`)
+		for _, cell in Grid.Footprint("Chest", "House", home.Plot, 0) do
+			check(Grid.IsDug(state.Land.Chest.Cells, cell), "the house keeps its room")
+		end
+		-- Without the house all of it goes, whichever end the stroke begins at
+		for _, backwards in { false, true } do
+			state = fresh()
+			hall(state, 22, 22, 19, 26)
+			hall(state, 2, 39, 3, 18)
+			local cells = table.clone(all)
+			if backwards then
+				for index = 1, #cells // 2 do
+					cells[index], cells[#cells + 1 - index] = cells[#cells + 1 - index], cells[index]
+				end
+			end
+			expect((KingdomSim.Paint(state, "Chest", cells, "Fill"))).toBe(#all)
+		end
+		-- A winding tunnel, one cell wide, filled from its mouth: every cell but the last is somebody's only way at first
+		state = fresh()
+		local tunnel = {}
+		for row = 26, 6, -1 do
+			table.insert(tunnel, Grid.Cell("Chest", 22, row))
+		end
+		for column = 23, 34 do
+			table.insert(tunnel, Grid.Cell("Chest", column, 6))
+		end
+		for row = 7, 20 do
+			table.insert(tunnel, Grid.Cell("Chest", 34, row))
+		end
+		for _, cell in tunnel do
+			state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, cell, "1")
+		end
+		local ok, why = KingdomSim.CanPaint(state, "Chest", tunnel[1], "Fill")
+		check(not ok and string.find(why, "only way in there"), `the mouth alone may not be filled: {why}`)
+		began = os.clock()
+		expect((KingdomSim.Paint(state, "Chest", tunnel, "Fill"))).toBe(#tunnel)
+		took = os.clock() - began
+		print(`  Fill, a tunnel of {#tunnel} cells from its mouth: {math.round(took * 1e4) / 10} ms`)
+		check(took < 0.5, `a tunnel of {#tunnel} cells took {took} seconds`)
+		expect(state.Land.Chest.Cells).toBe(Grid.Start("Chest"))
+		-- With somebody living at its end it stays open, all of it
+		for _, cell in tunnel do
+			state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, cell, "1")
+		end
+		hall(state, 33, 35, 21, 23)
+		home = house(state, 34, 21)
+		check(Grid.Reach(state)[home.Id], "people get to the house at the end")
+		local none, word = KingdomSim.Paint(state, "Chest", tunnel, "Fill")
+		expect(none).toBe(0)
+		check(word == "People live behind there.", word)
+		check(Grid.Reach(state)[home.Id], "and still do")
+	end)
+
 	test("painting costs what it should and stops when the goods run out", function()
 		local state = fresh()
 		toShoulder(state)
