@@ -6,6 +6,9 @@ local task = require("@lune/task")
 local Stub = require("./ui_stub")
 local Loader = Stub.Loader
 local States = require("./ui_state")(Loader)
+-- The real rules, in a table of their own, so that the calls of the screens can be counted
+local Rules = { Sim = table.clone(Loader.Require("src/shared/Sim/KingdomSim.luau")) }
+Loader.Replace("src/shared/Sim/KingdomSim.luau", Rules.Sim)
 local Vector2, Vector3, CFrame = roblox.Vector2, roblox.Vector3, roblox.CFrame
 
 local environment = Loader.Environment
@@ -622,6 +625,636 @@ local function playPlaces()
 	frames(40)
 end
 
+-- City planning, played: plans without goods, a row with a finger and with the mouse, a building that moves, the homes a
+-- market reaches, and the check that leads to what is wrong. The rules answer as the server would.
+local function playPlans()
+	local Planning = Loader.Require("src/client/Ui/CityRules.luau")
+	local ID = "LeftShoulder"
+	local function copy(value)
+		if type(value) ~= "table" then
+			return value
+		end
+		local new = {}
+		for key, inner in value do
+			new[key] = copy(inner)
+		end
+		return new
+	end
+	local server = States.Village()
+	server.Goods.Wood = 0
+	local mark = #calls
+	local refuse = false
+	-- The server does what was asked since the last time, in order, and sends what is true
+	local function serve()
+		frames(20) -- remotes go out in their own time
+		local did = {}
+		for index = mark + 1, #calls do
+			local call = calls[index]
+			table.insert(did, call.Name)
+			if refuse then
+				continue
+			elseif call.Name == "Plan" then
+				Rules.Sim.Plan(server, call[1], call[2], call[3], call[4], call[5])
+			elseif call.Name == "Unplan" then
+				Rules.Sim.Unplan(server, call[1])
+			elseif call.Name == "PlansWait" then
+				Rules.Sim.SetPlansWait(server, call[1])
+			elseif call.Name == "Move" then
+				Rules.Sim.Move(server, call[1], call[2], call[3], call[4])
+			elseif call.Name == "Build" then
+				KingdomSim.Build(server, call[1], call[2], call[3], call[4])
+			elseif call.Name == "Remove" then
+				KingdomSim.Remove(server, call[1])
+			end
+		end
+		mark = #calls
+		fire("TownState", copy(server))
+		frames(3)
+		return did
+	end
+	local function count(did, name)
+		local sum = 0
+		for _, other in did do
+			sum += if other == name then 1 else 0
+		end
+		return sum
+	end
+	local function shown(path)
+		return find("KingdomBuild", path) ~= nil
+	end
+	-- What is written anywhere on the building screen
+	local function written(pattern, screen)
+		for _, entry in
+			Stub.Rects(gui:FindFirstChild(screen or "KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y)
+		do
+			local object = entry.Object
+			if (object:IsA("TextLabel") or object:IsA("TextButton")) and string.find(object.Text, pattern) then
+				return object.Text
+			end
+		end
+		return nil
+	end
+	local function marks(pattern)
+		local sum = 0
+		for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+			sum += if string.find(entry.Path, pattern) then 1 else 0
+		end
+		return sum
+	end
+	-- A free place for a thing that the player can see and touch, away from the keys on the view
+	local function free(kind, taken, fromColumn)
+		local room = City.Layout().Free
+		local info = Grid.Of(ID)
+		for row = 3, info.Rows - 2 do
+			for column = fromColumn or 2, info.Columns - 2 do
+				local cell = Grid.Cell(ID, column, row)
+				local at = pixel(ID, cell)
+				local seen = at.X > room.X + 110
+					and at.X < room.X + room.W - 24
+					and at.Y > room.Y + 24
+					and at.Y < room.Y + room.H - 24
+				if seen and not taken[cell] and Rules.Sim.CanPlan(server, kind, ID, cell, 0) then
+					local clear = true
+					for _, part in Grid.Footprint(ID, kind, cell, 0) do
+						clear = clear and not taken[part]
+					end
+					if clear then
+						for _, part in Grid.Footprint(ID, kind, cell, 0) do
+							taken[part] = true
+						end
+						return cell
+					end
+				end
+			end
+		end
+		return nil
+	end
+	-- Puts back what is in hand and closes any card, and leaves the view open
+	local function calm()
+		for _ = 1, 3 do
+			if
+				shown("^/Panel/Hold/")
+				or shown("^/Panel/Building/")
+				or shown("^/Panel/Plan/")
+				or shown("^/Panel/Plans/")
+			then
+				key("Backspace")
+			end
+		end
+		check(City.IsOpen(), "the view stays open")
+	end
+	local function tap(cell)
+		local at = pixel(ID, cell)
+		drag({ at, at })
+	end
+	local function outside()
+		key("Backspace")
+		key("Backspace")
+		City.GoOutside()
+		if City.Grid() ~= ID then
+			press("KingdomBuild", "^/Figure")
+			press("KingdomBuild", `^/Panel/Map/{ID}$`)
+		end
+		frames(60)
+		same(City.Grid(), ID, "on the left shoulder")
+	end
+	local function phone()
+		Stub.ScreenSize = Vector2.new(740, 360)
+		camera.ViewportSize = Stub.ScreenSize
+		input.PreferredInput = Enum.PreferredInput.Touch
+		preferred:Fire()
+		frames(5)
+	end
+	local function computer()
+		Stub.ScreenSize = Vector2.new(1400, 780)
+		camera.ViewportSize = Stub.ScreenSize
+		input.PreferredInput = Enum.PreferredInput.KeyboardAndMouse
+		preferred:Fire()
+		frames(5)
+	end
+	local function plansOf(kind)
+		local sum = 0
+		for _, plan in Planning.Plans(server) do
+			sum += if kind == nil or plan.Kind == kind then 1 else 0
+		end
+		return sum
+	end
+
+	-- A new player on a phone: nothing of planning, but a thing that can't be paid is planned
+	phone()
+	local young = States.New()
+	young.Open[ID] = true
+	young.Goods.Wood = 0
+	local grown = server
+	server = young
+	serve()
+	outside()
+	check(not shown("^/Check$"), "a new player has no Check key")
+	check(not shown("^/Plans$"), "and no list of plans")
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	check(shown("^/Panel/Hold/Place$"), "a house that can't be paid goes into the hand all the same")
+	check(not shown("^/Panel/Hold/Plan$") and not shown("^/Panel/Hold/Row$"), "a new player has no Plan and no Row key")
+	local taken = {}
+	local first = free("House", taken)
+	check(first ~= nil, "there is room for a house in view")
+	tap(first)
+	check(written("^Plan it$") ~= nil, "without wood the key says: Plan it")
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	local did = serve()
+	same(count(did, "Plan"), 1, "Plan it sends one plan")
+	same(count(did, "Build"), 0, "and builds nothing")
+	same(plansOf("House"), 1, "the rules have the plan")
+	same(last("Plan")[5], true, "it is built as soon as the wood is there")
+	check(shown("^/Plans$"), "now the list of plans has its key")
+	check(written("^1 planned$") ~= nil, "which says how many")
+	calm()
+
+	-- A village: plan three houses without goods, cancel one
+	server = grown
+	serve()
+	outside()
+	check(shown("^/Check$"), "a village has the Check key")
+	same(plansOf(), 0, "no plans yet")
+	local signs = marks("/Marks/Ring/Icon$")
+	taken = {}
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	check(shown("^/Panel/Hold/Row$"), "with a house in hand a village has the Row key")
+	local spots = {}
+	for index = 1, 3 do
+		local cell = free("House", taken)
+		check(cell ~= nil, `room for house {index}`)
+		tap(cell)
+		check(shown("^/Panel/Hold/Plan$"), "where it fits there is a Plan key")
+		check(written("^Plan it$") ~= nil, `house {index}: the key plans it`)
+		press("KingdomBuild", "^/Panel/Hold/Place$")
+		table.insert(spots, cell)
+		check(written(`^{index} planned$`) ~= nil, `{index} planned, seen before the server answers`)
+	end
+	did = serve()
+	same(count(did, "Plan"), 3, "three plans were sent")
+	same(plansOf("House"), 3, "and the rules have three")
+	same(#server.Buildings, #grown.Buildings, "nothing was built")
+	check(written("^3 planned$") ~= nil, "the key still says 3 planned")
+	check((drawn.Patch or 0) > 0, "the picture shows them")
+	calm()
+	same(marks("/Marks/Ring/Icon$") - signs, 3, "each plan has its sign on the land")
+	-- A tap on a plan opens its card
+	local victim = Planning.Plans(server)[2]
+	tap(victim.Plot)
+	check(shown("^/Panel/Plan/Cancel$"), "a tapped plan has its card")
+	check(written("^Planned: House$") ~= nil, "with its name")
+	check(written("wood") ~= nil, "and what is still missing")
+	press("KingdomBuild", "^/Panel/Plan/Cancel$")
+	check(written("^2 planned$") ~= nil, "cancelled: two are left, at once")
+	did = serve()
+	same(count(did, "Unplan"), 1, "one plan was cancelled")
+	same(last("Unplan")[1][1], victim.Id, "the one that was tapped")
+	same(plansOf(), 2, "the rules have two left")
+	-- The server says no: the screen returns to what is true
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	local denied = victim.Plot
+	tap(denied)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	check(written("^3 planned$") ~= nil, "a third plan is on the screen")
+	refuse = true
+	serve()
+	fire("Notify", "You can't plan that.", "Bad")
+	frames(3)
+	refuse = false
+	check(written("^2 planned$") ~= nil, "refused: two again, as the server has them")
+	same(plansOf(), 2, "which is the truth")
+	calm()
+	-- The list
+	press("KingdomBuild", "^/Plans$")
+	check(shown("^/Panel/Plans/Go$") and shown("^/Panel/Plans/Clear$"), "the list of plans opens")
+	check(written("^2 planned$") ~= nil, "and counts them")
+	press("KingdomBuild", "^/Panel/Plans/Go$")
+	did = serve()
+	same(count(did, "PlansWait"), 1, "Wait tells the server")
+	check(Planning.Waits(server), "and the plans wait")
+	-- Undo and redo of a plan
+	calm()
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	local extra = free("House", {})
+	tap(extra)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	serve()
+	same(plansOf(), 3, "another plan")
+	calm()
+	press("KingdomBuild", "^/Undo$")
+	serve()
+	same(plansOf(), 2, "undo takes it back")
+	press("KingdomBuild", "^/Redo$")
+	serve()
+	same(plansOf(), 3, "redo plans it again")
+	press("KingdomBuild", "^/Plans$")
+	press("KingdomBuild", "^/Panel/Plans/Clear$")
+	did = serve()
+	same(plansOf(), 0, "Clear plans clears them")
+	check(not shown("^/Plans$"), "and the key of the list is gone")
+	check(not Planning.Waits(server), "nothing waits any more")
+
+	-- A row with a finger: the Row key, then a drag
+	server.Goods.Wood = 500
+	serve()
+	check(City.IsOpen(), "the view is still open")
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	local info = Grid.Of(ID)
+	local rowAt = nil
+	for row = 3, info.Rows - 3 do
+		local line = Planning.CanPlan(server, "House", ID, Grid.Cell(ID, 3, row), 0)
+		for column = 3, 12 do
+			line = line and Grid.Fits(server, ID, "House", Grid.Cell(ID, column, row), 0)
+		end
+		if line and rowAt == nil then
+			rowAt = row
+		end
+	end
+	check(rowAt ~= nil, "a free line for a row")
+	local from, to = Grid.Cell(ID, 3, rowAt), Grid.Cell(ID, 12, rowAt)
+	local before = #server.Buildings
+	-- Without the Row key a drag is no row
+	drag({ pixel(ID, from), (pixel(ID, from) + pixel(ID, to)) / 2, pixel(ID, to) })
+	did = serve()
+	same(count(did, "Plan") + count(did, "Build"), 0, "a finger that drags without the Row key lays nothing out")
+	press("KingdomBuild", "^/Panel/Hold/Row$")
+	local finger = event(Enum.UserInputType.Touch, pixel(ID, from))
+	input.InputBegan:Fire(finger, false)
+	frames(1)
+	for step = 1, 6 do
+		local at = pixel(ID, from):Lerp(pixel(ID, to), step / 6)
+		finger.Position = Vector3.new(at.X, at.Y, 0)
+		input.InputChanged:Fire(finger, false)
+		frames(1)
+	end
+	check(written("in a row") ~= nil, "while the finger drags, the row is counted")
+	check(marks("/Marks/Dot$") >= 2, "and the others are drawn on the land")
+	finger.UserInputState = Enum.UserInputState.End
+	input.InputEnded:Fire(finger, false)
+	frames(8)
+	did = serve()
+	check(count(did, "Plan") >= 1, "the row is sent with the Plan remote")
+	local sentRow = last("Plan")
+	check(#sentRow[3] >= 2 and #sentRow[3] <= Planning.MostRow, `a row of several houses: {#sentRow[3]}`)
+	same(sentRow[3][1], from, "from where the finger began")
+	same(#server.Buildings - before, #sentRow[3], "with wood there they are all built")
+	same(plansOf(), 0, "and none is left as a plan")
+	-- One undo takes the whole row away again, while the sites are not finished
+	calm()
+	press("KingdomBuild", "^/Undo$")
+	did = serve()
+	same(#server.Buildings, before, "undo removes the whole row")
+	press("KingdomBuild", "^/Redo$")
+	serve()
+	same(#server.Buildings - before, #sentRow[3], "and redo lays it out again")
+
+	-- A row with the mouse: press and drag
+	computer()
+	outside()
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	check(not shown("^/Panel/Hold/Row$"), "the mouse needs no Row key")
+	local second = nil
+	for row = 3, info.Rows - 3 do
+		local line = true
+		for column = 3, 12 do
+			line = line and Grid.Fits(server, ID, "House", Grid.Cell(ID, column, row), 0)
+		end
+		if line and second == nil then
+			second = row
+		end
+	end
+	check(second ~= nil, "another free line")
+	from, to = Grid.Cell(ID, 3, second), Grid.Cell(ID, 12, second)
+	before = #server.Buildings
+	server.Goods.Wood = 30 -- enough for some of them only
+	serve()
+	local cost = KingdomSim.CostOf(server, "House")
+	local pays = math.floor(30 / cost.Wood)
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, from)), false)
+	frames(2)
+	local button = event(Enum.UserInputType.MouseButton1, pixel(ID, from))
+	input.InputBegan:Fire(button, false)
+	frames(1)
+	for step = 1, 6 do
+		input.InputChanged:Fire(
+			event(Enum.UserInputType.MouseMovement, pixel(ID, from):Lerp(pixel(ID, to), step / 6)),
+			false
+		)
+		frames(1)
+	end
+	check(written("in a row") ~= nil, "the mouse drags a row")
+	button.UserInputState = Enum.UserInputState.End
+	button.Position = Vector3.new(pixel(ID, to).X, pixel(ID, to).Y, 0)
+	input.InputEnded:Fire(button, false)
+	frames(8)
+	did = serve()
+	sentRow = last("Plan")
+	check(count(did, "Plan") >= 1 and #sentRow[3] >= 3, "the row is sent")
+	same(#server.Buildings - before, pays, "what can be paid is built")
+	same(plansOf(), #sentRow[3] - pays, "the rest is planned")
+	calm()
+	-- A click on a free spot still builds one, as ever; undo removes the site while it is not finished
+	server.Goods.Wood = 500
+	server.Plans = nil
+	serve()
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	local single = free("House", {})
+	check(single ~= nil, "room for one more house")
+	before = #server.Buildings
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, single)), false)
+	frames(2)
+	local click = event(Enum.UserInputType.MouseButton1, pixel(ID, single))
+	input.InputBegan:Fire(click, false)
+	frames(1)
+	click.UserInputState = Enum.UserInputState.End
+	input.InputEnded:Fire(click, false)
+	frames(8)
+	did = serve()
+	same(count(did, "Build"), 1, "a click builds one house")
+	same(count(did, "Plan"), 0, "with the Build remote, as ever")
+	same(#server.Buildings, before + 1, "the site stands")
+	calm()
+	press("KingdomBuild", "^/Undo$")
+	did = serve()
+	same(count(did, "Remove"), 1, "undo removes the site")
+	same(#server.Buildings, before, "it is gone")
+	press("KingdomBuild", "^/Redo$")
+	did = serve()
+	same(count(did, "Build"), 1, "redo builds it again")
+	same(#server.Buildings, before + 1, "it stands again")
+	server.Buildings[#server.Buildings].Progress = 1
+	serve()
+	press("KingdomBuild", "^/Undo$")
+	did = serve()
+	same(count(did, "Remove"), 0, "a finished house is not removed by undo")
+	check(written("is finished", "TownHud") ~= nil, "and the player is told why")
+	same(#server.Buildings, before + 1, "it still stands")
+
+	-- Move a building, and undo
+	phone()
+	outside()
+	local mover = nil
+	for _, building in server.Buildings do
+		if building.Kind == "Sawmill" then
+			mover = building
+		end
+	end
+	City.ShowBuilding(mover.Id)
+	frames(45)
+	check(shown("^/Panel/Building/Move$"), "a building's card has the Move key")
+	press("KingdomBuild", "^/Panel/Building/Move$")
+	check(written("^Move: Sawmill$") ~= nil, "the building is in the hand")
+	check(written("^Put it here$") ~= nil, "and can be put down")
+	local home = { Plot = mover.Plot, Turn = mover.Turn }
+	local goods = copy(server.Goods)
+	taken = {}
+	local target = nil
+	local room = City.Layout().Free
+	for row = 3, info.Rows - 3 do
+		for column = 3, info.Columns - 4 do
+			local cell = Grid.Cell(ID, column, row)
+			local at = pixel(ID, cell)
+			local seen = at.X > room.X + 130
+				and at.X < room.X + room.W - 40
+				and at.Y > room.Y + 40
+				and at.Y < room.Y + room.H - 40
+			if
+				target == nil
+				and seen
+				and cell ~= mover.Plot
+				and Rules.Sim.CanMove(server, mover.Id, ID, cell, mover.Turn)
+			then
+				target = cell
+			end
+		end
+	end
+	check(target ~= nil, "there is a place to move it to")
+	tap(target)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	did = serve()
+	same(count(did, "Move"), 1, "the Move remote")
+	same(last("Move")[1], mover.Id, "with the building")
+	check(mover.Plot ~= home.Plot, "the rules moved it")
+	same(server.Goods.Wood, goods.Wood, "moving costs nothing")
+	same(mover.Progress, 1, "and it is not built anew")
+	local movedTo = mover.Plot
+	press("KingdomBuild", "^/Undo$")
+	did = serve()
+	same(count(did, "Move"), 1, "undo moves it")
+	same(mover.Plot, home.Plot, "back to where it stood")
+	press("KingdomBuild", "^/Redo$")
+	serve()
+	same(mover.Plot, movedTo, "redo moves it again")
+	-- Onto another building: a friendly no, and nothing is sent
+	City.ShowBuilding(mover.Id)
+	frames(45)
+	press("KingdomBuild", "^/Panel/Building/Move$")
+	local other = server.Buildings[1]
+	tap(other.Plot)
+	press("KingdomBuild", "^/Panel/Hold/Place$")
+	did = serve()
+	same(count(did, "Move"), 0, "a building does not move onto another")
+	calm()
+
+	-- A market in hand: the homes it would reach light up, and are counted
+	server = States.Village() -- room again
+	for _, building in server.Buildings do
+		if building.Kind == "Sawmill" then
+			mover = building
+		end
+	end
+	local homes = 0
+	for _, building in server.Buildings do
+		homes += if building.Kind == "House" and building.Grid == ID then 1 else 0
+		if building.Kind == "House" then
+			building.Progress = 1
+		end
+	end
+	serve()
+	-- A road before the doors of the two houses, so that a market can serve them
+	local street = {}
+	for _, building in server.Buildings do
+		if building.Kind == "House" and building.Grid == ID then
+			for _, cell in Grid.Front(ID, "House", building.Plot, building.Turn) do
+				local _, row = Grid.At(ID, cell)
+				for column = 2, 20 do
+					street[Grid.Cell(ID, column, row)] = true
+				end
+			end
+		end
+	end
+	local land = string.split(server.Land[ID].Cells, "")
+	for cell in street do
+		land[cell] = "r"
+	end
+	server.Land[ID].Cells = table.concat(land)
+	serve()
+	computer() -- where the whole shoulder is in view, and the thing in hand follows the mouse
+	outside()
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
+	-- And a way from there to the first street: whom no road reaches, no market reaches
+	local ground = server.Land[ID].Cells
+	local function pave(column, row)
+		local cell = Grid.Cell(ID, column, row)
+		if Grid.BuildingAt(ID, server.Buildings, cell) == nil then
+			ground = Grid.Set(ground, cell, "r")
+		end
+	end
+	for column = 2, 20 do
+		pave(column, 18)
+	end
+	for row = 3, 18 do
+		pave(2, row)
+	end
+	server.Land[ID] = { Cells = ground, Found = server.Land[ID].Found }
+	serve()
+	frames(3)
+	local asked = 0
+	local realCover = Rules.Sim.Cover
+	Rules.Sim.Cover = function(...)
+		asked += 1
+		return realCover(...)
+	end
+	for _, tab in { "Services", "Trade", "Town", "Public", "Homes", "Work", "Food", "Craft", "Small", "Culture" } do
+		if not shown("^/Panel/Cards/List/Market$") and shown(`^/Panel/Cards/Tabs/{tab}$`) then
+			press("KingdomBuild", `^/Panel/Cards/Tabs/{tab}$`)
+		end
+	end
+	check(shown("^/Panel/Cards/List/Market$"), "the market has its card")
+	press("KingdomBuild", "^/Panel/Cards/List/Market$")
+	local best, bestCell = -1, nil
+	room = City.Layout().Free
+	for row = 3, info.Rows - 3 do
+		for column = 3, info.Columns - 4 do
+			local cell = Grid.Cell(ID, column, row)
+			local at = pixel(ID, cell)
+			local seen = at.X > room.X + 130
+				and at.X < room.X + room.W - 40
+				and at.Y > room.Y + 40
+				and at.Y < room.Y + room.H - 40
+			if seen and Grid.Fits(server, ID, "Market", cell, 0) then
+				local reach = #realCover(server, "Market", ID, cell, 0).Homes
+				if reach > best then
+					best, bestCell = reach, cell
+				end
+			end
+		end
+	end
+	check(best > 0, `a market on the shoulder reaches homes: {best} of {homes}`)
+	local started = asked
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, bestCell)), false)
+	frames(30)
+	local said = written("^Reaches %d+ homes?")
+	check(said ~= nil, "the card says how many homes it reaches")
+	local cover = realCover(server, "Market", ID, bestCell, 0)
+	if said then
+		print(`  a market in hand: {said}`)
+		same(said, Loader.Require("src/client/Ui/CityCheck.luau").ReachText(cover), "as the rules count them")
+		check(string.find(said, `Reaches {#cover.Homes} homes`) ~= nil, `the number of homes: {#cover.Homes}`)
+	end
+	check(marks("/Marks/Ring/Icon$") >= #cover.Homes, `the homes light up: {marks("/Marks/Ring/Icon$")} signs`)
+	frames(60)
+	check(
+		asked - started <= 1 + 3 * 10 + 2,
+		`three seconds with a market in hand ask the rules at most ten times a second: {asked - started}`
+	)
+	Rules.Sim.Cover = realCover
+	calm()
+	-- With a house in hand: the services that reach the spot
+	for _, tab in { "Homes" } do
+		if not shown("^/Panel/Cards/List/House$") and shown(`^/Panel/Cards/Tabs/{tab}$`) then
+			press("KingdomBuild", `^/Panel/Cards/Tabs/{tab}$`)
+		end
+	end
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	local houseAt = free("House", {})
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, houseAt)), false)
+	frames(10)
+	check(marks("^/Panel/Hold/Reach/") > 0, "a house in hand shows the services of the spot")
+	calm()
+
+	phone()
+	outside()
+	-- Check mode: a sign for each building, and the worst problem leads to its building
+	local broken = server.Buildings[2]
+	broken.Health = 0.1
+	serve()
+	press("KingdomBuild", "^/Check$")
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
+	check(shown("^/Panel/Check/Problem1$"), "check mode shows what is wrong")
+	check(written("^Check: ") ~= nil, "with the name of the district")
+	local here = 0
+	for _, building in server.Buildings do
+		here += if building.Grid == ID then 1 else 0
+	end
+	same(marks("/Marks/Ring/Icon$"), here, "with the whole district in view, every building has its sign")
+	check(written("Broken") ~= nil, "the broken house is the first problem")
+	press("KingdomBuild", "^/Panel/Check/Problem1$")
+	frames(45)
+	check(shown("^/Panel/Building/"), "the key leads to the building and opens its card")
+	check(written("^It is broken") ~= nil, "the card of the broken one")
+	check(shown("^/Panel/Building/Move$"), "which can be moved or repaired from there")
+	calm()
+	-- Closing the card leads back to the check; the key again, and the keyboard's C, leave it
+	check(shown("^/Panel/Check/"), "closing the card leads back to the check")
+	press("KingdomBuild", "^/Check$")
+	check(not shown("^/Panel/Check/"), "and the key leaves it")
+	computer()
+	outside()
+	key("C")
+	check(shown("^/Panel/Check/"), "C opens check mode")
+	key("C")
+	check(not shown("^/Panel/Check/"), "and closes it")
+	City.ShowBuilding(mover.Id)
+	frames(45)
+	key("T")
+	check(written("^Move: Sawmill$") ~= nil, "T takes the building in hand")
+	calm()
+	phone()
+end
+
 local function play()
 	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
 	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
@@ -1137,6 +1770,7 @@ local function play()
 		same(calls[#calls].Name, "Paint", "rock is dug first")
 		same(calls[#calls][3], "Dig", "with the pick")
 	end
+	playPlans()
 	City.Toggle()
 	frames(60)
 	check(not City.IsOpen(), "building ends")
