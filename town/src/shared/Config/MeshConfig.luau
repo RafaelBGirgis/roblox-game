@@ -53,10 +53,11 @@ local MeshConfig = {
 		DeepViolet = { Order = 4, Lazy = true },
 		DeepEmber = { Order = 4, Lazy = true },
 		-- The overworld (art/world). The town uses WorldNature as well.
-		WorldNature = { Order = 3 },
-		WorldLand = { Order = 4 },
-		WorldMarks = { Order = 4 },
-		WorldHome = { Order = 5 },
+		-- The first four are what a new golem sees around it (LoadingConfig.Sets).
+		WorldNature = { Order = 2 },
+		WorldLand = { Order = 2 },
+		WorldMarks = { Order = 2 },
+		WorldHome = { Order = 2 },
 		WorldHomeFolk = { Order = 5 },
 		WorldRest = { Order = 6 },
 		WorldFen = { Order = 7 },
@@ -108,7 +109,11 @@ local MeshConfig = {
 		Rib = cavern("None"),
 		Heart = cavern("Ellipsoid"),
 	} :: { [string]: Shape },
-	Workers = 8, -- meshes made at the same time; with 64 the server falls to 43 frames a second
+	-- Meshes made at the same time, and seconds of each frame for unpacking them. First for what everybody waits for behind the
+	-- cover (LoadingConfig.Sets), then for the rest, while people play: at full speed that made the game stutter for its first 50
+	-- seconds on Rafael's PC, where one computer is server and client.
+	First = { Upto = 2, Workers = 8, Slice = 0.012 }, -- Upto: the last Order of these; with 64 workers the server falls to 43 frames a second
+	Later = { Workers = 4, Slice = 0.002 },
 	Tries = 20, -- when the memory for unfinished meshes is full
 	TryAgainSeconds = 0.25,
 }

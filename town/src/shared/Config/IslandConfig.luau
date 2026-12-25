@@ -9,6 +9,7 @@ local IslandConfig = {
 
 	Chunk = 128, -- the ground is written in squares this wide
 	FirstReach = 640, -- ground that is there before anybody wakes up; the rest follows from near to far
+	GroundFoot = nil :: number?, -- solid ground down to this height, a multiple of 4; nil: a shell of a few studs
 	WriteShare = 0.008, -- seconds of every frame spent on that
 
 	ColdFull = 60, -- studs above Mountain.ColdFrom until it is fully cold

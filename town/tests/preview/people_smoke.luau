@@ -214,7 +214,11 @@ Loader.Environment.os = setmetatable({
 		return clock
 	end,
 }, { __index = os })
-Loader.Environment.workspace = { GetAttribute = function() end, CurrentCamera = { CFrame = CFrame.new() } }
+Loader.Environment.workspace = {
+	BulkMoveTo = function() end, -- one call into the engine, not measured here
+	GetAttribute = function() end,
+	CurrentCamera = { CFrame = CFrame.new() },
+}
 local real = Loader.Environment.game.GetService
 Loader.Environment.game = {
 	GetService = function(self, name)
@@ -313,9 +317,10 @@ do
 	table.sort(times)
 	local people, parts = CityPeople.Count()
 	local middle = times[#times // 2]
+	-- Where every part goes is worked out here now, and no longer by the engine through joints, which this could not see
 	check(
-		"sixty people take under half a millisecond in the middle frame",
-		middle < 0.5 and people >= 55,
+		"sixty people take under 0.75 milliseconds in the middle frame",
+		middle < 0.75 and people >= 55,
 		string.format(
 			"%d people, %d parts, middle %.2f ms, mean %.2f, slowest twentieth over %.2f, slowest %.1f",
 			people,

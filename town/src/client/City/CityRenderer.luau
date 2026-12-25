@@ -112,6 +112,8 @@ type Town = {
 	Marked: { [GridId]: Marked },
 	MarkGuesses: { [GridId]: { [number]: MarkGuess } },
 	MarksAt: number, -- when the chalk was looked at last
+	ScaledAt: number, -- when it was last fitted to the body's size
+	Resize: boolean, -- houses still have the size from before
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
 	Tinted: Tinted?,
@@ -921,14 +923,15 @@ local function setNight(placed: Placed, night: boolean)
 end
 
 -- Puts a building where it belongs, at the body's present size. Its parts are out of the world or hang on welds already:
--- setting the CFrame of a part that is welded to the golem would move the golem.
-local function settle(town: Town, placed: Placed, fresh: boolean)
+-- setting the CFrame of a part that is welded to the golem would move the golem. `later`: only its place, its parts keep their
+-- size for now.
+local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean?)
 	local carrier, limb = carrierOf(town.Host, placed.Grid)
 	if carrier == nil then
 		return
 	end
-	local factor = town.Scale / placed.BuiltAt
-	if placed.Shown ~= town.Scale then
+	if placed.Shown ~= town.Scale and not later then
+		local factor, grown = town.Scale / placed.BuiltAt, town.Scale / placed.Shown
 		placed.Shown = town.Scale
 		for _, bit in placed.Bits do
 			bit.Part.Size = bit.Size * factor
@@ -937,11 +940,11 @@ local function settle(town: Town, placed: Placed, fresh: boolean)
 			end
 		end
 		for _, mover in placed.Movers do
-			mover.C0 = scaled(mover.C0, factor)
+			mover.C0 = scaled(mover.C0, grown)
 		end
 	end
 	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
-	placed.Weld.C0 = at * scaled(placed.Offset, factor)
+	placed.Weld.C0 = at * scaled(placed.Offset, placed.Shown / placed.BuiltAt)
 	if fresh then
 		-- In place before the welds take hold
 		placed.Root.CFrame = carrier.CFrame * placed.Weld.C0
@@ -1574,6 +1577,7 @@ end
 
 local function rescale(town: Town)
 	town.Scale = Body.Scale(town.Host)
+	town.ScaledAt = clock()
 	for id, land in town.Lands do
 		Kit.SetScale(land.Handle, town.Scale)
 		if isMouth(town.Host, id) then
@@ -1586,9 +1590,10 @@ local function rescale(town: Town)
 	end
 	for _, placed in town.Placed do
 		if not placed.Away then
-			settle(town, placed, false) -- the others when they come back
+			settle(town, placed, false, true) -- the others when they come back
 		end
 	end
+	town.Resize = true
 	for id in town.Marked do
 		dropMarks(town, id)
 	end
@@ -1597,6 +1602,20 @@ local function rescale(town: Town)
 		dropMarks(town, dug.Grid)
 	end
 	town.Relight, town.Dirty = true, true
+end
+
+-- After rescale: the parts of the houses, a few houses per frame. With thousands of parts on the golem each joint takes long.
+local function resize(town: Town)
+	local began = os.clock()
+	for _, placed in town.Placed do
+		if not placed.Away and placed.Shown ~= town.Scale then
+			if os.clock() - began > LandStyle.ResizeSeconds then
+				return
+			end
+			settle(town, placed, false)
+		end
+	end
+	town.Resize = false
 end
 
 -- Every frame --------------------------------------------------------------------------------------------------------
@@ -1621,8 +1640,11 @@ function CityRenderer.Step(dt: number)
 		if town.Host.Parent == nil then
 			continue
 		end
-		if Body.Scale(town.Host) ~= town.Scale then
+		if Body.Scale(town.Host) ~= town.Scale and now - town.ScaledAt >= LandStyle.ScaleSeconds then
 			rescale(town)
+		end
+		if town.Resize then
+			resize(town)
 		end
 		if checking then
 			if not intact(town) then
@@ -1750,6 +1772,8 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Marked = {},
 			MarkGuesses = {},
 			MarksAt = 0,
+			ScaledAt = 0,
+			Resize = false,
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},

@@ -18,6 +18,7 @@ local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LandStyle = require(Shared.Config.LandStyle)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -82,6 +83,7 @@ type Crowd = {
 	Counts: { [GridId]: number },
 	Fresh: { [GridId]: number }, -- until when people there appear in the middle of what they do
 	Scale: number,
+	ScaledAt: number,
 	Limit: number,
 	Dirty: boolean, -- the state has changed
 	Updated: number, -- when ways were worked out last
@@ -1952,10 +1954,10 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 		return parts
 	end
 	local scale = scaleOf(host)
-	if scale ~= crowd.Scale then
-		-- Grown: everybody appears anew at the right size
+	if scale ~= crowd.Scale and now - crowd.ScaledAt >= LandStyle.ScaleSeconds then
+		-- Grown: everybody appears anew at the right size, together with the town
 		clear(crowd)
-		crowd.Scale = scale
+		crowd.Scale, crowd.ScaledAt = scale, now
 	end
 
 	local far = camera ~= nil
@@ -2124,6 +2126,7 @@ function CityPeople.SetState(host: Model, state: KingdomState)
 			Counts = {},
 			Fresh = {},
 			Scale = scaleOf(host),
+			ScaledAt = 0,
 			Limit = 0,
 			Dirty = true,
 			Updated = 0,
@@ -2273,6 +2276,7 @@ function CityPeople.Step(dt: number)
 		end
 		parts = stepCrowd(crowd, math.max(0, parts), camera, now, dt)
 	end
+	PeopleFigure.Place()
 end
 
 -- The shares of the people each district gets, and what they are up to: for tests

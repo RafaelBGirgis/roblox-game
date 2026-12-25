@@ -79,7 +79,15 @@ Loader.Replace("src/client/Town/Crumble.luau", { Step = function() end, Cell = f
 -- The stage makes real parts in the workspace; the renderer asks it only for the camera and the night
 Loader.Environment.workspace = world
 local Stage = Loader.Require("src/client/Inside/Stage.luau")
-Loader.Environment.workspace = { CurrentCamera = camera, GetAttribute = function() end }
+Loader.Environment.workspace = {
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
+	CurrentCamera = camera,
+	GetAttribute = function() end,
+}
 
 local PATH = "src/client/City/CityRenderer.luau"
 do
