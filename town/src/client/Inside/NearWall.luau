@@ -17,6 +17,7 @@ type GridId = KingdomTypes.GridId
 local WALL = InsideConfig.Above.NearWall
 local ROCK = 48
 local ROOF = "Roof" -- the name of the ceiling's parts (City/CavernLand)
+local LIT = "Lit" -- and of what glows
 
 -- Places along one side of a part, as shares of its half size: near its ends and between them, close enough together that a
 -- long block has one near every cell of its edge. Stones lie any way up.
@@ -122,7 +123,7 @@ function NearWall.Covers(frame: CFrame, size: Vector3, eye: Vector3, goal: Vecto
 		or NearWall.Crosses(frame, size, eye, goal - Vector3.new(0, WALL.Feet, 0))
 end
 
--- Is a part in the hero's way on foot: rock, or what hangs over open floor, but not a lamp or the heart? In the stage's own
+-- Is a part in the hero's way on foot: rock, what hangs over open floor, or the heart stone, but not a lamp? In the stage's own
 -- space.
 function NearWall.Blocks(
 	state: State,
@@ -134,7 +135,11 @@ function NearWall.Blocks(
 	goal: Vector3
 ): boolean
 	return NearWall.Covers(frame, size, eye, goal)
-		and (name == ROOF or not openAt(state, id, frame.Position.X, frame.Position.Z))
+		and (
+			name == ROOF
+			or (name == LIT and size.Y >= WALL.Stone)
+			or not openAt(state, id, frame.Position.X, frame.Position.Z)
+		)
 end
 
 -- Which parts of the cavern's land are in the way: `goal` is the hero's head on foot, nil from above

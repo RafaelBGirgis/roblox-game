@@ -24,6 +24,8 @@ local TownStore = {
 	Removed = Signal.new(), -- (townId: number)
 	-- Set by CityController: lays strokes the server has not confirmed yet over this player's own land. `changed` are the
 	-- grids that are fresh from the server, nil for all.
+	-- What whoever draws this player's town is told besides: strokes of the round brush on their way (Ui/CityCarve)
+	Overlay = nil :: ((state: KingdomState, patch: { [string]: any }) -> ())?,
 	Predict = nil :: ((state: KingdomState, changed: { [string]: any }?) -> ())?,
 }
 
@@ -153,6 +155,9 @@ function TownStore:Start()
 				if patch.Marks or patch.Land then
 					(patch :: any).Marks = state.Marks or {}
 				end
+			end
+			if TownStore.Overlay then
+				TownStore.Overlay(state, patch :: any)
 			end
 		end
 		TownStore.Changed:Fire(townId, state, patch)

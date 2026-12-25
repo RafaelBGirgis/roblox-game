@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityCarve = require(script.Parent.CityCarve)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityGap = require(script.Parent.CityGap)
 local CityReach = require(script.Parent.CityReach)
@@ -53,6 +54,7 @@ export type Warning = { Key: string, Text: string, Icon: string, Building: numbe
 export type Group = "Homes" | "Raw" | "Workshops" | "Services" | "Defence" | "Kingdom" | "Small"
 
 local CityWords = {}
+local NEARLY = 0.95 -- a house that waits for its ceiling stands just below a whole Rise (Kingdom/Life)
 
 CityWords.Groups = {
 	{ Id = "Homes", Name = "Homes", Icon = "House" },
@@ -66,6 +68,12 @@ CityWords.Groups = {
 
 CityWords.ToolInfo = {
 	Dig = { Name = "Dig", Icon = "Dig", Text = "Drag over the rock. Your people come and dig it out.", Undo = "Unmark" },
+	Raise = {
+		Name = "Ceiling",
+		Icon = "Raise",
+		Text = "Drag under a low ceiling. Your people raise it, for tall buildings.",
+		Undo = "",
+	},
 	Unmark = { Name = "Unmark", Icon = "Unmark", Text = "Drag over rock that shall stay after all.", Undo = "Dig" },
 	Fill = { Name = "Fill", Icon = "Fill", Text = "Dug too much? Drag to put the rock back at once.", Undo = "Dig" },
 	Floor = {
@@ -452,7 +460,11 @@ end
 function CityWords.Digging(state: State): string?
 	local count = CityReach.Count(state)
 	if count.Marks == 0 then
-		return nil
+		local nooks = 0
+		for _, list in (state.Raising or {}) :: { [string]: { number } } do
+			nooks += #list
+		end
+		return if nooks > 0 then `{plural(math.ceil(nooks / 4), "square", "squares")} of ceiling to raise` else nil
 	end
 	local stuck = CityWords.OutOfReach(count)
 	if stuck then
@@ -473,6 +485,8 @@ end
 function CityWords.Stroke(tool: Tool, cells: number): string
 	if tool == "Dig" then
 		return `{plural(cells, "square", "squares")} to dig`
+	elseif tool == "Raise" then
+		return `{plural(cells, "square", "squares")} of ceiling to raise`
 	elseif tool == "Fill" then
 		return `Filling {plural(cells, "square", "squares")}`
 	elseif tool == "Clear" then
@@ -575,7 +589,10 @@ function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
 		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
 	elseif CityWords.IsRock(grid) then
-		return { "Dig", "Unmark", "Fill", "Road", "Clear" }
+		-- "Fill" rubs out marks as well, so there is no key for that
+		return if CityWords.Most(state) >= CityUiConfig.RaiseFrom or state.Raising
+			then { "Dig", "Raise", "Fill", "Road", "Clear" }
+			else { "Dig", "Fill", "Road", "Clear" }
 	end
 	local most = CityWords.Most(state)
 	local tools: { Tool } = { "Road" }
@@ -784,8 +801,9 @@ function CityWords.PeopleTip(state: State): string
 end
 
 -- What a house says about going up a level.
-export type Rise = { Can: boolean, Text: string, Cost: { CostPart }, Level: number }?
-function CityWords.Rise(state: State, building: Building): Rise
+-- `Roof`: it is ready but for the ceiling, and the key raises that.
+export type Rise = { Can: boolean, Text: string, Cost: { CostPart }, Level: number, Roof: boolean? }?
+local function riseOf(state: State, building: Building): Rise
 	if building.Progress < 1 then
 		return nil
 	end
@@ -835,6 +853,37 @@ function CityWords.Rise(state: State, building: Building): Rise
 		Cost = cost,
 		Level = building.Level + 1,
 	}
+end
+
+-- Whether the ceiling is what keeps a building from its next level: why, and whether people raise it already.
+function CityWords.LowRoof(state: State, building: Building): (string?, boolean)
+	if building.Progress < 1 or (building.Kind == "House" and (building.Rise or 0) < NEARLY) then
+		return nil, false
+	end
+	local why = KingdomSim.LowRoof(state, building)
+	if why == nil then
+		return nil, false
+	end
+	local _, waits =
+		CityCarve.Room(state, building.Grid, building.Kind, building.Plot, building.Turn, building.Level + 1)
+	return why, waits
+end
+
+function CityWords.Rise(state: State, building: Building): Rise
+	local rise = riseOf(state, building)
+	if rise and (rise.Can or building.Kind == "House") then
+		local low, waits = CityWords.LowRoof(state, building)
+		if low then
+			return {
+				Can = not waits,
+				Text = if waits then "Your people are raising the ceiling." else "It needs a higher ceiling to grow.",
+				Cost = {},
+				Level = rise.Level,
+				Roof = true,
+			}
+		end
+	end
+	return rise
 end
 
 -- A whole number as it is, anything else with one place: "3", "4.5".

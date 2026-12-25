@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
@@ -116,7 +117,7 @@ type Town = {
 	MarksAt: number, -- when the chalk was looked at last
 	ScaledAt: number, -- when it was last fitted to the body's size
 	Resize: boolean, -- houses still have the size from before
-	Moves: { number }, -- houses that still stand where they stood before the golem grew; the last one goes first
+	Fits: { GridId }, -- grids that still have the size and the houses' places from before the golem grew
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
 	Tinted: Tinted?,
@@ -138,6 +139,7 @@ type Town = {
 	Replan: boolean,
 	Sculpted: boolean, -- the shell its land was last drawn for
 	Squeeze: number, -- lowered when a plan turned out too dear
+	Relaxed: boolean, -- and tried in full once more, now that everything has been built and its cost is known
 	Parts: number, -- in the world now
 	Stuck: boolean, -- land waits for room that nobody makes
 	Dirty: boolean,
@@ -1142,7 +1144,7 @@ end
 
 local function limitOf(town: Town): number
 	if town.Mine then
-		return LandStyle.Parts[quality]
+		return (if UserInputService.TouchEnabled then LandStyle.Parts else LandStyle.ComputerParts)[quality]
 	end
 	return LandStyle.OtherParts[quality] // (if town.Near then 1 else 2)
 end
@@ -1347,6 +1349,10 @@ local function reconcile(town: Town): boolean
 		return false
 	end
 	town.Restock = not stocked
+	if settled and stocked and town.Squeeze < 1 and not town.Relaxed then
+		town.Squeeze, town.Relaxed, town.Replan = 1, true, true
+		return false
+	end
 	return settled and stocked
 end
 
@@ -1504,7 +1510,7 @@ local function show(town: Town, id: GridId, seen: boolean)
 	end
 	town.Remark = true
 	town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
-	town.Squeeze = 1
+	town.Squeeze, town.Relaxed = 1, false
 end
 
 -- The inside view: the player plans one of the own golem's caves. Only then are limbs and skull open; otherwise, and on
@@ -1591,7 +1597,7 @@ local function look(town: Town, camera: Camera, now: number)
 	if near ~= town.Near then
 		town.Near = near
 		town.Replan, town.Dirty, town.Remove = true, true, true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 end
 
@@ -1606,10 +1612,10 @@ local function intact(town: Town): boolean
 	return true
 end
 
-local function rescale(town: Town)
-	town.Scale = Body.Scale(town.Host)
-	town.ScaledAt = clock()
-	for id, land in town.Lands do
+-- One grid at the body's new size: its land and the places of its houses in the same frame, or they would sink into it
+local function fit(town: Town, id: GridId)
+	local land = town.Lands[id]
+	if land then
 		Kit.SetScale(land.Handle, town.Scale)
 		if isMouth(town.Host, id) then
 			ChestMouth.Light(land.Handle, town.Scale)
@@ -1619,19 +1625,22 @@ local function rescale(town: Town)
 			land.FloodLook = nil
 		end
 	end
-	-- Those still waiting from the last time go first
-	local waiting: { [number]: boolean } = {}
-	for _, id in town.Moves do
-		waiting[id] = true
-	end
-	local moves: { number } = {}
-	for id, placed in town.Placed do
-		if not placed.Away and not waiting[id] then -- the others when they come back
-			table.insert(moves, id)
+	for _, placed in town.Placed do
+		if placed.Grid == id and not placed.Away then
+			settle(town, placed, false, true) -- the others when they come back
 		end
 	end
-	table.move(town.Moves, 1, #town.Moves, #moves + 1, moves)
-	town.Moves = moves
+end
+
+local function rescale(town: Town)
+	town.Scale = Body.Scale(town.Host)
+	town.ScaledAt = clock()
+	-- Those still waiting from the last time go first, the others in turn
+	for _, id in ORDER do
+		if not table.find(town.Fits, id) then
+			table.insert(town.Fits, id)
+		end
+	end
 	town.Resize = true
 	for id in town.Marked do
 		dropMarks(town, id)
@@ -1643,19 +1652,14 @@ local function rescale(town: Town)
 	town.Relight, town.Dirty = true, true
 end
 
--- After rescale: the places of the houses, then their parts, a few houses per frame. With thousands of parts on the golem
--- each joint takes long. One step of growing is small, so a house that waits a few frames for its place doesn't show.
+-- After rescale: grid by grid its land with its houses, then the parts of the houses, a few houses per frame. With
+-- thousands of parts on the golem each joint takes long.
 local function resize(town: Town)
 	local began = os.clock()
-	local moves = town.Moves
-	while #moves > 0 do
+	while #town.Fits > 0 do
+		fit(town, table.remove(town.Fits, 1) :: GridId)
 		if os.clock() - began > LandStyle.ResizeSeconds then
 			return
-		end
-		local id = table.remove(moves) :: number
-		local placed = town.Placed[id]
-		if placed and not placed.Away then
-			settle(town, placed, false, true)
 		end
 	end
 	for id, placed in town.Placed do
@@ -1834,7 +1838,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			MarksAt = 0,
 			ScaledAt = 0,
 			Resize = false,
-			Moves = {},
+			Fits = {},
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
@@ -1850,6 +1854,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Near = false,
 			Replan = true,
 			Squeeze = 1,
+			Relaxed = false,
 			Sculpted = false,
 			Parts = 0,
 			Stuck = false,
@@ -1873,7 +1878,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 	town.Dirty, town.Restock = true, true
 	if #state.Buildings ~= count then
 		town.Replan = true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 	local plan = town.Plan
 	for _, building in state.Buildings do
@@ -1919,7 +1924,7 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 			if gone[list[index].Id] then
 				town.Spots[list[index].Grid] = nil
 				table.remove(list, index)
-				town.Replan, town.Squeeze = true, 1
+				town.Replan, town.Squeeze, town.Relaxed = true, 1, false
 			end
 		end
 		for index, building in list do
@@ -1933,7 +1938,7 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 				if old then
 					town.Spots[old.Grid] = nil
 				end
-				town.Replan, town.Squeeze = true, 1
+				town.Replan, town.Squeeze, town.Relaxed = true, 1, false
 			elseif old and old.Level ~= building.Level then
 				town.Replan = true
 			end
@@ -1955,6 +1960,9 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 		or patch.Tier ~= nil
 		or patch.Cleared ~= nil
 end
+
+-- Shows the levels of a cavern's ceiling on its floor, for who builds under it.
+CityRenderer.ShowCeilings = CavernLand.ShowCeilings
 
 -- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", changed land for all others. If the
 -- server does not agree it is taken back.
@@ -2120,7 +2128,7 @@ function CityRenderer.SetFocus(id: GridId?)
 	for _, town in towns do
 		if town.Mine then
 			town.Replan, town.Dirty, town.Remove = true, true, true
-			town.Squeeze = 1
+			town.Squeeze, town.Relaxed = 1, false
 		end
 	end
 end
@@ -2133,7 +2141,7 @@ function CityRenderer.SetQuality(name: QualityName)
 	Shade.Set(name, root)
 	for _, town in towns do
 		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 end
 
