@@ -9,12 +9,23 @@ local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 
+local CityLand = require(script.Parent.CityLand)
+local CityUiConfig = require(Shared.Config.CityUiConfig)
+local UiConfig = require(Shared.Config.UiConfig)
+local ViewMath = require(script.Parent.ViewMath)
+
 type State = KingdomTypes.KingdomState
 type GridId = KingdomTypes.GridId
 
--- Where a building would go. Not fitting, it says why, and which rock to dig away to make it fit, if that helps.
-export type Spot = { Plot: number, Turn: number, Fits: boolean, Reason: string?, Dig: { number }? }
-type Bounds = { Left: number, Right: number, Bottom: number, Top: number }
+-- Where a building would go. Not fitting, it says why, and what helps: rock to dig away, or a floor to lay under it.
+export type Spot = {
+	Plot: number,
+	Turn: number,
+	Fits: boolean,
+	Reason: string?,
+	Dig: { number }?,
+	Floor: { number }?,
+}
 
 local CityMath = {}
 
@@ -60,32 +71,87 @@ function CityMath.Line(id: GridId, from: Vector2, to: Vector2): { number }
 	return cells
 end
 
--- First and last column, lowest and highest row that a building takes; may lie outside the grid.
-function CityMath.Bounds(id: GridId, kind: string, plot: number, turn: number): Bounds
-	local column, row = Grid.At(id, plot)
-	local fit, hangs = CityConfig[kind].Fit, CityConfig[kind].Hangs
-	if isCave(id) then
-		local reach = (fit.W - 1) // 2
-		local bottom = if hangs then row - fit.H + 1 else row
-		return { Left = column - reach, Right = column + reach, Bottom = bottom, Top = bottom + fit.H - 1 }
+CityMath.Bounds = CityLand.Bounds
+CityMath.With = CityLand.With
+
+-- A stroke with a wider brush: around each cell `size` x `size`, every cell once, in the order of the stroke.
+function CityMath.Brush(id: GridId, line: { number }, size: number): { number }
+	if size <= 1 then
+		return line
 	end
-	local wide, deep = (fit.W - 1) // 2, (fit.D - 1) // 2
-	if turn % 2 == 1 then
-		wide, deep = deep, wide
+	local cells: { number } = {}
+	local seen: { [number]: boolean } = {}
+	local low = -((size - 1) // 2)
+	for _, cell in line do
+		local column, row = Grid.At(id, cell)
+		for up = low, low + size - 1 do
+			for aside = low, low + size - 1 do
+				if Grid.Within(id, column + aside, row + up) then
+					local one = Grid.Cell(id, column + aside, row + up)
+					if not seen[one] then
+						seen[one] = true
+						table.insert(cells, one)
+					end
+				end
+			end
+		end
 	end
-	return { Left = column - wide, Right = column + wide, Bottom = row - deep, Top = row + deep }
+	return cells
 end
 
--- The state with other land in one grid.
-function CityMath.With(state: State, id: GridId, cells: string): State
-	local copy = table.clone(state)
-	copy.Land = table.clone(state.Land)
-	copy.Land[id] = { Cells = cells, Found = if state.Land[id] then state.Land[id].Found else cells }
-	return copy
+export type Box = { Left: number, Right: number, Bottom: number, Top: number }
+
+-- The rectangle between two points, in cells; nil when all of it lies beside the grid.
+function CityMath.BoxOf(id: GridId, from: Vector2, to: Vector2): Box?
+	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
+	local left, right = math.floor(math.min(from.X, to.X)) + 1, math.floor(math.max(from.X, to.X)) + 1
+	local bottom, top = math.floor(math.min(from.Y, to.Y)) + 1, math.floor(math.max(from.Y, to.Y)) + 1
+	if left > columns or right < 1 or bottom > rows or top < 1 then
+		return nil
+	end
+	return {
+		Left = math.max(1, left),
+		Right = math.min(columns, right),
+		Bottom = math.max(1, bottom),
+		Top = math.min(rows, top),
+	}
 end
 
--- The rock to dig so that `kind` fits at a plot, in an order that works. Empty when it fits already, nil when digging
--- alone does not help.
+-- Its cells, row by row from the side where the stroke began: that is where people start to dig.
+function CityMath.Fill(id: GridId, box: Box, from: Vector2): { number }
+	local cells = {}
+	local down = from.Y > (box.Bottom + box.Top) / 2
+	local back = from.X > (box.Left + box.Right) / 2
+	for up = 0, box.Top - box.Bottom do
+		local row = if down then box.Top - up else box.Bottom + up
+		for aside = 0, box.Right - box.Left do
+			table.insert(cells, Grid.Cell(id, if back then box.Right - aside else box.Left + aside, row))
+		end
+	end
+	return cells
+end
+
+local function around(id: GridId, cell: number): { number }
+	local column, row = Grid.At(id, cell)
+	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
+	local list = {}
+	if column > 1 then
+		table.insert(list, cell - 1)
+	end
+	if column < columns then
+		table.insert(list, cell + 1)
+	end
+	if row > 1 then
+		table.insert(list, cell - columns)
+	end
+	if row < rows then
+		table.insert(list, cell + columns)
+	end
+	return list
+end
+
+-- The rock to dig so that `kind` fits at a plot, if need be with a floor laid afterwards; in an order that works. Empty
+-- when there is none, nil when digging alone does not help.
 function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { number }?
 	local area = CityMath.Bounds(id, kind, plot, 0)
 	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
@@ -93,31 +159,53 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 		return nil
 	end
 	local cells = state.Land[id].Cells
-	local rock: { number } = {}
+	local after = cells
+	local rock: { [number]: boolean } = {}
+	local count = 0
+	local plan: { number } = {}
+	local none: CityLand.Marked = {}
 	for row = area.Bottom, area.Top do
 		for column = area.Left, area.Right do
 			local cell = Grid.Cell(id, column, row)
-			if string.byte(cells, cell) == 48 then
-				table.insert(rock, cell)
+			if not CityLand.IsDug(cells, cell) then
+				if not CityLand.CanPaint(state, id, cell, "Dig", none) then
+					return nil
+				end
+				rock[cell] = true
+				count += 1
+				after = Grid.Set(after, cell, "1")
 			end
 		end
 	end
-	local plan = {}
-	local trial = CityMath.With(state, id, cells)
-	while #rock > 0 do
-		local before = #rock
-		for index = #rock, 1, -1 do
-			if Grid.CanPaint(trial, id, rock[index], "Dig") then
-				cells = Grid.Set(cells, rock[index], "1")
-				trial.Land[id] = { Cells = cells, Found = cells }
-				table.insert(plan, table.remove(rock, index) :: number)
+	-- From the edge of what is open
+	for cell in rock do
+		for _, beside in around(id, cell) do
+			if CityLand.IsDug(cells, beside) then
+				table.insert(plan, cell)
+				break
 			end
 		end
-		if #rock == before then
-			return nil
-		end
 	end
-	return if Grid.Fits(trial, id, kind, plot, 0) then plan else nil
+	table.sort(plan)
+	for _, cell in plan do
+		rock[cell] = nil
+	end
+	local head = 1
+	while head <= #plan do
+		for _, beside in around(id, plan[head]) do
+			if rock[beside] then
+				rock[beside] = nil
+				table.insert(plan, beside)
+			end
+		end
+		head += 1
+	end
+	if #plan < count then
+		return nil
+	end
+	local trial = CityMath.With(state, id, after)
+	local fine = CityLand.Fits(trial, id, kind, plot, 0) or CityLand.FloorFor(trial, id, kind, plot) ~= nil
+	return if fine then plan else nil
 end
 
 local function snapInCave(state: State, id: GridId, kind: string, cell: number): Spot
@@ -129,7 +217,7 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 	local reach = (fit.W - 1) // 2
 	local low, high = 1 + reach, columns - reach
 	local function open(c: number, r: number): boolean
-		return Grid.Within(id, c, r) and string.byte(land, Grid.Cell(id, c, r)) == 49
+		return Grid.Within(id, c, r) and CityLand.IsDug(land, Grid.Cell(id, c, r))
 	end
 	local tries: { { number } } = {} -- { row, how unlikely }
 	for back = -1, fit.H do
@@ -138,15 +226,31 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 		table.insert(tries, { row + away * back, if near then 2 else back * 0.3 })
 	end
 	local ground = row
-	while open(column, ground) and open(column, ground + away) do
+	local function carries(c: number, r: number): boolean -- a floor that is there already
+		return not config.Hangs and string.byte(land, Grid.Cell(id, c, r)) == 50
+	end
+	while open(column, ground) and open(column, ground + away) and not carries(column, ground) do
 		ground += away
 	end
-	if math.abs(ground - row) >= fit.H then
+	-- Pointed at high up in a hall, it goes there on a floor of its own; else down to the ground
+	local high_ = math.abs(ground - row) >= fit.H
+	local aloft: { number }?, aloftPlot = nil, 0
+	if high_ then
+		for aside = 0, reach do
+			for _, c in { math.clamp(column - aside, low, high), math.clamp(column + aside, low, high) } do
+				local plot = Grid.Cell(id, c, row)
+				aloft = aloft or CityLand.FloorFor(state, id, kind, plot)
+				aloftPlot = if aloft and aloftPlot == 0 then plot else aloftPlot
+			end
+		end
+	end
+	if high_ and aloft == nil then
 		table.insert(tries, { ground, 1 })
 	end
 
 	local best: Spot?, bestCost = nil, math.huge
 	local dig: Spot?, digCost = nil, math.huge
+	local floor: Spot?, floorCost = nil, math.huge
 	for _, entry in tries do
 		for aside = -reach - 1, reach + 1 do
 			local c, r = math.clamp(column + aside, low, high), entry[1]
@@ -154,11 +258,17 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 			if Grid.Within(id, c, r) then
 				local plot = Grid.Cell(id, c, r)
 				local cost = entry[2] + math.abs(c - column) + (if beside then 1 else 0)
-				local fits, reason = Grid.Fits(state, id, kind, plot, 0)
+				local fits, reason = CityLand.Fits(state, id, kind, plot, 0)
 				if fits and cost < bestCost then
 					local found: Spot = { Plot = plot, Turn = 0, Fits = true }
 					best, bestCost = found, cost
 				elseif not fits and best == nil and cost < 2 + reach and not beside then
+					local under = if cost < floorCost then CityLand.FloorFor(state, id, kind, plot) else nil
+					if under then
+						local found: Spot = { Plot = plot, Turn = 0, Fits = false, Reason = reason, Floor = under }
+						floor, floorCost = found, cost
+						continue
+					end
 					local plan = CityMath.Plan(state, id, kind, plot)
 					if plan and #plan > 0 and #plan + cost < digCost then
 						local found: Spot = { Plot = plot, Turn = 0, Fits = false, Reason = reason, Dig = plan }
@@ -169,16 +279,19 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 			end
 		end
 	end
-	local found = best or dig
+	if best == nil and aloft then
+		return { Plot = aloftPlot, Turn = 0, Fits = false, Reason = "There is no floor under it.", Floor = aloft }
+	end
+	local found = best or floor or dig
 	if found then
 		return found
 	end
 	local r = if config.Hangs then math.max(row, fit.H) else math.min(row, rows - fit.H + 1)
 	local plot = Grid.Cell(id, math.clamp(column, low, high), r)
-	local _, reason = Grid.Fits(state, id, kind, plot, 0)
+	local _, reason = CityLand.Fits(state, id, kind, plot, 0)
 	local reached = false
 	for _, part in Grid.Footprint(id, kind, plot, 0) do
-		reached = reached or string.byte(land, part) == 49
+		reached = reached or CityLand.IsDug(land, part)
 	end
 	if not reached then
 		reason = "Dig a way there first."
@@ -243,12 +356,20 @@ function CityMath.Snap(state: State, id: GridId, kind: string, cell: number, tur
 	return if isCave(id) then snapInCave(state, id, kind, cell) else snapOnDeck(state, id, kind, cell, turn, turned)
 end
 
--- The rock that can be dug right now.
+-- The rock beside what is open that is not marked yet: where digging begins.
 function CityMath.Edge(state: State, id: GridId): { number }
 	local cells, land = {}, state.Land[id].Cells
+	local marked = CityLand.Set(state, id)
 	for cell = 1, Grid.Count(id) do
-		if string.byte(land, cell) == 48 and Grid.CanPaint(state, id, cell, "Dig") then
-			table.insert(cells, cell)
+		if string.byte(land, cell) == 48 and not marked[cell] then
+			for _, beside in around(id, cell) do
+				if CityLand.IsDug(land, beside) then
+					if CityLand.CanPaint(state, id, cell, "Dig", marked) then
+						table.insert(cells, cell)
+					end
+					break
+				end
+			end
 		end
 	end
 	return cells
@@ -259,7 +380,10 @@ end
 function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 	local cave = isCave(id)
 	local land = state.Land[id].Cells
-	local passable = string.byte(if cave then "1" else "r")
+	local marked = if cave then CityLand.Set(state, id) else {}
+	local function open(cell: number): boolean -- what is marked will be
+		return if cave then CityLand.IsDug(land, cell) or marked[cell] == true else string.byte(land, cell) == 114
+	end
 	local columns, count = Grid.Of(id).Columns, Grid.Count(id)
 	-- Outwards from the goal; what is open next to nothing but itself (the way's own cell) does not count
 	local from: { [number]: number } = { [goal] = goal }
@@ -269,7 +393,7 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 	while head <= #queue do
 		local cell = queue[head]
 		head += 1
-		if cell ~= goal and string.byte(land, cell) == passable then
+		if cell ~= goal and open(cell) then
 			last = cell
 			break
 		end
@@ -283,7 +407,7 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 			}
 		do
 			if try >= 1 and try <= count and from[try] == nil then
-				local free = if string.byte(land, try) == passable
+				local free = if open(try)
 					then true
 					elseif cave then Grid.BuildingAt(id, state.Buildings, try) == nil
 					else (Grid.CanPaint(state, id, try, "Road"))
@@ -301,7 +425,7 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 	local cell = last :: number
 	while cell ~= goal do
 		cell = from[cell]
-		if string.byte(land, cell) ~= passable then
+		if not open(cell) then
 			table.insert(way, cell)
 		end
 	end
@@ -338,20 +462,30 @@ function CityMath.Front(id: GridId): number
 	return grid.Center.Z + (if grid.Faces == "Back" then 1 else -1) * grid.Depth / 2
 end
 
--- Points that have to be in view for a grid to be in view, relative to its middle: corners, and the roofs over a deck.
+-- Points that have to be in view at zoom 1, relative to the grid's middle: its corners and the roofs over a deck, drawn
+-- together a little, so that a big grid can be looked at from near and still be seen whole.
+local wholeInView = false
+function CityMath.SetWhole(whole: boolean)
+	wholeInView = whole
+end
+
 function CityMath.Corners(id: GridId): { Vector3 }
 	local middle, half = CityMath.Middle(id)
 	local points = {}
+	local share = if wholeInView
+		then CityUiConfig.WholeShare
+		elseif GridConfig.Grids[id].Shelf then CityUiConfig.ShelfShare
+		else CityUiConfig.NearShare
 	for _, x in { -1, 1 } do
 		for _, y in { -1, 1 } do
 			if GridConfig.Grids[id].Kind == "Cave" then
-				table.insert(points, Vector3.new(x * half.X, y * half.Y, 0))
+				table.insert(points, Vector3.new(x * half.X, y * half.Y, 0) * share)
 			else
 				local columns = GridConfig.Grids[id].Columns
 				local cell = if y < 0 then 1 else Grid.Count(id) - columns + 1
 				local ground = Vector3.new(x * half.X, Grid.Place(id, cell).Y - middle.Y, y * half.Y)
-				table.insert(points, ground)
-				table.insert(points, ground + Vector3.new(0, CELL * 2, 0))
+				table.insert(points, ground * share)
+				table.insert(points, ground * share + Vector3.new(0, CELL * 2, 0))
 			end
 		end
 	end
@@ -367,6 +501,80 @@ function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number):
 	local turn, steep = math.rad(yaw), math.max(0.3, math.sin(math.rad(pitch)))
 	local along, deep = delta.X, delta.Y / steep
 	return Vector2.new(math.cos(turn) * along - math.sin(turn) * deep, math.sin(turn) * along + math.cos(turn) * deep)
+end
+
+-- The way of a finger, in pixels, that moves the view so far over the grid: Slide the other way round.
+function CityMath.Unslide(id: GridId, way: Vector2, yaw: number, pitch: number): Vector2
+	local x, y = CityMath.Slide(id, Vector2.new(1, 0), yaw, pitch), CityMath.Slide(id, Vector2.new(0, 1), yaw, pitch)
+	local size = x.X * y.Y - x.Y * y.X
+	return Vector2.new((way.X * y.Y - way.Y * y.X) / size, (way.Y * x.X - way.X * x.Y) / size)
+end
+
+-- How many body units a pixel is while the building camera shows a grid at zoom 1. `offset` is from the middle of the
+-- screen to that of the free part, all in the camera's pixels.
+function CityMath.UnitsPerPixel(id: GridId, viewHeight: number, offset: Vector2, free: Vector2): number
+	local cave, view = isCave(id), CityUiConfig.Views[id]
+	local fov = if cave then UiConfig.CaveFieldOfView else CityUiConfig.DeckFieldOfView
+	local edge = if cave then UiConfig.CaveMargin else math.min(UiConfig.FitMargin, free.Y * UiConfig.FitMarginShare)
+	local room = free - Vector2.new(edge, edge) * 2
+	local far = ViewMath.FitOrbit(
+		CityMath.Corners(id),
+		view.Yaw,
+		view.Pitch,
+		fov,
+		viewHeight,
+		offset,
+		room,
+		UiConfig.CaveNearest
+	)
+	return far * math.tan(math.rad(fov) / 2) / (viewHeight / 2)
+end
+
+-- Where a cell lies from the middle of its grid, as the camera counts: X, and Y in a cave or Z on a deck.
+function CityMath.FromMiddle(id: GridId, cell: number): Vector2
+	local _, half = CityMath.Middle(id)
+	local column, row = Grid.At(id, cell)
+	return Vector2.new((column - 0.5) * CELL - half.X, (row - 0.5) * CELL - half.Y)
+end
+
+-- Which way the view should move for a finger near the edge of the picture; zero further in. Up to 1 each way.
+function CityMath.EdgeWay(point: Vector2, area: { X: number, Y: number, W: number, H: number }, reach: number): Vector2
+	local function along(at: number, low: number, size: number): number
+		if at < low + reach then
+			return math.max(-1, (at - low - reach) / reach)
+		elseif at > low + size - reach then
+			return math.min(1, (at - low - size + reach) / reach)
+		end
+		return 0
+	end
+	return Vector2.new(along(point.X, area.X, area.W), along(point.Y, area.Y, area.H))
+end
+
+-- Where to look first in a grid: at what is there already, else where the way into it is.
+function CityMath.Home(state: State, id: GridId): number
+	local grid = GridConfig.Grids[id]
+	if id == GridConfig.Heart.Grid and CityLand.IsLearning(state) then
+		local heart = GridConfig.Heart
+		return Grid.Cell(id, (heart.Left + heart.Right) // 2, (heart.Bottom + heart.Top) // 2)
+	end
+	local x, y, count = 0, 0, 0
+	for _, building in state.Buildings do
+		if building.Grid == id then
+			local column, row = Grid.At(id, building.Plot)
+			x, y, count = x + column, y + row, count + 1
+		end
+	end
+	if count > 0 then
+		return Grid.Cell(id, x // count, y // count)
+	end
+	local start = string.byte(if grid.Kind == "Cave" then "1" else "r")
+	for cell = 1, Grid.Count(id) do
+		if string.byte(state.Land[id].Cells, cell) == start then
+			local column, row = Grid.At(id, cell)
+			x, y, count = x + column, y + row, count + 1
+		end
+	end
+	return if count > 0 then Grid.Cell(id, x // count, y // count) else Grid.Cell(id, grid.Columns // 2, grid.Rows // 2)
 end
 
 -- What a ray in body units, measured from the grid's body part, meets: cells from the outer corner of cell 1, also beside

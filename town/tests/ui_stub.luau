@@ -185,6 +185,10 @@ function methods:GetPropertyChangedSignal(name)
 	return watch[name]
 end
 methods.GetAttributeChangedSignal = methods.GetPropertyChangedSignal
+function methods:GetPivot()
+	local root = self:FindFirstChild("HumanoidRootPart")
+	return if root then root.CFrame else roblox.CFrame.new()
+end
 function methods:IsDescendantOf()
 	return true
 end

@@ -16,8 +16,9 @@ export type Hud = {
 	Warning: Rect,
 	Toasts: Rect,
 	Banner: Rect, -- a big moment; takes the place of request and warning
-	Build: Rect,
-	Inside: Rect,
+	Inside: Rect, -- the caves; right beside it
+	Build: Rect, -- "Outside": the shoulders and all other open ground
+	Hint: Rect, -- a sentence above the two, with an arrow down to Inside
 	Slots: { Rect }, -- Battle and what other parts of the game add, see HudController.AddButton
 	Panel: Rect, -- settings, over everything
 	Page: Rect, -- the kingdom sheet and the town book, over everything
@@ -37,6 +38,8 @@ export type Build = {
 	Panel: Rect, -- cards, the thing in hand, a building, the map of the golem
 	Header: Rect, -- the district's name and the request, over the view
 	Free: Rect, -- where the district is seen
+	Corner: { Rect }, -- undo, redo, see it all; they lie on the view
+	Digging: Rect, -- how much is left to dig, on the view
 	Toasts: Rect,
 	Page: Rect,
 	Tabs: Rect, -- inside Panel
@@ -120,7 +123,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
 
 	local stick: Rect?, jump: Rect? = nil, nil
-	local build: Rect, inside: Rect
+	local outside: Rect, inside: Rect
 	local keys: { Rect }
 	local markerRight = w - 14
 	local markerBottom: number
@@ -129,29 +132,29 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		stick, jump = s, j
 		local size = if math.min(w, h) <= 500 then 78 else 92
 		if short then
-			build = rect(j.X - 14 - size, h - 12 - size, size, size)
-			inside = rect(build.X - 8 - size, build.Y, size, size)
-			keys = slots(w - EDGE, below, 62, math.min(60, (build.Y - below - GAP - 4) / 2))
+			outside = rect(j.X - 14 - size, h - 12 - size, size, size)
+			inside = rect(outside.X - 8 - size, outside.Y, size, size)
+			keys = slots(w - EDGE, below, 62, math.min(60, (outside.Y - below - GAP - 4) / 2))
 			markerRight = keys[1].X - 8
 		else
-			build = rect(w - 12 - size, j.Y - 12 - size, size, size)
-			inside = rect(build.X, build.Y - 8 - size, size, size)
+			outside = rect(w - 12 - size, j.Y - 12 - size, size, size)
+			inside = rect(outside.X - 8 - size, outside.Y, size, size)
 			local top = if oneRow then below else warning.Y + warning.H + GAP
 			-- The lowest phones held upright: flatter keys, so that they end above Inside
 			keys = slots(w - EDGE, top, 62, math.clamp((inside.Y - top - GAP * 2) / 2, ROW, 60))
-			markerRight = build.X - 8
+			markerRight = keys[1].X - 8
 		end
 		markerBottom = inside.Y - 10
 	else
 		local wide = if w >= 700 then 176 else 140
-		build = rect(w / 2 + 4, h - 16 - 58, wide, 58)
-		inside = rect(w / 2 - 4 - wide, build.Y, wide, 58)
+		outside = rect(w / 2 + 4, h - 16 - 58, wide, 58)
+		inside = rect(w / 2 - 4 - wide, outside.Y, wide, 58)
 		keys = slots(w - 16, h - 16 - 52 * 2 - GAP, 118, 52)
-		if keys[1].X < build.X + build.W + 8 then
-			local up = build.Y - 12 - (52 * 2 + GAP)
+		if keys[1].X < outside.X + outside.W + 8 then
+			local up = outside.Y - 12 - (52 * 2 + GAP)
 			keys = slots(w - 16, up, if short then 62 else 118, 52)
 		end
-		markerBottom = build.Y - 12
+		markerBottom = outside.Y - 12
 	end
 
 	if short then
@@ -181,11 +184,14 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 
 	local markerLeft = if short then request.X + request.W + 14 else 14
 	local markerTop = if short then below else warning.Y + warning.H + 8
-	local middle = rect(w / 2 - 55, below, 110, build.Y - below - 4)
+	local middle = rect(w / 2 - 55, below, 110, outside.Y - below - 4)
 	if not oneRow then
 		middle.Y = warning.Y + warning.H + 80
 		middle.H = math.max(60, h - 200 - middle.Y)
 	end
+	local hintW = math.min(250, w - EDGE * 2)
+	local hint =
+		rect(math.clamp(inside.X + inside.W / 2 - hintW / 2, EDGE, w - EDGE - hintW), inside.Y - 14 - 48, hintW, 48)
 	local panelW, panelH = math.min(380, w - EDGE * 2), math.min(400, h - EDGE * 2)
 	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
 	return {
@@ -199,8 +205,9 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		Warning = warning,
 		Toasts = toasts,
 		Banner = banner,
-		Build = build,
 		Inside = inside,
+		Build = outside,
+		Hint = hint,
 		Slots = keys,
 		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
 		Page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH),
@@ -209,6 +216,17 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		Stick = stick,
 		Jump = jump,
 	}
+end
+
+-- Three keys down the left edge of the view, and a line of words beside them.
+local function overView(free: Rect): ({ Rect }, Rect)
+	local corner = {}
+	for index = 0, 2 do
+		table.insert(corner, rect(free.X + 2, free.Y + 2 + index * (ROW + 4), ROW, ROW))
+	end
+	local room = free.W - ROW - 14
+	local width = math.min(room, 300)
+	return corner, rect(free.X + ROW + 8 + (room - width) / 2, free.Y + 4, width, 28)
 end
 
 -- What is in the panel: the groups in a row on top, the cards under it.
@@ -249,6 +267,7 @@ function CityLayout.Build(w: number, h: number): Build
 		local free = rect(EDGE, header.Y + headerH + 4, wide, h - EDGE - header.Y - headerH - 4)
 		local tabs, cards, card, down, columns = fillPanel(panel)
 		local toastW = math.min(wide, 340)
+		local corner, digging = overView(free)
 		return {
 			Side = true,
 			Figure = figure,
@@ -259,6 +278,8 @@ function CityLayout.Build(w: number, h: number): Build
 			Panel = panel,
 			Header = header,
 			Free = free,
+			Corner = corner,
+			Digging = digging,
 			Toasts = rect(EDGE + (wide - toastW) / 2, h - EDGE - 34, toastW, 34),
 			Page = page,
 			Tabs = tabs,
@@ -280,6 +301,8 @@ function CityLayout.Build(w: number, h: number): Build
 	local tools = rect(x, panel.Y - GAP - 52, width, 52)
 	local top = header.Y + header.H + GAP
 	local tabs, cards, card, down, columns = fillPanel(panel)
+	local free = rect(EDGE, top, w - EDGE * 2, tools.Y - top - GAP)
+	local corner, digging = overView(free)
 	return {
 		Side = false,
 		Figure = figure,
@@ -289,7 +312,9 @@ function CityLayout.Build(w: number, h: number): Build
 		Tools = tools,
 		Panel = panel,
 		Header = header,
-		Free = rect(EDGE, top, w - EDGE * 2, tools.Y - top - GAP),
+		Free = free,
+		Corner = corner,
+		Digging = digging,
 		Toasts = rect(x + 10, tools.Y - 40, width - 20, 34),
 		Page = page,
 		Tabs = tabs,

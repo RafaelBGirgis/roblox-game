@@ -14,6 +14,8 @@ local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 
+local CityLand = require(script.Parent.CityLand)
+
 type State = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
 type GridId = KingdomTypes.GridId
@@ -61,12 +63,24 @@ CityWords.Groups = {
 } :: { { Id: Group, Name: string, Icon: string } }
 
 CityWords.ToolInfo = {
-	Dig = { Name = "Dig", Icon = "Dig", Text = "Drag over the rock to dig rooms and tunnels.", Undo = "Fill" },
-	Fill = { Name = "Fill", Icon = "Fill", Text = "Drag over an empty cave to fill it with rock again.", Undo = "Dig" },
+	Dig = { Name = "Dig", Icon = "Dig", Text = "Drag over the rock. Your people come and dig it out.", Undo = "Unmark" },
+	Unmark = { Name = "Unmark", Icon = "Unmark", Text = "Drag over rock that shall stay after all.", Undo = "Dig" },
+	Fill = { Name = "Fill", Icon = "Fill", Text = "Dug too much? Drag to put the rock back at once.", Undo = "Dig" },
+	Floor = {
+		Name = "Floor",
+		Icon = "Floor",
+		Text = "Drag a floor across a high cave, and build a level on it.",
+		Undo = "Clear",
+	},
 	Road = { Name = "Road", Icon = "Road", Text = "Drag to lay a road. Every door needs one.", Undo = "Clear" },
 	Water = { Name = "Water", Icon = "River", Text = "Drag a river, a pond or a moat. Water is free.", Undo = "Clear" },
 	Wall = { Name = "Wall", Icon = "Wall", Text = "Drag a castle wall. Leave room for a gatehouse.", Undo = "Clear" },
-	Clear = { Name = "Clear", Icon = "Clear", Text = "Drag over roads, water and walls to take them away.", Undo = "" },
+	Clear = {
+		Name = "Clear",
+		Icon = "Clear",
+		Text = "Drag over roads, water, walls or floors to take them away.",
+		Undo = "",
+	},
 } :: { [string]: { Name: string, Icon: string, Text: string, Undo: string } }
 
 local GOOD_ORDER: { string } = {}
@@ -389,14 +403,42 @@ function CityWords.StrokeCost(each: { [string]: number }?, cells: number): { [st
 	return cost
 end
 
+-- "9 s", "2 min": about, so in steps that do not flicker.
+function CityWords.Seconds(seconds: number): string
+	if seconds < 10 then
+		return `{math.max(1, math.ceil(seconds))} s`
+	elseif seconds < 100 then
+		return `{math.ceil(seconds / 5) * 5} s`
+	elseif seconds < 5400 then
+		return `{math.ceil(seconds / 60)} min`
+	end
+	return `{math.ceil(seconds / 3600)} hours`
+end
+
+-- What is still to be dug: "34 squares left, about 40 s". nil when nothing is.
+function CityWords.Digging(state: State): string?
+	local left = CityLand.Count(state)
+	if left == 0 then
+		return nil
+	end
+	local rate = state.DigRate
+	local squares = plural(left, "square", "squares")
+	if rate and rate <= 0.001 then
+		return `{squares} left, but nobody is free to dig`
+	end
+	return if rate then `{squares} left, about {CityWords.Seconds(left / rate)}` else `{squares} left`
+end
+
 -- The words beside a stroke: "12 cells of road" and what is missing for it.
 function CityWords.Stroke(tool: Tool, cells: number): string
 	if tool == "Dig" then
-		return `Digging {plural(cells, "spot", "spots")}`
+		return `{plural(cells, "square", "squares")} to dig`
 	elseif tool == "Fill" then
-		return `Filling {plural(cells, "spot", "spots")}`
+		return `Filling {plural(cells, "square", "squares")}`
 	elseif tool == "Clear" then
-		return `Clearing {plural(cells, "spot", "spots")}`
+		return `Clearing {plural(cells, "square", "squares")}`
+	elseif tool == "Unmark" then
+		return `{plural(cells, "square", "squares")} stay rock`
 	end
 	return `{plural(cells, "piece", "pieces")} of {string.lower(CityWords.ToolInfo[tool].Name)}`
 end
@@ -482,7 +524,7 @@ end
 
 function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
-		return { "Dig", "Fill" }
+		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
 	end
 	local most = CityWords.Most(state)
 	local tools: { Tool } = { "Road" }
