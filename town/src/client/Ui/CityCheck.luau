@@ -1,5 +1,5 @@
 --!strict
--- Seeing whether a town works: a sign for every building of a district with its three worst problems (check mode), and
+-- Seeing whether a town works: a sign for every building of a district with its three worst kinds of problems (check mode), and
 -- what a place is worth before anything stands there: the homes a service would reach, the services that would reach a
 -- house. The rules answer (CityRules.Cover and Around); here it is put into words, and asked no more often than
 -- CityUiConfig.CoverEvery.
@@ -22,7 +22,15 @@ type Building = KingdomTypes.Building
 type GridId = KingdomTypes.GridId
 
 export type Sign = { Building: Building, Look: CityMarks.Look, Icon: string? }
-export type Problem = { Id: number, Name: string, Text: string, Icon: string, Look: CityMarks.Look }
+-- `Ids`: all the buildings with this same trouble, the worst first; `Id` is the first of them
+export type Problem = {
+	Id: number,
+	Name: string, -- "House", or "3 Houses"
+	Text: string,
+	Icon: string,
+	Look: CityMarks.Look,
+	Ids: { number }?,
+}
 export type Service = { Id: string, Name: string, Icon: string, On: boolean }
 export type Report = { Signs: { Sign }, Problems: { Problem }, Text: string }
 type Found = { Problem: Problem, Weight: number, Work: number }
@@ -41,6 +49,28 @@ local BRIEF: { [string]: { Text: string, Icon: string } } = {
 
 local function plural(count: number, one: string, many: string): string
 	return if count == 1 then `1 {one}` else `{count} {many}`
+end
+
+-- "3 Houses", "2 Bakeries", "2 Barracks".
+function CityCheck.Many(name: string, count: number): string
+	if count == 1 then
+		return name
+	end
+	local ending = string.sub(name, -2)
+	local many = if string.sub(name, -1) == "s"
+		then name
+		elseif ending == "ch" or ending == "sh" or string.sub(name, -1) == "x" then name .. "es"
+		elseif string.match(name, "[^aeiou]y$") then string.sub(name, 1, -2) .. "ies"
+		else name .. "s"
+	return `{count} {many}`
+end
+
+-- The building a key of the line of problems leads to: the first of them, and pressed again the next one, round and
+-- round. `last` is where it led before.
+function CityCheck.Next(problem: Problem, last: number?): number
+	local ids = problem.Ids
+	local index = if ids and last then table.find(ids, last) else nil
+	return if ids and index then ids[index % #ids + 1] else problem.Id
 end
 
 -- How one building does: its sign, how bad that is (0 = nothing wrong), and a few words for a key.
@@ -105,9 +135,23 @@ function CityCheck.Report(state: State, grid: GridId): Report
 		end
 		return a.Problem.Id < b.Problem.Id
 	end)
+	-- The same trouble at several buildings of a kind is one problem: the line shows different ones
 	local problems: { Problem } = {}
-	for index = 1, math.min(#found, CityUiConfig.ProblemsShown) do
-		problems[index] = found[index].Problem
+	local known: { [string]: Problem } = {}
+	for _, entry in found do
+		local problem = entry.Problem
+		local key = `{problem.Name}|{problem.Text}`
+		local same = known[key]
+		if same and same.Ids then
+			table.insert(same.Ids, problem.Id)
+		elseif #problems < CityUiConfig.ProblemsShown then
+			problem.Ids = { problem.Id }
+			known[key] = problem
+			table.insert(problems, problem)
+		end
+	end
+	for _, problem in problems do
+		problem.Name = CityCheck.Many(problem.Name, if problem.Ids then #problem.Ids else 1)
 	end
 	local parts: { string } = {}
 	for _, info in
