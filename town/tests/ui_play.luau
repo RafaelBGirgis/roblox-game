@@ -587,6 +587,14 @@ local function playGap()
 	frames(60)
 	check(not City.IsOpen(), "the view is closed")
 	local said = textOn("TownHud", "cut off")
+	if said == nil then
+		-- The screen also looks for warnings every two real seconds, whatever this clock says. When that falls into the
+		-- minute that was skipped above, the warning counts as read and rests: then it comes back after its rest.
+		clock += Loader.Require("src/shared/Config/CityUiConfig.luau").WarnEvery + 1
+		fire("TownState", server)
+		frames(5)
+		said = textOn("TownHud", "cut off")
+	end
 	check(said ~= nil and string.find(said, "Rock in the Chest") ~= nil, `the warning names the place: {said}`)
 	same(textOn("TownHud", "storehouse"), nil, "and no storehouse, which this town does not have")
 	-- "Show me": into the chest, pick in hand, with the words for it
@@ -1966,8 +1974,13 @@ local function playCity()
 	check(shown("^/Panel/Cards/List/House$"), "put back: the tiles it came from")
 	frames(3)
 	same(count("/Marks/Grid/Line$"), 0, "and no grid with empty hands")
+	Camera.Zoom(3)
+	frames(60)
+	local afar = (pixel(ID, 2) - pixel(ID, 1)).Magnitude
 	press("KingdomBuild", "^/Tools/Road$")
 	same(City.Tool(), "Road", "a brush")
+	frames(60)
+	check((pixel(ID, 2) - pixel(ID, 1)).Magnitude > afar, "a finger with a brush sees the cells from nearer")
 	check(shown("^/Panel/Paint/Brush1$") and shown("^/Tools/Place$"), "its bar leaves the tools there")
 	press("KingdomBuild", "^/Tools/Road$")
 	same(City.Tool(), nil, "pressed again it is put away")
@@ -2540,6 +2553,17 @@ local function play()
 		-- hill hides the ground right behind it, and far cells are narrower than near ones. So there the cells around
 		-- the middle of the view count for the width, and what a hill hides must come round when the view is turned.
 		local deck = Grid.Of(id).Kind == "Deck"
+		if deck then
+			-- It opens wide, to see the city; with something in hand it comes near enough for a finger
+			Camera.SetPainting(false)
+			Camera.Zoom(2)
+			frames(60)
+			local before = (pixel(id, 2) - pixel(id, 1)).Magnitude
+			Camera.SetPainting(true, true)
+			frames(60)
+			check((pixel(id, 2) - pixel(id, 1)).Magnitude > before, `the view of {id} comes nearer for a finger`)
+			Camera.SetPainting(false)
+		end
 		local room = City.Layout().Free
 		local middle = Vector2.new(room.X + room.W / 2, room.Y + room.H / 2)
 		local wrong, seen, least, leastOnHill, hidden = 0, 0, math.huge, math.huge, {}

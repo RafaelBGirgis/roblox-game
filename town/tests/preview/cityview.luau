@@ -86,7 +86,7 @@ local function hold(kind)
 		assert(tap(`/Cards/List/{kind}$`), `no card for a {kind}`)
 		frames(3)
 		assert(ghost, `no {kind} in the hand`)
-		CityCamera.LookAt(freed[grid])
+		CityCamera.LookAt(freed[grid], true)
 		frames(60)
 		-- A finger taps where it goes, a mouse only points there
 		local at = Play.Pixel(grid, freed[grid])

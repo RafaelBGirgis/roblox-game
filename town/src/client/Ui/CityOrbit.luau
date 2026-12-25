@@ -41,6 +41,7 @@ export type Orbit = {
 	Near: number, -- street level
 	Far: number, -- the whole district and what lies around it
 	First: number, -- as it opens
+	Work: number, -- the distance to put things on cells from, and the tilt PitchFirst with it
 	-- How much steeper and nearer than Now asks for the eye stands because something is in its way (Clear), gliding too
 	Eased: { Lift: number, Pull: number }?,
 	Roof: ((x: number, z: number) -> number)?, -- how high a building stands over the ground there, in body units
@@ -114,10 +115,10 @@ function CityOrbit.Tilt(orbit: Orbit, distance: number): number
 	local function share(from: number, to: number): number
 		return if to > from then math.clamp(math.log(distance / from) / math.log(to / from), 0, 1) else 0
 	end
-	if distance <= orbit.First then
-		return RULES.PitchNear + (RULES.PitchFirst - RULES.PitchNear) * share(orbit.Near, orbit.First)
+	if distance <= orbit.Work then
+		return RULES.PitchNear + (RULES.PitchFirst - RULES.PitchNear) * share(orbit.Near, orbit.Work)
 	end
-	return RULES.PitchFirst + (RULES.PitchFar - RULES.PitchFirst) * share(orbit.First, orbit.Far)
+	return RULES.PitchFirst + (RULES.PitchFar - RULES.PitchFirst) * share(math.max(orbit.Work, orbit.First), orbit.Far)
 end
 
 -- Whether a mountain and what stands on it, and the corners of the grid, are in the free part when all is to be seen,
@@ -149,6 +150,11 @@ local function fits(orbit: Orbit): boolean
 	return true
 end
 
+-- From how far a cell in the middle of the view is so many layout pixels wide.
+local function distanceAt(screen: Screen, pixels: number): number
+	return CELL * focal(screen) / (pixels * screen.Scale)
+end
+
 local function measure(orbit: Orbit)
 	local screen = orbit.Screen
 	local _, half = CityMath.Middle(orbit.Id)
@@ -166,7 +172,10 @@ local function measure(orbit: Orbit)
 			orbit.Far *= 1.06
 		end
 	end
-	orbit.First = math.clamp(CELL * focal(screen) / (RULES.FirstPixels * screen.Scale), orbit.Near, orbit.Far * 0.7)
+	local short = math.min(screen.Size.X, screen.Size.Y) / screen.Scale
+	local pixels = math.clamp(short * RULES.FirstShare, RULES.FirstLeast, RULES.FirstMost)
+	orbit.Work = math.clamp(distanceAt(screen, RULES.HandPixels), orbit.Near * 1.1, orbit.Far * 0.7)
+	orbit.First = math.clamp(distanceAt(screen, pixels), orbit.Near, orbit.Far * 0.92)
 end
 
 local function limit(orbit: Orbit)
@@ -491,6 +500,7 @@ function CityOrbit.new(id: GridId, screen: Screen): Orbit
 		Near = 1,
 		Far = 2,
 		First = 1,
+		Work = 1,
 		Eased = nil,
 		Roof = nil,
 	}
@@ -656,6 +666,16 @@ function CityOrbit.LookAt(orbit: Orbit, place: Vector2, distance: number?)
 	if CityMath.Climb(orbit.Id, x, z) > 0 then
 		-- The camera looks at a mountain a little under its ground: the place itself comes to the middle
 		bring(orbit, Vector3.new(x, CityOrbit.Ground(orbit.Id, x, z), z), orbit.Screen.Center, 0)
+	end
+end
+
+-- Comes nearer until a cell in the middle of the view is so many layout pixels wide, if it is not yet.
+function CityOrbit.Near(orbit: Orbit, pixels: number)
+	local distance = distanceAt(orbit.Screen, pixels)
+	if orbit.Goal.Distance > distance then
+		orbit.Goal.Distance = distance
+		orbit.Touched = true
+		limit(orbit)
 	end
 end
 

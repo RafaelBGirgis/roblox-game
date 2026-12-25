@@ -360,7 +360,7 @@ for name, view in SCREENS do
 		)
 		check(frame.UpVector.Y > 0.5 and math.abs(frame.RightVector.Y) < 1e-6, `{name} {id}: the horizon is level`)
 		local wide = CityOrbit.CellPixels(orbit) / view.Scale
-		check(wide >= 22 and wide <= 46, `{name} {id}: a cell in the middle is {wide} layout pixels wide`)
+		check(wide >= 14.9 and wide <= 46, `{name} {id}: a cell in the middle is {wide} layout pixels wide`)
 
 		-- Street level: a house fills a third of the height
 		CityOrbit.Zoom(orbit, 1e-6)

@@ -363,17 +363,31 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		-- The services that reach a house there: pictures, lit or pale
 		local x = 0
 		for _, service in services do
-			if x + 18 > room then
+			if x + 20 > room then
 				break
 			end
 			local holder = Kit.Box({
 				Name = service.Id,
 				Position = UDim2.fromOffset(x, 0),
-				Size = UDim2.fromOffset(16, 16),
+				Size = UDim2.fromOffset(18, 16),
 				Parent = reach,
 			})
-			Icons.Draw(holder, service.Icon, if service.On then nil else Theme.PaperEdge)
-			x += 20
+			-- On a dark chip, since many of the pictures are pale themselves
+			local chip = Kit.new("Frame", {
+				Name = "Chip",
+				BackgroundColor3 = if service.On then Theme.Leaf else Theme.PaperEdge,
+				Size = UDim2.fromScale(1, 1),
+				Parent = holder,
+			})
+			Kit.Corner(chip, 5)
+			local icon = Kit.Box({
+				Name = "Icon",
+				Position = UDim2.fromOffset(3, 2),
+				Size = UDim2.fromOffset(12, 12),
+				Parent = chip,
+			})
+			Icons.Draw(icon, service.Icon, if service.On then nil else Theme.Paper)
+			x += 22
 		end
 	end
 

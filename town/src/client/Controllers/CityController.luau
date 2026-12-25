@@ -769,7 +769,10 @@ local function refresh()
 	end
 	gatherMarks(state)
 	-- One finger moves the view while there is nothing in hand
-	controllers.CameraController.SetPainting(mode == "Hold" or (tool ~= "Place" and not inspecting))
+	controllers.CameraController.SetPainting(
+		mode == "Hold" or (tool ~= "Place" and not inspecting),
+		Screen.Input() == "Touch"
+	)
 end
 
 -- Doing --------------------------------------------------------------------------------------------
@@ -1876,7 +1879,7 @@ function Act.comeNear(cell: number)
 		return
 	elseif not isCave(grid) then
 		-- The city view opens aslant over that cell (Ui/CityOrbit)
-		Act.eye.LookAt(cell)
+		Act.eye.LookAt(cell, true)
 		return
 	end
 	local free, cave = current.Free, isCave(grid)
@@ -2309,6 +2312,33 @@ function Draw.cornersOf(kind: string, plot: number, face: number): (Vector2?, Ve
 	return low, high
 end
 
+-- Dots on the ground all round a building that was chosen in the city view: a ring on the screen would go around half of
+-- the street, seen aslant.
+function Draw.outline(building: Building)
+	local info = GridConfig.Grids[grid]
+	local cell = GridConfig.Cell
+	local ground = Grid.Place(grid, building.Plot)
+	local bounds = CityMath.Bounds(grid, building.Kind, building.Plot, building.Turn)
+	local left = info.Center.X + (bounds.Left - 1 - info.Columns / 2) * cell
+	local wide = (bounds.Right - bounds.Left + 1) * cell
+	local deep = (bounds.Top - bounds.Bottom + 1) * cell
+	local function dot(x: number, z: number)
+		local at = project(Vector3.new(left + x, ground.Y, ground.Z + z - deep / 2))
+		if at then
+			Draw.dot(at, 7, Theme.Honey, 0)
+		end
+	end
+	local across, along = math.round(wide / cell * 2), math.round(deep / cell * 2)
+	for index = 0, across do
+		dot(wide * index / across, 0)
+		dot(wide * index / across, deep)
+	end
+	for index = 1, along - 1 do
+		dot(0, deep * index / along)
+		dot(wide, deep * index / along)
+	end
+end
+
 function Draw.hold(state: State, host: Model, time: number)
 	local kind = held :: string
 	local found = judge()
@@ -2656,7 +2686,11 @@ local function step()
 			local low, high = Draw.cornersOf(building.Kind, building.Plot, building.Turn)
 			if low and high then
 				local size = high - low
-				marks.SetRing((low + high) / 2, math.max(size.X, size.Y) * 1.1, Theme.Honey)
+				if isCave(grid) then
+					marks.SetRing((low + high) / 2, math.max(size.X, size.Y) * 1.1, Theme.Honey)
+				else
+					Draw.outline(building)
+				end
 				Act.showBeside(building, low, high, mode, time)
 			end
 		end

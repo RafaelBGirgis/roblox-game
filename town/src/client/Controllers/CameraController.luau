@@ -678,9 +678,9 @@ function CameraController.Show(place: Vector2)
 end
 
 -- While digging one finger and the left mouse button paint. Two fingers and the right button still move the camera.
-function CameraController.SetPainting(on: boolean)
+function CameraController.SetPainting(on: boolean, finger: boolean?)
 	painting = on
-	CityCamera.SetPainting(on)
+	CityCamera.SetPainting(on, finger)
 	if on and mouseButton == Enum.UserInputType.MouseButton1 then
 		mouseDrag = nil
 	end

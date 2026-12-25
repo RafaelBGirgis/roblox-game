@@ -162,7 +162,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	local figure = Kit.Key({ Name = "Figure", Color = Theme.Honey, ZIndex = 3, Parent = root }, actions.Map)
 	local blocks: { [string]: Frame } = {}
-	for id, at in CityLayout.Figure({ X = 7, Y = 3, W = 36, H = 38 }) do
+	for id, at in CityLayout.Figure({ X = 6, Y = 4, W = 31, H = 33 }) do
 		if id ~= "Back" then
 			local block = Kit.new("Frame", {
 				Name = id,

@@ -31,6 +31,7 @@ local freeCenter: Vector2? = nil -- viewport pixels
 local freeSize = Vector2.zero
 local layoutScale = 1
 local painting = false -- one finger and the left button belong to somebody else
+local opened = false -- nobody has said yet whether something is in hand in the district that just opened
 local town: (() -> State?)? = nil
 
 -- Fingers and the mouse
@@ -115,6 +116,7 @@ function CityCamera.Open(id: GridId?)
 	roofsOf = nil
 	orbit, fingers, mouseDrag, mouseButton = new, nil, nil, nil
 	table.clear(touches)
+	opened = true
 end
 
 function CityCamera.Active(): boolean
@@ -137,8 +139,15 @@ function CityCamera.SetTown(state: (() -> State?)?)
 	roofsOf = nil
 end
 
-function CityCamera.SetPainting(on: boolean)
-	painting = on
+-- `finger`: a finger points, which needs bigger cells than a mouse; the view comes nearer once, as it takes something up
+-- or brings it to another district.
+function CityCamera.SetPainting(on: boolean, finger: boolean?)
+	local taken = on and (not painting or opened)
+	painting, opened = on, false
+	local own = if taken and finger then current() else nil
+	if own then
+		CityOrbit.Near(own, RULES.HandPixels)
+	end
 	if on and mouseButton == Enum.UserInputType.MouseButton1 then
 		mouseDrag, mouseButton = nil, nil
 	end
@@ -234,11 +243,14 @@ function CityCamera.IsWhole(): boolean
 	return own ~= nil and CityOrbit.IsWhole(own)
 end
 
--- Looks at a cell, as near as the district opens unless `keep` the distance.
+-- Looks at a cell, near enough to put something there unless `keep` the distance.
 function CityCamera.LookAt(cell: number, keep: boolean?)
 	local own = current()
 	if own then
-		CityOrbit.LookAt(own, CityMath.FromMiddle(own.Id, cell), if keep then nil else own.First)
+		CityOrbit.LookAt(own, CityMath.FromMiddle(own.Id, cell))
+		if not keep then
+			CityOrbit.Near(own, RULES.HandPixels)
+		end
 	end
 end
 

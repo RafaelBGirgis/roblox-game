@@ -65,7 +65,7 @@ local CityUiConfig = {
 		PitchMin = 20, -- above the horizon
 		PitchMax = 78,
 		PitchOver = 88, -- as steep as the eye is lifted when ground or a roof is in its way
-		-- The tilt the camera takes by itself, until the player tilts it: at street level, as it opens, from far away
+		-- The tilt the camera takes by itself, until the player tilts it: at street level, near enough to put things on cells, from far away
 		PitchNear = 27,
 		PitchFirst = 40,
 		PitchFar = 58,
@@ -76,7 +76,12 @@ local CityUiConfig = {
 		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
 		HouseCells = 3, -- a house, so many cells high,
 		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
-		FirstPixels = 34, -- layout pixels for a cell in the middle of the view as it opens
+		-- Layout pixels for a cell in the middle of the view as it opens: this share of the screen's shorter side, so that
+		-- a phone shows a street or two as well, and enough to tap buildings
+		FirstShare = 0.038,
+		FirstLeast = 15,
+		FirstMost = 34,
+		HandPixels = 34, -- and at least while a finger has something in hand to put on a cell
 		Around = 1.3, -- zoomed out: the district, and so much of what lies around it
 		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
 		EaseQuick = 2, -- it makes way so much quicker than the view glides otherwise
@@ -101,7 +106,7 @@ local CityUiConfig = {
 		EdgeSeconds = 0.12, -- the mouse rests at the edge of the screen this long before the view slides
 		-- Signs over buildings thin out with distance: a cell narrower than this many layout pixels shows only the
 		-- signs that tell of trouble, and none of the small ones
-		SignsFrom = 17,
+		SignsFrom = 13,
 		GridCells = 5, -- the grid of cells shows this far around the thing or brush in hand
 		-- Stone of the golem beside a deck that the eye must not go into: his head between the shoulders, and his
 		-- trunk and head before the back. Measured as GolemShape does.
