@@ -2,7 +2,8 @@
 -- What is alive about a golem, on every giant near the camera: stone grows over the chest and draws back,
 -- as the `ChestDoor` attribute says, the heart beats (faster on the run, brighter in a happy town, dimmer as courage goes in a fight), the eyes
 -- blink. It also keeps arms and legs from swinging through the towns, and sits the golem down so that one can see into
--- his chest. All of it is drawn on this screen only.
+-- his chest. Golems far from the camera show only their big stones (GolemConfig.DetailWithin). All of it is drawn on this
+-- screen only.
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -54,7 +55,11 @@ for _, stone in GolemShape.Chest do
 	end
 end
 
+-- What was last shown of a golem: every stone, or the big ones only
+type Look = { Shell: Instance, Near: boolean, At: number }
+
 local lives: { [Instance]: Life } = {}
+local looks: { [Instance]: Look } = {}
 local random = Random.new()
 local store: any = nil
 local battle: any = nil
@@ -110,6 +115,25 @@ local function lifeOf(host: Model): Life?
 	end
 	find(life, os.clock())
 	return life
+end
+
+-- Far away nobody can tell the fingers apart: the small stones are not shown there. Nothing of the shell itself is
+-- changed, so the server's parts stay as they came.
+local function showDetail(host: Model, far: number, now: number)
+	local shell = host:FindFirstChild(Golem.Folder)
+	if shell == nil then
+		looks[host] = nil
+		return
+	end
+	local look = looks[host]
+	local same = look ~= nil and look.Shell == shell
+	local reach = GolemConfig.DetailWithin * Body.Scale(host)
+	local near = far <= reach * (if same and look.Near then GolemConfig.DetailSlack else 1)
+	-- Stones of a far shell may still arrive: looked through again now and then
+	if look == nil or not same or look.Near ~= near or (not near and now >= look.At) then
+		looks[host] = { Shell = shell, Near = near, At = now + GolemConfig.DetailLookSeconds }
+		Golem.ShowDetail(shell, near)
+	end
 end
 
 local function number(host: Instance, name: string, default: number): number
@@ -302,12 +326,12 @@ local function step(dt: number)
 			continue
 		end
 		local torso = host:FindFirstChild("UpperTorso")
-		if
-			torso == nil
-			or not torso:IsA("BasePart")
-			or camera == nil
-			or (torso.Position - camera.CFrame.Position).Magnitude > GolemConfig.AnimateWithin
-		then
+		if torso == nil or not torso:IsA("BasePart") or camera == nil then
+			continue
+		end
+		local far = (torso.Position - camera.CFrame.Position).Magnitude
+		showDetail(host, far, now)
+		if far > GolemConfig.AnimateWithin then
 			continue
 		end
 		local life = lifeOf(host)
@@ -331,6 +355,11 @@ local function step(dt: number)
 	for host in lives do
 		if not host:IsDescendantOf(workspace) then
 			lives[host] = nil
+		end
+	end
+	for host in looks do
+		if not host:IsDescendantOf(workspace) then
+			looks[host] = nil
 		end
 	end
 end

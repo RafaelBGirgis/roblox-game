@@ -186,12 +186,13 @@ function ElderTrees.Elder(model: Instance, foot: Vector3, dice: Kit.Dice)
 	limb(model, point(0, 0, -14), point(0.4, 3, 70), 19, bark, BARK)
 	limb(model, point(0.4, 3, 66), point(2.4, 6, 132), 15, bark, BARK)
 	limb(model, point(2.4, 6, 128), point(4, 4, 196), 9.5, bark, TWIG)
-	-- Root arches
+	-- Root arches: each leaves the trunk high up and comes down far out, so that small golems walk under them
 	for index = 1, 6 do
 		local angle = index * math.pi / 3 + dice.Range(-0.16, 0.16)
-		local high = dice.Range(34, 46)
-		limb(model, point(angle, 10, high + 14), point(angle, 38, high - 4), 6.4, bark, BARK)
-		limb(model, point(angle, 37, high - 2), rootEnd(foot, angle + 0.12, 56, 6), 5.2, bark, BARK)
+		local high = dice.Range(46, 56)
+		limb(model, point(angle, 10, high + 12), point(angle - 0.05, 40, high), 7, bark, BARK)
+		limb(model, point(angle - 0.05, 39, high + 1), point(angle + 0.04, 62, high - 17), 6.2, bark, BARK)
+		limb(model, point(angle + 0.04, 61, high - 15), rootEnd(foot, angle + 0.12, 78, 8), 5.4, bark, BARK)
 	end
 	-- Arms, each with its own piece of the crown
 	for index = 1, 7 do
@@ -211,17 +212,19 @@ function ElderTrees.Elder(model: Instance, foot: Vector3, dice: Kit.Dice)
 		Kit.Ball(model, point(angle, 27, 186 + index * 3), 24, COLORS.Elder[index], LEAF)
 	end
 	Kit.Ball(model, point(0, 0, 212), 28, Kit.Shade(COLORS.Elder[3], 0.1), LEAF)
-	-- Moss on the shoulders of the roots, and two lamps that have hung there for as long as anybody knows
+	-- Shelf mushrooms up the trunk like a stair for tiny people, and the warm hollow where they keep their lamp oil
 	for index = 1, 3 do
 		Kit.Disc(
 			model,
-			CFrame.new(point(index * 2.1, 17, 12 + index * 9)) * CFrame.Angles(0.2, 0, 0.2),
-			7,
-			3,
-			COLORS.Moss,
-			FUZZ
+			CFrame.new(point(3.6 + index * 0.42, 19.5, 60 + index * 13)),
+			11 - index,
+			2.6,
+			Kit.Shade(COLORS.Cream, -index * 0.04),
+			{ Name = "Shelf" }
 		)
 	end
+	Kit.Ball(model, point(1.5, 15.5, 84), 9, rgb(84, 56, 48), { Name = "Hollow" })
+	Kit.Ball(model, point(1.5, 18.5, 83), 5, COLORS.Glow, { Name = "Lantern", Material = Enum.Material.Neon })
 	for index = 1, 2 do
 		local at = point(index * 2.4, 48, 118 + index * 6)
 		Kit.Beam(model, at + Vector3.new(0, 26, 0), at, 0.6, bark)

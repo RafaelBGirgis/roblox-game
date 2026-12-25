@@ -237,21 +237,27 @@ local Ways: { Way } = {
 --   * Stones held by the grid's BodyPart are hidden when Grid.Hides says so: they lie in the room or before its opening.
 --     Grid.Cut gives the pieces that stay of them behind the room, so the other side of the limb and the face do not change.
 --   * Rock takes the place of the rest: walls, floor, roof and back between the room that Grid.Room gives and the box from
---     Low to High (body units from the BodyPart's centre). It is no bigger than the limb's own stones.
+--     Low to High (body units from the BodyPart's centre). It is no bigger than the limb's own stones, and reaches as far
+--     down as they do: a forearm is long, so the floor under its cave is thick.
 --   * Moves are stones of other body parts that would reach into the room, written for the right side as in GolemShape
---     (those on UpperTorso as they stand there). `From` tells stones of one name apart. Without a Size the stone is
+--     (those on UpperTorso as they stand there). `Kind` keeps a move to one kind of stone. `From` tells stones of one name apart. Without a Size the stone is
 --     hidden while the cave is open; the others look the same while the limb is closed and can be set for good.
 --   * DoorLow does the same for GolemShape.Door.Low.
 --   * Door: the stone of the open chest door that waits low on this side lies on a seated golem's shin, before the
 --     opening: it is not shown while the cave is open.
 export type Move = { Kind: string?, On: string, Name: string, From: Vector3?, At: Vector3?, Size: Vector3? }
 export type Shell = { Low: Vector3, High: Vector3, Moves: { Move }, Door: boolean? }
+-- A bent elbow brings the cave up against the front of the upper arm: that draws back. Clay's is round
 local ELBOW: { Move } = {
-	{ On = "RightUpperArm", Name = "Arm", At = v(0.2, 0, 0), Size = v(0.74, 0.608, 0.4) },
-	{ Kind = "Clay", On = "RightHand", Name = "Fist", At = v(0.24, -0.234, -0.03), Size = v(0.76, 0.76, 0.76) },
+	{ Kind = "Clay", On = "RightUpperArm", Name = "Arm", At = v(0.3, 0.011, 0.16), Size = v(0.56, 0.68, 0.68) },
 }
+for _, kind in { "Fieldstone", "Slate", "Ember", "Crystal" } do
+	local move: Move =
+		{ Kind = kind, On = "RightUpperArm", Name = "Arm", At = v(0.3, 0.011, 0.15), Size = v(1.06, 0.56, 0.7) }
+	table.insert(ELBOW, move)
+end
 local KNEE: { Move } = {
-	{ On = "RightUpperLeg", Name = "Thigh", At = v(0.04, -0.14, 0.22), Size = v(0.84, 0.94, 0.54) },
+	{ On = "RightUpperLeg", Name = "Thigh", At = v(0.04, -0.14, 0.225), Size = v(1.0, 0.94, 0.53) },
 }
 -- Lifted to sit, the shins come up against the lower corners of the chest. A seated golem's shin is looked into from
 -- above, so nothing of the chest may hang over its room either: both stones of the corner are hidden, none is moved
@@ -271,11 +277,11 @@ local RIGHT_KNEE = knee(
 	{ On = "UpperTorso", Name = "Rim", From = v(1.04, -0.46, -1.09) }
 )
 local Shells: { [GridId]: Shell } = {
-	LeftArm = { Low = v(-0.78, -0.54, -0.5), High = v(0.3, 0.34, 0.18), Moves = ELBOW },
-	RightArm = { Low = v(-0.3, -0.54, -0.5), High = v(0.78, 0.34, 0.18), Moves = ELBOW },
-	LeftLeg = { Low = v(-0.59, -0.64, -0.51), High = v(0.45, 0.18, 0.01), Moves = LEFT_KNEE, Door = true },
-	RightLeg = { Low = v(-0.45, -0.64, -0.51), High = v(0.59, 0.18, 0.01), Moves = RIGHT_KNEE, Door = true },
-	Skull = { Low = v(-0.6, -0.54, -0.11), High = v(0.6, 0.56, 0.57), Moves = {} },
+	LeftArm = { Low = v(-0.84, -0.9, -0.52), High = v(0.28, 0.34, 0.18), Moves = ELBOW },
+	RightArm = { Low = v(-0.28, -0.9, -0.52), High = v(0.84, 0.34, 0.18), Moves = ELBOW },
+	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE, Door = true },
+	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE, Door = true },
+	Skull = { Low = v(-0.62, -0.6, -0.11), High = v(0.62, 0.56, 0.57), Moves = {} },
 }
 
 -- The hollow around the heart: open from birth, never filled, nothing is built in it.

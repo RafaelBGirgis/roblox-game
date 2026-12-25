@@ -14,7 +14,7 @@ local TownStore = require(script.Parent.TownStore)
 
 local UNROLL_SECONDS = 1.4
 local ROLL_UP_SECONDS = 0.6
-local FAR = 450 -- bridges further from the camera than this are left as they are
+local FAR = 60 -- body units; bridges further from the camera than this are left as they are
 local CHOOSE_SECONDS = 0.5
 local SWITCH_BELOW = 0.8 -- another pair of shoulders must be this much nearer to be worth moving the bridge
 
@@ -152,7 +152,7 @@ local function step(dt: number)
 			hide(bridge)
 			continue
 		end
-		if camera and bridge.Model and (camera.CFrame.Position - from).Magnitude > FAR then
+		if camera and bridge.Model and (camera.CFrame.Position - from).Magnitude > FAR * bridge.Model.Scale then
 			continue
 		end
 		local model = bridge.Model

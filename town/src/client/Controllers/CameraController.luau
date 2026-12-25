@@ -68,10 +68,13 @@ local seenHalf, gridHalf = Vector2.zero, Vector2.zero
 local glance: { Position: Vector3, Until: number }? = nil
 -- The last fit is good until the grid or the room for it changes
 local fitted = { Id = nil :: DistrictId?, Free = Vector2.zero, Offset = Vector2.zero, Fov = 0, Distance = 1 }
-local walkScale: number? = nil -- body scale the walking distance was last set for
-local calmDistance: number? = nil -- body units; the player's own zoom from before a fight
-local walkSet = 0 -- the latest change of the distance wins
-local fightUnits: number? = nil -- body units; set during a fight
+-- While walking, in body units
+local walkUnits = UiConfig.WalkDistance -- the player's own zoom
+local fightUnits: number? = nil -- instead of it during a fight
+local nearSince: number? = nil -- since when the camera has been nearer than that: a wall, or the player zoomed in
+local bodyScale: number? = nil -- as last seen
+local walkScale = 1 -- glides after it, because a body grows in steps
+local heldUntil = 0 -- the distance is not the player's to change before this
 local lastRoot: Vector3? = nil
 
 local function hostRoot(host: Model): BasePart?
@@ -83,6 +86,7 @@ local function handBack()
 	district, from, nowTarget, mouseDrag = nil, nil, nil, nil
 	leaving, glance = false, nil
 	glide = 1
+	heldUntil = os.clock() + UiConfig.WalkHoldSeconds
 	table.clear(touches)
 	local camera = workspace.CurrentCamera
 	if camera then
@@ -111,8 +115,8 @@ local function walkingView(root: BasePart, camera: Camera, scale: number): CFram
 	local flat = Vector3.new(look.X, 0, look.Z)
 	flat = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
 	local direction = (flat - Vector3.new(0, 0.35, 0)).Unit
-	local head = root.Position + Vector3.new(0, 1.5 * scale, 0)
-	return CFrame.lookAt(head - direction * UiConfig.WalkDistance * scale, head)
+	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
+	return CFrame.lookAt(head - direction * (fightUnits or walkUnits) * scale, head)
 end
 
 local function readSticks(dt: number)
@@ -157,7 +161,7 @@ local function stepGlance(camera: Camera, root: BasePart, humanoid: Humanoid?, s
 		return false
 	end
 	camera.CameraType = Enum.CameraType.Scriptable
-	local head = root.Position + Vector3.new(0, 1.5 * scale, 0)
+	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
 	local away = Vector3.new(seen.Position.X - head.X, 0, seen.Position.Z - head.Z)
 	away = if away.Magnitude > 1 then away.Unit else root.CFrame.LookVector
 	local eye = head - away * CityUiConfig.GlanceBack * scale + Vector3.new(0, CityUiConfig.GlanceUp * scale, 0)
@@ -338,8 +342,8 @@ local function stepArrival(camera: Camera)
 		return
 	end
 	local scale = Body.Scale(character)
-	local distance = (fightUnits or calmDistance or UiConfig.WalkDistance) * scale
-	local head = root.Position + Vector3.new(0, 1.5 * scale, 0)
+	local distance = (fightUnits or walkUnits) * scale
+	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)
 	local direction = (flatFacing(root).LookVector - Vector3.new(0, 0.35, 0)).Unit
 	camera.CFrame = CFrame.lookAt(head - direction * distance, head)
 end
@@ -364,6 +368,84 @@ local function stepClear(camera: Camera, dt: number)
 	ClearView.Step(dt, camera.CFrame.Position, at, half, at.Y - (if grid.Kind == "Cave" then half else 0))
 end
 
+-- Walking distance -------------------------------------------------------------------------------
+
+-- Roblox's camera has no "set distance", but it obeys the limits at once. Least must stay below most at every moment.
+local function limitZoom(least: number, most: number)
+	if most >= player.CameraMinZoomDistance then
+		player.CameraMaxZoomDistance = most
+		player.CameraMinZoomDistance = least
+	else
+		player.CameraMinZoomDistance = least
+		player.CameraMaxZoomDistance = most
+	end
+end
+
+-- Learns how far away the player likes the camera. A wall behind the body brings it nearer as well, so nearer counts only
+-- after a while.
+local function learnZoom(camera: Camera, scale: number, time: number)
+	local seen = (camera.CFrame.Position - camera.Focus.Position).Magnitude / scale
+	seen = math.clamp(seen, UiConfig.WalkDistanceMin, UiConfig.WalkDistanceMax)
+	if seen > walkUnits - 0.1 then
+		walkUnits, nearSince = math.max(seen, walkUnits), nil
+	elseif nearSince == nil then
+		nearSince = time
+	elseif time - (nearSince :: number) > UiConfig.WalkLearnSeconds then
+		walkUnits, nearSince = seen, nil
+	end
+end
+
+-- Bigger body, further camera, without a jolt. The player's own zoom is kept, in proportion.
+local function stepWalking(camera: Camera, dt: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if character == nil or humanoid == nil or character:GetAttribute("BodyScale") == nil then
+		return
+	end
+	local scale, time = Body.Scale(character), os.clock()
+	local before = bodyScale
+	bodyScale = scale
+	if before == nil or math.abs(scale - before) > UiConfig.WalkGrowStep then
+		walkScale = scale -- a new body, or another size for another place: no glide
+		heldUntil = time + UiConfig.WalkHoldSeconds
+	elseif walkScale ~= scale then
+		walkScale += (scale - walkScale) * (1 - math.exp(-dt * UiConfig.CameraSpeed))
+		if math.abs(scale - walkScale) < 0.01 then
+			walkScale = scale
+		end
+		heldUntil = time + UiConfig.WalkHoldSeconds
+	end
+
+	-- Bodies are not scaled by the Humanoid, so Roblox's camera looks at the same few studs above the hips of any giant.
+	local lift = Vector3.new(0, UiConfig.WalkHeight * walkScale - UiConfig.RobloxCameraHeight, 0)
+	if not humanoid.CameraOffset:FuzzyEq(lift, 1e-3) then
+		humanoid.CameraOffset = lift
+	end
+
+	local least, most = UiConfig.WalkDistanceMin * walkScale, UiConfig.WalkDistanceMax * walkScale
+	if time < heldUntil then
+		nearSince = nil
+		least = (fightUnits or walkUnits) * walkScale
+		most = least
+	elseif district == nil and not leaving and glance == nil and fightUnits == nil then
+		learnZoom(camera, scale, time)
+	end
+	if
+		math.abs(player.CameraMinZoomDistance - least) > 0.01
+		or math.abs(player.CameraMaxZoomDistance - most) > 0.01
+	then
+		limitZoom(least, most)
+	end
+end
+
+-- A wider view during a fight, `units` body units away; nil gives the player's own zoom back.
+function CameraController.SetFight(units: number?)
+	if units ~= fightUnits then
+		fightUnits = if units then math.clamp(units, UiConfig.WalkDistanceMin, UiConfig.WalkDistanceMax) else nil
+		heldUntil = os.clock() + UiConfig.WalkHoldSeconds
+	end
+end
+
 local function step(dt: number)
 	local camera = workspace.CurrentCamera
 	if camera == nil then
@@ -376,6 +458,7 @@ local function step(dt: number)
 	end
 	stepClear(camera, dt)
 	stepArrival(camera)
+	stepWalking(camera, dt)
 	stepShake(camera)
 end
 
@@ -593,68 +676,9 @@ local function onEnded(input: InputObject)
 	end
 end
 
--- Walking distance -------------------------------------------------------------------------------
-
-local function setWalking(distance: number, scale: number)
-	local least, most = UiConfig.WalkDistanceMin * scale, UiConfig.WalkDistanceMax * scale
-	distance = math.clamp(distance, least, most)
-	walkSet += 1
-	local mine = walkSet
-	-- Roblox's camera has no "set distance", but it obeys the limits at once. Widen them first: least must stay
-	-- below most at every moment.
-	player.CameraMinZoomDistance = 0.5
-	player.CameraMaxZoomDistance = distance
-	player.CameraMinZoomDistance = distance
-	task.wait(0.2)
-	if walkSet == mine then
-		player.CameraMaxZoomDistance = most
-		player.CameraMinZoomDistance = least
-	end
-end
-
--- Bigger body, further camera. The player's own zoom is kept, in proportion.
-local function fitWalking(character: Model)
-	local scale = Body.Scale(character)
-	local camera = workspace.CurrentCamera
-	if scale == walkScale or camera == nil then
-		return
-	end
-	local distance = (fightUnits or UiConfig.WalkDistance) * scale
-	local before = walkScale
-	if before and district == nil and not leaving then
-		distance = (camera.CFrame.Position - camera.Focus.Position).Magnitude * scale / before
-	end
-	walkScale = scale
-	setWalking(distance, scale)
-end
-
--- A wider view during a fight, `units` body units away; nil gives the player's own zoom back.
-function CameraController.SetFight(units: number?)
-	if units == fightUnits then
-		return
-	end
-	local camera, character = workspace.CurrentCamera, player.Character
-	local scale = if character then Body.Scale(character) else 1
-	if camera and units and fightUnits == nil then
-		calmDistance = (camera.CFrame.Position - camera.Focus.Position).Magnitude / scale
-	end
-	fightUnits = units
-	if character then
-		setWalking((units or calmDistance or UiConfig.WalkDistance) * scale, scale)
-	end
-end
-
 local function onCharacter(character: Model)
 	handBack()
-	walkScale = nil
-	character:GetAttributeChangedSignal("BodyScale"):Connect(function()
-		if player.Character == character then
-			fitWalking(character)
-		end
-	end)
-	if character:GetAttribute("BodyScale") ~= nil then
-		fitWalking(character)
-	end
+	bodyScale = nil
 	local humanoid = character:WaitForChild("Humanoid", 10)
 	if humanoid and humanoid:IsA("Humanoid") then
 		humanoid.Died:Connect(handBack)

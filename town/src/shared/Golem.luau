@@ -13,6 +13,7 @@ type Kind = GolemConfig.Kind
 
 local Golem = {
 	Folder = "Golem", -- holds the shell, inside the host
+	Detail = "Detail", -- attribute of the stones that only a golem near the camera shows; see Golem.ShowDetail
 }
 
 local HOLLOW = Color3.fromRGB(58, 48, 46)
@@ -174,7 +175,11 @@ local function makePart(name: string, stone: Stone, size: Vector3, color: Color3
 	part.CanTouch = false
 	part.Massless = true
 	part.RootPriority = -127 -- never the root of the body it hangs on
-	part.CastShadow = stone.Paint ~= "Glow" and stone.Size.X * stone.Size.Y * stone.Size.Z > 0.03
+	-- Small stones cast no shadow: many golems stand in the same sun
+	part.CastShadow = stone.Paint ~= "Glow" and stone.Size.X * stone.Size.Y * stone.Size.Z > GolemConfig.ShadowVolume
+	if not stone.Far then
+		part:SetAttribute(Golem.Detail, true)
+	end
 	return part
 end
 
@@ -310,7 +315,7 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 	end
 
 	local kindStones = GolemShape.Kinds[id] or GolemShape.Kinds[GolemConfig.Default]
-	for _, list in { GolemShape.Chest, GolemShape.Rim, GolemShape.Core, kindStones, GolemShape.Face } do
+	for _, list in { GolemShape.Chest, GolemShape.Rim, kindStones, GolemShape.Face } do
 		for _, stone in list do
 			local lean = (roll() - 0.5) * 9 -- the same on both sides
 			if stone.Pair then
@@ -382,6 +387,17 @@ function Golem.SetLids(shell: Instance, scale: number, share: number, frown: num
 			part.Size = Vector3.new(lid.Size.X, height, lid.Size.Z) * scale
 			weld.C0 = CFrame.new(Vector3.new(at.X * side, at.Y, at.Z) * scale)
 				* CFrame.Angles(0, 0, math.rad(frown) * side)
+		end
+	end
+end
+
+-- Shows a golem with all his stones, or without those that nobody can make out from far away. Only for the screen it
+-- is called on: it changes LocalTransparencyModifier, which the server never sets and doors and caves leave alone.
+function Golem.ShowDetail(shell: Instance, shown: boolean)
+	local hide = if shown then 0 else 1
+	for _, part in shell:GetChildren() do
+		if part:IsA("BasePart") and part:GetAttribute(Golem.Detail) == true then
+			part.LocalTransparencyModifier = hide
 		end
 	end
 end

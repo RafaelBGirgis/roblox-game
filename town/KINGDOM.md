@@ -60,7 +60,7 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
 Arms, legs and skull are solid stone until their cave opens. Then, for every stone of the shell:
 1. Held by the cave's BodyPart and `Grid.Hides(id, at, size)` (`at` = its weld's C0 in body units): hide it, and put the blocks of
    `Grid.Cut(id, at, size, shape)` in its colour in its place. They keep the back of the limb, and the face.
-2. `GridConfig.Shells[id].Moves`: upper arm and thigh get shorter, the clay fist smaller, two broken stones at the chest's lower corners
+2. `GridConfig.Shells[id].Moves`: the upper arm draws back, the thigh gets shorter, two broken stones at the chest's lower corners
    go or shrink. What has a Size may as well be changed in GolemShape for good, and `Shells`' neighbour `DoorLow` into `Door.Low`.
 3. Rock walls between `Grid.Room(id)` and `Shells[id].Low/High`.
 

@@ -28,43 +28,54 @@ const server = createServer(async (request, response) => {
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 
 // The golem faces -Z; soles at Y -15.3, 4 studs to the unit
-const front = { eye: [-13, 0, -29], look: [0, -4.6, 0] };
-const side = { eye: [-33, -1, -3], look: [0, -4.6, 0] };
-const back = { eye: [14, 1, 29], look: [0, -4.6, 0] };
+const front = { eye: [-14, 0, -33], look: [0, -4.6, 0] };
+const side = { eye: [-37, -1, -3], look: [0, -4.6, 0] };
+const back = { eye: [15, 1, 33], look: [0, -4.6, 0] };
+// As the concept picture looks at him: from the front, a little to one side and from above
+const quarter = { eye: [-12, 7, -36], look: [0, -4.4, 0] };
+const straight = { eye: [0, -3, -39], look: [0, -4.8, 0] };
 // With the town on top
 const tall = (view) => ({ ...view, eye: view.eye.map((x) => x * 1.12), look: [0, -2.9, 0] });
-const row = { eye: [-3, -9.6, -34], look: [0, -11.5, 0], fov: 17, width: 1800, height: 560 };
+const row = { eye: [-3, -9.2, -47], look: [0, -11.4, 0], fov: 17, width: 1800, height: 560 };
 const shots = {
 	front: ["town", tall(front)],
 	frontOpen: ["open", front],
 	frontShut: ["bare", front],
-	head: ["bare", { eye: [-6, 1, -15], look: [0, -0.6, 0], fov: 38 }],
+	quarter: ["open", quarter],
+	quarterTown: ["town", tall(quarter)],
+	quarterShut: ["bare", quarter],
+	straight: ["rest", straight],
+	far: ["far", quarter],
+	head: ["bare", { eye: [-5, 4.5, -13], look: [0, 2.6, 0], fov: 38 }],
+	headSide: ["bare", { eye: [-13, 3.5, -3], look: [0, 2.6, -1], fov: 38 }],
 	young: ["young", front],
 	side: ["town", tall(side)],
 	sideBare: ["open", side],
 	back: ["town", tall(back)],
 	backBare: ["bare", back],
 	chest: ["town", { eye: [-3, -2, -16], look: [0, -3.5, 0], fov: 40 }],
-	sitting: ["sit", { eye: [-17, 2, -27], look: [0, -5.6, -2] }],
-	sittingSide: ["sit", { eye: [-33, -4, -3], look: [0, -8.6, -2] }],
-	sittingBare: ["sit", { eye: [0, -4, -30], look: [0, -8.6, 0] }],
-	walking: ["walk", tall({ eye: [-20, 0, -25] })],
+	sitting: ["sit", { eye: [-21, 4, -36], look: [0, -6.6, -1] }],
+	sittingSide: ["sit", { eye: [-40, -4, -3], look: [0, -8.6, 0] }],
+	sittingBare: ["sit", { eye: [0, -4, -38], look: [0, -8.6, 0] }],
+	walking: ["walk", tall({ eye: [-24, 0, -30] })],
 	walkingSide: ["walk", tall(side)],
-	running: ["run", { eye: [-20, 0, -25], look: [0, -4.6, 0] }],
-	jumping: ["jump", { eye: [-20, 0, -25], look: [0, -4.6, 0] }],
+	running: ["run", { eye: [-25, 0, -31], look: [0, -4.6, 0] }],
+	jumping: ["jump", { eye: [-25, 0, -31], look: [0, -4.6, 0] }],
 	kinds: ["lineup", row],
 	kindsShut: ["lineupShut", row],
 	kindsTown: ["lineupTown", row],
-	kindsBack: ["lineupShut", { ...row, eye: [3, -9.6, 34] }],
-	kindsFar: ["lineup", { eye: [-14, 2, -110], look: [0, -11.6, 0], fov: 38, width: 900, height: 500 }],
+	kindsBack: ["lineupShut", { ...row, eye: [3, -9.2, 47] }],
+	kindsFar: ["lineupFar", row],
+	kindsSmall: ["lineupFar", { eye: [-14, 2, -110], look: [0, -11.6, 0], fov: 38, width: 900, height: 500 }],
+	kindsQuarter: ["lineup", { ...row, eye: [-10, -3, -46] }],
 	seeds: ["seeds", row],
 	rival: ["rival", front],
-	rivalWalking: ["rivalWalk", { eye: [-20, 0, -25], look: [0, -4.6, 0] }],
+	rivalWalking: ["rivalWalk", { eye: [-25, 0, -31], look: [0, -4.6, 0] }],
 	rivals: ["rivals", row],
-	moss: ["moss", { eye: [-22, 6, -42], look: [0, -3, -2] }],
-	mossFront: ["moss", { eye: [-9, -4, -45], look: [0, -3, -2] }],
-	mossSide: ["moss", { eye: [-48, 2, -5], look: [0, -4, -2] }],
-	mossTown: ["mossTown", { eye: [-24, 10, -48], look: [0, 0.5, -1] }],
+	moss: ["moss", { eye: [-30, 8, -58], look: [0, -3, -2] }],
+	mossFront: ["moss", { eye: [-9, -4, -62], look: [0, -3, -2] }],
+	mossSide: ["moss", { eye: [-66, 2, -5], look: [0, -4, -2] }],
+	mossTown: ["mossTown", { eye: [-32, 12, -62], look: [0, 0.5, -1] }],
 };
 for (const kind of ["Fieldstone", "Clay", "Slate", "Ember", "Crystal"]) shots[kind] = [kind, front];
 
