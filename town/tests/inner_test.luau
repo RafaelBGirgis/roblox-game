@@ -308,6 +308,51 @@ return function(h)
 		end
 	end)
 
+	test("a found place shows only while one of its cells is open, and never pays twice", function()
+		local seen = {}
+		for _, townId in { 7, 11, 300 } do
+			for _, spot in Inner.Spots(townId, "Chest") do
+				local place = InnerConfig.Places[spot.Id]
+				if place.Opens or (GridConfig.Caverns and place.Pool) then
+					continue -- the way into an old chamber stays, and so does a pool
+				end
+				local state = fresh(townId)
+				local function bare()
+					return Inner.IsBare(spot, function(cell)
+						return Grid.IsDug(state.Land.Chest.Cells, cell)
+					end)
+				end
+				check(not bare(), "nothing to see before it is dug")
+				breakInto(state, spot)
+				check(bare() and Inner.IsFound(state, spot), `{spot.Id}: found and open`)
+				local open = {}
+				for _, cell in spot.Cells do
+					if Grid.IsDug(state.Land.Chest.Cells, cell) then
+						table.insert(open, cell)
+					end
+				end
+				local function paid()
+					local goods = 0
+					for _, amount in state.Goods do
+						goods += amount
+					end
+					return goods, state.Coins, state.Inner.Shards
+				end
+				-- Undo fills what was dug, and then somebody digs there again
+				KingdomSim.Paint(state, "Chest", open, "Fill")
+				check(not bare(), `{spot.Id}: closed rock shows nothing`)
+				check(Inner.IsFound(state, spot), "it stays found")
+				local goods, coins, shards = paid()
+				KingdomSim.DigNow(state, "Chest", open)
+				check(bare(), `{spot.Id}: open once more`)
+				local goodsNow, coinsNow, shardsNow = paid()
+				check(goodsNow == goods and coinsNow == coins and shardsNow == shards, `{spot.Id} paid twice`)
+				seen[spot.Id] = true
+			end
+		end
+		check(seen.CrystalPocket, "a crystal pocket was among them")
+	end)
+
 	test("the way into an old chamber can't be filled again", function()
 		for _, townId in { 7, 11, 300 } do
 			local state = fresh(townId)
