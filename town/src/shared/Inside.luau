@@ -72,12 +72,13 @@ local NEAR = 1e-6 -- body units: a place on a floor belongs to the cell over it
 
 -- Where things stand ------------------------------------------------------------------------------------------------
 
--- The body parts of a golem at rest: no joint is turned, so each is its parent's place and the joint's two ends
+-- The body parts of a golem at rest: no joint is turned, so each is its parent's place and the joint's two ends. He stands
+-- upright here and not hunched as outside, so that there is rock enough between the head and what lies under it
 local FRAMES: { [string]: Vector3 } = {}
 do
 	local places: { [string]: Vector3 } = { Root = Vector3.zero }
 	for _, joint in GolemShape.Joints do
-		local place = places[joint.Parent] + joint.C0 - joint.C1
+		local place = places[joint.Parent] + joint.C0 - (GolemShape.Hunch[joint.Name] or Vector3.zero) - joint.C1
 		places[joint.Part] = place
 		FRAMES[joint.Part] = place * SCALE
 	end

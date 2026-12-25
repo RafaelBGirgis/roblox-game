@@ -25,6 +25,7 @@ local CityStyle = require(Shared.Config.CityStyle)
 local Types = require(Shared.Config.CityMeshes.Types)
 local Meshes = require(Shared.Meshes)
 local Ctx = require(script.Parent.Ctx)
+local Shade = require(script.Parent.Shade)
 
 type Asset = Types.Asset
 type Piece = Types.Piece
@@ -360,7 +361,7 @@ local function finish(work: Work, shadows: number): Model
 		return a.Volume > b.Volume
 	end)
 	for index = 1, math.min(#parts, shadows) do
-		parts[index].Part.CastShadow = true
+		Shade.Cast(parts[index].Part, work.Cell)
 	end
 	return work.Model
 end

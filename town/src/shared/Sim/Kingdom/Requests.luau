@@ -9,6 +9,8 @@ local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomR
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Parent.Types)
+local UnlockConfig = require(script.Parent.Parent.Parent.Config.UnlockConfig)
+local Unlocks = require(script.Parent.Parent.Parent.Unlocks)
 
 type KingdomState = KingdomTypes.KingdomState
 type KingdomEvent = KingdomTypes.KingdomEvent
@@ -111,6 +113,10 @@ end
 local function isPossible(state: KingdomState, memory: Core.Memory, kind: string): boolean
 	local request, goal = KingdomRequestConfig[kind], goals[kind]
 	if request.Grid and not state.Open[request.Grid] then
+		return false
+	elseif request.Place and not Unlocks.IsRegionOpen(state, UnlockConfig.Places[request.Place]) then
+		return false -- the mist still lies over it
+	elseif goal.Name == "Deep" and not Unlocks.IsOpen(state, "Deep") then
 		return false
 	elseif goal.Name == "Sent" then
 		return (Core.Count(state, ExpeditionConfig.Hall)) > 0

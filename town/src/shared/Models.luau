@@ -21,6 +21,7 @@ export type Options = {
 }
 
 local PATIENCE = 90 -- seconds until the plain shapes show
+local REBUILT = 3 -- seconds in which a client's builders exchange their plain shapes once the meshes are there
 local BATCH = 150 -- parts exchanged in one frame
 
 type Waiting = { Holder: Part, Set: string, Name: string, Color: Color3, Options: Options }
@@ -136,7 +137,19 @@ local function put(
 		dress(holder, data, options)
 		holder.TopSurface, holder.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		if isClient then
-			showPlain(holder, data, options)
+			-- Hamlets are built again when the meshes are there. The plain shape shows for what is not, or if none come.
+			holder.Transparency = 1
+			local shown = false
+			local function show()
+				if not shown and holder.Parent then
+					shown = true
+					showPlain(holder, data, options)
+				end
+			end
+			Meshes.When(set, function()
+				task.delay(REBUILT, show)
+			end)
+			task.delay(PATIENCE, show)
 		else
 			holder.Transparency = 1
 			holder:SetAttribute("Tint", options.Tint)

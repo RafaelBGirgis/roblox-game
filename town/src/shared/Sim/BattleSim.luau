@@ -8,6 +8,7 @@ local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
+local Mass = require(script.Parent.Parent.Mass)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Types)
@@ -39,6 +40,7 @@ export type Loadout = {
 	VolleyWait: number,
 	Mend: number, -- building health per second
 	Down: number, -- of the usual time out after losing all courage
+	Steady: number, -- a push is this many times weaker
 }
 
 export type Hit = {
@@ -196,16 +198,17 @@ function BattleSim.Loadout(state: KingdomState): Loadout
 		+ RULES.PeopleCourage * people / (people + RULES.PeopleHalf)
 		+ stack(amounts.Heart)
 	return {
-		Courage = math.min(RULES.MaxCourage, courage) * powerOf(state, "Skin"),
+		Courage = math.min(RULES.MaxCourage, courage) * powerOf(state, "Skin") * Mass.Factor(state.Mass, "Courage"),
 		Shots = shots,
 		Shields = shields,
-		Shove = (1 + wind) * fists,
+		Shove = (1 + wind) * fists * Mass.Factor(state.Mass, "Hit"),
 		Stomp = (1 + stack(amounts.Stomp)) * fists,
-		Dash = 1 + wind * RULES.WindmillDash,
+		Dash = (1 + wind * RULES.WindmillDash) * Mass.Factor(state.Mass, "Dash"),
 		DashWait = math.max(0.3, 1 - stack(amounts.Dash)),
 		VolleyWait = math.max(0.5, 1 - stack(amounts.Reload)),
 		Mend = stack(amounts.Mend) * core,
 		Down = 1 / core,
+		Steady = Mass.Factor(state.Mass, "Steady"),
 	}
 end
 

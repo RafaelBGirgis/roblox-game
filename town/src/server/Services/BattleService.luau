@@ -268,7 +268,7 @@ local function strike(from: Entry, to: Entry, damage: number, source: Vector3, p
 		report({ Kind = "BuildingBroken", To = to.View.TownId, BuildingId = hit.BuildingId })
 	end
 	if push.Magnitude > 0.1 then
-		to.Actor.Push(push * BattleSim.PushFactor(from.Scale, to.Scale, bracing))
+		to.Actor.Push(push * BattleSim.PushFactor(from.Scale, to.Scale, bracing) / to.Loadout.Steady)
 	end
 	if slow > 0 and not bracing then
 		to.View.SlowUntil = math.max(to.View.SlowUntil, now + slow)
@@ -333,7 +333,7 @@ local function isBig(from: Entry, to: Entry, move: Types.BattleMove, mostShots: 
 	end
 	local balance = BattleSim.Underdog(BattleSim.FinishedCount(from.State), BattleSim.FinishedCount(to.State))
 	damage *= from.Power * balance
-	push *= BattleSim.PushFactor(from.Scale, to.Scale, false)
+	push *= BattleSim.PushFactor(from.Scale, to.Scale, false) / to.Loadout.Steady
 	return BattleSim.BigBlow(damage, push, to.View.Courage)
 end
 
@@ -734,6 +734,12 @@ local function enter(player: Player)
 	local host: Model? = services.BodyService:GetHost(player)
 	if town == nil or host == nil or isDead(host) then
 		notify(player, "Your giant is not ready yet.", "Bad")
+		return
+	end
+	local unlocks: any = services.UnlockService
+	local shut: string? = if unlocks then unlocks:Refusal(player, "Battle") else nil
+	if shut then
+		notify(player, shut, "Info")
 		return
 	end
 	local ready, reason = BattleSim.CanEnter(town)

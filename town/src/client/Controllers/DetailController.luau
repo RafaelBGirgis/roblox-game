@@ -63,6 +63,8 @@ local lookedAhead: Vector3? = nil
 local lastEye: Vector3? = nil
 local speed = Vector3.zero -- of the camera, smoothed
 local thinned = false -- half of the grass is left out
+local level = "" -- what shadows are cast at
+local shaded: { [BasePart]: boolean } = {} -- parts whose shadow was taken away here, solid ones too
 local lookedFactor = -1
 local lookedDeed: string? = nil
 local touch = false
@@ -151,6 +153,10 @@ local function add(instance: Instance)
 	end
 	local size = instance.Size
 	local longest = DetailRules.Longest(size.X, size.Y, size.Z)
+	if instance.CastShadow and not DetailRules.Casts(level, longest) then
+		instance.CastShadow = false
+		shaded[instance] = true
+	end
 	if DetailRules.Keeps(longest, instance.CanCollide) then
 		return
 	end
@@ -178,6 +184,10 @@ local function add(instance: Instance)
 end
 
 local function remove(instance: Instance)
+	if shaded[instance :: any] then
+		shaded[instance :: any] = nil
+		(instance :: BasePart).CastShadow = true -- it may only move to another folder
+	end
 	local place = places[instance :: any]
 	if place == nil then
 		return
@@ -284,12 +294,16 @@ local function look(cell: Cell, eye: Vector3, ahead: Vector3, factor: number, de
 	return count
 end
 
+local function levelNow(): string
+	return DetailRules.Level(Settings.GetQuality(), Settings.Level(), touch)
+end
+
 local function factorNow(): number
 	local store = controllers.TownStore
 	if store ~= nil and store.IsFighting() == true then
 		return 0 -- on Battle Isle or in the Deep it rests: everything is as the server made it
 	end
-	return DetailRules.Factor(Settings.GetQuality(), touch)
+	return DetailRules.Factor(levelNow(), false)
 end
 
 local function unwatch()
@@ -300,6 +314,10 @@ local function unwatch()
 	for part in places do
 		part.LocalTransparencyModifier = 0
 	end
+	for part in shaded do
+		part.CastShadow = true
+	end
+	table.clear(shaded)
 	table.clear(places)
 	table.clear(cells)
 	table.clear(queue)
@@ -345,10 +363,10 @@ local function step(dt: number)
 	if camera == nil or root == nil then
 		return
 	end
-	local thin = DetailRules.ThinsGrass(Settings.GetQuality(), touch)
-	if thin ~= thinned then
-		thinned = thin
-		watch(root) -- each part is told anew whether it is one of the spare ones
+	local thin = DetailRules.ThinsGrass(levelNow(), touch)
+	if thin ~= thinned or levelNow() ~= level then
+		thinned, level = thin, levelNow()
+		watch(root) -- each part is told anew whether it is one of the spare ones, and whether it casts a shadow
 	end
 	local eye = camera.CFrame.Position
 	local ahead = foresee(eye, dt)
@@ -406,7 +424,8 @@ end
 function DetailController:Init(all: { [string]: any })
 	controllers = all
 	touch = UserInputService.TouchEnabled
-	thinned = DetailRules.ThinsGrass(Settings.GetQuality(), touch)
+	level = levelNow()
+	thinned = DetailRules.ThinsGrass(level, touch)
 	for id in RegionConfig.Regions do
 		folders[id] = true
 	end

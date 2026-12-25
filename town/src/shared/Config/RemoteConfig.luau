@@ -85,6 +85,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 	-- Make the golem stronger. (id: string, a key of PowerConfig)
 	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- Pack rock onto a part of the golem, or take some off. (part: string, a key of MassConfig.Parts, more: boolean)
+	PackMass = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- Let the heart grow by one level; it needs heart shards from the caves and goods (INNER.md). No arguments.
 	GrowHeart = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Travel to a waystone that was found. (id: string, a key of DiscoveryConfig)

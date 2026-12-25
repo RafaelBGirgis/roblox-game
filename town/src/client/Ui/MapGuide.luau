@@ -14,6 +14,7 @@ local MomentConfig = require(Shared.Config.MomentConfig)
 local MomentRules = require(Shared.MomentRules)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local RuneConfig = require(Shared.Config.RuneConfig)
+local Unlocks = require(Shared.Unlocks)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local MapGuide = {}
@@ -210,6 +211,10 @@ function MapGuide.Pieces(region: string, state: any, seen: Deeds, now: number, m
 	local done = HamletRules.Deeds(helped(state), region)
 
 	local first: { string } = {}
+	local step = Unlocks.OfRegion(region)
+	if step and type(state) == "table" and not Unlocks.IsOpen(state, step.Id) then
+		table.insert(first, `Under the mist until {step.People} people live on you.`)
+	end
 	if MapGuide.HasStar(state, region) then
 		table.insert(first, "Gold star! All found, all grown.")
 	end
