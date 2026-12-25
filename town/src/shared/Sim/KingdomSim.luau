@@ -446,9 +446,73 @@ end
 
 -- Painting ---------------------------------------------------------------------------------------------------------
 
--- What one cell of a stroke costs
-function KingdomSim.PaintCost(tool: Tool): Goods
-	return (KINGDOM.Paint :: any)[tool] or {}
+local FREE: Goods = table.freeze({} :: Goods)
+-- The brushes that lay something at once; what they leave can be taken up again (Dig only marks)
+local LAYING: { Tool } = { "Floor", "Road", "Water", "Wall", "Fill", "Clear" }
+local laid: { [GridId]: { [string]: Goods } } = {}
+
+-- What lies in the cells of a grid at a price: a letter of its land → what a cell of it cost
+local function laidOn(grid: GridId): { [string]: Goods }
+	local known = laid[grid]
+	if known == nil then
+		known = {}
+		for _, tool in LAYING do
+			local cost: Goods? = (KINGDOM.Paint :: any)[tool]
+			local leaves = Grid.Leaves(tool, grid)
+			if cost and next(cost) and known[leaves] == nil then
+				known[leaves] = cost
+			end
+		end
+		laid[grid] = known
+	end
+	return known
+end
+
+-- What one cell of a stroke costs. With the cell named: nothing where the brush only lays again what lay there when the
+-- golem was born, a road of the first street. What is painted over comes off the price (KingdomSim.PaintBack).
+function KingdomSim.PaintCost(tool: Tool, grid: GridId?, cell: number?): Goods
+	local cost: Goods = (KINGDOM.Paint :: any)[tool] or FREE
+	if grid and cell and next(cost) and string.sub(Grid.Start(grid), cell, cell) == Grid.Leaves(tool, grid) then
+		return FREE
+	end
+	return cost
+end
+
+-- What comes back when a cell with `now` in it (a letter of the land) is cleared or painted over: the price of the road,
+-- wall or floor there, times TownConfig.Kingdom.PaintBack. Nothing for what lay there when the golem was born: that was
+-- never paid for, and it costs nothing to lay again.
+function KingdomSim.PaintBack(grid: GridId, cell: number, now: string): Goods
+	local cost = laidOn(grid)[now]
+	if cost == nil or KINGDOM.PaintBack <= 0 or string.sub(Grid.Start(grid), cell, cell) == now then
+		return FREE
+	end
+	local back: Goods = {}
+	for good, amount in cost do
+		back[good] = amount * KINGDOM.PaintBack
+	end
+	return back
+end
+
+-- What painting a cell takes from the stores and what it puts into them, once what lay there is set against the price
+local function strokeDue(grid: GridId, cell: number, tool: Tool, now: string): (Goods, Goods)
+	local cost, back = KingdomSim.PaintCost(tool, grid, cell), KingdomSim.PaintBack(grid, cell, now)
+	if next(back) == nil or next(cost) == nil then
+		return cost, back
+	end
+	local pays: Goods, gets: Goods = {}, {}
+	for good, amount in cost do
+		local rest = amount - (back[good] or 0)
+		if rest > 0 then
+			pays[good] = rest
+		end
+	end
+	for good, amount in back do
+		local rest = amount - (cost[good] or 0)
+		if rest > 0 then
+			gets[good] = rest
+		end
+	end
+	return pays, gets
 end
 
 -- Whether one cell can be painted now; if not, a reason, or nil when there is nothing to change. For "Dig" that is
@@ -464,13 +528,19 @@ function KingdomSim.CanPaint(state: KingdomState, grid: GridId, cell: number, to
 	if not allowed then
 		return false, reason
 	end
-	return Core.CanPay(state, KingdomSim.PaintCost(tool), 0)
+	local land = state.Land[grid]
+	local now = string.sub(if land then land.Cells else Grid.Start(grid), cell, cell)
+	return Core.CanPay(state, (strokeDue(grid, cell, tool, now)), 0)
 end
 
 -- Marks rock to be dug or takes the marks away, or fills, lays floors, roads, water and walls: as many of the cells as can
 -- be. Returns how many changed; if none did, a reason to show the player, or nil when there was nothing to do. If not all of
 -- them could be paid for or marked, both a number and a reason. Digging itself takes time (Kingdom/Digging). The events
 -- come with the next step.
+--
+-- The price of what a cell held comes back, whatever takes it away (KingdomSim.PaintBack), as far as the stores have
+-- room: every cell is worth its price or, as it was at birth, nothing, and a stroke takes or gives the difference. So no
+-- round of strokes leaves more than there was, and undoing one gives back what it took.
 function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, tool: Tool): (number, string?)
 	if state.Land[grid] == nil or (KINGDOM.Paint :: any)[tool] == nil then
 		return 0, "There is nothing to paint there."
@@ -480,20 +550,21 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 		return Digging.Unmark(state, grid, cells), nil
 	end
 	local land = state.Land[grid]
-	local cost, leaves = KingdomSim.PaintCost(tool), Grid.Leaves(tool, grid)
+	local leaves = Grid.Leaves(tool, grid)
 	local changed: { number } = {}
 	local reason, short = nil :: string?, nil :: string?
 	for _, cell in cells do
 		local allowed, problem = Grid.CanPaint(state, grid, cell, tool)
 		if allowed then
-			local paid, missing = Core.CanPay(state, cost, 0)
+			local pays, gets = strokeDue(grid, cell, tool, string.sub(land.Cells, cell, cell))
+			local paid, missing = Core.CanPay(state, pays, 0)
 			if not paid then
 				short = missing
 				break
 			end
-			Core.Pay(state, cost, 0)
-			if string.sub(land.Cells, cell, cell) == "#" then
-				Core.Give(state, "Bricks", KINGDOM.WallBack)
+			Core.Pay(state, pays, 0)
+			for good, amount in gets do
+				Core.Give(state, good, amount)
 			end
 			land.Cells = Grid.Set(land.Cells, cell, leaves)
 			table.insert(changed, cell)

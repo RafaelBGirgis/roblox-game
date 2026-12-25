@@ -53,7 +53,14 @@ export type Paint = {
 	Digging: string?, -- "34 squares left, about 40 s"
 }
 
-type Plan = { Main: boolean, Row: "Below" | "Line" | "None", Bar: boolean, Size: number, Tight: boolean }
+type Plan = {
+	Main: boolean,
+	Row: "Below" | "Line" | "None",
+	Bar: boolean,
+	Size: number,
+	Tight: boolean,
+	Brief: boolean?, -- the next level in a few words
+}
 
 export type Inspect = {
 	Title: string,
@@ -69,6 +76,7 @@ export type Inspect = {
 	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart } }?,
 	Level: string?, -- "Level 1 of 3", for what can rise
 	Next: string?, -- what the next level gives; nil at the top
+	NextBrief: string?, -- the same in a few words, for when the card is full
 	Repeats: boolean?, -- Lacks only says what the pictures of the needs show
 	Remove: string, -- "Remove", or "Really?"
 	CanRemove: boolean,
@@ -1006,7 +1014,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
 			end
 			if #items == 0 then
-				table.insert(items, { Text = "Nothing: it is free", Color = Pieces.Good })
+				-- Clearing gives back what a road, a wall or a floor cost (KingdomSim.PaintBack)
+				local free = if info.Tool == "Clear" then "Free. The price comes back" else "Nothing: it is free"
+				table.insert(items, { Text = free, Color = Pieces.Good })
 			end
 			Pieces.Row(paintNow, items, 10, 25, current.Panel.W - 44, 14)
 		end
@@ -1118,10 +1128,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				{ Main = not spare, Row = "Below", Bar = false, Size = 11, Tight = true },
 				{ Main = not spare, Row = if needs then "Line" else "None", Bar = false, Size = 11, Tight = true },
 			}
+			if info.NextBrief then
+				local last = table.clone(plans[#plans])
+				last.Brief = true
+				table.insert(plans, last)
+			end
 			-- Under the key that closes the card a line is shorter
 			local closeEnd = 6 + Theme.Tap
 			type Block = { Name: string, Text: string?, Y: number, Tall: number, Wide: number }
-			local function measure(plan: Plan, rolls: boolean): (number, number, { Block })
+			local function measure(plan: Plan, rolls: boolean): (number, number, { Block }, boolean)
 				local top = if plan.Row == "Line"
 					then 45
 					elseif plan.Tight then (if plan.Bar then 44 else 36)
@@ -1150,16 +1165,22 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					add("RiseText", info.Rise.Text)
 				end
 				if info.Next then
-					add("Next", info.Next)
+					add("Next", if plan.Brief then info.NextBrief or info.Next else info.Next)
 				end
-				return top, tall, pieces
+				-- What it makes and uses is as wide as the card, so it has no place beside the key that closes it
+				local clear = true
+				for _, piece in pieces do
+					clear = clear and (piece.Name ~= "Flow" or short or top + piece.Y >= closeEnd)
+				end
+				return top, tall, pieces, clear
 			end
 			local plan, top, tall, pieces = plans[#plans], 0, 0, {} :: { Block }
 			local fits = false
 			for _, tried in plans do
 				plan = tried
-				top, tall, pieces = measure(tried, false)
-				if top + tall <= h - 56 then
+				local clear
+				top, tall, pieces, clear = measure(tried, false)
+				if clear and top + tall <= h - 56 then
 					fits = true
 					break
 				end

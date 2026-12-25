@@ -126,7 +126,9 @@ local TownConfig = {
 			Wall = { Bricks = 1 },
 			Clear = {},
 		},
-		WallBack = 0.5, -- bricks that come back from a cleared wall cell
+		-- The share of its price that comes back when a road, a wall or a floor is cleared or painted over. What lay there
+		-- when the golem was born costs nothing to lay again and gives nothing back.
+		PaintBack = 1,
 		DigStone = 0.2, -- stone out of each cell that is dug for the first time
 
 		-- How fast the people dig what is marked, in cells a second

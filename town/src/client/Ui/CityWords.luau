@@ -779,7 +779,8 @@ end
 
 -- Which level a building has, of how many, and what the next one gives: only what the rules change for its kind.
 -- nil for a kind that never rises. Next is nil at the top.
-export type Grade = { Level: number, Of: number, Text: string, Next: string? }
+-- Brief says the same in a few words, for a card with a lot on it on a small screen (a Keep's).
+export type Grade = { Level: number, Of: number, Text: string, Next: string?, Brief: string? }
 function CityWords.Grade(building: Building): Grade?
 	local config = CityConfig[building.Kind]
 	local top = if building.Kind == "House" then #PeopleConfig.Order elseif config.Levels then #config.Levels + 1 else 1
@@ -791,7 +792,7 @@ function CityWords.Grade(building: Building): Grade?
 	if level >= top then
 		return grade
 	end
-	local gains: { string } = {}
+	local gains: { string }, brief: { string } = {}, {}
 	if building.Kind == "House" then
 		local rank = PeopleConfig.Ranks[PeopleConfig.Order[level]]
 		local above = PeopleConfig.Ranks[PeopleConfig.Order[level + 1]]
@@ -809,24 +810,30 @@ function CityWords.Grade(building: Building): Grade?
 		if config.Stock then
 			local more = config.Stock * (after - now)
 			table.insert(gains, `stores hold up to {plain(more)} more of each good.`)
+			table.insert(brief, `stores +{plain(more)}`)
 		end
 		if config.Serves and config.Range then
 			local more = config.Range * (after - now)
 			table.insert(gains, `reaches {plain(more)} {if more == 1 then "step" else "steps"} further.`)
+			table.insert(brief, `reach +{plain(more)}`)
 		end
 		if config.Soldiers then
 			local more = math.floor(config.Soldiers * after) - math.floor(config.Soldiers * now)
 			table.insert(gains, `room for {plural(more, "more soldier", "more soldiers")}.`)
+			table.insert(brief, `soldiers +{more}`)
 		elseif config.Defence then
 			-- Barracks never shoot, so their Defence is not counted
 			table.insert(gains, `arrows hit {plain(config.Defence * after)}, not {plain(config.Defence * now)}.`)
+			table.insert(brief, `arrows hit {plain(config.Defence * after)}`)
 		end
 		if building.Kind == "Keep" and level + 1 == TownConfig.Kingdom.CastleKeepLevel then
 			table.insert(gains, "castle rank +1.")
+			table.insert(brief, "castle rank +1")
 		end
 		if config.Upkeep > 0 then
 			-- Upkeep is paid once for every level
 			table.insert(gains, `upkeep +{plain(config.Upkeep)} a minute.`)
+			table.insert(brief, `upkeep +{plain(config.Upkeep)}`)
 		end
 	end
 	if #gains == 0 then
@@ -836,6 +843,7 @@ function CityWords.Grade(building: Building): Grade?
 		gains[index] = if index == 1 then gain else string.upper(string.sub(gain, 1, 1)) .. string.sub(gain, 2)
 	end
 	grade.Next = "Next: " .. table.concat(gains, " ")
+	grade.Brief = if #brief > 0 then `Next: {table.concat(brief, ", ")}.` else nil
 	return grade
 end
 

@@ -1024,6 +1024,13 @@ do
 				continue
 			end
 			said[kind] = said[kind] or next
+			-- The same in a few words, for a full card on a small screen
+			local brief = grade.Brief
+			check(type(brief) == "string" and #brief > 10 and #brief < #next, `{where}: a short way to say it: {brief}`)
+			check(
+				type(brief) == "string" and string.find(brief, "nil") == nil and string.find(brief, "nan") == nil,
+				`{where}: {brief}`
+			)
 			check(string.find(next, "nil") == nil and string.find(next, "nan") == nil, `{where}: {next}`)
 			check(string.find(next, "\u{2014}") == nil, `{where}: no long dashes`)
 			-- Before and after by the rules themselves
@@ -1043,6 +1050,7 @@ do
 				end
 				check(most > 0, `{where}: the stores grow`)
 				check(string.find(next, "stores hold up to") ~= nil, `{where}: it speaks of the stores`)
+				check(string.find(grade.Brief or "", "stores %+") ~= nil, `{where}: in short, too`)
 				table.insert(wanted, most)
 			end
 			if entry.Serves and entry.Range then
