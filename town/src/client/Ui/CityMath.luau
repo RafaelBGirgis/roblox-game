@@ -492,20 +492,71 @@ function CityMath.Corners(id: GridId): { Vector3 }
 	return points
 end
 
+-- Which terrace of a deck the view is over, `back` body units behind the grid's middle: 0 for the first, and between
+-- two whole numbers near a brink, where the view glides from one to the next. And how fast that changes with `back`.
+local function terrace(id: GridId, back: number): (number, number)
+	local grid = GridConfig.Grids[id]
+	local shelf = grid.Shelf
+	if shelf == nil then
+		return 0, 0
+	end
+	local _, half = CityMath.Middle(id)
+	local along, long = back + half.Y, shelf.Rows * CELL + shelf.Out
+	local reach = shelf.Out / 2 + CityUiConfig.ShelfRamp * CELL
+	local level, change = 0, 0
+	for brink = 1, math.ceil(grid.Rows / shelf.Rows) - 1 do
+		local share = math.clamp((along - (brink * long - shelf.Out / 2 - reach)) / (reach * 2), 0, 1)
+		level += share * share * (3 - 2 * share)
+		change += 6 * share * (1 - share) / (reach * 2)
+	end
+	return level, change
+end
+
+-- How far above the middle of its grid the camera looks when the view has moved `back` body units over a deck. Over
+-- terraces it stays on the ground of the one below it, so that each is seen from as far as the others, and near a
+-- brink it glides to the next without a jump. Zero on level ground.
+function CityMath.Rise(id: GridId, back: number): number
+	local shelf = GridConfig.Grids[id].Shelf
+	if shelf == nil then
+		return 0
+	end
+	local middle = CityMath.Middle(id)
+	return Grid.Place(id, 1).Y - middle.Y - shelf.Drop * (terrace(id, back))
+end
+
+-- How much Rise changes for each body unit further back.
+function CityMath.Slope(id: GridId, back: number): number
+	local shelf = GridConfig.Grids[id].Shelf
+	return if shelf then -shelf.Drop * select(2, terrace(id, back)) else 0
+end
+
 -- A way over the screen, in pixels, as a way over the grid: along X, and up a cave or back over a deck. The view goes
--- the other way than the finger, so that what is under it stays there. `yaw` and `pitch` are the camera's.
-function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number): Vector2
+-- the other way than the finger, so that what is under it stays there. `yaw` and `pitch` are the camera's. `back` is
+-- how far behind the grid's middle the view is, which counts near the brink of a terrace: there the view climbs too
+-- (Rise), so it needs less of a way. Without it the ground is taken as level.
+function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number, back: number?): Vector2
 	if GridConfig.Grids[id].Kind == "Cave" then
 		return Vector2.new(if GridConfig.Grids[id].Faces == "Back" then -delta.X else delta.X, delta.Y)
 	end
 	local turn, steep = math.rad(yaw), math.max(0.3, math.sin(math.rad(pitch)))
+	local slope = if back then CityMath.Slope(id, back) else 0
+	if slope ~= 0 then
+		-- What climbs moves over the screen as well
+		local climb = slope * math.cos(math.rad(pitch))
+		local size = math.max(0.3, steep + math.cos(turn) * climb)
+		return Vector2.new(
+			((steep * math.cos(turn) + climb) * delta.X - math.sin(turn) * delta.Y) / size,
+			(steep * math.sin(turn) * delta.X + math.cos(turn) * delta.Y) / size
+		)
+	end
 	local along, deep = delta.X, delta.Y / steep
 	return Vector2.new(math.cos(turn) * along - math.sin(turn) * deep, math.sin(turn) * along + math.cos(turn) * deep)
 end
 
 -- The way of a finger, in pixels, that moves the view so far over the grid: Slide the other way round.
-function CityMath.Unslide(id: GridId, way: Vector2, yaw: number, pitch: number): Vector2
-	local x, y = CityMath.Slide(id, Vector2.new(1, 0), yaw, pitch), CityMath.Slide(id, Vector2.new(0, 1), yaw, pitch)
+function CityMath.Unslide(id: GridId, way: Vector2, yaw: number, pitch: number, back: number?): Vector2
+	local x = CityMath.Slide(id, Vector2.new(1, 0), yaw, pitch, back)
+	local y = CityMath.Slide(id, Vector2.new(0, 1), yaw, pitch, back)
 	local size = x.X * y.Y - x.Y * y.X
 	return Vector2.new((way.X * y.Y - way.Y * y.X) / size, (way.Y * x.X - way.X * x.Y) / size)
 end
