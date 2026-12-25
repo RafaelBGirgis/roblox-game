@@ -14,6 +14,7 @@ local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
 local CityBuildView = require(script.Parent.CityBuildView)
+local CityFloors = require(script.Parent.CityFloors)
 local CitySheet = require(script.Parent.CitySheet)
 local CityWords = require(script.Parent.CityWords)
 
@@ -203,13 +204,31 @@ function CityFeed.RepairWood(state: State, building: Building): number?
 	return if building.Health > 0.99 then nil else KingdomSim.RepairCost(state, building.Id)
 end
 
-function CityFeed.Places(state: State, goal: CityWords.Goal?): { CityBuildView.Place }
+-- The floors of a cave for the golem cut open: always at least its ground
+local function floorsOf(state: State, id: GridId, here: GridId?): { CityFloors.Floor }
+	local at: GridId = if here and CityFloors.Ground(here) == id then here else id
+	local list = CityFloors.List(state, at)
+	if #list == 0 then
+		local ground: CityFloors.Floor = { Id = id, Number = 1, Look = "Open", Text = "", Can = true }
+		list = { ground }
+	end
+	for _, floor in list do
+		if floor.Look == "Here" and floor.Id ~= here then
+			floor.Look = "Open"
+		elseif floor.Id == here then
+			floor.Look = "Here"
+		end
+	end
+	return list
+end
+
+function CityFeed.Places(state: State, goal: CityWords.Goal?, here: GridId?): { CityBuildView.Place }
 	local alerts: { [string]: boolean } = {}
 	for _, building in state.Buildings do
 		local config = CityConfig[building.Kind]
 		if building.Progress >= 1 and not config.Decor then
 			if building.Health < TownConfig.BrokenBelow or building.Lacks == "Road" then
-				alerts[building.Grid] = true
+				alerts[CityFloors.Ground(building.Grid)] = true
 			end
 		end
 	end
@@ -222,7 +241,8 @@ function CityFeed.Places(state: State, goal: CityWords.Goal?): { CityBuildView.P
 			Open = state.Open[id] == true,
 			People = grid.People,
 			Alert = alerts[id] == true,
-			Wanted = goal ~= nil and goal.Grid == id,
+			Wanted = goal ~= nil and goal.Grid ~= nil and CityFloors.Ground(goal.Grid) == id,
+			Floors = floorsOf(state, id, here),
 		})
 	end
 	return list

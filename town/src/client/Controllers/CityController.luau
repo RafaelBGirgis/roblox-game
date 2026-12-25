@@ -38,6 +38,7 @@ local CityBuildView = require(Ui.CityBuildView)
 local CityCarve = require(Ui.CityCarve)
 local CityCheck = require(Ui.CityCheck)
 local CityFeed = require(Ui.CityFeed)
+local CityFloors = require(Ui.CityFloors)
 local CityLand = require(Ui.CityLand)
 local CityLayout = require(Ui.CityLayout)
 local CityMarks = require(Ui.CityMarks)
@@ -254,6 +255,10 @@ Act.see = {
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
 	List = false, -- the list of plans is open
 	Check = false, -- check mode
+	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
+	AskedAt = 0,
+	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
+	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
 	RowFrom = nil :: CityPlans.Spot?, -- where the row being drawn begins
 	RowTo = nil :: number?, -- the cell it is drawn to
@@ -821,7 +826,8 @@ local function refresh()
 		table.insert(taken, current.Panel)
 	end
 	marks.SetTaken(taken)
-	view.SetPlaces(CityFeed.Places(state, goal), grid)
+	view.SetPlaces(CityFeed.Places(state, goal, grid), CityFloors.Ground(grid))
+	view.SetFloors(CityFloors.List(state, grid))
 	showHeader(state)
 	if mode == "Cards" then
 		local wanted = if goal then goal.Kind else nil
@@ -2153,6 +2159,15 @@ end
 
 -- Going from part to part ----------------------------------------------------------------------------
 
+-- How many keys for floors this ground may need: 0 where there is only one; nil in a game without floors above each other.
+function Act.floorsOf(id: GridId): number?
+	if #CityFloors.Of("Chest") == 1 then
+		return nil
+	end
+	local count = #CityFloors.Of(id)
+	return if count > 1 then count else 0
+end
+
 function relayout()
 	if canvas.W <= 0 then
 		return
@@ -2160,9 +2175,10 @@ function relayout()
 	-- Open land fills the screen; the caves keep their panel beside them
 	local new = if isCave(grid)
 		then CityLayout.Build(canvas.W, canvas.H)
-		else CityLayout.City(canvas.W, canvas.H, if Carve.Is(grid) then CAVERN_KEYS else nil)
+		else CityLayout.City(canvas.W, canvas.H, if Carve.Is(grid) then CAVERN_KEYS else nil, Act.floorsOf(grid))
 	layout = new
-	Act.see.LaidFor = Carve.Is(grid)
+	Act.see.LaidFor = Act.floorsOf(grid)
+	Act.see.LaidRock = Carve.Is(grid)
 	view.Apply(new, canvas.Input)
 	marks.Apply(new.Free, canvas.Input, CityMarks.Taken(new))
 	if isOpen then
@@ -2185,7 +2201,14 @@ end
 
 -- From a cave to open land, and back, the screen is laid out anew.
 function Act.fitLayout()
-	if layout and ((layout.City == true) == isCave(grid) or Act.see.LaidFor ~= Carve.Is(grid)) then
+	if
+		layout
+		and (
+			(layout.City == true) == isCave(grid)
+			or Act.see.LaidRock ~= Carve.Is(grid)
+			or Act.see.LaidFor ~= Act.floorsOf(grid)
+		)
+	then
 		relayout()
 	end
 end
@@ -2196,6 +2219,7 @@ function setGrid(id: GridId)
 		id = if state and state.Open[lastDeck] then lastDeck else CityUiConfig.FirstGrid
 	end
 	release()
+	local stays = isOpen and grid ~= id and CityFloors.Ground(grid) == CityFloors.Ground(id)
 	grid = id
 	Act.see.Tiles, Act.see.AsideAt, Act.see.AsideTries = false, 0, 0
 	Act.fitLayout()
@@ -2207,7 +2231,7 @@ function setGrid(id: GridId)
 	local state = mine()
 	if state and tool ~= "Place" and not table.find(CityWords.Tools(state, id), tool) then
 		-- From rock to open land the brush changes with the ground
-		tool = if CityLand.IsRock(id) then "Dig" else "Road"
+		tool = if CityLand.IsRock(id) then "Dig" elseif CityFloors.IsStorey(id) then "Floor" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
 		held, Act.see.Moving = nil, nil
@@ -2215,7 +2239,9 @@ function setGrid(id: GridId)
 	marks.Clear()
 	forget()
 	controllers.StageController.SetFocus(id)
-	if state then
+	if state and stays then
+		controllers.CameraController.FocusDistrict(id) -- the same place on another floor
+	elseif state then
 		lookAt(CityMath.Home(state, id))
 	end
 	refresh()
@@ -2235,7 +2261,7 @@ function Act.stepGrid(direction: number)
 		return
 	end
 	local order = CityWords.GridOrder
-	local index = table.find(order, grid) or 1
+	local index = table.find(order, CityFloors.Ground(grid)) or 1
 	for _ = 1, #order do
 		index = (index - 1 + direction) % #order + 1
 		if state.Open[order[index]] and not Act.isAway(order[index], true) then
@@ -2243,8 +2269,51 @@ function Act.stepGrid(direction: number)
 		end
 	end
 	play("Pick")
-	if order[index] ~= grid then
+	if order[index] ~= CityFloors.Ground(grid) then
 		setGrid(order[index])
+	end
+end
+
+-- One floor up or down in the same cave
+function Act.stepFloor(way: number)
+	local state = mine()
+	local id = if state then CityFloors.Step(state, grid, way) else nil
+	if id then
+		play("Pick")
+		setGrid(id)
+	end
+end
+
+-- The key of a floor that isn't there yet: the server is asked for it, and the view goes there once it is.
+function Act.newFloor(id: string)
+	local state = mine()
+	if state == nil then
+		return
+	end
+	for _, floor in CityFloors.List(state, id :: GridId) do
+		if floor.Id == id and floor.Look == "New" then
+			if floor.Can then
+				play("Place")
+				Act.see.NewFloor, Act.see.AskedAt = floor.Id :: GridId, os.clock()
+				Remotes.FireServer("OpenStorey", id)
+			else
+				refuse(floor.Text)
+			end
+			return
+		end
+	end
+end
+
+-- The floor that was asked for is there: to it, unless the player has gone on to something else.
+function Act.meetFloor(state: State)
+	local id: GridId? = Act.see.NewFloor
+	if id and state.Open[id] == true then
+		Act.see.NewFloor = nil
+		if isOpen and CityFloors.Ground(id) == CityFloors.Ground(grid) and not pointer and not held then
+			setGrid(id)
+		end
+	elseif id and os.clock() - Act.see.AskedAt > UiConfig.PendingSeconds then
+		Act.see.NewFloor = nil
 	end
 end
 
@@ -3537,6 +3606,12 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.RightBracket] = function()
 		Act.stepGrid(1)
 	end,
+	[Enum.KeyCode.PageUp] = function()
+		Act.stepFloor(1)
+	end,
+	[Enum.KeyCode.PageDown] = function()
+		Act.stepFloor(-1)
+	end,
 	[Enum.KeyCode.N] = function()
 		Act.eye.FaceNorth()
 	end,
@@ -4058,6 +4133,7 @@ function CityController:Init(loaded: { [string]: any })
 		Request = CityController.ShowRequest,
 		Map = Act.openMap,
 		Go = Act.go,
+		NewFloor = Act.newFloor,
 		Tool = setTool,
 		Undo = Act.undo,
 		Redo = Act.redo,
@@ -4176,6 +4252,7 @@ function CityController:Start()
 		Act.plans.Meet(state, patch)
 		forget()
 		follow(state)
+		Act.meetFloor(state)
 		refresh()
 	end)
 	controllers.TownStore.Event:Connect(onEvent)

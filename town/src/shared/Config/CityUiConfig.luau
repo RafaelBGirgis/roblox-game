@@ -204,5 +204,12 @@ local CityUiConfig = {
 	RangeDots = 90, -- cells drawn for the range of a service
 }
 
+-- The floors above a cavern's ground (STOREYS.md) are looked at like the cavern itself
+for id, grid in GridConfig.Grids do
+	local over: GridConfig.GridId? = (grid :: any).Over
+	if over then
+		CityUiConfig.Views[id] = CityUiConfig.Views[over]
+	end
+end
 table.freeze(CityUiConfig.Views)
 return table.freeze(CityUiConfig)

@@ -112,8 +112,11 @@ end)
 CityWords.KindOrder = KIND_ORDER
 
 local GRID_ORDER: { GridId } = {}
-for id in GridConfig.Grids do
-	table.insert(GRID_ORDER, id)
+for id, grid in GridConfig.Grids do
+	-- The floors of a cave belong to it: Ui/CityFloors leads from one to the other
+	if (grid :: any).Kind ~= "Storey" then
+		table.insert(GRID_ORDER, id)
+	end
 end
 table.sort(GRID_ORDER, function(a, b)
 	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
@@ -588,6 +591,8 @@ end
 function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
 		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
+	elseif (GridConfig.Grids[grid] :: any).Kind == "Storey" then
+		return { "Floor", "Road", "Clear" }
 	elseif CityWords.IsRock(grid) then
 		-- "Fill" rubs out marks as well, so there is no key for that
 		return if CityWords.Most(state) >= CityUiConfig.RaiseFrom or state.Raising
