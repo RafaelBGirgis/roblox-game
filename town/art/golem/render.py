@@ -6,15 +6,17 @@ from mathutils import Matrix, Vector
 
 # The mountains that the land builds on the decks: height, half width and half depth of each terrace, the last two in cells
 CELL = 0.046
-SHOULDER = ((0.13, 13, 15), (0.26, 10, 11.5), (0.39, 7, 8), (0.52, 4, 4.5))
+SHOULDER = ((0.07, 12.8, 15.8), (0.14, 11.2, 13.9), (0.21, 9.6, 12.1), (0.28, 8, 10.2), (0.35, 6.4, 8.3), (0.42, 4.8, 6.5), (0.49, 3.2, 4.6))
 TERRACES = {
     "LeftShoulder": SHOULDER,
     "RightShoulder": SHOULDER,
-    "Crown": ((0.16, 14.5, 14.5), (0.32, 11.5, 11.5), (0.48, 8.5, 8.5), (0.64, 5.5, 5.5)),
+    "Crown": tuple((h, w, w) for h, w in ((0.08, 15.8), (0.16, 14.8), (0.24, 13.8), (0.32, 12.8), (0.4, 9.6), (0.48, 8.1), (0.56, 6.6))),
 }
 
 
 def mountain(id, x, z, middle):
+    if id != "Crown":
+        middle = middle - np.sign(middle[0]) * np.array([CELL, 0])  # a cell towards the neck
     x, z = (x - middle[0]) / CELL, (z - middle[1]) / CELL
     turn = np.arctan2(z, x)
     up = np.zeros(np.broadcast(x, z).shape)
