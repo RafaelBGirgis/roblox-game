@@ -13,6 +13,7 @@ local Vector2, Vector3, CFrame = roblox.Vector2, roblox.Vector3, roblox.CFrame
 do
 	local config = table.clone(Loader.Require("src/shared/Config/InsideConfig.luau"))
 	config.Enabled = true
+	config.OnFoot = process.args[1] ~= "above" -- "above": the game without walking on foot, at the end of this file
 	Loader.Replace("src/shared/Config/InsideConfig.luau", table.freeze(config))
 end
 
@@ -498,6 +499,37 @@ local function play()
 		player.CharacterAdded:Fire(host)
 		fire("InsideState", { Inside = false, Slot = 0 })
 		frames(3)
+	end
+	if not InsideConfig.OnFoot then
+		-- The game as Rafael wants it: no walking on foot in the towns
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", `going in opens the city view: {City.Grid()}`)
+		check(camera.CFrame.LookVector.Y < -0.6, "the camera looks down on the cavern")
+		Hero.SetView("Foot")
+		check(Hero.View() == "Above", "nobody walks there on foot")
+		calls = {}
+		clock += 2
+		City.Toggle()
+		frames(5)
+		check(not City.IsOpen() and last("InsideLeave") ~= nil, "closing the city view leads out again")
+		check(Hero.View() == "Above", "and never to the hero's feet")
+		comeOut()
+		frames(30)
+		check(camera.CameraType == Enum.CameraType.Custom, "the camera is Roblox's, for the golem")
+		-- And once more: the city view opens each time
+		clock += 2
+		enter(new)
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest", "the second time as well")
+		calls = {}
+		clock += 2
+		City.GoInside()
+		frames(5)
+		check(last("InsideLeave") ~= nil, "the key to the inside leads out as well")
+		comeOut()
+		check(warnings == 0, `{warnings} warnings`)
+		return
 	end
 	local grid, start, look = enter(new)
 	local stage = Hero.Host()
