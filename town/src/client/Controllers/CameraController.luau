@@ -263,7 +263,9 @@ local function stepDistrict(camera: Camera, dt: number)
 	now.Pitch += (aim.Pitch - now.Pitch) * alpha
 	now.Zoom += (aim.Zoom - now.Zoom) * alpha
 	now.Pan = now.Pan:Lerp(aim.Pan, alpha)
-	local pan = if cave then Vector3.new(now.Pan.X, now.Pan.Y, 0) else Vector3.new(now.Pan.X, 0, now.Pan.Y)
+	local pan = if cave
+		then Vector3.new(now.Pan.X, now.Pan.Y, 0)
+		else Vector3.new(now.Pan.X, CityMath.Rise(id, now.Pan.Y), now.Pan.Y)
 	local panned = target + (base.Rotation * pan) * scale
 
 	local travel = (goalTarget - target).Magnitude
@@ -423,7 +425,7 @@ function CameraController.Zoom(factor: number, at: Vector2?)
 	local center = freeCenter
 	if at and center then
 		local beside = at + GuiService:GetGuiInset() - center
-		aim.Pan -= CityMath.Slide(id, beside, aim.Yaw, aim.Pitch) * unitsPerPixel * (before - aim.Zoom)
+		aim.Pan -= CityMath.Slide(id, beside, aim.Yaw, aim.Pitch, aim.Pan.Y) * unitsPerPixel * (before - aim.Zoom)
 	end
 	aim.Pan = clampPan(aim.Pan, aim.Zoom)
 end
@@ -434,7 +436,7 @@ function CameraController.Pan(delta: Vector2): Vector2
 	if id == nil or perPixel <= 0 then
 		return delta
 	end
-	local way = CityMath.Slide(id, delta, aim.Yaw, aim.Pitch) * perPixel
+	local way = CityMath.Slide(id, delta, aim.Yaw, aim.Pitch, aim.Pan.Y) * perPixel
 	local before = aim.Pan
 	aim.Pan = clampPan(before + way, aim.Zoom)
 	local share = if way.Magnitude > 1e-6 then math.clamp((aim.Pan - before).Magnitude / way.Magnitude, 0, 1) else 1
