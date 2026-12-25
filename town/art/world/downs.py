@@ -607,8 +607,8 @@ def grain_field(m):
         for i, x in enumerate(across):
             rim = i in (0, 8) or j in (0, 5)
             V.append((x, y, -1.2 if rim else 2.1 + 0.3 * math.sin(x * 0.5 + y * 0.7) + rng.uniform(-0.35, 0.35)))
-            if rim:  # the sides stand nearly upright
-                V[-1] = (x, y, 1.5 + rng.uniform(-0.3, 0.2))
+            if rim:  # low and ragged, so that the ears at the edge hide where it ends
+                V[-1] = (x * rng.uniform(0.94, 1.0), y * rng.uniform(0.9, 1.0), rng.uniform(0.2, 0.9))
             if i and j:
                 k = len(V) - 1
                 T += [(k - 10, k - 9, k), (k - 10, k, k - 1)]

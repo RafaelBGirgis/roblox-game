@@ -610,7 +610,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		if height < LEVEL + 7 + patch * 3 and slope < 0.4 then
 			return "Red", "Meadow" -- the only green: along the water of the gorge
 		end
-		return "Red", if other < smooth(0.32, 0.6, patch) * 0.45 then "Chalk" else "Red"
+		return "Red", if other < smooth(0.36, 0.64, patch) * 0.3 then "Chalk" else "Red"
 	elseif id == "Shallows" then
 		if height > LEVEL + 6.8 + patch * 2 + (other - 0.5) * 2.4 then
 			return "Lush", if patch > 0.18 + other * 0.2 then "Dry" else "Lush"

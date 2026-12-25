@@ -85,8 +85,8 @@ return table.freeze({
 	WashPole = { Size = v(2.186, 13.27, 2.6), At = v(0.265, 5.565, 0), Tris = 71, Color = c(147, 111, 75) },
 	Well = { Size = v(5.309, 6.881, 4.047), At = v(0.564, 3.016, -0), Tris = 192, Color = c(148, 126, 101) },
 	WheatField = {
-		Size = v(24.052, 5.105, 12.5),
-		At = v(-0.026, 1.553, -0.25),
+		Size = v(24.041, 5.116, 12.349),
+		At = v(-0.073, 1.558, -0.326),
 		Tris = 552,
 		Color = c(190, 162, 94),
 		Stone = true,
