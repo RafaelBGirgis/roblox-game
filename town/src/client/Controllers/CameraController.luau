@@ -67,7 +67,14 @@ local unitsPerPixel = 0
 local seenHalf, gridHalf = Vector2.zero, Vector2.zero
 local glance: { Position: Vector3, Until: number }? = nil
 -- The last fit is good until the grid or the room for it changes
-local fitted = { Id = nil :: DistrictId?, Free = Vector2.zero, Offset = Vector2.zero, Fov = 0, Distance = 1 }
+local fitted = {
+	Id = nil :: DistrictId?,
+	Free = Vector2.zero,
+	Offset = Vector2.zero,
+	Fov = 0,
+	Turn = nil :: CFrame?, -- how the grid was turned from what the camera goes around
+	Distance = 1,
+}
 -- While walking, in body units
 local walkUnits = UiConfig.WalkDistance -- the player's own zoom
 local fightUnits: number? = nil -- instead of it during a fight
@@ -226,7 +233,21 @@ local function stepDistrict(camera: Camera, dt: number)
 	local center = freeCenter or viewport / 2
 	local free = if freeCenter then freeSize else viewport * 0.7
 	local goalOffset = center - viewport / 2
-	if fitted.Id ~= id or fitted.Free ~= free or fitted.Offset ~= goalOffset or fitted.Fov ~= wanted then
+	-- What the camera will go around, to fit the grid as it is seen from there
+	local around, turn = flatFacing(root).Rotation, CFrame.identity
+	if cave then
+		around = ViewMath.Facing(around, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
+		turn = around:ToObjectSpace(base.Rotation)
+	end
+	local fittedTurn = fitted.Turn
+	local turnedBy = if fittedTurn then select(2, fittedTurn:ToObjectSpace(turn):ToAxisAngle()) else math.huge
+	if
+		fitted.Id ~= id
+		or fitted.Free ~= free
+		or fitted.Offset ~= goalOffset
+		or fitted.Fov ~= wanted
+		or turnedBy > math.rad(CityUiConfig.RefitDegrees)
+	then
 		local edge = if cave
 			then UiConfig.CaveMargin
 			else math.min(UiConfig.FitMargin, free.Y * UiConfig.FitMarginShare)
@@ -236,8 +257,9 @@ local function stepDistrict(camera: Camera, dt: number)
 			Free = free,
 			Offset = goalOffset,
 			Fov = wanted,
+			Turn = turn,
 			Distance = ViewMath.FitOrbit(
-				CityMath.Corners(id),
+				if cave then ViewMath.Turned(CityMath.Corners(id), CFrame.identity, turn) else CityMath.Corners(id),
 				view.Yaw,
 				view.Pitch,
 				wanted,

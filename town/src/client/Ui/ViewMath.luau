@@ -49,6 +49,16 @@ function ViewMath.LiePitch(pitch: number, lies: number, least: number): number
 	return pitch + (-math.max(pitch, least) - pitch) * lies
 end
 
+-- Points of a grid as the frame sees them that the camera goes around: an arm with a bent elbow hangs some degrees
+-- off the body, and its cave is wider on the screen than the same cave seen squarely.
+function ViewMath.Turned(points: { Vector3 }, facing: CFrame, base: CFrame): { Vector3 }
+	local turned = table.create(#points)
+	for index, point in points do
+		turned[index] = facing:VectorToObjectSpace(base:VectorToWorldSpace(point))
+	end
+	return turned
+end
+
 -- Where the camera stands to see `target` in the middle of the free rectangle.
 -- `yaw` 0 looks at the body's face; `offset` is from the middle of the screen to that of the free part, in pixels.
 -- `pitch` is measured from the ground of `facing`, whose up is up on the screen: for a body that stands, the world's.
