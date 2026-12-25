@@ -69,8 +69,9 @@ function JuiceController.Play(name: string, place: Place?, loudness: number?)
 		local far = eyeDistance(place.At.Position) / math.max(1, place.Size * JuiceConfig.HearSizes)
 		loud *= math.clamp(1.15 - far, JuiceConfig.HearLeast, 1)
 	end
-	if moment.Sound and controllers.SoundController then
-		controllers.SoundController.Play(moment.Sound, loud)
+	local sounds: any = controllers.SoundController
+	if moment.Sound and sounds then
+		sounds.Play(moment.Sound, loud)
 	end
 	local now = os.clock()
 	if moment.Rest and now - (lastShown[name] or -math.huge) < moment.Rest then
@@ -99,7 +100,8 @@ function JuiceController.Play(name: string, place: Place?, loudness: number?)
 end
 
 local function renderer(): any
-	return if controllers.StageController then controllers.StageController.Renderer else nil
+	local stage: any = controllers.StageController
+	return if stage then stage.Renderer else nil
 end
 
 local function cellPlace(grid: any, cell: number): Place?
