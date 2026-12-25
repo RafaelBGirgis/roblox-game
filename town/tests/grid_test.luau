@@ -161,7 +161,7 @@ return function(h)
 		local style = h.load("Config/LandStyle")
 		-- From cell to cell: how much it climbs at most, and how much that may change from one cell to the next. The crown's
 		-- slope comes up steeply to the level ring for wall and moat; that is where it is steepest, and its only bend
-		local most = { LeftShoulder = { 0.05, 0.03 }, RightShoulder = { 0.05, 0.03 }, Crown = { 0.074, 0.03 } }
+		local most = { LeftShoulder = { 0.066, 0.038 }, RightShoulder = { 0.066, 0.038 }, Crown = { 0.074, 0.03 } }
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
