@@ -63,7 +63,13 @@ local function addTown(list, model, scale, only, kind)
 		end
 		for plot, building in TOWN[id] do
 			local at = (place.Rotation + place.Position / scale) * Body.PlotOffset(id, plot, 1)
-			local handle = BuildingModels.Build(building, { Variant = plot, Level = 4, Inside = id == "Chest", Golem = kind }, scale, CFrame.new(), nil)
+			local handle = BuildingModels.Build(
+				building,
+				{ Variant = plot, Level = 4, Inside = id == "Chest", Golem = kind },
+				scale,
+				CFrame.new(),
+				nil
+			)
 			for _, item in handle.Items do
 				local frame = item.Part.CFrame
 				write(
@@ -90,7 +96,10 @@ local function golem(list, options)
 	local model = Rig.Body(scale, options.Pose or Rig.Poses.Idle, frame)
 	Golem.Dress(model, scale, options.Kind or "Fieldstone", options.Seed or 7)
 	for _, item in Rig.Solve(model, options.Door or 100) do
-		write(list, item.Part, item.At, shapeOf(item.Part))
+		-- From far away only the stones without Golem.Detail are shown
+		if not (options.Far and item.Part:GetAttribute(Golem.Detail)) then
+			write(list, item.Part, item.At, shapeOf(item.Part))
+		end
 	end
 	addTown(list, model, scale, options.Town or {}, options.Kind)
 	return list
@@ -103,6 +112,8 @@ end
 
 local scenes = {
 	bare = { parts = golem({}, { Door = 0 }) },
+	rest = { parts = golem({}, { Door = 100, Pose = Rig.Poses.Rest }) },
+	far = { parts = golem({}, { Door = 100, Far = true }) },
 	open = { parts = golem({}, { Door = 100, Town = { Chest = true } }) },
 	town = { parts = golem({}, { Door = 100, Town = ALL }) },
 	young = { parts = golem({}, { Door = 100, Town = { LeftShoulder = true, Chest = true } }) },
@@ -115,6 +126,7 @@ for name, look in
 	{
 		lineup = { Door = 100 },
 		lineupShut = { Door = 0 },
+		lineupFar = { Door = 100, Far = true },
 		lineupTown = { Door = 100, Town = ALL },
 		seeds = { Door = 100 },
 	}
@@ -122,12 +134,13 @@ do
 	local list = {}
 	for i = 1, 5 do
 		golem(list, {
-			X = (3 - i) * 6.2,
+			X = (3 - i) * 7.6,
 			Scale = 1.25,
 			Kind = if name == "seeds" then "Fieldstone" else KINDS[i],
 			Seed = if name == "seeds" then i * 1237 else 7,
 			Door = look.Door,
 			Town = look.Town,
+			Far = look.Far,
 		})
 	end
 	scenes[name] = { parts = list }
@@ -172,7 +185,7 @@ scenes.rivalWalk = show(
 local group = {}
 for i = 1, 5 do
 	local model = RivalBody.Build("Rival", -10, 1.25, i * 7 + 2).Model
-	local place = CFrame.new((3 - i) * 6.2, GROUND, 0)
+	local place = CFrame.new((3 - i) * 7.6, GROUND, 0)
 	for _, item in Rig.Solve(model, 0) do
 		write(group, item.Part, place * item.At, shapeOf(item.Part))
 	end
