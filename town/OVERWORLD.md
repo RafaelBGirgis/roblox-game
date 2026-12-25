@@ -45,6 +45,8 @@ Each region should have: its own look and plants, small life, sounds, one landma
 go there: Home the start and the mine; Fen rain, herbs, clay; Frostcrown gems and cold; Downs grain, wool, wind; Rest runes; Elderwood wood
 and mushrooms; RedSteps coal; Shallows fish. No new big systems (bosses, alliances, currencies). Original ideas only.
 
+Streaming: up to 1,024 studs around a player are loaded, and what is farther is taken out again. At the meadow that is about 3,600 parts of land.
+
 Budgets: 1,600 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
 
 ## Deeds
