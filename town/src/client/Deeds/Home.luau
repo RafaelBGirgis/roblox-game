@@ -20,7 +20,7 @@ local function after(folder: Folder, share: number, done: boolean)
 end
 
 -- Each thump pales the skin a little more towards gold and a flower shoots up.
-Shows.HomeDrum = function(folder, step, share, done)
+Shows.HomeDrum = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, if step == 1 then share else 0, done)
 	local skin = folder:FindFirstChild("Skin")
 	if skin and skin:IsA("BasePart") then
@@ -28,12 +28,12 @@ Shows.HomeDrum = function(folder, step, share, done)
 	end
 end
 
-Shows.HomeWash = function(folder, step, share, done)
+Shows.HomeWash = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, if step == 1 then share else 0, done)
 end
 
 -- The blades turn faster the longer the run lasts; when it is done they stand as crosses and the pennants are up.
-Shows.HomeWhirl = function(folder, step, share, done)
+Shows.HomeWhirl = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, 0, done)
 	local angle = if step == 1 then share * share * 40 else 0
 	for _, child in folder:GetChildren() do
@@ -47,7 +47,7 @@ Shows.HomeWhirl = function(folder, step, share, done)
 end
 
 -- The top log of the pile is gone while it is carried; the beam and the bell hang when it has come.
-Shows.HomeBell = function(folder, step, _share, done)
+Shows.HomeBell = function(folder: Folder, step: number, _share: number, done: boolean): ()
 	after(folder, 0, done)
 	local log = folder:FindFirstChild("Log3")
 	if log and log:IsA("BasePart") then
@@ -56,7 +56,7 @@ Shows.HomeBell = function(folder, step, _share, done)
 end
 
 -- The hours light one by one.
-Shows.HomeSundial = function(folder, step, share, done)
+Shows.HomeSundial = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, 0, done)
 	for _, child in folder:GetChildren() do
 		if child.Name == "Hour" and child:IsA("BasePart") then

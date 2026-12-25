@@ -176,10 +176,9 @@ local function carry(name: string?)
 end
 
 local function isHidden(): boolean
-	local store, build, city = controllers.TownStore, controllers.BuildController, controllers.CityController
-	return (store ~= nil and store.IsFighting())
-		or (build ~= nil and build.IsOpen ~= nil and build.IsOpen())
-		or (city ~= nil and city.IsOpen ~= nil and city.IsOpen())
+	local store: any, build: any, city: any =
+		controllers.TownStore, controllers.BuildController, controllers.CityController
+	return (store ~= nil and store.IsFighting()) or (build ~= nil and build.IsOpen()) or (city ~= nil and city.IsOpen())
 end
 
 local function finish()

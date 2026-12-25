@@ -4,7 +4,7 @@
 -- first seen, so a deed that is dropped or done again starts from the beginning.
 type First = { Frame: CFrame, Size: Vector3 }
 
-local first: { [BasePart]: First } = setmetatable({} :: any, { __mode = "k" })
+local first: { [BasePart]: First } = setmetatable({}, { __mode = "k" }) :: any
 
 local function firstOf(part: BasePart): First
 	local known = first[part]
