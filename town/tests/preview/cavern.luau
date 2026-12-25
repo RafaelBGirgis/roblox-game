@@ -284,12 +284,17 @@ local function floor(column, row)
 	return origin + Vector3.new((column - 1) * 6, 0, (row - 1) * 6)
 end
 
-local function scene(name, eye, look, seconds)
+local function scene(name, eye, look, seconds, fresh)
 	camera.CFrame = Loader.Environment.CFrame.lookAt(eye, look)
 	Renderer.SetFocus("Chest")
 	CityPeople.SetFocus("Chest")
-	Renderer.SetState(host, state)
-	CityPeople.SetState(host, state)
+	local shown = state
+	if fresh then
+		-- A golem that has just been born: nothing dug, nothing built
+		shown = KingdomSim.new(state.TownId, "Cavern")
+	end
+	Renderer.SetState(host, shown)
+	CityPeople.SetState(host, shown)
 	run(seconds or 8)
 	local list, lights = {}, {}
 	local land, kinds = 0, {}

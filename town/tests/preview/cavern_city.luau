@@ -137,6 +137,10 @@ function City.Shots(tools)
 	-- The east side, where they dig
 	eye, look = tools.Above(40.5, 21.5, 118, 52, -50)
 	tools.Shot("cavern-digging", "cavern", eye, look, { Column = 38.5, Row = 22, Face = -math.pi / 2 })
+	-- What a new golem starts with: the round cavern around the heart, and the road to the mouth
+	eye, look = tools.Above(24.5, 19, 250, 55)
+	tools.Scene("new", eye, look, 30, true)
+	tools.Shot("cavern-of-a-new-golem", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
 	local _ = floor
 end
 
