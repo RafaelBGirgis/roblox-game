@@ -521,6 +521,7 @@ end
 -- A new size of the screen, or of its free part. Until the player has zoomed the view stays as it opens.
 function CityOrbit.SetScreen(orbit: Orbit, screen: Screen)
 	orbit.Screen = screen
+	orbit.Held = nil -- its pixel is another one now
 	measure(orbit)
 	if not orbit.Touched then
 		orbit.Goal.Distance = orbit.First
