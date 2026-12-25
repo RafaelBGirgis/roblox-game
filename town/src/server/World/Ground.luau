@@ -77,7 +77,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 	end
 
 	local bottom = math.floor((lowest - UNDER) / VOXEL) * VOXEL
-	local top = math.ceil(highest / VOXEL) * VOXEL + VOXEL
+	local top = math.ceil((highest :: any) / VOXEL) * VOXEL + VOXEL
 	local layers = ((top - bottom) :: number) / VOXEL
 	local materials: { { { Enum.Material } } } = {}
 	local solids: { { { number } } } = {}

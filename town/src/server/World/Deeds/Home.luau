@@ -36,7 +36,7 @@ end
 local builders: { [string]: Builder } = {}
 
 -- A drum sunk into the meadow, its skin a step high. Flowers shoot up round it with each thump.
-builders.HomeDrum = function(folder, deed, dice)
+builders.HomeDrum = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice): ()
 	local step = deed.Steps[1]
 	local at = Field.At(step.X, step.Z)
 	Kit.Drum(folder, at - Vector3.new(0, 3, 0), 24, 3.6, Palette.Rim[1], { Collide = true })
@@ -57,7 +57,7 @@ builders.HomeDrum = function(folder, deed, dice)
 end
 
 -- A moss cushion to sit on, and poles for the washing behind it. The lines fill with washing while the golem sits.
-builders.HomeWash = function(folder, deed, dice)
+builders.HomeWash = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice): ()
 	local step = deed.Steps[1]
 	local at = Field.At(step.X, step.Z)
 	Kit.Drum(
@@ -93,7 +93,7 @@ builders.HomeWash = function(folder, deed, dice)
 end
 
 -- Six pinwheels in a ring, wide apart. Their blades ("Blade") turn while the golem runs; a pennant goes up at the end.
-builders.HomeWhirl = function(folder, deed, dice)
+builders.HomeWhirl = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice): ()
 	local step = deed.Steps[1]
 	for index, off in ring(6, step.Radius + 3, 0.5) do
 		local foot = Field.At(step.X + off.X, step.Z + off.Z)
@@ -132,7 +132,7 @@ end
 
 -- A pile of logs in the south, and two posts near the mine with nothing between them. The beam, the bell and its
 -- light come when the log is brought.
-builders.HomeBell = function(folder, deed, dice)
+builders.HomeBell = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice): ()
 	local first, last = deed.Steps[1], deed.Steps[2]
 	local pile = Field.At(first.X, first.Z)
 	for index, off in { Vector3.new(-3.2, 2, 0), Vector3.new(3.2, 2, 0), Vector3.new(0, 5.6, 0) } do
@@ -188,7 +188,7 @@ builders.HomeBell = function(folder, deed, dice)
 end
 
 -- Twelve hour stones on a pale dial. They light one after the other ("Hour", attribute Order) while the golem stands.
-builders.HomeSundial = function(folder, deed, dice)
+builders.HomeSundial = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice): ()
 	local step = deed.Steps[1]
 	local dial = Field.Frame(step.X, step.Z, 0)
 	Kit.Disc(folder, dial * CFrame.new(0, -1.6, 0), 23, 2, Palette.Marble)

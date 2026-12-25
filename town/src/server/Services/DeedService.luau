@@ -266,7 +266,7 @@ end
 
 function DeedService:Init(loaded: { [string]: any })
 	services = loaded
-	local ok, problem = pcall(build)
+	local ok, problem = pcall(build :: any)
 	if not ok then
 		warn(`[DeedService] building the deeds: {problem}`)
 	end
