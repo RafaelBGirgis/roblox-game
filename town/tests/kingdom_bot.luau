@@ -2,6 +2,31 @@
 -- A simulated player of the kingdom, from birth on: follows the requests, digs, paints, builds, raises homes, mends, and walks
 -- to where things are. Tests and tuning use it. local play = require("./kingdom_bot")(h)
 return function(h)
+	-- Someone who keeps every caravan on the road, with whatever they can spare, to whoever pays most a minute
+	local function trade(state)
+		local Trade = h.load("Sim/Trade")
+		local Config = h.load("Config/TradeConfig")
+		if #state.Trade.Caravans >= Trade.MostCaravans(state) or not Trade.CanTrade(state) then
+			return
+		end
+		local realmOf, goodOf, best = nil, nil, 0
+		for realm, market in Config.Markets do
+			Trade.Meet(state, realm)
+			if Trade.Shut(state, realm) == nil then
+				for _, good in market.Wants do
+					local offer = Trade.Offer(state, realm, good, 0, 0)
+					local pace = offer.Pay / offer.Seconds
+					if pace > best and offer.Amount >= offer.Full and state.Goods[good] > state.Limits[good] * 0.8 then
+						realmOf, goodOf, best = realm, good, pace
+					end
+				end
+			end
+		end
+		if realmOf then
+			Trade.Send(state, realmOf, goodOf, "Coins", false, 0, 0)
+		end
+	end
+
 	local Carve = h.load("Carve")
 	local KingdomSim = h.load("Sim/KingdomSim")
 	local Unlocks = h.load("Unlocks")
@@ -1103,7 +1128,15 @@ return function(h)
 
 			local most = state.MostPeople
 			local begun = os.clock()
+			if options.trade and state.Clock % 5 < DT then
+				trade(state)
+			end
 			local events = KingdomSim.Step(state, s, DT)
+			for _, event in events do
+				if event.Kind == "CaravanBack" then
+					log.Traded = (log.Traded or 0) + event.Amount
+				end
+			end
 			local took = os.clock() - begun
 			log.Seconds += took
 			log.Steps += 1

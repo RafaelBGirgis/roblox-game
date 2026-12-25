@@ -202,6 +202,12 @@ are `Lazy`.
 
 Measured in Studio on the Mac, one player, no phone (2026-12-25):
 
+- **First look.** On Windows a shape holds the picture up for 40 to 80 ms the first time it is shown (Rafael's PC, Studio 0.751: 208
+  shapes in the first 30 seconds at 11 to 26 frames a second, 125 more when the city view opened). The Mac shows nothing of it, so
+  never call a start smooth because the Mac is. `client/Town/Reveal` therefore shows what stands around a new golem
+  (`LoadingConfig.Warm`) once behind the cover, and fills the pictures on cards one shape at a time, only on cards that can be
+  seen. Golems start in their Light meshes; the full ones are made late. Every new shape costs, however few triangles it has:
+  prefer turning, scaling and tinting one shape over modelling another.
 - Only the sets up to Order 2, what stands around a new golem, are made at full speed, behind the loading cover. The rest follows with
   4 workers and 2 ms of unpacking per frame (`First` and `Later` in MeshConfig). At full speed it took 50 s on Rafael's PC on 2026-12-25
   (i9, RTX 4070, Studio as server and client in one), and the game lagged.

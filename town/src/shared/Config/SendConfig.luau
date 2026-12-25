@@ -29,6 +29,10 @@ local Keys: { [string]: KeyRule } = {
 	Flood = { Mine = 1, Theirs = 1, Step = 0.05 },
 	-- When a party sets out, comes home or is unpacked
 	Expeditions = { Mine = 1, Step = 0, Quiet = { Left = true } },
+	Heroes = { Mine = 1, Step = 1 },
+	Hurt = { Mine = 1, Step = 0, Quiet = { Left = true } },
+	-- When a caravan sets out or comes home; others see them on the roads
+	Trade = { Mine = 1, Theirs = 2, Step = 0, Quiet = { Left = true, Fill = true } },
 	DigRate = { Mine = 2, Step = 0.05 },
 	-- Which cell; between two sends clients count on with DigRate
 	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },
@@ -40,6 +44,7 @@ local Keys: { [string]: KeyRule } = {
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },
 	Golem = { Mine = 1, Theirs = 1, Step = 0 },
+	Links = { Mine = 1, Theirs = 1, Step = 0 },
 	Mass = { Mine = 1, Theirs = 1, Step = 0 },
 	Cliffs = { Mine = 1, Theirs = 1, Step = 0 },
 	Festival = { Mine = 1, Theirs = 1, Step = 0 },

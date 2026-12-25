@@ -44,7 +44,16 @@ local definitions: { [string]: RemoteDefinition } = {
 	DeepState = { Kind = "Event", Direction = "ToClient" },
 	DeepEvents = { Kind = "Event", Direction = "ToClient" },
 	DeepMoves = { Kind = "Event", Direction = "ToClient" },
-	-- Go down to the camp (0) or, with a lift, to a level. (level: number)
+	-- The people of the parties on this level (DeepPlace.PackCrew), as often
+	DeepCrew = { Kind = "Event", Direction = "ToClient" },
+	-- A hero and people of the town set out for the mine: `seconds` 0 leads them, else they go alone for so long, one of
+	-- ExpeditionConfig.Seconds. (level: number, hero: string, crew: { [kind]: number }, seconds: number)
+	PartyGo = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 4 },
+	-- The party screen is open: have the sculptures made that a trip needs. No arguments
+	PartyLook = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
+	-- The hero's rune. No arguments
+	DeepSkill = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
+	-- With a lift, to the camp (0) or to a level. (level: number)
 	DeepEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Go home to the island.
 	DeepLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 5 },
@@ -87,9 +96,15 @@ local definitions: { [string]: RemoteDefinition } = {
 	SendExpedition = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Take in what an expedition brought. (expeditionId: number)
 	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+	-- A caravan to a little kingdom (TRADE.md). (realm: string, a key of RealmConfig.Realms; good: string and back: string, keys
+	-- of GoodsConfig, back also "Coins"; again: boolean)
+	SendCaravan = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
+	-- Whether it sets out anew by itself. (caravanId: number, again: boolean)
+	CaravanAgain = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 	-- Make the golem stronger. (id: string, a key of PowerConfig)
 	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
 	-- Pack rock onto a part of the golem, or take some off. (part: string, a key of MassConfig.Parts, more: boolean)
+	BuildLink = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 2 }, -- key of LinkConfig.Links
 	PackMass = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- Put something on the next free ledge of a part, or clear its last one. (part: string, a key of CliffConfig.LevelsPerLedge,
 	-- kind: string, a key of CliffConfig.Kinds, or false)

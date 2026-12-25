@@ -1394,6 +1394,44 @@ do
 	end
 end
 
+-- Bridges in the book ---------------------------------------------------------------------------------------------------
+
+do
+	local Book, Links = ui("BookView"), config("LinkConfig")
+	local Sim = Loader.Require("src/shared/Sim/KingdomSim.luau")
+	local state = Sim.new(1, "Test")
+	local function page()
+		for _, found in
+			Book.Read(state, function()
+				return 0
+			end)
+		do
+			if found.Key == "Links" then
+				return found
+			end
+		end
+		return nil
+	end
+	for id in state.Open do
+		state.Open[id] = id == "LeftShoulder"
+	end
+	check(page() == nil, "no page for bridges before two towns are open")
+	state.Open.Back = true
+	state.Goods.Wood, state.Goods.Stone = 0, 0
+	local entry = page().Entries[1]
+	check(#page().Entries == 1 and entry.Id == "LeftBack", "one page entry for the one link that can be built")
+	check(entry.Link.Word == "Build" and not entry.Link.Can, "it can't be built without goods")
+	check(string.find(entry.Extra, "20 wood") ~= nil, `it says what it costs: {entry.Extra}`)
+	state.Goods.Wood, state.Goods.Stone = 60, 60
+	check(page().Entries[1].Link.Can, "with goods it can")
+	Sim.Link(state, "LeftBack")
+	entry = page().Entries[1]
+	check(entry.Link.Word == "Improve", "then it can be improved")
+	check(string.find(entry.Text, "No street") ~= nil, `it asks for a street: {entry.Text}`)
+	state.Links.LeftBack = #Links.Levels
+	check(page().Entries[1].Link == nil, "and at last there is nothing left to do")
+end
+
 -- Found places and runes: the card's words and pictures ---------------------------------------------------------------
 
 do

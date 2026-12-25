@@ -55,6 +55,12 @@ local function near30(rate: number): boolean
 	return math.abs(rate - 30) < 2
 end
 
+-- Call instead of Step while something else than the picture takes the time
+function Quality.Hold(picker: Picker)
+	picker.Frames, picker.Seconds, picker.Slow = 0, 0, 0
+	picker.Settle = math.max(picker.Settle, AUTO.SettleSeconds)
+end
+
 -- Call once per frame. Returns true when the quality has changed.
 function Quality.Step(picker: Picker, dt: number): boolean
 	if dt > 0.5 then

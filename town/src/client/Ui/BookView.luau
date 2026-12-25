@@ -11,6 +11,10 @@ local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomSim = require(Shared.Sim.KingdomSim)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local Mass = require(Shared.Mass)
 local MassConfig = require(Shared.Config.MassConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
@@ -19,6 +23,7 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 local Unlocks = require(Shared.Unlocks)
 
+local CityWords = require(script.Parent.CityWords)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
@@ -30,9 +35,10 @@ export type Entry = {
 	Title: string,
 	Text: string, -- story or hint
 	Extra: string?, -- a short line under the story
-	Look: { Kind: "Person" | "Icon" | "Model" | "Golem" | "None", Coat: Color3?, Hat: string? },
+	Look: { Kind: "Person" | "Icon" | "Model" | "Golem" | "None", Coat: Color3?, Hat: string?, Icon: string? },
 	Progress: number?, -- 0..1, for wonders that are still on their way
 	Pick: ("Free" | "Mine")?, -- a stone the golem can be made of, or is
+	Link: { Word: string, Can: boolean }?, -- a bridge or stairs: what the key says, and whether it can be done now
 	Pack: { More: boolean, Less: boolean }?, -- a part of the golem: whether rock can be packed on, and taken off
 	-- The cliffs of a part: the kinds whose price is there while a ledge is free, and whether something can be cleared
 	Settle: { Can: { [string]: boolean }, Clear: boolean }?,
@@ -275,6 +281,52 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 		})
 	end
 
+	-- Bridges and stairs between two towns that are both open
+	local links = blank("Links", "Bridges and stairs", "Bridges", "Bridge", 112, 0)
+	for _, id in sorted(LinkConfig.Links) do
+		local config = LinkConfig.Links[id]
+		if loose.Land == nil or not (loose.Open[config.A] and loose.Open[config.B]) then
+			continue
+		end
+		local level = (loose.Links or {})[id] or 0
+		local cost = KingdomSim.LinkCost(state, id)
+		local can, reason = false, nil :: string?
+		if cost then
+			can, reason = KingdomSim.CanLink(state, id)
+		end
+		links.Total += #LinkConfig.Levels
+		links.Found += level
+		local text = if level > 0 then LinkConfig.Levels[level].Text else LinkConfig.Levels[1].Text
+		if level > 0 then
+			for _, place in { Grid.LinkEnds(id) } do
+				if #Grid.Neighbours(state, place.Grid, place.Cell) < 2 then
+					text = `No street leads to it on the {GridConfig.Grids[place.Grid].Name} yet.`
+				end
+			end
+		end
+		local extra = "As good as it gets"
+		if cost then
+			local parts: { string } = {}
+			local goods = CityWords.Cost(state, cost, 0)
+			for _, part in goods do
+				table.insert(parts, `{part.Amount} {string.lower(GoodsConfig[part.Good].Name)}`)
+			end
+			local short = CityWords.Missing(goods)
+			extra = if reason and short == nil
+				then reason
+				else `{LinkConfig.Levels[level + 1].Name[config.Look]}: {table.concat(parts, ", ")}`
+		end
+		table.insert(links.Entries, {
+			Id = id,
+			Found = true,
+			Title = config.Name,
+			Text = text,
+			Extra = extra,
+			Look = { Kind = "Icon" :: "Icon", Icon = config.Look :: string },
+			Link = if cost then { Word = if level == 0 then "Build" else "Improve", Can = can } else nil,
+		})
+	end
+
 	local legends = blank("Legends", "Town legends", "Legends", "Book", 56, TownConfig.MaxLegends)
 	for index = #state.Legends, 1, -1 do -- newest first
 		table.insert(legends.Entries, {
@@ -303,6 +355,10 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 		table.insert(pages, last, villages) -- before the legends
 		table.insert(pages, last, shape)
 	end
+	if #links.Entries > 0 then
+		local last = #pages
+		table.insert(pages, last, links)
+	end
 	return pages
 end
 
@@ -313,6 +369,7 @@ export type Actions = {
 	Turn: (key: string) -> (), -- a page was opened
 	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
 	Pick: (golem: string) -> (), -- be made of this stone from now on
+	Link: (link: string) -> (), -- build a bridge or stairs, or make them better
 	Pack: (part: string, more: boolean) -> (), -- pack rock onto a part of the golem, or take some off
 	Settle: (part: string, kind: string | false) -> (), -- put something on a free ledge, or clear the last one
 }
@@ -453,7 +510,7 @@ function BookView.new(root: Frame, actions: Actions)
 		elseif entry.Look.Kind == "Person" then
 			Icons.DrawPerson(holder, entry.Look.Coat or Theme.Persimmon, entry.Look.Hat or "", tint)
 		else
-			Icons.Draw(holder, if Icons.Exists(entry.Id) then entry.Id else "Places", tint)
+			Icons.Draw(holder, entry.Look.Icon or (if Icons.Exists(entry.Id) then entry.Id else "Places"), tint)
 		end
 		if not entry.Found then
 			Kit.Label({
@@ -500,6 +557,22 @@ function BookView.new(root: Frame, actions: Actions)
 				end
 			end)
 			key.Root.Selectable = not own
+		end
+		local link = entry.Link
+		if link then
+			right = 104
+			local key = Kit.Key({
+				Name = "Link",
+				Text = link.Word,
+				TextSize = 15,
+				Color = if link.Can then Theme.Leaf else Theme.Stone,
+				Position = UDim2.new(1, -96, 0.5, -Theme.Tap / 2),
+				Size = UDim2.fromOffset(86, Theme.Tap),
+				Parent = card,
+			}, function()
+				actions.Link(entry.Id) -- the server says why, if it can't be done
+			end)
+			key.Root.Selectable = link.Can
 		end
 		local pack = entry.Pack
 		if pack then
@@ -653,7 +726,7 @@ function BookView.new(root: Frame, actions: Actions)
 				parts,
 				`{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}:{entry.Pick or ""}:{if entry.Pack
 					then `{entry.Pack.More}{entry.Pack.Less}`
-					else ""}`
+					else ""}:{if entry.Link then `{entry.Link.Word}{entry.Link.Can}` else ""}`
 			)
 			local settle = entry.Settle
 			if settle then

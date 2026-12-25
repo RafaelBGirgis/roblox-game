@@ -5,6 +5,7 @@ local Cliffs = require(script.Parent.Parent.Parent.Cliffs)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local LinkConfig = require(script.Parent.Parent.Parent.Config.LinkConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
@@ -39,6 +40,7 @@ export type Stroke = {
 
 export type Memory = {
 	Layout: Layout?,
+	Spot: { X: number, Z: number }?, -- where the golem stands above ground, for the caravans
 	Pending: { KingdomEvent }, -- from actions and Away, sent with the next step
 	QuakeWait: number,
 	Flooded: boolean,
@@ -265,6 +267,11 @@ function Core.Refresh(state: KingdomState)
 		end
 	end
 	homes.Settlers += Cliffs.Beds(state.Cliffs)
+	for id, level in state.Links or {} do
+		if LinkConfig.Links[id] and LinkConfig.Levels[level] then
+			stock += LinkConfig.Levels[level].Stock
+		end
+	end
 	for _, good in Core.Goods do
 		-- Rare things take less room, and get less
 		local limit = GoodsConfig[good].Limit
