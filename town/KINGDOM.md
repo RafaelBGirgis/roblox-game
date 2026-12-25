@@ -192,3 +192,48 @@ Speed grows with the root of the size (RunSpeed 58 to 108), so a giant feels hea
 4..14 onto 8..14 (`BattleConfig.Rules.Size`), which is exactly twice the old 4..7. The isle, reach, pushes, shots and speeds are twice as big
 too, so a fight keeps its old length and balance. `BodyService:HoldScale(player, scale, true)` sets such a size at once, before a teleport.
 The Deep holds everybody at 4. Old Moss is 8 (`WorldConfig.OldMoss.Scale`).
+
+## City planning
+
+Rafael, 2026-12-25: "have it so that the city planning can be done in a good way". The aim: a player lays out a street or a
+quarter in a few strokes, sees beforehand whether it will work, and can change their mind for free. Simple at the start: a
+new player sees none of the extra keys until they are useful (`CityUiConfig`, by how many people have ever lived here).
+
+### Plans (rules)
+- `KingdomState.Plans: { Plan }?`, `Plan = { Id: number, Kind: string, Grid: GridId, Plot: number, Turn: number }`, in the order they were
+  planned, at most `TownConfig.Kingdom.Planning.MostPlans` (60). `Id` comes from `NextId`. `PlansWait: boolean?` true = laid out only, nothing is built yet.
+- A plan costs nothing. It needs room as a building does (`Grid.Fits`, other plans count as taken) and a kind that is open by
+  people and culture (`OnlyOne` counts plans too). Goods and coins don't matter.
+- `KingdomSim.Step` builds plans in order, at most one a second. A plan that can't be paid yet keeps what it waits for: later
+  ones go first only if they leave enough of every good it needs. What the player builds or paints by hand does not wait.
+- A plan that has no room any more (something else was built or painted there) goes away with an event `PlanLost` (Id = Kind, Grid).
+- Plans are saved, go on being built while the player is away as far as `Away` pays for buildings simply (at the latest at the first
+  step after coming back), and are sent only to their own player.
+- `KingdomSim.CanPlan(state, kind, grid, plot, turn): (boolean, string?)`
+- `KingdomSim.Plan(state, kind, grid, plots, turn, now): (built: number, planned: number, reason: string?)`: a row of up to
+  `Planning.MostRow` (12) plots at once. With `now`, each is built if it can be paid at this moment and planned if not; else all are planned.
+- `KingdomSim.Unplan(state, ids: { number }?): number`; without ids all of them.
+- `KingdomSim.SetPlansWait(state, wait: boolean)`
+
+### Moving (rules)
+- `KingdomSim.CanMove(state, id, grid, plot, turn): (boolean, string?)`, `KingdomSim.Move(...)`, the same results. Free, at any time, also to
+  another district, for buildings and sites. Level, health, progress, soldiers and people stay. The building itself does not count as
+  being in the way. Event `Moved` (BuildingId, Grid). For caves: only where it fits without digging first.
+
+### Seeing what a place is worth (rules, pure and cheap, no change to the state)
+- `KingdomSim.Cover(state, kind, grid, plot, turn): { Homes: { number }, Fresh: number }` for kinds with `Serves` and `Range`: ids of the homes it would reach along
+  the roads from there, and how many of them have no such service yet.
+- `KingdomSim.Around(state, grid, plot, turn): { [string]: boolean }` for a house there: which services (`Serves`) would reach it.
+
+### Remotes (all rate limited and checked)
+- `Plan(kind, grid, plots: { number }, turn, now: boolean)`, `Unplan(ids: { number }?)`, `PlansWait(wait: boolean)`, `Move(buildingId, grid, plot, turn)`.
+  Refusals come as `Notify` "Bad" as for `Build`.
+
+### Screens
+- With a thing in hand: "Build here"; if it can't be paid, the same key is "Plan it: built when the goods are there". From `CityUiConfig.PlanFrom` people a second key "Plan" lays it out without building.
+- Rows: homes and small things. With the mouse: press and drag. On touch: a "Row" key on the card, then drag. All of them are seen before the finger lifts, with their number and price. A row follows the road or a straight line, doors to the road.
+- Planned buildings are seen as pale sites with a sign, and have a card: cancel, build now. The list "12 planned", with "Build them" / "Wait" and "Clear plans", is on the build screen when there are any.
+- A building's card has a "Move" key: the building goes into the hand, the next tap puts it down, Back leaves it where it was.
+- Holding a service: homes it would reach light up, and the card says "Reaches 8 homes, 5 of them new". Holding a house: the card shows which services reach the spot.
+- "Check" key: signs over every building of the district: fine, slow (and what it lacks), standing still, broken; and a line with the three worst problems, each leading to its place.
+- Undo and redo also for building, planning and moving.

@@ -53,6 +53,15 @@ export type Paint = {
 	Digging: string?, -- "34 squares left, about 40 s"
 }
 
+type Plan = {
+	Main: boolean,
+	Row: "Below" | "Line" | "None",
+	Bar: boolean,
+	Size: number,
+	Tight: boolean,
+	Brief: boolean?, -- the next level in a few words
+}
+
 export type Inspect = {
 	Title: string,
 	Work: string,
@@ -65,6 +74,10 @@ export type Inspect = {
 	Needs: { CityWords.Need }?,
 	Repair: { CityWords.CostPart }?,
 	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart } }?,
+	Level: string?, -- "Level 1 of 3", for what can rise
+	Next: string?, -- what the next level gives; nil at the top
+	NextBrief: string?, -- the same in a few words, for when the card is full
+	Repeats: boolean?, -- Lacks only says what the pictures of the needs show
 	Remove: string, -- "Remove", or "Really?"
 	CanRemove: boolean,
 }
@@ -106,6 +119,20 @@ local STONE = Color3.fromRGB(176, 170, 158)
 local PICTURE = 50
 
 local CityBuildView = {}
+
+-- How many lines words take at this size in a box this wide, by the widths Pieces counts with.
+function CityBuildView.Lines(text: string, size: number, width: number): number
+	local lines, at = 1, 0
+	for word in string.gmatch(text, "%S+") do
+		local wide = Pieces.Width(word .. " ", size)
+		if at > 0 and at + wide > width then
+			lines += 1
+			at = 0
+		end
+		at += wide
+	end
+	return lines
+end
 
 function CityBuildView.new(root: Frame, actions: Actions)
 	local view = {}
@@ -987,7 +1014,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
 			end
 			if #items == 0 then
-				table.insert(items, { Text = "Nothing: it is free", Color = Pieces.Good })
+				-- Clearing gives back what a road, a wall or a floor cost (KingdomSim.PaintBack)
+				local free = if info.Tool == "Clear" then "Free. The price comes back" else "Nothing: it is free"
+				table.insert(items, { Text = free, Color = Pieces.Good })
 			end
 			Pieces.Row(paintNow, items, 10, 25, current.Panel.W - 44, 14)
 		end
@@ -1052,6 +1081,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			if info.Broken or info.Share < 0.3 then Theme.Berry elseif info.Share < 0.75 then Theme.Honey else Theme.Leaf
 		)
 		local parts = { info.Title, info.Work, info.Lacks or info.Text, info.Workers or "", `{w}x{h}` }
+		table.insert(parts, info.Level or "")
+		table.insert(parts, info.Next or "")
 		for _, need in info.Needs or {} do
 			table.insert(parts, `{need.Id}{math.floor(need.Met * 10)}`)
 		end
@@ -1069,70 +1100,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if sign ~= aboutSign then
 			aboutSign = sign
 			about:ClearAllChildren()
-			Kit.Label({
-				Name = "Title",
-				Heading = true,
-				Text = info.Title,
-				TextSize = 18,
-				Position = UDim2.fromOffset(12, 5),
-				Size = UDim2.new(1, -72, 0, 20),
-				Parent = about,
-			})
-			Kit.Label({
-				Name = "Work",
-				Text = info.Work,
-				TextSize = 12.5,
-				TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
-				Position = UDim2.fromOffset(12, 25),
-				Size = UDim2.new(1, -72, 0, 16),
-				Parent = about,
-			})
-			Kit.Label({
-				Name = "Lacks",
-				Text = info.Lacks or info.Text,
-				TextSize = 13,
-				TextWrapped = true,
-				LineHeight = 0.93,
-				TextColor3 = if info.Lacks then Pieces.Bad else Theme.InkSoft,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(12, 54),
-				Size = UDim2.new(1, -24, 0, 30),
-				Parent = about,
-			})
-			local lines = if Pieces.Width(info.Lacks or info.Text, 13) > (w - 26) * 0.95 then 2 else 1
-			local y = if h < 200 and lines == 1 then 73 else 86
-			if info.Needs then
-				-- Every need as a picture: green when it is met
-				local each = math.min(34, (w - 20) / math.max(1, #info.Needs))
-				for index, need in info.Needs do
-					local met = need.Met >= 0.9
-					local round = Kit.new("Frame", {
-						Name = need.Id,
-						BackgroundColor3 = if met
-							then Theme.Leaf
-							elseif need.Met >= 0.4 then Theme.Honey
-							else Theme.Berry,
-						Position = UDim2.fromOffset(12 + (index - 1) * each, y),
-						Size = UDim2.fromOffset(each - 4, each - 4),
-						Parent = about,
-					})
-					Kit.Corner(round, 9)
-					local well = Kit.new("Frame", {
-						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
-						Position = UDim2.fromOffset(3, 3),
-						Size = UDim2.new(1, -6, 1, -6),
-						Parent = round,
-					})
-					Kit.Corner(well, 7)
-					Kit.Icon(need.Icon, {
-						Position = UDim2.fromScale(0.1, 0.1),
-						Size = UDim2.fromScale(0.8, 0.8),
-						Parent = well,
-					})
-				end
-				y += 34
-			else
-				local items = Pieces.FlowItems(info.Flow)
+			local short = h < 200
+			local main = info.Lacks or info.Text
+			local spare = info.Lacks == nil or info.Repeats == true -- words the card can do without when room is short
+			local needs = info.Needs
+			local items: { Pieces.Item } = {}
+			if needs == nil then
+				items = Pieces.FlowItems(info.Flow)
 				if info.Workers then
 					if #items > 0 then
 						table.insert(items, { Text = "  " })
@@ -1140,23 +1114,178 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					table.insert(items, { Icon = "Person" })
 					table.insert(items, { Text = info.Workers, Color = Theme.InkSoft })
 				end
-				if #items > 0 then
-					y += Pieces.Row(about, items, 12, y, w - 24, 13)
+			end
+			local wide = w - 24
+			local flowWide = if short then wide - Theme.Tap - 4 else wide
+			local flow = Kit.Box({ Name = "Flow", Size = UDim2.fromOffset(12 + flowWide, 19) })
+			local flowTall = if #items > 0 then Pieces.Row(flow, items, 12, 0, flowWide, 13) else 0
+			local levelWide = if info.Level then Pieces.Width(info.Level, 12.5) else 0
+			-- Tried in turn until all of it stands over the keys: first everything, then less and smaller
+			local plans: { Plan } = {
+				{ Main = true, Row = "Below", Bar = true, Size = if short then 12 else 13, Tight = short },
+				{ Main = not spare, Row = "Below", Bar = true, Size = if short then 12 else 13, Tight = short },
+				{ Main = not spare, Row = "Below", Bar = true, Size = 12, Tight = true },
+				{ Main = not spare, Row = "Below", Bar = false, Size = 11, Tight = true },
+				{ Main = not spare, Row = if needs then "Line" else "None", Bar = false, Size = 11, Tight = true },
+			}
+			if info.NextBrief then
+				local last = table.clone(plans[#plans])
+				last.Brief = true
+				table.insert(plans, last)
+			end
+			-- Under the key that closes the card a line is shorter
+			local closeEnd = 6 + Theme.Tap
+			type Block = { Name: string, Text: string?, Y: number, Tall: number, Wide: number }
+			local function measure(plan: Plan, rolls: boolean): (number, number, { Block }, boolean)
+				local top = if plan.Row == "Line"
+					then 45
+					elseif plan.Tight then (if plan.Bar then 44 else 36)
+					else (if plan.Bar then 54 else 45)
+				local pitch, gap = math.ceil(plan.Size * 0.93), if plan.Tight then 0 else 3
+				local tall = 0
+				local pieces: { Block } = {}
+				local function add(name: string, text: string?, height: number?)
+					local y = if tall > 0 then tall + gap else 0
+					local room = if rolls or top + y < closeEnd then wide - Theme.Tap - 4 else wide
+					local high = height or CityBuildView.Lines(text or "", plan.Size, room) * pitch
+					table.insert(pieces, { Name = name, Text = text, Y = y, Tall = high, Wide = room })
+					tall = y + high
+				end
+				if plan.Main then
+					add("Lacks", main)
+				end
+				if plan.Row == "Below" then
+					if needs then
+						add("Needs", nil, if plan.Tight then 26 else 32)
+					elseif flowTall > 0 then
+						add("Flow", nil, flowTall)
+					end
+				end
+				if info.Rise then
+					add("RiseText", info.Rise.Text)
+				end
+				if info.Next then
+					add("Next", if plan.Brief then info.NextBrief or info.Next else info.Next)
+				end
+				-- What it makes and uses is as wide as the card, so it has no place beside the key that closes it
+				local clear = true
+				for _, piece in pieces do
+					clear = clear and (piece.Name ~= "Flow" or short or top + piece.Y >= closeEnd)
+				end
+				return top, tall, pieces, clear
+			end
+			local plan, top, tall, pieces = plans[#plans], 0, 0, {} :: { Block }
+			local fits = false
+			for _, tried in plans do
+				plan = tried
+				local clear
+				top, tall, pieces, clear = measure(tried, false)
+				if clear and top + tall <= h - 56 then
+					fits = true
+					break
 				end
 			end
-			if info.Rise and h - 60 - y >= 16 then
+			if not fits then
+				top, tall, pieces = measure(plan, true)
+			end
+			local titleY, workY = if plan.Tight then 2 else 5, if plan.Tight then 21 else 25
+			workBar.Root.Visible = plan.Bar
+			workBar.Root.Position = UDim2.fromOffset(12, if plan.Tight then 38 else 43)
+			workBar.Root.Size = UDim2.new(1, -74, 0, if plan.Tight then 4 else 7)
+			Kit.Label({
+				Name = "Title",
+				Heading = true,
+				Text = info.Title,
+				TextSize = 18,
+				Position = UDim2.fromOffset(12, titleY),
+				Size = UDim2.new(1, -72, 0, 20),
+				Parent = about,
+			})
+			if plan.Row ~= "Line" then
 				Kit.Label({
-					Name = "RiseText",
-					Text = info.Rise.Text,
-					TextSize = 13,
-					TextWrapped = true,
-					LineHeight = 0.93,
-					TextColor3 = if info.Rise.Can then Pieces.Good else Theme.InkSoft,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					Position = UDim2.fromOffset(12, y),
-					Size = UDim2.new(1, -24, 0, math.min(32, h - 60 - y)),
+					Name = "Work",
+					Text = info.Work,
+					TextSize = 12.5,
+					TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
+					Position = UDim2.fromOffset(12, workY),
+					Size = UDim2.new(1, -72, 0, 16),
 					Parent = about,
 				})
+			end
+			if info.Level then
+				Kit.Label({
+					Name = "Level",
+					Text = info.Level,
+					TextSize = 12.5,
+					TextColor3 = Theme.InkSoft,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					Position = UDim2.new(1, -60 - levelWide, 0, workY),
+					Size = UDim2.fromOffset(levelWide, 16),
+					Parent = about,
+				})
+			end
+			-- Every need as a picture: green when it is met
+			local function pictures(parent: Instance, x: number, y: number, room: number, most: number)
+				local each = math.min(most, room / math.max(1, #(needs or {})))
+				for index, need in needs or {} do
+					local met = need.Met >= 0.9
+					local round = Kit.new("Frame", {
+						Name = need.Id,
+						BackgroundColor3 = if met
+							then Theme.Leaf
+							elseif need.Met >= 0.4 then Theme.Honey
+							else Theme.Berry,
+						Position = UDim2.fromOffset(x + (index - 1) * each, y),
+						Size = UDim2.fromOffset(each - 4, each - 4),
+						Parent = parent,
+					})
+					Kit.Corner(round, if each < 30 then 6 else 9)
+					local well = Kit.new("Frame", {
+						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
+						Position = UDim2.fromOffset(3, 3),
+						Size = UDim2.new(1, -6, 1, -6),
+						Parent = round,
+					})
+					Kit.Corner(well, if each < 30 then 4 else 7)
+					Kit.Icon(need.Icon, {
+						Position = UDim2.fromScale(0.1, 0.1),
+						Size = UDim2.fromScale(0.8, 0.8),
+						Parent = well,
+					})
+				end
+			end
+			if plan.Row == "Line" then
+				pictures(about, 12, workY + 1, w - 72 - levelWide - 8, 24)
+			end
+			-- What it says stands between its name and the keys; on the smallest screens the longest of it rolls
+			local body = Pieces.List(about, "Body")
+			body.Position = UDim2.fromOffset(0, top)
+			body.Size = UDim2.new(1, 0, 0, h - 56 - top)
+			body.ScrollBarThickness = 4
+			body.CanvasSize = UDim2.fromOffset(0, if fits then 0 else tall)
+			for _, block in pieces do
+				if block.Name == "Needs" then
+					pictures(body, 12, block.Y, block.Wide + 4, block.Tall)
+				elseif block.Name == "Flow" then
+					flow.Position = UDim2.fromOffset(0, block.Y)
+					flow.Parent = body
+				else
+					Kit.Label({
+						Name = block.Name,
+						Text = block.Text,
+						TextSize = plan.Size,
+						TextWrapped = true,
+						LineHeight = 0.93,
+						TextColor3 = if block.Name == "Lacks"
+							then (if info.Lacks then Pieces.Bad else Theme.InkSoft)
+							elseif block.Name == "RiseText" and info.Rise and info.Rise.Can then Pieces.Good
+							else Theme.InkSoft,
+						TextYAlignment = Enum.TextYAlignment.Top,
+						Position = UDim2.fromOffset(12, block.Y),
+						Size = UDim2.fromOffset(block.Wide, block.Tall),
+						Parent = body,
+					})
+				end
 			end
 		end
 		-- The keys that mean something now, side by side

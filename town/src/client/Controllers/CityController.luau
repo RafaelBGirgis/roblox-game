@@ -226,6 +226,7 @@ local function future(): State?
 	for _, name in PAID_TOOLS do
 		pay(KingdomSim.PaintCost(name), strokes.Unpaid(name))
 	end
+	pay(strokes.Back(), -1)
 	for _, entry in pending do
 		local cost, coins = KingdomSim.CostOf(state, entry.Kind)
 		pay(cost, 1)
@@ -258,7 +259,7 @@ local function goalNow(): CityWords.Goal?
 end
 
 -- Whether a stroke of so many cells is paid for. The strokes with this brush that are on their way are in `count`
--- already. The server takes a cell's price from what is left when the cell gets there (KingdomSim.Paint), so buildings
+-- already; cells that cost nothing (KingdomSim.PaintCost) are not asked about. The server takes a cell's price from what is left when the cell gets there (KingdomSim.Paint), so buildings
 -- and strokes with other brushes that are on their way come first.
 local function afford(name: KingdomTypes.Tool, count: number): (boolean, string?)
 	local state = mine()
@@ -278,6 +279,10 @@ local function afford(name: KingdomTypes.Tool, count: number): (boolean, string?
 		for good, amount in if cells > 0 then KingdomSim.PaintCost(other) else {} do
 			left.Goods[good] = (left.Goods[good] or 0) - amount * cells
 		end
+	end
+	-- What the strokes on their way take up comes back first (KingdomSim.PaintBack)
+	for good, amount in strokes.Back() do
+		left.Goods[good] = (left.Goods[good] or 0) + amount
 	end
 	local missing = CityWords.Missing(CityWords.Cost(left, CityWords.StrokeCost(cost, count), 0))
 	return missing == nil, missing
@@ -2342,7 +2347,12 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 	if sheetOpen() or controllers.TownStore.IsFighting() then
 		return false
 	elseif key == Enum.KeyCode.I then
-		CityController.GoInside()
+		-- As B on a deck: the key that opened the view closes it again
+		if isOpen and isCave(grid) then
+			CityController.Toggle()
+		else
+			CityController.GoInside()
+		end
 		return true
 	elseif key == Enum.KeyCode.B then
 		if isOpen and not isCave(grid) then

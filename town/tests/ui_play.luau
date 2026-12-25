@@ -664,6 +664,27 @@ local function play()
 	check(find("KingdomBuild", "^/Panel/Cards/List/House$") ~= nil, "a house can be chosen there")
 	City.GoInside()
 	same(City.Grid(), "Chest", "and inside from there")
+	-- The I key: inside it closes the view, as B does on a deck; from anywhere else it leads inside
+	clock += 1
+	key("I")
+	check(not City.IsOpen(), "I closes the view inside the golem")
+	frames(40)
+	check(find("TownHud", "^/Inside$") ~= nil, "the Inside key on the screen is as it was")
+	press("TownHud", "^/Inside$")
+	check(City.IsOpen() and City.Grid() == "Chest", "and still leads inside")
+	clock += 1
+	key("I")
+	check(not City.IsOpen(), "I closes it again")
+	frames(40)
+	clock += 1
+	key("I")
+	check(City.IsOpen() and City.Grid() == "Chest", "I opens it inside again")
+	frames(40)
+	City.GoOutside()
+	same(City.Grid(), "LeftShoulder", "outside")
+	clock += 1
+	key("I")
+	check(City.IsOpen() and City.Grid() == "Chest", "I from a deck leads inside and leaves the view open")
 	clock += 1
 	City.Toggle()
 	frames(40)

@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
+local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local SendConfig = require(Shared.Config.SendConfig)
@@ -126,7 +127,7 @@ function CityStrokes.new(actions: Actions)
 		return copy
 	end
 
-	-- Cells painted with a tool that the server has not counted yet.
+	-- Cells painted with a tool that the server has not counted yet; of a brush with a price, those that have to be paid for.
 	local function unpaid(tool: Tool): number
 		local count = 0
 		if CityLand.Marks(tool) then
@@ -144,6 +145,7 @@ function CityStrokes.new(actions: Actions)
 					op.Leaves == leaves
 					and op.Batch.Tool == tool
 					and string.sub(truth[id] or "", cell, cell) ~= leaves
+					and (next(KingdomSim.PaintCost(tool)) == nil or next(KingdomSim.PaintCost(tool, id, cell)) ~= nil)
 				then
 					count += 1
 				end
@@ -152,6 +154,23 @@ function CityStrokes.new(actions: Actions)
 		return count
 	end
 	strokes.Unpaid = unpaid
+
+	-- The goods that come back for what the strokes on their way take up or paint over, and that the server has not
+	-- counted yet: the price of what it last said lay there (KingdomSim.PaintBack). Whether the stores have room for them
+	-- is the server's to say.
+	function strokes.Back(): { [string]: number }
+		local back: { [string]: number } = {}
+		for id, list in ops do
+			local real = truth[id] or Grid.Start(id)
+			for cell, op in list do
+				local was = string.sub(real, cell, cell)
+				for good, amount in if was ~= op.Leaves then KingdomSim.PaintBack(id, cell, was) else {} do
+					back[good] = (back[good] or 0) + amount
+				end
+			end
+		end
+		return back
+	end
 
 	local function change(id: GridId, cell: number, tool: Tool)
 		local batch: Batch = queue[#queue]
@@ -181,7 +200,7 @@ function CityStrokes.new(actions: Actions)
 		if ok and tool == "Dig" and room <= 0 then
 			ok, reason, stopped = false, CityStrokes.Plenty, true
 		end
-		if ok and not CityLand.Marks(tool) then
+		if ok and not CityLand.Marks(tool) and next(KingdomSim.PaintCost(tool, id, cell)) ~= nil then
 			local pays, short = actions.Afford(tool, unpaid(tool) + 1)
 			ok, reason, stopped = pays, short, not pays
 		end
