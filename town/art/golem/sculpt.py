@@ -60,7 +60,7 @@ def turn(x=0, y=0, z=0):
 
 
 # Where joints and decks lie, in body units from where the shapes below were first drawn
-HEAD_Y, HEAD_Z = -0.27, -0.5  # the head hangs low and forward between the shoulders
+HEAD_Y, HEAD_Z = -0.2, -0.5  # the head hangs low and forward between the shoulders
 ARM, LEG = 0.28, 0.12  # how much further out
 REACH = 0.24  # how much longer the arms are
 DECK = 1.28 + 0.35  # the ground of the shoulders
@@ -254,7 +254,7 @@ def torso(f, d):
         ):
             f.join(f.ell((s * at[0], DECK + at[1], at[2]), r), 0.2)
         fall(f, (s * 1.44, 0), (0.69, 0.78), DECK, 0.9)
-    f.join(f.ell((0, 0.95, 0.35), (1.0, 0.5, 0.6)), 0.2)  # a hunched back behind the head
+    f.join(f.ell((0, 0.62, 0.35), (1.0, 0.44, 0.6)), 0.2)  # a hunched back behind the head
     f.join(f.ell((0, -1.04, -1.1), (1.08, 0.17, 0.6)), 0.12)  # a ledge under the cave
     # The back goes down in three steps
     f.join(f.box((0, 0.1, 0.62), (2.1, 0.94, 0.95), 0.14), 0.12)
@@ -476,6 +476,7 @@ def make_way(f, name, d):
                 a, b = low.copy(), high.copy()
                 if grid["Kind"] == "Cave" and stand in ("Rest", "Idle", "Sit") and id != "Chest":
                     a[2] -= 0.35 if grid["Faces"] == "Front" else 0  # one looks in from the front
+                    b[2] += 0.7 if grid["Faces"] == "Back" else 0  # and into the head over his back
                 q = [r[i, 0] * P[0] + r[i, 1] * P[1] + r[i, 2] * P[2] + p[i] - (a[i] + b[i]) / 2 for i in range(3)]
                 e = np.maximum.reduce([np.abs(q[i]) - (b[i] - a[i]) / 2 for i in range(3)])
                 if e.min() < 0.02:

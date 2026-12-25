@@ -231,7 +231,7 @@ def hills(rock):
         F.extend(tuple(i + n for i in face) for face in f)
         n += len(v)
 
-    for x0, y0, z0, wide, long, top in ((-1.44, 1.63, 0, 0.74, 0.83, 0.42), (1.44, 1.63, 0, 0.74, 0.83, 0.42), (0, 1.99, -0.5, 0.83, 0.83, 0.46)):
+    for x0, y0, z0, wide, long, top in ((-1.44, 1.63, 0, 0.74, 0.83, 0.42), (1.44, 1.63, 0, 0.74, 0.83, 0.42), (0, 2.06, -0.5, 0.83, 0.83, 0.46)):
         def height(u, v):
             r = np.clip(np.sqrt(u * u + v * v), 0, 1)
             return top * (0.5 + 0.5 * np.cos(np.pi * r)) * (1 + 0.1 * np.sin(5 * u + 3 * v)) - 0.25 * np.clip(np.sqrt(u * u + v * v) - 0.95, 0, 1)
@@ -328,8 +328,8 @@ def main(folder, picture, view="quarter", samples=48, wide=1100, scenes=None):
         slab((0, y - 0.02, z), (1.93, 0.05, 0.46), grass)
     eye = material("eye", (1, 0.5, 0.06), 5)
     for x in (-0.34, 0.34):
-        ball((x * 0.94, 1.44, -1.48), (0.12, 0.1, 0.1), eye)
-        lamp((x * 0.94, 1.44, -1.7), 2, (1, 0.6, 0.2), 0.05)
+        ball((x * 0.94, 1.51, -1.48), (0.12, 0.1, 0.1), eye)
+        lamp((x * 0.94, 1.51, -1.7), 2, (1, 0.6, 0.2), 0.05)
     lamp((0, 0.4, -0.3), 45, (1, 0.55, 0.2))
     ball((0, 0.56, -0.05), (0.13, 0.16, 0.1), material("heart", (1, 0.6, 0.15), 12))
     slab((0, -3.05, 0), (200, 0.1, 200), material("ground", (0.42, 0.5, 0.2)))
