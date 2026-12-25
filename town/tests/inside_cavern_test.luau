@@ -114,10 +114,7 @@ return function(h)
 		end
 		return function(place)
 			return been[index(place.X, place.Z)] == true
-		end,
-			#queue,
-			been,
-			map
+		end, #queue, been, map
 	end
 	-- The same by the cells of the grid alone, four neighbours
 	local function joined(state, id, from)
@@ -284,10 +281,10 @@ return function(h)
 					for _, box in solids[id] do
 						check(
 							not (
-								math.abs(box.Center.X - door.Center.X) < box.Size.X / 2
-								and math.abs(box.Center.Y - door.Center.Y) < box.Size.Y / 2
-								and math.abs(box.Center.Z - door.Center.Z) < box.Size.Z / 2
-							),
+									math.abs(box.Center.X - door.Center.X) < box.Size.X / 2
+									and math.abs(box.Center.Y - door.Center.Y) < box.Size.Y / 2
+									and math.abs(box.Center.Z - door.Center.Z) < box.Size.Z / 2
+								),
 							`{what}: the doorway is inside {box.Key}`
 						)
 					end

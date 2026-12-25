@@ -238,6 +238,11 @@ local CityPeopleConfig = {
 	-- Body units between two neighbouring cells of a deck: a higher step is the edge of a terrace, with a ladder; a lower
 	-- one is the slope of a hill, a bridge included, and people walk it (tests/grid_test)
 	Ledge = 0.12,
+	-- In a cavern (CAVERNS.md) they walk on open floor as well. A cell off the road, and one beside rock, count as so many
+	-- half cells more, so that they keep to the roads and away from the boulders.
+	OffRoad = 1,
+	BesideRock = 1,
+	MouthOut = 2.2, -- cells into the passage out of a cavern before they are out of sight
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight
@@ -309,6 +314,7 @@ local CityPeopleConfig = {
 	CheerAgain = 9,
 	Diggers = 5, -- in one cave
 	DigPlaces = 12, -- marked cells at the edge of a cave where they may work at the same time
+	DigLean = 0.2, -- cells towards the rock, in a cavern
 	DigUp = 6, -- cells over their heads at most
 	DigHurry = 1.6, -- times as fast on their way to the rock
 	HaulShare = 0.4, -- of those whose rock is dug away: they carry it off, the others take the next one

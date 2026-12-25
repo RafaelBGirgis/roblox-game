@@ -16,6 +16,8 @@ local Golem = require(Shared.Golem)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
+local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -251,6 +253,9 @@ end
 local WOOD, WHEEL = Color3.fromRGB(176, 120, 74), Color3.fromRGB(96, 62, 48)
 local WOOL, FACE = Color3.fromRGB(250, 246, 236), Color3.fromRGB(70, 58, 60)
 
+-- Kingdoms are drawn on stages that come and go (HERO.md)
+local STAGED = GridConfig.Caverns or InsideConfig.Enabled
+
 local function newFigure(): PeopleFigure.Figure
 	return table.remove(spares) or PeopleFigure.New()
 end
@@ -295,6 +300,11 @@ local function addTrail(person: Person, cart: boolean, good: string?)
 			PeopleFigure.Upright(h * 0.3, h * 0.24, CFrame.new(0, -h * 0.25, 0), FACE, 3),
 		})
 	end
+	if STAGED then
+		-- A figure out of the box still hangs on what it rode last, which may be a stage that is gone
+		local owner = person.Figure
+		PeopleFigure.Ride(figure, owner.Body, owner.Offset, owner.Scale, owner.Folder)
+	end
 	local w = person.Walker
 	table.insert(person.Trails, {
 		Figure = figure,
@@ -338,8 +348,15 @@ end
 -- The golem -------------------------------------------------------------------------------------------------------
 
 -- The part a district rides on. Golems without a player have one part for a whole limb.
+-- A cavern is only on the hero's stage: on a body nobody is in it.
 local function mountOf(host: Instance, id: GridId): Mount?
 	local held = GridConfig.Grids[id].BodyPart
+	if GridConfig.Grids[id].Kind == "Cavern" then
+		if host:GetAttribute("Stage") ~= true then
+			return nil
+		end
+		held = Inside.Carrier(id)
+	end
 	local part = host:FindFirstChild(held)
 	if part and part:IsA("BasePart") then
 		return { Part = part }
@@ -368,6 +385,16 @@ local function ride(crowd: Crowd, figure: PeopleFigure.Figure, id: GridId)
 	end
 end
 
+-- Carts and sheep go where the one goes who leads them
+local function rideTrails(person: Person)
+	if STAGED then
+		local owner = person.Figure
+		for _, trail in person.Trails do
+			PeopleFigure.Ride(trail.Figure, owner.Body, owner.Offset, owner.Scale, owner.Folder)
+		end
+	end
+end
+
 local function scaleOf(host: Instance): number
 	local scale = host:GetAttribute("BodyScale")
 	return if type(scale) == "number" and scale > 0 then scale else 1
@@ -379,7 +406,7 @@ for id, config in GridConfig.Grids do
 	local first, last = Grid.Place(id, 1), Grid.Place(id, config.Columns * config.Rows)
 	MIDDLES[id] = {
 		At = (first + last) / 2,
-		Out = if config.Kind == "Deck" and config.Shelf == nil
+		Out = if config.Kind == "Cavern" or (config.Kind == "Deck" and config.Shelf == nil)
 			then Vector3.yAxis
 			elseif config.Shelf then Vector3.new(0, 0.7, 0.7)
 			else Vector3.new(0, 0, if config.Faces == "Back" then 1 else -1),
@@ -777,6 +804,7 @@ local function reappear(crowd: Crowd, person: Person)
 			person.Grid = onward.Grid
 			PeopleFigure.Hide(person.Figure)
 			ride(crowd, person.Figure, onward.Grid)
+			rideTrails(person)
 			w.Graph = graph
 			local good, role = person.Good, person.Role
 			setOut(person, onward, onward.From)
@@ -1339,7 +1367,7 @@ local function pose(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 		hop = math.max(0, math.sin(beat)) * 0.6
 	elseif act == "Heart" then
 		-- They warm their hands
-		yaw = front + math.pi + math.sin(person.Seed) * 0.7
+		yaw = (if graph.Cavern then w.At.Yaw else front + math.pi) + math.sin(person.Seed) * 0.7
 		reach = w.Taste > 0.4
 		tilt = math.sin(beat * 0.15) * 0.05
 	elseif act == "Read" then
@@ -1763,7 +1791,8 @@ local function sendDiggers(crowd: Crowd)
 					continue
 				end
 				-- Whoever has a pick in hand already goes on
-				local far = math.abs(w.X - place.X) + math.abs(w.Y - place.Y) * 2
+				local far = math.abs(w.X - place.X)
+					+ (if graph.Cavern then math.abs(w.Z - place.Z) else math.abs(w.Y - place.Y) * 2)
 				far -= if person.Tool == "Dig" then 100 else 0
 				if far < least then
 					least, best = far, person
@@ -1864,6 +1893,7 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 				remove(crowd, i)
 			elseif person.WaitUntil <= 0 then
 				ride(crowd, person.Figure, person.Grid) -- the body may have been put together anew
+				rideTrails(person)
 			end
 		end
 		keepRope(crowd)

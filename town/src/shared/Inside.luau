@@ -842,7 +842,7 @@ end
 
 -- The way out of the grid at a cell on its edge, as steps of column and row: the first side in the order in which
 -- client/City/CavernLand opens the rock (front, right, back, left)
-local function outOf(id: GridId, cell: number): (number, number)
+function Inside.WayOut(id: GridId, cell: number): (number, number)
 	local column, row = Grid.At(id, cell)
 	for _, step in { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } } do
 		if not Grid.Within(id, column + step[1], row + step[2]) then
@@ -908,7 +908,7 @@ local function cavernSolids(state: State, id: GridId): { Box }
 	end
 	for _, cell in waysOf(id) do
 		local column, row = Grid.At(id, cell)
-		local across, along = outOf(id, cell)
+		local across, along = Inside.WayOut(id, cell)
 		for step = 1, PASSAGE do
 			open[at(column + across * step, row + along * step)] = true
 		end
@@ -1153,7 +1153,7 @@ function Inside.Doors(state: State, grid: GridId): { Door }
 		local center, size = Vector3.new(place.X, place.Y + CELL / 2, middle), Vector3.new(CELL, CELL, deep)
 		if isCavern(grid) then
 			-- In the passage, one cell away from the grid, so that nobody who arrives stands in it
-			local across, along = outOf(grid, here)
+			local across, along = Inside.WayOut(grid, here)
 			local long = (PASSAGE - 1) * CELL
 			local out = CELL * 1.5 + long / 2
 			local high = InsideConfig.Cavern.DoorHigh
@@ -1162,7 +1162,7 @@ function Inside.Doors(state: State, grid: GridId): { Door }
 		end
 		local face: Vector3? = nil
 		if isCavern(to.Grid) then
-			local across, along = outOf(to.Grid, to.Cell)
+			local across, along = Inside.WayOut(to.Grid, to.Cell)
 			face = Vector3.new(-across, 0, -along)
 		end
 		table.insert(doors, {

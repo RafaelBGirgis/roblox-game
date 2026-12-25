@@ -155,7 +155,7 @@ return table.freeze({
 	-- Caverns (GridConfig.Caverns), in studs: their floors lie side by side under all decks (Inside.Frame)
 	Cavern = table.freeze({
 		Level = -360, -- of their floors, from the stage's origin; over Floor
-		Gap = 12, -- between the rock of one and the rock of the next
+		Gap = 24, -- between the rock of one and the rock of the next; the stones on top of it lean over a little
 		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
