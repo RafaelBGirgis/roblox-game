@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
+local DeedRules = require(ReplicatedStorage.Shared.DeedRules)
 local Golem = require(ReplicatedStorage.Shared.Golem)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
@@ -56,6 +57,7 @@ type Body = {
 	Apex: number, -- where the current fall began
 	FallPeak: number,
 	Impact: number, -- hardest landing since the last Sample
+	Felt: number, -- the same since the last Feel, for the deeds
 	Still: number,
 	QuietUntil: number,
 }
@@ -70,6 +72,9 @@ local fighting: { [Player]: boolean } = {}
 local skins: { [Player]: number } = {} -- level of Thick Skin
 local heldScales: { [Player]: number } = {} -- a size that counts instead of the town's, see HoldScale
 local golems: { [Player]: string } = {} -- the stone each player is made of
+local runeSpeed: { [Player]: number } = {} -- share of speed that runes add, see SetRunes
+local runeMarks: { [Player]: string } = {}
+local foundNext: { [Player]: string } = {} -- a place the next Sample reports, see Found
 
 local groundParams = RaycastParams.new()
 groundParams.FilterType = Enum.RaycastFilterType.Exclude
@@ -101,6 +106,7 @@ local function applySpeed(body: Body)
 	local speed = (WorldConfig.WalkSpeed + (WorldConfig.RunSpeed - WorldConfig.WalkSpeed) * body.Run)
 		* sizeFactor(body.Scale)
 		* body.Share
+		* (if fighting[body.Player] then 1 else 1 + (runeSpeed[body.Player] or 0))
 	if math.abs(body.Humanoid.WalkSpeed - speed) > 0.25 then
 		body.Humanoid.WalkSpeed = speed
 	end
@@ -319,6 +325,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		warn("[BodyService] this game needs Avatar Type = R15 in Game Settings")
 	end
 	root.Anchored = true
+	character.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- clients draw towns on golems far away
 	hideAvatar(character)
 	local deadline = os.clock() + BodyConfig.AppearanceSeconds
 	while not player:HasAppearanceLoaded() and os.clock() < deadline and character.Parent do
@@ -366,6 +373,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		Apex = root.Position.Y,
 		FallPeak = 0,
 		Impact = 0,
+		Felt = 0,
 		Still = 0,
 		QuietUntil = 0,
 	}
@@ -378,6 +386,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	place(body, homeSpot(player))
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
+	character:SetAttribute("Runes", runeMarks[player] or "")
 	CollectionService:AddTag(character, "TownHost")
 	root.Anchored = false
 
@@ -584,7 +593,9 @@ function BodyService:SetFighting(player: Player, isFighting: boolean)
 		applySpeed(body)
 	end
 	moveDoors(body)
+	applySpeed(body) -- runes count only outside fights
 	body.Impact = 0
+	body.Felt = 0
 	body.FallPeak = 0
 	body.QuietUntil = math.max(body.QuietUntil, os.clock() + BodyConfig.TeleportQuiet)
 end
@@ -701,6 +712,7 @@ local function land(body: Body, now: number)
 		impact *= BodyConfig.SplashShare
 	end
 	body.Impact = math.max(body.Impact, impact)
+	body.Felt = math.max(body.Felt, impact)
 end
 
 local function feel(body: Body, dt: number, now: number)
@@ -772,6 +784,8 @@ end
 function BodyService:Sample(player: Player): Types.Sensors
 	local world = services.WorldService
 	local body = bodies[player]
+	local found = foundNext[player]
+	foundNext[player] = nil
 	if body == nil then
 		return {
 			Speed = 0,
@@ -784,7 +798,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 			Night = world:IsNight(),
 			Gathering = nil,
 			Friend = false,
-			At = nil,
+			At = found,
 		}
 	end
 	local at = body.Root.Position
@@ -800,9 +814,57 @@ function BodyService:Sample(player: Player): Types.Sensors
 		StillSeconds = body.Still,
 		Night = world:IsNight(),
 		Gathering = world:GatheringAt(at),
+		Wind = world:WindAt(at),
 		Friend = services.BridgeService:IsOpen(player.UserId),
-		At = world:DiscoveryAt(at),
+		At = found or world:DiscoveryAt(at),
 	}
+end
+
+-- For the deeds: what the body does now, as Shared/DeedRules wants it. Has its own memory of landings, so that asking
+-- here takes nothing from Sample. nil without a body.
+function BodyService:Feel(player: Player): DeedRules.Sample?
+	local body = bodies[player]
+	if body == nil or body.Root.Parent == nil then
+		return nil
+	end
+	local world = services.WorldService
+	local at = body.Root.Position
+	local impact = body.Felt
+	body.Felt = 0
+	return {
+		X = at.X,
+		Z = at.Z,
+		Speed = math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
+		Impact = impact,
+		Still = body.Still,
+		Sitting = body.Sitting,
+		Rain = world:RainAt(at),
+		Night = world:IsNight(),
+		Run = body.Run,
+	}
+end
+
+-- The next Sample says the body stands at this place of DiscoveryConfig, once: how a deed gives what is kept as a
+-- found place, through the simulation's own way of finding.
+function BodyService:Found(player: Player, id: string)
+	if player.Parent == Players then
+		foundNext[player] = id
+	end
+end
+
+-- The runes a player has: `marks` are their ids, comma separated, for the clients to draw; `speed` is the share they
+-- add to walking and running, outside fights.
+function BodyService:SetRunes(player: Player, marks: string, speed: number)
+	if player.Parent ~= Players or speed ~= speed then
+		return
+	end
+	runeMarks[player] = marks
+	runeSpeed[player] = math.clamp(speed, 0, 0.25)
+	local body = bodies[player]
+	if body then
+		body.Character:SetAttribute("Runes", marks)
+		applySpeed(body)
+	end
 end
 
 function BodyService:BodyPosition(host: Model): Vector3?
@@ -844,6 +906,9 @@ function BodyService:Start()
 		tiers[player] = nil
 		fighting[player] = nil
 		golems[player] = nil
+		runeSpeed[player] = nil
+		runeMarks[player] = nil
+		foundNext[player] = nil
 		skins[player] = nil
 		heldScales[player] = nil
 	end)

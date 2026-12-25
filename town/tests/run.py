@@ -34,6 +34,9 @@ UNIT = REPO / "tests" / "unit"
 LUNE_RUNS = [
     ("walkable", ""),
     ("grid_fit", ""),
+    ("map_ui", ""),
+    ("life_run", ""),
+    ("deeds_run", ""),
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),
@@ -94,7 +97,7 @@ def main() -> int:
         for test in tests:
             folder = out / test.stem
             folder.mkdir(parents=True)
-            for helper in ("server_sim.luau", "bot.luau", "kingdom_bot.luau"):
+            for helper in ("server_sim.luau", "bot.luau", "kingdom_bot.luau", "deep_bot.luau"):
                 shutil.copyfile(TESTS / helper, folder / helper)
             entry = unit.generate(folder, [test])
             harness = folder / "harness.luau"

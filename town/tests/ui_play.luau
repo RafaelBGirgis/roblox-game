@@ -245,21 +245,38 @@ local function counter(names)
 	end
 	return module
 end
-Loader.Replace(
-	"src/client/City/CityRenderer.luau",
-	counter({
-		"Start",
-		"SetState",
-		"Patch",
-		"Remove",
-		"Crumble",
-		"Ghost",
-		"ClearGhost",
-		"Pick",
-		"SetFocus",
-		"SetQuality",
-	})
-)
+local renderer = counter({
+	"Start",
+	"SetState",
+	"Patch",
+	"Remove",
+	"Crumble",
+	"Ghost",
+	"ClearGhost",
+	"Pick",
+	"SetFocus",
+	"SetQuality",
+})
+-- What the picture was told last about the marks of each kingdom (the chalk on its rock), and every crumbling
+local chalk, crumbled = {}, {}
+local counted = table.clone(renderer)
+function renderer.SetState(body, kingdom)
+	counted.SetState()
+	chalk[body] = kingdom.Marks or {}
+end
+function renderer.Patch(body, patch)
+	counted.Patch()
+	chalk[body] = patch.Marks or chalk[body]
+end
+function renderer.Remove(townId)
+	counted.Remove()
+	crumbled.Removed = townId
+end
+function renderer.Crumble(body, id, cells, fill, most)
+	counted.Crumble()
+	table.insert(crumbled, { Host = body, Grid = id, Cells = table.clone(cells), Fill = fill, Most = most })
+end
+Loader.Replace("src/client/City/CityRenderer.luau", renderer)
 Loader.Replace(
 	"src/client/City/CityPeople.luau",
 	counter({ "Start", "SetState", "Remove", "Event", "SetFocus", "SetQuality", "Step" })
@@ -366,10 +383,20 @@ local function frames(count)
 	task.wait()
 end
 local input = services.UserInputService
+-- Marks as the server sends them: the whole list of a grid
+local MarkCode = Loader.Require("src/shared/MarkCode.luau")
+local function sent(cells)
+	return "=" .. MarkCode.Write(cells)
+end
+-- Some versions of Lune call it None
+local known, unknown = pcall(function()
+	return Enum.KeyCode.Unknown
+end)
+local NO_KEY = if known then unknown else Enum.KeyCode.None
 local function event(kind, at, code)
 	return {
 		UserInputType = kind,
-		KeyCode = code or Enum.KeyCode.Unknown,
+		KeyCode = code or NO_KEY,
 		Position = Vector3.new(if at then at.X else 0, if at then at.Y else 0, 0),
 		UserInputState = Enum.UserInputState.Begin,
 	}
@@ -425,6 +452,32 @@ local function press(name, path)
 	end
 end
 screens.Find = find
+-- The dots the building screen draws over the land, and how many of them lie on these cells
+local function dotsOn(id, cells)
+	local count, all = 0, 0
+	for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		if string.find(entry.Path, "/Marks/Dot$") then
+			all += 1
+			local middle = Vector2.new(entry.X + entry.W / 2, entry.Y + entry.H / 2)
+			for _, cell in cells do
+				if (pixel(id, cell) - middle).Magnitude < 4 then
+					count += 1
+					break
+				end
+			end
+		end
+	end
+	return count, all
+end
+-- The marks of a grid as the picture has them
+local function chalked(id)
+	local marks = chalk[host] or {}
+	return table.concat(marks[id] or {}, " ")
+end
+local function stored(id)
+	local kingdom = controllers.TownStore.Mine()
+	return table.concat((kingdom.Marks and kingdom.Marks[id]) or {}, " ")
+end
 
 -- What the server would do with the last Paint or Build
 local state = States.New()
@@ -584,36 +637,136 @@ local function play()
 		check(table.find(paint[2], target) ~= nil, "the cell under the finger")
 		local list = controllers.TownStore.Mine().Marks
 		check(list and table.find(list.Chest, target) ~= nil, "seen at once")
+		-- Drawn once: as chalk on the rock, by the picture; the screen has dots only for where digging can begin
+		same(chalked("Chest"), table.concat(paint[2], " "), "the picture has the marks before the server answers")
+		frames(2)
+		local onMarks, dotsShown = dotsOn("Chest", paint[2])
+		same(onMarks, 0, "the screen draws no dots on what is marked")
+		local rim = edgeInView()
+		check(
+			#rim > 0 and dotsOn("Chest", rim) == #rim,
+			`but on the rock beside the cave: {dotsOn("Chest", rim)} of {#rim}`
+		)
+		check(dotsShown <= #rim, `and nothing else: {dotsShown}`)
 		-- The server agrees, and a little later the people have dug one of them
 		local waits = table.clone(paint[2])
-		fire("TownChange", 1, { Marks = { Chest = waits }, DigRate = 2 })
+		fire("TownChange", 1, { Marks = { Chest = sent(waits) }, DigRate = 2 })
 		frames(2)
 		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2], "and it stays")
+		same(chalked("Chest"), stored("Chest"), "in the picture too")
+		same(dotsOn("Chest", paint[2]), 0, "still without dots")
+		same(#crumbled, 0, "nothing has crumbled yet")
 		check(find("KingdomBuild", "^/Panel/Paint/Stop$") ~= nil, "it can be stopped")
 		waits = table.clone(waits)
 		table.remove(waits, table.find(waits, target))
 		state.Land.Chest = table.clone(state.Land.Chest)
 		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, target, "1")
-		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) }, Marks = { Chest = waits } })
+		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) }, Marks = { Chest = sent(waits) } })
 		fire("TownEvents", 1, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { target } } })
 		frames(2)
 		same(#controllers.TownStore.Mine().Marks.Chest, #paint[2] - 1, "one less to dig")
+		same(chalked("Chest"), stored("Chest"), "and one less chalked")
+		same(#crumbled, 1, "the rock crumbles where they dug")
+		local fell = crumbled[1]
+		check(fell and fell.Host == host and fell.Grid == "Chest", "on this golem, in the chest")
+		check(fell and #fell.Cells == 1 and fell.Cells[1] == target, "at the cell that is open now")
+		check(fell and not fell.Fill, "outwards")
 		press("KingdomBuild", "^/Panel/Paint/Stop$")
 		same(controllers.TownStore.Mine().Marks, nil, "stopped")
+		same(chalked("Chest"), "", "the chalk goes with the marks")
 		press("KingdomBuild", "^/Undo$")
 		check(controllers.TownStore.Mine().Marks ~= nil, "undo takes the stop back")
+		check(chalked("Chest") ~= "" and chalked("Chest") == stored("Chest"), "and the chalk comes back")
 		press("KingdomBuild", "^/Redo$")
 		same(controllers.TownStore.Mine().Marks, nil, "and redo stops again")
-		fire("TownChange", 1, { Cleared = { "Marks" } })
+		same(chalked("Chest"), "", "without chalk")
+		fire("TownChange", 1, { Marks = { Chest = sent({}) } })
 		frames(20)
 	end
 	-- One that is refused
 	edge = edgeInView()
 	drag({ pixel("Chest", edge[#edge]), pixel("Chest", edge[#edge]) + Vector2.new(1, 0) })
 	check(controllers.TownStore.Mine().Marks ~= nil, "a second stroke")
+	check(chalked("Chest") ~= "" and chalked("Chest") == stored("Chest"), "is chalked at once")
 	fire("Notify", "No.", "Bad")
 	frames(2)
 	same(controllers.TownStore.Mine().Marks, nil, "goes back when the server says no")
+	same(chalked("Chest"), "", "and so does its chalk")
+	-- The people are done before the land arrives: the word of it comes first, the open cells after. A cell that is dug
+	-- is no longer marked, and nobody says so.
+	do
+		edge = edgeInView()
+		local first, second = edge[1], edge[#edge]
+		drag({ pixel("Chest", first), pixel("Chest", first) + Vector2.new(1, 0) })
+		drag({ pixel("Chest", second), pixel("Chest", second) + Vector2.new(1, 0) })
+		local waits = table.clone(controllers.TownStore.Mine().Marks.Chest)
+		check(table.find(waits, first) ~= nil and table.find(waits, second) ~= nil, "two strokes wait")
+		fire("TownChange", 1, { Marks = { Chest = sent(waits) } })
+		frames(2)
+		same(chalked("Chest"), table.concat(waits, " "), "both are chalked")
+		local before = #crumbled
+		fire("TownEvents", 1, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { first } } })
+		frames(1)
+		same(#crumbled, before + 1, "it crumbles when the word comes, before the land")
+		same(crumbled[#crumbled].Cells[1], first, "at the cell they dug")
+		local rock = state.Land.Chest
+		state.Land.Chest = table.clone(state.Land.Chest)
+		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, first, "1")
+		fire("TownChange", 1, { Land = { Chest = table.clone(state.Land.Chest) } })
+		frames(2)
+		same(#crumbled, before + 1, "and only once")
+		table.remove(waits, table.find(waits, first))
+		same(stored("Chest"), table.concat(waits, " "), "the open cell is no longer marked")
+		same(chalked("Chest"), stored("Chest"), "nor chalked, though the server sent no marks")
+		-- What this player fills crumbled under the finger; the server's word of it does not do it again
+		fire("TownEvents", 1, { { Kind = "Painted", Id = "Fill", Grid = "Chest", Cells = { first } } })
+		fire("TownEvents", 1, { { Kind = "Painted", Id = "Floor", Grid = "Chest", Cells = { first } } })
+		fire("TownEvents", 1, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = {} } })
+		fire("TownEvents", 1, { { Kind = "Secret", Grid = "Chest", Amount = first, Id = "Crystal" } })
+		frames(1)
+		same(#crumbled, before + 1, "only digging crumbles in one's own kingdom")
+		-- Other kingdoms: one that is drawn, one whose golem is not here
+		local other = Stub.New("Model")
+		other.Name = "Other"
+		other:SetAttribute("TownId", 2)
+		local alone = services.CollectionService.GetTagged
+		services.CollectionService.GetTagged = function()
+			return { host, other }
+		end
+		local theirs, unseen = States.New(), States.New()
+		theirs.TownId, unseen.TownId = 2, 3
+		fire("TownState", theirs)
+		fire("TownState", unseen)
+		frames(2)
+		fire("TownEvents", 2, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { 5, 6 } } })
+		fire("TownEvents", 2, { { Kind = "Painted", Id = "Fill", Grid = "Chest", Cells = { 7 } } })
+		frames(1)
+		same(#crumbled, before + 3, "a neighbour's rock crumbles too, dug and filled")
+		local dug, filled = crumbled[before + 2], crumbled[before + 3]
+		check(dug and dug.Host == other and #dug.Cells == 2 and not dug.Fill, "dug on the neighbour's golem")
+		check(filled and filled.Host == other and filled.Cells[1] == 7 and filled.Fill == true, "and filled there")
+		fire("TownEvents", 3, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { 5 } } })
+		fire("TownEvents", 4, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { 5 } } })
+		frames(1)
+		same(#crumbled, before + 3, "a kingdom that is not drawn shows nothing")
+		-- The neighbour's golem is gone, and nobody has said so yet
+		services.CollectionService.GetTagged = alone
+		fire("TownEvents", 2, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { 5 } } })
+		frames(1)
+		same(#crumbled, before + 3, "nor one whose golem has left")
+		fire("TownRemoved", 2)
+		fire("TownRemoved", 3)
+		frames(2)
+		fire("TownEvents", 2, { { Kind = "Painted", Id = "Dig", Grid = "Chest", Cells = { 5 } } })
+		frames(1)
+		same(#crumbled, before + 3, "nor one that is gone")
+		-- The rest is taken back, and the rock is as it was
+		state.Land.Chest = rock
+		fire("TownChange", 1, { Land = { Chest = table.clone(rock) }, Marks = { Chest = sent({}) } })
+		frames(20)
+		same(controllers.TownStore.Mine().Marks, nil, "nothing waits any more")
+		same(chalked("Chest"), "", "and no chalk is left")
+	end
 	-- A rectangle, with a brush for that; and to the edge of the picture, where the view moves along
 	press("KingdomBuild", "^/Panel/Paint/BrushBox$")
 	local room = City.Layout().Free
@@ -625,8 +778,11 @@ local function play()
 	local boxed = controllers.TownStore.Mine().Marks
 	local count = if boxed then #boxed.Chest else 0
 	check(count >= 4, `a rectangle is marked: {count}`)
+	same(chalked("Chest"), stored("Chest"), "and chalked")
+	same(dotsOn("Chest", boxed and boxed.Chest or {}), 0, "without dots")
 	press("KingdomBuild", "^/Undo$")
 	same(controllers.TownStore.Mine().Marks, nil, "and unmarked in one go")
+	same(chalked("Chest"), "", "the chalk with it")
 	local finger = event(Enum.UserInputType.Touch, middle)
 	from = pixel("Chest", 1)
 	input.InputBegan:Fire(finger, false)
@@ -737,6 +893,10 @@ local function play()
 		same(type(built[3]), "number", "with a plot")
 		local fits = Grid.Fits(kingdom, built[2], built[1], built[3], built[4])
 		check(fits, "that fits")
+		-- The next house waits on a free spot, not in red on the one just built
+		frames(3)
+		key("Return")
+		check(last("Build")[3] ~= built[3], "the next one goes beside it")
 	end
 	key("Backspace")
 	City.GoOutside()

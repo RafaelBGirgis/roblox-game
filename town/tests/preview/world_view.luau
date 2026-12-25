@@ -1,0 +1,93 @@
+-- A piece of the overworld as a scene for world_view.mjs, without Roblox Studio.
+--     cd town && lune run tests/preview/world_view.luau /tmp/rest.json X Z RADIUS [Region ...]
+-- X, Z, RADIUS: what part of the world. With regions named, only those are built (quicker); places are always there.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local Loader = require("../roblox_loader")
+local Stage = require("../world_stage")
+local Land = Loader.Require("src/shared/World/Land.luau")
+
+local path = process.args[1]
+local X, Z, RADIUS = tonumber(process.args[2]), tonumber(process.args[3]), tonumber(process.args[4])
+local only
+for index = 5, #process.args do
+	only = only or {}
+	only[process.args[index]] = true
+end
+local world = Stage.Build(only)
+
+local parts, total = {}, 0
+for _, part in world.Root:GetDescendants() do
+	if part:IsA("BasePart") then
+		total += 1
+		local at = part.CFrame.Position
+		if
+			part.Transparency < 1
+			and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2
+		then
+			local color = part.Color
+			local frame = { part.CFrame:GetComponents() }
+			for index, value in frame do
+				frame[index] = math.floor(value * 1000 + 0.5) / 1000
+			end
+			table.insert(parts, {
+				s = if part.ClassName == "WedgePart" then "Wedge" else part.Shape.Name,
+				z = { part.Size.X, part.Size.Y, part.Size.Z },
+				f = frame,
+				c = { color.R, color.G, color.B },
+				t = part.Transparency,
+				n = part.Material.Name == "Neon",
+			})
+		end
+	end
+end
+
+local COLORS = {
+	Grass = { 126, 184, 82 },
+	Lush = { 86, 150, 76 },
+	Forest = { 86, 150, 76 },
+	Dry = { 202, 190, 104 },
+	Mud = { 112, 104, 76 },
+	Sand = { 242, 218, 164 },
+	Red = { 214, 132, 88 },
+	RedRock = { 164, 86, 62 },
+	Rock = { 140, 134, 136 },
+	Snow = { 244, 249, 255 },
+	Road = { 224, 198, 150 },
+	Bed = { 70, 132, 148 },
+	Chalk = { 206, 202, 176 },
+}
+local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)
+local side = math.floor(RADIUS * 2 / step) + 1
+local heights, colors = {}, {}
+for k = 0, side - 1 do
+	for i = 0, side - 1 do
+		local x, z = X - RADIUS + i * step, Z - RADIUS + k * step
+		local height = Land.HeightAt(x, z)
+		table.insert(heights, math.floor(height * 100) / 100)
+		for _, value in COLORS[Land.GroundAt(x, z, height, Land.SlopeAt(x, z))] do
+			table.insert(colors, value)
+		end
+	end
+end
+fs.writeFile(
+	path,
+	serde.encode("json", {
+		parts = parts,
+		x = X - RADIUS,
+		z = Z - RADIUS,
+		step = step,
+		side = side,
+		heights = heights,
+		colors = colors,
+	})
+)
+print(`{#parts} parts of {total} within {RADIUS} studs`)
+for _, folder in world.Root:GetChildren() do
+	local count = 0
+	for _, item in folder:GetDescendants() do
+		count += if item:IsA("BasePart") then 1 else 0
+	end
+	print(`  {folder.Name}: {count}`)
+end

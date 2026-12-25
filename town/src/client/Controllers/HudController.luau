@@ -425,6 +425,9 @@ end
 -- Closes the sheets of the other controllers. False when one can't be closed now.
 local function closeOthers(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
+	if controllers.MapController and controllers.MapController.IsOpen() then
+		controllers.MapController.Close()
+	end
 	if trips and trips.IsOpen() then
 		trips.Close()
 	end

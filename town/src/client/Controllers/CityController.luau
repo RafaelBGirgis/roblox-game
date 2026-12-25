@@ -39,6 +39,7 @@ local CityMath = require(Ui.CityMath)
 local CityStrokes = require(Ui.CityStrokes)
 local CityWords = require(Ui.CityWords)
 local Feel = require(Ui.Feel)
+local PlayerList = require(Ui.PlayerList)
 local Screen = require(Ui.Screen)
 local Theme = require(Ui.Theme)
 local ViewMath = require(Ui.ViewMath)
@@ -118,6 +119,7 @@ local sent: { number } = {} -- times of the last Build calls
 local pointer: Pointer? = nil
 local fingers: { [InputObject]: boolean } = {}
 local pinching = false -- until every finger is up
+local settled: Vector2? = nil -- where the mouse was when a thing was built; the next one waits until it moves on
 local cursor: number? = nil -- the cell under the mouse, the stick's cursor, or where a thing was last pointed at
 local holding = false -- a key paints
 local heldKeys: { [Enum.KeyCode]: Vector2 } = {} -- that move the view
@@ -196,6 +198,14 @@ local function forget()
 	futureKept, goalKnown, verdictFor, ownKept, edge, range, wayKept = nil, false, nil, nil, nil, nil, nil
 end
 
+-- The brushes that cost something (TownConfig.Kingdom.Paint)
+local PAID_TOOLS: { KingdomTypes.Tool } = {}
+for _, name in { "Dig", "Unmark", "Fill", "Floor", "Road", "Water", "Wall", "Clear" } :: { KingdomTypes.Tool } do
+	if next(KingdomSim.PaintCost(name)) then
+		table.insert(PAID_TOOLS, name)
+	end
+end
+
 -- The kingdom as it will be once everything still on its way has arrived. The land in TownStore has the strokes already.
 local function future(): State?
 	local state = mine()
@@ -213,7 +223,7 @@ local function future(): State?
 			copy.Goods[good] = (copy.Goods[good] or 0) - amount * times
 		end
 	end
-	for _, name in { "Road", "Wall", "Floor" } :: { KingdomTypes.Tool } do
+	for _, name in PAID_TOOLS do
 		pay(KingdomSim.PaintCost(name), strokes.Unpaid(name))
 	end
 	for _, entry in pending do
@@ -247,14 +257,29 @@ local function goalNow(): CityWords.Goal?
 	return goalKept
 end
 
--- Whether a stroke of so many cells is paid for. The strokes on the way are in `count` already.
+-- Whether a stroke of so many cells is paid for. The strokes with this brush that are on their way are in `count`
+-- already. The server takes a cell's price from what is left when the cell gets there (KingdomSim.Paint), so buildings
+-- and strokes with other brushes that are on their way come first.
 local function afford(name: KingdomTypes.Tool, count: number): (boolean, string?)
 	local state = mine()
 	local cost = KingdomSim.PaintCost(name)
 	if state == nil or next(cost) == nil then
 		return true, nil
 	end
-	local missing = CityWords.Missing(CityWords.Cost(state, CityWords.StrokeCost(cost, count), 0))
+	local left = table.clone(state)
+	left.Goods = table.clone(state.Goods)
+	for _, entry in pending do
+		for good, amount in KingdomSim.CostOf(state, entry.Kind) do
+			left.Goods[good] = (left.Goods[good] or 0) - amount
+		end
+	end
+	for _, other in PAID_TOOLS do
+		local cells = if other == name then 0 else strokes.Unpaid(other)
+		for good, amount in if cells > 0 then KingdomSim.PaintCost(other) else {} do
+			left.Goods[good] = (left.Goods[good] or 0) - amount * cells
+		end
+	end
+	local missing = CityWords.Missing(CityWords.Cost(left, CityWords.StrokeCost(cost, count), 0))
 	return missing == nil, missing
 end
 
@@ -301,7 +326,7 @@ end
 
 local function isOpenAt(cell: number): boolean
 	local state = mine()
-	return state ~= nil and CityLand.IsDug(state.Land[grid].Cells, cell)
+	return state ~= nil and Grid.IsDug(state.Land[grid].Cells, cell)
 end
 
 -- The cell a finger means: the rock it lies on, or the place in the hollow behind.
@@ -398,7 +423,7 @@ local function judge(): Verdict?
 	verdictFor = key
 	local wait = digging
 	if wait and wait.Kind == kind and wait.Grid == grid and wait.Plot == cursor then
-		local fits = CityLand.Fits(state, grid, kind, wait.Plot, 0)
+		local fits = Grid.Fits(state, grid, kind, wait.Plot, 0)
 		local floor = if fits then nil else CityLand.FloorFor(state, grid, kind, wait.Plot)
 		local dig = if fits or floor then nil else CityMath.Plan(state, grid, kind, wait.Plot)
 		if fits or floor or dig then
@@ -462,7 +487,7 @@ local function showPaint(state: State)
 			state,
 			tool :: KingdomTypes.Tool,
 			if stroke then #stroke.Cells elseif boxCells > 0 then boxCells else 0,
-			if stroke then stroke.Reason else nil,
+			if stroke then CityStrokes.Why(stroke) else nil,
 			isTouch(),
 			brushes[tool] or 1
 		)
@@ -690,7 +715,7 @@ local function finish(at: Pointer?)
 	local corner = if at then at.Box else nil
 	boxCells = 0
 	if stroke then
-		count, reason = #stroke.Cells, stroke.Reason
+		count, reason = #stroke.Cells, CityStrokes.Why(stroke)
 	elseif at and corner then
 		local state = future()
 		local box = CityMath.BoxOf(grid, corner, at.At or corner)
@@ -711,6 +736,8 @@ local function finish(at: Pointer?)
 		elseif reason then
 			refuse(reason)
 		end
+	elseif reason then
+		refuse(reason) -- it stopped half way: no room for more marks, or the goods ran out
 	end
 	forget()
 	refresh()
@@ -764,7 +791,8 @@ local function build(found: Verdict)
 	})
 	play("Place")
 	Feel.Buzz("Place")
-	cursor = if isTouch() then nil else cursor
+	-- The next one shows on a free spot, not on the one that was just built
+	settled, hover, cursor = hover, nil, nil
 	-- Homes and small things come in rows; of the others one is usually what was wanted
 	local state = future()
 	local again = CityConfig[kind].Group == "Homes" or CityConfig[kind].Group == "Small"
@@ -786,20 +814,24 @@ function Act.digOut(found: Verdict, cells: { number }, state: State)
 		cursor = found.Spot.Plot
 		play("Dig")
 		Feel.Buzz("Place")
-		toast("Your people dig the room first. Then build here!", "Info")
+		if reason then
+			refuse(reason) -- not all of the room could be marked
+		else
+			toast("Your people dig the room first. Then build here!", "Info")
+		end
 	end
 	refresh()
 end
 
 -- Lays the floor that is missing, and puts the thing on it.
 function Act.layFloor(found: Verdict, cells: { number }, state: State)
-	local count, reason = strokes.Carve(grid, cells, "Floor", state)
+	local count, reason, first = strokes.Carve(grid, cells, "Floor", state)
 	lastStroke = os.clock()
 	forget()
 	local after = future()
 	local short = if after then CityWords.Blocked(after, held :: string) else nil
 	if count < #cells or short then
-		refuse(short or reason or "A floor doesn't fit there.")
+		refuse(short or reason or first or "A floor doesn't fit there.")
 		refresh()
 	else
 		build({ Spot = { Plot = found.Spot.Plot, Turn = 0, Fits = true } })
@@ -1240,7 +1272,7 @@ end
 
 local dots: { CityMarks.Dot } = {}
 local dotPool: { CityMarks.Dot } = {}
-function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: number, square: boolean?)
+function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: number)
 	if point == nil or layout == nil or not within(point, layout.Free) then
 		return
 	end
@@ -1252,7 +1284,6 @@ function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: nu
 		dotPool[index] = new
 	end
 	entry.Position, entry.Size, entry.Color, entry.Transparency = point, size, color, transparency
-	entry.Square = square
 	dots[index] = entry
 end
 
@@ -1296,22 +1327,6 @@ function Draw.widthOf(cell: number): number
 	return if here and beside then (here - beside).Magnitude else 24
 end
 
--- What waits to be dug.
-function Draw.marks(state: State)
-	local list = state.Marks and state.Marks[grid]
-	if list == nil or list[1] == nil then
-		return
-	end
-	local size = Draw.widthOf(list[1]) * 0.6
-	local most = #dots + CityUiConfig.MarkDots
-	for _, cell in list do
-		if #dots >= most then
-			break
-		end
-		Draw.dot(middleOf(cell), size, Theme.Honey, 0.45, true)
-	end
-end
-
 -- The rectangle being drawn: a plate over the face of the rock, its rim in dots on open ground.
 function Draw.box(corner: Vector2, to: Vector2)
 	local box = CityMath.BoxOf(grid, corner, to)
@@ -1341,9 +1356,7 @@ function Draw.paint(state: State, time: number)
 	local at = pointer
 	local handAt: Vector2?, pressed = nil, false
 	local hintAt: Vector2? = nil
-	if tool == "Dig" or tool == "Unmark" then
-		Draw.marks(state)
-	end
+	-- What waits to be dug is chalk on the rock itself (City/CityRenderer, by way of StageController.Patch): no dots for it
 	if tool == "Dig" then
 		local cells = edge or CityMath.Edge(state, grid)
 		edge = cells
@@ -1468,9 +1481,6 @@ function Draw.hold(state: State, host: Model, time: number)
 			then { Icon = "Floor", Text = "Put a floor here" }
 			elseif spot.Dig then { Icon = "Dig", Text = "Dig it out" }
 			else nil
-	end
-	if found.Waits then
-		Draw.marks(state)
 	end
 	if low and high then
 		marks.SetFootprint({
@@ -1670,6 +1680,7 @@ local function setWalking(enabled: boolean)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, enabled) -- it would sit on the cards
 	end)
+	PlayerList.Hide("City", not enabled) -- it would lie over Done
 end
 
 local function letGo()
@@ -2240,6 +2251,11 @@ local function pointerMoved(input: InputObject, processed: boolean)
 		end
 	elseif mouse and Screen.Input() == "Keys" and not holding and measure() then
 		-- The ring, or the thing in hand, follows the mouse; over a panel it stays where it was
+		local rest = settled
+		if rest and (layoutPoint(input) - rest).Magnitude <= UiConfig.StrokeWander then
+			return
+		end
+		settled = nil
 		hover = if processed then nil else layoutPoint(input)
 		if not processed then
 			if held then

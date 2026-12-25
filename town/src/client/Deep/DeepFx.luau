@@ -12,6 +12,7 @@ local DeepSim = require(Shared.Sim.DeepSim)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 
 local Client = script.Parent.Parent
+local DeepAreas = require(script.Parent.DeepAreas)
 local DeepMobs = require(script.Parent.DeepMobs)
 local DeepWorld = require(script.Parent.DeepWorld)
 local Feel = require(Client:WaitForChild("Ui").Feel)
@@ -27,6 +28,7 @@ local DeepFx = {}
 
 local MOST = 220 -- parts at once
 local WARN, FILL = Color3.fromRGB(255, 120, 70), Color3.fromRGB(255, 62, 48)
+local FOUND = Color3.fromRGB(255, 226, 150)
 local GRAVITY = 90
 local POPUPS, POPUP_SECONDS = 10, 0.8
 local FLAT = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder lying on the ground
@@ -203,8 +205,62 @@ local function sound(look: string): string
 	return if look == "Lunge" then "BattleSwing" else "BattleStomp"
 end
 
-local function landing(look: string, at: Vector3, radius: number)
-	play(sound(look), at)
+-- Something shoots up out of the ground and sinks back.
+local function spout(at: Vector3, radius: number, high: number, color: Color3, neon: boolean)
+	local parts: { BasePart } = {}
+	for index, share in { 1, 0.62 } do
+		local wide = radius * share * 1.5
+		local column =
+			take(parts, "Cylinder", Vector3.new(1, wide, wide), color:Lerp(Color3.new(1, 1, 1), index * 0.18), 0.25)
+		if column and neon then
+			column.Material = Enum.Material.Neon
+		end
+	end
+	add(parts, function(_, age)
+		for index, part in parts do
+			local tall =
+				math.max(0.2, high * (if index == 1 then 0.7 else 1) * math.sin(math.clamp(age / 0.55, 0, 1) * math.pi))
+			part.Size = Vector3.new(tall, part.Size.Y, part.Size.Z)
+			PartPool.Move(part, CFrame.new(at + UP * tall / 2) * FLAT)
+		end
+		return age < 0.55
+	end)
+end
+
+-- Ground that goes on hurting for a while.
+local function puddle(at: Vector3, radius: number, seconds: number, color: Color3)
+	local parts: { BasePart } = {}
+	local pool = take(parts, "Cylinder", Vector3.new(0.4, radius * 2, radius * 2), color, 0.35)
+	if pool then
+		pool.Material = Enum.Material.Neon
+		PartPool.Move(pool, CFrame.new(at + UP * 0.3) * FLAT)
+	end
+	add(parts, function(_, age)
+		if pool then
+			local wide = radius * 2 * (0.96 + 0.04 * math.sin(age * 7))
+			pool.Size = Vector3.new(0.4, wide, wide)
+			pool.Transparency = 0.35 + 0.6 * math.clamp((age - seconds + 0.6) / 0.6, 0, 1)
+		end
+		return age < seconds
+	end)
+end
+
+local function landing(name: string, at: Vector3, radius: number)
+	local own, look = DeepAreas.Look(level, name), DeepAreas.Like(name)
+	play(if own and own.Sound then own.Sound else sound(look), at)
+	if own then
+		puff(at, radius, own.Color)
+		if own.From == "Below" then
+			spout(at, radius, own.Size or 34, own.Color, own.Neon == true)
+		elseif own.From == "Above" then
+			burst(at + UP * 2, own.Color, 5, 3, 34)
+		end
+		local body = hostOf(me)
+		if body and (chest(body) - at).Magnitude < radius + 40 then
+			shake(0.35)
+		end
+		return
+	end
 	if look == "Spit" then
 		puff(at, radius, Color3.fromRGB(150, 235, 140))
 	elseif look == "Lunge" then
@@ -224,7 +280,8 @@ end
 -- A circle that fills from its middle; full means now.
 local function circle(event: Event, at: Vector3, seconds: number)
 	local radius = event.Radius or 10
-	local look = event.Name or ""
+	local name = event.Name or ""
+	local look, own = DeepAreas.Like(name), DeepAreas.Look(level, name)
 	local parts: { BasePart } = {}
 	local edge = take(parts, "Cylinder", Vector3.new(0.3, radius * 2, radius * 2), WARN, 0.62)
 	local fill = take(parts, "Cylinder", Vector3.new(0.3, 1, 1), FILL, 0.4)
@@ -240,7 +297,19 @@ local function circle(event: Event, at: Vector3, seconds: number)
 	local from: Vector3? = nil
 	local missile: BasePart? = nil
 	local flight = 0
-	if look == "Spit" then
+	if own then
+		local size = own.Size or 4.5
+		if own.From == "Mob" then
+			local mob = if event.Mob then DeepMobs.PlaceOf(event.Mob) else nil
+			from = (mob or at) + UP * 12
+			missile = take(parts, own.Shape or "Ball", Vector3.one * size, own.Color, 0)
+			flight = math.min(0.85, seconds)
+		elseif own.From == "Above" then
+			from = at + UP * 78
+			missile = take(parts, own.Shape or "Block", Vector3.one * size, own.Color, 0)
+			flight = math.min(0.5, seconds)
+		end
+	elseif look == "Spit" then
 		local mob = if event.Mob then DeepMobs.PlaceOf(event.Mob) else nil
 		from = (mob or at) + UP * 12
 		missile = take(parts, "Ball", Vector3.one * 4.5, Color3.fromRGB(150, 255, 150), 0)
@@ -252,7 +321,7 @@ local function circle(event: Event, at: Vector3, seconds: number)
 	end
 	if missile then
 		missile.Transparency = 1
-		if look == "Spit" then
+		if (own and own.Neon) or (own == nil and look == "Spit") then
 			missile.Material = Enum.Material.Neon
 		end
 	end
@@ -267,12 +336,16 @@ local function circle(event: Event, at: Vector3, seconds: number)
 		if missile and from and seconds - age <= flight then
 			local way = math.clamp(1 - (seconds - age) / flight, 0, 1)
 			missile.Transparency = 0
-			local arc = if look == "Spit" then math.sin(way * math.pi) * 24 else 0
-			local place = from:Lerp(at, if look == "Rocks" then way * way else way) + UP * arc
+			local above = if own then own.From == "Above" else look == "Rocks"
+			local arc = if not above then math.sin(way * math.pi) * 24 else 0
+			local place = from:Lerp(at, if above then way * way else way) + UP * arc
 			PartPool.Move(missile, CFrame.new(place) * CFrame.Angles(age * 7, age * 5, 0))
 		end
 		if age >= seconds then
-			landing(look, at, radius)
+			landing(name, at, radius)
+			if event.Stay then
+				puddle(at, radius, event.Stay, if own then own.Color else FILL)
+			end
 			return false
 		end
 		return true
@@ -294,7 +367,32 @@ local function lane(event: Event, at: Vector3, seconds: number)
 	if fill then
 		fill.Material = Enum.Material.Neon
 	end
+	local own = DeepAreas.Look(level, event.Name or "")
+	local runner: BasePart? = nil
+	if own and own.From == "Along" then
+		runner = take(parts, own.Shape or "Block", Vector3.one * (own.Size or radius * 1.6), own.Color, 1)
+		if runner and own.Neon then
+			runner.Material = Enum.Material.Neon
+		end
+	end
+	local rush = 0.35 -- seconds that it needs to run along, after the blow
+	local landed = false
 	add(parts, function(_, age)
+		if landed or (age >= seconds and runner) then
+			if not landed then
+				landed = true
+				landing(event.Name or "", at + way * length * 0.5, radius)
+				for _, part in { edge, fill } :: { BasePart } do
+					part.Transparency = 1
+				end
+			end
+			local far = math.clamp((age - seconds) / rush, 0, 1) * length
+			if runner then
+				runner.Transparency = 0
+				PartPool.Move(runner, base * CFrame.new(0, runner.Size.Y / 2, -far) * CFrame.Angles(-far / 6, 0, 0))
+			end
+			return age < seconds + rush
+		end
 		local share = math.clamp(age / seconds, 0, 1)
 		if fill then
 			fill.Size = Vector3.new(radius * 2, 0.3, math.max(0.1, length * share))
@@ -361,6 +459,24 @@ local function cancel(mark: number?)
 			table.remove(things, index)
 		end
 	end
+end
+
+-- Light that somebody lit, as wide as it keeps mobs away.
+local function glow(at: Vector3, radius: number, seconds: number)
+	local parts: { BasePart } = {}
+	local pool = take(parts, "Cylinder", Vector3.new(0.3, radius * 2, radius * 2), Color3.fromRGB(255, 220, 140), 0.7)
+	if pool then
+		pool.Material = Enum.Material.Neon
+		PartPool.Move(pool, CFrame.new(at + UP * 0.2) * FLAT)
+	end
+	add(parts, function(_, age)
+		if pool then
+			-- It flickers before it goes out
+			local late = age > seconds - 2.5
+			pool.Transparency = if late then 0.7 + 0.2 * math.abs(math.sin(age * 8)) else 0.7
+		end
+		return age < seconds
+	end)
 end
 
 -- Pieces that fly into the bag ---------------------------------------------------------------------------------------
@@ -449,6 +565,44 @@ function DeepFx.Event(event: Event)
 			shake(0.25)
 			Feel.Buzz("Tap")
 		end
+	elseif (kind == "SiteHit" or kind == "SiteUsed" or kind == "NookOpen") and event.X then
+		local at = placeOf(event) + UP * 8
+		local used = kind ~= "SiteHit"
+		burst(
+			at,
+			if used then FOUND else Color3.fromRGB(168, 158, 146),
+			if used then 9 else 3,
+			if used then 2.4 else 1.5,
+			38
+		)
+		play(if kind == "NookOpen" then "Secret" elseif used then "Broken" else "Dig", at)
+		if event.Id == me or kind == "NookOpen" then
+			Feel.Buzz(if used then "Tap" else "Dig")
+			if used then
+				shake(0.3)
+			end
+		end
+	elseif kind == "SitesDone" then
+		burst(placeOf(event) + UP * 10, FOUND, 14, 2.4, 52)
+		play("Secret", placeOf(event))
+	elseif kind == "Lamp" then
+		glow(placeOf(event), event.Radius or 30, event.Seconds or 10)
+	elseif kind == "Heal" and event.Id then
+		local host = hostOf(event.Id)
+		if host then
+			burst(chest(host), Theme.Leaf, 6, 1.8, 26)
+			play("Arrived", chest(host))
+		end
+	elseif kind == "Blocked" then
+		local at = placeOf(event) + UP * 8
+		burst(at, Color3.fromRGB(220, 226, 236), 3, 1.2, 30)
+		play("BattleClank", at)
+		if event.Id == me then
+			popup(at + UP * 5, "Blocked", Theme.OnColor, 20)
+		end
+	elseif kind == "Stolen" and event.Id == me then
+		popup(placeOf(event) + UP * 10, "Thief!", Theme.Berry, 26)
+		play("No")
 	elseif kind == "Loot" and event.Goods and event.Id then
 		collect(placeOf(event) + UP * 5, event.Goods, event.Id)
 	elseif kind == "MobHit" then

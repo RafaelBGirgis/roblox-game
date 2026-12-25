@@ -17,7 +17,9 @@ local Cave = Loader.Require("src/shared/Cave.luau")
 Cave = table.clone(Cave)
 Cave.Secret = function(_, _, cell)
 	local dice = math.sin(cell * 12.9898) * 43758.5453 % 1
-	return if dice < 0.22 then ({ "Ore", "Spring", "Timber", "Crystal", "Fossil", "Ore" })[math.floor(dice * 22 / 0.22 % 6) + 1] else nil
+	return if dice < 0.22
+		then ({ "Ore", "Spring", "Timber", "Crystal", "Fossil", "Ore" })[math.floor(dice * 22 / 0.22 % 6) + 1]
+		else nil
 end
 Loader.Replace("src/shared/Cave.luau", Cave)
 local CaveRock = Loader.Require("src/client/Town/CaveRock.luau")

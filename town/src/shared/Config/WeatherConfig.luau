@@ -8,11 +8,12 @@ local WeatherConfig = {
 	RainSplashRate = 70, -- where drops hit the ground around the player
 	SplashRadius = 34,
 	SnowRate = 90,
-	SnowFrom = 55, -- height of the body where the first flakes fall
+	SnowBelow = 45, -- the first flakes fall this far below where it gets cold
 	FireflyRate = 7,
 
 	WindFrom = 0.68, -- share of running speed where streaks begin
 	WindStreaks = 9,
+	WindWay = Vector3.new(-0.7071, 0, -0.7071), -- where the wind of the Windy Downs blows to; the grass there leans the same way
 	SwimSprayRate = 60,
 	EntrySplash = 45, -- droplets for a fast plunge
 	Rings = 5,

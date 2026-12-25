@@ -352,8 +352,9 @@ function KingdomMaker.OldMoss(townId: number, name: string, tier: number): Kingd
 			more = build(state, kind, sites) or more
 		end
 	end
-	while build(state, "Tree", sites) do
-		-- Until every corner has one
+	local planted = true
+	while planted do -- until every corner has one
+		planted = build(state, "Tree", sites)
 	end
 	settle(state, MOSS_PEOPLE)
 	for _, building in state.Buildings do

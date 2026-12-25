@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Kit = require(script.Parent.Kit)
 local Palette = require(script.Parent.Palette)
 local Config = ReplicatedStorage.Shared.Config
-local IslandConfig = require(Config.IslandConfig)
 local WorldConfig = require(Config.WorldConfig)
 
 local STONE: Kit.Props = { Name = "Ruin", Material = Enum.Material.Slate }
@@ -42,7 +41,7 @@ local function tower(folder: Instance, foot: Vector3, height: number, roofed: bo
 end
 
 -- A castle that comes up to a giant's knee.
-local function castle(folder: Instance, center: Vector3, turn: number)
+function Ruins.Castle(folder: Instance, center: Vector3, turn: number)
 	local frame = CFrame.new(center) * CFrame.Angles(0, turn, 0)
 	local corners = {
 		Vector3.new(-9, 0, -7),
@@ -78,7 +77,7 @@ local function castle(folder: Instance, center: Vector3, turn: number)
 	Kit.Box(folder, frame * CFrame.new(0, 7, 2), Vector3.new(4.6, 1.2, 3.4), Palette.Roof)
 end
 
-local function arches(folder: Instance, from: Vector3, step: Vector3, count: number)
+function Ruins.Arches(folder: Instance, from: Vector3, step: Vector3, count: number)
 	for index = 0, count do
 		local foot = from + step * index
 		local height = if index == 3 then 3.2 else 7
@@ -96,7 +95,7 @@ local function arches(folder: Instance, from: Vector3, step: Vector3, count: num
 	end
 end
 
-local function hamlet(folder: Instance, center: Vector3, count: number, dice: Kit.Dice)
+function Ruins.Hamlet(folder: Instance, center: Vector3, count: number, dice: Kit.Dice)
 	for index = 1, count do
 		local angle = index * 2.4
 		local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (3 + index * 1.7)
@@ -122,7 +121,7 @@ local function hamlet(folder: Instance, center: Vector3, count: number, dice: Ki
 end
 
 -- A plank pier and moored boats; `out` points over the water.
-local function harbour(folder: Instance, from: Vector3, out: Vector3)
+function Ruins.Harbour(folder: Instance, from: Vector3, out: Vector3)
 	local side = Vector3.new(-out.Z, 0, out.X)
 	local wood: Kit.Props = { Material = Enum.Material.Wood }
 	local deck = CFrame.lookAt(from + out * 14, from + out * 30)
@@ -146,7 +145,7 @@ local function harbour(folder: Instance, from: Vector3, out: Vector3)
 end
 
 -- Small standing stones around the place where giants wake up.
-local function wakingRing(folder: Instance, dice: Kit.Dice)
+function Ruins.WakingRing(folder: Instance, dice: Kit.Dice)
 	Kit.Drum(folder, Vector3.new(0, -1.5, 0), 24, 2, Palette.HillTop, { Material = Enum.Material.Grass })
 	Kit.Drum(folder, Vector3.new(0, -1.35, 0), 15, 2, Palette.Path, { Material = Enum.Material.Sand })
 	Kit.Drum(folder, Vector3.new(0, -1.2, 0), 13, 2, Palette.Meadow, { Material = Enum.Material.Grass })
@@ -160,23 +159,6 @@ local function wakingRing(folder: Instance, dice: Kit.Dice)
 			Material = Enum.Material.Grass,
 		})
 	end
-end
-
-function Ruins.Build(parent: Instance)
-	local folder = Kit.Folder(parent, "Ruins")
-	local dice = Kit.Dice(IslandConfig.Seed + 3)
-	wakingRing(folder, dice)
-	castle(folder, Vector3.new(-66, 0, 72), 0.5)
-	castle(folder, Vector3.new(196, 0, 156), 2.2)
-	arches(folder, Vector3.new(-150, 0, -40), Vector3.new(6.5, 0, -5), 7)
-	arches(folder, Vector3.new(150, 0, 0), Vector3.new(8, 0, 2), 5)
-	hamlet(folder, Vector3.new(96, 0, 108), 7, dice)
-	hamlet(folder, Vector3.new(-78, 0, -20), 6, dice)
-	hamlet(folder, Vector3.new(406, 0, 48), 6, dice)
-	hamlet(folder, Vector3.new(-196, 0, -46), 5, dice)
-	harbour(folder, Vector3.new(461, 0.6, 50), Vector3.new(461, 0, 50).Unit)
-	local lake = WorldConfig.Lake.Center
-	harbour(folder, Vector3.new(lake.X, 0.4, lake.Z - IslandConfig.LakeRim + 4), Vector3.new(0, 0, 1))
 end
 
 return table.freeze(Ruins)

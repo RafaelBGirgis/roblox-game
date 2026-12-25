@@ -1,26 +1,71 @@
 --!strict
--- The island the giants walk on. Distances in studs; the centre of the meadow is (0, 0, 0), ground at Y = 0.
+-- The overworld the giants walk on. Distances in studs; the centre of the meadow is (0, 0, 0), ground at Y = 0.
+-- Where things for the kingdom can be picked up by hand. Good is a key of TownConfig.Kingdom.Gather; At is on the ground.
+export type Gather = { Good: string, At: Vector3 }
+
+local GATHERS: { Gather } = {
+	{ Good = "Wood", At = Vector3.new(-214, 2, -118) },
+	{ Good = "Wood", At = Vector3.new(316, 23, 140) },
+	{ Good = "Ore", At = Vector3.new(306, 21, -130) },
+	{ Good = "Fish", At = Vector3.new(250, -17, 430) },
+	{ Good = "Herbs", At = Vector3.new(-920, 7, 524) },
+	{ Good = "Herbs", At = Vector3.new(-1396, 17, 154) },
+	{ Good = "Clay", At = Vector3.new(-760, 1, 60) },
+	{ Good = "Ore", At = Vector3.new(816, 2, 280) },
+	{ Good = "Gems", At = Vector3.new(1470, 191, 398) },
+	{ Good = "Grain", At = Vector3.new(-1560, 34, 1492) },
+	{ Good = "Grain", At = Vector3.new(-1116, 33, 1184) },
+	{ Good = "Wool", At = Vector3.new(-1296, 55, 982) },
+	{ Good = "Ore", At = Vector3.new(-60, 2, 1224) },
+	{ Good = "Herbs", At = Vector3.new(520, 52, 1684) },
+	{ Good = "Wood", At = Vector3.new(1040, 7, 1504) },
+	{ Good = "Wood", At = Vector3.new(1552, 48, 1852) },
+	{ Good = "Wood", At = Vector3.new(1696, 48, 1288) },
+	{ Good = "Mushrooms", At = Vector3.new(988, 68, 1780) },
+	{ Good = "Coal", At = Vector3.new(-1124, 76, 2270) },
+	{ Good = "Ore", At = Vector3.new(-564, 76, 2196) },
+	{ Good = "Clay", At = Vector3.new(-916, 8, 2700) },
+	{ Good = "Fish", At = Vector3.new(420, -7, 2500) },
+	{ Good = "Fish", At = Vector3.new(980, -8, 2550) },
+}
+
+local function placesOf(good: string): { Vector3 }
+	local list = {}
+	for _, gather in GATHERS do
+		if gather.Good == good then
+			table.insert(list, gather.At)
+		end
+	end
+	return list
+end
+
+-- Everything else about the shape of the land is in RegionConfig.
 local WorldConfig = {
-	IslandRadius = 480,
-	WaterLevel = -6, -- the sea and the lake surface
+	WaterLevel = -6, -- the sea, the rivers and the lakes
 	SpawnPosition = Vector3.new(0, 4, 0),
 
-	Meadow = { Center = Vector3.new(0, 0, 0), Radius = 130 },
-	-- A rain cloud drifts in a slow circle inside this valley. It rains under the cloud only.
+	Meadow = { Center = Vector3.new(0, 0, 0), Radius = 170 },
+	-- A rain cloud drifts in a slow circle in the Weeping Fen, at the end nearest to the meadow. It rains under it only.
 	RainValley = {
-		Center = Vector3.new(-260, 0, 40),
-		Radius = 120,
-		CloudRadius = 55,
-		CloudHeight = 110,
-		DriftRadius = 45,
-		DriftSeconds = 90,
+		Center = Vector3.new(-760, 0, 260),
+		Radius = 210,
+		CloudRadius = 90,
+		CloudHeight = 170,
+		DriftRadius = 110,
+		DriftSeconds = 170,
 	},
-	Lake = { Center = Vector3.new(40, 0, 280), Radius = 95, Depth = 42 },
-	-- A stepped mountain a giant can walk up.
-	Mountain = { Center = Vector3.new(250, 0, -190), Radius = 150, Height = 150, ColdFrom = 80 },
-	Groves = { Vector3.new(-90, 0, -120), Vector3.new(130, 0, 70), Vector3.new(-120, 0, 190) },
-	Outcrops = { Vector3.new(150, 0, -60), Vector3.new(-30, 0, -250) },
-	GatherRadius = 26,
+	-- More clouds like that one, each with its own circle
+	MoreClouds = {
+		{ Center = Vector3.new(-1240, 0, 330), DriftRadius = 190, DriftSeconds = 260 },
+		{ Center = Vector3.new(-1420, 0, 520), DriftRadius = 150, DriftSeconds = 210 },
+		{ Center = Vector3.new(1420, 0, 1560), DriftRadius = 260, DriftSeconds = 330 },
+	},
+	Lake = { Center = Vector3.new(330, 0, 560), Radius = 205, Depth = 36 },
+	Mountain = { Center = Vector3.new(1290, 0, 90), Radius = 620, Height = 440, ColdFrom = 190 },
+	Gathers = GATHERS,
+	Groves = placesOf("Wood"),
+	Outcrops = placesOf("Ore"),
+	GatherRadius = 40,
 	-- The giant who already has a town, so that a player alone can meet one.
 	OldMoss = { Position = Vector3.new(70, 0, -70), TownId = -1, Name = "Old Moss", Scale = 8 },
 

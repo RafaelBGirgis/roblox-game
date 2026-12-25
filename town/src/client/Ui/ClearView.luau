@@ -14,7 +14,8 @@ local hidden: { [BasePart]: number } = {} -- 0..1, how far gone
 local blocking: { [BasePart]: boolean } = {}
 local looked = 0
 
-local function list(): { Thing }
+-- Only what is near: the overworld has more than ten thousand parts, and a body that builds sits still
+local function list(target: Vector3): { Thing }
 	local found: { Thing } = {}
 	local island = workspace:FindFirstChild("Island")
 	if island == nil then
@@ -25,7 +26,11 @@ local function list(): { Thing }
 			continue
 		end
 		for _, part in folder:GetDescendants() do
-			if part:IsA("BasePart") and part.Transparency < 1 then
+			if
+				part:IsA("BasePart")
+				and part.Transparency < 1
+				and (part.Position - target).Magnitude < VIEW.Reach + part.Size.Magnitude / 2
+			then
 				local turn, half = part.CFrame, part.Size / 2
 				local up = math.abs(turn.XVector.Y) * half.X
 					+ math.abs(turn.YVector.Y) * half.Y
@@ -69,7 +74,7 @@ function ClearView.Step(dt: number, eye: Vector3, target: Vector3?, radius: numb
 		end
 	elseif os.clock() - looked > VIEW.LookSeconds then
 		looked = os.clock()
-		local all = things or list()
+		local all = things or list(target)
 		things = all
 		table.clear(blocking)
 		for _, thing in all do
