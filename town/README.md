@@ -11,6 +11,9 @@ This is the first playable version. Towns are saved; there is no shop or publish
 2. Set the avatar type to R15 in Game Settings if Studio asks.
 3. Press Play. For two players: Test, Clients and Servers, 2 players.
 
+To see a kingdom with nothing left to build: `rojo build finished.project.json -o YouAreTheTown-finished.rbxl`. It is the
+same game, but you start with `KingdomMaker.Finished` and nothing is saved.
+
 Keys: B build, M town book, Q and E change district, 1 to 9 pick a card, R repair, X remove.
 
 ## Checks
