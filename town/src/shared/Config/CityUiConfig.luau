@@ -57,11 +57,9 @@ local CityUiConfig = {
 
 	-- Strokes
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
-	BatchCells = 40, -- in one Paint remote
+	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
-	MostMarks = 600, -- cells waiting to be dug at once
-	MarkDots = 260, -- of them drawn at once
 
 	-- The first minutes
 	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained

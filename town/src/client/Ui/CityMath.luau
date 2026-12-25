@@ -163,12 +163,11 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 	local rock: { [number]: boolean } = {}
 	local count = 0
 	local plan: { number } = {}
-	local none: CityLand.Marked = {}
 	for row = area.Bottom, area.Top do
 		for column = area.Left, area.Right do
 			local cell = Grid.Cell(id, column, row)
-			if not CityLand.IsDug(cells, cell) then
-				if not CityLand.CanPaint(state, id, cell, "Dig", none) then
+			if not Grid.IsDug(cells, cell) then
+				if not Grid.CanMark(state, id, cell) then
 					return nil
 				end
 				rock[cell] = true
@@ -180,7 +179,7 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 	-- From the edge of what is open
 	for cell in rock do
 		for _, beside in around(id, cell) do
-			if CityLand.IsDug(cells, beside) then
+			if Grid.IsDug(cells, beside) then
 				table.insert(plan, cell)
 				break
 			end
@@ -204,7 +203,7 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 		return nil
 	end
 	local trial = CityMath.With(state, id, after)
-	local fine = CityLand.Fits(trial, id, kind, plot, 0) or CityLand.FloorFor(trial, id, kind, plot) ~= nil
+	local fine = Grid.Fits(trial, id, kind, plot, 0) or CityLand.FloorFor(trial, id, kind, plot) ~= nil
 	return if fine then plan else nil
 end
 
@@ -217,7 +216,7 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 	local reach = (fit.W - 1) // 2
 	local low, high = 1 + reach, columns - reach
 	local function open(c: number, r: number): boolean
-		return Grid.Within(id, c, r) and CityLand.IsDug(land, Grid.Cell(id, c, r))
+		return Grid.Within(id, c, r) and Grid.IsDug(land, Grid.Cell(id, c, r))
 	end
 	local tries: { { number } } = {} -- { row, how unlikely }
 	for back = -1, fit.H do
@@ -258,7 +257,7 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 			if Grid.Within(id, c, r) then
 				local plot = Grid.Cell(id, c, r)
 				local cost = entry[2] + math.abs(c - column) + (if beside then 1 else 0)
-				local fits, reason = CityLand.Fits(state, id, kind, plot, 0)
+				local fits, reason = Grid.Fits(state, id, kind, plot, 0)
 				if fits and cost < bestCost then
 					local found: Spot = { Plot = plot, Turn = 0, Fits = true }
 					best, bestCost = found, cost
@@ -288,10 +287,10 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 	end
 	local r = if config.Hangs then math.max(row, fit.H) else math.min(row, rows - fit.H + 1)
 	local plot = Grid.Cell(id, math.clamp(column, low, high), r)
-	local _, reason = CityLand.Fits(state, id, kind, plot, 0)
+	local _, reason = Grid.Fits(state, id, kind, plot, 0)
 	local reached = false
 	for _, part in Grid.Footprint(id, kind, plot, 0) do
-		reached = reached or CityLand.IsDug(land, part)
+		reached = reached or Grid.IsDug(land, part)
 	end
 	if not reached then
 		reason = "Dig a way there first."
@@ -363,8 +362,8 @@ function CityMath.Edge(state: State, id: GridId): { number }
 	for cell = 1, Grid.Count(id) do
 		if string.byte(land, cell) == 48 and not marked[cell] then
 			for _, beside in around(id, cell) do
-				if CityLand.IsDug(land, beside) then
-					if CityLand.CanPaint(state, id, cell, "Dig", marked) then
+				if Grid.IsDug(land, beside) then
+					if Grid.CanMark(state, id, cell) then
 						table.insert(cells, cell)
 					end
 					break
@@ -382,7 +381,7 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 	local land = state.Land[id].Cells
 	local marked = if cave then CityLand.Set(state, id) else {}
 	local function open(cell: number): boolean -- what is marked will be
-		return if cave then CityLand.IsDug(land, cell) or marked[cell] == true else string.byte(land, cell) == 114
+		return if cave then Grid.IsDug(land, cell) or marked[cell] == true else string.byte(land, cell) == 114
 	end
 	local columns, count = Grid.Of(id).Columns, Grid.Count(id)
 	-- Outwards from the goal; what is open next to nothing but itself (the way's own cell) does not count

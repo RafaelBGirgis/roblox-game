@@ -118,8 +118,10 @@ function TownStore:Start()
 				for id in patch.Land or {} do
 					(patch.Land :: any)[id] = state.Land[id :: any]
 				end
-				if patch.Marks then
-					(patch :: any).Marks = state.Marks or {} -- none left is news as well
+				-- Whoever draws the marks hears of all of them, strokes on their way and all; none left is news as well.
+				-- With new land too: a cell that was dug is no longer marked, and the patch has no word for that.
+				if patch.Marks or patch.Land then
+					(patch :: any).Marks = state.Marks or {}
 				end
 			end
 		end
