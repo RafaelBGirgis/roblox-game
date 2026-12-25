@@ -95,7 +95,7 @@ local function notes(body: Part, color: Color3, radius: number): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Enabled = false
 	emitter.Rate = 5
-	emitter.Color = ColorSequence.new(color)
+	emitter.Color = ColorSequence.new(color, color)
 	emitter.LightEmission = 0.7
 	emitter.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, radius * 0.12),

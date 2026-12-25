@@ -118,6 +118,46 @@ return function(h)
 		check(DeepMap.Make(2, 5).Open ~= DeepMap.Make(3, 5).Open)
 	end)
 
+	h.section("The Deep: guardians and barred shafts")
+
+	test("a shaft opens for the guardian's find or for enough might, and for nothing else", function()
+		for number = 1, #DeepConfig.Levels - 1 do
+			local need = DeepConfig.GateMight[number]
+			local find = DeepConfig.Mobs[DeepConfig.Levels[number].Boss].Find
+			local others = 0
+			for level = 1, #DeepConfig.Levels do
+				for index = 1, 3 do
+					if level ~= number or index ~= find then
+						others = DeepSim.WithFind(others, level, index)
+					end
+				end
+			end
+			check(not DeepSim.IsGateOpen(number, others, { Skin = need - 1, Pick = 15 }), `level {number} is open`)
+			check(
+				DeepSim.IsGateOpen(number, others, { Skin = need // 2, Fists = need - need // 2 }),
+				"might is not enough"
+			)
+			check(DeepSim.IsGateOpen(number, DeepSim.WithFind(0, number, find), {}), "the find is not enough")
+		end
+		check(DeepSim.IsGateOpen(#DeepConfig.Levels, 0, {}), "the last level has no shaft to bar")
+	end)
+
+	test("every guardian can be beaten with the strength one has by then, and is no gift", function()
+		local duel = require("./deep_bot")(h).Duel
+		for number, strength in { 0, 3, 6, 9, 13 } do
+			local line = {}
+			local good
+			for _, skill in { 0.7, 0.9 } do
+				local wins, seconds = duel(number, strength, skill, 10)
+				table.insert(line, string.format("skill %.1f wins %d%% in %d s", skill, wins * 100 + 0.5, seconds))
+				good = wins
+				check(wins == 0 or seconds > 20, `guardian {number} falls in {seconds} seconds`)
+			end
+			print(`  guardian {number}, power {strength} | {table.concat(line, " | ")}`)
+			check(good >= 0.5, `guardian {number}: a good player wins {good}`)
+		end
+	end)
+
 	h.section("The Deep: strength and bag")
 
 	test("power costs grow, stay payable, and all goods exist", function()

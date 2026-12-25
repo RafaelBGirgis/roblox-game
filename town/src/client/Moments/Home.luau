@@ -172,7 +172,7 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 		local long = (at - kite.Peg).Magnitude
 		if long > 1 then
 			kite.String.Size = Vector3.new(0.8, 0.8, long)
-			kite.String.CFrame = CFrame.lookAt(kite.Peg:Lerp(at, 0.5), at)
+			kite.String.CFrame = CFrame.lookAt(kite.Peg:Lerp(at, 0.5), at, Vector3.xAxis)
 		end
 	end
 	-- The dragon: each ball a little behind the one before it, on a wavy ring

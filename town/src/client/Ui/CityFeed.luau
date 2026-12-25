@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local Core = require(Shared.Sim.Kingdom.Core)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
@@ -97,7 +98,7 @@ local function inspectText(state: State, building: Building): string
 		return "Everybody here has what they need."
 	elseif config.Serves then
 		local homes = 0
-		for id in Grid.Near(state, building.Id, config.Range or 0) do
+		for id in Grid.Near(state, building.Id, (config.Range or 0) * Core.Worth(building)) do
 			local near = CityWords.Building(state, id)
 			homes += if near and near.Kind == "House" then 1 else 0
 		end
@@ -105,7 +106,7 @@ local function inspectText(state: State, building: Building): string
 	elseif building.Health < 0.7 then
 		return "A bit cracked. " .. config.Description
 	elseif config.Stock then
-		return `Room for {config.Stock} more of every good.`
+		return `Room for up to {math.floor(config.Stock * Core.Worth(building))} more of every good.`
 	elseif building.Kind == "Keep" then
 		return `Castle rank {state.Castle.Rank}. {config.Description}`
 	end
@@ -117,6 +118,8 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 	local broken = building.Progress >= 1 and building.Health < TownConfig.BrokenBelow
 	local lacks = CityWords.Lacks(building)
 	local rise = CityWords.Rise(state, building)
+	local grade = CityWords.Grade(building)
+	local repeats = false
 	local title, work, share = config.Name, CityWords.Work(building), building.Work
 	local needs: { CityWords.Need }? = nil
 	if building.Progress < 1 then
@@ -144,6 +147,7 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 			work, share = `{met} of {#found} needs met`, met / math.max(1, #found)
 			if lacks == nil and #short > 0 then
 				lacks = `They need more: {table.concat(short, ", ")}.`
+				repeats = true
 			end
 		end
 	elseif config.Workers <= 0 and config.Makes == nil and not broken then
@@ -165,8 +169,13 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 		Needs = needs,
 		Repair = if repairWood and repairWood > 0 then CityWords.Cost(state, { Wood = repairWood }, 0) else nil,
 		Rise = if rise then { Can = rise.Can, Text = rise.Text, Cost = rise.Cost } else nil,
+		Level = if grade then grade.Text else nil,
+		Next = if grade then grade.Next else nil,
+		NextBrief = if grade then grade.Brief else nil,
+		Repeats = repeats,
 		Remove = if sure then "Really?\nTap again" else "Remove",
 		CanRemove = building.Id > 0,
+		CanMove = building.Id > 0, -- free, and at any time: a site too
 	}
 end
 

@@ -64,6 +64,15 @@ local definitions: { [string]: RemoteDefinition } = {
 	Paint = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
 	-- (kind: string, a key of CityConfig, grid: GridId, plot: number, turn: number 0..3)
 	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- A row of one kind, built at once where it can be paid (`now`) or laid out to be built later. (kind: string, grid:
+	-- GridId, plots: { number } at most TownConfig.Kingdom.Planning.MostRow, turn: number 0..3, now: boolean)
+	Plan = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- Take plans away. (ids: { number }? at most Planning.MostPlans; nil = all of them)
+	Unplan = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- Plans are only laid out, or are built again. (wait: boolean)
+	PlansWait = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+	-- Put a building or a site somewhere else. (buildingId: number, grid: GridId, plot: number, turn: number 0..3)
+	Move = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- A house or the Keep gets its next level. (buildingId: number)
 	Rise = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)
@@ -82,7 +91,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- (step: string, id: string)
 	Travelled = { Kind = "Event", Direction = "ToClient" },
 	-- A deed in the overworld, sent when something changes. (id: string, a key of DeedConfig.Deeds; step: number;
-	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped"; seconds: number, left for this step)
+	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped" | "Resting"; seconds: number, left for this step, or for the rest)
 	Deed = { Kind = "Event", Direction = "ToClient" },
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },

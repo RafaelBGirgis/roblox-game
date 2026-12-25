@@ -50,6 +50,7 @@ local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
 local usualZoom = 140
 local striking = false
+local faded = 0
 local hitUntil, dashUntil = 0, 0
 local combo, comboUntil = 0, 0
 local askedUntil = 0
@@ -200,6 +201,15 @@ local function talk(folk: CampConfig.Folk, deepest: number)
 	end
 end
 
+-- The guardian who bars the shaft of a level, or nil when it is open to this golem.
+local function barredBy(now: DeepPlace.State, level: number): string?
+	local boss = if level > 0 and level < #DeepConfig.Levels then DeepConfig.Levels[level].Boss else nil
+	if boss == nil or now.Deepest > level or DeepSim.IsGateOpen(level, now.Finds, now.Power) then
+		return nil
+	end
+	return DeepConfig.Mobs[boss].Name
+end
+
 local function use(place: Place)
 	local now = state
 	if place == "Door" then
@@ -212,7 +222,16 @@ local function use(place: Place)
 		view.OpenAnvil()
 		focusCard()
 	elseif place == "Lift" then
-		view.OpenLift({ Current = number or 0, Deepest = now.Deepest, CanGoDown = now.Lift == "Shaft" })
+		local level, guardian = number or 0, barredBy(now, now.Deepest)
+		local might = DeepSim.Might(now.Power)
+		view.OpenLift({
+			Current = level,
+			Deepest = now.Deepest,
+			CanGoDown = now.Lift == "Shaft" and barredBy(now, level) == nil,
+			Gate = if guardian
+				then `Beat {guardian}, or forge Skin + Fists to {DeepConfig.GateMight[now.Deepest]} (now {might}).`
+				else nil,
+		})
 		focusCard()
 	elseif place == "Shelf" then
 		view.OpenShelf()
@@ -270,11 +289,33 @@ local function quality(): "High" | "Medium" | "Low"
 	return if Screen.Input() == "Touch" then "Low" else "Medium"
 end
 
+-- The golem's own body, more or less see-through, for this player only.
+local function fadeBody(gone: number)
+	local character = player.Character
+	if character == nil or (gone == 0 and faded == 0) then
+		return
+	end
+	faded = gone
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = gone
+		end
+	end
+end
+
 local function leave()
 	if number == nil then
 		return
 	end
 	number = nil
+	-- Out of the stair, looking away from it
+	local camera = workspace.CurrentCamera
+	if camera then
+		local out = DeepConfig.Door.Out - DeepConfig.Door.Position
+		local at = camera.CFrame.Position
+		camera.CFrame = CFrame.lookAt(at, at + Vector3.new(out.X, 0, out.Z).Unit - Vector3.new(0, 0.3, 0))
+	end
+	fadeBody(0)
 	striking = false
 	view.Boss(nil)
 	DeepFx.Clear()
@@ -321,6 +362,7 @@ local function onState(new: DeepPlace.State)
 		leave()
 		return
 	end
+	local before = state
 	state = new
 	CampArea.SetFinds(new.Finds)
 	if level ~= number or new.Map then
@@ -331,6 +373,15 @@ local function onState(new: DeepPlace.State)
 		draw(new, level)
 	end
 	view.State(new)
+	local guardian = barredBy(new, level)
+	DeepWorld.SetShaft(guardian == nil)
+	if guardian and new.Lift == "Shaft" and (before == nil or before.Lift ~= "Shaft") then
+		local need, have = DeepConfig.GateMight[level], DeepSim.Might(new.Power)
+		view.Notice(
+			`{guardian} bars this shaft. Beat it, or forge Thick Skin and Heavy Fists to {need} together. You have {have}.`,
+			"Bad"
+		)
+	end
 	local stash = new.Stash
 	DeepWorld.SetStash(if stash and stash.Level == level then DeepPlace.ToWorld(level, stash.X, stash.Z) else nil)
 end
@@ -416,6 +467,10 @@ local function onEvent(event: DeepSim.Event)
 		if find then
 			view.Banner(find.Name, find.Text, 3.4)
 			playSound("Secret")
+			local boss = DeepConfig.Levels[event.Level].Boss
+			if boss and DeepConfig.Mobs[boss].Find == event.Amount and DeepConfig.Levels[event.Level + 1] then
+				view.Notice(`The shaft to level {event.Level + 1} is open.`, "Good")
+			end
 		end
 	elseif kind == "Reward" and event.Level then
 		local reward = DeepConfig.Levels[event.Level].Reward
@@ -460,6 +515,9 @@ local function compass(from: Vector3): { DeepView.Mark }
 	if map.Shaft then
 		add("Shaft", map.Shaft.X, map.Shaft.Z)
 	end
+	if map.Arena and barredBy(now, level) then
+		add("Guardian", map.Arena.X, map.Arena.Z)
+	end
 	if now.Stash and now.Stash.Level == level then
 		add("Stash", now.Stash.X, now.Stash.Z)
 	end
@@ -491,6 +549,12 @@ local function step(dt: number)
 	DeepMobs.Step(dt)
 	DeepFx.Step(dt)
 	local at = bodyPlace()
+	local camera = workspace.CurrentCamera
+	if at and camera then
+		local fade = RULES.BodyFade
+		local far = (camera.CFrame.Position - at).Magnitude
+		fadeBody(math.clamp((fade.From - far) / (fade.From - fade.To), 0, 1) * fade.Most)
+	end
 	if number > 0 and at then
 		local now = os.clock()
 		view.Tick({

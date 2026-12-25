@@ -283,7 +283,18 @@ function DeedService:Init(loaded: { [string]: any })
 	end
 end
 
+-- The map starts empty: whoever comes back to this server is told which deeds still rest. (Events wait for the client.)
+local function tellResting(player: Player)
+	local now = os.clock()
+	for id, at in readyAt[player.UserId] or {} do
+		if at > now then
+			Remotes.FireClient("Deed", player, id, 1, 0, "Resting", math.ceil(at - now))
+		end
+	end
+end
+
 function DeedService:Start()
+	Players.PlayerAdded:Connect(tellResting)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		going[player] = nil
 		owed[player] = nil

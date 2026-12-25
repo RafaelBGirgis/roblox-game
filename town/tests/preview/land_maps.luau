@@ -350,6 +350,55 @@ Maps.Full = {
 	end,
 }
 
+-- What a player paints with the water brush: only where Grid.CanPaint lets it
+function Pen:Paint(c1, r1, c2, r2)
+	local grid = self.Grid
+	for row = math.min(r1, r2), math.max(r1, r2) do
+		for column = math.min(c1, c2), math.max(c1, c2) do
+			if grid.Within(self.Id, column, row) and not grid.OnHill(self.Id, grid.Cell(self.Id, column, row)) then
+				self:Put(column, row, "w")
+			end
+		end
+	end
+end
+
+-- A ring of water `wide` cells broad whose inner edge is the box
+function Pen:Ring(c1, r1, c2, r2, wide)
+	self:Paint(c1 - wide, r1 - wide, c2 + wide, r1 - 1)
+	self:Paint(c1 - wide, r2 + 1, c2 + wide, r2 + wide)
+	self:Paint(c1 - wide, r1, c1 - 1, r2)
+	self:Paint(c2 + 1, r1, c2 + wide, r2)
+end
+
+-- Moats and streams `wide` cells broad, as a player lays them: round the foot of the castle's hill on the Crown, with the
+-- Keep and its walls inside, and along the valleys of the shoulders, straight and in steps
+function Maps.Moat(wide)
+	local more = wide - 1
+	return {
+		Chest = function() end,
+		LeftShoulder = function(p)
+			p:Paint(14, 1, 14 + more, 17)
+			p:Paint(14, 17, 17 + more, 17 + more)
+			p:Paint(17, 17, 17 + more, 34)
+			p:Line("r", 1, { { 16, 18 }, { 25, 18 } }) -- a bridge
+		end,
+		RightShoulder = function(p)
+			for step = 0, 3 do
+				p:Paint(18 - step, 1 + step, 18 - step + more, 2 + step + more)
+			end
+			p:Paint(15, 5, 15 + more, 17)
+			p:Paint(15, 17, 30, 17 + more)
+		end,
+		Crown = function(p)
+			p:Ring(9, 8, 27, 23, wide)
+			p:Line("#", 1, { { 12, 10 }, { 24, 10 }, { 24, 21 }, { 12, 21 }, { 12, 10 } })
+			p:Line("r", 1, { { 18, 19 }, { 18, 28 } })
+			p:Add("Gatehouse", 18, 21, 2)
+			p:Add("Keep", 18, 15, 0, 4)
+		end,
+	}
+end
+
 -- The day it was born, with the shoulder still empty
 Maps.Empty = {
 	Chest = function(p)

@@ -14,6 +14,7 @@ local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
+local Plans = require(script.Parent.Plans)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
@@ -95,6 +96,8 @@ function Save.Export(state: KingdomState): any
 			DigRate = plain(state.DigRate or 0),
 			Open = table.clone(state.Open :: any),
 			Buildings = buildings,
+			Plans = Plans.Export(state),
+			PlansWait = state.PlansWait == true,
 			Goods = plainMap(state.Goods),
 			Coins = plain(state.Coins),
 			CoinsPerMinute = plain(state.CoinsPerMinute),
@@ -470,6 +473,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 			local id = asWhole(request.Id, state.NextId, 1, MOST / 2)
 			state.Request = { Id = id, Kind = kind, Progress = asNumber(request.Progress, 0, 0, 1) }
 			state.NextId = math.max(state.NextId, id + 1)
+		end
+		if version >= 3 then
+			Plans.Import(state, saved.Plans, saved.PlansWait) -- last: a plan's Id must be nobody else's
 		end
 	end
 

@@ -345,7 +345,8 @@ check(
 )
 
 -- Budgets
-check("parts in all", count <= 15000, `{count}, {#solids} solid`)
+-- Only what is near is sent to a player, so the whole may be large. What a phone draws is held in detail_run.
+check("parts in all", count <= 16000, `{count}, {#solids} solid`)
 check("parts that are always loaded", always <= 700, `{always}`)
 for id in Config.Region.Regions do
 	local parts = countParts(root:FindFirstChild(id))

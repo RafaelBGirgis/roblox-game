@@ -120,7 +120,7 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		-- Low notes are the fat tall pipes with the highest steam; the order of the steps is the order of the keys
 		local low = (PIPES - index) / (PIPES - 1)
 		local wide, tall = 11 + low * 9, 16 + low * 26
-		local body = {
+		local body: { BasePart } = {
 			drum(folder, foot - Vector3.new(0, 2, 0), wide, tall + 2, if index % 2 == 0 then ROCK else ROCK_DARK),
 			drum(folder, foot + Vector3.new(0, tall - 2.5, 0), wide + 3, 4, BRONZE),
 		}
@@ -136,7 +136,7 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		local jet = drum(folder, foot + Vector3.new(0, tall, 0), wide * 0.7, 1, STEAM)
 		jet.Material = Enum.Material.SmoothPlastic
 		jet.Transparency = 1
-		local puffs = {}
+		local puffs: { BasePart } = {}
 		for puff = 1, 3 do
 			local ball = make(folder, Enum.PartType.Ball, Vector3.one, CFrame.new(foot), STEAM)
 			ball.Material = Enum.Material.SmoothPlastic

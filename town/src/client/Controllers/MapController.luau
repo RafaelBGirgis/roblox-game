@@ -640,21 +640,27 @@ function MapController:Start()
 	end)
 	Remotes.OnClientEvent("Travelled", onTravelled)
 	-- Which deed goes on and which ones rest: the same message that DeedController shows
-	Remotes.OnClientEvent("Deed", function(id: unknown, _step: unknown, _share: unknown, state: unknown)
-		local deed = if type(id) == "string" then DeedConfig.Deeds[id] else nil
-		if deed == nil then
-			return
+	Remotes.OnClientEvent(
+		"Deed",
+		function(id: unknown, _step: unknown, _share: unknown, state: unknown, seconds: unknown)
+			local deed = if type(id) == "string" then DeedConfig.Deeds[id] else nil
+			if deed == nil then
+				return
+			end
+			if state == "Done" then
+				seen.Until[deed.Id] = os.clock() + math.max(deed.Again, DeedConfig.CooldownFloor)
+			elseif state == "Dropped" then
+				seen.Until[deed.Id] = os.clock() + DeedConfig.RetrySeconds
+			elseif state == "Resting" then
+				seen.Until[deed.Id] = os.clock() + (if type(seconds) == "number" then seconds else 0)
+				return
+			end
+			seen.Going = if state == "Done" or state == "Dropped" then nil else deed.Id
+			if open then
+				refresh()
+			end
 		end
-		if state == "Done" then
-			seen.Until[deed.Id] = os.clock() + math.max(deed.Again, DeedConfig.CooldownFloor)
-		elseif state == "Dropped" then
-			seen.Until[deed.Id] = os.clock() + DeedConfig.RetrySeconds
-		end
-		seen.Going = if state == "Done" or state == "Dropped" then nil else deed.Id
-		if open then
-			refresh()
-		end
-	end)
+	)
 	Remotes.OnClientEvent("Notify", function(text: string, tone: string)
 		-- The HUD's own message lies under the map
 		if open then

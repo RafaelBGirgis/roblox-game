@@ -171,7 +171,7 @@ local function more(floor: Folder, spots: { Spot }, dice: Kit.Dice)
 			end
 		end
 	end)
-	table.sort(lying, function(one, other): boolean
+	table.sort(lying, function(one: any, other: any): boolean
 		return one.Far < other.Far
 	end)
 	local leaning: { Vector3 } = {}

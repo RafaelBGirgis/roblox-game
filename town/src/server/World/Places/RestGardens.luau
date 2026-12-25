@@ -244,7 +244,7 @@ end
 function RestGardens.Grow(folder: Instance, dice: Kit.Dice, isOpen: Open)
 	local gardens, made = Kit.Folder(folder, "WildGardens"), 0
 	Field.Scatter("Rest", dice, { Apart = 150, Radius = 40, Slope = 0.12 }, function(at: Vector3)
-		if made < 5 and dice.Range(0, 1) < 0.5 and isOpen(at.X, at.Z, 40) then
+		if made < 4 and dice.Range(0, 1) < 0.5 and isOpen(at.X, at.Z, 40) then
 			made += 1
 			RestGardens.Garden(gardens, at.X, at.Z, dice.Range(22, 28), dice)
 		end
@@ -252,14 +252,14 @@ function RestGardens.Grow(folder: Instance, dice: Kit.Dice, isOpen: Open)
 	local cushions, count = Kit.Folder(folder, "MossCushions"), 0
 	Field.Scatter("Rest", dice, { Apart = 120, Radius = 22, Slope = 0.32 }, function(at: Vector3, slope: number)
 		-- Moss likes the rough ground and the shade of the hills
-		if count < 5 and (slope > 0.1 or dice.Range(0, 1) < 0.3) and isOpen(at.X, at.Z, 22) then
+		if count < 4 and (slope > 0.1 or dice.Range(0, 1) < 0.3) and isOpen(at.X, at.Z, 22) then
 			count += 1
 			RestGardens.Cushions(cushions, at.X, at.Z, dice.Range(9, 16), count % 5 == 1, dice)
 		end
 	end)
 	local carpets, lawns = Kit.Folder(folder, "Carpets"), 0
 	Field.Scatter("Rest", dice, { Apart = 105, Radius = 30, Slope = 0.2 }, function(at: Vector3)
-		if lawns < 4 and dice.Range(0, 1) < 0.45 and isOpen(at.X, at.Z, 26) then
+		if lawns < 3 and dice.Range(0, 1) < 0.45 and isOpen(at.X, at.Z, 26) then
 			lawns += 1
 			RestGardens.Carpet(carpets, at.X, at.Z, dice.Range(14, 24), CARPET[lawns % #CARPET + 1], dice)
 		end
@@ -271,7 +271,7 @@ function RestGardens.Grow(folder: Instance, dice: Kit.Dice, isOpen: Open)
 			local angle = index * math.pi / 3
 			around += Land.HeightAt(at.X + math.cos(angle) * 70, at.Z + math.sin(angle) * 70) / 6
 		end
-		if hollows < 8 and around - at.Y > 1.6 and isOpen(at.X, at.Z, 20) then
+		if hollows < 6 and around - at.Y > 1.6 and isOpen(at.X, at.Z, 20) then
 			hollows += 1
 			RestGardens.Mist(mist, at.X, at.Z, dice.Range(15, 24), dice)
 		end

@@ -45,6 +45,9 @@ local Rules = {
 	HealAfter = 6,
 	LiftHeal = 5, -- times as fast in the light of a lift
 	BodyRadius = 5,
+	-- With a wall behind it the camera comes right up to the golem's back: nearer than From the body fades, so that
+	-- the way ahead stays in sight
+	BodyFade = { From = 30, To = 12, Most = 0.85 },
 
 	Hit = { Reach = 15, Angle = 75, Cooldown = 0.42, Most = 3, Knock = 9, Stun = 0.35 },
 	-- Every third blow in a row is a big one
@@ -243,6 +246,10 @@ local Boss = {
 	Calls = 3,
 }
 
+-- The shaft down from a level is barred until its guardian has fallen once, or the golem is this mighty: the levels of
+-- Thick Skin and Heavy Fists together. That is more than most have by then, so the guardian is the shorter way.
+local GateMight: { number } = { 10, 18, 26, 34 }
+
 -- What an attack does, by how it looks
 local Likes: { [string]: string } = {}
 local function learn(attack: Attack?)
@@ -293,8 +300,8 @@ local Camp = {
 	Start = { X = 0, Z = 20 }, -- in front of the stair, with room for the camera behind
 }
 
--- On the island: the stair down
-local Door = { Position = Vector3.new(-86, 0, 34), Radius = 26, Out = Vector3.new(-60, 0, 24) }
+-- On the island: the stair down. Out is so far off that the camera, behind the golem's back, sees past the rocks.
+local Door = { Position = Vector3.new(-86, 0, 34), Radius = 26, Out = Vector3.new(-8, 0, 3) }
 
 -- The most precious last: when the bag is full it pushes out what comes before it
 local Worth = { "Stone", "Coal", "Ore", "Gems" }
@@ -305,6 +312,7 @@ return table.freeze({
 	Veins = table.freeze(Veins),
 	Mobs = table.freeze(Mobs),
 	Boss = table.freeze(Boss),
+	GateMight = table.freeze(GateMight),
 	Levels = table.freeze(Levels),
 	Camp = table.freeze(Camp),
 	Door = table.freeze(Door),

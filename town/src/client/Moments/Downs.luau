@@ -189,7 +189,7 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 			and wave < WAVES
 			and sound ~= nil
 		then
-			sound("LifeGust", golem)
+			(sound :: any)("LifeGust", golem)
 		end
 		passed[wave] = front
 		local emitter = emitters[wave]

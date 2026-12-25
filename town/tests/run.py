@@ -4,7 +4,7 @@
     python3 tests/run.py            # everything, about a minute on four cores
     python3 tests/run.py bot        # only tests whose name contains "bot"
 
-Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
+Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
 
 Uses the generator and harness of ../tests/unit (see there), pointed at town/src/shared, with Sky Orchard's
 Shared/Util mounted as in default.project.json and stand-ins for Vector3, Vector2 and Enum added to the harness. The server's
@@ -34,6 +34,7 @@ UNIT = REPO / "tests" / "unit"
 LUNE_RUNS = [
     ("walkable", ""),
     ("grid_fit", ""),
+    ("city_levels", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),

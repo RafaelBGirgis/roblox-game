@@ -31,11 +31,14 @@ local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local CityBuildView = require(Ui.CityBuildView)
+local CityCheck = require(Ui.CityCheck)
 local CityFeed = require(Ui.CityFeed)
 local CityLand = require(Ui.CityLand)
 local CityLayout = require(Ui.CityLayout)
 local CityMarks = require(Ui.CityMarks)
 local CityMath = require(Ui.CityMath)
+local CityPlans = require(Ui.CityPlans)
+local CityRules = require(Ui.CityRules)
 local CityStrokes = require(Ui.CityStrokes)
 local CityWords = require(Ui.CityWords)
 local Feel = require(Ui.Feel)
@@ -153,7 +156,7 @@ local ownKept: { Kind: string, Spot: CityMath.Spot? }? = nil
 local edge: { number }? = nil
 local range: { number }? = nil
 local wayKept: { number }? = nil
-local marked: { { Building: Building, Look: CityMarks.Look } } = {}
+local marked: { CityCheck.Sign } = {}
 local shownGhost = false
 
 local function play(name: string, loudness: number?)
@@ -192,10 +195,68 @@ end
 -- Luau holds 200 names in one file; what is pressed and what is drawn are kept together
 local Act, Draw = {}, {}
 
+-- City planning (KINGDOM.md): what is planned, moved and undone is kept by Ui/CityPlans, what a place is worth and how
+-- the buildings do by Ui/CityCheck. Here is only what the screen is at.
+type Planning = {
+	lifted: (state: State) -> State,
+	short: (state: State, kind: string) -> string?,
+	canRow: () -> boolean,
+	rowDrop: () -> (),
+	rowTo: (cell: number) -> (),
+	rowDrag: (at: Pointer) -> boolean,
+	laid: (built: number, planned: number, reason: string?) -> (),
+	rowEnd: () -> boolean,
+	toggleRow: () -> (),
+	planHold: (info: CityBuildView.Hold, state: State, kind: string, found: Verdict?) -> (),
+	planHeld: (found: Verdict, state: State, now: boolean) -> (),
+	plan: () -> (),
+	openList: () -> (),
+	planKey: () -> (),
+	move: () -> (),
+	putDown: (found: Verdict, state: State) -> (),
+	unbuild: (kind: string, id: GridId, plot: number) -> (boolean?, string?),
+	rebuild: (kind: string, id: GridId, plot: number, face: number) -> boolean,
+	site: (kind: string, id: GridId, plot: number, face: number) -> (),
+	signs: (state: State) -> boolean,
+	worth: (state: State, kind: string, spot: CityMath.Spot, time: number) -> boolean,
+	keepPlan: () -> (),
+	showPlans: (state: State, mode: CityBuildView.Mode) -> (),
+	planUnder: (point: Vector2) -> CityPlans.Seen?,
+	openPlan: (seen: CityPlans.Seen) -> (),
+	closePlan: () -> (),
+	planBuild: () -> (),
+	planCancel: () -> (),
+	plansGo: () -> (),
+	plansClear: () -> (),
+	checkMode: () -> (),
+	showProblem: (id: number) -> (),
+}
+-- What is pressed for planning. Most of it is written further down, after what it calls, and called from further up.
+local Plan = ({} :: any) :: Planning
+Act.plans = nil :: any -- CityPlans.new, once there are strokes
+Act.check = CityCheck.new()
+Act.see = {
+	Plan = nil :: number?, -- the plan whose card is open, by the id the screen knows it by
+	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
+	List = false, -- the list of plans is open
+	Check = false, -- check mode
+	Rowing = false, -- on touch: the next drag draws a row
+	RowFrom = nil :: CityPlans.Spot?, -- where the row being drawn begins
+	RowTo = nil :: number?, -- the cell it is drawn to
+	RowKey = false, -- drawn with a held key
+	Row = {} :: { CityPlans.Spot },
+	Moving = nil :: number?, -- the building in hand, by id
+	Lifted = nil :: { From: State, State: State }?, -- the kingdom without it
+	Reach = nil :: string?, -- "Reaches 8 homes, 5 of them new."
+	Services = nil :: { CityCheck.Service }?,
+	Lit = {} :: { Building }, -- homes the service in hand would reach
+}
+
 -- The kingdom ahead of the server -----------------------------------------------------------------
 
 local function forget()
 	futureKept, goalKnown, verdictFor, ownKept, edge, range, wayKept = nil, false, nil, nil, nil, nil, nil
+	Act.check.Forget()
 end
 
 -- The brushes that cost something (TownConfig.Kingdom.Paint)
@@ -226,6 +287,7 @@ local function future(): State?
 	for _, name in PAID_TOOLS do
 		pay(KingdomSim.PaintCost(name), strokes.Unpaid(name))
 	end
+	pay(strokes.Back(), -1)
 	for _, entry in pending do
 		local cost, coins = KingdomSim.CostOf(state, entry.Kind)
 		pay(cost, 1)
@@ -241,6 +303,9 @@ local function future(): State?
 			Progress = 0,
 			Work = 0,
 		})
+	end
+	if Act.plans then
+		Act.plans.Foresee(copy)
 	end
 	futureKept = copy
 	return copy
@@ -258,7 +323,7 @@ local function goalNow(): CityWords.Goal?
 end
 
 -- Whether a stroke of so many cells is paid for. The strokes with this brush that are on their way are in `count`
--- already. The server takes a cell's price from what is left when the cell gets there (KingdomSim.Paint), so buildings
+-- already; cells that cost nothing (KingdomSim.PaintCost) are not asked about. The server takes a cell's price from what is left when the cell gets there (KingdomSim.Paint), so buildings
 -- and strokes with other brushes that are on their way come first.
 local function afford(name: KingdomTypes.Tool, count: number): (boolean, string?)
 	local state = mine()
@@ -278,6 +343,10 @@ local function afford(name: KingdomTypes.Tool, count: number): (boolean, string?
 		for good, amount in if cells > 0 then KingdomSim.PaintCost(other) else {} do
 			left.Goods[good] = (left.Goods[good] or 0) - amount * cells
 		end
+	end
+	-- What the strokes on their way take up comes back first (KingdomSim.PaintBack)
+	for good, amount in strokes.Back() do
+		left.Goods[good] = (left.Goods[good] or 0) + amount
 	end
 	local missing = CityWords.Missing(CityWords.Cost(left, CityWords.StrokeCost(cost, count), 0))
 	return missing == nil, missing
@@ -376,12 +445,17 @@ local function middleOf(cell: number): Vector2?
 	return project(place)
 end
 
+Draw.middle = middleOf
+
 -- What is on screen --------------------------------------------------------------------------------
 
 local function modeNow(): CityBuildView.Mode
 	return if mapOpen
 		then "Map"
 		elseif inspecting then "Building"
+		elseif Act.see.Plan then "Plan"
+		elseif Act.see.List then "Plans"
+		elseif Act.see.Check then "Check"
 		elseif tool ~= "Place" then "Paint"
 		elseif held then "Hold"
 		else "Cards"
@@ -416,11 +490,16 @@ local function judge(): Verdict?
 	if state == nil or kind == nil or tool ~= "Place" then
 		return nil
 	end
+	if Act.see.RowFrom and verdict then
+		return verdict -- the first of a row stays where the row began
+	end
 	local key = `{kind} {cursor} {turn} {turned}`
 	if key == verdictFor then
 		return verdict
 	end
 	verdictFor = key
+	local moving = Act.see.Moving ~= nil
+	state = Plan.lifted(state)
 	local wait = digging
 	if wait and wait.Kind == kind and wait.Grid == grid and wait.Plot == cursor then
 		local fits = Grid.Fits(state, grid, kind, wait.Plot, 0)
@@ -458,11 +537,13 @@ local function judge(): Verdict?
 		local fits, reason = Grid.Fits(state, grid, kind, spot.Plot, turn)
 		spot.Fits, spot.Reason = fits, reason
 	end
+	-- What can't be paid is planned (Plan.short). A building that moves goes only where it fits as it is.
+	local helped = not moving and (spot.Dig ~= nil or spot.Floor ~= nil)
 	local judged: Verdict = {
 		Spot = spot,
 		Problem = CityWords.PlaceReason(kind, grid)
-			or CityWords.Blocked(state, kind)
-			or (if spot.Fits or spot.Dig or spot.Floor then nil else spot.Reason or "That doesn't fit there."),
+			or (if moving then nil else CityWords.Barred(state, kind))
+			or (if spot.Fits or helped then nil else spot.Reason or "That doesn't fit there."),
 	}
 	verdict = judged
 	return judged
@@ -517,7 +598,7 @@ end
 local function showHold(state: State, kind: string)
 	local found = judge()
 	local text, good = statusOf(found, kind)
-	view.SetHold({
+	local info: CityBuildView.Hold = {
 		Card = CityFeed.Card(state, kind, grid, nil),
 		Status = text,
 		Good = good,
@@ -531,7 +612,9 @@ local function showHold(state: State, kind: string)
 			elseif found.Waits then "Digging..."
 			else "Dig it out",
 		Keys = Screen.Input() == "Keys",
-	})
+	}
+	Plan.planHold(info, state, kind, found)
+	view.SetHold(info)
 end
 
 -- Signs over buildings that need the player. Few of them, so the list is made once and only its places change.
@@ -544,6 +627,9 @@ local function gatherMarks(state: State)
 		if config.Serves and config.Range then
 			near = Grid.Near(state, selected.Id, config.Range)
 		end
+	end
+	if Plan.signs(state) then
+		return
 	end
 	for _, building in state.Buildings do
 		if building.Grid == grid and building.Progress >= 1 and building.Id ~= inspecting then
@@ -558,7 +644,7 @@ local function gatherMarks(state: State)
 				look = "Rise"
 			end
 			if look then
-				table.insert(marked, { Building = building, Look = look })
+				table.insert(marked, { Building = building, Look = look :: CityMarks.Look })
 			end
 		end
 	end
@@ -575,12 +661,14 @@ local function refresh()
 	if not state.Open[grid] then
 		grid = "Chest"
 	end
+	Plan.keepPlan()
 	local mode = modeNow()
 	local goal = goalNow()
 	local groups = CityWords.OpenGroups(state)
 	group = if groups[group] then group else "Homes"
 	view.SetMode(mode)
-	view.SetTools(CityWords.Tools(state, grid), tool, strokes.CanUndo(grid), strokes.CanRedo(grid))
+	view.SetTools(CityWords.Tools(state, grid), tool, Act.plans.CanUndo(grid), Act.plans.CanRedo(grid))
+	view.SetCorner(CityWords.Most(state) >= CityUiConfig.CheckFrom, Act.see.Check, #Act.plans.List(), Act.plans.Waits())
 	-- The panel says it while there is a pick in hand
 	view.SetDigging(if mode == "Paint" and (tool == "Dig" or tool == "Unmark") then nil else CityWords.Digging(state))
 	view.SetPlaces(CityFeed.Places(state, goal), grid)
@@ -602,6 +690,8 @@ local function refresh()
 		view.SetBuilding(
 			CityFeed.Inspect(state, building, CityFeed.RepairWood(state, building), os.clock() < confirmUntil)
 		)
+	else
+		Plan.showPlans(state, mode)
 	end
 	gatherMarks(state)
 	-- One finger moves the view while there is nothing in hand
@@ -691,6 +781,7 @@ local function inspect(building: Building)
 		return -- the server has not said yes yet
 	end
 	inspecting, confirmUntil, mapOpen = building.Id, 0, false
+	Act.see.Plan, Act.see.List = nil, false
 	range = nil
 	play("Pick")
 	refresh()
@@ -744,6 +835,7 @@ local function finish(at: Pointer?)
 end
 
 local function release()
+	Plan.rowDrop()
 	if pointer or holding then
 		pointer, holding, boxCells = nil, false, 0 -- a rectangle that is not done yet is dropped
 		finish()
@@ -753,6 +845,7 @@ end
 local function setTool(new: Tool)
 	release()
 	mapOpen, inspecting = false, nil
+	Act.see.Plan, Act.see.List, Act.see.Check = nil, false, false
 	if new == "Place" and tool == "Place" then
 		held = nil -- from the thing in hand back to the cards
 	end
@@ -767,11 +860,9 @@ local function setTool(new: Tool)
 end
 
 -- Sets the thing in hand down where the ghost stands.
-local function build(found: Verdict)
-	local kind = held :: string
+function Plan.site(kind: string, id: GridId, plot: number, face: number)
 	pendingKey -= 1
-	local entry: Pending =
-		{ Key = pendingKey, Kind = kind, Grid = grid, Plot = found.Spot.Plot, Turn = found.Spot.Turn }
+	local entry: Pending = { Key = pendingKey, Kind = kind, Grid = id, Plot = plot, Turn = face }
 	table.insert(pending, entry)
 	forget()
 	controllers.StageController.Patch({
@@ -779,7 +870,7 @@ local function build(found: Verdict)
 			{
 				Id = entry.Key,
 				Kind = kind,
-				Grid = grid,
+				Grid = id,
 				Plot = entry.Plot,
 				Turn = entry.Turn,
 				Level = 1,
@@ -789,6 +880,12 @@ local function build(found: Verdict)
 			},
 		},
 	})
+end
+
+local function build(found: Verdict)
+	local kind = held :: string
+	Plan.site(kind, grid, found.Spot.Plot, found.Spot.Turn)
+	Act.plans.Built(kind, grid, found.Spot.Plot, found.Spot.Turn)
 	play("Place")
 	Feel.Buzz("Place")
 	-- The next one shows on a free spot, not on the one that was just built
@@ -844,8 +941,14 @@ local function place()
 		refuse("No room left here. Try another part of you.")
 	elseif found.Problem then
 		refuse(found.Problem)
+	elseif Act.see.Moving then
+		Plan.putDown(found, state)
 	elseif found.Spot.Fits then
-		build(found)
+		if Plan.short(state, held :: string) then
+			Plan.planHeld(found, state, true)
+		else
+			build(found)
+		end
 	elseif found.Waits then
 		toast("They are still digging here.", "Info")
 	elseif found.Spot.Floor then
@@ -871,6 +974,13 @@ end
 
 local function hold(kind: string?)
 	held, turn, turned, digging = kind, 0, false, nil
+	Plan.rowDrop()
+	Act.check.Drop()
+	local see = Act.see
+	see.Moving, see.Rowing, see.Reach, see.Services, see.Lit = nil, false, nil, nil, {}
+	if kind then
+		see.Plan, see.List, see.Check = nil, false, false
+	end
 	cursor = if isTouch() then nil else cursor
 	if kind then
 		tool = "Place"
@@ -901,7 +1011,8 @@ local function pick(kind: string)
 	if state == nil then
 		return
 	end
-	local reason = CityWords.Blocked(state, kind)
+	-- What can't be paid yet goes into the hand as well: it can be planned
+	local reason = CityWords.Barred(state, kind)
 	if reason then
 		refuse(reason)
 		return
@@ -924,15 +1035,578 @@ local function pick(kind: string)
 	end
 end
 
+-- City planning -----------------------------------------------------------------------------------------
+
+-- The kingdom as the thing in hand sees it: a building that is being moved is not in its own way.
+function Plan.lifted(state: State): State
+	local id = Act.see.Moving
+	if id == nil then
+		return state
+	end
+	local kept = Act.see.Lifted
+	if kept and kept.From == state then
+		return kept.State
+	end
+	local copy = table.clone(state)
+	copy.Buildings = {}
+	for _, building in state.Buildings do
+		if building.Id ~= id then
+			table.insert(copy.Buildings, building)
+		end
+	end
+	Act.see.Lifted = { From = state, State = copy }
+	return copy
+end
+
+-- Why the thing can't be paid at this moment, or nil. Then it is planned instead of built.
+function Plan.short(state: State, kind: string): string?
+	return if CityWords.Barred(state, kind) then nil else CityWords.Blocked(state, kind)
+end
+
+-- Homes and small things come in rows, once there are enough people to want streets.
+function Plan.canRow(): boolean
+	local state, kind = mine(), held
+	if state == nil or kind == nil or Act.see.Moving or CityWords.Most(state) < CityUiConfig.PlanFrom then
+		return false
+	end
+	local family = CityConfig[kind].Group
+	return family == "Homes" or family == "Small"
+end
+
+function Plan.rowDrop()
+	local see = Act.see
+	if see.RowFrom then
+		see.RowFrom, see.RowTo, see.RowKey, see.Row = nil, nil, false, {}
+		verdictFor = nil
+	end
+end
+
+function Plan.rowTo(cell: number)
+	local see, state, kind = Act.see, future(), held
+	local from = see.RowFrom
+	if from == nil or state == nil or kind == nil or cell == see.RowTo then
+		return
+	end
+	see.RowTo = cell
+	see.Row = CityPlans.Row(state, grid, kind, from.Plot, from.Turn, cell, CityRules.MostRow)
+	showHold(state, kind)
+end
+
+-- A finger or the pressed mouse moves with a thing in hand. True when that draws a row: with the mouse always, on touch
+-- after the Row key. The row begins where the drag began.
+function Plan.rowDrag(at: Pointer): boolean
+	local see = Act.see
+	if see.RowFrom == nil then
+		if not Plan.canRow() or (at.Touch and not see.Rowing) then
+			return false
+		end
+		local from = cellUnder(at.From)
+		if from == nil then
+			return false
+		end
+		cursor, verdictFor = from, nil
+		local found = judge()
+		if found == nil or found.Problem or found.Waits or not found.Spot.Fits then
+			return false
+		end
+		see.RowFrom = { Plot = found.Spot.Plot, Turn = found.Spot.Turn }
+	end
+	local cell = cellUnder(at.Point)
+	if cell then
+		Plan.rowTo(cell)
+	end
+	return true
+end
+
+-- What was just laid out, in a word; and the next one shows on a free spot.
+function Plan.laid(built: number, planned: number, reason: string?)
+	lastStroke = os.clock()
+	if built + planned == 0 then
+		refuse(reason or "That doesn't fit there.")
+	else
+		play("Place")
+		Feel.Buzz("Place")
+		local waits = Act.plans.Waits()
+		local text: string? = if reason
+			then reason
+			elseif planned == 0 then (if built > 1 then `{built} are being built.` else nil)
+			elseif built > 0 then `{built} are being built, {planned} are planned for later.`
+			elseif
+				waits
+			then `{if planned == 1 then "Planned" else `{planned} planned`}. Press Build them when you are ready.`
+			elseif planned == 1 then "Planned. It is built when the goods are there."
+			else `{planned} planned. They are built when the goods are there.`
+		if text then
+			toast(text, "Info")
+		end
+		settled, hover, cursor = hover, nil, nil
+	end
+	forget()
+	local state = future()
+	if held and state and CityWords.Barred(state, held) then
+		hold(nil)
+	end
+	refresh()
+end
+
+-- The finger lifted, or the key: a row of two or more is laid out. False when there was none, and it is a tap as ever.
+function Plan.rowEnd(): boolean
+	local see = Act.see
+	local row, from, kind, state = see.Row, see.RowFrom, held, future()
+	Plan.rowDrop()
+	if from == nil or #row < 2 or kind == nil or state == nil then
+		return false
+	end
+	local built, planned, reason = Act.plans.Lay(state, CityPlans.Parts(kind, grid, row), not Act.plans.Waits())
+	Plan.laid(built, planned, reason)
+	return true
+end
+
+function Plan.toggleRow()
+	Plan.rowDrop()
+	Act.see.Rowing = not Act.see.Rowing
+	play("Pick")
+	if Act.see.Rowing then
+		toast("Now drag where the row goes.", "Info")
+	end
+	refresh()
+end
+
+-- What planning changes of the card of the thing in hand: its key plans what can't be paid, a row has its number and
+-- its price, a building that moves costs nothing, and the Plan and Row keys are there once they are useful.
+function Plan.planHold(info: CityBuildView.Hold, state: State, kind: string, found: Verdict?)
+	local see = Act.see
+	local input = Screen.Input()
+	local fits = found ~= nil and found.Problem == nil and found.Spot.Fits and not found.Waits
+	info.Reach, info.Services = see.Reach, see.Services
+	if see.Moving then
+		local card = table.clone(info.Card)
+		card.Name, card.Cost, card.Reason = `Move: {card.Name}`, {}, nil
+		card.Text, card.Flow, card.Workers = "Moving is free. It keeps all it has.", { From = {} }, nil
+		info.Card, info.Place, info.CanPlace = card, "Put it here", fits
+		if fits then
+			info.Status = if input == "Touch"
+				then "Tap where it goes, then put it down."
+				elseif input == "Keys" then "Click where it goes."
+				else "Move it, then press A."
+		elseif found and found.Problem == nil then
+			info.Status, info.Good = found.Spot.Reason or "It only moves to where it fits.", false
+		end
+		return
+	end
+	local planner = CityWords.Most(state) >= CityUiConfig.PlanFrom
+	local rows = Plan.canRow()
+	local count = #see.Row
+	if count > 1 then
+		local cost, coins = KingdomSim.CostOf(state, kind)
+		local paid = 0
+		while
+			paid < count
+			and not Act.plans.Waits()
+			and CityWords.Missing(CityWords.Cost(state, CityWords.StrokeCost(cost, paid + 1), coins * (paid + 1)))
+				== nil
+		do
+			paid += 1
+		end
+		local card = table.clone(info.Card)
+		card.Cost = CityWords.Cost(state, CityWords.StrokeCost(cost, count), coins * count)
+		info.Card, info.Good = card, true
+		info.Status = if paid == count
+			then `{count} in a row. Let go to build them.`
+			elseif paid == 0 then `{count} in a row. Let go to plan them.`
+			else `{count} in a row: {paid} built now, {count - paid} planned.`
+	elseif fits and Plan.short(state, kind) then
+		info.Place, info.Good = "Plan it", true
+		info.Status = if Act.plans.Waits() then "It waits with your other plans." else "Built when the goods are there."
+	elseif fits and rows and input == "Keys" then
+		info.Status = "Click where it goes. Drag for a row."
+	end
+	info.Plan = planner and fits and count <= 1
+	info.Row = rows and input == "Touch"
+	info.Rowing = see.Rowing
+end
+
+-- Lays the thing in hand out where the ghost stands: built if `now` and it can be paid, else planned.
+function Plan.planHeld(found: Verdict, state: State, now: boolean)
+	local kind = held :: string
+	if now and Act.plans.Waits() and #Act.plans.List() == 0 then
+		Act.plans.SetWait(false) -- nothing is left of what was waiting
+	end
+	local built, planned, reason = Act.plans.Lay(
+		state,
+		{ { Kind = kind, Grid = grid, Turn = found.Spot.Turn, Plots = { found.Spot.Plot } } },
+		now and not Act.plans.Waits()
+	)
+	local family = CityConfig[kind].Group
+	if built + planned > 0 and family ~= "Homes" and family ~= "Small" then
+		hold(nil)
+	elseif built + planned == 0 and #Act.plans.List() == 0 then
+		Act.plans.SetWait(false)
+	end
+	Plan.laid(built, planned, reason)
+end
+
+-- The Plan key: lays the thing in hand out without building it. With the first plan the plans begin to wait.
+function Plan.plan()
+	local found, state = judge(), future()
+	if held == nil or state == nil or Act.see.Moving then
+		return
+	elseif found == nil or found.Problem or found.Waits or not found.Spot.Fits then
+		refuse(if found and found.Problem then found.Problem else "A plan goes where the thing fits.")
+		return
+	end
+	if #Act.plans.List() == 0 then
+		Act.plans.SetWait(true)
+	end
+	Plan.planHeld(found, state, false)
+end
+
+function Plan.openList()
+	if #Act.plans.List() == 0 then
+		toast("Nothing is planned yet.", "Info")
+		return
+	end
+	release()
+	hold(nil)
+	inspecting, mapOpen = nil, false
+	Act.see.Plan, Act.see.PlanAt, Act.see.List = nil, nil, true
+	play("Pick")
+	refresh()
+end
+
+-- L, or the left stick's click: plans the thing in hand, or shows the plans.
+function Plan.planKey()
+	local state = mine()
+	if held == nil then
+		Plan.openList()
+	elseif state and CityWords.Most(state) >= CityUiConfig.PlanFrom then
+		Plan.plan()
+	end
+end
+
+-- The Move key of a building's card: it goes into the hand, and stands where it stood until it is put down.
+function Plan.move()
+	local state = future()
+	local building = if state and inspecting then CityWords.Building(state, inspecting) else nil
+	if building == nil or building.Id <= 0 then
+		return
+	end
+	play("Pick")
+	Feel.Buzz("Tap")
+	hold(building.Kind)
+	Act.see.Moving, Act.see.Lifted = building.Id, nil
+	turn, turned, cursor = building.Turn, true, building.Plot
+	forget()
+	refresh()
+end
+
+function Plan.putDown(found: Verdict, state: State)
+	local id = Act.see.Moving :: number
+	local building = CityWords.Building(state, id)
+	local spot = found.Spot
+	if not spot.Fits then
+		refuse(spot.Reason or "It only moves to where it fits.")
+		return
+	elseif building and building.Grid == grid and building.Plot == spot.Plot and building.Turn == spot.Turn then
+		hold(nil) -- it stays
+		refresh()
+		return
+	end
+	local ok, reason = Act.plans.Move(state, id, grid, spot.Plot, spot.Turn)
+	if not ok then
+		refuse(reason or "It can't go there.")
+		return
+	end
+	play("Place")
+	Feel.Buzz("Place")
+	lastStroke = os.clock()
+	settled, hover = hover, nil
+	hold(nil)
+	forget()
+	refresh()
+end
+
+-- Undo of a building set down by hand: (true) the site is gone, (false, why) it can't be, (nil) the server has not
+-- answered yet.
+function Plan.unbuild(kind: string, id: GridId, plot: number): (boolean?, string?)
+	for _, entry in pending do
+		if entry.Kind == kind and entry.Grid == id and entry.Plot == plot then
+			if entry.SentAt then
+				return nil, nil
+			end
+			dropPending(entry)
+			return true, nil
+		end
+	end
+	local state = mine()
+	for _, building in if state then state.Buildings else {} do
+		if building.Kind == kind and building.Grid == id and building.Plot == plot then
+			if building.Progress >= 1 then
+				return false, `The {CityConfig[kind].Name} is finished. Tap it to remove it.`
+			end
+			Remotes.FireServer("Remove", building.Id)
+			return true, nil
+		end
+	end
+	return false, "That is gone already."
+end
+
+function Plan.rebuild(kind: string, id: GridId, plot: number, face: number): boolean
+	local state = future()
+	if state == nil or not KingdomSim.CanBuild(state, kind, id, plot, face) then
+		return false
+	end
+	Plan.site(kind, id, plot, face)
+	return true
+end
+
+-- A sign for every plan here, and in check mode one for every building. True when these are all the signs there are.
+function Plan.signs(state: State): boolean
+	local ids: { [number]: boolean } = {}
+	for _, seen in Act.plans.List() do
+		ids[seen.Id] = seen.Grid == grid and seen.Id ~= Act.see.Plan
+	end
+	for _, building in if next(ids) then state.Buildings else {} do
+		if ids[building.Id] then
+			table.insert(marked, { Building = building, Look = "Plan" :: CityMarks.Look })
+		end
+	end
+	if not Act.see.Check or inspecting then
+		return false
+	end
+	for _, sign in CityCheck.Report(state, grid).Signs do
+		table.insert(marked, sign)
+	end
+	return true
+end
+
+-- Asks what the place under the thing in hand is worth. True when there is a new answer to show.
+function Plan.worth(state: State, kind: string, spot: CityMath.Spot, time: number): boolean
+	local see = Act.see
+	local config = CityConfig[kind]
+	if config.Serves and config.Range then
+		local cover, new = Act.check.Cover(state, kind, grid, spot.Plot, spot.Turn, time, see.Moving)
+		if new and cover then
+			local lit: { Building } = {}
+			for _, id in cover.Homes do
+				local home = CityWords.Building(state, id)
+				if home and #lit < CityUiConfig.HomesLit then
+					table.insert(lit, home)
+				end
+			end
+			see.Reach, see.Services, see.Lit = CityCheck.ReachText(cover), nil, lit
+			return true
+		end
+	elseif kind == "House" and #CityCheck.Services(state, {}) > 0 then
+		local around, new = Act.check.Around(state, grid, spot.Plot, spot.Turn, time)
+		if new and around then
+			see.Services = CityCheck.Services(state, around)
+			return true
+		end
+	end
+	return false
+end
+
+-- A plan whose card is open may have got its own id from the server by now, or be gone.
+function Plan.keepPlan()
+	local see = Act.see
+	local at = see.PlanAt
+	local list = Act.plans.List()
+	see.List = see.List and #list > 0
+	if see.Plan == nil or at == nil then
+		see.Plan, see.PlanAt = nil, nil
+		return
+	end
+	see.Plan, see.PlanAt = nil, nil
+	for _, seen in list do
+		if seen.Kind == at.Kind and seen.Grid == at.Grid and seen.Plot == at.Plot then
+			see.Plan, see.PlanAt = seen.Id, seen
+		end
+	end
+end
+
+-- The pages of the panel that planning adds.
+function Plan.showPlans(state: State, mode: CityBuildView.Mode)
+	local at = Act.see.PlanAt
+	local waits = Act.plans.Waits()
+	if mode == "Plan" and at then
+		local parts = CityWords.KindCost(state, at.Kind)
+		local missing = CityWords.Missing(parts)
+		view.SetPlan({
+			Title = `Planned: {CityConfig[at.Kind].Name}`,
+			Text = if waits
+				then "Laid out for later. Build it now if you like."
+				elseif missing then `{missing} Then it is built.`
+				else "Your people start on it very soon.",
+			Cost = parts,
+			CanBuild = missing == nil,
+		})
+	elseif mode == "Plans" then
+		local goods: { [string]: number }, coins = {}, 0
+		local list = Act.plans.List()
+		for _, seen in list do
+			local cost, price = KingdomSim.CostOf(state, seen.Kind)
+			for good, amount in cost do
+				goods[good] = (goods[good] or 0) + amount
+			end
+			coins += price
+		end
+		local parts = CityWords.Cost(state, goods, coins)
+		view.SetPlans({
+			Count = #list,
+			Waits = waits,
+			Cost = parts,
+			Text = if waits
+				then "Laid out and waiting. Build them when you are ready."
+				elseif CityWords.Missing(parts) then "Built one by one, as the goods come in."
+				else "Your people build them one by one.",
+		})
+	elseif mode == "Check" then
+		local report = CityCheck.Report(state, grid)
+		view.SetCheck({
+			Title = `Check: {GridConfig.Grids[grid].Name}`,
+			Text = report.Text,
+			Problems = report.Problems,
+		})
+	end
+end
+
+function Plan.planUnder(point: Vector2): CityPlans.Seen?
+	local cell = cellUnder(point)
+	return if cell then Act.plans.At(grid, cell) else nil
+end
+
+function Plan.openPlan(seen: CityPlans.Seen)
+	inspecting, mapOpen = nil, false
+	Act.see.Plan, Act.see.PlanAt, Act.see.List = seen.Id, seen, false
+	play("Pick")
+	refresh()
+end
+
+function Plan.closePlan()
+	Act.see.Plan, Act.see.PlanAt, Act.see.List = nil, nil, false
+	refresh()
+end
+
+function Plan.planBuild()
+	local state, id = future(), Act.see.Plan
+	if state == nil or id == nil then
+		return
+	end
+	local ok, reason = Act.plans.BuildNow(state, id)
+	if ok then
+		play("Place")
+		Feel.Buzz("Place")
+		Act.see.Plan, Act.see.PlanAt = nil, nil
+	else
+		refuse(reason or "Not yet.")
+	end
+	forget()
+	refresh()
+end
+
+function Plan.planCancel()
+	local id = Act.see.Plan
+	if id == nil then
+		return
+	end
+	local count, reason = Act.plans.Unplan({ id })
+	if count > 0 then
+		play("Removed")
+		Act.see.Plan, Act.see.PlanAt = nil, nil
+	else
+		refuse(reason or "That plan is gone.")
+	end
+	forget()
+	refresh()
+end
+
+-- "Build them", or "Wait".
+function Plan.plansGo()
+	local wait = not Act.plans.Waits()
+	Act.plans.SetWait(wait)
+	play(if wait then "Pick" else "Place")
+	toast(
+		if wait then "They wait. Nothing is built until you say so." else "Your people build them, one by one.",
+		"Info"
+	)
+	forget()
+	refresh()
+end
+
+function Plan.plansClear()
+	local count, reason = Act.plans.Clear()
+	if count > 0 then
+		play("Removed")
+		toast(`{if count == 1 then "1 plan" else `{count} plans`} cleared.`, "Info")
+		Act.see.List = false
+	else
+		refuse(reason or "Nothing is planned.")
+	end
+	forget()
+	refresh()
+end
+
+-- Check mode: a sign over every building of this part of the golem, and the worst problems in a line.
+function Plan.checkMode()
+	local state = mine()
+	if state == nil or CityWords.Most(state) < CityUiConfig.CheckFrom then
+		return
+	end
+	release()
+	local on = not Act.see.Check
+	if on then
+		hold(nil)
+		tool = "Place"
+	end
+	mapOpen, inspecting = false, nil
+	Act.see.Plan, Act.see.PlanAt, Act.see.List, Act.see.Check = nil, nil, false, on
+	play("Pick")
+	forget()
+	refresh()
+end
+
+-- A key of the line of problems: to the building, with its card open.
+function Plan.showProblem(id: number)
+	local state = mine()
+	local building = if state then CityWords.Building(state, id) else nil
+	if building == nil then
+		return
+	end
+	if measure() then
+		controllers.CameraController.Show(CityMath.FromMiddle(grid, building.Plot))
+	end
+	inspect(building)
+end
+
+-- The others of a row: the ghost shows the first, squares on the ground show where the rest will stand.
+function Draw.row(kind: string, row: { CityPlans.Spot })
+	if #row < 2 then
+		return
+	end
+	local size = math.max(9, Draw.widthOf(row[1].Plot) * 0.8)
+	for index = 2, #row do
+		for _, cell in Grid.Footprint(grid, kind, row[index].Plot, row[index].Turn) do
+			Draw.dot(Draw.middle(cell), size, Theme.Leaf, 0.3, true)
+		end
+	end
+end
+
 function Act.undo()
 	release()
 	local state = future()
-	local count = if state then strokes.Undo(grid, state) else 0
-	if count > 0 then
+	local done, reason = false, nil :: string?
+	if state then
+		done, reason = Act.plans.Undo(grid, state)
+	end
+	if done then
 		play("Undo")
 		Feel.Buzz("Tap")
+		if reason then
+			toast(reason, "Info")
+		end
 	else
-		refuse("Nothing to undo.")
+		refuse(reason or "Nothing to undo.")
 	end
 	lastStroke = os.clock()
 	forget()
@@ -942,11 +1616,15 @@ end
 function Act.redo()
 	release()
 	local state = future()
-	if state and strokes.Redo(grid, state) > 0 then
+	local done, reason = false, nil :: string?
+	if state then
+		done, reason = Act.plans.Redo(grid, state)
+	end
+	if done then
 		play("Pick")
 		Feel.Buzz("Tap")
 	else
-		refuse("Nothing to do again.")
+		refuse(reason or "Nothing to do again.")
 	end
 	lastStroke = os.clock()
 	forget()
@@ -1152,6 +1830,7 @@ function setGrid(id: GridId)
 	release()
 	grid = id
 	cursor, inspecting, mapOpen, turned, digging = nil, nil, false, false, nil
+	Act.see.Plan, Act.see.List = nil, false
 	if not isCave(id) then
 		lastDeck = id
 	end
@@ -1161,7 +1840,7 @@ function setGrid(id: GridId)
 		tool = if isCave(id) then "Dig" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
-		held = nil
+		held, Act.see.Moving = nil, nil
 	end
 	marks.Clear()
 	forget()
@@ -1272,7 +1951,7 @@ end
 
 local dots: { CityMarks.Dot } = {}
 local dotPool: { CityMarks.Dot } = {}
-function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: number)
+function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: number, square: boolean?)
 	if point == nil or layout == nil or not within(point, layout.Free) then
 		return
 	end
@@ -1284,6 +1963,7 @@ function Draw.dot(point: Vector2?, size: number, color: Color3, transparency: nu
 		dotPool[index] = new
 	end
 	entry.Position, entry.Size, entry.Color, entry.Transparency = point, size, color, transparency
+	entry.Square = square
 	dots[index] = entry
 end
 
@@ -1466,6 +2146,11 @@ function Draw.hold(state: State, host: Model, time: number)
 		renderer.Ghost(host, kind, grid, spot.Plot, spot.Turn, good)
 		shownGhost = true
 	end
+	local row = Act.see.Row
+	Draw.row(kind, row)
+	if spot.Fits and Plan.worth(Plan.lifted(state), kind, spot, time) then
+		showHold(state, kind)
+	end
 	local config = CityConfig[kind]
 	if config.Serves and config.Range then
 		local cells: { number } = range or CityMath.Range(state, grid, kind, spot.Plot, spot.Turn, config.Range)
@@ -1490,7 +2175,7 @@ function Draw.hold(state: State, host: Model, time: number)
 			Good = good,
 			Calm = found.Waits,
 			Text = if good
-				then nil
+				then (if #row > 1 then `{#row} in a row` else nil)
 				elseif found.Problem then found.Problem
 				elseif found.Waits then "They are digging here."
 				elseif spot.Floor then NO_FLOOR
@@ -1514,8 +2199,10 @@ function Draw.signs()
 	if current == nil then
 		return
 	end
-	for _, entry in marked do
-		local building = entry.Building
+	local function show(building: Building, look: CityMarks.Look, icon: string?)
+		if building.Grid ~= grid then
+			return
+		end
 		local ground = Grid.Place(grid, building.Plot)
 		local config = CityConfig[building.Kind]
 		local top = if isCave(grid) and config.Hangs
@@ -1523,11 +2210,23 @@ function Draw.signs()
 			elseif isCave(grid) then config.Fit.H - 0.5
 			else config.Fit.H
 		local point = project(ground + Vector3.new(0, top * GridConfig.Cell, 0))
+		if point and not within(point, current.Free) then
+			point = project(ground) -- its roof is out of the picture, as on a hill at the upper edge
+		end
 		if point and within(point, current.Free) then
 			local index = #signs + 1
-			local sign = signPool[index] or { Position = point, Look = entry.Look }
-			sign.Position, sign.Look = point, entry.Look
+			local sign: CityMarks.Marker = signPool[index] or { Position = point, Look = look, Icon = icon }
+			sign.Position, sign.Look, sign.Icon = point, look, icon
 			signPool[index], signs[index] = sign, sign
+		end
+	end
+	for _, entry in marked do
+		show(entry.Building, entry.Look, entry.Icon)
+	end
+	-- The homes the service in hand would reach
+	if modeNow() == "Hold" then
+		for _, home in Act.see.Lit do
+			show(home, "Focus", nil)
 		end
 	end
 	marks.SetMarkers(signs)
@@ -1569,7 +2268,9 @@ function Act.moveView(time: number, dt: number)
 	elseif at and at.Painting then
 		paintTo(at, at.Point)
 	elseif at and held and at.Moved then
-		pointAt(at.Point)
+		if not Plan.rowDrag(at) then
+			pointAt(at.Point)
+		end
 	elseif hover and Screen.Input() == "Keys" then
 		if held then
 			pointAt(hover)
@@ -1615,6 +2316,9 @@ local function step()
 		)
 	end
 	state = future() :: State
+	if Act.see.RowFrom and Act.see.RowKey and cursor then
+		Plan.rowTo(cursor)
+	end
 	table.clear(dots)
 	local mode = modeNow()
 	if mode == "Hold" then
@@ -1634,9 +2338,15 @@ local function step()
 			-- The stick's or the keys' own cursor, to choose a building with
 			marks.SetRing(if cursor and Screen.Input() == "Gamepad" then middleOf(cursor) else nil, 30, Theme.Honey)
 		end
-		local building = if inspecting then CityWords.Building(state, inspecting) else nil
+		local building = if inspecting
+			then CityWords.Building(state, inspecting)
+			elseif mode == "Plan" and Act.see.Plan then CityWords.Building(state, Act.see.Plan)
+			else nil
+		if building and building.Grid ~= grid then
+			building = nil
+		end
 		local config = if building then CityConfig[building.Kind] else nil
-		if building and config and config.Serves and config.Range then
+		if building and config and config.Serves and config.Range and building.Id > 0 then
 			local cells = range
 				or CityMath.Range(state, grid, building.Kind, building.Plot, building.Turn, config.Range)
 			range = cells
@@ -1712,6 +2422,7 @@ local function close(standUp: boolean)
 	controllers.CameraController.FocusDistrict(nil)
 	controllers.CameraController.SetFree(nil)
 	held, cursor, inspecting, focused, mapOpen = nil, nil, nil, nil, false
+	Act.see.Plan, Act.see.List, Act.see.Check, Act.see.Moving, Act.see.Rowing = nil, false, false, nil, false
 	view.FocusCard(nil)
 	if standUp then
 		Remotes.FireServer("Sit", false)
@@ -2021,7 +2732,20 @@ end
 function Act.accept()
 	local mode = modeNow()
 	if mode == "Hold" then
-		place()
+		-- Held down, a key draws a row as a pressed mouse does; let go, it builds
+		local found = if Plan.canRow() and Act.see.RowFrom == nil then judge() else nil
+		if found and found.Problem == nil and found.Spot.Fits and not found.Waits then
+			Act.see.RowFrom, Act.see.RowKey = { Plot = found.Spot.Plot, Turn = found.Spot.Turn }, true
+			Act.see.RowTo = cursor
+		elseif Act.see.RowFrom == nil then
+			place()
+		end
+	elseif mode == "Plan" then
+		Plan.planBuild()
+	elseif mode == "Plans" then
+		Plan.plansGo()
+	elseif mode == "Check" and cursor == nil then
+		Plan.checkMode()
 	elseif mode == "Paint" then
 		if pointer == nil and not holding then
 			holding = true
@@ -2041,12 +2765,12 @@ function Act.accept()
 		end
 	elseif mode == "Cards" and area == "Cards" and focused then
 		pick(focused)
-	elseif mode == "Cards" and cursor then
+	elseif (mode == "Cards" or mode == "Check") and cursor then
 		local state = mine()
 		local building = if state then Grid.BuildingAt(grid, state.Buildings, cursor) else nil
 		if building then
 			inspect(building)
-		else
+		elseif mode == "Cards" then
 			moveFocus(Vector2.zero)
 		end
 	elseif mode == "Cards" then
@@ -2063,10 +2787,17 @@ function Act.back()
 		refresh()
 	elseif inspecting then
 		closeInspect()
+	elseif Act.see.Plan or Act.see.List then
+		Plan.closePlan()
+	elseif Act.see.RowFrom then
+		Plan.rowDrop()
+		refresh()
 	elseif held then
 		play("Pick")
 		hold(nil)
 		refresh()
+	elseif Act.see.Check then
+		Plan.checkMode()
 	elseif tool ~= "Place" then
 		setTool("Place")
 	elseif focused and Screen.Input() == "Keys" then
@@ -2144,6 +2875,13 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	end,
 	[Enum.KeyCode.U] = Act.rise,
 	[Enum.KeyCode.X] = Act.remove,
+	-- City planning: C checks, T takes a building up to move it, L lays the thing in hand out or opens the list of
+	-- plans. On a gamepad the right stick's click checks and the left one's does the rest.
+	[Enum.KeyCode.C] = Plan.checkMode,
+	[Enum.KeyCode.ButtonR3] = Plan.checkMode,
+	[Enum.KeyCode.T] = Plan.move,
+	[Enum.KeyCode.L] = Plan.planKey,
+	[Enum.KeyCode.ButtonL3] = Plan.planKey,
 	[Enum.KeyCode.ButtonX] = function()
 		if inspecting then
 			Act.remove()
@@ -2179,6 +2917,7 @@ local function pointerDown(input: InputObject)
 			-- Two fingers move the camera. The first one may have painted by then without meaning to.
 			local at = pointer
 			pinching, pointer = true, nil
+			Plan.rowDrop()
 			if at and at.Box then
 				boxCells = 0
 				refresh()
@@ -2245,7 +2984,7 @@ local function pointerMoved(input: InputObject, processed: boolean)
 			end
 		else
 			at.Point = point
-			if held and at.Moved then
+			if held and at.Moved and not Plan.rowDrag(at) then
 				pointAt(point)
 			end
 		end
@@ -2291,10 +3030,13 @@ local function pointerUp(input: InputObject)
 		end
 		return
 	elseif cancelled or not measure() then
+		Plan.rowDrop()
 		return
 	end
 	if held then
-		if at.Touch then
+		if Plan.rowEnd() then
+			return
+		elseif at.Touch then
 			-- The first tap brings it there, one on the thing itself sets it down
 			local before = judge()
 			local cell = cellUnder(at.Point)
@@ -2322,13 +3064,17 @@ local function pointerUp(input: InputObject)
 	elseif at.Moved then
 		return -- the view was moved
 	end
-	local building = buildingUnder(at.From)
-	if building then
+	local planned = Plan.planUnder(at.From)
+	local building = if planned then nil else buildingUnder(at.From)
+	if planned then
+		Plan.openPlan(planned)
+	elseif building then
 		inspect(building)
-	elseif inspecting or mapOpen then
+	elseif inspecting or mapOpen or Act.see.Plan or Act.see.List then
 		mapOpen = false
+		Act.see.Plan, Act.see.List = nil, false
 		closeInspect()
-	elseif cellUnder(at.From) then
+	elseif cellUnder(at.From) and not Act.see.Check then
 		view.NudgeCards()
 	end
 end
@@ -2342,7 +3088,12 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 	if sheetOpen() or controllers.TownStore.IsFighting() then
 		return false
 	elseif key == Enum.KeyCode.I then
-		CityController.GoInside()
+		-- As B on a deck: the key that opened the view closes it again
+		if isOpen and isCave(grid) then
+			CityController.Toggle()
+		else
+			CityController.GoInside()
+		end
 		return true
 	elseif key == Enum.KeyCode.B then
 		if isOpen and not isCave(grid) then
@@ -2381,6 +3132,12 @@ end
 
 function Act.keyUp(key: Enum.KeyCode)
 	heldKeys[key] = nil
+	local accepts = key == Enum.KeyCode.ButtonA or key == Enum.KeyCode.Return or key == Enum.KeyCode.Space
+	if accepts and Act.see.RowKey then
+		if not Plan.rowEnd() then
+			place() -- it never left its spot: one, as ever
+		end
+	end
 	if key == heldKey then
 		heldKey = nil
 	elseif holding and (key == Enum.KeyCode.ButtonA or key == Enum.KeyCode.Return or key == Enum.KeyCode.Space) then
@@ -2514,6 +3271,27 @@ function CityController:Init(loaded: { [string]: any })
 			end
 		end,
 		Afford = afford,
+		Kept = function(stroke: CityStrokes.Stroke)
+			Act.plans.Stroke(stroke.Grid)
+		end,
+	})
+	Act.plans = CityPlans.new({
+		Send = Remotes.FireServer,
+		Patch = function(patch: { [string]: any })
+			controllers.StageController.Patch(patch)
+		end,
+		Host = hostNow,
+		Strokes = strokes,
+		Unbuild = Plan.unbuild,
+		Rebuild = Plan.rebuild,
+		Lost = function()
+			play("Undo", 0.6)
+			forget()
+			if isOpen then
+				refuse("That didn't go through. Try again.")
+				refresh()
+			end
+		end,
 	})
 	controllers.TownStore.Predict = strokes.Meet
 	mount = Screen.Mount("KingdomBuild", 6, function(width, height, input, current)
@@ -2554,6 +3332,17 @@ function CityController:Init(loaded: { [string]: any })
 		Pick = pick,
 		Turn = Act.turnHeld,
 		Place = place,
+		Plan = Plan.plan,
+		Row = Plan.toggleRow,
+		Move = Plan.move,
+		Check = Plan.checkMode,
+		Plans = Plan.openList,
+		PlanBuild = Plan.planBuild,
+		PlanCancel = Plan.planCancel,
+		ClosePlan = Plan.closePlan,
+		PlansGo = Plan.plansGo,
+		PlansClear = Plan.plansClear,
+		Problem = Plan.showProblem,
 		PutBack = Act.back,
 		Repair = Act.repair,
 		Rise = Act.rise,
@@ -2570,6 +3359,10 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		return
 	elseif event.Kind == "Painted" and event.Id == "Dig" and isOpen and event.Grid == grid then
 		play("Dig", 0.35)
+		return
+	elseif event.Kind == "PlanLost" then
+		local lost = CityConfig[event.Id or ""]
+		toast(`A planned {if lost then lost.Name else "building"} has no room any more.`, "Info")
 		return
 	elseif event.Kind ~= "Secret" then
 		return
@@ -2607,8 +3400,9 @@ function CityController:Start()
 	RunService:BindToRenderStep("KingdomSend", Enum.RenderPriority.Camera.Value + 1, function()
 		strokes.Step()
 		send()
+		Act.plans.Step(os.clock(), strokes.Busy())
 	end)
-	controllers.TownStore.Changed:Connect(function(townId: number, state: State)
+	controllers.TownStore.Changed:Connect(function(townId: number, state: State, patch: { [string]: any }?)
 		if townId ~= player.UserId then
 			return
 		elseif not welcomed then
@@ -2624,6 +3418,7 @@ function CityController:Start()
 				end
 			end
 		end
+		Act.plans.Meet(state, patch)
 		forget()
 		follow(state)
 		refresh()
@@ -2636,8 +3431,12 @@ function CityController:Start()
 		end
 		play("No")
 		local stroke: number? = strokes.OldestSent()
+		local planned: number? = Act.plans.OldestSent()
 		local oldest = pending[1]
-		if oldest and oldest.SentAt and (stroke == nil or oldest.SentAt <= stroke) then
+		local built = if oldest then oldest.SentAt else nil
+		if planned and planned <= (stroke or math.huge) and planned <= (built or math.huge) then
+			Act.plans.Refused()
+		elseif oldest and built and (stroke == nil or built <= stroke) then
 			dropPending(oldest)
 		elseif stroke then
 			strokes.Refused()

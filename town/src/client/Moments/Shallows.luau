@@ -88,7 +88,13 @@ local function disc(folder: Folder, piece: Piece, middle: Vector3, at: Vector3, 
 	make(folder, piece, frame, Vector3.new(0.7, across, across), color, Enum.PartType.Cylinder)
 end
 
-local function emitter(part: Part, name: string, rate: number, speed: NumberRange, life: NumberRange): ParticleEmitter
+local function emitter(
+	part: BasePart,
+	name: string,
+	rate: number,
+	speed: NumberRange,
+	life: NumberRange
+): ParticleEmitter
 	local made = Instance.new("ParticleEmitter")
 	made.Name = name
 	made.Enabled = false
@@ -98,7 +104,7 @@ local function emitter(part: Part, name: string, rate: number, speed: NumberRang
 	made.SpreadAngle = Vector2.new(16, 16)
 	made.Acceleration = Vector3.new(0, -40, 0)
 	made.EmissionDirection = Enum.NormalId.Top
-	made.Color = ColorSequence.new(WHITE)
+	made.Color = ColorSequence.new(WHITE, WHITE)
 	made.LightEmission = 0.3
 	made.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 6) })
 	made.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })

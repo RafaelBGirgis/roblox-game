@@ -493,13 +493,19 @@ local function placeBuilding(graph: Graph, building: Building)
 		return
 	end
 
+	local middleColumn, middleRow = columnRow(graph, plot)
 	local function at(act: Act, along: number, ahead: number, up: number, yaw: number): Spot
-		-- In cells from the middle of the plot
+		-- In cells from the middle of the plot; beside the building the hill goes on without it
+		local high = py
+		if not graph.Cave and (math.abs(along) > half or math.abs(ahead) > deep) then
+			local column, row = middleColumn + rx * along + fx * ahead, middleRow + rz * along + fz * ahead
+			high += Grid.Rise(graph.Id, column, row) - Grid.Rise(graph.Id, middleColumn, middleRow)
+		end
 		return spot(
 			act,
 			cell,
 			px + (rx * along + fx * ahead) * CELL,
-			py + up * CELL,
+			high + up * CELL,
 			pz + (rz * along + fz * ahead) * CELL,
 			yaw,
 			id
@@ -520,6 +526,9 @@ local function placeBuilding(graph: Graph, building: Building)
 				else
 					place = at(use.Act, 0, 0, use.Up or 0, yawOf(-toX, -toZ))
 					place.X, place.Z = graph.X[cell] - toX * 0.3, graph.Z[cell] - toZ * 0.3
+					if not graph.Cave then
+						place.Y = graph.Y[cell] + (use.Up or 0) * CELL -- on the road they look from
+					end
 				end
 				table.insert(graph.Uses, place)
 			end

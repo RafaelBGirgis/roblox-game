@@ -4,6 +4,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local Roblox = require("@lune/roblox")
 local Loader = require("../roblox_loader")
 local Stage = require("../world_stage")
 local Land = Loader.Require("src/shared/World/Land.luau")
@@ -16,6 +17,21 @@ for index = 5, #process.args do
 	only[process.args[index]] = true
 end
 local world = Stage.Build(only)
+
+-- The hamlets, all grown up; HAMLETS=0..3 shows another stage
+do
+	local HamletKit = Loader.Require("src/client/HamletKit.luau")
+	local stage = tonumber(process.env.HAMLETS) or 3
+	for region in Loader.Require("src/shared/Config/HamletConfig.luau").Hamlets do
+		if only == nil or only[region] then
+			local folder = Roblox.Instance.new("Folder")
+			folder.Name = `Hamlet{region}`
+			folder.Parent = world.Root
+			local hamlet = Loader.Require(`src/client/Hamlets/{region}.luau`)
+			hamlet.Build(stage, folder, HamletKit.Base(region), HamletKit.DiceFor(region, stage))
+		end
+	end
+end
 
 local parts, total = {}, 0
 for _, part in world.Root:GetDescendants() do

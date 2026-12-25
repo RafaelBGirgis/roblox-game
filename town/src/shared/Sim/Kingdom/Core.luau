@@ -301,6 +301,30 @@ function Core.CultureProgress(state: KingdomState, kind: string): number
 	return unit((state.Culture[config.Culture] or 0) / config.CulturePoints)
 end
 
+-- How to live that way; finishes "needs more days ..."
+local CULTURE_WAYS: { [string]: string } = {
+	Sun = "in the sun",
+	Rain = "in the rain",
+	Sea = "in the water",
+	Peak = "in the snow",
+	Wind = "of running",
+	Rest = "of rest",
+}
+
+-- Whether this town knows how to build a kind by now: enough people ever lived here, and its culture is far enough. Not
+-- whether there may be another one, or whether it can be paid.
+function Core.Unlocked(state: KingdomState, kind: string): (boolean, string?)
+	local config = CityConfig[kind]
+	if config == nil then
+		return false, "Nobody knows how to build that."
+	elseif state.MostPeople < config.People then
+		return false, `We need {config.People} people to build that.`
+	elseif config.Culture and Core.CultureProgress(state, kind) < 1 then
+		return false, `The {config.Name} needs more days {CULTURE_WAYS[config.Culture]}.`
+	end
+	return true, nil
+end
+
 -- What a building costs this town today, goods and coins.
 function Core.CostOf(state: KingdomState, kind: string): ({ [string]: number }, number)
 	local config = CityConfig[kind]

@@ -16,10 +16,10 @@ local Mobs: { [string]: Types.MobKind } = {
 		Height = 38,
 		Loot = { Gems = 14, Ore = 20 },
 		Attacks = {
-			{ Look = "Slam", Damage = 30, Warning = 1.1, Rest = 1.5, Range = 22, Radius = 32, Push = 95 },
+			{ Look = "Slam", Damage = 25, Warning = 1.1, Rest = 1.5, Range = 22, Radius = 32, Push = 95 },
 			{
 				Look = "Ring",
-				Damage = 22,
+				Damage = 18,
 				Warning = 1.2,
 				Rest = 1.6,
 				Range = 90,
@@ -27,10 +27,10 @@ local Mobs: { [string]: Types.MobKind } = {
 				Speed = 62,
 				Push = 60,
 			},
-			{ Look = "Rocks", Damage = 20, Warning = 1.4, Rest = 1.4, Range = 130, Radius = 13, Count = 7, Push = 20 },
+			{ Look = "Rocks", Damage = 16, Warning = 1.4, Rest = 1.4, Range = 130, Radius = 13, Count = 7, Push = 20 },
 			{
 				Look = "Charge",
-				Damage = 32,
+				Damage = 27,
 				Warning = 1.05,
 				Rest = 2,
 				Range = 100,
@@ -42,7 +42,7 @@ local Mobs: { [string]: Types.MobKind } = {
 			{
 				Look = "HollowFlame",
 				Like = "Line",
-				Damage = 18,
+				Damage = 15,
 				Warning = 1.3,
 				Rest = 1.8,
 				Range = 95,

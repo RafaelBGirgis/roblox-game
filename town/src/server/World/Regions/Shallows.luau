@@ -224,7 +224,8 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 		most: number,
 		build: (at: Vector3) -> ()
 	)
-		local rules = { Apart = apart, Radius = radius, Slope = 0.5, InWater = true, From = from, To = to, Most = most }
+		local rules: any =
+			{ Apart = apart, Radius = radius, Slope = 0.5, InWater = true, From = from, To = to, Most = most }
 		Field.Scatter("Shallows", dice, rules, function(at: Vector3)
 			if isOpen(at.X, at.Z, radius) then
 				build(at)

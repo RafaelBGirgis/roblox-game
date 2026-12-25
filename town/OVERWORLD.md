@@ -47,7 +47,7 @@ and mushrooms; RedSteps coal; Shallows fish. No new big systems (bosses, allianc
 
 Streaming: up to 1,024 studs around a player are loaded, and what is farther is taken out again. At the meadow that is about 3,600 parts of land.
 
-Budgets: 1,800 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
+Budgets: 16,000 parts in all (only what is near is sent to a player); 1,800 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
 Life keeps at most 20 hidden models for reuse (`LifeConfig.PoolTotal`), and none of a region that has been out of sight for 20 seconds.
 
 Drawn: `DetailController` leaves out scenery that looks smaller than 1 degree (High), 1.5 (Medium) or 2.2 (Low; phones one step lower), through

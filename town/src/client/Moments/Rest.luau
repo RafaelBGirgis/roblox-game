@@ -37,7 +37,7 @@ type State = {
 	Hums: number,
 }
 
-local states: { [Folder]: State } = setmetatable({} :: any, { __mode = "k" })
+local states: { [Folder]: State } = setmetatable({} :: any, { __mode = "k" }) :: any
 
 local function piece(
 	folder: Folder,
@@ -178,7 +178,7 @@ local function emitter(
 ): ParticleEmitter
 	local made = Instance.new("ParticleEmitter")
 	made.Name = name
-	made.Color = ColorSequence.new(color)
+	made.Color = ColorSequence.new(color, color)
 	made.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
 		NumberSequenceKeypoint.new(0.2, size),

@@ -234,6 +234,10 @@ local function onDeed(id: unknown, newStep: unknown, newShare: unknown, newState
 	if type(id) ~= "string" or DeedConfig.Deeds[id] == nil or type(newStep) ~= "number" then
 		return
 	end
+	-- Only the map cares which deeds still rest
+	if newState == "Resting" then
+		return
+	end
 	if current and current ~= id then
 		finish()
 	end
