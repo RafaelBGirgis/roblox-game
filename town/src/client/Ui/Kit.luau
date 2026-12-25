@@ -289,7 +289,7 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 	})
 	local base: ImageLabel? = nil
 	local paint: (shown: Color3) -> ()
-	local token: string? = if props.Token and Skin.Has("Piece", props.Token) then props.Token else nil
+	local token: string? = if props.Token and Skin.Has("Piece", props.Token) then props.Token :: string else nil
 	if props.Bare or token then
 		face.BackgroundTransparency = 1
 		if token then

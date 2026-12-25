@@ -144,7 +144,9 @@ local function fetchFonts()
 	for _, font in { Theme.Title, Theme.Heading, Theme.Body } do
 		table.insert(samples, Kit.new("TextLabel", { FontFace = font, Text = "Town" }))
 	end
-	pcall(ContentProvider.PreloadAsync, ContentProvider, samples)
+	pcall(function()
+		ContentProvider:PreloadAsync(samples)
+	end)
 end
 
 function LoadingController.Start()

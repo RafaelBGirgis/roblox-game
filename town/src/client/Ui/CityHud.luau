@@ -244,6 +244,7 @@ function CityHud.new(root: Frame, actions: Actions)
 	local inside = tile("Inside", "Caves", "Inside", Theme.Persimmon, actions.Inside, "Round")
 	local buildHint, insideHint = letter(build), letter(inside)
 	local wayIn = false -- until the player knows the way, the key glows
+	local wayOut = false -- or the other one, while the first house is wanted outside
 	local hero = false -- the player walks inside as the hero
 
 	-- Keys of other parts of the game
@@ -259,7 +260,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		build.Root.Visible = playing
 		inside.Root.Visible = playing
 		-- To the caves, or for a hero to the plan of the city
-		build.SetFocus(wayIn and hero)
+		build.SetFocus(if hero then wayIn else wayOut)
 		inside.SetFocus(wayIn and not hero)
 		request.Visible = playing and hasRequest and not celebrating
 		warning.Visible = playing and warningText ~= "" and not celebrating
@@ -464,6 +465,13 @@ function CityHud.new(root: Frame, actions: Actions)
 	function view.SetWayIn(on: boolean)
 		if on ~= wayIn then
 			wayIn = on
+			refresh()
+		end
+	end
+
+	function view.SetWayOut(on: boolean)
+		if on ~= wayOut then
+			wayOut = on
 			refresh()
 		end
 	end

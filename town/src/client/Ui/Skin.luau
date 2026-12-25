@@ -8,7 +8,8 @@ local Map = require(script.Parent.Pictures.Map)
 
 export type Kind = "Icon" | "Piece"
 type Place = { X: number, Y: number, W: number, H: number, Slice: Rect? }
-type Sheet = { Content: Content?, Shown: { [ImageLabel]: boolean } }
+-- `Shown`: the labels that wait for the exchange, held for real: a weak table forgets labels that are still on the screen
+type Sheet = { Content: Content?, Shown: { [ImageLabel]: boolean }? }
 
 local HALF = 0.5 -- the pieces are drawn twice as large as they stand on screen
 
@@ -32,9 +33,9 @@ end
 
 -- The pixels of one sheet, four bytes each. Every picture brings 256 colours of its own, then a byte for each pixel.
 local function unpack(folder: string, size: { Width: number, Height: number, Parts: number }, list: { { any } }): buffer
-	local text = {}
+	local text: { string } = {}
 	for index = 1, size.Parts do
-		table.insert(text, (require :: any)((script.Parent :: any).Pictures[`{folder}_{index}`]))
+		text[index] = (require :: any)((script.Parent :: any).Pictures[`{folder}_{index}`]) :: string
 	end
 	local EncodingService = game:GetService("EncodingService")
 	local packed = EncodingService:Base64Decode(buffer.fromstring(table.concat(text)))
@@ -63,7 +64,7 @@ local function make(
 	size: { Width: number, Height: number, Parts: number },
 	list: { { any } }
 )
-	local sheet: Sheet = { Content = nil, Shown = setmetatable({}, { __mode = "k" }) :: any }
+	local sheet: Sheet = { Content = nil, Shown = {} }
 	sheets[kind] = sheet
 	local ok, problem = pcall(function()
 		local whole = Vector2.new(size.Width, size.Height)
@@ -73,20 +74,23 @@ local function make(
 			error("no memory left for pictures")
 		end
 		image:WritePixelsBuffer(Vector2.zero, whole, pixels)
+		-- selene: allow(undefined_variable)
 		sheet.Content = Content.fromObject(image)
 		-- An image that can still be changed counts against the memory the meshes need too, so it is exchanged for one
 		-- that can't
 		task.spawn(function()
 			local fine, result, content = pcall(function(): (any, any)
+				-- selene: allow(undefined_variable)
 				return AssetService:CreateDataModelContentAsync(Content.fromObject(image))
 			end)
 			if fine and result == Enum.CreateContentResult.Success and content then
 				sheet.Content = content
-				for label in sheet.Shown do
+				for label in sheet.Shown :: { [ImageLabel]: boolean } do
 					label.ImageContent = content
 				end
 				image:Destroy()
 			end
+			sheet.Shown = nil
 		end)
 	end)
 	if not ok then
@@ -106,7 +110,9 @@ end
 -- Shows a picture on a label. Ask Has first.
 function Skin.Show(label: ImageLabel, kind: Kind, name: string)
 	local place, sheet = places[kind][name], sheets[kind]
-	sheet.Shown[label] = true
+	if sheet.Shown then
+		sheet.Shown[label] = true
+	end
 	label.ImageContent = sheet.Content :: Content
 	label.ImageRectOffset = Vector2.new(place.X, place.Y)
 	label.ImageRectSize = Vector2.new(place.W, place.H)

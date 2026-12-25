@@ -160,24 +160,31 @@ function CityLand.IsLearning(state: State): boolean
 	return CityLand.Dug(state) < CityUiConfig.LearnCells
 end
 
+-- What the people ask for now stands outside
+local function asksOutside(state: State): boolean
+	local asked = if state.Request then KingdomRequestConfig[state.Request.Kind] else nil
+	return asked ~= nil and asked.Grid ~= nil and not CityLand.IsRock(asked.Grid)
+end
+
+local function hasHouse(state: State): boolean
+	for _, building in state.Buildings do
+		if building.Kind == "House" and building.Progress >= 1 then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether the key "Outside" glows instead: until the first house stands
+function CityLand.ShowsWayOut(state: State): boolean
+	return asksOutside(state) and not hasHouse(state)
+end
+
 -- Whether the hint at the key "Inside" is still needed: the first house stands in a cave its player dug, so whoever has
 -- one knows the way in. It rests while the people ask for something outside. `doorOffered`: "Go down" shows at the stair to
 -- the Deep, right where the hint is, and goes first.
 function CityLand.ShowsWayIn(state: State, doorOffered: boolean): boolean
-	if doorOffered or not CityLand.IsLearning(state) then
-		return false
-	end
-	-- What the people ask for now may be outside: then the way in would lead astray
-	local asked = if state.Request then KingdomRequestConfig[state.Request.Kind] else nil
-	if asked and asked.Grid and not CityLand.IsRock(asked.Grid) then
-		return false
-	end
-	for _, building in state.Buildings do
-		if building.Kind == "House" and building.Progress >= 1 then
-			return false
-		end
-	end
-	return true
+	return not doorOffered and CityLand.IsLearning(state) and not asksOutside(state) and not hasHouse(state)
 end
 
 return CityLand

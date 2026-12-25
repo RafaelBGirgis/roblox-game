@@ -249,6 +249,7 @@ end
 local function showWayIn(state: State)
 	view.SetHero(isHero())
 	view.SetWayIn(showsWayIn(state))
+	view.SetWayOut(CityLand.ShowsWayOut(state))
 end
 
 local function refresh()
