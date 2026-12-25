@@ -87,7 +87,7 @@ local function goat(name: string, mesh: string, most: number, apart: number): Li
 			end
 			memory.At, memory.Way = at, way
 			local foot = Vector3.new(at.X, Land.StandAt(at.X, at.Z) + hop, at.Z)
-			local look = if way.Magnitude > 0.01 then way else Vector3.zAxis
+			local look: Vector3 = if way and way.Magnitude > 0.01 then way else Vector3.zAxis
 			return CFrame.lookAt(foot, foot + look) * CFrame.new(Models.Data(SET, mesh).At * GOAT)
 		end,
 	}
