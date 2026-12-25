@@ -34,7 +34,6 @@ local function squeezed(id: GridConfig.GridId, cell: number): Spot
 	local deep = room.Front + (room.Back - room.Front) * (row - 0.5) / grid.Rows
 	local front = if cave.Faces == "Back" then 1 else -1
 	return {
-		Slope = nil,
 		Part = cave.BodyPart,
 		At = cave.Center + Vector3.new(across, LandStyle.ChestMouth.Thick, -front * deep),
 		Front = front,
@@ -47,7 +46,8 @@ function BoardingPlaces.Spot(node: number, host: Model?): Spot
 		if GridConfig.Grids[id].Kind == "Cavern" then
 			local there = staged[node]
 			if there == nil then
-				there = { Part = Inside.Carrier(id), At = Grid.Place(id, cell), Front = 0, Slope = nil }
+				local fresh: Spot = { Part = Inside.Carrier(id), At = Grid.Place(id, cell), Front = 0 }
+				there = fresh
 				staged[node] = there
 			end
 			return there

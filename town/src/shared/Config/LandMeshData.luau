@@ -6,9 +6,9 @@ local v = Vector3.new
 export type Mesh = { At: Vector3, Size: Vector3 }
 
 local LandMeshData: { [string]: Mesh } = {
-	LeftShoulder = { At = v(-0.01697, 0.08127, 0.00174), Size = v(1.5945, 0.67047, 1.8123) }, -- 3830 triangles
-	RightShoulder = { At = v(0.01697, 0.08127, 0.00174), Size = v(1.5945, 0.67047, 1.8123) }, -- 3830 triangles
-	Crown = { At = v(0.00649, 0.1307, 0.00143), Size = v(1.7495, 0.6626, 1.7369) }, -- 3710 triangles
+	LeftShoulder = { At = v(-0.02786, 0.05852, -0.00636), Size = v(1.6833, 0.75252, 1.8562) }, -- 3848 triangles
+	RightShoulder = { At = v(0.02786, 0.05852, -0.00636), Size = v(1.6833, 0.75252, 1.8562) }, -- 3848 triangles
+	Crown = { At = v(0.024, 0.10808, 0.02054), Size = v(1.7662, 0.64383, 1.7614) }, -- 3634 triangles
 	Lane = { At = v(0, 0, 0), Size = v(0.84, 1, 1) }, -- 36 triangles
 	Stream = { At = v(0, 0, 0), Size = v(1.36, 1, 1) }, -- 60 triangles
 	StreamBend = { At = v(0.00658, 0, 0), Size = v(1.3732, 1, 1.1733) }, -- 156 triangles

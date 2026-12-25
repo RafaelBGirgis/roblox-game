@@ -973,10 +973,12 @@ local function nature(b: Kit.Sketch, field: Field)
 				if grove > MOUNTAIN.GroveFrom then
 					dice = if dice > MOUNTAIN.GroveTree then math.max(dice, LandStyle.TreeFrom + 0.01) else dice
 				elseif dice > LandStyle.TreeFrom then
-					dice = LandStyle.MeadowFrom + 0.01
+					dice = if dice > MOUNTAIN.BushFrom + 0.2 then MOUNTAIN.BushFrom + 0.01 else 0.5
 				end
 			end
-			local c, r = column + between(cell + 11, -0.4, 0.4), row + between(cell + 12, -0.4, 0.4)
+			-- On a mountain they stray over all of their nine cells, so that no rows show from above
+			local stray = if field.Mountain then MOUNTAIN.Stray else 0.4
+			local c, r = column + between(cell + 11, -stray, stray), row + between(cell + 12, -stray, stray)
 			local x, y, z = px(field, c), field.Y + field.Rise(c, r), pz(field, r)
 			if dice > LandStyle.TreeFrom then
 				local size = between(cell + 5, 0.75, 1.1)
@@ -1010,7 +1012,7 @@ local function nature(b: Kit.Sketch, field: Field)
 					if cell % 3 == 0 then LAND.RockDark else LAND.Rock,
 					ON
 				)
-			elseif level >= 3 and dice > LandStyle.MeadowFrom then
+			elseif level >= 3 and dice > (if field.Mountain then MOUNTAIN.BushFrom else LandStyle.MeadowFrom) then
 				b:Blob(0.075, 0.05, 0.065, at(x, y + 0.012, z), LAND.Leaf, ON)
 				if level >= 4 then
 					b:Blob(0.045, 0.036, 0.045, at(x + 0.03, y + 0.008, z + 0.016), LAND.LeafLight, ON)

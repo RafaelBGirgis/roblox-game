@@ -20,10 +20,10 @@ import pack
 MOST = 0.26  # how far beyond the rim, at most (the rock falls off there: no ledge)
 TWIST = 0.0025  # a cell whose ground is bent more than this gets corners of its own
 rgb = lambda r, g, b: np.where((c := np.array([r, g, b]) / 255) <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-# Fresh greens as on the golem's own moss and in the meadow; LandStyle.Mountain.Green and .Top are the same for the parts
-FOOT, GREEN, TOP = rgb(122, 192, 70), rgb(144, 208, 80), rgb(172, 224, 96)
-MOSS, EARTH = rgb(104, 168, 62), rgb(112, 104, 78)
-ROCK, ROCK_DARK = rgb(196, 190, 170), rgb(150, 146, 126)
+# The greens and the rock of the golem himself (art/golem/sculpt.py, Fieldstone), so that he and his land are one; LandStyle.Mountain.Green and .Top are the same for the parts
+FOOT, GREEN, TOP = rgb(118, 176, 44), rgb(138, 192, 54), rgb(158, 208, 66)
+MOSS, EARTH = rgb(104, 158, 40), rgb(112, 92, 62)
+ROCK, ROCK_DARK = rgb(226, 200, 162), rgb(186, 154, 116)
 
 
 def mix(a, b, t):
@@ -155,19 +155,24 @@ def mountain(deck, name, rim, out, reach, hang, seed, inner):
     x, y, z = V.T
     slow, fine = noise(x, z, seed), noise(x * 3.1, z * 3.1, seed + 1)
     share = y / deck.high.max()
-    C = mix(np.broadcast_to(FOOT, V.shape), GREEN, 0.45 + 0.9 * share + 0.3 * slow)
-    C = mix(C, TOP, 0.75 * smooth(0.35, 1.1, share + 0.25 * slow + 0.2 * fine))
-    C = mix(C, TOP, 0.5 * smooth(0.86, 1.0, up))
-    C = mix(C, FOOT, 0.4 * smooth(0.2, 0.9, fine) * smooth(0.97, 0.75, up))
-    # Rock looks out of the steep places here and there
-    bare = smooth(0.42, 0.62, fine * 0.75 + slow * 0.25 + 1.1 * (0.76 - up)) * smooth(0.84, 0.74, up)
+    # One meadow green that drifts a little, so that no edge of a colour shows where the mountain begins
+    C = mix(np.broadcast_to(GREEN, V.shape), FOOT, 0.45 + 0.45 * slow)
+    C = mix(C, TOP, 0.35 * smooth(0.1, 0.9, fine * 0.6 - slow * 0.5))
+    # Rock looks out where it is steep, and round the rim in uneven patches that run on into the golem's own stone
     top = len(flat)
+    outer = np.zeros(len(V))
+    gap = np.min(np.hypot(flat[:, None, 0] - rim[None, :, 0], flat[:, None, 1] - rim[None, :, 1]), axis=1) / deck.cell
+    outer[:top] = smooth(5.5, 0.5, gap)
+    broken = noise(x * 1.7, z * 1.7, seed + 2)
+    bare = smooth(0.3, 0.55, fine * 0.65 + slow * 0.35 + 2.2 * (0.74 - up)) * smooth(0.9, 0.78, up)
+    bare = np.maximum(bare, smooth(0.25, 0.5, broken * 0.8 + fine * 0.5 + 0.5 * outer - 0.5) * smooth(0, 0.4, outer))
     bare[top:] = 0
-    C = mix(C, mix(np.broadcast_to(ROCK, V.shape), ROCK_DARK, 0.5 + 0.5 * slow), 0.75 * bare)
+    C = mix(C, mix(np.broadcast_to(ROCK, V.shape), ROCK_DARK, 0.45 + 0.5 * fine), 0.85 * bare)
     # Darker and mossier down the skirt, earth where it is torn off
     for index, (moss, stone, earth) in enumerate([(0, 0, 0), (0.1, 0, 0), (0.25, 0.1, 0), (0.4, 0.3, 0), (0.5, 0.55, 0), (0, 0, 1)]):
         part = slice(top + index * count, top + (index + 1) * count)
-        worn = np.clip(stone * (1 + fine[part]), 0, 0.8)  # it thins out into the golem's own stone
+        ring = np.arange(count)
+        worn = np.clip(stone * (1 + fine[part]) + 0.85 * bare[ring], 0, 0.9)  # it thins out into the golem's own stone
         C[part] = mix(mix(mix(C[part], MOSS, np.full(count, moss)), ROCK, worn), EARTH, np.full(count, earth))
     C[-1] = EARTH
     print(f"{name}: {len(T)} triangles, {len(V)} corners, to {reach.max():.2f} beyond the rim, {hang.max():.2f} down")
@@ -196,8 +201,8 @@ def shoulder(deck, seed=11):
     s = np.arctan2(u[:, 1], u[:, 0])
     tongues = 0.5 * np.sin(9 * s + 0.6) + 0.35 * np.sin(17 * s + 2) + 0.3 * np.sin(29 * s + 1)
     neck = smooth(0.75, 1, u[:, 0]) * smooth(0.95, 0.7, np.abs(u[:, 1]))
-    reach = 0.115 + 0.02 * np.sin(5 * s + 1) + 0.018 * tongues
-    hang = 0.15 + 0.075 * tongues + 0.03 * np.sin(4 * s)
+    reach = 0.125 + 0.05 * np.sin(3 * s + 0.4) + 0.035 * np.sin(5 * s + 1) + 0.018 * tongues
+    hang = 0.17 + 0.075 * tongues + 0.05 * np.sin(4 * s) + 0.04 * np.sin(3 * s + 2)
     reach, hang = reach * (1 - 0.3 * neck), hang * (1 - 0.2 * neck)
     return mountain(deck, "LeftShoulder", rim, out, np.minimum(reach, MOST), hang, seed, lambda X, Z: np.ones(X.shape, bool))
 
@@ -209,12 +214,12 @@ def crown(deck, seed=23):
     s = np.arctan2(out[:, 1], out[:, 0])
     front = smooth(0.45, 0.9, -out[:, 1])  # above the eyes
     rear = smooth(0.2, 0.9, out[:, 1])
-    corner = np.abs(np.sin(2 * s)) ** 2  # there the head goes on
+    corner = np.abs(np.sin(2 * s)) ** 3  # there the head goes on
     tongues = 0.5 * np.sin(7 * s + 1) + 0.35 * np.sin(13 * s + 2) + 0.3 * np.sin(23 * s)
-    reach = 0.1 + 0.05 * corner + 0.012 * tongues - 0.015 * front
+    reach = 0.1 + 0.15 * corner + 0.03 * np.sin(3 * s + 2) + 0.02 * np.sin(5 * s) + 0.012 * tongues - 0.015 * front
     hang = 0.14 + 0.055 * tongues + 0.07 * rear * (1 - corner) - 0.02 * front
     edge = radius - 0.1 * deck.cell  # every middle of a cell that is land
-    return mountain(deck, "Crown", out * (radius + 0.004), out, reach, hang, seed, lambda X, Z: X * X + Z * Z < edge * edge)
+    return mountain(deck, "Crown", out * (radius + 0.004), out, np.minimum(reach, MOST), hang, seed, lambda X, Z: X * X + Z * Z < edge * edge)
 
 
 # Small shapes, stretched to their size in the game --------------------------------------------------------------------

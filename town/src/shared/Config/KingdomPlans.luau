@@ -70,8 +70,8 @@ local function hall(floor: number, high: number, left: number, letters: string):
 end
 
 local TASTE: { [string]: LotFinder.Taste } = {
-	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2, Apart = 2 },
-	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 2.6, Apart = 2 },
+	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2.8, Apart = 2 },
+	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 3.2, Apart = 2 },
 }
 
 local function join(...: { Lot }): { Lot }
@@ -112,6 +112,7 @@ local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
 	{ -- the street round the foot, a lane across, a brook that runs down the slope to the rim, with a dock
 		Strokes = streets(
 			stroke("Water", 12, 27, 12, 34),
+			stroke("Road", 8, 31, 16, 31),
 			LotFinder.Ring("LeftShoulder", "Road", 2, "Out"),
 			stroke("Road", 16, 5, 16, 12),
 			stroke("Road", 16, 24, 16, 31)
@@ -119,7 +120,7 @@ local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
 		Wishes = { wish("h", 1, true), wish("W", 5), wish("h", 8), wish("l", 4) },
 	},
 	{ -- behind the mountain
-		Strokes = streets(stroke("Road", 1, 31, 30, 31)),
+		Strokes = streets(stroke("Road", 1, 31, 7, 31), stroke("Road", 17, 31, 30, 31)),
 		Wishes = { wish("F", 2), wish("W", 2), wish("h", 12), wish("l", 6) },
 	},
 	{ -- and before it
@@ -287,24 +288,26 @@ local Skull: { Stage } = {
 	},
 }
 
--- The Keep on the summit, houses on the slope round it, and on the wide fourth tier a wall along its inner edge and a level
--- moat along its outer one. The lane from the Keep is painted last: it makes the gate and the bridge, and between them
+-- The Keep on the summit, houses on the slope round it, and along the outer edge of the level fourth tier a moat with a wall
+-- right behind it. The lane from the Keep is painted last: it makes the gate and the bridge, and between them
 -- lies the way into the skull. Two streets end at the wall, where the towers stand.
-local GATE, BRIDGE = 27, 29 -- rows
+local GATE, BRIDGE = 26, 27 -- rows
+local MOAT = LotFinder.Ring("Crown", "Water", 4, "Out")
 local Crown: { Stage } = LotFinder.Stages("Crown", {
 	{
 		Strokes = streets(
-			LotFinder.Ring("Crown", "Wall", 4, "In"),
-			LotFinder.Ring("Crown", "Water", 4, "Out"),
-			stroke("Road", 14, 10, 14, GATE - 1),
-			stroke("Road", 22, 10, 22, GATE - 1),
-			stroke("Road", 14, 14, 22, 14),
-			stroke("Road", 14, 22, 22, 22),
-			stroke("Road", 18, 23, 18, BRIDGE)
+			MOAT,
+			LotFinder.Behind("Crown", "Wall", 4, MOAT),
+			stroke("Road", 13, 9, 13, GATE - 1),
+			stroke("Road", 21, 13, 21, GATE - 1),
+			stroke("Road", 20, 11, 20, 12),
+			stroke("Road", 13, 13, 21, 13),
+			stroke("Road", 13, 21, 21, 21),
+			stroke("Road", 18, 22, 18, BRIDGE)
 		),
 		Lots = join(
-			{ lot(18, 18, 7, 7, 2), lot(18, GATE, 3, 1, 0) },
-			{ tower(14, GATE), tower(22, GATE), tower(14, 9), tower(22, 9) }
+			{ lot(17, 17, 7, 7, 2), lot(18, GATE, 3, 1, 0) },
+			{ tower(13, GATE), tower(21, GATE), tower(13, 8), tower(20, 10) }
 		),
 		Wishes = { wish("W", 2), wish("h", 13), wish("l", 5) },
 	},

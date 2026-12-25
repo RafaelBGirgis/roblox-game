@@ -102,7 +102,7 @@ local function scene(options)
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
-		if hidden[id] or not state.Open[id] then
+		if hidden[id] or not (state.Open[id] or GridConfig.Mountains[id]) then
 			continue
 		end
 		local level = if id == options.Focus then options.FocusLevel or 4 else options.Level or 3

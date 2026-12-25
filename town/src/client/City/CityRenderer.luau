@@ -1405,7 +1405,8 @@ local function look(town: Town, camera: Camera, now: number)
 		local carrier, limb = carrierOf(town.Host, id)
 		local before = town.Seen[id] == true
 		local seen = false
-		if carrier and town.State.Open[id] then
+		-- A mountain is there before its first house: without its slopes the golem would be flat on top
+		if carrier and (town.State.Open[id] or (GridConfig.Mountains[id] ~= nil and not stage)) then
 			local base = carrier.CFrame * scaled(limb, scale)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
 			local distance = (eye - center).Magnitude * scale

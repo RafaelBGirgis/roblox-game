@@ -110,9 +110,9 @@ local LandStyle = {
 		LaneWide = 0.84, -- cells
 		StreamWide = 0.74, -- cells: water between its banks
 
-		Green = rgb(144, 208, 80), -- the ground: at half height,
-		GreenFoot = rgb(130, 199, 74), -- at the rim
-		GreenTop = rgb(166, 220, 92), -- and at the summit
+		Green = rgb(138, 192, 54), -- the ground: at half height,
+		GreenFoot = rgb(128, 184, 49), -- at the rim
+		GreenTop = rgb(146, 199, 59), -- and at the summit
 		Ground = Enum.Material.Plaster, -- like the golem's skin
 
 		-- How far a straight piece on the ground may be off it, by level of detail from 0
@@ -153,6 +153,8 @@ local LandStyle = {
 		Grove = 7, -- cells: trees stand in groups about this far apart
 		GroveFrom = 0.55, -- dice of a group's place over this: trees
 		GroveTree = 0.5, -- and of a spot in it
+		Stray = 1.25, -- cells: how far trees and bushes stand from the middle of their nine cells
+		BushFrom = 0.64, -- dice over this: a bush
 		Steep = 0.044, -- a slope from cell to cell from which rock breaks out
 	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells

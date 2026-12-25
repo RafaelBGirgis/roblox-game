@@ -79,6 +79,35 @@ function LotFinder.Ring(id: GridId, tool: Tool, tier: number, side: "In" | "Out"
 	return strokes
 end
 
+-- The wall right behind a moat that Ring has made round a tier: every cell inside it that touches the water, corners
+-- included, so that the wall has no gap either. Strokes of one cell each.
+function LotFinder.Behind(id: GridId, tool: Tool, tier: number, moat: { Stroke }): { Stroke }
+	local wet: { [number]: boolean } = {}
+	for _, stroke in moat do
+		for column = stroke.Left, stroke.Right do
+			wet[Grid.Cell(id, column, stroke.Bottom)] = true
+		end
+	end
+	local strokes: { Stroke } = {}
+	for cell = 1, Grid.Count(id) do
+		if wet[cell] or Grid.Tier(id, cell) < tier then
+			continue
+		end
+		local column, row = Grid.At(id, cell)
+		local touches = false
+		for x = -1, 1 do
+			for z = -1, 1 do
+				touches = touches
+					or (Grid.Within(id, column + x, row + z) and wet[Grid.Cell(id, column + x, row + z)] == true)
+			end
+		end
+		if touches then
+			table.insert(strokes, { Tool = tool, Left = column, Bottom = row, Right = column, Top = row })
+		end
+	end
+	return strokes
+end
+
 -- The lots of every stage of a deck. They keep off the streets of later stages, but need one of their own or an earlier one.
 function LotFinder.Stages(id: GridId, outlines: { Outline }, taste: Taste): { Stage }
 	local config, start = GridConfig.Grids[id], Grid.Start(id)

@@ -380,17 +380,16 @@ function Hills.Draw(b: Kit.Sketch, id: GridId, level: number, place: (column: nu
 		local middle = place(mound.Column, mound.Row) + Vector3.new(0, mound.Middle, 0)
 		local size = mound.Size
 		b:Blob(size.X, size.Y, size.Z, CFrame.new(middle), LAND.Grass, ON)
-		if level >= 2 then
-			-- Round its foot darker ground, or the rock it is made of
-			local foot = if mound.Rocky then HILLS.RockFoot else HILLS.Foot
+		-- A gentle hill has the one green of the ground round it: with a foot or a cap of its own colour it reads as a disc
+		if level >= 2 and mound.Rocky then
+			-- Round its foot the rock it is made of
+			local foot = HILLS.RockFoot
 			b:Blob(
 				size.X * foot,
-				size.Y * (if mound.Rocky then HILLS.RockFootHigh else HILLS.FootHigh),
+				size.Y * HILLS.RockFootHigh,
 				size.Z * foot,
 				CFrame.new(middle),
-				if mound.Rocky
-					then LAND.Rock:Lerp(LAND.RockDark, HILLS.RockShade)
-					else LAND.Grass:Lerp(LAND.MossDark, 0.5),
+				LAND.Rock:Lerp(LAND.RockDark, HILLS.RockShade),
 				ON
 			)
 			b:Blob(

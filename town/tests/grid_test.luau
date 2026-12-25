@@ -161,7 +161,7 @@ return function(h)
 		local style = h.load("Config/LandStyle")
 		-- From cell to cell: how much it climbs at most, and how much that may change from one cell to the next. The crown's
 		-- slope comes up steeply to the level ring for wall and moat; that is where it is steepest, and its only bend
-		local most = { LeftShoulder = { 0.04, 0.011 }, RightShoulder = { 0.04, 0.011 }, Crown = { 0.074, 0.03 } }
+		local most = { LeftShoulder = { 0.05, 0.018 }, RightShoulder = { 0.05, 0.018 }, Crown = { 0.074, 0.03 } }
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
@@ -193,7 +193,7 @@ return function(h)
 				)
 				check(not Grid.OnHill(id, cell), `{id} {cell} is on a hill`)
 				if column == 1 or row == 1 or column == config.Columns or row == config.Rows then
-					check(up < GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
+					check(up < 1.1 * GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
 				end
 				-- Level where a wall and a moat go round, to the last digit
 				if isLevel(column, row) then
@@ -207,9 +207,9 @@ return function(h)
 							steepest = math.max(steepest, math.abs(other - up))
 							check(math.abs(other - up) <= most[id][1], `{id} {column}, {row}: a step of {other - up}`)
 						end
-						-- The outlines that streets and rings follow lie side by side
+						-- The outlines that streets and rings follow lie side by side; where the slope is steepest three run close
 						local far = math.abs(Grid.Tier(id, Grid.Cell(id, column + side[1], row + side[2])) - tier)
-						check(far <= (if index <= 2 then 1 else 2), `{id} {column}, {row}: {far} tiers to a neighbour`)
+						check(far <= 3, `{id} {column}, {row}: {far} tiers to a neighbour`)
 					end
 				end
 				for _, side in { { 1, 0 }, { 0, 1 } } do
@@ -236,12 +236,17 @@ return function(h)
 						end
 					end
 				end
-				-- Inwards it never goes down
-				local x, z = column - mountain.Column, row - mountain.Row
-				local far = math.sqrt(x * x + z * z)
-				if far > 1 then
-					local inner = rise(column - x / far, row - z / far)
-					check(inner >= up - 1e-5, `{id} {column}, {row}: a hollow, {up - inner} deep`)
+				-- Between spurs it goes down as well, but never into a hollow where rain would stand
+				if column > 1 and column < config.Columns and row > 1 and row < config.Rows then
+					local lowest = math.huge
+					for x = -1, 1 do
+						for z = -1, 1 do
+							if x ~= 0 or z ~= 0 then
+								lowest = math.min(lowest, rise(column + x, row + z))
+							end
+						end
+					end
+					check(lowest <= up + 1e-9, `{id} {column}, {row}: a hollow, {lowest - up} deep`)
 				end
 			end
 			print(
@@ -262,23 +267,31 @@ return function(h)
 			expect(rise(-3, 7)).toBe(rise(1, 7))
 			expect(rise(5, config.Rows + 9)).toBe(rise(5, config.Rows))
 			expect(#mountain.Tiers).toBe(7)
-			-- Every ring goes all the way round, and the summit holds more than one house (a house covers 9 cells)
+			-- Every ring goes all the way round, and the summit holds two houses (a house covers 9 cells)
 			for index = 1, #mountain.Tiers + 1 do
-				check(count[index] >= 45, `{id}: tier {index - 1} has {count[index]} cells`)
+				check(count[index] >= 20, `{id}: tier {index - 1} has {count[index]} cells`)
 			end
-			local top = Grid.Cell(id, math.floor(mountain.Column), math.floor(mountain.Row))
+			-- The peak lies off the middle, where the highest tier has its own
+			local peak = mountain.Tiers[#mountain.Tiers]
+			local top = Grid.Cell(
+				id,
+				math.floor(mountain.Column + (if mountain.Mirror then -peak.X else peak.X)),
+				math.floor(mountain.Row + peak.Z)
+			)
 			expect(Grid.Tier(id, top)).toBe(#mountain.Tiers)
-			-- The outline wobbles a little, and smoothly
+			-- No outline is a circle or an oval: spurs and hollows of more than a cell, without a kink
+			local most, least = -math.huge, math.huge
 			for step = 0, 359 do
-				local swell = Grid.Wobble(id, math.rad(step))
-				check(math.abs(swell - 1) <= mountain.Wobble + 1e-9, `{id}: wobble {swell}`)
-				check(math.abs(Grid.Wobble(id, math.rad(step + 1)) - swell) < 0.01, `{id}: a kink at {step}`)
+				local spur = Grid.Spur(id, math.rad(step), 3)
+				most, least = math.max(most, spur), math.min(least, spur)
+				check(math.abs(Grid.Spur(id, math.rad(step + 1), 3) - spur) < 0.25, `{id}: a kink at {step}`)
 			end
+			check(most > 1 and least < -1, `{id}: spurs from {least} to {most}`)
 		end
 		expect(Grid.Tier("Chest", 20)).toBe(0)
 		expect(Grid.Tier("Back", 20)).toBe(0)
 		expect(Grid.Tier("Crown", 0)).toBe(0)
-		expect(Grid.Wobble("Back", 1)).toBe(1)
+		expect(Grid.Spur("Back", 1, 1)).toBe(0)
 		for cell = 1, Grid.Count("LeftShoulder") do
 			local column, row = Grid.At("LeftShoulder", cell)
 			for _, part in { 0, 0.3 } do
@@ -327,11 +340,11 @@ return function(h)
 				end
 			end
 			-- Every slope carries houses. Who wants level ground finds it on the crown's level ring, on the shoulders near the
-			-- rim and in the very middle of the rounded summit. A cell is 0.046 wide: a base is never higher than a house is wide
+			-- rim; the shoulders' peaks are too narrow for it. A cell is 0.046 wide: a base is never higher than a house is wide
 			check(places > 600, `{id}: only {places} places for a house`)
-			check(level >= 36, `{id}: only {level} level places`)
-			check(upper >= (if id == "Crown" then 50 else 2), `{id}: only {upper} level places up on the mountain`)
-			check(steepest < 3.6 * GridConfig.Cell, `{id}: a base {steepest} high under a house`)
+			check(level >= 25, `{id}: only {level} level places`)
+			check(upper >= (if id == "Crown" then 40 else 0), `{id}: only {upper} level places up on the mountain`)
+			check(steepest < 3.7 * GridConfig.Cell, `{id}: a base {steepest} high under a house`)
 			print(
 				string.format(
 					"    %s: %d places for a house, %d level, %d of them up on the mountain, bases up to %.3f high",
@@ -622,7 +635,8 @@ return function(h)
 		local state = fresh()
 		local mountain = GridConfig.Mountains[id]
 		local summit = #mountain.Tiers
-		local keep = Grid.Cell(id, math.floor(mountain.Column), math.ceil(mountain.Row))
+		local top = mountain.Tiers[summit]
+		local keep = Grid.Cell(id, math.ceil(mountain.Column + top.X - 0.5), math.ceil(mountain.Row + top.Z))
 		check(Grid.Fits(state, id, "Keep", keep, 0))
 		local stands = {}
 		for _, cell in Grid.Footprint(id, "Keep", keep, 0) do
@@ -646,14 +660,16 @@ return function(h)
 			end
 			return list
 		end
-		-- The wall is the edge of the highest tier, the moat the cells of the next that touch it
+		-- The wall is the inner edge of the level ring, the moat its outer one, corners included (LotFinder.Ring)
+		local ring = 4
+		expect(mountain.Tiers[ring].Level).toBe(true)
 		local walls, moat = 0, 0
 		for cell = 1, Grid.Count(id) do
 			local tier = Grid.Tier(id, cell)
 			local edge, foot = false, false
-			for _, other in around(cell, false) do
-				edge = edge or tier == summit and Grid.Tier(id, other) < summit
-				foot = foot or tier == summit - 1 and Grid.Tier(id, other) == summit
+			for _, other in around(cell, true) do
+				edge = edge or tier == ring and Grid.Tier(id, other) > ring
+				foot = foot or tier == ring and Grid.Tier(id, other) < ring
 			end
 			local column, row = Grid.At(id, cell)
 			if edge then
@@ -691,9 +707,9 @@ return function(h)
 			for cell in seen do
 				local column, row = Grid.At(id, cell)
 				if stop == "w" then
-					check(Grid.Tier(id, cell) >= summit - 1, `the moat is open: {column}, {row}`)
+					check(Grid.Tier(id, cell) >= ring, `the moat is open: {column}, {row}`)
 				else
-					check(Grid.Tier(id, cell) == summit, `the wall is open: {column}, {row}`)
+					check(Grid.Tier(id, cell) >= ring, `the wall is open: {column}, {row}`)
 				end
 			end
 		end

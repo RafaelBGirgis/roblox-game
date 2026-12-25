@@ -367,39 +367,57 @@ local ups: { [GridId]: { number } } = {} -- cell → height of its middle over t
 local FOOT = 2 -- cells in which a mountain's foot runs out, and its summit rounds off
 local PAD = 2 -- how often the slopes are rounded, a cell further each time
 
--- By how much the outlines of a mountain's tiers swell at an angle (math.atan2(z, x) from its middle, cells): about 1.
-function Grid.Wobble(id: GridId, angle: number): number
+-- How far, in cells, a mountain's outlines reach beyond their ellipse at an angle (math.atan2(z, x) from the tier's own
+-- middle), for a tier that swings fully. Higher tiers see the spurs turned a little: `index` counts from the foot.
+function Grid.Spur(id: GridId, angle: number, index: number): number
 	local mountain = GridConfig.Mountains[id]
 	if mountain == nil then
-		return 1
+		return 0
 	end
 	if mountain.Mirror then
 		angle = math.pi - angle
 	end
-	return 1 + mountain.Wobble * (0.6 * math.sin(3 * angle + 0.7) + 0.4 * math.sin(5 * angle + 2.1))
+	local far = 0
+	for _, wave in mountain.Waves do
+		far += wave.Size * math.sin(wave.Count * angle + wave.Turn + mountain.Twist * index)
+	end
+	return far
 end
 
--- How far a place (cells from the middle) lies inside a tier's outline, in cells; below 0 outside
-local function inside(tier: GridConfig.Tier, swell: number, x: number, z: number): number
-	local far = math.abs(x / (tier.Wide * swell)) ^ POWER + math.abs(z / (tier.Deep * swell)) ^ POWER
-	return (1 - far ^ (1 / POWER)) * math.min(tier.Wide, tier.Deep) * swell
+-- How far a place (cells from the mountain's middle) lies inside a tier's outline, in cells; below 0 outside
+local function inside(id: GridId, mountain: GridConfig.Mountain, index: number, x: number, z: number): number
+	local tier = mountain.Tiers[index]
+	x -= if mountain.Mirror then -tier.X else tier.X
+	z -= tier.Z
+	local spur = Grid.Spur(id, math.atan2(z, x), index) * tier.Swing
+	local far = (math.abs(x) / (tier.Wide + spur)) ^ POWER + (math.abs(z) / (tier.Deep + spur)) ^ POWER
+	return (1 - far ^ (1 / POWER)) * (math.min(tier.Wide, tier.Deep) + spur)
 end
 
 -- The slope before it is rounded: half way between two tiers' heights on the outline between them, straight in between
 local function slope(id: GridId, mountain: GridConfig.Mountain, x: number, z: number): (number, number)
-	local swell = Grid.Wobble(id, math.atan2(z, x))
 	local list = mountain.Tiers
 	local index = 0
-	while index < #list and inside(list[index + 1], swell, x, z) >= 0 do
+	while index < #list and inside(id, mountain, index + 1, x, z) >= 0 do
 		index += 1
 	end
 	local function up(tier: number): number
 		return if tier < 1 then 0 else list[math.min(tier, #list)].Up
 	end
-	local low, high = (up(index - 1) + up(index)) / 2, (up(index) + up(index + 1)) / 2
+	-- The height on the outline of a tier: level ground reaches right up to both of its outlines
+	local function brim(tier: number): number
+		local below, here = list[tier - 1], list[tier]
+		if here and here.Level then
+			return here.Up
+		elseif below and below.Level then
+			return below.Up
+		end
+		return (up(tier - 1) + up(tier)) / 2
+	end
+	local low, high = brim(index), if index == #list then up(index) else brim(index + 1)
 	-- From the outline behind to the one ahead. The foot runs out, and the summit rounds off, over FOOT cells.
-	local behind = if index > 0 then inside(list[index], swell, x, z) else FOOT
-	local ahead = if index < #list then -inside(list[index + 1], swell, x, z) else FOOT
+	local behind = if index > 0 then inside(id, mountain, index, x, z) else FOOT
+	local ahead = if index < #list then -inside(id, mountain, index + 1, x, z) else FOOT
 	if index == 0 then
 		behind = math.max(0, FOOT - ahead)
 	elseif index == #list then

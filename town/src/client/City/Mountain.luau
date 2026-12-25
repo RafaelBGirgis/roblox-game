@@ -784,7 +784,8 @@ function Mountain.Walls(b: Kit.Sketch, field: Field, wall: Land.Has, joins: Land
 				local dc, dr = math.sign(place.C - other.C), math.sign(place.R - other.R)
 				local free = stop == "End" and not (#path.Points > 1 and joins(place.C + dc, place.R + dr))
 				if free or stop == "Fork" then
-					table.insert(corners, { C = place.C, R = place.R, Must = true })
+					-- Where a wall goes round a bend two cells thick, every bend is a fork
+					table.insert(corners, { C = place.C, R = place.R, Must = free })
 				end
 			else
 				table.insert(corners, { C = place.C, R = place.R, Must = false })
@@ -831,7 +832,7 @@ function Mountain.Walls(b: Kit.Sketch, field: Field, wall: Land.Has, joins: Land
 	if level < 1 then
 		return
 	end
-	-- Towers: where it ends or forks, and now and then where it turns
+	-- Towers: where it ends, and now and then where it forks or turns
 	table.sort(corners, function(a: Corner, z: Corner): boolean
 		if a.Must ~= z.Must then
 			return a.Must

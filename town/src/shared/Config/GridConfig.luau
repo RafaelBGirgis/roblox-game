@@ -387,44 +387,66 @@ local Hills: { [GridId]: { Hill } } = {
 -- Nothing is forbidden on a mountain that is allowed on flat ground; a building stands at the height of its highest cell
 -- (Grid.Stand). tests/grid_test checks that the slope is smooth and without hollows, tests/grid_fit that roofs up there stay
 -- clear of the head and the arms.
-export type Tier = { Wide: number, Deep: number, Up: number, Level: boolean? }
-export type Mountain = { Column: number, Row: number, Wobble: number, Mirror: boolean?, Tiers: { Tier } }
-local function tier(wide: number, deep: number, up: number): Tier
-	return { Wide = wide, Deep = deep, Up = up }
+export type Tier = {
+	Wide: number,
+	Deep: number,
+	Up: number,
+	X: number, -- its middle, from the mountain's
+	Z: number,
+	Swing: number, -- how much of the spurs and hollows it follows
+	Level: boolean?,
+}
+-- Spurs and hollows: Count of them on the way round, Size cells out and in, turned by Turn
+export type Wave = { Count: number, Size: number, Turn: number }
+export type Mountain = {
+	Column: number,
+	Row: number,
+	Mirror: boolean?,
+	Waves: { Wave },
+	Twist: number, -- by how much a spur winds from tier to tier
+	Tiers: { Tier },
+}
+local function tier(wide: number, deep: number, up: number, x: number, z: number, swing: number, level: boolean?): Tier
+	return { Wide = wide, Deep = deep, Up = up, X = x, Z = z, Swing = swing, Level = level }
 end
-local MountainPower = 2.5
+local function wave(count: number, size: number, turn: number): Wave
+	return { Count = count, Size = size, Turn = turn }
+end
+local MountainPower = 2.2
 -- Ground under a building that differs by less than this counts as level (Grid.Foot): the Keep on the summit needs no base
 local LevelWithin = 0.01
 -- Seven outlines each, about a cell and a half apart. From one cell to the next the shoulders climb at most 0.039; the
 -- crown up to 0.073 where the slope comes up to its level ring, and less elsewhere.
 -- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
 local SHOULDER: { Tier } = {
-	tier(12.8, 15.8, 0.06),
-	tier(11.2, 13.9, 0.12),
-	tier(9.6, 12.1, 0.18),
-	tier(8.0, 10.2, 0.24),
-	tier(6.4, 8.3, 0.30),
-	tier(4.8, 6.5, 0.36),
-	tier(3.2, 4.6, 0.42),
+	tier(14.0, 16.6, 0.05, 0.0, 0.0, 0.3),
+	tier(11.6, 14.0, 0.11, 0.2, 0.3, 0.75),
+	tier(9.4, 11.6, 0.18, 0.4, 0.7, 1.0),
+	tier(7.4, 9.4, 0.25, 0.6, 1.1, 1.0),
+	tier(5.6, 7.2, 0.32, 0.9, 1.6, 0.85),
+	tier(3.9, 5.0, 0.39, 1.2, 2.0, 0.6),
+	tier(2.3, 2.9, 0.45, 1.4, 2.3, 0.3),
 }
+local SPURS: { Wave } = { wave(2, 0.6, 0.9), wave(3, 1.4, 2.2), wave(5, 1.15, 0.4), wave(8, 0.3, 1.0) }
 local Mountains: { [GridId]: Mountain } = {
-	LeftShoulder = { Column = 16.5, Row = 17.5, Wobble = 0.05, Tiers = SHOULDER },
+	LeftShoulder = { Column = 16, Row = 17.5, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
 	-- The left one seen in a mirror
-	RightShoulder = { Column = 14.5, Row = 17.5, Wobble = 0.05, Mirror = true, Tiers = SHOULDER },
-	-- For a castle on the summit; the fourth tier is wide and level, for a wall and a closed moat (KingdomPlans); a
-	-- hair wider than the others would have it, so that the bridge at column 18, row 29 has level water on both sides
+	RightShoulder = { Column = 15, Row = 17.5, Mirror = true, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
+	-- For a castle on the summit; the fourth tier is wide and level, for a wall and a closed moat (KingdomPlans). The
+	-- summit lies towards the face, so that the meadow round it is broad behind and narrow in front
 	Crown = {
 		Column = 17.5,
 		Row = 17.5,
-		Wobble = 0.04,
+		Waves = { wave(2, 0.65, 0.5), wave(3, 0.8, 1.1), wave(5, 0.4, 2.6) },
+		Twist = 0,
 		Tiers = {
-			tier(16.0, 16.0, 0.066),
-			tier(14.6, 14.6, 0.132),
-			tier(13.2, 13.2, 0.198),
-			{ Wide = 11.85, Deep = 11.85, Up = 0.264, Level = true },
-			tier(9.2, 9.2, 0.330),
-			tier(7.9, 7.9, 0.396),
-			tier(6.6, 6.6, 0.462),
+			tier(16.4, 16.4, 0.05, 0, 0, 0.3),
+			tier(14.7, 14.7, 0.13, 0, 0, 0.65),
+			tier(13.0, 13.0, 0.20, 0, 0, 0.9),
+			tier(11.4, 11.4, 0.264, 0, 0, 1, true),
+			tier(8.8, 8.8, 0.30, -0.1, -0.3, 1),
+			tier(7.6, 7.6, 0.36, -0.3, -0.6, 0.7),
+			tier(6.3, 6.3, 0.43, -0.5, -0.9, 0.2),
 		},
 	},
 }
