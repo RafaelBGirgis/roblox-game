@@ -15,6 +15,9 @@ local PLACES = {
 }
 -- Triangles of the models in the picture at most, in the worst direction; a phone's picture is about this wide
 local TRIANGLES = { Low = 500_000 }
+-- And of those that cast a shadow near by, each drawn once for every one of the sun's four pictures
+local SHADOWS = { Medium = 260_000, Low = 60_000 }
+local SHADOW_STUDS, PICTURES = 600, 4
 local WIDE = math.rad(100)
 local HEADINGS = 16
 
@@ -113,6 +116,7 @@ for _, instance in root:GetDescendants() do
 		Fine = fine,
 		Always = found.Always,
 		Triangles = trianglesOf(instance:GetAttribute("Model")),
+		Casts = instance.CastShadow,
 		Spare = Rules.IsSpare(instance:GetAttribute("Model"), at.X, at.Z),
 	})
 end
@@ -166,6 +170,7 @@ for _, place in PLACES do
 		local factor = Rules.Factor(quality, false)
 		local drawn, arriving = 0, 0
 		local ahead = table.create(HEADINGS, 0)
+		local shadows = 0
 		for _, entry in loaded do
 			local part = entry.Part
 			if part.Fine and part.Spare and Rules.ThinsGrass(quality, false) then
@@ -173,6 +178,9 @@ for _, place in PLACES do
 			end
 			if not part.Fine or not Rules.Hides(false, entry.Distance, part.Longest, factor) then
 				drawn += 1
+				if part.Casts and entry.Distance < SHADOW_STUDS and (not part.Fine or Rules.Casts(quality, part.Longest)) then
+					shadows += part.Triangles * PICTURES
+				end
 				local heading = math.atan2(part.At.Z - eye.Z, part.At.X - eye.X)
 				for index = 1, HEADINGS do
 					local off = (heading - index / HEADINGS * 2 * math.pi + math.pi) % (2 * math.pi) - math.pi
@@ -186,7 +194,10 @@ for _, place in PLACES do
 			end
 		end
 		local triangles = math.max(table.unpack(ahead))
-		line ..= ` {quality} {drawn} (coming nearer {arriving}), {math.round(triangles / 1000)}k triangles in view;`
+		line ..= ` {quality} {drawn} (coming nearer {arriving}), {math.round(triangles / 1000)}k triangles in view and {math.round(shadows / 1000)}k for shadows;`
+		if SHADOWS[quality] and shadows > SHADOWS[quality] then
+			table.insert(failures, `{place.Name}: {quality} has {shadows} triangles for shadows, at most {SHADOWS[quality]}`)
+		end
 		if TRIANGLES[quality] and triangles > TRIANGLES[quality] then
 			table.insert(failures, `{place.Name}: {quality} shows {triangles} triangles, at most {TRIANGLES[quality]}`)
 		end

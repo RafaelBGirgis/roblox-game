@@ -716,7 +716,7 @@ function HudController:Start()
 		if name == "Quality" then
 			menu.SetQuality(value)
 			applyQuality()
-		else
+		elseif name ~= "Level" then
 			menu.SetSwitch(name, value)
 		end
 	end)

@@ -142,7 +142,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			23,
 			each - 170,
 			16,
-			{ TextSize = 11, TextColor3 = Theme.InkSoft }
+			{ TextSize = 12, TextColor3 = Theme.InkSoft }
 		)
 		text(coins, CityWords.Number(now.Coins), each - 124, 4, 66, 38, {
 			Heading = true,
@@ -168,7 +168,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				21,
 				each - 172,
 				22,
-				{ TextSize = 10.5, TextColor3 = Theme.InkSoft, LineHeight = 0.9 }
+				{ TextSize = 11.5, TextColor3 = Theme.InkSoft, LineHeight = 0.9 }
 			)
 			text(row, CityWords.Number(line.Amount), each - 124, 4, 66, 20, {
 				Heading = true,
@@ -177,7 +177,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			text(row, `of {CityWords.Number(line.Limit)}`, each - 124, 22, 66, 12, {
-				TextSize = 11,
+				TextSize = 12,
 				TextColor3 = Theme.InkSoft,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})

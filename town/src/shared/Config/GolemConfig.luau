@@ -94,6 +94,11 @@ local GolemConfig = {
 		Ember = "GolemEmber",
 		Crystal = "GolemCrystal",
 	} :: { [string]: string },
+	-- Golem<kind>Light, with fewer triangles, is worn on a screen beyond this many studs from the camera for each unit of
+	-- body scale, by the quality of the picture. It casts a shadow up to ShadowWithin, likewise.
+	LightBeyond = { High = 12, Medium = 0, Low = 0 } :: { [string]: number },
+	ShadowWithin = { High = 60, Medium = 30, Low = 0 } :: { [string]: number },
+	WearSlack = 1.15, -- a golem goes this much further out before it changes, so that it does not flicker
 	SculptedMaterial = Enum.Material.Plaster, -- a little rough, still bright; SmoothPlastic shines like porcelain (seen in Studio)
 	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
 	SculptedVeils = {

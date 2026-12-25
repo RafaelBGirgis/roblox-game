@@ -35,6 +35,7 @@ type Cell = {
 	At: { Vector3 },
 	Hidden: { boolean }, -- what this controller wants, and has written unless ClearView holds the part
 	Deed: { string | boolean }, -- id of the deed whose folder it is in, or false
+	Shade: { boolean }, -- its shadow was taken away here
 	HiddenCount: number,
 	Least: number, -- longest side of its smallest part (never grows back when parts leave: only costs a look)
 	Most: number,
@@ -63,6 +64,7 @@ local lookedAhead: Vector3? = nil
 local lastEye: Vector3? = nil
 local speed = Vector3.zero -- of the camera, smoothed
 local thinned = false -- half of the grass is left out
+local level = "" -- what shadows are cast at
 local lookedFactor = -1
 local lookedDeed: string? = nil
 local touch = false
@@ -122,6 +124,7 @@ local function cellAt(position: Vector3): Cell
 			At = {},
 			Hidden = {},
 			Deed = {},
+			Shade = {},
 			HiddenCount = 0,
 			Least = math.huge,
 			Most = 0,
@@ -165,6 +168,11 @@ local function add(instance: Instance)
 	cell.At[slot] = at
 	cell.Hidden[slot] = false
 	cell.Deed[slot] = verdict.Deed
+	local shade = instance.CastShadow and not DetailRules.Casts(level, longest)
+	cell.Shade[slot] = shade
+	if shade then
+		instance.CastShadow = false
+	end
 	cell.Least = math.min(cell.Least, longest)
 	cell.Most = math.max(cell.Most, longest)
 	cell.Low = math.min(cell.Low, at.Y)
@@ -194,6 +202,9 @@ local function remove(instance: Instance)
 	else
 		shown -= 1
 	end
+	if cell.Shade[slot] then
+		part.CastShadow = true
+	end
 	local last = #cell.Parts
 	if slot ~= last then
 		local moved = cell.Parts[last]
@@ -202,6 +213,7 @@ local function remove(instance: Instance)
 		cell.At[slot] = cell.At[last]
 		cell.Hidden[slot] = cell.Hidden[last]
 		cell.Deed[slot] = cell.Deed[last]
+		cell.Shade[slot] = cell.Shade[last]
 		places[moved].Slot = slot
 	end
 	cell.Parts[last] = nil
@@ -209,6 +221,7 @@ local function remove(instance: Instance)
 	cell.At[last] = nil
 	cell.Hidden[last] = nil
 	cell.Deed[last] = nil
+	cell.Shade[last] = nil
 	if last == 1 then
 		cells[cell.Key] = nil -- one still in `queue` or `fresh` is empty and costs nothing
 	end
@@ -284,12 +297,16 @@ local function look(cell: Cell, eye: Vector3, ahead: Vector3, factor: number, de
 	return count
 end
 
+local function levelNow(): string
+	return DetailRules.Level(Settings.GetQuality(), Settings.Level(), touch)
+end
+
 local function factorNow(): number
 	local store = controllers.TownStore
 	if store ~= nil and store.IsFighting() == true then
 		return 0 -- on Battle Isle or in the Deep it rests: everything is as the server made it
 	end
-	return DetailRules.Factor(Settings.GetQuality(), touch)
+	return DetailRules.Factor(levelNow(), false)
 end
 
 local function unwatch()
@@ -297,8 +314,11 @@ local function unwatch()
 		connection:Disconnect()
 	end
 	table.clear(connections)
-	for part in places do
+	for part, place in places do
 		part.LocalTransparencyModifier = 0
+		if place.Cell.Shade[place.Slot] then
+			part.CastShadow = true
+		end
 	end
 	table.clear(places)
 	table.clear(cells)
@@ -345,10 +365,10 @@ local function step(dt: number)
 	if camera == nil or root == nil then
 		return
 	end
-	local thin = DetailRules.ThinsGrass(Settings.GetQuality(), touch)
-	if thin ~= thinned then
-		thinned = thin
-		watch(root) -- each part is told anew whether it is one of the spare ones
+	local thin = DetailRules.ThinsGrass(levelNow(), touch)
+	if thin ~= thinned or levelNow() ~= level then
+		thinned, level = thin, levelNow()
+		watch(root) -- each part is told anew whether it is one of the spare ones, and whether it casts a shadow
 	end
 	local eye = camera.CFrame.Position
 	local ahead = foresee(eye, dt)
@@ -406,7 +426,8 @@ end
 function DetailController:Init(all: { [string]: any })
 	controllers = all
 	touch = UserInputService.TouchEnabled
-	thinned = DetailRules.ThinsGrass(Settings.GetQuality(), touch)
+	level = levelNow()
+	thinned = DetailRules.ThinsGrass(level, touch)
 	for id in RegionConfig.Regions do
 		folders[id] = true
 	end

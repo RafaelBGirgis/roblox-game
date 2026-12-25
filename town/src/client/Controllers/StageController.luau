@@ -179,7 +179,8 @@ function StageController:Init(controllers: { [string]: any })
 	if StageController.People then
 		StageController.People.Start(StageController.Renderer, folder)
 	end
-	useQuality(Quality.Name(picker))
+	Settings.SetMeasured(Quality.Name(picker))
+	useQuality(Settings.Level())
 	store.Changed:Connect(onChanged)
 	store.Removed:Connect(forget)
 	store.Event:Connect(onEvent)
@@ -204,6 +205,7 @@ function StageController:Start()
 	local broken = false
 	RunService.RenderStepped:Connect(function(dt: number)
 		if chosen == "Auto" and Quality.Step(picker, dt) then
+			Settings.SetMeasured(Quality.Name(picker))
 			useQuality(Quality.Name(picker))
 		end
 		if StageController.People and not broken then

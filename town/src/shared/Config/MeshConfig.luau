@@ -19,6 +19,12 @@ local MeshConfig = {
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
+		-- The same bodies with fewer triangles (art/golem/light.py): for phones, and for everybody from far away
+		GolemFieldstoneLight = { Order = 2 },
+		GolemClayLight = { Order = 2, Lazy = true },
+		GolemSlateLight = { Order = 2, Lazy = true },
+		GolemEmberLight = { Order = 2, Lazy = true },
+		GolemCrystalLight = { Order = 2, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
 		CityHomes = { Order = 3 },
 		CityProps = { Order = 3 },

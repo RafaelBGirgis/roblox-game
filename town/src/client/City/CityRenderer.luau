@@ -41,6 +41,7 @@ local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
 local Models = require(City.Models)
+local Shade = require(City.Models.Shade)
 local Crumble = require(City.Parent.Town.Crumble)
 local Kit = require(City.Parent.Town.Kit)
 
@@ -1890,6 +1891,7 @@ function CityRenderer.SetQuality(name: QualityName)
 		return
 	end
 	quality = name
+	Shade.Set(name)
 	for _, town in towns do
 		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
 		town.Squeeze = 1

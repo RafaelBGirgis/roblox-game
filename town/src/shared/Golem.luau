@@ -227,6 +227,7 @@ local function meshesOf(kind: string): Instance?
 		return nil
 	end
 	Meshes.Want(set)
+	Meshes.Want(set .. "Light")
 	return Meshes.Find(set)
 end
 
@@ -491,6 +492,47 @@ function Golem.SetLids(shell: Instance, scale: number, share: number, frown: num
 			part.Size = Vector3.new(lid.Size.X, height, lid.Size.Z) * scale
 			weld.C0 = CFrame.new(Vector3.new(at.X * side, at.Y, at.Z) * scale)
 				* CFrame.Angles(0, 0, math.rad(frown) * side)
+		end
+	end
+end
+
+-- What a sculpted golem looks like from `far` studs away: with the light meshes, and with a shadow. `light` and `shadow` say
+-- how it looks already.
+function Golem.Wears(level: string, far: number, scale: number, light: boolean, shadow: boolean): (boolean, boolean)
+	local slack = GolemConfig.WearSlack
+	local full = (GolemConfig.LightBeyond[level] or 0) * scale * (if light then 1 else slack)
+	local shade = (GolemConfig.ShadowWithin[level] or 0) * scale * (if shadow then slack else 1)
+	return far > full, far < shade
+end
+
+-- Gives the stones of a sculpted shell the full or the light meshes, on this screen only; parts, sizes and welds stay.
+-- False while those meshes are not there: then the golem keeps what it wears.
+function Golem.Wear(shell: Instance, kind: string, light: boolean): boolean
+	local set = GolemConfig.Sculpted[kind]
+	local meshes = if set then Meshes.Find(if light then set .. "Light" else set) else nil
+	if meshes == nil then
+		return false
+	end
+	for _, part in shell:GetChildren() do
+		if part:IsA("MeshPart") and part:GetAttribute(Golem.Sculpted) == true then
+			local template = meshes:FindFirstChild(part.Name)
+			if template and template:IsA("MeshPart") then
+				part:ApplyMesh(template)
+			end
+		end
+	end
+	return true
+end
+
+-- The shadow of a sculpted shell, on this screen only. The stones over the chest never cast one.
+function Golem.Shade(shell: Instance, on: boolean)
+	for _, part in shell:GetChildren() do
+		if
+			part:IsA("BasePart")
+			and part:GetAttribute(Golem.Sculpted) == true
+			and part:GetAttribute("ShutAt") == nil
+		then
+			part.CastShadow = on
 		end
 	end
 end
