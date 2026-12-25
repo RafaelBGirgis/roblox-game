@@ -8,7 +8,7 @@ export type CloudPart = { Part: Part, Offset: CFrame }
 
 local CloudModel = {}
 
-local WIDE = 130 / 55 -- of a cloud's radius
+local WIDE = 130 / 90 -- of the radius it rains in
 local LIFT = 8 -- over the middle that Shared/World/Weather gives
 
 function CloudModel.Build(parent: Instance): { CloudPart }

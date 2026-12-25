@@ -73,6 +73,9 @@ end
 Stub.New = new
 Stub.Data = data
 
+-- Bursts of particles are nothing to look at here
+function methods.Emit() end
+
 meta.__index = function(self, key)
 	local own = data[self]
 	if methods[key] then

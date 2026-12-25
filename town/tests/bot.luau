@@ -379,7 +379,12 @@ return function(h)
 			local function festival()
 				local best
 				for id, config in FestivalConfig do
-					local fits = (config.Need.Night == nil or night) and (id ~= "QuietFeast" or not night)
+					-- What needs the night is worth the walk if it is still night at the end of it
+					local spot = SPOTS[FESTIVAL_PLACES[id]]
+					local far = if spot then math.sqrt((spot.X - bot.X) ^ 2 + (spot.Z - bot.Z) ^ 2) else 0
+					local stay = far / (WorldConfig.RunSpeed * 0.75) + config.Need.Still + config.HoldSeconds
+					local dark = night and isNight(state.Clock + stay)
+					local fits = (config.Need.Night == nil or dark) and (id ~= "QuietFeast" or not night)
 					if
 						fits
 						and (config.Building == nil or finished(config.Building))
