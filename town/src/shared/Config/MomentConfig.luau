@@ -17,10 +17,18 @@ local Moments: { Moment } = {
 		Name = "The Green Breath",
 		Text = "The Rooted One breathes out, and the whole Elderwood moves.",
 	},
-	{ Region = "Frostcrown", Name = "The Long Breath", Text = "The Snowed-in One sighs, and fog rolls down the slope." },
+	{
+		Region = "Frostcrown",
+		Name = "The Long Breath",
+		Text = "The Snowed-in One sighs, and fog rolls down the slope.",
+	},
 	{ Region = "Shallows", Name = "The Silver Tide", Text = "The Wader stirs, and the herring rise round his hand." },
 	{ Region = "Downs", Name = "The Deep Breath", Text = "The Breathing One draws breath, and the wheat bows down." },
-	{ Region = "RedSteps", Name = "The Ember's Sigh", Text = "The Ember sighs in his sleep, and sparks rise from his chest." },
+	{
+		Region = "RedSteps",
+		Name = "The Ember's Sigh",
+		Text = "The Ember sighs in his sleep, and sparks rise from his chest.",
+	},
 	{ Region = "Rest", Name = "The Hum", Text = "The four sleepers of Giants' Rest hum, and their runes wake." },
 }
 

@@ -7,6 +7,7 @@ local Loader = require("./roblox_loader")
 local ROOT = "src/server/Sculpture"
 local GOLEM, LIGHT = 80_000, 34_000 -- a whole golem, full and light
 local ROCK, ROCK_LIGHT = 40_000, 12_500 -- and all the rock that can be packed onto it
+local CLIFF, CLIFF_LIGHT = 60_000, 14_500 -- and every ledge that can open in it, settled
 local ALWAYS = 460_000 -- all sets that every client gets at the start
 local MESHES = 1_300 -- different meshes among them
 
@@ -64,6 +65,39 @@ end
 for kind, set in Sculpted do
 	compare(kind, set, GOLEM, LIGHT, `python3 art/golem/light.py {kind}`)
 	compare(`rock on {kind}`, "Mass" .. kind, ROCK, ROCK_LIGHT, "art/golem/mass.py thin")
+end
+
+-- Cliff villages: a few shapes, shown many times
+do
+	local CliffConfig = Loader.Require("src/shared/Config/CliffConfig.luau")
+	local MassConfig = Loader.Require("src/shared/Config/MassConfig.luau")
+	local GolemCliffs = Loader.Require("src/shared/GolemCliffs.luau")
+	local levels, settled = {}, {}
+	for part, every in CliffConfig.LevelsPerLedge do
+		levels[part] = MassConfig.MostLevel
+		settled[part] = table.create(MassConfig.MostLevel // every, "Homes")
+	end
+	for kind in Sculpted do
+		for more, most in { [""] = CLIFF, Light = CLIFF_LIGHT } do
+			local total, count, each = 0, 0, {}
+			for _, piece in GolemCliffs.Pieces(kind, levels, settled) do
+				local set = piece.Set .. more
+				each[set] = each[set] or {}
+				local shape = each[set][piece.Shape]
+				if shape == nil then
+					local text = fs.readFile(`{ROOT}/{set}/{piece.Shape}_1.luau`)
+					shape = buffer.readu32(
+						Sculpture.Decode(string.sub(string.match(text, 'return "([^"]*)"') or "", 1, 16)),
+						4
+					)
+					each[set][piece.Shape] = shape
+				end
+				total += shape
+				count += 1
+			end
+			check(total <= most, `cliffs on {kind} {more}: {total} triangles in {count} pieces, at most {most}`)
+		end
+	end
 end
 print(if failed == 0 then "phone limits: all checks passed" else `phone limits: {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)

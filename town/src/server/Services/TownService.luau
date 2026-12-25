@@ -23,13 +23,19 @@ local GridConfig = require(Shared.Config.GridConfig)
 local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+local CliffConfig = require(Shared.Config.CliffConfig)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local MassConfig = require(Shared.Config.MassConfig)
+local Parties = require(Shared.Sim.Parties)
+local PartyConfig = require(Shared.Config.PartyConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 local Remotes = require(Shared.Remotes)
+local RealmConfig = require(Shared.Config.RealmConfig)
 local SaveConfig = require(Shared.Config.SaveConfig)
 local SendConfig = require(Shared.Config.SendConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local Types = require(Shared.Types)
+local TradeConfig = require(Shared.Config.TradeConfig)
 local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 
@@ -111,7 +117,7 @@ end
 -- What the golem's power and its packed rock mean to its body.
 local function strengthen(player: Player, state: KingdomState)
 	services.BodyService:SetPower(player, state.Power)
-	services.BodyService:SetMass(player, state.Mass)
+	services.BodyService:SetMass(player, state.Mass, state.Cliffs)
 end
 
 -- Weather and water don't reach a town whose golem is in the Deep, nobody else can visit, and the place far above a
@@ -416,6 +422,20 @@ local function onCarve(player: Player, grid: unknown, tool: unknown, points: unk
 	afterStroke(player, state, id, count, reason)
 end
 
+-- The stairs to a storey over a cavern (STOREYS.md)
+local function onOpenStorey(player: Player, storey: unknown)
+	if
+		not Validate.Key(storey, GridConfig.Grids :: any)
+		or GridConfig.Grids[storey :: KingdomTypes.GridId].Kind ~= "Storey"
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.OpenStorey(state, storey :: KingdomTypes.GridId))
+	end
+end
+
 -- A row of plots: built where it can be paid now, if the player wants that, and planned where not.
 local function onPlan(player: Player, kind: unknown, grid: unknown, plots: unknown, turn: unknown, now: unknown)
 	if
@@ -514,6 +534,63 @@ local function onSend(player: Player, place: unknown, people: unknown, seconds: 
 	end
 end
 
+-- A party into the mine: with its player if there are no seconds, which is DeepService's business, or alone
+local function onParty(player: Player, level: unknown, hero: unknown, crew: unknown, seconds: unknown)
+	local clean = Parties.Clean(crew)
+	if
+		clean == nil
+		or not Validate.Integer(level, 1, #PartyConfig.Depths)
+		or not Validate.Key(hero, PartyConfig.Heroes :: any)
+		or not Validate.Integer(seconds, 0, LONGEST_EXPEDITION)
+	then
+		return
+	end
+	local state = openTown(player)
+	if state == nil then
+		return
+	end
+	local shut = Unlocks.Refusal(state, "Deep")
+	if shut then
+		answer(player, state, false, shut)
+	elseif seconds == 0 then
+		if services.DeepService then
+			services.DeepService:Lead(player, level :: number, hero :: string, clean)
+		end
+	else
+		answer(player, state, KingdomSim.SendParty(state, level :: number, hero :: string, clean, seconds :: number))
+	end
+end
+
+-- A caravan to a little kingdom (TRADE.md). It sets out from where the golem stands, which TradeService keeps up to date.
+local function onSendCaravan(player: Player, realm: unknown, good: unknown, back: unknown, again: unknown)
+	if
+		not Validate.Key(realm, RealmConfig.Realms :: any)
+		or not Validate.Key(good, TradeConfig.Worth :: any)
+		or not (back == "Coins" or Validate.Key(back, TradeConfig.Worth :: any))
+		or not Validate.Boolean(again)
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(
+			player,
+			state,
+			KingdomSim.SendCaravan(state, realm :: string, good :: string, back :: string, again :: boolean)
+		)
+	end
+end
+
+local function onCaravanAgain(player: Player, id: unknown, again: unknown)
+	if not Validate.Integer(id, 1, MAX_ID) or not Validate.Boolean(again) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.CaravanAgain(state, id :: number, again :: boolean))
+	end
+end
+
 local function onTrain(player: Player, kind: unknown)
 	if not Validate.Key(kind, BoardingConfig.Kinds :: any) then
 		return
@@ -566,6 +643,39 @@ local function onPackMass(player: Player, part: unknown, more: unknown)
 	end
 end
 
+local function onSettleCliff(player: Player, part: unknown, kind: unknown)
+	if
+		not Validate.Key(part, CliffConfig.LevelsPerLedge :: any)
+		or not (kind == false or Validate.Key(kind, CliffConfig.Kinds :: any))
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		local wanted = if type(kind) == "string" then kind else nil
+		local shut = if wanted then Unlocks.Refusal(state, "Mass") else nil
+		if shut then
+			answer(player, state, false, shut)
+			return
+		end
+		local done, reason = KingdomSim.SettleCliff(state, part :: string, wanted)
+		if done then
+			strengthen(player, state)
+		end
+		answer(player, state, done, reason)
+	end
+end
+
+local function onBuildLink(player: Player, link: unknown)
+	if not Validate.Key(link, LinkConfig.Links :: any) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.Link(state, link :: string))
+	end
+end
+
 local function onBuyPower(player: Player, id: unknown)
 	if not Validate.Key(id, PowerConfig :: any) then
 		return
@@ -588,6 +698,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("Build", onBuild)
 	Remotes.OnServerEvent("Paint", onPaint)
 	Remotes.OnServerEvent("Carve", onCarve)
+	Remotes.OnServerEvent("OpenStorey", onOpenStorey)
 	Remotes.OnServerEvent("Plan", onPlan)
 	Remotes.OnServerEvent("Unplan", onUnplan)
 	Remotes.OnServerEvent("PlansWait", onPlansWait)
@@ -597,10 +708,15 @@ function TownService:Start()
 	onId("Remove", KingdomSim.Remove)
 	onId("Unpack", KingdomSim.Unpack)
 	Remotes.OnServerEvent("SendExpedition", onSend)
+	Remotes.OnServerEvent("PartyGo", onParty)
+	Remotes.OnServerEvent("SendCaravan", onSendCaravan)
+	Remotes.OnServerEvent("CaravanAgain", onCaravanAgain)
 	Remotes.OnServerEvent("Train", onTrain)
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
 	Remotes.OnServerEvent("PackMass", onPackMass)
+	Remotes.OnServerEvent("SettleCliff", onSettleCliff)
+	Remotes.OnServerEvent("BuildLink", onBuildLink)
 	Remotes.OnServerEvent("GrowHeart", onGrowHeart)
 
 	Players.PlayerAdded:Connect(explainWait)
@@ -726,6 +842,41 @@ function TownService:BuyPower(player: Player, id: string): (boolean, string?)
 		services.StateService:Touch(state.TownId)
 	end
 	return done, reason
+end
+
+-- A party its player leads sets out: its Id, or nil and why not. ReturnParty ends it.
+function TownService:LeadParty(player: Player, level: number, hero: string, crew: KingdomTypes.Crew): (number?, string?)
+	local state = towns[player]
+	if state == nil or fights[player] then
+		return nil, "Your town is not ready yet."
+	end
+	local id, reason = Parties.Lead(state, level, hero, crew)
+	if id then
+		services.StateService:Touch(state.TownId)
+	end
+	return id, reason
+end
+
+-- They are home; `hurt` are those who were knocked out, by kind.
+function TownService:ReturnParty(player: Player, id: number, hurt: KingdomTypes.Crew)
+	local state = towns[player]
+	if state then
+		Parties.Return(state, id, hurt)
+		services.StateService:Touch(state.TownId)
+	end
+end
+
+-- The hero has learned something. Returns their level now, and the share of the way to the next.
+function TownService:TeachHero(player: Player, hero: string, experience: number): (number, number)
+	local state = towns[player]
+	if state == nil then
+		return 1, 0
+	end
+	if experience > 0 then
+		Parties.Teach(state, hero, experience)
+		services.StateService:Touch(state.TownId)
+	end
+	return Parties.HeroLevel(state, hero)
 end
 
 -- What a golem did down there, see KingdomSim.CountDeep.

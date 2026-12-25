@@ -103,13 +103,13 @@ Golem.Dress(model, SCALE, "Fieldstone", 5)
 GolemMass.Show(model, SCALE, { LeftArm = 3 })
 check(count(rockOf(model.Golem)) == 0 and not wanted.MassFieldstone, "plain stones wear no rock")
 
-sets.GolemFieldstone = blocks(GolemData.Fieldstone)
+sets.GolemFieldstoneLight = blocks(GolemData.Fieldstone)
 local shell = Golem.Dress(model, SCALE, "Fieldstone", 5)
 GolemMass.Show(model, SCALE, {})
 check(not wanted.MassFieldstone, "a golem without rock asks for no meshes")
 GolemMass.Show(model, SCALE, { LeftArm = 3 })
 check(wanted.MassFieldstone and count(rockOf(shell)) == 0, "the first rock asks for them")
-sets.MassFieldstone = blocks(MassData.Fieldstone)
+sets.MassFieldstoneLight = blocks(MassData.Fieldstone)
 GolemMass.Show(model, SCALE, { LeftArm = 3 })
 local rock = rockOf(shell)
 check(count(rock) == 3 and rock.MassLeftArm2, "three pieces on the left arm, none elsewhere")
@@ -184,13 +184,13 @@ do
 		}
 	end
 	check(wanted.MassFieldstoneLight, "the light rock is asked for with the full one")
-	check(not GolemMass.Wear(fake, "Fieldstone", true) and asked == 0, "without light meshes it keeps the full ones")
-	local before = sets.MassFieldstone
+	check(not GolemMass.Wear(fake, "Fieldstone", false) and asked == 0, "without full meshes it keeps the light ones")
+	local before = sets.MassFieldstoneLight
 	sets.MassFieldstoneLight, sets.MassFieldstone = set(), set()
 	check(GolemMass.Wear(fake, "Fieldstone", true) and asked == 14, "light: every piece changes")
 	check(GolemMass.Wear(fake, "Fieldstone", false) and asked == 28, "full: every piece changes back")
 	worn = {}
-	sets.MassFieldstoneLight, sets.MassFieldstone = nil, before
+	sets.MassFieldstoneLight, sets.MassFieldstone = before, nil
 	check(GolemMass.Wear(fake, "Fieldstone", true), "no rock: nothing to wait for")
 end
 Golem.Shade(shell, false)

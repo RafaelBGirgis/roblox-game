@@ -38,6 +38,7 @@ local CityBuildView = require(Ui.CityBuildView)
 local CityCarve = require(Ui.CityCarve)
 local CityCheck = require(Ui.CityCheck)
 local CityFeed = require(Ui.CityFeed)
+local CityFloors = require(Ui.CityFloors)
 local CityLand = require(Ui.CityLand)
 local CityLayout = require(Ui.CityLayout)
 local CityMarks = require(Ui.CityMarks)
@@ -80,7 +81,10 @@ type Pointer = {
 }
 -- `Waits`: the room for it is being dug
 -- `Room`: all it lacks there is that rock is dug away, or that the ceiling is raised (CityCarve.Room)
-type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string? }
+-- `Road`: what touches it where it would stand (Plan.road)
+type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string?, Road: Road? }
+-- `Touching`: the cells of road beside it; `Missing`: the few squares of road that would join it to the town
+type Road = { Joined: boolean, Touching: { number }, Missing: { number }? }
 
 local STEP_NAME = "KingdomBuild"
 local BUILD = RemoteConfig.Build
@@ -88,6 +92,8 @@ local WINDOW, MAX_CALLS = (BUILD.WindowSeconds or 2) + 0.2, (BUILD.MaxCalls or 8
 local KEYS_ACTION, PAN_ACTION, WAY_ACTION = "KingdomKeys", "KingdomPan", "KingdomWay"
 -- Over Roblox's own keys: its camera zooms with I and O and turns with the arrows, and would do so at the same time
 local OVER_ROBLOX = Enum.ContextActionPriority.High.Value
+-- With a mouse the thing in hand follows on the way to a key beside it, so that a key on the keyboard does it too
+local ROAD_KEY = { Touch = "Add the road", Keys = "Press J: add the road", Gamepad = "Press Y: add the road" }
 local NO_FLOOR = "There is no floor under it."
 local CAVERN_KEYS = 6 -- Build, and the brushes of a cavern (CityWords.Tools)
 local TOGGLE_REST = 0.5 -- keeps Sit well inside its rate limit
@@ -214,6 +220,7 @@ Act.eye = require(Ui.CityCamera) -- the city view's camera, for what CameraContr
 -- the buildings do by Ui/CityCheck. Here is only what the screen is at.
 type Planning = {
 	lifted: (state: State) -> State,
+	road: (state: State, kind: string, spot: CityMath.Spot, kept: boolean) -> Road,
 	short: (state: State, kind: string) -> string?,
 	canRow: () -> boolean,
 	rowDrop: () -> (),
@@ -259,6 +266,10 @@ Act.see = {
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
 	List = false, -- the list of plans is open
 	Check = false, -- check mode
+	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
+	AskedAt = 0,
+	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
+	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
 	RowFrom = nil :: CityPlans.Spot?, -- where the row being drawn begins
 	RowTo = nil :: number?, -- the cell it is drawn to
@@ -661,6 +672,9 @@ local function judge(): Verdict?
 			or (if moving then nil else CityWords.Barred(state, kind))
 			or (if spot.Fits or helped then nil else spot.Reason or "That doesn't fit there."),
 	}
+	if spot.Fits and judged.Problem == nil and not isCave(grid) then
+		judged.Road = Plan.road(state, kind, spot, turned)
+	end
 	verdict = judged
 	return judged
 end
@@ -726,6 +740,11 @@ local function statusOf(found: Verdict?, kind: string): (string, boolean)
 		return "Nothing is under it. It needs a floor to stand on.", false
 	elseif not found.Spot.Fits then
 		return `The {CityConfig[kind].Name} needs a bigger room.`, false
+	end
+	local road = found.Road
+	if road and not road.Joined then
+		return if #road.Touching > 0 then "The road beside it doesn't lead to your town." else "No road touches it yet.",
+			true
 	end
 	local fine = if input == "Touch"
 		then "Tap where it goes, then build."
@@ -827,7 +846,8 @@ local function refresh()
 		table.insert(taken, current.Panel)
 	end
 	marks.SetTaken(taken)
-	view.SetPlaces(CityFeed.Places(state, goal), grid)
+	view.SetPlaces(CityFeed.Places(state, goal, grid), CityFloors.Ground(grid))
+	view.SetFloors(CityFloors.List(state, grid))
 	showHeader(state)
 	if mode == "Cards" then
 		local wanted = if goal then goal.Kind else nil
@@ -1237,6 +1257,36 @@ local function place()
 	end
 end
 
+-- Lays the road that is missing, and keeps the thing in hand; false if nothing of that kind is missing.
+function Act.joinRoad(): boolean
+	local found, state = if held then judge() else nil, future()
+	local cells = if found and found.Road then found.Road.Missing else nil
+	if found == nil or state == nil or cells == nil then
+		return false
+	end
+	local spot = found.Spot
+	local count, reason = strokes.Carve(grid, cells, "Road", state)
+	lastStroke = os.clock()
+	-- It stays where it is and as it is turned
+	cursor, turn, turned = spot.Plot, spot.Turn, true
+	forget()
+	if count < #cells then
+		refuse(reason or "A road can't go there.")
+	else
+		play("Place")
+		Feel.Buzz("Place")
+	end
+	refresh()
+	return true
+end
+
+-- The key beside the thing in hand: the road, else as the key in the bar.
+function Act.help()
+	if not Act.joinRoad() then
+		place()
+	end
+end
+
 function Act.turnHeld()
 	if held and not isCave(grid) then
 		local found = judge()
@@ -1269,6 +1319,42 @@ local function hold(kind: string?)
 		view.FocusCard(nil)
 	end
 	forget()
+end
+
+-- Which road touches a building where it would stand, and which squares are missing if none leads to the town. Its door turns
+-- to them unless the player has turned it.
+function Plan.road(state: State, kind: string, spot: CityMath.Spot, kept: boolean): Road
+	local touching, joined = Grid.Access(state, grid, kind, spot.Plot, spot.Turn)
+	local road: Road = { Joined = joined, Touching = touching }
+	if joined then
+		return road
+	end
+	local there: Building = {
+		Id = 0,
+		Kind = kind,
+		Grid = grid,
+		Plot = spot.Plot,
+		Turn = spot.Turn,
+		Level = 1,
+		Health = 1,
+		Progress = 1,
+		Work = 0,
+	}
+	local missing = Act.gap.Missing(state, there, CityUiConfig.RoadOffer)
+	road.Missing = missing
+	if missing and not kept and #touching == 0 then
+		for more = 0, 3 do
+			local face = (spot.Turn + more) % 4
+			if
+				table.find(Grid.Front(grid, kind, spot.Plot, face), missing[1])
+				and Grid.Fits(state, grid, kind, spot.Plot, face)
+			then
+				spot.Turn = face
+				break
+			end
+		end
+	end
+	return road
 end
 
 -- Another open part of the golem where a kind can stand, the one with room first.
@@ -1511,7 +1597,7 @@ function Plan.planHold(info: CityBuildView.Hold, state: State, kind: string, fou
 	elseif fits and Plan.short(state, kind) then
 		info.Place, info.Good = "Plan it", true
 		info.Status = if Act.plans.Waits() then "It waits with your other plans." else "Built when the goods are there."
-	elseif fits and rows and input == "Keys" then
+	elseif fits and rows and input == "Keys" and not (found and found.Road and not found.Road.Joined) then
 		info.Status = "Click where it goes. Drag for a row."
 	end
 	info.Plan = planner and fits and count <= 1
@@ -2171,6 +2257,15 @@ end
 
 -- Going from part to part ----------------------------------------------------------------------------
 
+-- How many keys for floors this ground may need: 0 where there is only one; nil in a game without floors above each other.
+function Act.floorsOf(id: GridId): number?
+	if #CityFloors.Of("Chest") == 1 then
+		return nil
+	end
+	local count = #CityFloors.Of(id)
+	return if count > 1 then count else 0
+end
+
 function relayout()
 	if canvas.W <= 0 then
 		return
@@ -2178,9 +2273,10 @@ function relayout()
 	-- Open land fills the screen; the caves keep their panel beside them
 	local new = if isCave(grid)
 		then CityLayout.Build(canvas.W, canvas.H)
-		else CityLayout.City(canvas.W, canvas.H, if Carve.Is(grid) then CAVERN_KEYS else nil)
+		else CityLayout.City(canvas.W, canvas.H, if Carve.Is(grid) then CAVERN_KEYS else nil, Act.floorsOf(grid))
 	layout = new
-	Act.see.LaidFor = Carve.Is(grid)
+	Act.see.LaidFor = Act.floorsOf(grid)
+	Act.see.LaidRock = Carve.Is(grid)
 	view.Apply(new, canvas.Input)
 	marks.Apply(new.Free, canvas.Input, CityMarks.Taken(new))
 	if isOpen then
@@ -2192,7 +2288,10 @@ end
 -- Caverns lie on the hero's stage alone (CAVERNS.md): from a golem's body they can't be planned in, and the camera would
 -- have nothing to look at. Says so, and whether that is so for this grid.
 function Act.isAway(id: GridId, quiet: boolean?): boolean
-	if CityMath.IsThere(hostNow(), id) then
+	local hero = controllers.InsideController
+	-- The stage has the decks as well, under no sky: without walking there on foot they are planned outside
+	local under = Inside.On() and not Act.onFoot and hero ~= nil and hero.IsInside()
+	if CityMath.IsThere(hostNow(), id) and not (under and GridConfig.Grids[id].Kind == "Deck") then
 		return false
 	end
 	if not quiet then
@@ -2238,7 +2337,14 @@ end
 
 -- From a cave to open land, and back, the screen is laid out anew.
 function Act.fitLayout()
-	if layout and ((layout.City == true) == isCave(grid) or Act.see.LaidFor ~= Carve.Is(grid)) then
+	if
+		layout
+		and (
+			(layout.City == true) == isCave(grid)
+			or Act.see.LaidRock ~= Carve.Is(grid)
+			or Act.see.LaidFor ~= Act.floorsOf(grid)
+		)
+	then
 		relayout()
 	end
 end
@@ -2249,6 +2355,7 @@ function setGrid(id: GridId)
 		id = if state and state.Open[lastDeck] then lastDeck else CityUiConfig.FirstGrid
 	end
 	release()
+	local stays = isOpen and grid ~= id and CityFloors.Ground(grid) == CityFloors.Ground(id)
 	grid = id
 	Act.see.Tiles, Act.see.AsideAt, Act.see.AsideTries = false, 0, 0
 	Act.fitLayout()
@@ -2260,7 +2367,7 @@ function setGrid(id: GridId)
 	local state = mine()
 	if state and tool ~= "Place" and not table.find(CityWords.Tools(state, id), tool) then
 		-- From rock to open land the brush changes with the ground
-		tool = if CityLand.IsRock(id) then "Dig" else "Road"
+		tool = if CityLand.IsRock(id) then "Dig" elseif CityFloors.IsStorey(id) then "Floor" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
 		held, Act.see.Moving = nil, nil
@@ -2268,7 +2375,9 @@ function setGrid(id: GridId)
 	marks.Clear()
 	forget()
 	controllers.StageController.SetFocus(id)
-	if state then
+	if state and stays then
+		controllers.CameraController.FocusDistrict(id) -- the same place on another floor
+	elseif state then
 		lookAt(CityMath.Home(state, id))
 	end
 	refresh()
@@ -2288,7 +2397,7 @@ function Act.stepGrid(direction: number)
 		return
 	end
 	local order = CityWords.GridOrder
-	local index = table.find(order, grid) or 1
+	local index = table.find(order, CityFloors.Ground(grid)) or 1
 	for _ = 1, #order do
 		index = (index - 1 + direction) % #order + 1
 		if state.Open[order[index]] and not Act.isAway(order[index], true) then
@@ -2296,8 +2405,51 @@ function Act.stepGrid(direction: number)
 		end
 	end
 	play("Pick")
-	if order[index] ~= grid then
+	if order[index] ~= CityFloors.Ground(grid) then
 		setGrid(order[index])
+	end
+end
+
+-- One floor up or down in the same cave
+function Act.stepFloor(way: number)
+	local state = mine()
+	local id = if state then CityFloors.Step(state, grid, way) else nil
+	if id then
+		play("Pick")
+		setGrid(id)
+	end
+end
+
+-- The key of a floor that isn't there yet: the server is asked for it, and the view goes there once it is.
+function Act.newFloor(id: string)
+	local state = mine()
+	if state == nil then
+		return
+	end
+	for _, floor in CityFloors.List(state, id :: GridId) do
+		if floor.Id == id and floor.Look == "New" then
+			if floor.Can then
+				play("Place")
+				Act.see.NewFloor, Act.see.AskedAt = floor.Id :: GridId, os.clock()
+				Remotes.FireServer("OpenStorey", id)
+			else
+				refuse(floor.Text)
+			end
+			return
+		end
+	end
+end
+
+-- The floor that was asked for is there: to it, unless the player has gone on to something else.
+function Act.meetFloor(state: State)
+	local id: GridId? = Act.see.NewFloor
+	if id and state.Open[id] == true then
+		Act.see.NewFloor = nil
+		if isOpen and CityFloors.Ground(id) == CityFloors.Ground(grid) and not pointer and not held then
+			setGrid(id)
+		end
+	elseif id and os.clock() - Act.see.AskedAt > UiConfig.PendingSeconds then
+		Act.see.NewFloor = nil
 	end
 end
 
@@ -2687,12 +2839,26 @@ function Draw.hold(state: State, host: Model, time: number)
 			Draw.dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
 		end
 	end
+	-- The road that touches it, or the squares of road that would join it
+	local road = if #row <= 1 then found.Road else nil
+	if road then
+		for _, cell in if road.Joined then road.Touching else road.Missing or {} do
+			Draw.dot(
+				middleOf(cell),
+				math.max(8, Draw.widthOf(cell) * 0.55),
+				if road.Joined then Theme.Leaf else Theme.Honey,
+				0.2,
+				true
+			)
+		end
+	end
 	local low, high = Draw.cornersOf(kind, spot.Plot, spot.Turn)
 	local help: { Icon: string, Text: string }? = nil
 	if found.Problem == nil and not found.Waits and not (pointer and pointer.Moved) then
 		help = if spot.Floor
 			then { Icon = "Floor", Text = "Put a floor here" }
 			elseif spot.Dig then { Icon = "Dig", Text = "Dig it out" }
+			elseif road and road.Missing then { Icon = "Road", Text = ROAD_KEY[Screen.Input()] }
 			else nil
 	end
 	if low and high then
@@ -2702,8 +2868,14 @@ function Draw.hold(state: State, host: Model, time: number)
 			Plate = isCave(grid),
 			Good = good,
 			Calm = found.Waits,
+			Warn = good and road ~= nil and not road.Joined,
 			Text = if good
-				then (if #row > 1 then `{#row} in a row` else nil)
+				then (if #row > 1
+					then `{#row} in a row`
+					elseif road == nil then nil
+					elseif road.Joined then "Road access"
+					elseif #road.Touching > 0 then "This road is cut off"
+					else "No road access")
 				elseif found.Problem then found.Problem
 				elseif found.Waits then "They are digging here."
 				elseif spot.Floor then NO_FLOOR
@@ -3152,7 +3324,7 @@ local function open(start: (() -> ())?): boolean
 end
 
 -- What was asked for next goes into the hand when it follows on what was just done here.
-local function follow(state: State)
+function Act.follow(state: State)
 	local request = state.Request
 	if request == nil or followed == request.Id then
 		return
@@ -3415,7 +3587,7 @@ function moveCursor(direction: Vector2)
 end
 
 -- Through the cards; past the first or the last one comes the next group.
-local function moveFocus(direction: Vector2)
+function Act.moveFocus(direction: Vector2)
 	area = "Cards"
 	local order = view.Order()
 	local index = if focused then table.find(order, focused) else nil
@@ -3449,9 +3621,9 @@ local function moveFocus(direction: Vector2)
 	view.FocusCard(focused)
 end
 
-local function direct(direction: Vector2, cards: boolean)
+function Act.direct(direction: Vector2, cards: boolean)
 	if modeNow() == "Cards" and cards then
-		moveFocus(direction)
+		Act.moveFocus(direction)
 	else
 		moveCursor(direction)
 	end
@@ -3463,7 +3635,7 @@ function Act.toCards()
 		Act.see.Tiles = true
 		refresh()
 	end
-	moveFocus(Vector2.zero)
+	Act.moveFocus(Vector2.zero)
 end
 
 function Act.accept()
@@ -3613,6 +3785,12 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.RightBracket] = function()
 		Act.stepGrid(1)
 	end,
+	[Enum.KeyCode.PageUp] = function()
+		Act.stepFloor(1)
+	end,
+	[Enum.KeyCode.PageDown] = function()
+		Act.stepFloor(-1)
+	end,
 	[Enum.KeyCode.N] = function()
 		Act.eye.FaceNorth()
 	end,
@@ -3633,7 +3811,14 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Z] = Act.undo,
 	[Enum.KeyCode.Y] = Act.redo,
 	[Enum.KeyCode.F] = Act.seeWhole,
-	[Enum.KeyCode.ButtonY] = Act.undo,
+	[Enum.KeyCode.ButtonY] = function()
+		if not Act.joinRoad() then
+			Act.undo()
+		end
+	end,
+	[Enum.KeyCode.J] = function()
+		Act.joinRoad()
+	end,
 	[Enum.KeyCode.R] = function()
 		if inspecting then
 			Act.repair()
@@ -3673,7 +3858,7 @@ local NUMBERS = {
 }
 
 -- A finger or the left button went down on the land.
-local function pointerDown(input: InputObject)
+function Act.pointerDown(input: InputObject)
 	local touch = input.UserInputType == Enum.UserInputType.Touch
 	if touch then
 		fingers[input] = true
@@ -3735,7 +3920,7 @@ function pointAt(point: Vector2)
 	end
 end
 
-local function pointerMoved(input: InputObject, processed: boolean)
+function Act.pointerMoved(input: InputObject, processed: boolean)
 	local mouse = input.UserInputType == Enum.UserInputType.MouseMovement
 	local at = pointer
 	if at and (at.Input == input or (mouse and not at.Touch)) then
@@ -3779,7 +3964,7 @@ local function pointerMoved(input: InputObject, processed: boolean)
 	end
 end
 
-local function pointerUp(input: InputObject)
+function Act.pointerUp(input: InputObject)
 	fingers[input] = nil
 	if next(fingers) == nil then
 		pinching = false
@@ -3897,7 +4082,7 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 			repeatAt = os.clock() + UiConfig.KeyRepeatFirst
 		end
 		if measure() then
-			direct(direction.Way, direction.Cards)
+			Act.direct(direction.Way, direction.Cards)
 		end
 	elseif ACTIONS[key] then
 		ACTIONS[key]()
@@ -3928,7 +4113,7 @@ function Act.keyUp(key: Enum.KeyCode)
 end
 
 local down: { [Enum.KeyCode]: boolean } = {} -- pressed here, so letting go belongs here too
-local function onKey(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
+function Act.onKey(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
 	local key = input.KeyCode
 	if inputState == Enum.UserInputState.Begin then
 		if UserInputService:GetFocusedTextBox() == nil and Act.keyDown(key) then
@@ -3961,7 +4146,7 @@ function bindKeys()
 		table.insert(keys, key)
 	end
 	table.move(NUMBERS, 1, #NUMBERS, #keys + 1, keys)
-	ContextActionService:BindActionAtPriority(KEYS_ACTION, onKey, false, OVER_ROBLOX, table.unpack(keys))
+	ContextActionService:BindActionAtPriority(KEYS_ACTION, Act.onKey, false, OVER_ROBLOX, table.unpack(keys))
 	-- CameraController turns the view with the right button unless somebody took it
 	ContextActionService:BindActionAtPriority(
 		PAN_ACTION,
@@ -3972,7 +4157,7 @@ function bindKeys()
 	)
 end
 
-local function onBegan(input: InputObject, processed: boolean)
+function Act.onBegan(input: InputObject, processed: boolean)
 	if processed or sheetOpen() then
 		return
 	elseif input.KeyCode == Enum.KeyCode.ButtonY and not isOpen then
@@ -3981,11 +4166,11 @@ local function onBegan(input: InputObject, processed: boolean)
 	end
 	local kind = input.UserInputType
 	if isOpen and (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1) then
-		pointerDown(input)
+		Act.pointerDown(input)
 	end
 end
 
-local function onChanged(input: InputObject, processed: boolean)
+function Act.onChanged(input: InputObject, processed: boolean)
 	if not isOpen then
 		return
 	elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
@@ -4003,17 +4188,17 @@ local function onChanged(input: InputObject, processed: boolean)
 	elseif
 		input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement
 	then
-		pointerMoved(input, processed)
+		Act.pointerMoved(input, processed)
 	end
 end
 
-local function onEnded(input: InputObject)
+function Act.onEnded(input: InputObject)
 	if not isOpen then
 		return
 	end
 	local kind, key = input.UserInputType, input.KeyCode
 	if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
-		pointerUp(input)
+		Act.pointerUp(input)
 	elseif key == Enum.KeyCode.Thumbstick1 then
 		push = Vector2.zero
 	end
@@ -4125,7 +4310,7 @@ function CityController:Init(loaded: { [string]: any })
 		refresh()
 	end)
 	mount.Root.Visible = false
-	marks = CityMarks.new(mount.Root, place)
+	marks = CityMarks.new(mount.Root, Act.help)
 	view = CityBuildView.new(mount.Root, {
 		Done = CityController.Toggle,
 		Goods = function()
@@ -4134,6 +4319,7 @@ function CityController:Init(loaded: { [string]: any })
 		Request = CityController.ShowRequest,
 		Map = Act.openMap,
 		Go = Act.go,
+		NewFloor = Act.newFloor,
 		Tool = setTool,
 		Undo = Act.undo,
 		Redo = Act.redo,
@@ -4178,7 +4364,7 @@ function CityController:Init(loaded: { [string]: any })
 	})
 end
 
-local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
+function Act.onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
 	elseif event.Kind == "LowRoof" then
@@ -4203,7 +4389,7 @@ end
 
 -- The first time the camera goes in by itself: the caves are what this game is about, and nobody should have to look for
 -- them. Who has dug already only gets the arrow on the HUD.
-local function welcome()
+function Act.welcome()
 	if Inside.On() and controllers.InsideController then
 		return -- nobody is made a hero without asking
 	end
@@ -4221,7 +4407,7 @@ local function welcome()
 end
 
 function CityController:Start()
-	ContextActionService:BindActionAtPriority(WAY_ACTION, onKey, false, OVER_ROBLOX, Enum.KeyCode.I, Enum.KeyCode.B)
+	ContextActionService:BindActionAtPriority(WAY_ACTION, Act.onKey, false, OVER_ROBLOX, Enum.KeyCode.I, Enum.KeyCode.B)
 	local welcomed = false
 	-- Also after building mode was closed: the last stroke still has to get there
 	RunService:BindToRenderStep("KingdomSend", Enum.RenderPriority.Camera.Value + 1, function()
@@ -4235,7 +4421,7 @@ function CityController:Start()
 			return
 		elseif not welcomed then
 			welcomed = true
-			task.spawn(welcome)
+			task.spawn(Act.welcome)
 		end
 		for index = #pending, 1, -1 do
 			local entry = pending[index]
@@ -4251,10 +4437,11 @@ function CityController:Start()
 		end
 		Act.plans.Meet(state, patch)
 		forget()
-		follow(state)
+		Act.follow(state)
+		Act.meetFloor(state)
 		refresh()
 	end)
-	controllers.TownStore.Event:Connect(onEvent)
+	controllers.TownStore.Event:Connect(Act.onEvent)
 	local hero: any = controllers.InsideController
 	if Inside.On() and hero then
 		-- Taken out of the golem while planning in a cavern
@@ -4312,9 +4499,9 @@ function CityController:Start()
 			end
 		end)
 	end
-	UserInputService.InputBegan:Connect(onBegan)
-	UserInputService.InputChanged:Connect(onChanged)
-	UserInputService.InputEnded:Connect(onEnded)
+	UserInputService.InputBegan:Connect(Act.onBegan)
+	UserInputService.InputChanged:Connect(Act.onChanged)
+	UserInputService.InputEnded:Connect(Act.onEnded)
 	UserInputService.WindowFocusReleased:Connect(function()
 		if isOpen then
 			letGo()

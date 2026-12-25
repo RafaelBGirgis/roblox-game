@@ -41,6 +41,12 @@ local Steps: { [string]: Step } = {
 		Text = "Build a Wayfarers' Hall and send people out to gather, even while you are away.",
 		Icon = "Expedition",
 	},
+	Trade = {
+		People = 33,
+		Name = "Trade",
+		Text = "Send caravans from your Market to the little kingdoms, for coins or for goods you lack.",
+		Icon = "Caravan",
+	},
 	Battle = {
 		People = 36,
 		Name = "Battle Isle",

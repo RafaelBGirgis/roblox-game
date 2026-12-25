@@ -6,6 +6,7 @@ local rgb = Color3.fromRGB
 export type Act =
 	"Door" -- through a front door and out of sight
 	| "Way" -- into a tunnel to the next district
+	| "Link" -- over a bridge or stairs to the next district (LinkConfig)
 	| "Rope" -- over the edge of the golem and down
 	| "Idle"
 	| "Heart"
@@ -280,6 +281,7 @@ local CityPeopleConfig = {
 
 	-- Tunnels between districts: seconds out of sight
 	WaySeconds = 0.8,
+	StairOut = 0.35, -- cells from the middle of the stairs' way towards their landing, where people go up or down
 	WayDeep = 0.06, -- the steps down from a deck
 	RopeDeep = 0.42,
 	RopeOut = 2.4, -- cells from the last ground, past the bushes on the rim
@@ -322,6 +324,7 @@ local CityPeopleConfig = {
 	Stay = {
 		Door = { 0.8, 2.5 },
 		Way = { 0.8, 0.8 },
+		Link = { 0, 0 },
 		Rope = { 0, 0 },
 		Idle = { 0.6, 2.5 },
 		Heart = { 2, 6 },

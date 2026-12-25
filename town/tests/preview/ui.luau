@@ -651,6 +651,62 @@ do
 	shot("found_icons", box, w, h, "walk")
 end
 
+-- Several floors in a cave: the keys at the side, and the golem cut open
+for name, size in { computer = { 1400, 820 }, phone = { 740, 338 }, upright = { 390, 720 }, tablet = { 1024, 740 } } do
+	for _, mode in { "Look", "Map" } do
+		local w, h = size[1], size[2]
+		local box = root(w, h)
+		local view = CityBuildView.new(box, nothing)
+		local layout = CityLayout.City(w, h, 5, 3)
+		view.Apply(layout, if name == "computer" then "Keys" else "Touch")
+		local floors = {
+			{ Id = "Chest3", Number = 3, Look = "New", Text = "Raise the ceiling to 16 first.", Can = false },
+			{ Id = "Chest2", Number = 2, Look = "Here", Text = "You are here", Can = true },
+			{ Id = "Chest", Number = 1, Look = "Open", Text = "Below", Can = true },
+		}
+		local places = CityFeed.Places(kingdom, nil)
+		for _, place in places do
+			if place.Id == "Chest" then
+				place.Floors = floors
+			elseif place.Id == "Skull" or string.find(place.Id, "Arm") or string.find(place.Id, "Leg") then
+				local open = place.Id == "LeftArm"
+				place.Floors = {
+					{ Id = `{place.Id}2`, Number = 2, Look = if open then "Open" else "New", Text = "", Can = true },
+					{ Id = place.Id, Number = 1, Look = "Open", Text = "", Can = true },
+				}
+			end
+		end
+		view.SetTools({ "Floor", "Road", "Clear" }, "Place", true, true)
+		view.SetPlaces(places, "Chest")
+		view.SetFloors(floors)
+		view.SetGoods(CityWords.Bar(kingdom, layout.GoodsShown))
+		view.SetHeader("Chest, floor 2", "Flour, water, fire: a bakery!", 0.3, "3 of 9")
+		view.SetCorner(true, false, 0, false)
+		view.SetMode(mode)
+		shot(`floors_{name}_{string.lower(mode)}`, box, w, h, "cave")
+	end
+end
+
+-- The page of the town book about cliff villages, as somebody sees it who opened it on a phone
+for name, size in { cliffs_upright = Vector2.new(390, 844), cliffs_wide = Vector2.new(844, 390) } do
+	local BookView = ui("BookView")
+	local state = States.New()
+	state.MostPeople, state.Goods.Wood, state.Goods.Stone = 60, 32, 90
+	state.Mass = { LeftArm = 5, RightArm = 1, Belly = 4 }
+	state.Cliffs = { LeftArm = { "Homes", "Homes", "Garden" }, RightArm = { "Quarry" } }
+	local box = root(size.X, size.Y)
+	local view = BookView.new(box, nothing)
+	view.Set(
+		BookView.Read(state, function()
+			return 0
+		end),
+		{ Cliffs = { Page = true } } -- it opens where something is new
+	)
+	view.Apply(CityLayout.Hud(size.X, size.Y, true, false))
+	view.SetOpen(true)
+	shot(name, box, size.X, size.Y, "walk")
+end
+
 local out = process.args[1] or "/tmp/city_ui.json"
 fs.writeFile(out, serde.encode("json", shots))
 print(`{#shots} screens in {out}`)

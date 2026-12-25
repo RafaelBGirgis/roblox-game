@@ -202,6 +202,12 @@ are `Lazy`.
 
 Measured in Studio on the Mac, one player, no phone (2026-12-25):
 
+- **First look.** On Windows a shape holds the picture up for 40 to 80 ms the first time it is shown (Rafael's PC, Studio 0.751: 208
+  shapes in the first 30 seconds at 11 to 26 frames a second, 125 more when the city view opened). The Mac shows nothing of it, so
+  never call a start smooth because the Mac is. `client/Town/Reveal` therefore shows what stands around a new golem
+  (`LoadingConfig.Warm`) once behind the cover, and fills the pictures on cards one shape at a time, only on cards that can be
+  seen. Golems start in their Light meshes; the full ones are made late. Every new shape costs, however few triangles it has:
+  prefer turning, scaling and tinting one shape over modelling another.
 - Only the sets up to Order 2, what stands around a new golem, are made at full speed, behind the loading cover. The rest follows with
   4 workers and 2 ms of unpacking per frame (`First` and `Later` in MeshConfig). At full speed it took 50 s on Rafael's PC on 2026-12-25
   (i9, RTX 4070, Studio as server and client in one), and the game lagged.
@@ -253,7 +259,7 @@ multiplied by `Settings.Particles()`.
 
 - In view: 500,000 triangles, 500 draw calls. Shadows: 700,000 triangles more, of which scenery at most 320,000.
 - The own golem 700 parts with its town, others 120. Scenery about 1,500 parts.
-- A golem 34,000 triangles in its light set, 80,000 in its full one; all the rock that can be packed onto it 12,500 more, or 40,000. After every `export.py` run `python3 art/golem/light.py <Kind>`.
+- A golem 34,000 triangles in its light set, 80,000 in its full one; all the rock that can be packed onto it 12,500 more, or 40,000, and every cliff village in it 14,500, or 60,000. After every `export.py` run `python3 art/golem/light.py <Kind>`.
 - All sets that everybody gets at the start: 460,000 triangles, 1,300 different meshes. Anything that would go over that has to be `Lazy`.
 - At most 3 lights of the own town, none on Low; no light casts shadows.
 - Memory: 1 GB in all on a phone, as the developer console shows it there. Studio's number holds Studio itself and says nothing.
@@ -326,3 +332,19 @@ a deck. To change its shape:
     python3 art/golem/mass.py make body.json out/ Fieldstone
 
 That writes `Mass<Kind>Light` as well, for phones and far away: `GolemController` changes to it together with the light golem.
+
+## Cliff villages
+
+The packed rock opens ledges: one for each level on an arm, one for every second level on a leg or the belly, none on the head
+(`CliffConfig.LevelsPerLedge`). On a free ledge the player puts homes (beds for settlers), a garden or a quarry
+(`CliffConfig.Kinds`; `KingdomState.Cliffs`, `KingdomSim.SettleCliff`, remote `SettleCliff`, page "Cliffs" in the town book). They
+stand at once, need no workers and no road, and are cleared from the last one on for half of the price. Rock whose ledge is
+taken can't be taken off. They are no districts of `GridConfig`: nothing else is built there, and fights leave them alone.
+
+`Shared/GolemCliffs` puts them on the golem after `GolemMass`: a ledge of the golem's own stone (sets `Cliff<Kind>`), what stands
+on it, and stairs, a bridge or a ladder to an earlier ledge (set `CliffTown`, stretched between the two). All are welded to the
+limb that carries the rock, move outwards with it and keep their size. A few shapes are used many times, so phones draw them
+together; all of them have a light set as well. `tests/cliff_body.luau` keeps them out of rooms and off decks.
+
+    python3 art/golem/cliffs.py town                         after a change of the houses in art/city
+    python3 art/golem/cliffs.py ledges body.json Fieldstone   after a change of the body or of mass.py, for every kind

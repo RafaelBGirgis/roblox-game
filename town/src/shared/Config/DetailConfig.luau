@@ -23,8 +23,7 @@ return {
 	Blades = {
 		["WorldNature/Grass"] = true,
 		["WorldNature/Tuft"] = true,
-		["WorldDowns/LongGrass"] = true,
-		["WorldRedSteps/RedGrass"] = true,
+		["WorldRedSteps/DryGrass"] = true,
 	} :: { [string]: boolean },
 
 	CellStuds = 64, -- parts are grouped in squares of this size

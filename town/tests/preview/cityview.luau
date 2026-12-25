@@ -81,15 +81,32 @@ end
 
 -- What each picture shows. The town is open on its grid, seen as it opens, with nothing in hand.
 local ON = "LeftShoulder"
-local function hold(kind)
+-- A place near the middle of town that no road touches, with a few squares of road missing
+local function offRoad(grid, kind)
+	local Gap = Loader.Require("src/client/Ui/CityGap.luau")
+	local from = Grid.Place(grid, freed[grid])
+	local best, least = nil, math.huge
+	for cell = 1, Grid.Count(grid) do
+		local far = (Grid.Place(grid, cell) - from).Magnitude
+		if far < least and Grid.Fits(town, grid, kind, cell, 0) then
+			local there = { Id = 0, Grid = grid, Kind = kind, Plot = cell, Turn = 0 }
+			if #Grid.Access(town, grid, kind, cell, 0) == 0 and Gap.Missing(town, there, 3) then
+				best, least = cell, far
+			end
+		end
+	end
+	return assert(best, "every place is at a road")
+end
+local function hold(kind, off)
 	return function(grid)
+		local goal = if off then offRoad(grid, kind) else freed[grid]
 		assert(tap(`/Cards/List/{kind}$`), `no card for a {kind}`)
 		frames(3)
 		assert(ghost, `no {kind} in the hand`)
-		CityCamera.LookAt(freed[grid], true)
+		CityCamera.LookAt(goal, true)
 		frames(60)
 		-- A finger taps where it goes, a mouse only points there
-		local at = Play.Pixel(grid, freed[grid])
+		local at = Play.Pixel(grid, goal)
 		if Play.Input.PreferredInput == Enum.PreferredInput.Touch then
 			local finger = Play.Event(Enum.UserInputType.Touch, at)
 			Play.Input.InputBegan:Fire(finger, false)
@@ -117,6 +134,8 @@ local SHOTS = {
 	{ "phone", "phone", ON, function() end },
 	{ "phone_cards", "phone", ON, function() end, true },
 	{ "phone_house", "phone", ON, hold("House"), true },
+	{ "phone_offroad", "phone", ON, hold("House", true), true },
+	{ "computer_offroad", "computer", ON, hold("House", true), true },
 	{ "phone_card", "phone", ON, card("Market") },
 	{ "phone_street", "phone", ON, street("Market", 0) },
 	{ "upright", "upright", ON, function() end },

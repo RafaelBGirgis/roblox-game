@@ -97,12 +97,17 @@ local function peopleOf(state: KingdomState): number
 	return math.floor(count + 1e-6)
 end
 
+-- Whether a building stands in this part of the body: on the grid itself, or on a storey over it (STOREYS.md).
+local function standsIn(building: Building, grid: GridId): boolean
+	return building.Grid == grid or GridConfig.Grids[building.Grid].Over == grid
+end
+
 -- Share of a hit that gets through the shields of a grid.
 local function throughShields(state: KingdomState, grid: GridId): number
 	local through = 1
 	for _, building in state.Buildings do
 		local weapon = BattleConfig.Weapons[building.Kind]
-		if building.Grid == grid and weapon and weapon.Role == "Shield" and BattleSim.IsWorking(building) then
+		if standsIn(building, grid) and weapon and weapon.Role == "Shield" and BattleSim.IsWorking(building) then
 			through *= 1 - weapon.Amount * building.Health
 		end
 	end
@@ -260,7 +265,7 @@ local function hasTarget(state: KingdomState, grid: GridId): boolean
 		return false
 	end
 	for _, building in state.Buildings do
-		if building.Grid == grid and BattleSim.IsWorking(building) and not isDecor(building) then
+		if standsIn(building, grid) and BattleSim.IsWorking(building) and not isDecor(building) then
 			return true
 		end
 	end
@@ -331,7 +336,7 @@ local function buildingFacing(state: KingdomState, grid: GridId, from: Vector3?)
 	local best: Building? = nil
 	local most = -math.huge
 	for _, building in state.Buildings do
-		if building.Grid ~= grid or isDecor(building) or not BattleSim.IsWorking(building) then
+		if not standsIn(building, grid) or isDecor(building) or not BattleSim.IsWorking(building) then
 			continue
 		end
 		local at = Grid.Stand(grid, building.Kind, building.Plot, building.Turn)

@@ -4,7 +4,7 @@
 -- body in the hero's colours with a kit sketched from plain parts, like the golem's stones. The kinds are in
 -- InsideConfig.Heroes.
 --
---     local worn = HeroLook.Begin(character, humanoid)   remembers the body as it is
+--     local worn = HeroLook.Begin(character, humanoid, size?)   remembers the body as it is, already that many times as big
 --     HeroLook.Wear(worn, kind)                          dresses it; again when the kind changes or the meshes arrive
 --     HeroLook.End(worn)                                 everything is again as it was at Begin
 --
@@ -23,6 +23,7 @@ export type Worn = {
 	Humanoid: Humanoid,
 	Colors: BodyColors?, -- taken out: it would paint over the hero's
 	Was: { { Item: Instance, Property: string, Value: any } }, -- in the order of the changes
+	Size: number, -- of the body, times a player's
 	Meshed: boolean, -- wears the figure from Blender now
 }
 
@@ -147,10 +148,19 @@ local function addLight(part: BasePart, color: Color3)
 	light.Parent = part
 end
 
-local function addBit(folder: Folder, holder: BasePart, name: string, color: Color3, glows: boolean, bit: Bit)
+local function addBit(
+	folder: Folder,
+	holder: BasePart,
+	name: string,
+	color: Color3,
+	glows: boolean,
+	bit: Bit,
+	size: number
+)
+	local place = bit.At.Rotation + bit.At.Position * size
 	local part = Instance.new("Part")
 	part.Name = name
-	part.Size = bit.Size
+	part.Size = bit.Size * size
 	part.Color = shaded(color, bit.Shade or 0)
 	part.Material = if bit.Glow and glows then Enum.Material.Neon else bit.Material or Enum.Material.SmoothPlastic
 	part.TopSurface = Enum.SurfaceType.Smooth
@@ -163,10 +173,10 @@ local function addBit(folder: Folder, holder: BasePart, name: string, color: Col
 	part.CastShadow = false
 	part.RootPriority = -127 -- never the root of the body it hangs on
 	-- In place before it is joined: moving a joined part would move the whole body
-	part.CFrame = holder.CFrame * bit.At
+	part.CFrame = holder.CFrame * place
 	local weld = Instance.new("Weld")
 	weld.Name = "Hold"
-	weld.C0 = bit.At
+	weld.C0 = place
 	weld.Part0, weld.Part1 = holder, part
 	weld.Parent = part
 	if bit.Glow and glows then
@@ -175,9 +185,9 @@ local function addBit(folder: Folder, holder: BasePart, name: string, color: Col
 	part.Parent = folder
 end
 
--- Welds the sketched kit of this kind's hero onto a body of ordinary size (R15); a kit it has already is replaced. The
+-- Welds the sketched kit of this kind's hero onto a body (R15), of ordinary size or `size` times as big; a kit it has already is replaced. The
 -- body's own colours are the caller's business (HeroLook.Colors).
-function HeroLook.Dress(character: Model, kind: string): Folder
+function HeroLook.Dress(character: Model, kind: string, size: number?): Folder
 	local hero = HeroLook.Of(kind)
 	HeroLook.Undress(character)
 	local folder = Instance.new("Folder")
@@ -188,7 +198,7 @@ function HeroLook.Dress(character: Model, kind: string): Folder
 			return
 		end
 		for _, bit in SKETCHES[name] or {} do
-			addBit(folder, holder, name, color, glows, bit)
+			addBit(folder, holder, name, color, glows, bit, size or 1)
 		end
 	end
 	wear("Hair", "Head", hero.Hair, false)
@@ -274,7 +284,9 @@ local function wearFigure(worn: Worn, kind: string): boolean
 	end
 	local character = worn.Character
 	local rig, ends = HeroLook.Rig(character)
-	local fit = if rig then HeroRig.Fit(rig, figure, InsideConfig.Cell, InsideConfig.Hero.LeastHip, hero.Hold) else nil
+	local fit = if rig
+		then HeroRig.Fit(rig, figure, InsideConfig.Cell * worn.Size, InsideConfig.Hero.LeastHip * worn.Size, hero.Hold)
+		else nil
 	if fit == nil then
 		return false
 	end
@@ -348,7 +360,7 @@ local function wearSketch(worn: Worn, kind: string)
 			end
 		end
 	end
-	HeroLook.Dress(character, kind)
+	HeroLook.Dress(character, kind, worn.Size)
 end
 
 local function undo(worn: Worn)
@@ -361,13 +373,13 @@ local function undo(worn: Worn)
 	worn.Meshed = false
 end
 
--- Remembers a body of ordinary size before it becomes a hero
-function HeroLook.Begin(character: Model, humanoid: Humanoid): Worn
+-- Remembers a body before it becomes a hero. `size`: what it was scaled to, 1 when it is as big as a player's
+function HeroLook.Begin(character: Model, humanoid: Humanoid, size: number?): Worn
 	local colors = character:FindFirstChildOfClass("BodyColors")
 	if colors then
 		colors.Parent = nil
 	end
-	return { Character = character, Humanoid = humanoid, Colors = colors, Was = {}, Meshed = false }
+	return { Character = character, Humanoid = humanoid, Colors = colors, Was = {}, Size = size or 1, Meshed = false }
 end
 
 -- Dresses the body as the hero of this kind, with the best there is now. What it wore before comes off first.

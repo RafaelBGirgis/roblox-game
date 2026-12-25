@@ -81,8 +81,7 @@ end
 
 local COLORS = {}
 for cover, look in Loader.Require("src/server/World/Ground.luau").Looks do
-	COLORS[cover] =
-		{ math.round(look.Color.R * 255), math.round(look.Color.G * 255), math.round(look.Color.B * 255) }
+	COLORS[cover] = { math.round(look.Color.R * 255), math.round(look.Color.G * 255), math.round(look.Color.B * 255) }
 end
 local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)
 local side = math.floor(RADIUS * 2 / step) + 1

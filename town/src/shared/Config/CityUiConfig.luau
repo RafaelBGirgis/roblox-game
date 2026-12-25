@@ -24,7 +24,7 @@ end
 -- A cavern is a floor on the hero's stage: looked at from the back over the front, as Shared/InsideCamera does, and
 -- turned as far as a deck
 local function cavern(id: GridConfig.GridId, view: View): View
-	return if GridConfig.Grids[id].Kind == "Cavern"
+	return if GridConfig.Grids[id].Kind == "Cavern" or GridConfig.Grids[id].Kind == "Storey"
 		then { Yaw = 180, Pitch = 55, YawLimit = 75, PitchMin = 30, PitchMax = 80 }
 		else view
 end
@@ -152,6 +152,10 @@ local CityUiConfig = {
 	-- Finding what keeps a building from the roads (Ui/CityGap): what a square costs on the way that is looked for. Rock
 	-- to dig and free ground to lay a road on count the same; a way through water or a wall is taken only to save a long one
 	Gap = { Rock = 1, Ground = 1, Painted = 4 },
+	-- While a building is in hand: so far from where it was pointed at it looks for a place that fits, in cells; and so many
+	-- squares of road at most are offered to join it to the town
+	SnapCells = 3,
+	RoadOffer = 8,
 	CrossSeconds = 8, -- going in or out of the golem on the way to something: after this long it is forgotten
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
 	-- The round brush in caverns (CityCarve): the same keys stand for CarveConfig.Radius, without the box
@@ -204,6 +208,12 @@ local CityUiConfig = {
 	-- The building card
 	RangeDots = 90, -- cells drawn for the range of a service
 }
+
+for id, grid in GridConfig.Grids do
+	if grid.Kind == "Storey" and grid.Over then
+		CityUiConfig.Views[id] = cavern(id, CityUiConfig.Views[grid.Over]) -- seen as the cavern it lies in
+	end
+end
 
 table.freeze(CityUiConfig.Views)
 return table.freeze(CityUiConfig)

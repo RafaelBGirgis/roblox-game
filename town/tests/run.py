@@ -6,8 +6,9 @@
     TOWN_CAVERNS=1 python3 tests/run.py cavern   # everything that matches with GridConfig.Caverns on (CAVERNS.md)
 
 Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
-"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = true` in
-Config/GridConfig; in the copies of the sources the tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
+"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)", and one with "-- CAVERNS: off", about the caves of
+before, never with it. The switch is the line `local CAVERNS = true` in Config/GridConfig; in the copies of the sources the
+tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
 at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
 Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
@@ -38,11 +39,14 @@ UNIT = REPO / "tests" / "unit"
 
 # Runs with lune; the fights are cut into parts that don't need each other.
 LUNE_RUNS = [
+    ("trade_ui", ""),
+    ("trade_run", ""),
     ("walkable", ""),
     ("grid_fit", ""),
     ("city_levels", ""),
     ("city_meshes", ""),
     ("city_street", ""),
+    ("link_walk", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),
@@ -51,6 +55,7 @@ LUNE_RUNS = [
     ("detail_run", ""),
     ("share_run", ""),
     ("mass_body", ""),
+    ("cliff_body", ""),
     ("phone_limits", ""),
     ("ui_carve", ""),
     ("ui_orbit", ""),
@@ -59,6 +64,7 @@ LUNE_RUNS = [
     ("camera_glide", ""),
     ("cavern_parts", ""),
     ("stage_run", ""),
+    ("storey_run", ""),
     ("inside_play", ""),
     ("inside_play", "above"),
     ("hero_run", ""),
@@ -66,6 +72,7 @@ LUNE_RUNS = [
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),
+    ("party_ui", ""),
     ("deep_run", ""),
     ("deep_layout", ""),
     ("boarding_run", ""),
@@ -79,7 +86,7 @@ LUNE_RUNS = [
 SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 CAVERNS_OFF, CAVERNS_ON = "local CAVERNS = false\n", "local CAVERNS = true\n"
-CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both)\s*$", re.M)
+CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both|off)\s*$", re.M)
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -151,7 +158,7 @@ def main() -> int:
         for test in tests:
             mark = CAVERNS_MARK.search("\n".join(test.read_text(encoding="utf-8").splitlines()[:10]))
             wanted_on = mark.group(1) if mark else ""
-            if everywhere or wanted_on == "on":
+            if wanted_on == "on" or (everywhere and wanted_on != "off"):
                 variants.append((test.stem, test, caverns))
             else:
                 variants.append((test.stem, test, shared))

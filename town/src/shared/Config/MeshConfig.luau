@@ -14,14 +14,14 @@ end
 
 local MeshConfig = {
 	Sets = {
-		GolemFieldstone = { Order = 1 }, -- what new golems are made of
+		GolemFieldstoneLight = { Order = 1 }, -- what new golems are made of
 		LandMountains = { Order = 1 }, -- the land on his head and shoulders (art/land)
 		GolemClay = { Order = 2, Lazy = true },
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
-		-- The same bodies with fewer triangles (art/golem/light.py): for phones, and for everybody from far away
-		GolemFieldstoneLight = { Order = 2 },
+		-- The full bodies are only worn near the camera on High; Light has fewer triangles (art/golem/light.py)
+		GolemFieldstone = { Order = 5 },
 		GolemClayLight = { Order = 2, Lazy = true },
 		GolemSlateLight = { Order = 2, Lazy = true },
 		GolemEmberLight = { Order = 2, Lazy = true },
@@ -37,6 +37,19 @@ local MeshConfig = {
 		MassSlateLight = { Order = 2, Lazy = true },
 		MassEmberLight = { Order = 2, Lazy = true },
 		MassCrystalLight = { Order = 2, Lazy = true },
+		-- The ledges in that rock and what stands on them (Shared/GolemCliffs), and the same for phones
+		CliffTown = { Order = 3, Lazy = true },
+		CliffFieldstone = { Order = 3, Lazy = true },
+		CliffClay = { Order = 3, Lazy = true },
+		CliffSlate = { Order = 3, Lazy = true },
+		CliffEmber = { Order = 3, Lazy = true },
+		CliffCrystal = { Order = 3, Lazy = true },
+		CliffTownLight = { Order = 3, Lazy = true },
+		CliffFieldstoneLight = { Order = 3, Lazy = true },
+		CliffClayLight = { Order = 3, Lazy = true },
+		CliffSlateLight = { Order = 3, Lazy = true },
+		CliffEmberLight = { Order = 3, Lazy = true },
+		CliffCrystalLight = { Order = 3, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
 		CityHomes = { Order = 3 },
 		CityProps = { Order = 3 },
@@ -65,6 +78,9 @@ local MeshConfig = {
 		WorldMarks = { Order = 2 },
 		WorldHome = { Order = 2 },
 		WorldHomeFolk = { Order = 5 },
+		-- Caravans and the little kingdoms (TRADE.md)
+		WorldTrade = { Order = 5 },
+		WorldRealm = { Order = 5 },
 		WorldRest = { Order = 6 },
 		WorldFen = { Order = 7 },
 		WorldFrostcrown = { Order = 8 },

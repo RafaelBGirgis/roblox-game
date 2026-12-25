@@ -100,7 +100,7 @@ local function fits(
 		return false, problem or "We can't build that there."
 	end
 	if level and level > 1 then
-		local low = Carve.TooLow(grid, state.Land[grid], kind, level, plot, turn)
+		local low = Carve.TooLow(grid, state.Land[grid], kind, level, plot, turn, bare)
 		if low then
 			return false, low
 		end
@@ -403,6 +403,9 @@ function Plans.Import(state: KingdomState, saved: any, wait: any)
 	end
 	for _, expedition in state.Expeditions do
 		used[expedition.Id] = true
+	end
+	for _, caravan in state.Trade.Caravans do
+		used[caravan.Id] = true
 	end
 	if state.Request then
 		used[state.Request.Id] = true

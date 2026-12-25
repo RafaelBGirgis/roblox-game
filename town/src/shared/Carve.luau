@@ -10,10 +10,14 @@
 -- land whose cells were changed by hand. Places are in cells from the grid's corner: x to the right, y towards the back;
 -- the first cell reaches from 0, 0 to 1, 1.
 local CarveConfig = require(script.Parent.Config.CarveConfig)
+local CityConfig = require(script.Parent.Config.CityConfig)
 local Grid = require(script.Parent.Grid)
 local GridConfig = require(script.Parent.Config.GridConfig)
+local KingdomTypes = require(script.Parent.KingdomTypes)
+local StoreyConfig = require(script.Parent.Config.StoreyConfig)
 
 type GridId = GridConfig.GridId
+type State = KingdomTypes.KingdomState
 export type Land = { Cells: string, Found: string, Rock: string? }
 -- A closed line, without the first point again at its end. Open ground lies on its right (x to the right, y down the
 -- page). `Hole`: it runs round a pillar of rock inside an open area.
@@ -373,32 +377,129 @@ function Carve.Lift(id: GridId, rock: string, cells: { number }, level: number):
 	return if field then buffer.tostring(field) else rock
 end
 
--- Why a building of this kind and level can't stand there: the ceiling hangs too low over it. nil when it has room, and
--- where there is rock, which is another matter. The second result is the ceiling level that it needs.
+-- What to say where the ceiling is at one level and another is wanted; nil when it is high enough
+function Carve.RaiseFirst(now: number, wanted: number): string?
+	if now >= wanted then
+		return nil
+	end
+	local higher = CarveConfig.Ceilings[wanted] - CarveConfig.Ceilings[now]
+	return `The ceiling must be {higher} higher here. Raise it first.`
+end
+
+-- The cavern whose ceiling hangs over a grid: a cavern itself, or the one that a storey lies over; nil for all others
+function Carve.CavernOf(id: GridId): GridId?
+	local over = GridConfig.Grids[id].Over
+	if over then
+		return over
+	end
+	return if shapes[id] then id else nil
+end
+
+-- The ceiling level of the cavern that a building of this kind and level needs on this floor, a cavern's or a storey's; nil
+-- when no ceiling is high enough for it up there.
+function Carve.LevelFor(id: GridId, kind: string, level: number): number?
+	local needed = Carve.Tall(kind, level)
+	local high = Grid.HighOf(id)
+	if high == 0 then
+		return needed
+	end
+	for ceiling, height in CarveConfig.Ceilings do
+		if height >= high + CarveConfig.Ceilings[needed] then
+			return ceiling
+		end
+	end
+	return nil
+end
+
+-- Why a building of this kind and level can't stand there: the ceiling hangs too low over it, or the floor of the next
+-- storey does. nil when it has room, and where there is rock, which is another matter. The second result is the ceiling level
+-- that it needs. The floors above, and all that concerns a storey itself, are only known with the whole `state`.
 function Carve.TooLow(
 	id: GridId,
-	land: Land,
+	land: Land?,
 	kind: string,
 	level: number,
 	plot: number,
-	turn: number
+	turn: number,
+	state: State?
 ): (string?, number)
 	local needed = Carve.Tall(kind, level)
-	if needed <= 1 or shapes[id] == nil then
+	local cavern = Carve.CavernOf(id)
+	if needed <= 1 or cavern == nil then
+		return nil, needed -- every floor there is has room for that
+	end
+	local ground: Land? = if cavern == id then land elseif state then state.Land[cavern] else nil
+	if ground == nil then
 		return nil, needed
 	end
-	local now = Carve.Lowest(id, Carve.Rock(id, land), Grid.Footprint(id, kind, plot, turn))
-	if now < 1 or now >= needed then
+	local cells = Grid.Footprint(id, kind, plot, turn)
+	local now = Carve.Lowest(cavern, Carve.Rock(cavern, ground), cells)
+	if now < 1 then
 		return nil, needed
 	end
-	local higher = CarveConfig.Ceilings[needed] - CarveConfig.Ceilings[now]
-	return `The ceiling must be {higher} higher here. Raise it first.`, needed
+	if state then
+		local top = Grid.HighOf(id) + CarveConfig.Ceilings[needed]
+		for _, cell in cells do
+			local over = Grid.FloorOver(state, id, cell)
+			if over and Grid.HighOf(over) < top then
+				return "The floor above is in the way.", needed
+			end
+		end
+	end
+	local wanted = Carve.LevelFor(id, kind, level)
+	if wanted == nil then
+		return "It is too tall for a floor this high up.", MOST_LEVEL
+	end
+	return Carve.RaiseFirst(now, wanted), wanted
+end
+
+-- Whether this cell of a storey can have a floor, wherever the floor ends now; if not, why. It needs the cavern open below
+-- it, the ceiling level of StoreyConfig.Needs, and nothing below that is too tall for it.
+function Carve.CanFloor(state: State, id: GridId, cell: number): (boolean, string?)
+	local config = GridConfig.Grids[id]
+	local cavern, storey = config.Over, config.Storey
+	if cavern == nil or storey == nil then
+		return false, nil
+	elseif Grid.IsHeart(cavern, cell) then
+		return false, "Your heart needs that space."
+	elseif Grid.IsWell(id, cell) then
+		return false, "The stairs come up there."
+	end
+	local now = Carve.CeilingAt(cavern, Carve.Rock(cavern, state.Land[cavern]), cell)
+	local wanted = StoreyConfig.Needs[storey]
+	if now < 1 then
+		return false, "Dig out the cavern below first."
+	elseif now < wanted then
+		return false, Carve.RaiseFirst(now, wanted)
+	end
+	local tall = Carve.TooTall(state, id, cell)
+	if tall then
+		return false, `The {tall} is too tall for a floor there.`
+	end
+	return true, nil
+end
+
+-- The name of a building under this cell of a storey that would reach through its floor; nil when none does.
+function Carve.TooTall(state: State, id: GridId, cell: number): string?
+	local high = Grid.HighOf(id)
+	for _, other in Grid.Storeys(id) do
+		local from = Grid.HighOf(other)
+		if from >= high then
+			break
+		end
+		local building = Grid.BuildingAt(other, state.Buildings, cell)
+		if building and from + CarveConfig.Ceilings[Carve.Tall(building.Kind, building.Level)] > high then
+			return CityConfig[building.Kind].Name
+		end
+	end
+	return nil
 end
 
 if GridConfig.Caverns then
-	Grid.Roofs(function(land: Land, id: GridId, kind: string, plot: number, turn: number): string?
-		return (Carve.TooLow(id, land, kind, 1, plot, turn))
+	Grid.Roofs(function(state: State, id: GridId, kind: string, plot: number, turn: number): string?
+		return (Carve.TooLow(id, state.Land[id], kind, 1, plot, turn, state))
 	end)
+	Grid.Planks(Carve.CanFloor)
 end
 
 -- As text --------------------------------------------------------------------------------------------------------------
@@ -452,8 +553,13 @@ end
 -- The cells of a cavern, or what has been looked at of them, in the same way. nil when they hold anything else.
 local CELL_LETTERS: { [string]: string } = { ["."] = "2", r = "3", w = "4" }
 local CELL_SIGNS: { [string]: string } = { ["2"] = ".", ["3"] = "r", ["4"] = "w" }
+-- The cells of a storey have no rock but places without a floor
+local FLOOR_SIGNS: { [string]: string } = { ["0"] = "x", ["2"] = ".", ["3"] = "r" }
 function Carve.PackCells(cells: string): string?
 	local digits = string.gsub(cells, "[.rw]", CELL_LETTERS)
+	if not string.find(digits, "0", 1, true) then
+		digits = string.gsub(digits, "x", "0") -- a storey's
+	end
 	return if string.find(digits, "[^0-4]") then nil else Carve.Pack(digits)
 end
 
@@ -462,7 +568,10 @@ function Carve.UnpackCells(id: GridId, text: string): string
 	if not string.find(text, "^[a-e]") then
 		return text
 	end
-	local digits = unpackTo(shapes[id].Count // 4, text)
+	local digits = unpackTo(Grid.Count(id), text)
+	if digits and Grid.Shape(id).Storey then
+		return (string.gsub(digits, "[023]", FLOOR_SIGNS))
+	end
 	return if digits then (string.gsub(digits, "[234]", CELL_SIGNS)) else text
 end
 

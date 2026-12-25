@@ -347,6 +347,7 @@ function Sim.server(options)
 					client.Largest = math.max(client.Largest, Sim.bytes(value))
 					if name == "TownState" then
 						client.Towns[value.TownId] = Sim.copy(value)
+						server.Patch.Fill(client.Towns[value.TownId]) -- as TownStore does
 					elseif name == "TownChange" and client.Towns[value] then
 						for key in more do
 							client.Changes[key] = (client.Changes[key] or 0) + 1
@@ -408,7 +409,12 @@ function Sim.server(options)
 		return self
 	end
 	local shared = node("Shared", nil)
-	gameServices.ReplicatedStorage = { Shared = shared }
+	gameServices.ReplicatedStorage = {
+		Shared = shared,
+		WaitForChild = function(self, name)
+			return self[name]
+		end,
+	}
 
 	local function requireNode(target)
 		local path = paths[target]
@@ -546,8 +552,9 @@ function Sim.server(options)
 			SetPower = function(_, player, power)
 				player.Power = Sim.copy(power)
 			end,
-			SetMass = function(_, player, levels)
+			SetMass = function(_, player, levels, settled)
 				player.Mass = Sim.copy(levels)
+				player.Cliffs = Sim.copy(settled)
 			end,
 			HoldScale = function(_, player, scale)
 				player.Held = scale
@@ -560,6 +567,21 @@ function Sim.server(options)
 			end,
 			Teleport = function(_, player, spot)
 				player.At = spot.Position + vector(0, 12, 0)
+			end,
+			IsHero = function(_, player)
+				return player.Seat ~= nil
+			end,
+			BecomeHero = function(_, player, spot, errand)
+				player.Seat, player.At = player.At, spot.Position + vector(0, 12, 0)
+				player.Character = player.Host
+				player.Held = errand and errand.Size
+				return true
+			end,
+			BecomeGolem = function(_, player)
+				if player.Seat then
+					player.At, player.Seat, player.Held = player.Seat, nil, nil
+				end
+				return true
 			end,
 			SetSitting = function() end,
 			SetFighting = function(_, player, on)

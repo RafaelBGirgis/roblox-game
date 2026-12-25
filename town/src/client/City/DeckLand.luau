@@ -16,6 +16,7 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 local Kit = require(script.Parent.Parent.Town.Kit)
 local Hills = require(script.Parent.Hills)
 local Land = require(script.Parent.Land)
+local LinkShapes = require(script.Parent.LinkShapes)
 local Mountain = require(script.Parent.Mountain)
 
 type View = Land.View
@@ -33,6 +34,7 @@ local LEDGE = 0.04 -- how far the land goes on past its outermost cells
 local ON: Kit.Options = table.freeze({ Level = 1 }) :: any
 local SHINE: Kit.Options = table.freeze({ Level = 1, Tag = "Water" }) :: any
 local WHITE = Color3.new(1, 1, 1)
+local DOWNHILL = Vector3.zAxis -- a gate looks away from the head: down his back, and to the viewer behind him
 
 type Field = Land.Field
 
@@ -1074,7 +1076,7 @@ local function nature(b: Kit.Sketch, field: Field)
 			end
 		end
 	end
-	-- The ways to other districts: a ring of stones round a hole with a ladder in it
+	-- The ways to other districts: a gate in the rock, whose doors look shut
 	if level >= 3 then
 		for _, way in GridConfig.Ways do
 			local down = if way.A == view.Id
@@ -1089,18 +1091,7 @@ local function nature(b: Kit.Sketch, field: Field)
 			if again(b, field, `u{down}`, "") then
 				continue
 			end
-			-- It lies in the slope
-			local foot = if field.Mountain
-				then Mountain.Lean(field, (down - 1) % field.Columns + 1, row, 0, 1)
-				else at(x, field.Y, z)
-			b:Drum(0.07, 0.03, foot * at(0, 0.004, 0), LAND.Rock, ON)
-			b:Drum(0.047, 0.03, foot * at(0, 0.0065, 0), COLORS.Hole, ON)
-			if level >= 4 then
-				for _, side in { -1, 1 } do
-					b:Block(0.007, 0.05, 0.007, foot * at(side * 0.012, 0.02, 0.014, 10, 0, 0), LAND.WoodLight, ON)
-				end
-				b:Block(0.024, 0.006, 0.006, foot * at(0, 0.032, 0.016), LAND.WoodLight, ON)
-			end
+			LinkShapes.Gate(b, Vector3.new(x, field.Y + field.Rise((down - 1) % field.Columns + 1, row), z), DOWNHILL)
 		end
 	end
 end
@@ -1272,7 +1263,9 @@ local SKIN = 0.5 -- the golem's back, from the middle of the chest
 
 -- The green top of his back has its mesh and lies on his own rock. While one of them is missing: earth down into his body
 local function back(b: Kit.Sketch, view: View, field: Field, level: number, memo: Land.Memo?)
-	if Land.Again(b, memo, "root", "") or (view.Meshed and view.Sculpted) then
+	-- The rock of the sculpture takes its place as soon as that is there
+	local bare = view.Meshed and view.Sculpted
+	if Land.Again(b, memo, "root", if bare then "bare" else "") or bare then
 		return
 	end
 	local body = SKIN - GridConfig.Grids[view.Id].Center.Z

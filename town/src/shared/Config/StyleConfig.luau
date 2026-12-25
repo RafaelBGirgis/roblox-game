@@ -149,6 +149,9 @@ local StyleConfig = {
 		Color = rgb(255, 184, 96),
 		Brightness = 0.4, -- several lamps overlap in a cave
 		RangeUnits = 1.5, -- of a point light
+		-- On the stage inside the golem, where a cell is 6 studs: a pool of light around the house, not a whole cavern
+		CaveRange = 24, -- studs, at most
+		CaveBrightness = 0.3,
 		SwitchSeconds = 5, -- windows come on one house at a time over this long
 	},
 

@@ -17,11 +17,20 @@ local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
+local PartyConfig = require(script.Parent.Parent.Parent.Config.PartyConfig)
+local Parties = require(script.Parent.Parent.Parties)
 local Plans = require(script.Parent.Plans)
+local CliffConfig = require(script.Parent.Parent.Parent.Config.CliffConfig)
+local Cliffs = require(script.Parent.Parent.Parent.Cliffs)
+local LinkConfig = require(script.Parent.Parent.Parent.Config.LinkConfig)
 local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
+local RealmConfig = require(script.Parent.Parent.Parent.Config.RealmConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
+local Storeys = require(script.Parent.Storeys)
+local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+local TradeConfig = require(script.Parent.Parent.Parent.Config.TradeConfig)
 
 type KingdomState = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
@@ -39,6 +48,10 @@ local MOST_GOODS = 1e5
 local MOST_STORIES = 400 -- in Memory.Told
 local MOST_BUILDINGS = 1200
 local MOST_EXPEDITIONS = 20
+local MOST_HURT = 40 -- groups of people who rest
+local MOST_CARAVANS = 9
+local MOST_PAY = 100_000
+local MOST_STUDS = 5000
 local LONGEST_TEXT = 200
 
 -- The back once had three terraces, 30 rows in all. Of these the 14 after the first 4 are its land today, as wide as before.
@@ -77,9 +90,14 @@ function Save.Export(state: KingdomState): any
 	end
 	local land = {}
 	for id, ground in state.Land do
+		if Grid.Shape(id).Storey and not state.Open[id] then
+			continue -- there is nothing of it yet
+		end
 		-- A cavern's rock by run lengths; its marks are of nooks, and the marked cells follow from them
 		local rock = if Carve.Is(id) then Carve.Pack(Carve.Rock(id, ground)) else nil
-		land[id] = { Cells = ground.Cells, Found = ground.Found, Rock = rock }
+		-- There is nothing to be found in the floor of a storey
+		local found = if Grid.Shape(id).Storey then nil else ground.Found
+		land[id] = { Cells = ground.Cells, Found = found, Rock = rock }
 	end
 	local marks, carving, raising = {}, {}, {}
 	for id, cells in state.Marks or {} :: any do
@@ -94,15 +112,50 @@ function Save.Export(state: KingdomState): any
 		raising[id] = Carve.Write(nooks)
 	end
 	local expeditions = {}
-	for index, expedition in state.Expeditions do
-		expeditions[index] = {
+	for _, expedition in state.Expeditions do
+		if expedition.Led then
+			continue -- a game that ends takes everybody home
+		end
+		table.insert(expeditions, {
 			Id = plain(expedition.Id),
 			Place = expedition.Place,
 			People = plain(expedition.People),
 			Seconds = plain(expedition.Seconds),
 			Left = plain(expedition.Left),
 			Brings = plainMap(expedition.Brings),
+			Level = expedition.Level,
+			Hero = expedition.Hero,
+			Crew = if expedition.Crew then plainMap(expedition.Crew) else nil,
+			Hurt = if expedition.Hurt then plainMap(expedition.Hurt) else nil,
+			Learned = if expedition.Learned then plain(expedition.Learned) else nil,
+		})
+	end
+	local hurt = {}
+	for index, rest in state.Hurt or {} do
+		hurt[index] = { Kind = rest.Kind, Count = plain(rest.Count), Left = plain(rest.Left) }
+	end
+	local cliffs = {}
+	for part, settled in state.Cliffs do
+		cliffs[part] = table.clone(settled)
+	end
+	local caravans, realms = {}, {}
+	for index, caravan in state.Trade.Caravans do
+		caravans[index] = {
+			Realm = caravan.Realm,
+			Good = caravan.Good,
+			Amount = plain(caravan.Amount),
+			Back = caravan.Back,
+			Pay = plain(caravan.Pay),
+			Wagons = plain(caravan.Wagons),
+			X = plain(caravan.X),
+			Z = plain(caravan.Z),
+			Way = plain(caravan.Way),
+			Left = plain(caravan.Left),
+			Again = caravan.Again,
 		}
+	end
+	for id, known in state.Trade.Realms do
+		realms[id] = { Met = known.Met, Trips = plain(known.Trips), Fill = plain(known.Fill) }
 	end
 	local request = state.Request
 	return {
@@ -124,7 +177,12 @@ function Save.Export(state: KingdomState): any
 			Mood = plain(state.Mood),
 			Power = plainMap(state.Power),
 			Mass = plainMap(state.Mass),
+			Cliffs = cliffs,
+			Links = plainMap(state.Links or {}),
 			Expeditions = expeditions,
+			Heroes = if state.Heroes then plainMap(state.Heroes) else nil,
+			Hurt = if #hurt > 0 then hurt else nil,
+			Trade = { Caravans = caravans, Realms = realms },
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
 			Culture = plainMap(state.Culture),
@@ -239,7 +297,7 @@ local function importLand(state: KingdomState, saved: { [any]: any }): { [any]: 
 		elseif type(entry.Cells) == "string" and #entry.Cells ~= #land.Cells then
 			resized[id] = true
 		end
-		if GridConfig.Grids[id].Kind ~= "Deck" then
+		if GridConfig.Grids[id].Kind ~= "Deck" and not Grid.Shape(id).Storey then
 			local found = if type(entry.Found) == "string"
 					and #entry.Found == #land.Found
 					and string.match(entry.Found, "^[01]+$")
@@ -287,6 +345,23 @@ local function moveOut(state: KingdomState, saved: { [any]: any })
 end
 
 -- Whatever can no longer stand where it is, because the rules or the land changed, is taken down and paid back.
+-- A bridge or stairs whose ends are no road any more is gone
+local function importLinks(state: KingdomState, saved: { [any]: any })
+	local links: { [string]: number } = {}
+	for id in LinkConfig.Links do
+		local level = asWhole(saved[id], 0, 0, #LinkConfig.Levels)
+		local a, b = Grid.LinkEnds(id)
+		local stands = level > 0
+		for _, place in { a, b } do
+			stands = stands
+				and state.Open[place.Grid] == true
+				and string.sub(state.Land[place.Grid].Cells, place.Cell, place.Cell) == "r"
+		end
+		links[id] = if stands then level else nil
+	end
+	state.Links = links
+end
+
 local function importBuildings(state: KingdomState, saved: { [any]: any }, resized: { [any]: boolean })
 	local used: { [number]: boolean } = {}
 	local single: { [string]: boolean } = {}
@@ -296,14 +371,18 @@ local function importBuildings(state: KingdomState, saved: { [any]: any }, resiz
 	local opened = state.Open
 	local all: any = {}
 	for _, id in Grid.Ids do
-		all[id] = true
+		-- Stairs and floors that are not there are in nobody's way, and nothing stands on them
+		all[id] = if Grid.Shape(id).Storey then opened[id] else true
 	end
 	state.Open = all
 	for index = 1, math.min(#saved, MOST_BUILDINGS) do
 		local entry = asTable(saved[index])
 		local kind = asKey(entry.Kind, CityConfig)
 		local id = asKey(entry.Grid, GridConfig.Grids) :: any
-		if kind == nil or id == nil then
+		if kind and id == nil and type(entry.Grid) == "string" and StoreyConfig.Storeys[entry.Grid] then
+			payBack(state, kind, asWhole(entry.Level, 1, 1, CityConfig[kind].MaxLevel or 1)) -- without caverns: no storeys
+			continue
+		elseif kind == nil or id == nil then
 			continue
 		end
 		local config = CityConfig[kind]
@@ -313,11 +392,12 @@ local function importBuildings(state: KingdomState, saved: { [any]: any }, resiz
 		if config.OnlyOne and single[kind] then
 			continue
 		end
-		if Carve.Is(id) and not resized[id] and Grid.IsCell(id, plot) then
+		local cavern, ceiling = Carve.CavernOf(id), Carve.LevelFor(id, kind, level)
+		if cavern and ceiling and opened[id :: any] ~= nil and not resized[id] and Grid.IsCell(id, plot) then
 			-- Nothing is lost because a ceiling hangs too low by the rules of today
 			local under = Grid.Footprint(id, kind, plot, turn)
-			state.Land[id :: any].Rock =
-				Carve.Lift(id, Carve.Rock(id, state.Land[id :: any]), under, Carve.Tall(kind, level))
+			local land = state.Land[cavern]
+			land.Rock = Carve.Lift(cavern, Carve.Rock(cavern, land), under, ceiling)
 		end
 		if resized[id] or not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
 			payBack(state, kind, level)
@@ -369,15 +449,87 @@ local function importExpeditions(state: KingdomState, saved: { [any]: any })
 			local seconds = asNumber(entry.Seconds, 60, 1, 7 * 86400)
 			local number = asWhole(entry.Id, state.NextId, 1, MOST / 2)
 			state.NextId = math.max(state.NextId, number + 1)
-			table.insert(state.Expeditions, {
+			local party: KingdomTypes.Expedition = {
 				Id = number,
 				Place = entry.Place,
 				People = asWhole(entry.People, 1, 0, MOST_PEOPLE),
 				Seconds = seconds,
 				Left = asNumber(entry.Left, 0, 0, seconds),
 				Brings = brings,
+			}
+			local hero, level = asKey(entry.Hero, PartyConfig.Heroes), asWhole(entry.Level, 0, 0, #PartyConfig.Depths)
+			if hero and level > 0 then
+				party.Hero, party.Level = hero, level
+				party.Crew = Parties.Clean(entry.Crew) or {}
+				party.Hurt = Parties.Clean(entry.Hurt)
+				party.Learned = asNumber(entry.Learned, 0, 0, MOST_GOODS)
+			end
+			table.insert(state.Expeditions, party)
+		end
+	end
+end
+
+local function importHeroes(state: KingdomState, heroes: { [any]: any }, hurt: { [any]: any })
+	for hero in PartyConfig.Heroes do
+		Parties.Teach(state, hero, asNumber(heroes[hero], 0, 0, MOST_GOODS))
+	end
+	local list = {}
+	for index = 1, math.min(#hurt, MOST_HURT) do
+		local entry = asTable(hurt[index])
+		local kind = asKey(entry.Kind, PartyConfig.Kinds)
+		local count = asWhole(entry.Count, 0, 0, PartyConfig.Most)
+		if kind and count > 0 then
+			table.insert(list, {
+				Kind = kind,
+				Count = count,
+				Left = asNumber(entry.Left, 0, 0, PartyConfig.Hurt.RestSeconds),
 			})
 		end
+	end
+	state.Hurt = if #list > 0 then list else nil
+end
+
+-- A caravan to a kingdom or with a good that the game no longer has comes home as the coins it was to bring.
+local function importTrade(state: KingdomState, saved: { [any]: any })
+	local realms = asTable(saved.Realms)
+	for id in RealmConfig.Realms do
+		local known = asTable(realms[id])
+		if next(known) ~= nil then
+			state.Trade.Realms[id] = {
+				Met = known.Met == true,
+				Trips = asWhole(known.Trips, 0, 0, MOST),
+				Fill = asNumber(known.Fill, 0, 0, 1),
+			}
+		end
+	end
+	local caravans = asTable(saved.Caravans)
+	for index = 1, math.min(#caravans, MOST_CARAVANS) do
+		local entry = asTable(caravans[index])
+		local realm, good = asKey(entry.Realm, RealmConfig.Realms), asKey(entry.Good, TradeConfig.Worth)
+		local back = if entry.Back == "Coins" then "Coins" else asKey(entry.Back, TradeConfig.Worth)
+		local pay = asWhole(entry.Pay, 0, 0, MOST_PAY)
+		if realm == nil or good == nil or back == nil then
+			state.Coins += pay
+			continue
+		end
+		local way = asNumber(entry.Way, TradeConfig.LeastSeconds, 1, 3600)
+		local left = asNumber(entry.Left, 0, 0, way * 2 + TradeConfig.MarketSeconds)
+		table.insert(state.Trade.Caravans, {
+			Id = state.NextId,
+			Realm = realm,
+			Good = good,
+			Amount = asWhole(entry.Amount, 0, 0, MOST_GOODS),
+			Back = back,
+			Pay = pay,
+			Wagons = asWhole(entry.Wagons, 1, 1, 9),
+			X = asNumber(entry.X, 0, -MOST_STUDS, MOST_STUDS),
+			Z = asNumber(entry.Z, 0, -MOST_STUDS, MOST_STUDS),
+			Way = way,
+			Left = left,
+			Again = entry.Again == true,
+			Waits = if left <= 0 then true else nil,
+		})
+		state.NextId += 1
 	end
 end
 
@@ -509,6 +661,17 @@ function Save.Import(state: KingdomState, data: any): boolean
 		for id in MassConfig.Parts do
 			local level = asWhole(mass[id], 0, 0, MassConfig.MostLevel)
 			state.Mass[id] = if level > 0 then level else nil
+			-- Only what the rock can hold; the list ends at the first thing that is not known
+			local list = {}
+			local row = asTable(asTable(saved.Cliffs)[id])
+			for index = 1, Cliffs.Open(id, level) do
+				local kind = row[index]
+				if type(kind) ~= "string" or CliffConfig.Kinds[kind] == nil then
+					break
+				end
+				table.insert(list, kind)
+			end
+			state.Cliffs[id] = if #list > 0 then list else nil
 		end
 	end
 
@@ -527,7 +690,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	-- Land and size that the people have earned anyway are not announced again.
 	local open = asTable(saved.Open)
 	for _, id in Grid.Ids do
-		state.Open[id] = count >= GridConfig.Grids[id].People or (not isOld and open[id] == true)
+		local earned = count >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey
+		state.Open[id] = earned or (not isOld and open[id] == true)
 	end
 	for tier, config in KINGDOM.Tiers do
 		if count >= config.People then
@@ -540,13 +704,18 @@ function Save.Import(state: KingdomState, data: any): boolean
 		else
 			saved = moveBack(saved)
 			resized = importLand(state, asTable(saved.Land))
+			Storeys.Restore(state, resized)
+			Storeys.PayBack(state, open, asTable(saved.Land))
 			importBuildings(state, asTable(saved.Buildings), resized)
+			importLinks(state, asTable(saved.Links))
 			local marks, carving, raising = asTable(saved.Marks), asTable(saved.Carving), asTable(saved.Raising)
 			for _, id in Grid.Ids do
 				if resized[id] then
 					continue
 				end
-				if Carve.Is(id) and type(carving[id]) == "string" then
+				if Grid.Shape(id).Storey then
+					Storeys.Mark(state, id, MarkCode.Read(marks[id]))
+				elseif Carve.Is(id) and type(carving[id]) == "string" then
 					Carving.Mark(state, id, Carve.Read(id, carving[id]))
 				else
 					Digging.Mark(state, id, MarkCode.Read(marks[id]))
@@ -558,6 +727,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
 		end
 		importExpeditions(state, asTable(saved.Expeditions))
+		importHeroes(state, asTable(saved.Heroes), asTable(saved.Hurt))
+		importTrade(state, asTable(saved.Trade))
 		state.Army = BoardingSim.CleanArmy(saved.Army)
 		local request = asTable(saved.Request)
 		local kind = asKey(request.Kind, KingdomRequestConfig)

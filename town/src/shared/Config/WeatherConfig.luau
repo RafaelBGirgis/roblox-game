@@ -14,7 +14,7 @@ local WeatherConfig = {
 
 	WindFrom = 0.68, -- share of running speed where streaks begin
 	WindStreaks = 9,
-	WindWay = Vector3.new(-0.7071, 0, -0.7071), -- where the wind of the Windy Downs blows to; the grass there leans the same way
+	WindWay = Vector3.new(-0.27, 0, 0.963), -- where the wind of the Windy Downs blows to; the grass there leans the same way
 	SwimSprayRate = 60,
 	EntrySplash = 45, -- droplets for a fast plunge
 	Rings = 5,

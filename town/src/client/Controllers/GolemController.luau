@@ -13,6 +13,7 @@ local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemCliffs = require(Shared.GolemCliffs)
 local GolemMass = require(Shared.GolemMass)
 local GolemShape = require(Shared.Config.GolemShape)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -58,8 +59,7 @@ for _, stone in GolemShape.Chest do
 end
 
 -- What was last shown of a golem: every stone, or the big ones only
-type Look =
-	{ Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number, Rock: boolean? }
+type Look = { Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number, Rock: boolean? }
 
 local lives: { [Instance]: Life } = {}
 local looks: { [Instance]: Look } = {}
@@ -139,7 +139,7 @@ local function showDetail(host: Model, far: number, now: number)
 			Near = near,
 			At = now + GolemConfig.DetailLookSeconds,
 			-- As the server dresses it, until showWear has been here
-			Light = look ~= nil and same and look.Light,
+			Light = look == nil or not same or look.Light,
 			Shadow = look == nil or not same or look.Shadow,
 			Count = if look and same then look.Count else 0,
 			Rock = if look and same then look.Rock else nil,
@@ -166,7 +166,7 @@ local function showWear(host: Model, far: number)
 	local kind = host:GetAttribute("GolemKind")
 	if
 		typeof(kind) == "string"
-		and (light ~= look.Light or (more and light))
+		and (light ~= look.Light or (more and not light))
 		and Golem.Wear(look.Shell, kind, light)
 	then
 		look.Light = light
@@ -175,7 +175,12 @@ local function showWear(host: Model, far: number)
 	if more then
 		look.Rock = nil
 	end
-	if typeof(kind) == "string" and light ~= look.Rock and GolemMass.Wear(look.Shell, kind, light) then
+	if
+		typeof(kind) == "string"
+		and light ~= look.Rock
+		and GolemMass.Wear(look.Shell, kind, light)
+		and GolemCliffs.Wear(look.Shell, kind, light)
+	then
 		look.Rock = light
 	end
 end

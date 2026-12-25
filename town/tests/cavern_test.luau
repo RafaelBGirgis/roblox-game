@@ -229,7 +229,17 @@ return function(h)
 		do
 			check(joined[pair], pair)
 		end
-		expect(#GridConfig.Ways, 9)
+		local plain, stairs = 0, 0
+		for _, way in GridConfig.Ways do
+			if way.Stairs then
+				stairs += 1
+				check(Grid.Of(way.B).Kind == "Storey", way.B)
+			else
+				plain += 1
+			end
+		end
+		expect(plain, 9)
+		expect(stairs, 7) -- up to the storeys (STOREYS.md)
 		-- The chest's other doors: one in each side, the legs at the back corners, stairs to the skull at the back
 		local doors = {}
 		for cell = 1, Grid.Count("Chest") do
@@ -357,14 +367,14 @@ return function(h)
 		local reached = Grid.Reached(state)
 		check(reached.Chest and reached.LeftShoulder, "the road leads out to the left shoulder")
 		check(not reached.Skull and not reached.LeftLeg and not reached.RightShoulder, "nothing else yet")
-		-- A house at the first road, one at the hollow, and one with nothing at its door
+		-- A house at the first road, one at the hollow, and one with no road beside it
 		fill(state, "Chest", 25, 29, 8, 12, ".")
 		local onRoad = add(state, "Chest", "House", 26, 10, 1)
 		local atHeart = add(state, "Chest", "House", 19, 22, 3)
 		fill(state, "Chest", 4, 10, 30, 36, ".")
 		local alone = add(state, "Chest", "House", 7, 33, 0)
 		local reach = Grid.Reach(state)
-		expect(reach[onRoad.Id], 8)
+		expect(reach[onRoad.Id], 7)
 		expect(reach[atHeart.Id], 0)
 		expect(reach[alone.Id], nil)
 		-- A road from the hollow to the door in the right side opens the right shoulder

@@ -18,6 +18,7 @@ export type View = {
 	Id: GridId,
 	Cells: string, -- see GridConfig
 	Rock: string?, -- a cavern's nooks with the level of their ceiling (CARVING.md)
+	Ceiling: number?, -- of a cavern seen from above: no roof, and walls between its ceilings up to this level's. nil: all of it
 	Found: string, -- cave cells whose treasure is gone
 	Golem: string?, -- key of GolemConfig.Kinds
 	Sculpted: boolean?, -- the host wears the body made of meshes, whose rock goes right up to the caves
@@ -26,6 +27,7 @@ export type View = {
 	Paved: boolean, -- roads are laid with stone
 	Inner: { Found: { [string]: boolean }, Heart: number }?, -- what has been found in the rock (INNER.md)
 	Stands: { Stand }?, -- the ground of every building
+	Below: { { Id: GridId, Cells: string, Taken: { [number]: string } } }?, -- of a storey: the open floors under it, the next one first
 	Meshed: boolean?, -- the meshes of the mountains are there (Mountain)
 }
 export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }

@@ -10,6 +10,22 @@ The mine under the island, planned in KINGDOM.md. It is joined with the kingdom.
 - `Services/DeepService` runs it. A level is shared by everybody on it; loot goes in full to each who helped.
 - `Controllers/DeepController`, `client/Deep/*` (drawing), `Ui/DeepView`, `World/DeepDoor` (the stair on the meadow).
 
+## Parties
+
+Nobody goes down alone, and the golem does not go at all: a hero leads 2 to 12 settlers and soldiers of the town. The player
+leads them, or sends them off for 15 minutes to 8 hours. Numbers: `Config/PartyConfig`.
+
+- `Sim/Parties` (on KingdomState): who can go, how ready they are for a level, what a party sent alone brings, hero levels, who
+  rests. A party is one of `KingdomState.Expeditions` with `Place` "Mine", `Level`, `Hero` and `Crew`; `Led` while its player is
+  with it. A led party is not saved: whoever leaves the game has their people home.
+- `Sim/DeepCrew`: how those people walk, fight and dig on a level. `DeepSim` has the blows, the hero's rune (`DeepSim.Skill`) and what
+  the hero learns (`Miner.Learned`).
+- Nobody dies. Who is knocked out goes home and rests (`KingdomState.Hurt`). The hero who falls wakes in the camp, as before.
+- `PartyGo` (level, hero, crew, seconds) sets out; 0 seconds is leading. `DeepService:Lead` turns the player into the hero with
+  `BodyService:BecomeHero(player, start, errand)`; the golem sits where it stood and `BecomeGolem` gives it back.
+- Client: `Controllers/PartyController` with `Ui/PartyView`, `PartyLayout`, `PartyArt` (choosing), `client/Deep/DeepParty` (the
+  figures, from the set CityPeople, plain pieces until it is there). `PartyLook` has the lazy sculptures made while one chooses.
+
 ## What a level is made of
 
 - Mobs with habits: Shield, Splits, Bursts, Steals, Mends, Burrows. One guardian (`Boss`) waits in the arena.
@@ -26,7 +42,7 @@ The mine under the island, planned in KINGDOM.md. It is joined with the kingdom.
 
 - Goods, strength and counts are TownService's: `Deposit`, `GetPower`, `BuyPower`, `CountDeep` (saved in `Totals`: Mined,
   MobsBeaten, Deepest) and `GetDeepest`. BuyPower is only answered in the camp, where the anvil is.
-- While `DeepService:IsDeep(player)` the town feels no sun, rain, cold or water, and the golem's size waits. Building, sitting
+- While `DeepService:IsDeep(player)` the town feels no sun, rain, cold or water, and the golem sits and waits. Building, sitting
   and Battle Isle are refused with a message, and going down is refused while fighting or sitting.
 - `ProfileService.BeforeClose` brings the golem home and banks the bag before the last save.
 - `TownStore.IsFighting` is also true below, so the island's screens hide.
@@ -38,5 +54,6 @@ The mine under the island, planned in KINGDOM.md. It is joined with the kingdom.
 - `python3 tests/deep_play.py YouAreTheTown-deep.rbxl` builds a place to play it in.
 - `python3 tests/run.py deep`: the rules, and simulated players on every level with what they bring home a minute.
 - `lune run tests/deep_run.luau`: a whole visit with the real service, controller and drawing.
-- `lune run tests/deep_layout.luau`: the screens at eight sizes.
+- `lune run tests/deep_layout.luau`: the screens at eight sizes. `lune run tests/party_ui.luau`: the sheet for a party at ten.
+- `python3 tests/run.py party`: who can go, and what comes of it.
 - `lune run tests/preview/deep.luau <folder>`, then `tests/preview/deep.mjs`: part counts and pictures.

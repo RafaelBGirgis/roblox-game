@@ -36,8 +36,7 @@ local MOTH_SIDE, MOTH_UP = 0.2, 0.15 -- cells a moth leaves the middle of its ce
 local SNAIL_IN, FISH_IN = 0.25, 0.8 -- cells a snail's and a fish's middle keeps from the end of its floor
 
 -- As CaveLand has it: where the rock's face is at the bottom, how far it leans, and the wall behind the rooms
-type Shape =
-	{ Low: number, Lean: number, Wall: number, Height: number, Columns: number, Rows: number, Mirrored: boolean }
+type Shape = { Low: number, Lean: number, Wall: number, Height: number, Columns: number, Rows: number, Mirrored: boolean }
 local shapes: { [GridId]: Shape } = {}
 for id, grid in GridConfig.Grids do
 	if grid.Kind == "Cave" then

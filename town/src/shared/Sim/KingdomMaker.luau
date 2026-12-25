@@ -7,6 +7,7 @@ local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
+local LinkConfig = require(script.Parent.Parent.Config.LinkConfig)
 local KingdomPlans = require(script.Parent.Parent.Config.KingdomPlans)
 local KingdomSim = require(script.Parent.KingdomSim)
 local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
@@ -20,6 +21,7 @@ type Site = { Grid: GridId, Lot: KingdomPlans.Lot, Suits: { [string]: number } }
 
 local KingdomMaker = {}
 
+local FINE_LINKS = 800 -- so many people have the best bridges
 local PLENTY = 1e5
 local STORES = { Least = 0.5, Most = 0.8 } -- how full the stores of an old kingdom are; full ones would stop the work
 local MOSS_PEOPLE = 1200 -- as many have lived there; fewer do now
@@ -66,7 +68,7 @@ local function begin(townId: number, name: string, people: number): KingdomState
 	local state = KingdomSim.new(townId, name)
 	state.MostPeople = people
 	for _, id in Grid.Ids do
-		if people >= GridConfig.Grids[id].People then
+		if people >= GridConfig.Grids[id].People and not Grid.Shape(id).Storey then
 			state.Open[id] = true
 		end
 	end
@@ -119,7 +121,8 @@ local function layOut(state: KingdomState, last: number): { Site }
 	local sorts: { [string]: { [string]: number } } = {}
 	for stage = 1, last do
 		for _, id in Grid.Ids do
-			local plan = KingdomPlans.Grids[id][stage]
+			local stages = KingdomPlans.Grids[id] -- none for the storeys of a cavern
+			local plan = if stages then stages[stage] else nil
 			if plan and state.Open[id] then
 				local strokes: { KingdomPlans.Stroke } = {}
 				for _, stroke in plan.Strokes do
@@ -139,6 +142,22 @@ local function layOut(state: KingdomState, last: number): { Site }
 	end
 	layFloors(state, sites)
 	return sites
+end
+
+-- Bridges and stairs wherever a street leads to both ends.
+local function joinTowns(state: KingdomState)
+	local links: { [string]: number } = {}
+	for link in LinkConfig.Links do
+		local joined = true
+		for _, place in { Grid.LinkEnds(link) } do
+			local cells = state.Land[place.Grid].Cells
+			joined = joined and state.Open[place.Grid] == true and string.sub(cells, place.Cell, place.Cell) == "r"
+		end
+		if joined then
+			links[link] = if state.MostPeople >= FINE_LINKS then #LinkConfig.Levels else 1
+		end
+	end
+	state.Links = links
 end
 
 -- How many buildings bigger than a lantern the first stages have ground for.
@@ -308,6 +327,7 @@ function KingdomMaker.Rival(townId: number, name: string, buildings: number, rol
 		last += 1
 	end
 	local sites = layOut(state, last)
+	joinTowns(state)
 
 	-- It has lived in one way or another, and may have built the wonder of it
 	local wonders: { string } = {}
@@ -377,6 +397,7 @@ function KingdomMaker.OldMoss(townId: number, name: string, tier: number): Kingd
 	state.Culture.Rest = 300
 	state.Culture.Rain = 210
 	local sites = layOut(state, KingdomPlans.Stages)
+	joinTowns(state)
 	for _, kind in KingdomPlans.OldMoss do
 		assert(build(state, kind, sites), `no ground for {kind} on {name}`)
 	end

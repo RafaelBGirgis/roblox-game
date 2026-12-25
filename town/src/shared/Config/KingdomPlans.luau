@@ -106,8 +106,8 @@ local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
 		),
 		Wishes = { wish("h", 1, true), wish("W", 5), wish("h", 8), wish("l", 4) },
 	},
-	{ -- behind the mountain
-		Strokes = streets(stroke("Road", 1, 31, 7, 31), stroke("Road", 17, 31, 30, 31)),
+	{ -- behind the mountain, with the ends of the stairs to the back and the bridge to the other shoulder (LinkConfig)
+		Strokes = streets(stroke("Road", 1, 31, 7, 31), stroke("Road", 17, 31, 30, 31), stroke("Road", 28, 30, 28, 33)),
 		Wishes = { wish("F", 2), wish("W", 2), wish("h", 12), wish("l", 6) },
 	},
 	{ -- and before it
@@ -143,7 +143,7 @@ local Back: { Stage } = LotFinder.Stages("Back", {
 		Strokes = streets(LotFinder.Ring("Back", "Road", 4, "Out"), stroke("Road", 22, 7, 22, 8)),
 		Wishes = { wish("F", 1), wish("W", 3), wish("h", 9), wish("l", 4) },
 	},
-	{ -- up to the hollow behind his head
+	{ -- up to the hollow behind his head, where the stairs from the shoulders end (LinkConfig)
 		Strokes = streets(stroke("Road", 12, 1, 12, 7), stroke("Road", 31, 1, 31, 7), stroke("Road", 13, 1, 30, 1)),
 		Wishes = { wish("W", 2), wish("h", 12), wish("l", 4) },
 	},
@@ -269,8 +269,13 @@ local Crown: { Stage } = LotFinder.Stages("Crown", {
 		),
 		Wishes = { wish("W", 2), wish("h", 13), wish("l", 5) },
 	},
-	{ -- the town before the walls, along the quay all the way round
-		Strokes = streets(LotFinder.Ring("Crown", "Road", 3, "Out"), stroke("Road", 18, BRIDGE + 1, 18, BRIDGE + 1)),
+	{ -- the town before the walls, along the quay all the way round, with the bridges to the shoulders on both sides
+		Strokes = streets(
+			LotFinder.Ring("Crown", "Road", 3, "Out"),
+			stroke("Road", 18, BRIDGE + 1, 18, BRIDGE + 1),
+			stroke("Road", 2, 21, 5, 21),
+			stroke("Road", 32, 21, 33, 21)
+		),
 		Wishes = { wish("W", 4), wish("h", 18), wish("l", 10) },
 	},
 }, TASTE.Crown)
