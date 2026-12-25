@@ -818,7 +818,8 @@ for _, id in DECKS do
 	print(`  {id}: while it zooms in the place strays {strayed} px from the pointer at most`)
 	check(strayed < 40, `{id}: what is zoomed at stays under the pointer on the way: {strayed} px`)
 	-- The same for places near the edges, where the land falls away steeply
-	local worstWay, worstEnd = 0, 0
+	local worstWay, worstEnd, worstAt = 0, 0, ""
+	local followed, covered = 0, 0
 	for _, across in { -0.85, -0.5, 0, 0.5, 0.85 } do
 		for _, along in { -0.85, -0.5, 0, 0.5, 0.85 } do
 			orbit = CityOrbit.new(id, SCREENS.Computer)
@@ -830,20 +831,42 @@ for _, id in DECKS do
 			if at == nil or (CityOrbit.Under(orbit, orbit.Goal, at) - there).Magnitude > CELL / 4 then
 				continue -- behind the mountain
 			end
+			-- As the view tilts lower a brow may come before the place: then the pointer is on the brow, and holds that
+			local function inSight()
+				local seen = shown(orbit, there)
+				return seen ~= nil and (CityOrbit.Under(orbit, orbit.Goal, seen) - there).Magnitude < CELL / 4
+			end
+			followed += 1
+			local way, sight = 0, true
 			for frame = 1, 140 do
+				if frame <= 64 and frame % 8 == 1 and not inSight() then
+					sight = false
+					break
+				end
 				if frame <= 64 and frame % 8 == 1 then
 					CityOrbit.Zoom(orbit, 0.88, at)
 				end
 				CityOrbit.Step(orbit, 1 - math.exp(-6 / 60))
 				local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), there)
-				worstWay = math.max(worstWay, if seen then (seen - at).Magnitude else math.huge)
+				way = math.max(way, if seen then (seen - at).Magnitude else math.huge)
+			end
+			worstWay = math.max(worstWay, way)
+			if not sight then
+				covered += 1
+				continue
 			end
 			CityOrbit.Settle(orbit)
 			local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), there)
-			worstEnd = math.max(worstEnd, if seen then (seen - at).Magnitude else math.huge)
+			local left = if seen then (seen - at).Magnitude else math.huge
+			if left > worstEnd then
+				local pan = orbit.Goal.Pan
+				worstEnd = left
+				worstAt = `{across}, {along}: slid to {pan.X / half.X}, {pan.Y / half.Y}, tilt {orbit.Goal.Pitch}`
+			end
 		end
 	end
-	print(`  {id}: all over the district it strays {worstWay} px on the way and {worstEnd} px at the end`)
+	print(`  {id}: all over the district it strays {worstWay} px on the way and {worstEnd} px at the end ({worstAt}); {covered} of {followed} places went behind a brow`)
+	check(followed - covered >= 8, `{id}: enough places were followed to the end: {followed - covered}`)
 	check(worstEnd < 12, `{id}: near the edges too, what is zoomed at ends under the pointer: {worstEnd} px`)
 	check(worstWay < 60, `{id}: and does not swing far on the way: {worstWay} px`)
 	-- The sky, or land far beside the district, does not carry the view away

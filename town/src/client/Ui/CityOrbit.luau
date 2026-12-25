@@ -585,7 +585,7 @@ local function pin(orbit: Orbit, held: Vector3, pixel: Vector2, most: number)
 	local pan, off = start, miss(start)
 	local nudge = CELL / 4
 	for _ = 1, 8 do
-		if off == nil or off.Magnitude < 0.2 then
+		if off == nil or off.Magnitude < 0.005 then -- pixels: what is left adds up over many turns of the wheel
 			break
 		end
 		local x, z = miss(pan + Vector2.new(nudge, 0)), miss(pan + Vector2.new(0, nudge))
