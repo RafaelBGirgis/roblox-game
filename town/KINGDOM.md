@@ -65,7 +65,8 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   one is placed, drawn, hit or ghosted), `Foot(id, kind, plot, turn)` (the height of its stone base), `Spur(id, angle, index)`,
   `Meets(id, from, along, terrace)` (a ray against the ground; exact on a mountain).
   Turn 0 looks to -Z on every deck, each turn is a quarter to the left: `CFrame.Angles(0, math.rad(90) * turn, 0)`.
-- Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door), `Owner(id, buildings)`,
+- Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door),
+  `Doors(...)` (where it meets the road: every cell that touches it, corners too, whichever way its door faces), `Owner(id, buildings)`,
   `BuildingAt(id, buildings, cell)`, `Beside(state, id, kind, plot, turn, char): number`, `Fits(state, id, kind, plot, turn): (boolean, string?)`,
   `BestTurn(state, id, kind, plot, turn)`, `FindRoom(state, id, kind): (plot?, turn, cells)` (cells to dig, or to paint as road, first).
   `Fits` does not ask for a road: what has none is cut off (`Reach`). A gatehouse stands with its middle on a road, its sides on wall or
@@ -73,8 +74,8 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
 - Strokes: `CanPaint(state, id, cell, tool): (boolean, string?)`, `Leaves(tool): char`. No reason means: nothing to change.
 - Roads: `Reach(state): { [building id]: steps }` (to the nearest storehouse joined to the heart, or the heart), `Reached(state): { [GridId]: true }`,
   `Near(state, buildingId, range): { [building id]: steps }` (services), `Walkable`, `Neighbours(state, id, cell): { Spot }`,
-  `Path(state, id, fromCell, toGrid, toCell): { Spot }?`. In a cave people walk past buildings; on a deck a building stands for the road at
-  its door. All of it is kept until land or buildings change; do not write into the results.
+  `Path(state, id, fromCell, toGrid, toCell): { Spot }?`. In a cave people walk past buildings; on a deck a building stands for the roads
+  that touch it. `Access(state, id, kind, plot, turn): ({ cell }, joined)` says the same of one that is still in hand. All of it is kept until land or buildings change; do not write into the results.
 - By hand: `Read(id, picture)`, `ReadPlaces(id, picture, legend): (cells, { { Kind, Plot, Turn } })` with a legend like `{ H = "House 2" }`.
 - `Secret(townId, id, cell)`, shares in `GridConfig.Secrets`.
 

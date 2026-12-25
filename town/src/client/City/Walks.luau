@@ -484,7 +484,7 @@ local function placeBuilding(graph: Graph, building: Building)
 			end
 		end
 	else
-		-- The road before the front, as near to its middle as possible; small things also beside and behind
+		-- The road before the front, as near to its middle as possible; without one there, any road that touches it
 		local best = math.huge
 		local middle, line = columnRow(graph, plot)
 		local reach = (math.max(config.Fit.W, config.Fit.D) + 1) // 2
@@ -501,9 +501,9 @@ local function placeBuilding(graph: Graph, building: Building)
 				local across = math.abs((column - middle) * rx + (row - line) * rz)
 				local far = math.max(math.abs(ahead) - deep, across - half)
 				local before = ahead > deep and across < half
-				if far < 0.6 and (before or config.Decor or (kind == "Gatehouse" and far <= 0)) then
+				if far < 0.6 then
 					local score = across
-						+ (if before then 0 else 10)
+						+ (if before or (kind == "Gatehouse" and far <= 0) then 0 else 10)
 						+ (if graph.Slope then PEOPLE.DoorClimb * higher / CELL else 0)
 					if score < best then
 						best, cell = score, ground
@@ -600,6 +600,24 @@ local function placeBuilding(graph: Graph, building: Building)
 			return
 		end
 	end
+	-- Without a road before the door they go in on the side where the road is
+	local doorAlong = 0
+	if not graph.Cave and kind ~= "Gatehouse" then
+		local toX, toZ = (graph.X[cell] - px) / CELL, (graph.Z[cell] - pz) / CELL
+		local ahead, aside = toX * fx + toZ * fz, toX * rx + toZ * rz
+		if not (ahead > deep and math.abs(aside) < half) then
+			if math.abs(aside) > half then
+				local way = math.sign(aside)
+				fx, fz = rx * way, rz * way
+				half, deep = deep, half
+			else
+				fx, fz = -fx, -fz
+			end
+			rx, rz = -fz, fx
+			out = yawOf(fx, fz)
+			doorAlong = math.clamp(toX * rx + toZ * rz, 0.5 - half, half - 0.5)
+		end
+	end
 	if kind == "Gatehouse" or kind == "Watchtower" or kind == "Keep" then
 		local guards = {}
 		local places = if kind == "Watchtower" then { 0.35 } else { -0.85, 0.85 }
@@ -611,7 +629,7 @@ local function placeBuilding(graph: Graph, building: Building)
 	if kind == "Gatehouse" then
 		return
 	end
-	graph.Doors[id] = at("Door", 0, deep - 0.45, 0, out + math.pi)
+	graph.Doors[id] = at("Door", doorAlong, deep - 0.45, 0, out + math.pi)
 	if kind == "Barracks" then
 		-- Two ranks before the front, the second one between the heads of the first
 		local rows = {}

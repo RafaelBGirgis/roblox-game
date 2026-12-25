@@ -305,12 +305,22 @@ end
 local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, turn: number, turned: boolean): Spot
 	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
 	local column, row = Grid.At(id, cell)
+	-- Where rock is pointed at the player may want it dug away: only right beside it then
+	local reach = if string.byte(state.Land[id].Cells, cell) == 48 then 1 else CityUiConfig.SnapCells
 	local firstReason: string? = nil
 	-- The cell itself first, then around it: a thumb is wider than a cell
 	local best: Spot?, bestCost = nil, math.huge
-	for up = -1, 1 do
-		for aside = -1, 1 do
-			local cost = math.abs(up) + math.abs(aside)
+	local ring = 0
+	while ring <= reach and not (best and (best :: Spot).Fits) do
+		for step = 0, if ring == 0 then 0 else ring * 8 - 1 do
+			-- Around the square of cells that lie `ring` away
+			local side, along = step // math.max(1, ring * 2), step % math.max(1, ring * 2) - ring
+			local aside = if side == 0 then along elseif side == 1 then ring elseif side == 2 then -along else -ring
+			local up = if side == 0 then -ring elseif side == 1 then along elseif side == 2 then ring else -along
+			if not Grid.Within(id, column + aside, row + up) then
+				continue
+			end
+			local cost = math.sqrt(up * up + aside * aside)
 			local face = turn
 			local at = Grid.Cell(id, math.clamp(column + aside, 1, columns), math.clamp(row + up, 1, rows))
 			if not turned then
@@ -335,6 +345,7 @@ local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, 
 				end
 			end
 		end
+		ring += 1
 	end
 	if best and (best :: Spot).Fits then
 		return best :: Spot
@@ -354,7 +365,7 @@ end
 
 -- What a thumb on `cell` means for the thing in hand. In a cave it covers that cell, or drops from it to the ground, or
 -- rises to the ceiling; where it fits comes first, then where the least rock is in the way. On a deck it goes there or
--- right beside, its door to the nearest road unless the player has `turned` it.
+-- right beside, its door to the road that touches it unless the player has `turned` it.
 function CityMath.Snap(state: State, id: GridId, kind: string, cell: number, turn: number, turned: boolean): Spot
 	return if isCave(id) then snapInCave(state, id, kind, cell) else snapOnDeck(state, id, kind, cell, turn, turned)
 end
@@ -864,7 +875,7 @@ end
 function CityMath.Range(state: State, id: GridId, kind: string, plot: number, turn: number, range: number): { number }
 	local cells: { number } = {}
 	local steps: { [number]: number } = {}
-	for _, cell in Grid.Front(id, kind, plot, turn) do
+	for _, cell in Grid.Doors(id, kind, plot, turn) do
 		if Grid.Walkable(state, id, cell) then
 			steps[cell] = 0
 			table.insert(cells, cell)

@@ -17,6 +17,7 @@ local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 
+local CityFloors = require(script.Parent.CityFloors)
 local CityMath = require(script.Parent.CityMath)
 local CityOrbit = require(script.Parent.CityOrbit)
 
@@ -117,6 +118,10 @@ function CityCamera.Open(id: GridId?)
 		return
 	end
 	local new = CityOrbit.new(id, screenOf(viewport()))
+	if own and CityFloors.Ground(own.Id) == CityFloors.Ground(id) then
+		-- Another floor of the same cave: the same place, a floor higher or lower
+		new.Goal, new.Now = table.clone(own.Goal), table.clone(own.Now)
+	end
 	new.Roof = function(x: number, z: number): number
 		return roofAt(id, x, z)
 	end

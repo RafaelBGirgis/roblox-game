@@ -1119,6 +1119,41 @@ function Grid.Front(id: GridId, kind: string, plot: number, turn: number): { num
 	return list(shape, right + 1, right + 1, bottom, top)
 end
 
+-- Where a building meets the road: any cell that touches it, at its corners too, whichever way its door faces. Those before
+-- its door come first. In a cave its own cells, and a gate also has the road that runs through it.
+function Grid.Doors(id: GridId, kind: string, plot: number, turn: number): { number }
+	local shape = shapes[id]
+	local left, right, bottom, top = bounds(shape, kind, plot, turn)
+	if not shape.Deck then
+		return list(shape, left, right, bottom, top)
+	end
+	local cells = Grid.Front(id, kind, plot, turn)
+	local function add(more: { number })
+		table.move(more, 1, #more, #cells + 1, cells)
+	end
+	local quarter = turn % 4
+	if quarter ~= 0 then
+		add(list(shape, left, right, bottom - 1, bottom - 1))
+	end
+	if quarter ~= 1 then
+		add(list(shape, left - 1, left - 1, bottom, top))
+	end
+	if quarter ~= 2 then
+		add(list(shape, left, right, top + 1, top + 1))
+	end
+	if quarter ~= 3 then
+		add(list(shape, right + 1, right + 1, bottom, top))
+	end
+	for _, row in { bottom - 1, top + 1 } do
+		add(list(shape, left - 1, left - 1, row, row))
+		add(list(shape, right + 1, right + 1, row, row))
+	end
+	if kind == "Gatehouse" then
+		add(list(shape, left, right, bottom, top))
+	end
+	return cells
+end
+
 -- Who stands on which cell
 function Grid.Owner(id: GridId, buildings: { Building }): { [number]: Building }
 	local owner: { [number]: Building } = {}
@@ -1324,7 +1359,7 @@ local function fitsCave(shape: Shape, cells: string, kind: string, plot: number)
 	return true, nil
 end
 
--- Whether a building fits with its middle in `plot`; if not, why. A road at its door is not asked for here: Grid.Reach
+-- Whether a building fits with its middle in `plot`; if not, why. A road beside it is not asked for here: Grid.Reach
 -- tells whether it is part of the town.
 function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: number): (boolean, string?)
 	local shape, config = shapes[id], CityConfig[kind]
@@ -1774,6 +1809,7 @@ type Memory = {
 	Ground: buffer, -- per node UNSEEN where people can walk, else BLOCKED: what `steps` looks like before a flood
 	Marks: { any }, -- what the buildings looked like, five entries each
 	Access: { { number } }, -- per building, the nodes where it meets the road
+	Meets: { { number } }, -- those of them that are road or tunnel now
 	Doors: { [number]: { number } }?, -- node → the buildings (places in the list) that meet the road there; made when asked for
 	Index: { [number]: number }, -- building's Id → its place in the list; goes with Doors
 	Reach: { [number]: number },
@@ -1878,25 +1914,12 @@ local function floodAlso(from: { number })
 	end
 end
 
--- Where a building meets the road: its front cells on a deck, all of its cells in a cave. Small things and gates may be
--- reached from any side.
+-- Where a building meets the road (Grid.Doors), as nodes
 local function accessOf(building: Building): { number }
-	local id = building.Grid
-	local shape, kind, plot, turn = shapes[id], building.Kind, building.Plot, building.Turn
-	local found: { number } = {}
-	local function add(cells: { number })
-		for _, cell in cells do
-			table.insert(found, nodeAt(shape, cell))
-		end
-	end
-	if not shape.Deck or kind == "Gatehouse" then
-		add(Grid.Footprint(id, kind, plot, turn))
-	elseif CityConfig[kind].Fit.W == 1 and CityConfig[kind].Fit.D == 1 then
-		for side = 0, 3 do
-			add(Grid.Front(id, kind, plot, side))
-		end
-	else
-		add(Grid.Front(id, kind, plot, turn))
+	local shape = shapes[building.Grid]
+	local found = Grid.Doors(building.Grid, building.Kind, building.Plot, building.Turn)
+	for index, cell in found do
+		found[index] = nodeAt(shape, cell)
 	end
 	return found
 end
@@ -1924,6 +1947,18 @@ end
 
 local function recompute(memory: Memory, buildings: { Building })
 	table.clear(memory.Near)
+	-- Most of what surrounds a building is no road: only the cells that are get looked at again and again
+	local meets: { { number } } = {}
+	for index in buildings do
+		local open: { number } = {}
+		for _, node in memory.Access[index] do
+			if canWalk(memory, node) then
+				table.insert(open, node)
+			end
+		end
+		meets[index] = open
+	end
+	memory.Meets, memory.Doors = meets, nil
 	flood(memory, heartNodes, math.huge, -1)
 	local reached: { [GridId]: boolean } = { [HEART.Grid] = true }
 	for _, id in IDS do
@@ -1942,15 +1977,15 @@ local function recompute(memory: Memory, buildings: { Building })
 	end
 	local sources: { number } = {}
 	for index, building in buildings do
-		if isStore(building) and fewest(memory.Access[index]) >= 0 then
-			table.move(memory.Access[index], 1, #memory.Access[index], #sources + 1, sources)
+		if isStore(building) and fewest(memory.Meets[index]) >= 0 then
+			table.move(memory.Meets[index], 1, #memory.Meets[index], #sources + 1, sources)
 		end
 	end
 	floodAlso(sources)
 	buffer.copy(memory.Joined, 0, steps)
 	local reach: { [number]: number } = {}
 	for index, building in buildings do
-		local count = fewest(memory.Access[index])
+		local count = fewest(memory.Meets[index])
 		if count >= 0 then
 			reach[building.Id] = count
 		end
@@ -1978,6 +2013,7 @@ local function known(state: State): Memory
 			Ground = blank(),
 			Marks = {},
 			Access = {},
+			Meets = {},
 			Doors = nil,
 			Index = {},
 			Reach = {},
@@ -2106,7 +2142,7 @@ function buries(state: State, shape: Shape, cells: string, cell: number): string
 		return nil
 	end
 	for index, building in state.Buildings do
-		if memory.Reach[building.Id] and fewest(memory.Access[index]) < 0 then
+		if memory.Reach[building.Id] and fewest(memory.Meets[index]) < 0 then
 			return if CityConfig[building.Kind].Group == "Homes"
 				then "People live behind there."
 				else `That is the only way to the {CityConfig[building.Kind].Name}.`
@@ -2134,7 +2170,7 @@ local function doorsIn(memory: Memory, buildings: { Building }): { [number]: { n
 	end
 	local made: { [number]: { number } } = {}
 	table.clear(memory.Index)
-	for index, access in memory.Access do
+	for index, access in memory.Meets do
 		memory.Index[buildings[index].Id] = index
 		for _, node in access do
 			local there = made[node]
@@ -2159,7 +2195,7 @@ local function nearOf(memory: Memory, buildings: { Building }, buildingId: numbe
 	local index = memory.Index[buildingId]
 	if index then
 		-- The nearest nodes come first, so the first door of a building that is met is its nearest
-		for at = 0, flood(memory, memory.Access[index], range, -1) - 1 do
+		for at = 0, flood(memory, memory.Meets[index], range, -1) - 1 do
 			local node = buffer.readu16(queue, at * 2)
 			local there = doors[node]
 			if there then
@@ -2204,7 +2240,7 @@ local function gather(memory: Memory, buildings: { Building }, from: { number },
 	local near: { [number]: number } = {}
 	flood(memory, from, range, -1)
 	for index, building in buildings do
-		local count = fewest(memory.Access[index])
+		local count = fewest(memory.Meets[index])
 		if count >= 0 then
 			near[building.Id] = count
 		end
@@ -2233,6 +2269,21 @@ function Grid.NearFrom(
 	return {}
 end
 
+-- The road for a building that does not stand yet: the cells of road or tunnel that would touch it, and whether one of them
+-- leads to the heart. Quick enough for every place a finger passes over.
+function Grid.Access(state: State, id: GridId, kind: string, plot: number, turn: number): ({ number }, boolean)
+	local memory, shape = known(state), shapes[id]
+	local touching: { number }, joined = {}, false
+	for _, cell in Grid.Doors(id, kind, plot, turn) do
+		local node = nodeAt(shape, cell)
+		if canWalk(memory, node) then
+			table.insert(touching, cell)
+			joined = joined or buffer.readi16(memory.Joined, node * 2) >= 0
+		end
+	end
+	return touching, joined
+end
+
 -- Grid.Near for several buildings at once: everything within `range` steps of any of them, with the steps to the
 -- nearest. One look along the roads however many they are. Those that no road joins to the town reach nothing.
 function Grid.NearSome(state: State, ids: { number }, range: number): { [number]: number }
@@ -2244,7 +2295,7 @@ function Grid.NearSome(state: State, ids: { number }, range: number): { [number]
 	local from: { number } = {}
 	for index, building in state.Buildings do
 		if wanted[building.Id] then
-			table.move(memory.Access[index], 1, #memory.Access[index], #from + 1, from)
+			table.move(memory.Meets[index], 1, #memory.Meets[index], #from + 1, from)
 		end
 	end
 	return if #from > 0 then gather(memory, state.Buildings, from, range) else {}
@@ -2278,7 +2329,7 @@ local function doorsOf(state: State, memory: Memory, id: GridId, cell: number): 
 	local standing = Grid.BuildingAt(id, state.Buildings, cell)
 	if standing then
 		local index = table.find(state.Buildings, standing)
-		return if index then memory.Access[index] else {}
+		return if index then memory.Meets[index] else {}
 	end
 	return { node - 1, node + 1, node - shape.Stride, node + shape.Stride }
 end

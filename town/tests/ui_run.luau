@@ -161,18 +161,18 @@ do
 	-- No road at all
 	local gap = Gap.Find(state, house)
 	check(gap ~= nil, "something is missing")
-	same(gap.Kind, "Door", "no road before its door")
+	same(gap.Kind, "Door", "no road beside it")
 	same(gap.Grid, deck, "on its own shoulder")
 	same(gap.Tool, "Road", "a road closes it")
 	check(
 		#gap.Cells >= #road - 2 and #gap.Cells <= #road,
 		`about as many squares as lie between door and way: {#gap.Cells}`
 	)
-	check(table.find(Grid.Front(deck, "House", house.Plot, house.Turn), gap.Cells[1]) ~= nil, "from the door")
+	check(table.find(Grid.Doors(deck, "House", house.Plot, house.Turn), gap.Cells[1]) ~= nil, "from its side")
 	same(gap.Next, "Chest", "towards the chest")
 	check(gap.More > 0, "and more is missing behind it")
 	local words = Words.Lacks(house, state)
-	check(string.find(words, "^No road at its door") ~= nil, words)
+	check(string.find(words, "^No road touches it") ~= nil, words)
 	check(string.find(words, `{#gap.Cells} squares of road to the way into the Chest`) ~= nil, words)
 	check(string.find(words, "storehouse") == nil, `a town without a storehouse hears of none: {words}`)
 	-- A road that leaves the door and stops half way
@@ -3048,6 +3048,104 @@ do
 		{ Id = 2, Name = "Weaver", Text = "No road", Icon = "Road", Look = "Stopped" },
 		{ Id = 3, Name = "2 Rain Barrels", Text = "Bad weather", Icon = "Outside", Look = "Slow" },
 	}
+	-- Floors above each other in a cave: the keys at the side, and the golem cut open
+	for _, size in SIZES do
+		local w, h = size[1], size[2]
+		for floors = 0, 3 do
+			local city = Layout.City(w, h, 1 + #Words.Tools(kingdom, "Chest"), floors)
+			local where = `city {w}x{h} with {floors} floors`
+			check((city.Floors ~= nil) == (floors > 0), `{where}: keys only where there are floors`)
+			local fixed = {
+				Goods = city.Goods,
+				Done = city.Done,
+				Header = city.Header,
+				Tools = city.Tools,
+				Undo = city.Corner[1],
+				Redo = city.Corner[2],
+				Whole = city.Corner[3],
+				North = city.Compass,
+				Check = city.Check,
+				Plans = city.Plans,
+				Digging = city.Digging,
+				Floors = city.Floors,
+			}
+			apart(where, fixed)
+			inside(where, "Map", city.Rooms.Map, w, h)
+			local texts = { "The ceiling is too low there. Raise it to 12 blocks.", "Above", "You are here" }
+			local list = {}
+			for number = floors, 1, -1 do
+				local new = number == floors and number > 1
+				table.insert(list, {
+					Id = if number == 1 then "Chest" else `Chest{number}`,
+					Number = number,
+					Look = if new then "New" elseif number == 1 then "Here" else "Open",
+					Text = texts[if new then 1 elseif number == 1 then 3 else 2],
+					Can = not new,
+				})
+			end
+			local places = Feed.Places(kingdom, nil)
+			for _, place in places do
+				if place.Id == "Chest" and floors > 1 then
+					place.Floors = list
+				elseif floors > 1 and GridConfig.Grids[place.Id].Kind ~= "Deck" then
+					place.Floors = {
+						{ Id = `{place.Id}2`, Number = 2, Look = "New", Text = "", Can = true },
+						{ Id = place.Id, Number = 1, Look = "Open", Text = "", Can = true },
+					}
+				end
+			end
+			local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(w, h) })
+			local asked = {}
+			local view = BuildView.new(
+				root,
+				setmetatable({
+					NewFloor = function(id)
+						asked[id] = "New"
+					end,
+					Go = function(id)
+						asked[id] = "Go"
+					end,
+				}, {
+					__index = function()
+						return function() end
+					end,
+				})
+			)
+			view.Apply(city, "Touch")
+			view.SetGoods(Words.Bar(kingdom, city.GoodsShown))
+			view.SetHeader("Chest", "Flour, water, fire: a bakery!", 0.3, "3 of 9", Asked)
+			view.SetCorner(true, false, 12, false)
+			view.SetTools(Words.Tools(kingdom, "Chest"), "Place", true, true)
+			view.SetPlaces(places, "Chest")
+			view.SetFloors(list)
+			view.SetMode("Look")
+			sweep(`{where} look`, root, w, h)
+			readable(`{where} look`, root, w, h)
+			for _, key in keysOf(root, w, h) do
+				if string.find(key.Path, "^/Floors/") then
+					Stub.Tap(key.Object)
+				end
+			end
+			if floors > 1 then
+				same(asked[`Chest{floors}`], "New", `{where}: the highest asks for a new floor`)
+				same(asked.Chest, nil, `{where}: a tap on where one is does nothing`)
+			end
+			view.SetMode("Map")
+			sweep(`{where} golem`, root, w, h)
+			readable(`{where} golem`, root, w, h)
+			table.clear(asked)
+			for _, key in keysOf(root, w, h) do
+				if string.find(key.Path, "^/Panel/Map/") then
+					Stub.Tap(key.Object)
+				end
+			end
+			for _, place in places do
+				if place.Open then
+					check(asked[place.Id] == "Go" or place.Id == "Chest", `{where}: the golem leads to {place.Id}`)
+				end
+			end
+		end
+	end
 	for _, size in SIZES do
 		local w, h = size[1], size[2]
 		local phone = math.min(w, h) <= 500

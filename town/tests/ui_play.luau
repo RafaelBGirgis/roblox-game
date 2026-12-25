@@ -1054,6 +1054,8 @@ local function playPlans()
 				KingdomSim.Build(server, call[1], call[2], call[3], call[4])
 			elseif call.Name == "Remove" then
 				KingdomSim.Remove(server, call[1])
+			elseif call.Name == "Paint" then
+				KingdomSim.Paint(server, call[1], call[2], call[3])
 			end
 		end
 		mark = #calls
@@ -1510,15 +1512,21 @@ local function playPlans()
 	press("KingdomBuild", "^/Redo$")
 	serve()
 	same(mover.Plot, movedTo, "redo moves it again")
-	-- Onto another building: a friendly no, and nothing is sent
+	-- Onto another building: beside it, where it fits, or not at all
 	City.ShowBuilding(mover.Id)
 	frames(45)
 	press("KingdomBuild", "^/Panel/Building/Move$")
 	local other = server.Buildings[1]
 	tap(other.Plot)
 	press("KingdomBuild", "^/Panel/Hold/Place$")
-	did = serve()
-	same(count(did, "Move"), 0, "a building does not move onto another")
+	serve()
+	local own = {}
+	for _, cell in Grid.Footprint(ID, other.Kind, other.Plot, other.Turn) do
+		own[cell] = true
+	end
+	for _, cell in Grid.Footprint(ID, mover.Kind, mover.Plot, mover.Turn) do
+		check(not own[cell], "a building does not move onto another")
+	end
 	calm()
 
 	-- A market in hand: the homes it would reach light up, and are counted
@@ -1890,6 +1898,86 @@ local function playPlans()
 		City.ShowBuilding(mover.Id)
 		frames(45)
 		check(shown("^/Panel/Building/Move$"), "a building's card has the Move key on a gamepad")
+		calm()
+	end
+
+	-- A house beside a road says so, whichever way its door is turned; one that is off the road is offered the missing piece
+	for name, set in { phone = phone, computer = computer } do
+		server = States.Village()
+		server.Goods.Wood, server.Goods.Bricks, server.Coins = 300, 300, 5000
+		set()
+		serve()
+		outside()
+		press("KingdomBuild", "^/Whole$")
+		frames(60)
+		local Gap = Loader.Require("src/client/Ui/CityGap.luau")
+		local room, info = City.Layout().Free, Grid.Of(ID)
+		local beside, off, corner = nil, nil, nil
+		for cell = 1, Grid.Count(ID) do
+			local column, row = Grid.At(ID, cell)
+			if column < 3 or row < 3 or column > info.Columns - 2 or row > info.Rows - 2 then
+				continue
+			end
+			local at = pixel(ID, cell)
+			if
+				at.X > room.X + 130
+				and at.X < room.X + room.W - 60
+				and at.Y > room.Y + 60
+				and at.Y < room.Y + room.H - 60
+				and Grid.Fits(server, ID, "House", cell, 0)
+			then
+				local touching, joined = Grid.Access(server, ID, "House", cell, 0)
+				local wall = false
+				for turn = 0, 3 do
+					for _, front in Grid.Front(ID, "House", cell, turn) do
+						wall = wall or table.find(touching, front) ~= nil
+					end
+				end
+				if joined and wall then
+					beside = beside or cell
+				elseif joined then
+					corner = corner or cell
+				elseif #touching == 0 then
+					local missing = Gap.Missing(server, { Grid = ID, Kind = "House", Plot = cell, Turn = 0 }, 5)
+					off = off or (if missing then cell else nil)
+				end
+			end
+		end
+		check(beside ~= nil and off ~= nil, `{name}: places at the road and off it`)
+		local function point(cell)
+			if name == "phone" then
+				tap(cell)
+			else
+				input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, cell)), false)
+			end
+			frames(5)
+		end
+		press("KingdomBuild", "^/Panel/Cards/List/House$")
+		for _, cell in { beside, corner } do -- a second tap on one place would build there
+			point(cell)
+			check(written("^Road access$") ~= nil, `{name}: the house says that it has road access`)
+			check(written("[Aa]dd the road$") == nil, `{name}: and offers nothing`)
+		end
+		point(off)
+		check(written("^No road access$") ~= nil, `{name}: off the road it says so`)
+		check(written("[Aa]dd the road$") ~= nil, `{name}: and offers the missing piece`)
+		serve() -- a tap on the house itself has built one
+		local before = #server.Buildings
+		if name == "phone" then
+			press("KingdomBuild", "/Help$")
+		else
+			key("J")
+		end
+		frames(5)
+		did = serve()
+		check(count(did, "Paint") > 0 and count(did, "Build") == 0, `{name}: the key lays the road, and only that`)
+		check(written("^Road access$") ~= nil, `{name}: now it has road access, still in hand`)
+		press("KingdomBuild", "^/Panel/Hold/Place$")
+		serve()
+		same(#server.Buildings, before + 1, `{name}: and it is built`)
+		local new = server.Buildings[#server.Buildings]
+		check(Grid.Reach(server)[new.Id] ~= nil, `{name}: joined to the town`)
+		same(new.Plot, off, `{name}: where it was shown`)
 		calm()
 	end
 	phone()
