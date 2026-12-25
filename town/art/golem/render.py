@@ -241,6 +241,8 @@ VIEWS = {
     "front": ((0, 0.6, -13), (0, -0.4, 0), 30),
     "side": ((-13, 1.2, -1), (0, -0.4, 0.2), 30),
     "back": ((4.5, 3.6, 11), (0, -0.4, 0.3), 32),
+    "arm": ((1.78, 0.2, -5.2), (1.78, -0.25, 0), 30),
+    "leg": ((0.58, -1.5, -5.2), (0.58, -2.1, 0), 30),
     "head": ((-1.7, 1.9, -5.4), (0, 1.45, -0.4), 32),
 }
 
@@ -252,7 +254,7 @@ def main(folder, picture, view="quarter", samples=48, wide=1100, scenes=None):
     rock, grass = material("rock"), material("grass", (0.14, 0.30, 0.05))
     for path in sorted(glob.glob(f"{folder}/*.npz")):
         key = os.path.basename(path)[:-4]
-        if view == "open" and key.startswith(("Lid", "Door")):
+        if view in ("open", "arm", "leg") and key.startswith(("Lid", "Door")):
             continue
         if scenes and key in AJAR:
             continue

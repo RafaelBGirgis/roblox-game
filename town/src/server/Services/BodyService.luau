@@ -903,15 +903,17 @@ function BodyService:Start()
 		end
 		BodyService:SetSitting(player, sitting :: boolean)
 	end)
-	-- The sculpted stone is ready a little after the server's start
-	Golem.WhenSculpted(function(kind: string)
-		for player, body in bodies do
-			if (golems[player] or GolemConfig.Default) == kind then
-				dress(body)
-				moveDoors(body)
+	-- The sculpted stone is ready a little after the server's start, or after the first one asked for it
+	for kind in GolemConfig.Sculpted do
+		Golem.WhenSculpted(kind, function()
+			for player, body in bodies do
+				if (golems[player] or GolemConfig.Default) == kind then
+					dress(body)
+					moveDoors(body)
+				end
 			end
-		end
-	end)
+		end)
+	end
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		dropBody(player)

@@ -1,13 +1,11 @@
 --!strict
--- Makes the meshes of the sculpted golems when the server starts (Sculpture, art/golem) and puts them into Shared, where
--- Shared/Golem finds them. No asset is uploaded for them. Bodies that were dressed before that are in plain stones;
--- whoever dressed them hears of it (Golem.WhenSculpted) and dresses them again. If a mesh can't be made, everybody stays in stones.
+-- Makes the meshes of MeshConfig from the shapes in Sculpture, one set after the other, and hands them to Shared/Meshes, where
+-- everybody finds them. No asset is uploaded for them. If a set can't be made, the game goes on without it.
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Golem = require(ReplicatedStorage.Shared.Golem)
-local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
-local GolemMeshData = require(ReplicatedStorage.Shared.Config.GolemMeshData)
+local MeshConfig = require(ReplicatedStorage.Shared.Config.MeshConfig)
+local Meshes = require(ReplicatedStorage.Shared.Meshes)
 local Sculpture = require(script.Parent.Parent.Sculpture)
 
 local SculptService = { Priority = 15 }
@@ -43,26 +41,72 @@ local function meshPart(sculpted: Sculpture.Sculpted): MeshPart
 	return result :: MeshPart
 end
 
-function SculptService:Start()
-	for kind in GolemConfig.Sculpted do
-		local started = os.clock()
-		local folder = Instance.new("Folder")
-		local ok, problem = pcall(function(): ()
-			for name, data in GolemMeshData do
-				local part = meshPart(Sculpture.Read(kind, name, data.Size))
-				part.Name = name
-				part.Anchored = true
-				part.Parent = folder
+local asked: { [string]: boolean } = {}
+local queue: { string } = {}
+local working = false
+
+local function make(set: string)
+	local started = os.clock()
+	local folder = Instance.new("Folder")
+	local ok, problem = pcall(function(): ()
+		local slice = os.clock()
+		for _, name in Sculpture.Names(set) do
+			local part = meshPart(Sculpture.Read(set, name))
+			part.Name = name
+			part.Anchored = true
+			part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+			part.Color, part.Material = Color3.new(1, 1, 1), Enum.Material.SmoothPlastic
+			part.Parent = folder
+			if os.clock() - slice > MeshConfig.FrameSeconds then
 				task.wait() -- the server has other things to do as well
+				slice = os.clock()
 			end
-		end)
-		if ok then
-			Golem.AddMeshes(kind, folder)
-			print(`[SculptService] {kind} is ready after {math.floor((os.clock() - started) * 10) / 10} s`)
-		else
-			folder:Destroy()
-			warn(`[SculptService] {kind} stays in plain stones: {problem}`)
 		end
+	end)
+	if ok then
+		Meshes.Add(set, folder)
+		print(`[SculptService] {set} is ready after {math.floor((os.clock() - started) * 10) / 10} s`)
+	else
+		folder:Destroy()
+		warn(`[SculptService] {set} can't be made, the game goes on without it: {problem}`)
+	end
+end
+
+local function want(set: string)
+	if asked[set] or MeshConfig.Sets[set] == nil then
+		return
+	end
+	asked[set] = true
+	table.insert(queue, set)
+	if working then
+		return
+	end
+	working = true
+	task.spawn(function()
+		while #queue > 0 do
+			make(table.remove(queue, 1) :: string)
+		end
+		working = false
+	end)
+end
+
+function SculptService:Init()
+	Meshes.Serve(want)
+end
+
+function SculptService:Start()
+	local sets: { string } = {}
+	for set, config in MeshConfig.Sets do
+		if not config.Lazy then
+			table.insert(sets, set)
+		end
+	end
+	table.sort(sets, function(a, b)
+		local first, second = MeshConfig.Sets[a].Order, MeshConfig.Sets[b].Order
+		return if first == second then a < b else first < second
+	end)
+	for _, set in sets do
+		want(set)
 	end
 end
 

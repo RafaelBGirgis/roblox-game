@@ -15,9 +15,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local InnerStyle = require(Shared.Config.InnerStyle)
 local LandStyle = require(Shared.Config.LandStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
+local InnerLand = require(script.Parent.InnerLand)
 local Kit = require(script.Parent.Parent.Town.Kit)
 local Land = require(script.Parent.Land)
 
@@ -244,6 +246,32 @@ end
 
 -- Drawing ------------------------------------------------------------------------------------------------------------
 
+-- The same from near by: a boulder that looks out of the corner, half in the rock
+local ROCKS: { Kit.Shape } = { "Rock1", "Rock2", "Rock3", "Rock4", "Rock5", "Rock6" }
+local function vault(
+	b: Kit.Sketch,
+	x: number,
+	y: number,
+	side: number,
+	roof: number, -- 1 at the ceiling, -1 on the floor
+	along: number,
+	up: number,
+	front: number,
+	back: number,
+	color: Color3,
+	options: Kit.Options?,
+	seed: number
+)
+	local out = InnerStyle.VaultOut
+	b:Add(
+		ROCKS[seed % #ROCKS + 1],
+		Vector3.new(along * 2 * out, up * 2 * out, back - front),
+		at(x, y, (front + back) / 2, 0, 0, side * roof * between(seed, 4, 16)),
+		color:Lerp(if seed % 2 == 0 then WHITE else BLACK, between(seed + 3, 0, 0.1)),
+		options
+	)
+end
+
 -- Rock in a corner of a hollow: `along` and `up` are its legs, `x`, `y` the corner itself; the rock is on the side `side`
 -- (-1 or 1) and below, or above for a ceiling.
 local function corner(
@@ -304,15 +332,16 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	-- The wall behind the rooms is warm and plain. It takes light and shadow: one that shines by itself is a flat orange
 	-- sheet with no depth, and people vanish in front of it. Round the heart it stands open.
 	local glow = ROCK.Glow:Lerp(kind.Glow, 0.08)
+	local plain = if level <= 1 then wall else math.min(wall + InnerStyle.WallSunk, back - 0.013)
 	if not again("wall", "") then
 		if view.Id == "Chest" then
 			local heart = GridConfig.Heart
 			local left, right = (heart.Left - 2 - columns / 2) * CELL, (heart.Right + 1 - columns / 2) * CELL
 			local low, high = (heart.Bottom - 2) * CELL, (heart.Top + 1) * CELL
-			b:Block(left + width / 2, height, 0.01, at((left - width / 2) / 2, height / 2, wall), glow, ON)
-			b:Block(width / 2 - right, height, 0.01, at((right + width / 2) / 2, height / 2, wall), glow, ON)
-			b:Block(right - left, low, 0.01, at((left + right) / 2, low / 2, wall), glow, ON)
-			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, wall), glow, ON)
+			b:Block(left + width / 2, height, 0.01, at((left - width / 2) / 2, height / 2, plain), glow, ON)
+			b:Block(width / 2 - right, height, 0.01, at((right + width / 2) / 2, height / 2, plain), glow, ON)
+			b:Block(right - left, low, 0.01, at((left + right) / 2, low / 2, plain), glow, ON)
+			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, plain), glow, ON)
 			-- Its own light on the rock behind it
 			b:Block(
 				right - left + 0.3, -- on behind the rock, for whoever looks in from the side
@@ -323,7 +352,7 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 				ON
 			)
 		else
-			b:Block(width, height, 0.01, at(0, height / 2, wall), glow, ON)
+			b:Block(width, height, 0.01, at(0, height / 2, plain), glow, ON)
 		end
 	end
 	if not again("ring", "") then
@@ -337,23 +366,28 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		local band = if level <= 1 then 1 else (row - 1) // ROCK.Band + 1
 		for column = 1, columns do
 			if open[row * wide + column] == 0 then
-				kinds[(row - 1) * columns + column] = band
+				kinds[(row - 1) * columns + column] = band * 4
+					+ (if level <= 1 then InnerLand.Layer(view.Id, column, row) else 0)
 			end
 		end
 	end
 	Land.Breathe(memo, 30)
 	for _, rect in Land.Rects(columns, rows, nil, kinds) do
-		local band = rect.Kind
+		local band, depth = rect.Kind // 4, rect.Kind % 4
 		if again(`r{rect.R1 * wide + rect.C1}`, `{rect.C2}.{rect.R2}`) then
 			continue
 		end
+		-- From near by the boulders of InnerLand are the face, and this is the dark between them
 		local front = faceAt(shape, (if level <= 1 then rows / 2 else (band - 0.5) * ROCK.Band) * CELL)
+			+ (if level <= 1 then 0 else InnerStyle.Sunk)
 		b:Block(
 			(rect.C2 - rect.C1 + 1) * CELL + 0.001,
 			(rect.R2 - rect.R1 + 1) * CELL + 0.001,
 			back - front,
 			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
-			if level <= 1 then layer((rect.R1 + rect.R2) // 2) else layers[band],
+			if level <= 1
+				then InnerLand.Ground(view.Id, depth, layer((rect.R1 + rect.R2) // 2))
+				else layers[band]:Lerp(BLACK, InnerStyle.Crevice),
 			stone
 		)
 	end
@@ -434,13 +468,27 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			end
 		end
 	end
+	InnerLand.Draw(b, {
+		View = view,
+		Level = level,
+		Memo = memo,
+		Kind = kind,
+		Wall = wall,
+		WallColor = glow,
+		Face = function(y: number): number
+			return faceAt(shape, y)
+		end,
+	}, function(column: number, row: number): boolean
+		return (open[row * wide + column] or 0) ~= 0
+	end)
 	if level < 2 then
 		return
 	end
 	Land.Breathe(memo, 40)
 
 	-- Trodden earth on the floors of rock, the mark by which a room is seen from afar
-	local earth = kind.Accent:Lerp(LandStyle.Colors.CaveFloor, 0.86)
+	local earth =
+		kind.Accent:Lerp(LandStyle.Colors.CaveFloor, 0.86):Lerp(BLACK, if level >= 2 then InnerStyle.FloorDark else 0)
 	for row = 1, rows do
 		local first = 0
 		for column = 1, columns + 1 do
@@ -463,7 +511,7 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 			end
 			local seed = row * wide + a
 			local y = (row - 1) * CELL
-			local front = faceAt(shape, y) - 0.007
+			local front = faceAt(shape, y) + (if level <= 1 then -0.007 else InnerStyle.FloorBack)
 			local middle = (x(a) + x(z)) / 2
 			b:Block(long, 0.012, wall - front, at(middle, y - 0.004, (front + wall) / 2), earth, ON)
 			if level >= 4 and free and hash(seed + 7) > 0.45 then
@@ -508,7 +556,7 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 					continue
 				end
 				local color = layer(row)
-				local edge, front = x(column) + side * CELL / 2, faceAt(shape, row * CELL) + 0.002
+				local edge, front = x(column) + side * CELL / 2, faceAt(shape, row * CELL) + InnerStyle.ArchBack
 				if roof then
 					local along, loose = run(index, -side, wide, ROCK.ArchAlong * 2)
 					local up, free = run(index, -wide, side, ROCK.ArchUp * 2)
@@ -524,42 +572,20 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 						end
 					end
 					if not again(`a{index * 2 + side}`, `{a}.{u}`) then
-						corner(b, edge, row * CELL, side, true, a * CELL, u * CELL, front, wall, color, stone)
+						if level >= 2 then
+							vault(b, edge, row * CELL, side, 1, a * CELL, u * CELL, front, wall, color, stone, index)
+						else
+							corner(b, edge, row * CELL, side, true, a * CELL, u * CELL, front, wall, color, stone)
+						end
 					end
 				end
 				if ground and level >= 4 and not again(`g{index * 2 + side}`, "") then
-					corner(b, edge, (row - 1) * CELL, side, false, 0.4 * CELL, 0.5 * CELL, front, wall, color, stone)
+					vault(b, edge, (row - 1) * CELL, side, -1, 0.4 * CELL, 0.5 * CELL, front, wall, color, stone, index)
 				end
 			end
 		end
 	end
 	Land.Breathe(memo, 60)
-
-	if level >= 3 then
-		-- A few broad humps where the rock is still whole, so that it never looks like a wall somebody built
-		for row = 4, rows - 2, 6 do
-			for column = 5, columns - 3, 8 do
-				local c = column + (row // 6) % 2 * 4
-				local whole = c <= columns - 3
-				for r = row - 2, row + 2 do
-					for k = c - 3, c + 3 do
-						whole = whole and open[r * wide + k] == 0
-					end
-				end
-				local seed = row * 31 + c
-				if not whole or again(`l{seed}`, "") then
-					continue
-				end
-				b:Add(
-					"Ellipsoid",
-					Vector3.new(between(seed + 1, 5, 7) * CELL, between(seed, 3, 4) * CELL, 0.05),
-					at(x(c), (row - 0.5) * CELL, faceAt(shape, row * CELL) + 0.004, 0, 0, between(seed + 4, -12, 12)),
-					layer(row):Lerp(if seed % 2 == 0 then WHITE else kind.Dark, 0.07),
-					stone
-				)
-			end
-		end
-	end
 
 	-- Treasure beside the hollows
 	local secrets = Land.Secrets(view.TownId, view.Id)

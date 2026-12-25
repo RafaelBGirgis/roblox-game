@@ -342,6 +342,9 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		if id == "Crystal" or id == "Fossil" or not building then
 			HudController.Toast(event.Text or "Something was hidden in the rock!", "Good")
 		end
+	elseif kind == "Found" or kind == "HeartGrew" then
+		-- A hidden place in the rock, or the heart a level bigger (INNER.md): always worth a word
+		HudController.Toast(event.Text or "Something big was hidden in the rock!", "Good")
 	elseif kind == "RequestDone" then
 		if building then
 			HudController.Toast(event.Text or "Thank you, giant!", "Good") -- the bubble is not on screen now
