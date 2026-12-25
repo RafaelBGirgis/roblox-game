@@ -720,7 +720,9 @@ local function showPaint(state: State)
 			if stroke then #stroke.Cells elseif boxCells > 0 then boxCells else 0,
 			if stroke then CityStrokes.Why(stroke) else nil,
 			isTouch(),
-			brushes[tool] or 1
+			brushes[tool] or 1,
+			false,
+			grid
 		)
 	)
 end
@@ -2073,11 +2075,13 @@ function Act.stopDigging()
 		return
 	end
 	for id, list in state.Marks or {} do
-		if id ~= grid then
+		if id ~= grid and not CityFloors.IsStorey(id) then
 			strokes.Carve(id, list, "Unmark", state)
 		end
 	end
-	strokes.Carve(grid, (state.Marks and state.Marks[grid]) or {}, "Unmark", state)
+	if not CityFloors.IsStorey(grid) then
+		strokes.Carve(grid, (state.Marks and state.Marks[grid]) or {}, "Unmark", state)
+	end
 	digging = nil
 	play("Undo")
 	Feel.Buzz("Tap")
@@ -2448,6 +2452,10 @@ function Act.meetFloor(state: State)
 		Act.see.NewFloor = nil
 		if isOpen and CityFloors.Ground(id) == CityFloors.Ground(grid) and not pointer and not held then
 			setGrid(id)
+			if tool ~= "Floor" then
+				setTool("Floor")
+			end
+			lookAt(CityMath.Home(state, id)) -- to its stairs, where the floor begins
 		end
 	elseif id and os.clock() - Act.see.AskedAt > UiConfig.PendingSeconds then
 		Act.see.NewFloor = nil
@@ -4056,7 +4064,7 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 		return false
 	elseif key == Enum.KeyCode.I then
 		-- As B on a deck: the key that opened the view closes it again
-		if isOpen and CityLand.IsRock(grid) then
+		if isOpen and CityWords.IsInside(grid) then
 			CityController.Toggle()
 		else
 			CityController.GoInside()
@@ -4215,7 +4223,7 @@ function CityController:Init(loaded: { [string]: any })
 		end,
 		Show = function(id, cells, name)
 			local store, stage = controllers.TownStore, controllers.StageController
-			if CityLand.Marks(name) then
+			if CityLand.Marks(name, id) then
 				store.SetMarks(strokes.Marks())
 				stage.Patch({ Marks = strokes.Marks() or {} })
 				forget()

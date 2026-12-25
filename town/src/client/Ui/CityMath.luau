@@ -734,6 +734,11 @@ local function heightsOf(id: GridId): Heights
 	return made
 end
 
+-- The level ground of a deck, in body units as Grid.Place: of a storey (STOREYS.md) its floor, over its cavern's.
+function CityMath.Level(id: GridId): number
+	return GridConfig.Grids[id].Center.Y + Grid.HighOf(id) * CELL
+end
+
 -- The highest ground of a deck over its level ground.
 function CityMath.Tallest(id: GridId): number
 	return if isCave(id) then 0 else heightsOf(id).Tallest
@@ -768,7 +773,8 @@ end
 -- Where a ray that runs nearly level, or up, meets a mountain: Grid.Meets looks down only. How far along, or nil.
 local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 	local grid = GridConfig.Grids[id]
-	local high = grid.Center.Y + CityMath.Tallest(id)
+	local level = CityMath.Level(id)
+	local high = level + CityMath.Tallest(id)
 	-- Where it is over the grid and under the peak
 	local enter, leave = 0, math.huge
 	local function between(at: number, way: number, low: number, most: number)
@@ -784,7 +790,7 @@ local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 	local wide, deep = grid.Columns * CELL / 2, grid.Rows * CELL / 2
 	between(from.X, along.X, grid.Center.X - wide, grid.Center.X + wide)
 	between(from.Z, along.Z, grid.Center.Z - deep, grid.Center.Z + deep)
-	between(from.Y, along.Y, grid.Center.Y, high)
+	between(from.Y, along.Y, level, high)
 	if leave <= enter then
 		return nil
 	end
@@ -792,7 +798,7 @@ local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 		local at = from + along * far
 		local column = (at.X - grid.Center.X) / CELL + grid.Columns / 2 + 0.5
 		local row = (at.Z - grid.Center.Z) / CELL + grid.Rows / 2 + 0.5
-		return at.Y - grid.Center.Y - Grid.Rise(id, column, row)
+		return at.Y - level - Grid.Rise(id, column, row)
 	end
 	local count = math.clamp(math.ceil((leave - enter) * along.Magnitude / (CELL / 4)), 1, 400)
 	local before = enter

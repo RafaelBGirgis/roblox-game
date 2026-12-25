@@ -89,6 +89,7 @@ end
 -- What the player draws in the pictures of cavernview.luau, as columns and rows: from the open floor into the rock at the
 -- far end, and over the low ceiling along the wall
 City.Strokes = {
+	Floor = { { 27, 31 }, { 32, 33 } }, -- a box, on the storey
 	Dig = { { 27, 34 }, { 28.5, 35.5 }, { 30, 37 }, { 32, 37.6 }, { 33.5, 37 } },
 	Raise = { { 38, 17 }, { 38.8, 18.5 }, { 39.2, 20 }, { 39, 21 } },
 }

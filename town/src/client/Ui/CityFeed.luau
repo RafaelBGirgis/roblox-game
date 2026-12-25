@@ -92,14 +92,16 @@ function CityFeed.Paint(
 	problem: string?,
 	touch: boolean,
 	brush: CityBuildView.Brush,
-	round: boolean? -- the free brush of a cavern
+	round: boolean?, -- the free brush of a cavern
+	grid: KingdomTypes.GridId?
 ): CityBuildView.Paint
 	local info = CityWords.ToolInfo[tool]
-	local each = KingdomSim.PaintCost(tool)
+	local each = KingdomSim.PaintCost(tool, grid)
+	local storey = grid ~= nil and CityFloors.IsStorey(grid)
 	return {
 		Tool = tool,
 		Title = info.Name,
-		Text = info.Text,
+		Text = if storey then CityWords.StoreyText[tool] or info.Text else info.Text,
 		Now = if cells > 0 then CityWords.Stroke(tool, cells) else nil,
 		Cost = CityWords.Cost(state, CityWords.StrokeCost(each, math.max(1, cells)), 0),
 		Problem = problem,
@@ -107,7 +109,12 @@ function CityFeed.Paint(
 			then "Two fingers move and zoom the view."
 			else "Scroll to zoom. The right button or W A S D move the view.",
 		Brush = brush,
-		Digging = if tool == "Dig" or tool == "Raise" or tool == "Unmark" then CityWords.Digging(state) else nil,
+		Digging = if tool == "Dig"
+				or tool == "Raise"
+				or tool == "Unmark"
+			then CityWords.Digging(state)
+			elseif storey and grid then CityWords.Laying(state, grid)
+			else nil,
 		Round = round,
 	}
 end

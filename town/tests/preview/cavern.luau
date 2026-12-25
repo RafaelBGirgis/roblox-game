@@ -246,18 +246,18 @@ do
 		{ Grid = "Chest", Nook = nook, Cell = Grid.Cell("Chest", (column + 1) // 2, (row + 1) // 2), Share = 0.6 }
 end
 print(`{#state.Buildings} buildings`)
-do
-	-- The same kingdom for cavernview.luau, as a piece of Luau: its lists have holes and numbers for keys
-	local function text(value)
-		if type(value) ~= "table" then
-			return if type(value) == "string" then string.format("%q", value) else tostring(value)
-		end
-		local parts = {}
-		for key, inner in value do
-			table.insert(parts, `[{text(key)}]={text(inner)}`)
-		end
-		return "{" .. table.concat(parts, ",") .. "}"
+-- The same kingdom for cavernview.luau, as a piece of Luau: its lists have holes and numbers for keys
+local function text(value)
+	if type(value) ~= "table" then
+		return if type(value) == "string" then string.format("%q", value) else tostring(value)
 	end
+	local parts = {}
+	for key, inner in value do
+		table.insert(parts, `[{text(key)}]={text(inner)}`)
+	end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+do
 	if not fs.isDir(out) then
 		fs.writeDir(out)
 	end
@@ -302,6 +302,22 @@ do
 	City.BuildStorey(put)
 	ground = "Chest"
 	City.Build(put, CityConfig) -- without what is too high for the floor over it
+	if process.env.STROKES == "1" then
+		-- A corner without its floor yet, where cavernview.luau draws one with the brush
+		local laid = City.Strokes.Floor
+		local marks = {}
+		for row = laid[1][2], laid[2][2] do
+			for column = laid[1][1], laid[2][1] do
+				local cell = Grid.Cell("Chest2", column, row)
+				if string.sub(tall.Land.Chest2.Cells, cell, cell) == "." then
+					tall.Land.Chest2.Cells = Grid.Set(tall.Land.Chest2.Cells, cell, "x")
+					table.insert(marks, cell)
+				end
+			end
+		end
+		fs.writeFile(out .. "/tall.luau", "return " .. text(tall)) -- for cavernview.luau
+		tall.Marks = { Chest2 = marks }
+	end
 	state = low
 	for row = 1, rows do
 		local first = (row - 1) * columns
