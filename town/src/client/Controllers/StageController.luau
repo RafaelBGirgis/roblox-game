@@ -9,7 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local GridConfig = require(Shared.Config.GridConfig)
-local InsideConfig = require(Shared.Config.InsideConfig)
+local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
@@ -190,11 +190,7 @@ end
 function StageController.Rehost()
 	for townId, state in store.All() do
 		local host = hosts[townId]
-		if
-			host == nil
-			or not host:IsDescendantOf(workspace)
-			or (InsideConfig.Enabled and store.HostOf(townId) ~= host)
-		then
+		if host == nil or not host:IsDescendantOf(workspace) or (Inside.On() and store.HostOf(townId) ~= host) then
 			show(townId, state)
 		end
 	end

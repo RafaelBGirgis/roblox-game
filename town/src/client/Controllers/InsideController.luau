@@ -1,5 +1,5 @@
 --!strict
--- The hero inside the golem (HERO.md, CAVERNS.md), behind InsideConfig.Enabled: asks the server to go inside and back
+-- The hero inside the golem (HERO.md, CAVERNS.md), behind Inside.On(): asks the server to go inside and back
 -- out, builds the stage the player's own kingdom is drawn on while inside, keeps solid ground under the hero
 -- (Inside/Ground), takes the hero through the doors between the districts, and has the two views of that space:
 --
@@ -29,6 +29,7 @@ local Signal = require(Shared.Util.Signal)
 local Client = script.Parent.Parent
 local CavernLand = require(Client:WaitForChild("City"):WaitForChild("CavernLand"))
 local Ground = require(Client:WaitForChild("Inside"):WaitForChild("Ground"))
+local HeroPose = require(Client:WaitForChild("Inside"):WaitForChild("HeroPose"))
 local InsideHud = require(Client:WaitForChild("Inside"):WaitForChild("InsideHud"))
 local InsideLight = require(Client:WaitForChild("Inside"):WaitForChild("InsideLight"))
 local NearWall = require(Client:WaitForChild("Inside"):WaitForChild("NearWall"))
@@ -623,7 +624,7 @@ end
 
 -- Asks the server to go inside, or back outside. It answers with InsideState, or with a word why not.
 function InsideController.Toggle()
-	if not InsideConfig.Enabled or os.clock() - askedAt < ASK_REST then
+	if not Inside.On() or os.clock() - askedAt < ASK_REST then
 		return
 	end
 	askedAt = os.clock()
@@ -635,7 +636,7 @@ function InsideController:Init(loaded: { [string]: any })
 end
 
 function InsideController:Start()
-	if not InsideConfig.Enabled then
+	if not Inside.On() then
 		return
 	end
 	hud = InsideHud.new({
@@ -693,6 +694,11 @@ function InsideController:Start()
 		local ok, problem = pcall(step, dt)
 		if not ok then
 			warn("[InsideController] " .. tostring(problem))
+		end
+	end)
+	RunService.PreSimulation:Connect(function()
+		if inside then
+			HeroPose.Step(player.Character)
 		end
 	end)
 	UserInputService.InputBegan:Connect(onBegan)

@@ -1,13 +1,39 @@
 --!strict
--- What a hero looks like (HERO.md, "The hero"): the colours of the body and the kit it wears, sketched from plain parts
--- that are welded on, like the golem's stones. No asset is used. The kinds and their colours are in InsideConfig.Heroes.
+-- What a hero looks like (HERO.md, "The hero"). As soon as the meshes are there: the figure modelled in Blender, in pieces on
+-- the body's own joints (HeroRig), and nothing of the body is seen. Until then, and for good if they never come: the
+-- body in the hero's colours with a kit sketched from plain parts, like the golem's stones. The kinds are in
+-- InsideConfig.Heroes.
+--
+--     local worn = HeroLook.Begin(character, humanoid)   remembers the body as it is
+--     HeroLook.Wear(worn, kind)                          dresses it; again when the kind changes or the meshes arrive
+--     HeroLook.End(worn)                                 everything is again as it was at Begin
+--
+-- Between Begin and End nobody else may change the size of the body (Model:ScaleTo).
+local Figures = require(script.Parent.Config.CityMeshes.Hero)
+local HeroRig = require(script.Parent.HeroRig)
 local InsideConfig = require(script.Parent.Config.InsideConfig)
+local Meshes = require(script.Parent.Meshes)
+local Types = require(script.Parent.Config.CityMeshes.Types)
 
 type Hero = InsideConfig.Hero
 
-local HeroLook = {
-	Folder = "Hero", -- holds the kit, inside the character
+-- A body that is dressed as a hero, and what it was before
+export type Worn = {
+	Character: Model,
+	Humanoid: Humanoid,
+	Colors: BodyColors?, -- taken out: it would paint over the hero's
+	Was: { { Item: Instance, Property: string, Value: any } }, -- in the order of the changes
+	Meshed: boolean, -- wears the figure from Blender now
 }
+
+local HeroLook = {
+	Folder = "Hero", -- holds the kit or the pieces, inside the character
+	Set = "CityHero", -- of Shared/Meshes
+}
+
+-- Own parts of the body that go on colliding under a figure, as Roblox has it for an R15 body. Arms and legs hang on
+-- joints that came down, so unseen feet reach into the ground: they never collide.
+local SOLID = { HumanoidRootPart = true, LowerTorso = true, UpperTorso = true, Head = true }
 
 -- One part of a thing: where it is from the middle of the body part that holds it (studs on a body of ordinary size),
 -- how big, and how much lighter or darker than the thing's colour
@@ -112,6 +138,15 @@ function HeroLook.Colors(kind: string): { [string]: Color3 }
 	return colors
 end
 
+local function addLight(part: BasePart, color: Color3)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Brightness = 0.8
+	light.Range = 14
+	light.Shadows = false
+	light.Parent = part
+end
+
 local function addBit(folder: Folder, holder: BasePart, name: string, color: Color3, glows: boolean, bit: Bit)
 	local part = Instance.new("Part")
 	part.Name = name
@@ -135,18 +170,13 @@ local function addBit(folder: Folder, holder: BasePart, name: string, color: Col
 	weld.Part0, weld.Part1 = holder, part
 	weld.Parent = part
 	if bit.Glow and glows then
-		local light = Instance.new("PointLight")
-		light.Color = color
-		light.Brightness = 0.8
-		light.Range = 14
-		light.Shadows = false
-		light.Parent = part
+		addLight(part, color)
 	end
 	part.Parent = folder
 end
 
--- Welds the kit of this kind's hero onto a body of ordinary size (R15); a kit it has already is replaced. The body's own
--- colours are the caller's business (HeroLook.Colors).
+-- Welds the sketched kit of this kind's hero onto a body of ordinary size (R15); a kit it has already is replaced. The
+-- body's own colours are the caller's business (HeroLook.Colors).
 function HeroLook.Dress(character: Model, kind: string): Folder
 	local hero = HeroLook.Of(kind)
 	HeroLook.Undress(character)
@@ -175,6 +205,206 @@ function HeroLook.Undress(character: Model)
 	if kit then
 		kit:Destroy()
 	end
+end
+
+-- The figure ---------------------------------------------------------------------------------------------------
+
+-- One end of a joint: a property of the Motor6D itself, or the place of an attachment where the engine joins bodies with
+-- AnimationConstraints
+type End = { Item: Instance, Property: string }
+type Motor = { Joint: HeroRig.Joint, C0: End }
+
+local function motorOf(item: Instance): Motor?
+	if item:IsA("Motor6D") then
+		local a, b = item.Part0, item.Part1
+		if a and b then
+			return {
+				Joint = { Part0 = a.Name, Part1 = b.Name, C0 = item.C0, C1 = item.C1 },
+				C0 = { Item = item, Property = "C0" },
+			}
+		end
+	elseif item:IsA("AnimationConstraint") then
+		local first, second = item.Attachment0, item.Attachment1
+		local a, b = first and first.Parent, second and second.Parent
+		if first and second and a and b and a:IsA("BasePart") and b:IsA("BasePart") then
+			return {
+				Joint = { Part0 = a.Name, Part1 = b.Name, C0 = first.CFrame, C1 = second.CFrame },
+				C0 = { Item = first, Property = "CFrame" },
+			}
+		end
+	end
+	return nil
+end
+
+-- The joints of a body as they are now, and where to write a new place for each. nil when it has no root.
+function HeroLook.Rig(character: Model): (HeroRig.Rig?, { [string]: End })
+	local ends: { [string]: End } = {}
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if root == nil or not root:IsA("BasePart") then
+		return nil, ends
+	end
+	local joints: { [string]: HeroRig.Joint } = {}
+	for _, part in character:GetChildren() do
+		if part:IsA("BasePart") then
+			for _, item in part:GetChildren() do
+				local motor = motorOf(item)
+				if motor then
+					joints[item.Name] = motor.Joint
+					ends[item.Name] = motor.C0
+				end
+			end
+		end
+	end
+	return { Root = root.Name, RootHigh = root.Size.Y, Joints = joints }, ends
+end
+
+local function change(worn: Worn, item: Instance, property: string, value: any)
+	table.insert(worn.Was, { Item = item, Property = property, Value = (item :: any)[property] });
+	(item :: any)[property] = value
+end
+
+-- Dresses the body in the figure from Blender; false, and nothing has changed, when that can't be now
+local function wearFigure(worn: Worn, kind: string): boolean
+	Meshes.Want(HeroLook.Set) -- the server has them made, if nobody has asked yet
+	local hero = HeroLook.Of(kind)
+	local figure = (Figures :: Types.Manifest)[hero.Figure]
+	local meshes = Meshes.Find(HeroLook.Set)
+	if figure == nil or meshes == nil then
+		return false
+	end
+	local character = worn.Character
+	local rig, ends = HeroLook.Rig(character)
+	local fit = if rig then HeroRig.Fit(rig, figure, InsideConfig.Cell, InsideConfig.Hero.LeastHip, hero.Hold) else nil
+	if fit == nil then
+		return false
+	end
+	local made: { { Part: BasePart, Holder: BasePart, Piece: HeroRig.Piece } } = {}
+	for _, piece in fit.Pieces do
+		local template, holder = meshes:FindFirstChild(piece.Mesh), character:FindFirstChild(piece.On)
+		if not (template and template:IsA("BasePart") and holder and holder:IsA("BasePart")) then
+			return false
+		end
+		table.insert(made, { Part = template:Clone(), Holder = holder, Piece = piece })
+	end
+
+	for _, item in character:GetDescendants() do
+		if item:IsA("BasePart") then
+			change(worn, item, "Transparency", 1)
+			if not SOLID[item.Name] then
+				change(worn, item, "CanCollide", false)
+			end
+		elseif item:IsA("Decal") then
+			change(worn, item, "Transparency", 1) -- the avatar's face
+		end
+	end
+	for name, frame in fit.C0 do
+		change(worn, ends[name].Item, ends[name].Property, frame)
+	end
+	change(worn, worn.Humanoid, "AutomaticScalingEnabled", false) -- or it would set the HipHeight back
+	change(worn, worn.Humanoid, "HipHeight", fit.HipHeight)
+
+	local folder = Instance.new("Folder")
+	folder.Name = HeroLook.Folder
+	for _, one in made do
+		local part, piece = one.Part, one.Piece
+		part.Name = piece.Name
+		part.Size = piece.Size
+		part.Color = Color3.new(1, 1, 1) -- the mesh brings its own colours
+		part.Transparency = 0
+		part.Anchored, part.Massless, part.RootPriority = false, true, -127
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+		part.CastShadow = true
+		part.CFrame = one.Holder.CFrame * piece.Offset
+		local weld = Instance.new("Weld")
+		weld.Name = "Hold"
+		weld.C0 = piece.Offset
+		weld.Part0, weld.Part1 = one.Holder, part
+		weld.Parent = part
+		for _, thing in hero.Kit do
+			if thing.Glows and piece.Name == (if thing.On == "Head" then "Head" else "Tool") then
+				addLight(part, thing.Color)
+			end
+		end
+		part.Parent = folder
+	end
+	folder.Parent = character
+	return true
+end
+
+-- The body itself in the hero's colours, with the sketched kit
+local function wearSketch(worn: Worn, kind: string)
+	local character = worn.Character
+	local colors = HeroLook.Colors(kind)
+	for _, part in character:GetChildren() do
+		local color = colors[part.Name]
+		if part:IsA("BasePart") and color then
+			change(worn, part, "Color", color)
+			change(worn, part, "Material", Enum.Material.SmoothPlastic)
+			change(worn, part, "Transparency", 0)
+			for _, item in part:GetChildren() do
+				if item:IsA("Decal") then
+					change(worn, item, "Transparency", 0)
+				end
+			end
+		end
+	end
+	HeroLook.Dress(character, kind)
+end
+
+local function undo(worn: Worn)
+	HeroLook.Undress(worn.Character)
+	for index = #worn.Was, 1, -1 do
+		local was = worn.Was[index];
+		(was.Item :: any)[was.Property] = was.Value
+	end
+	table.clear(worn.Was)
+	worn.Meshed = false
+end
+
+-- Remembers a body of ordinary size before it becomes a hero
+function HeroLook.Begin(character: Model, humanoid: Humanoid): Worn
+	local colors = character:FindFirstChildOfClass("BodyColors")
+	if colors then
+		colors.Parent = nil
+	end
+	return { Character = character, Humanoid = humanoid, Colors = colors, Was = {}, Meshed = false }
+end
+
+-- Dresses the body as the hero of this kind, with the best there is now. What it wore before comes off first.
+function HeroLook.Wear(worn: Worn, kind: string)
+	undo(worn)
+	worn.Meshed = wearFigure(worn, kind)
+	if not worn.Meshed then
+		wearSketch(worn, kind)
+	end
+	local folder = worn.Character:FindFirstChild(HeroLook.Folder)
+	if folder then
+		folder:SetAttribute("Kind", kind)
+		folder:SetAttribute("Meshed", worn.Meshed)
+	end
+end
+
+-- The body is again as it was at Begin
+function HeroLook.End(worn: Worn)
+	undo(worn)
+	local colors = worn.Colors
+	worn.Colors = nil
+	if colors then
+		colors.Parent = worn.Character
+	end
+end
+
+-- The turn (Transform) of a joint as this kind's figure can show it: the animation's own for all but hips and shoulders
+function HeroLook.Turn(kind: string, joint: string, turn: CFrame): CFrame
+	local swing, all = HeroLook.Of(kind).Swing, InsideConfig.Hero
+	if joint == "LeftHip" or joint == "RightHip" then
+		return HeroRig.Limit(turn, if joint == "LeftHip" then -1 else 1, swing.LegFront, swing.LegBack, all.LegOut)
+	elseif joint == "LeftShoulder" then
+		return HeroRig.Limit(turn, -1, all.ArmFront, all.ArmBack, all.ArmOut)
+	elseif joint == "RightShoulder" then
+		return HeroRig.Limit(turn, 1, swing.ToolFront, swing.ToolBack, all.ArmOut)
+	end
+	return turn
 end
 
 -- Has every thing that a hero wears a sketch? For the tests.

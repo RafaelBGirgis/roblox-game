@@ -70,6 +70,12 @@ local ROAD, FREE, WATER, KINGDOM_WALL, NOTHING =
 	string.byte("r"), string.byte("."), string.byte("w"), string.byte("#"), string.byte("x")
 local NEAR = 1e-6 -- body units: a place on a floor belongs to the cell over it
 
+-- Is the hero's game on? Its two switches belong together: in the caves without caverns a hero walks through the back wall
+-- and is gone (seen in Studio), so InsideConfig.Enabled alone does nothing. Nobody else reads that line.
+function Inside.On(): boolean
+	return InsideConfig.Enabled and GridConfig.Caverns
+end
+
 -- Where things stand ------------------------------------------------------------------------------------------------
 
 -- The body parts of a golem at rest: no joint is turned, so each is its parent's place and the joint's two ends
