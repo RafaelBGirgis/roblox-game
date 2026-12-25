@@ -49,6 +49,7 @@ local STEP_NAME = "TownInsideCamera"
 local KEY_ACTION = "TownInsideView"
 local ABOVE, FOOT = InsideConfig.Above, InsideConfig.Foot
 local ASK_REST = 0.5 -- seconds between two askings
+local PLAN_REST = 0.5
 local ZOOM_HOLD = 0.4 -- seconds Roblox's camera is held at the distance it begins with
 local TURN_PER_PIXEL = 0.35 -- degrees, with the right mouse button
 
@@ -63,6 +64,7 @@ local view: View = "Foot"
 local farBack: number = FOOT.ZoomMax -- how far the camera may go behind the hero now
 local hud: InsideHud.Hud? = nil
 local askedAt = -math.huge
+local planned, plannedAt = false, -math.huge -- the city view has opened by itself since coming in
 local arrived = false -- the hero has been seen on the stage since coming in
 local doorAt = -math.huge
 local zoomHeldUntil = 0
@@ -157,6 +159,19 @@ local function handBack()
 	end
 end
 
+-- Without walking on foot (InsideConfig.OnFoot) the city view is all there is inside. Tried until it has opened once.
+local function plan()
+	local city = controllers.CityController
+	if InsideConfig.OnFoot or planned or not arrived or city == nil or os.clock() - plannedAt < PLAN_REST then
+		return
+	end
+	plannedAt = os.clock()
+	if not city.IsOpen() then
+		city.GoOutside() -- its key says "Plan city" in here
+	end
+	planned = city.IsOpen()
+end
+
 -- The roof is there on foot only: the build screen looks down through it too, whatever the hero's own view is
 local function showRoof()
 	CavernLand.SetView(if inside and view == "Foot" and not cameraTaken() then "Foot" else "Above")
@@ -244,8 +259,9 @@ local function begin(slot: number)
 	origin = Inside.Origin(slot)
 	if first then
 		inside = true
-		view = "Foot"
+		view = if InsideConfig.OnFoot then "Foot" else "Above"
 		arrived = false
+		planned, plannedAt = false, -math.huge
 		grid = nil
 		host = Stage.Build(origin, player.UserId)
 		Ground.Start(origin)
@@ -261,7 +277,7 @@ local function begin(slot: number)
 		setGrid(startGrid)
 	end
 	if hud then
-		hud.SetShown(true)
+		hud.SetShown(InsideConfig.OnFoot)
 	end
 	applyView()
 	if first then
@@ -345,7 +361,9 @@ local function stepHero()
 	end
 	if not arrived then
 		arrived = true
-		behindHero()
+		if view == "Foot" then
+			behindHero()
+		end
 	end
 	if not humanoid.CameraOffset:FuzzyEq(Vector3.zero, 1e-3) then
 		humanoid.CameraOffset = Vector3.zero
@@ -517,6 +535,7 @@ local function step(dt: number)
 		return
 	end
 	stepHero()
+	plan()
 	showRoof() -- the build screen opens and closes without asking here
 	if view == "Above" then
 		stepAbove(dt)
@@ -634,7 +653,7 @@ function InsideController.View(): View
 end
 
 function InsideController.SetView(new: View)
-	if not inside or new == view or (new ~= "Foot" and new ~= "Above") then
+	if not inside or new == view or (new ~= "Above" and not (new == "Foot" and InsideConfig.OnFoot)) then
 		return
 	end
 	view = new
@@ -700,6 +719,9 @@ function InsideController:Start()
 					stage.SetFocus(grid)
 				end
 				task.defer(applyView)
+				if not InsideConfig.OnFoot then
+					InsideController.Toggle() -- out again
+				end
 			end
 		end)
 		city.Opened:Connect(function()
@@ -709,7 +731,7 @@ function InsideController:Start()
 		end)
 		city.Closed:Connect(function()
 			if hud then
-				hud.SetShown(inside)
+				hud.SetShown(inside and InsideConfig.OnFoot)
 			end
 		end)
 	end
