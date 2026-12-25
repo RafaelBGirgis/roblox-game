@@ -519,6 +519,11 @@ local function wake(player: Player)
 	end
 end
 
+local function onErrand(player: Player): boolean
+	local hero = heroes[player]
+	return hero ~= nil and hero.Errand ~= nil
+end
+
 -- Sitting --------------------------------------------------------------------------------------------------
 
 local function moveSeat(body: Body, seconds: number)
@@ -599,9 +604,11 @@ end
 -- Moving ---------------------------------------------------------------------------------------------------
 
 -- Puts a body somewhere, standing, whatever its size. `frame` is the ground to stand on (or up to a body's height
--- above it) and the way to look. Ends a push or a sit.
-function BodyService:Teleport(player: Player, frame: CFrame)
-	wake(player)
+-- above it) and the way to look. Ends a push or a sit. `asHero`: a hero in the mine is moved and stays the hero.
+function BodyService:Teleport(player: Player, frame: CFrame, asHero: boolean?)
+	if not (asHero and onErrand(player)) then
+		wake(player)
+	end
 	local body = bodies[player]
 	if body == nil or frame.Position ~= frame.Position then
 		return
@@ -674,9 +681,10 @@ function BodyService:Look(player: Player): Vector3
 end
 
 -- During a fight nobody sits, and neither landings nor pushes shake the town. A fighter who loses the body, or falls
--- out of the world, comes back on Battle Isle instead of the meadow. Does not move the body: Teleport does.
-function BodyService:SetFighting(player: Player, isFighting: boolean)
-	if isFighting then
+-- out of the world, comes back on Battle Isle instead of the meadow. Does not move the body: Teleport does. `asHero`:
+-- as for Teleport.
+function BodyService:SetFighting(player: Player, isFighting: boolean, asHero: boolean?)
+	if isFighting and not (asHero and onErrand(player)) then
 		wake(player)
 	end
 	fighting[player] = if isFighting and player.Parent == Players then true else nil
