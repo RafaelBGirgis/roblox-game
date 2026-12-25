@@ -1,9 +1,9 @@
 --!strict
--- The shapes of the sculpted golems, one folder for each kind of stone, written by art/golem/export.py.
+-- The shapes of everything that was modelled in Blender, one folder for each set, written by art/pack.py.
 --
 -- A mesh is text (base64), cut into the ModuleScripts <Name>_1, <Name>_2, .. Decoded, little-endian:
---     u32 corners, u32 triangles
---     each corner: 3 u16 place in the mesh's box, 3 i8 normal * 127, 3 u8 color
+--     u32 corners, u32 triangles, 3 f32 size of the mesh's box
+--     each corner: 3 u16 place in that box, 3 i8 normal * 127, 3 u8 color
 --     each triangle: 3 u16 corners, from 0, counterclockwise from outside
 export type Sculpted = {
 	Points: { Vector3 }, -- from the middle of the mesh
@@ -12,7 +12,7 @@ export type Sculpted = {
 	Triangles: { { number } }, -- corners from 1
 }
 
-local CORNER, TRIANGLE = 12, 6 -- bytes
+local HEAD, CORNER, TRIANGLE = 20, 12, 6 -- bytes
 
 local VALUES = table.create(256, 0)
 for index = 1, 64 do
@@ -38,8 +38,9 @@ function Sculpture.Decode(text: string): buffer
 	return out
 end
 
-function Sculpture.Unpack(data: buffer, size: Vector3): Sculpted
+function Sculpture.Unpack(data: buffer): Sculpted
 	local corners, triangles = buffer.readu32(data, 0), buffer.readu32(data, 4)
+	local size = Vector3.new(buffer.readf32(data, 8), buffer.readf32(data, 12), buffer.readf32(data, 16))
 	local result: Sculpted = {
 		Points = table.create(corners) :: any,
 		Normals = table.create(corners) :: any,
@@ -47,7 +48,7 @@ function Sculpture.Unpack(data: buffer, size: Vector3): Sculpted
 		Triangles = table.create(triangles) :: any,
 	}
 	for index = 0, corners - 1 do
-		local at = 8 + index * CORNER
+		local at = HEAD + index * CORNER
 		result.Points[index + 1] = Vector3.new(
 			buffer.readu16(data, at) / 65535 - 0.5,
 			buffer.readu16(data, at + 2) / 65535 - 0.5,
@@ -59,7 +60,7 @@ function Sculpture.Unpack(data: buffer, size: Vector3): Sculpted
 			Color3.fromRGB(buffer.readu8(data, at + 9), buffer.readu8(data, at + 10), buffer.readu8(data, at + 11))
 	end
 	for index = 0, triangles - 1 do
-		local at = 8 + corners * CORNER + index * TRIANGLE
+		local at = HEAD + corners * CORNER + index * TRIANGLE
 		result.Triangles[index + 1] = {
 			buffer.readu16(data, at) + 1,
 			buffer.readu16(data, at + 2) + 1,
@@ -69,10 +70,23 @@ function Sculpture.Unpack(data: buffer, size: Vector3): Sculpted
 	return result
 end
 
--- `size` is the size of the mesh's box, see GolemMeshData
-function Sculpture.Read(kind: string, name: string, size: Vector3): Sculpted
-	local folder = script:FindFirstChild(kind)
-	assert(folder, `no shapes for {kind}`)
+-- The meshes of a set
+function Sculpture.Names(set: string): { string }
+	local folder = script:FindFirstChild(set)
+	assert(folder, `no shapes for {set}`)
+	local names: { string } = {}
+	for _, module in folder:GetChildren() do
+		local name = string.match(module.Name, "^(.+)_1$")
+		if name then
+			table.insert(names, name)
+		end
+	end
+	table.sort(names)
+	return names
+end
+
+function Sculpture.Read(set: string, name: string): Sculpted
+	local folder = script:FindFirstChild(set) :: Instance
 	local texts: { string } = {}
 	while true do
 		local module = folder:FindFirstChild(`{name}_{#texts + 1}`)
@@ -81,8 +95,7 @@ function Sculpture.Read(kind: string, name: string, size: Vector3): Sculpted
 		end
 		table.insert(texts, (require :: any)(module) :: string)
 	end
-	assert(#texts > 0, `no shape {name} for {kind}`)
-	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)), size)
+	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
 end
 
 return table.freeze(Sculpture)

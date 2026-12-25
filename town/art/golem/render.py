@@ -6,15 +6,17 @@ from mathutils import Matrix, Vector
 
 # The mountains that the land builds on the decks: height, half width and half depth of each terrace, the last two in cells
 CELL = 0.046
-SHOULDER = ((0.13, 13, 15), (0.26, 10, 11.5), (0.39, 7, 8), (0.52, 4, 4.5))
+SHOULDER = ((0.07, 12.8, 15.8), (0.14, 11.2, 13.9), (0.21, 9.6, 12.1), (0.28, 8, 10.2), (0.35, 6.4, 8.3), (0.42, 4.8, 6.5), (0.49, 3.2, 4.6))
 TERRACES = {
     "LeftShoulder": SHOULDER,
     "RightShoulder": SHOULDER,
-    "Crown": ((0.16, 14.5, 14.5), (0.32, 11.5, 11.5), (0.48, 8.5, 8.5), (0.64, 5.5, 5.5)),
+    "Crown": tuple((h, w, w) for h, w in ((0.08, 15.8), (0.16, 14.8), (0.24, 13.8), (0.32, 12.8), (0.4, 9.6), (0.48, 8.1), (0.56, 6.6))),
 }
 
 
 def mountain(id, x, z, middle):
+    if id != "Crown":
+        middle = middle - np.sign(middle[0]) * np.array([CELL, 0])  # a cell towards the neck
     x, z = (x - middle[0]) / CELL, (z - middle[1]) / CELL
     turn = np.arctan2(z, x)
     up = np.zeros(np.broadcast(x, z).shape)
@@ -241,6 +243,8 @@ VIEWS = {
     "front": ((0, 0.6, -13), (0, -0.4, 0), 30),
     "side": ((-13, 1.2, -1), (0, -0.4, 0.2), 30),
     "back": ((4.5, 3.6, 11), (0, -0.4, 0.3), 32),
+    "arm": ((1.78, 0.2, -5.2), (1.78, -0.25, 0), 30),
+    "leg": ((0.58, -1.5, -5.2), (0.58, -2.1, 0), 30),
     "head": ((-1.7, 1.9, -5.4), (0, 1.45, -0.4), 32),
 }
 
@@ -252,7 +256,7 @@ def main(folder, picture, view="quarter", samples=48, wide=1100, scenes=None):
     rock, grass = material("rock"), material("grass", (0.14, 0.30, 0.05))
     for path in sorted(glob.glob(f"{folder}/*.npz")):
         key = os.path.basename(path)[:-4]
-        if view == "open" and key.startswith(("Lid", "Door")):
+        if view in ("open", "arm", "leg") and key.startswith(("Lid", "Door")):
             continue
         if scenes and key in AJAR:
             continue
