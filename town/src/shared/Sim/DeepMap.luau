@@ -2,6 +2,7 @@
 -- The ways of the Deep: which cells of a level are open, where the lifts, veins and the boss are. Pure numbers, the
 -- same for the same level and day. X and Z count from a corner of the level, in studs.
 local DeepConfig = require(script.Parent.Parent.Config.DeepConfig)
+local Rooms = require(script.Parent.Parent.Config.Deep.Rooms)
 
 local RULES = DeepConfig.Rules
 local CELL, SIZE = RULES.Cell, RULES.Size
@@ -342,6 +343,47 @@ function DeepMap.Opened(map: Map): Map
 	return opened
 end
 
+-- Special rooms, others each day, each in the middle of a hall of its own; the trapped one with its plates all round.
+local function placeSpecial(map: Map, taken: Taken, dice: Dice)
+	local plan = DeepConfig.Levels[map.Level]
+	local kinds: { string }, halls = {}, table.clone(map.Halls)
+	local plates, trap = Rooms.Plates, 0
+	for index, hazard in plan.Hazards do
+		trap = if hazard.Name == Rooms.Hazard then index else trap
+	end
+	for _, kind in Rooms.Kinds do
+		if plan.Sites[kind] and (kind ~= "RoomTrapped" or trap > 0) then
+			table.insert(kinds, dice.Whole(1, #kinds + 1), kind)
+		end
+	end
+	for number = 1, math.min(Rooms.PerLevel, #kinds) do
+		local kind = kinds[number]
+		local ring: { Vein } = {}
+		for _ = 1, #halls do
+			local hall = table.remove(halls, dice.Whole(1, #halls)) :: Hall
+			local turn = dice.Range(0, math.pi * 2)
+			local fits = isFree(taken, hall.X, hall.Z, 60)
+			table.clear(ring)
+			for plate = 1, if kind == "RoomTrapped" then plates.Count else 0 do
+				local dx = math.cos(turn + plate / plates.Count * math.pi * 2)
+				local dz = math.sin(turn + plate / plates.Count * math.pi * 2)
+				local x, z = hall.X + dx * plates.Far, hall.Z + dz * plates.Far
+				fits = fits and DeepMap.IsOpen(map, x, z)
+				table.insert(ring, { Kind = tostring(trap), X = x, Z = z, DX = dx, DZ = dz })
+			end
+			if fits then
+				-- Its front looks towards the lift, where a party comes from
+				local dx, dz = map.Entry.X - hall.X, map.Entry.Z - hall.Z
+				local far = math.max(1, math.sqrt(dx * dx + dz * dz))
+				table.insert(map.Sites, { Kind = kind, X = hall.X, Z = hall.Z, DX = dx / far, DZ = dz / far })
+				table.move(ring, 1, #ring, #map.Vents + 1, map.Vents)
+				table.insert(taken, { X = hall.X, Z = hall.Z, Gap = if #ring > 0 then plates.Far + 16 else 32 })
+				break
+			end
+		end
+	end
+end
+
 local function sorted<T>(list: { [string]: T }, before: (a: string, b: string) -> boolean): { string }
 	local names: { string } = {}
 	for name in list do
@@ -362,7 +404,9 @@ local function placeSites(map: Map, arena: number, taken: Taken, dice: Dice)
 			table.insert(map.Sites, { Kind = name, X = x, Z = z, DX = dx, DZ = dz })
 			table.insert(taken, { X = x, Z = z, Gap = site.Size / 2 + 22 })
 		end
-		if site.Where == "Nook" then
+		if site.Where == "Room" then
+			continue
+		elseif site.Where == "Nook" then
 			local nook = map.Nook
 			if nook then
 				add(nook.Room.X, nook.Room.Z, nook.DX, nook.DZ)
@@ -525,6 +569,7 @@ local function make(level: number, day: number, try: number): Map
 		end
 	end
 
+	placeSpecial(map, taken, dice)
 	if plan.Nook then
 		map.Nook = placeNook(map, taken, dice)
 	end
@@ -567,10 +612,14 @@ end
 -- Everything the plan asks for fits nearly always; if not, the next try has other ways.
 function DeepMap.Make(level: number, day: number): Map
 	local plan = DeepConfig.Levels[level]
-	local wanted = 0
+	local wanted, rooms = 0, 0
 	for _, site in plan.Sites do
-		wanted += if site.Toughness then site.Count else 0
+		wanted += if site.Toughness and site.Where ~= "Room" then site.Count else 0
 	end
+	for _, kind in Rooms.Kinds do
+		rooms += if plan.Sites[kind] then 1 else 0
+	end
+	wanted += math.min(rooms, Rooms.PerLevel)
 	local map = make(level, day, 0)
 	for try = 1, 12 do
 		local usable = 0

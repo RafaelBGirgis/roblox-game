@@ -504,7 +504,7 @@ local function importGear(state: KingdomState, gear: { [any]: any }, worn: { [an
 	end
 	state.Spoils = {
 		Day = asWhole(spoils.Day, 0, 0, MOST),
-		Bits = asWhole(spoils.Bits, 0, 0, 2 ^ (2 * #PartyConfig.Depths) - 1),
+		Bits = asWhole(spoils.Bits, 0, 0, 2 ^ (3 * #PartyConfig.Depths) - 1),
 	}
 end
 
@@ -690,7 +690,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.Goods[good] = asNumber(goods[good], state.Goods[good], 0, MOST_GOODS)
 		end
 		for _, rank in Core.Ranks do
-			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0;
+			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0
 			(state.People :: any)[rank] = asNumber(people[rank], least, least, MOST_PEOPLE)
 		end
 		for id, config in PowerConfig do

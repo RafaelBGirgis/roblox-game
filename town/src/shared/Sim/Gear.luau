@@ -140,7 +140,7 @@ function Gear.Wear(state: KingdomState, hero: string, id: string): (boolean, str
 	return true, nil
 end
 
--- What the guardian or the secret room of a level leaves for the hero who was there, or nil. `day` counts the mine's days;
+-- What the guardian, the secret room or the first coffer of a level leaves for the hero who was there, or nil. `day` counts the mine's days;
 -- the rolls are 0..1. Of two pieces the one found less often comes first. A hero with an empty hand takes it at once.
 function Gear.Find(
 	state: KingdomState,
@@ -151,10 +151,14 @@ function Gear.Find(
 	again: number,
 	which: number
 ): string?
-	local bit = bit32.lshift(1, (level - 1) * 2 + (if source == "Guardian" then 0 else 1))
+	-- Two bits for a level, and behind those of all levels one for its coffers
+	local place = if source == "Room"
+		then #PartyConfig.Depths * 2 + level - 1
+		else (level - 1) * 2 + (if source == "Guardian" then 0 else 1)
+	local bit = bit32.lshift(1, place)
 	local spoils = state.Spoils
 	local bits = if spoils and spoils.Day == day then spoils.Bits else 0
-	if bit32.btest(bits, bit) and (source == "Nook" or again >= GearConfig.Again) then
+	if bit32.btest(bits, bit) and (source ~= "Guardian" or again >= GearConfig.Again) then
 		return nil
 	end
 	local list: { string } = {}

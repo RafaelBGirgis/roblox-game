@@ -508,10 +508,21 @@ local function onEvent(event: DeepSim.Event)
 	elseif kind == "SiteHit" and event.Site then
 		DeepWorld.SiteHit(event.Site, event.Left or 0)
 	elseif kind == "SiteUsed" and event.Site then
-		DeepWorld.SiteUsed(event.Site)
-		if mine and event.Name then
-			view.Notice(event.Name, "Good")
+		local fight = number ~= nil and DeepWorld.SiteDoes(event.Site) == "Fight"
+		if not fight then
+			DeepWorld.SiteUsed(event.Site) -- a guarded coffer opens when its guards are beaten
 		end
+		if (mine or fight) and event.Name then
+			view.Notice(event.Name, if fight then "Bad" else "Good")
+		end
+	elseif kind == "Guards" then
+		view.Notice("More guards are coming!", "Bad")
+	elseif kind == "GuardsDown" and event.Site then
+		DeepWorld.SiteUsed(event.Site)
+		view.Notice("The guards are beaten. The coffer is open!", "Good")
+		playSound("Secret")
+	elseif kind == "BlessOver" then
+		view.Notice("The strength of the runes fades.", "Info")
 	elseif kind == "SitesDone" and event.Name then
 		view.Notice(event.Name, "Good")
 	elseif kind == "SiteBack" and event.Site then

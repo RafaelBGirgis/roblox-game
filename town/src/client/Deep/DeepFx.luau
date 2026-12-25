@@ -643,7 +643,7 @@ function DeepFx.Event(event: Event)
 				shake(0.3)
 			end
 		end
-	elseif kind == "SitesDone" then
+	elseif kind == "SitesDone" or kind == "GuardsDown" or kind == "Bless" then
 		burst(placeOf(event) + UP * 10, FOUND, 14, 2.4, 52)
 		play("Secret", placeOf(event))
 	elseif kind == "Lamp" then

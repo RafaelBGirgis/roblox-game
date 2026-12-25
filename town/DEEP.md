@@ -39,6 +39,19 @@ Fifteen pieces, one of each: a weapon, an armour and a rune stone from every lev
   (event "Gear"). A hero with an empty hand puts it on at once. A party sent alone finds no gear.
 - `WearGear` (hero, piece) puts on or takes off. The page is the second one of `Ui/PartyView`; pictures in `Ui/GearArt`.
 
+## Special rooms
+
+Every level has two of three, others each day (`Config/Deep/Rooms`), each in the middle of a hall and facing the lift:
+
+- Guarded coffer: breaking its seal calls two waves of guards, more of them for a larger party. It opens when all are beaten.
+  Left alone, the guards go and it closes again (`DeepSim`, `Fights`).
+- Trapped coffer: six plates around it strike one after the other, all the way round, until it is open.
+- Old rune stone: everybody near strikes 30% harder for three minutes (effect "Bless"). It wakes again after seven.
+- A coffer holds goods, and the first one of the day on a level a weapon or an armour (`Gear.Find`, source "Room").
+
+They are sites like all others: `DeepConfig` adds them to every level's `Sites`, and `RunePlate` to its `Hazards`; `DeepMap` places
+them before anything else. How they look: `client/Deep/Areas/Rooms`, sculpted in `art/deep/rooms.py`.
+
 ## What a level is made of
 
 - Mobs with habits: Shield, Splits, Bursts, Steals, Mends, Burrows. One guardian (`Boss`) waits in the arena.
@@ -69,4 +82,5 @@ Fifteen pieces, one of each: a weapon, an armour and a rune stone from every lev
 - `lune run tests/deep_run.luau`: a whole visit with the real service, controller and drawing.
 - `lune run tests/deep_layout.luau`: the screens at eight sizes. `lune run tests/party_ui.luau`: the sheet for a party at ten.
 - `python3 tests/run.py party`: who can go, and what comes of it. `python3 tests/run.py gear`: the heroes' gear.
+  `python3 tests/run.py rooms`: the special rooms.
 - `lune run tests/preview/deep.luau <folder>`, then `tests/preview/deep.mjs`: part counts and pictures.

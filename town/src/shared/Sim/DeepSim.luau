@@ -8,6 +8,7 @@ local DeepConfig = require(script.Parent.Parent.Config.DeepConfig)
 local DeepCrew = require(script.Parent.DeepCrew)
 local DeepMap = require(script.Parent.DeepMap)
 local PartyConfig = require(script.Parent.Parent.Config.PartyConfig)
+local Rooms = require(script.Parent.Parent.Config.Deep.Rooms)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 
@@ -61,6 +62,8 @@ export type Miner = {
 	SeenZ: number,
 	SkillAt: number, -- when the rune can be called again
 	WallUntil: number,
+	Bless: number, -- how much harder a rune stone makes them strike, until BlessUntil
+	BlessUntil: number,
 }
 
 -- Who leads whom: a hero of PartyConfig, their level, and the people that set out
@@ -78,7 +81,19 @@ export type Site = {
 	Helpers: { [number]: number },
 }
 
-export type Vent = { Hazard: DeepConfig.Hazard, X: number, Z: number, DX: number, DZ: number, Next: number }
+-- `Site`: the coffer it guards. Such vents keep one beat, whoever is there, and rest once the coffer is open.
+export type Vent = {
+	Hazard: DeepConfig.Hazard,
+	X: number,
+	Z: number,
+	DX: number,
+	DZ: number,
+	Next: number,
+	Site: number?,
+}
+
+-- The guards of a coffer, wave by wave. Helpers and Whole: the work on all that have come so far.
+export type Fight = { Site: number, Wave: number, By: number, Helpers: { [number]: number }, Whole: number }
 
 export type Vein = {
 	Kind: string,
@@ -111,6 +126,7 @@ export type Mob = {
 	CallAt: number, -- boss
 	Turn: number, -- which attack comes next
 	Prey: { Id: number, Goods: Goods, Until: number }?, -- what it stole, and from whom
+	Guards: number?, -- the site it belongs to
 }
 
 export type Mark = {
@@ -170,6 +186,7 @@ export type Level = {
 	Marks: { Mark },
 	Sites: { Site },
 	Nook: Site?, -- the cracked wall
+	Fights: { Fight },
 	Vents: { Vent },
 	Lamps: { { X: number, Z: number, Radius: number, Until: number } },
 	Events: { Event },
@@ -209,9 +226,7 @@ end
 -- does the hero's level.
 function DeepSim.CrewForce(miner: Miner): number
 	local party = miner.Party
-	return if party
-		then (1 + miner.Stats.Fist / RULES.Fist) / 2 / (1 + (giftOf(party).Fist or 0) / 2)
-		else 1
+	return if party then (1 + miner.Stats.Fist / RULES.Fist) / 2 / (1 + (giftOf(party).Fist or 0) / 2) else 1
 end
 
 -- How strong a golem is in a fight, for the barred shafts
@@ -361,6 +376,8 @@ function DeepSim.NewMiner(id: number, power: { [string]: number }, finds: number
 		SeenZ = 0,
 		SkillAt = 0,
 		WallUntil = -math.huge,
+		Bless = 0,
+		BlessUntil = -math.huge,
 	}
 end
 
@@ -430,6 +447,7 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 		Sites = {},
 		Nook = nil,
 		Vents = {},
+		Fights = {},
 		Lamps = {},
 	}
 	local plan = DeepConfig.Levels[number]
@@ -455,15 +473,22 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 			Helpers = {},
 		}
 	end
+	local plates, trapped = 0, nil :: number?
+	for index, site in map.Sites do
+		trapped = if site.Kind == "RoomTrapped" then index else trapped
+	end
 	for _, vent in map.Vents do
 		local hazard = plan.Hazards[tonumber(vent.Kind) :: number]
+		local plate = hazard.Name == Rooms.Hazard
+		plates += if plate then 1 else 0
 		table.insert(level.Vents, {
 			Hazard = hazard,
 			X = vent.X,
 			Z = vent.Z,
 			DX = vent.DX,
 			DZ = vent.DZ,
-			Next = level.Dice.Range(0, hazard.Every[2]),
+			Next = if plate then plates * Rooms.Plates.Apart else level.Dice.Range(0, hazard.Every[2]),
+			Site = if plate then trapped else nil,
 		})
 	end
 	for index, vein in map.Veins do
@@ -500,6 +525,7 @@ function DeepSim.Enter(level: Level, miner: Miner, spot: DeepMap.Spot)
 	miner.FieldCell = 0
 	miner.SeenX, miner.SeenZ = spot.X, spot.Z
 	miner.SkillAt, miner.WallUntil = 0, -math.huge
+	miner.Bless, miner.BlessUntil = 0, -math.huge
 	for _, mate in miner.Mates do
 		mate.HitAt, mate.HurtAt = 0, -math.huge
 	end
@@ -681,7 +707,7 @@ local function stopAttack(level: Level, mob: Mob)
 	end
 end
 
-local addMark, announce, fieldOf
+local addMark, announce, fieldOf, pickKind
 local function found(level: Level, helpers: { [number]: number }, whole: number, find: number?)
 	for id, work in helpers do
 		if find and level.Miners[id] and work >= whole * RULES.HelpShare then
@@ -705,6 +731,13 @@ local function beat(level: Level, index: number)
 	local config = DeepConfig.Mobs[mob.Kind]
 	stopAttack(level, mob)
 	report(level, { Kind = "MobDown", Mob = mob.Id, Name = mob.Kind, X = mob.X, Z = mob.Z })
+	for _, fight in level.Fights do
+		if fight.Site == mob.Guards then
+			for id, work in mob.Helpers do
+				fight.Helpers[id] = (fight.Helpers[id] or 0) + work
+			end
+		end
+	end
 	for id, work in mob.Helpers do
 		local miner = level.Miners[id]
 		if miner and work >= mob.MaxHealth * RULES.HelpShare then
@@ -837,6 +870,41 @@ end
 
 -- Sites -------------------------------------------------------------------------------------------------------------
 
+-- The next guards of a coffer come out of the ground around it.
+local function callGuards(level: Level, fight: Fight)
+	local site = level.Sites[fight.Site]
+	local does = DeepConfig.Levels[level.Number].Sites[site.Kind].Does
+	local guards = does.Guards or { 2, 0 }
+	local people = 0
+	for _, miner in level.Miners do
+		if gap(miner.X, miner.Z, site.X, site.Z) < RULES.Danger.Near then
+			people += #miner.Mates
+		end
+	end
+	local count = math.floor(guards[1] + guards[2] * people + 0.5) + fight.Wave
+	fight.Wave += 1
+	for index = 1, count do
+		-- Thieves run off with what they took, and nobody could finish the fight
+		local kind = pickKind(level, 2 + 2 * fight.Wave)
+		if DeepConfig.Mobs[kind].Steals then
+			kind = "Gnawling"
+		end
+		local angle = index / count * math.pi * 2 + fight.Wave
+		local x, z = site.X, site.Z
+		for far = 30, 12, -6 do
+			local atX, atZ = site.X + math.cos(angle) * far, site.Z + math.sin(angle) * far
+			if DeepMap.IsOpen(level.Map, atX, atZ) then
+				x, z = atX, atZ
+				break
+			end
+		end
+		local mob = newMob(level, kind, x, z, "Rise", RULES.RiseSeconds)
+		mob.Target, mob.Guards = fight.By, fight.Site
+		fight.Whole += mob.MaxHealth
+		report(level, { Kind = "Rise", Mob = mob.Id, Name = kind, X = x, Z = z, Seconds = RULES.RiseSeconds })
+	end
+end
+
 local function effect(level: Level, does: DeepConfig.Effect, site: Site, whole: number, by: number?)
 	local x, z = site.X, site.Z
 	local radius = does.Radius or 0
@@ -869,6 +937,21 @@ local function effect(level: Level, does: DeepConfig.Effect, site: Site, whole: 
 					mate.Health = math.min(mate.MaxHealth, mate.Health + mate.MaxHealth * (does.Share or 0))
 				end
 				report(level, { Kind = does.Kind, Id = miner.Id, X = miner.X, Z = miner.Z })
+			end
+		end
+	elseif does.Kind == "Bless" then
+		for _, miner in level.Miners do
+			if not miner.Down and gap(miner.X, miner.Z, x, z) <= radius then
+				miner.Bless, miner.BlessUntil = does.Share or 0, level.Clock + (does.Seconds or 60)
+				report(level, { Kind = "Bless", Id = miner.Id, Seconds = does.Seconds, X = miner.X, Z = miner.Z })
+			end
+		end
+	elseif does.Kind == "Fight" then
+		for index, other in level.Sites do
+			if other.X == x and other.Z == z and by then
+				local fight: Fight = { Site = index, Wave = 0, By = by, Helpers = {}, Whole = 0 }
+				table.insert(level.Fights, fight)
+				callGuards(level, fight)
 			end
 		end
 	elseif does.Kind == "Lamp" then
@@ -912,6 +995,9 @@ local function useSite(level: Level, site: Site, index: number, by: number)
 	site.BackAt = level.Clock + (if all then all.Within else config.Back or math.huge)
 	report(level, { Kind = "SiteUsed", Id = by, Site = index, Name = config.Text, X = site.X, Z = site.Z })
 	effect(level, config.Does, site, whole, by)
+	if config.Does.Kind == "Loot" and config.Does.Gear then
+		spoils(level, site.Helpers, whole, "Room", site.X, site.Z)
+	end
 	found(level, site.Helpers, whole, config.Find)
 	if all then
 		local helpers: { [number]: number } = {}
@@ -962,6 +1048,47 @@ local function hitSite(level: Level, miner: Miner, site: Site, index: number, da
 	end
 end
 
+-- Who beats every guard has the coffer; when they are left alone it closes again.
+local function stepFights(level: Level)
+	for at = #level.Fights, 1, -1 do
+		local fight = level.Fights[at]
+		local site = level.Sites[fight.Site]
+		local does = DeepConfig.Levels[level.Number].Sites[site.Kind].Does
+		local left = 0
+		for _, mob in level.Mobs do
+			left += if mob.Guards == fight.Site then 1 else 0
+		end
+		if left > 0 then
+			continue
+		elseif fight.Wave < (does.Waves or 1) then
+			callGuards(level, fight)
+			report(level, { Kind = "Guards", Site = fight.Site, Amount = fight.Wave, X = site.X, Z = site.Z })
+			continue
+		end
+		table.remove(level.Fights, at)
+		report(level, { Kind = "GuardsDown", Site = fight.Site, X = site.X, Z = site.Z })
+		share(level, fight.Helpers, fight.Whole, does.Loot or {}, site.X, site.Z)
+		if does.Gear then
+			spoils(level, fight.Helpers, fight.Whole, "Room", site.X, site.Z)
+		end
+	end
+end
+
+local function leaveFight(level: Level, index: number)
+	for at, fight in level.Fights do
+		if fight.Site == index then
+			table.remove(level.Fights, at)
+			level.Sites[index].BackAt = level.Clock
+			break
+		end
+	end
+	for _, mob in level.Mobs do
+		if mob.Guards == index then
+			mob.Guards = nil
+		end
+	end
+end
+
 local function stepSites(level: Level)
 	for index, site in level.Sites do
 		if site.Left <= 0 and level.Clock >= site.BackAt then
@@ -979,6 +1106,10 @@ local function stepSites(level: Level)
 end
 
 -- One button for everything: strikes the mobs in front, or else the nearest vein or site. `dx, dz` must have length 1.
+local function blessing(level: Level, miner: Miner): number
+	return if level.Clock < miner.BlessUntil then 1 + miner.Bless else 1
+end
+
 function DeepSim.Hit(level: Level, id: number, dx: number, dz: number): boolean
 	local miner = level.Miners[id]
 	local now = level.Clock
@@ -1019,7 +1150,7 @@ function DeepSim.Hit(level: Level, id: number, dx: number, dz: number): boolean
 	end)
 	if #near > 0 then
 		for index = 1, math.min(#near, rule.Most) do
-			hitMob(level, miner, near[index].Mob, miner.Stats.Fist * force, big, dx, dz)
+			hitMob(level, miner, near[index].Mob, miner.Stats.Fist * force * blessing(level, miner), big, dx, dz)
 		end
 		return true
 	end
@@ -1133,7 +1264,10 @@ local function mateStrikes(level: Level, miner: Miner, mate: DeepCrew.Mate, mob:
 		return
 	end
 	local gift = giftOf(party)
-	local damage = PartyConfig.Kinds[mate.Kind].Fist * (1 + (gift.Fist or 0)) * DeepSim.CrewForce(miner)
+	local damage = PartyConfig.Kinds[mate.Kind].Fist
+		* (1 + (gift.Fist or 0))
+		* DeepSim.CrewForce(miner)
+		* blessing(level, miner)
 	mob.Health -= damage
 	mob.Helpers[miner.Id] = (mob.Helpers[miner.Id] or 0) + damage
 	mob.Lonely = 0
@@ -1476,14 +1610,25 @@ end
 
 local function stepVents(level: Level, dt: number)
 	for _, vent in level.Vents do
+		local coffer = if vent.Site then level.Sites[vent.Site] else nil
+		if coffer and coffer.Left <= 0 then
+			continue
+		end
 		local near = false
 		for _, miner in level.Miners do
 			near = near or gap(miner.X, miner.Z, vent.X, vent.Z) < RULES.Hazard.Near
 		end
-		if near then
+		if near or coffer then
 			vent.Next -= dt
 			if vent.Next <= 0 then
 				local with = vent.Hazard.Attack
+				if coffer then
+					vent.Next += vent.Hazard.Every[1]
+					if near then
+						announce(level, addMark(level, with, vent.X, vent.Z, vent.DX, vent.DZ), with.Warning, nil)
+					end
+					continue
+				end
 				vent.Next = with.Warning + level.Dice.Range(vent.Hazard.Every[1], vent.Hazard.Every[2])
 				if likeOf(with) == "Rocks" then
 					dropRocks(level, with, vent.X, vent.Z, RULES.Hazard.Spread, nil)
@@ -1828,7 +1973,7 @@ local function mobsNear(level: Level, miner: Miner): number
 	return count
 end
 
-local function pickKind(level: Level, danger: number): string
+function pickKind(level: Level, danger: number): string
 	local plan = DeepConfig.Levels[level.Number]
 	local sum = 0
 	for _, entry in plan.Mobs do
@@ -1903,6 +2048,10 @@ local function stepMiner(level: Level, miner: Miner, dt: number)
 	if level.Clock - miner.HurtAt >= RULES.HealAfter then
 		miner.Health = math.min(stats.Health, miner.Health + stats.Heal * dt)
 	end
+	if miner.Bless > 0 and level.Clock >= miner.BlessUntil then
+		miner.Bless = 0
+		report(level, { Kind = "BlessOver", For = miner.Id, Id = miner.Id })
+	end
 	local before = math.floor(DeepSim.Danger(miner))
 	miner.Out += dt
 	local danger = DeepSim.Danger(miner)
@@ -1976,8 +2125,12 @@ function DeepSim.Step(level: Level, dt: number): { Event }
 		if mob.Lonely > RULES.ForgetSeconds and not DeepConfig.Mobs[mob.Kind].Boss then
 			table.remove(level.Mobs, index)
 			report(level, { Kind = "Gone", Mob = mob.Id })
+			if mob.Guards then
+				leaveFight(level, mob.Guards)
+			end
 		end
 	end
+	stepFights(level)
 	if level.Clock >= level.BossAt then
 		level.BossAt = math.huge
 		placeBoss(level)

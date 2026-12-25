@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local Rooms = require(Shared.Config.Deep.Rooms)
 local DeepMap = require(Shared.Sim.DeepMap)
 local DeepPlace = require(Shared.DeepPlace)
 local MeshKit = require(Shared.MeshKit)
@@ -72,6 +73,7 @@ local quality: Quality = "High"
 local rock = Color3.new(0.5, 0.5, 0.5)
 local veins: { [number]: Vein } = {}
 local sites: { [number]: Site } = {}
+local plates: { BasePart } = {}
 local shownLevel = 0
 local shaftOpen = true
 local stashAt: Vector3? = nil
@@ -502,6 +504,20 @@ end
 
 -- Sites ----------------------------------------------------------------------------------------------------------------
 
+-- The plates around a trapped coffer go dark when it is open.
+local function restPlates()
+	for _, site in sites do
+		if site.Kind == "RoomTrapped" and site.Left <= 0 then
+			for _, part in plates do
+				if part.Material == Enum.Material.Neon then
+					part.Material = Enum.Material.Slate
+					part.Color = DeepModels.Shade(rock, -0.4)
+				end
+			end
+		end
+	end
+end
+
 local function showSite(site: Site)
 	local home, area = folder, DeepAreas.Of(shownLevel)
 	if home == nil then
@@ -527,11 +543,8 @@ local function showSite(site: Site)
 			pieces = if area and area.Nook then area.Nook(rock, glow) else DeepModels.Nook(rock, glow)
 		end
 	else
-		local make = if area then area.Sites[site.Kind] else nil
-		if make then
-			-- The same dice every time, so that it does not change its shape when it is used
-			pieces = make(DeepMap.Dice(shownLevel * 1000 + site.Index).Range, used, quality)
-		end
+		local roll = DeepMap.Dice(shownLevel * 1000 + site.Index).Range
+		pieces = DeepAreas.Site(shownLevel, site.Kind, rock, roll, used, quality)
 	end
 	site.Parts = put(pieces, site.Base, home)
 	for index, part in site.Parts do
@@ -564,11 +577,19 @@ function DeepWorld.SiteHit(index: number, left: number)
 	end
 end
 
+-- What a site does when it is used, nil if there is none.
+function DeepWorld.SiteDoes(index: number): string?
+	local site = sites[index]
+	local config = if site then DeepConfig.Levels[shownLevel].Sites[site.Kind] else nil
+	return if config then config.Does.Kind else nil
+end
+
 function DeepWorld.SiteUsed(index: number)
 	local site = sites[index]
 	if site then
 		site.Left = 0
 		showSite(site)
+		restPlates()
 	end
 end
 
@@ -673,6 +694,7 @@ function DeepWorld.Clear()
 	stash = nil
 	table.clear(veins)
 	table.clear(sites)
+	table.clear(plates)
 	table.clear(living)
 	table.clear(bars)
 	table.clear(arrows)
@@ -818,14 +840,17 @@ local function buildLevel(
 			end
 		end)
 	end
-	local vents = if area then area.Vents else nil
 	for _, place in map.Vents do
-		local make = if vents then vents[config.Hazards[tonumber(place.Kind) :: number].Name] else nil
-		if make then
-			local pieces = make(dice.Range)
+		local hazard = config.Hazards[tonumber(place.Kind) :: number]
+		local pieces = DeepAreas.Vent(level, hazard.Name, rock, dice.Range)
+		if #pieces > 0 then
 			local frame = DeepModels.Facing(DeepPlace.ToWorld(level, place.X, place.Z), place.DX, place.DZ)
 			table.insert(later, function()
-				put(pieces, frame, home)
+				local parts = put(pieces, frame, home)
+				if hazard.Name == Rooms.Hazard then
+					table.move(parts, 1, #parts, #plates + 1, plates)
+					restPlates()
+				end
 			end)
 		end
 	end

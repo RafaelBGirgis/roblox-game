@@ -1,10 +1,11 @@
 --!strict
 -- What heroes wear into the mine (DEEP.md, "Gear"): three pieces from every level, of which there is one each. The guardian
--- leaves the weapon or the armour, the secret room keeps the rune stone. Finding a piece again makes it better.
+-- leaves the weapon or the armour, and so does a coffer in a special room; the secret room keeps the rune stone. Finding
+-- a piece again makes it better.
 local PartyConfig = require(script.Parent.PartyConfig)
 
 export type Slot = "Weapon" | "Armour" | "Rune"
-export type Source = "Guardian" | "Nook"
+export type Source = "Guardian" | "Nook" | "Room"
 export type Piece = {
 	Name: string,
 	Text: string,

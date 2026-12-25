@@ -13,6 +13,7 @@ type Listed = { Set: string, Meshes: { [string]: { Size: Vector3, Offset: Vector
 local LISTS: { Listed } = {
 	require(script.Parent.Sculpted.DeepCave) :: any,
 	require(script.Parent.Sculpted.DeepShared) :: any,
+	require(script.Parent.Sculpted.DeepRoom) :: any,
 	require(script.Parent.Sculpted.DeepCamp) :: any,
 	require(script.Parent.Sculpted.DeepMossy) :: any,
 	require(script.Parent.Sculpted.DeepAmber) :: any,
