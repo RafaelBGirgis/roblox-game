@@ -871,6 +871,43 @@ for _, id in DECKS do
 	check(followed - covered >= 8, `{id}: enough places were followed to the end: {followed - covered}`)
 	check(worstEnd < 12, `{id}: near the edges too, what is zoomed at ends under the pointer: {worstEnd} px`)
 	check(worstWay < 60, `{id}: and does not swing far on the way: {worstWay} px`)
+	-- A house: its roof stays under the pointer, not the ground behind it; by wheel and by pinch
+	for _, pinched in { false, true } do
+		local roofWay, roofEnd = 0, 0
+		for _, spot in { Vector2.new(0, 0), Vector2.new(-0.5, 0.4), Vector2.new(0.6, -0.3), Vector2.new(0.4, 0.6) } do
+			orbit = CityOrbit.new(id, SCREENS.Computer)
+			local x, z = middle.X + spot.X * half.X, middle.Z + spot.Y * half.Y
+			local high = 3 * CELL
+			orbit.Roof = function(atX, atZ)
+				return if math.abs(atX - x) < 1.5 * CELL and math.abs(atZ - z) < 1.5 * CELL then high else 0
+			end
+			CityOrbit.Settle(orbit)
+			local top = Vector3.new(x, CityOrbit.Ground(id, x, z) + high, z)
+			local at = shown(orbit, top)
+			local fingers, wide = CityOrbit.Fingers(), 60
+			for frame = 1, 140 do
+				if frame <= 64 and frame % 8 == 1 then
+					if pinched then
+						local a, b = Vector2.new(wide, 0), Vector2.new(wide / 0.88, 0)
+						CityOrbit.Pinch(orbit, fingers, at - a, at + a, at - b, at + b)
+						wide /= 0.88
+					else
+						CityOrbit.Zoom(orbit, 0.88, at)
+					end
+				end
+				CityOrbit.Step(orbit, 1 - math.exp(-6 / 60))
+				local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), top)
+				roofWay = math.max(roofWay, if seen then (seen - at).Magnitude else math.huge)
+			end
+			CityOrbit.Settle(orbit)
+			local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), top)
+			roofEnd = math.max(roofEnd, if seen then (seen - at).Magnitude else math.huge)
+		end
+		local how = if pinched then "pinched" else "with the wheel"
+		print(`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end`)
+		check(roofEnd < 12, `{id}: a roof zoomed at {how} ends where it was: {roofEnd} px`)
+		check(roofWay < 25, `{id}: and stays near on the way: {roofWay} px`)
+	end
 	-- The sky, or land far beside the district, does not carry the view away
 	orbit = CityOrbit.new(id, SCREENS.Computer)
 	CityOrbit.Turn(orbit, 0, -90)

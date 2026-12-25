@@ -109,6 +109,7 @@ local CityUiConfig = {
 		Peak = 0.35, -- a castle stands on it: so much over a mountain's top is in the picture of the whole district
 		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
 		ZoomReach = 1.6, -- and when zooming towards it as no more than this
+		RoofCells = 24, -- so far before the ground, along the look, a house may stand that is zoomed at
 		ZoomStray = 3, -- times the way zoomed: on a steep slope the view slides so much further than over level ground at most
 		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
 		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist
