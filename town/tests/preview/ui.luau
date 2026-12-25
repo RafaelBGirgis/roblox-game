@@ -500,6 +500,202 @@ do
 	end
 end
 
+-- Rock that is marked and out of reach: chalk squares stand in for what the picture draws on every mark, the locks
+-- are the screen's own. Once with the pick in hand, where the panel says it, and once without, where the line does.
+do
+	local Grid = Loader.Require("src/shared/Grid.luau")
+	local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+	local Reach = ui("CityReach")
+	local id = "Chest"
+	local shape = Grid.Of(id)
+	local function rect(left, bottom, wide, high)
+		local cells = {}
+		for row = bottom, bottom + high - 1 do
+			for column = left, left + wide - 1 do
+				table.insert(cells, Grid.Cell(id, column, row))
+			end
+		end
+		return cells
+	end
+	local heart = GridConfig.Heart
+	-- The rock under the first cave, about as near as a phone shows it
+	local function middle(layout)
+		local free = layout.Free
+		local cell = 25
+		return function(at)
+			local column, row = Grid.At(id, at)
+			return Vector2.new(
+				free.X + free.W * 0.5 + (column - 17.5) * cell,
+				free.Y + free.H * 0.5 + 24 - (row - 25.5) * cell
+			)
+		end
+	end
+	local function chalk(marks, state, where)
+		local dots = {}
+		for _, cell in state.Marks[id] do
+			local at = where(cell)
+			table.insert(dots, { Position = at, Size = 23, Color = Theme.OnColor, Transparency = 0.72, Square = true })
+		end
+		marks.SetDots(dots)
+		marks.SetStuck(state, id, where)
+	end
+	-- A block of rock under the first cave that touches no room
+	local function island(state)
+		local cells = rect(12, 23, 4, 3)
+		for _, cell in rect(11, 22, 6, 5) do
+			assert(string.sub(state.Land[id].Cells, cell, cell) == "0", "no rock out of reach")
+		end
+		return cells
+	end
+	local far = States.New()
+	far.DigRate = 3
+	far.Marks = { [id] = island(far) }
+	local mixed = States.New()
+	mixed.DigRate = 3
+	mixed.Marks = { [id] = island(mixed) }
+	for row = 26, 28 do
+		for column = 10, 30 do
+			local cell = Grid.Cell(id, column, row)
+			if #mixed.Marks[id] < 12 + 29 and Grid.CanPaint(mixed, id, cell, "Dig") then
+				table.insert(mixed.Marks[id], cell)
+			end
+		end
+	end
+	-- The second row of them hangs on the first
+	for column = 19, 23 do
+		table.insert(mixed.Marks[id], Grid.Cell(id, column, 25))
+	end
+	print(
+		`  out of reach: "{CityWords.Digging(far)}" and "{CityWords.Digging(mixed)}", {Reach.Of(mixed).Stuck} of them`
+	)
+	for name, size in { phone = { 740, 360 }, small_phone = { 568, 262 } } do
+		local w, h = size[1], size[2]
+		build(`build_dig_stuck_{name}`, far, w, h, "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			view.SetPaint(CityFeed.Paint(far, "Dig", 0, nil, true, 2))
+			chalk(marks, far, middle(layout))
+		end)
+		build(`build_dig_some_stuck_{name}`, mixed, w, h, "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			view.SetPaint(CityFeed.Paint(mixed, "Dig", 0, nil, true, 2))
+			chalk(marks, mixed, middle(layout))
+		end)
+		build(`build_stuck_line_{name}`, far, w, h, "Touch", id, "Place", function(view, marks, layout, goal)
+			view.SetMode("Cards")
+			view.SetCards(CityFeed.Cards(far, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(far), nil)
+			view.SetDigging(CityWords.Digging(far))
+			chalk(marks, far, middle(layout))
+		end)
+		build(`build_some_stuck_line_{name}`, mixed, w, h, "Touch", id, "Place", function(view, marks, layout, goal)
+			view.SetMode("Cards")
+			view.SetCards(CityFeed.Cards(mixed, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(mixed), nil)
+			view.SetDigging(CityWords.Digging(mixed))
+			chalk(marks, mixed, middle(layout))
+		end)
+	end
+	-- As long as the line gets
+	build("build_long_line_small_phone", far, 568, 262, "Touch", id, "Place", function(view, marks, layout, goal)
+		view.SetMode("Cards")
+		view.SetCards(CityFeed.Cards(far, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(far), nil)
+		view.SetDigging(
+			"Nobody can get to these 600 squares yet. Dig a way from a room. A floor under the Mushroom Cellar helps too."
+		)
+		chalk(marks, far, middle(layout))
+	end)
+	for name, size in { phone = { 740, 360 }, small_phone = { 568, 262 } } do
+		build(`build_dig_long_{name}`, far, size[1], size[2], "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			local paint = table.clone(CityFeed.Paint(far, "Dig", 0, nil, true, 2))
+			paint.Digging =
+				"Nobody can get to these 600 squares yet. Dig a way from a room. A floor under the Mushroom Cellar helps too."
+			view.SetPaint(paint)
+			chalk(marks, far, middle(layout))
+		end)
+	end
+	hud("hud_stuck_toast_phone", far, 740, 360, true, function(view)
+		view.Toast(CityWords.StrokeOutOfReach(far, id, far.Marks[id]), "Info", 1e6)
+	end)
+end
+
+-- The card of a found rune, one for each, and every picture a found place can have
+do
+	local task = require("@lune/task")
+	local Found, Icons = ui("FoundWords"), ui("Icons")
+	local Discoveries = Loader.Require("src/shared/Config/DiscoveryConfig.luau")
+	local Runes = Loader.Require("src/shared/Config/RuneConfig.luau")
+	local function card(name, id, w, h)
+		hud(name, village, w, h, true, function(view)
+			local found = Found.Discovery(id)
+			task.spawn(view.Celebrate, {
+				Over = found.Over,
+				Title = found.Title,
+				Sub = found.Sub,
+				Seconds = 1e6,
+				Color = found.Color,
+				Confetti = true,
+				Icon = found.Icon,
+			}, true)
+		end)
+	end
+	for id, rune in Runes do
+		card(`rune_{string.lower(id)}_phone`, rune.Discovery, 740, 360)
+	end
+	card("rune_runner_small_phone", Runes.Runner.Discovery, 568, 262)
+	card("found_waystone_phone", "WayFen", 740, 360)
+	card("found_mill_phone", "DrownedMill", 740, 360)
+	local ids = {}
+	for id in Discoveries do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		return Discoveries[a].Order < Discoveries[b].Order
+	end)
+	local w, h = 740, 400
+	local box = root(w, h)
+	Kit.new(
+		"Frame",
+		{ Name = "Back", BackgroundColor3 = Theme.Paper, Size = roblox.UDim2.fromScale(1, 1), Parent = box }
+	)
+	for index, id in ids do
+		local column, row = (index - 1) % 8, (index - 1) // 8
+		local well = Kit.new("Frame", {
+			Name = id,
+			BackgroundColor3 = roblox.Color3.fromRGB(255, 226, 160),
+			Position = roblox.UDim2.fromOffset(14 + column * 90, 8 + row * 98),
+			Size = roblox.UDim2.fromOffset(64, 64),
+			ZIndex = 2,
+			Parent = box,
+		})
+		Kit.Corner(well, 16)
+		local holder = Kit.Box({
+			Name = "Icon",
+			Position = roblox.UDim2.fromScale(0.12, 0.12),
+			Size = roblox.UDim2.fromScale(0.76, 0.76),
+			Parent = well,
+		})
+		Icons.Draw(holder, Found.Discovery(id).Icon)
+		-- And small, as in a list
+		local small = Kit.Box({
+			Name = "Small",
+			Position = roblox.UDim2.fromOffset(14 + column * 90 + 66, 8 + row * 98 + 40),
+			Size = roblox.UDim2.fromOffset(20, 20),
+			ZIndex = 2,
+			Parent = box,
+		})
+		Icons.Draw(small, Found.Discovery(id).Icon)
+		Kit.Label({
+			Name = "Name",
+			Text = id,
+			TextSize = 11,
+			Position = roblox.UDim2.fromOffset(6 + column * 90, 8 + row * 98 + 66),
+			Size = roblox.UDim2.fromOffset(88, 14),
+			ZIndex = 2,
+			Parent = box,
+		})
+	end
+	shot("found_icons", box, w, h, "walk")
+end
+
 local out = process.args[1] or "/tmp/city_ui.json"
 fs.writeFile(out, serde.encode("json", shots))
 print(`{#shots} screens in {out}`)
