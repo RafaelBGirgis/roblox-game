@@ -429,8 +429,8 @@ local GolemShape = {
 	Sit = {
 		Hip = v(88, -32, 0),
 		Ankle = v(-35, 0, 0),
-		Shoulder = v(-30, 0, 2),
-		Elbow = v(0, 0, 0),
+		Shoulder = v(-50, 0, 2),
+		Elbow = v(20, 0, 0), -- a little bent, or the hands would sink into the ground
 		Wrist = v(-50, 0, 0), -- the hand lies flat on the ground
 	} :: { [string]: Vector3 },
 	-- How far limbs may swing, in degrees, whatever the animation asks for; see Golem.Limit
@@ -448,10 +448,10 @@ local GolemShape = {
 			Turn = v(45, 0, 35.3),
 			Far = true,
 		}),
-		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.26, 0.22, 0.2), {
+		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.25, 0.25, 0.25), {
 			Name = "Eye",
 			Pair = true,
-			Shape = "Blob",
+			Shape = "Ball", -- a "Blob" can't glow
 			Far = true,
 		}),
 		-- Lids of the same stone, round like the eyes they close over

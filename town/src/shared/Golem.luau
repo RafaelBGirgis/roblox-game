@@ -361,7 +361,10 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 		end
 
 		local at = Vector3.new(stone.At.X * side, stone.At.Y, stone.At.Z)
-		local size = if stone.Name == "Eye" then stone.Size * Vector3.new(1, eyes, eyes) else stone.Size
+		local size = stone.Size
+		if stone.Name == "Eye" then
+			size *= if stone.Shape == "Ball" then Vector3.one * eyes else Vector3.new(1, eyes, eyes)
+		end
 		local roof = if stone.Name == "Brow" and stone.Pair then brows else 0
 		local yaw = stone.Turn.Y + (if stone.Rough then lean else 0)
 		local turn = Vector3.new(stone.Turn.X, yaw * side, (stone.Turn.Z + roof) * side)
