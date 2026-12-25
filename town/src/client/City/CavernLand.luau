@@ -1074,8 +1074,7 @@ local function cliffs(b: Kit.Sketch, field: Field)
 		end
 		Land.Breathe(field.Memo, 4)
 	end
-	-- Where the pieces pass a cell of rock by, at a corner or a lone tooth, a pier fills it: no wall has a hole. A cell that
-	-- is open in part is asked by its nooks.
+	-- Where the pieces pass a cell of rock by, at a corner or a lone tooth, a pier fills it: no wall has a hole.
 	local function fill(column: number, row: number, key: string, broad: number, dice: number)
 		local here = Vector2.new(column, row)
 		for _, wall in walls do
@@ -1102,14 +1101,6 @@ local function cliffs(b: Kit.Sketch, field: Field)
 			local cell = (row - 1) * field.Wide + column
 			local dice = field.Dice + cell * 1.71
 			if open(field, column, row) then
-				for nook = 1, 4 do
-					local c = column + (if nook % 2 == 0 then 0.25 else -0.25)
-					local r = row + (if nook > 2 then 0.25 else -0.25)
-					if levelAt(field, c, r) == nil then
-						fill(c, r, `x{cell}.{nook}`, style.Tooth / 2, dice + nook)
-						Land.Breathe(field.Memo, 1)
-					end
-				end
 				continue
 			end
 			for side = 1, 4 do
@@ -2205,14 +2196,15 @@ function CavernLand.Ceilings(b: Kit.Sketch, view: Land.View, most: number)
 	end
 	local used = 1
 	peg(b)
-	for level = 1, #CEILINGS do
+	-- The highest first: when there are too many the wall itself still shows the first one's line
+	for level = #CEILINGS, 1, -1 do
 		local has: { [number]: boolean } = {}
 		for nook, now in levels do
 			if now >= level then
 				has[nook] = true
 			end
 		end
-		if level > 1 and next(has) ~= nil then -- the first one's line is the wall itself
+		if next(has) ~= nil then
 			used += ring(
 				b,
 				id,

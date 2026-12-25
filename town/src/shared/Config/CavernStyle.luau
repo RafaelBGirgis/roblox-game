@@ -105,7 +105,7 @@ local CavernStyle = {
 		Broad = 1.12, -- half of a plate's width, of the step
 		Sure = 0.8, -- of its half: so far from its middle it closes the roof
 		Into = -0.05, -- how far it may stand out under a higher part
-		Under = 0.5, -- so far its rim may come under a higher part, where the crags hide it
+		Under = -0.3, -- so far its rim may come under a higher part (less than nothing: it stays away)
 		Least = 1.1,
 		Much = 0.4, -- of a place's own ground: those with less lay a plate only where it is needed
 		Leave = 1.6, -- closer to a higher part than this the crags are the roof
@@ -211,7 +211,7 @@ local CavernStyle = {
 		Colors = { rgb(52, 84, 140), rgb(62, 146, 160), rgb(150, 190, 120), rgb(250, 214, 120) },
 		Edges = { rgb(120, 156, 214), rgb(150, 222, 232), rgb(214, 240, 180), rgb(255, 240, 190) },
 		Clear = 0.42,
-		Most = { Low = 220, Medium = 320, High = 420 } :: { [string]: number }, -- parts
+		Most = { Low = 260, Medium = 400, High = 560 } :: { [string]: number }, -- parts
 		High = 0.08, -- over the floor
 		Line = 0.26,
 	},

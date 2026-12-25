@@ -220,7 +220,7 @@ function City.Shots(tools)
 	-- On foot in the high hall, along the ring street to the heart
 	tools.Shot("high-hall-on-foot", "cavern", eye, look, {
 		Column = 24.2,
-		Row = 12.6,
+		Row = 15.7,
 		Face = math.pi - 0.1,
 		Behind = 15,
 		Up = 1.2,
@@ -280,8 +280,8 @@ function City.Shots(tools)
 	eye, look = tools.Above(11, 24, 120, 52, 40)
 	tools.Shot("digging-from-above", "cavern", eye, look, { Column = 13, Row = 22, Face = -math.pi / 2 })
 	tools.Shot("digging-on-foot", "cavern", eye, look, {
-		Column = 13,
-		Row = 22,
+		Column = 9.7,
+		Row = 24.3,
 		Face = math.pi / 2 + 0.1,
 		Behind = 13,
 		Up = 2,
@@ -294,8 +294,6 @@ function City.Shots(tools)
 	eye, look = tools.Above(24.5, 19, 250, 55)
 	tools.Scene("new", eye, look, 30, true)
 	tools.Shot("cavern-of-a-new-golem", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
-	eye, look = tools.Above(26, 27, 70, 40)
-	tools.Shot("zz-new-back", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
 	tools.Shot("hollow-of-a-new-golem", "new", eye, look, {
 		Column = 21,
 		Row = 19.5,
