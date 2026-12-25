@@ -15,11 +15,8 @@ export type Moment = {
 	Coins: number?, -- the same, but gold
 }
 
-local GOLD, SKY, LEAF, ROSE =
-	Color3.fromRGB(255, 214, 110),
-	Color3.fromRGB(150, 220, 255),
-	Color3.fromRGB(170, 240, 140),
-	Color3.fromRGB(255, 170, 190)
+-- Strong colours: most of them are seen by day on bright grass
+local GOLD, SKY, ROSE = Color3.fromRGB(255, 180, 45), Color3.fromRGB(70, 175, 255), Color3.fromRGB(255, 115, 165)
 
 local Moments: { [string]: Moment } = {
 	-- Building
@@ -27,7 +24,7 @@ local Moments: { [string]: Moment } = {
 	DigOut = { Sound = "DigOut" }, -- the chips are CityRenderer's
 	Secret = { Sound = "Secret", Shake = 0.12, Sparks = 14, Color = GOLD },
 	Found = { Sound = "Secret", Shake = 0.3, Kick = 0.4, Buzz = "Place", Sparks = 26, Color = SKY },
-	Built = { Sound = "Built", Pop = true, Dust = 8, Sparks = 8, Color = GOLD, Rest = 0.1 },
+	Built = { Sound = "Built", Pop = true, Dust = 12, Sparks = 14, Color = GOLD, Rest = 0.1 },
 	BuiltBig = {
 		Sound = "BuiltBig",
 		Shake = 0.35,
@@ -39,7 +36,7 @@ local Moments: { [string]: Moment } = {
 		Color = GOLD,
 		Confetti = 30,
 	},
-	Rose = { Sound = "Rose", Shake = 0.12, Buzz = "Place", Pop = true, Dust = 8, Sparks = 18, Color = LEAF },
+	Rose = { Sound = "Rose", Shake = 0.12, Buzz = "Place", Pop = true, Dust = 12, Sparks = 22, Color = ROSE },
 	Repaired = { Sound = "Repaired", Pop = true, Sparks = 6, Color = SKY, Rest = 0.1 },
 	Broken = { Sound = "Broken", Dust = 12, Rest = 0.1 },
 
@@ -99,14 +96,14 @@ local JuiceConfig = {
 	HearLeast = 0.3, -- but are never quieter than this
 	OutOfSight = 0.35, -- loudness of what happens in a part of the golem that is not on screen
 
-	-- Confetti: scraps in front of the camera, in studs there
+	-- Confetti: scraps in front of the camera. Sizes, speeds and falling are shares of half the screen's height
 	Confetti = {
-		Depth = 6,
-		Size = { 0.09, 0.17 },
-		Speed = { 5, 10 },
-		Fall = 9,
+		Depth = 2, -- studs; nearer than the houses are while building
+		Size = { 0.04, 0.07 },
+		Speed = { 2.4, 5 },
+		Fall = 1.9,
 		Drag = 1.7, -- share of its speed lost in a second
-		Seconds = { 1.3, 2.2 },
+		Seconds = { 1.6, 2.6 },
 		Most = 80,
 		PoolMost = 420, -- with everything else that uses the pool of parts
 		Colors = {
@@ -124,10 +121,17 @@ local JuiceConfig = {
 		Pool = 8,
 		DustSeconds = { 0.45, 0.9 },
 		DustSize = 0.55, -- of the thing
+		DustClear = { 0.15, 0.5 }, -- how see-through at first and halfway
 		DustSpeed = 1.6, -- sizes a second
-		SparkSeconds = { 0.35, 0.8 },
-		SparkSize = 0.16,
-		SparkSpeed = 3.2,
+		-- Drawn this many sizes nearer to the camera, or the house they fly out of hides them
+		DustFront = 0.3,
+		SparkFront = 1,
+		SparkSeconds = { 0.5, 1 },
+		SparkGlow = 0.15, -- more is prettier at night and cannot be seen on sunny grass
+		SparkSize = 0.3,
+		SparkSpeed = 4.4,
+		SparkSpread = 50, -- degrees; the wider, the less of them clears the roof
+		SparkFall = 1.3, -- of their speed, in a second
 		Color = Color3.fromRGB(214, 200, 176),
 	},
 
@@ -147,7 +151,8 @@ local JuiceConfig = {
 		RunSpeed = 7.5, -- studs/s per unit of scale at which a step is at its loudest
 	},
 	-- Falling speeds (studs/s, at scale 4) at which a landing is just felt and at its hardest
-	Landing = { Soft = 22, Hard = 115, Shake = { 0.12, 0.8 }, Dust = { 8, 34 }, Kick = 0.5 },
+	-- Gap: how far under the soles the ground is when it has landed and when it has left it, per unit of scale
+	Landing = { Soft = 22, Hard = 115, Shake = { 0.12, 0.8 }, Dust = { 8, 34 }, Kick = 0.5, Gap = { 0.2, 0.35 } },
 
 	-- What the ground sounds like, and the colour of its dust. Others are stone.
 	Soft = {

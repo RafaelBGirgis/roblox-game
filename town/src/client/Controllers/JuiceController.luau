@@ -33,6 +33,7 @@ local JuiceController = { Priority = 75 }
 
 local HOST_TAG = "TownHost"
 local FEET = { "LeftFoot", "RightFoot" }
+local TOLD_SECONDS = 3
 local STEPS, LANDING = JuiceConfig.Steps, JuiceConfig.Landing
 
 export type Place = { At: CFrame, Size: number }
@@ -43,6 +44,8 @@ local controllers: { [string]: any } = {}
 local lastShown: { [string]: number } = {}
 local walkers: { [Model]: Walker } = {}
 local share = 1 -- of what flies
+local stands: { [number]: number } = {} -- the level of each own building, 0 while it is being built
+local told: { [number]: number } = {} -- buildings whose moment was played, and when; the event comes after it
 
 local function mix(range: { number }, at: number): number
 	return range[1] + (range[2] - range[1]) * math.clamp(at, 0, 1)
@@ -129,6 +132,47 @@ local function isBig(building: KingdomTypes.Building?): boolean
 	return config ~= nil and (config.Culture ~= nil or config.Group == "Kingdom")
 end
 
+-- Something happened to a building: at the building if it can be seen, else from afar.
+local function atBuilding(name: string, id: number)
+	local building = buildingOf(id)
+	if name == "Built" and isBig(building) then
+		name = "BuiltBig"
+	end
+	local draw = renderer()
+	local model: Model? = if draw then draw.BuildingModel(player.UserId, id) else nil
+	if model and building then
+		local fit = CityConfig[building.Kind].Fit
+		local host = controllers.TownStore.MyHost()
+		local size = math.max(fit.W, fit.D) * GridConfig.Cell * (if host then Body.Scale(host) else 1)
+		JuiceController.Play(name, { At = model:GetPivot(), Size = size })
+		if JuiceConfig.Moments[name].Pop then
+			draw.Pop(player.UserId, id)
+		end
+	else
+		JuiceController.Play(name, nil, JuiceConfig.OutOfSight)
+	end
+end
+
+-- A finished or raised building is drawn as soon as its state comes, and the event that tells of it comes up to a step of
+-- the town later: it would stand there, and only then spring into place. So these two are read from the state.
+local function onChanged(townId: number, state: KingdomTypes.KingdomState, patch: { [string]: any }?)
+	if townId ~= player.UserId then
+		return
+	end
+	if patch == nil then
+		table.clear(stands)
+	end
+	for _, building in if patch then patch.Buildings or {} else state.Buildings do
+		local level = if building.Progress >= 1 then building.Level else 0
+		local before = stands[building.Id]
+		stands[building.Id] = level
+		if patch and before and level > before then
+			told[building.Id] = os.clock()
+			atBuilding(if before == 0 then "Built" else "Rose", building.Id)
+		end
+	end
+end
+
 local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
@@ -153,23 +197,11 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		return
 	end
 	if event.BuildingId then
-		local building = buildingOf(event.BuildingId)
-		if name == "Built" and isBig(building) then
-			name = "BuiltBig"
+		local at = told[event.BuildingId]
+		if (name == "Built" or name == "Rose") and at and os.clock() - at < TOLD_SECONDS then
+			return
 		end
-		local draw = renderer()
-		local model: Model? = if draw then draw.BuildingModel(townId, event.BuildingId) else nil
-		if model and building then
-			local fit = CityConfig[building.Kind].Fit
-			local host = controllers.TownStore.MyHost()
-			local size = math.max(fit.W, fit.D) * GridConfig.Cell * (if host then Body.Scale(host) else 1)
-			JuiceController.Play(name, { At = model:GetPivot(), Size = size })
-			if JuiceConfig.Moments[name].Pop then
-				draw.Pop(townId, event.BuildingId)
-			end
-		else
-			JuiceController.Play(name, nil, JuiceConfig.OutOfSight)
-		end
+		atBuilding(name, event.BuildingId)
 	elseif event.Grid and event.Amount and (event.Kind == "Secret" or event.Kind == "Found") then
 		JuiceController.AtCell(name, event.Grid, event.Amount)
 	else
@@ -189,6 +221,23 @@ local function groundOf(humanoid: Humanoid, root: BasePart): (string, Color3?)
 	end
 	local color = JuiceConfig.GroundDust[name]
 	return if name == "Water" then "StepWater" elseif JuiceConfig.Soft[name] then "StepSoft" else "StepStone", color
+end
+
+local groundRay = RaycastParams.new()
+groundRay.IgnoreWater = true
+groundRay.RespectCanCollide = true
+
+-- Whether a body is off the ground. Measured, because a Humanoid feels the ground from as far away as its hips are high:
+-- for a big golem that is higher than it can jump, and it never says that it is in the air.
+local function isInAir(host: Model, humanoid: Humanoid, root: BasePart, scale: number, wasInAir: boolean): boolean
+	if humanoid:GetState() == Enum.HumanoidStateType.Swimming then
+		return false
+	end
+	local stand = humanoid.HipHeight + root.Size.Y / 2
+	local gap = LANDING.Gap[if wasInAir then 1 else 2] * scale
+	groundRay.FilterDescendantsInstances = { host }
+	groundRay.CollisionGroup = root.CollisionGroup -- giants do not stand on each other
+	return workspace:Raycast(root.Position, Vector3.yAxis * -(stand + gap), groundRay) == nil
 end
 
 local function stepBody(host: Model, mine: boolean, dt: number)
@@ -211,7 +260,9 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 			Size = scale * 4,
 		})
 	end
-	walker.Scale = scale
+	if scale ~= walker.Scale then
+		walker.Scale, walker.InAir = scale, false -- growing lifts it off the ground for a moment
+	end
 	if host:GetAttribute("Sitting") == true or root.Anchored then
 		walker.InAir, walker.Fall = false, 0
 		return
@@ -224,7 +275,7 @@ local function stepBody(host: Model, mine: boolean, dt: number)
 	local velocity = root.AssemblyLinearVelocity
 
 	-- Landing
-	local air = humanoid.FloorMaterial == Enum.Material.Air
+	local air = isInAir(host, humanoid, root, scale, walker.InAir)
 	if air then
 		walker.InAir = true
 		walker.Fall = math.max(walker.Fall, -velocity.Y)
@@ -315,6 +366,7 @@ end
 
 function JuiceController:Start()
 	controllers.TownStore.Event:Connect(onEvent)
+	controllers.TownStore.Changed:Connect(onChanged)
 	RunService:BindToRenderStep("TownJuice", Enum.RenderPriority.Camera.Value + 4, step)
 end
 

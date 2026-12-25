@@ -11,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridConfig = require(Shared.Config.GridConfig)
 local Remotes = require(Shared.Remotes)
 local SoundConfig = require(Shared.Config.SoundConfig)
+local SoundTakes = require(Shared.Config.SoundTakes)
 local Types = require(Shared.Types)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -25,6 +26,7 @@ local MUSIC_FADE = TweenInfo.new(3, Enum.EasingStyle.Sine)
 local LOOP_TICK = 0.25
 local MOST_VOICES = 28 -- more at once is only noise, and phones pay for it
 local CLIMB = { 0, 2, 4, 7, 9, 12, 14, 16 } -- semitones: any two of them sound well together
+local RING_OUT = TweenInfo.new(0.25)
 local DUCK_SHARE, DUCK_IN, DUCK_OUT = 0.3, TweenInfo.new(0.15), TweenInfo.new(1.4, Enum.EasingStyle.Sine)
 
 local player = Players.LocalPlayer :: Player
@@ -85,6 +87,23 @@ local function duck(seconds: number)
 	end)
 end
 
+-- Starts a recording where it is first heard, not at the silence before it.
+local function begin(sound: Sound, id: number, layer: SoundConfig.Layer)
+	local take = SoundTakes[id]
+	if take and take.From > 0 then
+		sound.TimePosition = take.From
+	end
+	sound:Play()
+	if layer.For then
+		task.delay(layer.For, function()
+			if sound.Parent then
+				TweenService:Create(sound, RING_OUT, { Volume = 0 }):Play()
+				task.delay(RING_OUT.Time, sound.Destroy, sound)
+			end
+		end)
+	end
+end
+
 -- Plays a SoundConfig entry. `loudness` (0..1, default 1) scales its volume, `pitch` (default 1) its speed.
 function SoundController.Play(name: string, loudness: number?, pitch: number?)
 	local def = SoundConfig[name]
@@ -103,7 +122,8 @@ function SoundController.Play(name: string, loudness: number?, pitch: number?)
 	end
 	for _, layer in def.Layers do
 		local sound = makeSound(name, layer)
-		sound.SoundId = `rbxassetid://{takeOf(layer)}`
+		local id = takeOf(layer)
+		sound.SoundId = `rbxassetid://{id}`
 		-- Notes that climb stay in tune
 		sound.PlaybackSpeed *= if layer.Climbs then climb else vary
 		sound.Volume *= loudness or 1
@@ -119,11 +139,11 @@ function SoundController.Play(name: string, loudness: number?, pitch: number?)
 		if layer.Delay then
 			task.delay(layer.Delay, function()
 				if sound.Parent then
-					sound:Play()
+					begin(sound, id, layer)
 				end
 			end)
 		else
-			sound:Play()
+			begin(sound, id, layer)
 		end
 	end
 end

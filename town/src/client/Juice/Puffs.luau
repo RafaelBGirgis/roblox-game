@@ -53,16 +53,16 @@ local function make(): Puff
 	dust.RotSpeed = NumberRange.new(-40, 40)
 	dust.LightInfluence = 1
 	dust.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.45),
-		NumberSequenceKeypoint.new(0.4, 0.65),
+		NumberSequenceKeypoint.new(0, CONFIG.DustClear[1]),
+		NumberSequenceKeypoint.new(0.4, CONFIG.DustClear[2]),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 
 	local sparks = emitter(SPARK, CONFIG.SparkSeconds, part)
-	sparks.SpreadAngle = Vector2.new(70, 70)
+	sparks.SpreadAngle = Vector2.new(CONFIG.SparkSpread, CONFIG.SparkSpread)
 	sparks.EmissionDirection = Enum.NormalId.Top
 	sparks.Drag = 2.5
-	sparks.LightEmission = 0.9
+	sparks.LightEmission = CONFIG.SparkGlow
 	sparks.LightInfluence = 0
 	sparks.RotSpeed = NumberRange.new(-180, 180)
 	sparks.Transparency = NumberSequence.new({
@@ -99,17 +99,19 @@ function Puffs.Burst(place: CFrame, size: number, dust: number, sparks: number, 
 			NumberSequenceKeypoint.new(0, size * CONFIG.DustSize * 0.35),
 			NumberSequenceKeypoint.new(1, size * CONFIG.DustSize),
 		})
+		puff.Dust.ZOffset = size * CONFIG.DustFront
 		puff.Dust:Emit(math.floor(dust))
 	end
 	if sparks >= 1 then
 		local speed = size * CONFIG.SparkSpeed
 		puff.Sparks.Color = ColorSequence.new(sparkColor or Color3.new(1, 1, 1))
 		puff.Sparks.Speed = NumberRange.new(speed * 0.4, speed)
-		puff.Sparks.Acceleration = Vector3.new(0, -speed * 1.6, 0)
+		puff.Sparks.Acceleration = Vector3.new(0, -speed * CONFIG.SparkFall, 0)
 		puff.Sparks.Size = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, size * CONFIG.SparkSize),
 			NumberSequenceKeypoint.new(1, size * CONFIG.SparkSize * 0.2),
 		})
+		puff.Sparks.ZOffset = size * CONFIG.SparkFront
 		puff.Sparks:Emit(math.floor(sparks))
 	end
 end

@@ -5,6 +5,7 @@ return function(h)
 	local check, expect = h.check, h.expect
 	local Juice = h.load("Config/JuiceConfig")
 	local Sounds = h.load("Config/SoundConfig")
+	local Takes = h.load("Config/SoundTakes")
 	local FootSense = h.load("Client/FootSense")
 
 	h.test("every moment's sound is in SoundConfig, and every event leads to a moment", function()
@@ -22,17 +23,40 @@ return function(h)
 		end
 	end)
 
-	h.test("sounds that come often have a rest, vary, and are never loud", function()
+	h.test("sounds that come often have a rest and vary", function()
 		for _, name in { "Dig", "DigOut", "StepStone", "StepSoft", "StepWater", "Built" } do
 			local def = Sounds[name]
 			check(def.Rest ~= nil and def.Vary ~= nil, name)
-			for _, layer in def.Layers do
-				check(layer.Volume <= 0.6, `{name} is loud`)
-			end
 		end
 		for name, def in Sounds do
 			for _, layer in def.Layers do
 				check(not layer.Climbs or def.Climb ~= nil, `{name} climbs without Climb`)
+			end
+		end
+	end)
+
+	-- The loudest layer of a sound, as measured (Config/SoundTakes)
+	local function level(name)
+		local most = 0
+		for _, layer in Sounds[name].Layers do
+			for _, id in { layer.Id, table.unpack(layer.Or or {}) } do
+				check(Takes[id] ~= nil, `{name}: recording {id} was not measured, see Config/SoundTakes`)
+				most = math.max(most, layer.Volume * (if Takes[id] then Takes[id].Level else 0))
+			end
+		end
+		return most
+	end
+
+	h.test("steps are quieter than building, building than unlocking, and nothing clips", function()
+		local step = math.max(level("StepStone"), level("StepSoft"), level("StepWater"))
+		for _, name in { "Place", "Built", "Rose" } do
+			check(level(name) > step * 1.4, `{name} drowns in steps`)
+			check(level("Unlocked") > level(name), `{name} is louder than an unlock`)
+			check(level("Trumpets") > level(name), `{name} is louder than a castle`)
+		end
+		for _, moment in Juice.Moments do
+			if moment.Sound and moment.Sound ~= "Warning" then
+				check(level(moment.Sound) <= 400, `{moment.Sound} is too loud`)
 			end
 		end
 	end)

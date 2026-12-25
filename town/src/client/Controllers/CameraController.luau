@@ -392,15 +392,21 @@ local function stepDistrict(camera: Camera, dt: number)
 	camera.Focus = CFrame.new(root.Position + target * scale)
 end
 
+-- How far away the camera is from what it looks at. Shake and push are shares of it, so they are as big on the screen beside
+-- a house as behind a giant.
+local function viewDistance(camera: Camera): number
+	local character = player.Character
+	local most = UiConfig.WalkDistanceMax * (if character then Body.Scale(character) else 1)
+	return math.min((camera.CFrame.Position - camera.Focus.Position).Magnitude, most)
+end
+
 local function stepShake(camera: Camera)
 	local left = shakeUntil - os.clock()
 	if left <= 0 then
 		return
 	end
 	local fade = left / UiConfig.ShakeSeconds
-	local body = if district and townStore then townStore.MyHost() or player.Character else player.Character
-	local scale = if body then Body.Scale(body) else 1
-	local size = UiConfig.ShakeStuds * scale * shakeStrength * fade * fade
+	local size = UiConfig.ShakeShare * viewDistance(camera) * shakeStrength * fade * fade
 	local time = os.clock() * UiConfig.ShakeFrequency
 	-- Moves only, never turns: Roblox's camera reads its own direction back every frame.
 	camera.CFrame *= CFrame.new(math.noise(time, 0.5) * 2 * size, math.noise(0.5, time) * 2 * size, 0)
@@ -412,10 +418,8 @@ local function stepKick(camera: Camera)
 	if share >= 1 then
 		return
 	end
-	local character = player.Character
-	local scale = if character then Body.Scale(character) else 1
 	local push = if share < 0.2 then share / 0.2 else ((1 - share) / 0.8) ^ 2
-	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickStuds * scale * kickStrength * push)
+	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickShare * viewDistance(camera) * kickStrength * push)
 end
 
 -- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
