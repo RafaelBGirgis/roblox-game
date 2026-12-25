@@ -1859,6 +1859,13 @@ function CityRenderer.DoorGoal(host: Model, id: GridId): number
 	return if town.Host:GetAttribute("Stage") == true or (town.Mine and lookingInside()) then 100 else 0
 end
 
+-- Whether the player looks into just this cave. All limbs are open in the inside view, but only this one may put away the
+-- stones that hang before it: they are the rock of its neighbours.
+function CityRenderer.LooksInto(host: Model, id: GridId): boolean
+	local town = townOf(host)
+	return town ~= nil and town.Mine and focus == id
+end
+
 -- Parts in the world for a golem: what was counted, and what is allowed.
 function CityRenderer.Count(townId: number): (number, number)
 	local town = towns[townId]
