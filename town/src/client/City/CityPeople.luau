@@ -80,6 +80,7 @@ type Crowd = {
 	Scale: number,
 	Limit: number,
 	Dirty: boolean, -- the state has changed
+	Updated: number, -- when ways were worked out last
 	Planned: number,
 	PlanVersion: number,
 	Sorted: number,
@@ -217,6 +218,7 @@ end
 local TOOLS: { [string]: { Size: Vector3, Color: Color3, From: number } } = {
 	Hoe = { Size = Vector3.new(0.09, 0.95, 0.16), Color = Color3.fromRGB(150, 104, 62), From = 3 },
 	Pick = { Size = Vector3.new(0.1, 0.85, 0.34), Color = Color3.fromRGB(112, 118, 132), From = 3 },
+	Dig = { Size = Vector3.new(0.12, 0.95, 0.16), Color = Color3.fromRGB(150, 158, 172), From = 2 },
 	Hammer = { Size = Vector3.new(0.16, 0.6, 0.26), Color = Color3.fromRGB(134, 86, 58), From = 3 },
 	Fish = { Size = Vector3.new(0.06, 1.7, 0.06), Color = Color3.fromRGB(176, 120, 74), From = 2 },
 	Water = { Size = Vector3.new(0.26, 0.28, 0.4), Color = Color3.fromRGB(92, 150, 190), From = 3 },
@@ -316,7 +318,7 @@ local function addName(person: Person, scale: number)
 	sign.Name = "Name"
 	sign.Size = UDim2.fromOffset(120, 18)
 	-- At three heights, so that names in a crowd stay readable
-	sign.StudsOffsetWorldSpace = Vector3.new(0, (H * 1.5 + resident.Order % 3 * 0.045) * scale, 0)
+	sign.StudsOffsetWorldSpace = Vector3.new(0, (H * 1.5 + resident.Order % 3 * 0.03) * scale, 0)
 	sign.MaxDistance = PEOPLE.NameWithin * scale
 	sign.LightInfluence = 0
 	sign.ResetOnSpawn = false
@@ -664,6 +666,17 @@ local function goHome(crowd: Crowd, person: Person): boolean
 	return true
 end
 
+-- With a load of rubble away from the rock they were digging
+local function haul(crowd: Crowd, person: Person): boolean
+	dropTrails(person)
+	person.Party = false
+	if not goHome(crowd, person) then
+		return false
+	end
+	equip(person, nil, PEOPLE.Rubble)
+	return true
+end
+
 -- Something else to do from where they stand in sight.
 local function anew(crowd: Crowd, person: Person)
 	local w = person.Walker
@@ -718,7 +731,11 @@ local function arrived(crowd: Crowd, person: Person, result: Walks.Result, now: 
 		return true
 	end
 	-- Done with something in sight
-	if errand then
+	if errand and errand.Kind == "Dig" and person.Phase == "Bring" then
+		if haul(crowd, person) then
+			return true
+		end
+	elseif errand then
 		local kind = errand.Kind
 		if kind == "Herd" or kind == "Work" or kind == "Drill" or kind == "Guard" then
 			if kind == "Drill" or kind == "Guard" then
@@ -975,18 +992,18 @@ end
 -- Ladders and ropes -----------------------------------------------------------------------------------------------
 
 local LAND = StyleConfig.Land
-local RUNG_EVERY = 0.05
+local RUNG_EVERY = 0.034
 
 local function ladderSketch(height: number, rope: boolean, key: number, level: number): Kit.Sketch
 	local b = Kit.Sketch()
 	local half = CELL * 0.36
-	local tall = height + 0.03 -- something to hold on to when stepping off
+	local tall = height + 0.02 -- something to hold on to when stepping off
 	local rail = if rope then StyleConfig.Straw:Lerp(LAND.Wood, 0.45) else LAND.WoodLight
 	if level <= 1 then
 		b:Block(half * 1.7, tall, 0.008, at(0, tall / 2, 0), rail:Lerp(LAND.Wood, 0.3), { Level = 1 })
 		return b
 	end
-	local thick = if rope then 0.007 else 0.011
+	local thick = if rope then 0.005 else 0.007
 	for _, side in { -1, 1 } do
 		b:Block(thick, tall, thick, at(side * half, tall / 2, 0), rail, { Level = 1 })
 	end
@@ -994,7 +1011,7 @@ local function ladderSketch(height: number, rope: boolean, key: number, level: n
 	for i = 1, math.floor(height / every) do
 		-- A little crooked, as somebody made them in a hurry
 		local tilt = (Kit.Hash(key + i) - 0.5) * 9
-		b:Block(half * 2 + 0.006, 0.008, 0.011, at(0, (i - 0.4) * every, -0.002, 0, 0, tilt), LAND.Path, { Level = 1 })
+		b:Block(half * 2 + 0.004, 0.006, 0.008, at(0, (i - 0.4) * every, -0.002, 0, 0, tilt), LAND.Path, { Level = 1 })
 	end
 	return b
 end
@@ -1217,7 +1234,7 @@ local function pose(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 	elseif w.Climbing then
 		-- They look at the rungs and reach for the next one
 		yaw = if act == "Rope" and mode ~= "Go" then w.At.Yaw elseif graph.Cave then front + math.pi else 0
-		local grip = math.sin(w.Y * 110)
+		local grip = math.sin(w.Y * 210)
 		arms = CFrame.Angles(0, 0, grip * 0.5)
 		lean = grip * 0.09
 	elseif mode == "Go" and w.Next ~= w.Cell and (w.Kind == "Hop" or w.Kind == "Jump") then
@@ -1291,7 +1308,7 @@ local function pose(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 	elseif act == "Guard" then
 		yaw = w.At.Yaw + (if now * 0.13 % 1 + w.Taste < 1 then 0 else math.sin(now * 0.8) * 0.5)
 		swing = 0
-	elseif act == "Hammer" or act == "Pick" or act == "Hoe" then
+	elseif act == "Hammer" or act == "Pick" or act == "Dig" or act == "Hoe" then
 		-- Back slowly, down fast
 		yaw = w.At.Yaw
 		local t = (now * (if act == "Hoe" then 0.9 else 1.5) + person.Seed) % 1
@@ -1558,7 +1575,16 @@ local function changed(crowd: Crowd, changes: { [GridId]: Walks.Graph | false },
 				continue
 			end
 			if not Walks.Adapt(w, graph) then
-				anew(crowd, person)
+				local errand = person.Errand
+				local digger = errand ~= nil and errand.Kind == "Dig" and person.Phase == "Bring"
+				local loaded = digger and w.Mode == "Stay" and random:NextNumber() < PEOPLE.HaulShare
+				if digger and not loaded then
+					letGo(person)
+					person.Errand, person.Phase = nil, "Idle"
+					Walks.Stroll(w, dice) -- until they get their next rock
+				elseif not loaded or not haul(crowd, person) then
+					anew(crowd, person)
+				end
 			end
 			table.insert(walkers, w)
 			owners[w] = person
@@ -1570,11 +1596,13 @@ local function changed(crowd: Crowd, changes: { [GridId]: Walks.Graph | false },
 				local new = string.byte(graph.Cells, cell)
 				if new ~= string.byte(before.Cells, cell) then
 					table.insert(cells, cell)
-					opened += if new == 49 then 1 else -1
+					opened += if new ~= 48 then 1 else -1
 				end
 			end
 			if #cells > 0 and #cells <= PEOPLE.NewCaveCells then
-				Walks.Notice(walkers, graph, cells, opened > 0, now, dice, function(w: Walks.Walker)
+				-- Where there are marks the diggers have come already
+				local marked = (crowd.State.Marks or {})[id] ~= nil
+				Walks.Notice(walkers, graph, cells, opened > 0 and not marked, now, dice, function(w: Walks.Walker)
 					local person = owners[w]
 					letGo(person)
 					dropTrails(person)
@@ -1676,6 +1704,85 @@ local function live(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 	return true
 end
 
+-- Digging has its own crew, a few people in every cave with marks: the nearest who are free take their picks there,
+-- move on with the rock, and now and then one of them carries rubble away
+local function sendDiggers(crowd: Crowd)
+	for id, marks in (crowd.State.Marks or {}) :: { [GridId]: { number } } do
+		local graph = crowd.Town.Graphs[id]
+		if #marks == 0 or not graph or crowd.Mounts[id] == nil or crowd.Weights[id] == nil then
+			continue
+		end
+		local places = Walks.DigPlaces(graph, crowd.State)
+		local digging = 0
+		for _, person in crowd.People do
+			local errand = person.Errand
+			if person.Grid ~= id or not errand or errand.Kind ~= "Dig" or person.Phase ~= "Bring" then
+				continue
+			end
+			local rock = errand.To.Rock :: number
+			-- Rock that is dug by now is left to Walks.Adapt, which gives them the next piece
+			if
+				string.byte(graph.Cells, rock) == 48
+				and string.byte(crowd.State.Land[id].Cells, rock) == 48
+				and not table.find(marks, rock)
+			then
+				anew(crowd, person) -- they have thought better of it
+				continue
+			end
+			digging += 1
+			for index, place in places do
+				if place.Rock == errand.To.Rock or place.Cell == errand.To.Cell then
+					table.remove(places, index)
+					break
+				end
+			end
+		end
+		-- One to the rock whose turn it is, the others to what comes last, so that it is still there when they are
+		for turn = 1, #places do
+			if digging >= PEOPLE.Diggers then
+				break
+			end
+			local place = places[if turn == 1 then 1 else #places + 2 - turn]
+			local best: Person? = nil
+			local least = math.huge
+			for _, person in crowd.People do
+				local w = person.Walker
+				if
+					person.Grid ~= id
+					or person.Role ~= "Rank"
+					or person.Party
+					or person.WaitUntil > 0
+					or #person.Trails > 0
+					or (person.Phase == "Home" and person.Good ~= nil)
+					or (person.Errand ~= nil and person.Errand.Kind == "Dig")
+					or (w.Mode ~= "Go" and w.Mode ~= "Stay")
+					or graph.Part[w.Cell] ~= graph.Part[place.Cell]
+				then
+					continue
+				end
+				-- Whoever has a pick in hand already goes on
+				local far = math.abs(w.X - place.X) + math.abs(w.Y - place.Y) * 2
+				far -= if person.Tool == "Dig" then 100 else 0
+				if far < least then
+					least, best = far, person
+				end
+			end
+			if best == nil then
+				break
+			end
+			letGo(best)
+			equip(best, "Dig", nil)
+			local errand: Walks.Errand = { Kind = "Dig", Grid = id, To = place, Rank = best.Rank :: any, Weight = 1 }
+			best.Errand = errand
+			best.Phase = "Bring"
+			hold(best, place)
+			Walks.Send(best.Walker, place)
+			best.Walker.Hurry = PEOPLE.DigHurry
+			digging += 1
+		end
+	end
+end
+
 local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: number, dt: number): number
 	local host = crowd.Host
 	local chest = host:FindFirstChild("UpperTorso")
@@ -1702,17 +1809,19 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 	crowd.Elapsed = 0
 
 	-- What has changed in the kingdom
-	if crowd.Dirty then
+	if crowd.Dirty and (crowd.Planned == 0 or now - crowd.Updated >= PEOPLE.GraphSeconds) then
 		crowd.Dirty = false
+		crowd.Updated = now
 		followTrips(crowd, now)
 		local most = if crowd.Planned == 0 then 10 else PEOPLE.GraphsPerFrame
 		local changes, more = Walks.Update(crowd.Town, crowd.State, most, crowd.Weights)
 		if next(changes) then
 			changed(crowd, changes, now)
 		end
+		sendDiggers(crowd)
 		crowd.Dirty = more
 	end
-	if not crowd.Dirty and (now - crowd.Planned > PEOPLE.PlanSeconds or crowd.Planned == 0) then
+	if now - crowd.Planned > PEOPLE.PlanSeconds or crowd.Planned == 0 then
 		local version = Walks.Economy(crowd.State) + crowd.Town.Version
 		if version ~= crowd.PlanVersion then
 			crowd.PlanVersion = version
@@ -1757,6 +1866,7 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 		end
 		keepRope(crowd)
 		setBubbles(crowd, now)
+		sendDiggers(crowd)
 		local version = crowd.Town.Version
 		for id in crowd.Weights do
 			version = version * 31 + string.byte(id) * #id
@@ -1843,6 +1953,7 @@ function CityPeople.SetState(host: Model, state: KingdomState)
 			Scale = scaleOf(host),
 			Limit = 0,
 			Dirty = true,
+			Updated = 0,
 			Planned = 0,
 			PlanVersion = -1,
 			Sorted = -1,
@@ -1977,6 +2088,7 @@ function CityPeople.Look(townId: number): ({ [string]: number }, { [string]: num
 		local errand = person.Errand
 		local kind = if person.WaitUntil > 0
 			then "Indoors"
+			elseif errand and errand.Kind == "Dig" and person.Walker.Mode == "Stay" then "Digging"
 			elseif errand then `{errand.Kind} {person.Phase}`
 			else person.Phase
 		kinds[kind] = (kinds[kind] or 0) + 1

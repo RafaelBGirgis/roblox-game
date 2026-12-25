@@ -7,6 +7,7 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local Rig = require("./golem_rig")
 local Sample = require("./people_town")
+local Maps = require("./land_maps")
 
 local Loader = Rig.Loader
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
@@ -119,6 +120,13 @@ local function scene(name, options)
 		}
 		local draw = if config.Kind == "Cave" then CaveLand.Draw else DeckLand.Draw
 		draw(b, view, 4)
+		if state.Marks[id] then
+			local chalk = {}
+			for _, cell in state.Marks[id] do
+				chalk[cell] = true
+			end
+			CaveLand.Marks(b, view, chalk, 48)
+		end
 		Kit.Reduce(b, 4)
 		if config.Kind == "Cave" then
 			origin *= CaveLand.Turn(id)
@@ -173,28 +181,22 @@ local function scene(name, options)
 			if sign then
 				local at = solve(part).Position + sign.StudsOffsetWorldSpace
 				local c = sign:FindFirstChildOfClass("TextLabel")
-				table.insert(
-					labels,
-					{
-						text = c.Text,
-						color = { c.TextColor3.R, c.TextColor3.G, c.TextColor3.B },
-						at = { at.X, at.Y, at.Z },
-					}
-				)
+				table.insert(labels, {
+					text = c.Text,
+					color = { c.TextColor3.R, c.TextColor3.G, c.TextColor3.B },
+					at = { at.X, at.Y, at.Z },
+				})
 			end
 		end
 	end
 	for _, hook in host:GetDescendants() do
 		if hook:IsA("Attachment") and hook.Name == "Thought" then
 			local at = hook.Parent.CFrame * hook.Position
-			table.insert(
-				labels,
-				{
-					text = hook.Thought.Cloud:FindFirstChildOfClass("TextLabel").Text,
-					color = { 1, 1, 1 },
-					at = { at.X, at.Y + 0.25, at.Z },
-				}
-			)
+			table.insert(labels, {
+				text = hook.Thought.Cloud:FindFirstChildOfClass("TextLabel").Text,
+				color = { 1, 1, 1 },
+				at = { at.X, at.Y + 0.25, at.Z },
+			})
 		end
 	end
 	print(name, people .. " people", parts .. " parts", ladders .. " in ladders")
@@ -245,6 +247,19 @@ local list = {
 	chestClose = function(name)
 		view(name, "Chest", 0.6, -0.4, -9, { Inside = true, Fov = 30 })
 	end,
+	diggers = function(name)
+		Maps.Mark(Grid, state)
+		local at = host.UpperTorso.CFrame * (Grid.Place("Chest", Grid.Cell("Chest", 10, 23)) * SCALE)
+		scene(name, {
+			Grids = { "Chest" },
+			Eye = { at.X + 1.2, at.Y + 0.7, at.Z - 5.5 },
+			Look = { at.X, at.Y, at.Z },
+			Inside = true,
+			Fov = 34,
+			Seconds = 14,
+		})
+		state.Marks, state.Digging = {}, nil
+	end,
 	back = function(name)
 		view(name, "Back", 3, 4, 11)
 	end,
@@ -279,40 +294,38 @@ local list = {
 		view(name, "RightShoulder", 2, 4, -6, { Festival = "RainDance", Fov = 34, Seconds = 25 })
 	end,
 	whole = function(name)
-		scene(
-			name,
-			{
-				Grids = {
-					"Chest",
-					"LeftShoulder",
-					"RightShoulder",
-					"Crown",
-					"LeftArm",
-					"RightArm",
-					"LeftLeg",
-					"RightLeg",
-				},
-				Eye = { -9, 9, -34 },
-				Look = { 0, 0, 0 },
-				Fov = 42,
-				Inside = true,
-			}
-		)
+		scene(name, {
+			Grids = {
+				"Chest",
+				"LeftShoulder",
+				"RightShoulder",
+				"Crown",
+				"LeftArm",
+				"RightArm",
+				"LeftLeg",
+				"RightLeg",
+			},
+			Eye = { -9, 9, -34 },
+			Look = { 0, 0, 0 },
+			Fov = 42,
+			Inside = true,
+		})
 	end,
 	expedition = function(name)
 		local town = Walks.Town()
 		Walks.Update(town, state, 10)
-		local graph = town.Graphs.LeftShoulder
-		local exit
+		local exit, id
 		for _, building in state.Buildings do
 			if building.Kind == "WayfarersHall" then
+				id = building.Grid
+				local graph = town.Graphs[id]
 				exit = Walks.Exit(graph, graph.Doors[building.Id])
 			end
 		end
 		local at = host.UpperTorso.CFrame * (Vector3.new(exit.X, exit.Y, exit.Z) * SCALE)
-		print("       over the edge at", exit.X, exit.Z, "from", Grid.At("LeftShoulder", exit.Cell))
+		print("       over the edge at", exit.X, exit.Z, "from", Grid.At(id, exit.Cell))
 		scene(name, {
-			Grids = { "LeftShoulder" },
+			Grids = { id },
 			Eye = { at.X - 5, at.Y + 1.5, at.Z - 3 },
 			Look = { at.X, at.Y - 0.4, at.Z },
 			Fov = 34,
@@ -325,7 +338,7 @@ local list = {
 		})
 	end,
 	coming = function(name)
-		view(name, "LeftShoulder", -5, 4.5, 1, {
+		view(name, "RightShoulder", 5, 4.5, 1, {
 			Seconds = 11,
 			Before = function(golem)
 				state.Expeditions =

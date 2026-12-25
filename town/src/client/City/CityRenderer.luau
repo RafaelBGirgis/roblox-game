@@ -33,6 +33,7 @@ local CaveLand = require(City.CaveLand)
 local DeckLand = require(City.DeckLand)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
+local LandParts = require(City.LandParts)
 local Models = require(City.Models)
 local Crumble = require(City.Parent.Town.Crumble)
 local Kit = require(City.Parent.Town.Kit)
@@ -66,16 +67,25 @@ type Placed = {
 	Grid: GridId,
 	Plot: number,
 	Turn: number,
+	Away: boolean, -- out of the world until its grid is seen again
 }
+-- A picture of land that is being thought up, a slice per frame
+type Job = { Thread: thread, Sketch: Kit.Sketch, View: Land.View, Look: string, Level: number }
 type LandDrawn = {
 	Handle: Kit.Handle,
 	Level: number,
 	Look: string, -- everything its picture depends on
 	DrawnAt: number,
+	Away: boolean, -- out of the world until reconcile brings it back
+	Change: LandParts.Change?, -- what is still to be done
 	Flood: Kit.Handle?,
 	FloodLook: string?,
 }
 type Guess = { Tool: string, Until: number }
+type MarkGuess = { On: boolean, Until: number }
+-- The chalk on the rock of one grid, and the cell that is being dug
+type Marked = { Handle: Kit.Handle, Stale: boolean, DrawnAt: number }
+type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number }
 type Town = {
 	Id: number,
 	Host: Model,
@@ -84,6 +94,14 @@ type Town = {
 	Folder: Folder,
 	Scale: number,
 	Lands: { [GridId]: LandDrawn },
+	Jobs: { [GridId]: Job },
+	Memos: { [GridId]: { Key: string, Memo: Land.Memo } },
+	Marked: { [GridId]: Marked },
+	MarkGuesses: { [GridId]: { [number]: MarkGuess } },
+	MarksAt: number, -- when the chalk was looked at last
+	Remark: boolean, -- the marks may look different
+	Dug: Dug?,
+	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
@@ -97,6 +115,7 @@ type Town = {
 	Replan: boolean,
 	Squeeze: number, -- lowered when a plan turned out too dear
 	Parts: number, -- in the world now
+	Stuck: boolean, -- land waits for room that nobody makes
 	Dirty: boolean,
 	Restock: boolean, -- some building may look different; otherwise only land has changed
 	Lights: { [BasePart]: PointLight },
@@ -118,7 +137,7 @@ table.sort(ORDER, function(a: GridId, b: GridId): boolean
 	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
 end)
 
-local GUESSED: { [string]: string } = { Dig = "1", Fill = "0", Road = "r", Water = "w", Wall = "#", Clear = "." }
+local GUESSED: { [string]: string } = { Fill = "0", Floor = "2", Road = "r", Water = "w", Wall = "#", Clear = "." }
 local LANTERNS: { [string]: boolean } =
 	{ CaveLamp = true, Lantern = true, HeartForge = true, GlowCaps = true, Keep = true }
 local LOOK_SECONDS = 0.1
@@ -129,8 +148,8 @@ local quality: QualityName = "Medium"
 local focus: GridId? = nil
 local budget = 0
 local lookAt = 0
--- How many parts a model has, by kind, level, detail and place; learnt while building
-local modelCost: { [string]: number } = {}
+-- How many parts a model has by its detail, for every kind, level and place; learnt while building
+local modelCosts: { [string]: { [number]: { [string]: number } } } = {}
 local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Speck = 1, None = 0 }
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
@@ -180,7 +199,24 @@ end
 
 -- Taking down --------------------------------------------------------------------------------------------------------
 
+local function dropMarks(town: Town, id: GridId)
+	local marked = town.Marked[id]
+	if marked then
+		Kit.Destroy(marked.Handle)
+		town.Marked[id] = nil
+	end
+	local dug = town.Dug
+	if dug and dug.Grid == id then
+		Kit.Destroy(dug.Handle)
+		town.Dug = nil
+	end
+	town.Remark = true
+end
+
 local function dropLand(town: Town, id: GridId)
+	town.Jobs[id] = nil
+	town.Memos[id] = nil
+	dropMarks(town, id)
 	local land = town.Lands[id]
 	if land then
 		Kit.Destroy(land.Handle)
@@ -205,7 +241,7 @@ local function dropBuilding(town: Town, id: number)
 end
 
 local function clear(town: Town)
-	for id in town.Lands do
+	for id in GridConfig.Grids do
 		dropLand(town, id)
 	end
 	for id in town.Placed do
@@ -217,15 +253,29 @@ local function clear(town: Town)
 	town.Dirty, town.Replan, town.Relight, town.Restock = true, true, true, true
 end
 
-local function countParts(town: Town): number
+local function landParts(town: Town, id: GridId): number
+	local land = town.Lands[id]
+	return if land and not land.Away then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
+end
+
+local function markParts(town: Town): number
 	local total = 0
-	for id, land in town.Lands do
+	for id, marked in town.Marked do
+		total += if town.Seen[id] then #marked.Handle.Items else 0
+	end
+	local dug = town.Dug
+	return total + (if dug and town.Seen[dug.Grid] then #dug.Handle.Items else 0)
+end
+
+local function countParts(town: Town): number
+	local total = markParts(town)
+	for id in town.Lands do
 		if town.Seen[id] then
-			total += #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0)
+			total += landParts(town, id)
 		end
 	end
 	for _, placed in town.Placed do
-		if town.Seen[placed.Grid] then
+		if not placed.Away then
 			total += placed.Count
 		end
 	end
@@ -237,7 +287,7 @@ end
 -- A grid's cells as this player should see them: what the server says, with the strokes of a moment ago.
 local function cellsOf(town: Town, id: GridId): string
 	local land = town.State.Land[id]
-	local cells = if land and Grid.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
+	local cells = if land and Land.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
 	local guesses = town.Guesses[id]
 	if guesses then
 		local now = clock()
@@ -290,15 +340,27 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
 end
 
-local function sketch(view: Land.View, level: number): Kit.Sketch
+-- Starts to think up the picture of a grid. What it shares with the last one is taken over.
+local function newJob(town: Town, view: Land.View, look: string, level: number): Job
+	local key = `{level}{view.Golem}{view.Paved}`
+	local known = town.Memos[view.Id]
+	if known == nil or known.Key ~= key then
+		known = { Key = key, Memo = Land.Memo() }
+		town.Memos[view.Id] = known
+	end
+	local memo = known.Memo
+	Land.Restart(memo) -- an unfinished picture may have been left behind
 	local b = Kit.Sketch()
 	b.Detail = math.max(level, 1)
-	if GridConfig.Grids[view.Id].Kind == "Cave" then
-		CaveLand.Draw(b, view, level)
-	else
-		DeckLand.Draw(b, view, level)
-	end
-	return b
+	local thread = coroutine.create(function()
+		if GridConfig.Grids[view.Id].Kind == "Cave" then
+			CaveLand.Draw(b, view, level, memo)
+		else
+			DeckLand.Draw(b, view, level, memo)
+		end
+		Land.Done(b, memo)
+	end)
+	return { Thread = thread, Sketch = b, View = view, Look = look, Level = level }
 end
 
 local function originOf(id: GridId, limb: CFrame): CFrame
@@ -345,55 +407,244 @@ local function drawFlood(town: Town, id: GridId, land: LandDrawn, view: Land.Vie
 	land.FloodLook = look
 end
 
--- Returns false when it has to wait
-local function drawLand(town: Town, id: GridId, level: number): boolean
+-- Brings the land of a grid nearer to how it should look. False when there is something left for the next frame.
+local function drawLand(town: Town, id: GridId, level: number, limit: number): boolean
+	local carrier, limb = carrierOf(town.Host, id)
+	if carrier == nil then
+		return true
+	end
 	local land = town.Lands[id]
-	local view, look = viewOf(town, id)
-	local now = clock()
-	if land and land.Level == level then
-		if land.Look ~= look then
-			if now - land.DrawnAt < LandStyle.RedrawSeconds then
-				return false
-			end
-			-- Somebody paints: only the parts around the change are touched
-			budget -= Kit.Redraw(land.Handle, sketch(view, level))
-			land.Look, land.DrawnAt = look, now
-			local costs = town.Costs[id]
-			costs[level] = #land.Handle.Items
-		end
-	else
-		local carrier, limb = carrierOf(town.Host, id)
-		if budget <= 0 or carrier == nil then
+	if land and land.Away then
+		if budget <= 0 or countParts(town) + #land.Handle.Items > limit then
+			town.Stuck = town.Stuck or budget > 0
 			return false
 		end
-		local b = sketch(view, level)
-		town.Costs[id][level] = #b.Specs
-		local handle = Kit.Build(b, id, town.Scale, originOf(id, limb), carrier)
-		budget -= #handle.Items
-		if land then
-			Kit.Destroy(land.Handle)
-			land.Handle, land.Level, land.Look, land.DrawnAt = handle, level, look, now
-		else
-			local fresh: LandDrawn = { Handle = handle, Level = level, Look = look, DrawnAt = now }
-			town.Lands[id] = fresh
-			land = fresh
+		land.Away = false
+		budget -= #land.Handle.Items * LandStyle.WakeCost
+		Kit.Show(land.Handle, town.Folder)
+		if land.Flood then
+			Kit.Destroy(land.Flood)
+			land.Flood, land.FloodLook = nil, nil -- drawn anew at its height
 		end
-		handle.Model.Parent = town.Folder
 	end
-	drawFlood(town, id, land :: LandDrawn, view)
+	local function change(): boolean
+		local now = land and land.Change
+		if land and now then
+			if budget <= 0 then
+				return false
+			end
+			local done, steps = LandParts.Apply(land.Handle, now, budget, limit - countParts(town))
+			budget -= steps
+			if not done then
+				town.Stuck = town.Stuck or budget > 0
+				return false
+			end
+			land.Change = nil
+		end
+		return true
+	end
+	if not change() then
+		return false
+	end
+	local view, look = viewOf(town, id)
+	local job = town.Jobs[id]
+	if land and land.Level == level and land.Look == look then
+		town.Jobs[id] = nil
+		drawFlood(town, id, land, view)
+		return true
+	end
+	-- An older stroke is drawn to its end, or fast painting would never be seen
+	if job == nil or job.Level ~= level then
+		if budget <= 0 or (land and land.Level == level and clock() - land.DrawnAt < LandStyle.RedrawSeconds) then
+			return false
+		end
+		job = newJob(town, view, look, level)
+		town.Jobs[id] = job
+	end
+	local work = job :: Job
+	while coroutine.status(work.Thread) ~= "dead" do
+		if budget <= 0 then
+			return false
+		end
+		budget -= LandStyle.SketchCost
+		local fine, problem = coroutine.resume(work.Thread)
+		assert(fine, problem)
+	end
+	town.Jobs[id] = nil
+	if town.Costs[id][level] ~= #work.Sketch.Specs then
+		town.Costs[id][level] = #work.Sketch.Specs
+	end
+	if land == nil then
+		local first = Kit.Sketch()
+		first.Detail = work.Sketch.Detail
+		table.insert(first.Specs, work.Sketch.Specs[1])
+		local handle = Kit.Build(first, id, town.Scale, originOf(id, limb), carrier)
+		handle.Model.Parent = town.Folder
+		land = { Handle = handle, Level = level, Look = work.Look, DrawnAt = 0, Away = false } :: LandDrawn
+		town.Lands[id] = land
+	end
+	local drawn = land :: LandDrawn
+	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
+	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
+	if not change() or work.Look ~= look then
+		return false
+	end
+	drawFlood(town, id, drawn, view)
 	return true
+end
+
+-- Marks --------------------------------------------------------------------------------------------------------------
+
+local function dugShare(town: Town): number
+	local digging = town.State.Digging
+	if digging == nil then
+		return 0
+	end
+	-- They go on digging between two messages
+	return math.clamp(digging.Share + (clock() - town.DiggingAt) * (town.State.DigRate or 0), 0, 1)
+end
+
+-- The cells of a grid with chalk around them, as this player should see them
+local function marksOf(town: Town, id: GridId): { [number]: boolean }
+	local marks: { [number]: boolean } = {}
+	local listed = if town.State.Marks then town.State.Marks[id] else nil
+	for _, cell in listed or {} :: { number } do
+		marks[cell] = true
+	end
+	local guesses = town.MarkGuesses[id]
+	if guesses then
+		for cell, guess in guesses do
+			if clock() > guess.Until or (marks[cell] == true) == guess.On then
+				guesses[cell] = nil
+			else
+				marks[cell] = if guess.On then true else nil
+			end
+		end
+		if next(guesses) == nil then
+			town.MarkGuesses[id] = nil
+		end
+	end
+	local cells = cellsOf(town, id)
+	for cell in marks do
+		if Land.IsDug(cells, cell) then
+			marks[cell] = nil
+		end
+	end
+	return marks
+end
+
+local function drawMarks(town: Town, limit: number)
+	local now = clock()
+	town.Remark = false
+	for id, grid in GridConfig.Grids do
+		if grid.Kind ~= "Cave" or not town.Mine or not town.Seen[id] or town.Lands[id] == nil then
+			continue
+		end
+		local marked = town.Marked[id]
+		if marked and not marked.Stale then
+			continue
+		elseif marked and now - marked.DrawnAt < LandStyle.RedrawSeconds then
+			town.Remark = true
+			continue
+		end
+		local marks = marksOf(town, id)
+		if next(marks) == nil then
+			if marked then
+				Kit.Destroy(marked.Handle)
+				town.Marked[id] = nil
+			end
+			continue
+		end
+		local view = viewOf(town, id)
+		local b = Kit.Sketch()
+		b.Detail = 1
+		local room = limit - countParts(town) + (if marked then #marked.Handle.Items else 0)
+		local most = math.min(LandStyle.MarkParts[quality], room - 6)
+		if most < 4 then
+			town.Remark, town.Replan, town.Dirty = true, true, true
+			continue
+		end
+		CaveLand.Marks(b, view, marks, most)
+		if marked then
+			Kit.Redraw(marked.Handle, b)
+			marked.Stale, marked.DrawnAt = false, now
+		else
+			local carrier, limb = carrierOf(town.Host, id)
+			if carrier then
+				local handle = Kit.Build(b, "Marks", town.Scale, originOf(id, limb), carrier)
+				handle.Model.Parent = town.Folder
+				town.Marked[id] = { Handle = handle, Stale = false, DrawnAt = now }
+			end
+		end
+	end
+end
+
+local function staleMarks(town: Town)
+	for _, marked in town.Marked do
+		marked.Stale = true
+	end
+	town.Remark = true
+end
+
+-- The cell they work on breaks up in a few steps, each with chips that fly
+local function drawDigging(town: Town, limit: number)
+	local digging = town.State.Digging
+	local dug = town.Dug
+	local id: GridId? = if digging then digging.Grid else nil
+	if
+		digging == nil
+		or id == nil
+		or not town.Mine
+		or not town.Seen[id]
+		or town.Lands[id] == nil
+		or GridConfig.Grids[id].Kind ~= "Cave"
+		or Land.IsDug(cellsOf(town, id), digging.Cell)
+	then
+		if dug then
+			Kit.Destroy(dug.Handle)
+			town.Dug = nil
+		end
+		return
+	end
+	local step = math.min(3, math.floor(dugShare(town) * 4))
+	if dug and dug.Grid == id and dug.Cell == digging.Cell and dug.Step == step then
+		return
+	end
+	local carrier, limb = carrierOf(town.Host, id)
+	if carrier == nil or (dug == nil and limit - countParts(town) < 7) then
+		return
+	end
+	local b = Kit.Sketch()
+	b.Detail = 1
+	CaveLand.Digging(b, id, digging.Cell, step)
+	if dug and dug.Grid == id then
+		Kit.Redraw(dug.Handle, b)
+		dug.Cell, dug.Step = digging.Cell, step
+	else
+		if dug then
+			Kit.Destroy(dug.Handle)
+		end
+		local handle = Kit.Build(b, "Digging", town.Scale, originOf(id, limb), carrier)
+		handle.Model.Parent = town.Folder
+		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step }
+	end
+	CityRenderer.Crumble(town.Host, id, { digging.Cell }, false, 2)
 end
 
 -- Buildings ----------------------------------------------------------------------------------------------------------
 
-local function costKey(building: Building, detail: string): string
-	return `{building.Kind}{building.Level}{detail}{GridConfig.Grids[building.Grid].Kind}`
-end
-
+-- By Detail.Name; the same table every time
 local function costOf(building: Building): { [string]: number }
-	local cost: { [string]: number } = { None = 0, Speck = 1 }
-	for _, detail in { "Block", "Simple", "Full" } do
-		cost[detail] = modelCost[costKey(building, detail)] or GUESS_COST[detail]
+	local levels = modelCosts[building.Kind]
+	if levels == nil then
+		levels = {}
+		modelCosts[building.Kind] = levels
+	end
+	local key = building.Level * 2 + (if GridConfig.Grids[building.Grid].Kind == "Cave" then 1 else 0)
+	local cost = levels[key]
+	if cost == nil then
+		cost = table.clone(GUESS_COST)
+		levels[key] = cost
 	end
 	return cost
 end
@@ -470,7 +721,7 @@ local function settle(town: Town, placed: Placed, fresh: boolean)
 	end
 end
 
--- Only the biggest part of a model, in its place
+-- Only the biggest part of a model, in its place and in the colour of its roof: that is what is seen of it from afar
 local function speck(model: Model)
 	local biggest: BasePart? = nil
 	local most = 0
@@ -481,6 +732,18 @@ local function speck(model: Model)
 				biggest, most = part, size
 			end
 		end
+	end
+	local top, roof = -math.huge, nil :: BasePart?
+	for _, part in model:GetDescendants() do
+		if part:IsA("BasePart") and part.Size.X * part.Size.Y * part.Size.Z > most * 0.12 then
+			local height = part.CFrame.Position.Y + part.Size.Y / 2
+			if height > top then
+				top, roof = height, part
+			end
+		end
+	end
+	if biggest and roof then
+		biggest.Color = roof.Color
 	end
 	local kept, first = biggest :: BasePart, model.PrimaryPart :: BasePart
 	if kept ~= first then
@@ -564,7 +827,9 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 			end
 		end
 	end
-	modelCost[costKey(building, detail)] = #bits
+	if detail ~= "Speck" then
+		costOf(building)[detail] = #bits
+	end
 
 	-- Under construction it grows part by part, from the ground up
 	local count = #bits
@@ -612,6 +877,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 		Grid = building.Grid,
 		Plot = building.Plot,
 		Turn = building.Turn,
+		Away = false,
 	}
 	settle(town, placed, true)
 	weld.Parent = base
@@ -619,7 +885,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 	dropBuilding(town, building.Id)
 	town.Placed[building.Id] = placed
 	model.Parent = town.Folder
-	budget -= count
+	budget -= count + LandStyle.BuildCost
 	town.Relight, town.Remove = true, true
 	return true
 end
@@ -631,6 +897,18 @@ local function limitOf(town: Town): number
 		return LandStyle.Parts[quality]
 	end
 	return LandStyle.OtherParts[quality] // (if town.Near then 1 else 2)
+end
+
+-- Parts kept free for chalk and digging
+local function markRoom(town: Town): number
+	if not town.Mine then
+		return 0
+	end
+	local room = if town.State.Digging then 7 else 0
+	for id in town.State.Marks or {} do
+		room += if town.Seen[id] then LandStyle.MarkParts[quality] else 0
+	end
+	return math.min(room, LandStyle.MarkParts[quality] + 7)
 end
 
 local function planFor(town: Town): Detail.Plan
@@ -664,13 +942,21 @@ local function planFor(town: Town): Detail.Plan
 			})
 		end
 	end
-	return Detail.Share(quality, math.floor(limitOf(town) * town.Squeeze), town.Mine, lands, buildings)
+	return Detail.Share(
+		quality,
+		math.floor((limitOf(town) - markRoom(town)) * town.Squeeze),
+		town.Mine,
+		lands,
+		buildings,
+		town.Plan
+	)
 end
 
 -- Compares the state with what stands on the body. False when there is something left for the next frame.
 local function reconcile(town: Town): boolean
 	if town.Replan or town.Plan == nil then
 		town.Plan = planFor(town)
+		budget -= LandStyle.PlanCost
 		town.Replan, town.Restock = false, true
 	end
 	local plan = town.Plan :: Detail.Plan
@@ -684,7 +970,7 @@ local function reconcile(town: Town): boolean
 			break
 		end
 		local detail = plan.Buildings[id]
-		if town.Seen[placed.Grid] and detail and GUESS_COST[detail] < GUESS_COST[placed.Detail] then
+		if not placed.Away and detail and GUESS_COST[detail] < GUESS_COST[placed.Detail] then
 			town.Parts -= placed.Count
 			dropBuilding(town, id)
 			town.Restock = true
@@ -697,6 +983,7 @@ local function reconcile(town: Town): boolean
 		end
 	end
 	local settled = true
+	town.Stuck = false
 	-- First what gets simpler, so that there is room
 	for turn = 1, 2 do
 		for _, id in ORDER do
@@ -705,18 +992,21 @@ local function reconcile(town: Town): boolean
 				continue
 			end
 			local land = town.Lands[id]
-			local before = if land then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
+			local before = landParts(town, id)
 			if (land ~= nil and land.Level >= level) == (turn == 1) then
-				if not drawLand(town, id, level) then
-					settled = false
-					continue
-				end
-				local now = town.Lands[id]
-				town.Parts += #now.Handle.Items + (if now.Flood then #now.Flood.Items else 0) - before
+				settled = drawLand(town, id, level, limit) and settled
+				town.Parts += landParts(town, id) - before
 			end
 		end
 	end
-	if not town.Restock and town.Parts <= limit then
+	-- Room that land will still need
+	local owed = 0
+	for id, land in town.Lands do
+		if land.Change and town.Seen[id] then
+			owed += math.max(0, LandParts.Due(land.Handle, land.Change) - #land.Handle.Items)
+		end
+	end
+	if not town.Restock and not town.Stuck and town.Parts <= limit then
 		return settled
 	end
 
@@ -726,7 +1016,7 @@ local function reconcile(town: Town): boolean
 	end
 	for id, placed in town.Placed do
 		if known[id] == nil or (town.Seen[placed.Grid] and plan.Buildings[id] == "None") then
-			if town.Seen[placed.Grid] then
+			if not placed.Away then
 				town.Parts -= placed.Count
 			end
 			dropBuilding(town, id)
@@ -734,6 +1024,21 @@ local function reconcile(town: Town): boolean
 	end
 
 	local stocked = true
+	-- Back into the world, a few per frame
+	for _, placed in town.Placed do
+		if placed.Away and town.Seen[placed.Grid] then
+			if budget <= 0 or town.Parts + placed.Count > limit then
+				stocked = false
+				continue
+			end
+			settle(town, placed, true)
+			placed.Away = false
+			placed.Model.Parent = town.Folder
+			budget -= math.ceil(placed.Count * LandStyle.WakeCost)
+			town.Parts += placed.Count
+			town.Relight, town.Remove = true, true
+		end
+	end
 	for turn = 1, 2 do
 		for _, building in state.Buildings do
 			local detail = plan.Buildings[building.Id]
@@ -741,6 +1046,9 @@ local function reconcile(town: Town): boolean
 				continue
 			end
 			local placed = town.Placed[building.Id]
+			if placed and placed.Away then
+				continue
+			end
 			if placed and placed.Health ~= building.Health then
 				-- One weld, so that every blow shows at once
 				placed.Health, placed.Tilt = building.Health, tiltOf(building)
@@ -759,9 +1067,9 @@ local function reconcile(town: Town): boolean
 				continue
 			end
 			local before = if placed then placed.Count else 0
-			local expected = modelCost[costKey(building, detail)] or GUESS_COST[detail]
-			if town.Parts - before + expected > limit then
-				if settled and stocked then
+			local expected = costOf(building)[detail]
+			if town.Parts - before + expected > limit - (if expected > before then owed else 0) then
+				if (settled or town.Stuck) and stocked then
 					-- Everything that gets simpler is done: the guesses were too low. By now they are better.
 					town.Squeeze *= 0.985
 					town.Replan = true
@@ -781,8 +1089,8 @@ local function reconcile(town: Town): boolean
 			end
 		end
 	end
-	if town.Parts > limit then
-		if settled and stocked then
+	if town.Parts > limit or town.Stuck then
+		if (settled or town.Stuck) and stocked then
 			town.Squeeze *= 0.985
 			town.Replan = true
 		end
@@ -809,7 +1117,7 @@ local function trim(town: Town): boolean
 			end
 			local detail = if plan then plan.Buildings[id] else nil
 			local simpler = detail == nil or GUESS_COST[detail] < GUESS_COST[placed.Detail]
-			if town.Seen[placed.Grid] and (turn == 3 or (turn == 2 and placed.Grid ~= focus) or simpler) then
+			if not placed.Away and (turn == 3 or (turn == 2 and placed.Grid ~= focus) or simpler) then
 				over -= placed.Count
 				dropBuilding(town, id)
 			end
@@ -839,7 +1147,7 @@ local function placeLights(town: Town)
 	for turn = 1, 3 do
 		for _, placed in town.Placed do
 			local part = placed.Glows
-			if left <= 0 or part == nil or not town.Seen[placed.Grid] or part.Parent == nil or wanted[part] ~= nil then
+			if left <= 0 or part == nil or placed.Away or part.Parent == nil or wanted[part] ~= nil then
 				continue
 			end
 			local cave = GridConfig.Grids[placed.Grid].Kind == "Cave"
@@ -876,7 +1184,7 @@ local function gatherMovers(town: Town)
 	local most = if town.Mine then LandStyle.Spins[quality] elseif town.Near then LandStyle.Spins[quality] // 4 else 0
 	for turn = 1, 2 do
 		for _, placed in town.Placed do
-			if town.Seen[placed.Grid] and (placed.Grid == focus) == (turn == 1) then
+			if not placed.Away and (placed.Grid == focus) == (turn == 1) then
 				for _, mover in placed.Movers do
 					if #town.Movers >= most then
 						return
@@ -909,27 +1217,25 @@ end
 
 local function show(town: Town, id: GridId, seen: boolean)
 	town.Seen[id] = if seen then true else nil
-	local parent = if seen then town.Folder else nil
 	local land = town.Lands[id]
-	if land then
-		Kit.Show(land.Handle, parent)
+	if land and not seen then
+		land.Away = true
+		Kit.Show(land.Handle, nil)
 		if land.Flood then
-			Kit.Show(land.Flood, parent)
-			land.FloodLook = nil -- put back at its height
-			if seen and GridConfig.Grids[id].Kind ~= "Cave" then
-				Kit.Destroy(land.Flood)
-				land.Flood = nil
-			end
+			Kit.Show(land.Flood, nil)
 		end
 	end
-	for _, placed in town.Placed do
-		if placed.Grid == id then
-			if seen then
-				settle(town, placed, true)
+	if not seen then
+		-- Whoever is seen again comes back in reconcile
+		for _, placed in town.Placed do
+			if placed.Grid == id and not placed.Away then
+				placed.Away = true
+				placed.Model.Parent = nil
 			end
-			placed.Model.Parent = parent
 		end
+		dropMarks(town, id)
 	end
+	town.Remark = true
 	town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
 	town.Squeeze = 1
 end
@@ -1017,7 +1323,16 @@ local function rescale(town: Town)
 		end
 	end
 	for _, placed in town.Placed do
-		settle(town, placed, false)
+		if not placed.Away then
+			settle(town, placed, false) -- the others when they come back
+		end
+	end
+	for id in town.Marked do
+		dropMarks(town, id)
+	end
+	local dug = town.Dug
+	if dug then
+		dropMarks(town, dug.Grid)
 	end
 	town.Relight, town.Dirty = true, true
 end
@@ -1051,6 +1366,14 @@ function CityRenderer.Step(dt: number)
 			if not intact(town) then
 				clear(town) -- a new body, or its joints broke
 			end
+			for _, marked in town.MarkGuesses do
+				for _, guess in marked do
+					if now > guess.Until then
+						staleMarks(town)
+						break
+					end
+				end
+			end
 			for _, guesses in town.Guesses do
 				for _, guess in guesses do
 					town.Dirty = town.Dirty or now > guess.Until -- the server did not agree
@@ -1083,6 +1406,14 @@ function CityRenderer.Step(dt: number)
 			if town.Dirty then
 				local done = reconcile(town)
 				town.Dirty = trim(town) or not done
+			end
+			if town.Mine then
+				local limit = limitOf(town)
+				if town.Remark and now - town.MarksAt >= LandStyle.RedrawSeconds and not town.Dirty then
+					town.MarksAt = now
+					drawMarks(town, limit)
+				end
+				drawDigging(town, limit)
 			end
 			if town.Relight and not town.Dirty then
 				town.Relight = false
@@ -1143,6 +1474,13 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Folder = folder,
 			Scale = Body.Scale(host),
 			Lands = {},
+			Jobs = {},
+			Memos = {},
+			Marked = {},
+			MarkGuesses = {},
+			MarksAt = 0,
+			Remark = true,
+			DiggingAt = clock(),
 			Placed = {},
 			Spots = {},
 			Taken = {},
@@ -1154,6 +1492,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Replan = true,
 			Squeeze = 1,
 			Parts = 0,
+			Stuck = false,
 			Dirty = true,
 			Restock = true,
 			Lights = {},
@@ -1168,6 +1507,8 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 	end
 	local count = #town.State.Buildings
 	town.State = copied(state)
+	town.DiggingAt = clock()
+	staleMarks(town)
 	table.clear(town.Spots)
 	town.Dirty, town.Restock = true, true
 	if #state.Buildings ~= count then
@@ -1199,6 +1540,12 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 	end
 	for id, land in patch.Land or {} do
 		state.Land[id] = land
+	end
+	if patch.Digging then
+		town.DiggingAt = clock()
+	end
+	if patch.Marks or patch.Land then
+		staleMarks(town)
 	end
 	if patch.Removed or patch.Buildings then
 		town.Restock = true
@@ -1237,14 +1584,37 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 			end
 		end
 	end
-	town.Dirty = true
+	-- Goods and moods change all the time and are not seen here
+	town.Dirty = town.Dirty
+		or patch.Land ~= nil
+		or patch.Buildings ~= nil
+		or patch.Removed ~= nil
+		or patch.Open ~= nil
+		or patch.Flood ~= nil
+		or patch.Golem ~= nil
+		or patch.Tier ~= nil
+		or patch.Cleared ~= nil
 end
 
--- Shows a stroke of the player's right away; rock crumbles. If the server does not agree it is taken back.
+-- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", changed land for all others. If the
+-- server does not agree it is taken back.
 function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: string)
 	local town = townOf(host)
-	local letter = GUESSED[tool]
-	if town == nil or letter == nil then
+	if town == nil then
+		return
+	end
+	local cave = GridConfig.Grids[id].Kind == "Cave"
+	if tool == "Dig" or tool == "Unmark" then
+		local marks = town.MarkGuesses[id] or {}
+		town.MarkGuesses[id] = marks
+		for _, cell in cells do
+			marks[cell] = { On = tool == "Dig", Until = clock() + StyleConfig.Cave.GuessSeconds }
+		end
+		staleMarks(town)
+		return
+	end
+	local letter = if cave and tool == "Clear" then "1" else GUESSED[tool]
+	if letter == nil then
 		return
 	end
 	local guesses = town.Guesses[id] or {}
@@ -1253,11 +1623,13 @@ function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: st
 		guesses[cell] = { Tool = letter, Until = clock() + StyleConfig.Cave.GuessSeconds }
 	end
 	town.Dirty = true
-	CityRenderer.Crumble(host, id, cells, tool == "Fill")
+	if tool == "Fill" then
+		CityRenderer.Crumble(host, id, cells, true)
+	end
 end
 
--- Chips and dust out of the cells of a cave, wherever they can be seen. For strokes of other players.
-function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: boolean?)
+-- Chips and dust out of the cells of a cave, wherever they can be seen: for cells that have just been dug ("Painted").
+function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: boolean?, most: number?)
 	local town = townOf(host)
 	if town == nil or not town.Seen[id] or GridConfig.Grids[id].Kind ~= "Cave" then
 		return
@@ -1265,6 +1637,7 @@ function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: 
 	local carrier, limb = carrierOf(host, id)
 	local land = town.Lands[id]
 	local chips = if land then StyleConfig.Cave.Crumble.Chips[math.clamp(land.Level, 1, 4)] else 0
+	chips = math.min(chips, most or chips)
 	if carrier == nil or chips == 0 then
 		return
 	end
@@ -1407,7 +1780,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 				if cell == nil or t >= best then
 					continue
 				end
-				if string.byte(cells, cell) ~= 49 or plane == grid.Center.Z then
+				if not Land.IsDug(cells, cell) or plane == grid.Center.Z then
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end

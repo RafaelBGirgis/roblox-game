@@ -29,29 +29,55 @@ local LandStyle = {
 		TowerRoof = rgb(70, 96, 170),
 		TowerTip = rgb(255, 206, 92),
 		Hole = rgb(40, 30, 38),
+		CaveFloor = rgb(206, 150, 94), -- trodden earth inside
+		Plank = rgb(224, 172, 104), -- floors that people have built
+		Beam = rgb(128, 82, 50),
+		Chalk = rgb(246, 244, 232), -- around what is to be dug
+		Rubble = rgb(150, 132, 116),
 		Good = rgb(112, 226, 122), -- a building that may stand here
 		Bad = rgb(255, 92, 84),
 	},
 	PavedTier = 3,
 
-	Wall = { Width = 0.6, Height = 1.5, Tower = 1.2, TowerHeight = 2.2 }, -- cells
+	-- The caves. Depths along Z from the middle of the rooms, the viewer is on the minus side.
+	Rock = {
+		Face = -0.2, -- of the rock at the bottom; it leans back by Lean up to the top
+		Lean = 0.03,
+		Wall = 0.1, -- behind the rooms
+		Glow = rgb(132, 74, 42), -- of that wall
+		Dark = 0.2, -- how much darker than its outside the golem is within
+		Band = 10, -- rows of one layer
+		ArchAlong = 2.5, -- cells of a vault's corner at most
+		ArchUp = 1.8,
+	},
+	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
+
+	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
-	Reeds = 0.84, -- of 1: a dice over this grows something
-	TreeFrom = 0.66,
+	LadderOut = 0.075, -- from the middle of a terrace's last cell to the top of the ladder down
+	Reeds = 0.9, -- of 1: a dice over this grows something
+	TreeFrom = 0.72,
 	MeadowFrom = 0.58,
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).
 	Parts = { High = 1350, Medium = 630, Low = 340 } :: { [QualityName]: number },
 	-- Every other golem, people included
 	OtherParts = { High = 250, Medium = 120, Low = 60 } :: { [QualityName]: number },
+	Rest = 0.03, -- of the parts, kept free for painting
 	OtherLandShare = 0.45,
 	LandShare = 0.42, -- of the parts, at most, as long as there is something built
 	-- Levels of the land (Kit.Level; 0 is less than that): where the camera works, and everywhere else
 	LandFocus = { High = 4, Medium = 3, Low = 2 } :: { [QualityName]: number },
 	LandRest = { High = 3, Medium = 2, Low = 1 } :: { [QualityName]: number },
-	BuiltPerFrame = { High = 160, Medium = 80, Low = 50 } :: { [QualityName]: number }, -- parts
+	BuiltPerFrame = { High = 110, Medium = 80, Low = 60 } :: { [QualityName]: number }, -- parts
 	Lights = { High = 6, Medium = 3, Low = 0 } :: { [QualityName]: number },
 	Spins = { High = 40, Medium = 16, Low = 6 } :: { [QualityName]: number }, -- moving bits at most
+
+	ShadowFrom = 0.0007, -- cubic body units: smaller bits of land cast no shadow
+	BuildCost = 3, -- every model counts as so many parts more than it has
+	PlanCost = 40, -- sharing out the parts anew
+	SketchCost = 45, -- a slice of thinking about land counts as so many parts of BuiltPerFrame
+	WakeCost = 0.35, -- and so does each part of a building that comes back into sight
 
 	-- When a grid can be seen. Degrees between the way a cave opens and the eye.
 	CaveWide = 78,
