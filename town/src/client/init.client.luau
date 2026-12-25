@@ -1,7 +1,12 @@
 --!strict
 -- Client bootstrap: requires every ModuleScript in Controllers, then calls :Init() in Priority order
 -- (lower first, default 100) and :Start() on each in its own thread.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Controllers = script:WaitForChild("Controllers")
+local Meshes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Meshes"))
+
+Meshes.Listen()
 
 local loaded = {}
 local ordered: { { Name: string, Controller: any } } = {}

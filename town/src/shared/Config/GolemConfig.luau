@@ -85,9 +85,22 @@ local GolemConfig = {
 		},
 	} :: { [string]: Kind },
 	-- The chest's stone doors, as `ChestDoor` on the host: 0 shut .. 100 drawn back into the rim of the opening
-	-- Kinds that wear the sculpted body (art/golem), and the folder in Shared that holds its meshes. Without the folder they
+	-- Kinds that wear the sculpted body (art/golem), and its set of meshes (MeshConfig). Without them they
 	-- are put together from the stones of GolemShape like the others.
-	Sculpted = { Fieldstone = "GolemMeshes" } :: { [string]: string },
+	Sculpted = {
+		Fieldstone = "GolemFieldstone",
+		Clay = "GolemClay",
+		Slate = "GolemSlate",
+		Ember = "GolemEmber",
+		Crystal = "GolemCrystal",
+	} :: { [string]: string },
+	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
+	SculptedVeils = {
+		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg" },
+		RightArm = { "RightUpperLeg", "RightLowerLeg", "RightFoot", "LidRightLeg" },
+		LeftLeg = { "UpperTorso", "Door" },
+		RightLeg = { "UpperTorso", "Door" },
+	} :: { [string]: { string } }, -- the start of a name is enough
 	DoorAjar = 100, -- while walking about
 	DoorAjarSculpted = 35, -- the same for a sculpted golem: a ragged hole under the chin
 	DoorSpan = 0.2, -- a sculpted golem's chest opens stone by stone; each takes this share of the way
