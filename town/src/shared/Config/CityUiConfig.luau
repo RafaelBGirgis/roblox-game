@@ -79,6 +79,7 @@ local CityUiConfig = {
 		FirstPixels = 34, -- layout pixels for a cell in the middle of the view as it opens
 		Around = 1.3, -- zoomed out: the district, and so much of what lies around it
 		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
+		EaseQuick = 2, -- it makes way so much quicker than the view glides otherwise
 		PullMost = 0.6, -- of the distance at street level: no nearer is the eye pulled in before the golem's stone
 		BrinkCells = 1, -- on either side of a terrace's brink the view sinks to the next one
 		-- Over hills the camera keeps its height; up a mountain it goes along (CityMath.Climb): from where the land, seen

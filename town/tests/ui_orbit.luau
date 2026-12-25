@@ -254,6 +254,36 @@ if MOUNTAIN then
 				end
 			end
 		end
+		-- Gliding past the golem's head the camera makes way without a leap, and stays over the ground
+		for yaw = 0, 315, 45 do
+			for _, share in { 0, 0.4 } do
+				orbit = CityOrbit.new(id, SCREENS.Phone)
+				orbit.Goal.Yaw = yaw
+				orbit.Goal.Distance = orbit.Near * (orbit.Far / orbit.Near) ^ share
+				local ahead = Vector2.new(-math.sin(math.rad(yaw)), math.cos(math.rad(yaw)))
+				local reach = math.min(half.X, half.Y) * 0.95
+				orbit.Goal.Pan = ahead * -reach
+				orbit.Goal.Pitch = CityOrbit.Tilt(orbit, orbit.Goal.Distance)
+				CityOrbit.Settle(orbit)
+				local last = CityOrbit.Frame(orbit).Position
+				for step = 1, 150 do
+					-- Two seconds across, sixty frames a second
+					orbit.Goal.Pan = ahead * (reach * (math.min(step, 120) / 60 - 1))
+					CityOrbit.Step(orbit, 0.095)
+					local eye = CityOrbit.Frame(orbit).Position
+					local where = `{id} turned {yaw}, zoom {share}, frame {step}`
+					check(
+						(eye - last).Magnitude < orbit.Goal.Distance * 0.16,
+						`{where}: the camera leaps by {(eye - last).Magnitude}`
+					)
+					check(
+						not overGrid(id, eye.X, eye.Z) or eye.Y > CityOrbit.Ground(id, eye.X, eye.Z) + 0.02,
+						`{where}: the camera is in the mountain`
+					)
+					last = eye
+				end
+			end
+		end
 		-- One finger slides the view over the peak, from the front to the back and across
 		for _, view in { SCREENS.Phone, SCREENS.Computer } do
 			for yaw = 0, 315, 45 do

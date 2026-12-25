@@ -41,6 +41,8 @@ export type Orbit = {
 	Near: number, -- street level
 	Far: number, -- the whole district and what lies around it
 	First: number, -- as it opens
+	-- How much steeper and nearer than Now asks for the eye stands because something is in its way (Clear), gliding too
+	Eased: { Lift: number, Pull: number }?,
 	Roof: ((x: number, z: number) -> number)?, -- how high a building stands over the ground there, in body units
 }
 
@@ -237,6 +239,20 @@ local function hidden(id: GridId, eye: Vector3, target: Vector3): boolean
 	return false
 end
 
+-- The lowest tilt from `low` on at which the eye, `far` from the target, is out of `blocked`.
+local function lowestFree(target: Vector3, yaw: number, low: number, far: number, blocked: (Vector3) -> boolean): number
+	local high = RULES.PitchOver
+	for _ = 1, 20 do
+		local middle = (low + high) / 2
+		if blocked(target + away(yaw, middle) * far) then
+			low = middle
+		else
+			high = middle
+		end
+	end
+	return high
+end
+
 -- The tilt and the distance at which the eye is clear of the ground, of roofs and of the golem's own stone beside the
 -- deck: pulled in before the stone, lifted over the ground. Nothing changes where the way is free.
 function CityOrbit.Clear(orbit: Orbit, aim: Aim): (number, number)
@@ -246,18 +262,8 @@ function CityOrbit.Clear(orbit: Orbit, aim: Aim): (number, number)
 	local function eye(tilt: number, far: number): Vector3
 		return target + away(aim.Yaw, tilt) * far
 	end
-	-- The lowest tilt from `low` on at which the eye is out of `blocked`
 	local function lifted(low: number, far: number, blocked: (Vector3) -> boolean): number
-		local high = RULES.PitchOver
-		for _ = 1, 20 do
-			local middle = (low + high) / 2
-			if blocked(eye(middle, far)) then
-				low = middle
-			else
-				high = middle
-			end
-		end
-		return high
+		return lowestFree(target, aim.Yaw, low, far, blocked)
 	end
 	local function ground(at: Vector3): boolean
 		return inGround(orbit, at)
@@ -321,8 +327,22 @@ end
 function CityOrbit.Frame(orbit: Orbit, aim: Aim?): CFrame
 	local at: Aim = aim or orbit.Now
 	local screen = orbit.Screen
-	local pitch, distance = CityOrbit.Clear(orbit, at)
-	local eye = CityOrbit.Target(orbit.Id, at.Pan) + away(at.Yaw, pitch) * distance
+	local target = CityOrbit.Target(orbit.Id, at.Pan)
+	local eased = orbit.Eased
+	local pitch, distance: number
+	if aim == nil and eased then
+		pitch, distance = math.min(at.Pitch + eased.Lift, RULES.PitchOver), at.Distance * eased.Pull
+		local function ground(place: Vector3): boolean
+			return inGround(orbit, place)
+		end
+		if ground(target + away(at.Yaw, pitch) * distance) then
+			-- On its way round the golem's stone it still stays over the roofs
+			pitch = lowestFree(target, at.Yaw, pitch, distance, ground)
+		end
+	else
+		pitch, distance = CityOrbit.Clear(orbit, at)
+	end
+	local eye = target + away(at.Yaw, pitch) * distance
 	-- Tilted low, it looks over what it stands before, and the sky comes into the picture
 	local back = away(at.Yaw, pitch - CityOrbit.Lift(pitch))
 	local right = Vector3.new(-math.cos(math.rad(at.Yaw)), 0, -math.sin(math.rad(at.Yaw)))
@@ -471,6 +491,7 @@ function CityOrbit.new(id: GridId, screen: Screen): Orbit
 		Near = 1,
 		Far = 2,
 		First = 1,
+		Eased = nil,
 		Roof = nil,
 	}
 	measure(orbit)
@@ -655,18 +676,35 @@ function CityOrbit.CellPixels(orbit: Orbit, aim: Aim?): number
 	return CELL * focal(orbit.Screen) / (aim or orbit.Goal).Distance
 end
 
+-- Where the eye has to be for Now, and the glide to it: what makes way for the golem's stone would else leap.
+local function ease(orbit: Orbit, alpha: number)
+	local now = orbit.Now
+	local pitch, distance = CityOrbit.Clear(orbit, now)
+	local lift, pull = pitch - now.Pitch, distance / now.Distance
+	local eased = orbit.Eased
+	if eased == nil or alpha >= 1 then
+		orbit.Eased = { Lift = lift, Pull = pull }
+		return
+	end
+	local quick = math.min(1, alpha * RULES.EaseQuick)
+	eased.Lift += (lift - eased.Lift) * quick
+	eased.Pull += (pull - eased.Pull) * quick
+end
+
 -- Glides towards the goal: `share` of the way that is left, 1 to be there at once.
 function CityOrbit.Step(orbit: Orbit, share: number)
 	local now, goal = orbit.Now, orbit.Goal
 	local alpha = math.clamp(share, 0, 1)
 	if alpha >= 1 then
 		now.Yaw, now.Pitch, now.Distance, now.Pan = goal.Yaw, goal.Pitch, goal.Distance, goal.Pan
+		ease(orbit, 1)
 		return
 	end
 	now.Yaw += (goal.Yaw - now.Yaw) * alpha
 	now.Pitch += (goal.Pitch - now.Pitch) * alpha
 	now.Distance *= (goal.Distance / now.Distance) ^ alpha
 	now.Pan = now.Pan:Lerp(goal.Pan, alpha)
+	ease(orbit, alpha)
 	if math.abs(goal.Yaw - now.Yaw) < 0.01 and math.abs(goal.Yaw) > 720 then
 		-- Round and round: the numbers stay small
 		local turns = (goal.Yaw // 360) * 360
