@@ -28,6 +28,7 @@ local loops: { [string]: Sound } = {}
 local lastPlayed: { [string]: number } = {}
 local townStore: any = nil
 local camera: any = nil
+local hero: any = nil -- InsideController
 
 local EVENT_SOUNDS: { [string]: string } = {
 	Arrived = "Arrived",
@@ -127,7 +128,7 @@ end
 local function updateRain()
 	local rain = loops.RainLoop
 	local cloud = workspace:GetAttribute("RainCloudPosition")
-	local here = bodyPosition(player.Character)
+	local here = bodyPosition(if townStore then townStore.Golem() else player.Character)
 	local share = 0
 	if typeof(cloud) == "Vector3" and here then
 		local distance = Vector3.new(cloud.X - here.X, 0, cloud.Z - here.Z).Magnitude
@@ -135,7 +136,10 @@ local function updateRain()
 	end
 	local goal = SoundConfig.RainLoop.Layers[1].Volume * share * share
 	local district = camera and camera.Focused()
-	if district and GridConfig.Grids[district].Kind == "Cave" then
+	if townStore and townStore.IsHero() then
+		district = district or hero.Grid()
+	end
+	if district and GridConfig.Grids[district].Kind ~= "Deck" then
 		goal *= UiConfig.RainInsideShare -- it drums on the roof
 	end
 	rain.Volume += (goal - rain.Volume) * 0.3
@@ -153,7 +157,7 @@ local function onEvent(townId: number, event: Types.TownEvent)
 		if mine then
 			SoundController.Play("Quake", strength)
 		else
-			local there, here = bodyPosition(townStore.HostOf(townId)), bodyPosition(player.Character)
+			local there, here = bodyPosition(townStore.HostOf(townId)), bodyPosition(townStore.Golem())
 			if there and here then
 				local near = 1 - (there - here).Magnitude / UiConfig.QuakeHearStuds
 				if near > 0 then
@@ -169,6 +173,7 @@ end
 function SoundController:Init(controllers: { [string]: any })
 	townStore = controllers.TownStore
 	camera = controllers.CameraController
+	hero = controllers.InsideController
 	folder.Name = "TownSounds"
 	folder.Parent = SoundService
 	for name, def in SoundConfig do

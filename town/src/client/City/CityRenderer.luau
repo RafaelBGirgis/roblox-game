@@ -1800,6 +1800,13 @@ function CityRenderer.BuildingModel(townId: number, id: number): Model?
 	return if placed and town.Seen[placed.Grid] then placed.Model else nil
 end
 
+-- The land of a grid as it is drawn now
+function CityRenderer.LandModel(townId: number, id: GridId): Model?
+	local town = towns[townId]
+	local land = if town then town.Lands[id] else nil
+	return if land and land.Handle then land.Handle.Model else nil
+end
+
 -- Where a cell's floor is in the world now, looking out of the cave or to the golem's front. Nil for a cavern on a body.
 function CityRenderer.CellCFrame(host: Model, id: GridId, cell: number): CFrame?
 	local carrier, limb = carrierOf(host, id)

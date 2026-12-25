@@ -185,6 +185,25 @@ return table.freeze({
 		KeyTurn = 90, -- degrees per second with Q and E
 		WheelZoom = 0.88,
 		TwistLeast = 6, -- pixels two fingers must be apart before their twist counts
+		-- Caverns: what the picture holds at first is the open floor round the hero, no more than so many studs of it and
+		-- not less, with so much of the picture's height left round it
+		SpanLeast = 84,
+		SpanMost = 190,
+		SpanRoom = 1.12,
+		-- Rock between the camera and the floor it looks at is seen through (Inside/NearWall)
+		NearWall = table.freeze({ Clear = 0.85, Reach = 34, Low = 3, Glide = 9, Every = 0.12 }),
+	}),
+
+	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the
+	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
+	Light = table.freeze({
+		Ambient = rgb(74, 78, 100),
+		Exposure = 0.25,
+		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
+		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
+		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away
+		Glide = 5, -- how fast the fog moves when the view changes
+		Vault = 700, -- from the middle of the cavern to each side of the dark box around it, further than the camera goes
 	}),
 
 	Heroes = table.freeze(Heroes),

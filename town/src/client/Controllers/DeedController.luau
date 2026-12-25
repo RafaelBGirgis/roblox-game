@@ -134,7 +134,8 @@ end
 
 -- The thing in the golem's right hand, as big as the golem needs it.
 local function carry(name: string?)
-	local character = player.Character
+	local store: any = controllers.TownStore
+	local character: Model? = if store then store.Golem() else player.Character
 	local hand = if character then character:FindFirstChild("RightHand") else nil
 	local scaleNow = if character then character:GetAttribute("BodyScale") else nil
 	local scale: number = if type(scaleNow) == "number" then scaleNow else 1

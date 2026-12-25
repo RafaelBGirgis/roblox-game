@@ -62,7 +62,8 @@ local function mine(): any
 end
 
 local function hereNow(): CFrame?
-	local character = player.Character
+	local store: any = controllers.TownStore
+	local character: Model? = if store then store.Golem() else player.Character -- a hero is where the golem sleeps
 	if character == nil or character.PrimaryPart == nil then
 		return nil
 	end

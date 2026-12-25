@@ -151,7 +151,7 @@ end
 
 local function clampPan(pan: Vector2, zoom: number): Vector2
 	local id = district
-	local most = if id and GridConfig.Grids[id].Kind == "Deck"
+	local most = if id and GridConfig.Grids[id].Kind ~= "Cave"
 		then gridHalf * math.clamp(1 - zoom * 0.5, 0, 1) -- seen aslant, so only roughly
 		else (gridHalf - seenHalf * zoom):Max(Vector2.zero)
 	return Vector2.new(math.clamp(pan.X, -most.X, most.X), math.clamp(pan.Y, -most.Y, most.Y))
@@ -215,6 +215,9 @@ local function stepDistrict(camera: Camera, dt: number)
 	end
 	local base = CityMath.Base(host, id, scale)
 	if base == nil then
+		if GridConfig.Grids[id].Kind == "Cavern" then
+			handBack() -- there is no such ground on this host, and there won't be
+		end
 		return
 	end
 	readSticks(dt)
@@ -378,7 +381,7 @@ local function stepClear(camera: Camera, dt: number)
 	local host = townStore and townStore.MyHost() or character
 	local grid = if id then GridConfig.Grids[id] else nil
 	local deck: CFrame? = nil
-	if id and host and grid then
+	if id and host and grid and grid.Kind ~= "Cavern" then -- nothing of the island stands on the stage
 		deck = Grid.Look(host, id, Grid.Cell(id, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
 	end
 	if id == nil or host == nil or grid == nil or deck == nil then
@@ -583,7 +586,7 @@ end
 -- Looks at a place in the world for a moment, then hands the camera back. Walking on ends it at once.
 function CameraController.Glance(position: Vector3)
 	local camera = workspace.CurrentCamera
-	if camera and district == nil and not leaving then
+	if camera and district == nil and not leaving and not (hero and hero.IsInside()) then
 		from, glide = camera.CFrame, 0
 		glance = { Position = position, Until = os.clock() + CityUiConfig.GlanceSeconds }
 	end

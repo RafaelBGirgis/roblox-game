@@ -425,7 +425,9 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number)
 	local spread = rule.Spread * flat(goal - entry.Position).Magnitude
 	for _, shot in entry.Loadout.Shots do
 		local building = shot.Building
-		local ground = if building then Grid.Look(host, building.Grid, building.Plot, building.Turn) else nil
+		local ground = if building
+			then Grid.Mouth(host, building.Grid) or Grid.Look(host, building.Grid, building.Plot, building.Turn)
+			else nil
 		local start = if ground
 			then ground.Position + UP * 0.35 * entry.Scale
 			else entry.Position + aim * RULES.Torso.Radius * entry.Scale

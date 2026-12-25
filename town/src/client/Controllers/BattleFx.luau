@@ -362,7 +362,7 @@ end
 local function groundOf(host: Model, id: GridConfig.GridId, cell: number, turn: number): Vector3?
 	local renderer = stage and stage.Renderer
 	local drawn: CFrame? = if renderer then renderer.CellCFrame(host, id, cell) else nil
-	local frame = drawn or Grid.Look(host, id, cell, turn)
+	local frame = drawn or Grid.Mouth(host, id) or Grid.Look(host, id, cell, turn)
 	return if frame then frame.Position else nil
 end
 

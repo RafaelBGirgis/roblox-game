@@ -1041,6 +1041,20 @@ function Inside.Walkable(state: State, id: GridId): { [number]: boolean }
 	return reached
 end
 
+-- What the view from above shows first of a cavern: the middle of its open floor, and how wide a round floor of that size
+-- is, in studs. The Chest's is looked at around the heart while it is as small as in a new golem.
+function Inside.Spread(state: State, id: GridId): (Vector3, number)
+	local x, z, count = 0, 0, 0
+	for cell in Inside.Walkable(state, id) do
+		local place = Inside.Place(id, cell)
+		x, z, count = x + place.X, z + place.Z, count + 1
+	end
+	if count == 0 then
+		return Inside.Frame(id), 0
+	end
+	return Vector3.new(x / count, Inside.Frame(id).Y, z / count), 2 * math.sqrt(count / math.pi) * CELL
+end
+
 -- The nearest dry cell of a cavern to a place that a hero can walk to
 local function dryNear(state: State, id: GridId, position: Vector3): number?
 	local cells = cellsOf(state, id)
