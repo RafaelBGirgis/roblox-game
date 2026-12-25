@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DiscoveryConfig = require(ReplicatedStorage.Shared.Config.DiscoveryConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local MoodConfig = require(ReplicatedStorage.Shared.Config.MoodConfig)
 local RegionConfig = require(ReplicatedStorage.Shared.Config.RegionConfig)
 local Weather = require(ReplicatedStorage.Shared.World.Weather)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
@@ -54,9 +55,10 @@ local function applySky()
 	local light = daylight()
 	Lighting.ClockTime = clock % 24
 	-- Nights stay blue and readable, never black
-	Lighting.OutdoorAmbient = Color3.fromRGB(116, 128, 188):Lerp(Color3.fromRGB(178, 178, 172), light)
-	Lighting.Ambient = Color3.fromRGB(86, 92, 138):Lerp(Color3.fromRGB(126, 124, 120), light)
-	Lighting.Brightness = 1.2 + 1.8 * light
+	Lighting.OutdoorAmbient = Color3.fromRGB(130, 142, 198):Lerp(Color3.fromRGB(158, 154, 146), light)
+	Lighting.Ambient = Color3.fromRGB(98, 106, 152):Lerp(Color3.fromRGB(122, 116, 108), light)
+	Lighting.Brightness = 2 + light
+	Lighting.ColorShift_Top = Color3.new():Lerp(Color3.fromRGB(52, 32, 6), light)
 	workspace:SetAttribute("DayTime", dayTime)
 	workspace:SetAttribute("IsNight", dayTime >= DAY_SHARE)
 end
@@ -64,16 +66,14 @@ end
 local function setUpLighting()
 	Lighting.GeographicLatitude = 46 -- a lower sun: long shadows, and light along the ground
 	Lighting.GlobalShadows = true
-	Lighting.EnvironmentDiffuseScale = 0.4
+	Lighting.EnvironmentDiffuseScale = 0.5
 	Lighting.EnvironmentSpecularScale = 0.2
-	Lighting.ColorShift_Top = Color3.fromRGB(38, 25, 6)
+	-- Without a Sky the Atmosphere does nothing at all, and the sky is turquoise
+	Instance.new("Sky").Parent = Lighting
 	local air = Instance.new("Atmosphere")
-	air.Density = 0.27
-	air.Offset = 0.15
-	air.Color = Color3.fromRGB(226, 230, 222)
-	air.Decay = Color3.fromRGB(214, 184, 140)
-	air.Glare = 0.25
-	air.Haze = 1.5
+	local neutral = MoodConfig.Neutral -- MoodController changes it for each player by area
+	air.Density, air.Offset, air.Haze, air.Glare = neutral.Density, neutral.Offset, neutral.Haze, neutral.Glare
+	air.Color, air.Decay = neutral.Color, neutral.Decay
 	air.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
 	bloom.Intensity = 0.35

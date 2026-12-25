@@ -549,10 +549,8 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	local edge = Land.RoadAt(x, z)
 	if edge ~= nil and height > LEVEL + 2 and slope < RegionConfig.RockSlope then
 		if edge < frayX * 1.6 + (other - 0.6) * 3.4 then
-			-- Worn earth; in the desert pale dust, among the old giants chalk
-			if id == "RedSteps" then
-				return "Road", "Sand"
-			elseif id == "Rest" then
+			-- Worn earth; among the old giants chalk
+			if id == "Rest" then
 				return "Road", "Chalk"
 			end
 			return "Road", "Road"
@@ -583,7 +581,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		if id == "RedSteps" then
 			-- Layers: a pale one in every third of a step
 			local layer = (height + patch * 5) % 17
-			return "RedRock", if layer < 3.6 then "Sand" else "RedRock"
+			return "RedRock", if layer < 3.6 then "Road" else "RedRock"
 		end
 		return "Rock", if white > 1.4 then "Crag" else "Rock"
 	end
@@ -612,7 +610,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		if height < LEVEL + 7 + patch * 3 and slope < 0.4 then
 			return "Red", "Meadow" -- the only green: along the water of the gorge
 		end
-		return "Red", if other < smooth(0.26, 0.55, patch) * 0.7 then "Sand" else "Red"
+		return "Red", if other < smooth(0.26, 0.55, patch) * 0.7 then "Road" else "Red"
 	elseif id == "Shallows" then
 		if height > LEVEL + 6.8 + patch * 2 + (other - 0.5) * 2.4 then
 			return "Lush", if patch > 0.18 + other * 0.2 then "Dry" else "Lush"

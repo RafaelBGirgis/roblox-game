@@ -1,5 +1,5 @@
 --!strict
--- The rain cloud: one big soft shape with a flat, dark belly the size of the area it rains on.
+-- The rain cloud: a flat bank of soft grey smoke over the area it rains on, in one invisible part that WeatherController moves.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
@@ -8,60 +8,45 @@ export type CloudPart = { Part: Part, Offset: CFrame }
 
 local CloudModel = {}
 
-local LIGHT = Color3.fromRGB(206, 218, 236)
-local DARK = Color3.fromRGB(122, 140, 172)
+local WIDE = 130 / 55 -- of a cloud's radius
+local LIFT = 8 -- over the middle that Shared/World/Weather gives
 
--- Parts and where they sit around the cloud's centre (the belly is at Y = 0).
 function CloudModel.Build(parent: Instance): { CloudPart }
-	local radius = WorldConfig.RainValley.CloudRadius
-	local list: { CloudPart } = {}
-	local puff = radius / 55 -- the sizes below are for a cloud of that radius
-	local function add(shape: Enum.PartType, size: Vector3, offset: CFrame, color: Color3, transparency: number)
-		local part = Instance.new("Part")
-		part.Name = "Cloud"
-		part.Shape = shape
-		part.Size = size
-		part.Color = color
-		part.Material = Enum.Material.SmoothPlastic
-		part.Transparency = transparency
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Parent = parent
-		table.insert(list, { Part = part, Offset = offset })
-	end
-	for index = 0, 7 do
-		local angle = index * math.pi / 4
-		local size = 34 + (index * 5) % 11
-		add(
-			Enum.PartType.Ball,
-			Vector3.one * size * puff,
-			CFrame.new(math.cos(angle) * radius * 0.7, 9 * puff, math.sin(angle) * radius * 0.7),
-			DARK:Lerp(LIGHT, 0.35 + (index % 3) * 0.12),
-			0
-		)
-	end
-	for index = 0, 3 do
-		local angle = index * math.pi / 2 + 0.4
-		add(
-			Enum.PartType.Ball,
-			Vector3.one * (46 + index * 3) * puff,
-			CFrame.new(math.cos(angle) * radius * 0.36, 20 * puff, math.sin(angle) * radius * 0.36),
-			LIGHT:Lerp(DARK, (index % 2) * 0.18),
-			0
-		)
-	end
-	add(Enum.PartType.Ball, Vector3.one * 44 * puff, CFrame.new(4, 34 * puff, -3), LIGHT, 0)
-	add(
-		Enum.PartType.Cylinder,
-		Vector3.new(8, radius * 1.7, radius * 1.7),
-		CFrame.new(0, 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
-		DARK,
-		0
-	)
-	return list
+	local across = WorldConfig.RainValley.CloudRadius * WIDE
+	local puff = across / 130 -- the sizes below are for a cloud that wide
+	local part = Instance.new("Part")
+	part.Name = "Cloud"
+	part.Size = Vector3.new(across, 14 * puff, across)
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Parent = parent
+
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
+	smoke.LockedToPart = true
+	smoke.Shape = Enum.ParticleEmitterShape.Disc
+	smoke.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	smoke.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 57 * puff),
+		NumberSequenceKeypoint.new(1, 73 * puff),
+	})
+	smoke.Speed = NumberRange.new(0.3)
+	smoke.Lifetime = NumberRange.new(14, 18)
+	smoke.Rate = 2.5
+	smoke.Rotation = NumberRange.new(0, 360)
+	smoke.RotSpeed = NumberRange.new(-2, 2)
+	smoke.LightInfluence, smoke.LightEmission = 1, 0
+	smoke.Color = ColorSequence.new(Color3.fromRGB(118, 114, 108))
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.5),
+		NumberSequenceKeypoint.new(0.8, 0.5),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Parent = part
+	smoke:Emit(35) -- there at once
+	return { { Part = part, Offset = CFrame.new(0, LIFT, 0) } }
 end
 
 return table.freeze(CloudModel)

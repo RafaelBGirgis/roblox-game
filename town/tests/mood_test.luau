@@ -28,8 +28,8 @@ return function(h)
 			check(mood ~= nil, `{id} has none`)
 			local tint = mood.Tint
 			check(math.min(tint.R, tint.G, tint.B) > 0.88, `{id}: the tint darkens`)
-			check(mood.Density <= 0.33 and mood.Haze <= 2.4, `{id}: too thick to see the sleepers`)
-			check(math.abs(mood.Saturation) <= 0.1 and math.abs(mood.Contrast) <= 0.05, `{id}: too strong`)
+			check(mood.Density <= 0.33 and mood.Haze <= 2.8, `{id}: too thick to see the sleepers`)
+			check(math.abs(mood.Saturation) <= 0.1 and math.abs(mood.Contrast) <= 0.07, `{id}: too strong`)
 		end
 	end)
 

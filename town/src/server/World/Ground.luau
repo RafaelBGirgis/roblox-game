@@ -27,31 +27,29 @@ local UNDER = 12 -- ground below the lowest point of a square
 local AIR, WATER = Enum.Material.Air, Enum.Material.Water
 
 local rgb = Color3.fromRGB
--- Terrain has one colour for each material, so each kind of ground has a material of its own (Meadow, Forest and Lush
--- share one, Soil and Mud another, Red and its steep rock a third, frosted grass and the dusty grass of Giants' Rest a
--- fourth). Grass is the only one that grows blades when Terrain.Decoration is on. Concrete and Asphalt take hardly any
--- colour in terrain (tried in Studio), and slate turns violet under a red one: it only lies on the bed of the sea.
+-- Terrain has one colour for each material, so kinds that share a material share the colour. Chosen by eye in Studio: the name
+-- of a material says little about how it looks once it is coloured (ice makes good moss, cobblestone and basalt do not).
 local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
-	Grass = { Material = Enum.Material.Grass, Color = rgb(122, 154, 68) },
-	Meadow = { Material = Enum.Material.LeafyGrass, Color = rgb(108, 143, 62) },
-	Lush = { Material = Enum.Material.LeafyGrass, Color = rgb(108, 143, 62) },
-	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(108, 143, 62) },
-	Moss = { Material = Enum.Material.Cobblestone, Color = rgb(84, 112, 54) }, -- dark: the floors of the Elderwood and the Fen
-	Dry = { Material = Enum.Material.Ground, Color = rgb(186, 173, 84) }, -- ripe grass
-	Short = { Material = Enum.Material.Salt, Color = rgb(156, 164, 116) },
-	Frost = { Material = Enum.Material.Salt, Color = rgb(156, 164, 116) },
-	Snow = { Material = Enum.Material.Snow, Color = rgb(238, 243, 249) },
+	Grass = { Material = Enum.Material.Grass, Color = rgb(124, 146, 74) },
+	Meadow = { Material = Enum.Material.Grass, Color = rgb(124, 146, 74) },
+	Lush = { Material = Enum.Material.Grass, Color = rgb(124, 146, 74) },
+	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(100, 118, 68) },
+	Short = { Material = Enum.Material.LeafyGrass, Color = rgb(100, 118, 68) },
+	Moss = { Material = Enum.Material.Ice, Color = rgb(98, 106, 74) },
+	Dry = { Material = Enum.Material.Limestone, Color = rgb(166, 142, 100) },
+	Frost = { Material = Enum.Material.Asphalt, Color = rgb(114, 132, 62) },
+	Soil = { Material = Enum.Material.Ground, Color = rgb(150, 128, 88) },
+	Mud = { Material = Enum.Material.Ground, Color = rgb(150, 128, 88) },
+	Road = { Material = Enum.Material.Ground, Color = rgb(150, 128, 88) },
+	Sand = { Material = Enum.Material.Sand, Color = rgb(222, 204, 166) },
+	Chalk = { Material = Enum.Material.Sand, Color = rgb(222, 204, 166) },
+	Snow = { Material = Enum.Material.Snow, Color = rgb(232, 238, 245) },
 	Ice = { Material = Enum.Material.Glacier, Color = rgb(168, 204, 226) },
-	Soil = { Material = Enum.Material.Basalt, Color = rgb(108, 92, 66) },
-	Mud = { Material = Enum.Material.Basalt, Color = rgb(108, 92, 66) },
-	Road = { Material = Enum.Material.Mud, Color = rgb(174, 144, 102) },
-	Sand = { Material = Enum.Material.Sand, Color = rgb(228, 206, 160) },
-	Chalk = { Material = Enum.Material.Limestone, Color = rgb(204, 196, 172) },
-	Red = { Material = Enum.Material.Sandstone, Color = rgb(200, 118, 80) },
-	RedRock = { Material = Enum.Material.Sandstone, Color = rgb(200, 118, 80) },
-	Rock = { Material = Enum.Material.Rock, Color = rgb(168, 158, 142) },
-	Crag = { Material = Enum.Material.Pavement, Color = rgb(146, 149, 153) }, -- rock between snow, cold and grey
-	Bed = { Material = Enum.Material.Slate, Color = rgb(84, 148, 158) },
+	Red = { Material = Enum.Material.Sandstone, Color = rgb(168, 122, 98) },
+	RedRock = { Material = Enum.Material.Sandstone, Color = rgb(168, 122, 98) },
+	Rock = { Material = Enum.Material.Rock, Color = rgb(150, 146, 136) },
+	Crag = { Material = Enum.Material.Slate, Color = rgb(140, 143, 146) },
+	Bed = { Material = Enum.Material.Slate, Color = rgb(140, 143, 146) },
 }
 
 local MATERIALS: { [Land.Cover]: Enum.Material } = {}
@@ -242,11 +240,11 @@ function Ground.Build(parent: Instance, terrain: Terrain): { Square }
 	for _, ground in GROUNDS do
 		terrain:SetMaterialColor(ground.Material, ground.Color)
 	end
-	terrain.WaterColor = rgb(62, 158, 178)
-	terrain.WaterTransparency = 0.55
-	terrain.WaterReflectance = 0.25
-	terrain.WaterWaveSize = 0.12
-	terrain.WaterWaveSpeed = 9
+	terrain.WaterColor = rgb(18, 86, 96)
+	terrain.WaterTransparency = 0.45
+	terrain.WaterReflectance = 0.1
+	terrain.WaterWaveSize = 0.1
+	terrain.WaterWaveSpeed = 7
 
 	local squares = Ground.Squares()
 	fillSea(terrain, squares)

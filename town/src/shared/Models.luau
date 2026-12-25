@@ -54,10 +54,7 @@ local function dress(part: BasePart, data: Data, options: Options)
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	part.CastShadow = options.Shadow == true
-	part.Material = if data.Neon
-		then Enum.Material.Neon
-		elseif data.Stone then Enum.Material.Plaster -- like the golem
-		else Enum.Material.SmoothPlastic
+	part.Material = if data.Neon then Enum.Material.Neon else Enum.Material.Plaster -- like the golem; SmoothPlastic shines like porcelain
 	part.Transparency = options.Transparency or 0
 end
 

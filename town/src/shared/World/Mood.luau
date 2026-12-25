@@ -34,7 +34,7 @@ function Mood.At(position: Vector3, isNight: boolean): MoodConfig.Mood
 			mixed = Mood.Between(mixed, MoodConfig.Moods[id], share / sum)
 		end
 	end
-	return if isNight then Mood.Between(MoodConfig.Neutral, mixed, MoodConfig.Night) else mixed
+	return if isNight then Mood.Between(MoodConfig.NightAir, mixed, MoodConfig.Night) else mixed
 end
 
 return table.freeze(Mood)

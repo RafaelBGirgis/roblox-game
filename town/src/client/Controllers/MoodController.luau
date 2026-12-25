@@ -20,6 +20,7 @@ local MoodController = { Priority = 61 }
 local townStore: any = nil
 local air: Atmosphere? = nil
 local grade: ColorCorrectionEffect
+local clouds: Clouds
 local source: Part
 local drizzle: ParticleEmitter
 local goal: MoodConfig.Mood = MoodConfig.Neutral
@@ -59,6 +60,7 @@ local function show(mood: MoodConfig.Mood)
 		air.Density, air.Offset, air.Haze, air.Glare = mood.Density, mood.Offset, mood.Haze, mood.Glare
 		air.Color, air.Decay = mood.Color, mood.Decay
 	end
+	clouds.Cover, clouds.Density, clouds.Color = mood.Cover, mood.Thick, mood.Clouds
 	grade.TintColor = mood.Tint
 	grade.Saturation, grade.Contrast = mood.Saturation, mood.Contrast
 end
@@ -97,6 +99,8 @@ function MoodController:Init(controllers: { [string]: any })
 	grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "AreaMood"
 	grade.Parent = Lighting
+	clouds = Instance.new("Clouds")
+	clouds.Parent = workspace.Terrain
 	buildDrizzle()
 end
 
