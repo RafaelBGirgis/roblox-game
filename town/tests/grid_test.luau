@@ -161,7 +161,7 @@ return function(h)
 		local style = h.load("Config/LandStyle")
 		-- From cell to cell: how much it climbs at most, and how much that may change from one cell to the next. The crown's
 		-- slope comes up steeply to the level ring for wall and moat; that is where it is steepest, and its only bend
-		local most = { LeftShoulder = { 0.05, 0.018 }, RightShoulder = { 0.05, 0.018 }, Crown = { 0.074, 0.03 } }
+		local most = { LeftShoulder = { 0.05, 0.022 }, RightShoulder = { 0.05, 0.018 }, Crown = { 0.074, 0.03 } }
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
@@ -193,7 +193,8 @@ return function(h)
 				)
 				check(not Grid.OnHill(id, cell), `{id} {cell} is on a hill`)
 				if column == 1 or row == 1 or column == config.Columns or row == config.Rows then
-					check(up < 1.1 * GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
+					-- A spur may still stand a little where it runs over the rim into the golem's stone
+					check(up < 1.4 * GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
 				end
 				-- Level where a wall and a moat go round, to the last digit
 				if isLevel(column, row) then

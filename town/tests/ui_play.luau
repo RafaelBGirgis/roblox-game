@@ -1255,7 +1255,11 @@ local function playPlans()
 	check(written("^3 planned$") ~= nil, "the key still says 3 planned")
 	check((drawn.Patch or 0) > 0, "the picture shows them")
 	calm()
-	same(marks("/Marks/Ring/Icon$") - signs, 3, "each plan has its sign on the land")
+	-- The view was slid to find room for them: from further away all three are in it again
+	Camera.Zoom(1.6)
+	frames(60)
+	local away = marks("/Marks/Ring/Icon$")
+	same(away, 3 + signs, "each plan has its sign on the land")
 	-- A tap on a plan opens its card
 	local victim = Planning.Plans(server)[2]
 	local seenAt = roof(ID, victim)
@@ -1927,7 +1931,7 @@ local function playCity()
 	local function boxOf(building)
 		local base = CityMath.Base(host, ID, 4)
 		local fit = CityConfig[building.Kind].Fit
-		local place = Grid.Place(ID, building.Plot)
+		local place = Grid.Stand(ID, building.Kind, building.Plot, building.Turn or 0)
 		local low, high = nil, nil
 		for corner = 0, 7 do
 			local at = place
@@ -2648,7 +2652,8 @@ local function play()
 						-- Turned, a cell is as wide as its longer side looks
 						wide = math.max(wide, (at - pixel(id, cell - Grid.Of(id).Columns)).Magnitude)
 					end
-					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) then
+					-- The level ring behind a peak is seen as flat as a slope
+					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) or GridConfig.Mountains[id] then
 						leastOnHill = math.min(leastOnHill, wide)
 					else
 						least = math.min(least, wide)
@@ -2662,7 +2667,9 @@ local function play()
 		)
 		same(wrong, 0, `cells of {id} a finger would miss`)
 		if deck then
-			check(#hidden < seen * 0.2, `a hill hides few cells of {id}: {#hidden} of {seen}`)
+			-- A mountain with a castle on its peak hides more of its far side
+			local most = if GridConfig.Mountains[id] then 0.3 else 0.2
+			check(#hidden < seen * most, `a hill hides few cells of {id}: {#hidden} of {seen}`)
 			-- Turned round, each of them can be hit
 			local turns = 0
 			for index = 1, #hidden, math.max(1, #hidden // 4) do

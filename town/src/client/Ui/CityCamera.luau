@@ -254,6 +254,14 @@ function CityCamera.LookAt(cell: number, keep: boolean?)
 	end
 end
 
+-- Slides the view until a cell is seen `way` camera pixels from where it is now.
+function CityCamera.Carry(cell: number, way: Vector2)
+	local own = current()
+	if own then
+		CityOrbit.Carry(own, CityMath.FromMiddle(own.Id, cell), way)
+	end
+end
+
 -- How wide a cell in the middle of the view is, in layout pixels: signs and the grid of cells thin out by it.
 function CityCamera.CellPixels(): number
 	local own = orbit

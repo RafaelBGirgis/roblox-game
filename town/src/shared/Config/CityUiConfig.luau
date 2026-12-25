@@ -98,9 +98,9 @@ local CityUiConfig = {
 		-- Over hills the camera keeps its height; up a mountain it goes along (CityMath.Climb): from where the land, seen
 		-- as smoothly as a brush of SmoothCells paints it, is higher than HillMost, and within HillSoft more all the way
 		HillMost = 0.16,
-		HillFrom = 0.11,
+		HillFrom = 0.04,
 		HillSoft = 0.04,
-		SmoothCells = 3,
+		SmoothCells = 2,
 		SightMost = 0.7, -- a mountain may not stand in the way over this much of the way from the eye to its place
 		-- Over a mountain's brow the land can't stay under a finger. When that would hold the view back to less than
 		-- BrowLeast of a slide over level ground, it goes on by BrowSlide of it.

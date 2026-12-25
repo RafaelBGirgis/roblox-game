@@ -440,15 +440,6 @@ function Act.rayAt(point: Vector2): (Vector3?, Vector3)
 	return frame:PointToObjectSpace(ray.Origin) / scale, along
 end
 
--- Where a point of the screen meets level ground of a height; nil on the sky.
-function Act.groundAt(point: Vector2, height: number): Vector3?
-	local from, along = Act.rayAt(point)
-	if from == nil or along.Y > -0.03 then
-		return nil
-	end
-	return from + along * ((height - from.Y) / along.Y)
-end
-
 -- On open land: what stands under a finger, plans and all. Seen from low down a building's body counts, not its ground.
 function Act.under(point: Vector2): Building?
 	local state = future()
@@ -2532,7 +2523,7 @@ function Act.showBeside(building: Building, low: Vector2, high: Vector2, mode: C
 	see.AsideAt, see.AsideTries = time + CityUiConfig.AsideSeconds, see.AsideTries + 1
 	if see.AsideTries == 1 then
 		see.AsideStuck = 0
-	elseif (low - see.AsideFrom).Magnitude < 3 then
+	elseif (low - see.AsideFrom).Magnitude < 6 then
 		see.AsideStuck += 1
 	end
 	see.AsideFrom = low
@@ -2548,14 +2539,10 @@ function Act.showBeside(building: Building, low: Vector2, high: Vector2, mode: C
 	end
 	local free = current.Free
 	local center = Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)
-	local ground = middleOf(building.Plot)
-	if way and ground then
-		-- The same way over the ground, counted from the middle of the view: what is near slides faster on the screen
-		local height = Grid.Place(grid, building.Plot).Y
-		local here, from, to =
-			Act.groundAt(center, height), Act.groundAt(ground, height), Act.groundAt(ground + way, height)
-		local seen = if here and from and to then project(here + to - from) else nil
-		controllers.CameraController.Pan((if seen then seen - center else way) * mount.Scale)
+	if way and see.AsideStuck >= 2 then
+		controllers.CameraController.Zoom(1.25) -- at the rim of a mountain the view slides no further: from further away
+	elseif way then
+		Act.eye.Carry(building.Plot, way * mount.Scale)
 	elseif see.AsideTries % 2 == 1 and ((low + high) / 2 - center).Magnitude > 60 then
 		Act.eye.LookAt(building.Plot, true) -- near the edge it looks larger than it is
 	else

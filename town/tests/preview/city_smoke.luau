@@ -1035,9 +1035,12 @@ do
 			)
 			assert(strange <= 0.12, string.format("%s: other land covers %.0f%% of the water", label, strange * 100))
 			-- From afar the pieces are long, and a bank on the far side of the mountain may cover a cell or two behind it.
-			-- In broad water a cut corner may cover a whole cell
+			-- In broad water a cut corner may cover a whole cell. A sculpted slope has no steps for a stream to lie in, so where
+			-- a road crosses it, seen from further off, the banks of the two cells beside the bridge may meet over it
 			assert(
-				case.State ~= narrow or #blind <= (if case.Level < 2 then 4 elseif case.Meshed then 1 else 0),
+				case.State ~= narrow
+					or #blind
+						<= (if case.Level < 2 then 4 elseif not case.Meshed then 0 elseif case.Level == 2 then 2 else 1),
 				`{label}: no water shows in {#blind} cells: {table.concat(blind, " ", 1, math.min(#blind, 8))} ({why})`
 			)
 			lowest = math.min(lowest, share)
