@@ -348,7 +348,7 @@ function CityStrokes.new(actions: Actions)
 		local run: { number }, tool: Tool? = {}, nil
 		local function flush()
 			if tool and #run > 0 then
-				local back = fresh(stroke.Grid, tool)
+				local back = fresh(stroke.Grid, tool :: Tool)
 				count += apply(back, run, state)
 				reason = reason or back.Reason
 			end

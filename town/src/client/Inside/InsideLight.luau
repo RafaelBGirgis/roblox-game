@@ -39,7 +39,7 @@ local function enter(above: boolean)
 		ColorShift_Top = BLACK,
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0,
-		ExposureCompensation = AIR.Exposure,
+		ExposureCompensation = if above then AIR.Exposure else AIR.ExposureFoot,
 		FogColor = LOOK.Dark,
 		FogStart = fog.Start,
 		FogEnd = fog.End,
@@ -136,11 +136,16 @@ function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vec
 	end
 	local fog = if above then LOOK.Above else LOOK.Foot
 	local share = 1 - math.exp(-dt * LOOK.Glide)
-	for name, goal in { FogStart = fog.Start, FogEnd = fog.End } :: { [string]: number } do
+	local exposure = if above then AIR.Exposure else AIR.ExposureFoot
+	for name, goal in
+		{ FogStart = fog.Start, FogEnd = fog.End, ExposureCompensation = exposure } :: { [string]: number }
+	do
 		local now: number = wanted[name]
 		if now ~= goal then
 			local nearer = now + (goal - now) * share
-			wanted[name] = if math.abs(goal - nearer) < 1 then goal else nearer
+			wanted[name] = if math.abs(goal - nearer) < (if name == "ExposureCompensation" then 0.01 else 1)
+				then goal
+				else nearer
 			if wrote[name] ~= nil then
 				lighting[name] = wanted[name]
 				wrote[name] = lighting[name]

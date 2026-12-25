@@ -96,3 +96,12 @@ cells from the grid's corner (x right, y to the back; the first cell is 0..1). `
   A ceiling too low over a building is raised on loading.
 - The hero: `Inside.Solids` gives thin walls along `Carve.Outline`; `Box.Turn` is their turn round Y. `Inside.Walkable` goes through partly
   open cells and names only whole ones.
+
+## The brush, as built
+
+- `Ui/CityCarve` is the pure model of the round brush: it foresees a stroke with `KingdomSim.Carve` on a copy, sends it when the finger
+  goes up, and has undo and redo. `CityController` (`Act.freeOn`, `Act.freeSeen`) turns a finger into a place: the top of the rock
+  (`WallHigh + Mark.Over`, where the chalk lies), the wall that stands before the floor, or the floor. Raising always aims at the floor.
+- `CavernLand.Marks` draws every marked place; with many of them all lines get coarser, none is left out.
+- `Ceiling` comes into the tool row at `CityUiConfig.RaiseFrom` people, or by the key "Raise the ceiling" on a building that needs it.
+- Pictures with the real screens: `sh tests/preview/cavernview.sh /tmp/cavern`. Tests: `ui_carve`, `inside_play`.

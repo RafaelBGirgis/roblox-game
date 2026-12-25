@@ -255,14 +255,15 @@ return table.freeze({
 	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
 	Light = table.freeze({
 		Ambient = rgb(112, 114, 136),
-		Exposure = 0.3,
+		Exposure = 0.3, -- from above
+		ExposureFoot = 0, -- the hero stands among the lamps: more makes rock and faces pale
 		-- In the small caves of KINGDOM.md (GridConfig.Caverns off), whose rooms the lamps reach all of
-		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25 }),
+		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25, ExposureFoot = 0.25 }),
 		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
 		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
 		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away
 		-- What the hero sees by where no lamp is near: a soft light over the head, on this screen only
-		Lantern = table.freeze({ Color = rgb(255, 214, 170), Range = 44, Brightness = 0.7, High = 7 }),
+		Lantern = table.freeze({ Color = rgb(255, 214, 170), Range = 44, Brightness = 0.2, High = 7 }),
 		Glide = 5, -- how fast the fog moves when the view changes
 		Vault = 700, -- from the middle of the cavern to each side of the dark box around it, further than the camera goes
 	}),

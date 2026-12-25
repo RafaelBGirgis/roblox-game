@@ -1956,6 +1956,9 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 		or patch.Cleared ~= nil
 end
 
+-- Shows the levels of a cavern's ceiling on its floor, for who builds under it.
+CityRenderer.ShowCeilings = CavernLand.ShowCeilings
+
 -- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", changed land for all others. If the
 -- server does not agree it is taken back.
 function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: string)

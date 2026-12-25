@@ -71,6 +71,7 @@ local CRAGS: { Kit.Shape } = { "Crag1", "Crag2" }
 local STONES: { Kit.Shape } = { "Boulder1", "Boulder2" }
 -- The meshes carry their own shades, so they need no material
 local BARE: Kit.Options = { Level = 1 }
+local LAMP = "^l%d+%.1$" -- the key of the shape that carries a road lamp's light
 local ROOF: Kit.Options = { Level = 1, Tag = "Roof" }
 local CEILINGS = CarveConfig.Ceilings
 local PLAIN = CarveConfig.Born -- the ceiling's level where nobody says anything else
@@ -1764,7 +1765,7 @@ function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [str
 	end
 	for _, spec in b.Specs do
 		local key = spec.Key
-		if key and left > 0 and string.match(key, "^l%d+%.1$") then
+		if key and left > 0 and string.match(key, LAMP) then
 			left -= 1
 			local light = CavernStyle.Lamp.Light
 			glows[key] = { Color = CavernStyle.Lamp.Color, Range = light.Range, Brightness = light.Brightness }
@@ -1785,9 +1786,13 @@ local waits = false
 local function veil(handle: Kit.Handle)
 	local shown = look == "Foot"
 	for _, item in handle.Items do
-		if item.Spec.Key == "heart.1" then
+		local key = item.Spec.Key or ""
+		local style = if key == "heart.1"
+			then CavernStyle.Heart.Light
+			elseif string.match(key, LAMP) then CavernStyle.Lamp.Light
+			else nil
+		if style then
 			local light = item.Part:FindFirstChildOfClass("PointLight")
-			local style = CavernStyle.Heart.Light
 			if light then
 				light.Brightness = style.Brightness * (if shown then style.Foot else 1)
 			end
@@ -1929,13 +1934,31 @@ local function ring(
 	most: number,
 	dull: boolean?
 ): number
-	local used = 0
+	-- Every place that is marked has its line: where there are too many strokes for that, all are drawn a little coarser
+	local closed: { { Vector2 } } = {}
 	for index, line in lines do
 		local points = table.clone(line)
 		table.insert(points, line[1])
-		local cuts = CavernLines.Cuts(points, CavernStyle.Mark.Bend)
-		if used + #cuts - 1 > most then
+		closed[index] = points
+	end
+	local bend = CavernStyle.Mark.Bend
+	local all: { { number } } = {}
+	for _ = 1, CavernStyle.Mark.Coarser do
+		local count = 0
+		for index, points in closed do
+			all[index] = CavernLines.Cuts(points, bend)
+			count += #all[index] - 1
+		end
+		if count <= most then
 			break
+		end
+		bend *= 1.7
+	end
+	local used = 0
+	for index, points in closed do
+		local cuts = all[index]
+		if used + #cuts - 1 > most then
+			continue
 		end
 		b.Key = `{key}{index}`
 		for i = 1, #cuts - 1 do
