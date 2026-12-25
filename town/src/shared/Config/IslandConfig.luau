@@ -6,6 +6,16 @@ local IslandConfig = {
 	-- The sea goes on past the unseen wall (RegionConfig.SeaWall) as a thin skin of water, also under Battle Isle, or its
 	-- end would look like a wall from up there. Nobody gets into it: a fall ends above it (BattleConfig.Rules.Isle.FallBelow).
 	Sea = { West = -4096, East = 4096, North = -3072, South = 5120 },
+	-- Clients only get the water about 1050 studs around their golem, in a square, and there the sea ended in a straight edge
+	-- with a corner. From Inner studs on, flat sheets just below its surface carry it on to the horizon (SeaController).
+	FarSea = {
+		Inner = 900,
+		InnerLow = 480, -- slow devices may get less water: StreamingMinRadius is 512
+		Outer = 14000,
+		Below = 0.8, -- studs under the surface, or it flickers against the water that is there
+		Move = 16, -- studs: they follow the golem in steps of this
+		Color = Color3.fromRGB(70, 138, 156), -- like the water looks from afar
+	},
 
 	Chunk = 128, -- the ground is written in squares this wide
 	FirstReach = 640, -- ground that is there before anybody wakes up; the rest follows from near to far
