@@ -232,4 +232,20 @@ function Builders.DownsShade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	end
 end
 
+-- Every start is seen over the hills: a tall mast beside it with a long pennant streaming down the wind. Three parts.
+local MAST = 30
+for id, build in table.clone(Builders) do
+	Builders[id] = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
+		build(folder, deed, dice)
+		local first = deed.Steps[1]
+		local out = (first.Radius or 28) + 8
+		local foot = Field.At(first.X - WIND.Z * out, first.Z + WIND.X * out)
+		local top = foot + Vector3.yAxis * MAST
+		local color = COLORS.Kites[(deed.Order % #COLORS.Kites) + 1]
+		Kit.Drum(folder, foot, 0.7, MAST, COLORS.Wood, { Name = "Mast" })
+		Kit.Ball(folder, top, 1.3, color, { Name = "Mast" })
+		Kit.Beam(folder, top - Vector3.yAxis * 2.5, top + WIND * 17 - Vector3.yAxis * 5, 3.6, color, { Name = "Mast" })
+	end
+end
+
 return Builders

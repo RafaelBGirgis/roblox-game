@@ -151,8 +151,8 @@ function ShallowsReef.Palm(parent: Instance, foot: Vector3, height: number, lean
 	limb(parent, points[1], points[2] + (points[2] - points[1]).Unit * height * 0.02, height * 0.042, TRUNK_DARK, WOOD)
 	limb(parent, points[2], points[3], height * 0.034, TRUNK, WOOD)
 	local top, color, turn = points[3], dice.Pick(FROND), dice.Range(0, 1)
-	for index = 1, 6 do
-		local angle = turn + index * math.pi / 3 + dice.Range(-0.2, 0.2)
+	for index = 1, 5 do
+		local angle = turn + index * math.pi * 0.4 + dice.Range(-0.2, 0.2)
 		local rise = dice.Range(0.02, 0.12)
 		local bend = top + around(angle, height * 0.2, height * rise)
 		local tip = bend + around(angle, height * 0.17, -height * dice.Range(0.1, 0.2))

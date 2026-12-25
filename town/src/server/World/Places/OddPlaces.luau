@@ -490,7 +490,7 @@ function OddPlaces.FireflyHollow(folder: Instance, base: CFrame, dice: Kit.Dice,
 	swarm.Size = NumberSequence.new(0.8)
 	swarm.LightEmission = 1
 	swarm.LightInfluence = 0
-	swarm.Color = ColorSequence.new(Palette.Firefly)
+	swarm.Color = ColorSequence.new(Palette.Firefly, Palette.Firefly)
 	swarm.Enabled = false
 	swarm.Parent = source
 	table.insert(lights.Swarm, swarm)

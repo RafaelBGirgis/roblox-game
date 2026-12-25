@@ -20,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
 local DeedRules = require(ReplicatedStorage.Shared.DeedRules)
 local Golem = require(ReplicatedStorage.Shared.Golem)
+local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
@@ -294,9 +295,11 @@ end
 
 -- Clients turn the doors of the chest to this many degrees.
 local function moveDoors(body: Body)
+	local shell = body.Character:FindFirstChild(Golem.Folder)
 	local open = if fighting[body.Player]
 		then GolemConfig.DoorShut
 		elseif body.Sitting then GolemConfig.DoorOpen
+		elseif shell and shell:GetAttribute(Golem.Sculpted) then GolemConfig.DoorAjarSculpted
 		else GolemConfig.DoorAjar
 	body.Character:SetAttribute("ChestDoor", open)
 end
@@ -381,8 +384,8 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	joinGiants(character)
 	applyScale(body, tierScale(player))
 	applyHealth(body)
-	moveDoors(body)
 	dress(body)
+	moveDoors(body)
 	place(body, homeSpot(player))
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
@@ -612,6 +615,7 @@ function BodyService:SetGolem(player: Player, kind: string)
 	local body = bodies[player]
 	if body then
 		dress(body)
+		moveDoors(body)
 	end
 end
 
@@ -804,6 +808,8 @@ function BodyService:Sample(player: Player): Types.Sensors
 	local at = body.Root.Position
 	local impact = body.Impact
 	body.Impact = 0
+	local town = services.TownService
+	local state = if town then town:GetState(player.UserId) else nil
 	return {
 		Speed = math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
 		Impact = impact,
@@ -817,6 +823,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 		Wind = world:WindAt(at),
 		Friend = services.BridgeService:IsOpen(player.UserId),
 		At = found or world:DiscoveryAt(at),
+		GatherShare = HamletRules.GatherShare(if state then state.Helped else nil, world:RegionAt(at)),
 	}
 end
 
@@ -900,6 +907,17 @@ function BodyService:Start()
 		end
 		BodyService:SetSitting(player, sitting :: boolean)
 	end)
+	-- The sculpted stone is ready a little after the server's start, or after the first one asked for it
+	for kind in GolemConfig.Sculpted do
+		Golem.WhenSculpted(kind, function()
+			for player, body in bodies do
+				if (golems[player] or GolemConfig.Default) == kind then
+					dress(body)
+					moveDoors(body)
+				end
+			end
+		end)
+	end
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		dropBody(player)

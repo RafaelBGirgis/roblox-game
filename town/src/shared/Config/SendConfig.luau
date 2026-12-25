@@ -33,12 +33,16 @@ local Keys: { [string]: KeyRule } = {
 	-- Which cell; between two sends clients count on with DigRate
 	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },
 	Inner = { Mine = 1, Theirs = 2, Step = 0 },
+	-- Nobody else hears of plans, not even with the whole state (KingdomPatch.Outside)
+	Plans = { Mine = 0, Step = 0 },
+	PlansWait = { Mine = 0, Step = 0 },
 	Army = { Mine = 1, Step = 0 },
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },
 	Golem = { Mine = 1, Theirs = 1, Step = 0 },
 	Festival = { Mine = 1, Theirs = 1, Step = 0 },
 	Residents = { Mine = 1, Theirs = 1, Step = 0 },
+	Helped = { Mine = 1, Step = 0 }, -- deeds done in each region: the hamlets grow by it
 	Name = { Step = 0 },
 	Version = { Step = 0 },
 	TownId = { Step = 0 },

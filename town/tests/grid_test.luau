@@ -343,6 +343,58 @@ return function(h)
 		check(not Grid.OnHill("Chest", 5) and not Grid.OnHill("Crown", 0) and not Grid.OnHill("Crown", 1e6))
 	end)
 
+	test("a moat goes all round the castle on the Crown's hill, with room for walls inside", function()
+		local id = "Crown"
+		local state = fresh()
+		local castle = GridConfig.Hills[id][1]
+		check(castle.Rocky == true, "the castle's hill comes first")
+		local keep = Grid.Cell(id, math.round(castle.Column), math.floor(castle.Row))
+		check(Grid.Fits(state, id, "Keep", keep, 0))
+		local stands = Grid.Footprint(id, "Keep", keep, 0)
+		local k1, kr1 = Grid.At(id, stands[1])
+		local k2, kr2 = Grid.At(id, stands[#stands])
+		-- The box round everything of the hill that refuses water: the moat is the ring just outside it
+		local c1, r1, c2, r2 = math.huge, math.huge, 0, 0
+		for cell = 1, Grid.Count(id) do
+			local column, row = Grid.At(id, cell)
+			if
+				Grid.OnHill(id, cell)
+				and math.abs(column - castle.Column) <= castle.Wide + 2
+				and math.abs(row - castle.Row) <= castle.Deep + 2
+			then
+				c1, r1, c2, r2 = math.min(c1, column), math.min(r1, row), math.max(c2, column), math.max(r2, row)
+			end
+		end
+		local ring = 0
+		for row = r1 - 1, r2 + 1 do
+			for column = c1 - 1, c2 + 1 do
+				if column >= c1 and column <= c2 and row >= r1 and row <= r2 then
+					continue
+				end
+				check(Grid.Within(id, column, row), `the moat leaves the deck at {column}, {row}`)
+				local cell = Grid.Cell(id, column, row)
+				local ok, reason = Grid.CanPaint(state, id, cell, "Water")
+				check(ok, `no water at {column}, {row}: {reason}`)
+				state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, "w")
+				ring += 1
+			end
+		end
+		check(ring == 2 * (c2 - c1 + r2 - r1) + 8 and Grid.Valid(id, state.Land[id].Cells))
+		-- Near enough to belong to the castle, and far enough for a wall with a lawn on both sides
+		for _, gap in { k1 - c1 + 1, c2 + 1 - k2, kr1 - r1 + 1, r2 + 1 - kr2 } do
+			check(gap >= 4 and gap <= 7, `{gap} cells from the Keep to its moat`)
+		end
+		for row = kr1 - 2, kr2 + 2 do
+			for column = k1 - 2, k2 + 2 do
+				if column < k1 - 1 or column > k2 + 1 or row < kr1 - 1 or row > kr2 + 1 then
+					check(Grid.CanPaint(state, id, Grid.Cell(id, column, row), "Wall"), `a wall at {column}, {row}`)
+				end
+			end
+		end
+		-- And the Keep still fits with the water round it
+		check(Grid.Fits(state, id, "Keep", keep, 0))
+	end)
+
 	test("a ray from above meets the cell it aims at, on a hill as well", function()
 		for id in GridConfig.Hills do
 			local config = Grid.Of(id)

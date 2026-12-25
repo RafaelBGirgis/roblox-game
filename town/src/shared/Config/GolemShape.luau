@@ -404,12 +404,13 @@ local GolemShape = {
 	-- Open and closed eyelids (0 and 1 in Golem.SetLids): height of the middle on the head, and thickness
 	Lid = { Open = v(0.34, 0.295, -0.66), Shut = v(0.34, 0.06, -0.66), Size = v(0.46, 0.07, 0.1), ShutHeight = 0.46 },
 	-- How a seated golem holds himself, by R15 joint and in degrees, written for the right side: legs apart, so that one
-	-- can see into the chest between the feet. The arms are too long to hang: he leans back on his fists
+	-- can see into the chest between the feet. The arms are too long to hang: he leans back on his hands
 	Sit = {
 		Hip = v(88, -32, 0),
 		Ankle = v(-35, 0, 0),
-		Shoulder = v(-34, 0, 2),
-		Elbow = v(6, 0, 0),
+		Shoulder = v(-30, 0, 2),
+		Elbow = v(0, 0, 0),
+		Wrist = v(-50, 0, 0), -- the hand lies flat on the ground
 	} :: { [string]: Vector3 },
 	-- How far limbs may swing, in degrees, whatever the animation asks for; see Golem.Limit
 	-- The arms stay under the shoulders' tables, and a raised forearm's cave below them
@@ -419,6 +420,28 @@ local GolemShape = {
 	Chest = CHEST,
 	Rim = RIM,
 	Face = FACE,
+	-- What a sculpted body does not have by itself: the heart, and eyes deep in its sockets
+	Sculpted = {
+		stone("UpperTorso", "Glow", v(0, 0.36, -0.05), v(0.23, 0.23, 0.23), {
+			Name = "Heart",
+			Turn = v(45, 0, 35.3),
+			Far = true,
+		}),
+		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.34, 0.28, 0.2), {
+			Name = "Eye",
+			Pair = true,
+			Shape = "Blob",
+			Far = true,
+		}),
+		stone("Head", "Dark", v(0.36, 0.32, -0.88), v(0.44, 0.05, 0.08), { Name = "Lid", Pair = true }),
+	} :: { Stone },
+	SculptedLid = {
+		Open = v(0.36, 0.32, -0.88),
+		Shut = v(0.36, 0.15, -0.88),
+		Size = v(0.44, 0.05, 0.08),
+		ShutHeight = 0.36,
+	},
+	SculptedOpens = v(0, 0.3, -1.1), -- the chest's stones make way from here on, the nearest first
 	Picks = 3,
 	Kinds = {} :: { [string]: { Stone } },
 }

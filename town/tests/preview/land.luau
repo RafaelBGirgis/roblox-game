@@ -1,5 +1,6 @@
 -- Pictures of a kingdom on the golem: writes scenes for page.html, drawn by land.mjs, and prints how many parts it takes.
---   lune run tests/preview/land.luau /tmp/land
+--   lune run tests/preview/land.luau /tmp/land [scene...]
+-- Every scene also brings the cameras a player builds its decks with: land.mjs draws them as moat_buildCrown and so on.
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -14,6 +15,7 @@ local SCALE, GROUND = 4, -15.3
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local Grid = Loader.Require("src/shared/Grid.luau")
+local CityUiConfig = Loader.Require("src/shared/Config/CityUiConfig.luau")
 local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
 local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
@@ -76,7 +78,7 @@ local function scene(options)
 			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
 		end
 	end
-	for _, item in Rig.Solve(model) do
+	for _, item in if options.Town then {} else Rig.Solve(model) do
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
@@ -160,23 +162,63 @@ local function scene(options)
 			end
 		end
 	end
-	return { parts = list, counts = counts }
+	-- The camera a player builds with (CityUiConfig.Views), as it opens a deck: cells DeckPixels wide in a picture 900 high
+	local views = {}
+	local fov = CityUiConfig.DeckFieldOfView
+	for id, grid in GridConfig.Grids do
+		if grid.Kind == "Deck" and not grid.Shelf and state.Open[id] then
+			local middle = model:FindFirstChild(grid.BodyPart).CFrame * CFrame.new(grid.Center * SCALE)
+			local view = CityUiConfig.Views[id]
+			for name, pixels in { [""] = CityUiConfig.DeckPixels, Far = CityUiConfig.DeckPixels * 0.6 } do
+				local far = GridConfig.Cell * SCALE / pixels * 450 / math.tan(math.rad(fov / 2))
+				local yaw, pitch = math.rad(view.Yaw), math.rad(view.Pitch)
+				local eye = middle.Position
+					+ Vector3.new(
+							math.sin(yaw) * math.cos(pitch),
+							math.sin(pitch),
+							-math.cos(yaw) * math.cos(pitch)
+						)
+						* far
+				views[`build{id}{name}`] =
+					{ eye = { eye.X, eye.Y, eye.Z }, look = { middle.X, middle.Y, middle.Z }, fov = fov }
+			end
+		end
+	end
+	return { parts = list, counts = counts, views = views }
 end
 
-local scenes = {
-	moss = scene({ Level = 3, Detail = "Full", Moss = true, Paved = true }),
-	mossLow = scene({ Level = 1, Detail = "Block", Moss = true }),
-	hills = scene({ Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true }),
-	full = scene({ Level = 4, Detail = "Full", Paved = true }),
-	night = scene({ Level = 4, Detail = "Full", Paved = true, Night = true }),
-	medium = scene({ Level = 2, Detail = "Simple" }),
-	low = scene({ Level = 1, Detail = "Block" }),
-	clay = scene({ Level = 3, Detail = "Simple", Kind = "Clay" }),
-	slate = scene({ Level = 3, Detail = "Simple", Kind = "Slate" }),
-	shut = scene({ Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } }),
-	empty = scene({ Level = 4, Land = Maps.Empty }),
-	marks = scene({ Level = 4, Focus = "Chest", Marks = true }),
+local only = { table.unpack(process.args, 2) }
+local function wanted(name)
+	return #only == 0 or table.find(only, name) ~= nil
+end
+local makers = {
+	moat = { Level = 4, Detail = "Full", Land = Maps.Moat(1), Paved = true },
+	moat3 = { Level = 3, Detail = "Full", Land = Maps.Moat(1), Paved = true },
+	moat2 = { Level = 2, Detail = "Simple", Land = Maps.Moat(1) },
+	moat1 = { Level = 1, Detail = "Block", Land = Maps.Moat(1) },
+	moatWide = { Level = 4, Detail = "Full", Land = Maps.Moat(2), Paved = true },
+	moss = { Level = 3, Detail = "Full", Moss = true, Paved = true },
+	mossLow = { Level = 1, Detail = "Block", Moss = true },
+	hills = { Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true },
+	full = { Level = 4, Detail = "Full", Paved = true },
+	night = { Level = 4, Detail = "Full", Paved = true, Night = true },
+	medium = { Level = 2, Detail = "Simple" },
+	low = { Level = 1, Detail = "Block" },
+	clay = { Level = 3, Detail = "Simple", Kind = "Clay" },
+	slate = { Level = 3, Detail = "Simple", Kind = "Slate" },
+	shut = { Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } },
+	empty = { Level = 4, Land = Maps.Empty },
+	marks = { Level = 4, Focus = "Chest", Marks = true },
+	-- Without the golem's own stones, at rest, for art/golem/render.py
+	town = { Level = 4, Detail = "Full", Moss = true, Paved = true, Town = true, Pose = Rig.Poses.Rest },
 }
+-- Only the scenes named after the folder, or all of them
+local scenes = {}
+for name, options in makers do
+	if wanted(name) then
+		scenes[name] = scene(options)
+	end
+end
 fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 for name, made in scenes do

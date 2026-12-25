@@ -8,6 +8,7 @@ local Field = require(World.Field)
 local FrostMore = require(World.Places.FrostMore)
 local FrostThings = require(World.Places.FrostThings)
 local FrostYawn = require(World.Places.FrostYawn)
+local FrostcrownWilds = require(World.Places.FrostcrownWilds)
 local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
 local Land = require(game:GetService("ReplicatedStorage").Shared.World.Land)
@@ -76,12 +77,14 @@ local Frostcrown = {}
 
 function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	local spots = RedCraft.Spots()
+	local decks: { { Vector3 } } = {}
 
 	for _, ramp in RAMPS do
 		local from = Field.At(ramp[1], ramp[2]) + Vector3.new(0, ramp[5], 0)
 		local to = Field.At(ramp[3], ramp[4]) + Vector3.new(0, ramp[6], 0)
 		RedCraft.Ramp(folder, from, to, RAMP, dice)
 		spots.TakeLine(from, to, 24)
+		table.insert(decks, { from, to })
 	end
 	for _, cairn in CAIRNS do
 		RedCraft.Cairn(folder, cairn[1], cairn[2], CAIRN, dice)
@@ -223,7 +226,7 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 			local out = reach * math.sqrt((index - 0.6) / count)
 			local foot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
 			if
-				trees >= 110
+				trees >= 68
 				or foot.Y < 2
 				or Field.IsFree(foot.X, foot.Z, 5) == false
 				or not spots.Free(foot.X, foot.Z, 5)
@@ -235,6 +238,8 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 			trees += 1
 		end
 	end)
+	-- Woods, ice, lake, rails and the giants' winter sports
+	FrostcrownWilds.Build(folder, spots, decks, dice)
 end
 
 Frostcrown.Discoveries = {

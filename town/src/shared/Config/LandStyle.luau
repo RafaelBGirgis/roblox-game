@@ -7,8 +7,20 @@ export type QualityName = "High" | "Medium" | "Low"
 local LandStyle = {
 	-- Heights over a deck's ground
 	GrassThick = 0.05,
-	WaterTop = -0.02,
-	BaseTop = -0.042, -- the ledge under the grass, and the bed of the rivers
+	-- A river is shallow: the golem's own stones lie in the meadow under a deck (GolemShape: the moss mats of head and
+	-- shoulders 0.01 under the ground, Slate's snow 0.008), and water below them would be hidden by them
+	-- (tests/preview/city_smoke checks every kind of golem)
+	WaterTop = -0.005,
+	BaseTop = -0.042, -- the ledge under the grass
+	-- The sand along a shore lies in the water's own cells: its width at levels of detail 3 and 4, at level 2, and beside
+	-- water one cell wide, where it has to leave most of the cell to the water
+	BankTop = -0.002,
+	BankWide = 0.012,
+	BankWideFar = 0.014,
+	BankNarrow = 0.006,
+	Shallows = { 0.007, 0.011 }, -- lighter water beside a bank, close up: how wide
+	ShallowsNarrow = 0.004,
+	CornerCut = 3, -- cells a shore's corner may be cut off by; never more than leaves a narrow stream open
 	RoadTop = 0.009,
 	BridgeTop = 0.02,
 
