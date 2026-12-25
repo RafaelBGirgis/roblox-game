@@ -2,6 +2,7 @@
 -- Workers, weather and goods: how well every building works in this step, what it makes and uses, what people take from
 -- the stores, and coins. Building.Work and Building.Lacks are set here and say truthfully what is missing.
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
+local Cliffs = require(script.Parent.Parent.Parent.Cliffs)
 local Core = require(script.Parent.Core)
 local Expeditions = require(script.Parent.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
@@ -139,6 +140,9 @@ local function gather(state: KingdomState, memory: Core.Memory, sensors: Types.S
 	end
 	-- Springs, glow gardens and root halls that were dug into (INNER.md)
 	for good, amount in Inner.Yields(state) do
+		bring(state, memory, good, amount * minutes)
+	end
+	for good, amount in Cliffs.Makes(state.Cliffs) do
 		bring(state, memory, good, amount * minutes)
 	end
 	local gathering: any = sensors.Gathering
