@@ -10,7 +10,9 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 
 local Kit = require(script.Parent.Parent.Town.Kit)
 
-local LinkShapes = {}
+local LinkShapes = {
+	Portal = "portal", -- the key of what stands upright at the ends of a bridge (Links)
+}
 
 local LAND, COLORS = StyleConfig.Land, LandStyle.Colors
 local LOOK = LandStyle.Links
@@ -74,8 +76,10 @@ function LinkShapes.Bridge(b: Kit.Sketch, from: Vector3, to: Vector3, level: num
 	local way = to - from
 	local long = way.Magnitude
 	local sag = LinkShapes.Sag(long, level)
+	b.Key = LinkShapes.Portal
 	portal(b, from, way, level)
 	portal(b, to, -way, level)
+	b.Key = nil
 	local count = math.max(4, math.round(long / LOOK.Plank * LOOK.Fine[b.Detail]))
 	local side = Vector3.new(-way.Z, 0, way.X).Unit * LOOK.Wide / 2
 	local last: Vector3? = nil

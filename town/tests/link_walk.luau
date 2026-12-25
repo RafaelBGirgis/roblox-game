@@ -60,6 +60,7 @@ local LinkConfig = Loader.Require("src/shared/Config/LinkConfig.luau")
 local People = Loader.Require("src/shared/Config/CityPeopleConfig.luau")
 local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
 local Links = Loader.Require("src/client/City/Links.luau")
+local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
 local moss = Loader.Require("src/shared/Sim/KingdomMaker.luau").OldMoss(7, "Old Moss", 5)
 
 local host = Rig.Body(SCALE, Rig.Poses.Idle, CFrame.new())
@@ -115,7 +116,38 @@ local function gaps()
 	end
 	return worst
 end
+-- How far the planks of the bridges to the head are apart at most, end to end
+local function torn()
+	local most = 0
+	for link, drawn in set do
+		if string.find(link, "Crown") then
+			local last = nil
+			for _, item in drawn.Handle.Items do
+				local size, own = item.Part.Size / SCALE, item.Spec.Size
+				if math.abs(own.Y - 0.008) < 1e-6 and own.X > LandStyle.Links.Wide * 0.9 then
+					local at = drawn.Handle.Root.Weld.C0
+						* (if item == drawn.Handle.Root then CFrame.new() else item.Weld.C0)
+					local half = CFrame.new(0, 0, size.Z * SCALE / 2)
+					local ends = { (at * half).Position, (at * half:Inverse()).Position }
+					if last then
+						local gap = math.huge
+						for _, a in last do
+							for _, b in ends do
+								gap = math.min(gap, (a - b).Magnitude / SCALE)
+							end
+						end
+						most = math.max(most, gap)
+					end
+					last = ends
+				end
+			end
+		end
+	end
+	return most
+end
 local rest = gaps()
+Links.Follow(set, SCALE)
+local whole = torn()
 local neck = host.Head.CFrame
 host.Head.CFrame = neck * CFrame.Angles(math.rad(12), math.rad(15), 0)
 local loose = gaps()
@@ -131,10 +163,16 @@ for _, way in { -55, 55 } do
 	Links.Follow(set, SCALE)
 	local far = gaps()
 	check(`and hold on when he looks {way} degrees aside`, far < rest + 0.03, string.format("%.3f units off", far))
+	local apart = torn()
+	check(
+		"in one piece",
+		whole > 0 and apart < 0.008, -- less than a plank is thick
+		string.format("planks %.4f units apart, %.4f before", apart, whole)
+	)
 end
 host.Head.CFrame = neck
 Links.Follow(set, SCALE)
-check("and are as before when he looks ahead", math.abs(gaps() - rest) < 0.005)
+check("and are as before when he looks ahead", math.abs(gaps() - rest) < 0.005 and math.abs(torn() - whole) < 1e-4)
 Links.Update(set, {}, 1, SCALE, folder, carrier)
 check("nothing is left of them", #folder:GetChildren() == 0 and next(set) == nil)
 

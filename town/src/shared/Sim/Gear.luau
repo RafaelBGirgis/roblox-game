@@ -78,8 +78,8 @@ end
 -- What a hero gives their party: their own gift with everything they wear.
 function Gear.GiftOf(state: KingdomState, hero: string): Gift
 	local sum = table.clone(PartyConfig.Heroes[hero].Gift) :: { [string]: number }
-	local worn = (state.Worn or {})[hero]
-	for _, id in worn or {} do
+	local worn: { [string]: string } = (state.Worn or {})[hero] or {}
+	for _, id in worn do
 		for key, share in Gear.PieceGift(id, Gear.Grade(state, id)) :: { [string]: number } do
 			sum[key] = (sum[key] or 0) + share
 		end
@@ -94,7 +94,8 @@ end
 
 function Gear.Strength(state: KingdomState, hero: string): number
 	local sum = 0
-	for _, id in (state.Worn or {})[hero] or {} do
+	local worn: { [string]: string } = (state.Worn or {})[hero] or {}
+	for _, id in worn do
 		sum += GearConfig.Pieces[id].Level * GearConfig.Strength * worth(Gear.Grade(state, id))
 	end
 	return sum
