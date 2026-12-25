@@ -29,7 +29,7 @@ local SIDES: { [string]: number } = { Left = -1, Right = 1 }
 type Joint = Motor6D -- or an AnimationConstraint, which has a Transform just the same
 
 -- The stone before the cave in an arm, a leg or the skull
-type Limb = { Doors: LimbDoors.Doors?, Open: number, Speed: number, Shown: number, ShownScale: number, Seated: boolean }
+type Limb = { Doors: LimbDoors.Doors?, Open: number, Speed: number, Shown: number, ShownScale: number, Looked: boolean }
 
 type Life = {
 	Shell: Instance,
@@ -187,7 +187,7 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 				continue
 			end
 			local new: Limb =
-				{ Doors = nil :: LimbDoors.Doors?, Open = 0, Speed = 0, Shown = -1, ShownScale = 0, Seated = false }
+				{ Doors = nil :: LimbDoors.Doors?, Open = 0, Speed = 0, Shown = -1, ShownScale = 0, Looked = false }
 			life.Limbs[id] = new
 			limb = new
 		end
@@ -205,9 +205,10 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 			continue
 		end
 		local open = math.clamp(limb.Open / 100, 0, 1)
-		if open ~= limb.Shown or scale ~= limb.ShownScale or seated ~= limb.Seated then
-			limb.Shown, limb.ShownScale, limb.Seated = open, scale, seated
-			LimbDoors.Set(doors, scale, open, seated)
+		local looked = seated and CityRenderer.LooksInto(host, id)
+		if open ~= limb.Shown or scale ~= limb.ShownScale or looked ~= limb.Looked then
+			limb.Shown, limb.ShownScale, limb.Looked = open, scale, looked
+			LimbDoors.Set(doors, scale, open, looked)
 		end
 	end
 end
