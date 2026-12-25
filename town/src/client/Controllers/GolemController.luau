@@ -155,13 +155,14 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 	end
 	for id in GridConfig.Shells do
 		local goal = renderer.DoorGoal(host, id)
-		local limb = life.Limbs[id]
+		local limb: any = life.Limbs[id]
 		if limb == nil then
 			if goal <= 0 then
 				continue
 			end
-			limb = { Doors = nil, Open = 0, Speed = 0, Shown = -1, ShownScale = 0 }
-			life.Limbs[id] = limb
+			local new: Limb = { Doors = nil :: LimbDoors.Doors?, Open = 0, Speed = 0, Shown = -1, ShownScale = 0 }
+			life.Limbs[id] = new
+			limb = new
 		end
 		if limb.Doors == nil or not LimbDoors.Holds(limb.Doors :: LimbDoors.Doors, host) then
 			limb.Doors, limb.Shown = LimbDoors.new(host, id, scale), -1
