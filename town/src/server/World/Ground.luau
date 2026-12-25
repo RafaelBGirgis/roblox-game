@@ -25,7 +25,7 @@ local AIR, WATER = Enum.Material.Air, Enum.Material.Water
 
 local rgb = Color3.fromRGB
 -- Terrain has one colour for each material, so each kind of ground has a material of its own
--- (Meadow, Forest and Lush share one, Soil and Mud another). Grass is the only one that grows blades when
+-- (Meadow, Forest and Lush share one, Soil and Mud another, Red and its steep rock a third: slate turns violet). Grass is the only one that grows blades when
 -- Terrain.Decoration is on. The finer covers take materials whose grain suits them: Cobblestone lumpy (moss), Salt
 -- grainy (thin snow on grass), Glacier blue ice. Concrete and Asphalt take hardly any colour in terrain (tried in Studio).
 local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
@@ -41,7 +41,7 @@ local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
 	Mud = { Material = Enum.Material.Mud, Color = rgb(112, 104, 76) },
 	Sand = { Material = Enum.Material.Sand, Color = rgb(214, 194, 150) },
 	Red = { Material = Enum.Material.Sandstone, Color = rgb(186, 118, 82) },
-	RedRock = { Material = Enum.Material.Slate, Color = rgb(146, 78, 56) },
+	RedRock = { Material = Enum.Material.Sandstone, Color = rgb(186, 118, 82) },
 	Rock = { Material = Enum.Material.Rock, Color = rgb(139, 133, 125) },
 	Snow = { Material = Enum.Material.Snow, Color = rgb(244, 249, 255) },
 	Road = { Material = Enum.Material.Ground, Color = rgb(168, 150, 100) },
