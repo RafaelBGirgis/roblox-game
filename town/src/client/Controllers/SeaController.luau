@@ -13,8 +13,7 @@ local WorldConfig = require(Shared.Config.WorldConfig)
 local Settings = require(script.Parent.Parent.Ui.Settings)
 
 local LOOK = IslandConfig.FarSea
--- Water shows its surface where it is filled, which is TerrainLift lower than WaterLevel (World/Ground)
-local HEIGHT = WorldConfig.WaterLevel - WorldConfig.TerrainLift - LOOK.Below
+local HEIGHT = WorldConfig.WaterLevel - LOOK.Below
 local BIGGEST = 2048 -- studs a part can be long; its mesh is drawn larger than that
 
 -- Of each sheet: which way it lies from the golem. Those to the east and west only fill what the others leave.

@@ -18,10 +18,11 @@ local VOXEL = 4
 local CHUNK: number = IslandConfig.Chunk
 local COLUMNS = CHUNK / VOXEL
 local COARSE = 8 -- heights are asked for this far apart, and are straight lines between
--- Terrain shows its surface this much higher than it is filled (WorldConfig.TerrainLift), so everything here is filled
--- that much lower: what is seen lies at Land.HeightAt, where all things stand, and the water at WorldConfig.WaterLevel.
+-- Terrain shows solid ground this much higher than it is filled (WorldConfig.TerrainLift), so ground is filled that much
+-- lower: what is seen lies at Land.HeightAt, where all things stand. Water shows its surface where it is filled.
 local LIFT: number = WorldConfig.TerrainLift
-local LEVEL: number = WorldConfig.WaterLevel - LIFT
+local LEVEL: number = WorldConfig.WaterLevel
+local SHORE: number = LEVEL - LIFT -- ground filled lower than this is seen under water
 local BED: number = Land.SeaBed - LIFT
 local UNDER = 12 -- ground below the lowest point of a square
 local AIR, WATER = Enum.Material.Air, Enum.Material.Water
@@ -118,7 +119,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 				material[layer][k] = kind
 				solid[layer][k] = math.clamp(full - layer + 1, 0, 1)
 			end
-			if height < LEVEL then
+			if height < SHORE then
 				local wet = (LEVEL - bottom) / VOXEL
 				for layer = math.max(1, math.floor(full) + 1), math.ceil(wet) do
 					liquid[layer][k] = math.clamp(wet - layer + 1, 0, 1)
