@@ -22,8 +22,8 @@ return table.freeze({
 
 	-- Room that a building needs over its highest point, so that its smoke gets out
 	Air = 0.6,
-	-- The ceiling level that each kind needs at each of its levels, from the heights of the models and Air: the lowest
-	-- that is high enough. What is not named here is content with the first. tests/carve_test measures the models.
+	-- The ceiling level that each kind needs at each of its levels, from the heights of the models, where their smoke starts, and Air: the lowest
+	-- that is high enough. What is not named here is content with the first. tests/carve_sim_test measures the models.
 	Tall = table.freeze({
 		House = { 1, 1, 2, 2 },
 		OreMine = { 2 },

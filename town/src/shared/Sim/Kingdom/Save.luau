@@ -271,7 +271,14 @@ local function importBuildings(state: KingdomState, saved: { [any]: any }, resiz
 		local turn = if GridConfig.Grids[id :: any].Kind ~= "Cave" then asWhole(entry.Turn, 0, 0, 3) else 0
 		if config.OnlyOne and single[kind] then
 			continue
-		elseif resized[id] or not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
+		end
+		if Carve.Is(id) and not resized[id] and Grid.IsCell(id, plot) then
+			-- Nothing is lost because a ceiling hangs too low by the rules of today
+			local under = Grid.Footprint(id, kind, plot, turn)
+			state.Land[id :: any].Rock =
+				Carve.Lift(id, Carve.Rock(id, state.Land[id :: any]), under, Carve.Tall(kind, level))
+		end
+		if resized[id] or not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
 			payBack(state, kind, level)
 			continue
 		end

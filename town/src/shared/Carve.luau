@@ -338,6 +338,34 @@ function Carve.Lift(id: GridId, rock: string, cells: { number }, level: number):
 	return if field then buffer.tostring(field) else rock
 end
 
+-- Why a building of this kind and level can't stand there: the ceiling hangs too low over it. nil when it has room, and
+-- where there is rock, which is another matter. The second result is the ceiling level that it needs.
+function Carve.TooLow(
+	id: GridId,
+	land: Land,
+	kind: string,
+	level: number,
+	plot: number,
+	turn: number
+): (string?, number)
+	local needed = Carve.Tall(kind, level)
+	if needed <= 1 or shapes[id] == nil then
+		return nil, needed
+	end
+	local now = Carve.Lowest(id, Carve.Rock(id, land), Grid.Footprint(id, kind, plot, turn))
+	if now < 1 or now >= needed then
+		return nil, needed
+	end
+	local higher = CarveConfig.Ceilings[needed] - CarveConfig.Ceilings[now]
+	return `The ceiling must be {higher} higher here. Raise it first.`, needed
+end
+
+if GridConfig.Caverns then
+	Grid.Roofs(function(land: Land, id: GridId, kind: string, plot: number, turn: number): string?
+		return (Carve.TooLow(id, land, kind, 1, plot, turn))
+	end)
+end
+
 -- As text --------------------------------------------------------------------------------------------------------------
 
 -- Rock by run lengths, for saves and whole states: a letter for the level, "a" rock to "e" the highest, and how many
@@ -358,10 +386,8 @@ function Carve.Pack(rock: string): string
 	return table.concat(parts)
 end
 
--- nil for anything that is not the rock of this cavern
-function Carve.Unpack(id: GridId, text: any): string?
-	local shape = shapes[id]
-	if shape == nil or type(text) ~= "string" or #text > shape.Count * 2 then
+local function unpackTo(count: number, text: any): string?
+	if type(text) ~= "string" or #text > count * 2 then
 		return nil
 	end
 	local parts: { string } = {}
@@ -373,13 +399,36 @@ function Carve.Unpack(id: GridId, text: any): string?
 		end
 		local long = if digits == "" then 1 else tonumber(digits) :: number
 		total += long
-		if long < 1 or total > shape.Count then
+		if long < 1 or total > count then
 			return nil
 		end
 		table.insert(parts, string.rep(string.char(string.byte(level) - 97 + ROCK), long))
 		at += 1 + #digits
 	end
-	return if total == shape.Count then table.concat(parts) else nil
+	return if total == count then table.concat(parts) else nil
+end
+
+-- nil for anything that is not the rock of this cavern
+function Carve.Unpack(id: GridId, text: any): string?
+	local shape = shapes[id]
+	return if shape then unpackTo(shape.Count, text) else nil
+end
+
+-- The cells of a cavern, or what has been looked at of them, in the same way. nil when they hold anything else.
+local CELL_LETTERS: { [string]: string } = { ["."] = "2", r = "3", w = "4" }
+local CELL_SIGNS: { [string]: string } = { ["2"] = ".", ["3"] = "r", ["4"] = "w" }
+function Carve.PackCells(cells: string): string?
+	local digits = string.gsub(cells, "[.rw]", CELL_LETTERS)
+	return if string.find(digits, "[^0-4]") then nil else Carve.Pack(digits)
+end
+
+-- Cells that were not packed come back as they are
+function Carve.UnpackCells(id: GridId, text: string): string
+	if not string.find(text, "^[a-e]") then
+		return text
+	end
+	local digits = unpackTo(shapes[id].Count // 4, text)
+	return if digits then (string.gsub(digits, "[234]", CELL_SIGNS)) else text
 end
 
 -- Nooks as text, two characters for each: every sign that JSON leaves alone

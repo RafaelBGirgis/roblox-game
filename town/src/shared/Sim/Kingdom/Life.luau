@@ -1,6 +1,7 @@
 --!strict
 -- Everything that happens to the town apart from its goods: quakes, floods, building sites, moving in and out, homes that
 -- rise, mood, growth, culture, festivals, residents and the castle.
+local Carve = require(script.Parent.Parent.Parent.Carve)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
@@ -321,6 +322,36 @@ function Life.People(state: KingdomState, memory: Core.Memory, resting: boolean,
 	end
 end
 
+-- As far as a house gets while the ceiling over it hangs too low for its next level (CARVING.md)
+local HELD = 0.999
+
+-- Whether a house that is ready has to wait for a higher ceiling; that is told once.
+local function isHeld(state: KingdomState, building: Building, events: { KingdomEvent }): boolean
+	if not Carve.Is(building.Grid) then
+		return false
+	end
+	local told = Core.Memory(state).LowRoofs
+	local land = state.Land[building.Grid]
+	local low, level =
+		Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn)
+	if low == nil then
+		told[building.Id] = nil
+		return false
+	end
+	if told[building.Id] ~= building.Level then
+		told[building.Id] = building.Level
+		table.insert(events, {
+			Kind = "LowRoof",
+			Building = building.Id,
+			Grid = building.Grid,
+			Plot = building.Plot,
+			Level = level,
+			Text = low,
+		})
+	end
+	return true
+end
+
 -- Houses whose people have all they need slowly get ready to rise.
 function Life.Rise(state: KingdomState, dt: number, events: { KingdomEvent })
 	local layout = Layout.Of(state)
@@ -345,7 +376,10 @@ function Life.Rise(state: KingdomState, dt: number, events: { KingdomEvent })
 			continue
 		end
 		local now = building.Rise or 0
-		if now >= 1 then
+		if now >= 1 and isHeld(state, building, events) then
+			building.Rise = HELD
+			continue
+		elseif now >= 1 then
 			continue -- they have asked; that stays until the player answers
 		end
 		local fine = ready[rank] and Core.Standing(building)
@@ -358,6 +392,9 @@ function Life.Rise(state: KingdomState, dt: number, events: { KingdomEvent })
 		end
 		if fine then
 			now = math.min(1, now + dt / rise.Seconds)
+			if now >= HELD and isHeld(state, building, events) then
+				now = HELD
+			end
 		else
 			now = math.max(0, now - dt / rise.Seconds * KINGDOM.RiseFade)
 		end

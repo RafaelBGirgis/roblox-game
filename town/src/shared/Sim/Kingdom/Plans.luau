@@ -5,6 +5,7 @@
 -- A plan is free and takes its room: other plans keep off it, buildings and brushes do not, and a plan that lost its room
 -- goes away. The people build the plans in the order they were made, one at a time. One that can't be paid yet keeps its
 -- turn: a later one is built first only if the stores still hold everything the waiting one needs afterwards.
+local Carve = require(script.Parent.Parent.Parent.Carve)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local Grid = require(script.Parent.Parent.Parent.Grid)
@@ -89,13 +90,20 @@ local function fits(
 	plot: number,
 	turn: number,
 	ignore: number?,
-	plans: boolean
+	plans: boolean,
+	level: number? -- of a building that stands already and wants to move
 ): (boolean, string?)
 	-- The land's own rules first, as if nothing stood anywhere
 	local bare: any = { Land = state.Land, Open = state.Open, Buildings = NOBODY }
 	local allowed, problem = Grid.Fits(bare, grid, kind, plot, turn)
 	if not allowed then
 		return false, problem or "We can't build that there."
+	end
+	if level and level > 1 then
+		local low = Carve.TooLow(grid, state.Land[grid], kind, level, plot, turn)
+		if low then
+			return false, low
+		end
 	end
 	local cells = Grid.Footprint(grid, kind, plot, turn)
 	local owners = taken(state)[grid]
@@ -441,7 +449,7 @@ function Plans.CanMove(state: KingdomState, id: number, grid: GridId, plot: numb
 	elseif building.Grid == grid and building.Plot == plot and building.Turn == turnIn(grid, turn) then
 		return false, "It stands there already."
 	end
-	return fits(state, building.Kind, grid, plot, turn, id, false)
+	return fits(state, building.Kind, grid, plot, turn, id, false, building.Level)
 end
 
 -- Free, and nothing but the place changes: level, health, progress, its people and its workers stay as they are.

@@ -379,7 +379,11 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 				elseif cells and found then
 					land[id] = { Changed = cells, Looked = found, Carved = carved }
 				else
-					land[id] = { Cells = ground.Cells, Found = ground.Found, Carved = carved }
+					land[id] = {
+						Cells = Carve.PackCells(ground.Cells) or ground.Cells,
+						Found = Carve.PackCells(ground.Found) or ground.Found,
+						Carved = carved,
+					}
 				end
 				for _, key in NOOKS do
 					local waiting = base.Nooks[key][id]
@@ -497,8 +501,12 @@ function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 				then before.Rock
 				else Carve.Unpack(id :: any, before.Rock) or Carve.Rock(id :: any, before)
 			land = {
-				Cells = sent.Cells or (if sent.Changed then withCells(before.Cells, sent.Changed) else before.Cells),
-				Found = sent.Found or (if sent.Looked then withCells(before.Found, sent.Looked) else before.Found),
+				Cells = if sent.Cells
+					then Carve.UnpackCells(id :: any, sent.Cells)
+					else (if sent.Changed then withCells(before.Cells, sent.Changed) else before.Cells),
+				Found = if sent.Found
+					then Carve.UnpackCells(id :: any, sent.Found)
+					else (if sent.Looked then withCells(before.Found, sent.Looked) else before.Found),
 				Rock = if sent.Carved then withNooks(id, old, sent.Carved) else sent.Rock,
 			}
 			local rock = Carve.Rock(id :: any, land)
