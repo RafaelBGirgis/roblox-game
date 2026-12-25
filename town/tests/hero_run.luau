@@ -583,6 +583,35 @@ local function golemAgain(player, before, what)
 	check(model:FindFirstChild("Golem") ~= nil, `{what}: in stone`)
 end
 
+-- The mine moves its hero and shuts the town as for a fight (DeepService): that doesn't end the hero. A fight does.
+do
+	options = {}
+	local player = newPlayer(90)
+	join(player)
+	local errand = { Kind = "Clay", Size = 2, Speed = 30 }
+	local down = CFrame.new(1500, 1200, 4300)
+	local function lead(what)
+		local ok, why = BodyService:BecomeHero(player, down, errand)
+		check(ok, `{what}: into the mine: {why}`)
+		BodyService:SetFighting(player, true, true)
+		BodyService:Teleport(player, down * CFrame.new(20, 0, 0), true)
+		check(BodyService:IsHero(player), `{what}: still the hero`)
+		local at = BodyService:HeroPosition(player)
+		check(at ~= nil and math.abs(at.X - 1520) < 0.1, `{what}: where the mine put them`)
+	end
+	lead("a visit")
+	BodyService:SetFighting(player, false)
+	check(BodyService:BecomeGolem(player), "a visit: the golem again")
+	lead("a fight")
+	BodyService:SetFighting(player, true)
+	check(not BodyService:IsHero(player), "a fight takes the golem")
+	BodyService:SetFighting(player, false)
+	-- Who is inside the golem has no errand, and is not kept
+	become(player)
+	BodyService:Teleport(player, down, true)
+	check(not BodyService:IsHero(player), "a hero at home comes out")
+end
+
 for name, shape in { plain = {}, tall = BODIES.tall, modernless = BODIES.turned } do
 	for _, kind in { "Fieldstone", "Clay" } do
 		options = shape

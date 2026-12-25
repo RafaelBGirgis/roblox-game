@@ -113,12 +113,12 @@ local function put(session: Session, x: number, z: number, dx: number, dz: numbe
 	session.SettledAt = now + RULES.SettleSeconds
 	session.SeenAt = now
 	local at = DeepPlace.ToWorld(session.Level, x, z)
-	services.BodyService:Teleport(session.Player, CFrame.lookAt(at, at + Vector3.new(dx, 0, dz)))
+	services.BodyService:Teleport(session.Player, CFrame.lookAt(at, at + Vector3.new(dx, 0, dz)), true)
 end
 
 local function setBody(session: Session)
 	local player = session.Player
-	services.BodyService:SetFighting(player, true) -- no sitting, no quakes, doors shut
+	services.BodyService:SetFighting(player, true, true) -- no sitting, no quakes, doors shut
 	services.BodyService:SetSpeedShare(player, if session.Miner.Down then 0 else 1)
 end
 

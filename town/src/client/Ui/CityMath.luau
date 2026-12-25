@@ -11,7 +11,6 @@ local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
 
-local CityFloors = require(script.Parent.CityFloors)
 local CityLand = require(script.Parent.CityLand)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local UiConfig = require(Shared.Config.UiConfig)

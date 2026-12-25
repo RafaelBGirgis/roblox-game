@@ -66,8 +66,7 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending =
-	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -3333,7 +3332,7 @@ local function open(start: (() -> ())?): boolean
 end
 
 -- What was asked for next goes into the hand when it follows on what was just done here.
-local function follow(state: State)
+function Act.follow(state: State)
 	local request = state.Request
 	if request == nil or followed == request.Id then
 		return
@@ -3596,7 +3595,7 @@ function moveCursor(direction: Vector2)
 end
 
 -- Through the cards; past the first or the last one comes the next group.
-local function moveFocus(direction: Vector2)
+function Act.moveFocus(direction: Vector2)
 	area = "Cards"
 	local order = view.Order()
 	local index = if focused then table.find(order, focused) else nil
@@ -3630,9 +3629,9 @@ local function moveFocus(direction: Vector2)
 	view.FocusCard(focused)
 end
 
-local function direct(direction: Vector2, cards: boolean)
+function Act.direct(direction: Vector2, cards: boolean)
 	if modeNow() == "Cards" and cards then
-		moveFocus(direction)
+		Act.moveFocus(direction)
 	else
 		moveCursor(direction)
 	end
@@ -3644,7 +3643,7 @@ function Act.toCards()
 		Act.see.Tiles = true
 		refresh()
 	end
-	moveFocus(Vector2.zero)
+	Act.moveFocus(Vector2.zero)
 end
 
 function Act.accept()
@@ -3867,7 +3866,7 @@ local NUMBERS = {
 }
 
 -- A finger or the left button went down on the land.
-local function pointerDown(input: InputObject)
+function Act.pointerDown(input: InputObject)
 	local touch = input.UserInputType == Enum.UserInputType.Touch
 	if touch then
 		fingers[input] = true
@@ -3929,7 +3928,7 @@ function pointAt(point: Vector2)
 	end
 end
 
-local function pointerMoved(input: InputObject, processed: boolean)
+function Act.pointerMoved(input: InputObject, processed: boolean)
 	local mouse = input.UserInputType == Enum.UserInputType.MouseMovement
 	local at = pointer
 	if at and (at.Input == input or (mouse and not at.Touch)) then
@@ -3973,7 +3972,7 @@ local function pointerMoved(input: InputObject, processed: boolean)
 	end
 end
 
-local function pointerUp(input: InputObject)
+function Act.pointerUp(input: InputObject)
 	fingers[input] = nil
 	if next(fingers) == nil then
 		pinching = false
@@ -4091,7 +4090,7 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 			repeatAt = os.clock() + UiConfig.KeyRepeatFirst
 		end
 		if measure() then
-			direct(direction.Way, direction.Cards)
+			Act.direct(direction.Way, direction.Cards)
 		end
 	elseif ACTIONS[key] then
 		ACTIONS[key]()
@@ -4122,7 +4121,7 @@ function Act.keyUp(key: Enum.KeyCode)
 end
 
 local down: { [Enum.KeyCode]: boolean } = {} -- pressed here, so letting go belongs here too
-local function onKey(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
+function Act.onKey(_: string, inputState: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
 	local key = input.KeyCode
 	if inputState == Enum.UserInputState.Begin then
 		if UserInputService:GetFocusedTextBox() == nil and Act.keyDown(key) then
@@ -4155,7 +4154,7 @@ function bindKeys()
 		table.insert(keys, key)
 	end
 	table.move(NUMBERS, 1, #NUMBERS, #keys + 1, keys)
-	ContextActionService:BindActionAtPriority(KEYS_ACTION, onKey, false, OVER_ROBLOX, table.unpack(keys))
+	ContextActionService:BindActionAtPriority(KEYS_ACTION, Act.onKey, false, OVER_ROBLOX, table.unpack(keys))
 	-- CameraController turns the view with the right button unless somebody took it
 	ContextActionService:BindActionAtPriority(
 		PAN_ACTION,
@@ -4166,7 +4165,7 @@ function bindKeys()
 	)
 end
 
-local function onBegan(input: InputObject, processed: boolean)
+function Act.onBegan(input: InputObject, processed: boolean)
 	if processed or sheetOpen() then
 		return
 	elseif input.KeyCode == Enum.KeyCode.ButtonY and not isOpen then
@@ -4175,11 +4174,11 @@ local function onBegan(input: InputObject, processed: boolean)
 	end
 	local kind = input.UserInputType
 	if isOpen and (kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1) then
-		pointerDown(input)
+		Act.pointerDown(input)
 	end
 end
 
-local function onChanged(input: InputObject, processed: boolean)
+function Act.onChanged(input: InputObject, processed: boolean)
 	if not isOpen then
 		return
 	elseif input.KeyCode == Enum.KeyCode.Thumbstick1 then
@@ -4197,17 +4196,17 @@ local function onChanged(input: InputObject, processed: boolean)
 	elseif
 		input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement
 	then
-		pointerMoved(input, processed)
+		Act.pointerMoved(input, processed)
 	end
 end
 
-local function onEnded(input: InputObject)
+function Act.onEnded(input: InputObject)
 	if not isOpen then
 		return
 	end
 	local kind, key = input.UserInputType, input.KeyCode
 	if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then
-		pointerUp(input)
+		Act.pointerUp(input)
 	elseif key == Enum.KeyCode.Thumbstick1 then
 		push = Vector2.zero
 	end
@@ -4373,7 +4372,7 @@ function CityController:Init(loaded: { [string]: any })
 	})
 end
 
-local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
+function Act.onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
 	elseif event.Kind == "LowRoof" then
@@ -4398,7 +4397,7 @@ end
 
 -- The first time the camera goes in by itself: the caves are what this game is about, and nobody should have to look for
 -- them. Who has dug already only gets the arrow on the HUD.
-local function welcome()
+function Act.welcome()
 	if Inside.On() and controllers.InsideController then
 		return -- nobody is made a hero without asking
 	end
@@ -4416,7 +4415,7 @@ local function welcome()
 end
 
 function CityController:Start()
-	ContextActionService:BindActionAtPriority(WAY_ACTION, onKey, false, OVER_ROBLOX, Enum.KeyCode.I, Enum.KeyCode.B)
+	ContextActionService:BindActionAtPriority(WAY_ACTION, Act.onKey, false, OVER_ROBLOX, Enum.KeyCode.I, Enum.KeyCode.B)
 	local welcomed = false
 	-- Also after building mode was closed: the last stroke still has to get there
 	RunService:BindToRenderStep("KingdomSend", Enum.RenderPriority.Camera.Value + 1, function()
@@ -4430,7 +4429,7 @@ function CityController:Start()
 			return
 		elseif not welcomed then
 			welcomed = true
-			task.spawn(welcome)
+			task.spawn(Act.welcome)
 		end
 		for index = #pending, 1, -1 do
 			local entry = pending[index]
@@ -4446,11 +4445,11 @@ function CityController:Start()
 		end
 		Act.plans.Meet(state, patch)
 		forget()
-		follow(state)
+		Act.follow(state)
 		Act.meetFloor(state)
 		refresh()
 	end)
-	controllers.TownStore.Event:Connect(onEvent)
+	controllers.TownStore.Event:Connect(Act.onEvent)
 	local hero: any = controllers.InsideController
 	if Inside.On() and hero then
 		-- Taken out of the golem while planning in a cavern
@@ -4508,9 +4507,9 @@ function CityController:Start()
 			end
 		end)
 	end
-	UserInputService.InputBegan:Connect(onBegan)
-	UserInputService.InputChanged:Connect(onChanged)
-	UserInputService.InputEnded:Connect(onEnded)
+	UserInputService.InputBegan:Connect(Act.onBegan)
+	UserInputService.InputChanged:Connect(Act.onChanged)
+	UserInputService.InputEnded:Connect(Act.onEnded)
 	UserInputService.WindowFocusReleased:Connect(function()
 		if isOpen then
 			letGo()

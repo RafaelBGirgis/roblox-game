@@ -869,5 +869,23 @@ Renderer.SetFocus("LeftShoulder")
 run(4)
 check("on the shoulder none of them is there", seen() == "", seen())
 
+-- The game turns its quality down while a storey is looked at: the finer rock must make way for the houses
+do
+	Renderer.SetQuality("Medium")
+	Renderer.SetFocus("Chest")
+	run(8)
+	Renderer.SetFocus("Chest2")
+	run(8)
+	Renderer.SetQuality("Low")
+	run(8)
+	local houses = 0
+	for _, building in three.Buildings do
+		houses += if Renderer.BuildingModel(ME, building.Id) then 1 else 0
+	end
+	local parts, limit = Renderer.Count(ME)
+	check("on Low its houses are still there", houses == #three.Buildings, `{houses} of {#three.Buildings}`)
+	check("within what Low allows", parts <= limit, `{parts} of {limit}`)
+end
+
 print(`storey_run: {passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)
