@@ -139,6 +139,9 @@ local GameConfig = {
 	LoadRetries = 5,
 	LoadRetryDelay = 3,
 	MaxStoredPurchaseIds = 50,
+	PassCheckRetries = 6, -- waits 5, 10, 15... seconds between tries
+	PassCheckRetryDelay = 5,
+	StudioStoreSuffix = "_Studio", -- play-tests in Studio use their own stores, never players' real saves
 
 	-- Leaderboard
 	LeaderboardStoreName = "SkyOrchard_TotalEarned_v1",
@@ -150,7 +153,9 @@ local GameConfig = {
 
 	-- Misc
 	TeleportCooldownSeconds = 5,
-	TutorialSeconds = 120,
+	TutorialSeconds = 600, -- guidance covers one full round, and stops after this long even if unfinished
+	TutorialPedestals = 2, -- the two starting seeds each get a pedestal
+	FirstGrowSeconds = 5, -- plants ripen this fast until the first harvest, so a newcomer is never left waiting
 }
 
 return table.freeze(GameConfig)

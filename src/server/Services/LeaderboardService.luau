@@ -209,7 +209,7 @@ function LeaderboardService.Start(_self: any)
 		buildBoard(board)
 		if DataService.Persistent then
 			local ok, result = pcall(function()
-				return DataStoreService:GetOrderedDataStore(board.StoreName)
+				return DataStoreService:GetOrderedDataStore(DataService:StoreName(board.StoreName))
 			end)
 			if ok then
 				board.Store = result

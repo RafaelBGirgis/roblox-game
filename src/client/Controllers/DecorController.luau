@@ -229,7 +229,7 @@ local function pieceUnderPointer(island: Model, tapRay: Ray?): Model?
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = { folder }
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 400, params)
-	local hit: Instance? = result and result.Instance
+	local hit: any = result and result.Instance
 	while hit and hit.Parent ~= folder do
 		hit = hit.Parent
 	end

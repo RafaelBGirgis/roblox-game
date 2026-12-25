@@ -84,7 +84,7 @@ end
 local function root(thief: Player)
 	local character = thief.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid == nil or character:GetAttribute("Snared") then
+	if character == nil or humanoid == nil or character:GetAttribute("Snared") then
 		return
 	end
 	character:SetAttribute("Snared", true)

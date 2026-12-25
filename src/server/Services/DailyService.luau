@@ -79,7 +79,7 @@ function DailyService.Init(self: any, services: any)
 		end
 	end)
 	DataService.ProfileLoaded:Connect(function(player: Player, data: Types.ProfileData)
-		if isClaimable(data) then
+		if data.TutorialDone and isClaimable(data) then
 			task.wait(4) -- after the welcome/offline messages
 			Remotes.FireClient("Notify", player, "Your daily reward is ready - tap Daily!", "Good")
 		end

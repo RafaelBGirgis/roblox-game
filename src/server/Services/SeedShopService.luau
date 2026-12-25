@@ -76,7 +76,7 @@ local function rollSpecial(now: number): string?
 			break
 		end
 	end
-	local options = {}
+	local options: { string } = {}
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		if seed.Rarity == rarityName and Economy.SeedInSeason(seedId, now) then
@@ -122,7 +122,7 @@ local function rollStock()
 			then `The Sky Merchant docked! Today's special: a {special.Rarity} {special.DisplayName} seed!`
 			elseif rare then `The Sky Merchant docked with a {rare} seed!`
 			else "The Sky Merchant's airship docked with fresh seeds!"
-		Remotes.FireAllClients("Notify", message, "Good")
+		Remotes.FireAllClients("News", message, "Good")
 	end
 	for _, player in Players:GetPlayers() do
 		if DataService:GetData(player) then

@@ -39,7 +39,7 @@ local function rollSeed(): string?
 			break
 		end
 	end
-	local options = {}
+	local options: { string } = {}
 	for _, seedId in SeedConfig.Order do
 		local seed = SeedConfig.ById[seedId]
 		if seed.Rarity == rarity and Economy.SeedInSeason(seedId, os.time()) then
@@ -159,7 +159,7 @@ local function spawnComet()
 	marker.Parent = core
 
 	model.Parent = WorldService.WorldFolder
-	Remotes.FireAllClients("Notify", `A comet is falling toward {label}! First to grab it wins a seed!`, "Good")
+	Remotes.FireAllClients("News", `A comet is falling toward {label}! First to grab it wins a seed!`, "Good")
 	for _, player in Players:GetPlayers() do
 		Remotes.FireClient("Effect", player, "Whoosh")
 	end
@@ -203,7 +203,7 @@ local function spawnComet()
 	task.delay(GameConfig.CometLifetimeSeconds, function()
 		if active == model then
 			clear()
-			Remotes.FireAllClients("Notify", "The comet fizzled out.", "Info")
+			Remotes.FireAllClients("News", "The comet fizzled out.", "Info")
 		end
 	end)
 end

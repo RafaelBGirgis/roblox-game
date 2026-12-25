@@ -174,7 +174,7 @@ end
 
 panels.Shop = {
 	Title = "Seed Stall",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local stock = StateController.Stock
 		if stock == nil then
 			emptyRow(ctx, "Loading stock...")
@@ -222,7 +222,7 @@ panels.Shop = {
 
 panels.Sell = {
 	Title = "Sell Booth",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local groups = groupInventory(ctx.State.Inventory)
 		if #groups == 0 then
 			emptyRow(ctx, "Your bag is empty. Harvest Sprouts to sell them here.")
@@ -256,7 +256,7 @@ panels.Sell = {
 
 panels.Bag = {
 	Title = "Your Bag",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local order = 0
 		ctx.Header.Text = `{#ctx.State.Inventory}/{GameConfig.MaxInventory} Sprouts`
 		for _, seedId in SeedConfig.Order do
@@ -304,7 +304,7 @@ panels.Bag = {
 
 panels.Plant = {
 	Title = "Plant a Seed",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local tileIndex = openContext
 		local order = 0
 		for _, seedId in SeedConfig.Order do
@@ -338,7 +338,7 @@ panels.Plant = {
 
 panels.Place = {
 	Title = "Place a Sprout",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local pedestalIndex = openContext
 		local groups = groupInventory(ctx.State.Inventory)
 		for i, group in groups do
@@ -365,7 +365,7 @@ panels.Place = {
 
 panels.Upgrades = {
 	Title = "Upgrades & Style",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local levels = ctx.State.Upgrades :: any
 		for i, upgradeId in UpgradeConfig.Order do
 			local def = UpgradeConfig.Upgrades[upgradeId]
@@ -494,7 +494,7 @@ end
 
 panels.Daily = {
 	Title = "Daily",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local state = ctx.State :: any
 		local nextIndex = state.DailyRewardIndex or 1
 		local rebirthMultiplier = Economy.RebirthMultiplier(state.Rebirths)
@@ -512,7 +512,33 @@ panels.Daily = {
 			})
 		end
 
-		section("Today's quests", 0)
+		local function dayRow(day: number, reward: RewardConfig.DailyReward, order: number)
+			local isNext = day == nextIndex
+			UI.Row({
+				Title = `Day {day}`,
+				Subtitle = rewardText(reward, rebirthMultiplier),
+				SwatchColor = if isNext then Theme.Gold elseif day < nextIndex then Theme.Good else Theme.Disabled,
+				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
+				ButtonColor = Theme.Good,
+				ButtonEnabled = isNext and state.DailyClaimable,
+				LayoutOrder = order,
+				OnClick = function()
+					Remotes.FireServer("ClaimDaily")
+				end,
+				Parent = ctx.List,
+			})
+		end
+
+		-- The button that opens this says "Daily Reward!", so the reward comes first.
+		section(
+			if state.DailyClaimable
+				then `Login streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
+				else `Login streak: {state.Daily.Streak} day(s)`,
+			0
+		)
+		dayRow(nextIndex, RewardConfig.DailyRewards[nextIndex], 1)
+
+		section("Today's quests", 10)
 		for i, quest in state.Quests or {} do
 			local done = quest.Progress >= quest.Goal
 			UI.Row({
@@ -525,7 +551,7 @@ panels.Daily = {
 				ButtonText = if quest.Claimed then "Done" elseif done then "Claim" else "...",
 				ButtonColor = Theme.Good,
 				ButtonEnabled = done and not quest.Claimed,
-				LayoutOrder = i,
+				LayoutOrder = 10 + i,
 				OnClick = function()
 					Remotes.FireServer("ClaimQuest", quest.Id)
 				end,
@@ -533,27 +559,11 @@ panels.Daily = {
 			})
 		end
 
-		section(
-			if state.DailyClaimable
-				then `Login streak: {state.Daily.Streak} day(s) - claim today to keep it going!`
-				else `Login streak: {state.Daily.Streak} day(s)`,
-			10
-		)
+		section("All login rewards", 30)
 		for day, reward in RewardConfig.DailyRewards do
-			local isNext = day == nextIndex
-			UI.Row({
-				Title = `Day {day}`,
-				Subtitle = rewardText(reward, rebirthMultiplier),
-				SwatchColor = if isNext then Theme.Gold elseif day < nextIndex then Theme.Good else Theme.Disabled,
-				ButtonText = if isNext then (if state.DailyClaimable then "Claim" else "Tomorrow") else nil,
-				ButtonColor = Theme.Good,
-				ButtonEnabled = isNext and state.DailyClaimable,
-				LayoutOrder = 10 + day,
-				OnClick = function()
-					Remotes.FireServer("ClaimDaily")
-				end,
-				Parent = ctx.List,
-			})
+			if day ~= nextIndex then
+				dayRow(day, reward, 30 + day)
+			end
 		end
 
 		local rerolls = state.QuestRerollsLeft or 0
@@ -574,7 +584,7 @@ panels.Daily = {
 
 panels.Index = {
 	Title = "Sprout Index",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local index = ctx.State.Index or {}
 		local found, total = 0, 0
 		for order, seedId in SeedConfig.Order do
@@ -629,7 +639,7 @@ panels.Index = {
 
 panels.Awards = {
 	Title = "Achievements",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local state = ctx.State :: any
 		local unlocked = state.Achievements or {}
 		local progress = state.AchievementProgress or {}
@@ -665,7 +675,7 @@ panels.Awards = {
 
 panels.Rebirth = {
 	Title = "Rebirth",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local cost = Economy.RebirthCost(ctx.State.Rebirths)
 		local now = Economy.RebirthMultiplier(ctx.State.Rebirths)
 		local nextMultiplier = Economy.RebirthMultiplier(ctx.State.Rebirths + 1)
@@ -743,7 +753,7 @@ panels.Rebirth = {
 
 panels.Store = {
 	Title = "Store",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		-- Promo code box
 		local codeRow = UI.new("Frame", {
 			Name = "CodeRow",
@@ -820,7 +830,7 @@ panels.Store = {
 
 panels.Settings = {
 	Title = "Settings",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		local settings = ctx.State.Settings :: any
 		local order = 0
 		local function save(changes: { [string]: any })
@@ -942,7 +952,7 @@ local HELP: { { string } } = {
 
 panels.Help = {
 	Title = "How to play",
-	Build = function(ctx)
+	Build = function(ctx: BuildContext)
 		ctx.Header.Text = "Everything there is to do in Sky Orchard"
 		for i, entry in HELP do
 			local row = UI.Row({
@@ -1251,6 +1261,12 @@ function PanelController.Start(self: any)
 		PanelController.Open(self, name)
 	end)
 	Remotes.OnClientEvent("OpenPicker", function(kind: string, context: number)
+		local state: Types.PlayerState? = StateController.State
+		local groups = if kind == "Place" and state then groupInventory(state.Inventory) else {}
+		if #groups == 1 then
+			Remotes.FireServer("PlaceSprout", context, groups[1].Ids[1]) -- nothing to choose
+			return
+		end
 		PanelController.Open(self, kind, context)
 	end)
 	-- Keep the Seed Stall restock timer ticking without rebuilding the rows.
