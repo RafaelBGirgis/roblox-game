@@ -46,6 +46,9 @@ local AHEAD = 0.6 -- how far before the opening stones are in the way
 local CRUMB = 0.05 -- pieces of stone thinner than this are not worth a part
 local PILE = { 0.92, 0.7, 0.36 } -- where the blocks begin that stand for a cut cylinder, in radii from its middle
 local WIDE_LOOK = 16 -- how many places it tries for that
+local ROCK_WAY = 3 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
+local ROCK_ROOM = 2 -- and a cell of rock under the building itself as so many
+local CAVERN_LOOK = 40 -- how many places it tries in a cavern for one that shuts nothing off
 
 -- The shape of every grid ----------------------------------------------------------------------------------------
 
@@ -61,6 +64,7 @@ type Shape = {
 	Ways: { [number]: Spot }, -- cell → the cell it leads to
 	Heart: { [number]: boolean },
 	Start: string,
+	Searched: string,
 }
 
 local IDS: { GridId } = {}
@@ -87,6 +91,7 @@ for _, id in IDS do
 		Ways = {},
 		Heart = {},
 		Start = "",
+		Searched = "",
 	}
 	nodes += (config.Columns + 2) * (config.Rows + 2)
 end
@@ -160,6 +165,7 @@ for _, shape in shapes do
 		end
 	end
 	shape.Start = table.concat(cells)
+	shape.Searched = if shape.Cavern then (string.gsub(shape.Start, "[^0]", "1")) else shape.Start
 end
 
 local Grid = {
@@ -182,7 +188,7 @@ for id, shape in shapes do
 		Rows = shape.Rows,
 		Count = shape.Count,
 	}
-	outlines[id] = table.freeze(outline)
+	outlines[id] = table.freeze(outline) :: any
 end
 function Grid.Shape(id: GridId): Outline
 	return outlines[id]
@@ -221,9 +227,15 @@ end
 function Grid.NewLand(): { [GridId]: { Cells: string, Found: string } }
 	local land: { [GridId]: { Cells: string, Found: string } } = {}
 	for _, id in IDS do
-		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Start }
+		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Searched }
 	end
 	return land
+end
+
+-- `Found` of a new golem's land: in caves and caverns "1" for every cell that is open from birth, "0" for rock that
+-- nobody has looked into yet. On a deck it means nothing and is the start itself.
+function Grid.Searched(id: GridId): string
+	return shapes[id].Searched
 end
 
 function Grid.IsHeart(id: GridId, cell: number): boolean
@@ -244,8 +256,36 @@ function Grid.Set(cells: string, cell: number, character: string): string
 end
 
 -- The character a tool leaves in a cell. Clear leaves free ground on a deck, but a dug cell in a cave: name the grid for that.
+-- In a cavern Dig, Floor and Clear leave open floor; where a spring feeds a pool ask Grid.Paints.
 function Grid.Leaves(tool: Tool, id: GridId?): string
+	if id and shapes[id].Cavern and (tool == "Dig" or tool == "Floor") then
+		return "."
+	end
 	return if tool == "Clear" and id and not shapes[id].Deck then "1" else LEAVES[tool]
+end
+
+-- Where a found spring keeps a pool in a cavern (INNER.md): Shared/Inner tells, because it knows the places.
+local feeds: ((state: State, id: GridId, cell: number) -> boolean)? = nil
+function Grid.Springs(ask: (state: State, id: GridId, cell: number) -> boolean)
+	feeds = ask
+end
+
+-- Whether a spring feeds this cell of a cavern: dug, it is a pool; with a timber floor over it, Clear gives the pool back.
+function Grid.IsFed(state: State, id: GridId, cell: number): boolean
+	return shapes[id].Cavern and feeds ~= nil and feeds(state, id, cell)
+end
+
+-- The character a stroke that Grid.CanPaint allows leaves in this very cell: as Grid.Leaves, but in a cavern a pool
+-- where a spring feeds the cell that is dug or cleared.
+function Grid.Paints(state: State, id: GridId, cell: number, tool: Tool): string
+	if (tool == "Dig" or tool == "Clear") and Grid.IsFed(state, id, cell) then
+		local land = state.Land[id]
+		local now = string.byte(if land then land.Cells else shapes[id].Start, cell)
+		if now == ROCK or now == FREE then
+			return "w"
+		end
+	end
+	return Grid.Leaves(tool, id)
 end
 
 -- Whether a cell of a cave is open, with a floor or without. Of a cavern's cells: whether it is not rock.
@@ -934,14 +974,147 @@ local function canUnfloor(state: State, shape: Shape, cells: string, cell: numbe
 	return true, nil
 end
 
+-- Caverns: the floor that diggers can walk to. They walk on floor, roads and through pools, from the cavern's ways and
+-- from the heart; a pocket that was shut off by filling is out of reach. Kept until the cavern's cells change.
+type Trodden = { Cells: string, Reach: buffer } -- one byte per cell, 1 = they get there
+local trodden: { [State]: { [GridId]: Trodden } } = setmetatable({}, { __mode = "k" }) :: any
+local tread: { number } = {}
+
+local function troddenOf(state: State, shape: Shape, cells: string): buffer
+	local all = trodden[state]
+	if all == nil then
+		all = {}
+		trodden[state] = all
+	end
+	local known = all[shape.Id]
+	if known and known.Cells == cells then
+		return known.Reach
+	end
+	local reach = if known then known.Reach else buffer.create(shape.Count + 1)
+	buffer.fill(reach, 0, 0)
+	local columns, count = shape.Columns, shape.Count
+	local tail = 0
+	local function step(cell: number)
+		if buffer.readu8(reach, cell) == 0 and string.byte(cells, cell) ~= ROCK then
+			buffer.writeu8(reach, cell, 1)
+			tail += 1
+			tread[tail] = cell
+		end
+	end
+	for cell in shape.Ways do
+		step(cell)
+	end
+	for cell in shape.Heart do
+		step(cell)
+	end
+	local head = 0
+	while head < tail do
+		head += 1
+		local cell = tread[head]
+		local column = (cell - 1) % columns
+		if column > 0 then
+			step(cell - 1)
+		end
+		if column < columns - 1 then
+			step(cell + 1)
+		end
+		if cell > columns then
+			step(cell - columns)
+		end
+		if cell + columns <= count then
+			step(cell + columns)
+		end
+	end
+	all[shape.Id] = { Cells = cells, Reach = reach }
+	return reach
+end
+
+-- Whether a cell of a cavern touches floor that diggers can walk to
+local function touchesTrodden(state: State, shape: Shape, cells: string, cell: number): boolean
+	local reach = troddenOf(state, shape, cells)
+	local columns = shape.Columns
+	local column = (cell - 1) % columns
+	return (column > 0 and buffer.readu8(reach, cell - 1) == 1)
+		or (column < columns - 1 and buffer.readu8(reach, cell + 1) == 1)
+		or (cell > columns and buffer.readu8(reach, cell - columns) == 1)
+		or (cell + columns <= shape.Count and buffer.readu8(reach, cell + columns) == 1)
+end
+
+-- Whether diggers can walk to this cell of a cavern: floor, road or pool that is joined to a way or to the heart.
+-- Always false in caves and on decks.
+function Grid.IsTrodden(state: State, id: GridId, cell: number): boolean
+	local shape = shapes[id]
+	return shape.Cavern
+		and Grid.IsCell(id, cell)
+		and buffer.readu8(troddenOf(state, shape, cellsOf(state, id)), cell) == 1
+end
+
+-- A stroke in a cavern: Dig, Fill, Road, Clear, and Floor over a pool (CAVERNS.md)
+local function canPaintCavern(state: State, shape: Shape, cell: number, tool: Tool): (boolean, string?)
+	local id = shape.Id
+	if tool == "Water" or tool == "Wall" then
+		return false, nil
+	end
+	local cells = cellsOf(state, id)
+	local now = string.byte(cells, cell)
+	if tool == "Dig" then
+		if now ~= ROCK then
+			return false, nil
+		elseif not touchesTrodden(state, shape, cells, cell) then
+			return false, "Dig from the edge of a cave."
+		end
+		return true, nil
+	elseif now == NOTHING then
+		return false, nil
+	elseif tool == "Floor" then
+		if now == ROCK then
+			return false, "Dig there first."
+		end
+		return now == WATER, nil
+	elseif tool == "Road" then
+		if now == ROAD then
+			return false, nil
+		elseif now == ROCK then
+			return false, "Dig there first."
+		elseif now == WATER then
+			return false, "Lay a floor over the pool first."
+		end
+	elseif tool == "Clear" then
+		-- A road back to floor, and a timber floor off the pool it covers
+		if now ~= ROAD and not (now == FREE and Grid.IsFed(state, id, cell)) then
+			return false, nil
+		end
+	elseif tool == "Fill" then
+		if now == ROCK then
+			return false, nil
+		elseif now == ROAD and not shape.Ways[cell] then
+			return false, "Clear the road first."
+		elseif now == WATER then
+			return false, "Lay a floor over the pool first."
+		end
+	end
+	if shape.Heart[cell] then
+		return false, "Your heart needs that space."
+	elseif shape.Ways[cell] then
+		return false, "People need that way."
+	end
+	local standing = Grid.BuildingAt(id, state.Buildings, cell)
+	if standing then
+		return false, `The {CityConfig[standing.Kind].Name} is in the way.`
+	end
+	return true, nil
+end
+
 -- Whether a cell of rock may be marked for digging: as CanPaint with Dig, but it need not touch open ground yet. It does not
 -- look at the marks there are.
 function Grid.CanMark(state: State, id: GridId, cell: number): (boolean, string?)
 	local shape = shapes[id]
-	if shape == nil or shape.Deck or not Grid.IsCell(id, cell) then
+	if shape == nil or (shape.Deck and not shape.Cavern) or not Grid.IsCell(id, cell) then
 		return false, nil
 	elseif not isOpen(state, id) then
 		return false, closed(id)
+	elseif shape.Cavern then
+		return string.byte(cellsOf(state, id), cell) == ROCK, nil
 	end
 	return canGo(shape, cellsOf(state, id), state.Buildings, cell)
 end
@@ -951,10 +1124,15 @@ function Grid.CanPaint(state: State, id: GridId, cell: number, tool: Tool): (boo
 	local shape = shapes[id]
 	if shape == nil or not Grid.IsCell(id, cell) or LEAVES[tool] == nil then
 		return false, nil
-	elseif not shape.Deck and not IN_CAVES[tool] or shape.Deck and tool ~= "Clear" and IN_CAVES[tool] then
+	elseif
+		not shape.Cavern
+		and (not shape.Deck and not IN_CAVES[tool] or shape.Deck and tool ~= "Clear" and IN_CAVES[tool])
+	then
 		return false, nil
 	elseif not isOpen(state, id) then
 		return false, closed(id)
+	elseif shape.Cavern then
+		return canPaintCavern(state, shape, cell, tool)
 	end
 	local cells = cellsOf(state, id)
 	if tool == "Dig" then
@@ -1764,12 +1942,204 @@ local function roomInCave(
 	return spare, 0, spareCells
 end
 
+-- In a cavern: free floor or rock for all of the building, and a way for a road from the town's roads or the heart to
+-- its door, over floor or through rock. Gives the plot, the turn, the cells to paint as road and the rock to dig first.
+local function roomInCavern(
+	state: State,
+	shape: Shape,
+	kind: string,
+	walks: ((cell: number) -> boolean)?
+): (number?, number, { number }, { number })
+	local cells, columns, count = cellsOf(state, shape.Id), shape.Columns, shape.Count
+	if kind == "Gatehouse" then
+		return nil, 0, {}, {}
+	end
+	local taken: { [number]: boolean } = {}
+	for _, building in state.Buildings do
+		if building.Grid == shape.Id then
+			for _, cell in list(shape, bounds(shape, building.Kind, building.Plot, building.Turn)) do
+				taken[cell] = true
+			end
+		end
+	end
+	for cell in shape.Heart do
+		taken[cell] = true
+	end
+	for cell in shape.Ways do
+		taken[cell] = true
+	end
+	local joins: (cell: number) -> boolean = walks or function(_: number): boolean
+		return true
+	end
+	-- What a road to each cell costs, and the cell before it on the cheapest way; `avoid` are cells it may not take
+	local function costs(avoid: { [number]: boolean }?): ({ [number]: number }, { [number]: number })
+		local cost: { [number]: number } = {}
+		local from: { [number]: number } = {}
+		local levels: { { number } } = { {} }
+		for cell = 1, count do
+			local ground = string.byte(cells, cell)
+			if
+				(ground == ROAD or (ground == FREE and shape.Heart[cell]))
+				and joins(cell)
+				and not (avoid and avoid[cell])
+			then
+				cost[cell], from[cell] = 0, 0
+				table.insert(levels[1], cell)
+			end
+		end
+		local level = 1
+		while level <= #levels do
+			local line = levels[level]
+			local index = 1
+			while index <= #line do
+				local cell = line[index]
+				index += 1
+				if cost[cell] ~= level - 1 then
+					continue -- a cheaper way was found since
+				end
+				for _, next in beside(shape, cell) do
+					local ground = string.byte(cells, next)
+					local more = if ground == ROAD
+						then 0
+						elseif ground == FREE then 1
+						elseif ground == ROCK then ROCK_WAY
+						else -1
+					if more < 0 or taken[next] or (avoid and avoid[next]) then
+						continue
+					end
+					local total = level - 1 + more
+					if cost[next] == nil or cost[next] > total then
+						cost[next], from[next] = total, cell
+						for at = #levels + 1, total + 1 do
+							levels[at] = {}
+						end
+						table.insert(levels[total + 1], next)
+					end
+				end
+			end
+			level += 1
+		end
+		return cost, from
+	end
+	local cost = costs(nil)
+	local before = 0
+	for _ in cost do
+		before += 1
+	end
+	local fit = CityConfig[kind].Fit
+	local anySide = fit.W == 1 and fit.D == 1
+	local found: { Candidate } = {}
+	for plot = 1, count do
+		if taken[plot] then
+			continue
+		end
+		for turn = 0, if anySide then 0 else 3 do
+			local left, right, bottom, top = bounds(shape, kind, plot, turn)
+			if left < 1 or right > columns or bottom < 1 or top > shape.Rows then
+				continue
+			end
+			local free, rock = true, 0
+			for row = bottom, top do
+				for column = left, right do
+					local cell = (row - 1) * columns + column
+					local ground = string.byte(cells, cell)
+					if taken[cell] or (ground ~= FREE and ground ~= ROCK) then
+						free = false
+						break
+					end
+					rock += if ground == ROCK then 1 else 0
+				end
+				if not free then
+					break
+				end
+			end
+			if not free or (needsWater(kind) and Grid.Beside(state, shape.Id, kind, plot, turn, "w") == 0) then
+				continue
+			end
+			local near, door = math.huge, 0
+			for side = turn, if anySide then 3 else turn do
+				for _, cell in Grid.Front(shape.Id, kind, plot, side) do
+					local there = cost[cell]
+					if there and there < near then
+						near, door = there, cell
+					end
+				end
+			end
+			if door > 0 then
+				table.insert(
+					found,
+					{ Plot = plot, Turn = turn, Cost = near + rock * ROCK_ROOM, Near = near, Door = door }
+				)
+			end
+		end
+	end
+	table.sort(found, byCost)
+	local spare: number?, spareTurn: number, spareRoads: { number }, spareDig: { number } = nil, 0, {}, {}
+	for index, place in found do
+		if index > (if spare then WIDE_LOOK else CAVERN_LOOK) then
+			break
+		end
+		local own = Grid.Footprint(shape.Id, kind, place.Plot, place.Turn)
+		local avoid: { [number]: boolean } = {}
+		for _, cell in own do
+			avoid[cell] = true
+		end
+		local around, from = costs(avoid)
+		if around[place.Door] == nil then
+			continue
+		end
+		local roads: { number }, dig: { number } = {}, {}
+		local cell = place.Door
+		while cell ~= 0 do
+			local ground = string.byte(cells, cell)
+			if ground ~= ROAD and not shape.Heart[cell] then
+				table.insert(roads, 1, cell)
+			end
+			if ground == ROCK then
+				table.insert(dig, 1, cell)
+			end
+			cell = from[cell]
+		end
+		-- Then its own ground, from the door inwards
+		local doorColumn, doorRow = (place.Door - 1) % columns, (place.Door - 1) // columns
+		local rock: { number } = {}
+		for _, one in own do
+			if string.byte(cells, one) == ROCK then
+				table.insert(rock, one)
+			end
+		end
+		table.sort(rock, function(a: number, b: number): boolean
+			local farA = math.abs((a - 1) % columns - doorColumn) + math.abs((a - 1) // columns - doorRow)
+			local farB = math.abs((b - 1) % columns - doorColumn) + math.abs((b - 1) // columns - doorRow)
+			if farA ~= farB then
+				return farA < farB
+			end
+			return a < b
+		end)
+		table.move(rock, 1, #rock, #dig + 1, dig)
+		-- Rather not where it would shut off a door, or the rock beyond
+		local still = 0
+		for _ in around do
+			still += 1
+		end
+		if before - still <= #own + SHUT_OFF then
+			return place.Plot, place.Turn, roads, dig
+		elseif spare == nil then
+			spare, spareTurn, spareRoads, spareDig = place.Plot, place.Turn, roads, dig
+		end
+	end
+	return spare, spareTurn, spareRoads, spareDig
+end
+
 -- Where a building can stand after little work: its plot and turn, and the cells to dig (cave) or to paint as road (deck)
 -- first, in an order that works. nil when there is no such place without filling in or taking something down.
-function Grid.FindRoom(state: State, id: GridId, kind: string): (number?, number, { number })
+-- In a cavern both are needed: the third result is the road, as on a deck, and a fourth one the rock to dig before that,
+-- the way to the door first. On decks and in caves there is no fourth.
+function Grid.FindRoom(state: State, id: GridId, kind: string): (number?, number, { number }, { number }?)
 	local shape, config = shapes[id], CityConfig[kind]
-	if not isOpen(state, id) or config.Place == (if shape.Deck then "Cave" else "Deck") then
-		return nil, 0, {}
+	local wrong = if shape.Cavern then "Deck" elseif shape.Deck then "Cave" else "Deck"
+	if not isOpen(state, id) or config.Place == wrong then
+		return nil, 0, {}, nil
 	end
 	-- From what is joined to the heart, if anything here is
 	local memory = known(state)
@@ -1784,10 +2154,16 @@ function Grid.FindRoom(state: State, id: GridId, kind: string): (number?, number
 			return joined[cell]
 		end
 	end
-	if shape.Deck then
-		return roomOnDeck(state, shape, kind, walks)
+	if shape.Cavern then
+		return roomInCavern(state, shape, kind, walks)
 	end
-	return roomInCave(state, shape, kind, walks)
+	local plot, turn, cells
+	if shape.Deck then
+		plot, turn, cells = roomOnDeck(state, shape, kind, walks)
+	else
+		plot, turn, cells = roomInCave(state, shape, kind, walks)
+	end
+	return plot, turn, cells, nil
 end
 
 -- Kingdoms made by hand -----------------------------------------------------------------------------------------------

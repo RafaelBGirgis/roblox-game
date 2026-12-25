@@ -5,7 +5,29 @@ return function(h)
 	local Grid = h.load("Grid")
 	local GridConfig = h.load("Config/GridConfig")
 	local CityConfig = h.load("Config/CityConfig")
-	local expect, test, check = h.expect, h.test, h.check
+	local Inner = h.load("Inner")
+	local InnerConfig = h.load("Config/InnerConfig")
+	local KingdomSim = h.load("Sim/KingdomSim")
+	local TownConfig = h.load("Config/TownConfig")
+	local DIG = TownConfig.Kingdom.Digging
+	local DT = TownConfig.StepSeconds
+	local CALM = {
+		Speed = 0,
+		Impact = 0,
+		Rain = 0,
+		Sun = 0.9,
+		Cold = 0,
+		Submerged = 0,
+		StillSeconds = 0,
+		Night = false,
+		Friend = false,
+	}
+	local test, check = h.test, h.check
+
+	-- Two values that must be the same
+	local function expect(actual, expected)
+		check(actual == expected, `expected {expected}, got {actual}`)
+	end
 
 	local CAVERNS = { "Chest", "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" }
 	local DECKS = { "LeftShoulder", "RightShoulder", "Back", "Crown" }
@@ -342,7 +364,7 @@ return function(h)
 		fill(state, "Chest", 4, 10, 30, 36, ".")
 		local alone = add(state, "Chest", "House", 7, 33, 0)
 		local reach = Grid.Reach(state)
-		expect(reach[onRoad.Id], 9)
+		expect(reach[onRoad.Id], 8)
 		expect(reach[atHeart.Id], 0)
 		expect(reach[alone.Id], nil)
 		-- A road from the hollow to the door in the right side opens the right shoulder
@@ -354,5 +376,406 @@ return function(h)
 		-- Stairs at the back lead up into the skull
 		fill(state, "Chest", 24, 24, 27, 44, "r")
 		check(Grid.Reached(state).Skull, "by road to the stairs")
+	end)
+
+	-- Digging and painting, through KingdomSim as a player does it -------------------------------------------------------
+
+	local function kingdom(townId)
+		local state = KingdomSim.new(townId or -5, "Test")
+		for good in state.Goods do
+			state.Goods[good] = math.max(state.Goods[good], state.Limits[good] * 0.5)
+		end
+		return state
+	end
+
+	local function run(state, seconds)
+		local events = {}
+		for _ = 1, math.ceil(seconds / DT) do
+			for _, event in KingdomSim.Step(state, CALM, DT) do
+				table.insert(events, event)
+			end
+		end
+		return events
+	end
+
+	local function now(state, id, column, row)
+		local cell = Grid.Cell(id, column, row)
+		return string.sub(state.Land[id].Cells, cell, cell)
+	end
+
+	local function box(id, left, right, bottom, top)
+		local cells = {}
+		for row = bottom, top do
+			for column = left, right do
+				table.insert(cells, Grid.Cell(id, column, row))
+			end
+		end
+		return cells
+	end
+
+	-- A town with a spring in its chest that no other place lies beside, and that spring
+	local function withSpring()
+		for townId = 1, 40 do
+			for _, spot in Inner.Spots(townId, "Chest") do
+				if spot.Id == "Spring" then
+					return kingdom(townId), spot
+				end
+			end
+		end
+		error("no town with a spring")
+	end
+
+	test("a new kingdom has cavern land, and the tools of a cavern", function()
+		local state = kingdom()
+		expect(#state.Land.Chest.Cells, 48 * 44)
+		expect(state.Land.Chest.Cells, Grid.Start("Chest"))
+		expect(Grid.Leaves("Dig", "Chest"), ".")
+		expect(Grid.Leaves("Fill", "Chest"), "0")
+		expect(Grid.Leaves("Road", "Chest"), "r")
+		expect(Grid.Leaves("Clear", "Chest"), ".")
+		expect(Grid.Leaves("Floor", "Chest"), ".")
+		expect(Grid.Leaves("Clear", "LeftShoulder"), ".")
+		expect(Grid.Leaves("Wall", "LeftShoulder"), "#")
+		-- No water and no kingdom wall in a cavern, by no stroke
+		local floor = Grid.Cell("Chest", 19, 22)
+		for _, tool in { "Water", "Wall" } do
+			local can, reason = Grid.CanPaint(state, "Chest", floor, tool)
+			check(not can and reason == nil, tool)
+			expect((KingdomSim.Paint(state, "Chest", { floor }, tool)), 0)
+		end
+		expect(state.Land.Chest.Cells, Grid.Start("Chest"))
+	end)
+
+	test("Dig only marks; people dig what touches floor they can walk to, in time", function()
+		local state = kingdom()
+		local cells = box("Chest", 13, 18, 20, 25) -- west of the start cavern, some of it open already
+		local rock = {}
+		for _, cell in cells do
+			if string.sub(state.Land.Chest.Cells, cell, cell) == "0" then
+				table.insert(rock, cell)
+			end
+		end
+		check(#rock >= 20, `{#rock} cells of rock`)
+		local far = Grid.Cell("Chest", 4, 40)
+		local before, stone = state.Land.Chest.Cells, state.Goods.Stone
+		expect((KingdomSim.Paint(state, "Chest", cells, "Dig")), #rock)
+		expect((KingdomSim.Paint(state, "Chest", { far }, "Dig")), 1) -- marked, though nothing touches it yet
+		expect(state.Land.Chest.Cells, before)
+		expect(#state.Marks.Chest, #rock + 1)
+		check(KingdomSim.CanPaint(state, "Chest", far, "Dig"), "rock anywhere may be marked")
+		check(not KingdomSim.CanPaint(state, "Chest", Grid.Cell("Chest", 19, 22), "Dig"), "floor is not marked")
+		local can, reason = Grid.CanPaint(state, "Chest", far, "Dig")
+		check(not can and reason and string.find(reason, "edge"), "it can't be dug before floor touches it")
+		local events = run(state, 3)
+		local told = 0
+		for _, event in events do
+			if event.Kind == "Painted" and event.Id == "Dig" then
+				expect(event.Grid, "Chest")
+				told += #event.Cells
+				for _, cell in event.Cells do
+					local dug = string.sub(state.Land.Chest.Cells, cell, cell)
+					check(dug == "." or dug == "w", `a dug cell holds {dug}`)
+				end
+			end
+		end
+		check(
+			told >= 12 and told < #rock + 1,
+			`{told} cells after three seconds, {#events} events, dug {state.Totals.Dug}, marks {#state.Marks.Chest}`
+		)
+		expect(state.Totals.Dug, told)
+		run(state, 120)
+		for _, cell in rock do
+			check(Grid.IsDug(state.Land.Chest.Cells, cell), "all of the room is dug")
+		end
+		expect(#state.Marks.Chest, 1)
+		expect(string.sub(state.Land.Chest.Cells, far, far), "0")
+		expect(state.Digging, nil)
+		check(state.Goods.Stone > stone, "the rock gave stone")
+		-- Slower once the first cells are done, and never quicker than the most
+		state.Totals.Dug = 1000
+		local more = box("Chest", 7, 12, 20, 25)
+		KingdomSim.Paint(state, "Chest", more, "Dig")
+		run(state, 10)
+		local dug = 0
+		for _, cell in more do
+			dug += if Grid.IsDug(state.Land.Chest.Cells, cell) then 1 else 0
+		end
+		check(dug >= 2 and dug <= 10 * DIG.Most + 4, `{dug} cells in ten seconds`)
+		check(state.DigRate >= DIG.Least and state.DigRate <= DIG.Most, `{state.DigRate} cells a second`)
+	end)
+
+	test("diggers walk on floor, roads and through pools, but not into a pocket that was shut off", function()
+		local state = kingdom()
+		local cells = state.Land.Chest.Cells
+		-- A pocket of floor in the rock that touches nothing
+		for _, cell in box("Chest", 5, 7, 5, 7) do
+			cells = Grid.Set(cells, cell, ".")
+		end
+		state.Land.Chest.Cells = cells
+		check(not Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 6, 6)), "nobody gets into the pocket")
+		check(Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 19, 22)), "the start cavern")
+		check(Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 24, 3)), "the first road")
+		check(not Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 3, 3)), "rock")
+		check(not Grid.IsTrodden(state, "LeftShoulder", 5), "a deck is not dug")
+		local beside = Grid.Cell("Chest", 8, 6)
+		local can, reason = Grid.CanPaint(state, "Chest", beside, "Dig")
+		check(not can and reason ~= nil, "rock beside the pocket can't be dug")
+		-- Rock beside a door of the chest can: people come in there
+		check(Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 2, 22), "Dig"), "from the door in the left side")
+		check(Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 23, 5), "Dig"), "from the first road")
+		check(Grid.CanPaint(state, "LeftArm", Grid.Cell("LeftArm", 11, 2), "Dig") == false, "a closed cavern")
+		state.Open.LeftArm = true
+		check(Grid.CanPaint(state, "LeftArm", Grid.Cell("LeftArm", 11, 2), "Dig"), "from the mouth of the arm")
+		check(not Grid.CanPaint(state, "LeftArm", Grid.Cell("LeftArm", 11, 3), "Dig"), "one cell at a time")
+		-- A tunnel from the road reaches the pocket: then it is trodden, and what touches it can go
+		local tunnel = box("Chest", 8, 23, 6, 6)
+		expect(KingdomSim.DigNow(state, "Chest", tunnel), #tunnel)
+		check(Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 6, 6)), "the pocket is joined")
+		check(Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 4, 6), "Dig"), "and dug from")
+		-- Through a pool as well
+		state.Land.Chest.Cells = Grid.Set(state.Land.Chest.Cells, Grid.Cell("Chest", 15, 6), "w")
+		check(Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 6, 6)), "they wade")
+		-- Filled in, it is cut off again
+		expect((KingdomSim.Paint(state, "Chest", { Grid.Cell("Chest", 12, 6) }, "Fill")), 1)
+		check(not Grid.IsTrodden(state, "Chest", Grid.Cell("Chest", 6, 6)), "shut off again")
+		check(not Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 4, 6), "Dig"), "nothing to dig from")
+	end)
+
+	test("Fill, Road and Clear: a mistake is repaired, a road costs wood and gives it back", function()
+		local state = kingdom()
+		local room = box("Chest", 12, 17, 28, 33)
+		KingdomSim.DigNow(state, "Chest", box("Chest", 18, 18, 23, 30)) -- a passage from the start cavern
+		KingdomSim.DigNow(state, "Chest", room)
+		expect(now(state, "Chest", 14, 30), ".")
+		local wood = state.Goods.Wood
+		-- Roads
+		local street = box("Chest", 12, 17, 30, 30)
+		expect((KingdomSim.Paint(state, "Chest", street, "Road")), 6)
+		expect(now(state, "Chest", 14, 30), "r")
+		expect(state.Goods.Wood, wood - 6 * TownConfig.Kingdom.Paint.Road.Wood)
+		expect((KingdomSim.Paint(state, "Chest", street, "Road")), 0)
+		local can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 5, 5), "Road")
+		check(not can and string.find(reason, "Dig"), "no road on rock")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 24, 22), "Road")
+		check(not can and string.find(reason, "heart"), "no road in the heart")
+		-- Fill: floor with nothing on it, not a road, not a way, not the heart
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 14, 30), "Fill")
+		check(not can and string.find(reason, "Clear"), "a road is cleared before it is filled")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 24, 1), "Fill")
+		check(not can and string.find(reason, "way"), "the mouth stays")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 24, 22), "Fill")
+		check(not can and string.find(reason, "heart"), "the heart stays")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 5, 5), "Fill")
+		check(not can and reason == nil, "rock is rock")
+		expect((KingdomSim.Paint(state, "Chest", { Grid.Cell("Chest", 12, 28) }, "Fill")), 1)
+		expect(now(state, "Chest", 12, 28), "0")
+		-- and it can be dug again, without a second find
+		local stone = state.Goods.Stone
+		expect(KingdomSim.DigNow(state, "Chest", { Grid.Cell("Chest", 12, 28) }), 1)
+		expect(now(state, "Chest", 12, 28), ".")
+		expect(state.Goods.Stone, stone)
+		-- Clear: the road comes up and the wood comes back; floor stays floor
+		expect((KingdomSim.Paint(state, "Chest", street, "Clear")), 6)
+		expect(now(state, "Chest", 14, 30), ".")
+		expect(state.Goods.Wood, wood)
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 14, 30), "Clear")
+		check(not can and reason == nil, "nothing to clear on plain floor")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 24, 5), "Clear")
+		check(can, "the first road can be cleared")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 24, 1), "Clear")
+		check(not can and string.find(reason, "way"), "but not the mouth")
+		-- Floor is for pools only
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 14, 30), "Floor")
+		check(not can and reason == nil, "no floor on floor")
+		can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 5, 5), "Floor")
+		check(not can and string.find(reason, "Dig"), "no floor on rock")
+		-- Under a building nothing changes
+		local built = KingdomSim.Build(state, "House", "Chest", Grid.Cell("Chest", 14, 32), 0)
+		check(built, "a house in the room")
+		for _, tool in { "Fill", "Road" } do
+			can, reason = Grid.CanPaint(state, "Chest", Grid.Cell("Chest", 14, 32), tool)
+			check(not can and string.find(reason, "in the way"), `{tool} under a house: {reason}`)
+		end
+	end)
+
+	test("a spring found in the rock leaves a pool; a timber floor covers it and Clear gives it back", function()
+		local state, spot = withSpring()
+		-- Laid out rather than played: a tunnel straight to it from the start cavern
+		local way = {}
+		local c, r = 25, 22
+		local below = spot.Bottom > r
+		local column, row = spot.Left, if below then spot.Bottom else spot.Top
+		while r ~= row - (if below then 1 else -1) do
+			r += if row > r then 1 else -1
+			table.insert(way, Grid.Cell("Chest", c, r))
+		end
+		while c ~= column do
+			c += if column > c then 1 else -1
+			table.insert(way, Grid.Cell("Chest", c, r))
+		end
+		table.insert(way, Grid.Cell("Chest", column, row))
+		KingdomSim.DigNow(state, "Chest", way)
+		check(Inner.IsFound(state, spot), "the spring is found")
+		local first = Grid.Cell("Chest", column, row)
+		expect(string.sub(state.Land.Chest.Cells, first, first), "w")
+		check(Grid.IsFed(state, "Chest", first), "the spring feeds it")
+		check(Grid.Valid("Chest", state.Land.Chest.Cells), "pools are valid land")
+		-- The rest of the spring fills as it is dug
+		KingdomSim.DigNow(state, "Chest", spot.Cells)
+		for _, cell in spot.Cells do
+			expect(string.sub(state.Land.Chest.Cells, cell, cell), "w")
+		end
+		check(Inner.Yields(state).Water > 0, "and it gives water for ever")
+		-- No building, no road and no filling in a pool
+		local can, reason = Grid.CanPaint(state, "Chest", first, "Road")
+		check(not can and string.find(reason, "floor"), "no road through a pool")
+		can, reason = Grid.CanPaint(state, "Chest", first, "Fill")
+		check(not can and string.find(reason, "floor"), "a pool is not filled")
+		local fits, why = Grid.Fits(state, "Chest", "Lantern", first, 0)
+		check(not fits and string.find(why, "wet"), "nothing stands in a pool")
+		-- A timber floor: costs a little wood, then it is floor like any other
+		local wood = state.Goods.Wood
+		expect((KingdomSim.Paint(state, "Chest", spot.Cells, "Floor")), #spot.Cells)
+		expect(state.Goods.Wood, wood - #spot.Cells * TownConfig.Kingdom.Paint.Floor.Wood)
+		for _, cell in spot.Cells do
+			expect(string.sub(state.Land.Chest.Cells, cell, cell), ".")
+		end
+		check(Grid.Fits(state, "Chest", "Lantern", first, 0), "now a lantern stands there")
+		expect((KingdomSim.Paint(state, "Chest", { first }, "Road")), 1)
+		expect((KingdomSim.Paint(state, "Chest", { first }, "Clear")), 1) -- the road goes
+		expect(string.sub(state.Land.Chest.Cells, first, first), ".")
+		expect((KingdomSim.Paint(state, "Chest", { first }, "Clear")), 1) -- then the timber
+		expect(string.sub(state.Land.Chest.Cells, first, first), "w")
+		expect((KingdomSim.Paint(state, "Chest", { first }, "Clear")), 0)
+		-- Not from under a building
+		local other = spot.Cells[2]
+		state.MostPeople = 100
+		local built, whyNot = KingdomSim.Build(state, "Lantern", "Chest", other, 0)
+		check(built, `a lantern on the timber: {whyNot}`)
+		can, reason = Grid.CanPaint(state, "Chest", other, "Clear")
+		check(not can and string.find(reason, "in the way"), "the timber stays under it")
+		check(Inner.Yields(state).Water > 0, "the spring still gives")
+	end)
+
+	test("an old chamber opens whole as floor, also where a building is planned", function()
+		local state, spot
+		for townId = 1, 60 do
+			for _, one in Inner.Spots(townId, "Chest") do
+				if one.Id == "OldChamber" and not spot then
+					state, spot = kingdom(townId), one
+				end
+			end
+		end
+		check(spot ~= nil, "a town with an old chamber in its chest")
+		-- Laid out: floor from the start cavern to one cell beside the chamber
+		local cells = state.Land.Chest.Cells
+		-- From the heart towards its row first, so that the way never crosses the chamber itself
+		local c, r = 25, 22
+		local below = spot.Bottom > r
+		local column, row = spot.Left, if below then spot.Bottom - 1 else spot.Top + 1
+		local first = Grid.Cell("Chest", spot.Left, if below then spot.Bottom else spot.Top)
+		while r ~= row do
+			r += if row > r then 1 else -1
+			cells = Grid.Set(cells, Grid.Cell("Chest", c, r), ".")
+		end
+		while c ~= column do
+			c += if column > c then 1 else -1
+			cells = Grid.Set(cells, Grid.Cell("Chest", c, r), ".")
+		end
+		state.Land.Chest.Cells = cells
+		local coins = state.Coins
+		state.Totals.Dug = 0
+		local marked, whyNot = KingdomSim.Paint(state, "Chest", { first }, "Dig")
+		check(
+			marked == 1,
+			`marked {marked}: {whyNot}; spot {spot.Left},{spot.Bottom}..{spot.Right},{spot.Top}, town {state.TownId}`
+		)
+		local events = run(state, 2)
+		for _, cell in spot.Cells do
+			expect(string.sub(state.Land.Chest.Cells, cell, cell), ".")
+		end
+		check(state.Coins > coins, "its coins are ours")
+		local found = 0
+		for _, event in events do
+			found += if event.Kind == "Found" and event.Id == "OldChamber" then 1 else 0
+		end
+		local kinds = {}
+		for _, event in events do
+			table.insert(kinds, event.Kind .. ":" .. tostring(event.Id))
+		end
+		check(found == 1, table.concat(kinds, " "))
+		expect(state.Totals.Dug, #spot.Cells)
+		expect(#spot.Cells, InnerConfig.Places.OldChamber.Wide * InnerConfig.Places.OldChamber.High)
+		local fits, whyNot = Grid.Fits(state, "Chest", "House", Grid.Cell("Chest", spot.Left + 1, spot.Bottom + 1), 0)
+		check(fits, `a ready room: {whyNot}`)
+	end)
+
+	test("FindRoom: a place with a road to its door, and the rock to dig for it; towns grow by it", function()
+		for seed = 1, 3 do
+			local state = kingdom(seed)
+			state.MostPeople = 2000
+			for _, id in Grid.Ids do
+				state.Open[id] = true
+			end
+			-- Roads from the hollow to the stairs into the skull and to the door of the left leg
+			local chest = state.Land.Chest.Cells
+			for row = 27, 43 do
+				chest = Grid.Set(chest, Grid.Cell("Chest", 24, row), "r")
+			end
+			for column = 2, 23 do
+				chest = Grid.Set(chest, Grid.Cell("Chest", column, 43), "r")
+			end
+			state.Land.Chest.Cells = chest
+			check(Grid.Reached(state).Skull and Grid.Reached(state).LeftLeg, "the skull and the leg are joined")
+			local kinds = { "House", "House", "Storehouse", "MushroomCellar", "House", "Lantern", "Tavern", "House" }
+			local built = 0
+			for round = 1, 40 do
+				local kind = kinds[(round + seed) % #kinds + 1]
+				local id = if round % 4 == 0 then "Skull" elseif round % 7 == 0 then "LeftLeg" else "Chest"
+				local plot, turn, roads, dig = Grid.FindRoom(state, id, kind)
+				check(plot ~= nil, `room for {kind} in {id}, round {round}`)
+				if plot == nil then
+					break
+				end
+				check(dig ~= nil, "a cavern says what to dig")
+				local land = state.Land[id]
+				for _, cell in dig do
+					check(string.sub(land.Cells, cell, cell) == "0", "only rock is dug")
+				end
+				expect(KingdomSim.DigNow(state, id, dig), #dig)
+				for good in state.Goods do
+					state.Goods[good] = state.Limits[good]
+				end
+				state.Coins = 1e5
+				-- A spring in the way leaves a pool: timber over it, as a player would
+				local wet = {}
+				for _, cell in dig do
+					if string.sub(land.Cells, cell, cell) == "w" then
+						table.insert(wet, cell)
+					end
+				end
+				expect((KingdomSim.Paint(state, id, wet, "Floor")), #wet)
+				expect((KingdomSim.Paint(state, id, roads, "Road")), #roads)
+				local ok, reason = KingdomSim.Build(state, kind, id, plot, turn)
+				check(ok, `{kind} in {id} at {plot}: {reason}`)
+				built += if ok then 1 else 0
+			end
+			expect(built, 40)
+			expect(#state.Buildings, 40)
+			-- Every one of them is joined to the heart by road, and the far caverns are part of the town
+			local reach = Grid.Reach(state)
+			for _, building in state.Buildings do
+				check(reach[building.Id] ~= nil, `{building.Kind} in {building.Grid} has a road to the heart`)
+			end
+			check(Grid.Valid("Chest", state.Land.Chest.Cells), "valid land")
+		end
+	end)
+
+	test("FindRoom finds nothing for what needs the sky, nor in a closed cavern", function()
+		local state = kingdom()
+		expect((Grid.FindRoom(state, "Chest", "GrainFarm")), nil)
+		expect((Grid.FindRoom(state, "Skull", "House")), nil)
+		check(Grid.FindRoom(state, "LeftShoulder", "GrainFarm") ~= nil, "a field on the shoulder")
+		expect((Grid.FindRoom(state, "LeftShoulder", "MushroomCellar")), nil)
 	end)
 end

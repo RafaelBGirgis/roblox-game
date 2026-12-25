@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- What the golem is made of inside (INNER.md): rock, layers, hidden places and the heart.
 return function(h)
 	local Grid = h.load("Grid")
@@ -53,7 +54,7 @@ return function(h)
 
 	test("every cave has strata and every deck has none", function()
 		for _, id in Grid.Ids do
-			local isCave = GridConfig.Grids[id].Kind == "Cave"
+			local isCave = GridConfig.Grids[id].Kind ~= "Deck" -- a cave, or a cavern (CAVERNS.md)
 			expect((InnerConfig.Strata[id] ~= nil)).toBe(isCave)
 			expect((Inner.Rock(1, id, 1)) ~= nil).toBe(isCave)
 		end
@@ -319,7 +320,12 @@ return function(h)
 		breakInto(state, chamber)
 		for _, cell in above do
 			local under = cell - GridConfig.Grids.Chest.Columns
-			check(not Grid.IsDug(state.Land.Chest.Cells, under), "rock under a marked cell stays")
+			if GridConfig.Caverns then
+				-- A cavern's chamber is a floor seen from above: nothing stands on the cell "under" another, all of it opens
+				check(Grid.IsDug(state.Land.Chest.Cells, under), "a cavern's chamber opens whole")
+			else
+				check(not Grid.IsDug(state.Land.Chest.Cells, under), "rock under a marked cell stays")
+			end
 		end
 	end)
 

@@ -165,14 +165,19 @@ local function asKey(value: any, config: { [any]: any }): string?
 end
 
 -- Land that is not in one piece starts again as it was at birth; what stood there is paid back.
-local function importLand(state: KingdomState, saved: { [any]: any })
+-- Returns the grids whose saved land has another size than the grid has today: a cave saved before it became a cavern,
+-- or the other way round (CAVERNS.md). Nothing that was said about their cells means anything now.
+local function importLand(state: KingdomState, saved: { [any]: any }): { [any]: boolean }
+	local resized: { [any]: boolean } = {}
 	for _, id in Grid.Ids do
 		local entry = asTable(saved[id])
 		local land = state.Land[id]
 		if Grid.Valid(id, entry.Cells) then
 			land.Cells = entry.Cells
+		elseif type(entry.Cells) == "string" and #entry.Cells ~= #land.Cells then
+			resized[id] = true
 		end
-		if GridConfig.Grids[id].Kind == "Cave" then
+		if GridConfig.Grids[id].Kind ~= "Deck" then
 			local found = if type(entry.Found) == "string"
 					and #entry.Found == #land.Found
 					and string.match(entry.Found, "^[01]+$")
@@ -187,6 +192,7 @@ local function importLand(state: KingdomState, saved: { [any]: any })
 			land.Found = table.concat(cells)
 		end
 	end
+	return resized
 end
 
 local function payBack(state: KingdomState, kind: string, level: number)
@@ -219,7 +225,7 @@ local function moveOut(state: KingdomState, saved: { [any]: any })
 end
 
 -- Whatever can no longer stand where it is, because the rules or the land changed, is taken down and paid back.
-local function importBuildings(state: KingdomState, saved: { [any]: any })
+local function importBuildings(state: KingdomState, saved: { [any]: any }, resized: { [any]: boolean })
 	local used: { [number]: boolean } = {}
 	local single: { [string]: boolean } = {}
 	local unnamed: { Building } = {}
@@ -241,10 +247,10 @@ local function importBuildings(state: KingdomState, saved: { [any]: any })
 		local config = CityConfig[kind]
 		local level = asWhole(entry.Level, 1, 1, config.MaxLevel or 1)
 		local plot = asWhole(entry.Plot, 0, 0, MOST)
-		local turn = if GridConfig.Grids[id :: any].Kind == "Deck" then asWhole(entry.Turn, 0, 0, 3) else 0
+		local turn = if GridConfig.Grids[id :: any].Kind ~= "Cave" then asWhole(entry.Turn, 0, 0, 3) else 0
 		if config.OnlyOne and single[kind] then
 			continue
-		elseif not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
+		elseif resized[id] or not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then
 			payBack(state, kind, level)
 			continue
 		end
@@ -402,6 +408,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 	end
 	local isOld = version < 2
 	local moved: { [any]: any }? = nil -- buildings of a town that has to move
+	local resized: { [any]: boolean } = {}
 	local saved: { [any]: any } = data.State
 
 	state.Mood = asNumber(saved.Mood, state.Mood, 0, 1)
@@ -457,11 +464,13 @@ function Save.Import(state: KingdomState, data: any): boolean
 		if version < 3 then
 			moved = asTable(saved.Buildings)
 		else
-			importLand(state, asTable(saved.Land))
-			importBuildings(state, asTable(saved.Buildings))
+			resized = importLand(state, asTable(saved.Land))
+			importBuildings(state, asTable(saved.Buildings), resized)
 			local marks = asTable(saved.Marks)
 			for _, id in Grid.Ids do
-				Digging.Mark(state, id, MarkCode.Read(marks[id]))
+				if not resized[id] then
+					Digging.Mark(state, id, MarkCode.Read(marks[id]))
+				end
 			end
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
 		end
@@ -475,7 +484,17 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.NextId = math.max(state.NextId, id + 1)
 		end
 		if version >= 3 then
-			Plans.Import(state, saved.Plans, saved.PlansWait) -- last: a plan's Id must be nobody else's
+			local plans = saved.Plans
+			if next(resized) and type(plans) == "table" then
+				local kept = {}
+				for _, plan in plans do
+					if type(plan) ~= "table" or not resized[plan.Grid] then
+						table.insert(kept, plan)
+					end
+				end
+				plans = kept
+			end
+			Plans.Import(state, plans, saved.PlansWait) -- last: a plan's Id must be nobody else's
 		end
 	end
 
