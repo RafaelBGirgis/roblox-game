@@ -175,6 +175,65 @@ table.sort(list)
 check("people walk over bridges and stairs", kinds >= 3, table.concat(list, ", "))
 check("without a jump", worst > 0 and worst < People.Walk / 60 * 5, string.format("%.4f units in a frame", worst))
 CityPeople.Remove(7)
+
+-- However small the towns, somebody is on a link or right before it most of the time
+local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
+local function busy(state, seconds)
+	CityPeople.SetState(host, state)
+	local seen, frames, over = 0, 0, {}
+	for frame = 1, seconds * 60 do
+		clock += 1 / 60
+		CityPeople.Step(1 / 60)
+		if frame > 60 * 60 then
+			frames += 1
+			local any = false
+			for person, link in CityPeople.Crossing(7) do
+				any = true
+				over[link] = over[link] or {}
+				over[link][person] = true
+			end
+			seen += if any then 1 else 0
+		end
+	end
+	CityPeople.Remove(7)
+	return seen / frames, over
+end
+local share, over = busy(moss, 240)
+local empty = {}
+for link in LinkConfig.Links do
+	if over[link] == nil then
+		table.insert(empty, link)
+	end
+end
+check("on Old Moss every link is used within three minutes", #empty == 0, table.concat(empty, " "))
+check("and hardly ever are all empty", share > 0.9, string.format("%.0f%% of the time somebody is on one", share * 100))
+
+-- A new player's towns: stairs, a street at either end and one house on the shoulder
+local small = KingdomSim.new(7, "Small")
+small.Open.LeftShoulder, small.Open.Back = true, true
+for good in small.Goods do
+	small.Goods[good] = 60
+end
+local function road(id, left, bottom, right, top)
+	local land = small.Land[id]
+	for row = bottom, top do
+		for column = left, right do
+			land.Cells = Grid.Set(land.Cells, Grid.Cell(id, column, row), "r")
+		end
+	end
+end
+road("LeftShoulder", 20, 31, 28, 31)
+road("LeftShoulder", 28, 31, 28, 33)
+road("Back", 12, 2, 12, 8)
+assert(KingdomSim.Build(small, "House", "LeftShoulder", Grid.Cell("LeftShoulder", 24, 33), 2))
+small.Buildings[#small.Buildings].Progress = 1
+assert(KingdomSim.Link(small, "LeftBack"))
+share, over = busy(small, 240)
+check(
+	"the first stairs of a small town are used",
+	over.LeftBack ~= nil and share > 0.3,
+	string.format("%.0f%% of the time somebody is on them", share * 100)
+)
 check("nobody is left behind", #crowd:GetChildren() == 0, `{#crowd:GetChildren()} parts`)
 
 print(`{passed} passed, {failed} failed`)

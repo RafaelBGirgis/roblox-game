@@ -1478,6 +1478,69 @@ function Walks.Pick(town: Town, id: GridId, kind: string, dice: Dice): Errand?
 	return bag.List[#bag.List]
 end
 
+-- Something to do on the other side of a bridge or stairs: a load for a store or workshop, a shop, a neighbour, or a look
+-- around where nothing is built yet. Starts at the link itself; `from` is the district it starts in.
+function Walks.Over(town: Town, state: KingdomState, link: string, from: GridId, dice: Dice): Errand?
+	local config = LinkConfig.Links[link]
+	local to = if config.A == from then config.B else config.A
+	local graph, other = town.Graphs[from], town.Graphs[to]
+	local start = if graph then graph.Ways[to] else nil
+	local back = if other then other.Ways[from] else nil
+	if start == nil or back == nil or start.Link ~= link then
+		return nil
+	end
+	local part = other.Part[back.Cell]
+	local goal: Spot? = nil
+	local kind: Kind, good = "Serve" :: Kind, nil :: string?
+	local total = 0
+	for _, building in state.Buildings do
+		local door = if building.Grid == to then other.Doors[building.Id] else nil
+		if door == nil or other.Part[door.Cell] ~= part then
+			continue
+		end
+		local what = CityConfig[building.Kind]
+		local store = building.Kind == "Storehouse"
+		local weight = if store or what.Serves or what.Makes then PEOPLE.OverServes else 1
+		total += weight
+		if dice:NextNumber() * total <= weight then
+			goal = door
+			kind, good = if what.Serves == "Market" then "Shop" else "Serve", nil
+			if store or what.Uses then
+				for each in what.Uses or state.Goods do
+					if (state.Goods[each] or 0) >= 1 and PEOPLE.Loads[each] then
+						kind, good = "Carry", each
+						break
+					end
+				end
+			end
+		end
+	end
+	if goal == nil then
+		local seen = 0
+		for _, cell in other.Ground do
+			if other.Part[cell] == part and cell ~= back.Cell then
+				seen += 1
+				if dice:NextNumber() * seen <= 1 then
+					goal = spot("Idle", cell, other.X[cell], other.Y[cell], other.Z[cell], 0)
+				end
+			end
+		end
+	end
+	if goal == nil then
+		return nil
+	end
+	local rank: Rank = "Settlers"
+	return {
+		Kind = kind,
+		Grid = from,
+		To = start,
+		Good = good,
+		Rank = rank,
+		Weight = 1,
+		Next = { Kind = kind, Grid = to, From = back, To = goal, Good = good, Rank = rank, Weight = 1 },
+	}
+end
+
 -- The kind of the next errand, by the shares in the config of what there is to do.
 function Walks.PickKind(town: Town, id: GridId, visits: number, dice: Dice): string?
 	local bags = town.Plan[id]

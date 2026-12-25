@@ -1430,6 +1430,59 @@ do
 	check(string.find(entry.Text, "No street") ~= nil, `it asks for a street: {entry.Text}`)
 	state.Links.LeftBack = #Links.Levels
 	check(page().Entries[1].Link == nil, "and at last there is nothing left to do")
+
+	-- All words fit on the cards, on a phone held upright too
+	local function lines(text, size, wide)
+		local count, at = 1, 0
+		for _, word in string.split(text, " ") do
+			local long = #word * size * 0.58
+			if at > 0 and at + long > wide then
+				count, at = count + 1, 0
+			end
+			at += long + size * 0.28
+		end
+		return count
+	end
+	for id in state.Open do
+		state.Open[id] = true
+	end
+	for _, level in { 0, 1, 2 } do
+		state.Links = {}
+		for id in Links.Links do
+			state.Links[id] = if level > 0 then level else nil
+		end
+		for _, size in { { 336, 620 }, { 640, 351 }, { 820, 620 } } do
+			local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(size[1], size[2]) })
+			local nothing = function() end
+			local book = Book.new(root, {
+				Close = nothing,
+				Turn = nothing,
+				Preview = nothing,
+				Pick = nothing,
+				Pack = nothing,
+				Link = nothing,
+				Settle = nothing,
+			})
+			book.Set({ page() }, { Links = { LeftBack = true } })
+			book.Apply({ Page = { X = 0, Y = 0, W = size[1], H = size[2] } })
+			book.SetOpen(true)
+			local cards = 0
+			for _, card in root:GetDescendants() do
+				if card.Name ~= "Card" then
+					continue
+				end
+				cards += 1
+				for _, name in { "Text", "Extra" } do
+					local label = card:FindFirstChild(name)
+					local wide = card.Size.X.Offset + label.Size.X.Offset
+					local high = label.Size.Y.Offset + card.Size.Y.Offset * label.Size.Y.Scale
+					local need = lines(label.Text, label.TextSize, wide) * label.TextSize * 1.3
+					check(need <= high, `{size[1]} wide, {name}: "{label.Text}" needs {need} of {high}, {wide} wide`)
+				end
+			end
+			check(cards == 5, `{cards} cards for five links at {size[1]}`)
+		end
+	end
 end
 
 -- Found places and runes: the card's words and pictures ---------------------------------------------------------------
