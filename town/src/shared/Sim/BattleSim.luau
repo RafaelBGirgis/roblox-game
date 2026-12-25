@@ -508,9 +508,9 @@ end
 
 -- The order of the score list: most points first. `winner` stands on top whatever the points say, because a gemstone
 -- wins a round without any.
-function BattleSim.Ranking<T>(fighters: { T & { TownId: number, Points: number } }, winner: number?): { T }
+function BattleSim.Ranking(fighters: { Types.Fighter }, winner: number?): { Types.Fighter }
 	local list = table.clone(fighters)
-	table.sort(list, function(a, b)
+	table.sort(list, function(a: Types.Fighter, b: Types.Fighter)
 		if (a.TownId == winner) ~= (b.TownId == winner) then
 			return a.TownId == winner
 		elseif a.Points ~= b.Points then
@@ -518,7 +518,7 @@ function BattleSim.Ranking<T>(fighters: { T & { TownId: number, Points: number }
 		end
 		return a.TownId < b.TownId
 	end)
-	return list :: any
+	return list
 end
 
 -- Stone giants ------------------------------------------------------------------------------------------------
