@@ -25,6 +25,7 @@ export type View = {
 	Inner: { Found: { [string]: boolean }, Heart: number }?, -- what has been found in the rock (INNER.md)
 	Stands: { Stand }?, -- the ground of every building
 	Sculpted: boolean?, -- the golem's shell is a sculpture, with its own rock under the decks
+	Meshed: boolean?, -- the meshes of the mountains are there (Mountain)
 }
 export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }
 -- The corner of an area where its edge turns inwards, to be cut off: the cell, which corner, and how long the legs are
@@ -33,6 +34,28 @@ export type Cut = { C: number, R: number, X: number, Z: number, Size: number }
 -- TrimA and TrimB are what the corners take away (negative where the edge turns outwards).
 export type Edge = { Side: number, Line: number, A: number, B: number, TrimA: number, TrimB: number }
 export type Has = (column: number, row: number) -> boolean
+
+-- One level piece of ground: a whole deck, or one shelf of the back
+export type Field = {
+	View: View,
+	Level: number,
+	First: number, -- rows before it
+	Rows: number,
+	Columns: number,
+	Y: number,
+	Z: number, -- of its middle
+	Round: boolean,
+	Drop: number, -- how far water falls over its back edge
+	Below: boolean, -- another shelf lies there
+	Walled: { [number]: boolean }, -- sides (see Land.Edge) where the body stands and no water runs off
+	Char: (column: number, row: number) -> number?, -- nil beyond the edge
+	Water: Has, -- bridges stand in the water too
+	Rise: (column: number, row: number) -> number, -- of the hill or mountain there; also between the middles of cells
+	Bridge: { [number]: string }, -- by cell of the field: the way a bridge leads there
+	Mountain: boolean, -- the ground is one of GridConfig.Mountains
+	Key: string,
+	Memo: Memo?,
+}
 
 local Land = { Cell = GridConfig.Cell }
 
