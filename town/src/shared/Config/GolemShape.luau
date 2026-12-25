@@ -448,10 +448,10 @@ local GolemShape = {
 			Turn = v(45, 0, 35.3),
 			Far = true,
 		}),
-		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.26, 0.22, 0.2), {
+		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.25, 0.25, 0.25), {
 			Name = "Eye",
 			Pair = true,
-			Shape = "Blob",
+			Shape = "Ball", -- a "Blob" can't glow
 			Far = true,
 		}),
 		-- Lids of the same stone, round like the eyes they close over
