@@ -173,6 +173,15 @@ end
 host.Head.CFrame = neck
 Links.Follow(set, SCALE)
 check("and are as before when he looks ahead", math.abs(gaps() - rest) < 0.005 and math.abs(torn() - whole) < 1e-4)
+
+-- One that is drawn while he looks aside already is lifted over the rock like the others
+host.Head.CFrame = neck * CFrame.Angles(0, math.rad(51), 0)
+local aside = Links.Update(set, { LeftCrown = 1 }, 1, SCALE, folder, carrier)
+while Links.Update(set, { LeftCrown = 1 }, 1, SCALE, folder, carrier) do
+end
+Links.Follow(set, SCALE)
+check("and one drawn meanwhile is lifted at once", aside and set.LeftCrown.Lift > 0.05)
+host.Head.CFrame = neck
 Links.Update(set, {}, 1, SCALE, folder, carrier)
 check("nothing is left of them", #folder:GetChildren() == 0 and next(set) == nil)
 

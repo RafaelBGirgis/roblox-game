@@ -125,7 +125,7 @@ local function draw(link: string, level: number, detail: number, part: BasePart,
 		Part = part,
 		Far = far,
 		To = to,
-		Aimed = to,
+		Aimed = NOWHERE, -- the head may look aside already, so Follow has yet to lift it
 		Long = 1,
 		Lift = 0,
 	}
