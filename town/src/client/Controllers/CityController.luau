@@ -588,16 +588,18 @@ local function ownSpot(state: State, kind: string): CityMath.Spot?
 	if kept and kept.Kind == kind then
 		return kept.Spot
 	end
-	local plot, face, cells = Grid.FindRoom(state, grid, kind)
+	local plot, face, cells, first = Grid.FindRoom(state, grid, kind)
 	local spot: CityMath.Spot? = nil
 	if plot then
 		-- On a deck the cells are the road to its door, and it can stand there without
 		local rock = isCave(grid) and #cells > 0
+		-- In a cavern there may be rock to dig before that, on the plot (judge offers it: CityCarve.Room) or only before its door
+		local dug = first == nil or #first == 0 or (Grid.Fits(state, grid, kind, plot, face))
 		local found: CityMath.Spot = {
 			Plot = plot,
 			Turn = face,
-			Fits = not rock,
-			Reason = if rock then "It needs a bigger room." else nil,
+			Fits = not rock and dug,
+			Reason = if rock or not dug then "It needs a bigger room." else nil,
 			Dig = if rock then cells else nil,
 		}
 		spot = found

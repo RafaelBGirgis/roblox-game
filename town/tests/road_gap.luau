@@ -76,4 +76,33 @@ do
 	state.Marks = { Chest2 = beside }
 	check(#beside > 0 and CityReach.Count(state).Stuck == 0, `floor beside the stairs is in reach  ({#beside} squares)`)
 end
+-- The place that is offered for a building in hand: where rock is in its way there, the hand offers to have it dug
+do
+	local CityCarve = Loader.Require("src/client/Ui/CityCarve.luau")
+	local state = KingdomSim.new(2, "Tester")
+	state.Open.Chest = true
+	state.Goods.Wood, state.Goods.Bricks = 500, 500
+	local shut, offered = 0, 0
+	for turn = 1, 12 do
+		local plot, face, roads, rock = Grid.FindRoom(state, "Chest", "House")
+		if plot == nil then
+			break
+		end
+		if rock and #rock > 0 then
+			shut += 1
+			local fits = Grid.Fits(state, "Chest", "House", plot, face)
+			local room = CityCarve.Room(state, "Chest", "House", plot, face, 1)
+			offered += if fits or room ~= nil then 1 else 0
+			KingdomSim.DigNow(state, "Chest", rock)
+		end
+		KingdomSim.Paint(state, "Chest", roads, "Road")
+		table.insert(
+			state.Buildings,
+			{ Id = 9100 + turn, Kind = "House", Grid = "Chest", Plot = plot, Turn = face, Level = 1, Progress = 1 }
+		)
+	end
+	check(shut > 3, `a full chest: rock is in the way  ({shut} times)`)
+	check(offered == shut, `and the digging is offered  ({offered} of {shut})`)
+end
+
 process.exit(if failed == 0 then 0 else 1)

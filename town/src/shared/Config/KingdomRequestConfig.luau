@@ -121,7 +121,8 @@ ask(
 	"Our cousins want to move in. A second house?",
 	"The cousins brought cake.",
 	10,
-	{ Wood = 8 }
+	{ Wood = 8 },
+	{ Grid = "LeftShoulder" }
 )
 ask(
 	"BigDig",
@@ -150,7 +151,8 @@ ask(
 	"Word gets around. Room for one more family?",
 	"They walked for a week. You are worth it.",
 	10,
-	{ Wood = 10 }
+	{ Wood = 10 },
+	{ Grid = "LeftShoulder" }
 )
 ask(
 	"FirstLamp",
