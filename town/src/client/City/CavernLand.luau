@@ -1543,7 +1543,7 @@ local function heart(b: Kit.Sketch, field: Field)
 	local z = ((home.R1 + home.R2) / 2 - (cavern.Rows + 1) / 2) * CELL
 	local size = (style.Size + style.Grow * home.Level) * CELL
 	local y = style.High * CELL
-	local glow = heartGlow(cavern.Kind)
+	local glow = heartGlow(cavern.Kind):Lerp(BLACK, CavernStyle.GlowDim)
 	-- A light in the middle of the stone: a small part of the engine's own, which is there from the start
 	b:Ball(size * 0.8, at(x, y, z), glow, { Level = 1, Tag = "Lit" })
 	b:Add("Heart", Vector3.new(size, size * 1.5, size) * 1.2, at(x, y, z, 0, 20, 6), glow, { Level = 1, Tag = "Lit" })
@@ -1641,7 +1641,14 @@ local function lamps(b: Kit.Sketch, field: Lit)
 				local x = (column + OUT_X[side] * style.Out - (columns + 1) / 2) * CELL
 				local z = (row + OUT_Z[side] * style.Out - (cavern.Rows + 1) / 2) * CELL
 				local high, head = style.High * CELL, style.Head * CELL
-				b:Block(head, head, head, at(x, high, z), style.Color, { Level = 1, Tag = "Lit" })
+				b:Block(
+					head,
+					head,
+					head,
+					at(x, high, z),
+					style.Color:Lerp(BLACK, CavernStyle.GlowDim),
+					{ Level = 1, Tag = "Lit" }
+				)
 				b:Block(style.Post * CELL, high, style.Post * CELL, at(x, high / 2, z), style.Wood, { Level = 1 })
 				b:Block(head * 1.5, head * 0.3, head * 1.5, at(x, high + head * 0.6, z), style.Wood, { Level = 1 })
 				break

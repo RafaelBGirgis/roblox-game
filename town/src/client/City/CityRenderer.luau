@@ -1069,7 +1069,10 @@ local function setNight(placed: Placed, night: boolean)
 	placed.Night = night
 	for _, part in placed.Windows do
 		part.Material = if night then Enum.Material.Neon else Enum.Material.SmoothPlastic
-		part.Color = if night then CityStyle.Colors.WindowNight else CityStyle.Colors.Window
+		part.Color = if not night
+			then CityStyle.Colors.Window
+			elseif isDark(placed.Grid) then CityStyle.Colors.WindowCave
+			else CityStyle.Colors.WindowNight
 	end
 end
 
@@ -1153,6 +1156,7 @@ local function speck(model: Model)
 end
 
 local CHAR = StyleConfig.Char
+local BLACK = Color3.new(0, 0, 0)
 
 local function build(town: Town, building: Building, detail: Detail.Name, look: string): boolean
 	local carrier = carrierOf(town.Host, building.Grid)
@@ -1207,6 +1211,9 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 			table.insert(windows, part)
 		elseif glows == nil and part.Material == Enum.Material.Neon then
 			glows = part
+		end
+		if isDark(building.Grid) and part.Material == Enum.Material.Neon and not part:GetAttribute("Window") then
+			part.Color = part.Color:Lerp(BLACK, CavernStyle.GlowDim)
 		end
 		if broken then
 			part.Color = part.Color:Lerp(CHAR, 0.62)
@@ -1564,12 +1571,13 @@ local function placeLights(town: Town)
 		if light == nil then
 			light = Instance.new("PointLight")
 			light.Color = StyleConfig.Lamp.Color
-			light.Brightness = StyleConfig.Lamp.Brightness
+			light.Brightness = if always then StyleConfig.Lamp.CaveBrightness else StyleConfig.Lamp.Brightness
 			light.Shadows = false
 			light.Parent = part
 			town.Lights[part] = light
 		end
-		light.Range = StyleConfig.Lamp.RangeUnits * town.Scale
+		local range = StyleConfig.Lamp.RangeUnits * town.Scale
+		light.Range = if always then math.min(range, StyleConfig.Lamp.CaveRange) else range
 		light.Enabled = always or isNight()
 	end
 end

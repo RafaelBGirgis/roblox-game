@@ -267,7 +267,7 @@ return table.freeze({
 	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
 	Light = table.freeze({
 		Ambient = rgb(112, 114, 136),
-		Exposure = 0.3, -- from above
+		Exposure = 0, -- from above: more washes the rock out around the lamps
 		ExposureFoot = 0, -- the hero stands among the lamps: more makes rock and faces pale
 		-- In the small caves of KINGDOM.md (GridConfig.Caverns off), whose rooms the lamps reach all of
 		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25, ExposureFoot = 0.25 }),
