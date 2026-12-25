@@ -541,6 +541,68 @@ end
 
 -- Stone giants ------------------------------------------------------------------------------------------------
 
+-- Who goes for a player: one stone giant at a time, see Rules.Rivals.PlayerClaim.
+export type Claim = { By: number, Until: number, FreeAt: number }
+
+-- Whether this stone giant may go for the player with this claim on them, or go on doing so.
+function BattleSim.MayGoFor(claim: Claim?, rival: number, now: number): boolean
+	if claim == nil or now >= claim.FreeAt then
+		return true
+	end
+	return claim.By == rival and now < claim.Until
+end
+
+-- The claim of a stone giant who goes for a player now. Call it only when MayGoFor says so.
+function BattleSim.GoFor(claim: Claim?, rival: number, now: number): Claim
+	if claim and claim.By == rival and now < claim.Until then
+		return claim
+	end
+	local rule = RULES.Rivals.PlayerClaim
+	return { By = rival, Until = now + rule.Seconds, FreeAt = now + rule.Seconds + rule.Pause }
+end
+
+-- The stone giant lets go early: it fell, left, or found somebody else. The pause starts now.
+function BattleSim.LetGo(claim: Claim?, rival: number, now: number): Claim?
+	if claim and claim.By == rival and now < claim.Until then
+		return { By = rival, Until = now, FreeAt = now + RULES.Rivals.PlayerClaim.Pause }
+	end
+	return claim
+end
+
+-- Seconds of glowing eyes before a stone giant of this level (0..1) strikes. Players get time to read and brace
+-- before a big blow; between stone giants nothing changes.
+function BattleSim.RivalWarning(level: number, big: boolean, atPlayer: boolean): number
+	local rule = RULES.Rivals
+	local usual = lerp(rule.Warning[1], rule.Warning[2], level)
+	return if big and atPlayer then math.max(usual, rule.PlayerWarning) else usual
+end
+
+-- Whether stone giants may throw at this player again. `last`: when the last volley at them was announced.
+function BattleSim.MayVolleyAtPlayer(last: number?, now: number): boolean
+	return last == nil or now - last >= RULES.Rivals.PlayerVolleySeconds
+end
+
+-- A kind of stone that nobody in the fight has, from `kinds`; when all are taken, the one fewest have. `roll`: 0..1.
+function BattleSim.FreeKind(kinds: { string }, taken: { string }, roll: number): string
+	local sorted = table.clone(kinds)
+	table.sort(sorted)
+	local count: { [string]: number } = {}
+	for _, kind in taken do
+		count[kind] = (count[kind] or 0) + 1
+	end
+	local least = math.huge
+	for _, kind in sorted do
+		least = math.min(least, count[kind] or 0)
+	end
+	local free: { string } = {}
+	for _, kind in sorted do
+		if (count[kind] or 0) == least then
+			table.insert(free, kind)
+		end
+	end
+	return free[math.clamp(math.floor(roll * #free) + 1, 1, #free)]
+end
+
 -- 0 for the smallest town, 1 for the biggest.
 function BattleSim.Level(buildings: number): number
 	local rivals = RULES.Rivals

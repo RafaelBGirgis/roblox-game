@@ -371,12 +371,12 @@ function BoardingSim.CleanArmy(data: any): Army
 end
 
 -- The army of a stone giant whose town has this many buildings. `against` is how many soldiers the players there have on
--- average: nobody meets an army far bigger than their own.
+-- average: stone giants bring Fewer less than that, so that somebody's first few soldiers can win.
 function BoardingSim.RivalArmy(buildings: number, against: number?): Army
 	local rule = RULES.Rivals
 	local size = math.clamp(math.floor(buildings / rule.PerBuildings), rule.Least, rule.Most)
 	if against then
-		size = math.min(size, math.ceil(against) + rule.Least)
+		size = math.min(size, math.max(rule.Least, math.ceil(against) - rule.Fewer))
 	end
 	local climbers, archers = size // 4, size // 3
 	return { Spears = size - climbers - archers, Archers = archers, Climbers = climbers }

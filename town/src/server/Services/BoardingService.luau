@@ -39,6 +39,7 @@ local battle = BoardingSim.new(function(): number
 	return random:NextNumber()
 end)
 local golems: { [number]: Golem } = {}
+local services: { [string]: any } = {}
 local thinkAt: { [number]: number } = {} -- stone giants, on the battle's clock
 local chests: { [number]: boolean } = {} -- whose chest has enemies in it
 local waited = 0
@@ -59,7 +60,10 @@ local function neighbour(townId: number): number?
 	local best: number? = nil
 	local nearest = BoardingConfig.ReachUnits
 	for id, other in golems do
-		if id ~= townId and other.Host then
+		-- Of the stone giants only the one who goes for a player sends soldiers to them, see RivalService
+		local rivals = services.RivalService
+		local mine = own.Player ~= nil or other.Player == nil or rivals == nil or rivals:GoesFor(townId, id)
+		if id ~= townId and other.Host and mine then
 			local distance = apart(own, other)
 			if distance <= nearest then
 				best, nearest = id, distance
@@ -302,6 +306,10 @@ function BoardingService:WantsClose(townId: number): boolean
 	end
 	return battle.Clock >= math.max(side.NextWave, thinkAt[townId] or 0)
 		and BoardingSim.AtHome(battle, townId) >= RIVALS.LeastWave
+end
+
+function BoardingService:Init(loaded: { [string]: any })
+	services = loaded
 end
 
 function BoardingService:Start()

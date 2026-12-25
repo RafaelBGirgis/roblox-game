@@ -90,7 +90,7 @@ local BattleConfig = {
 	-- BareShare, takes all the courage they have left) or send them flying (a push of FlyPush or more).
 	BraceHint = {
 		FlyPush = 200,
-		Braces = 2, -- no more hints after this many blows were taken braced
+		Braces = 3, -- no more hints in a round after this many blows were taken braced; a knockout starts the count again
 		ShowSeconds = 2.5,
 		Keys = "Big hit coming! Hold %s to brace.", -- %s: the key or gamepad button
 		Touch = "Big hit coming! Hold the Brace button.",
@@ -145,6 +145,12 @@ local BattleConfig = {
 		Power = { 0.55, 0.95 }, -- of the damage
 		Pause = { 1.5, 0.6 }, -- seconds between moves
 		Warning = { 0.6, 0.35 }, -- glowing eyes before a shove or volley
+		-- Fair to players. Only one stone giant goes for a player at a time: for at most Seconds, then nobody does for
+		-- Pause, then whoever likes. The others fight each other meanwhile.
+		PlayerClaim = { Seconds = 20, Pause = 6 },
+		PlayerWarning = 1.2, -- glowing eyes before a big blow (BattleSim.BigBlow) at a player: time to read and brace
+		PlayerVolleySeconds = 15, -- between two volleys of stone giants at the same player
+		PlayerShots = 3, -- the most shots in a volley at a player
 		AimError = { 9, 3 }, -- degrees
 		BraceChance = { 0.15, 0.4 }, -- when a stomp or volley is coming
 		SpeedShare = { 0.7, 0.9 }, -- of a player's walk
