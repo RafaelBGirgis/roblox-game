@@ -4,7 +4,7 @@ local Types = require(script.Parent.DeepTypes)
 
 local rgb = Color3.fromRGB
 
-local POP, WHOOSH, SHIELD, LEVEL_UP = 140323850218372, 138890894929151, 135542215299934, 112485797063762
+local POP, WHOOSH, SHIELD, LEVEL_UP = 9119669065, 9120716870, 9119072674, 9125635426
 
 local Mobs: { [string]: Types.MobKind } = {
 	Prismback = {
@@ -275,7 +275,7 @@ local Level: Types.Level = {
 local Sounds = {
 	VioletChime = {
 		Layers = {
-			{ Id = LEVEL_UP, Volume = 0.22, Speed = 1.6 },
+			{ Id = LEVEL_UP, Volume = 0.4, Speed = 1.6 },
 			{ Id = POP, Volume = 0.2, Speed = 2.2, Delay = 0.05 },
 		},
 		Vary = 0.12,

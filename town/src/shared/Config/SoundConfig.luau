@@ -20,14 +20,14 @@ export type SoundDef = {
 	Duck: number?, -- the music steps back for this many seconds
 }
 
-local CLICK = 88442833509532
-local ERROR = 87519554692663
-local COINS = 135483737426662
-local POP = 140323850218372
-local WHOOSH = 138890894929151
-local SHIELD = 135542215299934
-local LEVEL_UP = 112485797063762
-local RAIN = 5911952995
+local CLICK = 9119717523 -- a small switch
+local ERROR = 9113402326 -- a low, soft beep
+local COINS = 9113849651 -- coins thrown down
+local POP = 9119669065 -- a cork
+local WHOOSH = 9120716870 -- air, 0.6 s
+local SHIELD = 9119072674 -- a sword on a shield
+local LEVEL_UP = 9125635426 -- a sparkling run, 1.8 s
+local RAIN = 9112854469 -- on water, even for 61 s; its end runs into its start
 local MUSIC = 140195397978848
 local NIGHT_MUSIC = 108148456754148
 
@@ -56,7 +56,7 @@ local APPLAUSE = 9113137529
 local SoundConfig: { [string]: SoundDef } = {
 	Click = { Layers = { { Id = CLICK, Volume = 0.35, Speed = 1.1 } }, Vary = 0.05 },
 	Pick = { Layers = { { Id = POP, Volume = 0.3, Speed = 1.5 } }, Vary = 0.06 },
-	No = { Layers = { { Id = ERROR, Volume = 0.35, Speed = 0.9 } }, Rest = 0.25 },
+	No = { Layers = { { Id = ERROR, Volume = 0.9, Speed = 0.9 } }, Rest = 0.25 },
 	Sit = { Layers = { { Id = WHOOSH, Volume = 0.3, Speed = 0.75 } } },
 	Stand = { Layers = { { Id = WHOOSH, Volume = 0.3, Speed = 1.1 } } },
 
@@ -237,12 +237,12 @@ local SoundConfig: { [string]: SoundDef } = {
 	-- Something new opens
 	Unlocked = {
 		Layers = {
-			{ Id = DEEP, Volume = 0.45, Speed = 0.75 },
-			{ Id = NOTE, Volume = 0.6, Speed = 0.5, Delay = 0.06, For = 2 },
-			{ Id = NOTE, Volume = 0.6, Speed = 0.63, Delay = 0.16, For = 2 },
-			{ Id = NOTE, Volume = 0.65, Speed = 0.75, Delay = 0.26, For = 2 },
-			{ Id = NOTE, Volume = 0.8, Speed = 1, Delay = 0.36, For = 2 },
-			{ Id = BELL_TREE, Volume = 4, Speed = 1, Delay = 0.45 },
+			{ Id = DEEP, Volume = 0.32, Speed = 0.75 },
+			{ Id = NOTE, Volume = 0.4, Speed = 0.5, Delay = 0.06, For = 2 },
+			{ Id = NOTE, Volume = 0.4, Speed = 0.63, Delay = 0.16, For = 2 },
+			{ Id = NOTE, Volume = 0.44, Speed = 0.75, Delay = 0.26, For = 2 },
+			{ Id = NOTE, Volume = 0.55, Speed = 1, Delay = 0.36, For = 2 },
+			{ Id = BELL_TREE, Volume = 3, Speed = 1, Delay = 0.45 },
 		},
 		Rest = 1,
 		Duck = 3.5,
@@ -256,7 +256,7 @@ local SoundConfig: { [string]: SoundDef } = {
 		Rest = 4,
 		Duck = 5.5,
 	},
-	Warning = { Layers = { { Id = ERROR, Volume = 0.4, Speed = 0.7 } }, Rest = 6 },
+	Warning = { Layers = { { Id = ERROR, Volume = 1, Speed = 0.7 } }, Rest = 6 },
 	Request = {
 		Layers = { { Id = BLIP, Volume = 0.5, Speed = 1.2 }, { Id = BLIP, Volume = 0.5, Speed = 1.6, Delay = 0.12 } },
 	},
@@ -270,9 +270,9 @@ local SoundConfig: { [string]: SoundDef } = {
 	},
 	BigCheer = {
 		Layers = {
-			{ Id = LEVEL_UP, Volume = 0.6, Speed = 0.9 },
+			{ Id = LEVEL_UP, Volume = 1.3, Speed = 0.9 },
 			{ Id = COINS, Volume = 0.45, Speed = 0.9, Delay = 0.2 },
-			{ Id = LEVEL_UP, Volume = 0.35, Speed = 1.35, Delay = 0.45 },
+			{ Id = LEVEL_UP, Volume = 0.8, Speed = 1.35, Delay = 0.45 },
 		},
 		Rest = 1,
 	},
@@ -284,8 +284,8 @@ local SoundConfig: { [string]: SoundDef } = {
 	BattleSwing = { Layers = { { Id = WHOOSH, Volume = 0.45, Speed = 1.5 } }, Vary = 0.1 },
 	BattleHit = {
 		Layers = {
-			{ Id = BOULDER, Volume = 0.7, Speed = 0.9 },
-			{ Id = DEEP, Volume = 0.55, Speed = 1.1 },
+			{ Id = BOULDER, Volume = 0.32, Speed = 0.9 },
+			{ Id = DEEP, Volume = 0.3, Speed = 1.1 },
 		},
 		Vary = 0.1,
 		Rest = 0.05,
@@ -298,7 +298,7 @@ local SoundConfig: { [string]: SoundDef } = {
 	BattleWindUp = { Layers = { { Id = WHOOSH, Volume = 0.35, Speed = 0.6 } }, Vary = 0.05 },
 	BattleStomp = {
 		Layers = {
-			{ Id = DEEP, Volume = 1, Speed = 0.65 },
+			{ Id = DEEP, Volume = 0.4, Speed = 0.65 },
 			{ Id = RUBBLE, Volume = 0.6, Speed = 0.8, Delay = 0.04 },
 		},
 		Vary = 0.06,
@@ -327,25 +327,25 @@ local SoundConfig: { [string]: SoundDef } = {
 	BattleBrace = { Layers = { { Id = SHIELD, Volume = 0.35, Speed = 1.15 } }, Vary = 0.05 },
 	BattleDown = {
 		Layers = {
-			{ Id = DEEP, Volume = 0.9, Speed = 0.55 },
-			{ Id = CRUMBLE, Volume = 0.6, Speed = 1, Delay = 0.05 },
+			{ Id = DEEP, Volume = 0.42, Speed = 0.55 },
+			{ Id = CRUMBLE, Volume = 2.5, Speed = 1, Delay = 0.05 },
 			{ Id = COINS, Volume = 0.35, Speed = 1.4, Delay = 0.25 },
 		},
 	},
 	BattleFall = { Layers = { { Id = WHOOSH, Volume = 0.6, Speed = 0.4 } } },
 	BattleBack = { Layers = { { Id = COINS, Volume = 0.3, Speed = 1.2 } } },
 	BattleReady = { Layers = { { Id = POP, Volume = 0.16, Speed = 1.7 } }, Rest = 0.1 },
-	BattleEdge = { Layers = { { Id = ERROR, Volume = 0.3, Speed = 0.8 } }, Rest = 1.5 },
+	BattleEdge = { Layers = { { Id = ERROR, Volume = 0.8, Speed = 0.8 } }, Rest = 1.5 },
 	BattleTick = { Layers = { { Id = CLICK, Volume = 0.35, Speed = 0.8 } }, Rest = 0.5 },
 	BattleStart = {
 		Layers = {
-			{ Id = LEVEL_UP, Volume = 0.5, Speed = 1.1 },
+			{ Id = LEVEL_UP, Volume = 1.1, Speed = 1.1 },
 			{ Id = SHIELD, Volume = 0.4, Speed = 0.7, Delay = 0.1 },
 		},
 	},
 	BattleWin = {
 		Layers = {
-			{ Id = FANFARE, Volume = 0.6, Speed = 1 },
+			{ Id = FANFARE, Volume = 1.5, Speed = 1 },
 			{ Id = COINS, Volume = 0.4, Speed = 1, Delay = 0.2 },
 			{ Id = APPLAUSE, Volume = 0.3, Speed = 1.1, Delay = 0.6 },
 		},

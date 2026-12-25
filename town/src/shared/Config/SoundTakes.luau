@@ -7,6 +7,13 @@
 export type Take = { From: number, Level: number }
 
 local SoundTakes: { [number]: Take } = {
+	[9119717523] = { From = 0, Level = 157 },
+	[9113402326] = { From = 0, Level = 70 },
+	[9119669065] = { From = 0, Level = 151 },
+	[9120716870] = { From = 0.16, Level = 348 },
+	[9119072674] = { From = 0, Level = 485 },
+	[9125635426] = { From = 0.22, Level = 184 },
+	[9112854469] = { From = 0, Level = 58 },
 	[9118598279] = { From = 0, Level = 300 },
 	[9118598469] = { From = 0, Level = 379 },
 	[9118598729] = { From = 0, Level = 457 },
@@ -27,7 +34,7 @@ local SoundTakes: { [number]: Take } = {
 	[9114559697] = { From = 0, Level = 196 },
 	[9117042128] = { From = 0.365, Level = 393 },
 	[9119447936] = { From = 0.46, Level = 41 },
-	[9113849651] = { From = 0, Level = 231 },
+	[9113849651] = { From = 0, Level = 267 },
 	[9113849731] = { From = 0, Level = 212 },
 	[9113849722] = { From = 0, Level = 183 },
 	[9119668978] = { From = 0, Level = 253 },
