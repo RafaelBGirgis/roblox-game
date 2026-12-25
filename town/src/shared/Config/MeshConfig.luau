@@ -11,7 +11,9 @@ local MeshConfig = {
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
 	} :: { [string]: Set },
-	FrameSeconds = 0.006, -- a frame of the server that making meshes may take; one mesh is never split
+	Workers = 8, -- meshes made at the same time; with 64 the server falls to 43 frames a second
+	Tries = 20, -- when the memory for unfinished meshes is full
+	TryAgainSeconds = 0.25,
 }
 
 return table.freeze(MeshConfig)
