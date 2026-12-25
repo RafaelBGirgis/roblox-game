@@ -1,10 +1,12 @@
 --!strict
 -- What the player who does a deed of the Weeping Fen sees change, only on their own screen. The parts are built by
 -- server/World/Deeds/Fen; far ones may be missing. Where a part rests is in its attribute "Home".
+local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
+
 local rgb = Color3.fromRGB
-local CLAY = rgb(196, 118, 84)
-local HERB = rgb(96, 190, 96)
-local HERB_PALE = rgb(150, 208, 150)
+local CLAY = rgb(238, 140, 92)
+local HERB = rgb(255, 255, 255) -- tints of the bush: its own green, and a pale one
+local HERB_PALE = rgb(255, 244, 170)
 local EYE = rgb(255, 226, 96)
 
 local function part(folder: Instance, name: string): BasePart?
@@ -34,15 +36,17 @@ local function bowl(folder: Folder, step: number, share: number, done: boolean)
 	end
 	for index = 1, 3 do
 		see(folder, `Boat{index}`, if done then 1 else 0)
-		see(folder, `Sail{index}`, if done then 1 else 0)
 	end
 	local grown = if done then 1 elseif step == 3 then 0.3 + share * 0.4 elseif step == 2 then share * 0.3 else 0
 	for index = 1, 8 do
 		local herb = part(folder, `Herb{index}`)
 		if herb then
-			local radius = 1.6 + grown * 2.4
-			herb.Size = Vector3.one * radius * 2
-			herb.Position = home(herb) + Vector3.new(0, radius - 1.6, 0)
+			local small = herb:GetAttribute("Small")
+			if typeof(small) == "Vector3" then
+				local more = grown * 1.5
+				herb.Size = small * (1 + more)
+				herb.Position = home(herb) + Vector3.new(0, small.Y / 2 * more, 0)
+			end
 			herb.Color = HERB_PALE:Lerp(HERB, grown)
 		end
 	end
@@ -55,11 +59,10 @@ local function bricks(folder: Folder, step: number, share: number, done: boolean
 		local pressed = index <= flat
 		see(folder, `Lump{index}`, if pressed then 0 else 1)
 		see(folder, `Brick{index}`, if pressed then 1 else 0)
-		see(folder, `Brick{index}b`, if pressed then 1 else 0)
 	end
 	local mouth = part(folder, "Mouth")
 	if mouth then
-		mouth.Color = if done then rgb(255, 170, 70) else rgb(62, 58, 70)
+		mouth.Color = if done then rgb(255, 170, 70) else rgb(120, 66, 44)
 		mouth.Material = if done then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	end
 	for index = 1, 3 do
@@ -82,6 +85,7 @@ local function frogs(folder: Folder, step: number, share: number, done: boolean)
 			for _, name in { "EyeL", "EyeR" } do
 				local eye = part(frog, name)
 				if eye then
+					eye.Position = home(eye) + Vector3.new(0, awake * 1.2 * size, 0)
 					eye.Color = if awake >= 1 then EYE else (eye:GetAttribute("Lid") :: Color3?) or eye.Color
 					eye.Material = if awake >= 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic
 				end
@@ -115,7 +119,7 @@ local function ford(folder: Folder, step: number, share: number, done: boolean)
 			end
 		end
 	end
-	for index = 1, 6 do
+	for index = 1, 3 do
 		see(folder, `Plank{index}`, if done then 1 else 0)
 	end
 end
@@ -124,17 +128,10 @@ end
 local function clay(): Model
 	local model = Instance.new("Model")
 	model.Name = "FenClay"
-	local function ball(offset: Vector3, radius: number, color: Color3): Part
-		local item = Instance.new("Part")
-		item.Shape = Enum.PartType.Ball
-		item.Size = Vector3.one * radius * 2
-		item.Position = offset
-		item.Color = color
-		item.Material = Enum.Material.SmoothPlastic
+	local function ball(offset: Vector3, radius: number, color: Color3): BasePart
+		local item = Models.Place(model, "WorldFen", "Blob", CFrame.new(offset), radius, { Tint = color })
 		item.Anchored = false
 		item.Massless = true
-		item.CanCollide, item.CanQuery, item.CanTouch = false, false, false
-		item.Parent = model
 		return item
 	end
 	local middle = ball(Vector3.zero, 0.7, CLAY)

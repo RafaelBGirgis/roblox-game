@@ -1,3 +1,40 @@
 --!strict
--- Written by art/kit/export.py
-return table.freeze({})
+-- Written by art/kit/export.py from art/world/downs.py; Shared/Models reads it.
+local v, c = Vector3.new, Color3.fromRGB
+
+return table.freeze({
+	Bale = { Size = v(1.848, 2.05, 1.94), At = v(-0.013, 0.942, 0), Tris = 100, Color = c(224, 186, 97) },
+	BentTree = { Size = v(18.37, 36.045, 37.341), At = v(0.924, 16.724, -14.37), Tris = 458, Color = c(114, 128, 57) },
+	Blanket = { Size = v(7.069, 1.374, 7.049), At = v(-0.004, 0.613, 0.015), Tris = 80, Color = c(218, 177, 147) },
+	ChalkStroke = { Size = v(5.377, 1.99, 13.807), At = v(-0.036, -0.263, -0.014), Tris = 60, Color = c(231, 228, 214) },
+	DryWall = { Size = v(3.964, 5.611, 20.429), At = v(0.19, 1.901, 0.112), Tris = 220, Color = c(169, 176, 139) },
+	Flag = { Size = v(1.155, 18.125, 9.975), At = v(0.018, 8.557, -4.63), Tris = 80, Color = c(228, 217, 198) },
+	GiantMill = { Size = v(58.827, 114.471, 58.72), At = v(1.053, 46.664, -0.704), Tris = 2060, Color = c(164, 145, 115) },
+	GiantMill_glow = { Size = v(36.227, 55.1, 44.858), At = v(1.62, 37.65, -5.468), Tris = 240, Color = c(255, 217, 138), Neon = true },
+	GrainField = { Size = v(25.8, 6.124, 13.8), At = v(0, 1.262, 0), Tris = 538, Color = c(231, 192, 107) },
+	Harp = { Size = v(61.844, 68.465, 9.877), At = v(-0.027, 28.014, 0.215), Tris = 330, Color = c(207, 163, 90) },
+	Harp_glow = { Size = v(36.623, 61.012, 0.54), At = v(-0, 28.997, -0.09), Tris = 42, Color = c(207, 149, 149), Neon = true },
+	HayStack = { Size = v(9.02, 11.003, 8.196), At = v(0.008, 4.937, -0.326), Tris = 150, Color = c(219, 184, 102) },
+	Heap = { Size = v(4.076, 2.1, 4.097), At = v(0.05, 0.613, -0.009), Tris = 60, Color = c(239, 199, 107) },
+	Kite = { Size = v(5.123, 12.41, 3.06), At = v(0, -2.595, 0.972), Tris = 90, Color = c(237, 231, 220) },
+	KiteTree = { Size = v(52.733, 89.383, 52.918), At = v(-4.089, 35.251, -0.636), Tris = 770, Color = c(181, 152, 141) },
+	LongGrass = { Size = v(22.632, 9.799, 12.815), At = v(-0.3, 4.386, -4.908), Tris = 170, Color = c(224, 209, 117) },
+	Marble = { Size = v(2, 1.998, 2), At = v(0, 1, 0), Tris = 220, Color = c(205, 206, 231) },
+	MarbleRing = { Size = v(46.76, 3.058, 46.1), At = v(-0.009, -0.889, 0.015), Tris = 204, Color = c(241, 229, 201) },
+	Parasol = { Size = v(13.192, 9.625, 12.524), At = v(0.381, 4.801, 0.636), Tris = 110, Color = c(218, 167, 84) },
+	Pen = { Size = v(28.427, 4.275, 26.565), At = v(1.487, 1.497, 0.031), Tris = 220, Color = c(162, 120, 79) },
+	Poplar = { Size = v(9.227, 38.214, 11.501), At = v(0.491, 18.053, -2.738), Tris = 300, Color = c(114, 138, 59) },
+	Sails = { Size = v(18.369, 18.373, 2.3), At = v(0, 0, -0.15), Tris = 280, Color = c(180, 139, 104) },
+	Scarecrow = { Size = v(43.838, 50.865, 23.198), At = v(-0.996, 23.414, 5.846), Tris = 430, Color = c(194, 140, 78) },
+	Sheaf = { Size = v(4.173, 6.138, 3.842), At = v(0.186, 2.769, -0.021), Tris = 109, Color = c(216, 169, 98) },
+	Sheep = { Size = v(2.477, 3.394, 5.317), At = v(0.029, 1.58, -0.344), Tris = 190, Color = c(139, 133, 130) },
+	Shepherd = { Size = v(3.727, 6.519, 3.557), At = v(0.181, 3.26, -0.063), Tris = 124, Color = c(224, 145, 100) },
+	Shepherdess = { Size = v(3.727, 6.519, 3.557), At = v(0.181, 3.26, -0.063), Tris = 124, Color = c(171, 167, 173) },
+	Shorn = { Size = v(1.369, 4.5, 4.452), At = v(0.036, 2.15, -0.326), Tris = 130, Color = c(179, 135, 130) },
+	SmallMill = { Size = v(11.693, 22.604, 11.41), At = v(-0.166, 9.446, -0.1), Tris = 360, Color = c(176, 142, 105) },
+	SmallMill_glow = { Size = v(6.226, 11.02, 3.544), At = v(-0.073, 7.53, -3.807), Tris = 108, Color = c(255, 217, 138), Neon = true },
+	ThreshFloor = { Size = v(46.817, 4.41, 46.206), At = v(0.065, -0.812, 0.076), Tris = 198, Color = c(211, 205, 181) },
+	WallGap = { Size = v(4.441, 3.292, 20.658), At = v(0.782, 0.839, 0.056), Tris = 150, Color = c(158, 170, 126) },
+	WindSock = { Size = v(2.756, 18.32, 11.08), At = v(0.072, 8.654, -5.16), Tris = 80, Color = c(235, 193, 169) },
+	WoolSack = { Size = v(6.417, 7.052, 6.209), At = v(0.069, 3.397, -0.036), Tris = 124, Color = c(218, 182, 155) },
+})

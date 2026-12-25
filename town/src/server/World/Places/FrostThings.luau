@@ -1,9 +1,12 @@
 --!strict
--- What stands on the Frostcrown: snowy pines, ice, ponds, huts, bunting, the rope lift and the beacon by the summit.
+-- What stands on the Frostcrown: snowy firs, ice, ponds, huts, bunting, the rope lift, the way up and the beacon by the
+-- summit. The looks are the models of art/world/frostcrown.py; what a golem bumps into are plain parts nobody sees.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
-local Palette = require(World.Palette)
+local Models = require(ReplicatedStorage.Shared.Models)
 local RedCraft = require(script.Parent.RedCraft)
 
 local rgb = Color3.fromRGB
@@ -11,210 +14,114 @@ local rgb = Color3.fromRGB
 local FrostThings = {}
 
 local Colors = {
-	Ice = rgb(150, 218, 244),
-	IceDeep = rgb(86, 168, 222),
-	IcePale = rgb(214, 242, 252),
-	Stone = rgb(134, 142, 162),
-	StoneWarm = rgb(158, 154, 156),
-	StoneDark = rgb(98, 104, 126),
-	Wood = rgb(132, 90, 62),
-	WoodDark = rgb(94, 64, 50),
-	Plaster = rgb(240, 226, 200),
 	Warm = rgb(255, 196, 104),
 	Orange = rgb(255, 138, 62),
-	Smoke = rgb(238, 240, 246),
-	Rope = rgb(88, 74, 70),
-	Flags = { rgb(238, 84, 74), rgb(255, 200, 66), rgb(72, 158, 222), rgb(92, 188, 120), rgb(250, 248, 240) },
-	Roofs = { rgb(196, 78, 64), rgb(74, 118, 158), rgb(214, 142, 62) },
-	Needles = { rgb(44, 108, 84), rgb(56, 126, 90), rgb(38, 96, 88) },
+	Cabins = { rgb(255, 120, 104), rgb(255, 214, 96), rgb(128, 200, 255) },
+	Huts = { rgb(255, 255, 255), rgb(255, 238, 214), rgb(232, 244, 255) },
+	Leaves = { rgb(255, 255, 255), rgb(236, 255, 240), rgb(232, 250, 255) },
 }
 FrostThings.Colors = table.freeze(Colors)
 
-local SNOW: Kit.Props = { Name = "Snow", Material = Enum.Material.Snow }
-local ROCK: Kit.Props = { Name = "Rock", Material = Enum.Material.Slate, Collide = true, Shadow = true }
-local SMALL: Kit.Props = { Name = "Stone", Material = Enum.Material.Slate }
-local WOOD: Kit.Props = { Material = Enum.Material.Wood }
-local ICE: Kit.Props = { Name = "Ice", Material = Enum.Material.Ice, Transparency = 0.15, Shadow = true }
+local SOLID: Kit.Props = { Name = "Solid", Transparency = 1, Collide = true }
+local UNSEEN = Color3.new(1, 1, 1)
 
--- `cold` 0 is green all over, 1 is a white cone with some green under it.
+-- A model of this region with its foot at `frame`
+function FrostThings.Put(
+	folder: Instance,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	options: Models.Options?
+): BasePart
+	return Models.Place(folder, "WorldFrostcrown", name, frame, scale, options or { Shadow = true })
+end
+local put = FrostThings.Put
+
+-- A real light where the model's glowing pieces are
+function FrostThings.Shine(part: BasePart, color: Color3, range: number, brightness: number)
+	local glow = part:FindFirstChild("Glow")
+	RedCraft.Light(if glow and glow:IsA("BasePart") then glow else part, color, range, brightness)
+end
+
+-- What a golem bumps into: nobody sees it
+function FrostThings.Solid(folder: Instance, frame: CFrame, size: Vector3): Part
+	return Kit.Box(folder, frame, size, UNSEEN, SOLID)
+end
+
+function FrostThings.SolidDrum(folder: Instance, foot: Vector3, radius: number, height: number): Part
+	return Kit.Drum(folder, foot, radius, height, UNSEEN, SOLID)
+end
+
+-- A model that hangs or lies between two points along its length (`long` studs in the model), such as a rope
+function FrostThings.Between(folder: Instance, name: string, from: Vector3, to: Vector3, long: number, thick: number?)
+	local wide = thick or 1
+	return put(
+		folder,
+		name,
+		CFrame.lookAt((from + to) / 2, to),
+		Vector3.new(wide, wide, (to - from).Magnitude / long),
+		{}
+	)
+end
+
+-- `cold` 0 is a green pine of the valley; the more of it, the more snow lies on the firs.
 function FrostThings.Pine(folder: Instance, foot: Vector3, height: number, cold: number, dice: Kit.Dice)
-	local color = dice.Pick(Colors.Needles)
-	local turn = dice.Range(0, math.pi)
-	local lean = CFrame.new(foot) * CFrame.Angles(dice.Range(-0.05, 0.05), turn, dice.Range(-0.05, 0.05))
-	Kit.Disc(folder, lean * CFrame.new(0, -1.5, 0), height * 0.045, height * 0.32 + 1.5, Colors.WoodDark, WOOD)
-	local wide = dice.Range(0.44, 0.56)
-	for tier = 0, 2 do
-		local width = height * (wide - tier * 0.14)
-		local white = math.clamp(cold * 1.5 - (2 - tier) * 0.42, 0, 1)
-		Kit.Box(
-			folder,
-			lean * CFrame.new(0, height * (0.32 + tier * 0.25), 0) * CFrame.Angles(0, tier * 0.6, 0),
-			Vector3.new(width, height * 0.27, width),
-			Kit.Shade(color, tier * 0.06):Lerp(Palette.Snow, white),
-			{ Name = "Leaves", Material = Enum.Material.Grass, Shadow = tier == 0 }
-		)
+	local lean = CFrame.new(foot)
+		* CFrame.Angles(dice.Range(-0.05, 0.05), dice.Range(0, math.pi * 2), dice.Range(-0.05, 0.05))
+	local kind, wide = dice.Range(0, 1), dice.Range(0.92, 1.12)
+	local options: Models.Options = { Shadow = true, Tint = dice.Pick(Colors.Leaves), Name = "Leaves" }
+	if cold < 0.35 and kind > 0.45 + cold then
+		local size = height / 24
+		Models.Place(folder, "WorldNature", "Pine", lean, Vector3.new(size * wide, size, size * wide), options)
+	elseif kind < 0.55 then
+		local size = height / 30
+		put(folder, "FirSnowy", lean, Vector3.new(size * wide, size, size * wide), options)
+	else
+		local size = height / 33
+		put(folder, "FirSlim", lean, Vector3.new(size * wide, size, size * wide), options)
 	end
 end
 
-function FrostThings.Boulder(folder: Instance, foot: Vector3, size: number, snowy: boolean, dice: Kit.Dice)
-	local turn = CFrame.new(foot) * CFrame.Angles(dice.Range(-0.25, 0.25), dice.Range(0, 3), dice.Range(-0.25, 0.25))
-	local high = size * dice.Range(0.6, 0.95)
-	Kit.Box(
-		folder,
-		turn * CFrame.new(0, high * 0.25, 0),
-		Vector3.new(size, high, size * dice.Range(0.7, 1)),
-		Colors.StoneWarm:Lerp(Colors.Stone, dice.Range(0, 1)),
-		{ Name = "Rock", Material = Enum.Material.Slate, Collide = size > 9, Shadow = true }
-	)
-	if snowy then
-		Kit.Box(
-			folder,
-			turn * CFrame.new(0, high * 0.75, 0),
-			Vector3.new(size * 0.94, high * 0.16 + 0.6, size * 0.8),
-			Palette.Snow,
-			SNOW
-		)
+function FrostThings.Boulder(folder: Instance, foot: Vector3, size: number, dice: Kit.Dice)
+	local turn = CFrame.new(foot) * CFrame.Angles(dice.Range(-0.12, 0.12), dice.Range(0, 6), dice.Range(-0.12, 0.12))
+	local high = size * dice.Range(0.75, 1.1)
+	put(folder, "Boulder", turn, Vector3.new(size, high, size) / 21, { Shadow = size > 7 })
+	if size > 9 then
+		FrostThings.Solid(folder, turn * CFrame.new(0, high * 0.25, 0), Vector3.new(size, high * 0.8, size * 0.8))
 	end
 end
 
--- A few leaning blades of rock that stand close together
+-- Three leaning blades of rock with snow on their heads. `foot` is the ground, `height` the tallest.
 function FrostThings.Needle(folder: Instance, foot: Vector3, height: number, dice: Kit.Dice)
-	local start = dice.Range(0, 6)
-	for index = 0, 2 do
-		local tall = height * (1 - index * 0.27)
-		local angle = start + index * 2.3
-		local out = if index == 0 then 0 else height * 0.17
-		local thick = tall * dice.Range(0.24, 0.32)
-		local frame = CFrame.new(foot + Vector3.new(math.cos(angle) * out, -8, math.sin(angle) * out))
-			* CFrame.Angles(dice.Range(-0.14, 0.14), dice.Range(0, 3), dice.Range(-0.14, 0.14))
-		local color = Colors.StoneWarm:Lerp(Colors.StoneDark, dice.Range(0.1, 0.7))
-		Kit.Box(
+	local size = height / 60
+	local frame = CFrame.new(foot - Vector3.new(0, 3, 0)) * CFrame.Angles(0, dice.Range(0, 6), 0)
+	put(folder, "Needle", frame, size)
+	for _, blade in { { 1, 0, 60 }, { 13, -7, 42 }, { -12, 8, 30 } } do
+		local tall = blade[3] * size
+		FrostThings.Solid(
 			folder,
-			frame * CFrame.new(0, tall * 0.38, 0),
-			Vector3.new(thick, tall * 0.76, thick * 0.8),
-			color,
-			ROCK
-		)
-		Kit.Box(
-			folder,
-			frame * CFrame.new(thick * 0.08, tall * 0.84, 0) * CFrame.Angles(0, 0.3, 0.1),
-			Vector3.new(thick * 0.62, tall * 0.42, thick * 0.55),
-			Kit.Shade(color, 0.08),
-			ROCK
-		)
-		Kit.Box(
-			folder,
-			frame * CFrame.new(thick * 0.08 - tall * 0.02, tall * 1.06, 0) * CFrame.Angles(0, 0.3, 0.1),
-			Vector3.new(thick * 0.66, tall * 0.07, thick * 0.6),
-			Palette.Snow,
-			SNOW
+			frame * CFrame.new(blade[1] * size, tall * 0.45, blade[2] * size),
+			Vector3.new(tall * 0.25, tall * 0.96, tall * 0.25)
 		)
 	end
 end
 
--- Ice that grew out of the ground, leaning away from the middle.
-function FrostThings.Crystals(folder: Instance, foot: Vector3, height: number, count: number, dice: Kit.Dice)
-	local start = dice.Range(0, 6)
-	for index = 1, count do
-		local share = if index == 1 then 1 else dice.Range(0.35, 0.75)
-		local angle = start + index * 2.4
-		local out = if index == 1 then 0 else height * dice.Range(0.12, 0.26)
-		local tall = height * share
-		local thick = tall * dice.Range(0.16, 0.24)
-		local frame = CFrame.new(foot + Vector3.new(math.cos(angle) * out, -2, math.sin(angle) * out))
-			* CFrame.Angles(0, -angle, 0)
-			* CFrame.Angles(0, 0, if index == 1 then dice.Range(-0.1, 0.1) else -dice.Range(0.2, 0.5))
-		Kit.Box(
-			folder,
-			frame * CFrame.new(0, tall * 0.42, 0) * CFrame.Angles(0, dice.Range(0, 1.5), 0),
-			Vector3.new(thick, tall * 0.84, thick),
-			dice.Pick({ Colors.Ice, Colors.IceDeep, Colors.Ice }),
-			ICE
-		)
-		if index <= 3 then
-			Kit.Box(
-				folder,
-				frame * CFrame.new(0, tall * 0.88, 0) * CFrame.Angles(0, dice.Range(0, 1.5), 0),
-				Vector3.new(thick * 0.6, tall * 0.26, thick * 0.6),
-				Colors.IcePale,
-				ICE
-			)
-		end
-	end
+-- Ice that grew out of the ground, with a gem that glows at its foot
+function FrostThings.Crystals(folder: Instance, foot: Vector3, height: number, dice: Kit.Dice)
+	local size = height / 30
+	local wide = size * dice.Range(0.95, 1.25)
+	put(folder, "Crystals", CFrame.new(foot) * CFrame.Angles(0, dice.Range(0, 6), 0), Vector3.new(wide, size, wide))
 end
 
--- Hanging down from `at`: two pieces, the lower one thin.
-function FrostThings.Icicle(folder: Instance, at: Vector3, long: number, dice: Kit.Dice)
-	local thick = long * dice.Range(0.14, 0.2)
-	local turn = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 1.5), 0)
-	Kit.Box(folder, turn * CFrame.new(0, -long * 0.25, 0), Vector3.new(thick, long * 0.56, thick), Colors.Ice, ICE)
-	Kit.Box(
-		folder,
-		turn * CFrame.new(0, -long * 0.72, 0),
-		Vector3.new(thick * 0.5, long * 0.5, thick * 0.5),
-		Colors.IcePale,
-		ICE
-	)
-end
-
--- A house of the tiny people, about 9 studs tall. Its window looks along the frame's -Z.
+-- A house of the tiny people, about 10 studs tall. Its door looks along the frame's -Z.
 function FrostThings.Hut(folder: Instance, x: number, z: number, angle: number, dice: Kit.Dice)
-	local lowest = math.huge
-	for corner = 0, 3 do
-		local turn = corner * math.pi / 2
-		lowest = math.min(lowest, Field.At(x + math.cos(turn) * 4, z + math.sin(turn) * 4).Y)
-	end
-	local ground = Field.At(x, z).Y
-	local frame = CFrame.new(x, ground, z) * CFrame.Angles(0, angle, 0)
-	local wide, deep, high = dice.Range(6, 8.5), dice.Range(5, 6.5), dice.Range(4, 5)
-	local base = ground - lowest + 2
-	Kit.Box(
-		folder,
-		frame * CFrame.new(0, 0.8 - base / 2, 0),
-		Vector3.new(wide + 1, base + 0.8, deep + 1),
-		Colors.Stone,
-		SMALL
-	)
-	Kit.Box(
-		folder,
-		frame * CFrame.new(0, 1 + high / 2, 0),
-		Vector3.new(wide, high, deep),
-		dice.Pick({ Colors.Wood, Colors.Plaster, Colors.WoodDark }),
-		{ Material = Enum.Material.WoodPlanks, Shadow = true }
-	)
-	for _, side in { -1, 1 } do
-		Kit.Box(
-			folder,
-			frame * CFrame.new(0, high + 2.3, side * deep * 0.29) * CFrame.Angles(side * 0.72, 0, 0),
-			Vector3.new(wide + 1.8, 1.2, deep * 0.86),
-			Palette.Snow,
-			SNOW
-		)
-	end
-	for _, side in { -1, 1 } do
-		Kit.Box(
-			folder,
-			frame * CFrame.new(side * wide * 0.24, 1 + high * 0.55, -deep / 2 - 0.05),
-			Vector3.new(1.5, 1.8, 0.3),
-			Colors.Warm,
-			{ Name = "Window", Material = Enum.Material.Neon }
-		)
-	end
-	Kit.Box(folder, frame * CFrame.new(0, 2.4, -deep / 2 - 0.1), Vector3.new(1.4, 2.8, 0.4), dice.Pick(Colors.Roofs))
-	local chimney = frame * CFrame.new(wide * 0.28, high + 3.8, deep * 0.2)
-	Kit.Box(folder, chimney, Vector3.new(1.5, 4, 1.5), Colors.StoneDark, SMALL)
-	for puff = 1, 2 do
-		Kit.Ball(
-			folder,
-			(chimney * CFrame.new(puff * 0.9 - 0.4, 1.4 + puff * 2.4, puff * 0.5)).Position,
-			0.7 + puff * 0.55,
-			Colors.Smoke,
-			{ Name = "Smoke", Transparency = 0.2 + puff * 0.18 }
-		)
-	end
+	local frame = CFrame.new(Field.At(x, z)) * CFrame.Angles(0, angle, 0)
+	local size = Vector3.new(dice.Range(0.85, 1.15), dice.Range(0.9, 1.1), dice.Range(0.9, 1.05))
+	put(folder, "Hut", frame, size, { Shadow = true, Tint = dice.Pick(Colors.Huts) })
+	put(folder, "Puff", frame * CFrame.new(2.8, 14, 1.6), 0.55, { Name = "Smoke", Transparency = 0.25 })
 end
 
--- A frozen pond with a rim of snow and stones, and a hole somebody fishes in.
+-- A frozen pond with a shore of snow, and a hole somebody fishes in.
 function FrostThings.Pond(folder: Instance, x: number, z: number, radius: number, dice: Kit.Dice)
 	local top = -math.huge
 	for index = 0, 7 do
@@ -222,53 +129,38 @@ function FrostThings.Pond(folder: Instance, x: number, z: number, radius: number
 		top = math.max(top, Field.At(x + math.cos(angle) * radius * 0.8, z + math.sin(angle) * radius * 0.8).Y)
 	end
 	local at = Vector3.new(x, top, z)
-	local solid: Kit.Props = { Name = "Snow", Material = Enum.Material.Snow, Collide = true }
-	Kit.Drum(folder, at - Vector3.new(0, 6, 0), radius + 3, 6.3, Palette.Snow, solid)
-	Kit.Drum(folder, at + Vector3.new(radius * 0.7, -6, radius * 0.4), radius * 0.62 + 3, 6.2, Palette.Snow, solid)
-	local ice: Kit.Props = { Name = "Ice", Material = Enum.Material.Ice }
-	Kit.Drum(folder, at, radius, 0.6, Colors.Ice, ice)
-	Kit.Drum(folder, at + Vector3.new(radius * 0.7, 0, radius * 0.4), radius * 0.62, 0.5, Colors.Ice, ice)
-	Kit.Drum(folder, at + Vector3.new(radius * 0.1, 0.2, 0), radius * 0.62, 0.55, Colors.IcePale, ice)
-	for index = 1, 7 do
-		local angle = index * 0.62 + dice.Range(-0.2, 0.2) + 1.6
+	FrostThings.SolidDrum(folder, at - Vector3.new(0, 6, 0), radius + 3, 6.3)
+	FrostThings.SolidDrum(folder, at + Vector3.new(radius * 0.7, -6, radius * 0.4), radius * 0.62 + 3, 6.2)
+	local size = radius / 47
+	put(
+		folder,
+		"Lake",
+		CFrame.new(at + Vector3.new(radius * 0.22, 0.4, radius * 0.13)) * CFrame.Angles(0, -0.5, 0),
+		Vector3.new(size * 1.25, 0.8, size * 1.08),
+		{ Name = "Ice" }
+	)
+	local start = dice.Range(1.8, 2.4)
+	for index = 0, 2 do
+		local angle = start + index * 1.1
+		local out = radius + 3
 		FrostThings.Boulder(
 			folder,
-			at + Vector3.new(math.cos(angle) * (radius + 2), 0, math.sin(angle) * (radius + 2)),
-			dice.Range(2.5, 7),
-			index % 3 == 0,
+			at + Vector3.new(math.cos(angle) * out, 0, math.sin(angle) * out),
+			dice.Range(4, 8.5),
 			dice
 		)
 	end
-	local hole = at + Vector3.new(-radius * 0.3, 0.7, radius * 0.4)
-	Kit.Drum(folder, hole, 1.7, 0.15, Colors.StoneDark)
-	Kit.Box(folder, CFrame.new(hole + Vector3.new(-3.4, 0.9, 0)), Vector3.new(1.6, 1.8, 1.6), Colors.Flags[1])
-	Kit.Beam(folder, hole + Vector3.new(-2.8, 1.8, 0), hole + Vector3.new(-0.2, 3.6, 0), 0.25, Colors.WoodDark)
+	put(folder, "Fishing", CFrame.new(at + Vector3.new(-radius * 0.3, 0.5, radius * 0.4)), 1.1, {})
 end
 
 -- Strings of small flags between poles; the poles stand on the ground at the points given.
-function FrostThings.Bunting(folder: Instance, points: { Vector3 }, high: number, dice: Kit.Dice)
+function FrostThings.Bunting(folder: Instance, points: { Vector3 }, high: number)
 	for index, foot in points do
 		local top = foot + Vector3.new(0, high, 0)
-		Kit.Beam(folder, foot - Vector3.new(0, 2, 0), top, 1, Colors.Wood, WOOD)
-		Kit.Ball(folder, top + Vector3.new(0, 0.4, 0), 1.1, Colors.Flags[2])
+		put(folder, "Post", CFrame.new(foot - Vector3.new(0, 2, 0)), Vector3.new(1, (high + 2.4) / 10, 1), {})
 		local following = points[index + 1]
 		if following then
-			local other = following + Vector3.new(0, high, 0)
-			local low = (top + other) / 2 - Vector3.new(0, high * 0.24, 0)
-			Kit.Beam(folder, top, low, 0.3, Colors.Rope)
-			Kit.Beam(folder, low, other, 0.3, Colors.Rope)
-			local way = CFrame.lookAt(foot, Vector3.new(following.X, foot.Y, following.Z)).Rotation
-			local count = 6
-			for flag = 1, count do
-				local share = (flag - 0.5) / count
-				local at = if share < 0.5 then top:Lerp(low, share * 2) else low:Lerp(other, share * 2 - 1)
-				Kit.Box(
-					folder,
-					(way + at) * CFrame.Angles(0, 0, dice.Range(-0.35, 0.35)) * CFrame.new(0, -1.6, 0),
-					Vector3.new(0.3, 3, 2.4),
-					Colors.Flags[(flag + index) % 5 + 1]
-				)
-			end
+			FrostThings.Between(folder, "Bunting", top, following + Vector3.new(0, high, 0), 30)
 		end
 	end
 end
@@ -280,131 +172,79 @@ function FrostThings.Lift(folder: Instance, points: { Vector3 }, highs: { number
 	local face = CFrame.lookAt(Vector3.zero, flat).Rotation
 	local tops: { Vector3 } = {}
 	for index, foot in points do
-		local top = foot + Vector3.new(0, highs[index], 0)
-		tops[index] = top
+		tops[index] = foot + Vector3.new(0, highs[index], 0)
 		if index == 1 or index == ends then
-			local house = face + foot
-			Kit.Box(folder, house * CFrame.new(0, 2, 0), Vector3.new(17, 10, 17), Colors.Stone, SMALL)
-			Kit.Box(
-				folder,
-				house * CFrame.new(0, highs[index] / 2 + 3, 0),
-				Vector3.new(13, highs[index] - 6, 13),
-				Colors.Wood,
-				{ Material = Enum.Material.WoodPlanks, Shadow = true }
-			)
-			for _, side in { -1, 1 } do
-				Kit.Box(
-					folder,
-					house * CFrame.new(side * 4.4, highs[index] + 4.4, 0) * CFrame.Angles(0, 0, -side * 0.6),
-					Vector3.new(11.5, 1.8, 18),
-					Palette.Snow,
-					SNOW
-				)
-				Kit.Box(
-					folder,
-					house * CFrame.new(side * 6.6, highs[index] * 0.6, 0),
-					Vector3.new(0.4, 3.4, 7),
-					Colors.Warm,
-					{ Name = "Window", Material = Enum.Material.Neon }
-				)
-			end
-			Kit.Box(folder, house * CFrame.new(0, highs[index] - 0.5, 0), Vector3.new(6, 4, 13.6), Colors.StoneDark)
+			put(folder, "LiftHouse", face + foot, Vector3.new(1, highs[index] / 15, 1))
 		else
-			for _, side in { -1, 1 } do
-				local out = face * Vector3.new(side * 5, 0, 0)
-				Kit.Beam(folder, foot + out - Vector3.new(0, 4, 0), top + out * 0.2, 1.6, Colors.Wood, WOOD)
-			end
-			Kit.Box(folder, face + top, Vector3.new(11, 1.4, 1.8), Colors.WoodDark, WOOD)
+			put(folder, "Trestle", face + foot, Vector3.new(1, highs[index] / 30, 1))
 		end
 	end
 	for index = 1, ends - 1 do
 		for _, side in { -1, 1 } do
 			local out = face * Vector3.new(side * 4.2, 0.6, 0)
-			Kit.Beam(folder, tops[index] + out, tops[index + 1] + out, 0.45, Colors.Rope)
+			FrostThings.Between(folder, "Rope", tops[index] + out, tops[index + 1] + out, 10)
 		end
 		local side = if index % 2 == 0 then -1 else 1
 		local at = tops[index]:Lerp(tops[index + 1], if index == 2 then 0.5 else 0.55)
-			+ face * Vector3.new(side * 4.2, 0.6, 0)
-		local cabin = face + (at - Vector3.new(0, 7, 0))
-		Kit.Box(folder, cabin * CFrame.new(0, 4.6, 0), Vector3.new(0.6, 5, 0.6), Colors.Rope)
-		Kit.Box(folder, cabin, Vector3.new(5, 4.6, 6.6), Colors.Flags[index], { Shadow = true })
-		Kit.Box(
-			folder,
-			cabin * CFrame.new(0, 0.7, 0),
-			Vector3.new(5.2, 1.6, 5.4),
-			Colors.Warm,
-			{ Name = "Window", Material = Enum.Material.Neon }
-		)
-		Kit.Box(folder, cabin * CFrame.new(0, 2.7, 0), Vector3.new(5.8, 1, 7.4), Palette.Snow, SNOW)
+			+ face * Vector3.new(side * 4.2, -0.2, 0)
+		put(folder, "Cabin", face + at, 1.1, { Shadow = true, Tint = Colors.Cabins[index] })
 	end
 end
 
--- The fire on the roof of the world. 86 studs tall, seen from every region.
+-- The fire on the roof of the world. 96 studs tall, seen from every region.
 function FrostThings.Beacon(folder: Instance, foot: Vector3)
-	local function up(y: number): Vector3
-		return foot + Vector3.new(0, y, 0)
-	end
-	Kit.Drum(folder, up(-14), 13, 20, Colors.StoneDark, ROCK)
-	Kit.Drum(folder, up(6), 12.4, 1.6, Palette.Snow, SNOW)
-	local heights = { 6, 24, 41 }
-	for index, y in heights do
-		Kit.Drum(folder, up(y), 10.4 - index * 1.5, 18, Kit.Shade(Colors.Stone, index * 0.06), ROCK)
-		Kit.Drum(folder, up(y + 16.6), 11.2 - index * 1.5, 1.6, Colors.StoneDark, SMALL)
-	end
-	local around = CFrame.new(foot)
-	for index = 0, 5 do
-		local turn = around * CFrame.Angles(0, index * 1.05, 0) * CFrame.new(0, 14 + index * 8, 0)
-		Kit.Box(
-			folder,
-			turn * CFrame.new(0, 0, -8.7 + math.floor(index / 2) * 1.3),
-			Vector3.new(2, 3.4, 1),
-			Colors.Warm,
-			{ Name = "Window", Material = Enum.Material.Neon }
-		)
-	end
-	Kit.Drum(folder, up(59), 11, 2.4, Colors.WoodDark, WOOD)
-	Kit.Drum(folder, up(61.4), 6.4, 4.6, Colors.StoneDark, SMALL)
-	Kit.Drum(folder, up(66), 8, 1.6, Colors.Orange)
-	local fire = Kit.Box(
-		folder,
-		CFrame.new(up(70)) * CFrame.Angles(0.2, 0.4, 0.1),
-		Vector3.new(7.6, 9, 7.6),
-		Colors.Orange,
-		{ Name = "Fire", Material = Enum.Material.Neon }
-	)
+	put(folder, "Beacon", CFrame.new(foot), 1, { Shadow = true, Name = "Beacon" })
+	local fire = Kit.Box(folder, CFrame.new(foot + Vector3.new(0, 72, 0)), Vector3.one, UNSEEN, {
+		Name = "Fire",
+		Transparency = 1,
+	})
 	RedCraft.Light(fire, Colors.Warm, 60, 3)
-	Kit.Box(
-		folder,
-		CFrame.new(up(75)) * CFrame.Angles(-0.15, 1, 0.2),
-		Vector3.new(4.6, 9, 4.6),
-		Colors.Warm,
-		{ Name = "Fire", Material = Enum.Material.Neon }
-	)
-	for index = 0, 3 do
-		local turn = around * CFrame.Angles(0, index * math.pi / 2 + 0.4, 0)
-		Kit.Beam(
+	FrostThings.SolidDrum(folder, foot - Vector3.new(0, 14, 0), 13, 20)
+	for index, y in { 6, 24, 41 } do
+		FrostThings.SolidDrum(folder, foot + Vector3.new(0, y, 0), 10.4 - index * 1.5, 18)
+	end
+end
+
+-- A stretch of the way up: slabs under trodden snow from one height to another, on piers where the ground falls away.
+function FrostThings.Ramp(folder: Instance, from: Vector3, to: Vector3)
+	local long = (to - from).Magnitude
+	local way = CFrame.lookAt(from, to)
+	FrostThings.Solid(folder, way * CFrame.new(0, -2.4, -long / 2), Vector3.new(34, 6, long + 10)).Name = "Ramp"
+	FrostThings.Solid(folder, way * CFrame.new(0, -6.4, -long / 2), Vector3.new(29, 5, long + 4)).Name = "RampStone"
+	local count = math.max(1, math.round(long / 44))
+	local each = (long + 8) / count
+	for index = 1, count do
+		local turn = if index % 2 == 0 then math.pi else 0
+		put(
 			folder,
-			(turn * CFrame.new(0, 60, -9.6)).Position,
-			(turn * CFrame.new(0, 84, -8.4)).Position,
-			1.5,
-			Colors.Wood,
-			WOOD
+			"Ramp",
+			way * CFrame.new(0, 0, 4 - each * (index - 0.5)) * CFrame.Angles(0, turn, 0),
+			Vector3.new(1, 1, each / 40)
 		)
 	end
-	for tier = 0, 3 do
-		Kit.Drum(
-			folder,
-			up(83 + tier * 3),
-			11.6 - tier * 3,
-			3.2,
-			if tier % 2 == 0 then Palette.Snow else Colors.Roofs[1],
-			{ Material = Enum.Material.Snow, Shadow = true }
-		)
+	local flat = CFrame.lookAt(Vector3.new(from.X, 0, from.Z), Vector3.new(to.X, 0, to.Z)).Rotation
+	local piers = math.max(1, math.floor(long / 24))
+	for index = 1, piers do
+		local at = from:Lerp(to, (index - 0.5) / piers)
+		local foot = Field.At(at.X, at.Z).Y - 7
+		local high = at.Y - 6 - foot
+		if high > 9 then
+			local frame = flat + Vector3.new(at.X, foot, at.Z)
+			put(folder, "Pier", frame, Vector3.new(1, high / 29, 1))
+			FrostThings.Solid(folder, frame * CFrame.new(0, high / 2, 0), Vector3.new(25, high, 9)).Name = "Pier"
+			if high > 24 then
+				FrostThings.Solid(folder, frame * CFrame.new(0, high / 4, 0), Vector3.new(30, high / 2, 13)).Name =
+					"Pier"
+			end
+		end
 	end
-	for index = 0, 4 do
-		local turn = around * CFrame.Angles(0, index * 1.257, 0)
-		Kit.Box(folder, turn * CFrame.new(0, 2, -13.4), Vector3.new(9, 9, 5), Palette.Snow, SNOW)
-	end
+end
+
+-- Stones on stones with a lamp and a flag, about 20 studs tall, so that the next one is seen from the last.
+function FrostThings.Cairn(folder: Instance, x: number, z: number, dice: Kit.Dice)
+	local frame = CFrame.new(Field.At(x, z)) * CFrame.Angles(0, dice.Range(-0.6, 0.6), 0)
+	local cairn = put(folder, "Cairn", frame, dice.Range(0.95, 1.1))
+	FrostThings.Shine(cairn, Colors.Warm, 44, 1.4)
 end
 
 return table.freeze(FrostThings)

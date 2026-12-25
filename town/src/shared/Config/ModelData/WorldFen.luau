@@ -1,3 +1,42 @@
 --!strict
--- Written by art/kit/export.py
-return table.freeze({})
+-- Written by art/kit/export.py from art/world/fen.py; Shared/Models reads it.
+local v, c = Vector3.new, Color3.fromRGB
+
+return table.freeze({
+	Blob = { Size = v(1.849, 1.945, 1.992), At = v(-0.028, -0.035, -0.037), Tris = 80, Color = c(243, 243, 243) },
+	Boot = { Size = v(16.984, 23.571, 30.143), At = v(0.217, 11.259, -1.836), Tris = 680, Color = c(185, 163, 121) },
+	Boot_glow = { Size = v(11.3, 6, 1.9), At = v(0, 11.65, 5.9), Tris = 48, Color = c(255, 210, 87), Neon = true },
+	Bowl = { Size = v(40.4, 10.167, 39.5), At = v(0, 4.907, -0.056), Tris = 214, Color = c(212, 164, 124) },
+	Bricks = { Size = v(8.053, 3.1, 5.723), At = v(0.226, 1.6, 0), Tris = 36, Color = c(209, 119, 78) },
+	FairWheel = { Size = v(10.3, 31.62, 31.636), At = v(1.35, 0, -0.212), Tris = 450, Color = c(159, 132, 104) },
+	FairWheel_glow = { Size = v(1.252, 12.925, 28.592), At = v(0, 3.243, -0.51), Tris = 100, Color = c(255, 210, 87), Neon = true },
+	FrogBody = { Size = v(17.58, 10.838, 19.632), At = v(-0.009, 4.174, -0.424), Tris = 280, Color = c(138, 163, 116) },
+	FrogHead = { Size = v(10.639, 8.212, 10.577), At = v(-0.058, 9.203, -3.7), Tris = 260, Color = c(186, 204, 152) },
+	GlowBulbs = { Size = v(18.568, 7.091, 17.486), At = v(-1.073, 3.004, 1.743), Tris = 30, Color = c(91, 179, 93) },
+	GlowBulbs_glow = { Size = v(19.49, 7.2, 19.537), At = v(-0.145, 3.8, 0.168), Tris = 102, Color = c(175, 249, 184), Neon = true },
+	HerbRack = { Size = v(14.634, 8.389, 7.569), At = v(0.002, 3.677, -1.77), Tris = 164, Color = c(142, 154, 106) },
+	Hump = { Size = v(11.001, 7.553, 9.117), At = v(0.202, -1.219, 0.027), Tris = 90, Color = c(142, 181, 105) },
+	Kiln = { Size = v(18.352, 21.876, 20.361), At = v(0.063, 9.207, -1.052), Tris = 210, Color = c(167, 93, 58) },
+	Lantern = { Size = v(6.11, 13.586, 1.8), At = v(2.345, 5.725, 0), Tris = 106, Color = c(142, 96, 54) },
+	Lantern_glow = { Size = v(1.628, 1.89, 1.712), At = v(4.586, 9.445, 0), Tris = 20, Color = c(255, 210, 87), Neon = true },
+	Mill = { Size = v(29.261, 49.256, 23.089), At = v(-0.926, 23.49, -0.007), Tris = 760, Color = c(161, 130, 99) },
+	Mill_glow = { Size = v(12.2, 5, 12.47), At = v(4.1, 24, -2.635), Tris = 24, Color = c(255, 210, 87), Neon = true },
+	Mist = { Size = v(71.023, 3.052, 54.35), At = v(-0.529, 0.073, 1.945), Tris = 90, Color = c(234, 245, 239) },
+	Mother = { Size = v(135.23, 133.64, 104.96), At = v(-7.837, 54.218, 1.383), Tris = 1390, Color = c(134, 160, 86) },
+	Mother_glow = { Size = v(77.618, 53.3, 45.804), At = v(-10.809, 35.35, 1), Tris = 172, Color = c(255, 210, 87), Neon = true },
+	Parasol = { Size = v(11.2, 11, 11.2), At = v(0, 4.5, 0), Tris = 80, Color = c(243, 227, 203) },
+	Picker = { Size = v(1.628, 3.445, 2.498), At = v(0.086, 1.723, 0.507), Tris = 90, Color = c(182, 181, 126) },
+	PoolRim = { Size = v(23.467, 2.901, 25.481), At = v(0.07, -0.015, -0.179), Tris = 110, Color = c(159, 183, 131) },
+	Pots = { Size = v(15.421, 5.959, 11.078), At = v(0.289, 2.667, -1.261), Tris = 180, Color = c(179, 146, 144) },
+	Raft = { Size = v(15.515, 11.587, 8.9), At = v(-0.253, 2.786, 0), Tris = 270, Color = c(170, 139, 109) },
+	Raft_glow = { Size = v(1.447, 1.68, 1.522), At = v(-4.424, 7.34, 0), Tris = 20, Color = c(255, 210, 87), Neon = true },
+	RainCatcher = { Size = v(7.68, 7.659, 7.001), At = v(1.18, 3.232, 0), Tris = 150, Color = c(137, 134, 98) },
+	StiltHouse = { Size = v(7.235, 15.666, 7.453), At = v(0.045, -1.213, 0.326), Tris = 350, Color = c(165, 137, 96) },
+	StiltHouse_glow = { Size = v(1.78, 1.1, 2.48), At = v(1.39, 1.9, -0.34), Tris = 24, Color = c(255, 210, 87), Neon = true },
+	Umbrella = { Size = v(80.05, 73.049, 80.305), At = v(0.275, 30.475, 0), Tris = 478, Color = c(192, 148, 93) },
+	Umbrella_glow = { Size = v(25.893, 12.78, 52.694), At = v(-18.103, 30.59, 7.623), Tris = 60, Color = c(255, 210, 87), Neon = true },
+	Walkway = { Size = v(2.552, 8.987, 12.349), At = v(0.159, -2.508, 0), Tris = 128, Color = c(205, 169, 118) },
+	WillowBent = { Size = v(26.587, 30.269, 32.58), At = v(0.901, 12.219, -9.518), Tris = 650, Color = c(128, 170, 92) },
+	WillowTall = { Size = v(37.343, 43.137, 28.851), At = v(-0.98, 18.537, -0.022), Tris = 890, Color = c(125, 170, 92) },
+	YardFloor = { Size = v(47.414, 5.321, 47.303), At = v(-0.266, -2.539, -0.073), Tris = 210, Color = c(215, 186, 144) },
+})
