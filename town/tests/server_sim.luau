@@ -562,6 +562,21 @@ function Sim.server(options)
 			Teleport = function(_, player, spot)
 				player.At = spot.Position + vector(0, 12, 0)
 			end,
+			IsHero = function(_, player)
+				return player.Seat ~= nil
+			end,
+			BecomeHero = function(_, player, spot, errand)
+				player.Seat, player.At = player.At, spot.Position + vector(0, 12, 0)
+				player.Character = player.Host
+				player.Held = errand and errand.Size
+				return true
+			end,
+			BecomeGolem = function(_, player)
+				if player.Seat then
+					player.At, player.Seat, player.Held = player.Seat, nil, nil
+				end
+				return true
+			end,
 			SetSitting = function() end,
 			SetFighting = function(_, player, on)
 				player.Fighting = on

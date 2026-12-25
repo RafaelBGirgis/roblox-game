@@ -29,6 +29,8 @@ local Keys: { [string]: KeyRule } = {
 	Flood = { Mine = 1, Theirs = 1, Step = 0.05 },
 	-- When a party sets out, comes home or is unpacked
 	Expeditions = { Mine = 1, Step = 0, Quiet = { Left = true } },
+	Heroes = { Mine = 1, Step = 1 },
+	Hurt = { Mine = 1, Step = 0, Quiet = { Left = true } },
 	DigRate = { Mine = 2, Step = 0.05 },
 	-- Which cell; between two sends clients count on with DigRate
 	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },

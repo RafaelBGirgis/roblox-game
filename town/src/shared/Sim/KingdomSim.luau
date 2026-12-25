@@ -15,6 +15,7 @@ local Core = require(script.Parent.Kingdom.Core)
 local Digging = require(script.Parent.Kingdom.Digging)
 local Economy = require(script.Parent.Kingdom.Economy)
 local Expeditions = require(script.Parent.Expeditions)
+local Parties = require(script.Parent.Parties)
 local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
@@ -876,6 +877,17 @@ end
 
 function KingdomSim.Send(state: KingdomState, place: string, people: number, seconds: number): (boolean, string?)
 	return Expeditions.Send(state, place, people, seconds)
+end
+
+-- A party into the mine, without its player (Sim/Parties).
+function KingdomSim.SendParty(
+	state: KingdomState,
+	level: number,
+	hero: string,
+	crew: KingdomTypes.Crew,
+	seconds: number
+): (boolean, string?)
+	return Parties.Send(state, level, hero, crew, seconds)
 end
 
 -- May also have something to say when it worked: that the rest has to wait for room.
