@@ -241,7 +241,7 @@ local function importBuildings(state: KingdomState, saved: { [any]: any })
 		local config = CityConfig[kind]
 		local level = asWhole(entry.Level, 1, 1, config.MaxLevel or 1)
 		local plot = asWhole(entry.Plot, 0, 0, MOST)
-		local turn = if GridConfig.Grids[id :: any].Kind == "Deck" then asWhole(entry.Turn, 0, 0, 3) else 0
+		local turn = if GridConfig.Grids[id :: any].Kind ~= "Cave" then asWhole(entry.Turn, 0, 0, 3) else 0
 		if config.OnlyOne and single[kind] then
 			continue
 		elseif not Grid.IsCell(id, plot) or not Grid.Fits(state, id, kind, plot, turn) then

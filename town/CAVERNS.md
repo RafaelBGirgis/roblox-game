@@ -52,6 +52,27 @@ above: decks and caverns).
 - `Grid.Valid`: only `0 . r w x`, ways "r", heart ".". `Grid.IsDug(cells, cell)` is "not rock" for a cavern's cells.
 - `Grid.Secret` gives finds in a cavern's rock as in a cave's.
 
+### Strokes and digging in a cavern (`Grid.CanPaint`, `KingdomSim.Paint`, `Sim/Kingdom/Digging`)
+
+- `Dig`: marks rock, as in a cave (`Grid.CanMark`: any rock of an open cavern). The people dig a marked cell once it
+  touches (four neighbours) floor they can walk to: floor, road or pool joined to one of the cavern's ways or to the
+  heart (`Grid.IsTrodden(state, id, cell)`). A pocket shut off by filling is out of reach. Marks, toil, pace, events and
+  `Digging` are the caves' own; a dug cell is "." (`Grid.Leaves("Dig", id)`).
+- `Fill`: "." with no building on it back to "0"; refused on a road ("Clear the road first."), a pool, a way, the heart.
+- `Road`: "." to "r"; refused on rock, on a pool ("Lay a floor over the pool first."), in the heart, under a building.
+- `Clear`: "r" to "." (the road's wood comes back); and a timber floor off a pool.
+- `Floor`: "w" to ".", for `TownConfig.Kingdom.Paint.Floor`; nothing comes back for it.
+- `Water` and `Wall` change nothing in a cavern (no reason given).
+- Pools: a found place with `InnerConfig.Places[id].Pool` (the hidden spring) holds water: its cells are "w" as they
+  are dug, and `Clear` on its floored cells gives the pool back. `Grid.IsFed(state, id, cell)` tells where;
+  `Grid.Paints(state, id, cell, tool)` is the character a stroke leaves in that very cell. Grid learns of springs from
+  `Shared/Inner` (`Grid.Springs`), so load Inner wherever strokes are judged.
+- An old chamber opens whole as "."; nothing is held back under marks or plans, since nothing stands on what opens.
+- `Grid.FindRoom(state, id, kind)` in a cavern gives `plot, turn, roads, dig`: the rock to dig first (the way to the
+  door, then the building's own ground) and then the cells to paint as road. It knows nothing of springs: lay a floor
+  over a pool that shows up in what was dug.
+- Requests that ask for floors are not asked in a cavern.
+
 ## The grid
 
 - The same six ids: Chest, LeftArm, RightArm, LeftLeg, RightLeg, Skull. With the switch on their `Kind` is `"Cavern"`.
