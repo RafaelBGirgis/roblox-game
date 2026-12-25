@@ -78,7 +78,7 @@ local learned: { [BattleMove]: number } = {} -- how long a cooldown really is wi
 local totals: { [BattleMove]: number } = {}
 local wasReady: { [BattleMove]: boolean } = {}
 local bracingSince: number? = nil
-local braced = 0 -- blows taken braced, see BattleSim.WantsBraceHint
+local braced = 0 -- blows taken braced in this round since the last knockout, see BattleSim.WantsBraceHint
 local bracedThis = false -- the brace that is held now has taken one
 local braceHintUntil = 0
 
@@ -597,6 +597,9 @@ local function onEvents(events: { Types.BattleEvent })
 	for _, event in events do
 		if event.Kind == "Down" or event.Kind == "Fell" then
 			tell(event)
+			if event.To == player.UserId then
+				braced, braceHintUntil = 0, 0 -- the hint to brace comes back after a knockout
+			end
 		elseif event.Kind == "Hit" and event.To == player.UserId then
 			if bracingSince and not bracedThis then
 				bracedThis = true
@@ -607,6 +610,7 @@ local function onEvents(events: { Types.BattleEvent })
 				braceHintUntil = os.clock() + RULES.BraceHint.ShowSeconds
 			end
 		elseif event.Kind == "RoundStart" then
+			braced, braceHintUntil = 0, 0
 			view.Banner("Fight!", "Most points wins, or the first gemstone.", Theme.Persimmon, FX.BannerSeconds)
 		elseif event.Kind == "RoundEnd" then
 			stopBrace()
