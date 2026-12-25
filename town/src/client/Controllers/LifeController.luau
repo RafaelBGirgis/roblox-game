@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Land = require(Shared.World.Land)
 local LifeConfig = require(Shared.Config.LifeConfig)
+local Meshes = require(Shared.Meshes)
 local SoundConfig = require(Shared.Config.SoundConfig)
 
 local Settings = require(script.Parent.Parent:WaitForChild("Ui").Settings)
@@ -68,6 +69,7 @@ local sinceScan = math.huge
 local heardRegion: string? = nil
 local touch = false
 local warned = false
+local began = os.clock()
 
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
@@ -88,6 +90,12 @@ end
 
 local function rightTime(night: boolean?): boolean
 	return night == nil or night == isNight()
+end
+
+-- A body is built once and kept, so a kind made of meshes waits until they are there.
+local function hasMeshes(kind: Kind): boolean
+	local set = kind.Meshes
+	return set == nil or Meshes.Find(set) ~= nil or os.clock() - began > LifeConfig.MeshPatience
 end
 
 local function quality(): { Share: number, Distance: number }
@@ -437,7 +445,7 @@ local function scan(golem: Vector3)
 		if region and not near[region] then
 			near[region] = true
 			for _, lives in regionLife(region).Lives do
-				if not lives.Broken and rightTime(lives.Kind.Night) then
+				if not lives.Broken and rightTime(lives.Kind.Night) and hasMeshes(lives.Kind) then
 					table.insert(list, lives)
 					wanted += math.max(lives.Kind.Most, 0)
 				end

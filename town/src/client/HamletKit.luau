@@ -2,13 +2,15 @@
 -- Shared builders for the hamlets (client/Hamlets/<Region>): everything anchored, nothing collides, is hit by rays,
 -- touches or throws a shadow. Frames stand on the ground with the front to -Z. Names "Spin", "Bob" and "Light" are
 -- moved and lit by HamletController; they may be given through `Name` in the props.
--- Parts of each: Box/Ball/Drum/Beam 1, House 2 to 6, Lamp 2, Fence 1 + posts, Flag 2, Sign 2, Folk 2 or 3.
+-- House, Lamp, Fence, Flag, Sign and Folk are models of art/world/homefolk.py (set WorldHomeFolk), white and tinted here.
+-- Parts of each: Box/Ball/Drum/Beam 1, House 2 to 5, Lamp 2, Fence 1 for each stretch + 1, Flag 2, Sign 2, Folk 2 or 3.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local HamletConfig = require(Shared.Config.HamletConfig)
 local Land = require(Shared.World.Land)
+local Models = require(Shared.Models)
 
 local HamletKit = {}
 
@@ -145,8 +147,20 @@ function HamletKit.Wedge(parent: Instance, frame: CFrame, size: Vector3, color: 
 	return part
 end
 
+local SET = "WorldHomeFolk"
+local HOUSE = Vector3.new(5, 4, 6) -- the walls as they were modelled
+local ROOFS: { [string]: { any } } = { -- model, and its width, height and depth
+	Gable = { "RoofGable", Vector3.new(5.8, 2.5, 6.8) },
+	Lean = { "RoofLean", Vector3.new(5.8, 2.5, 6.8) },
+	Flat = { "RoofFlat", Vector3.new(5.8, 0.4, 6.8) },
+	Disc = { "RoofDisc", Vector3.new(5.8, 0.4, 5.8) },
+	Cone = { "RoofCone", Vector3.new(5.8, 2.5, 5.8) },
+	Dome = { "RoofDome", Vector3.new(5.8, 2.5, 5.8) },
+}
+local BODIES = { "FolkA", "FolkB", "FolkC", "FolkD" }
+
 -- A house on the ground at `frame`, its door to -Z. `size` is that of the walls (X wide, Y high, Z deep).
--- Returns the walls. 2 parts with a flat, dome or lean roof, 3 with a gable or cone, and one each for door, window, chimney.
+-- Returns the walls. Walls and roof are one model each, and one each for door, window ("Light") and chimney.
 function HamletKit.House(
 	parent: Instance,
 	frame: CFrame,
@@ -154,94 +168,84 @@ function HamletKit.House(
 	wall: Color3,
 	roof: Color3,
 	options: HouseOptions?
-): Part
+): BasePart
 	local given: HouseOptions = options or {}
 	local kind: RoofKind = given.Roof or (if given.Round then "Cone" else "Gable")
 	local over = given.Overhang or 0.4
 	local rise = given.RoofHeight or size.X / 2
-	local wallProps: Props = { Material = given.Material, Name = "Wall" }
-	local roofProps: Props = { Material = given.RoofMaterial, Name = "Roof" }
 	local top = frame * CFrame.new(0, size.Y, 0)
-	local walls: Part
+	local walls: BasePart
 	if given.Round then
-		walls = HamletKit.Drum(parent, frame * CFrame.new(0, size.Y / 2, 0), size.Y, size.X, wall, wallProps)
+		walls = Models.Place(parent, SET, "RoundWall", frame, Vector3.new(size.X / 5, size.Y / 4, size.X / 5), {
+			Tint = wall,
+			Name = "Wall",
+		})
 	else
-		walls = HamletKit.Box(parent, frame * CFrame.new(0, size.Y / 2, 0), size, wall, wallProps)
+		walls = Models.Place(parent, SET, "Wall", frame, size / HOUSE, { Tint = wall, Name = "Wall" })
 	end
 	local wide, deep = size.X + over * 2, (if given.Round then size.X else size.Z) + over * 2
-	if kind == "Flat" then
-		if given.Round then
-			HamletKit.Drum(parent, top * CFrame.new(0, 0.2, 0), 0.4, wide, roof, roofProps)
-		else
-			HamletKit.Box(parent, top * CFrame.new(0, 0.2, 0), Vector3.new(wide, 0.4, deep), roof, roofProps)
-		end
-	elseif kind == "Dome" then
-		-- A ball, sunk so far that it stands `rise` above the walls
-		local across = math.min(wide, deep)
-		HamletKit.Ball(parent, top * CFrame.new(0, math.min(rise, across / 2) - across / 2, 0), across, roof, roofProps)
-	elseif kind == "Cone" then
-		-- Two drums, the upper one smaller: a stepped cone without a mesh
-		local across = math.min(wide, deep)
-		HamletKit.Drum(parent, top * CFrame.new(0, rise * 0.25, 0), rise * 0.5, across, roof, roofProps)
-		HamletKit.Drum(parent, top * CFrame.new(0, rise * 0.75, 0), rise * 0.5, across * 0.55, roof, roofProps)
-	elseif kind == "Lean" then
-		HamletKit.Wedge(parent, top * CFrame.new(0, rise / 2, 0), Vector3.new(wide, rise, deep), roof, roofProps)
-	else
-		-- Gable: the ridge runs front to back
-		local half = Vector3.new(deep, rise, wide / 2)
-		HamletKit.Wedge(
-			parent,
-			top * CFrame.new(-wide / 4, rise / 2, 0) * CFrame.Angles(0, -math.pi / 2, 0),
-			half,
-			roof,
-			roofProps
-		)
-		HamletKit.Wedge(
-			parent,
-			top * CFrame.new(wide / 4, rise / 2, 0) * CFrame.Angles(0, math.pi / 2, 0),
-			half,
-			roof,
-			roofProps
-		)
-	end
+	local across = math.min(wide, deep)
+	local shape = ROOFS[if kind == "Flat" and given.Round then "Disc" else kind]
+	local made: Vector3 = shape[2]
+	local high = if kind == "Flat" then 0.4 elseif kind == "Dome" then math.min(rise, across / 2) else rise
+	local round = kind == "Cone" or kind == "Dome"
+	Models.Place(
+		parent,
+		SET,
+		shape[1],
+		top,
+		Vector3.new((if round then across else wide) / made.X, high / made.Y, (if round then across else deep) / made.Z),
+		{ Tint = roof, Name = "Roof" }
+	)
 	local front = -(if given.Round then size.X else size.Z) / 2
 	if given.Door then
 		local tall = math.min(size.Y * 0.62, 2.2)
-		HamletKit.Box(
+		Models.Place(
 			parent,
-			frame * CFrame.new(0, tall / 2, front - 0.02),
-			Vector3.new(math.min(size.X * 0.3, 1.2), tall, 0.16),
-			given.Door,
-			{ Name = "Door" }
+			SET,
+			"Door",
+			frame * CFrame.new(0, 0, front + 0.06),
+			Vector3.new(math.min(size.X * 0.3, 1.2) / 1.2, tall / 2.2, 1),
+			{ Tint = given.Door, Name = "Door" }
 		)
 	end
 	if given.Window then
 		local side = if given.Door then size.X * 0.28 else 0
-		HamletKit.Box(
+		Models.Place(
 			parent,
-			frame * CFrame.new(side, size.Y * 0.68, front - 0.02),
-			Vector3.new(math.min(size.X * 0.24, 1), math.min(size.Y * 0.24, 0.9), 0.14),
-			given.Window,
-			{ Name = "Light" }
+			SET,
+			"Window",
+			frame * CFrame.new(side, size.Y * 0.68, front + 0.04),
+			Vector3.new(math.min(size.X * 0.24, 1), math.min(size.Y * 0.24, 0.9) / 0.9, 1),
+			{ Tint = given.Window, Name = "Light" }
 		)
 	end
 	if given.Chimney then
-		HamletKit.Box(
+		local tall = rise * 0.9 + 0.6
+		Models.Place(
 			parent,
-			top * CFrame.new(size.X * 0.27, rise * 0.55, size.Z * 0.2),
-			Vector3.new(0.7, rise * 0.9 + 0.6, 0.7),
-			given.Chimney,
-			{ Name = "Chimney" }
+			SET,
+			"Chimney",
+			top * CFrame.new(size.X * 0.27, rise * 0.55 - tall / 2, size.Z * 0.2),
+			Vector3.new(1, tall / 2.85, 1),
+			{ Tint = given.Chimney, Name = "Chimney" }
 		)
 	end
 	return walls
 end
 
 -- A lamp post on the ground at `frame`; its head is named "Light" and has a small PointLight. Returns the head.
-function HamletKit.Lamp(parent: Instance, frame: CFrame, height: number, glow: Color3?, post: Color3?): Part
-	HamletKit.Drum(parent, frame * CFrame.new(0, height / 2, 0), height, 0.22, post or WOOD, { Name = "Post" })
+function HamletKit.Lamp(parent: Instance, frame: CFrame, height: number, glow: Color3?, post: Color3?): BasePart
+	Models.Place(parent, SET, "LampPost", frame, Vector3.new(1, height / 4, 1), { Tint = post or WOOD, Name = "Stand" })
 	local color = glow or GLOW
-	local head = HamletKit.Ball(parent, frame * CFrame.new(0, height + 0.3, 0), 0.8, color, { Name = "Light" })
+	local head = Models.Place(
+		parent,
+		SET,
+		"LampHead",
+		frame * CFrame.new(0, height + 0.3, 0),
+		1,
+		{ Tint = color, Name = "Light" }
+	)
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = 12
@@ -252,38 +256,53 @@ function HamletKit.Lamp(parent: Instance, frame: CFrame, height: number, glow: C
 	return head
 end
 
--- A fence between two points on the ground: one rail and a post about every `apart` studs (4 when not said, at most 8 posts)
+-- A fence between two points on the ground: a stretch about every `apart` studs (4 when not said, at most 7) and an end post
 function HamletKit.Fence(parent: Instance, from: Vector3, to: Vector3, height: number, color: Color3, apart: number?)
 	local length = (to - from).Magnitude
-	local up = Vector3.new(0, height * 0.7, 0)
-	HamletKit.Beam(parent, from + up, to + up, 0.14, color, { Name = "Rail" })
+	if length < 0.01 then
+		return
+	end
 	local posts = math.clamp(math.floor(length / (apart or 4) + 0.5) + 1, 2, 8)
-	for index = 0, posts - 1 do
+	local each = length / (posts - 1)
+	for index = 0, posts - 2 do
 		local at = from:Lerp(to, index / (posts - 1))
-		HamletKit.Box(
+		local following = from:Lerp(to, (index + 1) / (posts - 1))
+		-- The stretch was modelled along +X
+		Models.Place(
 			parent,
-			CFrame.new(at + Vector3.new(0, height / 2, 0)),
-			Vector3.new(0.2, height, 0.2),
-			color,
-			{ Name = "Post" }
+			SET,
+			"FenceRail",
+			CFrame.lookAt(at, following) * CFrame.Angles(0, math.pi / 2, 0),
+			Vector3.new(each / 4, height / 1.2, 1),
+			{ Tint = color, Name = "Rail" }
 		)
 	end
-end
-
--- A flag on a pole on the ground at `frame`; the cloth flies to +X. Returns the cloth.
-function HamletKit.Flag(parent: Instance, frame: CFrame, height: number, color: Color3, pole: Color3?): Part
-	HamletKit.Drum(parent, frame * CFrame.new(0, height / 2, 0), height, 0.16, pole or WOOD, { Name = "Pole" })
-	local wide = math.max(height * 0.32, 0.8)
-	return HamletKit.Box(
+	Models.Place(
 		parent,
-		frame * CFrame.new(wide / 2 + 0.08, height - wide * 0.35, 0),
-		Vector3.new(wide, wide * 0.6, 0.08),
-		color,
-		{ Name = "Flag" }
+		SET,
+		"FencePost",
+		CFrame.new(to),
+		Vector3.new(1, height / 1.2, 1),
+		{ Tint = color, Name = "Post" }
 	)
 end
 
--- A name sign on a post, on the ground at `frame`, readable from front (-Z) and back. Returns the board.
+-- A flag on a pole on the ground at `frame`; the cloth flies to +X. Returns the cloth.
+function HamletKit.Flag(parent: Instance, frame: CFrame, height: number, color: Color3, pole: Color3?): BasePart
+	Models.Place(parent, SET, "Pole", frame, Vector3.new(1, height / 8, 1), { Tint = pole or WOOD, Name = "Pole" })
+	local wide = math.max(height * 0.32, 0.8)
+	return Models.Place(
+		parent,
+		SET,
+		"Cloth",
+		frame * CFrame.new(wide / 2 + 0.08, height - wide * 0.35, 0),
+		wide / 2.56,
+		{ Tint = color, Name = "Flag" }
+	)
+end
+
+-- A name sign on a post, on the ground at `frame`, readable from front (-Z) and back. Returns the board that carries
+-- the letters: a thin clear part round the modelled board.
 function HamletKit.Sign(
 	parent: Instance,
 	frame: CFrame,
@@ -294,13 +313,22 @@ function HamletKit.Sign(
 ): Part
 	local wide = width or 5
 	local high = wide * 0.36
-	HamletKit.Box(parent, frame * CFrame.new(0, 1, 0), Vector3.new(0.3, 2, 0.3), WOOD, { Name = "Post" })
+	local scale = wide / 5
+	-- The model's board is 2.9 above its foot; its post reaches far enough down for any width
+	Models.Place(
+		parent,
+		SET,
+		"Sign",
+		frame * CFrame.new(0, 2 + high / 2 - 2.9 * scale, 0),
+		scale,
+		{ Tint = board or Color3.fromRGB(226, 196, 140), Name = "Post" }
+	)
 	local plank = HamletKit.Box(
 		parent,
 		frame * CFrame.new(0, 2 + high / 2, 0),
-		Vector3.new(wide, high, 0.24),
+		Vector3.new(wide * 0.94, high * 0.9, 0.24 * scale + 0.06),
 		board or Color3.fromRGB(226, 196, 140),
-		{ Name = "Sign", Material = Enum.Material.Wood }
+		{ Name = "Sign", Transparency = 1 }
 	)
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local gui = Instance.new("SurfaceGui")
@@ -322,37 +350,20 @@ function HamletKit.Sign(
 	return plank
 end
 
--- A tiny figure standing on the ground at `frame`, looking to -Z: body and head, and a hat when asked. Returns the Model;
--- name it "Bob" (options.Name) and it hops.
+-- A tiny figure standing on the ground at `frame`, looking to -Z: body and head, and a nightcap when asked. Returns the
+-- Model; name it "Bob" (options.Name) and it hops. Which of the four bodies it gets depends on where it stands.
 function HamletKit.Folk(parent: Instance, frame: CFrame, clothes: Color3, options: FolkOptions?): Model
 	local given: FolkOptions = options or {}
 	local height = given.Height or 1.6
+	local scale = height / 1.6
 	local model = Instance.new("Model")
 	model.Name = given.Name or "Folk"
-	local body = HamletKit.Box(
-		model,
-		frame * CFrame.new(0, height * 0.3, 0),
-		Vector3.new(height * 0.42, height * 0.6, height * 0.32),
-		clothes,
-		{ Name = "Body" }
-	)
-	local head = height * 0.44
-	HamletKit.Ball(
-		model,
-		frame * CFrame.new(0, height * 0.6 + head * 0.42, 0),
-		head,
-		given.Skin or SKIN,
-		{ Name = "Head" }
-	)
+	local which = math.floor(math.abs(frame.X) * 3.1 + math.abs(frame.Z) * 1.7) % #BODIES + 1
+	local body = Models.Place(model, SET, BODIES[which], frame, scale, { Tint = clothes, Name = "Body" })
+	local head = frame * CFrame.new(0, 1.25 * scale, 0)
+	Models.Place(model, SET, "Head", head, scale, { Tint = given.Skin or SKIN, Name = "Head" })
 	if given.Hat then
-		HamletKit.Drum(
-			model,
-			frame * CFrame.new(0, height * 0.6 + head * 0.9, 0),
-			head * 0.36,
-			head * 0.95,
-			given.Hat,
-			{ Name = "Hat" }
-		)
+		Models.Place(model, SET, "Hat", head, scale, { Tint = given.Hat, Name = "Hat" })
 	end
 	model.PrimaryPart = body
 	model.Parent = parent

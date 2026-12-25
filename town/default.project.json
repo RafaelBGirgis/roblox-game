@@ -2,7 +2,7 @@
   "name": "YouAreTheTown",
   "tree": {
     "$className": "DataModel",
-    "Lighting": { "$properties": { "Technology": "Voxel" } },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared",

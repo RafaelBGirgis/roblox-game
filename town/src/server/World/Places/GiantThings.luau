@@ -4,10 +4,10 @@
 local World = script.Parent.Parent
 local Kit = require(World.Kit)
 local Palette = require(World.Palette)
+local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 local WOOD: Kit.Props = { Material = Enum.Material.Wood, Collide = true, Shadow = true }
 local TWIG: Kit.Props = { Material = Enum.Material.Wood }
-local STONE: Kit.Props = { Material = Enum.Material.Slate, Collide = true, Shadow = true }
 local SOLID: Kit.Props = { Collide = true, Shadow = true }
 local FUZZ: Kit.Props = { Material = Enum.Material.Grass }
 local LIT: Kit.Props = { Name = "Window", Material = Enum.Material.Neon }
@@ -125,98 +125,17 @@ function GiantThings.OldBoot(folder: Instance, base: CFrame)
 	end
 end
 
-local function cup(folder: Instance, foot: CFrame, color: Color3)
-	Kit.Disc(folder, foot, 3.3, 0.45, color)
-	Kit.Disc(folder, foot * CFrame.new(0, 0.45, 0), 1.6, 0.6, color)
-	Kit.Disc(folder, foot * CFrame.new(0, 1, 0), 2.3, 2.6, color, { Shadow = true })
-	Kit.Disc(folder, foot * CFrame.new(0, 3.55, 0), 1.95, 0.12, Palette.Tea)
-	for _, bar in { { 2.9, 2.9, 1.3, 0.5 }, { 3.4, 2.3, 0.5, 1.7 }, { 2.9, 1.7, 1.3, 0.5 } } do
-		Kit.Box(folder, foot * CFrame.new(bar[1], bar[2], 0), Vector3.new(bar[3], bar[4], 0.6), color)
-	end
-end
-
+-- One model: the slab on its three stones, the runner, the pot, four cups (one fell over) and the seats around it.
 function GiantThings.TeaTable(folder: Instance, base: CFrame)
 	local top = 7
 	Kit.Disc(folder, base * CFrame.new(0, -1.7, 0), 25, 2, Palette.HillTop, FUZZ)
-	for index = 1, 3 do
-		local turn = base * CFrame.Angles(0, index * 2.1, 0)
-		Kit.Box(
-			folder,
-			turn * CFrame.new(0, 2.4, -7) * CFrame.Angles(0, 0.3, 0.06),
-			Vector3.new(4.5, 5.8, 3.6),
-			Palette.RuinDark,
-			STONE
-		)
-	end
-	Kit.Disc(folder, base * CFrame.new(0, top - 1.9, 0), 11.6, 1.9, Palette.Ruin, STONE)
-	Kit.Disc(folder, base * CFrame.new(1.5, top - 1.6, 1), 11.4, 1.2, Palette.RuinDark, STONE)
-	-- A runner across the table
-	Kit.Box(folder, base * CFrame.new(0, top + 0.05, 0), Vector3.new(6, 0.15, 21), Palette.China[3])
-	for _, side in { -1, 1 } do
-		Kit.Box(folder, base * CFrame.new(0, top + 0.06, side * 8.6), Vector3.new(6, 0.18, 1), Palette.China[1])
-	end
-
-	-- Round stones to sit on, one for each guest, a cup in front of every one
+	Models.Place(folder, "WorldMarks", "TeaTable", base, 1, { Shadow = true, Name = "TeaTable" })
+	local solid: Kit.Props = { Collide = true, Transparency = 1 }
+	Kit.Disc(folder, base * CFrame.new(0, top - 1.9, 0), 11.6, 1.9, Palette.Ruin, solid)
 	for index = 0, 3 do
 		local seat = base * CFrame.Angles(0, math.pi / 4 + index * math.pi / 2, 0) * CFrame.new(0, 0, -18.5)
-		Kit.Disc(folder, seat * CFrame.new(0, -0.5, 0), 5, 3, Palette.Rock, STONE)
-		Kit.Disc(folder, seat * CFrame.new(0, 2.5, 0), 4.5, 0.7, Palette.China[index % 4 + 1], { Collide = true })
-		if index < 3 then
-			cup(
-				folder,
-				base
-					* CFrame.Angles(0, math.pi / 4 + index * math.pi / 2, 0)
-					* CFrame.new(0, top, -7.4)
-					* CFrame.Angles(0, index, 0),
-				Palette.China[index + 2]
-			)
-		end
+		Kit.Disc(folder, seat * CFrame.new(0, -0.5, 0), 4.6, 3.6, Palette.Rock, solid)
 	end
-	-- The fourth cup fell over; the tea dried long ago
-	local spilt = base * CFrame.Angles(0, math.pi / 4 + 3 * math.pi / 2, 0) * CFrame.new(0, top, -7.4)
-	Kit.Disc(folder, spilt * CFrame.new(0, 2.25, 0) * CFrame.Angles(math.pi / 2, 0, 0.4), 2.25, 2.8, Palette.China[1])
-	Kit.Disc(folder, spilt * CFrame.new(0, 0.05, 2), 2.6, 0.1, Palette.Tea)
-
-	-- Teapot
-	local pot = base * CFrame.new(0, top, 0) * CFrame.Angles(0, 0.7, 0)
-	local china = Palette.China[1]
-	local function spot(x: number, y: number): Vector3
-		return (pot * CFrame.new(x, y, 0)).Position
-	end
-	Kit.Disc(folder, pot, 2.6, 0.7, Palette.China[2])
-	Kit.Ball(folder, spot(0, 3.8), 3.7, china, { Shadow = true })
-	Kit.Disc(folder, pot * CFrame.new(0, 3.3, 0), 3.78, 0.9, Palette.China[2])
-	Kit.Disc(folder, pot * CFrame.new(0, 7, 0), 2, 0.6, Palette.China[2])
-	Kit.Ball(folder, spot(0, 8.2), 0.8, china)
-	Kit.Beam(folder, spot(3, 3), spot(5.4, 5), 1.3, china)
-	Kit.Beam(folder, spot(5.2, 4.7), spot(6.3, 7), 0.95, china)
-	Kit.Beam(folder, spot(-3, 5.4), spot(-5.4, 5.6), 0.7, china)
-	Kit.Beam(folder, spot(-5.4, 5.8), spot(-5.4, 2.8), 0.7, china)
-	Kit.Beam(folder, spot(-5.4, 2.9), spot(-3, 2.2), 0.7, china)
-	-- Sugar, a biscuit with a bite out of it, and a spoon
-	for index = 0, 2 do
-		Kit.Box(
-			folder,
-			base * CFrame.new(-6 + index * 1.3, top + 0.6, 0.6 + (index % 2) * 1.1) * CFrame.Angles(0, index, 0),
-			Vector3.one * 1.1,
-			Palette.Snow
-		)
-	end
-	Kit.Disc(folder, base * CFrame.new(7.2, top, -0.4), 2, 0.7, Palette.Path)
-	for chip = 1, 3 do
-		Kit.Ball(
-			folder,
-			(base * CFrame.new(7.2 + math.cos(chip * 2) * 1.1, top + 0.7, -0.4 + math.sin(chip * 2) * 1.1)).Position,
-			0.35,
-			Palette.Tea
-		)
-	end
-	Kit.Box(
-		folder,
-		base * CFrame.new(-4.6, top + 0.15, 5.2) * CFrame.Angles(0, 0.5, 0),
-		Vector3.new(0.5, 0.2, 4),
-		Palette.Bronze
-	)
 end
 
 -- Stands a little off the middle of the summit, away from where the two paths come up. `base` is that middle.
@@ -260,68 +179,15 @@ function GiantThings.SummitChair(folder: Instance, base: CFrame)
 	Kit.Disc(folder, frame * CFrame.new(3, -0.5, -5.6), 1.6, 2, Palette.Snow, { Material = Enum.Material.Snow })
 end
 
+-- One model: the stump with its pleased face, the hat tipped over one eye, and the toadstools around it.
 function GiantThings.HatStump(folder: Instance, base: CFrame)
 	local high = 8.5
 	Kit.Disc(folder, base * CFrame.new(0, -1.7, 0), 19, 2, Palette.Litter, FUZZ)
-	Kit.Disc(folder, base * CFrame.new(0, -1, 0), 9, high + 1, Palette.Trunk, WOOD)
-	Kit.Disc(folder, base * CFrame.new(0, high, 0), 8.5, 0.3, Palette.Path, TWIG)
-	for ring = 1, 3 do
-		Kit.Disc(
-			folder,
-			base * CFrame.new(-0.6, high + 0.25 + ring * 0.05, -0.4),
-			8.2 - ring * 2,
-			0.1,
-			if ring % 2 == 1 then Palette.Fence else Palette.Path
-		)
-	end
-	for index = 1, 7 do
-		local turn = base * CFrame.Angles(0, index * 0.9 + 0.35, 0)
-		Kit.Beam(
-			folder,
-			(turn * CFrame.new(0, 5.2, -8.2)).Position,
-			(turn * CFrame.new(0, -0.2, -13.4)).Position,
-			2.6,
-			Palette.Trunk,
-			TWIG
-		)
-	end
-	-- The knots make a face, and it looks pleased with the hat
-	for _, side in { -1, 1 } do
-		local eye = base * CFrame.Angles(0, side * 0.3, 0) * CFrame.new(0, 5.4, -8.7) * CFrame.Angles(math.pi / 2, 0, 0)
-		Kit.Disc(folder, eye, 1.1, 0.7, Palette.LeatherDark)
-		Kit.Disc(folder, eye * CFrame.new(0.1, -0.15, 0), 0.55, 0.7, Palette.Ink)
-		Kit.Box(
-			folder,
-			base * CFrame.Angles(0, side * 0.12, 0) * CFrame.new(0, 2.6, -9) * CFrame.Angles(0, 0, side * -0.35),
-			Vector3.new(2.4, 0.5, 0.7),
-			Palette.LeatherDark
-		)
-	end
-	-- The hat, tipped over one eye: brim, crown, band and a feather
+	Models.Place(folder, "WorldMarks", "HatStump", base, 1, { Shadow = true, Name = "HatStump" })
+	local solid: Kit.Props = { Collide = true, Transparency = 1 }
+	Kit.Disc(folder, base * CFrame.new(0, -1, 0), 9, high + 1, Palette.Trunk, solid)
 	local hat = base * CFrame.new(1.2, high + 0.9, 0.8) * CFrame.Angles(0.1, 0, -0.16)
-	Kit.Disc(folder, hat, 11.5, 0.9, Palette.Hat, { Shadow = true, Collide = true })
-	Kit.Disc(folder, hat * CFrame.new(0, 0.9, 0), 6.7, 2, Palette.HatBand, { Shadow = true })
-	Kit.Disc(folder, hat * CFrame.new(0, 2.9, 0), 6.4, 3.4, Palette.Hat, { Shadow = true })
-	Kit.Disc(folder, hat * CFrame.new(0, 6.3, 0), 5.9, 2.4, Kit.Shade(Palette.Hat, 0.06), { Shadow = true })
-	Kit.Disc(folder, hat * CFrame.new(0, 8.7, 0), 5, 1, Kit.Shade(Palette.Hat, 0.12))
-	Kit.Box(folder, hat * CFrame.new(-2, 1.9, -6.5), Vector3.new(2.6, 2.6, 0.7), Palette.Bronze)
-	Kit.Box(folder, hat * CFrame.new(-2, 1.9, -6.7), Vector3.new(1.4, 1.4, 0.6), Palette.Hat)
-	local quill = hat * CFrame.new(6.4, 2, 0) * CFrame.Angles(0.35, 0, -0.35)
-	Kit.Box(folder, quill * CFrame.new(0, 5, 0), Vector3.new(0.4, 11, 0.4), Palette.Snow)
-	for barb = 0, 3 do
-		Kit.Box(
-			folder,
-			quill * CFrame.new(0, 3.8 + barb * 2, 0) * CFrame.Angles(0.5, 0, 0),
-			Vector3.new(0.3, 2, 3.4 - math.abs(barb - 1) * 0.7),
-			if barb % 2 == 0 then Palette.Roof else Palette.Elders[2]
-		)
-	end
-	for index = 1, 4 do
-		local angle = index * 1.7
-		local foot = base * CFrame.new(math.cos(angle) * 15, 0.2, math.sin(angle) * 15)
-		Kit.Disc(folder, foot, 0.5, 1.5 + index * 0.4, Palette.Fence)
-		Kit.Disc(folder, foot * CFrame.new(0, 1.4 + index * 0.4, 0), 1.5, 0.8, Palette.Elders[index % 3 + 1])
-	end
+	Kit.Disc(folder, hat, 11.5, 0.9, Palette.Hat, solid)
 end
 
 type Marble = { X: number, Z: number, Radius: number, Glass: Color3, Core: Color3 }

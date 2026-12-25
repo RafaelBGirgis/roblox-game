@@ -4,59 +4,44 @@
 -- small town whose tower wears the biggest nightcap of all and flies a kite from its tip.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldHomeFolk"
 
 type Dice = { Range: (from: number, to: number) -> number, Pick: <T>(list: { T }) -> T }
 
 local rgb = Color3.fromRGB
 local CREAM = rgb(250, 240, 214)
 local WOOD = rgb(150, 106, 72)
-local STONE = rgb(200, 196, 188)
 local WHITE = rgb(255, 255, 250)
 local GLOW = rgb(255, 222, 140)
 local PATH = rgb(236, 214, 170)
 local CAPS = { rgb(238, 96, 96), rgb(90, 150, 232), rgb(255, 196, 72), rgb(120, 196, 130), rgb(190, 130, 226) }
 local SKINS = { rgb(255, 214, 170), rgb(214, 160, 120), rgb(150, 104, 76), rgb(250, 226, 196) }
-local UP = CFrame.Angles(0, 0, math.pi / 2) -- stands a cylinder on its end
 
+-- A flat plain part: the square and the paths
 local function piece(
 	folder: Folder,
 	name: string,
 	frame: CFrame,
 	size: Vector3,
 	color: Color3,
-	shape: Enum.PartType?,
-	material: Enum.Material?
+	shape: Enum.PartType?
 ): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = size.Magnitude > 6
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.Shape = shape or Enum.PartType.Block
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Size = size
-	part.CFrame = frame
-	part.Color = color
-	part.Parent = folder
-	return part
+	return HamletKit.Box(folder, frame, size, color, { Name = name, Shape = shape })
 end
 
-local function ball(folder: Folder, name: string, frame: CFrame, wide: number, color: Color3): Part
-	return piece(folder, name, frame, Vector3.one * wide, color, Enum.PartType.Ball)
-end
-
--- A cylinder on its end, its middle at frame
-local function drum(folder: Folder, name: string, frame: CFrame, tall: number, wide: number, color: Color3): Part
-	return piece(folder, name, frame * UP, Vector3.new(tall, wide, wide), color, Enum.PartType.Cylinder)
-end
-
-local function post(folder: Folder, name: string, foot: CFrame, tall: number, thick: number, color: Color3): Part
-	return drum(folder, name, foot * CFrame.new(0, tall / 2, 0), tall, thick, color)
+local function model(
+	folder: Folder,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	tint: Color3?,
+	as: string?
+): BasePart
+	return Models.Place(folder, SET, name, frame, scale, { Tint = tint, Name = as or name, Shadow = false })
 end
 
 -- A place of the hamlet on the ground, turned like the hamlet and then by yaw.
@@ -70,46 +55,29 @@ local function inward(x: number, z: number): number
 	return math.atan2(x, z)
 end
 
--- A nightcap: a round crown, a tip that hangs to one side and a white pompom. 3 parts.
-local function nightcap(folder: Folder, top: CFrame, wide: number, color: Color3, side: number)
-	ball(folder, "Cap", top, wide, color)
-	ball(folder, "Cap", top * CFrame.new(side * wide * 0.36, wide * 0.42, 0), wide * 0.58, color)
-	ball(folder, "Pompom", top * CFrame.new(side * wide * 0.72, wide * 0.36, 0), wide * 0.34, WHITE)
-end
-
--- A round house in a nightcap, its door to -Z. 5 parts, 6 with a lit window.
+-- A round house in a nightcap, its door to -Z: the house with fur and pompom, its cap in a colour, and a window
+-- that is lit at night. 2 or 3 parts.
 local function house(folder: Folder, foot: CFrame, scale: number, cap: Color3, dice: Dice, window: boolean)
-	local tall, wide = 4.2 * scale, 5 * scale
-	drum(folder, "House", foot * CFrame.new(0, tall / 2, 0), tall, wide, CREAM)
-	nightcap(folder, foot * CFrame.new(0, tall, 0), wide * 1.12, cap, if dice.Range(0, 1) < 0.5 then -1 else 1)
-	piece(
-		folder,
-		"Door",
-		foot * CFrame.new(0, 1.2 * scale, -wide / 2),
-		Vector3.new(1.3 * scale, 2.4 * scale, 0.4),
-		WOOD,
-		nil,
-		Enum.Material.Wood
-	)
+	-- The cap hangs to one side or the other: half of the houses are stretched a little instead of mirrored
+	local wide = if dice.Range(0, 1) < 0.5 then 1 else 1.08
+	local size = Vector3.new(scale * wide, scale, scale)
+	model(folder, "YawnHouse", foot, size, nil, "House")
+	model(folder, "YawnCap", foot, size, cap, "Cap")
 	if window then
 		local turn = CFrame.Angles(0, dice.Pick({ -0.8, 0.8 }), 0)
-		piece(
-			folder,
-			"Light",
-			foot * turn * CFrame.new(0, 2.5 * scale, -wide / 2),
-			Vector3.new(1.1 * scale, 1.1 * scale, 0.4),
-			GLOW
-		)
+		model(folder, "YawnWindow", foot * turn * CFrame.new(0, 2.5 * scale, -2.48 * scale), scale, GLOW, "Light")
 	end
 end
 
--- One of the tiny people, always in a nightcap. 3 parts; hops when cheering.
+-- One of the tiny people, always in a nightcap; hops when cheering.
 local function person(folder: Folder, foot: CFrame, dice: Dice, cheering: boolean?)
-	local name = if cheering then "Bob" else "Person"
 	local cap = dice.Pick(CAPS)
-	drum(folder, name, foot * CFrame.new(0, 0.6, 0), 1.2, 0.9, dice.Pick(CAPS):Lerp(WHITE, 0.45))
-	ball(folder, name, foot * CFrame.new(0, 1.55, 0), 0.85, dice.Pick(SKINS))
-	ball(folder, name, foot * CFrame.new(0.2, 2.05, 0), 0.62, cap)
+	HamletKit.Folk(folder, foot, dice.Pick(CAPS):Lerp(WHITE, 0.45), {
+		Height = 2.5,
+		Skin = dice.Pick(SKINS),
+		Hat = cap,
+		Name = if cheering then "Bob" else "Folk",
+	})
 end
 
 local function people(folder: Folder, base: CFrame, dice: Dice, places: { { number } })
@@ -119,15 +87,14 @@ local function people(folder: Folder, base: CFrame, dice: Dice, places: { { numb
 end
 
 local function lamp(folder: Folder, foot: CFrame)
-	post(folder, "Post", foot, 4.6, 0.45, WOOD)
-	ball(folder, "Light", foot * CFrame.new(0, 5, 0), 1.5, GLOW)
+	HamletKit.Lamp(folder, foot, 4.6, GLOW, WOOD)
 end
 
--- The name on a board: two posts and a plank that faces -Z.
+-- The name on a board between two posts, one of them in a nightcap; the letters are on a thin clear part before it.
 local function sign(folder: Folder, foot: CFrame, wide: number, text: string)
-	post(folder, "Post", foot * CFrame.new(-wide / 2, 0, 0), 5.4, 0.6, WOOD)
-	post(folder, "Post", foot * CFrame.new(wide / 2, 0, 0), 5.4, 0.6, WOOD)
-	local board = piece(folder, "Sign", foot * CFrame.new(0, 4.4, 0), Vector3.new(wide + 1.6, 2.6, 0.5), CREAM)
+	model(folder, "YawnSign", foot, Vector3.new(wide / 12, 1, 1), nil, "Post")
+	local board = piece(folder, "Sign", foot * CFrame.new(0, 4.4, 0), Vector3.new(wide + 1.2, 2.3, 0.6), CREAM)
+	board.Transparency = 1
 	local gui = Instance.new("SurfaceGui")
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
@@ -143,174 +110,54 @@ local function sign(folder: Folder, foot: CFrame, wide: number, text: string)
 	label.Parent = gui
 end
 
--- A fire of two logs with a flame that glows at night. 3 parts.
+-- A fire in a ring of stones; the flame glows.
 local function fire(folder: Folder, foot: CFrame)
-	for turn = 0, 1 do
-		piece(
-			folder,
-			"Log",
-			foot * CFrame.Angles(0, turn * 1.6 + 0.4, 0) * CFrame.new(0, 0.35, 0),
-			Vector3.new(2.6, 0.7, 0.7),
-			WOOD,
-			Enum.PartType.Cylinder,
-			Enum.Material.Wood
-		)
-	end
-	ball(folder, "Light", foot * CFrame.new(0, 1.3, 0), 1.5, rgb(255, 170, 70))
+	model(folder, "Fire", foot, 1.1)
 end
 
--- Somebody still asleep in a hammock between two posts. 5 parts.
-local function hammock(folder: Folder, foot: CFrame, dice: Dice)
-	post(folder, "Post", foot * CFrame.new(-3, 0, 0), 3.6, 0.5, WOOD)
-	post(folder, "Post", foot * CFrame.new(3, 0, 0), 3.6, 0.5, WOOD)
-	piece(folder, "Hammock", foot * CFrame.new(0, 1.9, 0), Vector3.new(5.6, 0.5, 1.8), dice.Pick(CAPS):Lerp(WHITE, 0.3))
-	ball(folder, "Bob", foot * CFrame.new(1.9, 2.5, 0), 0.9, dice.Pick(SKINS))
-	ball(folder, "Bob", foot * CFrame.new(2.4, 2.9, 0), 0.66, dice.Pick(CAPS))
+-- Somebody still asleep in a hammock between two posts.
+local function hammock(folder: Folder, foot: CFrame)
+	model(folder, "Hammock", foot, 1)
 end
 
--- A tent of two wedges. 2 parts.
 local function tent(folder: Folder, foot: CFrame, color: Color3)
-	for side = 0, 1 do
-		local wedge = Instance.new("WedgePart")
-		wedge.Name = "Tent"
-		wedge.Anchored = true
-		wedge.CanCollide = false
-		wedge.CanQuery = false
-		wedge.CanTouch = false
-		wedge.Material = Enum.Material.SmoothPlastic
-		wedge.Size = Vector3.new(5, 3.6, 2.6)
-		wedge.CFrame = foot * CFrame.Angles(0, side * math.pi, 0) * CFrame.new(0, 1.8, 1.3)
-		wedge.Color = color
-		wedge.Parent = folder
-	end
+	model(folder, "Tent", foot, 1, color)
 end
 
--- A small kite on a stick that bobs in the wind. 4 parts.
-local function kite(folder: Folder, foot: CFrame, tall: number, wide: number, color: Color3)
-	local top = foot * CFrame.new(0, tall, 0)
-	local lean = top * CFrame.Angles(0.5, 0, 0)
-	piece(
+-- A small kite on a stick that bobs in the wind.
+local function kite(folder: Folder, foot: CFrame, tall: number, color: Color3)
+	model(folder, "Kite", foot, tall / 13, color, "Bob")
+end
+
+-- A pinwheel on a pole; its head turns about the axle.
+local function pinwheel(folder: Folder, foot: CFrame, tall: number)
+	model(folder, "PinPole", foot, tall / 12, nil, "Post")
+	model(
 		folder,
-		"Bob",
-		foot * CFrame.new(0, tall / 2, 0),
-		Vector3.new(wide * 0.05, tall - wide * 0.4, wide * 0.05),
-		WHITE
-	)
-	piece(folder, "Bob", lean * CFrame.Angles(0, 0, math.pi / 4), Vector3.new(wide, wide, wide * 0.06), color)
-	piece(
-		folder,
-		"Bob",
-		lean * CFrame.new(0, 0, -wide * 0.05) * CFrame.Angles(0, 0, math.pi / 4),
-		Vector3.new(wide * 0.5, wide * 0.5, wide * 0.06),
-		WHITE
-	)
-	piece(
-		folder,
-		"Bob",
-		lean * CFrame.new(wide * 0.2, -wide * 0.95, 0) * CFrame.Angles(0, 0, 0.5),
-		Vector3.new(wide * 0.36, wide * 0.16, wide * 0.05),
-		GLOW
+		"PinHead",
+		foot * CFrame.new(0, tall, -0.9) * CFrame.Angles(0, math.pi / 2, 0),
+		tall / 12,
+		nil,
+		"Spin"
 	)
 end
 
--- A pinwheel on a pole: two blades that turn about the axle. 3 parts.
-local function pinwheel(folder: Folder, foot: CFrame, tall: number, color: Color3)
-	post(folder, "Post", foot, tall, 0.6, WHITE)
-	local hub = foot * CFrame.new(0, tall, -0.6) * CFrame.Angles(0, math.pi / 2, 0)
-	piece(folder, "Spin", hub, Vector3.new(0.4, tall * 0.9, 1.3), color)
-	piece(folder, "Spin", hub * CFrame.Angles(math.pi / 2, 0, 0), Vector3.new(0.4, tall * 0.9, 1.3), GLOW)
+-- A line of little flags between two posts.
+local function bunting(folder: Folder, from: CFrame, to: CFrame)
+	local a, b = from.Position, to.Position
+	local along = CFrame.lookAt(a:Lerp(b, 0.5), b) * CFrame.Angles(0, math.pi / 2, 0)
+	model(folder, "Bunting", along, Vector3.new((b - a).Magnitude / 24, 1, 1))
 end
 
--- A line of little flags between two posts. 2 + count parts.
-local function bunting(folder: Folder, from: CFrame, to: CFrame, count: number, dice: Dice)
-	post(folder, "Post", from, 6.4, 0.45, WOOD)
-	post(folder, "Post", to, 6.4, 0.45, WOOD)
-	local a, b = from.Position + Vector3.new(0, 6.2, 0), to.Position + Vector3.new(0, 6.2, 0)
-	for index = 1, count do
-		local share = index / (count + 1)
-		local sag = 1.6 * math.sin(share * math.pi)
-		local at = a:Lerp(b, share) - Vector3.new(0, sag + 0.6, 0)
-		piece(
-			folder,
-			"Flag",
-			CFrame.lookAt(at, at + (b - a).Unit:Cross(Vector3.yAxis)),
-			Vector3.new(1.1, 1.3, 0.2),
-			dice.Pick(CAPS)
-		)
-	end
-end
-
--- The well in the middle: a stone ring, water and a little roof in a nightcap. 6 parts.
+-- The well in the middle: a stone ring, a bucket and a little roof in a nightcap.
 local function well(folder: Folder, foot: CFrame)
-	drum(folder, "Well", foot * CFrame.new(0, 0.9, 0), 1.8, 4.4, STONE)
-	drum(folder, "Water", foot * CFrame.new(0, 1.82, 0), 0.1, 3.4, rgb(110, 190, 232))
-	post(folder, "Post", foot * CFrame.new(0, 1.8, 1.9), 3, 0.4, WOOD)
-	nightcap(folder, foot * CFrame.new(0, 5, 1.9), 2.6, CAPS[2], 1)
+	model(folder, "Well", foot, 1)
 end
 
 -- The pride of Little Yawn: a tower in the biggest nightcap anywhere, a clock that glows, and a kite from the tip.
 local function tower(folder: Folder, foot: CFrame)
-	drum(folder, "Tower", foot * CFrame.new(0, 3, 0), 6, 14, STONE)
-	drum(folder, "Tower", foot * CFrame.new(0, 23, 0), 34, 10, CREAM)
-	for _, high in { 13, 22 } do
-		drum(folder, "Band", foot * CFrame.new(0, high, 0), 1.6, 10.5, CAPS[2])
-	end
-	drum(folder, "Tower", foot * CFrame.new(0, 40, 0), 1.2, 14, WOOD)
-	piece(
-		folder,
-		"Light",
-		foot * CFrame.new(0, 32, -5) * CFrame.Angles(0, math.pi / 2, 0),
-		Vector3.new(0.6, 7, 7),
-		GLOW,
-		Enum.PartType.Cylinder
-	)
-	piece(folder, "Hand", foot * CFrame.new(0, 33.2, -5.4), Vector3.new(0.5, 2.8, 0.2), WOOD)
-	piece(folder, "Hand", foot * CFrame.new(0.9, 32, -5.4), Vector3.new(2, 0.5, 0.2), WOOD)
-	piece(folder, "Door", foot * CFrame.new(0, 2.2, -7), Vector3.new(2.6, 4.4, 0.5), WOOD, nil, Enum.Material.Wood)
-	for _, turn in { -1.2, 1.2 } do
-		piece(
-			folder,
-			"Light",
-			foot * CFrame.Angles(0, turn, 0) * CFrame.new(0, 17.5, -5),
-			Vector3.new(1.8, 2.6, 0.5),
-			GLOW
-		)
-	end
-	-- The cap: red, so it shows from afar against grass and sky
-	local top = foot * CFrame.new(0, 41, 0)
-	ball(folder, "Cap", top, 13.5, CAPS[1])
-	ball(folder, "Cap", top * CFrame.new(3.2, 6, 0), 9, CAPS[1])
-	ball(folder, "Cap", top * CFrame.new(7.6, 9.4, 0), 5.8, CAPS[1])
-	drum(folder, "Cap", top * CFrame.new(0, -1.6, 0), 2.4, 14.4, WHITE)
-	ball(folder, "Pompom", top * CFrame.new(11.4, 7.4, 0), 4.6, WHITE)
-	-- The kite, tied to the pompom
-	local from = (top * CFrame.new(11.4, 9, 0)).Position
-	local sail = top * CFrame.new(-7, 22, 5)
-	piece(
-		folder,
-		"Bob",
-		CFrame.lookAt(from:Lerp(sail.Position, 0.5), sail.Position),
-		Vector3.new(0.3, 0.3, (sail.Position - from).Magnitude),
-		WHITE
-	)
-	local lean = sail * CFrame.Angles(0.45, 0, 0)
-	piece(folder, "Bob", lean * CFrame.Angles(0, 0, math.pi / 4), Vector3.new(8, 8, 0.5), CAPS[3])
-	piece(
-		folder,
-		"Bob",
-		lean * CFrame.new(0, 0, -0.3) * CFrame.Angles(0, 0, math.pi / 4),
-		Vector3.new(4, 4, 0.5),
-		CAPS[2]
-	)
-	for index = 1, 3 do
-		piece(
-			folder,
-			"Bob",
-			lean * CFrame.new(index % 2 * 1.6 - 0.8, -5.4 - index * 2.6, 0) * CFrame.Angles(0, 0, index * 0.9),
-			Vector3.new(2.6, 1, 0.4),
-			CAPS[1 + index % 3]
-		)
-	end
+	Models.Place(folder, SET, "YawnTower", foot, 1, { Name = "Tower", Shadow = true })
+	model(folder, "TowerKite", foot * CFrame.new(13.1, 50.6, 0), 1, nil, "Bob")
 end
 
 -- Where the houses stand at each stage, { x, z, scale }: a horseshoe that is open to the front (-Z), growing outward.
@@ -354,7 +201,7 @@ local function homes(folder: Folder, base: CFrame, dice: Dice, stage: number)
 end
 
 local function square(folder: Folder, base: CFrame, wide: number)
-	drum(folder, "Square", spot(base, 0, 6) * CFrame.new(0, 0.12, 0), 0.3, wide, PATH)
+	HamletKit.Drum(folder, spot(base, 0, 6) * CFrame.new(0, 0.12, 0), 0.3, wide, PATH, { Name = "Square" })
 	piece(folder, "Path", spot(base, 0, -16) * CFrame.new(0, 0.1, 0), Vector3.new(5, 0.3, 24), PATH)
 end
 
@@ -366,10 +213,10 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice): (
 		tent(folder, spot(base, 9, 2, -0.7), CAPS[2])
 		tent(folder, spot(base, 1, 13, 0.1), CAPS[3])
 		fire(folder, spot(base, 0, 2))
-		hammock(folder, spot(base, 13, 14, 0.5), dice)
-		kite(folder, spot(base, -14, -8), 13, 4.4, CAPS[1])
+		hammock(folder, spot(base, 13, 14, 0.5))
+		kite(folder, spot(base, -14, -8), 13, CAPS[1])
 		people(folder, base, dice, { { -3, 0 }, { 3, 4 }, { -15, -5 } })
-		piece(folder, "Log", spot(base, -4, 6, 0.4) * CFrame.new(0, 0.5, 0), Vector3.new(4, 1, 1), WOOD)
+		Models.Place(folder, "WorldNature", "Log", spot(base, -4, 6, 0.4), 0.6, { Name = "Log" })
 		return
 	end
 	homes(folder, base, dice, stage)
@@ -377,31 +224,22 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice): (
 		piece(folder, "Path", spot(base, 0, -12) * CFrame.new(0, 0.1, 0), Vector3.new(4, 0.3, 30), PATH)
 		well(folder, spot(base, 0, 7))
 		fire(folder, spot(base, -5, -4))
-		hammock(folder, spot(base, 21, 14, 1.2), dice)
-		kite(folder, spot(base, -19, -12), 15, 5, CAPS[3])
+		hammock(folder, spot(base, 21, 14, 1.2))
+		kite(folder, spot(base, -19, -12), 15, CAPS[3])
 		lamp(folder, spot(base, -5, -24))
 		lamp(folder, spot(base, 5, -24))
 		people(folder, base, dice, { { -3, -2 }, { 4, 3 }, { -17, -9 }, { 10, 10 }, { -9, 12 } })
 	elseif stage == 2 then
 		square(folder, base, 26)
 		well(folder, spot(base, 0, 6))
-		bunting(folder, spot(base, -12, -8), spot(base, 12, -8), 7, dice)
-		pinwheel(folder, spot(base, -27, -4), 12, CAPS[1])
-		kite(folder, spot(base, 27, -6), 18, 5.6, CAPS[3])
-		hammock(folder, spot(base, 0, 20, 0.2), dice)
+		bunting(folder, spot(base, -12, -8), spot(base, 12, -8))
+		pinwheel(folder, spot(base, -27, -4), 12)
+		kite(folder, spot(base, 27, -6), 18, CAPS[3])
+		hammock(folder, spot(base, 0, 20, 0.2))
 		for _, place in { { -6, -24 }, { 6, -24 }, { -13, 8 }, { 13, 8 } } do
 			lamp(folder, spot(base, place[1], place[2]))
 		end
-		-- A market stall with a striped roof
-		local stall = spot(base, -8, 14, 2.4)
-		piece(folder, "Stall", stall * CFrame.new(0, 1, 0), Vector3.new(4.4, 2, 2), WOOD, nil, Enum.Material.Wood)
-		piece(
-			folder,
-			"Stall",
-			stall * CFrame.new(0, 3.6, 0) * CFrame.Angles(0.25, 0, 0),
-			Vector3.new(5, 0.4, 3),
-			CAPS[1]
-		)
+		model(folder, "Stall", spot(base, -8, 14, 2.4), 1)
 		people(
 			folder,
 			base,
@@ -412,9 +250,9 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice): (
 		square(folder, base, 30)
 		tower(folder, spot(base, 0, 27))
 		well(folder, spot(base, 0, 2))
-		bunting(folder, spot(base, -13, -10), spot(base, 13, -10), 7, dice)
-		pinwheel(folder, spot(base, -24, -18), 13, CAPS[1])
-		hammock(folder, spot(base, 10, 16, -0.5), dice)
+		bunting(folder, spot(base, -13, -10), spot(base, 13, -10))
+		pinwheel(folder, spot(base, -24, -18), 13)
+		hammock(folder, spot(base, 10, 16, -0.5))
 		for _, place in { { -6, -25 }, { 6, -25 }, { -14, 6 }, { 14, 6 } } do
 			lamp(folder, spot(base, place[1], place[2]))
 		end

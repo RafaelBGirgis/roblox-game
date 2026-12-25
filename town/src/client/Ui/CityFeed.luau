@@ -116,7 +116,7 @@ end
 function CityFeed.Inspect(state: State, building: Building, repairWood: number?, sure: boolean): CityBuildView.Inspect
 	local config = CityConfig[building.Kind]
 	local broken = building.Progress >= 1 and building.Health < TownConfig.BrokenBelow
-	local lacks = CityWords.Lacks(building)
+	local lacks = CityWords.Lacks(building, state)
 	local rise = CityWords.Rise(state, building)
 	local grade = CityWords.Grade(building)
 	local repeats = false

@@ -80,6 +80,10 @@ local environment = {
 for name, value in roblox do
 	environment[name] = value
 end
+-- Nothing that is put off happens in a test: Lune would wait for it at the end.
+local later = table.clone(require("@lune/task")) :: any
+later.delay = function() end
+environment.task = later
 
 -- Lune 0.10's CFrame.lookAt returns the inverse rotation, so tests get a correct one.
 local function lookAt(from: any, to: any, up: any?): any

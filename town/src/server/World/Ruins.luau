@@ -7,91 +7,36 @@ local Palette = require(script.Parent.Palette)
 local Config = ReplicatedStorage.Shared.Config
 local WorldConfig = require(Config.WorldConfig)
 
-local STONE: Kit.Props = { Name = "Ruin", Material = Enum.Material.Slate }
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldMarks"
+local SHADOW: Models.Options = { Shadow = true, Name = "Ruin" }
 
 local Ruins = {}
 
-local function tower(folder: Instance, foot: Vector3, height: number, roofed: boolean)
-	Kit.Drum(folder, foot, 2, height, Palette.Ruin, STONE)
-	Kit.Drum(folder, foot + Vector3.new(0, height, 0), 2.5, 0.8, Palette.RuinDark, STONE)
-	if roofed then
-		for tier = 0, 2 do
-			Kit.Drum(folder, foot + Vector3.new(0, height + 0.8 + tier, 0), 2.3 - tier * 0.75, 1, Palette.Roof)
-		end
-	else
-		for tooth = 0, 3 do
-			local angle = tooth * math.pi / 2
-			Kit.Box(
-				folder,
-				CFrame.new(foot + Vector3.new(math.cos(angle) * 2, height + 1.2, math.sin(angle) * 2)),
-				Vector3.new(0.9, 0.9, 0.9),
-				Palette.Ruin,
-				STONE
-			)
-		end
-	end
-	Kit.Box(folder, CFrame.new(foot + Vector3.new(0, 0.7, -1.9)), Vector3.new(0.9, 1.4, 0.5), Palette.Trunk)
-	Kit.Box(
-		folder,
-		CFrame.new(foot + Vector3.new(0, height * 0.65, -1.9)),
-		Vector3.new(0.6, 0.9, 0.4),
-		Palette.Glow,
-		{ Name = "Window", Material = Enum.Material.Neon }
-	)
-end
-
 -- A castle that comes up to a giant's knee.
 function Ruins.Castle(folder: Instance, center: Vector3, turn: number)
-	local frame = CFrame.new(center) * CFrame.Angles(0, turn, 0)
-	local corners = {
-		Vector3.new(-9, 0, -7),
-		Vector3.new(9, 0, -7),
-		Vector3.new(9, 0, 7),
-		Vector3.new(-9, 0, 7),
-	}
-	for index, corner in corners do
-		tower(folder, frame * corner, if index == 2 then 4.4 else 7 + index * 0.5, index == 1 or index == 3)
-		local following = corners[index % 4 + 1]
-		if index ~= 2 then
-			local a, b = frame * corner, frame * following
-			Kit.Box(
-				folder,
-				CFrame.lookAt((a + b) / 2, b) * CFrame.new(0, 1.7, 0),
-				Vector3.new(1, 3.4, (b - a).Magnitude),
-				Palette.Ruin,
-				STONE
-			)
-		end
-	end
-	for index = 1, 5 do
-		Kit.Box(
-			folder,
-			frame * CFrame.new(10.5 + index * 0.8, 0.5, index * 2 - 6) * CFrame.Angles(index, index * 2, 0),
-			Vector3.new(1.4, 1.1, 1.2),
-			Palette.RuinDark,
-			STONE
-		)
-	end
-	Kit.Box(folder, frame * CFrame.new(0, 2.6, 2), Vector3.new(6, 5.2, 4.6), Palette.RuinDark, STONE)
-	Kit.Box(folder, frame * CFrame.new(0, 5.8, 2), Vector3.new(6.8, 1.2, 5.2), Palette.Roof)
-	Kit.Box(folder, frame * CFrame.new(0, 7, 2), Vector3.new(4.6, 1.2, 3.4), Palette.Roof)
+	Models.Place(folder, SET, "Castle", CFrame.new(center) * CFrame.Angles(0, turn, 0), 1, SHADOW)
 end
 
+-- A row of arches with a gap where two fell
 function Ruins.Arches(folder: Instance, from: Vector3, step: Vector3, count: number)
+	local along = Vector3.new(step.X, 0, step.Z).Unit
+	local long = step.Magnitude / 7.47
 	for index = 0, count do
 		local foot = from + step * index
-		local height = if index == 3 then 3.2 else 7
-		Kit.Beam(folder, foot, foot + Vector3.new(0, height, 0), 1.3, Palette.Ruin, STONE)
-		if index < count and index ~= 3 and index ~= 2 then
-			Kit.Beam(
-				folder,
-				foot + Vector3.new(0, 7.3, 0),
-				foot + step + Vector3.new(0, 7.3, 0),
-				1.2,
-				Palette.RuinDark,
-				STONE
-			)
-		end
+		-- The model's arch springs along its X
+		local frame = CFrame.fromMatrix(foot, along, Vector3.yAxis)
+		local name = if index == 3 then "Stub" elseif index < count and index ~= 2 then "Arch" else "Pillar"
+		local wide = if name == "Arch" then long else 1
+		Models.Place(
+			folder,
+			SET,
+			name,
+			frame * CFrame.Angles(0, 0, math.sin(index * 2.7) * 0.03),
+			Vector3.new(wide, 1 + math.sin(index * 1.9) * 0.05, 1),
+			SHADOW
+		)
 	end
 end
 
@@ -101,18 +46,18 @@ function Ruins.Hamlet(folder: Instance, center: Vector3, count: number, dice: Ki
 		local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (3 + index * 1.7)
 		local frame = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 3), 0)
 		local height = dice.Range(1.8, 2.8)
-		Kit.Box(folder, frame * CFrame.new(0, height / 2, 0), Vector3.new(2.6, height, 2.2), Palette.Fence)
-		for _, side in { -1, 1 } do
-			Kit.Box(
-				folder,
-				frame * CFrame.new(0, height + 0.45, side * 0.7) * CFrame.Angles(side * 0.75, 0, 0),
-				Vector3.new(3, 0.3, 2),
-				Kit.Shade(Palette.Roof, dice.Range(-0.15, 0.15))
-			)
-		end
+		local shade = 1 + dice.Range(-0.15, 0.1)
+		Models.Place(
+			folder,
+			SET,
+			"Hut",
+			frame,
+			Vector3.new(1, height / 2.3, 1),
+			{ Name = "Hut", Tint = Color3.new(shade, shade, shade) }
+		)
 		Kit.Box(
 			folder,
-			frame * CFrame.new(0.4, 0.8, -1.12),
+			frame * CFrame.new(0.4, 0.8, -1.16),
 			Vector3.new(0.6, 0.7, 0.1),
 			Palette.Glow,
 			{ Name = "Window", Material = Enum.Material.Neon }
@@ -123,24 +68,15 @@ end
 -- A plank pier and moored boats; `out` points over the water.
 function Ruins.Harbour(folder: Instance, from: Vector3, out: Vector3)
 	local side = Vector3.new(-out.Z, 0, out.X)
-	local wood: Kit.Props = { Material = Enum.Material.Wood }
-	local deck = CFrame.lookAt(from + out * 14, from + out * 30)
-	Kit.Box(folder, deck, Vector3.new(4, 0.6, 32), Palette.Path, wood)
-	for index = 0, 4 do
-		for _, sign in { -1, 1 } do
-			local at = from + out * (index * 7) + side * sign * 2
-			Kit.Beam(folder, at + Vector3.new(0, -9, 0), at + Vector3.new(0, 1.4, 0), 0.6, Palette.Trunk, wood)
-		end
-	end
+	-- The deck lies 0.3 above `from`, as the planks always did
+	Models.Place(folder, SET, "Pier", CFrame.lookAt(from, from + out) * CFrame.new(0, 0.3, 0), 1, { Name = "Pier" })
 	for index, sign in { -1, 1 } do
 		local at = from + out * (14 + index * 7) + side * sign * 5
 		local boat = CFrame.lookAt(
 			Vector3.new(at.X, WorldConfig.WaterLevel, at.Z),
 			at + out * 4 + Vector3.new(0, WorldConfig.WaterLevel - at.Y, 0)
 		)
-		Kit.Box(folder, boat * CFrame.new(0, 0.5, 0), Vector3.new(2.4, 1.2, 5.4), Palette.Trunk, wood)
-		Kit.Box(folder, boat * CFrame.new(0, 3.6, 0), Vector3.new(0.3, 5.4, 0.3), Palette.Fence, wood)
-		Kit.Box(folder, boat * CFrame.new(0, 3.9, 1.2), Vector3.new(0.15, 3.6, 2.4), Palette.Snow)
+		Models.Place(folder, SET, "Boat", boat * CFrame.Angles(0, 0, sign * 0.06), 1, { Name = "Boat" })
 	end
 end
 
@@ -153,11 +89,16 @@ function Ruins.WakingRing(folder: Instance, dice: Kit.Dice)
 		local angle = index * math.pi / 6 + 0.26
 		local at = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 27
 		local height = dice.Range(3.5, 6)
-		local frame = CFrame.new(at) * CFrame.Angles(0, -angle, dice.Range(-0.1, 0.1))
-		Kit.Box(folder, frame * CFrame.new(0, height / 2, 0), Vector3.new(1.5, height, 2.4), Palette.RuinDark, STONE)
-		Kit.Box(folder, frame * CFrame.new(0, height, 0), Vector3.new(1.8, 0.6, 2.7), Palette.Moss, {
-			Material = Enum.Material.Grass,
-		})
+		-- Every stone looks at the middle
+		local frame = CFrame.new(at) * CFrame.Angles(0, math.pi / 2 - angle, dice.Range(-0.1, 0.1))
+		Models.Place(
+			folder,
+			SET,
+			"Menhir",
+			frame,
+			Vector3.new(dice.Range(0.85, 1.1), height / 5, dice.Range(0.9, 1.2)),
+			SHADOW
+		)
 	end
 end
 

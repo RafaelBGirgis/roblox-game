@@ -259,7 +259,7 @@ function RestGardens.Grow(folder: Instance, dice: Kit.Dice, isOpen: Open)
 	end)
 	local carpets, lawns = Kit.Folder(folder, "Carpets"), 0
 	Field.Scatter("Rest", dice, { Apart = 105, Radius = 30, Slope = 0.2 }, function(at: Vector3)
-		if lawns < 3 and dice.Range(0, 1) < 0.45 and isOpen(at.X, at.Z, 26) then
+		if lawns < 2 and dice.Range(0, 1) < 0.45 and isOpen(at.X, at.Z, 26) then
 			lawns += 1
 			RestGardens.Carpet(carpets, at.X, at.Z, dice.Range(14, 24), CARPET[lawns % #CARPET + 1], dice)
 		end
@@ -271,7 +271,7 @@ function RestGardens.Grow(folder: Instance, dice: Kit.Dice, isOpen: Open)
 			local angle = index * math.pi / 3
 			around += Land.HeightAt(at.X + math.cos(angle) * 70, at.Z + math.sin(angle) * 70) / 6
 		end
-		if hollows < 6 and around - at.Y > 1.6 and isOpen(at.X, at.Z, 20) then
+		if hollows < 5 and around - at.Y > 1.6 and isOpen(at.X, at.Z, 20) then
 			hollows += 1
 			RestGardens.Mist(mist, at.X, at.Z, dice.Range(15, 24), dice)
 		end

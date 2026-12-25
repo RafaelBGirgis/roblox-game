@@ -4,6 +4,7 @@
 local World = script.Parent.Parent
 local Kit = require(World.Kit)
 local Palette = require(World.Palette)
+local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 -- What Discoveries.Animate looks after
 export type Lights = {
@@ -16,10 +17,24 @@ export type Lights = {
 local STONE: Kit.Props = { Material = Enum.Material.Slate, Collide = true, Shadow = true }
 local ROCK: Kit.Props = { Material = Enum.Material.Slate }
 local FUZZ: Kit.Props = { Material = Enum.Material.Grass }
-local BARK: Kit.Props = { Material = Enum.Material.Wood, Shadow = true }
 local GLOW: Kit.Props = { Material = Enum.Material.Neon }
 
 local OddPlaces = {}
+
+local MARKS = "WorldMarks"
+
+-- A plant or rock of the shared set; `spare` stands in while the set does not have it yet
+local function nature(
+	folder: Instance,
+	name: string,
+	spare: string,
+	frame: CFrame,
+	scale: number,
+	tint: Color3?
+): BasePart
+	local known = pcall(Models.Data, "WorldNature", name)
+	return Models.Place(folder, "WorldNature", if known then name else spare, frame, scale, { Tint = tint })
+end
 
 -- A choir of standing stones around a small conductor.
 function OddPlaces.SingingStones(folder: Instance, base: CFrame)
@@ -79,119 +94,26 @@ end
 
 -- Lies on the bed of the lake. A buoy above it shows where to dive.
 function OddPlaces.SunkenBell(folder: Instance, base: CFrame, waterLevel: number)
-	local bell = base * CFrame.new(0, -1.2, 0) * CFrame.Angles(0.12, 0.5, 0.3)
-	local metal: Kit.Props = { Material = Enum.Material.Metal, Collide = true, Shadow = true }
-	local body = 6.6
-	Kit.Disc(folder, bell, 8.7, 1.5, Kit.Shade(Palette.Bronze, 0.2), metal)
-	Kit.Disc(folder, bell * CFrame.new(0, 1.4, 0), 7.5, 2, Palette.Bronze, metal)
-	Kit.Disc(folder, bell * CFrame.new(0, 3.3, 0), body, 6.9, Palette.Bronze, metal)
-	local height = 10.1
-	Kit.Ball(folder, (bell * CFrame.new(0, height, 0)).Position, body, Palette.Bronze, metal)
-	height += body - 0.4
-	-- Crown the rope went through
-	for _, side in { -1, 1 } do
-		Kit.Box(
-			folder,
-			bell * CFrame.new(side * 1.6, height + 1.2, 0),
-			Vector3.new(0.9, 2.6, 1.2),
-			Palette.Bronze,
-			metal
-		)
-	end
-	Kit.Box(folder, bell * CFrame.new(0, height + 2.7, 0), Vector3.new(4.2, 1, 1.4), Palette.Bronze, metal)
-	Kit.Disc(folder, bell * CFrame.new(0, 9.2, 0), 6.85, 0.9, Palette.Verdigris, { Material = Enum.Material.Metal })
-	for patch = 1, 5 do
-		local turn = bell * CFrame.Angles(0, patch * 1.3, 0)
-		Kit.Box(
-			folder,
-			turn * CFrame.new(0, 2 + patch * 1.6, -6.2) * CFrame.Angles(0.1, 0, patch),
-			Vector3.new(2.6, 2.2, 1.4),
-			Palette.Verdigris,
-			{ Material = Enum.Material.Metal }
-		)
-	end
-	-- The beam it hung from
-	for _, side in { -1, 1 } do
-		Kit.Beam(
-			folder,
-			(base * CFrame.new(side * 10, 0.4, 9)).Position,
-			(base * CFrame.new(side * 7 + 4, 5, 13)).Position,
-			1.6,
-			Palette.DeadWood,
-			BARK
-		)
-	end
-	Kit.Beam(
-		folder,
-		(base * CFrame.new(-13, 3, 11)).Position,
-		(base * CFrame.new(14, 6.4, 13)).Position,
-		1.9,
-		Palette.DeadWood,
-		BARK
-	)
+	Models.Place(folder, MARKS, "Bell", base, 1, { Shadow = true, Name = "Bell" })
+	-- What a diver stands on: the body of the bell, which lies on its side
+	local bell = base * CFrame.new(0, -1.2, 0) * CFrame.Angles(0.3, 0.5, 0.12)
+	Kit.Disc(folder, bell, 7.6, 12, Palette.Bronze, { Collide = true, Transparency = 1 })
 	-- Weeds and coral around it, shining a little so that the place can be seen from the shallows
 	for index = 1, 9 do
 		local angle = index * 0.72
-		local foot = base * CFrame.new(math.cos(angle) * 14, 0, math.sin(angle) * 14)
+		local foot = base * CFrame.new(math.cos(angle) * 14, 0, math.sin(angle) * 14) * CFrame.Angles(0, index * 1.9, 0)
 		if index % 3 == 0 then
-			local color = Palette.Elders[index // 3]
-			Kit.Beam(folder, foot.Position, (foot * CFrame.new(0.4, 5, 0)).Position, 1, color, GLOW)
-			Kit.Beam(
-				folder,
-				(foot * CFrame.new(0, 2, 0)).Position,
-				(foot * CFrame.new(2.4, 5, 1)).Position,
-				0.8,
-				color,
-				GLOW
-			)
+			nature(folder, "Coral", "Bush", foot, 1 + index % 2 * 0.3, Palette.Elders[index // 3])
 		else
-			local bend = foot * CFrame.new(math.sin(index) * 1.6, 5, 0.6)
-			Kit.Beam(folder, foot.Position, bend.Position, 0.9, Palette.Pine[2], FUZZ)
-			Kit.Beam(
-				folder,
-				bend.Position,
-				(bend * CFrame.new(-1.6, 5 + index % 4, 0)).Position,
-				0.7,
-				Palette.Leaves[2],
-				FUZZ
-			)
+			nature(folder, "Seaweed", "Tuft", foot, 1 + index % 4 * 0.25, nil)
 		end
 	end
 	-- A fish who has been waiting for somebody to ring
-	local fish = base * CFrame.new(-13, 13, -8) * CFrame.Angles(0, 0.6, 0)
-	Kit.Ball(folder, fish.Position, 1.7, Palette.Elders[1])
-	Kit.Box(
-		folder,
-		fish * CFrame.new(0, 0, 2.1) * CFrame.Angles(math.pi / 4, 0, 0),
-		Vector3.new(0.4, 2, 2),
-		Palette.Roof
-	)
-	for _, side in { -1, 1 } do
-		Kit.Ball(folder, (fish * CFrame.new(side * 1.1, 0.5, -1)).Position, 0.4, Palette.Ink)
-	end
+	Models.Place(folder, MARKS, "Fish", base * CFrame.new(-13, 13, -8) * CFrame.Angles(0, 0.6, 0), 1, { Name = "Fish" })
 
 	local top = CFrame.new(base.Position.X, waterLevel, base.Position.Z)
-	Kit.Disc(folder, top * CFrame.new(0, -1, 0), 2.6, 1.8, Palette.Rim[1])
-	Kit.Disc(folder, top * CFrame.new(0, 0.8, 0), 2, 1.4, Palette.Rim[2])
-	for index = 0, 2 do
-		local angle = index * 2.1
-		Kit.Beam(
-			folder,
-			(top * CFrame.new(math.cos(angle) * 1.6, 2, math.sin(angle) * 1.6)).Position,
-			(top * CFrame.new(0, 7, 0)).Position,
-			0.35,
-			Palette.Fence
-		)
-	end
-	Kit.Disc(folder, top * CFrame.new(0, 3.4, 0), 1.1, 1.6, Palette.Bronze, { Material = Enum.Material.Metal })
-	Kit.Ball(folder, (top * CFrame.new(0, 7.2, 0)).Position, 0.7, Palette.Glow, GLOW)
-	Kit.Beam(
-		folder,
-		(top * CFrame.new(0, -1, 0)).Position,
-		(bell * CFrame.new(0, height + 3, 0)).Position,
-		0.3,
-		Palette.Lace
-	)
+	Models.Place(folder, MARKS, "Buoy", top * CFrame.Angles(0.06, 0, 0.08), 1, { Name = "Buoy" })
+	Kit.Beam(folder, (top * CFrame.new(0, -1, 0)).Position, (base * CFrame.new(3, 15, 2)).Position, 0.3, Palette.Lace)
 end
 
 function OddPlaces.Lighthouse(folder: Instance, base: CFrame, lights: Lights)
@@ -375,27 +297,24 @@ function OddPlaces.FireflyHollow(folder: Instance, base: CFrame, dice: Kit.Dice,
 	})
 	Kit.Disc(folder, base * CFrame.new(0, -1.55, 0), 12, 2, Kit.Shade(Palette.Valley, -0.35), FUZZ)
 	-- Old trees lean in from all sides, except from the meadow's
+	local dusk = Color3.fromRGB(150, 176, 150)
 	for tree = 1, 5 do
 		local turn = base * CFrame.Angles(0, math.pi + (tree - 3) * 0.95, 0)
-		local function at(sideways: number, y: number, out: number): Vector3
-			return (turn * CFrame.new(sideways, y, -out)).Position
-		end
 		local tall = 19 + (tree % 2) * 4
-		Kit.Beam(folder, at(0, -0.5, 22), at(1, tall * 0.5, 23), 3, Palette.DeadWood, {
-			Material = Enum.Material.Wood,
-			Collide = true,
-			Shadow = true,
-		})
-		Kit.Beam(folder, at(1, tall * 0.48, 23), at(0, tall * 0.85, 18), 2.2, Palette.DeadWood, BARK)
-		Kit.Beam(folder, at(0, tall * 0.83, 18.6), at(-1, tall, 11), 1.5, Palette.DeadWood, BARK)
-		Kit.Beam(folder, at(1, tall * 0.55, 22.6), at(6, tall * 0.8, 21), 1.1, Palette.DeadWood, BARK)
-		Kit.Ball(folder, at(1, tall, 19), 5.2, Kit.Shade(Palette.Pine[tree % 2 + 1], -0.12), {
-			Material = Enum.Material.Grass,
-			Shadow = true,
-		})
-		Kit.Ball(folder, at(5.4, tall * 0.84, 21), 3.4, Kit.Shade(Palette.Pine[2], -0.05), FUZZ)
-		-- A strand of leaves with a glowing bud
-		local strand = at(-1, tall, 11.4)
+		local foot = turn * CFrame.new(0, -0.5, -22)
+		-- The crown hangs over the hollow
+		nature(
+			folder,
+			if tree % 2 == 0 then "Willow" else "Oak",
+			"Oak",
+			foot * CFrame.Angles(-0.2, tree * 1.3, 0),
+			tall / 17,
+			dusk
+		).CastShadow =
+			true
+		Kit.Disc(folder, foot, 1.6, tall * 0.5, Palette.DeadWood, { Collide = true, Transparency = 1 })
+		-- A glowing bud on a strand
+		local strand = (turn * CFrame.new(-1, tall, -11.4)).Position
 		local length = dice.Range(5, 8)
 		Kit.Beam(folder, strand, strand - Vector3.new(0, length, 0), 0.3, Palette.Leaves[3])
 		table.insert(
@@ -409,21 +328,11 @@ function OddPlaces.FireflyHollow(folder: Instance, base: CFrame, dice: Kit.Dice,
 			)
 		)
 	end
-	-- The jar. A tiny ladder leans on it.
+	-- The jar on a slice of trunk. A tiny ladder leans on it.
 	local jar = base * CFrame.new(0, 0.4, 0)
-	Kit.Disc(folder, jar * CFrame.new(0, -0.6, 0), 5.4, 1.4, Palette.Trunk, {
-		Material = Enum.Material.Wood,
-		Collide = true,
-	})
-	Kit.Disc(folder, jar * CFrame.new(0, 0.8, 0), 3.9, 7.4, Palette.Puddle:Lerp(Palette.Snow, 0.5), {
-		Name = "Jar",
-		Material = Enum.Material.Glass,
-		Transparency = 0.65,
-		Collide = true,
-	})
-	Kit.Disc(folder, jar * CFrame.new(0, 8.2, 0), 3, 0.9, Palette.Lace)
-	Kit.Disc(folder, jar * CFrame.new(0, 9.1, 0), 3.4, 1.2, Palette.Bronze, { Material = Enum.Material.Metal })
-	Kit.Disc(folder, jar * CFrame.new(0, 0.8, 0), 3.6, 0.8, Palette.Moss, FUZZ)
+	Models.Place(folder, MARKS, "JarStand", jar, 1, { Shadow = true, Name = "JarStand" })
+	Models.Place(folder, MARKS, "JarGlass", jar, 1, { Name = "Jar", Transparency = 0.6 })
+	Kit.Disc(folder, jar * CFrame.new(0, -0.6, 0), 4.6, 9, Palette.Trunk, { Collide = true, Transparency = 1 })
 	local mayor = Kit.Ball(folder, (jar * CFrame.new(0.4, 4.6, 0)).Position, 1.2, Palette.Firefly, {
 		Name = "Mayor",
 		Material = Enum.Material.Neon,
@@ -433,37 +342,14 @@ function OddPlaces.FireflyHollow(folder: Instance, base: CFrame, dice: Kit.Dice,
 	light.Range = 34
 	light.Brightness = 1.6
 	light.Parent = mayor
-	for _, side in { -1, 1 } do
-		Kit.Beam(
-			folder,
-			(jar * CFrame.new(side * 0.6, 0.6, -6.2)).Position,
-			(jar * CFrame.new(side * 0.6, 8.6, -4)).Position,
-			0.25,
-			Palette.Fence
-		)
-	end
-	for rung = 1, 5 do
-		Kit.Box(
-			folder,
-			jar * CFrame.new(0, 0.6 + rung * 1.4, -6.2 + rung * 0.385),
-			Vector3.new(1.3, 0.2, 0.2),
-			Palette.Fence
-		)
-	end
 	for index = 1, 7 do
 		local angle = index * 0.9
 		local foot = base
 			* CFrame.new(math.cos(angle) * (13 + index % 3 * 2), 0.3, math.sin(angle) * (13 + index % 3 * 2))
 		local height = dice.Range(2, 4.5)
-		Kit.Disc(folder, foot, height * 0.13, height, Palette.Lace)
-		Kit.Disc(
-			folder,
-			foot * CFrame.new(0, height * 0.85, 0),
-			height * 0.5,
-			height * 0.25,
-			Palette.Mushroom[index % 2 + 1],
-			GLOW
-		)
+		Models.Place(folder, MARKS, "GlowCap", foot * CFrame.Angles(0, index * 2.3, 0), height / 3.5, {
+			Name = "GlowCap",
+		})
 	end
 	for _ = 1, 12 do
 		local angle, distance = dice.Range(0, math.pi * 2), dice.Range(7, 20)
