@@ -23,6 +23,7 @@ local Remotes = require(Shared.Remotes)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
+local Unlocks = require(Shared.Unlocks)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local BookView = require(Ui.BookView)
@@ -217,7 +218,7 @@ local function refresh()
 	view.SetGoods(CityWords.Bar(state, if layout then layout.GoodsShown else 4))
 	view.SetCastle(if castle then state.Castle.Rank else nil)
 	if battleKey then
-		battleKey.SetVisible(CityWords.Most(state) >= CityUiConfig.BattleFrom)
+		battleKey.SetVisible(Unlocks.IsOpen(state, "Battle"))
 	end
 	if deepKey then
 		deepKey.SetVisible(CityWords.ShowsDeep(state))
@@ -232,6 +233,7 @@ local function refresh()
 	warning = warn(CityWords.Warning(state), os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
+	view.SetNext(CityWords.Next(state))
 	showWayIn(state)
 	updateBook(state)
 	if open == "Kingdom" then
@@ -504,6 +506,19 @@ function HudController.OpenSheet(page: CitySheet.Page?)
 end
 
 -- Any sheet, also those of expeditions and soldiers.
+-- Something of the way through the game has just opened (UnlockController).
+function HudController.Opened(step: Unlocks.Step)
+	celebrate("Growth", {
+		Over = "Something new is open!",
+		Title = `{step.Name}!`,
+		Sub = step.Text,
+		Seconds = UiConfig.StorySeconds,
+		Color = Theme.Sky,
+		Confetti = true,
+		Icon = step.Icon,
+	})
+end
+
 function HudController.IsSheetOpen(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
 	return open ~= nil or (trips ~= nil and trips.IsOpen()) or (soldiers ~= nil and soldiers.IsOpen())
@@ -618,6 +633,9 @@ function HudController:Init(loaded: { [string]: any })
 	view = CityHud.new(mount.Root, {
 		Request = function()
 			controllers.CityController.ShowRequest()
+		end,
+		Path = function()
+			show("Kingdom", "Path")
 		end,
 		Warning = function()
 			local now = warning

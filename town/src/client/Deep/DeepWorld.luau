@@ -273,6 +273,19 @@ local PANEL = 48 -- how wide a wall panel was sculpted
 local PANEL_DEEP, PANEL_BACK = 0.5, 0.6
 local COLUMN_WIDE, COLUMN_BACK = 0.72, 3
 local sculpted = false -- whether this place is drawn with them
+local INSIDE = 2 -- closer to a rock than this, the camera sees nothing but the rock
+local rocks: { BasePart } = {}
+
+-- The rock stands a little in front of the wall that stops the camera. A golem with its back to a wall would be hidden by it.
+local function clearView(from: Vector3)
+	for _, part in rocks do
+		local at, half = part.CFrame:PointToObjectSpace(from), part.Size / 2
+		local inside = math.abs(at.X) < half.X + INSIDE
+			and math.abs(at.Y) < half.Y + INSIDE
+			and math.abs(at.Z) < half.Z + INSIDE
+		part.LocalTransparencyModifier = if inside then 1 else 0
+	end
+end
 
 -- The walls that stop a golem, and the dark roof that stops nothing.
 local function raise(home: Folder, sides: { Side }, center: Vector3, width: number, material: Enum.Material?)
@@ -300,7 +313,7 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 				local along = ((panel - 0.5) / count - 0.5) * side.Length
 				local kind = CAVE[(index * 7 + panel * 3) % 3 + 1]
 				local shade = DeepModels.Shade(rock, 0.45 + ((index + panel) % 4) * 0.05)
-				DeepModels.Make(
+				local part = DeepModels.Make(
 					DeepModels.Mesh(kind, along, 0, PANEL_BACK, shade, {
 						Scale = Vector3.new(side.Length / count / PANEL, 1, PANEL_DEEP),
 						Role = "Rock",
@@ -308,9 +321,10 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 					frame,
 					home
 				)
+				table.insert(rocks, part)
 			end
 			-- Piled boulders where two walls meet hide the seam, and stand alone for a wall too short for a panel
-			DeepModels.Make(
+			local column = DeepModels.Make(
 				DeepModels.Mesh(
 					"CaveColumn",
 					-side.Length / 2,
@@ -326,6 +340,7 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 				frame,
 				home
 			)
+			table.insert(rocks, column)
 		end
 	end
 	DeepModels.Make(
@@ -646,6 +661,7 @@ function DeepWorld.OnRedrawn(callback: () -> ())
 end
 
 function DeepWorld.Clear()
+	table.clear(rocks)
 	visit += 1
 	shaftOpen, stashAt = true, nil
 	showFloor(shownLevel, false)
@@ -1081,6 +1097,10 @@ end
 
 function DeepWorld.Step(dt: number)
 	clock += dt
+	local camera = workspace.CurrentCamera
+	if camera then
+		clearView(camera.CFrame.Position)
+	end
 	moveVeins()
 	moveSites()
 	sinceIdle += dt

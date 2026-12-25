@@ -12,6 +12,7 @@ local Land = require(Shared.World.Land)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
+local Unlocks = require(Shared.Unlocks)
 local Validate = require(Shared.Util.Validate)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
@@ -50,7 +51,8 @@ local function refusal(player: Player, id: string): string?
 	elseif not state.Discoveries[id] then
 		return "Walk to that stone once. Then it knows you."
 	end
-	return nil
+	local step = Unlocks.OfRegion(DiscoveryConfig[id].Region)
+	return if step then Unlocks.Refusal(state, step.Id) else nil
 end
 
 -- Everybody else's place, also of those who are on their way.
