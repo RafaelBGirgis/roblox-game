@@ -18,7 +18,7 @@ local ball = function(x: number, y: number, z: number, size: number, color: Colo
 end
 
 local rgb = Color3.fromRGB
-local STEM, GILL = rgb(200, 216, 232), rgb(120, 255, 214)
+local STEM, GILL = rgb(142, 164, 204), rgb(120, 255, 214)
 local BLUE, PURPLE, PINK = rgb(52, 96, 190), rgb(120, 78, 190), rgb(255, 150, 226)
 local SPORE, DEW, DARK = rgb(170, 255, 190), rgb(150, 230, 255), rgb(26, 22, 44)
 
