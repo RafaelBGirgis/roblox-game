@@ -1,6 +1,8 @@
 --!strict
 -- Everything that can stand on or in the golem (KINGDOM.md). Fit counts cells: W along the front, D deep on a deck, H high
 -- in a cave. Rates are per minute at full work. It replaces BuildingConfig.
+local UnlockConfig = require(script.Parent.UnlockConfig)
+
 export type Entry = {
 	Name: string,
 	Description: string,
@@ -371,7 +373,7 @@ local CityConfig: { [string]: Entry } = {
 		5,
 		3,
 		3,
-		100,
+		UnlockConfig.Steps.Soldiers.People,
 		{ Bricks = 24, Iron = 10 },
 		150,
 		"Spears, shields and rope.",
@@ -432,7 +434,7 @@ local CityConfig: { [string]: Entry } = {
 		5,
 		3,
 		4,
-		20,
+		UnlockConfig.Steps.Trips.People,
 		{ Planks = 14, Stone = 10 },
 		40,
 		"Sends people out to gather while you rest.",
@@ -541,7 +543,7 @@ local CityConfig: { [string]: Entry } = {
 		5,
 		3,
 		3,
-		100,
+		UnlockConfig.Steps.Soldiers.People,
 		{ Bricks = 30, Weapons = 4 },
 		150,
 		"Trains the people who stand up for the heart.",
@@ -554,7 +556,7 @@ local CityConfig: { [string]: Entry } = {
 		7,
 		7,
 		7,
-		200,
+		UnlockConfig.Steps.Castle.People,
 		{ Stone = 160, Bricks = 110 },
 		900,
 		"The middle of a castle. Give it walls and a moat.",

@@ -298,6 +298,12 @@ local function enter(player: Player)
 		notify(player, "Stand up first, your people are still building.", "Bad")
 		return
 	end
+	local unlocks: any = services.UnlockService
+	local shut: string? = if unlocks then unlocks:Refusal(player, "Deep") else nil
+	if shut then
+		notify(player, shut, "Info")
+		return
+	end
 	local miner =
 		DeepSim.NewMiner(player.UserId, services.TownService:GetPower(player), services.TownService:GetFinds(player))
 	miner.Bag = carried[player] or {}

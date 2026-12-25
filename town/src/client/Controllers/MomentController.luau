@@ -14,6 +14,7 @@ local LifeConfig = require(Shared.Config.LifeConfig)
 local MomentConfig = require(Shared.Config.MomentConfig)
 local MomentRules = require(Shared.MomentRules)
 local RegionConfig = require(Shared.Config.RegionConfig)
+local Unlocks = require(Shared.Unlocks)
 local SoundConfig = require(Shared.Config.SoundConfig)
 
 local Settings = require(script.Parent.Parent:WaitForChild("Ui").Settings)
@@ -305,6 +306,12 @@ local function tell(now: MomentRules.Now)
 		return
 	end
 	if toldIndex == index then
+		return
+	end
+	-- What happens under the mist is no news (UNLOCKS.md). It stays untold: the place may open while it goes on
+	local store: any = controllers.TownStore
+	local state = if store then store.Mine() else nil
+	if state == nil or not Unlocks.IsRegionOpen(state, moment.Region) then
 		return
 	end
 	toldIndex = index
