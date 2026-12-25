@@ -75,6 +75,16 @@ local function joint(part: string, parent: string, name: string, c0: Vector3, c1
 	return { Part = part, Parent = parent, Name = name, C0 = c0, C1 = c1, Size = size }
 end
 
+-- How a golem's joints lie beside those of Roblox's own body, by joint and written for the right side: the head low and
+-- forward between the shoulders, long arms well away from the body, the legs a little apart. Golem.Hunch moves a player's
+-- joints there; art/golem/sculpt.py has the same numbers.
+local HUNCH: { [string]: Vector3 } = {
+	Neck = v(0, -0.27, -0.5),
+	Shoulder = v(0.28, 0, 0),
+	Elbow = v(0, -0.24, 0),
+	Hip = v(0.12, 0, 0),
+}
+
 -- Roblox's own block body
 local JOINTS: { Joint } = {
 	joint("LowerTorso", "Root", "Root", v(0, -1, 0), v(0, -0.2, 0), v(2, 0.4, 1)),
@@ -114,6 +124,16 @@ for _, side in { { "Left", -1 }, { "Right", 1 } } do
 		JOINTS,
 		joint(name .. "Foot", name .. "LowerLeg", name .. "Ankle", v(0, -0.547, 0), v(0, 0.102, 0), v(1, 0.3, 1))
 	)
+end
+
+local Hunched: { [string]: Vector3 } = {} -- by the full name of the joint
+for _, one in JOINTS do
+	local side = if one.Name:sub(1, 4) == "Left" then "Left" elseif one.Name:sub(1, 5) == "Right" then "Right" else ""
+	local shift = HUNCH[one.Name:sub(#side + 1)]
+	if shift then
+		Hunched[one.Name] = if side == "Left" then v(-shift.X, shift.Y, shift.Z) else shift
+		one.C0 += Hunched[one.Name]
+	end
 end
 
 local UPRIGHT = v(0, 0, 90) -- stands a cylinder up
@@ -386,7 +406,8 @@ local FACE: { Stone } = {
 }
 
 local GolemShape = {
-	Joints = JOINTS,
+	Joints = JOINTS, -- hunched already
+	Hunch = Hunched,
 	RootHeight = 3, -- soles to the middle of the HumanoidRootPart
 	-- For bodies with one part per limb (rivals): that part stands for these three
 	Limbs = {
@@ -427,18 +448,23 @@ local GolemShape = {
 			Turn = v(45, 0, 35.3),
 			Far = true,
 		}),
-		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.26, 0.22, 0.2), {
+		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.26, 0.22, 0.2), {
 			Name = "Eye",
 			Pair = true,
 			Shape = "Blob",
 			Far = true,
 		}),
-		stone("Head", "Dark", v(0.36, 0.32, -0.88), v(0.44, 0.05, 0.08), { Name = "Lid", Pair = true }),
+		-- Lids of the same stone, round like the eyes they close over
+		stone("Head", "Stone", v(0.32, 0.28, -1.03), v(0.46, 0.05, 0.26), {
+			Name = "Lid",
+			Pair = true,
+			Shape = "Blob",
+		}),
 	} :: { Stone },
 	SculptedLid = {
-		Open = v(0.36, 0.32, -0.88),
-		Shut = v(0.36, 0.15, -0.88),
-		Size = v(0.44, 0.05, 0.08),
+		Open = v(0.32, 0.28, -1.03),
+		Shut = v(0.32, 0.11, -1.03),
+		Size = v(0.46, 0.05, 0.26),
 		ShutHeight = 0.36,
 	},
 	SculptedOpens = v(0, -0.18, -1.1), -- the chest's stones make way from here on, the nearest first

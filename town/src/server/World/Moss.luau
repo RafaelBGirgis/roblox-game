@@ -117,10 +117,10 @@ function Moss.Build(parent: Instance): Model
 			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3) * mirror,
 			0.66
 		)
-		moustache:SetAttribute(OUT, 0.38)
+		moustache:SetAttribute(OUT, 0.6)
 	end
 	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
-	place("Beard", SET, "MossBeard", CFrame.new(chest + Vector3.new(0, 1.02, -1.29)), 1)
+	place("Beard", SET, "MossBeard", CFrame.new(head + Vector3.new(0, -0.45, -0.95)), 1):SetAttribute(OUT, 0.5)
 	if sculpted then
 		comb()
 	end
@@ -139,7 +139,7 @@ function Moss.Build(parent: Instance): Model
 			torsoSize = joint.Size
 		end
 	end
-	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2, 0)
+	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2 + 0.35, 0)
 	for _, side in { -1, 1 } do
 		place(
 			"Garden",

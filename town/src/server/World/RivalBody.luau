@@ -12,6 +12,7 @@ local Kit = require(script.Parent.Kit)
 local Shared = ReplicatedStorage.Shared
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemShape = require(Shared.Config.GolemShape)
 
 local GIANTS = "Giants" -- collision group made by BodyService: giants walk through each other
 local UP = Vector3.yAxis
@@ -83,8 +84,9 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 	root.CollisionGroup = GIANTS
 	root.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
 
+	local rest = Golem.Frames() -- from the root part, 3 above the soles
 	local torso = box("UpperTorso", CFrame.new(0, 3.2, 0), Vector3.new(2, 1.6, 1), stone, hidden)
-	local head = box("Head", CFrame.new(0, 4.6, 0), Vector3.new(1.2, 1.2, 1.2), stone, hidden)
+	local head = box("Head", rest.Head + UP * 3, Vector3.new(1.2, 1.2, 1.2), stone, hidden)
 	join(root, torso)
 	join(torso, head)
 	join(torso, box("LowerTorso", CFrame.new(0, 2.2, 0), Vector3.new(2, 0.4, 1), stone, hidden))
@@ -105,9 +107,10 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 		limbs[id] = motor
 	end
 	for _, side in { -1, 1 } do
-		-- The joints of an R15 body
-		limb(if side < 0 then "LeftArm" else "RightArm", Vector3.new(side, 3.763, 0), Vector3.new(1, 1.95, 1))
-		limb(if side < 0 then "LeftLeg" else "RightLeg", Vector3.new(side * 0.5, 2, 0), Vector3.new(1, 2, 1))
+		-- The joints of a golem
+		local arm, leg = GolemShape.Hunch.RightShoulder.X + 1, GolemShape.Hunch.RightHip.X + 0.5
+		limb(if side < 0 then "LeftArm" else "RightArm", Vector3.new(side * arm, 3.763, 0), Vector3.new(1, 2.19, 1))
+		limb(if side < 0 then "LeftLeg" else "RightLeg", Vector3.new(side * leg, 2, 0), Vector3.new(1, 2, 1))
 	end
 
 	model:SetAttribute("ChestDoor", GolemConfig.DoorShut)
@@ -121,8 +124,8 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 		end
 		-- War paint: two strokes down each cheek
 		for stroke = 0, 1 do
-			local out = if shell:GetAttribute(Golem.Sculpted) then -1.12 + stroke * 0.07 else -0.655
-			local at = CFrame.new(side * (0.42 + stroke * 0.13), 4.27 + stroke * 0.03, out)
+			local out = if shell:GetAttribute(Golem.Sculpted) then -1.87 else -1.155
+			local at = CFrame.new(side * (0.5 + stroke * 0.13), 4.13 + stroke * 0.03, out)
 				* CFrame.Angles(0, 0, side * 0.2)
 			join(head, box("Paint", at, Vector3.new(0.075, 0.3, 0.07), paint, {}))
 		end

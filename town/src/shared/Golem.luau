@@ -506,6 +506,30 @@ function Golem.ShowDetail(shell: Instance, shown: boolean)
 	end
 end
 
+-- Gives a player's R15 body the joints of a golem, or those of its avatar back (a hero wears no stone). Both kinds of
+-- rig are held at these attachments; a Motor6D has a copy of the place in its C0.
+function Golem.Hunch(character: Model, hunched: boolean)
+	if (character:GetAttribute("Hunched") == true) == hunched then
+		return
+	end
+	character:SetAttribute("Hunched", hunched)
+	local by = character:GetScale() * (if hunched then 1 else -1)
+	for _, joint in GolemShape.Joints do
+		local shift = GolemShape.Hunch[joint.Name]
+		local parent, part = character:FindFirstChild(joint.Parent), character:FindFirstChild(joint.Part)
+		if shift and parent and part then
+			local hold = parent:FindFirstChild(joint.Name .. "RigAttachment")
+			if hold and hold:IsA("Attachment") then
+				hold.Position += shift * by
+			end
+			local motor = part:FindFirstChild(joint.Name)
+			if motor and motor:IsA("Motor6D") then
+				motor.C0 += shift * by
+			end
+		end
+	end
+end
+
 -- Call after Model:ScaleTo. Parts, welds and motors follow it by themselves; the rounding meshes must stay at the size
 -- of their part.
 function Golem.Settle(model: Model)
