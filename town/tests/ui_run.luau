@@ -952,5 +952,307 @@ for _, size in SIZES do
 	end
 end
 
+-- What a card says about levels: the level it has, and what the next one gives by the rules -------------------------------
+
+do
+	local Core = Loader.Require("src/shared/Sim/Kingdom/Core.luau")
+	local KingdomLayout = Loader.Require("src/shared/Sim/Kingdom/Layout.luau")
+	local BoardingSim = Loader.Require("src/shared/Sim/BoardingSim.luau")
+	local PeopleConfig, TownConfig = config("PeopleConfig"), config("TownConfig")
+
+	local function numbers(text)
+		local found = {}
+		for number in string.gmatch(text, "%d+%.?%d*") do
+			table.insert(found, tonumber(number))
+		end
+		return found
+	end
+	local function rich()
+		local state = States.New()
+		state.MostPeople, state.Coins = 1e6, 1e9
+		for good in GoodsConfig do
+			state.Goods[good] = 1e6
+		end
+		return state
+	end
+	-- A test's own count of lines, word by word, with the width the screens reckon for a letter
+	local function linesOf(text, size, width)
+		local lines, at = 1, 0
+		for word in string.gmatch(text, "%S+") do
+			local wide = (#word + 1) * size * 0.57
+			if at > 0 and at + wide > width then
+				lines, at = lines + 1, 0
+			end
+			at += wide
+		end
+		return lines
+	end
+
+	local rising = {}
+	for kind, entry in CityConfig do
+		if entry.Levels then
+			table.insert(rising, kind)
+		end
+	end
+	table.sort(rising)
+	same(#rising, 10, "kinds that have levels")
+	local said = {}
+	for _, kind in rising do
+		local entry = CityConfig[kind]
+		local top = #entry.Levels + 1
+		same(top, if kind == "Keep" then 6 else 3, `levels of a {kind}`)
+		for level = 1, top do
+			local where = `{kind} at level {level}`
+			local state = rich()
+			local building = States.Building(state, kind, "LeftShoulder", 8, 5, { Level = level })
+			Core.Refresh(state)
+			local grade = Words.Grade(building)
+			check(grade ~= nil, `{where}: its card names a level`)
+			if grade == nil then
+				continue
+			end
+			same(grade.Text, `Level {level} of {top}`, `{where}: the level`)
+			if level == top then
+				same(grade.Next, nil, `{where}: nothing comes after the top`)
+				check(Words.Rise(state, building) == nil, `{where}: no key to raise it`)
+				check(not KingdomSim.CanRise(state, building.Id), `{where}: the rules agree that it is the top`)
+				continue
+			end
+			local next = grade.Next
+			check(type(next) == "string" and #next > 10, `{where}: it says what comes next`)
+			if type(next) ~= "string" then
+				continue
+			end
+			said[kind] = said[kind] or next
+			check(string.find(next, "nil") == nil and string.find(next, "nan") == nil, `{where}: {next}`)
+			check(string.find(next, "\u{2014}") == nil, `{where}: no long dashes`)
+			-- Before and after by the rules themselves
+			local limits = table.clone(state.Limits)
+			local reach = (entry.Range or 0) * Core.Worth(building)
+			local beds = BoardingSim.Room(state)
+			local arrows = (entry.Defence or 0) * Core.Worth(building)
+			local castle = KingdomLayout.Castle(state).Rank
+			local ok, reason = KingdomSim.Rise(state, building.Id)
+			check(ok, `{where}: it rises: {reason}`)
+			same(building.Level, level + 1, `{where}: one level up`)
+			local wanted = {}
+			if entry.Stock then
+				local most = 0
+				for good, limit in state.Limits do
+					most = math.max(most, limit - limits[good])
+				end
+				check(most > 0, `{where}: the stores grow`)
+				check(string.find(next, "stores hold up to") ~= nil, `{where}: it speaks of the stores`)
+				table.insert(wanted, most)
+			end
+			if entry.Serves and entry.Range then
+				local more = entry.Range * Core.Worth(building) - reach
+				check(more > 0, `{where}: it reaches further`)
+				check(string.find(next, "steps? further") ~= nil, `{where}: it speaks of its reach`)
+				table.insert(wanted, more)
+			end
+			if entry.Soldiers then
+				local more = BoardingSim.Room(state) - beds
+				check(more > 0, `{where}: more soldiers fit`)
+				check(string.find(next, "more soldiers?%.") ~= nil, `{where}: it speaks of soldiers`)
+				check(string.find(next, "rrows") == nil, `{where}: barracks shoot no arrows`)
+				table.insert(wanted, more)
+			elseif entry.Defence then
+				local after = entry.Defence * Core.Worth(building)
+				check(after > arrows, `{where}: it shoots harder`)
+				check(string.find(next, "rrows hit") ~= nil, `{where}: it speaks of arrows`)
+				table.insert(wanted, after)
+				table.insert(wanted, arrows)
+			end
+			local rank = KingdomLayout.Castle(state).Rank
+			same(
+				string.find(next, "astle rank %+") ~= nil,
+				rank > castle,
+				`{where}: a castle rank only when there is one`
+			)
+			if rank > castle then
+				table.insert(wanted, rank - castle)
+			end
+			if kind == "Keep" then
+				same(rank > castle, level + 1 == TownConfig.Kingdom.CastleKeepLevel, `{where}: the Keep's rank`)
+			end
+			if entry.Upkeep > 0 then
+				check(string.find(next, "pkeep %+") ~= nil, `{where}: it speaks of upkeep`)
+				table.insert(wanted, entry.Upkeep * (level + 1) - entry.Upkeep * level)
+			end
+			check(#wanted > 0, `{where}: the next level gives something real`)
+			local found = numbers(next)
+			same(#found, #wanted, `{where}: numbers in "{next}"`)
+			for index, number in wanted do
+				same(found[index], number, `{where}: number {index} in "{next}"`)
+			end
+			same(string.find(next, " 1 steps") or string.find(next, " 1 more soldiers"), nil, `{where}: one of a thing`)
+		end
+	end
+	-- A house rises by a rank: who lives there then, and how many
+	for level = 1, #PeopleConfig.Order do
+		local where = `house at level {level}`
+		local state = rich()
+		local house = States.Building(state, "House", "LeftShoulder", 8, 5, { Level = level, Rise = 1 })
+		Core.Refresh(state)
+		local rank = PeopleConfig.Order[level]
+		state.People[rank] = state.Homes[rank]
+		local grade = Words.Grade(house)
+		check(grade ~= nil, `{where}: its card names a level`)
+		if grade == nil then
+			continue
+		end
+		same(grade.Text, `Level {level} of {#PeopleConfig.Order}`, `{where}: the level`)
+		same(grade.Of, CityConfig.House.MaxLevel, `{where}: as many levels as the rules know`)
+		if level == #PeopleConfig.Order then
+			same(grade.Next, nil, `{where}: nothing comes after the top`)
+			check(Words.Rise(state, house) == nil, `{where}: no key to raise it`)
+			continue
+		end
+		local next = grade.Next
+		check(type(next) == "string", `{where}: it says what comes next`)
+		if type(next) ~= "string" then
+			continue
+		end
+		said[`House {level}`] = next
+		check(string.find(next, "nil") == nil, `{where}: {next}`)
+		local before = state.Homes[rank]
+		local above = PeopleConfig.Order[level + 1]
+		local ok, reason = KingdomSim.Rise(state, house.Id)
+		check(ok, `{where}: it rises: {reason}`)
+		local found = numbers(next)
+		same(#found, 2, `{where}: numbers in "{next}"`)
+		same(found[1], state.Homes[above], `{where}: beds after it rose`)
+		same(found[2], state.Homes[above] - before, `{where}: more beds than before`)
+		same(state.Homes[rank], 0, `{where}: nobody of the old rank has a bed there`)
+		check(
+			string.find(next, PeopleConfig.Ranks[above].Name, 1, true) ~= nil,
+			`{where}: it names who lives there then`
+		)
+		check(state.People[above] > 0, `{where}: they moved up`)
+		check(string.find(next, "%d more people%.$") ~= nil, `{where}: more than one more`)
+	end
+	if process.env.SHOW_LEVELS then
+		for kind, text in said do
+			print(kind, text)
+		end
+	end
+
+	-- On every screen: the level and the next level stand on the card, whole, over the keys, with the longest reason
+	local function show(where, view, root, w, h, state, building, mayRoll)
+		view.SetMode("Building")
+		view.SetBuilding(Feed.Inspect(state, building, Feed.RepairWood(state, building), false))
+		local grade = Words.Grade(building)
+		local rects = Stub.Rects(root, w, h)
+		local byName, keys = {}, {}
+		for _, entry in rects do
+			local name = string.match(entry.Path, "^/Panel/Building/About/(%a+)$")
+				or string.match(entry.Path, "^/Panel/Building/About/Body/(%a+)$")
+			if name then
+				byName[name] = entry
+			elseif entry.Object:IsA("TextButton") and string.find(entry.Path, "^/Panel/Building/") then
+				table.insert(keys, entry)
+			end
+		end
+		local body, level, next, rise = byName.Body, byName.Level, byName.Next, byName.RiseText
+		check(body ~= nil and level ~= nil, `{where}: the card has a body and a level`)
+		if body == nil or level == nil or grade == nil then
+			return
+		end
+		same(level.Object.Text, grade.Text, `{where}: the level on the card`)
+		same(next ~= nil, grade.Next ~= nil, `{where}: the next level on the card`)
+		same(rise ~= nil, Words.Rise(state, building) ~= nil, `{where}: why it can or cannot rise`)
+		check(#keys >= 2, `{where}: keys on the card`)
+		check(
+			level.W >= linesOf(level.Object.Text, level.Object.TextSize, 1e6) and level.H >= 12,
+			`{where}: level has room`
+		)
+		check(level.W >= #level.Object.Text * level.Object.TextSize * 0.57, `{where}: the level is cut off`)
+		local work = byName.Work
+		if work then
+			local ends = work.X + #work.Object.Text * work.Object.TextSize * 0.57
+			check(not Layout.Overlap(work, level) or ends <= level.X, `{where}: the level lies over the work`)
+		end
+		for _, key in keys do
+			check(not Layout.Overlap(key, level), `{where}: the level lies under {key.Path}`)
+			if key.Object.Name ~= "Close" then
+				check(not Layout.Overlap(key, body), `{where}: the words lie under {key.Path}`)
+			end
+		end
+		local rolls = body.Object.CanvasSize.Y.Offset > body.H + 0.5
+		if not mayRoll then
+			check(not rolls, `{where}: the words do not all fit: {body.Object.CanvasSize.Y.Offset} in {body.H}`)
+		end
+		local deepest = 0
+		for name, entry in byName do
+			local object = entry.Object
+			if object:IsA("TextLabel") and name ~= "Title" then
+				check(string.find(object.Text, "nil") == nil, `{where}: {name} says {object.Text}`)
+			end
+			if entry.Path == `/Panel/Building/About/Body/{name}` then
+				deepest = math.max(deepest, entry.Y + entry.H - body.Y)
+				check(entry.Y >= body.Y - 0.5, `{where}: {name} starts over the body`)
+				for _, key in keys do
+					-- What rolls is cut off at the body's end, and the body itself was looked at above
+					local cut = rolls and key.Object.Name ~= "Close"
+					check(cut or not Layout.Overlap(key, entry), `{where}: {name} lies under {key.Path}`)
+				end
+				check(entry.X >= body.X and entry.X + entry.W <= body.X + body.W + 0.5, `{where}: {name} is too wide`)
+				if object:IsA("TextLabel") then
+					local lines = linesOf(object.Text, object.TextSize, entry.W)
+					check(
+						entry.H >= lines * object.TextSize * object.LineHeight - 0.5,
+						`{where}: {name} needs {lines} lines of {object.TextSize} and has {entry.H}: {object.Text}`
+					)
+					check(object.TextWrapped and object.TextSize >= 11, `{where}: {name} can be read`)
+				end
+			end
+		end
+		check(deepest <= math.max(body.H, body.Object.CanvasSize.Y.Offset) + 0.5, `{where}: words under the body's end`)
+	end
+	for _, size in SIZES do
+		local w, h = size[1], size[2]
+		local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(w, h) })
+		local view = BuildView.new(root, nothing)
+		view.Apply(Layout.Build(w, h), "Touch")
+		for _, kind in rising do
+			for level = 1, #CityConfig[kind].Levels + 1 do
+				for _, short in { "goods", "people" } do
+					-- With nothing in the stores the reason names every good; with too few people it names them
+					local state = States.New()
+					state.MostPeople = if short == "goods" then 1e6 else 2
+					state.Coins = 0
+					for good in GoodsConfig do
+						state.Goods[good] = 0
+					end
+					local building = States.Building(state, kind, "LeftShoulder", 8, 5, { Level = level })
+					local where = `{w}x{h} {kind} {level} short of {short}`
+					show(where, view, root, w, h, state, building, false)
+					sweep(where, root, w, h)
+					building.Health = 0.5
+					show(where .. ", cracked", view, root, w, h, state, building, false)
+					building.Health = 0.2
+					show(where .. ", broken", view, root, w, h, state, building, h < 300)
+					building.Health, building.Lacks, building.Work = 1, "Road", 0
+					show(where .. ", no road", view, root, w, h, state, building, h < 300)
+				end
+			end
+		end
+		for level = 1, #PeopleConfig.Order do
+			for _, share in { 0, 0.4, 1 } do
+				local state = States.Village()
+				state.Coins = 0
+				for good in GoodsConfig do
+					state.Goods[good] = 0
+				end
+				local house = States.Building(state, "House", "LeftShoulder", 14, 13, { Level = level, Rise = share })
+				local where = `{w}x{h} house {level} at {share}`
+				show(where, view, root, w, h, state, house, false)
+				sweep(where, root, w, h)
+			end
+		end
+	end
+end
+
 print(`UI: {passed} checks passed, {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)
