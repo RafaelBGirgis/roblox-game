@@ -3056,8 +3056,9 @@ local function open(start: (() -> ())?): boolean
 		start()
 	else
 		local goal = goalNow()
-		if goal and goal.Grid and Act.isAway(goal.Grid) then
-			setGrid(goal.Grid) -- said where it is; the ground outside is shown meanwhile
+		local asked: GridId? = if goal then goal.Grid else nil
+		if asked and Act.isAway(asked) then
+			setGrid(asked) -- said where it is; the ground outside is shown meanwhile
 		elseif goal and (goal.Kind or goal.Tool or goal.Building) then
 			takeUp(goal :: CityWords.Goal)
 		else

@@ -231,6 +231,36 @@ return function(h)
 		sound(state)
 	end)
 
+	test("a stroke of rock never closes a street, and a raised ceiling takes its time also at the start", function()
+		local state = fresh()
+		local middle = (heart.Bottom + heart.Top) / 2
+		KingdomSim.Carve(state, "Chest", "Dig", vec({ heart.Left - 2, middle }, { heart.Left - 14, middle }), 2)
+		run(state, 300)
+		local far = Grid.Cell("Chest", heart.Left - 13, math.floor(middle))
+		check(string.byte(state.Land.Chest.Cells, far) ~= 48, "a tunnel to the side")
+		-- A street in it is somebody's way: rock comes up to it from both sides and never onto it
+		for column = heart.Left - 13, heart.Left - 1 do
+			check(
+				KingdomSim.Paint(state, "Chest", { Grid.Cell("Chest", column, math.floor(middle)) }, "Road") == 1,
+				"a road"
+			)
+		end
+		KingdomSim.Carve(state, "Chest", "Fill", vec({ heart.Left - 8, middle - 4 }, { heart.Left - 8, middle + 4 }), 2)
+		for column = heart.Left - 13, heart.Left - 1 do
+			local cell = Grid.Cell("Chest", column, math.floor(middle))
+			expect(string.sub(state.Land.Chest.Cells, cell, cell)).toBe("r")
+		end
+		sound(state)
+		-- The end of it is nobody's way
+		check(KingdomSim.Carve(state, "Chest", "Fill", vec({ heart.Left - 14, middle }), 2) > 0, "a dead end fills")
+		sound(state)
+
+		local new = fresh()
+		check(KingdomSim.Carve(new, "Chest", "Raise", vec({ heart.Left - 2, middle }), 2) > 0, "marked")
+		run(new, 5)
+		check(new.Raising ~= nil, "not done in five seconds")
+	end)
+
 	test("nothing is filled under or right beside a building", function()
 		local state = fresh()
 		hall(state, 2)

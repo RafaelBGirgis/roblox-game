@@ -210,7 +210,7 @@ in use everything together is about 60 MB. If a phone can't take that, city and 
 Rafael: "this game needs to work on mobile". About four of five Roblox players are on a phone, so every part has to hold this.
 
 **One quality for everybody.** `Ui/Settings.Level()` is High, Medium or Low: what the player chose, or for "Auto" what the measured
-frame rate allows (`StageController`; everybody starts at Medium and never goes above it by themselves). Low has no shadows at all, nor has a cave's screen; blades of grass stand on High only. Whoever draws reads `Level()` and listens to
+frame rate allows (`StageController`; everybody starts at Medium and never goes above it by themselves). Low has no shadows at all, nor has a cave's screen; Terrain's blades of grass are off for everybody (half of all shadow triangles, and no script may switch them). Whoever draws reads `Level()` and listens to
 `Settings.Changed` ("Level"). Never decide by `TouchEnabled` alone, and never measure the frame rate a second time. Particle rates are
 multiplied by `Settings.Particles()`.
 
