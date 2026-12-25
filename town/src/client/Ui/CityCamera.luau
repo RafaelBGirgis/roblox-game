@@ -147,8 +147,9 @@ end
 -- Each frame --------------------------------------------------------------------------------------------------------------
 
 -- Glides on, and says where the camera stands in the world and what it looks at. `base` is the CFrame of the body
--- part that carries the grid (CityMath.Base), `scale` the host's size.
-function CityCamera.Step(base: CFrame, scale: number, dt: number): (CFrame?, Vector3?)
+-- part that carries the grid (CityMath.Base), `scale` the host's size; `size`, if not the same, the size the camera
+-- keeps its distance for: a body grows in steps, and the camera glides back after it.
+function CityCamera.Step(base: CFrame, scale: number, dt: number, size: number?): (CFrame?, Vector3?)
 	local own = current()
 	if own == nil then
 		return nil, nil
@@ -157,7 +158,8 @@ function CityCamera.Step(base: CFrame, scale: number, dt: number): (CFrame?, Vec
 	CityOrbit.Step(own, share)
 	local frame = CityOrbit.Frame(own)
 	local target = CityOrbit.Target(own.Id, own.Now.Pan)
-	return base * (frame.Rotation + frame.Position * scale), base * (target * scale)
+	local away = (frame.Position - target) * (size or scale)
+	return base * (frame.Rotation + target * scale + away), base * (target * scale)
 end
 
 CityCamera.FieldOfView = CityOrbit.FieldOfView

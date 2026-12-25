@@ -43,11 +43,19 @@ local CityUiConfig = {
 
 	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
 	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
-	LieFrom = 0.6, -- a seated golem's forearms stay below it and go with the body
+	LieFrom = 0.6, -- a seated golem's forearms stay below it: the camera goes around the body, and leans with them
 	LieTo = 0.85,
 	RefitDegrees = 4, -- a limb that has turned this far from where its cave was fitted to the screen is fitted anew
 	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near
 	LiePitchMost = 10, -- and at most, however the player turns the view: further out the floors are seen from below
+
+	-- How the camera leans with a limb that is propped up (ViewMath.Lean); body units and degrees
+	-- FitShare: of the turn to the side, when the cave is fitted to the screen; its near end may then stick out a little
+	Lean = { FitShare = 0.75, Least = 0.35, Out = 24, OutFrom = 0.7, OutMost = 20, Whole = 28 },
+	-- From one district to another the camera swings around the body; from further away than this, in body units, it cuts
+	SwingSeconds = 0.9,
+	SwingMost = 30,
+	SwingClear = 1.4, -- body units further out, halfway on a swing to the other side
 
 	DeckFieldOfView = 30, -- degrees
 	-- The city view: the free camera over an open district (Ui/CityOrbit). Degrees, and body units of the grid's body

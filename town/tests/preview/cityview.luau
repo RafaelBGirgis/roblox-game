@@ -2,43 +2,17 @@
 -- town; for each picture this writes down the screens with their marks, and exactly where the camera stands.
 --   sh tests/preview/cityview.sh /tmp/cv [name...]     does everything and leaves /tmp/cv/<name>.png
 local fs = require("@lune/fs")
-local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local Stub = require("../ui_stub")
 local State = require("../ui_state")
 local dump = require("./ui_dump")(Stub)
-local modules = {
-	["@lune/process"] = process,
-	["@lune/roblox"] = roblox,
-	["@lune/task"] = require("@lune/task"),
-	["./ui_stub"] = Stub,
-	["./ui_state"] = State,
-}
-
 local out = process.args[1] or "/tmp/cv"
 local only = { table.unpack(process.args, 2) }
 local Loader, Vector2 = Stub.Loader, roblox.Vector2
 
--- Everything of ui_play.luau up to where it begins to play
-local source = fs.readFile("tests/ui_play.luau")
-local ends = assert(string.find(source, "\n-- Playing ---", 1, true), "ui_play.luau has no part called Playing")
-local Play = luau.load(
-	string.sub(source, 1, ends)
-		.. "\nreturn { Host = host, Camera = camera, Player = player, Renderer = renderer, Fire = fire, Frames = frames,"
-		.. " Find = find, Press = press, Key = key, Pixel = pixel, Event = event, Input = input, Gui = gui,"
-		.. " Preferred = preferred, City = City, Controllers = controllers, Enum = Enum }",
-	{
-		debugName = "ui_play",
-		environment = setmetatable({
-			require = function(path)
-				return modules[path] or error(`ui_play.luau asks for {path}: add it to cityview.luau`)
-			end,
-		}, { __index = getfenv() }),
-		injectGlobals = true,
-	}
-)()
+local Play = require("../play_stage")
 local City, frames, Enum = Play.City, Play.Frames, Play.Enum
 
 local Grid = Loader.Require("src/shared/Grid.luau")
