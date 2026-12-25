@@ -6,7 +6,6 @@ local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BodyConfig = require(Shared.Config.BodyConfig)
@@ -16,6 +15,7 @@ local WeatherConfig = require(Shared.Config.WeatherConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local CloudModel = require(script.Parent.Parent.Weather.CloudModel)
+local Settings = require(script.Parent.Parent.Ui.Settings)
 
 local player = Players.LocalPlayer
 local SPARK = "rbxasset://textures/particles/sparkles_main.dds" -- ships with Roblox
@@ -358,7 +358,13 @@ end
 
 function WeatherController:Init(controllers: { [string]: any })
 	townStore = controllers.TownStore
-	share = if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1
+	share = Settings.Particles()
+	Settings.Changed:Connect(function(name: string)
+		if name == "Level" then
+			share = Settings.Particles()
+			rain.Rate = WeatherConfig.RainRate * share
+		end
+	end)
 	folder = Instance.new("Folder")
 	folder.Name = "Weather"
 	buildCloud()

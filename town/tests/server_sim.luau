@@ -541,6 +541,9 @@ function Sim.server(options)
 			SetPower = function(_, player, power)
 				player.Power = Sim.copy(power)
 			end,
+			SetMass = function(_, player, levels)
+				player.Mass = Sim.copy(levels)
+			end,
 			HoldScale = function(_, player, scale)
 				player.Held = scale
 			end,

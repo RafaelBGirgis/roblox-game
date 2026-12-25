@@ -108,6 +108,26 @@ do
 	LimbDoors.Destroy(right)
 	check(torso.LocalTransparencyModifier == 0, "both shut: the chest is back")
 end
+-- Lighter meshes and shadows, by distance and quality
+do
+	check(select(1, Golem.Wears("Medium", 5, 4, false, true)), "Medium: light even near by")
+	check(not select(1, Golem.Wears("High", 5, 4, true, true)), "High: full near by")
+	check(select(1, Golem.Wears("High", 500, 4, false, true)), "High: light far away")
+	check(select(2, Golem.Wears("Medium", 60, 4, true, true)), "Medium: the golem near by has a shadow")
+	check(not select(2, Golem.Wears("Medium", 400, 4, true, true)), "Medium: none far away")
+	check(not select(2, Golem.Wears("Low", 1, 4, true, true)), "Low: no shadow")
+	local edge = GolemConfig.LightBeyond.High * 4 * 1.07
+	check(not select(1, Golem.Wears("High", edge, 4, false, true)), "it stays full a little further out")
+	check(select(1, Golem.Wears("High", edge, 4, true, true)), "and light until it is nearer")
+	Golem.Shade(shell, false)
+	check(not shell.UpperTorso.CastShadow, "the shadow goes")
+	Golem.Shade(shell, true)
+	check(
+		shell.UpperTorso.CastShadow and not shell.DoorLeft1.CastShadow,
+		"and comes back, but not for the chest's stones"
+	)
+	check(not Golem.Wear(shell, "Fieldstone", true), "without the light set it keeps what it wears")
+end
 local other = Golem.Dress(Rig.Body(4, {}), 4, "Slate", 5)
 check(other:FindFirstChild("LidSkull") == nil and #other:GetChildren() > 60, "other kinds keep their stones")
 print(if failed == 0 then "SCULPT: all fine" else `SCULPT: {failed} failed`)

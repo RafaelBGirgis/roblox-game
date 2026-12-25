@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DeepConfig = require(ReplicatedStorage.Shared.Config.DeepConfig)
+local Meshes = require(ReplicatedStorage.Shared.Meshes)
 local Models = require(ReplicatedStorage.Shared.Models)
 local Kit = require(script.Parent.Kit)
 
@@ -31,7 +32,11 @@ function DeepDoor.Build(parent: Instance)
 	box(0, 40, 13, Vector3.new(52, 18, 28), ROCK, solid)
 	box(0, 16, 27, Vector3.new(40, 34, 9), ROCK, solid)
 	-- Nothing to see behind the steps
-	box(0, 14, 21.6, Vector3.new(27, 30, 2), rgb(14, 12, 20))
+	local dark = box(0, 14, 21.6, Vector3.new(27, 30, 2), rgb(14, 12, 20), { Transparency = 1 })
+	-- Only once the rock stands around it: alone it is a black square in the meadow
+	Meshes.When("WorldMarks", function()
+		dark.Transparency = 0
+	end)
 
 	for _, side in { -1, 1 } do
 		local lamp = box(side * 13.4, 23.7, -6.4, Vector3.one, LAMP, { Name = "Lamp", Transparency = 1 })

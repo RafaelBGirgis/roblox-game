@@ -41,7 +41,7 @@ KINDS = {
     "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#ea90bc", "#fabcda", "#b2609f", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
 }
 STYLE = KINDS["Fieldstone"]
-GLOW = {"Fieldstone": "#ffc45c", "Clay": "#78e2d6", "Slate": "#84d0ff", "Ember": "#ff7630", "Crystal": "#ff8cd2"}  # GolemConfig
+GLOW = {"Fieldstone": "#ffc45c", "Clay": "#78e2d6", "Slate": "#ffe27a", "Ember": "#ff7630", "Crystal": "#6ff0ff"}  # GolemConfig
 
 
 def smooth(a, b, x):
@@ -188,9 +188,10 @@ def colours(V, N, inside=None, calm=None):
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
     C = C * (1 - 0.2 * smooth(0.3, 0.95, -up))[:, None]
-    # What he has walked through clings to his feet: earth at the soles, green on top of it
+    # What he has walked through clings to his feet: green around them. The soles are plain stone, for one looks at them
+    # when he sits
     sod = smooth(2.82, 2.92, -V[:, 1] + 0.05 * slow + 0.02 * fine)
-    C = mix(C, mix(np.broadcast_to(linear("#7d5a3a"), V.shape), g1, smooth(-0.35, 0.1, up + 0.2 * slow)), sod)
+    C = mix(C, g1, sod * smooth(-0.35, 0.1, up + 0.2 * slow))
     if inside is not None:
         earth = linear("#6b4a34") * (1 + 0.3 * np.clip(stand, -1, 1) + 0.1 * fine)[:, None] * (1 - 0.45 * np.exp(-gap / 0.03))[:, None]
         C = mix(C, earth, inside)
@@ -624,6 +625,8 @@ def main(body, folder, kind="Fieldstone", only=None):
     shade.ready()
     for key, on, V, T, N, C, inside in done:
         light = shade.light(V, N)
+        if on.endswith(("Leg", "Foot")):  # seated, he turns these faces to the viewer, and nothing is close to them then
+            light = 1 - (1 - light) * 0.25
         if inside is not None:  # the caves have lamps of their own
             light = light + (1 - light) * inside
         C = C * light[:, None]

@@ -62,7 +62,7 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   mountain a cell lies, 0.. from the foot up; only for planning), `Rise(id, column, row)` (over the deck's flat ground, also
   between the middles of cells), `Ground(id, x, z)` (the same as a height from the BodyPart's centre, for any place),
   `OnHill(id, cell)` (only the Back's hills), `Stand(id, kind, plot, turn): Vector3` (where a building stands: use it wherever
-  one is placed, drawn, hit or ghosted), `Foot(id, kind, plot, turn)` (the height of its stone base), `Wobble(id, angle)`,
+  one is placed, drawn, hit or ghosted), `Foot(id, kind, plot, turn)` (the height of its stone base), `Spur(id, angle, index)`,
   `Meets(id, from, along, terrace)` (a ray against the ground; exact on a mountain).
   Turn 0 looks to -Z on every deck, each turn is a quarter to the left: `CFrame.Angles(0, math.rad(90) * turn, 0)`.
 - Buildings: `Footprint(id, kind, plot, turn): { number }`, `Front(...)` (the cells before the door), `Owner(id, buildings)`,

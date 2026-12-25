@@ -42,6 +42,7 @@ local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
 local Models = require(City.Models)
+local Shade = require(City.Models.Shade)
 local Crumble = require(City.Parent.Town.Crumble)
 local Kit = require(City.Parent.Town.Kit)
 
@@ -1593,6 +1594,7 @@ end
 function CityRenderer.Start(folder: Instance)
 	assert(root == nil, "CityRenderer has been started already")
 	root = folder
+	Shade.Set(quality, folder)
 	RunService.RenderStepped:Connect(CityRenderer.Step)
 	local function arrived()
 		for _, town in towns do
@@ -1853,6 +1855,19 @@ function CityRenderer.LandModel(townId: number, id: GridId): Model?
 	return if land and land.Handle then land.Handle.Model else nil
 end
 
+-- Whether a grid's land stands there in full, or nobody looks at it: then there is nothing to wait for
+function CityRenderer.IsDrawn(townId: number, id: GridId): boolean
+	local town = towns[townId]
+	if town == nil then
+		return false
+	end
+	local land = town.Lands[id]
+	if town.Seen[id] ~= true then
+		return land == nil or land.Away
+	end
+	return land ~= nil and land.Change == nil and town.Jobs[id] == nil
+end
+
 -- Where a cell's floor is in the world now, looking out of the cave or to the golem's front. Nil for a cavern on a body.
 function CityRenderer.CellCFrame(host: Model, id: GridId, cell: number): CFrame?
 	local carrier, limb = carrierOf(host, id)
@@ -1909,6 +1924,7 @@ function CityRenderer.SetQuality(name: QualityName)
 		return
 	end
 	quality = name
+	Shade.Set(name, root)
 	for _, town in towns do
 		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
 		town.Squeeze = 1

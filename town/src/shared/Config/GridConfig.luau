@@ -377,11 +377,11 @@ local Hills: { [GridId]: { Hill } } = {
 	},
 }
 
--- The shoulders and the crown are each ONE mountain, a smooth round slope: highest in the middle, running out near the
--- rim. Column and Row are its middle (cells). Tiers are the outlines that give it its shape, from the foot to the summit:
+-- The shoulders and the crown are each ONE mountain, one smooth uneven slope: highest near the middle, running out near
+-- the rim in spurs and hollows. Column and Row are its middle (cells). Tiers are the outlines that give it its shape, from the foot to the summit:
 -- Wide and Deep how far one reaches from the middle (cells), Up how high the ground lies inside it, over the flat ground
--- (body units). An outline is |x / Wide| ^ Power + |z / Deep| ^ Power = 1, where the radius swells and shrinks by Wobble with
--- the angle (Grid.Wobble), so that it looks grown. The ground runs straight from outline to outline and is then rounded: a
+-- (body units). An outline is |x / Wide| ^ Power + |z / Deep| ^ Power = 1, where the radius swells and shrinks by the Waves
+-- with the angle (Grid.Spur), so that no outline is a circle. The ground runs straight from outline to outline and is then rounded: a
 -- table of heights at the middles of cells, bilinear in between (Grid.Rise). There are no steps. Only a tier marked Level is
 -- exactly level, and the slopes run up to it. Which tier a cell belongs to (Grid.Tier) is for planning streets and rings.
 -- Nothing is forbidden on a mountain that is allowed on flat ground; a building stands at the height of its highest cell

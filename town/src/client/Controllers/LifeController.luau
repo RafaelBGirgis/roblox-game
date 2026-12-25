@@ -101,8 +101,8 @@ local function hasMeshes(kind: Kind): boolean
 end
 
 local function quality(): { Share: number, Distance: number }
-	local level: string = Settings.GetQuality()
-	if touch then
+	local level: string = Settings.Level()
+	if touch and Settings.GetQuality() ~= "Auto" then -- what was measured on a phone needs no step down
 		level = LifeConfig.TouchStep[level] or level
 	end
 	return LifeConfig.Quality[level] or LifeConfig.Quality.Auto

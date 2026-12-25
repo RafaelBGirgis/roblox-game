@@ -50,7 +50,7 @@ local GolemConfig = {
 			Stone = rgb(104, 122, 146),
 			Dark = rgb(72, 86, 108),
 			Accent = rgb(232, 240, 246),
-			Glow = rgb(132, 208, 255),
+			Glow = rgb(255, 226, 122),
 			Spot = rgb(176, 222, 244),
 			Material = Enum.Material.Slate,
 			AccentMaterial = Enum.Material.Snow,
@@ -76,7 +76,7 @@ local GolemConfig = {
 			Stone = rgb(226, 168, 190),
 			Dark = rgb(180, 116, 150),
 			Accent = rgb(250, 226, 238),
-			Glow = rgb(255, 140, 210),
+			Glow = rgb(111, 240, 255),
 			Spot = rgb(168, 124, 214),
 			Material = Enum.Material.Marble,
 			AccentMaterial = Enum.Material.Marble,
@@ -94,13 +94,18 @@ local GolemConfig = {
 		Ember = "GolemEmber",
 		Crystal = "GolemCrystal",
 	} :: { [string]: string },
+	-- Golem<kind>Light, with fewer triangles, is worn on a screen beyond this many studs from the camera for each unit of
+	-- body scale, by the quality of the picture. It casts a shadow up to ShadowWithin, likewise.
+	LightBeyond = { High = 12, Medium = 0, Low = 0 } :: { [string]: number },
+	ShadowWithin = { High = 60, Medium = 30, Low = 0 } :: { [string]: number },
+	WearSlack = 1.15, -- a golem goes this much further out before it changes, so that it does not flicker
 	SculptedMaterial = Enum.Material.Plaster, -- a little rough, still bright; SmoothPlastic shines like porcelain (seen in Studio)
 	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
 	SculptedVeils = {
-		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg" },
-		RightArm = { "RightUpperLeg", "RightLowerLeg", "RightFoot", "LidRightLeg" },
-		LeftLeg = { "UpperTorso", "Door" },
-		RightLeg = { "UpperTorso", "Door" },
+		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg", "MassLeft", "MassBelly" },
+		RightArm = { "RightUpperLeg", "RightLowerLeg", "RightFoot", "LidRightLeg", "MassRight", "MassBelly" },
+		LeftLeg = { "UpperTorso", "Door", "MassLeft", "MassBelly" },
+		RightLeg = { "UpperTorso", "Door", "MassRight", "MassBelly" },
 	} :: { [string]: { string } }, -- the start of a name is enough
 	DoorAjar = 100, -- while walking about
 	DoorAjarSculpted = 48, -- the same for a sculpted golem: the middle is open, a rim of boulders stays

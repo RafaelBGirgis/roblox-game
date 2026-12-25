@@ -206,7 +206,6 @@ local StyleConfig = {
 		RaiseSeconds = 25,
 		RaisePatience = 3, -- each raise that did not last makes the next one wait this many times longer
 		SettleSeconds = 4, -- not measured after a change, while the town is redrawn
-		PhoneSide = 600, -- a touch screen whose short side is under this many pixels never goes over Medium by itself
 	},
 
 	-- When the caves in the chest and the terraces on the back are drawn at all (client/Town/Sight). Degrees around
