@@ -33,6 +33,7 @@ local CavernLines = require(script.Parent.CavernLines)
 local DeckLand = require(script.Parent.DeckLand)
 local Kit = require(script.Parent.Parent.Town.Kit)
 local Land = require(script.Parent.Land)
+local LinkShapes = require(script.Parent.LinkShapes)
 
 type GridId = GridConfig.GridId
 
@@ -445,6 +446,21 @@ local function floor(b: Kit.Sketch, field: Field)
 					CavernStyle.Mouth.Dark,
 					{ Level = 1 }
 				)
+				-- The doors that stand in the rock outside as well
+				if field.Level >= 1 then
+					local far = CavernStyle.Mouth.Doors
+					-- Without hinges and lanterns: a cavern has up to six of them
+					LinkShapes.Doors(
+						b,
+						Vector3.new(
+							fx(field, column + MARGIN) + OUT_X[side] * far * CELL,
+							0,
+							fz(field, row + MARGIN) + OUT_Z[side] * far * CELL
+						),
+						Vector3.new(-OUT_X[side], 0, -OUT_Z[side]),
+						true
+					)
+				end
 				break
 			end
 		end

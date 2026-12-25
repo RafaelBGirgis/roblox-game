@@ -177,17 +177,16 @@ function LinkShapes.Plain(b: Kit.Sketch, from: Vector3, to: Vector3, look: strin
 	end
 end
 
--- A way into the caves: a stone arch in a hump of rock with two shut doors. `out` is where one comes out; the ground falls
--- away there, so there are steps before it.
-function LinkShapes.Gate(b: Kit.Sketch, place: Vector3, out: Vector3)
+-- Two shut doors of wood under a stone arch, a lantern on each side: the same outside in the rock and at the end of a cavern.
+-- `place` is the ground in the middle of the threshold, `out` where one comes out. `plain`: without hinges, knobs and lanterns.
+function LinkShapes.Doors(b: Kit.Sketch, place: Vector3, out: Vector3, plain: boolean?)
 	local frame = upright(place + Vector3.new(0, 0.004, 0), out)
-	b:Blob(0.15, 0.17, 0.12, frame * at(0, 0.012, 0.045), LAND.Rock, ON)
-	b:Blob(0.12, 0.06, 0.095, frame * at(0.006, 0.082, 0.05), LAND.Moss, NEAR)
-	b:Blob(0.06, 0.09, 0.07, frame * at(-0.066, 0.004, 0.022), LAND.RockDark, NEAR)
-	b:Blob(0.055, 0.08, 0.06, frame * at(0.068, -0.002, 0.024), LAND.Rock, NEAR)
 	for _, side in { -1, 1 } do
 		b:Block(0.018, 0.09, 0.026, frame * at(side * 0.041, 0.034, -0.014), COLORS.Wall, ON)
 		b:Block(0.032, 0.076, 0.008, frame * at(side * 0.0165, 0.037, -0.012), LAND.Wood, ON)
+		if plain then
+			continue
+		end
 		for _, high in { 0.016, 0.056 } do
 			b:Block(0.028, 0.005, 0.01, frame * at(side * 0.0185, high, -0.0125), LOOK.Chain, NEAR)
 		end
@@ -206,6 +205,16 @@ function LinkShapes.Gate(b: Kit.Sketch, place: Vector3, out: Vector3)
 		)
 	end
 	b:Drum(0.068, 0.0075, frame * at(0, 0.074, -0.012, 90, 0, 0), LAND.Wood, ON)
+end
+
+-- A way into the caves: those doors in a hump of rock. The ground falls away before it, so there are steps.
+function LinkShapes.Gate(b: Kit.Sketch, place: Vector3, out: Vector3)
+	local frame = upright(place + Vector3.new(0, 0.004, 0), out)
+	b:Blob(0.15, 0.17, 0.12, frame * at(0, 0.012, 0.045), LAND.Rock, ON)
+	b:Blob(0.12, 0.06, 0.095, frame * at(0.006, 0.082, 0.05), LAND.Moss, NEAR)
+	b:Blob(0.06, 0.09, 0.07, frame * at(-0.066, 0.004, 0.022), LAND.RockDark, NEAR)
+	b:Blob(0.055, 0.08, 0.06, frame * at(0.068, -0.002, 0.024), LAND.Rock, NEAR)
+	LinkShapes.Doors(b, place, out)
 	for step = 0, 1 do
 		b:Block(
 			0.1 + step * 0.012,
