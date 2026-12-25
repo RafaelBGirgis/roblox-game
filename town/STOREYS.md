@@ -83,6 +83,22 @@ buildings up there; everything else stays.
   cells that keep off roads, buildings and ways below, a railing where there is a drop, stairs with steps.
 - On foot: the floor and the stairs carry the hero, the railing stops them, and there is no door to go through: one walks up.
 
+### As built (branch `storey-look`)
+
+- `Shared/StoreyShape` says what a storey is made of: its floor, its open edges, its posts, its stairs. `client/City/StoreyLand` draws just that and
+  `Shared/Inside` makes the hero's ground of it, so what is seen and what is felt are the same. Numbers of the look: `Config/StoreyStyle`.
+- A Chest2 with floor from wall to wall costs 7, 60, 86, 112 and 117 parts at levels 0 to 4; the one in the pictures, with streets and lamps, 132 at the highest.
+- An edge has a beam and a railing where the cell beside it could have a floor (`"Drop"`); where rock takes a part of that cell it has none.
+- The stairs wind twice around a post in their four cells, flat for the first and last eighth of a turn. One comes in at the way's half, from the
+  landing's side, and steps off at the other half. The hero walks on unseen tilted plates.
+- From above: `CityRenderer.SetView("Above")` and `SetFocus(storey)`. One dark see-through pane (`StoreyLand.Shade`) lies right under the floor in focus; nothing
+  below it is changed. The rock goes up to the storey's ceiling (`CavernLand.Cut`), only where its face is turned to the camera. From the floor below only the
+  first turn of the stairs shows. Pointing (`Pick`) finds the floor in focus alone, also cells without a floor.
+- `CityRenderer.Guess(host, storey, cells, "Floor" | "Unmark" | "Clear")` shows a stroke at once. Marked floor is pale planks, the cell being laid grows plank by plank.
+- `Inside.GridAt(position, state, now)` tells floors apart by height, `Inside.Level(id)` how high one lies, `Inside.IsStaged(id)` whether a grid is a cavern or
+  a storey, `Inside.Headroom(state, id, cell)` the air over a cell. "Plan city" opens on the floor the hero stands on.
+- People live on a storey, but nobody is seen on the stairs: they go in at the foot and come out at the landing.
+
 ## Who builds what
 
 - Rules, saves, patches, bots, tests: this thread (branch `storey-rules`).
