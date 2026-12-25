@@ -111,7 +111,12 @@ local UiConfig = {
 	ToastSeconds = 3.2,
 	CelebrateSeconds = 3.4,
 	StorySeconds = 4.6, -- moments with something to read
-	AwaySeconds = 8,
+	AwayTellSeconds = 600, -- away for less than this is not worth a word on coming back
+	-- Quiet: nothing that the player didn't cause speaks up in this long after joining, only what goes wrong for good
+	QuietSeconds = 90,
+	NewsPeople = 12, -- what goes on elsewhere in the world is told once so many have lived here
+	NewsEvery = 90, -- and this seldom at most
+	GatherSeconds = 0.5, -- big moments that come together within this become one
 	MomentGap = 0.4, -- seconds between two moments
 	MaxMoments = 4, -- waiting; more than this only leave a mark on the town book
 	RequestDoneSeconds = 2.6,

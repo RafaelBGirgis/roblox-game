@@ -396,7 +396,7 @@ function BookView.new(root: Frame, actions: Actions)
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.55)
-	local panel = Kit.Panel({ Name = "Book", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Book", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -456,7 +456,7 @@ function BookView.new(root: Frame, actions: Actions)
 			Size = UDim2.fromOffset(PICTURE, PICTURE),
 			Parent = parent,
 		})
-		Kit.Corner(well, 14)
+		Kit.Corner(well)
 		local tint = if entry.Found then nil else SHADE
 		if entry.Look.Kind == "Model" then
 			local viewport: ViewportFrame = Kit.new("ViewportFrame", {
@@ -513,7 +513,7 @@ function BookView.new(root: Frame, actions: Actions)
 			Parent = list,
 		})
 		Layout.Place(card, where)
-		Kit.Corner(card, 14)
+		Kit.Corner(card)
 		Kit.Stroke(card, if isNew then Theme.Persimmon else Theme.Edge)
 		local left, right = 14, if isNew and entry.Title == "" then 52 else 12
 		if entry.Look.Kind ~= "None" then
@@ -674,7 +674,7 @@ function BookView.new(root: Frame, actions: Actions)
 				ZIndex = 4,
 				Parent = card,
 			})
-			Kit.Corner(tag, 9)
+			Kit.Corner(tag)
 			Kit.Label({
 				Text = "New",
 				TextSize = 12,
@@ -752,7 +752,7 @@ function BookView.new(root: Frame, actions: Actions)
 	local function paintTabs()
 		for _, page in pages do
 			local tab = tabs[page.Key]
-			tab.Key.SetColor(if page.Key == current then Theme.Sky else Theme.Stone)
+			tab.Key.SetColor(if page.Key == current then Theme.Persimmon else Theme.Stone)
 			tab.Count.Text = `{page.Found}/{page.Total}`
 			tab.Dot.Visible = page.Key ~= current and next(fresh[page.Key] or {}) ~= nil
 		end

@@ -63,7 +63,7 @@ local Steps: { [string]: Step } = {
 		People = 52,
 		Name = "Frostcrown",
 		Text = "A giant asleep under the snow, and more gems at his wrist.",
-		Icon = "SnowDay",
+		Icon = "Snow",
 		Region = "Frostcrown",
 	},
 	Downs = {

@@ -251,7 +251,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		ZIndex = 2,
 		Parent = drawings,
 	})
-	Kit.Corner(plate, 10)
+	Kit.Corner(plate)
 	local plateEdge = Kit.Stroke(plate, Theme.Leaf, 3)
 	local bubble = Kit.new("Frame", {
 		Name = "Reason",
@@ -261,7 +261,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		ZIndex = 5,
 		Parent = drawings,
 	})
-	Kit.Corner(bubble, 9)
+	Kit.Corner(bubble)
 	local bubbleText = Kit.Label({
 		Name = "Text",
 		TextSize = 13,

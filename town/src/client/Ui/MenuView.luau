@@ -39,7 +39,7 @@ function MenuView.new(root: Frame, actions: Actions)
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.55)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -72,7 +72,7 @@ function MenuView.new(root: Frame, actions: Actions)
 			Size = UDim2.new(1, 0, 0, height),
 			Parent = settings,
 		})
-		Kit.Corner(frame, 14)
+		Kit.Corner(frame)
 		Kit.Label({
 			Text = text,
 			TextSize = 17,

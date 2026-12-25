@@ -95,7 +95,7 @@ local function hintLabel(parent: Instance): TextLabel
 		Visible = false,
 		Parent = parent,
 	})
-	Kit.Corner(label, 7)
+	Kit.Corner(label)
 	return label
 end
 
@@ -194,9 +194,9 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 			Visible = false,
 			Parent = fight,
 		})
-		Kit.Corner(line, 12)
+		Kit.Corner(line)
 		local fill = Kit.new("Frame", { Name = "Fill", Size = UDim2.fromScale(0, 1), Parent = line })
-		Kit.Corner(fill, 12)
+		Kit.Corner(fill)
 		local gem = Kit.Box({
 			Name = "Gem",
 			Position = UDim2.new(0, 7, 0.5, -11),
@@ -236,7 +236,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 		Parent = root,
 	})
 	Kit.Dim(shade, 0.5)
-	local sheet = Kit.Panel({ Name = "Barracks", Radius = 22, Active = true, Parent = shade })
+	local sheet = Kit.Panel({ Name = "Barracks", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -283,7 +283,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 			Size = UDim2.new(1, -6, 0, 76),
 			Parent = list,
 		})
-		Kit.Corner(row, 12)
+		Kit.Corner(row)
 		local round = Kit.new("Frame", {
 			BackgroundColor3 = Theme.Plum,
 			Position = UDim2.new(0, 8, 0.5, -24),

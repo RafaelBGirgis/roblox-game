@@ -23,7 +23,6 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local Remotes = require(Shared.Remotes)
 local RealmConfig = require(Shared.Config.RealmConfig)
-local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local Unlocks = require(Shared.Unlocks)
@@ -71,8 +70,9 @@ local doneText: string? = nil
 local doneUntil = 0
 local warn = CityWarn.new()
 local warning: CityWords.Warning? = nil -- on screen
-local wantsAt = -math.huge -- when we last said that a house wants to rise
-type Queued = { Key: string, Moment: MomentView.Moment }
+local joinedAt = os.clock()
+local newsAt = -math.huge -- when we last told of something elsewhere
+type Queued = { Key: string, Weight: number, Moment: MomentView.Moment }
 local moments: { Queued } = {}
 local celebrating = false
 
@@ -162,10 +162,7 @@ local function updateBook(state: State)
 			if entry.Found and not had[entry.Id] then
 				had[entry.Id] = true
 				if before then
-					new[entry.Id] = true
-					if page.Key == "Golems" then
-						HudController.Toast(`New stone for you: {entry.Title}! Look in your book.`, "Good")
-					end
+					new[entry.Id] = true -- the mark on the book says so
 				end
 			end
 		end
@@ -251,14 +248,7 @@ end
 
 local function showWayIn(state: State)
 	view.SetHero(isHero())
-	view.SetWayIn(
-		if not showsWayIn(state)
-			then nil
-			elseif isHero() then (if canvas.Input == "Touch" then "Tap" else "Click")
-				.. " Plan city to dig and build in here!"
-			elseif canvas.Input == "Touch" then "Your caves are in here. Tap Inside!"
-			else "Your caves are in here. Click Inside!"
-	)
+	view.SetWayIn(showsWayIn(state))
 end
 
 local function refresh()
@@ -297,10 +287,15 @@ local function refresh()
 	if soldiersKey then
 		soldiersKey.SetVisible(CityWords.HasSheet(state, "Soldiers"))
 	end
-	warning = warn(CityWords.Warning(state), os.clock())
+	-- A town that has just begun lacks everything: that is what its first request is for
+	local wrong = CityWords.Warning(state)
+	if wrong and wrong.Key ~= "Flood" and os.clock() - joinedAt < UiConfig.QuietSeconds then
+		wrong = nil
+	end
+	warning = warn(wrong, os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
-	view.SetNext(CityWords.Next(state))
+	view.SetGrowth(CityWords.Growth(state))
 	showWayIn(state)
 	updateBook(state)
 	if open == "Kingdom" then
@@ -314,6 +309,7 @@ local function runMoments()
 		return
 	end
 	celebrating = true
+	task.wait(UiConfig.GatherSeconds) -- what comes together is told together
 	while moments[1] do
 		if fighting or HudController.IsSheetOpen() or controllers.CityController.IsOpen() then
 			task.wait(0.3)
@@ -333,17 +329,38 @@ local function celebrate(key: string, moment: MomentView.Moment)
 	if #moments >= UiConfig.MaxMoments then
 		return -- the mark on the book is enough
 	end
-	table.insert(moments, { Key = key, Moment = moment })
+	table.insert(moments, { Key = key, Weight = 0, Moment = moment })
 	task.spawn(runMoments)
 end
 
-local function plain(over: string, title: string, sub: string)
-	celebrate("Growth", {
+-- The town grew. A new size, new land and a new part of the game often come with the same person: that is one moment, with
+-- the weightiest of them on it and the names of the others in its first line.
+local function grew(weight: number, moment: MomentView.Moment)
+	for _, entry in moments do
+		if entry.Key == "Growth" then
+			local first, second = entry.Moment, moment
+			if weight > entry.Weight then
+				entry.Weight, entry.Moment = weight, moment
+				first, second = moment, first
+			end
+			first.Over = `Also new: {(string.gsub(second.Title, "!$", ""))}`
+			return
+		end
+	end
+	celebrate("Growth", moment)
+	local last = moments[#moments]
+	if last and last.Moment == moment then
+		last.Weight = weight
+	end
+end
+
+local function plain(weight: number, over: string, title: string, sub: string)
+	grew(weight, {
 		Over = over,
 		Title = title,
 		Sub = sub,
 		Seconds = UiConfig.CelebrateSeconds,
-		Color = Theme.Persimmon,
+		Color = Theme.Slate,
 		Confetti = true,
 	})
 end
@@ -367,21 +384,9 @@ end
 
 -- Events about something in the town book. Kinds and ids this client doesn't know are passed over.
 local function onFound(kind: string, id: string)
-	local resident, found = ResidentConfig[id], FoundWords.Discovery(id)
-	if kind == "Resident" and resident then
-		celebrate("Resident", {
-			Over = `New in town: {resident.Role}`,
-			Title = resident.Name,
-			Sub = `"{resident.Hello}"`,
-			Seconds = UiConfig.StorySeconds,
-			Color = Theme.Persimmon,
-			Confetti = true,
-			Person = {
-				Coat = Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3]),
-				Hat = resident.Hat,
-			},
-		})
-	elseif kind == "Discovery" and found then
+	local found = FoundWords.Discovery(id)
+	-- A new resident only leaves a mark on the book
+	if kind == "Discovery" and found then
 		-- A hidden place, or a rune that a deed wakes: each with its own picture and its own words
 		celebrate("Discovery", {
 			Over = found.Over,
@@ -406,8 +411,6 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		HudController.Toast(`Your {buildingName(state, event.BuildingId)} broke. Repair it!`, "Bad")
 	elseif kind == "Left" then
 		HudController.Toast("Someone packed a tiny bag and left.", "Bad")
-	elseif kind == "FloodEnd" then
-		HudController.Toast("The streets are dry again.", "Good")
 	elseif kind == "Secret" then
 		-- CityController lets it jump out of the rock while the cave is in view; the rare ones are worth a word
 		if id == "Crystal" or id == "Fossil" or not building then
@@ -428,44 +431,28 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		local link = LinkConfig.Links[id]
 		local level = LinkConfig.Levels[event.Amount or 1]
 		HudController.Toast(`{level.Name[link.Look]}: {link.Name}. Lead a street to both ends!`, "Good")
-	elseif kind == "Legend" then
-		HudController.Toast("A new story in your town book.", "Info")
 	elseif kind == "DistrictUnlocked" and event.Grid then
 		local grid = GridConfig.Grids[event.Grid]
-		plain("New land to settle", grid.Name .. "!", grid.Hint)
+		plain(3, "New land to settle", grid.Name .. "!", grid.Hint)
 	elseif kind == "TierUp" then
 		local tier = TownConfig.Kingdom.Tiers[event.Amount or (state and state.Tier) or 1]
 		if tier then
-			plain("Look how big you are!", `You're a {tier.Name}!`, `{tier.People} tiny people call you home.`)
+			plain(1, "Your golem has grown", `You're a {tier.Name}!`, `{tier.People} tiny people call you home.`)
 		end
 	elseif kind == "RankUp" and id and PeopleConfig.Ranks[id] then
 		plain(
+			1,
 			"They rose!",
 			`Your first {PeopleConfig.Ranks[id].Name}!`,
 			"They can do new work, and they wish for new things."
 		)
-	elseif kind == "Rose" then
-		if not (event.BuildingId and buildingName(state, event.BuildingId) == CityConfig.Keep.Name) then
-			local rank = PeopleConfig.Order[event.Amount or 2]
-			HudController.Toast(
-				`A house of {if rank then PeopleConfig.Ranks[rank].Name else "finer people"} now!`,
-				"Good"
-			)
-		else
-			HudController.Toast("Your Keep grew taller!", "Good")
-		end
-	elseif kind == "WantsRise" then
-		if os.clock() - wantsAt > CityUiConfig.WarnEvery then
-			wantsAt = os.clock()
-			HudController.Toast("A house is ready to rise. Look for the green arrow!", "Good")
-		end
 	elseif kind == "CastleUp" then
 		celebrate("Castle", {
 			Over = "Trumpets!",
 			Title = `{CityWords.CastleNames[math.clamp(event.Amount or 1, 1, #CityWords.CastleNames)]}!`,
 			Sub = "Your castle has a new rank.",
 			Seconds = UiConfig.StorySeconds,
-			Color = Theme.Persimmon,
+			Color = Theme.Slate,
 			Confetti = true,
 			Icon = "Castle",
 		})
@@ -494,23 +481,15 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 				Title = config.Name,
 				Sub = config.Description,
 				Seconds = UiConfig.StorySeconds,
-				Color = Theme.Persimmon,
+				Color = Theme.Slate,
 				Confetti = true,
 				Icon = "Wonder",
 			})
 		end
 	elseif id then
 		onFound(kind, id)
-	elseif kind == "Away" then
-		celebrate("Away", {
-			Over = `Away for {timeAway(event.Amount or 0)}`,
-			Title = "Welcome back!",
-			Sub = event.Text or "Your people kept a light on for you.",
-			Seconds = UiConfig.AwaySeconds,
-			Color = Theme.Leaf:Lerp(Theme.Shade, 0.25),
-			Confetti = false,
-			Icon = "People",
-		})
+	elseif kind == "Away" and (event.Amount or 0) >= UiConfig.AwayTellSeconds then
+		HudController.Toast(`Welcome back after {timeAway(event.Amount or 0)}! Your stores filled up a bit.`, "Good")
 	end
 end
 
@@ -582,12 +561,12 @@ end
 -- Any sheet, also those of expeditions and soldiers.
 -- Something of the way through the game has just opened (UnlockController).
 function HudController.Opened(step: Unlocks.Step)
-	celebrate("Growth", {
-		Over = "Something new is open!",
+	grew(2, {
+		Over = "Now open",
 		Title = `{step.Name}!`,
 		Sub = step.Text,
 		Seconds = UiConfig.StorySeconds,
-		Color = Theme.Sky,
+		Color = Theme.Slate,
 		Confetti = true,
 		Icon = step.Icon,
 	})
@@ -628,16 +607,15 @@ function HudController.OpenPlace(place: CityWords.Sheet)
 	end
 end
 
-local COLORS: { [string]: Color3 } =
-	{ Battle = Theme.Plum, Deep = Theme.Sky, Expeditions = Theme.Leaf, Boarding = Theme.Berry }
+local COLORS: { [string]: Color3 } = { Battle = Theme.Plum }
 
 -- One more key on the HUD, for other parts of the game. `icon` is a name of Ui/Icons ("Deep", "Expedition" and "Boarding"
--- are there), `text` about nine letters; lower `order` comes first, and Battle has 10. Four keys fit. Call it from Start, or
+-- are there), `text` about nine letters; lower `order` stands nearer to the middle (Deep 10, Trips 20, Battle 30, Soldiers 40). Four keys fit. Call it from Start, or
 -- from an Init later than Priority 50. The answer has SetVisible, SetText, SetDot, SetColor and Pulse.
 -- An unknown icon is an empty picture. A second call with the same id replaces the key.
 function HudController:AddButton(id: string, icon: string, text: string, order: number, onPress: () -> ()): CityHud.Slot
 	assert(view, "HudController has not started yet: call AddButton from Start")
-	return view.AddSlot(id, icon, text, order, COLORS[id] or Theme.Sky, function()
+	return view.AddSlot(id, icon, text, order, COLORS[id] or Theme.Stone, function()
 		if not fighting and not controllers.CityController.IsOpen() then
 			show(nil)
 			onPress()
@@ -696,6 +674,23 @@ function HudController.Toast(text: string, tone: string)
 	end
 end
 
+-- What goes on elsewhere, which the player neither caused nor has to act on: not at the start, and seldom after that.
+-- False when it was kept quiet.
+function HudController.News(text: string): boolean
+	local now, state = os.clock(), mine()
+	if
+		state == nil
+		or state.MostPeople < UiConfig.NewsPeople
+		or now - joinedAt < UiConfig.QuietSeconds
+		or now - newsAt < UiConfig.NewsEvery
+	then
+		return false
+	end
+	newsAt = now
+	HudController.Toast(text, "Info")
+	return true
+end
+
 -- On a computer the chat window would sit on the left of our top row; the bottom corner is free there.
 local function moveChat(input: Screen.Input)
 	local chat = TextChatService:FindFirstChildOfClass("ChatWindowConfiguration")
@@ -719,9 +714,6 @@ function HudController:Init(loaded: { [string]: any })
 	view = CityHud.new(mount.Root, {
 		Request = function()
 			controllers.CityController.ShowRequest()
-		end,
-		Path = function()
-			show("Kingdom", "Path")
 		end,
 		Warning = function()
 			local now = warning
@@ -766,17 +758,17 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 	})
 	if hasBattle() then
-		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 10, fight);
+		battleKey = HudController:AddButton("Battle", "Swords", "Battle", 30, fight);
 		(battleKey :: CityHud.Slot).SetVisible(false)
 	end
 	if controllers.DeepController then
-		deepKey = HudController:AddButton("Deep", "Deep", "Deep", 20, function()
+		deepKey = HudController:AddButton("Deep", "Deep", "Deep", 10, function()
 			controllers.DeepController.Enter()
 		end);
 		(deepKey :: CityHud.Slot).SetVisible(false)
 	end
 	if controllers.ExpeditionController then
-		tripsKey = HudController:AddButton("Expeditions", "Expedition", "Trips", 30, function()
+		tripsKey = HudController:AddButton("Expeditions", "Expedition", "Trips", 20, function()
 			local state = mine()
 			local toTrade = controllers.TradeController and state and not HudController.HasTrips(state)
 			HudController.OpenPlace(if toTrade then "Trade" else "Expeditions")

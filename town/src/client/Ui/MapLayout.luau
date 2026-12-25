@@ -5,7 +5,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityLayout = require(script.Parent.CityLayout)
-local DeepLayout = require(script.Parent.DeepLayout)
 local Land = require(Shared.World.Land)
 local Layout = require(script.Parent.Layout)
 local RegionConfig = require(Shared.Config.RegionConfig)
@@ -140,100 +139,28 @@ function MapLayout.Sheet(w: number, h: number): Sheet
 	}
 end
 
--- The key that opens the map: beside what the HUD keeps on screen, never on it.
+-- The key that opens the map, in the row at the foot of the HUD.
 function MapLayout.Key(w: number, h: number, touch: boolean): Rect
-	local hud = CityLayout.Hud(w, h, touch, true)
-	local taken: { Rect } =
-		{ hud.People, hud.Goods, hud.Castle, hud.Book, hud.Settings, hud.Request, hud.Warning, hud.Toasts, hud.Banner }
-	for _, thing in { hud.Build, hud.Inside, hud.Middle, DeepLayout.Island(w, h, touch) } do
-		table.insert(taken, thing)
-	end
-	for _, slot in hud.Slots do
-		table.insert(taken, slot)
-	end
-	if hud.Stick and hud.Jump then
-		table.insert(taken, hud.Stick)
-		table.insert(taken, hud.Jump)
-	end
-	local slot = hud.Slots[1]
-	local column = hud.Slots[2]
-	for _, size in { { math.max(56, math.min(slot.W, 118)), 52 }, { 52, 50 }, { TAP, TAP } } do
-		local kw, kh = size[1], size[2]
-		local tries = {
-			rect(column.X + column.W - kw, column.Y - 6 - kh, kw, kh), -- over the other keys
-			rect(slot.X - 8 - kw, slot.Y, kw, kh), -- to the left of them
-		}
-		if hud.Stick then
-			table.insert(tries, rect(EDGE, hud.Stick.Y - 8 - kh, kw, kh)) -- over the left thumb
-		end
-		-- Anywhere else, the edges first
-		for y = h - EDGE - kh, EDGE, -12 do
-			table.insert(tries, rect(w - EDGE - kw, y, kw, kh))
-			table.insert(tries, rect(EDGE, y, kw, kh))
-		end
-		for y = EDGE, h - EDGE - kh, 12 do
-			for x = w - EDGE - kw, EDGE, -12 do
-				table.insert(tries, rect(x, y, kw, kh))
-			end
-		end
-		for _, try in tries do
-			local free = try.X >= 0 and try.Y >= EDGE and try.X + kw <= w and try.Y + kh <= h
-			for _, other in taken do
-				free = free and not CityLayout.Overlap(try, other)
-			end
-			if free then
-				return try
-			end
-		end
-	end
-	return rect(EDGE, h / 2, TAP, TAP)
+	return CityLayout.Hud(w, h, touch, true).Map
 end
 
--- Where the request's pin may go, so that it does not sit on the map's key.
+-- Where the request's pin may go.
 function MapLayout.Marker(w: number, h: number, touch: boolean): Rect
-	local area = table.clone(CityLayout.Hud(w, h, touch, false).Marker)
-	local key = MapLayout.Key(w, h, touch)
-	if not CityLayout.Overlap(area, key) then
-		return area
-	end
-	local left = rect(area.X, area.Y, key.X - 6 - area.X, area.H)
-	local right = rect(key.X + key.W + 6, area.Y, area.X + area.W - key.X - key.W - 6, area.H)
-	local best = if left.W >= right.W then left else right
-	return if best.W >= 100 then best else area
+	return CityLayout.Hud(w, h, touch, false).Marker
 end
 
 -- "Weeping Fen", for a moment: between what is above the golem's head and at its sides.
 function MapLayout.Region(w: number, h: number, touch: boolean): Rect
 	local hud = CityLayout.Hud(w, h, touch, true)
-	local key = MapLayout.Key(w, h, touch)
-	if h < 430 and w >= 540 then
-		local from = hud.Request.X + hud.Request.W + 6
-		local to = hud.Slots[1].X - 6
-		if CityLayout.Overlap(key, rect(from, hud.Request.Y, to - from, 64)) then
-			to = key.X - 6
-		end
-		return rect(from, hud.Request.Y, to - from, 64)
+	local from, to = hud.Request.X + hud.Request.W + 6, hud.Toasts.X - 6
+	if w >= 540 and (h < 430 or to - from >= 280) then
+		local width = math.min(to - from, 420)
+		return rect(math.clamp((w - width) / 2, from, to - width), hud.Request.Y, width, 64)
 	end
+	-- Under all that stands at the top
+	local y = math.max(hud.Toasts.Y + hud.Toasts.H, hud.Warning.Y + hud.Warning.H) + 4
 	local width = math.min(w - EDGE * 2, 420)
-	local y = hud.Toasts.Y + hud.Toasts.H + 4
-	local area = rect((w - width) / 2, y, width, 64)
-	if CityLayout.Overlap(hud.Warning, area) then
-		area.Y = hud.Warning.Y + hud.Warning.H + 4
-	end
-	-- Between the keys at the edges
-	for _, thing in { hud.Slots[1], hud.Slots[2], hud.Slots[3], hud.Slots[4], hud.Inside, hud.Build, key } do
-		if CityLayout.Overlap(thing, area) then
-			local right = area.X + area.W
-			if thing.X < w / 3 then
-				area.X = thing.X + thing.W + 8
-				area.W = right - area.X
-			else
-				area.X = math.min(area.X, EDGE)
-				area.W = math.min(area.W, thing.X - 8 - area.X)
-			end
-		end
-	end
-	return area
+	return rect((w - width) / 2, y, width, 64)
 end
 
 export type Sign = { X: number, Y: number, Half: number } -- pixels on the map

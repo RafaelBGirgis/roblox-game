@@ -1194,13 +1194,10 @@ function CityWords.Path(state: State): ({ PathStep }, string)
 		`{need} more {if need == 1 then "person" else "people"} until {coming.Name} opens. Build houses to grow.`
 end
 
--- What the line under the request says: a name, "12/18", and how far it is; nil when everything is open.
-function CityWords.Next(state: State): (string?, string, number)
+-- How far it is to the next thing that opens; nil when everything is open.
+function CityWords.Growth(state: State): number?
 	local step, share = Unlocks.Next(state)
-	if step == nil then
-		return nil, "", 1
-	end
-	return `Next: {step.Name}`, `{CityWords.Most(state)}/{step.People}`, share
+	return if step then share else nil
 end
 
 -- Whether a key for the Deep is any use yet.

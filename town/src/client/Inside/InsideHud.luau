@@ -23,9 +23,8 @@ function InsideHud.new(actions: Actions): Hud
 		if view == nil then
 			return -- Screen.Mount measures only after this function has made the key
 		end
-		local touch = input == "Touch"
-		local hud = CityLayout.Hud(width, height, touch, false)
-		Layout.Place(view.Root, CityLayout.HeroKey(hud, touch))
+		local hud = CityLayout.Hud(width, height, input == "Touch", false)
+		Layout.Place(view.Root, CityLayout.HeroKey(hud))
 	end)
 	mount.Root.Visible = false
 	view = Kit.Key({

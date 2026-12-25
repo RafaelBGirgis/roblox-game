@@ -13,13 +13,12 @@ export type Hud = {
 	Book: Rect,
 	Settings: Rect,
 	Request: Rect,
-	Next: Rect, -- a thin line under it: what opens next, and how far it is
 	Warning: Rect,
 	Toasts: Rect,
 	Banner: Rect, -- a big moment; takes the place of request and warning
 	Inside: Rect, -- the caves; right beside it
 	Build: Rect, -- "Outside": the shoulders and all other open ground
-	Hint: Rect, -- a sentence above the two, with an arrow down to Inside
+	Map: Rect, -- the map of the world, in the same row
 	Slots: { Rect }, -- Battle and what other parts of the game add, see HudController.AddButton
 	Panel: Rect, -- settings, over everything
 	Page: Rect, -- the kingdom sheet and the town book, over everything
@@ -74,7 +73,6 @@ CityLayout.Tabs = 7
 CityLayout.Inset = 6 -- between a panel's edge and what is in it
 CityLayout.CardGap = 6
 CityLayout.Slots = 4
-CityLayout.NextHeight = 28
 CityLayout.BarHeight = 58 -- of the slim bar of the city view
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -98,117 +96,145 @@ local function goodsShown(width: number, each: number): number
 	return math.clamp(math.floor((width - 30) / each), 2, 8)
 end
 
--- Two rows of two, from the top right corner of the area they get.
-local function slots(right: number, top: number, w: number, h: number): { Rect }
-	local list = {}
-	for index = 0, CityLayout.Slots - 1 do
-		local column, row = 1 - index % 2, index // 2
-		table.insert(list, rect(right - (column + 1) * w - column * GAP, top + row * (h + GAP), w, h))
+-- The keys along the foot of the screen, all in one row: [4][2][Map][Inside][Outside][1][3], so that those a town starts
+-- with stand in the middle and each new one joins at the side. Where thumbs leave too little room for seven, the last two
+-- stand over the right end instead. `up` is how high the lowest row stands over the bottom edge.
+type Dock = { Slots: { Rect }, Map: Rect, Inside: Rect, Outside: Rect }
+
+local DOCK_GAP = 6
+local DOCK_LEAST = 46 -- narrower keys can't hold their word
+
+local function dockRow(from: number, to: number, bottom: number, touch: boolean, most: number, last: Rect?): Dock?
+	local room = to - from
+	local main = if touch then 1 else 1.35 -- the two ways into the town are wider where there is room
+	local seven = (room - DOCK_GAP * 6) / (5 + main * 2)
+	local five = (room - DOCK_GAP * 4) / (3 + main * 2)
+	local all = seven >= DOCK_LEAST
+	if not all and five < DOCK_LEAST then
+		return nil
 	end
-	return list
+	local each = math.floor(math.min(if all then seven else five, most))
+	local wide = math.floor(each * main)
+	local high = math.clamp(each, 50, 60)
+	local count = if all then 7 else 5
+	local x = math.floor((from + to - each * (count - 2) - wide * 2 - DOCK_GAP * (count - 1)) / 2)
+	local y = bottom - high
+	local function take(w: number): Rect
+		local at = rect(x, y, w, high)
+		x += w + DOCK_GAP
+		return at
+	end
+	local list: { Rect } = {}
+	if all then
+		list[4] = take(each)
+	end
+	local second = take(each)
+	local map, inside, outside = take(each), take(wide), take(wide)
+	local first = take(each)
+	if all then
+		return { Slots = { first, second, take(each), list[4] }, Map = map, Inside = inside, Outside = outside }
+	end
+	local over = last or rect(to - each, y, each, high)
+	local right = over.X + over.W
+	local top = over.Y - 8 - high
+	return {
+		Slots = {
+			first,
+			second,
+			rect(right - each * 2 - DOCK_GAP, top, each, high),
+			rect(right - each, top, each, high),
+		},
+		Map = map,
+		Inside = inside,
+		Outside = outside,
+	}
+end
+
+local function dock(w: number, h: number, touch: boolean): Dock
+	if not touch then
+		return dockRow(EDGE, w - EDGE, h - 14, false, 78, nil) :: Dock
+	end
+	local stick, jump = thumbs(w, h)
+	local most = if math.min(w, h) <= 500 then 62 else 74
+	-- Between the thumbs, or above them on a screen held upright
+	local between = if w >= 540
+		then dockRow(
+			stick.X + stick.W + 8,
+			jump.X - 8,
+			h - EDGE,
+			true,
+			most,
+			rect(jump.X, jump.Y, w - EDGE - jump.X, 0)
+		)
+		else nil
+	return between or dockRow(EDGE, w - EDGE, stick.Y - 8, true, most, nil) :: Dock
 end
 
 -- `castle`: whether there is one to show already.
 function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): Hud
 	local short = isShort(w, h)
 	local oneRow = w >= 540
-	local total = math.min(w - EDGE * 2, 940)
-	local x = (w - total) / 2
-	local settings = rect(x + total - ROW, EDGE, ROW, ROW)
+	-- The corners: who lives here at the left, what is not the town itself at the right
+	local tall = if oneRow and not short then 54 else ROW
+	local people = rect(EDGE, EDGE, if w < 640 then 118 else 146, tall)
+	local settings = rect(w - EDGE - ROW, EDGE, ROW, ROW)
 	local book = rect(settings.X - GAP - ROW, EDGE, ROW, ROW)
 	local crown = rect(book.X - GAP - ROW, EDGE, ROW, ROW)
 	local until_ = if castle then crown.X - GAP else book.X - GAP
-	local people = rect(x, EDGE, if total < 640 then 112 else 128, ROW)
 	local goods: Rect
-	local below = EDGE + ROW + GAP
+	local below = EDGE + tall + GAP
 	if oneRow then
-		goods = rect(people.X + people.W + GAP, EDGE, until_ - people.X - people.W - GAP, ROW)
+		local from = people.X + people.W + GAP
+		local width = math.min(until_ - from, 560)
+		-- In the middle of the screen where that is free
+		goods = rect(math.clamp((w - width) / 2, from, until_ - width), EDGE, width, ROW)
 	else
 		goods = rect(EDGE, below, w - EDGE * 2, ROW)
 		below += ROW + GAP
 	end
 
-	local request: Rect, warning: Rect, toasts: Rect, banner: Rect
+	local requestH = 56
+	local request: Rect
 	if short then
-		request = rect(EDGE, below, math.min(286, w / 2 - 74), 70)
+		request = rect(EDGE, below, math.min(286, w / 2 - 74), requestH)
 	elseif oneRow then
-		request = rect(math.min(x, 16), below, math.min(330, w / 2 - 90), 76)
+		request = rect(EDGE, below, math.min(320, w / 2 - 90), requestH + 2)
 	else
-		request = rect(EDGE, below, w - EDGE * 2, 70)
+		request = rect(EDGE, below, w - EDGE * 2, requestH)
 	end
-	local coming = rect(request.X, request.Y + request.H + 4, request.W, CityLayout.NextHeight)
-	warning = rect(request.X, coming.Y + coming.H + 8, request.W, ROW)
+	local warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
 
 	local stick: Rect?, jump: Rect? = nil, nil
-	local outside: Rect, inside: Rect
-	local keys: { Rect }
-	local markerRight = w - 14
-	local markerBottom: number
 	if touch then
-		local s, j = thumbs(w, h)
-		stick, jump = s, j
-		local size = if math.min(w, h) <= 500 then 78 else 92
-		if short then
-			outside = rect(j.X - 14 - size, h - 12 - size, size, size)
-			inside = rect(outside.X - 8 - size, outside.Y, size, size)
-			keys = slots(w - EDGE, below, 62, math.min(60, (outside.Y - below - GAP - 4) / 2))
-			markerRight = keys[1].X - 8
-		else
-			outside = rect(w - 12 - size, j.Y - 12 - size, size, size)
-			inside = rect(outside.X - 8 - size, outside.Y, size, size)
-			local top = if oneRow then below else warning.Y + warning.H + GAP
-			-- The lowest phones held upright: flatter keys, so that they end above Inside
-			keys = slots(w - EDGE, top, 62, math.clamp((inside.Y - top - GAP * 2) / 2, ROW, 60))
-			markerRight = keys[1].X - 8
-		end
-		markerBottom = inside.Y - 10
-	else
-		local wide = if w >= 700 then 176 else 140
-		outside = rect(w / 2 + 4, h - 16 - 58, wide, 58)
-		inside = rect(w / 2 - 4 - wide, outside.Y, wide, 58)
-		keys = slots(w - 16, h - 16 - 52 * 2 - GAP, 118, 52)
-		if keys[1].X < outside.X + outside.W + 8 then
-			local up = outside.Y - 12 - (52 * 2 + GAP)
-			keys = slots(w - 16, up, if short then 62 else 118, 52)
-		end
-		markerBottom = outside.Y - 12
+		stick, jump = thumbs(w, h)
 	end
+	local foot = dock(w, h, touch)
 
-	if short then
-		-- Down between the thumbs: a passing word may cover the feet, never the town
-		local left = if stick then stick.X + stick.W + 6 else EDGE
-		local width = math.min(320, inside.X - 8 - left)
-		toasts = rect(left, h - EDGE - 34, width, 34)
-		if width < 230 then
-			toasts = rect(warning.X, warning.Y, warning.W, 34)
-		elseif stick and CityLayout.Overlap(warning, stick) then
-			-- So low that a warning would lie under the left thumb: the two change places
-			toasts = rect(request.X, coming.Y + coming.H + 8, request.W, 34)
-			warning = rect(left, h - EDGE - ROW, width, ROW)
-		end
-		banner = rect(EDGE, below, request.W, 106)
+	-- Words that come and go: under the keys at the right, away from the golem
+	local toasts: Rect
+	if not oneRow then
+		toasts = rect(EDGE, warning.Y + warning.H + GAP, w - EDGE * 2, 74)
 	else
-		local width = math.min(w - EDGE * 2, 400)
-		if oneRow then
-			local room = w - (request.X + request.W) - EDGE * 2
-			width = math.min(width, room)
-			toasts = rect(math.max((w - width) / 2, request.X + request.W + EDGE), below, width, 74)
-		else
-			toasts = rect(EDGE, warning.Y + warning.H + GAP, keys[1].X - 8 - EDGE, 74)
-		end
-		banner = rect(request.X, below, if oneRow then math.min(440, w - 32) else request.W, 110)
+		local free = w - request.X - request.W - EDGE
+		local width = math.min(310, if short then free - 118 else free - EDGE)
+		toasts = rect(w - EDGE - width, below, width, if short and h < 340 then 34 else 74)
 	end
+	local banner = if short
+		then rect(EDGE, below, request.W, 106)
+		elseif oneRow then rect(EDGE, below, math.min(400, w - 32), 106)
+		else rect(EDGE, below, request.W, 106)
 
+	local top = foot.Inside.Y
+	for _, key in foot.Slots do
+		top = math.min(top, key.Y)
+	end
 	local markerLeft = if short then request.X + request.W + 14 else 14
 	local markerTop = if short then below else warning.Y + warning.H + 8
-	local middle = rect(w / 2 - 55, below, 110, outside.Y - below - 4)
+	local middle = rect(w / 2 - 55, below, 110, foot.Inside.Y - below - 4)
 	if not oneRow then
 		middle.Y = warning.Y + warning.H + 80
 		middle.H = math.max(60, h - 200 - middle.Y)
 	end
-	local hintW = math.min(250, w - EDGE * 2)
-	local hint =
-		rect(math.clamp(inside.X + inside.W / 2 - hintW / 2, EDGE, w - EDGE - hintW), inside.Y - 14 - 48, hintW, 48)
 	local panelW, panelH = math.min(380, w - EDGE * 2), math.min(400, h - EDGE * 2)
 	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
 	return {
@@ -219,17 +245,16 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		Book = book,
 		Settings = settings,
 		Request = request,
-		Next = coming,
 		Warning = warning,
 		Toasts = toasts,
 		Banner = banner,
-		Inside = inside,
-		Build = outside,
-		Hint = hint,
-		Slots = keys,
+		Map = foot.Map,
+		Inside = foot.Inside,
+		Build = foot.Outside,
+		Slots = foot.Slots,
 		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
 		Page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH),
-		Marker = rect(markerLeft, markerTop, markerRight - markerLeft, math.max(90, markerBottom - markerTop)),
+		Marker = rect(markerLeft, markerTop, w - 14 - markerLeft, math.max(90, top - 10 - markerTop)),
 		Middle = middle,
 		Stick = stick,
 		Jump = jump,
@@ -718,14 +743,9 @@ end
 
 -- The key of a hero that changes between the view on foot and the one from above (client/Inside/InsideHud): over "Inside",
 -- or beside it where the two keys stand over each other.
-function CityLayout.HeroKey(hud: Hud, touch: boolean): Rect
-	local inside, gap = hud.Inside, 8
-	if not touch then
-		return { X = inside.X, Y = inside.Y - gap - 46, W = inside.W, H = 46 }
-	elseif inside.X ~= hud.Build.X then
-		return { X = inside.X, Y = inside.Y - gap - inside.H, W = inside.W, H = inside.H }
-	end
-	return { X = inside.X - gap - inside.W, Y = inside.Y, W = inside.W, H = inside.H }
+function CityLayout.HeroKey(hud: Hud): Rect
+	local inside = hud.Inside
+	return { X = inside.X, Y = inside.Y - 8 - 46, W = inside.W, H = 46 }
 end
 
 return CityLayout

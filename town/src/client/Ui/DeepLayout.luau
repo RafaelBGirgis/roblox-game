@@ -54,21 +54,18 @@ local function rect(x: number, y: number, w: number, h: number): Rect
 	return { X = x, Y = y, W = w, H = h }
 end
 
--- "Go down", beside the stair on the island: clear of everything the town's own screen keeps there.
+-- "Go down", beside the stair on the island: over the row of keys at the foot of the town's own screen.
 function DeepLayout.Island(w: number, h: number, touch: boolean): Rect
 	local hud = CityLayout.Hud(w, h, touch, true)
 	local width, height = 176, 56
-	local stick, jump = hud.Stick, hud.Jump
-	if stick == nil or jump == nil then
-		return rect((w - width) / 2, hud.Build.Y - 12 - height, width, height)
+	local place = rect((w - width) / 2, hud.Inside.Y - 12 - height, width, height)
+	for _, key in hud.Slots do
+		if CityLayout.Overlap(key, place) then
+			place.X = math.max(EDGE, key.X - GAP - width)
+			place.W = math.min(width, key.X - GAP - place.X)
+		end
 	end
-	local from, to = stick.X + stick.W + GAP, math.min(hud.Build.X, hud.Inside.X, jump.X) - GAP
-	if to - from >= 110 then
-		width = math.min(width, to - from)
-		return rect((from + to - width) / 2, h - 14 - height, width, height)
-	end
-	width = math.min(width, to - EDGE)
-	return rect((EDGE + to - width) / 2, stick.Y - GAP - height, width, height)
+	return place
 end
 
 function DeepLayout.Mine(w: number, h: number, touch: boolean): Mine

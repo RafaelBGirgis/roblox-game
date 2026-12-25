@@ -112,7 +112,7 @@ end
 
 local function picture(parent: GuiObject): Frame
 	local well = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = parent })
-	Kit.Corner(well, 10)
+	Kit.Corner(well)
 	return well
 end
 
@@ -145,7 +145,7 @@ function ExpeditionView.new(
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.55)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
 	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local close = Kit.Key({
@@ -181,7 +181,7 @@ function ExpeditionView.new(
 	local cards: { any } = {}
 	for index = 1, slots do
 		local card = Kit.new("Frame", { Name = `Party{index}`, BackgroundColor3 = Theme.Well, Parent = home })
-		Kit.Corner(card, 14)
+		Kit.Corner(card)
 		local full = Kit.Box({ Name = "Full", Size = UDim2.fromScale(1, 1), Parent = card })
 		local status = Kit.Label({ Name = "Status", TextColor3 = Theme.TextSoft, TextWrapped = true, Parent = full })
 		local entry = {
@@ -242,7 +242,7 @@ function ExpeditionView.new(
 			BackgroundColor3 = Theme.Well,
 			Parent = form,
 		})
-		Kit.Corner(key, 12)
+		Kit.Corner(key)
 		local well = picture(key)
 		local night = Kit.new("Frame", {
 			Name = "Night",
@@ -252,7 +252,7 @@ function ExpeditionView.new(
 			ZIndex = 20,
 			Parent = well,
 		})
-		Kit.Corner(night, 10)
+		Kit.Corner(night)
 		Kit.Icon("Lock", {
 			Name = "Lock",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -464,10 +464,7 @@ function ExpeditionView.new(
 
 	function view.SetSub(text: string, tone: "Info" | "Good" | "Bad")
 		sub.Text = text
-		sub.TextColor3 = if tone == "Good"
-			then Theme.Good
-			elseif tone == "Bad" then Theme.Bad
-			else Theme.TextSoft
+		sub.TextColor3 = if tone == "Good" then Theme.Good elseif tone == "Bad" then Theme.Bad else Theme.TextSoft
 	end
 
 	-- `reason`: why no more can be sent, nil when they can.

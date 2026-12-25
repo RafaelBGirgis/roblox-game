@@ -92,7 +92,7 @@ function MapView.new(root: Frame, actions: Actions)
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.45)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, Text = "Map", TextSize = 23, Parent = panel })
 	local sub = Kit.Label({
 		Name = "Sub",
@@ -119,7 +119,7 @@ function MapView.new(root: Frame, actions: Actions)
 		BackgroundColor3 = MAP.Sea,
 		Parent = panel,
 	})
-	Kit.Corner(map, 14)
+	Kit.Corner(map)
 	map.Activated:Connect(function(input: InputObject)
 		local size = map.AbsoluteSize
 		if input and size.X > 0 and size.Y > 0 then
@@ -147,9 +147,8 @@ function MapView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -23, 1, 0),
 		Parent = starBox,
 	})
-	local banner =
-		Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.Well, Visible = false, Parent = panel })
-	Kit.Corner(banner, 10)
+	local banner = Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.Well, Visible = false, Parent = panel })
+	Kit.Corner(banner)
 	local bannerText = Kit.Label({
 		Name = "MomentText",
 		TextSize = 12,
@@ -161,7 +160,7 @@ function MapView.new(root: Frame, actions: Actions)
 	})
 
 	local card = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.Well, Parent = panel })
-	Kit.Corner(card, 14)
+	Kit.Corner(card)
 	local cardName = Kit.Label({
 		Name = "CardName",
 		Heading = true,

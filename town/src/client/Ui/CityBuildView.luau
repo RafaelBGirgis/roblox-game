@@ -246,7 +246,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.fromOffset(66, 30),
 		Parent = header,
 	})
-	Kit.Corner(showMe, 10)
+	Kit.Corner(showMe)
 	Kit.Label({
 		Name = "Text",
 		Heading = true,
@@ -329,7 +329,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			TextSize = 13,
 			Stack = true,
 			Radius = 12,
-			Color = Theme.Sky,
+			Color = Theme.Stone,
 			Parent = toolsBox,
 		}, function()
 			actions.Tool(id :: Tool)
@@ -355,7 +355,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		for _, part in key.Root:GetChildren() do
 			local corner = part:FindFirstChildOfClass("UICorner")
 			if corner then
-				corner.CornerRadius = if round then UDim.new(0.5, 0) else UDim.new(0, 12)
+				corner.CornerRadius = UDim.new(0, Theme.Radius)
 			end
 		end
 		if key.Label and key.Icon then
@@ -402,7 +402,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Icon = info.Name,
 			IconSize = 24,
 			Radius = 12,
-			Color = if info.Name == "Whole" then Theme.Sky else Theme.Stone,
+			Color = Theme.Stone,
 			Parent = root,
 		}, info.Press)
 		corner[index].Root.ZIndex = 3
@@ -447,7 +447,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	end
 
 	local function setBack(key: Kit.Key, can: boolean)
-		key.SetColor(if can then Theme.Leaf else Theme.Stone)
+		key.SetColor(if can then Theme.Stone else Theme.Stone:Lerp(Theme.Shade, 0.45))
 		key.SetEnabled(can)
 		-- The hole in the arrow shows what is behind it
 		local hole = key.Icon and key.Icon:GetChildren()[2]
@@ -515,7 +515,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			arrangeTools()
 		end
 		for id, key in toolKeys do
-			key.SetColor(if id == current then Theme.Persimmon else Theme.Sky)
+			key.SetColor(if id == current then Theme.Persimmon else Theme.Stone)
 			-- With nothing open Build only stands out; the ring is for what is in use
 			key.SetFocus(id == current and mode ~= "Look")
 		end
@@ -650,7 +650,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			ImageTransparency = if dim then 0.5 else 0,
 			Parent = parent,
 		})
-		Kit.Corner(viewport, 9)
+		Kit.Corner(viewport)
 		actions.Preview(kind, viewport)
 		return viewport
 	end
@@ -735,7 +735,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Size = UDim2.fromScale(1, 1),
 			Parent = root_,
 		})
-		Kit.Corner(face, 12)
+		Kit.Corner(face)
 		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local flat = where.H < 96 -- the smallest phones
 		local side = if flat then 38 else PICTURE
@@ -979,14 +979,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		IconSize = 22,
 		Text = "Turn",
 		TextSize = 15,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = pages.Hold,
 	}, actions.Turn)
 	local row = Kit.Key({
 		Name = "Row",
 		Text = "Row",
 		TextSize = 15,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = pages.Hold,
 	}, actions.Row)
 	local place = Kit.Key({
@@ -1002,7 +1002,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Plan",
 		Text = "Plan",
 		TextSize = 15,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = pages.Hold,
 	}, actions.Plan)
 	local back = Kit.Key({
@@ -1196,7 +1196,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			turn.Icon.Position = if tight then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 23, 0.5, 0)
 		end
 		planKey.SetText(if info.Keys then "Plan (L)" else "Plan")
-		row.SetColor(if info.Rowing then Theme.Persimmon else Theme.Sky)
+		row.SetColor(if info.Rowing then Theme.Persimmon else Theme.Stone)
 		row.SetFocus(info.Rowing == true)
 		place.SetText(info.Place)
 		if place.Icon then
@@ -1234,7 +1234,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.fromOffset(44, 44),
 		Parent = pages.Paint,
 	})
-	Kit.Corner(paintIcon, 12)
+	Kit.Corner(paintIcon)
 	local paintPicture = Kit.Box({
 		Name = "Picture",
 		Position = UDim2.fromOffset(9, 9),
@@ -1265,7 +1265,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		BackgroundColor3 = Theme.Well,
 		Parent = pages.Paint,
 	})
-	Kit.Corner(paintNow, 12)
+	Kit.Corner(paintNow)
 	local stop = Kit.Key({
 		Name = "Stop",
 		Text = "Stop digging",
@@ -1295,7 +1295,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			for index = 0, across * across - 1 do
 				local square = Kit.new("Frame", {
 					Name = "Square",
-					BackgroundColor3 = Theme.Card,
+					BackgroundColor3 = Theme.OnColor,
 					Position = UDim2.new(
 						0.5,
 						math.floor((index % across - across / 2) * 9),
@@ -1373,7 +1373,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			x += width + 6
 		end
 		paintNow:ClearAllChildren()
-		Kit.Corner(paintNow, 12)
+		Kit.Corner(paintNow)
 		if waits then
 			-- What it says about rock that nobody can get to may be longer than two lines: then it has the box to itself
 			local text = info.Digging or ""
@@ -1486,7 +1486,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Move",
 		Text = "Move",
 		TextSize = 14,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = pages.Building,
 	}, actions.Move)
 	local remove = Kit.Key({
@@ -1918,7 +1918,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 						LightDirection = Vector3.new(-1, -2, -1),
 						Parent = foldedMark,
 					})
-					Kit.Corner(model, 13)
+					Kit.Corner(model)
 					actions.Preview(info.Kind, model)
 					foldedModel = model
 				else

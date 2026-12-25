@@ -538,7 +538,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			Visible = false,
 			Parent = loot,
 		})
-		Kit.Corner(row, 10)
+		Kit.Corner(row)
 		lootViews[index] = {
 			Root = row,
 			Dot = dot(row, "Stone", 5, UDim.new(0.5, -6), 12),
@@ -644,7 +644,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Parent = root,
 	})
 	Kit.Dim(shade, 0.5)
-	local sheet = Kit.Panel({ Name = "Sheet", Radius = 22, Active = true, Parent = shade })
+	local sheet = Kit.Panel({ Name = "Sheet", Carved = true, Active = true, Parent = shade })
 	local sheetTitle = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -683,7 +683,7 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	local function newRow(list: ScrollingFrame, name: string): Frame
 		local row = Kit.new("Frame", { Name = name, BackgroundColor3 = Theme.Well, Parent = list })
-		Kit.Corner(row, 14)
+		Kit.Corner(row)
 		return row
 	end
 
@@ -843,7 +843,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
-	Kit.Corner(cage, 9)
+	Kit.Corner(cage)
 	icon("Lift", { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(22, 22), Parent = cage })
 	local stops: { [number]: StopRow } = {}
 	for index = 1, #DeepConfig.Levels + 1 do

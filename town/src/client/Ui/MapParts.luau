@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
+local Pieces = require(script.Parent.Pieces)
 local Theme = require(script.Parent.Theme)
 local TravelConfig = require(Shared.Config.TravelConfig)
 
@@ -30,7 +31,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		Text = "Map",
 		TextSize = 13,
 		Stack = true,
-		Color = Theme.Leaf,
+		Color = Theme.Stone,
 		Parent = root,
 	}, onPress)
 	local icon = key.Icon :: Frame
@@ -62,18 +63,15 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 	Kit.Corner(goal, 6)
 	local letter = Kit.Label({
 		Name = "Hint",
-		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Good,
-		BackgroundColor3 = Theme.Card,
-		BackgroundTransparency = 0,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.new(1, -24, 0, 4),
-		Size = UDim2.fromOffset(20, 18),
+		TextTransparency = 0.25,
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -30, 0, 3),
+		Size = UDim2.fromOffset(24, 13),
 		ZIndex = 4,
-		Parent = key.Root,
+		Parent = key.Face,
 	})
-	Kit.Corner(letter, 6)
 	return {
 		SetVisible = function(visible: boolean)
 			key.Root.Visible = visible
@@ -81,6 +79,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		-- `hint`: the key on a keyboard or gamepad; nil on a phone
 		Apply = function(where: Layout.Rect, hint: string?)
 			Layout.Place(key.Root, where)
+			Pieces.FitTile(key, where.W)
 			letter.Visible = hint ~= nil
 			letter.Text = hint or ""
 		end,

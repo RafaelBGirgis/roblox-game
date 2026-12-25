@@ -185,7 +185,7 @@ end
 
 local function remove(instance: Instance)
 	if shaded[instance :: any] then
-		shaded[instance :: any] = nil;
+		shaded[instance :: any] = nil
 		(instance :: BasePart).CastShadow = true -- it may only move to another folder
 	end
 	local place = places[instance :: any]

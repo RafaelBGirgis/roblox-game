@@ -113,7 +113,7 @@ local function rainStep()
 	made.Rate = RATE * share * (if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1)
 	if share > 0 then
 		-- Rather before the camera than behind it
-		local ahead = flat(camera.CFrame.LookVector) * WIDE * 0.35;
+		local ahead = flat(camera.CFrame.LookVector) * WIDE * 0.35
 		(made.Parent :: Part).CFrame = CFrame.new(eye + ahead + Vector3.new(0, OVER, 0))
 	end
 end

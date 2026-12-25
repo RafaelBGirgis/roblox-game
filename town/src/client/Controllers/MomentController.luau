@@ -19,7 +19,7 @@ local SoundConfig = require(Shared.Config.SoundConfig)
 
 local Settings = require(script.Parent.Parent:WaitForChild("Ui").Settings)
 
--- After the HUD (its Toast) and the small life (90)
+-- After the HUD (its News) and the small life (90)
 local MomentController = { Priority = 95 }
 
 export type Play = (key: string, at: Vector3) -> ()
@@ -282,14 +282,9 @@ local function resting(): boolean
 		or (building ~= nil and building.IsOpen() == true)
 end
 
-local function toast(text: string): boolean
+local function news(text: string): boolean
 	local hud = controllers.HudController
-	if hud == nil or type(hud.Toast) ~= "function" then
-		return false
-	end
-	local show = hud.Toast :: (text: string, tone: string) -> ()
-	show(text, "Info")
-	return true
+	return hud ~= nil and hud.News(text)
 end
 
 -- One short line when a moment begins, wherever the golem is: it is a reason to walk there. And one when it has ended,
@@ -298,7 +293,7 @@ local function tell(now: MomentRules.Now)
 	local farewell = MomentRules.Farewell(greeted, now)
 	if farewell then
 		greeted = nil
-		toast(farewell)
+		news(farewell)
 	end
 	local moment, index = now.Moment, now.Index
 	if moment == nil or index == nil then
@@ -321,7 +316,7 @@ local function tell(now: MomentRules.Now)
 	local pays = MomentRules.Times(MomentConfig.Reward)
 	local region = RegionConfig.Regions[moment.Region]
 	local where = if region then ` Deeds in the {region.Name} pay {pays}.` else ` Deeds there pay {pays}.`
-	if toast(`{moment.Name}: {moment.Text}{if MomentConfig.Reward > 1 then where else ""}`) then
+	if news(`{moment.Name}: {moment.Text}{if MomentConfig.Reward > 1 then where else ""}`) then
 		greeted = index
 	end
 end

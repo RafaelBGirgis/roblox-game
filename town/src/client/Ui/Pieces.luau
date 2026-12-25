@@ -103,6 +103,22 @@ function Pieces.Touch(parent: Instance, name: string, onPress: () -> ()): TextBu
 	return button
 end
 
+-- A key in the row at the foot of the screen: its picture and its word, as large as a tile of this width allows.
+function Pieces.FitTile(key: Kit.Key, width: number)
+	local icon, label = key.Icon, key.Label
+	if icon and label then
+		local small = width < 56
+		local size = if small then 24 else 28
+		icon.Size = UDim2.fromOffset(size, size)
+		icon.Position = UDim2.new(0.5, 0, 0.5, -8)
+		label.FontFace = Theme.Body -- the heading's letters are too wide for a phone's keys
+		label.TextWrapped = false
+		label.TextSize = if small then 12 else 14
+		label.Position = UDim2.new(0, 0, 0.5, if small then 5 else 7)
+		label.Size = UDim2.new(1, 0, 0, 16)
+	end
+end
+
 -- Coins and the few goods that matter now, each with an arrow for where it is going. All of it is one button.
 export type GoodsBar = {
 	Root: Frame,
@@ -123,7 +139,7 @@ function Pieces.GoodsBar(parent: Instance, onPress: () -> ()): GoodsBar
 		Size = UDim2.fromOffset(18, 26),
 		Parent = panel,
 	})
-	Kit.Corner(more, 7)
+	Kit.Corner(more)
 	Kit.Icon("Expand", { Position = UDim2.fromOffset(3, 7), Size = UDim2.fromOffset(12, 12), Parent = more })
 	Pieces.Touch(panel, "Open", onPress)
 

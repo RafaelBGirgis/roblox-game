@@ -13,9 +13,15 @@ function CityWarn.new()
 	local shown: Warning? = nil
 	local since = 0
 	local restUntil: { [string]: number } = {}
+	local wrongKey: string? = nil
+	local wrongSince = 0
 
 	-- Give it what is wrong now, as often as you like; it says what to show.
 	return function(wrong: Warning?, now: number): Warning?
+		local key = if wrong then wrong.Key else nil
+		if key ~= wrongKey then
+			wrongKey, wrongSince = key, now
+		end
 		local old = shown
 		if old then
 			local age = now - since
@@ -31,7 +37,8 @@ function CityWarn.new()
 			restUntil[old.Key] = now + CityUiConfig.WarnEvery
 			shown = nil
 		end
-		if wrong and (wrong.Key == "Flood" or now >= (restUntil[wrong.Key] or 0)) then
+		local lasts = now - wrongSince >= CityUiConfig.WarnWait
+		if wrong and (wrong.Key == "Flood" or (lasts and now >= (restUntil[wrong.Key] or 0))) then
 			shown, since = wrong, now
 		end
 		return shown

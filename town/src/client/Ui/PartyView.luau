@@ -77,7 +77,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.5)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Text = "Into the mine", Parent = panel })
 	local sub = Kit.Label({
 		Name = "Sub",
@@ -114,9 +114,9 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			BackgroundColor3 = Theme.Well,
 			Parent = panel,
 		})
-		Kit.Corner(key, 12)
+		Kit.Corner(key)
 		local face = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = key })
-		Kit.Corner(face, 10)
+		Kit.Corner(face)
 		local night = Kit.new("Frame", {
 			Name = "Night",
 			BackgroundColor3 = Theme.Shade,
@@ -125,7 +125,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			ZIndex = 20,
 			Parent = face,
 		})
-		Kit.Corner(night, 10)
+		Kit.Corner(night)
 		Kit.Icon("Lock", {
 			Name = "Lock",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -188,9 +188,9 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	local rows = {}
 	for _, id in kinds do
 		local row = Kit.new("Frame", { Name = "Row" .. id, BackgroundColor3 = Theme.Well, Parent = home })
-		Kit.Corner(row, 12)
+		Kit.Corner(row)
 		local face = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = row })
-		Kit.Corner(face, 9)
+		Kit.Corner(face)
 		table.insert(rows, {
 			Row = row,
 			Face = face,
@@ -242,7 +242,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			BackgroundColor3 = Theme.Well,
 			Parent = wardrobe,
 		})
-		Kit.Corner(key, 11)
+		Kit.Corner(key)
 		key.Activated:Connect(function()
 			actions.Piece(id)
 		end)
@@ -269,7 +269,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		}
 	end
 	local detail = Kit.new("Frame", { Name = "Detail", BackgroundColor3 = Theme.Well, Parent = wardrobe })
-	Kit.Corner(detail, 12)
+	Kit.Corner(detail)
 	local function line(name: string, y: number, height: number, props: { [string]: any }): TextLabel
 		props.Name = name
 		props.Position = UDim2.fromOffset(10, y)

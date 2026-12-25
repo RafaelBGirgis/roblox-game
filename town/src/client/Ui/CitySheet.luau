@@ -26,13 +26,15 @@ export type Actions = {
 	Turn: (page: Page) -> (),
 }
 
-local PAGES: { { Id: Page, Text: string, Icon: string } } = {
-	{ Id = "Goods", Text = "Goods", Icon = "Planks" },
-	{ Id = "People", Text = "People", Icon = "People" },
-	{ Id = "Castle", Text = "Castle", Icon = "Castle" },
-	{ Id = "Path", Text = "Path", Icon = "Places" },
+local PAGES: { { Id: Page, Text: string, Icon: string, Title: string } } = {
+	{ Id = "Goods", Text = "Goods", Icon = "Planks", Title = "What your town has" },
+	{ Id = "People", Text = "People", Icon = "People", Title = "Who lives here" },
+	{ Id = "Castle", Text = "Castle", Icon = "Castle", Title = "Your castle" },
+	{ Id = "Path", Text = "Path", Icon = "Places", Title = "What opens next" },
 }
 local HEAD = 58
+local RAIL = 132 -- the pages down the left side, where the sheet is wide enough
+local RAIL_FROM = 560
 local WELL = Theme.Card
 
 local CitySheet = {}
@@ -40,7 +42,7 @@ local CitySheet = {}
 local function card(parent: Instance, where: Layout.Rect): Frame
 	local frame = Kit.new("Frame", { Name = "Card", BackgroundColor3 = WELL, Selectable = true, Parent = parent })
 	Layout.Place(frame, where)
-	Kit.Corner(frame, 12)
+	Kit.Corner(frame)
 	Kit.Stroke(frame, Theme.Edge, 1.5)
 	return frame
 end
@@ -83,7 +85,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.55)
-	local panel = Kit.Panel({ Name = "Sheet", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Sheet", Carved = true, Active = true, Parent = shade })
 	local close = Kit.Key({
 		Name = "Close",
 		Icon = "Close",
@@ -92,6 +94,14 @@ function CitySheet.new(root: Frame, actions: Actions)
 		Position = UDim2.new(1, -54, 0, 8),
 		Parent = panel,
 	}, actions.Close)
+	local title = Kit.Label({
+		Name = "Title",
+		Heading = true,
+		TextSize = 22,
+		Position = UDim2.fromOffset(RAIL + 24, 10),
+		Size = UDim2.new(1, -RAIL - 90, 0, 40),
+		Parent = panel,
+	})
 	local tabs: { [string]: Kit.Key } = {}
 	for _, info in PAGES do
 		tabs[info.Id] = Kit.Key({
@@ -216,7 +226,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			Size = UDim2.fromOffset(w, 28),
 			Parent = parent,
 		})
-		Kit.Corner(pill, 9)
+		Kit.Corner(pill)
 		-- White icons need something dark behind them
 		local well = Kit.new("Frame", {
 			BackgroundColor3 = if need.Service then Theme.Sky else WELL,
@@ -224,7 +234,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			Size = UDim2.fromOffset(22, 22),
 			Parent = pill,
 		})
-		Kit.Corner(well, 7)
+		Kit.Corner(well)
 		Kit.Icon(need.Icon, { Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(18, 18), Parent = well })
 		text(
 			pill,
@@ -291,7 +301,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 
 	local function drawCastle(now: Data, w: number): number
 		local head = card(list, { X = 0, Y = 0, W = w, H = 56 })
-		head.BackgroundColor3 = Theme.Sky
+		head.BackgroundColor3 = Theme.RuneWash
 		Kit.Icon("Castle", { Position = UDim2.fromOffset(12, 8), Size = UDim2.fromOffset(40, 40), Parent = head })
 		text(head, now.CastleName, 62, 6, w - 74, 26, { Heading = true, TextSize = 20, TextColor3 = Theme.OnColor })
 		text(
@@ -360,7 +370,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				Size = UDim2.fromOffset(36, 36),
 				Parent = row,
 			})
-			Kit.Corner(well, 11)
+			Kit.Corner(well)
 			Kit.Icon(step.Icon, {
 				Position = UDim2.fromOffset(4, 4),
 				Size = UDim2.fromOffset(28, 28),
@@ -443,7 +453,8 @@ function CitySheet.new(root: Frame, actions: Actions)
 		if now == nil or where == nil or page == nil then
 			return
 		end
-		local w = where.W - 24 - 10 -- room for the scroll bar
+		local rail = where.W >= RAIL_FROM
+		local w = where.W - 24 - 10 - (if rail then RAIL + 10 else 0) -- room for the scroll bar
 		local fresh = sign(now, w)
 		if fresh == signature then
 			return
@@ -453,7 +464,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		for _, info in PAGES do
 			local key = tabs[info.Id]
 			key.Root.Visible = info.Id ~= "Castle" or now.ShowCastle or page == "Castle"
-			key.SetColor(if info.Id == page then Theme.Sky else Theme.Stone)
+			key.SetColor(if info.Id == page then Theme.Persimmon else Theme.Stone)
 			shown += if key.Root.Visible then 1 else 0
 		end
 		local wide = math.min(130, (where.W - 24 - 54 - (shown - 1) * 6) / shown)
@@ -461,11 +472,17 @@ function CitySheet.new(root: Frame, actions: Actions)
 		for _, info in PAGES do
 			local key = tabs[info.Id]
 			if key.Root.Visible then
-				key.Root.Position = UDim2.fromOffset(12 + index * (wide + 6), 8)
-				key.Root.Size = UDim2.fromOffset(wide, 46)
+				key.Root.Position = if rail
+					then UDim2.fromOffset(12, 12 + index * 52)
+					else UDim2.fromOffset(12 + index * (wide + 6), 8)
+				key.Root.Size = UDim2.fromOffset(if rail then RAIL else wide, 46)
 				index += 1
 			end
+			if info.Id == page then
+				title.Text = info.Title
+			end
 		end
+		title.Visible = rail
 		list:ClearAllChildren()
 		local height = if page == "Goods"
 			then drawGoods(now, w)
@@ -478,8 +495,9 @@ function CitySheet.new(root: Frame, actions: Actions)
 	function view.Apply(layout: { Page: Layout.Rect })
 		area = layout.Page
 		Layout.Place(panel, layout.Page)
-		list.Position = UDim2.fromOffset(12, HEAD + 2)
-		list.Size = UDim2.new(1, -20, 1, -HEAD - 12)
+		local left = if layout.Page.W >= RAIL_FROM then RAIL + 22 else 12
+		list.Position = UDim2.fromOffset(left, HEAD + 2)
+		list.Size = UDim2.new(1, -left - 8, 1, -HEAD - 12)
 		signature = ""
 		draw()
 	end

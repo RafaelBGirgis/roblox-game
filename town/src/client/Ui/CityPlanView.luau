@@ -63,7 +63,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Icon = "Check",
 		IconSize = 24,
 		Radius = 12,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = root,
 	}, actions.Check)
 	check.Root.ZIndex = 3
@@ -86,7 +86,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Text = "1 planned",
 		TextSize = 14,
 		Radius = 12,
-		Color = Theme.Sky,
+		Color = Theme.Stone,
 		Parent = root,
 	}, actions.Plans)
 	planned.Root.ZIndex = 3
@@ -107,12 +107,12 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 	-- `check`: whether the key of check mode is there yet; `count`: how many plans there are.
 	function view.SetCorner(showCheck: boolean, checking: boolean, count: number, waits: boolean)
 		check.Root.Visible = showCheck
-		check.SetColor(if checking then Theme.Persimmon else Theme.Sky)
+		check.SetColor(if checking then Theme.Persimmon else Theme.Stone)
 		check.SetFocus(checking)
 		planCount = count
 		showPlanned()
 		planned.SetText(`{count} planned`)
-		planned.SetColor(if waits then Theme.Honey:Lerp(Theme.Shade, 0.25) else Theme.Sky)
+		planned.SetColor(if waits then Theme.Honey:Lerp(Theme.Shade, 0.25) else Theme.Stone)
 	end
 
 	local function close(page: Frame, onPress: () -> ())
@@ -274,7 +274,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		listText.Text = info.Text
 		costRow(listCost, tostring(info.Count), "All: ", info.Cost)
 		go.SetText(if info.Waits then "Build them" else "Wait")
-		go.SetColor(if info.Waits then Theme.Leaf else Theme.Sky)
+		go.SetColor(if info.Waits then Theme.Leaf else Theme.Stone)
 		arrange({ { Key = go, Share = 1.25 }, { Key = clear, Share = 1 } })
 	end
 

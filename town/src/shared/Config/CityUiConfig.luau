@@ -203,6 +203,7 @@ local CityUiConfig = {
 	-- Warnings
 	WarnEvery = 45, -- seconds before the same warning may come back after it went away
 	WarnShow = 25, -- it has been read by then, and rests for WarnEvery although nothing changed
+	WarnWait = 8, -- it must have been wrong for so long: what mends itself is not worth a word
 	WarnHold = 5, -- and how long it stays at least
 	WarnCutOff = 1, -- this many buildings without a road are worth a word
 

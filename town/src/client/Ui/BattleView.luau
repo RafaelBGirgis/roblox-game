@@ -164,7 +164,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			Visible = false,
 			Parent = points,
 		})
-		Kit.Corner(row, 8)
+		Kit.Corner(row)
 		rows[index] = {
 			Root = row,
 			Name = Kit.Label({
@@ -337,7 +337,7 @@ function BattleView.new(root: Frame, actions: Actions)
 		Parent = root,
 	})
 	Kit.Dim(shade, 0.5)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local cardTitle = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -420,7 +420,7 @@ function BattleView.new(root: Frame, actions: Actions)
 				Size = UDim2.fromOffset(across - 8, place.RowHeight - 6),
 				Parent = list,
 			})
-			Kit.Corner(entry, 12)
+			Kit.Corner(entry)
 			local round = Kit.new("Frame", {
 				BackgroundColor3 = line.Color,
 				Position = UDim2.new(0, 7, 0.5, -16),
@@ -558,7 +558,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			Size = UDim2.new(1, 0, 0, BattleLayout.FeedRow - 4),
 			Parent = feed,
 		})
-		Kit.Corner(item, 9)
+		Kit.Corner(item)
 		local label = Kit.Label({
 			Name = "Text",
 			Text = text,

@@ -99,7 +99,7 @@ end
 
 local function picture(parent: GuiObject): Frame
 	local well = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = parent })
-	Kit.Corner(well, 10)
+	Kit.Corner(well)
 	return well
 end
 
@@ -126,7 +126,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 		actions.Close()
 	end)
 	Kit.Dim(shade, 0.55)
-	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
+	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
 	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local function key(name: string, icon: string, press: () -> ()): Kit.Key
@@ -150,7 +150,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	local cards: { any } = {}
 	for index = 1, slots do
 		local card = Kit.new("Frame", { Name = `Caravan{index}`, BackgroundColor3 = Theme.Well, Parent = home })
-		Kit.Corner(card, 14)
+		Kit.Corner(card)
 		local full = Kit.Box({ Name = "Full", Size = UDim2.fromScale(1, 1), Parent = card })
 		local function words(name: string): TextLabel
 			return Kit.Label({
@@ -218,7 +218,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			BackgroundColor3 = Theme.Well,
 			Parent = form,
 		})
-		Kit.Corner(button, 12)
+		Kit.Corner(button)
 		local well = picture(button)
 		local night = Kit.new("Frame", {
 			Name = "Night",
@@ -228,7 +228,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			ZIndex = 20,
 			Parent = well,
 		})
-		Kit.Corner(night, 10)
+		Kit.Corner(night)
 		Kit.Icon("Lock", {
 			Name = "Lock",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -458,10 +458,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	function view.SetSub(text: string, tone: Tone, short: string?)
 		local narrow = sheet ~= nil and sheet.Sub.W < ROOMY
 		sub.Text = if narrow and short then short else text
-		sub.TextColor3 = if tone == "Good"
-			then Theme.Good
-			elseif tone == "Bad" then Theme.Bad
-			else Theme.TextSoft
+		sub.TextColor3 = if tone == "Good" then Theme.Good elseif tone == "Bad" then Theme.Bad else Theme.TextSoft
 	end
 
 	-- `why`: why no more can be sent, nil when they can.

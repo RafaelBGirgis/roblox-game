@@ -17,6 +17,7 @@ local CityHud, CityBuildView, CitySheet, CityLayout =
 	ui("CityHud"), ui("CityBuildView"), ui("CitySheet"), ui("CityLayout")
 local CityWords, CityFeed, CityMarks, Kit, Theme =
 	ui("CityWords"), ui("CityFeed"), ui("CityMarks"), ui("Kit"), ui("Theme")
+local MapView, MapLayout = ui("MapView"), ui("MapLayout")
 local Requests = Loader.Require("src/shared/Config/KingdomRequestConfig.luau")
 local Vector2 = roblox.Vector2
 
@@ -44,17 +45,20 @@ local function hud(name, state, w, h, touch, more)
 	view.SetRequest(goal.Text, goal.Share, false, goal.Counted, true)
 	local warning = CityWords.Warning(state)
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
-	view.SetNext(CityWords.Next(state))
+	view.SetGrowth(CityWords.Growth(state))
 	if CityWords.Most(state) >= 8 then
 		if CityWords.Most(state) >= 36 then
-			view.AddSlot("Battle", "Swords", "Battle", 10, Theme.Plum, function() end)
+			view.AddSlot("Battle", "Swords", "Battle", 30, Theme.Plum, function() end)
 		end
-		view.AddSlot("Deep", "Deep", "Deep", 20, Theme.Sky, function() end)
-		view.AddSlot("Expeditions", "Expedition", "Trips", 30, Theme.Leaf, function() end)
+		view.AddSlot("Deep", "Deep", "Deep", 10, Theme.Stone, function() end)
+		view.AddSlot("Expeditions", "Expedition", "Trips", 20, Theme.Stone, function() end)
 	end
 	if CityWords.Most(state) >= 100 then
-		view.AddSlot("Boarding", "Boarding", "Boarding", 40, Theme.Berry, function() end)
+		view.AddSlot("Boarding", "Boarding", "Soldiers", 40, Theme.Stone, function() end)
 	end
+	-- The map's key belongs to MapController, but stands in the same row
+	local map = MapView.Key(box, function() end)
+	map.Apply(MapLayout.Key(w, h, touch), if touch then nil else "N")
 	if more then
 		more(view, box, w, h)
 	end

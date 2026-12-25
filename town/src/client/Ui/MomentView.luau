@@ -41,7 +41,7 @@ function MomentView.new(root: Frame)
 		AnchorPoint = Vector2.new(0, 0.5),
 		Parent = ribbon,
 	})
-	Kit.Corner(portrait, 16)
+	Kit.Corner(portrait)
 	local portraitIcon = Kit.Box({
 		Name = "Icon",
 		Position = UDim2.fromScale(0.12, 0.12),

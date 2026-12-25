@@ -134,7 +134,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			Size = UDim2.fromScale(1, 1),
 			Parent = root,
 		})
-		Kit.Corner(face, 12)
+		Kit.Corner(face)
 		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local window = picture(face, info.Kind, PICTURE, soft)
 		window.Position = UDim2.fromOffset(6, (where.H - PICTURE) / 2)
@@ -298,11 +298,11 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 	})
 	local reach = Kit.Box({ Name = "Reach", Visible = false, Parent = pages.Bar })
 	local turn =
-		Kit.Key({ Name = "Turn", Icon = "Turn", IconSize = 22, Color = Theme.Sky, Parent = pages.Bar }, actions.Turn)
+		Kit.Key({ Name = "Turn", Icon = "Turn", IconSize = 22, Color = Theme.Stone, Parent = pages.Bar }, actions.Turn)
 	local row =
-		Kit.Key({ Name = "Row", Text = "Row", TextSize = 13, Color = Theme.Sky, Parent = pages.Bar }, actions.Row)
+		Kit.Key({ Name = "Row", Text = "Row", TextSize = 13, Color = Theme.Stone, Parent = pages.Bar }, actions.Row)
 	local planKey =
-		Kit.Key({ Name = "Plan", Text = "Plan", TextSize = 13, Color = Theme.Sky, Parent = pages.Bar }, actions.Plan)
+		Kit.Key({ Name = "Plan", Text = "Plan", TextSize = 13, Color = Theme.Stone, Parent = pages.Bar }, actions.Plan)
 	local place = Kit.Key({
 		Name = "Place",
 		Text = "Build here",
@@ -440,7 +440,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			slot.Key.Root.Size = UDim2.fromOffset(math.round(slot.Wide), KEY)
 			x += slot.Wide + 4
 		end
-		row.SetColor(if info.Rowing then Theme.Persimmon else Theme.Sky)
+		row.SetColor(if info.Rowing then Theme.Persimmon else Theme.Stone)
 		row.SetFocus(info.Rowing == true)
 		place.SetText(info.Place)
 		if place.Label then
@@ -540,7 +540,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		Size = UDim2.fromOffset(40, 40),
 		Parent = pages.Brush,
 	})
-	Kit.Corner(paintIcon, 12)
+	Kit.Corner(paintIcon)
 	local paintPicture = Kit.Box({
 		Name = "Picture",
 		Position = UDim2.fromOffset(8, 8),

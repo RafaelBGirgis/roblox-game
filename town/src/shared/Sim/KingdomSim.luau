@@ -142,7 +142,7 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	state.Clock += dt
 	local resting = sensors.StillSeconds >= TownConfig.RestSeconds
 
-	local shaken = Life.Quake(state, memory, sensors, dt, events)
+	Life.Quake(state, memory, sensors, dt, events)
 	Plans.Step(state, dt, events)
 	Life.Construct(state, resting, dt, events)
 	Core.Refresh(state)
