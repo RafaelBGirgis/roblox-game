@@ -228,6 +228,13 @@ host:SetAttribute("TownId", state.TownId)
 host:SetAttribute("BodyScale", SCALE)
 host:SetAttribute("ChestDoor", 100)
 host.UpperTorso.AssemblyLinearVelocity = Vector3.zero
+host:SetAttribute("Stage", true) -- caverns are drawn on the hero's stage alone
+do
+	local floor = Loader.Environment.Instance.new("Part")
+	floor.Name = Loader.Require("src/shared/Inside.luau").Carrier("Chest")
+	floor.Size, floor.CFrame, floor.Transparency = Vector3.one, CFrame.identity, 1
+	floor.Parent = host
+end
 host.Parent = world
 
 local towns = Instance.new("Folder")
@@ -425,8 +432,27 @@ local function shot(name, from, eye, look, options)
 	}
 end
 
+-- The planning view (Ui/CityOrbit) as it opens, turned, and near enough to build
+local function plans()
+	local CityOrbit = Loader.Require("src/client/Ui/CityOrbit.luau")
+	local size = roblox.Vector2.new(1440, 900)
+	for name, how in { ["plan-opens"] = { 0, 0 }, ["plan-turned"] = { 100, 0 }, ["plan-near"] = { 20, 0.45 } } do
+		local orbit = CityOrbit.new("Chest", { Size = size, Center = size / 2, Free = size * 0.9, Scale = 1 })
+		CityOrbit.Turn(orbit, how[1], 0)
+		if how[2] > 0 then
+			CityOrbit.Zoom(orbit, how[2])
+		end
+		CityOrbit.Settle(orbit)
+		local middle = floor(24.5, 22.5)
+		local at = CityOrbit.Frame(orbit)
+		local eye = middle + at.Position * SCALE
+		shot(name, "cavern", eye, eye + at.LookVector * 50, { Column = 24, Row = 12.3 })
+	end
+end
+
 local fine, problem = xpcall(function()
 	City.Shots({ Scene = scene, Shot = shot, Above = above, Floor = floor, State = state, Grid = Grid, Run = run })
+	plans()
 end, debug.traceback)
 assert(fine, problem)
 

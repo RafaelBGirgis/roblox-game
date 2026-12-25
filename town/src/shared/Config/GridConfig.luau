@@ -245,6 +245,7 @@ if CAVERNS then
 		local cavern = table.clone(Grids[id])
 		cavern.Kind = "Cavern"
 		cavern.Columns, cavern.Rows = size.Columns, size.Rows
+		cavern.Center = Vector3.zero -- its places are measured from the middle of its own floor (Grid.Place)
 		Grids[id] = cavern
 	end
 end
