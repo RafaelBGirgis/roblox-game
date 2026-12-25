@@ -85,6 +85,8 @@ export type KingdomState = {
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
 	Links: { [string]: number }?, -- key of LinkConfig.Links → level of a bridge or stairs; one that is not built is missing
+	-- Key of MassConfig.Parts → what stands on the ledges in its rock, from the first on (keys of CliffConfig.Kinds)
+	Cliffs: { [string]: { string } },
 	Expeditions: { Expedition },
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,

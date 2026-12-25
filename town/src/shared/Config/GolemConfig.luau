@@ -102,10 +102,28 @@ local GolemConfig = {
 	SculptedMaterial = Enum.Material.Plaster, -- a little rough, still bright; SmoothPlastic shines like porcelain (seen in Studio)
 	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
 	SculptedVeils = {
-		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg", "MassLeft", "MassBelly" },
-		RightArm = { "RightUpperLeg", "RightLowerLeg", "RightFoot", "LidRightLeg", "MassRight", "MassBelly" },
-		LeftLeg = { "UpperTorso", "Door", "MassLeft", "MassBelly" },
-		RightLeg = { "UpperTorso", "Door", "MassRight", "MassBelly" },
+		LeftArm = {
+			"LeftUpperLeg",
+			"LeftLowerLeg",
+			"LeftFoot",
+			"LidLeftLeg",
+			"MassLeft",
+			"MassBelly",
+			"CliffLeft",
+			"CliffBelly",
+		},
+		RightArm = {
+			"RightUpperLeg",
+			"RightLowerLeg",
+			"RightFoot",
+			"LidRightLeg",
+			"MassRight",
+			"MassBelly",
+			"CliffRight",
+			"CliffBelly",
+		},
+		LeftLeg = { "UpperTorso", "Door", "MassLeft", "MassBelly", "CliffLeft", "CliffBelly" },
+		RightLeg = { "UpperTorso", "Door", "MassRight", "MassBelly", "CliffRight", "CliffBelly" },
 	} :: { [string]: { string } }, -- the start of a name is enough
 	DoorAjar = 100, -- while walking about
 	DoorAjarSculpted = 48, -- the same for a sculpted golem: the middle is open, a rim of boulders stays

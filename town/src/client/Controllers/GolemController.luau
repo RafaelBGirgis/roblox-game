@@ -13,6 +13,7 @@ local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemCliffs = require(Shared.GolemCliffs)
 local GolemMass = require(Shared.GolemMass)
 local GolemShape = require(Shared.Config.GolemShape)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -175,7 +176,12 @@ local function showWear(host: Model, far: number)
 	if more then
 		look.Rock = nil
 	end
-	if typeof(kind) == "string" and light ~= look.Rock and GolemMass.Wear(look.Shell, kind, light) then
+	if
+		typeof(kind) == "string"
+		and light ~= look.Rock
+		and GolemMass.Wear(look.Shell, kind, light)
+		and GolemCliffs.Wear(look.Shell, kind, light)
+	then
 		look.Rock = light
 	end
 end

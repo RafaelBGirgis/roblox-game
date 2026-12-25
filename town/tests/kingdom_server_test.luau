@@ -436,6 +436,7 @@ return function(h)
 				{ "SendExpedition", "Nowhere", 2, 900 },
 				{ "BuyPower", "Core" },
 				{ "PackMass", "Belly", false },
+				{ "SettleCliff", "Belly", false },
 				{ "PickGolem", "Crystal" },
 				{ "Plan", "Keep", "LeftShoulder", { 430 }, 0, false },
 				{ "Plan", "House", "Crown", { 430 }, 0, true },
@@ -642,7 +643,22 @@ return function(h)
 		server:send("PackMass", ann, "Belly", true)
 		expect(state.Mass.Belly).toBe(1)
 		expect(ann.Mass.Belly).toBe(1) -- the body heard of it
+		state.MostPeople = step.People
+		server:send("PackMass", ann, "Belly", true)
+		state.Goods.Wood = 100
+		for _, bad in { { "Belly", "Castle" }, { "Head", "Homes" }, { "Belly", 7 }, { "Belly" }, { {}, false } } do
+			server:send("SettleCliff", ann, bad[1], bad[2])
+		end
+		expect(state.Cliffs).toEqual({})
+		server:send("SettleCliff", ann, "Belly", "Homes")
+		expect(state.Cliffs).toEqual({ Belly = { "Homes" } })
+		expect(ann.Cliffs).toEqual({ Belly = { "Homes" } })
+		server:send("PackMass", ann, "Belly", false)
+		expect(state.Mass.Belly).toBe(2) -- somebody lives there
 		state.MostPeople = 0
+		server:send("SettleCliff", ann, "Belly", false)
+		expect(state.Cliffs).toEqual({})
+		server:send("PackMass", ann, "Belly", false)
 		server:send("PackMass", ann, "Belly", false)
 		expect(state.Mass.Belly or 0).toBe(0)
 	end)
