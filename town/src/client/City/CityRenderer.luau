@@ -161,6 +161,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
+	Cavern = { [0] = 12, [1] = 60, [2] = 110, [3] = 300, [4] = 460 },
 }
 
 local function clock(): number
@@ -391,6 +392,10 @@ end
 
 local function originOf(id: GridId, limb: CFrame): CFrame
 	local grid = GridConfig.Grids[id]
+	-- A cavern lies around the middle of its own floor (Grid.Place), not where its mouth shows on the body
+	if CavernLand.Is(id) then
+		return limb
+	end
 	return limb * (if grid.Kind == "Cave" then CaveLand.Turn(id) else CFrame.new(grid.Center))
 end
 
@@ -1194,7 +1199,7 @@ local function placeLights(town: Town)
 			if left <= 0 or part == nil or placed.Away or part.Parent == nil or wanted[part] ~= nil then
 				continue
 			end
-			local cave = GridConfig.Grids[placed.Grid].Kind == "Cave"
+			local cave = GridConfig.Grids[placed.Grid].Kind ~= "Deck" -- no sun in a cavern either
 			local lantern = LANTERNS[placed.Model.Name] == true
 			if (turn == 1 and lantern and cave) or (turn == 2 and lantern) or (turn == 3 and cave) then
 				wanted[part] = cave

@@ -102,6 +102,7 @@ function City.Build(put)
 	put("Lantern", 19, 24)
 	put("Lantern", 25, 28)
 	put("Lantern", 15, 30)
+	put("Lantern", 38, 21)
 	put("Statue", 22, 17)
 	put("Bench", 26, 13)
 	put("GlowCaps", 11, 33)
@@ -127,7 +128,7 @@ function City.Shots(tools)
 		Row = 8.6,
 		Face = math.pi,
 		Behind = 15,
-		Up = 5.5,
+		Up = 4.4,
 		Side = 3,
 		LookUp = 2,
 		Ahead = 30,

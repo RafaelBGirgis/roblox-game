@@ -9,12 +9,13 @@ local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
 local Loader = require("../roblox_loader")
 
-local GridConfig, standIn = require("./cavern_standin")(Loader)
+Loader.Caverns(true) -- CAVERNS.md, "Running with the switch on"
 local Rig = require("./golem_rig")
 local City = require("./cavern_city")
 
 local CFrame, Vector3, Instance, Color3 = roblox.CFrame, roblox.Vector3, roblox.Instance, roblox.Color3
 local out = process.args[1] or "/tmp/cavern"
+local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local SCALE = 6 / GridConfig.Cell -- HERO.md: a cell is 6 studs
 local ROBLOX_LIGHT = 60 -- studs: a PointLight's Range cannot be more in Roblox
 
@@ -79,24 +80,6 @@ roblox.implementMethod("Model", "PivotTo", function(model, to)
 	end
 end)
 Loader.Replace("src/client/Town/Crumble.luau", { Step = function() end, Cell = function() end })
-if standIn then
-	-- Nor do its rules know rock on a floor
-	local Grid = table.clone(Loader.Require("src/shared/Grid.luau"))
-	local valid = Grid.Valid
-	Grid.Valid = function(id, cells)
-		if id == "Chest" then
-			return type(cells) == "string" and #cells == Grid.Count(id)
-		end
-		return valid(id, cells)
-	end
-	Loader.Replace("src/shared/Grid.luau", Grid)
-	-- The stand-in's Chest is a deck to the rules; the renderer must still draw it as a cavern
-	local CavernLand = table.clone(Loader.Require("src/client/City/CavernLand.luau"))
-	CavernLand.Is = function(id)
-		return id == "Chest"
-	end
-	Loader.Replace("src/client/City/CavernLand.luau", CavernLand)
-end
 local PATH = "src/client/City/CityRenderer.luau"
 do
 	local own = table.clone(Loader.Environment)
@@ -126,21 +109,10 @@ local columns, rows = chest.Columns, chest.Rows
 local function put(kind, column, row, turn, level)
 	local plot = Grid.Cell("Chest", column, row)
 	turn = Grid.BestTurn(state, "Chest", kind, plot, turn or 0)
-	if standIn then
-		-- The stand-in's rules know no rock on a floor and no cave buildings on one: free floor under all of it, nothing else
-		local taken = Grid.Owner("Chest", state.Buildings)
-		for _, cell in Grid.Footprint("Chest", kind, plot, turn) do
-			if string.sub(state.Land.Chest.Cells, cell, cell) ~= "." or taken[cell] or Grid.IsHeart("Chest", cell) then
-				print(`  no {kind} at {column}, {row}: no free floor`)
-				return false
-			end
-		end
-	else
-		local fits, why = Grid.Fits(state, "Chest", kind, plot, turn)
-		if not fits then
-			print(`  no {kind} at {column}, {row}: {why}`)
-			return false
-		end
+	local fits, why = Grid.Fits(state, "Chest", kind, plot, turn)
+	if not fits then
+		print(`  no {kind} at {column}, {row}: {why}`)
+		return false
 	end
 	table.insert(state.Buildings, {
 		Id = state.NextId,
@@ -157,7 +129,17 @@ local function put(kind, column, row, turn, level)
 	return true
 end
 
-state.Land.Chest.Cells = City.Cells(columns, rows, GridConfig.Heart)
+do
+	-- The ways out are roads, whatever is dug (Grid.Valid)
+	local cells = City.Cells(columns, rows, GridConfig.Heart)
+	for cell = 1, columns * rows do
+		if Grid.IsWay("Chest", cell) then
+			cells = Grid.Set(cells, cell, "r")
+		end
+	end
+	assert(Grid.Valid("Chest", cells), "the city's cells are not a cavern's")
+	state.Land.Chest.Cells = cells
+end
 City.Build(put, CityConfig)
 state.Tier = 3
 state.Marks = state.Marks or {}
@@ -312,10 +294,15 @@ local function scene(name, eye, look, seconds)
 	local list, lights = {}, {}
 	local land, kinds = 0, {}
 	for _, thing in towns:GetDescendants() do
+		local model = thing:FindFirstAncestorOfClass("Model")
+		local key = if model then model.Name else "?"
+		if key ~= "Chest" and GridConfig.Grids[key] then
+			-- The decks are drawn where the golem has them, which is in the way here: a cavern is bigger on the inside,
+			-- and the stage will give each its own place (Inside.Frame)
+			continue
+		end
 		if thing:IsA("BasePart") then
 			land += 1
-			local model = thing:FindFirstAncestorOfClass("Model")
-			local key = if model then model.Name else "?"
 			kinds[key] = (kinds[key] or 0) + 1
 			write(list, thing, solve(thing))
 		elseif thing:IsA("PointLight") and thing.Enabled then
@@ -371,7 +358,10 @@ local function shot(name, from, eye, look, options)
 	}
 end
 
-City.Shots({ Scene = scene, Shot = shot, Above = above, Floor = floor, State = state, Grid = Grid, Run = run })
+local fine, problem = xpcall(function()
+	City.Shots({ Scene = scene, Shot = shot, Above = above, Floor = floor, State = state, Grid = Grid, Run = run })
+end, debug.traceback)
+assert(fine, problem)
 
 if not fs.isDir(out) then
 	fs.writeDir(out)

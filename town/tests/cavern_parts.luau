@@ -4,6 +4,8 @@
 local process = require("@lune/process")
 local Loader = require("./roblox_loader")
 
+Loader.Caverns(true) -- so that the real Chest can be drawn as well, roads and all
+
 -- The client's modules ask with WaitForChild
 local shared = Loader.Environment.game:GetService("ReplicatedStorage").Shared
 Loader.Environment.game = {
@@ -111,6 +113,30 @@ for _, case in { { "a new cavern", round, 0 }, { "half dug", half, 7 }, { "all d
 		check(`{case[1]}, level {level}: the ground is the first shape`, b.Specs[1].Key == "ground.1", b.Specs[1].Key)
 	end
 	print(`     {case[1]}: {table.concat(line, ", ")} parts at levels 1 to 4 (no roads: they are a deck's)`)
+end
+
+-- The real thing: the Chest as the rules have it, drawn as the renderer draws it, with a deck's roads
+do
+	local Grid = Loader.Require("src/shared/Grid.luau")
+	local shape = Grid.Shape("Chest")
+	check("the Chest is the size this test draws", shape.Cavern and shape.Columns == COLUMNS and shape.Rows == ROWS)
+	local function real(name, cells)
+		for cell = 1, shape.Count do
+			if Grid.IsWay("Chest", cell) then
+				cells = Grid.Set(cells, cell, "r")
+			end
+		end
+		check(`{name}: cells the rules allow`, Grid.Valid("Chest", cells))
+		local view = { Id = "Chest", Cells = cells, Found = "", TownId = 4711, Taken = {}, Paved = false }
+		local b = Kit.Sketch()
+		CavernLand.Draw(b, view, 4, nil)
+		local _, twice = keysOf(b)
+		check(`{name}: every shape has its own key`, twice == nil, twice)
+		check(`{name}: within {LIMIT} parts`, #b.Specs <= LIMIT, `{#b.Specs}`)
+	end
+	real("a new golem's Chest", Grid.Start("Chest"))
+	real("the whole Chest dug, a street every seventh cell", cavern(all, 7).Cells)
+	real("the Chest half dug, with streets", cavern(half, 7).Cells)
 end
 
 -- Digging one cell at the border changes a handful of shapes, and drawing again without a change none

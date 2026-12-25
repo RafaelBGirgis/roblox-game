@@ -62,7 +62,7 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 	scene.add(new THREE.AmbientLight(0xffe0c0, light.ambient ?? 0.85));
 	scene.add(new THREE.HemisphereLight(0xa8b8d8, 0x30241c, light.above ?? 0.9));
 	// On foot the dark closes over; from above the fog only takes the far rock
-	scene.fog = foot ? new THREE.Fog(0x120e10, 110, 560) : new THREE.Fog(0x0c0a10, 500, 1400);
+	scene.fog = foot ? new THREE.Fog(0x120e10, 170, 900) : new THREE.Fog(0x0c0a10, 500, 1400);
 	for (const lamp of data.lights) {
 		const point = new THREE.PointLight(new THREE.Color().setRGB(...lamp.color, THREE.SRGBColorSpace), lamp.brightness * (lamp.heart ? 15 : 10), lamp.range * 1.15, 1);
 		point.position.set(...lamp.at);
