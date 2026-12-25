@@ -141,7 +141,40 @@ local function brush(tool, places, rock)
 end
 local Strokes = require("./cavern_city").Strokes
 local EAST, HALL = Strokes.Dig, Strokes.Raise
+-- A house in the hand, over free ground and over the rock
+local function hold(column, row, rock)
+	return function()
+		local function key(path)
+			for _, entry in
+				Stub.Rects(Play.Gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y)
+			do
+				if string.find(entry.Path, path) and entry.Object:IsA("TextButton") then
+					return entry.Object
+				end
+			end
+			return nil
+		end
+		if key("/Cards/List/House$") == nil then
+			Stub.Tap(assert(key("^/Tools/Place$"), "no key to build"))
+			frames(3)
+		end
+		Stub.Tap(assert(key("/Cards/List/House$"), "no card for a house"))
+		CityCamera.LookAt((row - 1) * columns + column)
+		frames(90)
+		local at = pixel(column, row, rock)
+		input.InputChanged:Fire({
+			UserInputType = Enum.UserInputType.MouseMovement,
+			KeyCode = Enum.KeyCode.World95,
+			Position = at,
+			Delta = Vector3.zero,
+			UserInputState = Enum.UserInputState.Change,
+		}, false)
+		frames(5)
+	end
+end
 local SHOTS = {
+	{ "cavern_house", "computer", hold(35, 28, false) },
+	{ "cavern_house_rock", "computer", hold(29, 36, true) },
 	{ "cavern_plan", "computer", function() end },
 	{ "cavern_dig", "computer", brush("Dig", EAST, true) },
 	{ "cavern_raise", "computer", brush("Raise", HALL, false), true },
