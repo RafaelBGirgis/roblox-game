@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local World = script.Parent.Parent
 local FenFolk = require(World.Places.FenFolk)
 local FenPlants = require(World.Places.FenPlants)
+local FenScenes = require(World.Places.FenScenes)
 local Field = require(World.Field)
 local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
@@ -26,15 +27,26 @@ local VILLAGES = {
 -- The big willow stands where the road to the Downs comes round the lake
 local MOTHER = Vector3.new(-1066, 0, 560)
 
+-- Wanted places of the scenes; each settles on the nearest dry, level, free ground
+local UMBRELLA = { -1330, 262 }
+local CLAY_YARD = { -822, 96 }
+local HERB_RACKS = { { -985, 492 }, { -1338, 176 } }
+-- The giant who lost his boot walked off to the east: first step with the boot still on
+local STEPS = { { -1556, 100 }, { -1494, 128 }, { -1432, 92 } }
+
 local Fen = {}
 
 function Fen.Build(folder: Folder, dice: Kit.Dice)
 	FenPlants.Mother(Field.Landmark(folder, "The Weeping Mother"), Field.At(MOTHER.X, MOTHER.Z), dice)
-	local taken: { Vector3 } = { MOTHER }
+	-- What stands already: X, Z in a Vector3, and the room it needs
+	local taken: { { At: Vector3, Room: number } } = { { At = MOTHER, Room = 34 } }
+	local function take(x: number, z: number, room: number)
+		table.insert(taken, { At = Vector3.new(x, 0, z), Room = room })
+	end
 	for index, spots in VILLAGES do
 		FenFolk.StiltVillage(Kit.Folder(folder, `Village{index}`), spots, dice)
 		for _, spot in spots do
-			table.insert(taken, Vector3.new(spot[1], 0, spot[2]))
+			take(spot[1], spot[2], 12)
 		end
 	end
 
@@ -42,13 +54,59 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 		if Land.RegionAt(x, z) ~= "Fen" or not Field.IsFree(x, z, radius) then
 			return false
 		end
-		for index, at in taken do
-			if Vector3.new(at.X - x, 0, at.Z - z).Magnitude < radius + (if index == 1 then 34 else 12) then
+		for _, thing in taken do
+			if Vector3.new(thing.At.X - x, 0, thing.At.Z - z).Magnitude < radius + thing.Room then
 				return false
 			end
 		end
 		return true
 	end
+	-- The nearest dry, level and free ground to a wanted place, looking outwards in rings
+	local function settle(wanted: { number }, radius: number, slope: number): Vector3?
+		for ring = 0, 9 do
+			for step = 1, if ring == 0 then 1 else 8 do
+				local angle = step * math.pi / 4 + ring * 0.4
+				local x, z = wanted[1] + math.cos(angle) * ring * 14, wanted[2] + math.sin(angle) * ring * 14
+				local at = Field.At(x, z)
+				local dry = at.Y > SURFACE + 2.5 and Land.HeightAt(x + radius, z) > SURFACE + 1
+				if dry and Land.SlopeAt(x, z) <= slope and isOpen(x, z, radius) then
+					take(x, z, radius)
+					return at
+				end
+			end
+		end
+		return nil
+	end
+
+	local scenes = Kit.Folder(folder, "Scenes")
+	local umbrella = settle(UMBRELLA, 24, 0.2)
+	if umbrella then
+		FenScenes.Umbrella(Kit.Folder(scenes, "Umbrella"), umbrella, 0.9)
+	end
+	local yard = settle(CLAY_YARD, 14, 0.15)
+	if yard then
+		FenScenes.ClayYard(Kit.Folder(scenes, "ClayYard"), Field.Frame(yard.X, yard.Z, 0.6, 0.5), dice)
+	end
+	for index, wanted in HERB_RACKS do
+		local rack = settle(wanted, 10, 0.2)
+		if rack then
+			local racks = Kit.Folder(scenes, `HerbRack{index}`)
+			FenScenes.HerbRack(racks, Field.Frame(rack.X, rack.Z, index * 1.3, 0.4), dice)
+			FenScenes.RainCatcher(racks, Field.At(rack.X + 9, rack.Z + 8), 1.5, index * 2)
+		end
+	end
+	local trail = Kit.Folder(scenes, "LostBootTrail")
+	for index, wanted in STEPS do
+		local step = settle(wanted, 22, 0.09)
+		if step then
+			local frame = Field.Frame(step.X, step.Z, 0.1 + (index % 2) * 0.2, 1)
+			FenScenes.Footprint(trail, frame, index > 1, index % 2 == 0)
+			if index == 2 then
+				FenScenes.Boat(trail, frame * CFrame.new(-1, -0.2, -9) * CFrame.Angles(0, 0.8, 0))
+			end
+		end
+	end
+
 	-- A dry spot a little way from another one
 	local function near(at: Vector3, from: number, to: number, radius: number): Vector3?
 		for _ = 1, 5 do
@@ -116,10 +174,15 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 	end)
 
 	-- Puddles only where the ground is level, or they would hang in the air
-	local wet = Kit.Folder(folder, "Puddles")
+	local wet, pools = Kit.Folder(folder, "Puddles"), 0
 	Field.Scatter("Fen", dice, { Apart = 95, Radius = 12, Slope = 0.05, Most = 30 }, function(at: Vector3)
 		if isOpen(at.X, at.Z, 10) then
-			FenPlants.Puddle(wet, at, dice.Range(5, 9), dice)
+			pools += 1
+			if pools % 3 == 1 then
+				FenScenes.GlowPool(wet, at, dice.Range(6, 9), dice)
+			else
+				FenPlants.Puddle(wet, at, dice.Range(5, 9), dice)
+			end
 			if dice.Range(0, 1) < 0.5 then
 				FenPlants.Reeds(wet, at + Vector3.new(dice.Range(-7, 7), -0.5, 6), at.Y, dice)
 			end

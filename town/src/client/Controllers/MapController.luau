@@ -125,6 +125,9 @@ local function refreshSigns()
 	sign({ Id = MOSS, X = mossX, Y = mossY, Look = "Moss", Icon = "Golem" })
 	for _, id in ids do
 		local place = DiscoveryConfig[id]
+		if place.Deed then
+			continue -- a rune, no place
+		end
 		local x, y = MapLayout.At(place.Position.X, place.Position.Z)
 		if place.Waystone then
 			local stone: MapView.Stone = { Id = id, Name = regionName(id), X = x, Y = y, Found = isFound(id) }
@@ -421,8 +424,9 @@ function MapController:Init(loaded: { [string]: any })
 		key.Apply(MapLayout.Key(width, height, touch), KEY_NAMES[input])
 		region.Apply(MapLayout.Region(width, height, touch))
 	end)
-	key = MapView.Key(low.Root, toggle)
-	key.SetVisible(false)
+	local made: any = MapView.Key(low.Root, toggle)
+	made.SetVisible(false)
+	key = made
 	region = MapView.Region(low.Root)
 	local sheet = Screen.Mount("TownMap", 9, function(width: number, height: number)
 		view.Apply(width, height)
