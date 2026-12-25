@@ -79,12 +79,16 @@ local Events: { [string]: string } = {
 	Discovery = "Unlock",
 	RequestDone = "Collect",
 	ExpeditionBack = "Collect",
+	CaravanBack = "Collect",
+	RealmMet = "Unlock",
+	RealmFriend = "Unlock",
 	DistrictUnlocked = "Unlock",
 	TierUp = "Unlock",
 	RankUp = "Unlock",
 	CastleUp = "Castle",
 	HeartGrew = "Stronger",
 	Powered = "Stronger",
+	Linked = "Unlock",
 }
 
 local JuiceConfig = {

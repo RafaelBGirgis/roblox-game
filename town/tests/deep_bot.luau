@@ -28,10 +28,11 @@ return function(h)
 
 	-- `skill`: how often a warning is seen in time. Returns what came home, falls, blows taken.
 	-- `hunt`: only the guardian counts, from the edge of its hollow until one of the two falls; no way back to the light.
-	local function play(number, strength, skill, minutes, seed, hunt)
+	-- `party`: see DeepSim.Party; the hero calls the rune as soon as a creature is near.
+	local function play(number, strength, skill, minutes, seed, hunt, party)
 		local level = DeepSim.NewLevel(number, seed, seed)
 		local dice = DeepMap.Dice(seed + 99)
-		local miner = DeepSim.NewMiner(1, power(strength))
+		local miner = DeepSim.NewMiner(1, power(strength), nil, party)
 		DeepSim.Enter(level, miner, level.Map.Entry)
 		local home, falls, hurts, beaten, seen = {}, 0, 0, 0, {}
 		local field, fieldAt, goal = nil, 0, nil
@@ -177,6 +178,9 @@ return function(h)
 					elseif goal == "Heal" or goal == "Bank" and bag == 0 then
 						goal = nil
 					end
+					if foe and party and nearest < 40 then
+						DeepSim.Skill(level, 1)
+					end
 					if foe then
 						local far = math.max(0.01, nearest)
 						if nearest < RULES.Hit.Reach + DeepConfig.Mobs[foe.Kind].Radius - 2 then
@@ -255,6 +259,8 @@ return function(h)
 			Most = mostSteps,
 			Won = won,
 			Seconds = level.Clock,
+			Miner = miner,
+			Level = level,
 		}
 	end
 

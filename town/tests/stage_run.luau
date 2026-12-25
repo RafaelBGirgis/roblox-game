@@ -513,7 +513,8 @@ for index, one in { { ME, "own" }, { OTHER, "another's" } } do
 	local lights = 0
 	for _, thing in mouth:GetDescendants() do
 		lights += if thing:IsA("PointLight") then 1 else 0
-		if thing:IsA("BasePart") and thing.Transparency > 0 then
+		-- Only the core that everything hangs on is there without being seen
+		if thing:IsA("BasePart") and thing.Transparency > 0 and thing.Size.X > 0.06 * SCALE then
 			far += 1
 		end
 	end

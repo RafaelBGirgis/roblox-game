@@ -364,6 +364,7 @@ for _, name in
 do
 	controllers[name] = Loader.Require(`src/client/Controllers/{name}.luau`)
 end
+controllers.LoadingController = { Open = false } -- the cover has gone
 controllers.DeepController = {
 	Changed = Stub.Signal(),
 	NearChanged = Stub.Signal(),

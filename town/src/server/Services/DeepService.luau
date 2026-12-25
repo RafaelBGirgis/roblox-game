@@ -1,9 +1,9 @@
 --!strict
--- The Deep: takes golems down and brings them home, runs a level while somebody is on it, and tells clients what
+-- The Deep: takes a hero and their party down and brings them home, runs a level while somebody is on it, and tells clients what
 -- happens. The rules are in Shared/Sim/DeepSim; clients only send where they want to go and which way they strike.
 --
--- A level belongs to everybody who is on it. The camp needs no simulation. Whoever loses the body down here gets the
--- next one in the camp.
+-- A level belongs to everybody who is on it. The camp needs no simulation. Whoever loses the body down here is the golem
+-- again, and the party goes home.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,13 +16,15 @@ local DeepSim = require(Shared.Sim.DeepSim)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
 local Meshes = require(Shared.Meshes)
-local TownConfig = require(Shared.Config.TownConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
+local PartyConfig = require(Shared.Config.PartyConfig)
 
 local DeepDoor = require(script.Parent.Parent.World.DeepDoor)
 
 local RULES = DeepConfig.Rules
 local CAMP = DeepConfig.Camp
 local UP = Vector3.yAxis
+local LEARN_SECONDS = 3 -- between two looks at what a hero has learned
 
 type Goods = { [string]: number }
 type Stash = { Level: number, X: number, Z: number, Until: number, Goods: Goods }
@@ -42,6 +44,10 @@ type Session = {
 	StateAt: number,
 	NewMap: boolean, -- the client has not got the map yet
 	Counted: { Mined: number, Beaten: number },
+	Party: DeepSim.Party,
+	PartyId: number, -- of the town's expedition
+	HeroShare: number, -- of the way to the hero's next level
+	LearnAt: number,
 }
 
 local DeepService = { Priority = 65 }
@@ -52,6 +58,7 @@ local levels: { [number]: DeepSim.Level } = {}
 local emptySince: { [number]: number } = {}
 local carried: { [Player]: Goods } = {} -- what did not fit into the stores waits in the bag for the next visit
 local movesAt = 0
+local bringing: { [Player]: boolean } = {} -- on their way down
 
 local function try(what: string, action: () -> ())
 	local ok, problem = pcall(action)
@@ -70,8 +77,9 @@ end
 
 -- Bodies -----------------------------------------------------------------------------------------------------------
 
-local function hostOf(player: Player): Model?
-	local host: Model? = services.BodyService:GetHost(player)
+-- The hero's body, while there is one and it lives
+local function heroOf(player: Player): Model?
+	local host = if services.BodyService:IsHero(player) then player.Character else nil
 	if host == nil then
 		return nil
 	end
@@ -111,7 +119,6 @@ end
 local function setBody(session: Session)
 	local player = session.Player
 	services.BodyService:SetFighting(player, true) -- no sitting, no quakes, doors shut
-	services.BodyService:HoldScale(player, TownConfig.Tiers[1].Scale, true) -- everybody is the same size down here
 	services.BodyService:SetSpeedShare(player, if session.Miner.Down then 0 else 1)
 end
 
@@ -231,11 +238,13 @@ local function bank(session: Session, now: number)
 end
 
 -- Asks for the sculptures of a place, and of the levels one can go to from there.
-local function wantSculptures(session: Session, number: number)
+local function wantSculptures(player: Player, number: number)
+	Meshes.Want("CityHero")
+	Meshes.Want("CityPeople")
 	for _, set in DeepConfig.Sets.Always do
 		Meshes.Want(set)
 	end
-	local next = if number == 0 then services.TownService:GetDeepest(session.Player) else number + 1
+	local next = if number == 0 then services.TownService:GetDeepest(player) else number + 1
 	for _, level in { math.max(number, 1), next } do
 		local set = DeepConfig.Sets.Levels[level]
 		if set then
@@ -246,7 +255,7 @@ end
 
 -- To the camp (0) or a level, whatever was before.
 local function go(session: Session, number: number)
-	wantSculptures(session, number)
+	wantSculptures(session.Player, number)
 	local miner = session.Miner
 	local before = levels[session.Level]
 	if before then
@@ -285,34 +294,65 @@ end
 
 -- Coming and going -----------------------------------------------------------------------------------------------------
 
-local function enter(player: Player)
-	local host = hostOf(player)
-	if host == nil or services.TownService:GetState(player.UserId) == nil then
+-- A hero of this town leads people down, straight to a level. Says why not, if it can't be.
+local function lead(player: Player, number: number, hero: string, crew: KingdomTypes.Crew)
+	if sessions[player] or bringing[player] then
+		return
+	end
+	local golem, town = services.BodyService:GetHost(player), services.TownService
+	local humanoid = if golem then golem:FindFirstChildOfClass("Humanoid") else nil
+	if golem == nil or (humanoid and humanoid.Health <= 0) or town:GetState(player.UserId) == nil then
 		notify(player, "Your golem is not ready yet.", "Bad")
 		return
-	end
-	if services.BattleService and services.BattleService:IsFighting(player.UserId) then
+	elseif services.BattleService and services.BattleService:IsFighting(player.UserId) then
 		notify(player, "Finish your fight first.", "Bad")
 		return
-	elseif host:GetAttribute("Sitting") then
-		notify(player, "Stand up first, your people are still building.", "Bad")
+	elseif services.BoardingService and services.BoardingService:Boarders(player.UserId) > 0 then
+		notify(player, "Soldiers are on your golem. See to them first.", "Bad")
 		return
 	end
-	local unlocks: any = services.UnlockService
-	local shut: string? = if unlocks then unlocks:Refusal(player, "Deep") else nil
-	if shut then
-		notify(player, shut, "Info")
+	if services.InsideService then
+		services.InsideService:Leave(player)
+	end
+	local id, reason = town:LeadParty(player, number, hero, crew)
+	if id == nil then
+		notify(player, reason or "They can't go now.", "Bad")
 		return
 	end
-	local miner =
-		DeepSim.NewMiner(player.UserId, services.TownService:GetPower(player), services.TownService:GetFinds(player))
+	bringing[player] = true
+	local level = levelOf(number)
+	local entry = level.Map.Entry
+	local at = DeepPlace.ToWorld(number, entry.X, entry.Z)
+	local ok, done, why = pcall(function(): (boolean, string?)
+		return services.BodyService:BecomeHero(
+			player,
+			CFrame.new(at),
+			{ Kind = hero, Size = PartyConfig.Size, Speed = PartyConfig.HeroSpeed }
+		)
+	end)
+	bringing[player] = nil
+	if not ok or not done then
+		town:ReturnParty(player, id, {})
+		if ok then
+			notify(player, why or "Your golem is not ready yet.", "Bad")
+		else
+			warn(`[DeepService] {player.Name} setting out: {done}`)
+			try("back to the golem", function()
+				services.BodyService:BecomeGolem(player)
+			end)
+		end
+		return
+	end
+	local heroLevel, share = town:TeachHero(player, hero, 0)
+	local party: DeepSim.Party = { Hero = hero, Level = heroLevel, Crew = crew }
+	local miner = DeepSim.NewMiner(player.UserId, town:GetPower(player), town:GetFinds(player), party)
 	miner.Bag = carried[player] or {}
 	carried[player] = nil
 	local session: Session = {
 		Player = player,
 		Miner = miner,
 		Level = 0,
-		Host = host,
+		Host = heroOf(player),
 		SettledAt = 0,
 		SeenAt = 0,
 		RockFor = 0,
@@ -324,14 +364,41 @@ local function enter(player: Player)
 		StateAt = 0,
 		NewMap = true,
 		Counted = { Mined = 0, Beaten = 0 },
+		Party = party,
+		PartyId = id,
+		HeroShare = share,
+		LearnAt = 0,
 	}
 	sessions[player] = session
-	services.BodyService:SetSitting(player, false)
 	setBody(session)
-	go(session, 0)
+	go(session, number)
 end
 
--- Everything back as it was: size, speed, sun.
+-- For TownService, which has looked at what the client sent.
+function DeepService:Lead(player: Player, number: number, hero: string, crew: KingdomTypes.Crew)
+	try(`{player.Name} leading a party`, function()
+		lead(player, number, hero, crew)
+	end)
+end
+
+-- What the hero has learned since the last time goes to the town.
+local function learn(session: Session)
+	local miner, party = session.Miner, session.Party
+	local learned = miner.Learned
+	if learned <= 0 then
+		return
+	end
+	miner.Learned = 0
+	local level, share = services.TownService:TeachHero(session.Player, party.Hero, learned)
+	session.HeroShare = share
+	if level > party.Level then
+		party.Level = level
+		tell(session, { Kind = "LevelUp", Id = miner.Id, Name = party.Hero, Amount = level, X = miner.X, Z = miner.Z })
+		session.StateAt = 0
+	end
+end
+
+-- The party is home and the player is the golem again, where it sat.
 local function release(session: Session)
 	local player = session.Player
 	if sessions[player] ~= session then
@@ -342,6 +409,10 @@ local function release(session: Session)
 		DeepSim.Leave(level, session.Miner.Id)
 	end
 	count(session)
+	try("the party", function()
+		learn(session)
+		services.TownService:ReturnParty(player, session.PartyId, session.Miner.Hurt)
+	end)
 	sessions[player] = nil
 	if player.Parent ~= Players then
 		return
@@ -352,14 +423,8 @@ local function release(session: Session)
 	try("body", function()
 		services.BodyService:SetFighting(player, false)
 	end)
-	try("size", function()
-		services.BodyService:HoldScale(player, nil, true)
-	end)
-	try("way home", function()
-		if hostOf(player) then
-			local out, door = DeepConfig.Door.Out, DeepConfig.Door.Position
-			services.BodyService:Teleport(player, CFrame.lookAt(out, out + (out - door)))
-		end
+	try("the golem", function()
+		services.BodyService:BecomeGolem(player)
 	end)
 	Remotes.FireClient("DeepState", player, {})
 end
@@ -381,15 +446,7 @@ local function onEnter(player: Player, number: unknown)
 	end
 	local goal = number :: number
 	local session = sessions[player]
-	if session == nil then
-		if goal == 0 then
-			try(`{player.Name} going down`, function()
-				enter(player)
-			end)
-		end
-		return
-	end
-	if session.Miner.Down or goal == session.Level or os.clock() < session.SettledAt then
+	if session == nil or session.Miner.Down or goal == session.Level or os.clock() < session.SettledAt then
 		return
 	end
 	if session.Level == 0 then
@@ -455,6 +512,21 @@ local function onDash(player: Player, direction: unknown)
 	end
 end
 
+local function onSkill(player: Player)
+	local session = sessions[player]
+	local level = if session then levels[session.Level] else nil
+	if session and level then
+		DeepSim.Skill(level, session.Miner.Id)
+	end
+end
+
+-- Somebody puts a party together: what they are going to see takes a while to make
+local function onLook(player: Player)
+	if sessions[player] == nil and services.TownService:GetState(player.UserId) then
+		wantSculptures(player, 0)
+	end
+end
+
 -- For TownService: the anvil stands in the camp.
 local function mayUseAnvil(player: Player): (boolean, string?)
 	local session = sessions[player]
@@ -479,6 +551,14 @@ local function mapFor(level: DeepSim.Level): (DeepMap.Map, { number }, { number 
 		siteLeft[index] = site.Left / (DeepConfig.Levels[level.Number].Sites[site.Kind].Toughness or 1)
 	end
 	return map, left, siteLeft
+end
+
+local function standing(miner: DeepSim.Miner): { [string]: number }
+	local up: { [string]: number } = {}
+	for _, mate in miner.Mates do
+		up[mate.Kind] = (up[mate.Kind] or 0) + 1
+	end
+	return up
 end
 
 local function sendState(session: Session, now: number)
@@ -522,6 +602,14 @@ local function sendState(session: Session, now: number)
 			}
 			else nil,
 		Finds = service:GetFinds(session.Player),
+		Party = {
+			Hero = session.Party.Hero,
+			Level = session.Party.Level,
+			Share = session.HeroShare,
+			Skill = if level then math.max(0, miner.SkillAt - level.Clock) else 0,
+			Up = standing(miner),
+			Hurt = miner.Hurt,
+		},
 		Friends = friends,
 	}
 	Remotes.FireClient("DeepState", session.Player, state)
@@ -564,6 +652,8 @@ local function react(session: Session, event: DeepSim.Event, now: number)
 		or event.Kind == "Loot"
 		or event.Kind == "Lit"
 		or event.Kind == "Dark"
+		or event.Kind == "Skill"
+		or event.Kind == "MateDown"
 	then
 		session.StateAt = 0
 	end
@@ -574,29 +664,23 @@ end
 local function stepSession(session: Session, dt: number, now: number)
 	local player, miner = session.Player, session.Miner
 	local before = session.Host
-	session.Host = hostOf(player)
+	session.Host = heroOf(player)
 	local host = session.Host
-	if host == nil then
-		-- Reset or lost the body: that is a fall, not a way out
-		if before and session.Level > 0 and not miner.Down then
-			drop(session)
-			local level = levels[session.Level]
-			if level then
-				DeepSim.Leave(level, miner.Id)
-			end
-			session.Level = 0
-			session.NewMap = true
-			session.StateAt = 0
-			miner.Health = miner.Stats.Health
+	if host == nil or host ~= before then
+		-- Reset or lost the body: that is a fall, and the party goes home without its hero
+		if session.Level > 0 and not miner.Safe then
+			DeepSim.Spill(miner, RULES.StashShare)
 		end
+		release(session)
+		notify(player, "Your people came home without you.", "Info")
 		return
-	end
-	if host ~= before then
-		setBody(session)
-		go(session, 0)
 	end
 	read(session, levels[session.Level], now)
 
+	if now >= session.LearnAt then
+		session.LearnAt = now + LEARN_SECONDS
+		learn(session)
+	end
 	DeepSim.SetPower(miner, services.TownService:GetPower(player), services.TownService:GetFinds(player))
 	if session.UpAt and now >= session.UpAt then
 		session.UpAt = nil
@@ -608,6 +692,10 @@ local function stepSession(session: Session, dt: number, now: number)
 	end
 	if session.Level == 0 then
 		miner.Health = math.min(miner.Stats.Health, miner.Health + miner.Stats.Heal * RULES.LiftHeal * dt)
+		for _, mate in miner.Mates do
+			local more = mate.MaxHealth * PartyConfig.Heal * miner.Mend * RULES.LiftHeal * dt
+			mate.Health = math.min(mate.MaxHealth, mate.Health + more)
+		end
 	end
 	if session.Level == 0 or (miner.Safe and not miner.Down) then
 		bank(session, now)
@@ -657,6 +745,11 @@ end
 local function stepLevel(level: DeepSim.Level, here: { Session }, dt: number, now: number, sendMoves: boolean)
 	local events = DeepSim.Step(level, dt)
 	local moves = if sendMoves then DeepPlace.PackMoves(level.Mobs) else nil
+	local parties: { { any } } = {}
+	for _, session in if sendMoves then here else {} do
+		table.insert(parties, session.Miner.Mates)
+	end
+	local crew = if sendMoves then DeepPlace.PackCrew(parties) else nil
 	for _, session in here do
 		local id = session.Miner.Id
 		local own: { DeepSim.Event } = {}
@@ -677,6 +770,7 @@ local function stepLevel(level: DeepSim.Level, here: { Session }, dt: number, no
 		end
 		if moves then
 			Remotes.FireClient("DeepMoves", session.Player, moves)
+			Remotes.FireClient("DeepCrew", session.Player, crew)
 		end
 	end
 end
@@ -769,6 +863,8 @@ function DeepService:Start()
 	Remotes.OnServerEvent("DeepLeave", onLeave)
 	Remotes.OnServerEvent("DeepHit", onHit)
 	Remotes.OnServerEvent("DeepDash", onDash)
+	Remotes.OnServerEvent("DeepSkill", onSkill)
+	Remotes.OnServerEvent("PartyLook", onLook)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		DeepService:GoHome(player)
 		carried[player] = nil

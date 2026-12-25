@@ -15,6 +15,8 @@ local Core = require(script.Parent.Kingdom.Core)
 local Digging = require(script.Parent.Kingdom.Digging)
 local Economy = require(script.Parent.Kingdom.Economy)
 local Expeditions = require(script.Parent.Expeditions)
+local Parties = require(script.Parent.Parties)
+local Trade = require(script.Parent.Trade)
 local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
@@ -30,6 +32,7 @@ local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local CliffConfig = require(script.Parent.Parent.Config.CliffConfig)
 local Cliffs = require(script.Parent.Parent.Cliffs)
 local Mass = require(script.Parent.Parent.Mass)
+local LinkConfig = require(script.Parent.Parent.Config.LinkConfig)
 local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
@@ -96,7 +99,9 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Power = power,
 		Mass = {},
 		Cliffs = {},
+		Links = {},
 		Expeditions = {},
+		Trade = Trade.new(),
 		Army = {},
 		Tier = 1,
 		Culture = { Sun = 0, Rain = 0, Sea = 0, Peak = 0, Wind = 0, Rest = 0 },
@@ -122,6 +127,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Deepest = 0,
 			Finds = 0,
 			Expeditions = 0,
+			Caravans = 0,
 			Dug = 0,
 		},
 	}
@@ -161,6 +167,10 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 		Life.Welcome(state, memory, 1, events)
 	end
 	for _, event in Expeditions.Step(state, dt) do
+		table.insert(events, event)
+	end
+	local spot = memory.Spot
+	for _, event in Trade.Step(state, dt, if spot then spot.X else nil, if spot then spot.Z else nil) do
 		table.insert(events, event)
 	end
 	Requests.Step(state, memory, sensors, dt, events)
@@ -902,6 +912,54 @@ function KingdomSim.SettleCliff(state: KingdomState, part: string, kind: string?
 	return true, nil
 end
 
+-- What the next level of a bridge or stairs costs; nil when there is none.
+function KingdomSim.LinkCost(state: KingdomState, link: string): Goods?
+	local built: { [string]: number } = state.Links or {}
+	local level = LinkConfig.Levels[(built[link] or 0) + 1]
+	return if LinkConfig.Links[link] and level then level.Cost else nil
+end
+
+function KingdomSim.CanLink(state: KingdomState, link: string): (boolean, string?)
+	local config = LinkConfig.Links[link]
+	if config == nil then
+		return false, "Nothing leads there."
+	end
+	local cost = KingdomSim.LinkCost(state, link)
+	if cost == nil then
+		return false, "It can't get any better."
+	end
+	if ((state.Links or {})[link] or 0) == 0 then
+		local allowed, reason = Grid.CanLink(state, link)
+		if not allowed then
+			return false, reason
+		end
+	end
+	return Core.CanPay(state, cost, 0)
+end
+
+-- Builds a bridge or stairs between two towns, or its next level. Both ends become road.
+function KingdomSim.Link(state: KingdomState, link: string): (boolean, string?)
+	local allowed, reason = KingdomSim.CanLink(state, link)
+	if not allowed then
+		return false, reason
+	end
+	Core.Pay(state, KingdomSim.LinkCost(state, link) :: Goods, 0)
+	local links = table.clone(state.Links or {})
+	local level = (links[link] or 0) + 1
+	links[link] = level
+	state.Links = links
+	if level == 1 then
+		local a, b = Grid.LinkEnds(link)
+		for _, place in { a, b } do
+			local land = state.Land[place.Grid]
+			land.Cells = Grid.Set(land.Cells, place.Cell, "r")
+		end
+	end
+	Core.Refresh(state)
+	table.insert(Core.Memory(state).Pending, { Kind = "Linked", Id = link, Amount = level })
+	return true, nil
+end
+
 -- The heart grows by one level (INNER.md): it needs heart shards found in the caves, and goods.
 function KingdomSim.GrowHeart(state: KingdomState): (boolean, string?)
 	local done, reason = Inner.GrowHeart(state)
@@ -919,9 +977,47 @@ function KingdomSim.Send(state: KingdomState, place: string, people: number, sec
 	return Expeditions.Send(state, place, people, seconds)
 end
 
+-- A party into the mine, without its player (Sim/Parties).
+function KingdomSim.SendParty(
+	state: KingdomState,
+	level: number,
+	hero: string,
+	crew: KingdomTypes.Crew,
+	seconds: number
+): (boolean, string?)
+	return Parties.Send(state, level, hero, crew, seconds)
+end
+
 -- May also have something to say when it worked: that the rest has to wait for room.
 function KingdomSim.Unpack(state: KingdomState, expeditionId: number): (boolean, string?)
 	return Expeditions.Unpack(state, expeditionId)
+end
+
+-- Where the golem stands above ground: caravans set out from there, and find it there when they come home.
+function KingdomSim.StandAt(state: KingdomState, x: number, z: number)
+	Core.Memory(state).Spot = { X = x, Z = z }
+end
+
+-- A caravan to one of the little kingdoms (TRADE.md). `back`: "Coins" or a good they sell.
+function KingdomSim.SendCaravan(
+	state: KingdomState,
+	realm: string,
+	good: string,
+	back: string,
+	again: boolean
+): (boolean, string?)
+	local spot = Core.Memory(state).Spot
+	return Trade.Send(state, realm, good, back, again, if spot then spot.X else 0, if spot then spot.Z else 0)
+end
+
+function KingdomSim.CaravanAgain(state: KingdomState, id: number, again: boolean): (boolean, string?)
+	return Trade.SetAgain(state, id, again)
+end
+
+function KingdomSim.MeetRealm(state: KingdomState, realm: string)
+	for _, event in Trade.Meet(state, realm) do
+		table.insert(Core.Memory(state).Pending, event)
+	end
 end
 
 -- One more soldier of a kind of BoardingConfig.Trained, for the barracks.
@@ -999,6 +1095,9 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	end
 	Digging.Away(state, seconds)
 	if seconds < SaveConfig.AwayFromSeconds then
+		for _, event in Trade.Step(state, seconds) do
+			table.insert(Core.Memory(state).Pending, event)
+		end
 		return
 	end
 	local memory = Core.Memory(state)
@@ -1035,6 +1134,9 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	state.Coins += math.floor(
 		math.max(0, state.CoinsPerMinute) * math.min(seconds / 60, KINGDOM.AwayCoinMinutes * math.sqrt(share))
 	)
+	for _, event in Trade.Away(state, seconds, made) do
+		table.insert(memory.Pending, event)
+	end
 	Plans.Away(state)
 	table.insert(memory.Pending, {
 		Kind = "Away",

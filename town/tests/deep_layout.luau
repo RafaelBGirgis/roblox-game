@@ -84,13 +84,18 @@ for _, size in SIZES do
 		rects["Way" .. index] = rect
 	end
 	apart(where, rects, w, h)
-	for _, name in { "Hit", "Dash", "Near", "Leave" } do
+	for _, name in { "Hit", "Dash", "Skill", "Near", "Leave" } do
 		thumb(`{where} {name}`, mine[name])
 	end
 	check(mine.Hit.W > mine.Dash.W or not touch, `{where}: Hit is not the largest key`)
 	-- What is there for a moment covers no key
 	for _, name in { "Banner", "Confirm" } do
-		apart(`{where} {name}`, { Over = mine[name], Hit = mine.Hit, Dash = mine.Dash, Leave = mine.Leave }, w, h)
+		apart(
+			`{where} {name}`,
+			{ Over = mine[name], Hit = mine.Hit, Dash = mine.Dash, Skill = mine.Skill, Leave = mine.Leave },
+			w,
+			h
+		)
 	end
 	apart(where, { Down = mine.Down }, w, h)
 	-- The golem is in the middle: nothing that stays covers it
@@ -222,7 +227,7 @@ end
 local DeepView = load(node("src/client/Ui/DeepView"))
 local calls = {}
 local actions = {}
-for _, name in { "Enter", "HitDown", "HitUp", "Dash", "Leave", "Use", "Go", "Buy", "Closed" } do
+for _, name in { "Enter", "HitDown", "HitUp", "Dash", "Skill", "Leave", "Use", "Go", "Buy", "Closed" } do
 	actions[name] = function(value)
 		table.insert(calls, name .. (if value then " " .. tostring(value) else ""))
 	end
@@ -240,6 +245,14 @@ local function stateOf(changes)
 		Deepest = 3,
 		Power = { Skin = 5, Fists = 4, Pick = 3, Bag = 2 },
 		Goods = { Ore = 60, Coal = 9, Stone = 140, Wood = 90, Gems = 2, Iron = 3, Tools = 1 },
+		Party = {
+			Hero = "Fieldstone",
+			Level = 4,
+			Share = 0.4,
+			Skill = 0,
+			Up = { Spears = 3, Settlers = 4 },
+			Hurt = { Spears = 2 },
+		},
 		Friends = {},
 		Finds = 1 + 2 + 4 + 16 + 128,
 	}
@@ -365,7 +378,7 @@ for _, size in SIZES do
 	check(not view.IsOpen(), "the lift stays open on the way down")
 	view.Near("Lift")
 	view.State(stateOf({ Danger = 7.6, Health = 30 }))
-	view.Tick({ Hit = 0.3, Dash = 0.5 }, {
+	view.Tick({ Hit = 0.3, Dash = 0.5, Skill = 8 }, {
 		{ Name = "Lift", Angle = 0.7, Far = 230 },
 		{ Name = "Shaft", Angle = -2, Far = 611 },
 		{ Name = "Stash", Angle = 3, Far = 84 },
@@ -384,7 +397,7 @@ for _, size in SIZES do
 	check(calls[1] == "Leave", "yes does not leave")
 	view.Down(3)
 	view.Boss(nil)
-	view.Tick({ Hit = 0, Dash = 0 }, {})
+	view.Tick({ Hit = 0, Dash = 0, Skill = 0 }, {})
 	save("down", true)
 	view.State(
 		stateOf({ Power = { Skin = 20, Fists = 20, Pick = 15, Bag = 10, Core = 10 }, Bag = { Gems = 99 }, BagMost = 99 })

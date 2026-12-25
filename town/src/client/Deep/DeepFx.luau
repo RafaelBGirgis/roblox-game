@@ -3,6 +3,7 @@
 -- spores and falling rocks, dust, numbers, and pieces of ore flying into the bag. Decides nothing. Mobs and veins
 -- themselves are drawn by DeepMobs and DeepWorld.
 local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -10,6 +11,7 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local PartyConfig = require(Shared.Config.PartyConfig)
 
 local Client = script.Parent.Parent
 local DeepAreas = require(script.Parent.DeepAreas)
@@ -21,8 +23,7 @@ local Poses = require(Client.Battle.Poses)
 local Theme = require(Client.Ui.Theme)
 
 type Event = DeepSim.Event
-type Thing =
-	{ Parts: { BasePart }, Age: number, Mark: number?, Step: (thing: Thing, age: number, dt: number) -> boolean }
+type Thing = { Parts: { BasePart }, Age: number, Mark: number?, Step: (thing: Thing, age: number, dt: number) -> boolean }
 type Popup = { Part: Part, Gui: BillboardGui, Label: TextLabel, Until: number, From: Vector3 }
 
 local DeepFx = {}
@@ -48,9 +49,10 @@ function DeepFx.Start(controllers: { [string]: any }, userId: number)
 	sounds = controllers.SoundController
 	cameras = controllers.CameraController
 	me = userId
-	local store: any = controllers.TownStore
+	-- The heroes themselves: the golems sit in the world above
 	hostOf = function(id: number?): Model?
-		return if id then store.HostOf(id) else nil
+		local player = if id then Players:GetPlayerByUserId(id) else nil
+		return if player then player.Character else nil
 	end
 end
 
@@ -480,6 +482,64 @@ local function glow(at: Vector3, radius: number, seconds: number)
 	end)
 end
 
+-- A hero's rune: a ring of light runs out over the ground, and what lasts leaves a circle that fades with it.
+local function rune(event: Event, at: Vector3)
+	local hero = PartyConfig.Heroes[event.Name or ""]
+	if hero == nil then
+		return
+	end
+	local skill = hero.Skill
+	local radius, color = event.Radius or skill.Radius, skill.Color
+	for ring = 1, 2 do
+		local parts: { BasePart } = {}
+		local disc = take(parts, "Cylinder", Vector3.new(0.3, 2, 2), color, 0.35)
+		if disc == nil then
+			return
+		end
+		disc.Material = Enum.Material.Neon
+		local wait = (ring - 1) * 0.14
+		add(parts, function(_, age)
+			local share = math.clamp((age - wait) / 0.5, 0, 1)
+			local wide = radius * 2 * (1 - (1 - share) ^ 3)
+			disc.Size = Vector3.new(0.3, math.max(2, wide), math.max(2, wide))
+			disc.Transparency = 0.45 + 0.55 * share
+			PartPool.Move(disc, CFrame.new(at + UP * (0.3 + ring * 0.15)) * FLAT)
+			return share < 1
+		end)
+	end
+	-- Sparks that rise in a circle
+	local sparks = few(12)
+	for index = 1, sparks do
+		local parts: { BasePart } = {}
+		local spark = take(parts, "Block", Vector3.new(0.9, 3.4, 0.9), color, 0)
+		if spark == nil then
+			return
+		end
+		spark.Material = Enum.Material.Neon
+		local angle = index / sparks * math.pi * 2
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		add(parts, function(_, age)
+			local share = age / 0.8
+			spark.Transparency = share * share
+			PartPool.Move(spark, CFrame.new(at + out * radius * (0.2 + 0.6 * share) + UP * (3 + 16 * share)))
+			return share < 1
+		end)
+	end
+	local seconds = event.Seconds
+	if seconds then
+		local parts: { BasePart } = {}
+		local pool = take(parts, "Cylinder", Vector3.new(0.3, radius * 2, radius * 2), color, 1)
+		if pool then
+			pool.Material = Enum.Material.Neon
+			PartPool.Move(pool, CFrame.new(at + UP * 0.2) * FLAT)
+			add(parts, function(_, age)
+				pool.Transparency = 0.86 + 0.14 * math.clamp(age / seconds, 0, 1) ^ 4
+				return age < seconds
+			end)
+		end
+	end
+end
+
 -- Pieces that fly into the bag ---------------------------------------------------------------------------------------
 
 local function collect(at: Vector3, goods: { [string]: number }, id: number)
@@ -611,8 +671,11 @@ function DeepFx.Event(event: Event)
 		burst(at, Color3.fromRGB(255, 226, 150), 3, 1.2, 34)
 		play("BattleHit", at)
 		if event.Id == me then
-			popup(at + UP * 6, tostring(event.Amount or 0), Theme.OnColor, 24)
-			Feel.Buzz("Tap")
+			-- A hero's own blows are the big numbers, those of their people the small ones
+			popup(at + UP * 6, tostring(event.Amount or 0), Theme.OnColor, if event.Mate then 16 else 24)
+			if event.Mate == nil then
+				Feel.Buzz("Tap")
+			end
 		end
 	elseif kind == "MobDown" then
 		local at = placeOf(event)
@@ -635,6 +698,31 @@ function DeepFx.Event(event: Event)
 			shake(math.clamp((event.Amount or 10) / 40, 0.3, 1))
 			Feel.Buzz("Quake")
 		end
+	elseif kind == "MateHurt" then
+		local at = placeOf(event) + UP * 7
+		burst(at, Color3.fromRGB(140, 136, 130), 2, 1.1, 26)
+		play("BattleClank", at)
+	elseif kind == "MateDown" then
+		local at = placeOf(event)
+		puff(at, 6, Color3.fromRGB(190, 172, 150))
+		play("BattleFall", at)
+		if event.Id == me then
+			popup(at + UP * 12, "Hurt!", Theme.Berry, 20)
+		end
+	elseif kind == "Skill" then
+		rune(event, placeOf(event))
+		play("Secret", placeOf(event))
+		if event.Id == me then
+			shake(0.5)
+			Feel.Buzz("Quake")
+		end
+	elseif kind == "LevelUp" and event.Id then
+		local host = hostOf(event.Id)
+		if host then
+			burst(chest(host), FOUND, 16, 1.8, 48)
+			popup(chest(host) + UP * 9, `Level {event.Amount or 1}!`, Theme.Honey, 30)
+			play("BigCheer", chest(host))
+		end
 	elseif kind == "Dodge" and event.Id then
 		local host = hostOf(event.Id)
 		if host then
@@ -643,7 +731,7 @@ function DeepFx.Event(event: Event)
 	elseif kind == "Dash" and event.Id then
 		local host = hostOf(event.Id)
 		if host then
-			puff(chest(host) - UP * 11, 6, Color3.fromRGB(170, 158, 140))
+			puff(chest(host) - UP * 8, 6, Color3.fromRGB(170, 158, 140))
 			play("BattleDash", chest(host))
 		end
 	elseif kind == "Down" and event.Id then

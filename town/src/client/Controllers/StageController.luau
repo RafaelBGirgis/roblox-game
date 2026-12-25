@@ -15,6 +15,7 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local Client = script.Parent.Parent
 local City = Client:WaitForChild("City")
 local Quality = require(Client:WaitForChild("Town").Quality)
+local Reveal = require(Client.Town.Reveal)
 local Settings = require(Client:WaitForChild("Ui").Settings)
 
 type KingdomState = KingdomTypes.KingdomState
@@ -41,6 +42,7 @@ local LOOK_SECONDS = 0.5
 local store: any = nil
 local hosts: { [number]: Model } = {} -- the body each kingdom was drawn on
 local picker: Quality.Picker
+local loading: any = nil -- LoadingController
 local chosen: Settings.Quality = "Auto"
 local level: Quality.Name = "Medium" -- drawn now
 local focused: GridId? = nil
@@ -147,7 +149,7 @@ function StageController.SetQuality(wanted: Settings.Quality)
 	useQuality(if wanted == "Auto" then Quality.Name(picker) else wanted)
 end
 
--- A building's model in a viewport, seen from its front corner. Cards and the town book use it.
+-- A building's model in a viewport, a moment after the card can be seen. Cards and the town book use it.
 function StageController.Preview(kind: string, viewport: ViewportFrame)
 	local config = CityConfig[kind]
 	local module = City:FindFirstChild("Models")
@@ -155,28 +157,20 @@ function StageController.Preview(kind: string, viewport: ViewportFrame)
 		return
 	end
 	local models = (require :: any)(module)
-	local ok, model = pcall(models.Build, kind, 1, "Full", 1, 1, if config.Place == "Cave" then "Cave" else "Deck")
-	if not ok then
-		warn(`[StageController] No picture of {kind}: {model}`)
-		return
-	end
-	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then
-			part.Anchored = true
+	Reveal.Picture(viewport, kind, function(): Model?
+		local model = models.Build(kind, 1, "Full", 1, 1, if config.Place == "Cave" then "Cave" else "Deck")
+		for _, part in model:GetDescendants() do
+			if part:IsA("BasePart") then
+				part.Anchored = true
+			end
 		end
-	end
-	model.Parent = viewport
-	local box, size = model:GetBoundingBox()
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 30
-	local distance = size.Magnitude / 2 / math.sin(math.rad(15)) * 0.92
-	camera.CFrame = CFrame.lookAt(box.Position + Vector3.new(0.56, 0.55, -0.83).Unit * distance, box.Position)
-	camera.Parent = viewport
-	viewport.CurrentCamera = camera
+		return model
+	end)
 end
 
 function StageController:Init(controllers: { [string]: any })
 	store = controllers.TownStore
+	loading = controllers.LoadingController
 	-- High is only for who picks it: a computer at a steady 60 may have nothing to spare for it, and we can't measure that
 	picker = Quality.new("Medium", "Medium")
 	local folder = Instance.new("Folder")
@@ -209,7 +203,10 @@ end
 function StageController:Start()
 	local broken = false
 	RunService.RenderStepped:Connect(function(dt: number)
-		if chosen == "Auto" and Quality.Step(picker, dt) then
+		-- New shapes hold the picture up, whatever the quality: that says nothing about how much this device can draw
+		if loading.Open or Reveal.Busy() then
+			Quality.Hold(picker)
+		elseif chosen == "Auto" and Quality.Step(picker, dt) then
 			Settings.SetMeasured(Quality.Name(picker))
 			useQuality(Quality.Name(picker))
 		end

@@ -56,12 +56,36 @@ env.Random = {
 	end,
 }
 
+-- Of the people's and heroes' meshes only the names matter here: deep.mjs gets their shapes from the sculptures
+local cityMeshes = {}
+Loader.Replace("src/shared/Meshes.luau", {
+	Want = function() end,
+	When = function() end,
+	Find = function(set)
+		return if set == "CityPeople" then {} else nil
+	end,
+	Get = function(set, name)
+		if set ~= "CityPeople" then
+			return nil
+		end
+		cityMeshes[name] = set
+		local part = Instance.new("Part")
+		part:SetAttribute("City", name)
+		return part
+	end,
+})
+
 local DeepConfig = Loader.Require("src/shared/Config/DeepConfig.luau")
 local DeepMap = Loader.Require("src/shared/Sim/DeepMap.luau")
 local DeepPlace = Loader.Require("src/shared/DeepPlace.luau")
 local DeepWorld = Loader.Require("src/client/Deep/DeepWorld.luau")
 local DeepModels = Loader.Require("src/client/Deep/DeepModels.luau")
 local DeepMobs = Loader.Require("src/client/Deep/DeepMobs.luau")
+local DeepParty = Loader.Require("src/client/Deep/DeepParty.luau")
+local DeepSim = Loader.Require("src/shared/Sim/DeepSim.luau")
+local Heroes = Loader.Require("src/shared/Config/CityMeshes/Hero.luau")
+local People = Loader.Require("src/shared/Config/CityMeshes/People.luau")
+local PartyConfig = Loader.Require("src/shared/Config/PartyConfig.luau")
 local DeepDoor = Loader.Require("src/server/World/DeepDoor.luau")
 local CELL = DeepConfig.Rules.Cell
 
@@ -79,6 +103,10 @@ local sculpted = {}
 MeshKit.Pretend = true
 
 local function shapeOf(part)
+	local city = part:GetAttribute("City")
+	if city then
+		return "Mesh:" .. city
+	end
 	local mesh = part:GetAttribute("Mesh")
 	if mesh then
 		sculpted[mesh] = true
@@ -342,6 +370,57 @@ for level = 1, 5 do
 end
 DeepWorld.Clear()
 
+-- A party against the guardian of level 1: the real rules, a few seconds in
+do
+	local level = DeepSim.NewLevel(1, 1, 7)
+	local map, config = level.Map, DeepConfig.Levels[1]
+	local crew = { Spears = 3, Archers = 2, Settlers = 4 }
+	local miner = DeepSim.NewMiner(1, {}, 0, { Hero = "Fieldstone", Level = 3, Crew = crew })
+	local bx, bz, far = longest(map, map.Arena.X, map.Arena.Z)
+	local reach = math.min(50, far - 44)
+	DeepSim.Enter(level, miner, { X = map.Arena.X + bx * reach, Z = map.Arena.Z + bz * reach })
+	DeepWorld.Enter(1, map, nil, "High")
+	DeepParty.Enter(1)
+	for frame = 1, 60 * 5 do
+		now += 1 / 60
+		if frame % 6 == 0 then
+			for _, event in DeepSim.Step(level, 0.1) do
+				DeepMobs.Event(1, event)
+				DeepParty.Event(event)
+			end
+			DeepMobs.Moves(1, DeepPlace.UnpackMoves(DeepPlace.PackMoves(level.Mobs)), now)
+			DeepParty.Moves(DeepPlace.UnpackCrew(DeepPlace.PackCrew({ miner.Mates })), now)
+		end
+		DeepMobs.Step(1 / 60)
+		DeepParty.Step(1 / 60)
+	end
+	local center = DeepPlace.Center(1)
+	local at = DeepPlace.ToWorld(1, miner.X, miner.Z) - center
+	local view = behind(at, -bx, -bz, 46, 34)
+	view.Extra = {}
+	local cell = 5 * PartyConfig.Size * 1.22
+	for _, piece in Heroes.HeroBram_1_1.Pieces do
+		local part = Instance.new("Part")
+		part.Size = piece.Size * cell
+		part.Color = roblox.Color3.new(1, 1, 1)
+		part:SetAttribute("City", piece.Mesh)
+		cityMeshes[piece.Mesh] = "CityHero"
+		local frame = DeepModels.Facing(at, -bx, -bz)
+		table.insert(view.Extra, { Part = part, At = frame * CFrame.new(piece.At * cell) })
+	end
+	capture("party", center, config, view)
+	print(`party: {#miner.Mates} of 9 stand after five seconds, {miner.Health} health`)
+	DeepParty.Clear()
+	DeepMobs.Clear()
+	DeepWorld.Enter(0, nil, nil, "High")
+	DeepParty.Enter(0)
+	DeepParty.Rest(crew)
+	DeepParty.Step(1 / 60)
+	capture("partyCamp", DeepPlace.Center(0), DeepConfig.Camp, { Eye = { 26, 30, 34 }, Look = { -18, 6, -4 } })
+	DeepParty.Clear()
+	DeepWorld.Clear()
+end
+
 -- Mobs in a row, then what they look like in action
 local row = { "Gnawling", "Spitcap", "Lurkstone", "Grumblehide", "Hollowheart" }
 local spots = { -58, -36, -14, 14, 58 }
@@ -462,8 +541,20 @@ print(`door: {count()} parts`)
 
 -- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are
 local meshes = {}
+local infos = {}
 for name in sculpted do
-	local info = MeshKit.Info(name)
+	infos[name] = MeshKit.Info(name)
+end
+for _, list in { People, Heroes } do
+	for _, asset in list do
+		for _, piece in asset.Pieces do
+			if cityMeshes[piece.Mesh] then
+				infos[piece.Mesh] = { Set = cityMeshes[piece.Mesh], Size = piece.Size }
+			end
+		end
+	end
+end
+for name, info in infos do
 	local text, piece = "", 1
 	while fs.isFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`) do
 		text ..= string.match(fs.readFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`), 'return "(.-)"')

@@ -220,22 +220,23 @@ end
 
 -- The sculpted body -------------------------------------------------------------------------------------------
 
--- The meshes of a kind if they are here; if not, they are on their way now
+-- The light meshes of a kind if they are here; if not, they are on their way now. Every golem starts in these: most screens
+-- never wear the full ones (GolemConfig.LightBeyond), and each shape costs time when it is first seen (client/Town/Reveal).
 local function meshesOf(kind: string): Instance?
 	local set = GolemConfig.Sculpted[kind]
 	if not set then
 		return nil
 	end
-	Meshes.Want(set)
 	Meshes.Want(set .. "Light")
-	return Meshes.Find(set)
+	Meshes.Want(set)
+	return Meshes.Find(set .. "Light")
 end
 
 -- Calls back when the meshes of a kind have arrived, so that a body in plain stones can be dressed again
 function Golem.WhenSculpted(kind: string, callback: () -> ())
 	local set = GolemConfig.Sculpted[kind]
 	if set then
-		Meshes.When(set, function(_: Folder)
+		Meshes.When(set .. "Light", function(_: Folder)
 			callback()
 		end)
 	end

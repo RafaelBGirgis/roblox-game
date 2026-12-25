@@ -6,6 +6,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local Parties = require(script.Parent.Parties)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
@@ -73,7 +74,7 @@ end
 
 -- The same by rank, for counting workers: first those the town has no work for, Settlers before the others.
 function Expeditions.OutByRank(state: KingdomState): { [KingdomTypes.Rank]: number }
-	local left = Expeditions.Out(state)
+	local left = Expeditions.Out(state) + Parties.Resting(state, "Settlers")
 	local out: { [KingdomTypes.Rank]: number } = {}
 	local ranks = PeopleConfig.Order :: { any }
 	for _, rank in ranks do
@@ -228,11 +229,13 @@ function Expeditions.Step(state: KingdomState, dt: number): { KingdomEvent }
 	if not (dt > 0) then
 		return events
 	end
+	Parties.Step(state, dt) -- first: whoever comes home hurt now has not rested yet
 	for _, expedition in state.Expeditions do
-		if expedition.Left > 0 then
+		if expedition.Left > 0 and not expedition.Led then
 			expedition.Left = math.max(0, expedition.Left - dt)
 			if expedition.Left < NEAR then
 				expedition.Left = 0
+				Parties.Back(state, expedition)
 				state.Totals.Expeditions = (state.Totals.Expeditions or 0) + 1
 				table.insert(events, { Kind = "ExpeditionBack", Id = expedition.Place, Amount = expedition.People })
 			end

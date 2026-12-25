@@ -46,10 +46,10 @@ function TownStore.All(): { [number]: any }
 	return states
 end
 
--- Whether this player walks inside their golem as a hero now: their character is not the golem then.
+-- Whether this player is a hero now, inside their golem or in the mine: their character is not the golem then.
 function TownStore.IsHero(): boolean
-	local hero = controllers.InsideController
-	return hero ~= nil and hero.IsInside() == true
+	local hero, deep = controllers.InsideController, controllers.DeepController
+	return (hero ~= nil and hero.IsInside() == true) or (deep ~= nil and deep.IsDeep() == true)
 end
 
 local function tagged(townId: number): Model?

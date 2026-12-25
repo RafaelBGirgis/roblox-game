@@ -38,6 +38,7 @@ export type Plan = {
 export type Actions = {
 	Close: () -> (),
 	Back: () -> (),
+	Other: () -> (),
 	New: () -> (),
 	Unpack: (id: number) -> (),
 	Place: (id: string) -> (),
@@ -160,6 +161,16 @@ function ExpeditionView.new(
 		Color = Theme.Stone,
 		Parent = panel,
 	}, actions.Back)
+
+	-- Over to the caravans, which share a key of the HUD with the parties
+	local hasOther = false
+	local other = Kit.Key({
+		Name = "Other",
+		Icon = "Caravan",
+		IconSize = 20,
+		Color = Theme.Honey,
+		Parent = panel,
+	}, actions.Other)
 
 	-- The parties
 	local home = Kit.Box({ Name = "Parties", Size = UDim2.fromScale(1, 1), Parent = panel })
@@ -378,7 +389,9 @@ function ExpeditionView.new(
 		Layout.Place(panel, at.Panel)
 		Layout.Place(close.Root, at.Close)
 		Layout.Place(back.Root, at.Back)
-		local shift = if page == "Plan" then at.Back.W + 6 else 0
+		Layout.Place(other.Root, at.Back)
+		other.Root.Visible = page ~= "Plan" and hasOther
+		local shift = if page == "Plan" or hasOther then at.Back.W + 6 else 0
 		for label, where in { [title] = at.Title, [sub] = at.Sub } :: { [TextLabel]: Layout.Rect } do
 			Layout.Place(label, { X = where.X + shift, Y = where.Y, W = where.W - shift, H = where.H })
 		end
@@ -434,6 +447,14 @@ function ExpeditionView.new(
 		arrange()
 		if before == nil then
 			Kit.Bump(panel, 0.05)
+		end
+	end
+
+	-- Whether a key leads over to the caravans
+	function view.SetOther(there: boolean)
+		if hasOther ~= there then
+			hasOther = there
+			arrange()
 		end
 	end
 

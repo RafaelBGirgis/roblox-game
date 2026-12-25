@@ -99,7 +99,7 @@ local model = Rig.Body(SCALE, {})
 Golem.Dress(model, SCALE, "Fieldstone", 5)
 GolemCliffs.Show(model, SCALE, FULL, HELD)
 check(wanted.CliffTown == nil, "plain stones have no cliffs")
-sets.GolemFieldstone = blocks(GolemData.Fieldstone)
+sets.GolemFieldstoneLight = blocks(GolemData.Fieldstone)
 local shell = Golem.Dress(model, SCALE, "Fieldstone", 5)
 GolemCliffs.Show(model, SCALE, {}, {})
 check(wanted.CliffTown == nil, "a golem without rock asks for no meshes")
@@ -108,7 +108,7 @@ check(
 	wanted.CliffTown and wanted.CliffFieldstoneLight and select(2, villages(shell)) == 0,
 	"the first ledge asks for them"
 )
-sets.CliffTown, sets.CliffFieldstone = blocks(CliffData.Town), blocks(CliffData.Kinds.Fieldstone.Shapes)
+sets.CliffTownLight, sets.CliffFieldstoneLight = blocks(CliffData.Town), blocks(CliffData.Kinds.Fieldstone.Shapes)
 GolemCliffs.Show(model, SCALE, { LeftArm = 1 }, {})
 local list, count = villages(shell)
 check(count == 1 and list.CliffLeftArm1, "an empty ledge")

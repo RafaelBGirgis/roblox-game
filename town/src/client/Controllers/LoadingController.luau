@@ -7,17 +7,19 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Golem = require(Shared.Golem)
 local LoadingConfig = require(Shared.Config.LoadingConfig)
+local MeshConfig = require(Shared.Config.MeshConfig)
 local Meshes = require(Shared.Meshes)
 
 local Client = script.Parent.Parent
 local CityRenderer = require(Client:WaitForChild("City"):WaitForChild("CityRenderer"))
+local Reveal = require(Client:WaitForChild("Town"):WaitForChild("Reveal"))
 local Kit = require(Client:WaitForChild("Ui"):WaitForChild("Kit"))
 local Theme = require(Client.Ui:WaitForChild("Theme"))
 
 local LOOK_EVERY = 0.1
 local ORDER = 100 -- over every other screen
 
-local LoadingController = { Priority = 1 }
+local LoadingController = { Priority = 1, Open = true }
 
 local player = Players.LocalPlayer :: Player
 local controllers: { [string]: any } = {}
@@ -105,16 +107,26 @@ end
 
 function LoadingController.Start()
 	local began = os.clock()
+	local warm: { string } = {}
+	for _, set in LoadingConfig.Warm do
+		local known = MeshConfig.Sets[set]
+		if known and not known.Lazy then
+			table.insert(warm, set)
+		end
+	end
+	task.spawn(Reveal.Warm, warm)
 	local since: number? = nil -- when everything was there
 	while true do
 		local passed = os.clock() - began
 		local mine, mineOf = own()
 		local around, aroundOf = world()
-		bar.Set((mine + around) / (mineOf + aroundOf))
+		local seen, seenOf = Reveal.Warmed()
+		bar.Set((mine + around + seen) / (mineOf + aroundOf + seenOf))
 		local word = math.floor(passed / LoadingConfig.WordSeconds) % #LoadingConfig.Words + 1
 		words.Text = LoadingConfig.Words[word]
 
-		local ready = mine == mineOf and (around == aroundOf or passed > LoadingConfig.MostForWorld)
+		local ready = mine == mineOf
+			and ((around == aroundOf and seen == seenOf) or passed > LoadingConfig.MostForWorld)
 		since = if ready then since or passed else nil
 		if passed > LoadingConfig.Most then
 			break
@@ -123,6 +135,7 @@ function LoadingController.Start()
 		end
 		task.wait(LOOK_EVERY)
 	end
+	LoadingController.Open = false
 	bar.Set(1)
 	Kit.Tween(cover, LoadingConfig.Fade, { GroupTransparency = 1 })
 	task.wait(LoadingConfig.Fade)
