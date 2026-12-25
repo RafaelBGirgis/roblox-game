@@ -63,6 +63,7 @@ function LoadingController.Init(_, loaded: { [string]: any })
 		Name = "Loading",
 		DisplayOrder = ORDER,
 		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.None, -- beside the notch of a phone too
 		ResetOnSpawn = false,
 	})
 	cover = Kit.new("CanvasGroup", {
@@ -135,6 +136,7 @@ end
 function LoadingController.Start()
 	local began = os.clock()
 	local lookBack = lookAtSky()
+	local full = 0
 	local stage = 0 -- making, showing, done
 	local sets = #LoadingConfig.Sets + #LoadingConfig.Far
 	while true do
@@ -143,7 +145,8 @@ function LoadingController.Start()
 		local near, far = arrived(LoadingConfig.Sets), arrived(LoadingConfig.Far)
 		local seen, seenOf = Reveal.Warmed()
 		local looks = if stage == 2 then 1 elseif seenOf == 0 then 0 else seen / seenOf
-		bar.Set(0.6 * (mine + near + far) / (mineOf + sets) + 0.4 * looks)
+		full = math.max(full, 0.6 * (mine + near + far) / (mineOf + sets) + 0.4 * looks) -- never back
+		bar.Set(full)
 		local word = math.floor(passed / LoadingConfig.WordSeconds) % #LoadingConfig.Words + 1
 		words.Text = LoadingConfig.Words[word]
 
