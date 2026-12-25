@@ -1,5 +1,7 @@
 --!strict
--- Every sound this player hears: keys, building, quakes, cheers, rain near the cloud, day and night music.
+-- Plays every sound this player hears: SoundController.Play, rain near the cloud, day and night music. What a moment in the
+-- game sounds like is in JuiceController and Config/JuiceConfig.
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
@@ -9,6 +11,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridConfig = require(Shared.Config.GridConfig)
 local Remotes = require(Shared.Remotes)
 local SoundConfig = require(Shared.Config.SoundConfig)
+local SoundTakes = require(Shared.Config.SoundTakes)
 local Types = require(Shared.Types)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -21,34 +24,23 @@ local SoundController = { Priority = 70 }
 
 local MUSIC_FADE = TweenInfo.new(3, Enum.EasingStyle.Sine)
 local LOOP_TICK = 0.25
+local MOST_VOICES = 28 -- more at once is only noise, and phones pay for it
+local CLIMB = { 0, 2, 4, 7, 9, 12, 14, 16 } -- semitones: any two of them sound well together
+local RING_OUT = TweenInfo.new(0.25)
+local DUCK_SHARE, DUCK_IN, DUCK_OUT = 0.3, TweenInfo.new(0.15), TweenInfo.new(1.4, Enum.EasingStyle.Sine)
 
 local player = Players.LocalPlayer :: Player
 local folder: Folder = Instance.new("Folder")
 local loops: { [string]: Sound } = {}
 local lastPlayed: { [string]: number } = {}
+local climbs: { [string]: { Step: number, At: number } } = {}
+local lastTake: { [SoundConfig.Layer]: number } = {}
+local voices = 0
+local musicGroup: SoundGroup = Instance.new("SoundGroup")
+local duckedUntil = 0
 local townStore: any = nil
 local camera: any = nil
 local hero: any = nil -- InsideController
-
-local EVENT_SOUNDS: { [string]: string } = {
-	Arrived = "Arrived",
-	Left = "Left",
-	Built = "Built",
-	Broken = "Broken",
-	Repaired = "Repaired",
-	FloodStart = "Warning",
-	Shortage = "Warning",
-	RequestNew = "Request",
-	RequestDone = "Cheer",
-	Legend = "Request",
-	Secret = "Secret",
-	DistrictUnlocked = "BigCheer",
-	TierUp = "BigCheer",
-	Rose = "Cheer",
-	RankUp = "BigCheer",
-	CastleUp = "BigCheer",
-	ExpeditionBack = "Cheer",
-}
 
 local function makeSound(name: string, layer: SoundConfig.Layer): Sound
 	local sound = Instance.new("Sound")
@@ -60,10 +52,62 @@ local function makeSound(name: string, layer: SoundConfig.Layer): Sound
 	return sound
 end
 
--- Plays a SoundConfig entry. `loudness` (0..1, default 1) scales its volume.
-function SoundController.Play(name: string, loudness: number?)
+-- One of the takes of a layer, another one than last time
+local function takeOf(layer: SoundConfig.Layer): number
+	local others = layer.Or
+	if others == nil then
+		return layer.Id
+	end
+	local pick = math.random(0, #others)
+	if pick == lastTake[layer] then
+		pick = (pick + 1) % (#others + 1)
+	end
+	lastTake[layer] = pick
+	return if pick == 0 then layer.Id else others[pick]
+end
+
+-- How much higher this one is than the first in a row
+local function climbOf(name: string, within: number, time: number): number
+	local climb = climbs[name]
+	if climb == nil or time - climb.At > within then
+		climbs[name] = { Step = 1, At = time }
+		return 1
+	end
+	climb.Step, climb.At = math.min(climb.Step + 1, #CLIMB), time
+	return 2 ^ (CLIMB[climb.Step] / 12)
+end
+
+local function duck(seconds: number)
+	duckedUntil = math.max(duckedUntil, os.clock() + seconds)
+	TweenService:Create(musicGroup, DUCK_IN, { Volume = DUCK_SHARE }):Play()
+	task.delay(seconds, function()
+		if os.clock() >= duckedUntil - 0.05 then
+			TweenService:Create(musicGroup, DUCK_OUT, { Volume = 1 }):Play()
+		end
+	end)
+end
+
+-- Starts a recording where it is first heard, not at the silence before it.
+local function begin(sound: Sound, id: number, layer: SoundConfig.Layer)
+	local take = SoundTakes[id]
+	if take and take.From > 0 then
+		sound.TimePosition = take.From
+	end
+	sound:Play()
+	if layer.For then
+		task.delay(layer.For, function()
+			if sound.Parent then
+				TweenService:Create(sound, RING_OUT, { Volume = 0 }):Play()
+				task.delay(RING_OUT.Time, sound.Destroy, sound)
+			end
+		end)
+	end
+end
+
+-- Plays a SoundConfig entry. `loudness` (0..1, default 1) scales its volume, `pitch` (default 1) its speed.
+function SoundController.Play(name: string, loudness: number?, pitch: number?)
 	local def = SoundConfig[name]
-	if def == nil or def.Looped then
+	if def == nil or def.Looped or voices >= MOST_VOICES then
 		return
 	end
 	local time = os.clock()
@@ -71,11 +115,22 @@ function SoundController.Play(name: string, loudness: number?)
 		return
 	end
 	lastPlayed[name] = time
-	local vary = 1 + (math.random() * 2 - 1) * (def.Vary or 0)
+	local vary = (1 + (math.random() * 2 - 1) * (def.Vary or 0)) * (pitch or 1)
+	local climb = if def.Climb then climbOf(name, def.Climb, time) else 1
+	if def.Duck then
+		duck(def.Duck)
+	end
 	for _, layer in def.Layers do
 		local sound = makeSound(name, layer)
-		sound.PlaybackSpeed *= vary
+		local id = takeOf(layer)
+		sound.SoundId = `rbxassetid://{id}`
+		-- Notes that climb stay in tune
+		sound.PlaybackSpeed *= if layer.Climbs then climb else vary
 		sound.Volume *= loudness or 1
+		voices += 1
+		sound.Destroying:Once(function()
+			voices -= 1
+		end)
 		sound.Ended:Once(function()
 			sound:Destroy()
 		end)
@@ -84,12 +139,35 @@ function SoundController.Play(name: string, loudness: number?)
 		if layer.Delay then
 			task.delay(layer.Delay, function()
 				if sound.Parent then
-					sound:Play()
+					begin(sound, id, layer)
 				end
 			end)
 		else
-			sound:Play()
+			begin(sound, id, layer)
 		end
+	end
+end
+
+-- The first dig should be heard at once, not when its sound has come.
+local function preload()
+	local known: { [number]: boolean } = {}
+	local wanted: { Instance } = {}
+	for name, def in SoundConfig do
+		for _, layer in def.Layers do
+			for index = 0, if layer.Or then #layer.Or else 0 do
+				local id = if index == 0 then layer.Id else (layer.Or :: { number })[index]
+				if not known[id] then
+					known[id] = true
+					local sound = makeSound(name, layer)
+					sound.SoundId = `rbxassetid://{id}`
+					table.insert(wanted, sound)
+				end
+			end
+		end
+	end
+	ContentProvider:PreloadAsync(wanted)
+	for _, sound in wanted do
+		sound:Destroy()
 	end
 end
 
@@ -150,23 +228,17 @@ local function updateRain()
 	end
 end
 
+-- Other giants' landings; this player's own are JuiceController's.
 local function onEvent(townId: number, event: Types.TownEvent)
-	local mine = townId == player.UserId
-	if event.Kind == "Quake" then
-		local strength = 0.35 + 0.65 * math.clamp(event.Amount or 0.5, 0, 1)
-		if mine then
-			SoundController.Play("Quake", strength)
-		else
-			local there, here = bodyPosition(townStore.HostOf(townId)), bodyPosition(townStore.Golem())
-			if there and here then
-				local near = 1 - (there - here).Magnitude / UiConfig.QuakeHearStuds
-				if near > 0 then
-					SoundController.Play("Quake", strength * near * 0.6)
-				end
-			end
+	if event.Kind ~= "Quake" or townId == player.UserId then
+		return
+	end
+	local there, here = bodyPosition(townStore.HostOf(townId)), bodyPosition(townStore.Golem())
+	if there and here then
+		local near = 1 - (there - here).Magnitude / UiConfig.QuakeHearStuds
+		if near > 0 then
+			SoundController.Play("Quake", (0.35 + 0.65 * math.clamp(event.Amount or 0.5, 0, 1)) * near * 0.6)
 		end
-	elseif mine and EVENT_SOUNDS[event.Kind] then
-		SoundController.Play(EVENT_SOUNDS[event.Kind])
 	end
 end
 
@@ -176,11 +248,16 @@ function SoundController:Init(controllers: { [string]: any })
 	hero = controllers.InsideController
 	folder.Name = "TownSounds"
 	folder.Parent = SoundService
+	musicGroup.Name = "TownMusic"
+	musicGroup.Parent = SoundService
 	for name, def in SoundConfig do
 		if def.Looped then
 			local sound = makeSound(name, def.Layers[1])
 			sound.Looped = true
 			sound.Volume = 0
+			if name ~= "RainLoop" then
+				sound.SoundGroup = musicGroup
+			end
 			loops[name] = sound
 		end
 	end
@@ -205,6 +282,7 @@ function SoundController:Start()
 		end
 	end)
 	updateMusic()
+	task.spawn(preload)
 	while true do
 		updateRain()
 		task.wait(LOOP_TICK)

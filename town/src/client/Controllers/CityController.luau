@@ -61,8 +61,7 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending =
-	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -984,8 +983,9 @@ local function build(found: Verdict)
 	local kind = held :: string
 	Plan.site(kind, grid, found.Spot.Plot, found.Spot.Turn)
 	Act.plans.Built(kind, grid, found.Spot.Plot, found.Spot.Turn)
-	play("Place")
-	Feel.Buzz("Place")
+	if controllers.JuiceController then
+		controllers.JuiceController.AtCell("Place", grid, found.Spot.Plot)
+	end
 	-- The next one shows on a free spot, not on the one that was just built
 	settled, hover, cursor = hover, nil, nil
 	-- Homes and small things come in rows; of the others one is usually what was wanted
@@ -3805,9 +3805,6 @@ end
 
 local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
-		return
-	elseif event.Kind == "Painted" and event.Id == "Dig" and isOpen and event.Grid == grid then
-		play("Dig", 0.35)
 		return
 	elseif event.Kind == "PlanLost" then
 		local lost = CityConfig[event.Id or ""]

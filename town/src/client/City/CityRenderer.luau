@@ -114,6 +114,7 @@ type Town = {
 	Dug: Dug?,
 	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
+	Pops: { [number]: number }, -- buildings that spring into place, and since when
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
 	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
@@ -804,15 +805,16 @@ end
 
 -- Puts a building where it belongs, at the body's present size. Its parts are out of the world or hang on welds already:
 -- setting the CFrame of a part that is welded to the golem would move the golem. `later`: only its place, its parts keep their
--- size for now.
-local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean?)
+-- size for now. `swell`: this many times its size, for a moment.
+local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean?, swell: number?)
 	local carrier, limb = carrierOf(town.Host, placed.Grid)
 	if carrier == nil then
 		return
 	end
-	if placed.Shown ~= town.Scale and not later then
-		local factor, grown = town.Scale / placed.BuiltAt, town.Scale / placed.Shown
-		placed.Shown = town.Scale
+	local shown = town.Scale * (swell or 1)
+	if placed.Shown ~= shown and not later then
+		local factor, change = shown / placed.BuiltAt, shown / placed.Shown
+		placed.Shown = shown
 		for _, bit in placed.Bits do
 			bit.Part.Size = bit.Size * factor
 			if bit.Weld then
@@ -820,7 +822,7 @@ local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean
 			end
 		end
 		for _, mover in placed.Movers do
-			mover.C0 = scaled(mover.C0, grown)
+			mover.C0 = scaled(mover.C0, change)
 		end
 	end
 	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
@@ -1330,6 +1332,23 @@ local function moveBits(town: Town, now: number, dt: number)
 	end
 end
 
+-- Buildings that were just finished or raised spring into place, as rubber would. Uses up its budget like other drawing.
+local function popBuildings(town: Town, now: number)
+	for id, since in town.Pops do
+		local placed = town.Placed[id]
+		local age = now - since
+		if placed == nil or placed.Away or age >= StyleConfig.Pop.Seconds then
+			town.Pops[id] = nil
+			if placed and not placed.Away then
+				settle(town, placed, false)
+			end
+			continue
+		end
+		local wave = math.exp(-StyleConfig.Pop.Calms * age) * math.cos(StyleConfig.Pop.Speed * age)
+		settle(town, placed, false, nil, 1 - StyleConfig.Pop.Size * wave)
+	end
+end
+
 -- Seeing -------------------------------------------------------------------------------------------------------------
 
 local function show(town: Town, id: GridId, seen: boolean)
@@ -1487,8 +1506,8 @@ end
 -- After rescale: the parts of the houses, a few houses per frame. With thousands of parts on the golem each joint takes long.
 local function resize(town: Town)
 	local began = os.clock()
-	for _, placed in town.Placed do
-		if not placed.Away and placed.Shown ~= town.Scale then
+	for id, placed in town.Placed do
+		if not placed.Away and placed.Shown ~= town.Scale and town.Pops[id] == nil then
 			if os.clock() - began > LandStyle.ResizeSeconds then
 				return
 			end
@@ -1583,6 +1602,9 @@ function CityRenderer.Step(dt: number)
 				town.Remove = false
 				gatherMovers(town)
 			end
+			if next(town.Pops) then
+				popBuildings(town, now)
+			end
 			moveBits(town, now, dt)
 			for id, land in town.Lands do
 				local view = land.View
@@ -1656,6 +1678,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
+			Pops = {},
 			Spots = {},
 			Taken = {},
 			Stands = {},
@@ -1851,6 +1874,22 @@ function CityRenderer.BuildingModel(townId: number, id: number): Model?
 	local town = towns[townId]
 	local placed = if town then town.Placed[id] else nil
 	return if placed and town.Seen[placed.Grid] then placed.Model else nil
+end
+
+-- Lets a building spring into place.
+function CityRenderer.Pop(townId: number, id: number)
+	local town = towns[townId]
+	local placed = if town then town.Placed[id] else nil
+	if town == nil or placed == nil or placed.Away or #placed.Bits > StyleConfig.Pop.MostParts then
+		return
+	end
+	local count = 0
+	for _ in town.Pops do
+		count += 1
+	end
+	if count < StyleConfig.Pop.Most then
+		town.Pops[id] = clock()
+	end
 end
 
 -- The land of a grid as it is drawn now

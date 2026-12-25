@@ -116,6 +116,10 @@ root.Name, root.CFrame, root.Parent = "HumanoidRootPart", CFrame.new(0, 10, 0), 
 host:SetAttribute("TownId", 1)
 host:SetAttribute("BodyScale", 4)
 local humanoid = Stub.New("Humanoid")
+Stub.Data[humanoid].Values.FloorMaterial = Enum.Material.Grass
+Stub.Data[humanoid].Values.GetState = function()
+	return Enum.HumanoidStateType.Running
+end
 humanoid.Health, humanoid.CameraOffset, humanoid.Parent = 100, Vector3.new(0, 0, 0), host
 
 -- Services -----------------------------------------------------------------------------------------------------------------------
@@ -266,8 +270,17 @@ local air = Stub.New("Atmosphere", lighting)
 services.Lighting = lighting
 services.SoundService = Stub.New("Folder")
 services.Debris = { AddItem = function() end }
+services.ContentProvider = { PreloadAsync = function() end }
 Stub.Data[workspaceStub].Shadow = {}
 workspaceStub.BulkMoveTo = function() end
+workspaceStub.Raycast = function() -- there is always ground right under the golem
+	return {}
+end
+environment.RaycastParams = {
+	new = function()
+		return {}
+	end,
+}
 environment.Random = {
 	new = function()
 		return {
@@ -342,6 +355,7 @@ for _, name in
 		"BuildController",
 		"CaveController",
 		"SoundController",
+		"JuiceController",
 		"WeatherController",
 		"InsideController",
 	}

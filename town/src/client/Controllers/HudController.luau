@@ -288,7 +288,9 @@ local function runMoments()
 			continue
 		end
 		local entry = table.remove(moments, 1) :: Queued
-		Feel.Buzz("Place")
+		if controllers.JuiceController then
+			controllers.JuiceController.Play("Ribbon")
+		end
 		view.Celebrate(entry.Moment, GuiService.ReducedMotionEnabled)
 		task.wait(UiConfig.MomentGap)
 	end

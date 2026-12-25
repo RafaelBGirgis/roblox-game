@@ -47,7 +47,8 @@ Must be playable with a thumb on a phone (targets at least 44 px) and with a gam
   - `HudController` (50): resources, people, mood, request bubble, toasts, buttons.
   - `CameraController` (35): `CameraController.FocusDistrict(districtId?)`; nil gives the camera back.
   - `WeatherController` (60): rain, snow, wind and night on screen, near this player only.
-  - `SoundController` (70): `SoundController.Play(name)`.
+  - `SoundController` (70): `SoundController.Play(name, loudness?, pitch?)`.
+  - `JuiceController` (75): how a moment feels, see "Feel".
   - `MarkerController` (55): the arrow and beam to the request's place.
 
 Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.luau`.
@@ -56,6 +57,30 @@ Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.l
 
 Bright, toy-like and warm: rounded mossy decks with little cliffs, crooked roofs, glowing windows at night. Roof colour
 follows the town's main culture. Nothing copied from an existing game.
+
+## Feel
+
+Every action answers at once with sound, motion and light, from one place: `JuiceController`, with `Config/JuiceConfig` (what
+belongs to which moment) and `Config/SoundConfig` (recordings).
+
+- What the server tells with `TownStore.Event` is played by itself: `JuiceConfig.Events` leads from the event's kind to a moment.
+  A new event needs one line there. Do not play a sound for it anywhere else as well.
+- Everything else calls `controllers.JuiceController.Play("Unlock")`, `.Play("Mass", { At = cframe, Size = studs })` or
+  `.AtCell("Place", grid, cell)`. Guard against nil: tests leave it out.
+- `Mass` is for rock packed onto the golem, `Unlock` for anything that opens, `Collect` for goods and coins that come in. When
+  the attribute `BodyScale` of the player's body grows, `Grown` plays by itself.
+- Steps and landings of all golems nearby are heard from their feet (`Juice/FootSense`), so no animation has to say anything.
+- A sound that comes often has several takes (`Or`), a `Rest`, some `Vary` and, where doing it in a row should feel better and
+  better, a layer that `Climbs` a scale. Big moments `Duck` the music.
+- `Config/SoundTakes` holds what was measured of each recording: `From`, where it is first heard (it starts there, so nothing
+  comes late), and `Level`, how loud it is. What is heard is `Level` times the layer's `Volume`, and `tests/juice_test`
+  compares those: steps under building, building under unlocking. A new recording needs its line there. `For` on a layer
+  fades it out after that many seconds.
+- Shake and push are shares of how far away the camera is (`UiConfig.ShakeShare`, `KickShare`), so they look the same beside
+  a house and behind a giant. They stay tiny and go with the player's Shake switch and Roblox's reduced motion. How much flies
+  goes by `Settings.Particles()`.
+- `Built` and `Rose` are read from the state, not from their events: the event comes up to a step of the town later, when the
+  building already stands there.
 
 ## Depth (second round)
 
