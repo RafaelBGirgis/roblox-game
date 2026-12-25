@@ -30,6 +30,7 @@ local TownConfig = require(Shared.Config.TownConfig)
 
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
+local CavernLand = require(City.CavernLand)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
@@ -83,6 +84,7 @@ type LandDrawn = {
 	Change: LandParts.Change?, -- what is still to be done
 	Flood: Kit.Handle?,
 	FloodLook: string?,
+	Glows: { [string]: CavernLand.Glow }?, -- the real lights of a cavern
 }
 type Guess = { Tool: string, Until: number }
 type MarkGuess = { On: boolean, Until: number }
@@ -375,7 +377,9 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 	local b = Kit.Sketch()
 	b.Detail = math.max(level, 1)
 	local thread = coroutine.create(function()
-		if GridConfig.Grids[view.Id].Kind == "Cave" then
+		if CavernLand.Is(view.Id) then
+			CavernLand.Draw(b, view, level, memo)
+		elseif GridConfig.Grids[view.Id].Kind == "Cave" then
 			CaveLand.Draw(b, view, level, memo)
 		else
 			DeckLand.Draw(b, view, level, memo)
@@ -462,6 +466,9 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 				return false
 			end
 			land.Change = nil
+			if land.Glows then
+				CavernLand.Light(land.Handle, land.Glows, town.Scale)
+			end
 		end
 		return true
 	end
@@ -509,6 +516,7 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
 	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
 	drawn.View = work.View
+	drawn.Glows = if CavernLand.Is(id) then CavernLand.Glows(work.Sketch, work.View, level) else nil
 	if not change() or work.Look ~= look then
 		return false
 	end

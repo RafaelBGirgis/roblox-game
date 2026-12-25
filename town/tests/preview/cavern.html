@@ -1,0 +1,99 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>body { margin: 0; overflow: hidden; background: #000 }</style>
+<script type="importmap">{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }</script>
+<script type="module">
+// Draws a scene of cavern.luau: a cavern inside the golem, from above or as the hero sees it. No sun: the heart, the lamps
+// the renderer has lit (no further than a Roblox PointLight reaches), things that glow, and the dim light Roblox's Ambient
+// leaves everywhere, a little cooler from above so that the top of the rock can be told from the dark.
+import * as THREE from "three";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const scenes = await (await fetch("/out/scenes.json")).json();
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.append(renderer.domElement);
+
+const wedge = new THREE.BufferGeometry();
+{
+	// High edge at +Z, slope towards -Z, like a WedgePart
+	const a = [-0.5, -0.5, -0.5], b = [0.5, -0.5, -0.5], c = [0.5, -0.5, 0.5], d = [-0.5, -0.5, 0.5], e = [-0.5, 0.5, 0.5], f = [0.5, 0.5, 0.5];
+	const faces = [[a, b, c], [a, c, d], [d, c, f], [d, f, e], [a, e, f], [a, f, b], [a, d, e], [b, f, c]];
+	wedge.setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+	wedge.computeVertexNormals();
+}
+const shapes = {
+	Block: new THREE.BoxGeometry(1, 1, 1),
+	Wedge: wedge,
+	Cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 28).rotateZ(Math.PI / 2),
+	Ball: new THREE.SphereGeometry(0.5, 24, 16),
+	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
+};
+
+const rocks = await fetch("/rocks.json");
+for (const [name, faces] of Object.entries(await rocks.json())) {
+	shapes[name] = new THREE.BufferGeometry();
+	shapes[name].setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+	shapes[name].computeVertexNormals();
+}
+
+function sky(top, bottom) {
+	const canvas = Object.assign(document.createElement("canvas"), { width: 4, height: 256 });
+	const pen = canvas.getContext("2d");
+	const fade = pen.createLinearGradient(0, 0, 0, 256);
+	fade.addColorStop(0, top);
+	fade.addColorStop(1, bottom);
+	pen.fillStyle = fade;
+	pen.fillRect(0, 0, 4, 256);
+	const texture = new THREE.CanvasTexture(canvas);
+	texture.colorSpace = THREE.SRGBColorSpace;
+	return texture;
+}
+
+window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, light = {} }) => {
+	const data = scenes[name];
+	const scene = new THREE.Scene();
+	scene.background = sky("#0c0a10", "#1a1416");
+	scene.add(new THREE.AmbientLight(0xffe0c0, light.ambient ?? 0.85));
+	scene.add(new THREE.HemisphereLight(0xa8b8d8, 0x30241c, light.above ?? 0.9));
+	// On foot the dark closes over; from above the fog only takes the far rock
+	scene.fog = foot ? new THREE.Fog(0x120e10, 60, 420) : new THREE.Fog(0x0c0a10, 500, 1400);
+	for (const lamp of data.lights) {
+		const point = new THREE.PointLight(new THREE.Color().setRGB(...lamp.color, THREE.SRGBColorSpace), lamp.brightness * (lamp.heart ? 15 : 10), lamp.range * 1.15, 1);
+		point.position.set(...lamp.at);
+		scene.add(point);
+	}
+	for (const part of [...data.parts, ...data.people, ...extra]) {
+		const neon = part.material === "Neon";
+		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
+		const material = neon
+			? new THREE.MeshBasicMaterial({ color: color.multiplyScalar(1.8) })
+			: new THREE.MeshLambertMaterial({ color, flatShading: part.shape.startsWith("Rock") });
+		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: (1 - part.transparency) * (neon ? 0.6 : 1), depthWrite: false });
+		if (neon && part.transparency > 0) material.color.multiplyScalar(0.5);
+		material.fog = !neon;
+		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);
+		const [x, y, z, a, b, c, d, e, f, g, h, i] = part.cf;
+		mesh.matrixAutoUpdate = false;
+		mesh.matrix.set(a, b, c, x, d, e, f, y, g, h, i, z, 0, 0, 0, 1).scale(new THREE.Vector3(...part.size));
+		scene.add(mesh);
+	}
+	renderer.setPixelRatio(1);
+	renderer.setSize(width, height);
+	const camera = new THREE.PerspectiveCamera(fov, width / height, 0.5, 4000);
+	camera.position.set(...eye);
+	camera.lookAt(...look);
+	const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(width, height, { samples: 4, type: THREE.HalfFloatType }));
+	composer.setSize(width, height);
+	composer.addPass(new RenderPass(scene, camera));
+	composer.addPass(new UnrealBloomPass(new THREE.Vector2(width, height), light.bloom ?? 0.35, 0.5, 0.9));
+	composer.addPass(new OutputPass());
+	composer.render();
+};
+window.ready = true;
+</script>
