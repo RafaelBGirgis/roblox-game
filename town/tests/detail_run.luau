@@ -1,0 +1,132 @@
+-- How much scenery DetailController leaves in the picture: builds the overworld, and counts at three places, for each quality,
+-- the parts within streaming distance (plus those always loaded) that stay drawn from a camera 60 studs up, by the same rules
+-- (Shared/DetailRules). The worst case: parts that were drawn before. Run from the town folder: lune run tests/detail_run.luau
+local process = require("@lune/process")
+local Loader = require("./roblox_loader")
+local Stage = require("./world_stage")
+
+local STREAM = 1024
+local EYE = 60
+local LIMITS = { Low = 1600, High = 3000 }
+local PLACES = {
+	{ Name = "Waking Meadow", X = 0, Z = 0 },
+	{ Name = "Elderwood", X = 1500, Z = 1600 },
+	{ Name = "Giants' Rest", X = 250, Z = 1300 },
+}
+
+local Rules = Loader.Require("src/shared/DetailRules.luau")
+local Config = Loader.Require("src/shared/Config/DetailConfig.luau")
+local DiscoveryConfig = Loader.Require("src/shared/Config/DiscoveryConfig.luau")
+local RegionConfig = Loader.Require("src/shared/Config/RegionConfig.luau")
+local Land = Loader.Require("src/shared/World/Land.luau")
+
+local world = Stage.Build()
+local root = world.Root
+
+local folders = {}
+for id in RegionConfig.Regions do
+	folders[id] = true
+end
+for _, name in Config.Folders do
+	folders[name] = true
+end
+
+local function persistent(instance): boolean
+	local ok, mode = pcall(function()
+		return instance.ModelStreamingMode
+	end)
+	return ok and tostring(mode) == "Enum.ModelStreamingMode.Persistent"
+end
+
+-- As DetailController's verdictOf: { Fine = may be left out, Always = always loaded }
+local function verdict(parent)
+	local path = {}
+	local at = parent
+	while at ~= nil and at ~= root do
+		table.insert(path, 1, at)
+		at = at.Parent
+	end
+	local top = path[1]
+	local found = { Fine = top ~= nil and folders[top.Name] == true and top.ClassName == "Folder", Always = false }
+	for index, instance in path do
+		if instance.ClassName == "Model" and persistent(instance) then
+			found.Fine, found.Always = false, true
+		end
+		if index == 2 and top.Name == "Discoveries" then
+			local discovery = DiscoveryConfig[instance.Name]
+			if discovery and discovery.Waystone then
+				found.Fine = false
+			end
+		end
+	end
+	return found
+end
+
+local parts = {}
+local known = {}
+local kept = { Always = 0, Solid = 0, Other = 0 }
+for _, instance in root:GetDescendants() do
+	if not instance:IsA("BasePart") then
+		continue
+	end
+	local parent = instance.Parent
+	local found = known[parent]
+	if found == nil then
+		found = verdict(parent)
+		known[parent] = found
+	end
+	local size, at = instance.Size, instance.CFrame.Position
+	local longest = Rules.Longest(size.X, size.Y, size.Z)
+	local fine = found.Fine
+	if found.Always then
+		kept.Always += 1
+	elseif not fine then
+		kept.Other += 1
+	elseif Rules.Keeps(longest, instance.CanCollide) then
+		fine = false
+		kept.Solid += 1
+	end
+	table.insert(parts, { At = at, Longest = longest, Fine = fine, Always = found.Always })
+end
+print(
+	`detail: {#parts} parts of scenery; never left out: {kept.Always} always loaded, {kept.Solid} solid and wide, {kept.Other} others (waystones, Old Moss, the door)`
+)
+
+local failures = {}
+for _, place in PLACES do
+	local eye = { X = place.X, Y = Land.HeightAt(place.X, place.Z) + EYE, Z = place.Z }
+	local loaded = {}
+	for _, part in parts do
+		local dx, dy, dz = part.At.X - eye.X, part.At.Y - eye.Y, part.At.Z - eye.Z
+		local flat = math.sqrt(dx * dx + dz * dz)
+		if part.Always or flat <= STREAM then
+			table.insert(loaded, { Part = part, Distance = math.sqrt(dx * dx + dy * dy + dz * dz) })
+		end
+	end
+	local line = `{place.Name} ({place.X}, {place.Z}): {#loaded} loaded;`
+	for _, quality in { "High", "Medium", "Low" } do
+		local factor = Rules.Factor(quality, false)
+		local drawn, arriving = 0, 0
+		for _, entry in loaded do
+			local part = entry.Part
+			if not part.Fine or not Rules.Hides(false, entry.Distance, part.Longest, factor) then
+				drawn += 1
+			end
+			if not part.Fine or not Rules.Hides(true, entry.Distance, part.Longest, factor) then
+				arriving += 1
+			end
+		end
+		line ..= ` {quality} {drawn} (coming nearer {arriving})`
+		local limit = LIMITS[quality]
+		if limit and drawn > limit then
+			table.insert(failures, `{place.Name}: {quality} draws {drawn} parts, at most {limit}`)
+		end
+	end
+	print(line)
+end
+
+for _, text in failures do
+	print(`FAIL  {text}`)
+end
+print(`detail: {#PLACES} places, {#failures} failures`)
+process.exit(if #failures > 0 then 1 else 0)

@@ -132,6 +132,8 @@ return {
 	ScanSeconds = 0.5, -- between two looks for homes
 	BuildsPerScan = 8, -- new models in one look
 	PoolPerKind = 12, -- hidden models kept for reuse
+	PoolTotal = 20, -- of all kinds together: with the drawn ones at most (40 + 20) * 6 parts exist
+	PoolGraceSeconds = 20, -- a region out of sight for this long loses its hidden models (walking along a border keeps them)
 
 	-- By Ui/Settings.GetQuality(): share of the creatures and of the distances. Phones are one step lower.
 	Quality = {
