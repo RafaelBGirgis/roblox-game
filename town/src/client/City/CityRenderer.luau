@@ -568,7 +568,12 @@ local function drawMarks(town: Town, limit: number)
 	local now = clock()
 	town.Remark = false
 	for id, grid in GridConfig.Grids do
-		if grid.Kind ~= "Cave" or not town.Mine or not town.Seen[id] or town.Lands[id] == nil then
+		if
+			(grid.Kind ~= "Cave" and not CavernLand.Is(id))
+			or not town.Mine
+			or not town.Seen[id]
+			or town.Lands[id] == nil
+		then
 			continue
 		end
 		local marked = town.Marked[id]
@@ -595,7 +600,11 @@ local function drawMarks(town: Town, limit: number)
 			town.Remark, town.Replan, town.Dirty = true, true, true
 			continue
 		end
-		CaveLand.Marks(b, view, marks, most)
+		if CavernLand.Is(id) then
+			CavernLand.Marks(b, view, marks, most)
+		else
+			CaveLand.Marks(b, view, marks, most)
+		end
 		if marked then
 			Kit.Redraw(marked.Handle, b)
 			marked.Stale, marked.DrawnAt = false, now
@@ -628,7 +637,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Mine
 		or not town.Seen[id]
 		or town.Lands[id] == nil
-		or GridConfig.Grids[id].Kind ~= "Cave"
+		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
 		or Grid.IsDug(cellsOf(town, id), digging.Cell)
 	then
 		if dug then
@@ -647,7 +656,11 @@ local function drawDigging(town: Town, limit: number)
 	end
 	local b = Kit.Sketch()
 	b.Detail = 1
-	CaveLand.Digging(b, id, digging.Cell, step)
+	if CavernLand.Is(id) then
+		CavernLand.Digging(b, id, cellsOf(town, id), digging.Cell, step)
+	else
+		CaveLand.Digging(b, id, digging.Cell, step)
+	end
 	if dug and dug.Grid == id then
 		Kit.Redraw(dug.Handle, b)
 		dug.Cell, dug.Step = digging.Cell, step

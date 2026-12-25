@@ -27,7 +27,7 @@ local function dug(column, row)
 		return row > 1 or column == MAIN
 	end
 	-- A bay at the east side that has just been dug
-	if column >= 39 and column <= 42 and row >= 22 and row <= 26 and not (column == 42 and row == 22) then
+	if column >= 40 and column <= 44 and row >= 23 and row <= 26 and not (column == 44 and row == 23) then
 		return true
 	end
 	-- And a side chamber at the back
@@ -102,8 +102,8 @@ function City.Build(put)
 	put("Lantern", 19, 24)
 	put("Lantern", 25, 28)
 	put("Lantern", 15, 30)
-	put("Statue", 25, 9)
-	put("Bench", 23, 9)
+	put("Statue", 22, 17)
+	put("Bench", 26, 13)
 	put("GlowCaps", 11, 33)
 	put("GlowCaps", 15, 37)
 	put("Fern", 10, 36)
@@ -119,22 +119,22 @@ function City.Shots(tools)
 	tools.Scene("cavern", eye, look, 30)
 	tools.Shot("cavern-from-above", "cavern", eye, look, { Column = MAIN, Row = 8.5, Face = math.pi })
 	-- Nearer: the streets before the heart
-	eye, look = tools.Above(24.5, 15.5, 135, 55, -14)
-	tools.Shot("cavern-city-close", "cavern", eye, look, { Column = MAIN, Row = 13, Face = math.pi - 0.5 })
+	eye, look = tools.Above(24.5, 14.5, 92, 55, -14)
+	tools.Shot("cavern-city-close", "cavern", eye, look, { Column = MAIN, Row = 12.3, Face = math.pi - 0.5 })
 	-- On foot: on the street from the mouth, the heart ahead
 	tools.Shot("cavern-on-foot", "cavern", eye, look, {
 		Column = MAIN + 0.1,
-		Row = 9.2,
+		Row = 8.6,
 		Face = math.pi,
-		Behind = 12,
-		Up = 3.2,
-		Side = 2.8,
-		LookUp = 1.5,
+		Behind = 15,
+		Up = 5.5,
+		Side = 3,
+		LookUp = 2,
 		Ahead = 30,
 		Fov = 70,
 	})
 	-- The east side, where they dig
-	eye, look = tools.Above(40.5, 22, 105, 55, 24)
+	eye, look = tools.Above(40.5, 21.5, 118, 52, -50)
 	tools.Shot("cavern-digging", "cavern", eye, look, { Column = 38.5, Row = 22, Face = -math.pi / 2 })
 	local _ = floor
 end

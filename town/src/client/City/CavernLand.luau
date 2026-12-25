@@ -99,7 +99,8 @@ local function rockColor(field: Field, column: number, row: number, share: numbe
 	local c = math.clamp(math.round(column) - MARGIN, 1, cavern.Columns)
 	local r = math.clamp(math.round(row) - MARGIN, 1, cavern.Rows)
 	local rock, layer = cavern.Rock(c, r)
-	local known = InnerConfig.Rocks[rock or "Greystone"] or InnerConfig.Rocks.Greystone
+	local id: InnerConfig.RockId = if rock == nil then "Greystone" else rock
+	local known = InnerConfig.Rocks[id]
 	local shade = InnerConfig.Layers[math.clamp(layer, 1, #InnerConfig.Layers)].Shade * InnerStyle.Shade
 	return cavern.Kind.Stone:Lerp(known.Color, share):Lerp(BLACK, shade)
 end
@@ -261,6 +262,58 @@ local function floor(b: Kit.Sketch, field: Field)
 				CavernStyle.Pool.Water,
 				{ Level = 1, Tag = "Water" }
 			)
+		end
+		-- Wet stones along their banks, so that a pool has no corners
+		if field.Level >= 3 then
+			for row = 1, cavern.Rows do
+				for column = 1, cavern.Columns do
+					if not pool(column, row) then
+						continue
+					end
+					for side = 1, 4 do
+						local c, r = column + OUT_X[side], row + OUT_Z[side]
+						local cell = (row - 1) * cavern.Columns + column
+						local dice = field.Dice + cell * 2.9 + side * 17.1
+						if
+							c < 1
+							or c > cavern.Columns
+							or r < 1
+							or r > cavern.Rows
+							or pool(c, r)
+							or field.Codes[(r - 1) * cavern.Columns + c] == ROAD
+							or hash(dice) > CavernStyle.Pool.Stones
+						then
+							continue
+						end
+						Land.Again(b, field.Memo, `s{cell}.{side}`, "")
+						local size = between(dice + 1, CavernStyle.Pool.Stone[1], CavernStyle.Pool.Stone[2]) * CELL
+						b:Add(
+							ROCKS[(cell + side) % #ROCKS + 1],
+							Vector3.new(size, size * between(dice + 2, 0.6, 0.9), size * 0.4),
+							at(
+								(
+									column
+									+ OUT_X[side] * 0.42
+									+ between(dice + 3, -0.3, 0.3) * OUT_Z[side]
+									- (cavern.Columns + 1) / 2
+								) * CELL,
+								-size * 0.04,
+								(
+									row
+									+ OUT_Z[side] * 0.42
+									+ between(dice + 4, -0.3, 0.3) * OUT_X[side]
+									- (cavern.Rows + 1) / 2
+								) * CELL,
+								0,
+								between(dice + 5, 0, 360),
+								0
+							) * FLAT,
+							tint(CavernStyle.Pool.Bank, dice + 6, 0.12),
+							field.Stone
+						)
+					end
+				end
+			end
 		end
 	end
 	Land.Phase(b, field.Memo, "", "")
@@ -686,13 +739,14 @@ local function lamps(b: Kit.Sketch, field: Field)
 		return field.Codes[(row - 1) * columns + column]
 	end
 	-- The likeliest cells first, each far enough from those before it
-	local wanted: { { Cell: number, Dice: number } } = {}
+	type Want = { Cell: number, Dice: number }
+	local wanted: { Want } = {}
 	for cell, value in field.Codes do
 		if value == ROAD then
 			table.insert(wanted, { Cell = cell, Dice = hash(field.Dice + cell * 1.93) })
 		end
 	end
-	table.sort(wanted, function(one, other)
+	table.sort(wanted, function(one: Want, other: Want): boolean
 		return one.Dice > other.Dice
 	end)
 	for _, want in wanted do
@@ -880,30 +934,74 @@ function CavernLand.Marks(b: Kit.Sketch, view: Land.View, marks: { [number]: boo
 	end
 end
 
--- The cell that is being dug: rubble that grows in `step` 0 to 3
-function CavernLand.Digging(b: Kit.Sketch, id: GridId, cell: number, step: number)
+-- The cell that is being dug, in `step` 0 to 3: props and a lamp before it where the floor is, and rubble that grows
+function CavernLand.Digging(b: Kit.Sketch, id: GridId, cells: string, cell: number, step: number)
 	local grid = GridConfig.Grids[id]
-	local column, row = (cell - 1) % grid.Columns + 1, (cell - 1) // grid.Columns + 1
-	local x, z = (column - (grid.Columns + 1) / 2) * CELL, (row - (grid.Rows + 1) / 2) * CELL
-	b.Key = "digging"
+	local columns = grid.Columns
+	local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
 	local style = CavernStyle.Mark
-	for stone = 1, 2 + step * 2 do
-		local dice = cell * 3.3 + stone * 11.1
-		local size = between(dice, 0.3, 0.7) * CELL
-		b:Add(
-			ROCKS[stone % #ROCKS + 1],
-			Vector3.new(size, size * 0.8, size * 0.6),
-			at(
-				x + between(dice + 1, -0.8, 0.8) * CELL,
-				HIGH + CELL * (0.9 - step * 0.2) + size * 0.2,
-				z + between(dice + 2, -0.8, 0.8) * CELL,
-				0,
-				between(dice + 3, 0, 360),
-				0
-			) * FLAT,
-			style.Rubble:Lerp(BLACK, between(dice + 4, 0, 0.25)),
-			{ Level = 1 }
+	b.Key = "digging"
+	for side = 1, 4 do
+		local c, r = column + OUT_X[side], row + OUT_Z[side]
+		local code = if c >= 1
+				and c <= columns
+				and r >= 1
+				and r <= grid.Rows
+			then string.byte(cells, (r - 1) * columns + c)
+			else ROCK
+		if code ~= FREE and code ~= ROAD then
+			continue
+		end
+		-- Looks at the rock from the floor before it
+		local frame = CFrame.lookAt(
+			Vector3.new((c - (columns + 1) / 2) * CELL, 0, (r - (grid.Rows + 1) / 2) * CELL),
+			Vector3.new((column - (columns + 1) / 2) * CELL, 0, (row - (grid.Rows + 1) / 2) * CELL)
 		)
+		local wood: Kit.Options = { Level = 1 }
+		local high, post = style.PropHigh * CELL, style.Prop * CELL
+		for _, hand in { -1, 1 } do
+			b:Block(
+				post,
+				high,
+				post,
+				frame * at(hand * 0.4 * CELL, high / 2, 0.12 * CELL, 8, 0, hand * 4),
+				style.Wood,
+				wood
+			)
+		end
+		b:Block(CELL, post * 1.2, post * 1.2, frame * at(0, high, 0.04 * CELL), style.Wood, wood)
+		b:Block(
+			post * 1.6,
+			post * 1.6,
+			post * 1.6,
+			frame * at(0, high - post * 1.9, 0.04 * CELL),
+			CavernStyle.Lamp.Color,
+			{
+				Level = 1,
+				Tag = "Lit",
+			}
+		)
+		for stone = 1, 3 + step * 2 do
+			local dice = cell * 3.3 + stone * 11.1
+			local size = between(dice, 0.35, 0.8) * CELL
+			b:Add(
+				ROCKS[stone % #ROCKS + 1],
+				Vector3.new(size, size * 0.8, size * 0.7),
+				frame
+					* at(
+						between(dice + 1, -0.6, 0.6) * CELL,
+						size * 0.15,
+						between(dice + 2, 0, 0.6) * CELL,
+						0,
+						between(dice + 3, 0, 360),
+						0
+					)
+					* FLAT,
+				style.Rubble:Lerp(BLACK, between(dice + 4, 0, 0.25)),
+				wood
+			)
+		end
+		return
 	end
 end
 

@@ -48,7 +48,7 @@ local CavernStyle = {
 		Step = { 0, 0, 6, 4.4 },
 		Shade = 0.36,
 		RockShare = 0.5,
-		High = { 0.25, 0.85 },
+		High = { 0.2, 0.6 },
 		Over = 0.75, -- cells by which one overlaps the next
 		Turn = 12,
 		Least = 0.45, -- of its ground must still be rock
@@ -58,6 +58,8 @@ local CavernStyle = {
 		Deep = 0.12, -- the water lies this far under the floor
 		Bank = rgb(74, 82, 96),
 		Water = rgb(64, 150, 196),
+		Stones = 0.85, -- share of a bank's cells with a stone
+		Stone = { 0.7, 1.25 },
 	},
 
 	-- A way out: the road goes on into the rock for a few cells
@@ -97,9 +99,12 @@ local CavernStyle = {
 	-- Rock that is marked to be dug, and the cell that is being dug
 	Mark = {
 		Chalk = rgb(250, 246, 226),
-		Wide = 0.12,
-		Over = 0.95, -- above the top of the rock, over its flat stones
-		Rubble = rgb(150, 132, 116),
+		Wide = 0.08,
+		Over = 0.66, -- above the top of the rock, over its flat stones
+		Rubble = rgb(176, 160, 142),
+		Wood = rgb(150, 104, 66),
+		Prop = 0.2, -- how thick the timber before a cell that is being dug is
+		PropHigh = 2.1,
 	},
 }
 
