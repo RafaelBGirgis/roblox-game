@@ -190,6 +190,10 @@ function DeepLayout.Lift(w: number, h: number): Panel
 	return panel(w, h, 640, 58, 92, 6, 92)
 end
 
+function DeepLayout.Shelf(w: number, h: number): Panel
+	return panel(w, h, 780, 84, 148, 5, 0)
+end
+
 -- What the lift can do about a level (0 is the camp) from where it stands.
 function DeepLayout.Stop(level: number, ride: Ride): Stop
 	if level == ride.Current then

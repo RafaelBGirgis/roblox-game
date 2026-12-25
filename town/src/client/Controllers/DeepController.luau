@@ -23,6 +23,8 @@ local DeepFx = require(Deep.DeepFx)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
 local DeepWorld = require(Deep.DeepWorld)
+local CampArea = require(Deep:WaitForChild("Areas").Camp)
+local CampConfig = require(Shared.Config.Deep.Camp)
 local Ui = Client:WaitForChild("Ui")
 local DeepView = require(Ui.DeepView)
 local Screen = require(Ui.Screen)
@@ -176,6 +178,27 @@ local function focusCard()
 	end
 end
 
+-- The next thing somebody in the camp has to say; the first word may be about how deep one may go.
+local said: { [string]: number } = {}
+
+local function talk(folk: CampConfig.Folk, deepest: number)
+	local lines = table.clone(folk.Lines)
+	local level = DeepConfig.Levels[math.clamp(deepest, 1, #DeepConfig.Levels)]
+	local way = CampConfig.Ways[math.clamp(deepest, 1, #CampConfig.Ways)]
+	if folk.Ways and level and way then
+		table.insert(lines, 1, string.format(way, level.Name))
+	end
+	if #lines == 0 then
+		return
+	end
+	local index = (said[folk.Key] or 0) % #lines + 1
+	said[folk.Key] = index
+	view.Say(folk.Name, lines[index])
+	if controllers.SoundController then
+		controllers.SoundController.Play("Click", 0.6)
+	end
+end
+
 local function use(place: Place)
 	local now = state
 	if place == "Door" then
@@ -190,12 +213,21 @@ local function use(place: Place)
 	elseif place == "Lift" then
 		view.OpenLift({ Current = number or 0, Deepest = now.Deepest, CanGoDown = now.Lift == "Shaft" })
 		focusCard()
+	elseif place == "Shelf" then
+		view.OpenShelf()
+		focusCard()
+	else
+		for _, folk in CampConfig.Folk do
+			if folk.Key == place then
+				talk(folk, now.Deepest)
+			end
+		end
 	end
 end
 
-local function near(at: Vector3, spot: { X: number, Z: number }): boolean
+local function near(at: Vector3, spot: { X: number, Z: number }, within: number?): boolean
 	local x, z = DeepPlace.ToLocal(0, at)
-	return (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 <= RULES.UseRadius ^ 2
+	return (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 <= (within or RULES.UseRadius) ^ 2
 end
 
 local function placeNow(): Place?
@@ -208,7 +240,14 @@ local function placeNow(): Place?
 		local door = DeepConfig.Door
 		return if not busy() and flat(at - door.Position).Magnitude <= door.Radius then "Door" else nil
 	elseif number == 0 then
-		if near(at, CAMP.Lift) then
+		for _, folk in CampConfig.Folk do
+			if near(at, folk, CampConfig.TalkRadius) then
+				return folk.Key :: Place
+			end
+		end
+		if near(at, CampConfig.Shelf, CampConfig.ShelfRadius) then
+			return "Shelf"
+		elseif near(at, CAMP.Lift) then
 			return "Lift"
 		elseif near(at, CAMP.Anvil) then
 			return "Anvil"
@@ -280,6 +319,7 @@ local function onState(new: DeepPlace.State)
 		return
 	end
 	state = new
+	CampArea.SetFinds(new.Finds)
 	if level ~= number or new.Map then
 		-- A level without its map: the state with the map is still on its way
 		if level > 0 and new.Map == nil then
