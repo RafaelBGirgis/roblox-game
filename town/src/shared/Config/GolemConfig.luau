@@ -85,7 +85,12 @@ local GolemConfig = {
 		},
 	} :: { [string]: Kind },
 	-- The chest's stone doors, as `ChestDoor` on the host: 0 shut .. 100 drawn back into the rim of the opening
+	-- Kinds that wear the sculpted body (art/golem), and the folder in Shared that holds its meshes. Without the folder they
+	-- are put together from the stones of GolemShape like the others.
+	Sculpted = { Fieldstone = "GolemMeshes" } :: { [string]: string },
 	DoorAjar = 100, -- while walking about
+	DoorAjarSculpted = 35, -- the same for a sculpted golem: a ragged hole under the chin
+	DoorSpan = 0.2, -- a sculpted golem's chest opens stone by stone; each takes this share of the way
 	DoorOpen = 100, -- while sitting to build
 	DoorShut = 0, -- in a fight
 	DoorStiffness = 55, -- how eagerly the stone grows, and how much it is slowed down

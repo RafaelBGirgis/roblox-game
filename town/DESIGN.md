@@ -149,3 +149,17 @@ and create other areas and fit certain things within their body." This replaces 
   what changed. `TownRenderer.Crumble(district, cells, fill?)` shows one's own digging at once, before the server answers;
   the "Dug" event that follows is not played again, and without one the rock is back after `StyleConfig.Cave.GuessSeconds`.
 - **Digging**: paint with a finger, the mouse or a stick; rock crumbles at once, tiny people cheer. Tools: Dig, Fill, Place.
+
+## The sculpted golem
+
+Fieldstone golems wear a body modelled in Blender instead of stones put together from parts (`GolemConfig.Sculpted`).
+
+1. `lune run tests/preview/body_dump.luau /tmp/body.json` writes the skeleton, the rooms and the decks.
+2. `python3 art/golem/sculpt.py /tmp/body.json /tmp/gol` models the body around them (numpy, scipy, scikit-image).
+3. `python3 art/golem/export.py /tmp/gol /tmp/body.json /tmp/golem.fbx src/shared/Config/GolemMeshData.luau src/server/Sculpture/Fieldstone`
+   makes it light (Blender's `bpy`) and writes it as ModuleScripts.
+4. `python3 art/golem/render.py /tmp/gol picture.png` shows it.
+
+Nothing is uploaded: `SculptService` makes the meshes when the server starts and `Golem.Dress` puts them on. Until then, or if
+Roblox refuses (a published game needs "Allow Mesh / Image APIs"), the golem wears its plain stones. The body stays below
+the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
