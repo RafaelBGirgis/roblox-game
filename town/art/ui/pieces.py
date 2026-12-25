@@ -1,6 +1,6 @@
 """What frames are made of, twice as large as on screen. Those marked `stretch` are cut into nine; see Ui/Skin.luau.
 
-One world unit is 100 pixels. All of it could have been made by the townspeople: oak, iron, cloth, parchment, wax, stone.
+One world unit is 100 pixels. All of it could have been made by the townspeople: oak, iron, leather, cloth, parchment, wax, stone.
 """
 import math, random
 
@@ -8,7 +8,7 @@ from kit import at, ball, box, curve, cyl, lathe, picture, ring, rock, sheet_of,
 
 OAK, OAK_DARK, OAK_PALE = "#8a5a33", "#5c3a24", "#c08a52"
 IRON, BRASS = "#5b5f66", "#d9a441"
-CLOTH, PARCHMENT = "#24485a", "#efdcb0"
+LEATHER, WELT, PARCHMENT = "#4b2c21", "#a8743f", "#efdcb0"
 
 
 def rough(points, by, seed):
@@ -25,6 +25,13 @@ def outline(w, h, step=0.24, corner=0.08, by=0.012, seed=1):
         n = max(1, round(math.hypot(x1 - x0, z1 - z0) / step))
         pts += [(x0 + (x1 - x0) * i / n, z0 + (z1 - z0) * i / n) for i in range(n + 1)]
     return rough(pts, by, seed)
+
+
+def welt(a, r=0.012, y=0.0):
+    """A cord sewn in along the edge of a square of leather. Without stitches: it is stretched with the frame."""
+    corner = 0.12
+    tube([(-a + corner, y, -a), (a - corner, y, -a), (a, y, -a + corner), (a, y, a - corner), (a - corner, y, a), (-a + corner, y, a),
+          (-a, y, a - corner), (-a, y, -a + corner)], r, WELT, "cloth", closed=True)
 
 
 def nail(x, z, r=0.055, y=-0.12, c=IRON):
@@ -46,15 +53,16 @@ with picture("Note", size=(200, 120), high=1.2, contour=1.2, tilt=0):
     slab(outline(1.88, 1.08, 0.12, 0.03, 0.016, 7), 0.05, "#caa468", "cloth", 0.02)
     slab(outline(1.8, 1.0, 0.1, 0.05, 0.02, 8), 0.05, PARCHMENT, "cloth", 0.02, loc=(0, -0.03, 0))
 
-# The same cloth in a thin oak edge: everything smaller than a page
+# The same leather in a thin oak edge: everything smaller than a page
 with picture("Panel", size=(160, 160), high=1.6, **flat):
     slab(outline(1.5, 1.5, 0.5, 0.1, 0.006, 6), 0.2, OAK, "wood", 0.045)
-    slab(outline(1.34, 1.34, 0.5, 0.07, 0, 6), 0.2, "#1b3644", "cloth", 0.0, loc=(0, -0.004, 0))
-    slab(outline(1.3, 1.3, 0.5, 0.07, 0, 6), 0.2, CLOTH, "cloth", 0.02, loc=(0, -0.02, 0))
+    slab(outline(1.34, 1.34, 0.5, 0.07, 0, 6), 0.2, "#2f1a13", "cloth", 0.0, loc=(0, -0.004, 0))
+    slab(outline(1.3, 1.3, 0.5, 0.07, 0, 6), 0.2, LEATHER, "leather", 0.02, loc=(0, -0.02, 0))
 
-# A page: cloth in an oak frame with brass corners
+# A page: tanned leather in an oak frame with brass corners
 with picture("Sheet", size=(360, 360), high=3.6, **flat):
-    box((3.3, 0.04, 3.3), (0, 0.1, 0), CLOTH, "cloth", 0)
+    box((3.3, 0.04, 3.3), (0, 0.1, 0), LEATHER, "leather", 0)
+    welt(1.42, 0.014, 0.07)
     for z, s in ((1.62, 1), (-1.62, 2)):
         box((3.5, 0.24, 0.24), (0, 0, z), OAK, "wood", 0.05, seed=s, wobble=0.008)
     for x, s in ((1.62, 3), (-1.62, 4)):
@@ -130,3 +138,20 @@ with picture("Seal", size=(112, 112), high=1.12, tilt=0, contour=1.6):
     pts = curve([(0.46 * r.uniform(0.92, 1.1) * math.cos(i / 11 * math.tau), 0.46 * r.uniform(0.92, 1.1) * math.sin(i / 11 * math.tau)) for i in range(11)], 5)
     slab(pts, 0.16, "#b32a24", "wet", 0.07)
     lathe([(0.34, 0), (0.32, 0.05), (0.28, 0.05), (0.26, 0.0), (0.01, 0.0)], (0, -0.07, 0), "#c2342b", "wet", rx=90)
+
+# The compass. The game turns all of it, so what points north is part of it: a red seal with its letter
+with picture("Dial", size=(160, 160), high=2.1, tilt=0, contour=2):
+    lathe([(0.96, 0.1), (0.96, -0.06), (0.9, -0.14), (0.8, -0.14), (0.76, -0.04), (0.76, 0.1)], c=BRASS, kind="metal", rx=90)
+    cyl(0.8, 0.1, (0, -0.06, 0), PARCHMENT, "cloth", rx=90)
+    for k in range(4):
+        with at((0, -0.12, 0), ry=k * 90):
+            for half, c in ((-1, "#8a5a33"), (1, "#5c3a24")):
+                pts = [(0, 0), (half * 0.15, 0.15), (0, 0.56)]
+                slab(pts if half < 0 else pts[::-1], 0.06, c, "matt", 0.01)
+            if k:
+                ball(0.075, (0, -0.1, 0.87), "#8a5f22", "metal", (1, 0.6, 1))
+    ball(0.1, (0, -0.17, 0), BRASS, "metal", (1, 0.6, 1))
+    cyl(0.33, 0.12, (0, -0.2, 0.62), "#c2342b", "matt", 0.03, rx=90)
+    w, h, t, k = 0.14, 0.18, 0.085, 0.12
+    slab([(-w, -h), (-w + t, -h), (-w + t, h - k - 0.05), (w - t, -h), (w, -h), (w, h), (w - t, h), (w - t, -h + k + 0.05), (-w + t, h), (-w, h)],
+         0.05, "#fff3d2", "matt", 0.0, loc=(0, -0.28, 0.62))

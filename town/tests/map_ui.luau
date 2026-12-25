@@ -606,9 +606,29 @@ wait(0.3)
 check(not Controller.IsOpen(), "a fight closes the map")
 fighting = false
 
--- The land
-local tiles, lines = 0, 0
+-- The land: painted, or drawn from tiles and lines where pictures don't work
+local painted = 0
 for _, item in mounts.TownMap.Root:GetDescendants() do
+	painted += if item.Name == "World" then 1 else 0
+	check(item.Name ~= "Tile" and item.Name ~= "Line", "tiles under the painted map")
+end
+check(painted == 1, `{painted} painted maps`)
+local MapLayout = Loader.Require("src/client/Ui/MapLayout.luau")
+local plain = Stub.New("Frame")
+local plainView = Loader.Require("src/client/Ui/MapView.luau").new(
+	plain,
+	setmetatable({}, {
+		__index = function()
+			return function() end
+		end,
+	})
+)
+local ground = MapLayout.Tiles(function() end)
+plainView.AddTiles(ground, 1, #ground)
+plainView.AddLines(MapLayout.Rivers(), Config.Map.Colors.Shoal, Config.Map.RiverStuds)
+plainView.AddLines(MapLayout.Roads(), Config.Map.Road, Config.Map.RoadStuds)
+local tiles, lines = 0, 0
+for _, item in plain:GetDescendants() do
 	if item.Name == "Tile" then
 		tiles += 1
 	elseif item.Name == "Line" then

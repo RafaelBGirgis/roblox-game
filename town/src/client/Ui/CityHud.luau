@@ -227,22 +227,9 @@ function CityHud.new(root: Frame, actions: Actions)
 		}, press)
 		return key
 	end
-	local function letter(key: Kit.Key): TextLabel
-		return Kit.Label({
-			Name = "Hint",
-			TextSize = 12,
-			TextTransparency = 0.25,
-			TextColor3 = Theme.OnColor,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.new(1, -30, 0, 3),
-			Size = UDim2.fromOffset(24, 13),
-			ZIndex = 4,
-			Parent = key.Face,
-		})
-	end
 	local build = tile("Outside", "Shoulder", "Outside", Theme.Leaf, actions.Outside, "Round")
 	local inside = tile("Inside", "Caves", "Inside", Theme.Persimmon, actions.Inside, "Round")
-	local buildHint, insideHint = letter(build), letter(inside)
+	local buildHint, insideHint = Kit.Shortcut(build.Root, ""), Kit.Shortcut(inside.Root, "")
 	local wayIn = false -- until the player knows the way, the key glows
 	local wayOut = false -- or the other one, while the first house is wanted outside
 	local hero = false -- the player walks inside as the hero
@@ -307,8 +294,7 @@ function CityHud.new(root: Frame, actions: Actions)
 			Pieces.FitTile(entry.Key, new.Slots[1])
 		end
 		words.TextSize = if new.Request.W > 260 then 15 else 13
-		buildHint.Text, insideHint.Text = buildKey, insideKey
-		buildHint.Visible, insideHint.Visible = not touch, not touch
+		buildHint.Text, insideHint.Text = if touch then "" else buildKey, if touch then "" else insideKey
 		refresh()
 	end
 

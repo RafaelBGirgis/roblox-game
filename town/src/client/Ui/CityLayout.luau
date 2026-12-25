@@ -297,9 +297,10 @@ local function fillPanel(panel: Rect): (Rect, Rect, Rect, boolean, number)
 	local cards = rect(tabs.X, tabs.Y + ROW + 5, tabs.W, panel.H - inset * 2 - ROW - 5)
 	local down = cards.H >= 300
 	if down then
-		local columns = math.max(1, math.floor((cards.W + CityLayout.CardGap) / 190))
+		-- One under the other and wide, so that each can be read at a glance
+		local columns = math.max(1, math.floor((cards.W + CityLayout.CardGap) / 300))
 		local width = (cards.W - 6 - (columns - 1) * CityLayout.CardGap) / columns
-		return tabs, cards, rect(0, 0, width, 134), true, columns
+		return tabs, cards, rect(0, 0, width, 104), true, columns
 	end
 	return tabs, cards, rect(0, 0, math.clamp(cards.W * 0.58, 184, 214), cards.H), false, 1
 end
@@ -404,16 +405,17 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 	local big = w >= 900 and h >= 600
 	local edge = if big then 10 else 6
 	local top = if big then 48 else ROW
-	local key = if big then 54 else 48
-	local step = ROW + 4
+	local key = if big then 62 else 48
+	local each = if big then 52 else ROW -- a small key at the left edge, and a group of buildings
+	local step = each + 4
 
 	-- The line on top
-	local figure = rect(edge, edge, if big then 50 else ROW, top)
+	local figure = if big then rect(edge, edge, 76, 76) else rect(edge, edge, ROW, top)
 	local done = rect(w - edge - (if big then 76 else 64), edge, if big then 76 else 64, top)
 	local header: Rect, goods: Rect
 	local below = edge + top + GAP
 	if w >= 540 then
-		local chip = math.clamp(w * 0.27, 156, 250)
+		local chip = math.clamp(w * 0.27, 156, if big then 300 else 250)
 		header = rect(done.X - GAP - chip, edge, chip, top)
 		local room = header.X - GAP - figure.X - figure.W - GAP
 		goods = rect(figure.X + figure.W + GAP, edge, math.min(room, 460), top)
@@ -452,17 +454,18 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 
 	-- Small keys down the left edge: undo, redo, all of it, north, check. Where five don't fit, the last one stands at
 	-- the head of a second column, over whatever lies along the bottom.
-	local leftEdge = edge + ROW + GAP
+	local leftEdge = edge + figure.W + GAP
+	local under = if big then figure.Y + figure.H + 16 else below -- its name stands under the golem
 	local floor = if side then h - edge else tools.Y - GAP
-	local fit = math.max(1, (floor - below + 4) // step)
+	local fit = math.max(1, (floor - under + 4) // step)
 	local function small(index: number): Rect
 		local column, row = (index - 1) // fit, (index - 1) % fit
-		return rect(edge + column * step, below + row * step, ROW, ROW)
+		return rect(edge + column * step + (if big then 12 else 0), under + row * step, each, each)
 	end
 	local corner = { small(1), small(2), small(3) }
 	local compass, check = small(4), small(5)
 	-- What is said on the view stands in a line under the top: "12 planned", then what is left to dig
-	local lineX = if fit < 5 then check.X + step else leftEdge
+	local lineX = if fit < 5 then math.max(leftEdge, check.X + step) else leftEdge
 	local plans = rect(lineX, below, 112, ROW)
 	local lineEnd = if side then tools.X - GAP else w - edge
 	local high = floors or 0
@@ -485,11 +488,11 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 		free = rect(0, below, w, barBottom - below)
 	end
 	-- The groups and their tiles
-	local tile = rect(0, 0, 184, 62)
+	local tile = if big then rect(0, 0, 250, 88) else rect(0, 0, 184, 62)
 	if barW % (tile.W + CityLayout.CardGap) < 24 or barW % (tile.W + CityLayout.CardGap) > 178 then
-		tile.W = 170 -- a piece of the next one is always seen: the row goes on
+		tile.W -= 14 -- a piece of the next one is always seen: the row goes on
 	end
-	local cards = rect(barX, barBottom - (ROW + 5 + tile.H + 4), barW, ROW + 5 + tile.H + 4)
+	local cards = rect(barX, barBottom - (each + 5 + tile.H + 4), barW, each + 5 + tile.H + 4)
 	-- A brush: one line that leaves the tools where they are, to change to another
 	local paintW = math.min(barW, if h < 300 then 370 else 470)
 	local paint = rect(barX + (barW - paintW) / 2, barBottom - CityLayout.BarHeight, paintW, CityLayout.BarHeight)
@@ -519,10 +522,10 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 	local floorKeys: Rect? = nil
 	if high > 0 then
 		-- Under a building's card on a large screen, under the top line on a small one
-		local each = if big then 50 else ROW
+		local floorKey = if big then 50 else ROW
 		local y = if big then card.Y + card.H + GAP else below
 		local x = if big then w - edge - floorW else lineEnd + GAP
-		floorKeys = rect(x, y, floorW, high * (each + 4) - 4)
+		floorKeys = rect(x, y, floorW, high * (floorKey + 4) - 4)
 	end
 	local mapW = math.min(340, w - lineX - edge)
 	local mapH = math.min(4 * ROW + 3 * 3 + 8, foot - below)
@@ -550,8 +553,8 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 		Plans = plans,
 		Toasts = rect(leftEdge + (lineEnd - leftEdge - toastW) / 2, below + ROW + 4, toastW, 34),
 		Page = page,
-		Tabs = rect(cards.X, cards.Y, math.min(cards.W, CityLayout.Tabs * step - 4), ROW),
-		Cards = rect(cards.X, cards.Y + ROW + 5, cards.W, tile.H + 4),
+		Tabs = rect(cards.X, cards.Y, math.min(cards.W, CityLayout.Tabs * step - 4), each),
+		Cards = rect(cards.X, cards.Y + each + 5, cards.W, tile.H + 4),
 		Card = tile,
 		Down = false,
 		Columns = 1,

@@ -1,6 +1,6 @@
 """Puts the pictures of build.py into two sheets and writes them as text for the game: nothing is uploaded.
 
-    python3 art/ui/build.py /tmp/ui && python3 art/ui/pack.py /tmp/ui        (needs numpy, Pillow, imagequant, zstandard)
+    python3 art/ui/build.py /tmp/ui && python3 art/ui/map.py /tmp/ui && python3 art/ui/pack.py /tmp/ui        (needs numpy, Pillow, imagequant, zstandard)
 
 src/client/Ui/Pictures/Map.luau says where each picture lies. Icons_n and Pieces_n hold the pixels, one picture after the
 other in the same order: 256 colours of its own (RGBA, a byte each), then one byte a pixel; all of it compressed with
@@ -50,7 +50,7 @@ def write(kind, places, pictures, size):
 
 def main():
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(f"{sys.argv[1]}/*.png")) if "sheet_" not in p]
+    names = [os.path.basename(p)[:-4] for p in sorted(glob.glob(f"{sys.argv[1]}/*.png")) if "sheet_" not in p and "map_" not in p]
     source = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "pieces.py")).read()
     pieces = [n for n in names if f'picture("{n}"' in source]
     icons = [n for n in names if n not in pieces]
@@ -87,6 +87,13 @@ def main():
         numbers = ", ".join(str(v) for v in (*p, *SLICES.get(n, ())))
         lines.append(f'\t\t{{ "{n}", {numbers} }},')
     lines.append("\t} :: { { any } },")
+
+    # The painted map of the world, a sheet for itself
+    world = Image.open(f"{sys.argv[1]}/map_World.png").convert("RGBA")
+    place = (0, 0, *world.size)
+    count = write("World", {"World": place}, {"World": world}, world.size)
+    lines.append(f"\tWorlds = {{ Width = {world.width}, Height = {world.height}, Parts = {count} }},")
+    lines.append(f'\tWorld = {{ {{ "World", 0, 0, {world.width}, {world.height} }} }} :: {{ {{ any }} }},')
     lines.append("}")
     with open(f"{OUT}/Map.luau", "w") as f:
         f.write("\n".join(lines) + "\n")

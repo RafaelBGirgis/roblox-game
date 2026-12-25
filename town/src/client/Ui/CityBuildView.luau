@@ -15,6 +15,7 @@ local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Pieces = require(script.Parent.Pieces)
+local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 
 export type Tool = "Place" | "Dig" | "Raise" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
@@ -164,34 +165,46 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	-- The bar: which part of the golem, goods, done --------------------------------------------------
 
-	local figure = Kit.Key({ Name = "Figure", Color = Theme.Honey, ZIndex = 3, Parent = root }, actions.Map)
-	local blocks: { [string]: Frame } = {}
-	for id, at in CityLayout.Figure({ X = 6, Y = 4, W = 31, H = 33 }) do
-		if id ~= "Back" then
-			local block = Kit.new("Frame", {
-				Name = id,
-				BackgroundColor3 = STONE,
-				Position = UDim2.fromOffset(math.floor(at.X), math.floor(at.Y - 1)),
-				Size = UDim2.fromOffset(math.ceil(at.W) + 3, math.ceil(at.H) + 4),
-				Parent = figure.Face,
-			})
-			Kit.Corner(block, 3)
-			blocks[id] = block
-		end
-	end
-	local figureHint = Kit.Label({
-		Name = "KeyHint",
+	-- The golem himself, a light on the part that is shown, and its name under him
+	local figure = Kit.Key({
+		Name = "Figure",
+		Token = "Slice",
+		Icon = "Golem",
+		IconSize = 36,
+		Color = Theme.Honey,
+		ZIndex = 3,
+		Parent = root,
+	}, actions.Map)
+	local figureIcon = figure.Icon :: Frame
+	local here = Kit.new("Frame", {
+		Name = "Here",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = Theme.Persimmon,
+		Size = UDim2.fromScale(0.3, 0.3),
+		ZIndex = 8,
+		Parent = figureIcon,
+	})
+	Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = here })
+	Kit.new("UIStroke", {
+		Color = Theme.OnColor,
+		Thickness = 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		Parent = here,
+	})
+	local figureName = Kit.Label({
+		Name = "Part",
 		Heading = true,
-		Text = "Q E",
-		TextSize = 12,
-		TextColor3 = Theme.Text,
-		Position = UDim2.new(1, -24, 0, 0),
-		Size = UDim2.fromOffset(22, 12),
-		TextXAlignment = Enum.TextXAlignment.Right,
+		TextSize = 14,
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.new(0.5, -60, 1, -9),
+		Size = UDim2.fromOffset(120, 18),
 		Visible = false,
 		ZIndex = 9,
-		Parent = figure.Face,
+		Parent = figure.Root,
 	})
+	Kit.Outline(figureName, 2.5)
+	local figureHint = Kit.Shortcut(figure.Root, "")
 	local goods = Pieces.GoodsBar(root, actions.Goods)
 	local done = Kit.Key({
 		Name = "Done",
@@ -345,18 +358,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		}, function()
 			actions.Tool(id :: Tool)
 		end)
-		toolHints[id] = Kit.Label({
-			Name = "KeyHint",
-			Heading = true,
-			TextSize = 12,
-			TextColor3 = Theme.OnColor,
-			TextTransparency = 0.15,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.fromOffset(0, 2),
-			Size = UDim2.new(1, -7, 0, 12),
-			ZIndex = 20,
-			Parent = key.Face,
-		})
+		toolHints[id] = Kit.Shortcut(key.Root, "")
 		toolKeys[id] = key
 		return key
 	end
@@ -411,59 +413,58 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		corner[index] = Kit.Key({
 			Name = info.Name,
 			Icon = info.Name,
-			IconSize = 24,
-			Radius = 12,
+			Token = "Slice",
+			IconSize = 28,
 			Color = Theme.Stone,
 			Parent = root,
 		}, info.Press)
 		corner[index].Root.ZIndex = 3
 	end
-	-- The compass of the city view: its needle shows north, a tap turns the view back there
-	local compass = Kit.Key({ Name = "North", Radius = 22, Color = Theme.Slate, Parent = root }, actions.North)
+	-- The compass of the city view: all of it turns, so that its red seal shows north. A tap turns the view back there
+	local compass = Kit.Key({ Name = "North", Bare = true, Color = Theme.Slate, Parent = root }, actions.North)
 	compass.Root.ZIndex = 3
 	compass.Root.Visible = false
-	local needle = Kit.Box({
-		Name = "Needle",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(10, 30),
-		ZIndex = 3,
-		Parent = compass.Face,
-	})
-	for _, half in { { Name = "North", Color = Theme.Berry, Y = 0 }, { Name = "South", Color = Theme.Stone, Y = 0.5 } } do
-		local tip = Kit.new("Frame", {
-			Name = half.Name,
-			BackgroundColor3 = half.Color,
-			Position = UDim2.fromScale(0.1, half.Y),
-			Size = UDim2.fromScale(0.8, 0.5),
-			Parent = needle,
+	local dial: GuiObject
+	if Skin.Has("Piece", "Dial") then
+		dial = Skin.Back(compass.Face, "Dial", 1)
+		dial.Size = UDim2.new(1, 2, 1, 6)
+	else
+		dial = Kit.new("Frame", {
+			Name = "Dial",
+			BackgroundColor3 = Theme.Paper,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -4, 1, 0),
+			Parent = compass.Face,
 		})
-		Kit.Corner(tip, 4)
+		Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = dial })
+		Kit.Label({
+			Name = "North",
+			Heading = true,
+			Text = "N",
+			TextSize = 16,
+			TextColor3 = Theme.Berry,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Position = UDim2.fromScale(0, 0.05),
+			Size = UDim2.new(1, 0, 0, 18),
+			Parent = dial,
+		})
 	end
-	Kit.Label({
-		Name = "KeyHint",
-		Heading = true,
-		Text = "N",
-		TextSize = 12,
-		TextColor3 = Theme.TextSoft,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromOffset(0, 1),
-		Size = UDim2.new(1, -5, 0, 12),
-		ZIndex = 20,
-		Parent = compass.Face,
-	})
 	-- `heading`: how far the view is turned from north, in degrees.
 	function view.SetCompass(heading: number)
-		needle.Rotation = -heading
+		dial.Rotation = -heading
 	end
 
+	-- Nothing to take back: the wood lies in the shade and the arrow is only a trace
 	local function setBack(key: Kit.Key, can: boolean)
 		key.SetColor(if can then Theme.Stone else Theme.Stone:Lerp(Theme.Shade, 0.45))
 		key.SetEnabled(can)
-		-- The hole in the arrow shows what is behind it
-		local hole = key.Icon and key.Icon:GetChildren()[2]
-		if hole and hole:IsA("Frame") then
-			hole.BackgroundColor3 = key.Face.BackgroundColor3
+		if key.Base then
+			key.Base.ImageColor3 = if can then Color3.new(1, 1, 1) else Color3.fromRGB(120, 112, 106)
+		end
+		local arrow = key.Icon and key.Icon:FindFirstChildOfClass("ImageLabel") :: ImageLabel?
+		if arrow then
+			arrow.ImageTransparency = if can then 0 else 0.6
 		end
 	end
 
@@ -691,9 +692,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		tabs[info.Id] = Kit.Key({
 			Name = info.Id,
 			Icon = info.Icon,
-			IconSize = 20,
+			IconSize = 22,
 			Text = info.Name,
-			TextSize = 11,
+			TextSize = 12,
 			Stack = true,
 			Radius = 10,
 			Color = Theme.Stone,
@@ -723,6 +724,73 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local signature = ""
 	local focused: string? = nil
 
+	-- A wide card: the model large at the left, and beside it only what helps to choose
+	local function fillWide(face: Frame, info: Card, where: Layout.Rect, soft: boolean)
+		local side = where.H - 14
+		picture(face, info.Kind, side, soft)
+		local x = side + 18
+		local w = where.W - x - 10
+		local function say(name: string, words: string, y: number, h: number, more: { [string]: any })
+			local props: { [string]: any } = {
+				Name = name,
+				Text = words,
+				TextSize = 14,
+				TextWrapped = true,
+				LineHeight = 0.9,
+				TextColor3 = Theme.TextSoft,
+				TextYAlignment = Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(x, y),
+				Size = UDim2.fromOffset(w, h),
+				Parent = face,
+			}
+			for key, value in more do
+				props[key] = value
+			end
+			Kit.Label(props)
+		end
+		local long = Pieces.Width(info.Name, 18) > w
+		say("Title", info.Name, 6, 22, {
+			Heading = true,
+			TextSize = if long then 15 else 18,
+			TextColor3 = if soft then Theme.TextSoft else Theme.Text,
+		})
+		local y = 30
+		local items = Pieces.FlowItems(info.Flow)
+		if #items > 1 then
+			table.remove(items) -- "a minute"
+		end
+		if info.Workers then
+			table.insert(items, { Text = " " })
+			table.insert(items, { Icon = "Person" })
+			table.insert(items, { Text = info.Workers, Color = Theme.TextSoft })
+		end
+		if #items > 0 then
+			y += Pieces.Row(face, items, x, y, w, 14)
+		end
+		if info.Progress then
+			local bar = Kit.Bar({
+				Name = "Progress",
+				Position = UDim2.fromOffset(x, y + 5),
+				Size = UDim2.fromOffset(w, 8),
+				Parent = face,
+			}, Theme.Honey)
+			bar.Set(info.Progress)
+			y += 18
+		else
+			y += Pieces.Row(face, Pieces.CostItems(info.Cost, true), x, y, w, 14)
+		end
+		local left = where.H - y - 6
+		if left < 14 then
+			return
+		elseif info.Reason then
+			say("Reason", info.Reason, y + 1, left, { TextColor3 = if soft then Theme.TextSoft else Pieces.Bad })
+		elseif info.Wanted then
+			say("Wanted", "Your people ask for this!", y + 1, left, { TextColor3 = Theme.Accent })
+		else
+			say("Text", info.Text, y + 1, left, {})
+		end
+	end
+
 	local function makeCard(info: Card, where: Layout.Rect)
 		local soft = info.Locked or info.Elsewhere
 		local root_: TextButton = Kit.new("TextButton", {
@@ -741,6 +809,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Parent = root_,
 		})
 		local edge = Kit.Slip(face, soft, if info.Wanted then Theme.Persimmon else Theme.Edge)
+		root_.Activated:Connect(function()
+			actions.Pick(info.Kind)
+		end)
+		cardRoots[info.Kind] = { Root = root_, Edge = edge }
+		if layout and layout.Down then
+			fillWide(face, info, where, soft)
+			return
+		end
 		local flat = where.H < 96 -- the smallest phones
 		local side = if flat then 38 else PICTURE
 		picture(face, info.Kind, side, soft)
@@ -834,10 +910,6 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Parent = face,
 			})
 		end
-		root_.Activated:Connect(function()
-			actions.Pick(info.Kind)
-		end)
-		cardRoots[info.Kind] = { Root = root_, Edge = edge }
 	end
 
 	local function signOf(info: Card): string
@@ -1810,19 +1882,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	function view.SetPlaces(places: { Place }, current: string)
 		floorKeys.SetRooms(places)
-		for id, block in blocks do
-			block.BackgroundColor3 = STONE
-			block.BackgroundTransparency = 0
-			if id == current then
-				block.BackgroundColor3 = Theme.Persimmon
-			end
+		local at = CityLayout.Figure({ X = 0, Y = 0, W = 100, H = 100 })[if current == "Back" then "Chest" else current]
+		here.Visible = at ~= nil
+		if at then
+			here.Position = UDim2.fromScale((at.X + at.W / 2) / 100, (at.Y + at.H / 2) / 100)
 		end
-		-- The back is behind everything
-		if current == "Back" then
-			for id, block in blocks do
-				if id == "Chest" or id == "LeftShoulder" or id == "RightShoulder" then
-					block.BackgroundColor3 = Theme.Persimmon:Lerp(STONE, 0.4)
-				end
+		for _, info in places do
+			if info.Id == current then
+				figureName.Text = info.Name
 			end
 		end
 		for _, info in places do
@@ -1931,7 +1998,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			end
 		end
 		coverPlans()
-		foldedGoal.Root.Visible = headerShare ~= nil
+		local wide = city and (current :: CityLayout.Build).Header.W >= 270
+		local alone = headerShare == nil
+		foldedText.TextSize = if wide then 17 else 13
+		foldedText.Size = UDim2.new(1, -49, 1, if alone then -8 else -15)
+		foldedGoal.Root.Visible = not alone
 		foldedGoal.Set(headerShare or 0)
 		if current and city then
 			Layout.Place(header, if fold then current.Header else current.HeaderOpen or current.Header)
@@ -1984,8 +2055,10 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	function view.Apply(new: CityLayout.Build, newInput: "Touch" | "Gamepad" | "Keys")
 		layout, input = new, newInput
 		Layout.Place(figure.Root, new.Figure)
-		figureHint.Visible = newInput == "Keys"
-		figureHint.Text = if new.City then "M" else "Q E" -- in the city view those two turn it
+		local large = new.Figure.W >= 60
+		figureIcon.Size = UDim2.fromScale(0.8, 0.8)
+		figureName.Visible = large
+		figureHint.Text = if newInput == "Keys" and new.City then "M" else ""
 		goods.Apply(new.Goods, new.GoodsShown)
 		Layout.Place(done.Root, new.Done)
 		Layout.Place(header, new.Header)
