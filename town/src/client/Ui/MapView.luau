@@ -11,6 +11,7 @@ local Layout = require(script.Parent.Layout)
 local MapLayout = require(script.Parent.MapLayout)
 local MapParts = require(script.Parent.MapParts)
 local RegionConfig = require(Shared.Config.RegionConfig)
+local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 local TravelConfig = require(Shared.Config.TravelConfig)
 
@@ -147,30 +148,32 @@ function MapView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -23, 1, 0),
 		Parent = starBox,
 	})
-	local banner = Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.Well, Visible = false, Parent = panel })
-	Kit.Corner(banner)
+	local banner =
+		Kit.Panel({ Name = "Moment", Piece = "Note", BackgroundColor3 = Theme.Paper, Visible = false, Parent = panel })
 	local bannerText = Kit.Label({
 		Name = "MomentText",
-		TextSize = 12,
+		TextSize = 13,
 		TextWrapped = true,
 		LineHeight = 0.95,
-		Position = UDim2.fromOffset(8, 1),
-		Size = UDim2.new(1, -16, 1, -2),
+		TextColor3 = Theme.Ink,
+		Position = UDim2.fromOffset(12, 1),
+		Size = UDim2.new(1, -24, 1, -2),
 		Parent = banner,
 	})
 
-	local card = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.Well, Parent = panel })
-	Kit.Corner(card)
+	local card = Kit.Panel({ Name = "Card", Piece = "Note", BackgroundColor3 = Theme.Paper, Parent = panel })
 	local cardName = Kit.Label({
 		Name = "CardName",
 		Heading = true,
 		TextSize = 17,
+		TextColor3 = Theme.Ink,
 		TextWrapped = true,
 		LineHeight = 0.95,
 		Parent = card,
 	})
 	local cardText = Kit.Label({
 		Name = "CardText",
+		TextColor3 = Theme.Ink,
 		TextSize = 14,
 		TextWrapped = true,
 		LineHeight = 0.95,
@@ -184,6 +187,23 @@ function MapView.new(root: Frame, actions: Actions)
 	more.Root.Visible = false
 
 	-- The land ---------------------------------------------------------------------------------------------------------
+
+	-- The painted map with its roads and rivers, all at once. False where pictures don't work: then tiles and lines do.
+	function view.Paint(): boolean
+		if not Skin.HasWorld() then
+			return false
+		end
+		local picture: ImageLabel = Kit.new("ImageLabel", {
+			Name = "World",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Parent = land,
+		})
+		Skin.Show(picture, "World", "World")
+		picture.ScaleType = Enum.ScaleType.Stretch
+		map.BackgroundColor3 = Theme.Paper
+		return true
+	end
 
 	-- Tiles `from` to `to`; a little too large, so that no sea shows between them.
 	function view.AddTiles(tiles: { MapLayout.Tile }, from: number, to: number)
@@ -241,6 +261,7 @@ function MapView.new(root: Frame, actions: Actions)
 			local stroke = mark:FindFirstChildOfClass("UIStroke") :: UIStroke
 			stroke.Thickness = if id == chosen then 4 else 2
 			stroke.Color = if id == chosen then Theme.Persimmon else Theme.Shade
+			stroke.Enabled = id == chosen or not Skin.Has("Piece", "Round")
 		end
 	end
 
@@ -268,6 +289,11 @@ function MapView.new(root: Frame, actions: Actions)
 		badge.Position = UDim2.fromScale(0.5, 0.5)
 		badge.ZIndex = 2
 		Kit.Stroke(badge, Theme.Shade, 2)
+		if Skin.Has("Piece", "Round") then
+			-- The travel stone lies in a ring of the golem's own stone; the frame under it only lights up
+			badge.BackgroundTransparency = 1
+			Skin.Back(badge, "Round", 5, if stone.Found then Color3.new(1, 1, 1) else Color3.fromRGB(196, 184, 170))
+		end
 		local rock = Kit.new("Frame", {
 			Name = "Rock",
 			BackgroundColor3 = if stone.Found then Theme.Shade else Theme.Stone:Lerp(Theme.Shade, 0.45),
@@ -346,6 +372,7 @@ function MapView.new(root: Frame, actions: Actions)
 			Heading = true,
 			Text = text,
 			TextSize = textSize,
+			TextColor3 = Theme.Ink,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.new(0.5, spot.X - x, 0.5, spot.Y - y + 1),
@@ -353,7 +380,7 @@ function MapView.new(root: Frame, actions: Actions)
 			ZIndex = 3,
 			Parent = button,
 		})
-		outlined(label, Theme.Slate, 2)
+		outlined(label, Theme.Paper, 2.5)
 		button.Activated:Connect(function()
 			actions.Stone(stone.Id)
 		end)
@@ -565,7 +592,7 @@ function MapView.new(root: Frame, actions: Actions)
 	function view.SetMoment(text: string?, on: boolean)
 		banner.Visible = text ~= nil and sheet ~= nil and sheet.Moment.H > 0
 		bannerText.Text = text or ""
-		banner.BackgroundColor3 = if on then Theme.Honey:Lerp(Theme.Slate, 0.35) else Theme.Well
+		banner.BackgroundColor3 = if on then Theme.Honey else Theme.Paper
 	end
 
 	-- Whether the sheet has a place for the moment; without one it belongs in the line under the title.

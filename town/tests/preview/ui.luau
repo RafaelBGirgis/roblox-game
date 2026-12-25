@@ -657,7 +657,7 @@ end
 
 -- Several floors in a cave: the keys at the side, and the golem cut open
 for name, size in { computer = { 1400, 820 }, phone = { 740, 338 }, upright = { 390, 720 }, tablet = { 1024, 740 } } do
-	for _, mode in { "Look", "Map" } do
+	for _, mode in { "Look", "Map", "Cards" } do
 		local w, h = size[1], size[2]
 		local box = root(w, h)
 		local view = CityBuildView.new(box, nothing)
@@ -687,6 +687,13 @@ for name, size in { computer = { 1400, 820 }, phone = { 740, 338 }, upright = { 
 		view.SetHeader("Chest, floor 2", "Flour, water, fire: a bakery!", 0.3, "3 of 9")
 		view.SetCorner(true, false, 0, false)
 		view.SetMode(mode)
+		if mode == "Cards" then
+			local open = {}
+			for _, info in CityWords.Groups do
+				open[info.Id] = true
+			end
+			view.SetCards(CityFeed.Cards(kingdom, "Workshops", "Crown", ""), "Workshops", open, nil)
+		end
 		shot(`floors_{name}_{string.lower(mode)}`, box, w, h, "cave")
 	end
 end

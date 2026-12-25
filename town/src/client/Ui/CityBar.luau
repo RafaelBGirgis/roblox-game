@@ -135,53 +135,79 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			Parent = root,
 		})
 		local edge = Kit.Slip(face, soft, if info.Wanted then Theme.Persimmon else Theme.Edge)
-		local window = picture(face, info.Kind, PICTURE, soft)
-		window.Position = UDim2.fromOffset(6, (where.H - PICTURE) / 2)
-		local x, w = PICTURE + 12, where.W - PICTURE - 17
-		local long = Pieces.Width(info.Name, 14) > w
+		local large = where.H >= 80
+		local side = if large then where.H - 16 else PICTURE
+		local window = picture(face, info.Kind, side, soft)
+		window.Position = UDim2.fromOffset(if large then 8 else 6, (where.H - side) / 2)
+		local x = side + (if large then 18 else 12)
+		local w = where.W - x - 5
+		local big, small = if large then 18 else 14, if large then 14 else 12
+		local long = Pieces.Width(info.Name, big) > w
 		Kit.Label({
 			Name = "Title",
 			Heading = true,
 			Text = info.Name,
-			TextSize = if long then 12 else 14,
+			TextSize = if long then big - 3 else big,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextColor3 = if soft then Theme.TextSoft else Theme.Text,
-			Position = UDim2.fromOffset(x, 7),
-			Size = UDim2.fromOffset(w, 16),
+			Position = UDim2.fromOffset(x, if large then 9 else 7),
+			Size = UDim2.fromOffset(w, big + 3),
 			Parent = face,
 		})
+		local top = if large then 34 else 25
 		if info.Reason and (soft or #info.Cost == 0) then
 			Kit.Label({
 				Name = "Reason",
 				Text = info.Reason,
-				TextSize = 12,
+				TextSize = small,
 				TextWrapped = true,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				LineHeight = 0.9,
 				TextColor3 = if soft then Theme.TextSoft else Pieces.Bad,
 				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(x, 25),
-				Size = UDim2.fromOffset(w, where.H - 31),
+				Position = UDim2.fromOffset(x, top),
+				Size = UDim2.fromOffset(w, where.H - top - 6),
 				Parent = face,
 			})
 		elseif info.Progress then
 			local bar = Kit.Bar({
 				Name = "Progress",
-				Position = UDim2.fromOffset(x, 34),
+				Position = UDim2.fromOffset(x, top + 9),
 				Size = UDim2.fromOffset(w, 8),
 				Parent = face,
 			}, Theme.Honey)
 			bar.Set(info.Progress)
 		else
-			local tall = Pieces.Row(face, Pieces.CostItems(info.Cost, true), x - 2, 25, math.max(w + 8, 124), 11)
-			if info.Wanted and tall < 24 then
+			local tall = Pieces.Row(
+				face,
+				Pieces.CostItems(info.Cost, true),
+				x - 2,
+				top,
+				math.max(w + 8, 124),
+				if large then 15 else 11
+			)
+			if info.Wanted and tall < (if large then 26 else 24) then
 				Kit.Label({
 					Name = "Wanted",
 					Text = "Asked for!",
-					TextSize = 12,
+					TextSize = small,
 					TextColor3 = Theme.Accent,
-					Position = UDim2.fromOffset(x, where.H - 19),
-					Size = UDim2.fromOffset(w, 13),
+					Position = UDim2.fromOffset(x, where.H - small - 9),
+					Size = UDim2.fromOffset(w, small + 2),
+					Parent = face,
+				})
+			elseif large and tall < 26 then
+				Kit.Label({
+					Name = "Text",
+					Text = info.Text,
+					TextSize = 13,
+					TextWrapped = true,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					LineHeight = 0.9,
+					TextColor3 = Theme.TextSoft,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Position = UDim2.fromOffset(x, top + tall + 1),
+					Size = UDim2.fromOffset(w, where.H - top - tall - 7),
 					Parent = face,
 				})
 			end
@@ -318,19 +344,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 	}, actions.PutBack)
 	local hints: { [string]: TextLabel } = {}
 	for name, key in { R = turn, L = planKey } :: { [string]: Kit.Key } do
-		hints[name] = Kit.Label({
-			Name = "KeyHint",
-			Heading = true,
-			Text = name,
-			TextSize = 12,
-			TextColor3 = Theme.OnColor,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Position = UDim2.fromOffset(0, 1),
-			Size = UDim2.new(1, -5, 0, 12),
-			ZIndex = 20,
-			Visible = false,
-			Parent = key.Face,
-		})
+		hints[name] = Kit.Shortcut(key.Root, name)
 	end
 	local holdSign, reachSign = "", ""
 

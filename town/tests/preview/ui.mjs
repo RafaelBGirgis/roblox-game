@@ -11,7 +11,7 @@ const face = (name, path) => existsSync(path) ? `@font-face{font-family:${name};
 // The pictures of Ui/Skin, as art/ui/pack.py leaves them for the eye. SHEETS names their folder
 const sheets = process.env.SHEETS ?? "/tmp/ui";
 const uris = {};
-for (const [kind, name] of [["Icon", "Icons"], ["Piece", "Pieces"]]) {
+for (const [kind, name] of [["Icon", "Icons"], ["Piece", "Pieces"], ["World", "World"]]) {
 	const path = `${sheets}/sheet_${name}.png`;
 	if (!existsSync(path)) continue;
 	uris[kind] = `data:image/png;base64,${readFileSync(path).toString("base64")}`;

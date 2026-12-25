@@ -554,3 +554,19 @@ with picture("Snow", high=2.1, tilt=0):
             for side in (-1, 1):
                 for lean in (-1, 1):
                     box((0.12, 0.14, 0.42), (lean * 0.15, 0, side * 0.6), "#d5efff", bevel=0.04, ry=lean * side * 45)
+
+
+def bend(side):
+    """A fat arrow that turns back on itself, to the left (-1) or to the right (1)."""
+    arc = [math.radians(-58 + k * (238 / 18)) for k in range(19)]
+    pts = [(0.72 * math.cos(a), 0.72 * math.sin(a)) for a in arc] + [(-1.0, 0), (-0.54, -0.6), (-0.08, 0)]
+    pts += [(0.36 * math.cos(a), 0.36 * math.sin(a)) for a in reversed(arc)]
+    pts = [(-side * (x + 0.12), z - 0.06) for x, z in pts]
+    slab(pts if side < 0 else pts[::-1], 0.3, "#7a3f1d", "wood", 0.06)
+
+
+with picture("Undo", high=2.1, tilt=0, contour=3):
+    bend(-1)
+
+with picture("Redo", high=2.1, tilt=0, contour=3):
+    bend(1)

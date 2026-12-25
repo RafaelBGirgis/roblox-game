@@ -24,7 +24,7 @@ def linear(c):
 
 
 def material(c, kind="matt"):
-    """kind: matt, wood (grain along the longest side), stone, cloth, metal, glow, wet"""
+    """kind: matt, wood (grain along the longest side), stone, cloth, leather, metal, glow, wet"""
     key = (c, kind)
     if key in _mats:
         return _mats[key]
@@ -45,6 +45,7 @@ def material(c, kind="matt"):
         "wood": (3.2, (0.5, 5, 5), 0.42),
         "stone": (3.0, (1, 1, 1), 0.34),
         "cloth": (5.0, (1, 1, 1), 0.2),
+        "leather": (2.4, (1, 1, 1), 0.3),
     }.get(kind, (2.2, (1, 1, 1), 0.16))
     noise.inputs["Scale"].default_value, noise.inputs["Detail"].default_value = size, 4
     stretch.inputs["Scale"].default_value = scale

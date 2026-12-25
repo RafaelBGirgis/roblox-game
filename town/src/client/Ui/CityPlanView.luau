@@ -61,26 +61,15 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 	local check = Kit.Key({
 		Name = "Check",
 		Icon = "Check",
-		IconSize = 24,
-		Radius = 12,
+		Token = "Slice",
+		IconSize = 26,
 		Color = Theme.Stone,
 		Parent = root,
 	}, actions.Check)
 	check.Root.ZIndex = 3
 	check.Root.Visible = false
-	local checkHint = Kit.Label({
-		Name = "KeyHint",
-		Heading = true,
-		Text = "C",
-		TextSize = 12,
-		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.fromOffset(0, 1),
-		Size = UDim2.new(1, -5, 0, 12),
-		Visible = false,
-		ZIndex = 20,
-		Parent = check.Face,
-	})
+	local checkHint = Kit.Shortcut(check.Root, "C")
+	checkHint.Visible = false
 	local planned = Kit.Key({
 		Name = "Plans",
 		Text = "1 planned",
