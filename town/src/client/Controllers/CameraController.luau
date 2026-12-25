@@ -434,9 +434,7 @@ local function stepKick(camera: Camera)
 	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickShare * viewDistance(camera) * kickStrength * push)
 end
 
--- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
--- On touch Roblox's camera keeps a direction of its own and forgets what is written here, so it rests meanwhile
--- (UiConfig.ArriveSeconds), and goes on from there.
+-- Roblox's camera goes on after an arrival
 local function endArrival(camera: Camera)
 	if arriving then
 		arriving = false
@@ -448,6 +446,9 @@ local function endArrival(camera: Camera)
 	end
 end
 
+-- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
+-- On touch Roblox's camera keeps a direction of its own and forgets what is written here, so it rests meanwhile
+-- (UiConfig.ArriveSeconds), and goes on from there.
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
