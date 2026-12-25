@@ -440,6 +440,8 @@ end
 local function endArrival(camera: Camera)
 	if arriving then
 		arriving = false
+		-- It takes over the distance only while the limits of the zoom are held around it (stepWalking)
+		heldUntil = os.clock() + UiConfig.WalkHoldSeconds
 		if camera.CameraType == Enum.CameraType.Scriptable then
 			camera.CameraType = Enum.CameraType.Custom
 		end
@@ -474,7 +476,10 @@ local function stepArrival(camera: Camera)
 		end
 	elseif os.clock() - arrivedAt > UiConfig.ArriveSeconds then
 		endArrival(camera)
-		return
+		-- Written on until it has: or the view would jump in and slide out again
+		if os.clock() - arrivedAt > UiConfig.ArriveSeconds + UiConfig.WalkHoldSeconds then
+			return
+		end
 	end
 	cameOut = false
 	local scale = Body.Scale(character)
