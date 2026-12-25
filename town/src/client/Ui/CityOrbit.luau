@@ -558,17 +558,51 @@ function CityOrbit.Eighth(orbit: Orbit, direction: number)
 	goal.Yaw = CityOrbit.North(orbit.Id) + to * 45
 end
 
+-- Sets the distance `factor` times what it is seen from. Where the golem's stone has pulled the eye in, coming nearer
+-- starts from there: else the first turns of the wheel would do nothing.
+local function approach(orbit: Orbit, factor: number)
+	local goal = orbit.Goal
+	local from = goal.Distance
+	if factor < 1 then
+		local _, seen = CityOrbit.Clear(orbit, goal)
+		from = math.min(from, seen)
+	end
+	goal.Distance = math.clamp(from * factor, orbit.Near, orbit.Far)
+	orbit.Touched = true
+	limit(orbit)
+end
+
+-- From what the camera looks at to `held`, over level ground.
+local function besideTarget(orbit: Orbit, held: Vector3): Vector2
+	local target = CityOrbit.Target(orbit.Id, orbit.Goal.Pan)
+	return Vector2.new(held.X - target.X, held.Z - target.Z)
+end
+
 -- Nearer (below 1) or further away. What is seen at `at` stays there; without it, the middle of the free part.
 function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	local goal = orbit.Goal
-	local pixel = at or orbit.Screen.Center
-	local held = CityOrbit.Under(orbit, goal, pixel)
-	goal.Distance = math.clamp(goal.Distance * factor, orbit.Near, orbit.Far)
-	orbit.Touched = true
-	limit(orbit)
-	if at then
-		bring(orbit, held, pixel, 0)
+	if at == nil then
+		approach(orbit, factor)
+		return
 	end
+	local held = CityOrbit.Under(orbit, goal, at)
+	local pan, distance = goal.Pan, goal.Distance
+	local beside = besideTarget(orbit, held)
+	approach(orbit, factor)
+	-- How far the view slides over level ground. The sky and land far away count as nearer than they are: the view would
+	-- else fly to the edge of the district
+	local most = distance * RULES.ZoomReach
+	local far = beside.Magnitude > most
+	local plain = (if far then beside.Unit * most else beside) * (1 - goal.Distance / distance)
+	if not far then
+		bring(orbit, held, at, 0)
+		if (goal.Pan - pan - plain).Magnitude <= math.abs(distance - goal.Distance) * RULES.ZoomStray then
+			return
+		end
+		-- A hill's edge or a roof came between: nothing can stay under the pointer there, and the view must not leap
+	end
+	goal.Pan = pan + plain
+	limit(orbit)
 end
 
 -- A finger slid from one pixel to another: the ground under it comes along. Returns the pixels there was no room for.
@@ -604,6 +638,7 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 	local goal = orbit.Goal
 	local before, after = (a0 + b0) / 2, (a1 + b1) / 2
 	local held = CityOrbit.Under(orbit, goal, before)
+	local far = besideTarget(orbit, held).Magnitude > goal.Distance * RULES.ZoomReach
 	local was, is = (b0 - a0).Magnitude, (b1 - a1).Magnitude
 	local least = RULES.PinchApart * orbit.Screen.Scale
 	if was > least and is > least then
@@ -615,11 +650,17 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 			fingers.Twist += turned
 			fingers.Turning = math.abs(fingers.Twist) > RULES.TwistFrom
 		end
-		goal.Distance = math.clamp(goal.Distance * was / is, orbit.Near, orbit.Far)
-		orbit.Touched = true
-		limit(orbit)
+		if far then
+			CityOrbit.Zoom(orbit, was / is, before)
+		else
+			approach(orbit, was / is)
+		end
 	end
-	bring(orbit, held, after, level(orbit, after - before))
+	if far then
+		CityOrbit.Drag(orbit, before, after)
+	else
+		bring(orbit, held, after, level(orbit, after - before))
+	end
 end
 
 -- Moves the view no further than it must to have a place of the grid well inside it: body units from the grid's
@@ -736,8 +777,14 @@ function CityOrbit.Step(orbit: Orbit, share: number)
 	end
 	now.Yaw += (goal.Yaw - now.Yaw) * alpha
 	now.Pitch += (goal.Pitch - now.Pitch) * alpha
+	-- While it zooms the view slides in step with the distance, not with the time: only so does the ground under the
+	-- pointer stay there on the way, and not just at the end
+	local before = now.Distance - goal.Distance
 	now.Distance *= (goal.Distance / now.Distance) ^ alpha
-	now.Pan = now.Pan:Lerp(goal.Pan, alpha)
+	local left = if math.abs(before) > goal.Distance * 1e-4
+		then math.clamp((now.Distance - goal.Distance) / before, 0, 1)
+		else 1 - alpha
+	now.Pan = goal.Pan:Lerp(now.Pan, left)
 	ease(orbit, alpha)
 	if math.abs(goal.Yaw - now.Yaw) < 0.01 and math.abs(goal.Yaw) > 720 then
 		-- Round and round: the numbers stay small
