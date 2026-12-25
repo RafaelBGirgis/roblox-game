@@ -47,7 +47,7 @@ end
 -- A place of the hamlet on the ground, turned like the hamlet and then by yaw.
 local function spot(base: CFrame, x: number, z: number, yaw: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
-	return CFrame.new(at.X, Land.HeightAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, yaw or 0, 0)
+	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, yaw or 0, 0)
 end
 
 -- Turns a thing at (x, z) so that its front looks at the square in the middle.

@@ -376,7 +376,7 @@ function HamletKit.Base(region: string): CFrame?
 	if hamlet == nil then
 		return nil
 	end
-	local at = Vector3.new(hamlet.X, Land.HeightAt(hamlet.X, hamlet.Z), hamlet.Z)
+	local at = Vector3.new(hamlet.X, Land.StandAt(hamlet.X, hamlet.Z), hamlet.Z)
 	local stone: any = (DiscoveryConfig :: { [string]: any })[`Way{region}`]
 	local to: Vector3? = if stone then stone.Position else nil
 	if to and (math.abs(to.X - at.X) > 1 or math.abs(to.Z - at.Z) > 1) then

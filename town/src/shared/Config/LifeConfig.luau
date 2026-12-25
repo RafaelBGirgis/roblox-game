@@ -148,6 +148,10 @@ return {
 	CellsPerScan = 80, -- homes worked out anew in one look (each asks Land for heights)
 	Rings = 8, -- cells around the golem that are looked at, each way
 
+	-- The rabbit of the meadow (model WorldHomeFolk.Rabbit): its size, and how far it ducks into the grass near a golem,
+	-- in studs. Its head ends 3.3 above its feet at this size and its ears 4.7, so only the ears are left to see.
+	Rabbit = { Scale = 0.95, Duck = 3.8 },
+
 	MaxSlope = 0.6, -- ground homes: no steeper land
 	AirHeight = { 14, 40 }, -- studs above the land or water for homes in the air
 	Hidden = CFrame.new(0, -2000, 0), -- where pooled models wait

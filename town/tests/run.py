@@ -86,6 +86,7 @@ HARNESS_EXTRA = (
     "\t\tgame = { GetService = function()\n"
     "\t\t\treturn { WaitForChild = function() return shared end }\n"
     "\t\tend },\n"
+    "\t\tCFrame = { new = function(x, y, z) return { X = x or 0, Y = y or 0, Z = z or 0 } end },\n"
     "\t\tVector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end },\n"
 )
 
