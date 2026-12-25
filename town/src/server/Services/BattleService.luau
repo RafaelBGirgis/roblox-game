@@ -742,6 +742,12 @@ local function enter(player: Player)
 		notify(player, "Your giant is not ready yet.", "Bad")
 		return
 	end
+	local unlocks: any = services.UnlockService
+	local shut: string? = if unlocks then unlocks:Refusal(player, "Battle") else nil
+	if shut then
+		notify(player, shut, "Info")
+		return
+	end
 	local ready, reason = BattleSim.CanEnter(town)
 	if not ready then
 		notify(player, reason or "Your town is not ready yet.", "Bad")

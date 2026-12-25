@@ -44,8 +44,11 @@ local function hud(name, state, w, h, touch, more)
 	view.SetRequest(goal.Text, goal.Share, false, goal.Counted, true)
 	local warning = CityWords.Warning(state)
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
+	view.SetNext(CityWords.Next(state))
 	if CityWords.Most(state) >= 8 then
-		view.AddSlot("Battle", "Swords", "Battle", 10, Theme.Plum, function() end)
+		if CityWords.Most(state) >= 36 then
+			view.AddSlot("Battle", "Swords", "Battle", 10, Theme.Plum, function() end)
+		end
 		view.AddSlot("Deep", "Deep", "Deep", 20, Theme.Sky, function() end)
 		view.AddSlot("Expeditions", "Expedition", "Trips", 30, Theme.Leaf, function() end)
 	end
@@ -115,6 +118,8 @@ hud("goods_phone", kingdom, 740, 302, true, sheet("Goods")(kingdom))
 hud("people_phone", kingdom, 740, 302, true, sheet("People")(kingdom))
 hud("people_village_phone", village, 740, 360, true, sheet("People")(village))
 hud("castle_phone", kingdom, 740, 302, true, sheet("Castle")(kingdom))
+hud("path_phone", village, 740, 302, true, sheet("Path")(village))
+hud("path_desktop", village, 1400, 820, false, sheet("Path")(village))
 hud("goods_desktop", kingdom, 1400, 820, false, sheet("Goods")(kingdom))
 hud("people_desktop", kingdom, 1400, 820, false, sheet("People")(kingdom))
 

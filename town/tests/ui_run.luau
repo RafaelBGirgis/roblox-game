@@ -1613,6 +1613,7 @@ for _, size in SIZES do
 				Settings = hud.Settings,
 				Request = hud.Request,
 				Warning = hud.Warning,
+				Next = hud.Next,
 				Outside = hud.Build,
 				Inside = hud.Inside,
 				Jump = hud.Jump,
@@ -1634,7 +1635,11 @@ for _, size in SIZES do
 			apart(where, boxes)
 			for name, box in boxes do
 				inside(where, name, box, w, h)
-				check(box.W >= TAP and box.H >= TAP, `{where}: {name} is too small to tap: {box.W}x{box.H}`)
+				-- What is touched of the line "Next" is higher than what is seen: sweep looks at that
+				check(
+					name == "Next" or (box.W >= TAP and box.H >= TAP),
+					`{where}: {name} is too small to tap: {box.W}x{box.H}`
+				)
 			end
 			for _, name in
 				{ "People", "Goods", "Request", "Warning", "Outside", "Inside", "Slot1", "Slot2", "Slot3", "Slot4" }
@@ -1787,6 +1792,7 @@ for _, size in SIZES do
 		hud.SetCastle(if castle then 2 else nil)
 		hud.SetRequest("Flour, water, fire: a bakery! It needs Crafters.", 0.3, false, "3 of 9", true)
 		hud.SetWarning("We're running out of water!", "Water")
+		hud.SetNext("Next: Coral Shallows", "249/250", 0.9)
 		for index, name in { "Battle", "Deep", "Expeditions", "Boarding" } do
 			hud.AddSlot(name, "Deep", name, index, roblox.Color3.new(1, 0, 0), function() end)
 		end
@@ -1796,7 +1802,7 @@ for _, size in SIZES do
 	local sheet = Sheet.new(box, nothing)
 	sheet.Apply(Layout.Hud(w, h, true, true))
 	sheet.Set(Feed.Sheet(kingdom))
-	for _, page in { "Goods", "People", "Castle" } do
+	for _, page in { "Goods", "People", "Castle", "Path" } do
 		sheet.Open(page)
 		sweep(`{w}x{h} sheet {page}`, box, w, h)
 	end

@@ -228,6 +228,7 @@ end
 
 function CityFeed.Sheet(state: State): CitySheet.Data
 	local name, steps = CityWords.Castle(state)
+	local path, pathTip = CityWords.Path(state)
 	return {
 		Coins = state.Coins,
 		CoinsPerMinute = state.CoinsPerMinute,
@@ -238,6 +239,8 @@ function CityFeed.Sheet(state: State): CitySheet.Data
 		CastleRank = state.Castle.Rank,
 		CastleSteps = steps,
 		ShowCastle = CityWords.ShowsCastle(state),
+		Path = path,
+		PathTip = pathTip,
 	}
 end
 

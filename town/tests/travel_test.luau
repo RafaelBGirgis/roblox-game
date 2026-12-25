@@ -201,7 +201,11 @@ return function(h)
 					return if name == "Sitting" then self.Sitting else nil
 				end,
 			}
-			states[id] = { Discoveries = { WayElderwood = true, WayHome = true, OldBoot = true } }
+			states[id] = {
+				MostPeople = 1000,
+				Totals = {},
+				Discoveries = { WayElderwood = true, WayHome = true, OldBoot = true },
+			}
 			table.insert(players, player)
 			return player
 		end
@@ -303,6 +307,9 @@ return function(h)
 		server.States[1] = nil
 		refused("not ready")
 		server.States[1] = state
+		state.MostPeople = 20 -- a region that has not opened: UNLOCKS.md
+		refused("Elderwood opens when 135 people")
+		state.MostPeople = 1000
 		server.Solid = true
 		refused("crowded")
 		server.Solid = false
