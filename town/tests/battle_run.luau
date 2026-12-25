@@ -240,6 +240,12 @@ end
 function BodyService:SetSpeedShare(player, share)
 	bodies[player].Share = share
 end
+function BodyService:HoldScale(player, scale)
+	local body = bodies[player]
+	local size = scale or TownConfig.Kingdom.Tiers[towns[player.UserId].Tier].Scale
+	body.Scale = size
+	body.Model:SetAttribute("BodyScale", size)
+end
 function BodyService:SetFighting(player, fighting)
 	bodies[player].Fighting = fighting
 	bodies[player].Walk = Vector3.zero
@@ -284,7 +290,7 @@ local function addPlayer(userId, size, skill)
 	local player = { UserId = userId, Name = `P{userId}`, DisplayName = `P{userId}`, Parent = Players, Skill = skill }
 	towns[userId] = KingdomMaker.Rival(userId, player.Name, size, roll)
 	towns[userId].Army = if NO_ARMY then {} else BoardingSim.RivalArmy(size)
-	makeBody(player, TownConfig.Tiers[towns[userId].Tier].Scale)
+	makeBody(player, TownConfig.Kingdom.Tiers[towns[userId].Tier].Scale)
 	table.insert(Players.List, player)
 	return player
 end
@@ -359,9 +365,9 @@ local function play(player, body)
 	local way = flat(best:FindFirstChild("UpperTorso").Position - mine)
 	local aim = way.Unit
 	local inside = flat(isleCenter - mine)
-	body.Walk = if inside.Magnitude > isleRadius * 0.85 then inside.Unit elseif least > 12 then aim else Vector3.zero
+	body.Walk = if inside.Magnitude > isleRadius * 0.85 then inside.Unit elseif least > 24 then aim else Vector3.zero
 	if roll() < STEP * (0.8 + 3 * player.Skill) then
-		local moves = if least < 18 then { "Shove", "Shove", "Stomp" } else { "Volley", "Dash" }
+		local moves = if least < 36 then { "Shove", "Shove", "Stomp" } else { "Volley", "Dash" }
 		handlers.BattleMove(player, moves[random:NextInteger(1, #moves)], aim, false)
 	end
 	-- Soldiers go over when somebody is near, and stomps shake off those of others
@@ -386,7 +392,11 @@ local function physics()
 				else true
 		body.Rise = if grounded then 0 else body.Rise - 196 * STEP
 		body.Knock *= math.exp(-3.2 * STEP)
-		local move = (body.Walk * 38 * body.Share + body.Knock + Vector3.new(0, body.Rise, 0)) * STEP
+		local move = (
+			body.Walk * 38 * math.sqrt(body.Scale / 4) * body.Share
+			+ body.Knock
+			+ Vector3.new(0, body.Rise, 0)
+		) * STEP
 		local at = torso.Position + move
 		if grounded and body.Fighting then
 			at = Vector3.new(at.X, isleCenter.Y + stand, at.Z)

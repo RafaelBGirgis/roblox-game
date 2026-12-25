@@ -71,13 +71,14 @@ local TownConfig = {
 	FestivalRestSeconds = 150, -- before the same festival can come back
 	ResidentGapSeconds = 20, -- new residents come at least this far apart
 
-	-- Growing. Scale multiplies a normal avatar; population needed for each tier.
+	-- Growing. Scale multiplies a normal avatar: a new golem is about 21 studs tall, a grown one about 73. Each step is
+	-- about a third bigger than the last, so that every one is seen. Population needed for each tier.
 	Tiers = {
 		{ Population = 0, Scale = 4, Name = "Camp" },
-		{ Population = 8, Scale = 4.6, Name = "Hamlet" },
-		{ Population = 24, Scale = 5.3, Name = "Village" },
-		{ Population = 44, Scale = 6.1, Name = "Town" },
-		{ Population = 70, Scale = 7, Name = "City" },
+		{ Population = 8, Scale = 5.5, Name = "Hamlet" },
+		{ Population = 24, Scale = 7.5, Name = "Village" },
+		{ Population = 44, Scale = 10.5, Name = "Town" },
+		{ Population = 70, Scale = 14, Name = "City" },
 	},
 	CultureFrom = 60, -- points before a town has a culture of its own
 	-- Points per second at full sensor. Sun shines on everyone, so it counts for less.
@@ -93,10 +94,10 @@ local TownConfig = {
 		-- As Tiers above, by the most people that ever lived here. The body sizes are the same.
 		Tiers = {
 			{ People = 0, Scale = 4, Name = "Camp" },
-			{ People = 12, Scale = 4.6, Name = "Hamlet" },
-			{ People = 45, Scale = 5.3, Name = "Village" },
-			{ People = 120, Scale = 6.1, Name = "Town" },
-			{ People = 250, Scale = 7, Name = "Kingdom" },
+			{ People = 12, Scale = 5.5, Name = "Hamlet" },
+			{ People = 45, Scale = 7.5, Name = "Village" },
+			{ People = 120, Scale = 10.5, Name = "Town" },
+			{ People = 250, Scale = 14, Name = "Kingdom" },
 		},
 
 		BuildSeconds = {

@@ -32,12 +32,19 @@ local BattleConfig = {
 	MinFighters = 3,
 	MaxFighters = 8,
 
-	Isle = { Center = Vector3.new(0, 60, -1500), Radius = 170, FallBelow = 22 }, -- far from the peaceful island
+	-- Far from the peaceful island. Its shape is in IslandConfig.Isle, in lengths for bodies of scale 4 to 7, and is built
+	-- Grow times as big for the bodies of Size. A falling giant drops into clouds at the height CloudsAt.
+	Isle = { Center = Vector3.new(0, 120, -1900), Radius = 340, FallBelow = 44, Grow = 2, CloudsAt = -60 },
 	RoundSeconds = 150,
 	BreakSeconds = 15,
 	SpawnSafeSeconds = 3,
 	DownSeconds = 5, -- out for this long after losing all courage or falling off
 	LeaveSeconds = 3, -- leaving takes this long, so it is no escape
+
+	-- Everybody grows for a fight: the smallest golem of all to From, a full-grown one stays To. So a camp can stand up
+	-- to a kingdom, and still looks up to it. Speeds and distances of a fight, in studs, are made for these sizes.
+	Size = { From = 8, To = 14 },
+	WalkShare = 1.41, -- of the usual speed for a body of that size: the isle is wide
 
 	-- Courage is the health of a fighter: people and homes make it, damage to buildings and body spends it
 	BaseCourage = 100,
@@ -54,16 +61,25 @@ local BattleConfig = {
 
 	-- Range and Girth in body units: arm's length of the one who shoves, plus part of the other's body. Angle: to
 	-- either side of the aim.
-	Shove = { Damage = 16, Range = 3.2, Girth = 0.5, Angle = 70, Push = 125, Lift = 32, Cooldown = 0.8 },
+	Shove = { Damage = 16, Range = 3.2, Girth = 0.5, Angle = 70, Push = 250, Lift = 45, Cooldown = 0.8 },
 	-- WindUp: warning before it lands. EdgeShare: damage left at full range. JumpOver: feet this far up are missed.
-	Stomp = { Damage = 22, Range = 6, Push = 45, Lift = 45, Cooldown = 5, WindUp = 0.45, EdgeShare = 0.5, JumpOver = 5 },
+	Stomp = {
+		Damage = 22,
+		Range = 6,
+		Push = 90,
+		Lift = 64,
+		Cooldown = 5,
+		WindUp = 0.45,
+		EdgeShare = 0.5,
+		JumpOver = 10,
+	},
 	-- FullShots strike with full force; more shots than that add less and less (CrowdPower 0 = no loss, 1 = no gain).
 	-- AssistAngle: a volley flies as far as the fighter nearest to the aim, within this many degrees.
 	Volley = {
-		Range = 170,
+		Range = 340,
 		Cooldown = 4,
 		Spread = 0.05,
-		BaseShot = { Damage = 5, Speed = 150 }, -- pebbles, if no building shoots
+		BaseShot = { Damage = 5, Speed = 300 }, -- pebbles, if no building shoots
 		MostShots = 10, -- in one volley; the strongest go first, and the next in line when one breaks
 		FullShots = 5,
 		CrowdPower = 0.5,
@@ -71,7 +87,7 @@ local BattleConfig = {
 		SplashShare = 0.5, -- of the damage, for whoever stands beside the bang
 	},
 	Brace = { DamageShare = 0.35, PushShare = 0.2, SpeedShare = 0.35, MaxSeconds = 3, Cooldown = 2 },
-	Dash = { Speed = 150, Seconds = 0.25, Cooldown = 3 },
+	Dash = { Speed = 300, Seconds = 0.25, Cooldown = 3 },
 	SlowShare = 0.55, -- walking speed while slowed
 	WindUpShare = 0.3, -- and while winding up a stomp
 	-- A hit lands on the grid that faces it: from behind the Back, from straight ahead the Chest, else a shoulder. Head,
@@ -101,7 +117,7 @@ local BattleConfig = {
 	Torso = { Feet = 3.2, Crown = 2, Radius = 1.4 },
 	SettleSeconds = 1, -- after being put somewhere, before falling counts again
 	EarlySeconds = 0.06, -- a move this much before its time still counts: clocks and lines differ
-	StrayDistance = 500, -- a fighter further than this from the isle is brought back
+	StrayDistance = 1000, -- a fighter further than this from the isle is brought back
 
 	-- Server
 	StepRate = 30,
@@ -133,8 +149,8 @@ local BattleConfig = {
 		StayAfterHit = 3, -- seconds before a rival who was just hit makes room for a player
 		RenewSteps = 6, -- buildings: rivals further off the players' size than this are replaced in the break
 		RenewAfter = 7, -- seconds into the break, so that the winner can enjoy it
-		Accelerate = 90, -- studs per second, per second
-		KnockLimit = 170, -- the fastest a push can make them
+		Accelerate = 180, -- studs per second, per second
+		KnockLimit = 340, -- the fastest a push can make them
 	},
 }
 
@@ -146,7 +162,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Splashes that push giants back.",
 		Role = "Shot",
 		Amount = 7,
-		Shot = { Look = "Water", Speed = 170, Arc = 0.2, Splash = 6, Push = 30 },
+		Shot = { Look = "Water", Speed = 340, Arc = 0.2, Splash = 12, Push = 60 },
 	},
 	DripWell = { Name = "Cool Head", Text = "Volleys come faster.", Role = "Reload", Amount = 0.12 },
 	MushroomCellar = {
@@ -154,7 +170,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Clouds that slow giants down.",
 		Role = "Shot",
 		Amount = 4,
-		Shot = { Look = "Pumpkin", Speed = 120, Arc = 0.4, Splash = 10, Slow = 1.2 },
+		Shot = { Look = "Pumpkin", Speed = 240, Arc = 0.4, Splash = 20, Slow = 1.2 },
 	},
 	TreeNursery = {
 		Name = "Leafy Cover",
@@ -167,14 +183,14 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Heavy rocks from your own rock.",
 		Role = "Shot",
 		Amount = 9,
-		Shot = { Look = "Crate", Speed = 125, Arc = 0.5, Splash = 6 },
+		Shot = { Look = "Crate", Speed = 250, Arc = 0.5, Splash = 12 },
 	},
 	FishingDock = {
 		Name = "Fish Slinger",
 		Text = "Quick slippery fish.",
 		Role = "Shot",
 		Amount = 8,
-		Shot = { Look = "Fish", Speed = 210, Arc = 0.15, Splash = 4 },
+		Shot = { Look = "Fish", Speed = 420, Arc = 0.15, Splash = 8 },
 	},
 	Sheepfold = { Name = "Woolly Padding", Text = "Protects this part of town.", Role = "Shield", Amount = 0.2 },
 	ClayPit = {
@@ -182,14 +198,14 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Slows whoever they hit.",
 		Role = "Shot",
 		Amount = 6,
-		Shot = { Look = "Crate", Speed = 150, Arc = 0.3, Splash = 5, Slow = 1.5 },
+		Shot = { Look = "Crate", Speed = 300, Arc = 0.3, Splash = 10, Slow = 1.5 },
 	},
 	GrainFarm = {
 		Name = "Pumpkin Catapult",
 		Text = "Slow, heavy pumpkins.",
 		Role = "Shot",
 		Amount = 11,
-		Shot = { Look = "Pumpkin", Speed = 115, Arc = 0.6, Splash = 9 },
+		Shot = { Look = "Pumpkin", Speed = 230, Arc = 0.6, Splash = 18 },
 	},
 	HerbGarden = { Name = "First Aid", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.03 },
 	CoalPit = {
@@ -197,7 +213,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "They pop when they land.",
 		Role = "Shot",
 		Amount = 8,
-		Shot = { Look = "Firework", Speed = 180, Arc = 0.1, Splash = 8 },
+		Shot = { Look = "Firework", Speed = 360, Arc = 0.1, Splash = 16 },
 	},
 	OreMine = { Name = "Iron Knuckles", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.15 },
 	Sawmill = { Name = "Quick Hands", Text = "Volleys come faster.", Role = "Reload", Amount = 0.15 },
@@ -210,7 +226,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Soap that sends giants sliding.",
 		Role = "Shot",
 		Amount = 6,
-		Shot = { Look = "Water", Speed = 160, Arc = 0.3, Splash = 8, Push = 45 },
+		Shot = { Look = "Water", Speed = 320, Arc = 0.3, Splash = 16, Push = 90 },
 	},
 	HeartForge = { Name = "Molten Fists", Text = "Shoves hit harder.", Role = "Shove", Amount = 0.2 },
 	Toolsmith = { Name = "Handy People", Text = "Mends buildings mid-fight.", Role = "Mend", Amount = 0.06 },
@@ -222,7 +238,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "A bright, quick shot.",
 		Role = "Shot",
 		Amount = 11,
-		Shot = { Look = "Star", Speed = 230, Arc = 0, Splash = 6 },
+		Shot = { Look = "Star", Speed = 460, Arc = 0, Splash = 12 },
 	},
 	Storehouse = { Name = "Ammo Store", Text = "Volleys come faster.", Role = "Reload", Amount = 0.25 },
 	Market = { Name = "War Drums", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.5 },
@@ -231,7 +247,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Rockets with a big bang.",
 		Role = "Shot",
 		Amount = 9,
-		Shot = { Look = "Firework", Speed = 190, Arc = 0.05, Splash = 12 },
+		Shot = { Look = "Firework", Speed = 380, Arc = 0.05, Splash = 24 },
 	},
 	WayfarersHall = { Name = "Light Feet", Text = "Dash again sooner.", Role = "Dash", Amount = 0.25 },
 	Tavern = { Name = "Big Talk", Text = "More courage.", Role = "Heart", Amount = 12 },
@@ -243,7 +259,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Hot steam that slows giants.",
 		Role = "Shot",
 		Amount = 9,
-		Shot = { Look = "Water", Speed = 140, Arc = 0.2, Splash = 12, Slow = 1.2 },
+		Shot = { Look = "Water", Speed = 280, Arc = 0.2, Splash = 24, Slow = 1.2 },
 	},
 	EchoHall = { Name = "War Song", Text = "Stomps hit harder.", Role = "Stomp", Amount = 0.4 },
 	Watchtower = {
@@ -251,7 +267,7 @@ local Weapons: { [string]: Weapon } = {
 		Text = "Quick, well-aimed shots.",
 		Role = "Shot",
 		Amount = 10,
-		Shot = { Look = "Firework", Speed = 230, Arc = 0.05, Splash = 3 },
+		Shot = { Look = "Firework", Speed = 460, Arc = 0.05, Splash = 6 },
 	},
 	Gatehouse = { Name = "Shut Gates", Text = "Protects this part of town well.", Role = "Shield", Amount = 0.3 },
 	Barracks = { Name = "Brave Soldiers", Text = "A lot more courage.", Role = "Heart", Amount = 18 },
@@ -261,28 +277,28 @@ local Weapons: { [string]: Weapon } = {
 		Text = "A blazing shot.",
 		Role = "Shot",
 		Amount = 18,
-		Shot = { Look = "Star", Speed = 200, Arc = 0, Splash = 12 },
+		Shot = { Look = "Star", Speed = 400, Arc = 0, Splash = 24 },
 	},
 	RainOrgan = {
 		Name = "Storm Chord",
 		Text = "A wave that shoves everyone.",
 		Role = "Shot",
 		Amount = 12,
-		Shot = { Look = "Water", Speed = 180, Arc = 0.1, Splash = 18, Push = 60 },
+		Shot = { Look = "Water", Speed = 360, Arc = 0.1, Splash = 36, Push = 120 },
 	},
 	CoralPalace = {
 		Name = "Whale Toss",
 		Text = "It is what it sounds like.",
 		Role = "Shot",
 		Amount = 20,
-		Shot = { Look = "Fish", Speed = 120, Arc = 0.6, Splash = 14 },
+		Shot = { Look = "Fish", Speed = 240, Arc = 0.6, Splash = 28 },
 	},
 	StarDome = {
 		Name = "Falling Star",
 		Text = "Drops ice from the sky.",
 		Role = "Shot",
 		Amount = 16,
-		Shot = { Look = "Star", Speed = 140, Arc = 0.9, Splash = 12, Slow = 2 },
+		Shot = { Look = "Star", Speed = 280, Arc = 0.9, Splash = 24, Slow = 2 },
 	},
 	KiteTower = { Name = "Kite Wings", Text = "Dash again much sooner.", Role = "Dash", Amount = 0.5 },
 	DreamGarden = { Name = "Lullaby Shield", Text = "Protects this part of town well.", Role = "Shield", Amount = 0.4 },

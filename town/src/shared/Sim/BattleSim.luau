@@ -53,7 +53,7 @@ export type Path = { Rise: number, Gravity: number, Time: number }
 local BattleSim = {}
 
 local RULES = BattleConfig.Rules
-local BASE_SCALE = TownConfig.Tiers[1].Scale
+local BASE_SCALE = RULES.Size.From -- the smallest body in a fight
 
 -- A thing to make a town pretty: no weapon, no target, and nobody counts it.
 local function isDecor(building: Building): boolean
@@ -386,6 +386,13 @@ function BattleSim.ApplyHit(
 end
 
 -- Sizes and strengths -----------------------------------------------------------------------------------------
+
+-- How big a body of this scale is on Battle Isle, see BattleConfig.Rules.Size.
+function BattleSim.BodySize(scale: number): number
+	local tiers = TownConfig.Tiers
+	local least, most = tiers[1].Scale, tiers[#tiers].Scale
+	return lerp(RULES.Size.From, RULES.Size.To, math.clamp((scale - least) / (most - least), 0, 1))
+end
 
 -- The size that counts in a fight: bigger giants reach further, but not as much further as they look.
 function BattleSim.FightScale(scale: number): number

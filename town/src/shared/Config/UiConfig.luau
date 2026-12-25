@@ -85,7 +85,7 @@ local UiConfig = {
 	WalkDistance = 11,
 	WalkDistanceMin = 5,
 	WalkDistanceMax = 26,
-	TeleportStuds = 60, -- a body that moves this far between two frames was teleported
+	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
 
 	-- Shake: studs per unit of BodyScale at strength 1. Kept tiny.
 	ShakeStuds = 0.045,
@@ -119,13 +119,13 @@ local UiConfig = {
 
 	-- Request marker
 	MarkerHideShare = 0.7, -- hidden once this deep inside the place
-	MarkerHeight = 46, -- studs above the ground
+	MarkerHeight = 84, -- studs above the ground
 	MarkerBeamWidth = 7,
 
 	-- Sound
 	RainInsideShare = 0.35, -- how loud rain is while looking into the chest
 	RainFadeStuds = 90, -- the rain loop fades out over this distance from the edge of the cloud
-	QuakeHearStuds = 160, -- other giants' quakes are heard this far away
+	QuakeHearStuds = 280, -- other giants' quakes are heard this far away
 }
 
 for _, view in UiConfig.DistrictViews do

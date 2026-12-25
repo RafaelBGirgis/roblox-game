@@ -22,7 +22,7 @@ local WorldConfig = {
 	Outcrops = { Vector3.new(150, 0, -60), Vector3.new(-30, 0, -250) },
 	GatherRadius = 26,
 	-- The giant who already has a town, so that a player alone can meet one.
-	OldMoss = { Position = Vector3.new(70, 0, -70), TownId = -1, Name = "Old Moss" },
+	OldMoss = { Position = Vector3.new(70, 0, -70), TownId = -1, Name = "Old Moss", Scale = 8 },
 
 	DaySeconds = 420, -- a whole day and night
 	NightShare = 0.35,

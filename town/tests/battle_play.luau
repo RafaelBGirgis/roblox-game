@@ -333,7 +333,8 @@ local function newBody(townId, scale)
 		end,
 		PivotTo = function(_, place)
 			for name, at in PLACES do
-				model:FindFirstChild(name).CFrame = place * CFrame.new((at - PLACES.HumanoidRootPart) * scale)
+				model:FindFirstChild(name).CFrame = place
+					* CFrame.new((at - PLACES.HumanoidRootPart) * model:GetAttribute("BodyScale"))
 			end
 		end,
 	})
@@ -373,7 +374,8 @@ Loader.Replace("src/server/World/RivalBody.luau", {
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local town = KingdomMaker.Rival(ME, "Ann", 14, roll)
 town.Army = { Spears = 5, Archers = 2, Climbers = 2 }
-local scale = TownConfig.Tiers[town.Tier].Scale
+local HOME_SCALE = TownConfig.Kingdom.Tiers[town.Tier].Scale
+local scale = HOME_SCALE
 local HOME = CFrame.new(20, 12, 30)
 local host = newBody(ME, scale)
 host:PivotTo(HOME)
@@ -419,6 +421,10 @@ local server = {
 		end,
 		SetSpeedShare = function(_, _, share)
 			mine.Share = share
+		end,
+		HoldScale = function(_, _, held)
+			scale = held or HOME_SCALE
+			host:SetAttribute("BodyScale", scale)
 		end,
 		SetFighting = function(_, _, on)
 			mine.Fighting = on
@@ -532,7 +538,9 @@ local function physics()
 			and place.Position.Y - stand <= isle.Center.Y + 0.5
 		mine.Rise = if grounded then 0 else mine.Rise - 196 * FRAME
 		mine.Knock *= math.exp(-3.2 * FRAME)
-		local at = place.Position + (mine.Walk * 38 * mine.Share + mine.Knock + Vector3.new(0, mine.Rise, 0)) * FRAME
+		local at = place.Position
+			+ (mine.Walk * 38 * math.sqrt(scale / 4) * mine.Share + mine.Knock + Vector3.new(0, mine.Rise, 0))
+				* FRAME
 		if grounded then
 			at = Vector3.new(at.X, isle.Center.Y + stand, at.Z)
 		end

@@ -19,16 +19,17 @@ local BodyConfig = {
 	-- Reading the body
 	SampleRate = 30,
 	SpeedWindow = 0.3,
-	TeleportSpeed = 420, -- moving faster than this between samples is a teleport, not a fall
+	TeleportSpeed = 900, -- moving faster than this between samples is a teleport, not a fall
 	TeleportQuiet = 0.8, -- seconds without impacts after one
 	FallTrust = 0.45, -- share of the height a fall at that speed needs, that must really have been dropped
 	SplashShare = 0.2, -- impact left when landing in water
+	DeepWater = 36, -- studs; water this deep covers a grown giant as far as any water here can, so it counts as all of him
 
 	TeleportHold = 0.15, -- seconds a body is held still where it was put
 
 	-- Pushes: see BodyService:Push
 	PushSeconds = 0.25, -- how long a push drives the body; then it slides or flies on by itself
-	MaxPush = 190, -- pushes that arrive together add up to this at most
+	MaxPush = 380, -- pushes that arrive together add up to this at most
 
 	RespawnSeconds = 2,
 	LostBelow = -90, -- a body under this height is put back on the meadow, or on Battle Isle during a fight
