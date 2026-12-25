@@ -485,11 +485,25 @@ end
 -- Moves as far as there is open ground, sliding along walls.
 local function slide(level: Level, mob: Mob, dx: number, dz: number)
 	local map = level.Map
-	-- Caught by a lamp that was just lit, it may walk out
-	local caught = DeepSim.IsLit(level, mob.X, mob.Z)
+	-- Caught by a lamp that was just lit, it may only walk out
+	local caught: { X: number, Z: number }? = nil
+	for _, lamp in level.Lamps do
+		if gap(lamp.X, lamp.Z, mob.X, mob.Z) <= lamp.Radius then
+			caught = lamp
+		end
+	end
 	local function free(x: number, z: number): boolean
 		return DeepMap.IsOpen(map, x, z)
-			and (if caught then DeepSim.LiftAt(map, x, z) == nil else not DeepSim.IsLit(level, x, z))
+			and (
+				if caught
+					then DeepSim.LiftAt(map, x, z) == nil and gap(x, z, caught.X, caught.Z) >= gap(
+						mob.X,
+						mob.Z,
+						caught.X,
+						caught.Z
+					)
+					else not DeepSim.IsLit(level, x, z)
+			)
 	end
 	if free(mob.X + dx, mob.Z + dz) then
 		mob.X += dx
@@ -940,6 +954,9 @@ end
 local function hurt(level: Level, miner: Miner, mark: Mark, dx: number, dz: number)
 	if miner.Down or miner.Safe or miner.Lamp or mark.Struck[miner.Id] then
 		return
+	end
+	if mark.Until > 0 and level.Clock - miner.HurtAt < 0.45 then
+		return -- pools that overlap hurt like one
 	end
 	if level.Clock < miner.SafeUntil then
 		mark.Struck[miner.Id] = true

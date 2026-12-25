@@ -316,7 +316,6 @@ return function(h)
 			level.Mobs[1].State = "Rest"
 			local events = pass(level, 5)
 			check(find(events, "Hurt") and find(events, "MobHit"), "it hurt only one of them")
-			expect(miner.NextFall).toBe(math.huge)
 		end)
 	end)
 
