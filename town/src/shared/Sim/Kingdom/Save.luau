@@ -2,6 +2,8 @@
 -- Writing a kingdom down for a data store and building it again from whatever comes back, however old or damaged.
 local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local BuildingConfig = require(script.Parent.Parent.Parent.Config.BuildingConfig)
+local Carve = require(script.Parent.Parent.Parent.Carve)
+local Carving = require(script.Parent.Carving)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local Inner = require(script.Parent.Parent.Parent.Inner)
@@ -71,11 +73,21 @@ function Save.Export(state: KingdomState): any
 	end
 	local land = {}
 	for id, ground in state.Land do
-		land[id] = { Cells = ground.Cells, Found = ground.Found }
+		-- A cavern's rock by run lengths; its marks are of nooks, and the marked cells follow from them
+		local rock = if Carve.Is(id) then Carve.Pack(Carve.Rock(id, ground)) else nil
+		land[id] = { Cells = ground.Cells, Found = ground.Found, Rock = rock }
 	end
-	local marks = {}
+	local marks, carving, raising = {}, {}, {}
 	for id, cells in state.Marks or {} :: any do
-		marks[id] = MarkCode.Write(cells)
+		if not Carve.Is(id) then
+			marks[id] = MarkCode.Write(cells)
+		end
+	end
+	for id, nooks in state.Carving or {} :: any do
+		carving[id] = Carve.Write(nooks)
+	end
+	for id, nooks in state.Raising or {} :: any do
+		raising[id] = Carve.Write(nooks)
 	end
 	local expeditions = {}
 	for index, expedition in state.Expeditions do
@@ -94,6 +106,8 @@ function Save.Export(state: KingdomState): any
 		State = {
 			Land = land,
 			Marks = marks,
+			Carving = if next(carving) then carving else nil,
+			Raising = if next(raising) then raising else nil,
 			DigRate = plain(state.DigRate or 0),
 			Open = table.clone(state.Open :: any),
 			Buildings = buildings,
@@ -176,6 +190,11 @@ local function importLand(state: KingdomState, saved: { [any]: any }): { [any]: 
 		local land = state.Land[id]
 		if Grid.Valid(id, entry.Cells) then
 			land.Cells = entry.Cells
+			if Carve.Is(id) then
+				-- A cavern saved before it had nooks, or whose rock is damaged, is dug as its cells say
+				land.Rock = Carve.Unpack(id, entry.Rock)
+				land.Rock = Carve.Rock(id, land)
+			end
 		elseif type(entry.Cells) == "string" and #entry.Cells ~= #land.Cells then
 			resized[id] = true
 		end
@@ -468,10 +487,18 @@ function Save.Import(state: KingdomState, data: any): boolean
 		else
 			resized = importLand(state, asTable(saved.Land))
 			importBuildings(state, asTable(saved.Buildings), resized)
-			local marks = asTable(saved.Marks)
+			local marks, carving, raising = asTable(saved.Marks), asTable(saved.Carving), asTable(saved.Raising)
 			for _, id in Grid.Ids do
-				if not resized[id] then
+				if resized[id] then
+					continue
+				end
+				if Carve.Is(id) and type(carving[id]) == "string" then
+					Carving.Mark(state, id, Carve.Read(id, carving[id]))
+				else
 					Digging.Mark(state, id, MarkCode.Read(marks[id]))
+				end
+				if Carve.Is(id) then
+					Carving.MarkRaise(state, id, Carve.Read(id, raising[id]))
 				end
 			end
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)

@@ -38,7 +38,9 @@ end
 function CityLand.With(state: State, id: GridId, cells: string): State
 	local copy = table.clone(state)
 	copy.Land = table.clone(state.Land)
-	copy.Land[id] = { Cells = cells, Found = if state.Land[id] then state.Land[id].Found else cells }
+	local land = state.Land[id]
+	copy.Land[id] =
+		{ Cells = cells, Found = if land then land.Found else cells, Rock = if land then land.Rock else nil }
 	return copy
 end
 

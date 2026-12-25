@@ -102,7 +102,7 @@ function TownStore.SetCells(grid: KingdomTypes.GridId, cells: string)
 	local state = states[Players.LocalPlayer.UserId]
 	local land = if state then state.Land[grid] else nil
 	if state and land and land.Cells ~= cells then
-		state.Land[grid] = { Cells = cells, Found = land.Found }
+		state.Land[grid] = { Cells = cells, Found = land.Found, Rock = land.Rock }
 	end
 end
 
