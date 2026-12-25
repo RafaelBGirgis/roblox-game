@@ -10,6 +10,7 @@ local Inner = require(script.Parent.Parent.Parent.Inner)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Layout)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
+local RuneConfig = require(script.Parent.Parent.Parent.Config.RuneConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 local Types = require(script.Parent.Parent.Parent.Types)
 
@@ -69,15 +70,27 @@ local function crew(state: KingdomState, memory: Core.Memory, layout: Core.Layou
 	end
 end
 
--- 0..1: how much the weather, the body and the place let it work
-local function weather(building: Building, from: string, sensors: Types.Sensors, layout: Core.Layout): number
+-- 1, or more when a deed of Giants' Rest has woken this rune: read from what is saved (state.Discoveries), nothing else
+local function runed(state: KingdomState, id: string): number
+	local rune = RuneConfig[id]
+	return if rune and rune.Ready and state.Discoveries[rune.Discovery] == true then 1 + rune.Share else 1
+end
+
+-- 0..1: how much the weather, the body and the place let it work. `rain`: how much stronger rain counts (the Rune of the Rain)
+local function weather(
+	building: Building,
+	from: string,
+	sensors: Types.Sensors,
+	layout: Core.Layout,
+	rain: number
+): number
 	local land = GridConfig.Grids[building.Grid]
 	local least = (KINGDOM.Least :: any)[from] or 1
 	local strength = 1
 	if from == "Sun" then
 		strength = unit(sensors.Sun / 0.9) * land.Sun
 	elseif from == "Rain" then
-		strength = unit(sensors.Rain) * land.Rain
+		strength = unit(sensors.Rain) * land.Rain * rain
 	elseif from == "Wind" then
 		strength = math.max(land.Wind * KINGDOM.Breeze, unit(sensors.Speed), unit(sensors.Wind or 0))
 	elseif from == "Motion" or from == "Heart" then
@@ -130,8 +143,9 @@ local function gather(state: KingdomState, memory: Core.Memory, sensors: Types.S
 	local gathering: any = sensors.Gathering
 	local by = if gathering then (KINGDOM.Gather :: any)[gathering] else nil
 	if by then
+		local share = runed(state, "Gatherer")
 		for good, amount in by :: { [string]: number } do
-			bring(state, memory, good, amount * minutes)
+			bring(state, memory, good, amount * minutes * share)
 		end
 	end
 	if sensors.Friend then
@@ -341,7 +355,7 @@ function Economy.Step(
 		end
 		local makes = config.Makes
 		if makes and makes.From then
-			local sky = weather(building, makes.From, sensors, layout)
+			local sky = weather(building, makes.From, sensors, layout, runed(state, "Rain"))
 			work *= sky
 			if sky < least then
 				least, name = sky, if makes.From == "Water" then "Shore" else "Weather"

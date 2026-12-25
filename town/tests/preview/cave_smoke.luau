@@ -34,12 +34,18 @@ local function reach(spec)
 	local cf, half = spec.At, spec.Size / 2
 	if spec.Shape == "Ellipsoid" or spec.Shape == "Ball" then
 		local function along(axis)
-			return math.sqrt((cf.RightVector[axis] * half.X) ^ 2 + (cf.UpVector[axis] * half.Y) ^ 2 + (cf.LookVector[axis] * half.Z) ^ 2)
+			return math.sqrt(
+				(cf.RightVector[axis] * half.X) ^ 2
+					+ (cf.UpVector[axis] * half.Y) ^ 2
+					+ (cf.LookVector[axis] * half.Z) ^ 2
+			)
 		end
 		return along("X"), along("Y")
 	end
 	local function along(axis)
-		return math.abs(cf.RightVector[axis]) * half.X + math.abs(cf.UpVector[axis]) * half.Y + math.abs(cf.LookVector[axis]) * half.Z
+		return math.abs(cf.RightVector[axis]) * half.X
+			+ math.abs(cf.UpVector[axis]) * half.Y
+			+ math.abs(cf.LookVector[axis]) * half.Z
 	end
 	return along("X"), along("Y")
 end
@@ -61,13 +67,18 @@ end
 -- Rock and hollow are where the grid says, but for the bit that rounding takes and gives
 local function looksRight(dug, level)
 	local specs = sketch(dug, level).Specs
-		for row = 1, SHAPE.Rows do
+	for row = 1, SHAPE.Rows do
 		for column = 1, SHAPE.Columns do
 			local open = Cave.IsOpen(SHAPE, dug, column, row)
 			local mx, my = (column - (SHAPE.Columns + 1) / 2) * CX, (row - 0.5) * CY
-			for _, spot in if open then { { 0, 0 }, { 0, -0.4 }, { 0.3, 0 }, { -0.3, 0 }, { 0, 0.25 } } else { { 0, 0 }, { 0.25, 0.1 }, { -0.25, -0.1 }, { 0, 0.3 }, { 0, -0.25 } } do
+			for _, spot in
+				if open
+					then { { 0, 0 }, { 0, -0.4 }, { 0.3, 0 }, { -0.3, 0 }, { 0, 0.25 } }
+					else { { 0, 0 }, { 0.25, 0.1 }, { -0.25, -0.1 }, { 0, 0.3 }, { 0, -0.25 } }
+			do
 				if solid(specs, mx + spot[1] * CX, my + spot[2] * CY) == open then
-					return false, `level {level}, cell {column}, {row} should be {if open then "open" else "rock"} at {spot[1]}, {spot[2]}\n{dug}`
+					return false,
+						`level {level}, cell {column}, {row} should be {if open then "open" else "rock"} at {spot[1]}, {spot[2]}\n{dug}`
 				end
 			end
 		end
@@ -88,7 +99,9 @@ local function same(handle, b)
 			spec == nil
 			or (item.Part.Size - spec.Size * handle.Scale).Magnitude > 1e-3
 			or item.Part.CFrame.Position:FuzzyEq(spec.At.Position * handle.Scale, 1e-3) == false
-			or item.Part.Material ~= (if spec.Tag == "Lit" then roblox.Enum.Material.Neon else spec.Material or roblox.Enum.Material.SmoothPlastic)
+			or item.Part.Material ~= (if spec.Tag == "Lit"
+				then roblox.Enum.Material.Neon
+				else spec.Material or roblox.Enum.Material.SmoothPlastic)
 			or item.Part.Parent ~= handle.Model
 		then
 			return false
@@ -144,8 +157,16 @@ for seed = 1, 14 do
 end
 check("redrawing gives the same as drawing anew", redrawn)
 check("rock and hollows are where they were dug", right, why)
-check("a dig touches little", touchedSum / digs < 30, `{math.floor(touchedSum / digs)} parts on average, {touchedMost} at most, at medium`)
-check("parts", most[1] <= 40 and most[2] <= 130, `at most {table.concat(most, ", ")} from level 1 to 4 in caves dug at random`)
+check(
+	"a dig touches little",
+	touchedSum / digs < 30,
+	`{math.floor(touchedSum / digs)} parts on average, {touchedMost} at most, at medium`
+)
+check(
+	"parts",
+	most[1] <= 40 and most[2] <= 130,
+	`at most {table.concat(most, ", ")} from level 1 to 4 in caves dug at random`
+)
 for name, map in Maps do
 	if type(map) == "table" then
 		local dug, counts = Maps.Dug(map.Rock), {}
@@ -186,7 +207,17 @@ for kind, config in BuildingConfig do
 	check(
 		`{kind} fits`,
 		wide <= fit.W * CX / 2 + 0.035 and low >= floor - 0.11 and high <= roof + (if config.Hangs then 0.01 else -0.01),
-		string.format("%d x %d: %.2f of %.2f wide, %.2f to %.2f of %.2f to %.2f", fit.W, fit.H, wide * 2, fit.W * CX, low, high, floor, roof)
+		string.format(
+			"%d x %d: %.2f of %.2f wide, %.2f to %.2f of %.2f to %.2f",
+			fit.W,
+			fit.H,
+			wide * 2,
+			fit.W * CX,
+			low,
+			high,
+			floor,
+			roof
+		)
 	)
 end
 

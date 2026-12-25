@@ -22,7 +22,10 @@ for _, part in world.Root:GetDescendants() do
 	if part:IsA("BasePart") then
 		total += 1
 		local at = part.CFrame.Position
-		if part.Transparency < 1 and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2 then
+		if
+			part.Transparency < 1
+			and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2
+		then
 			local color = part.Color
 			local frame = { part.CFrame:GetComponents() }
 			for index, value in frame do
@@ -41,9 +44,19 @@ for _, part in world.Root:GetDescendants() do
 end
 
 local COLORS = {
-	Grass = { 126, 184, 82 }, Lush = { 86, 150, 76 }, Forest = { 86, 150, 76 }, Dry = { 202, 190, 104 }, Mud = { 112, 104, 76 },
-	Sand = { 242, 218, 164 }, Red = { 214, 132, 88 }, RedRock = { 164, 86, 62 }, Rock = { 140, 134, 136 }, Snow = { 244, 249, 255 },
-	Road = { 224, 198, 150 }, Bed = { 70, 132, 148 }, Chalk = { 206, 202, 176 },
+	Grass = { 126, 184, 82 },
+	Lush = { 86, 150, 76 },
+	Forest = { 86, 150, 76 },
+	Dry = { 202, 190, 104 },
+	Mud = { 112, 104, 76 },
+	Sand = { 242, 218, 164 },
+	Red = { 214, 132, 88 },
+	RedRock = { 164, 86, 62 },
+	Rock = { 140, 134, 136 },
+	Snow = { 244, 249, 255 },
+	Road = { 224, 198, 150 },
+	Bed = { 70, 132, 148 },
+	Chalk = { 206, 202, 176 },
 }
 local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)
 local side = math.floor(RADIUS * 2 / step) + 1
@@ -58,15 +71,18 @@ for k = 0, side - 1 do
 		end
 	end
 end
-fs.writeFile(path, serde.encode("json", {
-	parts = parts,
-	x = X - RADIUS,
-	z = Z - RADIUS,
-	step = step,
-	side = side,
-	heights = heights,
-	colors = colors,
-}))
+fs.writeFile(
+	path,
+	serde.encode("json", {
+		parts = parts,
+		x = X - RADIUS,
+		z = Z - RADIUS,
+		step = step,
+		side = side,
+		heights = heights,
+		colors = colors,
+	})
+)
 print(`{#parts} parts of {total} within {RADIUS} studs`)
 for _, folder in world.Root:GetChildren() do
 	local count = 0

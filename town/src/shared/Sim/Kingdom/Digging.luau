@@ -7,6 +7,7 @@ local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
 local Inner = require(script.Parent.Parent.Parent.Inner)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
+local RuneConfig = require(script.Parent.Parent.Parent.Config.RuneConfig)
 local SecretConfig = require(script.Parent.Parent.Parent.Config.SecretConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 
@@ -54,6 +55,11 @@ local function rateAt(state: KingdomState, grid: GridId, cell: number): number
 		* (1 + DIG.ToolShare * tools)
 		* (1 + PowerConfig.Pick.PerLevel * DIG.PickShare * (state.Power.Pick or 0))
 		* Inner.DigBoost(state)
+	-- The Rune of the Digger, once a deed of Giants' Rest has woken it: read from what is saved, nothing else
+	local rune = RuneConfig.Digger
+	if rune.Ready and state.Discoveries[rune.Discovery] == true then
+		rate *= 1 + rune.Share
+	end
 	return math.clamp(rate / toil(state.TownId, grid, cell), DIG.Least, DIG.Most)
 end
 

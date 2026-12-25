@@ -8,6 +8,7 @@ local Kit = require(World.Kit)
 local OddPlaces = require(World.Places.OddPlaces)
 local ShallowsFolk = require(World.Places.ShallowsFolk)
 local ShallowsReef = require(World.Places.ShallowsReef)
+local ShallowsWreck = require(World.Places.ShallowsWreck)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
@@ -30,6 +31,9 @@ local ARCHES = {
 	{ X = 560, Z = 2930, Wide = 36, Height = 38, Turn = -0.4 },
 }
 local GATE = Vector3.new(455, 0, 2800)
+-- The fleet went down around here, and here an old giant sat fishing
+local FLEET = { X = 560, Z = 2640, Ships = 6 }
+local ROD = { X = 500, Z = 2880 }
 
 local Shallows = {}
 
@@ -72,6 +76,80 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 	for _, arch in ARCHES do
 		ShallowsReef.StoneArch(folder, Field.At(arch.X, arch.Z), arch.Wide, arch.Height, arch.Turn, dice)
 		keep(arch.X, arch.Z, arch.Wide * 0.8)
+	end
+
+	-- The nearest free spot whose ground is between two heights, looked for in rings: always the same one
+	local function seek(x: number, z: number, radius: number, from: number, to: number): Vector3?
+		for ring = 0, 9 do
+			for step = 0, math.max(0, ring * 6 - 1) do
+				local angle = step / math.max(1, ring * 6) * math.pi * 2
+				local at = Field.At(x + math.cos(angle) * ring * 14, z + math.sin(angle) * ring * 14)
+				if at.Y >= from and at.Y <= to and isOpen(at.X, at.Z, radius) then
+					return at
+				end
+			end
+		end
+		return nil
+	end
+
+	-- A tiny fleet on the reef: the flagship high on a coral, the others in the sand around it
+	local reefAt = seek(FLEET.X, FLEET.Z, 34, SURFACE - 7, SURFACE - 2.5)
+	if reefAt then
+		local fleet = Kit.Folder(folder, "Fleet")
+		keep(reefAt.X, reefAt.Z, 34)
+		-- A round coral head, and the biggest ship sits on top of it
+		Kit.Ball(
+			fleet,
+			Vector3.new(reefAt.X, SURFACE - 5, reefAt.Z),
+			10,
+			Color3.fromRGB(236, 112, 196),
+			{ Shadow = true }
+		)
+		Kit.Ball(
+			fleet,
+			Vector3.new(reefAt.X + 9, SURFACE - 4, reefAt.Z + 6),
+			6,
+			Color3.fromRGB(255, 158, 84),
+			{ Shadow = true }
+		)
+		ShallowsWreck.Ship(
+			fleet,
+			CFrame.new(reefAt.X, SURFACE + 4.2, reefAt.Z) * CFrame.Angles(0, 0.9, 0) * CFrame.Angles(0.22, 0, 0.3),
+			24,
+			dice
+		)
+		for index = 1, FLEET.Ships - 1 do
+			local angle = index * 1.3 + dice.Range(-0.2, 0.2)
+			local out = dice.Range(17, 30)
+			local at = Field.At(reefAt.X + math.cos(angle) * out, reefAt.Z + math.sin(angle) * out)
+			local long = dice.Range(12, 16)
+			-- Aground: the keel in the sand, the deck awash or dry
+			local keel = math.max(at.Y, SURFACE - long * 0.2) - 0.4
+			ShallowsWreck.Ship(
+				fleet,
+				CFrame.new(at.X, keel, at.Z)
+					* CFrame.Angles(0, dice.Range(0, 6), 0)
+					* CFrame.Angles(dice.Range(-0.2, 0.2), 0, dice.Range(-0.6, 0.6)),
+				long,
+				dice
+			)
+		end
+	end
+
+	-- The rod stands on the beach and its float lies out in the water
+	local seat = seek(ROD.X, ROD.Z, 22, SURFACE + 2, SURFACE + 14)
+	if seat then
+		local lowest, out = math.huge, Vector3.xAxis
+		for step = 0, 11 do
+			local way = Vector3.new(math.cos(step * math.pi / 6), 0, math.sin(step * math.pi / 6))
+			local height = Land.HeightAt(seat.X + way.X * 80, seat.Z + way.Z * 80)
+			if height < lowest then
+				lowest, out = height, way
+			end
+		end
+		local float = seat + out * 80
+		ShallowsWreck.GiantRod(folder, seat, out, Vector3.new(float.X, math.max(SURFACE, lowest), float.Z), dice)
+		keep(seat.X, seat.Z, 24)
 	end
 
 	-- Palms in twos and threes, leaning out to the nearest water
@@ -127,6 +205,29 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 			end
 		end
 	)
+
+	-- Coral gardens where the water is knee-deep: round heads just out of it
+	local gardens = Kit.Folder(folder, "Gardens")
+	Field.Scatter(
+		"Shallows",
+		dice,
+		{ Apart = 84, Radius = 12, Slope = 0.5, InWater = true, From = -15, To = -8.5, Most = 22 },
+		function(at: Vector3)
+			if isOpen(at.X, at.Z, 12) then
+				ShallowsWreck.Garden(gardens, at, SURFACE, dice)
+				keep(at.X, at.Z, 12)
+			end
+		end
+	)
+
+	-- Pools the tide left on the sand
+	local pools = Kit.Folder(folder, "TidePools")
+	Field.Scatter("Shallows", dice, { Apart = 96, Radius = 9, Slope = 0.3, To = 5, Most = 7 }, function(at: Vector3)
+		if isOpen(at.X, at.Z, 9) then
+			ShallowsWreck.TidePool(pools, Field.Frame(at.X, at.Z, 0), dice.Range(6, 9), dice)
+			keep(at.X, at.Z, 9)
+		end
+	end)
 
 	-- What the last tide left
 	local beach, shell = Kit.Folder(folder, "Beach"), 0

@@ -8,7 +8,9 @@ local Kit = require(World.Kit)
 local HomeThings = require(World.Places.HomeThings)
 local OddPlaces = require(World.Places.OddPlaces)
 local RestGiants = require(World.Places.RestGiants)
+local RestRelics = require(World.Places.RestRelics)
 local RestThings = require(World.Places.RestThings)
+local DiscoveryConfig = require(ReplicatedStorage.Shared.Config.DiscoveryConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 
 type Spot = { X: number, Z: number, Radius: number }
@@ -23,9 +25,17 @@ local TAKEN: { Spot } = {
 	{ X = 140, Z = 960, Radius = 78 },
 	{ X = -240, Z = 1180, Radius = 116 },
 	{ X = 480, Z = 1240, Radius = 92 },
-	{ X = 70, Z = 1590, Radius = 108 },
+	{ X = 22, Z = 1590, Radius = 108 },
 	{ X = -60, Z = 1790, Radius = 66 },
-	{ X = 60, Z = 1330, Radius = 58 },
+	{ X = 440, Z = 1326, Radius = 58 },
+	-- The ribs and the face of the Eldest
+	{ X = 340, Z = 1262, Radius = 100 },
+	{ X = 340, Z = 1150, Radius = 62 },
+	-- The four who hold the rune stones (the stones themselves are World/Deeds/Rest's)
+	{ X = 80, Z = 1340, Radius = 80 },
+	{ X = 300, Z = 1490, Radius = 84 },
+	{ X = 152, Z = 1600, Radius = 86 },
+	{ X = 124, Z = 1486, Radius = 80 },
 }
 
 local Rest = {}
@@ -47,7 +57,8 @@ end
 
 -- Sits on the edge of the highest hill with his arms round his knees. Seen from everywhere in the region.
 local function watcher(folder: Folder, dice: Kit.Dice)
-	RestGiants.Build(Field.Landmark(folder, "Watcher"), CFrame.new(400, 88, 1498), {
+	local model = Field.Landmark(folder, "Watcher")
+	local body = RestGiants.Build(model, CFrame.new(400, 88, 1498), {
 		Size = 22,
 		Tone = RestGiants.Tones.Pale,
 		Hips = turn(-0.12, 0, 0),
@@ -63,6 +74,70 @@ local function watcher(folder: Folder, dice: Kit.Dice)
 		},
 		Crown = "Stones",
 	}, dice)
+	-- So long has he sat that a tree grew on one shoulder and a bird nests on the other
+	RestRelics.Sapling(model, RestRelics.Shoulder(body, -1), 30, dice)
+	RestRelics.Nest(model, RestRelics.Shoulder(body, 1) + v3(0, 2, 0), 5, false, dice)
+end
+
+-- Four sleepers went down with a rune stone between their hands, and hold it still.
+local function holders(folder: Folder, dice: Kit.Dice)
+	local place = Kit.Folder(folder, "RuneHolders")
+	local tones = RestGiants.Tones
+	-- The runner's: west of the road, which passes behind his stone
+	local runner = RestRelics.Holder(place, DiscoveryConfig.RuneRunner.Position, v3(1, 0, 0), {
+		Size = 20,
+		Tone = tones.Pale,
+		Back = 72,
+		Reach = 30,
+		Wide = 30,
+		Crown = "Band",
+	}, dice)
+	RestRelics.Sapling(place, RestRelics.Shoulder(runner, 1), 24, dice)
+	-- The digger's: under the Watcher's hill, hands spread wide as if he had just set it down
+	local digger = RestRelics.Holder(place, DiscoveryConfig.RuneDigger.Position, v3(0, 0, -1), {
+		Size = 22,
+		Tone = tones.Warm,
+		Back = 74,
+		Reach = 66,
+		Wide = 50,
+		Head = turn(-0.36, 0.2, 0),
+	}, dice)
+	RestThings.OldTree(place, RestRelics.Shoulder(digger, -1), 26, dice)
+	RestRelics.Nest(place, RestRelics.Shoulder(digger, 1) + v3(0, 2, 0), 4.5, true, dice)
+	-- The gatherer's: up from the low meadow, chin almost on the ground
+	local gatherer = RestRelics.Holder(place, DiscoveryConfig.RuneGatherer.Position, v3(0.5, 0, -0.86), {
+		Size = 19,
+		Tone = tones.Grey,
+		Back = 72,
+		Reach = 30,
+		Wide = 31,
+		Head = turn(-0.2, -0.25, -0.1),
+		Crown = "Stones",
+	}, dice)
+	RestGiants.OldTown(place, RestRelics.Shoulder(gatherer, -1), 2, 1.2, dice)
+	-- The rain's: he looks up, not at his stone
+	local rain = RestRelics.Holder(place, DiscoveryConfig.RuneRain.Position, v3(-0.55, 0, -0.84), {
+		Size = 18,
+		Tone = tones.Blue,
+		Back = 68,
+		Reach = 28,
+		Wide = 30,
+		Head = turn(0.42, 0.1, 0),
+	}, dice)
+	RestRelics.Sapling(place, RestRelics.Shoulder(rain, -1), 20, dice)
+	RestRelics.Nest(place, (rain.Head * CFrame.new(0, 0.82 * 18, 0)).Position, 4, true, dice)
+end
+
+-- The Eldest: ribs to walk through, and his face in the grass north of them.
+local function eldest(folder: Folder, dice: Kit.Dice)
+	local place = Kit.Folder(folder, "Eldest")
+	RestRelics.Ribs(place, CFrame.new(340, 25, 1331), dice)
+	RestRelics.Face(place, CFrame.new(Field.At(340, 1150)), dice)
+	-- Candles of the tiny people at the feet of the first arch
+	for _, side in { -1, 1 } do
+		RestThings.Cairn(place, 340 + side * 62, 1345, 9, dice)
+	end
+	HomeThings.Drift(place, 340, 1262, 9, FLOWERS, dice)
 end
 
 -- Fell asleep with his back against a cliff, legs out towards the road, and a little one against his side.
@@ -150,7 +225,7 @@ end
 -- Sank into the meadow with folded hands until only the front of him was left.
 local function sunken(folder: Folder, dice: Kit.Dice)
 	local place = Kit.Folder(folder, "MeadowSleeper")
-	local body = RestGiants.Build(place, seat(62, 1556, 1, v3(-0.18, 0, -1)), {
+	local body = RestGiants.Build(place, seat(22, 1556, 1, v3(-0.18, 0, -1)), {
 		Size = 27,
 		Tone = RestGiants.Tones.Warm,
 		Hips = turn(math.pi / 2 - 0.1, 0, 0),
@@ -190,7 +265,7 @@ local function buried(folder: Folder, dice: Kit.Dice)
 end
 
 local function stones(folder: Folder, dice: Kit.Dice)
-	RestThings.Ring(folder, 60, 1330, 40, 9, dice)
+	RestThings.Ring(folder, 440, 1326, 36, 9, dice)
 	-- Pairs of stones like gates along the roads, and now and then a single one
 	local index = 0
 	Field.AlongRoads("Rest", 118, function(at, way)
@@ -204,7 +279,7 @@ local function stones(folder: Folder, dice: Kit.Dice)
 			end
 		end
 	end)
-	Field.Scatter("Rest", dice, { Apart = 230, Radius = 8, Slope = 0.35, Most = 15 }, function(at)
+	Field.Scatter("Rest", dice, { Apart = 230, Radius = 8, Slope = 0.35, Most = 12 }, function(at)
 		if isOpen(at.X, at.Z, 8) then
 			RestThings.Cairn(folder, at.X, at.Z, dice.Range(7, 12), dice)
 		end
@@ -218,6 +293,8 @@ function Rest.Build(folder: Folder, dice: Kit.Dice)
 	curled(folder, dice)
 	sunken(folder, dice)
 	buried(folder, dice)
+	holders(folder, dice)
+	eldest(folder, dice)
 	stones(Kit.Folder(folder, "Stones"), dice)
 
 	local chalk = Kit.Folder(folder, "Chalk")

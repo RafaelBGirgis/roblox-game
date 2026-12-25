@@ -2,6 +2,7 @@
 -- Elderwood. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
 local World = script.Parent.Parent
 local ElderPlaces = require(World.Places.ElderPlaces)
+local ElderScenes = require(World.Places.ElderScenes)
 local ElderTrees = require(World.Places.ElderTrees)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
@@ -86,6 +87,62 @@ local function undergrowth(folder: Instance, x: number, z: number, out: number, 
 		end
 		fern(0.45, out * 1.1, dice.Range(7, 11))
 	end
+end
+
+-- The small scenes, spread over the clearings. Their own dice, so that the trees stand where they always stood.
+local SCENES = { "Stump", "Ring", "Hoard", "Ring", "Hoard", "Ring", "Hoard" }
+
+local function scenes(folder: Folder, spots: { Spot })
+	local dice = Kit.Dice(6107)
+	local open: { Vector3 } = {}
+	Field.Scatter("Elderwood", dice, { Apart = 130, Radius = 36, Slope = 0.22, From = 3 }, function(at)
+		if clear(spots, at.X, at.Z, 44) then
+			table.insert(open, at)
+		end
+	end)
+	local ground = function(x: number, z: number): Vector3
+		return Field.At(x, z)
+	end
+	local stump = false
+	for index, kind in SCENES do
+		local at = open[math.floor((index - 0.5) * #open / #SCENES) + 1]
+		if at == nil then
+			break
+		end
+		if kind == "Stump" and not stump then
+			-- The stump is solid and wants the most room: the open place with that much room nearest to the middle
+			stump = true
+			local best: Vector3?, least = nil, math.huge
+			for _, wide in open do
+				local far = (wide.X - 1400) ^ 2 + (wide.Z - 1640) ^ 2
+				if far < least and clear(spots, wide.X, wide.Z, 74) then
+					best, least = wide, far
+				end
+			end
+			if best then
+				ElderScenes.DanceStump(folder, best, dice)
+				table.insert(spots, { X = best.X, Z = best.Z, Room = 60 })
+			end
+		end
+		if not clear(spots, at.X, at.Z, 40) then
+			continue
+		end
+		table.insert(spots, { X = at.X, Z = at.Z, Room = 40 })
+		if kind == "Hoard" then
+			ElderScenes.Hoard(folder, at, dice)
+		else
+			ElderScenes.GlowRing(folder, ground, at, dice)
+		end
+	end
+	local camps = 0
+	Field.AlongRoads("Elderwood", 330, function(at, way)
+		local x, z = at.X - way.Z * 26, at.Z + way.X * 26
+		if camps < 2 and Field.IsFree(x, z, 16) and clear(spots, x, z, 22) and Field.At(x, z).Y > 2 then
+			camps += 1
+			ElderScenes.TwigCamp(folder, Field.Frame(x, z, math.atan2(way.Z, way.X), 0.6))
+			table.insert(spots, { X = x, Z = z, Room = 18 })
+		end
+	end)
 end
 
 local Elderwood = {}
@@ -193,6 +250,8 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 			ElderPlaces.Lantern(floor, foot, -right, dice.Range(12, 16))
 		end
 	end)
+
+	scenes(Kit.Folder(folder, "Scenes"), spots)
 end
 
 Elderwood.Discoveries = {

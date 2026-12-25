@@ -185,13 +185,7 @@ local function town(night, level, options)
 			continue
 		end
 		local origin = partOrigin(districtId)
-		local deck = Deck.Build(
-			districtId,
-			SCALE,
-			level,
-			nil,
-			origin * Body.DeckOffset(districtId, 1)
-		)
+		local deck = Deck.Build(districtId, SCALE, level, nil, origin * Body.DeckOffset(districtId, 1))
 		Kit.SetNight(deck, night)
 		dumpHandle(list, deck, counts, "Deck " .. districtId)
 		if options.Flood then
@@ -217,12 +211,7 @@ local function town(night, level, options)
 				Progress = if options.Progress then options.Progress(id) else nil,
 			}, SCALE, origin * Body.PlotOffset(districtId, plot, 1), nil)
 			Kit.SetNight(handle, night)
-			dumpHandle(
-				list,
-				handle,
-				counts,
-				if districtId == "Back" then `{districtId} buildings` else "Buildings"
-			)
+			dumpHandle(list, handle, counts, if districtId == "Back" then `{districtId} buildings` else "Buildings")
 		end
 	end
 	local total = 0
