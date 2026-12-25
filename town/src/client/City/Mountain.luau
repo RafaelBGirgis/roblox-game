@@ -146,7 +146,9 @@ local function slabsOf(field: Field, level: number): { Slab }
 			end
 		end
 		local wide, deep = c2 - c1 + 1, r2 - r1 + 1
-		if (over - under > close or count < wide * deep * 0.8) and wide * deep > 1 then
+		-- Tilted both ways a slab no longer lies along the cells: a long one would leave gaps to the next
+		local askew = math.abs(sx * sz) / (CELL * CELL) * math.max(wide, deep) / 2 > LOOK.SlabAskew
+		if (over - under > close or askew or count < wide * deep * 0.8) and wide * deep > 1 then
 			if wide >= deep then
 				local middle = (c1 + c2) // 2
 				cut(c1, r1, middle, r2)

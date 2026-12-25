@@ -746,7 +746,7 @@ local function plates(id: GridId, deck: Deck, first: number, last: number)
 				local up = mean + (low + high) / 2 + c * alongX + r * alongZ
 				c, r = middleX + c, middleZ + r
 				-- Beside the deck nobody walks
-				if c > 0 and c < wide2 - 1 and r > 0 and r < deep2 - 1 then
+				if c >= 0 and c <= wide2 - 1 and r >= 0 and r <= deep2 - 1 then
 					most = math.max(most, up - Grid.Rise(id, 0.5 + c / 2, first - 0.5 + r / 2) * SCALE)
 				end
 			end

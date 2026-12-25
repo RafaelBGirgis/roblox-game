@@ -19,7 +19,7 @@ local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
 local CELL, PAST, NEAR = GridConfig.Cell, 0.3, 0.003
-local DECKS = { "LeftShoulder", "RightShoulder", "Crown" }
+local DECKS = { "LeftShoulder", "RightShoulder", "Crown", "Back" }
 
 -- How far a place lies outside the deck; less than 0 inside
 local function past(id, x, z)
@@ -250,5 +250,36 @@ for _, id in DECKS do
 	print(string.format("%s without its mesh: %d slabs, %.3f to %.3f over the slope", id, #slabs, under, over))
 	-- Two slabs that lean apart overlap by up to half a cell where a spur bends
 	assert(under > -0.02 and over < 0.025, `{id}: the slabs are not the ground`)
+end
+-- His own rock is sculpted to the ground on his back: nowhere above it, and close under it, for every kind
+local Bodies = Loader.Require("src/shared/Config/GolemMeshData/init.luau")
+for kind, body in Bodies do
+	local mesh = Stage.Read(`Golem{kind}`, "UpperTorso")
+	local near, poke = {}, 0
+	for _, point in mesh.Points do
+		local at = point + body.UpperTorso.At
+		local cell = Grid.CellAt("Back", at)
+		local gap = Grid.Ground("Back", at.X, at.Z) - at.Y
+		if cell and gap < 0.5 then
+			poke = math.max(poke, -gap)
+			near[cell] = math.min(near[cell] or 9, gap)
+		end
+	end
+	local count, deepest = 0, 0
+	for _, gap in near do
+		count += 1
+		deepest = math.max(deepest, gap)
+	end
+	print(
+		string.format(
+			"%s: rock under the back %.3f over the ground, %.3f below at %d cells",
+			kind,
+			poke,
+			deepest,
+			count
+		)
+	)
+	assert(poke < 0.004, `{kind}: rock comes through the ground on his back`)
+	assert(count > 30, `{kind}: no rock under the land on his back`)
 end
 print("mountain_smoke: all good")

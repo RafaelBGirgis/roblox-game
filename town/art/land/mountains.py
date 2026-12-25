@@ -1,4 +1,4 @@
-"""The three mountains of the golem's land, one mesh each, and the small shapes that lie on them: the set LandMountains.
+"""The mountains of the golem's land (shoulders, crown and back), one mesh each, and the small shapes that lie on them: the set LandMountains.
 
     lune run tests/preview/heights_dump.luau /tmp/heights.json
     python3 art/land/mountains.py /tmp/heights.json
@@ -12,7 +12,9 @@ further out than MOST; underneath it is closed. Lengths are body units from the 
 """
 import json, os, sys
 import numpy as np
-from scipy.spatial import Delaunay
+from scipy import ndimage
+from scipy.spatial import Delaunay, cKDTree
+from skimage import measure
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import pack
@@ -112,8 +114,8 @@ def ground(deck, rim, inner):
     return np.concatenate([flat, np.array(more).reshape(-1, 2)]), np.array(triangles)
 
 
-def mountain(deck, name, rim, out, reach, hang, seed, inner):
-    """`out`: which way the rim looks at each of its places, `reach` and `hang` how far the turf goes out and down there"""
+def mountain(deck, name, rim, out, reach, hang, seed, inner, thick=None):
+    """`thick`: how far under its rim it is closed; without it under the flat ground. `out`: which way the rim looks at each of its places, `reach` and `hang` how far the turf goes out and down there"""
     flat, T = ground(deck, rim, inner)
     V = np.stack([flat[:, 0], deck.rise(flat[:, 0], flat[:, 1]), flat[:, 1]], -1)
     count = len(rim)
@@ -131,7 +133,8 @@ def mountain(deck, name, rim, out, reach, hang, seed, inner):
         down = 3 * u * u * t * 0.5 * reach * lean + 3 * u * t * t * 0.42 * hang + t**3 * hang
         rings.append(np.stack([edge[:, 0] + out[:, 0] * far, edge[:, 1] - down, edge[:, 2] + out[:, 1] * far], -1))
     # Under the turf, back into the rock
-    rings.append(np.stack([edge[:, 0] - out[:, 0] * 0.1, np.full(count, -0.13), edge[:, 2] - out[:, 1] * 0.1], -1))
+    under = edge[:, 1] - thick if thick else np.full(count, -0.13)
+    rings.append(np.stack([edge[:, 0] - out[:, 0] * 0.1, under, edge[:, 2] - out[:, 1] * 0.1], -1))
     before = np.arange(count)
     faces = [T]
     after = np.roll(before, -1)
@@ -220,6 +223,36 @@ def crown(deck, seed=23):
     hang = 0.14 + 0.055 * tongues + 0.07 * rear * (1 - corner) - 0.02 * front
     edge = radius - 0.1 * deck.cell  # every middle of a cell that is land
     return mountain(deck, "Crown", out * (radius + 0.004), out, np.minimum(reach, MOST), hang, seed, lambda X, Z: X * X + Z * Z < edge * edge)
+
+
+def back(deck, seed=37):
+    """Behind the shoulders: its rim follows the outermost cells, whichever there are (GridConfig, Land)"""
+    fine, pad = 8, 3
+    solid = np.pad(np.kron(deck.land, np.ones((fine, fine))), pad * fine)
+    soft = ndimage.gaussian_filter(solid, 0.55 * fine)
+    loop = max(measure.find_contours(soft, 0.36), key=len)[:-1]
+    place = lambda p: np.stack([(p[:, 1] + 0.5) / fine - pad - deck.columns / 2, (p[:, 0] + 0.5) / fine - pad - deck.rows / 2], -1) * deck.cell
+    loop = place(loop)
+    # As many places as there are cells along it
+    far = np.r_[0, np.cumsum(np.linalg.norm(np.roll(loop, -1, 0) - loop, axis=1))]
+    count = int(far[-1] / deck.cell)
+    even = np.arange(count) / count * far[-1]
+    rim = np.stack([np.interp(even, far, np.r_[loop[:, i], loop[:1, i]]) for i in (0, 1)], -1)
+    x, z = rim.T
+    if np.sum(x * np.roll(z, -1) - z * np.roll(x, -1)) < 0:  # clockwise, seen from above
+        rim = rim[::-1]
+    along = sum(np.roll(rim, -i, 0) - np.roll(rim, i, 0) for i in (1, 2, 3))
+    out = np.stack([along[:, 1], -along[:, 0]], -1)
+    out /= np.linalg.norm(out, axis=1)[:, None]
+    s = np.arange(count) / count * 2 * np.pi
+    tongues = 0.5 * np.sin(11 * s + 0.6) + 0.35 * np.sin(19 * s + 2) + 0.3 * np.sin(31 * s + 1)
+    trunk = smooth(0.4, 0.9, -out[:, 1])  # towards the hollow behind his head and the shoulders
+    reach = (0.13 + 0.04 * np.sin(4 * s + 0.4) + 0.03 * np.sin(7 * s + 1) + 0.02 * tongues) * (1 - 0.6 * trunk)
+    hang = 0.17 + 0.07 * tongues + 0.05 * np.sin(5 * s)
+    land = np.argwhere(deck.land)
+    middles = cKDTree(np.stack([deck.x[land[:, 1]], deck.z[land[:, 0]]], -1))
+    inner = lambda X, Z: (middles.query(np.stack([X, Z], -1))[0] < 1e-6)
+    return mountain(deck, "Back", rim, out, reach, hang, seed, inner, 0.3)
 
 
 # Small shapes, stretched to their size in the game --------------------------------------------------------------------
@@ -360,6 +393,7 @@ def main(path):
     write("LeftShoulder", V, T, C)
     write("RightShoulder", V * [-1, 1, 1], T[:, ::-1], C)
     write("Crown", *crown(top))
+    write("Back", *back(Deck(dump["Grids"]["Back"], dump["Cell"])))
     write("Lane", *sweep(*lane()))
     write("Stream", *sweep(*stream()))
     write("StreamBend", *sweep(*stream(), bend()))
