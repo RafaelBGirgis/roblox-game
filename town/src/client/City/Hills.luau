@@ -119,36 +119,42 @@ end
 
 -- Lays a stroke on the ground: one piece where that is flat, else as few as follow the hill. `place` gives where a point in
 -- cells is, without its hill; `rise` the hill there. Every piece is a frame on the ground whose Z runs along it, and its length.
+-- `level` says that there is no hill under it, which saves looking.
 function Hills.Drape(
 	stroke: Stroke,
 	place: (column: number, row: number) -> Vector3,
 	rise: (column: number, row: number) -> number,
-	each: (frame: CFrame, long: number) -> ()
+	each: (frame: CFrame, long: number) -> (),
+	level: boolean?
 )
 	local dc, dr = stroke.C2 - stroke.C1, stroke.R2 - stroke.R1
 	local cells = math.sqrt(dc * dc + dr * dr)
 	local count = math.max(1, math.ceil(cells / HILLS.Sample))
-	local function height(i: number): number
-		return rise(stroke.C1 + dc * i / count, stroke.R1 + dr * i / count)
+	-- The ground at every look, once
+	local heights: { number } = {}
+	local flat = true
+	for i = 0, count do
+		local high = if level then 0 else rise(stroke.C1 + dc * i / count, stroke.R1 + dr * i / count)
+		heights[i + 1] = high
+		flat = flat and high == 0
+	end
+	local function point(i: number): Vector3
+		return place(stroke.C1 + dc * i / count, stroke.R1 + dr * i / count) + Vector3.new(0, heights[i + 1], 0)
 	end
 	local from = 0
 	while from < count do
-		local to = from + 1
+		local to = if flat then count else from + 1
 		-- As far as a straight line stays close to the ground
 		while to < count do
-			local a, z = height(from), height(to + 1)
+			local a, z = heights[from + 1], heights[to + 2]
 			local close = true
 			for i = from + 1, to do
-				close = close and math.abs(a + (z - a) * (i - from) / (to + 1 - from) - height(i)) < HILLS.Close
+				close = close and math.abs(a + (z - a) * (i - from) / (to + 1 - from) - heights[i + 1]) < HILLS.Close
 			end
 			if not close then
 				break
 			end
 			to += 1
-		end
-		local function point(i: number): Vector3
-			local c, r = stroke.C1 + dc * i / count, stroke.R1 + dr * i / count
-			return place(c, r) + Vector3.new(0, rise(c, r), 0)
 		end
 		local a, z = point(from), point(to)
 		local long = (z - a).Magnitude
@@ -157,9 +163,15 @@ function Hills.Drape(
 			return
 		end
 		local ahead = (z - a) / long
-		local c, r = stroke.C1 + dc * (from + to) / 2 / count, stroke.R1 + dr * (from + to) / 2 / count
-		local up =
-			Vector3.new((rise(c - 0.5, r) - rise(c + 0.5, r)) / CELL, 1, (rise(c, r - 0.5) - rise(c, r + 0.5)) / CELL)
+		local up = Vector3.yAxis
+		if not flat then
+			local c, r = stroke.C1 + dc * (from + to) / 2 / count, stroke.R1 + dr * (from + to) / 2 / count
+			up = Vector3.new(
+				(rise(c - 0.5, r) - rise(c + 0.5, r)) / CELL,
+				1,
+				(rise(c, r - 0.5) - rise(c, r + 0.5)) / CELL
+			)
+		end
 		local right = up:Cross(ahead).Unit
 		each(CFrame.fromMatrix((a + z) / 2, right, ahead:Cross(right), ahead), long)
 		from = to
@@ -175,12 +187,16 @@ function Hills.Draw(b: Kit.Sketch, id: GridId, level: number, place: (column: nu
 		local size = mound.Size
 		b:Blob(size.X, size.Y, size.Z, CFrame.new(middle), LAND.Grass, ON)
 		if level >= 2 then
+			-- Round its foot darker ground, or the rock it is made of
+			local foot = if mound.Rocky then HILLS.RockFoot else HILLS.Foot
 			b:Blob(
-				size.X * HILLS.Foot,
-				size.Y * HILLS.FootHigh,
-				size.Z * HILLS.Foot,
+				size.X * foot,
+				size.Y * (if mound.Rocky then HILLS.RockFootHigh else HILLS.FootHigh),
+				size.Z * foot,
 				CFrame.new(middle),
-				LAND.Grass:Lerp(LAND.MossDark, 0.5),
+				if mound.Rocky
+					then LAND.Rock:Lerp(LAND.RockDark, HILLS.RockShade)
+					else LAND.Grass:Lerp(LAND.MossDark, 0.5),
 				ON
 			)
 			b:Blob(
@@ -193,46 +209,6 @@ function Hills.Draw(b: Kit.Sketch, id: GridId, level: number, place: (column: nu
 			)
 		end
 	end
-end
-
--- How far along a ray (in the space of the limb) it meets the ground of a deck, given where it meets the flat ground
-function Hills.Hit(id: GridId, from: Vector3, dir: Vector3, flat: number): number
-	local grid = GridConfig.Grids[id]
-	local tallest = 0
-	for _, hill in GridConfig.Hills[id] or {} do
-		tallest = math.max(tallest, hill.Up)
-	end
-	if tallest == 0 or dir.Y >= 0 then
-		return flat
-	end
-	local ground = from.Y + dir.Y * flat
-	local first = flat + tallest / dir.Y
-	-- Steps of about half a cell over the ground
-	local reach = (flat - first) * dir.Magnitude
-	local count = math.clamp(math.ceil(reach / (CELL * 0.5)), 1, 64)
-	local shelf = grid.Shelf
-	for i = 0, count do
-		local t = first + (flat - first) * i / count
-		local place = from + dir * t
-		local cell = Grid.CellAt(id, Vector3.new(place.X, ground, place.Z))
-		if cell == nil then
-			continue
-		end
-		local column, row = Grid.At(id, cell)
-		local spot = Land.Spot(id, column, row)
-		if shelf and math.abs(spot.Y + grid.Center.Y - ground) > 0.01 then
-			continue -- another shelf's ground
-		end
-		local rise = Grid.Rise(
-			id,
-			column + (place.X - grid.Center.X - spot.X) / CELL,
-			row + (place.Z - grid.Center.Z - spot.Z) / CELL
-		)
-		if t > 0 and place.Y - ground <= rise then
-			return t
-		end
-	end
-	return flat
 end
 
 -- Meadow that bulges out over a straight edge from `start` to `stop`, unevenly. `open` says where nothing may hang over.

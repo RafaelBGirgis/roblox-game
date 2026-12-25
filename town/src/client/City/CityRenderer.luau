@@ -32,7 +32,6 @@ local City = script.Parent
 local CaveLand = require(City.CaveLand)
 local DeckLand = require(City.DeckLand)
 local Detail = require(City.Detail)
-local Hills = require(City.Hills)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
 local Models = require(City.Models)
@@ -106,6 +105,7 @@ type Town = {
 	Placed: { [number]: Placed },
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
+	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
 	Costs: { [GridId]: { [number]: number } }, -- parts of its land by level, as last counted
 	Guesses: { [GridId]: { [number]: Guess } },
 	Seen: { [GridId]: boolean },
@@ -312,35 +312,29 @@ local function readSpots(town: Town, id: GridId): string
 	if spots == nil then
 		local taken: { [number]: string } = {}
 		local list: { string } = {}
+		-- The ground each building of a deck covers, for the stone base under it on a slope
+		local stands: { Land.Stand }? = if GridConfig.Grids[id].Kind == "Deck" then {} else nil
 		for _, building in town.State.Buildings do
 			if building.Grid == id and CityConfig[building.Kind] then
+				local stand = { C1 = math.huge, C2 = 0, R1 = math.huge, R2 = 0, Plot = building.Plot }
 				for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
 					taken[cell] = building.Kind
+					if stands then
+						local column, row = Grid.At(id, cell)
+						stand.C1, stand.C2 = math.min(stand.C1, column), math.max(stand.C2, column)
+						stand.R1, stand.R2 = math.min(stand.R1, row), math.max(stand.R2, row)
+					end
+				end
+				if stands then
+					table.insert(stands, stand)
 				end
 				table.insert(list, `{building.Kind}{building.Plot}.{building.Turn}`)
 			end
 		end
 		spots = table.concat(list, ",")
-		town.Spots[id], town.Taken[id] = spots, taken
+		town.Spots[id], town.Taken[id], town.Stands[id] = spots, taken, stands
 	end
 	return spots
-end
-
--- The ground each building of a deck covers, for the stone base under it on a slope
-local function standsOf(buildings: { [any]: any }, id: GridId): { Land.Stand }
-	local stands: { Land.Stand } = {}
-	for _, building in buildings do
-		if building.Grid == id and CityConfig[building.Kind] then
-			local stand = { C1 = math.huge, C2 = 0, R1 = math.huge, R2 = 0, Plot = building.Plot }
-			for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
-				local column, row = Grid.At(id, cell)
-				stand.C1, stand.C2 = math.min(stand.C1, column), math.max(stand.C2, column)
-				stand.R1, stand.R2 = math.min(stand.R1, row), math.max(stand.R2, row)
-			end
-			table.insert(stands, stand)
-		end
-	end
-	return stands
 end
 
 local function viewOf(town: Town, id: GridId): (Land.View, string)
@@ -355,7 +349,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
-		Stands = if GridConfig.Grids[id].Kind == "Deck" then standsOf(state.Buildings, id) else nil,
+		Stands = town.Stands[id],
 	}
 	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
 end
@@ -1504,6 +1498,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Placed = {},
 			Spots = {},
 			Taken = {},
+			Stands = {},
 			Costs = {},
 			Guesses = {},
 			Seen = {},
@@ -1810,7 +1805,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 			local shelf = grid.Shelf
 			for step = 0, if shelf then math.ceil(grid.Rows / shelf.Rows) - 1 else 0 do
 				local height = grid.Center.Y - (if shelf then shelf.Drop * step else 0)
-				local t = Hills.Hit(id, from, dir, (height - from.Y) / dir.Y)
+				local t = Grid.Meets(id, from, dir, step)
 				if t <= 0 or t >= best then
 					continue
 				end

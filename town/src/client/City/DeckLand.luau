@@ -65,14 +65,11 @@ local function on(field: Field, column: number, row: number): Vector3
 end
 -- Whether a hill, or the foot of one, would show in a river bed there
 local function hilly(field: Field, column: number, row: number): boolean
-	for x = -0.5, 0.5, 0.5 do
-		for z = -0.5, 0.5, 0.5 do
-			if Grid.Skin(field.View.Id, column + x, field.First + row + z) > WATER_TOP - 0.004 then
-				return true
-			end
-		end
-	end
-	return false
+	return column >= 1
+		and column <= field.Columns
+		and row >= 1
+		and row <= field.Rows
+		and Grid.OnHill(field.View.Id, (field.First + row - 1) * field.Columns + column)
 end
 -- Any hill between two cells
 local function rough(field: Field, c1: number, r1: number, c2: number, r2: number): boolean
@@ -87,9 +84,23 @@ local function rough(field: Field, c1: number, r1: number, c2: number, r2: numbe
 end
 -- One long thing along a line of the ground; each piece gets a frame with Z along it
 local function drape(field: Field, stroke: Hills.Stroke, each: (frame: CFrame, long: number) -> ())
+	-- All the cells it can touch; a place half way between two cells touches both
+	local level = not rough(
+		field,
+		math.floor(math.min(stroke.C1, stroke.C2) + 0.5),
+		math.floor(math.min(stroke.R1, stroke.R2) + 0.5),
+		math.ceil(math.max(stroke.C1, stroke.C2) - 0.5),
+		math.ceil(math.max(stroke.R1, stroke.R2) - 0.5)
+	)
 	Hills.Drape(stroke, function(column, row)
 		return on(field, column, row)
-	end, field.Rise, each)
+	end, field.Rise, each, level)
+end
+-- The same piece standing straight: it still climbs along the slope, but does not lean with the ground beside it
+local function upright(piece: CFrame): CFrame
+	local ahead = -piece.LookVector
+	local right = Vector3.yAxis:Cross(ahead).Unit
+	return CFrame.fromMatrix(piece.Position, right, ahead:Cross(right), ahead)
 end
 local function cellOf(field: Field, column: number, row: number): number
 	return (field.First + row - 1) * field.Columns + column
@@ -603,7 +614,9 @@ local function roads(b: Kit.Sketch, field: Field)
 		return inside[cellOf(field, column, row)] == true
 	end
 	for _, stroke in Hills.Strokes(field.Columns, field.Rows, road, square) do
-		if again(b, field, `p{stroke.C1}.{stroke.R1}.{stroke.C2}.{stroke.R2}`, "") then
+		-- Rows of the whole grid in the key: the terraces of the back have roads in the same places
+		local key = `p{stroke.C1}.{field.First + stroke.R1}.{stroke.C2}.{field.First + stroke.R2}`
+		if again(b, field, key, "") then
 			continue
 		end
 		-- A little further than it is long, so that the pieces join up at a bend and on a slope
@@ -799,7 +812,8 @@ local function walls(b: Kit.Sketch, field: Field)
 				R1 = if alongX then r1 else r1 - a,
 				C2 = if alongX then c2 + z else c2,
 				R2 = if alongX then r2 else r2 + z,
-			}, function(piece, along)
+			}, function(sloping, along)
+				local piece = upright(sloping)
 				b:Block(wide, high + 0.03, along + 0.01, piece * at(0, high / 2 - 0.025, 0), COLORS.Wall, ON)
 				if level >= 2 then
 					b:Block(wide * 1.35, 0.03, along + 0.006, piece * at(0, high - 0.005, 0), COLORS.WallTop, ON)
@@ -994,6 +1008,48 @@ local function nature(b: Kit.Sketch, field: Field)
 						LAND.Flowers[1 + math.floor(hash(cell + i * 9) * #LAND.Flowers) % #LAND.Flowers],
 						ON
 					)
+				end
+			end
+		end
+	end
+	-- Crags round the sides of a rocky hill, wherever nothing is built or painted
+	if level >= 3 then
+		local crags = LandStyle.Hills.Crags[level - 2]
+		for _, mound in Grid.Mounds(view.Id) do
+			if not mound.Rocky then
+				continue
+			end
+			local hill = GridConfig.Hills[view.Id][mound.Index]
+			for slot = 1, crags do
+				local seed = mound.Index * 211 + slot * 17 + crags
+				local angle = (slot + between(seed, -0.3, 0.3)) / crags * math.pi * 2
+				for _, far in LandStyle.Hills.CragFar do
+					local c = hill.Column + math.sin(angle) * hill.Wide * far
+					local r = hill.Row + math.cos(angle) * hill.Deep * far - field.First
+					local column, row = math.round(c), math.round(r)
+					if row < 1 or row > field.Rows or not free(column, row) then
+						continue
+					end
+					if not again(b, field, `j{mound.Index}.{slot}`, `{cellOf(field, column, row)}`) then
+						local size = between(seed + 1, LandStyle.Hills.CragSize[1], LandStyle.Hills.CragSize[2])
+						-- Long along the slope and half in the ground
+						b:Block(
+							size * between(seed + 6, 1.3, 1.9),
+							size * between(seed + 2, 0.5, 0.8),
+							size,
+							at(
+								px(field, c),
+								field.Y + field.Rise(c, r) + size * 0.04,
+								pz(field, r),
+								between(seed + 3, -14, 14),
+								math.deg(angle) + between(seed + 4, -25, 25),
+								between(seed + 5, -12, 12)
+							),
+							LAND.Rock:Lerp(LAND.RockDark, between(seed + 7, 0.1, 0.7)),
+							ON
+						)
+					end
+					break
 				end
 			end
 		end
@@ -1273,18 +1329,45 @@ local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 	end
 end
 
+local RIM = 5 -- cells from the rim of a deck: water further in is not near it
+
+-- The water of a deck that can be near its rim, for telling whether the meadow over the rim has to be drawn again
+local function rimWater(view: View): string
+	local grid = GridConfig.Grids[view.Id]
+	local wet = string.gsub(view.Cells, "[^w]", ".")
+	if grid.Round or grid.Shelf then
+		return wet
+	end
+	local rows: { string } = {}
+	for row = 1, grid.Rows do
+		local line = string.sub(wet, (row - 1) * grid.Columns + 1, row * grid.Columns)
+		if row > RIM and row <= grid.Rows - RIM then
+			line = string.sub(line, 1, RIM) .. string.sub(line, grid.Columns - RIM + 1)
+		end
+		rows[row] = line
+	end
+	return table.concat(rows)
+end
+
 -- Whether no water runs out near a place on the rim
 local function dryRim(field: Field): (place: Vector3) -> boolean
+	local wet: { Vector3 } = {}
+	for row = 1, field.Rows do
+		for column = 1, field.Columns do
+			-- Only water near the rim can be near a place on it
+			local x, z = px(field, column), pz(field, row)
+			local inner = if field.Round
+				then x * x + (z - field.Z) ^ 2 < ((field.Columns / 2 - RIM) * CELL) ^ 2
+				else column > RIM and column <= field.Columns - RIM and row > RIM and row <= field.Rows - RIM
+			if field.Water(column, row) and not inner then
+				table.insert(wet, Vector3.new(x, 0, z))
+			end
+		end
+	end
 	return function(place: Vector3): boolean
-		for row = 1, field.Rows do
-			for column = 1, field.Columns do
-				if
-					field.Water(column, row)
-					and math.abs(px(field, column) - place.X) < 0.17
-					and math.abs(pz(field, row) - place.Z) < 0.17
-				then
-					return false
-				end
+		for _, spot in wet do
+			if math.abs(spot.X - place.X) < 0.17 and math.abs(spot.Z - place.Z) < 0.17 then
+				return false
 			end
 		end
 		return true
@@ -1294,18 +1377,19 @@ end
 -- Meadow hanging over the straight rims
 local function lips(b: Kit.Sketch, view: View, fields: { Field }, level: number, memo: Land.Memo?)
 	local grid = GridConfig.Grids[view.Id]
-	if level < 2 or Land.Again(b, memo, "lip", (string.gsub(view.Cells, "[^w]", "."))) then
+	if level < 2 or Land.Again(b, memo, "lip", rimWater(view)) then
 		return
 	end
 	local x = grid.Columns * CELL / 2 + LEDGE
 	if grid.Round then
 		local corners, far = 12, x - 0.005
+		local dry = dryRim(fields[1])
 		for i = 1, corners do
 			local function rim(step: number): Vector3
 				local angle = math.rad(step * 360 / corners)
 				return Vector3.new(math.sin(angle), 0, math.cos(angle)) * far
 			end
-			Hills.Edge(b, rim(i - 0.5), rim(i + 0.5), rim(i).Unit, level, 400 + i * 20, dryRim(fields[1]))
+			Hills.Edge(b, rim(i - 0.5), rim(i + 0.5), rim(i).Unit, level, 400 + i * 20, dry)
 		end
 		return
 	end
@@ -1375,11 +1459,14 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		-- Each of these depends on some of the cells only
 		local cells =
 			string.sub(view.Cells, field.First * field.Columns + 1, (field.First + field.Rows) * field.Columns)
-		local bridges: { number } = {}
+		local bridges: { any } = {}
 		for cell in field.Bridge do
 			table.insert(bridges, cell)
 		end
 		table.sort(bridges)
+		for index, cell in bridges do
+			bridges[index] = `{cell}{field.Bridge[cell]}` -- and which way it leads
+		end
 		local wet = string.gsub(cells, "[^wx]", ".") .. table.concat(bridges, ",")
 		if not Land.Phase(b, memo, `grass{field.Key}`, wet) then
 			grass(b, field)
@@ -1397,9 +1484,9 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 				(field.First + field.Rows + 1) * field.Columns
 			)
 			else ""
-		if
-			level >= 1 and not Land.Phase(b, memo, `roads{field.Key}`, string.gsub(cells .. below, "[^rw]", ".") .. "")
-		then
+		-- Water matters to a road only where it makes a bridge of it
+		local paved = string.gsub(cells .. below, "[^r]", ".") .. table.concat(bridges, ",")
+		if level >= 1 and not Land.Phase(b, memo, `roads{field.Key}`, paved) then
 			roads(b, field)
 			Land.Breathe(memo, 80)
 		end

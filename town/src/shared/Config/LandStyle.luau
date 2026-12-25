@@ -57,6 +57,14 @@ local LandStyle = {
 		Close = 0.005, -- how far a straight piece may be off it
 		Foot = 1.04, -- the darker ground round a hill, times the hill
 		FootHigh = 0.91,
+		RockFoot = 1.05, -- the same for the rock round a rocky hill
+		RockFootHigh = 0.9,
+		RockShade = 0.55, -- of the darker rock in it, so that it is no road
+		-- Crags on the side of a rocky hill, where nothing is built or painted: how many round it by level of detail (3, 4),
+		-- how far from its middle (of 1) each may lie, and their size
+		Crags = { 9, 16 },
+		CragFar = { 0.96, 0.85, 0.72 },
+		CragSize = { 0.036, 0.058 },
 		Top = 0.93, -- the lighter ground on top, times the hill
 		TopOver = 0.003,
 		Steep = 0.022, -- a slope from cell to cell from which rock shows

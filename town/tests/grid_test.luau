@@ -133,6 +133,11 @@ return function(h)
 				end
 			end
 			check(high > 0.03, `{id} is flat`)
+			-- People walk up the steepest slope, onto a bridge as well; down a terrace they take a ladder
+			local ledge = h.load("Config/CityPeopleConfig").Ledge
+			local style = h.load("Config/LandStyle")
+			check(0.048 + style.BridgeTop - style.RoadTop < ledge, `a hill is a ledge of {ledge}`)
+			check(config.Shelf == nil or config.Shelf.Drop > ledge * 2, `{id}: a terrace is no ledge`)
 			-- What a building stands on differs little from its middle
 			for _, hill in Grid.Mounds(id) do
 				check(hill.Middle < 0 and hill.Size.Y > 0)
@@ -268,7 +273,7 @@ return function(h)
 	test("painting decks", function()
 		local state = fresh()
 		local id = "LeftShoulder"
-		local cell = Grid.Cell(id, 5, 5)
+		local cell = Grid.Cell(id, 14, 5) -- in the valley between the two front hills
 		for _, tool in { "Road", "Water", "Wall", "Clear" } do
 			if tool == "Clear" then
 				check(Grid.CanPaint(state, id, cell, tool))
@@ -286,6 +291,183 @@ return function(h)
 		refused(ok, reason, "House")
 		check(Grid.CanPaint(state, id, Grid.Cell(id, 7, 6), "Road"))
 		check(not Grid.CanPaint(state, "Crown", 1, "Road"), "no ground")
+	end)
+
+	test("water stays in the valleys, everything else may be painted on a hill", function()
+		local LandStyle = h.load("Config/LandStyle")
+		check(GridConfig.HillFoot < LandStyle.WaterTop, "a hill's foot would show in the water")
+		for id in GridConfig.Hills do
+			local state = fresh()
+			local hilly, level = 0, 0
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				if string.sub(Grid.Start(id), cell, cell) == "x" or Grid.IsWay(id, cell) then
+					continue
+				end
+				local ok, reason = Grid.CanPaint(state, id, cell, "Water")
+				if Grid.OnHill(id, cell) then
+					hilly += 1
+					refused(ok, reason, "Water stays in the valleys.")
+					check(Grid.CanPaint(state, id, cell, "Wall"), `{id} {column}, {row}: a wall`)
+					if string.sub(Grid.Start(id), cell, cell) ~= "r" then
+						check(Grid.CanPaint(state, id, cell, "Road"), `{id} {column}, {row}: a road`)
+					end
+				else
+					level += 1
+					check(ok, `{id} {column}, {row}: {reason}`)
+					-- Level ground all round the water, so that it lies as flat as the rest
+					for x = -0.5, 0.5, 0.5 do
+						for z = -0.5, 0.5, 0.5 do
+							check(Grid.Rise(id, column + x, row + z) == 0, `{id} {column}, {row} rises`)
+						end
+					end
+				end
+				if Grid.Rise(id, column, row) > 0 then
+					check(Grid.OnHill(id, cell), `{id} {column}, {row}`)
+				end
+			end
+			check(hilly > 0 and level > hilly * 0.6, `{id}: {hilly} cells on hills, {level} level`)
+			-- Water that was there before the rule stays, and can be taken away
+			local cell = Grid.Cell(id, GridConfig.Hills[id][1].Column // 1, GridConfig.Hills[id][1].Row // 1)
+			check(Grid.OnHill(id, cell), id)
+			state.Land[id].Cells = Grid.Set(state.Land[id].Cells, cell, "w")
+			check(Grid.Valid(id, state.Land[id].Cells) and Grid.CanPaint(state, id, cell, "Clear"), id)
+			check(Grid.CanPaint(state, id, cell, "Road"), id)
+		end
+		check(not Grid.OnHill("Chest", 5) and not Grid.OnHill("Crown", 0) and not Grid.OnHill("Crown", 1e6))
+	end)
+
+	test("a ray from above meets the cell it aims at, on a hill as well", function()
+		for id in GridConfig.Hills do
+			local config = Grid.Of(id)
+			local long = if config.Shelf then config.Shelf.Rows else config.Rows
+			local missed, hills = 0, 0
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				local place = Grid.Place(id, cell)
+				hills += if Grid.Rise(id, column, row) > 0.02 then 1 else 0
+				-- From where the camera looks: at the terraces of the back from behind, at the others from the front
+				for _, back in { if id == "Back" then 5 else -4 } do
+					if string.sub(Grid.Start(id), cell, cell) == "x" then
+						continue -- no ground
+					end
+					local from = { X = place.X + 0.3, Y = place.Y + 5, Z = place.Z + back }
+					local along = { X = place.X - from.X, Y = place.Y - from.Y, Z = place.Z - from.Z }
+					local far = Grid.Meets(id, from, along, (row - 1) // long)
+					local at = { X = from.X + along.X * far, Y = place.Y, Z = from.Z + along.Z * far }
+					-- Behind the brow of a steep hill the ground of the same cell is met a little sooner, or later where the
+					-- ray just clears it
+					if math.abs(far - 1) > 0.005 or Grid.CellAt(id, at) ~= cell then
+						missed += 1
+					end
+				end
+			end
+			check(hills > 20, `{id}: {hills} cells high on a hill`)
+			expect(missed, id).toBe(0)
+		end
+		-- Level ground, and a ray that points away from it
+		local far = Grid.Meets("LeftShoulder", { X = -1.44, Y = 3.08, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0)
+		expect(far).toBeNear(2, 1e-9)
+		check(Grid.Meets("LeftShoulder", { X = -1.44, Y = 0, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0) <= 0)
+	end)
+
+	test("valleys two cells wide lead across every deck and to its rim", function()
+		for id in GridConfig.Hills do
+			local config = Grid.Of(id)
+			local columns = config.Columns
+			local long = if config.Shelf then config.Shelf.Rows else config.Rows
+			local function ground(column, row)
+				return Grid.Within(id, column, row)
+					and string.sub(Grid.Start(id), Grid.Cell(id, column, row), Grid.Cell(id, column, row)) ~= "x"
+			end
+			local function level(column, row)
+				return ground(column, row) and not Grid.OnHill(id, Grid.Cell(id, column, row))
+			end
+			for first = 1, config.Rows, long do
+				local last = math.min(config.Rows, first + long - 1)
+				-- A river of two by two cells: where its front left cell can be
+				local function wide(column, row)
+					return row >= first
+						and row < last
+						and level(column, row)
+						and level(column + 1, row)
+						and level(column, row + 1)
+						and level(column + 1, row + 1)
+				end
+				-- From the front of the terrace over level ground only
+				local seen, queue = {}, {}
+				local function visit(column, row)
+					local key = row * 100 + column
+					if not seen[key] and wide(column, row) then
+						seen[key] = true
+						table.insert(queue, { column, row })
+					end
+				end
+				local front = config.Rows
+				for row = first, last do
+					for column = 1, columns do
+						if level(column, row) then
+							front = math.min(front, row)
+						end
+					end
+				end
+				for column = 1, columns do
+					visit(column, front)
+				end
+				local rear, sides = false, { false, false }
+				local at = 1
+				while queue[at] do
+					local column, row = queue[at][1], queue[at][2]
+					at += 1
+					rear = rear or row == last - 1
+					-- The rim at the side; on a round deck that is about half way back, before its first and last column
+					if not config.Round or math.abs(row - (first + last) / 2) < long / 4 then
+						sides[1] = sides[1] or not ground(column - 1, row)
+						sides[2] = sides[2] or not ground(column + 2, row)
+					end
+					visit(column + 1, row)
+					visit(column - 1, row)
+					visit(column, row + 1)
+					visit(column, row - 1)
+				end
+				check(rear, `{id} from row {first}: no valley from the front to the back`)
+				check(sides[1] and sides[2], `{id} from row {first}: no valley from side to side`)
+				-- And no level ground is shut in between hills: from every level cell a brook one cell wide finds the rim
+				local open, brook = {}, {}
+				local function reach(column, row)
+					local key = row * 100 + column
+					if row >= first and row <= last and not open[key] and level(column, row) then
+						open[key] = true
+						table.insert(brook, { column, row })
+					end
+				end
+				for row = first, last do
+					for column = 1, columns do
+						if not ground(column - 1, row) or not ground(column + 1, row) or row == last then
+							reach(column, row)
+						end
+					end
+				end
+				at = 1
+				while brook[at] do
+					local column, row = brook[at][1], brook[at][2]
+					at += 1
+					reach(column + 1, row)
+					reach(column - 1, row)
+					reach(column, row + 1)
+					reach(column, row - 1)
+				end
+				local shut = 0
+				for row = first, last do
+					for column = 1, columns do
+						if level(column, row) and not open[row * 100 + column] then
+							shut += 1
+						end
+					end
+				end
+				check(shut == 0, `{id} from row {first}: {shut} level cells shut in by hills`)
+			end
+		end
 	end)
 
 	test("what fits in a cave", function()

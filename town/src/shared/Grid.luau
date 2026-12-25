@@ -267,19 +267,26 @@ function Grid.Shelf(id: GridId, row: number): number
 end
 
 -- Hills are the caps of flattened balls, a little wider than what shows of them: one part draws one of them.
-export type Mound = { Column: number, Row: number, Size: Vector3, Middle: number } -- Middle: its height over the ground
-local WIDER = 1.05
-local TALLER = 1 / (1 - math.sqrt(1 - 1 / WIDER ^ 2)) -- half the ball's height, in heights of what shows
+-- Middle: its height over the ground. Index: which of GridConfig.Hills.
+export type Mound = { Column: number, Row: number, Size: Vector3, Middle: number, Rocky: boolean, Index: number }
+type Cap = { Wider: number, Taller: number } -- Taller: half the ball's height, in heights of what shows
+local function cap(wider: number): Cap
+	return { Wider = wider, Taller = 1 / (1 - math.sqrt(1 - 1 / wider ^ 2)) }
+end
+local GENTLE, ROCKY = cap(GridConfig.HillWider.Gentle), cap(GridConfig.HillWider.Rocky)
 
 function Grid.Mounds(id: GridId): { Mound }
 	local mounds: { Mound } = {}
-	for _, hill in GridConfig.Hills[id] or {} do
-		local half = hill.Up * TALLER
+	for index, hill in GridConfig.Hills[id] or {} do
+		local shape = if hill.Rocky then ROCKY else GENTLE
+		local half = hill.Up * shape.Taller
 		table.insert(mounds, {
 			Column = hill.Column,
 			Row = hill.Row,
-			Size = Vector3.new(hill.Wide * 2 * WIDER * CELL, half * 2, hill.Deep * 2 * WIDER * CELL),
+			Size = Vector3.new(hill.Wide * 2 * shape.Wider * CELL, half * 2, hill.Deep * 2 * shape.Wider * CELL),
 			Middle = hill.Up - half,
+			Rocky = hill.Rocky == true,
+			Index = index,
 		})
 	end
 	return mounds
@@ -294,13 +301,100 @@ end
 function Grid.Skin(id: GridId, column: number, row: number): number
 	local most = -1
 	for _, hill in GridConfig.Hills[id] or {} do
+		local shape = if hill.Rocky then ROCKY else GENTLE
 		local x, z = (column - hill.Column) / hill.Wide, (row - hill.Row) / hill.Deep
-		local far = x * x + z * z
-		if far < WIDER ^ 2 then
-			most = math.max(most, hill.Up * (1 - TALLER * (1 - math.sqrt(1 - far / WIDER ^ 2))))
+		local far = (x * x + z * z) / shape.Wider ^ 2
+		if far < 1 then
+			most = math.max(most, hill.Up * (1 - shape.Taller * (1 - math.sqrt(1 - far))))
 		end
 	end
 	return most
+end
+
+-- Whether a cell of a deck lies on a hill, or on the foot of one: water can't be painted there, and what was painted
+-- before that rule runs down the slope. Asked anywhere in the cell, not only in its middle.
+local onHill: { [GridId]: { [number]: boolean } } = {}
+function Grid.OnHill(id: GridId, cell: number): boolean
+	local known = onHill[id]
+	if known == nil then
+		local fresh: { [number]: boolean } = {}
+		local config = GridConfig.Grids[id]
+		if GridConfig.Hills[id] then
+			for row = 1, config.Rows do
+				for column = 1, config.Columns do
+					local highest = -1
+					for x = -0.5, 0.5, 0.5 do
+						for z = -0.5, 0.5, 0.5 do
+							highest = math.max(highest, Grid.Skin(id, column + x, row + z))
+						end
+					end
+					if highest > GridConfig.HillFoot then
+						fresh[(row - 1) * config.Columns + column] = true
+					end
+				end
+			end
+		end
+		onHill[id], known = fresh, fresh
+	end
+	return (known :: { [number]: boolean })[cell] == true
+end
+
+-- How far along a ray that points down it meets the ground of a deck, hills included: on level ground where it meets the
+-- plane. The ray is given from the centre of the deck's BodyPart, in body units; `terrace` counts from 0 at the top. What
+-- comes back is not above 0 when the ground lies behind the ray.
+local tallest: { [GridId]: number } = {}
+function Grid.Meets(id: GridId, from: Vector3, along: Vector3, terrace: number): number
+	local config = GridConfig.Grids[id]
+	local shelf = config.Shelf
+	local ground = config.Center.Y - (if shelf then shelf.Drop * terrace else 0)
+	local flat = (ground - from.Y) / along.Y
+	local hills = GridConfig.Hills[id]
+	if hills == nil or flat <= 0 or along.Y >= 0 then
+		return flat
+	end
+	local high = tallest[id]
+	if high == nil then
+		high = 0
+		for _, hill in hills do
+			high = math.max(high, hill.Up)
+		end
+		tallest[id] = high
+	end
+	local rows = if shelf then math.min(shelf.Rows, config.Rows - terrace * shelf.Rows) else config.Rows
+	local firstRow = if shelf then terrace * shelf.Rows else 0
+	local front = config.Center.Z
+		- config.Rows * CELL / 2
+		+ (if shelf then terrace * (shelf.Rows * CELL + shelf.Out) else 0)
+	-- How high the ray is over the ground after `far`
+	local function over(far: number): number
+		local row = (from.Z + along.Z * far - front) / CELL + 0.5
+		if row < 0.5 or row > rows + 0.5 then
+			return from.Y + along.Y * far - ground -- another terrace's hills are not here
+		end
+		local column = (from.X + along.X * far - config.Center.X) / CELL + config.Columns / 2 + 0.5
+		return from.Y + along.Y * far - ground - Grid.Rise(id, column, firstRow + row)
+	end
+	-- From where it comes as low as the highest hill, in steps of a quarter of a cell
+	local first = math.max(0, flat + high / along.Y)
+	local pace = math.sqrt(along.X * along.X + along.Y * along.Y + along.Z * along.Z)
+	local count = math.clamp(math.ceil((flat - first) * pace / (CELL / 4)), 1, 96)
+	local before = first
+	for index = 1, count do
+		local far = first + (flat - first) * index / count
+		if over(far) <= 0 then
+			for _ = 1, 12 do
+				local middle = (before + far) / 2
+				if over(middle) <= 0 then
+					far = middle
+				else
+					before = middle
+				end
+			end
+			return far
+		end
+		before = far
+	end
+	return flat
 end
 
 -- The middle of a cell's floor, on its hill if there is one, from the centre of the grid's BodyPart
@@ -843,6 +937,8 @@ function Grid.CanPaint(state: State, id: GridId, cell: number, tool: Tool): (boo
 	local standing = Grid.BuildingAt(id, state.Buildings, cell)
 	if standing then
 		return false, `The {CityConfig[standing.Kind].Name} is in the way.`
+	elseif tool == "Water" and Grid.OnHill(id, cell) then
+		return false, "Water stays in the valleys."
 	end
 	return true, nil
 end
