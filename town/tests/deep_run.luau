@@ -162,6 +162,7 @@ local systems = {
 	Lighting = Lighting,
 	UserInputService = input,
 	GuiService = { ReducedMotionEnabled = false },
+	StarterGui = { SetCoreGuiEnabled = function() end },
 	RunService = {
 		Heartbeat = heartbeat,
 		Stepped = event(),
