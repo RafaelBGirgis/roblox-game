@@ -439,6 +439,13 @@ local function pixel(id, cell)
 	local at = camera:WorldToScreenPoint(base * (place * 4))
 	return Vector2.new(at.X, at.Y)
 end
+-- And the upper part of a building's body, which no other one hides as easily as its ground
+local function roof(id, building)
+	local place = Grid.Place(id, building.Plot)
+	local tall = Loader.Require("src/shared/Config/CityConfig.luau")[building.Kind].Fit.H * GridConfig.Cell
+	local at = camera:WorldToScreenPoint(CityMath.Base(host, id, 4) * ((place + Vector3.new(0, tall * 0.7, 0)) * 4))
+	return Vector2.new(at.X, at.Y)
+end
 local screens = {}
 local function find(name, path)
 	local list = Stub.Rects(gui:FindFirstChild(name).Root, Stub.ScreenSize.X, Stub.ScreenSize.Y)
@@ -449,7 +456,21 @@ local function find(name, path)
 	end
 	return nil
 end
+-- On open land the tiles lie closed until Build is pressed
+local function openTiles()
+	if
+		City.Layout().City
+		and find("KingdomBuild", "^/Panel/Cards/") == nil
+		and find("KingdomBuild", "^/Tools/Place$") ~= nil
+	then
+		Stub.Tap(find("KingdomBuild", "^/Tools/Place$"))
+		frames(2)
+	end
+end
 local function press(name, path)
+	if string.find(path, "^^/Panel/Cards/") and find(name, path) == nil then
+		openTiles()
+	end
 	local button = find(name, path)
 	check(button ~= nil, `there is a key {path}`)
 	if button then
@@ -957,7 +978,7 @@ local function playPlaces()
 		frames(45)
 		key("Backspace")
 		Hud.CloseSheets()
-		local at = pixel("LeftShoulder", entry[1].Plot)
+		local at = roof("LeftShoulder", entry[1])
 		drag({ at, at })
 		check(Fakes[entry[2]], `a tapped {entry[1].Kind} opens its sheet`)
 	end
@@ -1197,7 +1218,8 @@ local function playPlans()
 	same(marks("/Marks/Ring/Icon$") - signs, 3, "each plan has its sign on the land")
 	-- A tap on a plan opens its card
 	local victim = Planning.Plans(server)[2]
-	tap(victim.Plot)
+	local seenAt = roof(ID, victim)
+	drag({ seenAt, seenAt })
 	check(shown("^/Panel/Plan/Cancel$"), "a tapped plan has its card")
 	check(written("^Planned: House$") ~= nil, "with its name")
 	check(written("wood") ~= nil, "and what is still missing")
@@ -1513,6 +1535,7 @@ local function playPlans()
 		asked += 1
 		return realCover(...)
 	end
+	openTiles()
 	for _, tab in { "Services", "Trade", "Town", "Public", "Homes", "Work", "Food", "Craft", "Small", "Culture" } do
 		if not shown("^/Panel/Cards/List/Market$") and shown(`^/Panel/Cards/Tabs/{tab}$`) then
 			press("KingdomBuild", `^/Panel/Cards/Tabs/{tab}$`)
@@ -1559,6 +1582,7 @@ local function playPlans()
 	Rules.Sim.Cover = realCover
 	calm()
 	-- With a house in hand: the services that reach the spot
+	openTiles()
 	for _, tab in { "Homes" } do
 		if not shown("^/Panel/Cards/List/House$") and shown(`^/Panel/Cards/Tabs/{tab}$`) then
 			press("KingdomBuild", `^/Panel/Cards/Tabs/{tab}$`)
@@ -1622,6 +1646,7 @@ local function playPlans()
 		end
 	end
 	local function takeHouse()
+		openTiles()
 		if not shown("^/Panel/Cards/List/House$") and shown("^/Panel/Cards/Tabs/Homes$") then
 			press("KingdomBuild", "^/Panel/Cards/Tabs/Homes$")
 		end
@@ -1863,6 +1888,8 @@ local function play()
 	press("TownHud", "^/Outside$")
 	same(City.Grid(), "LeftShoulder", "outside is open from the first minute")
 	frames(5)
+	same(find("KingdomBuild", "^/Panel/"), nil, "the city fills the screen, with nothing open over it")
+	openTiles()
 	check(find("KingdomBuild", "^/Panel/Cards/List/House$") ~= nil, "a house can be chosen there")
 	City.GoInside()
 	same(City.Grid(), "Chest", "and inside from there")

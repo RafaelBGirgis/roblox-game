@@ -240,6 +240,7 @@ local Plan = ({} :: any) :: Planning
 Act.plans = nil :: any -- CityPlans.new, once there are strokes
 Act.check = CityCheck.new()
 Act.gap = require(Ui.CityGap)
+Act.sight = require(Ui.CitySight) -- pointing at bodies, the grid, signs and cards of the city view
 Act.see = {
 	Plan = nil :: number?, -- the plan whose card is open, by the id the screen knows it by
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
@@ -257,6 +258,10 @@ Act.see = {
 	Lit = {} :: { Building }, -- homes the service in hand would reach
 	EdgeSince = nil :: number?, -- since when the mouse has rested at the edge of the screen
 	Led = nil :: number?, -- the building without a road whose gap was shown last
+	Tiles = false, -- the city view: the groups and their tiles are open
+	Told = nil :: number?, -- the request that was unfolded by itself for a new player
+	AsideAt = 0, -- when the view may slide again to show the building under its card
+	AsideTries = 0,
 }
 
 -- The kingdom ahead of the server -----------------------------------------------------------------
@@ -420,10 +425,31 @@ local function cellUnder(point: Vector2): number?
 	return if behind and isOpenAt(behind) then behind else cell
 end
 
+-- A point on the screen as a ray in body units, from the grid's body part.
+function Act.rayAt(point: Vector2): (Vector3?, Vector3)
+	local camera, frame = workspace.CurrentCamera, base
+	if camera == nil or frame == nil then
+		return nil, Vector3.zero
+	end
+	local screen = mount.ToScreen(point)
+	local ray = camera:ScreenPointToRay(screen.X, screen.Y)
+	local along: Vector3 = frame:VectorToObjectSpace(ray.Direction)
+	return frame:PointToObjectSpace(ray.Origin) / scale, along
+end
+
+-- On open land: what stands under a finger, plans and all. Seen from low down a building's body counts, not its ground.
+function Act.under(point: Vector2): Building?
+	local state = future()
+	local from, along = Act.rayAt(point)
+	return if state and from then Act.sight.Building(state, grid, from, along) else nil
+end
+
 local function buildingUnder(point: Vector2): Building?
 	local state, host, camera = mine(), hostNow(), workspace.CurrentCamera
 	if state == nil then
 		return nil
+	elseif not isCave(grid) then
+		return Act.under(point)
 	end
 	local renderer = controllers.StageController.Renderer
 	if renderer and host and camera then
@@ -468,7 +494,8 @@ local function modeNow(): CityBuildView.Mode
 		elseif Act.see.Check then "Check"
 		elseif tool ~= "Place" then "Paint"
 		elseif held then "Hold"
-		else "Cards"
+		elseif isCave(grid) or Act.see.Tiles then "Cards"
+		else "Look"
 end
 
 local function ownSpot(state: State, kind: string): CityMath.Spot?
@@ -565,8 +592,21 @@ local function showHeader(state: State)
 		GridConfig.Grids[grid].Name,
 		if goal then goal.Text else GridConfig.Grids[grid].Hint,
 		if goal then goal.Share else nil,
-		if goal then goal.Counted else nil
+		if goal then goal.Counted else nil,
+		if goal then CityFeed.Asked(state, goal) else nil
 	)
+	-- Who is new sees the whole request, with its "Show me", until the city is touched
+	local request, see = state.Request, Act.see
+	if
+		goal
+		and request
+		and see.Told ~= request.Id
+		and modeNow() == "Look"
+		and CityWords.Most(state) < CityUiConfig.UnfoldBelow
+	then
+		see.Told = request.Id
+		view.OpenHeader(true)
+	end
 	view.SetGoods(CityWords.Bar(state, if layout then layout.GoodsShown else 4, CityController.Focus()))
 end
 
@@ -671,6 +711,8 @@ local function refresh()
 	if not state.Open[grid] then
 		grid = "Chest"
 	end
+	Act.fitLayout()
+	local current = layout :: CityLayout.Build
 	Plan.keepPlan()
 	local mode = modeNow()
 	local goal = goalNow()
@@ -686,7 +728,11 @@ local function refresh()
 	}
 	view.SetCorner(onView.Check, Act.see.Check, #Act.plans.List(), Act.plans.Waits())
 	view.SetDigging(if onView.Digging then CityWords.Digging(state) else nil)
-	marks.SetTaken(CityMarks.Taken(layout, onView)) -- what is said on the view keeps clear of these
+	local taken = CityMarks.Taken(current, onView) -- what is said on the view keeps clear of these
+	if current.City and mode ~= "Look" then
+		table.insert(taken, current.Panel)
+	end
+	marks.SetTaken(taken)
 	view.SetPlaces(CityFeed.Places(state, goal), grid)
 	showHeader(state)
 	if mode == "Cards" then
@@ -711,7 +757,7 @@ local function refresh()
 	end
 	gatherMarks(state)
 	-- One finger moves the view while there is nothing in hand
-	controllers.CameraController.SetPainting(mode == "Paint" or mode == "Hold")
+	controllers.CameraController.SetPainting(mode == "Hold" or (tool ~= "Place" and not inspecting))
 end
 
 -- Doing --------------------------------------------------------------------------------------------
@@ -800,7 +846,8 @@ local function inspect(building: Building)
 		return
 	end
 	inspecting, confirmUntil, mapOpen = building.Id, 0, false
-	Act.see.Plan, Act.see.List = nil, false
+	Act.see.Plan, Act.see.List, Act.see.Tiles = nil, false, false
+	Act.see.AsideAt, Act.see.AsideTries = 0, 0
 	range = nil
 	play("Pick")
 	refresh()
@@ -872,6 +919,14 @@ end
 
 local function setTool(new: Tool)
 	release()
+	if not isCave(grid) then
+		-- The city view: Build opens the tiles and closes them again, and a brush pressed again is put away
+		local open = modeNow() == "Cards"
+		if new ~= "Place" and new == tool and modeNow() == "Paint" then
+			new, open = "Place", true
+		end
+		Act.see.Tiles = new == "Place" and not open
+	end
 	mapOpen, inspecting = false, nil
 	Act.see.Plan, Act.see.List, Act.see.Check = nil, false, false
 	if new == "Place" and tool == "Place" then
@@ -1007,7 +1062,7 @@ local function hold(kind: string?)
 	local see = Act.see
 	see.Moving, see.Rowing, see.Reach, see.Services, see.Lit = nil, false, nil, nil, {}
 	if kind then
-		see.Plan, see.List, see.Check = nil, false, false
+		see.Plan, see.List, see.Check, see.Tiles = nil, false, false, false
 	end
 	cursor = if isTouch() then nil else cursor
 	if kind then
@@ -1053,6 +1108,8 @@ local function pick(kind: string)
 		local where = gridFor(state, kind)
 		if where == nil then
 			hold(nil)
+			Act.see.Tiles = true
+			refresh()
 			refuse(elsewhere)
 			return
 		end
@@ -1512,13 +1569,23 @@ function Plan.showPlans(state: State, mode: CityBuildView.Mode)
 end
 
 function Plan.planUnder(point: Vector2): CityPlans.Seen?
+	if not isCave(grid) then
+		local there = Act.under(point)
+		for _, seen in if there then Act.plans.List() else {} do
+			if there and seen.Id == there.Id then
+				return seen
+			end
+		end
+		return nil
+	end
 	local cell = cellUnder(point)
 	return if cell then Act.plans.At(grid, cell) else nil
 end
 
 function Plan.openPlan(seen: CityPlans.Seen)
 	inspecting, mapOpen = nil, false
-	Act.see.Plan, Act.see.PlanAt, Act.see.List = seen.Id, seen, false
+	Act.see.Plan, Act.see.PlanAt, Act.see.List, Act.see.Tiles = seen.Id, seen, false, false
+	Act.see.AsideAt, Act.see.AsideTries = 0, 0
 	play("Pick")
 	refresh()
 end
@@ -1897,7 +1964,8 @@ function relayout()
 	if canvas.W <= 0 then
 		return
 	end
-	local new = CityLayout.Build(canvas.W, canvas.H)
+	-- Open land fills the screen; the caves keep their panel beside them
+	local new = (if isCave(grid) then CityLayout.Build else CityLayout.City)(canvas.W, canvas.H)
 	layout = new
 	view.Apply(new, canvas.Input)
 	marks.Apply(new.Free, canvas.Input, CityMarks.Taken(new))
@@ -1907,9 +1975,18 @@ function relayout()
 	CityController.Relaid:Fire()
 end
 
+-- From a cave to open land, and back, the screen is laid out anew.
+function Act.fitLayout()
+	if layout and (layout.City == true) == isCave(grid) then
+		relayout()
+	end
+end
+
 function setGrid(id: GridId)
 	release()
 	grid = id
+	Act.see.Tiles = false
+	Act.fitLayout()
 	cursor, inspecting, mapOpen, turned, digging = nil, nil, false, false, nil
 	Act.see.Plan, Act.see.List = nil, false
 	if not isCave(id) then
@@ -1976,6 +2053,7 @@ local function takeUp(goal: CityWords.Goal)
 	if state == nil then
 		return
 	end
+	local tiles = false
 	if goal.Building then
 		held, tool, inspecting = nil, "Place", nil
 	elseif goal.Tool then
@@ -1984,11 +2062,15 @@ local function takeUp(goal: CityWords.Goal)
 		if CityWords.Blocked(state, goal.Kind) == nil then
 			hold(goal.Kind)
 		else
-			held, tool = nil, "Place"
+			held, tool, tiles = nil, "Place", true
 			group = CityConfig[goal.Kind].Group
 		end
 	end
 	setGrid(where)
+	if tiles and not isCave(grid) then
+		Act.see.Tiles = true -- its tile says what is missing
+		refresh()
+	end
 	if goal.Building then
 		inspecting = goal.Building
 		refresh()
@@ -2288,8 +2370,11 @@ function Draw.signs()
 	if current == nil then
 		return
 	end
+	local city = current.City == true
+	local far, across = city and Act.eye.IsFar(), if city then Act.eye.CellPixels() else 0
+	local asked = Act.see.Check and inspecting == nil
 	local function show(building: Building, look: CityMarks.Look, icon: string?)
-		if building.Grid ~= grid then
+		if building.Grid ~= grid or (city and not Act.sight.ShowsSign(look, far, asked)) then
 			return
 		end
 		local ground = Grid.Place(grid, building.Plot)
@@ -2306,6 +2391,7 @@ function Draw.signs()
 			local index = #signs + 1
 			local sign: CityMarks.Marker = signPool[index] or { Position = point, Look = look, Icon = icon }
 			sign.Position, sign.Look, sign.Icon = point, look, icon
+			sign.Size = if city then Act.sight.SignSize(look, across, far) else nil
 			signPool[index], signs[index] = sign, sign
 		end
 	end
@@ -2319,6 +2405,65 @@ function Draw.signs()
 		end
 	end
 	marks.SetMarkers(signs)
+end
+
+-- The grid of the city view: only around the thing or the brush in hand, worked out anew when that moves to another cell.
+Draw.grid = { For = "", Of = nil :: State?, Lines = {} :: { any }, Shown = {} :: { CityMarks.Line } }
+function Draw.cells(state: State, mode: CityBuildView.Mode)
+	local own = Draw.grid
+	table.clear(own.Shown)
+	local cell: number? = nil
+	if not isCave(grid) and Act.eye.CellPixels() >= CityUiConfig.GridFrom then
+		if mode == "Hold" then
+			local found = judge()
+			cell = if found then found.Spot.Plot else nil
+		elseif tool ~= "Place" and not inspecting then
+			local at = if pointer then pointer.At else nil
+			cell = if at then CityMath.CellAt(grid, at) else cursor
+		end
+	end
+	if cell then
+		local key = `{grid} {cell}`
+		if key ~= own.For or own.Of ~= state then
+			local column, row = Grid.At(grid, cell)
+			own.For, own.Of = key, state
+			own.Lines = Act.sight.Lines(state, grid, column, row, CityUiConfig.Orbit.GridCells)
+		end
+		for _, line in own.Lines do
+			local from, to = project(line.From), project(line.To)
+			if from and to then
+				table.insert(own.Shown, { From = from, To = to, Pale = line.Pale })
+			end
+		end
+	end
+	marks.SetGrid(own.Shown)
+end
+
+-- The card of a building never lies over the building: it goes to the other side, and where it would cover it there too
+-- the view slides just so far that it comes out. `low` and `high` are the building's corners on the screen.
+function Act.showBeside(low: Vector2, high: Vector2, mode: CityBuildView.Mode, time: number)
+	local current, see = layout, Act.see
+	local rooms = if current then current.Rooms else nil
+	if current == nil or rooms == nil or pointer or pinching or (mode ~= "Building" and mode ~= "Plan") then
+		return
+	elseif not Act.sight.Covers(current.Panel, low, high) then
+		return
+	end
+	local right, left = rooms[mode], if mode == "Building" then rooms.BuildingLeft else rooms.PlanLeft
+	local onLeft = current.Panel.X == left.X and left.X ~= right.X
+	if not Act.sight.Covers(if onLeft then right else left, low, high) then
+		view.SetSide(not onLeft)
+		return
+	elseif time < see.AsideAt or see.AsideTries >= 8 then
+		return
+	end
+	see.AsideAt, see.AsideTries = time + CityUiConfig.AsideSeconds, see.AsideTries + 1
+	local way = Act.sight.Away(current.Panel, current.Free, low, high)
+	if way then
+		controllers.CameraController.Pan(way * mount.Scale)
+	else
+		controllers.CameraController.Zoom(1 / CityUiConfig.Orbit.KeyZoom) -- it is too large for what is left
+	end
 end
 
 -- further down
@@ -2437,7 +2582,8 @@ local function step()
 			shownGhost = false
 		end
 		marks.SetFootprint(nil)
-		if mode == "Paint" then
+		-- Also while the line of check mode is open: a problem without a road puts the brush for it into the hand
+		if mode == "Paint" or (mode == "Check" and tool ~= "Place") then
 			Draw.paint(state, time)
 		else
 			marks.SetHand(nil, false)
@@ -2466,10 +2612,15 @@ local function step()
 			if low and high then
 				local size = high - low
 				marks.SetRing((low + high) / 2, math.max(size.X, size.Y) * 1.1, Theme.Honey)
+				Act.showBeside(low, high, mode, time)
 			end
 		end
 	end
 	marks.SetDots(dots)
+	Draw.cells(state, mode)
+	if layout and layout.City then
+		view.SetCompass(Act.eye.Heading())
+	end
 	marks.SetStuck(if mode ~= "Hold" and isCave(grid) then state else nil, grid, middleOf)
 	Draw.signs()
 end
@@ -2565,7 +2716,7 @@ local function open(start: (() -> ())?): boolean
 	GuiService.SelectedObject = nil
 	setWalking(false)
 	mount.Root.Visible = true
-	tool, held, area = "Place", nil, "Land"
+	tool, held, area, Act.see.Tiles = "Place", nil, "Land", false
 	relayout()
 	forget()
 	local request = state.Request
@@ -2854,6 +3005,15 @@ local function direct(direction: Vector2, cards: boolean)
 	end
 end
 
+-- The stick or a key goes to the cards; in the city view their tiles open first.
+function Act.toCards()
+	if modeNow() == "Look" then
+		Act.see.Tiles = true
+		refresh()
+	end
+	moveFocus(Vector2.zero)
+end
+
 function Act.accept()
 	local mode = modeNow()
 	if mode == "Hold" then
@@ -2890,16 +3050,16 @@ function Act.accept()
 		end
 	elseif mode == "Cards" and area == "Cards" and focused then
 		pick(focused)
-	elseif (mode == "Cards" or mode == "Check") and cursor then
+	elseif (mode == "Cards" or mode == "Check" or mode == "Look") and cursor then
 		local state = mine()
 		local building = if state then Grid.BuildingAt(grid, state.Buildings, cursor) else nil
 		if building then
 			inspect(building)
-		elseif mode == "Cards" then
-			moveFocus(Vector2.zero)
+		elseif mode ~= "Check" then
+			Act.toCards()
 		end
-	elseif mode == "Cards" then
-		moveFocus(Vector2.zero)
+	elseif mode == "Cards" or mode == "Look" then
+		Act.toCards()
 	else
 		mapOpen = false
 		refresh()
@@ -2919,12 +3079,22 @@ function Act.back()
 		refresh()
 	elseif held then
 		play("Pick")
+		Act.see.Tiles = Act.see.Moving == nil and not isCave(grid) -- back to the choice it was taken from
 		hold(nil)
 		refresh()
 	elseif Act.see.Check then
 		Plan.checkMode()
 	elseif tool ~= "Place" then
 		setTool("Place")
+		if Act.see.Tiles then
+			Act.see.Tiles = false -- a brush was put away, nothing was asked for
+			refresh()
+		end
+	elseif Act.see.Tiles then
+		Act.see.Tiles, focused = false, nil
+		view.FocusCard(nil)
+		play("Pick")
+		refresh()
 	elseif focused and Screen.Input() == "Keys" then
 		focused = nil
 		view.FocusCard(nil)
@@ -3079,6 +3249,7 @@ local function pointerDown(input: InputObject)
 	if pinching or not measure() then
 		return
 	end
+	view.OpenHeader(false) -- the city is touched: the request folds up again
 	local point = layoutPoint(input)
 	local new: Pointer = {
 		Input = input,
@@ -3188,6 +3359,12 @@ local function pointerUp(input: InputObject)
 					onIt = onIt or part == cell
 				end
 			end
+			if before and not onIt and not at.Moved and not isCave(grid) then
+				-- Seen from low down the finger is on its walls while the ground there is behind it
+				local from, along = Act.rayAt(at.Point)
+				local spot = before.Spot
+				onIt = from ~= nil and Act.sight.Meets(grid, held, spot.Plot, spot.Turn, from, along) ~= nil
+			end
 			if onIt then
 				place()
 			elseif cell then
@@ -3216,6 +3393,11 @@ local function pointerUp(input: InputObject)
 		mapOpen = false
 		Act.see.Plan, Act.see.List = nil, false
 		closeInspect()
+	elseif not isCave(grid) then
+		if Act.see.Tiles then
+			Act.see.Tiles = false
+			refresh()
+		end
 	elseif cellUnder(at.From) and not Act.see.Check then
 		view.NudgeCards()
 	end
@@ -3464,6 +3646,10 @@ function CityController:Init(loaded: { [string]: any })
 		Whole = function()
 			play("Pick")
 			Act.seeWhole()
+		end,
+		North = function()
+			play("Pick")
+			Act.eye.FaceNorth()
 		end,
 		Brush = Act.setBrush,
 		StopDigging = Act.stopDigging,
