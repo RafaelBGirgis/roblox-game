@@ -225,10 +225,18 @@ local function showsWayIn(state: State): boolean
 	return CityLand.ShowsWayIn(state, deep ~= nil and deep.IsNear())
 end
 
+local function isHero(): boolean
+	local inside: any = controllers.InsideController
+	return inside ~= nil and inside.IsInside()
+end
+
 local function showWayIn(state: State)
+	view.SetHero(isHero())
 	view.SetWayIn(
 		if not showsWayIn(state)
 			then nil
+			elseif isHero() then (if canvas.Input == "Touch" then "Tap" else "Click")
+				.. " Plan city to dig and build in here!"
 			elseif canvas.Input == "Touch" then "Your caves are in here. Tap Inside!"
 			else "Your caves are in here. Click Inside!"
 	)
@@ -785,6 +793,10 @@ function HudController:Start()
 	if battle and battle.Changed then
 		battle.Changed:Connect(onBattle)
 		onBattle()
+	end
+	local inside: any = controllers.InsideController
+	if inside then
+		inside.Changed:Connect(refresh) -- a hero's keys say something else
 	end
 	local deep: any = controllers.DeepController
 	if deep then

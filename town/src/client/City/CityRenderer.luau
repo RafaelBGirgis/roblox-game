@@ -23,6 +23,7 @@ local CityStyle = require(Shared.Config.CityStyle)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
+local Carve = require(Shared.Carve)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -33,6 +34,7 @@ local TownConfig = require(Shared.Config.TownConfig)
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
 local CavernLand = require(City.CavernLand)
+local CavernLines = require(City.CavernLines)
 local ChestMouth = require(City.ChestMouth)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
@@ -94,7 +96,9 @@ type Guess = { Tool: string, Until: number }
 type MarkGuess = { On: boolean, Until: number }
 -- The chalk on the rock of one grid, and the cell that is being dug
 type Marked = { Handle: Kit.Handle, Stale: boolean, DrawnAt: number }
-type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number }
+-- The levels of a cavern's ceiling on its floor, while somebody asks for them (CavernLand.ShowCeilings)
+type Tinted = { Handle: Kit.Handle, Grid: GridId, Look: string }
+type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number, Spot: string }
 type Town = {
 	Id: number,
 	Host: Model,
@@ -112,6 +116,8 @@ type Town = {
 	Resize: boolean, -- houses still have the size from before
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
+	Tinted: Tinted?,
+	Rocks: { [GridId]: Carve.Land },
 	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
@@ -235,7 +241,18 @@ end
 
 -- Taking down --------------------------------------------------------------------------------------------------------
 
+local function dropTint(town: Town)
+	local tinted = town.Tinted
+	if tinted then
+		Kit.Destroy(tinted.Handle)
+		town.Tinted = nil
+	end
+end
+
 local function dropMarks(town: Town, id: GridId)
+	if town.Tinted and town.Tinted.Grid == id then
+		dropTint(town)
+	end
 	local marked = town.Marked[id]
 	if marked then
 		Kit.Destroy(marked.Handle)
@@ -382,6 +399,22 @@ local function sculpted(town: Town): boolean
 	return shell ~= nil and shell:GetAttribute(Golem.Sculpted) == true
 end
 
+-- A cavern's nooks with their ceilings (CARVING.md), as this player should see them. It is asked for often and changes
+-- seldom, so the last answer is kept.
+local function rockOf(town: Town, id: GridId): string?
+	local land = town.State.Land[id]
+	if land == nil or not Carve.Is(id) then
+		return nil
+	end
+	local cells = cellsOf(town, id)
+	local known = town.Rocks[id]
+	if known == nil or known.Cells ~= cells or known.Rock ~= land.Rock then
+		known = { Cells = cells, Found = "", Rock = land.Rock }
+		town.Rocks[id] = known
+	end
+	return Carve.Rock(id, known)
+end
+
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
 	if isMouth(town.Host, id) then
@@ -401,6 +434,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local view: Land.View = {
 		Id = id,
 		Cells = cellsOf(town, id),
+		Rock = rockOf(town, id),
 		Found = if land and type(land.Found) == "string" then land.Found else "",
 		Golem = state.Golem,
 		Sculpted = sculpted(town),
@@ -410,7 +444,8 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}`
+	return view,
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}|{view.Rock or ""}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
@@ -627,6 +662,23 @@ local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	return marks
 end
 
+-- What is marked in a cavern, by nooks: to be dug, and to be raised
+local function nooksMarked(
+	town: Town,
+	id: GridId,
+	cells: { [number]: boolean }
+): ({ [number]: boolean }, { [number]: boolean })
+	local dig, raise = CavernLand.Nooks(id, cells), {} :: { [number]: boolean }
+	local state = town.State :: any
+	for _, nook in (if state.Carving then state.Carving[id] or {} else {}) :: { number } do
+		dig[nook] = true
+	end
+	for _, nook in (if state.Raising then state.Raising[id] or {} else {}) :: { number } do
+		raise[nook] = true
+	end
+	return dig, raise
+end
+
 local function drawMarks(town: Town, limit: number)
 	local now = clock()
 	town.Remark = false
@@ -647,8 +699,11 @@ local function drawMarks(town: Town, limit: number)
 			town.Remark = true
 			continue
 		end
-		local marks = marksOf(town, id)
-		if next(marks) == nil then
+		local marks, raising = marksOf(town, id), nil
+		if CavernLand.Is(id) then
+			marks, raising = nooksMarked(town, id, marks)
+		end
+		if next(marks) == nil and (raising == nil or next(raising) == nil) then
 			if marked then
 				Kit.Destroy(marked.Handle)
 				town.Marked[id] = nil
@@ -665,7 +720,7 @@ local function drawMarks(town: Town, limit: number)
 			continue
 		end
 		if CavernLand.Is(id) then
-			CavernLand.Marks(b, view, marks, most)
+			CavernLand.Marks(b, view, marks, raising, most)
 		else
 			CaveLand.Marks(b, view, marks, most)
 		end
@@ -690,7 +745,33 @@ local function staleMarks(town: Town)
 	town.Remark = true
 end
 
+-- Where they dig, in columns and rows of cells
+local function workAt(digging: any, id: GridId): Vector2
+	local columns = GridConfig.Grids[id].Columns
+	if digging.Nook then
+		return Vector2.new(
+			CavernLines.Middle((digging.Nook - 1) % (columns * 2) + 1),
+			CavernLines.Middle((digging.Nook - 1) // (columns * 2) + 1)
+		)
+	end
+	local column, row = Grid.At(id, digging.Cell)
+	return Vector2.new(column, row)
+end
+
 -- The cell they work on breaks up in a few steps, each with chips that fly
+-- Is the spot that is worked on open already? The server says so a moment later. A ceiling is raised over open floor: there
+-- only the server ends the work.
+local function isThrough(town: Town, id: GridId, digging: any): boolean
+	if digging.Raise then
+		return false
+	end
+	local rock = rockOf(town, id)
+	if digging.Nook and rock then
+		return Carve.LevelAt(rock, digging.Nook) > 0
+	end
+	return Grid.IsDug(cellsOf(town, id), digging.Cell)
+end
+
 local function drawDigging(town: Town, limit: number)
 	local digging = town.State.Digging
 	local dug = town.Dug
@@ -703,7 +784,7 @@ local function drawDigging(town: Town, limit: number)
 		or town.Lands[id] == nil
 		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
 		or isMouth(town.Host, id)
-		or Grid.IsDug(cellsOf(town, id), digging.Cell)
+		or isThrough(town, id, digging)
 	then
 		if dug then
 			Kit.Destroy(dug.Handle)
@@ -712,7 +793,9 @@ local function drawDigging(town: Town, limit: number)
 		return
 	end
 	local step = math.min(3, math.floor(dugShare(town) * 4))
-	if dug and dug.Grid == id and dug.Cell == digging.Cell and dug.Step == step then
+	-- In a cavern the work goes on nook by nook, and a second time under the ceiling
+	local spot = `{digging.Nook}.{digging.Raise}`
+	if dug and dug.Grid == id and dug.Cell == digging.Cell and dug.Step == step and dug.Spot == spot then
 		return
 	end
 	local carrier, limb = carrierOf(town.Host, id)
@@ -722,22 +805,59 @@ local function drawDigging(town: Town, limit: number)
 	local b = Kit.Sketch()
 	b.Detail = 1
 	if CavernLand.Is(id) then
-		CavernLand.Digging(b, id, cellsOf(town, id), digging.Cell, step)
+		CavernLand.Digging(b, (viewOf(town, id)), workAt(digging, id), step, digging.Raise == true)
 	else
 		CaveLand.Digging(b, id, digging.Cell, step)
 	end
 	if dug and dug.Grid == id then
 		Kit.Redraw(dug.Handle, b)
-		dug.Cell, dug.Step = digging.Cell, step
+		dug.Cell, dug.Step, dug.Spot = digging.Cell, step, spot
 	else
 		if dug then
 			Kit.Destroy(dug.Handle)
 		end
 		local handle = Kit.Build(b, "Digging", town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
-		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step }
+		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step, Spot = spot }
 	end
 	CityRenderer.Crumble(town.Host, id, { digging.Cell }, false, 2)
+end
+
+-- They are there for a moment and do not count among the parts, or houses would go when they come
+local function drawTint(town: Town)
+	local id = focus
+	if
+		id == nil
+		or not CavernLand.ShowsCeilings()
+		or not town.Mine
+		or not CavernLand.Is(id)
+		or not town.Seen[id]
+		or town.Lands[id] == nil
+		or isMouth(town.Host, id)
+	then
+		dropTint(town)
+		return
+	end
+	local tinted = town.Tinted
+	local sign = rockOf(town, id) or cellsOf(town, id)
+	if tinted and tinted.Grid == id and tinted.Look == sign then
+		return
+	end
+	local b = Kit.Sketch()
+	b.Detail = 1
+	CavernLand.Ceilings(b, (viewOf(town, id)), CavernStyle.Tint.Most[quality])
+	if tinted and tinted.Grid == id then
+		Kit.Redraw(tinted.Handle, b)
+		tinted.Look = sign
+		return
+	end
+	dropTint(town)
+	local carrier, limb = carrierOf(town.Host, id)
+	if carrier then
+		local handle = Kit.Build(b, "Ceilings", town.Scale, originOf(town.Host, id, limb), carrier)
+		handle.Model.Parent = town.Folder
+		town.Tinted = { Handle = handle, Grid = id, Look = sign }
+	end
 end
 
 -- Buildings ----------------------------------------------------------------------------------------------------------
@@ -1574,6 +1694,7 @@ function CityRenderer.Step(dt: number)
 					drawMarks(town, limit)
 				end
 				drawDigging(town, limit)
+				drawTint(town)
 			end
 			if town.Relight and not town.Dirty then
 				town.Relight = false
@@ -1661,6 +1782,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Stands = {},
 			Costs = {},
 			Guesses = {},
+			Rocks = {},
 			Seen = {},
 			OutSince = {},
 			Near = false,

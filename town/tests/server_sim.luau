@@ -31,6 +31,12 @@ function Sim.outageSeconds(seconds)
 	outageEnds = now + seconds
 end
 
+-- A stand-in for Vector2 that the server's typeof knows
+local Flat = {}
+function Sim.Vector2(x, y)
+	return setmetatable({ X = x, Y = y }, Flat)
+end
+
 function Sim.copy(value)
 	if type(value) ~= "table" then
 		return value
@@ -451,13 +457,12 @@ function Sim.server(options)
 			end,
 		},
 		typeof = function(value)
-			return if getmetatable(value) == Vector then "Vector3" else typeof(value)
+			local meta = getmetatable(value)
+			return if meta == Vector then "Vector3" elseif meta == Flat then "Vector2" else typeof(value)
 		end,
 		workspace = {},
 		Vector2 = {
-			new = function(x, y)
-				return { X = x, Y = y }
-			end,
+			new = Sim.Vector2,
 		},
 		Color3 = {
 			fromRGB = function(r, g, b)

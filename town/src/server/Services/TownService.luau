@@ -13,6 +13,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage.Shared
 local BattleConfig = require(Shared.Config.BattleConfig)
 local BoardingConfig = require(Shared.Config.BoardingConfig)
+local Carve = require(Shared.Carve)
+local CarveConfig = require(Shared.Config.CarveConfig)
 local CityConfig = require(Shared.Config.CityConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
@@ -51,6 +53,8 @@ local TOOLS: { [string]: boolean } = {
 	Wall = true,
 	Clear = true,
 }
+
+local CARVE_TOOLS: { [string]: boolean } = { Dig = true, Raise = true, Fill = true, Unmark = true, Undo = true }
 
 local TownService = {
 	Priority = 50,
@@ -322,25 +326,11 @@ local function readCells(cells: unknown, most: number, longest: number): { numbe
 	return wanted
 end
 
--- Painting sends many of these. The one who paints sees the result at once, though not every time; the others soon.
-local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unknown)
-	if not Validate.Key(grid, GridConfig.Grids :: any) or not Validate.Key(tool, TOOLS) then
-		return
-	end
-	local id = grid :: KingdomTypes.GridId
-	local land = GridConfig.Grids[id]
-	local wanted = readCells(cells, land.Columns * land.Rows, SendConfig.PaintMostCells)
-	local state = towns[player]
-	if wanted == nil or state == nil then
-		return
-	end
+-- Tells the player why a stroke did nothing, and everybody what the ground is like now.
+local function afterStroke(player: Player, state: KingdomState, id: KingdomTypes.GridId, count: number, reason: string?)
 	local now = os.clock()
 	local last = strokes[player] or { SentAt = -math.huge, ToldAt = -math.huge }
 	strokes[player] = last
-	local count, reason = 0, busyWith(player)
-	if reason == nil then
-		count, reason = KingdomSim.Paint(state, id, wanted, tool :: KingdomTypes.Tool)
-	end
 	if reason and now - last.ToldAt >= SendConfig.PaintNoticeSeconds then
 		last.ToldAt = now
 		Remotes.FireClient("Notify", player, reason, "Bad")
@@ -356,6 +346,74 @@ local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unkn
 		last.SentAt = now
 		services.StateService:Touch(state.TownId)
 	end
+end
+
+-- Painting sends many of these. The one who paints sees the result at once, though not every time; the others soon.
+local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unknown)
+	if not Validate.Key(grid, GridConfig.Grids :: any) or not Validate.Key(tool, TOOLS) then
+		return
+	end
+	local id = grid :: KingdomTypes.GridId
+	local land = GridConfig.Grids[id]
+	local wanted = readCells(cells, land.Columns * land.Rows, SendConfig.PaintMostCells)
+	local state = towns[player]
+	if wanted == nil or state == nil then
+		return
+	end
+	local count, reason = 0, busyWith(player)
+	if reason == nil then
+		count, reason = KingdomSim.Paint(state, id, wanted, tool :: KingdomTypes.Tool)
+	end
+	afterStroke(player, state, id, count, reason)
+end
+
+-- The points of a stroke: a plain list of finite places in or near the grid. nil for anything else.
+local function readPoints(points: unknown, columns: number, rows: number): { Vector2 }?
+	if typeof(points) ~= "table" then
+		return nil
+	end
+	local list = points :: { unknown }
+	if #list > CarveConfig.MostPoints then
+		return nil
+	end
+	local beyond = CarveConfig.Beyond
+	local wanted: { Vector2 } = {}
+	for key, point in list do
+		if not Validate.Integer(key, 1, #list) or typeof(point) ~= "Vector2" then
+			return nil
+		end
+		local place = point :: Vector2
+		if
+			not Validate.Number(place.X, -beyond, columns + beyond)
+			or not Validate.Number(place.Y, -beyond, rows + beyond)
+		then
+			return nil
+		end
+		table.insert(wanted, place)
+	end
+	return wanted
+end
+
+-- A free stroke in a cavern
+local function onCarve(player: Player, grid: unknown, tool: unknown, points: unknown, radius: unknown)
+	if not Validate.Key(grid, GridConfig.Grids :: any) or not Validate.Key(tool, CARVE_TOOLS) then
+		return
+	end
+	local id = grid :: KingdomTypes.GridId
+	if not Carve.Is(id) or not Validate.Integer(radius, 1, #CarveConfig.Radius) then
+		return
+	end
+	local land = GridConfig.Grids[id]
+	local wanted = readPoints(points, land.Columns, land.Rows)
+	local state = towns[player]
+	if wanted == nil or state == nil or (#wanted == 0 and tool ~= "Undo") then
+		return
+	end
+	local count, reason = 0, busyWith(player)
+	if reason == nil then
+		count, reason = KingdomSim.Carve(state, id, tool :: KingdomTypes.CarveTool, wanted, radius :: number)
+	end
+	afterStroke(player, state, id, count, reason)
 end
 
 -- A row of plots: built where it can be paid now, if the player wants that, and planned where not.
@@ -529,6 +587,7 @@ end
 function TownService:Start()
 	Remotes.OnServerEvent("Build", onBuild)
 	Remotes.OnServerEvent("Paint", onPaint)
+	Remotes.OnServerEvent("Carve", onCarve)
 	Remotes.OnServerEvent("Plan", onPlan)
 	Remotes.OnServerEvent("Unplan", onUnplan)
 	Remotes.OnServerEvent("PlansWait", onPlansWait)

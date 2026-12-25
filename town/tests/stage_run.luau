@@ -601,7 +601,8 @@ do
 		check(`{name}: the cavern's land is drawn`, land ~= nil)
 		local parts, boxes = {}, {}
 		for _, part in land:GetDescendants() do
-			if part:IsA("BasePart") then
+			-- The roof is not to be seen from above, so it hides nothing
+			if part:IsA("BasePart") and part.Transparency < 1 then
 				table.insert(parts, part)
 				table.insert(boxes, { Part = part, Frame = solve(part) })
 			end

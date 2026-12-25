@@ -7,6 +7,9 @@
 -- festivals, castle), Requests, Layout (who reaches what), Plans (planning, moving, what a place is worth) and Save. Here
 -- are the public functions and all actions.
 local BoardingSim = require(script.Parent.BoardingSim)
+local Carve = require(script.Parent.Parent.Carve)
+local CarveConfig = require(script.Parent.Parent.Config.CarveConfig)
+local Carving = require(script.Parent.Kingdom.Carving)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Kingdom.Core)
 local Digging = require(script.Parent.Kingdom.Digging)
@@ -63,11 +66,15 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		workers[rank] = { Free = 0, Needed = 0 }
 	end
 	people.Settlers = KINGDOM.StartPeople
+	local land = Grid.NewLand()
+	for id, ground in land do
+		ground.Rock = if Carve.Is(id) then Carve.Start(id) else nil
+	end
 	return {
 		Version = Save.Version,
 		TownId = townId,
 		Name = name,
-		Land = Grid.NewLand(),
+		Land = land,
 		Open = open,
 		Buildings = {},
 		Goods = goods,
@@ -429,6 +436,12 @@ function KingdomSim.Missing(state: KingdomState, buildingId: number): { string }
 	return missing
 end
 
+-- Why the ceiling over a building hangs too low for its next level; nil when it does not
+function KingdomSim.LowRoof(state: KingdomState, building: Building): string?
+	local land = state.Land[building.Grid]
+	return (Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn))
+end
+
 function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, string?)
 	local building = Core.Find(state, buildingId)
 	if building == nil or not Core.Finished(building) then
@@ -454,7 +467,7 @@ function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, 
 				local good = GoodsConfig[first]
 				return false, `They still miss {KingdomSim.NeedName(first, good ~= nil)}.`
 			end
-			return false, "They are happy. Give them a little time."
+			return false, KingdomSim.LowRoof(state, building) or "They are happy. Give them a little time."
 		end
 	else
 		local levels = CityConfig[building.Kind].Levels
@@ -464,6 +477,10 @@ function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, 
 		elseif not Core.Standing(building) then
 			return false, "It needs mending first."
 		end
+	end
+	local low = KingdomSim.LowRoof(state, building)
+	if low then
+		return false, low
 	end
 	return Core.CanPay(state, cost, coins)
 end
@@ -658,9 +675,43 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 		return 0, short or reason
 	end
 	local memory = Core.Memory(state)
+	if Carve.Is(grid) then
+		-- The nooks follow what became of their cells
+		Carving.Tidy(state, grid)
+		if tool == "Fill" then
+			local nooks: { number } = {}
+			for _, cell in changed do
+				for _, nook in { Carve.NooksOf(grid, cell) } do
+					table.insert(nooks, nook)
+				end
+			end
+			table.insert(memory.Pending, { Kind = "Carved", Grid = grid, Nooks = nooks, Id = tool })
+		end
+	end
 	table.insert(memory.Pending, { Kind = "Painted", Grid = grid, Cells = changed, Id = tool })
 	memory.Painted[tool] = (memory.Painted[tool] or 0) + #changed
 	return #changed, short
+end
+
+local CARVE_TOOLS: { [string]: boolean } = { Dig = true, Raise = true, Fill = true, Unmark = true, Undo = true }
+
+-- A free stroke in a cavern (CARVING.md): the nooks of Carve.Stroke(grid, points, radius) are marked to be dug ("Dig") or to
+-- have their ceiling raised by one level ("Raise"), or become rock again ("Fill", which only rubs out the mark of a marked
+-- one), or lose their marks ("Unmark"). "Undo" takes back the last stroke of that cavern. Returns how many nooks that
+-- was about, and a reason as KingdomSim.Paint does. `radius` is a place in CarveConfig.Radius.
+function KingdomSim.Carve(
+	state: KingdomState,
+	grid: GridId,
+	tool: KingdomTypes.CarveTool,
+	points: { Vector2 },
+	radius: number
+): (number, string?)
+	if state.Land[grid] == nil or not Carve.Is(grid) or not CARVE_TOOLS[tool] then
+		return 0, "There is nothing to dig there."
+	elseif tool ~= "Undo" and CarveConfig.Radius[radius] == nil then
+		return 0, nil
+	end
+	return Carving.Stroke(state, grid, tool, points, radius)
 end
 
 -- Opens rock at once, as much of it as can be reached: for towns that are laid out rather than played (KingdomMaker).

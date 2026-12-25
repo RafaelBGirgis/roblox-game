@@ -143,6 +143,7 @@ services.CollectionService = {
 local bound = {}
 services.RunService = {
 	RenderStepped = Stub.Signal(),
+	PreSimulation = Stub.Signal(),
 	BindToRenderStep = function(_, name, priority, fn)
 		bound[name] = { At = priority, Run = fn }
 	end,
@@ -350,6 +351,7 @@ do
 end
 controllers.DeepController = {
 	Changed = Stub.Signal(),
+	NearChanged = Stub.Signal(),
 	Enter = function() end,
 	IsDeep = function()
 		return false
@@ -406,6 +408,7 @@ local function frames(count)
 			entry.Run(1 / 30)
 		end
 		services.RunService.RenderStepped:Fire(1 / 30)
+		services.RunService.PreSimulation:Fire(1 / 30)
 	end
 	task.wait()
 end
@@ -616,6 +619,40 @@ local function play()
 		Camera.Zoom(1e6)
 		frames(90)
 		check(camera.CFrame.Position.Y - floor.Y > over, "and out to all of it")
+	end
+	clock += 5
+	City.Toggle()
+	frames(40)
+	clock += 5
+
+	-- A new golem is never stuck: the key "Plan city" opens on the ground the hero stands on, with what digs in the hand
+	City.GoOutside()
+	frames(60)
+	check(City.IsOpen() and City.Grid() == "Chest", `"Plan city" opens where the hero stands: {City.Grid()}`)
+	check(City.Tool() == "Dig", `and what was asked for first is in the hand: {City.Tool()}`)
+	do
+		local mine = Store.Get(1)
+		local _, _, _, rock = Grid.FindRoom(mine, "Chest", "House")
+		check(rock ~= nil and #rock > 0, "a first house needs some rock dug")
+		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]))
+		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]))
+		local finger = {
+			UserInputType = Enum.UserInputType.MouseButton1,
+			KeyCode = Enum.KeyCode.Unknown,
+			Position = Vector3.new(from.X, from.Y, 0),
+			UserInputState = Enum.UserInputState.Begin,
+		}
+		local input = services.UserInputService
+		input.InputBegan:Fire(finger, false)
+		frames(2)
+		finger.Position = Vector3.new(to.X, to.Y, 0)
+		input.InputChanged:Fire(finger, false)
+		frames(2)
+		finger.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(finger, false)
+		frames(20)
+		local sent = last("Paint")
+		check(sent ~= nil and sent[3] == "Dig" and sent[1] == "Chest", "a drag over the rock is sent to be dug")
 	end
 	clock += 5
 	City.Toggle()

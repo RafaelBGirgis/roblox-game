@@ -27,6 +27,15 @@ export type Layout = {
 	Moat: number,
 }
 
+-- What a free stroke in a cavern did, for taking it back (Kingdom/Carving): nooks
+export type Stroke = {
+	Marked: { number }, -- marked to be dug
+	Raising: { number }, -- marked to be raised
+	Filled: { number },
+	Unmarked: { number }, -- had been marked to be dug
+	Lowered: { number }, -- had been marked to be raised
+}
+
 export type Memory = {
 	Layout: Layout?,
 	Pending: { KingdomEvent }, -- from actions and Away, sent with the next step
@@ -57,6 +66,8 @@ export type Memory = {
 	Base: { [number]: number }, -- building id → work before goods
 	DigWork: number, -- cells they have dug the rock of but not opened yet
 	DigLook: number, -- seconds until they open the next ones
+	Strokes: { [GridId]: { Stroke } }, -- the last ones in each cavern
+	LowRoofs: { [number]: number }, -- houses that have said that the ceiling is too low, and their level then
 }
 
 local Core = {}
@@ -136,6 +147,8 @@ function Core.Memory(state: KingdomState): Memory
 			Base = {},
 			DigWork = 0,
 			DigLook = 0,
+			Strokes = {},
+			LowRoofs = {},
 		}
 		memories[state] = made
 		return made

@@ -299,6 +299,7 @@ function CityHud.new(root: Frame, actions: Actions)
 	})
 	local arrow = Kit.Arrow(root, 6)
 	local hintShown: string? = nil
+	local hero = false -- the player walks inside as the hero
 
 	-- Keys of other parts of the game
 	type Added = { Id: string, Order: number, Visible: boolean, Key: Kit.Key, Dot: Frame }
@@ -335,8 +336,16 @@ function CityHud.new(root: Frame, actions: Actions)
 		if layout == nil then
 			return
 		end
-		Layout.Place(hint, layout.Hint)
-		arrow.Position = UDim2.fromOffset(layout.Inside.X + layout.Inside.W / 2, layout.Inside.Y + 14)
+		-- To the caves, or for a hero to the plan of the city, clear of the hero's own key
+		local goal, over = if hero then layout.Build else layout.Inside, layout.Hint
+		if hero then
+			local key = CityLayout.HeroKey(layout, not wide)
+			if CityLayout.Overlap(over, key) then
+				over = { X = over.X, Y = key.Y - 8 - over.H, W = over.W, H = over.H }
+			end
+		end
+		Layout.Place(hint, over)
+		arrow.Position = UDim2.fromOffset(goal.X + goal.W / 2, goal.Y + 14)
 		Layout.Place(toastBox, if building then building.Toasts else layout.Toasts)
 		local banner = layout.Banner
 		if building then
@@ -536,9 +545,27 @@ function CityHud.new(root: Frame, actions: Actions)
 		end
 	end
 
+	-- A hero's two keys: back out of the golem, and the plan of the city around it.
+	function view.SetHero(on: boolean)
+		if on ~= hero then
+			hero = on
+			for _, key in { inside, wideInside } do
+				key.SetText(if on then "Back out" else "Inside")
+			end
+			for _, key in { build, wideBuild } do
+				key.SetText(if on then "Plan city" else "Outside")
+			end
+			refresh()
+		end
+	end
+
 	function view.PulseWayIn()
 		Kit.Bump(arrow, 0.3)
-		view.PulseInside()
+		if hero then
+			view.PulseBuild()
+		else
+			view.PulseInside()
+		end
 	end
 
 	function view.PulseBuild()

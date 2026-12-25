@@ -2,6 +2,7 @@
 -- A simulated player of the kingdom, from birth on: follows the requests, digs, paints, builds, raises homes, mends, and walks
 -- to where things are. Tests and tuning use it. local play = require("./kingdom_bot")(h)
 return function(h)
+	local Carve = h.load("Carve")
 	local KingdomSim = h.load("Sim/KingdomSim")
 	local Unlocks = h.load("Unlocks")
 	local Grid = h.load("Grid")
@@ -135,12 +136,66 @@ return function(h)
 		end
 	end
 
+	-- Draws strokes of the smallest brush over these cells, one for every row of cells side by side: digs or raises them in
+	-- a cavern (CARVING.md). Returns how many cells of marks are new.
+	local function brush(state, id, cells, tool)
+		local count = 0
+		local points = {}
+		local function draw()
+			if #points > 0 then
+				count += KingdomSim.Carve(state, id, tool, points, 1) / 4
+			end
+			points = {}
+		end
+		for index, cell in cells do
+			local column, row = Grid.At(id, cell)
+			local before = if index > 1 then cells[index - 1] else cell
+			local x, y = Grid.At(id, before)
+			if math.abs(column - x) + math.abs(row - y) ~= 1 or #points >= 40 then
+				draw()
+			end
+			table.insert(points, { X = column - 0.5, Y = row - 0.5 })
+		end
+		draw()
+		return count
+	end
+
+	-- Marks rock to be dug, in a cavern with the brush
+	local function dig(state, id, cells)
+		return if Grid.Shape(id).Cavern
+			then brush(state, id, cells, "Dig")
+			else KingdomSim.Paint(state, id, cells, "Dig")
+	end
+
+	-- Raises the ceiling where it hangs too low for a building of this kind and level. Returns whether anything is new.
+	local function lift(state, id, kind, level, plot, turn)
+		if not Grid.Shape(id).Cavern then
+			return false
+		end
+		local land, low = state.Land[id], {}
+		for _, cell in Grid.Footprint(id, kind, plot, turn) do
+			if Carve.CeilingAt(id, Carve.Rock(id, land), cell) < Carve.Tall(kind, level) then
+				table.insert(low, cell)
+			end
+		end
+		return brush(state, id, low, "Raise") > 0
+	end
+
+	-- Gives a building its next level, or room for it
+	local function rise(state, b)
+		local done, reason = KingdomSim.Rise(state, b.Id)
+		if not done and reason and string.find(reason, "ceiling") then
+			lift(state, b.Grid, b.Kind, b.Level + 1, b.Plot, b.Turn)
+		end
+		return done, reason
+	end
+
 	-- Paints what joinCells found. In a cavern: marks the rock on the way, and lays the road where the floor is open.
 	local function paintWay(state, id, cells, tool)
 		if tool ~= "Cavern" then
 			return KingdomSim.Paint(state, id, cells, tool)
 		end
-		local marked = KingdomSim.Paint(state, id, cells, "Dig")
+		local marked = dig(state, id, cells)
 		dry(state, id, cells)
 		return marked + KingdomSim.Paint(state, id, cells, "Road")
 	end
@@ -463,7 +518,7 @@ return function(h)
 			if rock then
 				-- A cavern: the rock goes first, then the road is laid and the house built (see `rooms` in wishes)
 				if #rock > 0 then
-					KingdomSim.Paint(state, id, rock, "Dig")
+					dig(state, id, rock)
 					rooms[id] =
 						{ Kind = kind, Plot = plot, Turn = turn, Cells = rock, Roads = cells, Since = state.Clock }
 					return 4 + #rock * 0.25
@@ -477,6 +532,12 @@ return function(h)
 				end
 			end
 			local done, problem = KingdomSim.Build(state, kind, id, plot, turn)
+			if not done and problem and string.find(problem, "ceiling") then
+				-- The place waits as one that is dug does
+				lift(state, id, kind, 1, plot, turn)
+				rooms[id] = { Kind = kind, Plot = plot, Turn = turn, Cells = {}, Roads = {}, Since = state.Clock }
+				return 4
+			end
 			if not done then
 				why = `{kind}: {problem}`
 				need = need or "Wood"
@@ -551,6 +612,8 @@ return function(h)
 				end
 				if Grid.Fits(state, id, room.Kind, room.Plot, room.Turn) then
 					done, reason = KingdomSim.Build(state, room.Kind, id, room.Plot, room.Turn)
+				elseif lift(state, id, room.Kind, 1, room.Plot, room.Turn) then
+					return 3
 				end
 				if done or state.Clock > room.Since + 400 then
 					rooms[id] = nil
@@ -572,6 +635,13 @@ return function(h)
 			-- Homes that ask to rise, as long as enough hands are left for the simple work
 			for _, b in state.Buildings do
 				local from = RANKS[b.Level]
+				if b.Kind == "House" and (b.Rise or 0) > 0.99 and b.Rise < 1 and KingdomSim.LowRoof(state, b) then
+					-- They would like to grow, and the ceiling is in the way
+					if lift(state, b.Grid, b.Kind, b.Level + 1, b.Plot, b.Turn) then
+						news("raises the roof")
+						return 3
+					end
+				end
 				if b.Kind == "House" and (b.Rise or 0) >= 1 then
 					local to = RANKS[b.Level + 1]
 					local spare = free(from) - PeopleConfig.Ranks[from].PerHouse
@@ -615,7 +685,7 @@ return function(h)
 							)
 						)
 					then
-						local done, reason = KingdomSim.Rise(state, b.Id)
+						local done, reason = rise(state, b)
 						if done then
 							news(`{from} house rises`)
 							return 3
@@ -689,7 +759,7 @@ return function(h)
 						end
 					end
 				end
-				if #cells > 0 and KingdomSim.Paint(state, "Chest", cells, "Dig") > 0 then
+				if #cells > 0 and dig(state, "Chest", cells) > 0 then
 					return 4
 				end
 			elseif goal == "Floor" then
@@ -770,14 +840,14 @@ return function(h)
 				saving, kept = need, argument
 			elseif goal == "Raised" then
 				for _, b in state.Buildings do
-					if b.Kind == argument and b.Level < request.Amount and KingdomSim.Rise(state, b.Id) then
+					if b.Kind == argument and b.Level < request.Amount and rise(state, b) then
 						news(`{argument} level {b.Level}`)
 						return 4
 					end
 				end
 			elseif goal == "Keep" or goal == "Castle" then
 				for _, b in state.Buildings do
-					if b.Kind == "Keep" and KingdomSim.Rise(state, b.Id) then
+					if b.Kind == "Keep" and rise(state, b) then
 						news("Keep rises")
 						return 4
 					elseif b.Kind == "Keep" then
@@ -903,12 +973,7 @@ return function(h)
 				do
 					for _, b in state.Buildings do
 						local _, coins = KingdomSim.RiseCost(state, b.Id)
-						if
-							b.Kind == wanted
-							and coins > 0
-							and coins < state.Coins * 0.7
-							and KingdomSim.Rise(state, b.Id)
-						then
+						if b.Kind == wanted and coins > 0 and coins < state.Coins * 0.7 and rise(state, b) then
 							news(`{wanted} level {b.Level}`)
 							return 4
 						end

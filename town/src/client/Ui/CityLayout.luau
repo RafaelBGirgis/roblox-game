@@ -587,4 +587,16 @@ function CityLayout.Overlap(a: Rect, b: Rect): boolean
 	return a.X < b.X + b.W - 0.5 and b.X < a.X + a.W - 0.5 and a.Y < b.Y + b.H - 0.5 and b.Y < a.Y + a.H - 0.5
 end
 
+-- The key of a hero that changes between the view on foot and the one from above (client/Inside/InsideHud): over "Inside",
+-- or beside it where the two keys stand over each other.
+function CityLayout.HeroKey(hud: Hud, touch: boolean): Rect
+	local inside, gap = hud.Inside, 8
+	if not touch then
+		return { X = inside.X, Y = inside.Y - gap - 46, W = inside.W, H = 46 }
+	elseif inside.X ~= hud.Build.X then
+		return { X = inside.X, Y = inside.Y - gap - inside.H, W = inside.W, H = inside.H }
+	end
+	return { X = inside.X - gap - inside.W, Y = inside.Y, W = inside.W, H = inside.H }
+end
+
 return CityLayout

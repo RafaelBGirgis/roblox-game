@@ -20,7 +20,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
-local InsideConfig = require(Shared.Config.InsideConfig)
+local Inside = require(Shared.Inside)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -2026,7 +2026,7 @@ function setGrid(id: GridId)
 	local state = mine()
 	if state and tool ~= "Place" and not table.find(CityWords.Tools(state, id), tool) then
 		-- From rock to open land the brush changes with the ground
-		tool = if isCave(id) then "Dig" else "Road"
+		tool = if CityLand.IsRock(id) then "Dig" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
 		held, Act.see.Moving = nil, nil
@@ -2194,7 +2194,8 @@ function Draw.hintCells(state: State): { number }?
 	if asked and goal and goal.Cell then
 		cells = CityMath.WayTo(state, grid, goal.Cell)
 	elseif tool == "Dig" then
-		local _, _, room = Grid.FindRoom(state, grid, "House")
+		local _, _, room, rock = Grid.FindRoom(state, grid, "House")
+		room = rock or room -- in a cavern the third is the road to its door
 		local waiting = CityLand.Set(state, grid)
 		for _, cell in room do
 			if not waiting[cell] then
@@ -2822,12 +2823,14 @@ local function open(start: (() -> ())?): boolean
 	followed = if request then request.Id else nil
 	-- A hero plans where it stands
 	local hero = controllers.InsideController
-	grid = if InsideConfig.Enabled and hero then hero.Grid() or grid else grid
+	grid = if Inside.On() and hero then hero.Grid() or grid else grid
 	if start then
 		start()
 	else
 		local goal = goalNow()
-		if goal and (goal.Kind or goal.Tool or goal.Building) then
+		if goal and goal.Grid and Act.isAway(goal.Grid) then
+			setGrid(goal.Grid) -- said where it is; the ground outside is shown meanwhile
+		elseif goal and (goal.Kind or goal.Tool or goal.Building) then
 			takeUp(goal)
 		else
 			setGrid(if state.Open[grid] then grid else "Chest")
@@ -2885,7 +2888,7 @@ end
 function CityController.GoInside()
 	-- The hero's game (HERO.md): the way in is a walk through the kingdom, and the same key leads out again
 	local hero = controllers.InsideController
-	if InsideConfig.Enabled and hero then
+	if Inside.On() and hero then
 		visited = true
 		if isOpen then
 			close(true)
@@ -2930,10 +2933,25 @@ function CityController.GoOutside()
 			setGrid(if state and state.Open[lastDeck] then lastDeck else CityUiConfig.FirstGrid)
 		end
 	end
+	local hero = controllers.InsideController
 	if isOpen then
 		if GridConfig.Grids[grid].Kind ~= "Deck" then
 			outside()
 		end
+	elseif Inside.On() and hero and hero.IsInside() then
+		-- For a hero the key says "Plan city": the ground it stands on, seen from above
+		open(function()
+			local goal, here = goalNow(), hero.Grid() or GridConfig.Heart.Grid
+			if goal and goal.Grid == here and (goal.Kind or goal.Tool or goal.Building) then
+				takeUp(goal)
+			else
+				setGrid(here)
+				local state = mine()
+				if state and CityLand.IsLearning(state) and CityLand.IsRock(here) then
+					setTool("Dig")
+				end
+			end
+		end)
 	else
 		open(outside)
 	end
@@ -3532,7 +3550,7 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 		return false
 	elseif key == Enum.KeyCode.I then
 		-- As B on a deck: the key that opened the view closes it again
-		if isOpen and isCave(grid) then
+		if isOpen and CityLand.IsRock(grid) then
 			CityController.Toggle()
 		else
 			CityController.GoInside()
@@ -3829,7 +3847,7 @@ end
 -- The first time the camera goes in by itself: the caves are what this game is about, and nobody should have to look for
 -- them. Who has dug already only gets the arrow on the HUD.
 local function welcome()
-	if InsideConfig.Enabled and controllers.InsideController then
+	if Inside.On() and controllers.InsideController then
 		return -- nobody is made a hero without asking
 	end
 	task.wait(CityUiConfig.ArriveSeconds)
@@ -3880,7 +3898,7 @@ function CityController:Start()
 	end)
 	controllers.TownStore.Event:Connect(onEvent)
 	local hero: any = controllers.InsideController
-	if InsideConfig.Enabled and hero then
+	if Inside.On() and hero then
 		-- Taken out of the golem while planning in a cavern
 		hero.Changed:Connect(function()
 			if isOpen and Act.isAway(grid, true) then

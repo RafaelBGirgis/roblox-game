@@ -171,6 +171,69 @@ do
 	check("a stroke of digging changes few shapes", changed > 0 and changed <= 40, `{changed}`)
 end
 
+-- The same for free digging (CARVING.md): a stroke of nooks at the wall of the city that the pictures show, and a part of its
+-- ceiling raised by a level
+do
+	local Carve = Loader.Require("src/shared/Carve.luau")
+	local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+	local City = require("./preview/cavern_city")
+	local cells, city = City.Land(COLUMNS, ROWS, GridConfig.Heart)
+	local memo = Land.Memo()
+	local function real(rock)
+		local view = {
+			Id = "Chest",
+			Cells = Carve.Cells("Chest", rock, cells),
+			Rock = rock,
+			Found = "",
+			TownId = 4711,
+			Taken = {},
+			Paved = false,
+		}
+		local b = Kit.Sketch()
+		local thread = coroutine.create(CavernLand.Draw)
+		repeat
+			local fine, problem = coroutine.resume(thread, b, view, 4, memo)
+			assert(fine, problem)
+		until coroutine.status(thread) == "dead"
+		Land.Done(b, memo)
+		return keysOf(b), #b.Specs, CavernLand.Glows(b, view, 4)
+	end
+	local function differ(one, other)
+		local count = 0
+		for key, spec in other do
+			count += if one[key] == spec then 0 else 1
+		end
+		for key in one do
+			count += if other[key] == nil then 1 else 0
+		end
+		return count
+	end
+	local before, count, glows = real(city)
+	check(`the city, freely carved, with its roads: within {LIMIT} parts`, count <= LIMIT, `{count}`)
+	local lights = 0
+	for _ in glows do
+		lights += 1
+	end
+	check("its lights: the heart and six more at most", lights <= 7, `{lights}`)
+	check("drawn again nothing changes", differ(before, (real(city))) == 0)
+	-- What one nook more changes is what counts: the workers dig one after the other
+	local dig = City.Dig(COLUMNS, ROWS)
+	local dug = differ(before, (real(Carve.Set(city, { dig[1] }, 2))))
+	check("a nook of digging changes few shapes", dug <= 40, `{dug}`)
+	real(city)
+	local some = {}
+	for index = 1, math.min(#dig, 8) do
+		some[index] = dig[index]
+	end
+	dug = differ(before, (real(Carve.Set(city, some, 2))))
+	check("a short stroke of digging changes few shapes", dug <= 40, `{dug}`)
+	local whole = differ(before, (real(Carve.Set(city, dig, 2))))
+	real(city)
+	local raised = differ(before, (real(Carve.Set(city, City.Raise(COLUMNS, ROWS), 2))))
+	check("raising a part of the ceiling changes few shapes", raised > 0 and raised <= 40, `{raised}`)
+	print(`     the whole marked bay of {#dig} nooks at once: {whole} shapes`)
+end
+
 -- The lights: the heart and a few lamps
 do
 	local made = cavern(all, 7)
