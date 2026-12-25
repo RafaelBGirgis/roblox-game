@@ -151,9 +151,17 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
 - Space: body units around the middle of the floor, Y = 0 the floor, as `Grid.Place` says. CityRenderer gives a cavern the
   origin of its body part without `Center`. Nothing yet keeps a cavern off the golem's body or apart from the decks on
   the stage: that is `Inside.Frame`'s and the renderer's "only the mouth shows" to do.
-- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Solid rock is dark blocks (not the cells that touch
-  floor), broad flat stones on top in the rock's colour, and boulders along the border that belong to fixed places of a
-  lattice, so a stroke of digging changes a handful of shapes. A way's cell on the edge opens a short passage outwards.
-- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 386, half dug with streets 598, all dug 503.
+- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Its shapes are the mesh set `Cavern`, modelled by
+  `art/cavern/make.py` (`pip install bpy scipy scikit-image`, then `python3 art/cavern/make.py [sheet.png]` in `town/`).
+  Cliffs follow a smoothed line along the border, with piers at outer corners and heaps in inner ones; every piece belongs
+  to a fixed place of a lattice, so a stroke of digging changes few. Broad slabs lie over each other on top, slopes fall
+  away at the rim. Closed blocks of the same grey lie under all of it, so a late mesh never shows a hole.
+- Before the meshes are there, plain parts stand in (`MeshConfig.Shapes`); `Kit.Dress` puts the meshes in their place.
+- `CavernLand.SetView("Foot" | "Above")`: the roof with its dripstones shows only on foot. Until it is called: "Above".
+- Roads lie `CavernStyle.RoadTop` cells over the floor, much lower than a deck's `LandStyle.RoadTop`.
+- A way's cell on the edge opens a short passage outwards.
+- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 327, half dug with streets 559, all dug 435.
+  tests/cavern_rock.luau: a wall before all rock at every level, no floor buried, the meshes' arrival, the roof.
 - Pictures: `lune run tests/preview/cavern.luau /tmp/cavern`, then `node tests/preview/cavern.mjs /tmp/cavern <folder>`
   (cavern.html; THREE_DIR and NODE_PATH as for hero.mjs). The city of the pictures is tests/preview/cavern_city.luau.
+  `LEVEL=1` to `3` draws a lower level, `BARE=1` what stands in before the meshes are there.

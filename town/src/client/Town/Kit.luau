@@ -208,9 +208,9 @@ end
 -- A boulder or a modelled mesh, or nil if the shape is neither. Without the imported meshes (Shared.Rocks) a boulder is a
 -- plain block.
 function Kit.Rock(shape: Shape): BasePart?
-	local mesh = modelled(shape)
-	if mesh then
-		return mesh
+	local made = modelled(shape)
+	if made then
+		return made
 	end
 	if string.sub(shape, 1, 4) ~= "Rock" then
 		return nil
