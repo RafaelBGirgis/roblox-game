@@ -385,7 +385,7 @@ local Hills: { [GridId]: { Hill } } = {
 -- Nothing is forbidden on a mountain that is allowed on flat ground; a building across a step stands at the height of
 -- its highest cell (Grid.Stand). tests/grid_test checks that neighbours are never more than one tier apart, tests/grid_fit
 -- that roofs up there stay clear of the head and the arms.
-export type Tier = { Wide: number, Deep: number, Up: number }
+export type Tier = { Wide: number, Deep: number, Up: number, Level: boolean? }
 export type Mountain = { Column: number, Row: number, Wobble: number, Mirror: boolean?, Tiers: { Tier } }
 local function tier(wide: number, deep: number, up: number): Tier
 	return { Wide = wide, Deep = deep, Up = up }
@@ -396,13 +396,13 @@ local MountainPower = 2.5
 -- corners of the crown it is two.
 -- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
 local SHOULDER: { Tier } = {
-	tier(12.8, 15.8, 0.070),
-	tier(11.2, 13.9, 0.140),
-	tier(9.6, 12.1, 0.210),
-	tier(8.0, 10.2, 0.280),
-	tier(6.4, 8.3, 0.350),
-	tier(4.8, 6.5, 0.420),
-	tier(3.2, 4.6, 0.490),
+	tier(12.8, 15.8, 0.06),
+	tier(11.2, 13.9, 0.12),
+	tier(9.6, 12.1, 0.18),
+	tier(8.0, 10.2, 0.24),
+	tier(6.4, 8.3, 0.30),
+	tier(4.8, 6.5, 0.36),
+	tier(3.2, 4.6, 0.42),
 }
 local Mountains: { [GridId]: Mountain } = {
 	LeftShoulder = { Column = 16.5, Row = 17.5, Wobble = 0.05, Tiers = SHOULDER },
@@ -415,13 +415,13 @@ local Mountains: { [GridId]: Mountain } = {
 		Row = 17.5,
 		Wobble = 0.04,
 		Tiers = {
-			tier(16.0, 16.0, 0.08),
-			tier(14.6, 14.6, 0.16),
-			tier(13.2, 13.2, 0.24),
-			tier(11.85, 11.85, 0.32),
-			tier(9.2, 9.2, 0.40),
-			tier(7.9, 7.9, 0.48),
-			tier(6.6, 6.6, 0.56),
+			tier(16.0, 16.0, 0.066),
+			tier(14.6, 14.6, 0.132),
+			tier(13.2, 13.2, 0.198),
+			{ Wide = 11.85, Deep = 11.85, Up = 0.264, Level = true },
+			tier(9.2, 9.2, 0.330),
+			tier(7.9, 7.9, 0.396),
+			tier(6.6, 6.6, 0.462),
 		},
 	},
 }
