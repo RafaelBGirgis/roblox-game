@@ -255,6 +255,13 @@ end
 function view.IsOpen()
 	return isOpen
 end
+function view.Say(name, text)
+	screen.Said = { Name = name, Text = text }
+end
+function view.OpenShelf()
+	isOpen = true
+	screen.Shelf = true
+end
 function view.Notice(text)
 	table.insert(screen.Notices, text)
 end

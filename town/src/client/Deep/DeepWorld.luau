@@ -579,6 +579,9 @@ function DeepWorld.SetStash(position: Vector3?)
 	end
 end
 
+local CampArea = require(script.Parent.Areas.Camp)
+local CampConfig = require(Shared.Config.Deep.Camp)
+
 local function buildCamp(home: Folder, dice: DeepMap.Dice, later: Later)
 	rock = CAMP.Rock
 	local radius = RULES.CampRadius * CELL
@@ -607,6 +610,7 @@ local function buildCamp(home: Folder, dice: DeepMap.Dice, later: Later)
 	lamp(home, DeepPlace.ToWorld(0, -56, 6) + Vector3.new(0, 18, 0), Color3.fromRGB(255, 214, 130), 44, 1.2)
 	lamp(home, DeepPlace.ToWorld(0, 0, 76) + Vector3.new(0, 24, 0), Color3.fromRGB(200, 232, 255), 56, 1.6)
 	local clear: { Point } = { CAMP.Lift, CAMP.Anvil, CAMP.Chest, CAMP.Stair, { X = 84, Z = 10 } }
+	table.insert(clear, { X = CampConfig.Shelf.X, Z = CampConfig.Shelf.Z })
 	roughen(home, sides, dice, clear, 0, later)
 	local cloths = { Color3.fromRGB(214, 98, 74), Color3.fromRGB(88, 146, 168), Color3.fromRGB(230, 178, 84) }
 	for index, spot in
@@ -623,6 +627,7 @@ local function buildCamp(home: Folder, dice: DeepMap.Dice, later: Later)
 			stand(DeepModels.Lantern(), spot, middle)
 		end)
 	end
+	CampArea.Build(home, put, later, quality)
 end
 
 local function buildLevel(
