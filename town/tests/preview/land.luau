@@ -21,8 +21,12 @@ local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
 local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
+local BodyConfig = Loader.Require("src/shared/Config/BodyConfig.luau")
+local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
+
+local shots = if fs.isFile(out .. "/shots.json") then serde.decode("json", fs.readFile(out .. "/shots.json")) else {}
 
 local function write(list, part, at, night)
 	local c, material = part.Color, part.Material.Name
@@ -51,7 +55,9 @@ local function scene(options)
 	local state, problems
 	if options.Moss then
 		state, problems = KingdomMaker.OldMoss(-1, "Old Moss", 4), {}
-		if options.Bare then
+		if options.Shots then
+			state = require("./city_town")(Loader)
+		elseif options.Bare then
 			state.Buildings = {}
 		end
 	else
@@ -70,7 +76,8 @@ local function scene(options)
 	for _, id in options.Hidden or {} do
 		hidden[id] = true
 	end
-	local model = Rig.Body(SCALE, options.Pose or Rig.Poses.Idle, CFrame.new(0, GROUND + 3 * SCALE, 0))
+	local high = if options.Pose == Rig.Poses.Sit then BodyConfig.SitUnits else 3
+	local model = Rig.Body(SCALE, options.Pose or Rig.Poses.Idle, CFrame.new(0, GROUND + high * SCALE, 0))
 	Golem.Dress(model, SCALE, kind, 7)
 	Golem.SetDoors(Golem.Doors(model.Golem), SCALE, 1)
 	for id, grid in GridConfig.Grids do
@@ -184,6 +191,44 @@ local function scene(options)
 			end
 		end
 	end
+	-- What cityview.luau has seen: its cameras, and the thing in hand as City/CityRenderer.Ghost draws it
+	for name, shot in if options.Shots then shots else {} do
+		local carrier = model:FindFirstChild(GridConfig.Grids[shot.grid].BodyPart).CFrame
+		local at = CFrame.new(table.unpack(shot.camera))
+		local camera = carrier * (at.Rotation + at.Position * SCALE)
+		local eye, look = camera.Position, camera.Position + camera.LookVector * 10
+		local extra = {}
+		local ghost = shot.ghost
+		if ghost then
+			local cell = GridConfig.Cell * SCALE
+			local house = Models.Build(ghost.kind, 1, "Simple", 1, cell, "Deck")
+			local facing = Grid.Facing(shot.grid, ghost.turn)
+			local place = carrier
+				* CFrame.new(Grid.Place(shot.grid, ghost.plot) * SCALE)
+				* CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
+			local color = if ghost.good then LandStyle.Colors.Good else LandStyle.Colors.Bad
+			for _, part in house:GetDescendants() do
+				if part:IsA("BasePart") then
+					part.Color, part.CastShadow, part.Transparency = color, false, 0.4
+					write(extra, part, place * part.CFrame)
+				end
+			end
+			local fit = CityConfig[ghost.kind].Fit
+			local plate = roblox.Instance.new("Part")
+			plate.Size = Vector3.new(fit.W, 0.12, fit.D) * cell
+			plate.Color, plate.CastShadow, plate.Transparency = color, false, 0.35
+			write(extra, plate, place * CFrame.new(0, 0.012 * SCALE, 0))
+		end
+		views[name] = {
+			eye = { eye.X, eye.Y, eye.Z },
+			look = { look.X, look.Y, look.Z },
+			fov = shot.fov,
+			width = shot.width,
+			height = shot.height,
+			near = shot.near * SCALE,
+			extra = if ghost then extra else nil,
+		}
+	end
 	return { parts = list, counts = counts, views = views }
 end
 
@@ -201,6 +246,8 @@ local makers = {
 	mossLow = { Level = 1, Detail = "Block", Moss = true },
 	hills = { Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true },
 	full = { Level = 4, Detail = "Full", Paved = true },
+	-- What the player sees while building: the golem sits, the district in view is drawn best (cityview.luau)
+	city = { Level = 4, Detail = "Full", Moss = true, Paved = true, Pose = Rig.Poses.Sit, Shots = true },
 	night = { Level = 4, Detail = "Full", Paved = true, Night = true },
 	medium = { Level = 2, Detail = "Simple" },
 	low = { Level = 1, Detail = "Block" },
