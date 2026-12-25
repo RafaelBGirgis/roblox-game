@@ -152,6 +152,7 @@ local CityUiConfig = {
 	-- Finding what keeps a building from the roads (Ui/CityGap): what a square costs on the way that is looked for. Rock
 	-- to dig and free ground to lay a road on count the same; a way through water or a wall is taken only to save a long one
 	Gap = { Rock = 1, Ground = 1, Painted = 4 },
+	CrossSeconds = 8, -- going in or out of the golem on the way to something: after this long it is forgotten
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
 	-- The round brush in caverns (CityCarve): the same keys stand for CarveConfig.Radius, without the box
 	Carve = {

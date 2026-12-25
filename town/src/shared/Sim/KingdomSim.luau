@@ -27,6 +27,8 @@ local Life = require(script.Parent.Kingdom.Life)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
 local Plans = require(script.Parent.Kingdom.Plans)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local CliffConfig = require(script.Parent.Parent.Config.CliffConfig)
+local Cliffs = require(script.Parent.Parent.Cliffs)
 local Mass = require(script.Parent.Parent.Mass)
 local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
@@ -90,6 +92,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Castle = { Rank = 0, Walls = 0, Moat = 0 },
 		Power = power,
 		Mass = {},
+		Cliffs = {},
 		Expeditions = {},
 		Army = {},
 		Tier = 1,
@@ -808,11 +811,53 @@ function KingdomSim.PackMass(state: KingdomState, part: string, more: boolean): 
 		if stone == nil then
 			return false, `There is no packed rock on your {string.lower(config.Name)}.`
 		end
+		local settled = state.Cliffs[part]
+		if settled and #settled > Cliffs.Open(part, level - 1) then
+			return false, "Somebody lives on that ledge. Clear it first."
+		end
 		Core.Give(state, "Stone", stone)
 		level -= 1
 	end
 	state.Mass[part] = if level > 0 then level else nil
 	table.insert(Core.Memory(state).Pending, { Kind = "Packed", Id = part, Amount = level })
+	return true, nil
+end
+
+-- Puts something on the next free ledge of a part, or with no kind clears its last one for some of the price.
+function KingdomSim.SettleCliff(state: KingdomState, part: string, kind: string?): (boolean, string?)
+	local config = MassConfig.Parts[part]
+	if config == nil or CliffConfig.LevelsPerLedge[part] == nil then
+		return false, "There are no cliffs there."
+	end
+	local settled = state.Cliffs[part] or {}
+	if kind == nil then
+		local last = table.remove(settled)
+		if last == nil then
+			return false, `Nothing stands on the cliffs of your {string.lower(config.Name)}.`
+		end
+		for good, amount in Cliffs.Refund(last) do
+			Core.Give(state, good, amount)
+		end
+	else
+		local wanted = CliffConfig.Kinds[kind]
+		if wanted == nil then
+			return false, "Nobody knows how to build that."
+		end
+		if #settled >= Cliffs.Open(part, state.Mass[part] or 0) then
+			return false, `No free ledge on your {string.lower(config.Name)}. Pack on more rock.`
+		end
+		local allowed, reason = Core.CanPay(state, wanted.Cost, 0)
+		if not allowed then
+			return false, reason
+		end
+		Core.Pay(state, wanted.Cost, 0)
+		if next(state.Cliffs) == nil then
+			Core.Legend(state, "The Brave Few: we moved out onto the cliff. Don't look down.")
+		end
+		table.insert(settled, kind)
+	end
+	state.Cliffs[part] = if #settled > 0 then settled else nil
+	Core.Refresh(state)
 	return true, nil
 end
 

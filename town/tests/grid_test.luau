@@ -89,7 +89,7 @@ return function(h)
 		end
 		check(not Grid.IsCell("Elbow", 1) and not Grid.IsCell(nil, 1))
 		print(`  {all} cells`)
-		check(all >= 7000)
+		check(all >= 6700) -- 7,432 until his back lost its terraces
 	end)
 
 	test("ways lead there and back over ground that is always open", function()
@@ -161,7 +161,12 @@ return function(h)
 		local style = h.load("Config/LandStyle")
 		-- From cell to cell: how much it climbs at most, and how much that may change from one cell to the next. The crown's
 		-- slope comes up steeply to the level ring for wall and moat; that is where it is steepest, and its only bend
-		local most = { LeftShoulder = { 0.074, 0.042 }, RightShoulder = { 0.074, 0.042 }, Crown = { 0.074, 0.03 } }
+		local most = {
+			LeftShoulder = { 0.074, 0.042 },
+			RightShoulder = { 0.074, 0.042 },
+			Crown = { 0.074, 0.03 },
+			Back = { 0.074, 0.042 },
+		}
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
@@ -192,7 +197,10 @@ return function(h)
 					1e-9
 				)
 				check(not Grid.OnHill(id, cell), `{id} {cell} is on a hill`)
-				if column == 1 or row == 1 or column == config.Columns or row == config.Rows then
+				if config.Land then
+					-- His back is high at the shoulders and runs out at the bottom
+					check(row < config.Rows or up < 2 * GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
+				elseif column == 1 or row == 1 or column == config.Columns or row == config.Rows then
 					-- A spur may still stand a little where it runs over the rim into the golem's stone
 					check(up < 1.4 * GridConfig.Cell, `{id} {column}, {row}: the rim lies {up} high`)
 				end
@@ -210,7 +218,10 @@ return function(h)
 						end
 						-- The outlines that streets and rings follow lie side by side; where the slope is steepest three run close
 						local far = math.abs(Grid.Tier(id, Grid.Cell(id, column + side[1], row + side[2])) - tier)
-						check(far <= 3, `{id} {column}, {row}: {far} tiers to a neighbour`)
+						local beside = Grid.Cell(id, column + side[1], row + side[2])
+						local ground = string.sub(Grid.Start(id), cell, cell) ~= "x"
+							and string.sub(Grid.Start(id), beside, beside) ~= "x"
+						check(not ground or far <= 3, `{id} {column}, {row}: {far} tiers to a neighbour`)
 					end
 				end
 				for _, side in { { 1, 0 }, { 0, 1 } } do
@@ -267,17 +278,17 @@ return function(h)
 			-- Beside the deck the ground goes on as at its rim
 			expect(rise(-3, 7)).toBe(rise(1, 7))
 			expect(rise(5, config.Rows + 9)).toBe(rise(5, config.Rows))
-			expect(#mountain.Tiers).toBe(7)
+			expect(#mountain.Tiers).toBe(if config.Land then 6 else 7)
 			-- Every ring goes all the way round, and the summit holds two houses (a house covers 9 cells)
 			for index = 1, #mountain.Tiers + 1 do
 				check(count[index] >= 20, `{id}: tier {index - 1} has {count[index]} cells`)
 			end
-			-- The peak lies off the middle, where the highest tier has its own
+			-- The peak lies off the middle, where the highest tier has its own; that of his back would lie before its first row
 			local peak = mountain.Tiers[#mountain.Tiers]
 			local top = Grid.Cell(
 				id,
 				math.floor(mountain.Column + (if mountain.Mirror then -peak.X else peak.X)),
-				math.floor(mountain.Row + peak.Z)
+				math.max(1, math.floor(mountain.Row + peak.Z))
 			)
 			expect(Grid.Tier(id, top)).toBe(#mountain.Tiers)
 			-- No outline is a circle or an oval: spurs and hollows of more than a cell, without a kink
@@ -290,9 +301,8 @@ return function(h)
 			check(most > 1 and least < -1, `{id}: spurs from {least} to {most}`)
 		end
 		expect(Grid.Tier("Chest", 20)).toBe(0)
-		expect(Grid.Tier("Back", 20)).toBe(0)
 		expect(Grid.Tier("Crown", 0)).toBe(0)
-		expect(Grid.Spur("Back", 1, 1)).toBe(0)
+		expect(Grid.Spur("Chest", 1, 1)).toBe(0)
 		for cell = 1, Grid.Count("LeftShoulder") do
 			local column, row = Grid.At("LeftShoulder", cell)
 			for _, part in { 0, 0.3 } do
@@ -342,8 +352,9 @@ return function(h)
 			end
 			-- Every slope carries houses. Who wants level ground finds it on the crown's level ring, on the shoulders near the
 			-- rim; the shoulders' peaks are too narrow for it. A cell is 0.046 wide: a base is never higher than a house is wide
-			check(places > 600, `{id}: only {places} places for a house`)
-			check(level >= 25, `{id}: only {level} level places`)
+			check(places > (if id == "Back" then 350 else 600), `{id}: only {places} places for a house`)
+			-- His back slopes everywhere
+			check(level >= (if id == "Back" then 0 else 25), `{id}: only {level} level places`)
 			check(upper >= (if id == "Crown" then 40 else 0), `{id}: only {upper} level places up on the mountain`)
 			check(steepest < 3.7 * GridConfig.Cell, `{id}: a base {steepest} high under a house`)
 			print(
@@ -356,11 +367,13 @@ return function(h)
 					steepest
 				)
 			)
-			expect(Grid.Foot(id, "House", 1, 0)).toBe(0)
+			if not config.Land then
+				expect(Grid.Foot(id, "House", 1, 0)).toBe(0) -- a corner without ground, or on the flat
+			end
 			check(mountain.Tiers[1].Up > 0)
 		end
 		-- Elsewhere a building stands where its middle cell is
-		for _, id in { "Back", "Chest" } do
+		for _, id in { "Chest", "Skull" } do
 			for cell = 1, Grid.Count(id), 7 do
 				local stand, place = Grid.Stand(id, "House", cell, 0), Grid.Place(id, cell)
 				check(stand.X == place.X and stand.Y == place.Y and stand.Z == place.Z, `{id} {cell}`)
@@ -747,8 +760,9 @@ return function(h)
 			expect(missed, id).toBe(0)
 		end
 		-- Level ground, and a ray that points away from it
-		local far = Grid.Meets("Back", { X = 0.9, Y = 2.35, Z = 1.19 - 14.5 * 0.046 }, { X = 0, Y = -1, Z = 0 }, 0)
-		expect(far).toBeNear(2, 1e-9)
+		local rim = Grid.Of("LeftShoulder").Center
+		local far = Grid.Meets("LeftShoulder", { X = rim.X, Y = rim.Y + 2, Z = rim.Z - 3 }, { X = 0, Y = -1, Z = 0 }, 0)
+		expect(far).toBeNear(2 - Grid.Rise("LeftShoulder", 15.5, 1), 1e-9)
 		check(Grid.Meets("LeftShoulder", { X = -1.44, Y = 0, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0) <= 0)
 	end)
 
@@ -781,8 +795,10 @@ return function(h)
 						{ -4, 0.5, 0 },
 					}
 				do
-					local from = { X = place.X + eye[1], Y = place.Y + eye[2], Z = place.Z + eye[3] }
-					local along = { X = -eye[1], Y = -eye[2], Z = -eye[3] }
+					-- His back is looked at from behind
+					local ahead = if config.Faces == "Back" then -eye[3] else eye[3]
+					local from = { X = place.X + eye[1], Y = place.Y + eye[2], Z = place.Z + ahead }
+					local along = { X = -eye[1], Y = -eye[2], Z = -ahead }
 					local clock = os.clock()
 					local met = Grid.Meets(id, from, along, 0)
 					seconds += os.clock() - clock
@@ -1000,9 +1016,10 @@ return function(h)
 		no("wall", "House", 8, 2)
 		add(state, id, "House", 5, 4)
 		no("already", "House", 5, 2)
-		-- Terraces and missing corners
-		check(fits("House", 5, 9, 0, "Back"))
-		no("level", "House", 5, 10, 0, "Back")
+		-- Uneven rims and missing corners
+		check(fits("House", 9, 2, 0, "Back") and fits("House", 2, 4, 0, "Back"))
+		no("no ground", "House", 8, 2, 0, "Back")
+		no("no ground", "House", 5, 12, 0, "Back")
 		no("no ground", "House", 2, 2, 0, "Crown")
 		check(fits("Keep", 17, 14, 0, "Crown"))
 	end)

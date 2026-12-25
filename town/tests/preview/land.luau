@@ -287,6 +287,13 @@ local makers = {
 	slate = { Level = 3, Detail = "Simple", Kind = "Slate" },
 	shut = { Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } },
 	empty = { Level = 4, Land = Maps.Empty },
+	outside = {
+		Level = 4,
+		Detail = "Full",
+		Moss = true,
+		Paved = true,
+		Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" },
+	},
 	marks = { Level = 4, Focus = "Chest", Marks = true },
 	-- Without the golem's own stones, at rest, for art/golem/render.py
 	town = { Level = 4, Detail = "Full", Moss = true, Paved = true, Town = true, Pose = Rig.Poses.Rest },

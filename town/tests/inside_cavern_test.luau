@@ -343,6 +343,14 @@ return function(h)
 							-- A plate on a slope: as high as it is right here
 							local x, z = box.Center.X + up.X * box.Size.Y / 2, box.Center.Z + up.Z * box.Size.Y / 2
 							top = box.Center.Y + up.Y * box.Size.Y / 2 - ((at.X - x) * up.X + (at.Z - z) * up.Z) / up.Y
+							-- It leans, so seen from above it is shorter than it is long: along its own two sides
+							local right = box.Right
+							local dx, dy, dz = at.X - box.Center.X, top - box.Center.Y, at.Z - box.Center.Z
+							local aside = dx * right.X + dy * right.Y + dz * right.Z
+							local along = dx * (right.Y * up.Z - right.Z * up.Y)
+								+ dy * (right.Z * up.X - right.X * up.Z)
+								+ dz * (right.X * up.Y - right.Y * up.X)
+							over = math.abs(aside) < box.Size.X / 2 + HALF and math.abs(along) < box.Size.Z / 2 + HALF
 						end
 						check(
 							not (over and top > at.Y + 2.5 and top - box.Size.Y < at.Y + 5),

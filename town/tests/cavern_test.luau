@@ -122,7 +122,7 @@ return function(h)
 
 	test("the decks are what they were", function()
 		expect(Grid.Count("LeftShoulder"), 30 * 34)
-		expect(Grid.Count("Back"), 42 * 30)
+		expect(Grid.Count("Back"), 42 * 14)
 		local street = 0
 		for cell = 1, Grid.Count("LeftShoulder") do
 			street += if at("LeftShoulder", cell) == "r" then 1 else 0
@@ -131,7 +131,7 @@ return function(h)
 		check(Grid.IsWay("LeftShoulder", Grid.Cell("LeftShoulder", 25, 18)), "the way into the chest")
 		check(Grid.IsWay("LeftShoulder", Grid.Cell("LeftShoulder", 4, 18)), "the way into the arm")
 		check(Grid.IsWay("Crown", Grid.Cell("Crown", 18, 28)), "the way into the skull")
-		check(Grid.IsWay("Back", Grid.Cell("Back", 22, 12)), "the way into the chest")
+		check(Grid.IsWay("Back", Grid.Cell("Back", 22, 8)), "the way into the chest")
 	end)
 
 	test("the heart is a hollow of 8 x 8 in the middle of the chest", function()
