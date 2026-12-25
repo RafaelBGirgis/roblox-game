@@ -21,7 +21,8 @@ export type Piece = {
 export type Roll = (from: number, to: number) -> number
 
 -- How a mob holds itself: studs up and back, degrees, stretch, and turns of its roles around their pivots.
-export type Pose = { Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
+export type Pose =
+	{ Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
 
 local DeepModels = {}
 
