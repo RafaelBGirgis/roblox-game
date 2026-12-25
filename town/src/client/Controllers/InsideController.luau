@@ -27,8 +27,11 @@ local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
 local Client = script.Parent.Parent
+local CavernLand = require(Client:WaitForChild("City"):WaitForChild("CavernLand"))
 local Ground = require(Client:WaitForChild("Inside"):WaitForChild("Ground"))
 local InsideHud = require(Client:WaitForChild("Inside"):WaitForChild("InsideHud"))
+local InsideLight = require(Client:WaitForChild("Inside"):WaitForChild("InsideLight"))
+local NearWall = require(Client:WaitForChild("Inside"):WaitForChild("NearWall"))
 local Stage = require(Client:WaitForChild("Inside"):WaitForChild("Stage"))
 
 type GridId = GridConfig.GridId
@@ -170,6 +173,7 @@ local function applyView()
 	if hud then
 		hud.SetView(above)
 	end
+	CavernLand.SetView(if inside and not above then "Foot" else "Above") -- the roof is there on foot only
 end
 
 -- Roblox's camera behind the hero, looking the way the hero looks and a little down
@@ -196,6 +200,14 @@ local function refreshGround()
 	local state, id = myState(), grid
 	if inside and state and id then
 		Ground.Set(state, id)
+		-- Rock filled in or a house begun where the hero stands: beside it, before the new blocks push the body about
+		local humanoid, root = heroParts()
+		local free = if arrived and root then Inside.Unstick(state, id, root.Position - origin) else nil
+		if free and humanoid and root then
+			local stand = humanoid.HipHeight + root.Size.Y / 2 + 0.3
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = root.CFrame.Rotation + (origin + free + Vector3.new(0, stand, 0))
+		end
 	end
 end
 
@@ -204,6 +216,7 @@ local function setGrid(id: GridId)
 		return
 	end
 	grid = id
+	NearWall.Clear()
 	refreshGround()
 	local stage = controllers.StageController
 	if stage and not cameraTaken() then
@@ -258,6 +271,8 @@ local function finish()
 	inside = false
 	view = "Foot"
 	handBack()
+	NearWall.Clear()
+	InsideLight.Leave()
 	area, aim, now = nil, nil, nil
 	table.clear(touches)
 	mouseDrag, mouseButton = nil, nil
@@ -349,7 +364,16 @@ local function stepHero()
 		local stand = humanoid.HipHeight + root.Size.Y / 2 + 0.3
 		local to = origin + door.Arrive + Vector3.new(0, stand, 0)
 		root.AssemblyLinearVelocity = Vector3.zero
-		root.CFrame = root.CFrame.Rotation + to
+		local face = door.Face
+		if face then
+			-- Into the cavern, away from its mouth, and the camera behind the hero: else it would look at the rock
+			root.CFrame = CFrame.lookAt(to, to + face)
+			if not cameraTaken() then
+				behindHero()
+			end
+		else
+			root.CFrame = root.CFrame.Rotation + to
+		end
 	end
 end
 
@@ -390,7 +414,16 @@ local function stepAbove(dt: number)
 	else
 		local _, root = heroParts()
 		local at = if root then root.Position - origin else (over.Low + over.High) / 2
-		wanted = InsideCamera.Start(over, at)
+		local state = myState()
+		local zoom: number? = nil
+		if state and GridConfig.Grids[id].Kind == "Cavern" then
+			local middle, span = Inside.Spread(state, id)
+			local size = camera.ViewportSize
+			zoom = InsideCamera.ZoomFor(over, span, size.X / math.max(size.Y, 1))
+			-- All of a small cavern; of a big one what is round the hero
+			at = if span <= ABOVE.SpanMost then middle + Vector3.new(0, 3, span * ABOVE.SpanNear) else at
+		end
+		wanted = InsideCamera.Start(over, at, zoom)
 		seen = table.clone(wanted)
 		height = at.Y - 3
 	end
@@ -416,6 +449,37 @@ local function stepAbove(dt: number)
 	camera.Focus = CFrame.new(origin + focus)
 end
 
+-- What only counts under the stone: its light, and rock that is in the camera's way. The Deep has its own light.
+local function stepStone(dt: number)
+	local id, camera, state = grid, workspace.CurrentCamera, myState()
+	local store, city = controllers.TownStore, controllers.CityController
+	if city and city.IsOpen() then
+		id = city.Grid() or id -- the build screen may look at another one
+	end
+	if
+		id == nil
+		or camera == nil
+		or not arrived
+		or GridConfig.Grids[id].Kind == "Deck"
+		or (store and store.IsFighting())
+	then
+		InsideLight.Leave()
+		NearWall.Clear()
+		return
+	end
+	local taken = cameraTaken()
+	local above = view == "Above" or taken
+	local low, high = Inside.Room(id)
+	InsideLight.Step(dt, origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2), above)
+	local stage = controllers.StageController
+	local renderer = stage and stage.Renderer
+	if GridConfig.Grids[id].Kind == "Cavern" and state and renderer then
+		local _, root = heroParts()
+		local goal = if above or root == nil then nil else root.Position + Vector3.new(0, 1.5, 0)
+		NearWall.Step(dt, renderer.LandModel(player.UserId, id), state, id, origin, camera.CFrame.Position, goal)
+	end
+end
+
 local function step(dt: number)
 	if not inside then
 		return
@@ -424,6 +488,7 @@ local function step(dt: number)
 	if view == "Above" then
 		stepAbove(dt)
 	end
+	stepStone(dt)
 end
 
 -- The view from above: fingers, mouse and wheel -------------------------------------------------------------------------

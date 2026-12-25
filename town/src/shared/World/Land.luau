@@ -4,9 +4,10 @@
 -- Pure numbers, the same on server, clients and in tests. The ground itself is Terrain, written by World/Ground.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = ReplicatedStorage:WaitForChild("Shared").Config
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared.Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
-local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
+local HamletRules = require(Shared.HamletRules)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 

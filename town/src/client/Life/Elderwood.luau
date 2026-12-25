@@ -183,7 +183,7 @@ local function moveDeer(state: LifeConfig.State, dt: number, golem: Vector3): CF
 	local wanted = if moving or shy then 0 else math.max(0, math.sin(state.Clock * 0.7 + state.Seed * 9)) * 0.22
 	bow += (wanted - bow) * math.min(1, dt * 3)
 	memory.Bow = bow
-	local ground = Land.HeightAt(at.X, at.Z)
+	local ground = Land.StandAt(at.X, at.Z)
 	local place = Vector3.new(at.X, ground + above("Deer", DEER) + hop, at.Z)
 	local before = state.At
 	local now = facing(place, if moving then step elseif shy then -away else before.LookVector, before)

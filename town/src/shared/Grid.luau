@@ -2307,4 +2307,19 @@ function Grid.Secret(townId: number, id: GridId, cell: number): Secret?
 	return nil
 end
 
+-- Caverns are not on the body: where what comes out of one is seen there, at the middle of its mouth, in the world right
+-- now. nil for every other grid, and while the body part is missing.
+function Grid.Mouth(host: Instance, id: GridId): CFrame?
+	if GridConfig.Grids[id].Kind ~= "Cavern" then
+		return nil
+	end
+	local corner = Grid.Look(host, id, 1, 0)
+	if corner == nil then
+		return nil
+	end
+	local attribute = host:GetAttribute("BodyScale")
+	local scale = if type(attribute) == "number" and attribute > 0 then attribute else 1
+	return corner * CFrame.new((GridConfig.Caves[id].Center - Grid.Place(id, 1)) * scale)
+end
+
 return table.freeze(Grid)
