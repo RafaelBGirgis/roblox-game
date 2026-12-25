@@ -1681,8 +1681,9 @@ local function drawLinks(town: Town)
 	if isStage(town.Host) then
 		return
 	end
-	local detail = if not town.Mine then 1 else LandStyle.Links.Detail[quality]
-	local changed = Links.Update(town.Links, town.State.Links, detail, town.Scale, town.Folder, function(id: GridId)
+	local detail = if town.Mine then LandStyle.Links.Detail[quality] else 0
+	local built = if town.Mine or town.Near then town.State.Links else nil
+	local changed = Links.Update(town.Links, built, detail, town.Scale, town.Folder, function(id: GridId)
 		return (carrierOf(town.Host, id))
 	end)
 	if changed then

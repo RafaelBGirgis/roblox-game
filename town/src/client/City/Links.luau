@@ -90,13 +90,15 @@ local function draw(link: string, level: number, detail: number, part: BasePart,
 	local ends = ENDS[link]
 	local to = farEnd(ends, part, far, scale)
 	local b = Kit.Sketch()
-	b.Detail = detail
-	if LinkConfig.Links[link].Look == "Bridge" then
+	b.Detail = math.max(1, detail)
+	if detail == 0 then
+		LinkShapes.Plain(b, ends.From, to, LinkConfig.Links[link].Look, level)
+	elseif LinkConfig.Links[link].Look == "Bridge" then
 		LinkShapes.Bridge(b, ends.From, to, level)
 	else
 		LinkShapes.Stairs(b, { ends.From, to }, level)
 	end
-	Kit.Reduce(b, detail)
+	Kit.Reduce(b, b.Detail)
 	local handle = Kit.Build(b, link, scale, CFrame.identity, part)
 	return { Handle = handle, Level = level, Detail = detail, Part = part, Far = far, To = to, Aimed = to }
 end
@@ -111,6 +113,7 @@ local function turn(from: Vector3, to: Vector3): CFrame
 	return CFrame.fromAxisAngle(axis / size, math.atan2(size, from:Dot(to)))
 end
 
+-- `detail`: 0 = a few plain pieces, else as for Kit.
 -- Brings what is drawn in line with `built` (state.Links): at most one is built per call. `carrier` finds a district's body
 -- part. True when something has changed.
 function Links.Update(

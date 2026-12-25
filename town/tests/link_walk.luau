@@ -77,7 +77,7 @@ local total = 0
 for _ in LinkConfig.Links do
 	total += 1
 end
-for detail = 1, 3 do
+for detail = 0, 3 do
 	for level = 1, #LinkConfig.Levels do
 		local built = {}
 		for link in LinkConfig.Links do
@@ -88,7 +88,7 @@ for detail = 1, 3 do
 			calls += 1
 			assert(calls <= total, "it never ends")
 		end
-		local most = if detail == 1 then 130 else 420
+		local most = ({ [0] = 16, 90, 160, 420 })[detail]
 		check(
 			`level {level} at detail {detail}`,
 			Links.Count(set) <= most and calls == total,

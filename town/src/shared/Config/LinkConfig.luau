@@ -17,7 +17,7 @@ export type Link = {
 	Order: number,
 }
 export type Level = {
-	Name: { Bridge: string, Stairs: string },
+	Name: { [string]: string }, -- by Look
 	Cost: { [string]: number },
 	Stock: number, -- so much more of everything the stores hold
 	Text: string,

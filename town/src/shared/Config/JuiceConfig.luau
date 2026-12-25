@@ -85,6 +85,7 @@ local Events: { [string]: string } = {
 	CastleUp = "Castle",
 	HeartGrew = "Stronger",
 	Powered = "Stronger",
+	Linked = "Unlock",
 }
 
 local JuiceConfig = {

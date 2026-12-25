@@ -282,11 +282,16 @@ local function links(b, frames)
 		local place = Grid.Place(id, Grid.Cell(id, column, row))
 		return if id == "Crown" then head * place else place
 	end
-	Shapes.Bridge(b, on("LeftShoulder", 19, 16), on("Crown", 2, 21), 1)
-	Shapes.Bridge(b, on("RightShoulder", 12, 16), on("Crown", 33, 21), 2)
-	Shapes.Bridge(b, on("LeftShoulder", 28, 32), on("RightShoulder", 3, 32), 2)
-	Shapes.Stairs(b, { on("LeftShoulder", 28, 33), on("Back", 9, 2) }, 1)
-	Shapes.Stairs(b, { on("RightShoulder", 3, 33), on("Back", 34, 2) }, 2)
+	local Config = Loader.Require("src/shared/Config/LinkConfig.luau")
+	for id, link in Config.Links do
+		local from, to = on(link.A, link.ColumnA, link.RowA), on(link.B, link.ColumnB, link.RowB)
+		local level = if string.find(id, "Right") then 2 else 1
+		if link.Look == "Bridge" then
+			Shapes.Bridge(b, from, to, level)
+		else
+			Shapes.Stairs(b, { from, to }, level)
+		end
+	end
 end
 local makers = {
 	moat = { Level = 4, Detail = "Full", Land = Maps.Moat(1), Paved = true },

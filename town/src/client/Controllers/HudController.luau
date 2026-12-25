@@ -17,6 +17,7 @@ local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
@@ -196,6 +197,13 @@ end
 local function packMass(part: string, more: boolean)
 	if mine() and not fighting then
 		Remotes.FireServer("PackMass", part, more)
+		Feel.Buzz("Place")
+	end
+end
+
+local function buildLink(link: string)
+	if mine() and not fighting then
+		Remotes.FireServer("BuildLink", link)
 		Feel.Buzz("Place")
 	end
 end
@@ -417,6 +425,10 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 		doneUntil = os.clock() + UiConfig.RequestDoneSeconds
 		refresh()
 		task.delay(UiConfig.RequestDoneSeconds + 0.05, refresh)
+	elseif kind == "Linked" and id and LinkConfig.Links[id] then
+		local link = LinkConfig.Links[id]
+		local level = LinkConfig.Levels[event.Amount or 1]
+		HudController.Toast(`{level.Name[link.Look]}: {link.Name}. Lead a street to both ends!`, "Good")
 	elseif kind == "Legend" then
 		HudController.Toast("A new story in your town book.", "Info")
 	elseif kind == "DistrictUnlocked" and event.Grid then
@@ -759,6 +771,7 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 		Pick = pickStone,
 		Pack = packMass,
+		Link = buildLink,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()

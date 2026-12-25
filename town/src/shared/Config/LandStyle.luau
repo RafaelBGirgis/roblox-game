@@ -106,13 +106,14 @@ local LandStyle = {
 	Links = {
 		Wide = 0.078, -- two people pass each other
 		Plank = 0.026,
-		Fine = { 0.3, 0.5, 0.8, 1 }, -- by detail: share of the planks and steps
+		Fine = { 0.2, 0.5, 0.8, 1 }, -- by detail: share of the planks and steps
+		Pieces = 4, -- of a bridge that is drawn plainly
 		Sag = 0.09, -- of a bridge's length
 		Top = 0.008, -- what one walks on, over the ground at its ends
 		Slack = 0.002, -- so far the head may move before a bridge follows
 		Step = 0.03,
 		Rise = 0.022,
-		Detail = { High = 3, Medium = 2, Low = 1 } :: { [QualityName]: number }, -- of the player's own; others' are plain
+		Detail = { High = 2, Medium = 1, Low = 0 } :: { [QualityName]: number }, -- of the player's own; others' are plain
 		Rope = rgb(206, 176, 124),
 		Chain = rgb(92, 92, 104),
 		Lantern = rgb(255, 214, 120),

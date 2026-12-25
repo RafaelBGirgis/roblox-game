@@ -156,6 +156,27 @@ function LinkShapes.Stairs(b: Kit.Sketch, places: { Vector3 }, level: number)
 	end
 end
 
+-- The same as a few plain pieces, for golems of others and slow devices
+function LinkShapes.Plain(b: Kit.Sketch, from: Vector3, to: Vector3, look: string, level: number)
+	local bridge = look == "Bridge"
+	local count = if bridge then LOOK.Pieces else 1
+	local sag = if bridge then LinkShapes.Sag((to - from).Magnitude, level) else 0
+	local color = if bridge then LAND.WoodLight elseif level < 2 then LAND.Rock else COLORS.Paved
+	for index = 1, count do
+		local near = LinkShapes.Along(from, to, (index - 1) / count, sag)
+		local far = LinkShapes.Along(from, to, index / count, sag)
+		local down = Vector3.new(0, if bridge then 0.002 else 0.02, 0)
+		b:Block(
+			LOOK.Wide,
+			if bridge then 0.02 else 0.05,
+			(far - near).Magnitude * 1.03,
+			CFrame.lookAt(near:Lerp(far, 0.5) - down, far - down),
+			color,
+			ON
+		)
+	end
+end
+
 -- A way into the caves: a stone arch in a hump of rock with two shut doors. `out` is where one comes out; the ground falls
 -- away there, so there are steps before it.
 function LinkShapes.Gate(b: Kit.Sketch, place: Vector3, out: Vector3)

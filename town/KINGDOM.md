@@ -296,3 +296,22 @@ new player sees none of the extra keys until they are useful (`CityUiConfig`, by
   row while the mouse or the cross moves on, and lays it out when let go (let go on the spot: one, as ever; Backspace or B drops the row).
   C or the right stick's click (ButtonR3): check mode on and off. T: take the building whose card is open in hand to move it (no gamepad key:
   the card's Move key). L or the left stick's click (ButtonL3): with a thing in hand lay it out as a plan, with empty hands open the list of plans.
+
+## Links
+
+Bridges and stairs join the towns on the golem's outside (`Config/LinkConfig`): stairs from each shoulder to the back, a
+bridge from shoulder to shoulder, and one from each shoulder to the crown. The player builds and improves them on the
+"Bridges" page of the town book, as soon as both towns are open; there is no unlock of their own.
+
+- State: `Links` (link → level), saved and sent like everything else. Remote `BuildLink`, event `Linked`.
+- `Grid` treats a built link like a way: roads run on over it, so shops, stores, schools and `Reach` count on both sides.
+  Both ends become road and can't be painted over. A town that only a link leads to is reached.
+- Level 2 adds stock to every good. It has chains, towers and lanterns, or laid steps.
+- `client/City/Links` draws them from `LinkShapes`; a bridge to the crown hangs on the torso and turns after the head, as
+  one piece. Others' golems and slow devices get a few plain pieces.
+- `Walks` finds ways over tunnels and links alike, part by part of a district; `CityPeople` shows who crosses. Nobody ends
+  an errand on a link.
+- `KingdomMaker` gives Old Moss and rivals every link that their streets lead to.
+- Raiding soldiers (`BoardingSim`) don't use links yet.
+
+Where the ways into the caves come out on a deck stands a stone gate with shut doors (`LinkShapes.Gate`).
