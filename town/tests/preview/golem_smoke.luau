@@ -24,10 +24,10 @@ type Zone = { Name: string, On: string, Low: any, High: any }
 local v = Vector3.new
 local ZONES: { Zone } = {
 	{ Name = "chest room", On = "UpperTorso", Low = v(-0.92, -1.1, -0.95), High = v(0.92, 0.76, 0.33) },
-	{ Name = "left shoulder", On = "UpperTorso", Low = v(-2.04, 1.08, -0.75), High = v(-0.75, 1.3, 0.75) },
-	{ Name = "right shoulder", On = "UpperTorso", Low = v(0.75, 1.08, -0.75), High = v(2.04, 1.3, 0.75) },
-	{ Name = "left roofs", On = "UpperTorso", Low = v(-2.04, 1.25, -0.75), High = v(-1.02, 1.9, 0.75) },
-	{ Name = "right roofs", On = "UpperTorso", Low = v(1.02, 1.25, -0.75), High = v(2.04, 1.9, 0.75) },
+	{ Name = "left shoulder", On = "UpperTorso", Low = v(-2.04, 1.43, -0.75), High = v(-0.75, 1.65, 0.75) },
+	{ Name = "right shoulder", On = "UpperTorso", Low = v(0.75, 1.43, -0.75), High = v(2.04, 1.65, 0.75) },
+	{ Name = "left roofs", On = "UpperTorso", Low = v(-2.04, 1.6, -0.75), High = v(-1.02, 2.25, 0.75) },
+	{ Name = "right roofs", On = "UpperTorso", Low = v(1.02, 1.6, -0.75), High = v(2.04, 2.25, 0.75) },
 	{ Name = "top shelf", On = "UpperTorso", Low = v(-1, 0.35, 0.5), High = v(1, 0.76, 0.97) },
 	{ Name = "middle shelf", On = "UpperTorso", Low = v(-1, -0.25, 0.97), High = v(1, 0.3, 1.33) },
 	{ Name = "low shelf", On = "UpperTorso", Low = v(-1, -0.85, 1.33), High = v(1, -0.3, 1.69) },

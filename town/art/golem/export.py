@@ -18,10 +18,11 @@ MOST = {"UpperTorso": 14000, "Head": 8000}
 LEAST = 260
 
 
-def main(folder, body, kind, light=None, fbx=None):
+def main(folder, body, kind, light=None, fbx=None, set="Golem", more={}, most=MOST):
+    """`set` and `more`: for art/golem/mass.py, another set of meshes, words to add to the line of each, and its most triangles."""
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
-    luau = f"{root}/src/shared/Config/GolemMeshData/{kind}.luau"
-    texts = pack.start("Golem" + kind)
+    luau = f"{root}/src/shared/Config/{set}MeshData/{kind}.luau"
+    texts = pack.start(set + kind)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rest = json.load(open(body))["Poses"]["Rest"]
@@ -39,7 +40,7 @@ def main(folder, body, kind, light=None, fbx=None):
         me.from_pydata(np.stack([V[:, 0], -V[:, 2], V[:, 1]], -1).tolist(), [], T.tolist())
         o = bpy.data.objects.new(key, me)
         bpy.context.collection.objects.link(o)
-        want = min(max(len(T) * SHARE, LEAST), MOST.get(key, 4000))
+        want = min(max(len(T) * SHARE, LEAST), most.get(key, 4000))
         m = o.modifiers.new("light", "DECIMATE")
         m.ratio = min(1, want / len(T))
         bpy.context.view_layer.update()
@@ -71,7 +72,7 @@ def main(folder, body, kind, light=None, fbx=None):
         count = len(thin.polygons)
         total += count
         f = lambda v: ", ".join(f"{x:.4f}".rstrip("0").rstrip(".") for x in v)
-        lines.append(f'\t{key} = {{ On = "{on}", At = v({f(at)}), Size = v({f(size)}) }}, -- {count} triangles')
+        lines.append(f'\t{key} = {{ On = "{on}", At = v({f(at)}), Size = v({f(size)}){more.get(key, "")} }}, -- {count} triangles')
         t = np.empty(count * 3, np.int32)
         thin.loops.foreach_get("vertex_index", t)
         t = t.reshape(-1, 3)

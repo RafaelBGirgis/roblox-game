@@ -2,6 +2,7 @@
 -- How weather looks on screen. Rates are particles per second and are cut on touch devices.
 local WeatherConfig = {
 	TouchShare = 0.45, -- of every rate, on phones and tablets
+	LowShare = 0.5, -- and of that, while the picture is drawn at Low
 
 	RainRate = 520,
 	RainSpeed = 120,

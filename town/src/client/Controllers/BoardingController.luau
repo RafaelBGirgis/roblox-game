@@ -20,7 +20,6 @@ local BattleLayout = require(Client:WaitForChild("Battle").BattleLayout)
 local BoardingFx = require(Client:WaitForChild("Boarding").BoardingFx)
 local BoardingLayout = require(Client.Boarding.BoardingLayout)
 local BoardingView = require(Ui.BoardingView)
-local Quality = require(Client:WaitForChild("Town").Quality)
 local Screen = require(Ui.Screen)
 local Settings = require(Ui.Settings)
 local Theme = require(Ui.Theme)
@@ -42,7 +41,6 @@ local snapshotAt = 0
 local mine: BoardingSim.SideView? = nil
 local fighting = false
 local barracksOpen = false
-local picker = Quality.new("Medium", "High")
 local quality = ""
 
 local function play(name: string)
@@ -303,9 +301,7 @@ end
 
 local shownAt = 0
 local function step(dt: number)
-	local wanted = Settings.GetQuality()
-	Quality.Step(picker, dt)
-	useQuality(if wanted == "Auto" then Quality.Name(picker) else wanted)
+	useQuality(Settings.Level())
 	BoardingFx.Step(dt)
 	local now = os.clock()
 	if fighting and now - shownAt > 0.15 then

@@ -71,7 +71,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Left Shoulder",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(-1.44, 1.08, 0),
+		Center = v(-1.44, 1.43, 0),
 		Columns = 30,
 		Rows = 34,
 		Faces = "Front",
@@ -88,7 +88,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Right Shoulder",
 		Kind = "Deck",
 		BodyPart = "UpperTorso",
-		Center = v(1.44, 1.08, 0),
+		Center = v(1.44, 1.43, 0),
 		Columns = 30,
 		Rows = 34,
 		Faces = "Front",
@@ -191,7 +191,7 @@ local Grids: { [GridId]: Grid } = {
 		Name = "Skull",
 		Kind = "Cave",
 		BodyPart = "Head",
-		Center = v(0, -0.42, 0.25),
+		Center = v(0, -0.4, 0.25),
 		Columns = 22,
 		Rows = 20,
 		Faces = "Back",
@@ -329,7 +329,7 @@ local Shells: { [GridId]: Shell } = {
 	RightArm = { Low = v(-0.28, -0.9, -0.52), High = v(0.84, 0.34, 0.18), Moves = ELBOW },
 	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE, Door = true },
 	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE, Door = true },
-	Skull = { Low = v(-0.62, -0.6, -0.11), High = v(0.62, 0.56, 0.57), Moves = {} },
+	Skull = { Low = v(-0.62, -0.58, -0.11), High = v(0.62, 0.58, 0.57), Moves = {} },
 }
 
 -- The hollow around the heart: open from birth, never filled, nothing is built in it.

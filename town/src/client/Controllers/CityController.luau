@@ -1990,13 +1990,6 @@ function relayout()
 	CityController.Relaid:Fire()
 end
 
--- From a cave to open land, and back, the screen is laid out anew.
-function Act.fitLayout()
-	if layout and (layout.City == true) == isCave(grid) then
-		relayout()
-	end
-end
-
 -- Caverns lie on the hero's stage alone (CAVERNS.md): from a golem's body they can't be planned in, and the camera would
 -- have nothing to look at. Says so, and whether that is so for this grid.
 function Act.isAway(id: GridId, quiet: boolean?): boolean
@@ -2007,6 +2000,13 @@ function Act.isAway(id: GridId, quiet: boolean?): boolean
 		toast(`{GridConfig.Grids[id].Name} lies deep inside your golem. Go in to build there!`, "Info")
 	end
 	return true
+end
+
+-- From a cave to open land, and back, the screen is laid out anew.
+function Act.fitLayout()
+	if layout and (layout.City == true) == isCave(grid) then
+		relayout()
+	end
 end
 
 function setGrid(id: GridId)

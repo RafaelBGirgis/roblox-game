@@ -223,7 +223,7 @@ wait(1)
 check(not hasKey(), "a key before there is a town")
 Controller.Open()
 check(not Controller.IsOpen(), "opened without a town")
-town = { Discoveries = {} }
+town = { Discoveries = {}, MostPeople = 1000, Totals = {} }
 push()
 check(hasKey(), "no key")
 wait(2)

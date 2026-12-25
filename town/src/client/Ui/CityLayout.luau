@@ -13,6 +13,7 @@ export type Hud = {
 	Book: Rect,
 	Settings: Rect,
 	Request: Rect,
+	Next: Rect, -- a thin line under it: what opens next, and how far it is
 	Warning: Rect,
 	Toasts: Rect,
 	Banner: Rect, -- a big moment; takes the place of request and warning
@@ -71,6 +72,7 @@ CityLayout.Tabs = 7
 CityLayout.Inset = 6 -- between a panel's edge and what is in it
 CityLayout.CardGap = 6
 CityLayout.Slots = 4
+CityLayout.NextHeight = 28
 CityLayout.BarHeight = 58 -- of the slim bar of the city view
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -132,7 +134,8 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	else
 		request = rect(EDGE, below, w - EDGE * 2, 70)
 	end
-	warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
+	local coming = rect(request.X, request.Y + request.H + 4, request.W, CityLayout.NextHeight)
+	warning = rect(request.X, coming.Y + coming.H + 8, request.W, ROW)
 
 	local stick: Rect?, jump: Rect? = nil, nil
 	local outside: Rect, inside: Rect
@@ -178,7 +181,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 			toasts = rect(warning.X, warning.Y, warning.W, 34)
 		elseif stick and CityLayout.Overlap(warning, stick) then
 			-- So low that a warning would lie under the left thumb: the two change places
-			toasts = rect(request.X, request.Y + request.H + GAP, request.W, 34)
+			toasts = rect(request.X, coming.Y + coming.H + 8, request.W, 34)
 			warning = rect(left, h - EDGE - ROW, width, ROW)
 		end
 		banner = rect(EDGE, below, request.W, 106)
@@ -214,6 +217,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		Book = book,
 		Settings = settings,
 		Request = request,
+		Next = coming,
 		Warning = warning,
 		Toasts = toasts,
 		Banner = banner,

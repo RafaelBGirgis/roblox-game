@@ -24,6 +24,8 @@ local Life = require(script.Parent.Kingdom.Life)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
 local Plans = require(script.Parent.Kingdom.Plans)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local Mass = require(script.Parent.Parent.Mass)
+local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
 local Save = require(script.Parent.Kingdom.Save)
@@ -80,6 +82,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Mood = 0.6,
 		Castle = { Rank = 0, Walls = 0, Moat = 0 },
 		Power = power,
+		Mass = {},
 		Expeditions = {},
 		Army = {},
 		Tier = 1,
@@ -728,6 +731,37 @@ function KingdomSim.BuyPower(state: KingdomState, id: string): (boolean, string?
 	Core.Pay(state, cost, 0)
 	state.Power[id] = (state.Power[id] or 0) + 1
 	table.insert(Core.Memory(state).Pending, { Kind = "Powered", Id = id, Amount = state.Power[id] })
+	return true, nil
+end
+
+-- Packs one more level of rock onto a part of the golem, or takes the topmost one off again for some of its stone.
+function KingdomSim.PackMass(state: KingdomState, part: string, more: boolean): (boolean, string?)
+	local config = MassConfig.Parts[part]
+	if config == nil then
+		return false, "There is no such part on you."
+	end
+	local level = state.Mass[part] or 0
+	if more then
+		local stone = Mass.Cost(level)
+		if stone == nil then
+			return false, `No more rock would hold on your {string.lower(config.Name)}.`
+		end
+		local allowed, reason = Core.CanPay(state, { Stone = stone }, 0)
+		if not allowed then
+			return false, reason
+		end
+		Core.Pay(state, { Stone = stone }, 0)
+		level += 1
+	else
+		local stone = Mass.Refund(level)
+		if stone == nil then
+			return false, `There is no packed rock on your {string.lower(config.Name)}.`
+		end
+		Core.Give(state, "Stone", stone)
+		level -= 1
+	end
+	state.Mass[part] = if level > 0 then level else nil
+	table.insert(Core.Memory(state).Pending, { Kind = "Packed", Id = part, Amount = level })
 	return true, nil
 end
 

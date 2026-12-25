@@ -287,7 +287,7 @@ local function quality(): "High" | "Medium" | "Low"
 	if chosen ~= "Auto" then
 		return chosen
 	end
-	return if Screen.Input() == "Touch" then "Low" else "Medium"
+	return if Screen.Input() == "Touch" or Settings.Level() == "Low" then "Low" else "Medium"
 end
 
 -- The golem's own body, more or less see-through, for this player only.

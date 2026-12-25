@@ -12,6 +12,7 @@ local Kit = require(script.Parent.Kit)
 local Shared = ReplicatedStorage.Shared
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemShape = require(Shared.Config.GolemShape)
 
 local GIANTS = "Giants" -- collision group made by BodyService: giants walk through each other
 local UP = Vector3.yAxis
@@ -70,11 +71,12 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 		part.Massless = true
 		return part
 	end
-	local function join(from: BasePart, to: BasePart)
+	local function join(from: BasePart, to: BasePart): Weld
 		local weld = Instance.new("Weld")
 		weld.Part0, weld.Part1 = from, to
 		weld.C0 = from.CFrame:ToObjectSpace(to.CFrame)
 		weld.Parent = to
+		return weld
 	end
 
 	local root = box("Root", CFrame.new(0, RivalBody.RootHeight, 0), Vector3.new(2, 2.4, 1.6), stone, hidden)
@@ -83,8 +85,9 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 	root.CollisionGroup = GIANTS
 	root.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 1)
 
+	local rest = Golem.Frames() -- from the root part, 3 above the soles
 	local torso = box("UpperTorso", CFrame.new(0, 3.2, 0), Vector3.new(2, 1.6, 1), stone, hidden)
-	local head = box("Head", CFrame.new(0, 4.6, 0), Vector3.new(1.2, 1.2, 1.2), stone, hidden)
+	local head = box("Head", rest.Head + UP * 3, Vector3.new(1.2, 1.2, 1.2), stone, hidden)
 	join(root, torso)
 	join(torso, head)
 	join(torso, box("LowerTorso", CFrame.new(0, 2.2, 0), Vector3.new(2, 0.4, 1), stone, hidden))
@@ -105,27 +108,48 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 		limbs[id] = motor
 	end
 	for _, side in { -1, 1 } do
-		-- The joints of an R15 body
-		limb(if side < 0 then "LeftArm" else "RightArm", Vector3.new(side, 3.763, 0), Vector3.new(1, 1.95, 1))
-		limb(if side < 0 then "LeftLeg" else "RightLeg", Vector3.new(side * 0.5, 2, 0), Vector3.new(1, 2, 1))
+		-- The joints of a golem
+		local arm, leg = GolemShape.Hunch.RightShoulder.X + 1, GolemShape.Hunch.RightHip.X + 0.5
+		limb(if side < 0 then "LeftArm" else "RightArm", Vector3.new(side * arm, 3.763, 0), Vector3.new(1, 2.19, 1))
+		limb(if side < 0 then "LeftLeg" else "RightLeg", Vector3.new(side * leg, 2, 0), Vector3.new(1, 2, 1))
 	end
 
 	model:SetAttribute("ChestDoor", GolemConfig.DoorShut)
-	local shell = Golem.Dress(model, scale, kind, look)
-	Golem.SetLids(shell, scale, LIDS, FROWN)
-	local eyes: { BasePart } = {}
+	local eyes: { BasePart } = {} -- RivalService colours them; the list stays the same when the body changes
+	local function dress(): boolean
+		local shell = Golem.Dress(model, scale, kind, look)
+		Golem.SetLids(shell, scale, LIDS, FROWN)
+		table.clear(eyes)
+		for _, eyeName in { "EyeLeft", "EyeRight" } do
+			local eye = shell:FindFirstChild(eyeName)
+			if eye and eye:IsA("BasePart") then
+				table.insert(eyes, eye)
+			end
+		end
+		return shell:GetAttribute(Golem.Sculpted) == true
+	end
+	local sculpted = dress()
+	-- War paint: two strokes down each cheek. The sculpted face stands further out
+	local function cheek(further: boolean): number
+		return if further then -1.87 else -1.155
+	end
+	local strokes: { Weld } = {}
 	for _, side in { -1, 1 } do
-		local eye = shell:FindFirstChild(if side < 0 then "EyeLeft" else "EyeRight")
-		if eye and eye:IsA("BasePart") then
-			table.insert(eyes, eye)
-		end
-		-- War paint: two strokes down each cheek
 		for stroke = 0, 1 do
-			local out = if shell:GetAttribute(Golem.Sculpted) then -1.12 + stroke * 0.07 else -0.655
-			local at = CFrame.new(side * (0.42 + stroke * 0.13), 4.27 + stroke * 0.03, out)
+			local at = CFrame.new(side * (0.5 + stroke * 0.13), 4.2 + stroke * 0.03, cheek(sculpted))
 				* CFrame.Angles(0, 0, side * 0.2)
-			join(head, box("Paint", at, Vector3.new(0.075, 0.3, 0.07), paint, {}))
+			table.insert(strokes, join(head, box("Paint", at, Vector3.new(0.075, 0.3, 0.07), paint, {})))
 		end
+	end
+	if not sculpted then
+		-- The first giant of its kind asks for the meshes, which come a little later
+		Golem.WhenSculpted(kind, function()
+			if model.Parent and dress() then
+				for _, weld in strokes do
+					weld.C0 = CFrame.new(0, 0, (cheek(true) - cheek(false)) * scale) * weld.C0
+				end
+			end
+		end)
 	end
 
 	for _, item in model:GetDescendants() do

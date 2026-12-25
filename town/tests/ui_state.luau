@@ -37,6 +37,7 @@ return function(Loader: any)
 			Mood = 0.6,
 			Castle = { Rank = 0, Walls = 0, Moat = 0 },
 			Power = {},
+			Mass = {},
 			Expeditions = {},
 			Tier = 1,
 			Culture = {},

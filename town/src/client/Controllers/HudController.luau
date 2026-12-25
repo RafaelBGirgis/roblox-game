@@ -2,6 +2,7 @@
 -- Turns the state of this player's kingdom and its events into what the HUD shows: people, goods, the request, one warning
 -- at most, big moments one at a time, the kingdom sheet, the town book and settings. Other parts of the game put their own
 -- key on it with HudController:AddButton.
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -23,6 +24,7 @@ local Remotes = require(Shared.Remotes)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
+local Unlocks = require(Shared.Unlocks)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local BookView = require(Ui.BookView)
@@ -74,6 +76,7 @@ local celebrating = false
 
 local known: BookView.Fresh? = nil -- everything the book held when we last looked
 local fresh: BookView.Fresh = {} -- found since, and not read yet
+local packed: { [string]: number }? = nil -- levels of rock on each part when we last looked
 local reading: string? = nil -- the page of the book that is open
 local stone: { Kind: string, Until: number }? = nil -- picked just now, the server has not said yes yet
 
@@ -102,6 +105,38 @@ end
 local function progressOf(kind: string): number
 	local state = mine()
 	return if state then KingdomSim.CultureProgress(state, kind) else 0
+end
+
+-- Which part of the body stands for a part of MassConfig that has just grown
+local GROWS = {
+	LeftArm = "LeftLowerArm",
+	RightArm = "RightLowerArm",
+	LeftLeg = "LeftLowerLeg",
+	RightLeg = "RightLowerLeg",
+	Belly = "LowerTorso",
+	Head = "Head",
+}
+
+-- Rock that was packed on is heard and seen where it lands
+local function feelMass(state: State)
+	local before, now = packed, table.clone(state.Mass or {})
+	packed = now
+	local juice: any = controllers.JuiceController
+	if before == nil or juice == nil then
+		return
+	end
+	for id, level in now do
+		if level <= (before[id] or 0) then
+			continue
+		end
+		for _, host in CollectionService:GetTagged("TownHost") do
+			local part = host:FindFirstChild(GROWS[id] or "")
+			local scale = host:GetAttribute("BodyScale")
+			if host:GetAttribute("TownId") == Players.LocalPlayer.UserId and part and part:IsA("BasePart") then
+				juice.Play("Mass", { At = CFrame.new(part.Position), Size = (tonumber(scale) or 4) * 1.5 })
+			end
+		end
+	end
 end
 
 -- Compares the book with what it held before. What a town has when it first arrives here is not news.
@@ -137,6 +172,7 @@ local function updateBook(state: State)
 	end
 	view.SetDot(news)
 	book.Set(pages, fresh)
+	feelMass(state)
 end
 
 -- Shows at once; the body follows when the server agrees.
@@ -155,6 +191,13 @@ local function pickStone(kind: string)
 			updateBook(now)
 		end
 	end)
+end
+
+local function packMass(part: string, more: boolean)
+	if mine() and not fighting then
+		Remotes.FireServer("PackMass", part, more)
+		Feel.Buzz("Place")
+	end
 end
 
 local function forgetPage()
@@ -210,7 +253,7 @@ local function refresh()
 	view.SetGoods(CityWords.Bar(state, if layout then layout.GoodsShown else 4))
 	view.SetCastle(if castle then state.Castle.Rank else nil)
 	if battleKey then
-		battleKey.SetVisible(CityWords.Most(state) >= CityUiConfig.BattleFrom)
+		battleKey.SetVisible(Unlocks.IsOpen(state, "Battle"))
 	end
 	if deepKey then
 		deepKey.SetVisible(CityWords.ShowsDeep(state))
@@ -225,6 +268,7 @@ local function refresh()
 	warning = warn(CityWords.Warning(state), os.clock())
 	view.SetWarning(if warning then warning.Text else nil, if warning then warning.Icon else "Alert")
 	showRequest(state)
+	view.SetNext(CityWords.Next(state))
 	showWayIn(state)
 	updateBook(state)
 	if open == "Kingdom" then
@@ -497,6 +541,19 @@ function HudController.OpenSheet(page: CitySheet.Page?)
 end
 
 -- Any sheet, also those of expeditions and soldiers.
+-- Something of the way through the game has just opened (UnlockController).
+function HudController.Opened(step: Unlocks.Step)
+	celebrate("Growth", {
+		Over = "Something new is open!",
+		Title = `{step.Name}!`,
+		Sub = step.Text,
+		Seconds = UiConfig.StorySeconds,
+		Color = Theme.Sky,
+		Confetti = true,
+		Icon = step.Icon,
+	})
+end
+
 function HudController.IsSheetOpen(): boolean
 	local trips, soldiers = controllers.ExpeditionController, controllers.BoardingController
 	return open ~= nil or (trips ~= nil and trips.IsOpen()) or (soldiers ~= nil and soldiers.IsOpen())
@@ -612,6 +669,9 @@ function HudController:Init(loaded: { [string]: any })
 		Request = function()
 			controllers.CityController.ShowRequest()
 		end,
+		Path = function()
+			show("Kingdom", "Path")
+		end,
 		Warning = function()
 			local now = warning
 			if now and now.Building and now.Key == "Road" then
@@ -688,6 +748,7 @@ function HudController:Init(loaded: { [string]: any })
 			controllers.StageController.Preview(kind, viewport)
 		end,
 		Pick = pickStone,
+		Pack = packMass,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()
@@ -716,7 +777,7 @@ function HudController:Start()
 		if name == "Quality" then
 			menu.SetQuality(value)
 			applyQuality()
-		else
+		elseif name ~= "Level" then
 			menu.SetSwitch(name, value)
 		end
 	end)
