@@ -36,6 +36,7 @@ env.task = {
 		fn(...)
 	end,
 	wait = function() end,
+	delay = function() end,
 }
 local rolls = 5
 local function roll()

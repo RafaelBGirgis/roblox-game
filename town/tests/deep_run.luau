@@ -60,6 +60,9 @@ Loader.Replace("src/shared/MeshKit.luau", {
 })
 Loader.Replace("src/shared/Meshes.luau", {
 	Want = function() end,
+	Get = function()
+		return nil
+	end,
 	Find = function()
 		return nil
 	end,
