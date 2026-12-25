@@ -45,6 +45,9 @@ local Rules = {
 	HealAfter = 6,
 	LiftHeal = 5, -- times as fast in the light of a lift
 	BodyRadius = 5,
+	-- With a wall behind it the camera comes right up to the golem's back: nearer than From the body fades, so that
+	-- the way ahead stays in sight
+	BodyFade = { From = 30, To = 12, Most = 0.85 },
 
 	Hit = { Reach = 15, Angle = 75, Cooldown = 0.42, Most = 3, Knock = 9, Stun = 0.35 },
 	-- Every third blow in a row is a big one

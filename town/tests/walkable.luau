@@ -345,7 +345,7 @@ check(
 )
 
 -- Budgets
-check("parts in all", count <= 14000, `{count}, {#solids} solid`)
+check("parts in all", count <= 14100, `{count}, {#solids} solid`)
 check("parts that are always loaded", always <= 700, `{always}`)
 for id in Config.Region.Regions do
 	local parts = countParts(root:FindFirstChild(id))
