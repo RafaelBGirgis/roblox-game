@@ -266,7 +266,44 @@ function Grid.Shelf(id: GridId, row: number): number
 	return if shelf then (row - 1) // shelf.Rows else 0
 end
 
--- The middle of a cell's floor, from the centre of the grid's BodyPart
+-- Hills are the caps of flattened balls, a little wider than what shows of them: one part draws one of them.
+export type Mound = { Column: number, Row: number, Size: Vector3, Middle: number } -- Middle: its height over the ground
+local WIDER = 1.05
+local TALLER = 1 / (1 - math.sqrt(1 - 1 / WIDER ^ 2)) -- half the ball's height, in heights of what shows
+
+function Grid.Mounds(id: GridId): { Mound }
+	local mounds: { Mound } = {}
+	for _, hill in GridConfig.Hills[id] or {} do
+		local half = hill.Up * TALLER
+		table.insert(mounds, {
+			Column = hill.Column,
+			Row = hill.Row,
+			Size = Vector3.new(hill.Wide * 2 * WIDER * CELL, half * 2, hill.Deep * 2 * WIDER * CELL),
+			Middle = hill.Up - half,
+		})
+	end
+	return mounds
+end
+
+-- How high a place on a deck lies over its flat ground, in body units; also between the middles of cells. 0 in caves.
+function Grid.Rise(id: GridId, column: number, row: number): number
+	return math.max(0, Grid.Skin(id, column, row))
+end
+
+-- The same, but goes on below the flat ground, where a hill's foot would fill a river bed. Far from any hill: -1.
+function Grid.Skin(id: GridId, column: number, row: number): number
+	local most = -1
+	for _, hill in GridConfig.Hills[id] or {} do
+		local x, z = (column - hill.Column) / hill.Wide, (row - hill.Row) / hill.Deep
+		local far = x * x + z * z
+		if far < WIDER ^ 2 then
+			most = math.max(most, hill.Up * (1 - TALLER * (1 - math.sqrt(1 - far / WIDER ^ 2))))
+		end
+	end
+	return most
+end
+
+-- The middle of a cell's floor, on its hill if there is one, from the centre of the grid's BodyPart
 function Grid.Place(id: GridId, cell: number): Vector3
 	local config, shape = GridConfig.Grids[id], shapes[id]
 	local column, row = (cell - 1) % shape.Columns + 1, (cell - 1) // shape.Columns + 1
@@ -277,7 +314,7 @@ function Grid.Place(id: GridId, cell: number): Vector3
 	local step, shelf = Grid.Shelf(id, row), config.Shelf
 	return Vector3.new(
 		x,
-		config.Center.Y - (if shelf then shelf.Drop * step else 0),
+		config.Center.Y - (if shelf then shelf.Drop * step else 0) + Grid.Rise(id, column, row),
 		config.Center.Z + (row - (shape.Rows + 1) / 2) * CELL + (if shelf then shelf.Out * step else 0)
 	)
 end

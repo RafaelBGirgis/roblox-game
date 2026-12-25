@@ -295,6 +295,44 @@ local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top:
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
+-- Gentle hills on the decks, the same on every golem. Nothing is forbidden on them: a building stands as high as its middle
+-- cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there (cells), Up its
+-- height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
+export type Hill = { Column: number, Row: number, Wide: number, Deep: number, Up: number }
+local function hill(column: number, row: number, wide: number, deep: number, up: number): Hill
+	return { Column = column, Row = row, Wide = wide, Deep = deep, Up = up }
+end
+local SHOULDER: { Hill } = {
+	hill(11.4, 26, 7.6, 7.2, 0.13), -- the outer back corner, with a knoll on it
+	hill(11, 26.8, 4.8, 4.6, 0.155),
+	hill(22.2, 8.5, 7.4, 7, 0.13),
+	hill(8.5, 9, 6.8, 6.4, 0.105),
+	hill(23.5, 27.5, 6, 5.6, 0.09),
+}
+local function mirrored(hills: { Hill }, columns: number): { Hill }
+	local result: { Hill } = {}
+	for index, one in hills do
+		result[index] = hill(columns + 1 - one.Column, one.Row, one.Wide, one.Deep, one.Up)
+	end
+	return result
+end
+local Hills: { [GridId]: { Hill } } = {
+	LeftShoulder = SHOULDER,
+	RightShoulder = mirrored(SHOULDER, Grids.RightShoulder.Columns),
+	Back = { -- each on one terrace
+		hill(10, 6.5, 8, 3.4, 0.055),
+		hill(33, 6.3, 7, 3.4, 0.06),
+		hill(9, 16.8, 7.5, 3.4, 0.06),
+		hill(35, 16.6, 6.5, 3.6, 0.055),
+		hill(21, 26.8, 9, 3.4, 0.055),
+	},
+	Crown = {
+		hill(18, 15.5, 8.5, 7.5, 0.085), -- for a castle
+		hill(11, 30, 5, 2.6, 0.045),
+		hill(24.5, 30, 5, 2.6, 0.04),
+	},
+}
+
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
 type Chance = { Id: Secret, Share: number }
@@ -326,5 +364,6 @@ return table.freeze({
 	Heart = table.freeze(Heart),
 	Start = table.freeze(Start),
 	Paths = table.freeze(Paths),
+	Hills = table.freeze(Hills),
 	Secrets = table.freeze(Secrets),
 })

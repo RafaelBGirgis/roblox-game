@@ -110,6 +110,41 @@ return function(h)
 		end
 	end)
 
+	test("hills are gentle, keep to their terrace and off the ways and the edges", function()
+		for id in GridConfig.Hills do
+			local config, high = Grid.Of(id), 0
+			check(config.Kind == "Deck", id)
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				local rise = Grid.Rise(id, column, row)
+				high = math.max(high, rise)
+				if Grid.IsWay(id, cell) or column == 1 or row == 1 or column == config.Columns or row == config.Rows then
+					check(rise < 0.012, `{id} {column}, {row}: {rise}`)
+				end
+				if column < config.Columns then
+					local step = math.abs(Grid.Rise(id, column + 1, row) - rise)
+					check(step < 0.048, `{id} {column}, {row}: a step of {step}`)
+				end
+				if row < config.Rows and Grid.Shelf(id, row) == Grid.Shelf(id, row + 1) then
+					local step = math.abs(Grid.Rise(id, column, row + 1) - rise)
+					check(step < 0.048, `{id} {column}, {row}: a step of {step}`)
+				elseif row < config.Rows then
+					check(rise < 0.012 and Grid.Rise(id, column, row + 1) < 0.012, `{id} {row}: over the brink`)
+				end
+			end
+			check(high > 0.03, `{id} is flat`)
+			-- What a building stands on differs little from its middle
+			for _, hill in Grid.Mounds(id) do
+				check(hill.Middle < 0 and hill.Size.Y > 0)
+			end
+		end
+		expect(Grid.Rise("Chest", 20, 20)).toBe(0)
+		for cell = 1, Grid.Count("LeftShoulder") do
+			local column, row = Grid.At("LeftShoulder", cell)
+			expect(Grid.Rise("RightShoulder", 31 - column, row)).toBeNear(Grid.Rise("LeftShoulder", column, row), 1e-9)
+		end
+	end)
+
 	test("the left shoulder is joined from birth, so that a first house can stand there", function()
 		local state = fresh()
 		expect(Grid.Reached(state)).toEqual({ Chest = true, LeftShoulder = true })

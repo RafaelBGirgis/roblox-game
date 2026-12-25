@@ -11,6 +11,8 @@ local Kit = require(script.Parent.Parent.Town.Kit)
 
 type GridId = GridConfig.GridId
 
+-- First and last column, first and last row, and the plot
+export type Stand = { C1: number, C2: number, R1: number, R2: number, Plot: number }
 -- Everything the look of one grid depends on
 export type View = {
 	Id: GridId,
@@ -20,6 +22,7 @@ export type View = {
 	TownId: number,
 	Taken: { [number]: string }, -- cell → kind of the building on it
 	Paved: boolean, -- roads are laid with stone
+	Stands: { Stand }?, -- the ground of every building
 }
 export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }
 -- The corner of an area where its edge turns inwards, to be cut off: the cell, which corner, and how long the legs are

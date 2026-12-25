@@ -52,11 +52,24 @@ local LandStyle = {
 	},
 	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
 
+	Hills = {
+		Sample = 0.5, -- cells between two looks at the ground under a road
+		Close = 0.005, -- how far a straight piece may be off it
+		Foot = 1.04, -- the darker ground round a hill, times the hill
+		FootHigh = 0.91,
+		Top = 0.93, -- the lighter ground on top, times the hill
+		TopOver = 0.003,
+		Steep = 0.022, -- a slope from cell to cell from which rock shows
+		StandColor = rgb(176, 166, 150), -- the base under a building on a slope
+		EdgeEvery = 0.2,
+		EdgeOut = { 0.02, 0.1 }, -- how far the meadow hangs over a deck's edge
+	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
 	LadderOut = 0.075, -- from the middle of a terrace's last cell to the top of the ladder down
 	Reeds = 0.9, -- of 1: a dice over this grows something
 	TreeFrom = 0.72,
+	RockFrom = 0.4, -- on a steep slope
 	MeadowFrom = 0.58,
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).

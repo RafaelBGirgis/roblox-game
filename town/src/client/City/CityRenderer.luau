@@ -32,6 +32,7 @@ local City = script.Parent
 local CaveLand = require(City.CaveLand)
 local DeckLand = require(City.DeckLand)
 local Detail = require(City.Detail)
+local Hills = require(City.Hills)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
 local Models = require(City.Models)
@@ -129,6 +130,7 @@ type Town = {
 local CityRenderer = {}
 
 local CELL = GridConfig.Cell
+local CAVE_LOOKS = 12 -- between the face of the rock and the middle of a room, for picking
 local ORDER: { GridId } = {}
 for id in GridConfig.Grids do
 	table.insert(ORDER, id)
@@ -324,6 +326,23 @@ local function readSpots(town: Town, id: GridId): string
 	return spots
 end
 
+-- The ground each building of a deck covers, for the stone base under it on a slope
+local function standsOf(buildings: { [any]: any }, id: GridId): { Land.Stand }
+	local stands: { Land.Stand } = {}
+	for _, building in buildings do
+		if building.Grid == id and CityConfig[building.Kind] then
+			local stand = { C1 = math.huge, C2 = 0, R1 = math.huge, R2 = 0, Plot = building.Plot }
+			for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
+				local column, row = Grid.At(id, cell)
+				stand.C1, stand.C2 = math.min(stand.C1, column), math.max(stand.C2, column)
+				stand.R1, stand.R2 = math.min(stand.R1, row), math.max(stand.R2, row)
+			end
+			table.insert(stands, stand)
+		end
+	end
+	return stands
+end
+
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
 	local land = state.Land[id]
@@ -336,6 +355,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+		Stands = if GridConfig.Grids[id].Kind == "Deck" then standsOf(state.Buildings, id) else nil,
 	}
 	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
 end
@@ -1772,15 +1792,16 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 				continue -- from behind
 			end
 			local cells = cellsOf(town, id)
-			-- The face of the rock first, then the middle of the room
-			for _, plane in { CaveLand.Spot(id, 1).Z, grid.Center.Z } do
-				local t = (plane - from.Z) / dir.Z
+			-- The first rock from the face to the middle of the room, which may be a room's ceiling; else what lies there
+			local face, middle = CaveLand.Spot(id, 1).Z, grid.Center.Z
+			for step = 0, CAVE_LOOKS do
+				local t = (face + (middle - face) * step / CAVE_LOOKS - from.Z) / dir.Z
 				local place = from + dir * t
-				local cell = if t > 0 then Grid.CellAt(id, Vector3.new(place.X, place.Y, grid.Center.Z)) else nil
+				local cell = if t > 0 then Grid.CellAt(id, Vector3.new(place.X, place.Y, middle)) else nil
 				if cell == nil or t >= best then
 					continue
 				end
-				if not Land.IsDug(cells, cell) or plane == grid.Center.Z then
+				if not Land.IsDug(cells, cell) or step == CAVE_LOOKS then
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end
@@ -1789,7 +1810,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 			local shelf = grid.Shelf
 			for step = 0, if shelf then math.ceil(grid.Rows / shelf.Rows) - 1 else 0 do
 				local height = grid.Center.Y - (if shelf then shelf.Drop * step else 0)
-				local t = (height - from.Y) / dir.Y
+				local t = Hills.Hit(id, from, dir, (height - from.Y) / dir.Y)
 				if t <= 0 or t >= best then
 					continue
 				end
