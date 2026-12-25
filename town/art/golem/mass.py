@@ -1,4 +1,4 @@
-"""The rock that players pack onto their golem (MassConfig): more boulders over arms, legs, belly and head, as meshes of their own
+"""The rock that players pack onto their golem (MassConfig): more boulders over arms, legs, belly, back and head, as meshes of their own
 that sit over the body of sculpt.py. The game makes them grow out of it, level by level (Shared/GolemMass).
 
     python3 art/golem/mass.py make body.json out/ Fieldstone       models them as big as they get, and exports them,
@@ -66,6 +66,14 @@ def belly(f, d):
         f.join(f.ell((s * 0.92, -0.62, -0.45), (0.38, 0.62, 0.86)), 0.25)
 
 
+def back(f, d):
+    """Below the town behind his shoulders, down to the hips; steep, so that ledges find room"""
+    f.join(f.ell((0, -0.1, 0.72), (1.42, 0.88, 0.98)), 0.02)
+    f.join(f.ell((-0.72, 0.08, 0.96), (0.76, 0.74, 0.76)), 0.2)
+    f.join(f.ell((0.76, -0.06, 0.98), (0.72, 0.8, 0.76)), 0.2)
+    f.join(f.ell((0.06, -0.78, 0.74), (1.2, 0.52, 0.84)), 0.25)
+
+
 def head(f, d):
     y = 1.6
     f.Y, f.Z = f.Y - S.HEAD_Y, f.Z - S.HEAD_Z
@@ -84,6 +92,7 @@ def head(f, d):
 # units, or nothing for the middle of the body's own mesh)
 MESHES = {
     "MassBelly1": (belly, "LowerTorso", ((0.5, 0.5, 1.0), (0.5, 0.7, 0.5)), (0, -1.0, -0.25)),
+    "MassBack1": (back, "UpperTorso", ((0, 0.3, 0), (0, 0, 0)), (0, -0.2, 0.6)),
     "MassHead1": (head, "Head", ((0.1, 0.2, 0.3), (0.1, 0, 0)), (0, 1.4, -1.15)),
 }
 for side, sign in (("Left", -1), ("Right", 1)):
@@ -97,7 +106,7 @@ for side, sign in (("Left", -1), ("Right", 1)):
 
 
 SCATTERED = set()
-LIGHT = (450, 1000, 1200)  # triangles of the light meshes: upper limbs, other limbs, belly and head
+LIGHT = (450, 1000, 1200)  # triangles of the light meshes: upper limbs, other limbs, belly, back and head
 
 
 def solid(V, T, *more):
@@ -177,7 +186,7 @@ def inside(kind, on, V):
 
     P, F, count = [], [], 0
     text = open(f"{ROOT}/src/shared/Config/GolemMeshData/{kind}.luau").read()
-    for name, part, at in re.findall(r'\t(\w+) = \{ On = "(\w+)", At = v\((.*?)\)', text, re.S):
+    for name, part, at in re.findall(r'\t(\w+) = \{\s+On = "(\w+)",\s+At = v\((.*?)\)', text, re.S):
         if part == on and not name.startswith("Door"):
             v, t, *_ = light.read(f"{ROOT}/src/server/Sculpture/Golem{kind}", name)
             P.append(v + [float(x) for x in at.split(",")])
