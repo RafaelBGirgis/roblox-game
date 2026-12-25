@@ -4,7 +4,7 @@ from scipy.spatial import ConvexHull, cKDTree
 
 from model import *
 
-STONE = "Rock BigRock Boulder Pebbles".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Rock BigRock Boulder Pebbles".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 DARK = BARK_LOW

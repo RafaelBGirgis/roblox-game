@@ -25,7 +25,7 @@ return table.freeze({
 		Size = v(36.292, 68.934, 29.242),
 		At = v(2.85, 32.267, 1.504),
 		Tris = 600,
-		Color = c(194, 161, 123),
+		Color = c(194, 162, 123),
 	},
 	HollowTower_glow = {
 		Size = v(15.415, 59.75, 10.278),

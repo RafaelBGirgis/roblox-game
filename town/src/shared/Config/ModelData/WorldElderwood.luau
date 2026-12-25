@@ -3,11 +3,11 @@
 local v, c = Vector3.new, Color3.fromRGB
 
 return table.freeze({
-	BrookLeaves = { Size = v(22.722, 15.445, 20.97), At = v(2.599, 6.642, 0.246), Tris = 160, Color = c(103, 163, 72) },
-	BrookRoot = { Size = v(38.395, 14.897, 8.166), At = v(0.005, 3.313, -0.919), Tris = 130, Color = c(162, 147, 109) },
+	BrookLeaves = { Size = v(22.722, 15.445, 20.97), At = v(2.599, 6.642, 0.246), Tris = 160, Color = c(99, 162, 70) },
+	BrookRoot = { Size = v(38.395, 14.897, 8.166), At = v(0.005, 3.313, -0.919), Tris = 130, Color = c(162, 146, 108) },
 	Burrow = { Size = v(12.439, 4.934, 12.767), At = v(0.105, 1.403, -0.052), Tris = 89, Color = c(168, 124, 68) },
 	Cone = { Size = v(2.989, 5, 2.705), At = v(0, 0, 0), Tris = 70, Color = c(191, 132, 73) },
-	DanceStump = { Size = v(87.449, 60.607, 83.876), At = v(5.594, 26.303, 0), Tris = 470, Color = c(176, 142, 103) },
+	DanceStump = { Size = v(87.449, 60.607, 83.876), At = v(5.594, 26.303, 0), Tris = 470, Color = c(175, 141, 102) },
 	DanceStump_glow = {
 		Size = v(42.619, 13.4, 40.051),
 		At = v(0.644, 9.7, -7.448),
@@ -20,7 +20,7 @@ return table.freeze({
 		Size = v(86.888, 137.569, 76.132),
 		At = v(-0.923, 63.816, -2.452),
 		Tris = 1060,
-		Color = c(147, 141, 81),
+		Color = c(146, 141, 81),
 	},
 	ElderRound = {
 		Size = v(97.403, 136.462, 84.056),
@@ -38,13 +38,13 @@ return table.freeze({
 		Neon = true,
 	},
 	Fallen = { Size = v(112.631, 32.596, 24.028), At = v(-5.716, 11.335, -0.816), Tris = 300, Color = c(153, 140, 101) },
-	FernBed = { Size = v(38.19, 19.148, 47.369), At = v(0.018, 8.09, -0.017), Tris = 205, Color = c(124, 175, 72) },
+	FernBed = { Size = v(38.19, 19.148, 47.369), At = v(0.018, 8.09, -0.017), Tris = 205, Color = c(124, 175, 71) },
 	Hoard = { Size = v(26.516, 17.495, 29.833), At = v(2.337, 7.352, 0.377), Tris = 230, Color = c(151, 110, 63) },
 	HollowTree = {
 		Size = v(107.329, 140.302, 103.604),
 		At = v(-7.047, 65.323, 1.217),
 		Tris = 880,
-		Color = c(145, 126, 85),
+		Color = c(144, 125, 82),
 	},
 	HollowTree_glow = {
 		Size = v(47.516, 68.4, 52.996),
@@ -53,7 +53,7 @@ return table.freeze({
 		Color = c(255, 216, 138),
 		Neon = true,
 	},
-	Lantern = { Size = v(2.6, 15.605, 4.774), At = v(0, 6.777, -1.187), Tris = 94, Color = c(199, 155, 115) },
+	Lantern = { Size = v(2.6, 15.605, 4.774), At = v(0, 6.777, -1.187), Tris = 94, Color = c(196, 150, 105) },
 	Lantern_glow = {
 		Size = v(2.5, 2.5, 2.165),
 		At = v(0, 11.4, -2.6),
@@ -70,12 +70,12 @@ return table.freeze({
 		Neon = true,
 	},
 	MoonCap = { Size = v(31.853, 41.495, 31.698), At = v(0.191, 19.039, -1.885), Tris = 178, Color = c(184, 189, 213) },
-	MossMound = { Size = v(41.372, 13.016, 36.244), At = v(-0.571, 3.98, -0.432), Tris = 120, Color = c(132, 185, 70) },
+	MossMound = { Size = v(41.372, 13.016, 36.244), At = v(-0.571, 3.98, -0.432), Tris = 120, Color = c(125, 181, 63) },
 	MushroomFamily = {
 		Size = v(35.562, 31.325, 33.056),
 		At = v(1.737, 15.283, -2.253),
 		Tris = 350,
-		Color = c(213, 191, 164),
+		Color = c(213, 190, 163),
 	},
 	MushroomFamily_glow = {
 		Size = v(8.261, 5.65, 1.386),
@@ -96,7 +96,7 @@ return table.freeze({
 	SawBlade = { Size = v(1.2, 12.356, 12.674), At = v(0, -0.322, 0), Tris = 70, Color = c(194, 161, 162) },
 	SawFlag = { Size = v(14.24, 49.192, 2.494), At = v(5.88, 23.562, 0), Tris = 70, Color = c(209, 127, 85) },
 	SawFlag_glow = { Size = v(3.2, 3.2, 2.771), At = v(0.2, 46, -0), Tris = 36, Color = c(255, 217, 138), Neon = true },
-	Sawmill = { Size = v(40.749, 15.536, 13.607), At = v(-7.451, 7.768, -2.384), Tris = 200, Color = c(171, 132, 101) },
+	Sawmill = { Size = v(40.749, 15.536, 13.607), At = v(-7.451, 7.768, -2.384), Tris = 200, Color = c(170, 130, 98) },
 	Sawmill_glow = {
 		Size = v(2.64, 2.4, 0.5),
 		At = v(-23.42, 4.4, -7.6),
@@ -104,7 +104,7 @@ return table.freeze({
 		Color = c(255, 217, 138),
 		Neon = true,
 	},
-	Shy = { Size = v(3.468, 3.159, 3.033), At = v(0, 3.98, -1.017), Tris = 56, Color = c(102, 140, 61) },
+	Shy = { Size = v(3.468, 3.159, 3.033), At = v(0, 3.98, -1.017), Tris = 56, Color = c(94, 136, 51) },
 	Shy_glow = { Size = v(5, 6.6, 5), At = v(0, 3.3, 0), Tris = 80, Color = c(255, 255, 255), Neon = true },
 	TinyLanterns = { Size = v(20.96, 5.045, 0.759), At = v(0, 1.703, -0.1), Tris = 84, Color = c(149, 109, 70) },
 	TinyLanterns_glow = {
@@ -122,7 +122,7 @@ return table.freeze({
 		Color = c(255, 217, 138),
 		Neon = true,
 	},
-	TwigCamp = { Size = v(21.8, 6.959, 33.923), At = v(-0.5, 3.387, -1.889), Tris = 264, Color = c(172, 144, 121) },
+	TwigCamp = { Size = v(21.8, 6.959, 33.923), At = v(-0.5, 3.387, -1.889), Tris = 264, Color = c(168, 136, 105) },
 	TwigCamp_glow = {
 		Size = v(3.78, 2.6, 31.956),
 		At = v(-1.99, 1.5, -2.122),

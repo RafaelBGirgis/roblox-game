@@ -12,6 +12,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HamletConfig = require(Shared.Config.HamletConfig)
 local HamletRules = require(Shared.HamletRules)
 local Meshes = require(Shared.Meshes)
+local MeshConfig = require(Shared.Config.MeshConfig)
 local RegionConfig = require(Shared.Config.RegionConfig)
 
 local HamletKit = require(script.Parent.Parent:WaitForChild("HamletKit"))

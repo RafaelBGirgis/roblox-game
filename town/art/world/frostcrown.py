@@ -2,7 +2,7 @@
 """The Frostcrown: slate under snow, blue ice that glows a little, snow-laden firs and what giants left in the cold."""
 from model import *
 
-STONE = "Shelf Ribs Cave Needle Beacon Yawn Chair Cairn Boulder".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Shelf Ribs Cave Needle Beacon Yawn Chair Cairn Boulder".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 SLATE, SLATE_TOP, SLATE_LOW = "#b3bfd2", "#dde5ef", "#8593ae"

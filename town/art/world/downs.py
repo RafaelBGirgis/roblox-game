@@ -3,7 +3,7 @@ walls, and what the wind plays with. Whatever streams or leans does so towards +
 # set: WorldDowns
 from model import *
 
-STONE = "DryWall WallGap ThreshFloor MarbleRing".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "DryWall WallGap ThreshFloor MarbleRing".split()  # rough stone in the game (Plaster), the rest is smooth
 from nature import leaf, limb, puff, trunk
 
 ROOF, ROOF_TOP, ROOF_LOW = "#db5038", "#f5876a", "#a83a2a"

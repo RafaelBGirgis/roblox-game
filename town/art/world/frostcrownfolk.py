@@ -2,7 +2,7 @@
 # set: WorldFrostcrownFolk
 from model import *
 
-STONE = "MittenHut MittenSquare".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "MittenHut MittenSquare".split()  # rough stone in the game (Plaster), the rest is smooth
 
 SLATE, SLATE_TOP, SLATE_LOW = "#b3bfd2", "#dde5ef", "#8593ae"
 SNOW, SNOW_LOW = "#fbfdff", "#cfe0f4"

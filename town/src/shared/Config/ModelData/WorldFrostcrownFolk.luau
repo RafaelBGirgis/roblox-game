@@ -22,7 +22,13 @@ return table.freeze({
 	LostClimber = { Size = v(3.494, 4.971, 1.723), At = v(0.757, 2.515, 0.141), Tris = 300, Color = c(169, 127, 128) },
 	Mitten = { Size = v(1.14, 1.779, 0.382), At = v(0.11, -0.7, -0.001), Tris = 80, Color = c(223, 211, 200) },
 	MittenHat = { Size = v(6.734, 4, 6.825), At = v(0.118, 5.8, 0), Tris = 150, Color = c(223, 221, 221) },
-	MittenHut = { Size = v(7.231, 10.656, 7.556), At = v(0, 4.528, 0.059), Tris = 340, Color = c(183, 186, 194) },
+	MittenHut = {
+		Size = v(7.231, 10.656, 7.556),
+		At = v(0, 4.528, 0.059),
+		Tris = 340,
+		Color = c(183, 186, 194),
+		Stone = true,
+	},
 	MittenHut_glow = {
 		Size = v(6.416, 1.1, 1.128),
 		At = v(0, 2.1, -0.636),
@@ -35,6 +41,7 @@ return table.freeze({
 		At = v(-0.301, -1.023, -0.232),
 		Tris = 230,
 		Color = c(188, 199, 216),
+		Stone = true,
 	},
 	SnowDog = { Size = v(1.48, 3.253, 3.786), At = v(0, 1.6, 0.262), Tris = 240, Color = c(169, 142, 154) },
 	SnowHare = { Size = v(2.127, 4.64, 4.323), At = v(-0, 2.325, 0.214), Tris = 220, Color = c(202, 200, 206) },

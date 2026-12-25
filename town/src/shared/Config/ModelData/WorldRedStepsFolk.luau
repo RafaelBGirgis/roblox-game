@@ -3,7 +3,13 @@
 local v, c = Vector3.new, Color3.fromRGB
 
 return table.freeze({
-	ClayHouse = { Size = v(9.844, 8.935, 9.765), At = v(-0.017, 2.775, -0.174), Tris = 214, Color = c(220, 186, 160) },
+	ClayHouse = {
+		Size = v(9.844, 8.935, 9.765),
+		At = v(-0.017, 2.775, -0.174),
+		Tris = 214,
+		Color = c(220, 186, 160),
+		Stone = true,
+	},
 	ClayHouse_glow = {
 		Size = v(0.905, 1, 0.951),
 		At = v(0.048, 7.45, 0),
@@ -11,7 +17,13 @@ return table.freeze({
 		Color = c(255, 112, 48),
 		Neon = true,
 	},
-	ClayTall = { Size = v(9.793, 10.8, 9.722), At = v(-0.029, 3.743, -0.196), Tris = 300, Color = c(198, 171, 144) },
+	ClayTall = {
+		Size = v(9.793, 10.8, 9.722),
+		At = v(-0.029, 3.743, -0.196),
+		Tris = 300,
+		Color = c(198, 171, 144),
+		Stone = true,
+	},
 	ClayTall_glow = {
 		Size = v(0.724, 0.9, 0.761),
 		At = v(-0.662, 9.45, 0.7),
@@ -29,6 +41,7 @@ return table.freeze({
 		At = v(-0.169, 26.505, -0.067),
 		Tris = 734,
 		Color = c(217, 187, 158),
+		Stone = true,
 	},
 	FifthStep_glow = {
 		Size = v(11.993, 43.3, 14.037),
@@ -38,7 +51,7 @@ return table.freeze({
 		Neon = true,
 	},
 	HeadScarf = { Size = v(0.827, 0.999, 1.049), At = v(-0.002, -0.059, 0.054), Tris = 48, Color = c(238, 235, 230) },
-	Square = { Size = v(34.8, 2.42, 34.8), At = v(0, -0.79, 0), Tris = 112, Color = c(228, 155, 100) },
+	Square = { Size = v(34.8, 2.42, 34.8), At = v(0, -0.79, 0), Tris = 112, Color = c(228, 155, 100), Stone = true },
 	SteamJet = { Size = v(9.836, 10.599, 9.724), At = v(-0.059, 5.044, -0.256), Tris = 84, Color = c(249, 242, 234) },
 	SteamPipe = { Size = v(14.133, 24.193, 14.061), At = v(0.044, 7.898, -0.143), Tris = 124, Color = c(209, 161, 90) },
 	StepBegun = {
@@ -46,6 +59,7 @@ return table.freeze({
 		At = v(-0.041, 13.127, -0.174),
 		Tris = 364,
 		Color = c(211, 169, 133),
+		Stone = true,
 	},
 	SunHat = { Size = v(1.483, 0.592, 1.521), At = v(0.039, 0.326, 0), Tris = 74, Color = c(229, 172, 114) },
 	SunLizard = { Size = v(4.38, 2.77, 8.904), At = v(-0.002, 1.265, 0.499), Tris = 246, Color = c(161, 170, 138) },

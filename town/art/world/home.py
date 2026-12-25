@@ -2,7 +2,7 @@
 # set: WorldHome
 from model import *
 
-STONE = "Sundial HourStone".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Sundial HourStone".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import chisel
 

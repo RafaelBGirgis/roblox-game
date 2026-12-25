@@ -2,7 +2,7 @@
 """The Coral Shallows: the coral gate, coral families to be tinted, sandcastles, shells, the lighthouse, toys of the tiny people."""
 from model import *
 
-STONE = "StoneArch SandCastle Sandbar".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "StoneArch SandCastle Sandbar".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 SAND, SAND_TOP, SAND_LOW = "#f3d59a", "#fff0c8", "#d9a765"

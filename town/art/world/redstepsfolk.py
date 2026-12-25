@@ -2,7 +2,7 @@
 # set: WorldRedStepsFolk
 from model import *
 
-STONE = "ClayHouse ClayTall FifthStep StepBegun Square".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "ClayHouse ClayTall FifthStep StepBegun Square".split()  # rough stone in the game (Plaster), the rest is smooth
 
 CLAY, CLAY_LOW, CLAY_TOP = "#f8a066", "#dc7646", "#ffcd96"
 CREAM, TEAL, OCHRE, RUST, SOOT = "#fff0d2", "#2fb3ae", "#ffc648", "#ee5a48", "#4a3038"

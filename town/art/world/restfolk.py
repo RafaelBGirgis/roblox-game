@@ -3,7 +3,7 @@ quilts; its people's hoods, the animals of Giants' Rest and what glows when the 
 # set: WorldRestFolk
 from model import *
 
-STONE = "HushHouse HushHall".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "HushHouse HushHall".split()  # rough stone in the game (Plaster), the rest is smooth
 from rest import cushion, fitted, lump
 
 WOOD, DARK = "#a8764a", "#5a3d28"

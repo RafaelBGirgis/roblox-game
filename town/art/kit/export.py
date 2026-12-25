@@ -90,7 +90,7 @@ def main():
             rows[key] = f"\t{key} = {{ {' '.join(inside.split()).rstrip(',')} }},\n"
     if not given.dry:
         os.makedirs(folder, exist_ok=True)
-    stone = getattr(module, "STONE", ())
+    stone = getattr(source, "ROUGH", ())
     made = []
     for key, maker in makers:
         if only and key not in only:

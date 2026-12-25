@@ -2,7 +2,7 @@
 # set: WorldMarks
 from model import *
 
-STONE = "Waystone MineMouth Castle Arch Pillar Stub Menhir WakingRing MossSeat".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Waystone MineMouth Castle Arch Pillar Stub Menhir WakingRing MossSeat".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import chisel, fitted
 

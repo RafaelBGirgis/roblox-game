@@ -22,7 +22,7 @@ return table.freeze({
 		Size = v(19.223, 23.537, 17.752),
 		At = v(0.023, 6.732, -0.275),
 		Tris = 783,
-		Color = c(208, 182, 165),
+		Color = c(208, 182, 164),
 	},
 	Lighthouse_glow = {
 		Size = v(8.252, 12.5, 4.133),

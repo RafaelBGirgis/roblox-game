@@ -2,7 +2,7 @@
 # set: WorldRedSteps
 from model import *
 
-STONE = "ArchA ArchB HoodooA HoodooB HoodooC Balanced Butte Bridge Painted Doorway Cairn Stairs Ramp Shelf Kiln".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "ArchA ArchB HoodooA HoodooB HoodooC Balanced Butte Bridge Painted Doorway Cairn Stairs Ramp Shelf Kiln".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 RED = dict(colour="#e2683c", top="#f39a58", low="#c44c30", moss=MOSS_TOP, crack="#7c2c20", mossy=0.86)

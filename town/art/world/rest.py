@@ -2,7 +2,7 @@
 # set: WorldRest
 from model import *
 
-STONE = "Head Chest Hips Forearm Knee Hand HandLeft Foot Ribs Face Menhir RuneStone RuneRing Slab Kerb Palm Finger Singer Conductor Cairn".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Head Chest Hips Forearm Knee Hand HandLeft Foot Ribs Face Menhir RuneStone RuneRing Slab Kerb Palm Finger Singer Conductor Cairn".split()  # rough stone in the game (Plaster), the rest is smooth
 
 CHALK, CHALK_TOP, CHALK_LOW = "#e2dcca", "#f6f1e2", "#b9b19c"
 STRAW, STRAW_LOW = "#dcb765", "#a07c3e"
