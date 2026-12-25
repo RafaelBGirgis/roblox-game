@@ -36,7 +36,7 @@ export type Find = {
 	Opens: { number }?, -- cells of rock that are open at once: an old chamber
 }
 
-export type Inner = { Found: { [string]: boolean }, Heart: number, Shards: number }
+export type Inner = KingdomTypes.Inner
 
 type Map = {
 	Rocks: buffer, -- Rock.Order of every cell
@@ -301,8 +301,9 @@ function Inner.Gives(townId: number, grid: GridId, cell: number): { [string]: nu
 	local rock, layer = Inner.Rock(townId, grid, cell)
 	local gives: { [string]: number } = {}
 	if rock then
+		gives.Stone = InnerConfig.Stone
 		for good, amount in InnerConfig.Rocks[rock].Gives do
-			gives[good] = amount * InnerConfig.Layers[layer].Gives
+			gives[good] = (gives[good] or 0) + amount * InnerConfig.Layers[layer].Gives
 		end
 	end
 	return gives
@@ -325,10 +326,10 @@ function Inner.SpotAt(townId: number, grid: GridId, cell: number): Spot?
 end
 
 local function inner(state: KingdomState): Inner
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if now == nil then
 		now = { Found = {}, Heart = 0, Shards = 0 }
-		(state :: any).Inner = now
+		state.Inner = now
 	end
 	return now :: Inner
 end
@@ -339,7 +340,7 @@ function Inner.Of(state: KingdomState): Inner
 end
 
 function Inner.IsFound(state: KingdomState, spot: Spot): boolean
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	return now ~= nil and now.Found[spot.Key] == true
 end
 
@@ -426,7 +427,7 @@ end
 -- Goods per minute from the places found
 function Inner.Yields(state: KingdomState): { [string]: number }
 	local yields: { [string]: number } = {}
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if now == nil or next(now.Found) == nil then
 		return yields
 	end
@@ -445,7 +446,7 @@ end
 
 -- Lasting mood from the places found and the heart, 0..InnerConfig.MostCheer
 function Inner.Cheer(state: KingdomState): number
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if now == nil then
 		return 0
 	end
@@ -473,7 +474,7 @@ end
 
 -- The found place whose warmth reaches a cell, if any, and how much more a fiery building makes there (1 = no more)
 function Inner.WarmthAt(state: KingdomState, grid: GridId, cell: number): (number, Spot?)
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if now == nil or InnerConfig.Strata[grid] == nil then
 		return 1, nil
 	end
@@ -495,7 +496,7 @@ end
 -- How much more a building of this kind makes on this plot, from warmth and the heart: a factor of 1 or more
 function Inner.WorkAt(state: KingdomState, kind: string, grid: GridId, plot: number): number
 	local config = CityConfig[kind]
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if config == nil or now == nil then
 		return 1
 	end
@@ -513,12 +514,12 @@ end
 -- The heart --------------------------------------------------------------------------------------------------------------
 
 function Inner.Heart(state: KingdomState): number
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	return if now then now.Heart else 0
 end
 
 function Inner.Shards(state: KingdomState): number
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	return if now then now.Shards else 0
 end
 
@@ -577,7 +578,7 @@ end
 
 -- What to store: plain tables only
 function Inner.Export(state: KingdomState): { Found: { string }, Heart: number }?
-	local now = (state :: any).Inner :: Inner?
+	local now = state.Inner
 	if now == nil then
 		return nil
 	end
@@ -589,12 +590,14 @@ function Inner.Export(state: KingdomState): { Found: { string }, Heart: number }
 	return { Found = found, Heart = now.Heart }
 end
 
--- Reads what Export gave, trusting nothing: unknown places are dropped, shards are counted again from the places
+-- Reads what Export gave into a state whose land is there already, trusting nothing: unknown places are dropped, shards are
+-- counted again from the places. A place with an open cell counts as found, whatever was saved: towns from before there
+-- were places, and towns that were laid out rather than dug.
 function Inner.Import(state: KingdomState, saved: any)
 	local now: Inner = { Found = {}, Heart = 0, Shards = 0 }
-	(state :: any).Inner = now
+	state.Inner = now
 	if type(saved) ~= "table" then
-		return
+		saved = {}
 	end
 	local wanted: { [string]: boolean } = {}
 	if type(saved.Found) == "table" then
@@ -605,8 +608,18 @@ function Inner.Import(state: KingdomState, saved: any)
 		end
 	end
 	for _, grid in CAVES do
+		local land = state.Land[grid]
 		for _, spot in Inner.Spots(state.TownId, grid) do
-			if wanted[spot.Key] then
+			local open = wanted[spot.Key]
+			if not open and land then
+				for _, cell in spot.Cells do
+					if Grid.IsDug(land.Cells, cell) then
+						open = true
+						break
+					end
+				end
+			end
+			if open then
 				now.Found[spot.Key] = true
 				now.Shards += InnerConfig.Places[spot.Id].Shards or 0
 			end

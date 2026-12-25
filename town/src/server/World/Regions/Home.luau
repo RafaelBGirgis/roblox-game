@@ -9,6 +9,7 @@ local Palette = require(World.Palette)
 local Ruins = require(World.Ruins)
 local Trees = require(World.Trees)
 local GiantThings = require(World.Places.GiantThings)
+local HomeMeadow = require(World.Places.HomeMeadow)
 local HomeThings = require(World.Places.HomeThings)
 local OddPlaces = require(World.Places.OddPlaces)
 local Land = require(ReplicatedStorage.Shared.World.Land)
@@ -24,6 +25,7 @@ local TAKEN: { Spot } = {
 	{ X = 372, Z = 338, Radius = 46 }, -- village at the harbour
 	{ X = -200, Z = 60, Radius = 40 }, -- village on the road to the fen
 	{ X = 130, Z = 90, Radius = 44 }, -- arches
+	{ X = -330, Z = 76, Radius = 70 }, -- wind-bell
 }
 
 local Home = {}
@@ -47,7 +49,7 @@ end
 
 local function woods(folder: Folder, dice: Kit.Dice)
 	-- A big tree with smaller ones at its feet, so that every wood has a rounded back
-	Field.Scatter("Home", dice, { Apart = 122, Radius = 14, Slope = 0.4, Most = 26 }, function(at)
+	Field.Scatter("Home", dice, { Apart = 122, Radius = 14, Slope = 0.4, Most = 17 }, function(at)
 		local blossom = dice.Range(0, 1) < 0.24
 		local count = if blossom then 3 else math.floor(dice.Range(2, 6.4))
 		local turn = dice.Range(0, math.pi * 2)
@@ -81,7 +83,7 @@ local function flowers(folder: Folder, dice: Kit.Dice)
 			HomeThings.Drift(folder, x, z, math.floor(dice.Range(6, 10)), Palette.Flowers, dice)
 		end
 	end
-	Field.Scatter("Home", dice, { Apart = 150, Radius = 5, Most = 9 }, function(at)
+	Field.Scatter("Home", dice, { Apart = 150, Radius = 5, Most = 7 }, function(at)
 		if at.Magnitude > 170 and isOpen(at.X, at.Z, 4) then
 			HomeThings.Drift(folder, at.X, at.Z, math.floor(dice.Range(4, 8)), Palette.Flowers, dice)
 		end
@@ -120,7 +122,39 @@ local function signposts(folder: Folder)
 	HomeThings.Signpost(folder, -412, 182, { toward(-1, 0.2), toward(1, -0.2) })
 end
 
+-- Where giants walked again and again: from the waking ring up to the wind-bell, and down to the harbour
+local function trails(folder: Folder, dice: Kit.Dice)
+	local function v(x: number, z: number): Vector3
+		return Vector3.new(x, 0, z)
+	end
+	HomeMeadow.Trail(folder, { v(-40, -84), v(-150, -70), v(-250, 0), v(-300, 60) }, isOpen, dice)
+	HomeMeadow.Trail(folder, { v(96, 10), v(190, 120), v(210, 250), v(300, 330) }, isOpen, dice)
+end
+
+local function carts(folder: Folder, dice: Kit.Dice)
+	local index = 0
+	Field.AlongRoads("Home", 118, function(at, way)
+		index += 1
+		local side = if index % 2 == 0 then 1 else -1
+		local spot = at + Vector3.new(-way.Z, 0, way.X) * side * 13
+		if at.Magnitude < 90 or spot.Y < WorldConfig.WaterLevel + 5 or not isOpen(spot.X, spot.Z, 4) then
+			return
+		end
+		local angle = math.atan2(way.Z, way.X) + dice.Range(-0.5, 0.5)
+		HomeMeadow.Cart(folder, Field.Frame(spot.X, spot.Z, angle), dice)
+	end)
+end
+
+local function burrows(folder: Folder, dice: Kit.Dice)
+	Field.Scatter("Home", dice, { Apart = 210, Radius = 12, Slope = 0.25, Most = 5 }, function(at)
+		if at.Magnitude > 120 and at.Y > WorldConfig.WaterLevel + 4 and isOpen(at.X, at.Z, 12) then
+			HomeMeadow.Burrow(folder, at, dice)
+		end
+	end)
+end
+
 function Home.Build(folder: Folder, dice: Kit.Dice)
+	HomeMeadow.WindBell(Field.Landmark(folder, "WindBell"), -330, 76, 2.2)
 	Ruins.WakingRing(Kit.Folder(folder, "WakingRing"), dice)
 
 	ruin(folder, "Castle", -345, 226, 2, function(place, at)
@@ -146,6 +180,11 @@ function Home.Build(folder: Folder, dice: Kit.Dice)
 	fences(Kit.Folder(folder, "Fences"), dice)
 	woods(Kit.Folder(folder, "Woods"), dice)
 	flowers(Kit.Folder(folder, "Flowers"), dice)
+	-- New dice, so that what was there before stays where it was
+	local more = Kit.Dice(4107)
+	trails(Kit.Folder(folder, "Trails"), more)
+	carts(Kit.Folder(folder, "Carts"), more)
+	burrows(Kit.Folder(folder, "Burrows"), more)
 end
 
 Home.Discoveries = {

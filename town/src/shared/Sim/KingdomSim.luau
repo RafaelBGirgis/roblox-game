@@ -15,6 +15,8 @@ local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
+local Inner = require(script.Parent.Parent.Inner)
+local InnerConfig = require(script.Parent.Parent.Config.InnerConfig)
 local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Kingdom.Layout)
 local Life = require(script.Parent.Kingdom.Life)
@@ -578,6 +580,19 @@ function KingdomSim.BuyPower(state: KingdomState, id: string): (boolean, string?
 	Core.Pay(state, cost, 0)
 	state.Power[id] = (state.Power[id] or 0) + 1
 	table.insert(Core.Memory(state).Pending, { Kind = "Powered", Id = id, Amount = state.Power[id] })
+	return true, nil
+end
+
+-- The heart grows by one level (INNER.md): it needs heart shards found in the caves, and goods.
+function KingdomSim.GrowHeart(state: KingdomState): (boolean, string?)
+	local done, reason = Inner.GrowHeart(state)
+	if not done then
+		return false, reason
+	end
+	local level = Inner.Heart(state)
+	local text = `Your heart grew! It is a {InnerConfig.Heart.Levels[level].Name} now. We felt it in our feet.`
+	Core.Legend(state, text)
+	table.insert(Core.Memory(state).Pending, { Kind = "HeartGrew", Amount = level, Text = text })
 	return true, nil
 end
 

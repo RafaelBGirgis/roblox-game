@@ -22,7 +22,7 @@ export type Rock = {
 	Name: string,
 	Says: string, -- one line for the planning screens
 	Toil: number, -- times as long to dig as plain rock
-	Gives: { [string]: number }, -- goods out of each cell that is dug for the first time, before the layer counts
+	Gives: { [string]: number }, -- goods out of each cell that is dug for the first time, before the layer counts; on top of Stone
 	Color: Color3,
 	Glow: number?, -- 0..1: seams of it shine in the wall
 	Order: number, -- its number in maps; never change one that is in use
@@ -394,6 +394,7 @@ return table.freeze({
 	Places = table.freeze(Places),
 	Hides = table.freeze(Hides),
 	Heart = table.freeze(Heart),
+	Stone = 0.2, -- stone out of every cell that is dug for the first time, whatever its rock
 	Margin = 2, -- cells of plain rock between a place and the heart, a way and the first cave
 	Edge = 1, -- and between a place and the grid's edge
 	Gap = 1, -- cells of plain rock between two places

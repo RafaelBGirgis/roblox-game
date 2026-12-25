@@ -43,6 +43,12 @@ function Stage.Build(only: { [string]: boolean }?, ground: boolean?)
 		)
 	end
 	Loader.Require("src/server/World/Discoveries.luau").Build(world.Root, builders)
+	local deeds = Kit.Folder(world.Root, "Deeds")
+	local DeedConfig = Loader.Require("src/shared/Config/DeedConfig.luau")
+	for index, deed in DeedConfig.List do
+		local module = Loader.Require(`src/server/World/Deeds/{DeedConfig.RegionOf[deed.Id]}.luau`)
+		module[deed.Id](Kit.Folder(deeds, deed.Id), deed, Kit.Dice(507 + index))
+	end
 	Loader.Require("src/server/World/Moss.luau").Build(world.Root)
 	Loader.Require("src/server/World/DeepDoor.luau").Build(world.Root)
 	return world

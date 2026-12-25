@@ -5,10 +5,12 @@
 -- (1206, 44), ramp (1254, 66), summit (1290, 90).
 local World = script.Parent.Parent
 local Field = require(World.Field)
+local FrostMore = require(World.Places.FrostMore)
 local FrostThings = require(World.Places.FrostThings)
 local FrostYawn = require(World.Places.FrostYawn)
 local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
+local Land = require(game:GetService("ReplicatedStorage").Shared.World.Land)
 local Palette = require(World.Palette)
 local RedCraft = require(World.Places.RedCraft)
 
@@ -85,7 +87,9 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 		RedCraft.Cairn(folder, cairn[1], cairn[2], CAIRN, dice)
 		spots.Take(cairn[1], cairn[2], 6)
 	end
-	FrostThings.Beacon(Field.Landmark(folder, "Beacon"), Vector3.new(1337, 440, 58))
+	local beacon = Field.Landmark(folder, "Beacon")
+	FrostThings.Beacon(beacon, Vector3.new(1337, 440, 58))
+	FrostMore.Crown(beacon, Vector3.new(1337, 440, 58))
 
 	local lift = { Field.At(905, 245), Field.At(961, 185), Field.At(1024, 119), Field.At(1056, 92) }
 	FrostThings.Lift(folder, lift, { 15, 30, 24, 15 })
@@ -124,15 +128,74 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	-- Ice stands together where it is cold
 	Field.Scatter("Frostcrown", dice, { Apart = 110, From = 185, Slope = 1.6, Most = 13 }, function(at)
 		if spots.Free(at.X, at.Z, 8) then
-			FrostThings.Crystals(folder, at, dice.Range(14, 38), math.floor(dice.Range(3, 6)), dice)
+			local tall = dice.Range(14, 38)
+			FrostThings.Crystals(folder, at, tall, math.floor(dice.Range(3, 6)), dice)
+			FrostMore.GemHeart(folder, Field.At(at.X + tall * 0.3, at.Z + tall * 0.2), tall * 0.16, dice)
 			spots.Take(at.X, at.Z, 12)
 		end
+	end)
+	-- Waterfalls that froze on the walls: where the ground drops most, far from each other
+	local falls: { Vector3 } = {}
+	Field.Scatter("Frostcrown", dice, { Apart = 70, From = 120, Slope = 9, Radius = 20 }, function(at, slope)
+		if #falls >= 3 or slope < 0.9 or not spots.Free(at.X, at.Z, 40) then
+			return
+		end
+		for _, other in falls do
+			if (other - at).Magnitude < 320 then
+				return
+			end
+		end
+		local dx = Land.HeightAt(at.X + 4, at.Z) - Land.HeightAt(at.X - 4, at.Z)
+		local dz = Land.HeightAt(at.X, at.Z + 4) - Land.HeightAt(at.X, at.Z - 4)
+		local uphill = Vector3.new(dx, 0, dz).Unit
+		local top = Field.At(at.X + uphill.X * 20, at.Z + uphill.Z * 20)
+		local bottom = Field.At(at.X - uphill.X * 20, at.Z - uphill.Z * 20)
+		if top.Y - bottom.Y < 26 then
+			return
+		end
+		FrostMore.Fall(folder, top, bottom, dice.Range(22, 30), dice)
+		table.insert(falls, at)
+		spots.Take(at.X, at.Z, 34)
+	end)
+	-- The crystal ribs lie in the snow, on the gentle ground that is nearest the waystone
+	local bed: Vector3?, nearest = nil, math.huge
+	Field.Scatter("Frostcrown", dice, { Apart = 50, From = 150, Slope = 0.35, Radius = 34 }, function(at)
+		local far = (Vector3.new(at.X, 0, at.Z) - Vector3.new(1000, 0, -140)).Magnitude
+		if far > 110 and far < nearest and spots.Free(at.X, at.Z, 40) then
+			bed, nearest = at, far
+		end
+	end)
+	if bed then
+		FrostMore.Ribs(folder, CFrame.new(bed) * CFrame.Angles(0, 0.6, 0), dice)
+		spots.Take(bed.X, bed.Z, 50)
+	end
+	-- The lost expedition: three camps on the way they took
+	local camps: { Vector3 } = {}
+	Field.Scatter("Frostcrown", dice, { Apart = 60, From = 150, Slope = 0.3, Radius = 16 }, function(at)
+		if #camps >= 3 or not spots.Free(at.X, at.Z, 16) then
+			return
+		end
+		for _, other in camps do
+			if (other - at).Magnitude < 260 then
+				return
+			end
+		end
+		FrostMore.Camp(folder, at.X, at.Z, dice)
+		table.insert(camps, at)
+		spots.Take(at.X, at.Z, 18)
 	end)
 	-- Needles of rock on the shoulders of the mountain
 	for _, needle in NEEDLES do
 		FrostThings.Needle(folder, Field.At(needle[1], needle[2]), needle[3], dice)
 		spots.Take(needle[1], needle[2], needle[3] * 0.4)
 	end
+	-- Drifts of blown snow up high
+	Field.Scatter("Frostcrown", dice, { Apart = 120, From = SNOW_FROM, Slope = 0.5, Most = 14 }, function(at)
+		local size = dice.Range(9, 15)
+		if spots.Free(at.X, at.Z, size) then
+			FrostMore.Drift(folder, at, size, dice)
+		end
+	end)
 	-- Heaps of boulders: one large, some that rolled off it
 	Field.Scatter("Frostcrown", dice, { Apart = 160, Slope = 1.3, Most = 20 }, function(at)
 		local size = dice.Range(9, 22)

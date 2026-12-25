@@ -76,11 +76,16 @@ local definitions: { [string]: RemoteDefinition } = {
 	Unpack = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 	-- Make the golem stronger. (id: string, a key of PowerConfig)
 	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
+	-- Let the heart grow by one level; it needs heart shards from the caves and goods (INNER.md). No arguments.
+	GrowHeart = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- Travel to a waystone that was found. (id: string, a key of DiscoveryConfig)
 	Travel = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- How that goes: "Go", soon the golem jumps; "There", it stands beside the stone; "Stay", it did not work out.
 	-- (step: string, id: string)
 	Travelled = { Kind = "Event", Direction = "ToClient" },
+	-- A deed in the overworld, sent when something changes. (id: string, a key of DeedConfig.Deeds; step: number;
+	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped"; seconds: number, left for this step)
+	Deed = { Kind = "Event", Direction = "ToClient" },
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 }

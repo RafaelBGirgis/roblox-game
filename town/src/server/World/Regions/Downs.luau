@@ -1,6 +1,7 @@
 --!strict
 -- Windy Downs. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
 local World = script.Parent.Parent
+local DownsScenes = require(World.Places.DownsScenes)
 local DownsThings = require(World.Places.DownsThings)
 local Field = require(World.Field)
 local GiantThings = require(World.Places.GiantThings)
@@ -22,6 +23,10 @@ local FIELDS: { Patch } = {
 	{ X = -1130, Z = 1560, Turn = -0.5, Rows = 6, Long = 48, Crop = 2 },
 	{ X = -910, Z = 1580, Turn = 0.9, Rows = 6, Long = 56, Crop = 1 },
 	{ X = -1010, Z = 1130, Turn = -0.2, Rows = 6, Long = 56, Crop = 3 },
+	-- Broad stripes on the middle hills, to be seen from the mill
+	{ X = -1262, Z = 1318, Turn = 0.75, Rows = 9, Long = 84, Crop = 2 },
+	{ X = -1180, Z = 1470, Turn = -0.3, Rows = 8, Long = 70, Crop = 1 },
+	{ X = -1560, Z = 1262, Turn = 0.1, Rows = 8, Long = 76, Crop = 3 },
 }
 
 -- Dry-stone walls, from bend to bend
@@ -48,14 +53,11 @@ local SMALL_MILLS = {
 
 local HAMLETS = { { -1372, 1262 }, { -896, 1258 }, { -1312, 1712 }, { -760, 1470 } }
 
-local FLOCKS = {
-	{ -1350, 1180 },
-	{ -1530, 1392 },
-	{ -1170, 1360 },
-	{ -940, 1400 },
-	{ -1010, 1510 },
-	{ -1190, 1640 },
-}
+-- Only a few stand still: the sheep that run from a golem are client/Life/Downs
+local FLOCKS = { { -1530, 1392 } }
+local SCARECROW = { -1432, 1500 }
+local KITE_DAY = { -948, 1236 }
+local SHEARING = { -1228, 1012 }
 
 -- A long flat thing laid on the ground from one place to another.
 local function strip(
@@ -250,11 +252,32 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 		end
 	end)
 
+	local scenes = Kit.Folder(folder, "Scenes")
+	DownsScenes.Scarecrow(scenes, Field.At(SCARECROW[1], SCARECROW[2]), dice)
+	DownsScenes.KiteDay(scenes, KITE_DAY[1], KITE_DAY[2], dice)
+	DownsScenes.ShearingPen(scenes, SHEARING[1], SHEARING[2], dice)
+
 	local wild = Kit.Folder(folder, "Wild")
-	local taken = { { MILL.X, MILL.Z }, { CHALK_AT.X, CHALK_AT.Z + 40 }, { CHALK_AT.X - 40, CHALK_AT.Z + 110 } }
+	local taken = {
+		{ MILL.X, MILL.Z },
+		{ CHALK_AT.X, CHALK_AT.Z + 40 },
+		{ CHALK_AT.X - 40, CHALK_AT.Z + 110 },
+		SCARECROW,
+		KITE_DAY,
+		SHEARING,
+	}
 	for _, field in FIELDS do
 		table.insert(taken, { field.X, field.Z })
 	end
+	-- Wind harps of the giants, on high ground where the wind is best
+	local harps: { { number } } = {}
+	Field.Scatter("Downs", dice, { Apart = 170, Radius = 34, Slope = 0.2, From = 40 }, function(at)
+		if #harps < 3 and away(at, taken, 110) and away(at, harps, 380) then
+			DownsScenes.Harp(scenes, at, dice)
+			table.insert(taken, { at.X, at.Z })
+			table.insert(harps, { at.X, at.Z })
+		end
+	end)
 	Field.Scatter("Downs", dice, { Apart = 185, Radius = 16, Slope = 0.45, From = 6, Most = 15 }, function(at)
 		if away(at, taken, 62) then
 			DownsThings.BentTree(wild, at, dice.Range(24, 50), dice)
@@ -272,6 +295,11 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 			if Field.IsFree(x, z, 13) then
 				DownsThings.Swathe(wild, x, z, dice.Range(18, 30), dice.Range(8, 13), if wave == 0 then 5 else 3, dice)
 			end
+		end
+	end)
+	Field.Scatter("Downs", dice, { Apart = 104, Radius = 12, Slope = 0.4, From = 6, Most = 19 }, function(at)
+		if away(at, taken, 34) then
+			DownsScenes.Poppies(wild, at, dice)
 		end
 	end)
 end

@@ -4,13 +4,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage.Shared.Config
 local BattleConfig = require(Config.BattleConfig)
+local DeedConfig = require(Config.DeedConfig)
 local DeepConfig = require(Config.DeepConfig)
 local DiscoveryConfig = require(Config.DiscoveryConfig)
 local IslandConfig = require(Config.IslandConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local WorldConfig = require(Config.WorldConfig)
 
+local DEED_ROOM = 34 -- clear ground around each step of a deed, or its own radius where that is smaller
+
 local Layout = {}
+
+-- Where deeds happen, as x, z and the room they need
+local deedSpots: { { number } } = {}
+for _, deed in DeedConfig.List do
+	for _, step in deed.Steps do
+		if step.Kind ~= "Rain" then
+			table.insert(deedSpots, { step.X, step.Z, math.min(step.Radius, DEED_ROOM) })
+		end
+	end
+end
 
 function Layout.FlatDistance(a: Vector3, b: Vector3): number
 	return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude
@@ -28,7 +41,7 @@ end
 -- True on or near the ground that a discovery stands on.
 function Layout.NearDiscovery(position: Vector3, margin: number): boolean
 	for _, discovery in DiscoveryConfig do
-		if Layout.FlatDistance(position, discovery.Position) < discovery.Radius + margin then
+		if not discovery.Deed and Layout.FlatDistance(position, discovery.Position) < discovery.Radius + margin then
 			return true
 		end
 	end
@@ -40,7 +53,8 @@ function Layout.DiscoveryAt(position: Vector3): string?
 	for id, discovery in DiscoveryConfig do
 		local height = position.Y - discovery.Position.Y
 		if
-			Layout.FlatDistance(position, discovery.Position) <= discovery.Radius
+			not discovery.Deed
+			and Layout.FlatDistance(position, discovery.Position) <= discovery.Radius
 			and height > -IslandConfig.DiscoveryBelow
 			and height < IslandConfig.DiscoveryAbove
 		then
@@ -84,6 +98,12 @@ function Layout.IsFree(position: Vector3, radius: number): boolean
 	end
 	for _, gather in WorldConfig.Gathers do
 		if Layout.FlatDistance(position, gather.At) < WorldConfig.GatherRadius + 6 + radius then
+			return false
+		end
+	end
+	for _, spot in deedSpots do
+		local x, z, room = position.X - spot[1], position.Z - spot[2], spot[3] + radius
+		if x * x + z * z < room * room then
 			return false
 		end
 	end

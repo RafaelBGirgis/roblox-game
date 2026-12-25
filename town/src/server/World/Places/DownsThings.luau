@@ -1,15 +1,30 @@
 --!strict
 -- What stands on the Windy Downs, one thing at a time: grass and trees bent by the wind, windmills, sheep, kites.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
+local WeatherConfig = require(ReplicatedStorage.Shared.Config.WeatherConfig)
 
 local rgb = Color3.fromRGB
 
 local DownsThings = {}
 
 -- Where the wind blows to, always
-DownsThings.Wind = Vector3.new(-0.86, 0, -0.51).Unit
+DownsThings.Wind = WeatherConfig.WindWay.Unit
+
+-- Sails are a Model named "Sails" whose PrimaryPart looks along the axle: client/Life/Downs turns them round its Z,
+-- each player's own copy. On the server they stand still.
+local function sails(parent: Instance, hub: Part): Model
+	local model = Instance.new("Model")
+	model.Name = "Sails"
+	hub.Name = "Hub"
+	hub.Parent = model
+	model.PrimaryPart = hub
+	model.Parent = parent
+	return model
+end
 
 local COLORS = {
 	Grass = { rgb(232, 200, 92), rgb(220, 184, 78), rgb(240, 214, 118), rgb(206, 178, 84) },
@@ -219,16 +234,14 @@ function DownsThings.SmallMill(parent: Instance, at: Vector3, height: number, tu
 		LIT
 	)
 	local hub = frame * CFrame.new(0, h * 0.8, -h * 0.25)
-	Kit.Box(parent, hub * CFrame.new(0, 0, h * 0.04), Vector3.new(h * 0.07, h * 0.07, h * 0.16), COLORS.Wood)
+	local wheel = sails(
+		parent,
+		Kit.Box(parent, hub * CFrame.new(0, 0, h * 0.04), Vector3.new(h * 0.07, h * 0.07, h * 0.16), COLORS.Wood)
+	)
 	for index = 0, 3 do
 		local arm = hub * CFrame.Angles(0, 0, turn + index * math.pi / 2)
-		Kit.Box(parent, arm * CFrame.new(0, h * 0.27, 0), Vector3.new(h * 0.03, h * 0.54, h * 0.03), COLORS.Wood)
-		Kit.Box(
-			parent,
-			arm * CFrame.new(h * 0.07, h * 0.33, 0),
-			Vector3.new(h * 0.12, h * 0.4, h * 0.015),
-			COLORS.Cloth
-		)
+		Kit.Box(wheel, arm * CFrame.new(0, h * 0.27, 0), Vector3.new(h * 0.03, h * 0.54, h * 0.03), COLORS.Wood)
+		Kit.Box(wheel, arm * CFrame.new(h * 0.07, h * 0.33, 0), Vector3.new(h * 0.12, h * 0.4, h * 0.015), COLORS.Cloth)
 	end
 end
 
@@ -425,7 +438,8 @@ function DownsThings.GiantMill(model: Instance, at: Vector3)
 	-- Four sails. One has lost some of its cloth.
 	local hub = frame * CFrame.new(0, 91, -21)
 	Kit.Disc(model, hub * CFrame.new(0, 0, 8) * CFrame.Angles(-math.pi / 2, 0, 0), 2.6, 13, COLORS.Wood, WOOD)
-	Kit.Ball(model, (hub * CFrame.new(0, 0, -4.5)).Position, 3.4, roof)
+	local nose = Kit.Box(model, hub * CFrame.new(0, 0, -4.5), Vector3.one * 6.8, roof, { Shape = Enum.PartType.Ball })
+	model = sails(model, nose)
 	for index = 0, 3 do
 		local arm = hub * CFrame.Angles(0, 0, 0.42 + index * math.pi / 2)
 		Kit.Box(model, arm * CFrame.new(0, 28, -2), Vector3.new(2, 56, 2), COLORS.Wood, SOLID_WOOD)
