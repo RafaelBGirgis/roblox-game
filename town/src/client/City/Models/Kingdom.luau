@@ -1,5 +1,6 @@
 --!strict
--- The Keep in four levels and the six wonders, see Ctx for how to draw. Full: up to 45 parts each.
+-- The Keep in six levels and the six wonders, see Ctx for how to draw. Full: up to 45 parts each, the Keep at levels 5 and
+-- 6 up to 54.
 local Ctx = require(script.Parent.Ctx)
 local Trim = require(script.Parent.Trim)
 
@@ -18,6 +19,9 @@ type Plan = {
 	Gate: boolean,
 	Drum: boolean,
 	Roof: string,
+	DrumHigh: number?, -- of the round tower on the core; 1.2 unless given
+	Turrets: boolean?, -- little round towers on the front corners of the core
+	Crown: boolean?, -- a second, narrower round tower on the first, and gold
 }
 
 -- Every level keeps what the one before had: the old tower house stays in the middle of the royal castle
@@ -63,6 +67,39 @@ local PLANS: { Plan } = {
 		Drum = true,
 		Roof = "RoofBlue",
 	},
+	-- The great castle: everything higher, corner turrets on the core, a flag on every tower
+	{
+		Core = { Wide = 3, Deep = 2.6, High = 3.9, Z = 0.9 },
+		Towers = {
+			{ X = 2.4, Z = -1.9, Wide = 1.4, High = 3.3, Flag = "Yellow" },
+			{ X = -2.4, Z = -1.9, Wide = 1.4, High = 3.3, Flag = "Yellow" },
+			{ X = 2.35, Z = 1.8, Wide = 1.4, High = 5.2, Flag = "Red" },
+			{ X = -2.35, Z = 1.8, Wide = 1.4, High = 4.6, Flag = "Red" },
+		},
+		Hall = false,
+		Gate = true,
+		Drum = true,
+		Roof = "RoofBlue",
+		DrumHigh = 1.8,
+		Turrets = true,
+	},
+	-- The royal castle: a tower on the tower, crowned with gold
+	{
+		Core = { Wide = 3, Deep = 2.6, High = 4.3, Z = 0.9 },
+		Towers = {
+			{ X = 2.4, Z = -1.9, Wide = 1.4, High = 3.6, Flag = "Yellow" },
+			{ X = -2.4, Z = -1.9, Wide = 1.4, High = 3.6, Flag = "Yellow" },
+			{ X = 2.35, Z = 1.8, Wide = 1.4, High = 5.8, Flag = "Red" },
+			{ X = -2.35, Z = 1.8, Wide = 1.4, High = 5.2, Flag = "Red" },
+		},
+		Hall = false,
+		Gate = true,
+		Drum = true,
+		Roof = "RoofBlue",
+		DrumHigh = 1.4,
+		Turrets = true,
+		Crown = true,
+	},
 }
 
 -- In a cave the same castle is pressed flat against the rock behind it
@@ -71,8 +108,9 @@ local function flat(z: number): number
 end
 
 function Kingdom.Keep(ctx)
-	local level = math.clamp(ctx.Level, 1, 4)
+	local level = math.clamp(ctx.Level, 1, #PLANS)
 	local plan = PLANS[level]
+	local grown = level - 4 -- how far beyond the old royal castle
 	local cave = ctx.Cave
 	local core = plan.Core
 	local deep = if cave then 1.55 else core.Deep
@@ -82,7 +120,16 @@ function Kingdom.Keep(ctx)
 	local roof, dark = plan.Roof, plan.Roof .. "Dark"
 
 	if ctx.Rank == 1 then
-		if plan.Drum then
+		if grown > 0 then
+			local walls = 2.8 + grown * 0.4
+			ctx:Block("Walls", v(6.2, walls, if cave then 2.4 else 5.2), at(0, walls / 2, 0.1), "Stone")
+			ctx:Ball(
+				"Roof",
+				v(2.7 + grown * 0.1, 6 + grown * 0.5, 2.7 + grown * 0.1),
+				at(0, 3.9 + grown * 0.75, z),
+				roof
+			)
+		elseif plan.Drum then
 			ctx:Block("Walls", v(6.2, 2.8, if cave then 2.4 else 5.2), at(0, 1.4, 0.1), "Stone")
 			ctx:Ball("Roof", if cave then v(2.7, 6, 2.2) else v(2.7, 6, 2.7), at(0, 3.9, z), roof)
 		else
@@ -97,16 +144,24 @@ function Kingdom.Keep(ctx)
 
 	if ctx.Rank == 2 then
 		ctx:Block("Core", v(core.Wide, high + 0.6, deep), at(0, high / 2 + 0.3, z), "Stone")
-		if plan.Drum then
+		if grown > 0 then
+			ctx:Ball("Roof", v(2.7, 4 + grown * 0.5, 2.7), at(0, high + 1.6 + grown * 0.3, z), roof)
+		elseif plan.Drum then
 			ctx:Ball("Roof", if cave then v(2.7, 4, 2.2) else v(2.7, 4, 2.7), at(0, 4.9, z), roof)
 		else
 			ctx:Peak(3, deep - 0.04, at(0, high + 0.5, z), roof)
 		end
 		if level >= 3 then
 			local wall = if cave then -0.5 else -1.9
-			ctx:Block("Gate", v(5.8, 1.9, 0.9), at(0, 0.95, wall), "StoneLight")
+			local gate = if grown > 0 then 1.9 + grown * 0.3 else 1.9
+			ctx:Block("Gate", v(5.8, gate, 0.9), at(0, gate / 2, wall), "StoneLight")
 			for _, side in { -1, 1 } do
-				ctx:Ball("Roof", v(1.6, 3.4, 1.6), at(side * 2.35, 2.5, if cave then -0.5 else wall + 0.2), roof)
+				ctx:Ball(
+					"Roof",
+					v(1.6, 3.4, 1.6),
+					at(side * 2.35, if grown > 0 then 2.5 + grown * 0.3 else 2.5, if cave then -0.5 else wall + 0.2),
+					roof
+				)
 			end
 		elseif level == 2 then
 			ctx:Cylinder("Tower", v(1.4, 3.6, 1.4), at(1.85, 1.8, if cave then -0.4 else -0.5), "StoneLight")
@@ -140,16 +195,34 @@ function Kingdom.Keep(ctx)
 	if plan.Drum then
 		-- Battlements, and a crowned round tower on top of the old one
 		ctx:Block("Coping", v(core.Wide + 0.3, 0.28, deep + 0.3), at(0, top, z), "StoneLight")
-		for _, x in { -1.35, -0.68, 0.68, 1.35 } do
+		for _, x in if plan.Turrets then { -0.68, 0.68 } else { -1.35, -0.68, 0.68, 1.35 } do
 			ctx:Block("Merlon", v(0.42, 0.34, 0.3), at(x, top + 0.3, front), "StoneLight")
 		end
+		if plan.Turrets then
+			-- Where the outer merlons stood, little towers hang on the corners
+			for _, side in { -1, 1 } do
+				ctx:Cylinder("Turret", v(0.74, 1.3, 0.74), at(side * 1.5, top + 0.2, front), "StoneLight")
+				ctx:Ball("Roof", v(0.86, 1.3, 0.86), at(side * 1.5, top + 0.85, front), roof)
+			end
+		end
 		local wide = if cave then 1.7 else 2
-		ctx:Cylinder("Drum", v(wide, 1.2, wide), at(0, top + 0.6, z), "Marble")
+		local drum = plan.DrumHigh or 1.2
+		ctx:Cylinder("Drum", v(wide, drum, wide), at(0, top + drum / 2, z), "Marble")
 		Trim.Moss(ctx, 1.1, 1.5, 0.3, at(-1.1, 1.5, front - 0.02, 0, 0, 24))
-		ctx:In(at(0, top + 1.2, z), function()
-			ctx:Ball("Brim", v(wide * 1.36, 0.5, wide * 1.36), at(0, 0, 0), dark)
+		local crown = top + drum
+		if plan.Crown then
+			ctx:Cylinder("Band", v(wide + 0.2, 0.18, wide + 0.2), at(0, crown, z), "Gold")
+			wide = 1.5
+			ctx:Cylinder("Drum", v(wide, 1.2, wide), at(0, crown + 0.6, z), "Marble")
+			crown += 1.2
+			for _, side in { -1, 1 } do
+				ctx:Block("Banner", v(0.5, 1.7, 0.06), at(side * 0.95, top - 1.15, front - 0.05), "Red")
+			end
+		end
+		ctx:In(at(0, crown, z), function()
+			ctx:Ball("Brim", v(wide * 1.36, 0.5, wide * 1.36), at(0, 0, 0), if plan.Crown then "Gold" else dark)
 			ctx:Ball("Roof", v(wide * 1.12, 3.3, wide * 1.12), at(0, 0, 0), roof)
-			ctx:Ball("Star", v(0.42, 0.42, 0.42), at(0, 1.75, 0), "Glow")
+			ctx:Ball("Star", if plan.Crown then v(0.56, 0.56, 0.56) else v(0.42, 0.42, 0.42), at(0, 1.75, 0), "Glow")
 		end)
 		Trim.Porthole(ctx, 1, at(0, 2.75, front - 0.04), "Gold")
 	else
@@ -193,7 +266,7 @@ function Kingdom.Keep(ctx)
 		local wide = if cave then tower.Wide * 0.94 else tower.Wide
 		ctx:In(at(tower.X, 0.3, towerZ), function()
 			ctx:Cylinder("Tower", v(wide, tower.High, wide), at(0, tower.High / 2, 0), "StoneLight")
-			if tower.Z > 1 and level == 4 then
+			if tower.Z > 1 and level >= 4 then
 				ctx:Ball("Brim", v(wide * 1.4, wide * 0.36, wide * 1.4), at(0, tower.High, 0), dark)
 				ctx:Ball("Roof", v(wide * 1.12, wide * 1.8, wide * 1.12), at(0, tower.High, 0), roof)
 			else
@@ -216,7 +289,7 @@ function Kingdom.Keep(ctx)
 			ctx:Block("Merlon", v(0.6, 0.3, 0.56), at(x, 1.72, wall), "StoneLight")
 		end
 		Trim.Door(ctx, 0.9, 1.1, at(0, 0.3, wall - 0.26), "Beam")
-		if level == 4 then
+		if level >= 4 then
 			for _, side in { -1, 1 } do
 				ctx:Block("Banner", v(0.44, 0.95, 0.06), at(side * 1.05, 1, wall - 0.28), "Red")
 			end

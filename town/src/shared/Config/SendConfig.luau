@@ -33,6 +33,9 @@ local Keys: { [string]: KeyRule } = {
 	-- Which cell; between two sends clients count on with DigRate
 	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },
 	Inner = { Mine = 1, Theirs = 2, Step = 0 },
+	-- Nobody else hears of plans, not even with the whole state (KingdomPatch.Outside)
+	Plans = { Mine = 0, Step = 0 },
+	PlansWait = { Mine = 0, Step = 0 },
 	Army = { Mine = 1, Step = 0 },
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },

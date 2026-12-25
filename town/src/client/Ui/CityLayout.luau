@@ -40,6 +40,8 @@ export type Build = {
 	Free: Rect, -- where the district is seen
 	Corner: { Rect }, -- undo, redo, see it all; they lie on the view
 	Digging: Rect, -- how much is left to dig, on the view
+	Check: Rect, -- the key that shows how every building does; on the view, under the other three
+	Plans: Rect, -- "12 planned", beside it
 	Toasts: Rect,
 	Page: Rect,
 	Tabs: Rect, -- inside Panel
@@ -218,15 +220,21 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	}
 end
 
--- Three keys down the left edge of the view, and a line of words beside them.
-local function overView(free: Rect): ({ Rect }, Rect)
+-- Three keys down the left edge of the view, and a line of words beside them. Then the key of check mode and the plans:
+-- under the three, or beside the last of them where the view is so low that a passing word at its foot would cover them.
+local function overView(free: Rect): ({ Rect }, Rect, Rect, Rect)
 	local corner = {}
 	for index = 0, 2 do
 		table.insert(corner, rect(free.X + 2, free.Y + 2 + index * (ROW + 4), ROW, ROW))
 	end
 	local room = free.W - ROW - 14
 	local width = math.min(room, 300)
-	return corner, rect(free.X + ROW + 8 + (room - width) / 2, free.Y + 4, width, 28)
+	local low = free.H < 250
+	local check = if low
+		then rect(free.X + 2 + ROW + 4, corner[3].Y, ROW, ROW)
+		else rect(free.X + 2, free.Y + 2 + 3 * (ROW + 4), ROW, ROW)
+	local plans = rect(check.X + ROW + 4, check.Y, math.min(118, free.X + free.W - 2 - check.X - ROW - 4), ROW)
+	return corner, rect(free.X + ROW + 8 + (room - width) / 2, free.Y + 4, width, 28), check, plans
 end
 
 -- What is in the panel: the groups in a row on top, the cards under it.
@@ -267,7 +275,7 @@ function CityLayout.Build(w: number, h: number): Build
 		local free = rect(EDGE, header.Y + headerH + 4, wide, h - EDGE - header.Y - headerH - 4)
 		local tabs, cards, card, down, columns = fillPanel(panel)
 		local toastW = math.min(wide, 340)
-		local corner, digging = overView(free)
+		local corner, digging, check, plans = overView(free)
 		return {
 			Side = true,
 			Figure = figure,
@@ -280,6 +288,8 @@ function CityLayout.Build(w: number, h: number): Build
 			Free = free,
 			Corner = corner,
 			Digging = digging,
+			Check = check,
+			Plans = plans,
 			Toasts = rect(EDGE + (wide - toastW) / 2, h - EDGE - 34, toastW, 34),
 			Page = page,
 			Tabs = tabs,
@@ -302,7 +312,7 @@ function CityLayout.Build(w: number, h: number): Build
 	local top = header.Y + header.H + GAP
 	local tabs, cards, card, down, columns = fillPanel(panel)
 	local free = rect(EDGE, top, w - EDGE * 2, tools.Y - top - GAP)
-	local corner, digging = overView(free)
+	local corner, digging, check, plans = overView(free)
 	return {
 		Side = false,
 		Figure = figure,
@@ -315,6 +325,8 @@ function CityLayout.Build(w: number, h: number): Build
 		Free = free,
 		Corner = corner,
 		Digging = digging,
+		Check = check,
+		Plans = plans,
 		Toasts = rect(x + 10, tools.Y - 40, width - 20, 34),
 		Page = page,
 		Tabs = tabs,

@@ -5,7 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityUiConfig)
 
+local CityCheck = require(script.Parent.CityCheck)
 local CityLayout = require(script.Parent.CityLayout)
+local CityPlanView = require(script.Parent.CityPlanView)
 local CityWords = require(script.Parent.CityWords)
 local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
@@ -15,7 +17,8 @@ local Theme = require(script.Parent.Theme)
 
 export type Tool = "Place" | "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
 export type Brush = number | "Box" -- so many cells across, or a rectangle drawn from corner to corner
-export type Mode = "Cards" | "Hold" | "Paint" | "Building" | "Map"
+-- "Plan" is the card of a planned building, "Plans" the list of them, "Check" the line of problems (CityPlanView)
+export type Mode = "Cards" | "Hold" | "Paint" | "Building" | "Map" | "Plan" | "Plans" | "Check"
 
 export type Card = {
 	Kind: string,
@@ -37,8 +40,13 @@ export type Hold = {
 	Good: boolean,
 	CanTurn: boolean,
 	CanPlace: boolean,
-	Place: string, -- the words on the key: "Build here", or what has to come first
+	Place: string, -- the words on the key: "Build here", "Plan it", or what has to come first
 	Keys: boolean, -- show the keys' letters
+	Plan: boolean?, -- a second key that lays it out without building
+	Row: boolean?, -- a key for rows; with a mouse they are dragged
+	Rowing: boolean?, -- the next drag draws a row
+	Reach: string?, -- a service: "Reaches 8 homes, 5 of them new."
+	Services: { CityCheck.Service }?, -- a house: what reaches the spot
 }
 
 export type Paint = {
@@ -53,6 +61,15 @@ export type Paint = {
 	Digging: string?, -- "34 squares left, about 40 s"
 }
 
+type Plan = {
+	Main: boolean,
+	Row: "Below" | "Line" | "None",
+	Bar: boolean,
+	Size: number,
+	Tight: boolean,
+	Brief: boolean?, -- the next level in a few words
+}
+
 export type Inspect = {
 	Title: string,
 	Work: string,
@@ -65,8 +82,13 @@ export type Inspect = {
 	Needs: { CityWords.Need }?,
 	Repair: { CityWords.CostPart }?,
 	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart } }?,
+	Level: string?, -- "Level 1 of 3", for what can rise
+	Next: string?, -- what the next level gives; nil at the top
+	NextBrief: string?, -- the same in a few words, for when the card is full
+	Repeats: boolean?, -- Lacks only says what the pictures of the needs show
 	Remove: string, -- "Remove", or "Really?"
 	CanRemove: boolean,
+	CanMove: boolean?,
 }
 
 export type Place = {
@@ -78,7 +100,7 @@ export type Place = {
 	Wanted: boolean,
 }
 
-export type Actions = {
+export type Actions = CityPlanView.Actions & {
 	Done: () -> (),
 	Goods: () -> (),
 	Request: () -> (),
@@ -94,6 +116,9 @@ export type Actions = {
 	Pick: (kind: string) -> (),
 	Turn: () -> (),
 	Place: () -> (),
+	Plan: () -> (), -- lay the thing in hand out without building it
+	Row: () -> (), -- the next drag draws a row, or no longer
+	Move: () -> (), -- the building whose card is open goes into the hand
 	PutBack: () -> (),
 	Repair: () -> (),
 	Rise: () -> (),
@@ -106,6 +131,20 @@ local STONE = Color3.fromRGB(176, 170, 158)
 local PICTURE = 50
 
 local CityBuildView = {}
+
+-- How many lines words take at this size in a box this wide, by the widths Pieces counts with.
+function CityBuildView.Lines(text: string, size: number, width: number): number
+	local lines, at = 1, 0
+	for word in string.gmatch(text, "%S+") do
+		local wide = Pieces.Width(word .. " ", size)
+		if at > 0 and at + wide > width then
+			lines += 1
+			at = 0
+		end
+		at += wide
+	end
+	return lines
+end
 
 function CityBuildView.new(root: Frame, actions: Actions)
 	local view = {}
@@ -353,9 +392,12 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	local panel = Kit.Panel({ Name = "Panel", Active = true, Radius = 16, ZIndex = 3, Parent = root })
 	local pages: { [string]: Frame } = {}
-	for _, name in { "Cards", "Hold", "Paint", "Building", "Map" } do
+	for _, name in { "Cards", "Hold", "Paint", "Building", "Map", "Plan", "Plans", "Check" } do
 		pages[name] = Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), Visible = name == "Cards", Parent = panel })
 	end
+	local planning = CityPlanView.new(root, pages, actions)
+	view.SetCorner, view.SetPlan, view.SetPlans, view.SetCheck =
+		planning.SetCorner, planning.SetPlan, planning.SetPlans, planning.SetCheck
 
 	-- A tall panel is only as tall as what it holds; the cards take all there is.
 	local function fitPanel()
@@ -701,6 +743,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -24, 0, 38),
 		Parent = pages.Hold,
 	})
+	-- What the place is worth: the homes a service reaches from there, or the services that reach a house
+	local reach = Kit.Box({
+		Name = "Reach",
+		Position = UDim2.new(0, 12, 1, -76),
+		Size = UDim2.new(1, -24, 0, 18),
+		Visible = false,
+		Parent = pages.Hold,
+	})
+	local reachSign = ""
 	local turn = Kit.Key({
 		Name = "Turn",
 		Icon = "Turn",
@@ -710,6 +761,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Color = Theme.Sky,
 		Parent = pages.Hold,
 	}, actions.Turn)
+	local row = Kit.Key({
+		Name = "Row",
+		Text = "Row",
+		TextSize = 15,
+		Color = Theme.Sky,
+		Parent = pages.Hold,
+	}, actions.Row)
 	local place = Kit.Key({
 		Name = "Place",
 		Icon = "Check",
@@ -719,6 +777,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Color = Theme.Leaf,
 		Parent = pages.Hold,
 	}, actions.Place)
+	local planKey = Kit.Key({
+		Name = "Plan",
+		Text = "Plan",
+		TextSize = 15,
+		Color = Theme.Sky,
+		Parent = pages.Hold,
+	}, actions.Plan)
 	local back = Kit.Key({
 		Name = "PutBack",
 		Text = "Back",
@@ -727,64 +792,213 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Parent = pages.Hold,
 	}, actions.PutBack)
 
+	local function showReach(info: Hold, room: number, lines: number)
+		local services = info.Services or {}
+		local sign = `{info.Reach} {room} {lines}`
+		for _, service in services do
+			sign ..= ` {service.Id}{service.On}`
+		end
+		if sign == reachSign then
+			return
+		end
+		reachSign = sign
+		reach:ClearAllChildren()
+		if info.Reach then
+			Kit.Label({
+				Name = "Text",
+				Text = info.Reach,
+				TextSize = 13,
+				TextColor3 = Theme.Sky:Lerp(Theme.Ink, 0.5),
+				Size = UDim2.fromScale(1, 1),
+				Parent = reach,
+			})
+			return
+		end
+		-- Names for all of them where there is room; else for those that reach it; else pictures only
+		local function wide(names: number): number
+			local sum = 0
+			for _, service in services do
+				local named = names == 2 or (names == 1 and service.On)
+				sum += 20 + (if named then Pieces.Width(service.Name, 12) + 5 else 2)
+			end
+			return sum
+		end
+		local names = if lines > 1 or wide(2) <= room then 2 elseif wide(1) <= room then 1 else 0
+		local x, y = 0, 0
+		for _, service in services do
+			local named = names == 2 or (names == 1 and service.On)
+			local needs = 20 + (if named then Pieces.Width(service.Name, 12) + 5 else 2)
+			if x > 0 and x + needs > room + 5 and y == 0 and lines > 1 then
+				x, y = 0, 18
+			end
+			local holder = Kit.Box({
+				Name = service.Id,
+				Position = UDim2.fromOffset(x, y + 1),
+				Size = UDim2.fromOffset(16, 16),
+				Parent = reach,
+			})
+			Icons.Draw(holder, service.Icon, if service.On then nil else Theme.PaperEdge)
+			x += 20
+			if named then
+				local width = Pieces.Width(service.Name, 12)
+				Kit.Label({
+					Name = service.Id .. "Name",
+					Text = service.Name,
+					TextSize = 12,
+					TextColor3 = if service.On then Theme.Ink else Theme.Stone,
+					Position = UDim2.fromOffset(x, y),
+					Size = UDim2.fromOffset(width, 18),
+					Parent = reach,
+				})
+				x += width + 5
+			else
+				x += 2
+			end
+		end
+	end
+
 	function view.SetHold(info: Hold)
 		local current = layout
 		if current == nil then
 			return
 		end
-		local w = current.Panel.W
-		local sign = `{info.Card.Kind} {w}`
+		local w, h = current.Panel.W, math.min(240, current.Panel.H)
+		local low = h < 172 -- the smallest phones: the picture, the name and the price, and what changes
+		local sign = `{info.Card.Kind} {info.Card.Name} {w} {low}`
 		for _, part in info.Card.Cost do
-			sign ..= if part.Short then ` {part.Good}{math.floor(part.Have)}` else ` {part.Good}`
+			sign ..= if part.Short
+				then ` {part.Good}{math.floor(part.Have)}/{math.ceil(part.Amount)}`
+				else ` {part.Good}{math.ceil(part.Amount)}`
 		end
 		if sign ~= holdKind then
 			holdKind = sign
 			holdBox:ClearAllChildren()
-			picture(holdBox, info.Card.Kind, 56, false)
+			local side = if low then 38 else 56
+			picture(holdBox, info.Card.Kind, side, false)
 			Kit.Label({
 				Name = "Title",
 				Heading = true,
 				Text = info.Card.Name,
-				TextSize = 18,
-				Position = UDim2.fromOffset(70, 5),
-				Size = UDim2.new(1, -76, 0, 20),
+				TextSize = if low then 16 else 18,
+				Position = UDim2.fromOffset(side + 14, if low then 3 else 5),
+				Size = UDim2.new(1, -side - 20, 0, 20),
 				Parent = holdBox,
 			})
-			local y = facts(holdBox, info.Card, 70, 26, w - 78, true)
-			if y < 40 then
+			if low and #info.Card.Cost > 0 then
+				Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), side + 14, 23, w - side - 22, 13)
+			elseif low then
 				Kit.Label({
 					Name = "Text",
 					Text = info.Card.Text,
-					TextSize = 13,
-					TextWrapped = true,
-					LineHeight = 0.95,
+					TextSize = 12,
 					TextColor3 = Theme.InkSoft,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					Position = UDim2.fromOffset(70, y),
-					Size = UDim2.new(1, -78, 0, 34),
+					Position = UDim2.fromOffset(side + 14, 23),
+					Size = UDim2.new(1, -side - 20, 0, 16),
 					Parent = holdBox,
 				})
+			else
+				local y = facts(holdBox, info.Card, 70, 26, w - 78, true)
+				if y < 40 then
+					Kit.Label({
+						Name = "Text",
+						Text = info.Card.Text,
+						TextSize = 13,
+						TextWrapped = true,
+						LineHeight = 0.95,
+						TextColor3 = Theme.InkSoft,
+						TextYAlignment = Enum.TextYAlignment.Top,
+						Position = UDim2.fromOffset(70, y),
+						Size = UDim2.new(1, -78, 0, 34),
+						Parent = holdBox,
+					})
+				end
+				Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), 10, math.max(66, y + 1), w - 20, 14)
 			end
-			Pieces.Row(holdBox, Pieces.CostItems(info.Card.Cost, true), 10, math.max(66, y + 1), w - 20, 14)
 		end
+		-- Where it goes, and under that what the place is worth
+		local worth = info.Reach ~= nil or (info.Services ~= nil and #info.Services > 0)
+		local one = worth and h < 200 -- room for one line each
+		local two = info.Services ~= nil and #info.Services > 3 and h >= 230 and not low -- all the names, on two lines
 		status.Text = info.Status
 		status.TextColor3 = if info.Good then Pieces.Good else Pieces.Bad
+		status.TextSize = if low or one then 13 else 14
+		status.TextWrapped = not (one or two)
+		if low then
+			status.Position = UDim2.new(0, 12, 1, if worth then -92 else -90)
+			status.Size = UDim2.new(1, -24, 0, if worth then 18 else 34)
+			reach.Position = UDim2.new(0, 12, 1, -74)
+		elseif one then
+			status.Position = UDim2.new(0, 12, 1, -96)
+			status.Size = UDim2.new(1, -24, 0, 18)
+			reach.Position = UDim2.new(0, 12, 1, -77)
+		elseif two then
+			status.Position = UDim2.new(0, 12, 1, -116)
+			status.Size = UDim2.new(1, -24, 0, 18)
+			reach.Position = UDim2.new(0, 12, 1, -96)
+		else
+			status.Position = UDim2.new(0, 12, 1, if worth then -117 else -96)
+			status.Size = UDim2.new(1, -24, 0, 38)
+			reach.Position = UDim2.new(0, 12, 1, -77)
+		end
+		reach.Size = UDim2.new(1, -24, 0, if two then 36 else 18)
+		reach.Visible = worth
+		if worth then
+			showReach(info, w - 24, if two then 2 else 1)
+		end
+
+		-- The keys: where there are many of them on a narrow panel, the small ones keep to themselves
+		type Slot = { Key: Kit.Key, Share: number, Fixed: number }
+		local keys: { Slot } = {}
 		turn.Root.Visible = info.CanTurn
+		row.Root.Visible = info.Row == true
+		planKey.Root.Visible = info.Plan == true
+		if info.CanTurn then
+			table.insert(keys, { Key = turn, Share = 0.32, Fixed = 46 })
+		end
+		if info.Row then
+			table.insert(keys, { Key = row, Share = 0.2, Fixed = 46 })
+		end
+		table.insert(keys, { Key = place, Share = if info.CanTurn then 0.43 else 0.7, Fixed = 0 })
+		if info.Plan then
+			table.insert(keys, { Key = planKey, Share = if info.Keys then 0.3 else 0.22, Fixed = 54 })
+		end
+		table.insert(keys, { Key = back, Share = if info.CanTurn then 0.25 else 0.3, Fixed = 50 })
+		local tight = #keys >= 4 and w < 430
 		if turn.Label then
 			turn.SetText(if info.Keys then "Turn (R)" else "Turn")
+			turn.Label.Visible = not tight
 		end
+		if turn.Icon then
+			turn.Icon.Position = if tight then UDim2.fromScale(0.5, 0.5) else UDim2.new(0, 23, 0.5, 0)
+		end
+		planKey.SetText(if info.Keys then "Plan (L)" else "Plan")
+		row.SetColor(if info.Rowing then Theme.Persimmon else Theme.Sky)
+		row.SetFocus(info.Rowing == true)
 		place.SetText(info.Place)
+		if place.Icon then
+			place.Icon.Visible = not tight
+		end
 		if place.Label then
 			place.Label.TextSize = if #info.Place > 11 then 14 else 16
+			place.Label.Position = UDim2.fromOffset(if tight then 4 else 36, 0)
+			place.Label.Size = UDim2.new(1, if tight then -8 else -40, 1, 0)
 		end
 		place.SetEnabled(info.CanPlace)
-		local keys = if info.CanTurn then { turn, place, back } else { place, back }
-		local shares = if info.CanTurn then { 0.32, 0.43, 0.25 } else { 0.7, 0.3 }
-		local x, room = 8, w - 16 - (#keys - 1) * 6
-		for index, key in keys do
-			key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
-			key.Root.Size = UDim2.fromOffset(math.round(room * shares[index]), 48)
-			x += room * shares[index] + 6
+		local room = w - 16 - (#keys - 1) * 6
+		local sum, fixed = 0, 0
+		for _, slot in keys do
+			sum += slot.Share
+			fixed += slot.Fixed
+		end
+		local x = 8
+		for _, slot in keys do
+			local width = if not tight
+				then room * slot.Share / sum
+				elseif slot.Fixed > 0 then slot.Fixed
+				else room - fixed
+			slot.Key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
+			slot.Key.Root.Size = UDim2.fromOffset(math.round(width), 48)
+			x += width + 6
 		end
 	end
 
@@ -987,7 +1201,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
 			end
 			if #items == 0 then
-				table.insert(items, { Text = "Nothing: it is free", Color = Pieces.Good })
+				-- Clearing gives back what a road, a wall or a floor cost (KingdomSim.PaintBack)
+				local free = if info.Tool == "Clear" then "Free. The price comes back" else "Nothing: it is free"
+				table.insert(items, { Text = free, Color = Pieces.Good })
 			end
 			Pieces.Row(paintNow, items, 10, 25, current.Panel.W - 44, 14)
 		end
@@ -1033,6 +1249,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Parent = rise.Face,
 	})
 	local riseSign = ""
+	local move = Kit.Key({
+		Name = "Move",
+		Text = "Move",
+		TextSize = 14,
+		Color = Theme.Sky,
+		Parent = pages.Building,
+	}, actions.Move)
 	local remove = Kit.Key({
 		Name = "Remove",
 		Text = "Remove",
@@ -1052,6 +1275,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			if info.Broken or info.Share < 0.3 then Theme.Berry elseif info.Share < 0.75 then Theme.Honey else Theme.Leaf
 		)
 		local parts = { info.Title, info.Work, info.Lacks or info.Text, info.Workers or "", `{w}x{h}` }
+		table.insert(parts, info.Level or "")
+		table.insert(parts, info.Next or "")
 		for _, need in info.Needs or {} do
 			table.insert(parts, `{need.Id}{math.floor(need.Met * 10)}`)
 		end
@@ -1069,70 +1294,13 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if sign ~= aboutSign then
 			aboutSign = sign
 			about:ClearAllChildren()
-			Kit.Label({
-				Name = "Title",
-				Heading = true,
-				Text = info.Title,
-				TextSize = 18,
-				Position = UDim2.fromOffset(12, 5),
-				Size = UDim2.new(1, -72, 0, 20),
-				Parent = about,
-			})
-			Kit.Label({
-				Name = "Work",
-				Text = info.Work,
-				TextSize = 12.5,
-				TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
-				Position = UDim2.fromOffset(12, 25),
-				Size = UDim2.new(1, -72, 0, 16),
-				Parent = about,
-			})
-			Kit.Label({
-				Name = "Lacks",
-				Text = info.Lacks or info.Text,
-				TextSize = 13,
-				TextWrapped = true,
-				LineHeight = 0.93,
-				TextColor3 = if info.Lacks then Pieces.Bad else Theme.InkSoft,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(12, 54),
-				Size = UDim2.new(1, -24, 0, 30),
-				Parent = about,
-			})
-			local lines = if Pieces.Width(info.Lacks or info.Text, 13) > (w - 26) * 0.95 then 2 else 1
-			local y = if h < 200 and lines == 1 then 73 else 86
-			if info.Needs then
-				-- Every need as a picture: green when it is met
-				local each = math.min(34, (w - 20) / math.max(1, #info.Needs))
-				for index, need in info.Needs do
-					local met = need.Met >= 0.9
-					local round = Kit.new("Frame", {
-						Name = need.Id,
-						BackgroundColor3 = if met
-							then Theme.Leaf
-							elseif need.Met >= 0.4 then Theme.Honey
-							else Theme.Berry,
-						Position = UDim2.fromOffset(12 + (index - 1) * each, y),
-						Size = UDim2.fromOffset(each - 4, each - 4),
-						Parent = about,
-					})
-					Kit.Corner(round, 9)
-					local well = Kit.new("Frame", {
-						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
-						Position = UDim2.fromOffset(3, 3),
-						Size = UDim2.new(1, -6, 1, -6),
-						Parent = round,
-					})
-					Kit.Corner(well, 7)
-					Kit.Icon(need.Icon, {
-						Position = UDim2.fromScale(0.1, 0.1),
-						Size = UDim2.fromScale(0.8, 0.8),
-						Parent = well,
-					})
-				end
-				y += 34
-			else
-				local items = Pieces.FlowItems(info.Flow)
+			local short = h < 200
+			local main = info.Lacks or info.Text
+			local spare = info.Lacks == nil or info.Repeats == true -- words the card can do without when room is short
+			local needs = info.Needs
+			local items: { Pieces.Item } = {}
+			if needs == nil then
+				items = Pieces.FlowItems(info.Flow)
 				if info.Workers then
 					if #items > 0 then
 						table.insert(items, { Text = "  " })
@@ -1140,23 +1308,178 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					table.insert(items, { Icon = "Person" })
 					table.insert(items, { Text = info.Workers, Color = Theme.InkSoft })
 				end
-				if #items > 0 then
-					y += Pieces.Row(about, items, 12, y, w - 24, 13)
+			end
+			local wide = w - 24
+			local flowWide = if short then wide - Theme.Tap - 4 else wide
+			local flow = Kit.Box({ Name = "Flow", Size = UDim2.fromOffset(12 + flowWide, 19) })
+			local flowTall = if #items > 0 then Pieces.Row(flow, items, 12, 0, flowWide, 13) else 0
+			local levelWide = if info.Level then Pieces.Width(info.Level, 12.5) else 0
+			-- Tried in turn until all of it stands over the keys: first everything, then less and smaller
+			local plans: { Plan } = {
+				{ Main = true, Row = "Below", Bar = true, Size = if short then 12 else 13, Tight = short },
+				{ Main = not spare, Row = "Below", Bar = true, Size = if short then 12 else 13, Tight = short },
+				{ Main = not spare, Row = "Below", Bar = true, Size = 12, Tight = true },
+				{ Main = not spare, Row = "Below", Bar = false, Size = 11, Tight = true },
+				{ Main = not spare, Row = if needs then "Line" else "None", Bar = false, Size = 11, Tight = true },
+			}
+			if info.NextBrief then
+				local last = table.clone(plans[#plans])
+				last.Brief = true
+				table.insert(plans, last)
+			end
+			-- Under the key that closes the card a line is shorter
+			local closeEnd = 6 + Theme.Tap
+			type Block = { Name: string, Text: string?, Y: number, Tall: number, Wide: number }
+			local function measure(plan: Plan, rolls: boolean): (number, number, { Block }, boolean)
+				local top = if plan.Row == "Line"
+					then 45
+					elseif plan.Tight then (if plan.Bar then 44 else 36)
+					else (if plan.Bar then 54 else 45)
+				local pitch, gap = math.ceil(plan.Size * 0.93), if plan.Tight then 0 else 3
+				local tall = 0
+				local pieces: { Block } = {}
+				local function add(name: string, text: string?, height: number?)
+					local y = if tall > 0 then tall + gap else 0
+					local room = if rolls or top + y < closeEnd then wide - Theme.Tap - 4 else wide
+					local high = height or CityBuildView.Lines(text or "", plan.Size, room) * pitch
+					table.insert(pieces, { Name = name, Text = text, Y = y, Tall = high, Wide = room })
+					tall = y + high
+				end
+				if plan.Main then
+					add("Lacks", main)
+				end
+				if plan.Row == "Below" then
+					if needs then
+						add("Needs", nil, if plan.Tight then 26 else 32)
+					elseif flowTall > 0 then
+						add("Flow", nil, flowTall)
+					end
+				end
+				if info.Rise then
+					add("RiseText", info.Rise.Text)
+				end
+				if info.Next then
+					add("Next", if plan.Brief then info.NextBrief or info.Next else info.Next)
+				end
+				-- What it makes and uses is as wide as the card, so it has no place beside the key that closes it
+				local clear = true
+				for _, piece in pieces do
+					clear = clear and (piece.Name ~= "Flow" or short or top + piece.Y >= closeEnd)
+				end
+				return top, tall, pieces, clear
+			end
+			local plan, top, tall, pieces = plans[#plans], 0, 0, {} :: { Block }
+			local fits = false
+			for _, tried in plans do
+				plan = tried
+				local clear
+				top, tall, pieces, clear = measure(tried, false)
+				if clear and top + tall <= h - 56 then
+					fits = true
+					break
 				end
 			end
-			if info.Rise and h - 60 - y >= 16 then
+			if not fits then
+				top, tall, pieces = measure(plan, true)
+			end
+			local titleY, workY = if plan.Tight then 2 else 5, if plan.Tight then 21 else 25
+			workBar.Root.Visible = plan.Bar
+			workBar.Root.Position = UDim2.fromOffset(12, if plan.Tight then 38 else 43)
+			workBar.Root.Size = UDim2.new(1, -74, 0, if plan.Tight then 4 else 7)
+			Kit.Label({
+				Name = "Title",
+				Heading = true,
+				Text = info.Title,
+				TextSize = 18,
+				Position = UDim2.fromOffset(12, titleY),
+				Size = UDim2.new(1, -72, 0, 20),
+				Parent = about,
+			})
+			if plan.Row ~= "Line" then
 				Kit.Label({
-					Name = "RiseText",
-					Text = info.Rise.Text,
-					TextSize = 13,
-					TextWrapped = true,
-					LineHeight = 0.93,
-					TextColor3 = if info.Rise.Can then Pieces.Good else Theme.InkSoft,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					Position = UDim2.fromOffset(12, y),
-					Size = UDim2.new(1, -24, 0, math.min(32, h - 60 - y)),
+					Name = "Work",
+					Text = info.Work,
+					TextSize = 12.5,
+					TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
+					Position = UDim2.fromOffset(12, workY),
+					Size = UDim2.new(1, -72, 0, 16),
 					Parent = about,
 				})
+			end
+			if info.Level then
+				Kit.Label({
+					Name = "Level",
+					Text = info.Level,
+					TextSize = 12.5,
+					TextColor3 = Theme.InkSoft,
+					TextXAlignment = Enum.TextXAlignment.Right,
+					Position = UDim2.new(1, -60 - levelWide, 0, workY),
+					Size = UDim2.fromOffset(levelWide, 16),
+					Parent = about,
+				})
+			end
+			-- Every need as a picture: green when it is met
+			local function pictures(parent: Instance, x: number, y: number, room: number, most: number)
+				local each = math.min(most, room / math.max(1, #(needs or {})))
+				for index, need in needs or {} do
+					local met = need.Met >= 0.9
+					local round = Kit.new("Frame", {
+						Name = need.Id,
+						BackgroundColor3 = if met
+							then Theme.Leaf
+							elseif need.Met >= 0.4 then Theme.Honey
+							else Theme.Berry,
+						Position = UDim2.fromOffset(x + (index - 1) * each, y),
+						Size = UDim2.fromOffset(each - 4, each - 4),
+						Parent = parent,
+					})
+					Kit.Corner(round, if each < 30 then 6 else 9)
+					local well = Kit.new("Frame", {
+						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
+						Position = UDim2.fromOffset(3, 3),
+						Size = UDim2.new(1, -6, 1, -6),
+						Parent = round,
+					})
+					Kit.Corner(well, if each < 30 then 4 else 7)
+					Kit.Icon(need.Icon, {
+						Position = UDim2.fromScale(0.1, 0.1),
+						Size = UDim2.fromScale(0.8, 0.8),
+						Parent = well,
+					})
+				end
+			end
+			if plan.Row == "Line" then
+				pictures(about, 12, workY + 1, w - 72 - levelWide - 8, 24)
+			end
+			-- What it says stands between its name and the keys; on the smallest screens the longest of it rolls
+			local body = Pieces.List(about, "Body")
+			body.Position = UDim2.fromOffset(0, top)
+			body.Size = UDim2.new(1, 0, 0, h - 56 - top)
+			body.ScrollBarThickness = 4
+			body.CanvasSize = UDim2.fromOffset(0, if fits then 0 else tall)
+			for _, block in pieces do
+				if block.Name == "Needs" then
+					pictures(body, 12, block.Y, block.Wide + 4, block.Tall)
+				elseif block.Name == "Flow" then
+					flow.Position = UDim2.fromOffset(0, block.Y)
+					flow.Parent = body
+				else
+					Kit.Label({
+						Name = block.Name,
+						Text = block.Text,
+						TextSize = plan.Size,
+						TextWrapped = true,
+						LineHeight = 0.93,
+						TextColor3 = if block.Name == "Lacks"
+							then (if info.Lacks then Pieces.Bad else Theme.InkSoft)
+							elseif block.Name == "RiseText" and info.Rise and info.Rise.Can then Pieces.Good
+							else Theme.InkSoft,
+						TextYAlignment = Enum.TextYAlignment.Top,
+						Position = UDim2.fromOffset(12, block.Y),
+						Size = UDim2.fromOffset(block.Wide, block.Tall),
+						Parent = body,
+					})
+				end
 			end
 		end
 		-- The keys that mean something now, side by side
@@ -1196,15 +1519,22 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			rise.SetEnabled(info.Rise.Can)
 			table.insert(shown, { Key = rise, Share = 1.6 })
 		end
+		move.Root.Visible = info.CanMove == true
+		if info.CanMove then
+			table.insert(shown, { Key = move, Share = 0.75 })
+		end
 		if info.CanRemove then
 			remove.SetText(info.Remove)
-			table.insert(shown, { Key = remove, Share = 1 })
+			table.insert(shown, { Key = remove, Share = if #shown >= 3 then 1.15 else 1 })
 		end
 		local sum = 0
 		for _, entry in shown do
 			sum += entry.Share
 		end
 		local x, room = 8, math.min(w - 16 - (#shown - 1) * 6, sum * 150)
+		if remove.Label then
+			remove.Label.TextSize = if room / sum < 84 then 13 else 14
+		end
 		for _, entry in shown do
 			local width = room * entry.Share / sum
 			entry.Key.Root.Position = UDim2.new(0, math.round(x), 1, -54)
@@ -1362,7 +1692,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			H = new.Cards.H,
 		})
 		arrangeMap()
-		signature, holdKind, aboutSign, paintSign = "", "", "", ""
+		planning.Apply(new, newInput)
+		signature, holdKind, aboutSign, paintSign, reachSign = "", "", "", "", ""
 		arrangeTools()
 	end
 

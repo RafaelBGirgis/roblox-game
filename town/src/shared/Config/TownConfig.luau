@@ -126,7 +126,9 @@ local TownConfig = {
 			Wall = { Bricks = 1 },
 			Clear = {},
 		},
-		WallBack = 0.5, -- bricks that come back from a cleared wall cell
+		-- The share of its price that comes back when a road, a wall or a floor is cleared or painted over. What lay there
+		-- when the golem was born costs nothing to lay again and gives nothing back.
+		PaintBack = 1,
 
 		-- How fast the people dig what is marked, in cells a second
 		Digging = {
@@ -221,6 +223,13 @@ local TownConfig = {
 		CastleCoins = 0.04, -- more coins per rank
 		CastleMood = 0.01,
 		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
+
+		-- Buildings that are laid out now and built when the goods are there
+		Planning = {
+			MostPlans = 60,
+			MostRow = 12, -- plots in one stroke
+			Seconds = 1, -- between two plans that are built
+		},
 
 		PutOffSeconds = 240, -- a request to go somewhere that lies this long makes room for the next one
 		PutOffPatience = 6, -- other requests lie this many times as long before that

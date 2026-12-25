@@ -37,6 +37,7 @@ local MAX_ID = 1e9
 local MOST_PEOPLE = 10_000 -- on one expedition; KingdomSim knows how many are really free
 local LONGEST_PLACE = 40 -- letters
 local LONGEST_EXPEDITION = 24 * 3600
+local PLANNING = TownConfig.Kingdom.Planning
 local LONGEST_STEP = 2 -- after a server hiccup, never move a town further than this at once
 local TOOLS: { [string]: boolean } = {
 	Dig = true,
@@ -296,13 +297,13 @@ local function onBuild(player: Player, kind: unknown, grid: unknown, plot: unkno
 	end
 end
 
--- The cells of a stroke, each once; nil unless it is a clean list of cells of this grid.
-local function readCells(cells: unknown, most: number): { number }?
+-- The cells of a stroke, each once; nil unless it is a clean list of at most `longest` whole numbers from 1 to `most`.
+local function readCells(cells: unknown, most: number, longest: number): { number }?
 	if typeof(cells) ~= "table" then
 		return nil
 	end
 	local list = cells :: { unknown }
-	if #list < 1 or #list > SendConfig.PaintMostCells then
+	if #list < 1 or #list > longest then
 		return nil
 	end
 	local wanted: { number }, seen: { [number]: boolean } = {}, {}
@@ -325,7 +326,7 @@ local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unkn
 	end
 	local id = grid :: KingdomTypes.GridId
 	local land = GridConfig.Grids[id]
-	local wanted = readCells(cells, land.Columns * land.Rows)
+	local wanted = readCells(cells, land.Columns * land.Rows, SendConfig.PaintMostCells)
 	local state = towns[player]
 	if wanted == nil or state == nil then
 		return
@@ -351,6 +352,75 @@ local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unkn
 	elseif now - last.SentAt >= SendConfig.PaintSeconds then
 		last.SentAt = now
 		services.StateService:Touch(state.TownId)
+	end
+end
+
+-- A row of plots: built where it can be paid now, if the player wants that, and planned where not.
+local function onPlan(player: Player, kind: unknown, grid: unknown, plots: unknown, turn: unknown, now: unknown)
+	if
+		not Validate.Key(kind, CityConfig :: any)
+		or not Validate.Key(grid, GridConfig.Grids :: any)
+		or not Validate.Integer(turn, 0, 3)
+		or not Validate.Boolean(now)
+	then
+		return
+	end
+	local id = grid :: KingdomTypes.GridId
+	local land = GridConfig.Grids[id]
+	local wanted = readCells(plots, land.Columns * land.Rows, PLANNING.MostRow)
+	if wanted == nil then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		local built, planned, reason =
+			KingdomSim.Plan(state, kind :: string, id, wanted, turn :: number, now :: boolean)
+		answer(player, state, built + planned > 0, reason)
+	end
+end
+
+-- Without ids all plans go. Plans that are gone already are nothing to complain about.
+local function onUnplan(player: Player, ids: unknown)
+	local wanted: { number }? = nil
+	if ids ~= nil then
+		wanted = readCells(ids, MAX_ID, PLANNING.MostPlans)
+		if wanted == nil then
+			return
+		end
+	end
+	local state = openTown(player)
+	if state and KingdomSim.Unplan(state, wanted) > 0 then
+		services.StateService:Touch(state.TownId)
+	end
+end
+
+local function onPlansWait(player: Player, wait: unknown)
+	if not Validate.Boolean(wait) then
+		return
+	end
+	local state = openTown(player)
+	if state and (state.PlansWait == true) ~= wait then
+		KingdomSim.SetPlansWait(state, wait :: boolean)
+		services.StateService:Touch(state.TownId)
+	end
+end
+
+local function onMove(player: Player, buildingId: unknown, grid: unknown, plot: unknown, turn: unknown)
+	if
+		not Validate.Integer(buildingId, 1, MAX_ID)
+		or not Validate.Key(grid, GridConfig.Grids :: any)
+		or not Validate.Integer(turn, 0, 3)
+	then
+		return
+	end
+	local id = grid :: KingdomTypes.GridId
+	local land = GridConfig.Grids[id]
+	if not Validate.Integer(plot, 1, land.Columns * land.Rows) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.Move(state, buildingId :: number, id, plot :: number, turn :: number))
 	end
 end
 
@@ -437,6 +507,10 @@ end
 function TownService:Start()
 	Remotes.OnServerEvent("Build", onBuild)
 	Remotes.OnServerEvent("Paint", onPaint)
+	Remotes.OnServerEvent("Plan", onPlan)
+	Remotes.OnServerEvent("Unplan", onUnplan)
+	Remotes.OnServerEvent("PlansWait", onPlansWait)
+	Remotes.OnServerEvent("Move", onMove)
 	onId("Rise", KingdomSim.Rise)
 	onId("Repair", KingdomSim.Repair)
 	onId("Remove", KingdomSim.Remove)

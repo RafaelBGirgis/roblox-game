@@ -23,6 +23,15 @@ export type Building = {
 	Rise: number?, -- House only: 0..1 on the way to asking for the next level; at 1 the player may raise it
 }
 
+-- A building the player wants, built by the people when the goods are there (KINGDOM.md, "City planning")
+export type Plan = {
+	Id: number, -- from NextId; the building keeps it
+	Kind: string, -- key of CityConfig
+	Grid: GridId,
+	Plot: number,
+	Turn: number,
+}
+
 export type Expedition = {
 	Id: number,
 	Place: string, -- key of ExpeditionConfig.Places
@@ -47,6 +56,8 @@ export type KingdomState = {
 	Inner: Inner?, -- nil until something was found
 	Open: { [GridId]: boolean },
 	Buildings: { Building },
+	Plans: { Plan }?, -- in the order they were planned; nil when there are none. Only the town's own player hears of them
+	PlansWait: boolean?, -- true = laid out only: nothing of it is built until the player says so
 	Goods: Goods,
 	Limits: Goods,
 	Rates: { [string]: { In: number, Out: number } }, -- per minute, smoothed
@@ -84,7 +95,8 @@ export type KingdomState = {
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
 -- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "WantsRise" (BuildingId: its people ask for the next
--- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "Found" (Grid, Id = a place of InnerConfig, Amount = the
+-- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
+-- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
 -- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).
 export type KingdomEvent = {
 	Kind: string,
