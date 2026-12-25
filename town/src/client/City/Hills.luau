@@ -178,6 +178,130 @@ function Hills.Drape(
 	end
 end
 
+-- Level ground along a line: from T0 to T1 (cells along it), and how high it is
+export type Flat = { T0: number, T1: number, H: number }
+
+-- The terraces that a stroke crosses. It goes on `past` cells beyond both of its ends, on the ground of its ends. `step` is
+-- called with the two cells at every change of height.
+function Hills.Flats(
+	stroke: Stroke,
+	rise: (column: number, row: number) -> number,
+	past: number,
+	step: ((c1: number, r1: number, c2: number, r2: number) -> ())?
+): { Flat }
+	local dc, dr = stroke.C2 - stroke.C1, stroke.R2 - stroke.R1
+	local cells = math.sqrt(dc * dc + dr * dr)
+	if cells < 1e-6 then
+		return { { T0 = -past, T1 = past, H = rise(stroke.C1, stroke.R1) } }
+	end
+	-- Where it goes from one cell to the next
+	local at: { number } = { 0 }
+	for _, axis in { { stroke.C1, dc }, { stroke.R1, dr } } do
+		local from, by = axis[1], axis[2]
+		if by ~= 0 then
+			for line = math.ceil(math.min(from, from + by) - 0.5), math.floor(math.max(from, from + by) - 0.5) do
+				table.insert(at, (line + 0.5 - from) / by * cells)
+			end
+		end
+	end
+	table.insert(at, cells)
+	table.sort(at)
+	local flats: { Flat } = {}
+	local c0, r0 = 0, 0
+	for index = 1, #at - 1 do
+		local a, z = at[index], at[index + 1]
+		if z - a < 1e-4 then
+			continue
+		end
+		local share = (a + z) / 2 / cells
+		local c, r = math.floor(stroke.C1 + dc * share + 0.5), math.floor(stroke.R1 + dr * share + 0.5)
+		local high = rise(c, r)
+		local last = flats[#flats]
+		if last and math.abs(last.H - high) < 1e-4 then
+			last.T1 = z
+		else
+			if last and step then
+				step(c0, r0, c, r)
+			end
+			table.insert(flats, { T0 = a, T1 = z, H = high })
+		end
+		c0, r0 = c, r
+	end
+	flats[1].T0 -= past
+	flats[#flats].T1 += past
+	return flats
+end
+
+-- As few straight pieces as lie over the brims of terraces: a slant over several steps, as long as it is nowhere higher
+-- over the ground than `over` and no brim stands out of it by more than `poke`; else a level piece and a slope for each step.
+-- A slope ends `run` cells out from its riser; `over` is measured `look` cells out, where the people's stairs begin.
+function Hills.Lay(
+	flats: { Flat },
+	over: number,
+	poke: number,
+	run: number,
+	look: number,
+	each: (t0: number, h0: number, t1: number, h1: number) -> ()
+)
+	local T: { number }, H: { number }, L: { number } = {}, {}, {}
+	local function add(t: number, high: number, seen: number)
+		if #T == 0 or t > T[#T] + 1e-4 then
+			table.insert(T, t)
+			table.insert(H, high)
+			table.insert(L, seen)
+		end
+	end
+	for index, flat in flats do
+		local left = index > 1 and flats[index - 1].H > flat.H
+		local right = index < #flats and flats[index + 1].H > flat.H
+		local most = (flat.T1 - flat.T0) * (if left and right then 0.5 else 1)
+		local far, near = math.min(run, most), math.min(look, most)
+		if left then
+			add(flat.T0 + far, flat.H, flat.T0 + near)
+		else
+			add(flat.T0, flat.H, flat.T0)
+		end
+		if right then
+			add(flat.T1 - far, flat.H, flat.T1 - near)
+		else
+			add(flat.T1, flat.H, flat.T1)
+		end
+	end
+	-- The fewest pieces from the first point to every other one
+	local count = #T
+	local least: { number }, from: { number } = { 0 }, {}
+	for j = 2, count do
+		least[j] = math.huge
+		for i = j - 1, 1, -1 do
+			if least[i] + 1 >= least[j] then
+				continue
+			end
+			local slope = (H[j] - H[i]) / (T[j] - T[i])
+			local fits = true
+			for k = i + 1, j - 1 do
+				if H[k] - H[i] - slope * (T[k] - T[i]) > poke or H[i] + slope * (L[k] - T[i]) - H[k] > over then
+					fits = false
+					break
+				end
+			end
+			if fits then
+				least[j], from[j] = least[i] + 1, i
+			end
+		end
+	end
+	local way: { number } = {}
+	local j = count
+	while j > 1 do
+		table.insert(way, j)
+		j = from[j]
+	end
+	for index = #way, 1, -1 do
+		local z = way[index]
+		local a = from[z]
+		each(T[a], H[a], T[z], H[z])
+	end
+end
+
 -- Hills --------------------------------------------------------------------------------------------------------------
 
 -- `place` as for Drape, for rows of the whole grid.
@@ -222,7 +346,8 @@ function Hills.Edge(
 	open: ((place: Vector3) -> boolean)?
 )
 	local long = (stop - start).Magnitude
-	local count = math.max(2, math.floor(long / (if level >= 3 then HILLS.EdgeEvery else HILLS.EdgeEvery * 1.7) + 0.5))
+	local count =
+		math.max(if level >= 3 then 2 else 1, math.floor(long / (HILLS.EdgeEvery * HILLS.EdgeCoarse[level - 1]) + 0.5))
 	for i = 1, count do
 		local place = start:Lerp(stop, math.clamp((i - 0.5 + between(seed + i, -0.3, 0.3)) / count, 0, 1))
 		if open and not open(place) then
@@ -257,6 +382,9 @@ export type Chunk = {
 	Far: { number }?,
 	Seed: number,
 }
+-- A terrace for far away: round slabs (Radius; C1 and R1 are the middle) and rectangles that cover it, the ones that matter
+-- most first; `Over` are the lower cells that they reach
+export type Slabs = { List: { { C1: number, R1: number, C2: number, R2: number, Radius: number } }, Over: { number } }
 export type Peak = {
 	Columns: number,
 	Rows: number,
@@ -264,7 +392,9 @@ export type Peak = {
 	Tier: { number }, -- by cell
 	Up: { number }, -- by tier, [0] is the flat ground
 	Covers: { { Land.Rect } }, -- by tier: rectangles that cover it, and may lie under the higher ones
+	Open: { { number } }, -- by tier: how many of its cells are still open after each of them
 	Boxes: { Land.Rect },
+	Slabs: { Slabs }?, -- by tier
 	Chunks: { Chunk },
 	Cuts: { { Tier: number, Cut: Land.Cut, Cell: number } },
 }
@@ -272,8 +402,15 @@ export type Peak = {
 local MOUNTAIN = LandStyle.Mountain
 local OUT_X, OUT_Z = Land.OutX, Land.OutZ
 
--- As few rectangles as cover every cell of terrace `t`, none of them over lower ground. They may overlap.
-local function cover(columns: number, tier: { number }, t: number, box: Land.Rect, memo: Land.Memo?): { Land.Rect }
+-- As few rectangles as cover every cell of terrace `t`, none of them over lower ground, the ones that matter most
+-- first, and how many cells are still open after each. They may overlap.
+local function cover(
+	columns: number,
+	tier: { number },
+	t: number,
+	box: Land.Rect,
+	memo: Land.Memo?
+): ({ Land.Rect }, { number })
 	local left: { [number]: boolean } = {}
 	local count = 0
 	for row = box.R1, box.R2 do
@@ -286,6 +423,7 @@ local function cover(columns: number, tier: { number }, t: number, box: Land.Rec
 		end
 	end
 	local rects: { Land.Rect } = {}
+	local open: { number } = {}
 	local ok: { boolean }, gain: { number } = {}, {}
 	while count > 0 do
 		Land.Breathe(memo, 210)
@@ -341,8 +479,9 @@ local function cover(columns: number, tier: { number }, t: number, box: Land.Rec
 			end
 		end
 		table.insert(rects, { C1 = c1, R1 = r1, C2 = c2, R2 = r2, Kind = t })
+		table.insert(open, count)
 	end
-	return rects
+	return rects, open
 end
 
 local peaks: { [GridId]: Peak | false } = {}
@@ -365,6 +504,7 @@ function Hills.Peak(id: GridId, memo: Land.Memo?): Peak?
 		Tier = {},
 		Up = { [0] = 0 },
 		Covers = {},
+		Open = {},
 		Boxes = {},
 		Chunks = {},
 		Cuts = {},
@@ -400,7 +540,7 @@ function Hills.Peak(id: GridId, memo: Land.Memo?): Peak?
 			end
 		end
 		peak.Boxes[t] = box
-		peak.Covers[t] = cover(columns, tier, t, box, memo)
+		peak.Covers[t], peak.Open[t] = cover(columns, tier, t, box, memo)
 		Land.Breathe(memo, 400)
 		-- Its risers, from the ground at their foot
 		local edges, cuts = Land.Edge(columns, rows, function(column, row)
@@ -451,10 +591,125 @@ function Hills.Peak(id: GridId, memo: Land.Memo?): Peak?
 	return peak
 end
 
+-- The terraces as few slabs. A round one may lie over a few of the lower cells at its foot.
+local function slabsOf(peak: Peak, memo: Land.Memo?): { Slabs }
+	local known = peak.Slabs
+	if known then
+		return known
+	end
+	local columns, tier = peak.Columns, peak.Tier
+	local slabs: { Slabs } = {}
+	for t = 1, peak.Tiers do
+		local box = peak.Boxes[t]
+		-- Its own cells, and the lower ones at its foot, two numbers each
+		local mine: { number }, foot: { number } = {}, {}
+		for r = math.max(1, box.R1 - 1), math.min(peak.Rows, box.R2 + 1) do
+			for c = math.max(1, box.C1 - 1), math.min(columns, box.C2 + 1) do
+				local cell = (r - 1) * columns + c
+				if tier[cell] == t then
+					table.insert(mine, c)
+					table.insert(mine, r)
+				elseif tier[cell] < t then
+					table.insert(foot, c)
+					table.insert(foot, r)
+				end
+			end
+		end
+		type Slab = { C1: number, R1: number, C2: number, R2: number, Radius: number }
+		local choices: { Slab } = {}
+		for _, rect in peak.Covers[t] do
+			table.insert(choices, { C1 = rect.C1, R1 = rect.R1, C2 = rect.C2, R2 = rect.R2, Radius = 0 })
+		end
+		for dr = -8, 8 do
+			for dc = -5, 5 do
+				local c, r = (box.C1 + box.C2 + dc) / 2, (box.R1 + box.R2 + dr) / 2
+				local far: { number } = {}
+				for i = 1, #foot, 2 do
+					table.insert(far, (foot[i] - c) ^ 2 + (foot[i + 1] - r) ^ 2)
+				end
+				table.sort(far)
+				local radius = math.sqrt(far[MOUNTAIN.SlabOver] or 0) - 0.15
+				if radius > 1.5 then
+					table.insert(choices, { C1 = c, R1 = r, C2 = c, R2 = r, Radius = radius })
+				end
+			end
+			Land.Breathe(memo, 210)
+		end
+		local list: { Slab } = {}
+		while #mine / 2 > MOUNTAIN.Open[1] do
+			local best, most = choices[1], 0
+			for _, slab in choices do
+				local count = 0
+				if slab.Radius > 0 then
+					local reach = (slab.Radius - 0.2) ^ 2
+					for i = 1, #mine, 2 do
+						if (mine[i] - slab.C1) ^ 2 + (mine[i + 1] - slab.R1) ^ 2 <= reach then
+							count += 1
+						end
+					end
+				else
+					for i = 1, #mine, 2 do
+						local c, r = mine[i], mine[i + 1]
+						if c >= slab.C1 and c <= slab.C2 and r >= slab.R1 and r <= slab.R2 then
+							count += 1
+						end
+					end
+				end
+				if count > most then
+					best, most = slab, count
+				end
+			end
+			table.insert(list, best)
+			local left: { number } = {}
+			for i = 1, #mine, 2 do
+				local c, r = mine[i], mine[i + 1]
+				local inside = if best.Radius > 0
+					then (c - best.C1) ^ 2 + (r - best.R1) ^ 2 <= (best.Radius - 0.2) ^ 2
+					else c >= best.C1 and c <= best.C2 and r >= best.R1 and r <= best.R2
+				if not inside then
+					table.insert(left, c)
+					table.insert(left, r)
+				end
+			end
+			mine = left
+			Land.Breathe(memo, 210)
+		end
+		local over: { number } = {}
+		for i = 1, #foot, 2 do
+			for _, slab in list do
+				if
+					slab.Radius > 0 and (foot[i] - slab.C1) ^ 2 + (foot[i + 1] - slab.R1) ^ 2 < (slab.Radius + 0.3) ^ 2
+				then
+					table.insert(over, (foot[i + 1] - 1) * columns + foot[i])
+					break
+				end
+			end
+		end
+		slabs[t] = { List = list, Over = over }
+	end
+	peak.Slabs = slabs
+	return slabs
+end
+
+-- Darker towards the foot, and every other step a shade apart
+function Hills.Meadow(peak: Peak, t: number): Color3
+	return LAND.Grass:Lerp(
+		LAND.Moss,
+		math.max(0, peak.Tiers - t) * MOUNTAIN.Darker + (if t % 2 == 0 then MOUNTAIN.Shade else 0)
+	)
+end
+
 -- The body of a mountain: low green steps, each one or a few slabs of meadow whose sides are the risers. The same
 -- whatever is built. From far away domes. `free` says whether nothing is built or painted on a cell: there banks of
 -- grass slant down from a step, so that it reads as a slope, meadow fills its corners and here and there rock shows.
-function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Memo?, free: (cell: number) -> boolean)
+function Hills.Mountain(
+	b: Kit.Sketch,
+	id: GridId,
+	level: number,
+	memo: Land.Memo?,
+	free: (cell: number) -> boolean,
+	wet: (cell: number) -> boolean
+)
 	local peak = Hills.Peak(id, memo)
 	if peak == nil then
 		return
@@ -469,12 +724,8 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 	local function rock(seed: number): Color3
 		return LAND.Rock:Lerp(LAND.RockDark, between(seed + 1, 0.1, 0.7)):Lerp(LAND.Moss, MOUNTAIN.RockMoss)
 	end
-	-- Darker towards the foot, and every other step a shade apart
 	local function meadow(t: number): Color3
-		return LAND.Grass:Lerp(
-			LAND.Moss,
-			math.max(0, peak.Tiers - t) * MOUNTAIN.Darker + (if t % 2 == 0 then MOUNTAIN.Shade else 0)
-		)
+		return Hills.Meadow(peak, t)
 	end
 	local function bank(seed: number, t: number): Color3
 		local dice = Kit.Hash(seed)
@@ -483,41 +734,56 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 			elseif dice > 0.33 then meadow(t - 1)
 			else meadow(t):Lerp(LAND.GrassLight, 0.3)
 	end
-	if not Land.Again(b, memo, "Mbody", "") then
-		for t = 1, peak.Tiers do
-			local low, high = peak.Up[t - 1], peak.Up[t]
-			if level < 1 then
-				-- A dome that is as high as the terrace where the next one begins
-				if t % 2 == 0 and t < peak.Tiers then
-					continue
-				end
-				local box = peak.Boxes[t]
-				local base = (if t > 1 then peak.Up[t - 2] else low) - 0.02
-				local tall = (high - base)
-					/ math.sqrt(1 - (if t == peak.Tiers then MOUNTAIN.Far[2] else MOUNTAIN.Far[1]) ^ 2)
-				b:Blob(
-					(box.C2 - box.C1 + 1) * CELL * (if t == peak.Tiers then 1.5 else 1.04),
-					tall * 2,
-					(box.R2 - box.R1 + 1) * CELL * (if t == peak.Tiers then 1.5 else 1.04),
-					CFrame.new((px(box.C1) + px(box.C2)) / 2, base, (pz(box.R1) + pz(box.R2)) / 2),
-					meadow(t),
-					ON
-				)
+	for t = 1, peak.Tiers do
+		local low, high = peak.Up[t - 1], peak.Up[t]
+		if level < 1 then
+			-- A dome that is as high as the terrace where the next one begins
+			if t % 2 == 0 and t < peak.Tiers or Land.Again(b, memo, `Mbody{t}`, "") then
 				continue
 			end
-			for _, rect in peak.Covers[t] do
+			local box = peak.Boxes[t]
+			local base = (if t > 1 then peak.Up[t - 2] else low) - 0.02
+			local tall = (high - base)
+				/ math.sqrt(1 - (if t == peak.Tiers then MOUNTAIN.Far[2] else MOUNTAIN.Far[1]) ^ 2)
+			b:Blob(
+				(box.C2 - box.C1 + 1) * CELL * (if t == peak.Tiers then 1.5 else 1.04),
+				tall * 2,
+				(box.R2 - box.R1 + 1) * CELL * (if t == peak.Tiers then 1.5 else 1.04),
+				CFrame.new((px(box.C1) + px(box.C2)) / 2, base, (pz(box.R1) + pz(box.R2)) / 2),
+				meadow(t),
+				ON
+			)
+			continue
+		end
+		-- Seen from far away it is round slabs, unless they would lie over water
+		local round = if level < 2 then slabsOf(peak, memo)[t] else nil
+		for _, cell in if round then round.Over else {} do
+			if wet(cell) then
+				round = nil
+				break
+			end
+		end
+		if Land.Again(b, memo, `Mbody{t}`, if round then "round" else "") then
+			continue
+		end
+		local rects, open = peak.Covers[t], peak.Open[t]
+		for index, slab in if round then round.List else rects :: { any } do
+			local place =
+				CFrame.new((px(slab.C1) + px(slab.C2)) / 2, (high + low - 0.01) / 2, (pz(slab.R1) + pz(slab.R2)) / 2)
+			if round and slab.Radius > 0 then
+				b:Drum(slab.Radius * 2 * CELL, high - low + 0.01, place, meadow(t), ON)
+			else
 				b:Block(
-					(rect.C2 - rect.C1 + 1) * CELL,
+					(slab.C2 - slab.C1 + 1) * CELL,
 					high - low + 0.01,
-					(rect.R2 - rect.R1 + 1) * CELL,
-					CFrame.new(
-						(px(rect.C1) + px(rect.C2)) / 2,
-						(high + low - 0.01) / 2,
-						(pz(rect.R1) + pz(rect.R2)) / 2
-					),
+					(slab.R2 - slab.R1 + 1) * CELL,
+					place,
 					meadow(t),
 					ON
 				)
+			end
+			if round == nil and level < 3 and open[index] <= MOUNTAIN.Open[level] then
+				break
 			end
 		end
 	end
@@ -608,7 +874,7 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 		end
 	end
 	local every = MOUNTAIN.Notches[level - 1]
-	for index, one in peak.Cuts do
+	for index, one in if every > 0 then peak.Cuts else {} do
 		local cut = one.Cut
 		if flags[#peak.Chunks + index] == "0" or index % every ~= 0 then
 			continue

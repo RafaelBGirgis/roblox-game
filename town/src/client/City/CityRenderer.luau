@@ -118,6 +118,7 @@ type Town = {
 	Near: boolean,
 	Plan: Detail.Plan?,
 	Replan: boolean,
+	Sculpted: boolean, -- the shell its land was last drawn for
 	Squeeze: number, -- lowered when a plan turned out too dear
 	Parts: number, -- in the world now
 	Stuck: boolean, -- land waits for room that nobody makes
@@ -160,6 +161,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
+	Mountain = { [0] = 12, [1] = 85, [2] = 250, [3] = 420, [4] = 720 },
 }
 
 local function clock(): number
@@ -953,7 +955,8 @@ local function planFor(town: Town): Detail.Plan
 		if town.Seen[id] then
 			local costs = town.Costs[id]
 			if costs == nil then
-				costs = table.clone(LAND_COST[GridConfig.Grids[id].Kind])
+				costs =
+					table.clone(LAND_COST[if GridConfig.Mountains[id] then "Mountain" else GridConfig.Grids[id].Kind])
 				town.Costs[id] = costs
 			end
 			-- A level never counts as cheaper than the one below, or it would be passed over
@@ -1400,6 +1403,10 @@ function CityRenderer.Step(dt: number)
 			if not intact(town) then
 				clear(town) -- a new body, or its joints broke
 			end
+			-- A sculpture takes a while to load; its land needs no earth of its own
+			if sculpted(town) ~= town.Sculpted then
+				town.Sculpted, town.Dirty = not town.Sculpted, true
+			end
 			for _, marked in town.MarkGuesses do
 				for _, guess in marked do
 					if now > guess.Until then
@@ -1532,6 +1539,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Near = false,
 			Replan = true,
 			Squeeze = 1,
+			Sculpted = false,
 			Parts = 0,
 			Stuck = false,
 			Dirty = true,
