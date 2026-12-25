@@ -887,7 +887,8 @@ local function play()
 		press("KingdomBuild", `^/Panel/Map/{id}$`)
 		same(City.Grid(), id, "the little golem leads there")
 		frames(45)
-		local wrong, seen, least = 0, 0, math.huge
+		-- Cells on the far side of a hill look narrow from the first view; turning it brings them round
+		local wrong, seen, least, leastOnHill = 0, 0, math.huge, math.huge
 		for cell = 1, Grid.Count(id) do
 			if inView(id, cell) then
 				seen += 1
@@ -901,7 +902,12 @@ local function play()
 				end
 				local column = Grid.At(id, cell)
 				if column > 1 then
-					least = math.min(least, (at - pixel(id, cell - 1)).Magnitude)
+					local wide = (at - pixel(id, cell - 1)).Magnitude
+					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) then
+						leastOnHill = math.min(leastOnHill, wide)
+					else
+						least = math.min(least, wide)
+					end
 				end
 			end
 		end
@@ -925,6 +931,7 @@ local function play()
 		end
 		check(seen >= 45, `enough of {id} is in view: {seen}`)
 		check(least >= 24, `cells of {id} are big enough: {least}`)
+		check(leastOnHill >= 12, `cells on the hills of {id} are big enough to tap: {leastOnHill}`)
 	end
 	local start = City.Grid()
 	key("E")
