@@ -2,8 +2,10 @@
 -- The body of one tiny person (or sheep, or cart): a few parts, plain or meshes, that can be dressed anew, so that nobody has to
 -- be made again when they change what they carry or when the camera comes nearer.
 --
--- The first part is welded to a body part of the golem, the others to the first. Moving is one Weld.C0, so nobody ever
--- lags behind however fast the golem runs. Parts that are not shown are out of the world and cost nothing.
+-- Nothing is joined to the golem: with thousands of parts on him, changing one joint costs 20 to 35 microseconds (measured in
+-- Studio on 2026-12-25). Move, Turn and Bend only note where things are; PeopleFigure.Place puts all of them there in one go,
+-- once per frame before the picture is drawn, so nobody lags behind however fast the golem runs. Parts that are not shown
+-- are out of the world and cost nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -21,7 +23,15 @@ export type Wear = {
 	Glow: boolean?, -- a lamp
 	Joint: Vector3?, -- where it bends (a shoulder, a hip), from the figure's middle
 }
-type Slot = { Part: BasePart, Mesh: BasePart?, Weld: Weld, Wear: Wear?, Color: Color3?, Shown: boolean, Home: CFrame }
+type Slot = { 
+	Part: BasePart,
+	Mesh: BasePart?,
+	Wear: Wear?,
+	Color: Color3?,
+	Shown: boolean,
+	Home: CFrame, -- from the first part, in studs, at rest
+	At: CFrame, -- and now
+}
 export type Figure = {
 	Slots: { Slot },
 	Look: number, -- 0 not shown
@@ -31,9 +41,13 @@ export type Figure = {
 	Pose: CFrame, -- studs
 	Folder: Instance?,
 	Shown: number, -- parts in the world
+	Moved: boolean, -- since they were last put in place
+	Base: CFrame?, -- where the body part was then
 }
 
 local PeopleFigure = {}
+
+local out: { [Figure]: boolean } = {} -- all that have parts in the world
 
 -- A cylinder lies along X; this puts it upright
 local UPRIGHT = CFrame.Angles(0, 0, math.rad(90))
@@ -49,6 +63,7 @@ function PeopleFigure.New(): Figure
 		Scale = 1,
 		Pose = CFrame.identity,
 		Shown = 0,
+		Moved = false,
 	}
 end
 
@@ -72,24 +87,18 @@ local function newPart(mesh: BasePart?): BasePart
 		plain.BottomSurface = Enum.SurfaceType.Smooth
 		part = plain
 	end
-	part.Anchored = false
+	part.Anchored = true
 	part.Name = "Person"
 	part.CanCollide = false
 	part.CanQuery = false
 	part.CanTouch = false
 	part.CastShadow = false
-	part.Massless = true
-	part.RootPriority = -127 -- never become the root of the body it rides on
 	part.Material = Enum.Material.SmoothPlastic
 	return part
 end
 
 local function newSlot(): Slot
-	local part = newPart(nil)
-	local weld = Instance.new("Weld")
-	weld.Part1 = part
-	weld.Parent = part
-	return { Part = part, Weld = weld, Shown = false, Home = CFrame.identity }
+	return { Part = newPart(nil), Shown = false, Home = CFrame.identity, At = CFrame.identity }
 end
 
 local SHAPES: { [Shape]: Enum.PartType } =
@@ -101,8 +110,6 @@ local function put(slot: Slot, wear: Wear)
 	if slot.Mesh ~= wear.Mesh then
 		local old = slot.Part
 		local part = newPart(wear.Mesh)
-		slot.Weld.Part1 = part
-		slot.Weld.Parent = part
 		local sign = old:FindFirstChild("Name")
 		if sign then
 			sign.Parent = part
@@ -146,12 +153,17 @@ function PeopleFigure.FromMeshes(
 	return wears
 end
 
--- Puts the parts in and out of the world as the look asks for. Everything is in its place before its weld takes hold:
--- a weld that finds its part elsewhere could drag the golem along.
+-- Where the first part is, with the body part at `base`
+local function rootAt(figure: Figure, base: CFrame): CFrame
+	local place = if figure.Offset then figure.Offset * figure.Pose else figure.Pose
+	return base * place * scaled((figure.Slots[1].Wear :: Wear).At, figure.Scale)
+end
+
+-- Puts the parts in and out of the world as the look asks for
 local function refresh(figure: Figure)
 	local body, folder = figure.Body, figure.Folder
 	local look = if body and folder then figure.Look else 0
-	local root = figure.Slots[1]
+	local first = if figure.Slots[1] then figure.Slots[1].Wear else nil
 	local scale = figure.Scale
 	local shown = 0
 	for index, slot in figure.Slots do
@@ -164,27 +176,19 @@ local function refresh(figure: Figure)
 			continue
 		end
 		slot.Shown = wanted
-		if not wanted or wear == nil or body == nil then
+		if not wanted or wear == nil or body == nil or first == nil then
 			slot.Part.Parent = nil
 			continue
 		end
 		slot.Part.Size = wear.Size * scale
-		if index == 1 then
-			local place = if figure.Offset then figure.Offset * figure.Pose else figure.Pose
-			slot.Weld.Part0 = body
-			slot.Weld.C0 = place
-			slot.Weld.C1 = scaled(wear.At, scale):Inverse()
-			slot.Part.CFrame = body.CFrame * place * scaled(wear.At, scale)
-		else
-			local first = root.Wear :: Wear
-			slot.Home = scaled(first.At:Inverse() * wear.At, scale)
-			slot.Weld.Part0 = root.Part
-			slot.Weld.C0 = slot.Home
-			slot.Part.CFrame = root.Part.CFrame * slot.Home
-		end
+		slot.Home = if index == 1 then CFrame.identity else scaled(first.At:Inverse() * wear.At, scale)
+		slot.At = slot.Home
+		slot.Part.CFrame = rootAt(figure, body.CFrame) * slot.At
 		slot.Part.Parent = folder
 	end
 	figure.Shown = shown
+	figure.Moved = true
+	out[figure] = if shown > 0 then true else nil
 end
 
 -- Clothes for the whole figure; the first is the one that is always shown.
@@ -258,14 +262,18 @@ function PeopleFigure.Hide(figure: Figure)
 	refresh(figure)
 end
 
--- Where the figure's middle is, in body units, and how it is turned: this is all that happens in a frame.
+-- Where the figure's middle is, in body units, and how it is turned
 function PeopleFigure.Move(figure: Figure, x: number, y: number, z: number, pitch: number, yaw: number, roll: number)
 	local scale = figure.Scale
 	local pose = CFrame.fromEulerAnglesYXZ(pitch, yaw, roll) + Vector3.new(x * scale, y * scale, z * scale)
 	figure.Pose = pose
-	local root = figure.Slots[1]
-	if root.Shown then
-		root.Weld.C0 = if figure.Offset then figure.Offset * pose else pose
+	figure.Moved = true
+end
+
+local function rest(figure: Figure, slot: Slot)
+	if slot.At ~= slot.Home then
+		slot.At = slot.Home
+		figure.Moved = true
 	end
 end
 
@@ -277,11 +285,12 @@ function PeopleFigure.Turn(figure: Figure, index: number, motion: CFrame?)
 		return
 	end
 	if motion == nil then
-		slot.Weld.C0 = slot.Home
+		rest(figure, slot)
 		return
 	end
 	local first = figure.Slots[1].Wear :: Wear
-	slot.Weld.C0 = scaled(first.At:Inverse() * motion, figure.Scale)
+	slot.At = scaled(first.At:Inverse() * motion, figure.Scale)
+	figure.Moved = true
 end
 
 -- Bends an arm or a leg in its joint; nil puts it back.
@@ -293,18 +302,52 @@ function PeopleFigure.Bend(figure: Figure, index: number, turn: CFrame?)
 	end
 	local joint = wear.Joint
 	if turn == nil or joint == nil then
-		slot.Weld.C0 = slot.Home
+		rest(figure, slot)
 		return
 	end
 	local first = figure.Slots[1].Wear :: Wear
 	local around = CFrame.new(joint)
-	slot.Weld.C0 = scaled(first.At:Inverse() * around * turn * around:Inverse() * wear.At, figure.Scale)
+	slot.At = scaled(first.At:Inverse() * around * turn * around:Inverse() * wear.At, figure.Scale)
+	figure.Moved = true
+end
+
+-- Puts everybody who moved, or whose golem did, where they are now. Once per frame, after all of the above.
+function PeopleFigure.Place()
+	local parts: { BasePart } = {}
+	local places: { CFrame } = {}
+	for figure in out do
+		local body = figure.Body
+		if body == nil then
+			continue
+		end
+		local base = body.CFrame
+		if not figure.Moved and base == figure.Base then
+			continue
+		end
+		figure.Moved, figure.Base = false, base
+		local root = rootAt(figure, base)
+		for _, slot in figure.Slots do
+			if slot.Shown then
+				table.insert(parts, slot.Part)
+				table.insert(places, root * slot.At)
+			end
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, places, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+-- Everybody in the world: for tests
+function PeopleFigure.All(): { [Figure]: boolean }
+	return out
 end
 
 function PeopleFigure.Destroy(figure: Figure)
 	for _, slot in figure.Slots do
 		slot.Part:Destroy()
 	end
+	out[figure] = nil
 	figure.Slots = {}
 	figure.Look, figure.Shown = 0, 0
 end

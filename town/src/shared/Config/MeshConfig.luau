@@ -106,6 +106,8 @@ local MeshConfig = {
 		Heart = cavern("Ellipsoid"),
 	} :: { [string]: Shape },
 	Workers = 8, -- meshes made at the same time; with 64 the server falls to 43 frames a second
+	FirstSlice = 0.012, -- seconds of each frame for unpacking the golem, which everybody waits for
+	Slice = 0.003, -- and for everything after him
 	Tries = 20, -- when the memory for unfinished meshes is full
 	TryAgainSeconds = 0.25,
 }

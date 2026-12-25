@@ -214,7 +214,15 @@ Loader.Environment.os = setmetatable({
 		return clock
 	end,
 }, { __index = os })
-Loader.Environment.workspace = { GetAttribute = function() end, CurrentCamera = { CFrame = CFrame.new() } }
+Loader.Environment.workspace = {
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
+	GetAttribute = function() end,
+	CurrentCamera = { CFrame = CFrame.new() },
+}
 local real = Loader.Environment.game.GetService
 Loader.Environment.game = {
 	GetService = function(self, name)

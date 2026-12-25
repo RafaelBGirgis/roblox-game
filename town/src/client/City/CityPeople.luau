@@ -2274,6 +2274,7 @@ function CityPeople.Step(dt: number)
 		end
 		parts = stepCrowd(crowd, math.max(0, parts), camera, now, dt)
 	end
+	PeopleFigure.Place()
 end
 
 -- The shares of the people each district gets, and what they are up to: for tests

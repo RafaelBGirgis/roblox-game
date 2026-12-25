@@ -75,7 +75,15 @@ Loader.Environment.os = setmetatable({
 	end,
 }, { __index = os })
 local camera = { CFrame = CFrame.new() }
-Loader.Environment.workspace = { GetAttribute = function() end, CurrentCamera = camera }
+Loader.Environment.workspace = {
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
+	GetAttribute = function() end,
+	CurrentCamera = camera,
+}
 local real = Loader.Environment.game.GetService
 Loader.Environment.game = {
 	GetService = function(self, name)
@@ -104,6 +112,7 @@ local Manifest = {
 	Props = Loader.Require("src/shared/Config/CityMeshes/Props.luau"),
 }
 local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
+local PeopleFigure = Loader.Require("src/client/City/PeopleFigure.luau")
 local StreetProps = Loader.Require("src/client/City/StreetProps.luau")
 local state = Sample.Full()
 
@@ -189,10 +198,6 @@ check(
 )
 
 -- Limbs and loads near their bodies, at every moment
-local function solve(part)
-	local weld = part:FindFirstChildOfClass("Weld")
-	return if weld and weld.Part0 then solve(weld.Part0) * weld.C0 * weld.C1:Inverse() else part.CFrame
-end
 local worst, most, frames, things, thingParts = 0, 0, 0, 0, 0
 local bent = 0
 run(25, function()
@@ -203,13 +208,14 @@ run(25, function()
 	if frames % 30 ~= 0 then
 		return
 	end
-	for _, part in folder:GetChildren() do
-		local weld = part:FindFirstChildOfClass("Weld")
-		if part.Name == "Person" and weld and weld.Part0 and weld.Part0.Parent == folder then
-			local far = (solve(part).Position - solve(weld.Part0).Position).Magnitude / SCALE / People.Height
-			worst = math.max(worst, far)
-			if weld.C0.UpVector.Y < 0.9 then
-				bent += 1
+	for figure in PeopleFigure.All() do
+		local first = figure.Slots[1].Part
+		for index, slot in figure.Slots do
+			if slot.Shown and index > 1 then
+				worst = math.max(worst, (slot.Part.Position - first.Position).Magnitude / SCALE / People.Height)
+				if slot.At.UpVector.Y < 0.9 then
+					bent += 1
+				end
 			end
 		end
 	end
@@ -271,14 +277,12 @@ if OUT then
 			end
 		end
 	end
-	local function rides(part)
-		local weld = part:FindFirstChildOfClass("Weld")
-		return if weld and weld.Part0 then rides(weld.Part0) else part
-	end
-	for _, part in folder:GetDescendants() do
-		-- Only who is in this district
-		if part:IsA("BasePart") and rides(part) == body then
-			write(part, solve(part))
+	-- Only who is in this district
+	for figure in PeopleFigure.All() do
+		for _, slot in figure.Slots do
+			if slot.Shown and figure.Body == body then
+				write(slot.Part, slot.Part.CFrame)
+			end
 		end
 	end
 	fs.writeFile(`{OUT}/scene.json`, serde.encode("json", { middle = { middle.X, middle.Y, middle.Z }, parts = list }))
