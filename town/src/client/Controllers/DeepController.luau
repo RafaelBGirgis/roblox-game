@@ -50,6 +50,7 @@ local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
 local usualZoom = 140
 local striking = false
+local faded = 0
 local hitUntil, dashUntil = 0, 0
 local combo, comboUntil = 0, 0
 local askedUntil = 0
@@ -270,11 +271,26 @@ local function quality(): "High" | "Medium" | "Low"
 	return if Screen.Input() == "Touch" then "Low" else "Medium"
 end
 
+-- The golem's own body, more or less see-through, for this player only.
+local function fadeBody(gone: number)
+	local character = player.Character
+	if character == nil or (gone == 0 and faded == 0) then
+		return
+	end
+	faded = gone
+	for _, part in character:GetDescendants() do
+		if part:IsA("BasePart") then
+			part.LocalTransparencyModifier = gone
+		end
+	end
+end
+
 local function leave()
 	if number == nil then
 		return
 	end
 	number = nil
+	fadeBody(0)
 	striking = false
 	view.Boss(nil)
 	DeepFx.Clear()
@@ -491,6 +507,12 @@ local function step(dt: number)
 	DeepMobs.Step(dt)
 	DeepFx.Step(dt)
 	local at = bodyPlace()
+	local camera = workspace.CurrentCamera
+	if at and camera then
+		local fade = RULES.BodyFade
+		local far = (camera.CFrame.Position - at).Magnitude
+		fadeBody(math.clamp((fade.From - far) / (fade.From - fade.To), 0, 1) * fade.Most)
+	end
 	if number > 0 and at then
 		local now = os.clock()
 		view.Tick({
