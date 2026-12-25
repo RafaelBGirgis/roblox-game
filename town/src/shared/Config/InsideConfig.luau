@@ -155,7 +155,7 @@ return table.freeze({
 	-- Caverns (GridConfig.Caverns), in studs: their floors lie side by side under all decks (Inside.Frame)
 	Cavern = table.freeze({
 		Level = -360, -- of their floors, from the stage's origin; over Floor
-		Gap = 24, -- between the rock of one and the rock of the next; the stones on top of it lean over a little
+		Gap = 72, -- between the rock of one and the rock of the next: the slopes at their rims fall away into it
 		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
@@ -192,7 +192,17 @@ return table.freeze({
 		SpanRoom = 1.3,
 		SpanNear = 0.06, -- so much of it nearer than its middle: what is near takes more of the picture
 		-- Rock between the camera and the floor it looks at is seen through (Inside/NearWall)
-		NearWall = table.freeze({ Clear = 0.85, Reach = 34, Low = 3, Glide = 9, Every = 0.12, Still = 0.8 }),
+		-- (anything wider than Roof is the roof of the whole cavern, which is never seen through)
+		NearWall = table.freeze({
+			Roof = 200,
+			Step = 9,
+			Clear = 0.85,
+			Reach = 34,
+			Low = 3,
+			Glide = 9,
+			Every = 0.12,
+			Still = 0.8,
+		}),
 	}),
 
 	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the

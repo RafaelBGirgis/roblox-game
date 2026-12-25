@@ -16,14 +16,15 @@ type GridId = KingdomTypes.GridId
 local WALL = InsideConfig.Above.NearWall
 local ROCK = 48
 
--- Places of a part, as shares of its half size: near its corners, and the middles of its sides. Stones lie any way up.
-local SAMPLES: { Vector3 } = {}
-for _, x in { -0.85, 0, 0.85 } do
-	for _, y in { -0.85, 0, 0.85 } do
-		for _, z in { -0.85, 0, 0.85 } do
-			table.insert(SAMPLES, Vector3.new(x, y, z))
-		end
+-- Places along one side of a part, as shares of its half size: near its ends and between them, close enough together that a
+-- long block has one near every cell of its edge. Stones lie any way up.
+local function along(size: number): { number }
+	local steps = math.clamp(math.ceil(size / WALL.Step), 2, 10)
+	local places: { number } = {}
+	for step = 0, steps do
+		table.insert(places, (step / steps * 2 - 1) * 0.92)
 	end
+	return places
 end
 
 local NearWall = {}
@@ -42,21 +43,30 @@ end
 function NearWall.Hides(state: State, id: GridId, frame: CFrame, size: Vector3, eye: Vector3): boolean
 	local cells, floor = state.Land[id].Cells, Inside.Frame(id).Y
 	local stands, hides = false, false -- in the rock, as a lamp or the heart's ribs do not; before open floor
-	for _, sample in SAMPLES do
-		local at = frame * (sample * size / 2)
-		local own = cellAt(id, at.X, at.Z)
-		stands = stands or own == nil or string.byte(cells, own) == ROCK
-		local high = at.Y - floor
-		if not hides and high >= WALL.Low and eye.Y > at.Y + 1 then
-			local way = at - eye
-			local on = high / -way.Y
-			if math.sqrt(way.X * way.X + way.Z * way.Z) * on <= WALL.Reach then
-				local behind = cellAt(id, at.X + way.X * on, at.Z + way.Z * on)
-				hides = behind ~= nil and string.byte(cells, behind) ~= ROCK
+	if size.X > WALL.Roof then
+		return false
+	end
+	local half = size / 2
+	local ups, deeps = along(size.Y), along(size.Z)
+	for _, x in along(size.X) do
+		for _, y in ups do
+			for _, z in deeps do
+				local at = frame * (Vector3.new(x, y, z) * half)
+				local own = cellAt(id, at.X, at.Z)
+				stands = stands or own == nil or string.byte(cells, own) == ROCK
+				local high = at.Y - floor
+				if not hides and high >= WALL.Low and eye.Y > at.Y + 1 then
+					local way = at - eye
+					local on = high / -way.Y
+					if math.sqrt(way.X * way.X + way.Z * way.Z) * on <= WALL.Reach then
+						local behind = cellAt(id, at.X + way.X * on, at.Z + way.Z * on)
+						hides = behind ~= nil and string.byte(cells, behind) ~= ROCK
+					end
+				end
+				if stands and hides then
+					return true
+				end
 			end
-		end
-		if stands and hides then
-			return true
 		end
 	end
 	return false
@@ -96,7 +106,11 @@ local function look(land: Instance, state: State, id: GridId, origin: Vector3, e
 	table.clear(hiding)
 	local floor = Inside.Frame(id).Y
 	for _, part in land:GetDescendants() do
-		if not part:IsA("BasePart") or part.Position.Y - origin.Y + part.Size.Magnitude / 2 < floor + WALL.Low then
+		if
+			not part:IsA("BasePart")
+			or part.Size.X > WALL.Roof
+			or part.Position.Y - origin.Y + part.Size.Magnitude / 2 < floor + WALL.Low
+		then
 			continue
 		end
 		if goal then

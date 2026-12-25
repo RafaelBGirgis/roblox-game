@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityPeopleConfig = require(Shared.Config.CityPeopleConfig)
 local Grid = require(Shared.Grid)
@@ -685,6 +686,7 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		if not cave and (not cavern or string.byte(cells, cell) == ROAD) then
 			y[cell] += if string.byte(cells, cell) == ROAD and onBridge(cells, columns, rows, cell)
 				then LandStyle.BridgeTop
+				elseif cavern then CavernStyle.RoadTop * CELL
 				else LandStyle.RoadTop
 		end
 	end

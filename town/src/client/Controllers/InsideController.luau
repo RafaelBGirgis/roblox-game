@@ -27,6 +27,7 @@ local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
 local Client = script.Parent.Parent
+local CavernLand = require(Client:WaitForChild("City"):WaitForChild("CavernLand"))
 local Ground = require(Client:WaitForChild("Inside"):WaitForChild("Ground"))
 local InsideHud = require(Client:WaitForChild("Inside"):WaitForChild("InsideHud"))
 local InsideLight = require(Client:WaitForChild("Inside"):WaitForChild("InsideLight"))
@@ -172,6 +173,7 @@ local function applyView()
 	if hud then
 		hud.SetView(above)
 	end
+	CavernLand.SetView(if inside and not above then "Foot" else "Above") -- the roof is there on foot only
 end
 
 -- Roblox's camera behind the hero, looking the way the hero looks and a little down

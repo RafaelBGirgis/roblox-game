@@ -100,6 +100,7 @@ local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local Grid = Loader.Require("src/shared/Grid.luau")
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local Inside = Loader.Require("src/shared/Inside.luau")
+local CavernStyle = Loader.Require("src/shared/Config/CavernStyle.luau")
 local InsideConfig = Loader.Require("src/shared/Config/InsideConfig.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
@@ -322,8 +323,9 @@ for name, at in Inside.PartFrames() do
 	end
 end
 
--- The rock around it, and as far as a boulder leans out of that
-local around = Vector3.new(1, 0, 1) * 8 * InsideConfig.Cell
+-- The rock around it, the slopes at its rim that fall away outwards, and their depth
+local around = Vector3.new(1, 0, 1) * (CavernStyle.Margin + CavernStyle.Mesh.Slope.Deep) * InsideConfig.Cell
+local under = Vector3.new(0, 8 + CavernStyle.Mesh.Slope.High * InsideConfig.Cell, 0)
 for _, id in CAVERNS do
 	local low, high = Inside.Room(id)
 	local middle = ORIGIN + (low + high) / 2
@@ -335,7 +337,7 @@ for _, id in CAVERNS do
 	run(12)
 	local folder = towns:FindFirstChild(`City_{ME}`)
 	local drawn = partsOf(folder)
-	local count, first = outside(drawn, ORIGIN + low - around - Vector3.new(0, 8, 0), ORIGIN + high + around)
+	local count, first = outside(drawn, ORIGIN + low - around - under, ORIGIN + high + around)
 	local houses, stood = 0, 0
 	for _, building in state.Buildings do
 		if building.Grid == id then
@@ -618,6 +620,9 @@ do
 		-- The heart with its ribs, and the lamps, stand in the open and may be before a street
 		local function heart(frame, part)
 			local at = frame.Position - Inside.Frame("Chest")
+			if part.Name == "Rubble" then
+				return false -- a heap at the foot of the rock, which comes close in a new golem
+			end
 			return part.Name == "Lit" or math.max(math.abs(at.X), math.abs(at.Z)) < 4.5 * InsideConfig.Cell
 		end
 		local clear, wrong = {}, 0

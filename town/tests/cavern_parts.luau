@@ -83,7 +83,13 @@ end
 
 local function draw(made, level, memo)
 	local b = Kit.Sketch()
-	CavernLand.Sketch(b, made, level, memo)
+	-- With a memo the drawing rests now and then. Lune ends a script whose main thread rests, without a word and with exit
+	-- code 0, so it is drawn in a thread of its own.
+	local thread = coroutine.create(CavernLand.Sketch)
+	repeat
+		local fine, problem = coroutine.resume(thread, b, made, level, memo)
+		assert(fine, problem)
+	until coroutine.status(thread) == "dead"
 	if memo then
 		Land.Done(b, memo)
 	end
@@ -151,7 +157,7 @@ do
 	end
 	check("drawn again, every shape is the very same", moved == 0, `{moved} differ`)
 	local after = cavern(function(column, row)
-		return half(column, row) or (column == 30 and row == 30) or (column == 29 and row == 30)
+		return half(column, row) or (column == 32 and row == 30) or (column == 33 and row == 30)
 	end, 7)
 	local second = keysOf(draw(after, 4, memo))
 	local changed = 0
@@ -161,7 +167,8 @@ do
 	for key in again do
 		changed += if second[key] == nil then 1 else 0
 	end
-	check("a stroke of digging changes few shapes", changed <= 40, `{changed}`)
+	check("the stroke lies in the rock", after.Cells ~= before.Cells)
+	check("a stroke of digging changes few shapes", changed > 0 and changed <= 40, `{changed}`)
 end
 
 -- The lights: the heart and a few lamps

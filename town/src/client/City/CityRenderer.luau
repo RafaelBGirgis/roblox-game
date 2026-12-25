@@ -165,7 +165,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
-	Cavern = { [0] = 12, [1] = 60, [2] = 110, [3] = 300, [4] = 460 },
+	Cavern = { [0] = 12, [1] = 100, [2] = 140, [3] = 270, [4] = 330 },
 }
 local MOUTH = LandStyle.ChestMouth.Cost
 local MOUTH_COST: { [number]: number } = { [0] = MOUTH, [1] = MOUTH, [2] = MOUTH, [3] = MOUTH, [4] = MOUTH }
