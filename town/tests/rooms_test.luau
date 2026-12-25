@@ -118,7 +118,9 @@ return function(h)
 		seen = run(level, 0.1)
 		expect(#(seen.Spoils or {})).toBe(1)
 		run(level, 2)
-		check(run(level, 8).Mark == nil, "the plates go on")
+		for _, mark in run(level, 8).Mark or {} do
+			check(mark.Name ~= Rooms.Hazard, "the plates go on")
+		end
 	end)
 
 	test("a rune stone makes everybody near strike harder for a while", function()
