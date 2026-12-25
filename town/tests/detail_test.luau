@@ -26,11 +26,26 @@ return function(h)
 						)
 					end
 				end
-				check(Rules.Hides(false, longest * factor * 1.2, longest, factor), `{quality}: {longest} never goes`)
+				local gone = Rules.Reach(longest, factor) * (1 + Config.Hysteresis) + 0.1
+				check(Rules.Hides(false, gone, longest, factor), `{quality}: {longest} never goes`)
 			end
 		end
 		check(Config.Degrees.High <= 1 and Config.Degrees.Medium <= 1.5 and Config.Degrees.Low <= 2.2, "degrees grew")
 		check(Config.Degrees.Auto == Config.Degrees.High, "Auto is High")
+	end)
+
+	h.test("Auto goes by what the device manages", function()
+		expect(Rules.Level("Auto", "Low", true), "Low")
+		expect(Rules.Level("Auto", "Medium", true), "Medium")
+		expect(Rules.Level("Auto", "High", false), "High")
+		expect(Rules.Level("High", "Low", true), "Medium")
+		expect(Rules.Level("Low", "High", false), "Low")
+	end)
+
+	h.test("small scenery gives up its shadow first", function()
+		check(Rules.Casts("High", 0.1), "everything on High")
+		check(not Rules.Casts("Medium", 5) and Rules.Casts("Medium", 45), "only what is big on Medium")
+		check(not Rules.Casts("Low", 500), "nothing on Low")
 	end)
 
 	h.test("phones are one step lower", function()
@@ -141,5 +156,43 @@ return function(h)
 		check(Rules.Moved(0, Config.MoveStuds, 0), "did not move")
 		check(Config.MoveStuds >= 4 and Config.MoveStuds <= 24, "MoveStuds out of range")
 		check(Config.PartsPerFrame >= 100 and Config.PartsPerFrame <= 600, "the budget of a frame is small")
+	end)
+
+	h.test("bigger things are drawn further out, small ones as the degrees say", function()
+		local factor = Rules.Factor("Low", false)
+		expect(Rules.Reach(2, factor), 2 * factor)
+		check(math.abs(Rules.Reach(100, factor) - 100 * factor * (1 + Config.BigMore)) < 1e-6, "a big one")
+		local before = 0
+		for longest = 0, 120 do
+			local reach = Rules.Reach(longest, factor)
+			check(reach >= before, `less for {longest}`)
+			before = reach
+		end
+	end)
+
+	h.test("a fast camera is foreseen, but not far", function()
+		check(Rules.Lead(0) == Config.LeadSeconds, "at rest")
+		for _, speed in { 10, 100, 400, 5000 } do
+			local ahead = speed * Rules.Lead(speed)
+			check(ahead > 0 and ahead <= Config.LeadStuds + 1e-6, `{ahead} studs ahead at {speed}`)
+		end
+		expect(Rules.Either("Hidden", "Shown"), "Shown")
+		expect(Rules.Either("Hidden", "Hidden"), "Hidden")
+		expect(Rules.Either("Hidden", "Mixed"), "Mixed")
+	end)
+
+	h.test("half of the grass on Low and on touch devices, all of it on High", function()
+		check(Rules.ThinsGrass("Low", false) and Rules.ThinsGrass("High", true), "Low and touch")
+		check(not Rules.ThinsGrass("High", false) and not Rules.ThinsGrass("Auto", false), "High and Auto")
+		local spare, all = 0, 0
+		for x = -300, 300, 13 do
+			for z = -300, 300, 17 do
+				all += 1
+				spare += if Rules.IsSpare("WorldNature/Grass", x + 0.3, z + 0.7) then 1 else 0
+				check(not Rules.IsSpare("WorldNature/Oak", x, z) and not Rules.IsSpare(nil, x, z), "only grass")
+			end
+		end
+		check(spare > all * 0.42 and spare < all * 0.58, `{spare} of {all}`)
+		check(Rules.Hides(false, 1, Rules.Longest(0, 0, 0), Rules.Factor("Low", true)), "a spare one is left out")
 	end)
 end

@@ -53,6 +53,8 @@ local CityPlanView = {}
 function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Actions)
 	local view = {}
 	local layout: CityLayout.Build? = nil
+	local planCount = 0
+	local covered: Layout.Rect? = nil
 
 	-- On the view ------------------------------------------------------------------------------------
 
@@ -70,7 +72,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Name = "KeyHint",
 		Heading = true,
 		Text = "C",
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = Theme.OnColor,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromOffset(0, 1),
@@ -90,12 +92,25 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 	planned.Root.ZIndex = 3
 	planned.Root.Visible = false
 
+	local function showPlanned()
+		local over = covered
+		planned.Root.Visible = planCount > 0
+			and not (over ~= nil and layout ~= nil and CityLayout.Overlap(over, layout.Plans))
+	end
+
+	-- Something is unfolded over the view (the request, in the city view): the list's key makes room for it.
+	function view.SetCovered(over: Layout.Rect?)
+		covered = over
+		showPlanned()
+	end
+
 	-- `check`: whether the key of check mode is there yet; `count`: how many plans there are.
 	function view.SetCorner(showCheck: boolean, checking: boolean, count: number, waits: boolean)
 		check.Root.Visible = showCheck
 		check.SetColor(if checking then Theme.Persimmon else Theme.Sky)
 		check.SetFocus(checking)
-		planned.Root.Visible = count > 0
+		planCount = count
+		showPlanned()
 		planned.SetText(`{count} planned`)
 		planned.SetColor(if waits then Theme.Honey:Lerp(Theme.Ink, 0.25) else Theme.Sky)
 	end
@@ -281,7 +296,8 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Parent = checkPage,
 	})
 	local problems: { Kit.Key } = {}
-	local shownIds: { number } = {}
+	local shownProblems: { CityCheck.Problem } = {}
+	local led: { [number]: number } = {} -- where each key led last
 	for index = 1, 3 do
 		problems[index] = Kit.Key({
 			Name = `Problem{index}`,
@@ -291,8 +307,11 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 			Color = Theme.Berry,
 			Parent = checkPage,
 		}, function()
-			if shownIds[index] then
-				actions.Problem(shownIds[index])
+			local problem = shownProblems[index]
+			if problem then
+				local id = CityCheck.Next(problem, led[index])
+				led[index] = id
+				actions.Problem(id)
 			end
 		end)
 		problems[index].Root.Visible = false
@@ -302,23 +321,57 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		end
 	end
 
+	-- In the city view the line is a slim bar: words, up to three keys and the one that closes it, side by side; on a
+	-- narrow screen the keys have a line of their own.
+	local closeCheck = checkPage:FindFirstChild("Close") :: GuiObject
+	local function cityCheck(room: Layout.Rect, shown: { { Key: Kit.Key, Share: number } })
+		local w, h = room.W, room.H
+		local two = h >= 100
+		local tall = 46
+		closeCheck.Position = UDim2.new(1, -6 - Theme.Tap, 0, if two then 6 else (h - Theme.Tap) / 2)
+		local wordsW = if two then w - Theme.Tap - 24 else math.clamp(w * 0.3, 170, 230)
+		local x, keysW = 6, w - 12
+		if not two then
+			x = 10 + wordsW + 6
+			keysW = w - x - Theme.Tap - 12
+		end
+		checkTitle.Position, checkTitle.Size = UDim2.fromOffset(12, 5), UDim2.fromOffset(wordsW, 18)
+		checkTitle.TextSize = 15
+		checkText.Position, checkText.Size = UDim2.fromOffset(12, 23), UDim2.fromOffset(wordsW, 28)
+		checkText.TextSize = 12
+		checkText.LineHeight = 1
+		local each = math.min(170, (keysW - (#shown - 1) * 4) / math.max(1, #shown))
+		for index, entry in shown do
+			entry.Key.Root.Position =
+				UDim2.fromOffset(math.round(x + (index - 1) * (each + 4)), if two then h - 6 - tall else (h - tall) / 2)
+			entry.Key.Root.Size = UDim2.fromOffset(math.floor(each), tall)
+		end
+		well.Position = UDim2.fromOffset(if two then 12 else x, if two then h - 6 - tall else (h - tall) / 2)
+		well.Size = UDim2.fromOffset(keysW, tall)
+	end
+
 	function view.SetCheck(info: Check)
 		checkTitle.Text = info.Title
 		checkText.Text = info.Text
-		table.clear(shownIds)
+		local current = layout
+		table.clear(shownProblems)
 		local shown: { { Key: Kit.Key, Share: number } } = {}
 		for index, key in problems do
 			local problem = info.Problems[index]
 			key.Root.Visible = problem ~= nil
 			if problem then
-				shownIds[index] = problem.Id
+				shownProblems[index] = problem
 				key.SetText(`{problem.Name}\n{problem.Text}`)
 				key.SetColor(COLORS[problem.Look] or Theme.Persimmon)
 				table.insert(shown, { Key = key, Share = 1 })
 			end
 		end
 		well.Visible = #shown == 0
-		arrange(shown)
+		if current and current.City then
+			cityCheck(current.Panel, shown)
+		else
+			arrange(shown)
+		end
 	end
 
 	function view.Apply(new: CityLayout.Build, input: "Touch" | "Gamepad" | "Keys")
@@ -326,6 +379,16 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Layout.Place(check.Root, new.Check)
 		Layout.Place(planned.Root, new.Plans)
 		checkHint.Visible = input == "Keys"
+		showPlanned()
+		if not new.City then
+			-- As the caves have them, whatever a city view made of them
+			closeCheck.Position = UDim2.new(1, -52, 0, 6)
+			checkTitle.Position, checkTitle.Size = UDim2.fromOffset(12, 6), UDim2.new(1, -70, 0, 20)
+			checkTitle.TextSize = 18
+			checkText.Position, checkText.Size = UDim2.fromOffset(12, 28), UDim2.new(1, -70, 0, 28)
+			checkText.TextSize, checkText.LineHeight = 12.5, 0.95
+			well.Position, well.Size = UDim2.new(0, 12, 1, -50), UDim2.new(1, -24, 0, 40)
+		end
 		planCost:SetAttribute("Sign", nil)
 		listCost:SetAttribute("Sign", nil)
 	end

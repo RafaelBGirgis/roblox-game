@@ -2,16 +2,15 @@
 -- Puts the kingdoms on their golems: passes every state and every patch from TownStore on to City/CityRenderer (land and
 -- buildings) and City/CityPeople, also after a golem got a new body, and chooses how much is drawn.
 local Players = game:GetService("Players")
+local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
-local StyleConfig = require(Shared.Config.StyleConfig)
 
 local Client = script.Parent.Parent
 local City = Client:WaitForChild("City")
@@ -122,6 +121,9 @@ function StageController.SetFocus(id: GridId?)
 end
 
 local function useQuality(name: Quality.Name)
+	-- Shadows are half of all triangles and a third of the draw calls, the ground's own among them. In the mine DeepLight
+	-- keeps them off and puts this back afterwards.
+	Lighting.GlobalShadows = name ~= "Low"
 	if StageController.Renderer then
 		StageController.Renderer.SetQuality(name)
 	end
@@ -165,11 +167,8 @@ end
 
 function StageController:Init(controllers: { [string]: any })
 	store = controllers.TownStore
-	local touch = UserInputService.TouchEnabled
-	local camera = workspace.CurrentCamera
-	local size = if camera then camera.ViewportSize else Vector2.zero
-	local phone = touch and (size.X < 2 or math.min(size.X, size.Y) < StyleConfig.AutoQuality.PhoneSide)
-	picker = Quality.new(if touch then "Medium" else "High", if phone then "Medium" else "High")
+	-- High is only for who picks it: a computer at a steady 60 may have nothing to spare for it, and we can't measure that
+	picker = Quality.new("Medium", "Medium")
 	local folder = Instance.new("Folder")
 	folder.Name = "Kingdoms"
 	folder.Parent = workspace
@@ -179,7 +178,8 @@ function StageController:Init(controllers: { [string]: any })
 	if StageController.People then
 		StageController.People.Start(StageController.Renderer, folder)
 	end
-	useQuality(Quality.Name(picker))
+	Settings.SetMeasured(Quality.Name(picker))
+	useQuality(Settings.Level())
 	store.Changed:Connect(onChanged)
 	store.Removed:Connect(forget)
 	store.Event:Connect(onEvent)
@@ -200,6 +200,7 @@ function StageController:Start()
 	local broken = false
 	RunService.RenderStepped:Connect(function(dt: number)
 		if chosen == "Auto" and Quality.Step(picker, dt) then
+			Settings.SetMeasured(Quality.Name(picker))
 			useQuality(Quality.Name(picker))
 		end
 		if StageController.People and not broken then

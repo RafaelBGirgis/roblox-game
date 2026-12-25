@@ -5,7 +5,27 @@ return {
 	-- further away than its longest side / tan(degrees). Phones are one step lower.
 	Degrees = { Auto = 1, High = 1, Medium = 1.5, Low = 2.2 } :: { [string]: number },
 	TouchStep = { Auto = "Medium", High = "Medium", Medium = "Low", Low = "Low" } :: { [string]: string },
-	Hysteresis = 0.12, -- it goes this share further out than where it comes back, so nothing flickers
+	-- Scenery with a longest side under this many studs casts no shadow, by level
+	ShadowFrom = { High = 0, Medium = 30, Low = math.huge } :: { [string]: number },
+	Hysteresis = 0.25, -- it goes this share further out than where it comes back, so nothing flickers
+	-- Bigger things stay longer: from BigFrom studs on up to BigMore further out, all of it from BigTo studs on
+	BigFrom = 6,
+	BigTo = 40,
+	BigMore = 0.5,
+
+	-- Where the camera will be is looked at as well as where it is, so that things are there before a fast zoom shows them
+	LeadSeconds = 0.6,
+	LeadStuds = 160, -- at most this far ahead
+	JumpStuds = 200, -- a camera that moves further than this in one frame was put there: nothing to foresee
+	FastStuds = 60, -- studs a second from which on twice as much is looked at in one frame
+
+	-- Every other one of these models is left out on Low and on touch devices
+	Blades = {
+		["WorldNature/Grass"] = true,
+		["WorldNature/Tuft"] = true,
+		["WorldDowns/LongGrass"] = true,
+		["WorldRedSteps/RedGrass"] = true,
+	} :: { [string]: boolean },
 
 	CellStuds = 64, -- parts are grouped in squares of this size
 	MoveStuds = 8, -- the camera moves this far before anything is looked at again

@@ -82,6 +82,7 @@ export type KingdomState = {
 	Mood: number,
 	Castle: { Rank: number, Walls: number, Moat: number }, -- Rank 0..5; shares of the ring round the Keep
 	Power: { [string]: number }, -- key of PowerConfig → level
+	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
 	Expeditions: { Expedition },
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,
@@ -105,7 +106,7 @@ export type KingdomState = {
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
--- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "WantsRise" (BuildingId: its people ask for the next
+-- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "Packed" (Id = part, Amount = level), "WantsRise" (BuildingId: its people ask for the next
 -- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
 -- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
 -- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).

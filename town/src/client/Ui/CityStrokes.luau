@@ -336,6 +336,8 @@ function CityStrokes.new(actions: Actions)
 			return "Dig"
 		elseif CityLand.IsCave(id) then
 			return if tool == "Fill" then "Dig" elseif before == "2" then "Floor" else "Clear"
+		elseif tool == "Fill" then
+			return "Dig" -- a cavern
 		end
 		return DECK_TOOL[before]
 	end

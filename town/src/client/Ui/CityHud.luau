@@ -22,6 +22,7 @@ export type Actions = {
 	Goods: () -> (),
 	Castle: () -> (),
 	Request: () -> (), -- "Show me"
+	Path: () -> (), -- everything that opens on the way
 	Warning: () -> (),
 }
 
@@ -145,6 +146,42 @@ function CityHud.new(root: Frame, actions: Actions)
 		Parent = request,
 	}, actions.Request)
 
+	-- What opens next
+	local coming = Kit.Panel({ Name = "Next", Radius = 12, Visible = false, Parent = root })
+	Kit.Icon("Lock", {
+		Position = UDim2.new(0, 9, 0.5, -9),
+		Size = UDim2.fromOffset(18, 18),
+		Parent = coming,
+	})
+	local comingWords = Kit.Label({
+		Name = "Words",
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(32, 1),
+		Size = UDim2.new(1, -102, 1, -9),
+		Parent = coming,
+	})
+	local comingCount = Kit.Label({
+		Name = "Counted",
+		Heading = true,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -72, 0, 1),
+		Size = UDim2.new(0, 62, 1, -9),
+		Parent = coming,
+	})
+	local comingBar = Kit.Bar({
+		Name = "Progress",
+		Position = UDim2.new(0, 32, 1, -8),
+		Size = UDim2.new(1, -42, 0, 4),
+		Parent = coming,
+	}, Theme.Sky)
+	local hasNext = false
+	-- Higher than the line looks, for thumbs
+	local comingTouch = Pieces.Touch(coming, "Open", actions.Path)
+	comingTouch.Position = UDim2.new(0, 0, 0.5, -22)
+	comingTouch.Size = UDim2.new(1, 0, 0, 44)
+
 	-- Words that come and go
 	local function notice(parent: Instance, text: string, tone: string, icon: string, color: Color3?): Frame
 		local colors = TONES[tone]
@@ -262,6 +299,7 @@ function CityHud.new(root: Frame, actions: Actions)
 	})
 	local arrow = Kit.Arrow(root, 6)
 	local hintShown: string? = nil
+	local hero = false -- the player walks inside as the hero
 
 	-- Keys of other parts of the game
 	type Added = { Id: string, Order: number, Visible: boolean, Key: Kit.Key, Dot: Frame }
@@ -278,6 +316,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		inside.Root.Visible = playing and not wide
 		wideInside.Root.Visible = playing and wide
 		request.Visible = playing and hasRequest and not celebrating
+		coming.Visible = playing and hasNext and not celebrating
 		warning.Visible = playing and warningText ~= "" and not celebrating
 		local current = layout
 		local slot = 0
@@ -297,8 +336,16 @@ function CityHud.new(root: Frame, actions: Actions)
 		if layout == nil then
 			return
 		end
-		Layout.Place(hint, layout.Hint)
-		arrow.Position = UDim2.fromOffset(layout.Inside.X + layout.Inside.W / 2, layout.Inside.Y + 14)
+		-- To the caves, or for a hero to the plan of the city, clear of the hero's own key
+		local goal, over = if hero then layout.Build else layout.Inside, layout.Hint
+		if hero then
+			local key = CityLayout.HeroKey(layout, not wide)
+			if CityLayout.Overlap(over, key) then
+				over = { X = over.X, Y = key.Y - 8 - over.H, W = over.W, H = over.H }
+			end
+		end
+		Layout.Place(hint, over)
+		arrow.Position = UDim2.fromOffset(goal.X + goal.W / 2, goal.Y + 14)
 		Layout.Place(toastBox, if building then building.Toasts else layout.Toasts)
 		local banner = layout.Banner
 		if building then
@@ -318,6 +365,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		Layout.Place(book.Root, new.Book)
 		Layout.Place(settings.Root, new.Settings)
 		Layout.Place(request, new.Request)
+		Layout.Place(coming, new.Next)
 		Layout.Place(warning, new.Warning)
 		Layout.Place(build.Root, new.Build)
 		Layout.Place(wideBuild.Root, new.Build)
@@ -387,6 +435,20 @@ function CityHud.new(root: Frame, actions: Actions)
 			words.Text = text
 			request.BackgroundColor3 = if done then Color3.fromRGB(226, 240, 200) else Theme.Paper
 			progress.Set(share, if done then Theme.Leaf else Theme.Persimmon)
+		end
+		refresh()
+	end
+
+	-- nil once everything is open.
+	function view.SetNext(name: string?, numbers: string, share: number)
+		hasNext = name ~= nil
+		if name then
+			if comingWords.Text ~= name and comingWords.Text ~= "" then
+				Kit.Bump(coming, 0.06)
+			end
+			comingWords.Text = name
+			comingCount.Text = numbers
+			comingBar.Set(share)
 		end
 		refresh()
 	end
@@ -483,9 +545,27 @@ function CityHud.new(root: Frame, actions: Actions)
 		end
 	end
 
+	-- A hero's two keys: back out of the golem, and the plan of the city around it.
+	function view.SetHero(on: boolean)
+		if on ~= hero then
+			hero = on
+			for _, key in { inside, wideInside } do
+				key.SetText(if on then "Back out" else "Inside")
+			end
+			for _, key in { build, wideBuild } do
+				key.SetText(if on then "Plan city" else "Outside")
+			end
+			refresh()
+		end
+	end
+
 	function view.PulseWayIn()
 		Kit.Bump(arrow, 0.3)
-		view.PulseInside()
+		if hero then
+			view.PulseBuild()
+		else
+			view.PulseInside()
+		end
 	end
 
 	function view.PulseBuild()

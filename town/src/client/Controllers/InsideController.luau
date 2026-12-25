@@ -666,11 +666,6 @@ function InsideController:Start()
 		return
 	end
 	hud = InsideHud.new({
-		Leave = function()
-			if inside then
-				InsideController.Toggle()
-			end
-		end,
 		View = function()
 			InsideController.SetView(if view == "Above" then "Foot" else "Above")
 		end,

@@ -14,6 +14,7 @@ local LifeConfig = require(Shared.Config.LifeConfig)
 local MomentConfig = require(Shared.Config.MomentConfig)
 local MomentRules = require(Shared.MomentRules)
 local RegionConfig = require(Shared.Config.RegionConfig)
+local Unlocks = require(Shared.Unlocks)
 local SoundConfig = require(Shared.Config.SoundConfig)
 
 local Settings = require(script.Parent.Parent:WaitForChild("Ui").Settings)
@@ -53,7 +54,8 @@ local sounds: { Instance } = {} -- what `play` made for the running moment
 local lastPlayed: { [string]: number } = {}
 local running: Running? = nil
 local clock: number? = nil
-local toldIndex: number? = nil
+local toldIndex: number? = nil -- the moment that was looked at for a notice
+local greeted: number? = nil -- the moment whose beginning this player was told of, until its end is told too
 local failedIndex: number? = nil
 local warned: { [string]: boolean } = {}
 
@@ -280,8 +282,24 @@ local function resting(): boolean
 		or (building ~= nil and building.IsOpen() == true)
 end
 
--- One short line when a moment begins, wherever the golem is: it is a reason to walk there.
+local function toast(text: string): boolean
+	local hud = controllers.HudController
+	if hud == nil or type(hud.Toast) ~= "function" then
+		return false
+	end
+	local show = hud.Toast :: (text: string, tone: string) -> ()
+	show(text, "Info")
+	return true
+end
+
+-- One short line when a moment begins, wherever the golem is: it is a reason to walk there. And one when it has ended,
+-- for those who got the first.
 local function tell(now: MomentRules.Now)
+	local farewell = MomentRules.Farewell(greeted, now)
+	if farewell then
+		greeted = nil
+		toast(farewell)
+	end
 	local moment, index = now.Moment, now.Index
 	if moment == nil or index == nil then
 		toldIndex = nil
@@ -290,17 +308,22 @@ local function tell(now: MomentRules.Now)
 	if toldIndex == index then
 		return
 	end
+	-- What happens under the mist is no news (UNLOCKS.md). It stays untold: the place may open while it goes on
+	local store: any = controllers.TownStore
+	local state = if store then store.Mine() else nil
+	if state == nil or not Unlocks.IsRegionOpen(state, moment.Region) then
+		return
+	end
 	toldIndex = index
-	local hud = controllers.HudController
-	if now.Share > TELL_UNTIL or hud == nil or type(hud.Toast) ~= "function" then
+	if now.Share > TELL_UNTIL then
 		return
 	end
 	local pays = MomentRules.Times(MomentConfig.Reward)
 	local region = RegionConfig.Regions[moment.Region]
 	local where = if region then ` Deeds in the {region.Name} pay {pays}.` else ` Deeds there pay {pays}.`
-	local text = `{moment.Name}: {moment.Text}{if MomentConfig.Reward > 1 then where else ""}`
-	local toast = hud.Toast :: (text: string, tone: string) -> ()
-	toast(text, "Info")
+	if toast(`{moment.Name}: {moment.Text}{if MomentConfig.Reward > 1 then where else ""}`) then
+		greeted = index
+	end
 end
 
 local function step(dt: number)

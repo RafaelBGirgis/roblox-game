@@ -2,6 +2,8 @@
 -- What the one who does a deed of the Windy Downs sees change, on their screen only. The things are built by
 -- server/World/Deeds/Downs as they are before anybody helped; here they are moved, grown and shown from how they were
 -- first seen, so a deed that is dropped or done again starts from the beginning.
+local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
+
 type First = { Frame: CFrame, Size: Vector3 }
 
 local first: { [BasePart]: First } = setmetatable({}, { __mode = "k" }) :: any
@@ -113,16 +115,17 @@ function Shows.DownsThresh(folder: Folder, step: number, share: number, done: bo
 		if sheaf:IsA("BasePart") then
 			local was = firstOf(sheaf)
 			local flat = stomped * #sheaves >= order(sheaf) - 0.01
-			local height = if flat then 0.7 else was.Size.X
-			sheaf.Size =
-				Vector3.new(height, was.Size.Y * (if flat then 1.5 else 1), was.Size.Z * (if flat then 1.5 else 1))
-			sheaf.CFrame = was.Frame * CFrame.new(-(was.Size.X - height) / 2, 0, 0) -- the drum's X is up
+			local height = if flat then 0.8 else was.Size.Y
+			local wide = if flat then 1.6 else 1
+			sheaf.Size = Vector3.new(was.Size.X * wide, height, was.Size.Z * wide)
+			sheaf.CFrame = was.Frame * CFrame.new(0, -(was.Size.Y - height) / 2, 0)
 		end
 	end
 	local heap = folder:FindFirstChild("Heap")
 	if heap then
 		local swept = if done then 0.45 elseif step == 2 then 1 - 0.55 * share else 1
-		grow(heap, firstOf(heap :: BasePart).Frame.Position - Vector3.new(0, 1.6, 0), 1 + 3.2 * stomped * swept)
+		local was = firstOf(heap :: BasePart)
+		grow(heap, was.Frame.Position - Vector3.new(0, was.Size.Y / 2, 0), 1 + 3.2 * stomped * swept)
 	end
 	for index, sack in named(folder, "Sack") do
 		see(sack, done or (step == 2 and share * 6 >= index))
@@ -180,43 +183,25 @@ end
 -- A kite for a hand of a golem of scale 1: a diamond on a stick, with a tail.
 local function carriedKite(): Model
 	local model = Instance.new("Model")
-	local function piece(size: Vector3, frame: CFrame, color: Color3): Part
-		local part = Instance.new("Part")
-		part.Size = size
-		part.CFrame = frame
-		part.Color = color
-		part.Material = Enum.Material.Fabric
+	local stick = Models.Place(model, "WorldHomeFolk", "Pole", CFrame.new(0, -0.8, 0), Vector3.new(0.45, 0.2, 0.45))
+	stick.Name = "Stick"
+	local kite = Models.Place(
+		model,
+		"WorldDowns",
+		"Kite",
+		CFrame.new(0, 1.7, -0.05),
+		0.31,
+		{ Tint = Color3.fromRGB(255, 92, 84) }
+	)
+	for _, part in { stick, kite } do
 		part.Anchored = false
 		part.Massless = true
-		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CastShadow = false
-		part.Parent = model
-		return part
 	end
-	local stick = piece(Vector3.new(0.12, 1.6, 0.12), CFrame.new(0, 0, 0), Color3.fromRGB(142, 98, 66))
-	local flat = CFrame.new(0, 1.7, 0) * CFrame.Angles(0, 0, math.pi / 4)
-	piece(Vector3.new(1.5, 1.5, 0.08), flat, Color3.fromRGB(236, 88, 82))
-	piece(Vector3.new(0.75, 0.75, 0.12), flat * CFrame.new(0.375, 0.375, 0), Color3.fromRGB(255, 196, 64))
-	piece(Vector3.new(0.75, 0.75, 0.12), flat * CFrame.new(-0.375, -0.375, 0), Color3.fromRGB(255, 196, 64))
-	piece(
-		Vector3.new(0.14, 0.14, 0.9),
-		CFrame.new(0, 0.75, 0.5) * CFrame.Angles(0.5, 0, 0),
-		Color3.fromRGB(72, 158, 214)
-	)
-	piece(
-		Vector3.new(0.14, 0.14, 0.8),
-		CFrame.new(0, 0.42, 1.2) * CFrame.Angles(0.3, 0, 0),
-		Color3.fromRGB(122, 192, 96)
-	)
 	model.PrimaryPart = stick
-	for _, part in model:GetChildren() do
-		if part:IsA("BasePart") and part ~= stick then
-			local weld = Instance.new("WeldConstraint")
-			weld.Part0 = stick
-			weld.Part1 = part
-			weld.Parent = part
-		end
-	end
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = stick
+	weld.Part1 = kite
+	weld.Parent = kite
 	return model
 end
 

@@ -7,10 +7,11 @@ local DownsThings = require(World.Places.DownsThings)
 local Field = require(World.Field)
 local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
+local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
-local COLORS = DownsThings.Colors
-local CHALK = Color3.fromRGB(252, 250, 242)
-local STONE: Kit.Props = { Name = "Wall", Material = Enum.Material.Cobblestone }
+local SET = "WorldDowns"
+local WALL_LONG = 20 -- of the models DryWall and WallGap
+local WALL_TINTS = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 250, 238) }
 
 local RIDGE_FROM = 58 -- how high a mill of the second skyline stands
 local MILL = { X = -1562, Z = 1090 } -- the giant one
@@ -72,28 +73,11 @@ local SCARECROW = { -1432, 1500 }
 local KITE_DAY = { -948, 1236 }
 local SHEARING = { -1228, 1012 }
 
--- A long flat thing laid on the ground from one place to another.
-local function strip(
-	parent: Instance,
-	ax: number,
-	az: number,
-	bx: number,
-	bz: number,
-	size: Vector2,
-	sink: number,
-	color: Color3,
-	props: Kit.Props?
-)
+-- A frame on the ground halfway from one place to another that looks at the second, and how far they are apart.
+local function between(ax: number, az: number, bx: number, bz: number): (CFrame, number)
 	local a, b = Field.At(ax, az), Field.At(bx, bz)
 	local up = Field.Frame((ax + bx) / 2, (az + bz) / 2, 0).UpVector
-	local middle = (a + b) / 2
-	Kit.Box(
-		parent,
-		CFrame.lookAt(middle, b, up) * CFrame.new(0, size.Y / 2 - sink, 0),
-		Vector3.new(size.X, size.Y, (b - a).Magnitude + size.X * 0.35),
-		color,
-		props
-	)
+	return CFrame.lookAt((a + b) / 2, b, up), (b - a).Magnitude
 end
 
 -- A golem running after its kite, 170 studs from toe to kite, drawn with chalk on the hillside.
@@ -119,23 +103,25 @@ local function chalkFigure(folder: Instance)
 			local pieces = math.max(1, math.floor(math.sqrt((bx - ax) ^ 2 + (bz - az) ^ 2) / 12 + 0.5))
 			for piece = 0, pieces - 1 do
 				local from, to = piece / pieces, (piece + 1) / pieces
-				strip(
-					folder,
-					ax + (bx - ax) * from,
-					az + (bz - az) * from,
-					ax + (bx - ax) * to,
-					az + (bz - az) * to,
-					Vector2.new(5.4, 2.4),
-					1.6,
-					CHALK,
-					{ Name = "Chalk", Material = Enum.Material.Limestone }
-				)
+				local frame, long =
+					between(ax + (bx - ax) * from, az + (bz - az) * from, ax + (bx - ax) * to, az + (bz - az) * to)
+				Models.Place(folder, SET, "ChalkStroke", frame, Vector3.new(1, 1, long / 12), { Name = "Chalk" })
 			end
 		end
 	end
+	-- Two eyes and a door in his belly: round enough when two strokes lie across each other
 	for _, dot in { { -4, 98, 2.2 }, { 5, 98, 2.2 }, { 1, 64, 6 } } do
 		local x, z = place(dot)
-		Kit.Disc(folder, Field.Frame(x, z, 0) * CFrame.new(0, -1.4, 0), dot[3], 2.4, CHALK, { Name = "Chalk" })
+		for turn = 0, 1 do
+			Models.Place(
+				folder,
+				SET,
+				"ChalkStroke",
+				Field.Frame(x, z, turn * math.pi / 4),
+				Vector3.new(dot[3] / 2.9, 1 + turn * 0.1, dot[3] / 7.4),
+				{ Name = "Chalk" }
+			)
+		end
 	end
 end
 
@@ -143,24 +129,22 @@ local function wall(folder: Instance, line: { { number } }, dice: Kit.Dice)
 	for index = 1, #line - 1 do
 		local a, b = line[index], line[index + 1]
 		local long = math.sqrt((b[1] - a[1]) ^ 2 + (b[2] - a[2]) ^ 2)
-		local pieces = math.max(1, math.floor(long / 13 + 0.5))
+		local pieces = math.max(1, math.floor(long / WALL_LONG + 0.5))
 		for piece = 0, pieces - 1 do
 			local from, to = piece / pieces, (piece + 1) / pieces
 			local ax, az = a[1] + (b[1] - a[1]) * from, a[2] + (b[2] - a[2]) * from
 			local bx, bz = a[1] + (b[1] - a[1]) * to, a[2] + (b[2] - a[2]) * to
 			-- Here and there it has fallen down, and roads go through
-			local fallen = dice.Range(0, 1) < 0.1
-			if Field.IsFree((ax + bx) / 2, (az + bz) / 2, 5) then
-				strip(
+			local fallen = dice.Range(0, 1) < 0.18
+			if Field.IsFree((ax + bx) / 2, (az + bz) / 2, 8) then
+				local frame, far = between(ax, az, bx, bz)
+				Models.Place(
 					folder,
-					ax,
-					az,
-					bx,
-					bz,
-					Vector2.new(dice.Range(2, 2.6), if fallen then 1.8 else dice.Range(3.6, 4.6)),
-					1,
-					dice.Pick(COLORS.Stone),
-					STONE
+					SET,
+					if fallen then "WallGap" else "DryWall",
+					frame,
+					Vector3.new(1.1, dice.Range(1, 1.25), far / WALL_LONG),
+					{ Name = "Wall", Shadow = true, Tint = dice.Pick(WALL_TINTS) }
 				)
 			end
 		end
@@ -194,8 +178,9 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 	chalkFigure(Kit.Folder(folder, "ChalkFigure"))
 
 	local farms = Kit.Folder(folder, "Farms")
+	local grown: DownsFields.Taken = { Grain = {}, Hedges = {} }
 	for _, field in FIELDS do
-		DownsFields.Grain(farms, field, dice)
+		DownsFields.Grain(farms, field, grown, dice)
 	end
 	for _, line in WALLS do
 		wall(farms, line, dice)
@@ -210,7 +195,7 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 		for house = 1, 4 do
 			local angle, out = house * 1.9 + spot[1], 5 + house * 2.6
 			local x, z = spot[1] + math.cos(angle) * out, spot[2] + math.sin(angle) * out
-			DownsThings.House(farms, Field.Frame(x, z, dice.Range(0, 6), 0), dice.Range(3.4, 5), dice)
+			DownsThings.House(farms, Field.Frame(x, z, dice.Range(0, 6), 0), dice.Range(4, 5.6), dice)
 		end
 	end
 	for _, spot in FLOCKS do
@@ -232,7 +217,7 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 	end)
 
 	local scenes = Kit.Folder(folder, "Scenes")
-	DownsScenes.Scarecrow(scenes, Field.At(SCARECROW[1], SCARECROW[2]), dice)
+	DownsScenes.Scarecrow(scenes, Field.At(SCARECROW[1], SCARECROW[2]))
 	DownsScenes.KiteDay(scenes, KITE_DAY[1], KITE_DAY[2], dice)
 	DownsScenes.ShearingPen(scenes, SHEARING[1], SHEARING[2], dice)
 
@@ -285,7 +270,7 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 		for wave = -1, 1 do
 			local x, z = at.X + wind.X * wave * 13, at.Z + wind.Z * wave * 13
 			if Field.IsFree(x, z, 13) then
-				DownsThings.Swathe(wild, x, z, dice.Range(18, 30), dice.Range(8, 13), if wave == 0 then 5 else 3, dice)
+				DownsThings.Swathe(wild, x, z, dice.Range(18, 30), dice.Range(8, 13), dice)
 			end
 		end
 	end)

@@ -18,6 +18,7 @@ local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomR
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
 local Plans = require(script.Parent.Plans)
+local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
@@ -119,6 +120,7 @@ function Save.Export(state: KingdomState): any
 			People = plainMap(state.People :: any),
 			Mood = plain(state.Mood),
 			Power = plainMap(state.Power),
+			Mass = plainMap(state.Mass),
 			Expeditions = expeditions,
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
@@ -463,6 +465,11 @@ function Save.Import(state: KingdomState, data: any): boolean
 		end
 		for id, config in PowerConfig do
 			state.Power[id] = asWhole(power[id], 0, 0, config.MostLevel)
+		end
+		local mass = asTable(saved.Mass)
+		for id in MassConfig.Parts do
+			local level = asWhole(mass[id], 0, 0, MassConfig.MostLevel)
+			state.Mass[id] = if level > 0 then level else nil
 		end
 	end
 

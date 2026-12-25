@@ -5,45 +5,26 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local rgb = Color3.fromRGB
-local BALL, BLOCK = Enum.PartType.Ball, Enum.PartType.Block
+local SET = "WorldFenFolk" -- art/world/fenfolk.py
 local SURFACE = WorldConfig.WaterLevel
-
-local function piece(
-	model: Model,
-	name: string,
-	size: Vector3,
-	offset: CFrame,
-	color: Color3,
-	shape: Enum.PartType,
-	material: Enum.Material?,
-	transparency: number?
-): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Shape = shape
-	part.Size = size
-	part.CFrame = offset
-	part.Color = color
-	part.Transparency = transparency or 0
-	part.Parent = model
-	return part
-end
 
 local function creature(name: string): Model
 	local model = Instance.new("Model")
 	model.Name = name
 	return model
+end
+
+-- Puts models of the set together at one foot. The middle of the first is where the creature is.
+local function made(model: Model, scale: number, first: string, tint: Color3?): (name: string) -> BasePart
+	local foot = CFrame.new(-Models.Data(SET, first).At * scale)
+	model.PrimaryPart = Models.Place(model, SET, first, foot, scale, { Tint = tint, Name = "Body" })
+	return function(name: string): BasePart
+		return Models.Place(model, SET, name, foot, scale)
+	end
 end
 
 local function flat(vector: Vector3): Vector3
@@ -76,22 +57,14 @@ end
 
 -- Land or water, whichever is on top
 local function floorAt(x: number, z: number): (number, boolean)
-	local ground = Land.HeightAt(x, z)
+	local ground = Land.StandAt(x, z)
 	return math.max(ground, SURFACE), ground < SURFACE
 end
 
 -- Heron: stands on one spot and nods; takes off when the golem comes near, circles overhead, lands when it has gone.
-local HERON, HERON_DARK, BEAK = rgb(214, 226, 238), rgb(120, 146, 176), rgb(255, 176, 66)
-
 local function buildHeron(): Model
 	local model = creature("Heron")
-	model.PrimaryPart =
-		piece(model, "Body", Vector3.new(2.2, 2.2, 4.4), CFrame.new(), HERON, BLOCK, Enum.Material.SmoothPlastic)
-	piece(model, "Neck", Vector3.new(0.7, 3.6, 0.7), CFrame.new(0, 2, -2.3) * CFrame.Angles(-0.35, 0, 0), HERON, BLOCK)
-	piece(model, "Head", Vector3.one * 1.5, CFrame.new(0, 3.9, -3), HERON_DARK, BALL)
-	piece(model, "Beak", Vector3.new(0.45, 0.45, 2.6), CFrame.new(0, 3.8, -4.7), BEAK, BLOCK)
-	piece(model, "Wings", Vector3.new(10.5, 0.35, 2.8), CFrame.new(0, 0.9, 0.2), HERON_DARK, BLOCK)
-	piece(model, "Legs", Vector3.new(0.9, 4, 0.3), CFrame.new(0, -3, 0.3), BEAK, BLOCK)
+	made(model, 1, "Heron")
 	return model
 end
 
@@ -119,23 +92,14 @@ local function moveHeron(state: LifeConfig.State, dt: number, golem: Vector3): C
 end
 
 -- Frog: sits on the water and blinks. Jumps away from the golem, goes under, and comes up when it is quiet again.
-local FROG, FROG_LIGHT, EYE = rgb(112, 196, 84), rgb(196, 232, 128), rgb(255, 226, 96)
+local FROGS = { rgb(128, 214, 92), rgb(92, 204, 150), rgb(190, 222, 88) }
+local FROG_HIGH = 1.1 -- of its middle over the water
+local built = 0 -- the next one gets the next colour
 
 local function buildFrog(): Model
 	local model = creature("Frog")
-	model.PrimaryPart = piece(model, "Body", Vector3.one * 2.4, CFrame.new(), FROG, BALL)
-	piece(model, "Belly", Vector3.one * 1.9, CFrame.new(0, -0.3, -0.5), FROG_LIGHT, BALL)
-	for _, side in { -1, 1 } do
-		piece(model, "Eye", Vector3.one * 0.85, CFrame.new(side * 0.65, 1, -0.7), EYE, BALL)
-		piece(
-			model,
-			"Leg",
-			Vector3.new(0.7, 0.6, 2),
-			CFrame.new(side * 1.2, -0.6, 0.5) * CFrame.Angles(0, side * 0.5, 0),
-			FROG,
-			BLOCK
-		)
-	end
+	built += 1
+	made(model, 0.3, "FrogSkin", FROGS[1 + built % #FROGS])("FrogFace")
 	return model
 end
 
@@ -148,7 +112,7 @@ local function moveFrog(state: LifeConfig.State, dt: number, golem: Vector3): CF
 	local result: CFrame
 	if mode == "Sit" then
 		local bob = math.sin(state.Clock * 1.6 + state.Seed * 20) * 0.12
-		result = facing(spot + Vector3.new(0, 0.7 + bob, 0), -away, state.At)
+		result = facing(spot + Vector3.new(0, FROG_HIGH + bob, 0), -away, state.At)
 		if away.Magnitude < 48 then
 			-- Away from the golem, but never far from home
 			local way = if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis
@@ -163,7 +127,7 @@ local function moveFrog(state: LifeConfig.State, dt: number, golem: Vector3): CF
 	elseif mode == "Jump" then
 		local from: Vector3, to: Vector3 = memory.From, memory.To
 		local share = math.min(1, timer / 0.6)
-		local at = from:Lerp(to, share) + Vector3.new(0, 0.7 + math.sin(share * math.pi) * 5, 0)
+		local at = from:Lerp(to, share) + Vector3.new(0, FROG_HIGH + math.sin(share * math.pi) * 5, 0)
 		result = facing(at, to - from, state.At) * CFrame.Angles(0.8 - share * 1.6, 0, 0)
 		if share >= 1 then
 			memory.Spot = to
@@ -172,7 +136,7 @@ local function moveFrog(state: LifeConfig.State, dt: number, golem: Vector3): CF
 	else
 		-- Only its eyes would show; it waits until the golem is gone
 		local sunk = math.min(1, timer / 0.4)
-		result = state.At.Rotation + spot + Vector3.new(0, 0.7 - sunk * 3.4, 0)
+		result = state.At.Rotation + spot + Vector3.new(0, FROG_HIGH - sunk * 3.4, 0)
 		if away.Magnitude < 70 then
 			timer = math.min(timer, 0.5)
 		elseif timer > 3 + state.Seed * 3 then
@@ -184,22 +148,9 @@ local function moveFrog(state: LifeConfig.State, dt: number, golem: Vector3): CF
 end
 
 -- Marsh chick: a round yellow bird. It thinks the golem is its mother and waddles (or paddles) after it for a while.
-local CHICK, CHICK_WING = rgb(255, 220, 110), rgb(240, 180, 84)
-
 local function buildChick(): Model
 	local model = creature("MarshChick")
-	model.PrimaryPart = piece(model, "Body", Vector3.one * 2.6, CFrame.new(), CHICK, BALL)
-	piece(model, "Head", Vector3.one * 1.7, CFrame.new(0, 1.5, -0.9), CHICK, BALL)
-	piece(model, "Beak", Vector3.new(0.6, 0.4, 0.9), CFrame.new(0, 1.4, -1.9), BEAK, BLOCK)
-	piece(
-		model,
-		"Tail",
-		Vector3.new(1.1, 0.5, 1.2),
-		CFrame.new(0, 0.5, 1.4) * CFrame.Angles(0.6, 0, 0),
-		CHICK_WING,
-		BLOCK
-	)
-	piece(model, "Eyes", Vector3.new(1.5, 0.3, 0.3), CFrame.new(0, 1.8, -1.45), rgb(62, 58, 70), BLOCK)
+	made(model, 0.9, "Chick")
 	return model
 end
 
@@ -226,33 +177,16 @@ local function moveChick(state: LifeConfig.State, dt: number, golem: Vector3): C
 	memory.Spot = spot
 	local waddle = if moving and not swims then math.sin(state.Clock * 14) * 0.22 else 0
 	local hop = if moving and not swims then math.abs(math.sin(state.Clock * 14)) * 0.5 else 0
-	local at = spot + Vector3.new(0, (if swims then 0.5 else 1.3) + hop, 0)
+	local at = spot + Vector3.new(0, (if swims then 1.2 else 1.85) + hop, 0)
 	return facing(at, if moving then step else toGolem, state.At) * CFrame.Angles(0, 0, waddle)
 end
 
 -- Dragonfly: darts from point to point over the reeds. A golem's head is the most interesting thing it has seen.
 local FLY_BODY = { rgb(74, 196, 226), rgb(255, 120, 96), rgb(150, 220, 96) }
-local WING = rgb(236, 250, 255)
-local built = 0 -- the next one gets the next colour
-
 local function buildDragonfly(): Model
 	local model = creature("Dragonfly")
 	built += 1
-	local color = FLY_BODY[1 + built % 3]
-	model.PrimaryPart = piece(model, "Body", Vector3.new(0.6, 0.6, 4.2), CFrame.new(), color, BLOCK, Enum.Material.Neon)
-	piece(model, "Head", Vector3.one * 1.2, CFrame.new(0, 0.1, -2.3), color, BALL)
-	for _, side in { -1, 1 } do
-		piece(
-			model,
-			"Wing",
-			Vector3.new(5.4, 0.12, 1.3),
-			CFrame.new(0, 0.4, -0.6 + side * 0.7) * CFrame.Angles(0, side * 0.3, 0),
-			WING,
-			BLOCK,
-			Enum.Material.SmoothPlastic,
-			0.35
-		)
-	end
+	made(model, 1, "Dragonfly", FLY_BODY[1 + built % 3])("DragonflyWings").Transparency = 0.2
 	return model
 end
 
@@ -288,8 +222,20 @@ local GLOW = rgb(190, 255, 170)
 
 local function buildGlowfly(): Model
 	local model = creature("Glowfly")
-	model.PrimaryPart = piece(model, "Light", Vector3.one * 1.1, CFrame.new(), GLOW, BALL, Enum.Material.Neon)
-	piece(model, "Halo", Vector3.one * 3, CFrame.new(), GLOW, BALL, Enum.Material.Neon, 0.8)
+	local function light(wide: number, clear: number): Part
+		local part = Instance.new("Part")
+		part.Shape = Enum.PartType.Ball
+		part.Size = Vector3.one * wide
+		part.Anchored = true
+		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+		part.Material = Enum.Material.Neon
+		part.Color = GLOW
+		part.Transparency = clear
+		part.Parent = model
+		return part
+	end
+	model.PrimaryPart = light(1.1, 0)
+	light(3, 0.8)
 	return model
 end
 
@@ -308,11 +254,20 @@ end
 
 local Fen: LifeConfig.Region = {
 	Kinds = {
-		{ Name = "Heron", Most = 4, Apart = 170, Where = "Ground", Build = buildHeron, Move = moveHeron },
-		{ Name = "Frog", Most = 10, Apart = 60, Where = "Water", Build = buildFrog, Move = moveFrog },
-		{ Name = "MarshChick", Most = 6, Apart = 90, Where = "Ground", Build = buildChick, Move = moveChick },
+		{ Name = "Heron", Meshes = SET, Most = 4, Apart = 170, Where = "Ground", Build = buildHeron, Move = moveHeron },
+		{ Name = "Frog", Meshes = SET, Most = 10, Apart = 60, Where = "Water", Build = buildFrog, Move = moveFrog },
+		{
+			Name = "MarshChick",
+			Meshes = SET,
+			Most = 6,
+			Apart = 90,
+			Where = "Ground",
+			Build = buildChick,
+			Move = moveChick,
+		},
 		{
 			Name = "Dragonfly",
+			Meshes = SET,
 			Most = 9,
 			Apart = 80,
 			Where = "Air",

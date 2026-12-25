@@ -7,7 +7,7 @@ local Layout = require(script.Parent.Layout)
 local Pieces = require(script.Parent.Pieces)
 local Theme = require(script.Parent.Theme)
 
-export type Page = "Goods" | "People" | "Castle"
+export type Page = "Goods" | "People" | "Castle" | "Path"
 export type Data = {
 	Coins: number,
 	CoinsPerMinute: number,
@@ -18,6 +18,8 @@ export type Data = {
 	CastleRank: number,
 	CastleSteps: { CityWords.Step },
 	ShowCastle: boolean,
+	Path: { CityWords.PathStep },
+	PathTip: string,
 }
 export type Actions = {
 	Close: () -> (),
@@ -28,6 +30,7 @@ local PAGES: { { Id: Page, Text: string, Icon: string } } = {
 	{ Id = "Goods", Text = "Goods", Icon = "Planks" },
 	{ Id = "People", Text = "People", Icon = "People" },
 	{ Id = "Castle", Text = "Castle", Icon = "Castle" },
+	{ Id = "Path", Text = "Path", Icon = "Places" },
 }
 local HEAD = 58
 local WELL = Color3.fromRGB(255, 252, 244)
@@ -142,7 +145,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			23,
 			each - 170,
 			16,
-			{ TextSize = 11, TextColor3 = Theme.InkSoft }
+			{ TextSize = 12, TextColor3 = Theme.InkSoft }
 		)
 		text(coins, CityWords.Number(now.Coins), each - 124, 4, 66, 38, {
 			Heading = true,
@@ -168,7 +171,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				21,
 				each - 172,
 				22,
-				{ TextSize = 10.5, TextColor3 = Theme.InkSoft, LineHeight = 0.9 }
+				{ TextSize = 11.5, TextColor3 = Theme.InkSoft, LineHeight = 0.9 }
 			)
 			text(row, CityWords.Number(line.Amount), each - 124, 4, 66, 20, {
 				Heading = true,
@@ -177,7 +180,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			text(row, `of {CityWords.Number(line.Limit)}`, each - 124, 22, 66, 12, {
-				TextSize = 11,
+				TextSize = 12,
 				TextColor3 = Theme.InkSoft,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
@@ -338,6 +341,70 @@ function CitySheet.new(root: Frame, actions: Actions)
 		return y
 	end
 
+	local function drawPath(now: Data, w: number): number
+		local tip = card(list, { X = 0, Y = 0, W = w, H = 34 })
+		tip.BackgroundColor3 = Color3.fromRGB(255, 232, 178)
+		text(tip, now.PathTip, 12, 0, w - 24, 34, { TextSize = 14 })
+		local y = 40
+		for _, step in now.Path do
+			local row = card(list, { X = 0, Y = y, W = w, H = 54 })
+			if step.Next then
+				row.BackgroundColor3 = Color3.fromRGB(226, 240, 252)
+			elseif not step.Open then
+				row.BackgroundColor3 = Theme.PaperDeep
+			end
+			-- White icons need something dark behind them
+			local well = Kit.new("Frame", {
+				BackgroundColor3 = if step.Open then Theme.Leaf elseif step.Next then Theme.Sky else Theme.Stone,
+				Position = UDim2.fromOffset(9, 9),
+				Size = UDim2.fromOffset(36, 36),
+				Parent = row,
+			})
+			Kit.Corner(well, 11)
+			Kit.Icon(step.Icon, {
+				Position = UDim2.fromOffset(4, 4),
+				Size = UDim2.fromOffset(28, 28),
+				Parent = well,
+			})
+			text(row, step.Name, 56, 5, w - 160, 20, { Heading = true, TextSize = 15 })
+			text(row, step.Text, 56, 24, w - 160, 28, {
+				TextSize = 11.5,
+				TextColor3 = Theme.InkSoft,
+				LineHeight = 0.9,
+			})
+			if step.Open then
+				local round = Kit.new("Frame", {
+					BackgroundColor3 = Theme.Leaf,
+					Position = UDim2.fromOffset(w - 38, 15),
+					Size = UDim2.fromOffset(24, 24),
+					Parent = row,
+				})
+				Kit.Corner(round, 12)
+				Kit.Icon(
+					"Check",
+					{ Position = UDim2.fromOffset(5, 5), Size = UDim2.fromOffset(14, 14), Parent = round }
+				)
+			else
+				text(row, step.Numbers, w - 98, 8, 86, 20, {
+					Heading = true,
+					TextSize = 14,
+					TextXAlignment = Enum.TextXAlignment.Right,
+				})
+				if step.Next then
+					local bar = Kit.Bar({
+						Name = "Share",
+						Position = UDim2.fromOffset(w - 98, 34),
+						Size = UDim2.fromOffset(86, 7),
+						Parent = row,
+					}, Theme.Sky)
+					bar.Set(step.Share)
+				end
+			end
+			y += 60
+		end
+		return y
+	end
+
 	-- Everything the page shows, as one word: it is only built again when that changes
 	local function sign(now: Data, w: number): string
 		local parts = { tostring(page), tostring(w), now.Tip, now.CastleName, tostring(now.ShowCastle) }
@@ -357,6 +424,11 @@ function CitySheet.new(root: Frame, actions: Actions)
 				for _, need in info.Needs do
 					table.insert(parts, `{need.Id}{math.floor(need.Met * 20)}`)
 				end
+			end
+		elseif page == "Path" then
+			table.insert(parts, now.PathTip)
+			for _, step in now.Path do
+				table.insert(parts, `{step.Open}{step.Next}{step.Numbers}`)
 			end
 		else
 			for _, step in now.CastleSteps do
@@ -398,6 +470,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		local height = if page == "Goods"
 			then drawGoods(now, w)
 			elseif page == "People" then drawPeople(now, w)
+			elseif page == "Path" then drawPath(now, w)
 			else drawCastle(now, w)
 		list.CanvasSize = UDim2.fromOffset(0, height + 4)
 	end

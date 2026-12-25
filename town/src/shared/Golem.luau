@@ -227,6 +227,7 @@ local function meshesOf(kind: string): Instance?
 		return nil
 	end
 	Meshes.Want(set)
+	Meshes.Want(set .. "Light")
 	return Meshes.Find(set)
 end
 
@@ -360,7 +361,10 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 		end
 
 		local at = Vector3.new(stone.At.X * side, stone.At.Y, stone.At.Z)
-		local size = if stone.Name == "Eye" then stone.Size * Vector3.new(1, eyes, eyes) else stone.Size
+		local size = stone.Size
+		if stone.Name == "Eye" then
+			size *= if stone.Shape == "Ball" then Vector3.one * eyes else Vector3.new(1, eyes, eyes)
+		end
 		local roof = if stone.Name == "Brow" and stone.Pair then brows else 0
 		local yaw = stone.Turn.Y + (if stone.Rough then lean else 0)
 		local turn = Vector3.new(stone.Turn.X, yaw * side, (stone.Turn.Z + roof) * side)
@@ -495,6 +499,47 @@ function Golem.SetLids(shell: Instance, scale: number, share: number, frown: num
 	end
 end
 
+-- What a sculpted golem looks like from `far` studs away: with the light meshes, and with a shadow. `light` and `shadow` say
+-- how it looks already.
+function Golem.Wears(level: string, far: number, scale: number, light: boolean, shadow: boolean): (boolean, boolean)
+	local slack = GolemConfig.WearSlack
+	local full = (GolemConfig.LightBeyond[level] or 0) * scale * (if light then 1 else slack)
+	local shade = (GolemConfig.ShadowWithin[level] or 0) * scale * (if shadow then slack else 1)
+	return far > full, far < shade
+end
+
+-- Gives the stones of a sculpted shell the full or the light meshes, on this screen only; parts, sizes and welds stay.
+-- False while those meshes are not there: then the golem keeps what it wears.
+function Golem.Wear(shell: Instance, kind: string, light: boolean): boolean
+	local set = GolemConfig.Sculpted[kind]
+	local meshes = if set then Meshes.Find(if light then set .. "Light" else set) else nil
+	if meshes == nil then
+		return false
+	end
+	for _, part in shell:GetChildren() do
+		if part:IsA("MeshPart") and part:GetAttribute(Golem.Sculpted) == true then
+			local template = meshes:FindFirstChild(part.Name)
+			if template and template:IsA("MeshPart") then
+				part:ApplyMesh(template)
+			end
+		end
+	end
+	return true
+end
+
+-- The shadow of a sculpted shell, on this screen only. The stones over the chest never cast one.
+function Golem.Shade(shell: Instance, on: boolean)
+	for _, part in shell:GetChildren() do
+		if
+			part:IsA("BasePart")
+			and part:GetAttribute(Golem.Sculpted) == true
+			and part:GetAttribute("ShutAt") == nil
+		then
+			part.CastShadow = on
+		end
+	end
+end
+
 -- Shows a golem with all his stones, or without those that nobody can make out from far away. Only for the screen it
 -- is called on: it changes LocalTransparencyModifier, which the server never sets and doors and caves leave alone.
 function Golem.ShowDetail(shell: Instance, shown: boolean)
@@ -502,6 +547,30 @@ function Golem.ShowDetail(shell: Instance, shown: boolean)
 	for _, part in shell:GetChildren() do
 		if part:IsA("BasePart") and part:GetAttribute(Golem.Detail) == true then
 			part.LocalTransparencyModifier = hide
+		end
+	end
+end
+
+-- Gives a player's R15 body the joints of a golem, or those of its avatar back (a hero wears no stone). Both kinds of
+-- rig are held at these attachments; a Motor6D has a copy of the place in its C0.
+function Golem.Hunch(character: Model, hunched: boolean)
+	if (character:GetAttribute("Hunched") == true) == hunched then
+		return
+	end
+	character:SetAttribute("Hunched", hunched)
+	local by = character:GetScale() * (if hunched then 1 else -1)
+	for _, joint in GolemShape.Joints do
+		local shift = GolemShape.Hunch[joint.Name]
+		local parent, part = character:FindFirstChild(joint.Parent), character:FindFirstChild(joint.Part)
+		if shift and parent and part then
+			local hold = parent:FindFirstChild(joint.Name .. "RigAttachment")
+			if hold and hold:IsA("Attachment") then
+				hold.Position += shift * by
+			end
+			local motor = part:FindFirstChild(joint.Name)
+			if motor and motor:IsA("Motor6D") then
+				motor.C0 += shift * by
+			end
 		end
 	end
 end

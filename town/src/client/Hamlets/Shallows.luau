@@ -6,276 +6,182 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 local HamletKit = require(script.Parent.Parent.HamletKit)
+
+local SET = "WorldShallowsFolk" -- art/world/shallowsfolk.py
+local SHORE = "WorldShallows"
+local KIT = "WorldHomeFolk"
 
 type Dice = HamletKit.Dice
 type Site = { Folder: Folder, Base: CFrame, Dice: Dice }
 
 local rgb = Color3.fromRGB
 local DRIFT = rgb(186, 172, 150) -- driftwood, bleached
-local WOOD = rgb(150, 104, 70)
 local PLANK = rgb(222, 196, 150)
 local DARK = rgb(64, 54, 60)
 local CREAM = rgb(255, 240, 212)
 local WHITE = rgb(252, 250, 244)
-local RED = rgb(236, 88, 78)
 local GLOW = rgb(255, 216, 120)
 local PEARL = rgb(250, 244, 255)
-local STONE = rgb(170, 164, 156)
-local SILVER = rgb(170, 200, 214)
 local HULLS = { rgb(236, 88, 78), rgb(64, 168, 176), rgb(255, 200, 72), rgb(72, 132, 214), rgb(252, 250, 244) }
 local SHELLS = { rgb(255, 170, 190), rgb(255, 214, 150), rgb(200, 170, 240), rgb(150, 220, 200), rgb(255, 190, 140) }
 local CLOTHES = { rgb(72, 132, 214), rgb(236, 88, 78), rgb(255, 200, 72), rgb(96, 190, 140), rgb(252, 250, 244) }
 local SKINS = { rgb(240, 200, 160), rgb(200, 150, 110), rgb(150, 104, 76), rgb(250, 220, 190) }
-local STRAW = rgb(240, 214, 130)
-local ALONG = CFrame.Angles(0, math.pi / 2, 0) -- a cylinder's axis is X: this lays it front to back
 
 -- The frame on the ground at (x, z) of the hamlet, turned like the hamlet and then by `turn`.
 local function spot(site: Site, x: number, z: number, turn: number?): CFrame
 	local at = site.Base * Vector3.new(x, 0, z)
-	local ground = Vector3.new(at.X, Land.HeightAt(at.X, at.Z), at.Z)
+	local ground = Vector3.new(at.X, Land.StandAt(at.X, at.Z), at.Z)
 	return CFrame.new(ground) * site.Base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 
-local function lying(site: Site, frame: CFrame, length: number, across: number, color: Color3): Part
-	return HamletKit.Box(
-		site.Folder,
-		frame * ALONG,
-		Vector3.new(length, across, across),
-		color,
-		{ Shape = Enum.PartType.Cylinder }
-	)
+local function model(
+	site: Site,
+	set: string,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	tint: Color3?,
+	as: string?
+): BasePart
+	return Models.Place(site.Folder, set, name, frame, scale, { Tint = tint, Name = as or name, Shadow = false })
 end
 
--- An upturned boat to live in: the hull is the roof, the keel its ridge. 5 parts, 6 with a chimney.
+-- An upturned boat to live in: the hull is the roof, the keel its ridge; it was modelled 8 long. 3 parts, 4 with a chimney.
 local function boatHouse(site: Site, foot: CFrame, length: number, color: Color3, chimney: boolean?)
-	local across = length * 0.56
-	lying(site, foot * CFrame.new(0, 0.2, 0), length, across, color)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0, 0.2, length / 2), across, color)
-	HamletKit.Box(site.Folder, foot * CFrame.new(0, across / 2 + 0.25, 0.6), Vector3.new(0.4, 0.5, length + 1.6), WOOD)
-	HamletKit.Box(
-		site.Folder,
-		foot * CFrame.new(0, across * 0.19, -length / 2 - 0.05),
-		Vector3.new(across * 0.3, across * 0.38, 0.2),
-		DARK
+	local scale = length / 8
+	model(site, SET, "BoatHouse", foot, scale)
+	model(site, SET, "BoatRoof", foot, scale, color)
+	model(
+		site,
+		KIT,
+		"YawnWindow",
+		foot * CFrame.new(1.42 * scale, 1.75 * scale, -4.2 * scale),
+		scale * 0.62,
+		GLOW,
+		"Light"
 	)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(across * 0.27, across * 0.3, -length / 2 + 0.1), 0.8, GLOW, {
-		Name = "Light",
-	})
 	if chimney then
-		HamletKit.Drum(site.Folder, foot * CFrame.new(-across * 0.2, across / 2 + 0.5, length * 0.2), 1.6, 0.6, DARK)
+		model(site, KIT, "Chimney", foot * CFrame.new(-0.8 * scale, 2.1 * scale, 1.4 * scale), 0.8 * scale, CREAM)
 	end
 end
 
--- A big snail shell to live in: three balls that wind up to a point, a round door and a window. 5 parts.
+-- A big snail shell to live in, a round door in its mouth and a window beside it; it was modelled 7 wide. 2 parts.
 local function shellHouse(site: Site, foot: CFrame, across: number, color: Color3)
-	local radius = across / 2
-	local sunk = across * 0.18
-	local pale = color:Lerp(WHITE, 0.45)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0, radius - sunk, 0), across, color)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0.3, across * 0.82 - sunk, across * 0.12), across * 0.62, pale)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0.7, across * 1.16 - sunk, across * 0.2), across * 0.34, color)
-	local low = across * 0.2 -- the door's middle above the ground
-	local out = math.sqrt(radius * radius - (low - radius + sunk) ^ 2)
-	HamletKit.Box(
-		site.Folder,
-		foot * CFrame.new(0, low, -out + 0.1) * ALONG,
-		Vector3.new(0.4, across * 0.34, across * 0.34),
-		DARK,
-		{ Shape = Enum.PartType.Cylinder }
+	local scale = across / 7
+	model(site, SET, "ShellHouse", foot, scale, color:Lerp(WHITE, 0.2))
+	model(
+		site,
+		KIT,
+		"YawnWindow",
+		foot * CFrame.Angles(0, -0.95, 0) * CFrame.new(0, 3.05 * scale, -2.12 * scale),
+		scale * 0.5,
+		GLOW,
+		"Light"
 	)
-	local side = Vector3.new(0.5, 0.25, -0.83).Unit * (radius - 0.1)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0, radius - sunk, 0) * CFrame.new(side), across * 0.13, GLOW, {
-		Name = "Light",
-	})
 end
 
--- Three driftwood logs that lean together, and a cloth between two of them. 4 parts.
 local function driftTent(site: Site, foot: CFrame, height: number, cloth: Color3)
-	for index = 0, 2 do
-		local log = foot
-			* CFrame.Angles(0, index * math.pi * 2 / 3, 0)
-			* CFrame.new(0, 0, height * 0.42)
-			* CFrame.Angles(-0.4, 0, 0)
-		HamletKit.Drum(site.Folder, log * CFrame.new(0, height * 0.55, 0), height * 1.1, 0.36, DRIFT)
-	end
-	HamletKit.Wedge(
-		site.Folder,
-		foot * CFrame.new(0, height * 0.4, 0.1) * CFrame.Angles(0, math.pi, 0),
-		Vector3.new(height * 0.62, height * 0.8, height * 0.5),
-		cloth
-	)
+	model(site, KIT, "Tent", foot, height / 3.7, cloth)
 end
 
--- A line of fish to dry between two posts. 3 parts and one for each fish.
-local function dryingRack(site: Site, foot: CFrame, wide: number, fish: number)
-	local left, right = foot * CFrame.new(-wide / 2, 0, 0), foot * CFrame.new(wide / 2, 0, 0)
-	HamletKit.Drum(site.Folder, left * CFrame.new(0, 1.2, 0), 2.4, 0.24, DRIFT)
-	HamletKit.Drum(site.Folder, right * CFrame.new(0, 1.2, 0), 2.4, 0.24, DRIFT)
-	HamletKit.Beam(
-		site.Folder,
-		(left * CFrame.new(0, 2.3, 0)).Position,
-		(right * CFrame.new(0, 2.3, 0)).Position,
-		0.1,
-		WOOD
-	)
-	for index = 1, fish do
-		local along = (index - 0.5) / fish * (wide - 0.8) - (wide - 0.8) / 2
-		HamletKit.Box(
-			site.Folder,
-			foot * CFrame.new(along, 1.75, 0) * CFrame.Angles(0, 0, site.Dice.Range(-0.15, 0.15)),
-			Vector3.new(0.45, 1, 0.14),
-			if index % 2 == 0 then SILVER else rgb(255, 170, 110)
-		)
-	end
+-- Fish to dry on a line between two posts.
+local function dryingRack(site: Site, foot: CFrame, wide: number)
+	model(site, SET, "Rack", foot, Vector3.new(wide / 5, 1, 1))
 end
 
--- A fire in a ring of stones; the flame glows at night. 3 parts.
+-- A fire in a ring of stones; the flame glows.
 local function campfire(site: Site, foot: CFrame)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(0, 0.15, 0), 0.3, 2.4, STONE)
-	lying(site, foot * CFrame.new(0, 0.45, 0) * CFrame.Angles(0, 0.7, 0), 1.8, 0.4, WOOD)
-	HamletKit.Ball(site.Folder, foot * CFrame.new(0, 0.95, 0), 1, rgb(255, 170, 70), {
-		Name = "Light",
-		Material = Enum.Material.Neon,
-	})
+	model(site, KIT, "Fire", foot, 0.8)
 end
 
--- A small boat the right way up, pulled on the sand. 3 parts.
+-- A small boat the right way up, pulled on the sand.
 local function beached(site: Site, foot: CFrame, color: Color3)
-	HamletKit.Box(site.Folder, foot * CFrame.new(0, 0.45, 0), Vector3.new(1.8, 0.9, 3.6), color)
-	HamletKit.Wedge(
-		site.Folder,
-		foot * CFrame.new(0, 0.45, 2.5) * CFrame.Angles(0, math.pi, 0),
-		Vector3.new(1.8, 0.9, 1.4),
-		color
-	)
-	HamletKit.Box(
-		site.Folder,
-		foot * CFrame.new(0, 0.95, 0) * CFrame.Angles(0, 0.3, 0),
-		Vector3.new(3.4, 0.12, 0.3),
-		DRIFT
-	)
+	model(site, "WorldHome", "Boat", foot, 0.9, color:Lerp(WHITE, 0.35))
 end
 
--- Little flags on a line between two high points. 1 part and one for each flag.
-local function bunting(site: Site, from: Vector3, to: Vector3, flags: number)
-	HamletKit.Beam(site.Folder, from, to, 0.08, DARK)
-	for index = 1, flags do
-		local at = from:Lerp(to, index / (flags + 1))
-		HamletKit.Box(
-			site.Folder,
-			CFrame.lookAt(at - Vector3.new(0, 0.4, 0), to - Vector3.new(0, 0.4, 0)),
-			Vector3.new(0.08, 0.7, 0.6),
-			HULLS[(index - 1) % #HULLS + 1]
-		)
-	end
+-- Little flags on a line between two high points; the line was modelled 10 long.
+local function bunting(site: Site, from: Vector3, to: Vector3)
+	local length = (to - from).Magnitude
+	model(site, SET, "Pennants", CFrame.lookAt(from, to), Vector3.new(1.3, 1.3, length / 10))
 end
 
+-- A driftwood pole for the flags
+local function mast(site: Site, foot: CFrame, tall: number)
+	model(site, KIT, "Pole", foot, Vector3.new(1.4, tall / 8, 1.4), DRIFT)
+end
+
+-- One of the tiny people, in a straw hat or with a shell on the head
 local function folk(site: Site, x: number, z: number, turn: number, hop: boolean?)
-	HamletKit.Folk(site.Folder, spot(site, x, z, turn), site.Dice.Pick(CLOTHES), {
-		Height = site.Dice.Range(1.5, 1.9),
+	local foot = spot(site, x, z, turn)
+	local height = site.Dice.Range(1.5, 1.9)
+	local who = HamletKit.Folk(site.Folder, foot, site.Dice.Pick(CLOTHES), {
+		Height = height,
 		Skin = site.Dice.Pick(SKINS),
-		Hat = if site.Dice.Range(0, 1) < 0.45 then STRAW else nil,
 		Name = if hop then "Bob" else nil,
 	})
+	local scale = height / 1.6
+	local straw = site.Dice.Range(0, 1) < 0.55
+	Models.Place(
+		who,
+		SET,
+		if straw then "StrawHat" else "ShellHat",
+		foot * CFrame.new(0, 1.25 * scale, 0),
+		scale,
+		{ Tint = if straw then nil else site.Dice.Pick(SHELLS), Name = "Hat" }
+	)
 end
 
--- The open clam of the square: its pearl goes up and down, and glows at night. 5 parts.
+-- The open clam of the square: its pearl goes up and down, and glows at night. 4 parts.
 local function clam(site: Site, foot: CFrame)
-	local pink = rgb(255, 176, 196)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(0, 0.3, 0), 0.6, 7, STONE)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(0, 0.9, 0), 0.7, 5.6, pink)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(0, 3.1, 2.3) * CFrame.Angles(-1.05, 0, 0), 0.6, 5.6, pink)
+	local pink = rgb(255, 190, 206)
+	model(site, SHORE, "Clam", foot, 0.36, pink)
+	-- The lid was modelled lying, its hinge behind; here it stands open
+	model(site, SHORE, "ClamLid", foot * CFrame.new(0, 1.7, 3) * CFrame.Angles(1.15, 0, 0), 0.36, pink)
 	HamletKit.Ball(
 		site.Folder,
-		foot * CFrame.new(0, 2.3, -0.3),
+		foot * CFrame.new(0, 3, -0.3),
 		1.9,
 		PEARL,
 		{ Name = "Bob", Material = Enum.Material.Neon }
 	)
-	local lamp = HamletKit.Ball(site.Folder, foot * CFrame.new(0, 1.4, -0.3), 0.9, GLOW, { Name = "Light" })
+	local lamp = HamletKit.Ball(site.Folder, foot * CFrame.new(0, 2, -0.3), 0.9, GLOW, { Name = "Light" })
 	lamp.Transparency = 0.4
 end
 
--- A market stall of driftwood with a striped cloth. 6 parts.
-local function stall(site: Site, foot: CFrame, cloth: Color3)
-	HamletKit.Box(site.Folder, foot * CFrame.new(0, 0.6, 0), Vector3.new(3.6, 1.2, 1.4), DRIFT)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(-1.7, 1.5, 0.6), 3, 0.2, WOOD)
-	HamletKit.Drum(site.Folder, foot * CFrame.new(1.7, 1.5, 0.6), 3, 0.2, WOOD)
-	local roof = foot * CFrame.new(0, 3, -0.1) * CFrame.Angles(0.28, 0, 0)
-	HamletKit.Box(site.Folder, roof, Vector3.new(4.2, 0.16, 2.6), cloth)
-	HamletKit.Box(site.Folder, roof * CFrame.new(0, 0.02, 0), Vector3.new(1.4, 0.18, 2.62), WHITE)
-	HamletKit.Box(site.Folder, foot * CFrame.new(0.6, 1.3, -0.1), Vector3.new(1.6, 0.24, 0.8), SILVER)
+-- A market stall with a striped cloth, fish and fruit.
+local function stall(site: Site, foot: CFrame)
+	model(site, KIT, "Stall", foot, 0.95)
 end
 
--- The lighthouse: pink and cream rings that get thinner, a lamp, a shell for a roof, and a beam that goes round. 13 parts.
+-- The lighthouse: pink and cream rings that get thinner, a lamp, a shell for a roof, and a beam that goes round. 3 parts.
 local function lighthouse(site: Site, foot: CFrame)
-	local folder = site.Folder
-	HamletKit.Drum(folder, foot * CFrame.new(0, 0.6, 0), 1.2, 13, STONE)
-	local at, across = 1.2, 9.4
-	for ring = 1, 5 do
-		local high = 7.4
-		HamletKit.Drum(
-			folder,
-			foot * CFrame.new(0, at + high / 2, 0),
-			high,
-			across,
-			if ring % 2 == 1 then rgb(255, 150, 170) else CREAM
-		)
-		at += high
-		across -= 1.1
-	end
-	HamletKit.Drum(folder, foot * CFrame.new(0, at + 0.4, 0), 0.8, 7.6, DARK)
-	HamletKit.Drum(
-		folder,
-		foot * CFrame.new(0, at + 2.8, 0),
-		4,
-		3.8,
-		GLOW,
-		{ Name = "Light", Material = Enum.Material.Neon }
-	)
-	local shell = rgb(255, 170, 190)
-	HamletKit.Ball(folder, foot * CFrame.new(0, at + 5.4, 0), 5.6, shell)
-	HamletKit.Ball(folder, foot * CFrame.new(0.4, at + 8, 0.3), 3.4, shell:Lerp(WHITE, 0.45))
-	HamletKit.Ball(folder, foot * CFrame.new(0.9, at + 9.8, 0.5), 1.8, shell)
-	HamletKit.Box(folder, foot * CFrame.new(0, 2.4, -4.7), Vector3.new(1.6, 2.6, 0.3), DARK)
+	Models.Place(site.Folder, SET, "ShellLighthouse", foot, 1, { Name = "Tower" })
 	-- "Spin" turns about its own X axis, which stands upright here: the beam sweeps over the sand
 	HamletKit.Box(
-		folder,
-		foot * CFrame.new(0, at + 2.8, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		site.Folder,
+		foot * CFrame.new(0, 41, 0) * CFrame.Angles(0, 0, math.pi / 2),
 		Vector3.new(0.9, 1.5, 64),
 		rgb(255, 240, 190),
 		{ Name = "Spin", Material = Enum.Material.Neon, Transparency = 0.62 }
 	)
 end
 
--- The town hall: a ship that was carried up the beach and never went back. 11 parts.
+-- The town hall: a ship that was carried up the beach and never went back. 3 parts.
 local function shipHall(site: Site, foot: CFrame)
-	local folder = site.Folder
-	local hull = rgb(72, 132, 214)
-	for _, x in { -1.6, 1.6 } do
-		HamletKit.Drum(folder, foot * CFrame.new(x, 1, 2), 2, 0.5, DRIFT)
-		HamletKit.Drum(folder, foot * CFrame.new(x, 1, -3), 2, 0.5, DRIFT)
-	end
-	local deck = foot * CFrame.new(0, 2, 0)
-	HamletKit.Box(folder, deck * CFrame.new(0, 1.3, 0), Vector3.new(4.6, 2.6, 11), hull)
-	HamletKit.Wedge(folder, deck * CFrame.new(0, 1.3, -7.5), Vector3.new(4.6, 2.6, 4), hull)
-	HamletKit.Box(folder, deck * CFrame.new(0, 2.75, -0.6), Vector3.new(5, 0.3, 14.6), WHITE)
-	HamletKit.House(folder, deck * CFrame.new(0, 2.9, 3), Vector3.new(3.4, 2.4, 3.4), CREAM, RED, {
-		Roof = "Flat",
-		Window = GLOW,
-	})
-	HamletKit.Drum(folder, deck * CFrame.new(0, 8.4, -2.4), 11, 0.4, WOOD)
-	HamletKit.Box(folder, deck * CFrame.new(0, 9, -2.7), Vector3.new(6, 6.4, 0.16), WHITE)
-	HamletKit.Box(folder, deck * CFrame.new(1, 13.4, -2.4), Vector3.new(2, 1, 0.1), RED)
+	model(site, SET, "Stilts", foot)
+	model(site, SHORE, "Ship", foot * CFrame.new(0, 2, 0), 0.66)
+	model(site, KIT, "YawnWindow", foot * CFrame.new(0, 7.1, 2.05), 0.7, GLOW, "Light")
 end
 
--- Shells and starfish lying about: single parts in a loose handful round one middle.
+-- Shells and starfish lying about in a loose handful round one middle.
 local function strewn(site: Site, x: number, z: number, count: number)
-	for _ = 1, count do
+	for index = 1, count do
 		local foot = spot(site, x + site.Dice.Range(-3, 3), z + site.Dice.Range(-3, 3), site.Dice.Range(0, 6))
 		local across = site.Dice.Range(0.7, 1.4)
-		HamletKit.Ball(site.Folder, foot * CFrame.new(0, across * 0.15, 0), across, site.Dice.Pick(SHELLS))
+		local what = ({ "Starfish", "Whelk", "Scallop" })[index % 3 + 1]
+		model(site, SHORE, what, foot, if what == "Starfish" then across else across * 0.18, site.Dice.Pick(SHELLS))
 	end
 end
 
@@ -288,7 +194,7 @@ local function camp(site: Site)
 	boatHouse(site, spot(site, -7, 2, 0.5), 8, HULLS[1])
 	campfire(site, spot(site, 3, -4))
 	driftTent(site, spot(site, 11, 5, -0.6), 4, CREAM)
-	dryingRack(site, spot(site, 4, 9, 0.2), 5, 3)
+	dryingRack(site, spot(site, 4, 9, 0.2), 5)
 	beached(site, spot(site, -14, -12, 0.9), HULLS[3])
 	strewn(site, 14, -14, 3)
 	folk(site, 1, -6, 0.4)
@@ -304,7 +210,7 @@ local function homes(site: Site)
 	shellHouse(site, spot(site, 14, -8, -0.9), 7, SHELLS[1])
 	campfire(site, spot(site, 0, -2))
 	driftTent(site, spot(site, -17, -10, 0.8), 4, CREAM)
-	dryingRack(site, spot(site, 5, 18, 0.3), 5, 4)
+	dryingRack(site, spot(site, 5, 18, 0.3), 5)
 	beached(site, spot(site, -22, 14, 0.4), HULLS[4])
 	HamletKit.Lamp(site.Folder, spot(site, -5, -24), 3.4, GLOW, DRIFT)
 	strewn(site, 22, 4, 3)
@@ -327,8 +233,8 @@ local function village(site: Site)
 	shellHouse(site, spot(site, 17, -12, -1), 7.5, SHELLS[1])
 	shellHouse(site, spot(site, -8, 20, 2.6), 6.5, SHELLS[3])
 	shellHouse(site, spot(site, 9, 21, -2.7), 8, SHELLS[2])
-	stall(site, spot(site, -9, -14, 0.5), RED)
-	dryingRack(site, spot(site, 24, 18, 0.9), 5, 4)
+	stall(site, spot(site, -9, -14, 0.5))
+	dryingRack(site, spot(site, 24, 18, 0.9), 5)
 	HamletKit.Lamp(site.Folder, spot(site, -6, -24), 3.6, GLOW, DRIFT)
 	HamletKit.Lamp(site.Folder, spot(site, 6, -24), 3.6, GLOW, DRIFT)
 	beached(site, spot(site, -27, 22, 0.4), HULLS[4])
@@ -345,9 +251,9 @@ local function square(site: Site)
 	driftTent(site, spot(site, 27, -18, -0.7), 4, CREAM)
 	strewn(site, -26, -14, 3)
 	local left, right = spot(site, -11, 4), spot(site, 11, 6)
-	HamletKit.Drum(site.Folder, left * CFrame.new(0, 2.5, 0), 5, 0.26, DRIFT)
-	HamletKit.Drum(site.Folder, right * CFrame.new(0, 2.5, 0), 5, 0.26, DRIFT)
-	bunting(site, (left * CFrame.new(0, 4.9, 0)).Position, (right * CFrame.new(0, 4.9, 0)).Position, 6)
+	mast(site, left, 5)
+	mast(site, right, 5)
+	bunting(site, (left * CFrame.new(0, 4.9, 0)).Position, (right * CFrame.new(0, 4.9, 0)).Position)
 	folk(site, 14, 12, -2)
 	folk(site, -13, 2, 1.2)
 end
@@ -360,12 +266,12 @@ local function town(site: Site)
 	shellHouse(site, spot(site, -27, -16, 0.9), 7, SHELLS[4])
 	boatHouse(site, spot(site, -29, 4, 1.5), 8, HULLS[5])
 	-- Flags from the square up to the lighthouse and across
-	local mast = spot(site, -11, 4)
-	HamletKit.Drum(site.Folder, mast * CFrame.new(0, 3, 0), 6, 0.26, DRIFT)
-	local top = (mast * CFrame.new(0, 5.9, 0)).Position
-	bunting(site, top, (tower * CFrame.new(-3, 14, -3)).Position, 7)
-	bunting(site, top, (spot(site, 11, 6) * CFrame.new(0, 5, 0)).Position, 5)
-	HamletKit.Drum(site.Folder, spot(site, 11, 6) * CFrame.new(0, 2.5, 0), 5, 0.26, DRIFT)
+	local pole = spot(site, -11, 4)
+	mast(site, pole, 6)
+	local top = (pole * CFrame.new(0, 5.9, 0)).Position
+	bunting(site, top, (tower * CFrame.new(-3, 14, -3)).Position)
+	bunting(site, top, (spot(site, 11, 6) * CFrame.new(0, 5, 0)).Position)
+	mast(site, spot(site, 11, 6), 5)
 	HamletKit.Lamp(site.Folder, spot(site, -22, 26), 3.6, GLOW, DRIFT)
 	folk(site, 24, -27, 0.3)
 	folk(site, 1, 24, 2.8)

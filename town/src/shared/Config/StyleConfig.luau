@@ -83,21 +83,21 @@ local StyleConfig = {
 	} :: Palette,
 
 	Land = {
-		Grass = rgb(134, 200, 88),
+		Grass = rgb(139, 201, 68),
 		GrassLight = rgb(170, 220, 104),
-		Moss = rgb(82, 154, 80),
-		MossDark = rgb(56, 118, 74),
+		Moss = rgb(100, 171, 47),
+		MossDark = rgb(77, 143, 38),
 		Earth = rgb(166, 112, 74),
 		EarthDark = rgb(126, 82, 62),
-		Rock = rgb(164, 154, 146),
-		RockDark = rgb(124, 114, 114),
+		Rock = rgb(184, 168, 138),
+		RockDark = rgb(142, 126, 100),
 		Path = rgb(236, 210, 156),
 		Wood = rgb(170, 116, 72),
 		WoodLight = rgb(212, 160, 104),
 		Water = rgb(92, 190, 226),
 		Foam = rgb(228, 248, 252),
-		Leaf = rgb(98, 176, 82),
-		LeafLight = rgb(142, 204, 88),
+		Leaf = rgb(100, 171, 47),
+		LeafLight = rgb(139, 201, 68),
 		Blossom = rgb(255, 170, 190),
 		Flowers = { rgb(255, 122, 132), rgb(255, 214, 86), rgb(255, 255, 255), rgb(188, 140, 238) },
 	},
@@ -206,7 +206,6 @@ local StyleConfig = {
 		RaiseSeconds = 25,
 		RaisePatience = 3, -- each raise that did not last makes the next one wait this many times longer
 		SettleSeconds = 4, -- not measured after a change, while the town is redrawn
-		PhoneSide = 600, -- a touch screen whose short side is under this many pixels never goes over Medium by itself
 	},
 
 	-- When the caves in the chest and the terraces on the back are drawn at all (client/Town/Sight). Degrees around

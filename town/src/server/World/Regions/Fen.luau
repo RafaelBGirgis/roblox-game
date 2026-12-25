@@ -38,7 +38,7 @@ local STEPS = { { -1556, 100 }, { -1494, 128 }, { -1432, 92 } }
 local Fen = {}
 
 function Fen.Build(folder: Folder, dice: Kit.Dice)
-	FenPlants.Mother(Field.Landmark(folder, "The Weeping Mother"), Field.At(MOTHER.X, MOTHER.Z), dice)
+	FenPlants.Mother(Field.Landmark(folder, "The Weeping Mother"), Field.At(MOTHER.X, MOTHER.Z))
 	-- What stands already: X, Z in a Vector3, and the room it needs
 	local taken: { { At: Vector3, Room: number } } = { { At = MOTHER, Room = 34 } }
 	local function take(x: number, z: number, room: number)
@@ -86,13 +86,13 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 	end
 	local yard = settle(CLAY_YARD, 14, 0.15)
 	if yard then
-		FenScenes.ClayYard(Kit.Folder(scenes, "ClayYard"), Field.Frame(yard.X, yard.Z, 0.6, 0.5), dice)
+		FenScenes.ClayYard(Kit.Folder(scenes, "ClayYard"), Field.Frame(yard.X, yard.Z, 0.6, 0.5))
 	end
 	for index, wanted in HERB_RACKS do
 		local rack = settle(wanted, 10, 0.2)
 		if rack then
 			local racks = Kit.Folder(scenes, `HerbRack{index}`)
-			FenScenes.HerbRack(racks, Field.Frame(rack.X, rack.Z, index * 1.3, 0.4), dice)
+			FenScenes.HerbRack(racks, Field.Frame(rack.X, rack.Z, index * 1.3, 0.4))
 			FenScenes.RainCatcher(racks, Field.At(rack.X + 9, rack.Z + 8), 1.5, index * 2)
 		end
 	end
@@ -101,9 +101,9 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 		local step = settle(wanted, 22, 0.09)
 		if step then
 			local frame = Field.Frame(step.X, step.Z, 0.1 + (index % 2) * 0.2, 1)
-			FenScenes.Footprint(trail, frame, index > 1, index % 2 == 0)
+			FenScenes.Footprint(trail, frame, index % 2 == 0)
 			if index == 2 then
-				FenScenes.Boat(trail, frame * CFrame.new(-1, -0.2, -9) * CFrame.Angles(0, 0.8, 0))
+				FenScenes.Boat(trail, frame * CFrame.new(-1, 0.2, 5) * CFrame.Angles(0, 0.8, 0))
 			end
 		end
 	end
@@ -145,15 +145,7 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 				end
 			end
 		end
-		FenPlants.Humps(
-			groves,
-			Field.At,
-			at.X + dice.Range(-22, 22),
-			at.Z + dice.Range(18, 26),
-			dice.Range(5, 8),
-			3,
-			dice
-		)
+		FenPlants.Humps(groves, Field.At, at.X + dice.Range(-22, 22), at.Z + dice.Range(18, 26), dice.Range(5, 8), dice)
 		if turn % 3 == 0 then
 			local spot = near(at, 24, 40, 9)
 			if spot then

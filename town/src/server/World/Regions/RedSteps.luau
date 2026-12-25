@@ -12,18 +12,13 @@ local RedThings = require(World.Places.RedThings)
 local C = RedThings.Colors
 
 local RAMP: RedCraft.RampLook = {
-	Deck = Color3.fromRGB(238, 184, 132),
-	DeckMaterial = Enum.Material.Sandstone,
-	Tread = Color3.fromRGB(196, 110, 76),
-	Stone = C.Layers[4],
-	Edge = C.Layers[1],
+	Deck = Color3.fromRGB(255, 206, 150),
+	Stone = C.Layers[5],
 	Width = 36,
 }
 local CAIRN: RedCraft.CairnLook = {
 	Stone = C.Layers[5],
-	Post = C.Wood,
 	Lamp = C.Warm,
-	Flag = C.Cloth[1],
 }
 
 -- { from x, z, to x, z }, always upwards: ways from one step to the next. A pair of lamps stands at the foot of each.
@@ -79,25 +74,17 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 	end
 
 	local west, east = Vector3.new(-850, 75.6, 2316), Vector3.new(-694, 75.6, 2336)
-	RedThings.Bridge(folder, west, east, dice)
+	RedThings.Bridge(folder, west, east)
 	spots.TakeLine(west, east, 30)
 
 	-- The sign of the region, on the high ground over the gorge
 	local sign = Field.Landmark(folder, "BalancedRock")
-	local top = RedThings.Pillar(sign, Field.At(-650, 2276), 122, 25, 10, 0.5, dice)
+	local top = RedThings.Pillar(sign, Field.At(-650, 2276), 122, 25, dice)
 	RedThings.Balanced(sign, top, 46, dice)
 	for index = 0, 3 do
 		local angle = index * 1.7 + 0.4
 		local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * dice.Range(30, 38)
-		RedThings.Pillar(
-			sign,
-			Field.At(-650 + out.X, 2276 + out.Z),
-			dice.Range(14, 34),
-			dice.Range(8, 13),
-			3,
-			0.8,
-			dice
-		)
+		RedThings.Pillar(sign, Field.At(-650 + out.X, 2276 + out.Z), dice.Range(14, 34), dice.Range(8, 13), dice)
 	end
 	spots.Take(-650, 2276, 46)
 
@@ -112,23 +99,30 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 			if not spots.Free(x, z, wide) then
 				continue
 			end
-			local crown = RedThings.Pillar(folder, Field.At(x, z), high, wide, if index == 1 then 6 else 4, 0.62, dice)
-			if index <= 2 then
-				RedThings.Balanced(folder, crown, wide * dice.Range(1.5, 1.9), dice)
+			local crown = RedThings.Pillar(folder, Field.At(x, z), high, wide, dice)
+			if index == 1 then
+				RedThings.Balanced(folder, crown, wide * dice.Range(1, 1.3), dice)
 			end
 			spots.Take(x, z, wide * 1.4)
 		end
 	end
-	for _, arch in ARCHES do
+	for index, arch in ARCHES do
 		local foot = Field.At(arch[1], arch[2])
 		if spots.Free(arch[1], arch[2], arch[4] * 0.5) then
-			RedThings.Arch(folder, CFrame.new(foot) * CFrame.Angles(0, arch[3], 0), arch[4], arch[5], arch[6], dice)
+			RedThings.Arch(
+				folder,
+				CFrame.new(foot) * CFrame.Angles(0, arch[3], 0),
+				arch[4],
+				arch[5],
+				arch[6],
+				index ~= 2
+			)
 			spots.Take(arch[1], arch[2], arch[4])
 		end
 	end
 
 	-- Cliffs: find where the land goes up fast, and which way
-	local doors, stairs, ladders = 0, 0, 0
+	local doors, stairs = 0, 0
 	Field.Scatter("RedSteps", dice, { Apart = 46, Slope = 5, From = 4 }, function(at, slope)
 		if slope < 1.1 or not spots.Free(at.X, at.Z, 12) then
 			return
@@ -151,21 +145,17 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 		if head.Y - foot.Y < 20 or foot.Y < -4 then
 			return
 		end
-		local turn = (doors + stairs + ladders) % 5
-		if turn == 1 and stairs < 7 then
-			RedThings.Stairs(folder, foot, head, dice)
+		local turn = (doors + stairs) % 5
+		if turn % 2 == 1 and stairs < 14 then
+			RedThings.Stairs(folder, foot, head)
 			stairs += 1
-		elseif turn == 3 and ladders < 7 then
-			RedThings.Ladder(folder, foot, head)
-			ladders += 1
 		elseif doors < 15 then
 			local height = dice.Range(13, 21)
 			local front = foot + rise * height * 0.25
 			RedThings.Doorway(
 				folder,
 				CFrame.lookAt(Vector3.new(front.X, foot.Y, front.Z), Vector3.new(at.X, foot.Y, at.Z) - rise * 90),
-				height,
-				dice
+				height
 			)
 			doors += 1
 		else
@@ -209,7 +199,7 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 			local foot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
 			if spots.Free(foot.X, foot.Z, 4) then
 				if index == 3 then
-					RedThings.BallCactus(folder, foot, dice.Range(2.6, 4.6), dice)
+					RedGarden.Cushion(folder, foot, dice.Range(2.6, 4.6), dice.Pick(C.Flowers), dice)
 				else
 					RedThings.Cactus(folder, foot, dice.Range(14, 34) / index ^ 0.4, dice)
 				end

@@ -9,21 +9,17 @@ local Kit = require(World.Kit)
 local RedCraft = require(World.Places.RedCraft)
 local RedScenes = require(World.Places.RedScenes)
 local RedThings = require(World.Places.RedThings)
+local Models = require(ReplicatedStorage.Shared.Models)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 
 local C = RedThings.Colors
 local rgb = Color3.fromRGB
-local GRASS = { rgb(196, 44, 84), rgb(226, 72, 112), rgb(160, 40, 96) }
-local PLUME = rgb(252, 228, 184)
-local CUSHION = { rgb(96, 178, 142), rgb(134, 192, 112), rgb(74, 160, 150) }
-local VINE = rgb(92, 170, 110)
-local SAND = { rgb(244, 214, 168), rgb(234, 196, 154) }
-local PEBBLE = { rgb(178, 174, 186), rgb(244, 234, 218), rgb(214, 160, 150), rgb(140, 150, 170) }
-local CHAR = rgb(58, 50, 58)
+local GRASS = { rgb(255, 255, 255), rgb(255, 214, 224), rgb(255, 226, 190) }
+local SAND = { rgb(255, 226, 172), rgb(255, 212, 158) }
+local PEBBLE = { rgb(255, 246, 230), rgb(255, 206, 190), rgb(214, 226, 250) }
 
-local SOFT: Kit.Props = { Name = "Grass", Material = Enum.Material.Sand }
-local STONE: Kit.Props = { Name = "Stone", Material = Enum.Material.Sandstone }
-local NEON: Kit.Props = { Name = "Ember", Material = Enum.Material.Neon }
+local SET = "WorldRedSteps"
+local SHADOW: Models.Options = { Shadow = true }
 
 local RedGarden = {}
 
@@ -31,30 +27,32 @@ local function ring(at: Vector3, angle: number, out: number): Vector3
 	return Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
 end
 
--- A flat patch of red grass with tussocks and seed plumes. `tufts` of them stand on it.
+-- Red grass, `size` in radius: a big patch and `tufts` small ones at its rim
 function RedGarden.Grass(folder: Instance, at: Vector3, size: number, tufts: number, dice: Kit.Dice)
-	local color = dice.Pick(GRASS)
-	local frame = Field.Frame(at.X, at.Z, dice.Range(0, 6), 0.9)
-	Kit.Disc(folder, frame * CFrame.new(0, -1.5, 0), size, 2.3, color, SOFT)
+	local look: Models.Options = { Name = "Grass", Tint = dice.Pick(GRASS) }
+	local big = size * 0.8 / 6
+	local frame = Field.Frame(at.X, at.Z, dice.Range(0, 6), 0.95)
+	Models.Place(folder, SET, "RedGrass", frame, Vector3.new(big, 0.7 + big * 0.35, big), look)
 	for index = 1, tufts do
-		local foot = ring(at, index * 2.4 + size, size * dice.Range(0.25, 0.7))
-		local wide = size * dice.Range(0.16, 0.26) + 1
-		Kit.Ball(folder, foot - Vector3.new(0, wide * 0.25, 0), wide, Kit.Shade(color, -0.14), { Name = "Grass" })
-		if index % 2 == 1 then
-			local tip = foot + Vector3.new(dice.Range(-2, 2), wide * 2.3, dice.Range(-2, 2))
-			Kit.Beam(folder, foot, tip, 0.5, Kit.Shade(color, 0.2), { Name = "Grass" })
-			Kit.Ball(folder, tip, wide * 0.36, PLUME, { Name = "Plume" })
-		end
+		local foot = ring(at, index * 2.4 + size, size * dice.Range(0.85, 1.05))
+		local small = size * dice.Range(0.055, 0.085)
+		Models.Place(
+			folder,
+			SET,
+			"RedGrass",
+			Field.Frame(foot.X, foot.Z, index * 2, 0.95),
+			Vector3.new(small, 0.7 + small * 0.3, small),
+			look
+		)
 	end
 end
 
 -- A round green cushion, half in the ground; the ones that bloom wear a cap of one colour
 function RedGarden.Cushion(folder: Instance, foot: Vector3, size: number, bloom: Color3?, dice: Kit.Dice)
-	local center = foot - Vector3.new(0, size * 0.45, 0)
-	Kit.Ball(folder, center, size, dice.Pick(CUSHION), { Name = "Cushion", Shadow = true })
-	if bloom then
-		Kit.Ball(folder, center + Vector3.new(0, size * 0.2, 0), size * 0.84, bloom, { Name = "Bloom" })
-	end
+	Models.Place(folder, SET, "Cushion", CFrame.new(foot) * CFrame.Angles(0, dice.Range(0, 6), 0), size / 6, {
+		Tint = if bloom then Kit.Shade(bloom, 0.55) else nil,
+		Shadow = true,
+	})
 end
 
 local function meadow(folder: Instance, at: Vector3, dice: Kit.Dice)
@@ -96,53 +94,14 @@ end
 
 -- A boulder with rings of paint, the pot it came out of, and a small one that got the rest
 function RedGarden.Painted(folder: Instance, at: Vector3, size: number, dice: Kit.Dice)
-	local center = at + Vector3.new(0, size * 0.5, 0)
-	Kit.Ball(folder, center, size, C.Carved, { Name = "Rock", Material = Enum.Material.Sandstone, Shadow = true })
-	local first = math.floor(dice.Range(1, 5.99))
-	for band = 0, 1 do
-		local up = size * (0.18 + band * 0.42)
-		local wide = math.sqrt(size * size - up * up) + 0.25
-		Kit.Disc(
-			folder,
-			CFrame.new(center + Vector3.new(0, up - size * 0.08, 0)),
-			wide,
-			size * 0.16,
-			C.Cloth[(first + band * 2 - 1) % #C.Cloth + 1],
-			{ Name = "Paint" }
-		)
-	end
-	local side = ring(at, dice.Range(0, 6), size * 1.5)
-	Kit.Ball(folder, side + Vector3.new(0, size * 0.1, 0), size * 0.42, C.Cloth[first], { Name = "Paint" })
-	local pot = ring(at, dice.Range(0, 6), size * 1.35)
-	Kit.Drum(folder, pot, 1.5, 2.2, C.Pot, { Name = "Pot" })
-	Kit.Disc(folder, CFrame.new(pot + Vector3.new(0, 2.2, 0)), 1.2, 0.3, C.Cloth[first], { Name = "Paint" })
+	Models.Place(folder, SET, "Painted", CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 6), 0), size / 6, SHADOW)
 end
 
 -- A charcoal heap that burns slowly under its crust: embers in the cracks, a breath of smoke, a glow at night
 function RedGarden.Charcoal(folder: Instance, at: Vector3, size: number, dice: Kit.Dice)
-	Kit.Ball(folder, at - Vector3.new(0, size * 0.3, 0), size, CHAR, { Name = "Charcoal", Shadow = true })
-	local angle = dice.Range(0, 6)
-	for index = 1, 3 do
-		local out = Vector3.new(math.cos(angle + index * 2.1), 0, math.sin(angle + index * 2.1))
-		local up = 0.1 + index * 0.17
-		local ember = Kit.Ball(
-			folder,
-			at + out * size * math.sqrt(1 - up * up) * 0.93 + Vector3.new(0, size * (up - 0.3), 0),
-			size * (0.34 - index * 0.06),
-			if index == 2 then C.Warm else C.Ember,
-			NEON
-		)
-		if index == 1 then
-			RedCraft.Light(ember, C.Ember, 34, 1.5)
-		end
-	end
-	Kit.Ball(
-		folder,
-		at + Vector3.new(1.5, size * 1.25, 0.5),
-		size * 0.34,
-		C.Smoke,
-		{ Name = "Steam", Transparency = 0.4 }
-	)
+	local frame = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 6), 0)
+	RedCraft.Shine(Models.Place(folder, SET, "Charcoal", frame, size / 6, SHADOW), C.Ember, 34, 1.5)
+	RedScenes.Puff(folder, at + Vector3.new(1.5, size * 1.25, 0.5), size * 0.36, 0.4)
 end
 
 -- A river that is not there: pale sand, round stones, and the tiny people's boat and bridge that wait for rain
@@ -162,14 +121,24 @@ function RedGarden.DryRiver(folder: Instance, spots: RedCraft.Spots, way: { { nu
 	end
 	for index, at in pieces do
 		local size = dice.Range(10, 14)
-		local frame = Field.Frame(at.X, at.Z, 0, 0.9)
-		Kit.Disc(folder, frame * CFrame.new(0, -1.7, 0), size, 2.2, SAND[index % 2 + 1], { Name = "Sand" })
+		Models.Place(
+			folder,
+			SET,
+			"Patch",
+			Field.Frame(at.X, at.Z, index, 0.95),
+			Vector3.new(size / 11, 1, size / 11),
+			{ Name = "Sand", Tint = SAND[index % 2 + 1] }
+		)
 		if index % 2 == 0 then
-			for _ = 1, 2 do
-				local wide = dice.Range(1.8, 4.2)
-				local foot = ring(at, dice.Range(0, 6), size * dice.Range(0.2, 0.8))
-				Kit.Ball(folder, foot + Vector3.new(0, wide * 0.3, 0), wide, dice.Pick(PEBBLE), STONE)
-			end
+			local foot = ring(at, dice.Range(0, 6), size * 0.4)
+			Models.Place(
+				folder,
+				"WorldNature",
+				"Pebbles",
+				Field.Frame(foot.X, foot.Z, index * 2, 1),
+				dice.Range(2, 3.2),
+				{ Tint = dice.Pick(PEBBLE) }
+			)
 		end
 		spots.Take(at.X, at.Z, 12)
 	end
@@ -177,26 +146,15 @@ function RedGarden.DryRiver(folder: Instance, spots: RedCraft.Spots, way: { { nu
 		return
 	end
 	-- The boat lies on its side in the middle, the bridge crosses nothing two pieces on
-	local boat = CFrame.new(pieces[2] + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0, dice.Range(0, 6), 0.42)
-	Kit.Box(folder, boat, Vector3.new(3.6, 2, 8), C.Cloth[1], { Name = "Boat" })
-	Kit.Beam(folder, boat.Position, (boat * CFrame.new(0, 7, 0)).Position, 0.5, C.Wood)
-	Kit.Box(folder, boat * CFrame.new(0, 4.6, 1.6), Vector3.new(0.3, 4, 3), C.Cloth[4], { Name = "Sail" })
+	local boat = CFrame.new(pieces[2] + Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, dice.Range(0, 6), 0.42)
+	Models.Place(folder, "WorldHome", "Boat", boat, 1.4, SHADOW)
 	local from, to = pieces[3], pieces[4]
 	local mid = (from + to) / 2
 	local across = Vector3.new(-(to - from).Unit.Z, 0, (to - from).Unit.X)
 	local a, b =
-		Field.At(mid.X + across.X * 13, mid.Z + across.Z * 13), Field.At(mid.X - across.X * 13, mid.Z - across.Z * 13)
-	local top = mid + Vector3.new(0, 3.4, 0)
-	Kit.Beam(folder, a, top + across * 5, 2.6, C.Wood, { Name = "Bridge", Material = Enum.Material.Wood })
-	Kit.Beam(
-		folder,
-		top + across * 5,
-		top - across * 5,
-		2.6,
-		C.Wood,
-		{ Name = "Bridge", Material = Enum.Material.Wood }
-	)
-	Kit.Beam(folder, top - across * 5, b, 2.6, C.Wood, { Name = "Bridge", Material = Enum.Material.Wood })
+		Field.At(mid.X + across.X * 14, mid.Z + across.Z * 14), Field.At(mid.X - across.X * 14, mid.Z - across.Z * 14)
+	local size = Vector3.new(0.6, 0.6, (b - a).Magnitude / 40)
+	Models.Place(folder, "WorldHome", "Bridge", CFrame.lookAt(a, b), size, SHADOW)
 end
 
 -- A ledge in the wall of the gorge with a garden that hangs down from it, a door behind and a lamp for the night.
@@ -222,30 +180,9 @@ function RedGarden.Hanging(folder: Instance, z: number, side: number, dice: Kit.
 	local y = dice.Range(46, 54)
 	local out = Vector3.new(-side, 0, 0)
 	local center = Vector3.new(face, y, z) + out * 5
-	local first = math.floor(dice.Range(1, 6.99))
-	Kit.Disc(folder, CFrame.new(center), 11, 2.6, C.Layers[first], STONE)
-	Kit.Disc(folder, CFrame.new(center - out * 4 - Vector3.new(0, 3, 0)), 8, 3.2, C.Layers[first % 7 + 1], STONE)
-	local bloom = dice.Pick(C.Flowers)
-	RedGarden.Cushion(folder, center + out * 2 + Vector3.new(0, 2.6, 0), 6, bloom, dice)
-	for vine = -1, 1 do
-		local turn = vine * 0.85 + dice.Range(-0.15, 0.15)
-		local way = Vector3.new(out.X * math.cos(turn), 0, math.sin(turn))
-		local from = center + way * 10.4 + Vector3.new(0, 2.6, 0)
-		local long = dice.Range(11, 21)
-		Kit.Beam(folder, from, from - Vector3.new(0, long, 0), 1.3, VINE, { Name = "Vine" })
-		if vine ~= 0 then
-			Kit.Ball(folder, from - Vector3.new(0, long, 0), 2, bloom, { Name = "Bloom" })
-		end
-	end
-	Kit.Ball(folder, center - out * 6.5 + Vector3.new(0, 5.4, 0), 3, C.Hollow, { Name = "Door" })
-	local lamp = Kit.Ball(
-		folder,
-		center + Vector3.new(0, 3.6, 7.5),
-		1.1,
-		C.Warm,
-		{ Name = "Lamp", Material = Enum.Material.Neon }
-	)
-	RedCraft.Light(lamp, C.Warm, 30, 1.2)
+	local ledge = center + Vector3.new(0, 2.6, 0)
+	local garden = Models.Place(folder, SET, "Hanging", CFrame.lookAt(ledge, ledge + out), 1.05, SHADOW)
+	RedCraft.Shine(garden, C.Warm, 30, 1.2)
 end
 
 -- z, wall: the bridge crosses at z 2326, so two of them are seen from it

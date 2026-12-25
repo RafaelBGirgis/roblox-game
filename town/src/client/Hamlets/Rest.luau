@@ -1,36 +1,45 @@
 --!strict
 -- Hush, the hamlet of Giants' Rest: tiny people who came to tuck the sleeping giants in. Everything is made so that
--- it makes no noise: round huts under quilts, each with a nightcap for a chimney, a bell wrapped in a blanket, a horn
--- that listens to the ground, a mill of feather dusters, and at last the Night Light, a moon on a tower, so that no
+-- it makes no noise: round huts of fitted, mossy stone like the sleepers' own, under quilts, each with a nightcap for a chimney, a bell wrapped in a blanket, a horn
+-- that listens to the ground, a mill of feather dusters, and at last the Night Light, a moon in the open hand of a stone arm, so that no
 -- sleeper lies in the dark.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 
 type Dice = HamletKit.Dice
 
 local rgb = Color3.fromRGB
 local v3 = Vector3.new
 
-local STONE = rgb(232, 224, 206)
-local PALE = rgb(250, 244, 226)
+local PALE = rgb(255, 250, 236)
 local NIGHT = rgb(74, 84, 148)
-local WOOD = rgb(128, 96, 70)
-local DARK = rgb(64, 54, 78)
 local MOON = rgb(255, 236, 170)
-local WINDOW = rgb(255, 214, 130)
-local MOSS = rgb(122, 168, 96)
-local QUILTS = { rgb(176, 160, 224), rgb(240, 170, 184), rgb(150, 196, 226), rgb(250, 220, 130), rgb(160, 210, 170) }
-local ROBES = { rgb(120, 130, 190), rgb(214, 150, 170), rgb(110, 170, 160), rgb(236, 226, 200), rgb(170, 140, 200) }
-local NEON: HamletKit.Props = { Material = Enum.Material.Neon, Name = "Light" }
-local CLOTH: HamletKit.Props = { Material = Enum.Material.Fabric }
+local WINDOW = rgb(255, 222, 140)
+local QUILTS = { rgb(196, 176, 250), rgb(255, 176, 192), rgb(156, 208, 250), rgb(255, 224, 124), rgb(166, 226, 176) }
+local ROBES = { rgb(140, 156, 232), rgb(246, 160, 184), rgb(122, 204, 188), rgb(255, 236, 190), rgb(196, 160, 238) }
+
+local SET, KIT, STONES = "WorldRestFolk", "WorldHomeFolk", "WorldRest"
+
+local function model(
+	parent: Instance,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	tint: Color3?,
+	as: string?,
+	set: string?
+): BasePart
+	return Models.Place(parent, set or SET, name, frame, scale, { Tint = tint, Name = as or name })
+end
 
 -- On the ground, `dx` to the right of the hamlet's middle and `dz` behind it, turned by `turn`
 local function ground(base: CFrame, dx: number, dz: number, turn: number?): CFrame
 	local at = base * v3(dx, 0, dz)
 	local spin = (base - base.Position) * CFrame.Angles(0, turn or 0, 0)
-	return spin + v3(at.X, Land.HeightAt(at.X, at.Z), at.Z)
+	return spin + v3(at.X, Land.StandAt(at.X, at.Z), at.Z)
 end
 
 -- Looks from (dx, dz) to the hamlet's middle
@@ -38,90 +47,75 @@ local function inward(dx: number, dz: number): number
 	return math.atan2(dx, dz)
 end
 
--- A round hut under a quilt, with a nightcap for a chimney: 6 parts, 7 when it has an upper floor
+-- A round hut under a quilt, with a nightcap for a chimney: 4 parts. One with an upper floor has a sleeping face: 5 parts
 local function hut(folder: Folder, frame: CFrame, wide: number, quilt: Color3, trim: Color3, tall: boolean, dice: Dice)
-	local high = wide * (if tall then 1.05 else 0.6)
-	HamletKit.House(folder, frame, v3(wide, high, wide), STONE, quilt, {
-		Round = true,
-		Roof = "Dome",
-		RoofHeight = wide * 0.46,
-		Overhang = 0.35,
-		Door = DARK,
-		Window = WINDOW,
-		RoofMaterial = Enum.Material.Fabric,
-	})
-	if tall then
-		HamletKit.Drum(folder, frame * CFrame.new(0, high * 0.52, 0), 0.3, wide + 0.5, quilt, CLOTH)
+	local scale = wide / 5
+	local eaves = (if tall then 5.75 else 3.1) * scale
+	model(folder, if tall then "HushHall" else "HushHouse", frame, scale, nil, "House")
+	local turned = CFrame.Angles(0, dice.Range(0, 6), 0)
+	model(folder, "HushQuilt", frame * CFrame.new(0, eaves, 0) * turned, scale * (if tall then 0.9 else 1), quilt)
+	-- The nightcap hangs over to one side
+	local lean = dice.Range(0.1, 0.3)
+	local side = if dice.Range(0, 1) < 0.5 then 0 else math.pi
+	local cap = frame * CFrame.new(0, eaves + 1.8 * scale, 0) * CFrame.Angles(0, side, 0) * CFrame.Angles(0, 0, -lean)
+	model(folder, "Hat", cap, wide * 0.42, trim, "Cap", KIT)
+	local function window(angle: number, high: number, out: number, size: number)
+		local at = frame * CFrame.Angles(0, angle, 0) * CFrame.new(0, high * scale, -out * scale)
+		model(folder, "YawnWindow", at, size * scale, WINDOW, "Light", KIT)
 	end
-	-- The nightcap: it hangs over to one side and ends in a bobble
-	local lean = dice.Range(0.5, 0.9) * (if dice.Range(0, 1) < 0.5 then -1 else 1)
-	local cap = frame * CFrame.new(0, high + wide * 0.4, 0) * CFrame.Angles(0, 0, lean)
-	HamletKit.Drum(folder, cap * CFrame.new(0, wide * 0.18, 0), wide * 0.46, wide * 0.2, trim, CLOTH)
-	HamletKit.Ball(folder, cap * CFrame.new(0, wide * 0.46, 0), wide * 0.3, PALE)
+	if tall then
+		window(-0.45, 4.5, 2.6, 0.8)
+		window(0.45, 4.5, 2.6, 0.8)
+	else
+		window(if side == 0 then -0.85 else 0.85, 1.95, 2.62, 0.85)
+	end
 end
 
--- One of the people of Hush, in a robe and mostly in a nightcap
+-- One of the people of Hush, in a robe and a pointed hood
 local function folk(folder: Folder, frame: CFrame, dice: Dice, hop: boolean?)
-	HamletKit.Folk(folder, frame, dice.Pick(ROBES), {
-		Height = dice.Range(1.5, 1.8),
-		Hat = if dice.Range(0, 1) < 0.6 then dice.Pick(QUILTS) else nil,
+	local height = dice.Range(1.9, 2.3)
+	local who = HamletKit.Folk(folder, frame, dice.Pick(ROBES), {
+		Height = height,
 		Name = if hop then "Bob" else nil,
 	})
+	local scale = height / 1.6
+	model(who, "Hood", frame * CFrame.new(0, 1.25 * scale, 0), scale, dice.Pick(QUILTS))
 end
 
--- A feather duster as tall as a house, stuck in the ground: 2 parts
+-- A feather duster as tall as a house, stuck in the ground
 local function duster(folder: Folder, frame: CFrame, long: number, color: Color3)
-	local stick = frame * CFrame.Angles(0, 0, 0.18)
-	HamletKit.Drum(folder, stick * CFrame.new(0, long / 2, 0), long, 0.2, WOOD)
-	HamletKit.Ball(folder, stick * CFrame.new(0, long + 0.5, 0), 1.5, color, CLOTH)
+	model(folder, "Duster", frame, long / 4.4, color)
+end
+
+local function cushion(folder: Folder, frame: CFrame, scale: number | Vector3, color: Color3)
+	model(folder, "Cushion", frame, scale, color)
 end
 
 -- A stack of folded blankets: 3 parts
 local function blankets(folder: Folder, frame: CFrame, dice: Dice)
 	for index = 1, 3 do
 		local turn = CFrame.Angles(0, dice.Range(-0.2, 0.2), 0)
-		HamletKit.Box(folder, frame * CFrame.new(0, index * 0.4 - 0.2, 0) * turn, v3(2, 0.4, 1.4), QUILTS[index], CLOTH)
+		cushion(folder, frame * CFrame.new(0, index * 0.4 - 0.45, 0) * turn, v3(1.5, 0.75, 1.1), QUILTS[index])
 	end
 end
 
--- A line with quilts hung out to air: 2 posts, the line and `count` quilts
-local function washing(folder: Folder, from: CFrame, to: CFrame, count: number)
-	local up = v3(0, 3, 0)
-	HamletKit.Drum(folder, from * CFrame.new(0, 1.5, 0), 3, 0.2, WOOD)
-	HamletKit.Drum(folder, to * CFrame.new(0, 1.5, 0), 3, 0.2, WOOD)
-	HamletKit.Beam(folder, from.Position + up, to.Position + up, 0.08, PALE)
-	local line = CFrame.lookAt(from.Position + up, to.Position + up)
-	local long = (to.Position - from.Position).Magnitude
-	for index = 1, count do
-		local at = line * CFrame.new(0, -0.9, -long * index / (count + 1))
-		HamletKit.Box(folder, at, v3(0.1, 1.7, 1.9), QUILTS[index % #QUILTS + 1], CLOTH)
-	end
+-- A line with quilts hung out to air
+local function washing(folder: Folder, from: CFrame, to: CFrame)
+	local a, b = from.Position, to.Position
+	local line = CFrame.lookAt(a:Lerp(b, 0.5), b) * CFrame.Angles(0, math.pi / 2, 0)
+	model(folder, "Washing", line, v3((b - a).Magnitude / 8.6, 1, 1))
 end
 
--- The horn that listens to the ground for snoring: wide end down, somebody's ear at the narrow end. 4 parts
+-- The horn that listens to the ground for snoring: wide end down, somebody's ear at the narrow end
 local function horn(folder: Folder, frame: CFrame, size: number)
-	local tilt = frame * CFrame.new(0, size * 0.2, 0) * CFrame.Angles(0.5, 0, 0)
-	HamletKit.Drum(folder, tilt * CFrame.new(0, size * 0.2, 0), size * 0.4, size, rgb(232, 190, 96))
-	HamletKit.Drum(folder, tilt * CFrame.new(0, size * 0.55, 0), size * 0.4, size * 0.6, rgb(240, 202, 110))
-	HamletKit.Drum(folder, tilt * CFrame.new(0, size * 1.05, 0), size * 0.7, size * 0.26, rgb(246, 214, 128))
-	HamletKit.Box(folder, frame * CFrame.new(0, size * 0.3, size * 0.75), v3(0.3, size * 0.6, 0.3), WOOD)
+	model(folder, "Horn", frame, size * 0.9)
 end
 
--- Feather dusters on a wheel: it dusts the air before it reaches the sleepers. 2 parts that turn, and the stand
+-- Feather dusters on a wheel: it dusts the air before it reaches the sleepers. The wheel turns
 local function mill(folder: Folder, frame: CFrame, high: number)
-	HamletKit.Drum(folder, frame * CFrame.new(0, high / 2, 0), high, 0.8, WOOD)
-	local axle = frame * CFrame.new(0, high, -0.5) * CFrame.Angles(0, math.pi / 2, 0)
-	for index = 0, 1 do
-		local sail = axle * CFrame.Angles(index * math.pi / 2, 0, 0)
-		HamletKit.Box(
-			folder,
-			sail,
-			v3(0.3, high * 1.1, 1.8),
-			QUILTS[index * 2 + 2],
-			{ Name = "Spin", Material = Enum.Material.Fabric }
-		)
-	end
-	HamletKit.Ball(folder, axle, 0.9, PALE)
+	model(folder, "Pole", frame, v3(3.2, high / 8, 3.2), rgb(200, 150, 104), "Stand", KIT)
+	local axle = frame * CFrame.new(0, high, -0.8) * CFrame.Angles(0, math.pi / 2, 0)
+	model(folder, "DusterWheel", axle, high * 1.1 / 11.7, QUILTS[2], "Spin")
 end
 
 -- Soft bollards, so that nobody bumps into anything loudly: one cushion each
@@ -129,74 +123,35 @@ local function cushions(folder: Folder, base: CFrame, radius: number, from: numb
 	for index = 0, count - 1 do
 		local angle = from + (to - from) * index / math.max(1, count - 1)
 		local frame = ground(base, math.sin(angle) * radius, -math.cos(angle) * radius, -angle)
-		HamletKit.Ball(folder, frame * CFrame.new(0, 0.5, 0), 1.5, QUILTS[index % #QUILTS + 1], CLOTH)
+		cushion(folder, frame, v3(1.1, 1.5, 1.1), QUILTS[index % #QUILTS + 1])
 	end
 end
 
--- A crescent moon that faces front and back: `count` glowing balls, fat in the middle
-local function moon(folder: Folder, frame: CFrame, radius: number, count: number)
-	for index = 1, count do
-		local share = (index - 1) / (count - 1)
-		local angle = math.rad(55 + 250 * share)
-		local fat = radius * (0.34 + 0.5 * math.sin(share * math.pi))
-		local at = frame * CFrame.new(math.cos(angle) * radius, math.sin(angle) * radius, 0)
-		local ball = HamletKit.Ball(folder, at, fat, MOON, NEON)
-		if index == math.ceil(count / 2) then
-			local light = Instance.new("PointLight")
-			light.Color = MOON
-			light.Range = 60
-			light.Brightness = 1.2
-			light.Shadows = false
-			light.Enabled = false
-			light.Parent = ball
-		end
-	end
+-- One flat stone, `wide` studs across, that the village stands round
+local function paving(folder: Folder, frame: CFrame, wide: number, up: number, color: Color3)
+	model(folder, "Slab", frame * CFrame.new(0, up, 0), v3(wide / 10, 0.3, wide / 10), color, "Square", STONES)
 end
 
--- The Night Light: a tower of round stones with quilts down its sides, the wrapped bell, and the moon on top.
+-- The Night Light: a giant's arm out of the ground with quilts round its joints and the moon in its open hand; the
+-- bell in its blanket hangs from the wrist.
 local function nightLight(folder: Folder, frame: CFrame, dice: Dice)
-	local at, wide = 0, 9
-	for index = 1, 4 do
-		local high = 12 - index
-		local shade = if index % 2 == 0 then PALE else STONE
-		HamletKit.Drum(
-			folder,
-			frame * CFrame.new(0, at + high / 2, 0),
-			high,
-			wide,
-			shade,
-			{ Material = Enum.Material.Slate }
-		)
-		at += high
-		if index < 4 then
-			-- A quilt wound round each joint
-			HamletKit.Drum(folder, frame * CFrame.new(0, at, 0), 1.6, wide + 0.7, QUILTS[index], CLOTH)
-		end
-		wide -= 1.5
-	end
-	HamletKit.Drum(folder, frame * CFrame.new(0, at + 0.4, 0), 0.8, 9, NIGHT) -- the gallery
-	HamletKit.Drum(folder, frame * CFrame.new(0, 3, 0), 0.5, 10.5, MOSS, { Material = Enum.Material.Grass })
-	-- The bell in its blanket: it swings a little and goes "fmp"
-	HamletKit.Ball(
-		folder,
-		frame * CFrame.new(0, at - 3, -5.4),
-		2.6,
-		QUILTS[4],
-		{ Name = "Bob", Material = Enum.Material.Fabric }
-	)
-	HamletKit.Beam(
-		folder,
-		(frame * CFrame.new(0, at, -3)).Position,
-		(frame * CFrame.new(0, at, -5.4)).Position,
-		0.3,
-		WOOD
-	)
-	HamletKit.Drum(folder, frame * CFrame.new(0, at + 5, 0), 9, 0.6, WOOD)
-	moon(folder, frame * CFrame.new(0, at + 15, 0), 6.5, 7)
+	Models.Place(folder, SET, "NightLight", frame, 1, { Name = "Tower", Shadow = true })
+	-- The bell swings a little and goes "fmp"
+	model(folder, "HushBell", frame * CFrame.new(0, 34.2, -5.4), 1, nil, "Bob")
+	local moon = model(folder, "Moon", frame * CFrame.new(0, 53, 0), 1, MOON, "Light")
+	moon.Material = Enum.Material.Neon
+	local light = Instance.new("PointLight")
+	light.Color = MOON
+	light.Range = 60
+	light.Brightness = 1.2
+	light.Shadows = false
+	light.Enabled = false
+	light.Parent = moon
 	for index = 1, 5 do
 		local angle = index * math.pi * 2 / 5 + dice.Range(-0.2, 0.2)
-		local star = frame * CFrame.new(math.cos(angle) * 9, at + dice.Range(4, 20), math.sin(angle) * 5)
-		HamletKit.Ball(folder, star, dice.Range(0.9, 1.4), PALE, { Name = "Bob", Material = Enum.Material.Neon })
+		local at = frame * CFrame.new(math.cos(angle) * 10, 38 + dice.Range(6, 21), math.sin(angle) * 5)
+		local star = model(folder, "Star", at, dice.Range(0.8, 1.2), PALE, "Bob")
+		star.Material = Enum.Material.Neon
 	end
 end
 
@@ -236,28 +191,16 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 		5 + stage
 	)
 	if stage == 0 then
-		-- The camp: two quilts over a stick each, a cart of pillows, one shaded lantern
+		-- The camp: two tents of quilts, a heap of pillows, one shaded lantern
 		for index, dx in { -7, 5 } do
 			local tent = ground(base, dx, 6 + index * 2, (index - 1.5) * 0.5)
-			for side = -1, 1, 2 do
-				local cloth = tent * CFrame.new(side * 1.3, 1.5, 0) * CFrame.Angles(0, 0, side * 0.7)
-				HamletKit.Box(folder, cloth, v3(0.2, 4, 5), QUILTS[index + (side + 1) // 2], CLOTH)
-			end
-			HamletKit.Box(folder, tent * CFrame.new(0, 0.5, -1), v3(1.6, 0.6, 2.4), PALE, CLOTH)
+			model(folder, "Tent", tent, 1.1, QUILTS[index], "Tent", KIT)
+			cushion(folder, tent * CFrame.new(0.4, 0, -3.2), 1, QUILTS[index + 2])
 		end
-		local cart = ground(base, 11, -6, 0.6)
-		HamletKit.Box(folder, cart * CFrame.new(0, 1, 0), v3(3, 0.8, 4.4), WOOD, { Material = Enum.Material.Wood })
-		for side = -1, 1, 2 do
-			HamletKit.Drum(
-				folder,
-				cart * CFrame.new(side * 1.7, 0.8, 0.6) * CFrame.Angles(0, 0, math.pi / 2),
-				0.3,
-				1.6,
-				DARK
-			)
-			HamletKit.Ball(folder, cart * CFrame.new(side * 0.5, 2, side * 0.9), 1.7, PALE, CLOTH)
+		local heap = ground(base, 11, -6, 0.6)
+		for index, at in { v3(-1.2, 0, 0), v3(1.1, 0, 0.5), v3(0.1, 0, -1.6), v3(0, 0.9, -0.2) } do
+			cushion(folder, heap * CFrame.new(at) * CFrame.Angles(0, index, 0), 1.5, QUILTS[index])
 		end
-		HamletKit.Ball(folder, cart * CFrame.new(0, 3, 0), 1.6, QUILTS[2], CLOTH)
 		HamletKit.Lamp(folder, ground(base, -1, 1), 2.4, MOON)
 		duster(folder, ground(base, -12, -3), 4, QUILTS[3])
 		blankets(folder, ground(base, 3, -2, 0.4), dice)
@@ -281,22 +224,14 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 		)
 	end
 	local reach = 10 + stage * 6
-	washing(folder, ground(base, -reach, -reach * 0.3), ground(base, -reach + 7, -reach * 0.3 - 5), 3)
+	washing(folder, ground(base, -reach, -reach * 0.3), ground(base, -reach + 7, -reach * 0.3 - 5))
 	duster(folder, ground(base, reach * 0.6, reach * 0.2), 4.4, QUILTS[1])
 	blankets(folder, ground(base, -5, 6 + stage, 0.5), dice)
 	horn(folder, ground(base, 7 - stage * 5, -3 - stage * 3, 0.5), 1.4 + stage * 0.6)
 
 	if stage >= 2 then
-		-- The square: pale stones in rings, soft bollards towards the road, the duster mill beside it
-		local middle = ground(base, 0, 3)
-		HamletKit.Drum(
-			folder,
-			middle * CFrame.new(0, 0.1, 0),
-			0.3,
-			15 + stage * 5,
-			PALE,
-			{ Material = Enum.Material.Slate }
-		)
+		-- The square: one wide flat stone, soft bollards towards the road, the duster mill beside it
+		paving(folder, ground(base, 0, 3), 15 + stage * 5, 0, PALE)
 		cushions(folder, base, 22 + stage * 3, -0.9, 0.9, 5 + stage)
 		mill(folder, ground(base, -15 - stage, 12, 0.5), 7 + stage)
 	end
@@ -304,25 +239,13 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 		-- The bell in its blanket hangs low over the square until there is a tower for it
 		local frame = ground(base, 0, 3)
 		for side = -1, 1, 2 do
-			HamletKit.Drum(folder, frame * CFrame.new(side * 2.4, 2.6, 0), 5.2, 0.3, WOOD)
+			local post = frame * CFrame.new(side * 2.7, 0, 0) * CFrame.Angles(0, side, 0)
+			model(folder, "Menhir", post, v3(0.24, 0.3, 0.24), nil, "Post", STONES)
 		end
-		HamletKit.Box(folder, frame * CFrame.new(0, 5.2, 0), v3(5.6, 0.3, 0.3), WOOD)
-		HamletKit.Ball(
-			folder,
-			frame * CFrame.new(0, 3.6, 0),
-			2.4,
-			QUILTS[4],
-			{ Name = "Bob", Material = Enum.Material.Fabric }
-		)
+		model(folder, "Slab", frame * CFrame.new(0, 5.6, 0), v3(0.8, 0.45, 0.22), nil, "Lintel", STONES)
+		model(folder, "HushBell", frame * CFrame.new(0, 3.3, 0), 0.95, nil, "Bob")
 	elseif stage == 3 then
-		HamletKit.Drum(
-			folder,
-			ground(base, 0, 3) * CFrame.new(0, 0.2, 0),
-			0.3,
-			17,
-			QUILTS[1],
-			{ Material = Enum.Material.Slate }
-		)
+		paving(folder, ground(base, 0, 3), 17, 0.25, QUILTS[1])
 		nightLight(folder, ground(base, 0, 3), dice)
 	end
 

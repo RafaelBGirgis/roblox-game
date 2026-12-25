@@ -43,7 +43,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 	LeftShoulder = {
 		Name = "Left Shoulder",
 		BodyPart = "UpperTorso",
-		Deck = Vector3.new(-1.36, 1.08, 0),
+		Deck = Vector3.new(-1.36, 1.43, 0),
 		Size = Vector2.new(1.36, 1.5),
 		Plots = {
 			Vector3.new(-0.38, 0, -0.44),
@@ -65,7 +65,7 @@ local DistrictConfig: { [Types.DistrictId]: District } = {
 	RightShoulder = {
 		Name = "Right Shoulder",
 		BodyPart = "UpperTorso",
-		Deck = Vector3.new(1.36, 1.08, 0),
+		Deck = Vector3.new(1.36, 1.43, 0),
 		Size = Vector2.new(1.36, 1.5),
 		Plots = {
 			Vector3.new(0.38, 0, -0.44),

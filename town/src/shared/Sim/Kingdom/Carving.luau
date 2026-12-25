@@ -439,6 +439,54 @@ local function heldIn(state: KingdomState, id: GridId): { [number]: Building }
 	return held
 end
 
+-- Leaves out the nooks whose cells must stay open: nobody and nothing may be walled in (Grid.CanPaint). A cell shuts with its
+-- first nook, so they are asked for cell by cell, each with those before it shut; and again from the other end, so that a
+-- tunnel can be filled from either side.
+local function keepWays(state: KingdomState, id: GridId, nooks: { number }, reason: string?): ({ number }, string?)
+	local land = state.Land[id]
+	local before = land.Cells
+	local waiting: { number } = {}
+	for _, cell in Carve.CellsOf(id, nooks) do
+		if string.byte(before, cell) ~= ROCK then
+			table.insert(waiting, cell)
+		end
+	end
+	local why: string? = nil
+	for _ = 0, TownConfig.Kingdom.FillPasses do
+		local still: { number } = {}
+		for index = #waiting, 1, -1 do
+			local cell = waiting[index]
+			local allowed, problem = Grid.CanPaint(state, id, cell, "Fill")
+			if allowed then
+				land.Cells = Grid.Set(land.Cells, cell, "0")
+			else
+				why = problem
+				table.insert(still, cell)
+			end
+		end
+		if #still == 0 or #still == #waiting then
+			waiting = still
+			break
+		end
+		waiting = still
+	end
+	land.Cells = before
+	if #waiting == 0 then
+		return nooks, reason
+	end
+	local open: { [number]: boolean } = {}
+	for _, cell in waiting do
+		open[cell] = true
+	end
+	local kept: { number } = {}
+	for _, nook in nooks do
+		if not open[Carve.CellOf(id, nook)] then
+			table.insert(kept, nook)
+		end
+	end
+	return kept, reason or why
+end
+
 -- Puts rock back into open nooks. Returns those that changed, the cells that are no longer open, and the first reason why
 -- one could not.
 function Carving.Fill(state: KingdomState, id: GridId, nooks: { number }): ({ number }, { number }, string?)
@@ -457,6 +505,7 @@ function Carving.Fill(state: KingdomState, id: GridId, nooks: { number }): ({ nu
 			end
 		end
 	end
+	filled, reason = keepWays(state, id, filled, reason)
 	if #filled == 0 then
 		return filled, {}, reason
 	end

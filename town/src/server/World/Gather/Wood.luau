@@ -9,14 +9,14 @@ local Palette = require(World.Palette)
 local Trees = require(World.Trees)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
-local WOOD: Kit.Props = { Material = Enum.Material.Wood }
-local CUT = Color3.fromRGB(240, 214, 164)
+local LITTER = Color3.fromRGB(196, 186, 104)
 local TREES = 14
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)
-	Kit.Drum(folder, at - Vector3.new(0, 1.6, 0), WorldConfig.GatherRadius, 2, Palette.Litter, {
+	local wide = WorldConfig.GatherRadius / 12
+	Models.Place(folder, "WorldRedSteps", "Patch", CFrame.new(at), Vector3.new(wide, 0.6, wide), {
 		Name = "GroveFloor",
-		Material = Enum.Material.LeafyGrass,
+		Tint = LITTER,
 	})
 	local elder = Kit.Folder(folder, "Elder")
 	-- Groves near each other get different colours
@@ -43,10 +43,14 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 	-- The camp of the tiny woodcutters, in the open: stumps, and logs in a heap
 	for stump = 1, 5 do
 		local foot = around(stump * 0.24 - 0.75, 21 + (stump * 7) % 12)
-		Kit.Drum(folder, foot, dice.Range(1, 1.6), dice.Range(1.3, 2.2), Palette.Trunk, WOOD)
-		if stump % 2 == 1 then
-			Kit.Drum(folder, foot + Vector3.new(0, 1.3, 0), 0.9, 1, CUT, WOOD)
-		end
+		Models.Place(
+			folder,
+			"WorldNature",
+			"Stump",
+			CFrame.new(foot) * CFrame.Angles(0, stump * 1.7, 0),
+			dice.Range(0.5, 0.8),
+			{ Name = "Stump" }
+		)
 	end
 	local heap = CFrame.new(around(0.5, 31)) * CFrame.Angles(0, -open, 0)
 	Models.Place(folder, "WorldHomeFolk", "LogPile", heap, 1, { Name = "LogPile", Shadow = true })

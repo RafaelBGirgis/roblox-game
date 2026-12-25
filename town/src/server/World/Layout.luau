@@ -7,7 +7,7 @@ local BattleConfig = require(Config.BattleConfig)
 local DeedConfig = require(Config.DeedConfig)
 local DeepConfig = require(Config.DeepConfig)
 local DiscoveryConfig = require(Config.DiscoveryConfig)
-local HamletConfig = require(Config.HamletConfig)
+local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local IslandConfig = require(Config.IslandConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local WorldConfig = require(Config.WorldConfig)
@@ -102,10 +102,8 @@ function Layout.IsFree(position: Vector3, radius: number): boolean
 			return false
 		end
 	end
-	for _, hamlet in HamletConfig.Hamlets do
-		if Layout.FlatDistance(position, Vector3.new(hamlet.X, 0, hamlet.Z)) < HamletConfig.Room + radius then
-			return false
-		end
+	if HamletRules.OnGround(position.X, position.Z, radius) then
+		return false
 	end
 	for _, spot in deedSpots do
 		local x, z, room = position.X - spot[1], position.Z - spot[2], spot[3] + radius

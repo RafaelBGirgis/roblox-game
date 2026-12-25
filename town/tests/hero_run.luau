@@ -414,6 +414,9 @@ roblox.implementMethod("Model", "PivotTo", function(model, to)
 	model.PrimaryPart.CFrame = to
 end)
 local size = {}
+roblox.implementMethod("Model", "GetScale", function(model)
+	return size[model:GetAttribute("Test")] or 1
+end)
 roblox.implementMethod("Model", "ScaleTo", function(model, scale)
 	local by = scale / (size[model:GetAttribute("Test")] or 1)
 	size[model:GetAttribute("Test")] = scale

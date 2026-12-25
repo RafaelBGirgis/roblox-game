@@ -66,6 +66,23 @@ function CityFeed.Cards(state: State, group: CityWords.Group, grid: GridId, want
 	return cards
 end
 
+-- The people's request as the slim line of the city view shows it: a picture, and what it is in two or three words.
+-- `Kind` is a building's, for a picture of its model; else the name of an icon.
+function CityFeed.Asked(state: State, goal: CityWords.Goal): CityBuildView.Asked
+	local kind, tool = goal.Kind, goal.Tool
+	local building = if goal.Building then CityWords.Building(state, goal.Building) else nil
+	if building then
+		return { Kind = building.Kind, Icon = "Up", Text = `See to the {CityConfig[building.Kind].Name}` }
+	elseif kind then
+		return { Kind = kind, Icon = "House", Text = `Wanted: {CityConfig[kind].Name}` }
+	elseif tool then
+		local info = CityWords.ToolInfo[tool]
+		return { Icon = info.Icon, Text = `Wanted: {info.Name}` }
+	end
+	local icon = if goal.Page == "Goods" then "Chest" elseif goal.Page == "Castle" then "Wonder" else "People"
+	return { Icon = icon, Text = goal.Text }
+end
+
 -- What a stroke is about. `cells` is how many were painted in it so far.
 function CityFeed.Paint(
 	state: State,
@@ -211,6 +228,7 @@ end
 
 function CityFeed.Sheet(state: State): CitySheet.Data
 	local name, steps = CityWords.Castle(state)
+	local path, pathTip = CityWords.Path(state)
 	return {
 		Coins = state.Coins,
 		CoinsPerMinute = state.CoinsPerMinute,
@@ -221,6 +239,8 @@ function CityFeed.Sheet(state: State): CitySheet.Data
 		CastleRank = state.Castle.Rank,
 		CastleSteps = steps,
 		ShowCastle = CityWords.ShowsCastle(state),
+		Path = path,
+		PathTip = pathTip,
 	}
 end
 

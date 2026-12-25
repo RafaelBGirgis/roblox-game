@@ -16,6 +16,7 @@ local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
+local Unlocks = require(Shared.Unlocks)
 
 type State = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
@@ -195,6 +196,11 @@ end
 
 function CityWords.IsCave(grid: GridId): boolean
 	return GridConfig.Grids[grid].Kind == "Cave"
+end
+
+-- A cave or a cavern: rock that people dig.
+function CityWords.IsRock(grid: GridId): boolean
+	return GridConfig.Grids[grid].Kind ~= "Deck"
 end
 
 -- Goods -------------------------------------------------------------------------------------------
@@ -482,10 +488,10 @@ end
 -- Where a kind can stand at all, or nil when it can stand on this grid.
 function CityWords.PlaceReason(kind: string, grid: GridId): string?
 	local config = CityConfig[kind]
-	local cave = CityWords.IsCave(grid)
-	if config.Place == "Cave" and not cave then
+	local inside = CityWords.IsRock(grid)
+	if config.Place == "Cave" and not inside then
 		return `The {config.Name} has to stand inside you.`
-	elseif config.Place == "Deck" and cave then
+	elseif config.Place == "Deck" and inside then
 		return `The {config.Name} needs the open sky.`
 	end
 	return nil
@@ -568,6 +574,8 @@ end
 function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
 		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
+	elseif CityWords.IsRock(grid) then
+		return { "Dig", "Unmark", "Fill", "Road", "Clear" }
 	end
 	local most = CityWords.Most(state)
 	local tools: { Tool } = { "Road" }
@@ -965,7 +973,7 @@ function CityWords.Warning(state: State): Warning?
 		if CityWords.IsLow(state, "Water", needed) then
 			return {
 				Key = "Water",
-				Text = if CityWords.Has(state, "RainBarrel")
+				Text = if CityWords.Has(state, "RainBarrel") and Unlocks.IsRegionOpen(state, "Fen")
 					then "We're thirsty! Stand under a rain cloud."
 					elseif CityWords.Has(state, "DripWell") then "We're thirsty! Another well would help."
 					else "We're thirsty! Dig a drip well in.",
@@ -1058,9 +1066,65 @@ function CityWords.HasSheet(state: State, sheet: Sheet): boolean
 	return false
 end
 
+-- The way through the game -------------------------------------------------------------------------
+
+export type PathStep = {
+	Id: string,
+	Name: string,
+	Text: string,
+	Icon: string,
+	Open: boolean,
+	Next: boolean, -- the first that is still shut
+	Numbers: string, -- "12 of 18", or "52 people" for those further on
+	Share: number,
+}
+
+-- Everything that opens, and a line above it: what is still shut first, in order, then what is open, the latest first.
+function CityWords.Path(state: State): ({ PathStep }, string)
+	local most = CityWords.Most(state)
+	local coming, share = Unlocks.Next(state)
+	local path: { PathStep } = {}
+	local open: { PathStep } = {}
+	for _, step in Unlocks.List do
+		local isNext = step == coming
+		local isOpen = Unlocks.IsOpen(state, step.Id)
+		local line: PathStep = {
+			Id = step.Id,
+			Name = step.Name,
+			Text = step.Text,
+			Icon = step.Icon,
+			Open = isOpen,
+			Next = isNext,
+			Numbers = if isNext then `{most} of {step.People}` else `{step.People} people`,
+			Share = if isNext then share else 0,
+		}
+		if isOpen then
+			table.insert(open, 1, line)
+		else
+			table.insert(path, line)
+		end
+	end
+	table.move(open, 1, #open, #path + 1, path)
+	if coming == nil then
+		return path, "Everything is open. The whole world is yours!"
+	end
+	local need = math.max(1, coming.People - most)
+	return path,
+		`{need} more {if need == 1 then "person" else "people"} until {coming.Name} opens. Build houses to grow.`
+end
+
+-- What the line under the request says: a name, "12/18", and how far it is; nil when everything is open.
+function CityWords.Next(state: State): (string?, string, number)
+	local step, share = Unlocks.Next(state)
+	if step == nil then
+		return nil, "", 1
+	end
+	return `Next: {step.Name}`, `{CityWords.Most(state)}/{step.People}`, share
+end
+
 -- Whether a key for the Deep is any use yet.
 function CityWords.ShowsDeep(state: State): boolean
-	return CityWords.Most(state) >= CityUiConfig.DeepFrom or (state.Totals.Deepest or 0) > 0
+	return Unlocks.IsOpen(state, "Deep")
 end
 
 local function firstGrid(state: State, fits: (GridId) -> boolean): GridId?
@@ -1163,7 +1227,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 			end
 		end
 		if grid then
-			tool = if CityWords.IsCave(grid) then "Dig" else "Road"
+			tool = if CityWords.IsRock(grid) then "Dig" else "Road"
 		end
 	elseif verb == "Walls" or verb == "Moat" or verb == "Keep" then
 		building = find(state, function(each)
@@ -1204,7 +1268,7 @@ function CityWords.Goal(state: State, config: any): Goal?
 	elseif grid == nil and tool then
 		local digs = tool == "Dig" or tool == "Fill"
 		grid = firstGrid(state, function(id)
-			return CityWords.IsCave(id) == digs
+			return CityWords.IsRock(id) == digs
 		end)
 	end
 	local amount = config.Amount or 1

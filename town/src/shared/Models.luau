@@ -11,7 +11,7 @@ local RunService = game:GetService("RunService")
 
 local Meshes = require(script.Parent.Meshes)
 
-export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean? }
+export type Data = { Size: Vector3, At: Vector3, Tris: number, Color: Color3, Neon: boolean?, Stone: boolean? }
 
 export type Options = {
 	Name: string?,
@@ -21,6 +21,7 @@ export type Options = {
 }
 
 local PATIENCE = 90 -- seconds until the plain shapes show
+local REBUILT = 3 -- seconds in which a client's builders exchange their plain shapes once the meshes are there
 local BATCH = 150 -- parts exchanged in one frame
 
 type Waiting = { Holder: Part, Set: string, Name: string, Color: Color3, Options: Options }
@@ -45,7 +46,10 @@ local function dress(part: BasePart, data: Data, options: Options)
 	part.Anchored = true
 	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 	part.CastShadow = options.Shadow == true
-	part.Material = if data.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if data.Neon
+		then Enum.Material.Neon
+		elseif data.Stone then Enum.Material.Plaster -- like the golem
+		else Enum.Material.SmoothPlastic
 	part.Transparency = options.Transparency or 0
 end
 
@@ -106,6 +110,7 @@ local function wait(one: Waiting)
 	task.delay(PATIENCE, function()
 		for _, late in queues[one.Set] or {} do
 			showPlain(late.Holder, Models.Data(late.Set, late.Name), late.Options)
+			late.Color = late.Holder.Color -- not a colour somebody gave it: the mesh must not be tinted with it
 		end
 	end)
 end
@@ -132,7 +137,19 @@ local function put(
 		dress(holder, data, options)
 		holder.TopSurface, holder.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
 		if isClient then
-			showPlain(holder, data, options)
+			-- Hamlets are built again when the meshes are there. The plain shape shows for what is not, or if none come.
+			holder.Transparency = 1
+			local shown = false
+			local function show()
+				if not shown and holder.Parent then
+					shown = true
+					showPlain(holder, data, options)
+				end
+			end
+			Meshes.When(set, function()
+				task.delay(REBUILT, show)
+			end)
+			task.delay(PATIENCE, show)
 		else
 			holder.Transparency = 1
 			holder:SetAttribute("Tint", options.Tint)

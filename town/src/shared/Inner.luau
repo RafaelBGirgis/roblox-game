@@ -382,6 +382,17 @@ function Inner.Found(state: KingdomState, grid: GridId): { Spot }
 	return found
 end
 
+-- Whether any cell of a place is open, so that there is something of it to see. What was found stays found when its cells
+-- are filled again (undo), but then plain rock hides it. `isOpen`: of a cell of its grid.
+function Inner.IsBare(spot: Spot, isOpen: (cell: number) -> boolean): boolean
+	for _, cell in spot.Cells do
+		if isOpen(cell) then
+			return true
+		end
+	end
+	return false
+end
+
 -- Rock cells of places not found yet that lie beside open ground: there the wall shows a hint (Place.Hint). cell → PlaceId
 function Inner.Hints(state: KingdomState, grid: GridId): { [number]: PlaceId }
 	local hints: { [number]: PlaceId } = {}

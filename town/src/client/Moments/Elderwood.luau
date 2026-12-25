@@ -5,10 +5,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 
 type Seed = {
 	Part: Part,
-	Wing: Part?,
+	Wing: BasePart?,
 	Glow: PointLight?,
 	Big: number, -- its size in studs
 	Angle: number,
@@ -114,12 +115,13 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		}
 		if great then
 			-- The wing of the seed, pale and long; it turns as it falls
-			local wing = piece(
+			local wing = Models.Place(
 				folder,
-				"Wing",
-				Vector3.new(big * 2.6, 0.25, big * 0.9),
-				Color3.fromRGB(255, 244, 206),
-				Enum.PartType.Block
+				"WorldElderwoodFolk",
+				"WingBlade",
+				CFrame.new(0, -500, 0),
+				big * 2.6,
+				{ Name = "Wing" }
 			)
 			seed.Wing = wing
 			local glow = Instance.new("PointLight")
@@ -149,7 +151,7 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 	if #seeds == 0 or golem.X ~= golem.X then
 		return
 	end
-	local ground = Land.HeightAt(golem.X, golem.Z)
+	local ground = Land.StandAt(golem.X, golem.Z)
 	-- How tall the golem is, as far as can be told from where its middle is
 	local tall = math.clamp((golem.Y - ground) * 2, 21, 75)
 	local feet = Vector3.new(golem.X, ground, golem.Z)
@@ -192,7 +194,7 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 		local wing, glow = seed.Wing, seed.Glow
 		if wing then
 			local grown = math.max(0.05, size / seed.Big)
-			wing.Size = Vector3.new(seed.Big * 2.6, 0.25, seed.Big * 0.9) * grown
+			wing.Size = Models.Data("WorldElderwoodFolk", "WingBlade").Size * seed.Big * 2.6 * grown
 			-- Spins fast in the air, lies still on the ground
 			local spin = clock * 7 * seed.Turn * (1 - smooth(0.74, 0.8, way) * (1 - held))
 			wing.CFrame = CFrame.new(at)

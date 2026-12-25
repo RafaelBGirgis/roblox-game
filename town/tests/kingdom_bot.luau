@@ -4,6 +4,7 @@
 return function(h)
 	local Carve = h.load("Carve")
 	local KingdomSim = h.load("Sim/KingdomSim")
+	local Unlocks = h.load("Unlocks")
 	local Grid = h.load("Grid")
 	local TownConfig = h.load("Config/TownConfig")
 	local CityConfig = h.load("Config/CityConfig")
@@ -909,7 +910,14 @@ return function(h)
 				end
 			end
 			for _, rank in RANKS do
-				for id, met in state.Needs[rank] do
+				-- In an order of its own: the table's may be another one each time
+				local needs = {}
+				for id in state.Needs[rank] do
+					table.insert(needs, id)
+				end
+				table.sort(needs)
+				for _, id in needs do
+					local met = state.Needs[rank][id]
 					if met < 0.95 and id ~= "Water" and id ~= "Food" then
 						local took
 						if GoodsConfig[id] then
@@ -1024,7 +1032,7 @@ return function(h)
 				return "Grove", 10
 			elseif need == "Stone" then
 				return "Outcrop", 10
-			elseif state.Goods.Water < 10 and state.Clock > 120 then
+			elseif state.Goods.Water < 10 and state.Clock > 120 and Unlocks.IsRegionOpen(state, "Fen") then
 				return "RainValley", 12
 			end
 			return "Meadow", 5

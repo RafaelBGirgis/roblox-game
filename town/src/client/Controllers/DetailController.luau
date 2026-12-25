@@ -2,6 +2,7 @@
 -- Leaves scenery out of the picture that looks tiny from where the camera is, on this screen only: phones drew over
 -- 5,000 parts on the meadow. LocalTransparencyModifier = 1 is not drawn by the engine, is never sent by the server and
 -- leaves Transparency alone (deeds and fireflies use that). Far regions so become a few big shapes by themselves.
+-- On Low and on touch devices every other tuft of grass is left out everywhere.
 -- The decisions are Shared/DetailRules; the numbers Config/DetailConfig.
 --
 -- Looked at: BaseParts under workspace.Island's region folders, Gathers, Discoveries and Deeds, as streaming brings and
@@ -39,6 +40,7 @@ type Cell = {
 	Most: number,
 	Low: number, -- heights of its parts
 	High: number,
+	Away: number, -- squared, from the camera, when the round began
 	Fresh: boolean, -- has parts that were not looked at yet
 }
 type Place = { Cell: Cell, Slot: number }
@@ -57,6 +59,12 @@ local queue: { Cell } = {} -- squares still to look at in this round
 local queued = 0 -- how many of `queue` are done
 local fresh: { Cell } = {} -- squares with new parts, looked at before the rest
 local lookedFrom: Vector3? = nil
+local lookedAhead: Vector3? = nil
+local lastEye: Vector3? = nil
+local speed = Vector3.zero -- of the camera, smoothed
+local thinned = false -- half of the grass is left out
+local level = "" -- what shadows are cast at
+local shaded: { [BasePart]: boolean } = {} -- parts whose shadow was taken away here, solid ones too
 local lookedFactor = -1
 local lookedDeed: string? = nil
 local touch = false
@@ -121,6 +129,7 @@ local function cellAt(position: Vector3): Cell
 			Most = 0,
 			Low = math.huge,
 			High = -math.huge,
+			Away = 0,
 			Fresh = false,
 		}
 		cells[key] = made
@@ -144,10 +153,17 @@ local function add(instance: Instance)
 	end
 	local size = instance.Size
 	local longest = DetailRules.Longest(size.X, size.Y, size.Z)
+	if instance.CastShadow and not DetailRules.Casts(level, longest) then
+		instance.CastShadow = false
+		shaded[instance] = true
+	end
 	if DetailRules.Keeps(longest, instance.CanCollide) then
 		return
 	end
 	local at = instance.Position
+	if thinned and not verdict.Deed and DetailRules.IsSpare(instance:GetAttribute("Model"), at.X, at.Z) then
+		longest = 0 -- too small to be seen from anywhere
+	end
 	local cell = cellAt(at)
 	local slot = #cell.Parts + 1
 	cell.Parts[slot] = instance
@@ -168,6 +184,10 @@ local function add(instance: Instance)
 end
 
 local function remove(instance: Instance)
+	if shaded[instance :: any] then
+		shaded[instance :: any] = nil
+		(instance :: BasePart).CastShadow = true -- it may only move to another folder
+	end
 	local place = places[instance :: any]
 	if place == nil then
 		return
@@ -222,8 +242,21 @@ local function set(cell: Cell, slot: number, hide: boolean)
 	end
 end
 
--- Looks at one square; returns how many parts that took. `factor` 0 shows everything.
-local function look(cell: Cell, eye: Vector3, factor: number, deed: string?): number
+local function verdictFrom(cell: Cell, eye: Vector3, factor: number): DetailRules.Verdict
+	local dx, dz = cell.X - eye.X, cell.Z - eye.Z
+	return DetailRules.CellVerdict(
+		math.sqrt(dx * dx + dz * dz),
+		eye.Y - cell.Low,
+		eye.Y - cell.High,
+		cell.Least,
+		cell.Most,
+		factor
+	)
+end
+
+-- Looks at one square, from where the camera is and from where it will be soon; returns how many parts that took.
+-- `factor` 0 shows everything.
+local function look(cell: Cell, eye: Vector3, ahead: Vector3, factor: number, deed: string?): number
 	cell.Fresh = false
 	local count = #cell.Parts
 	if count == 0 then
@@ -238,15 +271,7 @@ local function look(cell: Cell, eye: Vector3, factor: number, deed: string?): nu
 		end
 		return count
 	end
-	local dx, dz = cell.X - eye.X, cell.Z - eye.Z
-	local verdict = DetailRules.CellVerdict(
-		math.sqrt(dx * dx + dz * dz),
-		eye.Y - cell.Low,
-		eye.Y - cell.High,
-		cell.Least,
-		cell.Most,
-		factor
-	)
+	local verdict = DetailRules.Either(verdictFrom(cell, eye, factor), verdictFrom(cell, ahead, factor))
 	local deeds = cell.Deed
 	if verdict == "Shown" and cell.HiddenCount == 0 then
 		return 0
@@ -257,13 +282,20 @@ local function look(cell: Cell, eye: Vector3, factor: number, deed: string?): nu
 	for slot = 1, count do
 		local hide = false
 		if deeds[slot] ~= deed or deed == nil then -- false ~= nil: what is in no deed's folder is always looked at
-			hide = if verdict == "Mixed"
-				then DetailRules.Hides(hidden[slot], (at[slot] - eye).Magnitude, longest[slot], factor)
-				else verdict == "Hidden"
+			if verdict == "Mixed" then
+				local distance = math.min((at[slot] - eye).Magnitude, (at[slot] - ahead).Magnitude)
+				hide = DetailRules.Hides(hidden[slot], distance, longest[slot], factor)
+			else
+				hide = verdict == "Hidden"
+			end
 		end
 		set(cell, slot, hide)
 	end
 	return count
+end
+
+local function levelNow(): string
+	return DetailRules.Level(Settings.GetQuality(), Settings.Level(), touch)
 end
 
 local function factorNow(): number
@@ -271,57 +303,8 @@ local function factorNow(): number
 	if store ~= nil and store.IsFighting() == true then
 		return 0 -- on Battle Isle or in the Deep it rests: everything is as the server made it
 	end
-	return DetailRules.Factor(Settings.GetQuality(), touch)
+	return DetailRules.Factor(levelNow(), false)
 end
-
-local function step()
-	local camera = workspace.CurrentCamera
-	if camera == nil or island == nil then
-		return
-	end
-	local eye = camera.CFrame.Position
-	local factor = factorNow()
-	local deedController: any = controllers.DeedController
-	local deed: string? = if deedController then deedController.Current() else nil
-
-	-- A new round over all squares when the camera has moved, or something else changed. Never before the round
-	-- before is through: a golem that runs would otherwise keep the last squares waiting for ever.
-	local from = lookedFrom
-	if #queue > 0 then
-		from = nil
-	elseif
-		from == nil
-		or factor ~= lookedFactor
-		or deed ~= lookedDeed
-		or (factor > 0 and DetailRules.Moved(eye.X - from.X, eye.Y - from.Y, eye.Z - from.Z))
-	then
-		lookedFrom, lookedFactor, lookedDeed = eye, factor, deed
-		table.clear(queue)
-		queued = 0
-		for _, cell in cells do
-			table.insert(queue, cell)
-		end
-	end
-
-	local parts, squares = DetailConfig.PartsPerFrame, DetailConfig.CellsPerFrame
-	while parts > 0 and #fresh > 0 do
-		local cell = table.remove(fresh) :: Cell
-		if cell.Fresh then
-			parts -= look(cell, eye, factor, deed)
-		end
-	end
-	while parts > 0 and squares > 0 and queued < #queue do
-		queued += 1
-		squares -= 1
-		parts -= look(queue[queued], eye, factor, deed)
-	end
-	if queued >= #queue and #queue > 0 then
-		table.clear(queue)
-		queued = 0
-	end
-end
-
----------------------------------------------------------------------------------------------------------------------
 
 local function unwatch()
 	for _, connection in connections do
@@ -331,12 +314,16 @@ local function unwatch()
 	for part in places do
 		part.LocalTransparencyModifier = 0
 	end
+	for part in shaded do
+		part.CastShadow = true
+	end
+	table.clear(shaded)
 	table.clear(places)
 	table.clear(cells)
 	table.clear(queue)
 	table.clear(fresh)
 	queued, shown, left = 0, 0, 0
-	lookedFrom = nil
+	lookedFrom, lookedAhead, lastEye = nil, nil, nil
 	island = nil
 end
 
@@ -350,6 +337,85 @@ local function watch(root: Instance)
 	end
 end
 
+-- Where the camera will be in a moment if it goes on like this
+local function foresee(eye: Vector3, dt: number): Vector3
+	local before = lastEye
+	lastEye = eye
+	if before == nil or dt <= 0 or (eye - before).Magnitude > DetailConfig.JumpStuds then
+		speed = Vector3.zero
+		return eye
+	end
+	speed = speed:Lerp((eye - before) / dt, 1 - math.exp(-dt * 12))
+	return eye + speed * DetailRules.Lead(speed.Magnitude)
+end
+
+local function moved(from: Vector3?, to: Vector3): boolean
+	return from == nil or DetailRules.Moved(to.X - from.X, to.Y - from.Y, to.Z - from.Z)
+end
+
+local function nearer(a: Cell, b: Cell): boolean
+	return a.Away < b.Away
+end
+
+local function step(dt: number)
+	local camera = workspace.CurrentCamera
+	local root = island
+	if camera == nil or root == nil then
+		return
+	end
+	local thin = DetailRules.ThinsGrass(levelNow(), touch)
+	if thin ~= thinned or levelNow() ~= level then
+		thinned, level = thin, levelNow()
+		watch(root) -- each part is told anew whether it is one of the spare ones, and whether it casts a shadow
+	end
+	local eye = camera.CFrame.Position
+	local ahead = foresee(eye, dt)
+	local factor = factorNow()
+	local deedController: any = controllers.DeedController
+	local deed: string? = if deedController then deedController.Current() else nil
+
+	-- A new round over all squares when the camera has moved, or something else changed. Never before the round
+	-- before is through: a golem that runs would otherwise keep the last squares waiting for ever.
+	if
+		#queue == 0
+		and (
+			factor ~= lookedFactor
+			or deed ~= lookedDeed
+			or lookedFrom == nil
+			or (factor > 0 and (moved(lookedFrom, eye) or moved(lookedAhead, ahead)))
+		)
+	then
+		lookedFrom, lookedAhead, lookedFactor, lookedDeed = eye, ahead, factor, deed
+		queued = 0
+		for _, cell in cells do
+			local dx, dz = cell.X - ahead.X, cell.Z - ahead.Z
+			cell.Away = dx * dx + dz * dz
+			table.insert(queue, cell)
+		end
+		table.sort(queue, nearer) -- what is near is seen first
+	end
+
+	local haste = if speed.Magnitude > DetailConfig.FastStuds then 2 else 1
+	local parts, squares = DetailConfig.PartsPerFrame * haste, DetailConfig.CellsPerFrame * haste
+	while parts > 0 and #fresh > 0 do
+		local cell = table.remove(fresh) :: Cell
+		if cell.Fresh then
+			parts -= look(cell, eye, ahead, factor, deed)
+		end
+	end
+	while parts > 0 and squares > 0 and queued < #queue do
+		queued += 1
+		squares -= 1
+		parts -= look(queue[queued], eye, ahead, factor, deed)
+	end
+	if queued >= #queue and #queue > 0 then
+		table.clear(queue)
+		queued = 0
+	end
+end
+
+---------------------------------------------------------------------------------------------------------------------
+
 -- For the console and for tests in Studio: parts this controller looks after that are drawn, and that are left out.
 function DetailController.Counts(): (number, number)
 	return shown, left
@@ -358,6 +424,8 @@ end
 function DetailController:Init(all: { [string]: any })
 	controllers = all
 	touch = UserInputService.TouchEnabled
+	level = levelNow()
+	thinned = DetailRules.ThinsGrass(level, touch)
 	for id in RegionConfig.Regions do
 		folders[id] = true
 	end
@@ -393,8 +461,8 @@ function DetailController:Start()
 			unwatch()
 		end
 	end)
-	RunService.Heartbeat:Connect(function()
-		local ok, problem = pcall(step :: any)
+	RunService.Heartbeat:Connect(function(dt: number)
+		local ok, problem = pcall(step, dt)
 		if not ok and not warned then
 			warned = true
 			warn(`[Detail] {problem}`)
