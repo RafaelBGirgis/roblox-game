@@ -1,6 +1,8 @@
 """Landmarks: the waystone, the mouth of the mine, ruins of the small people, what giants left lying about, Old Moss's things."""
 # set: WorldMarks
 from model import *
+
+STONE = "Waystone MineMouth Castle Arch Pillar Stub Menhir WakingRing MossSeat".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import chisel, fitted
 
@@ -116,7 +118,7 @@ def MineMouth(m):
         parts.append(rock((x, -1.5, 28.6 - abs(x) * 0.12), (3.6, 4.4, 5.6 + (i % 2)), 30 + i, detail=2))
     for i, x in enumerate((-12.6, 12.6)):
         parts.append(rock((x, 0, 2.2), (4.2, 5, 6.5), 40 + i, detail=2))
-    skin = stony(m, parts, 0.8, 10.5, 5, tris=1650, mossy=0.7)
+    skin = stony(m, parts, 0.8, 10.5, 5, tris=1650, mossy=0.72)  # painted as Boulder is
     m.add(ball((0, -19.5, 15), (13.5, 2.5, 15.5), 2), "#15121c", patchy=0, tris=60)  # the dark
     # sleepy eyes under the brows
     for side in (-1, 1):
@@ -131,7 +133,7 @@ def MineMouth(m):
     # steps that sink in, each a worn slab
     for i in range(6):
         slab = rock((0, 1.4 - i * 3.6, 0.55 - i * 0.2), (25.5 - i * 0.6, 3.5, 1.5), 50 + i, cuts=8, detail=2)
-        m.add(slab, STONE, tris=44, top=LIGHT, low=FOOT)
+        m.add(slab, STONE, tris=44, top=STONE, low=FOOT, moss=MOSS_TOP, mossy=0.9)  # in the shade: no light tops
     # timber props: two leaning posts, a sagging lintel, braces, a signboard with crossed picks
     for side in (-1, 1):
         m.add(beam((side * 14.6, 3.2, -0.5), (side * 13.2, 2.4, 30), 1.75, side + 2), WOOD, low=WOODLOW, top="#b08455", sharp=30)

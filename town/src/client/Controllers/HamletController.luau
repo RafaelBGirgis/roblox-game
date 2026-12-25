@@ -461,13 +461,17 @@ end
 
 function HamletController:Start()
 	-- Built before the models came, a hamlet stands there in plain shapes: build what is shown once more
-	Meshes.When("WorldHomeFolk", function()
-		for region, hamlet in shown do
-			local stage = hamlet.Stage
-			remove(region)
-			shown[region] = build(region, stage)
-		end
-	end)
+	for _, set in MeshConfig.Folk do
+		Meshes.When(set, function()
+			for region, hamlet in table.clone(shown) do
+				if set == "WorldHomeFolk" or set == `World{region}Folk` then
+					local stage = hamlet.Stage
+					remove(region)
+					shown[region] = build(region, stage)
+				end
+			end
+		end)
+	end
 	RunService.RenderStepped:Connect(function(dt: number)
 		local ok, problem = pcall(step, dt)
 		if not ok and not warned then

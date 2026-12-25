@@ -1,10 +1,15 @@
 --!strict
 -- Puddleby, the hamlet of the Weeping Fen: it always rains here, so everything is an umbrella. A camp under three
--- umbrellas stuck in the mud, then round clay houses with umbrella roofs on plank decks, a square with a rain mill,
+-- umbrellas stuck in the mud, then round clay houses on stilts with umbrella roofs, a square with a rain mill,
 -- and at last the Great Umbrella over the whole town. Built anew for each stage, only on the player's own screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldFenFolk" -- art/world/fenfolk.py
+local KIT = "WorldHomeFolk"
 
 type Dice = {
 	Range: (from: number, to: number) -> number,
@@ -12,15 +17,11 @@ type Dice = {
 }
 
 local rgb = Color3.fromRGB
-local CLAY = rgb(214, 136, 98)
 local CLAY_DARK = rgb(160, 100, 80)
 local WOOD = rgb(150, 104, 68)
-local PLANK = rgb(206, 170, 118)
 local CREAM = rgb(250, 236, 200)
 local WATER = rgb(112, 190, 222)
-local DARK = rgb(62, 58, 70)
 local GLOW = rgb(255, 214, 110)
-local REED = rgb(120, 176, 84)
 local BRIGHT = {
 	rgb(255, 128, 148),
 	rgb(255, 214, 84),
@@ -29,25 +30,21 @@ local BRIGHT = {
 	rgb(120, 200, 240),
 	rgb(96, 200, 150),
 }
-local UP = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder's axis is X: this stands it up
+local SKINS = { rgb(255, 222, 186), rgb(226, 172, 130), rgb(168, 118, 86), rgb(255, 234, 208) }
 
--- Where things of one hamlet go: its folder and the frame of its middle.
-type Site = { Folder: Folder, Base: CFrame, Dice: Dice }
+-- Where things of one hamlet go: its folder and the frame of its middle; Boards: the square has its round of planks.
+type Site = { Folder: Folder, Base: CFrame, Dice: Dice, Boards: boolean, People: number }
 
-local function part(site: Site, shape: Enum.PartType, frame: CFrame, size: Vector3, color: Color3, name: string?): Part
-	local item = Instance.new("Part")
-	item.Name = name or "Part"
-	item.Anchored = true
-	item.CanCollide, item.CanQuery, item.CanTouch = false, false, false
-	item.CastShadow = false
-	item.Material = if name == "Light" then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	item.TopSurface, item.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	item.Shape = shape
-	item.Size = size
-	item.CFrame = frame
-	item.Color = color
-	item.Parent = site.Folder
-	return item
+local function place(
+	site: Site,
+	set: string,
+	name: string,
+	frame: CFrame,
+	scale: (number | Vector3)?,
+	tint: Color3?,
+	as: string?
+): BasePart
+	return Models.Place(site.Folder, set, name, frame, scale, { Tint = tint, Name = as or name })
 end
 
 -- The frame on the ground at (x, z) of the hamlet, turned like the hamlet and then by `turn`.
@@ -57,183 +54,162 @@ local function spot(site: Site, x: number, z: number, turn: number?): CFrame
 	return CFrame.new(ground) * site.Base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 
-local function drum(site: Site, foot: CFrame, radius: number, height: number, color: Color3, name: string?): Part
-	local size = Vector3.new(height, radius * 2, radius * 2)
-	return part(site, Enum.PartType.Cylinder, foot * CFrame.new(0, height / 2, 0) * UP, size, color, name)
+-- A pole that stands in the mud, `thick` through
+local function pole(parent: Instance, foot: CFrame, height: number, thick: number)
+	local wide = thick / 0.28
+	Models.Place(
+		parent,
+		KIT,
+		"Pole",
+		foot * CFrame.new(0, -1, 0),
+		Vector3.new(wide, (height + 1) / 8.1, wide),
+		{ Tint = WOOD, Name = "Pole" }
+	)
 end
 
-local function ball(site: Site, middle: CFrame, radius: number, color: Color3, name: string?): Part
-	return part(site, Enum.PartType.Ball, middle, Vector3.one * radius * 2, color, name)
-end
-
-local function box(site: Site, frame: CFrame, size: Vector3, color: Color3, name: string?): Part
-	return part(site, Enum.PartType.Block, frame, size, color, name)
-end
-
--- An umbrella: a canopy of two flat rounds and a knob, on a pole when it stands by itself. 3 or 4 parts.
-local function umbrella(site: Site, foot: CFrame, height: number, radius: number, color: Color3, pole: boolean)
-	if pole then
-		drum(site, foot, math.max(0.3, radius * 0.07), height, WOOD)
+-- An umbrella with its rim at `height`, cream and coloured by turns, on a pole when it stands by itself. 2 or 3 parts.
+local function umbrella(parent: Instance, foot: CFrame, height: number, radius: number, color: Color3, stands: boolean)
+	if stands then
+		pole(parent, foot, height + radius * 0.5, math.max(0.3, radius * 0.1))
 	end
-	drum(site, foot * CFrame.new(0, height, 0), radius, radius * 0.16, color)
-	drum(site, foot * CFrame.new(0, height + radius * 0.16, 0), radius * 0.62, radius * 0.18, CREAM)
-	ball(site, foot * CFrame.new(0, height + radius * 0.4, 0), radius * 0.24, color)
+	local rim = foot * CFrame.new(0, height, 0)
+	Models.Place(parent, SET, "BrollyCloth", rim, radius / 6, { Tint = color, Name = "Umbrella" })
+	Models.Place(parent, SET, "BrollyCream", rim, radius / 6, { Name = "Umbrella" })
 end
 
--- One of the tiny people: a cream body and a bright rain hat; some hop in the puddles. 2 parts.
+-- One of the tiny people in a bright rain hat, every third under an umbrella of their own; some hop in the puddles.
 local function person(site: Site, x: number, z: number, hops: boolean?)
-	local foot = spot(site, x, z)
-	local name = if hops then "Bob" else nil
-	drum(site, foot, 0.9, 2.2, CREAM, name)
-	ball(site, foot * CFrame.new(0, 2.9, 0), 1.25, site.Dice.Pick(BRIGHT), name)
+	local foot = spot(site, x, z, site.Dice.Range(-3, 3))
+	if site.Boards and x * x + (z - 2) ^ 2 < 190 then
+		foot += Vector3.new(0, 0.5, 0)
+	end
+	site.People += 1
+	local scale = 1.9
+	local color = site.Dice.Pick(BRIGHT)
+	local who = HamletKit.Folk(site.Folder, foot, site.Dice.Pick(BRIGHT):Lerp(CREAM, 0.35), {
+		Height = 1.6 * scale,
+		Skin = SKINS[1 + site.People % #SKINS],
+		Name = if hops then "Bob" else "Folk",
+	})
+	Models.Place(who, SET, "RainHat", foot * CFrame.new(0, 1.4 * scale, 0), scale, { Tint = color, Name = "Hat" })
+	if site.People % 3 == 1 then
+		local hand = foot * CFrame.new(0.42 * scale, 0.5 * scale, -0.1 * scale)
+		Models.Place(who, KIT, "Pole", hand, Vector3.new(0.6, 0.43, 0.6), { Tint = WOOD, Name = "Pole" })
+		umbrella(who, hand, 2.5, 2, color, false)
+	end
 end
 
+-- Water in a ring of wet stones. 2 parts.
 local function puddle(site: Site, x: number, z: number, radius: number)
-	drum(site, spot(site, x, z) * CFrame.new(0, -0.15, 0), radius, 0.4, WATER).Transparency = 0.2
+	local foot = spot(site, x, z)
+	local water = HamletKit.Drum(site.Folder, foot, 0.5, radius * 2, WATER, { Name = "Water" })
+	water.Transparency = 0.2
+	local wide = radius / 10
+	place(site, "WorldFen", "PoolRim", foot, Vector3.new(wide, 0.36, wide))
 end
 
--- A round clay house on a plank deck with an umbrella for a roof, its door to the square. 7 parts, 9 with two floors.
+-- A round clay house on stilts with an umbrella for a roof, its door to the square; its windows are lit at night.
+-- 4 parts, 6 with two floors.
 local function house(site: Site, x: number, z: number, size: number, color: Color3, tall: boolean?)
 	local foot = spot(site, x, z, math.atan2(-x, -z) + math.pi)
-	drum(site, foot * CFrame.new(0, -1, 0), 5.4 * size, 2.2, PLANK)
-	local wall = if tall then 9 else 5.5
-	drum(site, foot * CFrame.new(0, 1.2, 0), 4 * size, wall * size, CLAY)
-	box(site, foot * CFrame.new(0, 1.2 + 1.5 * size, -3.7 * size), Vector3.new(1.8, 3, 1) * size, CLAY_DARK)
-	ball(site, foot * CFrame.new(1.9 * size, 1.2 + 3.6 * size, -3.4 * size), 0.8 * size, GLOW, "Light")
-	if tall then
-		drum(site, foot * CFrame.new(0, 1.2 + 4.6 * size, 0), 4.5 * size, 0.6 * size, PLANK)
-		ball(site, foot * CFrame.new(-1.6 * size, 1.2 + 7 * size, -3.5 * size), 0.8 * size, GLOW, "Light")
+	local floors = if tall then { "PuddleHouse", "PuddleUpper" } else { "PuddleHouse" }
+	for _, name in floors do
+		local built = place(site, SET, name, foot, size, nil, "House")
+		local window = built:FindFirstChild("Glow")
+		if window then
+			window.Name = "Light"
+		end
 	end
-	umbrella(site, foot, 1.2 + wall * size, 6.2 * size, color, false)
+	local lean = CFrame.Angles(math.sin(x * 1.7) * 0.07, z, math.cos(z * 2.3) * 0.07)
+	umbrella(site.Folder, foot * lean, (if tall then 11 else 7.3) * size, 6.7 * size, color, false)
 end
 
--- Two posts and a board with the hamlet's name on both sides. 3 parts.
+-- The hamlet's name on a board, readable from both sides, with an umbrella of its own. 5 parts.
 local function sign(site: Site, x: number, z: number)
 	local foot = spot(site, x, z)
-	for side = -1, 1, 2 do
-		drum(site, foot * CFrame.new(side * 5.5, -1, 0), 0.5, 8, WOOD)
-	end
-	local board = box(site, foot * CFrame.new(0, 6.5, 0), Vector3.new(13, 3.6, 0.6), CREAM)
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.CanvasSize = Vector2.new(390, 108)
-		gui.LightInfluence = 0.6
-		local label = Instance.new("TextLabel")
-		label.Size = UDim2.fromScale(1, 1)
-		label.BackgroundTransparency = 1
-		label.Font = Enum.Font.FredokaOne
-		label.TextScaled = true
-		label.TextColor3 = CLAY_DARK
-		label.Text = "Puddleby"
-		label.Parent = gui
-		gui.Parent = board
-	end
+	HamletKit.Sign(site.Folder, foot, "Puddleby", CREAM, CLAY_DARK, 12)
+	umbrella(site.Folder, foot * CFrame.new(0, 0, 0.7), 7.4, 4.4, BRIGHT[1], true)
 end
 
 local function lamp(site: Site, x: number, z: number)
 	local foot = spot(site, x, z)
-	drum(site, foot * CFrame.new(0, -1, 0), 0.35, 7, WOOD)
-	ball(site, foot * CFrame.new(0, 6.6, 0), 1.1, GLOW, "Light")
+	place(site, KIT, "LampPost", foot, Vector3.new(2, 1.5, 2), WOOD, "Stand")
+	place(site, KIT, "LampHead", foot * CFrame.new(0, 6.6, 0), 2, GLOW, "Light")
+	umbrella(
+		site.Folder,
+		foot,
+		7.3,
+		2.3,
+		BRIGHT[1 + (math.floor(math.abs(x)) + (if z > 2 then 1 else 0)) % #BRIGHT],
+		false
+	)
 end
 
--- A rain barrel, full to the brim. 2 parts.
+-- A rain barrel, full to the brim. 1 part.
 local function barrel(site: Site, x: number, z: number, size: number)
-	local foot = spot(site, x, z)
-	drum(site, foot * CFrame.new(0, -0.5, 0), 1.6 * size, 3.6 * size, WOOD)
-	drum(site, foot * CFrame.new(0, 3 * size - 0.3, 0), 1.3 * size, 0.3, WATER)
+	place(site, SET, "Barrel", spot(site, x, z), size)
 end
 
--- A plank walk from one place to another, a little over the mud. 1 part.
+-- A plank walk on posts from one place to another, a little over the mud. 1 part.
 local function walk(site: Site, fromX: number, fromZ: number, toX: number, toZ: number)
 	local from, to = spot(site, fromX, fromZ).Position, spot(site, toX, toZ).Position
-	local frame = CFrame.lookAt(from:Lerp(to, 0.5) + Vector3.new(0, 0.3, 0), to + Vector3.new(0, 0.3, 0))
-	box(site, frame, Vector3.new(2.6, 0.5, (to - from).Magnitude), PLANK)
+	local up = Vector3.new(0, 0.8, 0)
+	local frame = CFrame.lookAt(from:Lerp(to, 0.5) + up, to + up)
+	place(site, "WorldFen", "Walkway", frame, Vector3.new(1.1, 1, (to - from).Magnitude / 12))
 end
 
 local function reeds(site: Site, x: number, z: number)
-	for index = 1, 3 do
-		local foot = spot(site, x + index * 1.3 - 2.6, z + (index % 2) * 1.2)
-		drum(site, foot * CFrame.new(0, -0.5, 0), 0.25, 4 + index, REED)
-		ball(site, foot * CFrame.new(0, 3.8 + index, 0), 0.55, WOOD)
-	end
+	place(site, "WorldNature", "Reeds", spot(site, x, z, x), 0.95)
 end
 
--- A fire that never quite goes out, under a small umbrella of its own. 7 parts.
+-- A fire that never quite goes out, under a small umbrella of its own.
 local function fire(site: Site, x: number, z: number)
 	local foot = spot(site, x, z)
-	drum(site, foot * CFrame.new(0, -0.4, 0), 2.2, 0.8, DARK)
-	ball(site, foot * CFrame.new(0, 1.2, 0), 1.2, rgb(255, 150, 70), "Light")
-	ball(site, foot * CFrame.new(0.3, 2.4, 0), 0.7, GLOW, "Bob")
-	umbrella(site, foot * CFrame.new(2.4, 0, 1.5) * CFrame.Angles(0, 0, 0.35), 6.5, 3.4, BRIGHT[4], true)
+	place(site, KIT, "Fire", foot, 1.2)
+	umbrella(site.Folder, foot * CFrame.new(2.4, 0, 1.5) * CFrame.Angles(0, 0, 0.3), 6.5, 3.6, BRIGHT[4], true)
 end
 
--- The rain mill: a gutter fills a wheel that turns, and the wheel does nothing but please everybody. 9 parts.
+-- The rain mill: a gutter fills a wheel that turns, and the wheel does nothing but please everybody. 4 parts.
 local function mill(site: Site, x: number, z: number)
 	local foot = spot(site, x, z)
-	for side = -1, 1, 2 do
-		box(site, foot * CFrame.new(side * 1.6, 4, 0), Vector3.new(0.7, 9, 1.4), WOOD)
-	end
-	for index = 0, 2 do
-		local turn = CFrame.Angles(index * math.pi / 3, 0, 0)
-		box(site, foot * CFrame.new(0, 6.5, 0) * turn, Vector3.new(2, 9, 0.6), BRIGHT[1 + index * 2], "Spin")
-	end
-	box(site, foot * CFrame.new(0, 12.2, -3.5) * CFrame.Angles(0.25, 0, 0), Vector3.new(1.6, 0.5, 9), PLANK)
-	ball(site, foot * CFrame.new(0, 11.4, 0.6), 0.6, WATER, "Bob")
+	place(site, SET, "MillStand", foot, 1)
+	place(site, SET, "MillWheel", foot * CFrame.new(0, 6.5, 0), 1, nil, "Spin")
+	place(site, SET, "Drop", foot * CFrame.new(0, 11.4, -1.6), 0.6, nil, "Bob")
 	barrel(site, x, z - 8, 1.2)
 end
 
--- A puddle with a paper boat on it and somebody who watches. 5 parts.
+-- A puddle with a paper boat on it and somebody who watches.
 local function pond(site: Site, x: number, z: number)
 	puddle(site, x, z, 5.5)
-	local afloat = spot(site, x + 1, z - 0.5, 0.7)
-	box(site, afloat * CFrame.new(0, 0.5, 0), Vector3.new(1.1, 0.6, 2.4), CREAM, "Bob")
-	box(site, afloat * CFrame.new(0, 1.5, 0), Vector3.new(0.2, 1.6, 1.3), BRIGHT[1], "Bob")
+	place(site, SET, "PaperBoat", spot(site, x + 1, z - 0.5, 0.7) * CFrame.new(0, 0.4, 0), 1.1, nil, "Bob")
 	person(site, x - 6.5, z + 2)
 end
 
--- The Great Umbrella: one mast and a striped canopy over the whole square, lanterns under it, drops at its rim and a
--- pinwheel on top. Seen from far over the fen. 27 parts.
+-- The Great Umbrella: one canopy over the whole square on a mast that ends in a hook, somebody's cabin halfway up,
+-- lanterns under it, drops at its rim and a pinwheel on top. Seen from far over the fen. 11 parts.
 local function greatUmbrella(site: Site)
 	local foot = spot(site, 0, 4)
-	drum(site, foot * CFrame.new(0, -1, 0), 3.4, 4, CLAY_DARK)
-	drum(site, foot, 1.5, 54, WOOD)
-	local top = foot * CFrame.new(0, 50, 0)
-	drum(site, top, 30, 2.4, BRIGHT[1])
-	drum(site, top * CFrame.new(0, 2.4, 0), 22, 3, CREAM)
-	drum(site, top * CFrame.new(0, 5.4, 0), 14, 3, BRIGHT[1])
-	drum(site, top * CFrame.new(0, 8.4, 0), 6.5, 2.6, CREAM)
-	ball(site, top * CFrame.new(0, 12, 0), 2.6, BRIGHT[2])
-	for index = 0, 1 do
-		local turn = CFrame.new(0, 16.5, 0) * UP * CFrame.Angles(index * math.pi / 2, 0, 0)
-		box(site, top * turn, Vector3.new(0.8, 9, 1.8), BRIGHT[5 - index * 3], "Spin")
-	end
+	Models.Place(site.Folder, SET, "GreatUmbrella", foot, 1, { Name = "GreatUmbrella", Shadow = true })
+	place(site, KIT, "PinHead", foot * CFrame.new(0.6, 67.6, 0), 0.85, nil, "Spin")
 	for index = 1, 8 do
-		local around = CFrame.Angles(0, index * math.pi / 4, 0)
-		ball(site, top * around * CFrame.new(29, -1.6, 0), 1.3, WATER, "Bob")
-		if index % 2 == 0 then
-			local hung = top * around * CFrame.new(17, -4.5, 0)
-			box(site, hung * CFrame.new(0, 2.6, 0), Vector3.new(0.25, 4, 0.25), WOOD)
-			ball(site, hung, 1.7, GLOW, "Light")
-		end
+		local around = CFrame.Angles(0, (index + 0.5) * math.pi / 4, 0)
+		place(site, SET, "Drop", foot * around * CFrame.new(29.5, 47, 0), 1.2, nil, "Bob")
 	end
-	-- the handle is a hook, as it should be
-	ball(site, foot * CFrame.new(0, 3.6, 0), 2.2, BRIGHT[2])
 end
 
 local function camp(site: Site)
 	sign(site, 0, -30)
-	umbrella(site, spot(site, -12, 2) * CFrame.Angles(0, 0, 0.22), 7, 7, BRIGHT[1], true)
-	umbrella(site, spot(site, 11, 6) * CFrame.Angles(0.2, 0, -0.18), 6, 6, BRIGHT[5], true)
-	umbrella(site, spot(site, 1, 16) * CFrame.Angles(-0.2, 0, 0), 5.5, 5.5, BRIGHT[2], true)
+	local ground = site.Folder
+	umbrella(ground, spot(site, -12, 2) * CFrame.Angles(0, 0, 0.22), 7, 7, BRIGHT[1], true)
+	umbrella(ground, spot(site, 11, 6) * CFrame.Angles(0.2, 0, -0.18), 6, 6, BRIGHT[5], true)
+	umbrella(ground, spot(site, 1, 16) * CFrame.Angles(-0.2, 0, 0), 5.5, 5.5, BRIGHT[2], true)
 	fire(site, 0, -4)
 	barrel(site, -17, -8, 1)
-	-- a boat turned over to sleep under, and the bundles nobody has unpacked
-	local boat = spot(site, 16, -10, 0.5)
-	box(site, boat * CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, 0.12), Vector3.new(4.4, 2.2, 10), WOOD)
-	box(site, boat * CFrame.new(0, 2.5, 0) * CFrame.Angles(0, 0, 0.12), Vector3.new(1.6, 0.8, 10.6), CLAY_DARK)
+	-- a boat turned over to sleep under (its mast is in the mud), and the bundles nobody has unpacked
+	local boat = spot(site, 16, -10, 0.5) * CFrame.new(0, 1.4, 0) * CFrame.Angles(0, 0, math.pi + 0.12)
+	place(site, "WorldHome", "Boat", boat, 1.5)
 	for index, at in { { -9, 5 }, { -14, 4 }, { 9, 9 } } do
-		ball(site, spot(site, at[1], at[2]) * CFrame.new(0, 0.9, 0), 1.2, BRIGHT[2 + index])
+		place(site, "WorldDowns", "WoolSack", spot(site, at[1], at[2], index), 0.34, BRIGHT[2 + index], "Bundle")
 	end
 	puddle(site, -5, -16, 5)
 	puddle(site, 9, -20, 3.2)
@@ -283,11 +259,16 @@ local function fewHomes(site: Site)
 	reeds(site, -6, 30)
 	-- the washing never dries, and they hang it out all the same
 	local from, to = spot(site, -11, 24), spot(site, 9, 26)
-	drum(site, from, 0.3, 6, WOOD)
-	drum(site, to, 0.3, 6, WOOD)
-	for index = 1, 4 do
-		local at = from.Position:Lerp(to.Position, index / 5) + Vector3.new(0, 4.6, 0)
-		box(site, CFrame.lookAt(at, at + (to.Position - from.Position)), Vector3.new(1.8, 2.4, 0.2), BRIGHT[index])
+	pole(site.Folder, from, 6, 0.5)
+	pole(site.Folder, to, 6, 0.5)
+	local up = Vector3.new(0, 5.6, 0)
+	local long = (to.Position - from.Position).Magnitude
+	local line = CFrame.lookAt(from.Position + up, to.Position + up)
+	place(site, "WorldHome", "WashLine", line, Vector3.new(0.6, 0.8, long / 10))
+	for index, name in { "Shirt", "Sock", "Towel", "Shirt" } do
+		local share = index / 5
+		local hung = CFrame.new(0, -0.72 * math.sin(math.pi * share), -long * share) * CFrame.Angles(0, math.pi / 2, 0)
+		place(site, "WorldHome", name, line * hung, 0.62, BRIGHT[index], "Washing")
 	end
 	person(site, -4, 5)
 	person(site, 5, 4)
@@ -298,8 +279,8 @@ end
 
 -- The square: a round of planks with lamps about it and plank walks to the homes.
 local function square(site: Site, lamps: number)
-	drum(site, spot(site, 0, 2) * CFrame.new(0, -1.4, 0), 14, 1.9, PLANK)
-	drum(site, spot(site, 0, 2) * CFrame.new(0, -1.3, 0), 10, 1.9, CREAM)
+	place(site, SET, "Square", spot(site, 0, 2), 1)
+	site.Boards = true
 	for index = 1, lamps do
 		local angle = (index + 0.5) / lamps * math.pi * 2
 		lamp(site, math.sin(angle) * 14.5, 2 + math.cos(angle) * 14.5)
@@ -315,13 +296,10 @@ local function village(site: Site)
 	homes(site, 7)
 	square(site, 4)
 	mill(site, 0, 5)
-	-- the market: one stall under its umbrella, with herbs and pots of clay
+	-- the market: one stall under its umbrella
 	local stall = spot(site, -8, -5, 0.5)
-	box(site, stall * CFrame.new(0, 1.2, 0), Vector3.new(5, 1.6, 2.4), WOOD)
-	ball(site, stall * CFrame.new(-1.4, 2.5, 0), 0.8, REED)
-	ball(site, stall * CFrame.new(0.2, 2.5, 0), 0.8, CLAY)
-	ball(site, stall * CFrame.new(1.6, 2.5, 0), 0.8, BRIGHT[2])
-	umbrella(site, stall * CFrame.new(0, 0, 1.6), 6, 4.4, BRIGHT[3], true)
+	place(site, KIT, "Stall", stall, 1.1)
+	umbrella(site.Folder, stall * CFrame.new(0, 0, 1.6), 6, 4.4, BRIGHT[3], true)
 	pond(site, 10, -20)
 	puddle(site, -12, -22, 4)
 	puddle(site, 23, 27, 3.5)
@@ -345,13 +323,11 @@ local function town(site: Site)
 	greatUmbrella(site)
 	mill(site, -9, -6)
 	-- bunting from the first two homes to the mast
-	for index, home in { HOMES[1], HOMES[2] } do
-		local from = spot(site, home[1], home[2]).Position + Vector3.new(0, 17, 0)
+	for _, home in { HOMES[1], HOMES[2] } do
+		local from = spot(site, home[1], home[2]).Position + Vector3.new(0, 15.5 * home[3], 0)
 		local to = spot(site, 0, 4).Position + Vector3.new(0, 30, 0)
-		for flag = 1, 3 do
-			local at = from:Lerp(to, flag / 4)
-			box(site, CFrame.lookAt(at, to), Vector3.new(0.2, 2.2, 2.2), BRIGHT[flag + index])
-		end
+		local line = CFrame.lookAt(from:Lerp(to, 0.5), to) * CFrame.Angles(0, math.pi / 2, 0)
+		place(site, SET, "Garland", line, Vector3.new((to - from).Magnitude / 24, 1, 1))
 	end
 	pond(site, 10, -22)
 	puddle(site, -13, -24, 4)
@@ -368,7 +344,7 @@ end
 local STAGES: { (site: Site) -> () } = { fewHomes, village, town }
 
 local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
-	local site: Site = { Folder = folder, Base = base, Dice = dice }
+	local site: Site = { Folder = folder, Base = base, Dice = dice, Boards = false, People = 0 }
 	local grown = STAGES[math.clamp(math.floor(stage), 0, 3)]
 	if grown then
 		grown(site)

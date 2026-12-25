@@ -104,6 +104,15 @@ function MomentRules.InReach(x: number, z: number, cx: number, cz: number, reach
 	return dx * dx + dz * dz <= most * most
 end
 
+-- The line for a player who was told of moment `told` (its place in MomentConfig.Moments) once it is no longer on, else nil.
+function MomentRules.Farewell(told: number?, now: Now): string?
+	if told == nil or now.Index == told then
+		return nil
+	end
+	local moment = MomentConfig.Moments[told]
+	return if moment then `{moment.Name} is over for now. It will be back!` else nil
+end
+
 -- "2:05", for the map.
 function MomentRules.Clock(seconds: number): string
 	local whole = math.max(0, math.ceil(seconds))

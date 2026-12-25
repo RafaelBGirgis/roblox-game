@@ -2,6 +2,8 @@
 # set: WorldRest
 from model import *
 
+STONE = "Head Chest Hips Forearm Knee Hand HandLeft Foot Ribs Face Menhir RuneStone RuneRing Slab Kerb Palm Finger Singer Conductor Cairn".split()  # rough stone in the game (Plaster), the rest is smooth
+
 CHALK, CHALK_TOP, CHALK_LOW = "#e2dcca", "#f6f1e2", "#b9b19c"
 STRAW, STRAW_LOW = "#dcb765", "#a07c3e"
 WAX, FLAME = "#fbf3dc", "#ffd98a"
@@ -187,7 +189,7 @@ def Knee(m):
 
 
 def Hand(m):
-    """An open hand, palm up, fingers to the front and a little curled; 0,0,0 is the wrist"""
+    """An open right hand, palm up, fingers to the front and a little curled; 0,0,0 is the wrist"""
     fitted(m, [rock((0, 9, 0), (24, 20, 10), 1, cuts=18), rock((0, -3, 0.5), (16, 11, 11), 4), rock((8.5, 6, 2.2), (9, 13, 8), 3)], 0.8, 9.2, each=18, core=40, seed=7, mossy=0.93)
     for i, x in enumerate((-8.7, -2.9, 2.9, 8.6)):
         long = (0.86, 1.05, 1.1, 0.95)[i]
@@ -196,7 +198,13 @@ def Hand(m):
     for k, (at, way) in enumerate((((13.2, 9, 2.6), (12, 0, -42)), ((18, 14.8, 5.4), (32, 0, -22)))):
         lump(m, at, (7 - k, 12.5 - k, 7 - k), 20 + k, 30, way, mossy=2)
     cushion(m, (-4, 5, 4.4), (5, 4.4, 1.5), 3, tris=30)
-    m.tris = 580
+    m.tris = 390  # two of them have to fit into the set
+
+
+def HandLeft(m):
+    """The same hand with its thumb on the other side"""
+    Hand(m)
+    m.parts = [part.moved(size=(-1, 1, 1)) for part in m.parts]
 
 
 def Foot(m):

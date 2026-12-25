@@ -24,6 +24,8 @@ FrostThings.Colors = table.freeze(Colors)
 
 local SOLID: Kit.Props = { Name = "Solid", Transparency = 1, Collide = true }
 local UNSEEN = Color3.new(1, 1, 1)
+local CROWN = Vector3.new(1337, 440, 58) -- the foot of the beacon
+local LOW_NEEDLE = 30
 
 -- A model of this region with its foot at `frame`
 function FrostThings.Put(
@@ -91,9 +93,12 @@ function FrostThings.Boulder(folder: Instance, foot: Vector3, size: number, dice
 	end
 end
 
--- Three leaning blades of rock with snow on their heads. `foot` is the ground, `height` the tallest.
+-- Three leaning blades of rock with snow on their heads. `foot` is the ground, `height` the tallest; right below the
+-- summit in the south-west they stay low, so that the crown of ice is seen from there.
 function FrostThings.Needle(folder: Instance, foot: Vector3, height: number, dice: Kit.Dice)
-	local size = height / 60
+	local fromCrown = foot - CROWN
+	local before = fromCrown.X < 0 and fromCrown.Z > 0 and Vector3.new(fromCrown.X, 0, fromCrown.Z).Magnitude < 200
+	local size = (if before then math.min(height, LOW_NEEDLE) else height) / 60
 	local frame = CFrame.new(foot - Vector3.new(0, 3, 0)) * CFrame.Angles(0, dice.Range(0, 6), 0)
 	put(folder, "Needle", frame, size)
 	for _, blade in { { 1, 0, 60 }, { 13, -7, 42 }, { -12, 8, 30 } } do

@@ -18,7 +18,7 @@ return table.freeze({
 	JarGlass = { Size = v(8, 7.4, 8), At = v(0, 4.9, 0), Tris = 130, Color = c(215, 235, 239) },
 	JarStand = { Size = v(11.216, 11.541, 11.843), At = v(0.001, 5.279, -0.604), Tris = 420, Color = c(184, 160, 112) },
 	Menhir = { Size = v(2.256, 6.055, 2.626), At = v(0.168, 2.412, -0.018), Tris = 120, Color = c(171, 178, 145) },
-	MineMouth = { Size = v(84.252, 61.51, 84.057), At = v(0.811, 26.705, 3.404), Tris = 3700, Color = c(162, 159, 139) },
+	MineMouth = { Size = v(84.252, 61.51, 84.057), At = v(0.811, 26.705, 3.404), Tris = 3700, Color = c(162, 158, 139) },
 	MineMouth_glow = { Size = v(36.087, 33.6, 28.756), At = v(0, 17.4, 5.679), Tris = 332, Color = c(217, 203, 195), Neon = true },
 	MossBeard = { Size = v(2.149, 1.364, 0.499), At = v(0.009, -0.42, -0.067), Tris = 300, Color = c(120, 172, 67) },
 	MossGarden = { Size = v(2.599, 0.797, 1.636), At = v(-0.024, 0.273, 0.002), Tris = 330, Color = c(167, 147, 96) },

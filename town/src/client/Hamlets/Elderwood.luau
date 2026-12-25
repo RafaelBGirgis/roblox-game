@@ -5,7 +5,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HamletConfig = require(ReplicatedStorage.Shared.Config.HamletConfig)
+local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET, HOME, NATURE = "WorldElderwoodFolk", "WorldHomeFolk", "WorldNature"
 
 type Dice = {
 	Range: (from: number, to: number) -> number,
@@ -13,64 +17,25 @@ type Dice = {
 }
 
 local rgb = Color3.fromRGB
-local BARK = rgb(138, 92, 62)
-local BARK_DARK = rgb(104, 68, 50)
-local CUT = rgb(240, 208, 150)
-local RING = rgb(222, 180, 122)
-local DARK = rgb(58, 42, 40)
-local MOSS = rgb(112, 160, 74)
-local LEAF = rgb(108, 182, 78)
-local GLOW = rgb(255, 214, 128)
-local DOT = rgb(252, 244, 226)
-local CAPS = { rgb(232, 96, 72), rgb(255, 176, 66), rgb(255, 142, 172), rgb(96, 190, 255) }
+local INK = rgb(104, 68, 50)
+local GLOW = rgb(255, 222, 140)
+local TWIG = rgb(196, 146, 98)
+local CAPS = { rgb(238, 98, 72), rgb(255, 180, 70), rgb(255, 146, 176), rgb(96, 190, 255) }
 local CLOTHES = { rgb(240, 96, 84), rgb(96, 190, 255), rgb(255, 196, 76), rgb(150, 236, 140), rgb(255, 142, 172) }
 local SKIN = { rgb(255, 214, 170), rgb(214, 160, 116), rgb(150, 104, 76) }
-local WOOD = Enum.Material.Wood
-local NEON = Enum.Material.Neon
+local HATS = { rgb(255, 255, 255), rgb(255, 236, 150), rgb(255, 206, 130), rgb(214, 255, 214) }
+local HOUSES = { "MushHouse", "LeafHouse", "AcornHouse" }
 
-local function box(parent: Instance, frame: CFrame, size: Vector3, color: Color3, material: Enum.Material?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.CastShadow = false
-	part.Material = material or Enum.Material.SmoothPlastic
-	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	part.Size = size
-	part.CFrame = frame
-	part.Color = color
-	part.Parent = parent
-	return part
-end
-
--- An upright cylinder with its foot at `frame`.
-local function drum(
+local function model(
 	parent: Instance,
+	name: string,
 	frame: CFrame,
-	radius: number,
-	high: number,
-	color: Color3,
-	material: Enum.Material?
-): Part
-	local part = box(
-		parent,
-		frame * CFrame.new(0, high / 2, 0) * CFrame.Angles(0, 0, math.pi / 2),
-		Vector3.new(high, radius * 2, radius * 2),
-		color,
-		material
-	)
-	part.Shape = Enum.PartType.Cylinder
-	return part
-end
-
-local function ball(parent: Instance, frame: CFrame, size: Vector3, color: Color3, material: Enum.Material?): Part
-	local part = box(parent, frame, size, color, material)
-	part.Shape = Enum.PartType.Ball
-	return part
-end
-
-local function light(part: Part): Part
-	part.Name = "Light"
-	return part
+	scale: (number | Vector3)?,
+	tint: Color3?,
+	as: string?,
+	set: string?
+): BasePart
+	return Models.Place(parent, set or SET, name, frame, scale, { Tint = tint, Name = as or name })
 end
 
 -- A place of the hamlet, on the ground: x to the right, z to the back, turned about the upright.
@@ -84,67 +49,46 @@ local function facing(base: CFrame, x: number, z: number): CFrame
 	return stand(base, x, z, math.atan2(x, z))
 end
 
--- One of the tiny people: coat, head, and a hat like a toadstool or an acorn cup.
+-- One of the tiny people, in a hat folded from one leaf.
 local function person(parent: Instance, at: CFrame, dice: Dice)
-	local coat = dice.Pick(CLOTHES)
-	drum(parent, at, 0.75, 1.7, coat)
-	ball(parent, at * CFrame.new(0, 2.25, 0), Vector3.one * 1.5, dice.Pick(SKIN))
-	local hat = ball(parent, at * CFrame.new(0, 2.95, 0), Vector3.new(2.3, 1.1, 2.3), dice.Pick(CAPS))
-	hat.Material = WOOD
+	local tall = 3
+	local folk = HamletKit.Folk(parent, at, dice.Pick(CLOTHES), { Height = tall, Skin = dice.Pick(SKIN) })
+	local scale = tall / 1.6
+	model(folk, "LeafHat", at * CFrame.new(0, 1.25 * scale, 0), scale, dice.Pick(HATS), "Hat")
 end
 
--- A stump somebody lives in: door to the front, a lit window, a roof.
+-- 1 a toadstool, 2 a stump under big leaves, 3 an acorn on its point: door to the front, a window that is lit at night.
 local function house(parent: Instance, at: CFrame, radius: number, high: number, roof: Color3, kind: number)
-	drum(parent, at * CFrame.new(0, -1.5, 0), radius, high + 1.5, BARK, WOOD)
-	box(parent, at * CFrame.new(0, 1.9, -radius + 0.1), Vector3.new(2.2, 3.8, 0.6), DARK, WOOD)
-	light(
-		box(parent, at * CFrame.new(radius * 0.55, high * 0.62, -radius * 0.8), Vector3.new(1.5, 1.5, 0.6), GLOW, NEON)
-	)
+	local scale = Vector3.new(radius / 4.5, high / 7, radius / 4.5)
+	model(parent, HOUSES[kind], at, scale, nil, "House")
 	if kind == 1 then
-		-- A toadstool cap with one pale dot
-		ball(parent, at * CFrame.new(0, high + 0.4, 0), Vector3.new(radius * 3, radius * 1.5, radius * 3), roof)
-		ball(
-			parent,
-			at * CFrame.new(radius * 0.5, high + radius * 0.66, -radius * 0.5),
-			Vector3.one * radius * 0.6,
-			DOT
-		)
-	elseif kind == 2 then
-		-- Two leaves leaning together
-		for _, side in { -1, 1 } do
-			box(
-				parent,
-				at
-					* CFrame.new(side * radius * 0.55, high + radius * 0.5, 0)
-					* CFrame.Angles(0, 0, -side * math.rad(42)),
-				Vector3.new(radius * 1.9, 0.7, radius * 2.7),
-				if side == 1 then LEAF else MOSS
-			)
-		end
-	else
-		-- A cut top with its rings, and a chimney pot
-		drum(parent, at * CFrame.new(0, high, 0), radius * 1.12, 0.6, CUT, WOOD)
-		drum(parent, at * CFrame.new(0, high + 0.6, 0), radius * 0.6, 0.25, RING, WOOD)
-		drum(parent, at * CFrame.new(-radius * 0.5, high, radius * 0.3), 0.7, 2.6, roof)
+		model(parent, "MushCap", at, scale, roof, "Cap")
 	end
+	local out = if kind == 1 then 3.75 elseif kind == 2 then 4.15 else 4.55
+	local up = if kind == 3 then 4.6 else 4.3
+	local pane = at * CFrame.Angles(0, -0.72, 0) * CFrame.new(0, up * scale.Y, -out * scale.X)
+	model(parent, "YawnWindow", pane, 1.15, GLOW, "Light", HOME)
 end
 
 -- A lamp on a twig.
 local function lamp(parent: Instance, at: CFrame, high: number)
-	box(parent, at * CFrame.new(0, high / 2, 0), Vector3.new(0.5, high, 0.5), BARK_DARK, WOOD)
-	light(ball(parent, at * CFrame.new(0, high + 0.7, 0), Vector3.one * 1.7, GLOW, NEON))
+	HamletKit.Lamp(parent, at, high, GLOW, TWIG)
 end
 
 local function sign(parent: Instance, at: CFrame)
-	for _, side in { -1, 1 } do
-		box(parent, at * CFrame.new(side * 3.6, 2.2, 0), Vector3.new(0.7, 4.4, 0.7), BARK_DARK, WOOD)
-	end
-	local board = box(parent, at * CFrame.new(0, 4.6, 0), Vector3.new(9.5, 3.2, 0.6), CUT, WOOD)
-	board.Name = "Sign"
+	model(parent, "KnotSign", at, 1, nil, "Post")
+	-- The letters are on a thin unseen part before the wood, on both sides
+	local board = HamletKit.Box(
+		parent,
+		at * CFrame.new(0, 4.6, 0),
+		Vector3.new(9.5, 3, 0.9),
+		INK,
+		{ Name = "Sign", Transparency = 1 }
+	)
 	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 		local gui = Instance.new("SurfaceGui")
 		gui.Face = face
-		gui.CanvasSize = Vector2.new(300, 100)
+		gui.CanvasSize = Vector2.new(300, 95)
 		gui.LightInfluence = 0.6
 		local text = Instance.new("TextLabel")
 		text.Size = UDim2.fromScale(1, 1)
@@ -152,118 +96,53 @@ local function sign(parent: Instance, at: CFrame)
 		text.Text = HamletConfig.Hamlets.Elderwood.Name
 		text.TextScaled = true
 		text.Font = Enum.Font.FredokaOne
-		text.TextColor3 = BARK_DARK
+		text.TextColor3 = INK
 		text.Parent = gui
 		gui.Parent = board
 	end
-	-- A knothole in the board, of course
-	local knot = ball(parent, at * CFrame.new(3.9, 5.6, 0), Vector3.new(0.9, 0.9, 0.8), DARK)
-	knot.Name = "Knot"
 end
 
 local function fire(parent: Instance, at: CFrame)
-	for turn = 0, 1 do
-		box(
-			parent,
-			at * CFrame.Angles(0, turn * math.pi / 2 + 0.4, 0) * CFrame.new(0, 0.5, 0),
-			Vector3.new(4, 0.9, 0.9),
-			BARK_DARK,
-			WOOD
-		)
-	end
-	light(ball(parent, at * CFrame.new(0, 1.7, 0), Vector3.new(1.8, 2.6, 1.8), rgb(255, 170, 70), NEON))
+	model(parent, "Fire", at, 1.1, nil, nil, HOME)
 end
 
 -- The fallen hollow log they first slept in; later it is the store.
-local function hollowLog(parent: Instance, at: CFrame, long: number, radius: number)
-	local lying = at * CFrame.new(0, radius * 0.8, 0)
-	local bark = box(parent, lying, Vector3.new(long, radius * 2, radius * 2), BARK, WOOD)
-	bark.Shape = Enum.PartType.Cylinder
-	local hole = box(parent, lying, Vector3.new(long + 0.4, radius * 1.5, radius * 1.5), DARK)
-	hole.Shape = Enum.PartType.Cylinder
-	ball(parent, lying * CFrame.new(long * 0.2, radius * 0.85, 0.6), Vector3.new(5, 2, 4), MOSS)
-	light(ball(parent, lying * CFrame.new(-long / 2 - 0.2, 0, 0), Vector3.one * 1.3, GLOW, NEON))
+local function hollowLog(parent: Instance, at: CFrame)
+	model(parent, "HollowLog", at, 1)
 end
 
 local function woodpile(parent: Instance, at: CFrame)
-	for index = 0, 2 do
-		local lying = at * CFrame.new(0, if index == 2 then 2 else 0.8, if index == 2 then 0 else index * 1.7 - 0.85)
-		local wood = box(parent, lying, Vector3.new(4.6, 1.6, 1.6), if index == 1 then BARK_DARK else BARK, WOOD)
-		wood.Shape = Enum.PartType.Cylinder
-	end
+	model(parent, "LogPile", at, 0.5, nil, nil, HOME)
 end
 
 -- The square: a slice of a great tree, rings and all.
 local function square(parent: Instance, at: CFrame)
-	drum(parent, at * CFrame.new(0, -0.6, 0), 13, 1.1, BARK, WOOD)
-	drum(parent, at * CFrame.new(0, -0.6, 0), 12, 1.25, CUT, WOOD)
-	drum(parent, at * CFrame.new(0, -0.6, 0), 8, 1.35, RING, WOOD)
-	drum(parent, at * CFrame.new(0, -0.6, 0), 4.4, 1.45, CUT, WOOD)
+	model(parent, "Slice", at, 1, nil, "Square")
 end
 
 -- A stall under one big toadstool.
-local function stall(parent: Instance, at: CFrame, color: Color3)
-	drum(parent, at, 0.7, 4.6, DOT)
-	ball(parent, at * CFrame.new(0, 4.9, 0), Vector3.new(7.5, 3.4, 7.5), color)
-	box(parent, at * CFrame.new(0, 1.2, -2.6), Vector3.new(5, 0.5, 2), CUT, WOOD)
-	for index = -1, 1 do
-		ball(parent, at * CFrame.new(index * 1.5, 1.9, -2.6), Vector3.one * 1.1, CAPS[index + 2])
-	end
+local function stall(parent: Instance, at: CFrame)
+	model(parent, "ToadStall", at, 1, nil, "Stall")
 end
 
 -- A rope bridge from one roof to another, with lanterns that sway.
 local function bridge(parent: Instance, from: Vector3, to: Vector3, lanterns: number)
-	local middle = (from + to) / 2
-	box(parent, CFrame.lookAt(middle, to), Vector3.new(1.6, 0.35, (to - from).Magnitude), CUT, WOOD)
+	local along = CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0)
+	model(parent, "TwigBridge", along, Vector3.new((to - from).Magnitude / 20, 1, 1), nil, "Bridge")
 	for index = 1, lanterns do
-		local at = from:Lerp(to, index / (lanterns + 1)) - Vector3.new(0, 1.3, 0)
-		local lantern = ball(parent, CFrame.new(at), Vector3.one * 1.3, GLOW, NEON)
-		lantern.Name = "Bob"
+		local share = index / (lanterns + 1)
+		local sag = 1.4 * (1 - (share * 2 - 1) ^ 2)
+		local at = from:Lerp(to, share) - Vector3.new(0, sag + 1.1, 0)
+		model(parent, "LampHead", CFrame.new(at), 1.6, GLOW, "Bob", HOME)
 	end
 end
 
--- The Hollow Tower: three trunks on each other, lit windows winding up, a toadstool roof, and a seed-wing that turns.
+-- The Hollow Tower: lit windows winding up, a toadstool roof, a living arm with a swing, and a seed-wing that turns.
 local function tower(parent: Instance, at: CFrame)
-	local levels = { { 9, 24 }, { 7.4, 20 }, { 5.8, 14 } }
-	local foot = -2
-	for index, level in levels do
-		local radius, high = level[1], level[2]
-		drum(parent, at * CFrame.new(0, foot, 0), radius, high, if index == 2 then BARK_DARK else BARK, WOOD)
-		drum(parent, at * CFrame.new(0, foot + high - 0.5, 0), radius + 2.2, 0.8, CUT, WOOD) -- a walk all round
-		for window = 1, 2 do
-			local turn = index * 1.1 + window * 0.95 - 2.9
-			local frame = at * CFrame.new(0, foot + high * (0.12 + window * 0.26), 0) * CFrame.Angles(0, turn, 0)
-			light(box(parent, frame * CFrame.new(0, 0, -radius + 0.2), Vector3.new(2, 2.6, 0.8), GLOW, NEON))
-		end
-		foot += high
-	end
-	box(parent, at * CFrame.new(0, 2.6, -8.8), Vector3.new(4.4, 6, 0.8), DARK, WOOD)
-	-- Roof and its dots
-	ball(parent, at * CFrame.new(0, foot + 1.5, 0), Vector3.new(24, 13, 24), CAPS[1])
-	for index = 1, 2 do
-		local turn = index * math.pi * 0.8 + 2.2
-		local frame = at * CFrame.new(0, foot + 1.5, 0) * CFrame.Angles(0, turn, 0) * CFrame.Angles(math.rad(48), 0, 0)
-		ball(parent, frame * CFrame.new(0, 6.1, 0), Vector3.new(4.4, 1.6, 4.4), DOT)
-	end
-	light(ball(parent, at * CFrame.new(0, foot + 10, 0), Vector3.one * 4.6, GLOW, NEON))
-	-- The seed-wing: a great winged seed they caught at Seedfall, turning on the front of the tower
-	local hub = at * CFrame.new(0, foot - 6, -7.4) * CFrame.Angles(0, math.pi / 2, 0)
-	box(parent, hub * CFrame.new(-0.9, 0, 0), Vector3.new(2.4, 1.2, 1.2), BARK_DARK, WOOD)
-	for blade = 0, 1 do
-		local wing = box(
-			parent,
-			hub * CFrame.Angles(blade * math.pi / 2, 0, 0),
-			Vector3.new(0.5, 21, 3.2),
-			if blade == 0 then rgb(255, 224, 130) else rgb(255, 244, 206)
-		)
-		wing.Name = "Spin"
-	end
-	ball(parent, hub, Vector3.one * 2.6, rgb(255, 176, 66)).Name = "Spin"
-	-- A branch with a swing
-	local branch = at * CFrame.new(11, 21, 2)
-	box(parent, branch * CFrame.Angles(0, 0, math.rad(14)), Vector3.new(11, 2, 2), BARK, WOOD)
-	ball(parent, branch * CFrame.new(6, 2.4, 0), Vector3.new(6.5, 4.6, 6.5), LEAF)
-	ball(parent, branch * CFrame.new(4.4, -4.6, 0), Vector3.one * 1.6, GLOW, NEON).Name = "Bob"
+	Models.Place(parent, SET, "HollowTower", at, 1, { Name = "Tower", Shadow = true })
+	-- The seed-wing: great winged seeds they caught at Seedfall, turning on the front of the tower
+	model(parent, "SeedWheel", at * CFrame.new(0, 50, -9.6) * CFrame.Angles(0, math.pi / 2, 0), 1, nil, "Spin")
+	model(parent, "LampHead", at * CFrame.new(16, 28.6, 1.5), 2, GLOW, "Bob", HOME)
 end
 
 -- Where the stump houses stand: x, z, radius, height, kind of roof. Earlier ones are built first.
@@ -301,31 +180,23 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 	sign(folder, stand(base, 0, -30))
 	if stage >= 2 then
 		square(folder, stand(base, 0, 0))
-		stall(folder, stand(base, 7, 5, -0.6), CAPS[2])
+		stall(folder, stand(base, 7, 5, -0.6))
 		-- The lantern tree in the middle of the square
 		local middle = stand(base, 0, 0)
-		box(folder, middle * CFrame.new(0, 4.5, 0), Vector3.new(0.9, 9, 0.9), BARK_DARK, WOOD)
+		model(folder, "LampPost", middle, Vector3.new(2.2, 2.2, 2.2), TWIG, "Post", HOME)
 		for index = 0, 2 do
-			local arm = middle * CFrame.new(0, 8.4, 0) * CFrame.Angles(0, index * math.pi * 2 / 3, 0)
-			light(ball(folder, arm * CFrame.new(0, 0, -2), Vector3.one * 1.9, GLOW, NEON))
+			local arm = middle * CFrame.new(0, 8.2, 0) * CFrame.Angles(0, index * math.pi * 2 / 3, 0)
+			model(folder, "LampHead", arm * CFrame.new(0, 0, -1), 2.2, GLOW, "Light", HOME)
 		end
 	else
 		fire(folder, stand(base, 0, 0))
-		ball(folder, stand(base, 3.6, -2.4) * CFrame.new(0, 0.4, 0), Vector3.new(2, 1.6, 2), BARK, WOOD)
+		model(folder, "Stump", stand(base, 3.9, -2.8), 0.5, nil, nil, NATURE)
 	end
-	hollowLog(folder, stand(base, -15, -15, 0.9), 15, 3.4)
+	hollowLog(folder, stand(base, -15, -15, 0.9))
 	if stage == 0 then
 		-- A leaf for a tent, a pack, a lantern on a twig
-		local tent = stand(base, 11, 4, -0.5)
-		for _, side in { -1, 1 } do
-			box(
-				folder,
-				tent * CFrame.new(side * 1.5, 2, 0) * CFrame.Angles(0, 0, -side * math.rad(52)),
-				Vector3.new(5.4, 0.5, 7),
-				if side == 1 then LEAF else MOSS
-			)
-		end
-		ball(folder, stand(base, -6, 3) * CFrame.new(0, 0.9, 0), Vector3.new(2.4, 2, 2), CLOTHES[3])
+		model(folder, "LeafTent", stand(base, 11, 4, -0.5), 1)
+		model(folder, "Hoard", stand(base, -6, 3), 0.16, nil, "Pack", "WorldElderwood")
 		lamp(folder, stand(base, 8, -9), 4)
 	end
 	if stage >= 1 then
@@ -333,7 +204,7 @@ local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
 		-- A patch of toadstools they grow for the pot
 		for index = 1, 3 do
 			local patch = stand(base, 9 + index * 2.6, -15 - (index % 2) * 2.4)
-			ball(folder, patch * CFrame.new(0, 0.9, 0), Vector3.new(2.6, 1.8, 2.6), CAPS[index])
+			model(folder, "Mushrooms", patch, 1.1, CAPS[index]:Lerp(GLOW, 0.4), nil, NATURE)
 		end
 		lamp(folder, stand(base, -8, -24), 5)
 		lamp(folder, stand(base, 8, -24), 5)

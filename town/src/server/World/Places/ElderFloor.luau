@@ -7,6 +7,7 @@ local World = script.Parent.Parent
 local ElderTrees = require(World.Places.ElderTrees)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
+local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local Models = require(ReplicatedStorage.Shared.Models)
 
 local rgb = Color3.fromRGB
@@ -45,6 +46,12 @@ end
 
 -- A thick bed of ferns on its own hump, about `wide` across: fronds as long as a golem's leg.
 function ElderFloor.FernBed(parent: Instance, at: Vector3, wide: number, dice: Kit.Dice)
+	if HamletRules.OnGround(at.X, at.Z, wide * 0.7) then
+		for _ = 1, 3 do -- what `bed` would have thrown, so that the wood around stays as it is
+			dice.Range(0, 1)
+		end
+		return
+	end
 	bed(parent, "FernBed", at, wide / 34, MOSS, dice)
 end
 

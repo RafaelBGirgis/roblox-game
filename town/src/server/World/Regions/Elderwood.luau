@@ -109,14 +109,15 @@ local function scenes(folder: Folder, spots: { Spot })
 	end
 	local stump = false
 	for index, kind in SCENES do
-		local at = open[math.floor((index - 0.5) * #open / #SCENES) + 1]
+		local at: Vector3? = open[math.floor((index - 0.5) * #open / #SCENES) + 1]
 		if at == nil then
 			break
 		end
 		if kind == "Stump" and not stump then
 			-- The stump is solid and wants the most room: the open place with that much room nearest to the middle
 			stump = true
-			local best: Vector3?, least = nil, math.huge
+			local best: Vector3? = nil
+			local least = math.huge
 			for _, wide in open do
 				local far = (wide.X - 1400) ^ 2 + (wide.Z - 1640) ^ 2
 				if far < least and clear(spots, wide.X, wide.Z, 74) then

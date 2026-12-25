@@ -20,6 +20,9 @@ local DiscoveryConfig = Loader.Require("src/shared/Config/DiscoveryConfig.luau")
 local RegionConfig = Loader.Require("src/shared/Config/RegionConfig.luau")
 local Land = Loader.Require("src/shared/World/Land.luau")
 
+local HamletRules = Loader.Require("src/shared/HamletRules.luau")
+local HamletConfig = Loader.Require("src/shared/Config/HamletConfig.luau")
+
 local world = Stage.Build()
 local root = world.Root
 
@@ -86,13 +89,49 @@ for _, instance in root:GetDescendants() do
 		fine = false
 		kept.Solid += 1
 	end
-	table.insert(parts, { At = at, Longest = longest, Fine = fine, Always = found.Always })
+	table.insert(parts, {
+		At = at,
+		Longest = longest,
+		Fine = fine,
+		Always = found.Always,
+		Spare = Rules.IsSpare(instance:GetAttribute("Model"), at.X, at.Z),
+	})
 end
 print(
 	`detail: {#parts} parts of scenery; never left out: {kept.Always} always loaded, {kept.Solid} solid and wide, {kept.Other} others (waystones, Old Moss, the door)`
 )
 
 local failures = {}
+
+-- Nothing that grows hides a hamlet: no plant of the server reaches onto its ground, and the terrain there has no blades
+local PLANTS = { "Grass", "Tuft", "Flowers", "Daisy", "Poppy", "Lavender", "Carpet", "Fern" }
+for _, instance in root:GetDescendants() do
+	local model = if instance:IsA("BasePart") then instance:GetAttribute("Model") else nil
+	if model == nil then
+		continue
+	end
+	local at, reach = instance.CFrame.Position, math.min(instance.Size.X, instance.Size.Z) / 2
+	for _, plant in PLANTS do
+		if string.find(model, plant, 1, true) and HamletRules.OnGround(at.X, at.Z, reach) then
+			table.insert(failures, `{model} on a hamlet's ground at {at}`)
+			break
+		end
+	end
+end
+for id, hamlet in HamletConfig.Hamlets do
+	for dx = -HamletConfig.Room, HamletConfig.Room, 6 do
+		for dz = -HamletConfig.Room, HamletConfig.Room, 6 do
+			local x, z = hamlet.X + dx, hamlet.Z + dz
+			if HamletRules.OnGround(x, z) then
+				local _, cover = Land.GroundAt(x, z, Land.HeightAt(x, z), Land.SlopeAt(x, z))
+				if cover == "Grass" then
+					table.insert(failures, `{id}: the terrain grows blades at {x}, {z}`)
+				end
+			end
+		end
+	end
+end
+
 for _, place in PLACES do
 	local eye = { X = place.X, Y = Land.HeightAt(place.X, place.Z) + EYE, Z = place.Z }
 	local loaded = {}
@@ -109,6 +148,9 @@ for _, place in PLACES do
 		local drawn, arriving = 0, 0
 		for _, entry in loaded do
 			local part = entry.Part
+			if part.Fine and part.Spare and Rules.ThinsGrass(quality, false) then
+				continue
+			end
 			if not part.Fine or not Rules.Hides(false, entry.Distance, part.Longest, factor) then
 				drawn += 1
 			end

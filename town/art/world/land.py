@@ -1,6 +1,8 @@
 """The shape of the land: rock faces and ledges that sit in steep slopes, banks, river stones and crest rocks."""
 # set: WorldLand
 from model import *
+
+STONE = "CliffWall CliffProw CliffSteps CliffBand CliffTeeth FrostWall FrostProw FrostTeeth RedWall RedSteps RedBand CoralWall Ledge Crest RiverStones StepStone".split()  # rough stone in the game (Plaster), the rest is smooth
 from nature import fitted
 
 BEIGE = dict(colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, crack="#857a66", mossy=0.7)

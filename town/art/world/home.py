@@ -1,6 +1,8 @@
 """The Waking Meadow: cottages with red roofs, the mill, the wind-bell, and what the tiny people left in the flowers."""
 # set: WorldHome
 from model import *
+
+STONE = "Sundial HourStone".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import chisel
 

@@ -100,13 +100,13 @@ function RestGiants.Build(folder: Instance, seat: CFrame, pose: Pose, dice: Kit.
 		local elbow = bent(shoulder, hand, ARM * u, seat:VectorToWorldSpace(arm.Bend))
 		RestGiants.Limb(folder, shoulder, elbow, 0.84 * u, tone)
 		RestGiants.Limb(folder, elbow, hand, 0.86 * u, tone)
-		-- Fingers go on where the forearm points, but not into the ground; the palm looks up. A left hand is a right one
-		-- turned over, so the thumb is outside on one of them: nobody has complained in a thousand years
+		-- Fingers go on where the forearm points, but not into the ground; the palm looks up and the thumbs
+		-- are outside
 		local reach = (hand - elbow).Unit
 		if reach.Y < -0.15 then
 			reach = (Vector3.new(reach.X, 0, reach.Z).Unit - Vector3.new(0, 0.12, 0)).Unit
 		end
-		stone("Hand", CFrame.lookAt(hand, hand + reach, Vector3.yAxis), 0.92)
+		stone(if side < 0 then "HandLeft" else "Hand", CFrame.lookAt(hand, hand + reach, Vector3.yAxis), 0.92)
 
 		if not leg then
 			continue

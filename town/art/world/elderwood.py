@@ -8,9 +8,9 @@ DUSK = BARK_LOW
 WOOD, WOOD_TOP = BARK, "#c79561"
 GREEN = (LEAF, LEAF_TOP, LEAF_LOW)
 SOFT = ("#7cbb3e", "#cfe968", "#3f8a3c")
-DEEP = ("#3f9d5a", "#97d868", "#256e4a")
-FIRE = ("#ff922e", "#ffd24e", "#dc5a24")
-EMBER = ("#ffa83a", "#ffe878", "#ea7a2c")
+DEEP = ("#4bb065", "#a4e272", "#3d9d5c")
+FIRE = ("#ffa03a", "#ffd85a", "#f27428")
+EMBER = ("#ffb648", "#ffec84", "#f58c34")
 CUT, CUT_RING = "#f0cf98", "#c99763"
 PLANK, PLANK_LOW = "#dcb07a", "#a87a4c"
 ROOF, ROOF_TOP, ROOF_LOW = "#d8573a", "#f2835c", "#a03c2c"
@@ -116,9 +116,62 @@ def hut(m, at, size, yaw, roof=ROOF):
     window(m, np.add(at, f * (d / 2 + 0.1) + s * w * 0.22 + (0, 0, h * 0.55)), w * 0.24, h * 0.3, yaw - 90)
 
 
-def crowns(m, tufts, colours, seed=0, lumps=9, lump=0.5):
-    for i, (at, r, tris) in enumerate(tufts):
-        m.add(puff(at, r, seed + i, colours, lumps=lumps, lump=lump, tris=tris))
+def cushions(m, pads, colours, seed=0, belly=0.66):
+    """Leaves as round cushions grown into each other: [(middle, radii, lumps)]. Light on top, never dark below."""
+    rng = np.random.default_rng(seed)
+    balls = []
+    for at, r, lumps in pads:
+        at, r = np.array(at, float), np.array(r, float)
+        balls.append((at + (0, 0, r[2] * 0.12), r * (0.74, 0.74, 0.92)))
+        turn = rng.uniform(0, 6.28)
+        for i in range(lumps):
+            a = turn + i * 2 * math.pi / lumps + rng.uniform(-0.2, 0.2)
+            k = rng.uniform(0.5, 0.62)
+            out = 1.02 - k
+            balls.append((at + r * (math.cos(a) * out, math.sin(a) * out, rng.uniform(-0.22, 0.1)), r * (k, k, k * 1.08)))
+    centres, radii = np.array([b[0] for b in balls]), np.array([b[1] for b in balls])
+    low, high = (centres - radii)[:, 2].min(), (centres + radii)[:, 2].max()
+    leaf_, sunny, deep = (linear(c) for c in colours)
+    for i, (at, r) in enumerate(balls):
+        b = ball((0, 0, 0), 1.0, 1).moved(turn=(0, 0, i * 47))
+        up = b.V[:, 2].copy()
+        b.V[:, 2] = np.where(up < -belly, -belly + (up + belly) * 0.55, up)
+        b.V = b.V * r + at
+        deepness = np.min(np.where(np.arange(len(balls)) == i, 9, np.linalg.norm((b.V[:, None] - centres) / radii, axis=2)), axis=1)
+        # Away with what is hidden: a triangle that lies whole in one other ball, whose underside is flat too
+        u = (b.V[:, None] - centres) / (radii * 0.93)
+        under = -np.sqrt(np.clip(1 - u[:, :, 0] ** 2 - u[:, :, 1] ** 2, 0, 1))
+        under = np.where(under < -belly, -belly + (under + belly) * 0.55, under)
+        within = (np.linalg.norm(u, axis=2) < 1) & (u[:, :, 2] > under)
+        within[:, i] = False
+        b.T = b.T[~within[b.T].all(1).any(1)]
+        used = np.unique(b.T)
+        if len(used) == 0:
+            continue
+        new = np.zeros(len(b.V), int)
+        new[used] = np.arange(len(used))
+        b.V, b.T, up, deepness = b.V[used], new[b.T], up[used], deepness[used]
+        tall = (b.V[:, 2] - low) / (high - low)
+        C = np.tile(leaf_, (len(b.V), 1))
+        C = mix(C, sunny, np.clip(-up, 0, 1) * 0.2)  # seen from below most of the time
+        C = mix(C, sunny, np.clip(up * 0.9 + 0.35, 0, 1) * (0.6 + 0.4 * tall))
+        C = mix(C, sunny * 1.15, np.clip(up - 0.6, 0, 1) * 2 * tall)
+        C = mix(C, deep, np.clip((1.12 - deepness) / 0.3, 0, 1) * 0.6)  # the folds between two cushions
+        b.C, b.S = np.clip(C, 0, 1), np.full(len(b.V), 180.0)
+        m.add(b)
+
+
+def skirt(m, at, r, tall, colours, lobes=6, turn=0.0):
+    """A soft ruffled skirt of needles, sunlit on its shoulders"""
+    s = lathe([(0, -0.1 * tall), (r * 0.8, -0.34 * tall), (r, -0.12 * tall), (r * 0.84, 0.3 * tall), (r * 0.42, 0.74 * tall), (0, tall)], sides=lobes * 2)
+    a, out = np.arctan2(s.V[:, 1], s.V[:, 0]), np.hypot(s.V[:, 0], s.V[:, 1]) / r
+    s.V[:, :2] *= (1 + 0.11 * np.cos(a * lobes) * np.clip(out * 1.4, 0, 1))[:, None]
+    s.V[:, 2] -= 0.12 * tall * np.cos(a * lobes) * out**2
+    N = s.normals()[:, 2]
+    leaf_, sunny, deep = (linear(c) for c in colours)
+    C = mix(np.tile(leaf_, (len(s.V), 1)), sunny, np.clip(N * 1.3, 0, 1) * (0.45 + 0.55 * np.clip(out * 1.2, 0, 1)))
+    s.C, s.S = mix(C, sunny, np.clip(-N, 0, 1) * 0.35), np.full(len(s.V), 180.0)
+    m.add(s.moved(at, (0, 0, turn)))
 
 
 def roots(m, count, r, out, high, thick, turn=0.3, colour=WOOD):
@@ -138,25 +191,25 @@ def ElderRound(m):
     bough(m, [(-1, 0, 66), (-17, -4, 76), (-26, -7, 88)], 3.8, 1.8)
     bough(m, [(0, 0, 70), (3, 16, 82), (5, 23, 92)], 3.2, 1.6)
     hollow(m, (7.6, -2.6, 34), 3.6, -18)
-    crowns(m, [((1, 0, 108), (31, 29, 21), 150), ((30, 6, 92), (21, 19, 14), 100), ((-29, -8, 96), (22, 20, 15), 100), ((5, 26, 98), (19, 18, 13), 85), ((-3, -27, 90), (20, 18, 13), 85)], GREEN, 61)
+    cushions(m, [((1, 0, 107), (30, 28, 24), 6), ((29, 6, 91), (21, 19, 15), 3), ((-29, -8, 95), (22, 20, 16), 3), ((5, 26, 97), (19, 18, 14), 3), ((-3, -27, 90), (20, 18, 14), 3)], GREEN, 61)
     m.add(puff((-8.5, 2, 44), (5, 3.6, 3), 70, SOFT, tris=40))
-    m.tris = 600
-    m.shaded = 0.5
+    m.tris = 1040
+    m.shaded, m.reach = 0.3, 14
 
 
 def ElderLayered(m):
     """Broad pads of leaves, one over the other, with sky between"""
     bole(m, [(0, 0, -4), (-1.5, 0.6, 28), (1.5, -0.4, 60), (0, 0.6, 98)], [11, 8, 7, 5.6, 4.0], seed=2)
     roots(m, 5, 6.5, 24, 24, 2.5, 1.1)
-    tiers = [((22, 4, 64), (25, 23, 9.5), 115), ((-20, -10, 77), (26, 23, 10), 115), ((6, 22, 88), (23, 21, 9), 105), ((-4, -14, 101), (26, 24, 10.5), 120), ((2, 2, 118), (21, 20, 12), 120)]
-    for at, r, tris in tiers[:3]:
+    tiers = [((22, 4, 64), (25, 23, 12), 4), ((-20, -10, 77), (26, 23, 12), 4), ((6, 22, 88), (23, 21, 11), 4), ((-4, -14, 101), (26, 24, 12.5), 4), ((2, 2, 117), (21, 20, 15), 4)]
+    for at, _, _ in tiers[:3]:
         bough(m, [(0, 0, at[2] - 14), (at[0] * 0.5, at[1] * 0.5, at[2] - 7), (at[0] * 0.9, at[1] * 0.9, at[2] - 2)], 3.4, 1.4)
-    crowns(m, tiers, SOFT, 31, lumps=8, lump=0.5)
+    cushions(m, tiers, SOFT, 31)
     hollow(m, (-7.4, 2.8, 40), 3.2, 160)
     shelf(m, (6.8, 4.5, 24), 4.2, 30)
     shelf(m, (5.4, 6.0, 30), 3.2, 50)
-    m.tris = 690
-    m.shaded = 0.5
+    m.tris = 1060
+    m.shaded, m.reach = 0.3, 14
 
 
 def ElderSpire(m):
@@ -166,20 +219,19 @@ def ElderSpire(m):
     for i in range(6):
         z = 54 + i * 13.5
         r = 25 - i * 3.7
-        skirt = puff((math.sin(i * 2.3) * 2.4, math.cos(i * 1.7) * 2.4, z), (r, r * 0.94, 8.5 - i * 0.5), 40 + i, DEEP, lumps=10, lump=0.44, tris=95 - i * 6)
-        skirt.V[:, 2] -= 0.22 * np.hypot(skirt.V[:, 0], skirt.V[:, 1])
-        m.add(skirt)
+        skirt(m, (math.sin(i * 2.3) * 2, math.cos(i * 1.7) * 2, z), r, 17 - i * 0.9, DEEP, turn=i * 37)
     hollow(m, (0.5, -7.0, 30), 2.8, -90)
-    m.tris = 520
-    m.shaded = 0.5
+    m.tris = 690
+    m.shaded, m.reach = 0.3, 12
 
 
 def ElderYoung(m):
     """Half grown, 70 tall: still taller than most golems"""
     bole(m, [(0, 0, -2), (2, 0, 20), (-1, 1, 38), (3, 0, 52)], [3.6, 2.6, 2.2, 1.6], sides=7, count=6, seed=4)
     roots(m, 4, 2.2, 6, 6, 0.9)
-    crowns(m, [((3, 0, 58), (14, 13, 11), 90), ((-8, 3, 47), (10, 9, 7), 50), ((10, -4, 46), (9, 8, 6.5), 45)], GREEN, 81)
-    m.tris = 220
+    cushions(m, [((3, 0, 58), (14, 13, 12), 4), ((-8, 3, 47), (10, 9, 7.5), 2), ((10, -4, 46), (9, 8, 7), 2)], GREEN, 81)
+    m.tris = 450
+    m.shaded, m.reach = 0.3, 8
 
 
 def Elder(m):
@@ -196,13 +248,13 @@ def Elder(m):
         y, out = 122 + (i % 3) * 21, 62 - (i % 3) * 9
         at = g(a, out, y + 26)
         bough(m, [g(a, 6, y - 12), g(a, out * 0.55, y + 4), at], 5.6, 2.4, colour=wood)
-        crown.append(((at[0], at[1], at[2] + 5), (31, 29, 15), 125))
+        crown.append(((at[0], at[1], at[2] + 5), (31, 29, 19), 3))
     for i in range(1, 5):
         at = g(i * math.pi / 2 + 0.5, 27, 190 + i * 3)
-        crown.append((at, (25, 24, 19), 105))
-    crown.append(((0, 0, 216), (30, 29, 24), 190))
-    for i, (at, r, tris) in enumerate(crown):
-        m.add(puff(at, r, 100 + i, EMBER if i % 3 == 1 else FIRE, tris=tris))
+        crown.append((at, (26, 25, 21), 3))
+    crown.append(((0, 0, 214), (31, 30, 28), 5))
+    for i, pad in enumerate(crown):
+        cushions(m, [pad], EMBER if i % 3 == 1 else FIRE, 100 + i)
     for i in range(1, 4):
         shelf(m, g(3.6 + i * 0.42, 17.5, 60 + i * 13), 11 - i, -math.degrees(3.6 + i * 0.42))
     hollow(m, g(1.5, 16.2, 84), 8, -math.degrees(1.5))
@@ -210,9 +262,8 @@ def Elder(m):
     for i in (1, 2):
         lamp(m, g(i * 2.4, 48, 118 + i * 6), 3, 22)
     m.add(puff(g(5.0, 20, 40), (9, 6, 5), 77, SOFT, tris=40))
-    m.tris = 1300
-    m.shaded = 0.5
-    m.reach = 30
+    m.tris = 2030
+    m.shaded, m.reach = 0.3, 22
 
 
 # ---- what lies and stands between them
@@ -475,7 +526,7 @@ def BrookLeaves(m):
         a = i * 1.9 + 0.4
         out, high, r = 3 + i * 1.4, 4 + i * 2.2, 5.6 + (i % 2) * 1.6
         top = np.array((math.cos(a) * out, math.sin(a) * out, high))
-        m.add(tube(curve([(math.cos(a) * 0.8, math.sin(a) * 0.8, -1), top * (0.5, 0.5, 0.6), top], 4), 0.34, 4), "#74b33f", low=LEAF_LOW)
+        m.add(tube(curve([(math.cos(a) * 0.8, math.sin(a) * 0.8, -1), top * (0.5, 0.5, 0.6), top], 4), 0.34, 4), MOSS, low=LEAF_LOW)
         pad = lathe([(0, 0), (r * 0.6, 0.7), (r, 1.1), (r * 0.98, 1.5), (r * 0.5, 0.6), (0, 0.4)], sides=9)
         pad.T = pad.T[~((pad.V[pad.T][:, :, 1] > 0).all(1) & (np.abs(pad.V[pad.T][:, :, 0]) < r * 0.3).all(1))]
         m.add(pad.moved(top, (math.sin(a) * 22, -math.cos(a) * 22, math.degrees(a) - 90)), "#55b052", top="#b8e468", low=LEAF_LOW, sharp=60, patchy=0.1)

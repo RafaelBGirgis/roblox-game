@@ -6,13 +6,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = ReplicatedStorage.Shared.Config
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 local WeatherConfig = require(Config.WeatherConfig)
+
+local SET = "WorldDownsFolk" -- art/world/downsfolk.py
+local HOME = "WorldHomeFolk"
 
 local rgb = Color3.fromRGB
 local WIND = WeatherConfig.WindWay.Unit
 local ACROSS = Vector3.new(-WIND.Z, 0, WIND.X)
-local WOOL = rgb(250, 246, 234)
-local FACE = rgb(74, 62, 66)
+local WOOL = { rgb(255, 255, 255), rgb(255, 246, 226), rgb(255, 255, 255), rgb(236, 214, 190) }
+local FUR = { rgb(255, 255, 255), rgb(255, 232, 210), rgb(238, 226, 220) }
 local KITES = { rgb(236, 88, 82), rgb(72, 158, 214), rgb(255, 196, 64), rgb(168, 118, 214) }
 
 local SHEEP_SEES, SHEEP_RUNS, SHEEP_SPEED = 80, 46, 30
@@ -20,30 +24,23 @@ local HARE_SEES, HARE_RUNS, HARE_SPEED = 62, 70, 64
 local MILL_TURN = 0.5 -- radians a second, the giant one; small ones are quicker
 local MILL_LOOK = 3 -- seconds between two looks for sails
 
-local function part(model: Model, frame: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local made = Instance.new("Part")
-	made.Anchored = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	made.Material = Enum.Material.SmoothPlastic
-	made.Shape = shape or Enum.PartType.Block
-	made.Size = size
-	made.CFrame = frame
-	made.Color = color
-	made.Parent = model
-	return made
-end
+local built = 0
 
--- A model whose PrimaryPart is an unseen part at the feet, looking along -Z.
-local function body(name: string): (Model, Part)
+-- A model whose PrimaryPart is an unseen part at the feet, looking along -Z. Counts what is built, for the colours.
+local function body(name: string): Model
+	built += 1
 	local model = Instance.new("Model")
 	model.Name = name
-	local root = part(model, CFrame.identity, Vector3.one, FACE)
+	local root = Instance.new("Part")
+	root.Name = "Root"
+	root.Anchored = true
+	root.CanCollide, root.CanQuery, root.CanTouch, root.CastShadow = false, false, false, false
 	root.Transparency = 1
+	root.Size = Vector3.one
+	root.CFrame = CFrame.identity
+	root.Parent = model
 	model.PrimaryPart = root
-	return model, root
+	return model
 end
 
 local function onGround(x: number, z: number): Vector3
@@ -56,7 +53,7 @@ end
 
 -- Sails: found again every few seconds (far mills come and go), turned once a frame, whichever creature is moved first.
 local sails: { Model } = {}
-local rests: { [Model]: CFrame } = {}
+local rests: { [Model]: CFrame? } = {}
 local speeds: { [Model]: number } = {}
 local looked, turned = -math.huge, 0
 local function turnSails()
@@ -144,16 +141,13 @@ end
 
 local Sheep: LifeConfig.Kind = {
 	Name = "Sheep",
+	Meshes = SET,
 	Most = 14,
 	Apart = 26,
 	Where = "Ground",
 	Build = function(): Model
-		local model, root = body("Sheep")
-		local frame = root.CFrame
-		part(model, frame * CFrame.new(0, 1, 0), Vector3.new(2, 2, 3.6), FACE)
-		part(model, frame * CFrame.new(0, 3, 1.1), Vector3.one * 4.1, WOOL, Enum.PartType.Ball)
-		part(model, frame * CFrame.new(0, 3.2, -0.9), Vector3.one * 3.8, WOOL, Enum.PartType.Ball)
-		part(model, frame * CFrame.new(0, 3.7, -3.1) * CFrame.Angles(-0.25, 0, 0), Vector3.new(1.5, 1.6, 2.3), FACE)
+		local model = body("Sheep")
+		Models.Place(model, SET, "FluffySheep", CFrame.identity, 1.05, { Tint = WOOL[1 + built % #WOOL] })
 		return model
 	end,
 	Move = withSails(function(state, dt, golem): CFrame
@@ -169,18 +163,13 @@ local Sheep: LifeConfig.Kind = {
 
 local Hare: LifeConfig.Kind = {
 	Name = "Hare",
+	Meshes = SET,
 	Most = 6,
 	Apart = 64,
 	Where = "Ground",
 	Build = function(): Model
-		local model, root = body("Hare")
-		local frame = root.CFrame
-		local fur = rgb(196, 150, 104)
-		part(model, frame * CFrame.new(0, 1.2, 0.3), Vector3.new(2.6, 2.2, 2.2), fur, Enum.PartType.Ball)
-		part(model, frame * CFrame.new(0, 2.3, -0.8), Vector3.one * 1.5, fur, Enum.PartType.Ball)
-		part(model, frame * CFrame.new(-0.35, 3.7, -0.6) * CFrame.Angles(0.2, 0, 0.12), Vector3.new(0.4, 2.2, 0.6), fur)
-		part(model, frame * CFrame.new(0.35, 3.7, -0.6) * CFrame.Angles(0.2, 0, -0.12), Vector3.new(0.4, 2.2, 0.6), fur)
-		part(model, frame * CFrame.new(0, 1.3, 1.5), Vector3.one * 0.9, WOOL, Enum.PartType.Ball)
+		local model = body("Hare")
+		Models.Place(model, SET, "Hare", CFrame.identity, 0.95, { Tint = FUR[1 + built % #FUR] })
 		return model
 	end,
 	Move = withSails(function(state, dt, golem): CFrame
@@ -200,18 +189,16 @@ local Hare: LifeConfig.Kind = {
 -- A kite that got away. It hangs in the wind over its home; when a golem comes, it comes down to fly round its head.
 local Kite: LifeConfig.Kind = {
 	Name = "LostKite",
+	Meshes = SET,
 	Most = 5,
 	Apart = 120,
 	Where = "Air",
 	Build = function(): Model
-		local model, root = body("LostKite")
-		local frame = root.CFrame
-		local flatways = frame * CFrame.Angles(0, 0, math.pi / 4)
-		part(model, flatways, Vector3.new(5, 5, 0.3), KITES[1])
-		part(model, flatways * CFrame.new(1.25, 1.25, 0), Vector3.new(2.5, 2.5, 0.4), KITES[3])
-		part(model, flatways * CFrame.new(-1.25, -1.25, 0), Vector3.new(2.5, 2.5, 0.4), KITES[2])
-		part(model, frame * CFrame.new(0, -4.6, 1.2) * CFrame.Angles(0.5, 0, 0), Vector3.new(0.4, 3.4, 0.4), KITES[3])
-		part(model, frame * CFrame.new(0, -7, 3) * CFrame.Angles(0.9, 0, 0), Vector3.new(1.2, 2.6, 0.3), KITES[1])
+		local model = body("LostKite")
+		local color = KITES[1 + built % #KITES]
+		Models.Place(model, SET, "KiteSail", CFrame.identity, 1.1, { Tint = color, Name = "Sail" })
+		local tail = CFrame.new(0, -6, 0) * CFrame.Angles(0.45, 0, 0)
+		Models.Place(model, SET, "KiteTail", tail, 1.1, { Tint = color, Name = "Tail" })
 		return model
 	end,
 	Move = withSails(function(state, dt, golem): CFrame
@@ -239,18 +226,14 @@ local Kite: LifeConfig.Kind = {
 -- A lark that stands in the air and sings; it climbs when a golem's head comes near.
 local Lark: LifeConfig.Kind = {
 	Name = "Lark",
+	Meshes = HOME,
 	Most = 5,
 	Apart = 96,
 	Where = "Air",
 	Night = false,
 	Build = function(): Model
-		local model, root = body("Lark")
-		local frame = root.CFrame
-		local brown = rgb(170, 132, 96)
-		part(model, frame, Vector3.new(1.1, 1.1, 2), brown, Enum.PartType.Ball)
-		part(model, frame * CFrame.new(-1.3, 0.2, 0) * CFrame.Angles(0, 0, 0.4), Vector3.new(2.2, 0.2, 1.2), brown)
-		part(model, frame * CFrame.new(1.3, 0.2, 0) * CFrame.Angles(0, 0, -0.4), Vector3.new(2.2, 0.2, 1.2), brown)
-		part(model, frame * CFrame.new(0, 0.1, 1.3), Vector3.new(0.6, 0.15, 1.2), rgb(250, 240, 218))
+		local model = body("Lark")
+		Models.Place(model, HOME, "Lark", CFrame.identity, 1)
 		return model
 	end,
 	Move = withSails(function(state, dt, golem): CFrame
@@ -272,13 +255,13 @@ local Lark: LifeConfig.Kind = {
 -- Thistledown that the wind carries in long rounds; a golem that passes pulls it along in a whirl.
 local Down: LifeConfig.Kind = {
 	Name = "Thistledown",
+	Meshes = SET,
 	Most = 10,
 	Apart = 44,
 	Where = "Air",
 	Build = function(): Model
-		local model, root = body("Thistledown")
-		part(model, root.CFrame, Vector3.one * 1.5, rgb(255, 252, 244), Enum.PartType.Ball).Transparency = 0.25
-		part(model, root.CFrame * CFrame.new(0, -1.1, 0), Vector3.new(0.2, 1.2, 0.2), rgb(206, 178, 84))
+		local model = body("Thistledown")
+		Models.Place(model, SET, "Thistledown", CFrame.identity, 1.1)
 		return model
 	end,
 	Move = withSails(function(state, dt, golem): CFrame

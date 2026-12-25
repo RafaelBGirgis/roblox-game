@@ -1,6 +1,8 @@
 # set: WorldShallows
 """The Coral Shallows: the coral gate, coral families to be tinted, sandcastles, shells, the lighthouse, toys of the tiny people."""
 from model import *
+
+STONE = "StoneArch SandCastle Sandbar".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 SAND, SAND_TOP, SAND_LOW = "#f3d59a", "#fff0c8", "#d9a765"
@@ -113,35 +115,57 @@ def stone(m, parts, voxel, size, tris, seed=0, colour=STONE, mossy=0.7, low=STON
 # ---- the landmark
 
 
+def ridged(P, R, ridges, deep, knobs, twist, flare=0.0, seed=0):
+    """A grown trunk along P: ridges that wind round it, knobbled in turn like rows of polyps; flare: the ridges
+    spread into roots at both ends. Returns the mesh and how high each corner stands on its ridge (0 or 1)"""
+    n, sides = len(P), ridges * 2
+    out = tube(P, 1.0, sides, False)
+    ring, side = np.arange(len(out.V)) // sides, np.arange(len(out.V)) % sides
+    high = side % 2 == 0
+    end = np.clip(1 - np.minimum(ring, n - 1 - ring) / 2.0, 0, 1)
+    wide = R[ring] * np.where(high, 1 + knobs * np.where((ring + side // 2) % 2 == 0, 1, -0.35), 1 - deep)
+    wide = wide * (1 + 0.1 * np.sin(side // 2 * 2.4 + seed + ring * 0.9)) * (1 + flare * end * np.where(high, 1 + 0.5 * np.sin(side * 1.9 + seed), 0.35))
+    middle, turn = P[ring], twist * ring
+    way = np.gradient(P, axis=0)
+    way = (way / np.linalg.norm(way, axis=1)[:, None])[ring]
+    arm = out.V - middle
+    arm = arm * np.cos(turn)[:, None] + np.cross(way, arm) * np.sin(turn)[:, None]
+    out.V = middle + arm * wide[:, None]
+    return out, high.astype(float)
+
+
 def CoralGate(m):
     """Two old corals that grew into each other: 125 wide, 120 high, one walks through along Y"""
     rng = np.random.default_rng(4)
     line = [(-50, -6, 15), (-57, 30, 12.5), (-45, 72, 11), (-16, 99, 10), (16, 103, 10), (43, 78, 11), (54, 36, 12.5), (46, -6, 16)]
     P = curve([(x, math.sin(i * 1.7) * 6, z) for i, (x, z, r) in enumerate(line)], 26)
     R = np.interp(np.linspace(0, 7, 26), range(8), [l[2] for l in line])
-    parts = [tube(P, R * (1 + 0.1 * np.sin(np.arange(26) * 1.9)), 10)]
-    # The second trunk winds around the first
-    turns = np.linspace(0, 5.2 * math.pi, 26)
-    parts.append(tube(P + np.stack([np.cos(turns), np.sin(turns), 0 * turns], -1) * (R * 0.72)[:, None], R * 0.5, 7))
-    for i in range(8):
-        foot = P[0] if i % 2 == 0 else P[-1]
-        a, r = i * 0.8 + 0.4, rng.uniform(7, 11)
-        parts.append(ball((foot[0] + math.cos(a) * 17, math.sin(a) * 17, 0), (r, r, r * 0.75), 2))
-    skin = rough_(rough_(fused(parts, 2.0, 2), 13, 4.5, 2), 6, 1.6, 4)
+    # Two trunks that wind round each other, both ribbed and knobbled
+    long = 20
+    Q, S = curve([(x, math.sin(i * 1.7) * 6, z) for i, (x, z, r) in enumerate(line)], long), np.interp(np.linspace(0, 25, long), range(26), R)
+    first, high_a = ridged(Q, S * 0.98, 6, 0.2, 0.24, 0.08, 0.36, 1)
+    turns = np.linspace(0, 5.2 * math.pi, long)
+    around = Q + np.stack([np.cos(turns), np.sin(turns), 0 * turns], -1) * (S * 0.78)[:, None]
+    second, high_b = ridged(around, S * 0.56, 4, 0.2, 0.3, -0.12, 0.36, 4)
+    trunk, crest = merged(first, second), np.r_[high_a, high_b]
+    skin = fused([tube(P, R, 10), tube(around, S * 0.54, 7)], 2.0, 1)  # only to find places on it
 
     def tone(V):
         """From coral pink on the left to orange on the right"""
         side = np.clip((V[:, 0] + 48) / 96 + 0.2 * _noise(V, 26, 3), 0, 1)
         return mix(np.tile(linear(PINK), (len(V), 1)), linear("#ff9a48"), side)
 
-    a = paint(skin, PINK, sharp=70, patchy=0.1)
-    N, high = skin.normals(), np.clip(skin.V[:, 2] / 110, 0, 1)
-    a.C = tone(skin.V)
-    a.C = mix(a.C, linear("#e0486e"), (1 - high) ** 2 * 0.5)
-    a.C = mix(a.C, linear("#ffe6cc"), np.clip(N[:, 2], 0, 1) * 0.55)
-    a.C = mix(a.C, linear("#c93f68"), np.clip(-N[:, 2], 0, 1) * 0.35)
-    a.S[:] = 180
-    m.add(a, tris=580)
+    N = skin.normals()
+    tree = BVHTree.FromPolygons(trunk.V.tolist(), trunk.T.tolist())
+    skin.V = np.array([tree.find_nearest(Vector(v))[0] for v in skin.V])  # what settles there touches the trunk
+    a = paint(trunk, PINK, sharp=75, patchy=0.1)
+    up, high = trunk.normals()[:, 2], np.clip(trunk.V[:, 2] / 110, 0, 1)
+    a.C = tone(trunk.V)
+    a.C = mix(a.C, linear("#e0486e"), (1 - high) ** 2 * 0.4)
+    out = np.linalg.norm(trunk.V - np.r_[np.repeat(Q, 12, 0), np.repeat(around, 8, 0)], axis=1) / np.r_[np.repeat(S, 12), np.repeat(S * 0.56, 8)]
+    a.C = mix(a.C, linear("#ffecd4"), np.clip(out - 0.9, 0, 0.4) * 1.5 + 0.3 * np.clip(up, 0, 1))  # pale knobs
+    a.C = mix(a.C, linear("#f0506e"), (1 - crest) * 0.45)
+    m.add(a)
 
     def grow(p, way, long, r, depth, share):
         way = way / np.linalg.norm(way)
@@ -152,7 +176,7 @@ def CoralGate(m):
         limb.C = mix(tone(limb.V), linear(LILAC), t)
         m.add(limb)
         if depth == 0:
-            knob = lathe([(r * 0.8, -r * 0.4), (r * 1.5, r * 0.8), (r * 1.1, r * 1.7), (0, r * 2.15)], sides=6)
+            knob = lathe([(r * 0.8, -r * 0.4), (r * 1.55, r * 0.9), (0, r * 2.15)], sides=6)
             m.add(onto(knob, tip, way), "#fff0da", top="#ffffff", low="#f2c2f0", sharp=88, patchy=0)
             return
         for k in (-1, 0, 1) if depth == 2 and at_ == 12 else (-1, 1):
@@ -169,7 +193,7 @@ def CoralGate(m):
         shelf.C = mix(np.tile(linear(colour), (len(shelf.V), 1)), linear("#fffbe8"), (np.linalg.norm(shelf.V[:, :2], axis=1) > r * 0.8) * 0.55)
         m.add(shelf.moved(P[at] + (dx, dy, 3), (rng.uniform(-8, 8), rng.uniform(-8, 8), 0)))
     # Polyps in little crowds, small shells and a starfish that lives on it
-    bud = lathe([(0.9, -0.3), (1.35, 0.7), (0, 1.0)], sides=5)
+    bud = lathe([(0.8, -0.5), (1.35, 1.0), (0, 0.45)], sides=5)  # an open cup
 
     def spots(low, high, steep, count):
         """Places on the skin, far from each other: one after the other the farthest from those before"""
@@ -180,11 +204,13 @@ def CoralGate(m):
             picked.append(some[np.argmax(gap)])
         return picked
 
-    for c, k in enumerate(spots(24, 100, -0.3, 10)):
+    for c, k in enumerate(spots(20, 104, -0.3, 11)):
         near = np.argsort(np.linalg.norm(skin.V - skin.V[k], axis=1))[:150]
         for j in range(3):
             at = near[(j * 41) % 150]
-            m.add(onto(bud.moved(size=rng.uniform(2.4, 3.9)), skin.V[at] - N[at] * 0.4, N[at]), ("#fff4e0", GOLD, TEAL)[c % 3], sharp=80, patchy=0)
+            cup = paint(bud.moved(size=rng.uniform(3.0, 4.8)), ("#fff4e0", GOLD, TEAL)[c % 3], sharp=40, patchy=0)
+            cup.C[-1] = linear(("#ff8a94", "#e8743c", "#1f8f98")[c % 3])
+            m.add(onto(cup, skin.V[at] + N[at] * 0.6, N[at]))
     for i, k in enumerate(spots(17, 60, -0.3, 9)):
         shell = fan(rng.uniform(6, 9), ((TEAL, CREAM), (LILAC, CREAM), (GOLD, CREAM))[i % 3], 4)
         yaw = math.degrees(math.atan2(N[k, 1], N[k, 0])) - 90
@@ -192,7 +218,7 @@ def CoralGate(m):
     k = spots(30, 60, -0.2, 3)[-1]
     m.add(onto(star(7, "#ff5f48", 1), skin.V[k] - N[k] * 0.6, N[k]))
     m.reach = 14
-    m.shaded = 0.42
+    m.shaded = 0.3
     m.tris = 4000
 
 

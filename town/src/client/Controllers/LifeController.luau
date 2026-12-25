@@ -9,8 +9,10 @@ local SoundService = game:GetService("SoundService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Body = require(Shared.Body)
 local Land = require(Shared.World.Land)
 local LifeConfig = require(Shared.Config.LifeConfig)
+local LifeRules = require(Shared.LifeRules)
 local Meshes = require(Shared.Meshes)
 local SoundConfig = require(Shared.Config.SoundConfig)
 
@@ -426,12 +428,22 @@ end
 
 local function scan(golem: Vector3)
 	local grade = quality()
-	local reach = LifeConfig.SpawnDistance * grade.Distance
-	local away = LifeConfig.DropDistance * grade.Distance
+	local camera, character = workspace.CurrentCamera, player.Character
+	local eye = if camera then camera.CFrame.Position else golem
+	local look = if camera then camera.CFrame.LookVector else Vector3.zero
+	local far = grade.Distance
+		* LifeRules.Stretch(if character then Body.Scale(character) else 1, (eye - golem).Magnitude)
+	local reach, away = LifeConfig.SpawnDistance * far, LifeConfig.DropDistance * far
 
 	for _, creature in creatures do
 		local lives = creature.Lives
-		if lives.Broken or not rightTime(creature.Kind.Night) or flat(creature.State.Home, golem) > away then
+		local home = creature.State.Home
+		local seen = (creature.State.At.Position - eye):Dot(look) > 0
+		if
+			lives.Broken
+			or not rightTime(creature.Kind.Night)
+			or not LifeRules.Keeps(flat(home, golem), reach, away, seen)
+		then
 			drop(creature)
 		end
 	end

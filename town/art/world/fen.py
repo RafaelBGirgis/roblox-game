@@ -2,6 +2,8 @@
 # set: WorldFen
 from model import *
 
+STONE = "FrogBody FrogHead YardFloor Kiln Bricks".split()  # rough stone in the game (Plaster), the rest is smooth
+
 # The fen's own hue: spring greens that turn to teal, light stone, honey wood, bright cloth
 OLIVE = ("#6cbf4e", "#c9ee6a", "#2f9d72")
 WET, WET_TOP, WET_LOW = "#bcbcac", ROCK_TOP, "#8c9484"

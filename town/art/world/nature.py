@@ -3,6 +3,8 @@
 from scipy.spatial import ConvexHull, cKDTree
 
 from model import *
+
+STONE = "Rock BigRock Boulder Pebbles".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 DARK = BARK_LOW
@@ -234,7 +236,7 @@ def Giant(m):
     trunk(m, [(0, 0, -2), (3, 1, 18), (-2, 0, 38), (1, -1, 58)], 9, tris=220, colour=bark, roots=7, spread=1.25, low=dusk, sides=10, count=8)
     for pts, r in (([(0, 0, 36), (16, 3, 48), (28, 5, 62)], 4.2), ([(-1, 0, 40), (-17, -4, 52), (-27, -6, 66)], 4.0), ([(0, 0, 44), (3, 16, 56), (5, 24, 68)], 3.4), ([(0, 0, 42), (-2, -15, 54), (-3, -24, 64)], 3.4), ([(1, -1, 56), (4, 2, 70), (2, 1, 82)], 4.6)):
         m.add(tube(curve(pts, 5), np.linspace(r, r * 0.45, 5), 7), bark, low=dusk)
-    c = ("#3f7d3a", "#a8cc58", "#1f4c33")
+    c = ("#549a42", "#bcdc62", "#2f7040")
     crowns(m, [((2, 0, 92), (30, 28, 18), 330), ((31, 6, 72), (20, 19, 13), 230), ((-30, -7, 76), (21, 19, 14), 230), ((5, 27, 76), (18, 17, 12), 200), ((-3, -27, 72), (19, 17, 12), 200), ((18, -17, 84), (15, 14, 10), 160), ((-16, 17, 88), (15, 14, 10), 160)], c, 61)
     m.add(lathe([(0, 0), (3.6, 0.6), (3.0, 4.2), (0, 3.4)], (8.2, -2.5, 20), 7, (75, 0, -20)), "#2a1c18", patchy=0)
     m.add(puff((-9.5, 2, 30), (5, 3.4, 3), 70, ("#6f9a3e", "#b7d45c", "#3f6a33"), tris=90))
