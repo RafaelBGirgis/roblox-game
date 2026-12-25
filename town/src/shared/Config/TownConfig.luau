@@ -225,6 +225,13 @@ local TownConfig = {
 		CastleMood = 0.01,
 		CastleGifts = { 200, 300, 400, 600, 1000 }, -- coins, once for each rank
 
+		-- Buildings that are laid out now and built when the goods are there
+		Planning = {
+			MostPlans = 60,
+			MostRow = 12, -- plots in one stroke
+			Seconds = 1, -- between two plans that are built
+		},
+
 		PutOffSeconds = 240, -- a request to go somewhere that lies this long makes room for the next one
 		PutOffPatience = 6, -- other requests lie this many times as long before that
 		AwayCoinMinutes = 45, -- coins of so many minutes wait after a long sleep

@@ -822,6 +822,7 @@ type Memory = {
 	Index: { [number]: number }, -- building's Id → its place in the list; goes with Doors
 	Reach: { [number]: number },
 	Reached: { [GridId]: boolean },
+	Joined: buffer, -- per node the steps to the heart or a storehouse, below 0 where no road leads: `steps` after recompute
 	Near: { [number]: { [number]: { [number]: number } } }, -- building → range → what Grid.Near gives
 }
 local memories: { [State]: Memory } = setmetatable({}, { __mode = "k" }) :: any
@@ -983,6 +984,7 @@ local function recompute(memory: Memory, buildings: { Building })
 		end
 	end
 	floodAlso(sources)
+	buffer.copy(memory.Joined, 0, steps)
 	local reach: { [number]: number } = {}
 	for index, building in buildings do
 		local count = fewest(memory.Access[index])
@@ -1016,6 +1018,7 @@ local function known(state: State): Memory
 			Index = {},
 			Reach = {},
 			Reached = {},
+			Joined = buffer.create(nodes * 2),
 			Near = {},
 		}
 		memory = new
@@ -1159,6 +1162,58 @@ function Grid.NearAll(state: State, ranges: { [number]: number }): { [number]: {
 		all[id] = nearOf(memory, state.Buildings, id, range)
 	end
 	return all
+end
+
+-- The buildings whose doors lie within `range` steps of these nodes, by Id, with the steps to the nearest of the nodes.
+-- As nearOf finds them, but from the buildings' side: a look that takes in most of the town has fewer doors than cells.
+local function gather(memory: Memory, buildings: { Building }, from: { number }, range: number): { [number]: number }
+	local near: { [number]: number } = {}
+	flood(memory, from, range, -1)
+	for index, building in buildings do
+		local count = fewest(memory.Access[index])
+		if count >= 0 then
+			near[building.Id] = count
+		end
+	end
+	return near
+end
+
+-- Grid.Near for a building that does not stand yet: what one of this kind would have within `range` steps if it stood
+-- there, by Id. Nothing at all where no road or tunnel would join it to the town. Changes nothing, and takes one look
+-- along the roads, so it may be asked for every place a finger passes over.
+function Grid.NearFrom(
+	state: State,
+	id: GridId,
+	kind: string,
+	plot: number,
+	turn: number,
+	range: number
+): { [number]: number }
+	local memory = known(state)
+	local access = accessOf({ Kind = kind, Grid = id, Plot = plot, Turn = turn } :: any)
+	for _, node in access do
+		if buffer.readi16(memory.Joined, node * 2) >= 0 then
+			return gather(memory, state.Buildings, access, range)
+		end
+	end
+	return {}
+end
+
+-- Grid.Near for several buildings at once: everything within `range` steps of any of them, with the steps to the
+-- nearest. One look along the roads however many they are. Those that no road joins to the town reach nothing.
+function Grid.NearSome(state: State, ids: { number }, range: number): { [number]: number }
+	local memory = known(state)
+	local wanted: { [number]: boolean } = {}
+	for _, id in ids do
+		wanted[id] = memory.Reach[id] ~= nil
+	end
+	local from: { number } = {}
+	for index, building in state.Buildings do
+		if wanted[building.Id] then
+			table.move(memory.Access[index], 1, #memory.Access[index], #from + 1, from)
+		end
+	end
+	return if #from > 0 then gather(memory, state.Buildings, from, range) else {}
 end
 
 function Grid.Walkable(state: State, id: GridId, cell: number): boolean
