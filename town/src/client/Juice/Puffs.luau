@@ -30,7 +30,7 @@ local function make(): Puff
 	local folder = home
 	if folder == nil then
 		folder = Instance.new("Folder");
-		(folder :: Folder).Name = "Juice"
+		(folder :: Folder).Name = "Juice";
 		(folder :: Folder).Parent = workspace
 		home = folder
 	end
