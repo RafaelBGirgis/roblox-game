@@ -1,5 +1,8 @@
 -- The city view's camera without Roblox: Ui/CityOrbit over every open district, at every angle and on every screen.
--- From the town folder: lune run tests/ui_orbit.luau
+-- From the town folder: lune run tests/ui_orbit.luau, and with "mountain" over a shoulder and a crown that are one steep
+-- mountain each.
+local fs = require("@lune/fs")
+local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Stub = require("./ui_stub")
@@ -7,8 +10,45 @@ local Loader = Stub.Loader
 local Vector2, Vector3 = roblox.Vector2, roblox.Vector3
 
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+local MOUNTAIN = process.args[1] == "mountain"
+local PEAK = 0.65
+if MOUNTAIN then
+	-- The crown: one hill as GridConfig has them. The shoulder: a cone with a flat top and a soft foot (below).
+	GridConfig = table.clone(GridConfig)
+	GridConfig.Hills = table.clone(GridConfig.Hills)
+	for _, id in { "LeftShoulder", "Crown" } do
+		local grid = GridConfig.Grids[id]
+		local wide, deep = grid.Columns / 2 - 1, grid.Rows / 2 - 1
+		GridConfig.Hills[id] =
+			{ { Column = (grid.Columns + 1) / 2, Row = (grid.Rows + 1) / 2, Wide = wide, Deep = deep, Up = PEAK } }
+	end
+	Loader.Replace("src/shared/Config/GridConfig.luau", GridConfig)
+end
 local CityUiConfig = Loader.Require("src/shared/Config/CityUiConfig.luau")
+if MOUNTAIN then
+	-- Shared/Grid as it is, only open to a Rise of our own
+	local own = table.clone(Loader.Environment)
+	own.script = { Parent = Loader.Shared }
+	own.require = function(target)
+		return Loader.Require(target.__path)
+	end
+	local path = "src/shared/Grid.luau"
+	local source, count = string.gsub(fs.readFile(path), "return table%.freeze%(Grid%)", "return Grid")
+	assert(count == 1, "Grid.luau ends otherwise now")
+	Loader.Replace(path, luau.load(source, { debugName = path, environment = own, injectGlobals = true })())
+end
 local Grid = Loader.Require("src/shared/Grid.luau")
+if MOUNTAIN then
+	local rise, hill = Grid.Rise, GridConfig.Hills.LeftShoulder[1]
+	function Grid.Rise(id, column, row)
+		if id ~= "LeftShoulder" then
+			return rise(id, column, row)
+		end
+		local far = math.sqrt(((column - hill.Column) / hill.Wide) ^ 2 + ((row - hill.Row) / hill.Deep) ^ 2)
+		local share = math.clamp((1 - far) / 0.78, 0, 1)
+		return PEAK * share * share * (1.75 - 0.75 * share * share)
+	end
+end
 local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
 local CityOrbit = Loader.Require("src/client/Ui/CityOrbit.luau")
 local RULES = CityUiConfig.Orbit
@@ -20,7 +60,7 @@ local function check(ok, what)
 		passed += 1
 	else
 		failed += 1
-		if failed < 60 then
+		if failed < 40 then
 			print(`  failed: {what}`)
 		end
 	end
@@ -63,6 +103,210 @@ local function overGrid(id, x, z)
 	local grid = GridConfig.Grids[id]
 	return math.abs(x - grid.Center.X) <= grid.Columns * CELL / 2
 		and math.abs(z - grid.Center.Z) <= grid.Rows * CELL / 2
+end
+
+-- One mountain ----------------------------------------------------------------------------------------------------------
+if MOUNTAIN then
+	-- Where a ray first meets the land, walked in tiny steps: the measure for what is picked
+	local function firstOf(id, from, along)
+		local grid = GridConfig.Grids[id]
+		for far = 0, 8, 0.01 do
+			local at = from + along * far
+			if at.Y < grid.Center.Y - 0.01 then
+				return nil
+			end
+			if overGrid(id, at.X, at.Z) and at.Y <= CityOrbit.Ground(id, at.X, at.Z) then
+				return at
+			end
+		end
+		return nil
+	end
+	local eyes, lifts, seenThere, asked, picks, level, slides, held = 0, 0, 0, 0, 0, 0, 0, 0
+	for _, id in { "LeftShoulder", "Crown" } do
+		local middle, half = CityMath.Middle(id)
+		check(
+			math.abs(CityOrbit.Ground(id, middle.X, middle.Z) - GridConfig.Grids[id].Center.Y - PEAK) < 0.03,
+			`{id}: a peak in the middle`
+		)
+		local shape = CityOrbit.Target(id, Vector2.zero).Y - GridConfig.Grids[id].Center.Y
+		check(shape > PEAK * 0.65 and shape < PEAK, `{id}: the camera climbs the mountain with the view: {shape}`)
+		for name, view in SCREENS do
+			if name == "Tablet" then
+				continue
+			end
+			-- All of it, from the foot to a castle on the peak
+			for yaw = 0, 345, 15 do
+				local orbit = CityOrbit.new(id, view)
+				orbit.Goal.Yaw = yaw
+				CityOrbit.Whole(orbit)
+				local frame = CityOrbit.Frame(orbit, orbit.Goal)
+				local places = { Vector3.new(middle.X, CityOrbit.Ground(id, middle.X, middle.Z) + 0.3, middle.Z) }
+				for _, x in { -1, 1 } do
+					for _, z in { -1, 1 } do
+						local px, pz = middle.X + x * half.X, middle.Z + z * half.Y
+						table.insert(places, Vector3.new(px, CityOrbit.Ground(id, px, pz), pz))
+					end
+				end
+				for index, place in places do
+					local at = CityOrbit.Pixel(orbit, frame, place)
+					check(
+						at
+							and math.abs(at.X - view.Center.X) <= view.Free.X / 2 + 4
+							and math.abs(at.Y - view.Center.Y) <= view.Free.Y / 2 + 4,
+						`{name} {id} turned {yaw}: the whole view has {if index == 1 then "the peak" else "a corner"}: {at}`
+					)
+				end
+			end
+			-- Street level and as it opens, on the peak and all round the slopes
+			for turn = 0, 315, 45 do
+				for _, out in { 0, 0.35, 0.65 } do
+					local place = Vector2.new(math.sin(math.rad(turn)) * half.X, -math.cos(math.rad(turn)) * half.Y)
+						* out
+					local x, z = middle.X + place.X, middle.Z + place.Y
+					local ground = Vector3.new(x, CityOrbit.Ground(id, x, z), z)
+					for yaw = 0, 300, 60 do
+						for _, near in { true, false } do
+							local orbit = CityOrbit.new(id, view)
+							orbit.Goal.Yaw = yaw
+							if near then
+								CityOrbit.Zoom(orbit, 1e-6)
+							end
+							CityOrbit.LookAt(orbit, place)
+							local where =
+								`{name} {id} {if near then "street level" else "opened"} {turn}/{out} turned {yaw}`
+							local frame = CityOrbit.Frame(orbit, orbit.Goal)
+							local eye = frame.Position
+							local over = eye.Y
+								- (if overGrid(id, eye.X, eye.Z) then CityOrbit.Ground(id, eye.X, eye.Z) else -10)
+							check(over > 0.02, `{where}: the camera is {over} over the ground`)
+							local at = CityOrbit.Pixel(orbit, frame, ground)
+							asked += 1
+							if at and (at - view.Center).Magnitude < view.Free.Y * 0.3 then
+								local first = firstOf(id, eye, (ground - eye).Unit)
+								if first and (first - ground).Magnitude < CELL then
+									seenThere += 1
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		-- The eye, everywhere and at every tilt
+		local orbit = CityOrbit.new(id, SCREENS.Phone)
+		for yaw = 0, 345, 15 do
+			for _, pitch in { 20, 30, 45, 62, 78 } do
+				for _, share in { 0, 0.25, 0.6, 1 } do
+					for x = -0.9, 0.9, 0.3 do
+						for z = -0.9, 0.9, 0.3 do
+							local aim = {
+								Yaw = yaw,
+								Pitch = pitch,
+								Distance = orbit.Near * (orbit.Far / orbit.Near) ^ share,
+								Pan = Vector2.new(x * half.X, z * half.Y),
+							}
+							local eye, steeper = eyeOf(orbit, aim)
+							eyes += 1
+							lifts += if steeper > pitch + 1e-6 then 1 else 0
+							if overGrid(id, eye.X, eye.Z) then
+								check(
+									eye.Y >= CityOrbit.Ground(id, eye.X, eye.Z) + RULES.Clear - 1e-3,
+									`{id} {yaw}/{pitch}/{share} at {x}, {z}: the eye is in the mountain`
+								)
+							end
+						end
+					end
+				end
+			end
+		end
+		-- What a finger picks is the slope in front, not the one behind the peak
+		for yaw = 0, 315, 45 do
+			for _, pitch in { 20, 40, 70 } do
+				for _, share in { 0, 0.5, 1 } do
+					for _, pan in { Vector2.zero, Vector2.new(0.3, -0.4), Vector2.new(-0.5, 0.5) } do
+						orbit = CityOrbit.new(id, SCREENS.Phone)
+						orbit.Goal.Yaw = yaw
+						CityOrbit.Turn(orbit, 0, pitch - orbit.Goal.Pitch)
+						orbit.Goal.Distance = orbit.Near * (orbit.Far / orbit.Near) ^ share
+						orbit.Goal.Pan = pan * half
+						local frame = CityOrbit.Frame(orbit, orbit.Goal)
+						for px = 0.1, 0.9, 0.2 do
+							for py = 0.05, 0.95, 0.15 do
+								local from, along = CityOrbit.Ray(orbit, frame, Vector2.new(px, py) * orbit.Screen.Size)
+								local first = firstOf(id, from, along)
+								if first then
+									picks += 1
+									level += if along.Y > -1e-3 then 1 else 0
+									local hit = CityMath.Hit(id, from, along, false)
+									local cell = hit
+										and Vector2.new(
+											middle.X - half.X + hit.X * CELL - first.X,
+											middle.Z - half.Y + hit.Y * CELL - first.Z
+										)
+									check(
+										cell and cell.Magnitude < CELL * 0.75,
+										`{id} {yaw}/{pitch}/{share} pixel {px}, {py}: picks {hit}, {cell and cell.Magnitude / CELL} cells off`
+									)
+								end
+							end
+						end
+					end
+				end
+			end
+		end
+		-- One finger slides the view over the peak, from the front to the back and across
+		for _, view in { SCREENS.Phone, SCREENS.Computer } do
+			for yaw = 0, 315, 45 do
+				for _, near in { true, false } do
+					orbit = CityOrbit.new(id, view)
+					orbit.Goal.Yaw = yaw
+					if near then
+						CityOrbit.Zoom(orbit, 1e-6)
+					end
+					local ahead = Vector2.new(-math.sin(math.rad(yaw)), math.cos(math.rad(yaw)))
+					local where = `{id} {if near then "street level" else "opened"} turned {yaw}`
+					local begin = -math.min(half.X, half.Y) * 0.95
+					CityOrbit.LookAt(orbit, ahead * begin)
+					local last, crossed = nil, false
+					for step = 1, 200 do
+						local from = view.Center + Vector2.new(0, view.Free.Y * 0.05)
+						local to = from + Vector2.new(0, view.Free.Y * 0.05)
+						local goal = table.clone(orbit.Goal)
+						local under = CityOrbit.Under(orbit, goal, from)
+						CityOrbit.Drag(orbit, from, to)
+						slides += 1
+						local after = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, orbit.Goal), under)
+						if after and (after - to).Magnitude < 2 * view.Scale then
+							held += 1
+						end
+						local slid = (orbit.Goal.Pan - goal.Pan).Magnitude
+						check(slid < goal.Distance * 0.45, `{where} step {step}: the view leaps by {slid}`)
+						local eye = CityOrbit.Frame(orbit, orbit.Goal).Position
+						if last then
+							check(
+								(eye - last).Magnitude < goal.Distance * 0.75,
+								`{where} step {step}: the camera leaps by {(eye - last).Magnitude}`
+							)
+						end
+						last = eye
+						if orbit.Goal.Pan:Dot(ahead) > math.min(half.X, half.Y) * 0.6 then
+							crossed = true
+							break
+						end
+					end
+					check(crossed, `{where}: a finger slides it over the peak, not only to {orbit.Goal.Pan:Dot(ahead)}`)
+				end
+			end
+		end
+	end
+	print(
+		`  mountain: {eyes} stands, {lifts} lifted; {seenThere} of {asked} places looked at are in plain sight; {picks} picks, {level} of them level or upwards; {held} of {slides} slides stay under the finger`
+	)
+	check(seenThere > asked * 0.95, `places looked at are seen: {seenThere} of {asked}`)
+	check(level > 50, `rays that go up were tried: {level}`)
+	check(held > slides * 0.9, `the land stays under the finger: {held} of {slides}`)
+	print(`Orbit over a mountain: {passed} checks passed, {failed} failed`)
+	process.exit(if failed > 0 then 1 else 0)
 end
 
 -- As it opens ----------------------------------------------------------------------------------------------------------

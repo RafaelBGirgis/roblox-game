@@ -649,6 +649,132 @@ function CityMath.Home(state: State, id: GridId): number
 		else CityMath.Entrance(id) or Grid.Cell(id, grid.Columns // 2, grid.Rows // 2)
 end
 
+-- Mountains -----------------------------------------------------------------------------------------------------------
+-- The camera looks at the level ground under small hills, but goes up a mountain with the town on it. All of it from
+-- Grid.Rise, looked up once for each deck: the land never changes its shape.
+type Heights = { Smooth: { number }, Wide: number, Tallest: number }
+local heights: { [GridId]: Heights } = {}
+
+local function heightsOf(id: GridId): Heights
+	local known = heights[id]
+	if known then
+		return known
+	end
+	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
+	local wide = columns + 1
+	local reach = CityUiConfig.Orbit.SmoothCells
+	local tallest = 0
+	-- At the corners of the cells, blurred along the rows and then along the columns
+	local raw: { number }, half: { number }, smooth: { number } = {}, {}, {}
+	for row = 0, rows do
+		for column = 0, columns do
+			local high = Grid.Rise(id, column + 0.5, row + 0.5)
+			tallest = math.max(tallest, high)
+			table.insert(raw, high)
+		end
+	end
+	local function blur(from: { number }, into: { number }, across: number, down: number)
+		for row = 0, rows do
+			for column = 0, columns do
+				local sum, weight = 0, 0
+				for off = -3 * reach, 3 * reach do
+					local share = math.exp(-(off / reach) ^ 2)
+					local x = math.clamp(column + off * across, 0, columns)
+					local z = math.clamp(row + off * down, 0, rows)
+					sum += from[z * wide + x + 1] * share
+					weight += share
+				end
+				table.insert(into, sum / weight)
+			end
+		end
+	end
+	blur(raw, half, 1, 0)
+	blur(half, smooth, 0, 1)
+	local made: Heights = { Smooth = smooth, Wide = wide, Tallest = tallest }
+	heights[id] = made
+	return made
+end
+
+-- The highest ground of a deck over its level ground.
+function CityMath.Tallest(id: GridId): number
+	return if isCave(id) then 0 else heightsOf(id).Tallest
+end
+
+-- How far the camera climbs with the land at a place of a deck (body units, as Grid.Place): not at all over hills, and
+-- up and down a mountain in one smooth line. Beside the grid as at its nearest edge.
+function CityMath.Climb(id: GridId, x: number, z: number): number
+	local grid = GridConfig.Grids[id]
+	if grid.Kind == "Cave" or grid.Shelf then
+		return 0
+	end
+	local rules, known = CityUiConfig.Orbit, heightsOf(id)
+	if known.Tallest <= rules.HillMost then
+		return 0
+	end
+	local column = math.clamp((x - grid.Center.X) / CELL + grid.Columns / 2, 0, grid.Columns)
+	local row = math.clamp((z - grid.Center.Z) / CELL + grid.Rows / 2, 0, grid.Rows)
+	local c, r = math.min(column // 1, grid.Columns - 1), math.min(row // 1, grid.Rows - 1)
+	local aside, back = column - c, row - r
+	local at, smooth = r * known.Wide + c + 1, known.Smooth
+	local front = smooth[at] + (smooth[at + 1] - smooth[at]) * aside
+	local behind = smooth[at + known.Wide] + (smooth[at + known.Wide + 1] - smooth[at + known.Wide]) * aside
+	local over = front + (behind - front) * back - rules.HillFrom
+	if over <= 0 then
+		return 0
+	end
+	local soft = rules.HillSoft
+	return if over < soft then over * over / (2 * soft) else over - soft / 2
+end
+
+-- Where a ray that runs nearly level, or up, meets a mountain: Grid.Meets looks down only. How far along, or nil.
+local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
+	local grid = GridConfig.Grids[id]
+	local high = grid.Center.Y + CityMath.Tallest(id)
+	-- Where it is over the grid and under the peak
+	local enter, leave = 0, math.huge
+	local function between(at: number, way: number, low: number, most: number)
+		if math.abs(way) < 1e-9 then
+			if at < low or at > most then
+				leave = -1
+			end
+			return
+		end
+		local a, b = (low - at) / way, (most - at) / way
+		enter, leave = math.max(enter, math.min(a, b)), math.min(leave, math.max(a, b))
+	end
+	local wide, deep = grid.Columns * CELL / 2, grid.Rows * CELL / 2
+	between(from.X, along.X, grid.Center.X - wide, grid.Center.X + wide)
+	between(from.Z, along.Z, grid.Center.Z - deep, grid.Center.Z + deep)
+	between(from.Y, along.Y, grid.Center.Y, high)
+	if leave <= enter then
+		return nil
+	end
+	local function over(far: number): number
+		local at = from + along * far
+		local column = (at.X - grid.Center.X) / CELL + grid.Columns / 2 + 0.5
+		local row = (at.Z - grid.Center.Z) / CELL + grid.Rows / 2 + 0.5
+		return at.Y - grid.Center.Y - Grid.Rise(id, column, row)
+	end
+	local count = math.clamp(math.ceil((leave - enter) * along.Magnitude / (CELL / 4)), 1, 400)
+	local before = enter
+	for index = 1, count do
+		local far = enter + (leave - enter) * index / count
+		if over(far) <= 0 then
+			for _ = 1, 12 do
+				local middle = (before + far) / 2
+				if over(middle) <= 0 then
+					far = middle
+				else
+					before = middle
+				end
+			end
+			return far
+		end
+		before = far
+	end
+	return nil
+end
+
 -- What a ray in body units, measured from the grid's body part, meets: cells from the outer corner of cell 1, also beside
 -- the grid, so that strokes can leave it and come back. In a cave at the face of the rock, or with `inside` in the middle
 -- of the room. nil when it meets nothing.
@@ -665,10 +791,18 @@ function CityMath.Hit(id: GridId, from: Vector3, along: Vector3, inside: boolean
 		end
 		local at = from + along * far
 		return Vector2.new((at.X - center.X) / CELL + grid.Columns / 2, (at.Y - center.Y) / CELL)
-	elseif along.Y > -1e-3 then
-		return nil
 	end
 	local shelf = grid.Shelf
+	if shelf == nil and along.Y > -0.25 * along.Magnitude and CityMath.Tallest(id) > CityUiConfig.Orbit.HillMost then
+		local far = meetsSlope(id, from, along)
+		if far then
+			local at = from + along * far
+			return Vector2.new((at.X - center.X) / CELL + grid.Columns / 2, (at.Z - center.Z) / CELL + grid.Rows / 2)
+		end
+	end
+	if along.Y > -1e-3 then
+		return nil
+	end
 	local steps = if shelf then math.ceil(grid.Rows / shelf.Rows) else 1
 	local front = center.Z - grid.Rows * CELL / 2
 	local beside: Vector2? = nil

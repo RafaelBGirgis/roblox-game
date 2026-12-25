@@ -94,11 +94,11 @@ end
 
 -- The place the camera looks at when the view has slid `pan` from the middle of the grid: on the level ground, under
 -- the hills. A camera that climbed every hill would rise and sink as it slides, and seen from low down the land would
--- run away under the finger.
+-- run away under the finger. Up a mountain it does climb, smoothly (CityMath.Climb).
 function CityOrbit.Target(id: GridId, pan: Vector2): Vector3
 	local middle = CityMath.Middle(id)
-	local z = middle.Z + pan.Y
-	return Vector3.new(middle.X + pan.X, GridConfig.Grids[id].Center.Y - sunk(id, z), z)
+	local x, z = middle.X + pan.X, middle.Z + pan.Y
+	return Vector3.new(x, GridConfig.Grids[id].Center.Y - sunk(id, z) + CityMath.Climb(id, x, z), z)
 end
 
 -- Limits -------------------------------------------------------------------------------------------------------------
@@ -118,6 +118,35 @@ function CityOrbit.Tilt(orbit: Orbit, distance: number): number
 	return RULES.PitchFirst + (RULES.PitchFar - RULES.PitchFirst) * share(orbit.First, orbit.Far)
 end
 
+-- Whether a mountain and what stands on it, and the corners of the grid, are in the free part when all is to be seen,
+-- whichever way the view is turned.
+local function fits(orbit: Orbit): boolean
+	local screen, id = orbit.Screen, orbit.Id
+	local middle, half = CityMath.Middle(id)
+	local places = { Vector3.new(middle.X, CityOrbit.Ground(id, middle.X, middle.Z) + RULES.Peak, middle.Z) }
+	for _, x in { -1, 1 } do
+		for _, z in { -1, 1 } do
+			local px, pz = middle.X + x * half.X, middle.Z + z * half.Y
+			table.insert(places, Vector3.new(px, CityOrbit.Ground(id, px, pz), pz))
+		end
+	end
+	for yaw = 0, 315, 45 do
+		local aim: Aim = { Yaw = yaw, Pitch = RULES.PitchFar, Distance = orbit.Far, Pan = Vector2.zero }
+		local frame = CityOrbit.Frame(orbit, aim)
+		for _, place in places do
+			local seen = CityOrbit.Pixel(orbit, frame, place)
+			if
+				seen == nil
+				or math.abs(seen.X - screen.Center.X) > screen.Free.X / 2
+				or math.abs(seen.Y - screen.Center.Y) > screen.Free.Y / 2
+			then
+				return false
+			end
+		end
+	end
+	return true
+end
+
 local function measure(orbit: Orbit)
 	local screen = orbit.Screen
 	local _, half = CityMath.Middle(orbit.Id)
@@ -127,6 +156,14 @@ local function measure(orbit: Orbit)
 	-- All of the grid, whichever way it is turned, with room around it
 	local least = math.max(120, math.min(screen.Free.X, screen.Free.Y))
 	orbit.Far = math.max(orbit.Near * 2, half.Magnitude * RULES.Around / (tangent * least / screen.Size.Y))
+	if CityMath.Tallest(orbit.Id) > RULES.HillMost then
+		for _ = 1, 12 do
+			if fits(orbit) then
+				break
+			end
+			orbit.Far *= 1.06
+		end
+	end
 	orbit.First = math.clamp(CELL * focal(screen) / (RULES.FirstPixels * screen.Scale), orbit.Near, orbit.Far * 0.7)
 end
 
@@ -184,6 +221,22 @@ local function inGround(orbit: Orbit, eye: Vector3): boolean
 	return eye.Y < floor + RULES.Clear
 end
 
+-- Whether a mountain stands between the eye and what it looks at. Close to that place the ground is let be: a slope
+-- starts there.
+local function hidden(id: GridId, eye: Vector3, target: Vector3): boolean
+	for step = 0, 5 do
+		local at = eye + (target - eye) * (step * RULES.SightMost / 5)
+		if at.Y < CityOrbit.Ground(id, at.X, at.Z) then
+			local column, row = cellsAt(id, at.X, at.Z)
+			local grid = GridConfig.Grids[id]
+			if column > 0 and column < grid.Columns and row > 0 and row < grid.Rows then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- The tilt and the distance at which the eye is clear of the ground, of roofs and of the golem's own stone beside the
 -- deck: pulled in before the stone, lifted over the ground. Nothing changes where the way is free.
 function CityOrbit.Clear(orbit: Orbit, aim: Aim): (number, number)
@@ -212,8 +265,16 @@ function CityOrbit.Clear(orbit: Orbit, aim: Aim): (number, number)
 	local function body(at: Vector3): boolean
 		return inBody(id, at)
 	end
+	local mountain = CityMath.Tallest(id) > RULES.HillMost and GridConfig.Grids[id].Shelf == nil
 	for _ = 1, 3 do
 		local fine = true
+		if mountain and hidden(id, eye(pitch, distance), target) then
+			-- Over the peak: the view tips until it sees the slope behind it
+			fine = false
+			pitch = lifted(pitch, distance, function(at: Vector3): boolean
+				return hidden(id, at, target)
+			end)
+		end
 		if body(eye(pitch, distance)) then
 			fine = false
 			-- Pulled in, but not into the street: from there on it goes up along the stone
@@ -342,6 +403,8 @@ local function bring(orbit: Orbit, place: Vector3, pixel: Vector2, plain: number
 	end
 	local pan = goal.Pan
 	local off = miss(pan)
+	local asked = off
+	local target = CityOrbit.Target(orbit.Id, pan)
 	local small, nudge = CELL / 4000, CELL / 4
 	for _ = 1, 6 do
 		if off.Magnitude < small then
@@ -376,6 +439,12 @@ local function bring(orbit: Orbit, place: Vector3, pixel: Vector2, plain: number
 		-- Over the brink of a terrace the camera sinks faster than it slides, and nothing stays under the finger: then
 		-- the view goes as far as it would over level ground, so that a finger can always slide it on
 		pan += if off.Magnitude > plain then off.Unit * plain else off
+	elseif plain > 0 and asked.Magnitude > small and CityMath.Climb(orbit.Id, target.X, target.Z) > 0 then
+		-- Over the brow of a mountain the view tips while it slides, and the brow would stay under the finger for ever
+		local way = asked.Unit
+		if (pan - goal.Pan):Dot(way) < plain * RULES.BrowLeast then
+			pan = goal.Pan + way * plain * RULES.BrowSlide
+		end
 	end
 	goal.Pan = pan
 	limit(orbit)
@@ -561,6 +630,12 @@ function CityOrbit.LookAt(orbit: Orbit, place: Vector2, distance: number?)
 		orbit.Goal.Distance = distance
 	end
 	limit(orbit)
+	local middle = CityMath.Middle(orbit.Id)
+	local x, z = middle.X + place.X, middle.Z + place.Y
+	if CityMath.Climb(orbit.Id, x, z) > 0 then
+		-- The camera looks at a mountain a little under its ground: the place itself comes to the middle
+		bring(orbit, Vector3.new(x, CityOrbit.Ground(orbit.Id, x, z), z), orbit.Screen.Center, 0)
+	end
 end
 
 -- All of the district and what lies around it.

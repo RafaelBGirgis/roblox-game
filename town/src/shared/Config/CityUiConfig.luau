@@ -73,6 +73,18 @@ local CityUiConfig = {
 		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
 		PullMost = 0.6, -- of the distance at street level: no nearer is the eye pulled in before the golem's stone
 		BrinkCells = 1, -- on either side of a terrace's brink the view sinks to the next one
+		-- Over hills the camera keeps its height; up a mountain it goes along (CityMath.Climb): from where the land, seen
+		-- as smoothly as a brush of SmoothCells paints it, is higher than HillMost, and within HillSoft more all the way
+		HillMost = 0.16,
+		HillFrom = 0.11,
+		HillSoft = 0.04,
+		SmoothCells = 3,
+		SightMost = 0.7, -- a mountain may not stand in the way over this much of the way from the eye to its place
+		-- Over a mountain's brow the land can't stay under a finger. When that would hold the view back to less than
+		-- BrowLeast of a slide over level ground, it goes on by BrowSlide of it.
+		BrowLeast = 0.1,
+		BrowSlide = 0.3,
+		Peak = 0.35, -- a castle stands on it: so much over a mountain's top is in the picture of the whole district
 		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
 		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
 		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist
