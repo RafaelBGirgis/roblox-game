@@ -41,6 +41,7 @@ LUNE_RUNS = [
     ("walkable", ""),
     ("grid_fit", ""),
     ("city_levels", ""),
+    ("city_meshes", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),
