@@ -11,6 +11,8 @@ export type View = {
 	PitchMax: number,
 }
 
+export type Box = { Low: Vector3, High: Vector3 }
+
 local function cave(yaw: number, pitch: number, limit: number?): View
 	return { Yaw = yaw, Pitch = pitch, YawLimit = limit or 34, PitchMin = -10, PitchMax = 28 }
 end
@@ -48,6 +50,45 @@ local CityUiConfig = {
 	LiePitchMost = 10, -- and at most, however the player turns the view: further out the floors are seen from below
 
 	DeckFieldOfView = 30, -- degrees
+	-- The city view: the free camera over an open district (Ui/CityOrbit). Degrees, and body units of the grid's body
+	-- part. Yaw 0 looks from the part's front to its back.
+	Orbit = {
+		FieldOfView = 40,
+		PitchMin = 20, -- above the horizon
+		PitchMax = 78,
+		PitchOver = 88, -- as steep as the eye is lifted when ground or a roof is in its way
+		-- The tilt the camera takes by itself, until the player tilts it: at street level, as it opens, from far away
+		PitchNear = 27,
+		PitchFirst = 40,
+		PitchFar = 58,
+		Lift = 9, -- degrees the camera looks higher than at its place when tilted lowest: the sky is in the picture
+		Turned = 30,
+		-- North of each district, and how it opens: turned a little, on the side away from the head
+		North = { LeftShoulder = 0, RightShoulder = 0, Back = 180, Crown = 0 } :: { [string]: number },
+		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
+		HouseCells = 3, -- a house, so many cells high,
+		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
+		FirstPixels = 30, -- layout pixels for a cell in the middle of the view as it opens
+		Around = 1.3, -- zoomed out: the district, and so much of what lies around it
+		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
+		PullMost = 0.6, -- of the distance at street level: no nearer is the eye pulled in before the golem's stone
+		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
+		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
+		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist
+		KeyZoom = 0.8, -- one press of a zoom key
+		EdgeSeconds = 0.12, -- the mouse rests at the edge of the screen this long before the view slides
+		-- Signs over buildings thin out with distance: a cell narrower than this many layout pixels shows only the
+		-- signs that tell of trouble, and none of the small ones
+		SignsFrom = 17,
+		GridCells = 5, -- the grid of cells shows this far around the thing or brush in hand
+		-- Stone of the golem beside a deck that the eye must not go into: his head between the shoulders, and his
+		-- trunk and head before the back. Measured as GolemShape does.
+		Body = {
+			LeftShoulder = { { Low = Vector3.new(-0.7, 0.2, -0.95), High = Vector3.new(0.7, 2.3, 0.95) } },
+			RightShoulder = { { Low = Vector3.new(-0.7, 0.2, -0.95), High = Vector3.new(0.7, 2.3, 0.95) } },
+			Back = { { Low = Vector3.new(-2.2, -2.4, -1.3), High = Vector3.new(2.2, 2.3, 0.45) } },
+		} :: { [string]: { Box } },
+	},
 	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
 	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.
 	NearShare = 0.5,
