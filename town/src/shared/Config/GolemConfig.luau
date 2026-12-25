@@ -101,7 +101,7 @@ local GolemConfig = {
 	BeatsRunning = 2.1,
 	BeatSize = 0.18, -- how much it swells
 	HeartLight = 0.7, -- brightness in a happy town; more turns the sculpted stones yellow
-	HeartRange = 1.7, -- body units its light reaches: the hollow and the rim of its opening
+	HeartRange = 1.9, -- body units its light reaches: the hollow and the rim of its opening
 
 	-- Phones show several full-grown golems at once. Most stones a dressed golem may have, near the camera and far
 	-- from it; tests/preview/golem_smoke.luau counts them for every kind.
