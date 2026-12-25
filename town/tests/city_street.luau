@@ -271,8 +271,13 @@ if OUT then
 			end
 		end
 	end
+	local function rides(part)
+		local weld = part:FindFirstChildOfClass("Weld")
+		return if weld and weld.Part0 then rides(weld.Part0) else part
+	end
 	for _, part in folder:GetDescendants() do
-		if part:IsA("BasePart") then
+		-- Only who is in this district
+		if part:IsA("BasePart") and rides(part) == body then
 			write(part, solve(part))
 		end
 	end
