@@ -45,6 +45,8 @@ local aim: Aim = { Yaw = 0, Pitch = 45, Zoom = 1, Pan = Vector2.zero } -- where 
 local now: Aim = { Yaw = 0, Pitch = 45, Zoom = 1, Pan = Vector2.zero }
 local untouched = true -- the player has not zoomed yet
 local nowTarget: Vector3? = nil -- relative to the body, so that a moving body does not smear the view
+local nowLies = 0 -- how much the view goes around a cave that lies down (ViewMath.Facing), and that cave's axes
+local nowLain = CFrame.identity
 local nowDistance = 1 -- body units, before zoom
 local nowOffset = Vector2.zero
 local freeCenter: Vector2? = nil -- viewport pixels
@@ -251,6 +253,7 @@ local function stepDistrict(camera: Camera, dt: number)
 		aim.Zoom = math.clamp(GridConfig.Cell / unitsPerPixel / UiConfig.CaveCellPixels, UiConfig.CaveZoomMin, 1)
 	end
 	aim.Pan = clampPan(aim.Pan, aim.Zoom)
+	local fresh = nowTarget == nil
 	if nowTarget == nil then
 		nowTarget, nowDistance, nowOffset = goalTarget, fit, goalOffset
 		now = table.clone(aim)
@@ -270,11 +273,28 @@ local function stepDistrict(camera: Camera, dt: number)
 
 	local travel = (goalTarget - target).Magnitude
 	local distance = nowDistance * scale * now.Zoom + travel * 0.6
+	-- A cave in a limb that lies down is looked into along its own axes, not the body's: a seated golem's shins
+	local facing, pitch = flatFacing(root).Rotation, now.Pitch
+	local goalLies = 0
+	if cave then
+		local _, lies = ViewMath.Facing(facing, base, CityUiConfig.LieFrom, CityUiConfig.LieTo)
+		if lies > 0 then
+			-- Kept as the body sees it: from one leg to the other, and to a cave that stands, the view swings over
+			local lain = facing:ToObjectSpace(base.Rotation)
+			nowLain = if nowLies > 1e-3 and not fresh then nowLain:Lerp(lain, alpha) else lain
+		end
+		goalLies = lies
+	end
+	nowLies = if fresh then goalLies else nowLies + (goalLies - nowLies) * alpha
+	if nowLies > 1e-3 then
+		facing = facing:Lerp(facing * nowLain, nowLies)
+		pitch = ViewMath.LiePitch(pitch, nowLies, CityUiConfig.LiePitch)
+	end
 	local goal = ViewMath.Orbit(
 		root.Position + panned,
-		flatFacing(root),
+		facing,
 		now.Yaw,
-		now.Pitch,
+		pitch,
 		distance,
 		camera.FieldOfView,
 		viewport.Y,
@@ -410,7 +430,9 @@ function CameraController.Orbit(yaw: number, pitch: number)
 	local view = CityUiConfig.Views[district :: DistrictId]
 	local home, limit = view.Yaw, view.YawLimit
 	aim.Yaw = math.clamp(aim.Yaw + yaw, home - limit, home + limit)
-	aim.Pitch = math.clamp(aim.Pitch + pitch, view.PitchMin, view.PitchMax)
+	-- Over a cave that lies down the camera leans out the other way: far out it would see the floors from below
+	local most = if nowLies > 0.5 then math.min(view.PitchMax, CityUiConfig.LiePitchMost) else view.PitchMax
+	aim.Pitch = math.clamp(aim.Pitch + pitch, view.PitchMin, most)
 end
 
 -- `at` stays where it is on the screen: a point as InputObject.Position gives it.

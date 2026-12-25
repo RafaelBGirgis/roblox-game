@@ -38,6 +38,13 @@ local CityUiConfig = {
 	GlanceBack = 9, -- body units behind the golem while it looks there
 	GlanceUp = 5,
 
+	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
+	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
+	LieFrom = 0.5,
+	LieTo = 0.8,
+	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near
+	LiePitchMost = 10, -- and at most, however the player turns the view: further out the floors are seen from below
+
 	DeckFieldOfView = 30, -- degrees
 	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
 	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.

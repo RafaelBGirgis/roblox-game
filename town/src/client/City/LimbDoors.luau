@@ -30,6 +30,7 @@ export type Doors = {
 	Shell: Instance,
 	Stones: { Stone },
 	Pieces: { Stone }, -- what stays of the stones on the other side
+	Veiled: { BasePart }, -- stones of the chest's own doors: Golem.SetDoors sizes and places them, here they only fade
 	Scale: number,
 	Open: number,
 }
@@ -79,7 +80,7 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 	if shell == nil or config == nil or carrier == nil then
 		return nil
 	end
-	local doors: Doors = { Shell = shell, Stones = {}, Pieces = {}, Scale = scale, Open = 0 }
+	local doors: Doors = { Shell = shell, Stones = {}, Pieces = {}, Veiled = {}, Scale = scale, Open = 0 }
 	local kind = host:GetAttribute("GolemKind")
 	local side = if string.sub(id, 1, 4) == "Left" then "Left" else "Right"
 	local low, high = Grid.Room(id)
@@ -138,6 +139,15 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 			end
 			continue
 		end
+		local waits = part:GetAttribute("OpenAt")
+		if waits then
+			-- A stone of the chest's doors: the one that stays low on this side lies before a leg's opening
+			local low = typeof(waits) == "CFrame" and waits.Position.Y < 0 and part:GetAttribute("OpenGone") ~= true
+			if config.Door and low and string.sub(part.Name, -#side) == side then
+				table.insert(doors.Veiled, part)
+			end
+			continue
+		end
 		-- Neighbours that would reach into the room
 		for _, move in config.Moves do
 			if move.Kind and move.Kind ~= kind then
@@ -183,6 +193,9 @@ function LimbDoors.Set(doors: Doors, scale: number, open: number)
 		stone.Part.Transparency = if stone.Gone and open >= 1 then 1 else 0
 		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, open) * scale
 		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, open), scale)
+	end
+	for _, part in doors.Veiled do
+		part.LocalTransparencyModifier = open
 	end
 	if doors.Scale ~= scale then
 		doors.Scale = scale

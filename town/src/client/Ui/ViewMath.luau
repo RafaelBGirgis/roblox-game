@@ -31,11 +31,30 @@ function ViewMath.FitDistance(
 	return distance
 end
 
+-- What the building camera goes around: the body, upright, while the thing looked at stands as the body does. A cave
+-- that lies down with its limb, as a seated golem's shins do, opens to the sky: the more its open side (the part's
+-- front or back) looks up or down, between the sines `from` and `to`, the more the camera goes around the cave's own
+-- axes instead, so that it still looks into the opening and the cave's rows are level on the screen. Also returns
+-- how much the cave lies, 0..1.
+function ViewMath.Facing(body: CFrame, part: CFrame, from: number, to: number): (CFrame, number)
+	local share = math.clamp((math.abs(part.LookVector.Y) - from) / (to - from), 0, 1)
+	local lies = share * share * (3 - 2 * share)
+	return if lies > 0 then body:Lerp(part.Rotation, lies) else body, lies
+end
+
+-- The camera's pitch over a cave that lies down (`lies` as ViewMath.Facing gives it). Up such a cave is towards the
+-- body that its limb hangs on: a seated golem's shins end under his chest. A camera that rose would go into the chest
+-- or the head, so it leans out over the far end instead, by `least` degrees or more.
+function ViewMath.LiePitch(pitch: number, lies: number, least: number): number
+	return pitch + (-math.max(pitch, least) - pitch) * lies
+end
+
 -- Where the camera stands to see `target` in the middle of the free rectangle.
 -- `yaw` 0 looks at the body's face; `offset` is from the middle of the screen to that of the free part, in pixels.
+-- `pitch` is measured from the ground of `facing`, whose up is up on the screen: for a body that stands, the world's.
 function ViewMath.Orbit(
 	target: Vector3,
-	facing: CFrame, -- the body's rotation; it looks along -Z
+	facing: CFrame, -- the body's rotation, or ViewMath.Facing; it looks along -Z
 	yaw: number,
 	pitch: number,
 	distance: number,
@@ -43,11 +62,11 @@ function ViewMath.Orbit(
 	viewHeight: number,
 	offset: Vector2
 ): CFrame
-	local flat = facing:VectorToWorldSpace(
+	local direction = facing:VectorToWorldSpace(
 		Vector3.new(math.sin(math.rad(yaw)), 0, -math.cos(math.rad(yaw))) * math.cos(math.rad(pitch))
+			+ Vector3.new(0, math.sin(math.rad(pitch)), 0)
 	)
-	local direction = flat + Vector3.new(0, math.sin(math.rad(pitch)), 0)
-	local look = CFrame.lookAt(target + direction * distance, target)
+	local look = CFrame.lookAt(target + direction * distance, target, facing.UpVector)
 	local studsPerPixel = math.tan(math.rad(fovDegrees) / 2) * distance / (viewHeight / 2)
 	return look * CFrame.new(-offset.X * studsPerPixel, offset.Y * studsPerPixel, 0)
 end
