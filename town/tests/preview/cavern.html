@@ -82,6 +82,7 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 		scene.add(point);
 	}
 	for (const part of [...data.parts, ...data.people, ...extra]) {
+		if (part.roof && !foot) continue;
 		const neon = part.material === "Neon";
 		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
 		const material = neon

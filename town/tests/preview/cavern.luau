@@ -140,6 +140,8 @@ end
 local Renderer = Loader.Require(PATH)
 local Grid = Loader.Require("src/shared/Grid.luau")
 local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
+local CavernLand = Loader.Require("src/client/City/CavernLand.luau")
+CavernLand.SetView("Foot")
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
 local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
 
@@ -253,6 +255,7 @@ local function write(list, part, at)
 		material = part.Material.Name,
 		transparency = part.Transparency,
 		shadow = part.CastShadow,
+		roof = part.Name == "Roof" and part:GetAttribute("Mesh") ~= nil or nil, -- of a cavern: only in pictures on foot
 	})
 end
 

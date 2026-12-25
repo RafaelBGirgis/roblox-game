@@ -57,8 +57,7 @@ local CLIFFS: { Kit.Shape } = { "Cliff1", "Cliff2", "Cliff3" }
 local STONES: { Kit.Shape } = { "Boulder1", "Boulder2" }
 -- The meshes carry their own shades, so they need no material
 local BARE: Kit.Options = { Level = 1 }
-local VAULT: Kit.Options = { Level = 1, Tag = "Vault" }
-local HANGING: Kit.Options = { Level = 1, Tag = "Hanging" }
+local ROOF: Kit.Options = { Level = 1, Tag = "Roof" }
 local ROCK, ROAD, WATER, FREE = string.byte("0"), string.byte("r"), string.byte("w"), string.byte(".")
 
 -- The cavern with a rim of rock around it: columns and rows of the wider field are those of the grid plus MARGIN
@@ -389,9 +388,9 @@ local function flags(b: Kit.Sketch, field: Field)
 		if not free or Land.Again(b, field.Memo, `g{index}`, "") then
 			continue
 		end
-		-- A slab of the rock's top, sunk in until only its back shows
+		-- A slab of the rock's top, sunk in until little more than its back shows
 		local high = style.FlagHigh * between(dice + 2, 0.7, 1.4)
-		local shown = MESH.Top.Over / MESH.Top.High
+		local shown = 0.42
 		b:Add(
 			if index % 2 == 0 then "Top1" else "Top2",
 			Vector3.new(size, high / shown, size * between(dice + 3, 0.7, 1)) * CELL,
@@ -424,15 +423,19 @@ end
 
 -- The solid rock under its tops: as few blocks as cover it
 local function mass(b: Kit.Sketch, field: Field)
-	local color = rockDark(field)
+	-- As its tops look on average, so that a seam between them does not show
+	local plain = field.Cavern.Kind.Stone:Lerp(BLACK, InnerStyle.Shade * InnerConfig.Layers[2].Shade)
+	local color = plain:Lerp(rockDark(field), CavernStyle.Top.Dark):Lerp(BLACK, 1 - CavernStyle.Top.Shade)
 	-- Not the cells beside the floor: there the cliffs stand, and no straight edge shows
 	local function solid(column: number, row: number): boolean
 		if open(field, column, row) then
 			return false
 		end
-		for side = 1, 4 do
-			if open(field, column + OUT_X[side], row + OUT_Z[side]) then
-				return false
+		for dz = -1, 1 do
+			for dx = -1, 1 do
+				if open(field, column + dx, row + dz) then
+					return false
+				end
 			end
 		end
 		return true
@@ -963,8 +966,8 @@ local function cliffs(b: Kit.Sketch, field: Field)
 	end
 end
 
--- The roof far above, for the hero on foot. Its faces look down, so the view from above goes through it; the dripstones
--- that hang from it would be in the way there and are hidden (CavernLand.SetView).
+-- The roof far above, with dripstones, for the hero on foot. It is hidden from the view from above (CavernLand.SetView);
+-- the faces of the roof itself look down, so even unhidden it would let that view through.
 local function vault(b: Kit.Sketch, field: Field)
 	local style = CavernStyle.Vault
 	if Land.Again(b, field.Memo, "vault", "") then
@@ -973,19 +976,20 @@ local function vault(b: Kit.Sketch, field: Field)
 	local color = rockDark(field):Lerp(field.Cavern.Kind.Stone, style.StoneShare)
 	local wide, long, high = field.Wide * style.Broad, field.Long * style.Broad, style.High
 	local foot = CavernStyle.WallHigh - style.Under
-	b:Add("Vault", Vector3.new(wide, high, long) * CELL, at(0, (foot + high / 2) * CELL, 0), color, VAULT)
+	b:Add("Vault", Vector3.new(wide, high, long) * CELL, at(0, (foot + high / 2) * CELL, 0), color, ROOF)
 	for i = 1, style.Hang[field.Level] or 0 do
 		local dice = field.Dice + i * 9.13
-		local u, v = between(dice, -0.62, 0.62), between(dice + 1, -0.62, 0.62)
+		local u, v = between(dice, -0.55, 0.55), between(dice + 1, -0.55, 0.55)
 		local far = math.max(math.abs(u), math.abs(v))
-		local top = foot + high * (1 - far ^ 3.4) ^ 0.72 * style.Hung
+		local top = foot + high * (1 - far ^ 3.4) ^ 0.72 + style.Hung
 		local size = between(dice + 2, style.Size[1], style.Size[2])
+		local tall = size * between(dice + 3, 1.6, 2.6) + style.Hung
 		b:Add(
 			"Spire",
-			Vector3.new(size, size * between(dice + 3, 1.6, 2.6), size) * CELL,
-			at(u * wide / 2 * CELL, (top - size * 0.6) * CELL, v * long / 2 * CELL, 180, between(dice + 4, 0, 360), 0),
+			Vector3.new(size, tall, size) * CELL,
+			at(u * wide / 2 * CELL, (top - tall / 2) * CELL, v * long / 2 * CELL, 180, between(dice + 4, 0, 360), 0),
 			tint(color, dice + 5, 0.1),
-			HANGING
+			ROOF
 		)
 	end
 end
@@ -1228,7 +1232,7 @@ local waits = false
 -- What only the hero on foot sees goes out of the picture from above
 local function veil(handle: Kit.Handle)
 	for _, item in handle.Items do
-		if item.Spec.Tag == "Hanging" then
+		if item.Spec.Tag == "Roof" then
 			item.Part.Transparency = if look == "Foot" then 0 else 1
 		end
 	end
@@ -1252,7 +1256,7 @@ local function adopt(handle: Kit.Handle)
 end
 
 -- How the player sees the cavern: "Foot" behind the hero, "Above" over the city. Until somebody says so it is "Above", and
--- the roof has no dripstones.
+-- there is no roof.
 function CavernLand.SetView(view: Look)
 	if view ~= look then
 		look = view

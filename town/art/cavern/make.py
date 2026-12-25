@@ -87,7 +87,7 @@ def cliff(seed, columns, lean):
             out = front + r.uniform(-0.16, 0.2) + 0.12 * abs(a + b) / wide
             where = [(a + b) / 2, (low + top) / 2 + r.uniform(-0.12, 0.12), out + half[2]]
             turn = turned(r.uniform(-14, 14), r.uniform(0, lean), r.uniform(-7, 7))
-            blocks.append((where, half, r.uniform(0.22, 0.36), turn, chisel(r, half, 4)))
+            blocks.append((where, half, r.uniform(0.22, 0.36), turn, chisel(r, half, 6)))
     noise = ripples(seed, 2.1)
 
     def field(p):
@@ -294,7 +294,7 @@ def tone(light, V, seed):
     return np.where(grey <= 0.04045, grey / 12.92, ((grey + 0.055) / 1.055) ** 2.4)
 
 
-def stone(name, made, seed, box, most, step=0.13, drop=None, top=0.55, face=0.98):
+def stone(name, made, seed, box, most, step=0.13, drop=None, top=0.66, face=0.98):
     """`drop`: takes the faces away that nobody ever sees, by their middle and normal"""
     field, bounds = made
     V, F = skin(field, bounds, step)
@@ -458,9 +458,9 @@ def hidden(back=None):
 # Name: how it is made. The box is what CavernStyle.Mesh reads: x, y and z from the line where rock and floor meet.
 WALL = ((-2.2, 2.2), (-0.25, 4.0), (-0.55, 2.75))
 SHAPES = {
-    "Cliff1": lambda n: stone(n, cliff(3, (3, 2, 3), 9), 3, WALL, 430, drop=hidden(2.45)),
-    "Cliff2": lambda n: stone(n, cliff(12, (2, 3, 2), 12), 12, WALL, 430, drop=hidden(2.45)),
-    "Cliff3": lambda n: stone(n, cliff(27, (3, 3, 2), 6), 27, WALL, 430, drop=hidden(2.45)),
+    "Cliff1": lambda n: stone(n, cliff(3, (4, 3, 3), 9), 3, WALL, 580, drop=hidden(2.45)),
+    "Cliff2": lambda n: stone(n, cliff(12, (3, 3, 2), 12), 12, WALL, 580, drop=hidden(2.45)),
+    "Cliff3": lambda n: stone(n, cliff(27, (3, 4, 3), 6), 27, WALL, 580, drop=hidden(2.45)),
     "Nose": lambda n: stone(n, nose(5), 5, ((-1.4, 1.4), (-0.25, 4.0), (-1.4, 1.4)), 380, drop=hidden()),
     "Nook": lambda n: stone(n, nook(8), 8, ((-1.9, 1.9), (-0.2, 3.3), (-1.4, 1.6)), 420, drop=hidden(1.45)),
     "Top1": lambda n: top(n, 4, 420),

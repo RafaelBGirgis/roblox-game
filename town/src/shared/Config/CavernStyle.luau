@@ -20,7 +20,7 @@ local CavernStyle = {
 		FlagStep = { 0, 0, 4, 3 },
 		FlagShare = 0.62,
 		FlagSize = { 1.5, 2.9 },
-		FlagHigh = 0.03,
+		FlagHigh = 0.022,
 		FlagTint = 0.09, -- lighter or darker than the floor
 		FlagLight = 0.12, -- against the shade in the mesh
 	},
@@ -67,13 +67,14 @@ local CavernStyle = {
 	Top = {
 		Step = { 0, 9, 6.6, 5.4 },
 		Broad = 0.95, -- half of a slab's width, of the step
-		Behind = 1.5, -- cells between the floor and a slab
+		Behind = 1.1, -- cells between the floor and a slab
 		Least = 1.4,
-		Bed = 0.35, -- how far the solid rock lies under them
+		Bed = 0.55, -- how far the solid rock lies under them
 		Lift = { 0, 0.1 },
 		Lean = 0.8, -- degrees
-		RockShare = 0.35,
-		Dark = 0.55, -- towards the plain dark rock
+		RockShare = 0.22,
+		Dark = 0.45, -- towards the plain dark rock
+		Shade = 0.84, -- of the slabs' own grey: the bed under them has none
 		Tint = 0.02,
 		Fade = 6, -- cells from the edge of the drawn rock where it begins to go dark
 		FadeDark = 0.4,
@@ -96,7 +97,7 @@ local CavernStyle = {
 		Under = 0.6,
 		StoneShare = 0.6,
 		Hang = { 0, 0, 6, 12 }, -- dripstones
-		Hung = 0.93,
+		Hung = 1.3, -- cells of a dripstone inside the roof
 		Size = { 1.6, 3.4 },
 	},
 
