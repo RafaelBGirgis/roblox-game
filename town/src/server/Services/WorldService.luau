@@ -65,7 +65,7 @@ local function setUpLighting()
 	Lighting.GlobalShadows = true
 	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.2
-	Lighting.ColorShift_Top = Color3.fromRGB(46, 34, 14)
+	Lighting.ColorShift_Top = Color3.fromRGB(20, 15, 8)
 	local air = Instance.new("Atmosphere")
 	air.Density = 0.22
 	air.Offset = 0.1

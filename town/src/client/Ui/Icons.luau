@@ -2,6 +2,11 @@
 -- Icons drawn from rounded frames, so they look the same on every platform and need no images.
 -- Shapes are { x, y, width, height, colour, corner (share of the short side, 0..0.5), rotation? } in a 0..1 box.
 -- Rotated frames are not clipped by scrolling frames, so icons used inside lists (Wood, Ore, Lock) have none.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
+local RuneConfig = require(Shared.Config.RuneConfig)
 local Theme = require(script.Parent.Theme)
 
 type Shape = { any }
@@ -349,6 +354,103 @@ local shapes: { [string]: { Shape } } = {
 		{ 0.24, 0.3, 0.26, 0.26, Theme.Sky, 0.5 },
 		{ 0.54, 0.24, 0.2, 0.2, Theme.Leaf, 0.5 },
 		{ 0.48, 0.54, 0.24, 0.24, Theme.Food, 0.5 },
+	},
+	DrownedMill = { -- its wheel stands in the water
+		{ 0.06, 0.14, 0.46, 0.18, rgb(122, 80, 48), 0.3 },
+		{ 0.1, 0.24, 0.38, 0.5, rgb(196, 142, 88), 0.1 },
+		{ 0.22, 0.36, 0.14, 0.16, INK, 0.2 },
+		{ 0.42, 0.3, 0.52, 0.52, rgb(122, 80, 48), 0.5 },
+		{ 0.52, 0.4, 0.32, 0.32, rgb(236, 196, 140), 0.5 },
+		{ 0.63, 0.51, 0.1, 0.1, INK, 0.5 },
+		{ 0.02, 0.68, 0.96, 0.28, Theme.Water, 0.3 },
+		{ 0.12, 0.76, 0.3, 0.06, rgb(190, 228, 248), 0.5 },
+		{ 0.56, 0.84, 0.26, 0.06, rgb(190, 228, 248), 0.5 },
+	},
+	FrozenYawn = { -- a face in the ice, mouth wide open
+		{ 0.1, 0.08, 0.8, 0.82, rgb(150, 204, 236), 0.3 },
+		{ 0.18, 0.14, 0.22, 0.08, rgb(232, 246, 255), 0.5 },
+		{ 0.22, 0.36, 0.2, 0.07, INK, 0.5 },
+		{ 0.58, 0.36, 0.2, 0.07, INK, 0.5 },
+		{ 0.35, 0.5, 0.3, 0.32, INK, 0.5 },
+		{ 0.42, 0.67, 0.16, 0.12, rgb(250, 168, 150), 0.5 },
+		{ 0.02, 0.86, 0.96, 0.1, rgb(236, 244, 250), 0.5 },
+	},
+	KiteTree = {
+		{ 0.43, 0.5, 0.14, 0.42, rgb(122, 80, 48), 0.3 },
+		{ 0.16, 0.22, 0.68, 0.42, Theme.Leaf, 0.5 },
+		{ 0.19, 0.22, 0.03, 0.16, INK, 0.5 },
+		{ 0.1, 0.04, 0.22, 0.22, Theme.Food, 0.18 },
+		{ 0.74, 0.2, 0.03, 0.16, INK, 0.5 },
+		{ 0.64, 0.02, 0.22, 0.22, Theme.Sky, 0.18 },
+		{ 0.42, 0.32, 0.18, 0.18, Theme.Honey, 0.18 },
+		{ 0.08, 0.9, 0.84, 0.08, Theme.Leaf, 0.5 },
+	},
+	OpenHand = { -- of stone, with a biscuit in it
+		{ 0.24, 0.16, 0.12, 0.4, rgb(150, 158, 168), 0.5 },
+		{ 0.38, 0.08, 0.12, 0.44, rgb(150, 158, 168), 0.5 },
+		{ 0.52, 0.1, 0.12, 0.44, rgb(150, 158, 168), 0.5 },
+		{ 0.66, 0.2, 0.12, 0.36, rgb(150, 158, 168), 0.5 },
+		{ 0.06, 0.46, 0.26, 0.14, rgb(150, 158, 168), 0.5 },
+		{ 0.22, 0.42, 0.58, 0.46, rgb(163, 172, 180), 0.3 },
+		{ 0.4, 0.5, 0.22, 0.22, rgb(226, 170, 60), 0.5 },
+		{ 0.47, 0.57, 0.05, 0.05, rgb(122, 80, 48), 0.5 },
+		{ 0.02, 0.84, 0.96, 0.12, Theme.Leaf, 0.5 },
+	},
+	HollowTree = { -- with a front door
+		{ 0.24, 0.24, 0.52, 0.7, rgb(150, 96, 52), 0.2 },
+		{ 0.06, 0.02, 0.88, 0.42, Theme.Leaf, 0.5 },
+		{ 0.38, 0.5, 0.24, 0.3, rgb(82, 56, 40), 0.5 },
+		{ 0.38, 0.66, 0.24, 0.28, rgb(82, 56, 40), 0.05 },
+		{ 0.53, 0.72, 0.06, 0.06, Theme.Honey, 0.5 },
+		{ 0.1, 0.9, 0.8, 0.08, Theme.Leaf, 0.5 },
+	},
+	MoonMushrooms = { -- glowing in the night
+		{ 0.04, 0.04, 0.92, 0.92, rgb(58, 66, 110), 0.5 },
+		{ 0.62, 0.14, 0.2, 0.2, rgb(255, 240, 180), 0.5 },
+		{ 0.3, 0.52, 0.14, 0.32, rgb(236, 240, 244), 0.4 },
+		{ 0.16, 0.36, 0.42, 0.24, rgb(140, 232, 222), 0.5 },
+		{ 0.26, 0.42, 0.07, 0.07, rgb(232, 252, 248), 0.5 },
+		{ 0.42, 0.44, 0.06, 0.06, rgb(232, 252, 248), 0.5 },
+		{ 0.62, 0.62, 0.1, 0.22, rgb(236, 240, 244), 0.4 },
+		{ 0.52, 0.5, 0.3, 0.18, rgb(140, 232, 222), 0.5 },
+	},
+	SunOven = {
+		{ 0.34, 0.02, 0.32, 0.32, rgb(255, 205, 84), 0.5 },
+		{ 0.12, 0.3, 0.76, 0.6, rgb(196, 110, 72), 0.45 },
+		{ 0.12, 0.62, 0.76, 0.3, rgb(196, 110, 72), 0.12 },
+		{ 0.34, 0.5, 0.32, 0.36, INK, 0.5 },
+		{ 0.34, 0.7, 0.32, 0.22, INK, 0.05 },
+		{ 0.4, 0.74, 0.2, 0.14, rgb(236, 196, 140), 0.5 },
+		{ 0.04, 0.9, 0.92, 0.08, rgb(170, 84, 58), 0.5 },
+	},
+	EchoArch = { -- a red arch, and a hello that comes back smaller
+		{ 0.08, 0.08, 0.84, 0.86, rgb(200, 98, 66), 0.4 },
+		{ 0.08, 0.6, 0.84, 0.34, rgb(200, 98, 66), 0.05 },
+		{ 0.27, 0.28, 0.46, 0.5, Theme.Sky, 0.5 },
+		{ 0.27, 0.56, 0.46, 0.38, Theme.Sky, 0 },
+		{ 0.35, 0.44, 0.3, 0.07, PAPER, 0.5 },
+		{ 0.4, 0.58, 0.2, 0.07, PAPER, 0.5 },
+		{ 0.45, 0.72, 0.1, 0.07, PAPER, 0.5 },
+		{ 0.02, 0.9, 0.96, 0.08, rgb(170, 84, 58), 0.5 },
+	},
+	ShellThrone = { -- and the crab who rules from it
+		{ 0.14, 0.04, 0.72, 0.7, rgb(250, 190, 170), 0.5 },
+		{ 0.3, 0.12, 0.05, 0.5, rgb(226, 146, 128), 0.5 },
+		{ 0.475, 0.08, 0.05, 0.54, rgb(226, 146, 128), 0.5 },
+		{ 0.65, 0.12, 0.05, 0.5, rgb(226, 146, 128), 0.5 },
+		{ 0.04, 0.72, 0.92, 0.22, rgb(236, 214, 170), 0.5 },
+		{ 0.26, 0.56, 0.12, 0.1, Theme.Food, 0.5 },
+		{ 0.62, 0.56, 0.12, 0.1, Theme.Food, 0.5 },
+		{ 0.34, 0.52, 0.32, 0.22, Theme.Food, 0.5 },
+		{ 0.41, 0.46, 0.06, 0.1, INK, 0.5 },
+		{ 0.53, 0.46, 0.06, 0.1, INK, 0.5 },
+	},
+	Waystone = { -- a tall stone with a light in it
+		{ 0.28, 0.04, 0.44, 0.86, rgb(120, 132, 156), 0.35 },
+		{ 0.33, 0.09, 0.34, 0.76, rgb(150, 162, 186), 0.35 },
+		{ 0.39, 0.24, 0.22, 0.34, rgb(255, 244, 190), 0.5 },
+		{ 0.44, 0.3, 0.12, 0.22, rgb(255, 205, 84), 0.5 },
+		{ 0.1, 0.86, 0.8, 0.1, Theme.Leaf, 0.5 },
 	},
 	-- Where a building can stand
 	Inside = { -- a little door
@@ -756,6 +858,76 @@ local shapes: { [string]: { Shape } } = {
 		{ 0.18, 0.7, 0.64, 0.12, Theme.Honey, 0.4 },
 	},
 }
+
+-- A rune (RuneConfig): a dark standing stone, and on it the rune's sign in the colour it glows in on the golem. No
+-- rotation, as these stand in the book's list.
+local RUNE_STONE = {
+	{ 0.1, 0.03, 0.8, 0.94, rgb(58, 54, 78), 0.3 },
+	{ 0.15, 0.08, 0.7, 0.84, rgb(86, 80, 112), 0.28 },
+}
+local RUNE_SIGNS: { [string]: (color: Color3, pale: Color3) -> { Shape } } = {
+	-- A boot in full stride, and the wind behind it
+	Runner = function(color, pale)
+		return {
+			{ 0.46, 0.2, 0.18, 0.5, color, 0.3 },
+			{ 0.46, 0.56, 0.36, 0.18, color, 0.4 },
+			{ 0.44, 0.74, 0.4, 0.06, pale, 0.5 },
+			{ 0.2, 0.26, 0.2, 0.07, pale, 0.5 },
+			{ 0.24, 0.42, 0.16, 0.07, pale, 0.5 },
+			{ 0.2, 0.58, 0.2, 0.07, pale, 0.5 },
+		}
+	end,
+	-- A pick, head up, over the stones it broke
+	Digger = function(color, pale)
+		return {
+			{ 0.46, 0.2, 0.09, 0.56, pale, 0.4 },
+			{ 0.24, 0.18, 0.53, 0.13, color, 0.5 },
+			{ 0.24, 0.22, 0.1, 0.2, color, 0.5 },
+			{ 0.67, 0.22, 0.1, 0.2, color, 0.5 },
+			{ 0.26, 0.68, 0.14, 0.12, color, 0.4 },
+			{ 0.62, 0.7, 0.12, 0.1, color, 0.4 },
+		}
+	end,
+	-- A basket with a handle, full to the brim
+	Gatherer = function(color, pale)
+		return {
+			{ 0.3, 0.2, 0.4, 0.44, color, 0.5 },
+			{ 0.37, 0.27, 0.26, 0.4, rgb(86, 80, 112), 0.5 },
+			{ 0.3, 0.42, 0.12, 0.12, pale, 0.5 },
+			{ 0.44, 0.38, 0.12, 0.12, pale, 0.5 },
+			{ 0.58, 0.42, 0.12, 0.12, pale, 0.5 },
+			{ 0.24, 0.5, 0.52, 0.3, color, 0.3 },
+			{ 0.22, 0.48, 0.56, 0.08, pale, 0.5 },
+		}
+	end,
+	-- A cloud and what falls from it
+	Rain = function(color, pale)
+		return {
+			{ 0.24, 0.3, 0.24, 0.2, color, 0.5 },
+			{ 0.38, 0.18, 0.28, 0.28, color, 0.5 },
+			{ 0.56, 0.3, 0.2, 0.18, color, 0.5 },
+			{ 0.24, 0.36, 0.52, 0.14, color, 0.5 },
+			{ 0.3, 0.58, 0.08, 0.14, pale, 0.5 },
+			{ 0.46, 0.64, 0.08, 0.14, pale, 0.5 },
+			{ 0.62, 0.58, 0.08, 0.14, pale, 0.5 },
+		}
+	end,
+}
+-- Under the id of the found place that keeps the rune (DiscoveryConfig), which is what the card and the book ask for
+for id, rune in RuneConfig do
+	local sign = RUNE_SIGNS[id]
+	if sign then
+		local list: { Shape } = table.clone(RUNE_STONE)
+		table.move(sign(rune.Color, rune.Color:Lerp(PAPER, 0.55)), 1, 7, #list + 1, list)
+		shapes[rune.Discovery] = list
+	end
+end
+-- Every waystone looks the same
+for id, place in DiscoveryConfig do
+	if place.Waystone and shapes[id] == nil then
+		shapes[id] = shapes.Waystone
+	end
+end
 
 local Icons = {}
 

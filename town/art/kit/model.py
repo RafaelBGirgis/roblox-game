@@ -18,6 +18,14 @@ from mathutils.bvhtree import BVHTree
 from scipy.spatial import cKDTree
 
 
+# One palette for the golem and the land he walks on (agreed with art/golem). Use these before any colour of your own.
+ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#8b857d", "#aca69c", "#5d564d", "#40392f"
+MOSS, MOSS_TOP, MOSS_LOW = "#446b2c", "#5c8439", "#3f5c2a"
+LEAF, LEAF_TOP, LEAF_LOW = "#4d7434", "#84a047", "#2c4a2b"
+BARK, BARK_LOW = "#6b4c36", "#41301f"
+CALM = 0.84  # of the saturation of any colour that is painted
+
+
 class Mesh:
     def __init__(self, V, T, C=None, S=None):
         self.V, self.T = np.asarray(V, float).reshape(-1, 3), np.asarray(T, int).reshape(-1, 3)
@@ -288,17 +296,18 @@ def srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0.0031308) ** (1 / 2.4) - 0.055)
 
 
-def paint(mesh, colour, top=None, low=None, moss=None, joint=None, crack="#5f4a38", patchy=0.12, seed=0, mossy=0.55, sharp=42):
+def paint(mesh, colour, top=None, low=None, moss=None, joint=None, crack=CRACK, patchy=0.12, seed=0, mossy=0.55, sharp=42):
     """colour everywhere; `top` where the skin looks up and high, `low` towards the foot, `moss` on what lies flat, `crack` in joints.
     sharp: edges flatter than so many degrees look round; 85 for leaves, snow and bodies, 25 for cut stone and boards"""
     N, z = mesh.normals(), mesh.V[:, 2]
     high = (z - z.min()) / max(np.ptp(z), 1e-6)
     span = max(np.ptp(mesh.V, axis=0).max(), 1e-6)
-    C = np.tile(linear(colour), (len(z), 1))
+    calm = lambda text: (lambda c: c.mean() + (c - c.mean()) * CALM)(linear(text))
+    C = np.tile(calm(colour), (len(z), 1))
 
     def over(text, share):
         nonlocal C
-        C = C + (linear(text) - C) * np.clip(share, 0, 1)[:, None]
+        C = C + (calm(text) - C) * np.clip(share, 0, 1)[:, None]
 
     if low:
         over(low, (1 - high) ** 1.6)

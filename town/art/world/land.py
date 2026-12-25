@@ -2,7 +2,7 @@
 # set: WorldLand
 from model import *
 
-BEIGE = dict(colour="#b0957a", top="#dcc7a2", low="#836c59", moss="#86ad3e", crack="#5b4636", mossy=0.6)
+BEIGE = dict(colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, crack=CRACK, mossy=0.6)
 SLATE = dict(colour="#6f7a8a", top="#96a2b1", low="#485261", moss="#f5f8fc", crack="#333b48", mossy=0.66)
 RED = dict(colour="#b4583c", top="#d98a5c", low="#7e3a2c", moss="#c2a650", crack="#5a2a22", mossy=0.86)
 TILT = 5.0

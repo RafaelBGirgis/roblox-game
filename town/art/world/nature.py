@@ -3,9 +3,9 @@
 from model import *
 from model import _noise
 
-BARK, DARK = "#7b5236", "#4c3324"
-LEAF, SUNNY, DEEP = "#4f8a35", "#b4d455", "#2a5a33"
-STONE, PALE, FOOT, MOSS = "#a8947a", "#d6c4a2", "#6f6052", "#7da23f"
+DARK = BARK_LOW
+SUNNY, DEEP = LEAF_TOP, LEAF_LOW
+STONE, PALE, FOOT = ROCK, ROCK_TOP, ROCK_LOW
 GREEN = (LEAF, SUNNY, DEEP)
 
 

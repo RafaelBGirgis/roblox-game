@@ -23,7 +23,7 @@ export type Options = {
 local PATIENCE = 90 -- seconds until the plain shapes show
 local BATCH = 150 -- parts exchanged in one frame
 
-type Waiting = { Holder: Part, Set: string, Name: string, Scale: Vector3, Options: Options }
+type Waiting = { Holder: Part, Set: string, Name: string, Color: Color3, Options: Options }
 
 local Models = {}
 
@@ -70,7 +70,12 @@ local function exchange(set: string)
 		local holder = one.Holder
 		local mesh = Meshes.Get(set, one.Name)
 		if holder.Parent and mesh then
-			local part = fromMesh(mesh, Models.Data(set, one.Name), holder.CFrame, one.Scale, one.Options)
+			-- Whoever built it may have made the holder bigger or given it another colour since
+			local part = fromMesh(mesh, Models.Data(set, one.Name), holder.CFrame, Vector3.one, one.Options)
+			part.Size = holder.Size
+			if holder.Color ~= one.Color then
+				part.Color = holder.Color
+			end
 			part.Name = holder.Name
 			part.Transparency = one.Options.Transparency or 0
 			for key, value in holder:GetAttributes() do
@@ -131,7 +136,7 @@ local function put(
 		else
 			holder.Transparency = 1
 			holder:SetAttribute("Tint", options.Tint)
-			wait({ Holder = holder, Set = set, Name = name, Scale = scale, Options = options })
+			wait({ Holder = holder, Set = set, Name = name, Color = holder.Color, Options = options })
 		end
 		holder.Parent = parent
 		part = holder

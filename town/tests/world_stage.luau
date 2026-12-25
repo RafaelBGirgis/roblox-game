@@ -1,7 +1,6 @@
 -- Builds the whole overworld outside Roblox: the parts of World/*, and Terrain as a stand-in that keeps its voxels.
 local roblox = require("@lune/roblox")
 local Loader = require("./roblox_loader")
-Loader.Environment.task = require("@lune/task")
 
 local Stage = {}
 

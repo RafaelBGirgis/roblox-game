@@ -116,7 +116,8 @@ export type BattleEvent = {
 	-- "Shot" (From, BuildingId?, Look, Start, Velocity, Gravity, Seconds): clients draw it, the server decides what it hits,
 	-- "Hit" (From, To, Amount, Grid, BuildingId?, Position), "BuildingBroken" (To, BuildingId), "Down" (From?, To),
 	-- "Fell" (From?, To), "Back" (To), "RoundStart", "RoundEnd" (To = winner,
-	-- Reason? when it was won in another way than by points)
+	-- Reason? when it was won in another way than by points),
+	-- "Warn" (From, To, Reason = the move, Seconds until it lands): a big blow is coming for a player, see BattleSim.BigBlow
 	From: number?,
 	To: number?,
 	Amount: number?,

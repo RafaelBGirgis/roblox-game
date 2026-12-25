@@ -1,7 +1,7 @@
 """Pictures with Blender's Cycles. sheet: models side by side. As a program: a piece of the world.
 
     lune run tests/preview/world_view.luau /tmp/a.json X Z RADIUS Home
-    python3 art/kit/picture.py /tmp/a.json /tmp/a.jpg "eyeX,+55,eyeZ,lookX,+15,lookZ[,fov]" ["..."] [--size 1280x720] [--samples 24] [--haze 1500]
+    python3 art/kit/picture.py /tmp/a.json /tmp/a.jpg "eyeX,+55,eyeZ,lookX,+15,lookZ[,fov]" ["..."] [--size 1280x720] [--samples 24] [--haze 1500] [--golem X,Z,SCALE,TURN]
 
 Coordinates are the game's; a height with a plus counts from the ground.
 """
@@ -64,7 +64,7 @@ def place(me, frame=None, tint=(1, 1, 1)):
     return o
 
 
-def light(size, samples, sky=("#dbe6ea", "#7fb4d8"), haze=0):
+def light(size, samples, sky=("#f1e9d8", "#6fb0e6"), haze=0):
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = samples, True, 4
@@ -72,7 +72,7 @@ def light(size, samples, sky=("#dbe6ea", "#7fb4d8"), haze=0):
     s.render.resolution_x, s.render.resolution_y = size
     s.view_settings.view_transform = "AgX"
     s.view_settings.look = "AgX - Punchy"
-    s.view_settings.exposure = 0.6
+    s.view_settings.exposure = 0.55
     s.render.image_settings.file_format = "JPEG"
     s.render.image_settings.quality = 92
     w = bpy.data.worlds.new("w")
@@ -87,9 +87,9 @@ def light(size, samples, sky=("#dbe6ea", "#7fb4d8"), haze=0):
     n.links.new(at.outputs["Generated"], split.inputs[0])
     n.links.new(split.outputs[2], ramp.inputs[0])
     n.links.new(ramp.outputs[0], back.inputs[0])
-    back.inputs[1].default_value = 0.75
+    back.inputs[1].default_value = 1.05
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.data.color = 4.2, math.radians(3), (1, 0.88, 0.7)
+    sun.data.energy, sun.data.angle, sun.data.color = 6.0, math.radians(2), (1, 0.9, 0.74)
     sun.rotation_euler = (math.radians(56), math.radians(6), math.radians(-42))
     bpy.context.collection.objects.link(sun)
     if haze:
@@ -186,7 +186,24 @@ def flat(key, shape, mat):
     return data(key, V, T, C, mat, split.N)
 
 
-def world(path, out, views, size, samples, haze):
+def golem(x, y, z, scale, turn_, solid):
+    """A sculpted Fieldstone golem standing at x, y, z, looking along turn_ degrees; /tmp/body.json is from tests/preview/body_dump.luau"""
+    rest = json.load(open("/tmp/body.json"))["Poses"]["Rest"]
+    rows = re.findall(r'(\w+) = \{ On = "(\w+)", At = v\(([^)]*)\), Size = v\(([^)]*)\)', open(f"{TOWN}/src/shared/Config/GolemMeshData/Fieldstone.luau").read())
+    put, low = [], 9.0
+    for name, on, at, size in rows:
+        at, size = (np.array([float(v) for v in t.split(",")]) for t in (at, size))
+        V, T, C, N = stored("GolemFieldstone", name)
+        V = V * size + at + np.array(rest[on][:3])
+        low = min(low, V[:, 1].min())
+        put.append((name, V, T, C, N))
+    r = math.radians(turn_)
+    spin = np.array(((math.cos(r), 0, math.sin(r)), (0, 1, 0), (-math.sin(r), 0, math.cos(r))))
+    for name, V, T, C, N in put:
+        place(data(name, flip((V - (0, low, 0)) @ spin.T * scale + (x, y, z)), T, C, solid, flip(N @ spin.T)))
+
+
+def world(path, out, views, size, samples, haze, golems=()):
     s = json.load(open(path))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     solid, neon = vertex_material("solid"), vertex_material("neon", 2.5)
@@ -226,6 +243,8 @@ def world(path, out, views, size, samples, haze):
     def ground(x, z):
         return H[int(np.clip(round((z - s["z"]) / step), 0, side - 1)), int(np.clip(round((x - s["x"]) / step), 0, side - 1))]
 
+    for x, z, scale, turned in golems:
+        golem(x, ground(x, z), z, scale, turned, solid)
     for n, view in enumerate(views):
         w = view.split(",")
         at = [float(v) for v in w]
@@ -237,7 +256,7 @@ def world(path, out, views, size, samples, haze):
 
 
 if __name__ == "__main__":
-    args, views, size, samples, haze = sys.argv[1:], [], (1280, 720), 24, 0
+    args, views, golems, size, samples, haze = sys.argv[1:], [], [], (1280, 720), 24, 0
     path, out = args.pop(0), args.pop(0)
     while args:
         a = args.pop(0)
@@ -245,8 +264,10 @@ if __name__ == "__main__":
             size = tuple(int(v) for v in args.pop(0).split("x"))
         elif a == "--samples":
             samples = int(args.pop(0))
+        elif a == "--golem":  # X,Z,SCALE,TURN
+            golems.append([float(v) for v in args.pop(0).split(",")])
         elif a == "--haze":
             haze = float(args.pop(0))
         else:
             views.append(a)
-    world(path, out, views, size, samples, haze)
+    world(path, out, views, size, samples, haze, golems)

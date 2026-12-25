@@ -6,9 +6,9 @@ from model import _noise
 WALL, WALL_LOW = "#f0e3c6", "#b7a487"
 ROOF, ROOF_TOP, ROOF_LOW = "#c9503c", "#ee8158", "#8c3329"
 BEAM = "#6b4630"
-STONE, STONE_TOP, STONE_LOW, MOSS = "#b3a288", "#d9c8a6", "#7a6a59", "#7da23f"
+STONE, STONE_TOP, STONE_LOW = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOOD_TOP, WOOD_LOW = "#a67c4e", "#cfa972", "#6d4c30"
-LEAF, SUNNY, DEEP = "#4f8a35", "#a6cb52", "#2f5f33"
+SUNNY, DEEP = LEAF_TOP, LEAF_LOW
 LAMP = "#ffd98a"
 
 

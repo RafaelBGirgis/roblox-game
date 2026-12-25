@@ -3,7 +3,7 @@
 from model import *
 from model import _noise
 
-STONE, LIGHT, FOOT, MOSS = "#b9a487", "#dccaa6", "#77634f", "#7da23f"
+STONE, LIGHT, FOOT = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOODLOW, ROOF, ROOFTOP = "#8a5f3c", "#553a28", "#c9553f", "#e68a5c"
 
 
