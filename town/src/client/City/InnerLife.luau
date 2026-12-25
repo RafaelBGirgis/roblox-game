@@ -505,6 +505,18 @@ function InnerLife.Step(id: GridId, handle: Kit.Handle, view: Land.View, level: 
 	end
 end
 
+-- How many parts its creatures have now
+function InnerLife.Count(handle: Kit.Handle): number
+	local state = states[handle]
+	local total = 0
+	if state then
+		for _, creature in state.Creatures do
+			total += #creature.Parts
+		end
+	end
+	return total
+end
+
 -- Forgets a cave that is taken down. Its parts go with its model; here they go at once.
 function InnerLife.Drop(handle: Kit.Handle)
 	local state = states[handle]

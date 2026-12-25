@@ -548,32 +548,6 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	end
 	Land.Breathe(memo, 60)
 
-	if level >= 3 then
-		-- A few broad humps where the rock is still whole, so that it never looks like a wall somebody built
-		for row = 4, rows - 2, 6 do
-			for column = 5, columns - 3, 8 do
-				local c = column + (row // 6) % 2 * 4
-				local whole = c <= columns - 3
-				for r = row - 2, row + 2 do
-					for k = c - 3, c + 3 do
-						whole = whole and open[r * wide + k] == 0
-					end
-				end
-				local seed = row * 31 + c
-				if not whole or again(`l{seed}`, "") then
-					continue
-				end
-				b:Add(
-					"Ellipsoid",
-					Vector3.new(between(seed + 1, 5, 7) * CELL, between(seed, 3, 4) * CELL, 0.05),
-					at(x(c), (row - 0.5) * CELL, faceAt(shape, row * CELL) + 0.004, 0, 0, between(seed + 4, -12, 12)),
-					layer(row):Lerp(if seed % 2 == 0 then WHITE else kind.Dark, 0.07),
-					stone
-				)
-			end
-		end
-	end
-
 	-- Treasure beside the hollows
 	local secrets = Land.Secrets(view.TownId, view.Id)
 	for cell, secret in secrets do

@@ -50,9 +50,12 @@ Events (KingdomEvent): `"Found"` (Grid, Id = PlaceId, Amount = the first cell, C
 - This thread: `Shared/Inner.luau`, `Config/InnerConfig.luau`, `tests/inner_test.luau`, `tests/preview/inner_map.*`, this file, and the
   small hooks in `Sim/Kingdom/Digging`, `Economy`, `Life`, `Save`, `KingdomTypes`, `KingdomPatch`, `RemoteConfig`, `TownService`
   (agreed with their owners).
-- Drawing: `client/City/InnerLand.luau` (rock colours, seams, hints, found places, creatures), called from `CaveLand.Draw`.
+- Drawing: `client/City/InnerLand.luau` (rock colours, seams, hints, found places, the heart's glow), called from `CaveLand.Draw`; one
+  file per kind of place and one for the hints in `client/City/Inner/` (`InnerTypes` is their contract); `client/City/InnerLife.luau`
+  (creatures, called from `CityRenderer.Step`); colours and counts in `Config/InnerStyle`. Pictures: `tests/preview/inner.luau`, `inner.mjs`.
+  Test: `lune run tests/inner_life.luau`.
 - Screens (digging thread): rock and warmth in the planning tools, the heart's card.
 
 ## Not done yet
 
-Creatures in the caves; stranger things in the third layer; the heart's own screen; golem health from the heart in fights and the Deep.
+Stranger things in the third layer; the heart's own screen; golem health from the heart in fights and the Deep.

@@ -2,8 +2,8 @@
 -- What the golem is made of inside, as one sees it (INNER.md): the colours of the rock, hints of what is hidden in it, the
 -- places that have been found, and the heart as it grows. Called by CaveLand.Draw, in its space and with its keys.
 --
--- The rock stays calm: its large blocks take the colour of the ground rock of their layer, and seams are flat, round patches
--- on the face, so that they show what is where without showing the cells.
+-- The rock stays calm: its large blocks take the colour of the ground rock of their layer, and seams are leaning slabs on
+-- the face, so that they show what is where without showing the cells.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -100,6 +100,7 @@ local function seams(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolea
 	local kinds: { [number]: number } = {}
 	local names: { [number]: InnerConfig.RockId } = {}
 	for row = 1, rows do
+		Land.Breathe(cave.Memo, 8)
 		for column = 1, columns do
 			if not open(column, row) then
 				local rock, layer = Inner.Rock(view.TownId, view.Id, Grid.Cell(view.Id, turned(view.Id, column), row))
@@ -170,11 +171,22 @@ local function seams(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolea
 		local y = ((rect.R1 + rect.R2 - 1 + top - low) / 2) * CELL
 		local spot = at(x, y, cave.Face(y))
 		local color = blend(rock, rect.Kind % 4, cave.Kind.Stone, InnerStyle.SeamShare)
-		b:Add(
-			"Ellipsoid",
-			Vector3.new((wide + left + right) * CELL, (high + low + top) * CELL, 0.02),
-			spot,
-			color:Lerp(if seed % 2 == 0 then WHITE else BLACK, between(seed, 0, 0.05)),
+		-- A slab that leans, so that its edges sink into the rock here and there and no two look alike
+		local long, tall = (wide + left + right) * CELL, (high + low + top) * CELL
+		b:Block(
+			long * 0.95,
+			tall * 0.95,
+			0.05,
+			spot
+				* at(
+					0,
+					0,
+					0.018,
+					math.clamp(0.45 / tall, 0.6, 5) * (if hash(seed + 2) > 0.5 then 1 else -1),
+					math.clamp(0.45 / long, 0.6, 5) * (if hash(seed + 3) > 0.5 then 1 else -1),
+					between(seed + 4, -9, 9) / math.max(1, wide / high, high / wide)
+				),
+			color:Lerp(if seed % 2 == 0 then WHITE else BLACK, between(seed, 0, 0.06)),
 			{ Level = 1, Material = cave.Kind.Material }
 		)
 		if shines and glow then
@@ -336,12 +348,14 @@ function InnerLand.Sign(view: Land.View): string
 	if inner == nil then
 		return ""
 	end
+	-- Asked every frame, so it does not look at the rock itself
 	local found: { string } = {}
-	for _, spot in Inner.Spots(view.TownId, view.Id) do
-		if inner.Found[spot.Key] then
-			table.insert(found, spot.Key)
+	for key in inner.Found do
+		if string.find(key, view.Id, 1, true) == 1 then
+			table.insert(found, key)
 		end
 	end
+	table.sort(found)
 	return `{inner.Heart}|{table.concat(found, ",")}`
 end
 
