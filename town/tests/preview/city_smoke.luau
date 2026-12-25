@@ -647,6 +647,78 @@ Renderer.SetState(host, state)
 run(4)
 check("after respawning")
 
+-- A sculpted golem ---------------------------------------------------------------------------------------------------------
+
+-- Its shell comes later than the first picture of the land and brings its own rock under the decks: then the land draws
+-- itself again without earth, boulders and drips. Grass, roads and the meadow over the rim (lips) stay as they are.
+do
+	local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
+	local Kit = Loader.Require("src/client/Town/Kit.luau")
+	local SKIRT = { earth = true, rim = true, moss = true, hair = true, roots = true }
+	-- Parts of a deck by the first letters of their keys
+	local function kinds(id, level, sculpted)
+		local b = Kit.Sketch()
+		DeckLand.Draw(b, {
+			Id = id,
+			Cells = state.Land[id].Cells,
+			Found = "",
+			TownId = ME,
+			Taken = {},
+			Paved = true,
+			Stands = {},
+			Sculpted = sculpted,
+		}, level)
+		local found = {}
+		for _, spec in b.Specs do
+			local kind = string.match(spec.Key, "^%a+")
+			found[kind] = (found[kind] or 0) + 1
+		end
+		return found
+	end
+	local skirts = {}
+	for _, id in { "LeftShoulder", "RightShoulder", "Crown", "Back" } do
+		skirts[id] = {}
+		for level = 1, 4 do
+			local plain, bare = kinds(id, level, false), kinds(id, level, true)
+			local gone = 0
+			for kind, number in plain do
+				if SKIRT[kind] then
+					assert(bare[kind] == nil, `{id}, level {level}: a sculpted golem still has {kind}`)
+					gone += number
+				else
+					assert(bare[kind] == number, `{id}, level {level}: {bare[kind] or 0} of {number} {kind} are left`)
+				end
+			end
+			assert(gone > 0 and plain.root and plain.g and (level < 2 or plain.lip), `{id}, level {level}: too little`)
+			skirts[id][level] = gone
+		end
+	end
+	-- The renderer notices the shell by itself
+	for _, id in { "LeftShoulder", "Crown" } do
+		host.Golem:SetAttribute("Sculpted", nil)
+		Renderer.SetFocus(id)
+		run(4)
+		local before = parts(id)
+		host.Golem:SetAttribute("Sculpted", true)
+		run(1)
+		local after = parts(id)
+		local gone, new = 0, 0
+		for key, number in before do
+			gone += math.max(0, number - (after[key] or 0))
+		end
+		for key, number in after do
+			new += math.max(0, number - (before[key] or 0))
+		end
+		assert(new == 0, `{id}: {new} parts look different under a sculpted shell`)
+		assert(table.find(skirts[id], gone), `{id}: {gone} parts went under a sculpted shell`)
+		print(`{id} under a sculpted shell: {gone} parts of earth, boulders and drips went, nothing else changed`)
+	end
+	check("under a sculpted shell")
+	host.Golem:SetAttribute("Sculpted", nil)
+	Renderer.SetFocus(nil)
+	run(3)
+end
+
 -- Other golems ---------------------------------------------------------------------------------------------------------------
 
 local neighbourState = Maps.State(Grid, CityConfig, Maps.Full, OTHER)

@@ -142,13 +142,6 @@ local function layers(field: Field, has: Land.Has): { { Tier: number, Up: number
 	end
 	return result
 end
--- A stroke on one terrace
-local function flatStroke(field: Field, stroke: Hills.Stroke, up: number, each: (frame: CFrame, long: number) -> ())
-	Hills.Drape(stroke, function(column, row)
-		return on(field, column, row) + Vector3.new(0, up, 0)
-	end, field.Rise, each, true)
-end
-
 -- Reading ------------------------------------------------------------------------------------------------------------
 
 -- "X" or "Z": the way a bridge leads over the water on this road cell; nil for a road on land. A road may be four wide.
@@ -391,8 +384,280 @@ local function fall(b: Kit.Sketch, field: Field, side: number, line: number, fir
 	end
 end
 
+-- A stream that falls over two steps or more, in the lines `Line` to `Last` along X or Z: From is its last cell on top, To
+-- the one it falls into, By the way from one to the other; Flats begin at the first brim.
+type Chute = {
+	Along: string,
+	Line: number,
+	Last: number,
+	From: number,
+	To: number,
+	By: number,
+	Steps: number,
+	Flats: { Hills.Flat },
+	Sign: string,
+}
+
+-- The chutes of a deck, and which cells lie under them (all but their first and last ones)
+local function chutesOf(field: Field): ({ Chute }, { [number]: boolean })
+	local found: { Chute } = {}
+	local under: { [number]: boolean } = {}
+	if field.Peak == nil then
+		return found, under
+	end
+	for _, along in { "X", "Z" } do
+		local alongX = along == "X"
+		local most = if alongX then field.Columns else field.Rows
+		for line = 1, if alongX then field.Rows else field.Columns do
+			local function wet(i: number): boolean
+				return field.Water(if alongX then i else line, if alongX then line else i)
+			end
+			local function high(i: number): number
+				return field.Rise(if alongX then i else line, if alongX then line else i)
+			end
+			for _, by in { 1, -1 } do
+				-- `from` is the last cell of a level where it begins to fall
+				local from = if by == 1 then 1 else most
+				while from >= 1 and from <= most do
+					local to = from + by
+					if not (wet(from) and wet(to) and high(to) < high(from)) then
+						from = to
+						continue
+					end
+					local flats: { Hills.Flat } = { { T0 = 0, T1 = 0, H = high(from) } }
+					local start = to
+					while true do
+						-- The level that begins at `start`, and whether it falls again soon
+						local stop = start
+						while wet(stop + by) and high(stop + by) == high(start) do
+							stop += by
+						end
+						local wide = math.abs(stop - start) + 1
+						local clear = wide <= MOUNTAIN.ChuteFlat and wet(stop + by) and high(stop + by) < high(start)
+						for i = start, stop, by do
+							clear = clear
+								and field.Bridge[if alongX
+										then (line - 1) * field.Columns + i
+										else (i - 1) * field.Columns + line]
+									== nil
+						end
+						local at = math.abs(start - from) - 1
+						if not clear then
+							table.insert(flats, { T0 = at, T1 = at + MOUNTAIN.FallRun, H = high(start) })
+							break
+						end
+						table.insert(flats, { T0 = at, T1 = at + wide, H = high(start) })
+						start = stop + by
+					end
+					if #flats > 2 then
+						local sign = `{from}.{start}`
+						for _, flat in flats do
+							sign ..= `.{flat.H}`
+						end
+						table.insert(found, {
+							Along = along,
+							Line = line,
+							Last = line,
+							From = from,
+							To = start,
+							By = by,
+							Steps = #flats - 1,
+							Flats = flats,
+							Sign = sign,
+						})
+					end
+					from = start
+				end
+			end
+		end
+	end
+	-- The longest first; where two cross, the other one falls step by step
+	table.sort(found, function(a: Chute, c: Chute): boolean
+		if a.Steps ~= c.Steps then
+			return a.Steps > c.Steps
+		elseif a.Along ~= c.Along then
+			return a.Along < c.Along
+		elseif a.Line ~= c.Line then
+			return a.Line < c.Line
+		end
+		return a.From < c.From
+	end)
+	local kept: { Chute } = {}
+	for _, chute in found do
+		local cells: { number } = {}
+		local clear = true
+		for i = chute.From + chute.By, chute.To - chute.By, chute.By do
+			local cell = if chute.Along == "X"
+				then (chute.Line - 1) * field.Columns + i
+				else (i - 1) * field.Columns + chute.Line
+			clear = clear and not under[cell]
+			table.insert(cells, cell)
+		end
+		if not clear then
+			continue
+		end
+		for _, cell in cells do
+			under[cell] = true
+		end
+		-- Side by side with one that falls just the same they are one broad stream
+		local joined = false
+		for _, other in kept do
+			if other.Along == chute.Along and other.Last == chute.Line - 1 and other.Sign == chute.Sign then
+				other.Last = chute.Line
+				joined = true
+				break
+			end
+		end
+		if not joined then
+			table.insert(kept, chute)
+		end
+	end
+	return kept, under
+end
+
+-- The sheets of a chute, and its banks. `foam` says whether it ends in still water.
+local function chuteOf(b: Kit.Sketch, field: Field, chute: Chute, foam: boolean)
+	local alongX = chute.Along == "X"
+	local lines = chute.Last - chute.Line + 1
+	local across = (chute.Line + chute.Last) / 2
+	-- From the first brim; Z points down the stream
+	local brim = chute.From + chute.By / 2
+	local start = CFrame.new(
+		if alongX then px(field, brim) else px(field, across),
+		field.Y + field.Lift + WATER_TOP,
+		if alongX then pz(field, across) else pz(field, brim)
+	) * CFrame.Angles(0, if alongX then chute.By * math.pi / 2 elseif chute.By > 0 then 0 else math.pi, 0)
+	local wide = lines * CELL
+	local broader = if field.Level < 2 then 0.003 else -0.003
+	local count = math.abs(chute.To - chute.From) - 1 -- of the cells under it
+	-- Dry stretches on either side: from and to, in cells from the brim
+	local shores: { { X: number, A: number, Z: number } } = {}
+	if field.Level >= 2 then
+		for _, line in { chute.Line - 1, chute.Last + 1 } do
+			local first: number? = nil
+			for i = 1, count + 1 do
+				local cell = chute.From + chute.By * i
+				local c, r = if alongX then cell else line, if alongX then line else cell
+				if i <= count and plain(field, c, r) and not field.Water(c, r) then
+					first = first or i
+				elseif first then
+					local place = Vector3.new(px(field, c), 0, pz(field, r))
+					table.insert(shores, { X = math.sign(start:PointToObjectSpace(place).X), A = first - 1, Z = i - 1 })
+					first = nil
+				end
+			end
+		end
+	end
+	Hills.Lay(
+		chute.Flats,
+		MOUNTAIN.ChuteOver,
+		MOUNTAIN.ChutePoke,
+		MOUNTAIN.FallRun,
+		MOUNTAIN.FallRun,
+		function(t0, h0, t1, h1)
+			local lift = if t1 - t0 > 1 then MOUNTAIN.ChutePoke / 2 else 0
+			local from, to = Vector3.new(0, h0 + lift, t0 * CELL), Vector3.new(0, h1 + lift, t1 * CELL)
+			local long = (to - from).Magnitude
+			local frame = start
+				* CFrame.new((from + to) / 2)
+				* CFrame.Angles(math.atan2(h0 - h1, (t1 - t0) * CELL), 0, 0)
+			local thick, tall = MOUNTAIN.ChuteThick, MOUNTAIN.BankTall
+			-- Never as wide as the cells: its side would lie in the plane of a riser and flicker
+			b:Block(wide + broader, thick, long + 0.004, frame * at(0, -thick / 2, 0), COLORS.Water, SHINE)
+			for _, shore in shores do
+				local a, z = math.max(shore.A, t0), math.min(shore.Z, t1)
+				if z - a > 0.05 then
+					local bank = LandStyle.BankNarrow
+					b:Block(
+						bank + MOUNTAIN.BankOut,
+						tall,
+						(z - a) / (t1 - t0) * long + 0.004,
+						frame
+							* at(
+								shore.X * (wide / 2 + MOUNTAIN.BankOut / 2 - bank / 2),
+								LandStyle.BankTop - WATER_TOP - tall / 2,
+								((a + z) / 2 - (t0 + t1) / 2) / (t1 - t0) * long
+							),
+						COLORS.Sand,
+						ON
+					)
+				end
+			end
+			if field.Level >= 4 then
+				-- A lighter streak down it
+				local seed = brim * 31 + across * 7 + t0
+				b:Block(
+					0.007,
+					0.01,
+					long * 0.7,
+					frame * at(between(seed, -0.3, 0.3) * wide, -0.004, 0),
+					COLORS.Shallow,
+					ON
+				)
+			end
+		end
+	)
+	if foam and field.Level >= 3 then
+		local last = chute.Flats[#chute.Flats]
+		b:Blob(wide * 0.94, 0.024, CELL * 0.5, start * at(0, last.H + 0.002, last.T1 * CELL), COLORS.Foam, ON)
+	end
+end
+
+-- From far away every straight stretch of `has` is one long thing, or a few where the mountain bends under it
+local function afar(
+	field: Field,
+	has: Land.Has,
+	each: (key: string, sign: string, frame: CFrame, wide: number, long: number) -> ()
+)
+	for _, rect in Land.Rects(field.Columns, field.Rows, has) do
+		local w, d = rect.C2 - rect.C1 + 1, rect.R2 - rect.R1 + 1
+		if w * d < MOUNTAIN.AfarCells then
+			continue
+		end
+		local alongX = w > d
+		local c, r = (rect.C1 + rect.C2) / 2, (rect.R1 + rect.R2) / 2
+		local stroke: Hills.Stroke = if alongX
+			then { C1 = rect.C1, R1 = r, C2 = rect.C2, R2 = r }
+			else { C1 = c, R1 = rect.R1, C2 = c, R2 = rect.R2 }
+		local start = CFrame.new(on(field, stroke.C1, stroke.R1))
+			* CFrame.Angles(0, if alongX then math.pi / 2 else 0, 0)
+		Hills.Lay(Hills.Flats(stroke, field.Rise, 0.5), math.huge, MOUNTAIN.AfarPoke, 0.4, 0.4, function(t0, h0, t1, h1)
+			local deep = (t1 - t0) * CELL
+			each(
+				`{cellOf(field, rect.C1, rect.R1)}.{t0}`,
+				`{rect.C2}.{rect.R2}.{t1}`,
+				start
+					* CFrame.new(0, (h0 + h1) / 2 + MOUNTAIN.AfarPoke / 2, (t0 + t1) / 2 * CELL)
+					* CFrame.Angles(math.atan2(h0 - h1, deep), 0, 0),
+				(if alongX then d else w) * CELL,
+				math.sqrt(deep * deep + (h1 - h0) ^ 2) + 0.01
+			)
+		end)
+	end
+end
+
 local function water(b: Kit.Sketch, field: Field)
 	local wet = field.Water
+	if field.Peak and field.Level < 1 then
+		afar(field, wet, function(key, sign, frame, wide, long)
+			if again(b, field, `w{key}`, sign) then
+				return
+			end
+			b:Block(wide, 0.05, long, frame * at(0, 0.004 - 0.025, 0), COLORS.Water, SHINE)
+		end)
+		return
+	end
+	local chutes, under = chutesOf(field)
+	local function covered(column: number, row: number): boolean
+		return under[(row - 1) * field.Columns + column] == true
+	end
+	-- On a mountain only as thick as it stands over the terrace, so that nothing of it lies in the plane of a riser
+	-- From afar as deep as a step, and a little wider: its side is the fall down to the next one
+	local thick = if field.Peak == nil
+		then 0.03
+		elseif field.Level >= 2 then WATER_TOP + field.Lift - 0.0004
+		else MOUNTAIN.ChuteThick
+	local more = if field.Peak and field.Level < 2 then 0.003 else 0
 	local function level(column: number, row: number): boolean
 		return wet(column, row) and not hilly(field, column, row)
 	end
@@ -415,7 +680,7 @@ local function water(b: Kit.Sketch, field: Field)
 	local kinds: { [number]: number } = {}
 	for row = 1, field.Rows do
 		for column = 1, field.Columns do
-			if level(column, row) then
+			if level(column, row) and not covered(column, row) then
 				kinds[(row - 1) * field.Columns + column] = 1 + terrace(field, column, row)
 			end
 		end
@@ -428,17 +693,57 @@ local function water(b: Kit.Sketch, field: Field)
 			continue
 		end
 		b:Block(
-			(rect.C2 - rect.C1 + 1) * CELL,
-			0.03,
-			(rect.R2 - rect.R1 + 1) * CELL,
+			(rect.C2 - rect.C1 + 1) * CELL + more,
+			thick,
+			(rect.R2 - rect.R1 + 1) * CELL + more,
 			at(
 				(px(field, rect.C1) + px(field, rect.C2)) / 2,
-				field.Y + rect.Kind - 1 + (if field.Level < 1 then 0.004 else WATER_TOP + field.Lift) - 0.015,
+				field.Y + rect.Kind - 1 + (if field.Level < 1 then 0.004 else WATER_TOP + field.Lift) - thick / 2,
 				(pz(field, rect.R1) + pz(field, rect.R2)) / 2
 			),
 			COLORS.Water,
 			SHINE
 		)
+	end
+	-- Where the sheets of a chute hang over, nothing falls from step to step
+	local slid: { [number]: boolean } = {}
+	local fallsOn: { [number]: boolean } = {} -- cells where a chute begins
+	for _, chute in chutes do
+		for line = chute.Line, chute.Last do
+			for i = chute.From, chute.To - chute.By, chute.By do
+				local c, r = if chute.Along == "X" then i else line, if chute.Along == "X" then line else i
+				local side = if chute.Along == "X"
+					then (if chute.By > 0 then 2 else 4)
+					else (if chute.By > 0 then 3 else 1)
+				slid[((r - 1) * field.Columns + c) * 4 + side] = true
+				if i == chute.From then
+					fallsOn[(r - 1) * field.Columns + c] = true
+				end
+			end
+		end
+	end
+	for _, chute in chutes do
+		local alongX = chute.Along == "X"
+		local still = not fallsOn[if alongX
+			then (chute.Line - 1) * field.Columns + chute.To
+			else (chute.To - 1) * field.Columns + chute.Line]
+		-- Beside it the shore may change
+		local shore = ""
+		for _, line in { chute.Line - 1, chute.Last + 1 } do
+			for i = chute.From, chute.To, chute.By do
+				shore ..= if wet(if alongX then i else line, if alongX then line else i) then "w" else "."
+			end
+		end
+		if
+			not again(
+				b,
+				field,
+				`C{chute.Along}{chute.Line}.{chute.From}.{chute.By}`,
+				`{chute.Last}.{chute.Sign}{still}{shore}`
+			)
+		then
+			chuteOf(b, field, chute, still)
+		end
 	end
 	if field.Level < 1 then
 		return
@@ -482,71 +787,91 @@ local function water(b: Kit.Sketch, field: Field)
 			end
 		end
 	end
-	-- From terrace to terrace it falls, down the riser
-	if field.Peak then
-		Land.Breathe(field.Memo, 210)
-		for row = 1, field.Rows do
-			for column = 1, field.Columns do
-				if not wet(column, row) then
-					continue
-				end
-				local high = terrace(field, column, row)
-				for side = 1, 4 do
-					local ox, oz = Land.OutX[side], Land.OutZ[side]
-					if not wet(column + ox, row + oz) then
-						continue
-					end
-					local low = terrace(field, column + ox, row + oz)
-					if low >= high or again(b, field, `F{cellOf(field, column, row)}.{side}`, `{low}`) then
-						continue
-					end
-					-- At the edge, Z points out over the lower water
-					local out = CFrame.new(
-						px(field, column) + ox * CELL / 2,
-						field.Y + field.Lift + WATER_TOP,
-						pz(field, row) + oz * CELL / 2
-					) * CFrame.Angles(0, math.atan2(ox, oz), 0)
-					-- A slanting sheet of water; only where a stream stops falling is there foam
-					local wide, down = CELL * MOUNTAIN.Fall, high - low
-					local run = CELL * MOUNTAIN.FallRun
+	-- From terrace to terrace it falls, down the riser: a slanting sheet
+	local function step(side: number, line: number, first: number, last: number, high: number, low: number)
+		local ox, oz = Land.OutX[side], Land.OutZ[side]
+		local alongX = side % 2 == 1
+		local cell = cellOf(field, if alongX then first else line, if alongX then line else first)
+		-- Only where a stream stops falling is there foam
+		local still = true
+		for i = first, last do
+			for next = 1, 4 do
+				local c = (if alongX then i else line) + ox + Land.OutX[next]
+				local r = (if alongX then line else i) + oz + Land.OutZ[next]
+				still = still and not (wet(c, r) and terrace(field, c, r) < low)
+			end
+		end
+		if again(b, field, `F{cell}.{side}`, `{last}.{high}.{low}.{still}`) then
+			return
+		end
+		local middle = (first + last) / 2
+		-- At the edge, Z points out over the lower water
+		local out = CFrame.new(
+			px(field, if alongX then middle else line) + ox * CELL / 2,
+			field.Y + field.Lift + WATER_TOP,
+			pz(field, if alongX then line else middle) + oz * CELL / 2
+		) * CFrame.Angles(0, math.atan2(ox, oz), 0)
+		local wide, down = (last - first + MOUNTAIN.Fall) * CELL, high - low
+		local run = CELL * MOUNTAIN.FallRun
+		b:Wedge(
+			wide,
+			down + 0.004,
+			run,
+			out * at(0, low + down / 2 - 0.002, run / 2 - 0.002, 0, 180, 0),
+			COLORS.Water,
+			SHINE
+		)
+		if still and field.Level >= 4 then
+			b:Blob(wide * 1.02, 0.024, CELL * 0.45, out * at(0, low + 0.002, run), COLORS.Foam, ON)
+		end
+		if field.Level >= 4 then
+			-- Here and there a lighter streak down it
+			for i = first, last do
+				local seed = (cell + i - first) * 4 + side
+				if hash(seed * 1.7) > 0.5 then
 					b:Wedge(
-						wide,
+						CELL * 0.19,
 						down + 0.004,
 						run,
-						out * at(0, low + down / 2 - 0.002, run / 2 - 0.002, 0, 180, 0),
-						COLORS.Water,
-						SHINE
+						out
+							* at(
+								(i - middle + between(seed, -0.25, 0.25)) * CELL * (if alongX then -oz else ox),
+								low + down / 2 + 0.001,
+								run / 2 - 0.002,
+								0,
+								180,
+								0
+							),
+						COLORS.Shallow,
+						ON
 					)
-					if field.Level < 3 then
-						continue
+				end
+			end
+		end
+	end
+	if field.Peak and field.Level >= 2 then
+		Land.Breathe(field.Memo, 210)
+		for side = 1, 4 do
+			local ox, oz = Land.OutX[side], Land.OutZ[side]
+			local alongX = side % 2 == 1
+			for line = 1, if alongX then field.Rows else field.Columns do
+				-- As far as it falls equally deep side by side, it is one fall
+				local first, high, low = 0, 0, 0
+				for i = 1, (if alongX then field.Columns else field.Rows) + 1 do
+					local c, r = if alongX then i else line, if alongX then line else i
+					local falls = wet(c, r)
+						and wet(c + ox, r + oz)
+						and not slid[((r - 1) * field.Columns + c) * 4 + side]
+						and not (covered(c, r) and covered(c + ox, r + oz))
+					local top = if falls then terrace(field, c, r) else 0
+					local foot = if falls then terrace(field, c + ox, r + oz) else 0
+					falls = falls and foot < top
+					if first > 0 and not (falls and top == high and foot == low) then
+						step(side, line, first, i - 1, high, low)
+						first = 0
 					end
-					local further = false
-					for next = 1, 4 do
-						local c, r = column + ox + Land.OutX[next], row + oz + Land.OutZ[next]
-						further = further or (wet(c, r) and terrace(field, c, r) < low)
-					end
-					if not further then
-						b:Blob(wide * 1.1, 0.024, CELL * 0.5, out * at(0, low + 0.004, run), COLORS.Foam, ON)
-					end
-					local seed = cellOf(field, column, row) * 4 + side
-					if field.Level >= 4 and hash(seed * 1.7) > 0.5 then
-						-- Here and there a lighter streak down it
-						b:Wedge(
-							wide * 0.22,
-							down + 0.004,
-							run,
-							out
-								* at(
-									between(seed, -0.25, 0.25) * wide,
-									low + down / 2 + 0.001,
-									run / 2 - 0.002,
-									0,
-									180,
-									0
-								),
-							COLORS.Shallow,
-							ON
-						)
+					if falls and first == 0 then
+						first, high, low = i, top, foot
 					end
 				end
 			end
@@ -570,10 +895,12 @@ local function water(b: Kit.Sketch, field: Field)
 	Land.Breathe(field.Memo, 60)
 	-- A corner is cut off as far as the water is wide there: a stream one cell wide keeps flowing round its bends
 	local broad = if field.Level >= 3 then LandStyle.BankWide else LandStyle.BankWideFar
-	local tall = LandStyle.GrassThick
+	-- On a mountain a bank is a thin lip that hangs a little over the riser: in its plane the two would flicker
+	local tall = if field.Peak then MOUNTAIN.BankTall else LandStyle.GrassThick
+	local out = if field.Peak then MOUNTAIN.BankOut else 0
 	-- A strip of sand `bank` wide along the water and, close up, shallow water beside it
 	local function strip(frame: CFrame, long: number, seed: number, bank: number, bare: boolean?)
-		b:Block(long, tall, bank, frame * at(0, LandStyle.BankTop - tall / 2, -bank / 2), COLORS.Sand, ON)
+		b:Block(long, tall, bank + out, frame * at(0, LandStyle.BankTop - tall / 2, (out - bank) / 2), COLORS.Sand, ON)
 		if field.Level >= 4 and not bare then
 			local wide = if bank < broad
 				then LandStyle.ShallowsNarrow
@@ -581,7 +908,11 @@ local function water(b: Kit.Sketch, field: Field)
 			b:Block(long, 0.01, wide, frame * at(0, WATER_TOP - 0.003, -bank - wide / 2), COLORS.Shallow, ON)
 		end
 	end
-	for _, layer in layers(field, wet) do
+	local function open(column: number, row: number): boolean
+		return wet(column, row) and not covered(column, row)
+	end
+	for _, layer in layers(field, open) do
+		local meadow = if field.Peak and layer.Tier > 0 then Hills.Meadow(field.Peak, layer.Tier) else LAND.Grass
 		Land.Breathe(field.Memo, 210)
 		local edges, cuts = Land.Edge(
 			field.Columns,
@@ -592,6 +923,17 @@ local function water(b: Kit.Sketch, field: Field)
 			end,
 			LandStyle.CornerCut,
 			function(column, row, x, z)
+				-- Not across a step: the meadow over the corner would stick out into the air
+				if
+					field.Peak
+					and (
+						terrace(field, column + x, row) ~= layer.Up
+						or terrace(field, column, row + z) ~= layer.Up
+						or terrace(field, column + x, row + z) ~= layer.Up
+					)
+				then
+					return 0.001
+				end
 				return if layer.Has(column - x, row - z) then LandStyle.CornerCut else 1
 			end
 		)
@@ -652,6 +994,9 @@ local function water(b: Kit.Sketch, field: Field)
 			end
 		end
 		for _, cut in cuts do
+			if cut.Size < 0.01 then
+				continue
+			end
 			-- Meadow over the corner, with the bank along its slope
 			local leg = cut.Size * CELL
 			local long, deep = leg * math.sqrt(2), leg / math.sqrt(2)
@@ -667,7 +1012,7 @@ local function water(b: Kit.Sketch, field: Field)
 				continue
 			end
 			if inland then -- and not over the brink
-				b:Block(long, tall, deep, corner * at(0, -tall / 2 - 0.001, -deep / 2), LAND.Grass, ON)
+				b:Block(long, tall, deep, corner * at(0, -tall / 2 - 0.001, -deep / 2), meadow, ON)
 			end
 			-- No shallows across the bend of a narrow stream: they would lie right over it
 			strip(corner * CFrame.new(0, 0, -deep), long + bank * 0.8, cut.C * 31 + cut.R, bank, bank < broad)
@@ -679,12 +1024,12 @@ local function water(b: Kit.Sketch, field: Field)
 	-- Ripples, and water lilies here and there
 	for row = 1, field.Rows do
 		for column = 1, field.Columns do
-			if field.Char(column, row) ~= WATER then
+			if field.Char(column, row) ~= WATER or covered(column, row) then
 				continue
 			end
 			local cell = cellOf(field, column, row)
 			local dice = hash(cell * 1.93)
-			if dice > 0.88 then
+			if dice > (if field.Level >= 4 then 0.88 else 0.94) then
 				local wide = wet(column - 1, row) and wet(column + 1, row)
 				if not again(b, field, `r{cell}`, `{wide}`) then
 					b:Block(
@@ -744,6 +1089,7 @@ local function roads(b: Kit.Sketch, field: Field)
 	local function road(column: number, row: number): boolean
 		return char(column, row) == ROAD
 	end
+	local deep = if field.Peak and level < 2 then 0.07 else 0.03 -- a slant from afar is as thick as it stands over the ground
 	local top = if view.Paved then COLORS.Paved else COLORS.Road
 	local edge = if view.Paved then COLORS.PavedEdge else COLORS.RoadEdge
 	local wide = CELL * 0.88
@@ -792,38 +1138,84 @@ local function roads(b: Kit.Sketch, field: Field)
 	local function square(column: number, row: number): boolean
 		return inside[cellOf(field, column, row)] == true
 	end
-	for _, layer in layers(field, road) do
-		Land.Breathe(field.Memo, 210)
-		for _, stroke in Hills.Strokes(field.Columns, field.Rows, layer.Has, square) do
-			-- Rows of the whole grid in the key: the terraces of the back have roads in the same places
-			local key = `p{stroke.C1}.{field.First + stroke.R1}.{stroke.C2}.{field.First + stroke.R2}`
-			if again(b, field, key, "") then
-				continue
-			end
-			-- A little further than it is long, so that the pieces join up at a bend and on a slope
-			local slants = stroke.C1 ~= stroke.C2 and stroke.R1 ~= stroke.R2
-			local bends = slants or stroke.C1 % 1 + stroke.C2 % 1 + stroke.R1 % 1 + stroke.R2 % 1 > 0
-			local past = wide * (if bends then 0.42 else 1)
-			local lift = LandStyle.RoadTop - (if slants then 0.0006 else 0)
-			local function piece(frame: CFrame, long: number)
-				b:Block(wide, 0.03, long + past, frame * at(0, lift - 0.015, 0), top, ON)
-				if kerbs then
-					b:Block(wide + 0.01, 0.03, long + past + 0.01, frame * at(0, lift - 0.02, 0), edge, ON)
-				end
-			end
-			if field.Peak then
-				flatStroke(field, stroke, layer.Up, piece)
-			else
-				drape(field, stroke, piece)
+	local slopes: { [number]: boolean } = {} -- where a lane climbs, by the upper cell and the side
+	Land.Breathe(field.Memo, 210)
+	for _, stroke in Hills.Strokes(field.Columns, field.Rows, road, square) do
+		local slants = stroke.C1 ~= stroke.C2 and stroke.R1 ~= stroke.R2
+		local bends = slants or stroke.C1 % 1 + stroke.C2 % 1 + stroke.R1 % 1 + stroke.R2 % 1 > 0
+		local past = wide * (if bends then 0.42 else 1)
+		local flats: { Hills.Flat }? = nil
+		if field.Peak then
+			flats = Hills.Flats(stroke, field.Rise, past / 2 / CELL, function(c1, r1, c2, r2)
+				local up = field.Rise(c1, r1) > field.Rise(c2, r2)
+				local c, r = if up then c1 else c2, if up then r1 else r2
+				local dc, dr = (if up then c2 else c1) - c, (if up then r2 else r1) - r
+				local side = if dr < 0 then 1 elseif dc > 0 then 2 elseif dr > 0 then 3 else 4
+				slopes[cellOf(field, c, r) * 4 + side] = true
+			end)
+		end
+		-- Rows of the whole grid in the key: the terraces of the back have roads in the same places
+		local key = `p{stroke.C1}.{field.First + stroke.R1}.{stroke.C2}.{field.First + stroke.R2}`
+		if again(b, field, key, "") then
+			continue
+		end
+		-- A little further than it is long, so that the pieces join up at a bend and on a slope
+		local lift = LandStyle.RoadTop - (if slants then 0.0006 else 0)
+		local function piece(frame: CFrame, long: number)
+			b:Block(wide, deep, long, frame * at(0, lift - deep / 2, 0), top, ON)
+			if kerbs then
+				b:Block(wide + 0.01, 0.03, long + 0.01, frame * at(0, lift - 0.02, 0), edge, ON)
 			end
 		end
+		if flats == nil then
+			drape(field, stroke, function(frame, long)
+				piece(frame, long + past)
+			end)
+			continue
+		end
+		local dc, dr = stroke.C2 - stroke.C1, stroke.R2 - stroke.R1
+		local cells = math.sqrt(dc * dc + dr * dr)
+		-- From its beginning, Z along it
+		local start = CFrame.new(on(field, stroke.C1, stroke.R1))
+			* CFrame.Angles(0, if cells > 0 then math.atan2(dc, dr) else math.pi / 2, 0)
+		Hills.Lay(
+			flats,
+			MOUNTAIN.RoadOver[math.max(level, 1)],
+			if level < 2 then MOUNTAIN.RoadPoke else 0.001,
+			MOUNTAIN.RoadRun,
+			CityPeopleConfig.StairRun,
+			function(t0, h0, t1, h1)
+				local far, tall = (t1 - t0) * CELL, math.abs(h1 - h0)
+				if tall < 1e-4 then
+					piece(start * CFrame.new(0, h0, (t0 + t1) / 2 * CELL), far + 0.004)
+				elseif t1 - t0 <= MOUNTAIN.RoadRun + 0.01 then
+					-- One step: solid down to the ground
+					local frame = start
+						* CFrame.new(0, math.min(h0, h1) + lift, (t0 + t1) / 2 * CELL)
+						* CFrame.Angles(0, if h1 > h0 then 0 else math.pi, 0)
+					b:Wedge(wide, tall, far, frame * at(0, tall / 2, 0), top, ON)
+					if kerbs then
+						b:Wedge(wide + 0.01, tall, far, frame * at(0, tall / 2 - 0.005, 0), edge, ON)
+					end
+				else
+					piece(
+						start
+							* CFrame.new(
+								0,
+								(h0 + h1) / 2 + (if level < 2 then MOUNTAIN.RoadPoke / 2 else 0),
+								(t0 + t1) / 2 * CELL
+							)
+							* CFrame.Angles(math.atan2(h0 - h1, far), 0, 0),
+						math.sqrt(far * far + tall * tall) + 0.004
+					)
+				end
+			end
+		)
 	end
-	-- Stairs where a road climbs to the next terrace: they stand in the lower cell
+	-- Where a square lies across a step: a slope for each of its cells. They stand in the lower ones
 	if field.Peak and level >= 2 then
 		Land.Breathe(field.Memo, 210)
-		local treads = MOUNTAIN.Stairs[level - 1]
-		local broad = CELL * MOUNTAIN.StairWide
-		local run = CELL * CityPeopleConfig.StairRun
+		local run = CELL * MOUNTAIN.RoadRun
 		for row = 1, field.Rows do
 			for column = 1, field.Columns do
 				if not road(column, row) then
@@ -832,7 +1224,7 @@ local function roads(b: Kit.Sketch, field: Field)
 				local high = terrace(field, column, row)
 				for side = 1, 4 do
 					local ox, oz = Land.OutX[side], Land.OutZ[side]
-					if not road(column + ox, row + oz) then
+					if not road(column + ox, row + oz) or slopes[cellOf(field, column, row) * 4 + side] then
 						continue
 					end
 					local low = terrace(field, column + ox, row + oz)
@@ -844,23 +1236,8 @@ local function roads(b: Kit.Sketch, field: Field)
 						field.Y + low,
 						pz(field, row) + oz * CELL / 2
 					) * CFrame.Angles(0, math.atan2(ox, oz), 0)
-					-- Where the people climb (Walks): from the foot, StairRun out on the lower cell, to the brim
-					local tall = high - low + LandStyle.RoadTop
-					if treads <= 1 then
-						b:Wedge(broad, tall, run, out * at(0, tall / 2, run / 2, 0, 180, 0), top:Lerp(edge, 0.3), ON)
-						continue
-					end
-					for tread = 1, treads do
-						local up = tall * tread / treads
-						b:Block(
-							broad,
-							up,
-							run / treads,
-							out * at(0, up / 2, (treads - tread + 0.5) / treads * run),
-							if tread % 2 == 1 then top else top:Lerp(edge, 0.3),
-							ON
-						)
-					end
+					local tall = high - low
+					b:Wedge(wide, tall, run, out * at(0, LandStyle.RoadTop + tall / 2, run / 2, 0, 180, 0), top, ON)
 				end
 			end
 		end
@@ -1025,6 +1402,15 @@ local function walls(b: Kit.Sketch, field: Field)
 		return char(column, row) == STONE or gate(column, row) or towered(column, row)
 	end
 	local high, wide = WALL.Height * CELL, WALL.Width * CELL
+	if field.Peak and level < 1 then
+		afar(field, wall, function(key, sign, frame, broad, long)
+			if again(b, field, `m{key}`, sign) then
+				return
+			end
+			b:Block(broad * WALL.Width, high + 0.06, long, frame * at(0, high / 2 - 0.03, 0), COLORS.Wall, ON)
+		end)
+		return
+	end
 	local runs: { Run } = {}
 	for _, layer in layers(field, wall) do
 		for _, run in runsOf(field, layer.Has) do
@@ -1075,7 +1461,9 @@ local function walls(b: Kit.Sketch, field: Field)
 		end
 		b:Block(wide * 1.35, 0.018, long, frame * at(0, high - 0.002, 0), COLORS.WallTop, ON)
 		if level >= 3 then
-			b:Block(wide * 1.2, 0.05, long, frame * at(0, 0.01, 0), COLORS.WallDark, ON)
+			if level >= 4 or field.Peak == nil then
+				b:Block(wide * 1.2, 0.05, long, frame * at(0, 0.01, 0), COLORS.WallDark, ON)
+			end
 			-- Battlements
 			local step = if level >= 4 then CELL * 1.7 else CELL * 3
 			local count = math.max(1, math.floor(long / step + 0.5))
@@ -1132,7 +1520,9 @@ local function walls(b: Kit.Sketch, field: Field)
 			b:Blob(size * 1.06, size * 1.9, size * 1.06, at(x, foot + tall + 0.02, z), COLORS.TowerRoof, ON)
 			if level >= 3 then
 				b:Ball(0.02, at(x, foot + tall + 0.02 + size * 0.95, z), COLORS.TowerTip, ON)
-				b:Drum(size * 1.12, 0.05, at(x, foot + 0.015, z), COLORS.WallDark, ON)
+				if level >= 4 or field.Peak == nil then
+					b:Drum(size * 1.12, 0.05, at(x, foot + 0.015, z), COLORS.WallDark, ON)
+				end
 			end
 			if level >= 4 then
 				for i, angle in { 20, 140, 260 } do
@@ -1670,22 +2060,54 @@ local function lips(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 	end
 end
 
--- The stone base under every building on a slope, as deep as the lowest ground at its edge. On a mountain a building
--- that stands across a step has masonry under it down to the lowest terrace it covers, with a darker foot.
+-- The side (see Land) of a building's base where the ground is lowest and free all along, or 0
+local function downhill(view: View, peak: Hills.Peak, stand: Land.Stand, least: number): number
+	for side = 1, 4 do
+		local alongX = side % 2 == 1
+		local line = if side == 1
+			then stand.R1 - 1
+			elseif side == 2 then stand.C2 + 1
+			elseif side == 3 then stand.R2 + 1
+			else stand.C1 - 1
+		local low, open = false, true
+		for i = if alongX then stand.C1 else stand.R1, if alongX then stand.C2 else stand.R2 do
+			local c, r = if alongX then i else line, if alongX then line else i
+			if c < 1 or c > peak.Columns or r < 1 or r > peak.Rows then
+				open = false
+				break
+			end
+			local cell = Grid.Cell(view.Id, c, r)
+			open = open
+				and string.byte(view.Cells, cell) == 46
+				and view.Taken[cell] == nil
+				and not Grid.IsWay(view.Id, cell)
+				and peak.Tier[cell] <= least + 1
+			low = low or peak.Tier[cell] <= least
+		end
+		if open and low then
+			return side
+		end
+	end
+	return 0
+end
+
+-- The stone base under every building on a slope, as deep as the lowest ground at its edge. On a mountain the terrace
+-- reaches out under a building that stands across a step, so that it seems to grow out of the slope.
 local function stands(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
 	local peak = Hills.Peak(view.Id, memo)
 	for _, stand in view.Stands or {} do
 		local column, row = Grid.At(view.Id, stand.Plot)
 		local high = Grid.Rise(view.Id, column, row)
 		local low = high
+		local tier: number, least: number = 0, math.huge
 		if peak then
 			for r = stand.R1, stand.R2 do
 				for c = stand.C1, stand.C2 do
-					local rise = Grid.Rise(view.Id, c, r)
-					low = math.min(low, rise)
-					high = math.max(high, rise)
+					local t: number = peak.Tier[Grid.Cell(view.Id, c, r)]
+					tier, least = math.max(tier, t), math.min(least, t)
 				end
 			end
+			high, low = peak.Up[tier], peak.Up[least]
 		else
 			for _, c in { stand.C1 - 0.5, column, stand.C2 + 0.5 } do
 				for _, r in { stand.R1 - 0.5, row, stand.R2 + 0.5 } do
@@ -1694,28 +2116,45 @@ local function stands(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?
 			end
 		end
 		if high - low > 0.008 and level >= 1 then
-			if Land.Again(b, memo, `s{stand.Plot}`, `{stand.C1}.{stand.C2}.{stand.R1}.{stand.R2}`) then
+			local bank = if peak and level >= 3 and tier - least >= 2 then downhill(view, peak, stand, least) else 0
+			if Land.Again(b, memo, `s{stand.Plot}`, `{stand.C1}.{stand.C2}.{stand.R1}.{stand.R2}.{bank}`) then
 				continue
 			end
 			local a, z = Land.Spot(view.Id, stand.C1, stand.R1), Land.Spot(view.Id, stand.C2, stand.R2)
 			local tall = high - low + 0.02
-			local fit = if peak then MOUNTAIN.MasonryFit else 0.96
+			local fit = if peak then MOUNTAIN.StandFit else 0.96
 			local w, d = z.X - a.X + CELL * fit, z.Z - a.Z + CELL * fit
 			local middle = CFrame.new((a.X + z.X) / 2, a.Y + high + 0.004 - tall / 2, (a.Z + z.Z) / 2)
 			if peak == nil then
 				b:Block(w, tall, d, middle, LandStyle.Hills.StandColor, ON)
 				continue
 			end
-			b:Block(w, tall, d, middle, MOUNTAIN.Masonry, ON)
-			if level >= 3 then
-				-- Moss has grown up its foot
-				local foot = tall * MOUNTAIN.MasonryFootHigh
+			-- Turf as on the terrace it belongs to, with a thin course of stone round its brim
+			b:Block(w, tall, d, middle, Hills.Meadow(peak, tier), ON)
+			if bank > 0 then
+				-- Where nothing is built at its foot, the meadow runs down from it
+				local ox, oz = Land.OutX[bank], Land.OutZ[bank]
+				local alongX = bank % 2 == 1
+				local up = (high - low) * MOUNTAIN.StandBank[1]
+				local deep = CELL * MOUNTAIN.StandBank[2]
+				b:Wedge(
+					if alongX then w else d,
+					up,
+					deep,
+					CFrame.new(middle.X + ox * w / 2, a.Y + low + up / 2 - 0.002, middle.Z + oz * d / 2)
+						* CFrame.Angles(0, math.atan2(-ox, -oz), 0)
+						* CFrame.new(0, 0, -deep / 2 + 0.001),
+					Hills.Meadow(peak, tier - 1),
+					ON
+				)
+			elseif level >= 4 or (level >= 3 and tier - least >= 2) then
+				local more = CELL * (MOUNTAIN.CourseFit - MOUNTAIN.StandFit)
 				b:Block(
-					w + 0.008,
-					foot,
-					d + 0.008,
-					CFrame.new(middle.X, a.Y + low + foot / 2 - 0.004, middle.Z),
-					MOUNTAIN.MasonryFoot,
+					w + more,
+					MOUNTAIN.CourseHigh,
+					d + more,
+					middle * CFrame.new(0, tall / 2 - MOUNTAIN.CourseUnder - MOUNTAIN.CourseHigh / 2, 0),
+					MOUNTAIN.Course,
 					ON
 				)
 			end
@@ -1752,6 +2191,8 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 		end
 		Hills.Mountain(b, view.Id, level, memo, function(cell: number): boolean
 			return string.byte(cells, cell) == 46 and taken[cell] == nil and not ways[cell]
+		end, function(cell: number): boolean
+			return string.byte(cells, cell) == WATER
 		end)
 	end
 	stands(b, view, level, memo)

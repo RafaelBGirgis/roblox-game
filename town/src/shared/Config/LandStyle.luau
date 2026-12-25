@@ -83,6 +83,7 @@ local LandStyle = {
 		Steep = 0.022, -- a slope from cell to cell from which rock shows
 		StandColor = rgb(176, 166, 150), -- the base under a building on a slope
 		EdgeEvery = 0.2,
+		EdgeCoarse = { 2.6, 1.35, 1 }, -- times that at level 2, 3, 4
 		EdgeOut = { 0.02, 0.1 }, -- how far the meadow hangs over a deck's edge
 	},
 	-- The terraced mountains of shoulders and crown (GridConfig.Mountains). Lengths in body units unless cells are named.
@@ -91,9 +92,9 @@ local LandStyle = {
 		Darker = 0.05, -- each step below the summit: this much towards moss
 		Shade = 0.1, -- and every other step this much more, so that the steps can be told apart
 		Far = { 0.66, 0.8 }, -- at level 0 a terrace is a dome: where on it (of 1) the next one begins, and the summit ends
-		Chunk = 4, -- cells of a riser that are dressed as one
+		Chunk = 5, -- cells of a riser that are dressed as one
 		-- Share of them where a grass bank slants down, as long as nothing is built at its foot (level 2, 3, 4)
-		Banks = { 0.3, 0.5, 0.7 },
+		Banks = { 0.18, 0.5, 0.7 },
 		BankDeep = { 0.55, 0.85 }, -- cells
 		BankFar = { 0.9, 1.3 }, -- where the second row from the riser is free as well
 		BankHigh = { 0.8, 1 }, -- of the step
@@ -103,18 +104,39 @@ local LandStyle = {
 		Lips = { 0.85, 0.75 }, -- dice over this: meadow rolls over the brim of a bank (level 3, level 4)
 		LipOut = 0.014,
 		Notch = { 0.55, 0.95 }, -- how high (of the step) the meadow is that cuts off a corner
-		Notches = { 4, 3, 2 }, -- every so many corners have one (level 2, 3, 4)
+		Notches = { 0, 3, 2 }, -- every so many corners have one (level 2, 3, 4; 0 is none)
 		Grove = 7, -- cells: trees stand in groups about this far apart
 		GroveFrom = 0.55, -- dice of a group's place over this: trees
 		GroveTree = 0.5, -- and of a spot in it
-		Stairs = { 1, 1, 2 }, -- treads where a road climbs a step, by level of detail 2, 3, 4; one is a ramp
-		StairWide = 0.8, -- of a cell
+		Open = { 9, 3 }, -- at level 1 and 2 a step is a few slabs, round ones at level 1: so many of its cells may stay a step too low
+		SlabOver = 8, -- and a round one at level 1 reaches over fewer lower cells than this
+		-- A road over the steps is one slant, as long as nobody on it would wade deeper in it than this (levels 1 to 4). The
+		-- people climb a step within CityPeopleConfig.StairRun and walk level to the next, so close up there is a slope for
+		-- each step. At level 1 the deck is far away and nobody can be told apart
+		RoadOver = { 0.085, 0.02, 0.02, 0.02 },
+		RoadPoke = 0.016, -- how far a brim may stand out of such a slant at level 1
+		RoadRun = 0.6, -- cells from a riser to the foot of a road's slope
 		Fall = 0.86, -- of a cell: how wide water falls from terrace to terrace
 		FallRun = 0.4, -- of a cell: how far out it lands
-		Masonry = rgb(148, 150, 124), -- the base of a building that stands across a step
-		MasonryFit = 0.88, -- of a cell: how much of the outermost cells it fills
-		MasonryFoot = rgb(106, 138, 80), -- the moss at its foot
-		MasonryFootHigh = 0.55, -- of the base
+		-- A stream that falls over two steps or more runs in slanting sheets over their brims: level stretches between them may
+		-- be this many cells long, and the sheet this high over the ground
+		ChuteFlat = 2,
+		ChuteOver = 0.045,
+		ChutePoke = 0.005,
+		ChuteThick = 0.07,
+		-- At level 0 water and walls are long straight pieces: shorter ones than so many cells are left out, and the ground may
+		-- stand out so far
+		AfarCells = 5,
+		AfarPoke = 0.1,
+		BankTall = 0.016, -- the sand along water: a lip on the brim of a terrace, and how far it hangs over
+		BankOut = 0.0015,
+		-- Under a building that stands across a step the terrace reaches out, as wide as this share of its outermost cells
+		StandFit = 0.95,
+		StandBank = { 0.8, 0.95 }, -- grass that runs down from it: how high (of the base) and how far out (cells)
+		Course = rgb(190, 182, 160), -- or a course of stone round its brim: as wide as this, how high, how far below it
+		CourseFit = 1.01,
+		CourseHigh = 0.014,
+		CourseUnder = 0.008,
 	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
