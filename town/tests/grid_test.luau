@@ -236,9 +236,14 @@ return function(h)
 	end)
 
 	test("a building across a step stands on its highest cell, on a base down to the lowest", function()
+		local bare = fresh()
+		for id in GridConfig.Mountains do
+			bare.Open[id] = true
+			bare.Land[id].Cells = string.gsub(bare.Land[id].Cells, "r", ".") -- without the first street
+		end
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
-			local level, across, steep = 0, 0, 0
+			local level, terrace, across, steep = 0, 0, 0, 0
 			for cell = 1, Grid.Count(id) do
 				local column, row = Grid.At(id, cell)
 				for _, kind in { "House", "Keep", "Lantern" } do
@@ -254,18 +259,25 @@ return function(h)
 						expect(stand.Y).toBeNear(config.Center.Y + high, 1e-9)
 						expect(Grid.Foot(id, kind, cell, turn)).toBeNear(high - low, 1e-9)
 						check(stand.Y >= place.Y - 1e-9, `{id} {column}, {row}: {kind} sinks`)
-						if kind == "House" and turn == 0 then
+						if kind == "House" and turn == 0 and Grid.Fits(bare, id, kind, cell, turn) then
 							level += if high == low then 1 else 0
+							terrace += if high == low and low > 0 then 1 else 0
 							local step = mountain.Tiers[2].Up - mountain.Tiers[1].Up
-							steep += if high - low > 3 * step + 1e-9 then 1 else 0
+							steep += if high - low > 2 * step + 1e-9 then 1 else 0
 							across += if high > low then 1 else 0
 						end
 					end
 				end
 			end
-			-- With seven low steps most houses stand across one or two of them; never across more than three
-			check(across > 50 and level >= 15, `{id}: {level} places for a house are level, {across} across a step`)
-			check(steep == 0, `{id}: {steep} places for a house lie across more than three steps`)
+			-- With seven low steps most houses stand across one or two of them, never across more. Who wants level ground
+			-- finds it: 130 places on the shoulders, most on the flat ground and 21 on the summit, 114 on the crown,
+			-- on the summit and the wide fourth tier. A tenth less is a change of the land worth a thought.
+			check(across > 500 and level >= 100, `{id}: {level} places for a house are level, {across} across a step`)
+			check(terrace >= 18, `{id}: only {terrace} level places on the mountain itself`)
+			check(steep == 0, `{id}: {steep} places for a house lie across more than two steps`)
+			print(
+				`    {id}: {level} level places for a house, {terrace} of them on the mountain, {across} across steps`
+			)
 			expect(Grid.Foot(id, "House", 1, 0)).toBe(0)
 			check(mountain.Tiers[1].Up > 0)
 		end

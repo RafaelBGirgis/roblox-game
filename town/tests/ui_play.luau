@@ -728,8 +728,39 @@ local function playPlans()
 		end
 		return sum
 	end
-	-- A free place for a thing that the player can see and touch, away from the keys on the view
-	local function free(kind, taken, fromColumn)
+	-- A free place for a thing that the player can see and touch, away from the keys on the view. A phone shows few
+	-- cells, fewer still up a mountain, where the ground is nearer the eye: when all in view is taken, the player
+	-- slides the land with a finger, towards the middle of the deck, and looks again.
+	local free
+	local function slide(kind, taken, fromColumn, slides)
+		local room = City.Layout().Free
+		local middle = Vector2.new(room.X + room.W / 2 + 55, room.Y + room.H / 2)
+		local info = Grid.Of(ID)
+		local goal = pixel(ID, Grid.Cell(ID, info.Columns // 2, info.Rows // 2)) - middle
+		local way = goal.Unit * -math.min(goal.Magnitude, 60)
+		-- Two fingers: one alone would carry what is in hand
+		local fingers = {}
+		for index, from in { middle - Vector2.new(30, 0), middle + Vector2.new(30, 0) } do
+			fingers[index] = { Event = event(Enum.UserInputType.Touch, from), From = from }
+			input.InputBegan:Fire(fingers[index].Event, false)
+		end
+		frames(1)
+		for step = 1, 4 do
+			for _, finger in fingers do
+				local at = finger.From + way * step / 4
+				finger.Event.Position = Vector3.new(at.X, at.Y, 0)
+				input.InputChanged:Fire(finger.Event, false)
+			end
+			frames(1)
+		end
+		for _, finger in fingers do
+			finger.Event.UserInputState = Enum.UserInputState.End
+			input.InputEnded:Fire(finger.Event, false)
+		end
+		frames(30)
+		return free(kind, taken, fromColumn, slides + 1)
+	end
+	function free(kind, taken, fromColumn, slides)
 		local room = City.Layout().Free
 		local info = Grid.Of(ID)
 		for row = 3, info.Rows - 2 do
@@ -754,7 +785,7 @@ local function playPlans()
 				end
 			end
 		end
-		return nil
+		return if (slides or 0) < 3 then slide(kind, taken, fromColumn, slides or 0) else nil
 	end
 	-- Puts back what is in hand and closes any card, and leaves the view open
 	local function calm()

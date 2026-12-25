@@ -1194,6 +1194,86 @@ return function(h)
 		end
 	end)
 
+	-- Saves from before the mountains: what stood on level ground stands on steps now, and nothing may be taken down
+	test("a save with anything anywhere on the decks loads unchanged on the mountains", function()
+		local kinds = {}
+		for kind, config in CityConfig do
+			if config.Place ~= "Cave" and not config.OnlyOne and kind ~= "Gatehouse" then
+				table.insert(kinds, kind)
+			end
+		end
+		table.sort(kinds)
+		local across = {} -- how many buildings lie across so many steps
+		for seed = 1, 4 do
+			local roll = 7919 * seed
+			local function dice(sides)
+				roll = roll * 48271 % 2147483647
+				return roll % sides + 1
+			end
+			local state = fresh(4)
+			for id in state.Open do
+				state.Open[id] = true
+			end
+			for _, id in Grid.Ids do
+				if Grid.Of(id).Kind == "Deck" then
+					local cells = string.split(Grid.Start(id), "")
+					for cell, now in cells do
+						if now == "." and not Grid.IsWay(id, cell) then
+							-- Every cell is painted the first time, so that nothing can be built, then fewer and fewer
+							local side = dice(3 * 8 ^ (seed - 1))
+							cells[cell] = if side <= 3 then string.sub("rw#", side, side) else "."
+						end
+					end
+					state.Land[id].Cells = table.concat(cells)
+					for cell = 1, Grid.Count(id) do
+						local kind, turn = kinds[dice(#kinds)], dice(4) - 1
+						if #state.Buildings < 380 and Grid.Fits(state, id, kind, cell, turn) then
+							table.insert(state.Buildings, {
+								Id = state.NextId,
+								Kind = kind,
+								Grid = id,
+								Plot = cell,
+								Turn = turn,
+								Level = 1,
+								Health = 1,
+								Progress = 1,
+								Work = 0,
+								Stock = 0,
+								Rise = if kind == "House" then 0 else nil,
+							})
+							state.NextId += 1
+							local low, high = math.huge, 0
+							for _, under in Grid.Footprint(id, kind, cell, turn) do
+								low, high = math.min(low, Grid.Tier(id, under)), math.max(high, Grid.Tier(id, under))
+							end
+							across[high - low] = (across[high - low] or 0) + 1
+						end
+					end
+				end
+			end
+			local data = KingdomSim.Export(state)
+			assertStorable(data)
+			local back = KingdomSim.Import(data, 4, "Test")
+			expect(#back.Buildings).toBe(#state.Buildings)
+			local again = KingdomSim.Export(back)
+			same(data.State.Land, again.State.Land, "land")
+			same(data.State.Buildings, again.State.Buildings, "buildings")
+			same(data.State.Goods, again.State.Goods, "goods") -- nothing was paid back
+			for _, id in Grid.Ids do
+				expect(back.Land[id].Cells).toBe(state.Land[id].Cells)
+			end
+			run(back, 5)
+			expect(#back.Buildings).toBe(#state.Buildings)
+		end
+		for steps = 0, 3 do -- only the biggest reach across three
+			check(
+				(across[steps] or 0) > (if steps < 3 then 20 else 0),
+				`{across[steps]} buildings across {steps} steps`
+			)
+		end
+		print(`    across 0 to 3 steps: {across[0]}, {across[1]}, {across[2]}, {across[3]} buildings`)
+	end)
+
 	test("damaged saves never crash and never give a broken kingdom", function()
 		local good = rich(fresh(4))
 		place(good, "House", "Chest")

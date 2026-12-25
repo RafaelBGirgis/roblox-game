@@ -36,11 +36,15 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
   its middle. Sideways no cell lies more than one step from its neighbour; across a corner of the crown it is two in a
   few places. Nothing is forbidden there that flat ground allows: water falls from tier to tier, a road across a step
   is a stair, and a building stands at the height of its highest cell on a stone base (`Grid.Stand`, `Grid.Foot`): most
-  houses lie across one or two steps, none across more than three. A step is lower than the slope of a hill
+  houses lie across one or two steps, none across more. A step is lower than the slope of a hill
   (`CityPeopleConfig.Ledge`), so on a mountain people take whatever is higher than `Step` for a step: they climb it
   where they are, by the stair on a road and slower up the bare rock; soldiers climb it on the lower cell
   (`BoardingPlaces.Between`). The Back keeps its three terraces with ladders and its small smooth hills
   (`GridConfig.Hills`), where water is refused.
+- **Hill towns**: Old Moss and the rivals build along the tiers. `Sim/LotFinder.luau` paints streets, the wall and the moat as
+  closed rings (`Ring(id, tool, tier, "In" | "Out")`: the cells of a tier that touch a higher one or lower ground) and finds
+  the lots beside the streets (`Stages`): one by one, always the one across the fewest steps that leaves no scraps, without
+  dice. `Config/KingdomPlans.luau` says which streets and how many lots; it is worked out once, when it loads.
 - **Ways** join the districts. A building works only if a road or tunnel leads from it to a storehouse; the heart's cave is the
   first storehouse. Digging from the heart to a way is what opens an arm or a leg.
 - A building's `Plot` is the middle cell of its ground (deck) or the middle cell of its floor (cave). `Fit = { W, D, H }`, W and

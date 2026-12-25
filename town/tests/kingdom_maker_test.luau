@@ -4,6 +4,8 @@ return function(h)
 	local Grid = h.load("Grid")
 	local KingdomMaker = h.load("Sim/KingdomMaker")
 	local KingdomPlans = h.load("Config/KingdomPlans")
+	local GridConfig = h.load("Config/GridConfig")
+	local KingdomSim = h.load("Sim/KingdomSim")
 	local test, check = h.test, h.check
 
 	local function dice(seed)
@@ -64,6 +66,51 @@ return function(h)
 					end
 				end
 			end
+		end
+	end)
+
+	test("the towns on the mountains follow the slope, round a castle with a level, closed moat", function()
+		for id in GridConfig.Mountains do
+			local lots, across = 0, 0
+			for _, stage in KingdomPlans.Grids[id] do
+				for _, lot in stage.Lots do
+					if lot.W >= 3 and lot.D >= 3 then
+						local wide, deep = (lot.W - 1) // 2, (lot.D - 1) // 2
+						if lot.Turn % 2 == 1 then
+							wide, deep = deep, wide
+						end
+						local low, high = math.huge, 0
+						for column = lot.Column - wide, lot.Column + wide do
+							for row = lot.Row - deep, lot.Row + deep do
+								local tier = Grid.Tier(id, Grid.Cell(id, column, row))
+								low, high = math.min(low, tier), math.max(high, tier)
+							end
+						end
+						lots, across = lots + 1, across + high - low
+						check(high - low <= 2, `{id}: a lot across {high - low} steps at {lot.Column}, {lot.Row}`)
+					end
+				end
+			end
+			check(lots >= 34 and across / lots < 1.45, `{id}: {lots} lots, across {across / lots} steps each`)
+		end
+		local state = KingdomMaker.OldMoss(-1, "Old Moss", 4)
+		local castle = KingdomSim.CastleOf(state)
+		check(castle.Walls == 1 and castle.Moat == 1, `walls {castle.Walls}, moat {castle.Moat}`)
+		for cell = 1, Grid.Count("Crown") do
+			local ground = string.sub(state.Land.Crown.Cells, cell, cell)
+			if ground == "w" or ground == "#" then
+				local column, row = Grid.At("Crown", cell)
+				check(Grid.Tier("Crown", cell) == 4, `{ground} at {column}, {row} is not on the wide tier`)
+			end
+		end
+		for _, id in { "LeftShoulder", "RightShoulder" } do
+			local tiers = {}
+			for cell = 1, Grid.Count(id) do
+				if string.sub(state.Land[id].Cells, cell, cell) == "w" then
+					tiers[Grid.Tier(id, cell)] = true
+				end
+			end
+			check(tiers[0] and tiers[1] and tiers[2], `the brook of the {id} falls down to the flat ground`)
 		end
 	end)
 

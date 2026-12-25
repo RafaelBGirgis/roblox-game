@@ -648,8 +648,10 @@ return function(h)
 	end)
 
 	test("fights: the bigger town is ahead, the smaller one has a chance", function()
-		for _, pair in { { 5, 10 }, { 10, 20 }, { 10, 40 }, { 25, 40 }, { 5, 25 } } do
-			local share, middle = many(sized(pair[1]), sized(pair[2]), 400, pair[1] * 100 + pair[2])
+		-- 25 against 40 win about 46 of 100. Of 400 fights that share is off by 2.5 in the usual case, so that now
+		-- and then it came out over a half: this pair needs more fights, the others lie far from both limits.
+		for _, pair in { { 5, 10, 400 }, { 10, 20, 400 }, { 10, 40, 400 }, { 25, 40, 2400 }, { 5, 25, 400 } } do
+			local share, middle = many(sized(pair[1]), sized(pair[2]), pair[3], pair[1] * 100 + pair[2])
 			print(
 				string.format("    %d against %d buildings: wins %.0f%%, %.0f s", pair[1], pair[2], share * 100, middle)
 			)
