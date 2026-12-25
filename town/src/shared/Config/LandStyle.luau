@@ -85,6 +85,35 @@ local LandStyle = {
 		EdgeEvery = 0.2,
 		EdgeOut = { 0.02, 0.1 }, -- how far the meadow hangs over a deck's edge
 	},
+	-- The terraced mountains of shoulders and crown (GridConfig.Mountains). Lengths in body units unless cells are named.
+	Mountain = {
+		WaterLift = 0.009, -- water, banks and falls lie this much higher than on a flat deck: over the terrace, not in it
+		Cap = 0.034, -- how thick the meadow on a terrace is
+		CapOver = 0.006, -- and how far it hangs over the rock
+		Darker = 0.07, -- each terrace below the summit: this much towards moss
+		Far = { 0.66, 0.8 }, -- at level 0 a terrace is a dome: where on it (of 1) the next one begins, and the summit ends
+		Chunk = 3, -- cells of a riser that are dressed as one
+		Banks = { 0.3, 0.55 }, -- share of them where a grass bank slants down, as long as nothing is built at its foot (level 3, 4)
+		BankDeep = { 0.8, 1.15 }, -- cells
+		BankFar = { 1.5, 2 }, -- where the second row from the riser is free as well
+		BankHigh = { 0.7, 1 }, -- of the step
+		Crags = { 0.82, 0.55 }, -- a dice over this puts a crag on a riser: at level 3, at level 4
+		CragSize = { 0.05, 0.085 },
+		Rubble = 0.72, -- dice over this: stones at the foot, close up
+		Lips = { 0.78, 0.5 }, -- dice over this: meadow rolls over the edge (level 3, level 4)
+		LipOut = 0.014,
+		Notch = { 0.55, 0.95 }, -- how high (of the step) the rock is that cuts off a corner
+		Grove = 7, -- cells: trees stand in groups about this far apart
+		GroveFrom = 0.55, -- dice of a group's place over this: trees
+		GroveTree = 0.5, -- and of a spot in it
+		Stairs = { 1, 3, 5 }, -- treads where a road climbs a step, by level of detail 2, 3, 4
+		StairWide = 0.8, -- of a cell
+		Fall = 0.86, -- of a cell: how wide water falls from terrace to terrace
+		Masonry = rgb(184, 168, 148), -- the base of a building that stands across a step
+		MasonryFoot = rgb(138, 124, 114),
+		MasonryFootHigh = 0.42, -- of the base
+		MasonryCourse = rgb(218, 206, 184),
+	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
 	-- The ladder down from a terrace, which the people climb as well (Walks). Its top is just past the ledge of the land

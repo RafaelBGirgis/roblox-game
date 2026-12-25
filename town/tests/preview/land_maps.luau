@@ -150,7 +150,9 @@ function Pen:Quarter(c1, r1, c2, r2, kinds, most)
 					for _, front in grid.Front(self.Id, kind, cell, t) do
 						doors += if self.Cells[front] == "r" then 1 else 0
 					end
-					if doors > 0 and grid.Fits(self.State, self.Id, kind, cell, t) then
+					-- A quarter keeps to its terrace: houses that stand across a step are put there by name
+					local level = grid.Foot == nil or grid.Foot(self.Id, kind, cell, t) == 0
+					if doors > 0 and level and grid.Fits(self.State, self.Id, kind, cell, t) then
 						turn, good = t, true
 						break
 					end
@@ -233,40 +235,25 @@ Maps.Full = {
 		p:Row(31, 36, { "House", 1, "GlowCaps" })
 	end,
 	LeftShoulder = function(p)
-		-- Fields along a brook, which keeps to the valley between the hills and widens into a pond where they part
-		p:Line("w", 2, { { 14, 1 }, { 14, 14 }, { 17, 18 }, { 17, 34 } })
-		p:Box(14, 15, 18, 17, "w")
-		p:Line("r", 1, { { 26, 17 }, { 4, 17 } })
-		p:Line("r", 1, { { 4, 18 }, { 4, 18 } })
-		p:Line("r", 1, { { 7, 17 }, { 7, 4 }, { 13, 4 } })
-		p:Line("r", 1, { { 7, 17 }, { 7, 30 }, { 14, 30 } })
-		p:Line("r", 1, { { 24, 5 }, { 24, 30 } })
-		p:Add("GrainFarm", 4, 8, 3)
-		p:Add("GrainFarm", 4, 13, 3)
-		p:Add("GrainFarm", 10, 7, 1)
-		p:Add("Windmill", 9, 12, 1)
-		p:Add("Sheepfold", 4, 22, 3)
-		p:Add("HerbGarden", 9, 20, 1)
-		p:Add("HerbGarden", 9, 24, 1)
-		p:Add("TreeNursery", 27, 9, 1)
-		p:Add("TreeNursery", 27, 24, 1)
-		p:Add("FishingDock", 22, 13, 3)
-		p:Quarter(1, 1, 30, 34, { "House", "RainBarrel", "House" }, 11)
-		p:Scatter({ "Tree", "Tree", "Fern", "Flowerbed" }, 14)
+		-- Hill farms: lanes along the terraces, the old street over the top, and a brook from a pond near the summit that
+		-- falls from terrace to terrace and over the rim at the back
+		Maps.HillLanes(p, false)
+		p:Box(16, 20, 17, 21, "w")
+		p:Line("w", 1, { { 17, 21 }, { 17, 34 } })
+		p:Add("Windmill", 14, 15, 1)
+		p:Add("GrainFarm", 13, 21, 0)
+		p:Quarter(1, 1, 30, 34, { "House", "GrainFarm", "House", "HerbGarden", "RainBarrel", "House", "Sheepfold" }, 24)
+		p:Scatter({ "Tree", "Tree", "Fern", "Flowerbed" }, 12)
 	end,
 	RightShoulder = function(p)
-		-- A town round a square with a fountain
-		p:Box(13, 14, 19, 20, "r")
-		p:Line("r", 1, { { 1, 18 }, { 30, 18 } })
-		p:Line("r", 1, { { 16, 1 }, { 16, 34 } })
-		p:Line("r", 1, { { 6, 5 }, { 26, 5 }, { 26, 30 }, { 6, 30 }, { 6, 5 } })
+		-- A market town: the square with its fountain on the summit, houses terrace by terrace below it
+		Maps.HillLanes(p, true)
+		p:Box(12, 15, 19, 21, "r")
 		p:Box(15, 16, 17, 16, ".")
-		p:Line("r", 1, { { 6, 11 }, { 13, 11 } })
-		p:Line("r", 1, { { 20, 24 }, { 26, 24 } })
 		p:Add("Fountain", 16, 16, 0)
-		p:Quarter(8, 13, 24, 24, { "Market", "Tavern", "Storehouse", "WayfarersHall" }, 6)
+		p:Quarter(10, 11, 21, 24, { "Market", "Tavern", "Storehouse", "WayfarersHall" }, 6)
 		p:Quarter(1, 1, 30, 34, HOMES, 34)
-		p:Scatter({ "Lantern", "Tree", "Flowerbed", "Bench", "Banner", "Tree" }, 26)
+		p:Scatter({ "Lantern", "Tree", "Flowerbed", "Bench", "Banner", "Tree" }, 20)
 	end,
 	LeftArm = function(p)
 		p:Box(10, 1, 10, 14, "1")
@@ -322,33 +309,52 @@ Maps.Full = {
 		p:Row(14, 11, { "Jeweller" })
 	end,
 	Crown = function(p)
-		-- The river comes in at the back, runs round the castle as its moat and falls over the brow
-		-- It keeps to the foot of the castle's hill
-		p:Box(6, 5, 29, 25, "w")
-		p:Box(8, 7, 27, 23, ".")
-		p:Line("w", 2, { { 20, 34 }, { 20, 25 } })
-		p:Line("w", 2, { { 7, 10 }, { 1, 12 } })
-		p:Line("#", 1, { { 9, 7 }, { 26, 7 }, { 26, 22 }, { 9, 22 }, { 9, 7 } })
-		p:Line("r", 1, { { 18, 1 }, { 18, 9 } })
-		p:Line("r", 1, { { 18, 22 }, { 18, 34 } })
-		p:Box(11, 9, 24, 20, "r")
-		p:Box(12, 10, 23, 19, ".")
-		p:Line("r", 1, { { 18, 9 }, { 18, 10 } })
-		p:Line("r", 1, { { 18, 19 }, { 18, 21 } })
-		p:Line("r", 1, { { 5, 27 }, { 18, 27 } })
-		p:Line("r", 1, { { 18, 29 }, { 30, 29 } })
-		p:Line("r", 1, { { 31, 8 }, { 31, 25 }, { 29, 25 }, { 29, 29 } })
-		p:Add("Gatehouse", 18, 7, 0)
+		-- The castle on the summit: the Keep within a wall on its brim, the moat round the summit's foot. A stream leaves
+		-- the moat on either side, falls from terrace to terrace and over the rim. Streets along the two terraces below.
+		p:Ring(12, 11, 24, 23, 1)
+		p:Line("w", 1, { { 25, 10 }, { 34, 10 } })
+		p:Line("w", 1, { { 11, 24 }, { 11, 33 } })
+		p:Line("#", 1, { { 13, 12 }, { 23, 12 }, { 23, 22 }, { 13, 22 }, { 13, 12 } })
+		p:Line("r", 1, { { 18, 21 }, { 18, 28 } })
+		p:Line("r", 1, { { 7, 29 }, { 27, 29 } })
+		p:Line("r", 1, { { 18, 28 }, { 18, 29 } })
+		p:Line("r", 1, { { 8, 29 }, { 8, 25 }, { 6, 25 }, { 6, 14 } })
+		p:Line("r", 1, { { 27, 29 }, { 27, 26 }, { 29, 26 }, { 29, 13 } })
+		p:Line("r", 1, { { 13, 8 }, { 24, 8 } })
+		p:Line("r", 1, { { 18, 9 }, { 18, 4 } })
+		p:Line("r", 1, { { 10, 5 }, { 27, 5 } })
+		p:Line("r", 1, { { 13, 26 }, { 23, 26 } })
 		p:Add("Gatehouse", 18, 22, 2)
-		p:Add("Keep", 18, 14, 0, 4)
-		p:Add("Barracks", 13, 12, 3)
-		p:Add("Barracks", 13, 17, 3)
-		p:Quarter(22, 10, 23, 19, { "Armory", "House", "House" }, 3)
-		p:Quarter(4, 24, 30, 33, { "House", "Tavern", "House", "Jeweller" }, 9)
-		p:Quarter(29, 8, 34, 24, { "House" }, 5)
-		p:Scatter({ "Tree", "Banner", "Lantern", "Tree", "Statue" }, 16)
+		p:Add("Keep", 18, 17, 0, 4)
+		p:Quarter(8, 3, 28, 9, { "House", "Tavern", "House", "Jeweller" }, 9)
+		p:Quarter(4, 12, 10, 28, { "House", "House", "Bakery" }, 6)
+		p:Quarter(25, 11, 31, 28, { "House", "Armory", "House" }, 6)
+		p:Quarter(6, 25, 29, 31, { "House", "Tavern", "House" }, 9)
+		p:Scatter({ "Tree", "Banner", "Lantern", "Tree", "Statue" }, 12)
 	end,
 }
+
+-- The lanes of a shoulder's mountain (GridConfig.Mountains): the street between the two ways over the summit, a lane on
+-- each side of the lowest terrace and a ring on the second one. Stairs come by themselves where a road crosses a step.
+function Maps.HillLanes(p, mirrored)
+	local function m(column)
+		return if mirrored then 31 - column else column
+	end
+	local function line(points)
+		for _, point in points do
+			point[1] = m(point[1])
+		end
+		p:Line("r", 1, points)
+	end
+	line({ { 2, 18 }, { 29, 18 } })
+	line({ { 5, 8 }, { 5, 27 } })
+	line({ { 27, 10 }, { 27, 26 } })
+	line({ { 9, 10 }, { 9, 26 }, { 22, 26 }, { 22, 10 }, { 9, 10 } })
+	line({ { 15, 6 }, { 15, 10 } })
+	line({ { 15, 26 }, { 15, 30 } })
+	line({ { 6, 6 }, { 24, 6 } })
+	line({ { 6, 30 }, { 24, 30 } })
+end
 
 -- What a player paints with the water brush: only where Grid.CanPaint lets it
 function Pen:Paint(c1, r1, c2, r2)
@@ -370,8 +376,8 @@ function Pen:Ring(c1, r1, c2, r2, wide)
 	self:Paint(c2 + 1, r1, c2 + wide, r2)
 end
 
--- Moats and streams `wide` cells broad, as a player lays them: round the foot of the castle's hill on the Crown, with the
--- Keep and its walls inside, and along the valleys of the shoulders, straight and in steps
+-- Moats and streams `wide` cells broad, as a player lays them: round the foot of the summit on the Crown, with the Keep
+-- and its walls on it, and over the mountains of the shoulders from rim to rim, falling from terrace to terrace
 function Maps.Moat(wide)
 	local more = wide - 1
 	return {
@@ -390,11 +396,12 @@ function Maps.Moat(wide)
 			p:Paint(15, 17, 30, 17 + more)
 		end,
 		Crown = function(p)
-			p:Ring(9, 8, 27, 23, wide)
-			p:Line("#", 1, { { 12, 10 }, { 24, 10 }, { 24, 21 }, { 12, 21 }, { 12, 10 } })
-			p:Line("r", 1, { { 18, 19 }, { 18, 28 } })
-			p:Add("Gatehouse", 18, 21, 2)
-			p:Add("Keep", 18, 15, 0, 4)
+			-- Round the summit's foot, on the second terrace
+			p:Ring(12, 11, 24, 23, wide)
+			p:Line("#", 1, { { 13, 12 }, { 23, 12 }, { 23, 22 }, { 13, 22 }, { 13, 12 } })
+			p:Line("r", 1, { { 18, 21 }, { 18, 28 } })
+			p:Add("Gatehouse", 18, 22, 2)
+			p:Add("Keep", 18, 17, 0, 4)
 		end,
 	}
 end

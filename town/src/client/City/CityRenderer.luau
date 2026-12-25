@@ -65,6 +65,7 @@ type Placed = {
 	Look: string,
 	Detail: Detail.Name,
 	Grid: GridId,
+	Kind: string,
 	Plot: number,
 	Turn: number,
 	Away: boolean, -- out of the world until its grid is seen again
@@ -687,10 +688,12 @@ local function lookOf(building: Building, detail: Detail.Name): string
 	return `{building.Kind}{building.Level}|{detail}|{stage}|{broken}|{building.Grid}{building.Plot}.{building.Turn}`
 end
 
--- From the carrying part's centre to a building's ground, in body units
-local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame): CFrame
+-- From the carrying part's centre to a building's ground, in body units. With its `kind` where it stands (Grid.Stand):
+-- on a mountain a building across a step stands as high as its highest cell. Without one the ground of the cell.
+local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame, kind: string?): CFrame
 	local facing = Grid.Facing(id, turn)
-	return limb * CFrame.new(Grid.Place(id, plot)) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
+	local place = if kind then Grid.Stand(id, kind, plot, turn) else Grid.Place(id, plot)
+	return limb * CFrame.new(place) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
 end
 
 local function setNight(placed: Placed, night: boolean)
@@ -721,7 +724,7 @@ local function settle(town: Town, placed: Placed, fresh: boolean)
 			mover.C0 = scaled(mover.C0, factor)
 		end
 	end
-	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
+	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb, placed.Kind), town.Scale) * placed.Tilt
 	placed.Weld.C0 = at * scaled(placed.Offset, factor)
 	if fresh then
 		-- In place before the welds take hold
@@ -889,6 +892,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 		Look = look,
 		Detail = detail,
 		Grid = building.Grid,
+		Kind = building.Kind,
 		Plot = building.Plot,
 		Turn = building.Turn,
 		Away = false,
@@ -1824,11 +1828,11 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 			if building.Grid ~= id or entry == nil then
 				continue
 			end
-			local stand = placeOf(id, building.Plot, building.Turn, CFrame.identity)
+			local stand = placeOf(id, building.Plot, building.Turn, CFrame.identity, building.Kind)
 			local deep = if grid.Kind == "Cave" then math.min(entry.Fit.D, CityStyle.CaveDepth) else entry.Fit.D
 			local w, d, h = entry.Fit.W * CELL / 2 * 0.94, deep * CELL / 2 * 0.94, entry.Fit.H * CELL * 0.85
-			local bottom = if entry.Hangs then CELL - h else 0
-			local low, high = Vector3.new(-w, bottom, -d), Vector3.new(w, bottom + h, d)
+			local bottom = if entry.Hangs then CELL - h else -Grid.Foot(id, building.Kind, building.Plot, building.Turn) -- its stone base as well
+			local low, high = Vector3.new(-w, bottom, -d), Vector3.new(w, math.max(bottom, 0) + h, d)
 			local t = hitBox(stand:PointToObjectSpace(from), stand:VectorToObjectSpace(dir), low, high)
 			-- A little nearer than the ground it stands on
 			if t and t < best + CELL * 0.5 then
@@ -1900,7 +1904,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 				table.insert(tint, part)
 			end
 		end
-		local at = scaled(placeOf(id, plot, turn, limb), scale)
+		local at = scaled(placeOf(id, plot, turn, limb, kind), scale)
 		model:PivotTo(carrier.CFrame * at)
 		local weld = Instance.new("Weld")
 		weld.Part0, weld.Part1 = carrier, base
@@ -1920,7 +1924,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 			part.Material = if part.Name == "Ground" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		end
 	end
-	now.Weld.C0 = scaled(placeOf(id, plot, turn, limb), scale) * now.Offset
+	now.Weld.C0 = scaled(placeOf(id, plot, turn, limb, kind), scale) * now.Offset
 end
 
 return table.freeze(CityRenderer)
