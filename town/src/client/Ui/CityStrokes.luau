@@ -9,6 +9,8 @@ local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
+local SendConfig = require(Shared.Config.SendConfig)
+local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local CityLand = require(script.Parent.CityLand)
@@ -22,7 +24,9 @@ export type Stroke = {
 	Tool: Tool,
 	Cells: { number }, -- changed, in order
 	Before: { string }, -- what was there
-	Reason: string?, -- why the first of them could not
+	Reason: string?, -- why the first of them could not; or why it stopped, which counts for more
+	-- It ran out of room for marks or of goods. The server says that also when a part went through (KingdomSim.Paint).
+	Stopped: boolean?,
 }
 type Batch = { Grid: GridId, Tool: Tool, Cells: { number }, Born: number, SentAt: number? }
 type Op = {
@@ -44,7 +48,8 @@ export type Actions = {
 local paint = (RemoteConfig :: any).Paint or {}
 local WINDOW = (paint.WindowSeconds or CityUiConfig.PaintWindow) + 0.2
 local MAX_CALLS = (paint.MaxCalls or CityUiConfig.PaintCalls) - 1 -- one to spare for uneven networks
-local MAX_CELLS = CityUiConfig.BatchCells
+local MAX_CELLS = math.min(CityUiConfig.BatchCells, SendConfig.PaintMostCells)
+local MOST_MARKS = TownConfig.Kingdom.Digging.MostMarks
 local AGAIN_SECONDS = 0.6
 type Marks = { [GridId]: { number } }
 
@@ -52,6 +57,14 @@ type Marks = { [GridId]: { number } }
 local DECK_TOOL: { [string]: Tool } = { r = "Road", w = "Water", ["#"] = "Wall", ["."] = "Clear" }
 
 local CityStrokes = {}
+
+-- No room for more marks, in the server's words (Sim/Kingdom/Digging)
+CityStrokes.Plenty = `That's plenty to dig! We'll do these {MOST_MARKS} first.`
+
+-- What to tell the player about a stroke, as the server would: why nothing of it could be, or why it stopped.
+function CityStrokes.Why(stroke: Stroke): string?
+	return if #stroke.Cells == 0 or stroke.Stopped then stroke.Reason else nil
+end
 
 function CityStrokes.new(actions: Actions)
 	local strokes = {}
@@ -125,7 +138,7 @@ function CityStrokes.new(actions: Actions)
 			return count
 		end
 		for id, list in ops do
-			local leaves = CityLand.Leaves(id, tool)
+			local leaves = Grid.Leaves(tool, id)
 			for cell, op in list do
 				if
 					op.Leaves == leaves
@@ -148,10 +161,9 @@ function CityStrokes.new(actions: Actions)
 			table.insert(queue, fresh)
 		end
 		table.insert(batch.Cells, cell)
-		local all, leaves = ops, CityLand.Leaves(id, tool)
-		if CityLand.Marks(tool) then
-			all, leaves = markOps, if tool == "Dig" then "+" else "-"
-		else
+		local all, leaves = markOps, if tool == "Dig" then "+" else "-"
+		if not CityLand.Marks(tool) then
+			all, leaves = ops, Grid.Leaves(tool, id) :: string
 			shown[id] = Grid.Set(cellsOf(id), cell, leaves)
 		end
 		local list = all[id] or {}
@@ -159,19 +171,26 @@ function CityStrokes.new(actions: Actions)
 		list[cell] = { Leaves = leaves, Batch = batch, Again = list[cell] ~= nil }
 	end
 
-	-- `look` is kept up to date so that the next cell sees this one.
+	-- `look` is kept up to date so that the next cell sees this one. What the server would do with the cell
+	-- (KingdomSim.Paint), a stroke at a time: a cell that may not change is left out and the stroke goes on; without room
+	-- for another mark or without goods it stops, and says so whatever was said before.
 	local function take(stroke: Stroke, cell: number, look: State, room: number): boolean
 		local id, tool = stroke.Grid, stroke.Tool
 		local ok, reason = CityLand.CanPaint(look, id, cell, tool, markSet(id))
+		local stopped = false
 		if ok and tool == "Dig" and room <= 0 then
-			ok, reason = false, `{CityUiConfig.MostMarks} squares are plenty. Let them dig those first!`
+			ok, reason, stopped = false, CityStrokes.Plenty, true
 		end
 		if ok and not CityLand.Marks(tool) then
 			local pays, short = actions.Afford(tool, unpaid(tool) + 1)
-			ok, reason = pays, short
+			ok, reason, stopped = pays, short, not pays
 		end
 		if not ok then
-			stroke.Reason = stroke.Reason or reason
+			if stopped and not stroke.Stopped then
+				stroke.Reason, stroke.Stopped = reason, true
+			else
+				stroke.Reason = stroke.Reason or reason
+			end
 			return false
 		end
 		local before = string.sub(cellsOf(id), cell, cell)
@@ -190,7 +209,7 @@ function CityStrokes.new(actions: Actions)
 	local function apply(stroke: Stroke, cells: { number }, state: State): number
 		local from, id = #stroke.Cells, stroke.Grid
 		local look = seen(state, id)
-		local room = if stroke.Tool == "Dig" then CityUiConfig.MostMarks - countMarks() else math.huge
+		local room = if stroke.Tool == "Dig" then MOST_MARKS - countMarks() else math.huge
 		for _, cell in cells do
 			if take(stroke, cell, look, room) then
 				room -= 1
@@ -256,13 +275,14 @@ function CityStrokes.new(actions: Actions)
 		return if current then apply(current, cells, state) else 0
 	end
 
-	-- A whole stroke at once. Returns how many cells changed, and why the first of the others did not.
-	function strokes.Carve(id: GridId, cells: { number }, tool: Tool, state: State): (number, string?)
+	-- A whole stroke at once. Returns how many cells changed, what there is to say about it (CityStrokes.Why), and why
+	-- the first cell that did not change could not, for who needs all of them.
+	function strokes.Carve(id: GridId, cells: { number }, tool: Tool, state: State): (number, string?, string?)
 		strokes.End()
 		local stroke = fresh(id, tool)
 		local count = apply(stroke, cells, state)
 		keep(stroke)
-		return count, stroke.Reason
+		return count, CityStrokes.Why(stroke), stroke.Reason
 	end
 
 	-- The brush that takes a stroke back from one cell: rock they have not come to yet is only no longer marked.
@@ -357,7 +377,7 @@ function CityStrokes.new(actions: Actions)
 		local set = saidSet[id] or {}
 		for cell, op in markOps[id] or {} do
 			local on, at = op.Leaves == "+", op.Batch.SentAt
-			local agreed = (set[cell] == true) == on or (on and CityLand.IsDug(truth[id] or Grid.Start(id), cell)) -- dug already
+			local agreed = (set[cell] == true) == on or (on and Grid.IsDug(truth[id] or Grid.Start(id), cell)) -- dug already
 			if agreed and at and (not op.Again or time - at > AGAIN_SECONDS) then
 				markOps[id][cell] = nil
 			end
@@ -368,7 +388,7 @@ function CityStrokes.new(actions: Actions)
 	local function layMarks(id: GridId)
 		local list, set = table.clone(said[id] or {}), saidSet[id] or {}
 		for cell, op in markOps[id] or {} do
-			if op.Leaves == "+" and not set[cell] and not CityLand.IsDug(cellsOf(id), cell) then
+			if op.Leaves == "+" and not set[cell] and not Grid.IsDug(cellsOf(id), cell) then
 				table.insert(list, cell)
 			elseif op.Leaves == "-" and set[cell] then
 				table.remove(list, table.find(list, cell))

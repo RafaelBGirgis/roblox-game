@@ -288,14 +288,14 @@ do
 		table.insert(all, cell)
 	end
 	local many, why = strokes.Carve(id, all, "Dig", state)
-	same(many, UiConfig.MostMarks - 3, "marks end at the most there may be")
+	same(many, config("TownConfig").Kingdom.Digging.MostMarks - 3, "marks end at the most there may be")
 	check(why ~= nil and string.find(why, "600") ~= nil, `and it says so: {why}`)
 	-- Fill, floor and clear, and their way back
 	strokes = fresh()
 	state = States.New()
 	local open = {}
 	for cell = 1, Grid.Count(id) do
-		if Land.IsDug(server, cell) and Land.CanPaint(state, id, cell, "Floor") then
+		if Grid.IsDug(server, cell) and Land.CanPaint(state, id, cell, "Floor") then
 			table.insert(open, cell)
 		end
 	end
@@ -365,6 +365,251 @@ do
 	end
 end
 
+-- The screen and the server: the same cells, the same words --------------------------------------------------------------------
+
+-- Every brush over every part of the golem, in kingdoms rich and poor, with a house, floors and marks in the way: what
+-- CityStrokes takes of a stroke is what KingdomSim.Paint takes of it, it says the same about it, and the batches it sends
+-- leave the server with the land and the marks the screen shows.
+do
+	local TOOLS = { "Dig", "Unmark", "Fill", "Floor", "Road", "Water", "Wall", "Clear" }
+	local MOST = config("TownConfig").Kingdom.Digging.MostMarks
+	local chest = "Chest"
+	-- A kingdom the sim made, twice the same: one for the server, one for the screen
+	local made = {}
+	local function copy(value)
+		if type(value) ~= "table" then
+			return value
+		end
+		local result = {}
+		for key, item in value do
+			result[key] = copy(item)
+		end
+		return result
+	end
+	local function kingdom(prepare)
+		local state = made[prepare]
+		if state == nil then
+			state = KingdomSim.new(1, "Test")
+			state.Goods.Wood, state.Goods.Bricks = 30, 3
+			for _, id in Grid.Ids do
+				state.Open[id] = Grid.Of(id).Kind == "Deck" or id == chest or id == "Skull"
+			end
+			prepare(state)
+			made[prepare] = state
+		end
+		return copy(state)
+	end
+	local function hall(state) -- a house on a floor in a hall, a floor beside it, and marks around
+		local plot, _, rock = Grid.FindRoom(state, chest, "House")
+		KingdomSim.DigNow(state, chest, rock)
+		local column, row = Grid.At(chest, plot)
+		local high = {}
+		for up = 1, 4 do
+			for aside = -3, 3 do
+				table.insert(high, Grid.Cell(chest, column + aside, row + up))
+				table.insert(high, Grid.Cell(chest, column + aside, row - up))
+			end
+		end
+		KingdomSim.DigNow(state, chest, high)
+		local bounds = CityMath.Bounds(chest, "House", plot, 0)
+		local under = {}
+		for c = bounds.Left - 1, bounds.Right do
+			table.insert(under, Grid.Cell(chest, c, bounds.Bottom))
+		end
+		KingdomSim.Paint(state, chest, under, "Floor")
+		local built, why = KingdomSim.Build(state, "House", chest, plot, 0)
+		check(built, `a house stands on a floor in the hall: {why}`)
+		-- And one on the rock
+		plot, _, rock = Grid.FindRoom(state, chest, "House")
+		KingdomSim.DigNow(state, chest, rock)
+		built, why = KingdomSim.Build(state, "House", chest, plot, 0)
+		check(built, `and another on the rock: {why}`)
+		KingdomSim.Paint(state, chest, { 1, 2, 3, Grid.Cell(chest, 5, 5) }, "Dig")
+		state.Goods.Wood, state.Goods.Bricks = 30, 3
+	end
+	local kingdoms = {
+		New = function() end,
+		Hall = hall,
+		Poor = function(state)
+			hall(state)
+			state.Goods.Wood, state.Goods.Bricks = 0.6, 0
+		end,
+		Full = function(state) -- nearly as many marks as there may be
+			local cells = {}
+			for cell = 1, Grid.Count(chest) do
+				table.insert(cells, cell)
+			end
+			KingdomSim.Paint(state, chest, cells, "Dig")
+			same(KingdomSim.MarkCount(state), MOST, "the chest holds all the marks there may be")
+			KingdomSim.Paint(state, chest, { state.Marks[chest][1], state.Marks[chest][2] }, "Unmark")
+		end,
+	}
+	local function marksOf(state, id)
+		return table.concat((state.Marks and state.Marks[id]) or {}, " ")
+	end
+	local strokesTried, refusals, plenty, short = 0, {}, 0, 0
+	for name, prepare in kingdoms do
+		for _, id in { chest, "Skull", "LeftArm", "LeftShoulder", "Back" } do
+			local count = Grid.Count(id)
+			local orders = { All = {}, Back = {}, Some = {} }
+			for cell = 1, count do
+				table.insert(orders.All, cell)
+				table.insert(orders.Back, count + 1 - cell)
+				if cell % 7 == 3 or cell % 11 == 0 then
+					table.insert(orders.Some, cell)
+				end
+			end
+			-- Only where something is in the way, so that there is a reason to give
+			local lived = kingdom(prepare)
+			orders.Heart, orders.Houses, orders.Around = {}, {}, {}
+			for cell = 1, count do
+				if Grid.IsHeart(id, cell) then
+					table.insert(orders.Heart, cell)
+				end
+			end
+			for _, building in lived.Buildings do
+				local bounds = CityMath.Bounds(building.Grid, building.Kind, building.Plot, building.Turn)
+				for column = bounds.Left, bounds.Right do
+					for row = bounds.Bottom - 1, bounds.Top + 1 do
+						local inside = row >= bounds.Bottom and row <= bounds.Top
+						if building.Grid == id and Grid.Within(id, column, row) then
+							table.insert(if inside then orders.Houses else orders.Around, Grid.Cell(id, column, row))
+						end
+					end
+				end
+			end
+			for _, tool in TOOLS do
+				for order, cells in orders do
+					if #cells == 0 or (id ~= chest and order ~= "All") then
+						continue -- the chest has every rule; elsewhere it is about what a brush is for there
+					end
+					local what = `{name}, {tool} on {id} ({order})`
+					-- The server, asked for all of it at once
+					local whole = kingdom(prepare)
+					local wanted, said = KingdomSim.Paint(whole, id, cells, tool)
+					-- The screen, with the goods it knows of; as CityController's `afford` without anything else on its way
+					local server, client = kingdom(prepare), kingdom(prepare)
+					local batches = {}
+					local strokes = Strokes.new({
+						Send = function(grid, list, brush)
+							table.insert(batches, { Grid = grid, Cells = table.clone(list), Tool = brush })
+						end,
+						Show = function() end,
+						Lost = function() end,
+						Afford = function(brush, much)
+							local cost = Words.StrokeCost(KingdomSim.PaintCost(brush), much)
+							local missing = Words.Missing(Words.Cost(client, cost, 0))
+							return missing == nil, missing
+						end,
+					})
+					strokes.Meet(client)
+					local took, why = strokes.Carve(id, cells, tool, client)
+					strokesTried += 1
+					if took ~= wanted or why ~= said then
+						check(false, `{what}: the screen takes {took} and says {why}, the server {wanted} and {said}`)
+						continue
+					end
+					passed += 1
+					if why then
+						refusals[why] = true
+						plenty += if why == Strokes.Plenty then 1 else 0
+						short += if string.find(why, "We need") then 1 else 0
+					end
+					local shownLand, shownMarks = strokes.Cells(id), marksOf({ Marks = strokes.Marks() }, id)
+					-- What it sends: little enough each time, and all of it is taken. Nobody answers here, so the screen
+					-- gives the stroke up in the end; what it showed before that counts.
+					local taken, complaint = 0, nil
+					for _ = 1, 40 do
+						clock += 3
+						strokes.Step()
+					end
+					check(not strokes.Busy(), `{what}: everything is sent`)
+					for _, batch in batches do
+						check(#batch.Cells <= config("SendConfig").PaintMostCells, `{what}: cells in a batch`)
+						local done, problem = KingdomSim.Paint(server, batch.Grid, batch.Cells, batch.Tool)
+						taken += done
+						complaint = complaint or problem
+					end
+					same(taken, took, `{what}: the server takes what was sent`)
+					same(complaint, nil, `{what}: and has nothing to say against it`)
+					check(server.Land[id].Cells == shownLand, `{what}: the same land`)
+					check(marksOf(server, id) == shownMarks, `{what}: the same marks`)
+				end
+			end
+		end
+	end
+	check(strokesTried >= 250, `strokes compared: {strokesTried}`)
+	check(plenty > 0, "the most of marks was met")
+	check(short > 0, "and goods ran out")
+	for _, wanted in
+		{
+			Strokes.Plenty,
+			"That holds up the House.",
+			"Your heart needs that space.",
+			"The House is in the way.",
+			"Dig there first.",
+			"opens when",
+		}
+	do
+		local met = false
+		for why in refusals do
+			met = met or string.find(why, wanted, 1, true) ~= nil
+		end
+		check(met, `a stroke was refused with "{wanted}"`)
+	end
+	-- What a brush may do to one cell, with the marks the screen knows of
+	local state = kingdom(hall)
+	local marked = state.Marks[chest][1]
+	local free
+	for cell = 1, Grid.Count(chest) do
+		if not table.find(state.Marks[chest], cell) and Grid.CanMark(state, chest, cell) then
+			free = cell
+			break
+		end
+	end
+	same(Land.CanPaint(state, chest, marked, "Dig"), false, "what is marked is not marked again")
+	same(Land.CanPaint(state, chest, marked, "Unmark"), true, "but it can be unmarked")
+	same(Land.CanPaint(state, chest, free, "Dig"), true, "rock can be marked")
+	same(Land.CanPaint(state, chest, free, "Unmark"), false, "and there is nothing to unmark")
+	same(Land.CanPaint(state, chest, free, "Dig", { [free] = true }), false, "a mark on its way counts")
+	same(Land.CanPaint(state, chest, marked, "Dig", {}), true, "and so does one that is on its way out")
+	for cell = 1, Grid.Count(chest) do
+		for _, tool in TOOLS do
+			local ok, why = Land.CanPaint(state, chest, cell, tool)
+			local wanted, said = KingdomSim.CanPaint(state, chest, cell, tool)
+			if tool == "Dig" and table.find(state.Marks[chest], cell) then
+				wanted, said = false, nil
+			end
+			if ok ~= wanted or why ~= said then
+				check(false, `{tool} at {cell}: the screen says {ok}, {why}, the server {wanted}, {said}`)
+			end
+		end
+	end
+	passed += 1
+	-- A stroke chains: rock far from every cave, each cell beside the last, all in one stroke
+	local far = kingdom(kingdoms.New)
+	local strokes = Strokes.new({
+		Send = function() end,
+		Show = function() end,
+		Lost = function() end,
+		Afford = function()
+			return true, nil
+		end,
+	})
+	strokes.Meet(far)
+	strokes.Begin(chest, "Dig")
+	local chain = 0
+	for column = 1, 6 do
+		local cell = Grid.Cell(chest, column, 1)
+		check(not Grid.CanPaint(far, chest, cell, "Dig"), "nobody could dig there yet")
+		chain += strokes.Paint({ cell }, far)
+		chain += strokes.Paint({ cell }, far) -- the finger rests: not twice
+	end
+	same(chain, 6, "a stroke goes on from its own marks")
+	same(marksOf({ Marks = strokes.Marks() }, chest), "1 2 3 4 5 6", "in the order of the finger")
+	same(Strokes.Why(strokes.End()), nil, "and there is nothing to say against it")
+end
+
 -- Floors: a house in the middle of a high hall -----------------------------------------------------------------------------
 
 do
@@ -388,7 +633,7 @@ do
 			cells = Grid.Set(cells, cell, "2")
 		end
 		local after = CityMath.With(state, id, cells)
-		check(Land.Fits(after, id, "House", spot.Plot, 0), "then it fits")
+		check(Grid.Fits(after, id, "House", spot.Plot, 0), "then it fits")
 		table.insert(after.Buildings, {
 			Id = 5,
 			Kind = "House",
@@ -424,7 +669,7 @@ do
 					if Words.PlaceReason(kind, id) == nil then
 						for cell = 1, Grid.Count(id), 7 do
 							local spot = CityMath.Snap(state, id, kind, cell, 0, false)
-							local fits = Land.Fits(state, id, kind, spot.Plot, spot.Turn)
+							local fits = Grid.Fits(state, id, kind, spot.Plot, spot.Turn)
 							if spot.Fits ~= fits or (not fits and spot.Reason == nil) then
 								check(false, `{age}: {kind} at {id} {cell}: {spot.Reason}`)
 							end
@@ -434,7 +679,7 @@ do
 									cells = Grid.Set(cells, dig, "1")
 								end
 								local after = CityMath.With(state, id, cells)
-								local fine = Land.Fits(after, id, kind, spot.Plot, 0)
+								local fine = Grid.Fits(after, id, kind, spot.Plot, 0)
 									or Land.FloorFor(after, id, kind, spot.Plot) ~= nil
 								check(fine, `{kind} fits once {id} {cell} is dug`)
 							end
