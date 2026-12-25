@@ -172,6 +172,22 @@ local SoundConfig: { [string]: SoundDef } = {
 	NightMusic = { Layers = { { Id = NIGHT_MUSIC, Volume = 0.2, Speed = 1 } }, Looped = true },
 }
 
+-- The areas of the Deep bring their own
+local Deep = script.Parent.Deep
+for _, area in
+	{
+		require(Deep.Mossy) :: any,
+		require(Deep.Amber) :: any,
+		require(Deep.Glowcap) :: any,
+		require(Deep.Violet) :: any,
+		require(Deep.Ember) :: any,
+	}
+do
+	for name, def in area.Sounds or {} do
+		SoundConfig[name] = def
+	end
+end
+
 for _, def in SoundConfig do
 	for _, layer in def.Layers do
 		table.freeze(layer)

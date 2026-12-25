@@ -281,7 +281,8 @@ local function enter(player: Player)
 		notify(player, "Stand up first, your people are still building.", "Bad")
 		return
 	end
-	local miner = DeepSim.NewMiner(player.UserId, services.TownService:GetPower(player))
+	local miner =
+		DeepSim.NewMiner(player.UserId, services.TownService:GetPower(player), services.TownService:GetFinds(player))
 	miner.Bag = carried[player] or {}
 	carried[player] = nil
 	local session: Session = {
@@ -434,23 +435,27 @@ end
 
 -- News ---------------------------------------------------------------------------------------------------------------
 
-local function mapFor(level: DeepSim.Level): (DeepMap.Map, { number })
+local function mapFor(level: DeepSim.Level): (DeepMap.Map, { number }, { number })
 	local map = table.clone(level.Map)
 	map.Lurkers = {} -- that would spoil it
 	local left: { number } = {}
 	for index, vein in level.Veins do
 		left[index] = vein.Left / DeepConfig.Veins[vein.Kind].Toughness
 	end
-	return map, left
+	local siteLeft: { number } = {}
+	for index, site in level.Sites do
+		siteLeft[index] = site.Left / (DeepConfig.Levels[level.Number].Sites[site.Kind].Toughness or 1)
+	end
+	return map, left, siteLeft
 end
 
 local function sendState(session: Session, now: number)
 	session.StateAt = now + RULES.StateSeconds
 	local miner = session.Miner
 	local level = levels[session.Level]
-	local map: DeepMap.Map?, left: { number }? = nil, nil
+	local map: DeepMap.Map?, left: { number }?, siteLeft: { number }? = nil, nil, nil
 	if level and session.NewMap then
-		map, left = mapFor(level)
+		map, left, siteLeft = mapFor(level)
 	end
 	session.NewMap = false
 	local friends: { [string]: number } = {}
@@ -464,6 +469,7 @@ local function sendState(session: Session, now: number)
 		Level = session.Level,
 		Map = map,
 		Left = left,
+		SiteLeft = siteLeft,
 		Health = miner.Health,
 		MaxHealth = miner.Stats.Health,
 		Bag = miner.Bag,
@@ -483,9 +489,26 @@ local function sendState(session: Session, now: number)
 				Count = DeepSim.Count(stash.Goods),
 			}
 			else nil,
+		Finds = service:GetFinds(session.Player),
 		Friends = friends,
 	}
 	Remotes.FireClient("DeepState", session.Player, state)
+end
+
+-- Something to keep, once for every golem.
+local function keep(session: Session, index: number)
+	local number, service = session.Level, services.TownService
+	local finds = service:GetFinds(session.Player)
+	if number == 0 or DeepSim.HasFind(finds, number, index) then
+		return
+	end
+	local more = DeepSim.WithFind(finds, number, index)
+	service:CountDeep(session.Player, { Finds = more })
+	session.StateAt = 0
+	tell(session, { Kind = "Found", Level = number, Amount = index })
+	if DeepSim.HasReward(more, number) then
+		tell(session, { Kind = "Reward", Level = number })
+	end
 end
 
 local function react(session: Session, event: DeepSim.Event, now: number)
@@ -500,7 +523,16 @@ local function react(session: Session, event: DeepSim.Event, now: number)
 		session.UpAt = now + RULES.DownSeconds
 		session.StateAt = 0
 		services.BodyService:SetSpeedShare(player, 0)
-	elseif event.Kind == "Loot" or event.Kind == "Lit" or event.Kind == "Dark" then
+	elseif event.Kind == "Find" then
+		keep(session, event.Amount or 0)
+	elseif
+		event.Kind == "Stolen"
+		or event.Kind == "Heal"
+		or event.Kind == "Calm"
+		or event.Kind == "Loot"
+		or event.Kind == "Lit"
+		or event.Kind == "Dark"
+	then
 		session.StateAt = 0
 	end
 end
@@ -533,7 +565,7 @@ local function stepSession(session: Session, dt: number, now: number)
 	end
 	read(session, levels[session.Level], now)
 
-	DeepSim.SetPower(miner, services.TownService:GetPower(player))
+	DeepSim.SetPower(miner, services.TownService:GetPower(player), services.TownService:GetFinds(player))
 	if session.UpAt and now >= session.UpAt then
 		session.UpAt = nil
 		drop(session)
@@ -688,7 +720,7 @@ function DeepService:Init(loaded: { [string]: any })
 		floor.Size = Vector3.new(width, 8, width)
 		floor.CFrame = CFrame.new(DeepPlace.Center(number) - UP * 4)
 		floor.Color = if look then look.Floor else CAMP.Floor
-		floor.Material = Enum.Material.Slate
+		floor.Material = if look and look.Ground then look.Ground else Enum.Material.Slate
 		floor.TopSurface = Enum.SurfaceType.Smooth
 		floor.CastShadow = false
 		floor.Parent = folder

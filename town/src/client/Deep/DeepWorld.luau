@@ -10,6 +10,7 @@ local DeepMap = require(Shared.Sim.DeepMap)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 
+local DeepAreas = require(script.Parent.DeepAreas)
 local DeepModels = require(script.Parent.DeepModels)
 
 local RULES = DeepConfig.Rules
@@ -39,13 +40,25 @@ type Vein = {
 	ShakeUntil: number,
 	RiseUntil: number,
 }
+type Site = {
+	Index: number, -- 0 is the cracked wall
+	Kind: string,
+	Base: CFrame,
+	Middle: Vector3,
+	Usable: boolean,
+	Left: number,
+	Parts: { BasePart },
+	Offsets: { CFrame },
+	ShakeUntil: number,
+}
 type Living = { Part: BasePart, Frame: CFrame, Size: Vector3, Role: string, Phase: number }
 
-local LOOK: { [Quality]: { Boulders: number, Vault: boolean, Growth: number, Lights: number, Patches: number } } = {
-	High = { Boulders = 56, Vault = true, Growth = 18, Lights = 10, Patches = 18 },
-	Medium = { Boulders = 130, Vault = false, Growth = 11, Lights = 6, Patches = 8 },
-	Low = { Boulders = math.huge, Vault = false, Growth = 3, Lights = 3, Patches = 0 },
-}
+local LOOK: { [Quality]: { Boulders: number, Vault: boolean, Growth: number, Lights: number, Patches: number, Lamps: number } } =
+	{
+		High = { Boulders = 56, Vault = true, Growth = 18, Lights = 10, Patches = 18, Lamps = 8 },
+		Medium = { Boulders = 130, Vault = false, Growth = 11, Lights = 6, Patches = 8, Lamps = 4 },
+		Low = { Boulders = math.huge, Vault = false, Growth = 3, Lights = 3, Patches = 0, Lamps = 2 },
+	}
 
 local DeepWorld = {}
 
@@ -56,6 +69,9 @@ local visit = 0 -- counts Enter and Clear, so that a build that is still going o
 local quality: Quality = "High"
 local rock = Color3.new(0.5, 0.5, 0.5)
 local veins: { [number]: Vein } = {}
+local sites: { [number]: Site } = {}
+local shownLevel = 0
+local lampsLeft = 0
 local living: { Living } = {}
 local stash: Model? = nil
 local clock = 0
@@ -196,12 +212,24 @@ local function keepAlive(part: BasePart, role: string)
 	table.insert(living, { Part = part, Frame = part.CFrame, Size = part.Size, Role = role, Phase = #living * 0.7 })
 end
 
+-- What moves by itself, see idle(). A piece with the role Lamp also gives light, as long as there are not too many.
+local MOVES = { Fire = true, Arrow = true, Sway = true, Spin = true, Float = true, Pulse = true, Lamp = false }
+
 local function put(pieces: { Piece }, base: CFrame, parent: Instance): { BasePart }
 	local parts = {}
 	for _, piece in pieces do
 		local part = DeepModels.Make(piece, base, parent)
-		if piece.Role == "Fire" or piece.Role == "Arrow" then
-			keepAlive(part, piece.Role)
+		local role = piece.Role
+		if role and MOVES[role] then
+			keepAlive(part, role)
+		elseif role == "Lamp" and lampsLeft > 0 then
+			lampsLeft -= 1
+			local light = Instance.new("PointLight")
+			light.Color = piece.Color
+			light.Range = 48
+			light.Brightness = 1.4
+			light.Shadows = false
+			light.Parent = part
 		end
 		table.insert(parts, part)
 	end
@@ -227,13 +255,14 @@ local function lamp(parent: Instance, at: Vector3, color: Color3, range: number,
 end
 
 -- The walls that stop a golem, and the dark roof that stops nothing.
-local function raise(home: Folder, sides: { Side }, center: Vector3, width: number)
+local function raise(home: Folder, sides: { Side }, center: Vector3, width: number, material: Enum.Material?)
 	for index, side in sides do
 		local tone = (index % 3 - 1) * 0.05 - 0.06
 		DeepModels.Make(
 			DeepModels.Box(0, TOP / 2 - 1, THICK / 2, side.Length, TOP + 2, THICK, DeepModels.Shade(rock, tone), {
 				Collide = true,
 				Role = "Wall",
+				Material = material,
 			}),
 			DeepModels.Facing(side.Mid, side.NX, side.NZ),
 			home
@@ -341,7 +370,7 @@ local function showWhole(vein: Vein)
 		dropParts(vein.Cracks)
 		vein.Stage = 0
 		vein.Offsets = {}
-		vein.Parts = put(DeepModels.Vein(vein.Kind, rock, vein.Index % 4, quality), vein.Base, home)
+		vein.Parts = put(DeepAreas.Vein(shownLevel, vein.Kind, rock, vein.Index % 4, quality), vein.Base, home)
 		for index, part in vein.Parts do
 			vein.Offsets[index] = vein.Base:ToObjectSpace(part.CFrame)
 		end
@@ -376,12 +405,100 @@ local function placeVein(level: number, index: number, place: DeepMap.Vein, left
 	}
 end
 
+-- Sites ----------------------------------------------------------------------------------------------------------------
+
+local function showSite(site: Site)
+	local home, area = folder, DeepAreas.Of(shownLevel)
+	if home == nil then
+		return
+	end
+	for _, part in site.Parts do
+		local at = 1
+		while at <= #living do
+			if living[at].Part == part then
+				table.remove(living, at)
+			else
+				at += 1
+			end
+		end
+	end
+	dropParts(site.Parts)
+	site.Offsets = {}
+	local used = site.Usable and site.Left <= 0
+	local pieces: { Piece } = {}
+	if site.Index == 0 then
+		local glow = DeepConfig.Levels[shownLevel].Glow
+		if not used then
+			pieces = if area and area.Nook then area.Nook(rock, glow) else DeepModels.Nook(rock, glow)
+		end
+	else
+		local make = if area then area.Sites[site.Kind] else nil
+		if make then
+			-- The same dice every time, so that it does not change its shape when it is used
+			pieces = make(DeepMap.Dice(shownLevel * 1000 + site.Index).Range, used, quality)
+		end
+	end
+	site.Parts = put(pieces, site.Base, home)
+	for index, part in site.Parts do
+		site.Offsets[index] = site.Base:ToObjectSpace(part.CFrame)
+	end
+end
+
+local function placeSite(level: number, index: number, place: DeepMap.Vein, usable: boolean, left: number)
+	local foot = DeepPlace.ToWorld(level, place.X, place.Z)
+	local site: Site = {
+		Index = index,
+		Kind = place.Kind,
+		Base = DeepModels.Facing(foot, place.DX, place.DZ),
+		Middle = foot + Vector3.new(0, 8, 0),
+		Usable = usable,
+		Left = left,
+		Parts = {},
+		Offsets = {},
+		ShakeUntil = 0,
+	}
+	sites[index] = site
+	return site
+end
+
+function DeepWorld.SiteHit(index: number, left: number)
+	local site = sites[index]
+	if site then
+		site.Left = left
+		site.ShakeUntil = clock + 0.18
+	end
+end
+
+function DeepWorld.SiteUsed(index: number)
+	local site = sites[index]
+	if site then
+		site.Left = 0
+		showSite(site)
+	end
+end
+
+function DeepWorld.SiteBack(index: number)
+	local site = sites[index]
+	if site then
+		site.Left = 1
+		showSite(site)
+	end
+end
+
+-- The wall falls, and the map has new ways.
+function DeepWorld.NookOpen()
+	if shownMap then
+		shownMap = DeepMap.Opened(shownMap)
+	end
+	DeepWorld.SiteUsed(0)
+end
+
 function DeepWorld.VeinPlace(index: number): Vector3?
 	local vein = veins[index]
 	return if vein then vein.Middle else nil
 end
 
--- The nearest vein that still has something in it.
+-- The nearest vein or site that can still be struck.
 function DeepWorld.NearestVein(from: Vector3): Vector3?
 	local best: Vector3?, nearest = nil, math.huge
 	for _, vein in veins do
@@ -389,6 +506,13 @@ function DeepWorld.NearestVein(from: Vector3): Vector3?
 		local far = Vector3.new(way.X, 0, way.Z).Magnitude
 		if vein.Left > 0 and far < nearest then
 			best, nearest = vein.Middle, far
+		end
+	end
+	for _, site in sites do
+		local way = site.Middle - from
+		local far = Vector3.new(way.X, 0, way.Z).Magnitude
+		if site.Usable and site.Left > 0 and far < nearest then
+			best, nearest = site.Middle, far
 		end
 	end
 	return best
@@ -436,6 +560,7 @@ function DeepWorld.Clear()
 	end
 	stash = nil
 	table.clear(veins)
+	table.clear(sites)
 	table.clear(living)
 end
 
@@ -505,19 +630,21 @@ local function buildLevel(
 	level: number,
 	map: DeepMap.Map,
 	left: { number },
+	siteLeft: { number },
 	dice: DeepMap.Dice,
 	later: Later
 )
 	local config, look = DeepConfig.Levels[level], LOOK[quality]
+	local area = DeepAreas.Of(level)
 	rock = config.Rock
 	local sides: { Side } = {}
-	for _, loop in rims(map) do
+	for _, loop in rims(DeepMap.Opened(map)) do
 		-- A little further from the true rim saves many walls on weak phones
 		for _, side in sidesOf(level, simplify(loop, if quality == "High" then 4 else 5)) do
 			table.insert(sides, side)
 		end
 	end
-	raise(home, sides, DeepPlace.Center(level), map.Size * CELL + 40)
+	raise(home, sides, DeepPlace.Center(level), map.Size * CELL + 40, config.Wall)
 
 	-- Lifts look towards the middle of the level, so that nobody comes up facing a wall
 	local middle = { X = map.Size * CELL / 2, Z = map.Size * CELL / 2 }
@@ -543,8 +670,53 @@ local function buildLevel(
 		end)
 	end
 
+	-- The cracked wall at once: it stops a golem
+	local nook = map.Nook
+	if nook then
+		local wall: DeepMap.Vein = { Kind = "Nook", X = nook.X, Z = nook.Z, DX = nook.DX, DZ = nook.DZ }
+		showSite(placeSite(level, 0, wall, true, if nook.Shut then 1 else 0))
+		table.insert(clear, { X = nook.X, Z = nook.Z })
+	end
+	for index, place in map.Sites do
+		local plan = config.Sites[place.Kind]
+		local site = placeSite(level, index, place, plan.Toughness ~= nil, siteLeft[index] or 1)
+		table.insert(clear, { X = place.X, Z = place.Z })
+		table.insert(later, function()
+			if #site.Parts == 0 then
+				showSite(site)
+			end
+		end)
+	end
+	local vents = if area then area.Vents else nil
+	for _, place in map.Vents do
+		local make = if vents then vents[config.Hazards[tonumber(place.Kind) :: number].Name] else nil
+		if make then
+			local pieces = make(dice.Range)
+			local frame = DeepModels.Facing(DeepPlace.ToWorld(level, place.X, place.Z), place.DX, place.DZ)
+			table.insert(later, function()
+				put(pieces, frame, home)
+			end)
+		end
+	end
+	if area and area.Hall then
+		for index, hall in map.Halls do
+			local pieces = area.Hall(hall.Radius, index, dice.Range, quality)
+			local frame = CFrame.new(DeepPlace.ToWorld(level, hall.X, hall.Z))
+			table.insert(later, function()
+				put(pieces, frame, home)
+			end)
+		end
+	end
+
 	local arena = map.Arena
-	if arena then
+	if arena and area and area.Arena then
+		local at = DeepPlace.ToWorld(level, arena.X, arena.Z)
+		local pieces = area.Arena((config.ArenaRadius or 8.5) * CELL, dice.Range, quality)
+		table.insert(later, function()
+			put(pieces, CFrame.new(at), home)
+		end)
+		lamp(home, at + Vector3.new(0, 26, 0), config.Glow, 60, 1.6)
+	elseif arena then
 		local at = DeepPlace.ToWorld(level, arena.X, arena.Z)
 		local glow = config.Glow
 		for ring, radius in { 34, 96 } do
@@ -592,7 +764,7 @@ local function buildLevel(
 		if free then
 			grown += 1
 			table.insert(clear, { X = x, Z = z })
-			local pieces = DeepModels.Growth(level, dice.Range)
+			local pieces = if area then area.Growth(dice.Range, config.Glow) else {}
 			local lit = lights < look.Lights
 			lights += 1
 			table.insert(later, function()
@@ -620,9 +792,11 @@ local function buildLevel(
 end
 
 -- Shows a level, or the camp (0, without a map). `left`: what is left of every vein, 0..1.
-function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, howMuch: Quality)
+function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, howMuch: Quality, siteLeft: { number }?)
 	DeepWorld.Clear()
 	quality = howMuch
+	shownLevel = level
+	lampsLeft = LOOK[quality].Lamps
 	shownMap = map
 	local home = Instance.new("Folder")
 	home.Name = "Deep"
@@ -631,7 +805,7 @@ function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, ho
 	local later: Later = {}
 	local dice = DeepMap.Dice(level * 101 + (if map then map.Day else 0))
 	if level > 0 and map then
-		buildLevel(home, level, map, left or {}, dice, later)
+		buildLevel(home, level, map, left or {}, siteLeft or {}, dice, later)
 	else
 		buildCamp(home, dice, later)
 	end
@@ -683,6 +857,25 @@ local function moveVeins()
 	end
 end
 
+local function moveSites()
+	for _, site in sites do
+		if site.ShakeUntil > 0 then
+			local force = math.max(0, site.ShakeUntil - clock) / 0.18
+			local base = site.Base
+				* CFrame.new(math.sin(clock * 90) * 0.6 * force, 0, math.cos(clock * 70) * 0.4 * force)
+			for index, part in site.Parts do
+				local offset = site.Offsets[index]
+				if offset then
+					part.CFrame = base * offset
+				end
+			end
+			if force == 0 then
+				site.ShakeUntil = 0
+			end
+		end
+	end
+end
+
 local function idle()
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -699,6 +892,18 @@ local function idle()
 			thing.Part.Size = Vector3.new(thing.Size.X, thing.Size.Y * tall, thing.Size.Z)
 		elseif thing.Role == "Arrow" then
 			thing.Part.CFrame = thing.Frame + Vector3.new(0, math.sin(clock * 3) * 1.6, 0)
+		elseif thing.Role == "Float" then
+			local slow = math.sin(clock * 1.2 + thing.Phase)
+			thing.Part.CFrame = (thing.Frame + Vector3.new(0, slow * 1.4, 0)) * CFrame.Angles(0, slow * 0.3, 0)
+		elseif thing.Role == "Spin" then
+			thing.Part.CFrame = thing.Frame * CFrame.Angles(0, clock * 0.8 + thing.Phase, 0)
+		elseif thing.Role == "Sway" then
+			-- Hangs from its upper end
+			local up = CFrame.new(0, thing.Size.Y / 2, 0)
+			local swing = CFrame.Angles(math.sin(clock * 1.1 + thing.Phase) * 0.07, 0, wave * 0.04)
+			thing.Part.CFrame = thing.Frame * up * swing * up:Inverse()
+		elseif thing.Role == "Pulse" then
+			thing.Part.Transparency = 0.25 + 0.25 * math.sin(clock * 2 + thing.Phase)
 		end
 	end
 end
@@ -706,6 +911,7 @@ end
 function DeepWorld.Step(dt: number)
 	clock += dt
 	moveVeins()
+	moveSites()
 	sinceIdle += dt
 	if sinceIdle > 1 / 20 then
 		sinceIdle = 0

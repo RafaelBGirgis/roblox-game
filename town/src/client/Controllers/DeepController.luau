@@ -18,6 +18,7 @@ local Signal = require(Shared.Util.Signal)
 
 local Client = script.Parent.Parent
 local Deep = Client:WaitForChild("Deep")
+local DeepAir = require(Deep.DeepAir)
 local DeepFx = require(Deep.DeepFx)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
@@ -239,6 +240,7 @@ local function leave()
 	DeepFx.Clear()
 	DeepMobs.Clear()
 	DeepWorld.Clear()
+	DeepAir.Clear()
 	DeepLight.Leave()
 	DeepLight.Step(host())
 	player.CameraMaxZoomDistance = usualZoom
@@ -254,7 +256,8 @@ local function draw(new: DeepPlace.State, level: number)
 	view.Boss(nil)
 	DeepMobs.Clear()
 	DeepFx.Enter(level)
-	DeepWorld.Enter(level, new.Map, new.Left, quality())
+	DeepWorld.Enter(level, new.Map, new.Left, quality(), new.SiteLeft)
+	DeepAir.Enter(level, quality())
 	DeepLight.Enter(level)
 	if first then
 		usualZoom = player.CameraMaxZoomDistance
@@ -287,6 +290,12 @@ local function onState(new: DeepPlace.State)
 	view.State(new)
 	local stash = new.Stash
 	DeepWorld.SetStash(if stash and stash.Level == level then DeepPlace.ToWorld(level, stash.X, stash.Z) else nil)
+end
+
+local function playSound(name: string, loudness: number?)
+	if controllers.SoundController then
+		controllers.SoundController.Play(name, loudness)
+	end
 end
 
 local function listGoods(goods: { [string]: number }): string
@@ -336,8 +345,39 @@ local function onEvent(event: DeepSim.Event)
 	elseif kind == "TooHard" and now > hardUntil then
 		hardUntil = now + 3
 		view.Notice(`Too hard. It takes a level {event.Amount or 0} pick.`, "Bad")
-	elseif kind == "CaveIn" then
-		view.Notice("Look out, rocks are falling!", "Bad")
+	elseif kind == "Hazard" then
+		if event.Name then
+			view.Notice(event.Name, "Bad")
+		end
+	elseif kind == "SiteHit" and event.Site then
+		DeepWorld.SiteHit(event.Site, event.Left or 0)
+	elseif kind == "SiteUsed" and event.Site then
+		DeepWorld.SiteUsed(event.Site)
+		if mine and event.Name then
+			view.Notice(event.Name, "Good")
+		end
+	elseif kind == "SitesDone" and event.Name then
+		view.Notice(event.Name, "Good")
+	elseif kind == "SiteBack" and event.Site then
+		DeepWorld.SiteBack(event.Site)
+	elseif kind == "NookOpen" then
+		DeepWorld.NookOpen()
+		local nook = if number then DeepConfig.Levels[number].Nook else nil
+		if nook then
+			view.Notice(nook.Text, "Good")
+		end
+	elseif kind == "Stolen" and mine then
+		view.Notice("A thief! Catch it before it gets away.", "Bad")
+	elseif kind == "Found" and event.Level and event.Amount then
+		local find = DeepConfig.Levels[event.Level].Finds[event.Amount]
+		if find then
+			view.Banner(find.Name, find.Text, 3.4)
+			playSound("Secret")
+		end
+	elseif kind == "Reward" and event.Level then
+		local reward = DeepConfig.Levels[event.Level].Reward
+		view.Notice(`All three found: {reward.Name}. {reward.Text}`, "Good")
+		playSound("BigCheer")
 	elseif kind == "Danger" then
 		danger = event.Amount or 0
 		if danger == 3 then
@@ -404,6 +444,7 @@ local function step(dt: number)
 	end
 	DeepLight.Step(host())
 	DeepWorld.Step(dt)
+	DeepAir.Step(dt, playSound)
 	DeepMobs.Step(dt)
 	DeepFx.Step(dt)
 	local at = bodyPlace()

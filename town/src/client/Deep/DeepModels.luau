@@ -16,7 +16,13 @@ export type Piece = {
 	Clear: number?, -- transparency
 	Role: string?,
 	Collide: boolean?,
+	Material: Enum.Material?,
 }
+export type Roll = (from: number, to: number) -> number
+
+-- How a mob holds itself: studs up and back, degrees, stretch, and turns of its roles around their pivots.
+export type Pose =
+	{ Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
 
 local DeepModels = {}
 
@@ -62,7 +68,7 @@ function DeepModels.Make(piece: Piece, base: CFrame, parent: Instance?): BasePar
 	part.CastShadow = false
 	part.Size = piece.Size
 	part.Color = piece.Color
-	part.Material = if piece.Neon then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	part.Material = if piece.Neon then Enum.Material.Neon else piece.Material or Enum.Material.SmoothPlastic
 	part.Transparency = piece.Clear or 0
 	part.CFrame = base * piece.At
 	part.Parent = parent
@@ -71,7 +77,14 @@ end
 
 -- Makers ------------------------------------------------------------------------------------------------------------
 
-type More = { Neon: boolean?, Clear: number?, Role: string?, Turn: CFrame?, Collide: boolean? }
+type More = {
+	Neon: boolean?,
+	Clear: number?,
+	Role: string?,
+	Turn: CFrame?,
+	Collide: boolean?,
+	Material: Enum.Material?,
+}
 
 local function piece(shape: any, x: number, y: number, z: number, size: Vector3, color: Color3, more: More?): Piece
 	local given: More = more or {}
@@ -84,6 +97,7 @@ local function piece(shape: any, x: number, y: number, z: number, size: Vector3,
 		Clear = given.Clear,
 		Role = given.Role,
 		Collide = given.Collide,
+		Material = given.Material,
 	}
 end
 
@@ -105,6 +119,8 @@ end
 DeepModels.Box = box
 DeepModels.Egg = egg
 DeepModels.Drum = drum
+DeepModels.Piece = piece
+DeepModels.Turn = rad
 
 -- Veins -------------------------------------------------------------------------------------------------------------
 
@@ -228,6 +244,22 @@ function DeepModels.Stub(kind: string, rock: Color3): { Piece }
 	}
 end
 
+-- The cracked wall in front of a secret room, 32 wide. It is only just another wall, for whoever looks closely.
+function DeepModels.Nook(rock: Color3, glow: Color3): { Piece }
+	local line = shade(rock, -0.55)
+	return {
+		box(0, 42, 7, 38, 86, 12, shade(rock, -0.03), { Collide = true }),
+		box(-7, 12, 0, 20, 22, 7, shade(rock, 0.1), { Turn = rad(-6, 8, 5) }),
+		box(9, 9, 0, 17, 17, 7, shade(rock, 0.03), { Turn = rad(-8, -10, -6) }),
+		box(1, 28, 0.4, 24, 15, 5, shade(rock, 0.07), { Turn = rad(5, 3, -4) }),
+		box(-1, 15, -3.8, 1, 24, 0.7, line, { Turn = rad(-5, 0, 14) }),
+		box(4, 24, -3.4, 0.9, 15, 0.7, line, { Turn = rad(0, 0, -36) }),
+		box(-6, 7, -4, 0.9, 13, 0.7, line, { Turn = rad(-6, 0, -48) }),
+		-- Light from the other side
+		box(1, 13, -4, 0.4, 13, 0.6, glow, { Neon = true, Turn = rad(-5, 0, 10), Role = "Pulse" }),
+	}
+end
+
 -- Mobs --------------------------------------------------------------------------------------------------------------
 
 -- Where each role turns, in the model.
@@ -343,67 +375,6 @@ local function grumblehide(): Mob
 	}
 end
 
-local function hollowheart(): Mob
-	local look = DeepConfig.Mobs.Hollowheart
-	local rock, glow = look.Color, look.Glow
-	local pale, mid, dark = shade(rock, 0.24), shade(rock, 0.1), shade(rock, -0.35)
-	local list = {
-		box(0, 14.4, 0.4, 12.4, 6, 8.6, mid),
-		-- The chest: a broken frame around an empty hole
-		box(0, 23.4, 4.2, 17, 14, 3.4, dark),
-		box(-7.8, 23, -0.6, 5, 14, 9, pale, { Turn = rad(0, 6, 5) }),
-		box(7.8, 23, -0.6, 5, 14, 9, pale, { Turn = rad(0, -6, -5) }),
-		box(0, 30, -0.4, 19, 4.4, 9.4, pale, { Turn = rad(-3, 0, 2) }),
-		box(-1, 17.4, -1.6, 13.4, 3.4, 8, mid, { Turn = rad(0, 4, -3) }),
-		box(-3.6, 26.8, -4, 2.2, 5, 1.8, pale, { Turn = rad(0, 0, -26) }),
-		box(4, 20, -4, 2.2, 5, 1.8, pale, { Turn = rad(0, 0, -20) }),
-		-- What is left of the heart
-		box(0, 23, 0.6, 4, 4, 4, glow, { Neon = true, Role = "Core", Turn = rad(45, 35, 0) }),
-		box(-2.8, 20.2, 1.6, 1.4, 1.8, 1.2, glow, { Neon = true, Turn = rad(20, 35, 30) }),
-		box(3, 26, 1.8, 1.2, 1.6, 1.2, glow, { Neon = true, Turn = rad(50, 15, 0) }),
-		-- Head
-		box(0, 35, -1.4, 8.6, 7, 7.6, mid, { Role = "Head", Turn = rad(5, 0, -3) }),
-		box(0, 37.8, -2, 9.8, 2.4, 8, pale, { Role = "Head", Turn = rad(9, 0, 3) }),
-		box(-2.1, 35.2, -5.2, 2.4, 1.2, 0.9, glow, { Neon = true, Role = "Head", Turn = rad(0, 0, -14) }),
-		box(2.1, 35.2, -5.2, 2.4, 1.2, 0.9, glow, { Neon = true, Role = "Head", Turn = rad(0, 0, 14) }),
-		box(0, 32.4, -4.4, 6, 1.6, 2, dark, { Role = "Head" }),
-		box(-3.6, 40.6, 0.6, 2, 5.4, 2, dark, { Role = "Head", Turn = rad(16, 20, 22) }),
-		box(3.2, 41, 1, 2.2, 6.4, 2.2, dark, { Role = "Head", Turn = rad(14, 10, -16) }),
-		-- Dead crystals on the back
-		box(-4.4, 33, 6, 3, 10, 3, dark, { Turn = rad(38, 20, 14) }),
-		box(4.6, 32, 6.4, 3.4, 12, 3.4, dark, { Turn = rad(44, 30, -12) }),
-		box(0.4, 27, 7, 2.6, 9, 2.6, glow, { Neon = true, Turn = rad(60, 20, 0) }),
-	}
-	for _, side in { -1, 1 } do
-		local arm, leg = if side < 0 then "ArmL" else "ArmR", if side < 0 then "LegA" else "LegB"
-		table.insert(
-			list,
-			box(side * 13, 30, 0, 9.4, 8.4, 10, pale, { Role = arm, Turn = rad(6, side * 12, side * -14) })
-		)
-		table.insert(list, box(side * 14, 23, 0, 5.4, 9, 5.6, dark, { Role = arm }))
-		table.insert(list, box(side * 14.8, 14.6, -1.4, 7.6, 11, 8, mid, { Role = arm, Turn = rad(-8, side * 8, 0) }))
-		table.insert(
-			list,
-			box(side * 14.8, 18, -5.6, 1.6, 4.6, 0.8, glow, { Neon = true, Role = arm, Turn = rad(-8, 0, 30) })
-		)
-		table.insert(list, box(side * 15, 7.6, -2.4, 8.6, 5.6, 9, pale, { Role = arm, Turn = rad(0, side * -10, 0) }))
-		table.insert(list, box(side * 5, 9.4, 0.4, 6.4, 7, 7, dark, { Role = leg }))
-		table.insert(list, box(side * 5.4, 4.2, -0.2, 7.8, 7, 8.6, mid, { Role = leg, Turn = rad(0, side * 8, 0) }))
-		table.insert(list, box(side * 5.6, 1.3, -1.8, 8.6, 2.6, 11.4, pale, { Role = leg }))
-	end
-	return {
-		Pieces = list,
-		Pivots = {
-			Head = Vector3.new(0, 31.6, 0),
-			Core = Vector3.new(0, 23, 0.6),
-			ArmL = Vector3.new(-12, 30, 0),
-			ArmR = Vector3.new(12, 30, 0),
-			LegA = Vector3.new(0, 13, 0),
-			LegB = Vector3.new(0, 13, 0),
-		},
-	}
-end
-
 -- A lurkstone that waits: a vein like any other, but for two eyes that open for a moment now and then.
 local function hidden(rock: Color3): Mob
 	local list = DeepModels.Vein("Ore", rock, 0, "Medium")
@@ -413,7 +384,7 @@ local function hidden(rock: Color3): Mob
 	return { Pieces = list, Pivots = {} }
 end
 
--- `kind` as in DeepConfig.Mobs, or "Hidden" for a lurkstone that pretends.
+-- The mobs that all levels share; those of one level are in Areas. `kind` as in DeepConfig.Mobs, or "Hidden" for a lurkstone that pretends.
 function DeepModels.Mob(kind: string, rock: Color3): Mob
 	if kind == "Gnawling" then
 		return gnawling()
@@ -421,12 +392,10 @@ function DeepModels.Mob(kind: string, rock: Color3): Mob
 		return spitcap()
 	elseif kind == "Lurkstone" then
 		return lurkstone(rock)
-	elseif kind == "Grumblehide" then
-		return grumblehide()
 	elseif kind == "Hidden" then
 		return hidden(rock)
 	end
-	return hollowheart()
+	return grumblehide()
 end
 
 -- Places ------------------------------------------------------------------------------------------------------------
@@ -608,106 +577,6 @@ function DeepModels.Stash(): { Piece }
 		box(0, 6.1, 0, 3.8, 0.8, 3.8, glow, { Neon = true }),
 		drum(0, 24, 0, 1.2, 34, glow, { Neon = true, Clear = 0.7, Role = "Beam" }),
 	}
-end
-
--- What grows and lies about, by level ------------------------------------------------------------------------------
-
-type Roll = (from: number, to: number) -> number
-
-local function mossy(roll: Roll, glow: Color3): { Piece }
-	local green = Color3.fromRGB(96, 150, 72)
-	local list = {
-		egg(0, 0.3, 0, roll(13, 20), 1.8, roll(10, 16), green),
-		egg(3, 2.2, 3, 9, 6.4, 8, shade(green, -0.2)),
-	}
-	if roll(0, 1) < 0.6 then
-		for index = 1, 3 do
-			local x, h = index * 3.4 - 7, roll(4, 8)
-			table.insert(list, drum(x, h / 2, -2, 0.5, h, Color3.fromRGB(214, 230, 190)))
-			table.insert(list, egg(x, h, -2, 3.4, 2.2, 3.4, glow, { Neon = true }))
-		end
-	else
-		for index = 1, 4 do
-			table.insert(
-				list,
-				box(roll(-3, 3), 4, -2, 1.6, 9, 0.5, shade(green, 0.2), { Turn = rad(roll(20, 40), index * 90, 0) })
-			)
-		end
-	end
-	return list
-end
-
-local function amber(roll: Roll, glow: Color3): { Piece }
-	if roll(0, 1) < 0.45 then
-		-- An old pit prop
-		return {
-			box(-7, 15, 0, 3, 30, 3, WOOD),
-			box(7, 15, 0, 3, 30, 3, shade(WOOD, -0.1)),
-			box(0, 30.6, 0, 21, 3.2, 4, shade(WOOD, 0.1)),
-			piece("Ball", 0, 26.6, -1, Vector3.one * 3, LAMP, { Neon = true }),
-			box(0, 28.6, -1, 0.5, 3, 0.5, IRON),
-		}
-	end
-	return {
-		box(0, 5, 0, 5.4, 12, 5.4, glow, { Neon = true, Clear = 0.25, Turn = rad(12, 40, 14) }),
-		box(-4.4, 3, -1, 4, 8, 4, shade(glow, -0.2), { Clear = 0.1, Turn = rad(-8, 20, 28) }),
-		box(4.6, 2.4, -1, 3.4, 6.4, 3.4, shade(glow, 0.15), { Clear = 0.1, Turn = rad(0, 60, -30) }),
-		egg(0, 0.6, 0, 15, 3, 11, Color3.fromRGB(96, 70, 52)),
-	}
-end
-
-local function glowcaps(roll: Roll, glow: Color3): { Piece }
-	local tall, wide = roll(14, 30), roll(13, 20)
-	local cap = if roll(0, 1) < 0.5 then Color3.fromRGB(64, 116, 170) else Color3.fromRGB(126, 92, 176)
-	local stem = Color3.fromRGB(196, 214, 224)
-	return {
-		drum(0, tall / 2, 0, 1.7, tall, stem, { Turn = rad(roll(-5, 5), 0, roll(-5, 5)) }),
-		egg(0, tall, 0, wide, wide * 0.5, wide, cap),
-		drum(0, tall - wide * 0.07, 0, wide * 0.42, 0.8, glow, { Neon = true }),
-		egg(wide * 0.2, tall + wide * 0.18, -wide * 0.2, 3, 1.8, 3, glow, { Neon = true }),
-		drum(5, 3, -3, 0.8, 6, stem),
-		egg(5, 6, -3, 6, 3.4, 6, glow, { Neon = true }),
-	}
-end
-
-local function crystals(roll: Roll, glow: Color3): { Piece }
-	local h = roll(14, 26)
-	local deep = Color3.fromRGB(112, 76, 176)
-	return {
-		box(0, h * 0.4, 1, 5.4, h, 5.4, deep, { Turn = rad(roll(-10, 6), 45, roll(-8, 8)) }),
-		box(-4.4, h * 0.26, -1, 4, h * 0.7, 4, glow, { Neon = true, Clear = 0.15, Turn = rad(-14, 20, 26) }),
-		box(4.8, h * 0.22, -1, 3.8, h * 0.6, 3.8, shade(deep, 0.2), { Turn = rad(-12, 50, -28) }),
-		box(0.6, h * 0.14, -4.4, 2.8, h * 0.4, 2.8, glow, { Neon = true, Turn = rad(-34, 30, 0) }),
-		egg(0, 0.4, 0, 16, 2.6, 12, shade(deep, -0.45)),
-	}
-end
-
-local function embers(roll: Roll, glow: Color3): { Piece }
-	local basalt = Color3.fromRGB(52, 42, 48)
-	local list = {}
-	if roll(0, 1) < 0.55 then
-		for index = 1, 4 do
-			local h = roll(8, 30)
-			table.insert(list, drum(index * 5 - 12.5, h / 2, roll(-2, 3), 3, h, shade(basalt, index * 0.05)))
-		end
-		table.insert(list, egg(0, 0.2, -4, 18, 1, 5, glow, { Neon = true }))
-	else
-		-- A crack in the ground with fire below
-		table.insert(list, box(0, 0.05, 0, 18, 0.3, 2.4, glow, { Neon = true, Turn = rad(0, 20, 0) }))
-		table.insert(list, box(-9, 0.05, 5, 10, 0.3, 1.6, glow, { Neon = true, Turn = rad(0, -50, 0) }))
-		table.insert(
-			list,
-			box(7, 0.05, -6, 9, 0.3, 1.4, Color3.fromRGB(255, 180, 90), { Neon = true, Turn = rad(0, -40, 0) })
-		)
-		table.insert(list, box(8, 2, 4, 6, 5, 5, basalt, { Turn = rad(14, 30, 20) }))
-	end
-	return list
-end
-
-function DeepModels.Growth(level: number, roll: Roll): { Piece }
-	local glow = DeepConfig.Levels[level].Glow
-	local make = ({ mossy, amber, glowcaps, crystals, embers })[level]
-	return make(roll, glow)
 end
 
 return table.freeze(DeepModels)

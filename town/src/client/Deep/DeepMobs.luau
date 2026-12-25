@@ -8,6 +8,8 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 
+local AreaTypes = require(script.Parent.Areas.AreaTypes)
+local DeepAreas = require(script.Parent.DeepAreas)
 local DeepModels = require(script.Parent.DeepModels)
 
 local LATE = 0.12
@@ -99,7 +101,7 @@ local function takeBody(look: string): Body
 		fresh.Parent = workspace
 		home, folder = fresh, fresh
 	end
-	local model = DeepModels.Mob(look, rockOf())
+	local model = DeepAreas.Mob(level, look, rockOf())
 	local body: Body = { Parts = {}, Offsets = {}, Colors = {}, Roles = {}, Pivots = model.Pivots }
 	for index, piece in model.Pieces do
 		body.Parts[index] = DeepModels.Make(piece, PARK, home)
@@ -340,7 +342,7 @@ function DeepMobs.Event(number: number, event: DeepSim.Event)
 		mob.State = "Sleep"
 		mob.Attack = nil
 	elseif event.Kind == "Mark" then
-		if event.Name ~= "Rocks" then
+		if DeepAreas.Like(event.Name or "") ~= "Rocks" then
 			mob.Attack, mob.AttackAt, mob.AttackFor = event.Name, now, event.Seconds or 1
 		end
 	elseif event.Kind == "Roar" then
@@ -366,7 +368,12 @@ function DeepMobs.Nearest(from: Vector3, reach: number): (number?, number)
 	local x, z = DeepPlace.ToLocal(level, from)
 	for id, mob in shown do
 		local far = math.sqrt((mob.X - x) ^ 2 + (mob.Z - z) ^ 2)
-		if mob.State ~= "Rise" and far < nearest and far <= reach + DeepConfig.Mobs[mob.Kind].Radius then
+		if
+			mob.State ~= "Rise"
+			and mob.State ~= "Under"
+			and far < nearest
+			and far <= reach + DeepConfig.Mobs[mob.Kind].Radius
+		then
 			best, nearest = id, far
 		end
 	end
@@ -394,7 +401,7 @@ end
 
 -- Poses ---------------------------------------------------------------------------------------------------------------
 
-type Pose = { Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
+type Pose = DeepModels.Pose
 
 local function ease(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -451,7 +458,7 @@ local function strike(pose: Pose, look: string, t: number, after: number)
 	end
 end
 
-local function poseOf(mob: Shown, now: number): Pose
+local function usualPose(mob: Shown, now: number): Pose
 	local pose: Pose = { Lift = 0, Back = 0, Pitch = 0, Roll = 0, Tall = 1, Turns = {} }
 	local config = DeepConfig.Mobs[mob.Kind]
 	if mob.State == "Sleep" then
@@ -481,7 +488,7 @@ local function poseOf(mob: Shown, now: number): Pose
 		if age > mob.AttackFor + 0.5 then
 			mob.Attack = nil
 		else
-			strike(pose, attack, age / mob.AttackFor, age - mob.AttackFor)
+			strike(pose, DeepAreas.Like(attack), age / mob.AttackFor, age - mob.AttackFor)
 		end
 	elseif mob.State == "Stun" then
 		pose.Roll += math.sin(now * 16) * 9
@@ -490,6 +497,9 @@ local function poseOf(mob: Shown, now: number): Pose
 		-- Out of breath: now is the time to hit it
 		pose.Pitch -= 5 + math.sin(now * 9) * 2
 		pose.Turns.Head = tilt(-10)
+	end
+	if mob.State == "Under" then
+		pose.Lift -= config.Height * 0.82 -- only its back shows
 	end
 	local hit = 1 - (now - mob.HitAt) / 0.22
 	if hit > 0 then
@@ -502,6 +512,27 @@ local function poseOf(mob: Shown, now: number): Pose
 		local left = 1 - ease(out)
 		pose.Lift -= (config.Height + 2) * left
 		pose.Roll += math.sin(now * 30) * 5 * left
+	end
+	return pose
+end
+
+local function poseOf(mob: Shown, now: number): Pose
+	local pose = usualPose(mob, now)
+	local area = DeepAreas.Of(level)
+	local own = if area and area.Poses then area.Poses[mob.Kind] else nil
+	if own then
+		local age = now - mob.AttackAt
+		local info: AreaTypes.PoseInfo = {
+			State = mob.State,
+			Now = now,
+			Phase = mob.Phase,
+			Pace = math.clamp(mob.Speed / DeepConfig.Mobs[mob.Kind].Speed, 0, 1),
+			Stride = mob.Stride,
+			Attack = mob.Attack,
+			Ready = if mob.Attack then math.clamp(age / mob.AttackFor, 0, 1) else 0,
+			After = if mob.Attack then age - mob.AttackFor else -1,
+		}
+		own(pose, info)
 	end
 	return pose
 end

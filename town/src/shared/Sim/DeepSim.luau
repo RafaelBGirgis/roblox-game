@@ -11,7 +11,6 @@ local PowerPrice = require(script.Parent.Parent.PowerPrice)
 
 local RULES = DeepConfig.Rules
 local BOSS = DeepConfig.Boss
-local CAVE_IN = DeepConfig.CaveIn :: any
 local FIELD_CELLS = 24
 
 export type Goods = { [string]: number }
@@ -33,6 +32,7 @@ export type Miner = {
 	X: number,
 	Z: number,
 	Safe: boolean, -- in the light of a lift
+	Lamp: boolean, -- in light that somebody lit: nothing hurts, but it is no lift
 	Down: boolean,
 	HurtAt: number,
 	SafeUntil: number, -- dashing
@@ -49,6 +49,19 @@ export type Miner = {
 	Mined: number, -- since they came down
 	Beaten: number,
 }
+
+-- Something of Level.Sites, or the cracked wall of the secret room (Kind "Nook")
+export type Site = {
+	Kind: string,
+	X: number,
+	Z: number,
+	Left: number, -- toughness; 0 when used
+	UsedAt: number,
+	BackAt: number,
+	Helpers: { [number]: number },
+}
+
+export type Vent = { Hazard: DeepConfig.Hazard, X: number, Z: number, DX: number, DZ: number, Next: number }
 
 export type Vein = {
 	Kind: string,
@@ -68,10 +81,11 @@ export type Mob = {
 	DZ: number,
 	Health: number,
 	MaxHealth: number,
-	State: "Rise" | "Hunt" | "Warn" | "Rest" | "Stun" | "Hide" | "Sleep",
+	State: "Rise" | "Hunt" | "Warn" | "Rest" | "Stun" | "Hide" | "Sleep" | "Flee" | "Under",
 	Until: number,
 	Target: number?,
 	Mark: number?, -- the blow it is winding up for
+	Fan: { number }?, -- the other marks of the same blow
 	Attack: DeepConfig.Attack?,
 	Lonely: number, -- seconds without a golem near
 	Helpers: { [number]: number },
@@ -79,6 +93,7 @@ export type Mob = {
 	WanderZ: number,
 	CallAt: number, -- boss
 	Turn: number, -- which attack comes next
+	Prey: { Id: number, Goods: Goods, Until: number }?, -- what it stole, and from whom
 }
 
 export type Mark = {
@@ -96,6 +111,10 @@ export type Mark = {
 	Push: number,
 	Mob: number?,
 	Struck: { [number]: boolean },
+	Foes: number, -- damage to mobs
+	By: number?, -- the golem who set it off
+	Stay: DeepConfig.Stay?,
+	Until: number, -- how long the ground goes on hurting
 }
 
 -- For = only this golem's player needs to know
@@ -105,7 +124,9 @@ export type Event = {
 	Id: number?, -- a golem
 	Mob: number?,
 	Vein: number?,
+	Site: number?, -- index; 0 is the cracked wall
 	Mark: number?,
+	Stay: number?, -- seconds that the ground goes on hurting
 	Name: string?, -- of a mob or an attack
 	X: number?,
 	Z: number?,
@@ -118,6 +139,7 @@ export type Event = {
 	Amount: number?,
 	Left: number?,
 	Goods: Goods?,
+	Level: number?, -- Found and Reward, from DeepService
 }
 
 export type Level = {
@@ -128,6 +150,10 @@ export type Level = {
 	Veins: { Vein },
 	Mobs: { Mob },
 	Marks: { Mark },
+	Sites: { Site },
+	Nook: Site?, -- the cracked wall
+	Vents: { Vent },
+	Lamps: { { X: number, Z: number, Radius: number, Until: number } },
 	Events: { Event },
 	NextId: number,
 	Dice: DeepMap.Dice,
@@ -144,14 +170,34 @@ local function bonus(power: { [string]: number }, id: string): number
 	return 1 + level * config.PerLevel
 end
 
-function DeepSim.StatsOf(power: { [string]: number }): Stats
+-- Finds are one number, a bit for each: three to a level, from the top down.
+function DeepSim.HasFind(finds: number, level: number, index: number): boolean
+	return bit32.btest(finds, bit32.lshift(1, (level - 1) * 3 + index - 1))
+end
+
+function DeepSim.WithFind(finds: number, level: number, index: number): number
+	return bit32.bor(finds, bit32.lshift(1, (level - 1) * 3 + index - 1))
+end
+
+function DeepSim.HasReward(finds: number, level: number): boolean
+	return DeepSim.HasFind(finds, level, 1) and DeepSim.HasFind(finds, level, 2) and DeepSim.HasFind(finds, level, 3)
+end
+
+-- `finds`: all three of a level make the golem a little stronger, in the Deep only.
+function DeepSim.StatsOf(power: { [string]: number }, finds: number?): Stats
+	local more: { [string]: number } = {}
+	for number, config in DeepConfig.Levels do
+		if finds and DeepSim.HasReward(finds, number) then
+			more[config.Reward.Stat] = (more[config.Reward.Stat] or 0) + config.Reward.Share
+		end
+	end
 	return {
-		Health = RULES.Health * bonus(power, "Skin"),
-		Fist = RULES.Fist * bonus(power, "Fists"),
-		Pick = RULES.Pick * bonus(power, "Pick"),
+		Health = RULES.Health * (bonus(power, "Skin") + (more.Health or 0)),
+		Fist = RULES.Fist * (bonus(power, "Fists") + (more.Fist or 0)),
+		Pick = RULES.Pick * (bonus(power, "Pick") + (more.Pick or 0)),
 		PickLevel = math.floor(power.Pick or 0),
-		Bag = math.floor(RULES.Bag * bonus(power, "Bag") + 0.5),
-		Heal = RULES.Heal * bonus(power, "Core"),
+		Bag = math.floor(RULES.Bag * (bonus(power, "Bag") + (more.Bag or 0)) + 0.5),
+		Heal = RULES.Heal * (bonus(power, "Core") + (more.Heal or 0)),
 	}
 end
 
@@ -213,8 +259,8 @@ end
 
 -- Coming and going --------------------------------------------------------------------------------------------------
 
-function DeepSim.NewMiner(id: number, power: { [string]: number }): Miner
-	local stats = DeepSim.StatsOf(power)
+function DeepSim.NewMiner(id: number, power: { [string]: number }, finds: number?): Miner
+	local stats = DeepSim.StatsOf(power, finds)
 	return {
 		Id = id,
 		Stats = stats,
@@ -223,6 +269,7 @@ function DeepSim.NewMiner(id: number, power: { [string]: number }): Miner
 		X = 0,
 		Z = 0,
 		Safe = true,
+		Lamp = false,
 		Down = false,
 		HurtAt = -math.huge,
 		SafeUntil = 0,
@@ -232,7 +279,7 @@ function DeepSim.NewMiner(id: number, power: { [string]: number }): Miner
 		ComboUntil = 0,
 		Out = 0,
 		NextMob = RULES.Danger.First,
-		NextFall = RULES.CaveIn.Every[2],
+		NextFall = 40,
 		FullAt = -math.huge,
 		Field = {},
 		FieldCell = 0,
@@ -242,9 +289,9 @@ function DeepSim.NewMiner(id: number, power: { [string]: number }): Miner
 end
 
 -- Stronger now: the new health comes on top at once.
-function DeepSim.SetPower(miner: Miner, power: { [string]: number })
+function DeepSim.SetPower(miner: Miner, power: { [string]: number }, finds: number?)
 	local before = miner.Stats.Health
-	miner.Stats = DeepSim.StatsOf(power)
+	miner.Stats = DeepSim.StatsOf(power, finds)
 	miner.Health = math.min(miner.Stats.Health, miner.Health + math.max(0, miner.Stats.Health - before))
 end
 
@@ -301,7 +348,45 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 		NextId = 0,
 		Dice = DeepMap.Dice(seed or day * 13 + number),
 		BossAt = math.huge,
+		Sites = {},
+		Nook = nil,
+		Vents = {},
+		Lamps = {},
 	}
+	local plan = DeepConfig.Levels[number]
+	for index, site in map.Sites do
+		level.Sites[index] = {
+			Kind = site.Kind,
+			X = site.X,
+			Z = site.Z,
+			Left = plan.Sites[site.Kind].Toughness or 0,
+			UsedAt = -math.huge,
+			BackAt = math.huge,
+			Helpers = {},
+		}
+	end
+	if map.Nook and plan.Nook then
+		level.Nook = {
+			Kind = "Nook",
+			X = map.Nook.X,
+			Z = map.Nook.Z,
+			Left = plan.Nook.Toughness,
+			UsedAt = -math.huge,
+			BackAt = math.huge,
+			Helpers = {},
+		}
+	end
+	for _, vent in map.Vents do
+		local hazard = plan.Hazards[tonumber(vent.Kind) :: number]
+		table.insert(level.Vents, {
+			Hazard = hazard,
+			X = vent.X,
+			Z = vent.Z,
+			DX = vent.DX,
+			DZ = vent.DZ,
+			Next = level.Dice.Range(0, hazard.Every[2]),
+		})
+	end
 	for index, vein in map.Veins do
 		level.Veins[index] = {
 			Kind = vein.Kind,
@@ -313,7 +398,7 @@ function DeepSim.NewLevel(number: number, day: number, seed: number?): Level
 		}
 	end
 	for _, place in map.Lurkers do
-		local mob = newMob(level, "Lurkstone", place.X, place.Z, "Hide", 0)
+		local mob = newMob(level, plan.Lurker or "Lurkstone", place.X, place.Z, "Hide", 0)
 		mob.DX, mob.DZ = place.DX, place.DZ
 	end
 	placeBoss(level)
@@ -331,7 +416,8 @@ function DeepSim.Enter(level: Level, miner: Miner, spot: DeepMap.Spot)
 	miner.SafeUntil = level.Clock + 2
 	miner.FullAt = -math.huge
 	miner.NextMob = RULES.Danger.First
-	miner.NextFall = level.Dice.Range(RULES.CaveIn.Every[1], RULES.CaveIn.Every[2])
+	miner.Lamp = false
+	miner.NextFall = level.Dice.Range(32, 55)
 	miner.FieldCell = 0
 	level.Miners[miner.Id] = miner
 end
@@ -363,6 +449,20 @@ function DeepSim.LiftAt(map: DeepMap.Map, x: number, z: number): "Entry" | "Shaf
 	return nil
 end
 
+-- Whether light that no mob enters reaches this place: a lift's, or one that somebody lit.
+function DeepSim.IsLit(level: Level, x: number, z: number): boolean
+	for _, lamp in level.Lamps do
+		if (lamp.X - x) ^ 2 + (lamp.Z - z) ^ 2 <= lamp.Radius ^ 2 then
+			return true
+		end
+	end
+	return DeepSim.LiftAt(level.Map, x, z) ~= nil
+end
+
+local function likeOf(attack: DeepConfig.Attack): string
+	return attack.Like or attack.Look
+end
+
 -- Small helpers -----------------------------------------------------------------------------------------------------
 
 local function report(level: Level, event: Event)
@@ -385,8 +485,11 @@ end
 -- Moves as far as there is open ground, sliding along walls.
 local function slide(level: Level, mob: Mob, dx: number, dz: number)
 	local map = level.Map
+	-- Caught by a lamp that was just lit, it may walk out
+	local caught = DeepSim.IsLit(level, mob.X, mob.Z)
 	local function free(x: number, z: number): boolean
-		return DeepMap.IsOpen(map, x, z) and DeepSim.LiftAt(map, x, z) == nil
+		return DeepMap.IsOpen(map, x, z)
+			and (if caught then DeepSim.LiftAt(map, x, z) == nil else not DeepSim.IsLit(level, x, z))
 	end
 	if free(mob.X + dx, mob.Z + dz) then
 		mob.X += dx
@@ -457,10 +560,24 @@ end
 local function stopAttack(level: Level, mob: Mob)
 	local mark = mob.Mark
 	if mark then
+		local all = mob.Fan or {}
+		table.insert(all, mark)
 		mob.Mark = nil
+		mob.Fan = nil
 		mob.Attack = nil
-		removeMark(level, mark)
-		report(level, { Kind = "Cancel", Mark = mark, Mob = mob.Id })
+		for _, id in all do
+			removeMark(level, id)
+			report(level, { Kind = "Cancel", Mark = id, Mob = mob.Id })
+		end
+	end
+end
+
+local addMark, announce
+local function found(level: Level, helpers: { [number]: number }, whole: number, find: number?)
+	for id, work in helpers do
+		if find and level.Miners[id] and work >= whole * RULES.HelpShare then
+			report(level, { Kind = "Find", Id = id, Amount = find })
+		end
 	end
 end
 
@@ -476,6 +593,29 @@ local function beat(level: Level, index: number)
 		end
 	end
 	share(level, mob.Helpers, mob.MaxHealth, config.Loot, mob.X, mob.Z)
+	found(level, mob.Helpers, mob.MaxHealth, config.Find)
+	local taken = mob.Prey
+	if taken then
+		-- Back to whom it belongs; if they have left, to those who caught the thief
+		local owner = if level.Miners[taken.Id] then { [taken.Id] = math.huge } else mob.Helpers
+		share(level, owner, mob.MaxHealth, taken.Goods, mob.X, mob.Z)
+	end
+	if config.Bursts then
+		announce(level, addMark(level, config.Bursts, mob.X, mob.Z, 0, 0), config.Bursts.Warning, nil)
+	end
+	local splits = config.Splits
+	if splits then
+		for part = 1, splits.Count do
+			local angle = part / splits.Count * math.pi * 2 + mob.Id
+			local x, z = mob.X + math.cos(angle) * 9, mob.Z + math.sin(angle) * 9
+			if not DeepMap.IsOpen(level.Map, x, z) or DeepSim.IsLit(level, x, z) then
+				x, z = mob.X, mob.Z
+			end
+			local piece = newMob(level, splits.Kind, x, z, "Rise", 0.6)
+			piece.Target = mob.Target
+			report(level, { Kind = "Rise", Mob = piece.Id, Name = splits.Kind, X = x, Z = z, Seconds = 0.6 })
+		end
+	end
 	if config.Boss then
 		level.BossAt = level.Clock + BOSS.BackSeconds
 	end
@@ -483,6 +623,13 @@ end
 
 local function hitMob(level: Level, miner: Miner, mob: Mob, damage: number, big: boolean, dx: number, dz: number)
 	local config = DeepConfig.Mobs[mob.Kind]
+	if config.Shield and (mob.State == "Hunt" or mob.State == "Warn") then
+		local far = math.max(0.01, gap(miner.X, miner.Z, mob.X, mob.Z))
+		if ((miner.X - mob.X) * mob.DX + (miner.Z - mob.Z) * mob.DZ) / far > 0.35 then
+			damage *= config.Shield
+			report(level, { Kind = "Blocked", Id = miner.Id, Mob = mob.Id, X = mob.X, Z = mob.Z })
+		end
+	end
 	local dealt = math.min(damage, mob.Health)
 	mob.Health -= dealt
 	mob.Helpers[miner.Id] = (mob.Helpers[miner.Id] or 0) + dealt
@@ -508,7 +655,7 @@ local function hitMob(level: Level, miner: Miner, mob: Mob, damage: number, big:
 		wake(level, mob, if config.Boss then 1.6 else 0.5)
 	elseif not config.Firm and mob.State ~= "Rise" then
 		-- A mob that was just stunned can't be held there for ever by small blows
-		if big or mob.State == "Warn" or mob.State == "Hunt" then
+		if big or mob.State == "Warn" or mob.State == "Hunt" or mob.State == "Flee" then
 			stopAttack(level, mob)
 			mob.State = "Stun"
 			mob.Until = level.Clock + (if big then RULES.Combo.Stun else RULES.Hit.Stun)
@@ -561,7 +708,145 @@ local function hitVein(level: Level, miner: Miner, index: number, damage: number
 	end
 end
 
--- One button for everything: strikes the mobs in front, or else the nearest vein. `dx, dz` must have length 1.
+-- Sites -------------------------------------------------------------------------------------------------------------
+
+local function effect(level: Level, does: DeepConfig.Effect, site: Site, whole: number, by: number?)
+	local x, z = site.X, site.Z
+	local radius = does.Radius or 0
+	if does.Kind == "Loot" and does.Loot then
+		share(level, site.Helpers, whole, does.Loot, x, z)
+	elseif does.Kind == "Stun" then
+		for _, mob in level.Mobs do
+			local config = DeepConfig.Mobs[mob.Kind]
+			if
+				gap(mob.X, mob.Z, x, z) <= radius
+				and mob.State ~= "Hide"
+				and mob.State ~= "Sleep"
+				and mob.State ~= "Rise"
+			then
+				stopAttack(level, mob)
+				mob.State = "Stun"
+				-- Guardians shake it off sooner
+				mob.Until = level.Clock + (does.Seconds or 3) * (if config.Boss then 0.5 else 1)
+			end
+		end
+	elseif does.Kind == "Heal" or does.Kind == "Calm" then
+		for _, miner in level.Miners do
+			if not miner.Down and gap(miner.X, miner.Z, x, z) <= radius then
+				if does.Kind == "Heal" then
+					miner.Health = math.min(miner.Stats.Health, miner.Health + miner.Stats.Health * (does.Share or 0))
+				else
+					miner.Out = math.max(0, DeepSim.Danger(miner) - (does.Steps or 0)) * RULES.Danger.StepSeconds
+				end
+				report(level, { Kind = does.Kind, Id = miner.Id, X = miner.X, Z = miner.Z })
+			end
+		end
+	elseif does.Kind == "Lamp" then
+		local seconds = does.Seconds or 10
+		table.insert(level.Lamps, { X = x, Z = z, Radius = radius, Until = level.Clock + seconds })
+		report(level, { Kind = "Lamp", X = x, Z = z, Radius = radius, Seconds = seconds })
+	elseif does.Kind == "Burst" and does.Attack then
+		local mark = addMark(level, does.Attack, x, z, 0, 0)
+		mark.By = by
+		announce(level, mark, does.Attack.Warning, nil)
+	elseif does.Kind == "Wake" then
+		local kinds = does.Kinds or {}
+		for index, kind in kinds do
+			local angle = index / #kinds * math.pi * 2
+			local atX, atZ = x + math.cos(angle) * 24, z + math.sin(angle) * 24
+			if DeepMap.IsOpen(level.Map, atX, atZ) and not DeepSim.IsLit(level, atX, atZ) then
+				local mob = newMob(level, kind, atX, atZ, "Rise", RULES.RiseSeconds)
+				mob.Target = by
+				local seconds = RULES.RiseSeconds
+				report(level, { Kind = "Rise", Mob = mob.Id, Name = kind, X = atX, Z = atZ, Seconds = seconds })
+			end
+		end
+	end
+end
+
+local function openNook(level: Level, site: Site)
+	level.Map = DeepMap.Opened(level.Map)
+	for _, miner in level.Miners do
+		miner.FieldCell = 0 -- there are new ways
+	end
+	report(level, { Kind = "NookOpen", X = site.X, Z = site.Z })
+end
+
+local function useSite(level: Level, site: Site, index: number, by: number)
+	local config = DeepConfig.Levels[level.Number].Sites[site.Kind]
+	local whole = config.Toughness or 1
+	local all = config.All
+	site.UsedAt = level.Clock
+	site.BackAt = level.Clock + (if all then all.Within else config.Back or math.huge)
+	report(level, { Kind = "SiteUsed", Id = by, Site = index, Name = config.Text, X = site.X, Z = site.Z })
+	effect(level, config.Does, site, whole, by)
+	found(level, site.Helpers, whole, config.Find)
+	if all then
+		local helpers: { [number]: number } = {}
+		local group: { Site } = {}
+		local done = true
+		for _, other in level.Sites do
+			if other.Kind == site.Kind then
+				table.insert(group, other)
+				done = done and other.Left <= 0 and level.Clock - other.UsedAt <= all.Within
+				for id, work in other.Helpers do
+					helpers[id] = (helpers[id] or 0) + work
+				end
+			end
+		end
+		if done then
+			for _, other in group do
+				other.BackAt = level.Clock + (config.Back or math.huge)
+			end
+			report(level, { Kind = "SitesDone", Id = by, Site = index, Name = all.Text, X = site.X, Z = site.Z })
+			local together = table.clone(site)
+			together.Helpers = helpers
+			effect(level, all.Does, together, whole, by)
+			found(level, helpers, whole, all.Find)
+		end
+	end
+end
+
+local function hitSite(level: Level, miner: Miner, site: Site, index: number, damage: number)
+	local plan = DeepConfig.Levels[level.Number]
+	local config: any = if index == 0 then plan.Nook else plan.Sites[site.Kind]
+	local pick = config.Pick or 0
+	if miner.Stats.PickLevel < pick then
+		report(level, { Kind = "TooHard", For = miner.Id, Site = index, Amount = pick, X = site.X, Z = site.Z })
+		return
+	end
+	local dealt = math.min(damage, site.Left)
+	site.Left -= dealt
+	site.Helpers[miner.Id] = (site.Helpers[miner.Id] or 0) + dealt
+	local left = site.Left / config.Toughness
+	report(level, { Kind = "SiteHit", Id = miner.Id, Site = index, Left = left, X = site.X, Z = site.Z })
+	if site.Left <= 0.001 then
+		site.Left = 0
+		if index == 0 then
+			openNook(level, site)
+		else
+			useSite(level, site, index, miner.Id)
+		end
+	end
+end
+
+local function stepSites(level: Level)
+	for index, site in level.Sites do
+		if site.Left <= 0 and level.Clock >= site.BackAt then
+			site.Left = DeepConfig.Levels[level.Number].Sites[site.Kind].Toughness or 0
+			site.BackAt = math.huge
+			site.Helpers = {}
+			report(level, { Kind = "SiteBack", Site = index })
+		end
+	end
+	for index = #level.Lamps, 1, -1 do
+		if level.Clock >= level.Lamps[index].Until then
+			table.remove(level.Lamps, index)
+		end
+	end
+end
+
+-- One button for everything: strikes the mobs in front, or else the nearest vein or site. `dx, dz` must have length 1.
 function DeepSim.Hit(level: Level, id: number, dx: number, dz: number): boolean
 	local miner = level.Miners[id]
 	local now = level.Clock
@@ -590,19 +875,19 @@ function DeepSim.Hit(level: Level, id: number, dx: number, dz: number): boolean
 		return far
 	end
 
-	local found: { { Mob: Mob, Far: number } } = {}
+	local near: { { Mob: Mob, Far: number } } = {}
 	for _, mob in level.Mobs do
 		local far = inFront(mob.X, mob.Z, rule.Reach + DeepConfig.Mobs[mob.Kind].Radius)
-		if far and mob.State ~= "Rise" then
-			table.insert(found, { Mob = mob, Far = far })
+		if far and mob.State ~= "Rise" and mob.State ~= "Under" then
+			table.insert(near, { Mob = mob, Far = far })
 		end
 	end
-	table.sort(found, function(a: { Mob: Mob, Far: number }, b: { Mob: Mob, Far: number }): boolean
+	table.sort(near, function(a: { Mob: Mob, Far: number }, b: { Mob: Mob, Far: number }): boolean
 		return if a.Far == b.Far then a.Mob.Id < b.Mob.Id else a.Far < b.Far
 	end)
-	if #found > 0 then
-		for index = 1, math.min(#found, rule.Most) do
-			hitMob(level, miner, found[index].Mob, miner.Stats.Fist * force, big, dx, dz)
+	if #near > 0 then
+		for index = 1, math.min(#near, rule.Most) do
+			hitMob(level, miner, near[index].Mob, miner.Stats.Fist * force, big, dx, dz)
 		end
 		return true
 	end
@@ -616,7 +901,23 @@ function DeepSim.Hit(level: Level, id: number, dx: number, dz: number): boolean
 			end
 		end
 	end
-	if best then
+	local place: Site?, number = nil, 0
+	local plan = DeepConfig.Levels[level.Number]
+	local function try(site: Site, index: number, size: number)
+		local far = if site.Left > 0 then inFront(site.X, site.Z, rule.Reach + size / 2) else nil
+		if far and far < nearest then
+			place, number, nearest = site, index, far
+		end
+	end
+	for index, site in level.Sites do
+		try(site, index, plan.Sites[site.Kind].Size)
+	end
+	if level.Nook then
+		try(level.Nook, 0, 24)
+	end
+	if place then
+		hitSite(level, miner, place, number, miner.Stats.Pick * force)
+	elseif best then
 		hitVein(level, miner, best, miner.Stats.Pick * force)
 	end
 	return true
@@ -637,7 +938,7 @@ end
 -- Blows of the Deep --------------------------------------------------------------------------------------------------
 
 local function hurt(level: Level, miner: Miner, mark: Mark, dx: number, dz: number)
-	if miner.Down or miner.Safe or mark.Struck[miner.Id] then
+	if miner.Down or miner.Safe or miner.Lamp or mark.Struck[miner.Id] then
 		return
 	end
 	if level.Clock < miner.SafeUntil then
@@ -657,13 +958,24 @@ local function hurt(level: Level, miner: Miner, mark: Mark, dx: number, dz: numb
 		DZ = dz,
 		Speed = mark.Push,
 	})
+	-- A thief takes its share and runs
+	for _, mob in if mark.Mob then level.Mobs else {} do
+		local steals = DeepConfig.Mobs[mob.Kind].Steals
+		if mob.Id == mark.Mob and steals and mob.Prey == nil and miner.Health > 0 then
+			local goods = DeepSim.Spill(miner, steals.Share)
+			if next(goods) then
+				mob.Prey = { Id = miner.Id, Goods = goods, Until = level.Clock + steals.Seconds }
+				report(level, { Kind = "Stolen", Id = miner.Id, Mob = mob.Id, Goods = goods, X = mob.X, Z = mob.Z })
+			end
+		end
+	end
 	if miner.Health <= 0 then
 		miner.Down = true
 		report(level, { Kind = "Down", Id = miner.Id, X = miner.X, Z = miner.Z })
 	end
 end
 
-local function addMark(level: Level, attack: DeepConfig.Attack, x: number, z: number, dx: number, dz: number): Mark
+function addMark(level: Level, attack: DeepConfig.Attack, x: number, z: number, dx: number, dz: number): Mark
 	level.NextId += 1
 	local mark: Mark = {
 		Id = level.NextId,
@@ -680,12 +992,16 @@ local function addMark(level: Level, attack: DeepConfig.Attack, x: number, z: nu
 		Push = attack.Push,
 		Mob = nil,
 		Struck = {},
+		Foes = (attack.Foes or 0) * DeepConfig.Levels[level.Number].Tough,
+		By = nil,
+		Stay = attack.Stay,
+		Until = 0,
 	}
 	table.insert(level.Marks, mark)
 	return mark
 end
 
-local function announce(level: Level, mark: Mark, seconds: number, mob: Mob?)
+function announce(level: Level, mark: Mark, seconds: number, mob: Mob?)
 	report(level, {
 		Kind = "Mark",
 		Mark = mark.Id,
@@ -698,8 +1014,48 @@ local function announce(level: Level, mark: Mark, seconds: number, mob: Mob?)
 		Radius = mark.Radius,
 		Length = if mark.Length > 0 then mark.Length else nil,
 		Speed = if mark.Speed > 0 then mark.Speed else nil,
+		Stay = if mark.Stay then mark.Stay.Seconds else nil,
 		Seconds = seconds,
 	})
+end
+
+-- How far a place is from a mark, 0 on it, and which way it pushes.
+local function offMark(mark: Mark, atX: number, atZ: number): (number, number, number)
+	local x, z = atX - mark.X, atZ - mark.Z
+	if mark.Length > 0 then
+		local along = math.clamp(x * mark.DX + z * mark.DZ, 0, mark.Length)
+		local offX, offZ = x - mark.DX * along, z - mark.DZ * along
+		return math.max(0, math.sqrt(offX * offX + offZ * offZ) - mark.Radius), mark.DX, mark.DZ
+	end
+	local far = math.sqrt(x * x + z * z)
+	return math.max(0, far - mark.Radius), x / math.max(0.01, far), z / math.max(0.01, far)
+end
+
+-- Mobs can be lured into what the place itself does.
+local function hurtMobs(level: Level, mark: Mark)
+	for _, mob in table.clone(level.Mobs) do
+		local waits = mob.State == "Hide" or mob.State == "Sleep" or mob.State == "Under" or mob.State == "Rise"
+		if not waits and offMark(mark, mob.X, mob.Z) <= DeepConfig.Mobs[mob.Kind].Radius * 0.5 then
+			local dealt = math.min(mark.Foes, mob.Health)
+			local by = mark.By or mob.Target
+			mob.Health -= dealt
+			if by then
+				mob.Helpers[by] = (mob.Helpers[by] or 0) + dealt
+			end
+			report(level, {
+				Kind = "MobHit",
+				Mob = mob.Id,
+				Amount = math.floor(mark.Foes + 0.5),
+				Left = math.max(0, mob.Health / mob.MaxHealth),
+				X = mob.X,
+				Z = mob.Z,
+			})
+			local index = table.find(level.Mobs, mob)
+			if mob.Health <= 0.001 and index then
+				beat(level, index)
+			end
+		end
+	end
 end
 
 -- True when the mark is done.
@@ -720,19 +1076,27 @@ local function land(level: Level, mark: Mark): boolean
 		return front > mark.Radius
 	end
 	for _, miner in level.Miners do
-		local x, z = miner.X - mark.X, miner.Z - mark.Z
-		local along = if mark.Length > 0 then math.clamp(x * mark.DX + z * mark.DZ, 0, mark.Length) else 0
-		local offX, offZ = x - mark.DX * along, z - mark.DZ * along
-		if math.sqrt(offX * offX + offZ * offZ) <= mark.Radius + body then
-			if mark.Length > 0 then
-				hurt(level, miner, mark, mark.DX, mark.DZ)
-			else
-				local far = math.max(0.01, math.sqrt(x * x + z * z))
-				hurt(level, miner, mark, x / far, z / far)
-			end
+		local far, dx, dz = offMark(mark, miner.X, miner.Z)
+		if far <= body then
+			hurt(level, miner, mark, dx, dz)
 		end
 	end
-	return true
+	if mark.Foes > 0 then
+		hurtMobs(level, mark)
+	end
+	local stay = mark.Stay
+	if stay == nil then
+		return true
+	end
+	if mark.Until == 0 then
+		mark.Until = mark.At + stay.Seconds
+		mark.Damage *= stay.Share
+		mark.Foes *= stay.Share
+		mark.Push = 0
+	end
+	mark.At += stay.Every
+	mark.Struck = {}
+	return mark.At > mark.Until
 end
 
 -- A few rocks: one where the golem stands, the others around it.
@@ -756,10 +1120,12 @@ local function attack(level: Level, mob: Mob, target: Miner, with: DeepConfig.At
 	if mob.Kind == DeepConfig.Levels[level.Number].Boss and mob.Health < mob.MaxHealth * BOSS.Angry then
 		pace = BOSS.AngryPause
 	end
+	local like = likeOf(with)
 	mob.State = "Warn"
 	mob.Until = level.Clock + with.Warning
 	mob.Attack = with
-	if with.Look == "Rocks" then
+	mob.Fan = nil
+	if like == "Rocks" then
 		mob.Mark = nil
 		report(level, { Kind = "Roar", Mob = mob.Id, Seconds = with.Warning })
 		dropRocks(level, with, target.X, target.Z, 55, mob)
@@ -767,9 +1133,9 @@ local function attack(level: Level, mob: Mob, target: Miner, with: DeepConfig.At
 		return
 	end
 	local x, z = mob.X, mob.Z
-	if with.Look == "Spit" then
+	if like == "Spit" then
 		x, z = target.X, target.Z
-	elseif with.Look == "Slam" and not DeepConfig.Mobs[mob.Kind].Boss then
+	elseif like == "Slam" and not DeepConfig.Mobs[mob.Kind].Boss then
 		-- It leans towards the golem
 		x += mob.DX * 4
 		z += mob.DZ * 4
@@ -778,6 +1144,60 @@ local function attack(level: Level, mob: Mob, target: Miner, with: DeepConfig.At
 	mark.Mob = mob.Id
 	mob.Mark = mark.Id
 	announce(level, mark, with.Warning, mob)
+	local fan = with.Fan
+	for index = 1, if fan then fan.Count - 1 else 0 do
+		-- One to the left, one to the right, and so on
+		local side = if index % 2 == 0 then 1 else -1
+		local turn = math.rad((fan :: any).Degrees * math.ceil(index / 2) * side)
+		local cos, sin = math.cos(turn), math.sin(turn)
+		local dx, dz = mob.DX * cos - mob.DZ * sin, mob.DX * sin + mob.DZ * cos
+		local atX, atZ = x, z
+		if like == "Spit" then
+			local far = gap(x, z, mob.X, mob.Z)
+			atX, atZ = mob.X + dx * far, mob.Z + dz * far
+		end
+		local more = addMark(level, with, atX, atZ, dx, dz)
+		more.Mob = mob.Id
+		more.Struck = mark.Struck -- one blow hits once
+		local others = mob.Fan or {}
+		mob.Fan = others
+		table.insert(others, more.Id)
+		announce(level, more, with.Warning, mob)
+	end
+end
+
+-- What the place itself does around a golem.
+local function hazardAt(level: Level, with: DeepConfig.Attack, x: number, z: number)
+	local like = likeOf(with)
+	if like == "Rocks" then
+		dropRocks(level, with, x, z, RULES.Hazard.Spread, nil)
+		return
+	end
+	local angle = level.Dice.Range(0, math.pi * 2)
+	local dx, dz = math.cos(angle), math.sin(angle)
+	local half = (with.Length or 0) / 2
+	announce(level, addMark(level, with, x - dx * half, z - dz * half, dx, dz), with.Warning, nil)
+end
+
+local function stepVents(level: Level, dt: number)
+	for _, vent in level.Vents do
+		local near = false
+		for _, miner in level.Miners do
+			near = near or gap(miner.X, miner.Z, vent.X, vent.Z) < RULES.Hazard.Near
+		end
+		if near then
+			vent.Next -= dt
+			if vent.Next <= 0 then
+				local with = vent.Hazard.Attack
+				vent.Next = with.Warning + level.Dice.Range(vent.Hazard.Every[1], vent.Hazard.Every[2])
+				if likeOf(with) == "Rocks" then
+					dropRocks(level, with, vent.X, vent.Z, RULES.Hazard.Spread, nil)
+				else
+					announce(level, addMark(level, with, vent.X, vent.Z, vent.DX, vent.DZ), with.Warning, nil)
+				end
+			end
+		end
+	end
 end
 
 -- Mobs ---------------------------------------------------------------------------------------------------------------
@@ -793,7 +1213,7 @@ end
 
 local function prey(level: Level, mob: Mob): Miner?
 	local current = if mob.Target then level.Miners[mob.Target] else nil
-	if current and (current.Down or current.Safe) then
+	if current and (current.Down or current.Safe or current.Lamp) then
 		current = nil
 	end
 	local cell = DeepMap.CellAt(level.Map.Size, mob.X, mob.Z) or 0
@@ -805,7 +1225,7 @@ local function prey(level: Level, mob: Mob): Miner?
 		end
 	end
 	for _, miner in level.Miners do
-		if not miner.Down and not miner.Safe then
+		if not miner.Down and not miner.Safe and not miner.Lamp then
 			local steps = fieldOf(level, miner)[cell]
 			if steps and steps < nearest and (steps <= RULES.NoticeCells or miner == current) then
 				best, nearest = miner, steps
@@ -881,8 +1301,8 @@ local function pickAttack(
 		end
 		if
 			far <= reach
-			and (clear or choice.Look == "Rocks")
-			and not (choice.Look == "Charge" and far < reach * 0.3)
+			and (clear or likeOf(choice) == "Rocks")
+			and not (likeOf(choice) == "Charge" and far < reach * 0.3)
 		then
 			mob.Turn = index % #attacks + 1
 			return choice
@@ -916,6 +1336,23 @@ local function hunt(level: Level, mob: Mob, config: DeepConfig.MobKind, dt: numb
 	mob.Lonely = 0
 	local far = gap(target.X, target.Z, mob.X, mob.Z)
 	local clear = DeepMap.Clear(level.Map, mob.X, mob.Z, target.X, target.Z)
+	if config.Burrows then
+		if mob.State == "Under" then
+			if far <= config.Burrows then
+				mob.State = "Rise"
+				mob.Until = level.Clock + 0.6
+				report(level, { Kind = "Woke", Mob = mob.Id, Name = mob.Kind, X = mob.X, Z = mob.Z, Seconds = 0.6 })
+				return
+			end
+		elseif far > config.Burrows * 1.6 then
+			mob.State = "Under"
+		end
+	end
+	if mob.State == "Under" then
+		local dx, dz = wayTo(level, mob, target)
+		walk(level, mob, dx, dz, config.Speed, dt)
+		return
+	end
 	local choice = pickAttack(level, mob, config, far, clear)
 	if choice then
 		attack(level, mob, target, choice)
@@ -932,9 +1369,11 @@ local function finishAttack(level: Level, mob: Mob, config: DeepConfig.MobKind)
 	local done = mob.Attack
 	mob.Attack = nil
 	mob.Mark = nil
+	mob.Fan = nil
 	mob.State = "Rest"
 	mob.Until = level.Clock + (if done then done.Rest else 1)
-	if done and (done.Look == "Lunge" or done.Look == "Charge") then
+	local like = if done then likeOf(done) else ""
+	if done and (like == "Lunge" or like == "Charge") then
 		-- It ends where its line ends
 		slideFar(level, mob, mob.DX * ((done.Length or 0) - 4), mob.DZ * ((done.Length or 0) - 4))
 	end
@@ -946,7 +1385,14 @@ local function finishAttack(level: Level, mob: Mob, config: DeepConfig.MobKind)
 				local angle = level.Dice.Range(0, math.pi * 2)
 				local x, z = mob.X + math.cos(angle) * 40, mob.Z + math.sin(angle) * 40
 				if DeepMap.IsOpen(level.Map, x, z) and #level.Mobs < RULES.Danger.Together then
-					local helper = newMob(level, "Gnawling", x, z, "Rise", RULES.RiseSeconds)
+					local helper = newMob(
+						level,
+						DeepConfig.Levels[level.Number].Calls or "Gnawling",
+						x,
+						z,
+						"Rise",
+						RULES.RiseSeconds
+					)
 					report(level, {
 						Kind = "Rise",
 						Mob = helper.Id,
@@ -988,8 +1434,49 @@ local function stepBoss(level: Level, mob: Mob)
 	end
 end
 
+-- Away from whom it robbed. True when it got away.
+local function flee(level: Level, mob: Mob, config: DeepConfig.MobKind, dt: number): boolean
+	local taken = mob.Prey
+	if taken == nil or level.Clock >= taken.Until then
+		return true
+	end
+	mob.Lonely = 0
+	local victim = level.Miners[taken.Id]
+	local cell = DeepMap.CellAt(level.Map.Size, mob.X, mob.Z)
+	if victim == nil or cell == nil then
+		return true
+	end
+	local field = fieldOf(level, victim)
+	local size = level.Map.Size
+	local toX, toZ, most = mob.X, mob.Z, -1
+	for _, next in { cell, cell - size, cell + size, cell - 1, cell + 1 } do
+		local steps = field[next]
+		local x, z = DeepMap.Middle(size, next)
+		if steps and steps > most and not DeepSim.IsLit(level, x, z) then
+			most = steps
+			toX, toZ = x, z
+		end
+	end
+	local far = gap(toX, toZ, mob.X, mob.Z)
+	if far > 0.5 then
+		walk(level, mob, (toX - mob.X) / far, (toZ - mob.Z) / far, config.Speed, dt)
+	end
+	return false
+end
+
+local function mend(level: Level, mob: Mob, mends: { Radius: number, Share: number }, dt: number)
+	for _, other in level.Mobs do
+		if other ~= mob and other.Health < other.MaxHealth and gap(other.X, other.Z, mob.X, mob.Z) <= mends.Radius then
+			other.Health = math.min(other.MaxHealth, other.Health + other.MaxHealth * mends.Share * dt)
+		end
+	end
+end
+
 local function stepMob(level: Level, mob: Mob, dt: number)
 	local config = DeepConfig.Mobs[mob.Kind]
+	if config.Mends and (mob.State == "Hunt" or mob.State == "Rest" or mob.State == "Warn") then
+		mend(level, mob, config.Mends, dt)
+	end
 	if config.Boss then
 		stepBoss(level, mob)
 	end
@@ -1006,8 +1493,16 @@ local function stepMob(level: Level, mob: Mob, dt: number)
 			end
 		end
 		mob.Until = 0
-	elseif mob.State == "Hunt" then
+	elseif mob.State == "Hunt" and mob.Prey then
+		mob.State = "Flee"
+	elseif mob.State == "Hunt" or mob.State == "Under" then
 		hunt(level, mob, config, dt)
+	elseif mob.State == "Flee" then
+		local index = table.find(level.Mobs, mob)
+		if flee(level, mob, config, dt) and index then
+			table.remove(level.Mobs, index)
+			report(level, { Kind = "Gone", Mob = mob.Id })
+		end
 	elseif level.Clock >= mob.Until then
 		if mob.State == "Warn" then
 			finishAttack(level, mob, config)
@@ -1071,7 +1566,7 @@ local function sendMobs(level: Level, miner: Miner, danger: number)
 	local middleX, middleZ = DeepMap.Middle(level.Map.Size, places[level.Dice.Whole(1, #places)])
 	for _ = 1, math.min(room, level.Dice.Whole(pack[1], pack[2])) do
 		local x, z = middleX + level.Dice.Range(-9, 9), middleZ + level.Dice.Range(-9, 9)
-		if DeepMap.IsOpen(level.Map, x, z) and DeepSim.LiftAt(level.Map, x, z) == nil then
+		if DeepMap.IsOpen(level.Map, x, z) and not DeepSim.IsLit(level, x, z) then
 			local mob = newMob(level, kind, x, z, "Rise", RULES.RiseSeconds)
 			mob.Target = miner.Id
 			report(level, { Kind = "Rise", Mob = mob.Id, Name = kind, X = x, Z = z, Seconds = RULES.RiseSeconds })
@@ -1086,6 +1581,7 @@ local function stepMiner(level: Level, miner: Miner, dt: number)
 		miner.Safe = lit
 		report(level, { Kind = if lit then "Lit" else "Dark", For = miner.Id, Id = miner.Id })
 	end
+	miner.Lamp = not lit and DeepSim.IsLit(level, miner.X, miner.Z)
 	if miner.Down then
 		return
 	end
@@ -1109,11 +1605,25 @@ local function stepMiner(level: Level, miner: Miner, dt: number)
 		miner.NextMob = pause[1] + (pause[2] - pause[1]) * danger / RULES.Danger.Most
 		sendMobs(level, miner, danger)
 	end
-	miner.NextFall -= dt * (1 + RULES.CaveIn.Faster * danger)
+	if miner.Lamp then
+		return
+	end
+	miner.NextFall -= dt * (1 + RULES.Hazard.Faster * danger)
 	if miner.NextFall <= 0 then
-		miner.NextFall = level.Dice.Range(RULES.CaveIn.Every[1], RULES.CaveIn.Every[2])
-		report(level, { Kind = "CaveIn", For = miner.Id, Id = miner.Id })
-		dropRocks(level, CAVE_IN, miner.X, miner.Z, RULES.CaveIn.Spread, nil)
+		local seeking: { DeepConfig.Hazard } = {}
+		for _, hazard in DeepConfig.Levels[level.Number].Hazards do
+			if hazard.Where == "Golem" then
+				table.insert(seeking, hazard)
+			end
+		end
+		local hazard = seeking[level.Dice.Whole(1, #seeking)]
+		if hazard == nil then
+			miner.NextFall = math.huge
+			return
+		end
+		miner.NextFall = level.Dice.Range(hazard.Every[1], hazard.Every[2])
+		report(level, { Kind = "Hazard", For = miner.Id, Id = miner.Id, Name = hazard.Notice })
+		hazardAt(level, hazard.Attack, miner.X, miner.Z)
 	end
 end
 
@@ -1138,10 +1648,12 @@ function DeepSim.Step(level: Level, dt: number): { Event }
 	for _, miner in level.Miners do
 		stepMiner(level, miner, dt)
 	end
-	for index = #level.Marks, 1, -1 do
-		local mark = level.Marks[index]
+	stepSites(level)
+	stepVents(level, dt)
+	-- What is beaten takes its marks away and may leave new ones
+	for _, mark in table.clone(level.Marks) do
 		if land(level, mark) then
-			table.remove(level.Marks, index)
+			removeMark(level, mark.Id)
 		end
 	end
 	for _, mob in table.clone(level.Mobs) do

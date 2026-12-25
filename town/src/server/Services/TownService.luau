@@ -564,11 +564,20 @@ function TownService:BuyPower(player: Player, id: string): (boolean, string?)
 end
 
 -- What a golem did down there, see KingdomSim.CountDeep.
-function TownService:CountDeep(player: Player, counts: { Mined: number?, MobsBeaten: number?, Deepest: number? })
+function TownService:CountDeep(
+	player: Player,
+	counts: { Mined: number?, MobsBeaten: number?, Deepest: number?, Finds: number? }
+)
 	local state = towns[player]
 	if state then
 		KingdomSim.CountDeep(state, counts)
 	end
+end
+
+-- What the golem found in the Deep, a bit for each: see DeepSim.HasFind.
+function TownService:GetFinds(player: Player): number
+	local state = towns[player]
+	return if state then state.Totals.Finds or 0 else 0
 end
 
 -- The deepest level the player's golem may ride to.

@@ -283,13 +283,16 @@ Loader.Replace("src/client/Ui/Settings.luau", {
 		return "Medium"
 	end,
 })
-Loader.Replace("src/client/Ui/Theme.luau", setmetatable({}, {
-	__index = function(_, name)
-		return if name == "Heading"
-			then roblox.Font.fromEnum(roblox.Enum.Font.FredokaOne)
-			else roblox.Color3.new(1, 1, 1)
-	end,
-}))
+Loader.Replace(
+	"src/client/Ui/Theme.luau",
+	setmetatable({}, {
+		__index = function(_, name)
+			return if name == "Heading"
+				then roblox.Font.fromEnum(roblox.Enum.Font.FredokaOne)
+				else roblox.Color3.new(1, 1, 1)
+		end,
+	})
+)
 
 -- Bodies ----------------------------------------------------------------------------------------------------------------------
 
@@ -358,6 +361,9 @@ function TownService:GetPower()
 end
 function TownService:CountDeep(_, counts)
 	KingdomSim.CountDeep(town, counts)
+end
+function TownService:GetFinds()
+	return town.Totals.Finds
 end
 function TownService:GetDeepest()
 	return math.max(1, town.Totals.Deepest)
@@ -596,7 +602,11 @@ check(news.Banked ~= nil and bagged() == 0 and screen.State.Goods.Stone > home, 
 local chart, wall = map(), nil
 for column = 1, chart.Size - 2 do
 	local x, z = DeepMap.Middle(chart.Size, 5 * chart.Size + column + 1)
-	if not DeepMap.IsOpen(chart, x, z) and not DeepMap.IsOpen(chart, x + 16, z) and not DeepMap.IsOpen(chart, x - 16, z) then
+	if
+		not DeepMap.IsOpen(chart, x, z)
+		and not DeepMap.IsOpen(chart, x + 16, z)
+		and not DeepMap.IsOpen(chart, x - 16, z)
+	then
 		wall = DeepPlace.ToWorld(1, x, z)
 		break
 	end
@@ -656,7 +666,10 @@ old.Model:Destroy()
 wait(1)
 newBody(Vector3.new(0, 60, -1500))
 wait(1)
-check(screen.State.Level == 0 and DeepPlace.Center(0).X - body.At.X < 100 and body.Fighting, "a new body comes to the camp")
+check(
+	screen.State.Level == 0 and DeepPlace.Center(0).X - body.At.X < 100 and body.Fighting,
+	"a new body comes to the camp"
+)
 
 -- The anvil
 local power = screen.State.Power.Skin or 0
