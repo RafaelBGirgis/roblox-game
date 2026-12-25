@@ -4,7 +4,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
@@ -13,7 +12,8 @@ local Land = require(Shared.World.Land)
 local MistLine = require(Shared.MistLine)
 local UnlockConfig = require(Shared.Config.UnlockConfig)
 local Unlocks = require(Shared.Unlocks)
-local WeatherConfig = require(Shared.Config.WeatherConfig)
+
+local Settings = require(script.Parent.Parent:WaitForChild("Ui"):WaitForChild("Settings"))
 
 type State = KingdomTypes.KingdomState
 type Bank = { Wall: Part, Mist: Part, Piece: MistLine.Piece }
@@ -108,7 +108,7 @@ local function newBank(piece: MistLine.Piece): Bank
 	puffs.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
 	puffs.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	puffs.Lifetime = NumberRange.new(MIST.Lifetime * 0.8, MIST.Lifetime * 1.2)
-	puffs.Rate = MIST.Rate * (if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1)
+	puffs.Rate = MIST.Rate * Settings.Particles()
 	puffs.Speed = NumberRange.new(0.5, 2)
 	puffs.SpreadAngle = Vector2.new(180, 180)
 	puffs.Rotation = NumberRange.new(0, 360)
@@ -227,6 +227,15 @@ function UnlockController:Start()
 	controllers.TownStore.Changed:Connect(function(townId: number)
 		if townId == player.UserId then
 			look()
+		end
+	end)
+	Settings.Changed:Connect(function(name: string)
+		if name == "Level" then
+			for _, thing in folder:GetDescendants() do
+				if thing:IsA("ParticleEmitter") then
+					thing.Rate = MIST.Rate * Settings.Particles()
+				end
+			end
 		end
 	end)
 	local waited = 0

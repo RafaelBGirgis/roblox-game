@@ -157,6 +157,47 @@ for name, part in rockOf(shell) do
 	check(part.LocalTransparencyModifier == 0, `{name} is back`)
 end
 
+-- Light meshes, by the names GolemController asks for. Lune's parts know no ApplyMesh, so these only count who asks
+do
+	local asked = 0
+	local worn: { [string]: any } = {}
+	for name in MassData.Fieldstone do
+		worn[name] = {
+			IsA = function()
+				return true
+			end,
+			ApplyMesh = function(_, template)
+				asked += if template.Name == name then 1 else 0
+			end,
+		}
+	end
+	local fake = {
+		FindFirstChild = function(_, name)
+			return worn[name]
+		end,
+	}
+	local function set()
+		return {
+			FindFirstChild = function(_, name)
+				return { Name = name, IsA = worn[name].IsA }
+			end,
+		}
+	end
+	check(wanted.MassFieldstoneLight, "the light rock is asked for with the full one")
+	check(not GolemMass.Wear(fake, "Fieldstone", true) and asked == 0, "without light meshes it keeps the full ones")
+	local before = sets.MassFieldstone
+	sets.MassFieldstoneLight, sets.MassFieldstone = set(), set()
+	check(GolemMass.Wear(fake, "Fieldstone", true) and asked == 14, "light: every piece changes")
+	check(GolemMass.Wear(fake, "Fieldstone", false) and asked == 28, "full: every piece changes back")
+	worn = {}
+	sets.MassFieldstoneLight, sets.MassFieldstone = nil, before
+	check(GolemMass.Wear(fake, "Fieldstone", true), "no rock: nothing to wait for")
+end
+Golem.Shade(shell, false)
+check(not arm.CastShadow, "no shadow when the golem has none")
+Golem.Shade(shell, true)
+check(arm.CastShadow, "and one when he has")
+
 GolemMass.Show(model, SCALE, { Head = 2 })
 check(count(rockOf(shell)) == 1, "taken off again")
 Golem.Dress(model, SCALE, "Fieldstone", 5)

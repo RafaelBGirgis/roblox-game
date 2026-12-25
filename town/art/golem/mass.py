@@ -1,7 +1,9 @@
 """The rock that players pack onto their golem (MassConfig): more boulders over arms, legs, belly and head, as meshes of their own
 that sit over the body of sculpt.py. The game makes them grow out of it, level by level (Shared/GolemMass).
 
-    python3 art/golem/mass.py make body.json out/ Fieldstone       models them as big as they get, and exports them
+    python3 art/golem/mass.py make body.json out/ Fieldstone       models them as big as they get, and exports them,
+                                                                   with a light set for phones
+    python3 art/golem/mass.py thin out/ body.json Fieldstone       only that light set again
     python3 art/golem/mass.py wear out/ base/ worn/ LeftArm=8,Head=3   the body in base/ (the light/ of export.py) with rock
                                                                    at these levels, for render.py
 
@@ -95,6 +97,20 @@ for side, sign in (("Left", -1), ("Right", 1)):
 
 
 SCATTERED = set()
+LIGHT = (450, 1000, 1200)  # triangles of the light meshes: upper limbs, other limbs, belly and head
+
+
+def solid(V, T, *more):
+    """Without the walls of the little hollows inside the rock and other crumbs, which nobody sees and nothing can thin out"""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+
+    links = np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]]
+    _, piece = connected_components(coo_matrix((np.ones(len(T) * 2), links), shape=(len(V), len(V))), directed=False)
+    count = np.bincount(piece[T[:, 0]], minlength=piece.max() + 1)
+    T = T[count[piece[T[:, 0]]] > len(T) * 0.02]
+    used, back = np.unique(T, return_inverse=True)
+    return V[used], back.reshape(-1, 3), *(m[used] for m in more)
 
 
 def one(job):
@@ -116,6 +132,7 @@ def one(job):
     field, low = made[name]
     field = S.largest(field)
     V, T, N = S.surface(field, low)
+    V, T, N = solid(V, T, N)
     calm = ND.map_coordinates(f.calm, ((V - f.low) / S.VOX).T, order=1, mode="nearest")
     return [(key, name, (V, T, N, S.colours(V, N, None, calm)), low)]
 
@@ -149,6 +166,72 @@ def make(body, folder, kind="Fieldstone"):
             at = [float(v) for v in re.search(rf"\t{name} = .*?At = v\((.*?)\)", text, re.S).group(1).split(",")]
         more[key] = ", From = v(" + ", ".join(f"{v:.3f}" for v in at) + ")"
     export.main(folder, body, kind, folder + "/light", set="Mass", more=more, most={key: 4200 if to else 1800 if key.endswith("1") else 3000 for key, (*_, to) in MESHES.items()})
+    thin(folder, body, kind)
+
+
+def inside(kind, on, V):
+    """Which corners (from the middle of the R15 part) lie so deep in that part of the body that nobody can see them"""
+    import light
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+
+    P, F, count = [], [], 0
+    text = open(f"{ROOT}/src/shared/Config/GolemMeshData/{kind}.luau").read()
+    for name, part, at in re.findall(r'\t(\w+) = \{ On = "(\w+)", At = v\((.*?)\)', text, re.S):
+        if part == on and not name.startswith("Door"):
+            v, t, *_ = light.read(f"{ROOT}/src/server/Sculpture/Golem{kind}", name)
+            P.append(v + [float(x) for x in at.split(",")])
+            F.append(t + count)
+            count += len(v)
+    tree = BVHTree.FromPolygons(np.concatenate(P).tolist(), np.concatenate(F).tolist())
+    step = np.arange(48) + 0.5
+    down, round_ = np.arccos(1 - step / 24), np.pi * (1 + 5**0.5) * step
+    ways = [Vector(w) for w in np.c_[np.cos(round_) * np.sin(down), np.sin(round_) * np.sin(down), np.cos(down)]]
+    return np.array([all(tree.ray_cast(Vector(v), way)[0] is not None for way in ways) for v in V])
+
+
+def thin(folder, body, kind="Fieldstone"):
+    """The light set, Mass<kind>Light: what phones show and everybody from far away (see light.py). Same names and boxes."""
+    import bpy
+    import light  # so that art/pack.py is found as well
+    import pack
+    from scipy.spatial import cKDTree
+
+    rest = json.load(open(body))["Poses"]["Rest"]
+    out = pack.start(f"Mass{kind}Light")
+    total = 0
+    for key, (*_, to) in MESHES.items():
+        m = np.load(f"{folder}/{key}.npz")
+        on = str(m["On"])
+        V, T, C = m["V"] - np.array(rest[on][:3]), m["T"], m["C"]
+        low, high = V.min(0), V.max(0)
+        most = LIGHT[2 if to else 0 if key.endswith("1") else 1]
+
+        def less(V, T, count):
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            mesh = bpy.data.meshes.new(key)
+            mesh.from_pydata(V.tolist(), [], T.tolist())
+            thing = bpy.data.objects.new(key, mesh)
+            bpy.context.collection.objects.link(thing)
+            thing.modifiers.new("less", "DECIMATE").ratio = min(1, count / len(T))
+            bpy.context.view_layer.update()
+            made = bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            made.calc_loop_triangles()
+            return np.array([v.co[:] for v in made.vertices]), np.array([t.vertices[:] for t in made.loop_triangles])
+
+        # What is hidden in the body goes first, found on a mesh that is still fine enough
+        P, t = less(V, T, 6000)
+        P, t = solid(P, t[~inside(kind, on, P)[t].all(1)])
+        P, t = less(P, t, most)
+        P = (P - P.min(0)) / np.maximum(np.ptp(P, 0), 1e-6) * (high - low) + low
+        face = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]])
+        own = np.zeros_like(P)
+        for i in range(3):
+            np.add.at(own, t[:, i], face)
+        used, back = np.unique(t, return_inverse=True)
+        pack.write(out, key, P[used], back.reshape(-1, 3), C[cKDTree(V).query(P[used])[1]], own[used])
+        total += len(t)
+    print(f"{kind}: light {total} triangles")
 
 
 def config():
@@ -176,4 +259,4 @@ def wear(folder, base, worn, levels, kind="Fieldstone", body="/tmp/body.json"):
 
 
 if __name__ == "__main__":
-    {"make": make, "wear": wear}[sys.argv[1]](*sys.argv[2:])
+    {"make": make, "thin": thin, "wear": wear}[sys.argv[1]](*sys.argv[2:])

@@ -72,7 +72,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		Name = "KeyHint",
 		Heading = true,
 		Text = "C",
-		TextSize = 11,
+		TextSize = 12,
 		TextColor3 = Theme.OnColor,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromOffset(0, 1),
@@ -338,7 +338,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		checkTitle.Position, checkTitle.Size = UDim2.fromOffset(12, 5), UDim2.fromOffset(wordsW, 18)
 		checkTitle.TextSize = 15
 		checkText.Position, checkText.Size = UDim2.fromOffset(12, 23), UDim2.fromOffset(wordsW, 28)
-		checkText.TextSize = 11
+		checkText.TextSize = 12
 		checkText.LineHeight = 1
 		local each = math.min(170, (keysW - (#shown - 1) * 4) / math.max(1, #shown))
 		for index, entry in shown do

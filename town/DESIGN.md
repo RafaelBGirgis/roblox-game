@@ -182,7 +182,7 @@ Measured in Studio on the Mac, one player, no phone (2026-12-25):
 - 800 different meshes reached the client after 7 s (small ones) or 16 s (large ones) and took 60 to 342 MB there.
 - 800 different meshes with 3.2 million triangles still ran at 60 frames a second, with 806 draw calls. 1,000 clones of 10 meshes took
   16 draw calls and under 2 MB.
-- Phones are not measured. A guess: at most 300 different meshes and 500,000 triangles in view.
+- Phones are not measured. Limits: see "Phones" below.
 
 Budget (Claude's targets, to be checked on a phone):
 
@@ -198,6 +198,40 @@ Budget (Claude's targets, to be checked on a phone):
 These count different meshes in memory, not clones. The golem's set takes about 11 MB of graphics memory, so with two kinds of stone
 in use everything together is about 60 MB. If a phone can't take that, city and overworld are cut first. In view at once: at most
 500,000 triangles on a phone. Merge what never moves apart: one house is one mesh, not twenty.
+
+## Phones
+
+Rafael: "this game needs to work on mobile". About four of five Roblox players are on a phone, so every part has to hold this.
+
+**One quality for everybody.** `Ui/Settings.Level()` is High, Medium or Low: what the player chose, or for "Auto" what the measured
+frame rate allows (`StageController`; phones start at Medium and never go above it by themselves). Whoever draws reads `Level()` and listens to
+`Settings.Changed` ("Level"). Never decide by `TouchEnabled` alone, and never measure the frame rate a second time. Particle rates are
+multiplied by `Settings.Particles()`.
+
+**A shadow costs four times its mesh.** Measured in Studio on the Mac on 2026-12-25 at High (meadow, two golems, about 175 buildings): 240,000 to
+710,000 triangles in view, up to 990 draw calls, and 910,000 to 1,500,000 triangles more for shadows. So `CastShadow` is off unless it matters:
+
+| | High | Medium | Low |
+|---|---|---|---|
+| golem's meshes | full near by, else light | light | light |
+| golem's shadow | within 60 studs per body scale | within 30 | none |
+| buildings with a shadow | all | parts of 3.5 cells and more | none |
+| scenery with a shadow | all | from 30 studs on | landmarks only |
+
+**Limits on a phone** (Medium; targets until a real phone has been measured):
+
+- In view: 500,000 triangles, 500 draw calls. Shadows: 700,000 triangles more, of which scenery at most 320,000.
+- The own golem 700 parts with its town, others 120. Scenery about 1,500 parts.
+- A golem 34,000 triangles in its light set, 80,000 in its full one; all the rock that can be packed onto it 12,500 more, or 40,000. After every `export.py` run `python3 art/golem/light.py <Kind>`.
+- All sets that everybody gets at the start: 460,000 triangles, 1,300 different meshes. Anything that would go over that has to be `Lazy`.
+- At most 3 lights of the own town, none on Low; no light casts shadows.
+- Memory: 1 GB in all on a phone, as the developer console shows it there. Studio's number holds Studio itself and says nothing.
+
+`tests/phone_limits.luau` and `tests/detail_run.luau` hold what can be counted without Roblox.
+
+**Hands.** Everything works with one or two thumbs: no key, wheel or hover without a key on the screen for it; targets at least 44 px;
+nothing under the thumbstick, the jump key, the notch or Roblox' top bar (`Screen.Mount` keeps the safe area). Every layout is tested from 568 x 262
+to 1920 x 900, upright as well. New words are 12 px or larger.
 
 ## The city from Blender
 
@@ -244,3 +278,5 @@ a deck. To change its shape:
 
     lune run tests/preview/body_dump.luau body.json
     python3 art/golem/mass.py make body.json out/ Fieldstone
+
+That writes `Mass<Kind>Light` as well, for phones and far away: `GolemController` changes to it together with the light golem.
