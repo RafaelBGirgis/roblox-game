@@ -1081,6 +1081,58 @@ return function(h)
 		return state
 	end
 
+	test("no town loses a road: where its door was asked for before still counts", function()
+		for _, id in { "LeftShoulder", "Chest" } do
+			local plot = Grid.Cell(id, 14, 14)
+			for kind in CityConfig do
+				for turn = 0, 3 do
+					local doors = Grid.Doors(id, kind, plot, turn)
+					local before = if Grid.Of(id).Kind == "Cave" or kind == "Gatehouse"
+						then Grid.Footprint(id, kind, plot, turn)
+						else Grid.Front(id, kind, plot, turn)
+					for _, cell in before do
+						check(table.find(doors, cell), `{kind} in {id}, turn {turn}`)
+					end
+				end
+			end
+		end
+	end)
+
+	test("a road that touches any square of a building gives it access, at its corners too", function()
+		for _, kind in { "House", "Bakery", "Storehouse", "Lantern" } do
+			for turn = 0, 3 do
+				local state = joined()
+				local plot = Grid.Cell("LeftShoulder", 14, 12)
+				local around = Grid.Doors("LeftShoulder", kind, plot, turn)
+				local fit = CityConfig[kind].Fit
+				expect(#around, kind).toBe(2 * (fit.W + fit.D) + 4)
+				local seen, own = {}, {}
+				for _, cell in Grid.Footprint("LeftShoulder", kind, plot, turn) do
+					own[cell] = true
+				end
+				local home = add(state, "LeftShoulder", kind, 14, 12, turn)
+				local bare = state.Land.LeftShoulder.Cells
+				for _, cell in around do
+					check(not seen[cell] and not own[cell], "each cell once, none under it")
+					seen[cell] = true
+					state.Land.LeftShoulder.Cells = Grid.Set(bare, cell, "r")
+					local touching, linked = Grid.Access(state, "LeftShoulder", kind, plot, turn)
+					expect(touching).toEqual({ cell })
+					check(not linked and Grid.Reach(state)[home.Id] == nil, "a road from nowhere leads nowhere")
+				end
+				state.Land.LeftShoulder.Cells = bare
+				expect((Grid.Access(state, "LeftShoulder", kind, plot, turn))).toEqual({})
+				-- A road that only passes its corner
+				local column, row = Grid.At("LeftShoulder", around[#around])
+				fill(state, "LeftShoulder", column, 25, row, row, "r")
+				fill(state, "LeftShoulder", 25, 25, math.min(row, 18), math.max(row, 18), "r")
+				local touching, linked = Grid.Access(state, "LeftShoulder", kind, plot, turn)
+				expect(#touching, "one corner").toBe(1)
+				check(linked and Grid.Reach(state)[home.Id], `{kind}, turn {turn}: joined at a corner`)
+			end
+		end
+	end)
+
 	test("reach: roads, doors, storehouses, broken and unfinished ones", function()
 		local state = closed()
 		fill(state, "LeftShoulder", 6, 25, 18, 18, "r")
@@ -1089,21 +1141,23 @@ return function(h)
 		expect(Grid.Reached(state).LeftShoulder).toBeNil()
 		fill(state, "Chest", 2, 16, 36, 36, "1")
 		expect(Grid.Reached(state).LeftShoulder).toBe(true)
-		-- (17,36) heart → (1,36): 16 steps, 1 over the way, 25 → 9: 16
-		expect(Grid.Reach(state)[home.Id]).toBe(33)
+		-- (17,36) heart → (1,36): 16 steps, 1 over the way, 25 → 10, the corner of the house: 15
+		expect(Grid.Reach(state)[home.Id]).toBe(32)
 		check(Grid.Reach(state) == Grid.Reach(state), "kept")
-		home.Turn = 0
-		expect(Grid.Reach(state)[home.Id], "door to the other side").toBeNil()
+		for turn = 0, 3 do
+			home.Turn = turn
+			expect(Grid.Reach(state)[home.Id], "whichever way its door faces").toBe(32)
+		end
 		home.Turn = 2
 		local store = add(state, "LeftShoulder", "Storehouse", 16, 16, 2)
-		expect(Grid.Reach(state)[home.Id]).toBe(5)
+		expect(Grid.Reach(state)[home.Id]).toBe(3)
 		expect(Grid.Reach(state)[store.Id]).toBe(0)
 		store.Progress = 0.5
-		expect(Grid.Reach(state)[home.Id]).toBe(33)
+		expect(Grid.Reach(state)[home.Id]).toBe(32)
 		store.Progress, store.Health = 1, 0.1
-		expect(Grid.Reach(state)[home.Id]).toBe(33)
+		expect(Grid.Reach(state)[home.Id]).toBe(32)
 		store.Health = 1
-		expect(Grid.Reach(state)[home.Id]).toBe(5)
+		expect(Grid.Reach(state)[home.Id]).toBe(3)
 		put(state, "Chest", 4, 36, "0")
 		expect(Grid.Reach(state)[home.Id], "a storehouse of its own is no town").toBeNil()
 		put(state, "Chest", 4, 36, "1")
@@ -1111,11 +1165,11 @@ return function(h)
 		expect(Grid.Reach(state)[home.Id]).toBeNil()
 		state.Open.LeftShoulder = true
 		table.remove(state.Buildings, 2)
-		expect(Grid.Reach(state)[home.Id]).toBe(33)
+		expect(Grid.Reach(state)[home.Id]).toBe(32)
 		expect(Grid.Reach(state)[store.Id]).toBeNil()
 		local near = Grid.Near(state, home.Id, 5)
 		expect(near).toEqual({ [home.Id] = 0 })
-		local market = add(state, "LeftShoulder", "Market", 13, 20, 0)
+		local market = add(state, "LeftShoulder", "Market", 15, 20, 0)
 		expect(Grid.Near(state, home.Id, 5)[market.Id]).toBe(2)
 		expect(Grid.Near(state, home.Id, 1)[market.Id]).toBeNil()
 	end)
@@ -1166,7 +1220,25 @@ return function(h)
 			if Grid.Of(id).Kind == "Cave" then
 				return Grid.Footprint(id, kind, building.Plot, building.Turn)
 			end
-			return Grid.Front(id, kind, building.Plot, building.Turn)
+			-- All around it, corners too
+			local column, row = Grid.At(id, building.Plot)
+			local fit = CityConfig[kind].Fit
+			local wide, deep = (fit.W - 1) // 2 + 1, (fit.D - 1) // 2 + 1
+			if building.Turn % 2 == 1 then
+				wide, deep = deep, wide
+			end
+			local cells = {}
+			for r = row - deep, row + deep do
+				for c = column - wide, column + wide do
+					if
+						Grid.Within(id, c, r)
+						and (kind == "Gatehouse" or math.abs(c - column) == wide or math.abs(r - row) == deep)
+					then
+						table.insert(cells, Grid.Cell(id, c, r))
+					end
+				end
+			end
+			return cells
 		end
 		local function best(steps, building)
 			local least = nil

@@ -82,7 +82,12 @@ CityWords.ToolInfo = {
 		Text = "Drag a floor across a high cave, and build a level on it.",
 		Undo = "Clear",
 	},
-	Road = { Name = "Road", Icon = "Road", Text = "Drag to lay a road. Every door needs one.", Undo = "Clear" },
+	Road = {
+		Name = "Road",
+		Icon = "Road",
+		Text = "Drag to lay a road. It only has to touch a building.",
+		Undo = "Clear",
+	},
 	Water = { Name = "Water", Icon = "River", Text = "Drag a river, a pond or a moat. Water is free.", Undo = "Clear" },
 	Wall = { Name = "Wall", Icon = "Wall", Text = "Drag a castle wall. Leave room for a gatehouse.", Undo = "Clear" },
 	Clear = {

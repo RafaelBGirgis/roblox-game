@@ -357,14 +357,14 @@ return function(h)
 		local reached = Grid.Reached(state)
 		check(reached.Chest and reached.LeftShoulder, "the road leads out to the left shoulder")
 		check(not reached.Skull and not reached.LeftLeg and not reached.RightShoulder, "nothing else yet")
-		-- A house at the first road, one at the hollow, and one with nothing at its door
+		-- A house at the first road, one at the hollow, and one with no road beside it
 		fill(state, "Chest", 25, 29, 8, 12, ".")
 		local onRoad = add(state, "Chest", "House", 26, 10, 1)
 		local atHeart = add(state, "Chest", "House", 19, 22, 3)
 		fill(state, "Chest", 4, 10, 30, 36, ".")
 		local alone = add(state, "Chest", "House", 7, 33, 0)
 		local reach = Grid.Reach(state)
-		expect(reach[onRoad.Id], 8)
+		expect(reach[onRoad.Id], 7)
 		expect(reach[atHeart.Id], 0)
 		expect(reach[alone.Id], nil)
 		-- A road from the hollow to the door in the right side opens the right shoulder

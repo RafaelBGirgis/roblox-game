@@ -161,18 +161,18 @@ do
 	-- No road at all
 	local gap = Gap.Find(state, house)
 	check(gap ~= nil, "something is missing")
-	same(gap.Kind, "Door", "no road before its door")
+	same(gap.Kind, "Door", "no road beside it")
 	same(gap.Grid, deck, "on its own shoulder")
 	same(gap.Tool, "Road", "a road closes it")
 	check(
 		#gap.Cells >= #road - 2 and #gap.Cells <= #road,
 		`about as many squares as lie between door and way: {#gap.Cells}`
 	)
-	check(table.find(Grid.Front(deck, "House", house.Plot, house.Turn), gap.Cells[1]) ~= nil, "from the door")
+	check(table.find(Grid.Doors(deck, "House", house.Plot, house.Turn), gap.Cells[1]) ~= nil, "from its side")
 	same(gap.Next, "Chest", "towards the chest")
 	check(gap.More > 0, "and more is missing behind it")
 	local words = Words.Lacks(house, state)
-	check(string.find(words, "^No road at its door") ~= nil, words)
+	check(string.find(words, "^No road touches it") ~= nil, words)
 	check(string.find(words, `{#gap.Cells} squares of road to the way into the Chest`) ~= nil, words)
 	check(string.find(words, "storehouse") == nil, `a town without a storehouse hears of none: {words}`)
 	-- A road that leaves the door and stops half way

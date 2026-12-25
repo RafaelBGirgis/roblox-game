@@ -19,6 +19,7 @@ export type Footprint = {
 	Plate: boolean, -- draw the size; only where the view is straight on
 	Good: boolean,
 	Calm: boolean?, -- nothing is wrong, it only takes a while
+	Warn: boolean?, -- it can stand there, and lacks something
 	Text: string?,
 	Help: { Icon: string, Text: string }?, -- a key that puts right what is wrong: digs, or lays a floor
 }
@@ -290,7 +291,11 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			return
 		end
 		local size = info.High - info.Low
-		local color = if info.Good then Theme.Leaf elseif info.Calm then Theme.Sky else Theme.Berry
+		local color = if info.Warn
+			then Theme.Persimmon
+			elseif info.Good then Theme.Leaf
+			elseif info.Calm then Theme.Sky
+			else Theme.Berry
 		bubble.BackgroundColor3 = color
 		plate.Position = UDim2.fromOffset(info.Low.X, info.Low.Y)
 		plate.Size = UDim2.fromOffset(size.X, size.Y)

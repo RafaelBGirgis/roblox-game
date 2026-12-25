@@ -66,7 +66,8 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending =
+	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -81,7 +82,10 @@ type Pointer = {
 }
 -- `Waits`: the room for it is being dug
 -- `Room`: all it lacks there is that rock is dug away, or that the ceiling is raised (CityCarve.Room)
-type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string? }
+-- `Road`: what touches it where it would stand (Plan.road)
+type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string?, Road: Road? }
+-- `Touching`: the cells of road beside it; `Missing`: the few squares of road that would join it to the town
+type Road = { Joined: boolean, Touching: { number }, Missing: { number }? }
 
 local STEP_NAME = "KingdomBuild"
 local BUILD = RemoteConfig.Build
@@ -89,6 +93,8 @@ local WINDOW, MAX_CALLS = (BUILD.WindowSeconds or 2) + 0.2, (BUILD.MaxCalls or 8
 local KEYS_ACTION, PAN_ACTION, WAY_ACTION = "KingdomKeys", "KingdomPan", "KingdomWay"
 -- Over Roblox's own keys: its camera zooms with I and O and turns with the arrows, and would do so at the same time
 local OVER_ROBLOX = Enum.ContextActionPriority.High.Value
+-- With a mouse the thing in hand follows on the way to a key beside it, so that a key on the keyboard does it too
+local ROAD_KEY = { Touch = "Add the road", Keys = "Press J: add the road", Gamepad = "Press Y: add the road" }
 local NO_FLOOR = "There is no floor under it."
 local CAVERN_KEYS = 6 -- Build, and the brushes of a cavern (CityWords.Tools)
 local TOGGLE_REST = 0.5 -- keeps Sit well inside its rate limit
@@ -215,6 +221,7 @@ Act.eye = require(Ui.CityCamera) -- the city view's camera, for what CameraContr
 -- the buildings do by Ui/CityCheck. Here is only what the screen is at.
 type Planning = {
 	lifted: (state: State) -> State,
+	road: (state: State, kind: string, spot: CityMath.Spot, kept: boolean) -> Road,
 	short: (state: State, kind: string) -> string?,
 	canRow: () -> boolean,
 	rowDrop: () -> (),
@@ -666,6 +673,9 @@ local function judge(): Verdict?
 			or (if moving then nil else CityWords.Barred(state, kind))
 			or (if spot.Fits or helped then nil else spot.Reason or "That doesn't fit there."),
 	}
+	if spot.Fits and judged.Problem == nil and not isCave(grid) then
+		judged.Road = Plan.road(state, kind, spot, turned)
+	end
 	verdict = judged
 	return judged
 end
@@ -731,6 +741,11 @@ local function statusOf(found: Verdict?, kind: string): (string, boolean)
 		return "Nothing is under it. It needs a floor to stand on.", false
 	elseif not found.Spot.Fits then
 		return `The {CityConfig[kind].Name} needs a bigger room.`, false
+	end
+	local road = found.Road
+	if road and not road.Joined then
+		return if #road.Touching > 0 then "The road beside it doesn't lead to your town." else "No road touches it yet.",
+			true
 	end
 	local fine = if input == "Touch"
 		then "Tap where it goes, then build."
@@ -1243,6 +1258,36 @@ local function place()
 	end
 end
 
+-- Lays the road that is missing, and keeps the thing in hand; false if nothing of that kind is missing.
+function Act.joinRoad(): boolean
+	local found, state = if held then judge() else nil, future()
+	local cells = if found and found.Road then found.Road.Missing else nil
+	if found == nil or state == nil or cells == nil then
+		return false
+	end
+	local spot = found.Spot
+	local count, reason = strokes.Carve(grid, cells, "Road", state)
+	lastStroke = os.clock()
+	-- It stays where it is and as it is turned
+	cursor, turn, turned = spot.Plot, spot.Turn, true
+	forget()
+	if count < #cells then
+		refuse(reason or "A road can't go there.")
+	else
+		play("Place")
+		Feel.Buzz("Place")
+	end
+	refresh()
+	return true
+end
+
+-- The key beside the thing in hand: the road, else as the key in the bar.
+function Act.help()
+	if not Act.joinRoad() then
+		place()
+	end
+end
+
 function Act.turnHeld()
 	if held and not isCave(grid) then
 		local found = judge()
@@ -1275,6 +1320,42 @@ local function hold(kind: string?)
 		view.FocusCard(nil)
 	end
 	forget()
+end
+
+-- Which road touches a building where it would stand, and which squares are missing if none leads to the town. Its door turns
+-- to them unless the player has turned it.
+function Plan.road(state: State, kind: string, spot: CityMath.Spot, kept: boolean): Road
+	local touching, joined = Grid.Access(state, grid, kind, spot.Plot, spot.Turn)
+	local road: Road = { Joined = joined, Touching = touching }
+	if joined then
+		return road
+	end
+	local there: Building = {
+		Id = 0,
+		Kind = kind,
+		Grid = grid,
+		Plot = spot.Plot,
+		Turn = spot.Turn,
+		Level = 1,
+		Health = 1,
+		Progress = 1,
+		Work = 0,
+	}
+	local missing = Act.gap.Missing(state, there, CityUiConfig.RoadOffer)
+	road.Missing = missing
+	if missing and not kept and #touching == 0 then
+		for more = 0, 3 do
+			local face = (spot.Turn + more) % 4
+			if
+				table.find(Grid.Front(grid, kind, spot.Plot, face), missing[1])
+				and Grid.Fits(state, grid, kind, spot.Plot, face)
+			then
+				spot.Turn = face
+				break
+			end
+		end
+	end
+	return road
 end
 
 -- Another open part of the golem where a kind can stand, the one with room first.
@@ -1517,7 +1598,7 @@ function Plan.planHold(info: CityBuildView.Hold, state: State, kind: string, fou
 	elseif fits and Plan.short(state, kind) then
 		info.Place, info.Good = "Plan it", true
 		info.Status = if Act.plans.Waits() then "It waits with your other plans." else "Built when the goods are there."
-	elseif fits and rows and input == "Keys" then
+	elseif fits and rows and input == "Keys" and not (found and found.Road and not found.Road.Joined) then
 		info.Status = "Click where it goes. Drag for a row."
 	end
 	info.Plan = planner and fits and count <= 1
@@ -2759,12 +2840,26 @@ function Draw.hold(state: State, host: Model, time: number)
 			Draw.dot(middleOf(cells[index]), 7, Theme.Sky, 0.25)
 		end
 	end
+	-- The road that touches it, or the squares of road that would join it
+	local road = if #row <= 1 then found.Road else nil
+	if road then
+		for _, cell in if road.Joined then road.Touching else road.Missing or {} do
+			Draw.dot(
+				middleOf(cell),
+				math.max(8, Draw.widthOf(cell) * 0.55),
+				if road.Joined then Theme.Leaf else Theme.Honey,
+				0.2,
+				true
+			)
+		end
+	end
 	local low, high = Draw.cornersOf(kind, spot.Plot, spot.Turn)
 	local help: { Icon: string, Text: string }? = nil
 	if found.Problem == nil and not found.Waits and not (pointer and pointer.Moved) then
 		help = if spot.Floor
 			then { Icon = "Floor", Text = "Put a floor here" }
 			elseif spot.Dig then { Icon = "Dig", Text = "Dig it out" }
+			elseif road and road.Missing then { Icon = "Road", Text = ROAD_KEY[Screen.Input()] }
 			else nil
 	end
 	if low and high then
@@ -2774,8 +2869,14 @@ function Draw.hold(state: State, host: Model, time: number)
 			Plate = isCave(grid),
 			Good = good,
 			Calm = found.Waits,
+			Warn = good and road ~= nil and not road.Joined,
 			Text = if good
-				then (if #row > 1 then `{#row} in a row` else nil)
+				then (if #row > 1
+					then `{#row} in a row`
+					elseif road == nil then nil
+					elseif road.Joined then "Road access"
+					elseif #road.Touching > 0 then "This road is cut off"
+					else "No road access")
 				elseif found.Problem then found.Problem
 				elseif found.Waits then "They are digging here."
 				elseif spot.Floor then NO_FLOOR
@@ -3711,7 +3812,14 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Z] = Act.undo,
 	[Enum.KeyCode.Y] = Act.redo,
 	[Enum.KeyCode.F] = Act.seeWhole,
-	[Enum.KeyCode.ButtonY] = Act.undo,
+	[Enum.KeyCode.ButtonY] = function()
+		if not Act.joinRoad() then
+			Act.undo()
+		end
+	end,
+	[Enum.KeyCode.J] = function()
+		Act.joinRoad()
+	end,
 	[Enum.KeyCode.R] = function()
 		if inspecting then
 			Act.repair()
@@ -4203,7 +4311,7 @@ function CityController:Init(loaded: { [string]: any })
 		refresh()
 	end)
 	mount.Root.Visible = false
-	marks = CityMarks.new(mount.Root, place)
+	marks = CityMarks.new(mount.Root, Act.help)
 	view = CityBuildView.new(mount.Root, {
 		Done = CityController.Toggle,
 		Goods = function()
