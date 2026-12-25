@@ -40,6 +40,7 @@ local CavernStyle = Loader.Require("src/shared/Config/CavernStyle.luau")
 local City = require("./preview/cavern_city")
 local GolemConfig = Loader.Require("src/shared/Config/GolemConfig.luau")
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+local CarveConfig = Loader.Require("src/shared/Config/CarveConfig.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 local MeshConfig = Loader.Require("src/shared/Config/MeshConfig.luau")
 
@@ -115,7 +116,9 @@ for _, case in CASES do
 			CavernLand.Sketch(b, cavern(cells, town * 1571), level)
 			local walls = {}
 			for _, spec in b.Specs do
-				if WALLS[spec.Shape] then
+				-- What hangs from the roof higher than the lowest ceiling's edge stands on no floor
+				local hangs = spec.At.Position.Y - spec.Size.Y / 2 > (CarveConfig.Ceilings[1] - 1.5) * CELL
+				if WALLS[spec.Shape] and not hangs then
 					table.insert(walls, spec)
 				end
 			end

@@ -444,7 +444,8 @@ def roof(name, seed, most, across=10.0):
 
 def crag(seed, columns):
     """The wall over a cliff, and the shoulder where the roof steps up: rounded blocks that come forward the higher they
-    are, until the roof goes on from them; closed below, where it hangs over a lower roof."""
+    are, until the roof goes on from them; closed below, where it hangs over a lower roof. Behind it is broader than in
+    front, so that no wedge opens where the wall bends away."""
     r = np.random.default_rng(seed)
     wide = 4.4
     blocks = []
@@ -461,17 +462,18 @@ def crag(seed, columns):
     noise = ripples(seed, 2.0)
 
     def field(p):
-        d = block(p, [0, 2.1, 1.2], [wide / 2 - 0.1, 1.85, 1.0], 0.5)
+        d = block(p, [0, 2.1, 1.7], [wide / 2 - 0.1, 1.85, 1.5], 0.5)
+        d = melt(d, block(p, [0, 1.95, 2.2], [3.15, 1.8, 1.05], 0.3), 0.3)
         for where, half, soft, turn, cuts in blocks:
             d = melt(d, block(p, where, half, soft, turn, cuts), 0.12)
         return d + 0.05 * noise(p)
 
-    return field, ((-2.7, 2.7), (-0.6, 4.7), (-1.4, 2.4))
+    return field, ((-3.5, 3.5), (-0.6, 4.7), (-1.4, 3.6))
 
 
 def unseen(at, normal):
     """The back and the top of a crag"""
-    return ((at[:, 2] > 1.9) & (normal[:, 2] > 0.6)) | ((at[:, 1] > 3.7) & (normal[:, 1] > 0.7))
+    return ((at[:, 2] > 2.9) & (normal[:, 2] > 0.6)) | ((at[:, 1] > 3.7) & (normal[:, 1] > 0.7))
 
 
 def heart(name, seed):
@@ -506,7 +508,7 @@ def hidden(back=None):
 
 # Name: how it is made. The box is what CavernStyle.Mesh reads: x, y and z from the line where rock and floor meet.
 WALL = ((-2.2, 2.2), (-0.25, 4.0), (-0.55, 2.75))
-CRAG = ((-2.2, 2.2), (0, 4.0), (-0.9, 2.2))
+CRAG = ((-3.2, 3.2), (0, 4.0), (-0.9, 3.2))
 SHAPES = {
     "Cliff1": lambda n: stone(n, cliff(3, (4, 3, 3), 9), 3, WALL, 580, drop=hidden(2.45)),
     "Cliff2": lambda n: stone(n, cliff(12, (3, 3, 2), 12), 12, WALL, 580, drop=hidden(2.45)),

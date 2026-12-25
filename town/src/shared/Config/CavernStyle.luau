@@ -39,7 +39,7 @@ local CavernStyle = {
 		Top = { High = 1.3, Over = 0.3 },
 		Slope = { High = 9, Deep = 10 },
 		Roof = { Low = 0.5, High = 1.5 }, -- from the ceiling's own height
-		Crag = { Front = 0.9, Back = 2.2 },
+		Crag = { Front = 0.9, Back = 3.2, Fan = 6.4 / 4.4 }, -- behind it is so much broader than its face
 		Rib = { Wide = 1.9, High = 5, Tip = 4.75 },
 	},
 
@@ -49,7 +49,7 @@ local CavernStyle = {
 		Jitter = 0.6,
 		Least = 1.1, -- a shorter piece goes with the one before
 		Pillar = 1.7, -- half the length of a rock that one round pier stands for
-		Bend = 0.45, -- a piece is cut where the line leaves the straight way this far
+		Bend = 0.52, -- a piece is cut where the line leaves the straight way this far
 		Past = 0.55, -- a piece goes on under the next one
 		PastCorner = 0.25,
 		Tooth = 1.7, -- a pier where a single cell of rock stands out
@@ -74,7 +74,7 @@ local CavernStyle = {
 
 	-- The top of the rock: slabs that lie over each other's rims
 	Top = {
-		Step = { 13, 10, 6.6, 5.4 },
+		Step = { 13, 10, 7, 6.2 },
 		Broad = 0.95, -- half of a slab's width, of the step
 		Behind = 0.9, -- cells between the floor and a slab
 		Least = 1.4,
@@ -91,7 +91,7 @@ local CavernStyle = {
 
 	-- Where the drawn rock ends
 	Slope = {
-		Every = { 60, 60, 14, 11 },
+		Every = { 60, 60, 15, 14 },
 		Broad = 1.3,
 		Lift = -0.1,
 		Under = 1.5,
@@ -108,14 +108,14 @@ local CavernStyle = {
 		Into = -0.05, -- how far it may stand out under a higher part
 		Least = 1.1,
 		Much = 0.4, -- of a place's own ground: those with less lay a plate only where it is needed
-		Leave = 1.1, -- closer to a higher part than this the crags are the roof
+		Leave = 1.6, -- closer to a higher part than this the crags are the roof
 		Lift = { 0, 0.22 },
 		Lean = 1.6, -- degrees
 		Warm = rgb(150, 122, 104),
 		WarmShare = 0.25,
 		Tint = 0.06,
 		-- Dripstones, by level: the share of the plates with one, and how broad they are
-		Drips = { 0, 0.45, 0.6, 0.75 },
+		Drips = { 0, 0.3, 0.5, 0.7 },
 		Drip = { 1.1, 2 },
 	},
 	-- The rock between the heights of two levels
@@ -209,11 +209,11 @@ local CavernStyle = {
 	-- The levels of the ceiling, shown on the floor from above: from a cool dark for the lowest to a warm light for the highest
 	Tint = {
 		Colors = { rgb(52, 84, 140), rgb(62, 146, 160), rgb(150, 190, 120), rgb(250, 214, 120) },
-		Edges = { rgb(70, 104, 160), rgb(86, 170, 184), rgb(176, 212, 142), rgb(255, 226, 146) },
+		Edges = { rgb(120, 156, 214), rgb(150, 222, 232), rgb(214, 240, 180), rgb(255, 240, 190) },
 		Clear = 0.42,
 		Most = { Low = 220, Medium = 320, High = 420 } :: { [string]: number }, -- parts
 		High = 0.08, -- over the floor
-		Line = 0.3,
+		Line = 0.26,
 	},
 }
 

@@ -26,6 +26,8 @@ const server = createServer(async (request, response) => {
 });
 await new Promise((done) => server.listen(0, "127.0.0.1", done));
 
+// SWEEP pictures are many, so they are small
+const [width, height] = only.length || !process.env.HOLES ? [1920, 1200] : [480, 300];
 const shots = JSON.parse(await readFile(join(out, "shots.json")));
 await mkdir(to, { recursive: true });
 const browser = await chromium.launch();
@@ -36,7 +38,7 @@ await page.goto(`http://127.0.0.1:${server.address().port}/cavern.html`);
 await page.waitForFunction("window.ready", null, { timeout: 120000 });
 for (const [name, { scene, ...view }] of Object.entries(shots)) {
 	if (only.length && !only.includes(name)) continue;
-	await page.evaluate(([s, v]) => window.show(s, v), [scene, { ...view, holes: !!process.env.HOLES, width: 1920, height: 1200 }]);
+	await page.evaluate(([s, v]) => window.show(s, v), [scene, { ...view, holes: !!process.env.HOLES, width, height }]);
 	await page.locator("canvas").screenshot({ path: join(to, `${name}.jpg`), type: "jpeg", quality: 90 });
 	console.log(name);
 }

@@ -541,6 +541,9 @@ local function mass(b: Kit.Sketch, field: Field)
 			return not (open(field, column, row) or (beside and before))
 		end
 		for _, rect in Land.Rects(field.Wide, field.Long, rock) do
+			if rect.C1 == rect.C2 and rect.R1 == rect.R2 then
+				continue -- not worth a part: a cliff stands on it
+			end
 			if Land.Again(b, field.Memo, `u{rect.C1}.{rect.R1}`, `{rect.C2}.{rect.R2}`) then
 				continue
 			end
@@ -555,6 +558,9 @@ local function mass(b: Kit.Sketch, field: Field)
 		end
 	end
 	for _, rect in Land.Rects(field.Wide, field.Long, solid) do
+		if (rect.C2 - rect.C1 + 1) * (rect.R2 - rect.R1 + 1) <= 2 then
+			continue
+		end
 		if Land.Again(b, field.Memo, `m{rect.C1}.{rect.R1}`, `{rect.C2}.{rect.R2}`) then
 			continue
 		end
@@ -1190,23 +1196,54 @@ local function crags(b: Kit.Sketch, field: Field, level: number)
 			local width = math.max(style.Narrow, length + pastA + pastB + style.Past)
 			local centre = (from + to) / 2 + along * (pastB - pastA) / 2
 			local deep = depthBehind(field, from, to, out, level, shape.Back)
-			local sign =
-				string.format("%.2f.%.2f.%.2f.%.2f.%.2f.%.1f", centre.X, centre.Y, along.X, along.Y, width, deep)
+			-- Behind it is broader than in front. Where that would come out beside it, at a corner of the wall, an upturned
+			-- cliff stands instead.
+			local reach = width / 2 * shape.Fan
+			local fans = deep >= shape.Back
+			for probe = 1, 4 do
+				for side = -1, 1, 2 do
+					local place = centre + along * side * reach - out * shape.Back * probe / 4
+					fans = fans and (levelAt(field, place.X, place.Y) or 0) < level
+				end
+			end
+			local sign = string.format(
+				"%.2f.%.2f.%.2f.%.2f.%.2f.%.1f.%s",
+				centre.X,
+				centre.Y,
+				along.X,
+				along.Y,
+				width,
+				deep,
+				tostring(fans)
+			)
 			if Land.Again(b, field.Memo, `{run.Name}.{i}`, sign) then
 				return
 			end
-			local place = centre - out * (deep - shape.Front) / 2
-			local position = Vector3.new(fx(field, place.X), low + high / 2, fz(field, place.Y))
 			local turn = dice + i * 3.1
+			local front = if fans then shape.Front else MESH.Wall.Front
+			local back = if fans then deep else math.min(deep, MESH.Wall.Back)
+			local place = centre - out * (back - front) / 2
+			local position = Vector3.new(fx(field, place.X), low + high / 2, fz(field, place.Y))
 			b:Add(
-				CRAGS[math.floor(hash(turn + 2) * #CRAGS) + 1],
-				Vector3.new(width * CELL, high, (deep + shape.Front) * CELL),
-				CFrame.lookAt(position, position + Vector3.new(out.X, 0, out.Y)),
+				if fans
+					then CRAGS[math.floor(hash(turn + 2) * #CRAGS) + 1]
+					else CLIFFS[math.floor(hash(turn + 2) * #CLIFFS) + 1],
+				Vector3.new((if fans then reach * 2 else width) * CELL, high, (back + front) * CELL),
+				CFrame.lookAt(position, position + Vector3.new(out.X, 0, out.Y))
+					* CFrame.Angles(0, 0, if fans then 0 else math.pi),
 				tint(roofColor(field, centre.X, centre.Y), turn + 4, style.Tint),
 				ROOF
 			)
 		end)
 	end
+end
+
+local function keysOf(set: { [number]: boolean }): { number }
+	local keys: { number } = {}
+	for key in set do
+		table.insert(keys, key)
+	end
+	return keys
 end
 
 -- The plates over what is at one level. They may reach into the rock and over lower parts, where nobody sees them, but not
@@ -1229,6 +1266,15 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 	end
 	if not any then
 		return
+	end
+	-- And over the tops of the walls around it
+	for _, cell in keysOf(wanted) do
+		for side = 1, 4 do
+			local beside = cell + OUT_X[side] + OUT_Z[side] * wide
+			if not field.Open[beside] then
+				wanted[beside] = true
+			end
+		end
 	end
 	Land.Breathe(field.Memo, 20)
 	local step = style.Step[field.Level] + style.More * (level - 1)
@@ -1275,7 +1321,7 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 		local drips = style.Drips[level] or 0
 		local least = half - 1.6
 		if field.Level >= 2 and least > 0 and hash(dice + 7) < drips then
-			for drip = 1, if field.Level >= 3 and hash(dice + 8) > 0.6 then 2 else 1 do
+			for drip = 1, if field.Level >= 4 and hash(dice + 8) > 0.75 then 2 else 1 do
 				local angle, off = between(dice + 9 + drip, 0, math.pi * 2), between(dice + 11 + drip, 0.2, 0.6) * least
 				local px, pz = x + math.cos(angle) * off, z + math.sin(angle) * off
 				if levelAt(field, px, pz) ~= level then
@@ -1340,17 +1386,74 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 			end
 		end
 	end
-	-- What is still open gets plates of its own. Close to a higher part the crags are the roof.
+	-- What is still open gets plates of its own, each from where it can be largest. Close to a higher part the crags are
+	-- the roof.
 	for cell = 1, wide * long do
-		if wanted[cell] and not covered[cell] and far[cell] > style.Leave then
-			lay(
-				`v{level}q{cell}`,
-				cell,
-				(cell - 1) % wide + 1,
-				(cell - 1) // wide + 1,
-				field.Dice + cell * 1.13 + level * 31
-			)
+		if not wanted[cell] or covered[cell] or far[cell] <= style.Leave then
+			continue
 		end
+		local column, row = (cell - 1) % wide + 1, (cell - 1) // wide + 1
+		local from, half = cell, 0
+		for r = math.max(1, row - 3), math.min(long, row + 3) do
+			for c = math.max(1, column - 3), math.min(wide, column + 3) do
+				local other = (r - 1) * wide + c
+				local size = math.min(broad, far[other] + style.Into)
+				local off = math.sqrt((c - column) ^ 2 + (r - row) ^ 2)
+				-- Further on in the order of the cells lies more that is still open
+				local worth = size + (r - row) * 0.02 + (c - column) * 0.01
+				if off <= size * style.Sure - 0.7 and worth > half then
+					from, half = other, worth
+				end
+			end
+		end
+		lay(
+			`v{level}q{cell}`,
+			from,
+			(from - 1) % wide + 1,
+			(from - 1) // wide + 1,
+			field.Dice + cell * 1.13 + level * 31
+		)
+	end
+end
+
+-- Behind all of it stands one dark box of rock, for the chinks where the light of the hall does not reach
+local function shell(b: Kit.Sketch, field: Field)
+	local high = CEILINGS[1]
+	for _, level in field.Nooks do
+		high = math.max(high, CEILINGS[level])
+	end
+	if Land.Again(b, field.Memo, "v0s", `{high}`) then
+		return
+	end
+	local thick = 1
+	local wide, long = field.Wide, field.Long
+	local top = high + MESH.Roof.High + 1
+	local color = rockDark(field):Lerp(CavernStyle.Roof.Warm, CavernStyle.Roof.WarmShare)
+	b:Block(
+		(wide + thick * 2) * CELL,
+		thick * CELL,
+		(long + thick * 2) * CELL,
+		at(0, (top + thick / 2) * CELL, 0),
+		color,
+		ROOF
+	)
+	for side = -1, 1, 2 do
+		b:Block(
+			thick * CELL,
+			top * CELL,
+			long * CELL,
+			at(side * (wide + thick) / 2 * CELL, top / 2 * CELL, 0),
+			color,
+			ROOF
+		)
+		b:Block(
+			wide * CELL,
+			top * CELL,
+			thick * CELL,
+			at(0, top / 2 * CELL, side * (long + thick) / 2 * CELL),
+			color,
+			ROOF
+		)
 	end
 end
 
@@ -1436,6 +1539,7 @@ local function ceiling(b: Kit.Sketch, field: Field)
 		plates(b, field, level)
 	end
 	crystals(b, field)
+	shell(b, field)
 end
 
 -- Light --------------------------------------------------------------------------------------------------------------
@@ -1545,7 +1649,6 @@ local function lamps(b: Kit.Sketch, field: Field)
 				b:Block(head, head, head, at(x, high, z), style.Color, { Level = 1, Tag = "Lit" })
 				b:Block(style.Post * CELL, high, style.Post * CELL, at(x, high / 2, z), style.Wood, { Level = 1 })
 				b:Block(head * 1.5, head * 0.3, head * 1.5, at(x, high + head * 0.6, z), style.Wood, { Level = 1 })
-				b:Block(head * 1.3, head * 0.2, head * 1.3, at(x, high - head * 0.55, z), style.Wood, { Level = 1 })
 				break
 			end
 		end
@@ -1796,7 +1899,16 @@ local function ceilingAt(view: Land.View, place: Vector2): number?
 end
 
 -- One stroke of chalk
-local function chalk(b: Kit.Sketch, id: GridId, from: Vector2, to: Vector2, y: number, wide: number, color: Color3)
+local function chalk(
+	b: Kit.Sketch,
+	id: GridId,
+	from: Vector2,
+	to: Vector2,
+	y: number,
+	wide: number,
+	color: Color3,
+	dull: boolean?
+)
 	local a, z = spotOf(id, from, y), spotOf(id, to, y)
 	if (z - a).Magnitude < 1e-5 then
 		return
@@ -1807,11 +1919,11 @@ local function chalk(b: Kit.Sketch, id: GridId, from: Vector2, to: Vector2, y: n
 		(z - a).Magnitude + wide * 0.8 * CELL,
 		CFrame.lookAt((a + z) / 2, z),
 		color,
-		{ Level = 1, Tag = "Lit" }
+		if dull then { Level = 1 } else { Level = 1, Tag = "Lit" }
 	)
 end
 
--- A chalk line all around a set of nooks; `y` in cells. Returns how many strokes it took, no more than `most`.
+-- A chalk line all around a set of nooks, which glows unless it is `dull`; `y` in cells. Returns how many strokes it took, no more than `most`.
 local function ring(
 	b: Kit.Sketch,
 	id: GridId,
@@ -1820,7 +1932,8 @@ local function ring(
 	y: number,
 	wide: number,
 	color: Color3,
-	most: number
+	most: number,
+	dull: boolean?
 ): number
 	local used = 0
 	for index, line in lines do
@@ -1832,7 +1945,7 @@ local function ring(
 		end
 		b.Key = `{key}{index}`
 		for i = 1, #cuts - 1 do
-			chalk(b, id, points[cuts[i]], points[cuts[i + 1]], y * CELL, wide, color)
+			chalk(b, id, points[cuts[i]], points[cuts[i + 1]], y * CELL, wide, color, dull)
 			used += 1
 		end
 	end
@@ -2113,11 +2226,20 @@ function CavernLand.Ceilings(b: Kit.Sketch, view: Land.View, most: number)
 				style.High + 0.02,
 				style.Line,
 				style.Edges[level],
-				most // 2 - used
+				most // 2 - used,
+				true
 			)
 		end
 	end
-	for _, rect in Land.Rects(columns, rows, nil, levels) do
+	-- The largest first: what is left out when there are too many are slivers along the lines
+	local rects = Land.Rects(columns, rows, nil, levels)
+	local function sizeOf(rect: Land.Rect): number
+		return (rect.C2 - rect.C1 + 1) * (rect.R2 - rect.R1 + 1) + rect.C1 * 1e-3 + rect.R1 * 1e-6
+	end
+	table.sort(rects, function(one: Land.Rect, other: Land.Rect): boolean
+		return sizeOf(one) > sizeOf(other)
+	end)
+	for _, rect in rects do
 		used += 1
 		if used > most then
 			return
