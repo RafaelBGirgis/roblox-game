@@ -865,7 +865,9 @@ for _, id in DECKS do
 			end
 		end
 	end
-	print(`  {id}: all over the district it strays {worstWay} px on the way and {worstEnd} px at the end ({worstAt}); {covered} of {followed} places went behind a brow`)
+	print(
+		`  {id}: all over the district it strays {worstWay} px on the way and {worstEnd} px at the end ({worstAt}); {covered} of {followed} places went behind a brow`
+	)
 	check(followed - covered >= 8, `{id}: enough places were followed to the end: {followed - covered}`)
 	check(worstEnd < 12, `{id}: near the edges too, what is zoomed at ends under the pointer: {worstEnd} px`)
 	check(worstWay < 60, `{id}: and does not swing far on the way: {worstWay} px`)
