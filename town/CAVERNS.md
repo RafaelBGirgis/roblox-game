@@ -149,11 +149,41 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
   `Sketch(b, cavern, level, memo)` (the same from a made-up `Cavern`, for tests), `Glows` and `Light` (the heart's light and
   a few lamps as PointLights on the land's own parts), `Marks` and `Digging`. Roads are a deck's: `DeckLand.Roads`.
 - Space: body units around the middle of the floor, Y = 0 the floor, as `Grid.Place` says. CityRenderer gives a cavern the
-  origin of its body part without `Center`. Nothing yet keeps a cavern off the golem's body or apart from the decks on
-  the stage: that is `Inside.Frame`'s and the renderer's "only the mouth shows" to do.
-- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Solid rock is dark blocks (not the cells that touch
-  floor), broad flat stones on top in the rock's colour, and boulders along the border that belong to fixed places of a
-  lattice, so a stroke of digging changes a handful of shapes. A way's cell on the edge opens a short passage outwards.
-- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 386, half dug with streets 598, all dug 503.
+  origin of its body part without `Center`.
+  CityRenderer draws it on a host with the attribute `Stage` only (`Inside.Carrier(id)` names the part that holds it).
+- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Its shapes are the mesh set `Cavern`, modelled by
+  `art/cavern/make.py` (`pip install bpy scipy scikit-image`, then `python3 art/cavern/make.py [sheet.png]` in `town/`).
+  Cliffs follow a smoothed line along the border, with piers at outer corners and heaps in inner ones; every piece belongs
+  to a fixed place of a lattice, so a stroke of digging changes few. Broad slabs lie over each other on top, slopes fall
+  away at the rim. Closed blocks of the same grey lie under all of it, so a late mesh never shows a hole.
+- Before the meshes are there, plain parts stand in (`MeshConfig.Shapes`); `Kit.Dress` puts the meshes in their place.
+- `CavernLand.SetView("Foot" | "Above")`: the roof with its dripstones shows only on foot. Until it is called: "Above".
+- Roads lie `CavernStyle.RoadTop` cells over the floor, much lower than a deck's `LandStyle.RoadTop`.
+- A way's cell on the edge opens a short passage outwards.
+- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 327, half dug with streets 559, all dug 435.
+  tests/cavern_rock.luau: a wall before all rock at every level, no floor buried, the meshes' arrival, the roof.
 - Pictures: `lune run tests/preview/cavern.luau /tmp/cavern`, then `node tests/preview/cavern.mjs /tmp/cavern <folder>`
   (cavern.html; THREE_DIR and NODE_PATH as for hero.mjs). The city of the pictures is tests/preview/cavern_city.luau.
+  `LEVEL=1` to `3` draws a lower level, `BARE=1` what stands in before the meshes are there.
+
+## Both switches together, as built (`GridConfig.Caverns` and `InsideConfig.Enabled`)
+
+- **On the stage** every cavern has a flat floor of its own under all decks (`InsideConfig.Cavern`): Chest in the middle, an
+  arm on each side, the Skull behind it and the legs at the back corners, `Gap` studs of nothing between their rock. `Inside.Solids`
+  of a cavern: "Ground", "Rock" (merged unseen walls along open floor, `WallHigh`), "Water", "Building"; `Climbs` is empty.
+  A door is the passage behind a way's cell; its `Face` is where one who comes in looks. `Inside.Walkable`, `Spread` (what
+  the view from above shows first), `Unstick` (out of rock that was filled in), `Start` with a third result: the heart.
+- **On a body** (own, others', the one that sleeps) no cavern, building, person, mark or light of one is drawn. The chest
+  has a small shut hollow with one light (`City/ChestMouth`, `LandStyle.ChestMouth`); limbs and skull stay shut. Boarding
+  soldiers in the Chest walk in that hollow (`BoardingFxConfig.Recess`), elsewhere unseen in the stone; shots of a
+  cavern's buildings leave by `Grid.Mouth(host, id)`.
+- **People** (`City/Walks`): roads and open floor of a cavern, never rock; off the road costs more. No stairs in a cavern.
+- **Light** (`Inside/InsideLight`, `InsideConfig.Light`): in a cavern (and an old cave) of the stage; a deck has the island's
+  sky. Weather, its colours, the request's pin and the golem's far view rest while the player is a hero.
+- **View from above**: starts over the open floor, as near as fills the picture (`InsideConfig.Above.Span...`). Rock between
+  the camera and open floor, or between it and the hero, is seen through (`Inside/NearWall`).
+- **Planning** opens in a cavern only on the stage (`CityMath.IsThere`); from a golem's body it goes to a deck and says so. The
+  camera and pointer work there; the tools, words and marks of the screens for caverns are the planning thread's to do.
+- **Where the golem is**: `TownStore.Golem()` (the one that sleeps outside while the player is a hero), `IsHero()`,
+  `BodyOf(townId)`; `HostOf` and `MyHost` give the stage.
+- Tests: `tests/inside_cavern_test`, `lune run tests/stage_run.luau`, `lune run tests/inside_play.luau`.

@@ -1,0 +1,50 @@
+# Carving: digging a cavern freely, and raising its ceiling
+
+Rafael, 2026-12-25: "dont keep the gird for digging"; the ceiling should count when digging, as a second step ("Dig up as
+a second step"). Coordinator's reading: drag to dig any shape, rounded natural walls; the grid stays for buildings and
+streets; new rooms start low and are raised afterwards; a tall building says how much more room it needs.
+Only caverns (`GridConfig.Caverns`). Goes over "Digging" in CAVERNS.md where they differ.
+
+## The rock field
+
+- Beside `Land[id].Cells` a cavern has `Land[id].Rock`: one character for each **nook**, a square of half a cell. A cavern of
+  C x R cells has 2C x 2R nooks, counted along X, then the next row, as cells are.
+  `"0"` rock, `"1"` to `"4"` open, with the ceiling at that level.
+- **`Cells` follows from it.** A cell is open (`"."`, or the road or pool on it) when its four nooks are open, else `"0"`.
+  So buildings, streets, reach, plans, people and boarding go on asking `Cells` and know nothing of nooks.
+- The wall is not drawn or felt along nooks: `Carve.Outline` gives smooth closed lines round the open nooks. Drawing and
+  the hero's unseen walls both use it. The inside of an open cell is never behind the wall line.
+- Ceiling levels: `CarveConfig.Ceilings`, heights in cells: 4, 7, 11, 16. A cell's ceiling is the lowest of its nooks.
+- The heart's hollow, the start cavern and mouths are level 2 from birth. Everything newly dug is level 1.
+
+## Digging
+
+- A stroke is a brush of `Radius` (0.75, 1.5 or 3 cells) drawn along points. `Carve.Stroke(id, points, radius)` gives its nooks;
+  client (ghost) and server (truth) use the same function.
+- Tools: **Dig** marks rock nooks. **Raise** marks open nooks to go up by one level. **Fill** puts rock back into open nooks,
+  except under and beside buildings and under roads; a marked nook is only unmarked. Undo works as today.
+- Marks are nooks in the order they were painted. People dig one that touches open ground they can get to. A nook takes a
+  quarter of a cell's toil; raising takes `CarveConfig.RaiseToil[level]` times that. Pace limits of the tests stay.
+- Places of INNER.md still count in cells: one is found when any nook of it opens; an old chamber opens whole at level 2.
+
+## Room for buildings
+
+- `Carve.Tall(kind, level)`: the ceiling level a building needs, from the real heights of the models
+  (`CarveConfig.Tall`, checked by a test against Config/CityMeshes). Everything a new player can build fits level 1.
+- Placing or upgrading without the room is refused with a reason that has the number in it: "The ceiling must be 3 higher
+  here. Raise it first." Houses that grow by themselves wait and say so (event "LowRoof": Building, Grid, Plot, Level).
+- Nothing standing is ever lost: loading a save raises the ceiling over a building to what it needs.
+- `Place = "Any"` and `"Cave"` buildings only, as in CAVERNS.md.
+
+## On the wire
+
+- `KingdomSim.Carve(state, grid, tool, points, radius)`; remote `Carve` (to server): grid, tool, points (at most 48, each a
+  Vector2 in cells from the grid's corner, rounded to 1/8), radius index. Validated and rate limited.
+- State: `Land[id].Rock`, `Carving: { [GridId]: { number } }?` (marked nooks, in order), `Raising` likewise. Patches send what
+  changed, not the whole string. Saves pack `Rock` by run lengths; a save without it gets it from `Cells`, level 2 throughout.
+
+## Who builds what
+
+- Rules (Carve, CarveConfig, Digging, sim, saves, bots) and drawing (CavernLand, Inside.Solids): this thread.
+- Brush, Raise button, reasons in the building card, the grid shown on the floor where a building fits: "Make city planning
+  work well", against this file.

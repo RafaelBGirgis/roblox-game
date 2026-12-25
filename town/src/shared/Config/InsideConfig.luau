@@ -152,6 +152,14 @@ return table.freeze({
 	}),
 	StartOut = 30, -- how far before the heart the hero begins
 
+	-- Caverns (GridConfig.Caverns), in studs: their floors lie side by side under all decks (Inside.Frame)
+	Cavern = table.freeze({
+		Level = -360, -- of their floors, from the stage's origin; over Floor
+		Gap = 72, -- between the rock of one and the rock of the next: the slopes at their rims fall away into it
+		WallHigh = 60, -- the unseen wall at the edge of the rock: nobody jumps over it, not from a roof either
+		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
+	}),
+
 	-- Coming and going (InsideService)
 	Slots = 64, -- stages there is room for; nobody else gets in while all are taken
 	ReadySeconds = 5, -- the hero is held at the start until the client has built its ground, or for this long
@@ -177,6 +185,36 @@ return table.freeze({
 		KeyTurn = 90, -- degrees per second with Q and E
 		WheelZoom = 0.88,
 		TwistLeast = 6, -- pixels two fingers must be apart before their twist counts
+		-- Caverns: what the picture holds at first is the open floor round the hero, no more than so many studs of it and
+		-- not less, with so much of the picture's height left round it
+		SpanLeast = 84,
+		SpanMost = 190,
+		SpanRoom = 1.3,
+		SpanNear = 0.06, -- so much of it nearer than its middle: what is near takes more of the picture
+		-- Rock between the camera and the floor it looks at is seen through (Inside/NearWall)
+		-- (anything wider than Roof is the roof of the whole cavern, which is never seen through)
+		NearWall = table.freeze({
+			Roof = 200,
+			Step = 9,
+			Clear = 0.85,
+			Reach = 34,
+			Low = 3,
+			Glide = 9,
+			Every = 0.12,
+			Still = 0.8,
+		}),
+	}),
+
+	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the
+	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
+	Light = table.freeze({
+		Ambient = rgb(74, 78, 100),
+		Exposure = 0.25,
+		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
+		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
+		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away
+		Glide = 5, -- how fast the fog moves when the view changes
+		Vault = 700, -- from the middle of the cavern to each side of the dark box around it, further than the camera goes
 	}),
 
 	Heroes = table.freeze(Heroes),

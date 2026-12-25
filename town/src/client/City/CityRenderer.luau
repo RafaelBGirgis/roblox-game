@@ -17,12 +17,14 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
+local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityStyle = require(Shared.Config.CityStyle)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -31,6 +33,7 @@ local TownConfig = require(Shared.Config.TownConfig)
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
 local CavernLand = require(City.CavernLand)
+local ChestMouth = require(City.ChestMouth)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
@@ -136,6 +139,7 @@ type Town = {
 local CityRenderer = {}
 
 local CELL = GridConfig.Cell
+local CAVERN_LOOKS = 14 -- between the top of a cavern's rock and its floor
 local CAVE_LOOKS = 12 -- between the face of the rock and the middle of a room, for picking
 local ORDER: { GridId } = {}
 for id in GridConfig.Grids do
@@ -162,8 +166,10 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
-	Cavern = { [0] = 12, [1] = 60, [2] = 110, [3] = 300, [4] = 460 },
+	Cavern = { [0] = 12, [1] = 100, [2] = 140, [3] = 270, [4] = 330 },
 }
+local MOUTH = LandStyle.ChestMouth.Cost
+local MOUTH_COST: { [number]: number } = { [0] = MOUTH, [1] = MOUTH, [2] = MOUTH, [3] = MOUTH, [4] = MOUTH }
 
 local function clock(): number
 	return os.clock()
@@ -177,10 +183,28 @@ local function scaled(at: CFrame, scale: number): CFrame
 	return at.Rotation + at.Position * scale
 end
 
+-- The stage a hero walks on (client/Inside/Stage)
+local function isStage(host: Instance): boolean
+	return host:GetAttribute("Stage") == true
+end
+
+-- A cavern on a golem's body: it is not there. Of the chest's a lit hollow is drawn (ChestMouth), of the others nothing,
+-- and of neither its buildings, people or marks.
+local function isMouth(host: Instance, id: GridId): boolean
+	return CavernLand.Is(id) and not isStage(host)
+end
+
 -- The body part that carries a grid, and where the R15 part would be from its centre (body units). Rivals have one part
 -- for a whole limb.
 local function carrierOf(host: Model, id: GridId): (BasePart?, CFrame)
 	local name = GridConfig.Grids[id].BodyPart
+	if CavernLand.Is(id) then
+		if isStage(host) then
+			name = Inside.Carrier(id)
+		elseif id ~= ChestMouth.Id then
+			return nil, CFrame.identity
+		end
+	end
 	local part = host:FindFirstChild(name)
 	if part and part:IsA("BasePart") then
 		return part, CFrame.identity
@@ -348,6 +372,8 @@ local function readSpots(town: Town, id: GridId): string
 	return spots
 end
 
+local NOBODY: { [number]: string } = {}
+
 local function sculpted(town: Town): boolean
 	local shell = town.Host:FindFirstChild(Golem.Folder)
 	return shell ~= nil and shell:GetAttribute(Golem.Sculpted) == true
@@ -355,6 +381,18 @@ end
 
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
+	if isMouth(town.Host, id) then
+		return {
+			Id = id,
+			Cells = "",
+			Found = "",
+			Golem = state.Golem,
+			TownId = town.Id,
+			Taken = NOBODY,
+			Paved = false,
+		},
+			`mouth|{state.Golem}`
+	end
 	local land = state.Land[id]
 	local spots = readSpots(town, id)
 	local view: Land.View = {
@@ -384,8 +422,11 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 	Land.Restart(memo) -- an unfinished picture may have been left behind
 	local b = Kit.Sketch()
 	b.Detail = math.max(level, 1)
+	local mouth = isMouth(town.Host, view.Id)
 	local thread = coroutine.create(function()
-		if CavernLand.Is(view.Id) then
+		if mouth then
+			ChestMouth.Draw(b, view.Golem)
+		elseif CavernLand.Is(view.Id) then
 			CavernLand.Draw(b, view, level, memo)
 		elseif GridConfig.Grids[view.Id].Kind == "Cave" then
 			CaveLand.Draw(b, view, level, memo)
@@ -397,8 +438,11 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 	return { Thread = thread, Sketch = b, View = view, Look = look, Level = level }
 end
 
-local function originOf(id: GridId, limb: CFrame): CFrame
+local function originOf(host: Instance, id: GridId, limb: CFrame): CFrame
 	local grid = GridConfig.Grids[id]
+	if isMouth(host, id) then
+		return limb * ChestMouth.Origin()
+	end
 	-- A cavern lies around the middle of its own floor (Grid.Place), not where its mouth shows on the body
 	if CavernLand.Is(id) then
 		return limb
@@ -407,7 +451,7 @@ local function originOf(id: GridId, limb: CFrame): CFrame
 end
 
 local function drawFlood(town: Town, id: GridId, land: LandDrawn, view: Land.View)
-	local flood = town.State.Flood or 0
+	local flood = if isMouth(town.Host, id) then 0 else town.State.Flood or 0
 	-- In steps nobody notices
 	local step = if flood < 0.02 or land.Level < 1 then 0 else math.ceil(flood * 10)
 	local cave = GridConfig.Grids[id].Kind == "Cave"
@@ -433,7 +477,7 @@ local function drawFlood(town: Town, id: GridId, land: LandDrawn, view: Land.Vie
 	end
 	local handle = land.Flood
 	if handle == nil then
-		handle = Kit.Build(b, "Flood", town.Scale, originOf(id, limb), carrier)
+		handle = Kit.Build(b, "Flood", town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
 		land.Flood = handle
 	elseif cave then
@@ -478,7 +522,9 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 				return false
 			end
 			land.Change = nil
-			if land.Glows then
+			if isMouth(town.Host, id) then
+				ChestMouth.Light(land.Handle, town.Scale)
+			elseif land.Glows then
 				CavernLand.Light(land.Handle, land.Glows, town.Scale)
 			end
 		end
@@ -519,7 +565,7 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 		local first = Kit.Sketch()
 		first.Detail = work.Sketch.Detail
 		table.insert(first.Specs, work.Sketch.Specs[1])
-		local handle = Kit.Build(first, id, town.Scale, originOf(id, limb), carrier)
+		local handle = Kit.Build(first, id, town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
 		land = { Handle = handle, Level = level, Look = work.Look, DrawnAt = 0, Away = false } :: LandDrawn
 		town.Lands[id] = land
@@ -528,7 +574,9 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
 	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
 	drawn.View = work.View
-	drawn.Glows = if CavernLand.Is(id) then CavernLand.Glows(work.Sketch, work.View, level) else nil
+	drawn.Glows = if CavernLand.Is(id) and not isMouth(town.Host, id)
+		then CavernLand.Glows(work.Sketch, work.View, level)
+		else nil
 	if not change() or work.Look ~= look then
 		return false
 	end
@@ -585,6 +633,7 @@ local function drawMarks(town: Town, limit: number)
 			or not town.Mine
 			or not town.Seen[id]
 			or town.Lands[id] == nil
+			or isMouth(town.Host, id)
 		then
 			continue
 		end
@@ -623,7 +672,7 @@ local function drawMarks(town: Town, limit: number)
 		else
 			local carrier, limb = carrierOf(town.Host, id)
 			if carrier then
-				local handle = Kit.Build(b, "Marks", town.Scale, originOf(id, limb), carrier)
+				local handle = Kit.Build(b, "Marks", town.Scale, originOf(town.Host, id, limb), carrier)
 				handle.Model.Parent = town.Folder
 				town.Marked[id] = { Handle = handle, Stale = false, DrawnAt = now }
 			end
@@ -650,6 +699,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Seen[id]
 		or town.Lands[id] == nil
 		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
+		or isMouth(town.Host, id)
 		or Grid.IsDug(cellsOf(town, id), digging.Cell)
 	then
 		if dug then
@@ -680,7 +730,7 @@ local function drawDigging(town: Town, limit: number)
 		if dug then
 			Kit.Destroy(dug.Handle)
 		end
-		local handle = Kit.Build(b, "Digging", town.Scale, originOf(id, limb), carrier)
+		local handle = Kit.Build(b, "Digging", town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
 		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step }
 	end
@@ -734,6 +784,11 @@ end
 local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame): CFrame
 	local facing = Grid.Facing(id, turn)
 	return limb * CFrame.new(Grid.Place(id, plot)) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
+end
+
+-- No sun reaches it: its windows are lit by day too
+local function isDark(id: GridId): boolean
+	return GridConfig.Grids[id].Kind ~= "Deck"
 end
 
 local function setNight(placed: Placed, night: boolean)
@@ -825,7 +880,7 @@ local CHAR = StyleConfig.Char
 
 local function build(town: Town, building: Building, detail: Detail.Name, look: string): boolean
 	local carrier = carrierOf(town.Host, building.Grid)
-	if carrier == nil then
+	if carrier == nil or isMouth(town.Host, building.Grid) then
 		return false
 	end
 	local cave = GridConfig.Grids[building.Grid].Kind == "Cave"
@@ -938,7 +993,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 	}
 	settle(town, placed, true)
 	weld.Parent = base
-	setNight(placed, cave or isNight())
+	setNight(placed, isDark(building.Grid) or isNight())
 	dropBuilding(town, building.Id)
 	town.Placed[building.Id] = placed
 	model.Parent = town.Folder
@@ -986,11 +1041,12 @@ local function planFor(town: Town): Detail.Plan
 				last = math.max(last, costs[level])
 				cost[level] = last
 			end
-			table.insert(lands, { Id = id, Focus = id == work, Cost = cost })
+			local mouth = isMouth(town.Host, id)
+			table.insert(lands, { Id = id, Focus = id == work, Cost = if mouth then MOUTH_COST else cost })
 		end
 	end
 	for _, building in town.State.Buildings do
-		if town.Seen[building.Grid] and CityConfig[building.Kind] then
+		if town.Seen[building.Grid] and CityConfig[building.Kind] and not isMouth(town.Host, building.Grid) then
 			table.insert(buildings, {
 				Id = building.Id,
 				Focus = building.Grid == work,
@@ -1328,29 +1384,38 @@ local function look(town: Town, camera: Camera, now: number)
 		else 0
 	-- The hero's stage (HERO.md): the camera stands in the grids themselves, and the distances above, which are studs
 	-- on a golem, mean nothing at its size. Whatever is in the picture there is seen.
-	local stage = town.Host:GetAttribute("Stage") == true
+	local stage = isStage(town.Host)
 	local near = false
 	for _, id in ORDER do
-		local grid = GridConfig.Grids[id]
+		local cavern, mouth = CavernLand.Is(id), isMouth(town.Host, id)
+		-- What a cavern shows on the body is where its cave was
+		local grid = if mouth then GridConfig.Caves[id] else GridConfig.Grids[id]
+		local center = if cavern and not mouth then Vector3.zero else grid.Center
 		local carrier, limb = carrierOf(town.Host, id)
 		local before = town.Seen[id] == true
 		local seen = false
 		if carrier and town.State.Open[id] then
 			local base = carrier.CFrame * scaled(limb, scale)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
-			local distance = (eye - grid.Center).Magnitude * scale
+			local distance = (eye - center).Magnitude * scale
 			if id == "LeftShoulder" then
 				near = stage or distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
 			end
 			local slack = if before then 1.1 else 1
 			seen = stage or Detail.Faces(id, eye, before)
+			-- The floors of the caverns lie side by side under the decks. From one of them only that one is to be seen,
+			-- and from a deck only decks.
+			local work = focus
+			if GridConfig.Caverns and stage and work then
+				seen = if CavernLand.Is(work) then id == work else not cavern
+			end
 			if grid.Kind == "Cave" and not stage then
 				local reach = if id == "Chest" then LandStyle.CaveWithin else limbs
 				seen = seen and open and distance < reach * slack
 			end
 			if seen then
 				local wide, long = grid.Columns * CELL / 2, grid.Rows * CELL / 2
-				local middle = grid.Center + Vector3.new(0, if grid.Kind == "Cave" then long else 0, 0)
+				local middle = center + Vector3.new(0, if grid.Kind == "Cave" then long else 0, 0)
 				local radius = math.sqrt(wide * wide + long * long) + 0.25
 				local shown = Detail.InPicture(frame, half, base * (middle * scale), radius * scale)
 				if shown then
@@ -1388,8 +1453,11 @@ end
 
 local function rescale(town: Town)
 	town.Scale = Body.Scale(town.Host)
-	for _, land in town.Lands do
+	for id, land in town.Lands do
 		Kit.SetScale(land.Handle, town.Scale)
+		if isMouth(town.Host, id) then
+			ChestMouth.Light(land.Handle, town.Scale)
+		end
 		if land.Flood then
 			Kit.SetScale(land.Flood, town.Scale)
 			land.FloodLook = nil
@@ -1454,11 +1522,7 @@ function CityRenderer.Step(dt: number)
 			end
 			-- Windows light up one house at a time
 			for id, placed in town.Placed do
-				if
-					placed.Night ~= night
-					and GridConfig.Grids[placed.Grid].Kind == "Deck"
-					and Kit.Hash(id * 1.3 + math.floor(now)) > 0.7
-				then
+				if placed.Night ~= night and not isDark(placed.Grid) and Kit.Hash(id * 1.3 + math.floor(now)) > 0.7 then
 					setNight(placed, night)
 				end
 			end
@@ -1716,7 +1780,13 @@ end
 -- Chips and dust out of the cells of a cave, wherever they can be seen: for cells that have just been dug ("Painted").
 function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: boolean?, most: number?)
 	local town = townOf(host)
-	if town == nil or not town.Seen[id] or GridConfig.Grids[id].Kind ~= "Cave" then
+	local cavern = CavernLand.Is(id)
+	if
+		town == nil
+		or not town.Seen[id]
+		or (GridConfig.Grids[id].Kind ~= "Cave" and not cavern)
+		or isMouth(host, id)
+	then
 		return
 	end
 	local carrier, limb = carrierOf(host, id)
@@ -1732,8 +1802,11 @@ function CityRenderer.Crumble(host: Model, id: GridId, cells: { number }, fill: 
 		if index > StyleConfig.Cave.Crumble.Cells then
 			break
 		end
-		local place = carrier.CFrame
-			* scaled(limb * CFrame.new(CaveLand.Spot(id, cell)) * CFrame.Angles(0, turn, 0), town.Scale)
+		-- In a cavern the chips fly up out of the rock
+		local spot = if cavern
+			then CFrame.new(Grid.Place(id, cell) + Vector3.new(0, CELL / 2, 0)) * CFrame.Angles(math.pi / 2, 0, 0)
+			else CFrame.new(CaveLand.Spot(id, cell)) * CFrame.Angles(0, turn, 0)
+		local place = carrier.CFrame * scaled(limb * spot, town.Scale)
 		Crumble.Cell(place, CELL * town.Scale, kind.Stone, chips, fill == true)
 	end
 end
@@ -1754,10 +1827,17 @@ function CityRenderer.BuildingModel(townId: number, id: number): Model?
 	return if placed and town.Seen[placed.Grid] then placed.Model else nil
 end
 
--- Where a cell's floor is in the world now, looking out of the cave or to the golem's front.
+-- The land of a grid as it is drawn now
+function CityRenderer.LandModel(townId: number, id: GridId): Model?
+	local town = towns[townId]
+	local land = if town then town.Lands[id] else nil
+	return if land and land.Handle then land.Handle.Model else nil
+end
+
+-- Where a cell's floor is in the world now, looking out of the cave or to the golem's front. Nil for a cavern on a body.
 function CityRenderer.CellCFrame(host: Model, id: GridId, cell: number): CFrame?
 	local carrier, limb = carrierOf(host, id)
-	if carrier == nil or not Grid.IsCell(id, cell) then
+	if carrier == nil or not Grid.IsCell(id, cell) or isMouth(host, id) then
 		return nil
 	end
 	return carrier.CFrame * scaled(placeOf(id, cell, 0, limb), Body.Scale(host))
@@ -1766,7 +1846,7 @@ end
 -- Can the player see a grid of this golem right now? People need not walk where nobody looks.
 function CityRenderer.IsSeen(host: Model, id: GridId): boolean
 	local town = townOf(host)
-	return town ~= nil and town.Seen[id] == true
+	return town ~= nil and town.Seen[id] == true and not isMouth(host, id)
 end
 
 -- For GolemController: how far the stones in front of a limb's or the skull's cave should be open, 0 or 100. They may only
@@ -1844,7 +1924,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 	local along = ray.Direction.Unit
 	for _, id in ORDER do
 		local carrier, limb = carrierOf(host, id)
-		if not town.Seen[id] or carrier == nil then
+		if not town.Seen[id] or carrier == nil or isMouth(host, id) then
 			continue
 		end
 		local grid = GridConfig.Grids[id]
@@ -1867,6 +1947,22 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 					continue
 				end
 				if not Grid.IsDug(cells, cell) or step == CAVE_LOOKS then
+					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
+					break
+				end
+			end
+		elseif CavernLand.Is(id) then
+			-- The top of the rock where the ray comes down onto it, else a side of it, else the floor
+			if dir.Y > -0.02 then
+				continue
+			end
+			local cells = cellsOf(town, id)
+			for step = 0, CAVERN_LOOKS do
+				local height = CavernStyle.WallHigh * CELL * (1 - step / CAVERN_LOOKS)
+				local t = (height - from.Y) / dir.Y
+				local place = from + dir * t
+				local cell = if t > 0 then Grid.CellAt(id, place) else nil
+				if cell and t < best and (not Grid.IsDug(cells, cell) or step == CAVERN_LOOKS) then
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end
@@ -1935,7 +2031,7 @@ end
 function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number, turn: number, ok: boolean)
 	local entry = CityConfig[kind]
 	local carrier, limb = carrierOf(host, id)
-	if entry == nil or carrier == nil or not Grid.IsCell(id, plot) then
+	if entry == nil or carrier == nil or not Grid.IsCell(id, plot) or isMouth(host, id) then
 		CityRenderer.ClearGhost()
 		return
 	end
