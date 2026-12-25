@@ -69,7 +69,8 @@ end
 
 local CAVES: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind ~= "Deck" then -- caves, or caverns (CAVERNS.md)
+	local kind = GridConfig.Grids[id].Kind
+	if kind == "Cave" or kind == "Cavern" then -- (CAVERNS.md)
 		table.insert(CAVES, id)
 	end
 end
@@ -118,6 +119,9 @@ do
 	entrances[heart.Grid] = { (heart.Left + heart.Right) / 2, (heart.Bottom + heart.Top) / 2 }
 	-- Everywhere else: the way that leads towards the heart, which is the first one listed for that cave
 	for _, way in GridConfig.Ways do
+		if way.Stairs then
+			continue -- there is no rock to go into on a storey
+		end
 		if entrances[way.B] == nil and GridConfig.Grids[way.B].Kind ~= "Deck" then
 			entrances[way.B] = { way.ColumnB, way.RowB }
 		end

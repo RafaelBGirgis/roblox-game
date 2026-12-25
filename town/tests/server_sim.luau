@@ -347,6 +347,7 @@ function Sim.server(options)
 					client.Largest = math.max(client.Largest, Sim.bytes(value))
 					if name == "TownState" then
 						client.Towns[value.TownId] = Sim.copy(value)
+						server.Patch.Fill(client.Towns[value.TownId]) -- as TownStore does
 					elseif name == "TownChange" and client.Towns[value] then
 						for key in more do
 							client.Changes[key] = (client.Changes[key] or 0) + 1

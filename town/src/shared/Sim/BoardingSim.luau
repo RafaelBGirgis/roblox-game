@@ -823,7 +823,7 @@ local function sees(state: State, from: number, to: number): boolean
 	local id = gridOf[from]
 	if id ~= gridOf[to] then
 		return table.find(beside[from], to) ~= nil
-	elseif GridConfig.Grids[id].Kind == "Deck" then
+	elseif GridConfig.Grids[id].Kind == "Deck" or GridConfig.Grids[id].Kind == "Storey" then
 		return true
 	end
 	local cells = cellsOf(state, id)

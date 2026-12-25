@@ -370,7 +370,11 @@ return function(h)
 				end
 			end
 		end
-		expect(count).toBe(#GridConfig.Ways * 2 * 3)
+		local ways = 0
+		for _, way in GridConfig.Ways do
+			ways += if way.Stairs then 0 else 1 -- one walks up stairs, there is no door (STOREYS.md)
+		end
+		expect(count).toBe(ways * 2 * 3)
 	end)
 
 	test("the start is free floor before the heart, whatever the player has built there", function()

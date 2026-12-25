@@ -399,12 +399,24 @@ end
 -- Filling --------------------------------------------------------------------------------------------------------------
 
 -- Why rock may not come back into an open nook; nil when it may. `held` tells whose ground a nook is, or lies beside.
-local function whyNot(id: GridId, cells: string, held: { [number]: Building }, nook: number): string?
+local function whyNot(
+	state: KingdomState,
+	id: GridId,
+	cells: string,
+	held: { [number]: Building },
+	nook: number
+): string?
 	local cell = Carve.CellOf(id, nook)
 	if Grid.IsHeart(id, cell) then
 		return "Your heart needs that space."
 	elseif Grid.IsWay(id, cell) then
 		return "People need that way."
+	end
+	local stairs = Grid.StairsAt(id, cell)
+	if stairs and state.Open[stairs] then
+		return "The stairs stand there."
+	elseif Grid.FloorOver(state, id, cell) then
+		return "That holds up the floor above."
 	end
 	local now = string.byte(cells, cell)
 	if now == ROAD then
@@ -497,7 +509,7 @@ function Carving.Fill(state: KingdomState, id: GridId, nooks: { number }): ({ nu
 	local reason: string? = nil
 	for _, nook in nooks do
 		if string.byte(rock, nook) ~= ROCK then
-			local why = whyNot(id, cells, held, nook)
+			local why = whyNot(state, id, cells, held, nook)
 			if why then
 				reason = reason or why
 			else

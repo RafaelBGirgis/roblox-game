@@ -100,7 +100,7 @@ local function fits(
 		return false, problem or "We can't build that there."
 	end
 	if level and level > 1 then
-		local low = Carve.TooLow(grid, state.Land[grid], kind, level, plot, turn)
+		local low = Carve.TooLow(grid, state.Land[grid], kind, level, plot, turn, bare)
 		if low then
 			return false, low
 		end
