@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityUiConfig = require(Shared.Config.CityUiConfig)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
@@ -56,6 +57,23 @@ function CityFloors.Known(state: State): boolean
 	return (state.MostPeople or 0) >= CityUiConfig.RaiseFrom or state.Raising ~= nil
 end
 
+-- What the stairs to a floor cost: "80 wood, 40 stone and 150 coins"
+function CityFloors.Price(id: GridId): string
+	local goods, coins = KingdomSim.StoreyCost(id)
+	local names: { string } = {}
+	for good in goods do
+		table.insert(names, good)
+	end
+	table.sort(names, function(a, b)
+		return goods[a] > goods[b]
+	end)
+	local parts: { string } = {}
+	for _, good in names do
+		table.insert(parts, `{goods[good]} {string.lower(GoodsConfig[good].Name)}`)
+	end
+	return `{table.concat(parts, ", ")} and {coins} coins`
+end
+
 -- What the keys at the side show, from above: every open floor and the next that can be asked for. Empty when there is
 -- nothing to choose.
 function CityFloors.List(state: State, here: GridId): { Floor }
@@ -73,7 +91,7 @@ function CityFloors.List(state: State, here: GridId): { Floor }
 			table.insert(list, 1, floor)
 		elseif number > 1 then
 			if state.Open[all[1]] == true and CityFloors.Known(state) then
-				local floor: Floor = { Id = id, Number = number, Look = "New", Text = "Build it", Can = true }
+				local floor: Floor = { Id = id, Number = number, Look = "New", Text = CityFloors.Price(id), Can = true }
 				local ask = rules.CanOpen
 				if ask then
 					local can, reason = ask(state, id)

@@ -268,6 +268,8 @@ Act.see = {
 	Check = false, -- check mode
 	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
 	AskedAt = 0,
+	PricedFloor = nil :: string?, -- the floor whose price was named last, and when
+	PricedAt = 0,
 	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
 	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
@@ -2367,7 +2369,7 @@ function setGrid(id: GridId)
 	local state = mine()
 	if state and tool ~= "Place" and not table.find(CityWords.Tools(state, id), tool) then
 		-- From rock to open land the brush changes with the ground
-		tool = if CityLand.IsRock(id) then "Dig" elseif CityFloors.IsStorey(id) then "Floor" else "Road"
+		tool = if CityFloors.IsStorey(id) then "Floor" elseif CityLand.IsRock(id) then "Dig" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
 		held, Act.see.Moving = nil, nil
@@ -2428,7 +2430,17 @@ function Act.newFloor(id: string)
 	end
 	for _, floor in CityFloors.List(state, id :: GridId) do
 		if floor.Id == id and floor.Look == "New" then
-			if floor.Can then
+			local now = os.clock()
+			if floor.Can and (Act.see.PricedFloor ~= id or now - Act.see.PricedAt > CityUiConfig.FloorAskSeconds) then
+				-- It costs a lot: the first press names the price, the second builds
+				Act.see.PricedFloor, Act.see.PricedAt = id, now
+				play("Pick")
+				toast(
+					`Stairs to floor {floor.Number} cost {CityFloors.Price(id :: GridId)}. Press again to build.`,
+					"Info"
+				)
+			elseif floor.Can then
+				Act.see.PricedFloor = nil
 				play("Place")
 				Act.see.NewFloor, Act.see.AskedAt = floor.Id :: GridId, os.clock()
 				Remotes.FireServer("OpenStorey", id)

@@ -45,6 +45,17 @@ for _, id in Grid.Ids do
 	total += Grid.Count(id)
 end
 
+-- The foot of every stairs to a storey, whose way the rules know from above alone → the cell where they come up
+local up: { [number]: number } = {}
+for _, id in Grid.Ids do
+	for cell = 1, Grid.Count(id) do
+		local way = Grid.WayTo(id, cell)
+		if way and Grid.StairsAt(way.Grid, way.Cell) == id then
+			up[first[way.Grid] + way.Cell] = first[id] + cell
+		end
+	end
+end
+
 type Search = {
 	Lands: { [GridId]: string },
 	Open: { [GridId]: boolean },
@@ -132,7 +143,7 @@ local function search(state: State): Search
 			local columns = shape.Columns
 			local column = (cell - 1) % columns + 1
 			local way = Grid.WayTo(id, cell)
-			for side = 1, 5 do
+			for side = 1, 6 do
 				local beside = 0
 				if side == 1 then
 					beside = if column > 1 then node - 1 else 0
@@ -142,6 +153,8 @@ local function search(state: State): Search
 					beside = if cell > columns then node - columns else 0
 				elseif side == 4 then
 					beside = if cell + columns <= columns * shape.Rows then node + columns else 0
+				elseif side == 6 then
+					beside = up[node] or 0
 				elseif way then
 					beside = first[way.Grid] + way.Cell
 				end

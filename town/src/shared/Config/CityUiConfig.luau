@@ -183,6 +183,7 @@ local CityUiConfig = {
 	WaterFrom = 8,
 	WallFrom = 32,
 	RaiseFrom = 10, -- the brush that raises a cavern's ceiling; what needs it before says so and asks for it
+	FloorAskSeconds = 8, -- so long the first press on a new floor, which names its price, waits for the second
 	AllGoodsFrom = 8, -- before, the bar holds only water, wood and food
 	CastleFrom = 90,
 	LockedShown = 2, -- cards that can't be built yet, for each group

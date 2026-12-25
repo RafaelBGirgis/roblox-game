@@ -150,6 +150,8 @@ local function look(state: State): Reach
 			continue
 		end
 		local columns, count = GridConfig.Grids[id].Columns, #land.Cells
+		-- On a storey the marks are floor to be laid, on from the stairs
+		local tool: KingdomTypes.Tool = if GridConfig.Grids[id].Kind == "Storey" then "Floor" else "Dig"
 		-- 1: marked and may go; 2: the digging gets there
 		local kind: { [number]: number } = {}
 		local queue: { number } = {}
@@ -163,7 +165,7 @@ local function look(state: State): Reach
 			if not may then
 				kind[cell] = 0
 				whys[cell] = why or ""
-			elseif Grid.CanPaint(state, id, cell, "Dig") then
+			elseif Grid.CanPaint(state, id, cell, tool) then
 				kind[cell] = 2
 				table.insert(queue, cell)
 			else
@@ -196,7 +198,7 @@ local function look(state: State): Reach
 				of[cell] = {
 					Far = how == 1,
 					Why = if why and why ~= "" then why else nil,
-					Floor = if how == 0 then floorFor(state, id, land.Cells, cell) else nil,
+					Floor = if how == 0 and tool == "Dig" then floorFor(state, id, land.Cells, cell) else nil,
 				}
 			end
 		end
