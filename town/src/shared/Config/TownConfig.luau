@@ -127,7 +127,6 @@ local TownConfig = {
 			Clear = {},
 		},
 		WallBack = 0.5, -- bricks that come back from a cleared wall cell
-		DigStone = 0.2, -- stone out of each cell that is dug for the first time
 
 		-- How fast the people dig what is marked, in cells a second
 		Digging = {

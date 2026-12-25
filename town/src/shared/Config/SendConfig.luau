@@ -32,6 +32,7 @@ local Keys: { [string]: KeyRule } = {
 	DigRate = { Mine = 2, Step = 0.05 },
 	-- Which cell; between two sends clients count on with DigRate
 	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },
+	Inner = { Mine = 1, Theirs = 2, Step = 0 },
 	Army = { Mine = 1, Step = 0 },
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },
