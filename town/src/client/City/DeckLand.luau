@@ -1272,7 +1272,9 @@ local SKIN = 0.5 -- the golem's back, from the middle of the chest
 
 -- The green top of his back has its mesh and lies on his own rock. While one of them is missing: earth down into his body
 local function back(b: Kit.Sketch, view: View, field: Field, level: number, memo: Land.Memo?)
-	if Land.Again(b, memo, "root", "") or (view.Meshed and view.Sculpted) then
+	-- The rock of the sculpture takes its place as soon as that is there
+	local bare = view.Meshed and view.Sculpted
+	if Land.Again(b, memo, "root", if bare then "bare" else "") or bare then
 		return
 	end
 	local body = SKIN - GridConfig.Grids[view.Id].Center.Z

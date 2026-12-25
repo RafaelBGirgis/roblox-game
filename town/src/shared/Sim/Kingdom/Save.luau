@@ -18,6 +18,8 @@ local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomR
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
 local Plans = require(script.Parent.Plans)
+local CliffConfig = require(script.Parent.Parent.Parent.Config.CliffConfig)
+local Cliffs = require(script.Parent.Parent.Parent.Cliffs)
 local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
@@ -104,6 +106,10 @@ function Save.Export(state: KingdomState): any
 			Brings = plainMap(expedition.Brings),
 		}
 	end
+	local cliffs = {}
+	for part, settled in state.Cliffs do
+		cliffs[part] = table.clone(settled)
+	end
 	local request = state.Request
 	return {
 		Version = Save.Version,
@@ -124,6 +130,7 @@ function Save.Export(state: KingdomState): any
 			Mood = plain(state.Mood),
 			Power = plainMap(state.Power),
 			Mass = plainMap(state.Mass),
+			Cliffs = cliffs,
 			Expeditions = expeditions,
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
@@ -509,6 +516,17 @@ function Save.Import(state: KingdomState, data: any): boolean
 		for id in MassConfig.Parts do
 			local level = asWhole(mass[id], 0, 0, MassConfig.MostLevel)
 			state.Mass[id] = if level > 0 then level else nil
+			-- Only what the rock can hold; the list ends at the first thing that is not known
+			local list = {}
+			local row = asTable(asTable(saved.Cliffs)[id])
+			for index = 1, Cliffs.Open(id, level) do
+				local kind = row[index]
+				if type(kind) ~= "string" or CliffConfig.Kinds[kind] == nil then
+					break
+				end
+				table.insert(list, kind)
+			end
+			state.Cliffs[id] = if #list > 0 then list else nil
 		end
 	end
 

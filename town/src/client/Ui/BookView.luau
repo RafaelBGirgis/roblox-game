@@ -5,9 +5,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local CliffConfig = require(Shared.Config.CliffConfig)
+local Cliffs = require(Shared.Cliffs)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Mass = require(Shared.Mass)
 local MassConfig = require(Shared.Config.MassConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
@@ -31,6 +34,8 @@ export type Entry = {
 	Progress: number?, -- 0..1, for wonders that are still on their way
 	Pick: ("Free" | "Mine")?, -- a stone the golem can be made of, or is
 	Pack: { More: boolean, Less: boolean }?, -- a part of the golem: whether rock can be packed on, and taken off
+	-- The cliffs of a part: the kinds whose price is there while a ledge is free, and whether something can be cleared
+	Settle: { Can: { [string]: boolean }, Clear: boolean }?,
 }
 
 export type Page = {
@@ -39,6 +44,7 @@ export type Page = {
 	Tab: string,
 	Icon: string,
 	Height: number, -- of a card
+	Wide: boolean?, -- its cards are never side by side
 	Found: number,
 	Total: number,
 	Entries: { Entry },
@@ -208,6 +214,67 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 		})
 	end
 
+	-- What stands on the ledges in that rock
+	local villages = blank("Cliffs", "Cliff villages", "Cliffs", "House", 108, 0)
+	villages.Wide = true
+	local settled: Cliffs.Settled = loose.Cliffs or {}
+	local kinds = sorted(CliffConfig.Kinds)
+	local told, payable = {}, {}
+	for _, kind in kinds do
+		local config = CliffConfig.Kinds[kind]
+		local price = {}
+		payable[kind] = true
+		for good, amount in config.Cost do
+			table.insert(price, `{amount} {string.lower(GoodsConfig[good].Name)}`)
+			payable[kind] = payable[kind] and ((loose.Goods or {})[good] or 0) >= amount
+		end
+		table.sort(price)
+		table.insert(told, `{config.Name}: {string.lower(config.Text)}, for {table.concat(price, ", ")}.`)
+	end
+	table.insert(villages.Entries, {
+		Id = "Kinds",
+		Found = true,
+		Title = "What fits on a ledge",
+		Text = table.concat(told, "\n"),
+		Extra = "Pack on more rock, and more ledges open.",
+		Look = { Kind = "None" :: "None" },
+	})
+	for _, id in sorted(MassConfig.Parts) do
+		local every = CliffConfig.LevelsPerLedge[id]
+		if every == nil then
+			continue
+		end
+		local level = levels[id] or 0
+		local open, whole = Cliffs.Open(id, level), Cliffs.Open(id, MassConfig.MostLevel)
+		local list = settled[id] or {}
+		local counts = {}
+		local can: { [string]: boolean } = {}
+		for _, kind in kinds do
+			local count = Cliffs.Count({ [id] = list }, kind)
+			if count > 0 then
+				table.insert(counts, `{count} {string.lower(CliffConfig.Kinds[kind].Name)}`)
+			end
+			can[kind] = #list < open and payable[kind]
+		end
+		villages.Found += #list
+		villages.Total += whole
+		table.insert(villages.Entries, {
+			Id = id,
+			Found = open > 0,
+			Title = MassConfig.Parts[id].Name,
+			Text = if #counts > 0
+				then table.concat(counts, ", ")
+				elseif open > 0 then "Nobody lives here yet."
+				else "No ledges yet.",
+			Extra = if #list < open
+				then `{open - #list} of {open} ledges free`
+				elseif open < whole then `Next ledge at rock level {(open + 1) * every}`
+				else "Every ledge is taken",
+			Look = { Kind = "None" :: "None" },
+			Settle = { Can = can, Clear = #list > 0 },
+		})
+	end
+
 	local legends = blank("Legends", "Town legends", "Legends", "Book", 56, TownConfig.MaxLegends)
 	for index = #state.Legends, 1, -1 do -- newest first
 		table.insert(legends.Entries, {
@@ -233,7 +300,8 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 	local pages = { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
 	if Unlocks.IsOpen(loose, "Mass") or shape.Found > 0 then
 		local last = #pages
-		table.insert(pages, last, shape) -- before the legends
+		table.insert(pages, last, villages) -- before the legends
+		table.insert(pages, last, shape)
 	end
 	return pages
 end
@@ -246,6 +314,7 @@ export type Actions = {
 	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
 	Pick: (golem: string) -> (), -- be made of this stone from now on
 	Pack: (part: string, more: boolean) -> (), -- pack rock onto a part of the golem, or take some off
+	Settle: (part: string, kind: string | false) -> (), -- put something on a free ledge, or clear the last one
 }
 
 type Tab = { Key: Kit.Key, Count: TextLabel, Dot: Frame }
@@ -451,6 +520,36 @@ function BookView.new(root: Frame, actions: Actions)
 				key.Root.Selectable = can
 			end
 		end
+		local settle = entry.Settle
+		if settle then
+			local wide = 78
+			right = 2 * wide + 24
+			local order: { string | false } = {}
+			for _, kind in sorted(CliffConfig.Kinds) do
+				table.insert(order, kind)
+			end
+			table.insert(order, false :: false)
+			for index, kind in order do
+				local can = if kind then settle.Can[kind] == true else settle.Clear
+				local key = Kit.Key({
+					Name = kind or "Clear",
+					Text = if kind then CliffConfig.Kinds[kind].Name else "Clear",
+					TextSize = 15,
+					Color = if not can then Theme.Stone elseif kind then Theme.Leaf else Theme.Persimmon,
+					Position = UDim2.new(
+						1,
+						-(2 - (index - 1) % 2) * (wide + 6) - 4,
+						0,
+						8 + (index - 1) // 2 * (Theme.Tap + 6)
+					),
+					Size = UDim2.fromOffset(wide, Theme.Tap),
+					Parent = card,
+				}, function()
+					actions.Settle(entry.Id, kind) -- the server says why, if it can't be done
+				end)
+				key.Root.Selectable = can
+			end
+		end
 		local top = 8
 		if entry.Title ~= "" then
 			Kit.Label({
@@ -556,6 +655,13 @@ function BookView.new(root: Frame, actions: Actions)
 					then `{entry.Pack.More}{entry.Pack.Less}`
 					else ""}`
 			)
+			local settle = entry.Settle
+			if settle then
+				for _, kind in sorted(CliffConfig.Kinds) do
+					table.insert(parts, `{settle.Can[kind]}`)
+				end
+				table.insert(parts, `{settle.Clear}`)
+			end
 		end
 		local newSignature = table.concat(parts, "|")
 		if newSignature ~= signature then
@@ -563,7 +669,7 @@ function BookView.new(root: Frame, actions: Actions)
 			list:ClearAllChildren()
 			table.clear(bars)
 			local wide = list.Size.X.Offset - 10 -- room for the scroll bar
-			local columns = if wide >= 480 then 2 else 1
+			local columns = if wide >= 480 and not page.Wide then 2 else 1
 			local width = (wide - 4 - (columns - 1) * GAP) / columns
 			for index, entry in page.Entries do
 				local column, line = (index - 1) % columns, (index - 1) // columns
