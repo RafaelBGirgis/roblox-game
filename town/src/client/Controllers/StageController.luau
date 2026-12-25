@@ -162,8 +162,9 @@ function StageController:Init(controllers: { [string]: any })
 		if StageController.People then
 			StageController.People.Event(townId, event)
 		end
-		-- The player's own rock crumbles under the finger, not when the server has heard of it
-		if event.Kind == "Painted" and townId ~= (Players.LocalPlayer :: Player).UserId then
+		-- What the player fills is rock again under the finger, not when the server has heard of it. Digging takes the
+		-- people their time, for everybody.
+		if event.Kind == "Painted" and (event.Id == "Dig" or townId ~= (Players.LocalPlayer :: Player).UserId) then
 			local host = hosts[townId]
 			if
 				host

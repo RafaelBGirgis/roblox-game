@@ -142,13 +142,16 @@ end)
 local pads: { RegionConfig.Pad } = table.clone(RegionConfig.Pads)
 for _, gather in WorldConfig.Gathers do
 	if gather.At.Y > LEVEL then
-		table.insert(pads, { X = gather.At.X, Z = gather.At.Z, Y = gather.At.Y, Radius = WorldConfig.GatherRadius + 4 })
+		table.insert(
+			pads,
+			{ X = gather.At.X, Z = gather.At.Z, Y = gather.At.Y, Radius = WorldConfig.GatherRadius + 4 } :: RegionConfig.Pad
+		)
 	end
 end
 for _, discovery in DiscoveryConfig do
 	local at = discovery.Position
 	if at.Y > LEVEL then
-		table.insert(pads, { X = at.X, Z = at.Z, Y = at.Y, Radius = discovery.Radius + 4 })
+		table.insert(pads, { X = at.X, Z = at.Z, Y = at.Y, Radius = discovery.Radius + 4 } :: RegionConfig.Pad)
 	end
 end
 local padsNear: { [number]: { RegionConfig.Pad } } = {}

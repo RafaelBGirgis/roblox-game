@@ -1,7 +1,7 @@
 --!strict
 -- Streets, tunnels and building ground made by hand, for golems without a player: Old Moss and the rivals of Battle Isle.
--- Sim/KingdomMaker lays them out with KingdomSim. Cells are column, row as in GridConfig. A stage is only laid out when a
--- kingdom needs its ground, so that small ones have few streets and little is dug.
+-- Sim/KingdomMaker lays them out. Cells are column, row as in GridConfig. A stage is only laid out when a kingdom needs its
+-- ground, so that small ones have few streets and little is dug.
 export type Stroke = {
 	Tool: "Dig" | "Road" | "Water" | "Wall",
 	Left: number,
@@ -33,37 +33,95 @@ local function tower(column: number, row: number): Lot
 	return { Column = column, Row = row, W = 1, D = 1, Turn = 0, Wall = true }
 end
 
+-- Lots side by side are written as letters: h a house (3 x 3), W a workshop (5 x 3), F a field or a wonder (5 x 5), l a
+-- lantern or a tree; a dot leaves one cell free.
+local SIZES = { h = { 3, 3 }, W = { 5, 3 }, F = { 5, 5 }, l = { 1, 1 } }
+
+-- Along a street in this row, on its far side (1) or its near side (-1), from the column `left` on
+local function along(street: number, side: number, left: number, letters: string): { Lot }
+	local lots: { Lot } = {}
+	for letter in string.gmatch(letters, "%S") do
+		local size = SIZES[letter]
+		if size then
+			local row = street + side * (size[2] + 1) / 2
+			table.insert(lots, lot(left + (size[1] - 1) / 2, row, size[1], size[2], if side > 0 then 0 else 2))
+		end
+		left += if size then size[1] else 1
+	end
+	return lots
+end
+
+-- The same along a street that runs from front to back in this column, on its right (1) or left (-1) side
+local function beside(street: number, side: number, bottom: number, letters: string): { Lot }
+	local lots: { Lot } = {}
+	for letter in string.gmatch(letters, "%S") do
+		local size = SIZES[letter]
+		if size then
+			local column = street + side * (size[2] + 1) / 2
+			table.insert(lots, lot(column, bottom + (size[1] - 1) / 2, size[1], size[2], if side > 0 then 1 else 3))
+		end
+		bottom += if size then size[1] else 1
+	end
+	return lots
+end
+
+-- On the floor of a hall in a cave, `high` cells up to its ceiling. Where nothing is below, KingdomMaker lays floors.
+local function hall(floor: number, high: number, left: number, letters: string): { Lot }
+	local lots: { Lot } = {}
+	for letter in string.gmatch(letters, "%S") do
+		local size = SIZES[letter]
+		if size then
+			table.insert(lots, lot(left + (size[1] - 1) / 2, floor, size[1], if size[1] == 1 then 3 else high))
+		end
+		left += if size then size[1] else 1
+	end
+	return lots
+end
+
+local function join(...: { Lot }): { Lot }
+	local all: { Lot } = {}
+	for _, lots in { ... } do
+		table.move(lots, 1, #lots, #all + 1, all)
+	end
+	return all
+end
+
 local LeftShoulder: { Stage } = {
 	{ -- the high street, two big fields and a few houses
-		Strokes = { stroke("Road", 2, 9, 13, 9) },
-		Lots = {
-			lot(10, 11, 3, 3, 0),
-			lot(13, 11, 3, 3, 0),
-			lot(12, 7, 5, 3, 2),
-			lot(4, 6, 5, 5, 2),
-			lot(4, 12, 5, 5, 0),
-			lot(14, 9, 1, 1),
-			lot(1, 9, 1, 1),
-		},
+		Strokes = { stroke("Road", 1, 18, 30, 18) },
+		Lots = join(along(18, 1, 1, "F F h l"), along(18, 1, 16, "W h h h l"), along(18, -1, 1, "h h h W")),
 	},
-	{ -- a back street behind the houses, a pond with a dock
+	{ -- a cross street, a second street behind the houses, a pond with a dock
 		Strokes = {
-			stroke("Road", 8, 2, 8, 16),
-			stroke("Road", 9, 13, 14, 13),
-			stroke("Road", 9, 5, 14, 5),
-			stroke("Water", 1, 15, 4, 17),
+			stroke("Road", 15, 1, 15, 34),
+			stroke("Road", 1, 25, 30, 25),
+			stroke("Water", 1, 27, 3, 30),
 		},
-		Lots = {
-			lot(10, 15, 3, 3, 0),
-			lot(13, 15, 3, 3, 0),
-			lot(10, 3, 3, 3, 2),
-			lot(13, 3, 3, 3, 2),
-			lot(6, 2, 3, 3, 3),
-			lot(6, 16, 3, 3, 3, true),
-			lot(7, 8, 1, 1),
-			lot(7, 10, 1, 1),
-			lot(9, 8, 1, 1),
-		},
+		Lots = join(
+			along(18, -1, 16, "W W h . l"),
+			along(25, -1, 11, "h l"),
+			along(25, -1, 16, "h h h W l"),
+			along(25, 1, 7, "h W"),
+			along(25, 1, 16, "W h W . l"),
+			{ lot(5, 27, 3, 3, 0, true) }
+		),
+	},
+	{ -- streets to the front and to the back
+		Strokes = { stroke("Road", 1, 11, 30, 11), stroke("Road", 4, 32, 30, 32) },
+		Lots = join(
+			along(11, 1, 1, "W h h h"),
+			along(11, 1, 16, "h h h W l"),
+			along(11, -1, 1, "F F h l"),
+			along(11, -1, 16, "F F F"),
+			along(32, -1, 6, "h h h"),
+			along(32, -1, 16, "h W h h l"),
+			along(32, 1, 5, "l . . l . . l"),
+			along(32, 1, 17, "l . . l . . l")
+		),
+	},
+	{ -- the last one, at the very front
+		Strokes = { stroke("Road", 1, 4, 30, 4) },
+		Lots = join(along(4, -1, 1, "h h h W"), along(4, -1, 16, "W h W l l"), along(4, 1, 11, "l . l")),
 	},
 }
 
@@ -75,7 +133,7 @@ local function mirrored(stages: { Stage }, columns: number): { Stage }
 		for _, item in stage.Strokes do
 			table.insert(
 				strokes,
-				stroke(item.Tool, columns + 1 - item.Right, item.Bottom, columns + 1 - item.Left, item.Top)
+				stroke(item.Tool, columns + 1 - item.Right, item.Bottom, columns + 1 - item.Left, item.Top, item.For)
 			)
 		end
 		for _, item in stage.Lots do
@@ -88,159 +146,202 @@ local function mirrored(stages: { Stage }, columns: number): { Stage }
 end
 
 local Back: { Stage } = {
-	{ -- a row of houses on the upper terrace
-		Strokes = { stroke("Road", 11, 1, 11, 5), stroke("Road", 1, 1, 21, 1) },
-		Lots = {
-			lot(8, 3, 3, 3),
-			lot(14, 3, 3, 3),
-			lot(5, 3, 3, 3),
-			lot(17, 3, 3, 3),
-			lot(2, 3, 3, 3),
-			lot(20, 3, 3, 3),
-			lot(10, 2, 1, 1),
-			lot(12, 2, 1, 1),
-		},
+	{ -- houses and workshops on the middle terrace
+		Strokes = { stroke("Road", 22, 11, 22, 20), stroke("Road", 1, 14, 42, 14) },
+		Lots = join(
+			along(14, -1, 1, "h h h h h h h"),
+			along(14, -1, 23, "h h h h h h l"),
+			along(14, 1, 1, "W W W W l"),
+			along(14, 1, 23, "W h h h h l")
+		),
 	},
-	{ -- workshops and houses on the middle one, workshops on the lowest
+	{ -- fields on the upper one
+		Strokes = { stroke("Road", 22, 1, 22, 10), stroke("Road", 1, 4, 42, 4) },
+		Lots = join(
+			along(4, -1, 1, "W W W h h"),
+			along(4, -1, 23, "W W h h h l"),
+			along(4, 1, 1, "F F h h h l"),
+			along(4, 1, 23, "h F F F l")
+		),
+	},
+	{ -- alleys on the lowest one
 		Strokes = {
-			stroke("Road", 11, 7, 11, 11),
-			stroke("Road", 1, 6, 21, 6),
-			stroke("Road", 1, 11, 21, 11),
+			stroke("Road", 1, 21, 42, 21),
+			stroke("Road", 4, 22, 4, 30),
+			stroke("Road", 11, 22, 11, 30),
+			stroke("Road", 18, 22, 18, 30),
+			stroke("Road", 25, 22, 25, 30),
+			stroke("Road", 32, 22, 32, 30),
+			stroke("Road", 39, 22, 39, 30),
 		},
-		Lots = {
-			lot(8, 8, 3, 3),
-			lot(14, 8, 5, 3),
-			lot(4, 8, 5, 3),
-			lot(19, 8, 3, 3),
-			lot(8, 13, 5, 3),
-			lot(3, 13, 5, 3),
-			lot(14, 13, 3, 3),
-			lot(17, 13, 3, 3),
-			lot(20, 13, 3, 3),
-			lot(10, 7, 1, 1),
-			lot(17, 7, 1, 1),
-		},
+		Lots = join(
+			beside(4, -1, 22, "h h h"),
+			beside(4, 1, 22, "W h l"),
+			beside(11, -1, 22, "h h h"),
+			beside(11, 1, 22, "h W l"),
+			beside(18, -1, 22, "h h h"),
+			beside(18, 1, 22, "W h l"),
+			beside(25, -1, 22, "h h h"),
+			beside(25, 1, 22, "h W l"),
+			beside(32, -1, 22, "W h l"),
+			beside(32, 1, 22, "h h h"),
+			beside(39, -1, 22, "h W l"),
+			beside(39, 1, 22, "h h h")
+		),
 	},
 }
 
 local Chest: { Stage } = {
-	{ -- one gallery right under the heart
+	{ -- one gallery under the heart, and the ways to what is open
 		Strokes = {
-			stroke("Dig", 10, 10, 10, 14),
-			stroke("Dig", 4, 10, 17, 12),
-			stroke("Dig", 2, 18, 8, 18, "LeftShoulder"),
-			stroke("Dig", 13, 18, 19, 18, "RightShoulder"),
-			stroke("Dig", 10, 1, 10, 9, "LeftLeg"),
-			stroke("Dig", 6, 1, 9, 1, "LeftLeg"),
-			stroke("Dig", 11, 1, 15, 1, "RightLeg"),
-			stroke("Dig", 10, 19, 10, 19, "Skull"),
+			stroke("Dig", 20, 21, 20, 27),
+			stroke("Dig", 8, 17, 33, 20),
+			stroke("Dig", 2, 36, 16, 36, "LeftShoulder"),
+			stroke("Dig", 25, 36, 39, 36, "RightShoulder"),
+			stroke("Dig", 10, 1, 10, 16, "LeftLeg"),
+			stroke("Dig", 31, 1, 31, 16, "RightLeg"),
+			stroke("Dig", 20, 37, 20, 39, "Skull"),
 		},
-		Lots = { lot(8, 10, 3, 3), lot(12, 10, 3, 3), lot(5, 10, 3, 3), lot(15, 10, 3, 3), lot(11, 12, 1, 1) },
+		Lots = hall(17, 3, 8, "h W h h l W h h"),
 	},
-	{ -- a hall under it
+	{ -- rooms on both sides of the heart, and the ends of the gallery
 		Strokes = {
-			stroke("Dig", 1, 10, 3, 12),
-			stroke("Dig", 18, 10, 20, 12),
-			stroke("Dig", 10, 6, 10, 9),
-			stroke("Dig", 1, 6, 20, 8),
-			stroke("Dig", 1, 18, 4, 20),
-			stroke("Dig", 17, 18, 20, 20),
+			stroke("Dig", 1, 17, 7, 20),
+			stroke("Dig", 34, 17, 40, 20),
+			stroke("Dig", 1, 27, 14, 30),
+			stroke("Dig", 27, 27, 40, 30),
 		},
-		Lots = {
-			lot(7, 6, 5, 3),
-			lot(13, 6, 5, 3),
-			lot(3, 6, 3, 3),
-			lot(18, 6, 5, 3),
-			lot(3, 18, 3, 3),
-			lot(18, 18, 3, 3),
-			lot(2, 10, 3, 3),
-			lot(19, 10, 3, 3),
-		},
+		Lots = join(
+			hall(17, 3, 1, ". h h"),
+			hall(17, 3, 34, "h h"),
+			hall(27, 3, 1, "W h h l"),
+			hall(27, 3, 29, "l h h W")
+		),
 	},
-	{ -- the deep hall, high enough for a forge
+	{ -- a second storey on them, and the attic
 		Strokes = {
-			stroke("Dig", 10, 5, 10, 5),
-			stroke("Dig", 1, 1, 20, 4),
+			stroke("Dig", 1, 31, 10, 34),
+			stroke("Dig", 31, 31, 40, 34),
+			stroke("Dig", 2, 36, 16, 40),
+			stroke("Dig", 25, 36, 39, 40),
 		},
-		Lots = { lot(8, 1, 5, 4), lot(13, 1, 5, 4), lot(2, 1, 3, 4), lot(19, 1, 3, 4) },
+		Lots = join(
+			hall(31, 3, 2, "W h"),
+			hall(31, 3, 32, "h W"),
+			hall(37, 4, 2, "h W h h"),
+			hall(37, 4, 26, "h h W h")
+		),
+	},
+	{ -- the lower gallery
+		Strokes = { stroke("Dig", 1, 22, 40, 25), stroke("Dig", 10, 16, 10, 16), stroke("Dig", 1, 11, 40, 15) },
+		Lots = join(hall(22, 3, 1, "h h W h W l h h W W h l"), hall(11, 4, 1, "W W h h W h W h h W")),
+	},
+	{ -- the great cavern, three storeys high
+		Strokes = { stroke("Dig", 31, 10, 31, 10), stroke("Dig", 10, 10, 10, 10), stroke("Dig", 1, 1, 40, 9) },
+		Lots = join(
+			hall(1, 4, 1, "W h l"),
+			hall(1, 4, 11, "W W W W"),
+			hall(1, 4, 32, "l h W"),
+			hall(6, 3, 1, "W h h W h W h h W W")
+		),
 	},
 }
 
 local LeftArm: { Stage } = {
 	{ -- one hall, high enough for a mine
-		Strokes = { stroke("Dig", 5, 5, 5, 6), stroke("Dig", 1, 1, 9, 4) },
-		Lots = { lot(3, 1, 5, 4), lot(7, 1, 3, 4) },
+		Strokes = { stroke("Dig", 1, 9, 18, 13) },
+		Lots = hall(9, 4, 1, "W W h W"),
 	},
-}
-
-local RightArm: { Stage } = {
-	{ -- two floors
-		Strokes = { stroke("Dig", 2, 5, 8, 7) },
-		Lots = { lot(3, 5, 3, 3), lot(7, 5, 3, 3) },
-	},
-	{
-		Strokes = { stroke("Dig", 5, 4, 5, 4), stroke("Dig", 1, 1, 9, 3) },
-		Lots = { lot(3, 1, 5, 3), lot(7, 1, 3, 3) },
+	{ -- two storeys under it
+		Strokes = { stroke("Dig", 9, 8, 10, 8), stroke("Dig", 1, 1, 18, 7) },
+		Lots = join(hall(1, 4, 1, "W h W W"), hall(5, 3, 1, "h W h h h l")),
 	},
 }
 
 local Leg: { Stage } = {
 	{
-		Strokes = { stroke("Dig", 5, 4, 5, 5), stroke("Dig", 1, 1, 9, 3) },
-		Lots = { lot(3, 1, 5, 3), lot(7, 1, 3, 3) },
+		Strokes = { stroke("Dig", 1, 7, 18, 11) },
+		Lots = hall(7, 4, 1, "W h W W"),
+	},
+	{
+		Strokes = { stroke("Dig", 9, 6, 10, 6), stroke("Dig", 1, 1, 18, 5) },
+		Lots = hall(1, 4, 1, "W W h W"),
 	},
 }
 
 local Skull: { Stage } = {
-	{
-		Strokes = { stroke("Dig", 6, 2, 6, 9), stroke("Dig", 1, 1, 11, 4) },
-		Lots = { lot(3, 1, 5, 4), lot(9, 1, 5, 4) },
+	{ -- at the lower way
+		Strokes = { stroke("Dig", 12, 2, 12, 19), stroke("Dig", 1, 1, 22, 4) },
+		Lots = join(hall(1, 4, 1, "W h h"), hall(1, 4, 13, "h W . l")),
 	},
 	{
-		Strokes = { stroke("Dig", 1, 6, 11, 8) },
-		Lots = { lot(3, 6, 5, 3), lot(9, 6, 5, 3) },
+		Strokes = { stroke("Dig", 1, 6, 22, 9), stroke("Dig", 1, 11, 22, 14) },
+		Lots = join(hall(6, 3, 1, "W h h W h h"), hall(11, 4, 1, "W W . W W")),
+	},
+	{
+		Strokes = { stroke("Dig", 1, 16, 22, 19) },
+		Lots = hall(16, 3, 1, "h h h h h h l"),
 	},
 }
 
 local Crown: { Stage } = {
-	{ -- a castle: a lane around the Keep, a wall with a gate, and a moat
+	{ -- a castle: streets round the Keep, a wall with a gate, a moat, and the lane down from the gate
 		Strokes = {
-			stroke("Road", 5, 12, 13, 12),
-			stroke("Road", 5, 4, 5, 11),
-			stroke("Road", 13, 4, 13, 11),
-			stroke("Road", 6, 4, 12, 4),
-			stroke("Road", 9, 13, 9, 13),
-			stroke("Wall", 4, 3, 14, 3),
-			stroke("Wall", 4, 4, 4, 13),
-			stroke("Wall", 14, 4, 14, 13),
-			stroke("Wall", 5, 13, 8, 13),
-			stroke("Wall", 10, 13, 13, 13),
-			stroke("Water", 3, 2, 15, 2),
-			stroke("Water", 3, 3, 3, 14),
-			stroke("Water", 15, 3, 15, 14),
-			stroke("Water", 4, 14, 8, 14),
-			stroke("Water", 10, 14, 14, 14),
+			stroke("Road", 9, 20, 26, 20),
+			stroke("Road", 13, 8, 13, 19),
+			stroke("Road", 23, 8, 23, 19),
+			stroke("Road", 14, 11, 22, 11),
+			stroke("Road", 18, 21, 18, 28),
+			stroke("Wall", 8, 7, 27, 7),
+			stroke("Wall", 8, 8, 8, 24),
+			stroke("Wall", 27, 8, 27, 24),
+			stroke("Wall", 9, 24, 17, 24),
+			stroke("Wall", 19, 24, 26, 24),
+			stroke("Water", 7, 6, 28, 6),
+			stroke("Water", 7, 7, 7, 25),
+			stroke("Water", 28, 7, 28, 25),
+			stroke("Water", 8, 25, 17, 25),
+			stroke("Water", 19, 25, 27, 25),
 		},
-		Lots = {
-			lot(9, 8, 7, 7, 2),
-			lot(9, 13, 3, 1, 0),
-			tower(4, 12),
-			tower(14, 12),
-			tower(4, 4),
-			tower(14, 4),
+		Lots = join(
+			{ lot(18, 16, 7, 7, 2), lot(18, 24, 3, 1, 0) },
+			{ tower(8, 20), tower(27, 20), tower(13, 7), tower(23, 7) },
+			along(20, 1, 9, "h h h"),
+			along(20, 1, 19, "h W"),
+			beside(13, -1, 8, "h h h h"),
+			beside(23, 1, 8, "h h h h"),
+			along(11, -1, 14, "l h W")
+		),
+	},
+	{ -- the town before the walls, all the way round
+		Strokes = {
+			stroke("Road", 5, 28, 30, 28),
+			stroke("Road", 5, 6, 5, 27),
+			stroke("Road", 30, 6, 30, 27),
+			stroke("Road", 6, 5, 29, 5),
+			stroke("Road", 6, 6, 6, 6),
+			stroke("Road", 29, 6, 29, 6),
 		},
+		Lots = join(
+			along(28, 1, 8, "h h h l W h l"),
+			along(28, -1, 10, "l . . l . . l"),
+			along(28, -1, 20, "l . . l"),
+			beside(5, -1, 11, "h W h h"),
+			beside(30, 1, 11, "h h W h"),
+			along(5, -1, 11, "h h W h")
+		),
 	},
 }
 
 local Plans: { [string]: { Stage } } = {
 	Chest = Chest,
 	LeftShoulder = LeftShoulder,
-	RightShoulder = mirrored(LeftShoulder, 15),
+	RightShoulder = mirrored(LeftShoulder, 30),
 	LeftArm = LeftArm,
-	RightArm = RightArm,
+	RightArm = mirrored(LeftArm, 18),
 	Back = Back,
 	LeftLeg = Leg,
-	RightLeg = Leg,
+	RightLeg = mirrored(Leg, 18),
 	Skull = Skull,
 	Crown = Crown,
 }
@@ -294,4 +395,56 @@ local OldMoss: { string } = {
 	"Lantern",
 }
 
-return table.freeze({ Grids = table.freeze(Plans), OldMoss = table.freeze(OldMoss) })
+-- What fills the rest of its ground, over and over in this order; what finds no place is left out
+local Rest: { string } = {
+	"House",
+	"House",
+	"GrainFarm",
+	"House",
+	"Market",
+	"House",
+	"House",
+	"Bakery",
+	"House",
+	"Sawmill",
+	"House",
+	"Tavern",
+	"House",
+	"Sheepfold",
+	"House",
+	"Brewery",
+	"House",
+	"Weaver",
+	"House",
+	"School",
+	"House",
+	"MushroomCellar",
+	"House",
+	"TreeNursery",
+	"House",
+	"Quarry",
+	"House",
+	"Bathhouse",
+	"House",
+	"SoapMaker",
+	"House",
+	"Storehouse",
+	"House",
+	"HerbGarden",
+	"House",
+	"Cookhouse",
+	"House",
+	"Brickworks",
+}
+
+local stages = 0 -- of the grid with the most
+for _, plan in Plans do
+	stages = math.max(stages, #plan)
+end
+
+return table.freeze({
+	Grids = table.freeze(Plans),
+	Stages = stages,
+	OldMoss = table.freeze(OldMoss),
+	Rest = table.freeze(Rest),
+})

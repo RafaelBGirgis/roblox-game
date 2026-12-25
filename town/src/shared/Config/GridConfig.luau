@@ -1,7 +1,8 @@
 --!strict
 -- The land of the golem, second version: every district is a grid of small cells. It replaces the fixed plots.
 --
--- "Cave" grids are rock seen from the front (or the back): Columns along X, Rows upwards. Cells are "0" rock, "1" dug.
+-- "Cave" grids are rock seen from the front (or the back): Columns along X, Rows upwards. Cells are "0" rock, "1" dug,
+-- "2" dug with a floor at the bottom of the cell; ask Grid.IsDug.
 -- "Deck" grids are ground seen from above: Columns along X, Rows along Z from front (-Z) to back. Cells are "." free
 -- ground, "r" road, "w" water, "#" kingdom wall, "x" no ground (never changes).
 -- A state string has one character per cell; cells count from 1 along X, then the next row.
@@ -136,7 +137,7 @@ local Grids: { [GridId]: Grid } = {
 		Rows = 30,
 		Faces = "Back",
 		Depth = 0,
-		Shelf = { Rows = 20, Drop = 0.6, Out = 0 },
+		Shelf = { Rows = 10, Drop = 0.6, Out = 0 },
 		People = 100,
 		Sun = 0.5,
 		Rain = 0.5,
@@ -220,13 +221,13 @@ local Grids: { [GridId]: Grid } = {
 -- part of the town once its way is reached by road or tunnel. Caves: column, row. Decks: column, row.
 export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB: number, RowB: number }
 local Ways: { Way } = {
-	{ A = "Chest", ColumnA = 1, RowA = 36, B = "LeftShoulder", ColumnB = 26, RowB = 18 },
+	{ A = "Chest", ColumnA = 1, RowA = 36, B = "LeftShoulder", ColumnB = 25, RowB = 18 },
 	{ A = "Chest", ColumnA = 40, RowA = 36, B = "RightShoulder", ColumnB = 6, RowB = 18 },
 	{ A = "LeftShoulder", ColumnA = 4, RowA = 18, B = "LeftArm", ColumnB = 10, RowB = 14 },
-	{ A = "RightShoulder", ColumnA = 28, RowA = 18, B = "RightArm", ColumnB = 10, RowB = 14 },
+	{ A = "RightShoulder", ColumnA = 27, RowA = 18, B = "RightArm", ColumnB = 9, RowB = 14 },
 	{ A = "Chest", ColumnA = 20, RowA = 20, B = "Back", ColumnB = 22, RowB = 12 },
 	{ A = "Chest", ColumnA = 10, RowA = 1, B = "LeftLeg", ColumnB = 10, RowB = 12 },
-	{ A = "Chest", ColumnA = 32, RowA = 1, B = "RightLeg", ColumnB = 10, RowB = 12 },
+	{ A = "Chest", ColumnA = 31, RowA = 1, B = "RightLeg", ColumnB = 9, RowB = 12 },
 	{ A = "Chest", ColumnA = 20, RowA = 40, B = "Skull", ColumnB = 12, RowB = 1 },
 	{ A = "Skull", ColumnA = 12, RowA = 20, B = "Crown", ColumnB = 18, RowB = 28 },
 }
@@ -282,10 +283,17 @@ local Shells: { [GridId]: Shell } = {
 
 -- The hollow around the heart: open from birth, never filled, nothing is built in it.
 local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } =
-	{ Grid = "Chest", Left = 18, Right = 23, Bottom = 30, Top = 35 }
+	{ Grid = "Chest", Left = 17, Right = 24, Bottom = 29, Top = 36 }
 
 -- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
-local Start = { Across = 8, Row = 32, Up = 4.2 }
+local Start = { Across = 10, Row = 32, Up = 5.2 }
+
+-- Open from birth as well, so that a new golem can build outside before anything is dug: a tunnel from the first cave to the
+-- left shoulder, and the beginning of a street there
+local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } } = {
+	{ Grid = "Chest", Left = 1, Right = 16, Bottom = 36, Top = 37 },
+	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
+}
 
 -- How often each find of SecretConfig lies in a cell of rock
 export type Secret = "Ore" | "Spring" | "Fossil" | "Crystal" | "Timber"
@@ -317,5 +325,6 @@ return table.freeze({
 	DoorLow = v(1.06, -0.55, -1.08),
 	Heart = table.freeze(Heart),
 	Start = table.freeze(Start),
+	Paths = table.freeze(Paths),
 	Secrets = table.freeze(Secrets),
 })

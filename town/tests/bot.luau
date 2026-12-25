@@ -437,7 +437,10 @@ return function(h)
 				if bot.Think <= 0 then
 					bot.Calm = false
 					local place, seconds
-					if state.Clock >= bot.NextOuting then
+					-- The world is wide: nobody sensible sets off with little to eat and drink
+					local r, c = state.Resources, state.Capacity
+					local packed = state.Clock < 300 or (r.Water > c.Water * 0.4 and r.Food > c.Food * 0.4)
+					if state.Clock >= bot.NextOuting and packed then
 						bot.NextOuting = state.Clock + options.curious
 						place, seconds = outing()
 					end

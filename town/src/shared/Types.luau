@@ -60,7 +60,8 @@ export type Sensors = {
 	Submerged: number, -- 1 = the whole body is under water
 	StillSeconds: number, -- seconds since the body last moved
 	Night: boolean,
-	Gathering: ResourceId?, -- Wood or Ore while standing at a grove or outcrop
+	Gathering: string?, -- key of TownConfig.Kingdom.Gather while standing at a grove, an outcrop or another such place
+	Wind: number?, -- 0..1: blows on a body that stands still, too. It is no movement
 	Friend: boolean, -- a bridge to another town is open
 	At: string?, -- key of DiscoveryConfig while the body stands there
 }

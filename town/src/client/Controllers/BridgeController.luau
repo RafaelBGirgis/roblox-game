@@ -5,9 +5,9 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
-local DistrictConfig = require(Shared.Config.DistrictConfig)
+local Grid = require(Shared.Grid)
+local GridConfig = require(Shared.Config.GridConfig)
 local Remotes = require(Shared.Remotes)
-local Types = require(Shared.Types)
 
 local BridgeModel = require(script.Parent.Parent.Weather.BridgeModel)
 local TownStore = require(script.Parent.TownStore)
@@ -24,12 +24,12 @@ type Bridge = {
 	Open: boolean,
 	Out: number, -- 0 rolled up .. 1 rolled out
 	Model: BridgeModel.BridgeModel?,
-	ShoulderA: Types.DistrictId,
-	ShoulderB: Types.DistrictId,
+	ShoulderA: GridConfig.GridId,
+	ShoulderB: GridConfig.GridId,
 	ChooseAt: number,
 }
 
-local SHOULDERS: { Types.DistrictId } = { "LeftShoulder", "RightShoulder" }
+local SHOULDERS: { GridConfig.GridId } = { "LeftShoulder", "RightShoulder" }
 
 local BridgeController = { Priority = 45 }
 
@@ -40,36 +40,43 @@ local function keyOf(a: number, b: number): string
 	return `{math.min(a, b)}:{math.max(a, b)}`
 end
 
+-- The middle of a shoulder's ground
+local function deckOf(host: Model, shoulder: GridConfig.GridId): CFrame?
+	local grid = GridConfig.Grids[shoulder]
+	return Grid.Look(host, shoulder, Grid.Cell(shoulder, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
+end
+
 -- Where the edge of a shoulder's ground is nearest to a place
-local function edge(host: Model, shoulder: Types.DistrictId, toward: Vector3): Vector3?
-	local deck = Body.DeckCFrame(host, shoulder)
+local function edge(host: Model, shoulder: GridConfig.GridId, toward: Vector3): Vector3?
+	local deck = deckOf(host, shoulder)
 	if deck == nil then
 		return nil
 	end
-	local half = DistrictConfig[shoulder].Size / 2 * Body.Scale(host)
+	local grid = GridConfig.Grids[shoulder]
+	local half = Vector2.new(grid.Columns, grid.Rows) / 2 * GridConfig.Cell * Body.Scale(host)
 	local look = deck:PointToObjectSpace(toward)
 	local stretch = math.max(math.abs(look.X) / half.X, math.abs(look.Z) / half.Y, 1e-3)
 	return deck * Vector3.new(look.X / stretch, 0, look.Z / stretch)
 end
 
 local function ends(bridge: Bridge, a: Model, b: Model): (Vector3?, Vector3?)
-	local deckA, deckB = Body.DeckCFrame(a, bridge.ShoulderA), Body.DeckCFrame(b, bridge.ShoulderB)
+	local deckA, deckB = deckOf(a, bridge.ShoulderA), deckOf(b, bridge.ShoulderB)
 	if deckA == nil or deckB == nil then
 		return nil, nil
 	end
 	return edge(a, bridge.ShoulderA, deckB.Position), edge(b, bridge.ShoulderB, deckA.Position)
 end
 
-local function isUnlocked(townId: number, shoulder: Types.DistrictId): boolean
+local function isUnlocked(townId: number, shoulder: GridConfig.GridId): boolean
 	local state = TownStore.Get(townId)
-	return shoulder == "LeftShoulder" or (state ~= nil and state.Unlocked[shoulder] == true)
+	return shoulder == "LeftShoulder" or (state ~= nil and state.Open[shoulder] == true)
 end
 
 local function chooseShoulders(bridge: Bridge, a: Model, b: Model)
 	local best, bestA, bestB = math.huge, bridge.ShoulderA, bridge.ShoulderB
 	for _, sideA in SHOULDERS do
 		for _, sideB in SHOULDERS do
-			local deckA, deckB = Body.DeckCFrame(a, sideA), Body.DeckCFrame(b, sideB)
+			local deckA, deckB = deckOf(a, sideA), deckOf(b, sideB)
 			if deckA and deckB and isUnlocked(bridge.A, sideA) and isUnlocked(bridge.B, sideB) then
 				local distance = (deckA.Position - deckB.Position).Magnitude
 				if sideA == bridge.ShoulderA and sideB == bridge.ShoulderB and bridge.Out > 0 then

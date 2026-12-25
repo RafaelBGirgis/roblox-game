@@ -338,8 +338,8 @@ local function stepClear(camera: Camera, dt: number)
 	end
 	local scale = Body.Scale(host)
 	local half = math.max(grid.Columns, grid.Rows) / 2 * GridConfig.Cell * scale
-	local floor = deck.Position.Y - (if grid.Kind == "Cave" then half else 0)
-	ClearView.Step(dt, camera.CFrame.Position, deck.Position, half, floor)
+	local at: Vector3 = (deck :: CFrame).Position
+	ClearView.Step(dt, camera.CFrame.Position, at, half, at.Y - (if grid.Kind == "Cave" then half else 0))
 end
 
 local function step(dt: number)

@@ -12,14 +12,14 @@ local Land = require(ReplicatedStorage.Shared.World.Land)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
-type Square = { X: number, Z: number, Far: number }
+export type Square = { X: number, Z: number, Far: number }
 
 local VOXEL = 4
-local CHUNK = IslandConfig.Chunk
+local CHUNK: number = IslandConfig.Chunk
 local COLUMNS = CHUNK / VOXEL
 local COARSE = 8 -- heights are asked for this far apart, and are straight lines between
 local LEVEL: number = WorldConfig.WaterLevel
-local BED = Land.SeaBed
+local BED: number = Land.SeaBed
 local UNDER = 12 -- ground below the lowest point of a square
 local AIR, WATER = Enum.Material.Air, Enum.Material.Water
 
@@ -78,12 +78,13 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 
 	local bottom = math.floor((lowest - UNDER) / VOXEL) * VOXEL
 	local top = math.ceil(highest / VOXEL) * VOXEL + VOXEL
-	local layers = (top - bottom) / VOXEL
-	local materials: { { { Enum.Material } } } = table.create(COLUMNS)
-	local solids: { { { number } } } = table.create(COLUMNS)
-	local liquids: { { { number } } } = table.create(COLUMNS)
+	local layers: number = (top - bottom) / VOXEL
+	local materials: { { { Enum.Material } } } = {}
+	local solids: { { { number } } } = {}
+	local liquids: { { { number } } } = {}
 	for i = 1, COLUMNS do
-		local material, solid, liquid = table.create(layers), table.create(layers), table.create(layers)
+		local material: { { Enum.Material } } = {}
+		local solid: { { number } }, liquid: { { number } } = {}, {}
 		for layer = 1, layers do
 			material[layer] = table.create(COLUMNS, AIR)
 			solid[layer] = table.create(COLUMNS, 0)

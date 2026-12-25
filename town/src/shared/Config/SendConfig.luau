@@ -10,7 +10,7 @@ export type KeyRule = {
 	Quiet: { [string]: boolean }?,
 }
 
--- Top-level keys of KingdomState, apart from Buildings and Land. A key that is missing here goes to its own player with
+-- Top-level keys of KingdomState, apart from Buildings, Land and Marks. A key that is missing here goes to its own player with
 -- every patch, and to the others with the whole state.
 local Keys: { [string]: KeyRule } = {
 	Goods = { Mine = 1, Step = 0.5 },
@@ -29,6 +29,9 @@ local Keys: { [string]: KeyRule } = {
 	Flood = { Mine = 1, Theirs = 1, Step = 0.05 },
 	-- When a party sets out, comes home or is unpacked
 	Expeditions = { Mine = 1, Step = 0, Quiet = { Left = true } },
+	DigRate = { Mine = 2, Step = 0.05 },
+	-- Which cell; between two sends clients count on with DigRate
+	Digging = { Mine = 1, Theirs = 2, Step = 0.5, Quiet = { Share = true } },
 	Army = { Mine = 1, Step = 0 },
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },

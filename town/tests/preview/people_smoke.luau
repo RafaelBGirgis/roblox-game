@@ -4,6 +4,7 @@ local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Rig = require("./golem_rig")
 local Sample = require("./people_town")
+local Maps = require("./land_maps")
 
 local Loader = Rig.Loader
 local CFrame, Vector3 = roblox.CFrame, roblox.Vector3
@@ -54,11 +55,20 @@ print(
 )
 check("all districts have ways", not more)
 
-local reach = Grid.Reach(state)
+-- Until Shared/Grid knows floors: with them taken out people reach the same doors
+local plain = table.clone(state)
+plain.Land = table.clone(state.Land)
+if not Grid.IsDug then
+	for id, land in state.Land do
+		plain.Land[id] = { Cells = string.gsub(land.Cells, "2", "1") .. "", Found = land.Found }
+	end
+end
+local reach = Grid.Reach(plain)
 local cut, doors = {}, 0
 for _, building in state.Buildings do
 	local graph = town.Graphs[building.Grid]
-	if Sample.CityConfig[building.Kind].Decor or building.Kind == "Gatehouse" then
+	-- Nobody goes into a lantern
+	if Sample.CityConfig[building.Kind].Decor or building.Kind == "Lantern" or building.Kind == "Gatehouse" then
 		continue
 	end
 	local door = graph.Doors[building.Id]
@@ -317,6 +327,50 @@ do
 		)
 	)
 	high.People, high.Parts, high.Full = before.People, before.Parts, before.Full
+end
+
+-- Marks in the rock: people come with picks, dig as long as there is rock and carry rubble away
+do
+	Maps.Mark(Grid, state)
+	CityPeople.SetState(host, state)
+	lookAt("Chest", 3, 0.4)
+	local digging, carrying, slowest = 0, 0, 0 -- seconds of work, people at once, ms
+	local marks = state.Marks.Chest
+	local first = #marks
+	for second = 1, 90 do
+		local _, most = run(1, function()
+			local _, _, kinds = CityPeople.Look(7)
+			digging += (kinds["Digging"] or 0) / 60
+			carrying = math.max(carrying, kinds["Dig Home"] or 0)
+		end)
+		slowest = math.max(slowest, most)
+		-- One cell a second, always one that is open to a side
+		for index, cell in marks do
+			if Grid.CanPaint(state, "Chest", cell, "Dig") then
+				state.Land.Chest =
+					{ Cells = Grid.Set(state.Land.Chest.Cells, cell, "1"), Found = state.Land.Chest.Found }
+				state.Marks = { Chest = table.clone(marks) }
+				marks = state.Marks.Chest
+				table.remove(marks, index)
+				state.Digging = if marks[1] then { Grid = "Chest", Cell = marks[1], Share = 0.5 } else nil
+				break
+			end
+		end
+		CityPeople.SetState(host, state)
+	end
+	check(
+		"diggers come to the marks and carry rubble away",
+		digging >= 15 and carrying >= 1 and #marks < first,
+		string.format(
+			"they dig %d seconds, %d carry at once, %d of %d cells left, slowest frame %.1f ms",
+			digging,
+			carrying,
+			#marks,
+			first,
+			slowest
+		)
+	)
+	state.Marks, state.Digging = {}, nil
 end
 
 -- Things that happen

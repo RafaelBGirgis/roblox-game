@@ -108,10 +108,10 @@ local function town(id)
 	for grid in GridConfig.Grids do
 		land[grid] = { Cells = Grid.Start(grid), Found = "" }
 	end
-	paint(land, "Chest", "1", 1, 18, 20, 18)
-	paint(land, "Chest", "1", 5, 14, 16, 17)
-	paint(land, "LeftShoulder", "r", 1, 9, 15, 9)
-	paint(land, "RightShoulder", "r", 1, 9, 15, 9)
+	paint(land, "Chest", "1", 1, 36, 40, 37)
+	paint(land, "Chest", "1", 9, 28, 32, 35)
+	paint(land, "LeftShoulder", "r", 1, 18, 30, 18)
+	paint(land, "RightShoulder", "r", 1, 18, 30, 18)
 	return {
 		TownId = id,
 		Name = `Town {id}`,

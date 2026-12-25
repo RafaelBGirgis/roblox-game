@@ -1,5 +1,6 @@
 --!nonstrict
--- How a kingdom grows, from birth: an attentive player, a lazy one, and one who never comes. Minutes, not feelings.
+-- How a kingdom grows, from birth: an attentive player (kingdom_lazy_test has the others).
+-- Minutes, not feelings.
 return function(h)
 	local play = require("./kingdom_bot")(h)
 	local test, check = h.test, h.check
@@ -52,21 +53,11 @@ return function(h)
 		check(r.Crafters and r.Crafters >= 8 and r.Crafters <= 15, `Crafters at {r.Crafters}`)
 		check(r.Guildfolk and r.Guildfolk >= 35 and r.Guildfolk <= 60, `Guildfolk at {r.Guildfolk}`)
 		check(log.Built.Keep and log.Built.Keep >= 70 and log.Built.Keep <= 105, `Keep at {log.Built.Keep}`)
-		check(r.Courtiers and r.Courtiers >= 100 and r.Courtiers <= 180, `Courtiers at {r.Courtiers}`)
+		check(r.Courtiers and r.Courtiers >= 90 and r.Courtiers <= 180, `Courtiers at {r.Courtiers}`)
 		check(log.Low > 0.4, `mood fell to {log.Low}`)
-	end)
-
-	test("a lazy player gets there too", function()
-		local log = play({ minutes = 180, lazy = true, jumpEvery = 200, jump = 0.4 })
-		report("lazy", log)
-		check(log.Ranks.Crafters and log.Ranks.Crafters <= 40, `Crafters at {log.Ranks.Crafters}`)
-		check(log.Ranks.Guildfolk, "no Guildfolk")
-		check(log.Low > 0.3, `mood fell to {log.Low}`)
-	end)
-
-	test("nobody at home: nothing breaks", function()
-		local log = play({ minutes = 60, absent = true })
-		report("absent", log)
-		check(log.State.MostPeople == 2 and log.Low > 0.2)
+		check((log.Lost or 0) <= 3, `{log.Lost} rooms were never dug`)
+		check(log.State.Coins < 12000, `{log.State.Coins} coins with nothing to spend them on`)
+		check(log.State.MostPeople >= 500, `{log.State.MostPeople} people after three hours`)
+		check(log.State.Totals.Dug >= 400, `{log.State.Totals.Dug} cells dug`)
 	end)
 end

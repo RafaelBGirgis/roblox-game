@@ -51,6 +51,9 @@ local function scene(options)
 		end
 	end
 	state.Golem = kind
+	if options.Marks then
+		Maps.Mark(Grid, state)
+	end
 	local hidden = {}
 	for _, id in options.Hidden or {} do
 		hidden[id] = true
@@ -77,7 +80,12 @@ local function scene(options)
 			taken[cell] = building.Kind
 		end
 		local view = {
-			Id = id, Cells = state.Land[id].Cells, Found = state.Land[id].Found, Golem = kind, TownId = 7, Taken = taken,
+			Id = id,
+			Cells = state.Land[id].Cells,
+			Found = state.Land[id].Found,
+			Golem = kind,
+			TownId = 7,
+			Taken = taken,
 			Paved = options.Paved == true,
 		}
 		local b = Kit.Sketch()
@@ -96,14 +104,30 @@ local function scene(options)
 		for _, item in handle.Items do
 			write(list, item.Part, item.Part.CFrame)
 		end
+		if options.Marks and state.Marks[id] then
+			local marks = {}
+			for _, cell in state.Marks[id] do
+				marks[cell] = true
+			end
+			local m = Kit.Sketch()
+			CaveLand.Marks(m, view, marks, 48)
+			local d = Kit.Sketch()
+			CaveLand.Digging(d, id, state.Digging.Cell, 2)
+			table.remove(d.Specs, 1)
+			table.move(d.Specs, 1, #d.Specs, #m.Specs + 1, m.Specs)
+			local drawn = Kit.Build(m, "Marks", SCALE, (carrier.Rotation + carrier.Position / SCALE) * origin, nil)
+			counts.marks = #drawn.Items
+			for _, item in drawn.Items do
+				write(list, item.Part, item.Part.CFrame)
+			end
+		end
 		for _, building in state.Buildings do
 			if building.Grid ~= id then
 				continue
 			end
 			local detail = if id == options.Focus then "Full" else options.Detail or "Simple"
-			local house = Models.Build(
-				building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind
-			)
+			local house =
+				Models.Build(building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind)
 			local facing = Grid.Facing(id, building.Turn)
 			local place = carrier
 				* CFrame.new(Grid.Place(id, building.Plot) * SCALE)
@@ -127,12 +151,8 @@ local scenes = {
 	clay = scene({ Level = 3, Detail = "Simple", Kind = "Clay" }),
 	slate = scene({ Level = 3, Detail = "Simple", Kind = "Slate" }),
 	shut = scene({ Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } }),
-	empty = scene({ Level = 4, Land = {
-		Chest = Maps.Full.Chest,
-		LeftShoulder = { "...............", "...............", "...............", "...............", "...............", "...............",
-			"...............", "...............", "...............", "...............", "...............", "...............", "...............",
-			"...............", "...............", "...............", "..............." },
-	} }),
+	empty = scene({ Level = 4, Land = Maps.Empty }),
+	marks = scene({ Level = 4, Focus = "Chest", Marks = true }),
 }
 fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))

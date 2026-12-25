@@ -1,6 +1,7 @@
 --!strict
--- Digging, filling, roads, water and walls as the player sees them: at once. Every stroke is laid over what the server
--- last said, sent in small batches that stay inside the remote's limits, and taken back where the server does not agree.
+-- Marks for digging, floors, roads, water and walls as the player sees them: at once. Every stroke is laid over what the
+-- server last said, sent in small batches that stay inside the remote's limits, and taken back where the server does not
+-- agree. "Dig" and "Unmark" change the list of marks (KingdomState.Marks); all others change the land.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -9,6 +10,8 @@ local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local UiConfig = require(Shared.Config.UiConfig)
+
+local CityLand = require(script.Parent.CityLand)
 
 type State = KingdomTypes.KingdomState
 type GridId = KingdomTypes.GridId
@@ -19,7 +22,6 @@ export type Stroke = {
 	Tool: Tool,
 	Cells: { number }, -- changed, in order
 	Before: { string }, -- what was there
-	Waiting: { number }, -- passed, but could not change yet: rock a stroke crosses before it reaches a cave
 	Reason: string?, -- why the first of them could not
 }
 type Batch = { Grid: GridId, Tool: Tool, Cells: { number }, Born: number, SentAt: number? }
@@ -44,9 +46,10 @@ local WINDOW = (paint.WindowSeconds or CityUiConfig.PaintWindow) + 0.2
 local MAX_CALLS = (paint.MaxCalls or CityUiConfig.PaintCalls) - 1 -- one to spare for uneven networks
 local MAX_CELLS = CityUiConfig.BatchCells
 local AGAIN_SECONDS = 0.6
+type Marks = { [GridId]: { number } }
+
 -- The tool that puts something back
-local TOOL_FOR: { [string]: Tool } =
-	{ ["1"] = "Dig", ["0"] = "Fill", r = "Road", w = "Water", ["#"] = "Wall", ["."] = "Clear" }
+local DECK_TOOL: { [string]: Tool } = { r = "Road", w = "Water", ["#"] = "Wall", ["."] = "Clear" }
 
 local CityStrokes = {}
 
@@ -55,10 +58,16 @@ function CityStrokes.new(actions: Actions)
 	local truth: { [GridId]: string } = {} -- as the server last said
 	local shown: { [GridId]: string } = {} -- with everything on its way
 	local ops: { [GridId]: { [number]: Op } } = {}
+	local marks: Marks = {} -- as shown, in the order they were made
+	local marked: { [GridId]: { [number]: boolean } } = {} -- the same, to look up
+	local said: { [GridId]: { number } } = {} -- as the server last said
+	local saidSet: { [GridId]: { [number]: boolean } } = {}
+	local markOps: { [GridId]: { [number]: Op } } = {} -- Leaves is "+" or "-"
 	local queue: { Batch } = {} -- not sent yet
 	local flight: { Batch } = {} -- sent, oldest first
 	local sent: { number } = {} -- times of the last calls
 	local undo: { Stroke } = {}
+	local redo: { Stroke } = {}
 	local current: Stroke? = nil
 
 	local function cellsOf(id: GridId): string
@@ -66,18 +75,57 @@ function CityStrokes.new(actions: Actions)
 	end
 	strokes.Cells = cellsOf
 
-	-- The state as this player sees it: `look` borrows everything but the land.
+	-- What waits to be dug, for a state; nil when nothing does.
+	function strokes.Marks(): Marks?
+		return if next(marks) then marks else nil
+	end
+
+	local function markSet(id: GridId): { [number]: boolean }
+		local set = marked[id] or {}
+		marked[id] = set
+		return set
+	end
+
+	-- A new list each time: others keep the old one and compare.
+	local function setMarks(id: GridId, list: { number })
+		local copy: Marks = table.clone(marks)
+		copy[id] = if #list > 0 then list else nil
+		marks = copy
+		local set = {}
+		for _, cell in list do
+			set[cell] = true
+		end
+		marked[id] = set
+	end
+
+	local function countMarks(): number
+		local count = 0
+		for _, list in marks do
+			count += #list
+		end
+		return count
+	end
+
+	-- The state as this player sees it: `look` borrows everything but the land and the marks.
 	local function seen(state: State, id: GridId): State
-		local copy = table.clone(state)
-		copy.Land = table.clone(state.Land)
-		copy.Land[id] = { Cells = cellsOf(id), Found = if state.Land[id] then state.Land[id].Found else "" }
+		local copy = CityLand.With(state, id, cellsOf(id))
+		copy.Marks = marks
 		return copy
 	end
 
 	-- Cells painted with a tool that the server has not counted yet.
 	local function unpaid(tool: Tool): number
-		local count, leaves = 0, Grid.Leaves(tool)
+		local count = 0
+		if CityLand.Marks(tool) then
+			for _, list in markOps do
+				for _, op in list do
+					count += if op.Batch.Tool == tool then 1 else 0
+				end
+			end
+			return count
+		end
 		for id, list in ops do
+			local leaves = CityLand.Leaves(id, tool)
 			for cell, op in list do
 				if
 					op.Leaves == leaves
@@ -93,8 +141,6 @@ function CityStrokes.new(actions: Actions)
 	strokes.Unpaid = unpaid
 
 	local function change(id: GridId, cell: number, tool: Tool)
-		local leaves = Grid.Leaves(tool)
-		shown[id] = Grid.Set(cellsOf(id), cell, leaves)
 		local batch: Batch = queue[#queue]
 		if batch == nil or batch.Grid ~= id or batch.Tool ~= tool or #batch.Cells >= MAX_CELLS then
 			local fresh: Batch = { Grid = id, Tool = tool, Cells = {}, Born = os.clock() }
@@ -102,63 +148,78 @@ function CityStrokes.new(actions: Actions)
 			table.insert(queue, fresh)
 		end
 		table.insert(batch.Cells, cell)
-		local list = ops[id] or {}
-		ops[id] = list
+		local all, leaves = ops, CityLand.Leaves(id, tool)
+		if CityLand.Marks(tool) then
+			all, leaves = markOps, if tool == "Dig" then "+" else "-"
+		else
+			shown[id] = Grid.Set(cellsOf(id), cell, leaves)
+		end
+		local list = all[id] or {}
+		all[id] = list
 		list[cell] = { Leaves = leaves, Batch = batch, Again = list[cell] ~= nil }
 	end
 
 	-- `look` is kept up to date so that the next cell sees this one.
-	local function take(stroke: Stroke, cell: number, look: State): boolean
-		local ok, reason = Grid.CanPaint(look, stroke.Grid, cell, stroke.Tool)
-		if ok then
-			local pays, short = actions.Afford(stroke.Tool, unpaid(stroke.Tool) + 1)
-			if not pays then
-				stroke.Reason = stroke.Reason or short
-				return false
-			end
-			local before = string.sub(cellsOf(stroke.Grid), cell, cell)
-			change(stroke.Grid, cell, stroke.Tool)
-			look.Land[stroke.Grid] = { Cells = cellsOf(stroke.Grid), Found = look.Land[stroke.Grid].Found }
-			table.insert(stroke.Cells, cell)
-			table.insert(stroke.Before, before)
-			return true
+	local function take(stroke: Stroke, cell: number, look: State, room: number): boolean
+		local id, tool = stroke.Grid, stroke.Tool
+		local ok, reason = CityLand.CanPaint(look, id, cell, tool, markSet(id))
+		if ok and tool == "Dig" and room <= 0 then
+			ok, reason = false, `{CityUiConfig.MostMarks} squares are plenty. Let them dig those first!`
 		end
-		if reason then
+		if ok and not CityLand.Marks(tool) then
+			local pays, short = actions.Afford(tool, unpaid(tool) + 1)
+			ok, reason = pays, short
+		end
+		if not ok then
 			stroke.Reason = stroke.Reason or reason
-			if stroke.Tool == "Dig" and not table.find(stroke.Waiting, cell) then
-				table.insert(stroke.Waiting, cell)
-			end
+			return false
 		end
-		return false
+		local before = string.sub(cellsOf(id), cell, cell)
+		change(id, cell, tool)
+		if CityLand.Marks(tool) then
+			markSet(id)[cell] = if tool == "Dig" then true else nil
+		else
+			look.Land[id] = { Cells = cellsOf(id), Found = look.Land[id].Found }
+		end
+		table.insert(stroke.Cells, cell)
+		table.insert(stroke.Before, before)
+		return true
 	end
 
-	-- Takes what can change of `cells`, and the rock passed earlier that this gives a way to. Returns how many.
+	-- Takes what can change of `cells`. Returns how many.
 	local function apply(stroke: Stroke, cells: { number }, state: State): number
-		local from = #stroke.Cells
-		local look = seen(state, stroke.Grid)
+		local from, id = #stroke.Cells, stroke.Grid
+		local look = seen(state, id)
+		local room = if stroke.Tool == "Dig" then CityUiConfig.MostMarks - countMarks() else math.huge
 		for _, cell in cells do
-			if take(stroke, cell, look) and #stroke.Waiting > 0 then
-				local before
-				repeat
-					before = #stroke.Cells
-					for index = #stroke.Waiting, 1, -1 do
-						local waiting = stroke.Waiting[index]
-						if waiting == cell or take(stroke, waiting, look) then
-							table.remove(stroke.Waiting, index)
-						end
-					end
-				until #stroke.Cells == before
+			if take(stroke, cell, look, room) then
+				room -= 1
 			end
 		end
 		local count = #stroke.Cells - from
 		if count > 0 then
-			actions.Show(stroke.Grid, table.move(stroke.Cells, from + 1, #stroke.Cells, 1, {}), stroke.Tool)
+			local changed = table.move(stroke.Cells, from + 1, #stroke.Cells, 1, {})
+			if stroke.Tool == "Dig" then
+				local list = table.clone(marks[id] or {})
+				table.move(changed, 1, count, #list + 1, list)
+				setMarks(id, list)
+			elseif stroke.Tool == "Unmark" then
+				local list, set = {}, markSet(id)
+				for _, cell in marks[id] or {} do
+					if set[cell] then
+						table.insert(list, cell)
+					end
+				end
+				setMarks(id, list)
+			end
+			actions.Show(id, changed, stroke.Tool)
 		end
 		return count
 	end
 
 	local function keep(stroke: Stroke)
 		if #stroke.Cells > 0 then
+			table.clear(redo)
 			table.insert(undo, stroke)
 			if #undo > CityUiConfig.UndoStrokes then
 				table.remove(undo, 1)
@@ -167,7 +228,7 @@ function CityStrokes.new(actions: Actions)
 	end
 
 	local function fresh(id: GridId, tool: Tool): Stroke
-		return { Grid = id, Tool = tool, Cells = {}, Before = {}, Waiting = {} }
+		return { Grid = id, Tool = tool, Cells = {}, Before = {} }
 	end
 
 	-- A stroke --------------------------------------------------------------------------------------
@@ -195,13 +256,26 @@ function CityStrokes.new(actions: Actions)
 		return if current then apply(current, cells, state) else 0
 	end
 
-	-- A whole stroke at once.
-	function strokes.Carve(id: GridId, cells: { number }, tool: Tool, state: State): number
+	-- A whole stroke at once. Returns how many cells changed, and why the first of the others did not.
+	function strokes.Carve(id: GridId, cells: { number }, tool: Tool, state: State): (number, string?)
 		strokes.End()
 		local stroke = fresh(id, tool)
 		local count = apply(stroke, cells, state)
 		keep(stroke)
-		return count
+		return count, stroke.Reason
+	end
+
+	-- The brush that takes a stroke back from one cell: rock they have not come to yet is only no longer marked.
+	local function backFrom(stroke: Stroke, index: number): Tool?
+		local tool, before, id = stroke.Tool, stroke.Before[index], stroke.Grid
+		if tool == "Dig" then
+			return if markSet(id)[stroke.Cells[index]] then "Unmark" else "Fill"
+		elseif tool == "Unmark" then
+			return "Dig"
+		elseif CityLand.IsCave(id) then
+			return if tool == "Fill" then "Dig" elseif before == "2" then "Floor" else "Clear"
+		end
+		return DECK_TOOL[before]
 	end
 
 	local function reverse(stroke: Stroke, state: State): number
@@ -214,7 +288,7 @@ function CityStrokes.new(actions: Actions)
 			run = {}
 		end
 		for index = #stroke.Cells, 1, -1 do
-			local back = TOOL_FOR[stroke.Before[index]]
+			local back = backFrom(stroke, index)
 			if back ~= tool then
 				flush()
 				tool = back
@@ -234,17 +308,42 @@ function CityStrokes.new(actions: Actions)
 		end
 	end
 
-	function strokes.CanUndo(id: GridId): boolean
-		local last = undo[#undo]
-		return last ~= nil and last.Grid == id
+	local function top(list: { Stroke }, id: GridId): Stroke?
+		local last = list[#list]
+		return if last and last.Grid == id then last else nil
 	end
 
-	-- Takes back the last stroke that anything is left of. Returns how many cells changed.
+	function strokes.CanUndo(id: GridId): boolean
+		return top(undo, id) ~= nil
+	end
+
+	function strokes.CanRedo(id: GridId): boolean
+		return top(redo, id) ~= nil
+	end
+
+	-- Takes back the last stroke that anything is left of; what buildings stand on stays. Returns how many cells changed.
 	function strokes.Undo(id: GridId, state: State): number
 		strokes.End()
 		while strokes.CanUndo(id) do
-			local count = reverse(table.remove(undo) :: Stroke, state)
+			local stroke = table.remove(undo) :: Stroke
+			local count = reverse(stroke, state)
 			if count > 0 then
+				table.insert(redo, stroke)
+				return count
+			end
+		end
+		return 0
+	end
+
+	-- Does again what was taken back last.
+	function strokes.Redo(id: GridId, state: State): number
+		strokes.End()
+		while strokes.CanRedo(id) do
+			local stroke = table.remove(redo) :: Stroke
+			local again = fresh(id, stroke.Tool)
+			local count = apply(again, stroke.Cells, state)
+			if count > 0 then
+				table.insert(undo, again)
 				return count
 			end
 		end
@@ -253,19 +352,56 @@ function CityStrokes.new(actions: Actions)
 
 	-- The server ------------------------------------------------------------------------------------
 
+	-- Forgets the marks of this player that the server knows about by now.
+	local function agree(id: GridId, time: number)
+		local set = saidSet[id] or {}
+		for cell, op in markOps[id] or {} do
+			local on, at = op.Leaves == "+", op.Batch.SentAt
+			local agreed = (set[cell] == true) == on or (on and CityLand.IsDug(truth[id] or Grid.Start(id), cell)) -- dug already
+			if agreed and at and (not op.Again or time - at > AGAIN_SECONDS) then
+				markOps[id][cell] = nil
+			end
+		end
+	end
+
+	-- What the server said, with the marks still on their way laid over it.
+	local function layMarks(id: GridId)
+		local list, set = table.clone(said[id] or {}), saidSet[id] or {}
+		for cell, op in markOps[id] or {} do
+			if op.Leaves == "+" and not set[cell] and not CityLand.IsDug(cellsOf(id), cell) then
+				table.insert(list, cell)
+			elseif op.Leaves == "-" and set[cell] then
+				table.remove(list, table.find(list, cell))
+			end
+		end
+		if #list > 0 or marks[id] then
+			setMarks(id, list)
+		end
+	end
+
+	local function meetMarks(state: State, time: number)
+		for _, id in Grid.Ids do
+			local list: { number } = (state.Marks and state.Marks[id]) or {}
+			said[id], saidSet[id] = list, CityLand.Set(state, id)
+			agree(id, time)
+			layMarks(id)
+		end
+		state.Marks = strokes.Marks()
+	end
+
 	-- Lays what is on its way over the land the server sent, inside `state`. `changed` names the grids that are fresh from
-	-- the server; nil means all of them.
+	-- the server; nil means all of them. `state.Marks` has to be what the server said.
 	function strokes.Meet(state: State, changed: { [string]: any }?)
 		local time = os.clock()
 		for id, land in state.Land do
 			if (changed == nil or changed[id]) and Grid.Valid(id, land.Cells) then
 				truth[id] = land.Cells
 			end
-			local said = truth[id]
-			if said == nil then
+			local real = truth[id]
+			if real == nil then
 				continue
 			end
-			local cells = said
+			local cells = real
 			for cell, op in ops[id] or {} do
 				local at = op.Batch.SentAt
 				local agreed = string.sub(cells, cell, cell) == op.Leaves
@@ -280,17 +416,33 @@ function CityStrokes.new(actions: Actions)
 				state.Land[id] = { Cells = cells, Found = land.Found }
 			end
 		end
+		meetMarks(state, time)
 	end
 
 	-- Takes back what is left of a batch; true if anything was.
 	local function lose(batch: Batch): boolean
-		local list, said = ops[batch.Grid] or {}, truth[batch.Grid]
+		if CityLand.Marks(batch.Tool) then
+			local back = {}
+			for _, cell in batch.Cells do
+				local op = (markOps[batch.Grid] or {})[cell]
+				if op and op.Batch == batch then
+					markOps[batch.Grid][cell] = nil
+					table.insert(back, cell)
+				end
+			end
+			if #back > 0 then
+				layMarks(batch.Grid)
+				actions.Show(batch.Grid, back, batch.Tool)
+			end
+			return #back > 0
+		end
+		local list, real = ops[batch.Grid] or {}, truth[batch.Grid]
 		local lost = {}
 		for _, cell in batch.Cells do
 			local op = list[cell]
 			if op and op.Batch == batch then
 				(list :: any)[cell] = nil
-				local now = if said then string.sub(said, cell, cell) else op.Leaves
+				local now = if real then string.sub(real, cell, cell) else op.Leaves
 				if now ~= op.Leaves then
 					shown[batch.Grid] = Grid.Set(cellsOf(batch.Grid), cell, now)
 					table.insert(lost, cell)
@@ -304,7 +456,7 @@ function CityStrokes.new(actions: Actions)
 	end
 
 	local function answered(batch: Batch): boolean
-		for _, op in ops[batch.Grid] or {} do
+		for _, op in (if CityLand.Marks(batch.Tool) then markOps else ops)[batch.Grid] or {} do
 			if op.Batch == batch then
 				return false
 			end
@@ -314,6 +466,11 @@ function CityStrokes.new(actions: Actions)
 
 	-- When the oldest stroke still without an answer was sent, or nil.
 	function strokes.OldestSent(): number?
+		for id, list in markOps do
+			if next(list) then
+				agree(id, os.clock())
+			end
+		end
 		while flight[1] and answered(flight[1]) do
 			table.remove(flight, 1)
 		end

@@ -1,15 +1,14 @@
 --!strict
--- The caves in chest, arms, legs and skull: rock with the hollows the player dug in it (the look of Town/CaveRock, on the
--- finer grid of GridConfig).
+-- The caves in chest, arms, legs and skull: rock with the hollows the player dug in it.
 --
 -- Body units around the grid's Center, the way out is towards -Z. A cave that opens to the back is drawn mirrored and turned
--- round by whoever builds it (CaveLand.Turn). Nobody should ever see the cells: the edge between rock and hollow
--- is followed all the way round, its corners are cut and its lines bent a little, and every piece of it becomes one slab as
--- deep as the cave. The rock behind is covered with as few blocks as possible. Limbs and skull bring the ring of stone
--- around their opening along, which stands in for the golem's own stones while these have drawn back (LimbDoors).
+-- round by whoever builds it (CaveLand.Turn). The cells are small, so the rock is calm: large plain blocks, arched
+-- ceilings (one wedge in every upper corner of a hollow, as long as the steps there allow), and a warm trodden strip on every
+-- floor. The wall behind the rooms shines a little by itself, so that a cave can be read from far away. Rooms are shallow,
+-- or the rock over and under them would hide them from a camera that looks down.
 --
 -- Every shape has a key that stays the same as long as its spot in the rock does, so that digging one cell changes a
--- handful of parts and leaves all others alone (Kit.Redraw).
+-- handful of parts and leaves all others alone (Kit.Redraw); Land.Again keeps what has not changed from being drawn anew.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -30,26 +29,25 @@ local CaveLand = {}
 local at, hash, between = Kit.At, Kit.Hash, Land.Between
 local CELL = GridConfig.Cell
 local STYLE = StyleConfig.Cave
+local ROCK = LandStyle.Rock
 local WHITE, BLACK = Color3.new(1, 1, 1), Color3.new(0, 0, 0)
-local THICK = 0.09 -- of the slabs along a hollow
-local TREASURE = 0.66 -- how large the finds are here
 local ON: Kit.Options = table.freeze({ Level = 1 }) :: any
 local LIT: Kit.Options = table.freeze({ Level = 1, Tag = "Lit" }) :: any
 
-local function isDug(cells: string, cell: number): boolean
-	return string.byte(cells, cell) == 49
-end
-
 type Shape = { Low: number, High: number, Back: number, Height: number }
--- Where the rock's face is at the bottom and at the top, and the back wall. The face of the chest leans.
-local function shapeOf(id: GridId): Shape
-	local grid = GridConfig.Grids[id]
-	local height = grid.Rows * CELL
-	if id == "Chest" then
-		return { Low = -0.47, High = -0.34, Back = 0.36, Height = height }
+-- Where the rock's face is at the bottom and at the top, and what the rock ends at far behind. The face leans.
+local shapes: { [GridId]: Shape } = {}
+for id, grid in GridConfig.Grids do
+	if grid.Kind == "Cave" then
+		local half = grid.Depth / 2
+		local low = math.max(ROCK.Face, 0.03 - half)
+		shapes[id] = {
+			Low = low,
+			High = low + ROCK.Lean,
+			Back = if id == "Chest" then 0.36 else half - 0.04,
+			Height = grid.Rows * CELL,
+		}
 	end
-	local half = grid.Depth / 2
-	return { Low = 0.03 - half, High = 0.06 - half, Back = half - 0.04, Height = height }
 end
 
 local function faceAt(shape: Shape, height: number): number
@@ -64,7 +62,7 @@ end
 
 -- The middle of a cell at the face of the rock, for effects: from the BodyPart's centre.
 function CaveLand.Spot(id: GridId, cell: number): Vector3
-	local shape = shapeOf(id)
+	local shape = shapes[id]
 	local floor = Grid.Place(id, cell)
 	local center = GridConfig.Grids[id].Center
 	local height = floor.Y - center.Y + CELL / 2
@@ -72,301 +70,45 @@ function CaveLand.Spot(id: GridId, cell: number): Vector3
 	return Vector3.new(floor.X, center.Y + height, center.Z + faceAt(shape, height) * out)
 end
 
--- The edge ---------------------------------------------------------------------------------------------------------
-
--- Directions along the edge, with the hollow on the left: 0 over a floor, 1 up a wall, 2 along a ceiling, 3 down a wall.
--- Tables count from 1.
-local CEILING = 2
-local STEP_X, STEP_Y = { 1, 0, -1, 0 }, { 0, 1, 0, -1 }
--- How far a line bends into the hollow. Never the other way: the rock behind it would show.
-local BEND = { 0.006, 0.014, 0.018, 0.014 }
-
-type Turn = { X: number, Y: number, From: number, To: number, Key: number, Cell: number, Thick: number, Rock: number }
-export type Piece = {
-	Key: number, -- stays with the spot
-	Ax: number,
-	Ay: number,
-	Bx: number,
-	By: number,
-	Side: number, -- the direction; -1 for a cut corner
-	Inner: boolean, -- a cut corner of the hollow (not one of the rock)
-	Cell: number, -- an open cell it borders
-	Thick: number, -- how far its slab may reach into the rock without coming out on the other side
-	Plain: boolean, -- only the rock's skin: no cell that lost a corner is behind it
-	-- Whether the rock goes on past the end, so that the slab may reach further
-	MoreA: boolean,
-	MoreB: boolean,
-}
-
--- `detail` 1: long straight lines; 2: with some corners cut; 3: with more of them cut; 4: with
--- all of them cut, and bent as well. The pieces, and by
--- cell of rock (row * (columns + 2) + column): which ones the slabs do not fill, and which ones lost a corner.
-function CaveLand.Edge(
-	columns: number,
-	rows: number,
-	dug: string,
-	detail: number
-): ({ Piece }, { [number]: boolean }, { [number]: boolean })
-	local cx, cy = CELL, CELL
-	local left = -columns * cx / 2
-	local open: { [number]: boolean } = {}
-	local wide = columns + 2
-	for cell = 1, columns * rows do
-		if string.byte(dug, cell) == 49 then
-			open[((cell - 1) // columns + 1) * wide + (cell - 1) % columns + 1] = true
-		end
-	end
-	local out = { -wide, 1, wide, -1 } -- the cell on the rock's side of each direction
-	local pieces: { Piece } = {}
-	-- Cells of rock whose corner became a slope: slabs alone do not fill them. Named row * (columns + 2) + column.
-	local bare: { [number]: boolean } = {}
-	-- All cells of rock that lost a corner, named the same way
-	local sliced: { [number]: boolean } = {}
-	local seen: { [number]: boolean } = {}
-	-- An edge is named after the open cell it belongs to and its side
-	local function wall(index: number, side: number): boolean
-		local beside = if side == 0
-			then index - wide
-			elseif side == 1 then index + 1
-			elseif side == 2 then index + wide
-			else index - 1
-		return open[index] == true and not open[beside]
-	end
-
-	local function trace(startIndex: number, startSide: number)
-		-- Corners of the loop, in order: where the line changes direction or may bend
-		local turns: { Turn } = {}
-		local thin: { [number]: boolean } = {} -- by the turn before it: a wall with a hollow right behind it
-		local index, side = startIndex, startSide
-		repeat
-			if open[index + 2 * out[side + 1]] then
-				thin[#turns] = true
-			end
-			seen[index * 4 + side] = true
-			local column, row = index % wide, index // wide
-			-- The end of this edge, as a corner of the grid
-			local i = if side == 0 or side == 1 then column else column - 1
-			local j = if side == 1 or side == 2 then row else row - 1
-			local nextIndex, nextSide = index, (side + 1) % 4
-			if not wall(index, nextSide) then
-				-- Straight on, or around a corner of rock
-				local ahead = index
-					+ (if side == 0 then 1 elseif side == 1 then wide elseif side == 2 then -1 else -wide)
-				if wall(ahead, side) then
-					nextIndex, nextSide = ahead, side
-				else
-					nextIndex = ahead
-						+ (if side == 0 then -wide elseif side == 1 then 1 elseif side == 2 then wide else -1)
-					nextSide = (side + 3) % 4
-				end
-			end
-			local corner = j * (columns + 1) + i + 1
-			local straight = nextSide == side
-			local thick, poke = 0, 0
-			if nextSide == (side + 1) % 4 then
-				-- Where two rocks only touch at their corners the hollow beyond is near
-				thick = if open[index + out[side + 1] + out[nextSide + 1]] then 0.028 else 0.062
-			elseif not straight then
-				local rock = index + out[side + 1]
-				poke = rock
-				thick = if open[rock + out[side + 1]] and open[rock - out[(side + 1) % 4 + 1]] then 0.062 else THICK
-			end
-			if not straight or (detail >= 4 and hash(corner * 3.1 + side) > 0.74) then
-				table.insert(turns, {
-					X = left + i * cx,
-					Y = j * cy,
-					From = side,
-					To = nextSide,
-					Key = corner * 16 + side * 4 + nextSide,
-					Cell = (nextIndex // wide - 1) * columns + nextIndex % wide,
-					Thick = thick,
-					Rock = poke,
-				})
-			end
-			index, side = nextIndex, nextSide
-		until index == startIndex and side == startSide
-
-		thin[#turns] = thin[#turns] or thin[0]
-		-- Two points for a cut corner, one for a bend
-		type Point = {
-			X: number,
-			Y: number,
-			Key: number,
-			Cut: boolean,
-			Inner: boolean,
-			Side: number,
-			Cell: number,
-			Thick: number,
-			Rock: number,
-		}
-		local points: { Point } = {}
-		for order, turn in turns do
-			local straightThick = if thin[order] then 0.046 else THICK
-			local from, to = turn.From, turn.To
-			local dice = hash(turn.Key * 1.7)
-			if from == to then
-				local bend = BEND[from + 1] * dice
-				table.insert(points, {
-					X = turn.X - STEP_Y[from + 1] * bend,
-					Y = turn.Y + STEP_X[from + 1] * bend,
-					Key = turn.Key,
-					Cut = false,
-					Inner = false,
-					Side = to,
-					Cell = turn.Cell,
-					Thick = straightThick,
-					Rock = 0,
-				})
-				continue
-			end
-			local inner = to == (from + 1) % 4
-			local roof = from == CEILING or to == CEILING
-			-- From afar an arched roof and a few slopes are enough
-			local pinch = inner and turn.Thick < 0.06 -- a square end would come out in the hollow beyond
-			local cut = detail >= 4
-				or (detail == 3 and (pinch or roof or dice > 0.5))
-				or (detail == 2 and (pinch or roof and dice > 0.45))
-			local size = if cut then 0.78 + dice * 0.5 else 0
-			local rock = if cut then turn.Rock else 0
-			sliced[rock] = true
-			local along = size * (if roof then 0.04 elseif inner then 0.02 else 0.024)
-			local upright = size * (if roof then 0.038 elseif inner then 0.028 else 0.038)
-			local a = if from % 2 == 0 then along else upright
-			local b = if to % 2 == 0 then along else upright
-			table.insert(points, {
-				X = turn.X - STEP_X[from + 1] * a,
-				Y = turn.Y - STEP_Y[from + 1] * a,
-				Key = turn.Key,
-				Cut = size > 0,
-				Inner = inner,
-				Side = if size > 0 then -1 else to,
-				Cell = turn.Cell,
-				Thick = if size > 0 then turn.Thick else straightThick,
-				Rock = rock,
-			})
-			if size > 0 then
-				table.insert(points, {
-					X = turn.X + STEP_X[to + 1] * b,
-					Y = turn.Y + STEP_Y[to + 1] * b,
-					Key = turn.Key + 100000,
-					Cut = false,
-					Inner = inner,
-					Side = to,
-					Cell = turn.Cell,
-					Thick = straightThick,
-					Rock = rock,
-				})
-			end
-		end
-		-- A short bit between two cut corners disappears: steps become slopes
-		local count = #points
-		for n = 1, count do
-			local a, b = points[n], points[n % count + 1]
-			if detail >= 2 and not a.Cut and b.Cut then
-				local dx, dy = b.X - a.X, b.Y - a.Y
-				if dx * dx + dy * dy < 0.036 * 0.036 then
-					a.X, a.Y = a.X + dx / 2, a.Y + dy / 2
-					b.X, b.Y = a.X, a.Y
-					bare[a.Rock], bare[b.Rock] = true, true
-				end
-			end
-		end
-		for n = 1, count do
-			local before, a, b = points[(n - 2) % count + 1], points[n], points[n % count + 1]
-			local dx, dy = b.X - a.X, b.Y - a.Y
-			if dx * dx + dy * dy < 0.00004 then
-				continue
-			end
-			-- At a corner of the hollow the slabs run on into the rock; at a corner of the rock they must not
-			table.insert(pieces, {
-				Key = a.Key,
-				Ax = a.X,
-				Ay = a.Y,
-				Bx = b.X,
-				By = b.Y,
-				Side = a.Side,
-				Inner = a.Inner and a.Side == -1,
-				Cell = a.Cell,
-				Thick = a.Thick,
-				Plain = a.Rock == 0 and b.Rock == 0,
-				MoreA = if a.Cut then a.Inner else (a.Inner or a.Side == before.Side),
-				MoreB = b.Inner or (not b.Cut and a.Side == b.Side),
-			})
-		end
-	end
-
-	for row = 1, rows do
-		for column = 1, columns do
-			local index = row * wide + column
-			for side = 0, 3 do
-				if wall(index, side) and not seen[index * 4 + side] then
-					trace(index, side)
-				end
-			end
-		end
-	end
-	return pieces, bare, sliced
-end
-
--- Drawing ----------------------------------------------------------------------------------------------------------
-
-local TREASURES: { [string]: (b: Kit.Sketch, spot: CFrame) -> () } = {
-	-- Nuggets of gold
-	Ore = function(b, spot)
+-- What lies in the rock, in one or two parts a cell large
+local TREASURES: { [string]: (b: Kit.Sketch, spot: CFrame, more: boolean) -> () } = {
+	Ore = function(b, spot, more)
 		local gold = STYLE.Treasure.Ore
-		b:Block(0.039, 0.0312, 0.045, spot * at(-0.0172, 0.00936, 0, 20, 30, 25), gold, { Level = 2, Tag = "Lit" })
-		b:Block(
-			0.034,
-			0.034,
-			0.04,
-			spot * at(0.025, 0.0203, 0, 40, 10, 50),
-			gold:Lerp(WHITE, 0.35),
-			{ Level = 3, Tag = "Lit" }
-		)
-		b:Block(0.0234, 0.0203, 0.04, spot * at(0.0156, -0.025, 0, 10, 40, -20), gold, { Level = 4, Tag = "Lit" })
+		b:Block(0.03, 0.025, 0.03, spot * at(-0.006, 0.004, 0, 20, 30, 25), gold, LIT)
+		if more then
+			b:Block(0.018, 0.018, 0.026, spot * at(0.014, -0.01, 0, 40, 10, 50), gold:Lerp(WHITE, 0.35), LIT)
+		end
 	end,
-	-- A wet patch with a drop
-	Spring = function(b, spot)
+	-- A drop
+	Spring = function(b, spot, more)
 		local water = STYLE.Treasure.Spring
-		b:Blob(0.0312, 0.0452, 0.03, spot * at(0, 0.00936, -0.004), water, { Level = 2, Tag = "Lit" })
-		b:Blob(0.0702, 0.0234, 0.02, spot * at(0, -0.0273, 0.002), water:Lerp(BLACK, 0.3), { Level = 4 })
-		b:Blob(
-			0.0156,
-			0.0234,
-			0.02,
-			spot * at(0.0281, -0.0078, -0.002),
-			water:Lerp(WHITE, 0.3),
-			{ Level = 4, Tag = "Lit" }
-		)
+		b:Blob(0.024, 0.034, 0.024, spot, water, LIT)
+		if more then
+			b:Blob(0.042, 0.012, 0.016, spot * at(0, -0.018, 0.002), water:Lerp(BLACK, 0.3), ON)
+		end
 	end,
-	-- The end of an old log, with its rings
-	Timber = function(b, spot)
+	-- The end of an old log
+	Timber = function(b, spot, more)
 		local wood = STYLE.Treasure.Timber
-		b:Drum(0.0686, 0.05, spot * at(0, 0, 0, 90), wood:Lerp(BLACK, 0.35), { Level = 3 })
-		b:Drum(0.053, 0.058, spot * at(0, 0, 0, 90), wood, { Level = 2 })
-		b:Drum(0.0234, 0.064, spot * at(0.00312, 0.00234, 0, 90), wood:Lerp(BLACK, 0.3), { Level = 4 })
+		b:Drum(0.04, 0.034, spot * at(0, 0, 0, 90), wood, ON)
+		if more then
+			b:Drum(0.018, 0.04, spot * at(0.002, 0.001, 0, 90), wood:Lerp(BLACK, 0.35), ON)
+		end
 	end,
-	-- Tall violet splinters
-	Crystal = function(b, spot)
+	Crystal = function(b, spot, more)
 		local violet = STYLE.Treasure.Crystal
-		b:Block(0.0218, 0.0733, 0.028, spot * at(0.00156, 0.00624, 0, -14, 45, -6), violet, { Level = 2, Tag = "Lit" })
-		b:Block(
-			0.02,
-			0.06,
-			0.02,
-			spot * at(0.025, -0.00936, 0, -10, 45, -34),
-			violet:Lerp(WHITE, 0.3),
-			{ Level = 3, Tag = "Lit" }
-		)
-		b:Block(0.0156, 0.0429, 0.02, spot * at(-0.0234, -0.0109, 0, -10, 45, 30), violet, { Level = 4, Tag = "Lit" })
+		b:Block(0.016, 0.046, 0.02, spot * at(0, 0.002, 0, -14, 45, -8), violet, LIT)
+		if more then
+			b:Block(0.013, 0.032, 0.016, spot * at(0.014, -0.006, 0, -10, 45, -34), violet:Lerp(WHITE, 0.3), LIT)
+		end
 	end,
 	-- A snail shell from before there were golems
-	Fossil = function(b, spot)
+	Fossil = function(b, spot, more)
 		local bone = STYLE.Treasure.Fossil
-		b:Drum(0.0686, 0.036, spot * at(0, 0, 0, 90), bone, { Level = 2 })
-		b:Drum(0.0452, 0.042, spot * at(-0.00468, 0.00312, 0, 90), bone:Lerp(BLACK, 0.4), { Level = 3 })
-		b:Drum(0.0312, 0.048, spot * at(-0.00312, 0.00312, 0, 90), bone, { Level = 4 })
-		b:Block(0.039, 0.0203, 0.034, spot * at(0.0281, -0.0281, 0, 0, 0, 18), bone, { Level = 4 })
+		b:Drum(0.04, 0.026, spot * at(0, 0, 0, 90), bone, ON)
+		if more then
+			b:Drum(0.022, 0.032, spot * at(-0.002, 0.002, 0, 90), bone:Lerp(BLACK, 0.4), ON)
+		end
 	end,
 }
 
@@ -481,307 +223,360 @@ local function frame(b: Kit.Sketch, view: View, kind: GolemConfig.Kind, level: n
 	end
 end
 
--- Draws in the space of CaveLand.Turn.
-function CaveLand.Draw(b: Kit.Sketch, view: View, level: number)
+-- Reading ------------------------------------------------------------------------------------------------------------
+
+-- The cells as somebody sees them who looks into the opening: row * (columns + 2) + column → 1 dug, 2 with a floor
+local function reading(view: View): ({ [number]: number }, number)
 	local grid = GridConfig.Grids[view.Id]
 	local columns, rows = grid.Columns, grid.Rows
-	local shape = shapeOf(view.Id)
+	local wide = columns + 2
+	local open: { [number]: number } = table.create(wide * (rows + 2), 0)
+	local mirrored = grid.Faces == "Back"
+	for row = 1, rows do
+		local base = (row - 1) * columns
+		for column = 1, columns do
+			local letter = string.byte(view.Cells, base + (if mirrored then columns + 1 - column else column))
+			open[row * wide + column] = letter - 48
+		end
+	end
+	return open, wide
+end
+
+-- Drawing ------------------------------------------------------------------------------------------------------------
+
+-- Rock in a corner of a hollow: `along` and `up` are its legs, `x`, `y` the corner itself; the rock is on the side `side`
+-- (-1 or 1) and below, or above for a ceiling.
+local function corner(
+	b: Kit.Sketch,
+	x: number,
+	y: number,
+	side: number,
+	ceiling: boolean,
+	along: number,
+	up: number,
+	front: number,
+	back: number,
+	color: Color3,
+	options: Kit.Options
+)
+	local place = CFrame.new(x - side * along / 2, y + (if ceiling then -up else up) / 2, (front + back) / 2)
+		* CFrame.Angles(0, side * math.pi / 2, 0)
+	b:Wedge(back - front, up, along, if ceiling then place * CFrame.Angles(0, 0, math.pi) else place, color, options)
+end
+
+-- Draws in the space of CaveLand.Turn.
+function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
+	local grid = GridConfig.Grids[view.Id]
+	local columns, rows = grid.Columns, grid.Rows
+	local shape = shapes[view.Id]
 	local width, height = columns * CELL, rows * CELL
 	local kind = GolemConfig.Kinds[view.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default]
-	local material, soft = kind.Material, kind.AccentMaterial
+	local stone: Kit.Options = { Level = 1, Material = kind.Material }
 	local back = shape.Back
+	local wall = math.min(ROCK.Wall, back - 0.02) -- behind the rooms
 	local mirrored = grid.Faces == "Back"
-	-- As seen by somebody who looks into the opening
-	local dug = view.Cells
-	if mirrored then
-		local lines = {}
-		for row = 1, rows do
-			table.insert(lines, string.reverse(string.sub(dug, (row - 1) * columns + 1, row * columns)))
-		end
-		dug = table.concat(lines)
-	end
+	local open, wide = reading(view)
 	local function real(column: number, row: number): number
 		return (row - 1) * columns + (if mirrored then columns + 1 - column else column)
-	end
-	local function open(column: number, row: number): boolean
-		return column >= 1
-			and column <= columns
-			and row >= 1
-			and row <= rows
-			and string.byte(dug, (row - 1) * columns + column) == 49
 	end
 	local function x(column: number): number
 		return (column - (columns + 1) / 2) * CELL
 	end
-	local function face(high: number): number
-		return faceAt(shape, high)
+	local function again(key: string, sign: string): boolean
+		return Land.Again(b, memo, key, sign)
 	end
 
-	-- Layers, darker and warmer the deeper they lie; they were pushed up and down here and there
-	local layers: { [number]: Color3 } = {}
-	for i = 0, 5 do
-		local color = kind.Stone:Lerp(STYLE.Warm, 0.34 - i * 0.05):Lerp(kind.Dark, if i % 2 == 0 then 0.42 else 0.12)
-		layers[i] = color:Lerp(BLACK, 0.16 - i * 0.02)
+	-- Broad layers, a little darker and warmer the deeper they lie
+	local bands = math.max(1, math.ceil(rows / ROCK.Band))
+	local layers: { Color3 } = {}
+	for i = 1, bands do
+		local color = kind.Stone:Lerp(kind.Dark, ROCK.Dark):Lerp(STYLE.Warm, 0.3 - 0.2 * i / bands)
+		layers[i] = color:Lerp(BLACK, (if i % 2 == 0 then 0.03 else 0.1) + 0.05 * (1 - i / bands))
 	end
-	local thickness = if rows > 12 then 4 else 3
-	local function layer(column: number, row: number): number
-		return math.clamp((row + math.floor(hash((column - 1) // 5 + 60) * 3) - 1) // thickness, 0, 5)
+	local function layer(row: number): Color3
+		return layers[math.clamp((row - 1) // ROCK.Band + 1, 1, bands)]
 	end
-	local night = kind.Dark:Lerp(STYLE.Night, 0.8)
 
-	-- The back of the caves. Always there and never moved: everything else hangs on it.
-	b.Key = "root"
-	b:Block(width + 0.05, height + 0.05, 0.05, at(0, height / 2, back + 0.02), night, ON)
-	if level >= 3 then
-		-- Light of the heart on it, brighter towards the middle
-		b.Key = "glow"
-		local chest = view.Id == "Chest"
-		local middle = if chest then 15.8 * CELL else height / 2
-		for i = 1, if level >= 4 then 3 else 2 do
-			b:Drum(
-				(if chest then 1.3 else 0.85) - i * 0.24,
-				0.004,
-				at(0, middle, back - 0.012 - i * 0.002, 90),
-				kind.Glow,
-				{ Level = 1, Tag = "Lit", Transparency = 0.94 }
+	-- The dark behind it all. Always there and never moved: everything else hangs on it.
+	if not again("root", "") then
+		b:Block(width + 0.05, height + 0.05, 0.05, at(0, height / 2, back + 0.02), kind.Dark:Lerp(STYLE.Night, 0.8), ON)
+	end
+	-- The wall behind the rooms glows warmly. Round the heart it stands open.
+	local glow = ROCK.Glow:Lerp(kind.Glow, 0.08)
+	if not again("wall", "") then
+		if view.Id == "Chest" then
+			local heart = GridConfig.Heart
+			local left, right = (heart.Left - 2 - columns / 2) * CELL, (heart.Right + 1 - columns / 2) * CELL
+			local low, high = (heart.Bottom - 2) * CELL, (heart.Top + 1) * CELL
+			b:Block(left + width / 2, height, 0.01, at((left - width / 2) / 2, height / 2, wall), glow, LIT)
+			b:Block(width / 2 - right, height, 0.01, at((right + width / 2) / 2, height / 2, wall), glow, LIT)
+			b:Block(right - left, low, 0.01, at((left + right) / 2, low / 2, wall), glow, LIT)
+			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, wall), glow, LIT)
+			-- Its own light on the rock behind it
+			b:Block(
+				right - left + 0.3, -- on behind the rock, for whoever looks in from the side
+				high - low + 0.3,
+				0.01,
+				at((left + right) / 2, (low + high) / 2, back - 0.012),
+				ROCK.Glow:Lerp(kind.Glow, 0.3),
+				LIT
 			)
+		else
+			b:Block(width, height, 0.01, at(0, height / 2, wall), glow, LIT)
 		end
 	end
-	frame(b, view, kind, level)
-
-	local detail = math.max(level, 1)
-	local pieces, bare, sliced = CaveLand.Edge(columns, rows, dug, detail)
-
-	-- Solid rock in blocks as large as they come. Cells with a corner cut off are left to the slabs.
-	local wide = columns + 2
-	local function kept(column: number, row: number): boolean -- left to the slabs
-		return level > 1 and sliced[row * wide + column] == true and (open(column - 1, row) or open(column + 1, row))
+	if not again("ring", "") then
+		frame(b, view, kind, level)
 	end
+	Land.Breathe(memo, 30)
+
+	-- Solid rock in blocks as large as they come
+	local kinds: { [number]: number } = {}
 	for row = 1, rows do
+		local band = if level <= 1 then 1 else (row - 1) // ROCK.Band + 1
 		for column = 1, columns do
-			if not open(column, row) and kept(column, row) and bare[row * wide + column] then
-				local a = if open(column - 1, row) then 0.03 else 0
-				local c = if open(column + 1, row) then 0.03 else 0
-				local low = if open(column, row - 1) then 0.03 else 0
-				local high = if open(column, row + 1) then 0.03 else 0
-				local front = face((row - 0.5) * CELL) + 0.006
-				b.Key = `c{row * wide + column}`
-				b:Block(
-					CELL - a - c,
-					CELL - low - high,
-					back - front,
-					at(x(column) + (a - c) / 2, (row - 0.5) * CELL + (low - high) / 2, (back + front) / 2),
-					layers[layer(column, row)],
-					{ Level = 1, Material = material }
-				)
+			if open[row * wide + column] == 0 then
+				kinds[(row - 1) * columns + column] = band
 			end
 		end
 	end
-	local plainRock = level <= 1
-	local bands: { [number]: number } = {}
-	for row = 1, rows do
-		for column = 1, columns do
-			if not open(column, row) and not kept(column, row) then
-				bands[(row - 1) * columns + column] = if plainRock then 2 else layer(column, row)
-			end
-		end
-	end
-	for _, rect in Land.Rects(columns, rows, nil, bands) do
+	Land.Breathe(memo, 30)
+	for _, rect in Land.Rects(columns, rows, nil, kinds) do
 		local band = rect.Kind
-		local front = if plainRock
-			then face(height / 2)
-			else face((band * thickness + 1) * CELL) + hash(band + 90) * 0.012
-		b.Key = `r{rect.R1 * wide + rect.C1}`
-		b:Block(
-			(rect.C2 - rect.C1 + 1) * CELL + 0.002,
-			(rect.R2 - rect.R1 + 1) * CELL + 0.002,
-			back - front,
-			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
-			layers[band],
-			{ Level = 1, Material = material }
-		)
-	end
-	if level <= 1 then
-		return
-	end
-
-	-- The edge of every hollow
-	local soil = kind.Accent:Lerp(STYLE.Soil, 0.5)
-	for _, piece in pieces do
-		local dx, dy = piece.Bx - piece.Ax, piece.By - piece.Ay
-		local long = math.sqrt(dx * dx + dy * dy)
-		dx, dy = dx / long, dy / long
-		local seed = piece.Key
-		local mx, my = (piece.Ax + piece.Bx) / 2, (piece.Ay + piece.By) / 2
-		local column, row = (piece.Cell - 1) % columns + 1, (piece.Cell - 1) // columns + 1
-		local floor, roof = dx > 0.8, dx < -0.8
-		if
-			piece.Plain
-			and piece.Side >= 0
-			and not (floor and long > CELL * 1.5)
-			and (level == 2 or (level == 3 and hash(seed + 30) > 0.3) or long < CELL * 1.2 and not floor)
-		then
-			continue -- there is whole rock behind it
-		end
-		-- At the outer edge of the grid there is little rock left
-		local thick = piece.Thick
-		if math.abs(mx) > width / 2 - 0.03 or my < 0.03 or my > height - 0.03 then
-			thick = math.min(thick, 0.045)
-		end
-		local front = face(my) - (if piece.Side < 0 then between(seed, 0.003, 0.008) else between(seed, 0.009, 0.022))
-		local moreA, moreB = if piece.MoreA then 0.03 else 0, if piece.MoreB then 0.03 else 0
-		local place = at(mx, my, 0, 0, 0, math.deg(math.atan2(dy, dx))) -- X along the edge, Y into the hollow
-		local color = layers[layer(column, math.clamp(row, 1, rows))]:Lerp(WHITE, between(seed + 1, 0.05, 0.11))
-		if floor then
-			color = color:Lerp(STYLE.Soil, 0.35)
-		end
-		b.Key = `e{seed}`
-		b:Block(
-			long + moreA + moreB,
-			thick,
-			back - front,
-			place * CFrame.new((moreB - moreA) / 2, -thick / 2, (back + front) / 2),
-			color,
-			{ Level = 1, Material = material }
-		)
-		if level < 3 then
+		if again(`r{rect.R1 * wide + rect.C1}`, `{rect.C2}.{rect.R2}`) then
 			continue
 		end
-		local free = view.Taken[real(column, math.clamp(row, 1, rows))] == nil
-		if floor and long > CELL * 1.2 then
-			-- Moss, sand or snow has drifted in; it hangs over the brink like icing
-			local moss = soil:Lerp(kind.Accent, hash(seed + 4) * 0.7)
-			local deep = between(seed + 3, 0.3, 0.45)
-			b:Block(
-				long + 0.008,
-				0.012,
-				deep,
-				place * CFrame.new(0, -0.002, front - 0.008 + deep / 2),
-				moss,
-				{ Level = 1, Material = soft }
-			)
-			for i = 1, if level < 4 then 0 else math.min(3, math.floor(long / 0.15) + 1) do
-				local drops = math.min(3, math.floor(long / 0.15) + 1)
-				local broad = math.min(between(seed + 5 + i, 0.05, 0.1), long * 0.6)
-				b:Blob(
-					broad,
-					broad * between(seed + 20 + i, 0.4, 0.7),
-					0.018,
-					place * CFrame.new(((i - 0.5) / drops - 0.5) * long, -0.007, front - 0.007),
-					moss,
-					ON
-				)
+		local front = faceAt(shape, (if level <= 1 then rows / 2 else (band - 0.5) * ROCK.Band) * CELL)
+		b:Block(
+			(rect.C2 - rect.C1 + 1) * CELL + 0.001,
+			(rect.R2 - rect.R1 + 1) * CELL + 0.001,
+			back - front,
+			at((x(rect.C1) + x(rect.C2)) / 2, (rect.R1 + rect.R2 - 1) / 2 * CELL, (back + front) / 2),
+			if level <= 1 then layer((rect.R1 + rect.R2) // 2) else layers[band],
+			stone
+		)
+	end
+	Land.Breathe(memo, 60)
+
+	-- Floors of planks. They stand on posts, or on the rock itself.
+	local wood, beam = LandStyle.Colors.Plank, LandStyle.Colors.Beam
+	for row = 1, rows do
+		local first = 0
+		for column = 1, columns + 1 do
+			if open[row * wide + column] == 2 and column <= columns then
+				first = if first == 0 then column else first
+				continue
+			elseif first == 0 then
+				continue
 			end
-			if free and level >= 4 and hash(seed + 7) > 0.72 then
-				-- Mushrooms that shine
-				local spot = place * CFrame.new(long * (hash(seed + 6) - 0.5) * 0.6, 0, front + 0.045)
-				local tall = between(seed + 8, 0.024, 0.04)
-				b:Drum(0.01, tall, spot * at(0, tall / 2, 0), STYLE.Stem, ON)
-				b:Blob(0.042, 0.028, 0.042, spot * at(0, tall, 0), STYLE.Shine, LIT)
-				b:Blob(0.024, 0.018, 0.024, spot * at(0.026, tall * 0.45, 0.014), STYLE.Shine, LIT)
-			end
-		elseif roof and free and long > CELL * 0.8 then
-			if hash(seed + 9) > 0.5 then
-				-- Dripstone, pointed because only half of it shows
-				local drop = between(seed + 10, 0.035, 0.065)
-				local z = front + between(seed + 11, 0.03, 0.2)
-				b:Blob(0.036, drop * 2, 0.036, place * CFrame.new(long * 0.18, -0.003, z), color, ON)
-				if level >= 4 then
-					b:Blob(0.026, drop * 1.1, 0.026, place * CFrame.new(-long * 0.2, -0.003, z + 0.03), color, ON)
+			local a, z = first, column - 1
+			first = 0
+			-- How far down it is below every fourth cell
+			local posts: { number } = {}
+			local sign = tostring(z)
+			for c = a, z do
+				if c == a or c == z or (c - a) % 5 == 0 and z - c > 2 then
+					local deep = 0
+					while deep < 14 and open[(row - 1 - deep) * wide + c] ~= 0 and row - 1 - deep >= 1 do
+						deep += 1
+						if open[(row - deep) * wide + c] == 2 then
+							break -- the floor below
+						end
+					end
+					table.insert(posts, c)
+					table.insert(posts, deep)
+					sign ..= `.{deep}`
 				end
-			elseif row >= rows - 3 and level >= 4 then
-				-- A root that found the way in
-				b:Blob(
-					0.018,
-					between(seed + 13, 0.1, 0.2),
-					0.018,
-					place * at(0, 0, front + between(seed + 14, 0.04, 0.2), 0, 0, between(seed + 15, -14, 14)),
-					STYLE.Root,
-					ON
-				)
 			end
-		elseif piece.Inner and free and level >= 4 and hash(seed + 16) > 0.9 then
-			-- Pale crystals in a corner, with a touch of the heart's colour
-			local spot = place * CFrame.new(0, 0, front + 0.05)
-			for i, lean in { 0, 32, -30 } do
-				local tall = between(seed + 16 + i, 0.035, 0.05) * (if i == 1 then 1.5 else 1)
-				b:Block(
-					0.017,
-					tall,
-					0.017,
-					spot * at(0, 0, 0, -18, 0, lean) * at(0, tall / 2, 0, 0, 45, 0),
-					kind.Glow:Lerp(WHITE, if i == 1 then 0.7 else 0.55),
-					LIT
-				)
+			if again(`p{row * wide + a}`, sign) then
+				continue
+			end
+			local long, middle, y = (z - a + 1) * CELL, (x(a) + x(z)) / 2, (row - 1) * CELL
+			local front = faceAt(shape, y)
+			local hangs = false
+			for i = 2, #posts, 2 do
+				hangs = hangs or posts[i] > 0
+			end
+			b:Block(long, 0.012, wall - front, at(middle, y - 0.004, (front + wall) / 2), wood, ON)
+			if level < 2 then
+				continue
+			end
+			if hangs then
+				b:Block(long + 0.004, 0.018, 0.018, at(middle, y - 0.012, front + 0.004), beam, ON)
+			end
+			for i = 1, #posts, 2 do
+				local c, deep = posts[i], posts[i + 1] * CELL
+				if deep > 0 then
+					local side = if c == a then -1 elseif c == z then 1 else 0
+					b:Block(
+						0.013,
+						deep,
+						0.013,
+						at(x(c) + side * (CELL / 2 - 0.007), y - deep / 2 - 0.008, front + 0.016),
+						beam,
+						ON
+					)
+				end
+			end
+			if level >= 4 then
+				-- Gaps between the planks
+				for i = 1, (z - a + 1) // 3 do
+					b:Block(
+						0.003,
+						0.013,
+						wall - front - 0.02,
+						at(middle - long / 2 + i * 3 * CELL, y - 0.0035, (front + wall) / 2),
+						beam,
+						ON
+					)
+				end
 			end
 		end
 	end
+	if level < 2 then
+		return
+	end
+	Land.Breathe(memo, 40)
 
-	if level >= 3 then
-		-- Where the rock is still whole its face has lumps and ledges, so that it never looks like a wall somebody built
-		for row = 2, rows - 1, 3 do
-			for column = 3, columns - 2, 4 do
-				local c = column + (row // 3) % 2 * 2
-				local whole = c <= columns - 1
-				for r = row - 1, row + 1 do
-					for k = c - 2, c + 2 do
-						whole = whole and not open(k, r)
-					end
-				end
-				if not whole or (level == 3 and (row + c) % 2 == 0) then
+	-- Trodden earth on the floors of rock, the mark by which a room is seen from afar
+	local earth = kind.Accent:Lerp(LandStyle.Colors.CaveFloor, 0.86)
+	for row = 1, rows do
+		local first = 0
+		for column = 1, columns + 1 do
+			local index = row * wide + column
+			if column <= columns and open[index] == 1 and open[index - wide] == 0 then
+				first = if first == 0 then column else first
+				continue
+			elseif first == 0 then
+				continue
+			end
+			local a, z = first, column - 1
+			first = 0
+			local long = (z - a + 1) * CELL
+			local free = z - a >= 5
+			for c = a + 1, z - 1 do
+				free = free and view.Taken[real(c, row)] == nil
+			end
+			if (z == a and level < 4) or again(`e{row * wide + a}`, `{z}{free}`) then
+				continue
+			end
+			local seed = row * wide + a
+			local y = (row - 1) * CELL
+			local front = faceAt(shape, y) - 0.007
+			local middle = (x(a) + x(z)) / 2
+			b:Block(long, 0.012, wall - front, at(middle, y - 0.004, (front + wall) / 2), earth, ON)
+			if level >= 4 and free and hash(seed + 7) > 0.45 then
+				-- Mushrooms that shine, where nobody has built yet
+				local spot = at(middle + long * (hash(seed + 6) - 0.5) * 0.5, y, wall - 0.05)
+				b:Drum(0.009, 0.034, spot * at(0, 0.017, 0), STYLE.Stem, ON)
+				b:Blob(0.036, 0.024, 0.036, spot * at(0, 0.034, 0), STYLE.Shine, LIT)
+				b:Blob(0.02, 0.014, 0.02, spot * at(0.022, 0.014, 0.01), STYLE.Shine, LIT)
+			end
+		end
+	end
+	Land.Breathe(memo, 40)
+
+	-- How far the hollow's edge runs on straight from a cell, and whether it ends at a corner of rock (and not in one of
+	-- the hollow)
+	local function run(index: number, step: number, outward: number, most: number): (number, boolean)
+		local long = 1
+		while long < most do
+			local ahead = index + step * long
+			if open[ahead] == 0 then
+				return long, false
+			elseif open[ahead + outward] ~= 0 then
+				return long, true
+			end
+			long += 1
+		end
+		return long, true
+	end
+	-- Arches: the upper corners of every hollow, from step to step, so that a crooked roof becomes a vault
+	for row = 1, rows do
+		for column = 1, columns do
+			local index = row * wide + column
+			if open[index] == 0 then
+				continue
+			end
+			local roof, ground = open[index + wide] == 0, open[index] == 1 and open[index - wide] == 0
+			if not roof and not (ground and level >= 4) then
+				continue
+			end
+			for side = -1, 1, 2 do
+				if open[index + side] ~= 0 then
 					continue
 				end
+				local color = layer(row)
+				local edge, front = x(column) + side * CELL / 2, faceAt(shape, row * CELL) + 0.002
+				if roof then
+					local along, loose = run(index, -side, wide, ROCK.ArchAlong * 2)
+					local up, free = run(index, -wide, side, ROCK.ArchUp * 2)
+					local a = math.min(if loose then along else along / 2, ROCK.ArchAlong)
+					local u = math.min(if free then up else up / 2, ROCK.ArchUp)
+					-- Never through a house
+					for i = 0, math.ceil(a) - 1 do
+						for j = 0, math.ceil(u * (1 - i / a)) - 1 do
+							if row - j >= 1 and view.Taken[real(column - side * i, row - j)] then
+								a, u = math.min(a, if j == 0 then i + 0.3 else a), math.min(u, j + 0.3)
+								break
+							end
+						end
+					end
+					if not again(`a{index * 2 + side}`, `{a}.{u}`) then
+						corner(b, edge, row * CELL, side, true, a * CELL, u * CELL, front, wall, color, stone)
+					end
+				end
+				if ground and level >= 4 and not again(`g{index * 2 + side}`, "") then
+					corner(b, edge, (row - 1) * CELL, side, false, 0.4 * CELL, 0.5 * CELL, front, wall, color, stone)
+				end
+			end
+		end
+	end
+	Land.Breathe(memo, 60)
+
+	if level >= 3 then
+		-- A few broad humps where the rock is still whole, so that it never looks like a wall somebody built
+		for row = 4, rows - 2, 6 do
+			for column = 5, columns - 3, 8 do
+				local c = column + (row // 6) % 2 * 4
+				local whole = c <= columns - 3
+				for r = row - 2, row + 2 do
+					for k = c - 3, c + 3 do
+						whole = whole and open[r * wide + k] == 0
+					end
+				end
 				local seed = row * 31 + c
-				local size = between(seed, 0.13, 0.2)
-				b.Key = `l{seed}`
+				if not whole or again(`l{seed}`, "") then
+					continue
+				end
 				b:Add(
-					if seed % 3 ~= 1 then "Ellipsoid" else "Block",
-					Vector3.new(size * between(seed + 1, 1.2, 1.9), size, 0.07),
-					at(
-						math.clamp(x(c), -width / 2 + 0.16, width / 2 - 0.16),
-						(row - 0.5) * CELL,
-						face(row * CELL) + 0.02,
-						between(seed + 2, -7, 7),
-						between(seed + 3, -7, 7),
-						between(seed + 4, -15, 15)
-					),
-					layers[layer(c, row)]:Lerp(
-						if seed % 2 == 0 then WHITE else kind.Dark,
-						between(seed + 5, 0.03, 0.12)
-					),
-					{ Level = 1, Material = material }
+					"Ellipsoid",
+					Vector3.new(between(seed + 1, 5, 7) * CELL, between(seed, 3, 4) * CELL, 0.05),
+					at(x(c), (row - 0.5) * CELL, faceAt(shape, row * CELL) + 0.004, 0, 0, between(seed + 4, -12, 12)),
+					layer(row):Lerp(if seed % 2 == 0 then WHITE else kind.Dark, 0.07),
+					stone
 				)
 			end
 		end
 	end
 
 	-- Treasure beside the hollows
-	for row = 1, rows do
-		for column = 1, columns do
-			local cell = real(column, row)
-			if open(column, row) or isDug(view.Found, cell) then
-				continue
-			end
-			if open(column - 1, row) or open(column + 1, row) or open(column, row - 1) or open(column, row + 1) then
-				local secret = Grid.Secret(view.TownId, view.Id, cell) :: any
-				local paint = if secret then TREASURES[secret] else nil
-				if paint then
-					local spot = at(x(column), (row - 0.5) * CELL, face(row * CELL) - 0.026)
-					local first = #b.Specs
-					b.Key = `t{cell}`
-					paint(b, spot)
-					for i = #b.Specs, first + 1, -1 do
-						local spec = b.Specs[i]
-						if spec.Level > level then
-							table.remove(b.Specs, i)
-							continue
-						end
-						local from = spot:ToObjectSpace(spec.At)
-						spec.Size *= TREASURE
-						spec.At = spot * (from.Rotation + from.Position * TREASURE)
-					end
-				end
-			end
+	local secrets = Land.Secrets(view.TownId, view.Id)
+	for cell, secret in secrets do
+		local row = (cell - 1) // columns + 1
+		local column = (cell - 1) % columns + 1
+		column = if mirrored then columns + 1 - column else column
+		local index = row * wide + column
+		if
+			open[index] == 0
+			and string.byte(view.Found, cell) ~= 49
+			and (open[index - 1] ~= 0 or open[index + 1] ~= 0 or open[index - wide] ~= 0 or open[index + wide] ~= 0)
+			and column > 1
+			and column < columns
+			and row > 1
+			and not again(`t{cell}`, "")
+		then
+			TREASURES[secret](b, at(x(column), (row - 0.5) * CELL, faceAt(shape, row * CELL) - 0.006), level >= 4)
 		end
 	end
 
@@ -793,19 +588,115 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number)
 		elseif way.B == view.Id then
 			column, row = way.ColumnB, way.RowB
 		end
-		if column == 0 or not isDug(view.Cells, (row - 1) * columns + column) then
-			continue
-		end
 		if mirrored then
 			column = columns + 1 - column
 		end
-		b.Key = `u{row * wide + column}`
-		local z = back - 0.02
-		b:Drum(CELL * 0.86, 0.02, at(x(column), (row - 0.5) * CELL, z, 90), kind.Accent:Lerp(BLACK, 0.3), ON)
-		b:Drum(CELL * 0.62, 0.022, at(x(column), (row - 0.5) * CELL, z - 0.002, 90), LandStyle.Colors.Hole, ON)
-		if level >= 3 then
-			b:Ball(0.024, at(x(column) + CELL * 0.36, (row - 0.22) * CELL, z - 0.03), kind.Glow, LIT)
+		if column == 0 or column > columns or open[row * wide + column] == 0 or again(`u{row * wide + column}`, "") then
+			continue
 		end
+		local z = wall - 0.012
+		b:Drum(CELL * 0.96, 0.016, at(x(column), (row - 0.5) * CELL, z, 90), kind.Accent:Lerp(BLACK, 0.3), ON)
+		b:Drum(CELL * 0.7, 0.018, at(x(column), (row - 0.5) * CELL, z - 0.002, 90), LandStyle.Colors.Hole, ON)
+		if level >= 3 then
+			b:Ball(0.016, at(x(column) + CELL * 0.42, (row - 0.16) * CELL, z - 0.02), kind.Glow, LIT)
+		end
+	end
+end
+
+-- What is to be dug -----------------------------------------------------------------------------------------------------
+
+-- Chalk on the rock around the cells that are marked. Never more than `most` parts, and one for the root, however ragged the
+-- marks are.
+function CaveLand.Marks(b: Kit.Sketch, view: View, marks: { [number]: boolean }, most: number)
+	local grid = GridConfig.Grids[view.Id]
+	local columns, rows = grid.Columns, grid.Rows
+	local shape = shapes[view.Id]
+	local mirrored = grid.Faces == "Back"
+	b.Key = "root"
+	b:Block(0.02, 0.02, 0.02, at(0, 0, shape.Back), BLACK, { Level = 1, Transparency = 1 })
+	local cells: { [number]: number } = {}
+	for cell in marks do
+		local row, column = (cell - 1) // columns, (cell - 1) % columns + 1
+		cells[row * columns + (if mirrored then columns + 1 - column else column)] = 1
+	end
+	local function x(column: number): number
+		return (column - (columns + 1) / 2) * CELL
+	end
+	local function has(column: number, row: number): boolean
+		return column >= 1 and column <= columns and cells[(row - 1) * columns + column] == 1
+	end
+	local chalk = LandStyle.Colors.Chalk
+	if next(cells) then
+		local rects = Land.Rects(columns, rows, nil, cells)
+		table.sort(rects, function(p: Land.Rect, q: Land.Rect): boolean
+			return (p.C2 - p.C1 + 1) * (p.R2 - p.R1 + 1) > (q.C2 - q.C1 + 1) * (q.R2 - q.R1 + 1)
+		end)
+		local edges = Land.Edge(columns, rows, has, function()
+			return true
+		end, 0)
+		-- Lines while there are few enough of them; the rest of the area is only tinted
+		local lined = #edges + math.min(#rects, 4) <= most
+		for index, rect in rects do
+			if index > (if lined then most - #edges else most) then
+				break
+			end
+			local w, h = (rect.C2 - rect.C1 + 1) * CELL, (rect.R2 - rect.R1 + 1) * CELL
+			local y = (rect.R1 + rect.R2 - 1) / 2 * CELL
+			b.Key = `m{rect.R1 * columns + rect.C1}`
+			b:Block(
+				w,
+				h,
+				0.004,
+				at((x(rect.C1) + x(rect.C2)) / 2, y, faceAt(shape, y) - 0.012),
+				chalk,
+				{ Level = 1, Transparency = 0.72 }
+			)
+		end
+		for _, edge in if lined then edges else {} do
+			local alongX = edge.Side % 2 == 1
+			local long = (edge.B - edge.A + 1) * CELL + 0.006
+			local middle = (edge.A + edge.B) / 2
+			local px = if alongX then x(1) + (middle - 1) * CELL else x(edge.Line) + Land.OutX[edge.Side] * CELL / 2
+			local py = if alongX then (edge.Line - 0.5 + Land.OutZ[edge.Side] / 2) * CELL else (middle - 0.5) * CELL
+			local seed = edge.Side * 7 + edge.Line * 31 + edge.A
+			b.Key = `c{edge.Side}.{edge.Line}.{edge.A}`
+			-- By hand: never quite straight
+			b:Block(
+				if alongX then long else 0.008,
+				if alongX then 0.008 else long,
+				0.006,
+				at(px, py, faceAt(shape, py) - 0.014, 0, 0, between(seed, -0.4, 0.4) / math.max(1, long * 4)),
+				chalk,
+				LIT
+			)
+		end
+	end
+end
+
+-- The cell they are digging breaks up bit by bit: `step` 0..3.
+function CaveLand.Digging(b: Kit.Sketch, id: GridId, cell: number, step: number)
+	local grid = GridConfig.Grids[id]
+	local shape = shapes[id]
+	b.Key = "root"
+	b:Block(0.02, 0.02, 0.02, at(0, 0, shape.Back), BLACK, { Level = 1, Transparency = 1 })
+	local row, column = (cell - 1) // grid.Columns + 1, (cell - 1) % grid.Columns + 1
+	column = if grid.Faces == "Back" then grid.Columns + 1 - column else column
+	local y = (row - 0.5) * CELL
+	local spot = CFrame.new((column - (grid.Columns + 1) / 2) * CELL, y, faceAt(shape, y) - 0.01)
+	b.Key = "dig"
+	-- A hole that grows, and what has fallen out of it
+	local size = CELL * (0.3 + step * 0.17)
+	b:Block(size, size * 0.9, 0.012, spot * at(0, 0, -0.002, 0, 0, 20 + step * 25), LandStyle.Colors.Hole, ON)
+	b:Block(size * 0.8, size, 0.014, spot * at(0, 0, -0.003, 0, 0, -15 - step * 10), LandStyle.Colors.Hole, ON)
+	for i = 1, step do
+		b:Block(
+			0.012,
+			0.01,
+			0.012,
+			spot * at((i - 2) * 0.014, -CELL * 0.45, -0.012 - i % 2 * 0.006, i * 40, i * 70, 0),
+			LandStyle.Colors.Rubble,
+			ON
+		)
 	end
 end
 
@@ -813,29 +704,34 @@ end
 function CaveLand.Flood(b: Kit.Sketch, view: View, depth: number)
 	local grid = GridConfig.Grids[view.Id]
 	local columns, rows = grid.Columns, grid.Rows
-	local shape = shapeOf(view.Id)
+	local shape = shapes[view.Id]
 	b.Key = "root"
 	b:Block(0.05, 0.05, 0.05, at(0, 0, 0), StyleConfig.Land.Water, { Level = 1, Transparency = 1 })
-	local first = string.find(view.Cells, "1", 1, true)
+	local first = string.find(view.Cells, "[12]")
 	if depth <= 0 or first == nil then
 		return
 	end
 	local lowest = (first - 1) // columns
 	local surface = lowest * CELL + depth
 	local top = math.min(rows, math.ceil(surface / CELL))
+	local open, wide = reading(view)
 	local rects = Land.Rects(columns, top, function(column: number, row: number): boolean
-		return isDug(view.Cells, (row - 1) * columns + (if grid.Faces == "Back" then columns + 1 - column else column))
+		return open[row * wide + column] ~= 0
 	end)
 	for _, rect in rects do
 		local ground = (rect.R1 - 1) * CELL
 		local tall = math.min(surface, rect.R2 * CELL) - ground
-		local front = faceAt(shape, ground) + 0.012
-		b.Key = `w{rect.R1 * 32 + rect.C1}`
+		local front = faceAt(shape, ground) + 0.008
+		b.Key = `w{rect.R1 * wide + rect.C1}`
 		b:Block(
 			(rect.C2 - rect.C1 + 1) * CELL,
 			tall,
-			shape.Back - front,
-			at(((rect.C1 + rect.C2) / 2 - (columns + 1) / 2) * CELL, ground + tall / 2, (shape.Back + front) / 2),
+			math.min(ROCK.Wall, shape.Back) - front,
+			at(
+				((rect.C1 + rect.C2) / 2 - (columns + 1) / 2) * CELL,
+				ground + tall / 2,
+				(math.min(ROCK.Wall, shape.Back) + front) / 2
+			),
 			StyleConfig.Land.Water,
 			{ Level = 1, Tag = "Water", Transparency = 0.42 }
 		)

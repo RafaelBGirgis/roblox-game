@@ -26,7 +26,7 @@ local CityUiConfig = {
 		RightShoulder = deck(24, 56),
 		LeftArm = cave(0, 4),
 		RightArm = cave(0, 4),
-		Back = deck(180, 40),
+		Back = deck(180, 46),
 		LeftLeg = cave(0, 6),
 		RightLeg = cave(0, 6),
 		Skull = cave(180, 3),
@@ -39,11 +39,39 @@ local CityUiConfig = {
 	GlanceUp = 5,
 
 	DeckFieldOfView = 30, -- degrees
+	-- How much of a grid is in view at zoom 1. The camera zooms between UiConfig.CaveZoomMin and CaveZoomMax of that, which is
+	-- not enough for cells to touch and for all of the chest: so there are two, and zooming out leads over.
+	NearShare = 0.5,
+	ShelfShare = 0.8, -- the same as NearShare, on terraces: the view reaches their corners only from further out
+	WholeShare = 0.8,
+	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
+	-- middle, and all are seen aslant.
+	NearZoomMost = 1.1, -- on big screens; where cells would be smaller than this makes them, all of the grid is shown
+	CavePixels = 27,
+	DeckPixels = 38,
+	ShelfPixels = 23, -- on terraces, some of which are much nearer than their middle
+	PanSpeed = 620, -- layout pixels a second, for held keys and at the edge of the picture
+	EdgePixels = 30, -- so near the edge a finger that paints moves the view along
+	EdgeSeconds = 0.22, -- after resting there this long
+	FirstGrid = "LeftShoulder" :: GridConfig.GridId, -- what "Outside" opens first
 
 	-- Strokes
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
 	BatchCells = 40, -- in one Paint remote
-	UndoStrokes = 30,
+	UndoStrokes = 20,
+	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
+	MostMarks = 600, -- cells waiting to be dug at once
+	MarkDots = 260, -- of them drawn at once
+
+	-- The first minutes
+	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained
+	ArriveSeconds = 1.6, -- the new golem is seen from outside this long before the camera goes in
+	ArriveWithin = 40, -- after joining; later the player has found something else to do
+	HintRestSeconds = 5, -- without a stroke before the hint shows again
+
+	-- The key on the golem's chest
+	ChestPixels = 58,
+	ChestFacing = 0.35, -- how far the camera must stand before the chest once the player knows the way
 	PaintCalls = 14, -- where RemoteConfig says nothing else
 	PaintWindow = 2,
 

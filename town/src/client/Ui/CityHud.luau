@@ -14,8 +14,8 @@ local Theme = require(script.Parent.Theme)
 export type Tone = "Info" | "Good" | "Bad"
 
 export type Actions = {
-	Build: () -> (),
-	Inside: () -> (),
+	Inside: () -> (), -- into the caves
+	Outside: () -> (), -- to the shoulders and the rest
 	Book: () -> (),
 	Settings: () -> (),
 	People: () -> (),
@@ -200,14 +200,14 @@ function CityHud.new(root: Frame, actions: Actions)
 
 	local moments = MomentView.new(root)
 
-	-- Into building, and into the golem
+	-- Into the golem, and onto it: always there, side by side
 	local function pair(name: string, icon: string, text: string, color: Color3, letter: string, press: () -> ())
 		local stacked = Kit.Key({
 			Name = name,
 			Icon = icon,
-			IconSize = 34,
+			IconSize = 42,
 			Text = text,
-			TextSize = 18,
+			TextSize = 17,
 			Stack = true,
 			Radius = 22,
 			Color = color,
@@ -216,15 +216,15 @@ function CityHud.new(root: Frame, actions: Actions)
 		local long = Kit.Key({
 			Name = name .. "Wide",
 			Icon = icon,
-			IconSize = 30,
+			IconSize = 40,
 			Text = text,
-			TextSize = 22,
+			TextSize = 21,
 			Radius = 18,
 			Color = color,
 			Parent = root,
 		}, press)
 		if long.Label then
-			long.Label.Size = UDim2.new(1, -84, 1, 0) -- room for the key's letter
+			long.Label.Size = UDim2.new(1, -92, 1, 0) -- room for the key's letter
 		end
 		local hint = Kit.Label({
 			Name = "Hint",
@@ -244,8 +244,24 @@ function CityHud.new(root: Frame, actions: Actions)
 		Kit.Corner(hint, 8)
 		return stacked, long, hint
 	end
-	local build, wideBuild, buildHint = pair("Build", "Hammer", "Build", Theme.Persimmon, "B", actions.Build)
-	local inside, wideInside, insideHint = pair("Inside", "Chest", "Inside", Theme.Honey, "I", actions.Inside)
+	local build, wideBuild, buildHint = pair("Outside", "Shoulder", "Outside", Theme.Leaf, "B", actions.Outside)
+	local inside, wideInside, insideHint = pair("Inside", "Caves", "Inside", Theme.Persimmon, "I", actions.Inside)
+
+	-- Until the player knows the way: a sentence over the two, and an arrow down to "Inside"
+	local hint =
+		Kit.Panel({ Name = "WayIn", Radius = 14, Edge = Theme.Honey, Visible = false, ZIndex = 5, Parent = root })
+	local hintText = Kit.Label({
+		Name = "Text",
+		Heading = true,
+		TextSize = 15,
+		TextWrapped = true,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Position = UDim2.fromOffset(8, 2),
+		Size = UDim2.new(1, -16, 1, -4),
+		Parent = hint,
+	})
+	local arrow = Kit.Arrow(root, 6)
+	local hintShown: string? = nil
 
 	-- Keys of other parts of the game
 	type Added = { Id: string, Order: number, Visible: boolean, Key: Kit.Key, Dot: Frame }
@@ -276,9 +292,13 @@ function CityHud.new(root: Frame, actions: Actions)
 				Layout.Place(entry.Key.Root, place)
 			end
 		end
+		hint.Visible = playing and hintShown ~= nil and layout ~= nil
+		arrow.Visible = hint.Visible
 		if layout == nil then
 			return
 		end
+		Layout.Place(hint, layout.Hint)
+		arrow.Position = UDim2.fromOffset(layout.Inside.X + layout.Inside.W / 2, layout.Inside.Y + 14)
 		Layout.Place(toastBox, if building then building.Toasts else layout.Toasts)
 		local banner = layout.Banner
 		if building then
@@ -452,6 +472,20 @@ function CityHud.new(root: Frame, actions: Actions)
 				Kit.Bump(key.Root, 0.14)
 			end,
 		}
+	end
+
+	-- nil once the player has found the way in.
+	function view.SetWayIn(text: string?)
+		if text ~= hintShown then
+			hintShown = text
+			hintText.Text = text or ""
+			refresh()
+		end
+	end
+
+	function view.PulseWayIn()
+		Kit.Bump(arrow, 0.3)
+		view.PulseInside()
 	end
 
 	function view.PulseBuild()
