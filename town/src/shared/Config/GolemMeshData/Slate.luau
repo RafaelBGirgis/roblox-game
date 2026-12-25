@@ -37,5 +37,5 @@ return table.freeze({
 	RightLowerLeg = { On = "RightLowerLeg", At = v(0.0963, -0.1825, -0.0288), Size = v(1.2368, 1.1097, 1.1948) }, -- 2746 triangles
 	RightUpperArm = { On = "RightUpperArm", At = v(0.3023, 0.0545, 0.0054), Size = v(1.0625, 1.4097, 1.0572) }, -- 2124 triangles
 	RightUpperLeg = { On = "RightUpperLeg", At = v(0.0699, -0.1776, 0.2174), Size = v(1.0857, 1.3365, 0.9729) }, -- 1934 triangles
-	UpperTorso = { On = "UpperTorso", At = v(-0.0041, -0.1668, 0.3215), Size = v(5.7043, 2.7695, 3.4059) }, -- 14000 triangles
+	UpperTorso = { On = "UpperTorso", At = v(-0.0037, -0.1668, 0.3215), Size = v(5.705, 2.7695, 3.4059) }, -- 14000 triangles
 })

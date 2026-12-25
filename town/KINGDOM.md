@@ -178,6 +178,10 @@ touch dug space, oldest first: `KingdomState.DigRate` cells per second (shown to
 limbs. The first 40 cells of a new kingdom go at 6 a second; later about 0.5 to 4 a second. The rest goes on while the player builds elsewhere, and while
 they are away. `Digging: { Grid, Cell, Share }?` is the cell being worked on now. A cell that is done gives what it hid and is told as the event
 "Painted" with Id "Dig" (Grid, Cells), several at once. Marks are allowed on rock that touches nothing yet, but only where Grid.CanDig would allow it once reached.
+Marks that the digging never comes to (no way of marks leads there from a room, or the rock holds up a building) stay marked: `Ui/CityReach` finds them as
+the rules would (flood from the marks that Grid.CanPaint lets be dug now, through the marks beside them; tests/ui_run compares it with KingdomSim.Step), the
+line that counts what is left says "Nobody can get to these 12 squares yet. Dig a way from a room." and counts only the others for its time, a stroke of
+nothing else is told so at once, and they wear small red locks over the chalk (`CityUiConfig.StuckSigns` at most).
 
 **Tools** are now "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear".
 
@@ -252,3 +256,7 @@ new player sees none of the extra keys until they are useful (`CityUiConfig`, by
 - Holding a service: homes it would reach light up, and the card says "Reaches 8 homes, 5 of them new". Holding a house: the card shows which services reach the spot.
 - "Check" key: signs over every building of the district: fine, slow (and what it lacks), standing still, broken; and a line with the three worst problems, each leading to its place.
 - Undo and redo also for building, planning and moving.
+- Keys of the planning screens (tests/ui_play plays them): Return, Space or gamepad A held down with a home or small thing in hand draws a
+  row while the mouse or the cross moves on, and lays it out when let go (let go on the spot: one, as ever; Backspace or B drops the row).
+  C or the right stick's click (ButtonR3): check mode on and off. T: take the building whose card is open in hand to move it (no gamepad key:
+  the card's Move key). L or the left stick's click (ButtonL3): with a thing in hand lay it out as a plan, with empty hands open the list of plans.

@@ -86,6 +86,7 @@ export type KingdomState = {
 	Festivals: { [string]: number },
 	Festival: string?,
 	Discoveries: { [string]: boolean },
+	Helped: { [string]: number }, -- region → deeds done there (HamletRules); a region without any is missing
 	Golem: string,
 	MostPeople: number,
 	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Deepest,

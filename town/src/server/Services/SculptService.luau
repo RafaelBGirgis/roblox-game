@@ -12,6 +12,13 @@ local SculptService = { Priority = 15 }
 
 local function meshPart(sculpted: Sculpture.Sculpted): MeshPart
 	local mesh = (AssetService :: any):CreateEditableMesh()
+	for _ = 1, MeshConfig.Tries do
+		if mesh then
+			break
+		end
+		task.wait(MeshConfig.TryAgainSeconds) -- others are being made, and give their memory back when they are done
+		mesh = (AssetService :: any):CreateEditableMesh()
+	end
 	assert(mesh, "no memory left for editable meshes")
 	local result: MeshPart? = nil
 	local ok, problem = pcall(function(): ()
@@ -48,22 +55,49 @@ local working = false
 local function make(set: string)
 	local started = os.clock()
 	local folder = Instance.new("Folder")
-	local ok, problem = pcall(function(): ()
-		local slice = os.clock()
-		for _, name in Sculpture.Names(set) do
-			local part = meshPart(Sculpture.Read(set, name))
-			part.Name = name
-			part.Anchored = true
-			part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-			part.Color, part.Material = Color3.new(1, 1, 1), Enum.Material.SmoothPlastic
-			part.Parent = folder
-			if os.clock() - slice > MeshConfig.FrameSeconds then
-				task.wait() -- the server has other things to do as well
-				slice = os.clock()
+	local names: { string } = {}
+	local problem: any = nil
+	local ok, missing = pcall(function(): ()
+		names = Sculpture.Names(set)
+	end)
+	if not ok then
+		problem = missing
+	end
+	-- Making a mesh is mostly waiting for the engine, so several are made side by side
+	local after, busy = 0, 0
+	local caller = coroutine.running()
+	local waits = false
+	local function work()
+		while problem == nil and after < #names do
+			after += 1
+			local name = names[after]
+			local made, why = pcall(function(): ()
+				local part = meshPart(Sculpture.Read(set, name))
+				part.Name = name
+				part.Anchored = true
+				part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+				part.Color, part.Material = Color3.new(1, 1, 1), Enum.Material.SmoothPlastic
+				part.Parent = folder
+			end)
+			if not made then
+				problem = why
 			end
 		end
-	end)
-	if ok then
+		busy -= 1
+		if busy == 0 and waits then
+			task.spawn(caller)
+		end
+	end
+	for _ = 1, math.min(MeshConfig.Workers, #names) do
+		busy += 1
+		task.spawn(work)
+		task.wait() -- not all of them unpack their first mesh in the same frame
+	end
+	if busy > 0 then
+		waits = true
+		coroutine.yield()
+	end
+	if problem == nil then
 		Meshes.Add(set, folder)
 		print(`[SculptService] {set} is ready after {math.floor((os.clock() - started) * 10) / 10} s`)
 	else

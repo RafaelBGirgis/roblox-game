@@ -307,6 +307,29 @@ return function(h)
 		end
 	end)
 
+	test("the way into an old chamber can't be filled again", function()
+		for _, townId in { 7, 11, 300 } do
+			local state = fresh(townId)
+			local chamber = spotOf(townId, "Chest", "OldChamber")
+			breakInto(state, chamber)
+			-- The tunnel comes in over the chamber's top row: filling all of that row leaves a way in
+			local row = {}
+			for column = chamber.Left, chamber.Left + 5 do
+				table.insert(row, Grid.Cell("Chest", column, chamber.Top))
+			end
+			KingdomSim.Paint(state, "Chest", row, "Fill")
+			local left = 0
+			for _, cell in row do
+				if Grid.IsDug(state.Land.Chest.Cells, cell) then
+					left += 1
+					local can, why = Grid.CanPaint(state, "Chest", cell, "Fill")
+					check(not can and string.find(why or "", "only way in there") ~= nil, `it stays open: {why}`)
+				end
+			end
+			check(left >= 1, "a way in is left")
+		end
+	end)
+
 	test("a chamber leaves the ground under a marked room", function()
 		local state = fresh(7)
 		local chamber = spotOf(7, "Chest", "OldChamber")

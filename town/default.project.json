@@ -2,7 +2,7 @@
   "name": "YouAreTheTown",
   "tree": {
     "$className": "DataModel",
-    "Lighting": { "$properties": { "Technology": "Voxel" } },
+    "Lighting": { "$properties": { "Technology": "ShadowMap" } },
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared",
@@ -16,6 +16,6 @@
       "StarterPlayerScripts": { "Client": { "$path": "src/client" } }
     },
     "StarterGui": { "$properties": { "ScreenOrientation": "Sensor" } },
-    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": true, "StreamOutBehavior": "Opportunistic", "StreamingMinRadius": 512, "StreamingTargetRadius": 1024, "PlayerCharacterDestroyBehavior": "Enabled" } }
+    "Workspace": { "$properties": { "FilteringEnabled": true, "StreamingEnabled": true, "StreamOutBehavior": "Opportunistic", "StreamingMinRadius": 512, "StreamingTargetRadius": 1024, "PlayerCharacterDestroyBehavior": "Enabled" }, "Terrain": { "$className": "Terrain", "$properties": { "Decoration": true } } }
   }
 }

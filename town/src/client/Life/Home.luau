@@ -5,25 +5,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local SET = "WorldHomeFolk"
 
 local rgb = Color3.fromRGB
 local WINGS = { rgb(255, 150, 170), rgb(255, 220, 96), rgb(150, 200, 255), rgb(196, 150, 250), rgb(255, 255, 250) }
 local FUR = { rgb(236, 226, 206), rgb(190, 156, 124), rgb(250, 250, 246) }
 local built = 0
 
-local function piece(model: Model, offset: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local part = Instance.new("Part")
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.CFrame = offset
-	part.Color = color
-	part.Parent = model
+-- One model of art/world/homefolk.py as the whole creature; its middle is where the creature is
+local function body(model: Model, name: string, scale: number, tint: Color3?): BasePart
+	local data = Models.Data(SET, name)
+	local part = Models.Place(model, SET, name, CFrame.new(-data.At * scale), scale, { Tint = tint, Name = "Body" })
+	model.PrimaryPart = part
 	return part
 end
 
@@ -64,24 +59,14 @@ end
 
 local Butterfly: LifeConfig.Kind = {
 	Name = "Butterfly",
+	Meshes = SET,
 	Most = 12,
 	Apart = 64,
 	Where = "Air",
 	Night = false,
 	Build = function(): Model
 		local model = creature("Butterfly")
-		local color = WINGS[1 + built % #WINGS]
-		model.PrimaryPart = piece(model, CFrame.new(), Vector3.new(0.5, 0.5, 2.6), rgb(84, 66, 70))
-		for _, side in { -1, 1 } do
-			local wing = CFrame.Angles(0, 0, side * 0.6) * CFrame.new(side * 1.7, 0, 0)
-			piece(model, wing * CFrame.new(0, 0, -0.5), Vector3.new(3, 0.15, 2.2), color)
-			piece(
-				model,
-				wing * CFrame.new(-side * 0.3, 0, 1),
-				Vector3.new(2, 0.15, 1.4),
-				color:Lerp(Color3.new(1, 1, 1), 0.35)
-			)
-		end
+		body(model, "Butterfly", 1, WINGS[1 + built % #WINGS])
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -103,23 +88,13 @@ local Butterfly: LifeConfig.Kind = {
 
 local Rabbit: LifeConfig.Kind = {
 	Name = "Rabbit",
+	Meshes = SET,
 	Most = 10,
 	Apart = 84,
 	Where = "Ground",
 	Build = function(): Model
 		local model = creature("Rabbit")
-		local fur = FUR[1 + built % #FUR]
-		model.PrimaryPart = piece(model, CFrame.new(), Vector3.one * 3.2, fur, Enum.PartType.Ball)
-		piece(model, CFrame.new(0, 1.5, -1.5), Vector3.one * 2.2, fur, Enum.PartType.Ball)
-		for _, side in { -1, 1 } do
-			piece(
-				model,
-				CFrame.new(side * 0.55, 3.4, -1.3) * CFrame.Angles(0.25, 0, side * 0.12),
-				Vector3.new(0.6, 2.6, 0.4),
-				fur
-			)
-		end
-		piece(model, CFrame.new(0, 0.3, 1.7), Vector3.one * 1.1, rgb(255, 255, 255), Enum.PartType.Ball)
+		body(model, "Rabbit", 0.95, FUR[1 + built % #FUR])
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -151,18 +126,14 @@ local Rabbit: LifeConfig.Kind = {
 
 local Lark: LifeConfig.Kind = {
 	Name = "Lark",
+	Meshes = SET,
 	Most = 5,
 	Apart = 170,
 	Where = "Air",
 	Night = false,
 	Build = function(): Model
 		local model = creature("Lark")
-		local brown = rgb(176, 134, 92)
-		model.PrimaryPart = piece(model, CFrame.new(), Vector3.one * 1.8, brown, Enum.PartType.Ball)
-		piece(model, CFrame.new(0, 0.1, 0.2), Vector3.new(6, 0.2, 1.5), rgb(206, 170, 124))
-		piece(model, CFrame.new(0, 0, 1.5), Vector3.new(0.9, 0.2, 1.8), brown)
-		piece(model, CFrame.new(0, -0.2, -0.2), Vector3.one * 1.3, rgb(250, 240, 220), Enum.PartType.Ball)
-		piece(model, CFrame.new(0, 0.1, -1.1), Vector3.new(0.3, 0.3, 0.7), rgb(255, 196, 72))
+		body(model, "Lark", 1)
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -189,12 +160,20 @@ local Glowfly: LifeConfig.Kind = {
 	Night = true,
 	Build = function(): Model
 		local model = creature("Glowfly")
-		local core = piece(model, CFrame.new(), Vector3.one * 0.9, rgb(255, 236, 150), Enum.PartType.Ball)
-		core.Material = Enum.Material.Neon
-		model.PrimaryPart = core
-		local halo = piece(model, CFrame.new(), Vector3.one * 2.6, rgb(255, 244, 190), Enum.PartType.Ball)
-		halo.Material = Enum.Material.Neon
-		halo.Transparency = 0.8
+		local function light(wide: number, color: Color3, clear: number): Part
+			local part = Instance.new("Part")
+			part.Shape = Enum.PartType.Ball
+			part.Size = Vector3.one * wide
+			part.Anchored = true
+			part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+			part.Material = Enum.Material.Neon
+			part.Color = color
+			part.Transparency = clear
+			part.Parent = model
+			return part
+		end
+		model.PrimaryPart = light(0.9, rgb(255, 236, 150), 0)
+		light(2.6, rgb(255, 244, 190), 0.8)
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame

@@ -2,6 +2,7 @@
 -- Windy Downs. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
 local World = script.Parent.Parent
 local DownsScenes = require(World.Places.DownsScenes)
+local DownsFields = require(World.Places.DownsFields)
 local DownsThings = require(World.Places.DownsThings)
 local Field = require(World.Field)
 local GiantThings = require(World.Places.GiantThings)
@@ -9,24 +10,36 @@ local Kit = require(World.Kit)
 
 local COLORS = DownsThings.Colors
 local CHALK = Color3.fromRGB(252, 250, 242)
-local CROPS = { Color3.fromRGB(120, 170, 70), Color3.fromRGB(222, 182, 78), Color3.fromRGB(156, 188, 84) }
 local STONE: Kit.Props = { Name = "Wall", Material = Enum.Material.Cobblestone }
 
+local RIDGE_FROM = 58 -- how high a mill of the second skyline stands
 local MILL = { X = -1562, Z = 1090 } -- the giant one
 local CHALK_AT = { X = -1664, Z = 1584, Size = 1.12 } -- between the feet of the figure, on a slope that looks north
 
-type Patch = { X: number, Z: number, Turn: number, Rows: number, Long: number, Crop: number }
-local FIELDS: { Patch } = {
-	{ X = -1462, Z = 1478, Turn = 0.3, Rows = 6, Long = 60, Crop = 1 },
-	{ X = -1398, Z = 1524, Turn = 0.36, Rows = 6, Long = 46, Crop = 2 },
-	{ X = -1500, Z = 1552, Turn = 0.2, Rows = 6, Long = 52, Crop = 3 },
-	{ X = -1130, Z = 1560, Turn = -0.5, Rows = 6, Long = 48, Crop = 2 },
-	{ X = -910, Z = 1580, Turn = 0.9, Rows = 6, Long = 56, Crop = 1 },
-	{ X = -1010, Z = 1130, Turn = -0.2, Rows = 6, Long = 56, Crop = 3 },
-	-- Broad stripes on the middle hills, to be seen from the mill
-	{ X = -1262, Z = 1318, Turn = 0.75, Rows = 9, Long = 84, Crop = 2 },
-	{ X = -1180, Z = 1470, Turn = -0.3, Rows = 8, Long = 70, Crop = 1 },
-	{ X = -1560, Z = 1262, Turn = 0.1, Rows = 8, Long = 76, Crop = 3 },
+local FIELDS: { DownsFields.Patch } = {
+	{ X = -1462, Z = 1478, Turn = 0.3, Rows = 5, Long = 78, Crop = 1 },
+	{ X = -1392, Z = 1532, Turn = 0.36, Rows = 4, Long = 60, Crop = 2 },
+	{ X = -1506, Z = 1556, Turn = 0.2, Rows = 5, Long = 66, Crop = 3, Poplars = true },
+	{ X = -1130, Z = 1560, Turn = -0.5, Rows = 6, Long = 84, Crop = 2, Poplars = true },
+	{ X = -910, Z = 1580, Turn = 0.9, Rows = 6, Long = 92, Crop = 1 },
+	{ X = -1010, Z = 1130, Turn = -0.2, Rows = 5, Long = 80, Crop = 3, Poplars = true },
+	-- Broad ones on the middle hills, to be seen from the mill
+	{ X = -1262, Z = 1318, Turn = 0.75, Rows = 8, Long = 120, Crop = 1, Poplars = true },
+	{ X = -1180, Z = 1470, Turn = -0.3, Rows = 7, Long = 100, Crop = 3 },
+	{ X = -1560, Z = 1262, Turn = 0.1, Rows = 7, Long = 104, Crop = 2, Poplars = true },
+	-- And where the land was empty
+	{ X = -1300, Z = 1140, Turn = 0.5, Rows = 6, Long = 96, Crop = 1 },
+	{ X = -1040, Z = 1420, Turn = 1.2, Rows = 5, Long = 84, Crop = 2, Poplars = true },
+	{ X = -1330, Z = 1590, Turn = -0.15, Rows = 5, Long = 88, Crop = 3 },
+}
+
+-- Poplars in lines where no field is: along the old cart ways
+local WINDBREAKS = {
+	{ -1340, 1400, -1300, 1480 },
+	{ -1080, 1280, -1000, 1262 },
+	{ -1480, 1130, -1440, 1196 },
+	{ -1250, 1640, -1170, 1650 },
+	{ -820, 1400, -800, 1470 },
 }
 
 -- Dry-stone walls, from bend to bend
@@ -154,43 +167,6 @@ local function wall(folder: Instance, line: { { number } }, dice: Kit.Dice)
 	end
 end
 
-local function cropField(folder: Instance, field: Patch, dice: Kit.Dice)
-	local cos, sin = math.cos(field.Turn), math.sin(field.Turn)
-	local pieces = math.floor(field.Long / 17 + 0.5)
-	for row = 1, field.Rows do
-		local across = (row - (field.Rows + 1) / 2) * 6.4
-		local slip = dice.Range(-3, 3)
-		for piece = 0, pieces - 1 do
-			local from = (piece / pieces - 0.5) * field.Long + slip
-			local to = from + field.Long / pieces
-			local ax, az = field.X + from * cos - across * sin, field.Z + from * sin + across * cos
-			local bx, bz = field.X + to * cos - across * sin, field.Z + to * sin + across * cos
-			if Field.IsFree((ax + bx) / 2, (az + bz) / 2, 6) then
-				strip(
-					folder,
-					ax,
-					az,
-					bx,
-					bz,
-					Vector2.new(3.2, dice.Range(2.6, 3.4)),
-					0.8,
-					Kit.Shade(CROPS[field.Crop], (row % 2) * 0.14 + dice.Range(-0.05, 0.05)),
-					{ Name = "Crop", Material = Enum.Material.Grass }
-				)
-			end
-		end
-	end
-	-- Bales along one side
-	for index = 1, 3 do
-		local out = field.Rows * 3.2 + 7
-		local along = (index - 2) * 13 + dice.Range(-3, 3)
-		local x, z = field.X + along * cos - out * sin, field.Z + along * sin + out * cos
-		if Field.IsFree(x, z, 4) then
-			DownsThings.Bale(folder, x, z, dice.Range(2.6, 3.6), dice.Range(0, 3))
-		end
-	end
-end
-
 local function flock(folder: Instance, x: number, z: number, count: number, dice: Kit.Dice)
 	local way = dice.Range(0, 6)
 	for index = 1, count do
@@ -219,13 +195,16 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 
 	local farms = Kit.Folder(folder, "Farms")
 	for _, field in FIELDS do
-		cropField(farms, field, dice)
+		DownsFields.Grain(farms, field, dice)
 	end
 	for _, line in WALLS do
 		wall(farms, line, dice)
 	end
 	for index, mill in SMALL_MILLS do
 		DownsThings.SmallMill(farms, Field.At(mill[1], mill[2]), mill[3], index * 0.5, dice)
+	end
+	for _, line in WINDBREAKS do
+		DownsFields.Windbreak(farms, line[1], line[2], line[3], line[4], dice)
 	end
 	for _, spot in HAMLETS do
 		for house = 1, 4 do
@@ -267,8 +246,21 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 		SHEARING,
 	}
 	for _, field in FIELDS do
-		table.insert(taken, { field.X, field.Z })
+		-- Long fields take two rounds
+		local reach = math.max(0, field.Long / 2 - 30)
+		for _, along in { -reach, reach } do
+			table.insert(taken, { field.X + math.cos(field.Turn) * along, field.Z + math.sin(field.Turn) * along })
+		end
 	end
+	-- A second skyline: mills of the tiny people on the high backs, taller than those by the hamlets
+	local ridge: { { number } } = {}
+	Field.Scatter("Downs", dice, { Apart = 96, Radius = 14, Slope = 0.3, From = RIDGE_FROM }, function(at)
+		if #ridge < 7 and away(at, taken, 96) and away(at, ridge, 210) and away(at, SMALL_MILLS, 120) then
+			DownsThings.SmallMill(farms, at, dice.Range(24, 32), #ridge * 0.4, dice)
+			table.insert(taken, { at.X, at.Z })
+			table.insert(ridge, { at.X, at.Z })
+		end
+	end)
 	-- Wind harps of the giants, on high ground where the wind is best
 	local harps: { { number } } = {}
 	Field.Scatter("Downs", dice, { Apart = 170, Radius = 34, Slope = 0.2, From = 40 }, function(at)
@@ -285,7 +277,7 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 		end
 	end)
 	-- Grass comes in long waves, one behind the other
-	Field.Scatter("Downs", dice, { Apart = 126, Radius = 14, Slope = 0.6, From = 4, Most = 31 }, function(at)
+	Field.Scatter("Downs", dice, { Apart = 126, Radius = 14, Slope = 0.6, From = 4, Most = 12 }, function(at)
 		if not away(at, taken, 44) then
 			return
 		end
@@ -297,9 +289,17 @@ function Downs.Build(folder: Folder, dice: Kit.Dice)
 			end
 		end
 	end)
-	Field.Scatter("Downs", dice, { Apart = 104, Radius = 12, Slope = 0.4, From = 6, Most = 19 }, function(at)
-		if away(at, taken, 34) then
-			DownsScenes.Poppies(wild, at, dice)
+	local lavender = 0
+	Field.Scatter("Downs", dice, { Apart = 150, Radius = 26, Slope = 0.22, From = 6, Most = 22 }, function(at)
+		if not away(at, taken, 78) then
+			return
+		end
+		table.insert(taken, { at.X, at.Z })
+		lavender += 1
+		if lavender % 3 == 0 then
+			DownsFields.Lavender(wild, at, dice)
+		else
+			DownsFields.Drift(wild, at, dice)
 		end
 	end)
 end

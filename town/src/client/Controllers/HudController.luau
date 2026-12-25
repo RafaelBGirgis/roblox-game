@@ -12,7 +12,6 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
-local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -35,6 +34,7 @@ local CitySheet = require(Ui.CitySheet)
 local CityWarn = require(Ui.CityWarn)
 local CityWords = require(Ui.CityWords)
 local Feel = require(Ui.Feel)
+local FoundWords = require(Ui.FoundWords)
 local MenuView = require(Ui.MenuView)
 local MomentView = require(Ui.MomentView)
 local Screen = require(Ui.Screen)
@@ -280,7 +280,7 @@ end
 
 -- Events about something in the town book. Kinds and ids this client doesn't know are passed over.
 local function onFound(kind: string, id: string)
-	local resident, festival, place = ResidentConfig[id], FestivalConfig[id], DiscoveryConfig[id]
+	local resident, festival, found = ResidentConfig[id], FestivalConfig[id], FoundWords.Discovery(id)
 	if kind == "Resident" and resident then
 		celebrate("Resident", {
 			Over = `New in town: {resident.Role}`,
@@ -311,15 +311,16 @@ local function onFound(kind: string, id: string)
 			end
 		end
 		HudController.Toast(`{festival.Name} is over. What a party!`, "Good")
-	elseif kind == "Discovery" and place then
+	elseif kind == "Discovery" and found then
+		-- A hidden place, or a rune that a deed wakes: each with its own picture and its own words
 		celebrate("Discovery", {
-			Over = "A hidden place!",
-			Title = place.Name,
-			Sub = place.Story,
+			Over = found.Over,
+			Title = found.Title,
+			Sub = found.Sub,
 			Seconds = UiConfig.StorySeconds,
-			Color = Theme.Sky:Lerp(Theme.Ink, 0.25),
+			Color = found.Color,
 			Confetti = true,
-			Icon = id,
+			Icon = found.Icon,
 		})
 	end
 end
@@ -604,7 +605,9 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 		Warning = function()
 			local now = warning
-			if now and now.Building then
+			if now and now.Building and now.Key == "Road" then
+				controllers.CityController.ShowGap(now.Building) -- to what is missing, wherever that is
+			elseif now and now.Building then
 				controllers.CityController.ShowBuilding(now.Building)
 			elseif now and now.Good then
 				show("Kingdom", "Goods")

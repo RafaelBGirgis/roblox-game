@@ -5,6 +5,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local CityGap = require(script.Parent.CityGap)
+local CityReach = require(script.Parent.CityReach)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -414,18 +416,51 @@ function CityWords.Seconds(seconds: number): string
 	return `{math.ceil(seconds / 3600)} hours`
 end
 
--- What is still to be dug: "34 squares left, about 40 s". nil when nothing is.
-function CityWords.Digging(state: State): string?
-	local left = KingdomSim.MarkCount(state)
-	if left == 0 then
+-- What helps with marked rock that is out of reach, in a sentence.
+local function helps(count: CityReach.Count): string
+	if count.Far > 0 then
+		return "Dig a way from a room." .. (if count.Floor then ` A floor under the {count.Floor} helps too.` else "")
+	elseif count.Floor then
+		return `Put a floor under the {count.Floor} first.`
+	end
+	return count.Why or "That rock has to stay."
+end
+
+-- About marked rock that nobody can get to, all of what was counted: "Nobody can get to these 12 squares yet. Dig a
+-- way from a room." nil when some of it can be reached, or nothing is marked.
+function CityWords.OutOfReach(count: CityReach.Count): string?
+	if count.Stuck == 0 or count.Stuck < count.Marks then
 		return nil
 	end
+	local these = if count.Stuck == 1 then "this square" else `these {count.Stuck} squares`
+	return `Nobody can get to {these} yet. {helps(count)}`
+end
+
+-- The same about the cells of a stroke that just ended, as the land and the marks are now.
+function CityWords.StrokeOutOfReach(state: State, grid: GridId, cells: { number }): string?
+	return CityWords.OutOfReach(CityReach.Count(state, grid, cells))
+end
+
+-- What is still to be dug: "34 squares left, about 40 s". Only what the people can get to counts for the time; the
+-- rest is named for what it is. nil when nothing is marked.
+function CityWords.Digging(state: State): string?
+	local count = CityReach.Count(state)
+	if count.Marks == 0 then
+		return nil
+	end
+	local stuck = CityWords.OutOfReach(count)
+	if stuck then
+		return stuck
+	end
+	local left = count.Marks - count.Stuck
 	local rate = state.DigRate
 	local squares = plural(left, "square", "squares")
-	if rate and rate <= 0.001 then
-		return `{squares} left, but nobody is free to dig`
-	end
-	return if rate then `{squares} left, about {CityWords.Seconds(left / rate)}` else `{squares} left`
+	local more = if count.Stuck > 0 then ` Nobody can get to {count.Stuck} more yet.` else ""
+	local text = if rate and rate <= 0.001
+		then `{squares} left, but nobody is free to dig`
+		elseif rate then `{squares} left, about {CityWords.Seconds(left / rate)}`
+		else `{squares} left`
+	return if more ~= "" then `{text}.{more}` else text
 end
 
 -- The words beside a stroke: "12 cells of road" and what is missing for it.
@@ -580,8 +615,14 @@ local WEATHER: { [string]: string } = {
 	Water = "It needs painted water right beside it.",
 }
 
--- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong.
-function CityWords.Lacks(building: Building): string?
+-- Where goods are carried from, by a name the town has: a new one has no storehouse yet.
+local function root(state: State?): string
+	return if state and CityWords.Has(state, "Storehouse") then "your heart or a storehouse" else "your heart"
+end
+
+-- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong. With the
+-- kingdom, a building without a road hears what is really missing and where (Ui/CityGap).
+function CityWords.Lacks(building: Building, state: State?): string?
 	local config, lacks = CityConfig[building.Kind], building.Lacks
 	if building.Progress < 1 then
 		return "Your people are still building this."
@@ -590,9 +631,13 @@ function CityWords.Lacks(building: Building): string?
 	elseif lacks == nil then
 		return nil
 	elseif lacks == "Road" then
+		local gap = if state then CityGap.Find(state, building) else nil
+		if gap then
+			return CityGap.Words(building, gap)
+		end
 		return if CityWords.IsCave(building.Grid)
-			then "No tunnel leads here from a storehouse. Dig one."
-			else "No road leads here from a storehouse. Draw one."
+			then `No tunnel leads here from {root(state)}. Dig one.`
+			else `No road leads here from {root(state)}. Draw one.`
 	elseif lacks == "Workers" then
 		local rank = if config.Tier then PeopleConfig.Ranks[config.Tier].Name else "People"
 		return `Not enough {rank} to work here. Build or raise homes.`
@@ -962,9 +1007,13 @@ function CityWords.Warning(state: State): Warning?
 			Building = brokenId,
 		}
 	elseif cut >= CityUiConfig.WarnCutOff then
+		local first = if cutId then CityWords.Building(state, cutId) else nil
+		local gap = if first then CityGap.Find(state, first) else nil
 		return {
 			Key = "Road",
-			Text = `{plural(cut, "building has", "buildings have")} no way to a storehouse.`,
+			Text = if gap
+				then `{plural(cut, "building is", "buildings are")} cut off. {CityGap.Brief(gap)}.`
+				else `{plural(cut, "building has", "buildings have")} no way to {root(state)}.`,
 			Icon = "Road",
 			Building = cutId,
 		}

@@ -4,6 +4,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local Roblox = require("@lune/roblox")
 local Loader = require("../roblox_loader")
 local Stage = require("../world_stage")
 local Land = Loader.Require("src/shared/World/Land.luau")
@@ -17,16 +18,33 @@ for index = 5, #process.args do
 end
 local world = Stage.Build(only)
 
+-- The hamlets, all grown up; HAMLETS=0..3 shows another stage
+do
+	local HamletKit = Loader.Require("src/client/HamletKit.luau")
+	local stage = tonumber(process.env.HAMLETS) or 3
+	for region in Loader.Require("src/shared/Config/HamletConfig.luau").Hamlets do
+		if only == nil or only[region] then
+			local folder = Roblox.Instance.new("Folder")
+			folder.Name = `Hamlet{region}`
+			folder.Parent = world.Root
+			local hamlet = Loader.Require(`src/client/Hamlets/{region}.luau`)
+			hamlet.Build(stage, folder, HamletKit.Base(region), HamletKit.DiceFor(region, stage))
+		end
+	end
+end
+
 local parts, total = {}, 0
 for _, part in world.Root:GetDescendants() do
 	if part:IsA("BasePart") then
 		total += 1
 		local at = part.CFrame.Position
 		if
-			part.Transparency < 1
+			(part.Transparency < 1 or part:GetAttribute("Model"))
 			and math.max(math.abs(at.X - X), math.abs(at.Z - Z)) < RADIUS + part.Size.Magnitude / 2
 		then
-			local color = part.Color
+			local color = if part:GetAttribute("Model")
+				then part:GetAttribute("Tint") or Roblox.Color3.new(1, 1, 1)
+				else part.Color
 			local frame = { part.CFrame:GetComponents() }
 			for index, value in frame do
 				frame[index] = math.floor(value * 1000 + 0.5) / 1000
@@ -36,26 +54,33 @@ for _, part in world.Root:GetDescendants() do
 				z = { part.Size.X, part.Size.Y, part.Size.Z },
 				f = frame,
 				c = { color.R, color.G, color.B },
-				t = part.Transparency,
+				t = if part:GetAttribute("Model") then 0 else part.Transparency,
+				m = part:GetAttribute("Model"),
 				n = part.Material.Name == "Neon",
 			})
 		end
 	end
 end
 
+-- As in World/Ground
 local COLORS = {
-	Grass = { 126, 184, 82 },
-	Lush = { 86, 150, 76 },
-	Forest = { 86, 150, 76 },
-	Dry = { 202, 190, 104 },
+	Grass = { 104, 134, 70 },
+	Meadow = { 82, 112, 60 },
+	Moss = { 78, 106, 52 },
+	Soil = { 112, 104, 76 },
+	Ice = { 150, 204, 236 },
+	Frost = { 206, 226, 214 },
+	Lush = { 82, 112, 60 },
+	Forest = { 82, 112, 60 },
+	Dry = { 168, 150, 100 },
 	Mud = { 112, 104, 76 },
-	Sand = { 242, 218, 164 },
-	Red = { 214, 132, 88 },
-	RedRock = { 164, 86, 62 },
-	Rock = { 140, 134, 136 },
+	Sand = { 214, 194, 150 },
+	Red = { 186, 118, 82 },
+	RedRock = { 146, 78, 56 },
+	Rock = { 139, 133, 125 },
 	Snow = { 244, 249, 255 },
-	Road = { 224, 198, 150 },
-	Bed = { 70, 132, 148 },
+	Road = { 168, 150, 100 },
+	Bed = { 70, 120, 132 },
 	Chalk = { 206, 202, 176 },
 }
 local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)
@@ -66,7 +91,8 @@ for k = 0, side - 1 do
 		local x, z = X - RADIUS + i * step, Z - RADIUS + k * step
 		local height = Land.HeightAt(x, z)
 		table.insert(heights, math.floor(height * 100) / 100)
-		for _, value in COLORS[Land.GroundAt(x, z, height, Land.SlopeAt(x, z))] do
+		local _, cover = Land.GroundAt(x, z, height, Land.SlopeAt(x, z))
+		for _, value in COLORS[cover] do
 			table.insert(colors, value)
 		end
 	end

@@ -2,7 +2,12 @@
 -- What building mode draws over the view of a district: soft dots on cells, a ring at the pointer, the size of the thing
 -- in hand, signs over buildings, a hand that shows how it goes, and what jumps out of the rock. All of it is only
 -- drawn; CityController finds out what a finger means.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CityReach = require(script.Parent.CityReach)
+local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityUiConfig)
 local Icons = require(script.Parent.Icons)
+local KingdomTypes = require(ReplicatedStorage:WaitForChild("Shared").KingdomTypes)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
@@ -36,11 +41,107 @@ local LOOKS: { [string]: { Icon: string, Color: Color3 } } = {
 local KEY_H = 44
 local BUBBLE_H = 26
 
+local CLEAR = 4 -- pixels between words and a key that lies on the view
+
 local CityMarks = {}
+
+-- The keys and words that lie on the view of a district (Ui/CityLayout): bubbles and hints keep clear of them. `shown`
+-- says which of those that come and go are there now; without it all of them count.
+function CityMarks.Taken(layout: any, shown: { [string]: boolean }?): { Layout.Rect }
+	local taken: { Layout.Rect } = {}
+	for _, rect in layout.Corner or {} do
+		table.insert(taken, rect)
+	end
+	for _, name in { "Check", "Plans", "Digging" } do
+		local rect = layout[name]
+		if rect and rect.W > 0 and rect.H > 0 and (shown == nil or shown[name]) then
+			table.insert(taken, rect)
+		end
+	end
+	return taken
+end
+
+local function lies(x: number, y: number, w: number, h: number, taken: { Layout.Rect }): boolean
+	for _, rect in taken do
+		if
+			x < rect.X + rect.W + CLEAR
+			and x + w + CLEAR > rect.X
+			and y < rect.Y + rect.H + CLEAR
+			and y + h + CLEAR > rect.Y
+		then
+			return true
+		end
+	end
+	return false
+end
+
+-- A box as near as can be to where it is wanted, inside the view and on none of the keys that lie on it. The nearest
+-- such place has the box against an edge of the view or of a key, so those are all there is to try. Returns its top
+-- left corner, and whether it is clear of everything: if nothing is, the place that was wanted, on the view.
+function CityMarks.Clear(
+	area: Layout.Rect,
+	taken: { Layout.Rect },
+	x: number,
+	y: number,
+	w: number,
+	h: number
+): (number, number, boolean)
+	local right, bottom = area.X + area.W - w, area.Y + area.H - h
+	x = math.clamp(x, area.X, math.max(area.X, right))
+	y = math.clamp(y, area.Y, math.max(area.Y, bottom))
+	if not lies(x, y, w, h, taken) then
+		return x, y, true
+	end
+	local xs, ys = { x, area.X, right }, { y, area.Y, bottom }
+	for _, rect in taken do
+		table.insert(xs, rect.X + rect.W + CLEAR)
+		table.insert(xs, rect.X - CLEAR - w)
+		table.insert(ys, rect.Y + rect.H + CLEAR)
+		table.insert(ys, rect.Y - CLEAR - h)
+	end
+	local bestX, bestY, least = x, y, math.huge
+	for _, tryX in xs do
+		if tryX < area.X or tryX > right then
+			continue
+		end
+		for _, tryY in ys do
+			local far = math.abs(tryX - x) + math.abs(tryY - y)
+			if far < least and tryY >= area.Y and tryY <= bottom and not lies(tryX, tryY, w, h, taken) then
+				bestX, bestY, least = tryX, tryY, far
+			end
+		end
+	end
+	return bestX, bestY, least < math.huge
+end
+
+-- Of some places for a box, the one it has to leave least to be clear of the keys, the first of them when in doubt.
+-- Returns where it goes, and whether that is clear.
+function CityMarks.Beside(
+	area: Layout.Rect,
+	taken: { Layout.Rect },
+	places: { Vector2 },
+	w: number,
+	h: number
+): (number, number, boolean)
+	local bestX, bestY, least = 0, 0, math.huge
+	for index, place in places do
+		local x, y, clear = CityMarks.Clear(area, taken, place.X, place.Y, w, h)
+		local far = math.abs(x - place.X) + math.abs(y - place.Y) + index
+		if clear and far < least then
+			bestX, bestY, least = x, y, far
+		end
+	end
+	if least < math.huge then
+		return bestX, bestY, true
+	end
+	local x, y = CityMarks.Clear(area, {}, places[1].X, places[1].Y, w, h)
+	return x, y, false
+end
 
 function CityMarks.new(root: Frame, onHelp: () -> ())
 	local view = {}
 	local free: Layout.Rect? = nil
+	local keys: { Layout.Rect } = {} -- what lies on it
 	local input = "Touch"
 
 	local drawings = Kit.Box({ Name = "Marks", Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = root })
@@ -154,30 +255,42 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		if info.Text == nil then
 			return
 		end
-		-- Words and key under the thing, or over it when there is no room below; never off the screen
+		-- Words and key under the thing, or over it, or beside it: never off the view, and never on the keys that lie
+		-- on it
 		local text = info.Text
-		local width = math.min(area.W - 8, #text * 7 + 24)
 		local keyW = if info.Help then 62 + #info.Help.Text * 9 else 0
-		local tall = BUBBLE_H + (if info.Help then KEY_H + 6 else 0)
-		local y = info.High.Y + 8
-		if y + tall > area.Y + area.H then
-			y = math.max(area.Y, info.Low.Y - 8 - tall)
+		local width = math.min(area.W - 8, #text * 7 + 24)
+		local middle = (info.Low + info.High) / 2
+		-- Under the thing, over it, right of it, left of it
+		local function beside(wide: number, tall: number): (number, number, boolean)
+			return CityMarks.Beside(area, keys, {
+				Vector2.new(middle.X - wide / 2, info.High.Y + 8),
+				Vector2.new(middle.X - wide / 2, info.Low.Y - 8 - tall),
+				Vector2.new(info.High.X + 8, middle.Y - tall / 2),
+				Vector2.new(info.Low.X - 8 - wide, middle.Y - tall / 2),
+			}, wide, tall)
 		end
-		local middle = (info.Low.X + info.High.X) / 2
-		local function center(w: number): number
-			return math.clamp(middle, area.X + w / 2 + 2, math.max(area.X + w / 2 + 2, area.X + area.W - w / 2 - 2))
+		local wide = math.min(area.W - 4, math.max(width, keyW))
+		local x, y, clear = beside(wide, BUBBLE_H + (if info.Help then KEY_H + 6 else 0))
+		local top = if info.Help then BUBBLE_H + 6 else 0
+		if info.Help and not clear then
+			-- A small view with many keys on it: the key alone says what to do
+			wide = math.min(area.W - 4, keyW)
+			x, y = beside(wide, KEY_H)
+			top = 0
+			bubble.Visible = false
 		end
 		bubbleText.Text = text
-		bubble.Position = UDim2.fromOffset(center(width), y)
-		bubble.Size = UDim2.fromOffset(width, BUBBLE_H)
+		bubble.Position = UDim2.fromOffset(x + wide / 2, y)
+		bubble.Size = UDim2.fromOffset(math.min(width, wide), BUBBLE_H)
 		if info.Help then
 			help.SetText(info.Help.Text)
 			if help.Icon then
 				Icons.Draw(help.Icon, info.Help.Icon)
 			end
 			help.Root.AnchorPoint = Vector2.new(0.5, 0)
-			help.Root.Position = UDim2.fromOffset(center(keyW), y + BUBBLE_H + 6)
-			help.Root.Size = UDim2.fromOffset(keyW, KEY_H)
+			help.Root.Position = UDim2.fromOffset(x + wide / 2, y + top)
+			help.Root.Size = UDim2.fromOffset(math.min(keyW, wide), KEY_H)
 		end
 	end
 
@@ -227,16 +340,22 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			return
 		end
 		hintText.Text = text
-		local width = math.min(290, area.W - 62) -- clear of the keys at the left edge
-		local left, right = area.X + 56 + width / 2, area.X + area.W - width / 2 - 2
-		local middle, y = (left + right) / 2, area.Y + 38
+		-- Over the place it points at, or under it; without one at the top of the view. Clear of the keys on the view
+		local width, tall = math.min(290, area.W - 6), 50
+		local x, y = 0, 0
 		if at then
-			middle = math.clamp(at.X, math.min(left, right), right)
-			y = math.max(area.Y + 38, at.Y - 98)
-			arrow.Position = UDim2.fromOffset(at.X, math.max(at.Y - 4, y + 50 + 42) + lift)
+			x, y = CityMarks.Beside(area, keys, {
+				Vector2.new(at.X - width / 2, math.max(area.Y + 38, at.Y - 98)),
+				Vector2.new(at.X - width / 2, at.Y + 40),
+			}, width, tall)
+			arrow.Visible = y + tall <= at.Y
+			arrow.Position = UDim2.fromOffset(at.X, math.max(at.Y - 4, y + tall + 42) + lift)
+		else
+			x, y =
+				CityMarks.Beside(area, keys, { Vector2.new(area.X + (area.W - width) / 2, area.Y + 38) }, width, tall)
 		end
-		hint.Position = UDim2.fromOffset(middle, y)
-		hint.Size = UDim2.fromOffset(width, 50)
+		hint.Position = UDim2.fromOffset(x + width / 2, y)
+		hint.Size = UDim2.fromOffset(width, tall)
 	end
 
 	-- Something jumps out of the rock and floats up.
@@ -302,6 +421,57 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		end)
 	end
 
+	-- Marked rock that nobody can get to (CityReach): a small dim red lock on some of its cells, over the chalk that
+	-- the picture draws for every mark. `middle` says where a cell is on the screen.
+	local locks: { Frame } = {}
+	local locksShown = 0
+	function view.SetStuck(
+		state: KingdomTypes.KingdomState?,
+		id: KingdomTypes.GridId,
+		middle: (cell: number) -> Vector2?
+	)
+		local area = free
+		local count = 0
+		if state and area and state.Marks and state.Marks[id] then
+			local size = CityUiConfig.StuckSignPixels
+			for _, cell in CityReach.Signs(state, id, CityUiConfig.StuckSigns) do
+				local at = middle(cell)
+				if at == nil or at.X < area.X or at.X > area.X + area.W or at.Y < area.Y or at.Y > area.Y + area.H then
+					continue
+				end
+				count += 1
+				local lock = locks[count]
+				if lock == nil then
+					lock = Kit.new("Frame", {
+						Name = "Stuck",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						BackgroundColor3 = Theme.Berry:Lerp(Theme.Ink, 0.25),
+						BackgroundTransparency = 0.2,
+						Size = UDim2.fromOffset(size, size),
+						ZIndex = 1,
+						Parent = drawings,
+					})
+					Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = lock })
+					local icon = Kit.Box({
+						Name = "Icon",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = UDim2.fromScale(0.62, 0.62),
+						Parent = lock,
+					})
+					Icons.Draw(icon, "Lock", Theme.OnColor)
+					locks[count] = lock
+				end
+				lock.Visible = true
+				lock.Position = UDim2.fromOffset(at.X, at.Y)
+			end
+		end
+		for index = count + 1, locksShown do
+			locks[index].Visible = false
+		end
+		locksShown = count
+	end
+
 	local pool: { Frame } = {}
 	function view.SetMarkers(wanted: { Marker })
 		for index, marker in wanted do
@@ -353,10 +523,20 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		view.SetHint(nil, nil, 0)
 		view.SetDots({})
 		view.SetMarkers({})
+		view.SetStuck(nil, "Chest", function(): Vector2?
+			return nil
+		end)
 	end
 
-	function view.Apply(area: Layout.Rect, newInput: "Touch" | "Gamepad" | "Keys")
+	-- `taken` are the keys that lie on the view (CityMarks.Taken): what is said keeps clear of them.
+	function view.Apply(area: Layout.Rect, newInput: "Touch" | "Gamepad" | "Keys", taken: { Layout.Rect }?)
 		free, input = area, newInput
+		keys = taken or keys
+	end
+
+	-- Which keys lie on the view now (CityMarks.Taken): some of them come and go.
+	function view.SetTaken(taken: { Layout.Rect })
+		keys = taken
 	end
 
 	return view

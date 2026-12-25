@@ -86,6 +86,15 @@ local BattleConfig = {
 		AssistAngle = 14,
 		SplashShare = 0.5, -- of the damage, for whoever stands beside the bang
 	},
+	-- "Big hit coming!": shown when a blow is announced against a player that would knock them out (its damage, at
+	-- BareShare, takes all the courage they have left) or send them flying (a push of FlyPush or more).
+	BraceHint = {
+		FlyPush = 200,
+		Braces = 2, -- no more hints after this many blows were taken braced
+		ShowSeconds = 2.5,
+		Keys = "Big hit coming! Hold %s to brace.", -- %s: the key or gamepad button
+		Touch = "Big hit coming! Hold the Brace button.",
+	},
 	Brace = { DamageShare = 0.35, PushShare = 0.2, SpeedShare = 0.35, MaxSeconds = 3, Cooldown = 2 },
 	Dash = { Speed = 300, Seconds = 0.25, Cooldown = 3 },
 	SlowShare = 0.55, -- walking speed while slowed

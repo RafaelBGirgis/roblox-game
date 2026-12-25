@@ -78,6 +78,9 @@ local learned: { [BattleMove]: number } = {} -- how long a cooldown really is wi
 local totals: { [BattleMove]: number } = {}
 local wasReady: { [BattleMove]: boolean } = {}
 local bracingSince: number? = nil
+local braced = 0 -- blows taken braced, see BattleSim.WantsBraceHint
+local bracedThis = false -- the brace that is held now has taken one
+local braceHintUntil = 0
 
 local downUntil = 0
 local atEdge = false
@@ -232,6 +235,8 @@ local function press(move: BattleMove)
 	Remotes.FireServer("BattleMove", move, aim, move == "Brace")
 	if move == "Brace" then
 		bracingSince = os.clock()
+		bracedThis = false
+		braceHintUntil = 0
 	else
 		noteCooldown(move, cooldownOf(move))
 	end
@@ -468,6 +473,7 @@ local function setFighting(on: boolean)
 	enteringUntil = 0
 	leavingAt = nil
 	bracingSince = nil
+	braced, bracedThis, braceHintUntil = 0, false, 0
 	target = nil
 	atEdge = false
 	table.clear(presses)
@@ -591,6 +597,15 @@ local function onEvents(events: { Types.BattleEvent })
 	for _, event in events do
 		if event.Kind == "Down" or event.Kind == "Fell" then
 			tell(event)
+		elseif event.Kind == "Hit" and event.To == player.UserId then
+			if bracingSince and not bracedThis then
+				bracedThis = true
+				braced += 1
+			end
+		elseif event.Kind == "Warn" and event.To == player.UserId then
+			if BattleSim.WantsBraceHint(braced, bracingSince ~= nil) then
+				braceHintUntil = os.clock() + RULES.BraceHint.ShowSeconds
+			end
 		elseif event.Kind == "RoundStart" then
 			view.Banner("Fight!", "Most points wins, or the first gemstone.", Theme.Persimmon, FX.BannerSeconds)
 		elseif event.Kind == "RoundEnd" then
@@ -642,6 +657,15 @@ local function showNotice(fighter: Fighter, current: BattleState, host: Model?, 
 	elseif fighter.Status == "Down" then
 		local left = math.max(1, math.ceil(downUntil - now))
 		view.SetNotice(`You're out! Back in {left}`, Theme.Berry)
+	elseif now < braceHintUntil and current.Phase == "Round" then
+		local input = Screen.Input()
+		local key = FX.Keys.Brace
+		view.SetNotice(
+			BattleSim.BraceHintText(
+				if input == "Touch" then nil elseif input == "Gamepad" then key.PadName else key.KeyName
+			),
+			Theme.Berry
+		)
 	elseif close then
 		view.SetNotice("Careful! The edge is close.", Theme.Berry)
 	elseif current.Phase == "Break" then

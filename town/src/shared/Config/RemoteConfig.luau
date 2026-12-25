@@ -93,7 +93,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- (step: string, id: string)
 	Travelled = { Kind = "Event", Direction = "ToClient" },
 	-- A deed in the overworld, sent when something changes. (id: string, a key of DeedConfig.Deeds; step: number;
-	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped"; seconds: number, left for this step)
+	-- share: number, 0..1 of that step; state: "Going" | "Done" | "Dropped" | "Resting"; seconds: number, left for this step, or for the rest)
 	Deed = { Kind = "Event", Direction = "ToClient" },
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },

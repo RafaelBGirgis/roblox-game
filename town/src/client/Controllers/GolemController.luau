@@ -288,7 +288,8 @@ local function jointOf(host: Model, part: string, name: string): Joint?
 	return nil
 end
 
-local PARTS: { [string]: string } = { Shoulder = "UpperArm", Elbow = "LowerArm", Hip = "UpperLeg", Ankle = "Foot" }
+local PARTS: { [string]: string } =
+	{ Shoulder = "UpperArm", Elbow = "LowerArm", Wrist = "Hand", Hip = "UpperLeg", Ankle = "Foot" }
 
 local function holdLimbs(host: Model, life: Life, dt: number)
 	local seated = host:GetAttribute("Sitting") == true

@@ -1,5 +1,6 @@
 --!strict
--- Red Steps, the second helping: flat-topped buttes, steam vents, shadecaps (the plant the tiny people sit under),
+-- Red Steps, the second helping: flat-topped buttes, steam vents, shadecaps (the plant the tiny people sit under;
+-- RedGarden plants them in groves),
 -- rock shelves, the coal railway, the clay kilns and the footprints an old giant left in the stone.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -59,12 +60,28 @@ end
 function RedScenes.Butte(folder: Instance, foot: Vector3, radius: number, height: number, dice: Kit.Dice)
 	local first = math.floor(dice.Range(1, 7))
 	local bands = { 0.34, 0.2, 0.28, 0.18 }
-	local y = -16
+	-- Down to the lowest ground under its rim, so that its foot never shows over a slope
+	local low = foot.Y
+	for step = 0, 11 do
+		local angle = step * math.pi / 6
+		for _, out in { 0.6, 1.12 } do
+			low = math.min(
+				low,
+				Field.At(foot.X + math.cos(angle) * radius * out, foot.Z + math.sin(angle) * radius * out).Y
+			)
+		end
+	end
+	local deep = foot.Y - low + 8
+	local y = -deep
 	for index, share in bands do
-		local tall = (height + 16) * share
+		local tall = (height + deep) * share
 		local wide = radius * (1.16 - index * 0.08) * (if index % 2 == 0 then 0.93 else 1)
 		Kit.Disc(folder, CFrame.new(foot + Vector3.new(0, y, 0)), wide, tall + 1, layer(first + index), ROCK)
 		y += tall
+	end
+	-- A skirt of fallen rock where the ground drops away, so the wall does not meet the slope in a straight line
+	if deep > 20 then
+		Kit.Disc(folder, CFrame.new(foot + Vector3.new(0, -deep, 0)), radius * 1.3, deep * 0.45, layer(first), ROCK)
 	end
 	local top = foot + Vector3.new(dice.Range(-0.3, 0.3) * radius, height, dice.Range(-0.3, 0.3) * radius)
 	Kit.Drum(folder, top, 5, 5, C.Carved, STONE)
@@ -77,7 +94,7 @@ end
 function RedScenes.Vent(folder: Instance, at: Vector3, size: number)
 	local frame = Field.Frame(at.X, at.Z, 0, 0.6)
 	Kit.Disc(folder, frame * CFrame.new(0, -1.5, 0), size, 3.4, C.Dark, STONE)
-	Kit.Disc(
+	local glow = Kit.Disc(
 		folder,
 		frame * CFrame.new(0, 1.7, 0),
 		size * 0.62,
@@ -85,6 +102,7 @@ function RedScenes.Vent(folder: Instance, at: Vector3, size: number)
 		C.Ember,
 		{ Name = "Glow", Material = Enum.Material.Neon }
 	)
+	RedCraft.Light(glow, C.Ember, 28, 1.1)
 	for puff = 1, 3 do
 		local props: Kit.Props = table.clone(STEAM)
 		props.Transparency = 0.2 + puff * 0.18
@@ -120,8 +138,9 @@ end
 function RedScenes.Shelf(folder: Instance, at: Vector3, size: number, dice: Kit.Dice)
 	local first = math.floor(dice.Range(1, 7))
 	local frame = Field.Frame(at.X, at.Z, dice.Range(0, 6), 0.7)
-	Kit.Disc(folder, frame * CFrame.new(0, -2, 0), size, 4.2, layer(first), STONE)
-	Kit.Disc(folder, frame * CFrame.new(size * 0.2, 2, size * 0.1), size * 0.62, 2.2, layer(first + 2), STONE)
+	Kit.Disc(folder, frame * CFrame.new(0, -2, 0), size * 1.25, 3.6, layer(first), STONE)
+	Kit.Disc(folder, frame * CFrame.new(size * 0.22, 1.4, size * 0.12), size * 0.86, 2.4, layer(first + 2), STONE)
+	Kit.Disc(folder, frame * CFrame.new(size * 0.4, 3.6, size * 0.26), size * 0.5, 2, layer(first + 5), STONE)
 end
 
 -- Rails in a half ring around the coal, three little wagons, and a hole in a heap where they come from
@@ -180,7 +199,7 @@ function RedScenes.Kilns(folder: Instance, at: Vector3, dice: Kit.Dice)
 			{ Name = "Kiln" }
 		)
 		local hot = index == 1
-		Kit.Ball(
+		local door = Kit.Ball(
 			folder,
 			(kiln * CFrame.new(0, size * 0.3, -size * 0.82)).Position,
 			size * 0.36,
@@ -188,6 +207,7 @@ function RedScenes.Kilns(folder: Instance, at: Vector3, dice: Kit.Dice)
 			{ Name = "Door", Material = if hot then Enum.Material.Neon else Enum.Material.SmoothPlastic }
 		)
 		if hot then
+			RedCraft.Light(door, C.Ember, 44, 1.8)
 			local puff = kiln * CFrame.new(1, size * 2.2, 0)
 			Kit.Ball(folder, puff.Position, size * 0.42, C.Smoke, STEAM)
 			Kit.Ball(folder, (puff * CFrame.new(2, size * 0.7, 1)).Position, size * 0.6, C.Smoke, STEAM)
@@ -268,25 +288,12 @@ function RedScenes.Build(folder: Folder, spots: RedCraft.Spots, dice: Kit.Dice)
 		end
 	end
 
-	local vents, caps, shelves = 0, 0, 0
+	local vents, shelves = 0, 0
 	Field.Scatter("RedSteps", dice, { Apart = 120, Slope = 0.2, From = 20, Radius = 10 }, function(at)
 		if vents < 9 and spots.Free(at.X, at.Z, 60) then
 			vents += 1
 			RedScenes.Vent(folder, at, dice.Range(4.5, 7))
 			spots.Take(at.X, at.Z, 60)
-		end
-	end)
-	Field.Scatter("RedSteps", dice, { Apart = 110, Slope = 0.3, From = 2, Radius = 8 }, function(at)
-		if caps >= 15 or not spots.Free(at.X, at.Z, 50) then
-			return
-		end
-		caps += 1
-		spots.Take(at.X, at.Z, 50)
-		for index = 1, math.floor(dice.Range(1, 2.99)) do
-			local foot = Field.At(at.X + (index - 1) * dice.Range(10, 15), at.Z + (index - 1) * dice.Range(-9, 9))
-			if index == 1 or Field.IsFree(foot.X, foot.Z, 6) then
-				RedScenes.Shadecap(folder, foot, dice.Range(15, 24) / index ^ 0.6, dice)
-			end
 		end
 	end)
 	Field.Scatter("RedSteps", dice, { Apart = 100, Slope = 0.35, From = 2, Radius = 12 }, function(at)
