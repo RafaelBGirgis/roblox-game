@@ -13,8 +13,11 @@ local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Land = require(Shared.World.Land)
 local MomentRules = require(Shared.MomentRules)
+local RealmConfig = require(Shared.Config.RealmConfig)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
+local Trade = require(Shared.Sim.Trade)
+local TradeConfig = require(Shared.Config.TradeConfig)
 local TravelConfig = require(Shared.Config.TravelConfig)
 local Unlocks = require(Shared.Unlocks)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -141,6 +144,16 @@ local function refreshSigns()
 			what ..= " " .. deed.Id
 		end
 	end
+	local realms: { string } = {}
+	if Unlocks.IsOpen(state, "Trade") then
+		for id, realm in RealmConfig.Realms do
+			if Unlocks.IsRegionOpen(state, realm.Region) then
+				table.insert(realms, id)
+			end
+		end
+	end
+	table.sort(realms)
+	what ..= ` realms {table.concat(realms, " ")}`
 	for _, id in MapGuide.Regions do
 		what ..= if MapGuide.HasStar(state, id) then " *" .. id else ""
 	end
@@ -195,6 +208,11 @@ local function refreshSigns()
 			sign({ Id = id, X = x, Y = y, Look = "Unknown", Icon = "" })
 		end
 	end
+	-- The little kingdoms, once this town trades (TRADE.md)
+	for _, id in realms do
+		local x, y = MapLayout.At(RealmConfig.Realms[id].X, RealmConfig.Realms[id].Z)
+		sign({ Id = id, X = x, Y = y, Look = "Place", Icon = "Castle" })
+	end
 	for index, gather in WorldConfig.Gathers do
 		local at = Land.RegionAt(gather.At.X, gather.At.Z)
 		if at and known[at] then
@@ -232,6 +250,12 @@ local function describe(id: string): (string, string)
 		return WorldConfig.OldMoss.Name,
 			"A giant with a town of his own. Stand still beside him and he builds a bridge."
 	end
+	local realm = RealmConfig.Realms[id]
+	if realm then
+		local state = mine()
+		local shut = if state then Trade.Shut(state, id) else nil
+		return realm.Name, `{TradeConfig.Markets[id].Text} {shut or "Your caravans can go there."}`
+	end
 	local index = tonumber(string.match(id, "^Gather(%d+)$"))
 	local gather = if index then WorldConfig.Gathers[index] else nil
 	if gather then
@@ -259,6 +283,8 @@ local function regionOf(id: string): string?
 		at = WorldConfig.OldMoss.Position
 	elseif index and WorldConfig.Gathers[index] then
 		at = WorldConfig.Gathers[index].At
+	elseif RealmConfig.Realms[id] then
+		return RealmConfig.Realms[id].Region
 	elseif DeedConfig.Deeds[id] then
 		return DeedConfig.RegionOf[id]
 	elseif DiscoveryConfig[id] then

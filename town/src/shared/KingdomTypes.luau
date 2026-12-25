@@ -45,6 +45,26 @@ export type Expedition = {
 	Brings: Goods, -- decided when it sets out
 }
 
+-- A caravan of this town (TRADE.md, Sim/Trade)
+export type Caravan = {
+	Id: number,
+	Realm: string, -- key of RealmConfig.Realms
+	Good: string, -- what it carries there
+	Amount: number,
+	Back: string, -- "Coins", or the good it brings home
+	Pay: number, -- coins agreed on when it set out; goods are bought with them
+	Wagons: number,
+	X: number, -- where the golem stood when it set out
+	Z: number,
+	Way: number, -- seconds one way
+	Left: number, -- seconds until it is home again: there, market, and back
+	Again: boolean, -- sets out anew by itself
+	Waits: boolean?, -- at home, until there are goods for another load
+}
+-- Met: the golem has been at their gate. Fill: 0..1, how much of the wagons' goods they have had lately
+export type Dealings = { Met: boolean, Trips: number, Fill: number }
+export type Trade = { Caravans: { Caravan }, Realms: { [string]: Dealings } }
+
 -- What is known of the inside of the golem (INNER.md, Shared/Inner): the hidden places that were found, by their key, the
 -- heart's level 0..5, and the heart shards found so far
 export type Inner = { Found: { [string]: boolean }, Heart: number, Shards: number }
@@ -85,6 +105,7 @@ export type KingdomState = {
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
 	Expeditions: { Expedition },
+	Trade: Trade,
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,
 	Culture: { [string]: number },
@@ -114,6 +135,8 @@ export type KingdomState = {
 -- In caverns (CARVING.md): "Carved" (Grid, Nooks, Id = "Dig", "Raise" or "Fill"): nooks that changed; "Painted" still tells of the
 -- cells that opened or closed whole. "LowRoof" (Building = its Id, Grid, Plot, Level): a house is ready for this level, but the
 -- ceiling over it is too low.
+-- Trade (TRADE.md), Id = the kingdom: "RealmMet" (Text), "RealmFriend" (Amount = level, Text), "CaravanBack" (Amount = coins; Good and
+-- Level = how many of it came along), "CaravansAway" (Amount = coins earned while the player was gone, Text).
 export type KingdomEvent = {
 	Kind: string,
 	Amount: number?,

@@ -15,6 +15,7 @@ local Core = require(script.Parent.Kingdom.Core)
 local Digging = require(script.Parent.Kingdom.Digging)
 local Economy = require(script.Parent.Kingdom.Economy)
 local Expeditions = require(script.Parent.Expeditions)
+local Trade = require(script.Parent.Trade)
 local GoodsConfig = require(script.Parent.Parent.Config.GoodsConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
@@ -91,6 +92,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Power = power,
 		Mass = {},
 		Expeditions = {},
+		Trade = Trade.new(),
 		Army = {},
 		Tier = 1,
 		Culture = { Sun = 0, Rain = 0, Sea = 0, Peak = 0, Wind = 0, Rest = 0 },
@@ -116,6 +118,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Deepest = 0,
 			Finds = 0,
 			Expeditions = 0,
+			Caravans = 0,
 			Dug = 0,
 		},
 	}
@@ -155,6 +158,10 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 		Life.Welcome(state, memory, 1, events)
 	end
 	for _, event in Expeditions.Step(state, dt) do
+		table.insert(events, event)
+	end
+	local spot = memory.Spot
+	for _, event in Trade.Step(state, dt, if spot then spot.X else nil, if spot then spot.Z else nil) do
 		table.insert(events, event)
 	end
 	Requests.Step(state, memory, sensors, dt, events)
@@ -838,6 +845,33 @@ function KingdomSim.Unpack(state: KingdomState, expeditionId: number): (boolean,
 	return Expeditions.Unpack(state, expeditionId)
 end
 
+-- Where the golem stands above ground: caravans set out from there, and find it there when they come home.
+function KingdomSim.StandAt(state: KingdomState, x: number, z: number)
+	Core.Memory(state).Spot = { X = x, Z = z }
+end
+
+-- A caravan to one of the little kingdoms (TRADE.md). `back`: "Coins" or a good they sell.
+function KingdomSim.SendCaravan(
+	state: KingdomState,
+	realm: string,
+	good: string,
+	back: string,
+	again: boolean
+): (boolean, string?)
+	local spot = Core.Memory(state).Spot
+	return Trade.Send(state, realm, good, back, again, if spot then spot.X else 0, if spot then spot.Z else 0)
+end
+
+function KingdomSim.CaravanAgain(state: KingdomState, id: number, again: boolean): (boolean, string?)
+	return Trade.SetAgain(state, id, again)
+end
+
+function KingdomSim.MeetRealm(state: KingdomState, realm: string)
+	for _, event in Trade.Meet(state, realm) do
+		table.insert(Core.Memory(state).Pending, event)
+	end
+end
+
 -- One more soldier of a kind of BoardingConfig.Trained, for the barracks.
 function KingdomSim.Train(state: KingdomState, kind: string): (boolean, string?)
 	return BoardingSim.Train(state, state.Army, kind)
@@ -913,6 +947,9 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	end
 	Digging.Away(state, seconds)
 	if seconds < SaveConfig.AwayFromSeconds then
+		for _, event in Trade.Step(state, seconds) do
+			table.insert(Core.Memory(state).Pending, event)
+		end
 		return
 	end
 	local memory = Core.Memory(state)
@@ -949,6 +986,9 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	state.Coins += math.floor(
 		math.max(0, state.CoinsPerMinute) * math.min(seconds / 60, KINGDOM.AwayCoinMinutes * math.sqrt(share))
 	)
+	for _, event in Trade.Away(state, seconds, made) do
+		table.insert(memory.Pending, event)
+	end
 	Plans.Away(state)
 	table.insert(memory.Pending, {
 		Kind = "Away",

@@ -65,6 +65,9 @@ local MeshConfig = {
 		WorldMarks = { Order = 2 },
 		WorldHome = { Order = 2 },
 		WorldHomeFolk = { Order = 5 },
+		-- Caravans and the little kingdoms (TRADE.md)
+		WorldTrade = { Order = 5 },
+		WorldRealm = { Order = 5 },
 		WorldRest = { Order = 6 },
 		WorldFen = { Order = 7 },
 		WorldFrostcrown = { Order = 8 },

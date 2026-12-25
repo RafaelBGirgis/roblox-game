@@ -191,6 +191,8 @@ local function refresh()
 		sending = nil
 	end
 
+	local trade: any = controllers.TradeController
+	view.SetOther(trade ~= nil and trade.IsReady(state))
 	local can, reason = Expeditions.CanSend(state)
 	if page == "Parties" then
 		view.SetParties(
@@ -311,6 +313,10 @@ function ExpeditionController:Init(loaded: { [string]: any })
 		Close = ExpeditionController.Close,
 		Back = function()
 			show("Parties")
+		end,
+		Other = function()
+			ExpeditionController.Close()
+			controllers.HudController.OpenPlace("Trade")
 		end,
 		New = function()
 			show("Plan")

@@ -20,8 +20,10 @@ local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
 local Plans = require(script.Parent.Plans)
 local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
+local RealmConfig = require(script.Parent.Parent.Parent.Config.RealmConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
+local TradeConfig = require(script.Parent.Parent.Parent.Config.TradeConfig)
 
 type KingdomState = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
@@ -39,6 +41,9 @@ local MOST_GOODS = 1e5
 local MOST_STORIES = 400 -- in Memory.Told
 local MOST_BUILDINGS = 1200
 local MOST_EXPEDITIONS = 20
+local MOST_CARAVANS = 9
+local MOST_PAY = 100_000
+local MOST_STUDS = 5000
 local LONGEST_TEXT = 200
 
 -- Data stores refuse NaN, and infinity comes back as something else.
@@ -101,6 +106,25 @@ function Save.Export(state: KingdomState): any
 			Brings = plainMap(expedition.Brings),
 		}
 	end
+	local caravans, realms = {}, {}
+	for index, caravan in state.Trade.Caravans do
+		caravans[index] = {
+			Realm = caravan.Realm,
+			Good = caravan.Good,
+			Amount = plain(caravan.Amount),
+			Back = caravan.Back,
+			Pay = plain(caravan.Pay),
+			Wagons = plain(caravan.Wagons),
+			X = plain(caravan.X),
+			Z = plain(caravan.Z),
+			Way = plain(caravan.Way),
+			Left = plain(caravan.Left),
+			Again = caravan.Again,
+		}
+	end
+	for id, known in state.Trade.Realms do
+		realms[id] = { Met = known.Met, Trips = plain(known.Trips), Fill = plain(known.Fill) }
+	end
 	local request = state.Request
 	return {
 		Version = Save.Version,
@@ -122,6 +146,7 @@ function Save.Export(state: KingdomState): any
 			Power = plainMap(state.Power),
 			Mass = plainMap(state.Mass),
 			Expeditions = expeditions,
+			Trade = { Caravans = caravans, Realms = realms },
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
 			Culture = plainMap(state.Culture),
@@ -342,6 +367,50 @@ local function importExpeditions(state: KingdomState, saved: { [any]: any })
 	end
 end
 
+-- A caravan to a kingdom or with a good that the game no longer has comes home as the coins it was to bring.
+local function importTrade(state: KingdomState, saved: { [any]: any })
+	local realms = asTable(saved.Realms)
+	for id in RealmConfig.Realms do
+		local known = asTable(realms[id])
+		if next(known) ~= nil then
+			state.Trade.Realms[id] = {
+				Met = known.Met == true,
+				Trips = asWhole(known.Trips, 0, 0, MOST),
+				Fill = asNumber(known.Fill, 0, 0, 1),
+			}
+		end
+	end
+	local caravans = asTable(saved.Caravans)
+	for index = 1, math.min(#caravans, MOST_CARAVANS) do
+		local entry = asTable(caravans[index])
+		local realm, good = asKey(entry.Realm, RealmConfig.Realms), asKey(entry.Good, TradeConfig.Worth)
+		local back = if entry.Back == "Coins" then "Coins" else asKey(entry.Back, TradeConfig.Worth)
+		local pay = asWhole(entry.Pay, 0, 0, MOST_PAY)
+		if realm == nil or good == nil or back == nil then
+			state.Coins += pay
+			continue
+		end
+		local way = asNumber(entry.Way, TradeConfig.LeastSeconds, 1, 3600)
+		local left = asNumber(entry.Left, 0, 0, way * 2 + TradeConfig.MarketSeconds)
+		table.insert(state.Trade.Caravans, {
+			Id = state.NextId,
+			Realm = realm,
+			Good = good,
+			Amount = asWhole(entry.Amount, 0, 0, MOST_GOODS),
+			Back = back,
+			Pay = pay,
+			Wagons = asWhole(entry.Wagons, 1, 1, 9),
+			X = asNumber(entry.X, 0, -MOST_STUDS, MOST_STUDS),
+			Z = asNumber(entry.Z, 0, -MOST_STUDS, MOST_STUDS),
+			Way = way,
+			Left = left,
+			Again = entry.Again == true,
+			Waits = if left <= 0 then true else nil,
+		})
+		state.NextId += 1
+	end
+end
+
 local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: boolean)
 	local memory = Core.Memory(state)
 	local clock = state.Clock
@@ -518,6 +587,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
 		end
 		importExpeditions(state, asTable(saved.Expeditions))
+		importTrade(state, asTable(saved.Trade))
 		state.Army = BoardingSim.CleanArmy(saved.Army)
 		local request = asTable(saved.Request)
 		local kind = asKey(request.Kind, KingdomRequestConfig)
