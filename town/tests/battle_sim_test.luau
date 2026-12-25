@@ -287,13 +287,13 @@ return function(h)
 		end
 		-- Four corners and the middle, with a lamp in the very middle
 		local state = town({
-			{ "House", "Chest", at(3, 16) },
-			{ "House", "Chest", at(18, 16) },
-			{ "House", "Chest", at(3, 2) },
-			{ "House", "Chest", at(18, 2) },
-			{ "House", "Chest", at(10, 8) },
-			{ "CaveLamp", "Chest", at(10, 12) },
-			{ "Pond", "Chest", at(10, 7) },
+			{ "House", "Chest", at(6, 32) },
+			{ "House", "Chest", at(35, 32) },
+			{ "House", "Chest", at(6, 4) },
+			{ "House", "Chest", at(35, 4) },
+			{ "House", "Chest", at(20, 18) },
+			{ "CaveLamp", "Chest", at(20, 24) },
+			{ "Pond", "Chest", at(20, 16) },
 		})
 		local view = fighter(state)
 		for id, from in { v(-0.5, 0.6, -1), v(0.5, 0.6, -1), v(-0.5, -0.6, -1), v(0.5, -0.6, -1), v(0, 0, -1) } do

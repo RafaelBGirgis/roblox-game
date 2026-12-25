@@ -18,6 +18,7 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PowerConfig = require(Shared.Config.PowerConfig)
@@ -37,7 +38,16 @@ local MOST_PEOPLE = 10_000 -- on one expedition; KingdomSim knows how many are r
 local LONGEST_PLACE = 40 -- letters
 local LONGEST_EXPEDITION = 24 * 3600
 local LONGEST_STEP = 2 -- after a server hiccup, never move a town further than this at once
-local TOOLS: { [string]: boolean } = { Dig = true, Fill = true, Road = true, Water = true, Wall = true, Clear = true }
+local TOOLS: { [string]: boolean } = {
+	Dig = true,
+	Unmark = true,
+	Fill = true,
+	Floor = true,
+	Road = true,
+	Water = true,
+	Wall = true,
+	Clear = true,
+}
 
 local TownService = {
 	Priority = 50,
@@ -336,7 +346,7 @@ local function onPaint(player: Player, grid: unknown, cells: unknown, tool: unkn
 		local shown = shownTown(player)
 		if shown and now - last.SentAt >= SendConfig.PaintSeconds then
 			last.SentAt = now
-			Remotes.FireClient("TownChange", player, state.TownId, { Land = { [id] = shown.Land[id] } })
+			Remotes.FireClient("TownChange", player, state.TownId, KingdomPatch.Ground(shown, id))
 		end
 	elseif now - last.SentAt >= SendConfig.PaintSeconds then
 		last.SentAt = now

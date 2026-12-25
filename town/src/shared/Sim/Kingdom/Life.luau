@@ -414,7 +414,7 @@ function Life.Remember(state: KingdomState, sensors: Sensors, resting: boolean, 
 	culture.Rain += rates.Rain * unit(sensors.Rain) * dt
 	culture.Sea += rates.Sea * unit(sensors.Submerged) * dt
 	culture.Peak += rates.Peak * unit(sensors.Cold) * dt
-	culture.Wind += rates.Wind * unit(sensors.Speed) * dt
+	culture.Wind += rates.Wind * math.max(unit(sensors.Speed), unit(sensors.Wind or 0)) * dt
 	culture.Rest += if resting then rates.Rest * dt else 0
 	local now = Core.MainCulture(state)
 	if now and now ~= before then

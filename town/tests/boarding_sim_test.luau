@@ -70,9 +70,9 @@ return function(h)
 		for grid in GridConfig.Grids do
 			state.Land[grid] = { Cells = Grid.Start(grid), Found = "" }
 		end
-		paint(state, "Chest", "1", 1, 18, 20, 18)
-		paint(state, "LeftShoulder", "r", 1, 9, 15, 9)
-		paint(state, "RightShoulder", "r", 1, 9, 15, 9)
+		paint(state, "Chest", "1", 1, 36, 40, 36)
+		paint(state, "LeftShoulder", "r", 1, 18, 30, 18)
+		paint(state, "RightShoulder", "r", 1, 18, 30, 18)
 		for key, value in more or {} do
 			state[key] = value
 		end
@@ -145,7 +145,7 @@ return function(h)
 			state.Open[id] = true
 		end
 		for _, id in { "Chest" } do
-			paint(state, id, "0", 1, 1, 20, 20)
+			paint(state, id, "0", 1, 1, 40, 40)
 		end
 		local field = BoardingSim.Field(state, BoardingConfig.Ground)
 		for id in GridConfig.Grids do
@@ -164,9 +164,9 @@ return function(h)
 
 	test("soldiers take the road round a wall, and climbers go over it", function()
 		local state = town(1)
-		paint(state, "LeftShoulder", "#", 7, 5, 7, 17)
-		paint(state, "LeftShoulder", "r", 6, 4, 8, 4)
-		local from = BoardingSim.Node("LeftShoulder", Grid.Cell("LeftShoulder", 6, 9))
+		paint(state, "LeftShoulder", "#", 13, 9, 14, 34)
+		paint(state, "LeftShoulder", "r", 12, 8, 15, 8)
+		local from = BoardingSim.Node("LeftShoulder", Grid.Cell("LeftShoulder", 12, 18))
 		local function crosses(ground)
 			local field = BoardingSim.Field(state, ground)
 			local node = from
@@ -189,10 +189,10 @@ return function(h)
 
 	test("Step1 walks from anywhere to anywhere", function()
 		local field = BoardingSim.Field(town(1), BoardingConfig.Ground)
-		local a = BoardingSim.Node("LeftShoulder", Grid.Cell("LeftShoulder", 2, 3))
-		local b = BoardingSim.Node("RightShoulder", Grid.Cell("RightShoulder", 9, 12))
+		local a = BoardingSim.Node("LeftShoulder", Grid.Cell("LeftShoulder", 4, 6))
+		local b = BoardingSim.Node("RightShoulder", Grid.Cell("RightShoulder", 18, 24))
 		local node, steps = a, 0
-		while node ~= b and steps < 300 do
+		while node ~= b and steps < 600 do
 			node = BoardingSim.Step1(field, node, b)
 			steps += 1
 		end
@@ -206,7 +206,7 @@ return function(h)
 		local ok, why = BoardingSim.Train(state, army, "Spears")
 		expect(ok).toBe(false)
 		expect(why).toBe("Build barracks first.")
-		table.insert(state.Buildings, building("Barracks", "Chest", 5, 15))
+		table.insert(state.Buildings, building("Barracks", "Chest", 10, 30))
 		ok, why = BoardingSim.Train(state, army, "Spears")
 		expect(ok).toBe(false)
 		check(string.find(why, "Needs"), why)
@@ -279,7 +279,7 @@ return function(h)
 
 	test("equal armies hold out longer than none", function()
 		local army = { Spears = 6, Climbers = 3, Archers = 3 }
-		local home = { building("Barracks", "Chest", 5, 18), building("Barracks", "Chest", 15, 18) }
+		local home = { building("Barracks", "Chest", 9, 36), building("Barracks", "Chest", 31, 36) }
 		local taken, slept = 0, 0
 		for seed = 1, 6 do
 			local seconds = siege(start(town(1), army, town(2, home), army, seed), 138)
@@ -306,7 +306,7 @@ return function(h)
 		local army = { Spears = 6, Climbers = 3, Archers = 3 }
 		local taken, quickest = 0, math.huge
 		for seed = 1, 6 do
-			local home = { building("Barracks", "Chest", 5, 18), building("Barracks", "Chest", 15, 18) }
+			local home = { building("Barracks", "Chest", 9, 36), building("Barracks", "Chest", 31, 36) }
 			local battle = start(town(1), army, town(2, home), army, seed)
 			local began, next = battle.Clock, 10
 			run(battle, 138, function()
@@ -349,22 +349,22 @@ return function(h)
 		end
 		local open = arrival(function() end)
 		local walled = arrival(function(state)
-			paint(state, "LeftShoulder", "#", 5, 1, 5, 17)
-			paint(state, "LeftShoulder", "w", 3, 1, 4, 17)
+			paint(state, "LeftShoulder", "#", 9, 1, 9, 34)
+			paint(state, "LeftShoulder", "w", 6, 1, 8, 34)
 		end)
 		local gate = arrival(function(state)
-			paint(state, "LeftShoulder", "#", 5, 1, 5, 17)
-			paint(state, "LeftShoulder", "r", 5, 9, 5, 9)
-			table.insert(state.Buildings, building("Gatehouse", "LeftShoulder", 5, 9, { Turn = 1 }))
+			paint(state, "LeftShoulder", "#", 9, 1, 9, 34)
+			paint(state, "LeftShoulder", "r", 9, 18, 9, 18)
+			table.insert(state.Buildings, building("Gatehouse", "LeftShoulder", 9, 18, { Turn = 1 }))
 		end)
 		local _, shot = arrival(function(state)
-			for _, row in { 6, 7, 11, 12 } do
-				table.insert(state.Buildings, building("Watchtower", "LeftShoulder", 6, row))
+			for _, row in { 13, 14, 22, 23 } do
+				table.insert(state.Buildings, building("Watchtower", "LeftShoulder", 12, row))
 			end
 		end)
 		local filled = arrival(function(state)
-			paint(state, "Chest", "0", 1, 1, 9, 20)
-			paint(state, "Chest", "0", 12, 1, 20, 20)
+			paint(state, "Chest", "0", 1, 1, 16, 40)
+			paint(state, "Chest", "0", 25, 1, 40, 40)
 		end)
 		print(
 			string.format(
@@ -382,15 +382,16 @@ return function(h)
 
 	test("a broken gate no longer holds anybody up", function()
 		local state = town(2)
-		local gate = building("Gatehouse", "LeftShoulder", 7, 9, { Turn = 1 })
+		local gate = building("Gatehouse", "LeftShoulder", 13, 18, { Turn = 1 })
 		table.insert(state.Buildings, gate)
-		paint(state, "LeftShoulder", "#", 7, 1, 7, 17)
+		paint(state, "LeftShoulder", "#", 13, 1, 13, 34)
 		local battle = start(town(1), { Spears = 1 }, state, {})
 		local node = BoardingSim.Node("LeftShoulder", gate.Plot)
 		expect(battle.Sides[2].Ways.Cost[node]).toBe(BoardingConfig.Ground.Gate)
 		expect(#battle.Sides[2].Towers).toBe(1)
 		gate.Health = 0.1
-		run(battle, 0.2)
+		BoardingSim.Board(battle, 1, 2, LEFT)
+		run(battle, BoardingConfig.CrossSeconds + 2 * BoardingConfig.LookSeconds)
 		expect(battle.Sides[2].Ways.Cost[node]).toBe(BoardingConfig.Ground.Ground)
 		expect(#battle.Sides[2].Towers).toBe(0)
 	end)
@@ -535,7 +536,7 @@ return function(h)
 		local battle = BoardingSim.new(dice(3))
 		for id = 1, 8 do
 			local state =
-				town(id, { building("Barracks", "Chest", 5, 18), building("Watchtower", "LeftShoulder", 9, 7) })
+				town(id, { building("Barracks", "Chest", 9, 36), building("Watchtower", "LeftShoulder", 18, 15) })
 			for grid in GridConfig.Grids do
 				state.Open[grid] = true
 			end

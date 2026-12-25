@@ -1,6 +1,6 @@
 --!strict
 -- The second battle of a fight: tiny soldiers who cross to the other golem and go for the gemstone in its chest.
--- Distances on the grid are cells, times are seconds. The rules are in Sim/BoardingSim, the look in client/Boarding.
+-- Distances on the grid are cells (GridConfig.Cell), times are seconds. The rules are in Sim/BoardingSim, the look in client/Boarding.
 export type Kind = {
 	Name: string,
 	Text: string, -- under about 60 characters
@@ -8,6 +8,7 @@ export type Kind = {
 	Damage: number,
 	Every: number, -- seconds between two blows
 	Reach: number,
+	Shoots: boolean?, -- over the heads of others; anybody else fights only where there is room for it
 	Speed: number, -- cells of road per second
 	Order: number,
 	Cost: { [string]: number }?, -- goods; nil cannot be trained
@@ -36,8 +37,8 @@ local BoardingConfig = {
 			Health = 60,
 			Damage = 9,
 			Every = 0.9,
-			Reach = 1.6,
-			Speed = 1.4,
+			Reach = 3.2,
+			Speed = 2.8,
 			Order = 1,
 			Cost = { Weapons = 2, Bread = 6 },
 			Coins = 30,
@@ -48,8 +49,9 @@ local BoardingConfig = {
 			Health = 34,
 			Damage = 8,
 			Every = 1.3,
-			Reach = 5,
-			Speed = 1.4,
+			Reach = 10,
+			Shoots = true,
+			Speed = 2.8,
 			Order = 2,
 			Cost = { Weapons = 3, Bread = 6 },
 			Coins = 40,
@@ -60,8 +62,8 @@ local BoardingConfig = {
 			Health = 40,
 			Damage = 7,
 			Every = 0.8,
-			Reach = 1.6,
-			Speed = 1.9,
+			Reach = 3.2,
+			Speed = 3.8,
 			Order = 3,
 			Cost = { Weapons = 2, Cloth = 4, Bread = 6 },
 			Coins = 40,
@@ -73,8 +75,8 @@ local BoardingConfig = {
 			Health = 34,
 			Damage = 5,
 			Every = 1,
-			Reach = 1.6,
-			Speed = 1.4,
+			Reach = 3.2,
+			Speed = 2.8,
 			Order = 4,
 			Cost = nil,
 			Coins = 0,
@@ -131,11 +133,13 @@ local BoardingConfig = {
 
 	-- Fighting
 	StepSeconds = 0.1,
+	LookSeconds = 0.6, -- between two looks for new ways after something broke
+	ChasedCells = 24, -- a defender rather goes this much further than after a boarder whom another already chases
 	Gang = 3, -- so many can strike one soldier at the same time; in a tunnel numbers count for less
 	HealPerSecond = 4, -- at home, while nobody is aboard
-	RestSeconds = { Raider = 15, Defender = 40 }, -- knocked out, until they are back at home
+	RestSeconds = { Raider = 15, Defender = 28 }, -- knocked out, until they are back at home
 	-- Working buildings with CityConfig.Defence shoot at boarders (barracks don't)
-	Tower = { Reach = 7, Damage = 3, Every = 1.2 }, -- Damage per point of Defence, to the power of 0.7
+	Tower = { Reach = 14, Damage = 3, Every = 1.2 }, -- Damage per point of Defence, to the power of 0.7
 
 	-- What the golems do to the soldiers on them
 	Stomp = { Damage = 12, DeckDaze = 1.2, CaveDaze = 0.4 }, -- one's own stomp, on boarders; Damage on decks only
@@ -148,7 +152,7 @@ local BoardingConfig = {
 	HoldCrowd = 0.15, -- faster with each further soldier on it,
 	HoldMost = 1.6, -- up to this
 	ReleaseSeconds = 6, -- until a gem that nobody holds is free again
-	ContestCells = 2, -- a defender this close to a boarder in the heart stops the clock
+	ContestCells = 4, -- a defender this close to a boarder in the heart stops the clock
 
 	-- Stone giants bring an army that fits their town, and use it
 	Rivals = {

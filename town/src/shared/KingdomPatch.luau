@@ -2,12 +2,17 @@
 -- What changed in a kingdom since it was last sent, and how a client puts it into the state it has. Pure.
 --
 -- A patch is a KingdomState with most of it left out: every top-level key in it replaces the old value whole, except
--- `Buildings` (only the ones that are new or changed, each whole) and `Land` (only the grids that changed, each whole).
+-- `Buildings` (only the ones that are new or changed, each whole) and `Land` (only the grids that changed: whole for its own
+-- player, whose client may have changed its picture already; for the others only the cells that changed, when they are few).
+-- `Marks` is text for each grid (MarkCode): "+" and what is new at the end, or "=" and all of them. That a dug cell is no
+-- longer marked goes without saying. The others hear of marks only with the whole state.
 -- Besides: `Removed`, ids of buildings that are gone, and `Cleared`, top-level keys that are nil now.
 --
 --     local patch = KingdomPatch.Diff(base, state, now)   -- server; nil when nothing changed; `base` remembers
 --     KingdomPatch.Apply(state, patch)                    -- client; changes `state`
+local Grid = require(script.Parent.Grid)
 local KingdomTypes = require(script.Parent.KingdomTypes)
+local MarkCode = require(script.Parent.MarkCode)
 local SendConfig = require(script.Parent.Config.SendConfig)
 local TownConfig = require(script.Parent.Config.TownConfig)
 
@@ -22,6 +27,7 @@ export type Base = {
 	SentAt: { [string]: number },
 	Buildings: { [number]: any },
 	Land: { [string]: { Cells: string, Found: string } },
+	Marks: { [string]: { number } },
 }
 
 local KingdomPatch = {}
@@ -86,9 +92,9 @@ end
 
 -- Everything as it is now counts as sent.
 function KingdomPatch.Base(state: KingdomState, view: View, now: number): Base
-	local base: Base = { View = view, Values = {}, SentAt = {}, Buildings = {}, Land = {} }
+	local base: Base = { View = view, Values = {}, SentAt = {}, Buildings = {}, Land = {}, Marks = {} }
 	for key, value in state :: any do
-		if key == "Buildings" or key == "Land" then
+		if key == "Buildings" or key == "Land" or key == "Marks" then
 			continue
 		end
 		base.Values[key] = copy(value)
@@ -100,7 +106,74 @@ function KingdomPatch.Base(state: KingdomState, view: View, now: number): Base
 	for id, land in state.Land do
 		base.Land[id] = { Cells = land.Cells, Found = land.Found }
 	end
+	for id, cells in state.Marks or {} :: any do
+		base.Marks[id] = table.clone(cells)
+	end
 	return base
+end
+
+-- The marks of a grid that are still rock; nil when there are none.
+local function stillRock(marks: { number }?, land: { Cells: string }): { number }?
+	local left: { number } = {}
+	for _, cell in marks or {} :: { number } do
+		if not Grid.IsDug(land.Cells, cell) then
+			table.insert(left, cell)
+		end
+	end
+	return if #left > 0 then left else nil
+end
+
+-- How a client that knows of the marks `old` gets to know the marks `new`; nil when they are the same.
+local function newMarks(old: { number }, new: { number }): string?
+	for index, cell in old do
+		if new[index] ~= cell then
+			return "=" .. MarkCode.Write(new)
+		end
+	end
+	return if #new > #old then "+" .. MarkCode.Write(new, #old + 1) else nil
+end
+
+-- The cells that differ, by what is in them now; nil when it is shorter to send all of them.
+local function newCells(old: string, new: string): { [string]: string }?
+	if #old ~= #new then
+		return nil
+	end
+	local lists: { [string]: { number } } = {}
+	local count = 0
+	for cell = 1, #new do
+		if string.byte(old, cell) ~= string.byte(new, cell) then
+			local now = string.sub(new, cell, cell)
+			lists[now] = lists[now] or {}
+			table.insert(lists[now], cell)
+			count += 1
+		end
+	end
+	if count * 4 > #new then
+		return nil
+	end
+	local changes: { [string]: string } = {}
+	for now, cells in lists do
+		changes[now] = MarkCode.Write(cells)
+	end
+	return changes
+end
+
+local function withCells(old: string, changes: { [string]: string }): string
+	local letters = string.split(old, "")
+	for now, text in changes do
+		for _, cell in MarkCode.Read(text) do
+			if letters[cell] then
+				letters[cell] = now
+			end
+		end
+	end
+	return table.concat(letters)
+end
+
+-- The land and all marks of one grid as they are, for a client that showed something else.
+function KingdomPatch.Ground(state: KingdomState, id: KingdomTypes.GridId): Patch
+	local marks = if state.Marks then state.Marks[id] else nil
+	return { Land = { [id] = state.Land[id] }, Marks = { [id] = "=" .. MarkCode.Write(marks or {}) } }
 end
 
 local EVERY_PATCH: SendConfig.KeyRule = { Mine = 0, Step = 0 }
@@ -121,7 +194,7 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 
 	local cleared: { string } = {}
 	for key, value in state :: any do
-		if key == "Buildings" or key == "Land" then
+		if key == "Buildings" or key == "Land" or key == "Marks" then
 			continue
 		end
 		local isDue, rule = due(key)
@@ -164,8 +237,22 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 	for id, ground in state.Land do
 		local before = base.Land[id]
 		if before == nil or before.Cells ~= ground.Cells or before.Found ~= ground.Found then
-			land[id] = ground
+			local cells = if before and view == "Theirs" then newCells(before.Cells, ground.Cells) else nil
+			local found = if before and cells then newCells(before.Found, ground.Found) else nil
+			land[id] = if cells and found then { Changed = cells, Looked = found } else ground
 			base.Land[id] = { Cells = ground.Cells, Found = ground.Found }
+			base.Marks[id] = stillRock(base.Marks[id], ground) :: any
+		end
+	end
+	local marks: { [string]: string } = {}
+	if view == "Mine" then
+		for id in state.Land do
+			local list = if state.Marks then state.Marks[id] else nil
+			local text = newMarks(base.Marks[id] or {}, list or {})
+			if text then
+				marks[id] = text
+				base.Marks[id] = (if list then table.clone(list) else nil) :: any
+			end
 		end
 	end
 
@@ -174,6 +261,9 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 	end
 	if next(land) then
 		patch.Land = land
+	end
+	if next(marks) then
+		patch.Marks = marks
 	end
 	if #removed > 0 then
 		patch.Removed = removed
@@ -188,15 +278,38 @@ end
 function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 	local target = state :: any
 	for key, value in patch do
-		if key ~= "Buildings" and key ~= "Land" and key ~= "Removed" and key ~= "Cleared" then
+		if key ~= "Buildings" and key ~= "Land" and key ~= "Marks" and key ~= "Removed" and key ~= "Cleared" then
 			target[key] = value
 		end
 	end
 	for _, key in patch.Cleared or {} do
 		target[key] = nil
 	end
-	for id, land in patch.Land or {} do
+	for id, sent in patch.Land or {} do
+		local land = sent
+		if sent.Changed then
+			local before = target.Land[id]
+			land = { Cells = withCells(before.Cells, sent.Changed), Found = withCells(before.Found, sent.Looked) }
+			patch.Land[id] = land -- whoever looks at the patch finds the whole grid
+		end
 		target.Land[id] = land
+		if state.Marks then
+			state.Marks[id :: any] = stillRock(state.Marks[id :: any], land) :: any
+		end
+	end
+	for id, text in patch.Marks or {} do
+		local marks: any = state.Marks or {}
+		local cells: { number } = if string.sub(text, 1, 1) == "+" then marks[id] or {} else {}
+		for _, cell in MarkCode.Read(string.sub(text, 2)) do
+			if not table.find(cells, cell) then
+				table.insert(cells, cell)
+			end
+		end
+		marks[id] = if #cells > 0 then cells else nil
+		state.Marks = marks
+	end
+	if state.Marks and next(state.Marks) == nil then
+		state.Marks = nil
 	end
 	if patch.Removed then
 		local gone: { [number]: boolean } = {}

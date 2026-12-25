@@ -78,7 +78,7 @@ local function weather(building: Building, from: string, sensors: Types.Sensors,
 	elseif from == "Rain" then
 		strength = unit(sensors.Rain) * land.Rain
 	elseif from == "Wind" then
-		strength = math.max(land.Wind * KINGDOM.Breeze, unit(sensors.Speed))
+		strength = math.max(land.Wind * KINGDOM.Breeze, unit(sensors.Speed), unit(sensors.Wind or 0))
 	elseif from == "Motion" or from == "Heart" then
 		strength = unit(sensors.Speed)
 	elseif from == "Water" then
@@ -257,8 +257,13 @@ local function coins(state: KingdomState, memory: Core.Memory, minutes: number)
 	income *= 1 + KINGDOM.CastleCoins * state.Castle.Rank
 	for _, building in state.Buildings do
 		if Core.Standing(building) then
-			upkeep += CityConfig[building.Kind].Upkeep
+			local level = if building.Kind == "House" then 1 else building.Level
+			upkeep += CityConfig[building.Kind].Upkeep * level
 		end
+	end
+	upkeep += Layout.Of(state).WallCells * KINGDOM.WallUpkeep
+	for _, soldiers in state.Army do
+		upkeep += soldiers * KINGDOM.SoldierPay
 	end
 	local paid = upkeep
 	if state.Coins < KINGDOM.PoorBelow then

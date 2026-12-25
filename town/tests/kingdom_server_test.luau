@@ -240,7 +240,7 @@ return function(h)
 				{ "Castle", "LeftShoulder", 20, 0 },
 				{ "House", "Elbow", 20, 0 },
 				{ "House", "LeftShoulder", 0, 0 },
-				{ "House", "LeftShoulder", 256, 0 },
+				{ "House", "LeftShoulder", 1021, 0 },
 				{ "House", "LeftShoulder", nan, 0 },
 				{ "House", "LeftShoulder", 20.5, 0 },
 				{ "House", "LeftShoulder", 20 },
@@ -258,7 +258,7 @@ return function(h)
 				{ "Chest", 5, "Dig" },
 				{ "Chest", {}, "Dig" },
 				{ "Back", many, "Road" },
-				{ "Chest", { 1, 401 }, "Dig" },
+				{ "Chest", { 1, 1601 }, "Dig" },
 				{ "Chest", { 1, 0 }, "Dig" },
 				{ "Chest", { 1, 1.5 }, "Dig" },
 				{ "Chest", { 1, nan }, "Dig" },
@@ -334,10 +334,28 @@ return function(h)
 		expect(#server.Warnings).toBe(0)
 	end)
 
+	test("a stroke in a cave marks at once, and is dug bit by bit; unmark and floors come through too", function()
+		local server, ann = start()
+		local cells = {}
+		for column = 18, 23 do
+			for row = 24, 21, -1 do
+				table.insert(cells, cell("Chest", column, row))
+			end
+		end
+		local state = town(server, ann)
+		local before = state.Land.Chest.Cells
+		server:send("Paint", ann, "Chest", cells, "Dig")
+		expect(state.Land.Chest.Cells).toBe(before)
+		expect(#state.Marks.Chest).toBe(#cells)
+		server:send("Paint", ann, "Chest", { cells[#cells] }, "Unmark")
+		expect(#state.Marks.Chest).toBe(#cells - 1)
+		expect(#server.Notes).toBe(0)
+	end)
+
 	test("a player who paints rock that can't be dug is told now and then, and sees the truth", function()
 		local server, ann = start()
 		for _ = 1, 14 do
-			server:send("Paint", ann, "Chest", { 1 }, "Dig")
+			server:send("Paint", ann, "LeftArm", { 1 }, "Dig")
 			Sim.advance(1 / 7)
 		end
 		expect(#server.Notes).toBe(1)

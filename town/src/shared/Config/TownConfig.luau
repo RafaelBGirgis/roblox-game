@@ -110,11 +110,16 @@ local TownConfig = {
 			Small = 2,
 		},
 		RemoveShare = 0.5, -- of goods and coins; everything comes back from a building site and from a Keep
+		LevelGain = 0.5, -- of its Stock, Range, Soldiers and Defence that each level above the first adds to a building
+		SoldierPay = 0.5, -- coins a minute for each soldier, besides the upkeep of the barracks
+		WallUpkeep = 0.05, -- coins a minute for each cell of wall
 		RepairShare = 0.2, -- wood for a full repair, as a share of all the goods it cost
 
 		-- What a stroke on the land costs per cell
 		Paint = {
-			Dig = {},
+			Dig = {}, -- marks only; the digging itself takes time
+			Unmark = {},
+			Floor = { Wood = 0.25 },
 			Fill = {},
 			Road = { Wood = 0.5 },
 			Water = {},
@@ -122,7 +127,24 @@ local TownConfig = {
 			Clear = {},
 		},
 		WallBack = 0.5, -- bricks that come back from a cleared wall cell
-		DigStone = 0.4, -- stone out of each cell that is dug for the first time
+		DigStone = 0.2, -- stone out of each cell that is dug for the first time
+
+		-- How fast the people dig what is marked, in cells a second
+		Digging = {
+			QuickCells = 40, -- the first of a new town go at this rate, whatever else
+			QuickRate = 6,
+			Base = 0.5, -- when everybody is busy elsewhere: after work
+			PerRoot = 0.13, -- times the root of the people without other work
+			ToolShare = 0.5, -- more with tools for everyone, which this many in the stores are
+			ToolsForAll = 40,
+			PickShare = 0.5, -- of what a level of the golem's Pick adds in the Deep
+			Limb = 1.5, -- times as long in arms, legs and head, and this far from the heart
+			FarCells = 30,
+			Least = 0.4,
+			Most = 4,
+			TogetherSeconds = 2, -- cells open together this far apart
+			MostMarks = 600, -- in all caves
+		},
 
 		-- Weather never stops work: this share of full work is always done
 		Least = {
@@ -145,10 +167,18 @@ local TownConfig = {
 			RightLeg = { Stone = 1.5, Coal = 1.5 },
 		},
 		BareRain = 12, -- water in cups and hats at full rain
-		-- By hand, standing at a grove (Sensors.Gathering "Wood") or an outcrop ("Ore")
+		-- By hand, for each minute at such a place (Sensors.Gathering): a grove is "Wood", an outcrop "Ore"
 		Gather = {
 			Wood = { Wood = 40 },
 			Ore = { Stone = 24, Ore = 6 },
+			Fish = { Fish = 24 },
+			Mushrooms = { Mushrooms = 30 },
+			Grain = { Grain = 26 },
+			Clay = { Clay = 20 },
+			Herbs = { Herbs = 18 },
+			Wool = { Wool = 18 },
+			Coal = { Coal = 11 },
+			Gems = { Gems = 0.8 },
 		},
 		Trade = 12, -- of the scarcest raw good while a bridge is open
 

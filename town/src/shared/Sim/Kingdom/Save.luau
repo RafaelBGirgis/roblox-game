@@ -4,6 +4,7 @@ local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local BuildingConfig = require(script.Parent.Parent.Parent.Config.BuildingConfig)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local Digging = require(script.Parent.Digging)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
 local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
@@ -11,6 +12,7 @@ local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
+local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
@@ -22,7 +24,7 @@ local KINGDOM = TownConfig.Kingdom
 
 local Save = {}
 
-Save.Version = 2 -- 1 was TownSim; raise it only when Import must treat older saves differently
+Save.Version = 3 -- 1 was TownSim, 2 had half as many cells each way; raise it only when Import must treat older saves differently
 
 -- Limits for what is read back, far beyond any real town
 local MOST = 1e9
@@ -68,6 +70,10 @@ function Save.Export(state: KingdomState): any
 	for id, ground in state.Land do
 		land[id] = { Cells = ground.Cells, Found = ground.Found }
 	end
+	local marks = {}
+	for id, cells in state.Marks or {} :: any do
+		marks[id] = MarkCode.Write(cells)
+	end
 	local expeditions = {}
 	for index, expedition in state.Expeditions do
 		expeditions[index] = {
@@ -84,6 +90,8 @@ function Save.Export(state: KingdomState): any
 		Version = Save.Version,
 		State = {
 			Land = land,
+			Marks = marks,
+			DigRate = plain(state.DigRate or 0),
 			Open = table.clone(state.Open :: any),
 			Buildings = buildings,
 			Goods = plainMap(state.Goods),
@@ -168,7 +176,7 @@ local function importLand(state: KingdomState, saved: { [any]: any })
 			-- What lies open has been looked at
 			local cells: { string } = {}
 			for cell = 1, #found do
-				local open = string.sub(land.Cells, cell, cell) == "1" or string.sub(found, cell, cell) == "1"
+				local open = Grid.IsDug(land.Cells, cell) or string.sub(found, cell, cell) == "1"
 				cells[cell] = if open then "1" else "0"
 			end
 			land.Found = table.concat(cells)
@@ -191,6 +199,18 @@ local function payBack(state: KingdomState, kind: string, level: number)
 			state.Coins += step.Coins
 		end
 	end
+end
+
+-- A town of the second version, on the smaller grid: everything it built is paid back, its caves start again.
+local function moveOut(state: KingdomState, saved: { [any]: any })
+	for index = 1, math.min(#saved, MOST_BUILDINGS) do
+		local entry = asTable(saved[index])
+		local kind = asKey(entry.Kind, CityConfig)
+		if kind then
+			payBack(state, kind, asWhole(entry.Level, 1, 1, CityConfig[kind].MaxLevel or 1))
+		end
+	end
+	Core.Legend(state, "You grew so much overnight! We packed up everything and start again with all of it.")
 end
 
 -- Whatever can no longer stand where it is, because the rules or the land changed, is taken down and paid back.
@@ -376,6 +396,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 		return false
 	end
 	local isOld = version < 2
+	local moved: { [any]: any }? = nil -- buildings of a town that has to move
 	local saved: { [any]: any } = data.State
 
 	state.Mood = asNumber(saved.Mood, state.Mood, 0, 1)
@@ -397,7 +418,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.Goods[good] = asNumber(goods[good], state.Goods[good], 0, MOST_GOODS)
 		end
 		for _, rank in Core.Ranks do
-			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0;
+			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0
 			(state.People :: any)[rank] = asNumber(people[rank], least, least, MOST_PEOPLE)
 		end
 		for id, config in PowerConfig do
@@ -428,8 +449,17 @@ function Save.Import(state: KingdomState, data: any): boolean
 		end
 	end
 	if not isOld then
-		importLand(state, asTable(saved.Land))
-		importBuildings(state, asTable(saved.Buildings))
+		if version < 3 then
+			moved = asTable(saved.Buildings)
+		else
+			importLand(state, asTable(saved.Land))
+			importBuildings(state, asTable(saved.Buildings))
+			local marks = asTable(saved.Marks)
+			for _, id in Grid.Ids do
+				Digging.Mark(state, id, MarkCode.Read(marks[id]))
+			end
+			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
+		end
 		importExpeditions(state, asTable(saved.Expeditions))
 		state.Army = BoardingSim.CleanArmy(saved.Army)
 		local request = asTable(saved.Request)
@@ -447,6 +477,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 		if type(text) == "string" and #text <= LONGEST_TEXT and utf8.len(text) then
 			table.insert(state.Legends, text)
 		end
+	end
+	if moved then
+		moveOut(state, moved)
 	end
 	local residents = asTable(saved.Residents)
 	for index = 1, math.min(#residents, 200) do
