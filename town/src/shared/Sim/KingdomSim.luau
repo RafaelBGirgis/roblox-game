@@ -433,6 +433,12 @@ function KingdomSim.Missing(state: KingdomState, buildingId: number): { string }
 	return missing
 end
 
+-- Why the ceiling over a building hangs too low for its next level; nil when it does not
+function KingdomSim.LowRoof(state: KingdomState, building: Building): string?
+	local land = state.Land[building.Grid]
+	return (Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn))
+end
+
 function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, string?)
 	local building = Core.Find(state, buildingId)
 	if building == nil or not Core.Finished(building) then
@@ -458,7 +464,7 @@ function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, 
 				local good = GoodsConfig[first]
 				return false, `They still miss {KingdomSim.NeedName(first, good ~= nil)}.`
 			end
-			return false, "They are happy. Give them a little time."
+			return false, KingdomSim.LowRoof(state, building) or "They are happy. Give them a little time."
 		end
 	else
 		local levels = CityConfig[building.Kind].Levels
@@ -468,6 +474,10 @@ function KingdomSim.CanRise(state: KingdomState, buildingId: number): (boolean, 
 		elseif not Core.Standing(building) then
 			return false, "It needs mending first."
 		end
+	end
+	local low = KingdomSim.LowRoof(state, building)
+	if low then
+		return false, low
 	end
 	return Core.CanPay(state, cost, coins)
 end

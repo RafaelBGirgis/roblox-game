@@ -270,6 +270,13 @@ function Grid.Springs(ask: (state: State, id: GridId, cell: number) -> boolean)
 	feeds = ask
 end
 
+-- Why a building of this kind has too little room under the ceiling of a cavern; nil when it has enough. Shared/Carve tells,
+-- because it knows the ceilings (CARVING.md).
+local roofs: ((land: any, id: GridId, kind: string, plot: number, turn: number) -> string?)? = nil
+function Grid.Roofs(ask: (land: any, id: GridId, kind: string, plot: number, turn: number) -> string?)
+	roofs = ask
+end
+
 -- Whether a spring feeds this cell of a cavern: dug, it is a pool; with a timber floor over it, Clear gives the pool back.
 function Grid.IsFed(state: State, id: GridId, cell: number): boolean
 	return shapes[id].Cavern and feeds ~= nil and feeds(state, id, cell)
@@ -883,7 +890,9 @@ function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: n
 	if shape.Deck and needsWater(kind) and Grid.Beside(state, id, kind, plot, turn, "w") == 0 then
 		return false, "It needs water beside it."
 	end
-	return true, nil
+	local land = state.Land[id]
+	local low = if shape.Cavern and roofs and land then roofs(land, id, kind, plot, turn) else nil
+	return low == nil, low
 end
 
 -- The turn that puts the front door at a road, the given one if it does or if none does. Always 0 in a cave.

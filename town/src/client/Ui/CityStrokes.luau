@@ -220,7 +220,7 @@ function CityStrokes.new(actions: Actions)
 		if CityLand.Marks(tool) then
 			markSet(id)[cell] = if tool == "Dig" then true else nil
 		else
-			look.Land[id] = { Cells = cellsOf(id), Found = look.Land[id].Found }
+			look.Land[id] = { Cells = cellsOf(id), Found = look.Land[id].Found, Rock = look.Land[id].Rock }
 		end
 		table.insert(stroke.Cells, cell)
 		table.insert(stroke.Before, before)
@@ -487,7 +487,7 @@ function CityStrokes.new(actions: Actions)
 			end
 			shown[id] = cells
 			if land.Cells ~= cells then
-				state.Land[id] = { Cells = cells, Found = land.Found }
+				state.Land[id] = { Cells = cells, Found = land.Found, Rock = land.Rock }
 			end
 		end
 		meetMarks(state, time)
