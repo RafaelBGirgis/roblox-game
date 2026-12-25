@@ -62,6 +62,10 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- Dig, fill or lay out cells with one stroke. (grid: GridId, cells: { number } at most SendConfig.PaintMostCells,
 	-- tool: KingdomTypes.Tool)
 	Paint = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
+	-- A free stroke in a cavern (CARVING.md). (grid: GridId, tool: KingdomTypes.CarveTool, points: { Vector2 } at most
+	-- CarveConfig.MostPoints, in cells from the grid's corner, rounded by Carve.Snap, radius: number, a place in
+	-- CarveConfig.Radius)
+	Carve = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
 	-- (kind: string, a key of CityConfig, grid: GridId, plot: number, turn: number 0..3)
 	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- A row of one kind, built at once where it can be paid (`now`) or laid out to be built later. (kind: string, grid:

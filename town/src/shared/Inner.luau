@@ -419,10 +419,11 @@ end
 -- Digging ---------------------------------------------------------------------------------------------------------------
 
 -- Call when a cell is dug for the first time. Marks a place as found and says what the cell brings; the caller puts the
--- goods and coins into the town, tells the people `Spot.Text`, and opens `Opens`.
-function Inner.Unearth(state: KingdomState, grid: GridId, cell: number): Find
+-- goods and coins into the town, tells the people `Spot.Text`, and opens `Opens`. `glimpse`: only a part of the cell is
+-- open (CARVING.md): the place is found, but the rock of the cell itself gives nothing yet.
+function Inner.Unearth(state: KingdomState, grid: GridId, cell: number, glimpse: boolean?): Find
 	local townId = state.TownId
-	local find: Find = { Goods = Inner.Gives(townId, grid, cell), Coins = 0, Mood = 0 }
+	local find: Find = { Goods = if glimpse then {} else Inner.Gives(townId, grid, cell), Coins = 0, Mood = 0 }
 	local spot = Inner.SpotAt(townId, grid, cell)
 	if spot == nil or Inner.IsFound(state, spot) then
 		return find
