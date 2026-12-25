@@ -29,17 +29,19 @@ class Style:
 
 
 KINDS = {
-    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#8b857d", "#aca69c", "#40392f", "#3f5c2a", "#446b2c", "#5c8439")),
+    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#c2bbad", "#e6dfd0", "#6e6350", "#5f9a35", "#74b33f", "#97cf55")),
     # Big soft lumps, pressed together by hand
-    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#c0764f", "#dd9a6c", "#7d432c", "#d9b27c", "#e6c48c", "#f1d9a8"), 0.7, 0.86),
+    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#dc8f60", "#f4b888", "#9c5b3c", "#ecc88c", "#f5d89c", "#fce9bc"), 0.7, 0.86),
     # Broken slabs on top of each other, with snow
-    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#62789a", "#8fa5c2", "#36435a", "#a9bdd0", "#e8f0f6", "#ffffff"), 0.5, 0.72),
+    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#7fa2d0", "#b2cdea", "#4d658e", "#c2d8ec", "#f0f7fc", "#ffffff"), 0.5, 0.72),
     # Upright columns of dark rock with embers between them
-    "Ember": Style(0.36, (1.25, 0.6, 1.25), 0.075, 0.026, 0.055, 0.1, ("#54494b", "#7c6d6c", "#ff7a26", "#ff9a3c", "#8a7a76", "#a39490"), 0.2, 0.93),
+    "Ember": Style(0.36, (1.25, 0.6, 1.25), 0.075, 0.026, 0.055, 0.1, ("#7d6c6e", "#ab9896", "#ff7a26", "#ff9f42", "#b8a49e", "#d4c4bc"), 0.2, 0.93),
     # Large cut faces
-    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#e08fb4", "#f7c3da", "#a85a92", "#c78be0", "#f6d6e8", "#fff0f8"), 0.4, 0.9),
+    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#f2a4c8", "#ffd6e9", "#c272b2", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
 }
 STYLE = KINDS["Fieldstone"]
+GLOW = {"Fieldstone": "#ffc45c", "Clay": "#78e2d6", "Slate": "#84d0ff", "Ember": "#ff7630", "Crystal": "#ff8cd2"}  # GolemConfig
+EYES = [np.array([s * 0.36, 1.75, -0.76]) for s in (-1, 1)]  # GolemShape.Sculpted
 
 
 def smooth(a, b, x):
@@ -172,11 +174,23 @@ def colours(V, N, inside=None, calm=None):
     green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + 0.08 * slow + 0.03 * fine)
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
-    C = C * (1 - 0.3 * smooth(0.3, 0.95, -up))[:, None]
+    C = C * (1 - 0.2 * smooth(0.3, 0.95, -up))[:, None]
+    # What he has walked through clings to his feet: earth at the soles, green on top of it
+    sod = smooth(2.82, 2.92, -V[:, 1] + 0.05 * slow + 0.02 * fine)
+    C = mix(C, mix(np.broadcast_to(linear("#7d5a3a"), V.shape), g1, smooth(-0.35, 0.1, up + 0.2 * slow)), sod)
     if inside is not None:
         earth = linear("#6b4a34") * (1 + 0.3 * np.clip(stand, -1, 1) + 0.1 * fine)[:, None] * (1 - 0.45 * np.exp(-gap / 0.03))[:, None]
         C = mix(C, earth, inside)
     return np.clip(C, 0, 1)
+
+
+def sockets(V, C, glow):
+    for eye in EYES:
+        P = (V - eye) / (0.27, 0.22, 0.34)
+        deep = (1 - smooth(0.75, 1.15, np.linalg.norm(P, axis=1))) * smooth(-1.06, -0.9, V[:, 2])
+        near = np.exp(-np.linalg.norm(V - eye, axis=1) / 0.09)
+        C = mix(C, linear("#33261c") + glow * 1.6 * near[:, None], deep)
+    return C
 
 
 def surface(d, low):
@@ -289,6 +303,13 @@ def foot(f, d, s):
     for i in range(3):
         x = s * (0.26 + i * 0.35)
         f.join(f.ell((x, -2.85, -0.86), (0.18, 0.18, 0.26)), 0.03)
+    # Clods of turf around the sole, so that he stands in the meadow and not on it
+    for i in range(18):
+        a = i / 18 * 2 * np.pi
+        x = s * (0.6 + 0.6 * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.6)
+        z = -0.2 + 0.86 * np.sign(np.sin(a)) * abs(np.sin(a)) ** 0.6
+        f.join(f.ell((x, -3.02, z), (0.15 + 0.03 * (i % 3), 0.11 + 0.03 * (i * 7 % 4), 0.15)), 0.05)
+    f.cut(f.X * s - 0.015, 0.02)  # not into the other foot
 
 
 def head(f, d):
@@ -399,7 +420,7 @@ def build(name, d):
         cave_mouth(f, d)
     make_way(f, name, d)
     if name.endswith("Foot"):
-        f.cut(f.Y + 3.0, 0.02)
+        f.cut(f.Y + 3.06, 0.01)  # a little way into the ground
     out = {}
     if name in OPENS:
         grid = d["Grids"][OPENS[name]]
@@ -485,7 +506,7 @@ class Shade:
         close = 0
         for blurred, reach in zip(self.near, (0.16, 0.42)):
             close = close + ND.map_coordinates(blurred, ((V + N * reach - self.LOW) / self.STEP - 0.5).T, order=1, mode="nearest")
-        return 1 - 0.55 * smooth(0.35, 1.15, close)
+        return 1 - 0.42 * smooth(0.35, 1.15, close)
 
 
 def main(body, folder, kind="Fieldstone", only=None):
@@ -508,6 +529,8 @@ def main(body, folder, kind="Fieldstone", only=None):
                     off = np.max(np.maximum(a - V, V - b), axis=1)
                     inside = 1 - smooth(0.02, 0.06, off)
             C = colours(V, N, inside, calm)
+            if name == "Head":  # dark sockets, and the eyes' glow on them
+                C = sockets(V, C, linear(GLOW[kind]))
             shade.add(field, low)
             done.append((key, "UpperTorso" if name == "Doors" else name, V, T, N, C, inside))
             print(key, len(T), V.min(0).round(2), V.max(0).round(2), flush=True)
