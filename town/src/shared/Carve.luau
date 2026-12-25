@@ -92,13 +92,29 @@ function Carve.NooksOf(id: GridId, cell: number): (number, number, number, numbe
 	return first, first + 1, first + columns, first + columns + 1
 end
 
+-- The cell of every nook, two bytes each
+local owned: { [GridId]: buffer } = {}
+local function ownersOf(id: GridId): buffer
+	local known = owned[id]
+	if known == nil then
+		known = buffer.create((shapes[id].Count + 1) * 2)
+		for nook = 1, shapes[id].Count do
+			buffer.writeu16(known, nook * 2, Carve.CellOf(id, nook))
+		end
+		owned[id] = known
+	end
+	return known
+end
+
 -- The cells that have at least one of these nooks, in the order of the nooks
 function Carve.CellsOf(id: GridId, nooks: { number }): { number }
-	local cells: { number }, seen: { [number]: boolean } = {}, {}
+	local cells: { number } = {}
+	local owners = ownersOf(id)
+	local seen = buffer.create(shapes[id].Count // 4 + 1)
 	for _, nook in nooks do
-		local cell = Carve.CellOf(id, nook)
-		if not seen[cell] then
-			seen[cell] = true
+		local cell = buffer.readu16(owners, nook * 2)
+		if buffer.readu8(seen, cell) == 0 then
+			buffer.writeu8(seen, cell, 1)
 			table.insert(cells, cell)
 		end
 	end
@@ -282,6 +298,25 @@ function Carve.Rock(id: GridId, land: Land): string
 	end
 	knownRocks[land] = { Cells = cells, Given = given, Rock = rock }
 	return rock
+end
+
+-- Gives a cavern's land another rock, and the cells that follow from it. `dug`: the only nooks that were rock and are open
+-- now, if nothing else changed but ceilings; that is quicker.
+function Carve.Put(id: GridId, land: Land, rock: string, dug: { number }?)
+	if dug == nil then
+		land.Cells = Carve.Cells(id, rock, land.Cells)
+	elseif #dug > 0 then
+		local cells = buffer.fromstring(land.Cells)
+		for _, nook in dug do
+			local cell = Carve.CellOf(id, nook)
+			if Carve.CeilingAt(id, rock, cell) > 0 and not isOpenByte(buffer.readu8(cells, cell - 1)) then
+				buffer.writeu8(cells, cell - 1, FREE)
+			end
+		end
+		land.Cells = buffer.tostring(cells)
+	end
+	land.Rock = rock
+	knownRocks[land] = { Cells = land.Cells, Given = rock, Rock = rock }
 end
 
 -- The same rock with these nooks at a level, 0 for rock
