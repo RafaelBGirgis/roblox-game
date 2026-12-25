@@ -915,11 +915,14 @@ for _, id in DECKS do
 			if left > roofEnd then
 				local tilt, far = CityOrbit.Clear(orbit, orbit.Goal)
 				roofEnd = left
-				roofAt = `{spot}: at {seen} for {at}, rise {orbit.Goal.Rise}, asked {orbit.Goal.Pitch} from {orbit.Goal.Distance}, stands {tilt} from {far}`
+				roofAt =
+					`{spot}: at {seen} for {at}, rise {orbit.Goal.Rise}, asked {orbit.Goal.Pitch} from {orbit.Goal.Distance}, stands {tilt} from {far}`
 			end
 		end
 		local how = if pinched then "pinched" else "with the wheel"
-		print(`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end ({roofAt}); {roofs} roofs`)
+		print(
+			`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end ({roofAt}); {roofs} roofs`
+		)
 		check(roofs >= 2, `{id}: enough roofs were in sight: {roofs}`)
 		check(roofEnd < 12, `{id}: a roof zoomed at {how} ends where it was: {roofEnd} px`)
 		check(roofWay < 25, `{id}: and stays near on the way: {roofWay} px`)

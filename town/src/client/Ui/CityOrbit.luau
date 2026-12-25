@@ -609,13 +609,13 @@ local function pin(orbit: Orbit, place: Vector3, pixel: Vector2, far: number, mo
 			local at = looked(length)
 			return at.Y - CityOrbit.Target(orbit.Id, Vector2.new(at.X - middle.X, at.Z - middle.Z)).Y
 		end
-		local length, least = far, math.abs(over(far))
+		local length: number, least: number = far, math.abs(over(far))
 		-- From the middle outwards: the first change of sign is the nearest place where nothing is missing
 		local steps = 16
 		local low, high = over(far), over(far)
 		for count = 1, steps do
 			local wide = most * count / steps
-			local a, b = over(far - wide), over(far + wide)
+			local a: number, b: number = over(far - wide), over(far + wide)
 			local from: number?, to = nil, 0
 			if (a < 0) ~= (low < 0) then
 				from, to = far - wide, far - wide + most / steps
@@ -623,7 +623,7 @@ local function pin(orbit: Orbit, place: Vector3, pixel: Vector2, far: number, mo
 				from, to = far + wide, far + wide - most / steps
 			end
 			if from then
-				local one, other = from, to
+				local one, other = from :: number, to
 				local below = over(one) < 0
 				for _ = 1, 24 do
 					local half = (one + other) / 2
@@ -713,7 +713,11 @@ local function besideTarget(orbit: Orbit, held: Vector3): Vector2
 end
 
 local function sameAim(a: Aim, b: Aim): boolean
-	return a.Yaw == b.Yaw and a.Pitch == b.Pitch and a.Distance == b.Distance and a.Pan == b.Pan and (a.Rise or 0) == (b.Rise or 0)
+	return a.Yaw == b.Yaw
+		and a.Pitch == b.Pitch
+		and a.Distance == b.Distance
+		and a.Pan == b.Pan
+		and (a.Rise or 0) == (b.Rise or 0)
 end
 
 -- Nearer (below 1) or further away. What is seen at `at` stays there; without it, the middle of the free part.
