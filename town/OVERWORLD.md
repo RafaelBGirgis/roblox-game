@@ -9,7 +9,7 @@ and run 58 to 108 studs a second, so something worth seeing comes every 10 secon
 
 - `Config/RegionConfig`: regions, coast, peaks, rivers, roads. `Config/WorldConfig`: gather places, clouds, lake, mountain.
   `Config/DiscoveryConfig`: places to find, each with the region that builds it. Positions are on the ground; the land is flattened there.
-- `Shared/World/Land` (pure): `HeightAt(x, z)`, `SlopeAt`, `GroundAt`, `RegionAt`, `RoadAt` (studs to a road's edge), `WaterAt`, `IsInside`.
+- `Shared/World/Land` (pure): `HeightAt(x, z)`, `StandAt(x, z)` (where feet go: the Terrain shows `HeightAt` up to 2 studs higher, see `WorldConfig.TerrainLift`; for what client code stands on the ground), `SlopeAt`, `GroundAt`, `RegionAt`, `RoadAt` (studs to a road's edge), `WaterAt`, `IsInside`.
   `Shared/World/Weather` (pure): clouds, rain, cold, wind. Same numbers on server, clients and in tests.
 - `World/Ground` writes Terrain: what is near the meadow in Init, the rest over the first seconds.
 - `World/Field`: where things can stand: `At`, `Frame`, `IsFree`, `Scatter(region, dice, rules, place)`, `AlongRoads`, `Landmark`.
@@ -94,7 +94,7 @@ Rafael, 2026-12-25: "really flesh it out. i want it all finished". Third pass, a
 `{ Build = function(stage: number, folder: Folder, base: CFrame, dice: Dice), Lines = { [0] = { string }, { string }, { string }, { string } } }`.
 `stage` 0 is a camp with a name sign, 1 a few homes, 2 a village with a square, 3 a small town with something to be proud of that shows from afar (up to 70 studs tall).
 It is built anew for each stage, on the client only, at most 150 parts, nothing collides, all anchored. `base` is on the ground, front (-Z) to the waystone;
-the ground is nearly level within 38 studs: ask `Land.HeightAt` for each house. `Dice` is `{ Range, Pick }` like Kit.Dice. Things named "Spin" turn about their own X axis, "Bob" go up and down, "Light" glow at night: the framework does it.
+the ground is nearly level within 38 studs: ask `Land.StandAt` for each house. `Dice` is `{ Range, Pick }` like Kit.Dice. Things named "Spin" turn about their own X axis, "Bob" go up and down, "Light" glow at night: the framework does it.
 Lines: 3 to 5 for each stage, at most 70 letters, what the tiny people say to the golem; funny or warm; hints about places and deeds of the region are welcome.
 Shared builders for houses, fences, lamps and flags for all hamlets: `client/HamletKit` (hamlet framework); its first version comes within minutes, until then write your own small ones.
 

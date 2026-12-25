@@ -142,4 +142,18 @@ function CityLand.IsLearning(state: State): boolean
 	return CityLand.Dug(state) < CityUiConfig.LearnCells
 end
 
+-- Whether the hint at the key "Inside" is still needed: the first house stands in a cave its player dug, so whoever has
+-- one knows the way in. `doorOffered`: "Go down" shows at the stair to the Deep, right where the hint is, and goes first.
+function CityLand.ShowsWayIn(state: State, doorOffered: boolean): boolean
+	if doorOffered or not CityLand.IsLearning(state) then
+		return false
+	end
+	for _, building in state.Buildings do
+		if building.Kind == "House" and building.Progress >= 1 then
+			return false
+		end
+	end
+	return true
+end
+
 return CityLand

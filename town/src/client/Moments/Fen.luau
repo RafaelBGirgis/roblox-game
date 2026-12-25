@@ -82,7 +82,7 @@ local function footAt(along: number, back: number): Vector3
 	local at = MIDDLE + ALONG * along - FRONT * back
 	local x, z = at.X, at.Z
 	local water = Land.WaterAt(x, z)
-	return Vector3.new(x, if water then water else Land.HeightAt(x, z), z)
+	return Vector3.new(x, if water then water else Land.StandAt(x, z), z)
 end
 
 local function ease(share: number): number

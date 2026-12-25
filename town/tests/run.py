@@ -88,6 +88,7 @@ HARNESS_EXTRA = (
     "\t\tgame = { GetService = function()\n"
     "\t\t\treturn { WaitForChild = function() return shared end }\n"
     "\t\tend },\n"
+    "\t\tCFrame = { new = function(x, y, z) return { X = x or 0, Y = y or 0, Z = z or 0 } end },\n"
     "\t\tVector2 = { new = function(x, y) return { X = x or 0, Y = y or 0 } end },\n"
 )
 
@@ -120,6 +121,7 @@ def main() -> int:
         for module in ("CavePaths.luau", "CaveWalk.luau"):
             shutil.copyfile(TESTS.parent / "src" / "client" / "Town" / module, shared / "Client" / module)
         shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "ViewMath.luau", shared / "Client" / "ViewMath.luau")
+        shutil.copyfile(TESTS.parent / "src" / "client" / "Ui" / "CityLand.luau", shared / "Client" / "CityLand.luau")
         # The same sources with the caverns switched on
         caverns = root / "caverns"
         shutil.copytree(shared, caverns)
