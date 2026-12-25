@@ -6,7 +6,7 @@ return table.freeze({
 	Block = 60,
 	-- Sets that arrive are shown together: once there are Block shapes, or when nothing more has come for Gather seconds
 	Gather = 0.4,
-	Below = 60, -- studs under the camera, where they come into the world once the cover is gone
+	Under = -100, -- height at which they stand once the cover is gone: under the island and the sea, under the camera
 	Keep = 30, -- seconds until those copies are removed
 	-- City sets are many and a new town needs few of them: shown ahead only in a town with so many buildings
 	TownFrom = 12,

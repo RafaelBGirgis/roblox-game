@@ -96,9 +96,16 @@ local buildings: () -> number = function()
 	return 0
 end
 
--- The cover is gone: from now on nothing may be shown in front of the camera
+local holder: Folder? = nil
+
+-- The cover is gone: from now on nothing may be shown in front of the camera, and what still hangs there goes under ground
 function Reveal.Uncover()
 	covered = false
+	for _, part in if holder then holder:GetChildren() else {} do
+		if part:IsA("BasePart") then
+			part.Position = Vector3.new(part.Position.X, RevealConfig.Under, part.Position.Z)
+		end
+	end
 end
 
 -- Who knows how many buildings this player's town has
@@ -106,9 +113,7 @@ function Reveal.CountWith(count: () -> number)
 	buildings = count
 end
 
-local holder: Folder? = nil
-
--- Brings shapes into the world, a block in each frame: before the camera behind the cover, else out of sight under it
+-- Brings shapes into the world, a block in each frame: before the camera behind the cover, else under the ground
 local function show(parts: { MeshPart }, till: number)
 	local folder = holder
 	if folder == nil then
@@ -125,7 +130,7 @@ local function show(parts: { MeshPart }, till: number)
 		local view = workspace.CurrentCamera.CFrame
 		local middle = if covered
 			then Reveal.Sky(view) * CFrame.new(0, 0, -RevealConfig.Ahead)
-			else CFrame.new(view.Position - Vector3.yAxis * RevealConfig.Below)
+			else CFrame.new(view.X, RevealConfig.Under, view.Z)
 		local copies: { MeshPart } = {}
 		for index = from, math.min(from + RevealConfig.Block - 1, #parts) do
 			local part = parts[index]:Clone()
