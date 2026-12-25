@@ -30,6 +30,8 @@ local TownConfig = require(Shared.Config.TownConfig)
 
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
+local InnerLand = require(City.InnerLand)
+local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
@@ -73,6 +75,7 @@ type Placed = {
 -- A picture of land that is being thought up, a slice per frame
 type Job = { Thread: thread, Sketch: Kit.Sketch, View: Land.View, Look: string, Level: number }
 type LandDrawn = {
+	View: Land.View?, -- what its picture was drawn from
 	Handle: Kit.Handle,
 	Level: number,
 	Look: string, -- everything its picture depends on
@@ -222,6 +225,7 @@ local function dropLand(town: Town, id: GridId)
 	dropMarks(town, id)
 	local land = town.Lands[id]
 	if land then
+		InnerLife.Drop(land.Handle)
 		Kit.Destroy(land.Handle)
 		if land.Flood then
 			Kit.Destroy(land.Flood)
@@ -258,7 +262,10 @@ end
 
 local function landParts(town: Town, id: GridId): number
 	local land = town.Lands[id]
-	return if land and not land.Away then #land.Handle.Items + (if land.Flood then #land.Flood.Items else 0) else 0
+	if land == nil or land.Away then
+		return 0
+	end
+	return #land.Handle.Items + InnerLife.Count(land.Handle) + (if land.Flood then #land.Flood.Items else 0)
 end
 
 local function markParts(town: Town): number
@@ -350,9 +357,10 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		TownId = town.Id,
 		Taken = town.Taken[id],
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}`
+	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{InnerLand.Sign(view)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
@@ -501,6 +509,7 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 	local drawn = land :: LandDrawn
 	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
 	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
+	drawn.View = work.View
 	if not change() or work.Look ~= look then
 		return false
 	end
@@ -1442,6 +1451,12 @@ function CityRenderer.Step(dt: number)
 				gatherMovers(town)
 			end
 			moveBits(town, now, dt)
+			for id, land in town.Lands do
+				local view = land.View
+				if view and not land.Away and town.Seen[id] and GridConfig.Grids[id].Kind == "Cave" then
+					InnerLife.Step(id, land.Handle, view, land.Level, now)
+				end
+			end
 		end
 	end
 	Crumble.Step(dt)

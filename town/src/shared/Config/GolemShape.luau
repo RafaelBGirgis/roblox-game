@@ -327,8 +327,8 @@ local function core(mat: Paint?, seam: Paint?, round: boolean?): { Stone }
 			add(
 				"UpperTorso",
 				mat,
-				v(1.58, 1.045, -0.1),
-				v(0.05, 1.72, 1.72),
+				v(1.58, 1.027, -0.1),
+				v(0.014, 1.72, 1.72),
 				"Mat",
 				{ Shape = "Cylinder", Turn = UPRIGHT }
 			)
@@ -350,7 +350,7 @@ local function core(mat: Paint?, seam: Paint?, round: boolean?): { Stone }
 		add("RightUpperArm", "Stone", v(0.3, 0.436, 0), v(0.96, 0.41, 0.7), "Shoulder", { Shade = 0.05, Far = true })
 		add("RightUpperArm", "Stone", v(0.3, 0.011, 0), v(1.06, 0.56, 1.0), "Arm", { Shade = -0.09, Far = true })
 		if mat then
-			add("UpperTorso", mat, v(1.6, 1.045, -0.17), v(1.36, 0.05, 1.64), "Mat", {})
+			add("UpperTorso", mat, v(1.6, 1.027, -0.17), v(1.36, 0.014, 1.64), "Mat", {})
 		end
 	end
 	if seam then
@@ -419,6 +419,28 @@ local GolemShape = {
 	Chest = CHEST,
 	Rim = RIM,
 	Face = FACE,
+	-- What a sculpted body does not have by itself: the heart, and eyes deep in its sockets
+	Sculpted = {
+		stone("UpperTorso", "Glow", v(0, 0.36, -0.05), v(0.23, 0.23, 0.23), {
+			Name = "Heart",
+			Turn = v(45, 0, 35.3),
+			Far = true,
+		}),
+		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.34, 0.28, 0.2), {
+			Name = "Eye",
+			Pair = true,
+			Shape = "Blob",
+			Far = true,
+		}),
+		stone("Head", "Dark", v(0.36, 0.32, -0.88), v(0.44, 0.05, 0.08), { Name = "Lid", Pair = true }),
+	} :: { Stone },
+	SculptedLid = {
+		Open = v(0.36, 0.32, -0.88),
+		Shut = v(0.36, 0.15, -0.88),
+		Size = v(0.44, 0.05, 0.08),
+		ShutHeight = 0.36,
+	},
+	SculptedOpens = v(0, 0.3, -1.1), -- the chest's stones make way from here on, the nearest first
 	Picks = 3,
 	Kinds = {} :: { [string]: { Stone } },
 }
@@ -497,7 +519,7 @@ KINDS.Fieldstone = list(
 			Shade = 0.08,
 		}),
 		stone("Head", "Stone", v(0, -0.51, -0.72), v(0.66, 0.2, 0.24), { Name = "Chin", Shade = 0.06 }),
-		stone("Head", "Accent", v(0, 0.615, 0), v(1.42, 0.07, 1.34), { Name = "Moss" }),
+		stone("Head", "Accent", v(0, 0.597, 0), v(1.42, 0.034, 1.34), { Name = "Moss" }),
 		stone(
 			"UpperTorso",
 			"Stone",

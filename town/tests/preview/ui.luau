@@ -8,6 +8,7 @@ local Stub = require("../ui_stub")
 local Loader = Stub.Loader
 
 local States = require("../ui_state")(Loader)
+local Rules = { Sim = Loader.Require("src/shared/Sim/KingdomSim.luau") }
 local function ui(name)
 	return Loader.Require(`src/client/Ui/{name}.luau`)
 end
@@ -260,11 +261,440 @@ build("card_keep_desktop", kingdom, 1400, 820, "Keys", "Crown", "Place", functio
 	view.SetMode("Building")
 	view.SetBuilding(CityFeed.Inspect(kingdom, kingdom.Buildings[8], nil, false))
 end)
+-- The smallest phone: all a card says has to fit over its keys
+for index, name in { [2] = "house2", [6] = "market" } do
+	build(`card_{name}_small`, village, 568, 262, "Touch", "LeftShoulder", "Place", function(view)
+		local building = village.Buildings[index]
+		view.SetMode("Building")
+		view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(village, building), false))
+	end)
+end
+build("card_keep_small", kingdom, 568, 262, "Touch", "Crown", "Place", function(view)
+	view.SetMode("Building")
+	view.SetBuilding(CityFeed.Inspect(kingdom, kingdom.Buildings[8], nil, false))
+end)
 build("card_courtiers_phone", kingdom, 740, 302, "Touch", "RightShoulder", "Place", function(view)
 	local house = kingdom.Buildings[10]
 	view.SetMode("Building")
 	view.SetBuilding(CityFeed.Inspect(kingdom, house, nil, true))
 end)
+
+-- City planning: phone, desktop, and the smallest phone -----------------------------------------------------------------
+do
+	local CityCheck = ui("CityCheck")
+	local KingdomSim = Rules.Sim
+	local SCREENS = {
+		{ "phone", 740, 360, "Touch" },
+		{ "desktop", 1400, 820, "Keys" },
+		{ "small", 568, 262, "Touch" },
+	}
+	local function corner(view, count, checking)
+		view.SetCorner(true, checking == true, count, false)
+	end
+	-- Where things are on the stand-in ground of ui.mjs
+	local function at(w, h, x, y)
+		return Vector2.new(w * (0.08 + x * 0.34), h * (0.3 + y * 0.55))
+	end
+	local function squares(marks, w, h, from, count)
+		local dots = {}
+		for index = 1, count do
+			local middle = at(w, h, from + index * 0.17, 0.2)
+			for dx = -1, 1 do
+				for dy = -1, 1 do
+					table.insert(dots, {
+						Position = middle + Vector2.new(dx * 13, dy * 9),
+						Size = 11,
+						Color = Theme.Leaf,
+						Transparency = 0.3,
+						Square = true,
+					})
+				end
+			end
+		end
+		marks.SetDots(dots)
+	end
+	for _, screen in SCREENS do
+		local name, w, h, input = screen[1], screen[2], screen[3], screen[4]
+		local touch = input == "Touch"
+		-- A thing in hand that can't be paid: its key plans it
+		local poor = States.Village()
+		poor.Goods.Planks = 4
+		build(`plan_hold_{name}`, poor, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 2)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(poor, "Sawmill", "LeftShoulder", nil),
+				Status = "Built when the goods are there.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Plan it",
+				Keys = not touch,
+				Plan = true,
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+		end)
+		-- A row of houses being dragged
+		build(`plan_row_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			local card = CityFeed.Card(village, "House", "LeftShoulder", nil)
+			local cost, coins = KingdomSim.CostOf(village, "House")
+			card.Cost = CityWords.Cost(village, CityWords.StrokeCost(cost, 8), coins * 8)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = card,
+				Status = "8 in a row: 6 built now, 2 planned.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Row = touch,
+				Rowing = true,
+				Services = CityCheck.Services(village, { Market = true }),
+			})
+			local low = at(w, h, 0, 0.1)
+			marks.SetFootprint({
+				Low = low,
+				High = low + Vector2.new(44, 34),
+				Plate = false,
+				Good = true,
+				Text = "8 in a row",
+			})
+			squares(marks, w, h, 0.08, 4)
+		end)
+		-- A market in hand: the homes it would reach light up
+		build(`plan_market_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(village, "Market", "LeftShoulder", nil),
+				Status = if touch then "Tap where it goes, then build." else "Click where it goes.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Plan = true,
+				Reach = CityCheck.ReachText({ Homes = { 1, 2, 3, 4, 5, 6, 7, 8 }, Fresh = 5 }),
+			})
+			local low = at(w, h, 0.45, 0.45)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+			local homes, dots = {}, {}
+			for index = 1, 8 do
+				local where = at(w, h, 0.05 + (index - 1) % 4 * 0.24, if index > 4 then 0.85 else 0.05)
+				table.insert(homes, { Position = where, Look = "Focus" })
+			end
+			for index = 0, 14 do
+				table.insert(dots, {
+					Position = at(w, h, 0.03 + index * 0.066, 0.52),
+					Size = 7,
+					Color = Theme.Sky,
+					Transparency = 0.25,
+				})
+			end
+			marks.SetMarkers(homes)
+			marks.SetDots(dots)
+		end)
+		-- A house in hand: which services reach the spot
+		build(`plan_house_{name}`, kingdom, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = CityFeed.Card(kingdom, "House", "LeftShoulder", nil),
+				Status = if touch then "Tap where it goes, then build." else "Click where it goes. Drag for a row.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Build here",
+				Keys = not touch,
+				Plan = true,
+				Row = touch,
+				Services = CityCheck.Services(kingdom, { Market = true, Tavern = true, School = true }),
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(44, 34), Plate = false, Good = true })
+		end)
+		-- The list of plans
+		local planner = States.Village()
+		planner.Goods.Wood = 40
+		build(`plan_list_{name}`, planner, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 12)
+			view.SetMode("Plans")
+			local cost = CityWords.Cost(planner, { Wood = 120, Planks = 24 }, 60)
+			view.SetPlans({
+				Count = 12,
+				Waits = false,
+				Cost = cost,
+				Text = "Built one by one, as the goods come in.",
+			})
+			local signs = {}
+			for index = 1, 6 do
+				table.insert(signs, { Position = at(w, h, 0.1 + index * 0.13, 0.2), Look = "Plan" })
+			end
+			marks.SetMarkers(signs)
+		end)
+		-- A planned building's card
+		build(`plan_card_{name}`, planner, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 3)
+			view.SetMode("Plan")
+			local parts = CityWords.KindCost(planner, "Sawmill")
+			view.SetPlan({
+				Title = "Planned: Sawmill",
+				Text = `{CityWords.Missing(parts) or "We need 2 more planks."} Then it is built.`,
+				Cost = parts,
+				CanBuild = false,
+			})
+			marks.SetRing(at(w, h, 0.4, 0.4), 64, Theme.Honey)
+			marks.SetMarkers({
+				{ Position = at(w, h, 0.75, 0.15), Look = "Plan" },
+				{ Position = at(w, h, 0.9, 0.15), Look = "Plan" },
+			})
+		end)
+		-- A building's card, with Move; and the building in hand
+		build(`plan_move_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view)
+			corner(view, 0)
+			local building = village.Buildings[4]
+			view.SetMode("Building")
+			view.SetBuilding(CityFeed.Inspect(village, building, CityFeed.RepairWood(village, building), false))
+		end)
+		build(`plan_moving_{name}`, village, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0)
+			local card = CityFeed.Card(village, "Sawmill", "LeftShoulder", nil)
+			card.Name, card.Cost, card.Reason = "Move: Sawmill", {}, nil
+			card.Text, card.Flow, card.Workers = "Moving is free. It keeps all it has.", { From = {} }, nil
+			view.SetMode("Hold")
+			view.SetHold({
+				Card = card,
+				Status = if touch then "Tap where it goes, then put it down." else "Click where it goes.",
+				Good = true,
+				CanTurn = true,
+				CanPlace = true,
+				Place = "Put it here",
+				Keys = not touch,
+			})
+			local low = at(w, h, 0.3, 0.3)
+			marks.SetFootprint({ Low = low, High = low + Vector2.new(70, 56), Plate = false, Good = true })
+		end)
+		-- Check mode
+		local troubled = States.Village()
+		troubled.Buildings[2].Health = 0.2
+		States.Building(troubled, "House", "LeftShoulder", 12, 13)
+		States.Building(troubled, "Lantern", "LeftShoulder", 15, 9, { Progress = 0.4 })
+		build(`plan_check_{name}`, troubled, w, h, input, "LeftShoulder", "Place", function(view, marks)
+			corner(view, 0, true)
+			local report = CityCheck.Report(troubled, "LeftShoulder")
+			view.SetMode("Check")
+			view.SetCheck({ Title = "Check: Left Shoulder", Text = report.Text, Problems = report.Problems })
+			local signs = {}
+			for index, sign in report.Signs do
+				table.insert(signs, {
+					Position = at(w, h, 0.12 + (index - 1) % 4 * 0.24, if index > 4 then 0.75 else 0.2),
+					Look = sign.Look,
+					Icon = sign.Icon,
+				})
+			end
+			marks.SetMarkers(signs)
+		end)
+	end
+end
+
+-- Rock that is marked and out of reach: chalk squares stand in for what the picture draws on every mark, the locks
+-- are the screen's own. Once with the pick in hand, where the panel says it, and once without, where the line does.
+do
+	local Grid = Loader.Require("src/shared/Grid.luau")
+	local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
+	local Reach = ui("CityReach")
+	local id = "Chest"
+	local shape = Grid.Of(id)
+	local function rect(left, bottom, wide, high)
+		local cells = {}
+		for row = bottom, bottom + high - 1 do
+			for column = left, left + wide - 1 do
+				table.insert(cells, Grid.Cell(id, column, row))
+			end
+		end
+		return cells
+	end
+	local heart = GridConfig.Heart
+	-- The rock under the first cave, about as near as a phone shows it
+	local function middle(layout)
+		local free = layout.Free
+		local cell = 25
+		return function(at)
+			local column, row = Grid.At(id, at)
+			return Vector2.new(
+				free.X + free.W * 0.5 + (column - 17.5) * cell,
+				free.Y + free.H * 0.5 + 24 - (row - 25.5) * cell
+			)
+		end
+	end
+	local function chalk(marks, state, where)
+		local dots = {}
+		for _, cell in state.Marks[id] do
+			local at = where(cell)
+			table.insert(dots, { Position = at, Size = 23, Color = Theme.OnColor, Transparency = 0.72, Square = true })
+		end
+		marks.SetDots(dots)
+		marks.SetStuck(state, id, where)
+	end
+	-- A block of rock under the first cave that touches no room
+	local function island(state)
+		local cells = rect(12, 23, 4, 3)
+		for _, cell in rect(11, 22, 6, 5) do
+			assert(string.sub(state.Land[id].Cells, cell, cell) == "0", "no rock out of reach")
+		end
+		return cells
+	end
+	local far = States.New()
+	far.DigRate = 3
+	far.Marks = { [id] = island(far) }
+	local mixed = States.New()
+	mixed.DigRate = 3
+	mixed.Marks = { [id] = island(mixed) }
+	for row = 26, 28 do
+		for column = 10, 30 do
+			local cell = Grid.Cell(id, column, row)
+			if #mixed.Marks[id] < 12 + 29 and Grid.CanPaint(mixed, id, cell, "Dig") then
+				table.insert(mixed.Marks[id], cell)
+			end
+		end
+	end
+	-- The second row of them hangs on the first
+	for column = 19, 23 do
+		table.insert(mixed.Marks[id], Grid.Cell(id, column, 25))
+	end
+	print(
+		`  out of reach: "{CityWords.Digging(far)}" and "{CityWords.Digging(mixed)}", {Reach.Of(mixed).Stuck} of them`
+	)
+	for name, size in { phone = { 740, 360 }, small_phone = { 568, 262 } } do
+		local w, h = size[1], size[2]
+		build(`build_dig_stuck_{name}`, far, w, h, "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			view.SetPaint(CityFeed.Paint(far, "Dig", 0, nil, true, 2))
+			chalk(marks, far, middle(layout))
+		end)
+		build(`build_dig_some_stuck_{name}`, mixed, w, h, "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			view.SetPaint(CityFeed.Paint(mixed, "Dig", 0, nil, true, 2))
+			chalk(marks, mixed, middle(layout))
+		end)
+		build(`build_stuck_line_{name}`, far, w, h, "Touch", id, "Place", function(view, marks, layout, goal)
+			view.SetMode("Cards")
+			view.SetCards(CityFeed.Cards(far, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(far), nil)
+			view.SetDigging(CityWords.Digging(far))
+			chalk(marks, far, middle(layout))
+		end)
+		build(`build_some_stuck_line_{name}`, mixed, w, h, "Touch", id, "Place", function(view, marks, layout, goal)
+			view.SetMode("Cards")
+			view.SetCards(CityFeed.Cards(mixed, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(mixed), nil)
+			view.SetDigging(CityWords.Digging(mixed))
+			chalk(marks, mixed, middle(layout))
+		end)
+	end
+	-- As long as the line gets
+	build("build_long_line_small_phone", far, 568, 262, "Touch", id, "Place", function(view, marks, layout, goal)
+		view.SetMode("Cards")
+		view.SetCards(CityFeed.Cards(far, "Homes", id, goal.Kind), "Homes", CityWords.OpenGroups(far), nil)
+		view.SetDigging(
+			"Nobody can get to these 600 squares yet. Dig a way from a room. A floor under the Mushroom Cellar helps too."
+		)
+		chalk(marks, far, middle(layout))
+	end)
+	for name, size in { phone = { 740, 360 }, small_phone = { 568, 262 } } do
+		build(`build_dig_long_{name}`, far, size[1], size[2], "Touch", id, "Dig", function(view, marks, layout)
+			view.SetMode("Paint")
+			local paint = table.clone(CityFeed.Paint(far, "Dig", 0, nil, true, 2))
+			paint.Digging =
+				"Nobody can get to these 600 squares yet. Dig a way from a room. A floor under the Mushroom Cellar helps too."
+			view.SetPaint(paint)
+			chalk(marks, far, middle(layout))
+		end)
+	end
+	hud("hud_stuck_toast_phone", far, 740, 360, true, function(view)
+		view.Toast(CityWords.StrokeOutOfReach(far, id, far.Marks[id]), "Info", 1e6)
+	end)
+end
+
+-- The card of a found rune, one for each, and every picture a found place can have
+do
+	local task = require("@lune/task")
+	local Found, Icons = ui("FoundWords"), ui("Icons")
+	local Discoveries = Loader.Require("src/shared/Config/DiscoveryConfig.luau")
+	local Runes = Loader.Require("src/shared/Config/RuneConfig.luau")
+	local function card(name, id, w, h)
+		hud(name, village, w, h, true, function(view)
+			local found = Found.Discovery(id)
+			task.spawn(view.Celebrate, {
+				Over = found.Over,
+				Title = found.Title,
+				Sub = found.Sub,
+				Seconds = 1e6,
+				Color = found.Color,
+				Confetti = true,
+				Icon = found.Icon,
+			}, true)
+		end)
+	end
+	for id, rune in Runes do
+		card(`rune_{string.lower(id)}_phone`, rune.Discovery, 740, 360)
+	end
+	card("rune_runner_small_phone", Runes.Runner.Discovery, 568, 262)
+	card("found_waystone_phone", "WayFen", 740, 360)
+	card("found_mill_phone", "DrownedMill", 740, 360)
+	local ids = {}
+	for id in Discoveries do
+		table.insert(ids, id)
+	end
+	table.sort(ids, function(a, b)
+		return Discoveries[a].Order < Discoveries[b].Order
+	end)
+	local w, h = 740, 400
+	local box = root(w, h)
+	Kit.new(
+		"Frame",
+		{ Name = "Back", BackgroundColor3 = Theme.Paper, Size = roblox.UDim2.fromScale(1, 1), Parent = box }
+	)
+	for index, id in ids do
+		local column, row = (index - 1) % 8, (index - 1) // 8
+		local well = Kit.new("Frame", {
+			Name = id,
+			BackgroundColor3 = roblox.Color3.fromRGB(255, 226, 160),
+			Position = roblox.UDim2.fromOffset(14 + column * 90, 8 + row * 98),
+			Size = roblox.UDim2.fromOffset(64, 64),
+			ZIndex = 2,
+			Parent = box,
+		})
+		Kit.Corner(well, 16)
+		local holder = Kit.Box({
+			Name = "Icon",
+			Position = roblox.UDim2.fromScale(0.12, 0.12),
+			Size = roblox.UDim2.fromScale(0.76, 0.76),
+			Parent = well,
+		})
+		Icons.Draw(holder, Found.Discovery(id).Icon)
+		-- And small, as in a list
+		local small = Kit.Box({
+			Name = "Small",
+			Position = roblox.UDim2.fromOffset(14 + column * 90 + 66, 8 + row * 98 + 40),
+			Size = roblox.UDim2.fromOffset(20, 20),
+			ZIndex = 2,
+			Parent = box,
+		})
+		Icons.Draw(small, Found.Discovery(id).Icon)
+		Kit.Label({
+			Name = "Name",
+			Text = id,
+			TextSize = 11,
+			Position = roblox.UDim2.fromOffset(6 + column * 90, 8 + row * 98 + 66),
+			Size = roblox.UDim2.fromOffset(88, 14),
+			ZIndex = 2,
+			Parent = box,
+		})
+	end
+	shot("found_icons", box, w, h, "walk")
+end
 
 local out = process.args[1] or "/tmp/city_ui.json"
 fs.writeFile(out, serde.encode("json", shots))

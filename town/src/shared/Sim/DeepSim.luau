@@ -183,6 +183,21 @@ function DeepSim.HasReward(finds: number, level: number): boolean
 	return DeepSim.HasFind(finds, level, 1) and DeepSim.HasFind(finds, level, 2) and DeepSim.HasFind(finds, level, 3)
 end
 
+-- How strong a golem is in a fight, for the barred shafts
+function DeepSim.Might(power: { [string]: number }): number
+	return math.floor(power.Skin or 0) + math.floor(power.Fists or 0)
+end
+
+-- Whether the shaft down from a level is open to a golem. Its guardian leaves a find, which tells who has beaten it.
+function DeepSim.IsGateOpen(number: number, finds: number, power: { [string]: number }): boolean
+	local need, boss = DeepConfig.GateMight[number], DeepConfig.Levels[number].Boss
+	if need == nil or boss == nil then
+		return true
+	end
+	local find = DeepConfig.Mobs[boss].Find
+	return find == nil or DeepSim.HasFind(finds, number, find) or DeepSim.Might(power) >= need
+end
+
 -- `finds`: all three of a level make the golem a little stronger, in the Deep only.
 function DeepSim.StatsOf(power: { [string]: number }, finds: number?): Stats
 	local more: { [string]: number } = {}

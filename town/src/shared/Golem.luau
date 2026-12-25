@@ -6,6 +6,7 @@
 -- Model:ScaleTo resizes by itself.
 local Config = script.Parent.Config
 local GolemConfig = require(Config.GolemConfig)
+local GolemMeshData = require(Config.GolemMeshData)
 local GolemShape = require(Config.GolemShape)
 
 type Stone = GolemShape.Stone
@@ -13,6 +14,8 @@ type Kind = GolemConfig.Kind
 
 local Golem = {
 	Folder = "Golem", -- holds the shell, inside the host
+	Sculpted = "Sculpted", -- attribute of a shell made of meshes, and of each of its meshes
+	Lid = "Lid", -- attribute of the mesh that closes the cave of a grid: the grid's id
 	Detail = "Detail", -- attribute of the stones that only a golem near the camera shows; see Golem.ShowDetail
 }
 
@@ -214,6 +217,90 @@ local function remember(part: BasePart, stone: Stone, shut: CFrame, side: number
 	part:SetAttribute("OpenGone", not stays)
 end
 
+-- The sculpted body -------------------------------------------------------------------------------------------
+
+-- The meshes of a kind, if it has any and they are here
+local function meshesOf(kind: string): Instance?
+	local name = GolemConfig.Sculpted[kind]
+	local meshes = if name then script.Parent:FindFirstChild(name) else nil
+	return if meshes and meshes:FindFirstChild("UpperTorso") then meshes else nil
+end
+
+local waiting: { (kind: string) -> () } = {}
+
+-- Calls back when the meshes of a kind have arrived, so that bodies in plain stones can be dressed again
+function Golem.WhenSculpted(callback: (kind: string) -> ())
+	table.insert(waiting, callback)
+end
+
+-- The server hands over the meshes of a kind (SculptService)
+function Golem.AddMeshes(kind: string, meshes: Folder)
+	meshes.Name = GolemConfig.Sculpted[kind]
+	meshes.Parent = script.Parent
+	for _, callback in waiting do
+		task.spawn(callback, kind)
+	end
+end
+
+-- When each stone of the chest makes way, 0..1 - DoorSpan
+local OPENS: { [string]: number } = (function()
+	local names: { string } = {}
+	local far: { [string]: number } = {}
+	for name, data in GolemMeshData do
+		if string.sub(name, 1, 4) == "Door" then
+			table.insert(names, name)
+			far[name] = (data.At - GolemShape.SculptedOpens).Magnitude
+		end
+	end
+	table.sort(names, function(a, b)
+		return far[a] < far[b]
+	end)
+	local opens: { [string]: number } = {}
+	for index, name in names do
+		opens[name] = (index - 1) / math.max(1, #names - 1) * (1 - GolemConfig.DoorSpan)
+	end
+	return opens
+end)()
+
+local function addMeshes(model: Model, folder: Folder, meshes: Instance, scale: number, tint: number)
+	for name, data in GolemMeshData do
+		local template = meshes:FindFirstChild(name)
+		local holder, offset = carrier(model, data.On)
+		if template == nil or not template:IsA("BasePart") or holder == nil then
+			continue
+		end
+		local part = template:Clone()
+		local frame = offset * CFrame.new(data.At)
+		local opens = OPENS[name]
+		part.Name = name
+		part.Size = data.Size * scale
+		part.Color = shaded(Color3.new(1, 1, 1), math.min(0, tint)) -- the mesh brings its own colours
+		part.Material = Enum.Material.SmoothPlastic
+		part.Anchored, part.Massless, part.RootPriority = false, true, -127
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+		part.CastShadow = opens == nil
+		part:SetAttribute(Golem.Sculpted, true)
+		if opens then
+			local rim = Vector3.new(math.sign(data.At.X) * GolemShape.Door.Gone.X, data.At.Y, GolemShape.Door.Gone.Z)
+			part:SetAttribute("ShutAt", frame)
+			part:SetAttribute("ShutSize", data.Size)
+			part:SetAttribute("OpenAt", offset * CFrame.new(data.At:Lerp(rim, 0.3)))
+			part:SetAttribute("OpenSize", data.Size * 0.1)
+			part:SetAttribute("OpenGone", true)
+			part:SetAttribute("OpenFrom", opens)
+		elseif string.sub(name, 1, 3) == "Lid" then
+			part:SetAttribute(Golem.Lid, string.sub(name, 4))
+		end
+		local weld = Instance.new("Weld")
+		weld.Name = "Hold"
+		weld.C0 = scaled(frame, scale)
+		part.CFrame = holder.CFrame * scaled(frame, scale)
+		weld.Part0, weld.Part1 = holder, part
+		weld.Parent = part
+		part.Parent = folder
+	end
+end
+
 -- Dresses a body in stone; a shell it already has is replaced. `scale` is the body's size now, `kind` a key of
 -- GolemConfig.Kinds, `seed` makes one golem differ a little from the next.
 function Golem.Dress(model: Model, scale: number, kind: string, seed: number): Folder
@@ -315,7 +402,14 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 	end
 
 	local kindStones = GolemShape.Kinds[id] or GolemShape.Kinds[GolemConfig.Default]
-	for _, list in { GolemShape.Chest, GolemShape.Rim, kindStones, GolemShape.Face } do
+	local lists = { GolemShape.Chest, GolemShape.Rim, kindStones, GolemShape.Face }
+	local meshes = meshesOf(id)
+	if meshes then
+		folder:SetAttribute(Golem.Sculpted, true)
+		addMeshes(model, folder, meshes, scale, tint)
+		lists = { GolemShape.Sculpted }
+	end
+	for _, list in lists do
 		for _, stone in list do
 			local lean = (roll() - 0.5) * 9 -- the same on both sides
 			if stone.Pair then
@@ -327,7 +421,7 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 
 	model:SetAttribute("GolemKind", id)
 	if model:GetAttribute("ChestDoor") == nil then
-		model:SetAttribute("ChestDoor", GolemConfig.DoorAjar)
+		model:SetAttribute("ChestDoor", if meshes then GolemConfig.DoorAjarSculpted else GolemConfig.DoorAjar)
 	end
 	folder.Parent = model
 	return folder
@@ -341,6 +435,7 @@ export type DoorStone = {
 	OpenAt: CFrame,
 	OpenSize: Vector3,
 	Gone: boolean, -- not there at all while the doors are open
+	From: number?, -- a sculpted stone waits until the doors are this far open
 }
 
 -- The stones of both doors; an empty list while the shell is still arriving.
@@ -358,26 +453,33 @@ function Golem.Doors(shell: Instance): { DoorStone }
 				OpenAt = part:GetAttribute("OpenAt") :: any,
 				OpenSize = part:GetAttribute("OpenSize") :: any,
 				Gone = part:GetAttribute("OpenGone") == true,
+				From = part:GetAttribute("OpenFrom") :: any,
 			})
 		end
 	end
 	return list
 end
 
+-- How far one stone has made way when the doors are `open`
+function Golem.DoorShare(stone: DoorStone, open: number): number
+	local from = stone.From
+	return if from then math.clamp((open - from) / GolemConfig.DoorSpan, 0, 1) else open
+end
+
 -- `open` from 0 (stone has grown over the whole chest) to 1 (a hole with a broken rim). Only sizes and welds change, so
 -- the body does not notice.
 function Golem.SetDoors(stones: { DoorStone }, scale: number, open: number)
 	for _, stone in stones do
-		local gone = stone.Gone and open >= 1
-		stone.Part.Transparency = if gone then 1 else 0
-		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, open) * scale
-		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, open), scale)
+		local share = Golem.DoorShare(stone, open)
+		stone.Part.Transparency = if stone.Gone and share >= 0.999 then 1 else 0
+		stone.Part.Size = stone.ShutSize:Lerp(stone.OpenSize, share) * scale
+		stone.Weld.C0 = scaled(stone.ShutAt:Lerp(stone.OpenAt, share), scale)
 	end
 end
 
 -- Lowers the eyelids: 0 open, 1 closed. `frown` tilts them, in degrees: above 0 is cross.
 function Golem.SetLids(shell: Instance, scale: number, share: number, frown: number)
-	local lid = GolemShape.Lid
+	local lid = if shell:GetAttribute(Golem.Sculpted) then GolemShape.SculptedLid else GolemShape.Lid
 	for _, side in { -1, 1 } do
 		local part = shell:FindFirstChild(if side < 0 then "LidLeft" else "LidRight")
 		local weld = part and part:FindFirstChild("Hold")

@@ -506,6 +506,39 @@ function BattleSim.Winner(results: { { TownId: number, Points: number, Dealt: nu
 	return if best then best.TownId else nil
 end
 
+-- The order of the score list: most points first. `winner` stands on top whatever the points say, because a gemstone
+-- wins a round without any.
+function BattleSim.Ranking(fighters: { Types.Fighter }, winner: number?): { Types.Fighter }
+	local list = table.clone(fighters)
+	table.sort(list, function(a: Types.Fighter, b: Types.Fighter)
+		if (a.TownId == winner) ~= (b.TownId == winner) then
+			return a.TownId == winner
+		elseif a.Points ~= b.Points then
+			return a.Points > b.Points
+		end
+		return a.TownId < b.TownId
+	end)
+	return list
+end
+
+-- The hint to brace ------------------------------------------------------------------------------------------
+
+-- A blow that would knock out somebody with this much courage left, or send them flying. `damage` and `push` as the
+-- one who is hit would feel them unbraced.
+function BattleSim.BigBlow(damage: number, push: number, courage: number): boolean
+	return damage * RULES.BareShare >= courage or push >= RULES.BraceHint.FlyPush
+end
+
+-- Whether a player who took `braced` blows braced so far, and is `bracing` or not right now, is told to brace.
+function BattleSim.WantsBraceHint(braced: number, bracing: boolean): boolean
+	return not bracing and braced < RULES.BraceHint.Braces
+end
+
+-- `key`: the name of the key or gamepad button that braces; nil where the button on the screen is touched.
+function BattleSim.BraceHintText(key: string?): string
+	return if key then string.format(RULES.BraceHint.Keys, key) else RULES.BraceHint.Touch
+end
+
 -- Stone giants ------------------------------------------------------------------------------------------------
 
 -- 0 for the smallest town, 1 for the biggest.

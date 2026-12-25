@@ -30,8 +30,9 @@ local function write(list, part, at, night)
 		c, material = roblox.Color3.fromRGB(255, 160, 70), "Neon"
 	end
 	table.insert(list, {
-		shape = if part:IsA("WedgePart")
-			then "Wedge"
+		shape = if part:GetAttribute("Rock")
+			then part:GetAttribute("Rock")
+			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
 		size = { part.Size.X, part.Size.Y, part.Size.Z },
@@ -77,7 +78,7 @@ local function scene(options)
 			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
 		end
 	end
-	for _, item in Rig.Solve(model) do
+	for _, item in if options.Town then {} else Rig.Solve(model) do
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
@@ -99,6 +100,7 @@ local function scene(options)
 			Taken = taken,
 			Paved = options.Paved == true,
 			Stands = {},
+			Inner = { Found = {}, Heart = 3 },
 		}
 		for _, building in state.Buildings do
 			if building.Grid == id then
@@ -207,6 +209,8 @@ local makers = {
 	shut = { Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } },
 	empty = { Level = 4, Land = Maps.Empty },
 	marks = { Level = 4, Focus = "Chest", Marks = true },
+	-- Without the golem's own stones, at rest, for art/golem/render.py
+	town = { Level = 4, Detail = "Full", Moss = true, Paved = true, Town = true, Pose = Rig.Poses.Rest },
 }
 -- Only the scenes named after the folder, or all of them
 local scenes = {}

@@ -5,9 +5,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local CityReach = require(script.Parent.CityReach)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local Core = require(Shared.Sim.Kingdom.Core)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
@@ -413,18 +415,51 @@ function CityWords.Seconds(seconds: number): string
 	return `{math.ceil(seconds / 3600)} hours`
 end
 
--- What is still to be dug: "34 squares left, about 40 s". nil when nothing is.
-function CityWords.Digging(state: State): string?
-	local left = KingdomSim.MarkCount(state)
-	if left == 0 then
+-- What helps with marked rock that is out of reach, in a sentence.
+local function helps(count: CityReach.Count): string
+	if count.Far > 0 then
+		return "Dig a way from a room." .. (if count.Floor then ` A floor under the {count.Floor} helps too.` else "")
+	elseif count.Floor then
+		return `Put a floor under the {count.Floor} first.`
+	end
+	return count.Why or "That rock has to stay."
+end
+
+-- About marked rock that nobody can get to, all of what was counted: "Nobody can get to these 12 squares yet. Dig a
+-- way from a room." nil when some of it can be reached, or nothing is marked.
+function CityWords.OutOfReach(count: CityReach.Count): string?
+	if count.Stuck == 0 or count.Stuck < count.Marks then
 		return nil
 	end
+	local these = if count.Stuck == 1 then "this square" else `these {count.Stuck} squares`
+	return `Nobody can get to {these} yet. {helps(count)}`
+end
+
+-- The same about the cells of a stroke that just ended, as the land and the marks are now.
+function CityWords.StrokeOutOfReach(state: State, grid: GridId, cells: { number }): string?
+	return CityWords.OutOfReach(CityReach.Count(state, grid, cells))
+end
+
+-- What is still to be dug: "34 squares left, about 40 s". Only what the people can get to counts for the time; the
+-- rest is named for what it is. nil when nothing is marked.
+function CityWords.Digging(state: State): string?
+	local count = CityReach.Count(state)
+	if count.Marks == 0 then
+		return nil
+	end
+	local stuck = CityWords.OutOfReach(count)
+	if stuck then
+		return stuck
+	end
+	local left = count.Marks - count.Stuck
 	local rate = state.DigRate
 	local squares = plural(left, "square", "squares")
-	if rate and rate <= 0.001 then
-		return `{squares} left, but nobody is free to dig`
-	end
-	return if rate then `{squares} left, about {CityWords.Seconds(left / rate)}` else `{squares} left`
+	local more = if count.Stuck > 0 then ` Nobody can get to {count.Stuck} more yet.` else ""
+	local text = if rate and rate <= 0.001
+		then `{squares} left, but nobody is free to dig`
+		elseif rate then `{squares} left, about {CityWords.Seconds(left / rate)}`
+		else `{squares} left`
+	return if more ~= "" then `{text}.{more}` else text
 end
 
 -- The words beside a stroke: "12 cells of road" and what is missing for it.
@@ -464,8 +499,8 @@ function CityWords.Wonder(state: State, kind: string): number
 	return math.clamp((state.Culture[config.Culture] or 0) / math.max(1, config.CulturePoints or 1), 0, 1)
 end
 
--- Why a kind can't be built yet, whatever the place. nil when only a place is missing.
-function CityWords.Blocked(state: State, kind: string): string?
+-- Why a kind can't be built or planned, whatever it costs: too few people yet, one is enough, or a wonder still far off.
+function CityWords.Barred(state: State, kind: string): string?
 	local config = CityConfig[kind]
 	local most = CityWords.Most(state)
 	if most < config.People then
@@ -474,6 +509,15 @@ function CityWords.Blocked(state: State, kind: string): string?
 		return `You have a {config.Name}. One is enough!`
 	elseif config.Culture and CityWords.Wonder(state, kind) < 1 then
 		return `{math.floor(CityWords.Wonder(state, kind) * 100)}% there. {UiConfig.Cultures[config.Culture].How}`
+	end
+	return nil
+end
+
+-- Why a kind can't be built yet, whatever the place. nil when only a place is missing.
+function CityWords.Blocked(state: State, kind: string): string?
+	local barred = CityWords.Barred(state, kind)
+	if barred then
+		return barred
 	end
 	local parts = CityWords.KindCost(state, kind)
 	for _, part in parts do
@@ -639,6 +683,11 @@ local SERVICE_ICONS: { [string]: string } = {
 	Keep = "Castle",
 }
 
+-- A service's name and picture, by what it serves (CityConfig's Serves).
+function CityWords.Service(id: string): (string, string)
+	return serviceName(id), SERVICE_ICONS[id] or "Service"
+end
+
 function CityWords.NeedsOf(state: State, rank: Rank): { Need }
 	local config = PeopleConfig.Ranks[rank]
 	local met = state.Needs[rank] or {}
@@ -732,6 +781,7 @@ function CityWords.Rise(state: State, building: Building): Rise
 		local cost = CityWords.Cost(state, following.Cost, following.Coins)
 		local missing = if most < following.People
 			then `Grows further at {following.People} people. You had {most}.`
+			elseif building.Health < TownConfig.BrokenBelow then "It needs mending first."
 			else CityWords.Missing(cost)
 		return {
 			Can = missing == nil,
@@ -766,6 +816,83 @@ function CityWords.Rise(state: State, building: Building): Rise
 		Cost = cost,
 		Level = building.Level + 1,
 	}
+end
+
+-- A whole number as it is, anything else with one place: "3", "4.5".
+local function plain(value: number): string
+	return if math.abs(value - math.round(value)) < 0.05
+		then tostring(math.round(value))
+		else string.format("%.1f", value)
+end
+
+-- Which level a building has, of how many, and what the next one gives: only what the rules change for its kind.
+-- nil for a kind that never rises. Next is nil at the top.
+-- Brief says the same in a few words, for a card with a lot on it on a small screen (a Keep's).
+export type Grade = { Level: number, Of: number, Text: string, Next: string?, Brief: string? }
+function CityWords.Grade(building: Building): Grade?
+	local config = CityConfig[building.Kind]
+	local top = if building.Kind == "House" then #PeopleConfig.Order elseif config.Levels then #config.Levels + 1 else 1
+	if top <= 1 then
+		return nil
+	end
+	local level = math.clamp(building.Level, 1, top)
+	local grade: Grade = { Level = level, Of = top, Text = `Level {level} of {top}`, Next = nil }
+	if level >= top then
+		return grade
+	end
+	local gains: { string }, brief: { string } = {}, {}
+	if building.Kind == "House" then
+		local rank = PeopleConfig.Ranks[PeopleConfig.Order[level]]
+		local above = PeopleConfig.Ranks[PeopleConfig.Order[level + 1]]
+		local more = above.PerHouse - rank.PerHouse
+		local text = `a home for {above.PerHouse} {above.Name}`
+		if more > 0 then
+			text ..= `, {plural(more, "more person", "more people")}`
+		end
+		table.insert(gains, text .. ".")
+	else
+		-- The same building one level up, asked the way the rules ask
+		local higher = table.clone(building)
+		higher.Level = level + 1
+		local now, after = Core.Worth(building), Core.Worth(higher)
+		if config.Stock then
+			local more = config.Stock * (after - now)
+			table.insert(gains, `stores hold up to {plain(more)} more of each good.`)
+			table.insert(brief, `stores +{plain(more)}`)
+		end
+		if config.Serves and config.Range then
+			local more = config.Range * (after - now)
+			table.insert(gains, `reaches {plain(more)} {if more == 1 then "step" else "steps"} further.`)
+			table.insert(brief, `reach +{plain(more)}`)
+		end
+		if config.Soldiers then
+			local more = math.floor(config.Soldiers * after) - math.floor(config.Soldiers * now)
+			table.insert(gains, `room for {plural(more, "more soldier", "more soldiers")}.`)
+			table.insert(brief, `soldiers +{more}`)
+		elseif config.Defence then
+			-- Barracks never shoot, so their Defence is not counted
+			table.insert(gains, `arrows hit {plain(config.Defence * after)}, not {plain(config.Defence * now)}.`)
+			table.insert(brief, `arrows hit {plain(config.Defence * after)}`)
+		end
+		if building.Kind == "Keep" and level + 1 == TownConfig.Kingdom.CastleKeepLevel then
+			table.insert(gains, "castle rank +1.")
+			table.insert(brief, "castle rank +1")
+		end
+		if config.Upkeep > 0 then
+			-- Upkeep is paid once for every level
+			table.insert(gains, `upkeep +{plain(config.Upkeep)} a minute.`)
+			table.insert(brief, `upkeep +{plain(config.Upkeep)}`)
+		end
+	end
+	if #gains == 0 then
+		return grade
+	end
+	for index, gain in gains do
+		gains[index] = if index == 1 then gain else string.upper(string.sub(gain, 1, 1)) .. string.sub(gain, 2)
+	end
+	grade.Next = "Next: " .. table.concat(gains, " ")
+	grade.Brief = if #brief > 0 then `Next: {table.concat(brief, ", ")}.` else nil
+	return grade
 end
 
 function CityWords.HouseRank(building: Building): Rank

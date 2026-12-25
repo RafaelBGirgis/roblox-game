@@ -36,7 +36,8 @@ export type Panel = {
 	KeyWidth: number,
 }
 
-export type Ride = { Current: number, Deepest: number, CanGoDown: boolean }
+-- Gate: what still bars the way to the level after Deepest
+export type Ride = { Current: number, Deepest: number, CanGoDown: boolean, Gate: string? }
 export type Stop = "Here" | "Go" | "Locked" | "Camp" -- Camp: only from there
 
 local DeepLayout = {}

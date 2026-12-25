@@ -190,6 +190,10 @@ touch dug space, oldest first: `KingdomState.DigRate` cells per second (shown to
 limbs. The first 40 cells of a new kingdom go at 6 a second; later about 0.5 to 4 a second. The rest goes on while the player builds elsewhere, and while
 they are away. `Digging: { Grid, Cell, Share }?` is the cell being worked on now. A cell that is done gives what it hid and is told as the event
 "Painted" with Id "Dig" (Grid, Cells), several at once. Marks are allowed on rock that touches nothing yet, but only where Grid.CanDig would allow it once reached.
+Marks that the digging never comes to (no way of marks leads there from a room, or the rock holds up a building) stay marked: `Ui/CityReach` finds them as
+the rules would (flood from the marks that Grid.CanPaint lets be dug now, through the marks beside them; tests/ui_run compares it with KingdomSim.Step), the
+line that counts what is left says "Nobody can get to these 12 squares yet. Dig a way from a room." and counts only the others for its time, a stroke of
+nothing else is told so at once, and they wear small red locks over the chalk (`CityUiConfig.StuckSigns` at most).
 
 **Tools** are now "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear".
 
@@ -204,3 +208,67 @@ Speed grows with the root of the size (RunSpeed 58 to 108), so a giant feels hea
 4..14 onto 8..14 (`BattleConfig.Rules.Size`), which is exactly twice the old 4..7. The isle, reach, pushes, shots and speeds are twice as big
 too, so a fight keeps its old length and balance. `BodyService:HoldScale(player, scale, true)` sets such a size at once, before a teleport.
 The Deep holds everybody at 4. Old Moss is 8 (`WorldConfig.OldMoss.Scale`).
+
+## City planning
+
+Rafael, 2026-12-25: "have it so that the city planning can be done in a good way". The aim: a player lays out a street or a
+quarter in a few strokes, sees beforehand whether it will work, and can change their mind for free. Simple at the start: a
+new player sees none of the extra keys until they are useful (`CityUiConfig`, by how many people have ever lived here).
+
+### Plans (rules)
+- `KingdomState.Plans: { Plan }?`, `Plan = { Id: number, Kind: string, Grid: GridId, Plot: number, Turn: number }`, in the order they were
+  planned, at most `TownConfig.Kingdom.Planning.MostPlans` (60); nil when there are none. `Id` comes from `NextId`, and the building
+  that is made of a plan keeps it. `PlansWait: boolean?` true = laid out only, nothing is built yet (nil otherwise).
+- A plan costs nothing. It needs room as a building does (`Grid.Fits`, other plans count as taken) and a kind that is open by
+  people and culture (`OnlyOne` counts plans too). Goods and coins don't matter.
+- `KingdomSim.Step` builds plans in order, at most one each `Planning.Seconds` (1). A plan that can't be paid yet keeps what it
+  waits for: later ones go first only if they leave enough of every good and coin it needs. What a later plan does not cost itself
+  never holds it up. A plan whose price the stores can't hold yet saves up for nothing, so it does not block the storehouse behind it.
+  What the player builds or paints by hand does not wait, and plans are not in its way.
+- A plan that has no room any more (something else was built, moved or painted there, or the one Keep there may be was built
+  elsewhere) goes away at the next step with an event `PlanLost` (Id = Kind, Grid, Cells = { its plot }, Amount = its Id).
+- Plans are saved (a broken entry in a save is dropped, a doubled Id is given anew) and sent only to their own player: with every
+  patch of view "Mine" (`Cleared` when the last one is gone), never with view "Theirs", and the whole state for the others is
+  `KingdomPatch.Outside(state)`, without them. While the player is away a long time (`SaveConfig.AwayFromSeconds`) the people begin
+  every plan the stores pay for, in order, and it is nearly done like other sites; after a short time the first step does it.
+- `KingdomSim.CanPlan(state, kind, grid, plot, turn): (boolean, string?)`
+- `KingdomSim.Plan(state, kind, grid, plots, turn, now): (built: number, planned: number, reason: string?)`: a row of up to
+  `Planning.MostRow` (12) plots at once; a longer one is refused whole. With `now`, each is built if it can be paid at this moment and
+  planned if not; else all are planned. `reason` is the first reason why some of them could be neither.
+- `KingdomSim.Unplan(state, ids: { number }?): number`; without ids all of them.
+- `KingdomSim.SetPlansWait(state, wait: boolean)`
+
+### Moving (rules)
+- `KingdomSim.CanMove(state, id, grid, plot, turn): (boolean, string?)`, `KingdomSim.Move(...)`, the same results. Free, at any time, also to
+  another district, for buildings and sites. Id, level, health, progress, rise, soldiers and people stay. The building itself does not
+  count as being in the way; everything else that `Build` asks of a place is asked (open district, sky or rock, a gate's road, a
+  dock's water). Plans are not in the way and are lost under it. Where it stands already is no move. Event `Moved` (BuildingId, Grid).
+  For caves: only where it fits without digging first; the turn is 0 there.
+- Whom the services reach is right at the next step (`Layout.Moved`), without looking up the whole town again.
+
+### Seeing what a place is worth (rules, pure and cheap, no change to the state)
+- `KingdomSim.Cover(state, kind, grid, plot, turn, moving: number?): { Homes: { number }, Fresh: number }` for kinds with `Serves` and
+  `Range`: ids of the homes it would reach along the roads from there, in rising order, and how many of them no service of that
+  sort reaches yet (sites count as services). `moving`: the Id of the building in the hand when one is being moved; it then does not
+  count as already serving. Empty where no road joins the place to the town, as the real building would reach nobody.
+- `KingdomSim.Around(state, grid, plot, turn): { [string]: boolean }` for a house there: which services (`Serves`) would reach it.
+- Both look along the roads once (`Grid.NearFrom`, `Grid.NearSome`): under 1 ms on average and about 2 ms at most in a town of 370
+  buildings in the luau CLI; the first call after land or buildings changed takes about 6 ms, because Grid looks at all roads again.
+
+### Remotes (all rate limited and checked)
+- `Plan(kind, grid, plots: { number }, turn, now: boolean)`, `Unplan(ids: { number }?)`, `PlansWait(wait: boolean)`, `Move(buildingId, grid, plot, turn)`.
+  Refusals come as `Notify` "Bad" as for `Build`; a row of which only a part could be laid out comes with the reason as "Info".
+  Not during a fight or in the Deep, as `Build`.
+
+### Screens
+- With a thing in hand: "Build here"; if it can't be paid, the same key is "Plan it: built when the goods are there". From `CityUiConfig.PlanFrom` people a second key "Plan" lays it out without building.
+- Rows: homes and small things. With the mouse: press and drag. On touch: a "Row" key on the card, then drag. All of them are seen before the finger lifts, with their number and price. A row follows the road or a straight line, doors to the road.
+- Planned buildings are seen as pale sites with a sign, and have a card: cancel, build now. The list "12 planned", with "Build them" / "Wait" and "Clear plans", is on the build screen when there are any.
+- A building's card has a "Move" key: the building goes into the hand, the next tap puts it down, Back leaves it where it was.
+- Holding a service: homes it would reach light up, and the card says "Reaches 8 homes, 5 of them new". Holding a house: the card shows which services reach the spot.
+- "Check" key: signs over every building of the district: fine, slow (and what it lacks), standing still, broken; and a line with the three worst problems, each leading to its place.
+- Undo and redo also for building, planning and moving.
+- Keys of the planning screens (tests/ui_play plays them): Return, Space or gamepad A held down with a home or small thing in hand draws a
+  row while the mouse or the cross moves on, and lays it out when let go (let go on the spot: one, as ever; Backspace or B drops the row).
+  C or the right stick's click (ButtonR3): check mode on and off. T: take the building whose card is open in hand to move it (no gamepad key:
+  the card's Move key). L or the left stick's click (ButtonL3): with a thing in hand lay it out as a plan, with empty hands open the list of plans.

@@ -6,6 +6,8 @@ local Core = require(script.Parent.Core)
 local Expeditions = require(script.Parent.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local Inner = require(script.Parent.Parent.Parent.Inner)
+local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Layout)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
@@ -135,10 +137,14 @@ local function gather(state: KingdomState, memory: Core.Memory, sensors: Types.S
 	if rain > 0 then
 		bring(state, memory, "Water", rain)
 	end
+	-- Springs, glow gardens and root halls that were dug into (INNER.md)
+	for good, amount in Inner.Yields(state) do
+		bring(state, memory, good, amount * minutes)
+	end
 	local gathering: any = sensors.Gathering
 	local by = if gathering then (KINGDOM.Gather :: any)[gathering] else nil
 	if by then
-		local share = runed(state, "Gatherer")
+		local share = runed(state, "Gatherer") * HamletRules.SafeShare(sensors.GatherShare)
 		for good, amount in by :: { [string]: number } do
 			bring(state, memory, good, amount * minutes * share)
 		end
@@ -364,7 +370,9 @@ function Economy.Step(
 		end
 		if makes then
 			local good = makes.Good
-			local bonus = Economy.Bonus(building.Kind, building.Grid) * (gifts[Core.GiftGoods[good]] or 1)
+			local bonus = Economy.Bonus(building.Kind, building.Grid)
+				* Inner.WorkAt(state, building.Kind, building.Grid, building.Plot)
+				* (gifts[Core.GiftGoods[good]] or 1)
 			local rate = makes.PerMinute * bonus * minutes
 			local room = math.max(0, state.Limits[good] - state.Goods[good])
 			if config.Uses == nil then
@@ -428,7 +436,9 @@ function Economy.Step(
 		building.Work = math.floor(work * got * 100 + 0.5) / 100
 		local makes = config.Makes
 		if makes then
-			local bonus = Economy.Bonus(building.Kind, building.Grid) * (gifts[Core.GiftGoods[makes.Good]] or 1)
+			local bonus = Economy.Bonus(building.Kind, building.Grid)
+				* Inner.WorkAt(state, building.Kind, building.Grid, building.Plot)
+				* (gifts[Core.GiftGoods[makes.Good]] or 1)
 			local made = makes.PerMinute * bonus * work * got * minutes
 			bring(state, memory, makes.Good, made)
 		end

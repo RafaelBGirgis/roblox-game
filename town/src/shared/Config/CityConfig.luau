@@ -472,7 +472,7 @@ local CityConfig: { [string]: Entry } = {
 		{ Bricks = 16, Planks = 16 },
 		80,
 		"Crafters want their children to read.",
-		{ Serves = "School", Range = 65, Tier = "Crafters", Workers = 2, Upkeep = 3 }
+		{ Serves = "School", Range = 66, Tier = "Crafters", Workers = 2, Upkeep = 3 }
 	),
 	Springs = entry(
 		"Services",
@@ -564,6 +564,7 @@ local CityConfig: { [string]: Entry } = {
 			Tier = "Guildfolk",
 			Workers = 6,
 			Range = 150,
+			Stock = 80, -- a third more than a Storehouse: its vaults are what the late levels are for
 			Defence = 8,
 			MaxLevel = 6,
 			Upkeep = 8,

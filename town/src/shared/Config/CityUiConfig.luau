@@ -71,6 +71,8 @@ local CityUiConfig = {
 	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
+	StuckSigns = 40, -- marked rock that nobody can get to wears a sign: on so many cells at most, spread over all of them
+	StuckSignPixels = 15,
 
 	-- The first minutes
 	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained
@@ -92,6 +94,14 @@ local CityUiConfig = {
 	AllGoodsFrom = 8, -- before, the bar holds only water, wood and food
 	CastleFrom = 90,
 	LockedShown = 2, -- cards that can't be built yet, for each group
+	PlanFrom = 12, -- the Plan key, and rows of homes and small things
+	CheckFrom = 10, -- the Check key
+
+	-- City planning
+	CoverEvery = 0.1, -- seconds between two looks at what a place reaches (KingdomSim.Cover and Around)
+	ProblemsShown = 3, -- keys in the line of check mode
+	PlanProgress = 0.02, -- how far along the picture draws a plan: a pale site
+	HomesLit = 40, -- homes that light up for a service at most
 
 	-- Goods
 	LowShare = 0.1, -- of the limit

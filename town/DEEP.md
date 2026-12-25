@@ -17,6 +17,8 @@ The mine under the island, planned in KINGDOM.md. It is joined with the kingdom.
 - Sites are landmarks to strike (Loot, Stun, Heal, Lamp, Calm, Burst, Wake) or only to look at. A site with `All` does more
   once every one of its kind has been struck. Mobs do not enter a lamp's light; one caught in it walks out.
 - The Nook is a secret room behind a wall that breaks.
+- The shaft down is barred until the guardian of the level has fallen once (its find tells) or the golem has enough might, Thick Skin
+  and Heavy Fists together (`DeepConfig.GateMight`, `DeepSim.IsGateOpen`). `Totals.Deepest` from before still counts.
 - Three finds per level, saved as bits in `Totals.Finds` and shown on the camp's shelf. All three of a level give its
   `Reward`, a lasting bonus that counts only in the Deep.
 

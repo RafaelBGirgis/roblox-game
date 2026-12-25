@@ -305,6 +305,37 @@ local function canBeHit(from: Entry, to: Entry): boolean
 	return from ~= to and to.Host ~= nil and to.View.Status == "Fighting"
 end
 
+-- Tells a player that a big blow is coming, see BattleSim.BigBlow. `seconds` until it lands.
+local function warnOf(from: Entry, to: Entry, move: Types.BattleMove, seconds: number)
+	if phase ~= "Round" or to.Player == nil or not canBeHit(from, to) then
+		return
+	end
+	local distance = flat(to.Position - from.Position).Magnitude
+	local damage, push = 0, 0
+	if move == "Shove" then
+		damage, push = BattleSim.ShoveDamage(from.Loadout), RULES.Shove.Push * from.Loadout.Shove
+	elseif move == "Stomp" then
+		local reach = BattleSim.Reach(RULES.Stomp.Range, from.Scale, to.Scale)
+		if distance > reach then
+			return
+		end
+		damage, push = BattleSim.StompDamage(from.Loadout, distance / reach), RULES.Stomp.Push
+	elseif move == "Volley" then
+		for _, shot in from.Loadout.Shots do
+			damage += shot.Damage
+			push = math.max(push, shot.Push)
+		end
+	else
+		return
+	end
+	local balance = BattleSim.Underdog(BattleSim.FinishedCount(from.State), BattleSim.FinishedCount(to.State))
+	damage *= from.Power * balance
+	push *= BattleSim.PushFactor(from.Scale, to.Scale, false)
+	if BattleSim.BigBlow(damage, push, to.View.Courage) then
+		report({ Kind = "Warn", From = from.View.TownId, To = to.View.TownId, Reason = move, Seconds = seconds })
+	end
+end
+
 local function shove(entry: Entry, aim: Vector3)
 	local rule = RULES.Shove
 	report({ Kind = "Shove", From = entry.View.TownId })
@@ -472,6 +503,11 @@ local function act(entry: Entry, move: Types.BattleMove, aim: Vector3, holding: 
 	elseif move == "Stomp" then
 		entry.StompAt = now + RULES.Stomp.WindUp
 		report({ Kind = "Stomp", From = view.TownId })
+		for _, other in entries do
+			if other.Player and canBeHit(entry, other) then
+				warnOf(entry, other, "Stomp", RULES.Stomp.WindUp)
+			end
+		end
 	else
 		volley(entry, level, aim.Y, now)
 	end
@@ -1034,6 +1070,15 @@ function BattleService:Changed(townId: number)
 	if entry then
 		entry.Loadout = BattleSim.Refresh(entry.State, entry.View)
 		stateDue = true
+	end
+end
+
+-- For RivalService: this stone giant will make `move` against that fighter in `seconds`. Players get a warning when
+-- it is a big blow.
+function BattleService:Warn(townId: number, target: number, move: Types.BattleMove, seconds: number)
+	local from, to = byTown[townId], byTown[target]
+	if from and to then
+		warnOf(from, to, move, seconds)
 	end
 end
 

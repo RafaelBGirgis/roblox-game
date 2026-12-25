@@ -115,6 +115,16 @@ function builders.FrostcrownEmber(folder: Folder, deed: Types.Deed, _dice: Kit.D
 		{ Name = "PitEmber", Material = Enum.Material.Neon }
 	)
 
+	-- A tripod with a kettle over it and two puffs of smoke, so that the pit is seen from down the valley. 6 parts.
+	local peak = foot + Vector3.new(0, 30, 0)
+	for index = 1, 3 do
+		local angle = index * math.pi * 2 / 3 + 0.5
+		Kit.Beam(folder, foot + Vector3.new(math.cos(angle) * 13, 0, math.sin(angle) * 13), peak, 1.4, WOOD)
+	end
+	Kit.Ball(folder, foot + Vector3.new(0, 15, 0), 4.5, RED)
+	Kit.Ball(folder, peak + Vector3.new(2, 8, 1), 5, Palette.Cloud, { Transparency = 0.3 })
+	Kit.Ball(folder, peak + Vector3.new(6, 19, 3), 7, Palette.Cloud, { Transparency = 0.45 })
+
 	-- The hut in its block of ice. 11 parts.
 	local hut = deed.Steps[2]
 	local base = footAt(hut.X + 38, hut.Z - 6, 13)

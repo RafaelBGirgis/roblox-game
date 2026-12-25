@@ -23,6 +23,15 @@ export type Building = {
 	Rise: number?, -- House only: 0..1 on the way to asking for the next level; at 1 the player may raise it
 }
 
+-- A building the player wants, built by the people when the goods are there (KINGDOM.md, "City planning")
+export type Plan = {
+	Id: number, -- from NextId; the building keeps it
+	Kind: string, -- key of CityConfig
+	Grid: GridId,
+	Plot: number,
+	Turn: number,
+}
+
 export type Expedition = {
 	Id: number,
 	Place: string, -- key of ExpeditionConfig.Places
@@ -32,6 +41,10 @@ export type Expedition = {
 	Brings: Goods, -- decided when it sets out
 }
 
+-- What is known of the inside of the golem (INNER.md, Shared/Inner): the hidden places that were found, by their key, the
+-- heart's level 0..5, and the heart shards found so far
+export type Inner = { Found: { [string]: boolean }, Heart: number, Shards: number }
+
 export type KingdomState = {
 	Version: number,
 	TownId: number, -- UserId, or a negative number for a giant without a player
@@ -40,8 +53,11 @@ export type KingdomState = {
 	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked
 	DigRate: number?, -- cells per second right now
 	Digging: { Grid: GridId, Cell: number, Share: number }?, -- the cell they work on
+	Inner: Inner?, -- nil until something was found
 	Open: { [GridId]: boolean },
 	Buildings: { Building },
+	Plans: { Plan }?, -- in the order they were planned; nil when there are none. Only the town's own player hears of them
+	PlansWait: boolean?, -- true = laid out only: nothing of it is built until the player says so
 	Goods: Goods,
 	Limits: Goods,
 	Rates: { [string]: { In: number, Out: number } }, -- per minute, smoothed
@@ -70,6 +86,7 @@ export type KingdomState = {
 	Festivals: { [string]: number },
 	Festival: string?,
 	Discoveries: { [string]: boolean },
+	Helped: { [string]: number }, -- region → deeds done there (HamletRules); a region without any is missing
 	Golem: string,
 	MostPeople: number,
 	Totals: { [string]: number }, -- Quakes, FriendSeconds, NightSeconds, Visitors, Mined, MobsBeaten, Deepest,
@@ -79,7 +96,9 @@ export type KingdomState = {
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
 -- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "WantsRise" (BuildingId: its people ask for the next
--- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind.
+-- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
+-- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
+-- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).
 export type KingdomEvent = {
 	Kind: string,
 	Amount: number?,

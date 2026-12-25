@@ -510,13 +510,200 @@ return function(h)
 		check(string.find(reason, "bricks"), reason)
 		expect(state.Goods.Bricks).toBe(0)
 		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(3)
-		close(state.Goods.Bricks, 3 * KINGDOM.WallBack, 3)
+		close(state.Goods.Bricks, 3 * KINGDOM.Paint.Wall.Bricks * KINGDOM.PaintBack, 3)
 		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Water")).toBe(8)
 		local none, why = KingdomSim.Paint(state, "Crown", { 20 }, "Road")
 		check(none == 0 and why)
 		expect(KingdomSim.Paint(state, "Chest", { 0, -1, 1.5, 9999 }, "Dig")).toBe(0)
 		expect((KingdomSim.Paint(state, "Nowhere", { 1 }, "Dig"))).toBe(0)
 		expect((KingdomSim.Paint(state, "Chest", { 1 }, "Paint"))).toBe(0)
+	end)
+
+	-- All goods, to see that nothing came or went
+	local function goodsOf(state)
+		return table.clone(state.Goods)
+	end
+	local function sameGoods(state, before, what)
+		for good, amount in before do
+			check(state.Goods[good] == amount, `{what}: {good} is {state.Goods[good]}, was {amount}`)
+		end
+	end
+	local function shoulderRow(row, first, last)
+		local cells = {}
+		for column = first, last do
+			table.insert(cells, Grid.Cell("LeftShoulder", column, row))
+		end
+		return cells
+	end
+
+	test("what is cleared or painted over gives its price back: undo and redo cost nothing", function()
+		expect(KINGDOM.PaintBack).toBe(1)
+		local state = fresh()
+		toShoulder(state)
+		local road, wall = KINGDOM.Paint.Road.Wood, KINGDOM.Paint.Wall.Bricks
+		check(state.Limits.Wood >= 40 and state.Limits.Bricks >= 20, "room in the stores")
+		state.Goods.Wood, state.Goods.Bricks = 40, 20
+		local before = goodsOf(state)
+		local row = shoulderRow(17, 9, 14) -- level ground, where water may be painted too
+		-- Paint, undo, redo, undo: as the Undo and Redo keys do it
+		for round = 1, 3 do
+			expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
+			expect(state.Goods.Wood).toBe(40 - 6 * road)
+			expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(6)
+			sameGoods(state, before, `round {round}`)
+		end
+		-- Painted over: the road's wood comes back for the wall, and the wall's bricks for the road
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Wall")).toBe(6)
+		expect(state.Goods.Wood).toBe(40)
+		expect(state.Goods.Bricks).toBe(20 - 6 * wall)
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Water")).toBe(6)
+		sameGoods(state, before, "water over walls")
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Wall")).toBe(6)
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
+		expect(state.Goods.Bricks).toBe(20)
+		expect(state.Goods.Wood).toBe(40 - 6 * road)
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(6)
+		sameGoods(state, before, "all of it away")
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(0)
+		sameGoods(state, before, "nothing for free ground")
+		-- Uneven amounts stay what they were, too
+		state.Goods.Wood, state.Goods.Bricks = 12.3, 7.7
+		for _ = 1, 20 do
+			KingdomSim.Paint(state, "LeftShoulder", row, "Road")
+			KingdomSim.Paint(state, "LeftShoulder", row, "Wall")
+			KingdomSim.Paint(state, "LeftShoulder", row, "Clear")
+		end
+		close(state.Goods.Wood, 12.3, 9)
+		close(state.Goods.Bricks, 7.7, 9)
+		check(state.Goods.Wood <= 12.3 + 1e-12 and state.Goods.Bricks <= 7.7 + 1e-12, "not a crumb more")
+	end)
+
+	test("a road that is moved is paid out of what the old one gives back", function()
+		local state = fresh()
+		toShoulder(state)
+		local road = KINGDOM.Paint.Road.Wood
+		local old, new = shoulderRow(4, 3, 6), shoulderRow(6, 3, 6)
+		state.Goods.Wood = 4 * road
+		expect(KingdomSim.Paint(state, "LeftShoulder", old, "Road")).toBe(4)
+		expect(state.Goods.Wood).toBe(0)
+		local none, why = KingdomSim.Paint(state, "LeftShoulder", new, "Road")
+		check(none == 0 and string.find(why, "wood"), why)
+		expect(KingdomSim.CanPaint(state, "LeftShoulder", new[1], "Road")).toBe(false)
+		expect(KingdomSim.Paint(state, "LeftShoulder", old, "Clear")).toBe(4)
+		expect(state.Goods.Wood).toBe(4 * road)
+		expect(KingdomSim.CanPaint(state, "LeftShoulder", new[1], "Road")).toBe(true)
+		expect(KingdomSim.Paint(state, "LeftShoulder", new, "Road")).toBe(4)
+		expect(state.Goods.Wood).toBe(0)
+		-- A wall over it without wood: the road's wood comes back
+		state.Goods.Bricks = 4
+		expect(KingdomSim.Paint(state, "LeftShoulder", new, "Wall")).toBe(4)
+		expect(state.Goods.Wood).toBe(4 * road)
+		expect(state.Goods.Bricks).toBe(0)
+	end)
+
+	test("full stores take no more than they hold when a road is cleared", function()
+		local state = fresh()
+		toShoulder(state)
+		local row = shoulderRow(4, 3, 8)
+		local limit = state.Limits.Wood
+		state.Goods.Wood = limit
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
+		state.Goods.Wood = limit - 1
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(6)
+		expect(state.Goods.Wood).toBe(limit)
+		-- More than the stores hold stays as it is
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Road")).toBe(6)
+		state.Goods.Wood = limit + 50
+		expect(KingdomSim.Paint(state, "LeftShoulder", row, "Clear")).toBe(6)
+		expect(state.Goods.Wood).toBe(limit + 50)
+	end)
+
+	test("what was there at birth is never worth anything", function()
+		local state = fresh()
+		toShoulder(state)
+		-- The first street: free roads, with the way into the chest at its end
+		local street, way = {}, nil
+		for _, path in GridConfig.Paths do
+			if path.Grid == "LeftShoulder" then
+				for row = path.Bottom, path.Top do
+					for column = path.Left, path.Right do
+						local cell = Grid.Cell("LeftShoulder", column, row)
+						if Grid.IsWay("LeftShoulder", cell) then
+							way = cell
+						else
+							table.insert(street, cell)
+						end
+					end
+				end
+			end
+		end
+		check(#street >= 5 and way, "the first street")
+		for _, cell in street do
+			expect(string.sub(Grid.Start("LeftShoulder"), cell, cell)).toBe("r")
+			expect(next(KingdomSim.PaintCost("Road", "LeftShoulder", cell))).toBe(nil)
+			expect(next(KingdomSim.PaintBack("LeftShoulder", cell, "r"))).toBe(nil)
+		end
+		expect(KingdomSim.PaintCost("Road", "LeftShoulder", Grid.Cell("LeftShoulder", 3, 4)).Wood).toBe(
+			KINGDOM.Paint.Road.Wood
+		)
+		state.Goods.Wood, state.Goods.Bricks = 0, #street
+		local before = goodsOf(state)
+		for round = 1, 3 do
+			expect(KingdomSim.Paint(state, "LeftShoulder", street, "Clear")).toBe(#street)
+			sameGoods(state, before, `round {round}: cleared`)
+			-- Laid again without wood: it costs nothing either
+			expect(KingdomSim.Paint(state, "LeftShoulder", street, "Road")).toBe(#street)
+			sameGoods(state, before, `round {round}: laid again`)
+		end
+		-- A wall over it is paid for and comes back; the road under it never does
+		expect(KingdomSim.Paint(state, "LeftShoulder", street, "Wall")).toBe(#street)
+		expect(state.Goods.Wood).toBe(0)
+		expect(state.Goods.Bricks).toBe(0)
+		expect(KingdomSim.Paint(state, "LeftShoulder", street, "Water")).toBe(#street)
+		expect(KingdomSim.Paint(state, "LeftShoulder", street, "Road")).toBe(#street)
+		expect(KingdomSim.Paint(state, "LeftShoulder", street, "Clear")).toBe(#street)
+		expect(KingdomSim.Paint(state, "LeftShoulder", street, "Road")).toBe(#street)
+		sameGoods(state, before, "after walls and water")
+		expect(Grid.Start("LeftShoulder")).toBe(state.Land.LeftShoulder.Cells)
+		-- The way itself cannot be touched
+		expect(KingdomSim.Paint(state, "LeftShoulder", { way }, "Clear")).toBe(0)
+		sameGoods(state, before, "the way")
+	end)
+
+	test("a floor gives its wood back once, and the cave under it is worth nothing", function()
+		local state = fresh()
+		local floor = KINGDOM.Paint.Floor.Wood
+		-- Open ground of the first cave, beside the heart
+		local cells = {}
+		for column = GridConfig.Heart.Left - 3, GridConfig.Heart.Left - 1 do
+			local cell = Grid.Cell("Chest", column, GridConfig.Start.Row)
+			check(string.sub(state.Land.Chest.Cells, cell, cell) == "1" and not Grid.IsHeart("Chest", cell), "open")
+			table.insert(cells, cell)
+		end
+		state.Goods.Wood = 10
+		local before = goodsOf(state)
+		for round = 1, 3 do
+			expect(KingdomSim.Paint(state, "Chest", cells, "Floor")).toBe(3)
+			expect(state.Goods.Wood).toBe(10 - 3 * floor)
+			expect(KingdomSim.Paint(state, "Chest", cells, "Clear")).toBe(3)
+			sameGoods(state, before, `round {round}`)
+			expect(KingdomSim.Paint(state, "Chest", cells, "Clear")).toBe(0)
+			sameGoods(state, before, `round {round}: open ground`)
+		end
+		for _, cell in cells do
+			expect(string.sub(state.Land.Chest.Cells, cell, cell)).toBe("1")
+			expect(next(KingdomSim.PaintBack("Chest", cell, "1"))).toBe(nil)
+			expect(next(KingdomSim.PaintBack("Chest", cell, "0"))).toBe(nil)
+			expect(KingdomSim.PaintBack("Chest", cell, "2").Wood).toBe(floor * KINGDOM.PaintBack)
+		end
+		-- Filled with the floor in it: the wood comes back, and filling open ground gives nothing
+		expect(KingdomSim.Paint(state, "Chest", cells, "Floor")).toBe(3)
+		expect(KingdomSim.Paint(state, "Chest", { cells[1] }, "Fill")).toBe(1)
+		expect(state.Goods.Wood).toBe(10 - 2 * floor)
+		expect(KingdomSim.Paint(state, "Chest", { cells[2], cells[3] }, "Clear")).toBe(2)
+		expect(KingdomSim.Paint(state, "Chest", { cells[2] }, "Fill")).toBe(1)
+		sameGoods(state, before, "filled")
 	end)
 
 	test("late coins raise buildings: more room, a longer reach, more upkeep, and half of it back", function()

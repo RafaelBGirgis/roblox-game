@@ -9,6 +9,7 @@ local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local Inner = require(script.Parent.Parent.Parent.Inner)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Layout)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
@@ -257,7 +258,7 @@ local function moodTarget(state: KingdomState, resting: boolean): number
 	end
 	target += math.min(cheer, weights.MaxFromBuildings) + math.min(decor, weights.MaxFromDecor)
 	target += if resting then weights.Rest else 0
-	target += Core.Gifts(state, "Mood") + KINGDOM.CastleMood * state.Castle.Rank
+	target += Core.Gifts(state, "Mood") + KINGDOM.CastleMood * state.Castle.Rank + Inner.Cheer(state)
 	if state.Festival then
 		target += FestivalConfig[state.Festival].Mood
 	end
