@@ -803,5 +803,20 @@ return function(h)
 			hurt += if building.Health < 1 then 1 else 0
 		end
 		check(hurt >= 1, "a hit there hurts what stands there")
+		-- Upstairs is no hiding place: a hit on the chest finds the houses there as well
+		for index = #state.Buildings, 1, -1 do
+			if state.Buildings[index].Grid == "Chest" then
+				table.remove(state.Buildings, index)
+			end
+		end
+		local hit = BattleSim.ApplyHit(
+			state,
+			{ Courage = 100, MaxCourage = 100 },
+			30,
+			"Chest",
+			false,
+			{ X = 0, Y = 0, Z = -1 }
+		)
+		check(hit.BuildingId ~= nil, "it takes a house of a floor above")
 	end)
 end
