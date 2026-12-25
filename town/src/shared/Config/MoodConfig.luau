@@ -24,11 +24,12 @@ export type Mood = {
 
 local rgb = Color3.fromRGB
 
--- Tuned by eye in Studio in the late afternoon. Haze under about 2 lets the bright blue of the default sky through.
+-- Tuned by eye in Studio in the late afternoon; Neutral and Home in the morning, when more haze than this turned the
+-- meadow and its sky a milky grey. Haze under about 2 lets the bright blue of the default sky through.
 local Neutral: Mood = {
-	Density = 0.31,
+	Density = 0.2,
 	Offset = 0.1,
-	Haze = 2.3,
+	Haze = 1,
 	Glare = 0.4,
 	Color = rgb(200, 222, 246),
 	Decay = rgb(254, 228, 184),
@@ -61,9 +62,9 @@ local Night: Mood = {
 local Moods: { [RegionConfig.RegionId]: Mood } = {
 	-- Fresh and golden
 	Home = {
-		Density = 0.31,
+		Density = 0.2,
 		Offset = 0.1,
-		Haze = 2.3,
+		Haze = 1,
 		Glare = 0.4,
 		Color = rgb(200, 222, 246),
 		Decay = rgb(254, 228, 184),
