@@ -31,7 +31,7 @@ local SHARE = { Cliffs = 0.52, Boulders = 0.12, Crests = 0.08, Banks = 0.28 }
 
 local LOOKS: { [RegionId]: Look } = {
 	Home = { Cliffs = BEIGE, Most = 88 },
-	Rest = { Cliffs = BEIGE, Most = 88 },
+	Rest = { Cliffs = BEIGE, Most = 76 },
 	Downs = { Cliffs = BEIGE, Most = 12 },
 	Frostcrown = {
 		Cliffs = { "FrostWall", "FrostProw", "FrostTeeth", "FrostWall" },

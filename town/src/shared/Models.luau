@@ -32,7 +32,7 @@ local isClient = RunService.IsClient ~= nil and RunService:IsClient()
 local queues: { [string]: { Waiting } } = {}
 
 function Models.Data(set: string, name: string): Data
-	local data = (require :: any)(folder[set])[name]
+	local data: Data? = (require :: any)(folder[set])[name]
 	assert(data, `no model {name} in {set}`)
 	return data
 end
@@ -74,7 +74,7 @@ local function exchange(set: string)
 			local part = fromMesh(mesh, Models.Data(set, one.Name), holder.CFrame, Vector3.one, one.Options)
 			part.Size = holder.Size
 			if holder.Color ~= one.Color then
-				part.Color = holder.Color
+				part.Color = holder.Color :: Color3
 			end
 			part.Name = holder.Name
 			part.Transparency = one.Options.Transparency or 0
