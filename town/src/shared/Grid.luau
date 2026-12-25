@@ -888,6 +888,10 @@ local function canUnfloor(state: State, shape: Shape, cells: string, cell: numbe
 	return true, nil
 end
 
+-- Why rock may not come back into a dug cell: it would wall in what lies behind. Filled in further down, where the roads
+-- and tunnels are known.
+local buries: (state: State, shape: Shape, cells: string, cell: number) -> string?
+
 -- Whether a cell of rock may be marked for digging: as CanPaint with Dig, but it need not touch open ground yet. It does not
 -- look at the marks there are.
 function Grid.CanMark(state: State, id: GridId, cell: number): (boolean, string?)
@@ -939,6 +943,11 @@ function Grid.CanPaint(state: State, id: GridId, cell: number, tool: Tool): (boo
 		return false, `The {CityConfig[standing.Kind].Name} is in the way.`
 	elseif tool == "Water" and Grid.OnHill(id, cell) then
 		return false, "Water stays in the valleys."
+	elseif tool == "Fill" then
+		local why = buries(state, shape, cells, cell)
+		if why then
+			return false, why
+		end
 	end
 	return true, nil
 end
@@ -1212,6 +1221,63 @@ local function known(state: State): Memory
 		recompute(memory, state.Buildings)
 	end
 	return memory
+end
+
+-- The eight cells around one, clockwise from above: a step along the row, a step along the column
+local AROUND = { { 0, 1 }, { 1, 1 }, { 1, 0 }, { 1, -1 }, { 0, -1 }, { -1, -1 }, { -1, 0 }, { -1, 1 } }
+
+-- Nobody is buried: a dug cell may only be filled if everything that could be walked to from the heart still can be
+-- without it: the buildings and plans in the caves, the ways on, and every place where people stand, walk and climb. Most
+-- cells are answered by their eight neighbours alone, so a stroke of hundreds of cells costs next to nothing; only a cell
+-- that is the one link between two of its neighbours asks the whole land. The server and the screens ask the same.
+function buries(state: State, shape: Shape, cells: string, cell: number): string?
+	local columns = shape.Columns
+	local column = (cell - 1) % columns + 1
+	local open: { boolean } = table.create(8, false)
+	for index, step in AROUND do
+		local beside, at = column + step[1], cell + step[1] + step[2] * columns
+		open[index] = beside >= 1
+			and beside <= columns
+			and at >= 1
+			and at <= shape.Count
+			and string.byte(cells, at) ~= ROCK
+	end
+	-- How many groups its open neighbours fall into once it is rock: two of them stay together round the corner
+	local groups = 0
+	for side = 1, 7, 2 do
+		if open[side] then
+			groups += 1
+			if open[side + 1] and open[(side + 1) % 8 + 1] then
+				groups -= 1
+			end
+		end
+	end
+	if groups <= 1 then
+		return nil
+	end
+	local memory = known(state)
+	local node = nodeAt(shape, cell)
+	if buffer.readi16(memory.Joined, node * 2) < 0 then
+		return nil -- nobody gets here as it is
+	end
+	buffer.writei16(memory.Ground, node * 2, BLOCKED)
+	flood(memory, heartNodes, math.huge, -1)
+	buffer.writei16(memory.Ground, node * 2, UNSEEN)
+	local cut = false
+	for _, beside in { node - 1, node + 1, node - shape.Stride, node + shape.Stride } do
+		cut = cut or buffer.readi16(memory.Joined, beside * 2) >= 0 and buffer.readi16(steps, beside * 2) < 0
+	end
+	if not cut then
+		return nil
+	end
+	for index, building in state.Buildings do
+		if memory.Reach[building.Id] and fewest(memory.Access[index]) < 0 then
+			return if CityConfig[building.Kind].Group == "Homes"
+				then "People live behind there."
+				else `That is the only way to the {CityConfig[building.Kind].Name}.`
+		end
+	end
+	return "That is the only way in there."
 end
 
 -- Steps from each building (by its Id) to the nearest storehouse or the heart; none for one that is cut off. A storehouse
