@@ -42,6 +42,8 @@ local store: any = nil
 local hosts: { [number]: Model } = {} -- the body each kingdom was drawn on
 local picker: Quality.Picker
 local chosen: Settings.Quality = "Auto"
+local level: Quality.Name = "Medium" -- drawn now
+local focused: GridId? = nil
 
 local function show(townId: number, state: KingdomState)
 	local host: Model? = store.HostOf(townId)
@@ -110,8 +112,21 @@ function StageController.Patch(patch: { [string]: any }, townId: number?)
 	end
 end
 
+-- What the ground costs: in the meadow it is three quarters of all triangles, its blades of grass half of all shadows.
+-- In the mine DeepLight keeps shadows off and puts this back afterwards.
+local function light()
+	local indoors = focused ~= nil and GridConfig.Grids[focused].Kind == "Cave" -- nothing outside can be seen
+	Lighting.GlobalShadows = level ~= "Low" and not indoors
+	-- Off in the place file, so that it stays off if Roblox should not let a client switch it
+	pcall(function()
+		(workspace.Terrain :: any).Decoration = level == "High"
+	end)
+end
+
 -- Where the player builds, nil when nowhere: that part of the golem is drawn in full.
 function StageController.SetFocus(id: GridId?)
+	focused = id
+	light()
 	if StageController.Renderer then
 		StageController.Renderer.SetFocus(id)
 	end
@@ -121,9 +136,8 @@ function StageController.SetFocus(id: GridId?)
 end
 
 local function useQuality(name: Quality.Name)
-	-- Shadows are half of all triangles and a third of the draw calls, the ground's own among them. In the mine DeepLight
-	-- keeps them off and puts this back afterwards.
-	Lighting.GlobalShadows = name ~= "Low"
+	level = name
+	light()
 	if StageController.Renderer then
 		StageController.Renderer.SetQuality(name)
 	end
@@ -132,9 +146,9 @@ local function useQuality(name: Quality.Name)
 	end
 end
 
-function StageController.SetQuality(level: Settings.Quality)
-	chosen = level
-	useQuality(if level == "Auto" then Quality.Name(picker) else level)
+function StageController.SetQuality(wanted: Settings.Quality)
+	chosen = wanted
+	useQuality(if wanted == "Auto" then Quality.Name(picker) else wanted)
 end
 
 -- A building's model in a viewport, seen from its front corner. Cards and the town book use it.
