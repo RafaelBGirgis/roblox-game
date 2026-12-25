@@ -912,6 +912,7 @@ local function playWalking()
 	local function near(got, wanted, what)
 		check(math.abs(got - wanted) < 0.02 * wanted, `{what}: {got} instead of {wanted}`)
 	end
+	frames(60) -- the camera is still on its way around him, back from the town
 	player.CameraMaxZoomDistance, wish = 128, 44
 	walk(30)
 	near(wish, 44, "the player's zoom is left alone")

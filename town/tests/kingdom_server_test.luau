@@ -314,6 +314,7 @@ return function(h)
 			},
 			PickGolem = { {}, { "Marzipan" }, { 5 }, { {} } },
 			BuyPower = { {}, { "Wings" }, { 5 }, { {} } },
+			BuildLink = { {}, { "Nowhere" }, { 5 }, { {} }, { true } },
 			PackMass = {
 				{},
 				{ "Belly" },
@@ -660,6 +661,20 @@ return function(h)
 		server:send("PackMass", ann, "Belly", false)
 		server:send("PackMass", ann, "Belly", false)
 		expect(state.Mass.Belly or 0).toBe(0)
+	end)
+
+	test("a bridge is built for its price, and everybody hears of it", function()
+		local server, ann = start()
+		local state = town(server, ann)
+		state.Limits.Wood, state.Goods.Wood, state.Limits.Stone, state.Goods.Stone = 100, 100, 100, 100
+		state.Open.Crown = false
+		server:send("BuildLink", ann, "LeftCrown")
+		expect(state.Links).toEqual({})
+		check(#server.Notes > 0, "says why not")
+		state.Open.Crown = true
+		server:send("BuildLink", ann, "LeftCrown")
+		expect(state.Links.LeftCrown).toBe(1)
+		check(state.Goods.Wood < 100, "it is paid for")
 	end)
 
 	test("nobody changes a town in a fight", function()

@@ -59,8 +59,7 @@ for _, stone in GolemShape.Chest do
 end
 
 -- What was last shown of a golem: every stone, or the big ones only
-type Look =
-	{ Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number, Rock: boolean? }
+type Look = { Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number, Rock: boolean? }
 
 local lives: { [Instance]: Life } = {}
 local looks: { [Instance]: Look } = {}

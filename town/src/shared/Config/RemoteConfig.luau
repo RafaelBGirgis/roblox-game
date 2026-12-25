@@ -104,6 +104,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- Make the golem stronger. (id: string, a key of PowerConfig)
 	BuyPower = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 2 },
 	-- Pack rock onto a part of the golem, or take some off. (part: string, a key of MassConfig.Parts, more: boolean)
+	BuildLink = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 2 }, -- key of LinkConfig.Links
 	PackMass = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- Put something on the next free ledge of a part, or clear its last one. (part: string, a key of CliffConfig.LevelsPerLedge,
 	-- kind: string, a key of CliffConfig.Kinds, or false)

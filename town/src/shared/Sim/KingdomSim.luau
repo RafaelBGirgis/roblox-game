@@ -32,6 +32,7 @@ local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local CliffConfig = require(script.Parent.Parent.Config.CliffConfig)
 local Cliffs = require(script.Parent.Parent.Cliffs)
 local Mass = require(script.Parent.Parent.Mass)
+local LinkConfig = require(script.Parent.Parent.Config.LinkConfig)
 local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
@@ -95,6 +96,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Power = power,
 		Mass = {},
 		Cliffs = {},
+		Links = {},
 		Expeditions = {},
 		Trade = Trade.new(),
 		Army = {},
@@ -866,6 +868,54 @@ function KingdomSim.SettleCliff(state: KingdomState, part: string, kind: string?
 	end
 	state.Cliffs[part] = if #settled > 0 then settled else nil
 	Core.Refresh(state)
+	return true, nil
+end
+
+-- What the next level of a bridge or stairs costs; nil when there is none.
+function KingdomSim.LinkCost(state: KingdomState, link: string): Goods?
+	local built: { [string]: number } = state.Links or {}
+	local level = LinkConfig.Levels[(built[link] or 0) + 1]
+	return if LinkConfig.Links[link] and level then level.Cost else nil
+end
+
+function KingdomSim.CanLink(state: KingdomState, link: string): (boolean, string?)
+	local config = LinkConfig.Links[link]
+	if config == nil then
+		return false, "Nothing leads there."
+	end
+	local cost = KingdomSim.LinkCost(state, link)
+	if cost == nil then
+		return false, "It can't get any better."
+	end
+	if ((state.Links or {})[link] or 0) == 0 then
+		local allowed, reason = Grid.CanLink(state, link)
+		if not allowed then
+			return false, reason
+		end
+	end
+	return Core.CanPay(state, cost, 0)
+end
+
+-- Builds a bridge or stairs between two towns, or its next level. Both ends become road.
+function KingdomSim.Link(state: KingdomState, link: string): (boolean, string?)
+	local allowed, reason = KingdomSim.CanLink(state, link)
+	if not allowed then
+		return false, reason
+	end
+	Core.Pay(state, KingdomSim.LinkCost(state, link) :: Goods, 0)
+	local links = table.clone(state.Links or {})
+	local level = (links[link] or 0) + 1
+	links[link] = level
+	state.Links = links
+	if level == 1 then
+		local a, b = Grid.LinkEnds(link)
+		for _, place in { a, b } do
+			local land = state.Land[place.Grid]
+			land.Cells = Grid.Set(land.Cells, place.Cell, "r")
+		end
+	end
+	Core.Refresh(state)
+	table.insert(Core.Memory(state).Pending, { Kind = "Linked", Id = link, Amount = level })
 	return true, nil
 end
 
