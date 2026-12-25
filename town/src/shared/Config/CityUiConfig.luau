@@ -74,7 +74,7 @@ local CityUiConfig = {
 		PitchMax = 78,
 		PitchOver = 88, -- as steep as the eye is lifted when ground or a roof is in its way
 		-- The tilt the camera takes by itself, until the player tilts it: at street level, near enough to put things on cells, from far away
-		PitchNear = 27,
+		PitchNear = 34, -- hardly lower than it opens: coming nearer must not feel like falling over
 		PitchFirst = 40,
 		PitchFar = 58,
 		Lift = 9, -- degrees the camera looks higher than at its place when tilted lowest: the sky is in the picture
@@ -108,6 +108,8 @@ local CityUiConfig = {
 		BrowSlide = 0.3,
 		Peak = 0.35, -- a castle stands on it: so much over a mountain's top is in the picture of the whole district
 		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
+		ZoomReach = 1.2, -- and when zooming towards it as no more than this
+		ZoomStray = 0.6, -- of the way zoomed: so much further than over level ground may a hill make the view slide
 		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
 		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist
 		KeyZoom = 0.8, -- one press of a zoom key

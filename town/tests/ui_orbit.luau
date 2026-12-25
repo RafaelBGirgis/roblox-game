@@ -370,7 +370,10 @@ for name, view in SCREENS do
 		-- Street level: a house fills a third of the height
 		CityOrbit.Zoom(orbit, 1e-6)
 		check(math.abs(orbit.Goal.Distance - orbit.Near) < 1e-6, `{name} {id}: zooming in ends at street level`)
-		check(orbit.Goal.Pitch < 30, `{name} {id}: and the view tilts low by itself: {orbit.Goal.Pitch}`)
+		check(
+			orbit.Goal.Pitch >= 30 and orbit.Goal.Pitch < RULES.PitchFirst,
+			`{name} {id}: and the view tilts only a little by itself: {orbit.Goal.Pitch}`
+		)
 		CityOrbit.Settle(orbit)
 		local low = CityOrbit.Target(id, orbit.Goal.Pan)
 		local f = CityOrbit.Frame(orbit)
@@ -379,7 +382,6 @@ for name, view in SCREENS do
 		check(share > 0.26 and share < 0.4, `{name} {id}: a house fills a third of the height at street level: {share}`)
 		-- With a tilt this low the sky is in the picture: the top row of pixels looks over the horizon
 		local _, along = CityOrbit.Ray(orbit, f, Vector2.new(view.Size.X / 2, 0))
-		check(orbit.Goal.Pitch - RULES.FieldOfView / 2 < 10, `{name} {id}: the horizon is near the top`)
 		CityOrbit.Turn(orbit, 0, -90)
 		CityOrbit.Settle(orbit)
 		_, along = CityOrbit.Ray(orbit, CityOrbit.Frame(orbit), Vector2.new(view.Size.X / 2, 0))
@@ -794,6 +796,48 @@ for _, id in DECKS do
 	CityOrbit.Turn(orbit, 90, 0)
 	CityOrbit.Step(orbit, 1)
 	check(orbit.Now.Yaw == orbit.Goal.Yaw, `{id}: with reduced motion it is there at once`)
+	-- Zooming in on something: it stays under the pointer all the way there, and the view neither swings nor leaps
+	orbit = CityOrbit.new(id, SCREENS.Computer)
+	CityOrbit.Whole(orbit)
+	CityOrbit.Zoom(orbit, 0.75)
+	CityOrbit.Settle(orbit)
+	local screenNow = orbit.Screen
+	local pointer = screenNow.Center + Vector2.new(screenNow.Free.X * 0.12, screenNow.Free.Y * 0.12)
+	local place = CityOrbit.Under(orbit, orbit.Goal, pointer)
+	local strayed, previous = 0, orbit.Now.Distance
+	for frame = 1, 90 do
+		if frame <= 40 and frame % 8 == 1 then
+			CityOrbit.Zoom(orbit, 0.88, pointer)
+		end
+		CityOrbit.Step(orbit, 1 - math.exp(-6 / 60))
+		check(orbit.Now.Distance <= previous + 1e-9, `{id}: it only comes nearer`)
+		previous = orbit.Now.Distance
+		local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), place)
+		strayed = math.max(strayed, if seen then (seen - pointer).Magnitude else math.huge)
+	end
+	print(`  {id}: while it zooms in the place strays {strayed} px from the pointer at most`)
+	check(strayed < 40, `{id}: what is zoomed at stays under the pointer on the way: {strayed} px`)
+	-- The sky, or land far beside the district, does not carry the view away
+	orbit = CityOrbit.new(id, SCREENS.Computer)
+	CityOrbit.Turn(orbit, 0, -90)
+	local start = table.clone(orbit.Goal)
+	CityOrbit.Zoom(orbit, 0.88, Vector2.new(SCREENS.Computer.Center.X, 2))
+	check(
+		(orbit.Goal.Pan - start.Pan).Magnitude <= start.Distance * 0.12 * RULES.ZoomReach + 1e-6,
+		`{id}: zooming at the sky slides the view only a little`
+	)
+	-- Pulled in before the golem's stone, the first turn of the wheel counts
+	for yaw = 0, 330, 30 do
+		orbit = CityOrbit.new(id, SCREENS.Computer)
+		CityOrbit.Whole(orbit)
+		orbit.Goal.Yaw = yaw
+		local _, seenFrom = CityOrbit.Clear(orbit, orbit.Goal)
+		CityOrbit.Zoom(orbit, 0.88)
+		check(
+			orbit.Goal.Distance <= math.max(orbit.Near, seenFrom * 0.88) + 1e-6,
+			`{id} {yaw}: one turn of the wheel comes nearer than the eye was`
+		)
+	end
 	-- A new screen keeps what the player chose
 	CityOrbit.Zoom(orbit, 0.7)
 	local distance = orbit.Goal.Distance
