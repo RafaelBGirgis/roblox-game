@@ -308,6 +308,7 @@ do
 end
 -- The Deep, expeditions and barracks have tests of their own; here only what the HUD and the city ask of them
 local Fakes = { Deep = 0, Below = false, Trips = false, Barracks = false, Bags = 0 }
+controllers.LoadingController = { Open = false } -- the cover has gone
 controllers.DeepController = {
 	Changed = Stub.Signal(),
 	NearChanged = Stub.Signal(),

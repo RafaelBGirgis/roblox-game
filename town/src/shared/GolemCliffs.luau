@@ -134,7 +134,7 @@ end
 
 function GolemCliffs.When(kind: string, callback: () -> ())
 	for _, set in { TOWN, "Cliff" .. kind } do
-		Meshes.When(set, function(_: Folder)
+		Meshes.When(set .. "Light", function(_: Folder)
 			callback()
 		end)
 	end
@@ -157,8 +157,8 @@ function GolemCliffs.Show(model: Model, scale: number, levels: Levels, settled: 
 		return
 	end
 	for _, set in { TOWN, "Cliff" .. kind } do
-		Meshes.Want(set)
 		Meshes.Want(set .. "Light")
+		Meshes.Want(set)
 	end
 	local body = shell:FindFirstChild("LowerTorso")
 	for name, piece in pieces do
@@ -173,7 +173,7 @@ function GolemCliffs.Show(model: Model, scale: number, levels: Levels, settled: 
 			(worn:FindFirstChild("Hold") :: Weld).C0 = at
 			continue
 		end
-		local meshes = Meshes.Find(piece.Set)
+		local meshes = Meshes.Find(piece.Set .. "Light") -- like the body (Shared/Golem)
 		local template = if meshes then meshes:FindFirstChild(piece.Shape) else nil
 		if template == nil or not template:IsA("BasePart") then
 			continue
