@@ -44,9 +44,10 @@ The overworld's makers own the places and looks: change `RealmConfig` and `Realm
 
 ## Open
 
-- Roads run into water at five places, where a raft carries the wagons until there are bridges (x, z): 448,2395 to 334,2211;
-  -16,919 to -26,880; 63,479 to 68,431; -1267,616 to -1168,406; -1071,334 to -782,283.
-- Rustgate stands on a slope: its walls climb 34 studs. It needs a flat pad (`RegionConfig.Pads`).
+- The overworld thread builds the real castles (`server/World/Realms.luau`), bridges, a flat yard for each kingdom and a better place
+  for Rustgate (now on a slope, its walls climb 34 studs). When they are joined, `RealmController` and `art/world/realm.py` go.
+- Until the bridges stand, a raft carries wagons over water at five places (x, z): 448,2395 to 334,2211; -16,919 to -26,880;
+  63,479 to 68,431; -1267,616 to -1168,406; -1071,334 to -782,283.
 - Not yet seen in Roblox, nor measured on a phone.
 
 Tests: `trade_test` (rules, roads, saves), `trade_ui` (the sheet on ten screens), `trade_run` (wagons and kingdoms).

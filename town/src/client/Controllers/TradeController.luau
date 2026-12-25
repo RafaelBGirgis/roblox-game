@@ -228,7 +228,8 @@ end
 
 local function hasTrips(state: KingdomState): boolean
 	local hud: any = controllers.HudController
-	return if hud and hud.HasTrips then hud.HasTrips(state) == true else false
+	local ask: any = if hud then hud.HasTrips else nil
+	return ask ~= nil and (ask :: (KingdomState) -> boolean)(state)
 end
 
 local function refresh()
