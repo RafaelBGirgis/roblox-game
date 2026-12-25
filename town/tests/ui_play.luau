@@ -457,6 +457,33 @@ local function press(name, path)
 	end
 end
 screens.Find = find
+-- What is written anywhere on a screen
+local function textOn(name, pattern)
+	for _, entry in Stub.Rects(gui:FindFirstChild(name).Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		local object = entry.Object
+		if (object:IsA("TextLabel") or object:IsA("TextButton")) and string.find(object.Text, pattern) then
+			return object.Text
+		end
+	end
+	return nil
+end
+-- The signs on marked rock that nobody can get to, and how many of them lie on these cells
+local function stuckOn(id, cells)
+	local count, all = 0, 0
+	for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		if string.find(entry.Path, "/Marks/Stuck$") then
+			all += 1
+			local middle = Vector2.new(entry.X + entry.W / 2, entry.Y + entry.H / 2)
+			for _, cell in cells do
+				if (pixel(id, cell) - middle).Magnitude < 4 then
+					count += 1
+					break
+				end
+			end
+		end
+	end
+	return count, all
+end
 -- The dots the building screen draws over the land, and how many of them lie on these cells
 local function dotsOn(id, cells)
 	local count, all = 0, 0
@@ -1252,6 +1279,218 @@ local function playPlans()
 	key("T")
 	check(written("^Move: Sawmill$") ~= nil, "T takes the building in hand")
 	calm()
+
+	-- A key held down draws a row, as a pressed mouse does: Return and Space with the mouse, A with the stick
+	local function hold(code, kind)
+		local pressed = event(kind or Enum.UserInputType.Keyboard, nil, Enum.KeyCode[code])
+		input.InputBegan:Fire(pressed, sunk(pressed, Enum.KeyCode[code]))
+		frames(2)
+		return function()
+			pressed.UserInputState = Enum.UserInputState.End
+			input.InputEnded:Fire(pressed, sunk(pressed, Enum.KeyCode[code]))
+			frames(8)
+		end
+	end
+	local function takeHouse()
+		if not shown("^/Panel/Cards/List/House$") and shown("^/Panel/Cards/Tabs/Homes$") then
+			press("KingdomBuild", "^/Panel/Cards/Tabs/Homes$")
+		end
+		press("KingdomBuild", "^/Panel/Cards/List/House$")
+	end
+	local function freeLine()
+		for row = 3, info.Rows - 3 do
+			local line = true
+			for column = 3, 12 do
+				local cell = Grid.Cell(ID, column, row)
+				line = line
+					and Grid.Fits(server, ID, "House", cell, 0)
+					and Planning.CanPlan(server, "House", ID, cell, 0)
+			end
+			if line then
+				return row
+			end
+		end
+		return nil
+	end
+	server = States.Village()
+	server.Goods.Wood = 2000
+	serve()
+	outside()
+	for _, code in { "Return", "Space" } do
+		calm()
+		takeHouse()
+		local row = freeLine()
+		check(row ~= nil, `{code}: a free line for a row`)
+		from, to = Grid.Cell(ID, 3, row), Grid.Cell(ID, 12, row)
+		before = #server.Buildings
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, from)), false)
+		frames(3)
+		local let = hold(code)
+		same(count(serve(), "Build") + count(serve(), "Plan"), 0, `{code} held down builds nothing yet`)
+		for step = 1, 6 do
+			input.InputChanged:Fire(
+				event(Enum.UserInputType.MouseMovement, pixel(ID, from):Lerp(pixel(ID, to), step / 6)),
+				false
+			)
+			frames(1)
+		end
+		check(written("in a row") ~= nil, `{code} held down and the mouse moved: the row is counted`)
+		check(marks("/Marks/Dot$") >= 2, `{code}: and drawn on the land`)
+		let()
+		did = serve()
+		sentRow = last("Plan")
+		check(count(did, "Plan") >= 1 and #sentRow[3] >= 3, `{code} let go: the row is sent ({#sentRow[3]})`)
+		same(sentRow[3][1], from, `{code}: from where the key went down`)
+		same(#server.Buildings - before, #sentRow[3], `{code}: and all of it is built`)
+		check(written("in a row") == nil, `{code}: the row is over`)
+		-- Pressed and let go on one spot: one house, as ever
+		local single = free("House", {})
+		check(single ~= nil, `{code}: room for one more`)
+		before = #server.Buildings
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, single)), false)
+		frames(3)
+		hold(code)()
+		did = serve()
+		same(count(did, "Build"), 1, `{code} pressed once builds one house`)
+		same(count(did, "Plan"), 0, `{code}: with the Build remote`)
+		same(#server.Buildings, before + 1, `{code}: and it stands`)
+	end
+	-- Backspace while the key is held drops the row; letting go then builds nothing
+	do
+		calm()
+		takeHouse()
+		local row = freeLine()
+		check(row ~= nil, "a free line for a row that is dropped")
+		from, to = Grid.Cell(ID, 3, row), Grid.Cell(ID, 12, row)
+		before = #server.Buildings
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, from)), false)
+		frames(3)
+		local let = hold("Return")
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, to)), false)
+		frames(3)
+		check(written("in a row") ~= nil, "a row is being drawn")
+		key("Backspace")
+		check(written("in a row") == nil, "Backspace drops it")
+		let()
+		did = serve()
+		same(count(did, "Plan") + count(did, "Build"), 0, "and letting go of the key then lays nothing out")
+		same(#server.Buildings, before, "nothing was built")
+		check(shown("^/Panel/Hold/Place$"), "the house is still in the hand")
+	end
+	-- L with a thing in hand plans it and builds nothing; with nothing in hand it opens the list
+	do
+		calm()
+		key("L")
+		check(not shown("^/Panel/Plans/"), "L with nothing planned opens no list")
+		check(written("^Nothing is planned yet", "TownHud") ~= nil, "and says why")
+		takeHouse()
+		local spot = free("House", {})
+		check(spot ~= nil, "room for a plan")
+		before = #server.Buildings
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, spot)), false)
+		frames(3)
+		key("L")
+		did = serve()
+		same(count(did, "Plan"), 1, "L with a house in hand sends a plan")
+		same(count(did, "Build"), 0, "and builds nothing, though the wood is there")
+		same(last("Plan")[3][1], spot, "where the mouse is")
+		same(last("Plan")[5], false, "to be built when the player says so")
+		same(#server.Buildings, before, "nothing stands yet")
+		same(plansOf("House"), 1, "the rules have the plan")
+		check(Planning.Waits(server), "and the plans wait")
+		calm()
+		key("L")
+		check(shown("^/Panel/Plans/Go$") and shown("^/Panel/Plans/Clear$"), "L with nothing in hand opens the list")
+		key("Backspace")
+		check(not shown("^/Panel/Plans/"), "Backspace closes it")
+		key("L")
+		key("Return")
+		did = serve()
+		same(count(did, "PlansWait"), 1, "Return in the list says: build them")
+		check(not Planning.Waits(server), "and they wait no longer")
+		calm()
+	end
+
+	-- The gamepad: the right stick's click checks, the left one's plans or lists, A held with the cross draws a row
+	do
+		local PAD = Enum.UserInputType.Gamepad1
+		local function pad(code)
+			hold(code, PAD)()
+		end
+		input.PreferredInput = Enum.PreferredInput.Gamepad
+		preferred:Fire()
+		frames(5)
+		server = States.Village()
+		server.Goods.Wood = 2000
+		serve()
+		outside()
+		pad("ButtonR3")
+		check(shown("^/Panel/Check/"), "the right stick's click opens check mode")
+		check(written("^Check: ") ~= nil, "with the name of the district")
+		pad("ButtonR3")
+		check(not shown("^/Panel/Check/"), "and closes it")
+		pad("ButtonR3")
+		pad("ButtonB")
+		check(not shown("^/Panel/Check/") and City.IsOpen(), "B leaves check mode and stays in the view")
+		pad("ButtonL3")
+		check(not shown("^/Panel/Plans/"), "the left stick's click with nothing planned opens no list")
+		-- A row: A goes down where the house stands, the cross moves on, A comes up
+		takeHouse()
+		pad("DPadRight")
+		pad("DPadLeft")
+		before = #server.Buildings
+		local let = hold("ButtonA", PAD)
+		same(count(serve(), "Build") + count(serve(), "Plan"), 0, "A held down builds nothing yet")
+		for _ = 1, 6 do
+			pad("DPadRight")
+		end
+		check(written("in a row") ~= nil, "A held down and the cross pressed: the row is counted")
+		let()
+		did = serve()
+		sentRow = last("Plan")
+		check(count(did, "Plan") >= 1 and #sentRow[3] >= 2, `A let go: the row is sent ({#sentRow[3]})`)
+		same(#server.Buildings - before, #sentRow[3], "and built")
+		-- The cross leads on until the house fits somewhere else
+		local function lead(way)
+			for _ = 1, 20 do
+				pad(way)
+				if shown("^/Panel/Hold/Plan$") then
+					return true
+				end
+			end
+			return false
+		end
+		-- A pressed once: one house
+		check(lead("DPadDown"), "the cross leads to a free spot")
+		before = #server.Buildings
+		pad("ButtonA")
+		did = serve()
+		same(count(did, "Build"), 1, "A pressed once builds one house")
+		same(count(did, "Plan"), 0, "with the Build remote")
+		same(#server.Buildings, before + 1, "which stands")
+		-- The left stick's click plans the thing in hand, and with empty hands shows the list
+		check(lead("DPadDown"), "and to another")
+		before = #server.Buildings
+		pad("ButtonL3")
+		did = serve()
+		same(count(did, "Plan"), 1, "the left stick's click with a house in hand sends a plan")
+		same(count(did, "Build"), 0, "and builds nothing")
+		same(last("Plan")[5], false, "it waits for the player")
+		same(#server.Buildings, before, "nothing stands yet")
+		pad("ButtonB")
+		pad("ButtonL3")
+		check(shown("^/Panel/Plans/Go$"), "with nothing in hand it opens the list")
+		pad("ButtonA")
+		did = serve()
+		same(count(did, "PlansWait"), 1, "A in the list says: build them")
+		pad("ButtonB")
+		check(not shown("^/Panel/Plans/"), "B closes the list")
+		-- T has no key on the gamepad: the card's Move key is the way
+		City.ShowBuilding(mover.Id)
+		frames(45)
+		check(shown("^/Panel/Building/Move$"), "a building's card has the Move key on a gamepad")
+		calm()
+	end
 	phone()
 end
 
@@ -1523,6 +1762,74 @@ local function play()
 		corners += if inView("Chest", cell) then 1 else 0
 	end
 	same(corners, 4, "all of the chest can be seen")
+	-- Rock that touches no room: it is marked all the same, but nobody can get there, and the player hears it at once
+	do
+		same(textOn("TownHud", "^Nobody can get to"), nil, "strokes at the edge of a cave need no word")
+		if controllers.TownStore.Mine().Marks then
+			press("KingdomBuild", "^/Panel/Paint/Stop$")
+		end
+		fire("TownChange", 1, { Marks = { Chest = sent({}) } })
+		frames(20)
+		same(controllers.TownStore.Mine().Marks, nil, "nothing is marked")
+		same(select(2, stuckOn("Chest", {})), 0, "and there are no signs")
+		local land = controllers.TownStore.Mine().Land.Chest.Cells
+		local shape = Grid.Of("Chest")
+		local far = nil
+		-- The brush is two cells wide and high: those four and all around them are rock
+		for row = 2, shape.Rows - 2 do
+			for column = 2, shape.Columns - 2 do
+				local alone = true
+				for y = row - 1, row + 2 do
+					for x = column - 1, column + 2 do
+						local cell = Grid.Cell("Chest", x, y)
+						local painted = x >= column and x <= column + 1 and y >= row and y <= row + 1
+						alone = alone and string.sub(land, cell, cell) == "0" and (inView("Chest", cell) or not painted)
+					end
+				end
+				if alone and far == nil then
+					far = Grid.Cell("Chest", column, row)
+				end
+			end
+		end
+		check(far ~= nil, "rock in view that is far from every room")
+		local before = #calls
+		drag({ pixel("Chest", far), pixel("Chest", far) + Vector2.new(1, 0) })
+		local paint = last("Paint")
+		check(#calls > before and paint[3] == "Dig", "a stroke far from any room is sent as ever")
+		local marked = table.clone(controllers.TownStore.Mine().Marks.Chest)
+		check(table.find(marked, far) ~= nil, "and marked")
+		same(chalked("Chest"), table.concat(marked, " "), "the picture chalks it as ever")
+		local told = textOn("TownHud", "^Nobody can get to")
+		local words = if #marked == 1 then "this square" else `these {#marked} squares`
+		same(told, `Nobody can get to {words} yet. Dig a way from a room.`, "the player is told at once")
+		same(textOn("KingdomBuild", "^Nobody can get to"), told, "and the panel says the same")
+		frames(2)
+		local on, all = stuckOn("Chest", marked)
+		same(on, #marked, "every one of them wears its sign")
+		same(all, #marked, "and nothing else does")
+		-- One at the edge besides: that one is dug, the others still wait for a way
+		local near = edgeInView()[1]
+		drag({ pixel("Chest", near), pixel("Chest", near) + Vector2.new(1, 0) })
+		local both = controllers.TownStore.Mine().Marks.Chest
+		local text = textOn("KingdomBuild", "Nobody can get to")
+		check(
+			text ~= nil and string.find(text, `left, about .+%. Nobody can get to {#marked} more yet%.$`) ~= nil,
+			`with some in reach the panel says both: {text}`
+		)
+		same(
+			#both - #marked,
+			select(2, string.gsub(text or "", "^(%d+) square", "%1")) and tonumber(string.match(text or "", "^(%d+)")),
+			"and counts only those for the time"
+		)
+		frames(2)
+		on, all = stuckOn("Chest", marked)
+		check(on == #marked and all == #marked, `the signs stay on the far ones only: {on} of {all}`)
+		press("KingdomBuild", "^/Panel/Paint/Stop$")
+		frames(2)
+		same(select(2, stuckOn("Chest", {})), 0, "no marks, no signs")
+		fire("TownChange", 1, { Marks = { Chest = sent({}) } })
+		frames(20)
+	end
 	press("KingdomBuild", "^/Whole$")
 	frames(60)
 	check((pixel("Chest", 2) - pixel("Chest", 1)).Magnitude >= 24, "and it comes near again")
