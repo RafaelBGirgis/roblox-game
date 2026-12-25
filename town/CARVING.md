@@ -71,4 +71,28 @@ cells from the grid's corner (x right, y to the back; the first cell is 0..1). `
   nooks back from the open nooks, room corners are round, slanting walls straight. No open nook is ever cut, no two lines
   cross. A way's passage out of the grid is part of it (3 cells). Nothing changes far from a change. Do not write into it.
   `Inside(id, rock, x, y)`: on the open side of the wall.
-- Text: `Pack(rock)`, `Unpack(id, text)?`, `Write(nooks, first?)`, `Read(id, text)`; `WayOut(id, cell)`.
+- Room: `TooLow(id, land, kind, level, plot, turn): (reason?, neededLevel)`: the reason that `Grid.Fits`, `KingdomSim.CanBuild`,
+  `CanPlan`, `CanMove` and `CanRise` give; nil with enough room or where there is rock. `Grid.Fits` asks for level 1 of the kind.
+- Text: `Pack(rock)`, `Unpack(id, text)?`, `PackCells(cells)?`, `UnpackCells(id, text)`, `Write(nooks, first?)`, `Read(id, text)`;
+  `WayOut(id, cell)`.
+
+## The rules, as built
+
+- `KingdomSim.Carve(state, grid, tool, points, radius): (nooks, reason?)`. Tools `Dig`, `Raise`, `Fill`, `Unmark` and `Undo`, which takes back
+  the last stroke of that cavern (points may be empty; the last `CarveConfig.UndoStrokes`, for this visit): marks go, what was dug
+  meanwhile is filled where it may be, filled rock is marked again, a ceiling stays raised. `KingdomSim.LowRoof(state, building)`:
+  why it has no room for its next level, or nil.
+- The older `Paint` tools work on whole cells: Dig and Unmark on their four nooks, Fill as before.
+- `state.Carving[id]` and `state.Raising[id]` are nooks in order. `state.Marks[id]` holds the cells of `Carving`, for what knows cells only.
+  Both kinds of marks share `CarveConfig.MostMarks`. Within a cavern raising goes before digging. `state.Digging` also has `Nook`, and
+  `Raise = true` for a ceiling; `Share` is then of that nook's raising, else of the whole cell.
+- What lies in a cell is found when it is open whole. "Painted" tells of whole cells, "Carved" (Grid, Nooks, Id = "Dig", "Raise", "Fill") of
+  every nook. "LowRoof" comes once for a house at its level; it waits just below `Rise = 1` and asks ("WantsRise") when the ceiling is up.
+- `CarveConfig.Tall` is the lowest ceiling over the model, where its smoke starts and `CarveConfig.Air`. Never less than at a lower level.
+- Wire: a whole state has `Rock` packed (`Carve.Rock` reads it). A patch has `Land[id].Carved`, by level the nooks that have it now, and
+  `Carving`/`Raising` as text, "+" what is new or "=" all. After `KingdomPatch.Apply` the patch holds the whole land and whole lists, and
+  the cells of the marks are in `Marks`. Nobody else hears of marks. Whoever copies `Land[id]` must take `Rock` along.
+- Saves: `Land[id].Rock` packed, `Carving` and `Raising` as text. Without a sound `Rock` it is made from `Cells`, at level 2; old `Marks` are read.
+  A ceiling too low over a building is raised on loading.
+- The hero: `Inside.Solids` gives thin walls along `Carve.Outline`; `Box.Turn` is their turn round Y. `Inside.Walkable` goes through partly
+  open cells and names only whole ones.
