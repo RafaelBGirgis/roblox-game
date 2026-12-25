@@ -75,7 +75,7 @@ local function scene(options)
 			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
 		end
 	end
-	for _, item in Rig.Solve(model) do
+	for _, item in if options.Town then {} else Rig.Solve(model) do
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
@@ -172,6 +172,8 @@ local scenes = {
 	clay = scene({ Level = 3, Detail = "Simple", Kind = "Clay" }),
 	slate = scene({ Level = 3, Detail = "Simple", Kind = "Slate" }),
 	shut = scene({ Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } }),
+	-- Without the golem's own stones, at rest, for art/golem/render.py
+	town = scene({ Level = 4, Detail = "Full", Moss = true, Paved = true, Town = true, Pose = Rig.Poses.Rest }),
 	empty = scene({ Level = 4, Land = Maps.Empty }),
 	marks = scene({ Level = 4, Focus = "Chest", Marks = true }),
 }

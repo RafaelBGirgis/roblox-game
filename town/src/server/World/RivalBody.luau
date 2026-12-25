@@ -119,7 +119,8 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 		end
 		-- War paint: two strokes down each cheek
 		for stroke = 0, 1 do
-			local at = CFrame.new(side * (0.42 + stroke * 0.13), 4.27 + stroke * 0.03, -0.655)
+			local out = if shell:GetAttribute(Golem.Sculpted) then -1.12 + stroke * 0.07 else -0.655
+			local at = CFrame.new(side * (0.42 + stroke * 0.13), 4.27 + stroke * 0.03, out)
 				* CFrame.Angles(0, 0, side * 0.2)
 			join(head, box("Paint", at, Vector3.new(0.075, 0.3, 0.07), paint, {}))
 		end
