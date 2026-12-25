@@ -31,6 +31,9 @@ export type Screen = {
 -- How the camera stands: degrees and body units. Yaw 0 looks from the front of the body part (-Z) to its back.
 export type Aim = { Yaw: number, Pitch: number, Distance: number, Pan: Vector2 }
 
+-- A place that zooming keeps at a pixel, and the goal it left: anything else that moves the view forgets it.
+export type Held = { Place: Vector3, Pixel: Vector2, Goal: Aim }
+
 export type Orbit = {
 	Id: GridId,
 	Screen: Screen,
@@ -44,6 +47,7 @@ export type Orbit = {
 	Work: number, -- the distance to put things on cells from, and the tilt PitchFirst with it
 	-- How much steeper and nearer than Now asks for the eye stands because something is in its way (Clear), gliding too
 	Eased: { Lift: number, Pull: number }?,
+	Held: Held?, -- what the last zoom held, for the next one at the same place of the screen
 	Roof: ((x: number, z: number) -> number)?, -- how high a building stands over the ground there, in body units
 }
 
@@ -504,6 +508,7 @@ function CityOrbit.new(id: GridId, screen: Screen): Orbit
 		First = 1,
 		Work = 1,
 		Eased = nil,
+		Held = nil,
 		Roof = nil,
 	}
 	measure(orbit)
@@ -628,7 +633,8 @@ local function touched(orbit: Orbit, aim: Aim, pixel: Vector2, found: Vector3): 
 	local from, along = CityOrbit.Ray(orbit, CityOrbit.Frame(orbit, aim), pixel)
 	local length = (found - from):Dot(along)
 	if (from + along * length - found).Magnitude > CELL / 2 then
-		return found -- the sky, or land too far away: the ground there was only made up
+		-- The sky, or land too far away: the ground there was only made up, but a house may still stand before it
+		length = aim.Distance + RULES.RoofCells / 2 * CELL
 	end
 	local function built(far: number): boolean
 		local at = from + along * far
@@ -667,6 +673,10 @@ local function besideTarget(orbit: Orbit, held: Vector3): Vector2
 	return Vector2.new(held.X - target.X, held.Z - target.Z)
 end
 
+local function sameAim(a: Aim, b: Aim): boolean
+	return a.Yaw == b.Yaw and a.Pitch == b.Pitch and a.Distance == b.Distance and a.Pan == b.Pan
+end
+
 -- Nearer (below 1) or further away. What is seen at `at` stays there; without it, the middle of the free part.
 function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	local goal = orbit.Goal
@@ -674,10 +684,20 @@ function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 		approach(orbit, factor)
 		return
 	end
-	local held = CityOrbit.Under(orbit, goal, at)
+	local before = orbit.Held
+	local place: Vector3, pixel: Vector2 = Vector3.zero, at
+	if
+		before
+		and sameAim(before.Goal, goal)
+		and (before.Pixel - at).Magnitude <= RULES.HoldPixels * orbit.Screen.Scale
+	then
+		-- One more turn of the wheel: what was zoomed at, even when a brow has come before it as the view tipped
+		place, pixel = before.Place, before.Pixel
+	else
+		place = touched(orbit, goal, at, CityOrbit.Under(orbit, goal, at))
+	end
 	local pan, distance = goal.Pan, goal.Distance
-	local beside = besideTarget(orbit, held)
-	local seen = touched(orbit, goal, at, held)
+	local beside = besideTarget(orbit, place)
 	approach(orbit, factor)
 	-- How far the view slides over level ground. The sky and land far away count as nearer than they are: the view would
 	-- else fly to the edge of the district
@@ -685,9 +705,10 @@ function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	local far = beside.Magnitude > most
 	goal.Pan = pan + (if far then beside.Unit * most else beside) * (1 - goal.Distance / distance)
 	if not far then
-		pin(orbit, seen, at, math.abs(distance - goal.Distance) * RULES.ZoomStray)
+		pin(orbit, place, pixel, math.abs(distance - goal.Distance) * RULES.ZoomStray)
 	end
 	limit(orbit)
+	orbit.Held = if far then nil else { Place = place, Pixel = pixel, Goal = table.clone(goal) }
 end
 
 -- A finger slid from one pixel to another: the ground under it comes along. Returns the pixels there was no room for.
@@ -724,6 +745,7 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 	local before, after = (a0 + b0) / 2, (a1 + b1) / 2
 	local held = CityOrbit.Under(orbit, goal, before)
 	local far = besideTarget(orbit, held).Magnitude > goal.Distance * RULES.ZoomReach
+	local zoomed = false
 	local apart = far or not fingers.Turning -- zoomed first, then slid; a twist needs both at once
 	local was, is = (b0 - a0).Magnitude, (b1 - a1).Magnitude
 	local least = RULES.PinchApart * orbit.Screen.Scale
@@ -737,6 +759,7 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 			fingers.Turning = math.abs(fingers.Twist) > RULES.TwistFrom
 		end
 		if apart then
+			zoomed = true
 			CityOrbit.Zoom(orbit, was / is, before)
 		else
 			approach(orbit, was / is)
@@ -744,6 +767,11 @@ function CityOrbit.Pinch(orbit: Orbit, fingers: Fingers, a0: Vector2, b0: Vector
 	end
 	if apart then
 		CityOrbit.Drag(orbit, before, after)
+		local kept = if zoomed then orbit.Held else nil
+		if kept then
+			-- The fingers took it along: the next move goes on with the same place
+			kept.Pixel, kept.Goal = after, table.clone(goal)
+		end
 	else
 		bring(orbit, held, after, level(orbit, after - before))
 	end

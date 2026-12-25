@@ -873,7 +873,7 @@ for _, id in DECKS do
 	check(worstWay < 60, `{id}: and does not swing far on the way: {worstWay} px`)
 	-- A house: its roof stays under the pointer, not the ground behind it; by wheel and by pinch
 	for _, pinched in { false, true } do
-		local roofWay, roofEnd = 0, 0
+		local roofWay, roofEnd, roofAt, roofs = 0, 0, "", 0
 		for _, spot in { Vector2.new(0, 0), Vector2.new(-0.5, 0.4), Vector2.new(0.6, -0.3), Vector2.new(0.4, 0.6) } do
 			orbit = CityOrbit.new(id, SCREENS.Computer)
 			local x, z = middle.X + spot.X * half.X, middle.Z + spot.Y * half.Y
@@ -884,6 +884,12 @@ for _, id in DECKS do
 			CityOrbit.Settle(orbit)
 			local top = Vector3.new(x, CityOrbit.Ground(id, x, z) + high, z)
 			local at = shown(orbit, top)
+			local eye = CityOrbit.Frame(orbit, orbit.Goal).Position
+			local ground = CityOrbit.Under(orbit, orbit.Goal, at)
+			if (ground - eye).Magnitude < (top - eye).Magnitude - CELL then
+				continue -- the mountain hides it from the start
+			end
+			roofs += 1
 			local fingers, wide = CityOrbit.Fingers(), 60
 			for frame = 1, 140 do
 				if frame <= 64 and frame % 8 == 1 then
@@ -901,10 +907,16 @@ for _, id in DECKS do
 			end
 			CityOrbit.Settle(orbit)
 			local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), top)
-			roofEnd = math.max(roofEnd, if seen then (seen - at).Magnitude else math.huge)
+			local left = if seen then (seen - at).Magnitude else math.huge
+			if left > roofEnd then
+				local tilt, far = CityOrbit.Clear(orbit, orbit.Goal)
+				roofEnd = left
+				roofAt = `{spot}: at {seen} for {at}, asked {orbit.Goal.Pitch} from {orbit.Goal.Distance}, stands {tilt} from {far}`
+			end
 		end
 		local how = if pinched then "pinched" else "with the wheel"
-		print(`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end`)
+		print(`  {id}: a roof zoomed at {how} strays {roofWay} px on the way and {roofEnd} px at the end ({roofAt}); {roofs} roofs`)
+		check(roofs >= 2, `{id}: enough roofs were in sight: {roofs}`)
 		check(roofEnd < 12, `{id}: a roof zoomed at {how} ends where it was: {roofEnd} px`)
 		check(roofWay < 25, `{id}: and stays near on the way: {roofWay} px`)
 	end
