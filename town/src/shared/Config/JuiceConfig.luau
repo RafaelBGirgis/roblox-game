@@ -91,7 +91,6 @@ local JuiceConfig = {
 	Moments = Moments,
 	Events = Events,
 
-	TouchShare = 0.5, -- of what flies, on phones
 	HearSizes = 90, -- things of the own town fade out over this many times their size
 	HearLeast = 0.3, -- but are never quieter than this
 	OutOfSight = 0.35, -- loudness of what happens in a part of the golem that is not on screen

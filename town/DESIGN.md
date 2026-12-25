@@ -77,8 +77,8 @@ belongs to which moment) and `Config/SoundConfig` (recordings).
   compares those: steps under building, building under unlocking. A new recording needs its line there. `For` on a layer
   fades it out after that many seconds.
 - Shake and push are shares of how far away the camera is (`UiConfig.ShakeShare`, `KickShare`), so they look the same beside
-  a house and behind a giant. They stay tiny and go with the player's Shake switch and Roblox's reduced motion. Phones get
-  half of what flies.
+  a house and behind a giant. They stay tiny and go with the player's Shake switch and Roblox's reduced motion. How much flies
+  goes by `Settings.Particles()`.
 - `Built` and `Rose` are read from the state, not from their events: the event comes up to a step of the town later, when the
   building already stands there.
 

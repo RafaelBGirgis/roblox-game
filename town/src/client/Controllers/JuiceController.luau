@@ -11,7 +11,6 @@ local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
@@ -28,6 +27,7 @@ local Feel = require(Client:WaitForChild("Ui").Feel)
 local FootSense = require(Juice.FootSense)
 local Puffs = require(Juice.Puffs)
 local Scraps = require(Juice.Scraps)
+local Settings = require(Client.Ui.Settings)
 
 local JuiceController = { Priority = 75 }
 
@@ -361,7 +361,12 @@ end
 
 function JuiceController:Init(loaded: { [string]: any })
 	controllers = loaded
-	share = if UserInputService.TouchEnabled then JuiceConfig.TouchShare else 1
+	share = Settings.Particles()
+	Settings.Changed:Connect(function(name: string)
+		if name == "Level" then
+			share = Settings.Particles()
+		end
+	end)
 end
 
 function JuiceController:Start()
