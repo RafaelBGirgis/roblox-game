@@ -663,11 +663,24 @@ local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
 	if not MeshKit.Has("MossyStone") then
 		return arenaPlain(radius, roll, quality)
 	end
-	local wide = radius * 0.5 / 9.3
+	-- A round pond with mossy boulders along its shore; one basin stretched this far had a jagged edge
+	local shore = radius * 0.42
 	local list = {
-		mesh("MossyBasin", 0, 0, 0, nil, { Scale = Vector3.new(wide, 0.7, wide) }),
-		drum(0, 0.5, 0, wide * 5.8, 0.3, shade(WATER, -0.25), { Clear = 0.4 }),
+		drum(0, 0.1, 0, shore, 0.2, shade(WATER, -0.65)),
+		drum(0, 0.4, 0, shore, 0.3, shade(WATER, -0.25), { Clear = 0.4 }),
 	}
+	local shoreStones = if quality == "Low" then 9 else 13
+	for index = 1, shoreStones do
+		local angle = index / shoreStones * math.pi * 2
+		local kind = if index % 2 == 0 then "CaveHeap1" else "CaveHeap2"
+		table.insert(
+			list,
+			mesh(kind, math.cos(angle) * shore, -0.6, math.sin(angle) * shore, shade(MOSS, index % 3 * 0.12), {
+				Scale = Vector3.new(0.75, roll(0.28, 0.42), 0.62),
+				Turn = rad(0, 90 - math.deg(angle) + roll(-14, 14), 0),
+			})
+		)
+	end
 	local stones = if quality == "High" then 8 elseif quality == "Medium" then 6 else 5
 	for index = 1, stones do
 		local angle = index / stones * math.pi * 2
