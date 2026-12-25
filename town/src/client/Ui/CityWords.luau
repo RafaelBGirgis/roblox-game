@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
+local CityGap = require(script.Parent.CityGap)
 local CityReach = require(script.Parent.CityReach)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
@@ -614,8 +615,14 @@ local WEATHER: { [string]: string } = {
 	Water = "It needs painted water right beside it.",
 }
 
--- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong.
-function CityWords.Lacks(building: Building): string?
+-- Where goods are carried from, by a name the town has: a new one has no storehouse yet.
+local function root(state: State?): string
+	return if state and CityWords.Has(state, "Storehouse") then "your heart or a storehouse" else "your heart"
+end
+
+-- The main reason why a building does not work as well as it could, in plain words. nil when nothing is wrong. With the
+-- kingdom, a building without a road hears what is really missing and where (Ui/CityGap).
+function CityWords.Lacks(building: Building, state: State?): string?
 	local config, lacks = CityConfig[building.Kind], building.Lacks
 	if building.Progress < 1 then
 		return "Your people are still building this."
@@ -624,9 +631,13 @@ function CityWords.Lacks(building: Building): string?
 	elseif lacks == nil then
 		return nil
 	elseif lacks == "Road" then
+		local gap = if state then CityGap.Find(state, building) else nil
+		if gap then
+			return CityGap.Words(building, gap)
+		end
 		return if CityWords.IsCave(building.Grid)
-			then "No tunnel leads here from a storehouse. Dig one."
-			else "No road leads here from a storehouse. Draw one."
+			then `No tunnel leads here from {root(state)}. Dig one.`
+			else `No road leads here from {root(state)}. Draw one.`
 	elseif lacks == "Workers" then
 		local rank = if config.Tier then PeopleConfig.Ranks[config.Tier].Name else "People"
 		return `Not enough {rank} to work here. Build or raise homes.`
@@ -996,9 +1007,13 @@ function CityWords.Warning(state: State): Warning?
 			Building = brokenId,
 		}
 	elseif cut >= CityUiConfig.WarnCutOff then
+		local first = if cutId then CityWords.Building(state, cutId) else nil
+		local gap = if first then CityGap.Find(state, first) else nil
 		return {
 			Key = "Road",
-			Text = `{plural(cut, "building has", "buildings have")} no way to a storehouse.`,
+			Text = if gap
+				then `{plural(cut, "building is", "buildings are")} cut off. {CityGap.Brief(gap)}.`
+				else `{plural(cut, "building has", "buildings have")} no way to {root(state)}.`,
 			Icon = "Road",
 			Building = cutId,
 		}

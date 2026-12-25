@@ -1,6 +1,9 @@
 --!strict
 -- Things to do on the Frostcrown: fire, snow and cold, for gems and ore. What stands there is in World/Deeds/Frostcrown,
 -- what the doer sees change in client/Deeds/Frostcrown. Every step's middle is on ground a golem stands on well.
+-- Within: the smallest golem (scale 4, 58 studs a second, 0.7 of that uphill) walks from the far edge of one circle
+-- into the next in 3.3, 3.0 and 2.2 seconds for the bowls and 5.7 for the ember, round what is too steep (measured on
+-- Land, 2026-12-25). The times are four to five times that: quick, but never unfair.
 local Types = require(script.Parent.Types)
 
 local deeds: { Types.Deed } = {
@@ -11,9 +14,9 @@ local deeds: { Types.Deed } = {
 		Done = "Four fires! The miners can see their soup again.",
 		Steps = {
 			{ Kind = "Stomp", Text = "Stomp to strike the first spark", X = 870, Z = 40, Radius = 34, Count = 1 },
-			{ Kind = "Reach", Text = "Run the fire to the next bowl!", X = 910, Z = -80, Radius = 30, Within = 22 },
-			{ Kind = "Reach", Text = "And the next, before it dies!", X = 920, Z = -190, Radius = 30, Within = 20 },
-			{ Kind = "Reach", Text = "The last bowl, at the top!", X = 910, Z = -270, Radius = 30, Within = 18 },
+			{ Kind = "Reach", Text = "Run the fire to the next bowl!", X = 910, Z = -80, Radius = 30, Within = 15 },
+			{ Kind = "Reach", Text = "And the next, before it dies!", X = 920, Z = -190, Radius = 30, Within = 13 },
+			{ Kind = "Reach", Text = "The last bowl, at the top!", X = 910, Z = -270, Radius = 30, Within = 11 },
 		},
 		Reward = { Ore = 8 },
 		Again = 900,
@@ -46,7 +49,7 @@ local deeds: { Types.Deed } = {
 				Z = 360,
 				Radius = 32,
 				Carry = "Ember",
-				Within = 40,
+				Within = 26,
 			},
 			{
 				Kind = "Stand",

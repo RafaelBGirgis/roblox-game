@@ -1,6 +1,6 @@
 """Sculpts the golem's body as one mesh for each moving part, in body units (Y up, he looks along -Z), at his rest pose.
 
-    python3 art/golem/sculpt.py body.json out/        (or: blender -b -P art/golem/sculpt.py -- body.json out/)
+    python3 art/golem/sculpt.py body.json out/ [kind] [parts]        (or: blender -b -P art/golem/sculpt.py -- body.json out/)
 
 body.json comes from tests/preview/body_dump.luau. Smooth shapes are joined to a solid, broken into fitted boulders, carved free
 where rooms and towns are, and coloured by vertex. Every opening of a limb has a lid: the same rock, cut out along the opening.
@@ -12,9 +12,34 @@ from scipy.spatial import cKDTree
 from skimage import measure
 
 VOX = float(os.environ.get("VOX", "0.022"))
-STONE = 0.40  # how wide a boulder is
-CRACK = 0.07  # how deep the joints are
-BULGE = 0.04  # how much boulders stand out or back
+
+
+class Style:
+    """How a kind of golem is broken into stones, and its colours."""
+
+    def __init__(self, stone, stretch, crack, soft, bulge, tilt, colours, moss=1.2, tops=0.74):
+        self.stone = stone  # how wide a stone is
+        self.stretch = np.array(stretch)  # above 1 a stone is shorter along that axis, below 1 longer
+        self.crack, self.soft = crack, soft  # how deep and how wide the joints are
+        self.bulge = bulge  # how much stones stand out or back
+        self.tilt = tilt  # how much each one's face leans, which makes it look cut
+        self.colours = colours  # rock, lighter rock, joint, what grows in joints, what lies on top, the same lighter
+        self.moss = moss  # how much grows in the joints
+        self.tops = tops  # how far a face must look up to be covered; above 1: hardly any
+
+
+KINDS = {
+    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#8b857d", "#aca69c", "#40392f", "#3f5c2a", "#446b2c", "#5c8439")),
+    # Big soft lumps, pressed together by hand
+    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#c0764f", "#dd9a6c", "#7d432c", "#d9b27c", "#e6c48c", "#f1d9a8"), 0.7, 0.86),
+    # Broken slabs on top of each other, with snow
+    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#62789a", "#8fa5c2", "#36435a", "#a9bdd0", "#e8f0f6", "#ffffff"), 0.5, 0.72),
+    # Upright columns of dark rock with embers between them
+    "Ember": Style(0.36, (1.25, 0.6, 1.25), 0.075, 0.026, 0.055, 0.1, ("#54494b", "#7c6d6c", "#ff7a26", "#ff9a3c", "#8a7a76", "#a39490"), 0.2, 0.93),
+    # Large cut faces
+    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#e08fb4", "#f7c3da", "#a85a92", "#c78be0", "#f6d6e8", "#fff0f8"), 0.4, 0.9),
+}
+STYLE = KINDS["Fieldstone"]
 
 
 def smooth(a, b, x):
@@ -78,12 +103,24 @@ class Field:
 
 
 # Boulders are one pattern through the whole body, so that parts fit together where they meet
-rng = np.random.default_rng(11)
 SPAN_LOW, SPAN_HIGH = np.array([-3.4, -3.6, -2.4]), np.array([3.4, 3.2, 2.6])
-COUNT = int(np.prod(SPAN_HIGH - SPAN_LOW) / STONE**3 * 1.15)
-SEEDS = SPAN_LOW + rng.random((COUNT, 3)) * (SPAN_HIGH - SPAN_LOW)
-STAND = rng.random(COUNT) * 2 - 1
-TREE = cKDTree(SEEDS * [1, 1.2, 1])
+SEEDS, STAND, LEAN, TREE = [None] * 4
+
+
+def scatter(kind):
+    global STYLE, SEEDS, STAND, LEAN, TREE
+    STYLE = KINDS[kind]
+    rng = np.random.default_rng(11)
+    count = int(np.prod(SPAN_HIGH - SPAN_LOW) / STYLE.stone**3 * 1.15 * np.prod(STYLE.stretch) / 1.2)
+    SEEDS = SPAN_LOW + rng.random((count, 3)) * (SPAN_HIGH - SPAN_LOW)
+    STAND = rng.random(count) * 2 - 1
+    LEAN = rng.normal(size=(count, 3))
+    LEAN /= np.linalg.norm(LEAN, axis=1)[:, None]
+    TREE = cKDTree(SEEDS * STYLE.stretch)
+
+
+scatter("Fieldstone")
+rng = np.random.default_rng(12)
 NOISE = ND.gaussian_filter(rng.normal(size=(64, 64, 64)), 1.3, mode="wrap")
 NOISE /= NOISE.std()
 
@@ -96,8 +133,11 @@ def boulders(P):
     """For points: distance to the nearest joint, how far their boulder stands out, a slow noise."""
     w = noise(P, 0.11)
     bent = P + 0.02 * np.stack([w, noise(P + 7, 0.11), noise(P + 13, 0.11)], -1)
-    near, index = TREE.query(bent * [1, 1.2, 1], k=2, workers=-1)
-    return near[:, 1] - near[:, 0], STAND[index[:, 0]], noise(P, 0.3)
+    near, index = TREE.query(bent * STYLE.stretch, k=2, workers=-1)
+    stand = STAND[index[:, 0]]
+    if STYLE.tilt:
+        stand = stand + STYLE.tilt / STYLE.bulge * ((P - SEEDS[index[:, 0]]) * LEAN[index[:, 0]]).sum(1)
+    return near[:, 1] - near[:, 0], stand, noise(P, 0.3)
 
 
 def rock(f, amount=1.0):
@@ -106,7 +146,7 @@ def rock(f, amount=1.0):
     P = f.low + I * VOX
     gap, stand, slow = boulders(P)
     rough = (1 - f.calm[tuple(I.T)]) * amount
-    dent = CRACK * np.exp(-gap / 0.035) - BULGE * stand - 0.012 * slow
+    dent = STYLE.crack * np.exp(-gap / STYLE.soft) - STYLE.bulge * np.clip(stand, -2, 1.5) - 0.012 * slow
     f.d[tuple(I.T)] += (dent * rough).astype(np.float32)
 
 
@@ -115,32 +155,27 @@ def linear(text):
     return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
 
 
-KINDS = {
-    # rock, lighter rock, joint, moss in joints, grass on top, lighter grass
-    "Fieldstone": ("#b8956f", "#dcbd95", "#6b523a", "#6d8f38", "#74a53a", "#97c04c"),
-}
-
-
 def mix(a, b, t):
     return a + (b - a) * np.clip(t, 0, 1)[:, None]
 
 
-def colours(V, N, kind, inside=None, calm=None):
-    r1, r2, joint, moss, g1, g2 = [linear(c) for c in KINDS[kind]]
+def colours(V, N, inside=None, calm=None):
+    r1, r2, joint, moss, g1, g2 = [linear(c) for c in STYLE.colours]
     gap, stand, slow = boulders(V)
     fine = noise(V, 0.035)
     up = N[:, 1]
-    C = mix(np.broadcast_to(r1, V.shape), r2, 0.5 + 0.5 * stand + 0.15 * slow)
+    C = mix(np.broadcast_to(r1, V.shape), r2, 0.5 + 0.5 * np.clip(stand, -1, 1) + 0.15 * slow)
     seam = np.exp(-gap / 0.03) * (1 if calm is None else 1 - calm)
     C = mix(C, joint, seam * 0.8)
-    C = mix(C, moss, seam * 1.2 * smooth(0.0, 0.6, up + 0.25 * slow))
+    C = mix(C, moss, seam * STYLE.moss * smooth(0.0, 0.6, up + 0.25 * slow))
     high = 0.2 * smooth(1.3, 1.5, V[:, 1]) * (np.abs(V[:, 0]) > 1) + 0.16 * smooth(2.2, 2.35, V[:, 1])  # greener above
-    green = smooth(0.74, 0.88, high + up + 0.08 * slow + 0.03 * fine)
+    green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + 0.08 * slow + 0.03 * fine)
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
     C = C * (1 - 0.3 * smooth(0.3, 0.95, -up))[:, None]
     if inside is not None:
-        C = mix(C, linear("#6b4a34"), inside)
+        earth = linear("#6b4a34") * (1 + 0.3 * np.clip(stand, -1, 1) + 0.1 * fine)[:, None] * (1 - 0.45 * np.exp(-gap / 0.03))[:, None]
+        C = mix(C, earth, inside)
     return np.clip(C, 0, 1)
 
 
@@ -312,6 +347,12 @@ def keep_free(f, name, d, rest):
             qx = np.abs(f.X - (low[0] + high[0]) / 2) - (high[0] - low[0]) / 2 - grow + r
             qz = np.abs(f.Z - (low[2] + high[2]) / 2) - (high[2] - low[2]) / 2 - grow + r
             flat = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r
+            if id == "Back":  # the walls behind the shelves are fitted stones too, set back where they are uneven
+                flat = np.array(np.broadcast_to(flat, f.n))
+                I = np.argwhere(np.abs(flat) < 0.14)
+                gap, stand, _ = boulders(f.low + I * VOX)
+                deep = STYLE.crack * np.exp(-gap / STYLE.soft) + STYLE.bulge * (1 - np.clip(stand, -1, 1)) * 0.8
+                flat[tuple(I.T)] -= deep
             over = np.maximum(flat, ground - f.Y)
             f.cut(over, 0.001)
     if name == "UpperTorso":  # room for the head between them
@@ -418,7 +459,38 @@ def largest(d):
     return d
 
 
-def main(body, folder, only=None, kind="Fieldstone"):
+class Shade:
+    """How much of the body, and of the ground he stands on, is close around a point: dark under the shoulders and between the
+    legs, darkest at the soles. Baked into the colours, because a phone may draw no soft shadows."""
+
+    STEP = 0.066
+    LOW, HIGH = np.array([-3.4, -4.4, -2.4]), np.array([3.4, 3.2, 2.8])
+
+    def __init__(self):
+        self.full = np.zeros(np.ceil((self.HIGH - self.LOW) / self.STEP).astype(int), np.float32)
+        ground = int((-3.0 - self.LOW[1]) / self.STEP)
+        self.full[:, :ground] = 1
+
+    def add(self, field, low):
+        every = int(round(self.STEP / VOX))
+        I = np.argwhere(field[::every, ::every, ::every] < 0)
+        J = np.floor((low + I * every * VOX - self.LOW) / self.STEP).astype(int)
+        J = J[np.all((J >= 0) & (J < self.full.shape), 1)]
+        self.full[tuple(J.T)] = 1
+
+    def ready(self):
+        self.near = [ND.gaussian_filter(self.full, reach / self.STEP) for reach in (0.16, 0.42)]
+
+    def light(self, V, N):
+        close = 0
+        for blurred, reach in zip(self.near, (0.16, 0.42)):
+            close = close + ND.map_coordinates(blurred, ((V + N * reach - self.LOW) / self.STEP - 0.5).T, order=1, mode="nearest")
+        return 1 - 0.55 * smooth(0.35, 1.15, close)
+
+
+def main(body, folder, kind="Fieldstone", only=None):
+    scatter(kind)
+    shade, done = Shade(), []
     d = json.load(open(body))
     os.makedirs(folder, exist_ok=True)
     for name in [*PARTS, "Doors"]:
@@ -435,11 +507,19 @@ def main(body, folder, only=None, kind="Fieldstone"):
                     a, b = np.array(grid["Low"]) + rest, np.array(grid["High"]) + rest
                     off = np.max(np.maximum(a - V, V - b), axis=1)
                     inside = 1 - smooth(0.02, 0.06, off)
-            C = colours(V, N, kind, inside, calm)
-            np.savez(f"{folder}/{key}.npz", On="UpperTorso" if name == "Doors" else name, V=V.astype(np.float32), T=T.astype(np.int32), C=C.astype(np.float32))
+            C = colours(V, N, inside, calm)
+            shade.add(field, low)
+            done.append((key, "UpperTorso" if name == "Doors" else name, V, T, N, C, inside))
             print(key, len(T), V.min(0).round(2), V.max(0).round(2), flush=True)
+    shade.ready()
+    for key, on, V, T, N, C, inside in done:
+        light = shade.light(V, N)
+        if inside is not None:  # the caves have lamps of their own
+            light = light + (1 - light) * inside
+        C = C * light[:, None]
+        np.savez(f"{folder}/{key}.npz", On=on, V=V.astype(np.float32), T=T.astype(np.int32), C=C.astype(np.float32))
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else sys.argv[1:]
-    main(args[0], args[1], set(args[2].split(",")) if len(args) > 2 else None)
+    main(*args[:3], set(args[3].split(",")) if len(args) > 3 else None)

@@ -47,7 +47,7 @@ and mushrooms; RedSteps coal; Shallows fish. No new big systems (bosses, allianc
 
 Streaming: up to 1,024 studs around a player are loaded, and what is farther is taken out again. At the meadow that is about 3,600 parts of land.
 
-Budgets: 1,600 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
+Budgets: 16,000 parts in all (only what is near is sent to a player); 1,800 parts for a region with its places, its deeds' parts (150 at most) included; 60 always loaded; life 40 creatures near a player and 6 parts each.
 Life keeps at most 20 hidden models for reuse (`LifeConfig.PoolTotal`), and none of a region that has been out of sight for 20 seconds.
 
 Drawn: `DetailController` leaves out scenery that looks smaller than 1 degree (High), 1.5 (Medium) or 2.2 (Low; phones one step lower), through
@@ -74,3 +74,31 @@ Steps stand on land with a slope under 0.35, and not in `Layout.IsFree`'s specia
 `State = { Home: Vector3, At: CFrame, Clock: number, Seed: number, Memory: { [string]: any } }`. The framework picks the homes near the player, builds and removes
 the models, calls `Move` for each frame it is drawn and puts the model there. Small life takes notice of the golem: it hides, follows, scatters.
 `Sound = { Key: string, Volume: number, Speed: number, Night: boolean?, Every: { number }? }`: Key is a key of `SoundConfig` or of LifeConfig.Sounds; without `Every` it is a loop.
+
+# Finishing it
+
+Rafael, 2026-12-25: "really flesh it out. i want it all finished". Third pass, again with one owner for each file:
+
+| Who | Files |
+| --- | --- |
+| Land of region R | `server/World/Regions/R`, `Places/*` of R, `Gather/*` that only stand in R, `client/Life/R` |
+| People of region R | `client/Hamlets/R`, `client/Moments/R`, and fixes in `shared/Config/Deeds/R`, `server/World/Deeds/R`, `client/Deeds/R` |
+| Ground | `shared/World/Land` (GroundAt only), `server/World/Ground`, material colours |
+| Hamlet framework | `HamletController`, `shared/HamletRules`, the saved deed counts, their effect on gathering |
+| Moment framework | `MomentController`, `shared/MomentRules`, double pay in `DeedService` |
+| Guide | `Ui/MapView`, `Ui/MapLayout`, `MapController`, `Ui/Icons` for places without a picture |
+| Lead | everything else shared |
+
+## Hamlets
+`Config/HamletConfig` says where. `client/Hamlets/R` returns
+`{ Build = function(stage: number, folder: Folder, base: CFrame, dice: Dice), Lines = { [0] = { string }, { string }, { string }, { string } } }`.
+`stage` 0 is a camp with a name sign, 1 a few homes, 2 a village with a square, 3 a small town with something to be proud of that shows from afar (up to 70 studs tall).
+It is built anew for each stage, on the client only, at most 150 parts, nothing collides, all anchored. `base` is on the ground, front (-Z) to the waystone;
+the ground is nearly level within 38 studs: ask `Land.HeightAt` for each house. `Dice` is `{ Range, Pick }` like Kit.Dice. Things named "Spin" turn about their own X axis, "Bob" go up and down, "Light" glow at night: the framework does it.
+Lines: 3 to 5 for each stage, at most 70 letters, what the tiny people say to the golem; funny or warm; hints about places and deeds of the region are welcome.
+Shared builders for houses, fences, lamps and flags for all hamlets: `client/HamletKit` (hamlet framework); its first version comes within minutes, until then write your own small ones.
+
+## Moments
+`client/Moments/R` returns `{ Start = function(folder: Folder, play: (key: string, at: Vector3) -> ()), Step = function(folder: Folder, share: number, clock: number, golem: Vector3), Stop = function(folder: Folder)? }`.
+Only runs for players within 900 studs of the region's middle; `Step` each frame, share 0..1 of the moment, fades in and out by itself. At most 60 parts and 4 emitters, no collisions.
+Sounds only with keys of SoundConfig or LifeConfig.Sounds, through the `play` that Start is given.

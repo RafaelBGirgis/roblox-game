@@ -7,6 +7,7 @@ local Field = require(World.Field)
 local Kit = require(World.Kit)
 local HomeThings = require(World.Places.HomeThings)
 local OddPlaces = require(World.Places.OddPlaces)
+local RestGardens = require(World.Places.RestGardens)
 local RestGiants = require(World.Places.RestGiants)
 local RestRelics = require(World.Places.RestRelics)
 local RestThings = require(World.Places.RestThings)
@@ -39,6 +40,9 @@ local TAKEN: { Spot } = {
 }
 
 local Rest = {}
+
+-- Every sleeper, and the shoulder that is still bare (0: none), for what RestGardens lets grow on them
+local sleepers: { { Body: RestGiants.Body, Side: number } } = {}
 
 local function isOpen(x: number, z: number, radius: number): boolean
 	for _, spot in TAKEN do
@@ -77,6 +81,7 @@ local function watcher(folder: Folder, dice: Kit.Dice)
 	-- So long has he sat that a tree grew on one shoulder and a bird nests on the other
 	RestRelics.Sapling(model, RestRelics.Shoulder(body, -1), 30, dice)
 	RestRelics.Nest(model, RestRelics.Shoulder(body, 1) + v3(0, 2, 0), 5, false, dice)
+	table.insert(sleepers, { Body = body, Side = 0 })
 end
 
 -- Four sleepers went down with a rune stone between their hands, and hold it still.
@@ -93,6 +98,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 		Crown = "Band",
 	}, dice)
 	RestRelics.Sapling(place, RestRelics.Shoulder(runner, 1), 24, dice)
+	table.insert(sleepers, { Body = runner, Side = -1 })
 	-- The digger's: under the Watcher's hill, hands spread wide as if he had just set it down
 	local digger = RestRelics.Holder(place, DiscoveryConfig.RuneDigger.Position, v3(0, 0, -1), {
 		Size = 22,
@@ -104,6 +110,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 	}, dice)
 	RestThings.OldTree(place, RestRelics.Shoulder(digger, -1), 26, dice)
 	RestRelics.Nest(place, RestRelics.Shoulder(digger, 1) + v3(0, 2, 0), 4.5, true, dice)
+	table.insert(sleepers, { Body = digger, Side = 0 })
 	-- The gatherer's: up from the low meadow, chin almost on the ground
 	local gatherer = RestRelics.Holder(place, DiscoveryConfig.RuneGatherer.Position, v3(0.5, 0, -0.86), {
 		Size = 19,
@@ -115,6 +122,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 		Crown = "Stones",
 	}, dice)
 	RestGiants.OldTown(place, RestRelics.Shoulder(gatherer, -1), 2, 1.2, dice)
+	table.insert(sleepers, { Body = gatherer, Side = 1 })
 	-- The rain's: he looks up, not at his stone
 	local rain = RestRelics.Holder(place, DiscoveryConfig.RuneRain.Position, v3(-0.55, 0, -0.84), {
 		Size = 18,
@@ -125,6 +133,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 		Head = turn(0.42, 0.1, 0),
 	}, dice)
 	RestRelics.Sapling(place, RestRelics.Shoulder(rain, -1), 20, dice)
+	table.insert(sleepers, { Body = rain, Side = 1 })
 	RestRelics.Nest(place, (rain.Head * CFrame.new(0, 0.82 * 18, 0)).Position, 4, true, dice)
 end
 
@@ -161,6 +170,7 @@ local function father(folder: Folder, dice: Kit.Dice)
 		Crown = "Band",
 	}, dice)
 	RestGiants.OldTown(place, (body.Chest * CFrame.new(1.2 * 21, 0.95 * 21, 0)).Position, 2, 1.3, dice)
+	table.insert(sleepers, { Body = body, Side = -1 })
 	RestGiants.Build(place, seat(118, 1000, 4, v3(-1, 0, 0.35)), {
 		Size = 9.5,
 		Tone = RestGiants.Tones.Pale,
@@ -196,6 +206,7 @@ local function bridge(folder: Folder, dice: Kit.Dice)
 		},
 	}, dice)
 	RestThings.OldTree(place, (body.Chest * CFrame.new(0.7 * 27, 0.1 * 27, -0.95 * 27)).Position, 24, dice)
+	table.insert(sleepers, { Body = body, Side = -1 })
 end
 
 -- Curled up on her side, so round that from behind she is just another hill.
@@ -219,6 +230,7 @@ local function curled(folder: Folder, dice: Kit.Dice)
 		},
 	}, dice)
 	RestGiants.OldTown(place, (body.Hips * CFrame.new(1.05 * 24, 0, 0)).Position, 4, 1.8, dice)
+	table.insert(sleepers, { Body = body, Side = 0 })
 	RestThings.OldTree(place, spot * v3(0.9 * 24, 0.15 * 24, 1.3 * 24), 26, dice)
 end
 
@@ -242,6 +254,7 @@ local function sunken(folder: Folder, dice: Kit.Dice)
 		Crown = "Band",
 	}, dice)
 	RestThings.OldTree(place, (body.Hips * CFrame.new(-0.4 * 27, 0, -0.7 * 27)).Position, 22, dice)
+	table.insert(sleepers, { Body = body, Side = 1 })
 	for index = 1, 3 do
 		local side = body.Chest * CFrame.new((index - 2) * 54, 20, 0)
 		HomeThings.Drift(folder, side.X, side.Z, 7, FLOWERS, dice)
@@ -262,6 +275,7 @@ local function buried(folder: Folder, dice: Kit.Dice)
 		},
 	}, dice)
 	RestThings.OldTree(place, (body.Head * CFrame.new(0, 0.8 * 27, 0.1 * 27)).Position, 30, dice)
+	table.insert(sleepers, { Body = body, Side = 1 })
 end
 
 local function stones(folder: Folder, dice: Kit.Dice)
@@ -317,11 +331,31 @@ function Rest.Build(folder: Folder, dice: Kit.Dice)
 		end
 	end)
 	local flowers = Kit.Folder(folder, "Flowers")
-	Field.Scatter("Rest", dice, { Apart = 140, Radius = 6, Most = 30 }, function(at)
+	Field.Scatter("Rest", dice, { Apart = 140, Radius = 6, Most = 5 }, function(at)
 		if isOpen(at.X, at.Z, 0) then
 			HomeThings.Drift(flowers, at.X, at.Z, math.floor(dice.Range(4, 9)), FLOWERS, dice)
 		end
 	end)
+
+	-- What grew while they slept. Its own dice, so that nothing above moves when a garden does.
+	local grown = Kit.Folder(folder, "Grown")
+	local own = Kit.Dice(4117)
+	table.insert(TAKEN, { X = 340, Z = 1214, Radius = 34 })
+	local face = CFrame.new(Field.At(340, 1150))
+	RestGardens.FaceGrown(grown, face, own)
+	RestGardens.Pool(grown, face, 2, 24, own)
+	for _, sleeper in sleepers do
+		RestGardens.Overgrow(grown, sleeper.Body, sleeper.Side, own)
+		RestGardens.Around(grown, sleeper.Body, own.Pick(FLOWERS), Field.IsFree, own)
+		-- The tiny people leave their gifts where the sleeper would see them, if he woke
+		local chest = sleeper.Body.Chest
+		local ahead = chest.Position + v3(chest.LookVector.X, 0, chest.LookVector.Z).Unit * sleeper.Body.Size * 2.9
+		if Field.IsFree(ahead.X, ahead.Z, 5) and Land.SlopeAt(ahead.X, ahead.Z) < 0.3 then
+			RestGardens.Offering(grown, ahead.X, ahead.Z, -chest.LookVector, own)
+		end
+	end
+	table.clear(sleepers)
+	RestGardens.Grow(grown, own, isOpen)
 end
 
 Rest.Discoveries = {

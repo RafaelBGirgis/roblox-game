@@ -9,6 +9,7 @@ local Palette = require(World.Palette)
 local Ruins = require(World.Ruins)
 local Trees = require(World.Trees)
 local GiantThings = require(World.Places.GiantThings)
+local HomeGarden = require(World.Places.HomeGarden)
 local HomeMeadow = require(World.Places.HomeMeadow)
 local HomeThings = require(World.Places.HomeThings)
 local OddPlaces = require(World.Places.OddPlaces)
@@ -26,6 +27,8 @@ local TAKEN: { Spot } = {
 	{ X = -200, Z = 60, Radius = 40 }, -- village on the road to the fen
 	{ X = 130, Z = 90, Radius = 44 }, -- arches
 	{ X = -330, Z = 76, Radius = 70 }, -- wind-bell
+	{ X = -22, Z = 122, Radius = 48 }, -- footprint pond
+	{ X = 388, Z = -28, Radius = 70 }, -- orchard
 }
 
 local Home = {}
@@ -79,8 +82,8 @@ local function flowers(folder: Folder, dice: Kit.Dice)
 		local angle = index * 2.4 + dice.Range(-0.2, 0.2)
 		local far = 66 + (index % 3) * 26 + dice.Range(-10, 10)
 		local x, z = math.cos(angle) * far, math.sin(angle) * far
-		if isOpen(x, z, 2) then
-			HomeThings.Drift(folder, x, z, math.floor(dice.Range(6, 10)), Palette.Flowers, dice)
+		if index % 3 ~= 0 and isOpen(x, z, 2) then
+			HomeThings.Drift(folder, x, z, math.floor(dice.Range(5, 8)), Palette.Flowers, dice)
 		end
 	end
 	Field.Scatter("Home", dice, { Apart = 150, Radius = 5, Most = 7 }, function(at)
@@ -153,6 +156,68 @@ local function burrows(folder: Folder, dice: Kit.Dice)
 	end)
 end
 
+-- Big drifts of one colour each, strung along soft bows around the waking ring, with giant daisies at their ends
+local DRIFTS: { { number } } = {
+	-- angle, how far, colour, daisies' height or 0
+	{ 0.5, 120, 1, 30 },
+	{ 1.25, 150, 2, 0 },
+	{ 2.2, 190, 4, 26 },
+	{ 3.5, 200, 3, 0 },
+	{ 4.05, 135, 5, 34 },
+	{ 4.9, 150, 1, 0 },
+	{ 5.6, 175, 2, 28 },
+	{ 5.95, 300, 4, 0 },
+	{ 2.75, 330, 1, 32 },
+}
+
+local function gardens(folder: Folder, dice: Kit.Dice)
+	local function free(x: number, z: number, radius: number): boolean
+		return isOpen(x, z, radius) and Land.HeightAt(x, z) > WorldConfig.WaterLevel + 3
+	end
+	for _, drift in DRIFTS do
+		local color = Palette.Flowers[drift[3]]
+		for index = -1, 1 do
+			local angle = drift[1] + index * 34 / drift[2]
+			local far = drift[2] + math.abs(index) * 14 + dice.Range(-8, 8)
+			local x, z = math.cos(angle) * far, math.sin(angle) * far
+			HomeGarden.Carpet(folder, x, z, dice.Range(11, 16), color, free, dice)
+		end
+		if drift[4] > 0 then
+			local angle = drift[1] + 58 / drift[2]
+			local x, z = math.cos(angle) * (drift[2] + 22), math.sin(angle) * (drift[2] + 22)
+			HomeGarden.Daisies(folder, x, z, drift[4], free, dice)
+		end
+	end
+
+	local function v(x: number, z: number): Vector3
+		return Vector3.new(x, 0, z)
+	end
+	-- The view east to the Frostcrown, along the road
+	HomeGarden.Hedge(folder, v(118, -4), v(196, -18), 10, free, dice)
+	HomeGarden.Hedge(folder, v(112, 76), v(188, 104), 10, free, dice)
+	-- The view to the door of the mine
+	HomeGarden.Hedge(folder, v(-40, -66), v(-104, -58), 9, free, dice)
+	HomeGarden.Hedge(folder, v(-74, 130), v(-126, 112), 9, free, dice)
+	-- The way north
+	HomeGarden.Hedge(folder, v(-74, -118), v(-96, -176), 8, free, dice)
+	HomeGarden.Hedge(folder, v(22, -128), v(50, -182), 8, free, dice)
+
+	local function orchardOpen(x: number, z: number, radius: number): boolean
+		return Field.IsFree(x, z, radius)
+	end
+	HomeGarden.Orchard(Kit.Folder(folder, "Orchard"), 388, -28, 0.3, orchardOpen, dice)
+	HomeGarden.Daisies(folder, 322, -44, 30, free, dice)
+	if Field.IsFree(-22, 122, 40) then
+		HomeGarden.Pond(Kit.Folder(folder, "Pond"), -22, 122, math.pi / 2, dice)
+	end
+	HomeGarden.Daisies(folder, -66, 160, 24, free, dice)
+	-- Reeds where the meadow meets river and lake
+	Field.Scatter("Home", dice, { Apart = 74, Radius = 3, From = -5.6, To = -2.5, Most = 9 }, function(at)
+		HomeGarden.Reeds(folder, at, dice)
+		HomeGarden.Reeds(folder, Field.At(at.X + 5, at.Z + 3), dice)
+	end)
+end
+
 function Home.Build(folder: Folder, dice: Kit.Dice)
 	HomeMeadow.WindBell(Field.Landmark(folder, "WindBell"), -330, 76, 2.2)
 	Ruins.WakingRing(Kit.Folder(folder, "WakingRing"), dice)
@@ -185,6 +250,7 @@ function Home.Build(folder: Folder, dice: Kit.Dice)
 	trails(Kit.Folder(folder, "Trails"), more)
 	carts(Kit.Folder(folder, "Carts"), more)
 	burrows(Kit.Folder(folder, "Burrows"), more)
+	gardens(Kit.Folder(folder, "Gardens"), Kit.Dice(5521))
 end
 
 Home.Discoveries = {

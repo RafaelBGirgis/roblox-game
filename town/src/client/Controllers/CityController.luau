@@ -59,7 +59,9 @@ local CityController = {
 	Relaid = Signal.new(), -- the screen while building looks different now, see Layout
 }
 
-type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number? }
+-- `Undone`: taken back before the server answered; it is removed the moment it stands
+type Pending =
+	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,
@@ -231,11 +233,13 @@ type Planning = {
 	plansClear: () -> (),
 	checkMode: () -> (),
 	showProblem: (id: number) -> (),
+	leads: (building: Building) -> boolean,
 }
 -- What is pressed for planning. Most of it is written further down, after what it calls, and called from further up.
 local Plan = ({} :: any) :: Planning
 Act.plans = nil :: any -- CityPlans.new, once there are strokes
 Act.check = CityCheck.new()
+Act.gap = require(Ui.CityGap)
 Act.see = {
 	Plan = nil :: number?, -- the plan whose card is open, by the id the screen knows it by
 	PlanAt = nil :: CityPlans.Seen?, -- and what it is, to find it again when the server has given it its own id
@@ -252,6 +256,7 @@ Act.see = {
 	Services = nil :: { CityCheck.Service }?,
 	Lit = {} :: { Building }, -- homes the service in hand would reach
 	EdgeSince = nil :: number?, -- since when the mouse has rested at the edge of the screen
+	Led = nil :: number?, -- the building without a road whose gap was shown last
 }
 
 -- The kingdom ahead of the server -----------------------------------------------------------------
@@ -291,6 +296,9 @@ local function future(): State?
 	end
 	pay(strokes.Back(), -1)
 	for _, entry in pending do
+		if entry.Undone then
+			continue
+		end
 		local cost, coins = KingdomSim.CostOf(state, entry.Kind)
 		pay(cost, 1)
 		copy.Coins -= coins
@@ -670,9 +678,15 @@ local function refresh()
 	group = if groups[group] then group else "Homes"
 	view.SetMode(mode)
 	view.SetTools(CityWords.Tools(state, grid), tool, Act.plans.CanUndo(grid), Act.plans.CanRedo(grid))
-	view.SetCorner(CityWords.Most(state) >= CityUiConfig.CheckFrom, Act.see.Check, #Act.plans.List(), Act.plans.Waits())
-	-- The panel says it while there is a pick in hand
-	view.SetDigging(if mode == "Paint" and (tool == "Dig" or tool == "Unmark") then nil else CityWords.Digging(state))
+	local onView = {
+		Check = CityWords.Most(state) >= CityUiConfig.CheckFrom,
+		Plans = #Act.plans.List() > 0,
+		-- The panel says it while there is a pick in hand
+		Digging = not (mode == "Paint" and (tool == "Dig" or tool == "Unmark")) and CityWords.Digging(state) ~= nil,
+	}
+	view.SetCorner(onView.Check, Act.see.Check, #Act.plans.List(), Act.plans.Waits())
+	view.SetDigging(if onView.Digging then CityWords.Digging(state) else nil)
+	marks.SetTaken(CityMarks.Taken(layout, onView)) -- what is said on the view keeps clear of these
 	view.SetPlaces(CityFeed.Places(state, goal), grid)
 	showHeader(state)
 	if mode == "Cards" then
@@ -781,6 +795,9 @@ end
 local function inspect(building: Building)
 	if building.Id <= 0 then
 		return -- the server has not said yes yet
+	end
+	if Plan.leads(building) then
+		return
 	end
 	inspecting, confirmUntil, mapOpen = building.Id, 0, false
 	Act.see.Plan, Act.see.List = nil, false
@@ -1337,13 +1354,17 @@ function Plan.putDown(found: Verdict, state: State)
 	refresh()
 end
 
--- Undo of a building set down by hand: (true) the site is gone, (false, why) it can't be, (nil) the server has not
--- answered yet.
+-- Undo of a building set down by hand: (true) the site is gone, or will be the moment the server answers; (false, why)
+-- it can't be; (false) there is none.
 function Plan.unbuild(kind: string, id: GridId, plot: number): (boolean?, string?)
 	for _, entry in pending do
-		if entry.Kind == kind and entry.Grid == id and entry.Plot == plot then
+		if entry.Kind == kind and entry.Grid == id and entry.Plot == plot and not entry.Undone then
 			if entry.SentAt then
-				return nil, nil
+				-- On its way: off the screen now, and removed when it stands (TownStore.Changed below)
+				entry.Undone = true
+				controllers.StageController.Patch({ Removed = { entry.Key } })
+				forget()
+				return true, nil
 			end
 			dropPending(entry)
 			return true, nil
@@ -1359,10 +1380,18 @@ function Plan.unbuild(kind: string, id: GridId, plot: number): (boolean?, string
 			return true, nil
 		end
 	end
-	return false, "That is gone already."
+	return false, nil
 end
 
 function Plan.rebuild(kind: string, id: GridId, plot: number, face: number): boolean
+	for _, entry in pending do
+		if entry.Undone and entry.Kind == kind and entry.Grid == id and entry.Plot == plot and entry.Turn == face then
+			dropPending(entry) -- wanted after all: the one on its way is left standing
+			Plan.site(kind, id, plot, face)
+			pending[#pending].SentAt = entry.SentAt
+			return true
+		end
+	end
 	local state = future()
 	if state == nil or not KingdomSim.CanBuild(state, kind, id, plot, face) then
 		return false
@@ -1578,6 +1607,31 @@ function Plan.checkMode()
 end
 
 -- A key of the line of problems: to the building, with its card open.
+-- A building without a road: to what is really missing, wherever that is, with the tool for it in hand (Ui/CityGap).
+-- The first tap on its sign leads there and says what it is; the next one opens its card like any other.
+function Plan.leads(building: Building): boolean
+	local state = mine()
+	if state == nil or building.Lacks ~= "Road" or building.Progress < 1 or Act.see.Led == building.Id then
+		return false
+	end
+	local gap = Act.gap.Find(state, building)
+	if gap == nil then
+		return false
+	end
+	Act.see.Led = building.Id
+	release()
+	if gap.Grid ~= grid then
+		setGrid(gap.Grid)
+	end
+	held, inspecting, mapOpen, tool = nil, nil, false, gap.Tool
+	lookFor = gap.Cells[1]
+	play("Pick")
+	toast(Act.gap.Words(building, gap), "Info")
+	forget()
+	refresh()
+	return true
+end
+
 function Plan.showProblem(id: number)
 	local state = mine()
 	local building = if state then CityWords.Building(state, id) else nil
@@ -1846,7 +1900,7 @@ function relayout()
 	local new = CityLayout.Build(canvas.W, canvas.H)
 	layout = new
 	view.Apply(new, canvas.Input)
-	marks.Apply(new.Free, canvas.Input)
+	marks.Apply(new.Free, canvas.Input, CityMarks.Taken(new))
 	if isOpen then
 		setFree(false)
 	end
@@ -2677,6 +2731,23 @@ function CityController.ShowBuilding(id: number)
 	end
 end
 
+-- To what keeps a building from the roads, with the tool for it in hand; to the building itself when nothing does.
+function CityController.ShowGap(id: number)
+	local function show()
+		local state = mine()
+		local building = if state then CityWords.Building(state, id) else nil
+		Act.see.Led = nil
+		if building == nil or not Plan.leads(building) then
+			CityController.ShowBuilding(id)
+		end
+	end
+	if isOpen then
+		show()
+	else
+		open(show)
+	end
+end
+
 -- How the screen is laid out while building, for what the HUD still shows then.
 function CityController.Layout(): CityLayout.Build?
 	return layout
@@ -3487,6 +3558,9 @@ function CityController:Start()
 			for _, building in state.Buildings do
 				if building.Grid == entry.Grid and building.Plot == entry.Plot and building.Kind == entry.Kind then
 					dropPending(entry)
+					if entry.Undone and building.Progress < 1 then
+						Remotes.FireServer("Remove", building.Id)
+					end
 					break
 				end
 			end

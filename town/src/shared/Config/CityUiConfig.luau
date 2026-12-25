@@ -43,7 +43,7 @@ local CityUiConfig = {
 
 	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
 	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
-	LieFrom = 0.6, -- a seated golem's forearms lean at 0.39 and stay with the body
+	LieFrom = 0.6, -- a seated golem's forearms stay below it and go with the body
 	LieTo = 0.85,
 	RefitDegrees = 4, -- a limb that has turned this far from where its cave was fitted to the screen is fitted anew
 	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near
@@ -111,6 +111,9 @@ local CityUiConfig = {
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
 	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
+	-- Finding what keeps a building from the roads (Ui/CityGap): what a square costs on the way that is looked for. Rock
+	-- to dig and free ground to lay a road on count the same; a way through water or a wall is taken only to save a long one
+	Gap = { Rock = 1, Ground = 1, Painted = 4 },
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
 	StuckSigns = 40, -- marked rock that nobody can get to wears a sign: on so many cells at most, spread over all of them
 	StuckSignPixels = 15,

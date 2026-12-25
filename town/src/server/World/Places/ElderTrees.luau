@@ -93,7 +93,7 @@ function ElderTrees.Layered(parent: Instance, foot: Vector3, height: number, dic
 		local y = height * (0.52 + index * 0.085)
 		local out = height * (0.2 - index * 0.022)
 		local at = axis + around(angle, out, y)
-		if index <= 2 then
+		if index == 1 then
 			limb(parent, axis + around(angle, 0, y - height * 0.1), at, height * 0.018, color, TWIG)
 		end
 		Kit.Disc(
@@ -133,7 +133,7 @@ function ElderTrees.Round(parent: Instance, foot: Vector3, height: number, dice:
 	end
 end
 
--- Straight as a mast, with skirts of needles. 11 parts.
+-- Straight as a mast, with skirts of needles. 10 parts.
 function ElderTrees.Spire(parent: Instance, foot: Vector3, height: number, dice: Kit.Dice)
 	local thick = height * dice.Range(0.055, 0.066)
 	local color = dice.Pick(COLORS.Bark)
@@ -141,8 +141,8 @@ function ElderTrees.Spire(parent: Instance, foot: Vector3, height: number, dice:
 	limb(parent, foot - Vector3.new(0, 6, 0), foot + lean * 0.5, thick, color, BARK)
 	limb(parent, foot + lean * 0.48, foot + lean, thick * 0.55, color, TWIG)
 	local turn = dice.Range(0, 7)
-	for index = 1, 3 do
-		local angle = turn + index * 2.1
+	for index = 1, 2 do
+		local angle = turn + index * 2.9
 		limb(
 			parent,
 			foot + around(angle, thick * 0.5, thick * 2),
@@ -297,8 +297,11 @@ function ElderTrees.Fallen(parent: Instance, from: Vector3, to: Vector3, radius:
 	for index, share in { 0.3, 0.62, 0.8 } do
 		local sign = if index % 2 == 0 then 1 else -1
 		local root = from:Lerp(to, share) + lift
-		if index < 3 then
+		if index == 1 then
 			limb(parent, root, root + (side * sign + Vector3.new(0, 0.9, 0)) * radius * 2, radius * 0.24, color, TWIG)
+		end
+		if index == 2 then
+			continue
 		end
 		Kit.Box(
 			parent,

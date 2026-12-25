@@ -93,6 +93,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Festivals = {},
 		Festival = nil,
 		Discoveries = {},
+		Helped = {},
 		Golem = GolemConfig.Default,
 		MostPeople = KINGDOM.StartPeople,
 		Totals = {
@@ -612,24 +613,41 @@ function KingdomSim.Paint(state: KingdomState, grid: GridId, cells: { number }, 
 	local leaves = Grid.Leaves(tool, grid)
 	local changed: { number } = {}
 	local reason, short = nil :: string?, nil :: string?
-	for _, cell in cells do
-		local allowed, problem = Grid.CanPaint(state, grid, cell, tool)
-		if allowed then
-			local pays, gets = strokeDue(grid, cell, tool, string.sub(land.Cells, cell, cell))
-			local paid, missing = Core.CanPay(state, pays, 0)
-			if not paid then
-				short = missing
-				break
+	-- Returns the cells that could not change
+	local function pass(list: { number }, from: number, to: number): { number }
+		local left: { number } = {}
+		for index = from, to, if from <= to then 1 else -1 do
+			local cell = list[index]
+			local allowed, problem = Grid.CanPaint(state, grid, cell, tool)
+			if allowed then
+				local pays, gets = strokeDue(grid, cell, tool, string.sub(land.Cells, cell, cell))
+				local paid, missing = Core.CanPay(state, pays, 0)
+				if not paid then
+					short = missing
+					break
+				end
+				Core.Pay(state, pays, 0)
+				for good, amount in gets do
+					Core.Give(state, good, amount)
+				end
+				land.Cells = Grid.Set(land.Cells, cell, leaves)
+				table.insert(changed, cell)
+			else
+				reason = reason or problem
+				table.insert(left, cell)
 			end
-			Core.Pay(state, pays, 0)
-			for good, amount in gets do
-				Core.Give(state, good, amount)
-			end
-			land.Cells = Grid.Set(land.Cells, cell, leaves)
-			table.insert(changed, cell)
-		else
-			reason = reason or problem
 		end
+		return left
+	end
+	local left = pass(cells, 1, #cells)
+	-- Rock that would have walled something in (Grid.CanPaint) may come once the cells behind it are rock: the rest again
+	-- from the other end, so that a tunnel can be filled from either side
+	for _ = 1, if tool == "Fill" and short == nil then KINGDOM.FillPasses else 0 do
+		local still = pass(left, #left, 1)
+		if #still == #left then
+			break
+		end
+		left = still
 	end
 	if #changed == 0 then
 		return 0, short or reason
