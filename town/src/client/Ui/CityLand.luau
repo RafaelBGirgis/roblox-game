@@ -24,14 +24,24 @@ function CityLand.IsCave(id: GridId): boolean
 	return GridConfig.Grids[id].Kind == "Cave"
 end
 
--- Rock that people dig: a cave seen from the front, or a cavern seen from above.
-function CityLand.IsRock(id: GridId): boolean
-	return GridConfig.Grids[id].Kind ~= "Deck"
+-- A timber floor over a cavern (STOREYS.md): nothing at first, and floor is laid there cell by cell.
+function CityLand.IsStorey(id: GridId): boolean
+	return (GridConfig.Grids[id] :: any).Kind == "Storey"
 end
 
--- Digging and its opposite change the list of marks, not the land.
-function CityLand.Marks(tool: Tool): boolean
-	return tool == "Dig" or tool == "Unmark"
+-- Rock that people dig: a cave seen from the front, or a cavern seen from above.
+function CityLand.IsRock(id: GridId): boolean
+	return GridConfig.Grids[id].Kind ~= "Deck" and not CityLand.IsStorey(id)
+end
+
+-- Ground where Clear leaves what lies underneath: a cavern's pools, or a storey's floor under its roads.
+function CityLand.HasLayers(id: GridId): boolean
+	return CityLand.IsStorey(id) or (GridConfig.Grids[id] :: any).Kind == "Cavern"
+end
+
+-- Digging and its opposite change the list of marks, not the land; so does the floor of a storey, which people lay.
+function CityLand.Marks(tool: Tool, id: GridId?): boolean
+	return tool == "Dig" or tool == "Unmark" or (tool == "Floor" and id ~= nil and CityLand.IsStorey(id))
 end
 
 function CityLand.CellsOf(state: State, id: GridId): string
@@ -61,13 +71,13 @@ end
 -- without the price, and with the marks as the screen shows them: `marked` are those of the grid with every stroke that is
 -- on its way, so that a stroke leaves its own cells alone. Without it the marks of the state count.
 function CityLand.CanPaint(state: State, id: GridId, cell: number, tool: Tool, marked: Marked?): (boolean, string?)
-	if tool ~= "Dig" and tool ~= "Unmark" then
+	if not CityLand.Marks(tool, id) then
 		return Grid.CanPaint(state, id, cell, tool)
 	end
 	local waits = (marked or CityLand.Set(state, id))[cell] == true
 	if tool == "Unmark" then
 		return waits, nil
-	elseif waits then
+	elseif waits or (tool == "Dig" and CityLand.IsStorey(id)) then
 		return false, nil
 	end
 	return Grid.CanMark(state, id, cell)

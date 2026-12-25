@@ -221,11 +221,11 @@ local function refresh()
 		if message then
 			view.SetSub(message.Text, message.Tone)
 		elseif waiting > 0 then
-			view.SetSub("They are back! See what they found.", "Good")
+			view.SetSub("They are back. Take a look!", "Good")
 		elseif out > 0 then
-			view.SetSub(`{out} of {ExpeditionConfig.MostPeople} are out, also while you're away.`, "Info")
+			view.SetSub(`{out} of {ExpeditionConfig.MostPeople} are out.`, "Info")
 		else
-			view.SetSub("Safe and slow. They go on while you're away.", "Info")
+			view.SetSub("Safe and slow, even offline.", "Info")
 		end
 		return
 	end

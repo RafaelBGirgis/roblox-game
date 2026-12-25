@@ -29,6 +29,35 @@ local function check(fine, message)
 	end
 end
 
+-- Who hides the hero from the camera ----------------------------------------------------------------------------------
+
+local Sight = Loader.Require("src/client/Deep/DeepSight.luau")
+do
+	local V = roblox.Vector3
+	local function hides(x, z, radius, height)
+		return Sight.Hides(V.new(x, 0, z), radius or 4, height or 15)
+	end
+	check(not hides(0, 20), "somebody is in the way before anybody looks")
+	Sight.Look(V.new(0, 22, 33), V.new(0, 0, 0)) -- the usual view from behind
+	check(hides(0, 10), "right before the hero nobody is in the way")
+	check(hides(3, 12), "a little aside")
+	check(not hides(14, 10), "far aside")
+	check(not hides(0, -8), "behind the hero")
+	check(not hides(6, 0), "beside the hero")
+	check(not hides(0, 28), "the camera looks over a figure close to it")
+	check(hides(0, 25, 9, 27), "a guardian before the camera")
+	Sight.Look(V.new(0, 9, 14), V.new(0, 0, 0)) -- a wall has brought it near
+	check(hides(0, 13), "a follower right before the camera")
+	Sight.Look(nil, nil)
+	check(not hides(0, 10), "nobody to look at")
+	local share = 0
+	for _ = 1, 30 do
+		share = Sight.Ease(share, true, 1 / 60)
+	end
+	check(share == 1 and Sight.Clear(share) > 0.7 and Sight.Clear(share) < 1, "gone, or hardly faded")
+	check(Sight.Clear(0) == 0, "never whole again")
+end
+
 -- Plain numbers ---------------------------------------------------------------------------------------------------
 
 local CityLayout = Loader.Require("src/client/Ui/CityLayout.luau")

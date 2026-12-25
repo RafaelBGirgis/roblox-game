@@ -11,6 +11,7 @@ local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local SendConfig = require(Shared.Config.SendConfig)
+local StoreyConfig = require(Shared.Config.StoreyConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 
@@ -64,6 +65,7 @@ local CityStrokes = {}
 
 -- No room for more marks, in the server's words (Sim/Kingdom/Digging)
 CityStrokes.Plenty = `That's plenty to dig! We'll do these {MOST_MARKS} first.`
+CityStrokes.PlentyOfFloor = `That's plenty of floor! We'll lay these {StoreyConfig.MostMarks} first.`
 
 -- What to tell the player about a stroke, as the server would: why nothing of it could be, or why it stopped.
 function CityStrokes.Why(stroke: Stroke): string?
@@ -115,12 +117,14 @@ function CityStrokes.new(actions: Actions)
 		marked[id] = set
 	end
 
-	local function countMarks(): number
-		local count = 0
-		for _, list in marks do
-			count += #list
+	-- How many more cells can be marked on a grid: rock to dig and floor to lay have a limit each.
+	local function roomFor(id: GridId): number
+		local storey = CityLand.IsStorey(id)
+		local room = if storey then StoreyConfig.MostMarks else MOST_MARKS
+		for other, list in marks do
+			room -= if CityLand.IsStorey(other) == storey then #list else 0
 		end
-		return count
+		return room
 	end
 
 	-- The state as this player sees it: `look` borrows everything but the land and the marks.
@@ -175,7 +179,7 @@ function CityStrokes.new(actions: Actions)
 		return back
 	end
 
-	local function change(id: GridId, cell: number, tool: Tool)
+	local function change(id: GridId, cell: number, tool: Tool, look: State)
 		local batch: Batch = queue[#queue]
 		if batch == nil or batch.Grid ~= id or batch.Tool ~= tool or #batch.Cells >= MAX_CELLS then
 			local fresh: Batch = { Grid = id, Tool = tool, Cells = {}, Born = os.clock() }
@@ -183,9 +187,11 @@ function CityStrokes.new(actions: Actions)
 			table.insert(queue, fresh)
 		end
 		table.insert(batch.Cells, cell)
-		local all, leaves = markOps, if tool == "Dig" then "+" else "-"
-		if not CityLand.Marks(tool) then
-			all, leaves = ops, Grid.Leaves(tool, id) :: string
+		local all, leaves = markOps, if tool == "Unmark" then "-" else "+"
+		if not CityLand.Marks(tool, id) then
+			-- What is cleared inside depends on what lay there: a road goes first and the floor under it after
+			local clears = tool == "Clear" and CityLand.HasLayers(id)
+			all, leaves = ops, if clears then Grid.Paints(look, id, cell, tool) else Grid.Leaves(tool, id) :: string
 			shown[id] = Grid.Set(cellsOf(id), cell, leaves)
 		end
 		local list = all[id] or {}
@@ -198,12 +204,19 @@ function CityStrokes.new(actions: Actions)
 	-- for another mark or without goods it stops, and says so whatever was said before.
 	local function take(stroke: Stroke, cell: number, look: State, room: number): boolean
 		local id, tool = stroke.Grid, stroke.Tool
+		if tool == "Clear" and CityLand.IsStorey(id) and markSet(id)[cell] then
+			tool = "Unmark" -- floor they haven't laid yet
+		end
+		if tool == "Clear" and CityLand.HasLayers(id) and table.find(stroke.Cells, cell) then
+			return false -- one layer at a time, also when a stroke crosses itself
+		end
+		local adds = CityLand.Marks(tool, id) and tool ~= "Unmark"
 		local ok, reason = CityLand.CanPaint(look, id, cell, tool, markSet(id))
 		local stopped = false
-		if ok and tool == "Dig" and room <= 0 then
-			ok, reason, stopped = false, CityStrokes.Plenty, true
+		if ok and adds and room <= 0 then
+			ok, reason, stopped = false, if tool == "Dig" then CityStrokes.Plenty else CityStrokes.PlentyOfFloor, true
 		end
-		if ok and not CityLand.Marks(tool) and next(KingdomSim.PaintCost(tool, id, cell)) ~= nil then
+		if ok and not CityLand.Marks(tool, id) and next(KingdomSim.PaintCost(tool, id, cell)) ~= nil then
 			local pays, short = actions.Afford(tool, unpaid(tool) + 1)
 			ok, reason, stopped = pays, short, not pays
 		end
@@ -216,9 +229,9 @@ function CityStrokes.new(actions: Actions)
 			return false
 		end
 		local before = string.sub(cellsOf(id), cell, cell)
-		change(id, cell, tool)
-		if CityLand.Marks(tool) then
-			markSet(id)[cell] = if tool == "Dig" then true else nil
+		change(id, cell, tool, look)
+		if CityLand.Marks(tool, id) then
+			markSet(id)[cell] = if adds then true else nil
 		else
 			look.Land[id] = { Cells = cellsOf(id), Found = look.Land[id].Found, Rock = look.Land[id].Rock }
 		end
@@ -231,7 +244,7 @@ function CityStrokes.new(actions: Actions)
 	local function apply(stroke: Stroke, cells: { number }, state: State): number
 		local from, id = #stroke.Cells, stroke.Grid
 		local look = seen(state, id)
-		local room = if stroke.Tool == "Dig" then MOST_MARKS - countMarks() else math.huge
+		local room = if CityLand.Marks(stroke.Tool, id) then roomFor(id) else math.huge
 		local left: { number } = {}
 		for _, cell in cells do
 			if take(stroke, cell, look, room) then
@@ -242,7 +255,9 @@ function CityStrokes.new(actions: Actions)
 		end
 		-- Rock that would have walled something in (Grid.CanPaint) may come once the cells behind it are rock: the rest
 		-- again from the other end, as KingdomSim.Paint does it
-		for _ = 1, if stroke.Tool == "Fill" and not stroke.Stopped then FILL_PASSES else 0 do
+		-- Floor that other floor hangs on goes the same way
+		local again = stroke.Tool == "Fill" or (stroke.Tool == "Clear" and CityLand.IsStorey(id))
+		for _ = 1, if again and not stroke.Stopped then FILL_PASSES else 0 do
 			local still: { number } = {}
 			for index = #left, 1, -1 do
 				if not take(stroke, left[index], look, room) then
@@ -257,18 +272,23 @@ function CityStrokes.new(actions: Actions)
 		local count = #stroke.Cells - from
 		if count > 0 then
 			local changed = table.move(stroke.Cells, from + 1, #stroke.Cells, 1, {})
-			if stroke.Tool == "Dig" then
+			if stroke.Tool ~= "Unmark" and CityLand.Marks(stroke.Tool, id) then
 				local list = table.clone(marks[id] or {})
 				table.move(changed, 1, count, #list + 1, list)
 				setMarks(id, list)
-			elseif stroke.Tool == "Unmark" then
+			elseif stroke.Tool == "Unmark" or CityLand.IsStorey(id) then
 				local list, set = {}, markSet(id)
 				for _, cell in marks[id] or {} do
 					if set[cell] then
 						table.insert(list, cell)
 					end
 				end
-				setMarks(id, list)
+				if #list < #(marks[id] or {}) then
+					setMarks(id, list)
+					if stroke.Tool ~= "Unmark" then
+						actions.Show(id, changed, "Unmark")
+					end
+				end
 			end
 			actions.Show(id, changed, stroke.Tool)
 		end
@@ -333,7 +353,12 @@ function CityStrokes.new(actions: Actions)
 		if tool == "Dig" then
 			return if markSet(id)[stroke.Cells[index]] then "Unmark" else "Fill"
 		elseif tool == "Unmark" then
-			return "Dig"
+			return if CityLand.IsStorey(id) then "Floor" else "Dig"
+		elseif CityLand.IsStorey(id) then
+			if tool == "Floor" then
+				return if markSet(id)[stroke.Cells[index]] then "Unmark" else "Clear"
+			end
+			return if tool == "Road" then "Clear" elseif before == "r" then "Road" else "Floor"
 		elseif CityLand.IsCave(id) then
 			return if tool == "Fill" then "Dig" elseif before == "2" then "Floor" else "Clear"
 		elseif tool == "Fill" then
@@ -497,7 +522,7 @@ function CityStrokes.new(actions: Actions)
 
 	-- Takes back what is left of a batch; true if anything was.
 	local function lose(batch: Batch): boolean
-		if CityLand.Marks(batch.Tool) then
+		if CityLand.Marks(batch.Tool, batch.Grid) then
 			local back = {}
 			for _, cell in batch.Cells do
 				local op = (markOps[batch.Grid] or {})[cell]
@@ -532,7 +557,7 @@ function CityStrokes.new(actions: Actions)
 	end
 
 	local function answered(batch: Batch): boolean
-		for _, op in (if CityLand.Marks(batch.Tool) then markOps else ops)[batch.Grid] or {} do
+		for _, op in (if CityLand.Marks(batch.Tool, batch.Grid) then markOps else ops)[batch.Grid] or {} do
 			if op.Batch == batch then
 				return false
 			end

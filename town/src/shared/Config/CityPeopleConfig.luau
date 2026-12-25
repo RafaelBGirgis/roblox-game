@@ -296,6 +296,11 @@ local CityPeopleConfig = {
 		Herd = 0.03,
 		Visit = 0.16,
 	} :: { [string]: number },
+	-- Over every bridge and stairs somebody is sent this often, and at most so many are on the way over one at a time
+	OverSeconds = { 3, 7 },
+	OverMost = 3,
+	OverShare = 0.35, -- of all people in sight, over all of them
+	OverServes = 4, -- shops and stores are so much more often where they go than homes
 	DrillMost = 6, -- soldiers in front of one barracks
 	DrillShare = 0.2, -- of the figures at most, guards included
 	GuardMost = 2,

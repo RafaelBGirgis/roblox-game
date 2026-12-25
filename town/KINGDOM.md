@@ -313,6 +313,8 @@ bridge from shoulder to shoulder, and one from each shoulder to the crown. The p
   one piece. Others' golems and slow devices get a few plain pieces.
 - `Walks` finds ways over tunnels and links alike, part by part of a district; `CityPeople` shows who crosses. Nobody ends
   an errand on a link.
+- Over every link in sight somebody free is sent every few seconds (`CityPeople` sendOver, `Walks.Over`), from both ends in
+  turn: with goods to a store or workshop, to a shop, or to a neighbour.
 - `KingdomMaker` gives Old Moss and rivals every link that their streets lead to.
 - Raiding soldiers (`BoardingSim`) don't use links yet.
 

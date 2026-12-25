@@ -48,6 +48,7 @@ export type Actions = {
 }
 
 local CHIP = 22 -- height of a good with its number
+local OTHER = 62 -- width of the key that leads over to the other sheet
 local NIGHT = Color3.fromRGB(36, 28, 24)
 
 -- Goods one after the other, wrapped inside the holder. Widths come from the words, so nothing has to be measured.
@@ -167,7 +168,10 @@ function ExpeditionView.new(
 	local other = Kit.Key({
 		Name = "Other",
 		Icon = "Caravan",
-		IconSize = 20,
+		IconSize = 18,
+		Text = "Trade",
+		TextSize = 13,
+		Stack = true,
 		Color = Theme.Honey,
 		Parent = panel,
 	}, actions.Other)
@@ -389,9 +393,9 @@ function ExpeditionView.new(
 		Layout.Place(panel, at.Panel)
 		Layout.Place(close.Root, at.Close)
 		Layout.Place(back.Root, at.Back)
-		Layout.Place(other.Root, at.Back)
+		Layout.Place(other.Root, { X = at.Back.X, Y = at.Back.Y, W = OTHER, H = at.Back.H })
 		other.Root.Visible = page ~= "Plan" and hasOther
-		local shift = if page == "Plan" or hasOther then at.Back.W + 6 else 0
+		local shift = if page == "Plan" then at.Back.W + 6 elseif hasOther then OTHER + 6 else 0
 		for label, where in { [title] = at.Title, [sub] = at.Sub } :: { [TextLabel]: Layout.Rect } do
 			Layout.Place(label, { X = where.X + shift, Y = where.Y, W = where.W - shift, H = where.H })
 		end

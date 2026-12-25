@@ -64,7 +64,7 @@ local function roofAt(id: GridId, x: number, z: number): number
 	local cell = Grid.CellAt(id, Vector3.new(x, 0, z))
 	local staged = Grid.Storeys(id)[1] -- of a storey the rock around it is its cavern's
 	if Inside.IsStaged(id) and (cell == nil or not Grid.IsDug(state.Land[staged].Cells, cell)) then
-		return ROCK_HIGH -- the rock around a cavern
+		return ROCK_HIGH - Grid.HighOf(id) * CELL -- the rock around a cavern
 	end
 	return if cell then roofs[cell] or 0 else 0
 end

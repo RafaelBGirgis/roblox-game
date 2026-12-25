@@ -24,6 +24,7 @@ local DeepAir = require(Deep.DeepAir)
 local DeepFx = require(Deep.DeepFx)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
+local DeepSight = require(Deep.DeepSight)
 local DeepParty = require(Deep.DeepParty)
 local DeepWorld = require(Deep.DeepWorld)
 local CampArea = require(Deep:WaitForChild("Areas").Camp)
@@ -595,11 +596,15 @@ local function step(dt: number)
 	DeepLight.Step(host())
 	DeepWorld.Step(dt)
 	DeepAir.Step(dt, playSound)
+	local at = bodyPlace()
+	local camera = workspace.CurrentCamera
+	DeepSight.Look(
+		if camera then camera.CFrame.Position else nil,
+		if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
+	)
 	DeepMobs.Step(dt)
 	DeepParty.Step(dt)
 	DeepFx.Step(dt)
-	local at = bodyPlace()
-	local camera = workspace.CurrentCamera
 	if at and camera then
 		local fade = RULES.BodyFade
 		local far = (camera.CFrame.Position - at).Magnitude

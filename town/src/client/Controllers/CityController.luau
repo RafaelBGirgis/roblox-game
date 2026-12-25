@@ -268,6 +268,8 @@ Act.see = {
 	Check = false, -- check mode
 	NewFloor = nil :: GridId?, -- the floor the server was asked for, and when
 	AskedAt = 0,
+	PricedFloor = nil :: string?, -- the floor whose price was named last, and when
+	PricedAt = 0,
 	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
 	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
@@ -719,7 +721,9 @@ local function showPaint(state: State)
 			if stroke then #stroke.Cells elseif boxCells > 0 then boxCells else 0,
 			if stroke then CityStrokes.Why(stroke) else nil,
 			isTouch(),
-			brushes[tool] or 1
+			brushes[tool] or 1,
+			false,
+			grid
 		)
 	)
 end
@@ -2072,11 +2076,13 @@ function Act.stopDigging()
 		return
 	end
 	for id, list in state.Marks or {} do
-		if id ~= grid then
+		if id ~= grid and not CityFloors.IsStorey(id) then
 			strokes.Carve(id, list, "Unmark", state)
 		end
 	end
-	strokes.Carve(grid, (state.Marks and state.Marks[grid]) or {}, "Unmark", state)
+	if not CityFloors.IsStorey(grid) then
+		strokes.Carve(grid, (state.Marks and state.Marks[grid]) or {}, "Unmark", state)
+	end
 	digging = nil
 	play("Undo")
 	Feel.Buzz("Tap")
@@ -2367,7 +2373,7 @@ function setGrid(id: GridId)
 	local state = mine()
 	if state and tool ~= "Place" and not table.find(CityWords.Tools(state, id), tool) then
 		-- From rock to open land the brush changes with the ground
-		tool = if CityLand.IsRock(id) then "Dig" elseif CityFloors.IsStorey(id) then "Floor" else "Road"
+		tool = if CityFloors.IsStorey(id) then "Floor" elseif CityLand.IsRock(id) then "Dig" else "Road"
 	end
 	if held and CityWords.PlaceReason(held, id) then
 		held, Act.see.Moving = nil, nil
@@ -2428,7 +2434,17 @@ function Act.newFloor(id: string)
 	end
 	for _, floor in CityFloors.List(state, id :: GridId) do
 		if floor.Id == id and floor.Look == "New" then
-			if floor.Can then
+			local now = os.clock()
+			if floor.Can and (Act.see.PricedFloor ~= id or now - Act.see.PricedAt > CityUiConfig.FloorAskSeconds) then
+				-- It costs a lot: the first press names the price, the second builds
+				Act.see.PricedFloor, Act.see.PricedAt = id, now
+				play("Pick")
+				toast(
+					`Stairs to floor {floor.Number} cost {CityFloors.Price(id :: GridId)}. Press again to build.`,
+					"Info"
+				)
+			elseif floor.Can then
+				Act.see.PricedFloor = nil
 				play("Place")
 				Act.see.NewFloor, Act.see.AskedAt = floor.Id :: GridId, os.clock()
 				Remotes.FireServer("OpenStorey", id)
@@ -2447,6 +2463,10 @@ function Act.meetFloor(state: State)
 		Act.see.NewFloor = nil
 		if isOpen and CityFloors.Ground(id) == CityFloors.Ground(grid) and not pointer and not held then
 			setGrid(id)
+			if tool ~= "Floor" then
+				setTool("Floor")
+			end
+			lookAt(CityMath.Home(state, id)) -- to its stairs, where the floor begins
 		end
 	elseif id and os.clock() - Act.see.AskedAt > UiConfig.PendingSeconds then
 		Act.see.NewFloor = nil
@@ -4055,7 +4075,7 @@ function Act.keyDown(key: Enum.KeyCode): boolean
 		return false
 	elseif key == Enum.KeyCode.I then
 		-- As B on a deck: the key that opened the view closes it again
-		if isOpen and CityLand.IsRock(grid) then
+		if isOpen and CityWords.IsInside(grid) then
 			CityController.Toggle()
 		else
 			CityController.GoInside()
@@ -4214,7 +4234,7 @@ function CityController:Init(loaded: { [string]: any })
 		end,
 		Show = function(id, cells, name)
 			local store, stage = controllers.TownStore, controllers.StageController
-			if CityLand.Marks(name) then
+			if CityLand.Marks(name, id) then
 				store.SetMarks(strokes.Marks())
 				stage.Patch({ Marks = strokes.Marks() or {} })
 				forget()

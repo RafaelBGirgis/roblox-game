@@ -40,7 +40,8 @@ local CityReach = {}
 
 local caves: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind ~= "Deck" then
+	local kind = (GridConfig.Grids[id] :: any).Kind
+	if kind ~= "Deck" and kind ~= "Storey" then -- on a storey floor is laid, nothing is dug
 		table.insert(caves, id)
 	end
 end

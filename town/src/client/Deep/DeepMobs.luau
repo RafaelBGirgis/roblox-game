@@ -11,6 +11,7 @@ local DeepSim = require(Shared.Sim.DeepSim)
 local AreaTypes = require(script.Parent.Areas.AreaTypes)
 local DeepAreas = require(script.Parent.DeepAreas)
 local DeepModels = require(script.Parent.DeepModels)
+local DeepSight = require(script.Parent.DeepSight)
 
 local LATE = 0.12
 local FLASH = 0.09
@@ -26,6 +27,7 @@ type Body = {
 	Colors: { Color3 },
 	Roles: { string },
 	Pivots: { [string]: Vector3 },
+	Clear: number, -- how see-through, while it stands before the hero
 }
 type Bar = { Gui: BillboardGui, Fill: Frame }
 type Shown = {
@@ -60,6 +62,7 @@ type Shown = {
 	Flashing: boolean,
 	Blink: number,
 	Phase: number,
+	Faded: number, -- 0..1
 }
 type Falling = {
 	Look: string,
@@ -70,6 +73,8 @@ type Falling = {
 	Began: number,
 	Ground: number,
 }
+
+local TALL = 3 -- times its radius
 
 local DeepMobs = {}
 
@@ -102,7 +107,7 @@ local function takeBody(look: string): Body
 		home, folder = fresh, fresh
 	end
 	local model = DeepAreas.Mob(level, look, rockOf())
-	local body: Body = { Parts = {}, Offsets = {}, Colors = {}, Roles = {}, Pivots = model.Pivots }
+	local body: Body = { Parts = {}, Offsets = {}, Colors = {}, Roles = {}, Pivots = model.Pivots, Clear = 0 }
 	for index, piece in model.Pieces do
 		body.Parts[index] = DeepModels.Make(piece, PARK, home)
 		body.Offsets[index] = piece.At
@@ -118,7 +123,17 @@ local function paint(body: Body, white: boolean)
 	end
 end
 
+local function setClear(body: Body, clear: number)
+	if body.Clear ~= clear then
+		body.Clear = clear
+		for _, part in body.Parts do
+			part.LocalTransparencyModifier = clear
+		end
+	end
+end
+
 local function giveBody(look: string, body: Body)
+	setClear(body, 0)
 	local list = spare[look]
 	if list == nil then
 		list = {}
@@ -225,6 +240,7 @@ local function add(id: number, kind: string, x: number, z: number, angle: number
 		Flashing = false,
 		Blink = now + random:NextNumber(1, 5),
 		Phase = random:NextNumber(0, 6),
+		Faded = 0,
 	}
 	shown[id] = mob
 	return mob
@@ -629,6 +645,10 @@ function DeepMobs.Step(dt: number)
 	for _, mob in shown do
 		move(mob, now, dt)
 		draw(mob, now)
+		local radius = DeepConfig.Mobs[mob.Kind].Radius
+		local foot = DeepPlace.ToWorld(level, mob.X, mob.Z)
+		mob.Faded = DeepSight.Ease(mob.Faded, DeepSight.Hides(foot, radius, radius * TALL), dt)
+		setClear(mob.Body, DeepSight.Clear(mob.Faded))
 		if mob.Bar and now > mob.BarUntil then
 			dropBar(mob)
 		end
