@@ -324,7 +324,7 @@ function ExpeditionView.new(
 		Parent = result,
 	})
 	local brings = goodsRow(result, "Goods")
-	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 20, Color = Theme.Good, Parent = form }, function()
+	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 20, Color = Theme.Leaf, Parent = form }, function()
 		if plan and plan.CanSend then
 			actions.Send()
 		end

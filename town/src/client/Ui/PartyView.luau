@@ -214,7 +214,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	local count = Kit.Label({ Name = "Count", TextSize = 13, TextColor3 = Theme.TextSoft, Parent = home })
 
 	local lead = Kit.Key(
-		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Accent, Parent = home },
+		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Persimmon, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Lead()
@@ -222,7 +222,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 	)
 	local send = Kit.Key(
-		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Good, Parent = home },
+		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Leaf, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Send()
@@ -286,7 +286,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		TextWrapped = true,
 	})
 	local wear = Kit.Key(
-		{ Name = "Wear", Text = "Put on", TextSize = 16, Color = Theme.Good, Parent = detail },
+		{ Name = "Wear", Text = "Put on", TextSize = 16, Color = Theme.Leaf, Parent = detail },
 		function()
 			local now = gear
 			if now and now.CanWear then

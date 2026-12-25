@@ -30,7 +30,7 @@ opened never shuts again. Digging is never locked: Rafael could not find the cav
 - `Config/UnlockConfig` has the steps, `Config/GridConfig` the districts of the body; `Shared/Unlocks` makes one list of both.
 - **A new step**: one row in UnlockConfig, then `Unlocks.IsOpen(state, id)` on the server and before its key is shown.
   `UnlockService:Refusal(player, id)` says why not, in words. Never leave a row for something that isn't in the game.
-- **On screen**: the line "Next" under the request, the page "Path" of the kingdom sheet, a moment when something opens
+- **On screen**: the thin line at the foot of the crest with the people (top left), the page "Path" of the kingdom sheet, a moment when something opens
   (`HudController.Opened`). A `Quiet` step makes no moment, because something else already does.
 - **Shut land**: `UnlockController` draws mist along the border (`Shared/MistLine`, from `Land.RegionAt`) with an unseen wall
   in it, on the player's own machine only. The sea is open, so the line runs along the coast of shut land too. `UnlockService`

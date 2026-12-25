@@ -325,7 +325,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			actions.Again()
 		end
 	)
-	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 19, Color = Theme.Good, Parent = form }, function()
+	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 19, Color = Theme.Leaf, Parent = form }, function()
 		if plan and plan.CanSend then
 			actions.Send()
 		end

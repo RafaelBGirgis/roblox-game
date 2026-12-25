@@ -43,8 +43,8 @@ local CENTER = Enum.TextXAlignment.Center
 
 local TONES: { [Tone]: Color3 } = { Info = Theme.Sky, Good = Theme.Leaf, Bad = Theme.Berry }
 local PLACES: { [Place]: { Text: string, Icon: string, Color: Color3 } } = {
-	Anvil = { Text = "Anvil", Icon = "Anvil", Color = Theme.Accent },
-	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Good },
+	Anvil = { Text = "Anvil", Icon = "Anvil", Color = Theme.Persimmon },
+	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Leaf },
 	Stair = { Text = "Go home", Icon = "Up", Color = Theme.Sky },
 	Door = { Text = "The mine", Icon = "Down", Color = Theme.Wood },
 	Smith = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
@@ -905,7 +905,7 @@ function DeepView.new(root: Frame, actions: Actions)
 				Parent = row,
 			}),
 			Finds = finds,
-			Key = Kit.Key({ Name = "Go", Text = "Go", TextSize = 18, Color = Theme.Good, Parent = row }, function()
+			Key = Kit.Key({ Name = "Go", Text = "Go", TextSize = 18, Color = Theme.Leaf, Parent = row }, function()
 				actions.Go(level)
 			end),
 			Lock = lock,

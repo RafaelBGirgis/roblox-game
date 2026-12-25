@@ -177,7 +177,7 @@ function MapView.new(root: Frame, actions: Actions)
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = card,
 	})
-	local go = Kit.Key({ Name = "Go", Text = "Go!", TextSize = 20, Color = Theme.Accent, Parent = card }, actions.Go)
+	local go = Kit.Key({ Name = "Go", Text = "Go!", TextSize = 20, Color = Theme.Persimmon, Parent = card }, actions.Go)
 	go.Root.Visible = false
 	local more =
 		Kit.Key({ Name = "More", Text = "More", TextSize = 16, Color = Theme.Sky, Parent = card }, actions.More)

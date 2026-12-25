@@ -354,3 +354,14 @@ together; all of them have a light set as well. `tests/cliff_body.luau` keeps th
 
     python3 art/golem/cliffs.py town                         after a change of the houses in art/city
     python3 art/golem/cliffs.py ledges body.json Fieldstone   after a change of the body or of mass.py, for every kind
+
+## Screens
+
+- **Look** (`Ui/Theme`, `Ui/Kit`): plates of dark carved stone with a line of old gold, bone-white words, cyan (`Rune`) only for what is
+  chosen or awake. Plain keys are `Stone`; colour is for the one main action (`Persimmon`), for "yes" (`Leaf`) and for battle (`Plum`).
+  Corners are cut, never round. Whole sheets are `Carved`. No screen has colours or fonts of its own.
+- **Main screen** (`CityLayout.Hud`): who lives here at the top left, goods in the middle, castle, book and settings at the top
+  right, one request under the crest (the whole plate is the key), one row of keys at the foot. `HudController:AddButton` adds to that row.
+- **Quiet by rule**: a message is for what the player just did, or for what goes wrong and lasts (`CityUiConfig.WarnWait`). What
+  happens elsewhere goes through `HudController.News`, which keeps silent at the start and is seldom after it. New residents and stories only
+  leave a mark on the book. Big moments that come together are shown as one.
