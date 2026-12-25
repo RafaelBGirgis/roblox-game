@@ -295,9 +295,11 @@ end
 
 -- Clients turn the doors of the chest to this many degrees.
 local function moveDoors(body: Body)
+	local shell = body.Character:FindFirstChild(Golem.Folder)
 	local open = if fighting[body.Player]
 		then GolemConfig.DoorShut
 		elseif body.Sitting then GolemConfig.DoorOpen
+		elseif shell and shell:GetAttribute(Golem.Sculpted) then GolemConfig.DoorAjarSculpted
 		else GolemConfig.DoorAjar
 	body.Character:SetAttribute("ChestDoor", open)
 end
@@ -382,8 +384,8 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	joinGiants(character)
 	applyScale(body, tierScale(player))
 	applyHealth(body)
-	moveDoors(body)
 	dress(body)
+	moveDoors(body)
 	place(body, homeSpot(player))
 	character:SetAttribute("TownId", player.UserId)
 	character:SetAttribute("Sitting", false)
@@ -613,6 +615,7 @@ function BodyService:SetGolem(player: Player, kind: string)
 	local body = bodies[player]
 	if body then
 		dress(body)
+		moveDoors(body)
 	end
 end
 
@@ -903,6 +906,15 @@ function BodyService:Start()
 			return
 		end
 		BodyService:SetSitting(player, sitting :: boolean)
+	end)
+	-- The sculpted stone is ready a little after the server's start
+	Golem.WhenSculpted(function(kind: string)
+		for player, body in bodies do
+			if (golems[player] or GolemConfig.Default) == kind then
+				dress(body)
+				moveDoors(body)
+			end
+		end
 	end)
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)

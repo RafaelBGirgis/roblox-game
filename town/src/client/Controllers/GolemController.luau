@@ -162,7 +162,8 @@ local function moveDoors(host: Model, life: Life, scale: number, dt: number)
 	for _, stone in life.Doors do
 		if
 			open ~= life.DoorShown
-			or (stone.Part.Size - stone.ShutSize:Lerp(stone.OpenSize, open) * scale).Magnitude > 0.002 * scale
+			or (stone.Part.Size - stone.ShutSize:Lerp(stone.OpenSize, Golem.DoorShare(stone, open)) * scale).Magnitude
+				> 0.002 * scale
 		then
 			life.DoorShown = open
 			Golem.SetDoors(life.Doors, scale, open)

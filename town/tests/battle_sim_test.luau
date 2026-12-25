@@ -396,6 +396,21 @@ return function(h)
 		expect(BattleSim.Winner({ result(1, 3, 10), result(-10, 3, 12) })).toBe(-10)
 	end)
 
+	test("the score list has the round's winner on top, also with a gemstone and no points", function()
+		local function ids(list)
+			local found = {}
+			for _, fighter in list do
+				table.insert(found, tostring(fighter.TownId))
+			end
+			return table.concat(found, " ")
+		end
+		local fighters = { { TownId = 7, Points = 0 }, { TownId = -10, Points = 10 }, { TownId = -11, Points = 0 } }
+		expect(ids(BattleSim.Ranking(fighters, nil))).toBe("-10 -11 7")
+		expect(ids(BattleSim.Ranking(fighters, 7))).toBe("7 -10 -11")
+		expect(ids(BattleSim.Ranking(fighters, -10))).toBe("-10 -11 7")
+		expect(fighters[1].TownId).toBe(7) -- the list it was given is left alone
+	end)
+
 	-- Every building stands where Grid would let it stand, on a road that leads home
 	local function sound(state, name)
 		for index, building in state.Buildings do

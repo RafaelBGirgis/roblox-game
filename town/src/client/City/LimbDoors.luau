@@ -93,6 +93,22 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 		end
 		local holder = weld.Part0 :: BasePart
 		local at, size = weld.C0.Rotation + weld.C0.Position / scale, part.Size / scale
+		if part:GetAttribute(Golem.Sculpted) then
+			-- A sculpted limb has its cave already; only the lid before it goes
+			if part:GetAttribute(Golem.Lid) == id then
+				local rest = Vector3.new(if side == "Left" then low.X else high.X, middle.Y, middle.Z)
+				table.insert(doors.Stones, {
+					Part = part,
+					Weld = weld,
+					ShutAt = at,
+					ShutSize = size,
+					OpenAt = limb * CFrame.new(rest),
+					OpenSize = size * SHRUNK,
+					Gone = true,
+				})
+			end
+			continue
+		end
 		if holder == carrier then
 			local inLimb = limb:Inverse() * at
 			if Grid.Hides(id, inLimb, size) then
