@@ -1885,7 +1885,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 		return
 	end
 	local scale = Body.Scale(host)
-	local place: "Cave" | "Deck" = GridConfig.Grids[id].Kind
+	local place: "Cave" | "Deck" = if GridConfig.Grids[id].Kind == "Cave" then "Cave" else "Deck"
 	-- Another part of the body gets a new one: moving it over would drag the body along
 	local key = `{kind}|{place}|{scale}|{carrier.Name}`
 	local shown = ghost
