@@ -352,7 +352,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): Gro
 	local px, pz = x * 0.8 + z * 0.6, z * 0.8 - x * 0.6
 	local patch = noise(px / 118, SEED + 110, pz / 118) * 0.8 + noise(px / 37, SEED + 120, pz / 37) * 0.45
 	if height + patch * 40 > RegionConfig.SnowFrom then
-		return if slope > 1.25 then "Rock" else "Snow"
+		return if slope > 1.7 then "Rock" else "Snow"
 	end
 	if slope > RegionConfig.RockSlope then
 		return if id == "RedSteps" then "RedRock" else "Rock"
