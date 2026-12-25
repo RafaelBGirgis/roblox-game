@@ -124,10 +124,15 @@ return {
 	Sounds = Sounds,
 
 	-- How many and how far
-	Creatures = 40, -- drawn near a player at once, all kinds together
+	Creatures = 40, -- drawn near a player at once, all kinds together, however far they are seen
 	MaxParts = 6, -- in one creature
 	SpawnDistance = 260, -- homes nearer than this to the golem get a creature
-	DropDistance = 320, -- and lose it beyond this
+	DropDistance = 320, -- and lose it beyond this, or earlier where nobody looks (LifeRules.Keeps)
+	-- Both distances grow with the golem and with how far the camera is from it (LifeRules.Stretch)
+	StretchScale = 16, -- once more for each this much body scale above StretchFrom
+	StretchFrom = 4,
+	StretchCamera = 200, -- and once more for each this many studs of the camera
+	StretchMost = 2.5,
 	NearDistance = 110, -- nearer: moved every frame
 	FarEvery = 4, -- beyond NearDistance: moved every this many frames
 	ScanSeconds = 0.5, -- between two looks for homes
@@ -146,7 +151,11 @@ return {
 	TouchStep = { Auto = "Medium", High = "Medium", Medium = "Low", Low = "Low" } :: { [string]: string },
 	MeshPatience = 90, -- seconds a kind waits for its meshes; then it comes in plain shapes
 	CellsPerScan = 80, -- homes worked out anew in one look (each asks Land for heights)
-	Rings = 8, -- cells around the golem that are looked at, each way
+	Rings = 12, -- cells around the golem that are looked at, each way
+
+	-- The rabbit of the meadow (model WorldHomeFolk.Rabbit): its size, and how far it ducks into the grass near a golem,
+	-- in studs. Its head ends 3.3 above its feet at this size and its ears 4.7, so only the ears are left to see.
+	Rabbit = { Scale = 0.95, Duck = 3.8 },
 
 	MaxSlope = 0.6, -- ground homes: no steeper land
 	AirHeight = { 14, 40 }, -- studs above the land or water for homes in the air

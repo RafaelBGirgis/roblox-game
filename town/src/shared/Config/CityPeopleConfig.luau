@@ -192,6 +192,34 @@ local CityPeopleConfig = {
 	GraphsPerFrame = 1, -- districts whose ways are worked out anew
 	GraphSeconds = 0.7, -- and none more often than this, however fast they dig
 
+	-- Who is who among the figures from Blender (CityMeshes/People): <kind>_<level>_, then one of so many variants
+	Figures = {
+		Settlers = { Kind = "Settler_1_", Grown = 2, Child = 3 },
+		Crafters = { Kind = "Crafter_1_", Grown = 2, Child = 3 },
+		Guildfolk = { Kind = "Guildfolk_1_", Grown = 2, Child = 3 },
+		Courtiers = { Kind = "Courtier_1_", Grown = 2, Child = 3 },
+		Traveller = { Kind = "Carrier_1_", Grown = 3, Child = 3 },
+		Sheep = { Kind = "Sheep_1_", Grown = 3, Child = 3 },
+	} :: { [string]: { Kind: string, Grown: number, Child: number } },
+	-- Soldiers are armed better as their people rise
+	SoldierFigures = {
+		Settlers = "Soldier_1_1",
+		Crafters = "Soldier_3_1",
+		Guildfolk = "Soldier_5_1",
+		Courtiers = "Soldier_5_1",
+	} :: { [string]: string },
+	-- Named people by their hat
+	ResidentFigures = {
+		Wide = "Settlers",
+		Cap = "Crafters",
+		Hood = "Crafters",
+		Flower = "Settlers",
+		Tall = "Guildfolk",
+		Crown = "Courtiers",
+	} :: { [string]: string },
+	CoatTint = 0.16, -- how much of a coat's own colour lies over the painted figure
+	ResidentTint = 0.26,
+
 	-- A body, in units: a cottage is 0.14 high, a cell 0.046, and a tunnel may be one cell high
 	Height = 0.04,
 	Skins = { rgb(255, 219, 186), rgb(234, 186, 142), rgb(190, 132, 92), rgb(128, 86, 62), rgb(248, 204, 160) },
@@ -243,7 +271,11 @@ local CityPeopleConfig = {
 	SlopeCost = 1.6, -- halves of a cell that a cell as high as it is wide counts more, up or down, when they choose their way
 	DoorClimb = 6, -- cells further from the front's middle that a door counts for each cell it lies over or under the road
 	CartSteep = 0.05, -- body units from cell to cell: a cart takes no steeper road
-	StairRun = 0.45, -- cells to the foot of a stair. People know no stairs any more; only City/DeckLand still reads it
+	-- In a cavern (CAVERNS.md) they walk on open floor as well. A cell off the road, and one beside rock, count as so many
+	-- half cells more, so that they keep to the roads and away from the boulders.
+	OffRoad = 1,
+	BesideRock = 1,
+	MouthOut = 2.2, -- cells into the passage out of a cavern before they are out of sight
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight
@@ -315,6 +347,7 @@ local CityPeopleConfig = {
 	CheerAgain = 9,
 	Diggers = 5, -- in one cave
 	DigPlaces = 12, -- marked cells at the edge of a cave where they may work at the same time
+	DigLean = 0.2, -- cells towards the rock, in a cavern
 	DigUp = 6, -- cells over their heads at most
 	DigHurry = 1.6, -- times as fast on their way to the rock
 	HaulShare = 0.4, -- of those whose rock is dug away: they carry it off, the others take the next one

@@ -344,11 +344,21 @@ local function warnOf(from: Entry, to: Entry, move: Types.BattleMove, seconds: n
 	end
 end
 
+-- Share of the damage of a rock or a shove for this fighter, see BattleSim.RockShare.
+local function rockShare(from: Entry, to: Entry): number
+	local rivals = services.RivalService
+	local goesFor = from.Player == nil
+		and to.Player ~= nil
+		and rivals ~= nil
+		and rivals:GoesFor(from.View.TownId, to.View.TownId) == true
+	return BattleSim.RockShare(from.Player == nil, to.Player ~= nil, goesFor)
+end
+
 local function shove(entry: Entry, aim: Vector3)
 	local rule = RULES.Shove
 	report({ Kind = "Shove", From = entry.View.TownId })
-	local best: Entry? = nil
-	local nearest = math.huge
+	local others: { Entry } = {}
+	local reached: { { Distance: number, Share: number } } = {}
 	for _, other in entries do
 		if not canBeHit(entry, other) then
 			continue
@@ -356,18 +366,20 @@ local function shove(entry: Entry, aim: Vector3)
 		local way = other.Position - entry.Position
 		local distance = flat(way).Magnitude
 		if
-			distance < nearest
-			and distance <= BattleSim.Reach(rule.Range, entry.Scale, other.Scale)
+			distance <= BattleSim.Reach(rule.Range, entry.Scale, other.Scale)
 			and math.abs(way.Y) <= rule.Range * math.max(entry.Scale, other.Scale)
 			and unitOr(flat(way), aim):Dot(aim) >= math.cos(math.rad(rule.Angle))
 		then
-			best, nearest = other, distance
+			table.insert(others, other)
+			table.insert(reached, { Distance = distance, Share = rockShare(entry, other) })
 		end
 	end
-	if best then
+	local index = BattleSim.ShoveHits(reached)
+	if index then
+		local best, share = others[index], reached[index].Share
 		local way = unitOr(flat(best.Position - entry.Position), aim)
-		local push = way * rule.Push * entry.Loadout.Shove + UP * rule.Lift
-		local damage = BattleSim.ShoveDamage(entry.Loadout)
+		local push = (way * rule.Push * entry.Loadout.Shove + UP * rule.Lift) * share
+		local damage = BattleSim.ShoveDamage(entry.Loadout) * share
 		strike(entry, best, damage, -way, push, 0, best.Position - way * RULES.Torso.Radius * best.Scale)
 	end
 end
@@ -438,7 +450,13 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number, mo
 		end
 		local building = shot.Building
 		local ground = if building
-			then Grid.Look(host, building.Grid, building.Plot, building.Turn, building.Kind)
+			then Grid.Mouth(host, building.Grid) or Grid.Look(
+				host,
+				building.Grid,
+				building.Plot,
+				building.Turn,
+				building.Kind
+			)
 			else nil
 		local start = if ground
 			then ground.Position + UP * 0.35 * entry.Scale
@@ -534,16 +552,6 @@ local function gapTo(entry: Entry, from: Vector3, to: Vector3): (number, number)
 	local at = entry.Position
 	local low, high = at.Y - body.Feet * entry.Scale, at.Y + body.Crown * entry.Scale
 	return BattleSim.Closest(from, to, at.X, at.Z, low, high)
-end
-
--- Share of a rock's damage for this fighter, see BattleSim.RockShare.
-local function rockShare(from: Entry, to: Entry): number
-	local rivals = services.RivalService
-	local goesFor = from.Player == nil
-		and to.Player ~= nil
-		and rivals ~= nil
-		and rivals:GoesFor(from.View.TownId, to.View.TownId) == true
-	return BattleSim.RockShare(from.Player == nil, to.Player ~= nil, goesFor)
 end
 
 local function burst(flying: Flying, at: Vector3, direct: Entry?)

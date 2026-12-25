@@ -351,8 +351,12 @@ end
 local function places(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolean, isFound: (Inner.Spot) -> boolean)
 	local view = cave.View
 	local columns = GridConfig.Grids[view.Id].Columns
+	local function isOpen(cell: number): boolean
+		local column, row = Grid.At(view.Id, cell)
+		return open(turned(view.Id, column), row)
+	end
 	for number, spot in Inner.Spots(view.TownId, view.Id) do
-		if not isFound(spot) then
+		if not isFound(spot) or not Inner.IsBare(spot, isOpen) then
 			continue
 		end
 		local wide, high = spot.Right - spot.Left + 1, spot.Top - spot.Bottom + 1

@@ -33,11 +33,11 @@ local LandStyle = {
 		-- Trodden earth at first, laid stone once Guildfolk live here
 		Road = rgb(226, 194, 138),
 		RoadEdge = rgb(186, 146, 98),
-		Paved = rgb(226, 212, 186),
-		PavedEdge = rgb(150, 142, 140),
-		Wall = rgb(214, 204, 190),
-		WallDark = rgb(168, 158, 152),
-		WallTop = rgb(236, 228, 214),
+		Paved = rgb(208, 194, 164),
+		PavedEdge = rgb(162, 146, 118),
+		Wall = rgb(214, 198, 164),
+		WallDark = rgb(184, 168, 138),
+		WallTop = rgb(230, 216, 186),
 		TowerRoof = rgb(70, 96, 170),
 		TowerTip = rgb(255, 206, 92),
 		Hole = rgb(40, 30, 38),
@@ -62,6 +62,22 @@ local LandStyle = {
 		Band = 10, -- rows of one layer
 		ArchAlong = 2.5, -- cells of a vault's corner at most
 		ArchUp = 1.8,
+	},
+	-- The hollow behind the chest's doors while the caves are caverns (client/City/ChestMouth), in body units
+	ChestMouth = {
+		Front = -0.2, -- from the middle of the cave's old room
+		Back = 0.36,
+		Thick = 0.08,
+		Arch = { Wide = 0.8, High = 1.15, Deep = 0.14, At = 0.1 },
+		Shade = 0.45, -- of black in the stone
+		Dark = 0.68,
+		Warm = rgb(255, 170, 96),
+		WarmShare = 0.7, -- the rest is the golem's own glow
+		GlowShade = 0.25,
+		Path = rgb(128, 96, 72),
+		Range = 2.4, -- of its light
+		Brightness = 1.6,
+		Cost = 14, -- parts, counted as land
 	},
 	MarkParts = { High = 48, Medium = 28, Low = 14 } :: { [QualityName]: number },
 
@@ -177,8 +193,7 @@ local LandStyle = {
 	FrameSlack = 0.12, -- of a view's half width: a grid just outside the picture stays
 	HideSeconds = 0.8, -- out of the picture this long before it goes
 	CaveWithin = 520, -- studs from the camera, of the chest
-	LimbWithin = 110, -- the limbs open when one is this near
-	LimbWithinOther = { High = 60, Medium = 0, Low = 0 } :: { [QualityName]: number },
+	LimbWithin = 110, -- in the inside view, limbs and skull open when one is this near
 	OtherFar = 200, -- from here on another golem gets half
 	DoorShut = 6,
 	DoorSeconds = 1,

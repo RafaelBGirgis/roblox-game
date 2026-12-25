@@ -188,11 +188,11 @@ Budget (Claude's targets, to be checked on a phone):
 
 | | triangles a mesh | a whole set |
 |---|---|---|
-| golem, each kind | 14,000 at most | 75,000 |
+| golem, each kind | 14,000 at most | 79,000 |
 | house, tree, rock, prop | 150 to 600 | |
 | landmark, castle, big creature | 1,500 to 4,000 | |
 | city buildings, all sets | | 120,000 |
-| overworld, all sets | | 120,000 |
+| overworld, all sets (the villages in sets of their own, `World<Region>Folk`) | | 148,000 |
 | mine, all sets | | 40,000 |
 
 These count different meshes in memory, not clones. The golem's set takes about 11 MB of graphics memory, so with two kinds of stone
@@ -203,9 +203,15 @@ in use everything together is about 60 MB. If a phone can't take that, city and 
 
 `art/city` models every building of `CityConfig` with its raised levels, the kingdom's wall, props, people and heroes; `art/city/README.md`
 says how. `build.py export <module>` writes the sets `City<Group>` and `Config/CityMeshes/<Group>` (pieces, joints, smoke, all in cells).
-`client/City/Models` asks `Models/Meshed` first and draws today's parts when the meshes are not there, from far away, and where a
-building is too high or deep for a cave. One shape gives many houses: plaster and roof are tinted. `CityProps`, `CityPeople` and
-`CityHero` are lazy: whoever uses them asks with `Meshes.Want` on the server, then `Meshed.Prop` or `Meshed.Figure`.
+`client/City/Models` asks `Models/Meshed` first and draws today's parts when the meshes are not there and from far away. In a
+cave a building that is too high or deep for its room is pressed into it. One shape gives many houses: plaster and roof are tinted. `CityHero` and
+`CityWalls` are lazy: whoever uses them asks with `Meshes.Want` on the server, then `Meshed.Figure` or `Meshed.Wall`. The wall
+that players paint is still drawn in blocks by `DeckLand`.
+
+The tiny people (`CityPeople`, `PeopleFigure`) wear the figures of `CityPeople` as soon as those are there: far away the body
+alone, nearer with legs, nearest with arms that wave, reach and swing (`PeopleFigure.Bend`). Who gets which figure is in
+`CityPeopleConfig`. `StreetProps` sets barrels, benches, lamps and flower beds on free cells beside houses and roads, for the
+player's own town only (`StreetPropsConfig`); they take no room. `art/city/town.py` draws a district as the game builds it.
 
 ## The sculpted golem
 

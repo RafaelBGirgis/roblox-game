@@ -18,6 +18,9 @@ local GridConfig = require(Shared.Config.GridConfig)
 local Inner = require(Shared.Inner)
 local InnerConfig = require(Shared.Config.InnerConfig)
 local InnerStyle = require(Shared.Config.InnerStyle)
+local LandStyle = require(Shared.Config.LandStyle)
+local MeshConfig = require(Shared.Config.MeshConfig)
+local Meshes = require(Shared.Meshes)
 
 local DeckLand = require(script.Parent.DeckLand)
 local Kit = require(script.Parent.Parent.Town.Kit)
@@ -49,8 +52,12 @@ local CELL = GridConfig.Cell
 local BLACK, WHITE = Color3.new(0, 0, 0), Color3.new(1, 1, 1)
 local MARGIN = CavernStyle.Margin
 local HIGH = CavernStyle.WallHigh * CELL
-local ROCKS: { Kit.Shape } = { "Rock1", "Rock2", "Rock3", "Rock4", "Rock5", "Rock6" }
-local FLAT = CFrame.Angles(math.rad(90), 0, 0) -- lays a boulder on its back, its face upwards
+local MESH = CavernStyle.Mesh
+local CLIFFS: { Kit.Shape } = { "Cliff1", "Cliff2", "Cliff3" }
+local STONES: { Kit.Shape } = { "Boulder1", "Boulder2" }
+-- The meshes carry their own shades, so they need no material
+local BARE: Kit.Options = { Level = 1 }
+local ROOF: Kit.Options = { Level = 1, Tag = "Roof" }
 local ROCK, ROAD, WATER, FREE = string.byte("0"), string.byte("r"), string.byte("w"), string.byte(".")
 
 -- The cavern with a rim of rock around it: columns and rows of the wider field are those of the grid plus MARGIN
@@ -103,6 +110,11 @@ local function rockColor(field: Field, column: number, row: number, share: numbe
 	local known = InnerConfig.Rocks[id]
 	local shade = InnerConfig.Layers[math.clamp(layer, 1, #InnerConfig.Layers)].Shade * InnerStyle.Shade
 	return cavern.Kind.Stone:Lerp(known.Color, share):Lerp(BLACK, shade)
+end
+
+-- What the rock is made of where no kind shows: the ground under everything, the bed under the tops, the roof
+local function rockDark(field: Field): Color3
+	return field.Cavern.Kind.Dark:Lerp(BLACK, CavernStyle.MassShade)
 end
 
 local function tint(color: Color3, dice: number, most: number): Color3
@@ -208,16 +220,10 @@ local function floor(b: Kit.Sketch, field: Field)
 	local color = floorColor(cavern)
 	local thick = style.Thick * CELL
 	-- The root: the ground under everything. It never changes.
-	b.Key = "ground"
 	local below = CavernStyle.MassBelow * CELL
-	b:Block(
-		field.Wide * CELL,
-		below,
-		field.Long * CELL,
-		at(0, -thick - below / 2, 0),
-		CavernStyle.Pool.Bank:Lerp(BLACK, 0.35),
-		field.Stone
-	)
+	if not Land.Again(b, field.Memo, "ground", "") then
+		b:Block(field.Wide * CELL, below, field.Long * CELL, at(0, -thick - below / 2, 0), rockDark(field), field.Stone)
+	end
 	local function dry(column: number, row: number): boolean
 		return field.Codes[(row - 1) * cavern.Columns + column] ~= WATER
 	end
@@ -288,8 +294,8 @@ local function floor(b: Kit.Sketch, field: Field)
 						Land.Again(b, field.Memo, `s{cell}.{side}`, "")
 						local size = between(dice + 1, CavernStyle.Pool.Stone[1], CavernStyle.Pool.Stone[2]) * CELL
 						b:Add(
-							ROCKS[(cell + side) % #ROCKS + 1],
-							Vector3.new(size, size * between(dice + 2, 0.6, 0.9), size * 0.4),
+							STONES[(cell + side) % #STONES + 1],
+							Vector3.new(size, size * 0.45, size * between(dice + 2, 0.6, 0.9)),
 							at(
 								(
 									column
@@ -307,9 +313,9 @@ local function floor(b: Kit.Sketch, field: Field)
 								0,
 								between(dice + 5, 0, 360),
 								0
-							) * FLAT,
+							),
 							tint(CavernStyle.Pool.Bank, dice + 6, 0.12),
-							field.Stone
+							BARE
 						)
 					end
 				end
@@ -383,25 +389,53 @@ local function flags(b: Kit.Sketch, field: Field)
 		if not free or Land.Again(b, field.Memo, `g{index}`, "") then
 			continue
 		end
-		local high = style.FlagHigh * CELL * between(dice + 2, 0.6, 1.4)
+		-- A slab of the rock's top, sunk in until little more than its back shows
+		local high = style.FlagHigh * between(dice + 2, 0.7, 1.4)
+		local shown = 0.42
 		b:Add(
-			ROCKS[index % #ROCKS + 1],
-			Vector3.new(size * CELL, size * CELL * between(dice + 3, 0.7, 1), high * 2),
-			at(fx(field, column), 0, fz(field, row), 0, between(dice + 4, 0, 360), 0) * FLAT,
-			tint(color, dice + 5, style.FlagTint),
-			field.Stone
+			if index % 2 == 0 then "Top1" else "Top2",
+			Vector3.new(size, high / shown, size * between(dice + 3, 0.7, 1)) * CELL,
+			at(fx(field, column), (high - high / shown / 2) * CELL, fz(field, row), 0, between(dice + 4, 0, 360), 0),
+			tint(color, dice + 5, style.FlagTint):Lerp(WHITE, style.FlagLight),
+			BARE
 		)
 	end
 end
 
 -- Rock ---------------------------------------------------------------------------------------------------------------
 
--- The solid rock: as few dark blocks as cover it
+-- How dark the rock is at a place, for the outer rim of what is drawn goes over into the dark: 0 inside, 1 at the edge
+local function outside(field: Field, column: number, row: number): number
+	local far = math.min(column - 0.5, field.Wide + 0.5 - column, row - 0.5, field.Long + 0.5 - row)
+	return 1 - math.clamp(far / CavernStyle.Top.Fade, 0, 1)
+end
+
+local function topColor(field: Field, column: number, row: number): Color3
+	local style = CavernStyle.Top
+	return rockColor(field, column, row, style.RockShare)
+		:Lerp(rockDark(field), style.Dark)
+		:Lerp(BLACK, outside(field, column, row) * style.FadeDark)
+end
+
+local function cliffColor(field: Field, column: number, row: number): Color3
+	local style = CavernStyle.Cliff
+	return rockColor(field, column, row, style.RockShare):Lerp(BLACK, outside(field, column, row) * style.FadeDark)
+end
+
+-- As the tops look on average, so that a seam between them does not show
+local function bedColor(field: Field): Color3
+	local plain = field.Cavern.Kind.Stone:Lerp(BLACK, InnerStyle.Shade * InnerConfig.Layers[2].Shade)
+	return plain:Lerp(rockDark(field), CavernStyle.Top.Dark):Lerp(BLACK, 1 - CavernStyle.Top.Shade)
+end
+
+-- The solid rock under its tops: as few blocks as cover it
 local function mass(b: Kit.Sketch, field: Field)
-	local cavern = field.Cavern
-	local color = cavern.Kind.Dark:Lerp(BLACK, CavernStyle.MassShade)
-	-- Not the cells that touch floor: there the boulders stand, and no straight edge shows
+	local color = bedColor(field)
+	-- Not the cells beside the floor: there the cliffs stand, and no straight edge shows
 	local function solid(column: number, row: number): boolean
+		if open(field, column, row) then
+			return false
+		end
 		for dz = -1, 1 do
 			for dx = -1, 1 do
 				if open(field, column + dx, row + dz) then
@@ -412,17 +446,41 @@ local function mass(b: Kit.Sketch, field: Field)
 		return true
 	end
 	local below = CavernStyle.Floor.Thick * CELL
+	local high = HIGH - CavernStyle.Top.Bed * CELL
+	-- And a low dark bed under all of it, right up to the floor, so that a chink between two cliffs shows rock
+	if field.Level >= 3 then
+		local bed = CavernStyle.Bed * CELL
+		-- Not at an outer corner: the cliffs round it off, and the bed's own would stick out from under them
+		local function rock(column: number, row: number): boolean
+			local beside = open(field, column - 1, row) or open(field, column + 1, row)
+			local before = open(field, column, row - 1) or open(field, column, row + 1)
+			return not (open(field, column, row) or (beside and before))
+		end
+		for _, rect in Land.Rects(field.Wide, field.Long, rock) do
+			if Land.Again(b, field.Memo, `u{rect.C1}.{rect.R1}`, `{rect.C2}.{rect.R2}`) then
+				continue
+			end
+			b:Block(
+				(rect.C2 - rect.C1 + 1) * CELL,
+				bed * 2,
+				(rect.R2 - rect.R1 + 1) * CELL,
+				at((fx(field, rect.C1) + fx(field, rect.C2)) / 2, 0, (fz(field, rect.R1) + fz(field, rect.R2)) / 2),
+				color,
+				BARE
+			)
+		end
+	end
 	for _, rect in Land.Rects(field.Wide, field.Long, solid) do
 		if Land.Again(b, field.Memo, `m{rect.C1}.{rect.R1}`, `{rect.C2}.{rect.R2}`) then
 			continue
 		end
 		b:Block(
 			(rect.C2 - rect.C1 + 1) * CELL,
-			HIGH + below,
+			high + below,
 			(rect.R2 - rect.R1 + 1) * CELL,
 			at(
 				(fx(field, rect.C1) + fx(field, rect.C2)) / 2,
-				(HIGH - below) / 2,
+				(high - below) / 2,
 				(fz(field, rect.R1) + fz(field, rect.R2)) / 2
 			),
 			color,
@@ -431,237 +489,579 @@ local function mass(b: Kit.Sketch, field: Field)
 	end
 end
 
--- The largest box of solid rock among the cells of one place of a lattice
-local function largest(
-	field: Field,
-	lattice: Lattice,
-	index: number,
-	c0: number,
-	r0: number,
-	reach: number
-): (number, number, number, number, number)
-	local wide = field.Wide
-	local function mine(column: number, row: number): boolean
-		if column < 1 or column > wide or row < 1 or row > field.Long then
-			return false
-		end
-		local cell = (row - 1) * wide + column
-		return lattice.Owner[cell] == index and not field.Open[cell]
+-- How far every cell of rock is from the nearest floor, in cells and up to `most`
+local function depths(field: Field, most: number): { number }
+	local wide, long = field.Wide, field.Long
+	local far: { number } = table.create(wide * long, most)
+	for cell in field.Open do
+		far[cell] = 0
 	end
-	local best, c1, r1, c2, r2 = 0, 0, 0, 0, 0
-	for row = r0 - reach, r0 + reach do
-		for column = c0 - reach, c0 + reach do
-			if not mine(column, row) then
-				continue
-			end
-			local most = math.huge
-			local r = row
-			while r <= r0 + reach do
-				local long = 0
-				while long < most and mine(column + long, r) do
-					long += 1
-				end
-				if long == 0 then
-					break
-				end
-				most = long
-				local area = most * (r - row + 1) - math.abs(most - (r - row + 1)) * 0.3
-				if area > best then
-					best, c1, r1, c2, r2 = area, column, row, column + most - 1, r
-				end
-				r += 1
-			end
+	local slant = math.sqrt(2)
+	local function near(cell: number, column: number, row: number, c: number, r: number, step: number)
+		if column + c >= 1 and column + c <= wide and row + r >= 1 and row + r <= long then
+			far[cell] = math.min(far[cell], far[cell + r * wide + c] + step)
 		end
 	end
-	return best, c1, r1, c2, r2
+	for way = 1, 2 do
+		local by = if way == 1 then -1 else 1
+		for i = 1, long do
+			local row = if way == 1 then i else long + 1 - i
+			for j = 1, wide do
+				local column = if way == 1 then j else wide + 1 - j
+				local cell = (row - 1) * wide + column
+				near(cell, column, row, by, 0, 1)
+				near(cell, column, row, 0, by, 1)
+				near(cell, column, row, by, by, slant)
+				near(cell, column, row, -by, by, slant)
+			end
+			Land.Breathe(field.Memo, 2)
+		end
+	end
+	return far
 end
 
--- Broad flat stones on top of the rock
+-- The top of the rock: broad slabs of worn bedrock that lie over each other's rims, all in nearly one colour. Every place
+-- of a lattice lays one where it has most room, as large as fits behind the cliffs.
 local function tops(b: Kit.Sketch, field: Field)
 	local style = CavernStyle.Top
 	local step = style.Step[field.Level] or 0
 	if step == 0 then
 		return
 	end
-	local lattice = latticeOf(field, step, 0.5)
-	local owned: { number } = table.create(lattice.Count, 0)
-	local solid: { number } = table.create(lattice.Count, 0)
+	local lattice = latticeOf(field, step, 0.55)
+	local broad = step * style.Broad
+	local far = depths(field, broad + style.Behind + 1)
+	local best: { number } = table.create(lattice.Count, 0)
+	local where: { number } = table.create(lattice.Count, 0)
 	for cell = 1, field.Wide * field.Long do
 		local index = lattice.Owner[cell]
-		owned[index] += 1
-		if not field.Open[cell] then
-			solid[index] += 1
+		local column, row = (cell - 1) % field.Wide + 1, (cell - 1) // field.Wide + 1
+		local off = math.max(math.abs(lattice.X[index] - column), math.abs(lattice.Z[index] - row))
+		local room = far[cell] - off * 0.01
+		if room > best[index] then
+			best[index], where[index] = room, cell
 		end
 	end
-	local reach = math.ceil(step)
 	for index = 1, lattice.Count do
-		if owned[index] == 0 or solid[index] < owned[index] * style.Least then
+		local cell = where[index]
+		if cell == 0 then
+			continue
+		end
+		local half = math.min(broad, math.floor((far[cell] - style.Behind) * 4 + 0.5) / 4)
+		if half < style.Least then
 			continue
 		end
 		Land.Breathe(field.Memo, 3)
-		local dice = field.Dice + index * 7.31
-		local x, z, wide, long = lattice.X[index], lattice.Z[index], step, step
-		local whole = solid[index] == owned[index]
-		if not whole then
-			local area, c1, r1, c2, r2 =
-				largest(field, lattice, index, math.round(lattice.X[index]), math.round(lattice.Z[index]), reach)
-			if area < 3 then
-				continue
-			end
-			x, z, wide, long = (c1 + c2) / 2, (r1 + r2) / 2, c2 - c1 + 1, r2 - r1 + 1
-		end
-		if Land.Again(b, field.Memo, `t{index}`, if whole then "" else `{x}.{z}.{wide}.{long}`) then
+		if Land.Again(b, field.Memo, `t{index}`, `{cell}.{half}`) then
 			continue
 		end
-		local over = if whole then style.Over else 0
-		local high = between(dice + 1, style.High[1], style.High[2]) * CELL
-		-- Never past the grid's rim of rock, and a part of one that is cut never over the floor
-		local turn = if whole then between(dice + 2, -style.Turn, style.Turn) else 0
+		local dice = field.Dice + index * 7.31
+		local column, row = (cell - 1) % field.Wide + 1, (cell - 1) // field.Wide + 1
+		local high = MESH.Top.High * math.clamp(half / 4, 0.6, 1.1)
+		local lift = MESH.Top.Over * high / MESH.Top.High + between(dice + 1, style.Lift[1], style.Lift[2])
 		b:Add(
-			ROCKS[index % #ROCKS + 1],
-			Vector3.new((wide + over) * CELL, (long + over) * CELL, high * 2),
-			at(fx(field, x), HIGH, fz(field, z), 0, turn + (if hash(dice + 3) > 0.5 then 180 else 0), 0) * FLAT,
-			tint(rockColor(field, x, z, style.RockShare):Lerp(BLACK, style.Shade), dice + 4, 0.07),
-			field.Stone
+			if index % 2 == 0 then "Top1" else "Top2",
+			Vector3.new(half * 2, high, half * 2) * CELL,
+			at(
+				fx(field, column),
+				HIGH + (lift - high / 2) * CELL,
+				fz(field, row),
+				between(dice + 2, -style.Lean, style.Lean),
+				between(dice + 3, 0, 360),
+				between(dice + 4, -style.Lean, style.Lean)
+			),
+			tint(topColor(field, column, row), dice + 5, style.Tint),
+			BARE
 		)
 	end
 end
 
--- The boulders along the border between rock and floor
-local function boulders(b: Kit.Sketch, field: Field)
-	local style = CavernStyle.Boulder
+-- All around, where the drawn rock ends, it falls away into the dark
+local function slopes(b: Kit.Sketch, field: Field)
+	local style = CavernStyle.Slope
+	local every = style.Every[field.Level] or 0
+	if every == 0 or Land.Again(b, field.Memo, "slopes", "") then
+		return
+	end
+	local color = bedColor(field)
+	local wide, long = field.Wide / 2, field.Long / 2
+	local function slope(x: number, z: number, across: number, yaw: number, dice: number)
+		b:Add(
+			"Slope",
+			Vector3.new(across, MESH.Slope.High, MESH.Slope.Deep) * CELL,
+			at(x * CELL, HIGH + style.Lift * CELL, z * CELL, 0, yaw, 0)
+				* CFrame.new(0, -MESH.Slope.High / 2 * CELL, -(MESH.Slope.Deep / 2 - style.Under) * CELL),
+			tint(color, dice, 0.05),
+			BARE
+		)
+	end
+	for side = 1, 4 do
+		local along = if side % 2 == 1 then wide else long
+		local count = math.max(1, math.round(along * 2 / every))
+		local each = along * 2 / count
+		for i = 1, count do
+			local go = -along + (i - 0.5) * each
+			slope(
+				if side % 2 == 1 then go else OUT_X[side] * wide,
+				if side % 2 == 1 then OUT_Z[side] * long else go,
+				each * style.Broad,
+				(1 - side) * 90,
+				side * 7 + i
+			)
+		end
+	end
+	for corner = 1, 4 do
+		local x, z = if corner == 1 or corner == 4 then -1 else 1, if corner <= 2 then -1 else 1
+		slope(x * (wide - style.Corner), z * (long - style.Corner), style.Across, math.deg(math.atan2(-x, -z)), corner)
+	end
+end
+
+-- The cliffs ---------------------------------------------------------------------------------------------------------
+
+-- The line where rock and floor meet, as edges of cells: a cell of rock and the side (1 to 4) on which floor lies. Going
+-- along it the floor is to the left. An edge is a number: the cell of the wider field times four, plus the side less one.
+-- `Walls` is what stands along it already.
+type Wall = { Middle: Vector2, Along: Vector2, Half: number, Deep: number }
+type Line = { Field: Field, Spots: { [number]: Vector2 }, Walls: { Wall } }
+
+local function parts(field: Field, edge: number): (number, number, number)
+	local cell = edge // 4
+	return (cell - 1) % field.Wide + 1, (cell - 1) // field.Wide + 1, edge % 4 + 1
+end
+local function edgeOf(field: Field, column: number, row: number, side: number): number
+	return ((row - 1) * field.Wide + column) * 4 + (side - 1) % 4
+end
+-- The edge after (`by` 1) or before (-1) this one
+local function beside(field: Field, edge: number, by: number): number
+	local column, row, side = parts(field, edge)
+	local along = (side - 1 + by) % 4 + 1
+	local c, r = column + OUT_X[along], row + OUT_Z[along]
+	if open(field, c, r) then
+		return edgeOf(field, column, row, side + by)
+	end
+	local co, ro = c + OUT_X[side], r + OUT_Z[side]
+	if not open(field, co, ro) then
+		return edgeOf(field, co, ro, side - by)
+	end
+	return edgeOf(field, c, r, side)
+end
+-- The same line drawn softly: the middle of an edge, pulled towards those of its neighbours
+local WEIGHTS = { 0.25, 0.75, 1, 0.75, 0.25 }
+local function spot(line: Line, edge: number): Vector2
+	local known = line.Spots[edge]
+	if known then
+		return known
+	end
+	local field = line.Field
+	local first = beside(field, beside(field, edge, -1), -1)
+	local x, z, total, ownX, ownZ = 0, 0, 0, 0, 0
+	for i = 1, 5 do
+		local column, row, side = parts(field, first)
+		local px, pz = column + OUT_X[side] / 2, row + OUT_Z[side] / 2
+		if i == 3 then
+			ownX, ownZ = px, pz
+		end
+		x += px * WEIGHTS[i]
+		z += pz * WEIGHTS[i]
+		total += WEIGHTS[i]
+		first = beside(field, first, 1)
+	end
+	local pull = Vector2.new(x / total - ownX, z / total - ownZ)
+	local most = CavernStyle.Cliff.Soft
+	if pull.Magnitude > most then
+		pull = pull.Unit * most
+	end
+	local place = Vector2.new(ownX, ownZ) + pull
+	line.Spots[edge] = place
+	return place
+end
+-- How sharply the line turns at an edge, in degrees: more than 0 around a corner of rock, less in a corner of floor
+local function bend(line: Line, edge: number): number
+	local field = line.Field
+	local here = spot(line, edge)
+	local from = here - spot(line, beside(field, beside(field, edge, -1), -1))
+	local to = spot(line, beside(field, beside(field, edge, 1), 1)) - here
+	if from.Magnitude < 0.05 or to.Magnitude < 0.05 then
+		return 0
+	end
+	return math.deg(math.atan2(from.X * to.Y - from.Y * to.X, from:Dot(to)))
+end
+
+-- One cliff from `a` to `b` along the line, with the floor to its left
+local function cliff(
+	b: Kit.Sketch,
+	line: Line,
+	key: string,
+	from: Vector2,
+	to: Vector2,
+	pastA: number,
+	pastB: number,
+	tight: boolean,
+	dice: number
+)
+	local style = CavernStyle.Cliff
+	local field = line.Field
+	local along = to - from
+	local length = along.Magnitude
+	if length < 0.05 then
+		along, length = Vector2.new(1, 0), 0.05
+	end
+	along = along.Unit
+	local out = Vector2.new(along.Y, -along.X)
+	local width = math.max(style.Narrow, length + pastA + pastB)
+	local middle = (from + to) / 2 + along * (pastB - pastA) / 2
+	-- How much rock there is behind it; a thin wall gets a thin cliff
+	local deep = MESH.Wall.Back
+	local probes = math.max(2, math.ceil(length / 0.7))
+	for probe = 0, probes do
+		local start = from:Lerp(to, 0.5 + (probe / probes - 0.5) * math.max(0, 1 - 0.5 / length))
+		for step = 1, math.ceil(MESH.Wall.Back * 4) do
+			local place = start - out * (step / 4 + 0.35)
+			if open(field, math.round(place.X), math.round(place.Y)) then
+				deep = math.min(deep, math.max(style.Thin, step / 4 + 0.35))
+				break
+			end
+		end
+	end
+	local back = if tight then style.Tight else 0
+	table.insert(line.Walls, { Middle = middle - out * back, Along = along, Half = width / 2, Deep = deep })
+	local sign =
+		string.format("%.2f.%.2f.%.2f.%.2f.%.2f.%.1f.%.2f", middle.X, middle.Y, along.X, along.Y, width, deep, back)
+	if Land.Again(b, field.Memo, key, sign) then
+		return
+	end
+	local share = deep / MESH.Wall.Back
+	local size = Vector3.new(
+		width,
+		(MESH.Wall.High + MESH.Wall.Low) * between(dice + 1, style.High[1], style.High[2]),
+		(MESH.Wall.Back + MESH.Wall.Front) * share
+	)
+	-- The line lies `Front` behind the front of its box
+	local inward = (MESH.Wall.Back - MESH.Wall.Front) / 2 * share + back
+	local place = middle - out * inward
+	local position = Vector3.new(fx(field, place.X), (size.Y / 2 - MESH.Wall.Low) * CELL, fz(field, place.Y))
+	b:Add(
+		CLIFFS[math.floor(hash(dice + 2) * #CLIFFS) + 1],
+		size * CELL,
+		CFrame.lookAt(position, position + Vector3.new(out.X, 0, out.Y))
+			* at(0, 0, 0, 0, 0, between(dice + 3, -1, 1) * style.Lean),
+		tint(cliffColor(field, middle.X - out.X, middle.Y - out.Y), dice + 4, style.Tint),
+		BARE
+	)
+end
+
+-- The wall between rock and floor. The line is cut into pieces that belong to places which never move, so a stroke of
+-- digging changes only the few pieces it touches; every piece begins where the last one ends.
+local function cliffs(b: Kit.Sketch, field: Field)
+	local style = CavernStyle.Cliff
 	local level = field.Level
 	local step = style.Step[level]
 	local lattice = latticeOf(field, step, style.Jitter)
-	-- By place: the cells of rock that touch floor, and which way the floor lies
-	type Rim = { N: number, X: number, Z: number, OutX: number, OutZ: number, Tight: boolean, Cells: { number } }
-	local rims: { [number]: Rim } = {}
-	local order: { number } = {}
+	local line: Line = { Field = field, Spots = {}, Walls = {} }
 	local cavern = field.Cavern
+	local function owner(edge: number): number
+		return lattice.Owner[edge // 4]
+	end
+	local function tightAt(edge: number): boolean
+		local column, row, side = parts(field, edge)
+		local under = inner(field, column + OUT_X[side], row + OUT_Z[side])
+		return under == nil or field.Codes[under] ~= FREE or cavern.Taken[under] ~= nil
+	end
+	local edges: { number } = {}
 	for row = 1, field.Long do
 		for column = 1, field.Wide do
-			local cell = (row - 1) * field.Wide + column
-			if field.Open[cell] then
+			if open(field, column, row) then
 				continue
 			end
-			local outX, outZ, tight = 0, 0, false
-			for dz = -1, 1 do
-				for dx = -1, 1 do
-					if (dx ~= 0 or dz ~= 0) and open(field, column + dx, row + dz) then
-						-- Straight neighbours count for more, or a corner would win over a wall
-						local weight = if dx == 0 or dz == 0 then 2 else 1
-						outX += dx * weight
-						outZ += dz * weight
-						local under = inner(field, column + dx, row + dz)
-						tight = tight or under == nil or field.Codes[under] ~= FREE or cavern.Taken[under] ~= nil
-					end
+			for side = 1, 4 do
+				if open(field, column + OUT_X[side], row + OUT_Z[side]) then
+					table.insert(edges, edgeOf(field, column, row, side))
 				end
 			end
-			if outX == 0 and outZ == 0 and not open(field, column + 1, row) and not open(field, column, row + 1) then
-				continue
-			end
-			local index = lattice.Owner[cell]
-			local rim = rims[index]
-			if rim == nil then
-				rim = { N = 0, X = 0, Z = 0, OutX = 0, OutZ = 0, Tight = false, Cells = {} }
-				rims[index] = rim
-				table.insert(order, index)
-			end
-			rim.N += 1
-			rim.X += column
-			rim.Z += row
-			rim.OutX += outX
-			rim.OutZ += outZ
-			rim.Tight = rim.Tight or tight
-			table.insert(rim.Cells, cell)
 		end
-		Land.Breathe(field.Memo, 3)
+		Land.Breathe(field.Memo, 2)
 	end
-	local crowns, feet = style.Crown[level] or 0, style.Foot[level] or 0
-	for _, index in order do
-		local rim = rims[index]
-		local dice = field.Dice + index * 5.77 + step
-		local x, z = rim.X / rim.N, rim.Z / rim.N
-		local outX, outZ = rim.OutX, rim.OutZ
-		local length = math.sqrt(outX * outX + outZ * outZ)
-		if length < 0.01 then
-			-- Floor on both sides: a wall one cell thick
-			local angle = hash(dice + 9) * math.pi * 2
-			outX, outZ, length = math.cos(angle), math.sin(angle), 1
+	local seen: { [number]: boolean } = {}
+	local counts: { [number]: number } = {}
+	local feet = style.Foot[level] or 0
+
+	-- A stone on the free floor before the wall
+	local function foot(key: string, run: { number }, dice: number)
+		local edge = run[math.floor(hash(dice) * #run) + 1]
+		local column, row, side = parts(field, edge)
+		local far = between(dice + 1, style.FootOut[1], style.FootOut[2])
+		local here = spot(line, edge) + Vector2.new(OUT_X[side], OUT_Z[side]) * far
+		if
+			not bare(field, column + OUT_X[side], row + OUT_Z[side])
+			or not bare(field, math.round(here.X), math.round(here.Y))
+		then
+			return
 		end
-		outX, outZ = outX / length, outZ / length
-		-- How far its cells reach along the wall
-		local low, high = math.huge, -math.huge
-		for _, cell in rim.Cells do
-			local along = -((cell - 1) % field.Wide + 1 - x) * outZ + ((cell - 1) // field.Wide + 1 - z) * outX
-			low, high = math.min(low, along), math.max(high, along)
+		if Land.Again(b, field.Memo, key, `{here.X}.{here.Y}`) then
+			return
 		end
-		local sign = string.format("%.2f.%.2f.%.2f.%.2f.%.1f.%s", x, z, outX, outZ, high - low, tostring(rim.Tight))
-		if Land.Again(b, field.Memo, `b{index}`, sign) then
+		local size = between(dice + 2, style.FootSize[1], style.FootSize[2]) * CELL
+		local kind = hash(dice + 3)
+		local color = tint(cliffColor(field, column, row), dice + 4, style.Tint)
+		local x, z, yaw = fx(field, here.X), fz(field, here.Y), between(dice + 5, 0, 360)
+		if kind < style.Spires then
+			b:Add(
+				"Spire",
+				Vector3.new(size * 1.2, size * 1.9, size * 1.2),
+				at(x, size * 0.93, z, 0, yaw, 0),
+				color,
+				BARE
+			)
+		elseif kind < 0.6 then
+			b:Add(
+				"Rubble",
+				Vector3.new(size * 1.6, size * 0.7, size * 1.6),
+				at(x, size * 0.33, z, 0, yaw, 0),
+				color,
+				BARE
+			)
+		else
+			b:Add("Boulder1", Vector3.new(size * 1.2, size * 0.8, size), at(x, size * 0.3, z, 4, yaw, 6), color, BARE)
+		end
+	end
+
+	local function run(list: { number }, closed: boolean)
+		local index = owner(list[1])
+		local number = (counts[index] or 0) + 1
+		counts[index] = number
+		local name = `b{index}.{number}`
+		local dice = field.Dice + index * 5.77 + number * 1.37 + step
+		local tight, turns = false, 0
+		for _, edge in list do
+			tight = tight or tightAt(edge)
+			local _, _, side = parts(field, edge)
+			local _, _, after = parts(field, beside(field, edge, 1))
+			turns += (after - side + 1) % 4 - 1
+		end
+		if closed and turns > 0 then
+			-- Floor all around: a pillar of rock
+			local x, z, half = 0, 0, 0
+			for _, edge in list do
+				local place = spot(line, edge)
+				x += place.X / #list
+				z += place.Y / #list
+			end
+			for _, edge in list do
+				half = math.max(half, (spot(line, edge) - Vector2.new(x, z)).Magnitude)
+			end
+			local wide = half * 2 + 0.5
+			table.insert(
+				line.Walls,
+				{ Middle = Vector2.new(x, z - wide / 2), Along = Vector2.new(1, 0), Half = wide / 2, Deep = wide }
+			)
+			if Land.Again(b, field.Memo, name, string.format("p%.2f.%.2f.%.2f", x, z, half)) then
+				return
+			end
+			b:Add(
+				"Nose",
+				Vector3.new(wide, MESH.Nose.High + MESH.Nose.Low, wide) * CELL,
+				at(fx(field, x), (MESH.Nose.High - MESH.Nose.Low) / 2 * CELL, fz(field, z), 0, between(dice, 0, 360), 0),
+				tint(cliffColor(field, x, z), dice + 1, style.Tint),
+				BARE
+			)
+			return
+		end
+		-- The points along it, from the middle between it and the piece before to the same after it
+		local points: { Vector2 } = {}
+		if closed then
+			table.insert(points, spot(line, list[1]))
+		else
+			table.insert(points, (spot(line, beside(field, list[1], -1)) + spot(line, list[1])) / 2)
+			table.insert(points, spot(line, list[1]))
+		end
+		for i = 2, #list do
+			table.insert(points, spot(line, list[i]))
+		end
+		table.insert(
+			points,
+			if closed then points[1] else (spot(line, list[#list]) + spot(line, beside(field, list[#list], 1))) / 2
+		)
+		-- Cut where it leaves the straight way from end to end too far
+		local cuts: { number } = { 1 }
+		local function cut(first: number, last: number, depth: number)
+			local a, z = points[first], points[last]
+			local way = z - a
+			local worst, at_ = style.Bend, 0
+			for i = first + 1, last - 1 do
+				local to = points[i] - a
+				local off = if way.Magnitude < 0.3
+					then to.Magnitude
+					else math.abs(way.Unit.X * to.Y - way.Unit.Y * to.X)
+				if off > worst then
+					worst, at_ = off, i
+				end
+			end
+			if at_ > 0 and depth < 4 then
+				cut(first, at_, depth + 1)
+				cut(at_, last, depth + 1)
+			else
+				table.insert(cuts, last)
+			end
+		end
+		cut(1, #points, 0)
+		-- Past a corner of rock a cliff goes on only a little, or it would stand out over the floor
+		local function past(before: Vector2, corner: Vector2, after: Vector2): number
+			local from, to = corner - before, after - corner
+			if from.Magnitude < 0.01 or to.Magnitude < 0.01 then
+				return style.Past
+			end
+			local turn = math.deg(math.atan2(from.X * to.Y - from.Y * to.X, from:Dot(to)))
+			return if turn > 25 then style.PastCorner else style.Past
+		end
+		for i = 1, #cuts - 1 do
+			local a, z = points[cuts[i]], points[cuts[i + 1]]
+			local before = if i > 1
+				then points[cuts[i - 1]]
+				elseif closed then a
+				else spot(line, beside(field, beside(field, list[1], -1), -1))
+			local after = if i + 1 < #cuts
+				then points[cuts[i + 2]]
+				elseif closed then z
+				else spot(line, beside(field, beside(field, list[#list], 1), 1))
+			cliff(b, line, `{name}.{i}`, a, z, past(before, a, z), past(a, z, after), tight, dice + i * 3.1)
+		end
+		-- A pier around the sharpest corner of rock, fallen blocks in the sharpest corner of floor
+		if (style.Corners[level] or 0) > 0 then
+			local sharpest, inmost, most, least = 0, 0, style.Sharp, -style.Sharp
+			for _, edge in list do
+				local turn = bend(line, edge)
+				if turn > most then
+					sharpest, most = edge, turn
+				elseif turn < least then
+					inmost, least = edge, turn
+				end
+			end
+			for turn = 1, 2 do
+				local edge = if turn == 1 then sharpest else inmost
+				if edge == 0 or hash(dice + 40 + turn) > style.Corners[level] or (turn == 2 and tight) then
+					continue
+				end
+				local here = spot(line, edge)
+				local way = (spot(line, beside(field, edge, 1)) - spot(line, beside(field, edge, -1)))
+				local out = if way.Magnitude < 0.01 then Vector2.new(1, 0) else Vector2.new(way.Y, -way.X).Unit
+				local shape = if turn == 1 then MESH.Nose else MESH.Nook
+				local size = if turn == 1
+					then between(dice + 41, style.Nose[1], style.Nose[2])
+					else between(dice + 42, style.Nook[1], style.Nook[2])
+				local place = here
+					- out * (if turn == 1 then size * shape.Wide / 2 - (if tight then 0.1 else 0.35) else 0.3)
+				-- Not on a wall so thin that it would come out on the other side
+				local reach = size * shape.Wide / 2 - 0.3
+				local clear = true
+				for r = math.floor(place.Y), math.floor(place.Y) + 1 do
+					for c = math.floor(place.X), math.floor(place.X) + 1 do
+						clear = clear and not (open(field, c, r) and (Vector2.new(c, r) - place).Magnitude < reach)
+					end
+				end
+				if turn == 1 and not clear then
+					continue
+				end
+				local key = `{if turn == 1 then "n" else "h"}{index}.{number}`
+				if
+					Land.Again(b, field.Memo, key, string.format("%.2f.%.2f.%.2f.%.2f", place.X, place.Y, out.X, out.Y))
+				then
+					continue
+				end
+				local high = if turn == 1 then between(dice + 43, 0.86, 1.02) else size
+				local position =
+					Vector3.new(fx(field, place.X), (shape.High - shape.Low) / 2 * high * CELL, fz(field, place.Y))
+				local spin = if turn == 1 then between(dice + 44, 0, 360) else 0
+				b:Add(
+					if turn == 1 then "Nose" else "Nook",
+					Vector3.new(shape.Wide * size, (shape.High + shape.Low) * high, shape.Deep * size) * CELL,
+					CFrame.lookAt(position, position + Vector3.new(out.X, 0, out.Y)) * at(0, 0, 0, 0, spin, 0),
+					tint(cliffColor(field, here.X - out.X, here.Y - out.Y), dice + 45, style.Tint),
+					BARE
+				)
+			end
+		end
+		if not tight and hash(dice + 50) < feet then
+			foot(`y{index}.{number}`, list, dice + 51)
+		end
+	end
+
+	for _, edge in edges do
+		if seen[edge] or owner(beside(field, edge, -1)) == owner(edge) then
 			continue
 		end
-		local wide = math.clamp(high - low + 1.5, style.Wide[1], style.Wide[2]) * between(dice + 1, 0.92, 1.12)
-		local deep = between(dice + 2, style.Deep[1], style.Deep[2])
-		local over = if rim.Tight then style.OverTight else between(dice + 3, style.Over[1], style.Over[2])
-		local tall = between(dice + 4, style.High[1], style.High[2]) * HIGH
-		-- Its face stands `over` beyond the edge of the floor, half a cell before the middle of its cells
-		local out = 0.5 + over - deep / 2
-		local middle = Vector3.new(fx(field, x + outX * out), tall / 2 - 0.002, fz(field, z + outZ * out))
-		local facing = CFrame.lookAt(middle, middle + Vector3.new(outX, 0, outZ))
-		local color = tint(rockColor(field, x, z, style.RockShare), dice + 5, style.Tint)
-		-- It lies on its back, broad at the foot, its chiselled face to the dark above
-		b:Add(
-			ROCKS[index % #ROCKS + 1],
-			Vector3.new(wide * CELL, deep * CELL, tall),
-			facing
-				* at(
-					0,
-					0,
-					0,
-					between(dice + 6, -style.Lean, style.Lean),
-					between(dice + 7, -style.Turn, style.Turn) + (if hash(dice + 8) > 0.5 then 180 else 0),
-					between(dice + 9, -style.Lean, style.Lean)
-				)
-				* FLAT,
-			color,
-			field.Stone
-		)
-		-- A smaller stone on top and behind, so that the wall has no straight upper edge
-		if hash(dice + 10) < crowns then
-			local size = between(dice + 11, style.CrownSize[1], style.CrownSize[2])
-			local back = deep / 2 - out + 0.3
-			b:Add(
-				ROCKS[(index + 2) % #ROCKS + 1],
-				Vector3.new(size * CELL, size * CELL * between(dice + 12, 0.7, 1), size * CELL * 0.55),
-				at(
-					fx(field, x - outX * back) + between(dice + 13, -0.3, 0.3) * CELL,
-					HIGH + size * CELL * 0.08,
-					fz(field, z - outZ * back) + between(dice + 14, -0.3, 0.3) * CELL,
-					0,
-					between(dice + 15, 0, 360),
-					0
-				) * FLAT,
-				tint(color:Lerp(BLACK, 0.18), dice + 16, style.Tint),
-				field.Stone
-			)
+		local list: { number } = {}
+		local now, mine = edge, owner(edge)
+		repeat
+			seen[now] = true
+			table.insert(list, now)
+			now = beside(field, now, 1)
+		until owner(now) ~= mine or seen[now]
+		run(list, false)
+		Land.Breathe(field.Memo, 4)
+	end
+	-- What is left goes round within one place
+	for _, edge in edges do
+		if seen[edge] then
+			continue
 		end
-		-- And one that has fallen before it, where the floor is free
-		if not rim.Tight and hash(dice + 17) < feet then
-			local size = between(dice + 18, style.FootSize[1], style.FootSize[2])
-			local far = 0.5 + over + size * 0.35
-			local side = between(dice + 19, -0.6, 0.6)
-			local c, r = x + outX * far - outZ * side, z + outZ * far + outX * side
-			if bare(field, math.round(c), math.round(r)) then
-				b:Add(
-					ROCKS[(index + 4) % #ROCKS + 1],
-					Vector3.new(size * CELL, size * CELL * between(dice + 20, 0.7, 1), size * CELL * 0.6),
-					at(fx(field, c), size * CELL * 0.12, fz(field, r), 0, between(dice + 21, 0, 360), 0) * FLAT,
-					tint(color, dice + 22, style.Tint),
-					field.Stone
-				)
+		local list: { number } = {}
+		local now = edge
+		repeat
+			seen[now] = true
+			table.insert(list, now)
+			now = beside(field, now, 1)
+		until seen[now]
+		run(list, true)
+	end
+	-- Where the pieces pass a cell of rock by, at a corner or a lone tooth, a pier fills it: no wall has a hole
+	local filled: { [number]: boolean } = {}
+	for _, edge in edges do
+		local cell = edge // 4
+		if filled[cell] then
+			continue
+		end
+		local column, row = parts(field, edge)
+		local here = Vector2.new(column, row)
+		local behind = false
+		for _, wall in line.Walls do
+			local to = here - wall.Middle
+			local deep = to.Y * wall.Along.X - to.X * wall.Along.Y
+			if math.abs(to:Dot(wall.Along)) <= wall.Half and deep >= -style.Bend and deep <= wall.Deep then
+				behind = true
+				break
 			end
 		end
+		Land.Breathe(field.Memo, 1)
+		if behind then
+			continue
+		end
+		filled[cell] = true
+		if Land.Again(b, field.Memo, `x{cell}`, "") then
+			continue
+		end
+		local dice = field.Dice + cell * 1.71
+		local high = (MESH.Nose.High + MESH.Nose.Low) * between(dice, 0.84, 0.96)
+		b:Add(
+			"Nose",
+			Vector3.new(style.Tooth, high, style.Tooth) * CELL,
+			at(fx(field, column), (high / 2 - MESH.Nose.Low) * CELL, fz(field, row), 0, between(dice + 1, 0, 360), 0),
+			tint(cliffColor(field, column, row), dice + 2, style.Tint),
+			BARE
+		)
 	end
+end
+
+-- The roof far above, with dripstones, for the hero on foot. It is hidden from the view from above (CavernLand.SetView);
+-- the faces of the roof itself look down, so even unhidden it would let that view through.
+local function vault(b: Kit.Sketch, field: Field)
+	local style = CavernStyle.Vault
+	if Land.Again(b, field.Memo, "vault", "") then
+		return
+	end
+	local color = rockDark(field):Lerp(field.Cavern.Kind.Stone, style.StoneShare)
+	local wide, long, high = field.Wide * style.Broad, field.Long * style.Broad, style.High
+	local foot = CavernStyle.WallHigh - style.Under
+	b:Add("Vault", Vector3.new(wide, high, long) * CELL, at(0, (foot + high / 2) * CELL, 0), color, ROOF)
 end
 
 -- Light --------------------------------------------------------------------------------------------------------------
@@ -683,7 +1083,9 @@ local function heart(b: Kit.Sketch, field: Field)
 	local size = (style.Size + style.Grow * home.Level) * CELL
 	local y = style.High * CELL
 	local glow = heartGlow(cavern.Kind)
-	b:Block(size, size, size, at(x, y, z, 45, 0, 35.3), glow, { Level = 1, Tag = "Lit" })
+	-- A light in the middle of the stone: a small part of the engine's own, which is there from the start
+	b:Ball(size * 0.8, at(x, y, z), glow, { Level = 1, Tag = "Lit" })
+	b:Add("Heart", Vector3.new(size, size * 1.5, size) * 1.2, at(x, y, z, 0, 20, 6), glow, { Level = 1, Tag = "Lit" })
 	b:Ball(size * style.Halo, at(x, y, z), glow, { Level = 1, Tag = "Lit", Transparency = style.HaloClear })
 	-- The ring on the floor under it
 	b:Drum(style.Ring * CELL, 0.004, at(x, 0.002, z), cavern.Kind.Stone:Lerp(BLACK, 0.45), field.Stone)
@@ -692,26 +1094,22 @@ local function heart(b: Kit.Sketch, field: Field)
 	if field.Level < 2 then
 		return
 	end
-	-- Ribs of stone that lean in over it and hold it
+	-- Claws of stone that bend in over it and hold it
 	local top = y + size * 1.25
-	local out = style.RibOut * CELL
 	local thick = style.RibThick * CELL
+	local shape = MESH.Rib
+	local out = style.RibOut * CELL
+	local high = top * shape.High / shape.Tip
 	for rib = 1, style.Ribs do
 		local angle = (rib - 0.5) / style.Ribs * math.pi * 2
-		local dx, dz = math.cos(angle), math.sin(angle)
-		local foot = Vector3.new(x + dx * out, 0, z + dz * out)
-		local knee = Vector3.new(x + dx * out * 0.78, top * 0.62, z + dz * out * 0.78)
-		local tip = Vector3.new(x + dx * size * 0.3, top, z + dz * size * 0.3)
-		local color = tint(cavern.Kind.Stone:Lerp(BLACK, 0.2), field.Dice + rib, 0.08)
-		local lower, upper = (knee - foot).Magnitude, (tip - knee).Magnitude
-		b:Block(thick, thick * 1.15, lower + thick * 0.5, CFrame.lookAt(foot:Lerp(knee, 0.5), knee), color, field.Stone)
-		b:Block(
-			thick * 0.8,
-			thick * 0.9,
-			upper + thick * 0.5,
-			CFrame.lookAt(knee:Lerp(tip, 0.5), tip),
-			color,
-			field.Stone
+		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local middle = Vector3.new(x, high / 2, z) + way * out * 0.52
+		b:Add(
+			"Rib",
+			Vector3.new(shape.Wide * style.RibWide * CELL, high, out * 1.05),
+			CFrame.lookAt(middle, middle + way),
+			tint(cavern.Kind.Stone:Lerp(BLACK, 0.12), field.Dice + rib, 0.08),
+			BARE
 		)
 	end
 	-- The chain it hangs on
@@ -795,8 +1193,10 @@ function CavernLand.Sketch(b: Kit.Sketch, cavern: Cavern, level: number, memo: L
 	if level < 1 then
 		return
 	end
-	boulders(b, field)
+	cliffs(b, field)
 	tops(b, field)
+	slopes(b, field)
+	vault(b, field)
 	if cavern.Roads then
 		cavern.Roads(b)
 	end
@@ -851,10 +1251,23 @@ function CavernLand.Of(view: Land.View): Cavern
 	}
 end
 
+-- Shapes of roads that have been let into the floor
+local sunk: { [Kit.Spec]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
 function CavernLand.Draw(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
 	local cavern = CavernLand.Of(view)
 	cavern.Roads = function(sketch: Kit.Sketch)
+		local first = #sketch.Specs + 1
 		DeckLand.Roads(sketch, view, level, memo)
+		-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
+		-- taken over as it is, so each is let down once.
+		for index = first, #sketch.Specs do
+			local spec = sketch.Specs[index]
+			if not sunk[spec] then
+				sunk[spec] = true
+				spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
+			end
+		end
 	end
 	CavernLand.Sketch(b, cavern, level, memo)
 end
@@ -878,9 +1291,55 @@ function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [str
 	return glows
 end
 
+-- What has been drawn -------------------------------------------------------------------------------------------------
+
+export type Look = "Foot" | "Above"
+
+local handles: { [Kit.Handle]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+local look: Look = "Above"
+local waits = false
+
+-- What only the hero on foot sees goes out of the picture from above
+local function veil(handle: Kit.Handle)
+	for _, item in handle.Items do
+		if item.Spec.Tag == "Roof" then
+			item.Part.Transparency = if look == "Foot" then 0 else 1
+		end
+	end
+end
+
+-- The renderer hands over every cavern whose picture has been brought up to date (CavernLand.Light): the meshes take the
+-- place of what stood in for them, now or when they arrive.
+local function adopt(handle: Kit.Handle)
+	handles[handle] = true
+	Kit.Dress(handle)
+	veil(handle)
+	if not waits then
+		waits = true
+		Meshes.When(MeshConfig.Shapes.Vault.Set, function()
+			for known in handles do
+				Kit.Dress(known)
+				veil(known)
+			end
+		end)
+	end
+end
+
+-- How the player sees the cavern: "Foot" behind the hero, "Above" over the city. Until somebody says so it is "Above", and
+-- there is no roof.
+function CavernLand.SetView(view: Look)
+	if view ~= look then
+		look = view
+		for handle in handles do
+			veil(handle)
+		end
+	end
+end
+
 -- Hangs those lights on the parts of a cavern's land, and takes away those that are no longer wanted. `scale`: studs for
 -- a body unit; a light reaches no further than it does at a cell of 6 studs.
 function CavernLand.Light(handle: Kit.Handle, glows: { [string]: Glow }, scale: number)
+	adopt(handle)
 	local share = math.min(1, scale * CELL / 6)
 	for _, item in handle.Items do
 		local glow = glows[item.Spec.Key or ""]
@@ -985,8 +1444,8 @@ function CavernLand.Digging(b: Kit.Sketch, id: GridId, cells: string, cell: numb
 			local dice = cell * 3.3 + stone * 11.1
 			local size = between(dice, 0.35, 0.8) * CELL
 			b:Add(
-				ROCKS[stone % #ROCKS + 1],
-				Vector3.new(size, size * 0.8, size * 0.7),
+				STONES[stone % #STONES + 1],
+				Vector3.new(size, size * 0.7, size * 0.8),
 				frame
 					* at(
 						between(dice + 1, -0.6, 0.6) * CELL,
@@ -995,8 +1454,7 @@ function CavernLand.Digging(b: Kit.Sketch, id: GridId, cells: string, cell: numb
 						0,
 						between(dice + 3, 0, 360),
 						0
-					)
-					* FLAT,
+					),
 				style.Rubble:Lerp(BLACK, between(dice + 4, 0, 0.25)),
 				wood
 			)

@@ -49,6 +49,9 @@ local modules = {
 		end,
 	},
 	Sculpture = {
+		FindFirstChild = function(_, set) -- its folder of shapes
+			return sets[set]
+		end,
 		Names = function(set)
 			local names = {}
 			for index = 1, 20 do

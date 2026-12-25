@@ -6,10 +6,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Deeds = require(ReplicatedStorage.Shared.Config.Deeds.RedSteps)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+
+local OWN, SHARED = "WorldRedStepsFolk", "WorldHomeFolk"
 
 local rgb = Color3.fromRGB
-local ROCK, ROCK_LIGHT, ROCK_DARK = rgb(214, 124, 82), rgb(240, 178, 126), rgb(168, 82, 60)
-local BRONZE, EMBER, WARM, STEAM = rgb(236, 172, 72), rgb(255, 112, 48), rgb(255, 214, 130), rgb(255, 250, 244)
+local ROCK, ROCK_PALE = rgb(255, 255, 255), rgb(255, 226, 196) -- tints of the pipes
+local EMBER, WARM, STEAM = rgb(255, 112, 48), rgb(255, 214, 130), rgb(255, 250, 244)
 local CLOTH, SKIN = rgb(66, 168, 170), rgb(250, 214, 170)
 
 local PIPES = 8
@@ -56,28 +59,25 @@ type State = {
 
 local states: { [Folder]: State } = setmetatable({}, { __mode = "k" }) :: any
 
-local function make(folder: Folder, shape: Enum.PartType, size: Vector3, frame: CFrame, color: Color3): Part
-	local part = Instance.new("Part")
-	part.Shape = shape
-	part.Size = size
-	part.CFrame = frame
-	part.Color = color
-	part.Material = Enum.Material.Sandstone
-	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.CastShadow = false
-	part.Parent = folder
-	return part
-end
-
 -- An upright cylinder (its axis is X) standing on `foot`.
 local function upright(foot: Vector3, height: number): CFrame
 	return CFrame.new(foot + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
 end
 
-local function drum(folder: Folder, foot: Vector3, wide: number, height: number, color: Color3): Part
-	return make(folder, Enum.PartType.Cylinder, Vector3.new(height, wide, wide), upright(foot, height), color)
+-- The fire down in the mouth of a pipe
+local function ember(folder: Folder, foot: Vector3, wide: number): Part
+	local part = Instance.new("Part")
+	part.Name = "Glow"
+	part.Shape = Enum.PartType.Cylinder
+	part.Size = Vector3.new(0.8, wide, wide)
+	part.CFrame = upright(foot, 0.8)
+	part.Color = EMBER
+	part.Material = Enum.Material.Neon
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+	part.CastShadow = false
+	part.Parent = folder
+	return part
 end
 
 -- Level ground off the roads and away from everything a deed needs, as near to the first ring as there is.
@@ -110,6 +110,7 @@ local function footOf(index: number): Vector3
 			break
 		end
 	end
+	-- Not Land.StandAt: a pipe reaches down into the rock, on a slope too
 	return Vector3.new(at.X, Land.HeightAt(at.X, at.Z), at.Z)
 end
 
@@ -120,28 +121,23 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		-- Low notes are the fat tall pipes with the highest steam; the order of the steps is the order of the keys
 		local low = (PIPES - index) / (PIPES - 1)
 		local wide, tall = 11 + low * 9, 16 + low * 26
-		local body: { BasePart } = {
-			drum(folder, foot - Vector3.new(0, 2, 0), wide, tall + 2, if index % 2 == 0 then ROCK else ROCK_DARK),
-			drum(folder, foot + Vector3.new(0, tall - 2.5, 0), wide + 3, 4, BRONZE),
-		}
-		body[2].Material = Enum.Material.Metal
-		local glow = drum(folder, foot + Vector3.new(0, tall + 1.6, 0), wide - 1, 0.8, EMBER)
-		glow.Material = Enum.Material.Neon
-		glow.Name = "Glow"
-		table.insert(body, glow)
+		local glow = ember(folder, foot + Vector3.new(0, tall * 0.93, 0), wide * 0.72)
+		-- The model is 14 across and 20 tall
+		local pipe =
+			Models.Place(folder, OWN, "SteamPipe", CFrame.new(foot), Vector3.new(wide / 12, tall / 20, wide / 12), {
+				Tint = if index % 2 == 0 then ROCK else ROCK_PALE,
+				Name = "Pipe",
+			})
+		local body: { BasePart } = { pipe, glow }
 		local homes = {}
 		for slot, part in body do
 			homes[slot] = part.CFrame
 		end
-		local jet = drum(folder, foot + Vector3.new(0, tall, 0), wide * 0.7, 1, STEAM)
-		jet.Material = Enum.Material.SmoothPlastic
-		jet.Transparency = 1
+		local jet = Models.Place(folder, OWN, "SteamJet", CFrame.new(foot), 1, { Tint = STEAM, Transparency = 1 })
 		local puffs: { BasePart } = {}
-		for puff = 1, 3 do
-			local ball = make(folder, Enum.PartType.Ball, Vector3.one, CFrame.new(foot), STEAM)
-			ball.Material = Enum.Material.SmoothPlastic
-			ball.Transparency = 1
-			puffs[puff] = ball
+		for slot = 1, 3 do
+			puffs[slot] =
+				Models.Place(folder, "WorldRedSteps", "Puff", CFrame.new(foot), 1, { Tint = STEAM, Transparency = 1 })
 		end
 		local sparks: ParticleEmitter? = nil
 		if index % 2 == 1 then
@@ -176,13 +172,24 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	-- The conductor: on a rock before the middle pipes, ankle high, with a baton as long as he is
 	local a, b = state.Pipes[4].Foot, state.Pipes[5].Foot
 	local spot = (a + b) / 2 + (MIDDLE - (a + b) / 2) * Vector3.new(1, 0, 1) * 0.24
-	local rock = Vector3.new(spot.X, Land.HeightAt(spot.X, spot.Z), spot.Z)
-	drum(folder, rock - Vector3.new(0, 1, 0), 7, 4, ROCK_LIGHT)
-	drum(folder, rock + Vector3.new(0, 3, 0), 1.5, 1.8, CLOTH).Material = Enum.Material.SmoothPlastic
-	make(folder, Enum.PartType.Ball, Vector3.one * 1.5, CFrame.new(rock + Vector3.new(0, 5.5, 0)), SKIN)
-	local home = CFrame.new(rock + Vector3.new(0.9, 4.6, 0))
-	local baton = make(folder, Enum.PartType.Block, Vector3.new(0.3, 2.6, 0.3), home, STEAM)
-	baton.Material = Enum.Material.Neon
+	local rock = Vector3.new(spot.X, Land.StandAt(spot.X, spot.Z), spot.Z)
+	local stone = Models.Data("WorldNature", "Rock").Size
+	Models.Place(
+		folder,
+		"WorldNature",
+		"Rock",
+		CFrame.new(rock),
+		Vector3.new(8 / stone.X, 3.2 / stone.Y, 8 / stone.Z),
+		{
+			Tint = rgb(255, 190, 140),
+		}
+	)
+	local stand = CFrame.lookAt(rock + Vector3.new(0, 3, 0), Vector3.new(a.X + b.X, 2 * rock.Y + 6, a.Z + b.Z) / 2)
+	Models.Place(folder, SHARED, "FolkC", stand, 2.2, { Tint = CLOTH })
+	Models.Place(folder, SHARED, "Head", stand * CFrame.new(0, 2.75, 0), 2.2, { Tint = SKIN })
+	Models.Place(folder, OWN, "SunHat", stand * CFrame.new(0, 2.75, 0), 2.2)
+	local home = stand * CFrame.new(-0.8, 2.8, 0)
+	local baton = Models.Place(folder, SHARED, "Pole", home, Vector3.new(1, 0.33, 1), { Tint = STEAM, Name = "Baton" })
 	state.Baton, state.BatonHome = baton, home
 	states[folder] = state
 end
@@ -215,8 +222,8 @@ local function draw(pipe: Pipe, clock: number)
 	-- The stem lets go of the pipe as it thins
 	local from = high * fade * 0.7
 	local thick = pipe.Wide * (0.7 - fade * 0.35)
-	pipe.Jet.Size = Vector3.new(math.max(1, high - from), thick, thick)
-	pipe.Jet.CFrame = upright(mouth + Vector3.new(0, from, 0), math.max(1, high - from))
+	pipe.Jet.Size = Vector3.new(thick, math.max(1, high - from), thick)
+	pipe.Jet.CFrame = CFrame.new(mouth + Vector3.new(0, (from + math.max(high, from + 1)) / 2, 0))
 	pipe.Jet.Transparency = 0.2 + fade * 0.8
 	for slot, puff in pipe.Puffs do
 		local size = pipe.Wide * (0.9 + slot * 0.35) * (0.5 + eased * 0.5 + fade * 0.9)
@@ -268,7 +275,7 @@ local function step(folder: Folder, share: number, clock: number, _golem: Vector
 	end
 	if state.Baton then
 		local swing = math.sin(clock / BEAT * math.pi)
-		state.Baton.CFrame = state.BatonHome * CFrame.Angles(0, 0, -0.6 + swing * 0.7) * CFrame.new(0, 1.2, 0)
+		Models.Move(state.Baton, state.BatonHome * CFrame.Angles(0, 0, 0.6 + swing * 0.7))
 	end
 end
 

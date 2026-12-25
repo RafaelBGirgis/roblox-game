@@ -49,6 +49,15 @@ export type Build = {
 	Card: Rect, -- size of one card
 	Down: boolean, -- cards run down instead of across
 	Columns: number,
+	-- Only in the city view of an open district (CityLayout.City): nearly all of the screen is the city, and what the
+	-- panel holds lies along an edge, in a room of its own for each mode
+	City: boolean?,
+	Rooms: { [string]: Rect }?, -- by mode, and "BuildingLeft" for a card that would cover its building on the right
+	Compass: Rect?,
+	Low: boolean?, -- so little height that keys which are not needed now make room
+	ToolSize: number?, -- of one round key
+	ToolColumns: number?, -- the tools stand in so many columns; 0: in a row
+	HeaderOpen: Rect?, -- the request unfolded; Header is the folded one
 }
 
 local CityLayout = {}
@@ -62,6 +71,7 @@ CityLayout.Tabs = 7
 CityLayout.Inset = 6 -- between a panel's edge and what is in it
 CityLayout.CardGap = 6
 CityLayout.Slots = 4
+CityLayout.BarHeight = 58 -- of the slim bar of the city view
 
 local function rect(x: number, y: number, w: number, h: number): Rect
 	return { X = x, Y = y, W = w, H = h }
@@ -337,6 +347,191 @@ function CityLayout.Build(w: number, h: number): Build
 	}
 end
 
+-- The city view of an open district: the city fills the screen. A slim line on top, round tool keys in the thumb's
+-- reach (down the right edge of a phone held sideways, else along the bottom), small keys down the left edge, and for
+-- what the panel shows a low room along the bottom: tiles, a bar for the thing in hand, a compact card for a building.
+-- With nothing open (mode "Look") there is no panel at all.
+function CityLayout.City(w: number, h: number): Build
+	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
+	local page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH)
+	local side = w >= 540 and h < 500 -- a phone on its side
+	local big = w >= 900 and h >= 600
+	local edge = if big then 10 else 6
+	local top = if big then 48 else ROW
+	local key = if big then 54 else 48
+	local step = ROW + 4
+
+	-- The line on top
+	local figure = rect(edge, edge, if big then 50 else ROW, top)
+	local done = rect(w - edge - (if big then 76 else 64), edge, if big then 76 else 64, top)
+	local header: Rect, goods: Rect
+	local below = edge + top + GAP
+	if w >= 540 then
+		local chip = math.clamp(w * 0.27, 156, 250)
+		header = rect(done.X - GAP - chip, edge, chip, top)
+		local room = header.X - GAP - figure.X - figure.W - GAP
+		goods = rect(figure.X + figure.W + GAP, edge, math.min(room, 460), top)
+	else
+		goods = rect(figure.X + figure.W + GAP, edge, done.X - GAP - figure.X - figure.W - GAP, top)
+		header = rect(edge, below, math.min(w - edge * 2, 230), ROW)
+		below += ROW + GAP
+	end
+
+	-- The tools
+	local most = 5 -- Build and four brushes
+	local tools: Rect
+	local columns = 0
+	if side then
+		-- In one column wherever keys of a thumb's size allow it
+		key = math.clamp(math.floor((h - edge - below + 4) / most) - 4, ROW, key)
+		local fit = math.max(1, (h - edge - below + 4) // (key + 4))
+		columns = math.ceil(most / fit)
+		local rows = math.ceil(most / columns)
+		local wide = columns * key + (columns - 1) * 4
+		tools = rect(w - edge - wide, below, wide, rows * (key + 4) - 4)
+	else
+		local wide = most * (key + 6) - 6
+		tools = rect((w - wide) / 2, h - edge - key, wide, key)
+	end
+
+	-- The request unfolded: under its chip, beside the tools
+	local openW = math.min(320, w - edge * 2)
+	local headerOpen = rect(header.X + header.W - openW, header.Y + header.H + 4, openW, 66)
+	if w < 540 then
+		headerOpen = rect(edge, header.Y, w - edge * 2, ROW + 4)
+	elseif side then
+		headerOpen.X = math.min(headerOpen.X, tools.X - GAP - openW)
+	end
+
+	-- Small keys down the left edge: undo, redo, all of it, north, check. Where five don't fit, the last one stands at
+	-- the head of a second column, over whatever lies along the bottom.
+	local leftEdge = edge + ROW + GAP
+	local floor = if side then h - edge else tools.Y - GAP
+	local fit = math.max(1, (floor - below + 4) // step)
+	local function small(index: number): Rect
+		local column, row = (index - 1) // fit, (index - 1) % fit
+		return rect(edge + column * step, below + row * step, ROW, ROW)
+	end
+	local corner = { small(1), small(2), small(3) }
+	local compass, check = small(4), small(5)
+	-- What is said on the view stands in a line under the top: "12 planned", then what is left to dig
+	local lineX = if fit < 5 then check.X + step else leftEdge
+	local plans = rect(lineX, below, 112, ROW)
+	local lineEnd = if side then tools.X - GAP else w - edge
+	local digging = rect(plans.X + plans.W + 4, below, math.min(300, lineEnd - plans.X - plans.W - 4), 28)
+
+	-- Where the city is seen, and the rooms along its edge
+	local free: Rect
+	local barX: number, barW: number, barBottom: number
+	local foot = h - edge -- of what takes the place of the tools
+	if side then
+		barX, barW, barBottom = leftEdge, tools.X - GAP - leftEdge, foot
+		free = rect(leftEdge, below, barW, foot - below)
+	else
+		barW = math.min(w - edge * 2, if big then 860 else 620)
+		barX, barBottom = (w - barW) / 2, tools.Y - GAP
+		free = rect(0, below, w, barBottom - below)
+	end
+	-- The groups and their tiles
+	local tile = rect(0, 0, 184, 62)
+	if barW % (tile.W + CityLayout.CardGap) < 24 or barW % (tile.W + CityLayout.CardGap) > 178 then
+		tile.W = 170 -- a piece of the next one is always seen: the row goes on
+	end
+	local cards = rect(barX, barBottom - (ROW + 5 + tile.H + 4), barW, ROW + 5 + tile.H + 4)
+	-- A brush: one line that leaves the tools where they are, to change to another
+	local paintW = math.min(barW, if h < 300 then 370 else 470)
+	local paint = rect(barX + (barW - paintW) / 2, barBottom - CityLayout.BarHeight, paintW, CityLayout.BarHeight)
+	-- The thing in hand: it takes the place of the tools
+	local wide = if side then w - edge - leftEdge else w - edge * 2
+	local holdW = math.min(wide, if side and h < 300 then 460 else 640)
+	local slim = holdW >= 440
+	local holdH = if slim then CityLayout.BarHeight else 106
+	local holdX = if side then leftEdge + (wide - holdW) / 2 else (w - holdW) / 2
+	local hold = rect(holdX, foot - holdH, holdW, holdH)
+	local checkH = if holdW >= 600 then CityLayout.BarHeight else 106
+	-- A building
+	local cardW = math.min(barW, math.clamp(w / 3, 344, 400))
+	local cardH = math.clamp(h * 0.4, 136, 210)
+	local card: Rect, cardLeft: Rect
+	if big then
+		-- Down the side, under the line on top
+		card = rect(w - edge - cardW, below, cardW, cardH)
+		cardLeft = rect(leftEdge, math.max(below, plans.Y + ROW + GAP), cardW, cardH)
+	elseif side then
+		card = rect(w - edge - cardW, foot - cardH, cardW, cardH)
+		cardLeft = rect(leftEdge, foot - cardH, cardW, cardH)
+	else
+		card = rect(barX, foot - cardH, barW, cardH)
+		cardLeft = card
+	end
+	local mapW = math.min(340, w - lineX - edge)
+	local mapH = math.min(4 * ROW + 3 * 3 + 8, foot - below)
+	local map = rect(lineX, below, mapW, mapH)
+	local toastW = math.min(340, lineEnd - leftEdge)
+	return {
+		Side = side,
+		Figure = figure,
+		Goods = goods,
+		GoodsShown = math.clamp(math.floor((goods.W - 26) / 50), 2, 7),
+		Done = done,
+		Tools = tools,
+		Panel = cards,
+		Header = header,
+		Free = free,
+		Corner = corner,
+		Digging = digging,
+		Check = check,
+		Plans = plans,
+		Toasts = rect(leftEdge + (lineEnd - leftEdge - toastW) / 2, below + ROW + 4, toastW, 34),
+		Page = page,
+		Tabs = rect(cards.X, cards.Y, math.min(cards.W, CityLayout.Tabs * step - 4), ROW),
+		Cards = rect(cards.X, cards.Y + ROW + 5, cards.W, tile.H + 4),
+		Card = tile,
+		Down = false,
+		Columns = 1,
+		City = true,
+		Rooms = {
+			Cards = cards,
+			Hold = hold,
+			Paint = paint,
+			Check = rect(hold.X, foot - checkH, hold.W, checkH),
+			Building = card,
+			BuildingLeft = cardLeft,
+			Plan = rect(card.X, if big then card.Y else foot - 136, card.W, 136),
+			PlanLeft = rect(cardLeft.X, if big then cardLeft.Y else foot - 136, cardLeft.W, 136),
+			Plans = rect(card.X, if big then card.Y else foot - 136, card.W, 136),
+			Map = map,
+		},
+		Compass = compass,
+		Low = side and h < 300,
+		ToolSize = key,
+		ToolColumns = columns,
+		HeaderOpen = headerOpen,
+	}
+end
+
+-- Where each of `count` round tool keys stands in the city view, inside Build.Tools: down its columns, or in a row
+-- from the middle.
+function CityLayout.ToolSpots(build: Build, count: number): { Rect }
+	local size, columns = build.ToolSize or ROW, build.ToolColumns or 0
+	local list = {}
+	if columns > 0 then
+		local rows = math.max(1, (build.Tools.H + 4) // (size + 4))
+		for index = 0, count - 1 do
+			-- From the outer edge inwards: the first keys are nearest the thumb
+			local column, row = columns - 1 - index // rows, index % rows
+			table.insert(list, rect(column * (size + 4), row * (size + 4), size, size))
+		end
+		return list
+	end
+	local wide = count * (size + 6) - 6
+	local x = (build.Tools.W - wide) / 2
+	for index = 0, count - 1 do
+		table.insert(list, rect(x + index * (size + 6), 0, size, size))
+	end
+	return list
+end
+
 -- `count` keys side by side.
 function CityLayout.Row(area: Rect, count: number, gap: number): { Rect }
 	local each = (area.W - gap * (count - 1)) / count
@@ -373,6 +568,9 @@ end
 
 -- The golem to tap needs four rows of keys: on low screens it takes the place of the tools too.
 function CityLayout.Map(build: Build): Rect
+	if build.Rooms then
+		return build.Rooms.Map
+	end
 	local need = 4 * ROW + 3 * 3 + 8
 	local panel = build.Panel
 	if panel.H >= need then

@@ -147,7 +147,7 @@ local function step(dt: number)
 				continue
 			end
 		end
-		local a, b = TownStore.HostOf(bridge.A), TownStore.HostOf(bridge.B)
+		local a, b = TownStore.BodyOf(bridge.A), TownStore.BodyOf(bridge.B)
 		if a == nil or b == nil then
 			hide(bridge) -- comes back if the body does
 			continue

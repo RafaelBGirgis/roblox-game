@@ -85,7 +85,7 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 	end
 
 	local gate = Field.At(GATE.X, GATE.Z)
-	ShallowsReef.CoralGate(Field.Landmark(folder, "The Coral Gate"), gate, -0.68, dice)
+	ShallowsReef.CoralGate(Field.Landmark(folder, "The Coral Gate"), gate, -0.68)
 	keep(GATE.X, GATE.Z, 60)
 	for index, village in VILLAGES do
 		ShallowsFolk.Village(
@@ -100,11 +100,11 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 		keep(village.PierX + village.OutX * 14, village.PierZ, 20)
 	end
 	for _, castle in CASTLES do
-		ShallowsFolk.Sandcastle(folder, Field.Frame(castle.X, castle.Z, castle.Turn, 0), castle.Size, castle.Toys, dice)
+		ShallowsFolk.Sandcastle(folder, Field.Frame(castle.X, castle.Z, castle.Turn, 0), castle.Size, castle.Toys)
 		keep(castle.X, castle.Z, castle.Size * 1.2)
 	end
 	for _, arch in ARCHES do
-		ShallowsReef.StoneArch(folder, Field.At(arch.X, arch.Z), arch.Wide, arch.Height, arch.Turn, dice)
+		ShallowsReef.StoneArch(folder, Field.At(arch.X, arch.Z), arch.Wide, arch.Height, arch.Turn)
 		keep(arch.X, arch.Z, arch.Wide * 0.8)
 	end
 
@@ -128,19 +128,17 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 		local fleet = Kit.Folder(folder, "Fleet")
 		keep(reefAt.X, reefAt.Z, 34)
 		-- A round coral head, and the biggest ship sits on top of it
-		Kit.Ball(
+		local bed = Vector3.new(reefAt.X, reefAt.Y - 0.5, reefAt.Z)
+		ShallowsReef.Reaching(fleet, "CoralDome", bed, SURFACE, 4.6, 1.9, 0.4, Color3.fromRGB(246, 124, 206))
+		ShallowsReef.Reaching(
 			fleet,
-			Vector3.new(reefAt.X, SURFACE - 5, reefAt.Z),
-			10,
-			Color3.fromRGB(236, 112, 196),
-			{ Shadow = true }
-		)
-		Kit.Ball(
-			fleet,
-			Vector3.new(reefAt.X + 9, SURFACE - 4, reefAt.Z + 6),
-			6,
-			Color3.fromRGB(255, 158, 84),
-			{ Shadow = true }
+			"CoralAntler",
+			bed + Vector3.new(14, 0, 8),
+			SURFACE,
+			12,
+			1.8,
+			2,
+			Color3.fromRGB(255, 164, 84)
 		)
 		ShallowsWreck.Ship(
 			fleet,
@@ -357,8 +355,8 @@ Shallows.Discoveries = {
 		OddPlaces.Lighthouse(folder, base, lights)
 		Kit.Grow(folder, base.Position, 1.5)
 	end,
-	ShellThrone = function(folder: Folder, base: CFrame, dice: Kit.Dice)
-		ShallowsFolk.ShellThrone(folder, base, dice)
+	ShellThrone = function(folder: Folder, base: CFrame, _dice: Kit.Dice)
+		ShallowsFolk.ShellThrone(folder, base)
 	end,
 }
 

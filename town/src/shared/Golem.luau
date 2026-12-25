@@ -255,8 +255,11 @@ for kind, meshes in GolemMeshData do
 		return far[a] < far[b]
 	end)
 	local opens: { [string]: number } = {}
-	for index, name in names do
-		opens[name] = (index - 1) / math.max(1, #names - 1) * (1 - GolemConfig.DoorSpan)
+	-- By distance: first the middle, then the boulders of the rim, with a pause between them (DoorAjarSculpted)
+	local first = if names[1] then far[names[1]] else 0
+	local span = math.max(0.01, (if names[1] then far[names[#names]] else 0) - first)
+	for _, name in names do
+		opens[name] = (far[name] - first) / span * (1 - GolemConfig.DoorSpan)
 	end
 	OPENS[kind] = opens
 end
@@ -499,6 +502,30 @@ function Golem.ShowDetail(shell: Instance, shown: boolean)
 	for _, part in shell:GetChildren() do
 		if part:IsA("BasePart") and part:GetAttribute(Golem.Detail) == true then
 			part.LocalTransparencyModifier = hide
+		end
+	end
+end
+
+-- Gives a player's R15 body the joints of a golem, or those of its avatar back (a hero wears no stone). Both kinds of
+-- rig are held at these attachments; a Motor6D has a copy of the place in its C0.
+function Golem.Hunch(character: Model, hunched: boolean)
+	if (character:GetAttribute("Hunched") == true) == hunched then
+		return
+	end
+	character:SetAttribute("Hunched", hunched)
+	local by = character:GetScale() * (if hunched then 1 else -1)
+	for _, joint in GolemShape.Joints do
+		local shift = GolemShape.Hunch[joint.Name]
+		local parent, part = character:FindFirstChild(joint.Parent), character:FindFirstChild(joint.Part)
+		if shift and parent and part then
+			local hold = parent:FindFirstChild(joint.Name .. "RigAttachment")
+			if hold and hold:IsA("Attachment") then
+				hold.Position += shift * by
+			end
+			local motor = part:FindFirstChild(joint.Name)
+			if motor and motor:IsA("Motor6D") then
+				motor.C0 += shift * by
+			end
 		end
 	end
 end

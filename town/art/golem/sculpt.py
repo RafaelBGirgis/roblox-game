@@ -17,7 +17,7 @@ VOX = float(os.environ.get("VOX", "0.022"))
 class Style:
     """How a kind of golem is broken into stones, and its colours."""
 
-    def __init__(self, stone, stretch, crack, soft, bulge, tilt, colours, moss=1.2, tops=0.74):
+    def __init__(self, stone, stretch, crack, soft, bulge, tilt, colours, moss=1.2, tops=0.74, patches=0.08):
         self.stone = stone  # how wide a stone is
         self.stretch = np.array(stretch)  # above 1 a stone is shorter along that axis, below 1 longer
         self.crack, self.soft = crack, soft  # how deep and how wide the joints are
@@ -25,23 +25,23 @@ class Style:
         self.tilt = tilt  # how much each one's face leans, which makes it look cut
         self.colours = colours  # rock, lighter rock, joint, what grows in joints, what lies on top, the same lighter
         self.moss = moss  # how much grows in the joints
+        self.patches = patches  # how unevenly it lies there
         self.tops = tops  # how far a face must look up to be covered; above 1: hardly any
 
 
 KINDS = {
-    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#c2bbad", "#e6dfd0", "#6e6350", "#5f9a35", "#74b33f", "#97cf55")),
+    "Fieldstone": Style(0.40, (0.86, 1.5, 0.86), 0.075, 0.024, 0.045, 0.08, ("#d0ae86", "#f2dab6", "#5a3a26", "#5a8f24", "#76b02c", "#9ccc3e"), 0.45, 0.5, 0.26),
     # Big soft lumps, pressed together by hand
-    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#dc8f60", "#f4b888", "#9c5b3c", "#ecc88c", "#f5d89c", "#fce9bc"), 0.7, 0.86),
+    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#d2814f", "#eaa873", "#8c4d30", "#ecc88c", "#f5d89c", "#fce9bc"), 0.7, 0.86),
     # Broken slabs on top of each other, with snow
-    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#7fa2d0", "#b2cdea", "#4d658e", "#c2d8ec", "#f0f7fc", "#ffffff"), 0.5, 0.72),
+    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#6d94c8", "#9bbce2", "#40587f", "#c2d8ec", "#f0f7fc", "#ffffff"), 0.5, 0.72),
     # Upright columns of dark rock with embers between them
     "Ember": Style(0.36, (1.25, 0.6, 1.25), 0.075, 0.026, 0.055, 0.1, ("#7d6c6e", "#ab9896", "#ff7a26", "#ff9f42", "#b8a49e", "#d4c4bc"), 0.2, 0.93),
     # Large cut faces
-    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#f2a4c8", "#ffd6e9", "#c272b2", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
+    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#ea90bc", "#fabcda", "#b2609f", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
 }
 STYLE = KINDS["Fieldstone"]
 GLOW = {"Fieldstone": "#ffc45c", "Clay": "#78e2d6", "Slate": "#84d0ff", "Ember": "#ff7630", "Crystal": "#ff8cd2"}  # GolemConfig
-EYES = [np.array([s * 0.36, 1.75, -0.76]) for s in (-1, 1)]  # GolemShape.Sculpted
 
 
 def smooth(a, b, x):
@@ -57,6 +57,14 @@ def turn(x=0, y=0, z=0):
         @ np.array([[cy, 0, sy], [0, 1, 0], [-sy, 0, cy]])
         @ np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]])
     )
+
+
+# Where joints and decks lie, in body units from where the shapes below were first drawn
+HEAD_Y, HEAD_Z = -0.2, -0.5  # the head hangs low and forward between the shoulders
+ARM, LEG = 0.28, 0.12  # how much further out
+REACH = 0.24  # how much longer the arms are
+DECK = 1.28 + 0.35  # the ground of the shoulders
+EYES = [np.array([s * 0.32, 1.71 + HEAD_Y, -0.98 + HEAD_Z]) for s in (-1, 1)]  # GolemShape.Sculpted
 
 
 class Field:
@@ -105,7 +113,7 @@ class Field:
 
 
 # Boulders are one pattern through the whole body, so that parts fit together where they meet
-SPAN_LOW, SPAN_HIGH = np.array([-3.4, -3.6, -2.4]), np.array([3.4, 3.2, 2.6])
+SPAN_LOW, SPAN_HIGH = np.array([-3.4, -3.6, -2.6]), np.array([3.4, 3.2, 2.6])
 SEEDS, STAND, LEAN, TREE = [None] * 4
 
 
@@ -115,6 +123,11 @@ def scatter(kind):
     rng = np.random.default_rng(11)
     count = int(np.prod(SPAN_HIGH - SPAN_LOW) / STYLE.stone**3 * 1.15 * np.prod(STYLE.stretch) / 1.2)
     SEEDS = SPAN_LOW + rng.random((count, 3)) * (SPAN_HIGH - SPAN_LOW)
+    if STYLE.patches > 0.1:  # large boulders with nests of small ones between them
+        nests = SEEDS[rng.integers(0, count, count // 9)]
+        small = nests[rng.integers(0, len(nests), count // 2)] + rng.normal(size=(count // 2, 3)) * 0.14
+        SEEDS = np.vstack([SEEDS[: int(count * 0.62)], small])
+        count = len(SEEDS)
     STAND = rng.random(count) * 2 - 1
     LEAN = rng.normal(size=(count, 3))
     LEAN /= np.linalg.norm(LEAN, axis=1)[:, None]
@@ -171,7 +184,7 @@ def colours(V, N, inside=None, calm=None):
     C = mix(C, joint, seam * 0.8)
     C = mix(C, moss, seam * STYLE.moss * smooth(0.0, 0.6, up + 0.25 * slow))
     high = 0.2 * smooth(1.3, 1.5, V[:, 1]) * (np.abs(V[:, 0]) > 1) + 0.16 * smooth(2.2, 2.35, V[:, 1])  # greener above
-    green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + 0.08 * slow + 0.03 * fine)
+    green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + STYLE.patches * slow + 0.03 * fine)
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
     C = C * (1 - 0.2 * smooth(0.3, 0.95, -up))[:, None]
@@ -187,10 +200,22 @@ def colours(V, N, inside=None, calm=None):
 def sockets(V, C, glow):
     for eye in EYES:
         P = (V - eye) / (0.27, 0.22, 0.34)
-        deep = (1 - smooth(0.75, 1.15, np.linalg.norm(P, axis=1))) * smooth(-1.06, -0.9, V[:, 2])
+        deep = (1 - smooth(0.75, 1.15, np.linalg.norm(P, axis=1))) * smooth(-1.26, -1.1, V[:, 2] - HEAD_Z)
         near = np.exp(-np.linalg.norm(V - eye, axis=1) / 0.09)
         C = mix(C, linear("#33261c") + glow * 1.6 * near[:, None], deep)
     return C
+
+
+MOUTH = [(-0.4, 1.3, 0.025), (-0.22, 1.255, 0.05), (0.04, 1.25, 0.062), (0.28, 1.285, 0.052), (0.46, 1.4, 0.025)]  # x, y, half as high
+
+
+def lipped(V, C):
+    """The mouth is dark, with moss on its lower lip."""
+    x, y, r = np.array(MOUTH).T
+    line, high = np.interp(V[:, 0], x, y), np.interp(V[:, 0], x, r)
+    there = (np.abs(V[:, 0] - 0.03) < 0.46) & (V[:, 2] - HEAD_Z < -0.9)
+    into = (1 - smooth(0.9, 1.3, np.abs(V[:, 1] - HEAD_Y - line) / high)) * smooth(-1.42, -1.3, V[:, 2] - HEAD_Z) * there
+    return mix(C, linear("#2b1d14"), into)
 
 
 def surface(d, low):
@@ -211,27 +236,26 @@ def surface(d, low):
 
 
 def torso(f, d):
-    f.join(f.box((0, 0.1, -0.2), (2.28, 2.36, 1.72), 0.34), 0.02)
-    f.join(f.ell((0, 0.35, 0.3), (1.2, 1.0, 0.75)), 0.2)
-    f.join(f.ell((0, -0.92, -0.35), (1.16, 0.42, 0.95)), 0.2)  # belly
+    f.join(f.box((0, 0.1, -0.2), (2.14, 2.36, 1.72), 0.34), 0.02)
+    f.join(f.ell((0, 0.35, 0.3), (1.12, 1.0, 0.75)), 0.2)
+    f.join(f.ell((0, -0.92, -0.35), (1.04, 0.42, 0.95)), 0.2)  # belly
     for s in (-1, 1):
-        # The ground of the town on the shoulder, on a round shoulder that goes over into the arm: no wider than the arm
-        f.join(f.box((s * 1.45, 1.08, 0), (1.46, 0.46, 1.66), 0.22), 0.16)
-        f.join(f.ell((s * 1.72, 0.72, 0.0), (0.7, 0.62, 0.86)), 0.2)
-        f.join(f.ell((s * 1.35, 0.8, 0.6), (0.7, 0.5, 0.36)), 0.2)
-        f.join(f.ell((s * 1.0, 0.6, -0.9), (0.3, 0.6, 0.3)), 0.15)
-        f.join(f.ell((s * 1.02, -0.4, -0.95), (0.26, 0.5, 0.26)), 0.15)
-    f.join(f.ell((0, 1.0, -0.9), (1.0, 0.2, 0.26)), 0.15)  # collar
-    for s in (-1, 1):  # boulders that the mountains on the shoulders stand on
+        # High round shoulders, the ground of a town on each, that go over into the arms
+        f.join(f.box((s * 1.45, DECK - 0.3, 0), (1.46, 0.7, 1.66), 0.24), 0.16)
+        f.join(f.ell((s * 1.85, 0.95, 0.0), (0.82, 0.72, 0.88)), 0.2)
+        f.join(f.ell((s * 1.2, 0.85, 0.5), (0.7, 0.7, 0.5)), 0.2)
+        f.join(f.ell((s * 1.1, 0.85, -0.72), (0.5, 0.62, 0.42)), 0.2)
+        f.join(f.ell((s * 0.98, -0.45, -0.95), (0.18, 0.5, 0.26)), 0.15)
         for at, r in (
-            ((2.06, 0.84, 0.34), (0.36, 0.36, 0.46)),
-            ((2.06, 0.84, -0.38), (0.35, 0.34, 0.42)),
-            ((1.62, 0.86, 0.68), (0.5, 0.34, 0.3)),
-            ((1.55, 0.86, -0.68), (0.5, 0.32, 0.3)),
+            ((2.2, -0.42, 0.34), (0.4, 0.4, 0.46)),
+            ((2.2, -0.42, -0.38), (0.4, 0.38, 0.42)),
+            ((1.62, -0.42, 0.68), (0.5, 0.38, 0.34)),
+            ((1.6, -0.42, -0.7), (0.52, 0.36, 0.34)),
         ):
-            f.join(f.ell((s * at[0], at[1], at[2]), r), 0.2)
-        fall(f, (s * 1.44, 0), (0.69, 0.78), 1.28, 1.1)
-    f.join(f.ell((0, -0.98, -1.05), (0.95, 0.2, 0.28)), 0.15)
+            f.join(f.ell((s * at[0], DECK + at[1], at[2]), r), 0.2)
+        fall(f, (s * 1.44, 0), (0.69, 0.78), DECK, 0.9)
+    f.join(f.ell((0, 0.62, 0.35), (1.0, 0.44, 0.6)), 0.2)  # a hunched back behind the head
+    f.join(f.ell((0, -1.04, -1.1), (1.08, 0.17, 0.6)), 0.12)  # a ledge under the cave
     # The back goes down in three steps
     f.join(f.box((0, 0.1, 0.62), (2.1, 0.94, 0.95), 0.14), 0.12)
     f.join(f.box((0, -0.4, 1.02), (2.08, 0.74, 0.98), 0.14), 0.12)
@@ -239,41 +263,80 @@ def torso(f, d):
     f.join(f.ell((0, -0.75, 0.75), (0.95, 0.55, 0.85)), 0.2)
 
 
+def mouth(f, low, high, front, seed, grow=0.07, square=3.2, flare=0.3):
+    """The way into a room, below zero inside: no straight edge, a little wider than the room and wider still further out.
+    Its corners are round, but reach those of the room, so that every cell stays in sight."""
+    ahead = low[2] - f.Z if front else f.Z - high[2]  # how far before the room
+    middle, half = (low + high) / 2, (high - low) / 2
+    x, y = f.X - middle[0], f.Y - middle[1]
+    way = np.arctan2(y, x)
+    wave = 1 + 0.05 * np.sin(3 * way + seed) + 0.035 * np.sin(5 * way + 2.3 * seed) + 0.025 * np.sin(8 * way + 4.1 * seed)
+    more = grow + flare * np.clip(ahead, 0, 0.5)
+    u, v = np.abs(x) / ((half[0] + more) * wave), np.abs(y) / ((half[1] + more) * wave)
+    e = ((u**square + v**square) ** (1 / square) - 1) * min(half[0], half[1])
+    return np.maximum(e, -0.02 - ahead).astype(np.float32)
+
+
+def lips(f, low, high, front, seed, count, size):
+    """Boulders around a mouth, half in the rock."""
+    middle, half = (low + high) / 2, (high - low) / 2 + 0.07
+    dice = np.random.default_rng(seed)
+    solid = f.d < 0
+    for i in range(count):
+        a = (i + dice.uniform(-0.25, 0.25)) / count * 2 * np.pi
+        c, s = np.cos(a), np.sin(a)
+        reach = (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3)
+        r = size * dice.uniform(0.75, 1.3)
+        x, y = middle[0] + c * reach * (half[0] + r * 0.9), middle[1] + s * reach * (half[1] + r * 0.9)
+        I = [int(round((p - q) / VOX)) for p, q in ((x, f.low[0]), (y, f.low[1]))]
+        if not (0 <= I[0] < f.n[0] and 0 <= I[1] < f.n[1]):
+            continue
+        column = np.flatnonzero(solid[I[0], I[1]])
+        if len(column) == 0:
+            continue
+        z = f.low[2] + column[0 if front else -1] * VOX
+        f.join(f.ell((x, y, z + (0.35 if front else -0.35) * r), (r * dice.uniform(1, 1.35), r * dice.uniform(0.8, 1.1), r)), 0.04)
+
+
+WAVES = {"Chest": 11, "LeftArm": 2, "RightArm": 5, "LeftLeg": 7, "RightLeg": 3, "Skull": 9}
+
+
 def cave_mouth(f, d):
     """The hole in the chest: wide, with ragged edges."""
     low, high = np.array(d["Grids"]["Chest"]["Low"]) + [0, 0.2, 0], np.array(d["Grids"]["Chest"]["High"]) + [0, 0.2, 0]
     middle, size = (low + high) / 2, high - low
     f.cut(f.box(middle, size + 0.02, 0.02), 0.02)
-    f.cut(f.box(middle + [0, 0, -0.6], size + [-0.02, -0.02, 0.6], 0.34), 0.05)
+    f.cut(mouth(f, low, high, True, WAVES["Chest"], 0.02, 4.5, 0.2), 0.05)
 
 
 def lower_torso(f, d):
-    f.join(f.box((0, -1.24, 0.1), (1.9, 0.5, 1.25), 0.22), 0.02)
+    f.join(f.box((0, -1.24, 0.1), (2.0, 0.5, 1.25), 0.22), 0.02)
     for s in (-1, 1):
         f.join(f.ell((s * 0.6, -1.25, 0.1), (0.52, 0.34, 0.6)), 0.15)
 
 
 def upper_arm(f, d, s):
-    # As thick as the shoulder above and the forearm below, and round about the joint, so that it can swing
-    f.join(f.ell((s * 1.76, 0.62, -0.02), (0.68, 0.6, 0.84)), 0.02)
-    f.join(f.box((s * 1.79, 0.2, 0.0), (1.26, 0.9, 1.24), 0.4), 0.2)
+    # As thick as the shoulder above, and round about the joint, so that it can swing
+    f.join(f.ell((s * 1.8, 0.62, -0.02), (0.66, 0.6, 0.82)), 0.02)
+    f.join(f.box((s * 1.84, 0.1, 0.0), (1.14, 1.1, 1.14), 0.42), 0.2)
 
 
 def lower_arm(f, d, s):
-    f.join(f.box((s * 1.78, -0.16, -0.05), (1.28, 0.82, 1.24), 0.36), 0.02)
-    f.join(f.box((s * 1.8, -0.72, -0.06), (1.3, 0.9, 1.28), 0.36), 0.15)
-    f.join(f.ell((s * 1.98, -0.55, 0.05), (0.62, 0.62, 0.7)), 0.15)  # a heavy forearm
+    f.join(f.box((s * 1.84, -0.2, -0.05), (1.18, 0.8, 1.16), 0.34), 0.02)
+    f.join(f.ell((s * 1.94, -0.58, 0.0), (0.7, 0.64, 0.76)), 0.15)  # a heavy forearm
+    f.join(f.box((s * 1.88, -0.9, -0.05), (1.2, 0.5, 1.2), 0.24), 0.15)
+    f.join(f.ell((s * 1.98, -0.1, -0.1), (0.76, 0.17, 0.86)), 0.08)  # a ledge at the elbow, for moss
 
 
 def hand(f, d, s):
-    f.join(f.box((s * 1.82, -1.36, -0.06), (1.26, 0.7, 1.2), 0.3), 0.02)
+    f.join(f.box((s * 1.9, -1.34, -0.05), (1.2, 0.66, 1.16), 0.28), 0.02)
     fingers = np.full(f.n, 9, np.float32)
     for i in range(4):
-        x, long = s * (1.42 + i * 0.29), (0.0, 0.07, 0.05, -0.05)[i]
+        x, long = s * (1.51 + i * 0.28), (0.0, 0.07, 0.05, -0.05)[i]
         a = f.cap((x, -1.36, -0.5), (x, -1.64 - long, -0.6), 0.175, 0.165)
         b = f.cap((x, -1.64 - long, -0.6), (x, -1.8 - long, -0.5), 0.165, 0.14)
         fingers = np.minimum(fingers, np.minimum(a, b))
-    fingers = np.minimum(fingers, f.cap((s * 1.24, -1.12, -0.35), (s * 1.24, -1.56, -0.58), 0.17, 0.14))
+    fingers = np.minimum(fingers, f.cap((s * 1.33, -1.12, -0.35), (s * 1.31, -1.56, -0.58), 0.17, 0.14))
     f.join(fingers, 0.025)
     f.calm = np.maximum(f.calm, 0.45 * (1 - smooth(-0.05, 0.06, fingers)))
 
@@ -290,13 +353,14 @@ def fall(f, middle, half, top, steep=0.5):
 
 
 def upper_leg(f, d, s):
-    f.join(f.cap((s * 0.55, -1.35, 0.2), (s * 0.58, -1.95, 0.22), 0.42, 0.44), 0.02)
-    f.join(f.ell((s * 0.58, -1.75, 0.2), (0.5, 0.45, 0.42)), 0.1)
+    f.join(f.cap((s * 0.57, -1.35, 0.28), (s * 0.6, -1.95, 0.3), 0.37, 0.38), 0.02)  # any further forward it would reach into the chest when he sits
+    f.join(f.ell((s * 0.62, -1.75, 0.3), (0.46, 0.45, 0.38)), 0.1)
 
 
 def lower_leg(f, d, s):
-    f.join(f.box((s * 0.58, -2.3, -0.03), (1.08, 0.84, 1.12), 0.3), 0.02)
-    f.join(f.ell((s * 0.6, -2.62, 0.0), (0.56, 0.32, 0.6)), 0.15)
+    f.join(f.box((s * 0.62, -2.3, -0.03), (1.02, 0.84, 1.12), 0.24), 0.02)
+    f.join(f.ell((s * 0.66, -2.66, 0.0), (0.54, 0.28, 0.6)), 0.15)
+    f.join(f.ell((s * 0.66, -1.94, -0.3), (0.64, 0.14, 0.56)), 0.08)  # a ledge at the knee
 
 
 def foot(f, d, s):
@@ -315,32 +379,35 @@ def foot(f, d, s):
 
 def head(f, d):
     y = 1.6  # the middle of the head
+    f.Y, f.Z = f.Y - HEAD_Y, f.Z - HEAD_Z
     f.join(f.box((0, y + 0.02, 0.0), (1.48, 1.3, 1.44), 0.34), 0.02)
     f.join(f.box((0, y + 0.45, 0.0), (1.58, 0.46, 1.58), 0.2), 0.1)  # the ground of the crown
-    f.join(f.box((0, y - 0.18, -0.78), (1.36, 0.84, 0.6), 0.26), 0.18)  # muzzle
-    f.join(f.box((0, y - 0.5, -0.98), (0.92, 0.32, 0.5), 0.15), 0.12)  # chin, over the collar
+    # The face hangs forward, before the shoulders, and is narrower towards the chin
+    f.join(f.ell((0, y - 0.04, -0.84), (0.8, 0.6, 0.52)), 0.2)
+    f.join(f.box((0, y - 0.36, -0.98), (1.04, 0.5, 0.7), 0.22), 0.15)
+    f.join(f.box((0, y - 0.52, -1.12), (0.68, 0.24, 0.46), 0.12), 0.1)
     for s in (-1, 1):
-        f.cut(f.ell((s * 0.36, y + 0.15, -1.04), (0.25, 0.19, 0.36)), 0.06)
-        f.join(f.box((s * 0.36, y + 0.44, -0.95), (0.8, 0.3, 0.5), 0.14, turn(6, -s * 8, -s * 2)), 0.1)  # brow
-        f.join(f.ell((s * 0.6, y - 0.08, -0.94), (0.24, 0.16, 0.2)), 0.12)  # cheek
-        f.join(f.box((s * 0.72, y - 0.05, -0.2), (0.14, 0.6, 0.6), 0.06), 0.1)
-    f.join(f.box((0, y + 0.16, -1.1), (0.28, 0.5, 0.34), 0.1, turn(-12)), 0.09)  # nose
-    f.join(f.ell((0, y - 0.01, -1.22), (0.22, 0.12, 0.15)), 0.06)
-    # A crooked mouth, one corner up
-    line = [(-0.44, -0.17), (-0.32, -0.235), (0.0, -0.25), (0.3, -0.22), (0.5, -0.08)]
-    for (x0, y0), (x1, y1) in zip(line[:-1], line[1:]):
-        for z in (-1.24, -1.14, -1.04, -0.96):
-            f.cut(f.cap((x0, y + y0, z), (x1, y + y1, z), 0.042, 0.042), 0.02)
-    f.join(f.box((0, y + 0.56, 0), (1.86, 0.3, 1.84), 0.14), 0.1)  # boulders that the mountain on top stands on
-    fall(f, (0, 0), (0.782, 0.782), 2.26)
-    face = f.box((0, y - 0.02, -1.1), (1.7, 0.86, 0.6), 0.1)
-    f.calm = np.maximum(f.calm, 0.8 * (1 - smooth(-0.1, 0.08, face)))
+        f.cut(f.ell((s * 0.32, y + 0.11, -1.36), (0.23, 0.16, 0.42)), 0.05)
+        f.join(f.box((s * 0.36, y + 0.36, -1.14), (0.84, 0.24, 0.56), 0.11, turn(8, -s * 10, -s * 5)), 0.08)  # brow
+        f.join(f.ell((s * 0.5, y - 0.12, -1.16), (0.24, 0.13, 0.2)), 0.1)  # cheek
+    f.join(f.box((0, y + 0.1, -1.32), (0.23, 0.5, 0.32), 0.08, turn(-14)), 0.07)  # nose
+    f.join(f.ell((0, y - 0.1, -1.45), (0.18, 0.1, 0.14)), 0.05)
+    # A crooked mouth, one corner up, thin at both ends
+    f.join(f.ell((0.02, y - 0.42, -1.3), (0.44, 0.1, 0.16)), 0.05)  # lower lip
+    for (x0, y0, r0), (x1, y1, r1) in zip(MOUTH[:-1], MOUTH[1:]):
+        for z in np.arange(-1.62, -1.1, 0.06):
+            f.cut(f.cap((x0, y0, z), (x1, y1, z), r0, r1), 0.015)
+    f.join(f.box((0, y + 0.56, 0), (1.8, 0.3, 1.8), 0.14), 0.1)  # boulders that the mountain on top stands on
+    fall(f, (0, 0), (0.782, 0.782), 2.26, 0.9)
+    face = f.box((0, y - 0.06, -1.3), (1.3, 0.8, 0.5), 0.1)
+    f.calm = np.maximum(f.calm, 0.75 * (1 - smooth(-0.1, 0.1, face)))
+    f.Y, f.Z = f.Y + HEAD_Y, f.Z + HEAD_Z
 
 
 PARTS = {
-    "UpperTorso": (torso, (-3.05, -1.5, -1.6), (3.05, 2.1, 2.3), 0),
+    "UpperTorso": (torso, (-3.05, -1.5, -1.8), (3.05, 2.3, 2.3), 0),
     "LowerTorso": (lower_torso, (-1.4, -1.8, -0.9), (1.4, -0.6, 1.1), 0),
-    "Head": (head, (-1.2, 0.7, -1.5), (1.2, 3.0, 1.3), 0),
+    "Head": (head, (-1.2, 0.5, -2.3), (1.2, 3.0, 1.1), 0),
 }
 for side, sign in (("Left", -1), ("Right", 1)):
     for name, make, low, high in (
@@ -351,6 +418,9 @@ for side, sign in (("Left", -1), ("Right", 1)):
         ("LowerLeg", lower_leg, (-0.2, -3.2, -0.9), (1.4, -1.6, 0.9)),
         ("Foot", foot, (-0.2, -3.2, -1.4), (1.4, -2.4, 0.8)),
     ):
+        out = ARM if "Arm" in name or name == "Hand" else LEG
+        low = (low[0], low[1] - (REACH if name != "UpperArm" and out == ARM else 0), low[2])
+        low, high = (low[0] + out - 0.1, *low[1:]), (high[0] + out + 0.1, *high[1:])
         a, b = (low[0] * sign, high[0] * sign) if sign > 0 else (high[0] * sign, low[0] * sign)
         PARTS[side + name] = (make, (a, *low[1:]), (b, *high[1:]), sign)
 OPENS = {"LeftLowerArm": "LeftArm", "RightLowerArm": "RightArm", "LeftLowerLeg": "LeftLeg", "RightLowerLeg": "RightLeg", "Head": "Skull"}
@@ -378,7 +448,7 @@ def keep_free(f, name, d, rest):
             over = np.maximum(flat, ground - f.Y)
             f.cut(over, 0.001)
     if name == "UpperTorso":  # room for the head between them
-        f.cut(np.maximum(np.maximum(1.12 - f.Y, np.abs(f.X) - 0.72), np.abs(f.Z) - 0.78), 0.02)
+        f.cut(np.maximum(np.maximum(1.02 - f.Y, np.abs(f.X) - 0.72), f.Z - 0.78 - HEAD_Z), 0.02)
 
 
 def pose(d, name, part):
@@ -406,6 +476,7 @@ def make_way(f, name, d):
                 a, b = low.copy(), high.copy()
                 if grid["Kind"] == "Cave" and stand in ("Rest", "Idle", "Sit") and id != "Chest":
                     a[2] -= 0.35 if grid["Faces"] == "Front" else 0  # one looks in from the front
+                    b[2] += 0.7 if grid["Faces"] == "Back" else 0  # and into the head over his back
                 q = [r[i, 0] * P[0] + r[i, 1] * P[1] + r[i, 2] * P[2] + p[i] - (a[i] + b[i]) / 2 for i in range(3)]
                 e = np.maximum.reduce([np.abs(q[i]) - (b[i] - a[i]) / 2 for i in range(3)])
                 if e.min() < 0.02:
@@ -415,9 +486,17 @@ def make_way(f, name, d):
 def build(name, d):
     make, low, high, sign = PARTS[name]
     f = Field(low, high)
+    aside = sign * (ARM if "Arm" in name or "Hand" in name else LEG)
+    lower = REACH if "LowerArm" in name or "Hand" in name else 0
+    f.X, f.Y = f.X - aside, f.Y + lower
     make(f, d, sign) if sign else make(f, d)
-    rock(f)
+    f.X, f.Y = f.X + aside, f.Y - lower
     rest = np.array(d["Poses"]["Rest"][name][:3])
+    if name in OPENS:
+        grid = d["Grids"][OPENS[name]]
+        room = np.array(grid["Low"]) + rest, np.array(grid["High"]) + rest, grid["Faces"] == "Front", WAVES[OPENS[name]]
+        lips(f, *room, *((13, 0.12) if name == "Head" else (11, 0.085)))
+    rock(f)
     keep_free(f, name, d, rest)
     if name in ("UpperTorso", "LowerTorso"):
         cave_mouth(f, d)
@@ -429,10 +508,9 @@ def build(name, d):
         grid = d["Grids"][OPENS[name]]
         a, b = np.array(grid["Low"]) + rest, np.array(grid["High"]) + rest
         front = grid["Faces"] == "Front"
-        a[2 if front else 0] += -0.6 if front else 0
-        b[2] += 0 if front else 0.6
-        hole = f.box((a + b) / 2, b - a + 0.03, 0.03)
-        flap = f.box((a + b) / 2, b - a + 0.14, 0.12)  # it lies over the rock around the opening, so that no seam shows
+        wider = (0.015, 0.1) if name.endswith("Leg") else (0.07, 0.3)  # a leg is hardly wider than its room
+        hole = np.minimum(f.box((a + b) / 2, b - a + 0.03, 0.03), mouth(f, *room, grow=wider[0], flare=wider[1]))
+        flap = np.minimum(f.box((a + b) / 2, b - a + 0.09, 0.03), mouth(f, *room, grow=wider[0] + 0.07, flare=wider[1]))  # it lies over the rock around the opening, so that no seam shows
         lid = Field(low, high)
         # The lid is a shell: only its outside is ever seen
         lid.d = np.maximum(np.maximum(f.d - 0.01, flap), -(f.d + 0.2))
@@ -442,33 +520,38 @@ def build(name, d):
     return out, f
 
 
-DOORS = 7  # stones on each side of the chest
+DOORS, RING = 10, 6  # stones on each side of the chest, and how many of them lie along its edge
 
 
 def doors(d):
     """What closes the chest: boulders that fit together, each a mesh of its own."""
     low, high = np.array(d["Grids"]["Chest"]["Low"]) + [0, 0.2, 0], np.array(d["Grids"]["Chest"]["High"]) + [0, 0.2, 0]
-    f = Field((low[0] - 0.2, low[1] - 0.2, -1.6), (high[0] + 0.2, high[1] + 0.2, -0.8))
+    f = Field((low[0] - 0.3, low[1] - 0.3, -1.6), (high[0] + 0.3, high[1] + 0.3, -0.8))
     middle = (low + high) / 2
     f.join(f.ell((middle[0], middle[1] - 0.1, -0.7), (1.35, 1.5, 0.62)), 0.02)
-    f.cut(-(f.box((middle[0], middle[1], -1.2), (high[0] - low[0], high[1] - low[1], 0.9), 0.3) - 0.03), 0.03)
+    f.join(f.box((middle[0], middle[1], -0.9), (2.4, 2.4, 0.5), 0.16), 0.1)
+    f.cut(-(mouth(f, low, high, True, WAVES["Chest"], 0.02, 4.5, 0.2) - 0.1), 0.03)  # a little into the rock: no gap along it
     f.cut(-0.98 - f.Z, 0.01)
+    rock(f, 0.6)  # the same stones as beside them
     dice = np.random.default_rng(5)
-    best, spots = -1, None
-    for _ in range(400):  # well apart
-        half = np.c_[dice.uniform(0.12, 0.85, DOORS), dice.uniform(low[1] + 0.1, high[1] - 0.1, DOORS)]
-        both = np.vstack([half, half * [-1, 1] + dice.normal(size=half.shape) * 0.05])
-        gap = min(np.linalg.norm(both[i] - both[j]) for i in range(len(both)) for j in range(i))
-        if gap > best:
-            best, spots = gap, both
-    far = [np.sqrt((f.X - x) ** 2 + (f.Y - y) ** 2) + 0.02 * np.sin(f.Z * 9 + i) for i, (x, y) in enumerate(spots)]
+    spots, half = [], (high - low) / 2
+    for side in (1, -1):
+        for i in range(RING):  # around the edge: these stay while he walks about, and make the rim of the cave
+            a = (i + 0.5) / RING * np.pi + dice.uniform(-0.17, 0.17)
+            c, s = np.sin(a), np.cos(a)
+            reach = 0.93 * (abs(c) ** 3 + abs(s) ** 3) ** (-1 / 3) * dice.uniform(0.8, 1.08)
+            spots.append((middle[0] + side * c * reach * half[0], middle[1] + s * reach * half[1]))
+        for i in range(DOORS - RING):  # and what fills the middle
+            a = (i + 0.5) / (DOORS - RING) * np.pi
+            spots.append((middle[0] + side * np.sin(a) * 0.36, middle[1] + np.cos(a) * 0.42 + dice.uniform(-0.05, 0.05)))
+    far = [np.sqrt((f.X - x) ** 2 + (f.Y - y) ** 2) + 0.02 * np.sin(f.Z * 9 + i) + 0.05 * np.sin(8 * f.X + 2 * i) * np.sin(7 * f.Y + i) for i, (x, y) in enumerate(spots)]
     far = np.stack([np.broadcast_to(v, f.n) for v in far])
     out = {}
     for i, (x, y) in enumerate(spots):
         others = np.delete(far, i, 0).min(0)
-        edge = (far[i] - others) / 2 + 0.008
+        edge = (far[i] - others) / 2 - (0.02 if i % DOORS < RING else -0.008)  # the rim holds together
         g = Field(f.low, f.low + (f.n - 1) * VOX)
-        k = 0.12
+        k = 0.1
         h = np.maximum(k - np.abs(f.d - edge), 0) / k
         g.d = (np.maximum(f.d, edge) + h * h * k * 0.25 + 0.012 * (i % 3 - 1)).astype(np.float32)
         out[f"Door{'Right' if x > 0 else 'Left'}{i % DOORS + 1}"] = (g.d, f.low)
@@ -534,7 +617,7 @@ def main(body, folder, kind="Fieldstone", only=None):
                     inside = 1 - smooth(0.02, 0.06, off)
             C = colours(V, N, inside, calm)
             if name == "Head":  # dark sockets, and the eyes' glow on them
-                C = sockets(V, C, linear(GLOW[kind]))
+                C = lipped(V, sockets(V, C, linear(GLOW[kind])))
             shade.add(field, low)
             done.append((key, "UpperTorso" if name == "Doors" else name, V, T, N, C, inside))
             print(key, len(T), V.min(0).round(2), V.max(0).round(2), flush=True)

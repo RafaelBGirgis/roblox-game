@@ -266,7 +266,7 @@ local function stepActor(actor: Actor, dt: number)
 		return
 	end
 	local base = before:Lerp(after, blend)
-	local spot = Places.Spot(actor.Goal.Node)
+	local spot = Places.Spot(actor.Goal.Node, host)
 
 	-- Everybody a little beside the middle of the cell
 	local cell = GridConfig.Cell * scale
@@ -523,7 +523,7 @@ local function onOut(event: BoardingSim.Event)
 		actors[actor.Id] = nil
 	end
 	-- In a cave the only way out is the front
-	local front = Places.Spot(event.Node).Front
+	local front = Places.Spot(event.Node, host).Front
 	local out = if front == 0 then outwards(host, from) else (frame.LookVector * -front)
 	local height = FX.SoldierUnits * Body.Scale(host)
 	burst(from + UP * height, { COLORS.Star }, math.max(2, quality.Sparks // 3), height * 4, height * 0.22, true)
@@ -960,7 +960,7 @@ function BoardingFx.Event(event: BoardingSim.Event)
 			if host and thing.From == event.From and thing.To == event.To and last then
 				local size = Body.Scale(host) * 0.07
 				local place = Places.On(host, "UpperTorso", Vector3.new(0, 1.1, 0))
-				local grid = if event.Grid then GridConfig.Grids[event.Grid] else nil
+				local grid = if event.Grid then GridConfig.Caves[event.Grid] or GridConfig.Grids[event.Grid] else nil
 				if grid then
 					place = Places.On(host, grid.BodyPart, grid.Center)
 				end

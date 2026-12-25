@@ -200,6 +200,12 @@ def golem(x, y, z, scale, turn_, solid):
     spin = np.array(((math.cos(r), 0, math.sin(r)), (0, 1, 0), (-math.sin(r), 0, math.cos(r))))
     for name, V, T, C, N in put:
         place(data(name, flip((V - (0, low, 0)) @ spin.T * scale + (x, y, z)), T, C, solid, flip(N @ spin.T)))
+    for side in (-0.36, 0.36):  # his eyes glow in the sockets
+        at = (np.array(rest["Head"][:3]) + (side, 0.15, -0.76) - (0, low, 0)) @ spin.T * scale + (x, y, z)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, location=flip(at[None])[0], rotation=(0, 0, r))
+        eye = bpy.context.object
+        eye.scale = np.array((0.13, 0.1, 0.11)) * scale
+        eye.data.materials.append(vertex_material("eye", 3.0, (1.0, 0.72, 0.25)))
 
 
 def world(path, out, views, size, samples, haze, golems=()):

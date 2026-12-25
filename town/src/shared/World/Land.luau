@@ -4,8 +4,10 @@
 -- Pure numbers, the same on server, clients and in tests. The ground itself is Terrain, written by World/Ground.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = ReplicatedStorage:WaitForChild("Shared").Config
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared.Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
+local HamletRules = require(Shared.HamletRules)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -31,8 +33,10 @@ type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, O
 
 local SEED = RegionConfig.Seed
 local LEVEL: number = WorldConfig.WaterLevel
+local LIFT: number = WorldConfig.TerrainLift
 local BED = -44 -- of the sea
 local BUCKET = 128
+local HAMLET_EDGE = 6 -- a voxel and the length of the blades
 local WARP = 230 -- how far the borders of regions wander
 
 local Land = { SeaBed = BED }
@@ -307,6 +311,13 @@ function Land.HeightAt(x: number, z: number): number
 	return height
 end
 
+-- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
+-- HeightAt is what World/Ground asks for, and Terrain shows it higher, see WorldConfig.TerrainLift. Not for water, for
+-- what flies, or for the terrain, the map and the server's things, which all count from HeightAt.
+function Land.StandAt(x: number, z: number): number
+	return Land.HeightAt(x, z) + LIFT
+end
+
 function Land.RegionAt(x: number, z: number): RegionId?
 	if coast(x, z) < -20 then
 		return nil
@@ -455,6 +466,10 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	-- Worn shoulders beside the roads
 	if edge ~= nil and cover ~= "Mud" and cover ~= "Chalk" and edge < 4.5 + frayZ * 5 + grit * 3 then
 		cover = if cover == "Frost" then "Grass" else "Dry"
+	end
+	-- Only "Grass" grows blades (World/Ground), and they would hide a village: around it the ground is a mown meadow
+	if cover == "Grass" and HamletRules.OnGround(x, z, HAMLET_EDGE) then
+		cover = "Meadow"
 	end
 	return broad, cover
 end

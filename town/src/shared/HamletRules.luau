@@ -104,4 +104,17 @@ function HamletRules.SafeShare(share: number?): number
 	return math.clamp(share, 1, 1 + HamletRules.TopStage * HamletConfig.GatherPerStage)
 end
 
+-- Whether (x, z) is on a hamlet's own ground, or within `margin` studs of it. Nothing tall may grow there: neither what
+-- the server places (World/Layout) nor the blades of the terrain's own grass (World/Land).
+function HamletRules.OnGround(x: number, z: number, margin: number?): boolean
+	local room = HamletConfig.Room + (margin or 0)
+	for _, hamlet in HamletConfig.Hamlets do
+		local dx, dz = x - hamlet.X, z - hamlet.Z
+		if dx * dx + dz * dz < room * room then
+			return true
+		end
+	end
+	return false
+end
+
 return HamletRules

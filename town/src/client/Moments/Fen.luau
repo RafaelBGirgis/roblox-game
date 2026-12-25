@@ -1,20 +1,21 @@
 --!strict
 -- The Frog Choir of the Weeping Fen: ten big frogs come up out of Fen Water on their lily pads, one old bass in
 -- the middle, and sing a round that a tiny conductor on a reed beats the time to. Every few bars all sing at once and
--- hop. They look at the golem; the ones it comes too near duck under and peek. 60 parts, 4 emitters.
+-- hop. They look at the golem; the ones it comes too near duck under and peek. 46 parts, 4 emitters.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 
 local rgb = Color3.fromRGB
 local CREAM = rgb(250, 236, 200)
-local EYE = rgb(255, 226, 96)
-local PAD = rgb(86, 170, 96)
-local DARK = rgb(62, 58, 70)
-local WOOD = rgb(150, 104, 68)
-local SKINS = { rgb(120, 200, 96), rgb(84, 190, 150), rgb(170, 206, 84), rgb(96, 160, 110), rgb(140, 214, 130) }
+local SKINS = { rgb(120, 200, 96), rgb(84, 190, 150), rgb(170, 206, 84), rgb(110, 206, 126), rgb(140, 214, 130) }
 local NOTES = { rgb(255, 128, 148), rgb(255, 214, 84), rgb(178, 136, 240), rgb(120, 200, 240) }
-local UP = CFrame.Angles(0, 0, math.pi / 2)
+local GOLD = rgb(255, 214, 84)
+local STEM = rgb(110, 196, 110)
+local SET = "WorldFenFolk" -- art/world/fenfolk.py; its frog is 5 in radius
+local KIT = "WorldHomeFolk"
+local TINY = 2.3 -- how big the conductor is
 
 local MIDDLE = Vector3.new(-1085, 0, 392) -- the broad water south-east of the waystone
 local ALONG = Vector3.new(0.77, 0, -0.64) -- the way the water runs there
@@ -41,12 +42,10 @@ type Frog = {
 	Foot: Vector3, -- on the water, or on the ground where there is none
 	Radius: number,
 	Voice: number, -- which steps of the bar are its own
-	Pad: Part,
-	Body: Part,
-	Throat: Part,
-	EyeL: Part,
-	EyeR: Part,
-	Pupils: { Part }, -- only the three biggest have them
+	Pad: BasePart,
+	Body: BasePart,
+	Face: BasePart,
+	Throat: BasePart,
 	Notes: ParticleEmitter?,
 	Sang: boolean,
 	Down: number, -- 0..1: how far it has ducked under
@@ -54,8 +53,9 @@ type Frog = {
 type Choir = {
 	Frogs: { Frog },
 	Perch: Vector3,
-	Conductor: { Part },
-	Baton: Part,
+	Conductor: { BasePart }, -- body, head and hat
+	Stand: { BasePart }, -- the reed and the leaf it stands on
+	Baton: BasePart,
 	Play: (key: string, at: Vector3) -> (),
 	Step: number,
 	Clock: number,
@@ -63,26 +63,17 @@ type Choir = {
 
 local choirs: { [Folder]: Choir } = setmetatable({}, { __mode = "k" }) :: any
 
-local function piece(folder: Folder, shape: Enum.PartType, size: Vector3, color: Color3, glows: boolean?): Part
-	local item = Instance.new("Part")
-	item.Anchored = true
-	item.CanCollide, item.CanQuery, item.CanTouch = false, false, false
-	item.CastShadow = false
-	item.Material = if glows then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	item.TopSurface, item.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	item.Shape = shape
-	item.Size = size
-	item.Color = color
-	item.CFrame = CFrame.new(MIDDLE - Vector3.new(0, 200, 0))
-	item.Parent = folder
-	return item
+local AWAY = CFrame.new(MIDDLE - Vector3.new(0, 200, 0))
+
+local function piece(folder: Folder, set: string, name: string, scale: number | Vector3, tint: Color3?): BasePart
+	return Models.Place(folder, set, name, AWAY, scale, { Tint = tint })
 end
 
 local function footAt(along: number, back: number): Vector3
 	local at = MIDDLE + ALONG * along - FRONT * back
 	local x, z = at.X, at.Z
 	local water = Land.WaterAt(x, z)
-	return Vector3.new(x, if water then water else Land.HeightAt(x, z), z)
+	return Vector3.new(x, if water then water else Land.StandAt(x, z), z)
 end
 
 local function ease(share: number): number
@@ -91,7 +82,7 @@ local function ease(share: number): number
 end
 
 -- Bubbles of sound that rise from the biggest singers.
-local function notes(body: Part, color: Color3, radius: number): ParticleEmitter
+local function notes(body: BasePart, color: Color3, radius: number): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Enabled = false
 	emitter.Rate = 5
@@ -118,22 +109,15 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	for index, seat in SEATS do
 		local radius = seat[3]
 		local skin = SKINS[1 + (index - 1) % #SKINS]
-		local body = piece(folder, Enum.PartType.Ball, Vector3.one * radius * 2, skin)
+		local body = piece(folder, SET, "FrogSkin", radius / 5, skin)
 		local frog: Frog = {
 			Foot = footAt(seat[1], seat[2]),
 			Radius = radius,
 			Voice = (index * 3) % 7,
-			Pad = piece(folder, Enum.PartType.Cylinder, Vector3.new(0.6, radius * 3.4, radius * 3.4), PAD),
+			Pad = piece(folder, SET, "Pad", radius * 0.344),
 			Body = body,
-			Throat = piece(folder, Enum.PartType.Ball, Vector3.one * radius, CREAM),
-			EyeL = piece(folder, Enum.PartType.Ball, Vector3.one * radius * 0.62, EYE, true),
-			EyeR = piece(folder, Enum.PartType.Ball, Vector3.one * radius * 0.62, EYE, true),
-			Pupils = if index <= 3
-				then {
-					piece(folder, Enum.PartType.Ball, Vector3.one * radius * 0.3, DARK),
-					piece(folder, Enum.PartType.Ball, Vector3.one * radius * 0.3, DARK),
-				}
-				else {},
+			Face = piece(folder, SET, "FrogFace", radius / 5),
+			Throat = piece(folder, "WorldFen", "Blob", radius * 0.35, CREAM),
 			Notes = if index <= 4 then notes(body, NOTES[index], radius) else nil,
 			Sang = false,
 			Down = 1,
@@ -142,17 +126,20 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	end
 	-- the conductor: one of the tiny people on a tall reed in front of them all, with a baton
 	local perch = footAt(0, -46) + Vector3.new(0, 13, 0)
-	local reed = piece(folder, Enum.PartType.Cylinder, Vector3.new(16, 1.2, 1.2), WOOD)
-	reed.CFrame = CFrame.new(perch - Vector3.new(0, 8, 0)) * UP
 	local conductor = {
-		piece(folder, Enum.PartType.Cylinder, Vector3.new(2.4, 2, 2), CREAM),
-		piece(folder, Enum.PartType.Ball, Vector3.one * 2.6, NOTES[1]),
+		piece(folder, KIT, "FolkC", TINY, NOTES[3]),
+		piece(folder, KIT, "Head", TINY, rgb(255, 222, 186)),
+		piece(folder, SET, "RainHat", TINY, NOTES[1]),
 	}
 	choirs[folder] = {
 		Frogs = frogs,
 		Perch = perch,
 		Conductor = conductor,
-		Baton = piece(folder, Enum.PartType.Block, Vector3.new(0.3, 3.4, 0.3), EYE, true),
+		Stand = {
+			piece(folder, KIT, "Pole", Vector3.new(4, 2, 4), STEM),
+			piece(folder, SET, "Pad", 0.5),
+		},
+		Baton = piece(folder, KIT, "Pole", Vector3.new(0.9, 0.42, 0.9), GOLD),
 		Play = play,
 		Step = -1,
 		Clock = 0,
@@ -204,15 +191,14 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 			* CFrame.Angles(0, facing, 0)
 			* CFrame.Angles(swell * -0.16, 0, sway)
 
-		frog.Pad.CFrame = CFrame.new(frog.Foot + Vector3.new(0, 0.2 - (1 - up) * 3, 0)) * UP
-		frog.Body.CFrame = seat * CFrame.new(0, radius * 0.82, 0)
-		frog.Throat.Size = Vector3.one * radius * (0.7 + swell * 0.75)
-		frog.Throat.CFrame = seat * CFrame.new(0, radius * 0.55, -radius * (0.7 + swell * 0.3))
-		frog.EyeL.CFrame = seat * CFrame.new(-radius * 0.46, radius * 1.72, -radius * 0.34)
-		frog.EyeR.CFrame = seat * CFrame.new(radius * 0.46, radius * 1.72, -radius * 0.34)
-		for side, pupil in frog.Pupils do
-			pupil.CFrame = seat * CFrame.new((side * 2 - 3) * radius * 0.46, radius * 1.76, -radius * 0.56)
-		end
+		Models.Move(
+			frog.Pad,
+			CFrame.new(frog.Foot + Vector3.new(0, 0.1 - (1 - up) * 3, 0)) * CFrame.Angles(0, index * 2.4, 0)
+		)
+		Models.Move(frog.Body, seat)
+		Models.Move(frog.Face, seat)
+		frog.Throat.Size = Models.Data("WorldFen", "Blob").Size * radius * (0.35 + swell * 0.36)
+		Models.Move(frog.Throat, seat * CFrame.new(0, radius * 0.62, -radius * (0.5 + swell * 0.42)))
 		if frog.Notes then
 			frog.Notes.Enabled = singing
 		end
@@ -233,13 +219,18 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 	local look = if near then Vector3.new(golem.X, choir.Perch.Y, golem.Z) else choir.Perch - FRONT * 40
 	local stand = CFrame.lookAt(choir.Perch, look) * CFrame.Angles(if near then -0.25 else 0, 0, 0)
 	local rise = (leaving - 1) * 30
-	choir.Conductor[1].CFrame = stand * CFrame.new(0, 1.2 + rise, 0) * UP
-	choir.Conductor[2].CFrame = stand * CFrame.new(0, 3.4 + rise, 0)
+	local lift = CFrame.new(0, rise, 0)
+	Models.Move(choir.Stand[1], CFrame.new(choir.Perch + Vector3.new(0, rise - 16, 0)))
+	Models.Move(choir.Stand[2], CFrame.new(choir.Perch + Vector3.new(0, rise - 0.2, 0)))
+	Models.Move(choir.Conductor[1], stand * lift)
+	Models.Move(choir.Conductor[2], stand * lift * CFrame.new(0, 1.25 * TINY, 0))
+	Models.Move(choir.Conductor[3], stand * lift * CFrame.new(0, 1.4 * TINY, 0))
 	local wave = math.sin(within * math.pi * 2) * (if together then 1.2 else 0.6)
-	choir.Baton.CFrame = stand
-		* CFrame.new(1.4, 2.4 + rise, -0.4)
-		* CFrame.Angles(0, 0, -0.6 + wave)
-		* CFrame.new(0, 1.7, 0)
+	-- in the raised hand
+	Models.Move(
+		choir.Baton,
+		stand * lift * CFrame.new(-0.36 * TINY, 1.3 * TINY, 0) * CFrame.Angles(-0.3, 0, 0.6 - wave)
+	)
 end
 
 local function stop(folder: Folder)

@@ -34,6 +34,7 @@ local Settings = require(Ui.Settings)
 local DeepController = {
 	Priority = 67,
 	Changed = Signal.new(), -- (deep: boolean)
+	NearChanged = Signal.new(), -- (near: boolean), what IsNear says
 }
 
 local RULES = DeepConfig.Rules
@@ -536,6 +537,7 @@ local function step(dt: number)
 	if place ~= shownPlace then
 		shownPlace = place
 		view.Near(place)
+		DeepController.NearChanged:Fire(place ~= nil)
 	end
 	if number == nil then
 		return

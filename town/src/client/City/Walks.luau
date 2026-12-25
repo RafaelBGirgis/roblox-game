@@ -10,10 +10,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityPeopleConfig = require(Shared.Config.CityPeopleConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
@@ -58,6 +60,7 @@ export type Front = { Cell: number, Side: number }
 export type Graph = {
 	Id: GridId,
 	Cave: boolean,
+	Cavern: boolean, -- a floor with rock in it: like a deck, but people walk on all open floor, not only on roads
 	Columns: number,
 	Rows: number,
 	Cells: string,
@@ -72,15 +75,19 @@ export type Graph = {
 	Links: { { number }? },
 	Part: { number }, -- which connected piece a cell belongs to, 0 for none
 	Free: { boolean }, -- no building covers it
+	Owner: { [number]: number }, -- in a cavern: the building on a cell, by Id
 	Ground: { number },
 	Fronts: { Front },
 	Heart: { number }, -- the ground around the heart, nearest first
+	HeartX: number, -- its middle
+	HeartZ: number,
 	Doors: { [number]: Spot }, -- by building
 	Works: { [number]: { Spot } },
 	Guards: { [number]: { Spot } },
 	Uses: { Spot },
 	Ways: { [GridId]: Spot },
 	Ladders: { Ladder },
+	Rough: { number }?, -- in a cavern: what a cell costs more than a road in the open
 	Fields: { [number]: { number } }, -- by goal: for every cell the next one on the shortest way. Filled when asked for
 }
 
@@ -211,6 +218,7 @@ end
 -- 1. Graphs -------------------------------------------------------------------------------------------------------
 
 local ROCK, FLOOR, ROAD, WATER = string.byte("0"), string.byte("2"), string.byte("r"), string.byte("w")
+local FREE = string.byte(".")
 local COST: { [Step]: number } = { Walk = 2, Hop = 3, Jump = 3, Climb = 3, Shelf = 20 }
 
 local function columnRow(graph: Graph, cell: number): (number, number)
@@ -537,6 +545,21 @@ local function placeBuilding(graph: Graph, building: Building)
 		Wide = (if turned then config.Fit.D else config.Fit.W) * CELL / 2,
 		Deep = (if turned then config.Fit.W else config.Fit.D) * CELL / 2,
 	}
+	-- In a cavern there may be rock or water beside a door: whether they can go straight there from the way
+	local function clear(x: number, z: number): boolean
+		for step = 1, 6 do
+			local place = Vector3.new(
+				graph.X[cell] + (x - graph.X[cell]) * step / 6,
+				0,
+				graph.Z[cell] + (z - graph.Z[cell]) * step / 6
+			)
+			local there = Grid.CellAt(graph.Id, place)
+			if there == nil or (graph.Foot[there] == 0 and graph.Owner[there] ~= id) then
+				return false
+			end
+		end
+		return true
+	end
 	local function at(act: Act, along: number, ahead: number, up: number, yaw: number): Spot
 		-- In cells from the middle of the plot
 		local x, z = px + (rx * along + fx * ahead) * CELL, pz + (rz * along + fz * ahead) * CELL
@@ -560,6 +583,11 @@ local function placeBuilding(graph: Graph, building: Building)
 			elseif not beneath[ground] then
 				y = graph.Y[cell]
 			end
+		end
+		if graph.Cavern and not clear(x, z) then
+			-- On the way itself, a little to that side
+			local aside = math.clamp(along, -1, 1) * 0.25 * CELL
+			return spot(act, cell, graph.X[cell] + rx * aside, graph.Y[cell], graph.Z[cell] + rz * aside, yaw, id)
 		end
 		return spot(act, cell, x, y + up * CELL, z, yaw, id)
 	end
@@ -663,19 +691,25 @@ end
 
 local function findHeart(graph: Graph)
 	local count = graph.Columns * graph.Rows
-	local x, y, hearts = 0, 0, 0
+	local x, y, z, hearts = 0, 0, 0, 0
 	for cell = 1, count do
 		if Grid.IsHeart(graph.Id, cell) then
-			x, y, hearts = x + graph.X[cell], y + graph.Y[cell], hearts + 1
+			x, y, z, hearts = x + graph.X[cell], y + graph.Y[cell], z + graph.Z[cell], hearts + 1
 		end
 	end
 	if hearts == 0 then
 		return
 	end
-	x, y = x / hearts, y / hearts
+	x, y, z = x / hearts, y / hearts, z / hearts
+	graph.HeartX, graph.HeartZ = x, z
 	local far: { [number]: number } = {}
 	for _, cell in graph.Ground do
-		local distance = (math.abs(graph.X[cell] - x) + math.abs(graph.Y[cell] - y) * 1.5) / CELL
+		if graph.Cavern and Grid.IsHeart(graph.Id, cell) then
+			continue -- they stand round the hollow, not under the stone
+		end
+		local distance = if graph.Cavern
+			then math.sqrt((graph.X[cell] - x) ^ 2 + (graph.Z[cell] - z) ^ 2) / CELL
+			else (math.abs(graph.X[cell] - x) + math.abs(graph.Y[cell] - y) * 1.5) / CELL
 		far[cell] = distance + cell / 1000
 		if distance <= 11 then
 			table.insert(graph.Heart, cell)
@@ -698,14 +732,16 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local columns, rows = config.Columns, config.Rows
 	local count = columns * rows
 	local cave = config.Kind == "Cave"
+	local cavern = config.Kind == "Cavern"
 	local x, y, z = table.create(count, 0), table.create(count, 0), table.create(count, 0)
 	local lift = table.create(count, 0)
 	for cell = 1, count do
 		local place = Grid.Place(id, cell)
 		x[cell], y[cell], z[cell] = place.X, place.Y, place.Z
-		if not cave then
+		if not cave and (not cavern or string.byte(cells, cell) == ROAD) then
 			lift[cell] = if string.byte(cells, cell) == ROAD and onBridge(cells, columns, rows, cell)
 				then LandStyle.BridgeTop
+				elseif cavern then CavernStyle.RoadTop * CELL
 				else LandStyle.RoadTop
 			y[cell] += lift[cell]
 		end
@@ -713,6 +749,7 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local free = table.create(count, true)
 	local crowded = table.create(count, 0)
 	local covered = table.create(count, false)
+	local owner: { [number]: number } = {}
 	for _, building in buildings do
 		if building.Grid ~= id or CityConfig[building.Kind] == nil then
 			continue
@@ -720,6 +757,9 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		local middle = columnRow({ Columns = columns } :: any, building.Plot)
 		for _, cell in Grid.Footprint(id, building.Kind, building.Plot, building.Turn) do
 			free[cell] = false
+			if cavern then
+				owner[cell] = building.Id
+			end
 			crowded[cell] = if (cell - 1) % columns + 1 == middle then 2 else 1
 			covered[cell] = building.Kind ~= "Gatehouse"
 		end
@@ -727,7 +767,9 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local open = table.create(count, false)
 	for cell = 1, count do
 		local ground = string.byte(cells, cell)
-		open[cell] = if cave then ground ~= ROCK else ground == ROAD and not covered[cell]
+		open[cell] = if cave
+			then ground ~= ROCK
+			else (ground == ROAD or (cavern and ground == FREE)) and not covered[cell]
 	end
 	for _, way in GridConfig.Ways do
 		if way.A == id then
@@ -737,9 +779,29 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		end
 	end
 
+	local rough: { number }? = nil
+	if cavern then
+		local list = table.create(count, 0)
+		for cell = 1, count do
+			local column = (cell - 1) % columns + 1
+			local beside = (column > 1 and string.byte(cells, cell - 1) == ROCK)
+				or (column < columns and string.byte(cells, cell + 1) == ROCK)
+				or (cell > columns and string.byte(cells, cell - columns) == ROCK)
+				or (cell + columns <= count and string.byte(cells, cell + columns) == ROCK)
+			list[cell] = (if string.byte(cells, cell) == ROAD then 0 else PEOPLE.OffRoad)
+				+ (if beside then PEOPLE.BesideRock else 0)
+		end
+		rough = list
+	end
+
 	local graph: Graph = {
 		Id = id,
 		Cave = cave,
+		Cavern = cavern,
+		Rough = rough,
+		Owner = owner,
+		HeartX = 0,
+		HeartZ = 0,
 		Columns = columns,
 		Rows = rows,
 		Cells = cells,
@@ -789,6 +851,11 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 			-- To the back of the cave, where the tunnel starts
 			place = spot("Way", cell, x[cell], y[cell], z[cell] - graph.Out * LandStyle.Rock.Wall, 0)
 			place.Yaw = if graph.Out < 0 then math.pi else 0
+		elseif cavern then
+			-- Out through the rock
+			local across, along = Inside.WayOut(id, cell)
+			local out = CELL * PEOPLE.MouthOut
+			place = spot("Way", cell, x[cell] + across * out, y[cell], z[cell] + along * out, 0)
 		elseif row == 1 then
 			-- Into the body behind the deck
 			place = spot("Way", cell, x[cell], y[cell], z[cell] - CELL * 1.1, 0)
@@ -808,6 +875,7 @@ function Walks.Toward(graph: Graph, from: number, goal: number): number
 		return 0
 	end
 	local field = graph.Fields[goal]
+	local rough = graph.Rough
 	if field == nil then
 		-- From the goal outwards, as cheap ways first as their few different costs allow
 		field = table.create(#graph.Foot, 0)
@@ -823,7 +891,7 @@ function Walks.Toward(graph: Graph, from: number, goal: number): number
 						continue -- found on a shorter way since
 					end
 					for _, near in graph.Links[cell] :: { number } do
-						local total = ring + costOf(graph, cell, near)
+						local total = ring + costOf(graph, cell, near) + (if rough then rough[near] else 0)
 						local known = cost[near]
 						if known == nil or total < known then
 							cost[near] = total
@@ -1041,11 +1109,12 @@ function Walks.Economy(state: KingdomState): number
 	return sign
 end
 
--- Where people stand to dig the marked cells that touch a hollow: beside the rock, on it, or under it. The first marks first.
+-- Where people stand to dig the marked cells that touch a hollow: beside the rock, on it, or under it; in a cavern on the
+-- floor on any side of it. The first marks first.
 function Walks.DigPlaces(graph: Graph, state: KingdomState): { Spot }
 	local places: { Spot } = {}
 	local marks: { number }? = if state.Marks then state.Marks[graph.Id] else nil
-	if marks == nil or not graph.Cave then
+	if marks == nil or not (graph.Cave or graph.Cavern) then
 		return places
 	end
 	local columns, rows = graph.Columns, graph.Rows
@@ -1066,6 +1135,21 @@ function Walks.DigPlaces(graph: Graph, state: KingdomState): { Spot }
 				continue
 			end
 			taken[ground] = true
+			if graph.Cavern then
+				-- On the floor beside it, with their face to the rock
+				local lean = CELL * PEOPLE.DigLean
+				local place = spot(
+					"Dig",
+					ground,
+					graph.X[ground] - side * lean,
+					graph.Y[ground],
+					graph.Z[ground] - up * lean,
+					yawOf(-side, -up)
+				)
+				place.Rock = rock
+				table.insert(places, place)
+				return
+			end
 			local x = graph.X[ground] - side * CELL * 0.1
 			local yaw = if side < 0 then -HALF_PI elseif side > 0 then HALF_PI else 0
 			local place = spot("Dig", ground, x, graph.Y[ground], graph.Z[ground] + graph.Out * PEOPLE.Lane, yaw)
@@ -1173,6 +1257,10 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 		if cell then
 			local out = graph.Out * PEOPLE.Lane * 0.75
 			local place = spot("Heart", cell, graph.X[cell], graph.Y[cell], graph.Z[cell] + out, 0)
+			if graph.Cavern then
+				place.Z = graph.Z[cell]
+				place.Yaw = yawOf(graph.HeartX - place.X, graph.HeartZ - place.Z)
+			end
 			table.insert(stores, { Grid = id, Spot = place })
 		end
 	end
@@ -1273,7 +1361,11 @@ function Walks.MakePlan(town: Town, state: KingdomState)
 			local cell = graph.Heart[i]
 			local place = spot("Heart", cell, graph.X[cell], graph.Y[cell], graph.Z[cell], 0)
 			local deep = if graph.Free[cell] then PEOPLE.DeepIn * (i % 3) / 2 else -PEOPLE.Lane * 0.85
-			place.Z -= graph.Out * deep
+			if graph.Cavern then
+				place.Yaw = yawOf(graph.HeartX - place.X, graph.HeartZ - place.Z)
+			else
+				place.Z -= graph.Out * deep
+			end
 			put({
 				Kind = "Visit",
 				Grid = id,
@@ -1364,7 +1456,7 @@ function Walks.Entry(town: Town, state: KingdomState, id: GridId, part: number, 
 end
 
 -- Where people climb down from the golem near a building, and up again: over the open front of a cave, or over the edge
--- of a deck from the road nearest to it.
+-- of a deck from the road nearest to it. Never in a cavern.
 function Walks.Exit(graph: Graph, near: Spot): Spot?
 	local config = GridConfig.Grids[graph.Id]
 	if graph.Cave then
@@ -1373,6 +1465,8 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 		local place = spot("Rope", cell, graph.X[cell], graph.Y[cell], z, if graph.Out < 0 then math.pi else 0)
 		place.Deep = PEOPLE.RopeDeep
 		return place
+	elseif graph.Cavern then
+		return nil -- rock all round
 	end
 	local columns, rows = graph.Columns, graph.Rows
 	local best: Spot? = nil
@@ -1973,7 +2067,9 @@ function Walks.Adapt(w: Walker, graph: Graph): boolean
 		local links = graph.Links
 		if links[w.Cell] and (w.Next == w.Cell or links[w.Next]) then
 			w.After = if w.After > 0 and links[w.After] then w.After else 0
-			return links[w.To.Cell] ~= nil and graph.Part[w.To.Cell] == graph.Part[w.Cell]
+			return links[w.To.Cell] ~= nil
+				and graph.Part[w.To.Cell] == graph.Part[w.Cell]
+				and not (w.To.Rock and graph.Foot[w.To.Rock] > 0)
 		end
 		-- The road is gone: over the grass to the nearest one
 		local own = if w.To == w.Own then table.clone(w.Own) else w.Own
@@ -2036,7 +2132,9 @@ function Walks.Notice(
 		w.Distance = math.huge
 		for _, cell in cells do
 			local x, y = graph.X[cell], graph.Y[cell] + CELL / 2
-			local distance = math.sqrt((x - w.X) ^ 2 + (y - w.Y) ^ 2)
+			local distance = if graph.Cavern
+				then math.sqrt((x - w.X) ^ 2 + (graph.Z[cell] - w.Z) ^ 2)
+				else math.sqrt((x - w.X) ^ 2 + (y - w.Y) ^ 2)
 			if distance < w.Distance then
 				w.Distance = distance
 				if now > w.CheerUntil then

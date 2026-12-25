@@ -220,6 +220,52 @@ def town(path, rock, decks=None, name="town"):
         bpy.context.collection.objects.link(o)
 
 
+def hills(rock):
+    """Smooth mountains with a stand-in town, as high as the land's own (heights_dump.luau)."""
+    dice = np.random.default_rng(4)
+    V, F, C, n = [], [], [], 0
+
+    def put(v, f, colour):
+        nonlocal n
+        V.append(v), C.append(np.broadcast_to(np.array(colour, float), v.shape))
+        F.extend(tuple(i + n for i in face) for face in f)
+        n += len(v)
+
+    for x0, y0, z0, wide, long, top in ((-1.44, 1.63, 0, 0.74, 0.83, 0.42), (1.44, 1.63, 0, 0.74, 0.83, 0.42), (0, 2.06, -0.5, 0.83, 0.83, 0.46)):
+        def height(u, v):
+            r = np.clip(np.sqrt(u * u + v * v), 0, 1)
+            return top * (0.5 + 0.5 * np.cos(np.pi * r)) * (1 + 0.1 * np.sin(5 * u + 3 * v)) - 0.25 * np.clip(np.sqrt(u * u + v * v) - 0.95, 0, 1)
+        g = np.linspace(-1.08, 1.08, 40)
+        u, v = [m.ravel() for m in np.meshgrid(g, g, indexing="ij")]
+        k = np.maximum(1, np.sqrt(u * u + v * v) / 1.18)
+        u, v = u / k, v / k
+        p = np.c_[x0 + u * wide, y0 + height(u, v), z0 + v * long]
+        put(p, [(i * 40 + j, i * 40 + j + 1, i * 40 + 41 + j, i * 40 + 40 + j) for i in range(39) for j in range(39)], (0.2, 0.42, 0.04))
+        for i in range(150):
+            r, a = np.sqrt(dice.uniform(0.0, 0.8)), dice.uniform(0, 2 * np.pi)
+            u, v, t = r * np.cos(a), r * np.sin(a), dice.uniform(0, np.pi)
+            at = np.array([x0 + u * wide, y0 + height(u, v), z0 + v * long])
+            c, q = np.cos(t), np.sin(t)
+            spin = np.array([[c, 0, q], [0, 1, 0], [-q, 0, c]])
+            if i % 3:
+                a, b, h = 0.036, 0.026, dice.uniform(0.045, 0.075)
+                box = np.array([(x, y, z) for x in (-a, a) for y in (-0.03, h) for z in (-b, b)])
+                put(box @ spin.T + at, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], (0.8, 0.66, 0.46))
+                a, b = a * 1.2, b * 1.3
+                roof = np.array([(-a, h, -b), (-a, h, b), (a, h, -b), (a, h, b), (-a, h + 0.045, 0), (a, h + 0.045, 0)])
+                put(roof @ spin.T + at, [(0, 1, 4), (2, 5, 3), (0, 4, 5, 2), (1, 3, 5, 4), (0, 2, 3, 1)], (0.62, 0.1, 0.05))
+            else:
+                w = np.linspace(0, 2 * np.pi, 8)[:-1]
+                cone = np.vstack([np.c_[np.cos(w) * 0.03, np.full(7, 0.015), np.sin(w) * 0.03], [(0, 0.12, 0)]])
+                put(cone + at, [(j, (j + 1) % 7, 7) for j in range(7)], (0.05, 0.2, 0.04))
+    me = bpy.data.meshes.new("hills")
+    me.from_pydata(flip(np.vstack(V)).tolist(), [], F)
+    a = me.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+    a.data.foreach_set("color", np.c_[np.vstack(C), np.ones(n)].astype(np.float32).ravel())
+    me.materials.append(rock)
+    bpy.context.collection.objects.link(bpy.data.objects.new("hills", me))
+
+
 def ball(at, r, mat):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=1, location=(at[0], -at[2], at[1]), segments=32, ring_count=16)
     o = bpy.context.object
@@ -237,8 +283,9 @@ def lamp(at, power, colour, size=0.2):
 
 
 BODY = "/tmp/body.json"  # of tests/preview/body_dump.luau
-AJAR = ("DoorLeft4", "DoorRight4", "DoorLeft7", "DoorRight3")  # what makes way first
+AJAR = ()
 VIEWS = {
+    "picked": ((-2.6, 3.4, -12.6), (0, -0.15, 0), 32),
     "quarter": ((-4.2, 3.4, -11.5), (0, 0.05, 0), 34),
     "front": ((0, 0.6, -13), (0, -0.4, 0), 30),
     "side": ((-13, 1.2, -1), (0, -0.4, 0.2), 30),
@@ -263,7 +310,9 @@ def main(folder, picture, view="quarter", samples=48, wide=1100, scenes=None):
             continue
         d = np.load(path)
         add(key, d["V"], d["T"], d["C"], rock)
-    if scenes:
+    if scenes == "hills":
+        hills(rock)
+    elif scenes:
         decks = {}
         body = json.load(open(BODY))
         for id in TERRACES:
@@ -279,21 +328,21 @@ def main(folder, picture, view="quarter", samples=48, wide=1100, scenes=None):
         slab((0, y - 0.02, z), (1.93, 0.05, 0.46), grass)
     eye = material("eye", (1, 0.5, 0.06), 5)
     for x in (-0.34, 0.34):
-        ball((x * 1.06, 1.75, -0.76), (0.13, 0.11, 0.1), eye)
-        lamp((x, 1.75, -1.02), 2, (1, 0.6, 0.2), 0.05)
+        ball((x * 0.94, 1.51, -1.48), (0.12, 0.1, 0.1), eye)
+        lamp((x * 0.94, 1.51, -1.7), 2, (1, 0.6, 0.2), 0.05)
     lamp((0, 0.4, -0.3), 45, (1, 0.55, 0.2))
     ball((0, 0.56, -0.05), (0.13, 0.16, 0.1), material("heart", (1, 0.6, 0.15), 12))
-    slab((0, -3.05, 0), (200, 0.1, 200), material("ground", (0.25, 0.36, 0.12)))
+    slab((0, -3.05, 0), (200, 0.1, 200), material("ground", (0.42, 0.5, 0.2)))
     sun = bpy.data.lights.new("sun", "SUN")
-    sun.energy, sun.color, sun.angle = 5.5, (1, 0.88, 0.72), 0.03
+    sun.energy, sun.color, sun.angle = 6.0, (1, 0.8, 0.56), 0.03
     o = bpy.data.objects.new("sun", sun)
-    o.rotation_euler = (np.radians(52), 0, np.radians(-42 if view != "back" else 150))
+    o.rotation_euler = (np.radians(56), 0, np.radians(-46 if view != "back" else 150))
     bpy.context.collection.objects.link(o)
     w = bpy.data.worlds.new("w")
     s.world = w
     w.use_nodes = True
-    w.node_tree.nodes["Background"].inputs[0].default_value = (0.62, 0.7, 0.8, 1)
-    w.node_tree.nodes["Background"].inputs[1].default_value = 1.0
+    w.node_tree.nodes["Background"].inputs[0].default_value = (0.36, 0.58, 0.9, 1)
+    w.node_tree.nodes["Background"].inputs[1].default_value = 0.7
     eyeat, look, fov = VIEWS["quarter" if view == "open" else view]
     cam = bpy.data.cameras.new("c")
     cam.angle = np.radians(fov)

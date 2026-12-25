@@ -54,7 +54,7 @@ if (packed.ok)
 		shape.setIndex(T.flat());
 	}
 
-window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6 }) => {
+window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6, near = 0, extra = [] }) => {
 	const scene = new THREE.Scene();
 	// Kingdoms (land.luau) under the sky, on the meadow and in the strong colours of the game itself
 	const bright = scenes[name].bright && !night;
@@ -75,10 +75,44 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 	Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 120 });
 	sun.shadow.bias = -0.0006;
 	sun.shadow.normalBias = 0.02;
+	if (near) {
+		// A city seen from near: sky down to the sea, and all of the shadow map for what is in view
+		const sky = document.createElement("canvas").getContext("2d");
+		const fade = sky.createLinearGradient(0, 0, 0, 150);
+		for (const [at, color] of [[0, "#6db8ee"], [0.55, "#b5def5"], [1, "#e8f5fa"]]) fade.addColorStop(at, color);
+		Object.assign(sky, { fillStyle: fade }).fillRect(0, 0, 300, 150);
+		const map = new THREE.CanvasTexture(sky.canvas);
+		map.colorSpace = THREE.SRGBColorSpace;
+		const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, fog: false }));
+		dome.position.y = -16;
+		scene.add(dome);
+		const middle = new THREE.Vector3(...look).sub(new THREE.Vector3(...eye)).normalize().multiplyScalar(near).add(new THREE.Vector3(...eye));
+		sun.position.add(middle);
+		sun.target.position.copy(middle);
+		scene.add(sun.target);
+		const wide = Math.min(16, near * 1.1);
+		Object.assign(sun.shadow.camera, { left: -wide, right: wide, top: wide, bottom: -wide });
+	}
 	scene.add(sun);
-	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: bright ? 0x86bc38 : 0x8fca6c }));
+	const ground = new THREE.Mesh(new THREE.CircleGeometry(300, 48).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: near ? 0x4db4e6 : bright ? 0x86bc38 : 0x8fca6c }));
 	ground.position.y = /^(kinds|wonders|indoor)/.test(name) ? -0.06 : -15.3;
 	ground.receiveShadow = true;
+	if (near) {
+		// Small waves, and haze towards the horizon
+		const pen = Object.assign(document.createElement("canvas"), { width: 512, height: 512 }).getContext("2d");
+		Object.assign(pen, { fillStyle: "#ffffff" }).fillRect(0, 0, 512, 512);
+		for (let i = 0; i < 90; i++) {
+			const [x, y, w] = [(i * 197) % 480, (i * 331) % 506, 10 + (i * 53) % 26];
+			Object.assign(pen, { fillStyle: i % 3 ? "#eef6fa" : "#e2eff6" }).fillRect(x, y, w, 2 + (i % 2));
+		}
+		const waves = new THREE.CanvasTexture(pen.canvas);
+		waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
+		waves.repeat.set(45, 45);
+		waves.anisotropy = 16;
+		waves.colorSpace = THREE.SRGBColorSpace;
+		ground.material.map = waves;
+		scene.fog = new THREE.Fog(0xd5edf8, 60, 330);
+	}
 	scene.add(ground);
 	let lights = 0;
 	if (inside) {
@@ -89,7 +123,7 @@ window.show = (name, { night = false, inside = false, eye, look, fov = 40, width
 			scene.add(lamp);
 		}
 	}
-	for (const part of scenes[name].parts) {
+	for (const part of [...scenes[name].parts, ...extra]) {
 		const neon = part.material === "Neon";
 		const color = new THREE.Color().setRGB(...part.color, THREE.SRGBColorSpace);
 		const material = neon

@@ -24,7 +24,9 @@ export type Footprint = {
 }
 -- The last six are for check mode and for plans: how a building does, a site, and a plan that is not begun
 export type Look = "Broken" | "Road" | "Rise" | "Focus" | "Fine" | "Slow" | "Stopped" | "Waiting" | "Site" | "Plan"
-export type Marker = { Position: Vector2, Look: Look, Icon: string? } -- `Icon` instead of the look's own: what it lacks
+-- `Icon` instead of the look's own: what it lacks; `Size` in pixels, 28 without one
+export type Marker = { Position: Vector2, Look: Look, Icon: string?, Size: number? }
+export type Line = { From: Vector2, To: Vector2, Pale: number } -- of the grid; `Pale` 0 .. 1 towards the rim
 
 local LOOKS: { [string]: { Icon: string, Color: Color3 } } = {
 	Broken = { Icon = "Alert", Color = Theme.Berry },
@@ -51,6 +53,9 @@ function CityMarks.Taken(layout: any, shown: { [string]: boolean }?): { Layout.R
 	local taken: { Layout.Rect } = {}
 	for _, rect in layout.Corner or {} do
 		table.insert(taken, rect)
+	end
+	if layout.Compass then
+		table.insert(taken, layout.Compass)
 	end
 	for _, name in { "Check", "Plans", "Digging" } do
 		local rect = layout[name]
@@ -145,6 +150,45 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 	local input = "Touch"
 
 	local drawings = Kit.Box({ Name = "Marks", Size = UDim2.fromScale(1, 1), ZIndex = 1, Parent = root })
+
+	-- The grid of cells, softly, around what is in hand
+	local gridBox = Kit.Box({ Name = "Grid", Size = UDim2.fromScale(1, 1), ZIndex = 0, Parent = drawings })
+	local lines: { Frame } = {}
+	local linesShown = 0
+	function view.SetGrid(wanted: { Line })
+		for index, line in wanted do
+			local frame = lines[index]
+			if frame == nil then
+				frame = Kit.new("Frame", {
+					Name = "Line",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					BackgroundColor3 = Theme.OnColor,
+					Parent = gridBox,
+				})
+				Kit.new("UIGradient", {
+					Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 0.85),
+						NumberSequenceKeypoint.new(0.3, 0),
+						NumberSequenceKeypoint.new(0.7, 0),
+						NumberSequenceKeypoint.new(1, 0.85),
+					}),
+					Parent = frame,
+				})
+				lines[index] = frame
+			end
+			local way = line.To - line.From
+			local middle = (line.From + line.To) / 2
+			frame.Visible = true
+			frame.Position = UDim2.fromOffset(middle.X, middle.Y)
+			frame.Size = UDim2.fromOffset(way.Magnitude, 1.5)
+			frame.Rotation = math.deg(math.atan2(way.Y, way.X))
+			frame.BackgroundTransparency = 0.45 + 0.45 * line.Pale
+		end
+		for index = #wanted + 1, linesShown do
+			lines[index].Visible = false
+		end
+		linesShown = #wanted
+	end
 
 	-- Dots
 	local dots: { Frame } = {}
@@ -505,7 +549,10 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			local edge = sign:FindFirstChild("Edge") :: UIStroke
 			sign.Visible = true
 			sign.Position = UDim2.fromOffset(marker.Position.X, marker.Position.Y)
-			sign.Size = UDim2.fromOffset(28, 28)
+			local size = marker.Size or 28
+			sign.Size = UDim2.fromOffset(size, size)
+			icon.Size = UDim2.fromOffset(math.round(size * 0.58), math.round(size * 0.58))
+			edge.Thickness = if size < 24 then 2 else 3
 			sign.BackgroundTransparency = 0.1
 			sign.BackgroundColor3 = LOOKS[marker.Look].Color
 			edge.Color = Theme.OnColor
@@ -522,6 +569,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		view.SetHand(nil, false)
 		view.SetHint(nil, nil, 0)
 		view.SetDots({})
+		view.SetGrid({})
 		view.SetMarkers({})
 		view.SetStuck(nil, "Chest", function(): Vector2?
 			return nil

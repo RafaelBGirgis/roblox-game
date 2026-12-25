@@ -14,6 +14,7 @@
 --   Meshed.Prop(key, cell)       any asset by its key, `<Kind>_<level>_<variant>`, in the colours it was made for
 --   Meshed.Figure(key, cell)     somebody from People or Hero: every piece hangs on the body by a Motor6D that is a child
 --                                of the body (the PrimaryPart), has the piece's name and sits in the piece's joint
+--   Meshed.Pieces(key)           the pieces of somebody or of a prop with their meshes, for who puts them together
 --   Meshed.Stamp(kind, detail)   1 once the kind's meshes are there: part of what a building looks like
 --   Meshed.Arrived(callback)     called whenever a set of meshes has arrived: what was drawn with parts can be drawn again
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -40,7 +41,15 @@ type Kind = { Set: string, Levels: { [number]: { Entry } } }
 type Look = { Wall: Color3, Roof: Color3 }
 -- An asset whose meshes are all there. Templates go by the number of the piece; a piece without one is left out.
 type Plan = { Entry: Entry, Templates: { [number]: BasePart }, First: number }
-type Work = { Model: Model, Cell: number, Root: BasePart?, Parts: { BasePart }, Figure: boolean, Tags: boolean }
+type Work = {
+	Model: Model,
+	Cell: number,
+	Root: BasePart?,
+	Parts: { BasePart },
+	Figure: boolean,
+	Tags: boolean,
+	Squeeze: Vector3,
+}
 
 local WHITE = Color3.new(1, 1, 1)
 local SHADOWS: { [string]: number } = CityStyle.Shadows :: any
@@ -233,7 +242,7 @@ end
 local function start(name: string, cell: number, figure: boolean, tags: boolean): Work
 	local model = Instance.new("Model")
 	model.Name = name
-	return { Model = model, Cell = cell, Root = nil, Parts = {}, Figure = figure, Tags = tags }
+	return { Model = model, Cell = cell, Root = nil, Parts = {}, Figure = figure, Tags = tags, Squeeze = Vector3.one }
 end
 
 local function join(work: Work, piece: Piece, part: BasePart, base: BasePart, pivot: CFrame)
@@ -256,10 +265,11 @@ local function one(work: Work, plan: Plan, index: number, offset: CFrame, look: 
 	local asset = plan.Entry.Asset
 	local piece = asset.Pieces[index]
 	local cell = work.Cell
-	local at = scaled(offset * CFrame.new(piece.At), cell)
+	local squeeze = work.Squeeze
+	local at = scaled(offset * CFrame.new(piece.At * squeeze), cell)
 	local part = template:Clone()
 	part.Name = if piece.Glass then "Window" else piece.Name
-	part.Size = piece.Size * cell
+	part.Size = piece.Size * squeeze * cell
 	part.CFrame = at
 	if piece.Glass then
 		part.Color = COLORS.Window
@@ -300,7 +310,7 @@ local function one(work: Work, plan: Plan, index: number, offset: CFrame, look: 
 	if joint == nil and work.Figure then
 		joint = asset.Marks[piece.Name] or asset.Marks[JOINTS[piece.Name]]
 	end
-	join(work, piece, part, root, if joint then scaled(offset * CFrame.new(joint), cell) else at)
+	join(work, piece, part, root, if joint then scaled(offset * CFrame.new(joint * squeeze), cell) else at)
 	if moves and axis and axis.Magnitude > 0 then
 		if piece.Spin then
 			part:SetAttribute("Spin", axis.Unit * (piece.Amount or 1))
@@ -325,14 +335,14 @@ local function put(work: Work, plan: Plan, offset: CFrame, look: Look, moves: bo
 	for _, at in plan.Entry.Asset.Smoke do
 		local point = Instance.new("Attachment")
 		point.Name = "Smoke"
-		point.CFrame = root.CFrame:ToObjectSpace(scaled(offset * CFrame.new(at), work.Cell))
+		point.CFrame = root.CFrame:ToObjectSpace(scaled(offset * CFrame.new(at * work.Squeeze), work.Cell))
 		point.Parent = root
 	end
 	if work.Tags then
 		for name, at in plan.Entry.Asset.Marks do
 			local point = Instance.new("Attachment")
 			point.Name = name
-			point.CFrame = root.CFrame:ToObjectSpace(scaled(offset * CFrame.new(at), work.Cell))
+			point.CFrame = root.CFrame:ToObjectSpace(scaled(offset * CFrame.new(at * work.Squeeze), work.Cell))
 			point.Parent = root
 		end
 	end
@@ -361,6 +371,15 @@ end
 
 -- Buildings -----------------------------------------------------------------------------------------------------------
 
+-- A room in the rock is CaveDepth deep and Fit.H high. What was modelled bigger is pressed into it: as high and as deep as
+-- there is room, and a little narrower, so that it does not look flat.
+local function squeezeFor(kind: string, entry: Entry): Vector3
+	local config = CityConfig[kind]
+	local high = if config then math.min(1, (config.Fit.H + CAVE_SLACK) / entry.High) else 1
+	local deep = math.min(1, (CityStyle.CaveDepth / 2 + CAVE_SLACK) / entry.Deep)
+	return Vector3.new(math.sqrt(math.min(high, deep)), high, deep)
+end
+
 function Meshed.Build(
 	kind: string,
 	level: number,
@@ -378,16 +397,6 @@ function Meshed.Build(
 	if entry == nil then
 		return nil
 	end
-	if place == "Cave" then
-		-- A room in the rock is CaveDepth deep and Fit.H high, and today's models are drawn for that
-		local config = CityConfig[kind]
-		if
-			entry.Deep > CityStyle.CaveDepth / 2 + CAVE_SLACK
-			or (config ~= nil and entry.High > config.Fit.H + CAVE_SLACK)
-		then
-			return nil
-		end
-	end
 	local full = detail == "Full"
 	-- Simple: no panes, and what would move stands still (a mill without its sails would be no mill)
 	local plan = planOf(entry, full, "Wall")
@@ -395,6 +404,9 @@ function Meshed.Build(
 		return nil
 	end
 	local work = start(kind, cell, false, false)
+	if place == "Cave" then
+		work.Squeeze = squeezeFor(kind, entry)
+	end
 	put(work, plan, CFrame.identity, lookOf(entry, roll), full)
 	return finish(work, SHADOWS[detail] or 1)
 end
@@ -533,6 +545,28 @@ end
 function Meshed.Figure(key: string, cell: number): Model?
 	local hero = keys.Hero ~= nil and keys.Hero[key] ~= nil and (keys.People == nil or keys.People[key] == nil)
 	return whole({ "People", "Hero" }, key, cell, true, "Body", if hero then 1 else 0)
+end
+
+-- The pieces and the meshes to copy; nil while one is missing. The first is what carries the others.
+function Meshed.Pieces(key: string): { { Piece: Piece, Mesh: BasePart } }?
+	for _, group in { "People", "Props" } do
+		local found = keys[group]
+		local entry = if found then found[key] else nil
+		if entry then
+			local plan = planOf(entry, true, "Body")
+			if plan == nil then
+				return nil
+			end
+			local pieces = { { Piece = entry.Asset.Pieces[plan.First], Mesh = plan.Templates[plan.First] } }
+			for index, piece in entry.Asset.Pieces do
+				if index ~= plan.First then
+					table.insert(pieces, { Piece = piece, Mesh = plan.Templates[index] })
+				end
+			end
+			return pieces
+		end
+	end
+	return nil
 end
 
 -- Arriving ------------------------------------------------------------------------------------------------------------
