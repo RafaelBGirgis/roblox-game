@@ -264,8 +264,13 @@ local CityPeopleConfig = {
 	LadderNoise = 3, -- a ladder in front of a house counts as so many cells longer, twice that before its door
 	HangRows = 12,
 	-- Body units between two neighbouring cells of a deck: a higher step is the edge of a terrace, with a ladder; a lower
-	-- one is the slope of a hill, a bridge included, and people walk it (tests/grid_test)
+	-- one is the slope of a hill or a mountain, a bridge included, and people walk it (tests/grid_test)
 	Ledge = 0.12,
+	-- On the slope of a mountain (GridConfig.Mountains) their feet are on the ground everywhere, and climbing makes them slow:
+	Uphill = 0.9, -- each unit up takes as long as so many more on the level. The shoulder's slope is walked at half the speed
+	SlopeCost = 1.6, -- halves of a cell that a cell as high as it is wide counts more, up or down, when they choose their way
+	DoorClimb = 6, -- cells further from the front's middle that a door counts for each cell it lies over or under the road
+	CartSteep = 0.05, -- body units from cell to cell: a cart takes no steeper road
 	-- In a cavern (CAVERNS.md) they walk on open floor as well. A cell off the road, and one beside rock, count as so many
 	-- half cells more, so that they keep to the roads and away from the boulders.
 	OffRoad = 1,

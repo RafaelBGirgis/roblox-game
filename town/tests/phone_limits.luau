@@ -6,6 +6,7 @@ local Loader = require("./roblox_loader")
 
 local ROOT = "src/server/Sculpture"
 local GOLEM, LIGHT = 80_000, 34_000 -- a whole golem, full and light
+local ROCK, ROCK_LIGHT = 40_000, 12_500 -- and all the rock that can be packed onto it
 local ALWAYS = 460_000 -- all sets that every client gets at the start
 local MESHES = 1_300 -- different meshes among them
 
@@ -45,11 +46,11 @@ end
 check(always <= ALWAYS, `{always} triangles in the sets everybody gets, at most {ALWAYS}`)
 check(meshes <= MESHES, `{meshes} different meshes in them, at most {MESHES}`)
 
-for kind, set in Sculpted do
+local function compare(kind, set, most, least, how)
 	local full, _, triangles = weigh(set)
 	local light, _, less = weigh(set .. "Light")
-	check(triangles <= GOLEM, `{kind}: {triangles} triangles, at most {GOLEM}`)
-	check(less <= LIGHT, `{kind} light: {less} triangles, at most {LIGHT}`)
+	check(triangles <= most, `{kind}: {triangles} triangles, at most {most}`)
+	check(less <= least, `{kind} light: {less} triangles, at most {least}`)
 	check(Sets[set .. "Light"] ~= nil, `{kind} light is in MeshConfig`)
 	local same = true
 	for name in full do
@@ -58,7 +59,11 @@ for kind, set in Sculpted do
 	for name in light do
 		same = same and full[name] == true
 	end
-	check(same, `{kind}: the light set has the same meshes (python3 art/golem/light.py {kind})`)
+	check(same, `{kind}: the light set has the same meshes ({how})`)
+end
+for kind, set in Sculpted do
+	compare(kind, set, GOLEM, LIGHT, `python3 art/golem/light.py {kind}`)
+	compare(`rock on {kind}`, "Mass" .. kind, ROCK, ROCK_LIGHT, "art/golem/mass.py thin")
 end
 print(if failed == 0 then "phone limits: all checks passed" else `phone limits: {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)

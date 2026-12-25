@@ -450,7 +450,13 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number, mo
 		end
 		local building = shot.Building
 		local ground = if building
-			then Grid.Mouth(host, building.Grid) or Grid.Look(host, building.Grid, building.Plot, building.Turn)
+			then Grid.Mouth(host, building.Grid) or Grid.Look(
+				host,
+				building.Grid,
+				building.Plot,
+				building.Turn,
+				building.Kind
+			)
 			else nil
 		local start = if ground
 			then ground.Position + UP * 0.35 * entry.Scale

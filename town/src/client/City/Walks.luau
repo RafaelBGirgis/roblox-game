@@ -43,7 +43,10 @@ export type Spot = {
 	Side: number, -- of the rock a pick swings at
 	Rock: number?, -- the marked cell they dig
 	Busy: boolean, -- somebody is there or on the way; only for places with room for one
+	House: House?, -- it lies inside this building, over a slope
 }
+-- The ground of a building on a mountain: its middle and half its size along X and Z. Inside, the floor is level
+type House = { X: number, Z: number, Wide: number, Deep: number }
 export type Ladder = {
 	Key: number, -- the same number for the same ladder in the same place
 	Rope: boolean,
@@ -65,6 +68,8 @@ export type Graph = {
 	X: { number }, -- the middle of every cell's floor
 	Y: { number },
 	Z: { number },
+	Slope: boolean, -- a mountain: between the middles of cells feet follow the ground, not the cells
+	Lift: { number }, -- there: how high a road or bridge lies over the ground of its cell
 	Foot: { number }, -- for every cell the ground under it; 0 where nobody can be. On a deck the cell itself
 	Ceiling: { number }, -- the topmost row of a cell's shaft
 	Links: { { number }? },
@@ -222,7 +227,8 @@ end
 
 function Walks.Kind(graph: Graph, from: number, to: number): Step
 	if not graph.Cave then
-		return if math.abs(graph.Y[from] - graph.Y[to]) > LEDGE then "Shelf" else "Walk"
+		-- A slope is walked, the brink of a terrace climbed by a ladder
+		return if math.abs(graph.Y[from] - graph.Y[to]) <= LEDGE then "Walk" else "Shelf"
 	end
 	local columns = graph.Columns
 	local across = (to - 1) % columns - (from - 1) % columns
@@ -232,6 +238,24 @@ function Walks.Kind(graph: Graph, from: number, to: number): Step
 		return "Jump"
 	end
 	return if (to - 1) // columns == (from - 1) // columns then "Walk" else "Hop"
+end
+
+-- What a step counts when they choose their way, in halves of a cell: whole numbers
+local function costOf(graph: Graph, from: number, to: number): number
+	local cost = COST[Walks.Kind(graph, from, to)]
+	return if graph.Slope
+		then cost + math.round(PEOPLE.SlopeCost * math.abs(graph.Y[from] - graph.Y[to]) / CELL)
+		else cost
+end
+
+-- How long a way is as if it were level: uphill it takes longer
+local function effort(flat: number, climb: number): number
+	return math.sqrt(flat * flat + climb * climb) + PEOPLE.Uphill * math.max(0, climb)
+end
+
+-- The height for feet at a place on a mountain, `lift` over its ground
+local function groundAt(graph: Graph, x: number, z: number, lift: number): number
+	return Grid.Ground(graph.Id, x, z) + lift
 end
 
 local function link(links: { { number }? }, a: number, b: number)
@@ -445,6 +469,14 @@ local function placeBuilding(graph: Graph, building: Building)
 	local id, kind = building.Id, building.Kind
 	local plot = building.Plot
 	local px, py, pz = graph.X[plot], graph.Y[plot], graph.Z[plot]
+	local beneath: { [number]: boolean } = {}
+	if not graph.Cave then
+		-- Where it stands: on a mountain as high as its highest cell
+		py += Grid.Stand(graph.Id, kind, plot, building.Turn).Y - Grid.Place(graph.Id, plot).Y
+		for _, taken in Grid.Footprint(graph.Id, kind, plot, building.Turn) do
+			beneath[taken] = true
+		end
+	end
 	local facing = if graph.Cave then Vector3.new(0, 0, graph.Out) else Grid.Facing(graph.Id, building.Turn)
 	local fx, fz = facing.X, facing.Z
 	-- Along the front
@@ -481,7 +513,10 @@ local function placeBuilding(graph: Graph, building: Building)
 		for row = math.max(1, line - reach), math.min(graph.Rows, line + reach) do
 			for column = math.max(1, middle - reach), math.min(graph.Columns, middle + reach) do
 				local ground = (row - 1) * graph.Columns + column
-				if graph.Foot[ground] == 0 or math.abs(graph.Y[ground] - py) > LEDGE then
+				-- Not from another terrace of the Back. On a mountain the door may lie over the road or under it, but the
+				-- less the better
+				local higher = math.abs(graph.Y[ground] - py)
+				if graph.Foot[ground] == 0 or (higher > LEDGE and not graph.Slope) then
 					continue
 				end
 				local ahead = (column - middle) * fx + (row - line) * fz
@@ -489,7 +524,9 @@ local function placeBuilding(graph: Graph, building: Building)
 				local far = math.max(math.abs(ahead) - deep, across - half)
 				local before = ahead > deep and across < half
 				if far < 0.6 and (before or config.Decor or (kind == "Gatehouse" and far <= 0)) then
-					local score = across + (if before then 0 else 10)
+					local score = across
+						+ (if before then 0 else 10)
+						+ (if graph.Slope then PEOPLE.DoorClimb * higher / CELL else 0)
 					if score < best then
 						best, cell = score, ground
 					end
@@ -501,7 +538,13 @@ local function placeBuilding(graph: Graph, building: Building)
 		return
 	end
 
-	local middleColumn, middleRow = columnRow(graph, plot)
+	local turned = building.Turn % 2 == 1
+	local house: House = {
+		X = px,
+		Z = pz,
+		Wide = (if turned then config.Fit.D else config.Fit.W) * CELL / 2,
+		Deep = (if turned then config.Fit.W else config.Fit.D) * CELL / 2,
+	}
 	-- In a cavern there may be rock or water beside a door: whether they can go straight there from the way
 	local function clear(x: number, z: number): boolean
 		for step = 1, 6 do
@@ -518,29 +561,35 @@ local function placeBuilding(graph: Graph, building: Building)
 		return true
 	end
 	local function at(act: Act, along: number, ahead: number, up: number, yaw: number): Spot
-		-- In cells from the middle of the plot; beside the building the hill goes on without it
-		local high = py
-		if not graph.Cave and (math.abs(along) > half or math.abs(ahead) > deep) then
-			local column, row = middleColumn + rx * along + fx * ahead, middleRow + rz * along + fz * ahead
-			high += Grid.Rise(graph.Id, column, row) - Grid.Rise(graph.Id, middleColumn, middleRow)
-		end
-		if graph.Cavern then
-			local x, z = px + (rx * along + fx * ahead) * CELL, pz + (rz * along + fz * ahead) * CELL
-			if not clear(x, z) then
-				-- On the way itself, a little to that side
-				local aside = math.clamp(along, -1, 1) * 0.25 * CELL
-				return spot(act, cell, graph.X[cell] + rx * aside, graph.Y[cell], graph.Z[cell] + rz * aside, yaw, id)
+		-- In cells from the middle of the plot
+		local x, z = px + (rx * along + fx * ahead) * CELL, pz + (rz * along + fz * ahead) * CELL
+		local y = py
+		if graph.Slope then
+			-- Outside the building they stand on the slope, inside on its level floor
+			local inside = math.abs(x - house.X) < house.Wide and math.abs(z - house.Z) < house.Deep
+			local place =
+				spot(act, cell, x, (if inside then py else groundAt(graph, x, z, LandStyle.RoadTop)), z, yaw, id)
+			place.Y += up * CELL
+			place.House = if inside then house else nil
+			return place
+		elseif not graph.Cave then
+			-- Outside the building they stand on the ground of the cell they are in, not at the building's height:
+			-- on a hill those differ
+			local column = math.clamp(math.floor((x - graph.X[1]) / CELL + 0.5) + 1, 1, graph.Columns)
+			local row = math.clamp(math.floor((z - graph.Z[1]) / CELL + 0.5) + 1, 1, graph.Rows)
+			local ground = (row - 1) * graph.Columns + column
+			if not beneath[ground] and math.abs(graph.Z[ground] - z) <= CELL and graph.Foot[ground] ~= 0 then
+				y = graph.Y[ground]
+			elseif not beneath[ground] then
+				y = graph.Y[cell]
 			end
 		end
-		return spot(
-			act,
-			cell,
-			px + (rx * along + fx * ahead) * CELL,
-			high + up * CELL,
-			pz + (rz * along + fz * ahead) * CELL,
-			yaw,
-			id
-		)
+		if graph.Cavern and not clear(x, z) then
+			-- On the way itself, a little to that side
+			local aside = math.clamp(along, -1, 1) * 0.25 * CELL
+			return spot(act, cell, graph.X[cell] + rx * aside, graph.Y[cell], graph.Z[cell] + rz * aside, yaw, id)
+		end
+		return spot(act, cell, x, y + up * CELL, z, yaw, id)
 	end
 	if config.Decor or use then
 		if use then
@@ -558,7 +607,12 @@ local function placeBuilding(graph: Graph, building: Building)
 					place = at(use.Act, 0, 0, use.Up or 0, yawOf(-toX, -toZ))
 					place.X, place.Z = graph.X[cell] - toX * 0.3, graph.Z[cell] - toZ * 0.3
 					if not graph.Cave then
-						place.Y = graph.Y[cell] + (use.Up or 0) * CELL -- on the road they look from
+						-- On the road they look from
+						local road = if graph.Slope
+							then groundAt(graph, place.X, place.Z, graph.Lift[cell])
+							else graph.Y[cell]
+						place.Y = road + (use.Up or 0) * CELL
+						place.House = nil
 					end
 				end
 				table.insert(graph.Uses, place)
@@ -680,14 +734,16 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local cave = config.Kind == "Cave"
 	local cavern = config.Kind == "Cavern"
 	local x, y, z = table.create(count, 0), table.create(count, 0), table.create(count, 0)
+	local lift = table.create(count, 0)
 	for cell = 1, count do
 		local place = Grid.Place(id, cell)
 		x[cell], y[cell], z[cell] = place.X, place.Y, place.Z
 		if not cave and (not cavern or string.byte(cells, cell) == ROAD) then
-			y[cell] += if string.byte(cells, cell) == ROAD and onBridge(cells, columns, rows, cell)
+			lift[cell] = if string.byte(cells, cell) == ROAD and onBridge(cells, columns, rows, cell)
 				then LandStyle.BridgeTop
 				elseif cavern then CavernStyle.RoadTop * CELL
 				else LandStyle.RoadTop
+			y[cell] += lift[cell]
 		end
 	end
 	local free = table.create(count, true)
@@ -753,6 +809,8 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		X = x,
 		Y = y,
 		Z = z,
+		Slope = not cave and GridConfig.Mountains[id] ~= nil,
+		Lift = lift,
 		Foot = table.create(count, 0),
 		Ceiling = table.create(count, 0),
 		Links = table.create(count, nil :: any),
@@ -799,7 +857,7 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 			local out = CELL * PEOPLE.MouthOut
 			place = spot("Way", cell, x[cell] + across * out, y[cell], z[cell] + along * out, 0)
 		elseif row == 1 then
-			-- Into the wall behind the terrace
+			-- Into the body behind the deck
 			place = spot("Way", cell, x[cell], y[cell], z[cell] - CELL * 1.1, 0)
 		else
 			-- Down some steps
@@ -833,7 +891,7 @@ function Walks.Toward(graph: Graph, from: number, goal: number): number
 						continue -- found on a shorter way since
 					end
 					for _, near in graph.Links[cell] :: { number } do
-						local total = ring + COST[Walks.Kind(graph, cell, near)] + (if rough then rough[near] else 0)
+						local total = ring + costOf(graph, cell, near) + (if rough then rough[near] else 0)
 						local known = cost[near]
 						if known == nil or total < known then
 							cost[near] = total
@@ -855,12 +913,16 @@ function Walks.Toward(graph: Graph, from: number, goal: number): number
 	return field[from]
 end
 
--- Whether a way is all level road, and how many cells long it is: a cart can take it.
+-- Whether a way is all road without ladders and too steep slopes, and how many cells long it is: a cart can take it.
 function Walks.Level(graph: Graph, from: number, goal: number): (boolean, number)
 	local cell, steps = from, 0
 	while cell ~= goal and steps < 200 do
 		local next = Walks.Toward(graph, cell, goal)
-		if next == 0 or Walks.Kind(graph, cell, next) ~= "Walk" then
+		if
+			next == 0
+			or Walks.Kind(graph, cell, next) ~= "Walk"
+			or (graph.Slope and math.abs(graph.Y[cell] - graph.Y[next]) > PEOPLE.CartSteep)
+		then
 			return false, steps
 		end
 		cell = next
@@ -1429,7 +1491,7 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 					break
 				end
 				clear = clear and graph.Free[at] and string.sub(graph.Cells, at, at) == "."
-				clear = clear and math.abs(graph.Y[at] - graph.Y[cell]) < LEDGE
+				clear = clear and (graph.Slope or math.abs(graph.Y[at] - graph.Y[cell]) < LEDGE)
 				c, r, steps = c + dx, r + dz, steps + 1
 			end
 			local far = steps * 3
@@ -1442,6 +1504,9 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 					spot("Rope", cell, graph.X[cell] + dx * reach, graph.Y[cell], graph.Z[cell] + dz * reach, 0)
 				place.Yaw = yawOf(-dx, -dz) -- they climb with their face to the rock
 				place.Deep = PEOPLE.RopeDeep
+				if graph.Slope then
+					place.Y = groundAt(graph, place.X, place.Z, LandStyle.RoadTop) -- as high as the rim
+				end
 				best = place
 			end
 		end
@@ -1508,7 +1573,40 @@ local function setBase(w: Walker, next: number)
 		local lane = roadLane(w)
 		w.BaseX -= dz * lane
 		w.BaseZ += dx * lane
+		if graph.Slope then
+			w.BaseY = groundAt(graph, w.BaseX, w.BaseZ, graph.Lift[cell])
+		end
 	end
+end
+
+-- How high somebody is on the way from their base to the place they enter or leave, `share` 0..1 of it, at x, z. On a
+-- mountain along the ground; only the last bit to a building's level floor is a short straight path from the road up to its
+-- edge.
+local function aside(w: Walker, share: number, x: number, z: number): number
+	local graph, at = w.Graph, w.At
+	if not graph.Slope then
+		return w.BaseY + (at.Y - w.BaseY) * share
+	end
+	local ground = Grid.Ground(graph.Id, x, z)
+	local house = at.House
+	if house == nil then
+		-- As far over the ground as the two ends are
+		local from = w.BaseY - Grid.Ground(graph.Id, w.BaseX, w.BaseZ)
+		local to = at.Y - Grid.Ground(graph.Id, at.X, at.Z)
+		return ground + from + (to - from) * share
+	end
+	-- Where the way comes over the building's edge
+	local dx, dz = at.X - w.BaseX, at.Z - w.BaseZ
+	local edge = 0
+	if math.abs(w.BaseX - house.X) > house.Wide and dx ~= 0 then
+		edge = math.max(edge, (house.X - math.sign(dx) * house.Wide - w.BaseX) / dx)
+	end
+	if math.abs(w.BaseZ - house.Z) > house.Deep and dz ~= 0 then
+		edge = math.max(edge, (house.Z - math.sign(dz) * house.Deep - w.BaseZ) / dz)
+	end
+	local straight = w.BaseY + (at.Y - w.BaseY) * (if share < edge then share / edge else 1)
+	-- Uphill of the building the slope may lie higher than its floor
+	return math.max(straight, ground + LandStyle.RoadTop)
 end
 
 -- Off to a place.
@@ -1522,7 +1620,7 @@ function Walks.Send(w: Walker, to: Spot)
 			-- Turned round half way: from here straight back
 			local own = w.Own
 			own.Act, own.Cell, own.Deep, own.Id, own.Side = "Idle", w.Cell, 0, 0, 0
-			own.X, own.Y, own.Z = w.X, w.Y, w.Z
+			own.X, own.Y, own.Z, own.House = w.X, w.Y, w.Z, nil
 			if to ~= own then
 				w.At, w.Off = own, 1
 			end
@@ -1622,12 +1720,16 @@ function Walks.Around(w: Walker, cell: number, dice: Dice): Spot
 	w.Own = own
 	local a, b = dice:NextNumber(), dice:NextNumber()
 	own.Act, own.Cell, own.Deep, own.Id, own.Side = "Idle", cell, 0, 0, 0
+	own.House = nil
 	own.X, own.Y = graph.X[cell] + (a - 0.5) * CELL * 0.5, graph.Y[cell]
 	if graph.Cave then
 		local lane = laneZ(w, cell, 0)
 		own.Z = lane - graph.Out * (if graph.Free[cell] then b * (PEOPLE.Lane + PEOPLE.DeepIn) else b * 0.016)
 	else
 		own.Z = graph.Z[cell] + (b - 0.5) * CELL * 0.5
+		if graph.Slope then
+			own.Y = groundAt(graph, own.X, own.Z, graph.Lift[cell])
+		end
 	end
 	own.Yaw = (dice:NextNumber() - 0.5) * 1.6 + (if graph.Out < 0 then 0 else math.pi)
 	return own
@@ -1775,13 +1877,16 @@ local function place(w: Walker, dt: number)
 	w.X = v * v * ax + 2 * u * v * kx + u * u * bx
 	w.Z = v * v * az + 2 * u * v * kz + u * u * bz
 	-- Up onto a bridge or a hill and down again. In the middle of the cell they are as high as the cell, which is where a
-	-- walk begins and ends and where a ladder stands
-	w.Y = Y[cell]
+	-- walk begins and ends and where a ladder stands. On a mountain that is how high the road lies over the ground, and the
+	-- ground is asked where their feet are: beside the middle of the road it is higher or lower
+	local H = if graph.Slope then graph.Lift else Y
+	local y = H[cell]
 	if d1x ~= 0 or d1z ~= 0 then
-		local fromY = if math.abs(Y[before] - Y[cell]) < LEDGE then (Y[before] + Y[cell]) / 2 else Y[cell]
-		local toY = if after > 0 and math.abs(Y[after] - Y[cell]) < LEDGE then (Y[after] + Y[cell]) / 2 else Y[cell]
-		w.Y = if u < 0.5 then fromY + (Y[cell] - fromY) * u * 2 else Y[cell] + (toY - Y[cell]) * (u * 2 - 1)
+		local fromY = if math.abs(Y[before] - Y[cell]) < LEDGE then (H[before] + H[cell]) / 2 else H[cell]
+		local toY = if after > 0 and math.abs(Y[after] - Y[cell]) < LEDGE then (H[after] + H[cell]) / 2 else H[cell]
+		y = if u < 0.5 then fromY + (H[cell] - fromY) * u * 2 else H[cell] + (toY - H[cell]) * (u * 2 - 1)
 	end
+	w.Y = if graph.Slope then groundAt(graph, w.X, w.Z, y) else y
 end
 
 export type Result = "Done" | "Inside" | "Lost"
@@ -1859,6 +1964,8 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 				long *= 1.3
 			elseif kind == "Shelf" then
 				_, _, _, _, long = shelfWay(graph, w.Cell, w.Next)
+			elseif graph.Slope then
+				long = effort(CELL, graph.Y[w.Next] - graph.Y[w.Cell])
 			end
 			local rest = (1 - w.Share) * long
 			if rest > left then
@@ -1885,14 +1992,18 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 		else
 			w.Climbing = false
 			local dx, dy, dz = at.X - w.BaseX, at.Y - w.BaseY, at.Z - w.BaseZ
-			local far = math.max(0.02, math.sqrt(dx * dx + dy * dy + dz * dz))
+			local far = math.sqrt(dx * dx + dy * dy + dz * dz)
+			if graph.Slope then
+				far = effort(math.sqrt(dx * dx + dz * dz), if entering then dy else -dy)
+			end
+			far = math.max(0.02, far)
 			local by = speed * dt / far
 			w.Off = math.clamp(w.Off + (if entering then by else -by), 0, 1)
 		end
 		local flat = math.min(1, w.Off)
 		w.X = w.BaseX + (at.X - w.BaseX) * flat
-		w.Y = w.BaseY + (at.Y - w.BaseY) * flat
 		w.Z = w.BaseZ + (at.Z - w.BaseZ) * flat
+		w.Y = aside(w, flat, w.X, w.Z)
 		if w.Off > 1 then
 			w.Y -= at.Deep * (w.Off - 1)
 		end
@@ -1965,7 +2076,7 @@ function Walks.Adapt(w: Walker, graph: Graph): boolean
 		w.Own = own
 		own.Act, own.Deep, own.Id, own.Side = "Idle", 0, 0, 0
 		own.Cell = nearestGround(graph, w.X, w.Y, w.Z)
-		own.X, own.Y, own.Z = w.X, w.Y, w.Z
+		own.X, own.Y, own.Z, own.House = w.X, w.Y, w.Z, nil
 		w.Mode, w.At, w.Off, w.Climbing = "Leave", own, 1, false
 		w.Cell, w.Next, w.Before, w.Share = own.Cell, own.Cell, own.Cell, 0
 		setBase(w, 0)

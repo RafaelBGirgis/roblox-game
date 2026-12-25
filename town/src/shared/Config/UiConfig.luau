@@ -93,10 +93,13 @@ local UiConfig = {
 	WalkLearnSeconds = 2.5, -- nearer than before for this long: the player wants it so, it is not a wall
 	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
 
-	-- Shake: studs per unit of BodyScale at strength 1. Kept tiny.
-	ShakeStuds = 0.045,
+	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.
+	ShakeShare = 0.012,
 	ShakeSeconds = 0.45,
 	ShakeFrequency = 24,
+	-- The camera's push for big moments: share of its distance at strength 1
+	KickShare = 0.06,
+	KickSeconds = 0.5,
 
 	-- HUD
 	RateSmoothing = 0.35, -- 0..1, how fast the "+1.2/s" follows new numbers

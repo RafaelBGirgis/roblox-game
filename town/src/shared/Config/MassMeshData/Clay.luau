@@ -15,13 +15,13 @@ return table.freeze({
 		At = v(-0.0103, -0.1205, -1.074),
 		Size = v(2.1212, 1.7156, 1.2398),
 		From = v(0.000, -0.000, -0.650),
-	}, -- 4130 triangles
+	}, -- 4120 triangles
 	MassLeftArm1 = {
 		On = "LeftUpperArm",
 		At = v(-0.4873, -0.2578, -0.0127),
 		Size = v(1.6684, 1.0911, 1.5878),
 		From = v(-0.307, 0.015, -0.053),
-	}, -- 1798 triangles
+	}, -- 1800 triangles
 	MassLeftArm2 = {
 		On = "LeftLowerArm",
 		At = v(-0.7907, -0.357, -0.1106),
@@ -36,10 +36,10 @@ return table.freeze({
 	}, -- 3000 triangles
 	MassLeftLeg1 = {
 		On = "LeftUpperLeg",
-		At = v(-0.2781, -0.3631, 0.2459),
-		Size = v(1.41, 0.9268, 1.2052),
+		At = v(-0.2784, -0.3631, 0.2459),
+		Size = v(1.4105, 0.9268, 1.2052),
 		From = v(-0.112, -0.265, 0.250),
-	}, -- 1764 triangles
+	}, -- 1760 triangles
 	MassLeftLeg2 = {
 		On = "LeftLowerLeg",
 		At = v(-0.311, -0.1465, -0.1085),
@@ -60,8 +60,8 @@ return table.freeze({
 	}, -- 1800 triangles
 	MassRightArm2 = {
 		On = "RightLowerArm",
-		At = v(0.7976, -0.3814, -0.0931),
-		Size = v(2.219, 1.6807, 2.3292),
+		At = v(0.7976, -0.3814, -0.0938),
+		Size = v(2.219, 1.6807, 2.3305),
 		From = v(0.474, -0.282, -0.041),
 	}, -- 3000 triangles
 	MassRightArm3 = {
@@ -75,7 +75,7 @@ return table.freeze({
 		At = v(0.2854, -0.3491, 0.215),
 		Size = v(1.3897, 0.8979, 1.1901),
 		From = v(0.137, -0.230, 0.298),
-	}, -- 1800 triangles
+	}, -- 1792 triangles
 	MassRightLeg2 = {
 		On = "RightLowerLeg",
 		At = v(0.3173, -0.1327, -0.1004),

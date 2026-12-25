@@ -460,7 +460,13 @@ function CityCarve.new(actions: Actions)
 	end
 
 	-- A whole stroke at once, such as the room that a building needs over it.
-	function carve.Draw(id: GridId, tool: Tool, places: { Vector2 }, radius: number, state: State): (number, string?, { number })
+	function carve.Draw(
+		id: GridId,
+		tool: Tool,
+		places: { Vector2 },
+		radius: number,
+		state: State
+	): (number, string?, { number })
 		carve.Begin(id, tool, radius)
 		for _, place in places do
 			carve.To(place, state)
@@ -511,17 +517,14 @@ function CityCarve.new(actions: Actions)
 		end
 		local stroke = table.remove(undo, index) :: Stroke
 		for part = #stroke.Parts, 1, -1 do
-			table.insert(
-				ops,
-				{
-					Grid = id,
-					Tool = "Undo" :: Tool,
-					Points = {},
-					Radius = 1,
-					Change = back(stroke.Changes[part]),
-					Rock = "",
-				}
-			)
+			table.insert(ops, {
+				Grid = id,
+				Tool = "Undo" :: Tool,
+				Points = {},
+				Radius = 1,
+				Change = back(stroke.Changes[part]),
+				Rock = "",
+			})
 		end
 		table.insert(redo, stroke)
 		actions.Show(id, {})

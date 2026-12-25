@@ -5,6 +5,9 @@ local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
+local Stage = require("./mesh_stage")
+-- The golem, the land and the city wear their meshes, as in the game; PARTS=1 shows what stands there without them
+Stage.Install(require("../roblox_loader"), if process.env.PARTS and process.env.PARTS ~= "" then {} else nil)
 local Rig = require("./golem_rig")
 local Maps = require("./land_maps")
 
@@ -20,22 +23,32 @@ local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
 local CaveLand = Loader.Require("src/client/City/CaveLand.luau")
 local LimbDoors = Loader.Require("src/client/City/LimbDoors.luau")
 local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
+local Mountain = Loader.Require("src/client/City/Mountain.luau")
 local Models = Loader.Require("src/client/City/Models/init.luau")
 local BodyConfig = Loader.Require("src/shared/Config/BodyConfig.luau")
 local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local Kit = Loader.Require("src/client/Town/Kit.luau")
 
+local used = {} -- meshes that some scene shows
 local shots = if fs.isFile(out .. "/shots.json") then serde.decode("json", fs.readFile(out .. "/shots.json")) else {}
 
 local function write(list, part, at, night)
 	local c, material = part.Color, part.Material.Name
+	local mesh = part:GetAttribute("Mesh")
+	if mesh then
+		used[mesh] = true
+	end
+	if part.Transparency >= 1 then
+		return
+	end
 	if part:GetAttribute("Window") and night then
 		c, material = roblox.Color3.fromRGB(255, 160, 70), "Neon"
 	end
 	table.insert(list, {
-		shape = if part:GetAttribute("Rock")
-			then part:GetAttribute("Rock")
+		shape = if mesh
+			then `Mesh:{mesh}`
+			elseif part:GetAttribute("Rock") then part:GetAttribute("Rock")
 			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
@@ -89,7 +102,7 @@ local function scene(options)
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
-		if hidden[id] or not state.Open[id] then
+		if hidden[id] or not (state.Open[id] or GridConfig.Mountains[id]) then
 			continue
 		end
 		local level = if id == options.Focus then options.FocusLevel or 4 else options.Level or 3
@@ -108,6 +121,8 @@ local function scene(options)
 			Paved = options.Paved == true,
 			Stands = {},
 			Inner = { Found = {}, Heart = 3 },
+			Sculpted = model.Golem:GetAttribute("Sculpted") == true,
+			Meshed = Mountain.Meshed(),
 		}
 		for _, building in state.Buildings do
 			if building.Grid == id then
@@ -125,6 +140,19 @@ local function scene(options)
 		else
 			DeckLand.Draw(b, view, level)
 			origin = CFrame.new(grid.Center)
+		end
+		if process.env.BREAK == id then
+			local n = {}
+			for _, spec in b.Specs do
+				local k = string.match(tostring(spec.Key), "^%a+") or "?"
+				n[k] = (n[k] or 0) + 1
+			end
+			local l = {}
+			for k, v in n do
+				table.insert(l, k .. "=" .. v)
+			end
+			table.sort(l)
+			print("BREAK", level, table.concat(l, " "))
 		end
 		local handle = Kit.Build(b, id, SCALE, (carrier.Rotation + carrier.Position / SCALE) * origin, nil)
 		Kit.SetNight(handle, options.Night == true)
@@ -159,7 +187,7 @@ local function scene(options)
 				Models.Build(building.Kind, building.Level, detail, building.Id, GridConfig.Cell * SCALE, grid.Kind)
 			local facing = Grid.Facing(id, building.Turn)
 			local place = carrier
-				* CFrame.new(Grid.Place(id, building.Plot) * SCALE)
+				* CFrame.new(Grid.Stand(id, building.Kind, building.Plot, building.Turn) * SCALE)
 				* CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
 			for _, part in house:GetDescendants() do
 				if part:IsA("BasePart") then
@@ -229,7 +257,7 @@ local function scene(options)
 			extra = if ghost then extra else nil,
 		}
 	end
-	return { parts = list, counts = counts, views = views }
+	return { bright = true, parts = list, counts = counts, views = views }
 end
 
 local only = { table.unpack(process.args, 2) }
@@ -245,6 +273,10 @@ local makers = {
 	moss = { Level = 3, Detail = "Full", Moss = true, Paved = true },
 	mossLow = { Level = 1, Detail = "Block", Moss = true },
 	hills = { Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true },
+	hills3 = { Level = 3, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills2 = { Level = 2, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills1 = { Level = 1, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills0 = { Level = 0, Detail = "Simple", Moss = true, Bare = true, Paved = true },
 	full = { Level = 4, Detail = "Full", Paved = true },
 	-- What the player sees while building: the golem sits, the district in view is drawn best (cityview.luau)
 	city = { Level = 4, Detail = "Full", Moss = true, Paved = true, Pose = Rig.Poses.Sit, Shots = true },
@@ -268,6 +300,7 @@ for name, options in makers do
 end
 fs.writeDir(out)
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
+fs.writeFile(out .. "/meshes.json", serde.encode("json", Stage.Shapes(used)))
 for name, made in scenes do
 	local line = {}
 	for key, count in made.counts do

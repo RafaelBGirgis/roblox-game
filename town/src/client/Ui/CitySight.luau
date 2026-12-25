@@ -119,7 +119,7 @@ function CitySight.Lines(state: State, id: GridId, column: number, row: number, 
 	end
 	-- Along one line, cell by cell: `upright` runs over the rows between columns `at` and `at + 1`
 	local function run(at: number, upright: boolean)
-		local from: Vector3?, to: Vector3?, shelf = nil, nil, -1
+		local from: Vector3?, to: Vector3?, shelf, cells = nil, nil, -1, 0
 		local pale = math.abs(at + 0.5 - (if upright then column else row)) / reach
 		local function finish()
 			if from and to then
@@ -144,6 +144,25 @@ function CitySight.Lines(state: State, id: GridId, column: number, row: number, 
 				+ (if upright then Vector3.new(-side * half, 0, -half) else Vector3.new(-half, 0, -side * half))
 			local b = place
 				+ (if upright then Vector3.new(-side * half, 0, half) else Vector3.new(half, 0, -side * half))
+			if GridConfig.Mountains[id] then
+				-- On the slope itself: one line for as far as it climbs evenly
+				a = Vector3.new(a.X, Grid.Ground(id, a.X, a.Z), a.Z)
+				b = Vector3.new(b.X, Grid.Ground(id, b.X, b.Z), b.Z)
+				if from == nil or to == nil or cells == 0 then
+					finish()
+					from, cells = a, 1
+				else
+					local climbs = (to.Y - from.Y) / cells
+					if math.abs(b.Y - to.Y - climbs) > CELL * 0.15 then
+						finish()
+						from, cells = a, 1
+					else
+						cells += 1
+					end
+				end
+				to = b
+				continue
+			end
 			if from == nil or shelf ~= step or math.abs((from :: Vector3).Y - b.Y) > CELL * 0.2 then
 				finish()
 				from, shelf = a, step

@@ -15,7 +15,8 @@ export type Actions = {
 	Close: () -> (),
 }
 export type Line = { Text: string, Share: number?, Color: Color3 }
-export type Course = { Kind: string, Name: string, Text: string, Have: number, Cost: string, Can: boolean, Why: string? }
+export type Course =
+	{ Kind: string, Name: string, Text: string, Have: number, Cost: string, Can: boolean, Why: string? }
 
 type Shape = { any }
 

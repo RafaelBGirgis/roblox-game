@@ -1088,8 +1088,39 @@ local function playPlans()
 		end
 		return sum
 	end
-	-- A free place for a thing that the player can see and touch, away from the keys on the view
-	local function free(kind, taken, fromColumn)
+	-- A free place for a thing that the player can see and touch, away from the keys on the view. A phone shows few
+	-- cells, fewer still up a mountain, where the ground is nearer the eye: when all in view is taken, the player
+	-- slides the land with a finger, towards the middle of the deck, and looks again.
+	local free
+	local function slide(kind, taken, fromColumn, slides)
+		local room = City.Layout().Free
+		local middle = Vector2.new(room.X + room.W / 2 + 55, room.Y + room.H / 2)
+		local info = Grid.Of(ID)
+		local goal = pixel(ID, Grid.Cell(ID, info.Columns // 2, info.Rows // 2)) - middle
+		local way = goal.Unit * -math.min(goal.Magnitude, 60)
+		-- Two fingers: one alone would carry what is in hand
+		local fingers = {}
+		for index, from in { middle - Vector2.new(30, 0), middle + Vector2.new(30, 0) } do
+			fingers[index] = { Event = event(Enum.UserInputType.Touch, from), From = from }
+			input.InputBegan:Fire(fingers[index].Event, false)
+		end
+		frames(1)
+		for step = 1, 4 do
+			for _, finger in fingers do
+				local at = finger.From + way * step / 4
+				finger.Event.Position = Vector3.new(at.X, at.Y, 0)
+				input.InputChanged:Fire(finger.Event, false)
+			end
+			frames(1)
+		end
+		for _, finger in fingers do
+			finger.Event.UserInputState = Enum.UserInputState.End
+			input.InputEnded:Fire(finger.Event, false)
+		end
+		frames(30)
+		return free(kind, taken, fromColumn, slides + 1)
+	end
+	function free(kind, taken, fromColumn, slides)
 		local room = City.Layout().Free
 		local info = Grid.Of(ID)
 		for row = 3, info.Rows - 2 do
@@ -1114,7 +1145,7 @@ local function playPlans()
 				end
 			end
 		end
-		return nil
+		return if (slides or 0) < 3 then slide(kind, taken, fromColumn, slides or 0) else nil
 	end
 	-- Puts back what is in hand and closes any card, and leaves the view open
 	local function calm()
@@ -1224,7 +1255,11 @@ local function playPlans()
 	check(written("^3 planned$") ~= nil, "the key still says 3 planned")
 	check((drawn.Patch or 0) > 0, "the picture shows them")
 	calm()
-	same(marks("/Marks/Ring/Icon$") - signs, 3, "each plan has its sign on the land")
+	-- The view was slid to find room for them: from further away all three are in it again
+	Camera.Zoom(1.6)
+	frames(60)
+	local away = marks("/Marks/Ring/Icon$")
+	same(away, 3 + signs, "each plan has its sign on the land")
 	-- A tap on a plan opens its card
 	local victim = Planning.Plans(server)[2]
 	local seenAt = roof(ID, victim)
@@ -1896,7 +1931,7 @@ local function playCity()
 	local function boxOf(building)
 		local base = CityMath.Base(host, ID, 4)
 		local fit = CityConfig[building.Kind].Fit
-		local place = Grid.Place(ID, building.Plot)
+		local place = Grid.Stand(ID, building.Kind, building.Plot, building.Turn or 0)
 		local low, high = nil, nil
 		for corner = 0, 7 do
 			local at = place
@@ -2617,7 +2652,8 @@ local function play()
 						-- Turned, a cell is as wide as its longer side looks
 						wide = math.max(wide, (at - pixel(id, cell - Grid.Of(id).Columns)).Magnitude)
 					end
-					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) then
+					-- The level ring behind a peak is seen as flat as a slope
+					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) or GridConfig.Mountains[id] then
 						leastOnHill = math.min(leastOnHill, wide)
 					else
 						least = math.min(least, wide)
@@ -2631,7 +2667,9 @@ local function play()
 		)
 		same(wrong, 0, `cells of {id} a finger would miss`)
 		if deck then
-			check(#hidden < seen * 0.2, `a hill hides few cells of {id}: {#hidden} of {seen}`)
+			-- A mountain with a castle on its peak hides more of its far side
+			local most = if GridConfig.Mountains[id] then 0.3 else 0.2
+			check(#hidden < seen * most, `a hill hides few cells of {id}: {#hidden} of {seen}`)
 			-- Turned round, each of them can be hit
 			local turns = 0
 			for index = 1, #hidden, math.max(1, #hidden // 4) do

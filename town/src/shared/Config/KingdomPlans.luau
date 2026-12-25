@@ -6,25 +6,11 @@
 -- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): their ground is laid out like a deck's, with rock dug
 -- away first. Those plans stand below the caves' own.
 local GridConfig = require(script.Parent.GridConfig)
+local LotFinder = require(script.Parent.Parent.Sim.LotFinder)
 
-export type Stroke = {
-	Tool: "Dig" | "Road" | "Water" | "Wall",
-	Left: number,
-	Bottom: number,
-	Right: number,
-	Top: number,
-	For: string?, -- only when this grid is open: the way there
-}
-export type Lot = {
-	Column: number, -- the middle cell of a building on it: of the ground (deck) or the floor (cave)
-	Row: number,
-	W: number,
-	D: number, -- on a deck, or how high it is in a cave
-	Turn: number,
-	Water: boolean?, -- lies at the shore
-	Wall: boolean?, -- on a wall, where only a tower can stand
-}
-export type Stage = { Strokes: { Stroke }, Lots: { Lot } } -- lots of 1 x 1 are for lanterns, towers and trees
+export type Stroke = LotFinder.Stroke
+export type Lot = LotFinder.Lot
+export type Stage = LotFinder.Stage -- lots of 1 x 1 are for lanterns, towers and trees
 
 local function stroke(tool: any, left: number, bottom: number, right: number, top: number, to: string?): Stroke
 	return { Tool = tool, Left = left, Bottom = bottom, Right = right, Top = top, For = to }
@@ -40,7 +26,7 @@ end
 
 -- Lots side by side are written as letters: h a house (3 x 3), W a workshop (5 x 3), F a field or a wonder (5 x 5), l a
 -- lantern or a tree; a dot leaves one cell free.
-local SIZES = { h = { 3, 3 }, W = { 5, 3 }, F = { 5, 5 }, l = { 1, 1 } }
+local SIZES: { [string]: { number } } = { h = { 3, 3 }, W = { 5, 3 }, F = { 5, 5 }, l = { 1, 1 } }
 
 -- Along a street in this row, on its far side (1) or its near side (-1), from the column `left` on
 local function along(street: number, side: number, left: number, letters: string): { Lot }
@@ -83,6 +69,11 @@ local function hall(floor: number, high: number, left: number, letters: string):
 	return lots
 end
 
+local TASTE: { [string]: LotFinder.Taste } = {
+	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2.8, Apart = 2 },
+	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 3.2, Apart = 2 },
+}
+
 local function join(...: { Lot }): { Lot }
 	local all: { Lot } = {}
 	for _, lots in { ... } do
@@ -91,44 +82,52 @@ local function join(...: { Lot }): { Lot }
 	return all
 end
 
-local LeftShoulder: { Stage } = {
-	{ -- the high street, two big fields and a few houses
-		Strokes = { stroke("Road", 1, 18, 30, 18) },
-		Lots = join(along(18, 1, 1, "F F h l"), along(18, 1, 16, "W h h h l"), along(18, -1, 1, "h h h W")),
+-- Strokes and rings in the order in which they are painted
+local function streets(...: any): { Stroke }
+	local all: { Stroke } = {}
+	for _, item in { ... } do
+		if item.Tool then
+			table.insert(all, item)
+		else
+			table.move(item, 1, #item, #all + 1, all)
+		end
+	end
+	return all
+end
+
+local function wish(letter: string, count: number, water: boolean?): LotFinder.Wish
+	local size = SIZES[letter]
+	return { W = size[1], D = size[2], Count = count, Water = water }
+end
+
+-- The shoulders and the crown are mountains: their streets follow the outlines of the tiers (GridConfig.Mountains), and
+-- LotFinder looks for ground beside them where houses stand along the slope and not across it.
+-- A shoulder: a street round the summit and one round the foot, two rows of houses apart; lanes climb from one to
+-- the other and over the top, and straight streets run past the mountain on the flat ground before and behind it.
+local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
+	{ -- the high street over the top, and the street round the summit
+		Strokes = streets(LotFinder.Ring("LeftShoulder", "Road", 6, "In"), stroke("Road", 1, 18, 30, 18)),
+		Wishes = { wish("F", 2), wish("W", 2), wish("h", 7), wish("l", 2) },
 	},
-	{ -- a cross street, a second street behind the houses, a pond with a dock
-		Strokes = {
-			stroke("Road", 15, 1, 15, 34),
-			stroke("Road", 1, 25, 30, 25),
-			stroke("Water", 1, 27, 3, 30),
-		},
-		Lots = join(
-			along(18, -1, 16, "W W h . l"),
-			along(25, -1, 11, "h l"),
-			along(25, -1, 16, "h h h W l"),
-			along(25, 1, 7, "h W"),
-			along(25, 1, 16, "W h W . l"),
-			{ lot(5, 27, 3, 3, 0, true) }
+	{ -- the street round the foot, a lane across, a brook that runs down the slope to the rim, with a dock
+		Strokes = streets(
+			stroke("Water", 12, 27, 12, 34),
+			stroke("Road", 8, 31, 16, 31),
+			LotFinder.Ring("LeftShoulder", "Road", 2, "Out"),
+			stroke("Road", 16, 5, 16, 12),
+			stroke("Road", 16, 24, 16, 31)
 		),
+		Wishes = { wish("h", 1, true), wish("W", 5), wish("h", 8), wish("l", 4) },
 	},
-	{ -- streets to the front and to the back
-		Strokes = { stroke("Road", 1, 11, 30, 11), stroke("Road", 4, 32, 30, 32) },
-		Lots = join(
-			along(11, 1, 1, "W h h h"),
-			along(11, 1, 16, "h h h W l"),
-			along(11, -1, 1, "F F h l"),
-			along(11, -1, 16, "F F F"),
-			along(32, -1, 6, "h h h"),
-			along(32, -1, 16, "h W h h l"),
-			along(32, 1, 5, "l . . l . . l"),
-			along(32, 1, 17, "l . . l . . l")
-		),
+	{ -- behind the mountain
+		Strokes = streets(stroke("Road", 1, 31, 7, 31), stroke("Road", 17, 31, 30, 31)),
+		Wishes = { wish("F", 2), wish("W", 2), wish("h", 12), wish("l", 6) },
 	},
-	{ -- the last one, at the very front
-		Strokes = { stroke("Road", 1, 4, 30, 4) },
-		Lots = join(along(4, -1, 1, "h h h W"), along(4, -1, 16, "W h W l l"), along(4, 1, 11, "l . l")),
+	{ -- and before it
+		Strokes = streets(stroke("Road", 1, 5, 30, 5)),
+		Wishes = { wish("W", 2), wish("h", 10), wish("l", 6) },
 	},
-}
+}, TASTE.Shoulder)
 
 -- The other shoulder is the same, the other way round.
 local function mirrored(stages: { Stage }, columns: number): { Stage }
@@ -289,54 +288,34 @@ local Skull: { Stage } = {
 	},
 }
 
-local Crown: { Stage } = {
-	{ -- a castle: streets round the Keep, a wall with a gate, a moat, and the lane down from the gate
-		Strokes = {
-			stroke("Road", 9, 20, 26, 20),
-			stroke("Road", 13, 8, 13, 19),
-			stroke("Road", 23, 8, 23, 19),
-			stroke("Road", 14, 11, 22, 11),
-			stroke("Road", 18, 21, 18, 28),
-			stroke("Wall", 8, 7, 27, 7),
-			stroke("Wall", 8, 8, 8, 24),
-			stroke("Wall", 27, 8, 27, 24),
-			stroke("Wall", 9, 24, 17, 24),
-			stroke("Wall", 19, 24, 26, 24),
-			stroke("Water", 7, 6, 28, 6),
-			stroke("Water", 6, 6, 7, 26),
-			stroke("Water", 28, 6, 29, 26),
-			stroke("Water", 8, 25, 17, 26),
-			stroke("Water", 19, 25, 27, 26),
-		},
-		Lots = join(
-			{ lot(18, 16, 7, 7, 2), lot(18, 24, 3, 1, 0) },
-			{ tower(8, 20), tower(27, 20), tower(13, 7), tower(23, 7) },
-			along(20, 1, 9, "h h h"),
-			along(20, 1, 19, "h W"),
-			beside(13, -1, 8, "h h h h"),
-			beside(23, 1, 8, "h h h h"),
-			along(11, -1, 14, "l h W")
+-- The Keep on the summit, houses on the slope round it, and along the outer edge of the level fourth tier a moat with a wall
+-- right behind it. The lane from the Keep is painted last: it makes the gate and the bridge, and between them
+-- lies the way into the skull. Two streets end at the wall, where the towers stand.
+local GATE, BRIDGE = 26, 27 -- rows
+local MOAT = LotFinder.Ring("Crown", "Water", 4, "Out")
+local Crown: { Stage } = LotFinder.Stages("Crown", {
+	{
+		Strokes = streets(
+			MOAT,
+			LotFinder.Behind("Crown", "Wall", 4, MOAT),
+			stroke("Road", 13, 9, 13, GATE - 1),
+			stroke("Road", 21, 13, 21, GATE - 1),
+			stroke("Road", 20, 11, 20, 12),
+			stroke("Road", 13, 13, 21, 13),
+			stroke("Road", 13, 21, 21, 21),
+			stroke("Road", 18, 22, 18, BRIDGE)
 		),
-	},
-	{ -- the town before the walls, all the way round
-		Strokes = {
-			stroke("Road", 5, 28, 30, 28),
-			stroke("Road", 5, 6, 5, 27),
-			stroke("Road", 30, 6, 30, 27),
-			stroke("Road", 6, 5, 29, 5),
-			stroke("Road", 6, 6, 6, 6),
-			stroke("Road", 29, 6, 29, 6),
-		},
 		Lots = join(
-			along(28, 1, 8, "h h h l W h l"),
-			along(28, -1, 10, "l . . l . . l"),
-			along(28, -1, 20, "l . . l"),
-			beside(5, -1, 11, "h W h h"),
-			beside(30, 1, 11, "h h W h"),
-			along(5, -1, 11, "h h W h")
+			{ lot(17, 17, 7, 7, 2), lot(18, GATE, 3, 1, 0) },
+			{ tower(13, GATE), tower(21, GATE), tower(13, 8), tower(20, 10) }
 		),
+		Wishes = { wish("W", 2), wish("h", 13), wish("l", 5) },
 	},
-}
+	{ -- the town before the walls, along the quay all the way round
+		Strokes = streets(LotFinder.Ring("Crown", "Road", 3, "Out"), stroke("Road", 18, BRIDGE + 1, 18, BRIDGE + 1)),
+		Wishes = { wish("W", 4), wish("h", 18), wish("l", 10) },
+	},
+}, TASTE.Crown)
 
 -- Caverns. A Dig stroke only takes rock, so roads laid by an earlier stage stay.
 -- The chest: the road from the mouth is there from birth (column 24), the heart's hollow is columns 21..28, rows 19..26.

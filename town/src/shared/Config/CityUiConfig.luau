@@ -98,9 +98,9 @@ local CityUiConfig = {
 		-- Over hills the camera keeps its height; up a mountain it goes along (CityMath.Climb): from where the land, seen
 		-- as smoothly as a brush of SmoothCells paints it, is higher than HillMost, and within HillSoft more all the way
 		HillMost = 0.16,
-		HillFrom = 0.11,
+		HillFrom = 0.04,
 		HillSoft = 0.04,
-		SmoothCells = 3,
+		SmoothCells = 2,
 		SightMost = 0.7, -- a mountain may not stand in the way over this much of the way from the eye to its place
 		-- Over a mountain's brow the land can't stay under a finger. When that would hold the view back to less than
 		-- BrowLeast of a slide over level ground, it goes on by BrowSlide of it.
@@ -129,6 +129,7 @@ local CityUiConfig = {
 	NearShare = 0.5,
 	ShelfShare = 0.5, -- the same as NearShare, on terraces
 	ShelfRamp = 2, -- cells on either side of a terrace's brink over which the view climbs to the next one
+	MountainRamp = 2, -- cells on every side of a place whose heights run together for the view over a mountain
 	WholeShare = 0.8,
 	-- Opening a district: how wide its cells look, in layout pixels. On a deck the far ones are smaller than those in the
 	-- middle, and all are seen aslant.

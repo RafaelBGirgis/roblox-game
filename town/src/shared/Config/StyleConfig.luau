@@ -157,6 +157,9 @@ local StyleConfig = {
 	BuildStages = 6, -- how many times a building under construction changes its look
 
 	MostLean = 8, -- degrees a damaged building leans further as its health runs out
+	-- A building that was just finished springs into place: how much smaller it starts, how fast it swings (radians a
+	-- second) and calms down, how many do so at once, and up to how many parts
+	Pop = { Seconds = 0.55, Size = 0.42, Speed = 19, Calms = 7.5, Most = 5, MostParts = 60 },
 	HitFrom = 0.025, -- health lost at once that makes a building shake
 
 	-- Quality of the picture. `Level` is what the own town is drawn at (4 = everything, 3 = medium, 2 = low); `Near`

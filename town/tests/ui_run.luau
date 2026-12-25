@@ -25,6 +25,7 @@ local Words, Feed, Layout, CityMath = ui("CityWords"), ui("CityFeed"), ui("CityL
 local Strokes, Warn, Land = ui("CityStrokes"), ui("CityWarn"), ui("CityLand")
 local Kit = ui("Kit")
 local Grid = Loader.Require("src/shared/Grid.luau")
+local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
 local CityConfig, GoodsConfig, Requests, UiConfig =
 	config("CityConfig"), config("GoodsConfig"), config("KingdomRequestConfig"), config("CityUiConfig")
@@ -1512,7 +1513,7 @@ end
 
 do
 	for _, id in Grid.Ids do
-		local info, wrong = Grid.Of(id), 0
+		local info, wrong, hidden = Grid.Of(id), 0, 0
 		for cell = 1, Grid.Count(id) do
 			local place = Grid.Place(id, cell)
 			local from: any
@@ -1523,11 +1524,22 @@ do
 				from = place + Vector3.new(0.3, 5, if id == "Back" then 5 else -4)
 			end
 			local at = CityMath.Hit(id, from, (place - from).Unit, false)
-			if at == nil or CityMath.CellAt(id, at) ~= cell then
+			local met = if at then CityMath.CellAt(id, at) else nil
+			if met ~= cell and met and GridConfig.Mountains[id] and Grid.Place(id, met).Y > place.Y then
+				-- Behind the brow of a mountain: from this side the pointer meets the higher ground that hides the cell.
+				-- From above the cell itself is met
+				hidden += 1
+				from = place + Vector3.new(0.02, 5, -0.03)
+				at = CityMath.Hit(id, from, (place - from).Unit, false)
+				met = if at then CityMath.CellAt(id, at) else nil
+			end
+			if met ~= cell then
 				wrong += 1
 			end
 		end
 		same(wrong, 0, `cells missed on {id}`)
+		check(hidden < Grid.Count(id) / 4, `{id}: {hidden} cells lie behind a brow from the front`)
+		check(GridConfig.Mountains[id] ~= nil or hidden == 0, `{id}: cells are hidden without a mountain`)
 		-- Left on the screen is left on the land
 		local middle = Grid.Cell(id, math.ceil(info.Columns / 2), math.ceil(info.Rows / 2))
 		local yaw = UiConfig.Views[id].Yaw

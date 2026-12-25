@@ -6,14 +6,14 @@ local v = Vector3.new
 return table.freeze({
 	MassBelly1 = {
 		On = "LowerTorso",
-		At = v(-0.0232, -0.1578, -0.4447),
-		Size = v(2.8483, 1.9471, 2.7286),
+		At = v(-0.0232, -0.1578, -0.4465),
+		Size = v(2.8483, 1.9471, 2.725),
 		From = v(0.000, -0.200, -0.250),
 	}, -- 4200 triangles
 	MassHead1 = {
 		On = "Head",
-		At = v(0.0001, -0.1259, -1.0388),
-		Size = v(2.1833, 1.7328, 1.2753),
+		At = v(0.0001, -0.1262, -1.0419),
+		Size = v(2.1833, 1.7334, 1.2816),
 		From = v(0.000, -0.000, -0.650),
 	}, -- 4200 triangles
 	MassLeftArm1 = {
@@ -30,32 +30,32 @@ return table.freeze({
 	}, -- 3000 triangles
 	MassLeftArm3 = {
 		On = "LeftHand",
-		At = v(-0.695, -0.8235, -0.1557),
-		Size = v(2.0801, 1.526, 2.0373),
+		At = v(-0.6962, -0.8235, -0.1542),
+		Size = v(2.084, 1.526, 2.0402),
 		From = v(-0.351, -0.666, -0.114),
 	}, -- 3000 triangles
 	MassLeftLeg1 = {
 		On = "LeftUpperLeg",
-		At = v(-0.2748, -0.3684, 0.2185),
-		Size = v(1.5162, 1.0237, 1.2725),
+		At = v(-0.2741, -0.3684, 0.2185),
+		Size = v(1.5176, 1.0237, 1.2725),
 		From = v(-0.128, -0.217, 0.261),
 	}, -- 1800 triangles
 	MassLeftLeg2 = {
 		On = "LeftLowerLeg",
-		At = v(-0.3749, -0.1427, -0.0868),
-		Size = v(1.7785, 1.3674, 1.9275),
+		At = v(-0.3766, -0.1434, -0.0868),
+		Size = v(1.77, 1.3636, 1.9275),
 		From = v(-0.162, -0.145, -0.148),
 	}, -- 3000 triangles
 	MassLeftLeg3 = {
 		On = "LeftFoot",
-		At = v(-0.3862, 0.0474, -0.2858),
-		Size = v(1.7584, 0.518, 2.2864),
+		At = v(-0.386, 0.0478, -0.2858),
+		Size = v(1.7588, 0.5172, 2.2864),
 		From = v(-0.193, 0.025, -0.211),
 	}, -- 3000 triangles
 	MassRightArm1 = {
 		On = "RightUpperArm",
-		At = v(0.4941, -0.2715, -0.0074),
-		Size = v(1.6707, 1.1351, 1.5756),
+		At = v(0.4933, -0.2707, -0.0075),
+		Size = v(1.6722, 1.1368, 1.5753),
 		From = v(0.305, -0.005, -0.025),
 	}, -- 1800 triangles
 	MassRightArm2 = {
@@ -66,20 +66,20 @@ return table.freeze({
 	}, -- 3000 triangles
 	MassRightArm3 = {
 		On = "RightHand",
-		At = v(0.6995, -0.8377, -0.1454),
-		Size = v(1.9907, 1.5337, 2.0055),
+		At = v(0.6995, -0.8386, -0.1454),
+		Size = v(1.9907, 1.5354, 2.0055),
 		From = v(0.313, -0.655, -0.106),
 	}, -- 3000 triangles
 	MassRightLeg1 = {
 		On = "RightUpperLeg",
-		At = v(0.2635, -0.3235, 0.2433),
-		Size = v(1.4251, 0.9672, 1.2626),
+		At = v(0.2635, -0.3235, 0.2426),
+		Size = v(1.4251, 0.9672, 1.264),
 		From = v(0.110, -0.236, 0.305),
 	}, -- 1800 triangles
 	MassRightLeg2 = {
 		On = "RightLowerLeg",
-		At = v(0.3482, -0.1562, -0.1278),
-		Size = v(1.7274, 1.2818, 1.8849),
+		At = v(0.3482, -0.1561, -0.1266),
+		Size = v(1.7274, 1.2822, 1.8826),
 		From = v(0.124, -0.153, -0.137),
 	}, -- 3000 triangles
 	MassRightLeg3 = {

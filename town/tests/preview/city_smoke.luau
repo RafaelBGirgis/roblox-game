@@ -2,11 +2,14 @@
 -- where, patches, painting, damage, building, growing, respawning, picking and ghosts, with times. It also writes what the
 -- renderer has put into the world from several cameras to scenes.json, for city.mjs.
 --   lune run tests/preview/city_smoke.luau [out folder]
+-- The mountains begin without their meshes, which arrive after the first picture; PARTS=1 goes on without them.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local serde = require("@lune/serde")
+local Stage = require("./mesh_stage")
+Stage.Install(require("../roblox_loader"), {})
 local Rig = require("./golem_rig")
 local Maps = require("./land_maps")
 
@@ -262,6 +265,27 @@ Renderer.SetQuality("High")
 look(table.unpack(FRONT))
 Renderer.SetState(host, state)
 run(4)
+
+-- The meshes of the mountains arrive: they are drawn again by themselves, each as one part
+if not process.env.PARTS then
+	local function grounds()
+		local meshes = 0
+		for _, part in towns:FindFirstChild(`City_{ME}`):GetDescendants() do
+			local name = part:GetAttribute("Mesh")
+			if name == "LandMountains/LeftShoulder" or name == "LandMountains/Crown" then
+				meshes += 1
+			end
+		end
+		return meshes, count(ME)
+	end
+	local meshes, before = grounds()
+	assert(meshes == 0, "no mesh is there yet")
+	Stage.Arrive("LandMountains")
+	run(4)
+	local arrived, after = grounds()
+	assert(arrived == 2, `{arrived} of 2 mountains were drawn again when their meshes came`)
+	print(`the mountains' meshes arrived: {before} parts before, {after} after`)
+end
 
 local function check(label, id)
 	local real = count(id or ME)
@@ -546,18 +570,54 @@ local grid, cell = pick("LeftShoulder", cellNear("LeftShoulder", 12, 20, "."))
 print("picked", grid, if cell then Grid.At(grid, cell) else nil)
 look(Vector3.new(-6, 22, -6), Vector3.new(-5.4, 0.8, 0))
 run(1)
-local wrong = 0
+-- On a mountain a cell may lie behind the slope before it: then the line from the eye meets that first, and exactly the
+-- cell it meets there has to be picked. Worked out here by walking along the line.
+local function meets(id, cell)
+	local config = GridConfig.Grids[id]
+	local up = Renderer.CellCFrame(host, id, 1).UpVector
+	-- Three cells give the deck's own axes, one cell long, in studs
+	local function flat(each)
+		return Renderer.CellCFrame(host, id, each).Position - up * (Grid.Rise(id, Grid.At(id, each)) * SCALE)
+	end
+	local a = Grid.Cell(id, config.Columns // 2, config.Rows // 2)
+	local origin = flat(a)
+	local x, z = flat(a + 1) - origin, flat(a + config.Columns) - origin
+	local column0, row0 = Grid.At(id, a)
+	local eye = camera.CFrame.Position
+	local target = Renderer.CellCFrame(host, id, cell).Position
+	local count = 1500
+	for index = 0, count do
+		local place = eye:Lerp(target, index / count) - origin
+		local column, row = column0 + place:Dot(x) / x:Dot(x), row0 + place:Dot(z) / z:Dot(z)
+		local c, r = math.floor(column + 0.5), math.floor(row + 0.5)
+		if c >= 1 and c <= config.Columns and r >= 1 and r <= config.Rows then
+			local here = Grid.Cell(id, c, r)
+			if
+				here ~= cell
+				and string.sub(Grid.Start(id), here, here) ~= "x"
+				and place:Dot(up) / SCALE < Grid.Rise(id, column, row) - 1e-4
+			then
+				return here
+			end
+		end
+	end
+	return cell
+end
+local wrong, hidden = 0, 0
 for _, id in { "LeftShoulder", "Crown" } do
 	for each = 1, Grid.Count(id) do
 		if string.sub(Grid.Start(id), each, each) ~= "x" and Grid.BuildingAt(id, state.Buildings, each) == nil then
 			local found, there, building = pick(id, each)
-			if building == nil and (found ~= id or there ~= each) then
+			local expected = meets(id, each)
+			hidden += if expected ~= each then 1 else 0
+			if building == nil and (found ~= id or there ~= expected) then
 				wrong += 1
 			end
 		end
 	end
 end
-assert(wrong < 60, `{wrong} cells were picked wrongly`) -- some lie behind the head's rim
+print(`picking every free cell of two mountains: {wrong} wrong, {hidden} of them lie behind the slope`)
+assert(wrong < 10, `{wrong} cells were picked wrongly`) -- some lie behind the head's rim
 local _, _, building = pick("LeftShoulder", neighbour.Plot, 0.3)
 assert(building == neighbour.Id, "a building is picked")
 look(Vector3.new(0, -4, -20), Vector3.new(0, -4, 0))
@@ -616,6 +676,94 @@ host = makeHost(ME, 0)
 Renderer.SetState(host, state)
 run(4)
 check("after respawning")
+
+-- A sculpted golem ---------------------------------------------------------------------------------------------------------
+
+-- Its shell comes later than the first picture of the land and brings its own rock under the decks: then the land draws
+-- itself again without earth, boulders and drips. Grass, roads and the meadow over the rim (lips) stay as they are.
+do
+	local DeckLand = Loader.Require("src/client/City/DeckLand.luau")
+	local Kit = Loader.Require("src/client/Town/Kit.luau")
+	local SKIRT = { earth = true, rim = true, moss = true, hair = true, roots = true }
+	-- Parts of a deck by the first letters of their keys
+	local function kinds(id, level, sculpted, meshed)
+		local b = Kit.Sketch()
+		DeckLand.Draw(b, {
+			Id = id,
+			Cells = state.Land[id].Cells,
+			Found = "",
+			TownId = ME,
+			Taken = {},
+			Paved = true,
+			Stands = {},
+			Sculpted = sculpted,
+			Meshed = meshed,
+		}, level)
+		local found = {}
+		for _, spec in b.Specs do
+			local kind = string.match(spec.Key, "^%a+")
+			found[kind] = (found[kind] or 0) + 1
+		end
+		return found
+	end
+	local skirts = {}
+	for _, id in { "LeftShoulder", "RightShoulder", "Crown", "Back" } do
+		skirts[id] = {}
+		for level = 1, 4 do
+			local plain, bare = kinds(id, level, false), kinds(id, level, true)
+			local gone = 0
+			for kind, number in plain do
+				if SKIRT[kind] then
+					assert(bare[kind] == nil, `{id}, level {level}: a sculpted golem still has {kind}`)
+					gone += number
+				else
+					assert(bare[kind] == number, `{id}, level {level}: {bare[kind] or 0} of {number} {kind} are left`)
+				end
+			end
+			assert(
+				gone > 0 and plain.root and (plain.g or plain.slabs) and (level < 2 or plain.lip),
+				`{id}, level {level}: too little`
+			)
+			-- With its mesh a mountain is that one part, whatever golem is under it
+			if GridConfig.Mountains[id] then
+				local meshed, under = kinds(id, level, false, true), kinds(id, level, true, true)
+				assert(under.earth == nil, `{id}, level {level}: earth in a sculpted golem`)
+				for kind in { slabs = 1, base = 1, lip = 1, rim = 1, moss = 1, hair = 1, roots = 1 } do
+					assert(meshed[kind] == nil and under[kind] == nil, `{id}, level {level}: {kind} beside the mesh`)
+				end
+				assert(meshed.land == 1 and under.land == 1 and meshed.root == 1, `{id}, level {level}: one mesh`)
+			end
+			skirts[id][level] = gone
+			if GridConfig.Mountains[id] and not process.env.PARTS then
+				skirts[id][level] = kinds(id, level, false, true).earth
+			end
+		end
+	end
+	-- The renderer notices the shell by itself
+	for _, id in { "LeftShoulder", "Crown" } do
+		host.Golem:SetAttribute("Sculpted", nil)
+		Renderer.SetFocus(id)
+		run(4)
+		local before = parts(id)
+		host.Golem:SetAttribute("Sculpted", true)
+		run(1)
+		local after = parts(id)
+		local gone, new = 0, 0
+		for key, number in before do
+			gone += math.max(0, number - (after[key] or 0))
+		end
+		for key, number in after do
+			new += math.max(0, number - (before[key] or 0))
+		end
+		assert(new == 0, `{id}: {new} parts look different under a sculpted shell`)
+		assert(table.find(skirts[id], gone), `{id}: {gone} parts went under a sculpted shell`)
+		print(`{id} under a sculpted shell: {gone} parts of earth, boulders and drips went, nothing else changed`)
+	end
+	check("under a sculpted shell")
+	host.Golem:SetAttribute("Sculpted", nil)
+	Renderer.SetFocus(nil)
+	run(3)
+end
 
 -- Other golems ---------------------------------------------------------------------------------------------------------------
 
@@ -711,7 +859,7 @@ do
 	end
 
 	-- The share of the looks at level water that show water, the cells that show none, and what hides the most
-	local function showing(state, kind, id, level)
+	local function showing(state, kind, id, level, meshed)
 		local grid = GridConfig.Grids[id]
 		local taken = {}
 		for cell, building in Grid.Owner(id, state.Buildings) do
@@ -727,19 +875,39 @@ do
 			Taken = taken,
 			Paved = false,
 			Stands = {},
+			Meshed = meshed,
 		}, level)
 		local solids = table.clone(stonesOf(kind, id))
 		for _, spec in b.Specs do
 			-- Not what stands tall on the land (DeckLand's keys "v": what grows, "m" and "t": walls and their towers): a
 			-- tree or a tower may stand before a stream
 			local grown = string.find(spec.Key or "", "^[vt]%d") ~= nil
-				or string.find(spec.Key or "", "^m[XZ]%d") ~= nil
+				or string.find(spec.Key or "", "^m[XZq]?%d") ~= nil
 			if spec.Level <= level and (spec.Until == nil or spec.Until >= level) and not grown then
 				-- Ripples and water lilies (keys "r") lie on it
 				local water = spec.Tag == "Water"
 					or wet[tostring(spec.Color)] == true
 					or string.find(spec.Key or "", "^r%d") ~= nil
 				local round = spec.Shape == "Ball" or spec.Shape == "Ellipsoid"
+				local size, name = spec.Size, spec.Key or "land"
+				local mesh = tostring(spec.Shape)
+				if mesh == id then
+					continue -- the slope itself: looked at below, by Grid.Rise
+				elseif string.find(mesh, "^Stream") then
+					-- A mesh of water between two banks
+					local look = LandStyle.Mountain
+					local wide = look.StreamWide * GridConfig.Cell
+					local top = look.WaterTop - (look.StreamOver - size.Y / 2)
+					local deep = top + size.Y / 2
+					local flat = Vector3.new(wide, deep, size.Z)
+					table.insert(solids, solid(spec.At * CFrame.new(0, top - deep / 2, 0), flat, false, true, name))
+					local bank = Vector3.new(0.1 * GridConfig.Cell, size.Y, size.Z) -- its crest
+					for side = -1, 1, 2 do
+						local at = spec.At * CFrame.new(side * (wide / 2 + look.BankOut * GridConfig.Cell), 0, 0)
+						table.insert(solids, solid(at, bank, false, false, `{name} bank`))
+					end
+					continue
+				end
 				table.insert(solids, solid(spec.At, spec.Size, round, water, spec.Key or "land"))
 			end
 		end
@@ -747,18 +915,49 @@ do
 		local yaw, pitch = math.rad(view.Yaw), math.rad(view.Pitch)
 		local way = -Vector3.new(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
 		local looks, seen, blind, hiders = 0, 0, {}, {}
+		local hidden, strange = 0, 0
 		for cell = 1, Grid.Count(id) do
 			if string.sub(state.Land[id].Cells, cell, cell) ~= "w" or Grid.OnHill(id, cell) then
 				continue
 			end
 			local column, row = Grid.At(id, cell)
 			local any = false
-			for _, by in { { 0, 0 }, { -0.3, 0 }, { 0.3, 0 }, { 0, -0.3 }, { 0, 0.3 } } do
+			-- The last four are only for a cell that shows none at the others: round a bend the stream goes past its middle
+			local five = { { 0, 0 }, { -0.3, 0 }, { 0.3, 0 }, { 0, -0.3 }, { 0, 0.3 } }
+			local corners = { { -0.28, -0.28 }, { 0.28, -0.28 }, { -0.28, 0.28 }, { 0.28, 0.28 } }
+			for index = 1, 9 do
+				local by = five[index] or corners[index - 5]
+				if index > 5 and any then
+					break
+				end
 				local place = Vector3.new(
 					(column + by[1] - (grid.Columns + 1) / 2) * GridConfig.Cell,
-					LandStyle.WaterTop,
+					-- The water's surface: on a mountain it lies on the slope
+					if GridConfig.Mountains[id]
+						then Grid.Rise(id, column + by[1], row + by[2]) + LandStyle.Mountain.WaterTop
+						else LandStyle.WaterTop + Grid.Rise(id, column, row),
 					(row + by[2] - (grid.Rows + 1) / 2) * GridConfig.Cell
 				)
+				-- Not from behind the mountain (Grid.Rise): that hides it from this camera, whatever is drawn. Everything
+				-- else must show: nothing that DeckLand adds to the slope may hide water.
+				local behind = false
+				for back = 1, 160 do
+					local at = place - way * (back * GridConfig.Cell * 0.1)
+					local c = at.X / GridConfig.Cell + (grid.Columns + 1) / 2
+					local r = at.Z / GridConfig.Cell + (grid.Rows + 1) / 2
+					if
+						math.max(math.abs(c - column), math.abs(r - row)) > 0.5
+						and at.Y < Grid.Rise(id, c, r) - 1e-4
+					then
+						behind = true
+						break
+					end
+				end
+				if behind then
+					hidden += if index > 5 then 0 else 1
+					any = true
+					continue
+				end
 				local from = place - way * 2
 				local nearest, first = math.huge, nil
 				for _, one in solids do
@@ -773,6 +972,10 @@ do
 						nearest, first = far, one
 					end
 				end
+				if index > 5 then
+					any = first ~= nil and first.Water
+					continue
+				end
 				looks += 1
 				if first and first.Water then
 					seen += 1
@@ -780,6 +983,8 @@ do
 				else
 					local name = if first then string.match(first.Name, "^%a[%a' ]*") or first.Name else "nothing"
 					hiders[name] = (hiders[name] or 0) + 1
+					-- Its own water's banks (keys "w", "b" and "c") are the shape of a stream; the rest has no business there
+					strange += if name == "w" or name == "b" or name == "c" then 0 else 1
 				end
 			end
 			if not any then
@@ -792,32 +997,51 @@ do
 				worst, most = name, times
 			end
 		end
-		return if looks > 0 then seen / looks else 1, blind, `{worst} hides {most} of {looks}`
+		return if looks > 0 then seen / looks else 1,
+			blind,
+			`{worst} hides {most} of {looks}`,
+			hidden,
+			looks + hidden,
+			strange / math.max(looks, 1)
 	end
 
 	local narrow = Maps.State(Grid, CityConfig, Maps.Moat(1))
 	local broad = Maps.State(Grid, CityConfig, Maps.Full)
-	local cases = {}
+	local cases = {} -- a stream bends round corners, so some places in its cells are its own bank
 	for level = 1, 4 do
-		table.insert(cases, { State = narrow, Kind = "Fieldstone", Level = level, Least = 0.8, Name = "one cell wide" })
+		table.insert(
+			cases,
+			{ State = narrow, Kind = "Fieldstone", Level = level, Least = 0.55, Name = "one cell wide" }
+		)
 	end
 	for kind in Rig.Config.Kinds do
-		table.insert(cases, { State = narrow, Kind = kind, Level = 3, Least = 0.8, Name = "one cell wide" })
+		table.insert(cases, { State = narrow, Kind = kind, Level = 3, Least = 0.55, Name = "one cell wide" })
 		-- Broad water has a broad bank, and its corners are cut further
 		table.insert(cases, { State = broad, Kind = kind, Level = 4, Least = 0.6, Name = "a grown kingdom" })
 	end
-	local lowest = 1
+	for _, case in table.clone(cases) do
+		local other = table.clone(case)
+		other.Meshed, other.Name = true, `{case.Name}, sculpted`
+		table.insert(cases, other)
+	end
+	local lowest, behindMost = 1, 0
 	for _, case in cases do
 		for _, id in { "Crown", "LeftShoulder", "RightShoulder" } do
-			local share, blind, why = showing(case.State, case.Kind, id, case.Level)
+			local share, blind, why, hidden, all, strange = showing(case.State, case.Kind, id, case.Level, case.Meshed)
+			behindMost = math.max(behindMost, hidden / math.max(all, 1))
 			local label = `{case.Name}, {case.Kind}, level {case.Level}, {id}`
 			assert(
 				share >= case.Least,
 				string.format("%s: water shows in %.0f%% of its places (%s)", label, share * 100, why)
 			)
-			-- In broad water a cut corner may cover a whole cell
+			assert(strange <= 0.12, string.format("%s: other land covers %.0f%% of the water", label, strange * 100))
+			-- From afar the pieces are long, and a bank on the far side of the mountain may cover a cell or two behind it.
+			-- In broad water a cut corner may cover a whole cell. A sculpted slope has no steps for a stream to lie in, so where
+			-- a road crosses it, seen from further off, the banks of the two cells beside the bridge may meet over it
 			assert(
-				case.State ~= narrow or #blind == 0,
+				case.State ~= narrow
+					or #blind
+						<= (if case.Level < 2 then 4 elseif not case.Meshed then 0 elseif case.Level == 2 then 2 else 1),
 				`{label}: no water shows in {#blind} cells: {table.concat(blind, " ", 1, math.min(#blind, 8))} ({why})`
 			)
 			lowest = math.min(lowest, share)
@@ -827,6 +1051,7 @@ do
 		end
 	end
 	print(string.format("water shows from the building camera: %.0f%% of every stream's places at least", lowest * 100))
+	print(string.format("  not counted: places behind the slope, %.0f%% of a deck's water at most", behindMost * 100))
 end
 
 if out then

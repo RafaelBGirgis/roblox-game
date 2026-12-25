@@ -4,7 +4,7 @@ local Types = require(script.Parent.DeepTypes)
 
 local rgb = Color3.fromRGB
 
-local POP, WHOOSH, COINS, LEVEL_UP = 140323850218372, 138890894929151, 135483737426662, 112485797063762
+local POP, WHOOSH, COINS, LEVEL_UP = 9119669065, 9120716870, 9113849651, 9125635426
 
 local SPORE = rgb(170, 255, 190)
 
@@ -247,7 +247,7 @@ local Sounds = {
 	GlowcapChime = {
 		Layers = {
 			{ Id = COINS, Volume = 0.16, Speed = 1.7 },
-			{ Id = LEVEL_UP, Volume = 0.08, Speed = 1.9, Delay = 0.12 },
+			{ Id = LEVEL_UP, Volume = 0.16, Speed = 1.9, Delay = 0.12 },
 		},
 		Vary = 0.2,
 		Rest = 0.5,
