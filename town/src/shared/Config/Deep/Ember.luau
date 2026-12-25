@@ -4,11 +4,13 @@ local Types = require(script.Parent.DeepTypes)
 
 local rgb = Color3.fromRGB
 
+local POP, WHOOSH, SHIELD, CLICK = 140323850218372, 138890894929151, 135542215299934, 88442833509532
+
 local Mobs: { [string]: Types.MobKind } = {
 	Hollowheart = {
 		Name = "Hollowheart",
 		Text = "A golem whose heart went out.",
-		Health = 900,
+		Health = 1900,
 		Speed = 24,
 		Radius = 13,
 		Height = 38,
@@ -36,38 +38,144 @@ local Mobs: { [string]: Types.MobKind } = {
 				Length = 125,
 				Push = 100,
 			},
+			-- What is left of its fire, in three streaks
+			{
+				Look = "HollowFlame",
+				Like = "Line",
+				Damage = 18,
+				Warning = 1.3,
+				Rest = 1.8,
+				Range = 95,
+				Radius = 8,
+				Length = 120,
+				Fan = { Count = 3, Degrees = 32 },
+				Stay = { Seconds = 3, Every = 0.5, Share = 0.2 },
+				Push = 30,
+			},
 		},
 		Pack = { 1, 1 },
 		Firm = true,
 		Boss = true,
+		Find = 1,
 		Color = rgb(58, 52, 66),
 		Glow = rgb(255, 70, 90),
 	},
 }
 
+Mobs.Cinderling = {
+	Name = "Cinderling",
+	Text = "Runs up and pops into fire. Step back when it falls.",
+	Health = 18,
+	Speed = 50,
+	Radius = 4,
+	Height = 8,
+	Loot = { Coal = 0.7 },
+	Attacks = {
+		{ Look = "Lunge", Damage = 7, Warning = 0.6, Rest = 1.2, Range = 18, Radius = 5, Length = 24, Push = 20 },
+	},
+	Bursts = {
+		Look = "CinderBurst",
+		Like = "Slam",
+		Damage = 9,
+		Warning = 0.9,
+		Rest = 0,
+		Range = 0,
+		Radius = 13,
+		Stay = { Seconds = 3, Every = 0.5, Share = 0.25 },
+		Push = 20,
+		Foes = 14,
+	},
+	Pack = { 2, 3 },
+	Color = rgb(64, 44, 44),
+	Glow = rgb(255, 150, 60),
+}
+
+Mobs.Slaghulk = {
+	Name = "Slaghulk",
+	Text = "A shield of slag in front. Hit it from behind, or when it rests.",
+	Health = 170,
+	Speed = 18,
+	Radius = 9,
+	Height = 22,
+	Loot = { Ore = 4, Gems = 0.5 },
+	Attacks = {
+		{
+			Look = "SlagSlam",
+			Like = "Slam",
+			Damage = 28,
+			Warning = 1.2,
+			Rest = 2.2,
+			Range = 16,
+			Radius = 24,
+			Push = 80,
+		},
+		{
+			Look = "SlagLine",
+			Like = "Line",
+			Damage = 24,
+			Warning = 1.2,
+			Rest = 2.4,
+			Range = 70,
+			Radius = 8,
+			Length = 90,
+			Push = 60,
+		},
+	},
+	Pack = { 1, 1 },
+	Firm = true,
+	Shield = 0.3,
+	Color = rgb(70, 62, 66),
+	Glow = rgb(255, 120, 50),
+}
+
 local Veins: { [string]: Types.VeinKind } = {}
+
+local Sounds = {
+	EmberHiss = {
+		Layers = { { Id = WHOOSH, Volume = 0.5, Speed = 0.5 }, { Id = POP, Volume = 0.2, Speed = 0.5, Delay = 0.05 } },
+		Vary = 0.1,
+		Rest = 0.15,
+	},
+	EmberClang = {
+		Layers = { { Id = SHIELD, Volume = 0.45, Speed = 0.5 }, { Id = POP, Volume = 0.3, Speed = 0.4, Delay = 0.03 } },
+		Vary = 0.1,
+		Rest = 0.15,
+	},
+	EmberPuff = { Layers = { { Id = POP, Volume = 0.4, Speed = 0.55 } }, Vary = 0.15, Rest = 0.1 },
+	EmberChain = {
+		Layers = { { Id = CLICK, Volume = 0.25, Speed = 0.6 }, { Id = CLICK, Volume = 0.2, Speed = 0.5, Delay = 0.18 } },
+		Vary = 0.15,
+		Rest = 0.3,
+	},
+}
 
 local Level: Types.Level = {
 	Key = "Ember",
 	Name = "The Last Ember",
-	Text = "Great geodes, and what guards them.",
+	Text = "The dead forge where golems were made.",
 	Rooms = 8,
 	Veins = { RichOre = 10, Gems = 15, Geode = 5 },
 	Mobs = {
-		{ Kind = "Gnawling", Share = 0.8, From = 0 },
-		{ Kind = "Spitcap", Share = 0.8, From = 0 },
-		{ Kind = "Grumblehide", Share = 1, From = 0 },
+		{ Kind = "Gnawling", Share = 0.5, From = 0 },
+		{ Kind = "Spitcap", Share = 0.6, From = 0 },
+		{ Kind = "Cinderling", Share = 0.7, From = 0 },
+		{ Kind = "Grumblehide", Share = 0.45, From = 0 },
+		{ Kind = "Slaghulk", Share = 0.55, From = 1 },
 	},
 	Hidden = 6,
 	Fierce = 3.7,
 	Tough = 3.8,
 	Rock = rgb(78, 52, 54),
 	Floor = rgb(60, 42, 44),
+	Wall = Enum.Material.Basalt,
+	Ground = Enum.Material.CrackedLava,
 	Glow = rgb(255, 96, 72),
 	Fog = rgb(34, 10, 12),
 	Ambient = rgb(132, 96, 92),
 	Sight = 230,
 	Boss = "Hollowheart",
+	ArenaRadius = 8.5,
+	Calls = "Cinderling",
 	Hazards = {
 		{
 			Name = "Cave-in",
@@ -86,11 +194,87 @@ local Level: Types.Level = {
 				Push = 0,
 			},
 		},
+		{
+			Name = "Fire Vent",
+			Where = "Place",
+			Count = 8,
+			Every = { 5, 9 },
+			Attack = {
+				Look = "FireVent",
+				Like = "Slam",
+				Damage = 12,
+				Warning = 1.3,
+				Rest = 0,
+				Range = 0,
+				Radius = 12,
+				Stay = { Seconds = 2.5, Every = 0.5, Share = 0.3 },
+				Push = 0,
+				Foes = 40,
+			},
+		},
 	},
-	Sites = {},
-	Nook = nil,
-	Finds = {},
-	Reward = { Name = "", Text = "", Stat = "Health", Share = 0 },
+	Sites = {
+		ColdForge = {
+			Name = "Cold Forge",
+			Text = "The forge burns again. Its warmth mends you.",
+			Where = "Hall",
+			Count = 3,
+			Size = 18,
+			Toughness = 200,
+			Back = 240,
+			Does = { Kind = "Heal", Radius = 60, Share = 0.35 },
+			All = {
+				Within = 130,
+				Text = "All three forges burn! The Deep grows quiet.",
+				Does = { Kind = "Calm", Radius = 90, Steps = 3 },
+				Find = 2,
+			},
+		},
+		QuenchBarrel = {
+			Name = "Quench Barrel",
+			Text = "Steam everywhere! The monsters can't see.",
+			Where = "Wall",
+			Count = 4,
+			Size = 11,
+			Toughness = 130,
+			Back = 150,
+			Does = { Kind = "Stun", Radius = 55, Seconds = 4 },
+		},
+		FirstMould = {
+			Name = "The First Mould",
+			Text = "The very first golem was made here.",
+			Where = "Nook",
+			Count = 1,
+			Size = 20,
+			Toughness = 210,
+			Does = { Kind = "Loot", Loot = { Gems = 6, Ore = 10 } },
+			Find = 3,
+		},
+		HalfGolem = {
+			Name = "Unfinished Golem",
+			Text = "It never woke up.",
+			Where = "Wall",
+			Count = 2,
+			Size = 16,
+			Does = { Kind = "None" },
+		},
+		BrokenAnvil = {
+			Name = "Broken Anvil",
+			Text = "Split in two by a mighty blow.",
+			Where = "Arena",
+			Count = 2,
+			Size = 14,
+			Does = { Kind = "None" },
+		},
+	},
+	Nook = { Toughness = 260, Text = "The wall breaks. Behind it: an old, old workshop." },
+	Finds = {
+		{ Name = "Hollow Heartstone", Text = "The cold heart of the last guardian." },
+		{ Name = "Forge Spark", Text = "A spark from three forges lit together." },
+		{ Name = "First Mould Shard", Text = "A piece of the mould of the very first golem." },
+	},
+	Reward = { Name = "Ember Fist", Text = "Your fists glow like the forge.", Stat = "Fist", Share = 0.1 },
+	Air = { Color = rgb(255, 150, 90), Size = 0.7, Rate = 16, Rise = -6, Glow = 0.7 },
 }
 
-return table.freeze({ Level = Level, Mobs = Mobs, Veins = Veins, Sounds = {} })
+return table.freeze({ Level = Level, Mobs = Mobs, Veins = Veins, Sounds = Sounds })
