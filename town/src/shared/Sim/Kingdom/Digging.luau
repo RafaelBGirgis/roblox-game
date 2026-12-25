@@ -50,9 +50,9 @@ local function toil(townId: number, grid: GridId, cell: number): number
 	return (1 + (DIG.Limb - 1) * math.min(1, away / DIG.FarCells)) * rock
 end
 
--- Cells a second, as things are now, at this cell
-local function rateAt(state: KingdomState, grid: GridId, cell: number): number
-	if state.Totals.Dug < DIG.QuickCells then
+-- Cells a second, as things are now, at this cell. The quick start of a new town is for its first rooms, not for ceilings.
+local function rateAt(state: KingdomState, grid: GridId, cell: number, raise: boolean?): number
+	if not raise and state.Totals.Dug < DIG.QuickCells then
 		return DIG.QuickRate
 	end
 	local free = 0
@@ -541,7 +541,7 @@ local function stepNooks(state: KingdomState, memory: Core.Memory, dt: number, e
 	memory.DigLook -= dt
 	local at = state.Digging
 	if at then
-		local rate = rateAt(state, at.Grid, at.Cell)
+		local rate = rateAt(state, at.Grid, at.Cell, at.Raise)
 		state.DigRate = round(rate)
 		memory.DigWork += rate * dt
 		if at.Nook then

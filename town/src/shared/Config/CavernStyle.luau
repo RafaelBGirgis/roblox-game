@@ -167,9 +167,9 @@ local CavernStyle = {
 		RibWide = 0.62,
 		Iron = rgb(70, 58, 56),
 		Ring = 2.4, -- the glowing ring on the floor under it, across
-		Light = { Range = 60, Brightness = 3.2 }, -- Range in studs
+		Light = { Range = 60, Brightness = 1.7 }, -- Range in studs; more burns out the floor of a small hollow
 		Warm = rgb(255, 170, 96), -- the heart's glow leans towards this, so that the light is warm
-		WarmShare = 0.35,
+		WarmShare = 0.2,
 	},
 
 	-- Lamps along the roads
