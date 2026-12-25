@@ -7,10 +7,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local DeedConfig = require(Shared.Config.DeedConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Land = require(Shared.World.Land)
+local MomentRules = require(Shared.MomentRules)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
@@ -18,6 +20,7 @@ local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local Feel = require(Ui.Feel)
+local MapGuide = require(Ui.MapGuide)
 local MapLayout = require(Ui.MapLayout)
 local MapView = require(Ui.MapView)
 local Screen = require(Ui.Screen)
@@ -26,6 +29,7 @@ local CLIENT = TravelConfig.Client
 local ANSWER_SECONDS = 3 -- how long the key waits for the server
 local DOOR = "DeepDoor"
 local MOSS = "OldMoss"
+local GOLD = Color3.fromRGB(246, 184, 62)
 local KEY_NAMES: { [string]: string } = { Keys = "N", Gamepad = "L1" }
 
 local MapController = { Priority = 62 }
@@ -41,6 +45,10 @@ local open = false
 local drawing, drawn = false, false
 local chosen: string? = nil -- a waystone
 local looked: string? = nil -- another sign
+local about: string? = nil -- a region
+local page = 1 -- of its card
+-- Deeds as this machine saw them since joining, which is as long as DeedService remembers its waits
+local seen: MapGuide.Deeds = { Going = nil, Until = {} }
 local shownSigns = "" -- what the signs were made from
 local asked: { Id: string, Until: number }? = nil
 local readyAt = 0
@@ -80,6 +88,29 @@ local function regionName(id: string): string
 	return RegionConfig.Regions[DiscoveryConfig[id].Region].Name
 end
 
+-- What goes on in the world: MomentController knows, and without it the clock that it reads itself.
+local function momentNow(): MapGuide.Moment?
+	local found, now = pcall(function(): any
+		local controller: any = controllers.MomentController
+		local ask: (() -> any)? = if controller and type(controller.Now) == "function" then controller.Now else nil
+		return if ask then ask() else nil
+	end)
+	local moment = if found then MapGuide.Moment(now) else nil
+	if moment == nil then
+		local ok, clock = pcall(function(): any
+			return workspace:GetAttribute("WeatherClock")
+		end)
+		if ok and type(clock) == "number" then
+			moment = MapGuide.Moment(MomentRules.At(clock))
+		end
+	end
+	return moment
+end
+
+local function isCooling(id: string): boolean
+	return (seen.Until[id] or 0) > os.clock()
+end
+
 -- Signs ----------------------------------------------------------------------------------------------------------------
 
 local function refreshSigns()
@@ -94,11 +125,23 @@ local function refreshSigns()
 		end
 	end
 	table.sort(found)
-	local what = "signs " .. table.concat(found, " ")
+	local moment = momentNow()
+	local double = if moment and moment.Running then moment.Region else ""
+	local stars, regions = MapGuide.Stars(state)
+	local what = `signs {table.concat(found, " ")} stars {stars} going {seen.Going or ""} double {double} cooling`
+	for _, deed in DeedConfig.List do
+		if isCooling(deed.Id) then
+			what ..= " " .. deed.Id
+		end
+	end
+	for _, id in MapGuide.Regions do
+		what ..= if MapGuide.HasStar(state, id) then " *" .. id else ""
+	end
 	if what == shownSigns then
 		return
 	end
 	shownSigns = what
+	view.SetStars(stars, regions)
 
 	local known: { [string]: boolean } = {}
 	for _, id in found do
@@ -130,7 +173,14 @@ local function refreshSigns()
 		end
 		local x, y = MapLayout.At(place.Position.X, place.Position.Z)
 		if place.Waystone then
-			local stone: MapView.Stone = { Id = id, Name = regionName(id), X = x, Y = y, Found = isFound(id) }
+			local stone: MapView.Stone = {
+				Id = id,
+				Name = regionName(id),
+				X = x,
+				Y = y,
+				Found = isFound(id),
+				Star = MapGuide.HasStar(state, place.Region),
+			}
 			table.insert(stones, stone)
 		elseif isFound(id) then
 			sign({ Id = id, X = x, Y = y, Look = "Place", Icon = id })
@@ -145,6 +195,25 @@ local function refreshSigns()
 			local color = GoodsConfig[gather.Good].Color
 			sign({ Id = `Gather{index}`, X = x, Y = y, Look = "Good", Icon = "", Color = color })
 		end
+	end
+	-- Deeds are always there, faintly: what there is to do should not be a secret
+	for _, deed in DeedConfig.List do
+		local first = deed.Steps[1]
+		local x, y = MapLayout.At(first.X, first.Z)
+		local going = seen.Going == deed.Id
+		local paysMore = DeedConfig.RegionOf[deed.Id] == double
+		sign({
+			Id = deed.Id,
+			X = x,
+			Y = y,
+			Look = "Deed",
+			Icon = "",
+			Color = if isCooling(deed.Id) and not going
+				then Color3.fromRGB(163, 146, 128)
+				elseif paysMore then GOLD
+				else nil,
+			Faint = not going and not paysMore,
+		})
 	end
 	view.SetSigns(stones, signs)
 end
@@ -162,6 +231,10 @@ local function describe(id: string): (string, string)
 		local good = GoodsConfig[gather.Good].Name
 		return good, `Stand still there and your people pick up {string.lower(good)}.`
 	end
+	local deed = DeedConfig.Deeds[id]
+	if deed then
+		return deed.Name, `{deed.Hint} {MapGuide.DeedText(deed, seen, os.clock(), momentNow())}`
+	end
 	local place = DiscoveryConfig[id]
 	if isFound(id) then
 		return place.Name, place.Story
@@ -169,12 +242,50 @@ local function describe(id: string): (string, string)
 	return "Something is hidden here", place.Hint
 end
 
+-- The region something on the map lies in.
+local function regionOf(id: string): string?
+	local at: Vector3? = nil
+	local index = tonumber(string.match(id, "^Gather(%d+)$"))
+	if id == DOOR then
+		at = DeepConfig.Door.Position
+	elseif id == MOSS then
+		at = WorldConfig.OldMoss.Position
+	elseif index and WorldConfig.Gathers[index] then
+		at = WorldConfig.Gathers[index].At
+	elseif DeedConfig.Deeds[id] then
+		return DeedConfig.RegionOf[id]
+	elseif DiscoveryConfig[id] then
+		return DiscoveryConfig[id].Region
+	end
+	return if at then Land.RegionAt(at.X, at.Z) else nil
+end
+
+local ABOUT, ABOUT_SHORT = "About the region", "Region"
+
+-- Everything about a region, a page at a time.
+local function regionCard(id: string)
+	local width, height, size = view.CardRoom()
+	local pieces = MapGuide.Pieces(id, mine(), seen, os.clock(), momentNow())
+	local pages = MapGuide.Pages(pieces, width, height, size)
+	page = if page > #pages then 1 else page
+	view.SetCard({
+		Name = RegionConfig.Regions[id :: RegionConfig.RegionId].Name,
+		Text = pages[page] or "",
+		CanGo = false,
+		More = if #pages > 1 then `More  {page}/{#pages}` else nil,
+	}, nil)
+end
+
 local function refreshCard()
 	local id = chosen
 	if id == nil then
 		if looked then
 			local name, text = describe(looked)
-			view.SetCard({ Name = name, Text = text, CanGo = false }, nil)
+			local more = if regionOf(looked) then ABOUT else nil
+			view.SetCard({ Name = name, Text = text, CanGo = false, More = more }, nil)
+			return
+		elseif about then
+			regionCard(about)
 			return
 		end
 		local any = false
@@ -184,15 +295,15 @@ local function refreshCard()
 		view.SetCard({
 			Name = "Where to?",
 			Text = if any
-				then "Choose a glowing stone to travel there."
-				else "Find a tall stone with a light in it. Then you can travel back to it from here.",
+				then "Choose a glowing stone to travel there. Tap the land to see what a region holds."
+				else "Find a tall stone with a light in it to travel back to it. Tap the land to see what a region holds.",
 			CanGo = false,
 		}, nil)
 		return
 	end
 	local place = DiscoveryConfig[id]
 	if not isFound(id) then
-		view.SetCard({ Name = "Not found yet", Text = place.Hint, CanGo = false }, id)
+		view.SetCard({ Name = "Not found yet", Text = place.Hint, CanGo = false, More = ABOUT }, id)
 		return
 	end
 	local left = readyAt - os.clock()
@@ -202,6 +313,7 @@ local function refreshCard()
 		Text = RegionConfig.Regions[place.Region].Text,
 		Go = if waiting then "..." elseif left > 0 then `In {math.ceil(left)} s` else "Go!",
 		CanGo = not waiting and left <= 0,
+		More = ABOUT_SHORT,
 	}, id)
 end
 
@@ -216,9 +328,40 @@ local function refreshSub()
 		view.SetSub("Drawing the map...", "Info")
 		return
 	end
+	local moment = momentNow()
+	if moment and moment.Running and not view.HasBanner() then
+		view.SetSub(MapGuide.MomentShort(moment), "Good")
+		return
+	end
 	local here = hereNow()
 	local id = if here then Land.RegionAt(here.X, here.Z) else nil
 	view.SetSub(if id then `You are in {RegionConfig.Regions[id].Name}.` else "You are out at sea.", "Info")
+end
+
+-- The banner over the card, and circles on the land: where the moment is, and which region the card is about.
+local function refreshMoment()
+	local moment = momentNow()
+	local glows: { MapView.Glow } = {}
+	local function circle(id: string, share: number, look: "Moment" | "Next" | "Chosen")
+		local place = RegionConfig.Regions[id :: RegionConfig.RegionId]
+		if place then
+			table.insert(glows, {
+				Name = look,
+				At = MapLayout.Circle(place.X, place.Z, place.Radius * share),
+				Look = look,
+			})
+		end
+	end
+	if moment then
+		view.SetMoment(MapGuide.MomentText(moment), moment.Running)
+		circle(moment.Region, 0.5, if moment.Running then "Moment" else "Next")
+	else
+		view.SetMoment(nil, false)
+	end
+	if about then
+		circle(about, 0.62, "Chosen")
+	end
+	view.SetGlows(glows)
 end
 
 -- Everybody -------------------------------------------------------------------------------------------------------------
@@ -261,6 +404,7 @@ local function refresh()
 	end
 	refreshSigns()
 	refreshCard()
+	refreshMoment()
 	refreshSub()
 	refreshWalkers()
 end
@@ -316,7 +460,7 @@ function MapController.Open()
 		return
 	end
 	open = true
-	chosen, looked = nil, nil
+	chosen, looked, about, page = nil, nil, nil, 1
 	region.Hide()
 	refresh()
 	view.SetOpen(true)
@@ -430,19 +574,38 @@ function MapController:Init(loaded: { [string]: any })
 	region = MapView.Region(low.Root)
 	local sheet = Screen.Mount("TownMap", 9, function(width: number, height: number)
 		view.Apply(width, height)
+		if open then
+			refresh() -- the card's pages and the moment's place follow the sheet
+		end
 	end)
 	view = MapView.new(sheet.Root, {
 		Close = MapController.Close,
 		Stone = function(id: string)
-			chosen, looked = id, nil
+			chosen, looked, about = id, nil, nil
 			refreshCard()
+			refreshMoment()
 			focus()
 		end,
 		Look = function(x: number, y: number)
 			chosen, looked = nil, view.SignAt(x, y)
+			local before = about
+			about = if looked then nil else Land.RegionAt(MapLayout.World(x, y))
+			page = if about == before then page else 1
 			refreshCard()
+			refreshMoment()
 		end,
 		Go = go,
+		More = function()
+			local thing = chosen or looked
+			if thing then
+				-- From a sign or a stone to all of its region
+				chosen, looked, about, page = nil, nil, regionOf(thing), 0
+				refreshMoment()
+			end
+			page += 1
+			Feel.Buzz("Place")
+			refreshCard()
+		end,
 	})
 	curtain = MapView.Curtain(Screen.Mount("TownTravel", 30, function() end).Root)
 end
@@ -476,6 +639,28 @@ function MapController:Start()
 		end
 	end)
 	Remotes.OnClientEvent("Travelled", onTravelled)
+	-- Which deed goes on and which ones rest: the same message that DeedController shows
+	Remotes.OnClientEvent(
+		"Deed",
+		function(id: unknown, _step: unknown, _share: unknown, state: unknown, seconds: unknown)
+			local deed = if type(id) == "string" then DeedConfig.Deeds[id] else nil
+			if deed == nil then
+				return
+			end
+			if state == "Done" then
+				seen.Until[deed.Id] = os.clock() + math.max(deed.Again, DeedConfig.CooldownFloor)
+			elseif state == "Dropped" then
+				seen.Until[deed.Id] = os.clock() + DeedConfig.RetrySeconds
+			elseif state == "Resting" then
+				seen.Until[deed.Id] = os.clock() + (if type(seconds) == "number" then seconds else 0)
+				return
+			end
+			seen.Going = if state == "Done" or state == "Dropped" then nil else deed.Id
+			if open then
+				refresh()
+			end
+		end
+	)
 	Remotes.OnClientEvent("Notify", function(text: string, tone: string)
 		-- The HUD's own message lies under the map
 		if open then
@@ -488,10 +673,11 @@ function MapController:Start()
 	UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
 		local code = input.KeyCode
 		if open and code == Enum.KeyCode.ButtonB then
-			if chosen and Screen.Input() == "Gamepad" then
+			if (chosen or about) and Screen.Input() == "Gamepad" then
 				local before = chosen
-				chosen = nil
+				chosen, about = nil, nil
 				refreshCard()
+				refreshMoment()
 				GuiService.SelectedObject = view.First(before)
 			else
 				MapController.Close()

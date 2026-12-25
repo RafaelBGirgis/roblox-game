@@ -44,6 +44,8 @@ export type Actions = {
 	Lost: () -> (),
 	-- Whether `count` cells the server has not counted yet can be paid for
 	Afford: (tool: Tool, count: number) -> (boolean, string?),
+	-- A stroke that changed something is done and can be undone: for who keeps one order of undo (CityPlans)
+	Kept: ((stroke: Stroke) -> ())?,
 }
 
 local paint = (RemoteConfig :: any).Paint or {}
@@ -261,6 +263,9 @@ function CityStrokes.new(actions: Actions)
 			table.insert(undo, stroke)
 			if #undo > CityUiConfig.UndoStrokes then
 				table.remove(undo, 1)
+			end
+			if actions.Kept then
+				actions.Kept(stroke)
 			end
 		end
 	end

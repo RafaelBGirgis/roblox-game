@@ -343,7 +343,7 @@ local Hills: { [GridId]: { Hill } } = {
 }
 
 -- Water is level or falls, so it stays in the valleys: a cell may be painted with it where the ground of every hill, its
--- foot under the meadow included (Grid.Skin), lies lower than this. Just under a river's surface (LandStyle.WaterTop), so
+-- foot under the meadow included (Grid.Skin), lies lower than this. Under a river's surface (LandStyle.WaterTop), so
 -- that no hill shows in the water.
 local HillFoot = -0.024
 

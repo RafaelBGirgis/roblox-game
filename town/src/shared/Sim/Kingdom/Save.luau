@@ -11,9 +11,11 @@ local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
+local Plans = require(script.Parent.Plans)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
@@ -95,6 +97,8 @@ function Save.Export(state: KingdomState): any
 			DigRate = plain(state.DigRate or 0),
 			Open = table.clone(state.Open :: any),
 			Buildings = buildings,
+			Plans = Plans.Export(state),
+			PlansWait = state.PlansWait == true,
 			Goods = plainMap(state.Goods),
 			Coins = plain(state.Coins),
 			CoinsPerMinute = plain(state.CoinsPerMinute),
@@ -116,6 +120,7 @@ function Save.Export(state: KingdomState): any
 			Festivals = plainMap(state.Festivals),
 			Festival = state.Festival,
 			Discoveries = table.clone(state.Discoveries),
+			Helped = HamletRules.Clean(state.Helped),
 			Golem = state.Golem,
 			MostPeople = plain(state.MostPeople),
 			Totals = plainMap(state.Totals),
@@ -420,7 +425,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.Goods[good] = asNumber(goods[good], state.Goods[good], 0, MOST_GOODS)
 		end
 		for _, rank in Core.Ranks do
-			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0
+			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0;
 			(state.People :: any)[rank] = asNumber(people[rank], least, least, MOST_PEOPLE)
 		end
 		for id, config in PowerConfig do
@@ -471,6 +476,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.Request = { Id = id, Kind = kind, Progress = asNumber(request.Progress, 0, 0, 1) }
 			state.NextId = math.max(state.NextId, id + 1)
 		end
+		if version >= 3 then
+			Plans.Import(state, saved.Plans, saved.PlansWait) -- last: a plan's Id must be nobody else's
+		end
 	end
 
 	-- After the land: a place with an open cell is found, whatever the save says
@@ -501,6 +509,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 	for id in DiscoveryConfig do
 		state.Discoveries[id] = if discoveries[id] == true then true else nil
 	end
+	state.Helped = HamletRules.Clean(saved.Helped) -- old saves have none
 	local totals = asTable(saved.Totals)
 	for name in state.Totals do
 		state.Totals[name] = asNumber(totals[name], 0, 0, MOST)

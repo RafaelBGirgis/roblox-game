@@ -21,8 +21,7 @@ local Poses = require(Client.Battle.Poses)
 local Theme = require(Client.Ui.Theme)
 
 type Event = DeepSim.Event
-type Thing =
-	{ Parts: { BasePart }, Age: number, Mark: number?, Step: (thing: Thing, age: number, dt: number) -> boolean }
+type Thing = { Parts: { BasePart }, Age: number, Mark: number?, Step: (thing: Thing, age: number, dt: number) -> boolean }
 type Popup = { Part: Part, Gui: BillboardGui, Label: TextLabel, Until: number, From: Vector3 }
 
 local DeepFx = {}

@@ -68,37 +68,62 @@ function Moss.Build(parent: Instance): Model
 		box(joint.Part, frame + Vector3.new(0, ROOT_HEIGHT, 0), joint.Size, GolemConfig.Kinds.Fieldstone.Stone, solid)
 	end
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart
-	local shell = Golem.Dress(model, scale, "Fieldstone", WorldConfig.OldMoss.TownId)
-	Golem.SetLids(shell, scale, GolemConfig.SleepyLids, -8)
+	local function dress(): boolean
+		local shell = Golem.Dress(model, scale, "Fieldstone", WorldConfig.OldMoss.TownId)
+		Golem.SetLids(shell, scale, GolemConfig.SleepyLids, -8)
+		return shell:GetAttribute(Golem.Sculpted) == true
+	end
+	-- His brows and beard hang in front of the sculpted face and chest, which stand further out
+	local hair: { [BasePart]: number } = {}
+	local function comb()
+		for part, out in hair do
+			if part.Name == "Moss" then
+				part:Destroy() -- the sculpted brows have moss of their own
+				continue
+			end
+			part.CFrame += base:VectorToWorldSpace(Vector3.new(0, 0, -out * scale))
+		end
+	end
+	local sculpted = dress()
+	if not sculpted then
+		Golem.WhenSculpted("Fieldstone", function()
+			if model.Parent and dress() then
+				comb()
+			end
+		end)
+	end
 
 	-- `at` is from the middle of the head or torso
 	local head = frames.Head.Position + Vector3.new(0, ROOT_HEIGHT, 0)
 	local chest = frames.UpperTorso.Position + Vector3.new(0, ROOT_HEIGHT, 0)
 	for _, side in { -1, 1 } do
-		box(
+		local brow = box(
 			"Moss",
 			CFrame.new(head + Vector3.new(side * 0.33, 0.4, -0.68)) * CFrame.Angles(0, 0, side * -0.26),
 			Vector3.new(0.62, 0.22, 0.3),
 			Kit.Shade(Palette.Moss, 0.12),
 			fuzz
 		)
+		hair[brow] = 0.47
 		-- Moustache, off to both sides of the smile
-		box(
+		local moustache = box(
 			"Beard",
 			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3),
 			Vector3.new(0.4, 0.13, 0.16),
 			Kit.Shade(Palette.Moss, 0.06),
 			fuzz
 		)
+		hair[moustache] = 0.38
 	end
 	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
-	box(
+	local collar = box(
 		"Beard",
 		CFrame.new(chest + Vector3.new(0, 1.01, -0.96)) * CFrame.Angles(-0.1, 0, 0),
 		Vector3.new(1.24, 0.14, 0.62),
 		Palette.Moss,
 		fuzz
 	)
+	hair[collar] = 0.12
 	for strand = -4, 4 do
 		local far = math.abs(strand) / 4
 		local length = 0.2 + far * 0.5 + dice.Range(-0.04, 0.06)
@@ -110,6 +135,9 @@ function Moss.Build(parent: Instance): Model
 			Kit.Shade(Palette.Moss, dice.Range(-0.14, 0.1)),
 			fuzz
 		)
+	end
+	if sculpted then
+		comb()
 	end
 	-- Mushrooms on his knee and at his feet, where nobody has moved for years
 	local spots: { Vector3 } = {

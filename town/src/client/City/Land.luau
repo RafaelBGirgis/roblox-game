@@ -240,8 +240,16 @@ end
 local OUT_X, OUT_Z = { 0, 1, 0, -1 }, { -1, 0, 1, 0 }
 
 -- The edge of an area seen from inside. `solid` says whether there is land beyond (and not the open air), `most` how
--- many cells a cut corner may take. On diagonal stairs the cuts join up into a straight bank.
-function Land.Edge(columns: number, rows: number, has: Has, solid: Has, most: number): ({ Edge }, { Cut })
+-- many cells a cut corner may take. On diagonal stairs the cuts join up into a straight bank. `limit` may allow less at
+-- one corner: the cell, and which of its corners (X and Z, each -1 or 1).
+function Land.Edge(
+	columns: number,
+	rows: number,
+	has: Has,
+	solid: Has,
+	most: number,
+	limit: ((column: number, row: number, x: number, z: number) -> number)?
+): ({ Edge }, { Cut })
 	local edges: { Edge } = {}
 	local cuts: { Cut } = {}
 	local function edge(c: number, r: number, side: number): boolean
@@ -292,6 +300,9 @@ function Land.Edge(columns: number, rows: number, has: Has, solid: Has, most: nu
 					local a, b = whose[cell * 4 + sideZ], whose[cell * 4 + sideX]
 					if a and b then
 						local size = math.min(room(a), room(b), most)
+						if limit then
+							size = math.min(size, limit(column, row, OUT_X[sideX], OUT_Z[sideZ]))
+						end
 						table.insert(cuts, { C = column, R = row, X = OUT_X[sideX], Z = OUT_Z[sideZ], Size = size })
 						if OUT_X[sideX] > 0 then
 							a.TrimB = size

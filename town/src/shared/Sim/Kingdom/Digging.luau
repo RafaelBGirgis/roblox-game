@@ -265,6 +265,15 @@ local function finish(state: KingdomState, grid: GridId, dug: { number }, events
 		for _, cell in dug do
 			marked[cell] = true
 		end
+		-- A planned building keeps its room, and the rock under its lowest row
+		for _, plan in state.Plans or {} :: { KingdomTypes.Plan } do
+			if plan.Grid == grid then
+				for _, cell in Grid.Footprint(grid, plan.Kind, plan.Plot, plan.Turn) do
+					marked[cell] = true
+					marked[cell + columns] = true
+				end
+			end
+		end
 		local free: { number } = {}
 		for _, cell in also do
 			local above = cell + columns

@@ -7,6 +7,7 @@
 -- `Marks` is text for each grid (MarkCode): "+" and what is new at the end, or "=" and all of them. That a dug cell is no
 -- longer marked goes without saying. The others hear of marks only with the whole state.
 -- Besides: `Removed`, ids of buildings that are gone, and `Cleared`, top-level keys that are nil now.
+-- `Plans` and `PlansWait` are for the kingdom's own player alone: KingdomPatch.Outside is the whole state for the others.
 --
 --     local patch = KingdomPatch.Diff(base, state, now)   -- server; nil when nothing changed; `base` remembers
 --     KingdomPatch.Apply(state, patch)                    -- client; changes `state`
@@ -90,11 +91,30 @@ local function buildingDiffers(old: any, new: any, steps: { [string]: number }, 
 	return false
 end
 
+-- The fields of a state that nobody but its own player is ever sent
+local PRIVATE: { string } = { "Plans", "PlansWait" }
+
+-- The whole state as the others may see it: the state itself, or a copy of its first level without what is private.
+function KingdomPatch.Outside(state: KingdomState): KingdomState
+	local seen: any = state
+	for _, key in PRIVATE do
+		if (state :: any)[key] ~= nil then
+			if seen == state then
+				seen = table.clone(state :: any)
+			end
+			seen[key] = nil
+		end
+	end
+	return seen
+end
+
 -- Everything as it is now counts as sent.
 function KingdomPatch.Base(state: KingdomState, view: View, now: number): Base
 	local base: Base = { View = view, Values = {}, SentAt = {}, Buildings = {}, Land = {}, Marks = {} }
 	for key, value in state :: any do
 		if key == "Buildings" or key == "Land" or key == "Marks" then
+			continue
+		elseif view == "Theirs" and table.find(PRIVATE, key) then
 			continue
 		end
 		base.Values[key] = copy(value)

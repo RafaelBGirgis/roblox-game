@@ -64,6 +64,7 @@ export type Sensors = {
 	Wind: number?, -- 0..1: blows on a body that stands still, too. It is no movement
 	Friend: boolean, -- a bridge to another town is open
 	At: string?, -- key of DiscoveryConfig while the body stands there
+	GatherShare: number?, -- by how much gathering by hand counts here: more near a hamlet that grew (HamletRules)
 }
 
 -- One-off things the simulation reports, in order. Sent to every client with TownEvent.
@@ -115,7 +116,8 @@ export type BattleEvent = {
 	-- "Shot" (From, BuildingId?, Look, Start, Velocity, Gravity, Seconds): clients draw it, the server decides what it hits,
 	-- "Hit" (From, To, Amount, Grid, BuildingId?, Position), "BuildingBroken" (To, BuildingId), "Down" (From?, To),
 	-- "Fell" (From?, To), "Back" (To), "RoundStart", "RoundEnd" (To = winner,
-	-- Reason? when it was won in another way than by points)
+	-- Reason? when it was won in another way than by points),
+	-- "Warn" (From, To, Reason = the move, Seconds until it lands): a big blow is coming for a player, see BattleSim.BigBlow
 	From: number?,
 	To: number?,
 	Amount: number?,

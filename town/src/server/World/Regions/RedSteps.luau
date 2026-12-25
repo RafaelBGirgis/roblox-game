@@ -4,6 +4,7 @@ local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
 local RedCraft = require(World.Places.RedCraft)
+local RedGarden = require(World.Places.RedGarden)
 local RedScenes = require(World.Places.RedScenes)
 local RedSights = require(World.Places.RedSights)
 local RedThings = require(World.Places.RedThings)
@@ -191,15 +192,16 @@ function RedSteps.Build(folder: Folder, dice: Kit.Dice)
 	end
 
 	RedScenes.Build(folder, spots, dice)
+	RedGarden.Build(folder, spots, dice)
 
-	Field.Scatter("RedSteps", dice, { Apart = 150, Slope = 0.6, Most = 17 }, function(at)
+	Field.Scatter("RedSteps", dice, { Apart = 170, Slope = 0.6, Most = 12 }, function(at)
 		if spots.Free(at.X, at.Z, 6) then
 			RedThings.DeadTree(folder, at, dice.Range(13, 26), dice)
 			spots.Take(at.X, at.Z, 8)
 		end
 	end)
 	-- Cacti keep each other company
-	Field.Scatter("RedSteps", dice, { Apart = 118, Slope = 0.5, Most = 40, From = 0 }, function(at)
+	Field.Scatter("RedSteps", dice, { Apart = 132, Slope = 0.5, Most = 28, From = 0 }, function(at)
 		local count = math.floor(dice.Range(1, 3.99))
 		for index = 1, count do
 			local angle = index * 2.3 + at.Z

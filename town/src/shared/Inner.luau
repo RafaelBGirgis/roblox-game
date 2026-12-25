@@ -47,6 +47,21 @@ type Map = {
 
 local Inner = {}
 
+-- What lasts is asked for in every step, and changes only when something is found or the heart grows
+type Lasting = { Yields: { [string]: number }?, Cheer: number? }
+local lasting: { [KingdomTypes.Inner]: Lasting } = setmetatable({}, { __mode = "k" }) :: any
+local NOTHING: { [string]: number } = table.freeze({}) :: any
+
+local function lastingOf(now: KingdomTypes.Inner): Lasting
+	local known = lasting[now]
+	if known == nil then
+		local fresh: Lasting = {}
+		lasting[now] = fresh
+		return fresh
+	end
+	return known
+end
+
 local ROCKS: { InnerConfig.RockId } = {}
 for id, rock in InnerConfig.Rocks do
 	ROCKS[rock.Order] = id
@@ -406,6 +421,7 @@ function Inner.Unearth(state: KingdomState, grid: GridId, cell: number): Find
 	end
 	local now = inner(state)
 	now.Found[spot.Key] = true
+	lasting[now] = nil
 	local place = InnerConfig.Places[spot.Id]
 	local rich = InnerConfig.Layers[spot.Layer].Gives
 	for good, amount in place.Gives or {} :: { [string]: number } do
@@ -430,13 +446,18 @@ end
 
 -- What lasts -----------------------------------------------------------------------------------------------------------
 
--- Goods per minute from the places found
+-- Goods per minute from the places found. Do not write into it.
 function Inner.Yields(state: KingdomState): { [string]: number }
-	local yields: { [string]: number } = {}
 	local now = state.Inner
 	if now == nil or next(now.Found) == nil then
-		return yields
+		return NOTHING
 	end
+	local known = lastingOf(now)
+	if known.Yields then
+		return known.Yields
+	end
+	local yields: { [string]: number } = {}
+	known.Yields = yields
 	for _, grid in CAVES do
 		for _, spot in Inner.Spots(state.TownId, grid) do
 			local gives = InnerConfig.Places[spot.Id].Yields
@@ -456,6 +477,10 @@ function Inner.Cheer(state: KingdomState): number
 	if now == nil then
 		return 0
 	end
+	local known = lastingOf(now)
+	if known.Cheer then
+		return known.Cheer
+	end
 	local cheer = now.Heart * InnerConfig.Heart.Cheer
 	for _, grid in CAVES do
 		for _, spot in Inner.Spots(state.TownId, grid) do
@@ -464,7 +489,9 @@ function Inner.Cheer(state: KingdomState): number
 			end
 		end
 	end
-	return math.min(InnerConfig.MostCheer, cheer)
+	cheer = math.min(InnerConfig.MostCheer, cheer)
+	known.Cheer = cheer
+	return cheer
 end
 
 -- Whether a kind of building works with fire: it makes with the heart, or burns coal
@@ -567,6 +594,7 @@ function Inner.GrowHeart(state: KingdomState): (boolean, string?)
 	end
 	local now = inner(state)
 	now.Heart += 1
+	lasting[now] = nil
 	return true, nil
 end
 
@@ -585,7 +613,7 @@ end
 -- What to store: plain tables only
 function Inner.Export(state: KingdomState): { Found: { string }, Heart: number }?
 	local now = state.Inner
-	if now == nil then
+	if now == nil or (now.Heart == 0 and next(now.Found) == nil) then
 		return nil
 	end
 	local found: { string } = {}

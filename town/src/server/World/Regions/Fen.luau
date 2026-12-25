@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
 local FenFolk = require(World.Places.FenFolk)
+local FenGround = require(World.Places.FenGround)
 local FenPlants = require(World.Places.FenPlants)
 local FenScenes = require(World.Places.FenScenes)
 local Field = require(World.Field)
@@ -127,30 +128,36 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 		end
 		turn += 1
 		if turn % 4 ~= 0 then
-			FenPlants.Willow(groves, at, dice.Range(28, 40), dice)
-			local second = if turn % 2 == 1 then near(at, 17, 28, 5) else nil
-			if second then
-				FenPlants.Willow(groves, second, dice.Range(15, 24), dice)
+			-- A family: one tall willow and two or three small ones that lean to it
+			FenPlants.Willow(groves, at, dice.Range(48, 66), dice)
+			for _ = 1, 2 do
+				local spot = near(at, 20, 34, 6)
+				if spot then
+					FenPlants.Willow(groves, spot, dice.Range(25, 38), dice)
+				end
 			end
 		else
-			FenPlants.Toadstool(groves, at, dice.Range(19, 27), dice)
-		end
-		for _ = 1, 3 do
-			local spot = near(at, 8, 30, 2)
-			if spot then
-				FenPlants.Tussock(groves, spot, dice.Range(3, 7), dice)
+			FenPlants.Toadstool(groves, at, dice.Range(26, 36), dice)
+			for index = 1, 2 do
+				local spot = near(at, 9, 20, 3)
+				if spot then
+					FenPlants.Toadstool(groves, spot, if index == 1 then dice.Range(10, 15) else dice.Range(5, 8), dice)
+				end
 			end
 		end
-		for index = 1, 1 + turn % 3 do
-			local spot = near(at, 9, 22, 3)
-			if spot then
-				FenPlants.Toadstool(groves, spot, if index == 1 then dice.Range(10, 15) else dice.Range(4, 8), dice)
-			end
-		end
+		FenPlants.Humps(
+			groves,
+			Field.At,
+			at.X + dice.Range(-22, 22),
+			at.Z + dice.Range(18, 26),
+			dice.Range(5, 8),
+			3,
+			dice
+		)
 		if turn % 3 == 0 then
 			local spot = near(at, 24, 40, 9)
 			if spot then
-				FenPlants.Log(groves, Field.Frame(spot.X, spot.Z, dice.Range(0, 6)), dice.Range(16, 28), dice)
+				FenPlants.Log(groves, Field.Frame(spot.X, spot.Z, dice.Range(0, 6)), dice.Range(26, 40), dice)
 			end
 		end
 	end)
@@ -163,44 +170,33 @@ function Fen.Build(folder: Folder, dice: Kit.Dice)
 			local x, z = at.X + math.cos(angle) * 24, at.Z + math.sin(angle) * 24
 			bank += if Land.HeightAt(x, z) < SURFACE then 1 else 0
 		end
-		if bank == 0 or at.X < -1600 or dice.Range(0, 1) > 0.34 or not isOpen(at.X, at.Z, 6) then
+		if bank == 0 or at.X < -1600 or dice.Range(0, 1) > 0.2 or not isOpen(at.X, at.Z, 6) then
 			return
 		end
-		FenPlants.Willow(groves, at, if dice.Range(0, 1) < 0.4 then dice.Range(26, 36) else dice.Range(16, 24), dice)
-		local spot = near(at, 6, 16, 1)
+		FenPlants.Willow(groves, at, if dice.Range(0, 1) < 0.35 then dice.Range(40, 54) else dice.Range(26, 36), dice)
+		local spot = near(at, 13, 22, 4)
 		if spot then
-			FenPlants.Tussock(groves, spot, dice.Range(2, 5), dice)
+			FenPlants.Willow(groves, spot, dice.Range(20, 28), dice)
 		end
 	end)
 
 	-- Puddles only where the ground is level, or they would hang in the air
 	local wet, pools = Kit.Folder(folder, "Puddles"), 0
-	Field.Scatter("Fen", dice, { Apart = 95, Radius = 12, Slope = 0.05, Most = 30 }, function(at: Vector3)
+	Field.Scatter("Fen", dice, { Apart = 85, Radius = 12, Slope = 0.06, Most = 30 }, function(at: Vector3)
 		if isOpen(at.X, at.Z, 10) then
 			pools += 1
-			if pools % 3 == 1 then
-				FenScenes.GlowPool(wet, at, dice.Range(6, 9), dice)
+			if pools % 2 == 1 then
+				FenScenes.GlowPool(wet, at, dice.Range(8, 11), dice)
 			else
 				FenPlants.Puddle(wet, at, dice.Range(5, 9), dice)
 			end
-			if dice.Range(0, 1) < 0.5 then
+			if dice.Range(0, 1) < 0.25 then
 				FenPlants.Reeds(wet, at + Vector3.new(dice.Range(-7, 7), -0.5, 6), at.Y, dice)
 			end
 		end
 	end)
 
-	-- The water's edge, and the still water. Not in the sea.
-	local water = Kit.Folder(folder, "Water")
-	Field.Scatter("Fen", dice, { Apart = 40, InWater = true, From = -10, Slope = 1.2, Most = 30 }, function(at: Vector3)
-		if at.X > -1590 and at.Z > 60 and isOpen(at.X, at.Z, 2) then
-			FenPlants.Reeds(water, at, SURFACE, dice)
-		end
-	end)
-	Field.Scatter("Fen", dice, { Apart = 46, InWater = true, To = -10, Slope = 1.2, Most = 30 }, function(at: Vector3)
-		if at.X > -1560 and at.Z > 60 and isOpen(at.X, at.Z, 6) then
-			FenPlants.Lilies(water, at, SURFACE, if dice.Range(0, 1) < 0.5 then 4 else 2, dice)
-		end
-	end)
+	FenGround.Build(folder, dice, isOpen)
 
 	local side = 1
 	Field.AlongRoads("Fen", 118, function(at: Vector3, way: Vector3)

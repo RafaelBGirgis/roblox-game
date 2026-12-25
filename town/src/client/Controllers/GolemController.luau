@@ -162,7 +162,8 @@ local function moveDoors(host: Model, life: Life, scale: number, dt: number)
 	for _, stone in life.Doors do
 		if
 			open ~= life.DoorShown
-			or (stone.Part.Size - stone.ShutSize:Lerp(stone.OpenSize, open) * scale).Magnitude > 0.002 * scale
+			or (stone.Part.Size - stone.ShutSize:Lerp(stone.OpenSize, Golem.DoorShare(stone, open)) * scale).Magnitude
+				> 0.002 * scale
 		then
 			life.DoorShown = open
 			Golem.SetDoors(life.Doors, scale, open)
@@ -287,7 +288,8 @@ local function jointOf(host: Model, part: string, name: string): Joint?
 	return nil
 end
 
-local PARTS: { [string]: string } = { Shoulder = "UpperArm", Elbow = "LowerArm", Hip = "UpperLeg", Ankle = "Foot" }
+local PARTS: { [string]: string } =
+	{ Shoulder = "UpperArm", Elbow = "LowerArm", Wrist = "Hand", Hip = "UpperLeg", Ankle = "Foot" }
 
 local function holdLimbs(host: Model, life: Life, dt: number)
 	local seated = host:GetAttribute("Sitting") == true

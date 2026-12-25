@@ -2,7 +2,12 @@
 -- What building mode draws over the view of a district: soft dots on cells, a ring at the pointer, the size of the thing
 -- in hand, signs over buildings, a hand that shows how it goes, and what jumps out of the rock. All of it is only
 -- drawn; CityController finds out what a finger means.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local CityReach = require(script.Parent.CityReach)
+local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityUiConfig)
 local Icons = require(script.Parent.Icons)
+local KingdomTypes = require(ReplicatedStorage:WaitForChild("Shared").KingdomTypes)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
@@ -17,14 +22,21 @@ export type Footprint = {
 	Text: string?,
 	Help: { Icon: string, Text: string }?, -- a key that puts right what is wrong: digs, or lays a floor
 }
-export type Look = "Broken" | "Road" | "Rise" | "Focus"
-export type Marker = { Position: Vector2, Look: Look }
+-- The last six are for check mode and for plans: how a building does, a site, and a plan that is not begun
+export type Look = "Broken" | "Road" | "Rise" | "Focus" | "Fine" | "Slow" | "Stopped" | "Waiting" | "Site" | "Plan"
+export type Marker = { Position: Vector2, Look: Look, Icon: string? } -- `Icon` instead of the look's own: what it lacks
 
 local LOOKS: { [string]: { Icon: string, Color: Color3 } } = {
 	Broken = { Icon = "Alert", Color = Theme.Berry },
 	Road = { Icon = "Road", Color = Theme.Berry },
 	Rise = { Icon = "Up", Color = Theme.Leaf },
 	Focus = { Icon = "House", Color = Theme.Honey },
+	Fine = { Icon = "Check", Color = Theme.Leaf },
+	Slow = { Icon = "Alert", Color = Theme.Honey },
+	Stopped = { Icon = "Alert", Color = Theme.Berry },
+	Waiting = { Icon = "Alert", Color = Theme.Sky },
+	Site = { Icon = "Hammer", Color = Theme.Stone },
+	Plan = { Icon = "Plus", Color = Theme.Sky:Lerp(Theme.OnColor, 0.25) },
 }
 local KEY_H = 44
 local BUBBLE_H = 26
@@ -295,6 +307,57 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		end)
 	end
 
+	-- Marked rock that nobody can get to (CityReach): a small dim red lock on some of its cells, over the chalk that
+	-- the picture draws for every mark. `middle` says where a cell is on the screen.
+	local locks: { Frame } = {}
+	local locksShown = 0
+	function view.SetStuck(
+		state: KingdomTypes.KingdomState?,
+		id: KingdomTypes.GridId,
+		middle: (cell: number) -> Vector2?
+	)
+		local area = free
+		local count = 0
+		if state and area and state.Marks and state.Marks[id] then
+			local size = CityUiConfig.StuckSignPixels
+			for _, cell in CityReach.Signs(state, id, CityUiConfig.StuckSigns) do
+				local at = middle(cell)
+				if at == nil or at.X < area.X or at.X > area.X + area.W or at.Y < area.Y or at.Y > area.Y + area.H then
+					continue
+				end
+				count += 1
+				local lock = locks[count]
+				if lock == nil then
+					lock = Kit.new("Frame", {
+						Name = "Stuck",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						BackgroundColor3 = Theme.Berry:Lerp(Theme.Ink, 0.25),
+						BackgroundTransparency = 0.2,
+						Size = UDim2.fromOffset(size, size),
+						ZIndex = 1,
+						Parent = drawings,
+					})
+					Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = lock })
+					local icon = Kit.Box({
+						Name = "Icon",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = UDim2.fromScale(0.62, 0.62),
+						Parent = lock,
+					})
+					Icons.Draw(icon, "Lock", Theme.OnColor)
+					locks[count] = lock
+				end
+				lock.Visible = true
+				lock.Position = UDim2.fromOffset(at.X, at.Y)
+			end
+		end
+		for index = count + 1, locksShown do
+			locks[index].Visible = false
+		end
+		locksShown = count
+	end
+
 	local pool: { Frame } = {}
 	function view.SetMarkers(wanted: { Marker })
 		for index, marker in wanted do
@@ -332,7 +395,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 			sign.BackgroundTransparency = 0.1
 			sign.BackgroundColor3 = LOOKS[marker.Look].Color
 			edge.Color = Theme.OnColor
-			Icons.Draw(icon, LOOKS[marker.Look].Icon)
+			Icons.Draw(icon, marker.Icon or LOOKS[marker.Look].Icon)
 		end
 		for index = #wanted + 1, #pool do
 			pool[index].Visible = false
@@ -346,6 +409,9 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 		view.SetHint(nil, nil, 0)
 		view.SetDots({})
 		view.SetMarkers({})
+		view.SetStuck(nil, "Chest", function(): Vector2?
+			return nil
+		end)
 	end
 
 	function view.Apply(area: Layout.Rect, newInput: "Touch" | "Gamepad" | "Keys")
