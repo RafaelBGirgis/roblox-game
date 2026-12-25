@@ -44,8 +44,8 @@ above: decks and caverns).
   to the right shoulder and from there to the right arm, the mouth at the front to the left shoulder and the left arm.
   A door of the Chest straight into an arm would change the decks, which this thread may not.
 - Walking: as on a deck people keep to roads, and the heart's hollow counts as one: `Grid.Reach`, `Reached`, `Near`,
-  `Path`, `Walkable` all follow. Open floor without a road joins nothing; a building's door must be beside a road or
-  the hollow.
+  `Path`, `Walkable` all follow. Open floor without a road joins nothing; a road or the hollow must touch a
+  building, on any side or at a corner (`Grid.Doors`).
 - `Grid.Fits`: by the deck's rules on W x D cells with a turn; refused on rock ("Dig a bigger space for that."), road,
   pool, way and heart; `Place = "Deck"` is refused in a cavern, `"Cave"` and `"Any"` fit.
 - `Grid.Valid`: only `0 . r w x`, ways "r", heart ".". `Grid.IsDug(cells, cell)` is "not rock" for a cavern's cells.
