@@ -42,7 +42,7 @@ const leg = { inside: true, eye: [-3, -10, -12], look: [0, -11, 0], fov: 34 };
 const skull = { inside: true, eye: [2, 4, 15], look: [0, 1.6, 0], fov: 26 };
 const views = { front, back, top, chest, room, crown, left, right, terraces, arm, leg, skull };
 const shots = {};
-for (const scene of ["full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
+for (const scene of ["moss", "hills", "mossLow", "full", "night", "medium", "low", "clay", "slate", "shut", "empty", "marks"])
 	for (const [name, view] of Object.entries(views)) shots[`${scene}_${name}`] = [scene, { ...view, night: scene === "night" }];
 
 const scenes = JSON.parse(await readFile(join(out, "scenes.json")));

@@ -22,8 +22,8 @@ end
 local CityUiConfig = {
 	Views = {
 		Chest = cave(0, 3),
-		LeftShoulder = deck(-24, 56),
-		RightShoulder = deck(24, 56),
+		LeftShoulder = deck(-24, 62),
+		RightShoulder = deck(24, 62),
 		LeftArm = cave(0, 4),
 		RightArm = cave(0, 4),
 		Back = deck(180, 46),
