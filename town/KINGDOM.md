@@ -249,12 +249,25 @@ new player sees none of the extra keys until they are useful (`CityUiConfig`, by
   Not during a fight or in the Deep, as `Build`.
 
 ### Screens
+- Open districts (Kind "Deck") are seen as a city that fills the screen, with small controls at its edges (`CityLayout.City`); caves keep the
+  panel beside the rock (`CityLayout.Build`). At least 65% of a phone's screen is free with nothing open, 55% with a thing in hand.
+  - On top one slim line: goods, the request as a picture with a few words (a tap unfolds it with "Show me"; for a new player it unfolds by
+    itself), Done. Undo, redo, map, north and check stand small on the left. The round tools stand on the right of a phone held sideways,
+    along the bottom elsewhere.
+  - Build opens the groups and one low row of tiles along the bottom and closes them again, as does a tap on empty land. A thing taken into
+    the hand leaves only a slim bar; Back brings the tiles again. A brush pressed a second time is put away.
+  - A building's card is at most a third of the width or 40% of the height (136 px on very low screens). It changes sides, or the view slides
+    or goes further out, so that its building stays in sight (`Act.showBeside`, `CitySight.Away`).
+  - A finger points at what it sees: the nearest building's body along the ray (`CitySight.Building`), else the ground.
+  - Signs are small, and from far away only those that tell of trouble are left. The lines of the grid show softly only around the thing or
+    brush in hand (`CitySight.Lines`), and are drawn by the screens, not by the renderer.
 - With a thing in hand: "Build here"; if it can't be paid, the same key is "Plan it: built when the goods are there". From `CityUiConfig.PlanFrom` people a second key "Plan" lays it out without building.
 - Rows: homes and small things. With the mouse: press and drag. On touch: a "Row" key on the card, then drag. All of them are seen before the finger lifts, with their number and price. A row follows the road or a straight line, doors to the road.
 - Planned buildings are seen as pale sites with a sign, and have a card: cancel, build now. The list "12 planned", with "Build them" / "Wait" and "Clear plans", is on the build screen when there are any.
 - A building's card has a "Move" key: the building goes into the hand, the next tap puts it down, Back leaves it where it was.
 - Holding a service: homes it would reach light up, and the card says "Reaches 8 homes, 5 of them new". Holding a house: the card shows which services reach the spot.
-- "Check" key: signs over every building of the district: fine, slow (and what it lacks), standing still, broken; and a line with the three worst problems, each leading to its place.
+- "Check" key: signs over every building of the district: fine, slow (and what it lacks), standing still, broken; and a line with the three worst problems.
+  Equal ones share a key ("3 Houses / No road"), which leads to the first and with every further press to the next.
 - Undo and redo also for building, planning and moving.
 - Keys of the planning screens (tests/ui_play plays them): Return, Space or gamepad A held down with a home or small thing in hand draws a
   row while the mouse or the cross moves on, and lays it out when let go (let go on the spot: one, as ever; Backspace or B drops the row).
