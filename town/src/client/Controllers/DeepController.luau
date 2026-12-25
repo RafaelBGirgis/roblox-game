@@ -164,7 +164,6 @@ local function ask(level: number)
 		return
 	end
 	askedUntil = os.clock() + WAIT_SECONDS
-	task.spawn(DeepWorld.Prepare, level)
 	Remotes.FireServer("DeepEnter", level)
 end
 
@@ -620,7 +619,6 @@ function DeepController:Start()
 		return -- DeepService says so on the server
 	end
 	DeepFx.Start(controllers, player.UserId)
-	task.spawn(DeepWorld.Prepare)
 	local actions: DeepView.Actions = {
 		HitDown = function()
 			striking = true

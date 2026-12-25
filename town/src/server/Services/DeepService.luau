@@ -15,6 +15,7 @@ local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
 local Remotes = require(Shared.Remotes)
 local Validate = require(Shared.Util.Validate)
+local Meshes = require(Shared.Meshes)
 local TownConfig = require(Shared.Config.TownConfig)
 
 local DeepDoor = require(script.Parent.Parent.World.DeepDoor)
@@ -358,6 +359,15 @@ local function onEnter(player: Player, number: unknown)
 		return
 	end
 	local goal = number :: number
+	-- The sculptures of where it goes and of the level after, so that they are there before the ride ends
+	for _, set in DeepConfig.Sets.Always do
+		Meshes.Want(set)
+	end
+	for level = math.max(goal, 1), goal + 1 do
+		if DeepConfig.Sets.Levels[level] then
+			Meshes.Want(DeepConfig.Sets.Levels[level])
+		end
+	end
 	local session = sessions[player]
 	if session == nil then
 		if goal == 0 then

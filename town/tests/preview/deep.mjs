@@ -53,7 +53,7 @@ window.show = (name) => {
 	if (data.sight < 2000 && !/^above/.test(name)) scene.fog = new THREE.Fog(tint(data.fog), data.sight * 0.2, data.sight);
 	// Ambient light in Roblox is not quite flat: a little more from above keeps shapes readable here
 	const ambient = tint(data.ambient);
-	scene.add(new THREE.HemisphereLight(ambient, ambient.clone().multiplyScalar(0.6), data.day ? 6 : 5.2));
+	scene.add(new THREE.HemisphereLight(ambient, ambient.clone().multiplyScalar(0.6), data.day ? 6 : 3.3));
 	if (data.day) {
 		const sun = new THREE.DirectionalLight(0xfff0d4, 2);
 		sun.position.set(-40, 70, -60);

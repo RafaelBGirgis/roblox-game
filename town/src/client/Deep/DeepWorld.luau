@@ -9,6 +9,7 @@ local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepMap = require(Shared.Sim.DeepMap)
 local DeepPlace = require(Shared.DeepPlace)
 local MeshKit = require(Shared.MeshKit)
+local Meshes = require(Shared.Meshes)
 local DeepSim = require(Shared.Sim.DeepSim)
 
 local DeepAreas = require(script.Parent.DeepAreas)
@@ -241,6 +242,8 @@ local function put(pieces: { Piece }, base: CFrame, parent: Instance): { BasePar
 	return parts
 end
 
+-- All lamps, against what each asks for: the light comes from the level's own (Ambient), lamps only colour it
+local LAMPS = 0.55
 local function lamp(parent: Instance, at: Vector3, color: Color3, range: number, brightness: number)
 	local holder = DeepModels.Make({
 		Shape = "Block",
@@ -253,7 +256,7 @@ local function lamp(parent: Instance, at: Vector3, color: Color3, range: number,
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = range
-	light.Brightness = brightness
+	light.Brightness = brightness * LAMPS
 	light.Shadows = false
 	light.Parent = holder
 	holder.Parent = parent
@@ -263,19 +266,9 @@ end
 local CAVE =
 	{ "CaveWall1", "CaveWall2", "CaveWall3", "CaveColumn", "CaveHeap1", "CaveHeap2", "CaveSpikes", "CaveSlabs" }
 local PANEL = 48 -- how wide a wall panel was sculpted
+-- Sunk into the wall that stops golem and camera, so that the camera is not left inside the boulders
+local PANEL_BACK = 8
 local sculpted = false -- whether this place is drawn with them
-
--- Makes the sculptures. It yields, so call it while nothing waits for it: when the game starts.
--- Without a level: the rock and the camp. With one: what that level draws with, asked for when the ride down begins.
-function DeepWorld.Prepare(level: number?)
-	local area = if level then DeepAreas.Of(level) else nil
-	if area then
-		MeshKit.Build(area.Meshes or {})
-	else
-		MeshKit.Build(CAVE)
-		MeshKit.Build(DeepModels.Meshes)
-	end
-end
 
 -- The walls that stop a golem, and the dark roof that stops nothing.
 local function raise(home: Folder, sides: { Side }, center: Vector3, width: number, material: Enum.Material?)
@@ -302,9 +295,9 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 			for panel = 1, count do
 				local along = ((panel - 0.5) / count - 0.5) * side.Length
 				local kind = CAVE[(index * 7 + panel * 3) % 3 + 1]
-				local shade = DeepModels.Shade(rock, 0.1 + ((index + panel) % 4) * 0.04)
+				local shade = DeepModels.Shade(rock, 0.45 + ((index + panel) % 4) * 0.05)
 				DeepModels.Make(
-					DeepModels.Mesh(kind, along, 0, 0.5, shade, {
+					DeepModels.Mesh(kind, along, 0, PANEL_BACK, shade, {
 						Scale = Vector3.new(side.Length / count / PANEL, 1, 1),
 						Role = "Rock",
 					}),
@@ -314,11 +307,18 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 			end
 			-- Piled boulders where two walls meet hide the seam, and stand alone for a wall too short for a panel
 			DeepModels.Make(
-				DeepModels.Mesh("CaveColumn", -side.Length / 2, 0, 1, DeepModels.Shade(rock, 0.06 + index % 3 * 0.05), {
-					Scale = Vector3.new(1, 1, 1.1),
-					Turn = CFrame.Angles(0, index * 2.4, 0),
-					Role = "Rock",
-				}),
+				DeepModels.Mesh(
+					"CaveColumn",
+					-side.Length / 2,
+					0,
+					PANEL_BACK,
+					DeepModels.Shade(rock, 0.42 + index % 3 * 0.06),
+					{
+						Scale = Vector3.new(1, 1, 1.1),
+						Turn = CFrame.Angles(0, index * 2.4, 0),
+						Role = "Rock",
+					}
+				),
 				frame,
 				home
 			)
@@ -368,7 +368,7 @@ local function roughen(home: Folder, sides: { Side }, dice: DeepMap.Dice, clear:
 				local kind = if dice.Range(0, 1) < 0.5 then "CaveHeap1" else "CaveHeap2"
 				table.insert(later, function()
 					DeepModels.Make(
-						DeepModels.Mesh(kind, along, 0, -1, DeepModels.Shade(rock, 0.1 + tone), {
+						DeepModels.Mesh(kind, along, 0, -1, DeepModels.Shade(rock, 0.45 + tone), {
 							Scale = size / 13,
 							Turn = CFrame.Angles(0, turn.Y - 0.5, 0),
 						}),
@@ -946,6 +946,37 @@ function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, ho
 			end
 		end
 	end)
+
+	-- Drawn plain where the sculptures had not come yet: once more as soon as they are all there
+	local sets = table.clone(DeepConfig.Sets.Always)
+	table.insert(sets, DeepConfig.Sets.Levels[level])
+	local function missing(): boolean
+		for _, set in sets do
+			if Meshes.Find(set) == nil then
+				return true
+			end
+		end
+		return false
+	end
+	if missing() then
+		for _, set in sets do
+			Meshes.When(set, function()
+				if visit ~= mine or missing() then
+					return
+				end
+				local leftNow, sitesNow = {}, {}
+				for index, vein in veins do
+					leftNow[index] = vein.Left
+				end
+				for index, site in sites do
+					if index > 0 then
+						sitesNow[index] = site.Left
+					end
+				end
+				DeepWorld.Enter(level, map, leftNow, howMuch, sitesNow)
+			end)
+		end
+	end
 end
 
 -- Life ------------------------------------------------------------------------------------------------------------------

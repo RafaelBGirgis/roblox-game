@@ -23,6 +23,8 @@ import base64
 import json
 import math
 import os
+import re
+import sys
 from pathlib import Path
 
 import fast_simplification
@@ -32,7 +34,8 @@ from scipy.spatial import cKDTree
 from skimage import measure
 
 TOWN = Path(__file__).resolve().parent.parent
-MESHES = TOWN / "src" / "shared" / "Meshes"
+SCULPTED = TOWN / "src" / "shared" / "Sculpted"
+sys.path.insert(0, str(TOWN / "art"))
 
 
 def rgb(r, g, b):
@@ -307,33 +310,47 @@ def where(c, lo, hi, soft=0.5):
 
 
 # Writing ----------------------------------------------------------------------------------------------------------
+SETS = {"Cave": "DeepCave", "Deep": "DeepShared", "Camp": "DeepCamp"}  # by the first word of a name; else Deep<word>
+_started: dict = {}
+
+
 def export(name: str, mesh: Mesh, pivot=(0, 0, 0)):
-    """`pivot`: the point of the sculpture that the game places (a foot on the ground, a joint)."""
+    """`pivot`: the point of the sculpture that the game places (a foot on the ground, a joint).
+
+    The mesh goes to server/Sculpture/<set> through art/pack.py (DESIGN.md, "Meshes"); its size and where its pivot is go to
+    shared/Sculpted/<set>.luau, which MeshKit reads. A set is everything one script exports: run the whole script."""
+    import pack
+
+    word = re.match(r"[A-Z][a-z]+", name).group(0)
+    group = SETS.get(word, "Deep" + word)
+    if group not in _started:
+        _started[group] = (pack.start(group), {})
+    folder, infos = _started[group]
     V, T = mesh.V.astype(np.float64), mesh.T
-    assert len(V) < 65536 and len(T) <= 20000, f"{name}: {len(V)} corners, {len(T)} triangles"
-    lo, hi = V.min(0), V.max(0)
-    size, middle = np.maximum(hi - lo, 1e-3), (lo + hi) / 2
-    data = bytearray()
-    data += np.round((V - lo) / size * 65535).astype("<u2").tobytes()
-    data += np.round(np.clip(mesh.N, -1, 1) * 127).astype("i1").tobytes()
-    data += np.round(np.clip(mesh.C, 0, 1) * 255).astype("u1").tobytes()
-    data += T.astype("<u2").tobytes()
-    text = base64.b64encode(bytes(data)).decode()
+    # Painted as the eye sees them; pack wants them linear
+    C = np.clip(mesh.C, 0, 1).astype(np.float64)
+    linear = np.where(C <= 0.04045, C / 12.92, ((C + 0.055) / 1.055) ** 2.4)
+    middle = pack.write(folder, name, V, T, linear, mesh.N)
+    size = np.maximum(V.max(0) - V.min(0), 1e-3)
     off = middle - np.array(pivot, float)
+    infos[name] = (size, off, len(T))
     lines = [
         "--!strict",
-        f"-- Sculpted by art/ ({os.environ.get('SCULPT_SOURCE', 'see art/deep')}). Do not edit: run the script again.",
+        f"-- Written by art/sculpt.py ({os.environ.get('SCULPT_SOURCE', 'see art/deep')}) with the meshes of the set {group}.",
+        "-- Size: of the mesh's box. Offset: from its pivot (a foot, a joint) to the middle of that box.",
         "return {",
-        f"\tSize = Vector3.new({size[0]:.3f}, {size[1]:.3f}, {size[2]:.3f}),",
-        f"\tOffset = Vector3.new({off[0]:.3f}, {off[1]:.3f}, {off[2]:.3f}), -- from the pivot to the middle",
-        f"\tCorners = {len(V)},",
-        f"\tTriangles = {len(T)},",
-        "\tData = table.concat({",
+        f'\tSet = "{group}",',
+        "\tMeshes = {",
     ]
-    lines += [f'\t\t"{text[i : i + 96]}",' for i in range(0, len(text), 96)]
-    lines += ["\t}),", "}", ""]
-    MESHES.mkdir(parents=True, exist_ok=True)
-    (MESHES / f"{name}.luau").write_text("\n".join(lines))
+    for key in sorted(infos):
+        z, o, n = infos[key]
+        lines.append(
+            f"\t\t{key} = {{ Size = Vector3.new({z[0]:.3f}, {z[1]:.3f}, {z[2]:.3f}), "
+            f"Offset = Vector3.new({o[0]:.3f}, {o[1]:.3f}, {o[2]:.3f}), Triangles = {n} }},"
+        )
+    lines += ["\t},", "}", ""]
+    SCULPTED.mkdir(parents=True, exist_ok=True)
+    (SCULPTED / f"{group}.luau").write_text("\n".join(lines))
     print(f"{name}: {len(T)} triangles, {size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f}")
 
 

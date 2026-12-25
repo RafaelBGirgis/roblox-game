@@ -855,7 +855,7 @@ local function hall(radius: number, index: number, roll: Roll, quality: Quality)
 	if index % 2 == 0 then
 		-- The great wheel under the roof, a lantern on a long rope
 		local out = radius * 0.62
-		table.insert(list, mesh("AmberWheel", 0, 70, 0, IRON, { Scale = 4, Role = "Spin" }))
+		table.insert(list, mesh("AmberWheel", 0, 80, 0, IRON, { Scale = 2, Role = "Spin" }))
 		lamp(list, 0, 56.6, 0, 1.7, LAMP, "Lamp")
 		for step = 1, 4 do
 			local angle = turn + step / 4 * math.pi * 2
@@ -917,9 +917,9 @@ local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
 	local list: { Piece } = {
 		drum(0, 0.1, 0, radius * 0.86, 0.2, shade(WOOD, -0.5)),
 		drum(0, 0.14, 0, radius * 0.8, 0.22, rgb(96, 72, 54)),
-		mesh("AmberWheel", 0, 66, 0, IRON, { Scale = 5.4, Role = "Spin", Turn = rad(0, roll(0, 180), 0) }),
+		mesh("AmberWheel", 0, 80, 0, IRON, { Scale = 2.4, Role = "Spin", Turn = rad(0, roll(0, 180), 0) }),
 	}
-	lamp(list, 0, 58, 0, 2.2, AMBER, "Lamp")
+	lamp(list, 0, 70, 0, 1.2, AMBER, "Lamp")
 	table.insert(list, box(0, 62, 0, 1, 8, 1, ROPE))
 	local out = radius * 0.9
 	for step = 1, 6 do

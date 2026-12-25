@@ -435,7 +435,6 @@ local function arenaPlain(radius: number, roll: DeepModels.Roll, quality: DeepMo
 			{ Neon = true, Role = "Float", Turn = rad(45, 35, 0), Clear = 0.25 }
 		)
 	)
-	table.insert(list, drum(0, 0.12, 0, radius * 0.5, 0.2, EMBER, { Neon = true, Clear = 0.8, Role = "Pulse" }))
 	for river = 1, 4 do
 		local x, z, turn = around(river, 4, radius * 0.6, 0.5)
 		table.insert(

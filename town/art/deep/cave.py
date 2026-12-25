@@ -24,7 +24,7 @@ def rock(c, top=None):
     y = c.P[:, 1]
     C = C * (0.8 + 0.2 * sm(0, 14, y))[:, None]
     if top:
-        C = C * (1 - 0.6 * sm(top[0], top[1], y))[:, None]
+        C = C * (1 - 0.4 * sm(top[0], top[1], y))[:, None]
     # What looks up catches the light of the lamps
     return C * (0.9 + 0.14 * np.clip(c.up, 0, 1))[:, None]
 

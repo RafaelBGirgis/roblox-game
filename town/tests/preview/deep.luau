@@ -73,6 +73,7 @@ local function color(c)
 end
 
 local MeshKit = Loader.Require("src/shared/MeshKit.luau")
+local Sculpture = Loader.Require("src/server/Sculpture/init.luau")
 local sculpted = {}
 MeshKit.Pretend = true
 
@@ -461,10 +462,21 @@ print(`door: {count()} parts`)
 -- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are
 local meshes = {}
 for name in sculpted do
-	local shape, size = MeshKit.Shape(name), MeshKit.Info(name).Size
-	local sizes = { size.X, size.Y, size.Z }
-	for index, value in shape.V do
-		shape.V[index] = value / sizes[(index - 1) % 3 + 1]
+	local info = MeshKit.Info(name)
+	local text, piece = "", 1
+	while fs.isFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`) do
+		text ..= string.match(fs.readFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`), 'return "(.-)"')
+		piece += 1
+	end
+	local made = Sculpture.Unpack(Sculpture.Decode(text))
+	local shape = { V = {}, N = {}, C = {}, T = {} }
+	for index, point in made.Points do
+		local color = made.Colors[index]
+		table.move({ point.X / info.Size.X, point.Y / info.Size.Y, point.Z / info.Size.Z }, 1, 3, #shape.V + 1, shape.V)
+		table.move({ color.R, color.G, color.B }, 1, 3, #shape.C + 1, shape.C)
+	end
+	for _, triangle in made.Triangles do
+		table.move(triangle, 1, 3, #shape.T + 1, shape.T)
 	end
 	meshes[name] = shape
 end

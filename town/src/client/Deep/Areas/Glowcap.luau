@@ -711,7 +711,6 @@ local function arenaPlain(radius: number, roll: Roll, quality: Quality): { Piece
 	if quality == "Low" then
 		return list
 	end
-	table.insert(list, drum(0, 0.1, 0, radius * 0.5, 0.2, GILL, { Neon = true, Clear = 0.88, Role = "Pulse" }))
 	for step = 1, if quality == "High" then 5 else 2 do
 		local angle = step * 1.26
 		local far = radius * 0.4

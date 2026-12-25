@@ -10,6 +10,15 @@ local MeshConfig = {
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
+		-- The mine (DeepConfig.Sets): its rock, lift and camp when the first player goes down, a level when one gets there
+		DeepCave = { Order = 3, Lazy = true },
+		DeepShared = { Order = 3, Lazy = true },
+		DeepCamp = { Order = 3, Lazy = true },
+		DeepMossy = { Order = 4, Lazy = true },
+		DeepAmber = { Order = 4, Lazy = true },
+		DeepGlowcap = { Order = 4, Lazy = true },
+		DeepViolet = { Order = 4, Lazy = true },
+		DeepEmber = { Order = 4, Lazy = true },
 	} :: { [string]: Set },
 	Workers = 8, -- meshes made at the same time; with 64 the server falls to 43 frames a second
 	Tries = 20, -- when the memory for unfinished meshes is full
