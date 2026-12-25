@@ -36,10 +36,45 @@ function Rules.CellKey(ix: number, iz: number): number
 	return (ix + 32768) * 65536 + (iz + 32768)
 end
 
+-- How far away a part of this size is drawn. Never less for a bigger one.
+function Rules.Reach(longest: number, factor: number): number
+	local from, to = DetailConfig.BigFrom, DetailConfig.BigTo
+	return longest * factor * (1 + DetailConfig.BigMore * math.clamp((longest - from) / (to - from), 0, 1))
+end
+
+-- Whether half of the grass is left out.
+function Rules.ThinsGrass(quality: string, touch: boolean): boolean
+	return touch or quality == "Low"
+end
+
+-- Whether a part is of the half that is left out: `model` is what Shared/Models wrote on it. Always the same ones.
+function Rules.IsSpare(model: any, x: number, z: number): boolean
+	if type(model) ~= "string" or not DetailConfig.Blades[model] then
+		return false
+	end
+	local value = math.sin(math.floor(x * 4) * 12.9898 + math.floor(z * 4) * 78.233) * 43758.5453
+	return value - math.floor(value) < 0.5
+end
+
+-- For how many seconds ahead a camera of this speed (studs a second) is foreseen.
+function Rules.Lead(speed: number): number
+	return if speed * DetailConfig.LeadSeconds > DetailConfig.LeadStuds
+		then DetailConfig.LeadStuds / speed
+		else DetailConfig.LeadSeconds
+end
+
+-- One verdict on a square from two places: a part is drawn if it is drawn from either.
+function Rules.Either(a: Verdict, b: Verdict): Verdict
+	if a == "Shown" or b == "Shown" then
+		return "Shown"
+	end
+	return if a == b then a else "Mixed"
+end
+
 -- Whether a part is left out now. It comes back where it looks as big as the quality asks,
 -- and goes a little further out, so a camera that sways does not make it flicker.
 function Rules.Hides(hidden: boolean, distance: number, longest: number, factor: number): boolean
-	local reach = longest * factor
+	local reach = Rules.Reach(longest, factor)
 	if hidden then
 		return distance > reach
 	end
@@ -63,12 +98,12 @@ function Rules.CellVerdict(
 		local gap = math.min(math.abs(low), math.abs(high))
 		nearest = math.sqrt(nearest * nearest + gap * gap)
 	end
-	if nearest > most * factor * (1 + DetailConfig.Hysteresis) then
+	if nearest > Rules.Reach(most, factor) * (1 + DetailConfig.Hysteresis) then
 		return "Hidden"
 	end
 	local tall = math.max(math.abs(low), math.abs(high))
 	local farthest = math.sqrt((flat + half) ^ 2 + tall * tall)
-	if farthest <= least * factor then
+	if farthest <= Rules.Reach(least, factor) then
 		return "Shown"
 	end
 	return "Mixed"

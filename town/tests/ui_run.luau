@@ -2945,5 +2945,313 @@ do
 	same(worst, 0, "words that lie over a key of the view")
 end
 
+-- The city view of the open districts ------------------------------------------------------------------------------------------
+
+-- At every size and in every state: the city has the screen, nothing lies over anything else, everything can be read
+do
+	local Check, Sight = ui("CityCheck"), ui("CitySight")
+	local Asked = { Kind = "Bakery", Icon = "House", Text = "Wanted: Bakery" }
+	-- The share of the screen that no key and no panel covers, looked up every four pixels
+	local function freeShare(root, w, h)
+		local solid = {}
+		for _, entry in Stub.Rects(root, w, h) do
+			local object = entry.Object
+			local top = string.match(entry.Path, "^/([^/]+)$")
+			local panel = top ~= nil and object:IsA("Frame") and object.BackgroundTransparency < 0.5
+			if (panel or object:IsA("TextButton")) and entry.W > 0 then
+				table.insert(solid, entry)
+			end
+		end
+		local free, all = 0, 0
+		for y = 2, h - 1, 4 do
+			for x = 2, w - 1, 4 do
+				all += 1
+				local open = true
+				for _, box in solid do
+					if x >= box.X and x < box.X + box.W and y >= box.Y and y < box.Y + box.H then
+						open = false
+						break
+					end
+				end
+				free += if open then 1 else 0
+			end
+		end
+		return free / all
+	end
+	local function readable(where, root, w, h)
+		for _, entry in Stub.Rects(root, w, h) do
+			local object = entry.Object
+			if object:IsA("TextLabel") and object.Text ~= "" then
+				check(object.TextSize >= 11, `{where}: {entry.Path} is written at {object.TextSize} px`)
+				check(not string.find(object.Text, "\u{2014}"), `{where}: {entry.Path} has a long dash`)
+			end
+		end
+	end
+	local three = {
+		{ Id = 1, Name = "3 Mushroom Cellars", Text = "Needs bricks", Icon = "Bricks", Look = "Waiting" },
+		{ Id = 2, Name = "Weaver", Text = "No road", Icon = "Road", Look = "Stopped" },
+		{ Id = 3, Name = "2 Rain Barrels", Text = "Bad weather", Icon = "Outside", Look = "Slow" },
+	}
+	for _, size in SIZES do
+		local w, h = size[1], size[2]
+		local phone = math.min(w, h) <= 500
+		local city = Layout.City(w, h)
+		local where = `city {w}x{h}`
+		check(city.City == true and city.Rooms ~= nil, `{where}: a city view`)
+		check(city.Free.W * city.Free.H >= w * h * 0.54, `{where}: the city is seen on nearly all of it`)
+		local fixed = {
+			Figure = city.Figure,
+			Goods = city.Goods,
+			Done = city.Done,
+			Header = city.Header,
+			Tools = city.Tools,
+			Undo = city.Corner[1],
+			Redo = city.Corner[2],
+			Whole = city.Corner[3],
+			North = city.Compass,
+			Check = city.Check,
+			Plans = city.Plans,
+			Digging = city.Digging,
+		}
+		apart(where, fixed)
+		for name, box in fixed do
+			inside(where, name, box, w, h)
+			check(name == "Digging" or (box.W >= TAP and box.H >= TAP), `{where}: {name} is too small`)
+		end
+		check(not Layout.Overlap(city.HeaderOpen, city.Tools), `{where}: the unfolded request leaves the tools free`)
+		for name, room in city.Rooms do
+			inside(where, name, room, w, h)
+			for key, box in fixed do
+				-- Some take the place of the tools; the golem to tap and a card down the side that of the plans' line
+				local taken = key == "Tools" or key == "Plans" or key == "Digging"
+				check(taken or not Layout.Overlap(room, box), `{where}: the room {name} lies over {key}`)
+			end
+		end
+		for _, name in { "Building", "BuildingLeft" } do
+			local room = city.Rooms[name]
+			check(
+				room.W <= w * 0.36 or room.H <= math.max(h * 0.4, 136) + 0.5,
+				`{where}: a building's card is small: {room.W}x{room.H}`
+			)
+		end
+		same(#Layout.ToolSpots(city, 5), 5, `{where}: a place for every tool`)
+
+		local shares = {}
+		for _, input in if h < 500 then { "Touch" } else { "Touch", "Keys" } do
+			local touch = input == "Touch"
+			local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(w, h) })
+			local view = BuildView.new(root, nothing)
+			view.Apply(city, input)
+			local function state(name, least)
+				local label = `{where} {input} {name}`
+				sweep(label, root, w, h)
+				readable(label, root, w, h)
+				local share = freeShare(root, w, h)
+				shares[name] = math.min(shares[name] or 1, share)
+				if phone and least then
+					check(share >= least, `{label}: {math.floor(share * 100)}% of the screen is free`)
+				end
+			end
+			view.SetGoods(Words.Bar(kingdom, city.GoodsShown))
+			view.SetPlaces(Feed.Places(kingdom, nil), "LeftShoulder")
+			view.SetHeader("Left Shoulder", "Flour, water, fire: a bakery! It needs Crafters.", 0.3, "3 of 9", Asked)
+			view.SetCorner(true, false, 12, false)
+			view.SetMode("Look")
+			view.SetTools(Words.Tools(kingdom, "LeftShoulder"), "Place", true, true)
+			same(#keysOf(root:FindFirstChild("Tools"), w, h), 5, `{where}: Build and four brushes`)
+			state("basic", 0.65)
+			check(root:FindFirstChild("Panel").Visible == false, `{where}: no panel is open`)
+			view.OpenHeader(true)
+			check(root:FindFirstChild("Header"):FindFirstChild("ShowMe").Visible, `{where}: unfolded it says Show me`)
+			state("request open")
+			view.OpenHeader(false)
+			for _, info in Words.Groups do
+				view.SetMode("Cards")
+				view.SetCards(
+					Feed.Cards(kingdom, info.Id, "LeftShoulder", "Bakery"),
+					info.Id,
+					Words.OpenGroups(kingdom),
+					nil
+				)
+				state("tiles")
+			end
+			check(#view.Order() > 0, `{where}: tiles to choose from`)
+			view.SetMode("Hold")
+			for _, kind in { "House", "Market", "Bakery" } do
+				view.SetHold({
+					Card = Feed.Card(kingdom, kind, "LeftShoulder", nil),
+					Status = if kind == "Bakery" then "A road runs there." else "Tap where it goes, then build.",
+					Good = kind ~= "Bakery",
+					CanTurn = true,
+					CanPlace = kind ~= "Bakery",
+					Place = if kind == "House" then "Plan it" else "Build here",
+					Keys = not touch,
+					Plan = true,
+					Row = kind == "House",
+					Reach = if kind == "Market" then "Reaches 8 homes, 5 of them new." else nil,
+					Services = if kind == "House" then Check.Services(kingdom, { Market = true }) else nil,
+				})
+				state("in hand", 0.55)
+				local said = false
+				for _, entry in Stub.Rects(root, w, h) do
+					local object = entry.Object
+					if object:IsA("TextLabel") and string.find(entry.Path, "^/Panel/Hold/") then
+						said = said
+							or (kind == "Bakery" and string.find(object.Text, "^A road runs there") ~= nil)
+							or (kind == "Market" and string.find(object.Text, "8 homes, 5") ~= nil)
+					end
+				end
+				check(said or kind == "House", `{where}: the bar says what the place of a {kind} is like`)
+			end
+			view.SetMode("Paint")
+			for _, tool in Words.Tools(kingdom, "LeftShoulder") do
+				view.SetTools(Words.Tools(kingdom, "LeftShoulder"), tool, true, true)
+				view.SetPaint(Feed.Paint(kingdom, tool, 12, nil, touch, 2))
+				state("brush", 0.55)
+				check(root:FindFirstChild("Tools").Visible, `{where}: with a brush in hand the others stay in reach`)
+			end
+			view.SetMode("Building")
+			for _, town in { village, kingdom } do
+				for _, building in town.Buildings do
+					for _, left in { true, false } do
+						view.SetSide(left)
+						view.SetBuilding(Feed.Inspect(town, building, nil, false))
+						state("building")
+					end
+				end
+			end
+			view.SetMode("Plan")
+			view.SetPlan({
+				Title = "Planned: House",
+				Text = "Soon.",
+				Cost = Words.KindCost(village, "House"),
+				CanBuild = true,
+			})
+			state("plan")
+			view.SetMode("Plans")
+			view.SetPlans({ Count = 12, Waits = false, Cost = {}, Text = "Built one by one." })
+			state("plans")
+			view.SetMode("Check")
+			for count = 3, 0, -1 do
+				local problems = {}
+				for index = 1, count do
+					problems[index] = three[index]
+				end
+				view.SetCheck({ Title = "Check: Left Shoulder", Text = "9 fine, 2 slow.", Problems = problems })
+				state("check")
+			end
+			view.SetMode("Map")
+			state("map")
+			view.SetMode("Look")
+			state("basic", 0.65)
+			-- And back into a cave: everything as it was there
+			view.Apply(Layout.Build(w, h), input)
+			view.SetMode("Cards")
+			view.SetCards(Feed.Cards(kingdom, "Homes", "Chest", nil), "Homes", Words.OpenGroups(kingdom), nil)
+			sweep(`{where} back in a cave`, root, w, h)
+		end
+		local function percent(name)
+			return `{name} {math.floor(shares[name] * 100)}%`
+		end
+		print(
+			`  free at {w}x{h}: {percent("basic")}, {percent("in hand")}, {percent("brush")}, {percent("tiles")}, {percent(
+				"building"
+			)}, {percent("request open")}`
+		)
+	end
+
+	-- The same trouble at several buildings is one key, which leads from one to the next
+	local town = States.Village()
+	for index = 1, 3 do
+		States.Building(town, "House", "LeftShoulder", 12 + index * 3, 13, { Work = 0, Lacks = "Road" })
+	end
+	States.Building(town, "Bakery", "LeftShoulder", 12, 18, { Work = 0.5, Lacks = "Workers" })
+	States.Building(town, "Bakery", "LeftShoulder", 17, 18, { Work = 0.5, Lacks = "Workers" })
+	local report = Check.Report(town, "LeftShoulder")
+	local texts, houses = {}, nil
+	for _, problem in report.Problems do
+		local key = `{problem.Name}/{problem.Text}`
+		check(texts[key] == nil, `no two keys read the same: {key}`)
+		texts[key] = true
+		houses = if problem.Name == "3 Houses" then problem else houses
+	end
+	same(#report.Problems, 3, "three different problems")
+	check(houses ~= nil and houses.Text == "No road", "three houses without a road are one of them")
+	if houses then
+		same(#houses.Ids, 3, "all three are behind the key")
+		local at, been = nil, {}
+		for _ = 1, 3 do
+			at = Check.Next(houses, at)
+			been[at] = true
+		end
+		same(at, houses.Ids[3], "pressed three times it has led to the third")
+		check(been[houses.Ids[1]] and been[houses.Ids[2]], "by way of the other two")
+		same(Check.Next(houses, at), houses.Id, "and then to the first again")
+		same(Check.Next(houses, -5), houses.Id, "one that is mended meanwhile: from the first")
+	end
+	same(Check.Many("Bakery", 2), "2 Bakeries", "many bakeries")
+	same(Check.Many("Barracks", 2), "2 Barracks", "many barracks")
+	same(Check.Many("House", 1), "House", "one house")
+
+	-- Pointing at bodies: from low down and from high up, from all sides, the building whose body is met first
+	local Vector3 = roblox.Vector3
+	local CELL_SIZE = config("GridConfig").Cell
+	local CityConfig = config("CityConfig")
+	for _, id in { "LeftShoulder", "RightShoulder", "Back", "Crown" } do
+		local place = States.New()
+		local shape = Grid.Of(id)
+		local first = States.Building(place, "House", id, shape.Columns // 2, shape.Rows // 2)
+		local low, high = Sight.Body(id, "House", first.Plot, 0)
+		check(high.Y - low.Y > CELL_SIZE and high.X > low.X and high.Z > low.Z, `{id}: a house has a body`)
+		for pitch = 14, 80, 11 do
+			for yaw = 0, 315, 45 do
+				local p, y = math.rad(pitch), math.rad(yaw)
+				if shape.Kind == "Deck" and config("GridConfig").Grids[id].Shelf and math.cos(y) < 0.1 then
+					continue -- from uphill the terrace above truly hides it
+				end
+				local back = Vector3.new(math.sin(y) * math.cos(p), math.sin(p), math.cos(y) * math.cos(p))
+				local wall = Vector3.new((low.X + high.X) / 2, low.Y + (high.Y - low.Y) * 0.8, (low.Z + high.Z) / 2)
+				local hit = Sight.Building(place, id, wall + back * 6, -back)
+				same(hit and hit.Id, first.Id, `{id}: the upper wall of a house from {pitch} degrees, turned {yaw}`)
+				local over = wall + Vector3.new(0, CityConfig.House.Fit.H * CELL_SIZE * 1.5, 0)
+				if pitch < 20 then
+					-- Over its roof, far behind which the ground is met
+					local none = Sight.Building(place, id, over + back * 6, -back)
+					check(none == nil, `{id}: over the roof nothing is met`)
+				end
+			end
+		end
+	end
+	local street = States.New()
+	local front = States.Building(street, "House", "LeftShoulder", 10, 14)
+	local behind = States.Building(street, "House", "LeftShoulder", 10, 8)
+	local a, b = Sight.Body("LeftShoulder", "House", behind.Plot, 0)
+	local middle = (a + b) / 2
+	local toFront = Grid.Place("LeftShoulder", front.Plot) - Grid.Place("LeftShoulder", behind.Plot)
+	local along = -(toFront + Vector3.new(0, 0.02, 0)).Unit
+	same(Sight.Building(street, "LeftShoulder", middle - along * 8, along).Id, front.Id, "the one in front is meant")
+
+	-- The grid: around the hand only, on free ground
+	local column, row = 12, 12
+	local lines = Sight.Lines(street, "LeftShoulder", column, row, 5)
+	check(#lines >= 10 and #lines <= 80, `a few soft lines: {#lines}`)
+	local center = Grid.Place("LeftShoulder", Grid.Cell("LeftShoulder", column, row))
+	for _, line in lines do
+		for _, place in { line.From, line.To } do
+			local away = Vector3.new(place.X - center.X, 0, place.Z - center.Z)
+			check(away.Magnitude <= 6.5 * CELL_SIZE, "a line stays near the hand")
+		end
+	end
+
+	-- Signs thin out from far away, but trouble stays
+	check(Sight.ShowsSign("Rise", false, false) and not Sight.ShowsSign("Rise", true, false), "small signs go first")
+	check(
+		Sight.ShowsSign("Broken", true, false) and Sight.ShowsSign("Fine", true, true),
+		"trouble, and check mode, stay"
+	)
+	check(Sight.SignSize("Broken", 60, false) <= 24, "no sign is large")
+	check(Sight.SignSize("Broken", 10, true) < Sight.SignSize("Broken", 32, false), "and smaller from far away")
+end
+
 print(`UI: {passed} checks passed, {failed} failed`)
 process.exit(if failed == 0 then 0 else 1)

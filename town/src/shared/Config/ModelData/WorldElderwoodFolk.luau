@@ -1,0 +1,66 @@
+--!strict
+-- Written by art/kit/export.py from art/world/elderwoodfolk.py; Shared/Models reads it.
+local v, c = Vector3.new, Color3.fromRGB
+
+return table.freeze({
+	AcornHouse = { Size = v(11.406, 14.52, 11.587), At = v(0, 6.06, 0), Tris = 186, Color = c(190, 145, 84) },
+	Deer = { Size = v(3.603, 9.83, 7.146), At = v(0, 4.887, -0.533), Tris = 262, Color = c(208, 172, 136) },
+	Fireflies = { Size = v(4.097, 3.569, 4.797), At = v(0.329, 0.29, -0.105), Tris = 48, Color = c(255, 251, 230) },
+	Fireflies_glow = {
+		Size = v(3.449, 3.823, 5.102),
+		At = v(0.36, -0.008, -0.055),
+		Tris = 40,
+		Color = c(255, 238, 122),
+		Neon = true,
+	},
+	HollowLog = { Size = v(15.358, 7.315, 7.061), At = v(-0.028, 2.7, 0.052), Tris = 122, Color = c(184, 153, 105) },
+	HollowLog_glow = {
+		Size = v(15.066, 1.4, 1.331),
+		At = v(0.067, 3.4, 0),
+		Tris = 20,
+		Color = c(255, 222, 140),
+		Neon = true,
+	},
+	HollowTower = {
+		Size = v(36.292, 68.934, 29.242),
+		At = v(2.85, 32.267, 1.504),
+		Tris = 600,
+		Color = c(194, 162, 123),
+	},
+	HollowTower_glow = {
+		Size = v(15.415, 59.75, 10.278),
+		At = v(-0.232, 41.725, -3.407),
+		Tris = 66,
+		Color = c(255, 222, 140),
+		Neon = true,
+	},
+	KnotSign = { Size = v(12.132, 8.192, 1.924), At = v(0.662, 3.545, -0.558), Tris = 110, Color = c(175, 147, 96) },
+	LeafHat = { Size = v(1.017, 1.053, 1.408), At = v(0, 0.438, -0.196), Tris = 60, Color = c(166, 181, 83) },
+	LeafHouse = { Size = v(12.182, 13.553, 12.896), At = v(-0, 5.239, 0.357), Tris = 184, Color = c(154, 149, 73) },
+	LeafTent = { Size = v(7.59, 4.924, 10.222), At = v(0, 2.158, -0.293), Tris = 80, Color = c(167, 188, 103) },
+	MushCap = { Size = v(15.08, 5.372, 15.04), At = v(0.03, 9.796, -0.013), Tris = 90, Color = c(225, 219, 219) },
+	MushHouse = { Size = v(12.777, 14.08, 12.199), At = v(-0.004, 5.531, -0.002), Tris = 186, Color = c(224, 201, 180) },
+	Owl = { Size = v(7.97, 6.02, 3.932), At = v(0.959, 2.178, -0.254), Tris = 172, Color = c(197, 173, 138) },
+	Owl_glow = {
+		Size = v(2.503, 1.092, 0.471),
+		At = v(0.027, 3.4, -1.681),
+		Tris = 42,
+		Color = c(255, 216, 74),
+		Neon = true,
+	},
+	SeedLight = { Size = v(3.613, 0.951, 3.613), At = v(0, 0.924, 0), Tris = 48, Color = c(247, 255, 239) },
+	SeedLight_glow = {
+		Size = v(1.2, 1.6, 1.039),
+		At = v(0, -0.1, -0),
+		Tris = 12,
+		Color = c(184, 255, 190),
+		Neon = true,
+	},
+	SeedWheel = { Size = v(2.504, 21.036, 21.036), At = v(0, 0, -0), Tris = 100, Color = c(251, 213, 141) },
+	Slice = { Size = v(27.2, 2.16, 26.518), At = v(0, -0.52, 0), Tris = 126, Color = c(205, 165, 115) },
+	Songbird = { Size = v(5.803, 2.167, 4.45), At = v(0, 0.057, 0.375), Tris = 110, Color = c(158, 156, 176) },
+	Squirrel = { Size = v(2.367, 5.009, 5.659), At = v(-0.016, 2.516, 0.603), Tris = 203, Color = c(209, 143, 94) },
+	ToadStall = { Size = v(8.2, 7.5, 7.799), At = v(0, 3.45, 0), Tris = 175, Color = c(208, 174, 134) },
+	TwigBridge = { Size = v(20.043, 2.942, 2.221), At = v(0, -0.069, 0.009), Tris = 132, Color = c(217, 181, 131) },
+	WingBlade = { Size = v(1.016, 0.066, 0.379), At = v(-0, -0.003, -0.08), Tris = 24, Color = c(252, 231, 184) },
+})

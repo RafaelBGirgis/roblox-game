@@ -1,7 +1,10 @@
 """The Waking Meadow: cottages with red roofs, the mill, the wind-bell, and what the tiny people left in the flowers."""
 # set: WorldHome
 from model import *
+
+ROUGH = "Sundial HourStone".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
+from nature import chisel
 
 WALL, WALL_LOW = "#f0e3c6", "#b7a487"
 ROOF, ROOF_TOP, ROOF_LOW = "#c9503c", "#ee8158", "#8c3329"
@@ -452,7 +455,7 @@ def Pond(m):
         if far:
             m.add(rock((x, y, 1.5), rng.uniform(2.4, 4.2, 3) * (1, 1, 0.7), i, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.75, tris=36)
     m.shaded = 0.2
-    m.tris = 600
+    m.tris = 440
 
 
 def Basket(m):
@@ -496,7 +499,7 @@ def Bridge(m):
                 m.glow(ball(top + (0, 0, 0.8), 0.85, 1), LAMP)
                 m.add(lathe([(1.0, 0), (0.3, 0.5), (0, 0.55)], top + (0, 0, 1.4), 6), ROOF, top=ROOF_TOP)
         m.add(tube(tops, 0.3, 4), WOOD, top=WOOD_TOP)
-    m.tris = 500
+    m.tris = 430
 
 
 def WindBell(m):
@@ -549,4 +552,210 @@ def WindBell(m):
         m.add(p)
     m.lights += keeper.lights
     m.reach = 14
-    m.tris = 1500
+    m.tris = 880
+
+
+# ---- the deeds of the meadow
+
+
+def Drum(m):
+    """A drum 24 in radius sunk into the ground, its rim at 0.6: red staves, a brass hoop, white lacing. The skin is DrumSkin"""
+    shell = lathe([(20.9, 0.9), (22.0, 1.5), (23.6, 1.5), (24.3, 0.7), (23.9, 0.1), (24.6, -0.4), (24.2, -3)], sides=24)
+    red = paint(shell, "#e04c3c", top="#ff8a62", low="#a8332c", sharp=50, patchy=0.08)
+    red.C[np.hypot(shell.V[:, 0], shell.V[:, 1]) < 22.2] = linear("#ffd257")
+    m.add(red)
+    for i in range(8):
+        a = i * math.pi / 4 + 0.13
+        at = np.array((math.cos(a), math.sin(a), 0))
+        m.add(ball(at * 22.8 + (0, 0, 1.7), (1.5, 1.5, 0.95), 1), "#f6b52e", top="#ffe58a", low="#c47f22", patchy=0, tris=20, sharp=85)
+    m.shaded = 0.25
+    m.tris = 340
+
+
+def DrumSkin(m):
+    """The skin inside the rim, 21.2 in radius, a little hollow where giants land. Nearly white: the game gives it its colour"""
+    skin = lathe([(21.2, 1.08), (12, 1.06), (8, 1.0), (0, 0.98)], sides=20)
+    done = paint(skin, "#ffffff", patchy=0.03, sharp=80)
+    r = np.hypot(skin.V[:, 0], skin.V[:, 1])
+    done.C[r < 9] = linear("#efe0c4")  # worn by feet
+    m.add(done)
+    m.shaded = 0.0
+    m.tris = 170
+
+
+def MossCushion(m):
+    """To sit on: a fat round cushion of moss, 20 in radius and 0.9 high, piped with cream and buttoned"""
+    pad = lathe([(20.4, -1.5), (20.6, 0.1), (19.2, 0.75), (13, 1.05), (6, 0.95), (0, 0.6)], sides=20)
+    a = np.arctan2(pad.V[:, 1], pad.V[:, 0])
+    r = np.hypot(pad.V[:, 0], pad.V[:, 1])
+    pad.V[:, 2] -= 0.35 * (np.cos(a * 10) > 0.5) * (r > 4) * (r < 19.5)  # pulled in along the seams
+    skin = paint(pad, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=80, patchy=0.15)
+    skin.C[(np.cos(a * 10) > 0.5) & (r > 4) & (r < 19.5)] *= 0.86
+    m.add(skin)
+    rim = [(20.6 * math.cos(t), 20.6 * math.sin(t), 0.15) for t in np.linspace(0, 2 * math.pi, 15)]
+    m.add(tube(rim, 0.5, 3, False), "#fff2cf", patchy=0, sharp=80)
+    m.add(lathe([(1.7, 0.5), (1.5, 1.05), (0, 1.3)], sides=8), "#ff9d8a", top="#ffd0c0", patchy=0)
+    m.shaded = 0.2
+    m.tris = 250
+
+
+def WashPole(m):
+    """A pole with a forked top for the line, 11 high; a small bird house for a head"""
+    m.add(tube(curve([(0, 0, -1), (0.35, 0.1, 4), (-0.1, 0, 10.2)], 4), [0.75, 0.6, 0.55, 0.5], 5), WOOD, top=WOOD_TOP, low=WOOD_LOW)
+    m.add(box((0, 0, 9.8), (0.5, 2.6, 0.45), 0), WOOD, top=WOOD_TOP)
+    hat = lathe([(0, 10.2), (1.15, 10.0), (0.45, 11.3), (0, 12.2)], sides=7)
+    m.add(bent(hat, 0.3, 12), ROOF, top=ROOF_TOP, low=ROOF_LOW, patchy=0)
+    m.tris = 74
+
+
+def WashLine(m):
+    """A line that hangs through, 10 long to the front, with the pegs still on it"""
+    m.add(tube([(0, y, -0.9 * math.sin(math.pi * y / 10)) for y in np.linspace(0, 10, 6)], 0.14, 3, False), "#fff2cf", patchy=0)
+    for i, y in enumerate((1.8, 5.2, 8.6)):
+        m.add(box((0, y, -0.9 * math.sin(math.pi * y / 10) + 0.05), (0.32, 0.16, 0.75), 0, (0, 0, i * 9)), "#f2b24a", patchy=0)
+    m.shaded = 0
+    m.tris = 90
+
+
+def garment(m, side, faces, belly=0.35):
+    """A cloth that hangs from 0 down in the plane of X, blown out a little to the front"""
+    P = [(x, belly * math.sin(-z * 0.9 + x * 0.6) * min(1, -z / 2), z) for x, z in side]
+    m.add(sheet(P, faces, 0.16), "#ffffff", low="#d9d6cf", patchy=0.03, sharp=50)
+    m.shaded = 0.15
+
+
+def Shirt(m):
+    """White, to be tinted: hung up by its hem's friends the shoulders, arms down. 4 wide"""
+    garment(m, [(-0.6, 0), (0, -0.45), (0.6, 0), (1.2, -0.1), (2.3, -1.9), (1.6, -2.4), (1.05, -1.5), (1.25, -4.2), (0, -4.0), (-1.25, -4.3), (-1.05, -1.5), (-1.6, -2.4), (-2.3, -1.9), (-1.2, -0.1)],
+            [(1, 2, 3, 6), (3, 4, 5, 6), (1, 6, 7, 8), (1, 8, 9, 10), (1, 10, 13, 0), (13, 10, 11, 12)])
+    m.tris = 70
+
+
+def Sock(m):
+    """A giant's sock with a darker heel and toe"""
+    garment(m, [(-0.75, 0), (0.75, 0), (0.7, -1.1), (0.7, -2.6), (2.2, -3.6), (2.0, -4.6), (0.9, -4.75), (-0.6, -4.2), (-0.8, -2.9), (-0.75, -1.1)], [(0, 9, 2, 1), (9, 8, 3, 2), (8, 7, 3), (7, 6, 3), (6, 5, 4, 3)])
+    sock = m.parts[0]
+    z, x = sock.V[:, 2], sock.V[:, 0]
+    sock.C[(x > 1.9) | ((x < -0.5) & (z < -2.8)) | (z > -0.1)] = linear("#ff9a86")
+    m.tris = 50
+
+
+def Towel(m):
+    """A long cloth with fringed ends and a stripe"""
+    P = []
+    for z in (0, -0.7, -1.5, -3.3, -4.6):
+        P += [(-1.4, z), (0, z - 0.15), (1.4, z)]
+    F = [(3 * j + i, 3 * j + i + 3, 3 * j + i + 4, 3 * j + i + 1) for j in range(4) for i in range(2)]
+    garment(m, P, F, 0.5)
+    z = m.parts[0].V[:, 2]
+    m.parts[0].C[(z < -0.6) & (z > -1.8)] *= np.array((1.0, 0.62, 0.55))
+    m.tris = 50
+
+
+def PinPole(m):
+    """What a pinwheel turns on: a bent pole whose brass button sits at 25 high, 2.6 to the front, with two leaves at its foot"""
+    m.add(tube(curve([(0, 0, -1.5), (0.7, 0, 8), (-0.5, 0, 17), (0, 0, 25.4)], 6), np.linspace(1.15, 0.7, 6), 6), "#f8ecd0", top="#fffaf0", low="#c9a874", patchy=0.06, sharp=70)
+    m.add(tube([(0, -0.8, 25), (0, 2.6, 25)], 0.42, 5), "#d89a34", patchy=0)
+    m.add(ball((0, 2.7, 25), (1.7, 0.9, 1.7), 1), "#ffc93c", top="#fff0a8", low="#e09a28", patchy=0, sharp=85, tris=40)
+    for i, (a, long) in enumerate(((30, 6.5), (205, 5.2))):
+        leaf = sheet([(0, 0, 0), (1.3, long * 0.45, 2.2), (0, long, 1.6), (-1.3, long * 0.45, 2.2), (0, long * 0.5, 1.5)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0.2)
+        m.add(leaf.moved((0, 0, -0.3), (0, 0, a)), LEAF, top=LEAF_TOP, low=LEAF_LOW, sharp=60, patchy=0)
+    m.shaded = 0.25
+    m.tris = 122
+
+
+def Pinwheel(m):
+    """Folded from one sheet: four sails that curl to the pin, 21 across, about 0, 0, 0. White and pale: tint it"""
+    pin, R = np.array((0.0, 1.7, 0.0)), 11.0
+    for k in range(4):
+        P, F = [], []
+        S, U = np.linspace(0.06, 1, 4), np.linspace(0, 1, 5)
+        a, b = np.array((0.0, 0, R)), np.array((R * 0.98, 0, 0.0))  # the flat edge runs to a, the corner b is folded in
+        for s in S:
+            c = b * (0.3 + 1.05 * s) + a * (0.3 + 0.75 * s) + (0, 2.6 * (0.4 + 0.6 * s), 0)
+            for u in U:
+                P.append((1 - u) ** 2 * a * s + 2 * u * (1 - u) * c + u**2 * (pin + (0, 0.12 * s, 0)))
+        for i in range(3):
+            for j in range(4):
+                n = i * 5 + j
+                F.append((n, n + 5, n + 6, n + 1))
+        P = np.array(P)
+        T = [t for f in F for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3]))]
+        sail = Mesh(np.r_[P, P - (0, 0.18, 0)], np.r_[np.array(T), np.array(T)[:, ::-1] + len(P)])
+        sail = paint(sail, "#ffffff" if k % 2 == 0 else "#ffe9b8", patchy=0, sharp=70)
+        u = np.tile(np.tile(U, 4), 2)
+        sail.C *= (1 - 0.22 * u**1.5)[:, None]
+        sail.C[len(P) :] *= 0.8
+        m.add(sail.moved(turn=(0, k * 90, 0)))
+    m.shaded = 0.2
+    m.tris = 200
+
+
+def Pennant(m):
+    """Goes up when a deed is done: a pole 14 high with a swallow-tailed flag to +X. White cloth, to be tinted"""
+    m.add(tube([(0, 0, -0.5), (0, 0, 14)], [0.32, 0.22], 4), "#fff4d8", patchy=0)
+    m.add(ball((0, 0, 14.2), 0.6, 1), "#ffd95a", patchy=0, tris=20)
+    flag = sheet([(0.1, 0, 13.5), (3.2, 0.6, 13.0), (6.2, -0.5, 13.3), (4.8, 0, 11.6), (6.0, -0.4, 9.9), (3.0, 0.6, 9.7), (0.1, 0, 9.4)], [(0, 6, 5, 1), (1, 5, 3), (1, 3, 2), (3, 5, 4)], 0.16)
+    m.add(flag, "#ffffff", low="#ececec", patchy=0)
+    m.shaded = 0
+    m.tris = 70
+
+
+def BellPost(m):
+    """A tree trunk 40 high that waits for its beam in the fork on top; stones wedge its foot, a rope is wound round it"""
+    m.add(tube(curve([(0, 0, -3), (0.9, 0.3, 11), (-0.5, -0.3, 25), (0, 0, 37)], 6), [2.9, 2.45, 2.3, 2.2, 2.1, 2.3], 7), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=60)
+    for s in (-1, 1):
+        m.add(tube([(0, s * 0.8, 35.5), (0, s * 2.7, 38.4), (0, s * 3.0, 41.6)], [1.5, 1.2, 0.85], 5), WOOD, top=WOOD_TOP, sharp=60)
+    for i, z in enumerate((29.6, 30.9)):
+        m.add(lathe([(2.2, -0.6), (2.85, 0), (2.2, 0.6)], (-0.4, -0.2, z), 7, (0, 7 * (-1) ** i, 0)), "#fff2cf", patchy=0)
+    for i in range(4):
+        a = i * math.pi / 2 + 0.5
+        m.add(rock((3.1 * math.cos(a), 3.1 * math.sin(a), 1.0), (4.2, 3.6, 3.6 + (i % 2) * 1.4), 40 + i, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS_TOP, mossy=0.7, tris=28)
+    m.tris = 210
+
+
+def ShiftBell(m):
+    """The beam, 46 long along X, and the miners' bell on it: about the middle of the beam"""
+    m.add(tube(curve([(-23, 0, 0), (-8, 0.3, 0.5), (8, -0.2, 0.4), (23, 0, 0)], 6), [1.9, 2.1, 2.0, 2.05, 2.0, 1.8], 7), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=60)
+    for x in (-19, 19, -1.6, 1.6):
+        m.add(lathe([(2.0, -0.7), (2.6, 0), (2.0, 0.7)], (x, 0, 0.2), 6, (0, 90, 0)), "#fff2cf", patchy=0)
+    m.add(tube([(0, 0, -1.5), (0, 0, -5)], 0.55, 5), "#fff2cf", patchy=0)
+    bell = lathe([(0, -4.4), (1.6, -4.6), (3.4, -5.8), (4.3, -8.4), (4.8, -12), (6.0, -14.4), (7.4, -15.8), (7.3, -16.7), (6.0, -16.4), (0, -13)], sides=14)
+    gold = paint(bell, "#efb23c", top="#ffe48c", low="#b9752a", sharp=60, patchy=0.05)
+    gold.C[np.abs(bell.V[:, 2] + 12) < 0.3] = linear("#fff0b0")
+    m.add(gold)
+    m.glow(ball((0, 0, -17.0), 1.6, 1), LAMP)
+    m.tris = 210
+
+
+def Sundial(m):
+    """A dial for a golem to stand on: 23 in radius, 0.45 high, pale fitted slabs round a brass sun"""
+    disc = lathe([(23.4, -2), (23.2, 0.1), (22.4, 0.45), (0, 0.5)], sides=24)
+    m.add(paint(disc, ROCK, low=STONE_LOW, sharp=40, patchy=0.05))
+    for i in range(12):
+        a0, a1 = (i + 0.04) * math.pi / 6 + math.pi / 12, (i + 0.96) * math.pi / 6 + math.pi / 12
+        am = (a0 + a1) / 2
+        rim = [(8.2, a0), (21.7, a0), (22.3, am), (21.7, a1), (8.2, a1)]
+        V = [(r * math.cos(a), r * math.sin(a), 0.85 + 0.12 * math.sin(i * 2.7)) for r, a in rim] + [((r + (0.25 if 0 < k < 4 else -0.25)) * math.cos(a), (r + (0.25 if 0 < k < 4 else -0.25)) * math.sin(a), 0.4) for k, (r, a) in enumerate(rim)]
+        T = [(0, 1, 2), (0, 2, 4), (4, 2, 3)] + [t for k in range(5) for t in ((k, k + 5, (k + 1) % 5 + 5), (k, (k + 1) % 5 + 5, (k + 1) % 5))]
+        slab = paint(Mesh(V, T), "#f3dfb8" if i % 2 else "#e6cb98", sharp=30, patchy=0)
+        slab.C *= 1 - 0.05 * (i % 3 == 0)
+        m.add(slab)
+        out = np.array((math.cos(am), math.sin(am), 0))  # the hour's mark, long at the quarters
+        big = i % 3 == 2
+        far, wide = 14.5 if big else 17.5, 0.75 if big else 0.5
+        mark = Mesh([(far, 0, 1.15), (20.6, -wide, 1.15), (20.6, wide, 1.15)], [(0, 1, 2)])
+        m.add(mark.moved(turn=(0, 0, math.degrees(am))), "#e8a030", patchy=0)
+    m.add(lathe([(5.2, 0.4), (4.9, 1.15), (0, 1.35)], sides=12), "#ffc93c", top="#ffe48c", patchy=0, sharp=60)
+    for i in range(12):
+        a, r = i * math.pi / 6, 7.6 if i % 2 else 6.9
+        ray = [(4.7 * math.cos(a - 0.2), 4.7 * math.sin(a - 0.2), 0.95), (r * math.cos(a), r * math.sin(a), 0.7), (4.7 * math.cos(a + 0.2), 4.7 * math.sin(a + 0.2), 0.95)]
+        m.add(Mesh(ray, [(0, 1, 2)]), "#f0a830", patchy=0)
+    m.shaded = 0.2
+    m.tris = 560
+
+
+def HourStone(m):
+    """One of the twelve, 2.2 wide and 3 high, nearly white: it lights up in its own colour"""
+    m.add(bent(chisel((0, 0, 1.2), (2.4, 1.7, 3.8), 9, 11, 3), 0.3, 3), "#e6dac2", top="#fff6e2", low="#b3a489", sharp=26, tris=50)
+    m.tris = 50

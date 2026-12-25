@@ -49,6 +49,74 @@ function ViewMath.LiePitch(pitch: number, lies: number, least: number): number
 	return pitch + (-math.max(pitch, least) - pitch) * lies
 end
 
+export type LeanRules = {
+	Least: number, -- body units: no lower than this over the ground
+	Out: number, -- degrees to the side for a body unit further away than OutFrom
+	OutFrom: number,
+	OutMost: number,
+	Whole: number, -- degrees: a limb that leans as far as this is seen all of that from the side
+}
+
+-- What is added to the camera's yaw and pitch before a cave whose limb leans but does not lie: a seated golem props
+-- himself on his arms, and their caves look down at the ground before him. The camera goes down (or up) with them and
+-- sees them nearly as squarely as those that stand upright, but it stays over the ground, and from further away it
+-- looks past the leg that lies before them, from the outer side. `opening` is where the cave's open side looks, `at`
+-- what the camera looks at: from the body's axis in the body's own axes, with Y from the ground; all in body units.
+function ViewMath.Lean(
+	pitch: number,
+	opening: Vector3,
+	lies: number,
+	at: Vector3,
+	distance: number,
+	rules: LeanRules
+): (number, number)
+	local lean = math.deg(math.asin(math.clamp(opening.Y, -1, 1))) * (1 - lies)
+	if lean >= 0 then
+		return 0, lean
+	end
+	local lowest = -math.deg(math.asin(math.clamp((at.Y - rules.Least) / distance, -1, 1)))
+	local out = math.clamp((distance - rules.OutFrom) * rules.Out, 0, rules.OutMost) * math.min(1, -lean / rules.Whole)
+	return if at.X < 0 then -out else out, math.min(0, math.max(lean, lowest - pitch))
+end
+
+-- Part of the way from one place of the camera to another that looks at another side of the body: around the body, not
+-- through it. `axis` is a point on the body's upright axis; halfway round it keeps `clear` further away from that. Also
+-- returns how far round it goes, in radians: given back as `before` it keeps going that way, although the goal moves.
+function ViewMath.Swing(
+	from: CFrame,
+	to: CFrame,
+	axis: Vector3,
+	clear: number,
+	share: number,
+	before: number?
+): (CFrame, number)
+	local a, b = from.Position - axis, to.Position - axis
+	local wideA, wideB = math.sqrt(a.X * a.X + a.Z * a.Z), math.sqrt(b.X * b.X + b.Z * b.Z)
+	local turnA = math.atan2(a.X, a.Z)
+	local around = (math.atan2(b.X, b.Z) - turnA + math.pi) % (math.pi * 2) - math.pi
+	if before then
+		around += math.round((before - around) / (math.pi * 2)) * math.pi * 2
+	end
+	if share >= 1 then
+		return to, around
+	end
+	local turn = turnA + around * share
+	local wide = wideA
+		+ (wideB - wideA) * share
+		+ math.sin(math.pi * share) * clear * math.min(1, math.abs(around) / math.pi)
+	local at = axis + Vector3.new(math.sin(turn) * wide, a.Y + (b.Y - a.Y) * share, math.cos(turn) * wide)
+	-- It turns the way it goes, so that it looks at the body all the time
+	local pitchA, yawA, rollA = from:ToOrientation()
+	local pitchB, yawB, rollB = to:ToOrientation()
+	local yaw = (yawB - yawA + math.pi) % (math.pi * 2) - math.pi
+	if math.abs(around) > math.pi / 2 then
+		yaw += math.round((around - yaw) / (math.pi * 2)) * math.pi * 2
+	end
+	local roll = (rollB - rollA + math.pi) % (math.pi * 2) - math.pi
+	local turned = CFrame.fromOrientation(pitchA + (pitchB - pitchA) * share, yawA + yaw * share, rollA + roll * share)
+	return CFrame.new(at) * turned, around
+end
+
 -- Points of a grid as the frame sees them that the camera goes around: an arm with a bent elbow hangs some degrees
 -- off the body, and its cave is wider on the screen than the same cave seen squarely.
 function ViewMath.Turned(points: { Vector3 }, facing: CFrame, base: CFrame): { Vector3 }
