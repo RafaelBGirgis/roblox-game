@@ -2192,7 +2192,10 @@ end
 -- Caverns lie on the hero's stage alone (CAVERNS.md): from a golem's body they can't be planned in, and the camera would
 -- have nothing to look at. Says so, and whether that is so for this grid.
 function Act.isAway(id: GridId, quiet: boolean?): boolean
-	if CityMath.IsThere(hostNow(), id) then
+	local hero = controllers.InsideController
+	-- The stage has the decks as well, under no sky: without walking there on foot they are planned outside
+	local under = Inside.On() and not Act.onFoot and hero ~= nil and hero.IsInside()
+	if CityMath.IsThere(hostNow(), id) and not (under and GridConfig.Grids[id].Kind == "Deck") then
 		return false
 	end
 	if not quiet then

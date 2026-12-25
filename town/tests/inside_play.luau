@@ -560,18 +560,13 @@ local function play()
 		clock += 2
 		City.ShowBuilding(new.Buildings[2].Id)
 		frames(5)
-		check(
-			City.IsOpen() and City.Grid() == "LeftShoulder",
-			`a house on the shoulder is seen from inside: {City.Grid()}`
-		)
-		check(last("InsideLeave") == nil, "nobody has to leave for that")
-		clock += 2
-		City.Toggle()
+		check(last("InsideLeave") ~= nil, "a house outside: the way out is asked for")
 		comeOut()
-		frames(60)
-		clock += 2
-		City.GoOutside()
-		frames(30)
+		for _ = 1, 10 do
+			task.wait(0.05)
+			frames(5)
+		end
+		check(City.IsOpen() and City.Grid() == "LeftShoulder", `and planning goes on there: {City.Grid()}`)
 		-- The server said no: nothing happens much later
 		clock += 2
 		City.ShowBuilding(new.Buildings[1].Id)
