@@ -70,6 +70,8 @@ local CityUiConfig = {
 	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
+	StuckSigns = 40, -- marked rock that nobody can get to wears a sign: on so many cells at most, spread over all of them
+	StuckSignPixels = 15,
 
 	-- The first minutes
 	LearnCells = 40, -- dug since birth; until then the way inside and the digging are explained

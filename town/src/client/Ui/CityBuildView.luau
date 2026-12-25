@@ -364,7 +364,21 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			local width = math.min(where.W, Pieces.Width(text, 13) + 44)
 			where.X += (where.W - width) / 2
 			where.W = width
-			diggingText.TextSize = if Pieces.Width(text, 13) + 40 > width then 11 else 13
+			-- A long one, about rock that nobody can get to, takes as many lines as it needs: a new one after its
+			-- first sentence
+			local long = Pieces.Width(text, 11) + 40 > width
+			local shown = if long then (string.gsub(text, "%. ", ".\n", 1)) else text
+			diggingText.TextSize = if long then 12 elseif Pieces.Width(text, 13) + 40 > width then 11 else 13
+			diggingText.TextWrapped = long
+			diggingText.Text = shown
+			diggingText.LineHeight = if long then 0.95 else 1
+			if long then
+				local lines = 0
+				for _, part in string.split(shown, "\n") do
+					lines += math.max(1, math.ceil(Pieces.Width(part, 12) / (width - 44)))
+				end
+				where.H = math.max(where.H, lines * 12 + 14)
+			end
 			Layout.Place(diggingLine, where)
 		end
 	end
@@ -1147,24 +1161,29 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		paintNow:ClearAllChildren()
 		Kit.Corner(paintNow, 12)
 		if waits then
-			Kit.Label({
-				Name = "Count",
-				Heading = true,
-				Text = "Digging",
-				TextSize = 14,
-				Position = UDim2.fromOffset(10, 4),
-				Size = UDim2.new(1, -20, 0, 16),
-				Parent = paintNow,
-			})
+			-- What it says about rock that nobody can get to may be longer than two lines: then it has the box to itself
+			local text = info.Digging or ""
+			local long = Pieces.Width(text, 13) > (current.Panel.W - 46 - stopW) * 2
+			if not long then
+				Kit.Label({
+					Name = "Count",
+					Heading = true,
+					Text = "Digging",
+					TextSize = 14,
+					Position = UDim2.fromOffset(10, 4),
+					Size = UDim2.new(1, -20, 0, 16),
+					Parent = paintNow,
+				})
+			end
 			Kit.Label({
 				Name = "Left",
-				Text = info.Digging or "",
-				TextSize = 13,
+				Text = text,
+				TextSize = if long then 12 else 13,
 				TextWrapped = true,
 				LineHeight = 0.9,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				Position = UDim2.fromOffset(10, 20),
-				Size = UDim2.new(1, -16, 0, 28),
+				TextYAlignment = if long then Enum.TextYAlignment.Center else Enum.TextYAlignment.Top,
+				Position = UDim2.fromOffset(10, if long then 3 else 20),
+				Size = UDim2.new(1, -16, 0, if long then 44 else 28),
 				Parent = paintNow,
 			})
 			return

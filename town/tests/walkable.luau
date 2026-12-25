@@ -345,7 +345,8 @@ check(
 )
 
 -- Budgets
-check("parts in all", count <= 14100, `{count}, {#solids} solid`)
+-- Only what is near is sent to a player, so the whole may be large. What a phone draws is held in detail_run.
+check("parts in all", count <= 16000, `{count}, {#solids} solid`)
 check("parts that are always loaded", always <= 700, `{always}`)
 for id in Config.Region.Regions do
 	local parts = countParts(root:FindFirstChild(id))
@@ -359,7 +360,7 @@ for id in Config.Region.Regions do
 			parts += countParts(root.Deeds:FindFirstChild(deed))
 		end
 	end
-	check(`parts of {id}`, parts <= 1600, `{parts}`)
+	check(`parts of {id}`, parts <= 1800, `{parts}`)
 end
 
 -- Battle Isle

@@ -521,6 +521,24 @@ function BattleSim.Ranking(fighters: { Types.Fighter }, winner: number?): { Type
 	return list
 end
 
+-- The hint to brace ------------------------------------------------------------------------------------------
+
+-- A blow that would knock out somebody with this much courage left, or send them flying. `damage` and `push` as the
+-- one who is hit would feel them unbraced.
+function BattleSim.BigBlow(damage: number, push: number, courage: number): boolean
+	return damage * RULES.BareShare >= courage or push >= RULES.BraceHint.FlyPush
+end
+
+-- Whether a player who took `braced` blows braced so far, and is `bracing` or not right now, is told to brace.
+function BattleSim.WantsBraceHint(braced: number, bracing: boolean): boolean
+	return not bracing and braced < RULES.BraceHint.Braces
+end
+
+-- `key`: the name of the key or gamepad button that braces; nil where the button on the screen is touched.
+function BattleSim.BraceHintText(key: string?): string
+	return if key then string.format(RULES.BraceHint.Keys, key) else RULES.BraceHint.Touch
+end
+
 -- Stone giants ------------------------------------------------------------------------------------------------
 
 -- 0 for the smallest town, 1 for the biggest.

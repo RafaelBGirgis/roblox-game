@@ -9,32 +9,39 @@ local Icons = require(script.Parent.Icons)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local MapLayout = require(script.Parent.MapLayout)
+local MapParts = require(script.Parent.MapParts)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Theme = require(script.Parent.Theme)
 local TravelConfig = require(Shared.Config.TravelConfig)
 
 local MAP = TravelConfig.Map
+local SIGN_REACH = 20 -- pixels: a tap nearer than this to a sign is about the sign, any other about the region
 
 local MapView = {}
 
 -- X and Y are shares of the map
-export type Stone = { Id: string, Name: string, X: number, Y: number, Found: boolean }
+export type Stone = { Id: string, Name: string, X: number, Y: number, Found: boolean, Star: boolean? }
 export type Sign = {
 	Id: string,
 	X: number,
 	Y: number,
-	Look: "Place" | "Unknown" | "Good" | "Door" | "Moss",
+	Look: "Place" | "Unknown" | "Good" | "Door" | "Moss" | "Deed",
 	Icon: string,
 	Color: Color3?,
+	Faint: boolean?, -- a deed nobody is at
 }
+-- A circle on the land, in shares of the map (MapLayout.Circle)
+export type Glow = { Name: string, At: Layout.Rect, Look: "Moment" | "Next" | "Chosen" }
 export type Walker = { Id: number, Name: string, X: number, Y: number, Look: "Me" | "Player", Turn: number }
-export type Card = { Name: string, Text: string, Go: string?, CanGo: boolean }
+-- `More`: what the key that turns the card's pages says, when there are more
+export type Card = { Name: string, Text: string, Go: string?, CanGo: boolean, More: string? }
 export type Tone = "Info" | "Good" | "Bad"
 export type Actions = {
 	Close: () -> (),
 	Stone: (id: string) -> (),
 	Look: (x: number, y: number) -> (), -- a tap beside the stones, in shares of the map
 	Go: () -> (),
+	More: () -> (), -- the next page of the card
 }
 
 local BACKS: { [string]: Color3 } = { Door = Theme.Sky, Moss = Theme.Leaf:Lerp(Theme.Paper, 0.5) }
@@ -123,8 +130,35 @@ function MapView.new(root: Frame, actions: Actions)
 	local function layer(name: string, order: number): Frame
 		return Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), ZIndex = order, Parent = map })
 	end
-	local land, lines = layer("Land", 1), layer("Lines", 2)
-	local signLayer, stoneLayer, walkers = layer("Signs", 3), layer("Stones", 4), layer("Walkers", 5)
+	local land, lines, glowLayer = layer("Land", 1), layer("Lines", 2), layer("Glows", 3)
+	local signLayer, stoneLayer, walkers = layer("Signs", 4), layer("Stones", 5), layer("Walkers", 6)
+
+	-- Beside the title: gold stars, and what goes on in the world
+	local starBox = Kit.Box({ Name = "Stars", Parent = panel })
+	Kit.Icon(
+		"Star",
+		{ Name = "Icon", Position = UDim2.fromOffset(0, 1), Size = UDim2.fromOffset(20, 20), Parent = starBox }
+	)
+	local starText = Kit.Label({
+		Name = "StarsText",
+		Heading = true,
+		TextSize = 14,
+		Position = UDim2.fromOffset(23, 0),
+		Size = UDim2.new(1, -23, 1, 0),
+		Parent = starBox,
+	})
+	local banner =
+		Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.PaperDeep, Visible = false, Parent = panel })
+	Kit.Corner(banner, 10)
+	local bannerText = Kit.Label({
+		Name = "MomentText",
+		TextSize = 12,
+		TextWrapped = true,
+		LineHeight = 0.95,
+		Position = UDim2.fromOffset(8, 1),
+		Size = UDim2.new(1, -16, 1, -2),
+		Parent = banner,
+	})
 
 	local card = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.PaperDeep, Parent = panel })
 	Kit.Corner(card, 14)
@@ -146,6 +180,9 @@ function MapView.new(root: Frame, actions: Actions)
 	})
 	local go = Kit.Key({ Name = "Go", Text = "Go!", TextSize = 20, Color = Theme.Persimmon, Parent = card }, actions.Go)
 	go.Root.Visible = false
+	local more =
+		Kit.Key({ Name = "More", Text = "More", TextSize = 16, Color = Theme.Sky, Parent = card }, actions.More)
+	more.Root.Visible = false
 
 	-- The land ---------------------------------------------------------------------------------------------------------
 
@@ -250,6 +287,18 @@ function MapView.new(root: Frame, actions: Actions)
 		})
 		light.Size = UDim2.fromOffset(size * 0.15, size * 0.15)
 
+		if stone.Star then
+			local star = if now.Small then 16 else 22
+			Kit.Icon("Star", {
+				Name = "Star",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, size * 0.42, 0.5, -size * 0.42),
+				Size = UDim2.fromOffset(star, star),
+				ZIndex = 4,
+				Parent = button,
+			})
+		end
+
 		local text = if now.Small then string.gsub(stone.Name, " ", "\n") else stone.Name
 		local textSize = if now.Small then 11 else 17
 		local longest, count = 0, 0
@@ -284,6 +333,20 @@ function MapView.new(root: Frame, actions: Actions)
 		if sign.Look == "Good" then
 			badge = round(signLayer, sign.Id, size, sign.Color or Theme.Leaf)
 			Kit.Stroke(badge, Theme.OnColor, 1.5)
+		elseif sign.Look == "Deed" then
+			-- A small flag stone, standing on its corner
+			badge = Kit.new("Frame", {
+				Name = sign.Id,
+				BackgroundColor3 = sign.Color or Theme.Persimmon,
+				BackgroundTransparency = if sign.Faint then 0.4 else 0,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Rotation = 45,
+				Size = UDim2.fromOffset(size * 0.8, size * 0.8),
+				Parent = signLayer,
+			})
+			Kit.Corner(badge, 2)
+			local edge = Kit.Stroke(badge, Theme.OnColor, 1.5)
+			edge.Transparency = if sign.Faint then 0.3 else 0
 		elseif sign.Look == "Unknown" then
 			badge = round(signLayer, sign.Id, size, Theme.PaperDeep)
 			Kit.Label({
@@ -331,7 +394,7 @@ function MapView.new(root: Frame, actions: Actions)
 		end
 		local places: { MapLayout.Sign } = {}
 		for index, sign in signs do
-			local half = if sign.Look == "Good" then 5 else 8
+			local half = if sign.Look == "Good" or sign.Look == "Deed" then 5 else 8
 			places[index] = {
 				X = sign.X * now.Map.W,
 				Y = sign.Y * now.Map.H,
@@ -354,7 +417,7 @@ function MapView.new(root: Frame, actions: Actions)
 	-- The sign nearest to a tap, if there is one close to it.
 	function view.SignAt(x: number, y: number): string?
 		local now = sheet
-		local best: string?, nearest = nil, TravelConfig.Client.LookReach
+		local best: string?, nearest = nil, math.min(TravelConfig.Client.LookReach, SIGN_REACH)
 		if now then
 			for id, at in spread do
 				local far = math.sqrt((at.X - x * now.Map.W) ^ 2 + (at.Y - y * now.Map.H) ^ 2)
@@ -440,15 +503,71 @@ function MapView.new(root: Frame, actions: Actions)
 
 	-- The sheet ----------------------------------------------------------------------------------------------------------
 
-	local hasGo = false
+	local hasGo, hasMore = false, false
 	local function placeCard()
 		local now = sheet
 		if now then
 			local text = table.clone(now.CardText)
-			if not hasGo then
+			if not (hasGo or hasMore) then
 				text.H += now.Go.H + 6
 			end
 			Layout.Place(cardText, text)
+		end
+	end
+
+	-- Room for the card's words when a key stands under them: width, height, and the size of its letters.
+	function view.CardRoom(): (number, number, number)
+		local now = sheet
+		if now == nil then
+			return 180, 60, 13
+		end
+		return now.CardText.W, now.CardText.H, cardText.TextSize
+	end
+
+	function view.SetStars(have: number, all: number)
+		starText.Text = `{have} of {all}`
+	end
+
+	-- What goes on in the world; nil when nothing is known. `on`: it is going on right now.
+	function view.SetMoment(text: string?, on: boolean)
+		banner.Visible = text ~= nil and sheet ~= nil and sheet.Moment.H > 0
+		bannerText.Text = text or ""
+		banner.BackgroundColor3 = if on then Theme.Honey:Lerp(Theme.Paper, 0.35) else Theme.PaperDeep
+	end
+
+	-- Whether the sheet has a place for the moment; without one it belongs in the line under the title.
+	function view.HasBanner(): boolean
+		return sheet ~= nil and sheet.Moment.H > 0
+	end
+
+	local glowing = ""
+	function view.SetGlows(list: { Glow })
+		local what = ""
+		for _, glow in list do
+			what ..= `{glow.Name} {glow.Look} {glow.At.X} {glow.At.Y};`
+		end
+		if what == glowing then
+			return
+		end
+		glowing = what
+		glowLayer:ClearAllChildren()
+		for _, glow in list do
+			local circle = Kit.new("Frame", {
+				Name = glow.Name,
+				BackgroundColor3 = Theme.Honey,
+				BackgroundTransparency = if glow.Look == "Moment" then 0.55 else 1,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(glow.At.X, glow.At.Y),
+				Size = UDim2.fromScale(glow.At.W, glow.At.H),
+				Parent = glowLayer,
+			})
+			Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = circle })
+			local edge = Kit.Stroke(
+				circle,
+				if glow.Look == "Chosen" then Theme.Persimmon else Theme.OnColor,
+				if glow.Look == "Next" then 2 else 3
+			)
+			edge.Transparency = if glow.Look == "Next" then 0.35 else 0
 		end
 	end
 
@@ -462,7 +581,12 @@ function MapView.new(root: Frame, actions: Actions)
 		Layout.Place(close.Root, now.Close)
 		Layout.Place(card, now.Card)
 		Layout.Place(cardName, now.CardName)
-		Layout.Place(go.Root, now.Go)
+		Layout.Place(go.Root, if hasMore then now.GoPart else now.Go)
+		Layout.Place(more.Root, if hasGo then now.MorePart else now.Go)
+		Layout.Place(starBox, now.Stars)
+		Layout.Place(banner, now.Moment)
+		banner.Visible = banner.Visible and now.Moment.H > 0
+		cardText.TextSize = if now.Card.W < 260 then 13 else 14
 		placeCard()
 		placeLines()
 		drawSigns()
@@ -482,10 +606,20 @@ function MapView.new(root: Frame, actions: Actions)
 		cardName.Text = new.Name
 		cardText.Text = new.Text
 		hasGo = new.Go ~= nil
+		hasMore = new.More ~= nil
 		go.Root.Visible = hasGo
+		more.Root.Visible = hasMore
+		if hasMore then
+			more.SetText(new.More :: string)
+		end
 		if new.Go then
 			go.SetText(new.Go)
 			go.SetEnabled(new.CanGo)
+		end
+		local now = sheet
+		if now then
+			Layout.Place(go.Root, if hasMore then now.GoPart else now.Go)
+			Layout.Place(more.Root, if hasGo then now.MorePart else now.Go)
 		end
 		placeCard()
 		if chosen ~= stone then
@@ -498,6 +632,8 @@ function MapView.new(root: Frame, actions: Actions)
 	function view.First(stone: string?): GuiObject
 		if hasGo then
 			return go.Root
+		elseif hasMore then
+			return more.Root
 		elseif stone and buttons[stone] then
 			return buttons[stone]
 		end
@@ -512,172 +648,8 @@ function MapView.new(root: Frame, actions: Actions)
 	return view
 end
 
--- The key beside the HUD: a folded map with a way on it.
-function MapView.Key(root: Frame, onPress: () -> ())
-	local key = Kit.Key({
-		Name = "MapKey",
-		Icon = "Map", -- not one of Ui/Icons: drawn below
-		IconSize = 26,
-		Text = "Map",
-		TextSize = 13,
-		Stack = true,
-		Color = Theme.Leaf,
-		Parent = root,
-	}, onPress)
-	local icon = key.Icon :: Frame
-	for index = 0, 2 do
-		Kit.new("Frame", {
-			BackgroundColor3 = if index == 1 then Theme.PaperEdge else Theme.OnColor,
-			Position = UDim2.fromScale(0.02 + index * 0.32, if index == 1 then 0.18 else 0.08),
-			Size = UDim2.fromScale(0.32, 0.74),
-			Parent = icon,
-		})
-	end
-	for _, dot in { { 0.14, 0.6 }, { 0.34, 0.46 }, { 0.54, 0.5 } } do
-		local step = Kit.new("Frame", {
-			BackgroundColor3 = Theme.Ink,
-			Position = UDim2.fromScale(dot[1], dot[2]),
-			Size = UDim2.fromScale(0.12, 0.12),
-			ZIndex = 2,
-			Parent = icon,
-		})
-		Kit.Corner(step, 4)
-	end
-	local goal = Kit.new("Frame", {
-		BackgroundColor3 = Theme.Persimmon,
-		Position = UDim2.fromScale(0.68, 0.18),
-		Size = UDim2.fromScale(0.26, 0.26),
-		ZIndex = 2,
-		Parent = icon,
-	})
-	Kit.Corner(goal, 6)
-	local letter = Kit.Label({
-		Name = "Hint",
-		Heading = true,
-		TextSize = 12,
-		TextColor3 = Theme.Leaf:Lerp(Theme.Ink, 0.35),
-		BackgroundColor3 = Theme.OnColor,
-		BackgroundTransparency = 0,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Position = UDim2.new(1, -24, 0, 4),
-		Size = UDim2.fromOffset(20, 18),
-		ZIndex = 4,
-		Parent = key.Root,
-	})
-	Kit.Corner(letter, 6)
-	return {
-		SetVisible = function(visible: boolean)
-			key.Root.Visible = visible
-		end,
-		-- `hint`: the key on a keyboard or gamepad; nil on a phone
-		Apply = function(where: Layout.Rect, hint: string?)
-			Layout.Place(key.Root, where)
-			letter.Visible = hint ~= nil
-			letter.Text = hint or ""
-		end,
-	}
-end
-
--- A region's name for a moment. No box around it: it stands over the world and covers little of it.
-function MapView.Region(root: Frame)
-	local box = Kit.Box({ Name = "Region", Visible = false, Parent = root })
-	local name = Kit.Label({
-		Name = "Name",
-		Heading = true,
-		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.new(1, 0, 0, 32),
-		Parent = box,
-	})
-	local text = Kit.Label({
-		Name = "Text",
-		TextSize = 13,
-		TextWrapped = true,
-		TextColor3 = Theme.OnColor,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		Position = UDim2.fromOffset(0, 32),
-		Size = UDim2.new(1, 0, 1, -32),
-		Parent = box,
-	})
-	local edges = { outlined(name, Theme.Ink, 3), outlined(text, Theme.Ink, 2) }
-	local width = 300
-	local shown = 0
-	local region = {}
-	local function clear(seconds: number, transparency: number)
-		Kit.Tween(name, seconds, { TextTransparency = transparency })
-		Kit.Tween(text, seconds, { TextTransparency = transparency })
-		for _, edge in edges do
-			Kit.Tween(edge, seconds, { Transparency = transparency })
-		end
-	end
-	function region.Apply(where: Layout.Rect)
-		width = where.W
-		Layout.Place(box, where)
-	end
-	function region.Hide()
-		shown += 1
-		box.Visible = false
-	end
-	-- Waits until it is over.
-	function region.Show(title: string, words: string, seconds: number)
-		shown += 1
-		local mine = shown
-		name.Text = title
-		name.TextSize = math.floor(math.clamp((width - 8) / (#title * 0.56), 14, 30))
-		text.Text = words
-		clear(0, 1)
-		box.Visible = true
-		clear(0.35, 0)
-		task.wait(seconds - 0.4)
-		if shown == mine then
-			clear(0.4, 1)
-			task.wait(0.4)
-			if shown == mine then
-				box.Visible = false
-			end
-		end
-	end
-	return region
-end
-
--- Covers the whole screen while a golem jumps from stone to stone.
-function MapView.Curtain(root: Frame)
-	local color = Theme.Honey:Lerp(Theme.Paper, 0.72)
-	local cloth = Kit.new("Frame", {
-		Name = "Curtain",
-		Active = true,
-		BackgroundColor3 = color,
-		BackgroundTransparency = 1,
-		Position = UDim2.fromOffset(-200, -200),
-		Size = UDim2.new(1, 400, 1, 400),
-		Visible = false,
-		Parent = root,
-	})
-	local words = Kit.Label({
-		Name = "Words",
-		Heading = true,
-		TextSize = 24,
-		TextTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
-		Parent = cloth,
-	})
-	return {
-		Close = function(text: string)
-			words.Text = text
-			cloth.Visible = true
-			Kit.Tween(cloth, TravelConfig.Client.FadeIn, { BackgroundTransparency = 0 })
-			Kit.Tween(words, TravelConfig.Client.FadeIn, { TextTransparency = 0 })
-		end,
-		Fade = function()
-			Kit.Tween(cloth, TravelConfig.Client.FadeOut, { BackgroundTransparency = 1 })
-			Kit.Tween(words, TravelConfig.Client.FadeOut * 0.5, { TextTransparency = 1 })
-		end,
-		Hide = function()
-			cloth.Visible = false
-		end,
-	}
-end
+MapView.Key = MapParts.Key
+MapView.Region = MapParts.Region
+MapView.Curtain = MapParts.Curtain
 
 return MapView

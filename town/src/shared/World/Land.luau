@@ -24,6 +24,8 @@ export type Ground =
 	| "Road"
 	| "Bed"
 	| "Chalk"
+-- What the terrain shows: a kind of ground, or one of the finer covers that are only for the eye
+export type Cover = Ground | "Meadow" | "Moss" | "Soil" | "Ice" | "Frost"
 
 type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, Of: number }
 
@@ -339,12 +341,22 @@ function Land.SlopeAt(x: number, z: number): number
 	return sqrt(dx * dx + dz * dz) / 8
 end
 
+local FROST = table.find(ids :: { string }, "Frostcrown") or 1
+local FOOT = 62 -- in the Frostcrown the snow lies from this height on, elsewhere from SnowFrom
+
 -- What the ground is made of. Pass what is known already: it is asked for every column of the terrain.
-function Land.GroundAt(x: number, z: number, height: number, slope: number): Ground
+-- The first answer is the kind in broad strokes (maps, scatter), the second what Terrain shows: the same, or one of
+-- the finer covers. Edges are frayed with noise: borders of regions over about 60 studs, roads and patches over a few.
+function Land.GroundAt(x: number, z: number, height: number, slope: number): (Ground, Cover)
 	if height < LEVEL - 1.5 then
-		return if height > LEVEL - 16 then "Sand" else "Bed"
+		if height > LEVEL - 16 then
+			return "Sand", "Sand"
+		end
+		return "Bed", "Bed"
 	end
-	local list = weigh(x, z)
+	local frayX, frayZ = noise(x / 33, SEED + 130, z / 33), noise(x / 33, SEED + 140, z / 33)
+	local grit = noise(x / 6.3, SEED + 150, z / 6.3)
+	local list = weigh(x + frayX * 30 + grit * 9, z + frayZ * 30 - grit * 9)
 	local best = 1
 	for index = 2, #list do
 		if list[index] > list[best] then
@@ -352,38 +364,99 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): Gro
 		end
 	end
 	local id = ids[best]
+	local frost = smooth(0.3, 0.6, list[FROST])
 	local px, pz = x * 0.8 + z * 0.6, z * 0.8 - x * 0.6
 	local patch = noise(px / 118, SEED + 110, pz / 118) * 0.8 + noise(px / 37, SEED + 120, pz / 37) * 0.45
-	if height + patch * 40 > RegionConfig.SnowFrom then
-		return if slope > 1.7 then "Rock" else "Snow"
+	local edge = Land.RoadAt(x, z)
+	local road = edge ~= nil and height > LEVEL + 2 and edge < frayX * 2.4 + grit * 1.8 - 0.4
+
+	local over = height + patch * (40 - 16 * frost) - (RegionConfig.SnowFrom - (RegionConfig.SnowFrom - FOOT) * frost)
+	if over > 0 then
+		local cliff = 1.85 + grit * 0.25
+		if slope > cliff then
+			return "Rock", "Rock"
+		elseif road and slope < RegionConfig.RockSlope and height + patch * 40 < RegionConfig.SnowFrom then
+			return "Road", "Road" -- the way up stays trodden until the old snow line
+		elseif frost > 0 and over > 16 then
+			if slope > cliff - 0.22 or (slope > 0.45 and (height + patch * 26 + frayX * 12) % 70 < 8) then
+				return "Snow", "Ice"
+			end
+		end
+		return "Snow", "Snow"
 	end
-	if slope > RegionConfig.RockSlope then
-		return if id == "RedSteps" then "RedRock" else "Rock"
+	if slope > RegionConfig.RockSlope + grit * 0.1 then
+		if id == "RedSteps" then
+			return "RedRock", "RedRock"
+		end
+		return "Rock", "Rock"
 	end
-	local road = Land.RoadAt(x, z)
-	if road and road < 0 and height > LEVEL + 2 then
-		return "Road"
+	if road then
+		return "Road", "Road"
 	end
-	if height < LEVEL + 4.5 + patch * 3 then
-		return if id == "Fen" then "Mud" else "Sand"
+	if height < LEVEL + 4.5 + patch * 3 + grit * 0.6 then
+		if id == "Fen" then
+			return "Mud", "Mud"
+		end
+		return "Sand", "Sand"
 	end
 	if id == "RedSteps" then
-		return "Red"
+		return "Red", "Red"
 	elseif id == "Shallows" then
-		return if height > LEVEL + 9 then "Lush" else "Sand"
-	elseif id == "Downs" then
-		return if patch > -0.2 then "Dry" else "Grass"
+		if height > LEVEL + 9 + grit * 1.5 then
+			return "Lush", "Lush"
+		end
+		return "Sand", "Sand"
+	end
+
+	-- Green country: large soft patches, each region its own
+	local soft = noise(px / 290, SEED + 160, pz / 290) + grit * 0.07
+	local fine = patch + grit * 0.07
+	local wet = height < LEVEL + 6.6 + patch * 1.5 + grit * 0.6
+	local broad: Ground, cover: Cover = "Grass", "Grass"
+	if id == "Downs" then
+		if fine > -0.2 then
+			broad, cover = "Dry", "Dry"
+		else
+			cover = if soft > 0.05 then "Meadow" else "Grass"
+		end
 	elseif id == "Elderwood" then
-		return if patch > -0.15 then "Forest" else "Lush"
+		broad = if patch > -0.15 then "Forest" else "Lush"
+		cover = if wet
+			then "Mud"
+			elseif fine > 0.24 then "Soil"
+			elseif fine > 0.08 then "Moss"
+			elseif soft > 0.2 and fine < -0.22 then "Dry" -- fallen leaves
+			else broad
 	elseif id == "Fen" then
-		return if patch > 0.12 then "Mud" else "Lush"
-	elseif id == "Frostcrown" and height > RegionConfig.SnowFrom - 85 + patch * 50 then
-		return "Rock"
+		if wet or fine > 0.12 then
+			broad, cover = if patch > 0.12 then "Mud" else "Lush", "Mud"
+		else
+			broad = "Lush"
+			cover = if soft > 0.12 then "Moss" elseif soft < -0.3 then "Grass" else "Lush"
+		end
+	elseif frost > 0.5 then
+		cover = if over + grit * 26 > -44 or fine > 0.2
+			then "Frost"
+			elseif fine < -0.3 then "Dry"
+			elseif soft > 0.2 then "Meadow"
+			else "Grass"
+	elseif id == "Rest" and patch > 0.2 then
+		broad, cover = "Chalk", "Chalk"
+	elseif fine > 0.25 then
+		broad, cover = "Lush", "Lush" -- clover
+	else
+		-- The waking ring lies only 6 studs above the water: mud must stay below it
+		cover = if height < LEVEL + 5.7 + grit * 0.25
+			then (if soft > 0.1 then "Mud" else "Lush")
+			elseif soft > 0.2 then "Meadow"
+			elseif soft < -0.3 and fine < 0 then "Dry"
+			else "Grass"
 	end
-	if id == "Rest" and patch > 0.2 then
-		return "Chalk"
+	-- Worn shoulders beside the roads
+	if edge ~= nil and cover ~= "Mud" and cover ~= "Chalk" and edge < 4.5 + frayZ * 5 + grit * 3 then
+		cover = if cover == "Frost" then "Grass" else "Dry"
 	end
-	return if patch > 0.25 then "Lush" else "Grass"
+	return broad, cover
 end
 
 -- nil on dry ground.

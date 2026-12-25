@@ -319,8 +319,10 @@ local function chooseMove(rival: Rival, target: Entry, now: number)
 		act(rival, "Stomp", ahead(rival), false, now)
 	elseif distance <= shoveReach * 0.95 and now >= ready.Shove then
 		rival.Pending = { Move = "Shove", At = now + warning }
+		services.BattleService:Warn(rival.TownId, target.View.TownId, "Shove", warning)
 	elseif distance > shoveReach and distance < RULES.Volley.Range * 0.9 and now >= ready.Volley then
 		rival.Pending = { Move = "Volley", At = now + warning }
+		services.BattleService:Warn(rival.TownId, target.View.TownId, "Volley", warning)
 	elseif
 		rival.Likes == "Near"
 		and distance > rival.Scale * 9

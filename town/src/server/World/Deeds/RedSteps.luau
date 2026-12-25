@@ -19,6 +19,7 @@ local C = {
 	Iron = rgb(92, 74, 82),
 	IronLight = rgb(132, 112, 120),
 	Coal = rgb(58, 54, 64),
+	Ash = rgb(150, 122, 118),
 	CoalShine = rgb(92, 88, 104),
 	Steam = rgb(255, 250, 244),
 	Ember = rgb(255, 112, 48),
@@ -219,19 +220,30 @@ local function climb(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	)
 end
 
--- The charcoal rakers under their awning, the pile they cannot spread in this heat, and a sun on a post to find them by.
+-- The charcoal rakers under their awning, the clamps that smoke beside it, the yard they cannot rake in this heat, and
+-- a sun on a tall post that says why: all of it seen from the next step up.
 local function shade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local step = deed.Steps[1]
 	local foot = footOf(step)
+	-- The raking yard: a round of ash in the red land, the golem's shadow on it when it stands there
+	Kit.Drum(folder, foot - Vector3.new(0, 0.5, 0), 29, 0.6, C.Ash, STONE)
 	Kit.Drum(folder, foot - Vector3.new(0, 0.2, 0), 24, 0.5, C.Hollow, hidden("Shadow"))
 
+	-- The awning: three stripes on four poles, big enough to see and far too small for all of them
 	local camp = Field.At(step.X + 25, step.Z + 14)
-	for _, corner in { { -5, -3.5 }, { 5, -3.5 }, { -5, 3.5 }, { 5, 3.5 } } do
+	for _, corner in { { -8, -5 }, { 8, -5 }, { -8, 5 }, { 8, 5 } } do
 		local post = camp + Vector3.new(corner[1], 0, corner[2])
-		Kit.Beam(folder, post, post + Vector3.new(0, 5.4, 0), 0.6, C.Wood, WOOD)
+		Kit.Beam(folder, post, post + Vector3.new(0, 8.4, 0), 0.8, C.Wood, WOOD)
 	end
-	Kit.Box(folder, CFrame.new(camp + Vector3.new(-2.9, 5.7, 0)), Vector3.new(5.8, 0.6, 8.6), C.Cloth[3])
-	Kit.Box(folder, CFrame.new(camp + Vector3.new(2.9, 5.7, 0)), Vector3.new(5.8, 0.6, 8.6), C.Cloth[4])
+	for stripe = -1, 1 do
+		Kit.Box(
+			folder,
+			CFrame.new(camp + Vector3.new(stripe * 6, 8.8, 0)) * CFrame.Angles(0, 0, stripe * 0.12),
+			Vector3.new(6.2, 0.7, 13),
+			C.Cloth[stripe + 2]
+		)
+	end
+	Kit.Ball(folder, camp + Vector3.new(11, 1.6, 3), 1.8, C.Cloth[1]) -- the water jar
 
 	local pile = Field.At(step.X + 20, step.Z - 16)
 	for lump = 1, 3 do
@@ -239,11 +251,29 @@ local function shade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 		Kit.Ball(folder, pile + out + Vector3.new(0, 1.4, 0), dice.Range(2.4, 3.2), C.Coal, named(`Pile{lump}`))
 	end
 
+	-- Charcoal clamps behind the camp: dark mounds with a glowing hole, each under its own thread of smoke
+	for clamp, spot in { { 44, 22, 7 }, { 54, 6, 9 }, { 40, 38, 5.5 } } do
+		local at = Field.At(step.X + spot[1], step.Z + spot[2])
+		local size = spot[3]
+		Kit.Ball(folder, at - Vector3.new(0, size * 0.25, 0), size, C.Coal)
+		Kit.Drum(folder, at - Vector3.new(0, 0.4, 0), size * 1.25, 1, C.RockDark, STONE)
+		Kit.Ball(folder, at + Vector3.new(0, size * 0.72, 0), size * 0.22, C.Ember, { Material = Enum.Material.Neon })
+		for puff = 1, 2 do
+			Kit.Ball(
+				folder,
+				at + Vector3.new(puff * 1.5 + clamp, size + puff * size * 1.3, puff),
+				size * (0.2 + puff * 0.16),
+				C.Steam,
+				{ Transparency = 0.2 + puff * 0.15 }
+			)
+		end
+	end
+
 	-- The rows they rake once they have shade, in the golem's shadow; each raker walks from the awning to a row's end
 	for row = 1, 4 do
 		local middle = foot + Vector3.new(-13 + row * 5.2, 0.35, -9)
 		Kit.Box(folder, CFrame.new(middle), Vector3.new(2.6, 0.7, 20), C.Coal, hidden(`Row{row}`))
-		local home = camp + Vector3.new(-4.5 + row * 1.8, 0, dice.Range(-1.5, 1.5))
+		local home = camp + Vector3.new(-6.5 + row * 2.6, 0, dice.Range(-2.5, 2.5))
 		local go = (middle + Vector3.new(0, -0.35, 11.5)) - home
 		local body = Kit.Drum(folder, home, 0.75, 1.7, C.Cloth[(row - 1) % 3 + 1], named(`Raker{row}`))
 		local head = Kit.Ball(folder, home + Vector3.new(0, 2.3, 0), 0.75, C.Skin, named(`RakerHead{row}`))
@@ -251,10 +281,16 @@ local function shade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 		head:SetAttribute("Go", go)
 	end
 
-	local post = Field.At(step.X + 34, step.Z - 2)
-	Kit.Beam(folder, post, post + Vector3.new(0, 24, 0), 1.6, C.Wood, WOOD)
-	Kit.Ball(folder, post + Vector3.new(0, 28, 0), 5, C.Warm, named("Sun", { Material = Enum.Material.Neon }))
-	Kit.Drum(folder, post - Vector3.new(0, 1, 0), 4, 2.4, C.RockLight, STONE)
+	-- The sun on its post, with rays: the start of the deed, seen from afar
+	local post = Field.At(step.X + 36, step.Z - 6)
+	local sun = post + Vector3.new(0, 46, 0)
+	Kit.Drum(folder, post - Vector3.new(0, 1, 0), 5, 3, C.RockLight, STONE)
+	Kit.Beam(folder, post, post + Vector3.new(0, 40, 0), 2, C.Wood, WOOD)
+	Kit.Ball(folder, sun, 7, C.Warm, named("Sun", { Material = Enum.Material.Neon }))
+	for ray = 0, 3 do
+		local way = Vector3.new(math.cos(ray * math.pi / 4), math.sin(ray * math.pi / 4), 0) * 12.5
+		Kit.Beam(folder, sun - way, sun + way, 1.3, C.Bronze, { Material = Enum.Material.Neon })
+	end
 end
 
 local builders: { [string]: (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> () } = {

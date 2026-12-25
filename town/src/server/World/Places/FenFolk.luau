@@ -227,12 +227,57 @@ function FenFolk.DrownedMill(folder: Instance, base: CFrame, dice: Kit.Dice)
 	local barrel = base * CFrame.new(-9, 1, -24) * CFrame.Angles(0, 0.5, 0)
 	FenPlants.Limb(folder, barrel * Vector3.new(-2.2, 0, 0), barrel * Vector3.new(2.2, 0.9, 0), 1.8, TIMBER, WOOD)
 	FenPlants.Limb(folder, barrel * Vector3.new(-0.4, 0.4, 0), barrel * Vector3.new(0.4, 0.5, 0), 1.95, STONE_DARK)
-	for _, spot in { { -27, -16 }, { 30, 14 }, { -33, 12 } } do
-		FenPlants.Reeds(folder, (base * CFrame.new(spot[1], 0, spot[2])).Position, at.Y + 0.5, dice)
+	for _, spot in { { -30, -8 }, { 30, 14 }, { 2, -34 } } do
+		FenPlants.Reeds(folder, (base * CFrame.new(spot[1], 0, spot[2])).Position, at.Y + 0.5, dice, 16)
 	end
 	FenPlants.Lilies(folder, (base * CFrame.new(-18, 0, -13)).Position, at.Y + 0.6, 4, dice)
 	FenPlants.Lilies(folder, (base * CFrame.new(12, 0, -28)).Position, at.Y + 0.6, 3, dice)
-	FenPlants.Willow(folder, (base * CFrame.new(29, 0, 27)).Position, 34, dice)
+	-- The wheel stopped, so the tiny people made it their fair: baskets to ride in, lanterns, flags and a queue
+	local BRIGHT = { rgb(232, 96, 84), rgb(255, 204, 92), rgb(120, 176, 220), rgb(150, 206, 170), rgb(214, 170, 246) }
+	local neon: Kit.Props = { Name = "Lantern", Material = Enum.Material.Neon }
+	for index = 1, sides do
+		local rim = (hub * CFrame.Angles(index * 2 * math.pi / sides + 0.2, 0, 0) * CFrame.new(0, reach + 1, 0)).Position
+		if rim.Y > at.Y + 7 then
+			Kit.Box(
+				folder,
+				CFrame.new(rim - Vector3.new(0, 3.4, 0)),
+				Vector3.new(3.6, 2.6, 3.6),
+				BRIGHT[1 + index % 5],
+				WOOD
+			)
+			Kit.Ball(folder, rim - Vector3.new(0, 5.4, 0), 0.9, GLOW, neon)
+		end
+	end
+	local chimney, far = mill * Vector3.new(5, 47, 5), (base * CFrame.new(-34, 30, -30)).Position
+	Kit.Beam(folder, chimney, far, 0.3, ROPE)
+	for index = 1, 6 do
+		local spot = chimney:Lerp(far, index / 7) - Vector3.new(0, 1.6, 0)
+		Kit.Box(folder, CFrame.lookAt(spot, far), Vector3.new(0.3, 3, 2.4), BRIGHT[1 + index % 5])
+	end
+	-- Where one pays: a raft with a striped booth, and three who wait for their turn
+	local raft = base * CFrame.new(-21, 0.9, -19) * CFrame.Angles(0, 0.5, 0)
+	Kit.Box(folder, raft, Vector3.new(15, 1, 9), PLANK, WOOD)
+	Kit.Box(folder, raft * CFrame.new(-4.5, 2.6, 0), Vector3.new(3.6, 4.4, 3.6), BRIGHT[1], WOOD)
+	Kit.Disc(folder, raft * CFrame.new(-4.5, 5.4, 0), 3.4, 1.2, rgb(255, 244, 222), { Shadow = true })
+	Kit.Ball(folder, (raft * CFrame.new(-4.5, 6.6, 0)).Position, 1, GLOW, neon)
+	for index = 1, 3 do
+		local who = raft * CFrame.new(-1.4 + index * 2.2, 1.4, dice.Range(-0.6, 0.6))
+		Kit.Box(folder, who, Vector3.new(1.1, 1.8, 1.1), BRIGHT[2 + index])
+		Kit.Ball(folder, (who * CFrame.new(0, 1.5, 0)).Position, 0.7, rgb(255, 222, 190))
+	end
+	-- Willows and moss have closed in around it
+	FenPlants.Willow(folder, (base * CFrame.new(31, 0, 29)).Position, 46, dice)
+	FenPlants.Willow(folder, (base * CFrame.new(46, 0, 6)).Position, 34, dice)
+	FenPlants.Willow(folder, (base * CFrame.new(-36, 0, -32)).Position, 40, dice)
+	for index, spot in { { -40, 20, 11 }, { -30, 32, 7 }, { 14, 40, 8 }, { 40, -22, 10 } } do
+		local foot = (base * CFrame.new(spot[1], 0, spot[2])).Position
+		local ground = Vector3.new(foot.X, Land.HeightAt(foot.X, foot.Z), foot.Z)
+		Kit.Ball(folder, ground - Vector3.new(0, spot[3] * 0.4, 0), spot[3], Kit.Shade(MOSS, index * 0.04 - 0.08), {
+			Name = "Hump",
+			Material = Enum.Material.Grass,
+			Shadow = true,
+		})
+	end
 end
 
 return table.freeze(FenFolk)
