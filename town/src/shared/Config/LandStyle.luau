@@ -104,6 +104,18 @@ local LandStyle = {
 	},
 	-- The mountains of shoulders and crown (GridConfig.Mountains, client/City/Mountain). Lengths in body units unless cells
 	-- are named. The first three belong to the shapes of art/land/mountains.py
+	-- Bridges, stairs and gates between the towns (client/City/LinkShapes), in body units
+	Links = {
+		Wide = 0.078, -- two people pass each other
+		Plank = 0.026,
+		Sag = 0.09, -- of a bridge's length
+		Step = 0.03,
+		Rise = 0.022,
+		Rope = rgb(206, 176, 124),
+		Chain = rgb(92, 92, 104),
+		Lantern = rgb(255, 214, 120),
+	},
+
 	Mountain = {
 		Set = "LandMountains",
 		Turn = 0.853, -- cells: how wide a lane or stream turns

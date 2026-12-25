@@ -197,6 +197,17 @@ local function scene(options)
 			end
 		end
 	end
+	-- The links between the towns, as LinkShapes draws them (options.Links: draws them into a sketch on the torso)
+	if options.Links then
+		local b = Kit.Sketch()
+		options.Links(b, Rig.Golem.Frames(options.Pose or Rig.Poses.Idle))
+		local torso = model.UpperTorso.CFrame
+		local handle = Kit.Build(b, "Links", SCALE, torso.Rotation + torso.Position / SCALE, nil)
+		counts.links = #handle.Items
+		for _, item in handle.Items do
+			write(list, item.Part, item.Part.CFrame)
+		end
+	end
 	-- The camera a player builds with (CityUiConfig.Views), as it opens a deck: cells DeckPixels wide in a picture 900 high
 	local views = {}
 	local fov = CityUiConfig.DeckFieldOfView
@@ -264,6 +275,19 @@ local only = { table.unpack(process.args, 2) }
 local function wanted(name)
 	return #only == 0 or table.find(only, name) ~= nil
 end
+local function links(b, frames)
+	local Shapes = Loader.Require("src/client/City/LinkShapes.luau")
+	local head = frames.UpperTorso:Inverse() * frames.Head
+	local function on(id, column, row)
+		local place = Grid.Place(id, Grid.Cell(id, column, row))
+		return if id == "Crown" then head * place else place
+	end
+	Shapes.Bridge(b, on("LeftShoulder", 19, 16), on("Crown", 2, 21), 1)
+	Shapes.Bridge(b, on("RightShoulder", 12, 16), on("Crown", 33, 21), 2)
+	Shapes.Bridge(b, on("LeftShoulder", 28, 32), on("RightShoulder", 3, 32), 2)
+	Shapes.Stairs(b, { on("LeftShoulder", 28, 33), on("Back", 9, 2) }, 1)
+	Shapes.Stairs(b, { on("RightShoulder", 3, 33), on("Back", 34, 2) }, 2)
+end
 local makers = {
 	moat = { Level = 4, Detail = "Full", Land = Maps.Moat(1), Paved = true },
 	moat3 = { Level = 3, Detail = "Full", Land = Maps.Moat(1), Paved = true },
@@ -287,6 +311,14 @@ local makers = {
 	slate = { Level = 3, Detail = "Simple", Kind = "Slate" },
 	shut = { Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } },
 	empty = { Level = 4, Land = Maps.Empty },
+	linked = {
+		Links = links,
+		Level = 4,
+		Detail = "Full",
+		Moss = true,
+		Paved = true,
+		Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" },
+	},
 	outside = {
 		Level = 4,
 		Detail = "Full",
