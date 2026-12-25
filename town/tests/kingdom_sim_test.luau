@@ -890,13 +890,7 @@ return function(h)
 		check(share > 0.2 and share < 0.9, `half a wall counts {share}`)
 		KingdomSim.Paint(state, "RightShoulder", walls, "Wall")
 		expect(KingdomSim.CastleOf(state).Walls).toBe(1)
-		-- On the smooth hills of the Back water is refused, and a ring with a hole is no moat
-		local hill
-		for cell = 1, Grid.Count("Back") do
-			hill = hill or (if Grid.OnHill("Back", cell) then cell else nil)
-		end
-		local _, why = KingdomSim.Paint(state, "Back", { hill }, "Water")
-		expect(why).toBe("Water stays in the valleys.")
+		-- A ring with a hole is no moat
 		local moat = ring(5)
 		local low, high = math.huge, 0
 		for _, cell in moat do
@@ -1547,6 +1541,71 @@ return function(h)
 			)
 		)
 		check(best < 0.001, `{best * 1000} ms`)
+	end)
+
+	test("a save with three terraces on the back keeps what lies on today's rows, and pays back the rest", function()
+		local state = KingdomSim.new(9, "Test")
+		state.MostPeople = 300
+		state.Coins = 50
+		local saved = KingdomSim.Export(state)
+		-- 42 x 30 cells; row 12 of them is row 8 of today
+		local cells = {}
+		for cell = 1, 42 * 30 do
+			local column, row = (cell - 1) % 42 + 1, (cell - 1) // 42 + 1
+			cells[cell] = if row == 12
+					or row == 2
+					or row == 25
+				then "r"
+				elseif row == 16 and column < 20 then "w"
+				else "."
+		end
+		saved.State.Land.Back = { Cells = table.concat(cells) }
+		local function house(id, column, row)
+			return {
+				Id = id,
+				Kind = "House",
+				Grid = "Back",
+				Plot = (row - 1) * 42 + column,
+				Turn = 0,
+				Level = 1,
+				Health = 1,
+				Progress = 1,
+			}
+		end
+		saved.State.Buildings = {
+			house(801, 10, 10), -- by the street, on ground that stays
+			house(802, 10, 4), -- on the rows behind his head, half of it
+			house(803, 10, 2),
+			house(804, 10, 23), -- on the lowest terrace
+			house(805, 41, 17), -- beyond the uneven rim
+		}
+		saved.State.Plans = {
+			{ Id = 811, Kind = "House", Grid = "Back", Plot = (10 - 1) * 42 + 20, Turn = 0 },
+			{ Id = 812, Kind = "House", Grid = "Back", Plot = (26 - 1) * 42 + 20, Turn = 0 },
+		}
+		saved.State.NextId = 900
+		local wood = saved.State.Goods.Wood
+		local before = table.clone(saved.State.Land.Back)
+		local again = KingdomSim.Import(saved, 9, "Test")
+		local land = again.Land.Back.Cells
+		check(Grid.Valid("Back", land), "its land is sound")
+		expect(string.sub(land, 7 * 42 + 1, 8 * 42)).toBe(string.rep("r", 42))
+		expect(string.sub(land, 11 * 42 + 1, 12 * 42)).toBe(
+			"xxx" .. string.rep("w", 16) .. string.rep(".", 17) .. "xxxxxx"
+		)
+		expect(#again.Buildings).toBe(1)
+		expect(again.Buildings[1].Id).toBe(801)
+		expect(again.Buildings[1].Plot).toBe(Grid.Cell("Back", 10, 6))
+		expect(again.Goods.Wood).toBe(wood + 4 * CityConfig.House.Cost.Wood)
+		expect(again.Coins).toBe(50 + 4 * CityConfig.House.Coins)
+		expect(#again.Plans).toBe(1)
+		expect(again.Plans[1].Plot).toBe(Grid.Cell("Back", 20, 6))
+		-- What was handed over is left as it was, and the new save comes back the same
+		expect(saved.State.Land.Back.Cells).toBe(before.Cells)
+		local third = KingdomSim.Import(KingdomSim.Export(again), 9, "Test")
+		expect(third.Land.Back.Cells).toBe(land)
+		expect(#third.Buildings).toBe(1)
+		expect(third.Goods.Wood).toBe(again.Goods.Wood)
 	end)
 
 	test("the same inputs make the same kingdom", function()

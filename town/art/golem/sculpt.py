@@ -184,6 +184,8 @@ def colours(V, N, inside=None, calm=None):
     C = mix(C, joint, seam * 0.8)
     C = mix(C, moss, seam * STYLE.moss * smooth(0.0, 0.6, up + 0.25 * slow))
     high = 0.2 * smooth(1.3, 1.5, V[:, 1]) * (np.abs(V[:, 0]) > 1) + 0.16 * smooth(2.2, 2.35, V[:, 1])  # greener above
+    # Behind the shoulders the green runs out over the rim of the town, and thins out lower down
+    high = high + 0.45 * smooth(0.95, 1.3, V[:, 1] + 0.1 * np.sin(5 * V[:, 0] + 1) + 0.12 * slow) * smooth(0.3, 0.5, V[:, 2]) * (V[:, 1] < 1.75)
     green = smooth(STYLE.tops, STYLE.tops + 0.14, high + up + STYLE.patches * slow + 0.03 * fine)
     C = mix(C, mix(np.broadcast_to(g1, V.shape), g2, 0.5 + 0.4 * slow), green)
     C = C * (1 + 0.05 * fine + 0.04 * slow)[:, None]
@@ -257,11 +259,32 @@ def torso(f, d):
         fall(f, (s * 1.44, 0), (0.69, 0.78), DECK, 0.9)
     f.join(f.ell((0, 0.62, 0.35), (1.0, 0.44, 0.6)), 0.2)  # a hunched back behind the head
     f.join(f.ell((0, -1.04, -1.1), (1.08, 0.17, 0.6)), 0.12)  # a ledge under the cave
-    # The back goes down in three steps
-    f.join(f.box((0, 0.1, 0.62), (2.1, 0.94, 0.95), 0.14), 0.12)
-    f.join(f.box((0, -0.4, 1.02), (2.08, 0.74, 0.98), 0.14), 0.12)
-    f.join(f.box((0, -0.86, 1.4), (2.06, 0.46, 1.1), 0.16), 0.12)
-    f.join(f.ell((0, -0.75, 0.75), (0.95, 0.55, 0.85)), 0.2)
+    # A round, hunched back: two uneven humps, and boulders down to the hips
+    f.join(f.ell((0, 0.35, 0.5), (1.3, 1.1, 0.95)), 0.25)
+    f.join(f.ell((-0.72, 0.62, 0.72), (0.78, 1.02, 0.72)), 0.3)
+    f.join(f.ell((0.62, 0.55, 0.8), (0.86, 0.9, 0.74)), 0.3)
+    f.join(f.ell((0.05, -0.45, 0.6), (1.12, 0.85, 0.72)), 0.3)
+    # Its top is as high as the ground of the town there, and goes on past the town's rim, falling away more and more
+    top, off = slope(f, d)
+    f.join(np.maximum(np.maximum(f.Y - top + 0.03, off + 0.02), 0.55 - f.Y), 0.12)
+    ceiling = top + 0.02 - 1.2 * np.maximum(off - 0.06, 0)
+    f.cut(np.maximum(np.maximum(ceiling - f.Y, off - 0.3), 0.8 - f.Z), 0.05)
+    f.calm = np.maximum(f.calm, (0.93 * smooth(0.12, 0.0, off + 0.05 * np.sin(5 * f.X + 1) + 0.03 * np.sin(11 * f.X)) * smooth(0.5, 0.75, f.Y)).astype(np.float32))
+
+
+def slope(f, d):
+    """The town on his back (GridConfig, Land): its ground at every X and Z, also beyond it, and how far outside its rim that is"""
+    grid = d["Grids"]["Back"]
+    low = np.array(grid["Steps"][0]["Low"]) + np.array(d["Poses"]["Rest"]["UpperTorso"][:3])
+    cell, shape = grid["Cell"], (grid["Rows"], grid["Columns"])
+    pad = 12
+    rise = np.pad(np.array(grid["Rise"]).reshape(shape), pad, mode="edge")
+    land = np.pad(np.array(grid["Land"]).reshape(shape), pad)
+    off = ND.distance_transform_edt(~land) - ND.distance_transform_edt(land)
+    off = np.where(off > 0, off - 0.5, off + 0.5) * cell
+    at = np.stack(np.broadcast_arrays((f.Z[0, 0] - low[2]) / cell - 0.5 + pad, (f.X[:, 0, 0] - low[0])[:, None] / cell - 0.5 + pad))
+    look = lambda a: ND.map_coordinates(a, at, order=1, mode="nearest")[:, None, :].astype(np.float32)
+    return look(rise) + low[1], look(off)
 
 
 def mouth(f, low, high, front, seed, grow=0.07, square=3.2, flare=0.3):
@@ -432,20 +455,17 @@ def keep_free(f, name, d, rest):
     for id, grid in d["Grids"].items():
         if grid["Kind"] != "Deck" or grid["Part"] != name:
             continue
+        if id == "Back":  # it follows the ground of the town, and its uneven rim
+            top, off = slope(f, d)
+            f.cut(np.maximum(top - 0.06 - f.Y, off - 0.01), 0.001)
+            continue
         for step in grid["Steps"]:
             low, high = np.array(step["Low"]) + rest, np.array(step["High"]) + rest
             ground = low[1] - 0.06  # under the river beds (LandStyle.BaseTop)
-            grow = 0.0 if id == "Back" else 0.02
             r = 0.2 if grid["Round"] else 0.001
-            qx = np.abs(f.X - (low[0] + high[0]) / 2) - (high[0] - low[0]) / 2 - grow + r
-            qz = np.abs(f.Z - (low[2] + high[2]) / 2) - (high[2] - low[2]) / 2 - grow + r
+            qx = np.abs(f.X - (low[0] + high[0]) / 2) - (high[0] - low[0]) / 2 - 0.02 + r
+            qz = np.abs(f.Z - (low[2] + high[2]) / 2) - (high[2] - low[2]) / 2 - 0.02 + r
             flat = np.sqrt(np.maximum(qx, 0) ** 2 + np.maximum(qz, 0) ** 2) + np.minimum(np.maximum(qx, qz), 0) - r
-            if id == "Back":  # the walls behind the shelves are fitted stones too, set back where they are uneven
-                flat = np.array(np.broadcast_to(flat, f.n))
-                I = np.argwhere(np.abs(flat) < 0.14)
-                gap, stand, _ = boulders(f.low + I * VOX)
-                deep = STYLE.crack * np.exp(-gap / STYLE.soft) + STYLE.bulge * (1 - np.clip(stand, -1, 1)) * 0.8
-                flat[tuple(I.T)] -= deep
             over = np.maximum(flat, ground - f.Y)
             f.cut(over, 0.001)
     if name == "UpperTorso":  # room for the head between them

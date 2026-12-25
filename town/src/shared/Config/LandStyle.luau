@@ -149,6 +149,7 @@ local LandStyle = {
 		SlabClose = { [0] = 0.05, [1] = 0.03, [2] = 0.018, [3] = 0.014, [4] = 0.014 } :: { [number]: number },
 		SlabThick = 0.09,
 		SlabMore = 0.35, -- cells
+		SlabAskew = 0.6, -- so many cells at most its ends may lie aside of the cells it stands for
 
 		Grove = 7, -- cells: trees stand in groups about this far apart
 		GroveFrom = 0.55, -- dice of a group's place over this: trees

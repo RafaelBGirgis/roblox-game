@@ -694,26 +694,8 @@ return function(h)
 		check(steepest < 1.75, "no character walks up more than 60 degrees for long")
 		check(InsideConfig.Hero.JumpHeight > CELL and InsideConfig.Hero.JumpHeight < InsideConfig.KingdomWallHigh)
 
-		-- A road down the terraces of the back gets a ladder at each edge
-		local back = fresh()
-		local roads = back.Land.Back.Cells
-		for row = 1, Grid.Of("Back").Rows do
-			roads = Grid.Set(roads, Grid.Cell("Back", 22, row), "r")
-		end
-		back.Land.Back.Cells = roads
-		local climbs = Inside.Climbs(back, "Back")
-		expect(#climbs).toBe(2)
-		for _, climb in climbs do
-			expect(climb.Kind).toBe("Terrace")
-			local foot, top = Inside.Place("Back", climb.Cell), Inside.Place("Back", climb.Top)
-			check(top.Y > foot.Y + CELL, "it leads up")
-			expect(climb.Center.Y - climb.Size.Y / 2).toBeNear(foot.Y, 1e-6)
-			expect(climb.Center.Y + climb.Size.Y / 2).toBeNear(top.Y, 1e-6)
-			check(
-				solidAt(Inside.Solids(back, "Back"), climb.Center.X, climb.Center.Y, climb.Center.Z) == nil,
-				"in the cliff"
-			)
-		end
+		-- His back is one slope: nobody needs a ladder there
+		expect(#Inside.Climbs(fresh(), "Back")).toBe(0)
 	end)
 
 	test("doors: one at each end of every way, shut until both districts are open", function()

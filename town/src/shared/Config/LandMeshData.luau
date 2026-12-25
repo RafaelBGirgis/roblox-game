@@ -9,6 +9,7 @@ local LandMeshData: { [string]: Mesh } = {
 	LeftShoulder = { At = v(-0.02786, 0.05852, -0.00636), Size = v(1.6833, 0.75252, 1.8562) }, -- 3848 triangles
 	RightShoulder = { At = v(0.02786, 0.05852, -0.00636), Size = v(1.6833, 0.75252, 1.8562) }, -- 3848 triangles
 	Crown = { At = v(0.024, 0.10808, 0.02054), Size = v(1.7662, 0.64383, 1.7614) }, -- 3634 triangles
+	Back = { At = v(0.00559, 0.16553, 0.05155), Size = v(2.1595, 0.81697, 0.89446) }, -- 2477 triangles
 	Lane = { At = v(0, 0, 0), Size = v(0.84, 1, 1) }, -- 36 triangles
 	Stream = { At = v(0, 0, 0), Size = v(1.36, 1, 1) }, -- 60 triangles
 	StreamBend = { At = v(0.00658, 0, 0), Size = v(1.3732, 1, 1.1733) }, -- 156 triangles
