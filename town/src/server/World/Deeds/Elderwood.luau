@@ -56,6 +56,10 @@ builders.ElderwoodSawmill = function(folder: Folder, deed: Types.Deed, _dice: Ki
 	log(folder, pile + Vector3.new(0, 2.6, 3.2), 0.3, 24, 3)
 	Kit.Ball(folder, pile + Vector3.new(11, 2, 7), 3, COLORS.Moss)
 	log(Kit.Folder(folder, "Log"), pile + Vector3.new(0, 7.4, 0), 0.3, 22, 2.8)
+	-- The sawyer's flag, so that the pile is found from afar
+	Kit.Drum(folder, pile + Vector3.new(-17, -1, 9), 0.8, 44, BARK, WOOD)
+	Kit.Box(folder, CFrame.new(pile + Vector3.new(-11.5, 38.5, 9)), Vector3.new(11, 7, 0.6), CAP_RED)
+	Kit.Ball(folder, pile + Vector3.new(-17, 44, 9), 1.8, COLORS.Glow, LIT)
 
 	-- The mill: a bench as long as a golem's log, a saw, and a hut as high as a golem's ankle
 	local at = Field.At(mill.X, mill.Z)
@@ -167,6 +171,14 @@ builders.ElderwoodShy = function(folder: Folder, deed: Types.Deed, dice: Kit.Dic
 	-- A moss cushion to sit on
 	local seat = Kit.Ball(folder, middle - Vector3.new(0, 1, 0), 15, COLORS.Moss)
 	seat.Size = Vector3.new(34, 5, 34)
+	-- Three tall glow reeds mark the hollow; their tips show over the bushes at night
+	for index = 1, 3 do
+		local angle = index * 0.5 + 3.6
+		local reed = Field.At(step.X + math.cos(angle) * 43, step.Z + math.sin(angle) * 43)
+		local high = 26 + index * 7
+		Kit.Drum(folder, reed - Vector3.new(0, 1, 0), 0.7, high, COLORS.Moss)
+		Kit.Ball(folder, reed + Vector3.new(0, high, 0), 2.6, COLORS.Mushroom[1 + index % 2], LIT)
+	end
 	local gifts = Kit.Folder(folder, "HidGifts")
 	for index = 1, 5 do
 		local angle = index * math.pi * 2 / 5 + 0.4

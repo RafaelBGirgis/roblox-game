@@ -8,6 +8,7 @@ local Kit = require(World.Kit)
 local OddPlaces = require(World.Places.OddPlaces)
 local ShallowsFolk = require(World.Places.ShallowsFolk)
 local ShallowsReef = require(World.Places.ShallowsReef)
+local ShallowsShore = require(World.Places.ShallowsShore)
 local ShallowsWreck = require(World.Places.ShallowsWreck)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
@@ -34,6 +35,35 @@ local GATE = Vector3.new(455, 0, 2800)
 -- The fleet went down around here, and here an old giant sat fishing
 local FLEET = { X = 560, Z = 2640, Ships = 6 }
 local ROD = { X = 500, Z = 2880 }
+-- Where the lagoon and the islands were bare: each thing settles on the nearest fitting ground
+local SHORE = {
+	Corals = {
+		{ 390, 2700 },
+		{ 510, 2750 },
+		{ 545, 2930 },
+		{ 620, 2880 },
+		{ 300, 2620 },
+		{ 860, 2600 },
+		{ 700, 2380 },
+		{ 340, 2930 },
+	},
+	Sandbars = { { 330, 2770 }, { 600, 2700 }, { 480, 2600 }, { 880, 2650 }, { 650, 2990 }, { 250, 2250 } },
+	Lilies = { { 560, 2760 }, { 350, 2840 }, { 610, 2815 }, { 680, 2300 }, { 930, 2940 } },
+	Moorings = { { 230, 2840 }, { 200, 2480 }, { 420, 2890 } },
+	Beds = { { 440, 2700 }, { 560, 2830 }, { 480, 2950 }, { 290, 2700 }, { 900, 2560 } },
+	Green = {
+		{ 520, 2320 },
+		{ 580, 2350 },
+		{ 520, 2420 },
+		{ 950, 2700 },
+		{ 1000, 2780 },
+		{ 930, 2810 },
+		{ 760, 2920 },
+		{ 840, 2920 },
+		{ 780, 3020 },
+		{ 200, 2210 },
+	},
+}
 
 local Shallows = {}
 
@@ -175,13 +205,89 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 		end
 	end)
 
+	-- Between the big things, first where the lagoon was empty, then here and there farther out
+	local shore = Kit.Folder(folder, "Shore")
+	local function settle(spots: { { number } }, radius: number, from: number, to: number, build: (at: Vector3) -> ())
+		for _, spot in spots do
+			local at = seek(spot[1], spot[2], radius, from, to)
+			if at then
+				build(at)
+				keep(at.X, at.Z, radius + 4)
+			end
+		end
+	end
+	local function scatter(
+		apart: number,
+		radius: number,
+		from: number,
+		to: number,
+		most: number,
+		build: (at: Vector3) -> ()
+	)
+		local rules = { Apart = apart, Radius = radius, Slope = 0.5, InWater = true, From = from, To = to, Most = most }
+		Field.Scatter("Shallows", dice, rules, function(at: Vector3)
+			if isOpen(at.X, at.Z, radius) then
+				build(at)
+				keep(at.X, at.Z, radius + 4)
+			end
+		end)
+	end
+	local family, moorings, grove = 0, 0, 0
+	local function coral(at: Vector3)
+		family += 1
+		ShallowsShore.CoralFamily(shore, at, SURFACE, family, dice)
+	end
+	local function sandbar(at: Vector3)
+		ShallowsShore.Sandbar(shore, at, SURFACE, dice)
+	end
+	local function lilies(at: Vector3)
+		ShallowsShore.Lilies(shore, at, SURFACE, dice)
+	end
+	local function mooring(at: Vector3)
+		moorings += 1
+		ShallowsShore.Mooring(shore, at, SURFACE, 1 + moorings % 2, dice)
+	end
+	local function bed(at: Vector3)
+		ShallowsShore.SeagrassBed(shore, at, SURFACE, dice)
+	end
+	local function green(at: Vector3)
+		grove += 1
+		ShallowsShore.Undergrowth(shore, at, dice)
+		if grove % 2 == 1 then
+			local angle = dice.Range(0, math.pi * 2)
+			local lean = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			ShallowsReef.Palm(palms, Field.At(at.X + lean.X * 7, at.Z + lean.Z * 7), dice.Range(24, 34), lean, dice)
+		end
+	end
+	settle(SHORE.Corals, 22, SURFACE - 12, SURFACE - 2, coral)
+	settle(SHORE.Sandbars, 20, SURFACE - 4, SURFACE - 0.8, sandbar)
+	settle(SHORE.Lilies, 12, SURFACE - 8, SURFACE - 1.2, lilies)
+	settle(SHORE.Moorings, 16, SURFACE - 16, SURFACE - 5, mooring)
+	settle(SHORE.Beds, 18, SURFACE - 14, SURFACE - 3.5, bed)
+	settle(SHORE.Green, 13, SURFACE + 5, SURFACE + 60, green)
+	scatter(150, 22, SURFACE - 11, SURFACE - 3, 5, coral)
+	scatter(160, 12, SURFACE - 7, SURFACE - 1.5, 6, lilies)
+	scatter(210, 16, SURFACE - 15, SURFACE - 6, 4, mooring)
+	scatter(140, 18, SURFACE - 13, SURFACE - 4, 6, bed)
+	Field.Scatter(
+		"Shallows",
+		dice,
+		{ Apart = 105, Radius = 14, Slope = 0.4, From = SURFACE + 5, Most = 5 },
+		function(at: Vector3)
+			if isOpen(at.X, at.Z, 14) then
+				green(at)
+				keep(at.X, at.Z, 14)
+			end
+		end
+	)
+
 	-- Reefs: a tall coral, others at its feet, grass around them
 	local reefs = Kit.Folder(folder, "Reefs")
 	local reef = 0
 	Field.Scatter(
 		"Shallows",
 		dice,
-		{ Apart = 98, Radius = 10, Slope = 0.8, InWater = true, From = -21, To = -7, Most = 26 },
+		{ Apart = 98, Radius = 10, Slope = 0.8, InWater = true, From = -21, To = -7, Most = 14 },
 		function(at: Vector3)
 			if not isOpen(at.X, at.Z, 8) then
 				return
@@ -211,7 +317,7 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 	Field.Scatter(
 		"Shallows",
 		dice,
-		{ Apart = 84, Radius = 12, Slope = 0.5, InWater = true, From = -15, To = -8.5, Most = 22 },
+		{ Apart = 84, Radius = 12, Slope = 0.5, InWater = true, From = -15, To = -8.5, Most = 10 },
 		function(at: Vector3)
 			if isOpen(at.X, at.Z, 12) then
 				ShallowsWreck.Garden(gardens, at, SURFACE, dice)
@@ -231,7 +337,7 @@ function Shallows.Build(folder: Folder, dice: Kit.Dice)
 
 	-- What the last tide left
 	local beach, shell = Kit.Folder(folder, "Beach"), 0
-	Field.Scatter("Shallows", dice, { Apart = 74, Radius = 5, Slope = 0.3, To = 3, Most = 17 }, function(at: Vector3)
+	Field.Scatter("Shallows", dice, { Apart = 74, Radius = 5, Slope = 0.3, To = 3, Most = 13 }, function(at: Vector3)
 		if not isOpen(at.X, at.Z, 5) then
 			return
 		end

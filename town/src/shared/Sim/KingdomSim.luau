@@ -99,6 +99,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		Festivals = {},
 		Festival = nil,
 		Discoveries = {},
+		Helped = {},
 		Golem = GolemConfig.Default,
 		MostPeople = KINGDOM.StartPeople,
 		Totals = {

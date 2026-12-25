@@ -20,6 +20,7 @@ local TweenService = game:GetService("TweenService")
 local BodyConfig = require(ReplicatedStorage.Shared.Config.BodyConfig)
 local DeedRules = require(ReplicatedStorage.Shared.DeedRules)
 local Golem = require(ReplicatedStorage.Shared.Golem)
+local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
 local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
@@ -804,6 +805,8 @@ function BodyService:Sample(player: Player): Types.Sensors
 	local at = body.Root.Position
 	local impact = body.Impact
 	body.Impact = 0
+	local town = services.TownService
+	local state = if town then town:GetState(player.UserId) else nil
 	return {
 		Speed = math.clamp(body.Speed / runSpeed(body.Scale), 0, 1),
 		Impact = impact,
@@ -817,6 +820,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 		Wind = world:WindAt(at),
 		Friend = services.BridgeService:IsOpen(player.UserId),
 		At = found or world:DiscoveryAt(at),
+		GatherShare = HamletRules.GatherShare(if state then state.Helped else nil, world:RegionAt(at)),
 	}
 end
 

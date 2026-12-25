@@ -3,6 +3,7 @@
 local World = script.Parent.Parent
 local ElderPlaces = require(World.Places.ElderPlaces)
 local ElderScenes = require(World.Places.ElderScenes)
+local ElderFloor = require(World.Places.ElderFloor)
 local ElderTrees = require(World.Places.ElderTrees)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
@@ -22,6 +23,7 @@ local BRIDGES = { { 1, 2 }, { 1, 3 }, { 3, 4 } }
 local DECK = 14
 
 local TREES = 39 -- and the four with houses
+local YOUNG = 2
 -- Seen from between trunks: the Hollow Tree, the Moon Mushrooms, the waystone, the road in the west, the brook
 local SIGHTS = {
 	{ 1876, 1628 },
@@ -55,37 +57,34 @@ local function clear(spots: { Spot }, x: number, z: number, room: number): boole
 	return true
 end
 
--- A few things that like to grow together, `out` studs from a trunk's middle.
-local function undergrowth(folder: Instance, x: number, z: number, out: number, dice: Kit.Dice)
+-- What grows round a trunk, `out` studs from its middle: beds and mounds in thick groups, every sixth a mushroom family.
+local function undergrowth(folder: Instance, index: number, x: number, z: number, out: number, dice: Kit.Dice)
 	local angle = dice.Range(0, 7)
-	local kind = dice.Range(0, 1)
-	local function at(turn: number, distance: number): Vector3?
+	local function at(turn: number, distance: number, room: number): Vector3?
 		local px, pz = x + math.cos(angle + turn) * distance, z + math.sin(angle + turn) * distance
-		return if Field.IsFree(px, pz, 3) and Field.At(px, pz).Y > -4 then Field.At(px, pz) else nil
+		return if Field.IsFree(px, pz, room) and Field.At(px, pz).Y > -4 then Field.At(px, pz) else nil
 	end
-	local function fern(turn: number, distance: number, height: number)
-		local foot = at(turn, distance)
+	local kind = index % 6
+	if kind == 4 then
+		local foot = at(0, out + 22, 16)
 		if foot then
-			ElderTrees.Fern(folder, foot, height, dice)
+			ElderFloor.Family(folder, foot, index, dice)
+		end
+	elseif kind % 2 == 0 then
+		local foot = at(0, out + 10, 12)
+		if foot then
+			ElderFloor.FernBed(folder, foot, dice.Range(30, 40), dice)
+		end
+		return
+	elseif kind == 1 then
+		local foot = at(0, out + 4, 6)
+		if foot then
+			ElderTrees.Boulder(folder, foot, dice.Range(8, 15), dice)
 		end
 	end
-	if kind < 0.42 then
-		fern(0, out, dice.Range(9, 14))
-		fern(0.5, out * 1.15, dice.Range(6, 9))
-	elseif kind < 0.72 then
-		local pick = math.floor(dice.Range(0, 4))
-		for index = 1, 3 do
-			local foot = at(index * 0.32, out * (0.9 + index % 2 * 0.25))
-			if foot then
-				ElderTrees.Mushroom(folder, foot, dice.Range(4, 8) + (index % 2) * 6, pick, dice)
-			end
-		end
-	else
-		local foot = at(0, out * 1.2)
-		if foot then
-			ElderTrees.Boulder(folder, foot, dice.Range(6, 15), dice)
-		end
-		fern(0.45, out * 1.1, dice.Range(7, 11))
+	local soft = at(2.2, out + dice.Range(6, 22), 14)
+	if soft then
+		ElderFloor.Mounds(folder, soft, dice.Range(44, 70), if kind == 3 then 2 else 1, kind == 5, dice)
 	end
 end
 
@@ -142,6 +141,80 @@ local function scenes(folder: Folder, spots: { Spot })
 			ElderScenes.TwigCamp(folder, Field.Frame(x, z, math.atan2(way.Z, way.X), 0.6))
 			table.insert(spots, { X = x, Z = z, Room = 18 })
 		end
+	end)
+end
+
+-- The third pass: giants leaning on rocks, lanterns on the fallen, the brook's own plants, the dark heart.
+local function more(floor: Folder, spots: { Spot }, dice: Kit.Dice)
+	-- Where 130 studs in a row are free, nearest to the middle of the wood first
+	local lying: { { At: Vector3, Way: Vector3, Far: number } } = {}
+	Field.Scatter("Elderwood", dice, { Apart = 150, Radius = 30, Slope = 0.3, From = 2 }, function(at)
+		if (at.X - ELDER.X) ^ 2 + (at.Z - ELDER.Z) ^ 2 < 200 ^ 2 then
+			return
+		end
+		for turn = 0, 5 do
+			local angle = turn * 1.05 + dice.Range(0, 1)
+			local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			-- Never uphill: small golems walk under its high end
+			local fits = Field.At(at.X + way.X * 104, at.Z + way.Z * 104).Y < at.Y + 4
+			for along = 0, 130, 13 do
+				local x, z = at.X + way.X * along, at.Z + way.Z * along
+				if not (Field.IsFree(x, z, 24) and clear(spots, x, z, 24) and Field.At(x, z).Y > 0) then
+					fits = false
+					break
+				end
+			end
+			if fits then
+				local far = math.sqrt((at.X - 1420) ^ 2 + (at.Z - 1620) ^ 2)
+				table.insert(lying, { At = at, Way = way, Far = far })
+				return
+			end
+		end
+	end)
+	table.sort(lying, function(one, other): boolean
+		return one.Far < other.Far
+	end)
+	local leaning: { Vector3 } = {}
+	for _, place in lying do
+		local at, way = place.At, place.Way
+		local apart = true
+		for _, other in leaning do
+			apart = apart and (other - at).Magnitude > 420
+		end
+		if apart and #leaning < 2 then
+			local to = at + way * 130
+			ElderFloor.Leaning(floor, at, Field.At(to.X, to.Z), 10, dice)
+			table.insert(leaning, at)
+			for along = 0, 130, 26 do
+				table.insert(spots, { X = at.X + way.X * along, Z = at.Z + way.Z * along, Room = 20 })
+			end
+		end
+	end
+	for index, log in FALLEN do
+		if index ~= 1 then
+			local from, to = Field.At(log[1], log[2]), Field.At(log[3], log[4])
+			local top = Vector3.new(0, log[5] * 1.6, 0)
+			ElderFloor.Lanterns(floor, from:Lerp(to, 0.4) + top, from:Lerp(to, 0.72) + top * 0.94, 4)
+		end
+	end
+	-- The clearings are not lawns either: moss in a few big groups, with quiet grass between
+	Field.Scatter("Elderwood", dice, { Apart = 190, Radius = 30, Slope = 0.4, From = 1, Most = 7 }, function(at)
+		if clear(spots, at.X, at.Z, 20) then
+			ElderFloor.Mounds(floor, at, dice.Range(56, 84), 2, false, dice)
+		end
+	end)
+	local wet = 0
+	Field.Scatter(
+		"Elderwood",
+		dice,
+		{ Apart = 74, Radius = 7, Slope = 1.2, From = -4.4, To = 1.5, Most = 15 },
+		function(at)
+			wet += 1
+			ElderFloor.BrookLeaves(floor, at, wet % 2 == 0, dice)
+		end
+	)
+	ElderFloor.Heart(floor, ELDER.X, ELDER.Z, dice, function(at: Vector3, radius: number)
+		ElderPlaces.LightSpot(floor, at, Field.Frame(at.X, at.Z, 0), radius)
 	end)
 end
 
@@ -220,16 +293,17 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 			ElderTrees.Spire(big, at, height * 1.03, dice)
 		end
 	end
-	for _, at in trees do
-		undergrowth(floor, at.X, at.Z, dice.Range(19, 25), dice)
+	local grown = Kit.Dice(6211)
+	for index, at in trees do
+		undergrowth(floor, index, at.X, at.Z, grown.Range(19, 25), grown)
 	end
 
 	-- The edges of the clearings: half grown trees and places where the sun comes through
 	local young, shafts = 0, 0
-	Field.Scatter("Elderwood", dice, { Apart = 200, Radius = 10, Slope = 0.6, From = 0 }, function(at)
-		if young < 12 and clear(spots, at.X, at.Z, 12) and math.noise(at.X / 240, 5.3, at.Z / 240) > -0.3 then
+	Field.Scatter("Elderwood", dice, { Apart = 150, Radius = 10, Slope = 0.6, From = 0 }, function(at)
+		if young < YOUNG and clear(spots, at.X, at.Z, 12) and math.noise(at.X / 240, 5.3, at.Z / 240) > -0.3 then
 			young += 1
-			ElderTrees.Young(floor, at, dice.Range(30, 62), dice)
+			ElderTrees.Young(floor, at, dice.Range(44, 96), dice)
 			table.insert(spots, { X = at.X, Z = at.Z, Room = 8 })
 		end
 	end)
@@ -252,6 +326,7 @@ function Elderwood.Build(folder: Folder, dice: Kit.Dice)
 	end)
 
 	scenes(Kit.Folder(folder, "Scenes"), spots)
+	more(floor, spots, grown)
 end
 
 Elderwood.Discoveries = {

@@ -11,7 +11,9 @@ local DeedConfig = require(Shared.Config.DeedConfig)
 local DeedRules = require(Shared.DeedRules)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local HamletRules = require(Shared.HamletRules)
 local IslandConfig = require(Shared.Config.IslandConfig)
+local MomentRules = require(Shared.MomentRules)
 local Remotes = require(Shared.Remotes)
 local RuneConfig = require(Shared.Config.RuneConfig)
 
@@ -80,15 +82,20 @@ local function listed(goods: { [string]: number }): string
 	return table.concat(parts, ", ")
 end
 
--- Goods into the stores, as far as they fit; coins into the purse.
+-- Goods into the stores, as far as they fit; coins into the purse. During the moment of the deed's region (Shared/MomentRules,
+-- from the same WeatherClock that the clients read) it pays MomentConfig.Reward times, and the text says so.
 local function pay(player: Player, deed: DeedConfig.Deed): string
+	local clock = workspace:GetAttribute("WeatherClock")
+	local region = DeedConfig.RegionOf[deed.Id]
+	local moment = MomentRules.Doubling(clock, region)
+	local times = MomentRules.Pays(clock, region)
 	local goods: { [string]: number } = {}
 	local coins = 0
 	for good, amount in deed.Reward do
 		if good == "Coins" then
-			coins = amount
+			coins = amount * times
 		else
-			goods[good] = amount
+			goods[good] = amount * times
 		end
 	end
 	local fitted: { [string]: number } = if next(goods) then services.TownService:Deposit(player, goods) or {} else {}
@@ -106,7 +113,8 @@ local function pay(player: Player, deed: DeedConfig.Deed): string
 	if text == "" then
 		return "Our stores are full, we could not take anything."
 	end
-	return `We got {text}.{if full then " The rest did not fit." else ""}`
+	local more = if moment and times > 1 then ` That is {MomentRules.Times(times)}, for {moment.Name}!` else ""
+	return `We got {text}.{more}{if full then " The rest did not fit." else ""}`
 end
 
 local function finish(player: Player, run: Going, now: number)
@@ -120,6 +128,9 @@ local function finish(player: Player, run: Going, now: number)
 	Remotes.FireClient("Notify", player, `{deed.Done} {text}`, "Good")
 	local rune = if deed.Rune then RuneConfig[deed.Rune] else nil
 	local state = services.TownService:GetState(player.UserId)
+	if state then
+		HamletRules.Add(state.Helped, DeedConfig.RegionOf[deed.Id]) -- the region's hamlet grows by it (HamletController)
+	end
 	if rune and state and DiscoveryConfig[rune.Discovery] and not state.Discoveries[rune.Discovery] then
 		owed[player] = rune.Discovery
 		services.BodyService:Found(player, rune.Discovery)

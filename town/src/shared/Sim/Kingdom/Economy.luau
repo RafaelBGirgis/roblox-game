@@ -6,6 +6,7 @@ local Core = require(script.Parent.Core)
 local Expeditions = require(script.Parent.Parent.Expeditions)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Layout)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
@@ -138,7 +139,7 @@ local function gather(state: KingdomState, memory: Core.Memory, sensors: Types.S
 	local gathering: any = sensors.Gathering
 	local by = if gathering then (KINGDOM.Gather :: any)[gathering] else nil
 	if by then
-		local share = runed(state, "Gatherer")
+		local share = runed(state, "Gatherer") * HamletRules.SafeShare(sensors.GatherShare)
 		for good, amount in by :: { [string]: number } do
 			bring(state, memory, good, amount * minutes * share)
 		end

@@ -43,8 +43,14 @@ for _, part in world.Root:GetDescendants() do
 	end
 end
 
+-- As in World/Ground
 local COLORS = {
 	Grass = { 126, 184, 82 },
+	Meadow = { 160, 200, 90 },
+	Moss = { 104, 136, 58 },
+	Soil = { 98, 84, 60 },
+	Ice = { 150, 204, 236 },
+	Frost = { 206, 226, 214 },
 	Lush = { 86, 150, 76 },
 	Forest = { 86, 150, 76 },
 	Dry = { 202, 190, 104 },
@@ -52,7 +58,7 @@ local COLORS = {
 	Sand = { 242, 218, 164 },
 	Red = { 214, 132, 88 },
 	RedRock = { 164, 86, 62 },
-	Rock = { 140, 134, 136 },
+	Rock = { 122, 118, 128 },
 	Snow = { 244, 249, 255 },
 	Road = { 224, 198, 150 },
 	Bed = { 70, 132, 148 },
@@ -66,7 +72,8 @@ for k = 0, side - 1 do
 		local x, z = X - RADIUS + i * step, Z - RADIUS + k * step
 		local height = Land.HeightAt(x, z)
 		table.insert(heights, math.floor(height * 100) / 100)
-		for _, value in COLORS[Land.GroundAt(x, z, height, Land.SlopeAt(x, z))] do
+		local _, cover = Land.GroundAt(x, z, height, Land.SlopeAt(x, z))
+		for _, value in COLORS[cover] do
 			table.insert(colors, value)
 		end
 	end
