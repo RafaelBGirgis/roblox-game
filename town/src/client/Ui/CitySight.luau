@@ -77,6 +77,9 @@ function CitySight.Building(state: State, id: GridId, from: Vector3, along: Vect
 	local ground = math.huge
 	local on = CityMath.Hit(id, from, along, false)
 	local cell = if on then CityMath.CellAt(id, on) else nil
+	if cell and (Grid.Place(id, cell) - from):Cross(along).Magnitude > CELL * 1.5 then
+		cell = nil -- between two terraces, or beside the district: that is only the nearest ground
+	end
 	if cell then
 		ground = (Grid.Place(id, cell) - from):Dot(along)
 		local there = Grid.BuildingAt(id, state.Buildings, cell)
@@ -196,10 +199,11 @@ function CitySight.Covers(card: Layout.Rect, low: Vector2, high: Vector2): boole
 end
 
 -- How the view has to slide so that a building comes out from under its card and stays in the free part of the screen:
--- the shortest way there is. nil when there is no room for it at this size.
-function CitySight.Away(card: Layout.Rect, free: Layout.Rect, low: Vector2, high: Vector2): Vector2?
+-- the shortest way there is, or the next longer ones for `other` 1, 2 .. (at the rim of a district the view slides no
+-- further one way, but it does another). nil when there is no room for it at this size.
+function CitySight.Away(card: Layout.Rect, free: Layout.Rect, low: Vector2, high: Vector2, other: number?): Vector2?
 	local gap = 10
-	local best: Vector2? = nil
+	local ways: { Vector2 } = {}
 	local size = high - low
 	local function try(x: number, y: number)
 		if
@@ -211,10 +215,7 @@ function CitySight.Away(card: Layout.Rect, free: Layout.Rect, low: Vector2, high
 		then
 			return
 		end
-		local way = Vector2.new(x, y) - low
-		if best == nil or way.Magnitude < (best :: Vector2).Magnitude then
-			best = way
-		end
+		table.insert(ways, Vector2.new(x, y) - low)
 	end
 	local x = math.clamp(low.X, free.X, math.max(free.X, free.X + free.W - size.X))
 	local y = math.clamp(low.Y, free.Y, math.max(free.Y, free.Y + free.H - size.Y))
@@ -222,7 +223,27 @@ function CitySight.Away(card: Layout.Rect, free: Layout.Rect, low: Vector2, high
 	try(x, card.Y + card.H + gap)
 	try(card.X - gap - size.X, y)
 	try(card.X + card.W + gap, y)
-	return best
+	table.sort(ways, function(a: Vector2, b: Vector2): boolean
+		return a.Magnitude < b.Magnitude
+	end)
+	return ways[1 + (other or 0) % math.max(1, #ways)]
+end
+
+-- How many times too large a building is for the roomiest place beside its card.
+function CitySight.TooLarge(card: Layout.Rect, free: Layout.Rect, low: Vector2, high: Vector2): number
+	local gap = 10
+	local size = high - low
+	local least = math.huge
+	local function try(width: number, height: number)
+		if width > 0 and height > 0 then
+			least = math.min(least, math.max(size.X / width, size.Y / height))
+		end
+	end
+	try(free.W, card.Y - gap - free.Y)
+	try(free.W, free.Y + free.H - card.Y - card.H - gap)
+	try(card.X - gap - free.X, free.H)
+	try(free.X + free.W - card.X - card.W - gap, free.H)
+	return least
 end
 
 return CitySight

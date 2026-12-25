@@ -1849,6 +1849,337 @@ local function playPlans()
 	phone()
 end
 
+-- The city view on open land: tiles open and close, a card never lies over its building, the line of problems leads from
+-- one to the next, and fingers mean what they point at from low down as from high up.
+local function playCity()
+	local ID = "LeftShoulder"
+	local CityLayout = Loader.Require("src/client/Ui/CityLayout.luau")
+	local CityConfig = Loader.Require("src/shared/Config/CityConfig.luau")
+	local function shown(path)
+		return find("KingdomBuild", path) ~= nil
+	end
+	local function rectOf(path)
+		for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+			if string.find(entry.Path, path) then
+				return entry
+			end
+		end
+		return nil
+	end
+	local function count(pattern)
+		local sum = 0
+		for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+			sum += if string.find(entry.Path, pattern) then 1 else 0
+		end
+		return sum
+	end
+	local function screen(w, h, kind)
+		Stub.ScreenSize = Vector2.new(w, h)
+		camera.ViewportSize = Stub.ScreenSize
+		input.PreferredInput = Enum.PreferredInput[kind]
+		preferred:Fire()
+		frames(5)
+	end
+	local function tapAt(at)
+		drag({ at, at })
+	end
+	-- The box of a building on the screen
+	local function boxOf(building)
+		local base = CityMath.Base(host, ID, 4)
+		local fit = CityConfig[building.Kind].Fit
+		local place = Grid.Place(ID, building.Plot)
+		local low, high = nil, nil
+		for corner = 0, 7 do
+			local at = place
+				+ Vector3.new(
+						(if corner % 2 == 0 then -0.5 else 0.5) * (fit.W - 1),
+						if corner >= 4 then fit.H * 0.85 else 0,
+						(if corner // 2 % 2 == 0 then -0.5 else 0.5) * (fit.D - 1)
+					)
+					* GridConfig.Cell
+			local seen = camera:WorldToScreenPoint(base * (at * 4))
+			local point = Vector2.new(seen.X, seen.Y)
+			low, high = if low then low:Min(point) else point, if high then high:Max(point) else point
+		end
+		return { X = low.X, Y = low.Y, W = high.X - low.X, H = high.Y - low.Y }
+	end
+	local server = States.Village()
+	server.Request = { Id = 901, Kind = "FirstBakery", Progress = 0 }
+	for index = 1, 3 do
+		-- Three houses that no road reaches, and one more thing that is wrong
+		States.Building(server, "House", ID, 13 + index * 4, 13, { Work = 0, Lacks = "Road" })
+	end
+	clock += 60
+	screen(740, 360, "Touch")
+	fire("TownState", server)
+	frames(5)
+	key("Backspace")
+	key("Backspace")
+	key("Backspace")
+	clock += 1
+	if not City.IsOpen() then
+		City.GoOutside()
+	end
+	press("KingdomBuild", "^/Figure")
+	press("KingdomBuild", `^/Panel/Map/{ID}$`)
+	frames(60)
+	same(City.Grid(), ID, "on the left shoulder")
+
+	-- Nothing open: the camera looks at the middle of nearly all of the screen
+	local layout = City.Layout()
+	check(layout.City == true, "an open district fills the screen")
+	check(rectOf("^/Panel$") == nil, "with no panel over it")
+	check(rectOf("^/North$") ~= nil and shown("^/Undo$") and shown("^/Redo$"), "the small keys are at the edge")
+	check(layout.Free.W * layout.Free.H > 740 * 360 * 0.65, "the free part is most of the screen")
+
+	-- Tiles
+	press("KingdomBuild", "^/Tools/Place$")
+	check(shown("^/Panel/Cards/List/"), "Build opens the tiles")
+	press("KingdomBuild", "^/Tools/Place$")
+	check(not shown("^/Panel/"), "and closes them")
+	press("KingdomBuild", "^/Tools/Place$")
+	local empty = nil
+	for row = 3, Grid.Of(ID).Rows - 2 do
+		for column = 3, Grid.Of(ID).Columns - 2 do
+			local cell = Grid.Cell(ID, column, row)
+			local at = pixel(ID, cell)
+			local fits = Grid.Fits(server, ID, "House", cell, 0)
+			if fits and at.X > 200 and at.X < 600 and at.Y > 110 and at.Y < 200 then
+				empty = empty or cell
+			end
+		end
+	end
+	check(empty ~= nil, "a free place in view")
+	tapAt(pixel(ID, empty))
+	check(not shown("^/Panel/"), "a tap on the empty land closes them too")
+	press("KingdomBuild", "^/Panel/Cards/List/House$")
+	check(
+		not shown("^/Panel/Cards/") and shown("^/Panel/Hold/Place$"),
+		"a thing in hand closes them: only the bar is left"
+	)
+	check(not shown("^/Tools/"), "and the tools make room for it")
+	local bar = rectOf("^/Panel$")
+	check(bar.H <= 60, `the bar is slim: {bar.H}`)
+	frames(3)
+	check(count("/Marks/Grid/Line$") > 5, "the grid shows around the thing in hand")
+	press("KingdomBuild", "^/Panel/Hold/PutBack$")
+	check(shown("^/Panel/Cards/List/House$"), "put back: the tiles it came from")
+	frames(3)
+	same(count("/Marks/Grid/Line$"), 0, "and no grid with empty hands")
+	press("KingdomBuild", "^/Tools/Road$")
+	same(City.Tool(), "Road", "a brush")
+	check(shown("^/Panel/Paint/Brush1$") and shown("^/Tools/Place$"), "its bar leaves the tools there")
+	press("KingdomBuild", "^/Tools/Road$")
+	same(City.Tool(), nil, "pressed again it is put away")
+	check(not shown("^/Panel/"), "and nothing is open")
+
+	-- The request: folded, unfolded by a tap, followed by the next one
+	press("KingdomBuild", "^/Header/Request$")
+	check(rectOf("^/Header/ShowMe$") ~= nil, "a tap unfolds the request")
+	tapAt(pixel(ID, empty))
+	check(rectOf("^/Header/ShowMe$") == nil, "and a touch of the city folds it")
+	press("KingdomBuild", "^/Header/Request$")
+	press("KingdomBuild", "^/Header/Request$")
+	check(shown("^/Panel/"), "followed, it opens what is needed")
+	key("Backspace")
+	key("Backspace")
+	if not City.IsOpen() then
+		clock += 1
+		City.GoOutside()
+		frames(60)
+	end
+
+	-- A card never covers its building, on any screen and from any side
+	for _, size in
+		{
+			{ 740, 360, "Touch" },
+			{ 740, 302, "Touch" },
+			{ 568, 262, "Touch" },
+			{ 390, 720, "Touch" },
+			{ 1024, 740, "Touch" },
+			{ 1400, 820, "KeyboardAndMouse" },
+		}
+	do
+		screen(size[1], size[2], size[3])
+		for _, building in server.Buildings do
+			if building.Grid ~= ID then
+				continue
+			end
+			for turn = 1, 3 do
+				Camera.Orbit(turn * 65, if turn == 2 then 12 else -8)
+				frames(60)
+				City.ShowBuilding(building.Id)
+				frames(60)
+				-- Dragged right under its card
+				local card, box = rectOf("^/Panel$"), boxOf(building)
+				if card then
+					drag({
+						Vector2.new(box.X + box.W / 2, box.Y + box.H * 0.8),
+						Vector2.new(card.X + card.W / 2, card.Y + card.H / 2),
+					})
+				end
+				box = boxOf(building)
+				local thrown = box.X + box.W < 0 or box.X > size[1] or box.Y + box.H < 0 or box.Y > size[2]
+				frames(400)
+				card, box = rectOf("^/Panel$"), boxOf(building)
+				check(
+					card ~= nil and shown("^/Panel/Building/"),
+					`{size[1]}x{size[2]}: the {building.Kind}'s card is open`
+				)
+				check(
+					card ~= nil and not CityLayout.Overlap(card, box),
+					`{size[1]}x{size[2]} {turn}: the card lies over the {building.Kind}: {box.X} {box.Y} {box.W} {box.H}`
+				)
+				check(
+					thrown -- by the finger, not by the card
+						or box.X + box.W > 0 and box.X < size[1] and box.Y + box.H > 0 and box.Y < size[2],
+					`{size[1]}x{size[2]} {turn}: and the {building.Kind} is in sight`
+				)
+				check(
+					not card or card.W <= size[1] * 0.36 or card.H <= math.max(136, size[2] * 0.4) + 1,
+					`{size[1]}x{size[2]}: the card is small`
+				)
+			end
+		end
+		key("Backspace")
+	end
+	screen(740, 360, "Touch")
+
+	-- From low down, from high up, from every side: a tap on a wall means that building, and a brush paints the cell under it
+	local full = server.Buildings
+	local house = full[1]
+	server.Buildings = { house } -- nothing stands before it
+	fire("TownState", server)
+	frames(5)
+	City.ShowBuilding(house.Id)
+	frames(60)
+	key("Backspace")
+	for _, pitch in { -60, 25, 60 } do
+		Camera.Orbit(0, pitch)
+		for _ = 1, 4 do
+			Camera.Orbit(90, 0)
+			frames(60)
+			local base = CityMath.Base(host, ID, 4)
+			local eye = base:PointToObjectSpace(camera.CFrame.Position) / 4
+			local flat = eye - Grid.Place(ID, house.Plot)
+			local angle = math.deg(math.asin(flat.Y / flat.Magnitude))
+			local wall = roof(ID, house)
+			tapAt(wall)
+			check(shown("^/Panel/Building/"), `from {math.floor(angle)} degrees a tap on the wall opens the card`)
+			if shown("^/Panel/") then
+				key("Backspace")
+			end
+			-- The brush, on the free cell nearest to the middle of the view
+			local best, bestCell = math.huge, nil
+			for cell = 1, Grid.Count(ID) do
+				local at = pixel(ID, cell)
+				local far = (at - Vector2.new(369, 205)).Magnitude
+				local ray = camera:ScreenPointToRay(at.X, at.Y)
+				local hit = CityMath.Hit(
+					ID,
+					base:PointToObjectSpace(ray.Origin) / 4,
+					base:VectorToObjectSpace(ray.Direction),
+					false
+				)
+				if
+					far < best
+					and hit
+					and CityMath.CellAt(ID, hit) == cell
+					and Grid.CanPaint(server, ID, cell, "Road")
+				then
+					best, bestCell = far, cell
+				end
+			end
+			if bestCell and best < 140 then
+				press("KingdomBuild", "^/Tools/Road$")
+				press("KingdomBuild", "^/Panel/Paint/Brush1$")
+				tapAt(pixel(ID, bestCell))
+				frames(20)
+				local call = last("Paint")
+				check(
+					call ~= nil and call[1] == ID and table.find(call[2], bestCell) ~= nil,
+					`from {math.floor(angle)} degrees the brush paints the cell under the finger`
+				)
+				press("KingdomBuild", "^/Undo$")
+				frames(20)
+				press("KingdomBuild", "^/Tools/Road$")
+				clock += 3
+				fire("TownState", server)
+				frames(5)
+			end
+		end
+	end
+
+	server.Buildings = full
+	clock += 3
+	fire("TownState", server)
+	frames(5)
+
+	-- Check mode: one key for the three houses, which leads to one after the other
+	Camera.Orbit(0, -20)
+	press("KingdomBuild", "^/Check$")
+	local function keyOf(text)
+		for _, entry in Stub.Rects(gui:FindFirstChild("KingdomBuild").Root, 740, 360) do
+			local name = string.match(entry.Path, "^/Panel/Check/(Problem%d)/")
+			if name and entry.Object:IsA("TextLabel") and string.find(entry.Object.Text, text) then
+				return name
+			end
+		end
+		return nil
+	end
+	local houses = keyOf("^3 Houses\nNo road$")
+	check(houses ~= nil, "three houses without a road share a key")
+	if houses then
+		local been = {}
+		for _ = 1, 3 do
+			press("KingdomBuild", `^/Panel/Check/{houses}$`)
+			frames(60)
+			table.insert(been, textOn("TownHud", "road") or "")
+			check(City.IsOpen(), "it leads somewhere")
+			if City.Grid() ~= ID then
+				press("KingdomBuild", "^/Figure")
+				press("KingdomBuild", `^/Panel/Map/{ID}$`)
+				frames(30)
+			end
+			if not shown(`^/Panel/Check/{houses}$`) then
+				key("Backspace")
+			end
+			check(keyOf("^3 Houses") ~= nil, "and the key stays for the next one")
+		end
+	end
+	press("KingdomBuild", "^/Check$")
+	key("Backspace")
+	key("Backspace")
+	if City.IsOpen() then
+		clock += 1
+		City.Toggle()
+	end
+	frames(40)
+
+	-- Who is new sees the whole request at once, with its way
+	local young = States.New()
+	young.Request = { Id = 950, Kind = "FirstHouse", Progress = 0 }
+	fire("TownState", young)
+	frames(3)
+	clock += 1
+	City.GoOutside()
+	frames(40)
+	if not shown("^/Panel/Hold/") then
+		check(rectOf("^/Header/ShowMe$") ~= nil, "a new player sees Show me")
+		press("KingdomBuild", "^/Header/Request$")
+		frames(40)
+	end
+	check(shown("^/Panel/Hold/Place$"), "the first request puts the house into the hand")
+	check(rectOf("^/Marks/Hand$") ~= nil, "and the hand shows where to tap")
+	key("Backspace")
+	key("Backspace")
+	clock += 1
+	if City.IsOpen() then
+		City.Toggle()
+	end
+	frames(40)
+end
+
 local function play()
 	check(not gui:FindFirstChild("TownHud").Root.Visible, "nothing is shown before there is a kingdom")
 	same(calls[1] and calls[1].Name, "Ready", "the client says it is ready")
@@ -2543,6 +2874,7 @@ local function play()
 	City.Toggle()
 	frames(60)
 	check(not City.IsOpen(), "building ends")
+	playCity()
 	playWalking()
 	-- The body falls apart and comes back
 	player.CharacterRemoving:Fire(host)
