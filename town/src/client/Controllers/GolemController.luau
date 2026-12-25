@@ -13,8 +13,12 @@ local BodyConfig = require(Shared.Config.BodyConfig)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GolemShape = require(Shared.Config.GolemShape)
+local GridConfig = require(Shared.Config.GridConfig)
+local KingdomTypes = require(Shared.KingdomTypes)
 local Types = require(Shared.Types)
 local WorldConfig = require(Shared.Config.WorldConfig)
+
+local LimbDoors = require(script.Parent.Parent:WaitForChild("City"):WaitForChild("LimbDoors"))
 
 local GolemController = { Priority = 70 }
 
@@ -23,8 +27,12 @@ local SIDES: { [string]: number } = { Left = -1, Right = 1 }
 
 type Joint = Motor6D -- or an AnimationConstraint, which has a Transform just the same
 
+-- The stone before the cave in an arm, a leg or the skull
+type Limb = { Doors: LimbDoors.Doors?, Open: number, Speed: number, Shown: number, ShownScale: number }
+
 type Life = {
 	Shell: Instance,
+	Limbs: { [GridConfig.GridId]: Limb },
 	Doors: { Golem.DoorStone },
 	Door: number, -- like ChestDoor: 0 shut .. 100 open
 	DoorSpeed: number,
@@ -50,6 +58,7 @@ local lives: { [Instance]: Life } = {}
 local random = Random.new()
 local store: any = nil
 local battle: any = nil
+local stage: any = nil
 
 -- Parts of a shell may arrive one after the other, so whatever is missing is looked up again.
 local function find(life: Life, now: number)
@@ -81,6 +90,7 @@ local function lifeOf(host: Model): Life?
 		local before = life
 		local new: Life = {
 			Shell = shell,
+			Limbs = {}, -- their stones went with the old shell
 			Doors = {},
 			-- A new shell on the same body goes on where the old one was
 			Door = if before then before.Door elseif typeof(goal) == "number" then goal else GolemConfig.DoorAjar,
@@ -107,18 +117,22 @@ local function number(host: Instance, name: string, default: number): number
 	return if typeof(value) == "number" then value else default
 end
 
+-- Heavy stone: gets going slowly and knocks together when it shuts
+local function swing(door: number, speed: number, goal: number, dt: number): (number, number)
+	local step = math.min(dt, 1 / 20)
+	speed += ((goal - door) * GolemConfig.DoorStiffness - speed * GolemConfig.DoorDamping) * step
+	door += speed * step
+	if math.abs(goal - door) < 0.2 and math.abs(speed) < 2 then
+		return goal, 0
+	elseif door < 0 then
+		return 0, math.abs(speed) * 0.25
+	end
+	return door, speed
+end
+
 local function moveDoors(host: Model, life: Life, scale: number, dt: number)
 	local goal = number(host, "ChestDoor", GolemConfig.DoorAjar)
-	-- Heavy stone: gets going slowly and knocks together when it shuts
-	local step = math.min(dt, 1 / 20)
-	life.DoorSpeed += ((goal - life.Door) * GolemConfig.DoorStiffness - life.DoorSpeed * GolemConfig.DoorDamping) * step
-	life.Door += life.DoorSpeed * step
-	if math.abs(goal - life.Door) < 0.2 and math.abs(life.DoorSpeed) < 2 then
-		life.Door, life.DoorSpeed = goal, 0
-	elseif life.Door < 0 then
-		life.Door = 0
-		life.DoorSpeed = math.abs(life.DoorSpeed) * 0.25
-	end
+	life.Door, life.DoorSpeed = swing(life.Door, life.DoorSpeed, goal, dt)
 	local open = math.clamp(life.Door / 100, 0, 1)
 	-- Nothing is written while nothing moves. The server's own sizes come back when the body grows: those are put right.
 	for _, stone in life.Doors do
@@ -129,6 +143,43 @@ local function moveDoors(host: Model, life: Life, scale: number, dt: number)
 			life.DoorShown = open
 			Golem.SetDoors(life.Doors, scale, open)
 			break
+		end
+	end
+end
+
+-- Arms, legs and skull open while CityRenderer draws the caves in them.
+local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
+	local renderer = if stage then stage.Renderer else nil
+	if renderer == nil then
+		return
+	end
+	for id in GridConfig.Shells do
+		local goal = renderer.DoorGoal(host, id)
+		local limb = life.Limbs[id]
+		if limb == nil then
+			if goal <= 0 then
+				continue
+			end
+			limb = { Doors = nil, Open = 0, Speed = 0, Shown = -1, ShownScale = 0 }
+			life.Limbs[id] = limb
+		end
+		if limb.Doors == nil or not LimbDoors.Holds(limb.Doors :: LimbDoors.Doors, host) then
+			limb.Doors, limb.Shown = LimbDoors.new(host, id, scale), -1
+		end
+		local doors = limb.Doors
+		if doors == nil then
+			continue -- the shell is still arriving
+		end
+		limb.Open, limb.Speed = swing(limb.Open, limb.Speed, goal, dt)
+		if goal <= 0 and limb.Open <= 0 then
+			LimbDoors.Destroy(doors)
+			life.Limbs[id] = nil
+			continue
+		end
+		local open = math.clamp(limb.Open / 100, 0, 1)
+		if open ~= limb.Shown or scale ~= limb.ShownScale then
+			limb.Shown, limb.ShownScale = open, scale
+			LimbDoors.Set(doors, scale, open)
 		end
 	end
 end
@@ -264,7 +315,7 @@ local function step(dt: number)
 		end
 		local scale = Body.Scale(host)
 		local townId = number(host, "TownId", 0)
-		local town = (if store then store.Get(townId) else nil) :: Types.TownState?
+		local town = (if store then store.Get(townId) else nil) :: KingdomTypes.KingdomState?
 		local fighter = fighterOf(townId)
 		local joy = if town then math.clamp(town.Mood, 0, 1) else 1
 		if fighter and fighter.MaxCourage > 0 then
@@ -272,6 +323,7 @@ local function step(dt: number)
 		end
 		holdLimbs(host, life, dt)
 		moveDoors(host, life, scale, dt)
+		moveLimbs(host, life, scale, dt)
 		beatHeart(life, scale, effort(host, scale), joy, dt)
 		blink(host, life, scale, fighter ~= nil and fighter.Status == "Down", now)
 	end
@@ -285,6 +337,7 @@ end
 function GolemController:Init(controllers: { [string]: any })
 	store = controllers.TownStore
 	battle = controllers.BattleController
+	stage = controllers.StageController
 end
 
 function GolemController:Start()
