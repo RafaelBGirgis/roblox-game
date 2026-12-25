@@ -64,6 +64,7 @@ type Shape = {
 	Ways: { [number]: Spot }, -- cell → the cell it leads to
 	Heart: { [number]: boolean },
 	Start: string,
+	Searched: string,
 }
 
 local IDS: { GridId } = {}
@@ -90,6 +91,7 @@ for _, id in IDS do
 		Ways = {},
 		Heart = {},
 		Start = "",
+		Searched = "",
 	}
 	nodes += (config.Columns + 2) * (config.Rows + 2)
 end
@@ -163,6 +165,7 @@ for _, shape in shapes do
 		end
 	end
 	shape.Start = table.concat(cells)
+	shape.Searched = if shape.Cavern then (string.gsub(shape.Start, "[^0]", "1")) else shape.Start
 end
 
 local Grid = {
@@ -224,9 +227,15 @@ end
 function Grid.NewLand(): { [GridId]: { Cells: string, Found: string } }
 	local land: { [GridId]: { Cells: string, Found: string } } = {}
 	for _, id in IDS do
-		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Start }
+		land[id] = { Cells = shapes[id].Start, Found = shapes[id].Searched }
 	end
 	return land
+end
+
+-- `Found` of a new golem's land: in caves and caverns "1" for every cell that is open from birth, "0" for rock that
+-- nobody has looked into yet. On a deck it means nothing and is the start itself.
+function Grid.Searched(id: GridId): string
+	return shapes[id].Searched
 end
 
 function Grid.IsHeart(id: GridId, cell: number): boolean
