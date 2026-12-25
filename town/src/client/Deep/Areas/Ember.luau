@@ -205,7 +205,7 @@ end
 local function coldForge(_roll: DeepModels.Roll, used: boolean, _quality: DeepModels.Quality): { Piece }
 	local brick = Enum.Material.Brick
 	local list = {
-		box(0, 6, 2, 22, 12, 14, BRICK, { Material = brick, Collide = true }),
+		box(0, 6, 2, 22, 12, 14, BRICK, { Material = brick }),
 		box(0, 5, -5.2, 12, 7, 1, SOOT),
 		box(0, 17, 3, 16, 10, 11, shade(BRICK, -0.2), { Material = brick, Turn = rad(-8, 0, 0) }),
 		box(0, 31, 5, 7, 20, 7, shade(BRICK, -0.35), { Material = brick }),
@@ -234,7 +234,7 @@ local function quenchBarrel(_roll: DeepModels.Roll, used: boolean, _quality: Dee
 		}
 	end
 	return {
-		drum(0, 5.5, 0, 5, 11, wood, { Collide = true }),
+		drum(0, 5.5, 0, 5, 11, wood),
 		drum(0, 3, 0, 5.3, 1, IRON, { Material = METAL }),
 		drum(0, 8.6, 0, 5.3, 1, IRON, { Material = METAL }),
 		drum(0, 10.9, 0, 4.4, 0.4, water, { Neon = true, Role = "Pulse" }),
@@ -286,7 +286,7 @@ local function brokenAnvil(roll: DeepModels.Roll, _used: boolean, _quality: Deep
 	local steel = Color3.fromRGB(104, 106, 122)
 	local tip = roll(14, 26)
 	return {
-		box(0, 3, 0, 9, 6, 8, shade(steel, -0.3), { Material = METAL, Collide = true }),
+		box(0, 3, 0, 9, 6, 8, shade(steel, -0.3), { Material = METAL }),
 		box(-4.6, 8, 0, 8, 4.4, 8.6, steel, { Material = METAL, Turn = rad(0, 0, -tip) }),
 		box(6.4, 3.4, -1, 8, 4.4, 8.6, steel, { Material = METAL, Turn = rad(10, 20, 58) }),
 		box(-0.6, 6.4, 0, 0.8, 3, 7, EMBER, { Neon = true, Role = "Pulse", Turn = rad(0, 0, -tip / 2) }),
