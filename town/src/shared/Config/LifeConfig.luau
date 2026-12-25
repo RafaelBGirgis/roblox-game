@@ -149,7 +149,7 @@ return {
 		Low = { Share = 0.3, Distance = 0.6 },
 	} :: { [string]: { Share: number, Distance: number } },
 	TouchStep = { Auto = "Medium", High = "Medium", Medium = "Low", Low = "Low" } :: { [string]: string },
-	MeshPatience = 90, -- seconds a kind waits for its meshes; then it comes in plain shapes
+	MeshPatience = 180, -- seconds a kind waits for its meshes; then it comes in plain shapes
 	CellsPerScan = 80, -- homes worked out anew in one look (each asks Land for heights)
 	Rings = 12, -- cells around the golem that are looked at, each way
 

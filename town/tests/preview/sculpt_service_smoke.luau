@@ -39,7 +39,13 @@ local sets = { Late = { Order = 2 }, First = { Order = 1 }, Broken = { Order = 1
 local ready = {}
 local serve
 local modules = {
-	MeshConfig = { Sets = sets, Workers = 8, Tries = 20, TryAgainSeconds = 0.02 },
+	MeshConfig = {
+		Sets = sets,
+		First = { Upto = 1, Workers = 8, Slice = 1 },
+		Later = { Workers = 4, Slice = 1 },
+		Tries = 20,
+		TryAgainSeconds = 0.02,
+	},
 	Meshes = {
 		Serve = function(make)
 			serve = make
@@ -78,7 +84,10 @@ local service = luau.load(fs.readFile("src/server/Services/SculptService.luau"),
 	environment = {
 		game = {
 			GetService = function(_, name)
-				return if name == "AssetService" then AssetService else { Shared = shared }
+				return if name == "AssetService"
+					then AssetService
+					elseif name == "RunService" then { Heartbeat = { Connect = function() end } }
+					else { Shared = shared }
 			end,
 		},
 		script = { Parent = { Parent = modules } },
@@ -86,6 +95,7 @@ local service = luau.load(fs.readFile("src/server/Services/SculptService.luau"),
 			return module
 		end,
 		task = task,
+		os = os,
 		Instance = roblox.Instance,
 		Color3 = roblox.Color3,
 		Enum = setmetatable({}, {

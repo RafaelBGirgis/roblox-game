@@ -20,7 +20,7 @@ export type Options = {
 	Transparency: number?,
 }
 
-local PATIENCE = 90 -- seconds until the plain shapes show
+local PATIENCE = 180 -- seconds until the plain shapes show
 local REBUILT = 3 -- seconds in which a client's builders exchange their plain shapes once the meshes are there
 local BATCH = 150 -- parts exchanged in one frame
 

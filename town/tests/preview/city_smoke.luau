@@ -605,6 +605,7 @@ end
 host:SetAttribute("BodyScale", SCALE * 1.5)
 run(1 / 60)
 print(string.format("growing the body: %.1f ms", slowest * 1000))
+run(0.5) -- the parts of the houses follow over a few frames
 assert((solve(standing).Position - at * 1.5).Magnitude < 0.02, "a building stands where it belongs on the bigger body")
 assert(math.abs(standing.Size.X - size * 1.5) < 0.01)
 run(1)

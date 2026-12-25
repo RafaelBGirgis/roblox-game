@@ -143,6 +143,8 @@ local LandStyle = {
 	OtherFar = 200, -- from here on another golem gets half
 	DoorShut = 6,
 	DoorSeconds = 1,
+	ScaleSeconds = 0.45, -- while the golem grows, his town and its people are fitted to him at most this often
+	ResizeSeconds = 0.002, -- of a frame, for the sizes of the houses' parts after that; their places are right at once
 	RedrawSeconds = 0.1, -- land being painted is drawn at most this often
 }
 
