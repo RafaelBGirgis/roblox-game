@@ -342,6 +342,67 @@ function City.Shots(tools)
 		Ahead = 30,
 		Fov = 70,
 	})
+	-- Floors above each other: the second one as the planner sees it, what is under it dimmed
+	eye, look = tools.Above(23, 23, 300, 52, 14)
+	tools.Scene("storey-above", eye, look, 30, false, "Above")
+	tools.Shot(
+		"storey-from-above",
+		"storey-above",
+		eye,
+		look,
+		{ Column = 22, Row = 17, Face = math.pi / 2, On = "Chest2" }
+	)
+	eye, look = tools.Above(21, 17, 110, 44, 20)
+	tools.Shot("storey-stairs-close", "storey-above", eye, look, { Column = 23.9, Row = 17.6, Face = 2, On = "Chest2" })
+	-- On foot: up there along the street, down over the railing at the heart, and from below
+	eye, look = tools.Above(20, 22, 60, 30, 40)
+	tools.Scene("storey-foot", eye, look, 30, false, "Foot")
+	tools.Shot("storey-on-foot", "storey-foot", eye, look, {
+		Column = 23.2,
+		Row = 16.8,
+		Face = math.pi / 2 + 0.25,
+		Behind = 14,
+		Up = 3,
+		Side = 2,
+		LookUp = 1,
+		Ahead = 30,
+		Fov = 70,
+		On = "Chest2",
+	})
+	tools.Shot("storey-over-the-railing", "storey-foot", eye, look, {
+		Column = 17.4,
+		Row = 24,
+		Face = -math.pi / 2 - 0.2,
+		Behind = 13,
+		Up = 5,
+		Side = 3,
+		LookUp = -4,
+		Ahead = 30,
+		Fov = 70,
+		On = "Chest2",
+	})
+	tools.Shot("storey-from-below", "storey-foot", eye, look, {
+		Column = 23.9,
+		Row = 11.6,
+		Face = math.pi - 0.15,
+		Behind = 14,
+		Up = 0,
+		Side = 2,
+		LookUp = 12,
+		Ahead = 30,
+		Fov = 70,
+	})
+	tools.Shot("storey-stairs-on-foot", "storey-foot", eye, look, {
+		Column = 23.6,
+		Row = 18,
+		Face = -math.pi / 2,
+		Behind = 14,
+		Up = 2,
+		Side = 5,
+		LookUp = 6,
+		Ahead = 16,
+		Fov = 70,
+	})
 	-- What a new golem starts with: the round cavern around the heart, and the road to the mouth
 	eye, look = tools.Above(24.5, 19, 250, 55)
 	tools.Scene("new", eye, look, 30, true)

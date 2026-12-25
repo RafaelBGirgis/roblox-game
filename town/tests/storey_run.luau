@@ -217,12 +217,14 @@ local function draw(state, id, level, memo)
 	return b.Specs, keys, twice
 end
 
-local MOST = { 60, 90, 120, 120 } -- of a fully floored Chest2, by level of detail
+-- By level of detail: of a floor from wall to wall, and of one with streets, lamps and an edge that goes in and out
+local MOST = { 60, 90, 120, 120 }
+local MOST_CITY = { 60, 110, 145, 165 }
 for _, case in
 	{
 		{ "Chest2 all floor", whole, "Chest2" },
 		{ "Chest3 all floor", whole, "Chest3" },
-		{ "the city's Chest2", town, "Chest2" },
+		{ "the city's Chest2", town, "Chest2", MOST_CITY },
 	}
 do
 	local counts, before = {}, 0
@@ -231,7 +233,7 @@ do
 		check(`{case[1]}, level {level}: every shape has its own key`, twice == nil, twice)
 		check(
 			`{case[1]}, level {level}: few parts, and no fewer than from further away`,
-			#specs <= (MOST[level] or 40) and #specs >= before,
+			#specs <= ((case[4] or MOST)[level] or 40) and #specs >= before,
 			`{#specs}`
 		)
 		before = #specs
