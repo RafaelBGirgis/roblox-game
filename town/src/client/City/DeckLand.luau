@@ -1530,6 +1530,17 @@ function DeckLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	end
 end
 
+-- The roads alone, bridges and all, for ground that is drawn elsewhere (CavernLand)
+function DeckLand.Roads(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
+	for _, field in fieldsOf(view, level, memo) do
+		if not Land.Phase(b, memo, `roads{field.Key}`, (string.gsub(view.Cells, "[^rw]", "."))) then
+			roads(b, field)
+			Land.Breathe(memo, 80)
+		end
+		Land.Phase(b, memo, "", "")
+	end
+end
+
 -- Flood water standing on the ground: a thin sheet for each shelf, drawn level with the ground.
 function DeckLand.Flood(b: Kit.Sketch, view: View)
 	for index, field in fieldsOf(view, 1) do

@@ -69,7 +69,7 @@ end
 
 local CAVES: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind == "Cave" then
+	if GridConfig.Grids[id].Kind ~= "Deck" then -- caves, or caverns (CAVERNS.md)
 		table.insert(CAVES, id)
 	end
 end
@@ -118,10 +118,10 @@ do
 	entrances[heart.Grid] = { (heart.Left + heart.Right) / 2, (heart.Bottom + heart.Top) / 2 }
 	-- Everywhere else: the way that leads towards the heart, which is the first one listed for that cave
 	for _, way in GridConfig.Ways do
-		if entrances[way.B] == nil and GridConfig.Grids[way.B].Kind == "Cave" then
+		if entrances[way.B] == nil and GridConfig.Grids[way.B].Kind ~= "Deck" then
 			entrances[way.B] = { way.ColumnB, way.RowB }
 		end
-		if entrances[way.A] == nil and GridConfig.Grids[way.A].Kind == "Cave" then
+		if entrances[way.A] == nil and GridConfig.Grids[way.A].Kind ~= "Deck" then
 			entrances[way.A] = { way.ColumnA, way.RowA }
 		end
 	end
@@ -387,7 +387,7 @@ function Inner.Hints(state: KingdomState, grid: GridId): { [number]: PlaceId }
 	local hints: { [number]: PlaceId } = {}
 	local land = state.Land[grid]
 	local config = GridConfig.Grids[grid]
-	if land == nil or config.Kind ~= "Cave" then
+	if land == nil or config.Kind == "Deck" then
 		return hints
 	end
 	local cells = land.Cells
@@ -406,6 +406,14 @@ function Inner.Hints(state: KingdomState, grid: GridId): { [number]: PlaceId }
 		end
 	end
 	return hints
+end
+
+-- A found place with a pool keeps water in its cells of a cavern (CAVERNS.md): Grid asks here
+if GridConfig.Caverns then
+	Grid.Springs(function(state: KingdomState, grid: GridId, cell: number): boolean
+		local spot = Inner.SpotAt(state.TownId, grid, cell)
+		return spot ~= nil and InnerConfig.Places[spot.Id].Pool == true and Inner.IsFound(state, spot)
+	end)
 end
 
 -- Digging ---------------------------------------------------------------------------------------------------------------

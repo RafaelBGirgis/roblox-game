@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- What the golem is made of inside (INNER.md): rock, layers, hidden places and the heart.
 return function(h)
 	local Grid = h.load("Grid")
@@ -53,7 +54,7 @@ return function(h)
 
 	test("every cave has strata and every deck has none", function()
 		for _, id in Grid.Ids do
-			local isCave = GridConfig.Grids[id].Kind == "Cave"
+			local isCave = GridConfig.Grids[id].Kind ~= "Deck" -- a cave, or a cavern (CAVERNS.md)
 			expect((InnerConfig.Strata[id] ~= nil)).toBe(isCave)
 			expect((Inner.Rock(1, id, 1)) ~= nil).toBe(isCave)
 		end
@@ -326,7 +327,40 @@ return function(h)
 					check(not can and string.find(why or "", "only way in there") ~= nil, `it stays open: {why}`)
 				end
 			end
-			check(left >= 1, "a way in is left")
+			-- A cavern's tunnel may come in beside that row: then the row may go, as long as people still get in
+			local columns = GridConfig.Grids.Chest.Columns
+			local cells = state.Land.Chest.Cells
+			local reached, list = {}, {}
+			local heart = GridConfig.Heart
+			local start = Grid.Cell("Chest", heart.Left, heart.Bottom)
+			reached[start] = true
+			table.insert(list, start)
+			while #list > 0 do
+				local cell = table.remove(list) :: number
+				local column = (cell - 1) % columns
+				for _, beside in
+					{
+						if column > 0 then cell - 1 else 0,
+						if column < columns - 1 then cell + 1 else 0,
+						cell - columns,
+						cell + columns,
+					}
+				do
+					if beside >= 1 and beside <= #cells and not reached[beside] and Grid.IsDug(cells, beside) then
+						reached[beside] = true
+						table.insert(list, beside)
+					end
+				end
+			end
+			local inside = 0
+			for column = chamber.Left, chamber.Left + 5 do
+				local cell = Grid.Cell("Chest", column, chamber.Top + 1)
+				if Grid.IsDug(cells, cell) then
+					inside += 1
+					check(reached[cell] == true, `town {townId}: people still get to cell {cell} of the chamber`)
+				end
+			end
+			check(left >= 1 or inside >= 1, "a way in is left")
 		end
 	end)
 
@@ -342,7 +376,12 @@ return function(h)
 		breakInto(state, chamber)
 		for _, cell in above do
 			local under = cell - GridConfig.Grids.Chest.Columns
-			check(not Grid.IsDug(state.Land.Chest.Cells, under), "rock under a marked cell stays")
+			if GridConfig.Caverns then
+				-- A cavern's chamber is a floor seen from above: nothing stands on the cell "under" another, all of it opens
+				check(Grid.IsDug(state.Land.Chest.Cells, under), "a cavern's chamber opens whole")
+			else
+				check(not Grid.IsDug(state.Land.Chest.Cells, under), "rock under a marked cell stays")
+			end
 		end
 	end)
 

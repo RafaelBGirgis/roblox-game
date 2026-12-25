@@ -30,6 +30,7 @@ local TownConfig = require(Shared.Config.TownConfig)
 
 local City = script.Parent
 local CaveLand = require(City.CaveLand)
+local CavernLand = require(City.CavernLand)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
@@ -83,6 +84,7 @@ type LandDrawn = {
 	Change: LandParts.Change?, -- what is still to be done
 	Flood: Kit.Handle?,
 	FloodLook: string?,
+	Glows: { [string]: CavernLand.Glow }?, -- the real lights of a cavern
 }
 type Guess = { Tool: string, Until: number }
 type MarkGuess = { On: boolean, Until: number }
@@ -159,6 +161,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
+	Cavern = { [0] = 12, [1] = 60, [2] = 110, [3] = 300, [4] = 460 },
 }
 
 local function clock(): number
@@ -375,7 +378,9 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 	local b = Kit.Sketch()
 	b.Detail = math.max(level, 1)
 	local thread = coroutine.create(function()
-		if GridConfig.Grids[view.Id].Kind == "Cave" then
+		if CavernLand.Is(view.Id) then
+			CavernLand.Draw(b, view, level, memo)
+		elseif GridConfig.Grids[view.Id].Kind == "Cave" then
 			CaveLand.Draw(b, view, level, memo)
 		else
 			DeckLand.Draw(b, view, level, memo)
@@ -387,6 +392,10 @@ end
 
 local function originOf(id: GridId, limb: CFrame): CFrame
 	local grid = GridConfig.Grids[id]
+	-- A cavern lies around the middle of its own floor (Grid.Place), not where its mouth shows on the body
+	if CavernLand.Is(id) then
+		return limb
+	end
 	return limb * (if grid.Kind == "Cave" then CaveLand.Turn(id) else CFrame.new(grid.Center))
 end
 
@@ -462,6 +471,9 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 				return false
 			end
 			land.Change = nil
+			if land.Glows then
+				CavernLand.Light(land.Handle, land.Glows, town.Scale)
+			end
 		end
 		return true
 	end
@@ -509,6 +521,7 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
 	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
 	drawn.View = work.View
+	drawn.Glows = if CavernLand.Is(id) then CavernLand.Glows(work.Sketch, work.View, level) else nil
 	if not change() or work.Look ~= look then
 		return false
 	end
@@ -560,7 +573,12 @@ local function drawMarks(town: Town, limit: number)
 	local now = clock()
 	town.Remark = false
 	for id, grid in GridConfig.Grids do
-		if grid.Kind ~= "Cave" or not town.Mine or not town.Seen[id] or town.Lands[id] == nil then
+		if
+			(grid.Kind ~= "Cave" and not CavernLand.Is(id))
+			or not town.Mine
+			or not town.Seen[id]
+			or town.Lands[id] == nil
+		then
 			continue
 		end
 		local marked = town.Marked[id]
@@ -587,7 +605,11 @@ local function drawMarks(town: Town, limit: number)
 			town.Remark, town.Replan, town.Dirty = true, true, true
 			continue
 		end
-		CaveLand.Marks(b, view, marks, most)
+		if CavernLand.Is(id) then
+			CavernLand.Marks(b, view, marks, most)
+		else
+			CaveLand.Marks(b, view, marks, most)
+		end
 		if marked then
 			Kit.Redraw(marked.Handle, b)
 			marked.Stale, marked.DrawnAt = false, now
@@ -620,7 +642,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Mine
 		or not town.Seen[id]
 		or town.Lands[id] == nil
-		or GridConfig.Grids[id].Kind ~= "Cave"
+		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
 		or Grid.IsDug(cellsOf(town, id), digging.Cell)
 	then
 		if dug then
@@ -639,7 +661,11 @@ local function drawDigging(town: Town, limit: number)
 	end
 	local b = Kit.Sketch()
 	b.Detail = 1
-	CaveLand.Digging(b, id, digging.Cell, step)
+	if CavernLand.Is(id) then
+		CavernLand.Digging(b, id, cellsOf(town, id), digging.Cell, step)
+	else
+		CaveLand.Digging(b, id, digging.Cell, step)
+	end
 	if dug and dug.Grid == id then
 		Kit.Redraw(dug.Handle, b)
 		dug.Cell, dug.Step = digging.Cell, step
@@ -1173,7 +1199,7 @@ local function placeLights(town: Town)
 			if left <= 0 or part == nil or placed.Away or part.Parent == nil or wanted[part] ~= nil then
 				continue
 			end
-			local cave = GridConfig.Grids[placed.Grid].Kind == "Cave"
+			local cave = GridConfig.Grids[placed.Grid].Kind ~= "Deck" -- no sun in a cavern either
 			local lantern = LANTERNS[placed.Model.Name] == true
 			if (turn == 1 and lantern and cave) or (turn == 2 and lantern) or (turn == 3 and cave) then
 				wanted[part] = cave
@@ -1279,6 +1305,9 @@ local function look(town: Town, camera: Camera, now: number)
 		open = now - (town.DoorShutAt :: number) < LandStyle.DoorSeconds -- still closing
 	end
 	local limbs = if town.Mine then LandStyle.LimbWithin else LandStyle.LimbWithinOther[quality]
+	-- The hero's stage (HERO.md): the camera stands in the grids themselves, and the distances above, which are studs
+	-- on a golem, mean nothing at its size. Whatever is in the picture there is seen.
+	local stage = town.Host:GetAttribute("Stage") == true
 	local near = false
 	for _, id in ORDER do
 		local grid = GridConfig.Grids[id]
@@ -1290,11 +1319,11 @@ local function look(town: Town, camera: Camera, now: number)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
 			local distance = (eye - grid.Center).Magnitude * scale
 			if id == "LeftShoulder" then
-				near = distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
+				near = stage or distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
 			end
 			local slack = if before then 1.1 else 1
-			seen = Detail.Faces(id, eye, before)
-			if grid.Kind == "Cave" then
+			seen = stage or Detail.Faces(id, eye, before)
+			if grid.Kind == "Cave" and not stage then
 				local reach = if id == "Chest" then LandStyle.CaveWithin else limbs
 				seen = seen and open and distance < reach * slack
 			end
@@ -1885,7 +1914,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 		return
 	end
 	local scale = Body.Scale(host)
-	local place: "Cave" | "Deck" = GridConfig.Grids[id].Kind
+	local place: "Cave" | "Deck" = if GridConfig.Grids[id].Kind == "Cave" then "Cave" else "Deck"
 	-- Another part of the body gets a new one: moving it over would drag the body along
 	local key = `{kind}|{place}|{scale}|{carrier.Name}`
 	local shown = ghost

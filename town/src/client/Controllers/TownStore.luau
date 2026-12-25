@@ -46,6 +46,14 @@ end
 
 -- The body a town lives on, while it is in the world. Asked for anew each time, so it is right after a respawn.
 function TownStore.HostOf(townId: number): Model?
+	-- The hero's game (HERO.md): while this player walks inside, their own kingdom stands on the stage there
+	local hero = controllers.InsideController
+	if hero and townId == Players.LocalPlayer.UserId and hero.IsInside() then
+		local stage: Model? = hero.Host()
+		if stage then
+			return stage
+		end
+	end
 	for _, host in CollectionService:GetTagged(HOST_TAG) do
 		if host:IsA("Model") and host:GetAttribute("TownId") == townId and host:IsDescendantOf(workspace) then
 			return host

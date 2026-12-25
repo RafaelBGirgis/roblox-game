@@ -9,6 +9,70 @@ part of HERO.md, this file counts.
 Built **beside** the present caves. `GridConfig.Caverns` (false) switches the six cave grids over. With it off nothing
 changes and every test passes as before. It is switched on only when rules, drawing, hero and planning all work.
 
+## Running with the switch on
+
+The switch is one line in `Config/GridConfig.luau`: `local CAVERNS = false`. GridConfig is frozen and read when it is
+required, so nothing can flip it while the game runs; the tests and previews read that line as `true` instead, without
+a change to the file:
+
+- Unit tests (`luau`): a test file with the line `-- CAVERNS: on` among its first ten runs with the switch on
+  (`tests/cavern_test.luau`, `python3 tests/run.py cavern`); with `-- CAVERNS: both` it runs twice, the second time as
+  "<name> (caverns)". `TOWN_CAVERNS=1 python3 tests/run.py [filter]` runs everything that matches with it on (tests
+  that draw caves by hand then fail, as they must).
+- Runs and previews with `lune` (`tests/roblox_loader.luau`): `TOWN_CAVERNS=1 lune run tests/preview/...`, or
+  `Loader.Caverns(true)` before the first `Loader.Require`.
+- In Studio: set the line to `true` in your own working copy. Do not commit that until everything works.
+
+Code asks `GridConfig.Caverns` (the switch), `Grid.Shape(id).Cavern` (this grid) and `Grid.Shape(id).Deck` (seen from
+above: decks and caverns).
+
+## The rules' side, as built (`Shared/Grid`, `Config/GridConfig`)
+
+- `GridConfig.Caverns: boolean`. With it on, `GridConfig.Grids[id]` of the six has `Kind = "Cavern"` and the new
+  `Columns`/`Rows`; `Heart`, `Start`, `Paths` and `Ways` are the caverns' (the old values stand beside them in the file).
+  `GridConfig.Caves[id]` is always the cave as it shows on the body (its `Columns`, `Rows`, `Center`, `Depth`, `Faces`),
+  and `Grid.Room(id)` of a cavern is that cave's room: the mouth. `GridConfig.CavernSizes` is there with the switch off too.
+- `Grid.Shape(id): { Deck, Cavern, Columns, Rows, Count }` (frozen).
+- `Grid.Place(id, cell)` of a cavern: `((column - (Columns + 1) / 2) * Cell, 0, (row - (Rows + 1) / 2) * Cell)`, row 1 at
+  -Z. `Grid.CellAt(id, place)` is its inverse (Y is not read). `Grid.Rise` is 0, `Grid.Facing(id, turn)` as on a deck.
+- The heart: columns 21..28, rows 19..26 of the Chest, always ".". The new Chest: floor within 6.5 cells of the
+  hollow's middle (12 cells across at its widest: the hollow and a ring of two around it; `GridConfig.Start`), and a
+  road in column 24 from row 1 to row 18.
+- Ways (`GridConfig.Ways`; a way's cell is a road "r", always): mouths Chest (24, 1) to the left shoulder, arms and
+  legs (11, 1), Skull (16, 1). The Chest's other doors: (48, 22) to the right shoulder, (1, 22) to the back, (2, 44)
+  and (47, 44) to the legs, (24, 44) stairs to the Skull; the Skull's way to the crown is (16, 30). The neighbours and
+  the decks' own cells are today's, so the arms still hang on the shoulders: the door in the Chest's right side leads
+  to the right shoulder and from there to the right arm, the mouth at the front to the left shoulder and the left arm.
+  A door of the Chest straight into an arm would change the decks, which this thread may not.
+- Walking: as on a deck people keep to roads, and the heart's hollow counts as one: `Grid.Reach`, `Reached`, `Near`,
+  `Path`, `Walkable` all follow. Open floor without a road joins nothing; a building's door must be beside a road or
+  the hollow.
+- `Grid.Fits`: by the deck's rules on W x D cells with a turn; refused on rock ("Dig a bigger space for that."), road,
+  pool, way and heart; `Place = "Deck"` is refused in a cavern, `"Cave"` and `"Any"` fit.
+- `Grid.Valid`: only `0 . r w x`, ways "r", heart ".". `Grid.IsDug(cells, cell)` is "not rock" for a cavern's cells.
+- `Grid.Secret` gives finds in a cavern's rock as in a cave's.
+
+### Strokes and digging in a cavern (`Grid.CanPaint`, `KingdomSim.Paint`, `Sim/Kingdom/Digging`)
+
+- `Dig`: marks rock, as in a cave (`Grid.CanMark`: any rock of an open cavern). The people dig a marked cell once it
+  touches (four neighbours) floor they can walk to: floor, road or pool joined to one of the cavern's ways or to the
+  heart (`Grid.IsTrodden(state, id, cell)`). A pocket shut off by filling is out of reach. Marks, toil, pace, events and
+  `Digging` are the caves' own; a dug cell is "." (`Grid.Leaves("Dig", id)`).
+- `Fill`: "." with no building on it back to "0"; refused on a road ("Clear the road first."), a pool, a way, the heart.
+- `Road`: "." to "r"; refused on rock, on a pool ("Lay a floor over the pool first."), in the heart, under a building.
+- `Clear`: "r" to "." (the road's wood comes back); and a timber floor off a pool.
+- `Floor`: "w" to ".", for `TownConfig.Kingdom.Paint.Floor`; nothing comes back for it.
+- `Water` and `Wall` change nothing in a cavern (no reason given).
+- Pools: a found place with `InnerConfig.Places[id].Pool` (the hidden spring) holds water: its cells are "w" as they
+  are dug, and `Clear` on its floored cells gives the pool back. `Grid.IsFed(state, id, cell)` tells where;
+  `Grid.Paints(state, id, cell, tool)` is the character a stroke leaves in that very cell. Grid learns of springs from
+  `Shared/Inner` (`Grid.Springs`), so load Inner wherever strokes are judged.
+- An old chamber opens whole as "."; nothing is held back under marks or plans, since nothing stands on what opens.
+- `Grid.FindRoom(state, id, kind)` in a cavern gives `plot, turn, roads, dig`: the rock to dig first (the way to the
+  door, then the building's own ground) and then the cells to paint as road. It knows nothing of springs: lay a floor
+  over a pool that shows up in what was dug.
+- Requests that ask for floors are not asked in a cavern.
+
 ## The grid
 
 - The same six ids: Chest, LeftArm, RightArm, LeftLeg, RightLeg, Skull. With the switch on their `Kind` is `"Cavern"`.
@@ -78,3 +142,18 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
 - CavernLand, Inside, InsideService, InsideController, the hero: this thread.
 - Planning screens in a cavern: "Make city planning work well", after the rules are in.
 - Rock, places and heart drawn in a cavern: "Flesh out the underground levels", after CavernLand is in.
+
+## The look, as built (`client/City/CavernLand`, `Config/CavernStyle`)
+
+- `CavernLand.Is(id)`, `Draw(b, view, level, memo)` (called by CityRenderer where it draws a grid's land),
+  `Sketch(b, cavern, level, memo)` (the same from a made-up `Cavern`, for tests), `Glows` and `Light` (the heart's light and
+  a few lamps as PointLights on the land's own parts), `Marks` and `Digging`. Roads are a deck's: `DeckLand.Roads`.
+- Space: body units around the middle of the floor, Y = 0 the floor, as `Grid.Place` says. CityRenderer gives a cavern the
+  origin of its body part without `Center`. Nothing yet keeps a cavern off the golem's body or apart from the decks on
+  the stage: that is `Inside.Frame`'s and the renderer's "only the mouth shows" to do.
+- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Solid rock is dark blocks (not the cells that touch
+  floor), broad flat stones on top in the rock's colour, and boulders along the border that belong to fixed places of a
+  lattice, so a stroke of digging changes a handful of shapes. A way's cell on the edge opens a short passage outwards.
+- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 386, half dug with streets 598, all dug 503.
+- Pictures: `lune run tests/preview/cavern.luau /tmp/cavern`, then `node tests/preview/cavern.mjs /tmp/cavern <folder>`
+  (cavern.html; THREE_DIR and NODE_PATH as for hero.mjs). The city of the pictures is tests/preview/cavern_city.luau.
