@@ -1,6 +1,10 @@
 --!strict
 -- The sheet where a party for the mine is put together: who leads, how deep, who goes along, and whether the player leads them
 -- or sends them. It shows what it is told and reports taps; PartyController knows the town.
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local GearConfig = require(Shared.Config.GearConfig)
+
+local GearArt = require(script.Parent.GearArt)
 local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local PartyArt = require(script.Parent.PartyArt)
@@ -22,7 +26,22 @@ export type Plan = {
 	Time: string,
 	CanGo: boolean,
 }
+-- The page with the gear, for the hero of the plan
+export type Wardrobe = {
+	Grades: { [string]: number }, -- by piece; one that is not found yet is missing
+	Worn: { [string]: boolean }, -- by the hero
+	Piece: string, -- the one that is told about
+	Name: string,
+	Words: string,
+	Text: string,
+	Note: string,
+	Key: string,
+	CanWear: boolean,
+}
 export type Actions = {
+	Gear: () -> (), -- to the gear, and back
+	Piece: (id: string) -> (),
+	Wear: (id: string) -> (),
 	Close: () -> (),
 	Hero: (id: string) -> (),
 	Level: (level: number) -> (),
@@ -33,6 +52,8 @@ export type Actions = {
 }
 
 local CENTER = Enum.TextXAlignment.Center
+local NUMERALS = { "I", "II", "III", "IV", "V" }
+local WORN = Theme.PaperDeep:Lerp(Theme.Honey, 0.55)
 
 local PartyView = {}
 
@@ -40,6 +61,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	local view = {}
 	local sheet: PartyLayout.Sheet? = nil
 	local plan: Plan? = nil
+	local gear: Wardrobe? = nil -- while its page is open
 
 	local shade: TextButton = Kit.new("TextButton", {
 		Name = "Shade",
@@ -71,6 +93,17 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		Color = Theme.Stone,
 		Parent = panel,
 	}, actions.Close)
+
+	local toGear = Kit.Key({
+		Name = "Gear",
+		Icon = "Swords",
+		IconSize = 18,
+		Text = "Gear",
+		TextSize = 13,
+		Stack = true,
+		Color = Theme.Leaf,
+		Parent = panel,
+	}, actions.Gear)
 
 	local cards = {}
 	for _, id in heroes do
@@ -104,6 +137,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			actions.Hero(id)
 		end)
 		table.insert(cards, {
+			Id = id,
 			Key = key,
 			Face = face,
 			Night = night,
@@ -118,12 +152,14 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			}),
 		})
 	end
+	-- What is on the first page only
+	local home = Kit.Box({ Name = "Party", Size = UDim2.fromScale(1, 1), Parent = panel })
 	local heroText = Kit.Label({
 		Name = "HeroText",
 		TextSize = 14,
 		TextWrapped = true,
 		TextColor3 = Theme.InkSoft,
-		Parent = panel,
+		Parent = home,
 	})
 
 	local depths: { Kit.Key } = {}
@@ -134,24 +170,24 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			TextSize = 19,
 			Color = Theme.Stone,
 			Radius = 11,
-			Parent = panel,
+			Parent = home,
 		}, function()
 			actions.Level(level)
 		end)
 	end
-	local bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.PaperEdge, Parent = panel }, Theme.Leaf)
+	local bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.PaperEdge, Parent = home }, Theme.Leaf)
 	local ready = Kit.Label({
 		Name = "Ready",
 		TextSize = 13,
 		TextWrapped = true,
 		TextColor3 = Theme.InkSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
-		Parent = panel,
+		Parent = home,
 	})
 
 	local rows = {}
 	for _, id in kinds do
-		local row = Kit.new("Frame", { Name = "Row" .. id, BackgroundColor3 = Theme.PaperDeep, Parent = panel })
+		local row = Kit.new("Frame", { Name = "Row" .. id, BackgroundColor3 = Theme.PaperDeep, Parent = home })
 		Kit.Corner(row, 12)
 		local face = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = row })
 		Kit.Corner(face, 9)
@@ -175,10 +211,10 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			end),
 		})
 	end
-	local count = Kit.Label({ Name = "Count", TextSize = 13, TextColor3 = Theme.InkSoft, Parent = panel })
+	local count = Kit.Label({ Name = "Count", TextSize = 13, TextColor3 = Theme.InkSoft, Parent = home })
 
 	local lead = Kit.Key(
-		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Persimmon, Parent = panel },
+		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Persimmon, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Lead()
@@ -186,14 +222,98 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 	)
 	local send = Kit.Key(
-		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Leaf, Parent = panel },
+		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Leaf, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Send()
 			end
 		end
 	)
-	local time = Kit.Key({ Name = "Time", Text = "", TextSize = 15, Color = Theme.Stone, Parent = panel }, actions.Time)
+	local time = Kit.Key({ Name = "Time", Text = "", TextSize = 15, Color = Theme.Stone, Parent = home }, actions.Time)
+
+	-- The other page: what there is to wear
+	local wardrobe = Kit.Box({ Name = "Wardrobe", Size = UDim2.fromScale(1, 1), Visible = false, Parent = panel })
+	local spots: { [string]: any } = {}
+	for id, piece in GearConfig.Pieces do
+		local key: TextButton = Kit.new("TextButton", {
+			Name = id,
+			Text = "",
+			AutoButtonColor = false,
+			BackgroundColor3 = Theme.PaperDeep,
+			Parent = wardrobe,
+		})
+		Kit.Corner(key, 11)
+		key.Activated:Connect(function()
+			actions.Piece(id)
+		end)
+		spots[id] = {
+			Key = key,
+			Level = piece.Level,
+			Slot = table.find(GearConfig.Slots, piece.Slot) :: number,
+			Drawn = nil :: boolean?,
+			Box = Kit.Box({
+				Name = "Picture",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 9, 0.5, 0),
+				Parent = key,
+			}),
+			Ring = Kit.Stroke(key, Theme.Persimmon, 3),
+			Grade = Kit.Label({
+				Name = "Grade",
+				Heading = true,
+				TextSize = 12,
+				Position = UDim2.fromOffset(4, 1),
+				Size = UDim2.fromOffset(16, 14),
+				Parent = key,
+			}),
+		}
+	end
+	local detail = Kit.new("Frame", { Name = "Detail", BackgroundColor3 = Theme.PaperDeep, Parent = wardrobe })
+	Kit.Corner(detail, 12)
+	local function line(name: string, y: number, height: number, props: { [string]: any }): TextLabel
+		props.Name = name
+		props.Position = UDim2.fromOffset(10, y)
+		props.Size = UDim2.new(1, if y > 60 then -124 else -20, 0, height)
+		props.Parent = detail
+		return Kit.Label(props)
+	end
+	local pieceName = line("PieceName", 5, 20, { Heading = true, TextSize = 17 })
+	local pieceWords = line("PieceWords", 25, 18, { TextSize = 14 })
+	local pieceText = line("PieceText", 43, 17, { TextSize = 13, TextColor3 = Theme.InkSoft })
+	local pieceNote = line("PieceNote", 62, 46, {
+		TextSize = 13,
+		TextColor3 = Theme.InkSoft,
+		TextWrapped = true,
+	})
+	local wear = Kit.Key(
+		{ Name = "Wear", Text = "Put on", TextSize = 16, Color = Theme.Leaf, Parent = detail },
+		function()
+			local now = gear
+			if now and now.CanWear then
+				actions.Wear(now.Piece)
+			end
+		end
+	)
+
+	local function showGear(now: Wardrobe)
+		for id, spot in spots do
+			local grade = now.Grades[id]
+			local known = grade ~= nil
+			if spot.Drawn ~= known then
+				spot.Drawn = known
+				spot.Box:ClearAllChildren()
+				GearArt.Draw(spot.Box, id, known)
+			end
+			spot.Grade.Text = if grade then NUMERALS[grade] else ""
+			spot.Ring.Enabled = id == now.Piece
+			spot.Key.BackgroundColor3 = if now.Worn[id] then WORN else Theme.PaperDeep
+		end
+		pieceName.Text, pieceWords.Text, pieceText.Text = now.Name, now.Words, now.Text
+		pieceNote.Text = now.Note
+		wear.Root.Visible = now.Key ~= ""
+		wear.SetText(now.Key)
+		wear.SetEnabled(now.CanWear)
+	end
 
 	local function show()
 		local at, now = sheet, plan
@@ -208,6 +328,10 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			card.Name.Text = hero.Name
 			card.Job.Text = hero.Job
 			PartyArt.Hero(card.Face, hero.Id)
+		end
+		if gear then
+			showGear(gear)
+			return
 		end
 		heroText.Text = now.HeroText
 		for level, key in depths do
@@ -242,19 +366,37 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 	end
 
+	local function putHeroes()
+		local at = sheet
+		if at == nil then
+			return
+		end
+		local dressing = gear ~= nil
+		for index, card in cards do
+			put(card.Key, if dressing then at.GearHeroes[index] else at.Heroes[index])
+			put(card.Face, if dressing then at.GearFace else at.Face)
+			put(card.Name, if dressing then at.GearHeroName else at.HeroName)
+			put(card.Job, if dressing then nil else at.HeroJob)
+		end
+	end
+
 	function view.Apply(width: number, height: number)
-		local at = PartyLayout.Sheet(width, height, #heroes, levels, #kinds)
+		local at = PartyLayout.Sheet(width, height, #heroes, levels, #kinds, #GearConfig.Slots)
 		sheet = at
 		put(panel, at.Panel)
 		put(title, at.Title)
 		put(sub, at.Sub)
 		put(close.Root, at.Close)
-		for index, card in cards do
-			put(card.Key, at.Heroes[index])
-			put(card.Face, at.Face)
-			put(card.Name, at.HeroName)
-			put(card.Job, at.HeroJob)
+		put(toGear.Root, at.Gear)
+		putHeroes()
+		for _, spot in spots do
+			local where = at.Pieces[spot.Slot][spot.Level]
+			put(spot.Key, where)
+			local size = math.min(where.W - 24, where.H - 8) -- beside the grade
+			spot.Box.Size = UDim2.fromOffset(size, size)
 		end
+		put(detail, at.Detail)
+		put(wear.Root, at.Wear)
 		put(heroText, at.HeroText)
 		for level, key in depths do
 			put(key.Root, at.Levels[level])
@@ -292,6 +434,21 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	function view.SetPlan(now: Plan)
 		plan = now
 		show()
+	end
+
+	-- The page with the gear, or nil for the party.
+	function view.SetGear(now: Wardrobe?)
+		local turned = (gear ~= nil) ~= (now ~= nil)
+		gear = now
+		if turned then
+			home.Visible, wardrobe.Visible = now == nil, now ~= nil
+			title.Text = if now then "Gear" else "Into the mine"
+			toGear.SetText(if now then "Party" else "Gear")
+			putHeroes()
+		end
+		if now then
+			show()
+		end
 	end
 
 	-- The meshes came: draw the faces anew

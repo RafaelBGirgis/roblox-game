@@ -5,6 +5,7 @@
 local Shared = script.Parent.Parent
 local DeepConfig = require(Shared.Config.DeepConfig)
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
+local Gear = require(script.Parent.Gear)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
@@ -149,7 +150,10 @@ end
 function Parties.Strength(state: KingdomState, hero: string, crew: Crew): number
 	local rule = PartyConfig.Strength
 	local might = (state.Power.Skin or 0) + (state.Power.Fists or 0)
-	local strength = rule.Hero + rule.Level * (Parties.HeroLevel(state, hero) - 1) + rule.Might * might
+	local strength = rule.Hero
+		+ rule.Level * (Parties.HeroLevel(state, hero) - 1)
+		+ rule.Might * might
+		+ Gear.Strength(state, hero)
 	for kind, count in crew do
 		strength += PartyConfig.Kinds[kind].Strength * count
 	end
@@ -213,7 +217,7 @@ function Parties.Expected(state: KingdomState, level: number, hero: string, crew
 	for kind, count in crew do
 		carriers += PartyConfig.Kinds[kind].Carries * count
 	end
-	local gift = PartyConfig.Heroes[hero].Gift
+	local gift = Gear.GiftOf(state, hero)
 	local worth = ExpeditionConfig.DeepWorthPerHour
 		* ALONE.Share
 		* depth.Worth
@@ -232,7 +236,7 @@ end
 function Parties.Risk(state: KingdomState, level: number, hero: string, crew: Crew): number
 	local ready = math.min(1, Parties.Ready(state, level, hero, crew))
 	local chance = ALONE.Hurt[1] + ALONE.Hurt[2] * (1 - ready)
-	return math.min(ALONE.HurtMost, chance) * (1 - (PartyConfig.Heroes[hero].Gift.Guard or 0))
+	return math.min(ALONE.HurtMost, chance) * (1 - (Gear.GiftOf(state, hero).Guard or 0))
 end
 
 local function add(state: KingdomState, level: number, hero: string, crew: Crew, seconds: number): Expedition

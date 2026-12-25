@@ -344,7 +344,7 @@ local function lead(player: Player, number: number, hero: string, crew: KingdomT
 		return
 	end
 	local heroLevel, share = town:TeachHero(player, hero, 0)
-	local party: DeepSim.Party = { Hero = hero, Level = heroLevel, Crew = crew }
+	local party: DeepSim.Party = { Hero = hero, Level = heroLevel, Crew = crew, Gift = town:GetGift(player, hero) }
 	local miner = DeepSim.NewMiner(player.UserId, town:GetPower(player), town:GetFinds(player), party)
 	miner.Bag = carried[player] or {}
 	carried[player] = nil
@@ -607,6 +607,7 @@ local function sendState(session: Session, now: number)
 			Level = session.Party.Level,
 			Share = session.HeroShare,
 			Skill = if level then math.max(0, miner.SkillAt - level.Clock) else 0,
+			Cooldown = DeepSim.SkillWait(session.Party),
 			Up = standing(miner),
 			Hurt = miner.Hurt,
 		},
@@ -645,6 +646,15 @@ local function react(session: Session, event: DeepSim.Event, now: number)
 		services.BodyService:SetSpeedShare(player, 0)
 	elseif event.Kind == "Find" then
 		keep(session, event.Amount or 0)
+	elseif event.Kind == "Spoils" then
+		local town, party = services.TownService, session.Party
+		local day = math.floor(os.time() / RULES.DaySeconds)
+		local id, count = town:FindGear(player, session.Level, event.Name :: any, day, party.Hero)
+		if id then
+			party.Gift = town:GetGift(player, party.Hero) -- they may have put it on
+			session.StateAt = 0
+			tell(session, { Kind = "Gear", Id = session.Miner.Id, Name = id, Amount = count, X = event.X, Z = event.Z })
+		end
 	elseif
 		event.Kind == "Stolen"
 		or event.Kind == "Heal"

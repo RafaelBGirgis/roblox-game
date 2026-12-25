@@ -9,6 +9,8 @@ export type Gift = {
 	Loot: number?,
 	Fist: number?,
 	Dig: number?,
+	Health: number?, -- the hero's own; these two only from gear (GearConfig)
+	Quick: number?, -- the share of the rune's wait that is saved
 }
 -- The rune a hero can call. What it does is in Sim/DeepSim, by Kind
 export type Skill = {

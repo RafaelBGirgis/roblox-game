@@ -576,6 +576,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	-- The rune has the colour and the sign of whoever leads, so it is made when that is known
 	local rune: MoveKey.MoveKey? = nil
 	local runeOf, runeHint = "", nil :: string?
+	local runeWait = 1
 	local function showRune(hero: string)
 		local config = PartyConfig.Heroes[hero]
 		if hero == runeOf or config == nil then
@@ -1304,6 +1305,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			partyCount.TextColor3 = if up * 2 < all then Theme.Berry else Theme.Ink
 		end
 		partyBar.Set(new.Party.Share)
+		runeWait = math.max(1, new.Party.Cooldown)
 		showRune(new.Party.Hero)
 	end
 
@@ -1360,7 +1362,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		hit.Set(seconds.Hit, seconds.Hit * RULES.Hit.Cooldown, held.Hit, true)
 		dash.Set(seconds.Dash, seconds.Dash * RULES.Dash.Cooldown, held.Dash, true)
 		if rune then
-			rune.Set(seconds.Skill / PartyConfig.Heroes[runeOf].Skill.Cooldown, seconds.Skill, held.Skill, true)
+			rune.Set(seconds.Skill / runeWait, seconds.Skill, held.Skill, true)
 		end
 		for index, chip in markViews do
 			local mark = compass[index]

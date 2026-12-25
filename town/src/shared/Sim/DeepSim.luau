@@ -64,7 +64,8 @@ export type Miner = {
 }
 
 -- Who leads whom: a hero of PartyConfig, their level, and the people that set out
-export type Party = { Hero: string, Level: number, Crew: { [string]: number } }
+-- `Gift`: what the hero gives with all they wear (Gear.GiftOf); nil is their own gift alone
+export type Party = { Hero: string, Level: number, Crew: { [string]: number }, Gift: PartyConfig.Gift? }
 
 -- Something of Level.Sites, or the cracked wall of the secret room (Kind "Nook")
 export type Site = {
@@ -200,12 +201,16 @@ function DeepSim.HasReward(finds: number, level: number): boolean
 	return DeepSim.HasFind(finds, level, 1) and DeepSim.HasFind(finds, level, 2) and DeepSim.HasFind(finds, level, 3)
 end
 
+local function giftOf(party: Party): PartyConfig.Gift
+	return party.Gift or PartyConfig.Heroes[party.Hero].Gift
+end
+
 -- How hard a party's people strike, times what they do untrained: the anvil helps them half as much as the hero, and so
 -- does the hero's level.
 function DeepSim.CrewForce(miner: Miner): number
 	local party = miner.Party
 	return if party
-		then (1 + miner.Stats.Fist / RULES.Fist) / 2 / (1 + (PartyConfig.Heroes[party.Hero].Gift.Fist or 0) / 2)
+		then (1 + miner.Stats.Fist / RULES.Fist) / 2 / (1 + (giftOf(party).Fist or 0) / 2)
 		else 1
 end
 
@@ -305,9 +310,9 @@ local function led(stats: Stats, party: Party?): Stats
 	if party == nil then
 		return stats
 	end
-	local rule, gift = PartyConfig.Level, PartyConfig.Heroes[party.Hero].Gift
+	local rule, gift = PartyConfig.Level, giftOf(party)
 	local more = party.Level - 1
-	stats.Health *= 1 + rule.Health * more
+	stats.Health *= (1 + rule.Health * more) * (1 + (gift.Health or 0))
 	stats.Fist *= (1 + rule.Fist * more) * (1 + (gift.Fist or 0))
 	stats.Pick *= (1 + rule.Pick * more) * (1 + (gift.Dig or 0))
 	stats.Heal *= 1 + (gift.Mend or 0)
@@ -349,7 +354,7 @@ function DeepSim.NewMiner(id: number, power: { [string]: number }, finds: number
 		Mates = if party then DeepCrew.New(id, party.Crew) else {},
 		Hurt = {},
 		Learned = 0,
-		Mend = if party then 1 + (PartyConfig.Heroes[party.Hero].Gift.Mend or 0) else 1,
+		Mend = if party then 1 + (giftOf(party).Mend or 0) else 1,
 		WayX = 0,
 		WayZ = -1,
 		SeenX = 0,
@@ -364,6 +369,9 @@ function DeepSim.SetPower(miner: Miner, power: { [string]: number }, finds: numb
 	local before = miner.Stats.Health
 	miner.Stats = led(DeepSim.StatsOf(power, finds), miner.Party)
 	miner.Health = math.min(miner.Stats.Health, miner.Health + math.max(0, miner.Stats.Health - before))
+	if miner.Party then
+		miner.Mend = 1 + (giftOf(miner.Party).Mend or 0)
+	end
 end
 
 local function newMob(level: Level, kind: string, x: number, z: number, state: any, seconds: number): Mob
@@ -625,7 +633,7 @@ local function share(level: Level, helpers: { [number]: number }, whole: number,
 		local miner = level.Miners[id]
 		if miner and not miner.Down and work >= whole * RULES.HelpShare then
 			local party = miner.Party
-			local more = if party then PartyConfig.Heroes[party.Hero].Gift.Loot else nil
+			local more = if party then giftOf(party).Loot else nil
 			local finds = goods
 			if more then
 				finds = {}
@@ -682,6 +690,16 @@ local function found(level: Level, helpers: { [number]: number }, whole: number,
 	end
 end
 
+-- Those who had a hand in it get to look for gear: what there is, the town's own rules say (Sim/Gear)
+local function spoils(level: Level, helpers: { [number]: number }, whole: number, source: string, x: number, z: number)
+	for id, work in helpers do
+		local miner = level.Miners[id]
+		if miner and miner.Party and work >= whole * RULES.HelpShare then
+			report(level, { Kind = "Spoils", For = id, Id = id, Name = source, X = x, Z = z })
+		end
+	end
+end
+
 local function beat(level: Level, index: number)
 	local mob = table.remove(level.Mobs, index) :: Mob
 	local config = DeepConfig.Mobs[mob.Kind]
@@ -720,6 +738,7 @@ local function beat(level: Level, index: number)
 		end
 	end
 	if config.Boss then
+		spoils(level, mob.Helpers, mob.MaxHealth, "Guardian", mob.X, mob.Z)
 		level.BossAt = level.Clock + BOSS.BackSeconds
 	end
 end
@@ -881,6 +900,8 @@ local function openNook(level: Level, site: Site)
 		miner.FieldCell = 0 -- there are new ways
 	end
 	report(level, { Kind = "NookOpen", X = site.X, Z = site.Z })
+	local nook = DeepConfig.Levels[level.Number].Nook
+	spoils(level, site.Helpers, if nook then nook.Toughness else 1, "Nook", site.X, site.Z)
 end
 
 local function useSite(level: Level, site: Site, index: number, by: number)
@@ -1046,6 +1067,11 @@ function DeepSim.Dash(level: Level, id: number): boolean
 	return true
 end
 
+-- Seconds between two calls of a hero's rune.
+function DeepSim.SkillWait(party: Party): number
+	return PartyConfig.Heroes[party.Hero].Skill.Cooldown * (1 - (giftOf(party).Quick or 0))
+end
+
 -- The rune of the hero who leads a party. True if it was called.
 function DeepSim.Skill(level: Level, id: number): boolean
 	local miner = level.Miners[id]
@@ -1055,7 +1081,7 @@ function DeepSim.Skill(level: Level, id: number): boolean
 	end
 	local skill = PartyConfig.Heroes[party.Hero].Skill
 	local power = skill.Power * (1 + PartyConfig.Level.Skill * (party.Level - 1))
-	miner.SkillAt = level.Clock + skill.Cooldown
+	miner.SkillAt = level.Clock + DeepSim.SkillWait(party)
 	report(level, {
 		Kind = "Skill",
 		Id = id,
@@ -1106,7 +1132,7 @@ local function mateStrikes(level: Level, miner: Miner, mate: DeepCrew.Mate, mob:
 	if party == nil or table.find(level.Mobs, mob) == nil then
 		return
 	end
-	local gift = PartyConfig.Heroes[party.Hero].Gift
+	local gift = giftOf(party)
 	local damage = PartyConfig.Kinds[mate.Kind].Fist * (1 + (gift.Fist or 0)) * DeepSim.CrewForce(miner)
 	mob.Health -= damage
 	mob.Helpers[miner.Id] = (mob.Helpers[miner.Id] or 0) + damage
@@ -1159,7 +1185,7 @@ local function guarded(level: Level, miner: Miner): number
 		return 1
 	end
 	local hero = PartyConfig.Heroes[party.Hero]
-	local share = 1 - (hero.Gift.Guard or 0)
+	local share = 1 - (giftOf(party).Guard or 0)
 	if level.Clock < miner.WallUntil then
 		share *= math.max(0, 1 - hero.Skill.Power * (1 + PartyConfig.Level.Skill * (party.Level - 1)))
 	end

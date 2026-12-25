@@ -279,6 +279,7 @@ local function stateOf(changes)
 			Level = 4,
 			Share = 0.4,
 			Skill = 0,
+			Cooldown = 20,
 			Up = { Spears = 3, Settlers = 4 },
 			Hurt = { Spears = 2 },
 		},

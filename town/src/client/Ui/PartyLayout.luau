@@ -11,6 +11,7 @@ export type Sheet = {
 	Title: Rect,
 	Sub: Rect,
 	Close: Rect,
+	Gear: Rect, -- the key that leads to the gear, and back
 	Heroes: { Rect },
 	Face: Rect, -- inside a hero's card
 	HeroName: Rect,
@@ -25,6 +26,13 @@ export type Sheet = {
 	Lead: Rect,
 	Send: Rect,
 	Time: Rect,
+	-- The page with the heroes' gear: the heroes stay
+	GearHeroes: { Rect },
+	GearFace: Rect,
+	GearHeroName: Rect,
+	Pieces: { { Rect } }, -- by slot, by level
+	Detail: Rect, -- of the piece that was tapped
+	Wear: Rect, -- inside it
 }
 
 local PartyLayout = {}
@@ -34,6 +42,7 @@ local PAD = 12 -- to the sheet
 local GAP = 6
 local HEAD = 52
 local TAP = 44
+local GEAR = 54 -- wide
 
 local function rect(x: number, y: number, w: number, h: number): Rect
 	return { X = x, Y = y, W = w, H = h }
@@ -89,7 +98,14 @@ local function down(area: Rect, count: number, gap: number): { Rect }
 end
 
 -- `width` and `height` are the safe area in layout pixels.
-function PartyLayout.Sheet(width: number, height: number, heroes: number, levels: number, kinds: number): Sheet
+function PartyLayout.Sheet(
+	width: number,
+	height: number,
+	heroes: number,
+	levels: number,
+	kinds: number,
+	slots: number
+): Sheet
 	local wide = width >= 540 and (height < 560 or width >= 900)
 	local w = math.min(width - EDGE * 2, if wide then 860 else 440)
 	local h = math.min(height - EDGE * 2, if wide then 384 else 700)
@@ -142,11 +158,42 @@ function PartyLayout.Sheet(width: number, height: number, heroes: number, levels
 	local keys = at.Keys
 	local time = 62
 	local each = (keys.W - time - GAP * 2) / 2
+
+	-- Gear
+	local gridBlock: Block =
+		{ Name = "Grid", Least = slots * TAP + (slots - 1) * 5, Most = slots * 84 + (slots - 1) * 5 }
+	local detailBlock: Block = { Name = "Detail", Least = 112, Most = 126 }
+	local gear: { [string]: Rect }
+	if wide then
+		local left = math.floor(inner * 0.46)
+		gear = stack({ heroesBlock, detailBlock }, PAD, HEAD, left, room)
+		-- As low as the panel
+		gear.Detail.H = HEAD + room - gear.Detail.Y
+		local right = PAD + left + PAD
+		gear.Grid = rect(right, HEAD, w - PAD - right, room)
+	else
+		gear = stack({ heroesBlock, gridBlock, detailBlock }, PAD, HEAD, inner, room)
+	end
+	local gearHeroes = across(gear.Heroes, heroes, 5)
+	local one = gearHeroes[1]
+	local head = math.min(one.W - 6, one.H - 22)
+	local pieces = {}
+	for slot, line in down(gear.Grid, slots, 5) do
+		pieces[slot] = across(line, levels, 5)
+	end
+
 	return {
 		Panel = rect((width - w) / 2, (height - h) / 2, w, h),
-		Title = rect(PAD + 4, 4, w - 84, 26),
-		Sub = rect(PAD + 4, 30, w - 84, 18),
+		Title = rect(PAD + 4, 4, w - 90 - GEAR, 26),
+		Sub = rect(PAD + 4, 30, w - 90 - GEAR, 18),
 		Close = rect(w - PAD - TAP, 5, TAP, TAP),
+		Gear = rect(w - PAD - TAP - GAP - GEAR, 5, GEAR, TAP),
+		GearHeroes = gearHeroes,
+		GearFace = rect((one.W - head) / 2, 3, head, head),
+		GearHeroName = rect(1, one.H - 18, one.W - 2, 17),
+		Pieces = pieces,
+		Detail = gear.Detail,
+		Wear = rect(gear.Detail.W - 108, gear.Detail.H - 52, 100, TAP),
 		Heroes = cards,
 		Face = rect((card.W - face) / 2, 3, face, face),
 		HeroName = rect(1, card.H - under, card.W - 2, 17),

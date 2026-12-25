@@ -26,6 +26,19 @@ leads them, or sends them off for 15 minutes to 8 hours. Numbers: `Config/PartyC
 - Client: `Controllers/PartyController` with `Ui/PartyView`, `PartyLayout`, `PartyArt` (choosing), `client/Deep/DeepParty` (the
   figures, from the set CityPeople, plain pieces until it is there). `PartyLook` has the lazy sculptures made while one chooses.
 
+## Gear
+
+Fifteen pieces, one of each: a weapon, an armour and a rune stone from every level (`Config/GearConfig`, `Sim/Gear`).
+
+- The guardian leaves the weapon or the armour, the one found less often first; the secret room keeps the rune stone. Both leave
+  something the first time in a day of the mine, the guardian again with a chance of `Again`. `KingdomState.Spoils` remembers it.
+- `KingdomState.Gear` counts how often a piece was found. Its grade follows from that (`Grades`), so there is nothing to sort or
+  throw away. `KingdomState.Worn`: who wears what. One hero at a time, and not while that hero is in the mine.
+- Everything a hero gives, their own gift and what they wear, is `Gear.GiftOf`. `DeepSim.Party.Gift` carries it into a level.
+- `DeepSim` only says that somebody may look (event "Spoils"). `DeepService` asks `TownService:FindGear` and tells the client
+  (event "Gear"). A hero with an empty hand puts it on at once. A party sent alone finds no gear.
+- `WearGear` (hero, piece) puts on or takes off. The page is the second one of `Ui/PartyView`; pictures in `Ui/GearArt`.
+
 ## What a level is made of
 
 - Mobs with habits: Shield, Splits, Bursts, Steals, Mends, Burrows. One guardian (`Boss`) waits in the arena.
@@ -55,5 +68,5 @@ leads them, or sends them off for 15 minutes to 8 hours. Numbers: `Config/PartyC
 - `python3 tests/run.py deep`: the rules, and simulated players on every level with what they bring home a minute.
 - `lune run tests/deep_run.luau`: a whole visit with the real service, controller and drawing.
 - `lune run tests/deep_layout.luau`: the screens at eight sizes. `lune run tests/party_ui.luau`: the sheet for a party at ten.
-- `python3 tests/run.py party`: who can go, and what comes of it.
+- `python3 tests/run.py party`: who can go, and what comes of it. `python3 tests/run.py gear`: the heroes' gear.
 - `lune run tests/preview/deep.luau <folder>`, then `tests/preview/deep.mjs`: part counts and pictures.

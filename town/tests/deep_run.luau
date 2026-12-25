@@ -417,6 +417,7 @@ local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
 local town = KingdomSim.new(player.UserId, "Tester")
 local TownService = { MayUseAnvil = nil }
 local Parties = Loader.Require("src/shared/Sim/Parties.luau")
+local Gear = Loader.Require("src/shared/Sim/Gear.luau")
 town.People.Settlers = 20
 town.Army.Spears = 4
 function TownService:LeadParty(_, ...)
@@ -428,6 +429,13 @@ end
 function TownService:TeachHero(_, hero, experience)
 	Parties.Teach(town, hero, experience)
 	return Parties.HeroLevel(town, hero)
+end
+function TownService:GetGift(_, hero)
+	return Gear.GiftOf(town, hero)
+end
+function TownService:FindGear(_, level, source, day, hero)
+	local id = Gear.Find(town, level, source, day, hero, 0.5, 0.5)
+	return id, if id then Gear.Count(town, id) else 0
 end
 function TownService:GetState()
 	return town

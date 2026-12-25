@@ -8,6 +8,8 @@ local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local Inner = require(script.Parent.Parent.Parent.Inner)
 local Digging = require(script.Parent.Digging)
+local Gear = require(script.Parent.Parent.Gear)
+local GearConfig = require(script.Parent.Parent.Parent.Config.GearConfig)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
 local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
@@ -130,6 +132,13 @@ function Save.Export(state: KingdomState): any
 			Learned = if expedition.Learned then plain(expedition.Learned) else nil,
 		})
 	end
+	local worn: { [string]: any }? = nil
+	if state.Worn then
+		worn = {}
+		for hero, pieces in state.Worn do
+			(worn :: any)[hero] = table.clone(pieces)
+		end
+	end
 	local hurt = {}
 	for index, rest in state.Hurt or {} do
 		hurt[index] = { Kind = rest.Kind, Count = plain(rest.Count), Left = plain(rest.Left) }
@@ -181,6 +190,9 @@ function Save.Export(state: KingdomState): any
 			Links = plainMap(state.Links or {}),
 			Expeditions = expeditions,
 			Heroes = if state.Heroes then plainMap(state.Heroes) else nil,
+			Gear = if state.Gear then plainMap(state.Gear) else nil,
+			Worn = worn,
+			Spoils = if state.Spoils then plainMap(state.Spoils :: any) else nil,
 			Hurt = if #hurt > 0 then hurt else nil,
 			Trade = { Caravans = caravans, Realms = realms },
 			Army = plainMap(state.Army),
@@ -469,6 +481,33 @@ local function importExpeditions(state: KingdomState, saved: { [any]: any })
 	end
 end
 
+-- What the heroes have found, and what they wear of it
+local function importGear(state: KingdomState, gear: { [any]: any }, worn: { [any]: any }, spoils: { [any]: any })
+	local all: { [string]: number } = {}
+	for id in GearConfig.Pieces do
+		local count = asWhole(gear[id], 0, 0, MOST_GOODS)
+		if count > 0 then
+			all[id] = count
+		end
+	end
+	if next(all) == nil then
+		return
+	end
+	state.Gear = all
+	for hero in PartyConfig.Heroes do
+		for slot, id in asTable(worn[hero]) do
+			local known = asKey(id, GearConfig.Pieces)
+			if known and all[known] and GearConfig.Pieces[known].Slot == slot and Gear.WornBy(state, known) == nil then
+				Gear.Wear(state, hero, known)
+			end
+		end
+	end
+	state.Spoils = {
+		Day = asWhole(spoils.Day, 0, 0, MOST),
+		Bits = asWhole(spoils.Bits, 0, 0, 2 ^ (2 * #PartyConfig.Depths) - 1),
+	}
+end
+
 local function importHeroes(state: KingdomState, heroes: { [any]: any }, hurt: { [any]: any })
 	for hero in PartyConfig.Heroes do
 		Parties.Teach(state, hero, asNumber(heroes[hero], 0, 0, MOST_GOODS))
@@ -726,6 +765,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			end
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
 		end
+		importGear(state, asTable(saved.Gear), asTable(saved.Worn), asTable(saved.Spoils)) -- before anybody is away
 		importExpeditions(state, asTable(saved.Expeditions))
 		importHeroes(state, asTable(saved.Heroes), asTable(saved.Hurt))
 		importTrade(state, asTable(saved.Trade))

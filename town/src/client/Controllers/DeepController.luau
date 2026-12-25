@@ -11,6 +11,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local Gear = require(Shared.Sim.Gear)
+local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local PartyConfig = require(Shared.Config.PartyConfig)
@@ -55,6 +57,7 @@ local view: any = nil
 local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
 local usualZoom = 140
+local bannerUntil = 0 -- a banner that must not be replaced
 local striking = false
 local faded = 0
 local hitUntil, dashUntil, skillUntil = 0, 0, 0
@@ -464,6 +467,17 @@ local function onEvent(event: DeepSim.Event)
 			"Stronger, and so is their rune.",
 			2.6
 		)
+	elseif kind == "Gear" and mine and GearConfig.Pieces[event.Name or ""] then
+		local id = event.Name :: string
+		local piece, grade = GearConfig.Pieces[id], Gear.GradeOf(event.Amount or 1)
+		local title = if grade > 1 then `{piece.Name}, grade {grade}` else piece.Name
+		-- After what the guardian left for the shelf
+		task.delay(math.max(0.8, bannerUntil - now), function()
+			if number ~= nil then
+				view.Banner(title, `{Gear.Words(id, grade)}.`, 3.6)
+				playSound("Secret")
+			end
+		end)
 	elseif kind == "Skill" and mine then
 		local leads = PartyConfig.Heroes[event.Name or ""]
 		if leads then
@@ -514,6 +528,7 @@ local function onEvent(event: DeepSim.Event)
 		local find = DeepConfig.Levels[event.Level].Finds[event.Amount]
 		if find then
 			view.Banner(find.Name, find.Text, 3.4)
+			bannerUntil = now + 3.4
 			playSound("Secret")
 			local boss = DeepConfig.Levels[event.Level].Boss
 			if boss and DeepConfig.Mobs[boss].Find == event.Amount and DeepConfig.Levels[event.Level + 1] then
