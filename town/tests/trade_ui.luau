@@ -1,11 +1,12 @@
 -- Plays the trade screen without Roblox: the real controller, view and rules against a pretend server, on phones,
 -- tablets and monitors. Checks that every key can be hit and nothing covers anything else.
 --   lune run tests/trade_ui.luau              # the checks
---   lune run tests/trade_ui.luau /tmp/trade   # and every page as JSON for tests/preview/expedition.mjs
+--   lune run tests/trade_ui.luau /tmp/trade   # and every page as JSON for tests/preview/ui.mjs
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local Pictures = require("./pictures")
 local serde = require("@lune/serde")
 
 local out = process.args[1]
@@ -47,6 +48,16 @@ local DEFAULTS = {
 	AnchorPoint = roblox.Vector2.new(),
 	Enabled = true,
 	Scale = 1,
+	BackgroundColor3 = roblox.Color3.new(1, 1, 1),
+	TextTransparency = 0,
+	TextWrapped = false,
+	LineHeight = 1,
+	TextXAlignment = roblox.Enum.TextXAlignment.Center,
+	TextYAlignment = roblox.Enum.TextYAlignment.Center,
+	ApplyStrokeMode = roblox.Enum.ApplyStrokeMode.Border,
+	CanvasPosition = roblox.Vector2.zero,
+	ScaleType = roblox.Enum.ScaleType.Stretch,
+	ImageColor3 = roblox.Color3.new(1, 1, 1),
 }
 local EVENTS = { Activated = true, InputBegan = true, InputEnded = true }
 local GUI = { Frame = true, TextLabel = true, TextButton = true, ScrollingFrame = true }
@@ -60,7 +71,9 @@ local function detach(self)
 end
 local methods = {
 	IsA = function(self, class)
-		return self.ClassName == class or class == "Instance" or (class == "GuiObject" and GUI[self.ClassName] == true)
+		return self.ClassName == class
+			or class == "Instance"
+			or (class == "GuiObject" and (GUI[self.ClassName] or self.ClassName == "ImageLabel") == true)
 	end,
 	FindFirstChild = function(self, name)
 		for _, child in self._children do
@@ -81,6 +94,18 @@ local methods = {
 	end,
 	GetAttribute = function(self, name)
 		return self._attributes[name]
+	end,
+	GetPropertyChangedSignal = function(self, name)
+		self._watch[name] = self._watch[name] or signal()
+		return self._watch[name]
+	end,
+	FindFirstChildOfClass = function(self, class)
+		for _, child in self._children do
+			if child.ClassName == class then
+				return child
+			end
+		end
+		return nil
 	end,
 }
 Fake.__index = function(self, key)
@@ -107,10 +132,14 @@ Fake.__newindex = function(self, key, value)
 		end
 	else
 		self._props[key] = value
+		if self._watch[key] then
+			self._watch[key]:Fire()
+		end
 	end
 end
 local function newInstance(class)
-	local self = { ClassName = class, _children = {}, _props = { Name = class }, _attributes = {}, _events = {} }
+	local self =
+		{ ClassName = class, _children = {}, _props = { Name = class }, _attributes = {}, _events = {}, _watch = {} }
 	return setmetatable(self, Fake)
 end
 
@@ -182,6 +211,9 @@ environment = {
 		end,
 	},
 	task = {
+		spawn = function(callback, ...)
+			coroutine.wrap(callback)(...)
+		end,
 		wait = function()
 			coroutine.yield()
 		end,
@@ -192,6 +224,7 @@ for name, value in roblox do
 		environment[name] = value
 	end
 end
+Pictures.Add(services, environment)
 
 local function run(fn, ...)
 	local thread = coroutine.create(fn)
@@ -425,53 +458,18 @@ local function inspect(where: string, width: number, height: number)
 	end
 end
 
-local function color(value)
-	return `#{value:ToHex()}`
-end
-
+-- For preview/ui.mjs
+local dump = require("./preview/ui_dump")({
+	Data = setmetatable({}, {
+		__index = function(_, thing)
+			return { Children = thing._children }
+		end,
+	}),
+})
 local pages = {}
 local function capture(name: string, width: number, height: number)
-	local function walk(thing)
-		local list = {}
-		for order, child in thing._children do
-			if GUI[child.ClassName] and child.Visible then
-				local corner, stroke
-				for _, extra in child._children do
-					if extra.ClassName == "UICorner" then
-						corner = { extra.CornerRadius.Scale, extra.CornerRadius.Offset }
-					elseif extra.ClassName == "UIStroke" and extra.Enabled then
-						stroke = { color(extra.Color), extra.Thickness }
-					end
-				end
-				local size, position, anchor = child.Size, child.Position, child.AnchorPoint
-				local isText = child.ClassName == "TextLabel" and child.Text ~= ""
-				table.insert(list, {
-					name = child.Name,
-					order = order,
-					z = child.ZIndex,
-					size = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
-					position = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
-					anchor = { anchor.X, anchor.Y },
-					back = if child.BackgroundColor3 then color(child.BackgroundColor3) else nil,
-					clear = child.BackgroundTransparency,
-					corner = corner,
-					stroke = stroke,
-					turn = child.Rotation,
-					clip = child.ClipsDescendants,
-					text = if isText then child.Text else nil,
-					textSize = child.TextSize,
-					textColor = if isText then color(child.TextColor3) else nil,
-					heading = if isText then string.find(child.FontFace.Family, "Merriweather") ~= nil else nil,
-					center = if isText then child.TextXAlignment == roblox.Enum.TextXAlignment.Center else nil,
-					wrap = child.TextWrapped == true,
-					line = child.LineHeight or 1,
-					children = walk(child),
-				})
-			end
-		end
-		return list
-	end
-	table.insert(pages, { name = name, width = width, height = height, children = walk(root) })
+	root.Size = roblox.UDim2.fromOffset(width, height)
+	table.insert(pages, { name = name, w = width, h = height, scene = "walk", root = dump(root) })
 end
 
 -- The safe area of each, below Roblox's top bar
@@ -661,6 +659,6 @@ end)
 
 if out then
 	fs.writeDir(out)
-	fs.writeFile(`{out}/expedition.json`, serde.encode("json", pages))
+	fs.writeFile(`{out}/screens.json`, serde.encode("json", pages))
 end
 print(`trade screen: all checks passed on {#SCREENS} screens`)

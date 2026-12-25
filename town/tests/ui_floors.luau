@@ -14,6 +14,7 @@ local modules = {
 	["@lune/roblox"] = roblox,
 	["@lune/serde"] = require("@lune/serde"),
 	["@lune/task"] = require("@lune/task"),
+	["./pictures"] = require("./pictures"),
 	["./ui_stub"] = require("./ui_stub"),
 	["./ui_state"] = require("./ui_state"),
 	["./roblox_loader"] = require("./roblox_loader"),

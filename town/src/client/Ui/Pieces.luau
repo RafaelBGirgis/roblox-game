@@ -103,19 +103,36 @@ function Pieces.Touch(parent: Instance, name: string, onPress: () -> ()): TextBu
 	return button
 end
 
--- A key in the row at the foot of the screen: its picture and its word, as large as a tile of this width allows.
-function Pieces.FitTile(key: Kit.Key, width: number)
-	local icon, label = key.Icon, key.Label
-	if icon and label then
-		local small = width < 56
+-- A key in the row at the foot of the screen: a round of wood or stone, the picture standing on it, the word across its
+-- lower edge.
+function Pieces.FitTile(key: Kit.Key, where: Layout.Rect)
+	local icon, label, base, ring = key.Icon, key.Label, key.Base, key.Ring
+	if icon == nil or label == nil then
+		return
+	end
+	local small = where.W < 56
+	label.TextWrapped = false
+	label.TextSize = if small then 12 elseif where.W < 90 then 14 else 17
+	label.Size = UDim2.new(1, 24, 0, label.TextSize)
+	if base then
+		local across = math.min(where.W, where.H - 4)
+		local size = math.round(across * 0.66)
+		base.AnchorPoint = Vector2.new(0.5, 0)
+		base.Position = UDim2.fromScale(0.5, 0)
+		base.Size = UDim2.fromOffset(across, across)
+		if ring then
+			ring.AnchorPoint = Vector2.new(0.5, 0)
+			ring.Position = UDim2.new(0.5, 0, 0, 4)
+			ring.Size = UDim2.fromOffset(across - 8, across - 8)
+		end
+		icon.Size = UDim2.fromOffset(size, size)
+		icon.Position = UDim2.new(0.5, 0, 0, math.round(across * 0.46))
+		label.Position = UDim2.new(0, -12, 0, where.H - label.TextSize - 1)
+	else
 		local size = if small then 24 else 28
 		icon.Size = UDim2.fromOffset(size, size)
 		icon.Position = UDim2.new(0.5, 0, 0.5, -8)
-		label.FontFace = Theme.Body -- the heading's letters are too wide for a phone's keys
-		label.TextWrapped = false
-		label.TextSize = if small then 12 else 14
-		label.Position = UDim2.new(0, 0, 0.5, if small then 5 else 7)
-		label.Size = UDim2.new(1, 0, 0, 16)
+		label.Position = UDim2.new(0, -12, 0.5, if small then 5 else 7)
 	end
 end
 
@@ -128,19 +145,9 @@ export type GoodsBar = {
 type ChipParts = { Root: Frame, Icon: Frame, Amount: TextLabel, Arrow: Frame, Bar: Kit.Bar }
 
 function Pieces.GoodsBar(parent: Instance, onPress: () -> ()): GoodsBar
-	local panel = Kit.Panel({ Name = "Goods", Parent = parent })
+	local panel = Kit.Panel({ Name = "Goods", Piece = "Beam", BackgroundColor3 = Theme.Edge, Parent = parent })
 	local parts: { ChipParts } = {}
 	local width, count = 0, 0
-	local more = Kit.new("Frame", {
-		Name = "More",
-		BackgroundColor3 = Theme.Stone,
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.new(1, -5, 0.5, 0),
-		Size = UDim2.fromOffset(18, 26),
-		Parent = panel,
-	})
-	Kit.Corner(more)
-	Kit.Icon("Expand", { Position = UDim2.fromOffset(3, 7), Size = UDim2.fromOffset(12, 12), Parent = more })
 	Pieces.Touch(panel, "Open", onPress)
 
 	local function part(index: number): ChipParts
@@ -153,42 +160,58 @@ function Pieces.GoodsBar(parent: Instance, onPress: () -> ()): GoodsBar
 			Root = root,
 			Icon = Kit.Box({
 				Name = "Icon",
-				Position = UDim2.new(0, 0, 0.5, -15),
-				Size = UDim2.fromOffset(18, 18),
+				Position = UDim2.new(0, 0, 0.5, -14),
+				Size = UDim2.fromOffset(28, 28),
 				Parent = root,
 			}),
 			Amount = Kit.Label({
 				Name = "Amount",
 				Heading = true,
 				TextSize = 15,
-				Position = UDim2.new(0, 20, 0.5, -16),
-				Size = UDim2.new(1, -20, 0, 20),
+				Position = UDim2.new(0, 33, 0.5, -15),
+				Size = UDim2.new(1, -33, 0, 20),
 				Parent = root,
 			}),
 			Arrow = Kit.Box({
 				Name = "Arrow",
-				Position = UDim2.new(1, -13, 0.5, 5),
+				Position = UDim2.new(1, -12, 0.5, 4),
 				Size = UDim2.fromOffset(11, 11),
 				Parent = root,
 			}),
 			Bar = Kit.Bar({
 				Name = "Bar",
-				Position = UDim2.new(0, 1, 0.5, 8),
-				Size = UDim2.new(1, -17, 0, 5),
+				Position = UDim2.new(0, 33, 0.5, 7),
+				Size = UDim2.new(1, -48, 0, 5),
+				BackgroundColor3 = Theme.Shade,
 				Parent = root,
 			}, Theme.Leaf),
 		}
+		Kit.Outline(new.Amount, 1.5)
 		parts[index] = new
 		return new
 	end
 
 	local function arrange()
-		local room = width - 30
+		local inset = if width < 340 then 28 else 34 -- the iron at both ends
+		if width < 300 then
+			inset = 25
+		end
+		local room = width - inset * 2
 		local each = room / math.max(1, count)
 		for index, chip in parts do
-			chip.Root.Position = UDim2.fromOffset(math.round(8 + (index - 1) * each), 0)
+			chip.Root.Position = UDim2.fromOffset(math.round(inset + (index - 1) * each), 0)
 			chip.Root.Size = UDim2.new(0, math.round(each) - 3, 1, 0)
 			chip.Root.Visible = index <= count
+			-- Side by side with little room the picture gives way to the number
+			local size = if each < 52 then 20 elseif each < 72 then 23 else 28
+			chip.Icon.Size = UDim2.fromOffset(size, size)
+			chip.Icon.Position = UDim2.new(0, 0, 0.5, -size / 2 - (if each < 72 then 2 else 0))
+			chip.Amount.TextSize = if each < 52 then 12 elseif each < 72 then 13 else 15
+			chip.Amount.Position = UDim2.new(0, size + 3, 0.5, -15)
+			chip.Amount.Size = UDim2.new(1, -size - 3, 0, 20)
+			chip.Bar.Root.Position = UDim2.new(0, size + 3, 0.5, 7)
+			chip.Bar.Root.Size = UDim2.new(1, -size - (if each < 52 then 4 else 17), 0, 5)
+			chip.Arrow.Position = if each < 52 then UDim2.new(0, -2, 0.5, 6) else UDim2.new(1, -12, 0.5, 4)
 		end
 	end
 
@@ -214,7 +237,7 @@ function Pieces.GoodsBar(parent: Instance, onPress: () -> ()): GoodsBar
 				shown.Bar.Root.Visible = chip.Limit > 0
 				shown.Bar.Set(
 					if chip.Limit > 0 then chip.Amount / chip.Limit else 0,
-					if chip.Low then Theme.Berry elseif chip.Full then Theme.Honey else Theme.Leaf
+					if chip.Low then Theme.Berry elseif chip.Full then Theme.Honey else Theme.Good
 				)
 			end
 			if count ~= #chips then

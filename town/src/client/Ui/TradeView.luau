@@ -127,7 +127,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	end)
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
-	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
+	local title = Kit.Label({ Name = "Title", Heading = "Title", TextSize = 26, Parent = panel })
 	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local function key(name: string, icon: string, press: () -> ()): Kit.Key
 		return Kit.Key({ Name = name, Icon = icon, IconSize = 20, Color = Theme.Stone, Parent = panel }, press)

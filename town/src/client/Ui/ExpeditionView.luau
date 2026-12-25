@@ -146,7 +146,7 @@ function ExpeditionView.new(
 	end)
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
-	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
+	local title = Kit.Label({ Name = "Title", Heading = "Title", TextSize = 26, Parent = panel })
 	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local close = Kit.Key({
 		Name = "Close",

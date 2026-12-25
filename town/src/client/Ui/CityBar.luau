@@ -134,8 +134,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			Size = UDim2.fromScale(1, 1),
 			Parent = root,
 		})
-		Kit.Corner(face)
-		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
+		local edge = Kit.Slip(face, soft, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local window = picture(face, info.Kind, PICTURE, soft)
 		window.Position = UDim2.fromOffset(6, (where.H - PICTURE) / 2)
 		local x, w = PICTURE + 12, where.W - PICTURE - 17

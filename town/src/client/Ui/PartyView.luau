@@ -78,7 +78,8 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	end)
 	Kit.Dim(shade, 0.5)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
-	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Text = "Into the mine", Parent = panel })
+	local title =
+		Kit.Label({ Name = "Title", Heading = "Title", TextSize = 26, Text = "Into the mine", Parent = panel })
 	local sub = Kit.Label({
 		Name = "Sub",
 		TextSize = 14,

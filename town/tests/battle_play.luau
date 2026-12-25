@@ -4,6 +4,7 @@
 --     cd town && ~/tools/lune/lune run tests/battle_play.luau
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local Pictures = require("./pictures")
 local Stub = require("./ui_stub")
 local Loader = Stub.Loader
 local Vector2, Vector3, CFrame = roblox.Vector2, roblox.Vector3, roblox.CFrame
@@ -84,6 +85,7 @@ local Enum = setmetatable({}, {
 	end,
 })
 environment.Enum = Enum
+Pictures.Add(Stub.Services, environment)
 environment.task = tasks
 environment.os = setmetatable({
 	clock = function()

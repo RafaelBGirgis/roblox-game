@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local RuneConfig = require(Shared.Config.RuneConfig)
+local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 
 type Shape = { any }
@@ -863,10 +864,12 @@ for id, place in DiscoveryConfig do
 	end
 end
 
+local GROW = 1.18
+
 local Icons = {}
 
 function Icons.Exists(name: string): boolean
-	return shapes[name] ~= nil
+	return shapes[name] ~= nil or Skin.Has("Icon", name)
 end
 
 -- Fills the holder unless it already shows that picture. With `shade` everything takes that one colour.
@@ -896,6 +899,26 @@ end
 
 -- Fills `holder` with the icon, replacing the one there. With `shade` it is a silhouette.
 function Icons.Draw(holder: Frame, name: string, shade: Color3?)
+	if Skin.Has("Icon", name) then
+		local key = if shade then name .. " shade" else name
+		if holder:GetAttribute("Icon") == key then
+			return
+		end
+		holder:SetAttribute("Icon", key)
+		holder:ClearAllChildren()
+		-- A little larger than asked for: the picture keeps some air round the thing itself
+		local label = Instance.new("ImageLabel")
+		label.Name = "Picture"
+		label.BackgroundTransparency = 1
+		label.BorderSizePixel = 0
+		label.AnchorPoint = Vector2.new(0.5, 0.5)
+		label.Position = UDim2.fromScale(0.5, 0.5)
+		label.Size = UDim2.fromScale(GROW, GROW)
+		label.ImageColor3 = shade or Color3.new(1, 1, 1)
+		Skin.Show(label, "Icon", name)
+		label.Parent = holder
+		return
+	end
 	draw(holder, name, shapes[name] or {}, shade)
 end
 

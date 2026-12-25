@@ -35,15 +35,13 @@ local PAGES: { { Id: Page, Text: string, Icon: string, Title: string } } = {
 local HEAD = 58
 local RAIL = 132 -- the pages down the left side, where the sheet is wide enough
 local RAIL_FROM = 560
-local WELL = Theme.Card
 
 local CitySheet = {}
 
 local function card(parent: Instance, where: Layout.Rect): Frame
-	local frame = Kit.new("Frame", { Name = "Card", BackgroundColor3 = WELL, Selectable = true, Parent = parent })
+	local frame = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.Card, Selectable = true, Parent = parent })
 	Layout.Place(frame, where)
-	Kit.Corner(frame)
-	Kit.Stroke(frame, Theme.Edge, 1.5)
+	Kit.Row(frame)
 	return frame
 end
 
@@ -96,8 +94,8 @@ function CitySheet.new(root: Frame, actions: Actions)
 	}, actions.Close)
 	local title = Kit.Label({
 		Name = "Title",
-		Heading = true,
-		TextSize = 22,
+		Heading = "Title",
+		TextSize = 30,
 		Position = UDim2.fromOffset(RAIL + 24, 10),
 		Size = UDim2.new(1, -RAIL - 90, 0, 40),
 		Parent = panel,
@@ -153,7 +151,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			"From happy homes, after upkeep",
 			46,
 			23,
-			each - 170,
+			each - 160,
 			16,
 			{ TextSize = 12, TextColor3 = Theme.TextSoft }
 		)
@@ -181,7 +179,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 				21,
 				each - 172,
 				22,
-				{ TextSize = 11.5, TextColor3 = Theme.TextSoft, LineHeight = 0.9 }
+				{ TextSize = 12, TextColor3 = Theme.TextSoft, LineHeight = 0.9 }
 			)
 			text(row, CityWords.Number(line.Amount), each - 124, 4, 66, 20, {
 				Heading = true,
@@ -227,15 +225,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			Parent = parent,
 		})
 		Kit.Corner(pill)
-		-- White icons need something dark behind them
-		local well = Kit.new("Frame", {
-			BackgroundColor3 = if need.Service then Theme.Sky else WELL,
-			Position = UDim2.fromOffset(3, 3),
-			Size = UDim2.fromOffset(22, 22),
-			Parent = pill,
-		})
-		Kit.Corner(well)
-		Kit.Icon(need.Icon, { Position = UDim2.fromOffset(2, 2), Size = UDim2.fromOffset(18, 18), Parent = well })
+		Kit.Icon(need.Icon, { Position = UDim2.fromOffset(4, 3), Size = UDim2.fromOffset(22, 22), Parent = pill })
 		text(
 			pill,
 			if need.Id == "Food" then "Food" else need.Name,
@@ -363,19 +353,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			elseif not step.Open then
 				row.BackgroundColor3 = Theme.Well
 			end
-			-- White icons need something dark behind them
-			local well = Kit.new("Frame", {
-				BackgroundColor3 = if step.Open then Theme.Leaf elseif step.Next then Theme.Sky else Theme.Stone,
-				Position = UDim2.fromOffset(9, 9),
-				Size = UDim2.fromOffset(36, 36),
-				Parent = row,
-			})
-			Kit.Corner(well)
-			Kit.Icon(step.Icon, {
-				Position = UDim2.fromOffset(4, 4),
-				Size = UDim2.fromOffset(28, 28),
-				Parent = well,
-			})
+			Kit.Icon(step.Icon, { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(36, 36), Parent = row })
 			text(row, step.Name, 56, 5, w - 160, 20, { Heading = true, TextSize = 15 })
 			text(row, step.Text, 56, 24, w - 160, 28, {
 				TextSize = 11.5,

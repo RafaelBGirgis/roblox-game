@@ -513,8 +513,10 @@ function BookView.new(root: Frame, actions: Actions)
 			Parent = list,
 		})
 		Layout.Place(card, where)
-		Kit.Corner(card)
-		Kit.Stroke(card, if isNew then Theme.Persimmon else Theme.Edge)
+		Kit.Row(card)
+		if isNew then
+			Kit.Stroke(card, Theme.Persimmon, 2)
+		end
 		local left, right = 14, if isNew and entry.Title == "" then 52 else 12
 		if entry.Look.Kind ~= "None" then
 			picture(entry, card)

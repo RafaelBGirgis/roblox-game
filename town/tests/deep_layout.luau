@@ -1,13 +1,16 @@
 -- The screens of the Deep on every size of screen: nothing overlaps, every key fits a thumb; then the real DeepView
 -- runs through everything it can show. Run from the town folder:
 --     lune run tests/deep_layout.luau                 checks only
---     lune run tests/deep_layout.luau /tmp/deep-ui    also writes pages that show the frames, one per screen and scene
+--     lune run tests/deep_layout.luau /tmp/deep-ui    also writes screens.json for tests/preview/ui.mjs
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local task = require("@lune/task")
-local Loader = require("./roblox_loader")
+local Pictures = require("./pictures")
+local Stub = require("./ui_stub")
+local Loader = Stub.Loader
 
 local out = process.args[1]
 local SIZES = {
@@ -165,28 +168,9 @@ same(stops(5, 5, false), "Go Camp Camp Camp Camp Here")
 
 -- The real view ----------------------------------------------------------------------------------------------------
 
-local function signalOf(instance, name)
-	return {
-		Connect = function(_, fn)
-			-- Only presses are played here: kept in a list by the key's name
-			Loader.Pressed = Loader.Pressed or {}
-			if name == "Activated" then
-				Loader.Pressed[instance.Name] = fn
-			end
-			return { Disconnect = function() end }
-		end,
-	}
-end
-for class, names in { GuiObject = { "InputBegan", "InputEnded" }, GuiButton = { "Activated" } } do
-	for _, name in names do
-		roblox.implementProperty(class, name, function(self)
-			return signalOf(self, name)
-		end)
-	end
-end
 local services = {
 	GuiService = { ReducedMotionEnabled = false },
-	UserInputService = { InputEnded = signalOf(nil, "") },
+	UserInputService = { InputEnded = Stub.Signal() },
 	TweenService = {
 		Create = function(_, instance, _, goal)
 			return {
@@ -217,6 +201,8 @@ end
 local environment = table.clone(Loader.Environment)
 environment.task = setmetatable({ delay = function() end }, { __index = task })
 environment.TweenInfo = { new = function() end }
+environment.Instance = { new = Stub.New }
+Pictures.Add(services, environment)
 -- This lune wants whole offsets
 local function whole(value)
 	return if type(value) == "number" then math.floor(value + 0.5) else value
@@ -294,68 +280,16 @@ local function stateOf(changes)
 	return state
 end
 
--- Every frame as an HTML box, to look at without Roblox
-local function page(root, w, h, dark)
-	local html = {
-		`<body style="margin:0;background:{if dark then "#2b3a44" else "#8fca6c"};font-family:Nunito,sans-serif;overflow:hidden">`,
-	}
-	local function css(color)
-		return string.format("rgb(%d,%d,%d)", color.R * 255, color.G * 255, color.B * 255)
-	end
-	local function draw(item, pw, ph, sx)
-		if not item:IsA("GuiObject") or item.Visible == false then
+local dump = require("./preview/ui_dump")(Stub)
+local shots = {}
+local function press(root, name)
+	for _, item in root:GetDescendants() do
+		if item.Name == name and item:IsA("TextButton") then
+			Stub.Tap(item)
 			return
 		end
-		local size, at, anchor = item.Size, item.Position, item.AnchorPoint or roblox.Vector2.zero
-		local iw, ih = size.X.Scale * pw + size.X.Offset, size.Y.Scale * ph + size.Y.Offset
-		local x = at.X.Scale * pw + at.X.Offset - anchor.X * iw
-		local y = at.Y.Scale * ph + at.Y.Offset - anchor.Y * ih
-		local style =
-			`position:absolute;box-sizing:border-box;left:{x}px;top:{y}px;width:{iw}px;height:{ih}px;z-index:{item.ZIndex or 1};`
-		local see = 1 - (item.BackgroundTransparency or 0)
-		if see > 0 and iw > 0 and ih > 0 then
-			local c = item.BackgroundColor3
-			style ..= string.format("background:rgba(%d,%d,%d,%.2f);", c.R * 255, c.G * 255, c.B * 255, see)
-		end
-		if item.Rotation and item.Rotation ~= 0 then
-			style ..= `transform:rotate({item.Rotation}deg);`
-		else
-			style ..= "isolation:isolate;"
-		end
-		if item:IsA("ScrollingFrame") or item.ClipsDescendants then
-			style ..= "overflow:hidden;"
-		end
-		local corner = item:FindFirstChildOfClass("UICorner")
-		if corner then
-			local r = corner.CornerRadius
-			style ..= `border-radius:{r.Scale * math.min(iw, ih) + r.Offset}px;`
-		end
-		local stroke = item:FindFirstChildOfClass("UIStroke")
-		if stroke and stroke.Enabled ~= false then
-			style ..= `box-shadow:0 0 0 {stroke.Thickness or 1}px {css(stroke.Color)};`
-		end
-		local text = ""
-		if item:IsA("TextLabel") then
-			local across = tostring(item.TextXAlignment):match("%w+$")
-			local down = tostring(item.TextYAlignment):match("%w+$")
-			local heavy = item.Name ~= "Text" and tostring(item.FontFace):find("Merriweather")
-			style ..= `color:{css(item.TextColor3)};font-size:{item.TextSize * 0.92}px;line-height:1.08;font-weight:{if heavy
-				then 900
-				else 800};display:flex;align-items:{if down == "Top" then "start" else "center"};justify-content:{if across
-					== "Center"
-				then "center"
-				elseif across == "Right" then "end"
-				else "start"};text-align:{across:lower()};white-space:{if item.TextWrapped then "pre-wrap" else "pre"};`
-			text = item.Text or ""
-		end
-		table.insert(html, `<div style="{style}">{text}`)
-		for _, child in item:GetChildren() do
-			draw(child, iw, ih, sx)
-		end
-		table.insert(html, "</div>")
 	end
-	draw(root, w, h, 1)
-	return table.concat(html)
+	error(`no key {name}`)
 end
 
 if out and not fs.isDir(out) then
@@ -365,7 +299,7 @@ for _, size in SIZES do
 	local w, h, input = size[1], size[2], if size[3] then "Touch" else "Keys"
 	local scale = math.clamp(math.min(w / 1400, h / 820), 1, 2.6)
 	w, h = w / scale, h / scale
-	local root = roblox.Instance.new("Frame")
+	local root = Stub.New("Frame")
 	root.Size = roblox.UDim2.fromOffset(whole(w), whole(h))
 	root.Position = roblox.UDim2.new()
 	root.BackgroundTransparency = 1
@@ -373,7 +307,13 @@ for _, size in SIZES do
 	view.Layout(w, h, input)
 	local function save(name, dark)
 		if out then
-			fs.writeFile(`{out}/{size[1]}x{size[2]}-{input}-{name}.html`, page(root, w, h, dark))
+			table.insert(shots, {
+				name = `{size[1]}x{size[2]}-{input}-{name}`,
+				w = w,
+				h = h,
+				scene = if dark then "cave" else "walk",
+				root = dump(root),
+			})
 		end
 	end
 	view.Mode("Door")
@@ -421,11 +361,11 @@ for _, size in SIZES do
 	save("mine", true)
 	view.Hurt(0.2)
 	view.Banner("The Last Ember", "Great geodes, and what guards them.", 3)
-	Loader.Pressed.Leave()
+	press(root, "Leave")
 	check(view.ConfirmFirst() ~= nil, "leaving is not asked twice")
 	save("leave", true)
 	table.clear(calls)
-	Loader.Pressed.Yes()
+	press(root, "Yes")
 	check(calls[1] == "Leave", "yes does not leave")
 	view.Down(3)
 	view.Boss(nil)
@@ -438,5 +378,8 @@ for _, size in SIZES do
 	view.Mode("None")
 end
 
+if out then
+	fs.writeFile(`{out}/screens.json`, serde.encode("json", shots))
+end
 print(if failed == 0 then "deep layout: all checks passed" else `deep layout: {failed} checks failed`)
 process.exit(if failed == 0 then 0 else 1)

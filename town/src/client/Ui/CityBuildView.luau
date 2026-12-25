@@ -202,11 +202,19 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	}, actions.Done)
 
 	-- Where this is, and what the people ask for
-	local header = Kit.Panel({ Name = "Header", Radius = 13, Active = true, ZIndex = 3, Parent = root })
+	local header = Kit.Panel({
+		Name = "Header",
+		Piece = "Note",
+		BackgroundColor3 = Theme.Paper,
+		Active = true,
+		ZIndex = 3,
+		Parent = root,
+	})
 	local title = Kit.Label({
 		Name = "Title",
 		Heading = true,
 		TextSize = 15,
+		TextColor3 = Theme.Ink,
 		Position = UDim2.fromOffset(12, 3),
 		Size = UDim2.new(1, -90, 0, 16),
 		Parent = header,
@@ -216,7 +224,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextSize = 12,
 		TextWrapped = true,
 		LineHeight = 0.9,
-		TextColor3 = Theme.TextSoft,
+		TextColor3 = Theme.InkSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(12, 20),
 		Size = UDim2.new(1, -88, 0, 24),
@@ -226,7 +234,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Counted",
 		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Accent,
+		TextColor3 = Theme.Ink,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(1, -200, 0, 3),
 		Size = UDim2.fromOffset(56, 16),
@@ -236,6 +244,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Goal",
 		Position = UDim2.new(1, -138, 0, 8),
 		Size = UDim2.fromOffset(56, 7),
+		BackgroundColor3 = Theme.InkSoft,
 		Parent = header,
 	}, Theme.Persimmon)
 	-- The whole panel is the button; this only says so
@@ -246,7 +255,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.fromOffset(66, 30),
 		Parent = header,
 	})
-	Kit.Corner(showMe)
+	Kit.Paint(showMe)
 	Kit.Label({
 		Name = "Text",
 		Heading = true,
@@ -254,7 +263,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextSize = 13,
 		TextColor3 = Theme.OnColor,
 		TextXAlignment = Enum.TextXAlignment.Center,
-		Size = UDim2.fromScale(1, 1),
+		Size = UDim2.new(1, 0, 1, -3),
 		Parent = showMe,
 	})
 	-- In the city view the request is folded to a slim chip; a tap opens it, and a tap on the open one shows the way
@@ -278,6 +287,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local foldedText = Kit.Label({
 		Name = "Text",
 		TextSize = 12,
+		TextColor3 = Theme.Ink,
 		TextWrapped = true,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		LineHeight = 0.9,
@@ -289,6 +299,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Goal",
 		Position = UDim2.new(0, 43, 1, -10),
 		Size = UDim2.new(1, -53, 0, 5),
+		BackgroundColor3 = Theme.InkSoft,
 		Parent = folded,
 	}, Theme.Persimmon)
 	local headerOpen = false
@@ -539,7 +550,6 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Parent = panel,
 		})
 	end
-	local panelEdge = panel:FindFirstChildOfClass("UIStroke")
 	local cardLeft = false -- the card of a building lies on the left, because the building is on the right
 	local planning = CityPlanView.new(root, pages, actions)
 	view.SetCorner, view.SetPlan, view.SetPlans, view.SetCheck =
@@ -559,20 +569,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			end
 			layout.Panel = where
 			-- Tiles lie on the land by themselves, and between them the land can be touched
-			panel.BackgroundTransparency = if mode == "Cards" then 1 else 0
+			Kit.ShowBody(panel, mode ~= "Cards")
 			panel.Active = mode ~= "Cards"
-			if panelEdge then
-				panelEdge.Enabled = mode ~= "Cards"
-			end
 			-- A thing in hand and the check need no brushes; a card or the map may lie where they are
 			toolsBox.Visible = mode == "Look"
 				or not (mode == "Hold" or mode == "Check" or CityLayout.Overlap(where, layout.Tools))
 			Layout.Place(panel, where)
 		elseif layout then
-			panel.BackgroundTransparency, panel.Active = 0, true
-			if panelEdge then
-				panelEdge.Enabled = true
-			end
+			Kit.ShowBody(panel, true)
+			panel.Active = true
 			local where = table.clone(layout.Panel)
 			if mode == "Map" then
 				where = CityLayout.Map(layout)
@@ -735,8 +740,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			Size = UDim2.fromScale(1, 1),
 			Parent = root_,
 		})
-		Kit.Corner(face)
-		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
+		local edge = Kit.Slip(face, soft, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local flat = where.H < 96 -- the smallest phones
 		local side = if flat then 38 else PICTURE
 		picture(face, info.Kind, side, soft)

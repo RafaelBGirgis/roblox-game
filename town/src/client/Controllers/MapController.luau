@@ -75,13 +75,16 @@ local function hereNow(): CFrame?
 end
 
 -- What wants the whole screen, or has no use for a map of the island.
+-- Whether the row of keys at the foot of the screen is away, and the map's key with it.
+local function away(): boolean
+	local store: any, build: any = controllers.TownStore, controllers.BuildController
+	-- Fighting is true in the Deep as well
+	return mine() == nil or store.IsFighting() or (build ~= nil and build.IsOpen())
+end
+
 local function busy(): boolean
-	local store: any, build: any, hud: any =
-		controllers.TownStore, controllers.BuildController, controllers.HudController
-	if mine() == nil or store.IsFighting() then -- which is true in the Deep as well
-		return true
-	end
-	return (build and build.IsOpen()) or (hud and hud.IsSheetOpen()) or false
+	local hud: any = controllers.HudController
+	return away() or (hud ~= nil and hud.IsSheetOpen())
 end
 
 local function isFound(id: string): boolean
@@ -443,7 +446,7 @@ local function refresh()
 end
 
 local function refreshKey()
-	key.SetVisible(not open and not covered and not busy())
+	key.SetVisible(not covered and not away())
 end
 
 -- The land is measured and drawn in small bites, so that no frame gets long.

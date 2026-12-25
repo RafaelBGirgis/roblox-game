@@ -122,17 +122,14 @@ local function icon(name: string, props: { [string]: any }): Frame
 	return holder
 end
 
+-- What a good looks like, a little larger than the words beside it
 local function dot(parent: Instance, good: string, x: number, y: UDim, size: number): Frame
-	local frame = Kit.new("Frame", {
+	return Kit.Icon(good, {
 		Name = "Dot",
-		BackgroundColor3 = GoodsConfig[good].Color,
-		Position = UDim2.new(UDim.new(0, x), y),
-		Size = UDim2.fromOffset(size, size),
+		Position = UDim2.new(UDim.new(0, x - 3), y - UDim.new(0, 3)),
+		Size = UDim2.fromOffset(size + 6, size + 6),
 		Parent = parent,
 	})
-	Kit.Corner(frame, size / 2)
-	Kit.Stroke(frame, Theme.Edge, 1)
-	return frame
 end
 
 function DeepView.new(root: Frame, actions: Actions)
@@ -1327,7 +1324,8 @@ function DeepView.new(root: Frame, actions: Actions)
 		dangerWord.TextColor3 = if alarm then Theme.Bad elseif lit then Theme.Good else Theme.TextSoft
 		levelName.TextColor3 = if alarm then Theme.Bad else Theme.Text
 		dangerEdge.Color = if alarm then Theme.Berry else Theme.Edge
-		dangerEdge.Thickness = if alarm then 4 else 2
+		dangerEdge.Thickness = 4
+		dangerEdge.Enabled = alarm
 		-- Every state that comes in makes the last two steps throb
 		if step > dangerStep or alarm then
 			Kit.Bump(danger, if alarm then 0.1 else 0.06)

@@ -2,6 +2,7 @@
 -- error, as in Roblox), signals, tweens that arrive at once. For ui_run.luau and preview/ui.luau; run from the town folder.
 local roblox = require("@lune/roblox")
 local task = require("@lune/task")
+local Pictures = require("./pictures")
 local Loader = require("./roblox_loader")
 
 local Stub = { Loader = Loader, ScreenSize = roblox.Vector2.new(740, 360) }
@@ -118,7 +119,7 @@ meta.__newindex = function(self, key, value)
 		return
 	end
 	-- One stand-in pointing to another (Sound.SoundGroup) means nothing to the real Instance behind it
-	if key ~= "CurrentCamera" and value ~= nil and data[value] == nil then
+	if key ~= "CurrentCamera" and key ~= "ImageContent" and value ~= nil and data[value] == nil then
 		local ok, problem = pcall(function()
 			own.Shadow[key] = value -- Roblox would complain here too
 		end)
@@ -222,6 +223,7 @@ services.TweenService = {
 }
 
 local environment = Loader.Environment
+Pictures.Add(services, environment)
 environment.Instance = { new = new }
 environment.task = task
 environment.TweenInfo = {

@@ -5,6 +5,7 @@ local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
+local Pictures = require("./pictures")
 
 local Vector3, Vector2, UDim2 = roblox.Vector3, roblox.Vector2, roblox.UDim2
 local MOUNTS = {
@@ -69,6 +70,11 @@ local function newInstance(class)
 				return function()
 					values.Children = {}
 				end
+			elseif key == "GetPropertyChangedSignal" then
+				return function(_, name)
+					values.Signals[name] = values.Signals[name] or signal()
+					return values.Signals[name]
+				end
 			elseif key == "SetAttribute" then
 				return function() end
 			elseif key == "InputBegan" or key == "InputEnded" or key == "Activated" then
@@ -79,6 +85,9 @@ local function newInstance(class)
 		end,
 		__newindex = function(_, key, value)
 			values[key] = value
+			if values.Signals[key] then
+				values.Signals[key]:Fire()
+			end
 			if key == "Parent" and value then
 				table.insert(value.Children, item)
 			end
@@ -115,6 +124,7 @@ loaded["src/shared/Remotes.luau"] = {
 	},
 }
 local seed = 7
+local services = {}
 environment = {
 	require = load,
 	game = {
@@ -139,7 +149,7 @@ environment = {
 					end,
 				}
 			end
-			return {}
+			return services[name] or {}
 		end,
 	},
 	Instance = { new = newInstance },
@@ -154,6 +164,11 @@ environment = {
 			}
 		end,
 	},
+	task = {
+		spawn = function(callback, ...)
+			coroutine.wrap(callback)(...)
+		end,
+	},
 	os = {
 		clock = function()
 			return clock
@@ -163,6 +178,7 @@ environment = {
 for name, value in roblox do
 	environment[name] = environment[name] or value
 end
+Pictures.Add(services, environment)
 
 local failures = 0
 local function check(ok, what)

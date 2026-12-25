@@ -3,6 +3,7 @@
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local task = require("@lune/task")
+local Pictures = require("./pictures")
 local Stub = require("./ui_stub")
 local Loader = Stub.Loader
 local States = require("./ui_state")(Loader)
@@ -27,6 +28,7 @@ local Enum = setmetatable({}, {
 	end,
 })
 environment.Enum = Enum
+Pictures.Add(Stub.Services, environment)
 local clock = 1000
 environment.os = setmetatable({
 	clock = function()

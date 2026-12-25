@@ -1,10 +1,11 @@
 --!strict
--- Small UI toolkit: plates of carved stone, words, stone keys that sink when pressed, bars and icons.
+-- Small UI toolkit: cloth in oak edges, words, painted oak keys that sink when pressed, bars and icons.
 -- Builds instances only; it knows nothing about the town.
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
 
 local Icons = require(script.Parent.Icons)
+local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 
 local Kit = {}
@@ -12,7 +13,7 @@ local Kit = {}
 type Props = { [string]: any }
 
 local LIP = 3 -- pixels of shadow under a key
-local LIGHT = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(196, 198, 204)) -- falls on stone from above
+local LIGHT = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(208, 204, 198)) -- falls from above
 local clickSound: (() -> ())? = nil
 
 -- SoundController sets what a key press sounds like.
@@ -37,11 +38,6 @@ function Kit.new(className: string, props: Props?): any
 		instance.Parent = parent
 	end
 	return instance
-end
-
--- The corner of something cut from stone; asking for a rounder one gives this one.
-local function cut(radius: number?): number
-	return math.min(radius or Theme.Radius, Theme.Radius)
 end
 
 local function lit(parent: Instance)
@@ -94,44 +90,100 @@ function Kit.Dim(parent: GuiObject, transparency: number)
 	})
 end
 
--- A plate of stone. `Edge` sets the border colour; `Carved` cuts a second line and four studs into it, for whole sheets.
+-- Pale wood takes a colour a little darker than it is; this makes up for it.
+local function brighter(color: Color3): Color3
+	return Color3.new(math.min(1, color.R * 1.18), math.min(1, color.G * 1.18), math.min(1, color.B * 1.18))
+end
+
+-- Gives a frame one of the pieces for a body. It keeps following the frame's BackgroundColor3: `plain` shows the piece as
+-- it is, any other colour a painted board. Without pictures the frame stays what it is, with an edge.
+local function dress(frame: Frame, piece: string, plain: Color3, edge: Color3?)
+	if not Skin.Has("Piece", piece) then
+		Kit.Corner(frame, Theme.Radius)
+		Kit.Stroke(frame, edge)
+		lit(frame)
+		return
+	end
+	frame.BackgroundTransparency = 1
+	-- A page's beams stand outside it, so that nothing on the page touches them
+	local back = Skin.Back(frame, piece, if piece == "Sheet" then 7 else 2)
+	Kit.Corner(frame)
+	-- Only seen where something has to stand out
+	Kit.Stroke(frame, edge).Enabled = edge ~= nil
+	local shown = plain
+	local function follow()
+		local color = frame.BackgroundColor3
+		if color == shown then
+			return
+		end
+		shown = color
+		Skin.Show(back, "Piece", if color == plain then piece else "Key")
+		back.ImageColor3 = if color == plain then Color3.new(1, 1, 1) else brighter(color)
+	end
+	frame:GetPropertyChangedSignal("BackgroundColor3"):Connect(follow)
+	follow()
+end
+
+-- A frame that only looks like a key: a painted board in the frame's colour.
+function Kit.Paint(frame: Frame)
+	if Skin.Has("Piece", "Key") then
+		frame.BackgroundTransparency = 1
+		Skin.Back(frame, "Key", 1, brighter(frame.BackgroundColor3))
+	else
+		Kit.Corner(frame)
+	end
+end
+
+-- Shows or hides what `Panel` drew, not what is on it.
+function Kit.ShowBody(frame: Frame, shown: boolean)
+	local skin = frame:FindFirstChild("Skin") :: ImageLabel?
+	if skin then
+		skin.Visible = shown
+	else
+		frame.BackgroundTransparency = if shown then 0 else 1
+	end
+end
+
+-- One entry of a list on a page: no box, only a seam under it. Any colour but Theme.Card washes the whole row.
+function Kit.Row(frame: Frame)
+	local seam = Kit.new("Frame", {
+		Name = "Seam",
+		BackgroundColor3 = Theme.Seam,
+		Position = UDim2.new(0, 4, 1, 1),
+		Size = UDim2.new(1, -8, 0, 1),
+		ZIndex = 0,
+		Parent = frame,
+	})
+	Kit.Corner(frame)
+	local function follow()
+		local plain = frame.BackgroundColor3 == Theme.Card
+		seam.Visible = plain
+		frame.BackgroundTransparency = if plain then 1 else 0
+	end
+	frame:GetPropertyChangedSignal("BackgroundColor3"):Connect(follow)
+	follow()
+end
+
+-- Something to pick from many: a small board. Gives back its edge, which shows what is wanted or in focus.
+function Kit.Slip(frame: Frame, soft: boolean, edge: Color3?): UIStroke
+	Kit.Corner(frame)
+	if Skin.Has("Piece", "Panel") then
+		frame.BackgroundTransparency = 1
+		Skin.Back(frame, "Panel", 0, if soft then Color3.fromRGB(150, 150, 150) else nil)
+	end
+	return Kit.Stroke(frame, edge)
+end
+
+-- Cloth in an oak edge. `Carved` gives a whole page its frame of beams; `Piece` picks another body (Beam, Note).
 function Kit.Panel(props: Props): Frame
 	local frame = Kit.new("Frame", { BackgroundColor3 = Theme.Slate })
 	for key, value in props do
-		if key ~= "Parent" and key ~= "Radius" and key ~= "Edge" and key ~= "Carved" then
+		if key ~= "Parent" and key ~= "Radius" and key ~= "Edge" and key ~= "Carved" and key ~= "Piece" then
 			frame[key] = value
 		end
 	end
-	Kit.Corner(frame, cut(props.Radius))
-	Kit.Stroke(frame, props.Edge)
-	lit(frame)
-	if props.Carved then
-		local line = Kit.Box({
-			Name = "Line",
-			Position = UDim2.fromOffset(4, 4),
-			Size = UDim2.new(1, -8, 1, -8),
-			ZIndex = 0,
-			Parent = frame,
-		})
-		Kit.Corner(line, 3)
-		Kit.Stroke(line, Theme.Edge:Lerp(Theme.Slate, 0.6), 1)
-		for index = 0, 3 do
-			Kit.new("Frame", {
-				Name = "Stud",
-				BackgroundColor3 = Theme.Honey,
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(
-					index % 2,
-					if index % 2 == 0 then 4 else -4,
-					index // 2,
-					if index < 2 then 4 else -4
-				),
-				Size = UDim2.fromOffset(8, 8),
-				Rotation = 45,
-				Parent = frame,
-			})
-		end
-	end
+	local piece = props.Piece or if props.Carved then "Sheet" else "Panel"
+	dress(frame, piece, if props.Piece then frame.BackgroundColor3 else Theme.Slate, props.Edge)
 	frame.Parent = props.Parent
 	return frame
 end
@@ -151,7 +203,7 @@ function Kit.Label(props: Props): TextLabel
 		end
 	end
 	if props.Heading then
-		label.FontFace = Theme.Heading
+		label.FontFace = if props.Heading == "Title" then Theme.Title else Theme.Heading
 	end
 	label.Parent = props.Parent
 	return label
@@ -206,6 +258,8 @@ export type Key = {
 	Face: Frame,
 	Label: TextLabel?,
 	Icon: Frame?,
+	Base: ImageLabel?, -- what a Token stands on
+	Ring: Frame?, -- lights up round it
 	SetText: (text: string) -> (),
 	SetColor: (color: Color3) -> (),
 	SetEnabled: (enabled: boolean) -> (),
@@ -213,11 +267,11 @@ export type Key = {
 	Press: () -> (), -- as if tapped (keys and gamepads)
 }
 
--- A stone key. Props: Name, Position, Size, Color, Text, TextSize, Icon, IconSize, Stack (icon over text), Parent.
+-- A key of painted oak. Props: Name, Position, Size, Color, Text, TextSize, Icon, IconSize, Stack (icon over text), Parent.
+-- `Bare` leaves only the icon; `Token` stands it on a slice of wood ("Slice") or the golem's stone ("Round").
 function Kit.Key(props: Props, onPress: () -> ()): Key
 	local color: Color3 = props.Color or Theme.Persimmon
 	local enabled = true
-	local radius = cut(props.Radius)
 	local root: TextButton = Kit.new("TextButton", {
 		Name = props.Name or "Key",
 		Text = "",
@@ -226,14 +280,6 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		Position = props.Position or UDim2.new(),
 		Size = props.Size or UDim2.fromOffset(Theme.Tap, Theme.Tap),
 	})
-	local lip = Kit.new("Frame", {
-		Name = "Lip",
-		Size = UDim2.new(1, 0, 1, -LIP),
-		Position = UDim2.fromOffset(0, LIP),
-		BackgroundColor3 = color:Lerp(Theme.Shade, 0.6),
-		Parent = root,
-	})
-	Kit.Corner(lip, radius)
 	local face = Kit.new("Frame", {
 		Name = "Face",
 		Size = UDim2.new(1, 0, 1, -LIP),
@@ -241,16 +287,56 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		ZIndex = 2,
 		Parent = root,
 	})
-	Kit.Corner(face, radius)
-	lit(face)
-	local rim = Kit.Stroke(face, color:Lerp(Theme.OnColor, 0.28), 1)
+	local base: ImageLabel? = nil
+	local paint: (shown: Color3) -> ()
+	local token: string? = if props.Token and Skin.Has("Piece", props.Token) then props.Token else nil
+	if props.Bare or token then
+		face.BackgroundTransparency = 1
+		if token then
+			base = Skin.Back(face, token, 0)
+		end
+		paint = function() end
+	elseif Skin.Has("Piece", "Key") then
+		face.BackgroundTransparency = 1
+		local wood = Skin.Back(face, "Key", 1)
+		wood.Size = UDim2.new(1, 2, 1, LIP + 2)
+		paint = function(shown: Color3)
+			wood.ImageColor3 = brighter(shown)
+		end
+	else
+		Kit.Corner(face)
+		lit(face)
+		local lip = Kit.new("Frame", {
+			Name = "Lip",
+			Size = UDim2.new(1, 0, 1, -LIP),
+			Position = UDim2.fromOffset(0, LIP),
+			Parent = root,
+		})
+		Kit.Corner(lip)
+		paint = function(shown: Color3)
+			face.BackgroundColor3 = shown
+			lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.6)
+		end
+	end
+	paint(color)
+	local ring = face
+	if token then
+		ring = Kit.Box({
+			Name = "Ring",
+			ZIndex = 0,
+			Parent = face,
+		})
+		Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = ring })
+	elseif not face:FindFirstChildOfClass("UICorner") then
+		Kit.Corner(face, 8)
+	end
 	local focus = Kit.new("UIStroke", {
 		Name = "Focus",
-		Color = Theme.Rune,
-		Thickness = 3,
+		Color = Theme.Accent,
+		Thickness = 4,
 		Enabled = false,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		Parent = face,
+		Parent = ring,
 	})
 
 	local iconSize = props.IconSize or 22
@@ -287,6 +373,7 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 				else UDim2.new(1, -left - 4, 1, 0),
 			Parent = face,
 		})
+		Kit.Outline(label :: TextLabel, if token then 2.5 else 1.2)
 	end
 
 	local function sink(down: boolean)
@@ -317,6 +404,8 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		Face = face,
 		Label = label,
 		Icon = icon,
+		Base = base,
+		Ring = if token then ring else nil,
 		SetText = function(text: string)
 			if label then
 				label.Text = text
@@ -324,17 +413,11 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		end,
 		SetColor = function(newColor: Color3)
 			color = newColor
-			local shown = if enabled then color else Theme.Stone
-			face.BackgroundColor3 = shown
-			lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.6)
-			rim.Color = shown:Lerp(Theme.OnColor, 0.28)
+			paint(if enabled then color else Theme.Idle)
 		end,
 		SetEnabled = function(newEnabled: boolean)
 			enabled = newEnabled
-			local shown = if enabled then color else Theme.Stone
-			face.BackgroundColor3 = shown
-			lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.6)
-			rim.Color = shown:Lerp(Theme.OnColor, 0.28)
+			paint(if enabled then color else Theme.Idle)
 		end,
 		SetFocus = function(focused: boolean)
 			focus.Enabled = focused
@@ -370,6 +453,17 @@ function Kit.Arrow(parent: Instance, zIndex: number): Frame
 		end
 	end
 	return arrow
+end
+
+-- A dark line round letters, so that they read on wood and on the world.
+function Kit.Outline(label: TextLabel, thickness: number?): UIStroke
+	return Kit.new("UIStroke", {
+		Name = "Outline",
+		Color = Theme.Shade,
+		Thickness = thickness or 2,
+		ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+		Parent = label,
+	})
 end
 
 -- A quick swell, for numbers and cards that just changed.

@@ -17,6 +17,13 @@ return function(h)
 		check(CityLand.ShowsWayIn(state, false), "and comes back")
 	end)
 
+	test("it rests while the people ask for something outside", function()
+		local state = KingdomSim.new(7, "Test")
+		state.Request = { Id = 2, Kind = "FirstHouse", Progress = 0 }
+		check(not CityLand.ShowsWayIn(state, false), "a house in the sun is not inside")
+		state.Request = { Id = 1, Kind = "FirstDig", Progress = 0 }
+	end)
+
 	test("it is over once the first house stands", function()
 		local state = KingdomSim.new(7, "Test")
 		state.Buildings = { house(0.5) }

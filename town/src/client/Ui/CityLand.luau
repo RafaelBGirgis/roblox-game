@@ -9,6 +9,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 
 type State = KingdomTypes.KingdomState
@@ -160,9 +161,15 @@ function CityLand.IsLearning(state: State): boolean
 end
 
 -- Whether the hint at the key "Inside" is still needed: the first house stands in a cave its player dug, so whoever has
--- one knows the way in. `doorOffered`: "Go down" shows at the stair to the Deep, right where the hint is, and goes first.
+-- one knows the way in. It rests while the people ask for something outside. `doorOffered`: "Go down" shows at the stair to
+-- the Deep, right where the hint is, and goes first.
 function CityLand.ShowsWayIn(state: State, doorOffered: boolean): boolean
 	if doorOffered or not CityLand.IsLearning(state) then
+		return false
+	end
+	-- What the people ask for now may be outside: then the way in would lead astray
+	local asked = if state.Request then KingdomRequestConfig[state.Request.Kind] else nil
+	if asked and asked.Grid and not CityLand.IsRock(asked.Grid) then
 		return false
 	end
 	for _, building in state.Buildings do

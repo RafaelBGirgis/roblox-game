@@ -105,9 +105,12 @@ type Dock = { Slots: { Rect }, Map: Rect, Inside: Rect, Outside: Rect }
 local DOCK_GAP = 6
 local DOCK_LEAST = 46 -- narrower keys can't hold their word
 
-local function dockRow(from: number, to: number, bottom: number, touch: boolean, most: number, last: Rect?): Dock?
+local function dockRow(from: number, to: number, bottom: number, small: boolean, most: number, last: Rect?): Dock?
 	local room = to - from
-	local main = if touch then 1 else 1.35 -- the two ways into the town are wider where there is room
+	local main = if small then 1.18 else 1.3 -- the two ways into the town are larger
+	if small and (room - DOCK_GAP * 6) / (5 + main * 2) < DOCK_LEAST then
+		main = 1
+	end
 	local seven = (room - DOCK_GAP * 6) / (5 + main * 2)
 	local five = (room - DOCK_GAP * 4) / (3 + main * 2)
 	local all = seven >= DOCK_LEAST
@@ -116,12 +119,15 @@ local function dockRow(from: number, to: number, bottom: number, touch: boolean,
 	end
 	local each = math.floor(math.min(if all then seven else five, most))
 	local wide = math.floor(each * main)
-	local high = math.clamp(each, 50, 60)
+	-- A round picture, its word across the lower edge
+	local high = if small then math.clamp(each + 6, 50, 62) else each + 8
+	local mainHigh = if small then math.clamp(wide + 6, high, high + 10) else wide + 8
 	local count = if all then 7 else 5
 	local x = math.floor((from + to - each * (count - 2) - wide * 2 - DOCK_GAP * (count - 1)) / 2)
 	local y = bottom - high
 	local function take(w: number): Rect
-		local at = rect(x, y, w, high)
+		local tall = if w > each then mainHigh else high
+		local at = rect(x, bottom - tall, w, tall)
 		x += w + DOCK_GAP
 		return at
 	end
@@ -135,7 +141,7 @@ local function dockRow(from: number, to: number, bottom: number, touch: boolean,
 	if all then
 		return { Slots = { first, second, take(each), list[4] }, Map = map, Inside = inside, Outside = outside }
 	end
-	local over = last or rect(to - each, y, each, high)
+	local over = last or rect(to - each, bottom - mainHigh, each, high)
 	local right = over.X + over.W
 	local top = over.Y - 8 - high
 	return {
@@ -153,7 +159,8 @@ end
 
 local function dock(w: number, h: number, touch: boolean): Dock
 	if not touch then
-		return dockRow(EDGE, w - EDGE, h - 14, false, 78, nil) :: Dock
+		local low = h < 430
+		return dockRow(EDGE, w - EDGE, h - EDGE, low, if low then 62 else 82, nil) :: Dock
 	end
 	local stick, jump = thumbs(w, h)
 	local most = if math.min(w, h) <= 500 then 62 else 74
@@ -175,35 +182,38 @@ end
 function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): Hud
 	local short = isShort(w, h)
 	local oneRow = w >= 540
-	-- The corners: who lives here at the left, what is not the town itself at the right
-	local tall = if oneRow and not short then 54 else ROW
-	local people = rect(EDGE, EDGE, if w < 640 then 118 else 146, tall)
+	local wide = w >= 1180 and not short
+	-- The corners: the banner of those who live here at the left, what is not the town itself at the right
+	local people = if short
+		then rect(EDGE, EDGE - 2, 78, 88)
+		elseif oneRow then rect(EDGE, EDGE - 2, 108, 116)
+		else rect(EDGE, EDGE - 2, 78, 88)
+	local left = people.X + people.W + GAP
 	local settings = rect(w - EDGE - ROW, EDGE, ROW, ROW)
 	local book = rect(settings.X - GAP - ROW, EDGE, ROW, ROW)
 	local crown = rect(book.X - GAP - ROW, EDGE, ROW, ROW)
 	local until_ = if castle then crown.X - GAP else book.X - GAP
-	local goods: Rect
-	local below = EDGE + tall + GAP
-	if oneRow then
-		local from = people.X + people.W + GAP
-		local width = math.min(until_ - from, 560)
-		-- In the middle of the screen where that is free
-		goods = rect(math.clamp((w - width) / 2, from, until_ - width), EDGE, width, ROW)
-	else
-		goods = rect(EDGE, below, w - EDGE * 2, ROW)
-		below += ROW + GAP
-	end
-
-	local requestH = 56
+	local below = EDGE + ROW + GAP
+	local requestH = if short then 58 else 64
 	local request: Rect
-	if short then
-		request = rect(EDGE, below, math.min(286, w / 2 - 74), requestH)
+	local goods: Rect
+	if wide then
+		-- What the town writes hangs beside its banner, and the goods in the middle of the screen
+		request = rect(left, EDGE, 296, requestH)
+		local from = request.X + request.W + GAP * 2
+		local width = math.min(until_ - from, 560)
+		goods = rect(math.clamp((w - width) / 2, from, until_ - width), EDGE, width, ROW + 4)
 	elseif oneRow then
-		request = rect(EDGE, below, math.min(320, w / 2 - 90), requestH + 2)
+		goods = rect(left, EDGE, math.min(until_ - left, 560), ROW)
+		request = rect(left, below, math.min(320, w / 2 - 52 - left), requestH)
 	else
-		request = rect(EDGE, below, w - EDGE * 2, requestH)
+		goods = rect(left, below, w - EDGE - left, ROW)
+		request = rect(EDGE, people.Y + people.H + GAP + 6, w - EDGE * 2, 58)
 	end
 	local warning = rect(request.X, request.Y + request.H + GAP, request.W, ROW)
+	if short then
+		warning.X, warning.W = EDGE, request.X + request.W - EDGE
+	end
 
 	local stick: Rect?, jump: Rect? = nil, nil
 	if touch then
@@ -221,9 +231,9 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		toasts = rect(w - EDGE - width, below, width, if short and h < 340 then 34 else 74)
 	end
 	local banner = if short
-		then rect(EDGE, below, request.W, 106)
-		elseif oneRow then rect(EDGE, below, math.min(400, w - 32), 106)
-		else rect(EDGE, below, request.W, 106)
+		then rect(EDGE, below, request.X + request.W - EDGE, 106)
+		elseif oneRow then rect(left, below, math.min(400, w - 32 - left), 106)
+		else rect(EDGE, request.Y, request.W, 106)
 
 	local top = foot.Inside.Y
 	for _, key in foot.Slots do
@@ -231,7 +241,8 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	end
 	local markerLeft = if short then request.X + request.W + 14 else 14
 	local markerTop = if short then below else warning.Y + warning.H + 8
-	local middle = rect(w / 2 - 55, below, 110, foot.Inside.Y - below - 4)
+	local half = if short then 45 else 50
+	local middle = rect(w / 2 - half, below, half * 2, foot.Inside.Y - below - 4)
 	if not oneRow then
 		middle.Y = warning.Y + warning.H + 80
 		middle.H = math.max(60, h - 200 - middle.Y)
@@ -241,7 +252,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 	return {
 		People = people,
 		Goods = goods,
-		GoodsShown = goodsShown(goods.W, if goods.W < 340 then 56 else 66),
+		GoodsShown = goodsShown(goods.W - 30, if goods.W < 340 then 56 else 78),
 		Castle = crown,
 		Book = book,
 		Settings = settings,

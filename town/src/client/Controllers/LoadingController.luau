@@ -1,6 +1,7 @@
 --!strict
 -- A cover over the whole screen at the start, until the golem is of stone, the cave has its rock and the meadow stands
 -- around it. Without it a new player looks at a ladder and a crystal floating in the air.
+local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -137,7 +138,17 @@ local function lookAtSky(): () -> ()
 	end
 end
 
+-- Words measured before their font has arrived get the wrong width, so the fonts come in behind the cover.
+local function fetchFonts()
+	local samples = {}
+	for _, font in { Theme.Title, Theme.Heading, Theme.Body } do
+		table.insert(samples, Kit.new("TextLabel", { FontFace = font, Text = "Town" }))
+	end
+	pcall(ContentProvider.PreloadAsync, ContentProvider, samples)
+end
+
 function LoadingController.Start()
+	task.spawn(fetchFonts)
 	local began = os.clock()
 	local lookBack = lookAtSky()
 	local full = 0

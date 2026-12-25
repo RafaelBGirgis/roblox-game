@@ -26,7 +26,8 @@ end
 function MapParts.Key(root: Frame, onPress: () -> ())
 	local key = Kit.Key({
 		Name = "MapKey",
-		Icon = "Map", -- not one of Ui/Icons: drawn below
+		Icon = "Map",
+		Token = "Slice",
 		IconSize = 26,
 		Text = "Map",
 		TextSize = 13,
@@ -34,33 +35,6 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		Color = Theme.Stone,
 		Parent = root,
 	}, onPress)
-	local icon = key.Icon :: Frame
-	for index = 0, 2 do
-		Kit.new("Frame", {
-			BackgroundColor3 = if index == 1 then Theme.Edge else Theme.OnColor,
-			Position = UDim2.fromScale(0.02 + index * 0.32, if index == 1 then 0.18 else 0.08),
-			Size = UDim2.fromScale(0.32, 0.74),
-			Parent = icon,
-		})
-	end
-	for _, dot in { { 0.14, 0.6 }, { 0.34, 0.46 }, { 0.54, 0.5 } } do
-		local step = Kit.new("Frame", {
-			BackgroundColor3 = Theme.Shade,
-			Position = UDim2.fromScale(dot[1], dot[2]),
-			Size = UDim2.fromScale(0.12, 0.12),
-			ZIndex = 2,
-			Parent = icon,
-		})
-		Kit.Corner(step, 4)
-	end
-	local goal = Kit.new("Frame", {
-		BackgroundColor3 = Theme.Persimmon,
-		Position = UDim2.fromScale(0.68, 0.18),
-		Size = UDim2.fromScale(0.26, 0.26),
-		ZIndex = 2,
-		Parent = icon,
-	})
-	Kit.Corner(goal, 6)
 	local letter = Kit.Label({
 		Name = "Hint",
 		TextSize = 12,
@@ -79,7 +53,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		-- `hint`: the key on a keyboard or gamepad; nil on a phone
 		Apply = function(where: Layout.Rect, hint: string?)
 			Layout.Place(key.Root, where)
-			Pieces.FitTile(key, where.W)
+			Pieces.FitTile(key, where)
 			letter.Visible = hint ~= nil
 			letter.Text = hint or ""
 		end,

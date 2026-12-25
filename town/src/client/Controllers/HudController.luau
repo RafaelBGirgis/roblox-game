@@ -266,7 +266,7 @@ local function refresh()
 		relayout()
 	end
 	local tier = TownConfig.Kingdom.Tiers[state.Tier]
-	view.SetPeople(CityWords.People(state), CityWords.Beds(state), state.Mood, if tier then tier.Name else "Camp")
+	view.SetPeople(CityWords.People(state), CityWords.Beds(state), state.Mood)
 	view.SetGoods(CityWords.Bar(state, if layout then layout.GoodsShown else 4))
 	view.SetCastle(if castle then state.Castle.Rank else nil)
 	if battleKey then
@@ -661,6 +661,17 @@ end
 
 -- A short message: "Info", "Good" or "Bad".
 function HudController.Toast(text: string, tone: string)
+	local loading: any = controllers.LoadingController
+	if loading and loading.Open then
+		-- Nobody can read it behind the cover, and it may be about their saved town
+		task.spawn(function()
+			while loading.Open do
+				task.wait(0.5)
+			end
+			HudController.Toast(text, tone)
+		end)
+		return
+	end
 	local deep: any = controllers.DeepController
 	if view == nil or (deep and deep.IsDeep()) then
 		return -- down there DeepController shows what the server says

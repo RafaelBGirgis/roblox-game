@@ -91,6 +91,10 @@ function JuiceController.Play(name: string, place: Place?, loudness: number?)
 	if place then
 		Puffs.Burst(place.At, place.Size, (moment.Dust or 0) * share, (moment.Sparks or 0) * share, nil, moment.Color)
 	end
+	local map: any, hud: any = controllers.MapController, controllers.HudController
+	if (map and map.IsOpen()) or (hud and hud.IsSheetOpen()) then
+		return -- paper flying over a page is only in the way
+	end
 	if moment.Confetti then
 		Scraps.Throw(math.ceil(moment.Confetti * share), false)
 	end

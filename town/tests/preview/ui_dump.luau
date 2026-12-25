@@ -24,11 +24,24 @@ return function(Stub)
 			node.ts = object.TextSize
 			node.tc = color(object.TextColor3)
 			node.to = 1 - object.TextTransparency
-			node.f = if string.find(object.FontFace.Family, "Merriweather") then "h" else "b"
+			node.f = if string.find(object.FontFace.Family, "Merriweather")
+				then "h"
+				elseif string.find(object.FontFace.Family, "Grenze") then "g"
+				else "b"
 			node.x = object.TextXAlignment.Name
 			node.y = object.TextYAlignment.Name
 			node.w = object.TextWrapped
 			node.l = object.LineHeight
+		end
+		if object:IsA("ImageLabel") and object:GetAttribute("Picture") then
+			local at, part, cut = object.ImageRectOffset, object.ImageRectSize, object.SliceCenter
+			node.i = {
+				sheet = string.split(object:GetAttribute("Picture"), " ")[1],
+				at = { at.X, at.Y, part.X, part.Y },
+				cut = if object.ScaleType.Name == "Slice" then { cut.Min.X, cut.Min.Y, cut.Max.X, cut.Max.Y } else nil,
+				scale = object.SliceScale,
+				tint = color(object.ImageColor3),
+			}
 		end
 		if object:IsA("ScrollingFrame") then
 			node.clip = true
@@ -46,6 +59,8 @@ return function(Stub)
 				node.k = { child.CornerRadius.Scale, child.CornerRadius.Offset }
 			elseif child.ClassName == "UIGradient" then
 				node.g = true
+			elseif child.ClassName == "UIStroke" and child.ApplyStrokeMode.Name == "Contextual" then
+				node.ol = { child.Thickness, color(child.Color) }
 			elseif child.ClassName == "UIStroke" and child.Enabled ~= false then
 				node.st = { child.Thickness, color(child.Color) }
 			end

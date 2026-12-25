@@ -638,7 +638,8 @@ function BattleView.new(root: Frame, actions: Actions)
 				one.Name.TextColor3 = if entry.Down then Theme.TextSoft else Theme.Text
 				one.Bar.Set(entry.Share)
 				one.Edge.Color = if entry.Target then Theme.Persimmon else Theme.Edge
-				one.Edge.Thickness = if entry.Target then 3 else 2
+				one.Edge.Thickness = 3
+				one.Edge.Enabled = entry.Target == true
 				one.Point.Visible = entry.Target
 			end
 		end

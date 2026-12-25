@@ -9,6 +9,7 @@ local Kit = require(script.Parent.Kit)
 local Layout = require(script.Parent.Layout)
 local MomentView = require(script.Parent.MomentView)
 local Pieces = require(script.Parent.Pieces)
+local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 
 export type Tone = "Info" | "Good" | "Bad"
@@ -34,6 +35,7 @@ export type Slot = {
 	Pulse: () -> (),
 }
 
+local SEAL = 42 -- of wax, on the letter
 local SLOT = 34 -- height of a toast
 local TONES: { [string]: { Back: Color3, Text: Color3, Icon: string } } = {
 	Info = { Back = Theme.Slate, Text = Theme.Text, Icon = "Check" },
@@ -50,42 +52,41 @@ function CityHud.new(root: Frame, actions: Actions)
 	local fighting, celebrating = false, false
 	local hasRequest, hasCastle = false, false
 
-	-- The crest: how many live here, for how many beds, how happy. The line at its foot fills up until something new opens
-	local people = Kit.Panel({ Name = "People", Parent = root })
-	local face = Kit.Icon("Fine", {
-		Name = "Face",
-		Position = UDim2.new(0, 7, 0.5, -17),
-		Size = UDim2.fromOffset(30, 30),
-		Parent = people,
-	})
+	-- The town's banner: how many live here, for how many beds, how happy. Its line fills up until something new opens
+	local people = Kit.Panel({ Name = "People", Piece = "Banner", BackgroundColor3 = Theme.Berry, Parent = root })
 	local count = Kit.Label({
 		Name = "Count",
 		Heading = true,
-		TextSize = 18,
-		Position = UDim2.new(0, 44, 0.5, -20),
-		Size = UDim2.new(1, -46, 0, 20),
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = people,
 	})
+	Kit.Outline(count, 2)
 	local tier = Kit.Label({
 		Name = "Tier",
-		TextSize = 12,
-		TextColor3 = Theme.TextSoft,
-		Position = UDim2.new(0, 44, 0.5, 0),
-		Size = UDim2.new(1, -46, 0, 14),
+		TextColor3 = Theme.OnColor,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = people,
 	})
-	local growth = Kit.Bar({
-		Name = "Growth",
-		Position = UDim2.new(0, 7, 1, -7),
-		Size = UDim2.new(1, -14, 0, 4),
-		Parent = people,
-	}, Theme.Rune)
+	local growth = Kit.Bar({ Name = "Growth", BackgroundColor3 = Theme.Shade, Parent = people }, Theme.Accent)
+	local face = Kit.Icon("Fine", { Name = "Face", AnchorPoint = Vector2.new(0.5, 0), Parent = people })
+	local function fitBanner(where: Layout.Rect)
+		Layout.Place(people, where)
+		local h = where.H
+		count.TextSize = math.round(h * 0.27)
+		count.Position, count.Size = UDim2.fromScale(0, 0.13), UDim2.fromScale(1, 0.26)
+		tier.TextSize = if h < 100 then 11 else 14
+		tier.Position, tier.Size = UDim2.fromScale(0, 0.39), UDim2.fromScale(1, 0.15)
+		growth.Root.Position, growth.Root.Size = UDim2.fromScale(0.22, 0.56), UDim2.new(0.56, 0, 0, 4)
+		face.Position = UDim2.fromScale(0.5, 0.63)
+		face.Size = UDim2.fromOffset(math.round(h * 0.21), math.round(h * 0.21))
+	end
 	Pieces.Touch(people, "Open", actions.People)
 
 	local goods = Pieces.GoodsBar(root, actions.Goods)
 
 	local castle =
-		Kit.Key({ Name = "Castle", Icon = "Castle", IconSize = 28, Color = Theme.Stone, Parent = root }, actions.Castle)
+		Kit.Key({ Name = "Castle", Icon = "Castle", IconSize = 40, Bare = true, Parent = root }, actions.Castle)
 	local rank = Kit.Label({
 		Name = "Rank",
 		Heading = true,
@@ -100,50 +101,50 @@ function CityHud.new(root: Frame, actions: Actions)
 		Parent = castle.Root,
 	})
 	Kit.Corner(rank, 9)
-	local book =
-		Kit.Key({ Name = "Book", Icon = "Book", IconSize = 26, Color = Theme.Stone, Parent = root }, actions.Book)
+	local book = Kit.Key({ Name = "Book", Icon = "Book", IconSize = 40, Bare = true, Parent = root }, actions.Book)
 	local dot = BookView.Dot(book.Root)
-	local settings = Kit.Key(
-		{ Name = "Settings", Icon = "Gear", IconSize = 26, Color = Theme.Stone, Parent = root },
-		actions.Settings
-	)
+	local settings =
+		Kit.Key({ Name = "Settings", Icon = "Gear", IconSize = 38, Bare = true, Parent = root }, actions.Settings)
 
-	-- What the town asks for. The whole plate leads there
-	local request = Kit.Panel({ Name = "Request", Visible = false, Parent = root })
-	Kit.Icon("People", {
-		Position = UDim2.new(0, 7, 0.5, -15),
-		Size = UDim2.fromOffset(30, 30),
-		Parent = request,
-	})
+	-- What the town asks for: a letter. All of it leads there, and the seal says so
+	local request =
+		Kit.Panel({ Name = "Request", Piece = "Note", BackgroundColor3 = Theme.Paper, Visible = false, Parent = root })
 	local words = Kit.Label({
 		Name = "Words",
 		TextSize = 14,
 		TextWrapped = true,
 		LineHeight = 0.95,
+		TextColor3 = Theme.Ink,
 		Parent = request,
 	})
-	local progress = Kit.Bar({ Name = "Progress", Parent = request }, Theme.Honey)
+	local progress = Kit.Bar({ Name = "Progress", BackgroundColor3 = Theme.InkSoft, Parent = request }, Theme.Persimmon)
 	local counted = Kit.Label({
 		Name = "Counted",
 		Heading = true,
-		TextSize = 12,
-		TextColor3 = Theme.Accent,
+		TextSize = 14,
+		TextColor3 = Theme.Ink,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.fromOffset(60, 15),
+		Size = UDim2.fromOffset(60, 16),
 		Visible = false,
 		Parent = request,
 	})
-	local go = Kit.new("Frame", {
+	local go = Kit.Box({
 		Name = "Go",
-		BackgroundColor3 = Theme.Persimmon,
-		Position = UDim2.new(1, -28, 0, 0),
-		Size = UDim2.new(0, 28, 1, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -7, 0.5, 0),
+		Size = UDim2.fromOffset(SEAL, SEAL),
 		Parent = request,
 	})
-	Kit.Corner(go)
-	Kit.Icon("Onward", {
-		Position = UDim2.new(0.5, -8, 0.5, -8),
-		Size = UDim2.fromOffset(16, 16),
+	if Skin.Has("Piece", "Seal") then
+		Skin.Back(go, "Seal", 0)
+	else
+		go.BackgroundTransparency, go.BackgroundColor3 = 0, Theme.Berry
+		Kit.Corner(go, SEAL / 2)
+	end
+	local sign = Kit.Icon("Onward", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.52, 0.5),
+		Size = UDim2.fromScale(0.36, 0.36),
 		Parent = go,
 	})
 	local show = Pieces.Touch(request, "Show", actions.Request)
@@ -205,7 +206,14 @@ function CityHud.new(root: Frame, actions: Actions)
 	local moments = MomentView.new(root)
 
 	-- Into the golem, and onto it: always there, side by side, in the middle of the row at the foot
-	local function tile(name: string, icon: string, text: string, color: Color3, press: () -> ()): Kit.Key
+	local function tile(
+		name: string,
+		icon: string,
+		text: string,
+		color: Color3,
+		press: () -> (),
+		base: string?
+	): Kit.Key
 		local key = Kit.Key({
 			Name = name,
 			Icon = icon,
@@ -213,6 +221,7 @@ function CityHud.new(root: Frame, actions: Actions)
 			Text = text,
 			TextSize = 13,
 			Stack = true,
+			Token = base or "Slice",
 			Color = color,
 			Parent = root,
 		}, press)
@@ -231,8 +240,8 @@ function CityHud.new(root: Frame, actions: Actions)
 			Parent = key.Face,
 		})
 	end
-	local build = tile("Outside", "Shoulder", "Outside", Theme.Leaf, actions.Outside)
-	local inside = tile("Inside", "Caves", "Inside", Theme.Persimmon, actions.Inside)
+	local build = tile("Outside", "Shoulder", "Outside", Theme.Leaf, actions.Outside, "Round")
+	local inside = tile("Inside", "Caves", "Inside", Theme.Persimmon, actions.Inside, "Round")
 	local buildHint, insideHint = letter(build), letter(inside)
 	local wayIn = false -- until the player knows the way, the key glows
 	local hero = false -- the player walks inside as the hero
@@ -282,7 +291,7 @@ function CityHud.new(root: Frame, actions: Actions)
 
 	function view.Apply(new: CityLayout.Hud, touch: boolean, buildKey: string, insideKey: string)
 		layout = new
-		Layout.Place(people, new.People)
+		fitBanner(new.People)
 		goods.Apply(new.Goods, new.GoodsShown)
 		Layout.Place(castle.Root, new.Castle)
 		Layout.Place(book.Root, new.Book)
@@ -291,12 +300,12 @@ function CityHud.new(root: Frame, actions: Actions)
 		Layout.Place(warning, new.Warning)
 		Layout.Place(build.Root, new.Build)
 		Layout.Place(inside.Root, new.Inside)
-		Pieces.FitTile(build, new.Build.W)
-		Pieces.FitTile(inside, new.Inside.W)
+		Pieces.FitTile(build, new.Build)
+		Pieces.FitTile(inside, new.Inside)
 		for _, entry in added do
-			Pieces.FitTile(entry.Key, new.Slots[1].W)
+			Pieces.FitTile(entry.Key, new.Slots[1])
 		end
-		words.TextSize = if new.Request.W > 260 then 14 else 13
+		words.TextSize = if new.Request.W > 260 then 15 else 13
 		buildHint.Text, insideHint.Text = buildKey, insideKey
 		buildHint.Visible, insideHint.Visible = not touch, not touch
 		refresh()
@@ -317,15 +326,17 @@ function CityHud.new(root: Frame, actions: Actions)
 		refresh()
 	end
 
-	function view.SetPeople(living: number, beds: number, mood: number, name: string)
-		local text = `{living}/{beds}`
+	function view.SetPeople(living: number, beds: number, mood: number)
+		local text = CityWords.Number(living)
 		if count.Text ~= text and count.Text ~= "" then
 			Kit.Bump(people)
 		end
 		count.Text = text
-		count.TextSize = if #text > 6 then 15 else 18
-		count.TextColor3 = if living >= beds then Theme.Accent else Theme.Text
-		tier.Text = if beds == 0 then "No homes" elseif living >= beds then "Full up!" else name
+		count.TextColor3 = if living >= beds then Theme.Accent else Theme.OnColor
+		tier.Text = if beds == 0
+			then "no homes"
+			elseif living >= beds then "full up!"
+			else `of {CityWords.Number(beds)} beds`
 		Icons.Draw(face, if mood >= 0.6 then "Happy" elseif mood >= 0.3 then "Fine" else "Sad")
 	end
 
@@ -347,22 +358,22 @@ function CityHud.new(root: Frame, actions: Actions)
 		counted.Visible = numbers ~= nil
 		counted.Text = numbers or ""
 		show.Visible, go.Visible = shows, shows
-		local right = if shows then 34 else 8
+		local left, right = 16, if shows then SEAL + 12 else 14
 		local tag = if numbers then 62 else 0
 		local bar = share > 0 or numbers ~= nil
 		progress.Root.Visible = bar
-		words.Position = UDim2.fromOffset(44, 3)
-		words.Size = UDim2.new(1, -44 - right, 1, if bar then -20 else -6)
-		progress.Root.Position = UDim2.new(0, 44, 1, -12)
-		progress.Root.Size = UDim2.new(1, -44 - right - tag, 0, 6)
-		counted.Position = UDim2.new(1, -right - 60, 1, -17)
+		words.Position = UDim2.fromOffset(left, 6)
+		words.Size = UDim2.new(1, -left - right, 1, if bar then -26 else -12)
+		progress.Root.Position = UDim2.new(0, left, 1, -15)
+		progress.Root.Size = UDim2.new(1, -left - right - tag, 0, 5)
+		counted.Position = UDim2.new(1, -right - 60, 1, -21)
 		if text then
 			if words.Text ~= text then
 				Kit.Bump(request, 0.04)
 			end
 			words.Text = text
-			request.BackgroundColor3 = if done then Theme.GoodWash else Theme.Slate
-			progress.Set(share, if done then Theme.Leaf else Theme.Honey)
+			Icons.Draw(sign, if done then "Check" else "Onward")
+			progress.Set(share, if done then Theme.Leaf else Theme.Persimmon)
 		end
 		refresh()
 	end
@@ -423,7 +434,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		end
 		local key = tile(id, icon, text, color, press)
 		if layout then
-			Pieces.FitTile(key, layout.Slots[1].W)
+			Pieces.FitTile(key, layout.Slots[1])
 		end
 		local entry: Added = { Id = id, Order = order, Visible = true, Key = key, Dot = BookView.Dot(key.Root) }
 		table.insert(added, entry)

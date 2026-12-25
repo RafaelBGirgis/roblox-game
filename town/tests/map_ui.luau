@@ -231,7 +231,7 @@ check(find("TownMapKey", "Region") == nil, "nobody walks into the place where th
 
 -- Nothing found yet: all stones grey, and no riddles
 Controller.Open()
-check(Controller.IsOpen() and not hasKey(), "did not open")
+check(Controller.IsOpen() and hasKey(), "did not open, or the key does not wait under it like the others")
 check(string.find(text("CardText"), "tall stone"), "no hint what to look for")
 tap("WayElderwood")
 check(text("CardName") == "Not found yet" and find("TownMap", "Go") == nil, "a stone nobody has found")
@@ -642,45 +642,7 @@ local SIZES = {
 	{ 1422, 800 },
 }
 local shots = {}
-local function color(c)
-	return `rgb({math.round(c.R * 255)},{math.round(c.G * 255)},{math.round(c.B * 255)})`
-end
-local function dump(object)
-	local size, position, anchor = object.Size, object.Position, object.AnchorPoint
-	local node: any = {
-		n = object.Name,
-		c = object.ClassName,
-		s = { size.X.Scale, size.X.Offset, size.Y.Scale, size.Y.Offset },
-		p = { position.X.Scale, position.X.Offset, position.Y.Scale, position.Y.Offset },
-		a = { anchor.X, anchor.Y },
-		z = object.ZIndex,
-		r = object.Rotation,
-		b = color(object.BackgroundColor3),
-		o = 1 - object.BackgroundTransparency,
-		clip = object.ClipsDescendants or nil,
-		kids = {},
-	}
-	local isText = object:IsA("TextLabel") and object.Text ~= ""
-	if isText then
-		node.t, node.ts, node.tc = object.Text, object.TextSize, color(object.TextColor3)
-		node.to = 1 - object.TextTransparency
-		node.f = if string.find(object.FontFace.Family, "Merriweather") then "h" else "b"
-		node.x, node.y = object.TextXAlignment.Name, object.TextYAlignment.Name
-		node.w, node.l = object.TextWrapped, object.LineHeight
-	end
-	for _, child in object:GetChildren() do
-		if child:IsA("GuiObject") then
-			if child.Visible then
-				table.insert(node.kids, dump(child))
-			end
-		elseif child.ClassName == "UICorner" then
-			node.k = { child.CornerRadius.Scale, child.CornerRadius.Offset }
-		elseif child.ClassName == "UIStroke" and child.Enabled ~= false then
-			node[if isText then "halo" else "st"] = { child.Thickness, color(child.Color) }
-		end
-	end
-	return node
-end
+local dump = require("./preview/ui_dump")(Stub)
 local function shoot(name: string, mount: string)
 	if out then
 		table.insert(shots, { name = name, w = W, h = H, scene = "walk", root = dump(mounts[mount].Root) })

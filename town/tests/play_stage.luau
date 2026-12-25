@@ -6,6 +6,7 @@ local modules = {
 	["@lune/process"] = require("@lune/process"),
 	["@lune/roblox"] = require("@lune/roblox"),
 	["@lune/task"] = require("@lune/task"),
+	["./pictures"] = require("./pictures"),
 	["./ui_stub"] = require("./ui_stub"),
 	["./ui_state"] = require("./ui_state"),
 }

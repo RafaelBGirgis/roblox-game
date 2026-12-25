@@ -1389,7 +1389,7 @@ return function(h)
 		old.Culture.Rain = 90
 		old.Discoveries.OldBoot = true
 		old.Residents = { "Pim", "Bram" }
-		old.Golem = "Slate"
+		old.Golem = "Slate";
 		(old :: any).Festivals = { RainDance = 2 } -- there were festivals once
 		table.insert(
 			old.Buildings,

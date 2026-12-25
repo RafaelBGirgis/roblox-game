@@ -1,7 +1,7 @@
 -- Plays the expedition screen without Roblox: the real controller, view and rules against a pretend server, on phones,
 -- tablets and monitors. Checks that every key can be hit and nothing covers anything else.
 --   lune run tests/expedition_ui.luau              # the checks
---   lune run tests/expedition_ui.luau /tmp/exped   # and every page as JSON for tests/preview/expedition.mjs
+--   lune run tests/expedition_ui.luau /tmp/exped   # and every page as JSON for tests/preview/ui.mjs
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -278,6 +278,6 @@ end)
 
 if out then
 	fs.writeDir(out)
-	fs.writeFile(`{out}/expedition.json`, serde.encode("json", Fake.Pages))
+	fs.writeFile(`{out}/screens.json`, serde.encode("json", Fake.Pages))
 end
 print(`expedition screen: all checks passed on {#SCREENS} screens`)

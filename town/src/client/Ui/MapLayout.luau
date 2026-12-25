@@ -155,7 +155,12 @@ function MapLayout.Region(w: number, h: number, touch: boolean): Rect
 	local from, to = hud.Request.X + hud.Request.W + 6, hud.Toasts.X - 6
 	if w >= 540 and (h < CityLayout.Low or to - from >= 280) then
 		local width = math.min(to - from, 420)
-		return rect(math.clamp((w - width) / 2, from, to - width), hud.Request.Y, width, 64)
+		return rect(
+			math.clamp((w - width) / 2, from, to - width),
+			math.max(hud.Request.Y, hud.Goods.Y + hud.Goods.H + 6),
+			width,
+			64
+		)
 	end
 	-- Under all that stands at the top
 	local y = math.max(hud.Toasts.Y + hud.Toasts.H, hud.Warning.Y + hud.Warning.H) + 4

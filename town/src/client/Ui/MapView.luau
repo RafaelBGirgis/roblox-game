@@ -93,7 +93,7 @@ function MapView.new(root: Frame, actions: Actions)
 	end)
 	Kit.Dim(shade, 0.45)
 	local panel = Kit.Panel({ Name = "Panel", Carved = true, Active = true, Parent = shade })
-	local title = Kit.Label({ Name = "Title", Heading = true, Text = "Map", TextSize = 23, Parent = panel })
+	local title = Kit.Label({ Name = "Title", Heading = "Title", Text = "Map", TextSize = 26, Parent = panel })
 	local sub = Kit.Label({
 		Name = "Sub",
 		TextSize = 13,
