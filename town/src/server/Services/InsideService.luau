@@ -54,11 +54,14 @@ local function facts(player: Player): InsideRules.Facts
 	}
 end
 
--- The ground a hero begins on, in the world, looking into the room it stands before
+-- The ground a hero begins on, in the world, looking into the room it stands before, or at the heart of a cavern
 local function startOf(state: KingdomTypes.KingdomState, slot: number): CFrame
-	local grid, start = Inside.Start(state)
+	local grid, start, look = Inside.Start(state)
 	local low, high = Inside.Room(grid)
 	local at = Inside.Origin(slot) + start
+	if look and (look - start).Magnitude > 0.1 then
+		return CFrame.lookAt(at, Inside.Origin(slot) + look)
+	end
 	local ahead = if (low.Z + high.Z) / 2 >= start.Z then 1 else -1
 	return CFrame.lookAt(at, at + Vector3.new(0, 0, ahead))
 end
