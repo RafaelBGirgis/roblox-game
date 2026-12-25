@@ -22,7 +22,9 @@ local StyleConfig = require(Shared.Config.StyleConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Kit = require(script.Parent.Parent.Town.Kit)
+local Meshed = require(script.Parent.Models.Meshed)
 local PeopleFigure = require(script.Parent.PeopleFigure)
+local StreetProps = require(script.Parent.StreetProps)
 local ThoughtBubbles = require(script.Parent.ThoughtBubbles)
 local Walks = require(script.Parent.Walks)
 
@@ -54,6 +56,7 @@ type Person = {
 	Middle: number, -- units from the feet to the middle
 	Yaw: number,
 	ArmsUp: boolean,
+	Meshed: boolean, -- drawn with the figure from Blender
 	LastX: number,
 	LastZ: number,
 	PoseY: number, -- the last pose, so that whoever stands still costs nothing
@@ -100,6 +103,7 @@ type Crowd = {
 	Bubbles: { ThoughtBubbles.Bubble },
 	BubblesAt: number,
 	Parties: { [GridId]: { number } },
+	Street: StreetProps.Street?, -- what stands about, on the player's own golem
 	Focus: Vector3?, -- where the camera looks, in the world
 }
 
@@ -109,17 +113,21 @@ local PEOPLE = CityPeopleConfig
 local H = PEOPLE.Height
 local CELL = GridConfig.Cell
 local ARMS, LOAD = 4, 5 -- slots of a figure, after coat, head and hat
+local LEG_L, LEG_R, ARM_L, ARM_R = 2, 3, 4, 6 -- slots of a figure from Blender, after the body
+local LIMBS: { [string]: number } = { LegL = LEG_L, LegR = LEG_R, ArmL = ARM_L, ArmR = ARM_R }
 local WHITE = Color3.new(1, 1, 1)
 local at = Kit.At
 
 local crowds: { [number]: Crowd } = {}
 local quality: CityPeopleConfig.Quality = PEOPLE.Quality.High
+local qualityName = "High"
 local folder: Instance? = nil
 local renderer: any = nil -- CityRenderer, if there is one: it knows which districts are drawn at all
 local asked: GridId? = nil -- the district the player is building in
 local random = Random.new()
 local dice: Walks.Dice = random :: any
 local frame = 0
+local redress = false -- meshes have arrived: those who are drawn with plain parts get dressed again
 local restock = false -- somebody has got or lost a part this frame, so the parts are shared out anew
 local spares: { PeopleFigure.Figure } = {}
 
@@ -152,6 +160,55 @@ local function hatOf(hat: string, h: number, up: (number) -> CFrame, color: Colo
 	return wear("Ball", Vector3.one * h * 0.52, up(0.79) * at(0, 0, h * 0.07), color, 3)
 end
 
+-- The wears of a model from Blender, `size` body units to its unit, its ground `down` under the figure's middle.
+local function meshWears(key: string, size: number, down: number, turn: CFrame, color: Color3): { [number]: Wear }?
+	local pieces = Meshed.Pieces(key)
+	if pieces == nil then
+		return nil
+	end
+	local base = CFrame.new(0, -down, 0) * turn
+	local wears: { [number]: Wear } = {}
+	for index, made in PeopleFigure.FromMeshes(pieces, size, base, color) do
+		local slot = if index == 1 then 1 else LIMBS[pieces[index].Piece.Name] or index
+		if slot == ARM_L or slot == ARM_R then
+			made.From = 3
+		end
+		wears[slot] = made
+	end
+	return wears
+end
+
+local function figureOf(person: Person, coat: Color3): (string, Color3)
+	local figures = PEOPLE.Figures
+	local dye = 1 + math.floor(Kit.Hash(person.Seed + 21) * 1000)
+	local rank, share = person.Rank, PEOPLE.CoatTint
+	if person.Role == "Soldier" then
+		return PEOPLE.SoldierFigures[rank], WHITE
+	elseif person.Role == "Traveller" then
+		rank = "Traveller"
+	elseif person.Role == "Resident" and person.Resident then
+		local resident = ResidentConfig[person.Resident]
+		rank = PEOPLE.ResidentFigures[resident.Hat] or rank
+		share = PEOPLE.ResidentTint
+	end
+	local figure = figures[rank]
+	local variant = if person.Role == "Child" then figure.Child else 1 + dye % figure.Grown
+	return `{figure.Kind}{variant}`, WHITE:Lerp(coat, share)
+end
+
+local function dressMeshed(person: Person, coat: Color3): boolean
+	local key, color = figureOf(person, coat)
+	-- Children are modelled small already
+	local size = if person.Role == "Child" then H else H * person.Size
+	local wears = meshWears(key, size, person.Middle, CFrame.identity, color)
+	if wears == nil or wears[LEG_L] == nil or wears[LEG_R] == nil or wears[ARM_L] == nil then
+		return false
+	end
+	PeopleFigure.Dress(person.Figure, { wears[1], wears[LEG_L], wears[LEG_R], wears[ARM_L] })
+	PeopleFigure.Give(person.Figure, ARM_R, wears[ARM_R])
+	return true
+end
+
 local function dress(person: Person)
 	local h = H * person.Size
 	local middle = person.Middle
@@ -179,6 +236,12 @@ local function dress(person: Person)
 	elseif person.Role == "Child" then
 		coat = coat:Lerp(WHITE, 0.25)
 	end
+	person.ArmsUp = false
+	person.Meshed = dressMeshed(person, coat)
+	if person.Meshed then
+		return
+	end
+	PeopleFigure.Give(person.Figure, ARM_R, nil)
 	PeopleFigure.Dress(person.Figure, {
 		PeopleFigure.Upright(h * wide, h * long, up(long / 2), coat, 1),
 		wear("Ball", Vector3.one * h * 0.42, up(long + 0.16), pick(PEOPLE.Skins), 2),
@@ -187,7 +250,6 @@ local function dress(person: Person)
 		end, hatColor),
 		wear("Block", Vector3.new(h * (wide + 0.32), h * 0.13, h * 0.14), up(0.46), trim, 3),
 	})
-	person.ArmsUp = false
 end
 
 -- What they carry, by what the good looks like. On a deck on the head, in a low tunnel in front.
@@ -235,15 +297,16 @@ local function equip(person: Person, tool: string?, good: string?)
 	local h = H * person.Size
 	if good then
 		PeopleFigure.Give(person.Figure, LOAD, loadOf(person, good))
-	elseif tool then
+	elseif tool and not (person.Meshed and tool == "Spear" and person.Role == "Soldier") then
 		local made = TOOLS[tool]
 		local place = CFrame.new(h * 0.27, h * 0.5 - person.Middle, -h * 0.18)
 		PeopleFigure.Give(person.Figure, LOAD, wear("Block", made.Size * h, place, made.Color, made.From))
-	elseif person.Role == "Traveller" then
+	elseif person.Role == "Traveller" and not person.Meshed then
 		local size = Vector3.new(0.4, 0.42, 0.24) * h
 		local place = CFrame.new(0, h * 0.42 - person.Middle, h * 0.26)
 		PeopleFigure.Give(person.Figure, LOAD, wear("Block", size, place, PEOPLE.Traveller.Pack, 2))
 	else
+		-- Nothing to carry, or a figure from Blender, which has its weapon or its pack already
 		PeopleFigure.Give(person.Figure, LOAD, nil)
 	end
 end
@@ -263,6 +326,7 @@ local function dropFigure(figure: PeopleFigure.Figure)
 			sign:Destroy()
 		end
 		PeopleFigure.Give(figure, LOAD, nil)
+		PeopleFigure.Give(figure, ARM_R, nil)
 		table.insert(spares, figure)
 	else
 		PeopleFigure.Destroy(figure)
@@ -279,7 +343,18 @@ end
 local function addTrail(person: Person, cart: boolean, good: string?)
 	local figure = newFigure()
 	local h = H
-	if cart then
+	local cartWears = if cart then meshWears("Cart_1_1", h, h * 0.45, CFrame.Angles(0, math.pi / 2, 0), WHITE) else nil
+	local sheep = PEOPLE.Figures.Sheep
+	local sheepWears = if cart
+		then nil
+		else meshWears(`{sheep.Kind}{random:NextInteger(1, sheep.Grown)}`, h, h * 0.37, CFrame.identity, WHITE)
+	if cartWears then
+		local color = GoodsConfig[good or "Wood"].Color
+		local load = wear("Block", Vector3.new(0.32, 0.24, 0.46) * h, CFrame.new(0, h * 0.02, h * 0.05), color, 1)
+		PeopleFigure.Dress(figure, { cartWears[1], load })
+	elseif sheepWears then
+		PeopleFigure.Dress(figure, { sheepWears[1], sheepWears[2] })
+	elseif cart then
 		local load = Vector3.new(0.5, 0.34, 0.66) * h
 		PeopleFigure.Dress(figure, {
 			wear("Block", Vector3.new(h * 0.62, h * 0.14, h * 0.95), CFrame.new(0, -h * 0.1, 0), WOOD, 1),
@@ -515,6 +590,7 @@ local function newPerson(crowd: Crowd, id: GridId, graph: Walks.Graph, role: Rol
 		Middle = H * size / 2,
 		Yaw = 0,
 		ArmsUp = false,
+		Meshed = false,
 		LastX = 0,
 		LastZ = 0,
 		PoseY = math.huge,
@@ -1210,6 +1286,46 @@ end
 
 local TAU = 2 * math.pi
 
+-- Arms and legs of a figure from Blender. `arms` is the plain figure's bar over the head: its tilt sideways is what the
+-- arms wave. `step`: where they are in their walk, nil when they stand.
+local function bendLimbs(person: Person, arms: CFrame?, reach: boolean, swing: number?, step: number?)
+	local figure = person.Figure
+	if arms == nil and not reach and swing == nil and step == nil then
+		-- Whoever stands still costs nothing
+		if person.ArmsUp then
+			for _, slot in LIMBS do
+				PeopleFigure.Bend(figure, slot, nil)
+			end
+			person.ArmsUp = false
+		end
+		return
+	end
+	person.ArmsUp = true
+	local stride = if step then math.sin(step) * 0.6 else 0
+	PeopleFigure.Bend(figure, LEG_L, CFrame.Angles(stride, 0, 0))
+	PeopleFigure.Bend(figure, LEG_R, CFrame.Angles(-stride, 0, 0))
+	if figure.Look < 3 then
+		return
+	end
+	local left, right = CFrame.Angles(-stride, 0, 0), CFrame.Angles(stride, 0, 0)
+	if arms then
+		local _, _, wave = arms:ToEulerAnglesXYZ()
+		left = CFrame.Angles(0, 0, wave * 0.6) * CFrame.Angles(2.7, 0, 0)
+		right = left
+	elseif reach then
+		left = CFrame.Angles(1.15, 0, 0)
+		right = left
+	end
+	if person.Role == "Soldier" then
+		-- The spear is part of the arm: it stays upright until they thrust
+		right = if swing then CFrame.Angles(swing, 0, 0) else CFrame.identity
+	elseif swing then
+		right = CFrame.Angles(1.15 - swing * 0.5, 0, 0)
+	end
+	PeopleFigure.Bend(figure, ARM_L, left)
+	PeopleFigure.Bend(figure, ARM_R, right)
+end
+
 local function pose(crowd: Crowd, person: Person, activity: Walks.Activity, now: number, dt: number)
 	local w = person.Walker
 	local figure = person.Figure
@@ -1390,7 +1506,11 @@ local function pose(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 		person.PoseY, person.PoseTilt = poseY, tilt + lean
 		PeopleFigure.Move(figure, x, poseY, z, tilt, person.Yaw, lean)
 	end
-	if whole then
+	if person.Meshed then
+		if figure.Look >= 2 then
+			bendLimbs(person, arms, reach, swing, if walking then beat * 1.3 else nil)
+		end
+	elseif whole then
 		if arms then
 			PeopleFigure.Turn(figure, ARMS, CFrame.new(0, h * 0.86 - person.Middle, 0) * arms)
 			person.ArmsUp = true
@@ -1491,7 +1611,8 @@ local function shareParts(crowd: Crowd, parts: number, fullMost: number): number
 	return parts - spent
 end
 
-local function measure(crowd: Crowd)
+-- Where the camera looks, seen from every district in sight
+local function eyesOf(crowd: Crowd): { [GridId]: Vector3 }
 	local focus = crowd.Focus
 	local places: { [GridId]: Vector3 } = {}
 	for id, mount in crowd.Mounts do
@@ -1503,6 +1624,11 @@ local function measure(crowd: Crowd)
 			places[id] = place:PointToObjectSpace(focus) / crowd.Scale
 		end
 	end
+	return places
+end
+
+local function measure(crowd: Crowd)
+	local places = eyesOf(crowd)
 	for _, person in crowd.People do
 		local place = places[person.Grid]
 		local w = person.Walker
@@ -1548,6 +1674,9 @@ local function clear(crowd: Crowd)
 	end
 	crowd.Bubbles = {}
 	crowd.BubblesAt = 0
+	if crowd.Street then
+		StreetProps.Clear(crowd.Street)
+	end
 	crowd.Counts, crowd.Weights, crowd.Mounts, crowd.Fresh = {}, {}, {}, {}
 end
 
@@ -1881,6 +2010,19 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 	if #crowd.Trips > 0 then
 		runTrips(crowd, now)
 	end
+	if crowd.Mine then
+		local street = crowd.Street or StreetProps.New()
+		crowd.Street = street
+		local eyes = eyesOf(crowd)
+		for id in eyes do
+			if crowd.Weights[id] == nil then
+				eyes[id] = nil
+			end
+		end
+		StreetProps.Step(street, crowd.State, qualityName, eyes, function(figure: PeopleFigure.Figure, id: GridId)
+			ride(crowd, figure, id)
+		end, now)
+	end
 	local count = #crowd.People
 	fill(crowd, now)
 	sorted = sorted or #crowd.People ~= count
@@ -2021,7 +2163,7 @@ end
 function CityPeople.SetQuality(name: string)
 	local wanted = PEOPLE.Quality[name]
 	if wanted and wanted ~= quality then
-		quality = wanted
+		quality, qualityName = wanted, name
 		for _, crowd in crowds do
 			crowd.LadderVersion = -1
 			crowd.BubblesAt = 0
@@ -2030,8 +2172,34 @@ function CityPeople.SetQuality(name: string)
 	end
 end
 
+-- Those who came while the meshes were on their way
+local function dressAgain()
+	for _, crowd in crowds do
+		for _, person in crowd.People do
+			if person.Meshed then
+				continue
+			end
+			local tool, good = person.Tool, person.Good
+			dress(person)
+			if person.Meshed then
+				person.Tool, person.Good = nil, nil
+				PeopleFigure.Give(person.Figure, LOAD, nil)
+				equip(person, tool, good)
+				restock = true
+			end
+		end
+	end
+end
+Meshed.Arrived(function()
+	redress = true
+end)
+
 function CityPeople.Step(dt: number)
 	local now = os.clock()
+	if redress then
+		redress = false
+		dressAgain()
+	end
 	local camera = workspace.CurrentCamera
 	frame += 1
 	local parts = quality.Parts
@@ -2097,6 +2265,19 @@ function CityPeople.Look(townId: number): ({ [string]: number }, { [string]: num
 		counts[person.Grid] = (counts[person.Grid] or 0) + 1
 	end
 	return crowd.Weights :: any, counts, kinds
+end
+
+-- What stands about on a town: how many things, and their parts
+function CityPeople.Street(townId: number): (number, number)
+	local crowd = crowds[townId]
+	local things, parts = 0, 0
+	if crowd and crowd.Street then
+		for _, drawn in crowd.Street.Drawn do
+			things += 1
+			parts += drawn.Figure.Shown
+		end
+	end
+	return things, parts
 end
 
 -- How many figures and parts there are right now, for tests and for the curious

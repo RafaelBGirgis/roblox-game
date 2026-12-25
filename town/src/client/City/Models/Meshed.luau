@@ -14,6 +14,7 @@
 --   Meshed.Prop(key, cell)       any asset by its key, `<Kind>_<level>_<variant>`, in the colours it was made for
 --   Meshed.Figure(key, cell)     somebody from People or Hero: every piece hangs on the body by a Motor6D that is a child
 --                                of the body (the PrimaryPart), has the piece's name and sits in the piece's joint
+--   Meshed.Pieces(key)           the pieces of somebody or of a prop with their meshes, for who puts them together
 --   Meshed.Stamp(kind, detail)   1 once the kind's meshes are there: part of what a building looks like
 --   Meshed.Arrived(callback)     called whenever a set of meshes has arrived: what was drawn with parts can be drawn again
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -533,6 +534,28 @@ end
 function Meshed.Figure(key: string, cell: number): Model?
 	local hero = keys.Hero ~= nil and keys.Hero[key] ~= nil and (keys.People == nil or keys.People[key] == nil)
 	return whole({ "People", "Hero" }, key, cell, true, "Body", if hero then 1 else 0)
+end
+
+-- The pieces and the meshes to copy; nil while one is missing. The first is what carries the others.
+function Meshed.Pieces(key: string): { { Piece: Piece, Mesh: BasePart } }?
+	for _, group in { "People", "Props" } do
+		local found = keys[group]
+		local entry = if found then found[key] else nil
+		if entry then
+			local plan = planOf(entry, true, "Body")
+			if plan == nil then
+				return nil
+			end
+			local pieces = { { Piece = entry.Asset.Pieces[plan.First], Mesh = plan.Templates[plan.First] } }
+			for index, piece in entry.Asset.Pieces do
+				if index ~= plan.First then
+					table.insert(pieces, { Piece = piece, Mesh = plan.Templates[index] })
+				end
+			end
+			return pieces
+		end
+	end
+	return nil
 end
 
 -- Arriving ------------------------------------------------------------------------------------------------------------

@@ -1,9 +1,15 @@
 --!strict
--- The body of one tiny person (or sheep, or cart): up to five plain parts that can be dressed anew, so that nobody has to
+-- The body of one tiny person (or sheep, or cart): a few parts, plain or meshes, that can be dressed anew, so that nobody has to
 -- be made again when they change what they carry or when the camera comes nearer.
 --
 -- The first part is welded to a body part of the golem, the others to the first. Moving is one Weld.C0, so nobody ever
 -- lags behind however fast the golem runs. Parts that are not shown are out of the world and cost nothing.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CityStyle = require(Shared.Config.CityStyle)
+local Types = require(Shared.Config.CityMeshes.Types)
+
 export type Shape = "Block" | "Ball" | "Cylinder"
 export type Wear = {
 	Shape: Shape,
@@ -11,8 +17,11 @@ export type Wear = {
 	At: CFrame, -- from the figure's middle
 	Color: Color3,
 	From: number, -- the least look it is part of: 1 far, 2 some, 3 whole
+	Mesh: BasePart?, -- a mesh to copy in place of the plain shape
+	Glow: boolean?, -- a lamp
+	Joint: Vector3?, -- where it bends (a shoulder, a hip), from the figure's middle
 }
-type Slot = { Part: Part, Weld: Weld, Wear: Wear?, Color: Color3?, Shown: boolean, Home: CFrame }
+type Slot = { Part: BasePart, Mesh: BasePart?, Weld: Weld, Wear: Wear?, Color: Color3?, Shown: boolean, Home: CFrame }
 export type Figure = {
 	Slots: { Slot },
 	Look: number, -- 0 not shown
@@ -53,8 +62,17 @@ function PeopleFigure.Upright(diameter: number, height: number, at: CFrame, colo
 	}
 end
 
-local function newSlot(): Slot
-	local part = Instance.new("Part")
+local function newPart(mesh: BasePart?): BasePart
+	local part: BasePart
+	if mesh then
+		part = mesh:Clone()
+	else
+		local plain = Instance.new("Part")
+		plain.TopSurface = Enum.SurfaceType.Smooth
+		plain.BottomSurface = Enum.SurfaceType.Smooth
+		part = plain
+	end
+	part.Anchored = false
 	part.Name = "Person"
 	part.CanCollide = false
 	part.CanQuery = false
@@ -63,8 +81,11 @@ local function newSlot(): Slot
 	part.Massless = true
 	part.RootPriority = -127 -- never become the root of the body it rides on
 	part.Material = Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
+	return part
+end
+
+local function newSlot(): Slot
+	local part = newPart(nil)
 	local weld = Instance.new("Weld")
 	weld.Part1 = part
 	weld.Parent = part
@@ -73,6 +94,57 @@ end
 
 local SHAPES: { [Shape]: Enum.PartType } =
 	{ Block = Enum.PartType.Block, Ball = Enum.PartType.Ball, Cylinder = Enum.PartType.Cylinder }
+
+-- What a slot shows from now on. Only for slots that are out of the world.
+local function put(slot: Slot, wear: Wear)
+	slot.Wear = wear
+	if slot.Mesh ~= wear.Mesh then
+		local old = slot.Part
+		local part = newPart(wear.Mesh)
+		slot.Weld.Part1 = part
+		slot.Weld.Parent = part
+		local sign = old:FindFirstChild("Name")
+		if sign then
+			sign.Parent = part
+		end
+		old:Destroy()
+		slot.Part, slot.Mesh, slot.Color = part, wear.Mesh, nil
+	end
+	slot.Part.Material = if wear.Glow then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	if wear.Mesh == nil then
+		(slot.Part :: Part).Shape = SHAPES[wear.Shape]
+	end
+	if slot.Color ~= wear.Color then
+		slot.Color = wear.Color
+		slot.Part.Color = wear.Color
+	end
+end
+
+-- The wears of a model from Blender (Meshed.Pieces), `size` body units to its unit. `base`: its ground from the figure's
+-- middle. The first carries the others and is all that is seen from afar.
+function PeopleFigure.FromMeshes(
+	pieces: { { Piece: Types.Piece, Mesh: BasePart } },
+	size: number,
+	base: CFrame,
+	color: Color3
+): { Wear }
+	local wears: { Wear } = {}
+	local colors: { [string]: Color3 } = CityStyle.Colors
+	for index, entry in pieces do
+		local piece = entry.Piece
+		wears[index] = {
+			Shape = "Block",
+			Size = piece.Size * size,
+			At = base * CFrame.new(piece.At * size),
+			Color = if piece.Glow then colors[piece.Name] elseif piece.Glass then colors.Window else color,
+			From = if index == 1 then 1 else 2,
+			Mesh = entry.Mesh,
+			Glow = piece.Glow,
+			Joint = if piece.Pivot then (base * CFrame.new(piece.Pivot * size)).Position else nil,
+		}
+	end
+	return wears
+end
 
 -- Puts the parts in and out of the world as the look asks for. Everything is in its place before its weld takes hold:
 -- a weld that finds its part elsewhere could drag the golem along.
@@ -124,12 +196,7 @@ function PeopleFigure.Dress(figure: Figure, wears: { Wear })
 			slot = newSlot()
 			figure.Slots[index] = slot
 		end
-		slot.Wear = wear
-		slot.Part.Shape = SHAPES[wear.Shape]
-		if slot.Color ~= wear.Color then
-			slot.Color = wear.Color
-			slot.Part.Color = wear.Color
-		end
+		put(slot, wear)
 	end
 	for index = #wears + 1, #figure.Slots do
 		figure.Slots[index].Wear = nil
@@ -150,13 +217,10 @@ function PeopleFigure.Give(figure: Figure, index: number, wear: Wear?)
 		slot.Shown = false
 		slot.Part.Parent = nil
 	end
-	slot.Wear = wear
 	if wear then
-		slot.Part.Shape = SHAPES[wear.Shape]
-		if slot.Color ~= wear.Color then
-			slot.Color = wear.Color
-			slot.Part.Color = wear.Color
-		end
+		put(slot, wear)
+	else
+		slot.Wear = nil
 	end
 	refresh(figure)
 end
@@ -218,6 +282,23 @@ function PeopleFigure.Turn(figure: Figure, index: number, motion: CFrame?)
 	end
 	local first = figure.Slots[1].Wear :: Wear
 	slot.Weld.C0 = scaled(first.At:Inverse() * motion, figure.Scale)
+end
+
+-- Bends an arm or a leg in its joint; nil puts it back.
+function PeopleFigure.Bend(figure: Figure, index: number, turn: CFrame?)
+	local slot = figure.Slots[index]
+	local wear = if slot then slot.Wear else nil
+	if wear == nil or not slot.Shown then
+		return
+	end
+	local joint = wear.Joint
+	if turn == nil or joint == nil then
+		slot.Weld.C0 = slot.Home
+		return
+	end
+	local first = figure.Slots[1].Wear :: Wear
+	local around = CFrame.new(joint)
+	slot.Weld.C0 = scaled(first.At:Inverse() * around * turn * around:Inverse() * wear.At, figure.Scale)
 end
 
 function PeopleFigure.Destroy(figure: Figure)

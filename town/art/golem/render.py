@@ -237,7 +237,7 @@ def lamp(at, power, colour, size=0.2):
 
 
 BODY = "/tmp/body.json"  # of tests/preview/body_dump.luau
-AJAR = ("DoorLeft4", "DoorRight4", "DoorLeft7", "DoorRight3")  # what makes way first
+AJAR = ()
 VIEWS = {
     "quarter": ((-4.2, 3.4, -11.5), (0, 0.05, 0), 34),
     "front": ((0, 0.6, -13), (0, -0.4, 0), 30),

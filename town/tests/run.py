@@ -42,6 +42,7 @@ LUNE_RUNS = [
     ("grid_fit", ""),
     ("city_levels", ""),
     ("city_meshes", ""),
+    ("city_street", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),
