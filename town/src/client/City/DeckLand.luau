@@ -751,7 +751,7 @@ local function roads(b: Kit.Sketch, field: Field)
 			then
 				local topAt =
 					Vector3.new(px(field, column), field.Y + 0.05, pz(field, field.Rows) + LandStyle.LadderOut)
-				local foot = Vector3.new(topAt.X, field.Y - field.Drop, topAt.Z + 0.1)
+				local foot = Vector3.new(topAt.X, field.Y - field.Drop, topAt.Z + LandStyle.LadderLean)
 				local along = CFrame.lookAt(foot, topAt)
 				local length = (topAt - foot).Magnitude
 				if again(b, field, `h{cellOf(field, column, field.Rows)}`, "") then

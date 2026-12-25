@@ -74,7 +74,10 @@ local LandStyle = {
 	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim
-	LadderOut = 0.075, -- from the middle of a terrace's last cell to the top of the ladder down
+	-- The ladder down from a terrace, which the people climb as well (Walks). Its top is just past the ledge of the land
+	-- (DeckLand), its foot in the second row below: no further, or it stands in whatever is built beside the road.
+	LadderOut = 0.075, -- from the middle of a terrace's last cell to the top of the ladder
+	LadderLean = 0.017, -- its foot stands this much further out
 	Reeds = 0.9, -- of 1: a dice over this grows something
 	TreeFrom = 0.72,
 	RockFrom = 0.4, -- on a steep slope

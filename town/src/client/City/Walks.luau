@@ -1561,8 +1561,8 @@ local function shelfWay(graph: Graph, from: number, to: number): (number, number
 	local down = graph.Y[from] > graph.Y[to]
 	local up, low = if down then from else to, if down then to else from
 	local out = if graph.Z[low] > graph.Z[up] then 1 else -1
-	local top = graph.Z[up] + out * PEOPLE.TerraceOut
-	local foot = top + out * PEOPLE.TerraceLean
+	local top = graph.Z[up] + out * LandStyle.LadderOut
+	local foot = top + out * LandStyle.LadderLean
 	local on, off = if down then top else foot, if down then foot else top
 	local flat = math.abs(on - graph.Z[from])
 	local climb = math.abs(graph.Y[from] - graph.Y[to]) / PEOPLE.Climb

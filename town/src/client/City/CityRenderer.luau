@@ -289,7 +289,7 @@ end
 -- A grid's cells as this player should see them: what the server says, with the strokes of a moment ago.
 local function cellsOf(town: Town, id: GridId): string
 	local land = town.State.Land[id]
-	local cells = if land and Land.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
+	local cells = if land and Grid.Valid(id, land.Cells) then land.Cells else Grid.Start(id)
 	local guesses = town.Guesses[id]
 	if guesses then
 		local now = clock()
@@ -540,7 +540,7 @@ local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	end
 	local cells = cellsOf(town, id)
 	for cell in marks do
-		if Land.IsDug(cells, cell) then
+		if Grid.IsDug(cells, cell) then
 			marks[cell] = nil
 		end
 	end
@@ -612,7 +612,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Seen[id]
 		or town.Lands[id] == nil
 		or GridConfig.Grids[id].Kind ~= "Cave"
-		or Land.IsDug(cellsOf(town, id), digging.Cell)
+		or Grid.IsDug(cellsOf(town, id), digging.Cell)
 	then
 		if dug then
 			Kit.Destroy(dug.Handle)
@@ -1796,7 +1796,7 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 				if cell == nil or t >= best then
 					continue
 				end
-				if not Land.IsDug(cells, cell) or step == CAVE_LOOKS then
+				if not Grid.IsDug(cells, cell) or step == CAVE_LOOKS then
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end
