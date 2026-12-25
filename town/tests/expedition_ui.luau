@@ -86,7 +86,14 @@ end
 town = fresh()
 town.Limits = { Stone = 1000, Gems = 1000 }
 local Controller = load(node("src/client/Controllers/ExpeditionController"))
-Controller:Init({ TownStore = store })
+-- The caravans are open as well: then a key leads over to them, and the words beside it get less room
+local trade = {
+	IsReady = function()
+		return true
+	end,
+	Open = function() end,
+}
+Controller:Init({ TownStore = store, TradeController = trade })
 relayout(375, 650)
 
 -- Before the town knows expeditions nothing opens and nothing breaks
@@ -213,7 +220,7 @@ check(Expeditions.Send(town, "Meadow", 5, 8 * HOUR), "send")
 Expeditions.Away(town, 3 * HOUR)
 sent = nil
 Controller = load(node("src/client/Controllers/ExpeditionController"))
-Controller:Init({ TownStore = store })
+Controller:Init({ TownStore = store, TradeController = trade })
 relayout(W, H)
 run(Controller.Start, Controller)
 push()

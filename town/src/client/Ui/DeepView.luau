@@ -242,14 +242,15 @@ function DeepView.new(root: Frame, actions: Actions)
 		Size = UDim2.new(1, -62, 0, 19),
 		Parent = party,
 	})
-	icon("Person", { Position = UDim2.new(1, -50, 0, 4), Size = UDim2.fromOffset(17, 17), Parent = party })
+	local partyIcon =
+		icon("Person", { Position = UDim2.new(1, -70, 0, 4), Size = UDim2.fromOffset(17, 17), Parent = party })
 	local partyCount = Kit.Label({
 		Name = "Count",
 		Heading = true,
 		TextSize = 15,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		Position = UDim2.new(1, -36, 0, 3),
-		Size = UDim2.fromOffset(28, 19),
+		Position = UDim2.new(1, -56, 0, 3),
+		Size = UDim2.fromOffset(48, 19), -- as wide as 12/12
 		Parent = party,
 	})
 	local partyBar = Kit.Bar({
@@ -838,7 +839,8 @@ function DeepView.new(root: Frame, actions: Actions)
 
 	-- The lift: a shaft with six stops
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
-	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
+	type StopRow =
+		{ Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
 	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.InkSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
 	Kit.Corner(cage, 9)
@@ -1213,6 +1215,10 @@ function DeepView.new(root: Frame, actions: Actions)
 		Layout.Place(health, new.Health)
 		Layout.Place(bag, new.Bag)
 		Layout.Place(party, new.Party)
+		-- Upright there is only room for the name and the number
+		local wide = new.Party.W >= 185
+		partyIcon.Visible = wide
+		partyName.Size = UDim2.new(1, if wide then -84 else -64, 0, 19)
 		Layout.Place(danger, new.Danger)
 		Layout.Place(leave.Root, new.Leave)
 		Layout.Place(boss, new.Boss)

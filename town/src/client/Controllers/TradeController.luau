@@ -258,7 +258,7 @@ local function refresh()
 	if message then
 		view.SetSub(message.Text, message.Tone)
 	else
-		view.SetSub("They walk on while you're away.", "Info")
+		view.SetSub("They walk on without you.", "Info")
 	end
 end
 

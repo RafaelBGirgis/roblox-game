@@ -12,6 +12,7 @@ local Types = require(Shared.Config.CityMeshes.Types)
 local People: Types.Manifest = require(Shared.Config.CityMeshes.People) :: any
 
 local DeepModels = require(script.Parent.DeepModels)
+local DeepSight = require(script.Parent.DeepSight)
 local SoldierParts = require(script.Parent.Parent:WaitForChild("Boarding").SoldierParts)
 
 local SET = "CityPeople"
@@ -19,13 +20,14 @@ local LATE = 0.12
 local SWING_SECONDS = 0.34
 local FALL_SECONDS = 1.6
 local PARK = CFrame.new(0, 9000, 0)
+local WIDE, TALL = 4, 15 -- half of a figure, and all of it, in studs
 local COAT = Color3.fromRGB(92, 118, 140) -- of who stands in for a figure whose meshes are not there
 local MOST_SPARE = 4 -- of each figure, kept for the next one
 -- Round the cook's fire in the camp: from there, in studs
 local FIRE = { X = -16, Z = -2, Radius = 22, First = 0.35, Step = 0.47 }
 
 type Piece = { Part: BasePart, At: CFrame, Pivot: Vector3?, Side: number, Arm: boolean }
-type Body = { Look: string, Pieces: { Piece } }
+type Body = { Look: string, Pieces: { Piece }, Clear: number }
 type Shown = {
 	Body: Body,
 	FromX: number,
@@ -46,6 +48,7 @@ type Shown = {
 	Speed: number,
 	Phase: number,
 	SeenAt: number,
+	Faded: number, -- 0..1, while they stand before the hero
 }
 type Fallen = { Body: Body, Foot: Vector3, Angle: number, Began: number }
 
@@ -99,7 +102,7 @@ end
 local function makeBody(look: string, kind: string, figure: string, meshed: boolean): Body
 	local home = homeOf()
 	local cell = PartyConfig.Cell
-	local body: Body = { Look = look, Pieces = {} }
+	local body: Body = { Look = look, Pieces = {}, Clear = 0 }
 	if meshed then
 		for _, piece in People[figure].Pieces do
 			local template = Meshes.Get(SET, piece.Mesh)
@@ -140,7 +143,17 @@ local function takeBody(kind: string, number: number): Body
 	return old or makeBody(look, kind, figure, meshed)
 end
 
+local function setClear(body: Body, clear: number)
+	if body.Clear ~= clear then
+		body.Clear = clear
+		for _, piece in body.Pieces do
+			piece.Part.LocalTransparencyModifier = clear
+		end
+	end
+end
+
 local function giveBody(body: Body)
+	setClear(body, 0)
 	local list = spare[body.Look] or {}
 	spare[body.Look] = list
 	if #list >= MOST_SPARE then
@@ -193,6 +206,7 @@ local function add(id: number, kind: string, figure: number, x: number, z: numbe
 		Speed = 0,
 		Phase = id * 2.3,
 		SeenAt = at,
+		Faded = 0,
 	}
 	shown[id] = mate
 	return mate
@@ -337,6 +351,8 @@ local function stepMate(mate: Shown, now: number, dt: number)
 		math.sin(mate.Stride) * 32 * pace,
 		arm
 	)
+	mate.Faded = DeepSight.Ease(mate.Faded, DeepSight.Hides(foot, WIDE, TALL), dt)
+	setClear(mate.Body, DeepSight.Clear(mate.Faded))
 end
 
 function DeepParty.Step(dt: number)
