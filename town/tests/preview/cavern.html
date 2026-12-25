@@ -82,7 +82,7 @@ function sky(top, bottom) {
 	return texture;
 }
 
-window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, ceilings = false, hero, holes = false }) => {
+window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra = [], foot = false, ceilings = false, hero, clear = [], holes = false }) => {
 	const data = scenes[name];
 	const scene = new THREE.Scene();
 	scene.background = holes ? new THREE.Color(1, 0, 1) : colour(LOOK.Dark);
@@ -96,6 +96,7 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 	};
 	for (const light of data.lights) if (foot || !light.roof) lamp(light.at, light.color, light.range, light.brightness);
 	if (LOOK.Lantern && foot) lamp([hero[0], hero[1] + LOOK.Lantern.High, hero[2]], LOOK.Lantern.Color, LOOK.Lantern.Range, LOOK.Lantern.Brightness);
+	const through = new Set(Object.values(clear).map((index) => data.parts[index]));
 	for (const part of [...data.parts, ...data.people, ...extra, ...(ceilings ? data.tint : [])]) {
 		if (part.roof && !foot) continue;
 		const neon = part.material === "Neon";
@@ -105,6 +106,8 @@ window.show = (name, { eye, look, fov = 40, width = 1600, height = 1000, extra =
 			: new THREE.MeshLambertMaterial({ color, flatShading: part.shape.startsWith("Rock") });
 		if (part.transparency > 0) Object.assign(material, { transparent: true, opacity: (1 - part.transparency) * (neon ? 0.6 : 1), depthWrite: false });
 		if (neon && part.transparency > 0) material.color.multiplyScalar(0.5);
+		// client/Inside/NearWall: rock between the camera and what it looks at
+		if (through.has(part)) Object.assign(material, { transparent: true, opacity: 1 - (foot ? LOOK.Clear : LOOK.ClearAbove), depthWrite: false });
 		material.fog = !neon;
 		material.vertexColors = modelled.has(part.shape);
 		const mesh = new THREE.Mesh(shapes[part.shape] ?? shapes.Block, material);

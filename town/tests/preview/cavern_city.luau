@@ -253,6 +253,29 @@ function City.Shots(tools)
 		Ahead = 30,
 		Fov = 70,
 	})
+	-- His back to a wall, so that the camera stands in the rock; and inside the low tunnel in the east
+	tools.Shot("back-to-the-wall", "cavern", eye, look, {
+		Column = 24.1,
+		Row = 8.6,
+		Face = math.pi / 2,
+		Behind = 15,
+		Up = 6,
+		Side = 0,
+		LookUp = 1,
+		Ahead = 14,
+		Fov = 70,
+	})
+	tools.Shot("in-the-low-tunnel", "cavern", eye, look, {
+		Column = 42.8,
+		Row = 31.2,
+		Face = math.pi,
+		Behind = 14,
+		Up = 4,
+		Side = 1,
+		LookUp = 1,
+		Ahead = 20,
+		Fov = 70,
+	})
 	-- The west side, where they dig
 	eye, look = tools.Above(11, 24, 120, 52, 40)
 	tools.Shot("digging-from-above", "cavern", eye, look, { Column = 13, Row = 22, Face = -math.pi / 2 })
@@ -271,6 +294,19 @@ function City.Shots(tools)
 	eye, look = tools.Above(24.5, 19, 250, 55)
 	tools.Scene("new", eye, look, 30, true)
 	tools.Shot("cavern-of-a-new-golem", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
+	eye, look = tools.Above(26, 27, 70, 40)
+	tools.Shot("zz-new-back", "new", eye, look, { Column = MAIN, Row = 14, Face = math.pi })
+	tools.Shot("hollow-of-a-new-golem", "new", eye, look, {
+		Column = 21,
+		Row = 19.5,
+		Face = math.pi - 0.4,
+		Behind = 14,
+		Up = 2,
+		Side = 1.5,
+		LookUp = 3,
+		Ahead = 30,
+		Fov = 70,
+	})
 end
 
 return City

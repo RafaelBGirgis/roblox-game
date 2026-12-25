@@ -13,7 +13,6 @@ local CavernStyle = {
 	-- at most the line is pulled off them
 	Line = { Weights = { 0.25, 0.6, 0.9, 1, 0.9, 0.6, 0.25 }, Soft = 0.32 },
 
-	Bed = 0.03, -- the dark under all rock, over the floor
 	RoadTop = 0.045, -- of the roads over the floor
 
 	Floor = {
@@ -54,7 +53,7 @@ local CavernStyle = {
 		PastCorner = 0.25,
 		Tooth = 1.7, -- a pier where a single cell of rock stands out
 		Narrow = 2.3,
-		Thin = 0.9,
+		Thin = 0.8,
 		Tight = 0.2, -- set back beside a road or a building
 		High = { 0.95, 1.04 },
 		Lean = 2.5, -- degrees
@@ -82,7 +81,7 @@ local CavernStyle = {
 		Lift = { 0, 0.1 },
 		Lean = 0.8, -- degrees
 		RockShare = 0.15,
-		Dark = 0.45, -- towards the plain dark rock
+		Dark = 0.1, -- towards the plain dark rock
 		Shade = 0.8, -- of the slabs' own grey: the bed under them has none
 		Tint = 0.02,
 		Fade = 6, -- cells from the edge of the drawn rock where it begins to go dark
@@ -106,7 +105,7 @@ local CavernStyle = {
 		Broad = 1.12, -- half of a plate's width, of the step
 		Sure = 0.8, -- of its half: so far from its middle it closes the roof
 		Into = -0.05, -- how far it may stand out under a higher part
-		Clear = -0.5, -- so far its rim stays from a higher part
+		Under = 0.5, -- so far its rim may come under a higher part, where the crags hide it
 		Least = 1.1,
 		Much = 0.4, -- of a place's own ground: those with less lay a plate only where it is needed
 		Leave = 1.6, -- closer to a higher part than this the crags are the roof
@@ -153,7 +152,7 @@ local CavernStyle = {
 	},
 
 	-- A way out: the road goes on into the rock for a few cells
-	Mouth = { Long = 3, Dark = rgb(26, 20, 24) },
+	Mouth = { Long = 3, Dark = rgb(44, 36, 40) },
 
 	-- The heart stone hangs over the middle of its hollow, held by ribs of stone
 	Heart = {

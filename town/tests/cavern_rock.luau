@@ -179,6 +179,169 @@ for _, case in CASES do
 	end
 end
 
+-- The same for what is dug freely, nook by nook (CARVING.md), as the renderer draws it: along the whole line of Carve.Outline
+-- a wall behind it and none far before it; a roof over all open floor, and never lower than its level says
+local Carve = Loader.Require("src/shared/Carve.luau")
+do
+	local V3 = roblox.Vector3
+	local function drawn(town, rock)
+		local cells = Carve.Cells("Chest", rock, string.rep("0", COLUMNS * ROWS))
+		local b = Kit.Sketch()
+		CavernLand.Draw(
+			b,
+			{ Id = "Chest", Cells = cells, Rock = rock, Found = "", TownId = town, Taken = {}, Paved = false },
+			4,
+			nil
+		)
+		return b
+	end
+	-- A point in columns and rows from the grid's corner, `high` cells over the floor, as a part has it: from -1 to 1
+	local function inside(spec, x, y, high)
+		local at = spec.At:PointToObjectSpace(V3.new((x - COLUMNS / 2) * CELL, high * CELL, (y - ROWS / 2) * CELL))
+		return at / (spec.Size / 2)
+	end
+	local function free(seed)
+		-- Strokes of the brush all over the rock, some of them raised again
+		local rock = Carve.Start("Chest")
+		for stroke = 1, 26 do
+			local function dice(i)
+				return Kit.Hash(seed * 7.7 + stroke * 3.3 + i)
+			end
+			local from = roblox.Vector2.new(4 + dice(1) * 40, 4 + dice(2) * 36)
+			local to = from + roblox.Vector2.new(dice(3) * 16 - 8, dice(4) * 16 - 8)
+			local nooks = Carve.Stroke("Chest", { from, to }, 1 + math.floor(dice(5) * #CarveConfig.Radius))
+			local level = 1 + math.floor(dice(6) * 4)
+			rock = Carve.Set(rock, nooks, level)
+		end
+		return rock
+	end
+	local city = select(2, City.Land(COLUMNS, ROWS, GridConfig.Heart))
+	for _, case in
+		{
+			{ "a new golem", Carve.Start("Chest") },
+			{ "the city, freely carved", city },
+			{ "strokes all over", free(1) },
+			{ "other strokes", free(2) },
+		}
+	do
+		local rock = case[2]
+		check(`{case[1]}: the rules know this rock`, Carve.Valid("Chest", rock))
+		for town = 1, 8 do
+			local b = drawn(if town == 1 then 4711 else town * 1571, rock)
+			local walls, roofs = {}, {}
+			for _, spec in b.Specs do
+				local overhead = string.sub(spec.Key or "", 1, 1) == "v"
+				if overhead and spec.Tag == "Roof" and spec.Shape ~= "Spire" and spec.Shape ~= "Block" then
+					table.insert(roofs, spec)
+				elseif not overhead and WALLS[spec.Shape] then
+					table.insert(walls, spec)
+				end
+			end
+			local bare, places, deep, first = 0, 0, 0, ""
+			for _, line in Carve.Outline("Chest", rock) do
+				for index, from in line.Points do
+					local to = line.Points[index % #line.Points + 1]
+					local along = to - from
+					local steps = math.max(1, math.ceil(along.Magnitude / 0.4))
+					for step = 0, steps - 1 do
+						local on = from:Lerp(to, (step + 0.5) / steps)
+						-- Where the way out goes on under the edge it is dark
+						if on.X < 0 or on.X > COLUMNS or on.Y < 0 or on.Y > ROWS then
+							continue
+						end
+						local right = roblox.Vector2.new(-along.Y, along.X).Unit
+						local behind = on - right * 0.3
+						places += 1
+						local held = false
+						for _, spec in walls do
+							-- At a thin tip the wall may stand a little further back
+							for _, back in { 0.3, 0.6 } do
+								local at = inside(spec, on.X - right.X * back, on.Y - right.Y * back, 1.5)
+								held = held or math.max(math.abs(at.X), math.abs(at.Z)) <= 1.02
+							end
+						end
+						if not held and not Carve.Inside("Chest", rock, behind.X, behind.Y) then
+							bare += 1
+							if process.env.TELL then
+								print("bare", on, behind)
+							end
+							first = string.format("%.1f, %.1f", on.X, on.Y)
+						end
+					end
+				end
+			end
+			-- As above for cells: 0.4 cells or more behind the line where rock and floor meet, and as far from a wall's ends
+			for cell = 1, COLUMNS * ROWS do
+				if Carve.CeilingAt("Chest", rock, cell) == 0 then
+					continue
+				end
+				local x, y = (cell - 1) % COLUMNS + 0.5, (cell - 1) // COLUMNS + 0.5
+				for _, spec in walls do
+					local at = inside(spec, x, y, spec.At.Position.Y / CELL)
+					local half = spec.Size / 2 / CELL
+					local covers
+					if spec.Shape == "Nose" then
+						covers = (at.X * half.X) ^ 2 + (at.Z * half.Z) ^ 2 <= (math.min(half.X, half.Z) - 0.4) ^ 2
+					else
+						local foot = CavernStyle.Mesh.Wall
+						local line = foot.Front / (foot.Front + foot.Back) * 2 * half.Z - half.Z
+						covers = math.abs(at.X) * half.X <= half.X - 0.4
+							and at.Z * half.Z >= line + 0.4
+							and at.Z * half.Z <= half.Z - 0.4
+					end
+					if covers then
+						deep += 1
+						if process.env.TELL then
+							print("deep", x, y, spec.Key, spec.Shape, half * 2)
+						end
+					end
+				end
+			end
+			check(`{case[1]}, town {town}: a wall all along the line`, bare == 0, `{bare} of {places} open {first}`)
+			check(`{case[1]}, town {town}: no floor deep under a wall`, deep == 0, `{deep} cells`)
+			local under, low, all = 0, 0, 0
+			for nook = 1, #rock do
+				local level = Carve.LevelAt(rock, nook)
+				if level == 0 then
+					continue
+				end
+				all += 1
+				local x, y = Carve.Middle("Chest", nook)
+				local ceiling = CarveConfig.Ceilings[level]
+				local covered = false
+				for _, spec in roofs do
+					local at = inside(spec, x, y, spec.At.Position.Y / CELL)
+					if math.abs(at.X) <= 1 and math.abs(at.Z) <= 1 then
+						covered = true
+						-- Plates bulge down half a cell. Rock that belongs to a wall or a step may stand out over the line.
+						if string.match(spec.Shape, "^Roof") and spec.At.Position.Y / CELL < ceiling - 1 then
+							local reach = (math.abs(at.X) ^ 3 + math.abs(at.Z) ^ 3) ^ (1 / 3)
+							local over = (1 - reach) * spec.Size.X / 2 > 0.75 * CELL
+							low += if over then 1 else 0
+							if over and process.env.TELL then
+								print(
+									"low",
+									x,
+									y,
+									level,
+									spec.Key,
+									spec.At.Position / CELL,
+									spec.Size / CELL,
+									at,
+									reach
+								)
+							end
+						end
+					end
+				end
+				under += if covered then 0 else 1
+			end
+			check(`{case[1]}, town {town}: a roof over all floor`, under == 0, `{under} of {all} nooks bare`)
+			check(`{case[1]}, town {town}: no roof lower than it should be`, low == 0, `{low} nooks`)
+		end
+	end
+end
+
 -- What stands in goes when the meshes come, in place and on welds of its own
 do
 	local body = roblox.Instance.new("Part")

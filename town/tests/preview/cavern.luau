@@ -314,7 +314,10 @@ local function hero(list, at)
 	end
 end
 
+local NearWall = Loader.Require("src/client/Inside/NearWall.luau")
+local WALL = Loader.Require("src/shared/Config/InsideConfig.luau").Above.NearWall
 local scenes, shots = {}, {}
+local drawn = {} -- by scene: the cavern's own parts, for the rock that is seen through
 
 local function gather()
 	local list = {}
@@ -354,14 +357,17 @@ local function scene(name, eye, look, seconds, fresh)
 	run(seconds or 8)
 	local list, lights = {}, {}
 	-- What goes when the view from above comes on (CavernLand.SetView)
-	local shown = {}
+	local visible = {}
 	for _, thing in towns:GetDescendants() do
 		if thing:IsA("BasePart") and thing.Transparency < 1 then
-			table.insert(shown, thing)
+			table.insert(visible, thing)
 		end
 	end
 	CavernLand.SetView("Above")
-	for _, thing in shown do
+	for _, thing in towns:GetDescendants() do
+		thing:SetAttribute("Overhead", nil) -- from another scene: a part that is left over is used again
+	end
+	for _, thing in visible do
 		if thing.Transparency >= 1 then
 			thing:SetAttribute("Overhead", true)
 		end
@@ -379,6 +385,7 @@ local function scene(name, eye, look, seconds, fresh)
 	CavernLand.SetView("Foot")
 	run(0.2)
 	local land, kinds = 0, {}
+	local mine = {}
 	for _, thing in towns:GetDescendants() do
 		local model = thing:FindFirstAncestorOfClass("Model")
 		local key = if model then model.Name else "?"
@@ -388,12 +395,26 @@ local function scene(name, eye, look, seconds, fresh)
 			continue
 		end
 		if thing:IsA("BasePart") then
-			if process.env.SWEEP and thing:GetAttribute("Overhead") and math.max(thing.Size.X, thing.Size.Z) > 40 * 6 then
+			if
+				process.env.SWEEP
+				and thing:GetAttribute("Overhead")
+				and math.max(thing.Size.X, thing.Size.Z) > 40 * 6
+			then
 				continue -- the dark box behind everything would hide the holes
 			end
 			land += 1
 			kinds[key] = (kinds[key] or 0) + 1
+			local before = #list
 			write(list, thing, solve(thing), thing:GetAttribute("Overhead"))
+			if key == "Chest" and #list > before then
+				table.insert(mine, {
+					Index = #list - 1,
+					Name = thing.Name,
+					Frame = solve(thing),
+					Size = thing.Size,
+					Roof = thing:GetAttribute("Overhead"),
+				})
+			end
 		elseif thing:IsA("PointLight") and thing.Enabled then
 			local at = solve(thing.Parent).Position
 			table.insert(lights, {
@@ -425,6 +446,7 @@ local function scene(name, eye, look, seconds, fresh)
 			then "in sight"
 			else "out of sight"}`
 	)
+	drawn[name] = { Parts = mine, State = shown }
 	scenes[name] = { parts = list, people = folk, lights = lights, tint = tint }
 	print(`  {#tint} parts for the levels of the ceiling`)
 end
@@ -448,8 +470,26 @@ local function shot(name, from, eye, look, options)
 		eye = (head * CFrame.new(options.Side or 2.5, options.Up or 3.5, options.Behind)).Position
 		look = (head * CFrame.new(options.LookSide or 0, options.LookUp or 0, -(options.Ahead or 14))).Position
 	end
+	-- What NearWall sees through, as in the game
+	local clear = {}
+	local head = facing.Position + Vector3.new(0, 4.5, 0)
+	for _, part in drawn[from].Parts do
+		local own = part.Frame
+		if
+			math.max(part.Size.X, part.Size.Z) <= WALL.Roof
+			and own.Position.Y - facing.Position.Y + part.Size.Magnitude / 2 >= WALL.Low
+			and (
+				if options.Behind
+					then NearWall.Blocks(drawn[from].State, "Chest", part.Name, own, part.Size, eye, head)
+					else not part.Roof and NearWall.Hides(drawn[from].State, "Chest", own, part.Size, eye)
+			)
+		then
+			table.insert(clear, part.Index)
+		end
+	end
 	shots[name] = {
 		scene = from,
+		clear = clear,
 		eye = { eye.X, eye.Y, eye.Z },
 		look = { look.X, look.Y, look.Z },
 		fov = options.Fov or 40,
@@ -510,6 +550,8 @@ local function plain(value)
 	end
 	return if typeof(value) == "Color3" then { value.R, value.G, value.B } else value
 end
-fs.writeFile(out .. "/light.json", serde.encode("json", plain(LIGHT)))
+local looks = plain(LIGHT)
+looks.Clear, looks.ClearAbove = WALL.Clear, WALL.ClearAbove
+fs.writeFile(out .. "/light.json", serde.encode("json", looks))
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))
 fs.writeFile(out .. "/shots.json", serde.encode("json", shots))

@@ -168,8 +168,16 @@ return table.freeze({
 	DoorRest = 0.6, -- seconds after a door before the next one takes the hero
 	Reach = 0.5, -- studs a hero may be outside a door's block and still be taken through
 
-	-- The camera behind the hero (view "Foot"): Roblox's own, with these limits in studs
-	Foot = table.freeze({ Zoom = 16, ZoomMin = 4, ZoomMax = 60, Down = 0.35 }),
+	-- The camera behind the hero (view "Foot"): Roblox's own, with these limits in studs. `Under`: the most under each level
+	-- of a cavern's ceiling, so that it stays below a low roof or close over it
+	Foot = table.freeze({
+		Zoom = 16,
+		ZoomMin = 4,
+		ZoomMax = 60,
+		Down = 0.35,
+		Under = { 32, 44, 60, 60 },
+		UnderGlide = 3,
+	}),
 	-- The camera over the grid (view "Above", Shared/InsideCamera). A grid that stands as a wall of rooms (a cave of
 	-- KINGDOM.md) is looked at from before its open side instead, nearly level.
 	Above = table.freeze({
@@ -197,8 +205,11 @@ return table.freeze({
 			Roof = 200,
 			Step = 9,
 			Clear = 0.85,
+			ClearAbove = 0.5, -- from above its shape is still to be made out
 			Reach = 34,
 			Low = 3,
+			Beside = 1.6, -- on foot: studs to each side of the hero that must be seen too
+			Feet = 3, -- and so far under the head
 			Glide = 9,
 			Every = 0.12,
 			Still = 0.8,
@@ -210,6 +221,8 @@ return table.freeze({
 	Light = table.freeze({
 		Ambient = rgb(112, 114, 136),
 		Exposure = 0.3,
+		-- In the small caves of KINGDOM.md (GridConfig.Caverns off), whose rooms the lamps reach all of
+		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25 }),
 		Dark = rgb(15, 14, 21), -- what the fog ends in, and the vault over it all
 		Foot = table.freeze({ Start = 90, End = 420 }), -- closes in behind the next streets
 		Above = table.freeze({ Start = 640, End = 1000 }), -- begins behind the biggest cavern, seen from furthest away

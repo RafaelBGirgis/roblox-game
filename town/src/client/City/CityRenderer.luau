@@ -97,7 +97,7 @@ type MarkGuess = { On: boolean, Until: number }
 type Marked = { Handle: Kit.Handle, Stale: boolean, DrawnAt: number }
 -- The levels of a cavern's ceiling on its floor, while somebody asks for them (CavernLand.ShowCeilings)
 type Tinted = { Handle: Kit.Handle, Grid: GridId, Look: string }
-type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number }
+type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number, Spot: string }
 type Town = {
 	Id: number,
 	Host: Model,
@@ -756,6 +756,19 @@ local function workAt(digging: any, id: GridId): Vector2
 end
 
 -- The cell they work on breaks up in a few steps, each with chips that fly
+-- Is the spot that is worked on open already? The server says so a moment later. A ceiling is raised over open floor: there
+-- only the server ends the work.
+local function isThrough(town: Town, id: GridId, digging: any): boolean
+	if digging.Raise then
+		return false
+	end
+	local rock = rockOf(town, id)
+	if digging.Nook and rock then
+		return Carve.LevelAt(rock, digging.Nook) > 0
+	end
+	return Grid.IsDug(cellsOf(town, id), digging.Cell)
+end
+
 local function drawDigging(town: Town, limit: number)
 	local digging = town.State.Digging
 	local dug = town.Dug
@@ -768,7 +781,7 @@ local function drawDigging(town: Town, limit: number)
 		or town.Lands[id] == nil
 		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
 		or isMouth(town.Host, id)
-		or Grid.IsDug(cellsOf(town, id), digging.Cell)
+		or isThrough(town, id, digging)
 	then
 		if dug then
 			Kit.Destroy(dug.Handle)
@@ -777,7 +790,9 @@ local function drawDigging(town: Town, limit: number)
 		return
 	end
 	local step = math.min(3, math.floor(dugShare(town) * 4))
-	if dug and dug.Grid == id and dug.Cell == digging.Cell and dug.Step == step then
+	-- In a cavern the work goes on nook by nook, and a second time under the ceiling
+	local spot = `{digging.Nook}.{digging.Raise}`
+	if dug and dug.Grid == id and dug.Cell == digging.Cell and dug.Step == step and dug.Spot == spot then
 		return
 	end
 	local carrier, limb = carrierOf(town.Host, id)
@@ -787,20 +802,20 @@ local function drawDigging(town: Town, limit: number)
 	local b = Kit.Sketch()
 	b.Detail = 1
 	if CavernLand.Is(id) then
-		CavernLand.Digging(b, (viewOf(town, id)), workAt(digging, id), step, (digging :: any).Raise == true)
+		CavernLand.Digging(b, (viewOf(town, id)), workAt(digging, id), step, digging.Raise == true)
 	else
 		CaveLand.Digging(b, id, digging.Cell, step)
 	end
 	if dug and dug.Grid == id then
 		Kit.Redraw(dug.Handle, b)
-		dug.Cell, dug.Step = digging.Cell, step
+		dug.Cell, dug.Step, dug.Spot = digging.Cell, step, spot
 	else
 		if dug then
 			Kit.Destroy(dug.Handle)
 		end
 		local handle = Kit.Build(b, "Digging", town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
-		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step }
+		town.Dug = { Handle = handle, Grid = id, Cell = digging.Cell, Step = step, Spot = spot }
 	end
 	CityRenderer.Crumble(town.Host, id, { digging.Cell }, false, 2)
 end

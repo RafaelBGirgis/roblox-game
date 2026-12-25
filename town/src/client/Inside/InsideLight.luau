@@ -8,9 +8,11 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GridConfig = require(Shared.Config.GridConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
 
 local LOOK = InsideConfig.Light
+local AIR = if GridConfig.Caverns then LOOK else LOOK.Cave
 local BLACK = Color3.new(0, 0, 0)
 
 local InsideLight = {}
@@ -24,19 +26,20 @@ local away: { Instance } = {} -- the island's Atmosphere and Sky, while they are
 local dark: Sky? = nil
 local vault: Folder? = nil
 local vaultAt = Vector3.zero
+local lantern: Part? = nil
 
 local function enter(above: boolean)
 	on = true
 	local fog = if above then LOOK.Above else LOOK.Foot
 	wanted = {
-		Ambient = LOOK.Ambient,
-		OutdoorAmbient = LOOK.Ambient,
+		Ambient = AIR.Ambient,
+		OutdoorAmbient = AIR.Ambient,
 		Brightness = 0,
 		ClockTime = 0,
 		ColorShift_Top = BLACK,
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0,
-		ExposureCompensation = LOOK.Exposure,
+		ExposureCompensation = AIR.Exposure,
 		FogColor = LOOK.Dark,
 		FogStart = fog.Start,
 		FogEnd = fog.End,
@@ -73,6 +76,33 @@ local function holdVault(middle: Vector3)
 	vault, vaultAt = fresh, middle
 end
 
+local function dropLantern()
+	if lantern then
+		lantern:Destroy()
+		lantern = nil
+	end
+end
+
+-- A soft light over the hero on foot, on this screen only: between the lamps the nearest rock and roof can be made out
+local function holdLantern(head: Vector3)
+	local style = LOOK.Lantern
+	local part = lantern
+	if part == nil then
+		local fresh = Instance.new("Part")
+		fresh.Name = "InsideLantern"
+		fresh.Size = Vector3.one * 0.2
+		fresh.Transparency = 1
+		fresh.Anchored = true
+		fresh.CanCollide, fresh.CanQuery, fresh.CanTouch, fresh.CastShadow = false, false, false, false
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness, light.Shadows = style.Color, style.Range, style.Brightness, false
+		light.Parent = fresh
+		fresh.Parent = workspace
+		lantern, part = fresh, fresh
+	end
+	(part :: Part).Position = head + Vector3.new(0, style.High, 0)
+end
+
 function InsideLight.Leave()
 	if not on then
 		return
@@ -95,10 +125,12 @@ function InsideLight.Leave()
 		vault:Destroy()
 		vault = nil
 	end
+	dropLantern()
 end
 
--- Every frame in a cave or cavern: `middle` is that of its floor in the world, `above` whether it is seen from above.
-function InsideLight.Step(dt: number, middle: Vector3, above: boolean)
+-- Every frame in a cave or cavern: `middle` is that of its floor in the world, `above` whether it is seen from above,
+-- `head` where the hero's is, while there is one on foot.
+function InsideLight.Step(dt: number, middle: Vector3, above: boolean, head: Vector3?)
 	if not on then
 		enter(above)
 	end
@@ -139,6 +171,11 @@ function InsideLight.Step(dt: number, middle: Vector3, above: boolean)
 		dark = sky
 	end
 	holdVault(middle)
+	if head and not above then
+		holdLantern(head)
+	else
+		dropLantern()
+	end
 end
 
 function InsideLight.IsOn(): boolean

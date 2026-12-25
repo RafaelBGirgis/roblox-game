@@ -512,7 +512,8 @@ local function bedColor(field: Field): Color3
 	return plain:Lerp(rockDark(field), CavernStyle.Top.Dark):Lerp(BLACK, 1 - CavernStyle.Top.Shade)
 end
 
--- The solid rock under its tops: as few blocks as cover it
+-- From far away the rock is as few blocks as cover it. Nearer they are not there: under the slabs and cliffs the floor goes
+-- on, so that no corner of a cell comes to light where the rock before the camera is seen through (Inside/NearWall).
 local function mass(b: Kit.Sketch, field: Field)
 	local color = bedColor(field)
 	-- Not the cells beside the floor: there the cliffs stand, and no straight edge shows
@@ -531,32 +532,6 @@ local function mass(b: Kit.Sketch, field: Field)
 	end
 	local below = CavernStyle.Floor.Thick * CELL
 	local high = HIGH - CavernStyle.Top.Bed * CELL
-	-- And a low dark bed under all of it, right up to the floor, so that a chink between two cliffs shows rock
-	if field.Level >= 3 then
-		local bed = CavernStyle.Bed * CELL
-		-- Not at an outer corner: the cliffs round it off, and the bed's own would stick out from under them
-		local function rock(column: number, row: number): boolean
-			local beside = open(field, column - 1, row) or open(field, column + 1, row)
-			local before = open(field, column, row - 1) or open(field, column, row + 1)
-			return not (open(field, column, row) or (beside and before))
-		end
-		for _, rect in Land.Rects(field.Wide, field.Long, rock) do
-			if rect.C1 == rect.C2 and rect.R1 == rect.R2 then
-				continue -- not worth a part: a cliff stands on it
-			end
-			if Land.Again(b, field.Memo, `u{rect.C1}.{rect.R1}`, `{rect.C2}.{rect.R2}`) then
-				continue
-			end
-			b:Block(
-				(rect.C2 - rect.C1 + 1) * CELL,
-				bed * 2,
-				(rect.R2 - rect.R1 + 1) * CELL,
-				at((fx(field, rect.C1) + fx(field, rect.C2)) / 2, 0, (fz(field, rect.R1) + fz(field, rect.R2)) / 2),
-				color,
-				BARE
-			)
-		end
-	end
 	for _, rect in Land.Rects(field.Wide, field.Long, solid) do
 		if (rect.C2 - rect.C1 + 1) * (rect.R2 - rect.R1 + 1) <= 2 then
 			continue
@@ -1099,50 +1074,51 @@ local function cliffs(b: Kit.Sketch, field: Field)
 		end
 		Land.Breathe(field.Memo, 4)
 	end
-	-- Where the pieces pass a cell of rock by, at a corner or a lone tooth, a pier fills it: no wall has a hole
+	-- Where the pieces pass a cell of rock by, at a corner or a lone tooth, a pier fills it: no wall has a hole. A cell that
+	-- is open in part is asked by its nooks.
+	local function fill(column: number, row: number, key: string, broad: number, dice: number)
+		local here = Vector2.new(column, row)
+		for _, wall in walls do
+			local to = here - wall.Middle
+			local deep = to.Y * wall.Along.X - to.X * wall.Along.Y
+			if math.abs(to:Dot(wall.Along)) <= wall.Half and deep >= -style.Bend and deep <= wall.Deep then
+				return
+			end
+		end
+		if Land.Again(b, field.Memo, key, "") then
+			return
+		end
+		local high = (MESH.Nose.High + MESH.Nose.Low) * between(dice, 0.84, 0.96)
+		b:Add(
+			"Nose",
+			Vector3.new(broad, high, broad) * CELL,
+			at(fx(field, column), (high / 2 - MESH.Nose.Low) * CELL, fz(field, row), 0, between(dice + 1, 0, 360), 0),
+			tint(cliffColor(field, column, row), dice + 2, style.Tint),
+			BARE
+		)
+	end
 	for row = 1, field.Long do
 		for column = 1, field.Wide do
+			local cell = (row - 1) * field.Wide + column
+			local dice = field.Dice + cell * 1.71
 			if open(field, column, row) then
+				for nook = 1, 4 do
+					local c = column + (if nook % 2 == 0 then 0.25 else -0.25)
+					local r = row + (if nook > 2 then 0.25 else -0.25)
+					if levelAt(field, c, r) == nil then
+						fill(c, r, `x{cell}.{nook}`, style.Tooth / 2, dice + nook)
+						Land.Breathe(field.Memo, 1)
+					end
+				end
 				continue
 			end
-			local beside = false
 			for side = 1, 4 do
-				beside = beside or open(field, column + OUT_X[side], row + OUT_Z[side])
-			end
-			if not beside then
-				continue
-			end
-			local here = Vector2.new(column, row)
-			local behind = false
-			for _, wall in walls do
-				local to = here - wall.Middle
-				local deep = to.Y * wall.Along.X - to.X * wall.Along.Y
-				if math.abs(to:Dot(wall.Along)) <= wall.Half and deep >= -style.Bend and deep <= wall.Deep then
-					behind = true
+				if open(field, column + OUT_X[side], row + OUT_Z[side]) then
+					fill(column, row, `x{cell}`, style.Tooth, dice)
+					Land.Breathe(field.Memo, 1)
 					break
 				end
 			end
-			Land.Breathe(field.Memo, 1)
-			local cell = (row - 1) * field.Wide + column
-			if behind or Land.Again(b, field.Memo, `x{cell}`, "") then
-				continue
-			end
-			local dice = field.Dice + cell * 1.71
-			local high = (MESH.Nose.High + MESH.Nose.Low) * between(dice, 0.84, 0.96)
-			b:Add(
-				"Nose",
-				Vector3.new(style.Tooth, high, style.Tooth) * CELL,
-				at(
-					fx(field, column),
-					(high / 2 - MESH.Nose.Low) * CELL,
-					fz(field, row),
-					0,
-					between(dice + 1, 0, 360),
-					0
-				),
-				tint(cliffColor(field, column, row), dice + 2, style.Tint),
-				BARE
-			)
 		end
 	end
 end
@@ -1246,14 +1222,6 @@ local function keysOf(set: { [number]: boolean }): { number }
 	return keys
 end
 
--- Places around a plate's rim: the angle, and how far off in halves of its width. A plate is a rounded square.
-local RIM: { Vector2 } = {}
-for i = 0, 15 do
-	local angle = i / 16 * math.pi * 2
-	local square = (math.abs(math.cos(angle)) ^ 3 + math.abs(math.sin(angle)) ^ 3) ^ (1 / 3)
-	table.insert(RIM, Vector2.new(angle, 1 / square))
-end
-
 -- The plates over what is at one level. They may reach into the rock and over lower parts, where nobody sees them, but not
 -- under a higher part: there the crags' lower ends close the roof.
 local function plates(b: Kit.Sketch, field: Field, level: number)
@@ -1295,17 +1263,20 @@ local function plates(b: Kit.Sketch, field: Field, level: number)
 		local half = math.min(broad, math.floor((far[cell] + style.Into) * 4 + 0.5) / 4)
 		-- Its rim must not come out of the crags where the roof is higher
 		local turned = between(dice + 4, 0, 360)
-		local corner = 1
-		while bounded and corner <= #RIM and half >= style.Least do
-			local spot = RIM[corner]
-			local angle = math.rad(turned) + spot.X
-			local off = half * spot.Y + style.Clear
-			if (levelAt(field, x + math.cos(angle) * off, z - math.sin(angle) * off) or 0) > level then
-				half -= 0.25
-				corner = 1
-			else
-				corner += 1
+		if bounded and half >= style.Least then
+			local cos, sin = math.cos(math.rad(turned)), math.sin(math.rad(turned))
+			for row = CavernLines.At(z - half), CavernLines.At(z + half) do
+				for column = CavernLines.At(x - half), CavernLines.At(x + half) do
+					local dx, dz = CavernLines.Middle(column) - x, CavernLines.Middle(row) - z
+					if (levelAt(field, x + dx, z + dz) or 0) > level then
+						-- A plate is a rounded square
+						local across, along = math.abs(dx * cos - dz * sin), math.abs(dx * sin + dz * cos)
+						half = math.min(half, (across ^ 3 + along ^ 3) ^ (1 / 3) + style.Under)
+					end
+				end
 			end
+			half = math.floor(half * 4) / 4
+			Land.Breathe(field.Memo, 1)
 		end
 		if half < style.Least then
 			return false
@@ -1683,9 +1654,9 @@ end
 function CavernLand.Sketch(b: Kit.Sketch, cavern: Cavern, level: number, memo: Land.Memo?)
 	local field = fieldOf(cavern, level, memo)
 	floor(b, field)
-	mass(b, field)
 	Land.Breathe(memo, 60)
 	if level < 1 then
+		mass(b, field)
 		return
 	end
 	cliffs(b, field)
@@ -1828,6 +1799,8 @@ local function veil(handle: Kit.Handle)
 			if light then
 				light.Enabled = shown
 			end
+		elseif item.Part.Transparency >= 1 and (item.Spec.Transparency or 0) < 1 then
+			item.Part.Transparency = item.Spec.Transparency or 0 -- was part of the roof before it was used again (Kit.Redraw)
 		end
 	end
 end

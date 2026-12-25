@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Carve = require(Shared.Carve)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local InsideCamera = require(Shared.InsideCamera)
@@ -58,6 +59,7 @@ local origin = Vector3.zero
 local host: Model? = nil
 local grid: GridId? = nil
 local view: View = "Foot"
+local farBack: number = FOOT.ZoomMax -- how far the camera may go behind the hero now
 local hud: InsideHud.Hud? = nil
 local askedAt = -math.huge
 local arrived = false -- the hero has been seen on the stage since coming in
@@ -344,7 +346,8 @@ local function stepHero()
 	end
 	if zoomHeldUntil > 0 and os.clock() >= zoomHeldUntil then
 		zoomHeldUntil = 0
-		limitZoom(FOOT.ZoomMin, FOOT.ZoomMax)
+		farBack = FOOT.ZoomMax
+		limitZoom(FOOT.ZoomMin, farBack)
 	end
 	Ground.Step()
 
@@ -449,6 +452,21 @@ local function stepAbove(dt: number)
 	camera.Focus = CFrame.new(origin + focus)
 end
 
+-- Under a low ceiling the camera cannot go as far back as in a high hall: it glides in, so that it does not jump at the end
+-- of a tunnel.
+local function stayUnder(dt: number, state: State, id: GridId, at: Vector3)
+	local most = FOOT.ZoomMax
+	local cell = Inside.CellAt(id, at)
+	if cell and Carve.Is(id) then
+		most = FOOT.Under[Carve.CeilingAt(id, Carve.Rock(id, state.Land[id]), cell)] or farBack
+	end
+	if math.abs(most - farBack) > 0.05 then
+		farBack += (most - farBack) * (1 - math.exp(-dt * FOOT.UnderGlide))
+		farBack = if math.abs(most - farBack) <= 0.05 then most else farBack
+		limitZoom(FOOT.ZoomMin, farBack)
+	end
+end
+
 -- What only counts under the stone: its light, and rock that is in the camera's way. The Deep has its own light.
 local function stepStone(dt: number)
 	local id, camera, state = grid, workspace.CurrentCamera, myState()
@@ -470,12 +488,20 @@ local function stepStone(dt: number)
 	local taken = cameraTaken()
 	local above = view == "Above" or taken
 	local low, high = Inside.Room(id)
-	InsideLight.Step(dt, origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2), above)
+	local _, root = heroParts()
+	local goal = if above or root == nil then nil else root.Position + Vector3.new(0, 1.5, 0)
+	InsideLight.Step(
+		dt,
+		origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2),
+		above,
+		if GridConfig.Grids[id].Kind == "Cavern" then goal else nil
+	)
+	if goal and state and zoomHeldUntil == 0 then
+		stayUnder(dt, state, id, goal - origin)
+	end
 	local stage = controllers.StageController
 	local renderer = stage and stage.Renderer
 	if GridConfig.Grids[id].Kind == "Cavern" and state and renderer then
-		local _, root = heroParts()
-		local goal = if above or root == nil then nil else root.Position + Vector3.new(0, 1.5, 0)
 		NearWall.Step(dt, renderer.LandModel(player.UserId, id), state, id, origin, camera.CFrame.Position, goal)
 	end
 end
