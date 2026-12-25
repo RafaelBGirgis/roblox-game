@@ -1578,6 +1578,7 @@ end
 function CityRenderer.Start(folder: Instance)
 	assert(root == nil, "CityRenderer has been started already")
 	root = folder
+	Shade.Set(quality, folder)
 	RunService.RenderStepped:Connect(CityRenderer.Step)
 	Models.Arrived(function()
 		for _, town in towns do
@@ -1891,7 +1892,7 @@ function CityRenderer.SetQuality(name: QualityName)
 		return
 	end
 	quality = name
-	Shade.Set(name)
+	Shade.Set(name, root)
 	for _, town in towns do
 		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
 		town.Squeeze = 1

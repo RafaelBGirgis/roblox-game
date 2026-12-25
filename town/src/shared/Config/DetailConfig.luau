@@ -6,7 +6,7 @@ return {
 	Degrees = { Auto = 1, High = 1, Medium = 1.5, Low = 2.2 } :: { [string]: number },
 	TouchStep = { Auto = "Medium", High = "Medium", Medium = "Low", Low = "Low" } :: { [string]: string },
 	-- Scenery with a longest side under this many studs casts no shadow, by level
-	ShadowFrom = { High = 0, Medium = 16, Low = 40 } :: { [string]: number },
+	ShadowFrom = { High = 0, Medium = 30, Low = math.huge } :: { [string]: number },
 	Hysteresis = 0.25, -- it goes this share further out than where it comes back, so nothing flickers
 	-- Bigger things stay longer: from BigFrom studs on up to BigMore further out, all of it from BigTo studs on
 	BigFrom = 6,

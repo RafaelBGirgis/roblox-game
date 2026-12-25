@@ -1,8 +1,11 @@
 --!strict
 -- The player's switches and graphics level for this session.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
-local Signal = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Util"):WaitForChild("Signal"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Signal = require(Shared:WaitForChild("Util"):WaitForChild("Signal"))
+local WeatherConfig = require(Shared:WaitForChild("Config"):WaitForChild("WeatherConfig"))
 
 export type Quality = "Auto" | "High" | "Medium" | "Low"
 export type Level = "High" | "Medium" | "Low"
@@ -46,6 +49,12 @@ end
 -- How much is drawn now: the player's choice, or for "Auto" what this device manages. Everybody who draws goes by this.
 function Settings.Level(): Level
 	return if quality == "Auto" then measured else quality
+end
+
+-- Share of the particles a rate in a config stands for, on this device and at this level.
+function Settings.Particles(): number
+	return (if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1)
+		* (if Settings.Level() == "Low" then WeatherConfig.LowShare else 1)
 end
 
 -- StageController measures the frame rate and says here what "Auto" comes to.

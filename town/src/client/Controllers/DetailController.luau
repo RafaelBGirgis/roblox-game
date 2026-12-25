@@ -35,7 +35,6 @@ type Cell = {
 	At: { Vector3 },
 	Hidden: { boolean }, -- what this controller wants, and has written unless ClearView holds the part
 	Deed: { string | boolean }, -- id of the deed whose folder it is in, or false
-	Shade: { boolean }, -- its shadow was taken away here
 	HiddenCount: number,
 	Least: number, -- longest side of its smallest part (never grows back when parts leave: only costs a look)
 	Most: number,
@@ -65,6 +64,7 @@ local lastEye: Vector3? = nil
 local speed = Vector3.zero -- of the camera, smoothed
 local thinned = false -- half of the grass is left out
 local level = "" -- what shadows are cast at
+local shaded: { [BasePart]: boolean } = {} -- parts whose shadow was taken away here, solid ones too
 local lookedFactor = -1
 local lookedDeed: string? = nil
 local touch = false
@@ -124,7 +124,6 @@ local function cellAt(position: Vector3): Cell
 			At = {},
 			Hidden = {},
 			Deed = {},
-			Shade = {},
 			HiddenCount = 0,
 			Least = math.huge,
 			Most = 0,
@@ -154,6 +153,10 @@ local function add(instance: Instance)
 	end
 	local size = instance.Size
 	local longest = DetailRules.Longest(size.X, size.Y, size.Z)
+	if instance.CastShadow and not DetailRules.Casts(level, longest) then
+		instance.CastShadow = false
+		shaded[instance] = true
+	end
 	if DetailRules.Keeps(longest, instance.CanCollide) then
 		return
 	end
@@ -168,11 +171,6 @@ local function add(instance: Instance)
 	cell.At[slot] = at
 	cell.Hidden[slot] = false
 	cell.Deed[slot] = verdict.Deed
-	local shade = instance.CastShadow and not DetailRules.Casts(level, longest)
-	cell.Shade[slot] = shade
-	if shade then
-		instance.CastShadow = false
-	end
 	cell.Least = math.min(cell.Least, longest)
 	cell.Most = math.max(cell.Most, longest)
 	cell.Low = math.min(cell.Low, at.Y)
@@ -186,6 +184,10 @@ local function add(instance: Instance)
 end
 
 local function remove(instance: Instance)
+	if shaded[instance :: any] then
+		shaded[instance :: any] = nil
+		(instance :: BasePart).CastShadow = true -- it may only move to another folder
+	end
 	local place = places[instance :: any]
 	if place == nil then
 		return
@@ -202,9 +204,6 @@ local function remove(instance: Instance)
 	else
 		shown -= 1
 	end
-	if cell.Shade[slot] then
-		part.CastShadow = true
-	end
 	local last = #cell.Parts
 	if slot ~= last then
 		local moved = cell.Parts[last]
@@ -213,7 +212,6 @@ local function remove(instance: Instance)
 		cell.At[slot] = cell.At[last]
 		cell.Hidden[slot] = cell.Hidden[last]
 		cell.Deed[slot] = cell.Deed[last]
-		cell.Shade[slot] = cell.Shade[last]
 		places[moved].Slot = slot
 	end
 	cell.Parts[last] = nil
@@ -221,7 +219,6 @@ local function remove(instance: Instance)
 	cell.At[last] = nil
 	cell.Hidden[last] = nil
 	cell.Deed[last] = nil
-	cell.Shade[last] = nil
 	if last == 1 then
 		cells[cell.Key] = nil -- one still in `queue` or `fresh` is empty and costs nothing
 	end
@@ -314,12 +311,13 @@ local function unwatch()
 		connection:Disconnect()
 	end
 	table.clear(connections)
-	for part, place in places do
+	for part in places do
 		part.LocalTransparencyModifier = 0
-		if place.Cell.Shade[place.Slot] then
-			part.CastShadow = true
-		end
 	end
+	for part in shaded do
+		part.CastShadow = true
+	end
+	table.clear(shaded)
 	table.clear(places)
 	table.clear(cells)
 	table.clear(queue)
