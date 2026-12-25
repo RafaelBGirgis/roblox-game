@@ -8,6 +8,7 @@ local Config = script.Parent.Config
 local GolemConfig = require(Config.GolemConfig)
 local GolemMeshData = require(Config.GolemMeshData)
 local GolemShape = require(Config.GolemShape)
+local Meshes = require(script.Parent.Meshes)
 
 type Stone = GolemShape.Stone
 type Kind = GolemConfig.Kind
@@ -219,34 +220,32 @@ end
 
 -- The sculpted body -------------------------------------------------------------------------------------------
 
--- The meshes of a kind, if it has any and they are here
+-- The meshes of a kind if they are here; if not, they are on their way now
 local function meshesOf(kind: string): Instance?
-	local name = GolemConfig.Sculpted[kind]
-	local meshes = if name then script.Parent:FindFirstChild(name) else nil
-	return if meshes and meshes:FindFirstChild("UpperTorso") then meshes else nil
+	local set = GolemConfig.Sculpted[kind]
+	if not set then
+		return nil
+	end
+	Meshes.Want(set)
+	return Meshes.Find(set)
 end
 
-local waiting: { (kind: string) -> () } = {}
-
--- Calls back when the meshes of a kind have arrived, so that bodies in plain stones can be dressed again
-function Golem.WhenSculpted(callback: (kind: string) -> ())
-	table.insert(waiting, callback)
-end
-
--- The server hands over the meshes of a kind (SculptService)
-function Golem.AddMeshes(kind: string, meshes: Folder)
-	meshes.Name = GolemConfig.Sculpted[kind]
-	meshes.Parent = script.Parent
-	for _, callback in waiting do
-		task.spawn(callback, kind)
+-- Calls back when the meshes of a kind have arrived, so that a body in plain stones can be dressed again
+function Golem.WhenSculpted(kind: string, callback: () -> ())
+	local set = GolemConfig.Sculpted[kind]
+	if set then
+		Meshes.When(set, function(_: Folder)
+			callback()
+		end)
 	end
 end
 
--- When each stone of the chest makes way, 0..1 - DoorSpan
-local OPENS: { [string]: number } = (function()
+-- When each stone of the chest makes way, 0..1 - DoorSpan, by kind and mesh
+local OPENS: { [string]: { [string]: number } } = {}
+for kind, meshes in GolemMeshData do
 	local names: { string } = {}
 	local far: { [string]: number } = {}
-	for name, data in GolemMeshData do
+	for name, data in meshes do
 		if string.sub(name, 1, 4) == "Door" then
 			table.insert(names, name)
 			far[name] = (data.At - GolemShape.SculptedOpens).Magnitude
@@ -259,11 +258,11 @@ local OPENS: { [string]: number } = (function()
 	for index, name in names do
 		opens[name] = (index - 1) / math.max(1, #names - 1) * (1 - GolemConfig.DoorSpan)
 	end
-	return opens
-end)()
+	OPENS[kind] = opens
+end
 
-local function addMeshes(model: Model, folder: Folder, meshes: Instance, scale: number, tint: number)
-	for name, data in GolemMeshData do
+local function addMeshes(model: Model, folder: Folder, kind: string, meshes: Instance, scale: number, tint: number)
+	for name, data in GolemMeshData[kind] do
 		local template = meshes:FindFirstChild(name)
 		local holder, offset = carrier(model, data.On)
 		if template == nil or not template:IsA("BasePart") or holder == nil then
@@ -271,7 +270,7 @@ local function addMeshes(model: Model, folder: Folder, meshes: Instance, scale: 
 		end
 		local part = template:Clone()
 		local frame = offset * CFrame.new(data.At)
-		local opens = OPENS[name]
+		local opens = OPENS[kind][name]
 		part.Name = name
 		part.Size = data.Size * scale
 		part.Color = shaded(Color3.new(1, 1, 1), math.min(0, tint)) -- the mesh brings its own colours
@@ -406,7 +405,7 @@ function Golem.Dress(model: Model, scale: number, kind: string, seed: number): F
 	local meshes = meshesOf(id)
 	if meshes then
 		folder:SetAttribute(Golem.Sculpted, true)
-		addMeshes(model, folder, meshes, scale, tint)
+		addMeshes(model, folder, id, meshes, scale, tint)
 		lists = { GolemShape.Sculpted }
 	end
 	for _, list in lists do

@@ -1,52 +1,35 @@
 """Makes the sculpted golem light enough for phones and writes it for Roblox.
 
-    python3 art/golem/export.py out/ body.json golem.fbx src/shared/Config/GolemMeshData.luau src/server/Sculpture/Fieldstone
+    python3 art/golem/export.py out/ body.json Fieldstone [light/] [golem.fbx]
 
-One FBX: every mesh is an object of its own, in body units, its origin at its middle. The Luau file says where each belongs.
+Writes src/server/Sculpture/Golem<kind> (the shapes) and src/shared/Config/GolemMeshData/<kind>.luau (where each belongs). light/ is
+for render.py; in the FBX every mesh is an object of its own, in body units, its origin at its middle.
 """
-import base64, glob, json, os, sys
+import glob, json, os, sys
 import bpy
 import numpy as np
 from scipy.spatial import cKDTree
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import pack
+
 SHARE = 0.06  # of the sculpted triangles
 MOST = {"UpperTorso": 14000, "Head": 8000}
 LEAST = 260
-SCRIPT = 180000  # letters in one ModuleScript; Studio takes no more than 200,000
 
 
-def srgb(c):
-    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 0.0031308) ** (1 / 2.4) - 0.055)
+def main(folder, body, kind, light=None, fbx=None):
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../..")
+    luau = f"{root}/src/shared/Config/GolemMeshData/{kind}.luau"
+    texts = pack.start("Golem" + kind)
 
-
-def pack(folder, key, middle, size, G, T, C):
-    """The mesh as text in ModuleScripts, for src/server/Sculpture.luau, which says how it is laid out."""
-    face = np.cross(G[T[:, 1]] - G[T[:, 0]], G[T[:, 2]] - G[T[:, 0]])
-    N = np.zeros_like(G)
-    for i in range(3):
-        np.add.at(N, T[:, i], face)
-    N /= np.maximum(np.linalg.norm(N, axis=1), 1e-9)[:, None]
-    corner = np.empty(len(G), np.dtype([("at", "<u2", 3), ("normal", "i1", 3), ("colour", "u1", 3)]))
-    corner["at"] = np.clip(((G - middle) / size + 0.5) * 65535, 0, 65535).round()
-    corner["normal"] = (N * 127).round()
-    corner["colour"] = (srgb(np.clip(C, 0, 1)) * 255).round()
-    text = base64.b64encode(np.array([len(G), len(T)], "<u4").tobytes() + corner.tobytes() + T.astype("<u2").tobytes()).decode()
-    for i in range(0, len(text), SCRIPT):
-        with open(f"{folder}/{key}_{i // SCRIPT + 1}.luau", "w") as out:
-            out.write(f'--!strict\n-- Written by art/golem/export.py\nreturn "{text[i : i + SCRIPT]}"\n')
-
-
-def main(folder, body, fbx, luau, texts=None, light=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rest = json.load(open(body))["Poses"]["Rest"]
     mat = bpy.data.materials.new("Golem")
     lines, total = [], 0
     if light:
         os.makedirs(light, exist_ok=True)
-    if texts:
-        os.makedirs(texts, exist_ok=True)
-        for old in glob.glob(f"{texts}/*.luau"):
-            os.remove(old)
+    os.makedirs(os.path.dirname(luau), exist_ok=True)
     for path in sorted(glob.glob(f"{folder}/*.npz")):
         key = os.path.basename(path)[:-4]
         d = np.load(path)
@@ -94,19 +77,18 @@ def main(folder, body, fbx, luau, texts=None, light=None):
         t = t.reshape(-1, 3)
         if light:
             np.savez(f"{light}/{key}.npz", V=G, T=t, C=colour.astype(np.float32), On=on)
-        if texts:
-            pack(texts, key, middle, size, G, t, colour)
-    bpy.ops.export_scene.fbx(
-        filepath=os.path.abspath(fbx), object_types={"MESH"}, apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y",
-        colors_type="SRGB", mesh_smooth_type="OFF", bake_anim=False, add_leaf_bones=False,
-    )
+        pack.write(texts, key, G, t, colour)
+    if fbx:
+        bpy.ops.export_scene.fbx(
+            filepath=os.path.abspath(fbx), object_types={"MESH"}, apply_scale_options="FBX_SCALE_UNITS", axis_forward="-Z", axis_up="Y",
+            colors_type="SRGB", mesh_smooth_type="OFF", bake_anim=False, add_leaf_bones=False,
+        )
     open(luau, "w").write(
-        "--!strict\n-- Written by art/golem/export.py: where the meshes of the golem's sculpted body belong, in body units from the middle of\n"
-        "-- the R15 part that carries them. server/Sculpture makes the meshes, by the same names.\n"
-        "export type Mesh = { On: string, At: Vector3, Size: Vector3 }\n\nlocal v = Vector3.new\n\nlocal GolemMeshData: { [string]: Mesh } = {\n"
-        + "\n".join(lines) + "\n}\n\nreturn table.freeze(GolemMeshData)\n"
+        f"--!strict\n-- Written by art/golem/export.py: where the meshes of a sculpted {kind} golem belong, in body units from the\n"
+        "-- middle of the R15 part that carries them. server/Sculpture makes the meshes, by the same names.\n"
+        "local v = Vector3.new\n\nreturn table.freeze({\n" + "\n".join(lines) + "\n})\n"
     )
-    print(len(lines), "meshes", total, "triangles", os.path.getsize(fbx) // 1024, "KB")
+    print(len(lines), "meshes", total, "triangles")
 
 
 if __name__ == "__main__":

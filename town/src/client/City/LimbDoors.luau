@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Golem = require(Shared.Golem)
+local GolemConfig = require(Shared.Config.GolemConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 
@@ -94,7 +95,7 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 		local holder = weld.Part0 :: BasePart
 		local at, size = weld.C0.Rotation + weld.C0.Position / scale, part.Size / scale
 		if part:GetAttribute(Golem.Sculpted) then
-			-- A sculpted limb has its cave already; only the lid before it goes
+			-- A sculpted limb has its cave already; the lid goes, and what hangs between it and the camera
 			if part:GetAttribute(Golem.Lid) == id then
 				local rest = Vector3.new(if side == "Left" then low.X else high.X, middle.Y, middle.Z)
 				table.insert(doors.Stones, {
@@ -106,6 +107,11 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 					OpenSize = size * SHRUNK,
 					Gone = true,
 				})
+			end
+			for _, name in GolemConfig.SculptedVeils[id] or {} do
+				if string.sub(part.Name, 1, #name) == name then
+					table.insert(doors.Veiled, part)
+				end
 			end
 			continue
 		end
