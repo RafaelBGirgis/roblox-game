@@ -193,7 +193,7 @@ local function talk(folk: CampConfig.Folk, deepest: number)
 	end
 	local index = (said[folk.Key] or 0) % #lines + 1
 	said[folk.Key] = index
-	view.Say(folk.Name, lines[index])
+	view.Say(`{folk.Name} {folk.Job}`, lines[index])
 	if controllers.SoundController then
 		controllers.SoundController.Play("Click", 0.6)
 	end

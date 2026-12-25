@@ -53,6 +53,7 @@ local PLACES: { [Place]: { Text: string, Icon: string, Color: Color3 } } = {
 local FIND_HINTS = { "The guardian has it.", "A riddle of this level.", "Behind a cracked wall." }
 local REWARD_WORDS: { [string]: string } =
 	{ Health = "health", Fist = "fist", Pick = "pick", Bag = "bag", Heal = "healing" }
+local SPEECH_SECONDS = 6
 local MARKS: { [string]: Color3 } = { Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey }
 local MOODS =
 	{ "Quiet", "Quiet", "Restless", "Restless", "Dangerous", "Dangerous", "Very dangerous", "Get out!", "Get out!" }
@@ -416,6 +417,36 @@ function DeepView.new(root: Frame, actions: Actions)
 		ZIndex = 4,
 		Visible = false,
 		Parent = hud,
+	})
+	local speech =
+		Kit.Panel({ Name = "Speech", Edge = Theme.Honey, Radius = 16, ZIndex = 5, Visible = false, Parent = hud })
+	local speechCount = 0
+	local badge = Kit.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = Theme.Honey,
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.fromOffset(40, 36),
+		Parent = speech,
+	})
+	Kit.Corner(badge, 12)
+	icon("Talk", { Position = UDim2.fromOffset(9, 7), Size = UDim2.fromOffset(22, 22), Parent = badge })
+	local speechName = Kit.Label({
+		Name = "Name",
+		Heading = true,
+		TextSize = 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(58, 6),
+		Size = UDim2.new(1, -66, 0, 18),
+		Parent = speech,
+	})
+	local speechText = Kit.Label({
+		Name = "Text",
+		TextSize = 14,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(58, 25),
+		Size = UDim2.new(1, -66, 1, -29),
+		Parent = speech,
 	})
 	local bannerTitle = Kit.Label({
 		Name = "Title",
@@ -1075,6 +1106,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			return
 		end
 		mode = newMode
+		speech.Visible = false
 		askLeave(false)
 		hit.LetGo()
 		dash.LetGo()
@@ -1098,6 +1130,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			return
 		end
 		nearPlace = place
+		speech.Visible = false
 		showParts()
 		if place then
 			Kit.Bump(nearKeys[place].Root, 0.08)
@@ -1116,6 +1149,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Layout.Place(boss, new.Boss)
 		Layout.Place(notice, new.Notice)
 		Layout.Place(banner, new.Banner)
+		Layout.Place(speech, DeepLayout.Speech(new.Banner))
 		Layout.Place(confirm, new.Confirm)
 		Layout.Place(down, new.Down)
 		Layout.Place(loot, new.Loot)
@@ -1264,9 +1298,20 @@ function DeepView.new(root: Frame, actions: Actions)
 		end)
 	end
 
-	-- What somebody in the camp says.
+	-- What somebody in the camp says, until one walks away.
 	function view.Say(name: string, text: string)
-		view.Notice(`{name}: {text}`, "Info")
+		speechCount += 1
+		local mine = speechCount
+		speechName.Text = name
+		speechText.Text = text
+		notice.Visible = false
+		speech.Visible = true
+		Kit.Bump(speech, 0.06)
+		task.delay(SPEECH_SECONDS, function()
+			if speechCount == mine then
+				speech.Visible = false
+			end
+		end)
 	end
 
 	function view.Banner(title: string, sub: string, seconds: number)

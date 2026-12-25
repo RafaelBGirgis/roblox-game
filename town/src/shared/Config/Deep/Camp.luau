@@ -20,8 +20,8 @@ local Camp = {
 	ShelfRadius = 26,
 	Skin = rgb(206, 190, 164),
 	Spark = rgb(255, 226, 140),
-	-- Against the wall, between the board and the tents
-	Shelf = { X = 70, Z = -76, Wide = 8, Row = 6, Foot = 3 }, -- three to a row, a row for each level
+	-- Against the wall (it stands about 90 from the middle there), right of the board
+	Shelf = { X = 66, Z = -57, Wide = 8, Row = 6, Foot = 3 }, -- three to a row, a row for each level
 	-- More to look at, by quality
 	Parts = { High = 90, Medium = 40, Low = 20 } :: { [string]: number },
 

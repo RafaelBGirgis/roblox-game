@@ -76,7 +76,7 @@ function Camp.Folk(key: string): { Piece }
 			-- A helmet with a lamp, a scarf, and a lantern on a pole
 			egg(0, 6.2, 0, 3.6, 1.9, 3.4, hat),
 			box(0, 5.7, 0, 4.2, 0.35, 4, shade(hat, -0.2)),
-			piece("Ball", 0, 6.6, -1.6, Vector3.one * 0.9, LAMP, { Neon = true, Role = "Lamp" }),
+			piece("Ball", 0, 6.6, -1.6, Vector3.one * 0.8, LAMP, { Neon = true }),
 			box(0, 3.9, -0.2, 3, 0.7, 3, rgb(214, 98, 74)),
 			egg(2.2, 2.9, -0.2, 1, 2.6, 1.1, shade(coat, 0.12), { Role = "Sway", Turn = turn(0, 0, 14) }),
 			drum(3, 4.2, -0.4, 0.22, 8.4, DARK_WOOD),
@@ -299,7 +299,7 @@ local function things(): { Thing }
 		table.insert(list, { X = x, Z = z, ToX = toX, ToZ = toZ, Pieces = pieces })
 	end
 	at(-9, -16, 0, 0, pot())
-	at(-22, 58, 22, 58, bunting(44, 31, 7)) -- a gate before the stair
+	at(-62, -60, -22, -86, bunting(48, 28, 7))
 	at(-66, 48, 0, 0, bedroll(CLOTHS[1]))
 	at(24, -40, 6, -62, cart())
 	at(-74, 14, 0, 0, stores())
@@ -309,11 +309,11 @@ local function things(): { Thing }
 	at(50, 30, 30, 20, rack())
 	at(-22, -56, 0, -62, lever())
 	at(-70, -8, -46, -42, bunting(41, 26, 6))
-	at(50, -44, 78, -12, bunting(42, 26, 6))
+	at(60, -26, 80, -4, bunting(30, 26, 5))
 	at(44, 38, 0, 0, light())
 	at(-38, -40, 0, 0, light())
 	at(-24, -8, 0, 0, light())
-	at(58, -66, 0, 0, light())
+	at(48, -50, 0, 0, light())
 	return list
 end
 

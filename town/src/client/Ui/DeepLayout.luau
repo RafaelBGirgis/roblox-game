@@ -190,6 +190,12 @@ function DeepLayout.Lift(w: number, h: number): Panel
 	return panel(w, h, 640, 58, 92, 6, 92)
 end
 
+-- What somebody says, where big news stands.
+function DeepLayout.Speech(banner: Rect): Rect
+	local width = math.min(banner.W, 420)
+	return rect(banner.X + (banner.W - width) / 2, banner.Y, width, math.min(banner.H, 72))
+end
+
 function DeepLayout.Shelf(w: number, h: number): Panel
 	return panel(w, h, 780, 84, 148, 5, 0)
 end
