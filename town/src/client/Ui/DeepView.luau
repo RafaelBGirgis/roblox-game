@@ -18,7 +18,7 @@ local Layout = require(script.Parent.Layout)
 local Theme = require(script.Parent.Theme)
 
 export type Mode = "None" | "Door" | "Camp" | "Mine"
-export type Place = "Anvil" | "Lift" | "Stair" | "Door"
+export type Place = "Anvil" | "Lift" | "Stair" | "Door" | "Smith" | "Keeper" | "Cook" | "Shelf"
 export type Tone = "Info" | "Good" | "Bad"
 export type Mark = { Name: string, Angle: number, Far: number }
 export type Actions = {
@@ -44,7 +44,16 @@ local PLACES: { [Place]: { Text: string, Icon: string, Color: Color3 } } = {
 	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Leaf },
 	Stair = { Text = "Go home", Icon = "Up", Color = Theme.Sky },
 	Door = { Text = "Go down", Icon = "Down", Color = Theme.Wood },
+	Smith = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
+	Keeper = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
+	Cook = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
+	Shelf = { Text = "Finds", Icon = "Shelf", Color = Theme.Wood },
 }
+-- Where a find that is still missing is: the guardian's, the group's, the secret room's
+local FIND_HINTS = { "The guardian has it.", "A riddle of this level.", "Behind a cracked wall." }
+local REWARD_WORDS: { [string]: string } =
+	{ Health = "health", Fist = "fist", Pick = "pick", Bag = "bag", Heal = "healing" }
+local SPEECH_SECONDS = 6
 local MARKS: { [string]: Color3 } = { Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey }
 local MOODS =
 	{ "Quiet", "Quiet", "Restless", "Restless", "Dangerous", "Dangerous", "Very dangerous", "Get out!", "Get out!" }
@@ -128,7 +137,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	local state: DeepPlace.State? = nil
 	local width, height, touch = 360, 640, true
 	local layout: DeepLayout.Mine? = nil
-	local open: "Anvil" | "Lift" | nil = nil
+	local open: "Anvil" | "Lift" | "Shelf" | nil = nil
 
 	-- Down there -------------------------------------------------------------------------------------------------
 	local hud = Kit.Box({ Name = "Hud", Size = UDim2.fromScale(1, 1), ZIndex = 2, Visible = false, Parent = root })
@@ -409,6 +418,36 @@ function DeepView.new(root: Frame, actions: Actions)
 		Visible = false,
 		Parent = hud,
 	})
+	local speech =
+		Kit.Panel({ Name = "Speech", Edge = Theme.Honey, Radius = 16, ZIndex = 5, Visible = false, Parent = hud })
+	local speechCount = 0
+	local badge = Kit.new("Frame", {
+		Name = "Badge",
+		BackgroundColor3 = Theme.Honey,
+		Position = UDim2.fromOffset(8, 8),
+		Size = UDim2.fromOffset(40, 36),
+		Parent = speech,
+	})
+	Kit.Corner(badge, 12)
+	icon("Talk", { Position = UDim2.fromOffset(9, 7), Size = UDim2.fromOffset(22, 22), Parent = badge })
+	local speechName = Kit.Label({
+		Name = "Name",
+		Heading = true,
+		TextSize = 15,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(58, 6),
+		Size = UDim2.new(1, -66, 0, 18),
+		Parent = speech,
+	})
+	local speechText = Kit.Label({
+		Name = "Text",
+		TextSize = 14,
+		TextWrapped = true,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		Position = UDim2.fromOffset(58, 25),
+		Size = UDim2.new(1, -66, 1, -29),
+		Parent = speech,
+	})
 	local bannerTitle = Kit.Label({
 		Name = "Title",
 		Heading = true,
@@ -576,7 +615,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			Parent = sheet,
 		})
 	end
-	local anvilList, liftList = newList("Anvil"), newList("Lift")
+	local anvilList, liftList, shelfList = newList("Anvil"), newList("Lift"), newList("Shelf")
 
 	local function newRow(list: ScrollingFrame, name: string): Frame
 		local row = Kit.new("Frame", { Name = name, BackgroundColor3 = Theme.PaperDeep, Parent = list })
@@ -860,13 +899,150 @@ function DeepView.new(root: Frame, actions: Actions)
 		cage.Size = UDim2.fromOffset(34, 32)
 	end
 
-	local function show(which: "Anvil" | "Lift" | nil)
+	-- The shelf: a row for each level with its three finds, and what all three give
+	type FindCell = { Root: Frame, Dot: Frame, Name: TextLabel, Text: TextLabel }
+	type ShelfRow = { Root: Frame, Name: TextLabel, Reward: TextLabel, Cells: { FindCell } }
+	local shelfRows: { ShelfRow } = {}
+	for level, look in DeepConfig.Levels do
+		local row = newRow(shelfList, "Level" .. level)
+		local rock = Kit.new("Frame", {
+			Name = "Rock",
+			BackgroundColor3 = look.Rock,
+			Size = UDim2.new(0, 50, 1, 0),
+			Parent = row,
+		})
+		Kit.Corner(rock, 14)
+		local lamp = Kit.new("Frame", {
+			Name = "Lamp",
+			BackgroundColor3 = look.Glow,
+			Position = UDim2.new(0, 18, 0.5, -7),
+			Size = UDim2.fromOffset(14, 14),
+			Parent = rock,
+		})
+		Kit.Corner(lamp, 7)
+		local cells: { FindCell } = {}
+		for index = 1, 3 do
+			local cell = Kit.Box({ Name = "Find" .. index, Parent = row })
+			local token = Kit.new("Frame", {
+				Name = "Dot",
+				BackgroundColor3 = look.Glow,
+				Position = UDim2.fromOffset(0, 3),
+				Size = UDim2.fromOffset(10, 10),
+				Rotation = if index == 2 then 45 else 0,
+				Parent = cell,
+			})
+			Kit.Corner(token, if index == 2 then 2 else 5)
+			cells[index] = {
+				Root = cell,
+				Dot = token,
+				Name = Kit.Label({
+					Name = "Name",
+					Heading = true,
+					TextSize = 13,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Position = UDim2.fromOffset(15, 0),
+					Size = UDim2.new(1, -17, 0, 16),
+					Parent = cell,
+				}),
+				Text = Kit.Label({
+					Name = "Text",
+					TextSize = 11,
+					TextColor3 = Theme.InkSoft,
+					TextWrapped = true,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					TextYAlignment = Enum.TextYAlignment.Top,
+					Position = UDim2.fromOffset(15, 16),
+					Size = UDim2.new(1, -17, 1, -16),
+					Parent = cell,
+				}),
+			}
+		end
+		shelfRows[level] = {
+			Root = row,
+			Name = Kit.Label({
+				Name = "Name",
+				Heading = true,
+				Text = `{level}  {look.Name}`,
+				TextSize = 16,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Position = UDim2.fromOffset(60, 3),
+				Parent = row,
+			}),
+			Reward = Kit.Label({
+				Name = "Reward",
+				TextSize = 12,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Parent = row,
+			}),
+			Cells = cells,
+		}
+	end
+
+	local function drawShelf()
+		local place = DeepLayout.Shelf(width, height)
+		Layout.Place(sheet, place.Panel)
+		sheetTitle.Text = "The Finds"
+		shelfList.Position = UDim2.fromOffset(10, place.Top)
+		shelfList.Size = UDim2.new(1, -20, 1, -place.Top - 8)
+		shelfList.CanvasSize = UDim2.fromOffset(0, place.RowHeight * #shelfRows)
+		local across = place.Panel.W - 20 - (if place.Scrolls then 8 else 0)
+		local rowH = place.RowHeight - 4
+		local now = state
+		local have = if now then now.Finds else 0
+		for level, row in shelfRows do
+			local look = DeepConfig.Levels[level]
+			local list: { { Name: string, Text: string } } = look.Finds or {}
+			local reward = look.Reward
+			row.Root.Position = UDim2.fromOffset(0, (level - 1) * place.RowHeight)
+			row.Root.Size = UDim2.fromOffset(across, rowH)
+			local free = across - 68
+			local nameW = if place.Tall then free else math.floor(free * 0.4)
+			row.Name.Size = UDim2.fromOffset(nameW, 18)
+			local count = 0
+			for index, cell in row.Cells do
+				local find = list[index]
+				local found = find ~= nil and DeepSim.HasFind(have, level, index)
+				count += if found then 1 else 0
+				if place.Tall then
+					local each = math.floor((rowH - 42) / 3)
+					cell.Root.Position = UDim2.fromOffset(60, 40 + (index - 1) * each)
+					cell.Root.Size = UDim2.fromOffset(free, each - 2)
+				else
+					local each = math.floor(free / 3)
+					cell.Root.Position = UDim2.fromOffset(60 + (index - 1) * each, 25)
+					cell.Root.Size = UDim2.fromOffset(each - 8, rowH - 29)
+				end
+				cell.Dot.BackgroundColor3 = if found then look.Glow else Theme.PaperEdge
+				cell.Name.Text = if found and find then find.Name else "?"
+				cell.Name.TextColor3 = if found then Theme.Ink else Theme.InkSoft
+				cell.Text.Text = if found and find then find.Text else FIND_HINTS[index]
+			end
+			row.Reward.Position = if place.Tall then UDim2.fromOffset(60, 21) else UDim2.fromOffset(60 + nameW, 4)
+			row.Reward.Size = UDim2.fromOffset(if place.Tall then free else free - nameW, 16)
+			row.Reward.TextXAlignment = if place.Tall then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
+			local all = count == 3
+			row.Reward.TextColor3 = if all then Theme.Leaf else Theme.InkSoft
+			if reward == nil or reward.Name == nil then
+				row.Reward.Text = `{count} of 3`
+			elseif all then
+				row.Reward.Text = `{reward.Name}: {reward.Text}`
+			else
+				local gain = math.floor((reward.Share or 0) * 100 + 0.5)
+				row.Reward.Text =
+					`{count} of 3.  All three: {reward.Name}, +{gain}% {REWARD_WORDS[reward.Stat] or reward.Stat}`
+			end
+		end
+	end
+
+	local function show(which: "Anvil" | "Lift" | "Shelf" | nil)
 		open = which
 		askLeave(false)
 		hit.LetGo()
 		shade.Visible = which ~= nil
 		anvilList.Visible = which == "Anvil"
 		liftList.Visible = which == "Lift"
+		shelfList.Visible = which == "Shelf"
 		if which == nil then
 			view.CardFirst = nil
 			return
@@ -875,6 +1051,8 @@ function DeepView.new(root: Frame, actions: Actions)
 		if which == "Anvil" then
 			drawAnvil()
 			view.CardFirst = powerRows[powerOrder[1]].Key.Root
+		elseif which == "Shelf" then
+			drawShelf()
 		else
 			drawLift()
 			for level = #DeepConfig.Levels, 0, -1 do
@@ -894,6 +1072,10 @@ function DeepView.new(root: Frame, actions: Actions)
 	function view.OpenLift(options: DeepLayout.Ride)
 		ride = options
 		show("Lift")
+	end
+
+	function view.OpenShelf()
+		show("Shelf")
 	end
 
 	function view.Close()
@@ -923,6 +1105,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			return
 		end
 		mode = newMode
+		speech.Visible = false
 		askLeave(false)
 		hit.LetGo()
 		dash.LetGo()
@@ -946,6 +1129,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			return
 		end
 		nearPlace = place
+		speech.Visible = false
 		showParts()
 		if place then
 			Kit.Bump(nearKeys[place].Root, 0.08)
@@ -964,6 +1148,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Layout.Place(boss, new.Boss)
 		Layout.Place(notice, new.Notice)
 		Layout.Place(banner, new.Banner)
+		Layout.Place(speech, DeepLayout.Speech(new.Banner))
 		Layout.Place(confirm, new.Confirm)
 		Layout.Place(down, new.Down)
 		Layout.Place(loot, new.Loot)
@@ -1056,6 +1241,8 @@ function DeepView.new(root: Frame, actions: Actions)
 		drawDanger(new)
 		if open == "Anvil" then
 			drawAnvil()
+		elseif open == "Shelf" then
+			drawShelf()
 		end
 	end
 
@@ -1106,6 +1293,22 @@ function DeepView.new(root: Frame, actions: Actions)
 			if noticeCount == mine then
 				notice.Visible = false
 				noticeText.Text = ""
+			end
+		end)
+	end
+
+	-- What somebody in the camp says, until one walks away.
+	function view.Say(name: string, text: string)
+		speechCount += 1
+		local mine = speechCount
+		speechName.Text = name
+		speechText.Text = text
+		notice.Visible = false
+		speech.Visible = true
+		Kit.Bump(speech, 0.06)
+		task.delay(SPEECH_SECONDS, function()
+			if speechCount == mine then
+				speech.Visible = false
 			end
 		end)
 	end

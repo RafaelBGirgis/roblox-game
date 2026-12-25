@@ -18,12 +18,16 @@ local Signal = require(Shared.Util.Signal)
 
 local Client = script.Parent.Parent
 local Deep = Client:WaitForChild("Deep")
+local DeepAir = require(Deep.DeepAir)
 local DeepFx = require(Deep.DeepFx)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
 local DeepWorld = require(Deep.DeepWorld)
+local CampArea = require(Deep:WaitForChild("Areas").Camp)
+local CampConfig = require(Shared.Config.Deep.Camp)
 local Ui = Client:WaitForChild("Ui")
 local DeepView = require(Ui.DeepView)
+local PlayerList = require(Ui.PlayerList)
 local Screen = require(Ui.Screen)
 local Settings = require(Ui.Settings)
 
@@ -175,6 +179,27 @@ local function focusCard()
 	end
 end
 
+-- The next thing somebody in the camp has to say; the first word may be about how deep one may go.
+local said: { [string]: number } = {}
+
+local function talk(folk: CampConfig.Folk, deepest: number)
+	local lines = table.clone(folk.Lines)
+	local level = DeepConfig.Levels[math.clamp(deepest, 1, #DeepConfig.Levels)]
+	local way = CampConfig.Ways[math.clamp(deepest, 1, #CampConfig.Ways)]
+	if folk.Ways and level and way then
+		table.insert(lines, 1, string.format(way, level.Name))
+	end
+	if #lines == 0 then
+		return
+	end
+	local index = (said[folk.Key] or 0) % #lines + 1
+	said[folk.Key] = index
+	view.Say(`{folk.Name} {folk.Job}`, lines[index])
+	if controllers.SoundController then
+		controllers.SoundController.Play("Click", 0.6)
+	end
+end
+
 local function use(place: Place)
 	local now = state
 	if place == "Door" then
@@ -189,12 +214,21 @@ local function use(place: Place)
 	elseif place == "Lift" then
 		view.OpenLift({ Current = number or 0, Deepest = now.Deepest, CanGoDown = now.Lift == "Shaft" })
 		focusCard()
+	elseif place == "Shelf" then
+		view.OpenShelf()
+		focusCard()
+	else
+		for _, folk in CampConfig.Folk do
+			if folk.Key == place then
+				talk(folk, now.Deepest)
+			end
+		end
 	end
 end
 
-local function near(at: Vector3, spot: { X: number, Z: number }): boolean
+local function near(at: Vector3, spot: { X: number, Z: number }, within: number?): boolean
 	local x, z = DeepPlace.ToLocal(0, at)
-	return (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 <= RULES.UseRadius ^ 2
+	return (x - spot.X) ^ 2 + (z - spot.Z) ^ 2 <= (within or RULES.UseRadius) ^ 2
 end
 
 local function placeNow(): Place?
@@ -207,7 +241,14 @@ local function placeNow(): Place?
 		local door = DeepConfig.Door
 		return if not busy() and flat(at - door.Position).Magnitude <= door.Radius then "Door" else nil
 	elseif number == 0 then
-		if near(at, CAMP.Lift) then
+		for _, folk in CampConfig.Folk do
+			if near(at, folk, CampConfig.TalkRadius) then
+				return folk.Key :: Place
+			end
+		end
+		if near(at, CampConfig.Shelf, CampConfig.ShelfRadius) then
+			return "Shelf"
+		elseif near(at, CAMP.Lift) then
 			return "Lift"
 		elseif near(at, CAMP.Anvil) then
 			return "Anvil"
@@ -239,9 +280,11 @@ local function leave()
 	DeepFx.Clear()
 	DeepMobs.Clear()
 	DeepWorld.Clear()
+	DeepAir.Clear()
 	DeepLight.Leave()
 	DeepLight.Step(host())
 	player.CameraMaxZoomDistance = usualZoom
+	PlayerList.Hide("Deep", false)
 	DeepController.Changed:Fire(false)
 end
 
@@ -254,11 +297,13 @@ local function draw(new: DeepPlace.State, level: number)
 	view.Boss(nil)
 	DeepMobs.Clear()
 	DeepFx.Enter(level)
-	DeepWorld.Enter(level, new.Map, new.Left, quality())
+	DeepWorld.Enter(level, new.Map, new.Left, quality(), new.SiteLeft)
+	DeepAir.Enter(level, quality())
 	DeepLight.Enter(level)
 	if first then
 		usualZoom = player.CameraMaxZoomDistance
 		player.CameraMaxZoomDistance = CAMERA_FAR
+		PlayerList.Hide("Deep", true) -- it would lie over Leave
 		DeepController.Changed:Fire(true)
 	end
 	local look = DeepConfig.Levels[level]
@@ -277,6 +322,7 @@ local function onState(new: DeepPlace.State)
 		return
 	end
 	state = new
+	CampArea.SetFinds(new.Finds)
 	if level ~= number or new.Map then
 		-- A level without its map: the state with the map is still on its way
 		if level > 0 and new.Map == nil then
@@ -287,6 +333,12 @@ local function onState(new: DeepPlace.State)
 	view.State(new)
 	local stash = new.Stash
 	DeepWorld.SetStash(if stash and stash.Level == level then DeepPlace.ToWorld(level, stash.X, stash.Z) else nil)
+end
+
+local function playSound(name: string, loudness: number?)
+	if controllers.SoundController then
+		controllers.SoundController.Play(name, loudness)
+	end
 end
 
 local function listGoods(goods: { [string]: number }): string
@@ -336,8 +388,39 @@ local function onEvent(event: DeepSim.Event)
 	elseif kind == "TooHard" and now > hardUntil then
 		hardUntil = now + 3
 		view.Notice(`Too hard. It takes a level {event.Amount or 0} pick.`, "Bad")
-	elseif kind == "CaveIn" then
-		view.Notice("Look out, rocks are falling!", "Bad")
+	elseif kind == "Hazard" then
+		if event.Name then
+			view.Notice(event.Name, "Bad")
+		end
+	elseif kind == "SiteHit" and event.Site then
+		DeepWorld.SiteHit(event.Site, event.Left or 0)
+	elseif kind == "SiteUsed" and event.Site then
+		DeepWorld.SiteUsed(event.Site)
+		if mine and event.Name then
+			view.Notice(event.Name, "Good")
+		end
+	elseif kind == "SitesDone" and event.Name then
+		view.Notice(event.Name, "Good")
+	elseif kind == "SiteBack" and event.Site then
+		DeepWorld.SiteBack(event.Site)
+	elseif kind == "NookOpen" then
+		DeepWorld.NookOpen()
+		local nook = if number then DeepConfig.Levels[number].Nook else nil
+		if nook then
+			view.Notice(nook.Text, "Good")
+		end
+	elseif kind == "Stolen" and mine then
+		view.Notice("A thief! Catch it before it gets away.", "Bad")
+	elseif kind == "Found" and event.Level and event.Amount then
+		local find = DeepConfig.Levels[event.Level].Finds[event.Amount]
+		if find then
+			view.Banner(find.Name, find.Text, 3.4)
+			playSound("Secret")
+		end
+	elseif kind == "Reward" and event.Level then
+		local reward = DeepConfig.Levels[event.Level].Reward
+		view.Notice(`All three found: {reward.Name}. {reward.Text}`, "Good")
+		playSound("BigCheer")
 	elseif kind == "Danger" then
 		danger = event.Amount or 0
 		if danger == 3 then
@@ -404,6 +487,7 @@ local function step(dt: number)
 	end
 	DeepLight.Step(host())
 	DeepWorld.Step(dt)
+	DeepAir.Step(dt, playSound)
 	DeepMobs.Step(dt)
 	DeepFx.Step(dt)
 	local at = bodyPlace()

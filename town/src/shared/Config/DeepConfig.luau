@@ -1,64 +1,28 @@
 --!strict
 -- The Deep: the mine under the island (KINGDOM.md). Level 0 is the camp, 1 to 5 go down. Lengths are studs, for golems
 -- of scale 4; everybody has that size down there.
-export type VeinKind = {
-	Name: string,
-	Toughness: number, -- a new golem's pick takes 10 off with every blow
-	Loot: { [string]: number }, -- everyone who helped gets all of it
-	Pick: number, -- level of the Sharp Pick it takes
-	Color: Color3, -- of what glitters in it
-	Neon: boolean?,
-	Size: number,
-}
+--
+-- Every level is an area with a file of its own in Config/Deep: its mobs, veins, sites, hazards and finds. Here is
+-- what all of them share.
+local Areas = script.Parent.Deep
+local Types = require(Areas.DeepTypes)
 
--- A blow that is announced before it lands. All damage in the Deep comes from these.
-export type Attack = {
-	Look: "Lunge" | "Spit" | "Slam" | "Charge" | "Ring" | "Rocks",
-	Damage: number,
-	Warning: number, -- seconds between the mark on the ground and the blow
-	Rest: number, -- seconds the mob is open afterwards
-	Range: number, -- how close it wants to be
-	Radius: number, -- of the circle, or half the width of the line
-	Length: number?, -- of the line
-	Speed: number?, -- of a ring running outwards
-	Count: number?, -- of rocks
-	Push: number,
-}
+export type VeinKind = Types.VeinKind
+export type Attack = Types.Attack
+export type Stay = { Seconds: number, Every: number, Share: number }
+export type MobKind = Types.MobKind
+export type Site = Types.Site
+export type Effect = Types.Effect
+export type Hazard = Types.Hazard
+export type Level = Types.Level
 
-export type MobKind = {
-	Name: string,
-	Text: string, -- how to beat it
-	Health: number,
-	Speed: number,
-	Radius: number,
-	Height: number,
-	Loot: { [string]: number }, -- below 1 is a chance
-	Attacks: { Attack },
-	Keep: number?, -- likes to stay this far away
-	Pack: { number }, -- how many come at once
-	Firm: boolean?, -- blows don't stop its attacks
-	Hides: boolean?,
-	Boss: boolean?,
-	Color: Color3,
-	Glow: Color3,
-}
-
-export type Level = {
-	Name: string,
-	Text: string,
-	Rooms: number,
-	Veins: { [string]: number }, -- how many of each
-	Mobs: { { Kind: string, Share: number, From: number } }, -- From: danger at which they begin to come
-	Hidden: number, -- lurkers among the veins
-	Fierce: number, -- multiplies damage
-	Tough: number, -- multiplies health
-	Rock: Color3,
-	Floor: Color3,
-	Glow: Color3,
-	Fog: Color3,
-	Ambient: Color3,
-	Sight: number, -- where the dark swallows everything
-	Boss: string?,
+-- From the top down
+local AREAS: { Types.Area } = {
+	require(Areas.Mossy) :: any,
+	require(Areas.Amber) :: any,
+	require(Areas.Glowcap) :: any,
+	require(Areas.Violet) :: any,
+	require(Areas.Ember) :: any,
 }
 
 local rgb = Color3.fromRGB
@@ -108,7 +72,10 @@ local Rules = {
 		Paths = { 6, 12 }, -- cells away where they rise
 		Together = 24, -- in one level
 	},
-	CaveIn = { Every = { 32, 55 }, Faster = 0.1, Count = 4, Spread = 30 },
+	-- Hazards: rocks fall this far around, danger makes those that seek a golem come faster, and places far from every
+	-- golem keep still
+	Hazard = { Faster = 0.1, Spread = 30, Near = 170 },
+	NookBehind = 5, -- cells between a cracked wall and the middle of the secret room
 	RiseSeconds = 1.1,
 	NoticeCells = 11,
 	ForgetSeconds = 14, -- without a golem near, mobs go back into the rock
@@ -123,9 +90,6 @@ local Rules = {
 	KeepSeconds = 180, -- an empty level stays as it was left for this long
 	BankSeconds = 4, -- between tries to bank what did not fit
 }
-
-local CaveInAttack: Attack =
-	{ Look = "Rocks", Damage = 15, Warning = 1.5, Rest = 0, Range = 0, Radius = 11, Count = 4, Push = 0 }
 
 local Veins: { [string]: VeinKind } = {
 	Stone = {
@@ -264,44 +228,6 @@ local Mobs: { [string]: MobKind } = {
 		Color = rgb(88, 98, 116),
 		Glow = rgb(110, 220, 255),
 	},
-	Hollowheart = {
-		Name = "Hollowheart",
-		Text = "A golem whose heart went out.",
-		Health = 900,
-		Speed = 24,
-		Radius = 13,
-		Height = 38,
-		Loot = { Gems = 14, Ore = 20 },
-		Attacks = {
-			{ Look = "Slam", Damage = 30, Warning = 1.1, Rest = 1.5, Range = 22, Radius = 32, Push = 95 },
-			{
-				Look = "Ring",
-				Damage = 22,
-				Warning = 1.2,
-				Rest = 1.6,
-				Range = 90,
-				Radius = 125,
-				Speed = 62,
-				Push = 60,
-			},
-			{ Look = "Rocks", Damage = 20, Warning = 1.4, Rest = 1.4, Range = 130, Radius = 13, Count = 7, Push = 20 },
-			{
-				Look = "Charge",
-				Damage = 32,
-				Warning = 1.05,
-				Rest = 2,
-				Range = 100,
-				Radius = 14,
-				Length = 125,
-				Push = 100,
-			},
-		},
-		Pack = { 1, 1 },
-		Firm = true,
-		Boss = true,
-		Color = rgb(58, 52, 66),
-		Glow = rgb(255, 70, 90),
-	},
 }
 
 local Boss = {
@@ -317,105 +243,39 @@ local Boss = {
 	Calls = 3,
 }
 
-local Levels: { Level } = {
-	{
-		Name = "Mossy Halls",
-		Text = "Stone and coal. A few gnawlings.",
-		Rooms = 7,
-		Veins = { Stone = 13, Coal = 10, Ore = 7 },
-		Mobs = { { Kind = "Gnawling", Share = 1, From = 0 }, { Kind = "Spitcap", Share = 0.4, From = 4 } },
-		Hidden = 0,
-		Fierce = 1,
-		Tough = 1,
-		Rock = rgb(112, 116, 104),
-		Floor = rgb(92, 98, 80),
-		Glow = rgb(170, 255, 140),
-		Fog = rgb(22, 32, 28),
-		Ambient = rgb(98, 112, 100),
-		Sight = 330,
-	},
-	{
-		Name = "Amber Tunnels",
-		Text = "Plenty of ore. Spitcaps shoot from afar.",
-		Rooms = 8,
-		Veins = { Stone = 6, Coal = 12, Ore = 15, RichOre = 2 },
-		Mobs = {
-			{ Kind = "Gnawling", Share = 1, From = 0 },
-			{ Kind = "Spitcap", Share = 0.8, From = 0 },
-			{ Kind = "Grumblehide", Share = 0.25, From = 5 },
-		},
-		Hidden = 2,
-		Fierce = 1.55,
-		Tough = 1.5,
-		Rock = rgb(134, 98, 70),
-		Floor = rgb(108, 80, 58),
-		Glow = rgb(255, 186, 84),
-		Fog = rgb(38, 24, 16),
-		Ambient = rgb(114, 92, 74),
-		Sight = 300,
-	},
-	{
-		Name = "Glowcap Hollows",
-		Text = "Rich ore and the first gems. Some rocks blink.",
-		Rooms = 8,
-		Veins = { Coal = 8, Ore = 13, RichOre = 6, Gems = 5 },
-		Mobs = {
-			{ Kind = "Gnawling", Share = 0.8, From = 0 },
-			{ Kind = "Spitcap", Share = 1, From = 0 },
-			{ Kind = "Grumblehide", Share = 0.4, From = 2 },
-		},
-		Hidden = 4,
-		Fierce = 2.2,
-		Tough = 2.1,
-		Rock = rgb(74, 92, 112),
-		Floor = rgb(58, 72, 88),
-		Glow = rgb(90, 240, 230),
-		Fog = rgb(12, 26, 38),
-		Ambient = rgb(78, 100, 116),
-		Sight = 270,
-	},
-	{
-		Name = "Violet Depths",
-		Text = "Gems everywhere. So are grumblehides.",
-		Rooms = 9,
-		Veins = { Ore = 9, RichOre = 10, Gems = 11, Geode = 1 },
-		Mobs = {
-			{ Kind = "Gnawling", Share = 0.8, From = 0 },
-			{ Kind = "Spitcap", Share = 0.8, From = 0 },
-			{ Kind = "Grumblehide", Share = 0.7, From = 0 },
-		},
-		Hidden = 5,
-		Fierce = 2.9,
-		Tough = 2.9,
-		Rock = rgb(84, 70, 112),
-		Floor = rgb(64, 54, 86),
-		Glow = rgb(214, 130, 255),
-		Fog = rgb(24, 14, 38),
-		Ambient = rgb(108, 94, 132),
-		Sight = 240,
-	},
-	{
-		Name = "The Last Ember",
-		Text = "Great geodes, and what guards them.",
-		Rooms = 8,
-		Veins = { RichOre = 10, Gems = 15, Geode = 5 },
-		Mobs = {
-			{ Kind = "Gnawling", Share = 0.8, From = 0 },
-			{ Kind = "Spitcap", Share = 0.8, From = 0 },
-			{ Kind = "Grumblehide", Share = 1, From = 0 },
-		},
-		Hidden = 6,
-		Fierce = 3.7,
-		Tough = 3.8,
-		Rock = rgb(78, 52, 54),
-		Floor = rgb(60, 42, 44),
-		Glow = rgb(255, 96, 72),
-		Fog = rgb(34, 10, 12),
-		Ambient = rgb(132, 96, 92),
-		Sight = 230,
-		Boss = "Hollowheart",
-	},
-}
+-- What an attack does, by how it looks
+local Likes: { [string]: string } = {}
+local function learn(attack: Attack?)
+	if attack then
+		Likes[attack.Look] = attack.Like or attack.Look
+	end
+end
+
+local Levels: { Level } = {}
+for number, area in AREAS do
+	Levels[number] = area.Level
+	for kind, config in area.Mobs do
+		assert(Mobs[kind] == nil, `two mobs are called {kind}`)
+		Mobs[kind] = config
+	end
+	for kind, config in area.Veins do
+		assert(Veins[kind] == nil, `two veins are called {kind}`)
+		Veins[kind] = config
+	end
+	for _, hazard in area.Level.Hazards do
+		learn(hazard.Attack)
+	end
+	for _, site in area.Level.Sites do
+		learn(site.Does.Attack)
+		learn(if site.All then site.All.Does.Attack else nil)
+	end
+end
+for _, config in Mobs do
+	learn(config.Bursts)
+	for _, attack in config.Attacks do
+		learn(attack)
+	end
+end
 
 local Camp = {
 	Name = "The Camp",
@@ -441,7 +301,7 @@ local Worth = { "Stone", "Coal", "Ore", "Gems" }
 
 return table.freeze({
 	Rules = table.freeze(Rules),
-	CaveIn = table.freeze(CaveInAttack),
+	Likes = table.freeze(Likes),
 	Veins = table.freeze(Veins),
 	Mobs = table.freeze(Mobs),
 	Boss = table.freeze(Boss),

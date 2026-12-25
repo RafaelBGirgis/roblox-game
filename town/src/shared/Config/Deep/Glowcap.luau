@@ -1,0 +1,258 @@
+--!strict
+-- Glowcap Hollows: level 3 of the Deep. How it looks is in client/Deep/Areas/Glowcap.
+local Types = require(script.Parent.DeepTypes)
+
+local rgb = Color3.fromRGB
+
+local POP, WHOOSH, COINS, LEVEL_UP = 140323850218372, 138890894929151, 135483737426662, 112485797063762
+
+local SPORE = rgb(170, 255, 190)
+
+local Mobs: { [string]: Types.MobKind } = {
+	Puffling = {
+		Name = "Puffling",
+		Text = "Pops into a spore cloud. Hit it, then step back.",
+		Health = 22,
+		Speed = 34,
+		Radius = 4.5,
+		Height = 11,
+		Loot = { Coal = 0.6, Ore = 0.3 },
+		Attacks = {
+			{ Look = "Lunge", Damage = 7, Warning = 0.7, Rest = 1.2, Range = 18, Radius = 5, Length = 24, Push = 20 },
+		},
+		Pack = { 2, 3 },
+		Bursts = {
+			Look = "SporeCloud",
+			Like = "Slam",
+			Damage = 7,
+			Warning = 0.9,
+			Rest = 0,
+			Range = 0,
+			Radius = 13,
+			Stay = { Seconds = 3.5, Every = 1, Share = 0.4 },
+			Push = 0,
+			Foes = 8,
+		},
+		Color = rgb(226, 214, 236),
+		Glow = SPORE,
+	},
+	Capmother = {
+		Name = "Capmother",
+		Text = "Mends the others from afar. Beat her first!",
+		Health = 60,
+		Speed = 20,
+		Radius = 6,
+		Height = 18,
+		Loot = { Ore = 1, Gems = 0.25 },
+		Attacks = {
+			{ Look = "Spit", Damage = 8, Warning = 1.4, Rest = 2.2, Range = 85, Radius = 9, Push = 5 },
+		},
+		Keep = 60,
+		Pack = { 1, 1 },
+		Mends = { Radius = 55, Share = 0.07 },
+		Color = rgb(92, 70, 150),
+		Glow = rgb(255, 170, 230),
+	},
+	MotherMorel = {
+		Name = "Mother Morel",
+		Text = "The oldest mushroom. Slip between her spore fans.",
+		Health = 1500,
+		Speed = 17,
+		Radius = 12,
+		Height = 40,
+		Loot = { Ore = 10, Gems = 3 },
+		Attacks = {
+			{
+				Look = "SporeFan",
+				Like = "Line",
+				Damage = 13,
+				Warning = 1.25,
+				Rest = 1.4,
+				Range = 95,
+				Radius = 6,
+				Length = 115,
+				Fan = { Count = 5, Degrees = 24 },
+				Push = 30,
+			},
+			{ Look = "Slam", Damage = 18, Warning = 1.15, Rest = 1.6, Range = 22, Radius = 30, Push = 85 },
+			{
+				Look = "SporeRain",
+				Like = "Spit",
+				Damage = 11,
+				Warning = 1.4,
+				Rest = 1.5,
+				Range = 110,
+				Radius = 11,
+				Fan = { Count = 6, Degrees = 60 },
+				Stay = { Seconds = 3, Every = 1, Share = 0.35 },
+				Push = 0,
+			},
+			{ Look = "Ring", Damage = 12, Warning = 1.3, Rest = 1.7, Range = 80, Radius = 110, Speed = 56, Push = 50 },
+		},
+		Pack = { 1, 1 },
+		Firm = true,
+		Boss = true,
+		Find = 1,
+		Color = rgb(150, 120, 96),
+		Glow = rgb(120, 255, 200),
+	},
+}
+
+local Veins: { [string]: Types.VeinKind } = {}
+
+local Level: Types.Level = {
+	Key = "Glowcap",
+	Name = "Glowcap Hollows",
+	Text = "A forest of glowing mushrooms. Rich ore, first gems, and spores in the air.",
+	Rooms = 9,
+	Veins = { Coal = 8, Ore = 13, RichOre = 6, Gems = 5 },
+	Mobs = {
+		{ Kind = "Puffling", Share = 0.8, From = 0 },
+		{ Kind = "Spitcap", Share = 0.6, From = 0 },
+		{ Kind = "Gnawling", Share = 0.4, From = 0 },
+		{ Kind = "Capmother", Share = 0.3, From = 1 },
+		{ Kind = "Grumblehide", Share = 0.3, From = 2 },
+	},
+	Hidden = 4,
+	Fierce = 2.2,
+	Tough = 2.1,
+	Rock = rgb(40, 52, 92),
+	Floor = rgb(34, 50, 70),
+	Wall = Enum.Material.Slate,
+	Ground = Enum.Material.Mud,
+	Glow = rgb(90, 240, 230),
+	Fog = rgb(8, 16, 40),
+	Ambient = rgb(70, 92, 128),
+	Sight = 270,
+	Boss = "MotherMorel",
+	ArenaRadius = 6.5,
+	Calls = "Puffling",
+	Hazards = {
+		{
+			Name = "Cave-in",
+			Notice = "Look out, rocks are falling!",
+			Where = "Golem",
+			Count = 0,
+			Every = { 32, 55 },
+			Attack = {
+				Look = "Rocks",
+				Damage = 15,
+				Warning = 1.5,
+				Rest = 0,
+				Range = 0,
+				Radius = 11,
+				Count = 4,
+				Push = 0,
+			},
+		},
+		{
+			Name = "Spore Geyser",
+			Where = "Place",
+			Count = 8,
+			Every = { 5, 9 },
+			Attack = {
+				Look = "Geyser",
+				Like = "Slam",
+				Damage = 11,
+				Warning = 1.3,
+				Rest = 0,
+				Range = 0,
+				Radius = 13,
+				Stay = { Seconds = 3, Every = 1, Share = 0.35 },
+				Push = 30,
+				Foes = 28,
+			},
+		},
+	},
+	Sites = {
+		DewCap = {
+			Name = "Dew Cap",
+			Text = "Sweet dew rains down. You feel better!",
+			Where = "Hall",
+			Count = 3,
+			Size = 12,
+			Toughness = 130,
+			Back = 120,
+			Does = { Kind = "Heal", Radius = 45, Share = 0.5 },
+		},
+		SongCap = {
+			Name = "Song Cap",
+			Text = "It rings! The monsters near it stand dazed.",
+			Where = "Wall",
+			Count = 4,
+			Size = 10,
+			Toughness = 130,
+			Back = 240,
+			Does = { Kind = "Stun", Radius = 50, Seconds = 3.5 },
+			All = {
+				Within = 130,
+				Text = "All four sing together. The hollow hums along!",
+				Does = { Kind = "Loot", Loot = { Ore = 4, Gems = 2 } },
+				Find = 2,
+			},
+		},
+		Cradle = {
+			Name = "Spore Cradle",
+			Text = "A nest of gems, kept warm by the glow.",
+			Where = "Nook",
+			Count = 1,
+			Size = 14,
+			Toughness = 200,
+			Does = { Kind = "Loot", Loot = { Gems = 4, Ore = 6 } },
+			Find = 3,
+		},
+		Threads = {
+			Name = "Glow Threads",
+			Text = "",
+			Where = "Hall",
+			Count = 2,
+			Size = 10,
+			Does = { Kind = "None" },
+		},
+		FairyRing = {
+			Name = "Fairy Ring",
+			Text = "",
+			Where = "Wall",
+			Count = 2,
+			Size = 14,
+			Does = { Kind = "None" },
+		},
+	},
+	Nook = { Toughness = 260, Text = "The wall crumbles. Something glows behind it!" },
+	Finds = {
+		{ Name = "Morel Crown", Text = "A honeycomb cap that Mother Morel shed. It still glows a little." },
+		{ Name = "Hollow Song", Text = "Four song caps, struck in a row. The tune stays in your head." },
+		{ Name = "First Spore", Text = "A spore as big as a fist, from the cradle behind the wall." },
+	},
+	Reward = {
+		Name = "Dew Blessing",
+		Text = "You know the Hollows by heart. Wounds close faster.",
+		Stat = "Heal",
+		Share = 0.1,
+	},
+	Air = { Color = SPORE, Size = 0.7, Rate = 16, Rise = 1.6, Glow = 0.9 },
+}
+
+local Sounds = {
+	GlowcapPuff = {
+		Layers = { { Id = POP, Volume = 0.4, Speed = 0.55 }, { Id = WHOOSH, Volume = 0.25, Speed = 1.5, Delay = 0.04 } },
+		Vary = 0.15,
+		Rest = 0.1,
+	},
+	GlowcapGeyser = {
+		Layers = { { Id = WHOOSH, Volume = 0.5, Speed = 0.6 }, { Id = POP, Volume = 0.3, Speed = 0.4, Delay = 0.05 } },
+		Vary = 0.1,
+		Rest = 0.15,
+	},
+	GlowcapChime = {
+		Layers = {
+			{ Id = COINS, Volume = 0.16, Speed = 1.7 },
+			{ Id = LEVEL_UP, Volume = 0.08, Speed = 1.9, Delay = 0.12 },
+		},
+		Vary = 0.2,
+		Rest = 0.5,
+	},
+	GlowcapDrip = { Layers = { { Id = POP, Volume = 0.16, Speed = 2.3 } }, Vary = 0.3, Rest = 0.2 },
+}
+
+return table.freeze({ Level = Level, Mobs = Mobs, Veins = Veins, Sounds = Sounds })

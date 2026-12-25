@@ -14,6 +14,7 @@ export type State = {
 	Level: number?,
 	Map: DeepMap.Map?, -- without its lurkers
 	Left: { number }?, -- with Map: what is left of every vein, 0..1
+	SiteLeft: { number }?, -- with Map: the same for every site
 	Health: number,
 	MaxHealth: number,
 	Bag: { [string]: number },
@@ -25,6 +26,7 @@ export type State = {
 	Power: { [string]: number },
 	Goods: { [string]: number }, -- in the town, for the anvil
 	Stash: { Level: number, X: number, Z: number, Seconds: number, Count: number }?,
+	Finds: number, -- see DeepSim.HasFind
 	Friends: { [string]: number }, -- UserId as text → level, of everybody down here
 }
 
@@ -55,8 +57,12 @@ end
 
 -- Mobs, ten times a second: 12 bytes each -------------------------------------------------------------------------
 
-local KINDS = { "Gnawling", "Spitcap", "Lurkstone", "Grumblehide", "Hollowheart" }
-local STATES = { "Rise", "Hunt", "Warn", "Rest", "Stun", "Hide", "Sleep" }
+local KINDS: { string } = {}
+for kind in DeepConfig.Mobs do
+	table.insert(KINDS, kind)
+end
+table.sort(KINDS) -- the same on both sides
+local STATES = { "Rise", "Hunt", "Warn", "Rest", "Stun", "Hide", "Sleep", "Flee", "Under" }
 local EACH = 12
 
 function DeepPlace.PackMoves(mobs: { DeepSim.Mob }): buffer

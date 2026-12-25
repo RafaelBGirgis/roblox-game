@@ -109,6 +109,7 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 			Mined = 0,
 			MobsBeaten = 0,
 			Deepest = 0,
+			Finds = 0,
 			Expeditions = 0,
 			Dug = 0,
 		},
@@ -594,12 +595,17 @@ function KingdomSim.Train(state: KingdomState, kind: string): (boolean, string?)
 	return BoardingSim.Train(state, state.Army, kind)
 end
 
--- What a golem did in the Deep: `Mined` and `MobsBeaten` since the last time, `Deepest` as the level it stands on.
-function KingdomSim.CountDeep(state: KingdomState, counts: { Mined: number?, MobsBeaten: number?, Deepest: number? })
+-- What a golem did in the Deep: `Mined` and `MobsBeaten` since the last time, `Deepest` as the level it stands on,
+-- `Finds` as a bit for everything it ever found there.
+function KingdomSim.CountDeep(
+	state: KingdomState,
+	counts: { Mined: number?, MobsBeaten: number?, Deepest: number?, Finds: number? }
+)
 	local totals = state.Totals
 	totals.Mined += math.max(0, counts.Mined or 0)
 	totals.MobsBeaten += math.max(0, counts.MobsBeaten or 0)
 	totals.Deepest = math.max(totals.Deepest, counts.Deepest or 0)
+	totals.Finds = bit32.bor(totals.Finds or 0, counts.Finds or 0)
 end
 
 -- Whether the golem may be made of this stone; if not, a reason to show the player.

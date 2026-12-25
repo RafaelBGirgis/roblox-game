@@ -5,7 +5,6 @@ local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local StarterGui = game:GetService("StarterGui")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -25,6 +24,7 @@ local Types = require(Shared.Types)
 local Client = script.Parent.Parent
 local Ui = Client:WaitForChild("Ui")
 local BattleView = require(Ui.BattleView)
+local PlayerList = require(Ui.PlayerList)
 local Screen = require(Ui.Screen)
 local Theme = require(Ui.Theme)
 local BattleLayout = require(Client:WaitForChild("Battle").BattleLayout)
@@ -66,7 +66,6 @@ local stateAt = -math.huge
 local me: Fighter? = nil
 local names: { [number]: string } = {}
 local fighting = false
-local hadPlayerList = true
 
 local cardOpen = false
 local cardSeen = false
@@ -485,14 +484,7 @@ local function setFighting(on: boolean)
 		builder.Toggle()
 	end
 	-- Roblox's player list would lie over the leave button
-	pcall(function()
-		if on then
-			hadPlayerList = StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.PlayerList)
-			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
-		else
-			StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, hadPlayerList)
-		end
-	end)
+	PlayerList.Hide("Battle", on)
 	if controllers.CameraController.SetFight then
 		task.spawn(controllers.CameraController.SetFight, if on then FX.CameraUnits else nil)
 	end

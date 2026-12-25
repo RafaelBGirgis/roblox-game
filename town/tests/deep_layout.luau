@@ -181,6 +181,26 @@ end
 local environment = table.clone(Loader.Environment)
 environment.task = setmetatable({ delay = function() end }, { __index = task })
 environment.TweenInfo = { new = function() end }
+-- This lune wants whole offsets
+local function whole(value)
+	return if type(value) == "number" then math.floor(value + 0.5) else value
+end
+environment.UDim2 = setmetatable({
+	new = function(a, b, c, d)
+		if c == nil then
+			return if a == nil then roblox.UDim2.new() else roblox.UDim2.new(a, b)
+		end
+		return roblox.UDim2.new(a, whole(b), c, whole(d))
+	end,
+	fromOffset = function(x, y)
+		return roblox.UDim2.fromOffset(whole(x), whole(y))
+	end,
+}, { __index = roblox.UDim2 })
+environment.UDim = setmetatable({
+	new = function(scale, offset)
+		return roblox.UDim.new(scale, whole(offset))
+	end,
+}, { __index = roblox.UDim })
 environment.game = {
 	GetService = function(_, name)
 		return services[name] or node("src")
@@ -221,6 +241,7 @@ local function stateOf(changes)
 		Power = { Skin = 5, Fists = 4, Pick = 3, Bag = 2 },
 		Goods = { Ore = 60, Coal = 9, Stone = 140, Wood = 90, Gems = 2, Iron = 3, Tools = 1 },
 		Friends = {},
+		Finds = 1 + 2 + 4 + 16 + 128,
 	}
 	for key, value in changes or {} do
 		state[key] = value
@@ -300,7 +321,7 @@ for _, size in SIZES do
 	local scale = math.clamp(math.min(w / 1400, h / 820), 1, 2.6)
 	w, h = w / scale, h / scale
 	local root = roblox.Instance.new("Frame")
-	root.Size = roblox.UDim2.fromOffset(w, h)
+	root.Size = roblox.UDim2.fromOffset(whole(w), whole(h))
 	root.Position = roblox.UDim2.new()
 	root.BackgroundTransparency = 1
 	local view = DeepView.new(root, actions)
@@ -325,6 +346,16 @@ for _, size in SIZES do
 	check(not view.IsOpen() and view.CardFirst == nil, "the anvil did not close")
 	view.OpenLift({ Current = 0, Deepest = 3, CanGoDown = false })
 	save("lift", true)
+	view.Close()
+	view.Near("Shelf")
+	view.OpenShelf()
+	check(view.IsOpen(), "the shelf did not open")
+	save("shelf", true)
+	view.Close()
+	view.Near("Cook")
+	view.Say("Simmer", "Cracked walls hide rooms. Hit them until they break.")
+	save("talk", true)
+	view.OpenLift({ Current = 0, Deepest = 3, CanGoDown = false })
 	view.Mode("Mine")
 	check(not view.IsOpen(), "the lift stays open on the way down")
 	view.Near("Lift")

@@ -162,6 +162,7 @@ local systems = {
 	Lighting = Lighting,
 	UserInputService = input,
 	GuiService = { ReducedMotionEnabled = false },
+	StarterGui = { SetCoreGuiEnabled = function() end },
 	RunService = {
 		Heartbeat = heartbeat,
 		Stepped = event(),
@@ -254,6 +255,13 @@ function view.Close()
 end
 function view.IsOpen()
 	return isOpen
+end
+function view.Say(name, text)
+	screen.Said = { Name = name, Text = text }
+end
+function view.OpenShelf()
+	isOpen = true
+	screen.Shelf = true
 end
 function view.Notice(text)
 	table.insert(screen.Notices, text)
@@ -361,6 +369,9 @@ function TownService:GetPower()
 end
 function TownService:CountDeep(_, counts)
 	KingdomSim.CountDeep(town, counts)
+end
+function TownService:GetFinds()
+	return town.Totals.Finds
 end
 function TownService:GetDeepest()
 	return math.max(1, town.Totals.Deepest)
