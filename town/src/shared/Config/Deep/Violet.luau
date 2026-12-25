@@ -93,7 +93,7 @@ local Mobs: { [string]: Types.MobKind } = {
 			{
 				Look = "VioletBeams",
 				Like = "Line",
-				Damage = 22,
+				Damage = 19,
 				Warning = 1.25,
 				Rest = 1.5,
 				Range = 110,
@@ -104,7 +104,7 @@ local Mobs: { [string]: Types.MobKind } = {
 			},
 			{
 				Look = "Ring",
-				Damage = 18,
+				Damage = 15,
 				Warning = 1.2,
 				Rest = 1.6,
 				Range = 90,
@@ -115,7 +115,7 @@ local Mobs: { [string]: Types.MobKind } = {
 			{
 				Look = "VioletShards",
 				Like = "Rocks",
-				Damage = 16,
+				Damage = 14,
 				Warning = 1.4,
 				Rest = 1.4,
 				Range = 130,
@@ -126,7 +126,7 @@ local Mobs: { [string]: Types.MobKind } = {
 			{
 				Look = "VioletBlink",
 				Like = "Slam",
-				Damage = 26,
+				Damage = 23,
 				Warning = 1.1,
 				Rest = 1.9,
 				Range = 22,

@@ -27,7 +27,7 @@ local Camp = {
 
 	-- By State.Deepest; %s is the name of that level
 	Ways = {
-		"%s is as deep as you may go. Find its shaft: the blue mark on your compass.",
+		"%s is as deep as you may go. Its guardian bars the shaft: the red mark on your compass.",
 		"%s is open to you. They hit harder there. Forge your fists first.",
 		"%s already! Its rock is tough. A better pick breaks what yours cannot.",
 		"%s is far down. Ride a lift often, a full bag is no use if you fall.",
@@ -79,6 +79,7 @@ local Camp = {
 				"Cracked walls hide rooms. Hit them until they break.",
 				"Stay out of fights for a while and you heal by yourself.",
 				"Every level hides three finds. Look at the shelf over there.",
+				"A guardian bars each shaft. Beat it, or come back much stronger.",
 				"All three finds of a level make you stronger for good.",
 				"Lure monsters onto the dangerous ground. It hurts them too.",
 				"Stew is ready when it is ready. Mind the pot.",

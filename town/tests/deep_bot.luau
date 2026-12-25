@@ -27,13 +27,30 @@ return function(h)
 	end
 
 	-- `skill`: how often a warning is seen in time. Returns what came home, falls, blows taken.
-	local function play(number, strength, skill, minutes, seed)
+	-- `hunt`: only the guardian counts, from the edge of its hollow until one of the two falls; no way back to the light.
+	local function play(number, strength, skill, minutes, seed, hunt)
 		local level = DeepSim.NewLevel(number, seed, seed)
 		local dice = DeepMap.Dice(seed + 99)
 		local miner = DeepSim.NewMiner(1, power(strength))
 		DeepSim.Enter(level, miner, level.Map.Entry)
 		local home, falls, hurts, beaten, seen = {}, 0, 0, 0, {}
 		local field, fieldAt, goal = nil, 0, nil
+		local guardian = DeepConfig.Levels[number].Boss
+		local won = false
+		if hunt then
+			local arena = level.Map.Arena
+			local far = DeepConfig.Boss.Wakes - 20
+			local x, z = arena.X, arena.Z
+			for turn = 0, 15 do
+				local angle = (turn + seed) / 16 * math.pi * 2
+				x, z = arena.X + math.cos(angle) * far, arena.Z + math.sin(angle) * far
+				if DeepMap.Clear(level.Map, x, z, arena.X, arena.Z) then
+					break
+				end
+			end
+			miner.X, miner.Z = x, z
+			miner.Safe = false
+		end
 		local downUntil = nil
 		local mostSteps = 0
 
@@ -138,7 +155,18 @@ return function(h)
 						end
 					end
 					local bag = count(miner.Bag)
-					if
+					if hunt then
+						-- What bites at its heels first, then the guardian
+						if foe == nil or nearest > 20 then
+							foe = nil
+							for _, mob in level.Mobs do
+								if mob.Kind == guardian and mob.State ~= "Sleep" and mob.State ~= "Rise" then
+									foe = mob
+									nearest = math.sqrt((mob.X - miner.X) ^ 2 + (mob.Z - miner.Z) ^ 2)
+								end
+							end
+						end
+					elseif
 						miner.Health < miner.Stats.Health * 0.35
 						or (goal == "Heal" and miner.Health < miner.Stats.Health * 0.95)
 					then
@@ -156,6 +184,8 @@ return function(h)
 						else
 							steer(foe.X, foe.Z, DT)
 						end
+					elseif hunt then
+						steer(level.Map.Arena.X, level.Map.Arena.Z, DT)
 					elseif goal then
 						local lift = level.Map.Entry
 						local shaft = level.Map.Shaft
@@ -204,7 +234,11 @@ return function(h)
 					downUntil = level.Clock + RULES.DownSeconds
 				elseif event.Kind == "MobDown" then
 					beaten += 1
+					won = won or event.Name == guardian
 				end
+			end
+			if hunt and (won or falls > 0) then
+				break
 			end
 			mostSteps = math.max(mostSteps, #level.Mobs)
 			check(DeepMap.IsOpen(level.Map, miner.X, miner.Z), "the simulated player walked into rock")
@@ -213,7 +247,28 @@ return function(h)
 			end
 			check(count(miner.Bag) <= miner.Stats.Bag, "more in the bag than fits")
 		end
-		return { Home = home, Falls = falls, Hurts = hurts, Beaten = beaten, Most = mostSteps }
+		return {
+			Home = home,
+			Falls = falls,
+			Hurts = hurts,
+			Beaten = beaten,
+			Most = mostSteps,
+			Won = won,
+			Seconds = level.Clock,
+		}
+	end
+
+	-- The guardian of a level, `runs` times: how often it falls, and how long that takes.
+	local function duel(number, strength, skill, runs)
+		local wins, seconds = 0, 0
+		for seed = 1, runs do
+			local result = play(number, strength, skill, 6, seed, true)
+			if result.Won then
+				wins += 1
+				seconds += result.Seconds
+			end
+		end
+		return wins / runs, if wins > 0 then seconds / wins else 0
 	end
 
 	local function average(number, strength, skill)
@@ -249,5 +304,5 @@ return function(h)
 		return sum
 	end
 
-	return { Power = power, Play = play, Average = average }
+	return { Power = power, Play = play, Average = average, Duel = duel }
 end
