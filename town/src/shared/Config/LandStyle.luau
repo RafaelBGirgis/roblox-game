@@ -111,6 +111,8 @@ local LandStyle = {
 		Sag = 0.09, -- of a bridge's length
 		Top = 0.008, -- what one walks on, over the ground at its ends
 		Slack = 0.002, -- so far the head may move before a bridge follows
+		LongLeast = 0.6, -- a bridge to the head is drawn together or out to no less and no more than this share of its length
+		LongMost = 1.8,
 		Step = 0.03,
 		Rise = 0.022,
 		Detail = { High = 2, Medium = 1, Low = 0 } :: { [QualityName]: number }, -- of the player's own; others' are plain

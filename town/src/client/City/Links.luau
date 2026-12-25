@@ -22,6 +22,7 @@ type Drawn = {
 	Far: BasePart, -- that carries its other end
 	To: Vector3, -- where that end was when it was drawn, seen from Part
 	Aimed: Vector3, -- and where it is now
+	Long: number, -- how much longer than drawn it is now
 }
 export type Set = { [string]: Drawn }
 
@@ -100,7 +101,7 @@ local function draw(link: string, level: number, detail: number, part: BasePart,
 	end
 	Kit.Reduce(b, b.Detail)
 	local handle = Kit.Build(b, link, scale, CFrame.identity, part)
-	return { Handle = handle, Level = level, Detail = detail, Part = part, Far = far, To = to, Aimed = to }
+	return { Handle = handle, Level = level, Detail = detail, Part = part, Far = far, To = to, Aimed = to, Long = 1 }
 end
 
 -- The shortest turn from one direction to another
@@ -146,7 +147,7 @@ function Links.Update(
 		end
 		if drawn and drawn.Handle.Scale ~= scale then
 			Kit.SetScale(drawn.Handle, scale)
-			drawn.Aimed = drawn.To
+			drawn.Aimed, drawn.Long = drawn.To, 1
 		end
 		local weld = if drawn then drawn.Handle.Root.Weld else nil
 		if
@@ -169,7 +170,32 @@ function Links.Update(
 	return changed
 end
 
--- The head turns and nods: a bridge to it swings along, as one piece, from its lower end. Every frame.
+local function scaled(at: CFrame, scale: number): CFrame
+	return at.Rotation + at.Position * scale
+end
+
+-- How far something at `at` moves when all of a link is drawn out `long` times along `along`, away from its foot
+local function drawnOut(at: Vector3, foot: Vector3, along: Vector3, long: number): Vector3
+	return along * ((at - foot):Dot(along) * (long - 1))
+end
+
+-- Draws a link out or together, every piece by its share: only the parts under its root, which Follow moves itself
+local function stretch(handle: Kit.Handle, foot: Vector3, along: Vector3, long: number)
+	local root = handle.Root.Spec.At
+	local rootNow = root + drawnOut(root.Position, foot, along, long)
+	for _, item in handle.Items do
+		local spec, weld = item.Spec, item.Weld
+		local own = spec.At:VectorToObjectSpace(along):Abs()
+		item.Part.Size = spec.Size * (Vector3.one + own * (long - 1)) * handle.Scale
+		if item ~= handle.Root and weld then
+			local now = spec.At + drawnOut(spec.At.Position, foot, along, long)
+			weld.C0 = scaled(rootNow:ToObjectSpace(now), handle.Scale)
+		end
+	end
+end
+
+-- The head turns and nods: a bridge to it swings along from its lower end, and grows as long as the way is then, so that
+-- both ends stay where they stand. Every frame.
 function Links.Follow(set: Set, scale: number)
 	for link, drawn in set do
 		if drawn.Part == drawn.Far or drawn.Handle.Scale ~= scale then
@@ -181,8 +207,16 @@ function Links.Follow(set: Set, scale: number)
 			continue
 		end
 		drawn.Aimed = to
+		local before = drawn.To - ends.From
+		local along = before.Unit
+		local long = math.clamp((to - ends.From).Magnitude / before.Magnitude, LOOK.LongLeast, LOOK.LongMost)
+		if math.abs(long - drawn.Long) * before.Magnitude > LOOK.Slack then
+			drawn.Long = long
+			stretch(drawn.Handle, ends.From, along, long)
+		end
 		local foot = CFrame.new(ends.From * scale)
-		Kit.Nudge(drawn.Handle, foot * turn(drawn.To - ends.From, to - ends.From) * foot:Inverse())
+		local out = drawnOut(drawn.Handle.Root.Spec.At.Position, ends.From, along, drawn.Long)
+		Kit.Nudge(drawn.Handle, foot * turn(before, to - ends.From) * foot:Inverse() * CFrame.new(out * scale))
 	end
 end
 

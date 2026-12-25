@@ -126,7 +126,15 @@ check(
 	rest < 0.05 and loose > 0.12 and followed < 0.1,
 	string.format("%.3f units off at rest, %.3f when it turns, %.3f after", rest, loose, followed)
 )
+for _, way in { -55, 55 } do
+	host.Head.CFrame = neck * CFrame.Angles(math.rad(8), math.rad(way), 0)
+	Links.Follow(set, SCALE)
+	local far = gaps()
+	check(`and hold on when he looks {way} degrees aside`, far < rest + 0.03, string.format("%.3f units off", far))
+end
 host.Head.CFrame = neck
+Links.Follow(set, SCALE)
+check("and are as before when he looks ahead", math.abs(gaps() - rest) < 0.005)
 Links.Update(set, {}, 1, SCALE, folder, carrier)
 check("nothing is left of them", #folder:GetChildren() == 0 and next(set) == nil)
 

@@ -48,8 +48,9 @@ local function show(holder: Frame, asset: Types.Asset, set: string): boolean
 		part.Color = Color3.new(1, 1, 1)
 		part.Anchored = true
 		part.Parent = viewport
-		if piece.Name == "Body" then
-			top = (piece.At.Y + piece.Size.Y / 2) * SIZE
+		-- A hero's head is a piece of its own, a settler's belongs to the body
+		if piece.Name == "Body" or piece.Name == "Head" then
+			top = math.max(top, (piece.At.Y + piece.Size.Y / 2) * SIZE)
 		end
 	end
 	local camera = Instance.new("Camera")

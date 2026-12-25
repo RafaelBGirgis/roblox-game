@@ -7,9 +7,10 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
-local GridConfig = require(Shared.Config.GridConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+
+local CityLand = require(script.Parent.CityLand)
 
 type State = KingdomTypes.KingdomState
 type GridId = KingdomTypes.GridId
@@ -22,20 +23,11 @@ export type Floor = {
 	Can: boolean,
 }
 
--- From the rules, once they know such floors
-local rules = {
-	Storeys = (Grid :: any).Storeys :: ((GridId) -> { GridId })?,
-	HighOf = (Grid :: any).HighOf :: ((GridId) -> number)?,
-	CanOpen = (KingdomSim :: any).CanOpenStorey :: ((State, GridId) -> (boolean, string?))?,
-}
-
 local CityFloors = {}
 
 -- A cave's floors from below, for any of them; a grid without others is its only one.
 function CityFloors.Of(id: GridId): { GridId }
-	local storeys = rules.Storeys
-	local list = if storeys then storeys(id) else nil
-	return if list and #list > 0 then list else { id }
+	return Grid.Storeys(id)
 end
 
 function CityFloors.Ground(id: GridId): GridId
@@ -43,13 +35,12 @@ function CityFloors.Ground(id: GridId): GridId
 end
 
 function CityFloors.IsStorey(id: GridId): boolean
-	return (GridConfig.Grids[id] :: any).Kind == "Storey"
+	return CityLand.IsStorey(id)
 end
 
 -- Cells over the cavern's own floor
 function CityFloors.High(id: GridId): number
-	local high = rules.HighOf
-	return if high and CityFloors.IsStorey(id) then high(id) else 0
+	return Grid.HighOf(id)
 end
 
 -- Whether it is time to speak of more floors: not in the first minutes of a new golem.
@@ -92,11 +83,8 @@ function CityFloors.List(state: State, here: GridId): { Floor }
 		elseif number > 1 then
 			if state.Open[all[1]] == true and CityFloors.Known(state) then
 				local floor: Floor = { Id = id, Number = number, Look = "New", Text = CityFloors.Price(id), Can = true }
-				local ask = rules.CanOpen
-				if ask then
-					local can, reason = ask(state, id)
-					floor.Can, floor.Text = can, reason or floor.Text
-				end
+				local can, reason = KingdomSim.CanOpenStorey(state, id)
+				floor.Can, floor.Text = can, reason or floor.Text
 				table.insert(list, 1, floor)
 			end
 			break

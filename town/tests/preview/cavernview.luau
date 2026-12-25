@@ -56,6 +56,12 @@ for _, key in { "Goods", "Limits", "Rates", "Coins", "CoinsPerMinute", "People",
 	town[key] = rich[key]
 end
 town.MostPeople = math.max(town.MostPeople or 0, rich.MostPeople)
+local tall = luau.load(fs.readFile(out .. "/tall.luau"))()
+for key, value in town do
+	if key ~= "Land" and key ~= "Open" and key ~= "Buildings" and key ~= "Carving" and key ~= "Raising" then
+		tall[key] = value
+	end
+end
 Play.Fire("TownState", town)
 frames(10)
 
@@ -77,9 +83,8 @@ end
 -- Where a place in cells is on the screen: on the floor, or on the top of the rock
 local columns = GridConfig.Grids.Chest.Columns
 local function pixel(column, row, rock)
-	local a = Inside.Place("Chest", 1)
-	local b = Inside.Place("Chest", 2)
-	local c = Inside.Place("Chest", columns + 1)
+	local id = City.Grid()
+	local a, b, c = Inside.Place(id, 1), Inside.Place(id, 2), Inside.Place(id, columns + 1)
 	local place = a + (b - a) * (column - 1) + (c - a) * (row - 1)
 	if rock then
 		place += Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell * Body.Scale(
@@ -136,6 +141,16 @@ local function brush(tool, places, rock)
 			Stub.Tap(assert(key, `no key for {tool}`))
 		end
 		frames(90)
+		if tool == "Floor" then
+			for _, entry in
+				Stub.Rects(Play.Gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y)
+			do
+				if entry.Path == "/Panel/Paint/BrushBox" then
+					Stub.Tap(entry.Object)
+				end
+			end
+			frames(3)
+		end
 		drag(places, rock)
 	end
 end
@@ -172,6 +187,28 @@ local function hold(column, row, rock)
 		frames(5)
 	end
 end
+-- On the second floor of the other kingdom: floor in the hand, or the golem cut open
+local LAID = Strokes.Floor
+local function button(path)
+	for _, entry in Stub.Rects(Play.Gui:FindFirstChild("KingdomBuild").Root, Stub.ScreenSize.X, Stub.ScreenSize.Y) do
+		if entry.Object:IsA("TextButton") and string.find(entry.Path, path) then
+			return entry.Object
+		end
+	end
+	return error(`no key {path}`)
+end
+local function upstairs(act)
+	return function()
+		Stub.Tap(button("^/Floors/Floor2$"))
+		frames(90)
+		assert(City.Grid() == "Chest2", "the key leads up")
+		act()
+	end
+end
+local function cutOpen()
+	Stub.Tap(button("^/Figure$"))
+	frames(5)
+end
 local SHOTS = {
 	{ "cavern_house", "computer", hold(35, 28, false) },
 	{ "cavern_house_rock", "computer", hold(29, 36, true) },
@@ -181,6 +218,10 @@ local SHOTS = {
 	{ "cavern_phone_dig", "phone", brush("Dig", EAST, true) },
 	{ "cavern_phone_raise", "phone", brush("Raise", HALL, false), true },
 	{ "cavern_upright_dig", "upright", brush("Dig", EAST, true) },
+	{ "floors_lay", "computer", upstairs(brush("Floor", LAID, false)), Storey = "Chest2" },
+	{ "floors_map", "computer", upstairs(cutOpen), Storey = "Chest2" },
+	{ "floors_phone", "phone", upstairs(brush("Floor", LAID, false)), Storey = "Chest2" },
+	{ "floors_upright", "upright", upstairs(function() end), Storey = "Chest2" },
 }
 
 local shots = serde.decode("json", fs.readFile(out .. "/shots.json"))
@@ -190,6 +231,8 @@ for _, entry in SHOTS do
 	if #only > 0 and not table.find(only, name) then
 		continue
 	end
+	Play.Fire("TownState", if entry.Storey then tall else town)
+	frames(5)
 	setScreen(screen)
 	City.GoOutside()
 	frames(90)
@@ -199,7 +242,7 @@ for _, entry in SHOTS do
 	local eye = Play.Eye.CFrame.Position - Play.Origin
 	local look = eye + Play.Eye.CFrame.LookVector * 50
 	shots[name] = {
-		scene = "cavern",
+		scene = if entry.Storey then "storey-above" else "cavern",
 		eye = { eye.X, eye.Y, eye.Z },
 		look = { look.X, look.Y, look.Z },
 		fov = Play.Eye.FieldOfView,

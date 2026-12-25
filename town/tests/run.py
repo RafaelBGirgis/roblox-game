@@ -59,6 +59,7 @@ LUNE_RUNS = [
     ("phone_limits", ""),
     ("ui_carve", ""),
     ("road_gap", ""),
+    ("ui_floors", ""),
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("ui_orbit", "cavern"),
@@ -190,7 +191,11 @@ def main() -> int:
 
         def run(job: tuple[str, list[str], Path]) -> subprocess.CompletedProcess:
             begun = time.monotonic()
-            result = subprocess.run(job[1], cwd=job[2], capture_output=True, text=True)
+            try:
+                result = subprocess.run(job[1], cwd=job[2], capture_output=True, text=True, timeout=400)
+            except subprocess.TimeoutExpired as late:  # a run that breaks may never end by itself
+                said = late.stdout.decode() if isinstance(late.stdout, bytes) else late.stdout or ""
+                result = subprocess.CompletedProcess(job[1], 1, f"{said}\nstopped after {late.timeout:.0f} s\n", "")
             seconds[job[0]] = time.monotonic() - begun
             return result
 

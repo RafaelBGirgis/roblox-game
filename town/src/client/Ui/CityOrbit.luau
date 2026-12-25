@@ -74,7 +74,7 @@ function CityOrbit.Ground(id: GridId, x: number, z: number): number
 	local column: number, row: number = math.clamp(beside, 0, grid.Columns), math.clamp(along, 0, grid.Rows)
 	local shelf = grid.Shelf
 	local drop: number = if shelf then shelf.Drop * step else 0
-	return grid.Center.Y - drop + Grid.Rise(id, column + 0.5, row + 0.5)
+	return CityMath.Level(id) - drop + Grid.Rise(id, column + 0.5, row + 0.5)
 end
 
 -- How far below the first terrace the camera looks when the view is `z` along the deck. Each terrace is looked at on
@@ -101,7 +101,7 @@ end
 function CityOrbit.Target(id: GridId, pan: Vector2): Vector3
 	local middle = CityMath.Middle(id)
 	local x, z = middle.X + pan.X, middle.Z + pan.Y
-	return Vector3.new(x, GridConfig.Grids[id].Center.Y - sunk(id, z) + CityMath.Climb(id, x, z), z)
+	return Vector3.new(x, CityMath.Level(id) - sunk(id, z) + CityMath.Climb(id, x, z), z)
 end
 
 -- Limits -------------------------------------------------------------------------------------------------------------
@@ -400,7 +400,9 @@ function CityOrbit.Under(orbit: Orbit, aim: Aim, pixel: Vector2): Vector3
 		local step = if shelf then math.clamp(hit.Y // shelf.Rows, 0, math.ceil(grid.Rows / shelf.Rows) - 1) else 0
 		local x = grid.Center.X + (hit.X - grid.Columns / 2) * CELL
 		local z = grid.Center.Z - grid.Rows * CELL / 2 + hit.Y * CELL + (if shelf then step * shelf.Out else 0)
-		local high = grid.Center.Y - (if shelf then shelf.Drop * step else 0) + Grid.Rise(id, hit.X + 0.5, hit.Y + 0.5)
+		local high = CityMath.Level(id)
+			- (if shelf then shelf.Drop * step else 0)
+			+ Grid.Rise(id, hit.X + 0.5, hit.Y + 0.5)
 		found = Vector3.new(x, high, z)
 	end
 	local reach = aim.Distance * RULES.Reach
