@@ -23,7 +23,11 @@ export type Sheet = {
 	Card: Rect, -- what was tapped
 	CardName: Rect, -- inside Card
 	CardText: Rect,
-	Go: Rect,
+	Go: Rect, -- the key to travel, or the one that turns the card's pages
+	GoPart: Rect, -- where the two stand when both are there
+	MorePart: Rect,
+	Stars: Rect, -- beside the title: gold stars of all regions
+	Moment: Rect, -- what is going on in the world, or comes next; no height where there is no room for it
 	Small: boolean, -- a small map: names in two lines, small signs
 }
 
@@ -36,6 +40,8 @@ local MapLayout = {}
 local EDGE = 8
 local PAD = 10
 local TAP = 44
+local REGION = 78 -- the key from a stone's card to its region's
+local STARS = 76 -- a star and "8 of 8"
 local COLUMNS, ROWS = TravelConfig.Map.Columns, TravelConfig.Map.Rows
 local LAND, WALL = RegionConfig.Land, RegionConfig.SeaWall
 MapLayout.Ratio = WALL.ReachX / WALL.ReachZ -- width by height
@@ -47,6 +53,17 @@ end
 -- Shares of the map's width and height; north is up.
 function MapLayout.At(x: number, z: number): (number, number)
 	return (x - LAND.X) / WALL.ReachX / 2 + 0.5, (z - LAND.Z) / WALL.ReachZ / 2 + 0.5
+end
+
+-- The place in the world under a point of the map.
+function MapLayout.World(x: number, y: number): (number, number)
+	return LAND.X + (x - 0.5) * 2 * WALL.ReachX, LAND.Z + (y - 0.5) * 2 * WALL.ReachZ
+end
+
+-- A circle in the world as shares of the map: its middle, and how wide and high.
+function MapLayout.Circle(x: number, z: number, radius: number): Rect
+	local cx, cy = MapLayout.At(x, z)
+	return { X = cx, Y = cy, W = radius / WALL.ReachX, H = radius / WALL.ReachZ }
 end
 
 function MapLayout.Sheet(w: number, h: number): Sheet
@@ -63,37 +80,62 @@ function MapLayout.Sheet(w: number, h: number): Sheet
 		local panelW, panelH = mapW + column + pad * 3, mapH + pad * 2
 		local x = mapW + pad * 2
 		-- The card stays under the right thumb
-		local cardH = math.min(panelH - pad * 2 - 78, 230)
+		local low = panelH < 300
+		-- On the lowest phones the card needs the banner's room; the line above tells the moment there
+		local subH, momentH = 30, if low then 0 else 44
+		local head = 28 + subH + 2 + (if low then 0 else momentH + 4)
+		local cardH = math.min(panelH - pad * 2 - head, 320)
 		local cardY = panelH - pad - cardH
+		local titleW = column - TAP - 8 - STARS - 2
 		return {
 			Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
 			Map = rect(pad, pad, mapW, mapH),
-			Title = rect(x + 2, pad, column - TAP - 8, 26),
-			Sub = rect(x + 2, pad + 28, column - TAP - 8, 44),
+			Title = rect(x + 2, pad, titleW, 26),
+			Stars = rect(x + 4 + titleW, pad + 2, STARS, 22),
+			Sub = rect(x + 2, pad + 28, column - TAP - 8, subH),
+			Moment = rect(x, pad + 30 + subH, column, momentH),
 			Close = rect(panelW - pad - TAP, pad, TAP, TAP),
 			Card = rect(x, cardY, column, cardH),
 			CardName = rect(10, 5, column - 20, 36),
 			CardText = rect(10, 42, column - 20, cardH - 42 - 58),
 			Go = rect(8, cardH - 56, column - 16, 48),
+			GoPart = rect(8, cardH - 56, column - 22 - REGION, 48),
+			MorePart = rect(column - 8 - REGION, cardH - 56, REGION, 48),
 			Small = mapH < 520,
 		}
 	end
-	local top, cardH = 56, 128
-	local mapW = math.min(w - EDGE * 2 - PAD * 2, (h - EDGE * 2 - top - PAD * 2 - cardH) * MapLayout.Ratio)
+	-- Room for seven lines on the card where the map can spare it
+	local top, least, momentH = 92, 176, 32
+	local mapW = math.min(w - EDGE * 2 - PAD * 2, (h - EDGE * 2 - top - PAD * 2 - least) * MapLayout.Ratio)
+	if mapW < 300 then
+		least = 128
+		mapW = math.min(w - EDGE * 2 - PAD * 2, (h - EDGE * 2 - top - PAD * 2 - least) * MapLayout.Ratio)
+	end
+	if mapW < 280 then
+		-- The smallest phones held upright: the stones need the room more, and the moment is told in the line above
+		top, momentH = 56, 0
+		mapW = math.min(w - EDGE * 2 - PAD * 2, (h - EDGE * 2 - top - PAD * 2 - least) * MapLayout.Ratio)
+	end
 	local mapH = mapW / MapLayout.Ratio
+	-- What the map leaves goes to the card
+	local cardH = math.clamp(h - EDGE * 2 - top - PAD * 2 - mapH, least, 230)
 	local panelW = math.min(w - EDGE * 2, math.max(mapW + PAD * 2, 400))
 	local panelH = top + mapH + PAD + cardH + PAD
 	local inner = panelW - PAD * 2
 	return {
 		Panel = rect((w - panelW) / 2, (h - panelH) / 2, panelW, panelH),
 		Map = rect((panelW - mapW) / 2, top, mapW, mapH),
-		Title = rect(PAD + 4, 5, inner - TAP - 12, 24),
+		Title = rect(PAD + 4, 5, inner - TAP - 14 - STARS, 24),
+		Stars = rect(PAD + 4 + inner - TAP - 12 - STARS, 6, STARS, 22),
 		Sub = rect(PAD + 4, 29, inner - TAP - 12, 26),
+		Moment = rect(PAD, 56, inner, momentH),
 		Close = rect(panelW - PAD - TAP, 6, TAP, TAP),
 		Card = rect(PAD, top + mapH + PAD, inner, cardH),
 		CardName = rect(10, 4, inner - 20, 24),
 		CardText = rect(10, 28, inner - 20, cardH - 28 - 56),
 		Go = rect(8, cardH - 54, inner - 16, 48),
+		GoPart = rect(8, cardH - 54, inner - 22 - REGION, 48),
+		MorePart = rect(inner - 8 - REGION, cardH - 54, REGION, 48),
 		Small = mapH < 520,
 	}
 end

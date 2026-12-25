@@ -396,6 +396,43 @@ return function(h)
 		expect(BattleSim.Winner({ result(1, 3, 10), result(-10, 3, 12) })).toBe(-10)
 	end)
 
+	test("the hint to brace: for blows that knock out or send flying, until two were taken braced", function()
+		local hint = BattleConfig.Rules.BraceHint
+		local bare = BattleConfig.Rules.BareShare
+		check(BattleSim.BigBlow(0, hint.FlyPush, 300), "a push that sends flying")
+		check(not BattleSim.BigBlow(10, hint.FlyPush - 1, 300), "a small blow")
+		check(BattleSim.BigBlow(20 / bare, 0, 20), "all the courage that is left")
+		check(not BattleSim.BigBlow(19 / bare, 0, 20), "nearly all of it")
+		check(BattleSim.BigBlow(BattleConfig.Rules.Shove.Damage, BattleConfig.Rules.Shove.Push, 300), "a plain shove")
+		check(
+			not BattleSim.BigBlow(BattleConfig.Rules.Stomp.Damage, BattleConfig.Rules.Stomp.Push, 300),
+			"a plain stomp"
+		)
+		check(BattleSim.WantsBraceHint(0, false), "a new player")
+		check(BattleSim.WantsBraceHint(hint.Braces - 1, false), "one brace short")
+		check(not BattleSim.WantsBraceHint(hint.Braces, false), "has learned it")
+		check(not BattleSim.WantsBraceHint(0, true), "is bracing")
+		expect(BattleSim.BraceHintText("R")).toBe("Big hit coming! Hold R to brace.")
+		expect(BattleSim.BraceHintText("LT")).toBe("Big hit coming! Hold LT to brace.")
+		expect(BattleSim.BraceHintText(nil)).toBe("Big hit coming! Hold the Brace button.")
+		check(#BattleSim.BraceHintText("Click") <= 50, "fits the notice")
+	end)
+
+	test("the score list has the round's winner on top, also with a gemstone and no points", function()
+		local function ids(list)
+			local found = {}
+			for _, fighter in list do
+				table.insert(found, tostring(fighter.TownId))
+			end
+			return table.concat(found, " ")
+		end
+		local fighters = { { TownId = 7, Points = 0 }, { TownId = -10, Points = 10 }, { TownId = -11, Points = 0 } }
+		expect(ids(BattleSim.Ranking(fighters, nil))).toBe("-10 -11 7")
+		expect(ids(BattleSim.Ranking(fighters, 7))).toBe("7 -10 -11")
+		expect(ids(BattleSim.Ranking(fighters, -10))).toBe("-10 -11 7")
+		expect(fighters[1].TownId).toBe(7) -- the list it was given is left alone
+	end)
+
 	-- Every building stands where Grid would let it stand, on a road that leads home
 	local function sound(state, name)
 		for index, building in state.Buildings do

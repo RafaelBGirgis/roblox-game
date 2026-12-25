@@ -7,8 +7,9 @@ local rgb = Color3.fromRGB
 local WILLOW = { rgb(120, 172, 92), rgb(98, 156, 98), rgb(146, 184, 92), rgb(84, 142, 104) }
 local BARK, BARK_DARK = rgb(116, 94, 80), rgb(92, 76, 72)
 local MOSS = rgb(116, 164, 78)
+local MOSSES = { rgb(104, 158, 72), rgb(138, 178, 76), rgb(88, 146, 86) }
 local STALK, REED, CATTAIL =
-	rgb(240, 228, 204), { rgb(134, 164, 84), rgb(166, 178, 96), rgb(104, 146, 88) }, rgb(134, 84, 54)
+	rgb(240, 228, 204), { rgb(150, 190, 84), rgb(186, 204, 98), rgb(112, 166, 90) }, rgb(134, 84, 54)
 local CAPS = { rgb(226, 88, 78), rgb(94, 190, 178), rgb(240, 160, 74), rgb(168, 124, 214) }
 local SPOT = rgb(255, 246, 226)
 local PAD, BLOSSOMS =
@@ -65,38 +66,42 @@ local function curtain(
 			* CFrame.Angles(0, -out - math.pi / 2, 0)
 			* CFrame.Angles(flare, 0, 0)
 			* CFrame.new(0, -long / 2, 0),
-		Vector3.new(wide, long, wide * 0.3),
+		Vector3.new(wide, long, wide * 0.2),
 		color,
 		HANG
 	)
 end
 
--- 13 parts, 8 when small
+-- 10 parts, 6 when small: few and broad curtains, so that a group of them reads as one soft mass
 function FenPlants.Willow(parent: Instance, foot: Vector3, height: number, dice: Kit.Dice)
 	local color = dice.Pick(WILLOW)
 	local angle = dice.Range(0, math.pi * 2)
-	local knee = foot + around(angle, height * dice.Range(0.08, 0.16), height * 0.36)
+	local large = height > 24
 	local top = foot + around(angle + dice.Range(1.8, 3.4), height * dice.Range(0.04, 0.14), height * 0.74)
-	FenPlants.Limb(parent, foot - Vector3.yAxis * 2, knee, height * 0.07, BARK_DARK, WOOD)
-	FenPlants.Limb(parent, knee - (top - knee).Unit * height * 0.03, top, height * 0.055, BARK, WOOD)
-	local crown = height * dice.Range(0.24, 0.29)
+	if large then
+		local knee = foot + around(angle, height * dice.Range(0.08, 0.16), height * 0.36)
+		FenPlants.Limb(parent, foot - Vector3.yAxis * 2, knee, height * 0.07, BARK_DARK, WOOD)
+		FenPlants.Limb(parent, knee - (top - knee).Unit * height * 0.03, top, height * 0.055, BARK, WOOD)
+	else
+		FenPlants.Limb(parent, foot - Vector3.yAxis * 2, top, height * 0.065, BARK_DARK, WOOD)
+	end
+	local crown = height * dice.Range(0.26, 0.31)
 	Kit.Ball(parent, top + Vector3.new(0, height * 0.02, 0), crown, Kit.Shade(color, 0.1), LEAF)
 	local side = dice.Range(0, math.pi * 2)
-	local large = height > 24
 	if large then
 		Kit.Ball(parent, top + around(side, crown * 0.95, -height * 0.1), crown * 0.68, Kit.Shade(color, -0.04), LEAF)
 	end
-	local strands = if large then 9 else 5
+	local strands = if large then 6 else 4
 	for index = 1, strands do
-		local out = side + (index + dice.Range(-0.25, 0.25)) * math.pi * 2 / strands
+		local out = side + (index + dice.Range(-0.2, 0.2)) * math.pi * 2 / strands
 		local near = large and index == strands -- the one below the smaller ball
 		local from = top + around(out, crown * (if near then 1.5 else 0.9), height * (if near then -0.1 else 0.03))
 		curtain(
 			parent,
 			from,
 			out,
-			crown * dice.Range(0.4, 0.62) * (if large then 1 else 1.25),
-			height * dice.Range(0.26, 0.58),
+			crown * dice.Range(0.62, 0.86),
+			height * dice.Range(0.3, 0.6),
 			Kit.Shade(color, dice.Range(-0.14, 0.08)),
 			dice.Range(-0.2, -0.06)
 		)
@@ -207,33 +212,72 @@ function FenPlants.Toadstool(parent: Instance, foot: Vector3, height: number, di
 	end
 end
 
--- Reeds in a tuft, some with a cattail. `foot` may be under water; `surface` is where they come out. 5 or 6 parts.
-function FenPlants.Reeds(parent: Instance, foot: Vector3, surface: number, dice: Kit.Dice)
-	local tall = dice.Range(7, 13)
-	local base = Vector3.new(foot.X, math.min(foot.Y, surface) - 0.5, foot.Z)
-	for index = 1, 4 do
-		local angle = index * 1.6 + dice.Range(-0.5, 0.5)
-		local root = base + around(angle, dice.Range(0.6, 2.4), 0)
-		local tip = Vector3.new(root.X, surface, root.Z)
-			+ around(angle, dice.Range(0.5, 3), tall * dice.Range(0.65, 1.1))
-		if index % 2 == 0 then
-			Kit.Beam(parent, root, tip, 0.4, REED[3])
-			local way = (tip - root).Unit
-			FenPlants.Limb(parent, tip - way * 1.6, tip + way * 1.4, 0.65, CATTAIL)
-		else
-			Kit.Box(
-				parent,
-				CFrame.lookAt((root + tip) / 2, tip, around(angle, 1, 0.1)) * CFrame.Angles(0, 0, 0.3),
-				Vector3.new(1.3, 0.3, (tip - root).Magnitude),
-				dice.Pick(REED)
-			)
-		end
+-- A bed of reeds: three broad blades and a cattail. `foot` may be under water; `surface` is where they come out.
+-- `size` is how tall, 9 to 15 or so. 4 parts.
+function FenPlants.Reeds(parent: Instance, foot: Vector3, surface: number, dice: Kit.Dice, size: number?)
+	local tall = size or dice.Range(8, 12)
+	local low = math.min(foot.Y, surface) - 1
+	local turn = dice.Range(0, math.pi * 2)
+	for index = 1, 3 do
+		-- Blades that fan out from one root
+		local angle = turn + index * 2.1
+		local long = (surface - low) + tall * (0.6 + index * 0.13) * dice.Range(0.85, 1.1)
+		local frame = CFrame.new(foot.X, low, foot.Z)
+			* CFrame.Angles(0, -angle, 0)
+			* CFrame.Angles(0, 0, -dice.Range(0.16, 0.34))
+		Kit.Box(
+			parent,
+			frame * CFrame.new(0, long / 2, 0) * CFrame.Angles(0, dice.Range(-0.5, 0.5), 0),
+			Vector3.new(0.8, long, tall * dice.Range(0.2, 0.3)),
+			REED[index],
+			HANG
+		)
 	end
+	local head = Vector3.new(foot.X, surface + tall * 0.95, foot.Z) + around(turn, tall * 0.1, 0)
+	Kit.Beam(parent, Vector3.new(foot.X, low, foot.Z), head, 0.45, REED[3])
+	FenPlants.Limb(parent, head, head + Vector3.new(0, tall * 0.26, 0), tall * 0.07, CATTAIL)
 end
 
 -- A hump of moss. 1 part
 function FenPlants.Tussock(parent: Instance, foot: Vector3, size: number, dice: Kit.Dice)
 	Kit.Ball(parent, foot - Vector3.new(0, size * dice.Range(0.35, 0.6), 0), size, dice.Pick(REED), HANG)
+end
+
+-- Mossy humps that lie together like sleeping animals, the biggest in the middle. `count` parts.
+function FenPlants.Humps(
+	parent: Instance,
+	at: (x: number, z: number) -> Vector3,
+	x: number,
+	z: number,
+	size: number,
+	count: number,
+	dice: Kit.Dice
+)
+	local turn = dice.Range(0, math.pi * 2)
+	for index = 1, count do
+		local out = if index == 1 then 0 else size * dice.Range(0.9, 1.35)
+		local foot = at(x + math.cos(turn + index * 2.2) * out, z + math.sin(turn + index * 2.2) * out)
+		local radius = size * (if index == 1 then 1 else dice.Range(0.4, 0.7))
+		Kit.Ball(
+			parent,
+			foot - Vector3.new(0, radius * dice.Range(0.3, 0.45), 0),
+			radius,
+			Kit.Shade(MOSSES[1 + index % 3], dice.Range(-0.05, 0.05)),
+			{ Name = "Hump", Material = Enum.Material.Grass, Shadow = true }
+		)
+	end
+end
+
+-- Mist that lies low over the wet ground: one flat pale shape. 1 part.
+function FenPlants.Mist(parent: Instance, at: Vector3, radius: number, turn: number)
+	local part = Kit.Box(
+		parent,
+		CFrame.new(at) * CFrame.Angles(0, turn, 0) * CFrame.Angles(0, 0, math.pi / 2),
+		Vector3.new(2.4, radius * 2, radius * 2),
+		rgb(236, 246, 240),
+		{ Name = "Mist", Transparency = 0.62 }
+	)
+	part.Shape = Enum.PartType.Cylinder
 end
 
 -- A few pads together with a flower or two on them

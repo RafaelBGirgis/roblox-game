@@ -58,10 +58,17 @@ function RedThings.Pillar(
 ): Vector3
 	local first = math.floor(dice.Range(1, 7))
 	local lean = Vector3.new(dice.Range(-0.05, 0.05), 0, dice.Range(-0.05, 0.05)) * height
-	local y = -5
+	-- Down to the lowest ground under it, so that its foot never shows over a slope
+	local low = foot.Y
+	for step = 0, 5 do
+		local angle = step * math.pi / 3
+		low = math.min(low, Field.At(foot.X + math.cos(angle) * radius, foot.Z + math.sin(angle) * radius).Y)
+	end
+	local deep = math.min(foot.Y - low, height * 0.5) + 5
+	local y = -deep
 	for index = 1, pieces do
 		local share = (index - 0.5) / pieces
-		local tall = (height + 5) / pieces
+		local tall = (height + deep) / pieces
 		local round = 1 - (1 - waist) * math.sin(share * math.pi * 0.85) - share * 0.12
 		local wide = radius * round * dice.Range(0.93, 1.09)
 		local at = foot + lean * share + Vector3.new(0, y, 0)
@@ -110,14 +117,22 @@ end
 function RedThings.Arch(folder: Instance, base: CFrame, wide: number, high: number, thick: number, dice: Kit.Dice)
 	local spring = high - wide / 2
 	for _, side in { -1, 1 } do
-		local pieces = math.max(2, math.floor(spring / (thick * 0.8)))
+		-- Each leg goes down to the lowest ground under it, so that none hangs over a slope
+		local reach = wide / 2 + thick * 0.72
+		local low = 0
+		for _, step in { { 0, 0 }, { thick, 0 }, { -thick, 0 }, { 0, thick }, { 0, -thick } } do
+			local under = (base * CFrame.new(side * reach + step[1], 0, step[2])).Position
+			low = math.min(low, Field.At(under.X, under.Z).Y - base.Position.Y)
+		end
+		local deep = 6 - low
+		local pieces = math.max(2, math.floor((spring + deep) / (thick * 0.8)))
 		for index = 1, pieces do
-			local tall = (spring + 6) / pieces
+			local tall = (spring + deep) / pieces
 			local grow = 1.45 - index / pieces * 0.4 + dice.Range(-0.05, 0.05)
 			Kit.Box(
 				folder,
 				base
-					* CFrame.new(side * (wide / 2 + thick * grow / 2), -6 + tall * (index - 0.5), 0)
+					* CFrame.new(side * (wide / 2 + thick * grow / 2), -deep + tall * (index - 0.5), 0)
 					* CFrame.Angles(0, dice.Range(-0.08, 0.08), 0),
 				Vector3.new(thick * grow, tall + 1, thick * (grow + 0.15)),
 				layer(index),

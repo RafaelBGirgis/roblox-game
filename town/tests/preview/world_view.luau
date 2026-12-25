@@ -4,6 +4,7 @@
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
+local Roblox = require("@lune/roblox")
 local Loader = require("../roblox_loader")
 local Stage = require("../world_stage")
 local Land = Loader.Require("src/shared/World/Land.luau")
@@ -16,6 +17,21 @@ for index = 5, #process.args do
 	only[process.args[index]] = true
 end
 local world = Stage.Build(only)
+
+-- The hamlets, all grown up; HAMLETS=0..3 shows another stage
+do
+	local HamletKit = Loader.Require("src/client/HamletKit.luau")
+	local stage = tonumber(process.env.HAMLETS) or 3
+	for region in Loader.Require("src/shared/Config/HamletConfig.luau").Hamlets do
+		if only == nil or only[region] then
+			local folder = Roblox.Instance.new("Folder")
+			folder.Name = `Hamlet{region}`
+			folder.Parent = world.Root
+			local hamlet = Loader.Require(`src/client/Hamlets/{region}.luau`)
+			hamlet.Build(stage, folder, HamletKit.Base(region), HamletKit.DiceFor(region, stage))
+		end
+	end
+end
 
 local parts, total = {}, 0
 for _, part in world.Root:GetDescendants() do
@@ -43,8 +59,14 @@ for _, part in world.Root:GetDescendants() do
 	end
 end
 
+-- As in World/Ground
 local COLORS = {
 	Grass = { 126, 184, 82 },
+	Meadow = { 160, 200, 90 },
+	Moss = { 104, 136, 58 },
+	Soil = { 98, 84, 60 },
+	Ice = { 150, 204, 236 },
+	Frost = { 206, 226, 214 },
 	Lush = { 86, 150, 76 },
 	Forest = { 86, 150, 76 },
 	Dry = { 202, 190, 104 },
@@ -52,7 +74,7 @@ local COLORS = {
 	Sand = { 242, 218, 164 },
 	Red = { 214, 132, 88 },
 	RedRock = { 164, 86, 62 },
-	Rock = { 140, 134, 136 },
+	Rock = { 122, 118, 128 },
 	Snow = { 244, 249, 255 },
 	Road = { 224, 198, 150 },
 	Bed = { 70, 132, 148 },
@@ -66,7 +88,8 @@ for k = 0, side - 1 do
 		local x, z = X - RADIUS + i * step, Z - RADIUS + k * step
 		local height = Land.HeightAt(x, z)
 		table.insert(heights, math.floor(height * 100) / 100)
-		for _, value in COLORS[Land.GroundAt(x, z, height, Land.SlopeAt(x, z))] do
+		local _, cover = Land.GroundAt(x, z, height, Land.SlopeAt(x, z))
+		for _, value in COLORS[cover] do
 			table.insert(colors, value)
 		end
 	end

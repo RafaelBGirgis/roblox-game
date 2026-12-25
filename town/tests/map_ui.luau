@@ -126,6 +126,9 @@ local Regions = Loader.Require("src/shared/Config/RegionConfig.luau").Regions
 local Config = Loader.Require("src/shared/Config/TravelConfig.luau")
 
 local town: any, fighting, building, sheet = nil, false, false, false
+local momentNow: () -> any = function()
+	return nil
+end
 local changed, opened, closed = Stub.Signal(), Stub.Signal(), Stub.Signal()
 local function push()
 	changed:Fire(ME, town)
@@ -158,6 +161,12 @@ Controller:Init({
 	},
 	BattleController = { Changed = Stub.Signal() },
 	DeepController = { Changed = Stub.Signal() },
+	-- Written by somebody else at the same time: it may answer, answer nonsense, or fail
+	MomentController = {
+		Now = function()
+			return momentNow()
+		end,
+	},
 })
 
 local W, H = 740, 302
@@ -183,8 +192,16 @@ local function tap(name: string)
 	check(item, `no {name} to tap`)
 	Stub.Tap(item.Object)
 end
+-- The card's words are always there while the map is open: found once, as looking through the whole map takes long
+local kept: { [string]: any } = {}
 local function text(name: string): string
+	if kept[name] then
+		return kept[name].Text
+	end
 	local item = find("TownMap", name)
+	if item and (name == "CardName" or name == "CardText") then
+		kept[name] = item.Object
+	end
 	return if item then item.Object.Text else ""
 end
 local function press(code: string, processed: boolean?)
@@ -227,7 +244,14 @@ local map = find("TownMap", "Map")
 local mapValues = Stub.Data[map.Object].Values
 mapValues.AbsoluteSize = roblox.Vector2.new(map.W, map.H)
 mapValues.AbsolutePosition = roblox.Vector2.new(map.X, map.Y)
+-- The map is where it is on a screen of this size
+local function aim()
+	local now = find("TownMap", "Map")
+	mapValues.AbsoluteSize = roblox.Vector2.new(now.W, now.H)
+	mapValues.AbsolutePosition = roblox.Vector2.new(now.X, now.Y)
+end
 local function look(id: string)
+	aim()
 	local sign = find("TownMap", id)
 	map.Object.Activated:Fire({ Position = Vector3.new(sign.X + sign.W / 2, sign.Y + sign.H / 2, 0) })
 end
@@ -241,9 +265,237 @@ check(text("CardName") == "The Deep", text("CardName"))
 look("OldMoss")
 check(text("CardName") == "Old Moss", text("CardName"))
 
+-- A tap on the land beside every sign tells about the region: all of it, a page at a time
+local Guide = Loader.Require("src/client/Ui/MapGuide.luau")
+local Deeds = Loader.Require("src/shared/Config/DeedConfig.luau")
+local Hamlets = Loader.Require("src/shared/Config/HamletConfig.luau")
+local Moments = Loader.Require("src/shared/Config/MomentConfig.luau")
+local MomentRules = Loader.Require("src/shared/MomentRules.luau")
+local function touch(x: number, z: number)
+	local sx, sy = MapLayout.At(x, z)
+	aim()
+	local now = find("TownMap", "Map")
+	map.Object.Activated:Fire({ Position = Vector3.new(now.X + sx * now.W, now.Y + sy * now.H, 0) })
+end
+-- Somewhere in the region where no sign is under the thumb
+local function openRegion(id: string, bySign: boolean?)
+	local at = Regions[id]
+	for ring = 0, if bySign then -1 else 6 do
+		for turn = 0, 7 do
+			local angle = turn * math.pi / 4
+			touch(at.X + math.cos(angle) * ring * 50, at.Z + math.sin(angle) * ring * 50)
+			if text("CardName") == at.Name then
+				return
+			end
+		end
+	end
+	-- Signs all over it: the card of any of them has a key to its region
+	look(Guide.DeedsOf(id)[1].Id)
+	check(text("CardName") ~= at.Name and find("TownMap", "More"), `{id}: no way from a sign to its region`)
+	tap("More")
+	check(text("CardName") == at.Name, `{id}: the key on a sign's card leads to {text("CardName")}`)
+end
+-- Every page of the card, by its key; ends on the first page again.
+local function readAll(where: string): (string, number)
+	local all, pages = "", 0
+	local card = find("TownMap", "Card")
+	-- Only the card is looked at for each page: the whole map takes long
+	local function part(name: string)
+		for _, item in Stub.Rects(card.Object, card.W, card.H) do
+			if item.Object.Name == name then
+				return item
+			end
+		end
+		return nil
+	end
+	local first = part("CardText").Object.Text
+	local more
+	repeat
+		local words = part("CardText")
+		more = part("More")
+		local lines = Guide.Lines(words.Object.Text, words.W, words.Object.TextSize)
+		check(
+			lines * words.Object.TextSize * 0.98 <= words.H + 1,
+			`{where}: {lines} lines of the card do not fit in {words.H}`
+		)
+		check(words.Object.TextSize >= 13, `{where}: letters too small for a phone`)
+		check(words.X >= 0 and words.Y >= 0 and words.X + words.W <= card.W and words.Y + words.H <= card.H, where)
+		all ..= words.Object.Text .. "\n"
+		pages += 1
+		if more then
+			check(more.W >= 44 and more.H >= 44, `{where}: the key for more is too small`)
+			check(not overlaps(more, words), `{where}: words under the key for more`)
+			check(
+				string.find(more.Object.Face:FindFirstChild("Text").Text, `{pages}/`),
+				`{where}: page {pages} not counted`
+			)
+			Stub.Tap(more.Object)
+		end
+	until not more or part("CardText").Object.Text == first or pages > 30
+	check(pages <= 30, `{where}: the pages never end`)
+	return (string.gsub(all, "%s+", " ")), pages
+end
+local function has(all: string, piece: string, where: string)
+	check(string.find(all, (string.gsub(piece, "%s+", " ")), 1, true), `{where}: nothing about "{piece}" in: {all}`)
+end
+Controller.Close()
+Controller.Open()
+check(string.find(text("CardText"), "Tap the land"), "nobody says that the land can be tapped")
+for _, id in Deeds.Regions do
+	openRegion(id)
+	check(find("TownMap", "Chosen"), `{id}: no ring around the region`)
+	check(find("TownMap", "Go") == nil, `{id}: a key to travel on a region's card`)
+	local all = readAll(id)
+	has(all, "Good for", id)
+	has(all, `Places found: {(Guide.Found(town, id))} of {#Guide.Places(id)}`, id)
+	has(all, Hamlets.Hamlets[id].Name .. " is a camp", id)
+	has(all, "1 more deed here", id)
+	check(#Guide.DeedsOf(id) >= 3, `{id}: only {#Guide.DeedsOf(id)} deeds`)
+	for _, deed in Guide.DeedsOf(id) do
+		has(all, deed.Name, id)
+		has(all, "Pays " .. Guide.Pay(deed, 1), id)
+		check(find("TownMap", deed.Id), `{deed.Id}: no sign on the map`)
+	end
+	for _, place in Guide.Places(id) do
+		has(all, if town.Discoveries[place] then Discoveries[place].Name else Discoveries[place].Hint, id)
+	end
+end
+check(find("TownMap", "Star") == nil and text("StarsText") == "0 of 8", text("StarsText"))
+do
+	openRegion("Rest")
+	local all = readAll("runes")
+	has(all, "Rune of the Runner: not yours yet. Do the deed The Old Runners' Round", "runes")
+	town.Discoveries.RuneRunner = true
+	push()
+	has(readAll("runes"), "Rune of the Runner: yours. Your golem walks 6% faster.", "runes")
+end
+
+-- Deeds: what they pay, and whether they can be done now
+do
+	local deed = Guide.DeedsOf("Fen")[1]
+	openRegion("Fen")
+	has(readAll("deeds"), `{deed.Name}: Pays {Guide.Pay(deed, 1)}. Can be done now.`, "deeds")
+	heard.Deed(deed.Id, 1, 0.5, "Going", 30)
+	has(readAll("deeds"), `{deed.Name}: Pays {Guide.Pay(deed, 1)}. You are at it now.`, "deeds")
+	heard.Deed(deed.Id, #deed.Steps, 1, "Done", 0)
+	has(
+		readAll("deeds"),
+		`{deed.Name}: Pays {Guide.Pay(deed, 1)}. Again in {math.ceil(math.max(deed.Again, 600) / 60)} min.`,
+		"deeds"
+	)
+	local second = Guide.DeedsOf("Fen")[2]
+	heard.Deed(second.Id, 1, 0, "Dropped", 0)
+	has(readAll("deeds"), `{second.Name}: Pays {Guide.Pay(second, 1)}. Again in 20 s.`, "deeds")
+	wait(21)
+	has(readAll("deeds"), `{second.Name}: Pays {Guide.Pay(second, 1)}. Can be done now.`, "deeds")
+	heard.Deed("NoSuchDeed", 1, 0, "Done", 0)
+	heard.Deed(nil, nil, nil, nil, nil)
+	-- The deed's own sign says the same, and how to begin
+	look(deed.Id)
+	check(
+		text("CardName") == deed.Name and string.find(text("CardText"), deed.Hint, 1, true),
+		"a deed's sign is silent"
+	)
+	check(string.find(text("CardText"), "Again in"), "a deed's sign does not say when")
+end
+
+-- Hamlets grow by deeds, and a region with everything found and a small town gets its gold star
+town.Helped = { Fen = 4, Downs = 9 }
+push()
+openRegion("Fen")
+has(readAll("hamlet"), "Puddleby is a village. 5 more deeds here and it grows.", "hamlet")
+openRegion("Downs")
+has(readAll("hamlet"), "Hatsoff is a small town, as big as it gets.", "hamlet")
+check(find("TownMap", "Star") == nil and not Guide.HasStar(town, "Downs"), "a star without every place")
+for _, place in Guide.Places("Downs") do
+	town.Discoveries[place] = true
+end
+town.Helped.Junk = "many"
+push()
+check(text("StarsText") == "1 of 8", text("StarsText"))
+check(string.find(find("TownMap", "Star").Path, "/Stones/WayDowns/Star$"), "the star is not on its region")
+has(readAll("star"), "Gold star!", "star")
+for _, place in Guide.Places("Downs") do
+	town.Discoveries[place] = nil
+end
+town.Helped = nil
+push()
+check(find("TownMap", "Star") == nil and text("StarsText") == "0 of 8", "the star stays")
+
+-- The moment that is on or comes next: a banner, and a glow on its region. Whatever the other side says.
+resize(844, 390)
+check(find("TownMap", "Moment") == nil and find("TownMap", "Next") == nil, "a moment out of nothing")
+local whenOn = Moments.First + Moments.Every + 30 -- the second one
+momentNow = function()
+	return MomentRules.At(whenOn)
+end
+wait(0.6)
+local second = Moments.Moments[2]
+check(string.find(text("MomentText"), "Now: " .. second.Name, 1, true), text("MomentText"))
+check(string.find(text("MomentText"), "pay double for 2:00", 1, true), text("MomentText"))
+do
+	local glow, at = find("TownMap", "Moment"), Regions[second.Region]
+	local land = find("TownMap", "Map")
+	local sx, sy = MapLayout.At(at.X, at.Z)
+	check(string.find(glow.Path, "/Glows/Moment$"), "no glow on the land")
+	check(math.abs(glow.X + glow.W / 2 - land.X - sx * land.W) < 1, "the glow is beside its region")
+	check(math.abs(glow.Y + glow.H / 2 - land.Y - sy * land.H) < 1, "the glow is over or under its region")
+	check(math.abs(glow.W - glow.H) < 2 and glow.W >= 20, `the glow is no circle: {glow.W} x {glow.H}`)
+	openRegion(second.Region)
+	local deed = Guide.DeedsOf(second.Region)[3]
+	local all = readAll("moment")
+	has(all, `{second.Name}: deeds pay double`, "moment")
+	has(all, `{deed.Name}: Pays {Guide.Pay(deed, 2)} (double now).`, "moment")
+end
+momentNow = function()
+	return MomentRules.At(whenOn + Moments.Long)
+end
+wait(0.6)
+check(string.find(text("MomentText"), "Next: " .. Moments.Moments[3].Name, 1, true), text("MomentText"))
+check(
+	find("TownMap", "Next") and find("TownMap", "Moment").Path == "/Shade/Panel/Moment",
+	"what comes next should not glow as if it were on"
+)
+for _, nonsense in { 7, "soon", {}, { Moment = { Region = "Atlantis", Name = 3 } }, { Next = { Region = 5 } } } do
+	momentNow = function()
+		return nonsense
+	end
+	wait(0.6)
+	check(find("TownMap", "Moment") == nil and find("TownMap", "Next") == nil, "nonsense on the banner")
+end
+momentNow = function()
+	error("not written yet")
+end
+wait(0.6)
+check(Controller.IsOpen() and find("TownMap", "Moment") == nil, "a broken MomentController breaks the map")
+momentNow = function()
+	return MomentRules.At(whenOn)
+end
+wait(0.6)
+-- Too low for a banner: the line under the title tells it, the land still glows
+resize(740, 302)
+wait(0.6)
+check(find("TownMap", "MomentText") == nil and string.find(text("Sub"), "Now: " .. second.Name, 1, true), text("Sub"))
+check(string.find(find("TownMap", "Moment").Path, "/Glows/Moment$"), "no glow on a low phone")
+
 -- Travelling
 tap("WayElderwood")
+check(find("TownMap", "Chosen") == nil, "the region's ring stays under the stone's card")
 check(text("CardName") == "Travel to Elderwood?", text("CardName"))
+check(find("TownMap", "Go") and find("TownMap", "More"), "a found stone needs a key to go and one to its region")
+tap("More")
+check(text("CardName") == "Elderwood" and find("TownMap", "Go") == nil, "no way from a stone to its region")
+look("TeaTable")
+tap("More")
+check(text("CardName") == "Waking Meadow", "no way from a place to its region")
+look("DeepDoor")
+tap("More")
+check(text("CardName") == "Waking Meadow", "no way from the stair to its region")
+tap("WayFrostcrown")
+check(text("CardName") == "Not found yet", text("CardName"))
+tap("More")
+check(text("CardName") == "Frostcrown", "no way from a stone nobody found to its region")
+tap("WayElderwood")
 tap("Go")
 tap("Go")
 check(#asked == 1 and asked[1][1] == "Travel" and asked[1][2] == "WayElderwood", "asks once")
@@ -364,6 +616,10 @@ check(tiles > 400 and tiles <= Config.Map.MostTiles, `{tiles} tiles`)
 
 -- Every size, with everything found and with half of it
 local SIZES = {
+	{ 667, 375 },
+	{ 844, 390 },
+	{ 1024, 768 },
+	{ 1920, 1080 },
 	{ 568, 262 },
 	{ 640, 302 },
 	{ 640, 360 },
@@ -436,8 +692,11 @@ local function inspect(where: string)
 	for _, item in rects("TownMap") do
 		frames += 1
 		local name, class = item.Object.Name, item.Object.ClassName
-		if table.find({ "Title", "Sub", "Close", "Map", "Card" }, name) and item.Path == `/Shade/Panel/{name}` then
-			check(item.W > 40 and item.H > 20, `{where}: {name} has no room`)
+		if
+			table.find({ "Title", "Sub", "Close", "Map", "Card", "Stars", "Moment" }, name)
+			and item.Path == `/Shade/Panel/{name}`
+		then
+			check(item.W > 40 and item.H >= 20, `{where}: {name} has no room`)
 			check(
 				item.X >= panel.X
 					and item.Y >= panel.Y
@@ -452,7 +711,12 @@ local function inspect(where: string)
 			table.insert(buttons, item)
 		end
 	end
-	check(#parts == 5, `{where}: {#parts} parts`)
+	local banner = MapLayout.Sheet(W, H).Moment.H > 0
+	check(#parts == (if banner then 7 else 6), `{where}: {#parts} parts`)
+	check(banner or (W < H and W < 340) or H < 310, `{where}: no room for the moment`)
+	if not banner then
+		check(string.find(text("Sub"), "Now: ", 1, true), `{where}: the moment is told nowhere`)
+	end
 	for _, list in { buttons, parts } do
 		for i, a in list do
 			for j = i + 1, #list do
@@ -555,6 +819,21 @@ for _, all in { false, true } do
 		tap("WayElderwood")
 		most = math.max(most, inspect(name))
 		shoot(`map_{name}`, "TownMap")
+		-- A region's card, every page of it; the richest regions
+		local named = table.find({ 667, 844, 1024, 1920 }, W) ~= nil
+		for _, id in if named then { "Rest", "Home" } else { "Rest" } do
+			openRegion(id, true)
+			most = math.max(most, inspect(`{name} {id}`))
+			local _, pages = readAll(`{name} {id}`)
+			check(pages <= (if H < 310 or W < 340 then 16 else 9), `{name}: {pages} pages about {id}`)
+			if id == "Rest" and named then
+				tap("More")
+				most = math.max(most, inspect(`{name} {id} 2`))
+			end
+			if id == "Rest" and table.find({ 667, 844, 390, 1024, 1920 }, W) then
+				shoot(`region_{name}`, "TownMap")
+			end
+		end
 	end
 end
 check(most <= 1650, `{most} things on the map`)

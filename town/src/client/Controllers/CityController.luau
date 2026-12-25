@@ -805,6 +805,7 @@ local function finish(at: Pointer?)
 	local stroke: CityStrokes.Stroke? = strokes.End()
 	local count, reason = 0, nil :: string?
 	local corner = if at then at.Box else nil
+	local cells: { number } = if stroke then stroke.Cells else {}
 	boxCells = 0
 	if stroke then
 		count, reason = #stroke.Cells, CityStrokes.Why(stroke)
@@ -812,7 +813,8 @@ local function finish(at: Pointer?)
 		local state = future()
 		local box = CityMath.BoxOf(grid, corner, at.At or corner)
 		if state and box then
-			count, reason = strokes.Carve(grid, CityMath.Fill(grid, box, corner), tool :: KingdomTypes.Tool, state)
+			cells = CityMath.Fill(grid, box, corner)
+			count, reason = strokes.Carve(grid, cells, tool :: KingdomTypes.Tool, state)
 			onPainted(count)
 		end
 	else
@@ -830,6 +832,13 @@ local function finish(at: Pointer?)
 		end
 	elseif reason then
 		refuse(reason) -- it stopped half way: no room for more marks, or the goods ran out
+	elseif tool == "Dig" then
+		-- Marked, and nobody can get there: said at once, in the words of the line that counts what is left
+		local state = future()
+		local stuck = if state then CityWords.StrokeOutOfReach(state, grid, cells) else nil
+		if stuck then
+			toast(stuck, "Bad")
+		end
 	end
 	forget()
 	refresh()
@@ -2364,6 +2373,7 @@ local function step()
 		end
 	end
 	marks.SetDots(dots)
+	marks.SetStuck(if mode ~= "Hold" and isCave(grid) then state else nil, grid, middleOf)
 	Draw.signs()
 end
 

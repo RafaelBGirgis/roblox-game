@@ -43,6 +43,8 @@ LUNE_RUNS = [
     ("city_levels", ""),
     ("map_ui", ""),
     ("life_run", ""),
+    ("moments_run", ""),
+    ("hamlets_run", ""),
     ("deeds_run", ""),
     ("detail_run", ""),
     ("cavern_parts", ""),

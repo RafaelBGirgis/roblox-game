@@ -45,14 +45,7 @@ function ElderPlaces.Lantern(parent: Instance, at: Vector3, way: Vector3, height
 	Kit.Box(parent, post * CFrame.new(0, height / 2, 0), Vector3.new(0.9, height, 0.9), PLANK, WOOD)
 	Kit.Box(
 		parent,
-		post * CFrame.new(0, height * 0.96, -height * 0.13),
-		Vector3.new(0.7, 0.7, height * 0.3),
-		PLANK,
-		WOOD
-	)
-	Kit.Box(
-		parent,
-		post * CFrame.new(0, height * 0.82, -height * 0.24),
+		post * CFrame.new(0, height + 1.2, 0),
 		Vector3.new(1.7, 2.4, 1.7),
 		COLORS.Glow,
 		{ Name = "Lantern", Material = Enum.Material.Neon }
