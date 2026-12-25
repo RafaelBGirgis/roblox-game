@@ -20,6 +20,9 @@ local MassConfig = {
 	GiveBack = 0.5,
 	-- What each level of any part takes from the golem's speed: a full-grown heap of rock keeps 86 percent
 	SlowPerLevel = 0.003,
+	-- The meshes of the rock (art/golem/mass.py) have their full size at the last level. At this share of it they would just
+	-- vanish inside the body; each level makes them bigger by the same step.
+	SizeAtNone = 0.68,
 	Parts = {
 		LeftArm = { Name = "Left arm", Text = ARM, Gives = "Hit", PerLevel = 0.015, Order = 1 },
 		RightArm = { Name = "Right arm", Text = ARM, Gives = "Hit", PerLevel = 0.015, Order = 2 },

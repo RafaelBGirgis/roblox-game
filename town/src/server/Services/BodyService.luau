@@ -22,6 +22,7 @@ local DeedRules = require(ReplicatedStorage.Shared.DeedRules)
 local Golem = require(ReplicatedStorage.Shared.Golem)
 local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
+local GolemMass = require(ReplicatedStorage.Shared.GolemMass)
 local HeroLook = require(ReplicatedStorage.Shared.HeroLook)
 local InsideConfig = require(ReplicatedStorage.Shared.Config.InsideConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
@@ -88,6 +89,7 @@ local tiers: { [Player]: number } = {}
 local loading: { [Player]: boolean } = {}
 local fighting: { [Player]: boolean } = {}
 local skins: { [Player]: number } = {} -- level of Thick Skin
+local masses: { [Player]: Mass.Levels } = {} -- the rock packed onto each golem
 local weights: { [Player]: number } = {} -- share of its speed that a golem keeps under its packed rock
 local heldScales: { [Player]: number } = {} -- a size that counts instead of the town's, see HoldScale
 local golems: { [Player]: string } = {} -- the stone each player is made of
@@ -335,6 +337,7 @@ local function dress(body: Body)
 		return
 	end
 	Golem.Dress(body.Character, body.Scale, golems[body.Player] or GolemConfig.Default, body.Player.UserId)
+	GolemMass.Show(body.Character, body.Scale, masses[body.Player] or {})
 end
 
 -- Clients turn the doors of the chest to this many degrees.
@@ -758,16 +761,29 @@ function BodyService:SetPower(player: Player, power: { [string]: number })
 	end
 end
 
--- The rock packed onto the player's golem (KingdomState.Mass) weighs it down.
+-- Puts the rock a player packed on (KingdomState.Mass) onto the golem, whoever wears its stone now
+local function showMass(player: Player)
+	local body, hero = bodies[player], heroes[player]
+	local levels = masses[player] or {}
+	if hero then
+		GolemMass.Show(hero.StandIn, hero.Scale, levels)
+	elseif body then
+		GolemMass.Show(body.Character, body.Scale, levels)
+	end
+end
+
+-- The rock packed onto the player's golem (KingdomState.Mass): it shows, and it weighs the golem down.
 function BodyService:SetMass(player: Player, levels: Mass.Levels)
 	if player.Parent ~= Players then
 		return
 	end
+	masses[player] = table.clone(levels)
 	weights[player] = Mass.Speed(levels)
 	local body = bodies[player]
 	if body then
 		applySpeed(body)
 	end
+	showMass(player)
 end
 
 -- Senses ---------------------------------------------------------------------------------------------------
@@ -1004,6 +1020,7 @@ end
 local function standIn(player: Player, seat: CFrame, scale: number): Model
 	local kind = golems[player] or GolemConfig.Default
 	local model = Sleeper.Build(seat, scale, kind, player.UserId, player.DisplayName)
+	GolemMass.Show(model, scale, masses[player] or {})
 	model:SetAttribute("TownId", player.UserId)
 	model:SetAttribute("Runes", runeMarks[player] or "")
 	CollectionService:AddTag(model, "TownHost")
@@ -1243,6 +1260,13 @@ function BodyService:Start()
 				end
 			end
 		end)
+		GolemMass.When(kind, function()
+			for player in bodies do
+				if (golems[player] or GolemConfig.Default) == kind then
+					showMass(player)
+				end
+			end
+		end)
 	end
 	Players.PlayerAdded:Connect(spawnBody)
 	Players.PlayerRemoving:Connect(function(player: Player)
@@ -1254,6 +1278,7 @@ function BodyService:Start()
 		runeMarks[player] = nil
 		foundNext[player] = nil
 		skins[player] = nil
+		masses[player] = nil
 		weights[player] = nil
 		heldScales[player] = nil
 		comeBack[player] = nil
