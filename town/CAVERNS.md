@@ -142,3 +142,18 @@ reads sizes from `Grid`, so its tests run with the switch on and off.
 - CavernLand, Inside, InsideService, InsideController, the hero: this thread.
 - Planning screens in a cavern: "Make city planning work well", after the rules are in.
 - Rock, places and heart drawn in a cavern: "Flesh out the underground levels", after CavernLand is in.
+
+## The look, as built (`client/City/CavernLand`, `Config/CavernStyle`)
+
+- `CavernLand.Is(id)`, `Draw(b, view, level, memo)` (called by CityRenderer where it draws a grid's land),
+  `Sketch(b, cavern, level, memo)` (the same from a made-up `Cavern`, for tests), `Glows` and `Light` (the heart's light and
+  a few lamps as PointLights on the land's own parts), `Marks` and `Digging`. Roads are a deck's: `DeckLand.Roads`.
+- Space: body units around the middle of the floor, Y = 0 the floor, as `Grid.Place` says. CityRenderer gives a cavern the
+  origin of its body part without `Center`. Nothing yet keeps a cavern off the golem's body or apart from the decks on
+  the stage: that is `Inside.Frame`'s and the renderer's "only the mouth shows" to do.
+- Rock: `CavernStyle.Margin` cells of it are drawn around the grid. Solid rock is dark blocks (not the cells that touch
+  floor), broad flat stones on top in the rock's colour, and boulders along the border that belong to fixed places of a
+  lattice, so a stroke of digging changes a handful of shapes. A way's cell on the edge opens a short passage outwards.
+- Parts (tests/cavern_parts.luau, level 4 with a deck's roads): a new Chest 386, half dug with streets 598, all dug 503.
+- Pictures: `lune run tests/preview/cavern.luau /tmp/cavern`, then `node tests/preview/cavern.mjs /tmp/cavern <folder>`
+  (cavern.html; THREE_DIR and NODE_PATH as for hero.mjs). The city of the pictures is tests/preview/cavern_city.luau.
