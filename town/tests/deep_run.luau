@@ -19,6 +19,11 @@ local function node(path)
 				return function(_, child)
 					return node(`{path}/{child}`)
 				end
+			elseif name == "FindFirstChild" then
+				return function(_, child)
+					local at = `{path}/{child}`
+					return if fs.isFile(`{at}.luau`) or fs.isDir(at) then node(at) else nil
+				end
 			end
 			return node(`{path}/{name}`)
 		end,

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
 local Kit = require(World.Kit)
+local Models = require(ReplicatedStorage.Shared.Models)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 local rgb = Color3.fromRGB
@@ -12,31 +13,13 @@ local rgb = Color3.fromRGB
 local POLE, ROPE = rgb(150, 106, 72), rgb(244, 226, 180)
 local FLOAT = { rgb(240, 92, 78), rgb(255, 250, 238) }
 local FISH = { rgb(255, 150, 72), rgb(96, 176, 230), rgb(255, 208, 92), rgb(244, 122, 146) }
-local FOAM, INK = rgb(236, 250, 255), rgb(48, 48, 60)
+local FOAM = rgb(236, 250, 255)
 local WOOD: Kit.Props = { Material = Enum.Material.Wood }
 local POLES = 12
 
 -- Looks along the frame's -Z. 4 parts.
 local function fish(folder: Instance, frame: CFrame, long: number, color: Color3)
-	Kit.Ball(folder, frame.Position, long * 0.27, color)
-	Kit.Box(
-		folder,
-		frame * CFrame.new(0, 0, long * 0.16) * CFrame.Angles(math.pi / 4, 0, 0),
-		Vector3.new(long * 0.3, long * 0.4, long * 0.4),
-		color
-	)
-	Kit.Box(
-		folder,
-		frame * CFrame.new(0, 0, long * 0.52) * CFrame.Angles(math.pi / 4, 0, 0),
-		Vector3.new(long * 0.08, long * 0.36, long * 0.36),
-		Kit.Shade(color, 0.35)
-	)
-	Kit.Box(
-		folder,
-		frame * CFrame.new(0, long * 0.08, -long * 0.16),
-		Vector3.new(long * 0.56, long * 0.09, long * 0.09),
-		INK
-	)
+	Models.Place(folder, "WorldHomeFolk", "Fish", frame, long / 6, { Tint = color, Name = "Fish" })
 end
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)

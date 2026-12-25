@@ -19,6 +19,7 @@ export type Kind = {
 	Night: boolean?, -- true: only at night, false: only by day, nil: always
 	Build: () -> Model, -- at most 6 parts, with a PrimaryPart; the framework anchors it and turns off collisions
 	Move: (state: State, dt: number, golem: Vector3) -> CFrame, -- where the PrimaryPart shall be
+	Meshes: string?, -- the set of Shared/Meshes it is built from: it waits for that set, so nobody sees plain boxes
 }
 
 export type Sound = {
@@ -143,6 +144,7 @@ return {
 		Low = { Share = 0.3, Distance = 0.6 },
 	} :: { [string]: { Share: number, Distance: number } },
 	TouchStep = { Auto = "Medium", High = "Medium", Medium = "Low", Low = "Low" } :: { [string]: string },
+	MeshPatience = 90, -- seconds a kind waits for its meshes; then it comes in plain shapes
 	CellsPerScan = 80, -- homes worked out anew in one look (each asks Land for heights)
 	Rings = 8, -- cells around the golem that are looked at, each way
 
