@@ -243,8 +243,10 @@ local Ways: { Way } = {
 --     (those on UpperTorso as they stand there). `Kind` keeps a move to one kind of stone. `From` tells stones of one name apart. Without a Size the stone is
 --     hidden while the cave is open; the others look the same while the limb is closed and can be set for good.
 --   * DoorLow does the same for GolemShape.Door.Low.
+--   * Door: the stone of the open chest door that waits low on this side lies on a seated golem's shin, before the
+--     opening: it is not shown while the cave is open.
 export type Move = { Kind: string?, On: string, Name: string, From: Vector3?, At: Vector3?, Size: Vector3? }
-export type Shell = { Low: Vector3, High: Vector3, Moves: { Move } }
+export type Shell = { Low: Vector3, High: Vector3, Moves: { Move }, Door: boolean? }
 -- A bent elbow brings the cave up against the front of the upper arm: that draws back. Clay's is round
 local ELBOW: { Move } = {
 	{ Kind = "Clay", On = "RightUpperArm", Name = "Arm", At = v(0.3, 0.011, 0.16), Size = v(0.56, 0.68, 0.68) },
@@ -257,7 +259,8 @@ end
 local KNEE: { Move } = {
 	{ On = "RightUpperLeg", Name = "Thigh", At = v(0.04, -0.14, 0.225), Size = v(1.0, 0.94, 0.53) },
 }
--- Lifted to sit, the shins come up against the lower corners of the chest
+-- Lifted to sit, the shins come up against the lower corners of the chest. A seated golem's shin is looked into from
+-- above, so nothing of the chest may hang over its room either: both stones of the corner are hidden, none is moved
 local function knee(...: Move): { Move }
 	local moves = table.clone(KNEE)
 	for _, move in { ... } do
@@ -265,25 +268,19 @@ local function knee(...: Move): { Move }
 	end
 	return moves
 end
-local LEFT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(-0.8, -1.1, -1.12) }, {
-	On = "UpperTorso",
-	Name = "Rim",
-	From = v(-1.03, -0.56, -1.07),
-	At = v(-1.03, -0.42, -1.07),
-	Size = v(0.26, 0.5, 0.22),
-})
-local RIGHT_KNEE = knee({ On = "UpperTorso", Name = "Rim", From = v(0.84, -1.08, -1.13) }, {
-	On = "UpperTorso",
-	Name = "Rim",
-	From = v(1.04, -0.46, -1.09),
-	At = v(1.04, -0.38, -1.09),
-	Size = v(0.3, 0.56, 0.24),
-})
+local LEFT_KNEE = knee(
+	{ On = "UpperTorso", Name = "Rim", From = v(-0.8, -1.1, -1.12) },
+	{ On = "UpperTorso", Name = "Rim", From = v(-1.03, -0.56, -1.07) }
+)
+local RIGHT_KNEE = knee(
+	{ On = "UpperTorso", Name = "Rim", From = v(0.84, -1.08, -1.13) },
+	{ On = "UpperTorso", Name = "Rim", From = v(1.04, -0.46, -1.09) }
+)
 local Shells: { [GridId]: Shell } = {
 	LeftArm = { Low = v(-0.84, -0.9, -0.52), High = v(0.28, 0.34, 0.18), Moves = ELBOW },
 	RightArm = { Low = v(-0.28, -0.9, -0.52), High = v(0.84, 0.34, 0.18), Moves = ELBOW },
-	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE },
-	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE },
+	LeftLeg = { Low = v(-0.65, -0.64, -0.53), High = v(0.47, 0.18, 0.01), Moves = LEFT_KNEE, Door = true },
+	RightLeg = { Low = v(-0.47, -0.64, -0.53), High = v(0.65, 0.18, 0.01), Moves = RIGHT_KNEE, Door = true },
 	Skull = { Low = v(-0.62, -0.6, -0.11), High = v(0.62, 0.56, 0.57), Moves = {} },
 }
 

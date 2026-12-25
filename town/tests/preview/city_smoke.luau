@@ -551,7 +551,10 @@ for each = 1, Grid.Count("Chest"), 7 do
 	if rock then
 		local eye = camera.CFrame.Position
 		local found, there = Renderer.Pick({ Origin = eye, Direction = spot.Position - eye }, host)
-		assert(found == "Chest" and math.abs(there - each) <= GridConfig.Grids.Chest.Columns + 2, `rock {each} was picked as {found} {there}`)
+		assert(
+			found == "Chest" and math.abs(there - each) <= GridConfig.Grids.Chest.Columns + 2,
+			`rock {each} was picked as {found} {there}`
+		)
 	end
 end
 
