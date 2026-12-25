@@ -305,10 +305,10 @@ local function canBeHit(from: Entry, to: Entry): boolean
 	return from ~= to and to.Host ~= nil and to.View.Status == "Fighting"
 end
 
--- Tells a player that a big blow is coming, see BattleSim.BigBlow. `seconds` until it lands.
-local function warnOf(from: Entry, to: Entry, move: Types.BattleMove, seconds: number)
+-- Whether this move against that player would be a big blow now, see BattleSim.BigBlow. `mostShots`: of a volley.
+local function isBig(from: Entry, to: Entry, move: Types.BattleMove, mostShots: number?): boolean
 	if phase ~= "Round" or to.Player == nil or not canBeHit(from, to) then
-		return
+		return false
 	end
 	local distance = flat(to.Position - from.Position).Magnitude
 	local damage, push = 0, 0
@@ -317,21 +317,29 @@ local function warnOf(from: Entry, to: Entry, move: Types.BattleMove, seconds: n
 	elseif move == "Stomp" then
 		local reach = BattleSim.Reach(RULES.Stomp.Range, from.Scale, to.Scale)
 		if distance > reach then
-			return
+			return false
 		end
 		damage, push = BattleSim.StompDamage(from.Loadout, distance / reach), RULES.Stomp.Push
 	elseif move == "Volley" then
-		for _, shot in from.Loadout.Shots do
+		for index, shot in from.Loadout.Shots do
+			if mostShots and index > mostShots then
+				break
+			end
 			damage += shot.Damage
 			push = math.max(push, shot.Push)
 		end
 	else
-		return
+		return false
 	end
 	local balance = BattleSim.Underdog(BattleSim.FinishedCount(from.State), BattleSim.FinishedCount(to.State))
 	damage *= from.Power * balance
 	push *= BattleSim.PushFactor(from.Scale, to.Scale, false)
-	if BattleSim.BigBlow(damage, push, to.View.Courage) then
+	return BattleSim.BigBlow(damage, push, to.View.Courage)
+end
+
+-- Tells a player that a big blow is coming. `seconds` until it lands.
+local function warnOf(from: Entry, to: Entry, move: Types.BattleMove, seconds: number, mostShots: number?)
+	if isBig(from, to, move, mostShots) then
 		report({ Kind = "Warn", From = from.View.TownId, To = to.View.TownId, Reason = move, Seconds = seconds })
 	end
 end
@@ -415,7 +423,8 @@ local function volleyGoal(entry: Entry, aim: Vector3, pitch: number): Vector3
 	return entry.Position + aim * distance + UP * math.clamp(pitch, -0.3, 0.6) * distance
 end
 
-local function volley(entry: Entry, aim: Vector3, pitch: number, now: number)
+-- `most`: no more shots than this, the strongest first.
+local function volley(entry: Entry, aim: Vector3, pitch: number, now: number, most: number?)
 	local rule = RULES.Volley
 	local host = entry.Host
 	if host == nil then
@@ -423,7 +432,10 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number)
 	end
 	local goal = volleyGoal(entry, aim, pitch)
 	local spread = rule.Spread * flat(goal - entry.Position).Magnitude
-	for _, shot in entry.Loadout.Shots do
+	for index, shot in entry.Loadout.Shots do
+		if most and index > most then
+			break
+		end
 		local building = shot.Building
 		local ground = if building then Grid.Look(host, building.Grid, building.Plot, building.Turn) else nil
 		local start = if ground
@@ -459,7 +471,7 @@ local function volley(entry: Entry, aim: Vector3, pitch: number, now: number)
 end
 
 -- Carries out a move if it is allowed now. `aim` must be a unit vector.
-local function act(entry: Entry, move: Types.BattleMove, aim: Vector3, holding: boolean): boolean
+local function act(entry: Entry, move: Types.BattleMove, aim: Vector3, holding: boolean, mostShots: number?): boolean
 	local now = clock()
 	local view = entry.View
 	if move == "Brace" and not holding then
@@ -502,12 +514,13 @@ local function act(entry: Entry, move: Types.BattleMove, aim: Vector3, holding: 
 		entry.StompAt = now + RULES.Stomp.WindUp
 		report({ Kind = "Stomp", From = view.TownId })
 		for _, other in entries do
-			if other.Player and canBeHit(entry, other) then
+			-- Stone giants have told the players they are after already, see RivalService
+			if other.Player and entry.Player and canBeHit(entry, other) then
 				warnOf(entry, other, "Stomp", RULES.Stomp.WindUp)
 			end
 		end
 	else
-		volley(entry, level, aim.Y, now)
+		volley(entry, level, aim.Y, now, mostShots)
 	end
 	return true
 end
@@ -521,15 +534,26 @@ local function gapTo(entry: Entry, from: Vector3, to: Vector3): (number, number)
 	return BattleSim.Closest(from, to, at.X, at.Z, low, high)
 end
 
+-- Share of a rock's damage for this fighter, see BattleSim.RockShare.
+local function rockShare(from: Entry, to: Entry): number
+	local rivals = services.RivalService
+	local goesFor = from.Player == nil
+		and to.Player ~= nil
+		and rivals ~= nil
+		and rivals:GoesFor(from.View.TownId, to.View.TownId) == true
+	return BattleSim.RockShare(from.Player == nil, to.Player ~= nil, goesFor)
+end
+
 local function burst(flying: Flying, at: Vector3, direct: Entry?)
 	local shot = flying.Shot
-	if direct then
+	local whole = if direct then rockShare(flying.From, direct) else 0
+	if direct and whole > 0 then
 		local travel = flying.Velocity.Unit
 		local level = unitOr(flat(flying.Velocity), Vector3.xAxis)
 		-- Where on the body it struck: low shots come from the side they flew from, high ones from above
 		local height = (at.Y - direct.Position.Y) / (RULES.Torso.Radius * direct.Scale)
 		local source = (-level + UP * math.max(height, -travel.Y)).Unit
-		strike(flying.From, direct, shot.Damage, source, level * shot.Push, shot.Slow, at)
+		strike(flying.From, direct, shot.Damage * whole, source, level * shot.Push * whole, shot.Slow * whole, at)
 	end
 	if shot.Splash <= 0 then
 		return
@@ -539,9 +563,10 @@ local function burst(flying: Flying, at: Vector3, direct: Entry?)
 			continue
 		end
 		local gap = math.max(0, (gapTo(other, at, at)) - RULES.Torso.Radius * other.Scale)
-		if gap < shot.Splash then
+		local part = rockShare(flying.From, other)
+		if gap < shot.Splash and part > 0 then
 			local out = unitOr(flat(other.Position - at), other.Look)
-			local share = RULES.Volley.SplashShare * (1 - gap / shot.Splash * 0.5)
+			local share = RULES.Volley.SplashShare * (1 - gap / shot.Splash * 0.5) * part
 			strike(flying.From, other, shot.Damage * share, -out, out * shot.Push * share, shot.Slow * share, at)
 		end
 	end
@@ -1038,9 +1063,16 @@ function BattleService:Leave(townId: number)
 	end
 end
 
-function BattleService:Act(townId: number, move: Types.BattleMove, aim: Vector3, holding: boolean): boolean
+-- `mostShots`: of a volley, for stone giants who go easy on somebody.
+function BattleService:Act(
+	townId: number,
+	move: Types.BattleMove,
+	aim: Vector3,
+	holding: boolean,
+	mostShots: number?
+): boolean
 	local entry = byTown[townId]
-	return entry ~= nil and act(entry, move, unitOr(aim, entry.Look), holding)
+	return entry ~= nil and act(entry, move, unitOr(aim, entry.Look), holding, mostShots)
 end
 
 -- The one who fights for a town, if anybody does. Entry.State is the kingdom that fights: change it, and call
@@ -1071,12 +1103,18 @@ function BattleService:Changed(townId: number)
 	end
 end
 
+-- For RivalService: whether `move` of this stone giant against that fighter would be a big blow for a player now.
+function BattleService:IsBig(townId: number, target: number, move: Types.BattleMove, mostShots: number?): boolean
+	local from, to = byTown[townId], byTown[target]
+	return from ~= nil and to ~= nil and isBig(from, to, move, mostShots)
+end
+
 -- For RivalService: this stone giant will make `move` against that fighter in `seconds`. Players get a warning when
 -- it is a big blow.
-function BattleService:Warn(townId: number, target: number, move: Types.BattleMove, seconds: number)
+function BattleService:Warn(townId: number, target: number, move: Types.BattleMove, seconds: number, mostShots: number?)
 	local from, to = byTown[townId], byTown[target]
 	if from and to then
-		warnOf(from, to, move, seconds)
+		warnOf(from, to, move, seconds, mostShots)
 	end
 end
 

@@ -274,7 +274,7 @@ local function addMeshes(model: Model, folder: Folder, kind: string, meshes: Ins
 		part.Name = name
 		part.Size = data.Size * scale
 		part.Color = shaded(Color3.new(1, 1, 1), math.min(0, tint)) -- the mesh brings its own colours
-		part.Material = Enum.Material.SmoothPlastic
+		part.Material = GolemConfig.SculptedMaterial
 		part.Anchored, part.Massless, part.RootPriority = false, true, -127
 		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
 		part.CastShadow = opens == nil

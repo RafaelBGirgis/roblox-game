@@ -29,7 +29,7 @@ local SIDES: { [string]: number } = { Left = -1, Right = 1 }
 type Joint = Motor6D -- or an AnimationConstraint, which has a Transform just the same
 
 -- The stone before the cave in an arm, a leg or the skull
-type Limb = { Doors: LimbDoors.Doors?, Open: number, Speed: number, Shown: number, ShownScale: number }
+type Limb = { Doors: LimbDoors.Doors?, Open: number, Speed: number, Shown: number, ShownScale: number, Seated: boolean }
 
 type Life = {
 	Shell: Instance,
@@ -178,6 +178,7 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 	if renderer == nil then
 		return
 	end
+	local seated = host:GetAttribute("Sitting") == true
 	for id in GridConfig.Shells do
 		local goal = renderer.DoorGoal(host, id)
 		local limb: any = life.Limbs[id]
@@ -185,7 +186,8 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 			if goal <= 0 then
 				continue
 			end
-			local new: Limb = { Doors = nil :: LimbDoors.Doors?, Open = 0, Speed = 0, Shown = -1, ShownScale = 0 }
+			local new: Limb =
+				{ Doors = nil :: LimbDoors.Doors?, Open = 0, Speed = 0, Shown = -1, ShownScale = 0, Seated = false }
 			life.Limbs[id] = new
 			limb = new
 		end
@@ -203,9 +205,9 @@ local function moveLimbs(host: Model, life: Life, scale: number, dt: number)
 			continue
 		end
 		local open = math.clamp(limb.Open / 100, 0, 1)
-		if open ~= limb.Shown or scale ~= limb.ShownScale then
-			limb.Shown, limb.ShownScale = open, scale
-			LimbDoors.Set(doors, scale, open)
+		if open ~= limb.Shown or scale ~= limb.ShownScale or seated ~= limb.Seated then
+			limb.Shown, limb.ShownScale, limb.Seated = open, scale, seated
+			LimbDoors.Set(doors, scale, open, seated)
 		end
 	end
 end

@@ -84,11 +84,29 @@ for _, id in Grid.Ids do
 		local limb = LimbDoors.new(model, id, SCALE)
 		local lid = shell:FindFirstChild("Lid" .. id)
 		local size = lid.Size
-		LimbDoors.Set(limb, SCALE, 1)
+		LimbDoors.Set(limb, SCALE, 1, true)
 		check(lid.Transparency == 1 and #limb.Stones == 1 and #shell:GetChildren() == before, `{id} opens`)
 		LimbDoors.Destroy(limb)
 		check(lid.Transparency == 0 and (lid.Size - size).Magnitude < 1e-3, `{id} closes`)
 	end
+end
+
+-- Standing, the whole body is seen although a cave is open; seated, one leg's shut door does not bring back the other's veil
+do
+	local torso = shell:FindFirstChild("UpperTorso")
+	local left, right = LimbDoors.new(model, "LeftLeg", SCALE), LimbDoors.new(model, "RightLeg", SCALE)
+	LimbDoors.Set(left, SCALE, 1, false)
+	check((torso.LocalTransparencyModifier or 0) == 0, "standing: the chest is seen")
+	LimbDoors.Set(left, SCALE, 1, true)
+	LimbDoors.Set(right, SCALE, 0.3, true)
+	LimbDoors.Set(right, SCALE, 0, true)
+	check(torso.LocalTransparencyModifier == 1, "seated: the chest stays away while one leg is open")
+	LimbDoors.Set(left, SCALE, 1, false)
+	check(torso.LocalTransparencyModifier == 0, "he stands up: the chest is back")
+	LimbDoors.Set(left, SCALE, 1, true)
+	LimbDoors.Destroy(left)
+	LimbDoors.Destroy(right)
+	check(torso.LocalTransparencyModifier == 0, "both shut: the chest is back")
 end
 local other = Golem.Dress(Rig.Body(4, {}), 4, "Slate", 5)
 check(other:FindFirstChild("LidSkull") == nil and #other:GetChildren() > 60, "other kinds keep their stones")
