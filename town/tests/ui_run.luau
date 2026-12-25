@@ -120,7 +120,10 @@ do
 			local goal = Words.Goal(state, request)
 			local still = request.Goal == "Rest" or string.sub(request.Goal, 1, 4) == "Feel"
 			still = still and request.Place == nil
-			check(Words.Leads(goal) ~= still, `{age}: "Show me" leads somewhere for {id} ({request.Goal})`)
+			-- Nobody asks for a way to a place that hasn't opened yet
+			local to = string.match(request.Goal, "^Join:(%w+)$")
+			local asked = to == nil or state.Open[to] == true
+			check(not asked or Words.Leads(goal) ~= still, `{age}: "Show me" leads somewhere for {id} ({request.Goal})`)
 			if goal and goal.Kind and goal.Grid then
 				check(Words.PlaceReason(goal.Kind, goal.Grid) == nil, `{id} is shown where it can stand`)
 			end
@@ -136,6 +139,25 @@ do
 	local goal = Words.Goal(state, Requests.FirstDig)
 	same(goal.Grid, "Chest", "the first request is inside")
 	same(goal.Tool, "Dig", "and it is about digging")
+	local town = States.Kingdom()
+	for id, level in { 1, 2 } do
+		table.insert(town.Buildings, {
+			Id = 9000 + id,
+			Kind = "Storehouse",
+			Grid = "Chest",
+			Plot = 1,
+			Turn = 0,
+			Level = level,
+			Health = 1,
+			Progress = 1,
+			Work = 1,
+		})
+	end
+	town.Request = { Id = 1, Kind = "FinerStore", Progress = 0.5 }
+	same(Words.Goal(town, Requests.FinerStore).Building, 9002, "the finest store is the one to raise")
+	town.Request = { Id = 1, Kind = "Wonder", Progress = 0 }
+	local wonder = Words.Goal(town, Requests.Wonder).Kind
+	check(wonder ~= nil and not Words.Has(town, wonder), "a wonder that isn't there yet")
 end
 
 -- Only what is useful -------------------------------------------------------------------------------------------------------

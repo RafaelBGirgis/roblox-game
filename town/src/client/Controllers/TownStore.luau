@@ -119,7 +119,7 @@ function TownStore:Start()
 					(patch.Land :: any)[id] = state.Land[id :: any]
 				end
 				if patch.Marks then
-					patch.Marks = state.Marks
+					(patch :: any).Marks = state.Marks or {} -- none left is news as well
 				end
 			end
 		end
