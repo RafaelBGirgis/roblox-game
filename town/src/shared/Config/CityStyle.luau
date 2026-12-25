@@ -84,7 +84,7 @@ local Colors: { [string]: Color3 } = {
 	-- Light. Window is glass by day; the renderer lights parts with the attribute "Window" with WindowNight.
 	Window = rgb(142, 202, 224),
 	WindowNight = rgb(255, 112, 40),
-	WindowCave = rgb(158, 78, 34), -- where it is always night, a whole town of them side by side
+	WindowCave = rgb(176, 118, 52), -- where it is always night, a whole town of them side by side
 	Glow = rgb(255, 190, 92),
 	GlowTeal = rgb(96, 236, 208),
 	GlowHot = rgb(255, 116, 44),
