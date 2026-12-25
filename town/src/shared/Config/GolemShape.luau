@@ -427,7 +427,7 @@ local GolemShape = {
 			Turn = v(45, 0, 35.3),
 			Far = true,
 		}),
-		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.34, 0.28, 0.2), {
+		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.26, 0.22, 0.2), {
 			Name = "Eye",
 			Pair = true,
 			Shape = "Blob",

@@ -21,6 +21,17 @@ local AREAS: { AreaTypes.Area } = {
 
 local DeepAreas = {}
 
+-- The sculptures of every area, the top levels first.
+function DeepAreas.Meshes(): { string }
+	local names = {}
+	for _, area in AREAS do
+		for _, name in area.Meshes or {} do
+			table.insert(names, name)
+		end
+	end
+	return names
+end
+
 -- nil in the camp.
 function DeepAreas.Of(level: number): AreaTypes.Area?
 	return AREAS[level]

@@ -70,6 +70,9 @@ local CityUiConfig = {
 	SendSeconds = 0.15, -- cells of one stroke are collected this long before they are sent
 	BatchCells = 40, -- in one Paint remote; never more than SendConfig.PaintMostCells
 	UndoStrokes = 20,
+	-- Finding what keeps a building from the roads (Ui/CityGap): what a square costs on the way that is looked for. Rock
+	-- to dig and free ground to lay a road on count the same; a way through water or a wall is taken only to save a long one
+	Gap = { Rock = 1, Ground = 1, Painted = 4 },
 	Brushes = { 1, 2, 3 }, -- cells across; after them comes the box
 	StuckSigns = 40, -- marked rock that nobody can get to wears a sign: on so many cells at most, spread over all of them
 	StuckSignPixels = 15,

@@ -19,23 +19,23 @@ return table.freeze({
 	DoorRight6 = { On = "UpperTorso", At = v(0.2937, -0.8439, -1.1342), Size = v(0.5289, 0.548, 0.2839) }, -- 260 triangles
 	DoorRight7 = { On = "UpperTorso", At = v(0.5142, -0.0632, -1.1257), Size = v(0.4717, 0.623, 0.3156) }, -- 260 triangles
 	Head = { On = "Head", At = v(0.0182, 0.0183, -0.1992), Size = v(1.9215, 1.472, 2.3597) }, -- 7524 triangles
-	LeftFoot = { On = "LeftFoot", At = v(-0.1041, 0.0572, -0.3048), Size = v(1.2204, 0.4231, 1.7645) }, -- 2136 triangles
-	LeftHand = { On = "LeftHand", At = v(-0.2492, -0.653, -0.1629), Size = v(1.4187, 1.1656, 1.3792) }, -- 2730 triangles
-	LeftLowerArm = { On = "LeftLowerArm", At = v(-0.3335, -0.2319, 0.0222), Size = v(1.4174, 1.4762, 1.451) }, -- 3998 triangles
+	LeftFoot = { On = "LeftFoot", At = v(-0.178, 0.0284, -0.2229), Size = v(1.3872, 0.4807, 2.0534) }, -- 2980 triangles
+	LeftHand = { On = "LeftHand", At = v(-0.2556, -0.6334, -0.117), Size = v(1.4701, 1.1647, 1.4004) }, -- 2852 triangles
+	LeftLowerArm = { On = "LeftLowerArm", At = v(-0.3506, -0.2417, 0.0177), Size = v(1.5294, 1.5006, 1.5244) }, -- 4000 triangles
 	LeftLowerLeg = { On = "LeftLowerLeg", At = v(-0.0864, -0.1757, 0.0085), Size = v(1.2113, 1.0967, 1.2459) }, -- 2560 triangles
-	LeftUpperArm = { On = "LeftUpperArm", At = v(-0.2856, 0.031, -0.0355), Size = v(1.095, 1.4815, 1.0569) }, -- 1972 triangles
-	LeftUpperLeg = { On = "LeftUpperLeg", At = v(-0.1086, -0.1274, 0.1972), Size = v(1.1429, 1.2408, 0.9959) }, -- 1938 triangles
-	LidLeftArm = { On = "LeftLowerArm", At = v(-0.24, -0.1581, -0.2773), Size = v(0.854, 0.6718, 0.8237) }, -- 1072 triangles
-	LidLeftLeg = { On = "LeftLowerLeg", At = v(-0.0696, -0.1348, -0.3364), Size = v(0.8549, 0.5801, 0.5986) }, -- 902 triangles
-	LidRightArm = { On = "RightLowerArm", At = v(0.2387, -0.1578, -0.2685), Size = v(0.8566, 0.6703, 0.8067) }, -- 1056 triangles
-	LidRightLeg = { On = "RightLowerLeg", At = v(0.07, -0.1348, -0.3415), Size = v(0.8556, 0.5801, 0.6105) }, -- 912 triangles
-	LidSkull = { On = "Head", At = v(-0.0012, 0.0402, 0.4509), Size = v(1.0411, 0.9464, 1.0278) }, -- 1540 triangles
+	LeftUpperArm = { On = "LeftUpperArm", At = v(-0.2789, 0.0976, 0.0195), Size = v(1.4034, 1.5206, 1.6128) }, -- 3532 triangles
+	LeftUpperLeg = { On = "LeftUpperLeg", At = v(-0.1086, -0.2458, 0.1972), Size = v(1.1429, 1.4767, 0.9959) }, -- 2182 triangles
+	LidLeftArm = { On = "LeftLowerArm", At = v(-0.2401, -0.1582, -0.2808), Size = v(0.9705, 0.7845, 0.9408) }, -- 1246 triangles
+	LidLeftLeg = { On = "LeftLowerLeg", At = v(-0.0691, -0.1354, -0.3114), Size = v(0.9705, 0.6948, 0.6651) }, -- 1256 triangles
+	LidRightArm = { On = "RightLowerArm", At = v(0.24, -0.1596, -0.2875), Size = v(0.9728, 0.7885, 0.9544) }, -- 1272 triangles
+	LidRightLeg = { On = "RightLowerLeg", At = v(0.0712, -0.1328, -0.3172), Size = v(0.9738, 0.6953, 0.6784) }, -- 1238 triangles
+	LidSkull = { On = "Head", At = v(0.0005, 0.0401, 0.43), Size = v(1.1533, 1.0601, 1.1006) }, -- 2514 triangles
 	LowerTorso = { On = "LowerTorso", At = v(-0.026, -0.4683, 0.1102), Size = v(2.2821, 0.7627, 1.3963) }, -- 3456 triangles
-	RightFoot = { On = "RightFoot", At = v(0.0867, 0.0484, -0.2892), Size = v(1.1878, 0.3995, 1.7464) }, -- 1882 triangles
-	RightHand = { On = "RightHand", At = v(0.278, -0.6658, -0.1297), Size = v(1.4254, 1.1004, 1.2983) }, -- 2730 triangles
-	RightLowerArm = { On = "RightLowerArm", At = v(0.3034, -0.2205, 0.0129), Size = v(1.4054, 1.4832, 1.3676) }, -- 3946 triangles
+	RightFoot = { On = "RightFoot", At = v(0.1898, 0.018, -0.2347), Size = v(1.4288, 0.4604, 2.0488) }, -- 2778 triangles
+	RightHand = { On = "RightHand", At = v(0.282, -0.644, -0.1027), Size = v(1.4775, 1.0992, 1.3429) }, -- 2888 triangles
+	RightLowerArm = { On = "RightLowerArm", At = v(0.324, -0.2242, 0.0106), Size = v(1.5552, 1.524, 1.4395) }, -- 4000 triangles
 	RightLowerLeg = { On = "RightLowerLeg", At = v(0.0963, -0.1825, -0.0288), Size = v(1.2368, 1.1097, 1.1948) }, -- 2746 triangles
-	RightUpperArm = { On = "RightUpperArm", At = v(0.3023, 0.0545, 0.0054), Size = v(1.0625, 1.4097, 1.0572) }, -- 2124 triangles
-	RightUpperLeg = { On = "RightUpperLeg", At = v(0.0699, -0.1776, 0.2174), Size = v(1.0857, 1.3365, 0.9729) }, -- 1934 triangles
-	UpperTorso = { On = "UpperTorso", At = v(-0.0037, -0.1668, 0.3215), Size = v(5.705, 2.7695, 3.4059) }, -- 14000 triangles
+	RightUpperArm = { On = "RightUpperArm", At = v(0.2916, 0.1133, 0.0327), Size = v(1.4379, 1.4494, 1.5902) }, -- 3470 triangles
+	RightUpperLeg = { On = "RightUpperLeg", At = v(0.0699, -0.2463, 0.2174), Size = v(1.0857, 1.4739, 0.9729) }, -- 2090 triangles
+	UpperTorso = { On = "UpperTorso", At = v(0.0269, -0.2106, 0.3215), Size = v(4.9836, 2.6818, 3.4059) }, -- 13998 triangles
 })

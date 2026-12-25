@@ -129,6 +129,9 @@ local TownConfig = {
 		-- The share of its price that comes back when a road, a wall or a floor is cleared or painted over. What lay there
 		-- when the golem was born costs nothing to lay again and gives nothing back.
 		PaintBack = 1,
+		-- How often a stroke of Fill goes over the cells again that would have walled something in (Grid.CanPaint): they
+		-- may be filled once the cells behind them are
+		FillPasses = 3,
 
 		-- How fast the people dig what is marked, in cells a second
 		Digging = {
@@ -141,6 +144,7 @@ local TownConfig = {
 			PickShare = 0.5, -- of what a level of the golem's Pick adds in the Deep
 			Limb = 1.5, -- times as long in arms, legs and head, and this far from the heart
 			FarCells = 30,
+			Cavern = 1.3, -- times as long for every cell of a cavern (CAVERNS.md): there is more rock in the way of a room
 			Least = 0.4,
 			Most = 4,
 			TogetherSeconds = 2, -- cells open together this far apart

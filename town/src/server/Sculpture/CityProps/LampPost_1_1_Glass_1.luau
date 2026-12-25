@@ -1,0 +1,3 @@
+--!strict
+-- Written by art/pack.py
+return "GAAAAAwAAAC0e9M9IIXrPaxI1D3o9wAABgl//f////9B/v//TAN//f//////////RPp//f////+I+QAA//9//f////+I+QAA///+A3//////////RPr+A3////8XCP//+fb+A3////+gAQAA7Pz+A3////+gAQAA7PyBAwH///8XCP//+faBAwH///9ZBv//AACBAwH///8AAAAA8wWBAwH///8AAAAA8wUC/YH///9ZBv//AAAC/YH///9B/v//TAMC/YH////o9wAABgkC/YH///+I+QAA//8AgQD///+gAQAA7PwAgQD///8AAAAA8wUAgQD////o9wAABgkAgQD///8XCP//+fYAfwD/////////RPoAfwD///9B/v//TAMAfwD///9ZBv//AAAAfwD///8AAAEAAgAAAAIAAwAEAAUABgAEAAYABwAIAAkACgAIAAoACwAMAA0ADgAMAA4ADwAQABEAEgAQABIAEwAUABUAFgAUABYAFwA="

@@ -6,6 +6,9 @@
 -- "Deck" grids are ground seen from above: Columns along X, Rows along Z from front (-Z) to back. Cells are "." free
 -- ground, "r" road, "w" water, "#" kingdom wall, "x" no ground (never changes).
 -- A state string has one character per cell; cells count from 1 along X, then the next row.
+--
+-- "Cavern" grids (CAVERNS.md) take the place of the six caves while `Caverns` is true: floors seen from above, like a
+-- deck, with rock "0" around them that is dug into open floor ".". Their numbers stand beside the caves' own below.
 export type GridId =
 	"Chest"
 	| "LeftShoulder"
@@ -18,12 +21,16 @@ export type GridId =
 	| "Back"
 	| "Crown"
 
+-- The switch of CAVERNS.md. Tests and previews run with it on without touching this line in the repository: see
+-- "Running with the switch on" there. Keep the line exactly like this, they look for it.
+local CAVERNS = false
+
 export type Grid = {
 	Name: string,
-	Kind: "Cave" | "Deck",
+	Kind: "Cave" | "Deck" | "Cavern",
 	BodyPart: string, -- an R15 part
 	Center: Vector3, -- body units from the part's centre: caves: the middle of the floor; decks: of the ground (of its
-	-- highest step)
+	-- highest step). Of a cavern it tells where its mouth is on the body, as Depth and Faces do: the cavern itself is not there
 	Columns: number,
 	Rows: number,
 	Faces: "Front" | "Back", -- the side a cave is open to; doors on a deck face the nearest road
@@ -217,6 +224,31 @@ local Grids: { [GridId]: Grid } = {
 	},
 }
 
+-- Caverns: the same six districts as wide floors. Everything not named here is as in the cave above; Center, Depth and
+-- Faces then only say where the mouth shows on the body.
+local CavernSizes: { [GridId]: { Columns: number, Rows: number } } = {
+	Chest = { Columns = 48, Rows = 44 },
+	LeftArm = { Columns = 22, Rows = 36 },
+	RightArm = { Columns = 22, Rows = 36 },
+	LeftLeg = { Columns = 22, Rows = 36 },
+	RightLeg = { Columns = 22, Rows = 36 },
+	Skull = { Columns = 32, Rows = 30 },
+}
+local Caves: { [GridId]: Grid } = {} -- the six as caves, whatever the switch says: what shows of them on the body
+for id, grid in Grids do
+	if grid.Kind == "Cave" then
+		Caves[id] = grid
+	end
+end
+if CAVERNS then
+	for id, size in CavernSizes do
+		local cavern = table.clone(Grids[id])
+		cavern.Kind = "Cavern"
+		cavern.Columns, cavern.Rows = size.Columns, size.Rows
+		Grids[id] = cavern
+	end
+end
+
 -- Ways between districts. Both cells are always open ground ("1" or road) and nothing is built on them. A district is
 -- part of the town once its way is reached by road or tunnel. Caves: column, row. Decks: column, row.
 export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB: number, RowB: number }
@@ -230,6 +262,21 @@ local Ways: { Way } = {
 	{ A = "Chest", ColumnA = 31, RowA = 1, B = "RightLeg", ColumnB = 9, RowB = 12 },
 	{ A = "Chest", ColumnA = 20, RowA = 40, B = "Skull", ColumnB = 12, RowB = 1 },
 	{ A = "Skull", ColumnA = 12, RowA = 20, B = "Crown", ColumnB = 18, RowB = 28 },
+}
+-- The same neighbours for caverns, and the same cells on the decks. Every cavern has its mouth in the middle of its front
+-- edge (row 1); the chest's leads to the left shoulder. The chest has more doors: in its right side to the right
+-- shoulder (and so to the right arm), in its left side to the back, at the back corners to the legs, and stairs in the
+-- middle of the back up into the skull. A way's cell in a cavern is a road.
+local CavernWays: { Way } = {
+	{ A = "Chest", ColumnA = 24, RowA = 1, B = "LeftShoulder", ColumnB = 25, RowB = 18 },
+	{ A = "Chest", ColumnA = 48, RowA = 22, B = "RightShoulder", ColumnB = 6, RowB = 18 },
+	{ A = "LeftShoulder", ColumnA = 4, RowA = 18, B = "LeftArm", ColumnB = 11, RowB = 1 },
+	{ A = "RightShoulder", ColumnA = 27, RowA = 18, B = "RightArm", ColumnB = 11, RowB = 1 },
+	{ A = "Chest", ColumnA = 1, RowA = 22, B = "Back", ColumnB = 22, RowB = 12 },
+	{ A = "Chest", ColumnA = 2, RowA = 44, B = "LeftLeg", ColumnB = 11, RowB = 1 },
+	{ A = "Chest", ColumnA = 47, RowA = 44, B = "RightLeg", ColumnB = 11, RowB = 1 },
+	{ A = "Chest", ColumnA = 24, RowA = 44, B = "Skull", ColumnB = 16, RowB = 1 },
+	{ A = "Skull", ColumnA = 16, RowA = 30, B = "Crown", ColumnB = 18, RowB = 28 },
 }
 
 -- How the golem opens for a cave in a limb or the skull (the chest has its own doors). tests/grid_fit checks these numbers
@@ -288,13 +335,24 @@ local Shells: { [GridId]: Shell } = {
 local Heart: { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } =
 	{ Grid = "Chest", Left = 17, Right = 24, Bottom = 29, Top = 36 }
 
+-- In a cavern it lies in the middle of the chest's floor: 8 x 8 cells, Bottom the front row and Top the back one
+local CavernHeart: typeof(Heart) = { Grid = "Chest", Left = 21, Right = 28, Bottom = 19, Top = 26 }
+
 -- The round cave a new golem starts with, around the heart: half its width, its middle row, half its height
 local Start = { Across = 10, Row = 32, Up = 5.2 }
+-- The round cavern a new golem starts with: a ring of floor around the heart's hollow. Half its width and half its depth
+-- in cells, around the row in the middle of the hollow.
+local CavernStart: typeof(Start) = { Across = 6.5, Row = 22.5, Up = 6.5 }
 
 -- Open from birth as well, so that a new golem can build outside before anything is dug: a tunnel from the first cave to the
 -- left shoulder, and the beginning of a street there
 local Paths: { { Grid: GridId, Left: number, Right: number, Bottom: number, Top: number } } = {
 	{ Grid = "Chest", Left = 1, Right = 16, Bottom = 36, Top = 37 },
+	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
+}
+-- With caverns: a road from the hollow to the mouth in the front edge, and the same street on the shoulder
+local CavernPaths: typeof(Paths) = {
+	{ Grid = "Chest", Left = 24, Right = 24, Bottom = 1, Top = 18 },
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
@@ -397,13 +455,16 @@ local Secrets: { [GridId]: { Chance } } = {
 
 return table.freeze({
 	Cell = CELL,
+	Caverns = CAVERNS,
 	Grids = table.freeze(Grids),
-	Ways = table.freeze(Ways),
+	Caves = table.freeze(Caves),
+	CavernSizes = table.freeze(CavernSizes),
+	Ways = table.freeze(if CAVERNS then CavernWays else Ways),
 	Shells = table.freeze(Shells),
 	DoorLow = v(1.06, -0.55, -1.08),
-	Heart = table.freeze(Heart),
-	Start = table.freeze(Start),
-	Paths = table.freeze(Paths),
+	Heart = table.freeze(if CAVERNS then CavernHeart else Heart),
+	Start = table.freeze(if CAVERNS then CavernStart else Start),
+	Paths = table.freeze(if CAVERNS then CavernPaths else Paths),
 	Hills = table.freeze(Hills),
 	Mountains = table.freeze(Mountains),
 	MountainPower = MountainPower,

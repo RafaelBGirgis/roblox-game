@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- The ground laid out in KingdomPlans, and the kingdoms KingdomMaker builds on it: small rivals up to full golems.
 return function(h)
 	local Grid = h.load("Grid")

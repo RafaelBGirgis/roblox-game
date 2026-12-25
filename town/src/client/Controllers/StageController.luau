@@ -9,6 +9,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
@@ -184,6 +185,21 @@ function StageController:Init(controllers: { [string]: any })
 	store.Event:Connect(onEvent)
 end
 
+-- Draws every kingdom whose body is gone, or is another one now, on the body it has. The hero's game calls this when the
+-- player's own kingdom moves to the stage inside the golem and back (HERO.md); otherwise it runs twice a second.
+function StageController.Rehost()
+	for townId, state in store.All() do
+		local host = hosts[townId]
+		if
+			host == nil
+			or not host:IsDescendantOf(workspace)
+			or (InsideConfig.Enabled and store.HostOf(townId) ~= host)
+		then
+			show(townId, state)
+		end
+	end
+end
+
 function StageController:Start()
 	local broken = false
 	RunService.RenderStepped:Connect(function(dt: number)
@@ -201,11 +217,7 @@ function StageController:Start()
 	-- Bodies come and go without a word from the server
 	while true do
 		task.wait(LOOK_SECONDS)
-		for townId, state in store.All() do
-			if hosts[townId] == nil or not hosts[townId]:IsDescendantOf(workspace) then
-				show(townId, state)
-			end
-		end
+		StageController.Rehost()
 	end
 end
 

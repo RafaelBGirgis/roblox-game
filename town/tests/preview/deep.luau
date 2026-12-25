@@ -36,6 +36,7 @@ env.task = {
 		fn(...)
 	end,
 	wait = function() end,
+	delay = function() end,
 }
 local rolls = 5
 local function roll()
@@ -72,7 +73,17 @@ local function color(c)
 	return { c.R, c.G, c.B }
 end
 
+local MeshKit = Loader.Require("src/shared/MeshKit.luau")
+local Sculpture = Loader.Require("src/server/Sculpture/init.luau")
+local sculpted = {}
+MeshKit.Pretend = true
+
 local function shapeOf(part)
+	local mesh = part:GetAttribute("Mesh")
+	if mesh then
+		sculpted[mesh] = true
+		return "Mesh:" .. mesh
+	end
 	return if part:IsA("WedgePart")
 		then "Wedge"
 		elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
@@ -124,7 +135,7 @@ local function capture(name, center, look, more)
 		transparency = 0,
 	})
 	if more.Lantern then
-		table.insert(lights, { at = more.Lantern, color = { 1, 0.88, 0.69 }, range = 60, power = 1.5 })
+		table.insert(lights, { at = more.Lantern, color = { 1, 0.88, 0.69 }, range = 70, power = 0.6 })
 	end
 	scenes[name] = {
 		parts = list,
@@ -449,4 +460,26 @@ capture("door", door, meadow, {
 })
 print(`door: {count()} parts`)
 
+-- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are
+local meshes = {}
+for name in sculpted do
+	local info = MeshKit.Info(name)
+	local text, piece = "", 1
+	while fs.isFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`) do
+		text ..= string.match(fs.readFile(`src/server/Sculpture/{info.Set}/{name}_{piece}.luau`), 'return "(.-)"')
+		piece += 1
+	end
+	local made = Sculpture.Unpack(Sculpture.Decode(text))
+	local shape = { V = {}, N = {}, C = {}, T = {} }
+	for index, point in made.Points do
+		local color = made.Colors[index]
+		table.move({ point.X / info.Size.X, point.Y / info.Size.Y, point.Z / info.Size.Z }, 1, 3, #shape.V + 1, shape.V)
+		table.move({ color.R, color.G, color.B }, 1, 3, #shape.C + 1, shape.C)
+	end
+	for _, triangle in made.Triangles do
+		table.move(triangle, 1, 3, #shape.T + 1, shape.T)
+	end
+	meshes[name] = shape
+end
+fs.writeFile(out .. "/meshes.json", serde.encode("json", meshes))
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))

@@ -112,6 +112,198 @@ do
 	check(string.find(Words.Lacks(house), "building") ~= nil, "a building site says so")
 end
 
+-- A building without a road hears what is really missing, wherever that is (Ui/CityGap) ---------------------------------
+
+do
+	local Gap = ui("CityGap")
+	local deck = "RightShoulder"
+	local function town()
+		local state = States.New()
+		state.Open[deck] = true
+		return state
+	end
+	local function lay(state, id, cells)
+		local land = state.Land[id]
+		local now = land.Cells
+		for _, cell in cells do
+			now = Grid.Set(now, cell, "r")
+		end
+		state.Land[id] = { Cells = now, Found = land.Found }
+	end
+	-- A house on the right shoulder, and the cells of a road from its door along its row to the way into the chest
+	local way = nil
+	for cell = 1, Grid.Count(deck) do
+		local to = Grid.WayTo(deck, cell)
+		if to and to.Grid == "Chest" then
+			way = cell
+		end
+	end
+	local wayColumn, wayRow = Grid.At(deck, way)
+	local state = town()
+	local house, road = nil, nil
+	for turn = 0, 3 do
+		local plot = Grid.Cell(deck, wayColumn + 9, wayRow - 3)
+		local door = Grid.Front(deck, "House", plot, turn)[2]
+		local column, row = Grid.At(deck, door)
+		if house == nil and row > select(2, Grid.At(deck, plot)) then
+			house = States.Building(state, "House", deck, wayColumn + 9, wayRow - 3, { Turn = turn, Lacks = "Road" })
+			road = {}
+			for at = row, wayRow do
+				table.insert(road, Grid.Cell(deck, column, at))
+			end
+			for at = column - 1, wayColumn + 1, -1 do
+				table.insert(road, Grid.Cell(deck, at, wayRow))
+			end
+		end
+	end
+	check(house ~= nil and #road >= 6, "a house on the right shoulder, some way from the way into the chest")
+	check(Grid.Reach(state)[house.Id] == nil, "nothing leads to it")
+	-- No road at all
+	local gap = Gap.Find(state, house)
+	check(gap ~= nil, "something is missing")
+	same(gap.Kind, "Door", "no road before its door")
+	same(gap.Grid, deck, "on its own shoulder")
+	same(gap.Tool, "Road", "a road closes it")
+	check(
+		#gap.Cells >= #road - 2 and #gap.Cells <= #road,
+		`about as many squares as lie between door and way: {#gap.Cells}`
+	)
+	check(table.find(Grid.Front(deck, "House", house.Plot, house.Turn), gap.Cells[1]) ~= nil, "from the door")
+	same(gap.Next, "Chest", "towards the chest")
+	check(gap.More > 0, "and more is missing behind it")
+	local words = Words.Lacks(house, state)
+	check(string.find(words, "^No road at its door") ~= nil, words)
+	check(string.find(words, `{#gap.Cells} squares of road to the way into the Chest`) ~= nil, words)
+	check(string.find(words, "storehouse") == nil, `a town without a storehouse hears of none: {words}`)
+	-- A road that leaves the door and stops half way
+	local half = table.move(road, 1, 3, 1, {})
+	lay(state, deck, half)
+	gap = Gap.Find(state, house)
+	same(gap.Kind, "Short", "a road is there, and ends too early")
+	same(#gap.Cells, #road - 3, "by what is left of the way")
+	same(gap.Cells[1], road[4], "from where it ends")
+	words = Words.Lacks(house, state)
+	check(string.find(words, "^Its road ends") ~= nil and string.find(words, "Chest") ~= nil, words)
+	-- The road reaches the way: now the rock in the chest is what is missing, 13 squares of it
+	lay(state, deck, road)
+	check(Grid.Reach(state)[house.Id] == nil, "the road reaches the pit, and still nothing leads to the heart")
+	gap = Gap.Find(state, house)
+	same(gap.Kind, "Far", "the gap is somewhere else")
+	same(gap.Grid, "Chest", "in the chest")
+	same(gap.Tool, "Dig", "the pick closes it")
+	-- Straight along the tunnel's row it is 13 squares to the first cave; round the corner of the cave it is 12
+	local rock = #gap.Cells
+	same(rock, 12, "the fewest squares of rock that join it")
+	same(gap.More, 0, "and nothing else")
+	local there = Grid.WayTo(deck, way).Cell
+	local column, row = Grid.At("Chest", gap.Cells[1])
+	local wc, wr = Grid.At("Chest", there)
+	check(math.abs(column - wc) + math.abs(row - wr) == 1, "beginning beside the way to the shoulder")
+	for _, cell in gap.Cells do
+		same(string.sub(state.Land.Chest.Cells, cell, cell), "0", "all of it is rock")
+	end
+	words = Words.Lacks(house, state)
+	same(
+		words,
+		"The road is fine, but 12 squares of rock in the Chest are in the way. Dig through!",
+		"the card names it"
+	)
+	same(Words.Lacks(house), "No road leads here from your heart. Draw one.", "without the kingdom: the old words")
+	-- The warning for the whole kingdom names it in a few words
+	for index = 1, UiConfig.WarnCutOff do
+		States.Building(state, "House", deck, 3 + index * 4, 30, { Lacks = "Road" })
+	end
+	local warning = Words.Warning(state)
+	check(warning ~= nil and warning.Key == "Road", "the kingdom is warned")
+	check(string.find(warning.Text, "storehouse") == nil, `without a word of storehouses: {warning.Text}`)
+	check(string.find(warning.Text, "Rock in the Chest") ~= nil, `and with the place: {warning.Text}`)
+	same(warning.Building, house.Id, "it leads to the first of them")
+	-- Asked ten times a second: the land is searched once, and again only when it changes
+	local searches = Gap.Searches
+	local began = os.clock()
+	for _ = 1, 100 do
+		Gap.Find(state, house)
+	end
+	local took = (os.clock() - began) / 100
+	same(Gap.Searches, searches, "asking again searches nothing")
+	check(took < 0.002, `and costs next to nothing: {took * 1000} ms`)
+	-- Dug through: nothing is missing
+	local dug = state.Land.Chest.Cells
+	for index, cell in gap.Cells do
+		if index < #gap.Cells then
+			dug = Grid.Set(dug, cell, "1")
+		end
+	end
+	state.Land.Chest = { Cells = dug, Found = dug }
+	began = os.clock()
+	gap = Gap.Find(state, house)
+	took = os.clock() - began
+	same(Gap.Searches, searches + 1, "new land is searched once")
+	print(`  CityGap: a search of the whole land takes {math.round(took * 1e4) / 10} ms`)
+	check(took < 0.1, `a search took {took} s`)
+	same(#gap.Cells, 1, "one square is left")
+	check(string.find(Words.Lacks(house, state), "1 square of rock") ~= nil, Words.Lacks(house, state))
+	dug = Grid.Set(dug, gap.Cells[1], "1")
+	state.Land.Chest = { Cells = dug, Found = dug }
+	check(Grid.Reach(state)[house.Id] ~= nil, "dug through: the house is joined")
+	same(Gap.Find(state, house), nil, "and nothing is missing")
+	-- A cellar in the chest behind rock
+	local cave = town()
+	local hollow = cave.Land.Chest.Cells
+	for row = 10, 12 do
+		for column = 8, 12 do
+			hollow = Grid.Set(hollow, Grid.Cell("Chest", column, row), "1")
+		end
+	end
+	cave.Land.Chest = { Cells = hollow, Found = hollow }
+	local cellar = States.Building(cave, "MushroomCellar", "Chest", 10, 10, { Lacks = "Road" })
+	gap = Gap.Find(cave, cellar)
+	check(
+		gap ~= nil and gap.Kind == "Short" and gap.Tool == "Dig" and gap.Grid == "Chest",
+		"rock between it and the heart"
+	)
+	words = Words.Lacks(cellar, cave)
+	check(string.find(words, "squares of rock are in the way of its tunnel") ~= nil, words)
+	-- However far and wherever: the words fit on a card
+	for _, id in Grid.Ids do
+		for _, kind in { "Door", "Short", "Far" } do
+			for _, tool in { if Grid.Of(id).Kind == "Cave" then "Dig" else "Road" } do
+				local cells = table.create(113, 1)
+				local text =
+					Gap.Words(house, { Kind = kind, Grid = id, Cells = cells, Tool = tool, Next = id, More = 0 })
+				check(#text <= 92, `{#text} letters: {text}`)
+				text = Gap.Words(cellar, { Kind = kind, Grid = id, Cells = cells, Tool = tool, Next = id, More = 0 })
+				check(#text <= 92, `{#text} letters: {text}`)
+			end
+		end
+	end
+end
+
+-- Where a district is first looked at: at its way in, whatever leads on from it ---------------------------------------
+
+do
+	local state = States.New()
+	for id in state.Open do
+		state.Open[id] = true
+	end
+	for _, id in { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } do
+		local entrance = CityMath.Entrance(id)
+		check(entrance ~= nil and Grid.IsWay(id, entrance), `{id} has a way in`)
+		same(CityMath.Home(state, id), entrance, `an untouched {id} opens at its way in`)
+	end
+	same(CityMath.Entrance("Chest"), nil, "the chest is where the heart is")
+	same(select(2, Grid.At("Skull", CityMath.Entrance("Skull"))), 1, "the skull's is in its bottom row")
+	-- A little is dug beside it: the view stays there, and the way on to the crown at the top does not count
+	local cells = state.Land.Skull.Cells
+	local column = Grid.At("Skull", CityMath.Entrance("Skull"))
+	for row = 2, 4 do
+		cells = Grid.Set(cells, Grid.Cell("Skull", column, row), "1")
+	end
+	state.Land.Skull = { Cells = cells, Found = cells }
+	local _, row = Grid.At("Skull", CityMath.Home(state, "Skull"))
+	check(row <= 3, `the first tunnel in the skull is looked at, not the middle of the rock: row {row}`)
+end
+
 -- Requests -------------------------------------------------------------------------------------------------------------
 
 do
@@ -310,6 +502,86 @@ do
 	same(#strokes.Marks()[id], 1, "undoing a fill asks for digging")
 	same(strokes.Undo(id, state), 1, "undoing the floor takes away what is left of it")
 	same(string.sub(strokes.Cells(id), open[2], open[2]), "1", "and leaves the cave")
+	-- Undo takes back one stroke, the last on that part of the golem, and never an older one in its place
+	do
+		strokes = fresh()
+		state = States.New()
+		strokes.Meet(state)
+		local deck = "LeftShoulder"
+		same(strokes.Carve(id, { rock[1] }, "Dig", state), 1, "a mark in the chest")
+		same(strokes.Carve(id, { rock[2] }, "Dig", state), 1, "and another")
+		clock += 1
+		strokes.Step()
+		-- The server took both, and then the second is no longer marked: nothing is left of that stroke
+		local said = { Land = { [id] = { Cells = server, Found = server } }, Marks = { [id] = { rock[1], rock[2] } } }
+		strokes.Meet(said)
+		said = { Land = { [id] = { Cells = server, Found = server } }, Marks = { [id] = { rock[1] } } }
+		strokes.Meet(said)
+		state.Marks = said.Marks
+		same(table.concat(strokes.Marks()[id], " "), tostring(rock[1]), "one mark waits")
+		same(strokes.Undo(id, state), 0, "undo of a stroke nothing is left of changes nothing")
+		same(table.concat(strokes.Marks()[id], " "), tostring(rock[1]), "least of all the stroke before it")
+		check(strokes.CanUndo(id), "that one is the next")
+		-- A road on the shoulder since then: undo in the chest is still the chest's
+		local ground = nil
+		for cell = 1, Grid.Count(deck) do
+			if ground == nil and Land.CanPaint(state, deck, cell, "Road") then
+				ground = cell
+			end
+		end
+		same(strokes.Carve(deck, { ground }, "Road", state), 1, "then a road on the shoulder")
+		check(strokes.CanUndo(id) and strokes.CanUndo(deck), "both parts have something to undo")
+		same(strokes.Undo(id, state), 1, "in the chest: the mark")
+		same(strokes.Marks(), nil, "nothing waits any more")
+		same(string.sub(strokes.Cells(deck), ground, ground), "r", "the road on the shoulder stays")
+		check(not strokes.CanUndo(id) and strokes.CanUndo(deck), "and can still be taken back there")
+		same(strokes.Undo(deck, state), 1, "on the shoulder: the road")
+		-- Rock comes back only where it walls nobody in, and the stroke says why the rest stays
+		strokes = fresh()
+		local lived = States.New()
+		local cells = lived.Land[id].Cells
+		local shaft = { Grid.Cell(id, 23, 26), Grid.Cell(id, 23, 25), Grid.Cell(id, 23, 24) }
+		local spur = { Grid.Cell(id, 24, 25), Grid.Cell(id, 25, 25) }
+		strokes.Meet(lived)
+		same(strokes.Carve(id, shaft, "Dig", lived), 3, "a shaft is marked")
+		same(strokes.Carve(id, spur, "Dig", lived), 2, "and a spur off it")
+		for _, cell in { shaft[1], shaft[2], shaft[3], spur[1], spur[2] } do
+			cells = Grid.Set(cells, cell, "1")
+		end
+		for row = 21, 23 do
+			for column = 22, 24 do
+				cells = Grid.Set(cells, Grid.Cell(id, column, row), "1")
+			end
+		end
+		lived.Land[id] = { Cells = cells, Found = cells }
+		local home = States.Building(lived, "House", id, 23, 21)
+		clock += 1
+		strokes.Step()
+		strokes.Meet(lived)
+		check(Grid.Reach(lived)[home.Id] ~= nil, "the people dug it and live at its foot")
+		local back, why = strokes.Undo(id, lived)
+		same(back, 2, "undo of the spur fills it, from its end")
+		lived.Land[id] = { Cells = strokes.Cells(id), Found = cells }
+		back, why = strokes.Undo(id, lived)
+		same(back, 0, "undo of the shaft fills nothing")
+		same(why, "People live behind there.", "and says why")
+		check(Grid.Reach(lived)[home.Id] ~= nil, "the house is not walled in")
+		-- The Fill brush from the mouth of a tunnel: the rest again from the other end
+		strokes = fresh()
+		local hollow = States.New()
+		cells = hollow.Land[id].Cells
+		for _, cell in shaft do
+			cells = Grid.Set(cells, cell, "1")
+		end
+		hollow.Land[id] = { Cells = cells, Found = cells }
+		strokes.Meet(hollow)
+		local count, said2, first = strokes.Carve(id, shaft, "Fill", hollow)
+		clock += 1
+		strokes.Step()
+		same(count, 3, "an empty tunnel is filled whichever end the brush begins at")
+		local paid = Rules.Sim.Paint(hollow, id, sent[1] and sent[1].Cells or shaft, "Fill")
+		same(paid, 3, `the server takes them in that order: {said2} {first}`)
+	end
 	-- Limits: a very long day of digging stays inside the remote's limit
 	local remote = config("RemoteConfig").Paint
 	strokes = fresh()
@@ -2112,6 +2384,95 @@ do
 	ok = plans.Undo(id, seen())
 	check(ok and strokes.Undone == 1, "before it a stroke: CityStrokes undoes it")
 	same(#plans.List(), 3, "the plans were not touched")
+	-- Every part of the golem has its own order: what was done elsewhere since is not in the way
+	strokes.Kept = 1
+	plans.Stroke(id)
+	plans.Built("House", "RightShoulder", Grid.Cell("RightShoulder", 5, 5), 0)
+	check(plans.CanUndo(id) and plans.CanUndo("RightShoulder"), "after a look at another part, undo is there on both")
+	ok = plans.Undo(id, seen())
+	check(ok and strokes.Undone == 2 and #unbuilt == 1, "here it takes back the stroke done here")
+	ok = plans.Undo("RightShoulder", seen())
+	check(ok and #unbuilt == 2, "there the building set down there")
+	-- The last thing stands and can't be taken back: that is said, and nothing older goes in its place
+	do
+		local said, word, asked = nil, nil, 0
+		local finished = Plans.new({
+			Send = function() end,
+			Patch = function() end,
+			Host = function()
+				return host
+			end,
+			Strokes = strokes,
+			Unbuild = function()
+				asked += 1
+				return said, word
+			end,
+			Rebuild = function()
+				return true
+			end,
+			Lost = function() end,
+		})
+		finished.Meet(States.New(), nil)
+		strokes.Kept, strokes.Undone = 1, 0
+		finished.Stroke(id)
+		finished.Built("House", id, Grid.Cell(id, 3, 12), 0)
+		local done, why = finished.Undo(id, States.New())
+		check(not done and asked == 1 and strokes.Undone == 0, "not yet: nothing happens")
+		check(why ~= nil and string.find(why, "on its way") ~= nil, `and the player hears it: {why}`)
+		done = finished.Undo(id, States.New())
+		check(not done and asked == 2 and strokes.Undone == 0, "the key stays with the building, however often")
+		said, word = false, "The House is finished."
+		done, why = finished.Undo(id, States.New())
+		same(why, "The House is finished.", "finished meanwhile: that is said")
+		check(not done and strokes.Undone == 0, "and the stroke before it is left alone")
+		-- One the server never took is nothing the player did: then the stroke is the last thing
+		finished.Built("House", id, Grid.Cell(id, 3, 12), 0)
+		word = nil
+		done, why = finished.Undo(id, States.New())
+		check(done and strokes.Undone == 1, `a building that is not there any more: the stroke before it: {why}`)
+	end
+	-- A row is taken back before the server has answered: off the screen at once, and gone the moment it stands
+	do
+		local base = #Planning.Plans(server)
+		local shown = #plans.List()
+		local late = Plans.Row(seen(), id, "House", Grid.Cell(id, 3, 20), 0, Grid.Cell(id, 14, 20), 2)
+		same(#late, 2, "two more houses in a row")
+		plans.Lay(seen(), Plans.Parts("House", id, late), true)
+		clock += 0.5
+		plans.Step(clock, false)
+		local call = sent[#sent]
+		same(call.Name, "Plan", "the row is on its way")
+		ok = plans.Undo(id, seen())
+		check(ok, "undo before the answer takes it back")
+		same(#plans.List(), shown, "it is off the screen at once")
+		check(Grid.Fits(seen(), id, "House", late[1].Plot, 0), "and the ground is free")
+		Rules.Sim.Plan(server, call[1], call[2], call[3], call[4], call[5])
+		plans.Meet(server, nil)
+		same(#Planning.Plans(server), base + 2, "the server planned them meanwhile")
+		same(#plans.List(), shown, "the screen does not show them again")
+		answer()
+		same(sent[#sent].Name, "Unplan", "they are cancelled as soon as the server knows them")
+		same(#Planning.Plans(server), base, "and are gone with the rules too")
+		-- Taken back and wanted again before the answer: they simply stay
+		ok = plans.Redo(id, seen())
+		check(ok, "redo lays the row again")
+		clock += 0.5
+		plans.Step(clock, false)
+		call = sent[#sent]
+		plans.Undo(id, seen())
+		ok = plans.Redo(id, seen())
+		check(ok, "undo and redo before the answer")
+		same(#plans.List(), shown + 2, "they are on the screen")
+		local calls = #sent
+		Rules.Sim.Plan(server, call[1], call[2], call[3], call[4], call[5])
+		plans.Meet(server, nil)
+		answer()
+		same(#sent, calls, "nothing more is sent")
+		same(#Planning.Plans(server), base + 2, "and the plans stand")
+		plans.Undo(id, seen())
+		answer()
+		same(#Planning.Plans(server), base, "until they are taken back")
+	end
 	-- The server says no: the screen is back at the truth
 	local full = seen()
 	local more = Plans.Row(full, id, "House", Grid.Cell(id, 3, 12), 0, Grid.Cell(id, 14, 12), 2)
@@ -2500,6 +2861,100 @@ do
 			end
 		end
 	end
+end
+
+-- What is said about a place on the view (the words under the thing in hand, "3 in a row", the key that lays a floor,
+-- the hints of the first minutes) stands on no key, at every size and wherever the place is
+do
+	local Marks = ui("CityMarks")
+	local function rectOf(root, w, h, path)
+		for _, entry in Stub.Rects(root, w, h) do
+			if entry.Path == path and entry.Object.Visible then
+				return entry
+			end
+		end
+		return nil
+	end
+	local worst = 0
+	for _, size in SIZES do
+		local w, h = size[1], size[2]
+		local build = Layout.Build(w, h)
+		local taken = Marks.Taken(build)
+		check(#taken >= 6, `{w}x{h}: keys lie on the view: {#taken}`)
+		-- In the first minutes, when the hints are shown, there are only undo, redo and the whole view
+		local early = Marks.Taken(build, {})
+		same(#early, #build.Corner, `{w}x{h}: the keys that are always there`)
+		local root = Kit.Box({ Name = "Root", Size = roblox.UDim2.fromOffset(w, h) })
+		local marks = Marks.new(root, function() end)
+		marks.Apply(build.Free, "Touch", taken)
+		local free = build.Free
+		local function clear(where, path, keys)
+			local box = rectOf(root, w, h, path)
+			check(box ~= nil, `{where}: {path} is shown`)
+			if box == nil then
+				return
+			end
+			check(
+				box.X >= free.X - 0.5
+					and box.Y >= free.Y - 0.5
+					and box.X + box.W <= free.X + free.W + 0.5
+					and box.Y + box.H <= free.Y + free.H + 0.5,
+				`{where}: {path} leaves the view: {box.X} {box.Y} {box.W} {box.H} in {free.X} {free.Y} {free.W} {free.H}`
+			)
+			for index, key in keys or taken do
+				if Layout.Overlap(box, key) then
+					worst += 1
+					if worst <= 8 then
+						check(false, `{where}: {path} lies over key {index} of the view`)
+					end
+				end
+			end
+		end
+		-- The thing in hand, everywhere on the view, also right under the keys
+		local places = {}
+		for _, key in taken do
+			table.insert(places, Vector2.new(key.X + key.W / 2, key.Y + key.H / 2))
+		end
+		for x = 0, 6 do
+			for y = 0, 4 do
+				table.insert(places, Vector2.new(free.X + free.W * x / 6, free.Y + free.H * y / 4))
+			end
+		end
+		for index, at in places do
+			local where = `{w}x{h} place {index}`
+			marks.SetFootprint({
+				Low = at - Vector2.new(30, 30),
+				High = at + Vector2.new(30, 30),
+				Plate = true,
+				Good = false,
+				Text = "No floor here.",
+				Help = { Icon = "Floor", Text = "Put a floor here" },
+			})
+			-- Where the view is small and full of keys the key alone is shown: it says what to do
+			if rectOf(root, w, h, "/Marks/Reason") then
+				clear(where, "/Marks/Reason")
+			end
+			clear(where, "/Marks/Help")
+			marks.SetFootprint({
+				Low = at - Vector2.new(30, 30),
+				High = at + Vector2.new(30, 30),
+				Plate = false,
+				Good = true,
+				Text = "12 in a row",
+			})
+			clear(where, "/Marks/Reason")
+			marks.SetFootprint(nil)
+			marks.SetTaken(early)
+			marks.SetHint("These are your caves. Drag over the rock, and your people dig!", at, 0)
+			clear(where, "/Marks/Hint", early)
+			marks.SetHint(nil, nil, 0)
+			marks.SetTaken(taken)
+		end
+		marks.SetTaken(early)
+		marks.SetHint("These are your caves. Drag over the rock, and your people dig!", nil, 0)
+		clear(`{w}x{h} without a place`, "/Marks/Hint", early)
+	end
+	same(worst, 0, "words that lie over a key of the view")
 end
 
 print(`UI: {passed} checks passed, {failed} failed`)

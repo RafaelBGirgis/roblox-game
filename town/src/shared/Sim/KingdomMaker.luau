@@ -76,12 +76,16 @@ end
 local function paint(state: KingdomState, id: GridId, strokes: { KingdomPlans.Stroke })
 	local land, start = state.Land[id], Grid.Start(id)
 	local cells, found = string.split(land.Cells, ""), string.split(land.Found, "")
-	local cave = GridConfig.Grids[id].Kind == "Cave"
+	local cave = GridConfig.Grids[id].Kind ~= "Deck" -- or a cavern
+	local cavern = Grid.Shape(id).Cavern
 	for _, stroke in strokes do
-		local leaves = Grid.Leaves(stroke.Tool)
+		local leaves = Grid.Leaves(stroke.Tool, if cavern then id else nil)
 		for row = stroke.Bottom, stroke.Top do
 			for column = stroke.Left, stroke.Right do
 				local cell = Grid.Cell(id, column, row)
+				if cavern and (Grid.IsHeart(id, cell) or (stroke.Tool == "Dig" and cells[cell] ~= "0")) then
+					continue -- a cavern's rock is dug once; what was laid on its floor since stays
+				end
 				if not Grid.IsWay(id, cell) and string.byte(start, cell) ~= string.byte("x") then
 					cells[cell] = leaves
 					found[cell] = if cave then "1" else found[cell]
@@ -150,7 +154,8 @@ end
 local function suits(kind: string, site: Site): number
 	local config, lot = CityConfig[kind], site.Lot
 	local cave = GridConfig.Grids[site.Grid].Kind == "Cave"
-	if (config.Place == "Deck" and cave) or (config.Place == "Cave" and not cave) then
+	local cavern = Grid.Shape(site.Grid).Cavern
+	if (config.Place == "Deck" and (cave or cavern)) or (config.Place == "Cave" and not (cave or cavern)) then
 		return 0
 	end
 	local fit = config.Fit

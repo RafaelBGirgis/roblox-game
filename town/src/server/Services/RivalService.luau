@@ -54,7 +54,8 @@ type Rival = {
 	RetargetAt: number,
 	ThinkAt: number,
 	MoveAt: number, -- no new move before this
-	Pending: { Move: Types.BattleMove, At: number }?,
+	Pending: { Move: Types.BattleMove, At: number, Shots: number? }?,
+	Kind: string, -- of stone, a key of GolemConfig.Kinds
 	BraceUntil: number,
 	SeenStomp: number, -- the wind-up already thought about
 	Side: number,
@@ -64,6 +65,10 @@ local RivalService = { Priority = 55 }
 
 local services: { [string]: any } = {}
 local rivals: { Rival } = {}
+local claims: { [number]: BattleSim.Claim } = {} -- by the TownId of a player, see BattleSim.MayGoFor
+local volleyAt: { [number]: number } = {} -- when stone giants last threw at a player
+local lastEntries: { Entry } = {} -- of the last step
+local lastNow = 0
 local random = Random.new()
 local checkAt = 0
 local breakSince: number? = nil
@@ -215,15 +220,28 @@ end
 
 -- Mind --------------------------------------------------------------------------------------------------------
 
-local function canTarget(rival: Rival, other: Entry): boolean
-	return other ~= rival.Entry and other.Host ~= nil and other.View.Status ~= "Down"
+-- Players are gone for by one stone giant at a time.
+local function canTarget(rival: Rival, other: Entry, now: number): boolean
+	return other ~= rival.Entry
+		and other.Host ~= nil
+		and other.View.Status ~= "Down"
+		and (other.Player == nil or BattleSim.MayGoFor(claims[other.View.TownId], rival.TownId, now))
 end
 
-local function pickTarget(rival: Rival, entries: { Entry }): Entry?
+-- This stone giant no longer goes for the player it went for, if it did: the pause before the next one starts.
+local function letGo(rival: Rival, now: number)
+	local target = rival.Target
+	if target and target.Player then
+		local id = target.View.TownId
+		claims[id] = BattleSim.LetGo(claims[id], rival.TownId, now)
+	end
+end
+
+local function pickTarget(rival: Rival, entries: { Entry }, now: number): Entry?
 	local best: Entry? = nil
 	local least = math.huge
 	for _, other in entries do
-		if not canTarget(rival, other) then
+		if not canTarget(rival, other, now) then
 			continue
 		end
 		local crowd = 0
@@ -248,8 +266,15 @@ local function aimAt(rival: Rival, target: Entry): Vector3
 	return (CFrame.Angles(0, random:NextNumber(-error, error), 0):VectorToWorldSpace(way))
 end
 
-local function act(rival: Rival, move: Types.BattleMove, aim: Vector3, holding: boolean, now: number): boolean
-	local done = services.BattleService:Act(rival.TownId, move, aim, holding)
+local function act(
+	rival: Rival,
+	move: Types.BattleMove,
+	aim: Vector3,
+	holding: boolean,
+	now: number,
+	shots: number?
+): boolean
+	local done = services.BattleService:Act(rival.TownId, move, aim, holding, shots)
 	if done and move ~= "Brace" then
 		rival.MoveAt = now + byLevel(TUNE.Pause, rival.Level) * random:NextNumber(0.7, 1.4)
 	end
@@ -307,7 +332,15 @@ local function chooseMove(rival: Rival, target: Entry, now: number)
 	local distance = way.Magnitude
 	local shoveReach = BattleSim.Reach(RULES.Shove.Range, entry.Scale, target.Scale)
 	local stompReach = BattleSim.Reach(RULES.Stomp.Range, entry.Scale, target.Scale)
-	local warning = byLevel(TUNE.Warning, rival.Level)
+	local battle = services.BattleService
+	local id, atPlayer = target.View.TownId, target.Player ~= nil
+	-- A blow goes by its warning: `big` ones at a player come later, and the player is told
+	local function announce(move: Types.BattleMove, shots: number?)
+		local big = battle:IsBig(rival.TownId, id, move, shots)
+		local warning = BattleSim.RivalWarning(rival.Level, big, atPlayer)
+		rival.Pending = { Move = move, At = now + warning, Shots = shots }
+		battle:Warn(rival.TownId, id, move, warning, shots)
+	end
 	local stompChance = if distance <= stompReach * 0.75 then 0.4 else 0
 	if services.BoardingService:Boarders(rival.TownId) > 0 then
 		stompChance = math.max(stompChance, BoardingConfig.Rivals.StompChance) -- shakes them off
@@ -316,13 +349,26 @@ local function chooseMove(rival: Rival, target: Entry, now: number)
 	if flat(entry.Position - RULES.Isle.Center).Magnitude > RULES.Isle.Radius * 0.88 and now >= ready.Dash then
 		act(rival, "Dash", unitOr(flat(RULES.Isle.Center - entry.Position), ahead(rival)), false, now)
 	elseif now >= ready.Stomp and random:NextNumber() < stompChance then
-		act(rival, "Stomp", ahead(rival), false, now)
+		if atPlayer and battle:IsBig(rival.TownId, id, "Stomp") then
+			-- The wind-up is part of the warning
+			local warning = math.max(0, BattleSim.RivalWarning(rival.Level, true, true) - RULES.Stomp.WindUp)
+			rival.Pending = { Move = "Stomp", At = now + warning }
+			battle:Warn(rival.TownId, id, "Stomp", warning + RULES.Stomp.WindUp)
+		else
+			act(rival, "Stomp", ahead(rival), false, now)
+		end
 	elseif distance <= shoveReach * 0.95 and now >= ready.Shove then
-		rival.Pending = { Move = "Shove", At = now + warning }
-		services.BattleService:Warn(rival.TownId, target.View.TownId, "Shove", warning)
-	elseif distance > shoveReach and distance < RULES.Volley.Range * 0.9 and now >= ready.Volley then
-		rival.Pending = { Move = "Volley", At = now + warning }
-		services.BattleService:Warn(rival.TownId, target.View.TownId, "Volley", warning)
+		announce("Shove")
+	elseif
+		distance > shoveReach
+		and distance < RULES.Volley.Range * 0.9
+		and now >= ready.Volley
+		and (not atPlayer or BattleSim.MayVolleyAtPlayer(volleyAt[id], now))
+	then
+		if atPlayer then
+			volleyAt[id] = now
+		end
+		announce("Volley", if atPlayer then TUNE.PlayerShots else nil)
 	elseif
 		rival.Likes == "Near"
 		and distance > rival.Scale * 9
@@ -337,8 +383,20 @@ end
 local function think(rival: Rival, entries: { Entry }, now: number)
 	local entry = rival.Entry
 	local target = rival.Target
-	if target == nil or now >= rival.RetargetAt or not table.find(entries, target) or not canTarget(rival, target) then
-		target = pickTarget(rival, entries)
+	if
+		target == nil
+		or now >= rival.RetargetAt
+		or not table.find(entries, target)
+		or not canTarget(rival, target, now)
+	then
+		local before = target
+		target = pickTarget(rival, entries, now)
+		if target ~= before then
+			letGo(rival, now)
+		end
+		if target and target.Player then
+			claims[target.View.TownId] = BattleSim.GoFor(claims[target.View.TownId], rival.TownId, now)
+		end
 		rival.Target = target
 		rival.RetargetAt = now + TUNE.RetargetSeconds * random:NextNumber(0.7, 1.3)
 		rival.Side = if random:NextNumber() < 0.5 then -1 else 1
@@ -375,6 +433,8 @@ local function stepMind(rival: Rival, entries: { Entry }, phase: string, now: nu
 	if phase ~= "Round" or entry.View.Status == "Down" then
 		rival.Wish = Vector3.zero
 		rival.Pending = nil
+		letGo(rival, now)
+		rival.Target = nil
 		return
 	end
 	if entry.View.Bracing and now >= rival.BraceUntil then
@@ -396,7 +456,8 @@ local function stepMind(rival: Rival, entries: { Entry }, phase: string, now: nu
 	if pending and now >= pending.At then
 		rival.Pending = nil
 		if target then
-			act(rival, pending.Move, aimAt(rival, target), false, now)
+			local aim = if pending.Move == "Stomp" then ahead(rival) else aimAt(rival, target)
+			act(rival, pending.Move, aim, false, now, pending.Shots)
 		end
 	end
 end
@@ -430,13 +491,43 @@ local function pickName(): string
 	return free[random:NextInteger(1, #free)]
 end
 
+local function stoneKinds(): { string }
+	local kinds: { string } = {}
+	for kind in GolemConfig.Kinds do
+		table.insert(kinds, kind)
+	end
+	return kinds
+end
+
+local function playerKinds(): { string }
+	local kinds: { string } = {}
+	for _, entry in lastEntries do
+		local host = entry.Host
+		local kind = if entry.Player and host then host:GetAttribute("GolemKind") else nil
+		if type(kind) == "string" then
+			table.insert(kinds, kind)
+		end
+	end
+	return kinds
+end
+
+-- The kinds of stone that fight here now. Every golem of a round has its own; players keep theirs.
+local function takenKinds(): { string }
+	local kinds = playerKinds()
+	for _, rival in rivals do
+		table.insert(kinds, rival.Kind)
+	end
+	return kinds
+end
+
 local function add(size: number)
 	local townId = TUNE.FirstTownId - freeSlot()
 	local state = KingdomMaker.Rival(townId, pickName(), size, function()
 		return random:NextNumber()
 	end)
 	local scale = BattleSim.BodySize(TownConfig.Kingdom.Tiers[state.Tier].Scale)
-	local body = RivalBody.Build(state.Name, townId, scale, random:NextInteger(1, 1000))
+	local kind = BattleSim.FreeKind(stoneKinds(), takenKinds(), random:NextNumber())
+	local body = RivalBody.Build(state.Name, townId, scale, random:NextInteger(1, 1000), kind)
 	local level = BattleSim.Level(size)
 	local rival: Rival = {
 		TownId = townId,
@@ -460,6 +551,7 @@ local function add(size: number)
 		ThinkAt = 0,
 		MoveAt = 0,
 		Pending = nil,
+		Kind = kind,
 		BraceUntil = 0,
 		SeenStomp = 0,
 		Side = 1,
@@ -485,6 +577,7 @@ local function add(size: number)
 end
 
 local function drop(rival: Rival)
+	letGo(rival, lastNow)
 	local index = table.find(rivals, rival)
 	if index then
 		table.remove(rivals, index)
@@ -514,6 +607,8 @@ local function fill(entries: { Entry }, phase: string, now: number)
 		for _, rival in table.clone(rivals) do
 			drop(rival)
 		end
+		table.clear(claims)
+		table.clear(volleyAt)
 		return
 	end
 
@@ -525,6 +620,13 @@ local function fill(entries: { Entry }, phase: string, now: number)
 		renewed = true
 		for _, rival in table.clone(rivals) do
 			if math.abs(BattleSim.FinishedCount(rival.State) - size) > TUNE.RenewSteps then
+				drop(rival)
+			end
+		end
+		-- A player who came later may be of the same stone as a giant: the giant makes room, the next one differs
+		local theirs = playerKinds()
+		for _, rival in table.clone(rivals) do
+			if table.find(theirs, rival.Kind) then
 				drop(rival)
 			end
 		end
@@ -546,6 +648,7 @@ end
 
 -- Called by BattleService in every step of the fight, with everyone who is in it.
 function RivalService:Step(entries: { Entry }, phase: string, now: number, dt: number)
+	lastEntries, lastNow = entries, now
 	if now >= checkAt then
 		checkAt = now + 1
 		fill(entries, phase, now)
@@ -555,6 +658,12 @@ function RivalService:Step(entries: { Entry }, phase: string, now: number, dt: n
 		moveBody(rival, dt)
 		showMood(rival, dt)
 	end
+end
+
+-- Whether this stone giant is the one who goes for that player now.
+function RivalService:GoesFor(townId: number, player: number): boolean
+	local claim = claims[player]
+	return claim ~= nil and claim.By == townId and lastNow < claim.Until
 end
 
 function RivalService:Init(loaded: { [string]: any })

@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- How a kingdom grows when the player looks in only now and then, or never comes. See kingdom_bot_test.
 return function(h)
 	local play = require("./kingdom_bot")(h)

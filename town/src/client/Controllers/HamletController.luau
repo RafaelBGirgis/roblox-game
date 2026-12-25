@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local HamletConfig = require(Shared.Config.HamletConfig)
 local HamletRules = require(Shared.HamletRules)
+local Meshes = require(Shared.Meshes)
 local RegionConfig = require(Shared.Config.RegionConfig)
 
 local HamletKit = require(script.Parent.Parent:WaitForChild("HamletKit"))
@@ -459,6 +460,14 @@ function HamletController:Init(all: { [string]: any })
 end
 
 function HamletController:Start()
+	-- Built before the models came, a hamlet stands there in plain shapes: build what is shown once more
+	Meshes.When("WorldHomeFolk", function()
+		for region, hamlet in shown do
+			local stage = hamlet.Stage
+			remove(region)
+			shown[region] = build(region, stage)
+		end
+	end)
 	RunService.RenderStepped:Connect(function(dt: number)
 		local ok, problem = pcall(step, dt)
 		if not ok and not warned then

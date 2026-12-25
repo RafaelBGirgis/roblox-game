@@ -627,6 +627,16 @@ function CityMath.EdgeWay(point: Vector2, area: { X: number, Y: number, W: numbe
 	return Vector2.new(along(point.X, area.X, area.W), along(point.Y, area.Y, area.H))
 end
 
+-- The way into a grid from the one before it, on the way from the heart: nil for the heart's own.
+function CityMath.Entrance(id: GridId): number?
+	for _, way in GridConfig.Ways do
+		if way.B == id then
+			return Grid.Cell(id, way.ColumnB, way.RowB)
+		end
+	end
+	return nil
+end
+
 -- Where to look first in a grid: at what is there already, else where the way into it is.
 function CityMath.Home(state: State, id: GridId): number
 	local grid = GridConfig.Grids[id]
@@ -644,14 +654,21 @@ function CityMath.Home(state: State, id: GridId): number
 	if count > 0 then
 		return Grid.Cell(id, x // count, y // count)
 	end
+	-- The ways that lead on from here are open from birth and lie at the far end: the skull's way up to the crown would
+	-- pull the view to the middle of the rock, and the way in at the bottom would be off the screen. They don't count.
 	local start = string.byte(if grid.Kind == "Cave" then "1" else "r")
 	for cell = 1, Grid.Count(id) do
-		if string.byte(state.Land[id].Cells, cell) == start then
+		if
+			string.byte(state.Land[id].Cells, cell) == start
+			and (not Grid.IsWay(id, cell) or cell == CityMath.Entrance(id))
+		then
 			local column, row = Grid.At(id, cell)
 			x, y, count = x + column, y + row, count + 1
 		end
 	end
-	return if count > 0 then Grid.Cell(id, x // count, y // count) else Grid.Cell(id, grid.Columns // 2, grid.Rows // 2)
+	return if count > 0
+		then Grid.Cell(id, x // count, y // count)
+		else CityMath.Entrance(id) or Grid.Cell(id, grid.Columns // 2, grid.Rows // 2)
 end
 
 -- What a ray in body units, measured from the grid's body part, meets: cells from the outer corner of cell 1, also beside

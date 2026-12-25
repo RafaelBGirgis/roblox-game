@@ -422,6 +422,56 @@ return function(h)
 		check(not Grid.CanPaint(state, "Back", 1, "Floor"))
 	end)
 
+	test("rock never comes back where it would wall something in", function()
+		local state = fresh()
+		local function can(column, row)
+			return Grid.CanPaint(state, "Chest", Grid.Cell("Chest", column, row), "Fill")
+		end
+		local function no(word, ok, reason)
+			refused(ok, reason, word)
+		end
+		-- A tunnel down from the first cave to a room with a house in it
+		fill(state, "Chest", 22, 22, 12, 26, "1")
+		fill(state, "Chest", 20, 24, 9, 11, "1")
+		check(Grid.Fits(state, "Chest", "House", Grid.Cell("Chest", 22, 9), 0), "the house fits")
+		local house = add(state, "Chest", "House", 22, 9)
+		check(Grid.Reach(state)[house.Id], "and people get to it")
+		no("People live behind there", can(22, 20))
+		no("People live behind there", can(22, 12))
+		no("People live behind there", can(22, 26))
+		check(can(20, 9), "a corner of the room beside the house is nobody's way")
+		check(Grid.Reach(state)[house.Id], "asking changes nothing")
+		-- Another building: the words name it
+		house.Kind = "MushroomCellar"
+		no("only way to the Mushroom Cellar", can(22, 20))
+		-- Nothing behind but open cave: people may stand there
+		table.remove(state.Buildings)
+		no("only way in there", can(22, 20))
+		-- The end of a tunnel is the way to nothing
+		fill(state, "Chest", 23, 27, 20, 20, "1")
+		check(can(27, 20), "a dead end can be filled")
+		no("only way in there", can(25, 20))
+		fill(state, "Chest", 23, 27, 20, 20, "0")
+		-- A second tunnel: now either may go, but not both
+		fill(state, "Chest", 18, 18, 10, 26, "1")
+		put(state, "Chest", 19, 10, "1")
+		house = add(state, "Chest", "House", 22, 9)
+		check(can(22, 20), "with two ways one may be filled")
+		put(state, "Chest", 22, 20, "0")
+		check(Grid.Reach(state)[house.Id], "people take the other one")
+		no("People live behind there", can(18, 20))
+		no("People live behind there", can(19, 10))
+		check(can(22, 21), "what is left of the first one is a dead end")
+		-- What nobody can get to anyway may go
+		fill(state, "Chest", 3, 5, 3, 3, "1")
+		check(can(4, 3), "a hollow that nothing leads to")
+		-- The first tunnel is the way to the shoulder
+		state = fresh()
+		check(can(5, 36), "half of a wide tunnel")
+		put(state, "Chest", 5, 36, "0")
+		no("only way in there", can(5, 37))
+	end)
+
 	test("rock may be marked before anything reaches it", function()
 		local state = fresh()
 		local function mark(column, row)

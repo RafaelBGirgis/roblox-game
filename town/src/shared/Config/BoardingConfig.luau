@@ -158,6 +158,7 @@ local BoardingConfig = {
 	Rivals = {
 		PerBuildings = 2.5,
 		Least = 2,
+		Fewer = 4, -- soldiers fewer than the players there have on average: a first small army meets a smaller one
 		Most = 14,
 		LeastWave = 2, -- nobody goes alone
 		StompChance = 0.35, -- each time they think, while enemies are aboard

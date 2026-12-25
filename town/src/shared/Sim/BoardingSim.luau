@@ -202,6 +202,7 @@ local function costs(state: State, ground: BoardingConfig.Ground): { [number]: n
 					then ground.Road
 					elseif letter == WATER then ground.Water
 					elseif letter == WALL then ground.Wall
+					elseif letter == ROCK then ground.Rock -- a cavern (CAVERNS.md)
 					else ground.Ground
 			end
 		end
@@ -371,12 +372,12 @@ function BoardingSim.CleanArmy(data: any): Army
 end
 
 -- The army of a stone giant whose town has this many buildings. `against` is how many soldiers the players there have on
--- average: nobody meets an army far bigger than their own.
+-- average: stone giants bring Fewer less than that, so that somebody's first few soldiers can win.
 function BoardingSim.RivalArmy(buildings: number, against: number?): Army
 	local rule = RULES.Rivals
 	local size = math.clamp(math.floor(buildings / rule.PerBuildings), rule.Least, rule.Most)
 	if against then
-		size = math.min(size, math.ceil(against) + rule.Least)
+		size = math.min(size, math.max(rule.Least, math.ceil(against) - rule.Fewer))
 	end
 	local climbers, archers = size // 4, size // 3
 	return { Spears = size - climbers - archers, Archers = archers, Climbers = climbers }
@@ -630,7 +631,8 @@ local function shore(side: Side, id: GridId): { number }
 			continue
 		end
 		local depth: number
-		if grid.Kind == "Cave" then
+		if grid.Kind ~= "Deck" then
+			-- A cavern is entered at its mouth, which is its first row
 			if not Grid.IsDug(cells, cell) then
 				continue
 			end
@@ -821,7 +823,7 @@ local function sees(state: State, from: number, to: number): boolean
 	local id = gridOf[from]
 	if id ~= gridOf[to] then
 		return table.find(beside[from], to) ~= nil
-	elseif GridConfig.Grids[id].Kind ~= "Cave" then
+	elseif GridConfig.Grids[id].Kind == "Deck" then
 		return true
 	end
 	local cells = cellsOf(state, id)

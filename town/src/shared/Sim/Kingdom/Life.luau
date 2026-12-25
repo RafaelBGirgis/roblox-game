@@ -540,9 +540,9 @@ end
 local function dugOut(state: KingdomState): number
 	local amount = 0
 	for _, id in Grid.Ids do
-		if GridConfig.Grids[id].Kind == "Cave" then
+		if GridConfig.Grids[id].Kind ~= "Deck" then
 			local _, found = string.gsub(state.Land[id].Found, "1", "")
-			local _, born = string.gsub(Grid.Start(id), "1", "")
+			local _, born = string.gsub(Grid.Searched(id), "1", "")
 			amount += found - born
 		end
 	end

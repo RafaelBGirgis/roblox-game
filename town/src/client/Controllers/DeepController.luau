@@ -619,6 +619,7 @@ function DeepController:Start()
 		return -- DeepService says so on the server
 	end
 	DeepFx.Start(controllers, player.UserId)
+	DeepWorld.OnRedrawn(DeepMobs.Clear)
 	local actions: DeepView.Actions = {
 		HitDown = function()
 			striking = true

@@ -26,19 +26,45 @@ code as on the golem. New is only what a body needs: ground to stand on, ways to
 
 ## The space (`Shared/Inside.luau`, pure; the stage's own space is studs from the stage's origin)
 
-- `Inside.Scale`, `Inside.Frame(grid): CFrame` (where the grid's body part stands on the stage), `Inside.Place(grid, cell): Vector3`
-  (middle of the cell's floor), `Inside.CellAt(grid, position): cell?`, `Inside.GridAt(position): GridId?`.
-- `Inside.Solids(state, grid): { Box }`: what a body can't pass. Caves: the rock, as few boxes as a simple cover gives, the full
-  depth of the room, plus back, sides, floor, roof, and an unseen wall at the open front. A dug cell with rock or a floor
-  ("2") under it is ground. Decks: the ground (with its steps), water as a low wall, kingdom walls, and a box for each building.
-  Buildings in a cave take the back part of the room (`InsideConfig.BuildingDepth`), so the hero walks past in front of them,
-  as the people do. `Box = { Key, Center, Size, Kind }`; keys are stable so that only what changed is rebuilt.
-- `Inside.Climbs(state, grid): { Climb }`: where dug cells stand above each other without a floor between: a ladder to climb
-  (the same places as the people's ladders, `CavePaths`). Falling never hurts.
-- `Inside.Doors(state, grid): { Door }`: every way of `GridConfig.Ways` whose two ends are open: a doorway in the cell; walking
-  into it puts the hero in front of the other end. `Door = { Grid, Cell, To: Spot, Name }`. A way to a grid that is not open
-  yet is a shut door with the number of people it needs.
-- `Inside.Start(state): (GridId, Vector3)`: in front of the heart.
+The stage's origin is the middle of the root of a golem that stands upright and looks to -Z, so the stage is a body's own
+space times `Scale`. `Inside.Origin(slot)` is that point in the world. `InsideConfig.Floor` is a height in the stage's
+space (under everything). No body part is turned on the stage, and the tests have no CFrame, so the pure API gives places
+(`Vector3`), never CFrames: the host's part stands at `CFrame.new(origin + Inside.Frame(grid))`.
+
+- `Inside.Scale`; `Inside.Frame(grid): Vector3` (where the grid's body part stands); `Inside.PartFrames(): { [R15 part]: Vector3 }`
+  (all 15, to build the host: anchored unseen parts, `BodyScale = Scale` on the host; then `Grid.Look(host, grid, cell)`
+  is `Inside.Place`); `Inside.Origin(slot): Vector3`.
+- `Inside.Place(grid, cell): Vector3` (middle of the cell's floor), `Inside.CellAt(grid, position): cell?` (seen from the
+  front in a cave, from above on a deck), `Inside.GridAt(position): GridId?` (in a cave's room, or up to `InsideConfig.Sky`
+  over a deck), `Inside.Room(grid): (low: Vector3, high: Vector3)` (a cave's room; the box of a deck).
+- `Inside.Solids(state, grid): { Box }`: what a body can't pass. `Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string }`,
+  never turned. A key holds the block's cells, so the same key is always the same block: keep those whose key is still there,
+  build the new ones, drop the rest. Rock, water and walls are covered in squares of `InsideConfig.Chunk` cells, so a stroke
+  changes a handful of blocks.
+  - Caves, kinds "Rock" (the full depth of `Grid.Room`), "Platform" (a floor "2" over open space: `InsideConfig.Platform`
+    thick, under its cell; with a hole where a ladder comes up through it), "Building" (its cells, over the back
+    `InsideConfig.BuildingDepth` share of the room, so the hero walks past in front, as the people do), "Back", "Side",
+    "Bottom", "Roof", and "Front": the unseen wall at the open side. A dug cell with rock, a platform or the bottom under it
+    is ground.
+  - Decks, kinds "Ground" (one block per terrace or few; a terrace's block goes down to the next, so its edge is a cliff),
+    "Hill" (layers `InsideConfig.HillStep` thick: steps of whole cells, at most 1 stud off `Inside.Place`, at most 6.2
+    studs from cell to cell, which a hero hops), "Water" (a low wall), "Wall" (kingdom walls), "Building" (one block; the
+    road through a gatehouse stays free), and "Rim": an unseen rail round the deck and over the cells without ground, so
+    that nobody falls off. Ground, hills and rim never change.
+- `Inside.Climbs(state, grid): { Climb }`, `Climb = { Key, Grid, Kind: "Ladder" | "Terrace", Cell, Top, Center, Size }`:
+  a block to fill with trusses. "Ladder": in a cave, found as the people's ladders are (`Walks`): where ground lies two
+  cells or more over other ground and no walk or hop joins them, and up through a floor where there is no other way. It
+  stands on the ground of `Cell`, is a cell wide, reaches the floor of `Top`, and stands where the people's ladder is drawn
+  (`InsideConfig.LadderOut` before the middle of the room); one gets off onto every ledge beside it. The hero does not
+  jump over the mouth of a shaft as the people do, so now and then there is one ladder more. "Terrace": on a deck, where a
+  road goes over the edge of a terrace and on below, against the cliff. Falling never hurts.
+- `Inside.Doors(state, grid): { Door }`: both ends of every way of `GridConfig.Ways` that touches the grid.
+  `Door = { Key, Grid, Cell, To: Spot, Name, Open, People, Center, Size, Arrive }`: a hero who walks into the block
+  (`Center`, `Size`) of a door that is `Open` stands at `Arrive` in `To.Grid` next: before the other end, outside its block.
+  In a cave the doorway is at the back wall of the cell (`InsideConfig.Door.Deep`); on a deck it is the whole cell, and one
+  arrives on the cell beside it. A door is not `Open` while one of its two grids is not: then it is a shut door that says
+  `Name` and the `People` it waits for.
+- `Inside.Start(state): (GridId, Vector3)`: on the ground under the heart, `InsideConfig.StartOut` before it.
 
 ## Coming and going (server `InsideService`; remotes in RemoteConfig)
 
@@ -105,3 +131,30 @@ hollow when the kingdom is seen from outside, so that others can see who lives i
 1. Space, coming and going, ground, doors, hero look: the player can run through the caves and the decks they have.
 2. Planning from there (walk view marking and placing; plan view).
 3. Stand-in golem, hero figure in the heart, visiting a friend's inside.
+
+## Step 1 as built (behind `InsideConfig.Enabled`, false until a run in Studio)
+
+- **Switch**: `InsideConfig.Enabled`. Off: nothing below runs; key I and the Inside key are the old camera on the chest.
+  On: `CityController.GoInside` (key I, the Inside key, gamepad X, the chest pin) asks `InsideController.Toggle()`.
+- **Remotes**: `InsideEnter`, `InsideLeave`, `InsideReady` (to the server, no arguments, rate limited) and `InsideState`
+  (`{ Inside, Slot, Hero }`, to the player).
+- **Rules** (`Shared/InsideRules`, pure): who may go in (`Refusal`), one stage slot per player, lowest free first, and
+  the steps of a visit: Held at the start until `InsideReady` or `ReadySeconds`, then Free, until Leave.
+- **Server**: `InsideService` keeps the book. `BodyService:BecomeHero(player, start)` seats a stand-in
+  (`World/Sleeper`: the whole seated golem, eyes shut, the player's name over it; it carries the tag `TownHost`, `TownId`
+  and `BodyScale`, so every client draws the town on it), takes the stone off the body, holds it at scale 1
+  (`HoldScale(…, true)` before the teleport), dresses it (`Shared/HeroLook`) and puts it at `Inside.Start`, anchored.
+  `BecomeGolem(player)` undoes all of it and stands the golem where it sat, held until the island has streamed back in.
+  While inside, `BodyService:GetHost` gives the stand-in, `Sample` reads sun, rain and cold there with speed, impact and
+  water 0, and `Teleport` or `SetFighting(true)` by any service bring the player out first. A hero who dies wakes as
+  the golem where it sat. Falling below `InsideConfig.Floor` puts the hero back at the start.
+- **Client**: `InsideController` (`IsInside`, `Host`, `Grid`, `View`, `SetView`, `SetPainting`, `Toggle`, `Changed`),
+  `Inside/Stage` (the host: attribute `Stage = true`, `BodyScale = Inside.Scale`), `Inside/Ground` (unseen parts by
+  `Shared/InsideGround`: only what is new is made; `workspace:SetAttribute("ShowInsideGround", true)` before going in
+  shows them), `Inside/InsideHud` (the keys "Back outside" and "From above" / "On foot"; key H changes the view).
+  `TownStore.HostOf(own id)` and `MyHost()` give the stage while inside.
+- **Views**: "Foot" is Roblox's own camera on the hero. "Above" is `Shared/InsideCamera`: 55 degrees down over a floor
+  (decks, and caverns when they come); a wall of rooms (the caves of today) is looked at from before its open side.
+  Drag, WASD or one finger slide; Q, E, the right mouse button or two fingers turn; wheel or pinch zoom.
+- **Not yet**: planning from inside (step 2), the hero figure in the heart, rock that fades before the camera, the
+  light of the caves on the stage.

@@ -31,6 +31,7 @@ local CameraController = { Priority = 35 }
 local STEP_NAME = "TownCamera"
 local player = Players.LocalPlayer :: Player
 local townStore: any = nil
+local hero: any = nil -- InsideController: while the player walks inside as a hero, the camera is an ordinary one
 
 -- How the camera should stand
 type Aim = {
@@ -354,7 +355,7 @@ end
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
-	if character == nil or root == nil or district ~= nil or leaving then
+	if character == nil or root == nil or district ~= nil or leaving or (hero and hero.IsInside()) then
 		lastRoot = nil
 		return
 	end
@@ -422,6 +423,10 @@ local function stepWalking(camera: Camera, dt: number)
 	local character = player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if character == nil or humanoid == nil or character:GetAttribute("BodyScale") == nil then
+		return
+	end
+	if hero and hero.IsInside() then
+		bodyScale = nil -- the golem's distance again, at once, when the player comes out
 		return
 	end
 	local scale, time = Body.Scale(character), os.clock()
@@ -709,6 +714,7 @@ end
 
 function CameraController:Init(controllers: { [string]: any })
 	townStore = controllers.TownStore
+	hero = controllers.InsideController
 end
 
 function CameraController:Start()

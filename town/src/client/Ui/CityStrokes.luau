@@ -54,6 +54,7 @@ local MAX_CALLS = (paint.MaxCalls or CityUiConfig.PaintCalls) - 1 -- one to spar
 local MAX_CELLS = math.min(CityUiConfig.BatchCells, SendConfig.PaintMostCells)
 local MOST_MARKS = TownConfig.Kingdom.Digging.MostMarks
 local AGAIN_SECONDS = 0.6
+local FILL_PASSES = TownConfig.Kingdom.FillPasses
 type Marks = { [GridId]: { number } }
 
 -- The tool that puts something back
@@ -231,10 +232,27 @@ function CityStrokes.new(actions: Actions)
 		local from, id = #stroke.Cells, stroke.Grid
 		local look = seen(state, id)
 		local room = if stroke.Tool == "Dig" then MOST_MARKS - countMarks() else math.huge
+		local left: { number } = {}
 		for _, cell in cells do
 			if take(stroke, cell, look, room) then
 				room -= 1
+			else
+				table.insert(left, cell)
 			end
+		end
+		-- Rock that would have walled something in (Grid.CanPaint) may come once the cells behind it are rock: the rest
+		-- again from the other end, as KingdomSim.Paint does it
+		for _ = 1, if stroke.Tool == "Fill" and not stroke.Stopped then FILL_PASSES else 0 do
+			local still: { number } = {}
+			for index = #left, 1, -1 do
+				if not take(stroke, left[index], look, room) then
+					table.insert(still, left[index])
+				end
+			end
+			if #still == #left then
+				break
+			end
+			left = still
 		end
 		local count = #stroke.Cells - from
 		if count > 0 then
@@ -322,12 +340,15 @@ function CityStrokes.new(actions: Actions)
 		return DECK_TOOL[before]
 	end
 
-	local function reverse(stroke: Stroke, state: State): number
-		local count = 0
+	-- Returns how many cells changed, and why the first of the others could not.
+	local function reverse(stroke: Stroke, state: State): (number, string?)
+		local count, reason = 0, nil :: string?
 		local run: { number }, tool: Tool? = {}, nil
 		local function flush()
 			if tool and #run > 0 then
-				count += apply(fresh(stroke.Grid, tool), run, state)
+				local back = fresh(stroke.Grid, tool)
+				count += apply(back, run, state)
+				reason = reason or back.Reason
 			end
 			run = {}
 		end
@@ -340,7 +361,7 @@ function CityStrokes.new(actions: Actions)
 			table.insert(run, stroke.Cells[index])
 		end
 		flush()
-		return count
+		return count, reason
 	end
 
 	-- Drops a stroke that was never meant, such as the first finger of a pinch.
@@ -352,46 +373,55 @@ function CityStrokes.new(actions: Actions)
 		end
 	end
 
-	local function top(list: { Stroke }, id: GridId): Stroke?
-		local last = list[#list]
-		return if last and last.Grid == id then last else nil
+	-- The last stroke on a grid: every part of the golem has its own order.
+	local function lastOn(list: { Stroke }, id: GridId): number?
+		for index = #list, 1, -1 do
+			if list[index].Grid == id then
+				return index
+			end
+		end
+		return nil
 	end
 
 	function strokes.CanUndo(id: GridId): boolean
-		return top(undo, id) ~= nil
+		return lastOn(undo, id) ~= nil
 	end
 
 	function strokes.CanRedo(id: GridId): boolean
-		return top(redo, id) ~= nil
+		return lastOn(redo, id) ~= nil
 	end
 
-	-- Takes back the last stroke that anything is left of; what buildings stand on stays. Returns how many cells changed.
-	function strokes.Undo(id: GridId, state: State): number
+	-- Takes back the last stroke on a grid, and only that one: never an older one in its place. What buildings stand on
+	-- stays, and so does what keeps the way to them open. Returns how many cells changed, and why the first of the others
+	-- could not.
+	function strokes.Undo(id: GridId, state: State): (number, string?)
 		strokes.End()
-		while strokes.CanUndo(id) do
-			local stroke = table.remove(undo) :: Stroke
-			local count = reverse(stroke, state)
-			if count > 0 then
-				table.insert(redo, stroke)
-				return count
-			end
+		local index = lastOn(undo, id)
+		if index == nil then
+			return 0, nil
 		end
-		return 0
+		local stroke = table.remove(undo, index) :: Stroke
+		local count, reason = reverse(stroke, state)
+		if count > 0 then
+			table.insert(redo, stroke)
+		end
+		return count, reason
 	end
 
-	-- Does again what was taken back last.
+	-- Does again what was taken back last on a grid.
 	function strokes.Redo(id: GridId, state: State): number
 		strokes.End()
-		while strokes.CanRedo(id) do
-			local stroke = table.remove(redo) :: Stroke
-			local again = fresh(id, stroke.Tool)
-			local count = apply(again, stroke.Cells, state)
-			if count > 0 then
-				table.insert(undo, again)
-				return count
-			end
+		local index = lastOn(redo, id)
+		if index == nil then
+			return 0
 		end
-		return 0
+		local stroke = table.remove(redo, index) :: Stroke
+		local again = fresh(id, stroke.Tool)
+		local count = apply(again, stroke.Cells, state)
+		if count > 0 then
+			table.insert(undo, again)
+		end
+		return count
 	end
 
 	-- The server ------------------------------------------------------------------------------------

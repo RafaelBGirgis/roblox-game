@@ -22,7 +22,7 @@ local Digging = {}
 
 local caves: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind == "Cave" then
+	if GridConfig.Grids[id].Kind ~= "Deck" then -- caves, or caverns (CAVERNS.md)
 		table.insert(caves, id)
 	end
 end
@@ -33,6 +33,9 @@ local heartColumn, heartRow = (heart.Left + heart.Right) / 2, (heart.Bottom + he
 -- How much longer a cell takes than one of plain rock beside the heart: the way there is long, and rock differs (INNER.md)
 local function toil(townId: number, grid: GridId, cell: number): number
 	local rock = Inner.Toil(townId, grid, cell)
+	if GridConfig.Caverns then
+		rock *= DIG.Cavern
+	end
 	if grid ~= heart.Grid then
 		return DIG.Limb * rock
 	end
@@ -223,7 +226,7 @@ local function open(state: KingdomState, grid: GridId, cells: { number }, most: 
 			elseif #dug >= most then
 				return dug, cell
 			else
-				land.Cells = Grid.Set(land.Cells, cell, Grid.Leaves("Dig"))
+				land.Cells = Grid.Set(land.Cells, cell, Grid.Leaves("Dig", grid))
 				table.insert(dug, cell)
 			end
 		end
@@ -281,7 +284,8 @@ local function finish(state: KingdomState, grid: GridId, dug: { number }, events
 				table.insert(free, cell)
 			end
 		end
-		opened = open(state, grid, free, math.huge)
+		-- A cavern's chamber is a floor: nothing stands on the rock that goes, so all of it opens
+		opened = open(state, grid, if Grid.Shape(grid).Cavern then also else free, math.huge)
 	end
 	if #opened > 0 then
 		local fallen: { [number]: boolean } = {}
@@ -293,6 +297,17 @@ local function finish(state: KingdomState, grid: GridId, dug: { number }, events
 		table.insert(events, { Kind = "Painted", Grid = grid, Cells = opened, Id = "Dig" })
 		for _, cell in opened do
 			unearth(state, grid, cell, events)
+		end
+	end
+	-- In a cavern a spring that has been found fills its cells with water as they open
+	if Grid.Shape(grid).Cavern then
+		local land = state.Land[grid]
+		for _, cells in { dug, opened } do
+			for _, cell in cells do
+				if Grid.IsFed(state, grid, cell) and string.sub(land.Cells, cell, cell) == "." then
+					land.Cells = Grid.Set(land.Cells, cell, "w")
+				end
+			end
 		end
 	end
 end

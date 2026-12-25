@@ -8,6 +8,7 @@ local CampConfig = require(Shared.Config.Deep.Camp)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local MeshKit = require(Shared.MeshKit)
 
 local DeepModels = require(script.Parent.Parent.DeepModels)
 
@@ -16,6 +17,7 @@ type Quality = DeepModels.Quality
 type Put = (pieces: { Piece }, base: CFrame, parent: Instance) -> { BasePart }
 
 local box, egg, drum, piece, turn = DeepModels.Box, DeepModels.Egg, DeepModels.Drum, DeepModels.Piece, DeepModels.Turn
+local mesh = DeepModels.Mesh
 local shade = DeepModels.Shade
 local rgb = Color3.fromRGB
 
@@ -34,17 +36,8 @@ local shelfFrame = CFrame.identity
 
 -- Folk --------------------------------------------------------------------------------------------------------------
 
--- About 7 studs tall, facing -Z: a round body under a big head, and the tool of the trade.
-function Camp.Folk(key: string): { Piece }
-	local folk: CampConfig.Folk? = nil
-	for _, one in CampConfig.Folk do
-		if one.Key == key then
-			folk = one
-		end
-	end
-	if folk == nil then
-		return {}
-	end
+local function folkPlain(folk: CampConfig.Folk): { Piece }
+	local key = folk.Key
 	local coat, hat, skin = folk.Coat, folk.Hat, CampConfig.Skin
 	local list: { Piece } = {
 		box(-0.9, 0.4, -0.2, 1.3, 0.8, 1.9, DARK_WOOD),
@@ -95,6 +88,75 @@ function Camp.Folk(key: string): { Piece }
 		})
 	end
 	return list
+end
+
+-- Sculpted: a round coat on two boots and a big head with a nose; coat, skin and hat take their colours from the config.
+local function folkSculpted(folk: CampConfig.Folk): { Piece }
+	local key = folk.Key
+	local coat, hat, skin = folk.Coat, folk.Hat, CampConfig.Skin
+	local sleeve = shade(coat, 0.12)
+	local list: { Piece } = {
+		mesh("CampFolkBody", 0, 0, 0, coat),
+		mesh("CampFolkHead", 0, 5, -0.1, skin, { Role = "Sway" }),
+		piece("Ball", -0.7, 5.2, -1.5, Vector3.one * 0.62, DARK),
+		piece("Ball", 0.7, 5.2, -1.5, Vector3.one * 0.62, DARK),
+		egg(-2.2, 2.9, -0.2, 1, 2.6, 1.1, sleeve, { Role = "Sway", Turn = turn(0, 0, -14) }),
+		piece("Ball", 0, 10.4, 0, Vector3.one * 0.7, CampConfig.Spark, { Neon = true, Role = "Float" }),
+	}
+	local function add(more: { Piece })
+		table.move(more, 1, #more, #list + 1, list)
+	end
+	if key == "Smith" then
+		add({
+			-- A flat cap, an apron, and the hammer over the shoulder
+			mesh("CampCap", 0, 5, -0.1, hat),
+			egg(0, 2.3, -1.5, 2.5, 2.7, 0.9, rgb(92, 70, 56)),
+			egg(2.2, 3.4, -0.4, 1, 2.6, 1.1, sleeve, { Turn = turn(-50, 0, 14) }),
+			mesh("CampHammer", 2.7, 2.9, -1.7, nil, { Scale = 0.42, Turn = turn(24, 0, -6) }),
+		})
+	elseif key == "Keeper" then
+		add({
+			-- A helmet with a lamp, a scarf, and a lantern on a pole
+			mesh("CampHelmet", 0, 5, -0.1, hat),
+			piece("Ball", 0, 6.6, -1.9, Vector3.one * 0.8, LAMP, { Neon = true }),
+			drum(0, 3.95, -0.1, 1.55, 0.6, rgb(214, 98, 74)),
+			egg(0.5, 3.2, -1.5, 0.8, 1.5, 0.5, rgb(214, 98, 74), { Turn = turn(0, 0, 12) }),
+			egg(2.2, 2.9, -0.2, 1, 2.6, 1.1, sleeve, { Role = "Sway", Turn = turn(0, 0, 14) }),
+			mesh("CampLantern", 3, 0, -0.4, nil, { Scale = 0.5, Turn = turn(0, 90, 0) }),
+			piece("Ball", 3, 6.4, -2.4, Vector3.one * 1.5, LAMP, { Neon = true, Role = "Sway" }),
+		})
+	else
+		add({
+			-- A tall soft hat (a sack, upside down), an apron, and a ladle
+			mesh("CampSack", 0, 8.1, -0.1, hat, {
+				Scale = Vector3.new(0.42, 0.36, 0.42),
+				Turn = turn(180, 0, 0),
+				Role = "Sway",
+			}),
+			egg(0, 2.3, -1.5, 2.4, 2.7, 0.9, hat),
+			egg(2.2, 3.3, -0.5, 1, 2.6, 1.1, sleeve, { Role = "Sway", Turn = turn(-35, 0, 14) }),
+			drum(2.6, 4.6, -1.4, 0.2, 3.4, WOOD, { Turn = turn(-25, 0, 0) }),
+			egg(2.6, 6.2, -0.7, 1.3, 0.8, 1.3, IRON),
+		})
+	end
+	return list
+end
+
+-- About 7 studs tall, facing -Z: a round body under a big head, and the tool of the trade.
+function Camp.Folk(key: string): { Piece }
+	local folk: CampConfig.Folk? = nil
+	for _, one in CampConfig.Folk do
+		if one.Key == key then
+			folk = one
+		end
+	end
+	if folk == nil then
+		return {}
+	end
+	if not MeshKit.Has("CampFolkBody") then
+		return folkPlain(folk)
+	end
+	return folkSculpted(folk)
 end
 
 -- The shelf ---------------------------------------------------------------------------------------------------------
@@ -181,7 +243,7 @@ end
 
 -- Things around ---------------------------------------------------------------------------------------------------
 
-local function pot(): { Piece }
+local function potPlain(): { Piece }
 	return {
 		box(-2.4, 4, 0, 0.4, 8.6, 0.4, DARK_WOOD, { Turn = turn(0, 0, -17) }),
 		box(2.4, 4, 0, 0.4, 8.6, 0.4, DARK_WOOD, { Turn = turn(0, 0, 17) }),
@@ -192,7 +254,28 @@ local function pot(): { Piece }
 	}
 end
 
+-- The cook's pot hangs from three poles over a little fire of its own.
+local function pot(): { Piece }
+	if not MeshKit.Has("CampPot") then
+		return potPlain()
+	end
+	return {
+		mesh("CampPot", 0, 0, 0),
+		drum(0, 4.15, 0, 1.85, 0.3, rgb(206, 150, 70), { Neon = true }),
+		egg(0, 1, 0, 1.6, 1.5, 1.6, rgb(255, 150, 70), { Neon = true, Role = "Fire" }),
+		piece("Ball", 0.4, 7, 0, Vector3.one * 1.6, rgb(240, 236, 226), { Clear = 0.6, Role = "Float" }),
+	}
+end
+
 local function bedroll(color: Color3): { Piece }
+	if MeshKit.Has("CampSack") then
+		-- A blanket with somebody's shape still in it, and a pillow: the sack, pressed flat
+		return {
+			mesh("CampSack", 0, 0, 0.4, color, { Scale = Vector3.new(0.58, 0.16, 1.05) }),
+			piece("Cylinder", 0, 1.1, 4.8, Vector3.new(4.6, 2.2, 2.2), shade(color, -0.2)),
+			mesh("CampSack", 0, 0.3, -3.6, rgb(236, 228, 208), { Scale = Vector3.new(0.42, 0.16, 0.26) }),
+		}
+	end
 	return {
 		box(0, 0.4, 0, 4.4, 0.8, 9, color),
 		piece("Cylinder", 0, 1.2, 4.6, Vector3.new(4.6, 2.2, 2.2), shade(color, -0.2)),
@@ -209,6 +292,16 @@ local function stores(): { Piece }
 	end
 	table.insert(list, box(0.4, 2.4, -5.6, 5, 4.8, 5, shade(WOOD, 0.12), { Turn = turn(0, 18, 0) }))
 	table.insert(list, box(0.4, 2.4, -5.6, 5.3, 0.7, 5.3, DARK_WOOD, { Turn = turn(0, 18, 0) }))
+	if MeshKit.Has("CampSack") then
+		-- Sacks of meal: one on the crate, one slumped beside it
+		table.insert(
+			list,
+			mesh("CampSack", 0.8, 4.7, -5.4, rgb(226, 204, 160), { Scale = 0.56, Turn = turn(0, -24, 0) })
+		)
+		table.insert(list, mesh("CampSack", 5.6, 0, -3.4, rgb(206, 170, 120), { Scale = 0.7, Turn = turn(0, 70, 0) }))
+		table.insert(list, piece("Ball", 0.8, 10.2, -5.4, Vector3.one * 1.3, LAMP, { Neon = true, Role = "Pulse" }))
+		return list
+	end
 	table.insert(list, box(0.8, 6.4, -5.4, 3.4, 3.2, 3.4, WOOD, { Turn = turn(0, -24, 0) }))
 	table.insert(list, piece("Ball", 0.8, 8.6, -5.4, Vector3.one * 1.6, LAMP, { Neon = true, Role = "Pulse" }))
 	return list
@@ -216,6 +309,19 @@ end
 
 -- Rails along Z, with a tub of ore on them.
 local function cart(): { Piece }
+	if MeshKit.Has("CampCart") then
+		local sculpted: { Piece } = {
+			box(-2.6, 0.5, 0, 0.6, 0.6, 34, IRON),
+			box(2.6, 0.5, 0, 0.6, 0.6, 34, IRON),
+			mesh("CampCart", 0, 0, -4),
+			piece("Ball", 1, 7.2, -5.4, Vector3.one * 1.4, rgb(255, 170, 90), { Neon = true, Role = "Pulse" }),
+			box(0, 0.7, 16.6, 6.6, 1.4, 1, DARK_WOOD),
+		}
+		for _, z in { -11, 0, 11 } do
+			table.insert(sculpted, box(0, 0.2, z, 8, 0.4, 1.6, DARK_WOOD))
+		end
+		return sculpted
+	end
 	local list: { Piece } = {
 		box(-2.6, 0.5, 0, 0.6, 0.6, 34, IRON),
 		box(2.6, 0.5, 0, 0.6, 0.6, 34, IRON),

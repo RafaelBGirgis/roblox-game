@@ -60,7 +60,9 @@ return function(h)
 				if to == id and Grid.Reached(state)[from] then
 					local goal = Grid.Cell(from, way["Column" .. side[1]], way["Row" .. side[1]])
 					local deck = GridConfig.Grids[from].Kind == "Deck"
-					local tool = if deck then "Road" else "Dig"
+					local cavern = Grid.Shape(from).Cavern
+					-- "Cavern": dig the rock on the way, then lay the road (paintWay)
+					local tool = if cavern then "Cavern" elseif deck then "Road" else "Dig"
 					local owner = Grid.Owner(from, state.Buildings)
 					local back = { [goal] = 0 }
 					local queue, head = { goal }, 1
@@ -94,6 +96,14 @@ return function(h)
 								local ok
 								if deck then
 									ok = Grid.Walkable(state, from, next) or Grid.CanPaint(state, from, next, "Road")
+								elseif cavern then
+									local ground = string.sub(state.Land[from].Cells, next, next)
+									ok = Grid.Walkable(state, from, next)
+										or (
+											owner[next] == nil
+											and not Grid.IsHeart(from, next)
+											and (ground == "0" or ground == "." or ground == "w")
+										)
 								else
 									local over = y < GridConfig.Grids[from].Rows and owner[Grid.Cell(from, x, y + 1)]
 									ok = Grid.Walkable(state, from, next) or not over or CityConfig[over.Kind].Decor
@@ -109,6 +119,29 @@ return function(h)
 			end
 		end
 		return nil
+	end
+
+	-- Lays a timber floor over the pools among these cells of a cavern: a spring was in the way
+	local function dry(state, id, cells)
+		local wet = {}
+		for _, cell in cells do
+			if string.sub(state.Land[id].Cells, cell, cell) == "w" then
+				table.insert(wet, cell)
+			end
+		end
+		if #wet > 0 then
+			KingdomSim.Paint(state, id, wet, "Floor")
+		end
+	end
+
+	-- Paints what joinCells found. In a cavern: marks the rock on the way, and lays the road where the floor is open.
+	local function paintWay(state, id, cells, tool)
+		if tool ~= "Cavern" then
+			return KingdomSim.Paint(state, id, cells, tool)
+		end
+		local marked = KingdomSim.Paint(state, id, cells, "Dig")
+		dry(state, id, cells)
+		return marked + KingdomSim.Paint(state, id, cells, "Road")
 	end
 
 	-- `lazy`: looks at the town every half minute, never fetches anything by hand, never mends. `jumpEvery`/`jump`: hard landings.
@@ -177,7 +210,7 @@ return function(h)
 				if
 					spare
 					and (only == nil or only == b.Grid)
-					and (CityConfig[kind].Place ~= "Cave" or GridConfig.Grids[b.Grid].Kind == "Cave")
+					and (CityConfig[kind].Place ~= "Cave" or GridConfig.Grids[b.Grid].Kind ~= "Deck")
 					and (CityConfig[kind].Place ~= "Deck" or GridConfig.Grids[b.Grid].Kind == "Deck")
 				then
 					local index = table.find(state.Buildings, b)
@@ -357,10 +390,11 @@ return function(h)
 			local best
 			for _, id in Grid.Ids do
 				if state.Open[id] and Grid.Reached(state)[id] and not rooms[id] and (only == nil or only == id) then
-					local plot, turn, cells = Grid.FindRoom(state, id, kind)
+					local plot, turn, cells, rock = Grid.FindRoom(state, id, kind)
 					-- Rich rock is for mines; daylight is for fields
 					local deck = GridConfig.Grids[id].Kind == "Deck"
 					local cost = #cells
+						+ (if rock then #rock * 2 else 0)
 						+ (if deck and config.Place ~= "Deck" and kind ~= "House" then 25 else 0)
 						+ (if not deck and kind == "House" and state.MostPeople > 12 then 30 else 0)
 						- (KingdomSim.Bonus(kind, id) - 1) * 40
@@ -373,7 +407,7 @@ return function(h)
 								else 0
 						)
 					if plot and (best == nil or cost < best[5]) then
-						best = { id, plot, turn, cells, cost, deck }
+						best = { id, plot, turn, cells, cost, deck, rock }
 					end
 				end
 			end
@@ -424,8 +458,17 @@ return function(h)
 				log.NoRoom = (log.NoRoom or 0) + 1
 				return nil, true
 			end
-			local id, plot, turn, cells, _, deck = table.unpack(best)
-			if #cells > 0 then
+			local id, plot, turn, cells, _, deck, rock = table.unpack(best, 1, 7)
+			if rock then
+				-- A cavern: the rock goes first, then the road is laid and the house built (see `rooms` in wishes)
+				if #rock > 0 then
+					KingdomSim.Paint(state, id, rock, "Dig")
+					rooms[id] =
+						{ Kind = kind, Plot = plot, Turn = turn, Cells = rock, Roads = cells, Since = state.Clock }
+					return 4 + #rock * 0.25
+				end
+				KingdomSim.Paint(state, id, cells, "Road")
+			elseif #cells > 0 then
 				KingdomSim.Paint(state, id, cells, if deck then "Road" else "Dig")
 				if not deck then
 					rooms[id] = { Kind = kind, Plot = plot, Turn = turn, Cells = cells, Since = state.Clock }
@@ -494,6 +537,17 @@ return function(h)
 			end
 			for id, room in rooms do
 				local done, reason = false, nil
+				if room.Roads then
+					-- A cavern: once all of it is dug, timber over any pool, then the road to the door
+					local open = true
+					for _, cell in room.Cells do
+						open = open and string.sub(state.Land[id].Cells, cell, cell) ~= "0"
+					end
+					if open then
+						dry(state, id, room.Cells)
+						KingdomSim.Paint(state, id, room.Roads, "Road")
+					end
+				end
 				if Grid.Fits(state, id, room.Kind, room.Plot, room.Turn) then
 					done, reason = KingdomSim.Build(state, room.Kind, id, room.Plot, room.Turn)
 				end
@@ -649,7 +703,7 @@ return function(h)
 				end
 			elseif goal == "Join" then
 				local cells, id, tool = joinCells(state, argument)
-				if cells and KingdomSim.Paint(state, id, cells, tool) > 0 then
+				if cells and paintWay(state, id, cells, tool) > 0 then
 					return 2 + #cells * 0.25
 				end
 			elseif goal == "Road" then
@@ -740,7 +794,7 @@ return function(h)
 			for _, id in Grid.Ids do
 				local cells, from, tool = joinCells(state, id)
 				if cells and (goal == "Join" or KingdomSim.MarkCount(state) < 40) then
-					if KingdomSim.Paint(state, from, cells, tool) > 0 then
+					if paintWay(state, from, cells, tool) > 0 then
 						return 2 + #cells * 0.25
 					end
 				end
