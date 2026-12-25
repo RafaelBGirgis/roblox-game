@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = Shared.Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
 local HamletRules = require(Shared.HamletRules)
+local RealmConfig = require(Config.RealmConfig)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -158,6 +159,13 @@ for _, discovery in DiscoveryConfig do
 	if at.Y > LEVEL and not discovery.Deed then
 		table.insert(pads, { X = at.X, Z = at.Z, Y = at.Y, Radius = discovery.Radius + 4 } :: RegionConfig.Pad)
 	end
+end
+-- The little kingdoms: their yard, and the way out of the gate
+for _, realm in RealmConfig.Realms do
+	table.insert(
+		pads,
+		{ X = realm.X, Z = realm.Z, Y = realm.Y, Radius = RealmConfig.Room, Blend = 70 } :: RegionConfig.Pad
+	)
 end
 local padsNear: { [number]: { RegionConfig.Pad } } = {}
 for _, pad in pads do

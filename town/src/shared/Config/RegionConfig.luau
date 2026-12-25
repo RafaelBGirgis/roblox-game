@@ -2,6 +2,8 @@
 -- The overworld as numbers: how far the land reaches, its regions, rivers, roads and flat places. Shared/World/Land
 -- computes with it, World/Regions/* build on it. Studs; X goes east, Z goes south, (0, 0) is where new golems wake up.
 -- Battle Isle floats in the north (z -1500), so the land grows to the south.
+local Types = require(script.Parent.Areas.Types)
+
 export type RegionId = "Home" | "Fen" | "Frostcrown" | "Downs" | "Rest" | "Elderwood" | "RedSteps" | "Shallows"
 
 export type Region = {
@@ -143,9 +145,6 @@ RegionConfig.Peaks = {
 	{ X = 850, Z = -290, Radius = 330, Height = 150, Ridge = 0.35 },
 	{ X = -1700, Z = 1930, Radius = 330, Height = 130, Ridge = 0.3 },
 	{ X = 620, Z = 1930, Radius = 300, Height = 105, Ridge = 0.3 },
-	-- Two wooded shoulders in the north of the Waking Meadow. Old Moss sits before the gap between them.
-	{ X = -350, Z = -640, Radius = 250, Height = 125, Ridge = 0.3 },
-	{ X = 240, Z = -610, Radius = 215, Height = 105, Ridge = 0.3 },
 }
 RegionConfig.SnowFrom = 215 -- height of the ground
 RegionConfig.RockSlope = 0.85 -- steeper than this (rise over run) shows bare rock
@@ -220,26 +219,32 @@ RegionConfig.Roads = {
 	{ { -1330, 1400 }, { -1190, 1800 }, { -1010, 2100 }, { -920, 2350 } },
 	{ { 160, 1400 }, { 240, 1700 }, { 260, 2050 }, { 420, 2350 }, { 600, 2620 } },
 	{ { 1380, 1700 }, { 1180, 2060 }, { 860, 2380 }, { 600, 2620 } },
-	-- The Waking Meadow. Straight to Old Moss's feet; from there past the farm and Firefly Hollow to the northern shore
-	{ { 0, -30 }, { 0, -88 } },
-	{ { 0, -72 }, { 92, -92 }, { 118, -190 }, { 128, -300 }, { 60, -470 }, { -30, -690 } },
-	-- Little Yawn, and through it the path to the woodcutters and the one to the giants' table
-	{ { 0, -80 }, { -58, -88 } },
-	{ { -58, -88 }, { -100, -52 }, { -170, -96 } },
-	{ { -170, -96 }, { -262, -200 }, { -252, -350 } },
-	-- To the mine, to the ore and the stone hand, and to the landing stage at the lake
-	{ { -18, 26 }, { -62, 28 } },
-	{ { 250, 60 }, { 286, -70 }, { 320, -200 } },
-	{ { 60, 330 }, { 150, 400 } },
-	-- Up to the old keep
-	{ { -330, 150 }, { -345, 194 } },
 }
 
 -- Flat ground for what stands on it: the middle, the height, and how far it is quite flat. The land blends in around it.
-export type Pad = { X: number, Z: number, Y: number, Radius: number, Blend: number? }
+export type Pad = Types.Pad
 RegionConfig.Pads = {
 	{ X = 0, Z = 0, Y = 0, Radius = 175, Blend = 160 }, -- waking ring, the way down to the Deep
 	{ X = -20, Z = -160, Y = 0, Radius = 120, Blend = 110 }, -- Old Moss and Little Yawn at his feet
 } :: { Pad }
+
+-- Every area has its own say in Config/Areas/<Region>: ground for its sleeper and its village, and its own roads
+for _, area in
+	{
+		require(script.Parent.Areas.Home),
+		require(script.Parent.Areas.Fen),
+		require(script.Parent.Areas.Frostcrown),
+		require(script.Parent.Areas.Downs),
+		require(script.Parent.Areas.Rest),
+		require(script.Parent.Areas.Elderwood),
+		require(script.Parent.Areas.RedSteps),
+		require(script.Parent.Areas.Shallows),
+	} :: { Types.Area }
+do
+	table.move(area.Pads, 1, #area.Pads, #RegionConfig.Pads + 1, RegionConfig.Pads)
+	table.move(area.Peaks, 1, #area.Peaks, #RegionConfig.Peaks + 1, RegionConfig.Peaks)
+	table.move(area.Lakes, 1, #area.Lakes, #RegionConfig.Lakes + 1, RegionConfig.Lakes)
+	table.move(area.Roads, 1, #area.Roads, #RegionConfig.Roads + 1, RegionConfig.Roads)
+end
 
 return RegionConfig

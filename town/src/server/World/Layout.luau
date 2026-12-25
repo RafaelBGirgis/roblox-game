@@ -10,6 +10,7 @@ local DiscoveryConfig = require(Config.DiscoveryConfig)
 local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local IslandConfig = require(Config.IslandConfig)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local RealmConfig = require(Config.RealmConfig)
 local WorldConfig = require(Config.WorldConfig)
 
 local DEED_ROOM = 34 -- clear ground around each step of a deed, or its own radius where that is smaller
@@ -99,6 +100,11 @@ function Layout.IsFree(position: Vector3, radius: number): boolean
 	end
 	for _, gather in WorldConfig.Gathers do
 		if Layout.FlatDistance(position, gather.At) < WorldConfig.GatherRadius + 6 + radius then
+			return false
+		end
+	end
+	for _, realm in RealmConfig.Realms do
+		if Layout.FlatDistance(position, Vector3.new(realm.X, 0, realm.Z)) < RealmConfig.Room + radius then
 			return false
 		end
 	end
