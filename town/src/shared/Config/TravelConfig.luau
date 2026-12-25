@@ -3,7 +3,10 @@
 local rgb = Color3.fromRGB
 
 local TravelConfig = {
-	Gap = 1, -- a golem arrives this far outside the place's own circle, for each unit of its scale: half a body
+	Gap = 3, -- a golem arrives this far outside the place's own circle, for each unit of its scale: half a body is 1
+	-- The camera stands right behind the golem, whose body would hide the place. So it looks past the place, which is then
+	-- this many degrees right of the middle of the screen: beside the arm, and still in view on a phone held upright
+	Aside = 20,
 	-- Two bodies arriving at one place stay this far apart, for each unit of their scales, plus Room
 	BodyShare = 1.1,
 	Room = 4,
