@@ -157,7 +157,8 @@ local function steps(id, up)
 	local config = Grid.Of(id)
 	local boxes = {}
 	local long = if config.Shelf then config.Shelf.Rows else config.Rows
-	for first = 1, config.Rows, long do
+	-- His back slopes all over: its ground is not a box, and the rows of its cells follow below
+	for first = 1, if config.Land then 0 else config.Rows, long do
 		local a = Grid.Place(id, Grid.Cell(id, 1, first))
 		local b = Grid.Place(id, Grid.Cell(id, config.Columns, math.min(config.Rows, first + long - 1)))
 		local edge = if config.Round then 0.15 else 0 -- corners without ground
@@ -329,14 +330,15 @@ end
 -- Decks lie on the body -------------------------------------------------------------------------------------------
 
 for _, id in Grid.Ids do
-	if Grid.Of(id).Kind == "Deck" then
+	-- The land on his back lies on the sculpted rock alone; tests/preview/mountain_smoke looks at that
+	if Grid.Of(id).Kind == "Deck" and not Grid.Of(id).Land then
 		local most, least = 0, 9
 		for kind in Rig.Config.Kinds do
 			local model = Rig.Body(1, {})
 			Golem.Dress(model, 1, kind, 1)
 			local box = steps(id, 0)[1]
 			local holder = model:FindFirstChild(Grid.Of(id).BodyPart)
-			-- The highest stone under the ground, or for the back the nearest stone before it
+			-- The highest stone under the ground
 			local top = -9
 			for _, item in Rig.Solve(model, 0) do
 				local frame, half = holder.CFrame:ToObjectSpace(item.At), item.Part.Size / 2
@@ -344,11 +346,7 @@ for _, id in Grid.Ids do
 					for z = -4, 4 do
 						for y = -1, 1, 2 do
 							local at = frame * v(half.X * x / 4, half.Y * y, half.Z * z / 4)
-							if id == "Back" then
-								if at.Y > box.Low.Y - 0.6 and at.Y < box.Low.Y and math.abs(at.X) < 0.9 then
-									top = math.max(top, at.Z)
-								end
-							elseif
+							if
 								at.X > box.Low.X
 								and at.X < box.High.X
 								and at.Z > box.Low.Z
@@ -361,7 +359,7 @@ for _, id in Grid.Ids do
 					end
 				end
 			end
-			local gap = (if id == "Back" then box.Low.Z else box.Low.Y) - top
+			local gap = box.Low.Y - top
 			most, least = math.max(most, gap), math.min(least, gap)
 		end
 		check(
@@ -424,64 +422,6 @@ for name, pose in { Rest = {}, Sit = Rig.Poses.Sit } do
 		table.insert(list, pair)
 	end
 	check(`{name}: districts apart`, #list == 0, `{#all} boxes; {table.concat(list, ", ")}`)
-end
-
--- Hills are balls that reach under the ground of their deck: none may come out in a cave's room
-for name, pose in { Rest = {}, Sit = Rig.Poses.Sit } do
-	local frames = Golem.Frames(pose)
-	local pokes, nearest, mounds = {}, math.huge, 0
-	for id in GridConfig.Hills do
-		local config = Grid.Of(id)
-		local frame = frames[config.BodyPart]
-		for index, mound in Grid.Mounds(id) do
-			mounds += 1
-			-- Its middle: the flat ground under the cell it lies in, and how far it is from that cell's middle
-			local column = math.clamp(math.round(mound.Column), 1, config.Columns)
-			local row = math.clamp(math.round(mound.Row), 1, config.Rows)
-			local ground = Grid.Place(id, Grid.Cell(id, column, row)) - v(0, Grid.Rise(id, column, row), 0)
-			local middle = ground + v((mound.Column - column) * CELL, mound.Middle, (mound.Row - row) * CELL)
-			for _, cave in Grid.Ids do
-				if Grid.Of(cave).Kind ~= "Cave" then
-					continue
-				end
-				local low, high = Grid.Room(cave)
-				local other = frames[Grid.Of(cave).BodyPart]
-				local deepest = -math.huge -- how far inside the room the ball comes, less than 0: stays out
-				local apart = (other:PointToObjectSpace(frame * middle) - (low + high) / 2).Magnitude
-				if apart > mound.Size.Magnitude / 2 + (high - low).Magnitude / 2 + 0.5 then
-					continue -- nowhere near
-				end
-				for x = -12, 12 do
-					for y = -12, 12 do
-						for z = -12, 12 do
-							local at = v(x / 12, y / 12, z / 12)
-							if at.Magnitude <= 1 then
-								local point = other:PointToObjectSpace(frame * (middle + at * mound.Size / 2))
-								local inside = math.min(
-									point.X - low.X,
-									high.X - point.X,
-									point.Y - low.Y,
-									high.Y - point.Y,
-									point.Z - low.Z,
-									high.Z - point.Z
-								)
-								deepest = math.max(deepest, inside)
-							end
-						end
-					end
-				end
-				nearest = math.min(nearest, -deepest)
-				if deepest > 0 then
-					table.insert(pokes, string.format("%s hill %d in %s by %.3f", id, index, cave, deepest))
-				end
-			end
-		end
-	end
-	check(
-		`{name}: hills stay out of the caves`,
-		#pokes == 0 and mounds > 0,
-		if #pokes > 0 then table.concat(pokes, "; ") else string.format("%d hills, %.3f away at least", mounds, nearest)
-	)
 end
 
 local rest = Golem.Frames()

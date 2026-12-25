@@ -92,6 +92,7 @@ local bodyScale: number? = nil -- as last seen
 local walkScale = 1 -- glides after it, because a body grows in steps
 local heldUntil = 0 -- the distance is not the player's to change before this
 local lastRoot: Vector3? = nil
+local cameOut = false -- the hero has been inside, and the camera has not been put behind the golem yet
 
 local function hostRoot(host: Model): BasePart?
 	local root = host:FindFirstChild("HumanoidRootPart") or host.PrimaryPart
@@ -427,15 +428,23 @@ end
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
-	if character == nil or root == nil or district ~= nil or leaving or (hero and hero.IsInside()) then
+	if hero and hero.IsInside() then
+		lastRoot, cameOut = nil, true
+		return
+	elseif district ~= nil then
+		cameOut = false -- the next thing he saw was his kingdom
+	end
+	if character == nil or root == nil or district ~= nil or leaving then
 		lastRoot = nil
 		return
 	end
 	local before = lastRoot
 	lastRoot = root.Position
-	if before == nil or (root.Position - before).Magnitude < UiConfig.TeleportStuds then
+	-- Out of the golem is as far as any teleport, and the camera still looks the way it did in there
+	if not cameOut and (before == nil or (root.Position - before).Magnitude < UiConfig.TeleportStuds) then
 		return
 	end
+	cameOut = false
 	local scale = Body.Scale(character)
 	local distance = (fightUnits or walkUnits) * scale
 	local head = root.Position + Vector3.new(0, UiConfig.WalkHeight * scale, 0)

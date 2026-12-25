@@ -43,15 +43,24 @@ for _, id in Grid.Ids do
 		entry.Low, entry.High = vec(low), vec(high)
 	else
 		entry.Steps = {}
-		local long = if config.Shelf then config.Shelf.Rows else config.Rows
-		for first = 1, config.Rows, long do
-			local a = Grid.Place(id, Grid.Cell(id, 1, first))
-			local b = Grid.Place(id, Grid.Cell(id, config.Columns, math.min(config.Rows, first + long - 1)))
-			local half = GridConfig.Cell / 2
-			table.insert(entry.Steps, {
-				Low = { a.X - half, a.Y, math.min(a.Z, b.Z) - half },
-				High = { b.X + half, a.Y, math.max(a.Z, b.Z) + half },
-			})
+		local mountain = GridConfig.Mountains[id]
+		local top = if config.Land and mountain then mountain.Tiers[#mountain.Tiers].Up else 0
+		local wide, deep = config.Columns * GridConfig.Cell / 2, config.Rows * GridConfig.Cell / 2
+		local center = config.Center
+		table.insert(entry.Steps, {
+			Low = { center.X - wide, center.Y, center.Z - deep },
+			High = { center.X + wide, center.Y + top, center.Z + deep },
+		})
+		if mountain then
+			-- The rock under it follows its ground and its rim
+			local rise, land = {}, {}
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				rise[cell] = Grid.Rise(id, column, row)
+				land[cell] = string.sub(Grid.Start(id), cell, cell) ~= "x"
+			end
+			entry.Columns, entry.Rows, entry.Cell, entry.Rise, entry.Land =
+				config.Columns, config.Rows, GridConfig.Cell, rise, land
 		end
 		entry.Round = config.Round == true
 	end
