@@ -29,15 +29,15 @@ class Style:
 
 
 KINDS = {
-    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#c2bbad", "#e6dfd0", "#6e6350", "#5f9a35", "#74b33f", "#97cf55")),
+    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#b8a88a", "#d6c6a4", "#5d4e3a", "#4d8f26", "#64ab2f", "#8bc944")),
     # Big soft lumps, pressed together by hand
-    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#dc8f60", "#f4b888", "#9c5b3c", "#ecc88c", "#f5d89c", "#fce9bc"), 0.7, 0.86),
+    "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#d2814f", "#eaa873", "#8c4d30", "#ecc88c", "#f5d89c", "#fce9bc"), 0.7, 0.86),
     # Broken slabs on top of each other, with snow
-    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#7fa2d0", "#b2cdea", "#4d658e", "#c2d8ec", "#f0f7fc", "#ffffff"), 0.5, 0.72),
+    "Slate": Style(0.46, (0.85, 2.4, 0.85), 0.06, 0.022, 0.05, 0.12, ("#6d94c8", "#9bbce2", "#40587f", "#c2d8ec", "#f0f7fc", "#ffffff"), 0.5, 0.72),
     # Upright columns of dark rock with embers between them
     "Ember": Style(0.36, (1.25, 0.6, 1.25), 0.075, 0.026, 0.055, 0.1, ("#7d6c6e", "#ab9896", "#ff7a26", "#ff9f42", "#b8a49e", "#d4c4bc"), 0.2, 0.93),
     # Large cut faces
-    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#f2a4c8", "#ffd6e9", "#c272b2", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
+    "Crystal": Style(0.50, (1.1, 0.75, 1.1), 0.045, 0.016, 0.06, 0.3, ("#ea90bc", "#fabcda", "#b2609f", "#d9a2f2", "#ffe6f3", "#fff7fc"), 0.4, 0.9),
 }
 STYLE = KINDS["Fieldstone"]
 GLOW = {"Fieldstone": "#ffc45c", "Clay": "#78e2d6", "Slate": "#84d0ff", "Ember": "#ff7630", "Crystal": "#ff8cd2"}  # GolemConfig

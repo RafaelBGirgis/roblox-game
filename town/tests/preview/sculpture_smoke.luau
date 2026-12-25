@@ -59,7 +59,9 @@ for _, set in fs.readDir(FOLDER) do
 			volume += a:Dot(b:Cross(c)) / 6
 		end
 		check(wrong == 0, `{name}: {wrong} triangles without corners`)
-		check(volume > 0, `{name} is seen from outside`)
+		if string.sub(set, 1, 5) == "Golem" then -- closed bodies; cloth, panes and roofs of other sets are open, and have no volume
+			check(volume > 0, `{name} is seen from outside`)
+		end
 		check((high - low - size).Magnitude < 0.001 and (high + low).Magnitude < 0.001, `{name} fills its box`)
 	end
 	print(`{set}: {inSet} triangles`)
