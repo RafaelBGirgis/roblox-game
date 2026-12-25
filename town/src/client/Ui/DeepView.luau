@@ -399,6 +399,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	local notice = Kit.Panel({ Name = "Notice", Radius = 12, Visible = false, Parent = hud })
 	local noticeText = Kit.Label({
 		Name = "Text",
+		Text = "", -- the banner asks whether a line waits underneath
 		Heading = true,
 		TextSize = 15,
 		TextColor3 = Theme.OnColor,
