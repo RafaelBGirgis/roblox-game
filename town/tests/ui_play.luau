@@ -831,11 +831,12 @@ local function playUndo()
 	check(textOn("TownHud", "is finished") ~= nil, "a finished house: the player is told")
 	same(serve(), "", "and nothing else is taken back in its place")
 	check(server.Land[ID].Cells == dug, "least of all the digging")
-	-- The strokes before it: the room is under the house, and the shaft is the only way to it
-	press("KingdomBuild", "^/Undo$")
-	same(serve(), "", "the room stays: the house stands in it")
-	press("KingdomBuild", "^/Undo$")
-	check(textOn("TownHud", "People live behind there") ~= nil, "the shaft stays, and the player hears why")
+	-- As often as the player asks: the house is still the last thing done, so nothing before it is taken back
+	for _ = 1, 3 do
+		press("KingdomBuild", "^/Undo$")
+		same(serve(), "", "the digging around it stays")
+	end
+	check(textOn("TownHud", "is finished") ~= nil, "the player still hears why")
 	same(serve(), "", "no rock comes back")
 	check(server.Land[ID].Cells == dug, "the cave is as the people dug it")
 	check(Grid.Reach(server)[home.Id] ~= nil, "and they still get to the house")

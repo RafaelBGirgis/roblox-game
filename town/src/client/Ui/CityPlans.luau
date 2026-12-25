@@ -966,8 +966,10 @@ function CityPlans.new(actions: Actions)
 				-- The server never took it, or the player removed it since: what was done before it is the last thing
 				plans.Show()
 				return plans.Undo(grid, state)
-			elseif count == 0 and why == WAITS then
-				table.insert(undo, index, entry) -- still the last thing done: the key stays with it
+			elseif count == 0 then
+				-- It still stands, finished or on its way, so it is still the last thing done: the key stays with it and never
+				-- takes the rock back from around it
+				table.insert(undo, index, entry)
 			end
 			done, reason = count > 0, why
 		elseif entry.Type == "Unplan" then
