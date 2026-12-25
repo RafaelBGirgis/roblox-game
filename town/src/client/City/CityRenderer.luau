@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
@@ -138,6 +139,7 @@ type Town = {
 	Replan: boolean,
 	Sculpted: boolean, -- the shell its land was last drawn for
 	Squeeze: number, -- lowered when a plan turned out too dear
+	Relaxed: boolean, -- and tried in full once more, now that everything has been built and its cost is known
 	Parts: number, -- in the world now
 	Stuck: boolean, -- land waits for room that nobody makes
 	Dirty: boolean,
@@ -1142,7 +1144,7 @@ end
 
 local function limitOf(town: Town): number
 	if town.Mine then
-		return LandStyle.Parts[quality]
+		return (if UserInputService.TouchEnabled then LandStyle.Parts else LandStyle.ComputerParts)[quality]
 	end
 	return LandStyle.OtherParts[quality] // (if town.Near then 1 else 2)
 end
@@ -1347,6 +1349,10 @@ local function reconcile(town: Town): boolean
 		return false
 	end
 	town.Restock = not stocked
+	if settled and stocked and town.Squeeze < 1 and not town.Relaxed then
+		town.Squeeze, town.Relaxed, town.Replan = 1, true, true
+		return false
+	end
 	return settled and stocked
 end
 
@@ -1504,7 +1510,7 @@ local function show(town: Town, id: GridId, seen: boolean)
 	end
 	town.Remark = true
 	town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
-	town.Squeeze = 1
+	town.Squeeze, town.Relaxed = 1, false
 end
 
 -- The inside view: the player plans one of the own golem's caves. Only then are limbs and skull open; otherwise, and on
@@ -1591,7 +1597,7 @@ local function look(town: Town, camera: Camera, now: number)
 	if near ~= town.Near then
 		town.Near = near
 		town.Replan, town.Dirty, town.Remove = true, true, true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 end
 
@@ -1850,6 +1856,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Near = false,
 			Replan = true,
 			Squeeze = 1,
+			Relaxed = false,
 			Sculpted = false,
 			Parts = 0,
 			Stuck = false,
@@ -1873,7 +1880,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 	town.Dirty, town.Restock = true, true
 	if #state.Buildings ~= count then
 		town.Replan = true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 	local plan = town.Plan
 	for _, building in state.Buildings do
@@ -1919,7 +1926,7 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 			if gone[list[index].Id] then
 				town.Spots[list[index].Grid] = nil
 				table.remove(list, index)
-				town.Replan, town.Squeeze = true, 1
+				town.Replan, town.Squeeze, town.Relaxed = true, 1, false
 			end
 		end
 		for index, building in list do
@@ -1933,7 +1940,7 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 				if old then
 					town.Spots[old.Grid] = nil
 				end
-				town.Replan, town.Squeeze = true, 1
+				town.Replan, town.Squeeze, town.Relaxed = true, 1, false
 			elseif old and old.Level ~= building.Level then
 				town.Replan = true
 			end
@@ -2123,7 +2130,7 @@ function CityRenderer.SetFocus(id: GridId?)
 	for _, town in towns do
 		if town.Mine then
 			town.Replan, town.Dirty, town.Remove = true, true, true
-			town.Squeeze = 1
+			town.Squeeze, town.Relaxed = 1, false
 		end
 	end
 end
@@ -2136,7 +2143,7 @@ function CityRenderer.SetQuality(name: QualityName)
 	Shade.Set(name, root)
 	for _, town in towns do
 		town.Replan, town.Dirty, town.Relight, town.Remove = true, true, true, true
-		town.Squeeze = 1
+		town.Squeeze, town.Relaxed = 1, false
 	end
 end
 

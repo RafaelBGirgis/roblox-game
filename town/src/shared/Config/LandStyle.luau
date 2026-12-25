@@ -170,6 +170,8 @@ local LandStyle = {
 
 	-- Parts of one golem, land and buildings together. The people have their own share on top (150, 70, 40).
 	Parts = { High = 1350, Medium = 630, Low = 340 } :: { [QualityName]: number },
+	-- And without a touch screen: from 1000 on the parts next to the one being worked on have roofs and walls too
+	ComputerParts = { High = 1350, Medium = 1000, Low = 340 } :: { [QualityName]: number },
 	-- Every other golem, people included
 	OtherParts = { High = 250, Medium = 120, Low = 60 } :: { [QualityName]: number },
 	Rest = 0.03, -- of the parts, kept free for painting
