@@ -30,6 +30,7 @@ export type Set = { [string]: Drawn }
 local Links = {}
 
 local LOOK = LandStyle.Links
+local NOWHERE = Vector3.one * 1e6 -- for a bridge that has yet to find where the head looks
 
 -- Both ends, each on its own body part
 local ENDS: { [string]: Ends } = {}
@@ -46,14 +47,16 @@ local function farEnd(ends: Ends, part: BasePart, far: BasePart, scale: number):
 	return part.CFrame:PointToObjectSpace(far.CFrame:PointToWorldSpace(ends.To * scale)) / scale
 end
 
--- How far the middle of a bridge is pulled up while its far end is away from where it belongs, in body units
-local function liftOf(link: string, level: number, moved: Vector3): number
-	if LinkConfig.Links[link].Look ~= "Bridge" then
+-- How far the middle of a bridge is pulled up while the head is turned aside, in body units. `part` and `far` carry the ends.
+local function liftOf(link: string, level: number, part: BasePart, far: BasePart): number
+	if part == far or LinkConfig.Links[link].Look ~= "Bridge" then
 		return 0
 	end
 	local ends = ENDS[link]
-	local long = (ends.To - ends.From).Magnitude
-	return LinkShapes.Sag(long, level) * LOOK.Lift * math.min(1, moved.Magnitude / (long * LOOK.Taut))
+	local look = part.CFrame:VectorToObjectSpace(far.CFrame.LookVector)
+	local aside = math.abs(math.atan2(look.X, -look.Z))
+	local share = math.min(1, aside / math.rad(LOOK.Aside))
+	return LinkShapes.Sag((ends.To - ends.From).Magnitude, level) * LOOK.Lift * share
 end
 
 -- Where the feet of somebody are who has crossed `share` of a link, starting on `from`: seen from the body part of `from`
@@ -80,11 +83,7 @@ function Links.Walk(
 	if LinkConfig.Links[link].Look == "Bridge" then
 		sag = LinkShapes.Sag(long, level)
 		if near ~= far then
-			local a, b = near, far
-			if from ~= ends.A then
-				a, b = far, near
-			end
-			sag -= liftOf(link, level, farEnd(ends, a, b, scale) - ends.To)
+			sag -= if from == ends.A then liftOf(link, level, near, far) else liftOf(link, level, far, near)
 		end
 	end
 	return LinkShapes.Along(start, goal, share, sag) + Vector3.new(0, LOOK.Top, 0), long
@@ -175,7 +174,7 @@ function Links.Update(
 		end
 		if drawn and drawn.Handle.Scale ~= scale then
 			Kit.SetScale(drawn.Handle, scale)
-			drawn.Aimed, drawn.Long, drawn.Lift = drawn.To, 1, 0
+			drawn.Aimed, drawn.Long, drawn.Lift = NOWHERE, 1, 0
 		end
 		local weld = if drawn then drawn.Handle.Root.Weld else nil
 		if
@@ -202,26 +201,33 @@ local function scaled(at: CFrame, scale: number): CFrame
 	return at.Rotation + at.Position * scale
 end
 
--- How far something at `at` moves when all of a link is drawn out `long` times along `way`, away from its foot, and its
--- middle is pulled up by `lift`
-local function drawnOut(at: Vector3, foot: Vector3, way: Vector3, long: number, lift: number): Vector3
+-- Where a piece is when all of a link is drawn out `long` times along `way`, away from its foot, and its middle is pulled up
+-- by `lift`; and how much longer the piece is then. It leans as the curve does there, or there would be steps. The towers
+-- at the ends stay upright.
+local function drawnOut(spec: Kit.Spec, foot: Vector3, way: Vector3, long: number, lift: number): (CFrame, number)
 	local along, whole = way.Unit, way.Magnitude
-	local far = (at - foot):Dot(along)
+	local far = (spec.At.Position - foot):Dot(along)
+	local out = spec.At + along * (far * (long - 1))
+	if spec.Key and string.find(spec.Key, LinkShapes.Portal, 1, true) then
+		return out, 1
+	end
 	local share = math.clamp(far / whole, 0, 1)
-	return along * (far * (long - 1)) + Vector3.new(0, lift * 4 * share * (1 - share), 0)
+	local up = lift * 4
+	local now = along * long + Vector3.new(0, up * (1 - 2 * share) / whole, 0)
+	local place = out.Position + Vector3.new(0, up * share * (1 - share), 0)
+	return CFrame.new(place) * turn(along, now) * spec.At.Rotation, now.Magnitude
 end
 
 -- Draws a link out or together, every piece by its share: only the parts under its root, which Follow moves itself
 local function stretch(handle: Kit.Handle, foot: Vector3, way: Vector3, long: number, lift: number)
-	local root = handle.Root.Spec.At
-	local rootNow = root + drawnOut(root.Position, foot, way, long, lift)
+	local rootNow = drawnOut(handle.Root.Spec, foot, way, long, lift)
 	local along = way.Unit
 	for _, item in handle.Items do
 		local spec, weld = item.Spec, item.Weld
+		local now, longer = drawnOut(spec, foot, way, long, lift)
 		local own = spec.At:VectorToObjectSpace(along):Abs()
-		item.Part.Size = spec.Size * (Vector3.one + own * (long - 1)) * handle.Scale
+		item.Part.Size = spec.Size * (Vector3.one + own * (longer - 1)) * handle.Scale
 		if item ~= handle.Root and weld then
-			local now = spec.At + drawnOut(spec.At.Position, foot, way, long, lift)
 			weld.C0 = scaled(rootNow:ToObjectSpace(now), handle.Scale)
 		end
 	end
@@ -242,14 +248,15 @@ function Links.Follow(set: Set, scale: number)
 		drawn.Aimed = to
 		local before = drawn.To - ends.From
 		local long = math.clamp((to - ends.From).Magnitude / before.Magnitude, LOOK.LongLeast, LOOK.LongMost)
-		local lift = liftOf(link, drawn.Level, to - drawn.To)
+		local lift = liftOf(link, drawn.Level, drawn.Part, drawn.Far)
 		if math.abs(long - drawn.Long) * before.Magnitude > LOOK.Slack or math.abs(lift - drawn.Lift) > LOOK.Slack then
 			drawn.Long, drawn.Lift = long, lift
 			stretch(drawn.Handle, ends.From, before, long, lift)
 		end
 		local foot = CFrame.new(ends.From * scale)
-		local out = drawnOut(drawn.Handle.Root.Spec.At.Position, ends.From, before, drawn.Long, drawn.Lift)
-		Kit.Nudge(drawn.Handle, foot * turn(before, to - ends.From) * foot:Inverse() * CFrame.new(out * scale))
+		local root = drawn.Handle.Root.Spec
+		local moved = drawnOut(root, ends.From, before, drawn.Long, drawn.Lift) * root.At:Inverse()
+		Kit.Nudge(drawn.Handle, foot * turn(before, to - ends.From) * foot:Inverse() * scaled(moved, scale))
 	end
 end
 

@@ -119,6 +119,9 @@ export type KingdomState = {
 	Links: { [string]: number }?, -- key of LinkConfig.Links → level of a bridge or stairs; one that is not built is missing
 	Expeditions: { Expedition },
 	Heroes: { [string]: number }?, -- key of PartyConfig.Heroes → experience
+	Gear: { [string]: number }?, -- key of GearConfig.Pieces → how often it was found
+	Worn: { [string]: { [string]: string } }?, -- hero → GearConfig.Slot → piece
+	Spoils: { Day: number, Bits: number }?, -- who has left gear on this day of the mine, see Sim/Gear.Find
 	Hurt: { { Kind: string, Count: number, Left: number } }?, -- of a party in the mine: they rest, for Left seconds
 	Trade: Trade,
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing

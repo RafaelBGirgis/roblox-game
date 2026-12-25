@@ -353,6 +353,9 @@ for level = 1, 5 do
 			seen[site.Kind] = true
 			local spot = DeepPlace.ToWorld(level, site.X, site.Z) - center
 			local dx, dz = longest(map, site.X, site.Z)
+			if site.Kind == "RoomShrine" then
+				dx, dz = site.DX, site.DZ
+			end
 			capture(`site{level}_{site.Kind}`, center, config, {
 				Eye = { spot.X + dx * 44, 26, spot.Z + dz * 44 },
 				Look = { spot.X, 9, spot.Z },
@@ -369,6 +372,28 @@ for level = 1, 5 do
 	end
 end
 DeepWorld.Clear()
+
+-- The coffers when they are open, and a rune stone whose runes are out
+do
+	local map = DeepMap.Make(1, 1)
+	local left = {}
+	for index in map.Sites do
+		left[index] = 0
+	end
+	DeepWorld.Enter(1, map, nil, "High", left)
+	local center = DeepPlace.Center(1)
+	for _, site in map.Sites do
+		if string.sub(site.Kind, 1, 4) == "Room" then
+			local spot = DeepPlace.ToWorld(1, site.X, site.Z) - center
+			capture(`open_{site.Kind}`, center, DeepConfig.Levels[1], {
+				Eye = { spot.X + site.DX * 44, 26, spot.Z + site.DZ * 44 },
+				Look = { spot.X, 9, spot.Z },
+				Lantern = { spot.X + site.DX * 24, 24, spot.Z + site.DZ * 24 },
+			})
+		end
+	end
+	DeepWorld.Clear()
+end
 
 -- A party against the guardian of level 1: the real rules, a few seconds in
 do

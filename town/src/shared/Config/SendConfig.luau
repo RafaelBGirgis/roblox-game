@@ -30,6 +30,9 @@ local Keys: { [string]: KeyRule } = {
 	-- When a party sets out, comes home or is unpacked
 	Expeditions = { Mine = 1, Step = 0, Quiet = { Left = true } },
 	Heroes = { Mine = 1, Step = 1 },
+	Gear = { Mine = 1, Step = 1 },
+	Worn = { Mine = 1, Step = 0 },
+	Spoils = { Mine = 1, Step = 1 },
 	Hurt = { Mine = 1, Step = 0, Quiet = { Left = true } },
 	-- When a caravan sets out or comes home; others see them on the roads
 	Trade = { Mine = 1, Theirs = 2, Step = 0, Quiet = { Left = true, Fill = true } },

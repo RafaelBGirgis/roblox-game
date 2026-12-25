@@ -4,9 +4,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local RoomConfig = require(Shared.Config.Deep.Rooms)
 
 local AreaTypes = require(script.Parent.Areas.AreaTypes)
 local DeepModels = require(script.Parent.DeepModels)
+local Rooms = require(script.Parent.Areas.Rooms)
 
 type Piece = DeepModels.Piece
 
@@ -23,7 +25,7 @@ local DeepAreas = {}
 
 -- The sculptures of every area, the top levels first.
 function DeepAreas.Meshes(): { string }
-	local names = {}
+	local names = table.clone(Rooms.Meshes)
 	for _, area in AREAS do
 		for _, name in area.Meshes or {} do
 			table.insert(names, name)
@@ -65,6 +67,32 @@ function DeepAreas.Vein(
 	local area = AREAS[level]
 	local own = if area and area.Veins then area.Veins[kind] else nil
 	return if own then own(rock, variant, quality) else DeepModels.Vein(kind, rock, variant, quality)
+end
+
+-- `roll` gives the same every time, so that a site does not change its shape when it is used.
+function DeepAreas.Site(
+	level: number,
+	kind: string,
+	rock: Color3,
+	roll: DeepModels.Roll,
+	used: boolean,
+	quality: DeepModels.Quality
+): { Piece }
+	local area = AREAS[level]
+	local own = if area then area.Sites[kind] else nil
+	return if own
+		then own(roll, used, quality)
+		else Rooms.Site(kind, rock, DeepConfig.Levels[level].Glow, used, quality)
+end
+
+-- What marks a dangerous place, by the name of its hazard.
+function DeepAreas.Vent(level: number, name: string, rock: Color3, roll: DeepModels.Roll): { Piece }
+	if name == RoomConfig.Hazard then
+		return Rooms.Vent(rock)
+	end
+	local area = AREAS[level]
+	local make = if area and area.Vents then area.Vents[name] else nil
+	return if make then make(roll) else {}
 end
 
 -- Of an attack, by its name; nil for those that all levels share.

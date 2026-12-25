@@ -9,6 +9,8 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
+local Gear = require(Shared.Sim.Gear)
+local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -27,6 +29,7 @@ type KingdomState = KingdomTypes.KingdomState
 
 local ANSWER_SECONDS = 4 -- how long the keys wait for the server
 local MESSAGE_SECONDS = 5
+local SLOT_NAMES: { [string]: string } = { Weapon = "A weapon", Armour = "Armour", Rune = "A rune stone" }
 local SOLDIERS = 8 -- of the first suggestion; the other places are for those who carry
 
 local PartyController = { Priority = 61 }
@@ -37,6 +40,8 @@ local view: any = nil
 local open = false
 local asked: { Lead: boolean, Until: number, Parties: number }? = nil
 local message: { Text: string, Until: number }? = nil
+local dressing = false -- the page with the gear is open
+local piece = "RootTusk" -- the one that is told about there
 local chosen = { Level = 1, Hero = "", Crew = {} :: Parties.Crew, Seconds = 3600 }
 
 -- nil until the town is one that knows parties
@@ -174,6 +179,57 @@ local function plan(state: KingdomState, can: boolean): PartyView.Plan
 	}
 end
 
+-- Where a piece that nobody has found yet is to be had
+local function whereText(id: string): string
+	local config = GearConfig.Pieces[id]
+	local level = DeepConfig.Levels[config.Level]
+	local boss = if level.Boss then DeepConfig.Mobs[level.Boss] else nil
+	return if config.Slot == "Rune" or boss == nil
+		then `Behind the cracked wall on level {config.Level}, {level.Name}.`
+		else `{boss.Name} on level {config.Level} guards it.`
+end
+
+local function wardrobe(state: KingdomState): PartyView.Wardrobe
+	local grades: { [string]: number }, worn: { [string]: boolean } = {}, {}
+	for id in GearConfig.Pieces do
+		local grade = Gear.Grade(state, id)
+		grades[id] = if grade > 0 then grade else nil
+		worn[id] = Gear.WornBy(state, id) == chosen.Hero
+	end
+	local config, count = GearConfig.Pieces[piece], Gear.Count(state, piece)
+	if count == 0 then
+		return {
+			Grades = grades,
+			Worn = worn,
+			Piece = piece,
+			Name = "Not found yet",
+			Words = `{SLOT_NAMES[config.Slot]} from level {config.Level}`,
+			Text = "",
+			Note = whereText(piece),
+			Key = "",
+			CanWear = false,
+		}
+	end
+	local by, more = Gear.WornBy(state, piece), Gear.ToNext(count)
+	local note = if more == nil
+		then "As good as it gets."
+		else `Find it {more} more {if more == 1 then "time" else "times"} for the next grade.`
+	if by and by ~= chosen.Hero then
+		note = `{InsideConfig.Heroes[by].Name} has it now. {note}`
+	end
+	return {
+		Grades = grades,
+		Worn = worn,
+		Piece = piece,
+		Name = config.Name,
+		Words = Gear.Words(piece, grades[piece]),
+		Text = config.Text,
+		Note = note,
+		Key = if by == chosen.Hero then "Take off" else "Put on",
+		CanWear = true,
+	}
+end
+
 local function refresh()
 	if not open then
 		return
@@ -205,8 +261,11 @@ local function refresh()
 	choose(state)
 	local can, reason = Parties.CanGo(state, chosen.Level, chosen.Hero, chosen.Crew)
 	view.SetPlan(plan(state, can and asked == nil))
+	view.SetGear(if dressing then wardrobe(state) else nil)
 	if message then
 		view.SetSub(message.Text, true)
+	elseif dressing then
+		view.SetSub(`For {InsideConfig.Heroes[chosen.Hero].Name}`, false)
 	elseif asked then
 		view.SetSub("They take their lanterns...", false)
 	elseif reason then
@@ -236,6 +295,7 @@ function PartyController.Open()
 		return
 	end
 	open = true
+	dressing = false
 	Remotes.FireServer("PartyLook")
 	choose(state)
 	if Parties.Count(chosen.Crew) < PartyConfig.Least then
@@ -267,6 +327,20 @@ function PartyController:Init(loaded: { [string]: any })
 	end)
 	view = PartyView.new(mount.Root, PartyConfig.HeroOrder, #PartyConfig.Depths, PartyConfig.Order, {
 		Close = PartyController.Close,
+		Gear = function()
+			dressing = not dressing
+			message = nil
+			refresh()
+		end,
+		Piece = function(id: string)
+			piece = id
+			refresh()
+		end,
+		Wear = function(id: string)
+			message = nil
+			Remotes.FireServer("WearGear", chosen.Hero, id)
+			Feel.Buzz("Tap")
+		end,
 		Hero = function(id: string)
 			chosen.Hero = id
 			refresh()

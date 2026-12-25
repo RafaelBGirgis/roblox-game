@@ -51,6 +51,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	PartyGo = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 4 },
 	-- The party screen is open: have the sculptures made that a trip needs. No arguments
 	PartyLook = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 10 },
+	-- A hero puts on a piece of gear, or takes it off. (hero: string, piece: string, keys of PartyConfig and GearConfig)
+	WearGear = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 	-- The hero's rune. No arguments
 	DeepSkill = { Kind = "Event", Direction = "ToServer", MaxCalls = 3, WindowSeconds = 3 },
 	-- With a lift, to the camp (0) or to a level. (level: number)

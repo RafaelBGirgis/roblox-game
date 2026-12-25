@@ -1050,6 +1050,28 @@ return function(h)
 		end
 	end)
 
+	test("gear is worn by whoever is at home, seen by its player and saved", function()
+		local server, ann = start()
+		local state = town(server, ann)
+		state.MostPeople, state.Gear = 5000, { MossRune = 1 }
+		for _, bad in
+			{ { "Clay", "DuskRune" }, { "Clay", "Nonsense" }, { 7, "MossRune" }, { "Nobody", "MossRune" }, {} }
+		do
+			server:send("WearGear", ann, bad[1], bad[2])
+			check(state.Worn == nil, "wears what is not there")
+		end
+		Sim.advance(3)
+		server:send("WearGear", ann, "Clay", "MossRune")
+		expect(state.Worn).toEqual({ Clay = { Rune = "MossRune" } })
+		Sim.advance(2)
+		expect(server.Clients[ann].Towns[1].Worn).toEqual({ Clay = { Rune = "MossRune" } })
+		server:leave(ann)
+		Sim.advance(2)
+		ann = server:join(1)
+		Sim.advance(1)
+		expect(town(server, ann).Worn).toEqual({ Clay = { Rune = "MossRune" } })
+	end)
+
 	test("time away brings a party home", function()
 		local server, ann = start()
 		enrich(server, ann, 90)

@@ -5,6 +5,7 @@
 return function(h)
 	local DeepConfig = h.load("Config/DeepConfig")
 	local DeepMap = h.load("Sim/DeepMap")
+	local Rooms = h.load("Config/Deep/Rooms")
 	local DeepSim = h.load("Sim/DeepSim")
 	local GoodsConfig = h.load("Config/GoodsConfig")
 	local power = require("./deep_bot")(h).Power
@@ -63,12 +64,18 @@ return function(h)
 					check(DeepMap.IsOpen(opened, site.X, site.Z), `day {day}: {site.Kind} in the rock`)
 					check(DeepSim.LiftAt(map, site.X, site.Z) == nil, `day {day}: {site.Kind} at a lift`)
 				end
+				local rooms = 0
 				for name, site in plan.Sites do
-					if site.Toughness then
+					if site.Where == "Room" then
+						rooms += have[name] or 0
+						check((have[name] or 0) <= 1, `day {day}: {name} twice`)
+					elseif site.Toughness then
 						check(have[name] == site.Count, `day {day}: {have[name]} of {site.Count} {name}`)
 					end
 				end
+				check(rooms == Rooms.PerLevel, `day {day}: {rooms} special rooms`)
 				local vents, wanted = #map.Vents, 0
+				vents -= if have.RoomTrapped then Rooms.Plates.Count else 0
 				for _, hazard in plan.Hazards do
 					wanted += if hazard.Where == "Place" then hazard.Count else 0
 				end

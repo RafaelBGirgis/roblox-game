@@ -60,11 +60,14 @@ export type MobKind = {
 
 -- What a site does when it is used up.
 export type Effect = {
-	Kind: "None" | "Loot" | "Stun" | "Heal" | "Lamp" | "Calm" | "Burst" | "Wake",
-	Loot: { [string]: number }?, -- Loot: for everybody who helped
-	Radius: number?, -- Stun, Heal, Lamp, Calm
+	Kind: "None" | "Loot" | "Stun" | "Heal" | "Lamp" | "Calm" | "Burst" | "Wake" | "Fight" | "Bless",
+	Loot: { [string]: number }?, -- Loot, Fight: for everybody who helped
+	Gear: boolean?, -- Loot, Fight: they may look for the heroes' gear as well
+	Waves: number?, -- Fight: so many times guards come, and all must be beaten before it opens
+	Guards: { number }?, -- Fight: of them in a wave, and more for each of a hero's people
+	Radius: number?, -- Stun, Heal, Lamp, Calm, Bless
 	Seconds: number?, -- Stun, Lamp: no mob comes in and nothing hurts there
-	Share: number?, -- Heal: of the health
+	Share: number?, -- Heal: of the health; Bless: how much harder they strike, for Seconds
 	Steps: number?, -- Calm: of danger that are forgotten
 	Attack: Attack?, -- Burst: use Foes to hurt mobs
 	Kinds: { string }?, -- Wake: these come out of the ground around it
@@ -74,7 +77,8 @@ export type Effect = {
 export type Site = {
 	Name: string,
 	Text: string, -- shown when it has been used
-	Where: "Hall" | "Wall" | "Arena" | "Nook", -- middle of a hall; against a wall; around the guardian; the secret room
+	-- Middle of a hall; against a wall; around the guardian; the secret room; the hall of a special room (Deep/Rooms)
+	Where: "Hall" | "Wall" | "Arena" | "Nook" | "Room",
 	Count: number,
 	Size: number, -- how wide it is, for reaching it
 	Toughness: number?, -- nil: only to look at

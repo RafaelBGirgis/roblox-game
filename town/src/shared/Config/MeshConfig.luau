@@ -65,6 +65,7 @@ local MeshConfig = {
 		-- The mine (DeepConfig.Sets): its rock, lift and camp when the first player goes down, a level when one gets there
 		DeepCave = { Order = 3, Lazy = true },
 		DeepShared = { Order = 3, Lazy = true },
+		DeepRoom = { Order = 3, Lazy = true },
 		DeepCamp = { Order = 3, Lazy = true },
 		DeepMossy = { Order = 4, Lazy = true },
 		DeepAmber = { Order = 4, Lazy = true },

@@ -17,6 +17,8 @@ local Carve = require(Shared.Carve)
 local CarveConfig = require(Shared.Config.CarveConfig)
 local CityConfig = require(Shared.Config.CityConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
+local Gear = require(Shared.Sim.Gear)
+local GearConfig = require(Shared.Config.GearConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -591,6 +593,17 @@ local function onCaravanAgain(player: Player, id: unknown, again: unknown)
 	end
 end
 
+-- A hero puts on a piece of gear or takes it off
+local function onWear(player: Player, hero: unknown, piece: unknown)
+	if not Validate.Key(hero, PartyConfig.Heroes :: any) or not Validate.Key(piece, GearConfig.Pieces :: any) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, Gear.Wear(state, hero :: string, piece :: string))
+	end
+end
+
 local function onTrain(player: Player, kind: unknown)
 	if not Validate.Key(kind, BoardingConfig.Kinds :: any) then
 		return
@@ -709,6 +722,7 @@ function TownService:Start()
 	onId("Unpack", KingdomSim.Unpack)
 	Remotes.OnServerEvent("SendExpedition", onSend)
 	Remotes.OnServerEvent("PartyGo", onParty)
+	Remotes.OnServerEvent("WearGear", onWear)
 	Remotes.OnServerEvent("SendCaravan", onSendCaravan)
 	Remotes.OnServerEvent("CaravanAgain", onCaravanAgain)
 	Remotes.OnServerEvent("Train", onTrain)
@@ -877,6 +891,32 @@ function TownService:TeachHero(player: Player, hero: string, experience: number)
 		services.StateService:Touch(state.TownId)
 	end
 	return Parties.HeroLevel(state, hero)
+end
+
+-- The guardian or the secret room of a level leaves something, or nothing: the piece, and how often it was found now.
+function TownService:FindGear(
+	player: Player,
+	level: number,
+	source: GearConfig.Source,
+	day: number,
+	hero: string
+): (string?, number)
+	local state = towns[player]
+	if state == nil then
+		return nil, 0
+	end
+	local id = Gear.Find(state, level, source, day, hero, math.random(), math.random())
+	if id == nil then
+		return nil, 0
+	end
+	services.StateService:Touch(state.TownId)
+	return id, Gear.Count(state, id)
+end
+
+-- What a hero gives their party, with all they wear.
+function TownService:GetGift(player: Player, hero: string): PartyConfig.Gift
+	local state = towns[player]
+	return if state then Gear.GiftOf(state, hero) else PartyConfig.Heroes[hero].Gift
 end
 
 -- What a golem did down there, see KingdomSim.CountDeep.

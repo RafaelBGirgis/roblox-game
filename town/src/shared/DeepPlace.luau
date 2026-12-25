@@ -34,6 +34,7 @@ export type State = {
 		Level: number,
 		Share: number, -- of the way to the next level
 		Skill: number, -- seconds until the rune can be called
+		Cooldown: number, -- seconds from one call to the next
 		Up: { [string]: number }, -- who still stands, by kind
 		Hurt: { [string]: number }, -- who was knocked out
 	},

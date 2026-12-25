@@ -13,6 +13,7 @@ local check, node, load, wait = Fake.check, Fake.node, Fake.load, Fake.wait
 local W, H = 375, 650
 
 local Parties = load(node("src/shared/Sim/Parties"))
+local Gear = load(node("src/shared/Sim/Gear"))
 local town, sent, notify
 local answering, fighting, tripsOpened = true, false, 0
 local calls = {}
@@ -42,7 +43,13 @@ Fake.replaced["src/shared/Remotes.luau"] = {
 	end,
 	FireServer = function(name, ...)
 		table.insert(calls, { name, ... })
-		if name == "PartyGo" and answering then
+		if name == "WearGear" then
+			local ok, why = Gear.Wear(town, ...)
+			if not ok then
+				notify(why, "Bad")
+			end
+			push()
+		elseif name == "PartyGo" and answering then
 			local level, hero, crew, seconds = ...
 			local ok, text = true, nil
 			if seconds == 0 then
@@ -187,11 +194,42 @@ Fake.inputBegan:Fire({ KeyCode = roblox.Enum.KeyCode.ButtonB })
 check(not Controller.IsOpen(), "B closes")
 Fake.Input = "Touch"
 
+-- Gear
+town = fresh()
+town.MostPeople = 5000
+push()
+Controller.Open()
+tap("Gear")
+tap("HeroFieldstone")
+check(text("PieceName") == "Not found yet", "nothing has been found")
+check(string.find(text("PieceNote"), "Old Rootjaw") ~= nil, text("PieceNote"))
+check(Fake.find("Wear", W, H) == nil, "a key for what is not there")
+tap("MossRune")
+check(string.find(text("PieceNote"), "cracked wall") ~= nil, text("PieceNote"))
+town.Gear = { RootTusk = 2, MossRune = 1 }
+push()
+tap("RootTusk")
+check(text("PieceWords") == "Hits 12% harder", text("PieceWords"))
+tap("Wear")
+check(town.Worn.Fieldstone.Weapon == "RootTusk" and text("Text", "Wear") == "Take off", "not put on")
+tap("HeroClay")
+check(string.find(text("PieceNote"), "Bram") ~= nil, text("PieceNote"))
+tap("Wear")
+check(town.Worn.Fieldstone == nil and town.Worn.Clay.Weapon == "RootTusk", "not handed over")
+tap("Wear")
+check(town.Worn == nil, "not taken off")
+tap("Gear")
+check(text("Title") == "Into the mine" and Fake.find("Lead", W, H) ~= nil, "no way back to the party")
+Controller.Close()
+
 -- Every page on every screen
-local function visit(name: string)
+local function visit(name: string, dressing: boolean?)
 	push()
 	Controller.Close()
 	Controller.Open()
+	if dressing then
+		tap("Gear")
+	end
 	for _, screen in Fake.Screens do
 		W, H = screen[2], screen[3]
 		Fake.Relayout(W, H)
@@ -209,6 +247,26 @@ town.Totals.Deepest = 5
 town.Heroes = { Fieldstone = 9000 }
 town.Hurt = { { Kind = "Settlers", Count = 3, Left = 300 }, { Kind = "Spears", Count = 7, Left = 300 } }
 visit("late")
+visit("gear-none", true)
+town.Gear = {
+	RootTusk = 2,
+	BarkShield = 1,
+	MossRune = 1,
+	ForemanMaul = 4,
+	WatcherGlaive = 11,
+	HollowMail = 7,
+	ForgeRune = 1,
+	SporeCloak = 2,
+	MorelStaff = 1,
+	EmberBlade = 1,
+	LidlessHelm = 2,
+	RivetCoat = 1,
+	AmberRune = 1,
+}
+town.Worn = { Fieldstone = { Weapon = "RootTusk", Armour = "HollowMail" }, Clay = { Weapon = "MorelStaff" } }
+visit("gear", true)
+tap("MorelStaff")
+visit("gear-other", true)
 town.Army = {}
 town.People = {}
 visit("nobody")
