@@ -103,7 +103,7 @@ local GolemConfig = {
 		RightLeg = { "UpperTorso", "Door" },
 	} :: { [string]: { string } }, -- the start of a name is enough
 	DoorAjar = 100, -- while walking about
-	DoorAjarSculpted = 35, -- the same for a sculpted golem: a ragged hole under the chin
+	DoorAjarSculpted = 48, -- the same for a sculpted golem: the middle is open, a rim of boulders stays
 	DoorSpan = 0.2, -- a sculpted golem's chest opens stone by stone; each takes this share of the way
 	DoorOpen = 100, -- while sitting to build
 	DoorShut = 0, -- in a fight
