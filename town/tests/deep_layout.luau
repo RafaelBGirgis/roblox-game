@@ -344,7 +344,12 @@ for _, size in SIZES do
 	save("anvil", true)
 	view.Close()
 	check(not view.IsOpen() and view.CardFirst == nil, "the anvil did not close")
-	view.OpenLift({ Current = 0, Deepest = 3, CanGoDown = false })
+	view.OpenLift({
+		Current = 0,
+		Deepest = 3,
+		CanGoDown = false,
+		Gate = "Beat Mother Morel, or forge Skin + Fists to 26 (now 12).",
+	})
 	save("lift", true)
 	view.Close()
 	view.Near("Shelf")

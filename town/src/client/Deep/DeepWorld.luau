@@ -215,6 +215,10 @@ end
 -- What moves by itself, see idle(). A piece with the role Lamp also gives light, as long as there are not too many.
 local MOVES = { Fire = true, Arrow = true, Sway = true, Spin = true, Float = true, Pulse = true, Lamp = false }
 
+local BARRED = Color3.fromRGB(255, 92, 72)
+local bars: { BasePart } = {}
+local arrows: { { Part: BasePart, Color: Color3 } } = {}
+
 local function put(pieces: { Piece }, base: CFrame, parent: Instance): { BasePart }
 	local parts = {}
 	for _, piece in pieces do
@@ -336,7 +340,15 @@ local function buildLift(home: Folder, level: number, spot: Point, shaft: boolea
 	local at = DeepPlace.ToWorld(level, spot.X, spot.Z)
 	local dx, dz = turnTo.X - spot.X, turnTo.Z - spot.Z
 	local frame = if dx * dx + dz * dz > 1 then DeepModels.Facing(at, dx, dz) else CFrame.new(at)
-	put(DeepModels.Lift(RULES.LiftRadius, TOP, shaft, quality), frame, home)
+	local pieces = DeepModels.Lift(RULES.LiftRadius, TOP, shaft, quality)
+	for index, part in put(pieces, frame, home) do
+		local role = pieces[index].Role
+		if role == "Bars" then
+			table.insert(bars, part)
+		elseif role == "Arrow" then
+			table.insert(arrows, { Part = part, Color = part.Color })
+		end
+	end
 	lamp(home, at + Vector3.new(0, 22, 0), LAMP, 60, 1.7)
 	if shaft then
 		lamp(home, (frame * CFrame.new(0, 12, -22)).Position, Color3.fromRGB(120, 210, 255), 32, 1.2)
@@ -572,6 +584,18 @@ function DeepWorld.Clear()
 	table.clear(veins)
 	table.clear(sites)
 	table.clear(living)
+	table.clear(bars)
+	table.clear(arrows)
+end
+
+-- The shaft of this level: barred with a red arrow, or open with a blue one.
+function DeepWorld.SetShaft(open: boolean)
+	for _, part in bars do
+		part.Transparency = if open then 1 else 0
+	end
+	for _, arrow in arrows do
+		arrow.Part.Color = if open then arrow.Color else BARRED
+	end
 end
 
 function DeepWorld.SetStash(position: Vector3?)
