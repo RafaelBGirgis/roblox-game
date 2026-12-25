@@ -24,6 +24,11 @@ Loader.Environment.os = setmetatable({
 }, { __index = os })
 local cloud = nil
 Loader.Environment.workspace = {
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
 	GetAttribute = function(_, name)
 		return if name == "RainCloudPosition" then cloud else nil
 	end,

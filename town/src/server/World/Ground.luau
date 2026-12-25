@@ -139,6 +139,16 @@ local function writeSquare(terrain: Terrain, square: Square)
 	end
 	local region, channels = Ground.Voxels(square.X, square.Z)
 	terrain:WriteVoxelChannels(region, VOXEL, channels)
+	-- The underside of the ground is drawn and shaded like its top. Far down it is flat, and seldom in the picture.
+	local foot: number? = IslandConfig.GroundFoot
+	local bottom = region.CFrame.Position.Y - region.Size.Y / 2
+	if foot and foot < bottom then
+		terrain:FillBlock(
+			CFrame.new(square.X + CHUNK / 2, (foot + bottom) / 2, square.Z + CHUNK / 2),
+			Vector3.new(CHUNK, bottom - foot, CHUNK),
+			Enum.Material.Rock
+		)
+	end
 end
 
 -- Every square inside the unseen wall, the nearest to the meadow first.

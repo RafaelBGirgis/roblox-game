@@ -1,4 +1,5 @@
 --!strict
+--!native
 -- The shapes of everything that was modelled in Blender, one folder for each set, written by art/pack.py.
 --
 -- A mesh is text (base64), cut into the ModuleScripts <Name>_1, <Name>_2, .. Decoded, little-endian:
@@ -13,19 +14,26 @@ export type Sculpted = {
 }
 
 local HEAD, CORNER, TRIANGLE = 20, 12, 6 -- bytes
+local REST = 511 -- how many corners, triangles or groups of letters are unpacked between two rests, less one: a power of two
 
 local VALUES = table.create(256, 0)
 for index = 1, 64 do
 	VALUES[string.byte("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/", index) + 1] = index - 1
 end
 
+-- `rest` is called again and again while a mesh is unpacked, so that the caller can wait for the next frame
+type Rest = () -> ()
+
 local Sculpture = {}
 
-function Sculpture.Decode(text: string): buffer
+function Sculpture.Decode(text: string, rest: Rest?): buffer
 	local from = buffer.fromstring(text)
 	local groups = #text // 4
 	local out = buffer.create(groups * 3) -- up to two zeros too many at the end
 	for group = 0, groups - 1 do
+		if rest and bit32.band(group, 4 * REST + 3) == 0 then
+			rest()
+		end
 		local four = buffer.readu32(from, group * 4)
 		local bits = VALUES[bit32.band(four, 255) + 1] * 262144
 			+ VALUES[bit32.extract(four, 8, 8) + 1] * 4096
@@ -38,7 +46,7 @@ function Sculpture.Decode(text: string): buffer
 	return out
 end
 
-function Sculpture.Unpack(data: buffer): Sculpted
+function Sculpture.Unpack(data: buffer, rest: Rest?): Sculpted
 	local corners, triangles = buffer.readu32(data, 0), buffer.readu32(data, 4)
 	local size = Vector3.new(buffer.readf32(data, 8), buffer.readf32(data, 12), buffer.readf32(data, 16))
 	local result: Sculpted = {
@@ -48,6 +56,9 @@ function Sculpture.Unpack(data: buffer): Sculpted
 		Triangles = table.create(triangles) :: any,
 	}
 	for index = 0, corners - 1 do
+		if rest and bit32.band(index, REST) == 0 then
+			rest()
+		end
 		local at = HEAD + index * CORNER
 		result.Points[index + 1] = Vector3.new(
 			buffer.readu16(data, at) / 65535 - 0.5,
@@ -60,6 +71,9 @@ function Sculpture.Unpack(data: buffer): Sculpted
 			Color3.fromRGB(buffer.readu8(data, at + 9), buffer.readu8(data, at + 10), buffer.readu8(data, at + 11))
 	end
 	for index = 0, triangles - 1 do
+		if rest and bit32.band(index, REST) == 0 then
+			rest()
+		end
 		local at = HEAD + corners * CORNER + index * TRIANGLE
 		result.Triangles[index + 1] = {
 			buffer.readu16(data, at) + 1,
@@ -85,7 +99,7 @@ function Sculpture.Names(set: string): { string }
 	return names
 end
 
-function Sculpture.Read(set: string, name: string): Sculpted
+function Sculpture.Read(set: string, name: string, rest: Rest?): Sculpted
 	local folder = script:FindFirstChild(set) :: Instance
 	local texts: { string } = {}
 	while true do
@@ -95,7 +109,7 @@ function Sculpture.Read(set: string, name: string): Sculpted
 		end
 		table.insert(texts, (require :: any)(module) :: string)
 	end
-	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts)))
+	return Sculpture.Unpack(Sculpture.Decode(table.concat(texts), rest), rest)
 end
 
 return table.freeze(Sculpture)
