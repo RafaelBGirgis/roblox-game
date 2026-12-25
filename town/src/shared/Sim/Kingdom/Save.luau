@@ -17,6 +17,8 @@ local HamletRules = require(script.Parent.Parent.Parent.HamletRules)
 local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomRequestConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
+local PartyConfig = require(script.Parent.Parent.Parent.Config.PartyConfig)
+local Parties = require(script.Parent.Parent.Parties)
 local Plans = require(script.Parent.Plans)
 local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
@@ -39,6 +41,7 @@ local MOST_GOODS = 1e5
 local MOST_STORIES = 400 -- in Memory.Told
 local MOST_BUILDINGS = 1200
 local MOST_EXPEDITIONS = 20
+local MOST_HURT = 40 -- groups of people who rest
 local LONGEST_TEXT = 200
 
 -- Data stores refuse NaN, and infinity comes back as something else.
@@ -91,15 +94,27 @@ function Save.Export(state: KingdomState): any
 		raising[id] = Carve.Write(nooks)
 	end
 	local expeditions = {}
-	for index, expedition in state.Expeditions do
-		expeditions[index] = {
+	for _, expedition in state.Expeditions do
+		if expedition.Led then
+			continue -- a game that ends takes everybody home
+		end
+		table.insert(expeditions, {
 			Id = plain(expedition.Id),
 			Place = expedition.Place,
 			People = plain(expedition.People),
 			Seconds = plain(expedition.Seconds),
 			Left = plain(expedition.Left),
 			Brings = plainMap(expedition.Brings),
-		}
+			Level = expedition.Level,
+			Hero = expedition.Hero,
+			Crew = if expedition.Crew then plainMap(expedition.Crew) else nil,
+			Hurt = if expedition.Hurt then plainMap(expedition.Hurt) else nil,
+			Learned = if expedition.Learned then plain(expedition.Learned) else nil,
+		})
+	end
+	local hurt = {}
+	for index, rest in state.Hurt or {} do
+		hurt[index] = { Kind = rest.Kind, Count = plain(rest.Count), Left = plain(rest.Left) }
 	end
 	local request = state.Request
 	return {
@@ -122,6 +137,8 @@ function Save.Export(state: KingdomState): any
 			Power = plainMap(state.Power),
 			Mass = plainMap(state.Mass),
 			Expeditions = expeditions,
+			Heroes = if state.Heroes then plainMap(state.Heroes) else nil,
+			Hurt = if #hurt > 0 then hurt else nil,
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
 			Culture = plainMap(state.Culture),
@@ -330,16 +347,44 @@ local function importExpeditions(state: KingdomState, saved: { [any]: any })
 			local seconds = asNumber(entry.Seconds, 60, 1, 7 * 86400)
 			local number = asWhole(entry.Id, state.NextId, 1, MOST / 2)
 			state.NextId = math.max(state.NextId, number + 1)
-			table.insert(state.Expeditions, {
+			local party: KingdomTypes.Expedition = {
 				Id = number,
 				Place = entry.Place,
 				People = asWhole(entry.People, 1, 0, MOST_PEOPLE),
 				Seconds = seconds,
 				Left = asNumber(entry.Left, 0, 0, seconds),
 				Brings = brings,
+			}
+			local hero, level = asKey(entry.Hero, PartyConfig.Heroes), asWhole(entry.Level, 0, 0, #PartyConfig.Depths)
+			if hero and level > 0 then
+				party.Hero, party.Level = hero, level
+				party.Crew = Parties.Clean(entry.Crew) or {}
+				party.Hurt = Parties.Clean(entry.Hurt)
+				party.Learned = asNumber(entry.Learned, 0, 0, MOST_GOODS)
+			end
+			table.insert(state.Expeditions, party)
+		end
+	end
+end
+
+local function importHeroes(state: KingdomState, heroes: { [any]: any }, hurt: { [any]: any })
+	for hero in PartyConfig.Heroes do
+		Parties.Teach(state, hero, asNumber(heroes[hero], 0, 0, MOST_GOODS))
+	end
+	local list = {}
+	for index = 1, math.min(#hurt, MOST_HURT) do
+		local entry = asTable(hurt[index])
+		local kind = asKey(entry.Kind, PartyConfig.Kinds)
+		local count = asWhole(entry.Count, 0, 0, PartyConfig.Most)
+		if kind and count > 0 then
+			table.insert(list, {
+				Kind = kind,
+				Count = count,
+				Left = asNumber(entry.Left, 0, 0, PartyConfig.Hurt.RestSeconds),
 			})
 		end
 	end
+	state.Hurt = if #list > 0 then list else nil
 end
 
 local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: boolean)
@@ -518,6 +563,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.DigRate = asNumber(saved.DigRate, 0, 0, KINGDOM.Digging.QuickRate)
 		end
 		importExpeditions(state, asTable(saved.Expeditions))
+		importHeroes(state, asTable(saved.Heroes), asTable(saved.Hurt))
 		state.Army = BoardingSim.CleanArmy(saved.Army)
 		local request = asTable(saved.Request)
 		local kind = asKey(request.Kind, KingdomRequestConfig)

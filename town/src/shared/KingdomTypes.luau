@@ -36,6 +36,9 @@ export type Plan = {
 	Turn: number,
 }
 
+-- People by key of PartyConfig.Kinds; a kind without any is missing
+export type Crew = { [string]: number }
+
 export type Expedition = {
 	Id: number,
 	Place: string, -- key of ExpeditionConfig.Places
@@ -43,6 +46,13 @@ export type Expedition = {
 	Seconds: number, -- how long it takes in all
 	Left: number, -- 0 = back, waiting to be unpacked
 	Brings: Goods, -- decided when it sets out
+	-- Only of a party in the mine (Sim/Parties)
+	Level: number?,
+	Hero: string?, -- key of PartyConfig.Heroes
+	Crew: Crew?,
+	Led: boolean?, -- by its player: it has no clock
+	Hurt: Crew?, -- of the crew, who will come home hurt
+	Learned: number?, -- experience for the hero, when it is home
 }
 
 -- What is known of the inside of the golem (INNER.md, Shared/Inner): the hidden places that were found, by their key, the
@@ -85,6 +95,8 @@ export type KingdomState = {
 	Power: { [string]: number }, -- key of PowerConfig → level
 	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
 	Expeditions: { Expedition },
+	Heroes: { [string]: number }?, -- key of PartyConfig.Heroes → experience
+	Hurt: { { Kind: string, Count: number, Left: number } }?, -- of a party in the mine: they rest, for Left seconds
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,
 	Culture: { [string]: number },
