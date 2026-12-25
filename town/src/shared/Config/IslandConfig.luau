@@ -15,7 +15,7 @@ local IslandConfig = {
 		Below = 0.8, -- studs under the surface, or it flickers against the water that is there
 		Thick = 0.02,
 		Move = 16, -- studs: they follow the golem in steps of this
-		Color = Color3.fromRGB(28, 92, 103), -- looks like the water around noon and at night
+		Color = Color3.fromRGB(41, 95, 105), -- looks like the water around noon and at night
 		-- Under a low sun a flat part loses light and water does not, so the colour is then made up for it: measured on the
 		-- screen in Studio from 8 in the morning to midnight, within 3 of 255 but for dusk (8)
 		Sun = { Full = 4.33, Water = 0.262, Shade = 0.083, Light = 0.21 },

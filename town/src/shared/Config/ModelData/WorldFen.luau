@@ -30,7 +30,7 @@ return table.freeze({
 		Color = c(255, 255, 255),
 		Neon = true,
 	},
-	Punt = { Size = v(3.141, 2.285, 11.068), At = v(0, 0.872, 0), Tris = 112, Color = c(102, 80, 57) },
+	Punt = { Size = v(3.134, 2.322, 11.069), At = v(0, 0.861, 0), Tris = 124, Color = c(98, 77, 55) },
 	ReedBed = {
 		Size = v(6.535, 7.994, 6.632),
 		At = v(0.041, 2.497, 0.088),

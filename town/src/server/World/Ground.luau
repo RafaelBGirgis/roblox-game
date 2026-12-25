@@ -109,7 +109,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 		end
 		for k = 1, COLUMNS do
 			local px, pz = (i - 0.5) * VOXEL, (k - 0.5) * VOXEL
-			local height = heightAt(px, pz)
+			local height = Land.Shore(heightAt(px, pz) + LIFT) - LIFT
 			local dx = (heightAt(px + 4, pz) - heightAt(px - 4, pz)) / 8
 			local dz = (heightAt(px, pz + 4) - heightAt(px, pz - 4)) / 8
 			local _, cover = Land.GroundAt(x + px, z + pz, height + LIFT, math.sqrt(dx * dx + dz * dz))
@@ -242,7 +242,7 @@ function Ground.Build(parent: Instance, terrain: Terrain): { Square }
 		terrain:SetMaterialColor(ground.Material, ground.Color)
 	end
 	terrain.WaterColor = rgb(18, 86, 96)
-	terrain.WaterTransparency = 0.45
+	terrain.WaterTransparency = 0.12 -- clearer than this, sand under shallow water turns it grey
 	terrain.WaterReflectance = 0.1
 	terrain.WaterWaveSize = 0.1
 	terrain.WaterWaveSpeed = 7

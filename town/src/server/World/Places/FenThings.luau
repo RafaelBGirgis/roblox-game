@@ -205,7 +205,7 @@ function FenThings.Landing(parent: Instance, x: number, z: number, toX: number, 
 	end
 	local side = Vector3.new(-way.Z, 0, way.X)
 	local mooring = from + way * (count * 12 - 5) + side * 4.6
-	local boat = Vector3.new(mooring.X, SURFACE - 0.2, mooring.Z)
+	local boat = Vector3.new(mooring.X, SURFACE, mooring.Z)
 	Models.Place(parent, SET, "Punt", CFrame.lookAt(boat, boat + way), 1.15, { Shadow = true })
 end
 

@@ -448,19 +448,20 @@ def Walk(m):
 
 
 def Punt(m):
-    """A flat boat, 11 long, afloat at 0"""
+    """A flat boat, 11 long, afloat at 0; its floor is over the water, which would show inside"""
     V, T = [], []
     ys = np.linspace(-5.5, 5.5, 6)
     for y in ys:
         t = abs(y) / 5.5
         w, z = 1.5 * (1 - 0.45 * t**2), 0.9 * t**3
-        V += [(-w, y, z + 1.1), (-w * 0.8, y, z - 0.2), (w * 0.8, y, z - 0.2), (w, y, z + 1.1)]
+        V += [(-w, y, z + 1.1), (-w * 0.8, y, z + 0.3), (w * 0.8, y, z + 0.3), (w, y, z + 1.1)]
     for i in range(5):
         for k in range(3):
             a = i * 4 + k
             T.append((a, a + 1, a + 5, a + 4))
     m.add(sheet(V, T, 0.2), "#6b5138", low=TIMBER_LOW, top="#8a6d4d", sharp=30, patchy=0.2)
-    m.add(box((0, -2.5, 0.8), (2.4, 0.7, 0.15), 0), BOARD)
+    m.add(box((0, 0, -0.05), (1.9, 7.4, 0.5), 0), TIMBER_LOW)
+    m.add(box((0, -2.5, 0.95), (2.4, 0.7, 0.15), 0), BOARD)
     bar(m, (0.9, -4.5, 1.2), (-0.6, 5.0, 1.5), 0.1, BOARD)
 
 

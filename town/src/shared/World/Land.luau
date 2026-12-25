@@ -455,10 +455,21 @@ function Land.TravelAt(x: number, z: number): (number, boolean)
 	return water, true
 end
 
+-- The ground as it is filled: at the water's edge it makes a small step. Sand and water at nearly the same height leave
+-- slits between them when they are drawn from afar.
+local STEP = 2 -- studs high; it reaches as far above and below the water
+function Land.Shore(height: number): number
+	local far = height - LEVEL
+	if math.abs(far) >= STEP then
+		return height
+	end
+	return LEVEL + (if far < 0 then far - STEP else far + STEP) / 2
+end
+
 -- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
 -- World/Ground fills the Terrain so that what is seen lies at HeightAt, within half a stud on hills.
 function Land.StandAt(x: number, z: number): number
-	return Land.HeightAt(x, z)
+	return Land.Shore(Land.HeightAt(x, z))
 end
 
 -- How much each region has to say at a place, 0..1; together 1.
