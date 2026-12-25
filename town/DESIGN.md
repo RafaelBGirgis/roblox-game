@@ -228,7 +228,7 @@ multiplied by `Settings.Particles()`.
 
 - In view: 500,000 triangles, 500 draw calls. Shadows: 700,000 triangles more, of which scenery at most 320,000.
 - The own golem 700 parts with its town, others 120. Scenery about 1,500 parts.
-- A golem 34,000 triangles in its light set, 80,000 in its full one. After every `export.py` run `python3 art/golem/light.py <Kind>`.
+- A golem 34,000 triangles in its light set, 80,000 in its full one; all the rock that can be packed onto it 12,500 more, or 40,000. After every `export.py` run `python3 art/golem/light.py <Kind>`.
 - All sets that everybody gets at the start: 460,000 triangles, 1,300 different meshes. Anything that would go over that has to be `Lazy`.
 - At most 3 lights of the own town, none on Low; no light casts shadows.
 - Memory: 1 GB in all on a phone, as the developer console shows it there. Studio's number holds Studio itself and says nothing.
@@ -284,3 +284,5 @@ a deck. To change its shape:
 
     lune run tests/preview/body_dump.luau body.json
     python3 art/golem/mass.py make body.json out/ Fieldstone
+
+That writes `Mass<Kind>Light` as well, for phones and far away: `GolemController` changes to it together with the light golem.
