@@ -6,6 +6,7 @@ local UserInputService = game:GetService("UserInputService")
 local BattleIcons = require(script.Parent.BattleIcons)
 local Kit = require(script.Parent.Parent:WaitForChild("Ui").Kit)
 local Layout = require(script.Parent.Parent.Ui.Layout)
+local Skin = require(script.Parent.Parent.Ui.Skin)
 local Theme = require(script.Parent.Parent.Ui.Theme)
 
 export type MoveKey = {
@@ -59,6 +60,25 @@ function MoveKey.new(
 	})
 	local edge = Kit.Stroke(face, Theme.OnColor, 2)
 	local corners = { Kit.Corner(lip), Kit.Corner(face) }
+	-- A painted board, or a slice of wood where the key is round: then the ring round it has the colour
+	local wood: ImageLabel? = nil
+	local isRound = false
+	if Skin.Has("Piece", "Key") then
+		lip.Visible = false
+		face.BackgroundTransparency = 1
+		wood = Skin.Back(face, "Key", 1)
+	end
+	local function paint(shown: Color3, held: boolean)
+		face.BackgroundColor3 = shown
+		lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.38)
+		edge.Color = if held then Theme.Honey elseif wood then shown else Theme.OnColor
+		edge.Thickness = if held then 5 elseif wood then 3 else 2
+		edge.Enabled = held or isRound or wood == nil
+		if wood then
+			wood.ImageColor3 = if isRound then Color3.new(1, 1, 1) else shown:Lerp(Color3.new(1, 1, 1), 0.12)
+		end
+	end
+	paint(color, false)
 
 	local icon = Kit.Box({ Name = "Icon", AnchorPoint = Vector2.new(0.5, 0.5), Parent = face })
 	BattleIcons.Draw(name, icon)
@@ -72,6 +92,7 @@ function MoveKey.new(
 		ZIndex = 4, -- stays readable under the sweep
 		Parent = face,
 	})
+	Kit.Outline(label, 2)
 
 	-- The sweep: two halves, each showing part of a dark copy of the face.
 	local sweep = Kit.Box({ Name = "Sweep", Size = UDim2.fromScale(1, 1), ZIndex = 3, Visible = false, Parent = face })
@@ -111,8 +132,8 @@ function MoveKey.new(
 		Name = "Hint",
 		Heading = true,
 		TextSize = 13,
-		TextColor3 = Theme.Text,
-		BackgroundColor3 = Theme.Card,
+		TextColor3 = Theme.Ink,
+		BackgroundColor3 = Theme.Paper,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -121,8 +142,8 @@ function MoveKey.new(
 		Visible = false,
 		Parent = root,
 	})
-	Kit.Corner(badge, 8)
-	Kit.Stroke(badge, Theme.Edge, 1)
+	Kit.Corner(badge, 5)
+	Kit.Stroke(badge, Theme.Shade, 1.5)
 
 	local holding: InputObject? = nil
 	local function letGo()
@@ -159,7 +180,13 @@ function MoveKey.new(
 			for _, corner in corners do
 				corner.CornerRadius = radius
 			end
-			local size = math.floor(rect.W * 0.42)
+			isRound = round
+			if wood then
+				Skin.Show(wood, "Piece", if round then "Slice" else "Key")
+				wood.Size = if round then UDim2.new(1, 2, 1, 2) else UDim2.new(1, 2, 1, LIP + 2)
+			end
+			paint(if shownEnabled then color else Theme.Idle, shownHeld)
+			local size = math.floor(rect.W * (if wood then 0.5 else 0.42))
 			icon.Size = UDim2.fromOffset(size, size)
 			icon.Position = UDim2.fromScale(0.5, if hint then 0.46 else 0.41)
 			label.TextSize = if rect.W >= 80 then 15 else 12
@@ -174,11 +201,7 @@ function MoveKey.new(
 			share = math.clamp(share, 0, 1)
 			if held ~= shownHeld or enabled ~= shownEnabled then
 				shownHeld, shownEnabled = held, enabled
-				local shown = if enabled then color else Theme.Stone
-				face.BackgroundColor3 = shown
-				lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.38)
-				edge.Color = if held then Theme.Honey else Theme.OnColor
-				edge.Thickness = if held then 5 else 2
+				paint(if enabled then color else Theme.Idle, held)
 				face.Position = UDim2.fromOffset(0, if held then LIP - 1 else 0)
 			end
 			if share ~= shownShare then

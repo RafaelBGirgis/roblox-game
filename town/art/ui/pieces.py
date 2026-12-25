@@ -155,3 +155,43 @@ with picture("Dial", size=(160, 160), high=2.1, tilt=0, contour=2):
     w, h, t, k = 0.14, 0.18, 0.085, 0.12
     slab([(-w, -h), (-w + t, -h), (-w + t, h - k - 0.05), (w - t, -h), (w, -h), (w, h), (w - t, h), (w - t, -h + k + 0.05), (-w + t, h), (-w, h)],
          0.05, "#fff3d2", "matt", 0.0, loc=(0, -0.28, 0.62))
+
+# The golem from the front, broad enough for signs on every part of him: the page behind the golem key (Ui/CityFloorsView)
+with picture("Body", size=(560, 420), high=4.2, tilt=4, contour=2.4):
+    tones = ("#b3a285", "#a3937a", "#bcab8e", "#a89880")
+    r = random.Random(12)
+
+    def lump(x, z, size, sx=1.0, sz=1.0, y=0.0, c=None):
+        rock(size, (x, y, z), c or r.choice(tones), seed=r.randrange(999), s=(sx, 0.7, sz), cuts=14)
+
+    def moss(x, z, s, y=-0.12):
+        ball(s, (x, y, z), r.choice(("#7fb244", "#6fa33c", "#8cbd4d")), "cloth", (1.35, 0.8, 0.42), bumps=0.14, seed=r.randrange(999))
+
+    for side in (-1, 1):
+        lump(side * 0.72, -1.55, 0.44, 1.15, 0.95)
+        lump(side * 0.92, -1.78, 0.36, 1.35, 0.6, -0.1)
+        lump(side * 0.62, -1.02, 0.42, 1.0, 0.95, 0.1)
+        lump(side * 1.82, 0.62, 0.62, 1.1, 0.95, 0.1)
+        lump(side * 1.38, 0.72, 0.46, 1.0, 0.9, 0.05)
+        lump(side * 2.02, -0.05, 0.48, 0.95, 1.05)
+        lump(side * 2.06, -0.72, 0.5, 0.95, 1.1, -0.05)
+        lump(side * 1.98, -1.26, 0.42, 1.15, 0.8, -0.12)
+        for x, z, s in ((1.82, 1.18, 0.5), (1.38, 1.12, 0.34), (2.18, 0.98, 0.32), (2.2, 0.24, 0.2)):
+            moss(side * x, z, s)
+        for x, z in ((1.7, 1.42), (2.05, 1.32)):
+            ball(0.17, (side * x, -0.1, z + 0.08), "#4f8f3a", "cloth", (1, 0.9, 1.15), bumps=0.2, seed=int(x * 9))
+    lump(0, -0.1, 1.12, 1.22, 0.92, 0.25)
+    lump(-0.72, 0.28, 0.6, 1.1, 1, 0.05)
+    lump(0.72, 0.28, 0.6, 1.1, 1, 0.05)
+    lump(-0.55, -0.62, 0.55, 1.1, 0.9, 0.05)
+    lump(0.55, -0.62, 0.55, 1.1, 0.9, 0.05)
+    lump(0, 1.02, 0.66, 1.15, 0.95, -0.15, "#c0b092")
+    lump(0, 0.62, 0.42, 1.5, 0.6, -0.4, "#b3a285")
+    lump(0, 1.3, 0.42, 1.55, 0.42, -0.45, "#c9b999")
+    for x, z, s in ((0, 1.64, 0.5), (-0.42, 1.5, 0.26), (0.42, 1.5, 0.26), (-0.9, 0.82, 0.24), (0.9, 0.82, 0.24)):
+        moss(x, z, s)
+    for side in (-1, 1):
+        ball(0.1, (side * 0.25, -0.72, 1.1), "#ffd94a", "glow", (1.35, 0.6, 0.8))
+    # The light of his heart falls out of the cave in his chest
+    slab(curve([(-0.52, -0.55), (-0.52, 0.05), (0, 0.4), (0.52, 0.05), (0.52, -0.55)], 6), 0.1, "#3a2318", "matt", 0.02, loc=(0, -0.62, 0))
+    ball(0.3, (0, -0.62, -0.2), "#ff9a2e", "glow", (1.1, 0.3, 1))

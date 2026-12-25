@@ -74,11 +74,12 @@ def main():
     places, x, y, row, wide = {}, 0, 0, 0, 0
     for n in sorted(pieces, key=lambda n: -pictures[n].height):
         w, h = pictures[n].size
-        if x + w > 800:
+        if x + w > SIDE:
             x, y, row = 0, y + row + 4, 0
         places[n] = (x, y, w, h)
         x, row, wide = x + w + 4, max(row, h), max(wide, x + w)
     size = (wide, y + row)
+    assert max(size) <= SIDE, "Roblox takes no larger picture"
     count = write("Pieces", places, pictures, size)
     lines.append(f"\tPieces = {{ Width = {size[0]}, Height = {size[1]}, Parts = {count} }},")
     lines.append("\t-- x, y, width, height; then what is not stretched at the left, top, right and bottom")

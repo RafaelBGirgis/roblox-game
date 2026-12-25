@@ -369,6 +369,9 @@ together; all of them have a light set as well. `tests/cliff_body.luau` keeps th
 - **Main screen** (`CityLayout.Hud`): who lives here on the banner at the top left, goods on the beam in the middle, castle, book and
   settings at the top right, one request as a letter (the whole letter is the key), one row of keys at the foot.
   `HudController:AddButton` adds to that row.
+- **The golem to tap** (`CityLayout.Cut`, `CityFloorsView`): the modelled golem with a sign on every part and a small key for each
+  upper floor beside it, or under it on a narrow page. Keys of fights and of the mine (`Battle/MoveKey`) are painted boards in the
+  move's colour, or slices of wood with a ring in that colour where they are round.
 - **Quiet by rule**: a message is for what the player just did, or for what goes wrong and lasts (`CityUiConfig.WarnWait`). What
   happens elsewhere goes through `HudController.News`, which keeps silent at the start and is seldom after it. New residents and stories only
   leave a mark on the book. Big moments that come together are shown as one.

@@ -557,12 +557,15 @@ with picture("Snow", high=2.1, tilt=0):
 
 
 def bend(side):
-    """A fat arrow that turns back on itself, to the left (-1) or to the right (1)."""
-    arc = [math.radians(-58 + k * (238 / 18)) for k in range(19)]
-    pts = [(0.72 * math.cos(a), 0.72 * math.sin(a)) for a in arc] + [(-1.0, 0), (-0.54, -0.6), (-0.08, 0)]
-    pts += [(0.36 * math.cos(a), 0.36 * math.sin(a)) for a in reversed(arc)]
-    pts = [(-side * (x + 0.12), z - 0.06) for x, z in pts]
-    slab(pts if side < 0 else pts[::-1], 0.3, "#7a3f1d", "wood", 0.06)
+    """An arrow that comes back, its head to the left (-1) or to the right (1)."""
+    arc = [math.radians(90 - k * 10) for k in range(19)]
+    pts = [(-0.95, 0.36), (-0.32, 0.92), (-0.32, 0.54), (0.3, 0.54)]
+    pts += [(0.32 + 0.64 * math.cos(a), -0.1 + 0.64 * math.sin(a)) for a in arc]
+    pts += [(-0.5, -0.74), (-0.5, -0.38)]
+    pts += [(0.32 + 0.28 * math.cos(a), -0.1 + 0.28 * math.sin(a)) for a in reversed(arc)]
+    pts += [(0.3, 0.18), (-0.32, 0.18), (-0.32, -0.2)]
+    pts = [(-side * x, z) for x, z in pts]
+    slab(pts if side < 0 else pts[::-1], 0.3, "#7a3f1d", "wood", 0.05)
 
 
 with picture("Undo", high=2.1, tilt=0, contour=3):
@@ -570,3 +573,40 @@ with picture("Undo", high=2.1, tilt=0, contour=3):
 
 with picture("Redo", high=2.1, tilt=0, contour=3):
     bend(1)
+
+
+with picture("Heart", high=2.15, tilt=0):
+    pts = curve([(0, -0.88), (-0.62, -0.3), (-0.9, 0.22), (-0.72, 0.68), (-0.34, 0.74), (0, 0.42), (0.34, 0.74), (0.72, 0.68), (0.9, 0.22), (0.62, -0.3)], 5)
+    slab(pts, 0.4, "#d03a34", "wet", 0.14)
+
+with picture("Shove", high=2.2, tilt=0):  # an open hand of stone
+    rock(0.55, (0.02, 0, -0.35), STONE, seed=31, s=(1.05, 0.7, 1.0))
+    for i, (x, z, turn, long) in enumerate(((-0.46, 0.28, -14, 0.62), (-0.16, 0.48, -4, 0.74), (0.16, 0.46, 5, 0.72), (0.45, 0.28, 15, 0.6))):
+        with at((x, 0, z), ry=turn):
+            rock(0.2, (0, 0, -0.14), "#b8a88c", seed=40 + i, s=(0.85, 0.85, long * 1.9))
+    with at((0.66, -0.06, -0.3), ry=52):
+        rock(0.2, (0, 0, 0.1), "#b8a88c", seed=47, s=(0.9, 0.85, 1.5))
+
+with picture("Stomp", high=2.2, tilt=0):  # a stone foot, and the ground gives way
+    rock(0.4, (-0.12, 0, 0.5), STONE, seed=51, s=(0.95, 0.8, 1.15))
+    rock(0.44, (0.1, 0, -0.12), "#b8a88c", seed=52, s=(1.5, 0.8, 0.8))
+    for x, turn in ((-0.72, 24), (0.02, 0), (0.76, -24)):
+        with at((x, -0.1, -0.68), ry=turn):
+            box((0.52, 0.2, 0.17), c="#e8862e", bevel=0.06)
+
+with picture("Volley", high=2.2, tilt=0):  # thrown stones with their trails
+    for x, z, r, seed in ((0.42, 0.5, 0.4, 61), (-0.2, -0.02, 0.29, 62), (0.52, -0.5, 0.25, 63)):
+        for k in (-0.5, 0.5):
+            with at((x - r * 1.15, 0.12, z - r * 1.15 + k * r * 0.4), ry=-45):
+                box((r * 1.7, 0.1, r * 0.26), c="#f7cf5a", bevel=0.03)
+        rock(r, (x, 0, z), STONE, seed=seed, s=(1, 0.9, 1))
+
+with picture("Dash", high=2.2, tilt=0):
+    for x, c in ((-0.52, "#f2b43c"), (0.24, "#f7d880")):
+        pts = [(-0.34, 0.82), (0.02, 0.82), (0.62, 0), (0.02, -0.82), (-0.34, -0.82), (0.2, 0)]
+        slab([(a + x, b) for a, b in pts], 0.3, c, "wood", 0.06)
+
+with picture("Leave", high=2.2, tilt=0):  # out of the door
+    slab([(-0.9, -0.9), (0.2, -0.9), (0.2, 0.9), (-0.9, 0.9)], 0.16, OAK, "wood", 0.04)
+    slab([(-0.72, -0.86), (0.02, -0.86), (0.02, 0.72), (-0.72, 0.72)], 0.1, "#2b1c14", bevel=0.01, loc=(0, -0.08, 0))
+    slab([(-0.36, -0.16), (0.36, -0.16), (0.36, -0.42), (0.98, 0), (0.36, 0.42), (0.36, 0.16), (-0.36, 0.16)], 0.2, "#f7cf5a", "wood", 0.05, loc=(0, -0.24, 0))

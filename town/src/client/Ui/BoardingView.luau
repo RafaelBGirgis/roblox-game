@@ -189,7 +189,6 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 		local line = Kit.new("Frame", {
 			Name = "Line" .. index,
 			BackgroundColor3 = Theme.Shade,
-			BackgroundTransparency = 0.2,
 			ClipsDescendants = true,
 			Visible = false,
 			Parent = fight,
