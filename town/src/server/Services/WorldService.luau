@@ -53,9 +53,9 @@ local function applySky()
 	local light = daylight()
 	Lighting.ClockTime = clock % 24
 	-- Nights stay blue and readable, never black
-	Lighting.OutdoorAmbient = Color3.fromRGB(116, 128, 188):Lerp(Color3.fromRGB(150, 146, 138), light)
-	Lighting.Ambient = Color3.fromRGB(86, 92, 138):Lerp(Color3.fromRGB(104, 98, 92), light)
-	Lighting.Brightness = 1.2 + 1.5 * light
+	Lighting.OutdoorAmbient = Color3.fromRGB(116, 128, 188):Lerp(Color3.fromRGB(178, 178, 172), light)
+	Lighting.Ambient = Color3.fromRGB(86, 92, 138):Lerp(Color3.fromRGB(126, 124, 120), light)
+	Lighting.Brightness = 1.2 + 1.8 * light
 	workspace:SetAttribute("DayTime", dayTime)
 	workspace:SetAttribute("IsNight", dayTime >= DAY_SHARE)
 end
@@ -67,12 +67,12 @@ local function setUpLighting()
 	Lighting.EnvironmentSpecularScale = 0.2
 	Lighting.ColorShift_Top = Color3.fromRGB(20, 15, 8)
 	local air = Instance.new("Atmosphere")
-	air.Density = 0.22
+	air.Density = 0.18
 	air.Offset = 0.1
 	air.Color = Color3.fromRGB(214, 232, 246)
 	air.Decay = Color3.fromRGB(150, 176, 206)
 	air.Glare = 0.1
-	air.Haze = 1.2
+	air.Haze = 0.7
 	air.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
 	bloom.Intensity = 0.35
