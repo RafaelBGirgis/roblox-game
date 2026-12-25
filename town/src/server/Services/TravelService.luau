@@ -1,0 +1,230 @@
+--!strict
+-- Travelling between waystones: whoever has found one can jump to it from anywhere in the overworld. Clients only send
+-- which stone; everything else is decided here, twice: when they ask, and again just before the jump.
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage.Shared
+local Body = require(Shared.Body)
+local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
+local Land = require(Shared.World.Land)
+local RegionConfig = require(Shared.Config.RegionConfig)
+local Remotes = require(Shared.Remotes)
+local TravelConfig = require(Shared.Config.TravelConfig)
+local Validate = require(Shared.Util.Validate)
+local WorldConfig = require(Shared.Config.WorldConfig)
+
+-- Somebody who stands somewhere, or is about to
+export type Standing = { X: number, Z: number, Scale: number }
+type Reserved = { X: number, Z: number, Scale: number, Until: number, Player: Player }
+
+local TravelService = { Priority = 70 }
+
+local services: { [string]: any } = {}
+local travelling: { [Player]: boolean } = {}
+local readyAt: { [Player]: number } = {}
+local reserved: { Reserved } = {}
+
+local function notify(player: Player, text: string)
+	Remotes.FireClient("Notify", player, text, "Bad")
+end
+
+-- Why this player can't travel to `id` now; nil if nothing speaks against it.
+local function refusal(player: Player, id: string): string?
+	local deep: any, battle: any = services.DeepService, services.BattleService
+	local host: Model? = services.BodyService:GetHost(player)
+	local humanoid = if host then host:FindFirstChildOfClass("Humanoid") else nil
+	if host == nil or (humanoid and humanoid.Health <= 0) then
+		return "Your golem is not ready yet."
+	elseif deep and deep:IsDeep(player) then
+		return "Come up from the Deep first."
+	elseif battle and battle:IsFighting(player.UserId) then
+		return "Finish your fight first."
+	elseif host:GetAttribute("Sitting") then
+		return "Stand up first, your people are still building."
+	end
+	local state = services.TownService:GetState(player.UserId)
+	if state == nil then
+		return "Your golem is not ready yet."
+	elseif not state.Discoveries[id] then
+		return "Walk to that stone once. Then it knows you."
+	end
+	return nil
+end
+
+-- Everybody else's place, also of those who are on their way.
+local function othersOf(player: Player, now: number): { Standing }
+	local list: { Standing } = {}
+	local function add(host: Model?)
+		local at: Vector3? = if host then services.BodyService:BodyPosition(host) else nil
+		if host and at then
+			table.insert(list, { X = at.X, Z = at.Z, Scale = Body.Scale(host) })
+		end
+	end
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			local host: Model? = services.BodyService:GetHost(other)
+			add(host)
+		end
+	end
+	local npc: any = services.NpcService
+	if npc then
+		add(npc:GetHost())
+	end
+	for index = #reserved, 1, -1 do
+		local place = reserved[index]
+		if now >= place.Until then
+			table.remove(reserved, index)
+		elseif place.Player ~= player then
+			table.insert(list, { X = place.X, Z = place.Z, Scale = place.Scale })
+		end
+	end
+	return list
+end
+
+-- Whether something solid stands where the body would be.
+local function isBlocked(at: Vector3, scale: number): boolean
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = CollectionService:GetTagged("TownHost")
+	params.RespectCanCollide = true
+	local box = Vector3.new(2, 4, 2) * scale
+	for _, part in workspace:GetPartBoundsInBox(CFrame.new(at + Vector3.new(0, 3.2 * scale, 0)), box, params) do
+		if not part:IsA("Terrain") then
+			return true
+		end
+	end
+	return false
+end
+
+-- Where a body of this scale arrives: beside the stone on the side of its region's middle, on dry and fairly level
+-- ground, clear of `others`, facing the stone. `blocked` says no to a place for reasons of its own. nil when there is no
+-- room at all.
+function TravelService.Spot(
+	id: string,
+	scale: number,
+	others: { Standing },
+	blocked: ((at: Vector3, scale: number) -> boolean)?
+): CFrame?
+	local stone = DiscoveryConfig[id]
+	local region = RegionConfig.Regions[stone.Region]
+	local center = stone.Position
+	local inside = math.atan2(region.Z - center.Z, region.X - center.X)
+	for ring = 0, TravelConfig.Rings - 1 do
+		local out = stone.Radius + TravelConfig.Gap * scale + ring * TravelConfig.RingStep
+		for index = 0, TravelConfig.PlacesOnRing - 1 do
+			-- 0, 1, -1, 2, -2: the best side first
+			local turn = if index % 2 == 1 then (index + 1) / 2 else -index / 2
+			local angle = inside + turn / TravelConfig.PlacesOnRing * math.pi * 2
+			local x, z = center.X + math.cos(angle) * out, center.Z + math.sin(angle) * out
+			local free = true
+			for _, other in others do
+				local room = (scale + other.Scale) * TravelConfig.BodyShare + TravelConfig.Room
+				if (other.X - x) ^ 2 + (other.Z - z) ^ 2 < room * room then
+					free = false
+					break
+				end
+			end
+			if not free or Land.SlopeAt(x, z) > TravelConfig.SteepMost then
+				continue
+			end
+			local height = Land.HeightAt(x, z)
+			local at = Vector3.new(x, height + TravelConfig.Lift, z)
+			if height >= WorldConfig.WaterLevel + TravelConfig.DryAbove and not (blocked and blocked(at, scale)) then
+				return CFrame.lookAt(at, Vector3.new(center.X, at.Y, center.Z))
+			end
+		end
+	end
+	return nil
+end
+
+-- The jump itself. True once the golem stands at the stone.
+local function travel(player: Player, id: string): boolean
+	local host: Model? = services.BodyService:GetHost(player)
+	if host == nil then
+		return false
+	end
+	local scale = Body.Scale(host)
+	local spot = TravelService.Spot(id, scale, othersOf(player, os.clock()), isBlocked)
+	if spot == nil then
+		notify(player, "It is too crowded at that stone. Try again soon.")
+		return false
+	end
+	local place: Reserved = {
+		X = spot.X,
+		Z = spot.Z,
+		Scale = scale,
+		Until = os.clock() + TravelConfig.FadeSeconds + TravelConfig.StreamSeconds + TravelConfig.ReserveSeconds,
+		Player = player,
+	}
+	table.insert(reserved, place)
+	Remotes.FireClient("Travelled", player, "Go", id)
+	task.wait(TravelConfig.FadeSeconds)
+	-- The land there first, or the golem would fall through it on the player's own machine
+	pcall(function()
+		player:RequestStreamAroundAsync(spot.Position, TravelConfig.StreamSeconds)
+	end)
+	if player.Parent ~= Players then
+		return false
+	end
+	-- A fight may have begun meanwhile
+	local reason = refusal(player, id)
+	if reason then
+		place.Until = 0
+		notify(player, reason)
+		Remotes.FireClient("Travelled", player, "Stay", id)
+		return false
+	end
+	place.Until = os.clock() + TravelConfig.ReserveSeconds
+	services.BodyService:Teleport(player, spot)
+	Remotes.FireClient("Travelled", player, "There", id)
+	return true
+end
+
+local function onTravel(player: Player, id: unknown)
+	if not Validate.String(id, 40) or not Validate.Key(id, DiscoveryConfig) then
+		return
+	end
+	local key = id :: string
+	if DiscoveryConfig[key].Waystone ~= true then
+		return
+	elseif travelling[player] then
+		notify(player, "Hold tight, you are already on your way!")
+		return
+	end
+	local reason = refusal(player, key)
+	local left = (readyAt[player] or 0) - os.clock()
+	if reason then
+		notify(player, reason)
+		return
+	elseif left > 0 then
+		notify(player, `Your golem is still dizzy. Try again in {math.ceil(left)} s.`)
+		return
+	end
+	travelling[player] = true
+	local ok, problem = pcall(travel, player, key)
+	travelling[player] = nil
+	if not ok then
+		warn(`[TravelService] {player.Name} to {key}: {problem}`)
+		if player.Parent == Players then
+			Remotes.FireClient("Travelled", player, "Stay", key)
+		end
+	elseif problem and player.Parent == Players then
+		readyAt[player] = os.clock() + TravelConfig.Cooldown
+	end
+end
+
+function TravelService:Init(loaded: { [string]: any })
+	services = loaded
+end
+
+function TravelService:Start()
+	Remotes.OnServerEvent("Travel", onTravel)
+	Players.PlayerRemoving:Connect(function(player: Player)
+		travelling[player] = nil
+		readyAt[player] = nil
+	end)
+end
+
+return TravelService

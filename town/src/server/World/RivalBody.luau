@@ -57,6 +57,7 @@ function RivalBody.Build(name: string, townId: number, scale: number, look: numb
 	local hidden: Kit.Props = { Transparency = 1 }
 
 	local model = Instance.new("Model")
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	model.Name = name
 
 	-- Offsets are from the middle of the soles

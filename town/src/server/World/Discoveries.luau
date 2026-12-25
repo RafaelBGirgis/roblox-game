@@ -1,15 +1,16 @@
 --!strict
--- Builds what stands at each place of DiscoveryConfig, and keeps the lights there: fireflies only come out at night,
--- and the lighthouse blinks.
+-- Builds what stands at each place of DiscoveryConfig, with the builders of World/Regions, and keeps the lights there:
+-- fireflies only come out at night, and the lighthouse blinks.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
-local GiantThings = require(script.Parent.Places.GiantThings)
 local OddPlaces = require(script.Parent.Places.OddPlaces)
+local Waystone = require(script.Parent.Places.Waystone)
 local Config = ReplicatedStorage.Shared.Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
 local IslandConfig = require(Config.IslandConfig)
-local WorldConfig = require(Config.WorldConfig)
+
+export type Builder = (folder: Folder, base: CFrame, dice: Kit.Dice, lights: OddPlaces.Lights) -> ()
 
 local BLINK_SECONDS = 4
 local BLINK_SHARE = 0.35 -- of that time the lamp is dark
@@ -20,34 +21,16 @@ local lights: OddPlaces.Lights = { Fireflies = {}, Swarm = {}, Lamps = {}, Beaco
 local wasNight: boolean? = nil
 local wasLit: boolean? = nil
 
-function Discoveries.Build(parent: Instance)
+-- What stands at a place gets a frame on the ground whose front (-Z) looks towards the meadow.
+function Discoveries.Build(parent: Instance, builders: { [string]: Builder })
 	local folder = Kit.Folder(parent, "Discoveries")
-	local dice = Kit.Dice(IslandConfig.Seed + 4)
-	local builders: { [string]: (Folder, CFrame) -> () } = {
-		OldBoot = GiantThings.OldBoot,
-		TeaTable = GiantThings.TeaTable,
-		SummitChair = GiantThings.SummitChair,
-		HatStump = GiantThings.HatStump,
-		MarbleRing = GiantThings.MarbleRing,
-		SingingStones = OddPlaces.SingingStones,
-		SunkenBell = function(place: Folder, base: CFrame)
-			OddPlaces.SunkenBell(place, base, WorldConfig.WaterLevel)
-		end,
-		Lighthouse = function(place: Folder, base: CFrame)
-			OddPlaces.Lighthouse(place, base, lights)
-		end,
-		FallenGiant = function(place: Folder, base: CFrame)
-			OddPlaces.FallenGiant(place, base, dice)
-		end,
-		FireflyHollow = function(place: Folder, base: CFrame)
-			OddPlaces.FireflyHollow(place, base, dice, lights)
-		end,
-	}
 	for id, discovery in DiscoveryConfig do
-		local build = builders[id]
+		local build = if discovery.Waystone then Waystone.Build else builders[id]
 		assert(build, `nothing to build for the discovery {id}`)
 		local at = discovery.Position
-		build(Kit.Folder(folder, id), CFrame.lookAt(at, Vector3.new(0, at.Y, 0)))
+		local center = Vector3.new(0, at.Y, 0)
+		local base = if (at - center).Magnitude < 1 then CFrame.new(at) else CFrame.lookAt(at, center)
+		build(Kit.Folder(folder, id), base, Kit.Dice(IslandConfig.Seed + 40 + discovery.Order), lights)
 	end
 	Discoveries.Animate(0, false)
 end

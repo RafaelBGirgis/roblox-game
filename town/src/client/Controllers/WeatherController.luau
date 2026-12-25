@@ -1,6 +1,7 @@
 --!strict
--- Weather on this player's screen: the rain cloud, rain, snow, wind streaks, splashes and the colour of the night.
--- Everything is local. It uses the same cloud position and radius as the server (WorldService:RainAt).
+-- Weather on this player's screen: the rain clouds, rain, snow, wind streaks, splashes and the colour of the night.
+-- Everything is local. Clouds, rain, cold and wind follow the same rules as on the server (Shared/World/Weather), by the
+-- workspace attribute WeatherClock. It sets `RainCloudPosition` on workspace: the middle of the cloud nearest to this player.
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local BodyConfig = require(Shared.Config.BodyConfig)
 local IslandConfig = require(Shared.Config.IslandConfig)
+local Weather = require(Shared.World.Weather)
 local WeatherConfig = require(Shared.Config.WeatherConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
@@ -25,10 +27,11 @@ type Ring = { Part: Part, Age: number }
 local WeatherController = { Priority = 60 }
 
 local folder: Folder
-local cloudParts: { BasePart } = {}
-local cloudOffsets: { CFrame } = {}
-local cloudFrames: { CFrame } = {}
-local cloud: Vector3? = nil
+type Cloud = { Parts: { BasePart }, Offsets: { CFrame }, Frames: { CFrame }, At: Vector3 }
+
+local clouds: { Cloud } = {}
+local cloud: Vector3? = nil -- the nearest
+local clock: number? = nil
 local rainSource: Part
 local rain: ParticleEmitter
 local rainSplash: ParticleEmitter
@@ -75,23 +78,18 @@ local function emitter(parent: Instance, name: string): ParticleEmitter
 end
 
 local function buildCloud()
-	local model = Instance.new("Folder")
-	model.Name = "RainCloud"
-	for _, entry in CloudModel.Build(model) do
-		table.insert(cloudParts, entry.Part)
-		table.insert(cloudOffsets, entry.Offset)
-	end
-	-- The dim circle on the ground is the edge of the rain
 	local valley = WorldConfig.RainValley
-	local shade = ghost("Shade", Vector3.new(0.3, valley.CloudRadius * 2, valley.CloudRadius * 2))
-	shade.Shape = Enum.PartType.Cylinder
-	shade.Color = rgb(30, 60, 84)
-	shade.Material = Enum.Material.SmoothPlastic
-	shade.Transparency = 0.78
-	shade.Parent = model
-	table.insert(cloudParts, shade)
-	table.insert(cloudOffsets, CFrame.new(0, 0.45 - valley.CloudHeight, 0) * CFrame.Angles(0, 0, math.pi / 2))
-	model.Parent = folder
+	for index = 1, Weather.Clouds do
+		local model = Instance.new("Folder")
+		model.Name = "RainCloud"
+		local made: Cloud = { Parts = {}, Offsets = {}, Frames = {}, At = Weather.CloudAt(index, 0) }
+		for _, entry in CloudModel.Build(model) do
+			table.insert(made.Parts, entry.Part)
+			table.insert(made.Offsets, entry.Offset)
+		end
+		model.Parent = folder
+		clouds[index] = made
+	end
 
 	local wide = valley.CloudRadius * 2 * (1 - IslandConfig.RainFade / 2)
 	rainSource = ghost("RainSource", Vector3.new(wide, 1, wide))
@@ -190,30 +188,40 @@ local function toward(value: number, goal: number, dt: number, seconds: number):
 	return value + (goal - value) * (1 - math.exp(-dt / seconds))
 end
 
-local function moveCloud(dt: number)
-	local goal = workspace:GetAttribute("RainCloudPosition")
-	if typeof(goal) ~= "Vector3" then
+local function moveClouds(dt: number)
+	local told = workspace:GetAttribute("WeatherClock")
+	if typeof(told) ~= "number" then
 		return
 	end
-	-- The server moves it a few times a second; glide between
-	local now = if cloud then cloud:Lerp(goal, 1 - math.exp(-dt * 4)) else goal
-	cloud = now
+	-- The server tells the time a few times a second; run on by ourselves between
+	local before = clock
+	local now = if before and math.abs(told - before) < 2
+		then before + dt + (told - before - dt) * math.min(1, dt)
+		else told
+	clock = now
+	local character = player.Character
+	local here = if character then character:GetPivot().Position else Vector3.zero
+	local nearest, best = clouds[1].At, math.huge
 	local breath = 1.2 * math.sin(os.clock() * 0.6)
-	for index, offset in cloudOffsets do
-		local lift = if index % 2 == 0 and index < #cloudOffsets then breath else 0
-		cloudFrames[index] = CFrame.new(now.X, now.Y + lift, now.Z) * offset
+	for index, entry in clouds do
+		local at = Weather.CloudAt(index, now)
+		entry.At = at
+		for part, offset in entry.Offsets do
+			entry.Frames[part] = CFrame.new(at.X, at.Y + (if part % 2 == 0 then breath else 0), at.Z) * offset
+		end
+		workspace:BulkMoveTo(entry.Parts, entry.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+		local away = Vector3.new(at.X - here.X, 0, at.Z - here.Z).Magnitude
+		if away < best then
+			nearest, best = at, away
+		end
 	end
-	workspace:BulkMoveTo(cloudParts, cloudFrames, Enum.BulkMoveMode.FireCFrameChanged)
-	rainSource.CFrame = CFrame.new(now)
+	cloud = nearest
+	workspace:SetAttribute("RainCloudPosition", nearest)
+	rainSource.CFrame = CFrame.new(nearest)
 end
 
 local function rainAt(position: Vector3): number
-	local at = cloud
-	if at == nil or position.Y > at.Y then
-		return 0
-	end
-	local distance = Vector3.new(position.X - at.X, 0, position.Z - at.Z).Magnitude
-	return math.clamp((1 - distance / WorldConfig.RainValley.CloudRadius) / IslandConfig.RainFade, 0, 1)
+	return if cloud then Weather.RainUnder(cloud, position) else 0
 end
 
 local function moveStreaks(dt: number, root: BasePart, scale: number)
@@ -221,8 +229,10 @@ local function moveStreaks(dt: number, root: BasePart, scale: number)
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)
 	local top = WorldConfig.RunSpeed * (scale / 4) ^ BodyConfig.SpeedPower
 	local from = WeatherConfig.WindFrom
-	gust = toward(gust, math.clamp((flat.Magnitude / top - from) / (1 - from), 0, 1), dt, 0.25)
-	local direction = if flat.Magnitude > 1 then flat.Unit else root.CFrame.LookVector
+	local running = math.clamp((flat.Magnitude / top - from) / (1 - from), 0, 1)
+	local wind = Weather.WindAt(root.Position)
+	gust = toward(gust, math.max(running, wind), dt, 0.25)
+	local direction = if running >= wind and flat.Magnitude > 1 then flat.Unit else -WeatherConfig.WindWay
 	local heading = CFrame.lookAt(root.Position, root.Position + direction)
 	for index, streak in streaks do
 		if gust < 0.03 then
@@ -283,7 +293,7 @@ local function moveWater(dt: number, root: BasePart, scale: number)
 end
 
 local function step(dt: number)
-	moveCloud(dt)
+	moveClouds(dt)
 	night = toward(night, if workspace:GetAttribute("IsNight") == true then 1 else 0, dt, 5)
 
 	local character = player.Character
@@ -295,11 +305,8 @@ local function step(dt: number)
 	local stated = character:GetAttribute("BodyScale")
 	local scale = if typeof(stated) == "number" then stated else 4
 	local at = root.Position
-	local mountain = WorldConfig.Mountain
-	local onMountain = Vector3.new(at.X - mountain.Center.X, 0, at.Z - mountain.Center.Z).Magnitude < mountain.Radius
-	local high = if onMountain
-		then math.clamp((at.Y - WeatherConfig.SnowFrom) / (mountain.ColdFrom - WeatherConfig.SnowFrom), 0, 1)
-		else 0
+	-- The first flakes fall a little below where it gets cold
+	local high = Weather.ColdAt(at + Vector3.new(0, WeatherConfig.SnowBelow, 0))
 
 	wetness = toward(wetness, rainAt(at), dt, 0.6)
 	chill = toward(chill, high, dt, 1)

@@ -232,7 +232,10 @@ local function clouds(folder: Instance, at: Place, dice: Kit.Dice)
 end
 
 function Isle.Build(parent: Instance)
-	local folder = Kit.Folder(parent, "BattleIsle")
+	local folder = Instance.new("Model")
+	folder.Name = "BattleIsle"
+	folder.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- fighters see all of it at once
+	folder.Parent = parent
 	local grow = BattleConfig.Rules.Isle.Grow
 	local radius = BattleConfig.Rules.Isle.Radius / grow
 	local center = CFrame.new(BattleConfig.Rules.Isle.Center)

@@ -8,6 +8,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LandStyle = require(Shared.Config.LandStyle)
 
 local CityLand = require(script.Parent.CityLand)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
@@ -28,6 +29,8 @@ export type Spot = {
 }
 
 local CityMath = {}
+
+local ROCK = LandStyle.Rock
 
 local FAR = 60 -- cells outside the grid that a stroke may swing out to
 
@@ -163,12 +166,11 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 	local rock: { [number]: boolean } = {}
 	local count = 0
 	local plan: { number } = {}
-	local none: CityLand.Marked = {}
 	for row = area.Bottom, area.Top do
 		for column = area.Left, area.Right do
 			local cell = Grid.Cell(id, column, row)
-			if not CityLand.IsDug(cells, cell) then
-				if not CityLand.CanPaint(state, id, cell, "Dig", none) then
+			if not Grid.IsDug(cells, cell) then
+				if not Grid.CanMark(state, id, cell) then
 					return nil
 				end
 				rock[cell] = true
@@ -180,7 +182,7 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 	-- From the edge of what is open
 	for cell in rock do
 		for _, beside in around(id, cell) do
-			if CityLand.IsDug(cells, beside) then
+			if Grid.IsDug(cells, beside) then
 				table.insert(plan, cell)
 				break
 			end
@@ -204,7 +206,7 @@ function CityMath.Plan(state: State, id: GridId, kind: string, plot: number): { 
 		return nil
 	end
 	local trial = CityMath.With(state, id, after)
-	local fine = CityLand.Fits(trial, id, kind, plot, 0) or CityLand.FloorFor(trial, id, kind, plot) ~= nil
+	local fine = Grid.Fits(trial, id, kind, plot, 0) or CityLand.FloorFor(trial, id, kind, plot) ~= nil
 	return if fine then plan else nil
 end
 
@@ -217,7 +219,7 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 	local reach = (fit.W - 1) // 2
 	local low, high = 1 + reach, columns - reach
 	local function open(c: number, r: number): boolean
-		return Grid.Within(id, c, r) and CityLand.IsDug(land, Grid.Cell(id, c, r))
+		return Grid.Within(id, c, r) and Grid.IsDug(land, Grid.Cell(id, c, r))
 	end
 	local tries: { { number } } = {} -- { row, how unlikely }
 	for back = -1, fit.H do
@@ -258,7 +260,7 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 			if Grid.Within(id, c, r) then
 				local plot = Grid.Cell(id, c, r)
 				local cost = entry[2] + math.abs(c - column) + (if beside then 1 else 0)
-				local fits, reason = CityLand.Fits(state, id, kind, plot, 0)
+				local fits, reason = Grid.Fits(state, id, kind, plot, 0)
 				if fits and cost < bestCost then
 					local found: Spot = { Plot = plot, Turn = 0, Fits = true }
 					best, bestCost = found, cost
@@ -288,10 +290,10 @@ local function snapInCave(state: State, id: GridId, kind: string, cell: number):
 	end
 	local r = if config.Hangs then math.max(row, fit.H) else math.min(row, rows - fit.H + 1)
 	local plot = Grid.Cell(id, math.clamp(column, low, high), r)
-	local _, reason = CityLand.Fits(state, id, kind, plot, 0)
+	local _, reason = Grid.Fits(state, id, kind, plot, 0)
 	local reached = false
 	for _, part in Grid.Footprint(id, kind, plot, 0) do
-		reached = reached or CityLand.IsDug(land, part)
+		reached = reached or Grid.IsDug(land, part)
 	end
 	if not reached then
 		reason = "Dig a way there first."
@@ -363,8 +365,8 @@ function CityMath.Edge(state: State, id: GridId): { number }
 	for cell = 1, Grid.Count(id) do
 		if string.byte(land, cell) == 48 and not marked[cell] then
 			for _, beside in around(id, cell) do
-				if CityLand.IsDug(land, beside) then
-					if CityLand.CanPaint(state, id, cell, "Dig", marked) then
+				if Grid.IsDug(land, beside) then
+					if Grid.CanMark(state, id, cell) then
 						table.insert(cells, cell)
 					end
 					break
@@ -382,7 +384,7 @@ function CityMath.WayTo(state: State, id: GridId, goal: number): { number }
 	local land = state.Land[id].Cells
 	local marked = if cave then CityLand.Set(state, id) else {}
 	local function open(cell: number): boolean -- what is marked will be
-		return if cave then CityLand.IsDug(land, cell) or marked[cell] == true else string.byte(land, cell) == 114
+		return if cave then Grid.IsDug(land, cell) or marked[cell] == true else string.byte(land, cell) == 114
 	end
 	local columns, count = Grid.Of(id).Columns, Grid.Count(id)
 	-- Outwards from the goal; what is open next to nothing but itself (the way's own cell) does not count
@@ -456,10 +458,12 @@ function CityMath.Middle(id: GridId): (Vector3, Vector2)
 	return (first + last) / 2, Vector2.new(half.X, math.abs(last.Z - first.Z) / 2 + CELL / 2)
 end
 
--- Where the face of a cave's rock is, along Z.
+-- Where the face of a cave's rock is, along Z: where City/CaveLand draws it, halfway up its lean. The rock lies back from
+-- the front of the grid's box; a pointer that met the box would dig cells away from where it points.
 function CityMath.Front(id: GridId): number
 	local grid = GridConfig.Grids[id]
-	return grid.Center.Z + (if grid.Faces == "Back" then 1 else -1) * grid.Depth / 2
+	local face = math.max(ROCK.Face, 0.03 - grid.Depth / 2) + ROCK.Lean / 2
+	return grid.Center.Z + (if grid.Faces == "Back" then -face else face)
 end
 
 -- Points that have to be in view at zoom 1, relative to the grid's middle: its corners and the roofs over a deck, drawn
@@ -492,20 +496,71 @@ function CityMath.Corners(id: GridId): { Vector3 }
 	return points
 end
 
+-- Which terrace of a deck the view is over, `back` body units behind the grid's middle: 0 for the first, and between
+-- two whole numbers near a brink, where the view glides from one to the next. And how fast that changes with `back`.
+local function terrace(id: GridId, back: number): (number, number)
+	local grid = GridConfig.Grids[id]
+	local shelf = grid.Shelf
+	if shelf == nil then
+		return 0, 0
+	end
+	local _, half = CityMath.Middle(id)
+	local along, long = back + half.Y, shelf.Rows * CELL + shelf.Out
+	local reach = shelf.Out / 2 + CityUiConfig.ShelfRamp * CELL
+	local level, change = 0, 0
+	for brink = 1, math.ceil(grid.Rows / shelf.Rows) - 1 do
+		local share = math.clamp((along - (brink * long - shelf.Out / 2 - reach)) / (reach * 2), 0, 1)
+		level += share * share * (3 - 2 * share)
+		change += 6 * share * (1 - share) / (reach * 2)
+	end
+	return level, change
+end
+
+-- How far above the middle of its grid the camera looks when the view has moved `back` body units over a deck. Over
+-- terraces it stays on the ground of the one below it, so that each is seen from as far as the others, and near a
+-- brink it glides to the next without a jump. Zero on level ground.
+function CityMath.Rise(id: GridId, back: number): number
+	local shelf = GridConfig.Grids[id].Shelf
+	if shelf == nil then
+		return 0
+	end
+	local middle = CityMath.Middle(id)
+	return Grid.Place(id, 1).Y - middle.Y - shelf.Drop * (terrace(id, back))
+end
+
+-- How much Rise changes for each body unit further back.
+function CityMath.Slope(id: GridId, back: number): number
+	local shelf = GridConfig.Grids[id].Shelf
+	return if shelf then -shelf.Drop * select(2, terrace(id, back)) else 0
+end
+
 -- A way over the screen, in pixels, as a way over the grid: along X, and up a cave or back over a deck. The view goes
--- the other way than the finger, so that what is under it stays there. `yaw` and `pitch` are the camera's.
-function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number): Vector2
+-- the other way than the finger, so that what is under it stays there. `yaw` and `pitch` are the camera's. `back` is
+-- how far behind the grid's middle the view is, which counts near the brink of a terrace: there the view climbs too
+-- (Rise), so it needs less of a way. Without it the ground is taken as level.
+function CityMath.Slide(id: GridId, delta: Vector2, yaw: number, pitch: number, back: number?): Vector2
 	if GridConfig.Grids[id].Kind == "Cave" then
 		return Vector2.new(if GridConfig.Grids[id].Faces == "Back" then -delta.X else delta.X, delta.Y)
 	end
 	local turn, steep = math.rad(yaw), math.max(0.3, math.sin(math.rad(pitch)))
+	local slope = if back then CityMath.Slope(id, back) else 0
+	if slope ~= 0 then
+		-- What climbs moves over the screen as well
+		local climb = slope * math.cos(math.rad(pitch))
+		local size = math.max(0.3, steep + math.cos(turn) * climb)
+		return Vector2.new(
+			((steep * math.cos(turn) + climb) * delta.X - math.sin(turn) * delta.Y) / size,
+			(steep * math.sin(turn) * delta.X + math.cos(turn) * delta.Y) / size
+		)
+	end
 	local along, deep = delta.X, delta.Y / steep
 	return Vector2.new(math.cos(turn) * along - math.sin(turn) * deep, math.sin(turn) * along + math.cos(turn) * deep)
 end
 
 -- The way of a finger, in pixels, that moves the view so far over the grid: Slide the other way round.
-function CityMath.Unslide(id: GridId, way: Vector2, yaw: number, pitch: number): Vector2
-	local x, y = CityMath.Slide(id, Vector2.new(1, 0), yaw, pitch), CityMath.Slide(id, Vector2.new(0, 1), yaw, pitch)
+function CityMath.Unslide(id: GridId, way: Vector2, yaw: number, pitch: number, back: number?): Vector2
+	local x = CityMath.Slide(id, Vector2.new(1, 0), yaw, pitch, back)
+	local y = CityMath.Slide(id, Vector2.new(0, 1), yaw, pitch, back)
 	local size = x.X * y.Y - x.Y * y.X
 	return Vector2.new((way.X * y.Y - way.Y * y.X) / size, (way.Y * x.X - way.X * x.Y) / size)
 end

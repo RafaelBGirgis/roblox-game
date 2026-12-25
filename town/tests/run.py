@@ -34,6 +34,7 @@ UNIT = REPO / "tests" / "unit"
 LUNE_RUNS = [
     ("walkable", ""),
     ("grid_fit", ""),
+    ("map_ui", ""),
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),

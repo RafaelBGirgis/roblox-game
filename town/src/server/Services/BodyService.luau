@@ -319,6 +319,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		warn("[BodyService] this game needs Avatar Type = R15 in Game Settings")
 	end
 	root.Anchored = true
+	character.ModelStreamingMode = Enum.ModelStreamingMode.Persistent -- clients draw towns on golems far away
 	hideAvatar(character)
 	local deadline = os.clock() + BodyConfig.AppearanceSeconds
 	while not player:HasAppearanceLoaded() and os.clock() < deadline and character.Parent do
@@ -800,6 +801,7 @@ function BodyService:Sample(player: Player): Types.Sensors
 		StillSeconds = body.Still,
 		Night = world:IsNight(),
 		Gathering = world:GatheringAt(at),
+		Wind = world:WindAt(at),
 		Friend = services.BridgeService:IsOpen(player.UserId),
 		At = world:DiscoveryAt(at),
 	}

@@ -1027,7 +1027,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	}, actions.Rise)
 	local riseCost = Kit.Box({
 		Name = "Cost",
-		Position = UDim2.new(0, 10, 0, 22),
+		Position = UDim2.fromOffset(10, 22),
 		Size = UDim2.new(1, -14, 0, 20),
 		ZIndex = 4,
 		Parent = rise.Face,

@@ -14,8 +14,6 @@ local PeopleConfig = require(Shared.Config.PeopleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 
-local CityLand = require(script.Parent.CityLand)
-
 type State = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
 type GridId = KingdomTypes.GridId
@@ -417,7 +415,7 @@ end
 
 -- What is still to be dug: "34 squares left, about 40 s". nil when nothing is.
 function CityWords.Digging(state: State): string?
-	local left = CityLand.Count(state)
+	local left = KingdomSim.MarkCount(state)
 	if left == 0 then
 		return nil
 	end
@@ -958,6 +956,20 @@ function CityWords.Riser(state: State, level: number?): Building?
 	return best
 end
 
+-- The wonder to build next: of those that aren't there yet, the one their way of living has come closest to.
+local function nextWonder(state: State): string?
+	local best: string?, most = nil, -1
+	for _, kind in KIND_ORDER do
+		if CityConfig[kind].Culture and not CityWords.Has(state, kind) then
+			local near = CityWords.Wonder(state, kind) + (if CityWords.Blocked(state, kind) == nil then 1 else 0)
+			if near > most then
+				best, most = kind, near
+			end
+		end
+	end
+	return best
+end
+
 -- What the people ask for, and where "Show me" leads. `config` is the entry of KingdomRequestConfig.
 function CityWords.Goal(state: State, config: any): Goal?
 	local request = state.Request
@@ -977,6 +989,19 @@ function CityWords.Goal(state: State, config: any): Goal?
 		kind = what
 	elseif verb == "People" then
 		kind = "House"
+	elseif verb == "Wonder" then
+		kind = nextWonder(state)
+	elseif verb == "Mark" then
+		tool = "Dig"
+	elseif verb == "Raised" and CityConfig[what] then
+		for _, each in state.Buildings do
+			if each.Kind == what and each.Progress >= 1 and (building == nil or each.Level > building.Level) then
+				building = each
+			end
+		end
+		if building == nil then
+			kind = what
+		end
 	elseif verb == "Rose" or verb == "Rank" then
 		local level = (table.find(PeopleConfig.Order, what) or 2) - 1
 		building = CityWords.Riser(state, level) or CityWords.Riser(state)

@@ -1,49 +1,76 @@
--- Proves on the real parts that giants of every size can walk where the game sends them.
---     cd town && ~/tools/lune/lune run tests/walkable.luau
--- A Humanoid steps onto anything lower than its root part's underside, which is HipHeight (about 2 units) above the
--- ground. The limit here is half of that, so there is room for error.
+-- Proves on the real land and parts that golems of every size can get to every place of the overworld, and that what is
+-- built stands where it should.
+--     cd town && lune run tests/walkable.luau
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
 local Loader = require("./roblox_loader")
+local Stage = require("./world_stage")
 local Config = {
 	Battle = Loader.Require("src/shared/Config/BattleConfig.luau"),
 	Discovery = Loader.Require("src/shared/Config/DiscoveryConfig.luau"),
 	Island = Loader.Require("src/shared/Config/IslandConfig.luau"),
+	Region = Loader.Require("src/shared/Config/RegionConfig.luau"),
 	World = Loader.Require("src/shared/Config/WorldConfig.luau"),
 }
+local Land = Loader.Require("src/shared/World/Land.luau")
 local Layout = Loader.Require("src/server/World/Layout.luau")
+local Weather = Loader.Require("src/shared/World/Weather.luau")
 local Vector3 = roblox.Vector3
 
-local STEP_UNITS = 1
-local MAX_SLOPE = 45 -- degrees; a Humanoid's own limit is 89
-local SCALES = { 4, 7 }
+local STEP_UNITS = 1 -- a Humanoid steps onto what is lower than HipHeight, about 2 units; half of that is sure
+local HEIGHT_UNITS = 5.2
+local WIDE_UNITS = 1 -- half the width of the box a body bumps with
+local STEEP = 1.1 -- rise over run a golem still walks up well
 
-local root = roblox.Instance.new("Folder")
-for _, name in { "Ground", "Mountain", "Nature", "Roads", "Ruins", "Moss", "Discoveries", "Isle" } do
-	Loader.Require(`src/server/World/{name}.luau`).Build(root)
+local failures = 0
+local function check(name: string, ok: boolean, detail: string)
+	print(`{if ok then "PASS" else "FAIL"}  {name}  ({detail})`)
+	if not ok then
+		failures += 1
+	end
 end
 
-local solids, count = {}, 0
+local world = Stage.Build()
+local root = world.Root
+Loader.Require("src/server/World/Isle.luau").Build(root)
+
+local solids, count, always = {}, 0, 0
 for _, part in root:GetDescendants() do
 	if part.ClassName == "Part" then
 		count += 1
-		-- Old Moss's stones hang on his anchored body, which is solid and not seen
 		local held = part:FindFirstChildOfClass("Weld") or part:FindFirstChildOfClass("Motor6D")
 		assert(part.Anchored or held, `{part.Name} is not anchored`)
-		if part.CanCollide and (part.Transparency < 1 or part:FindFirstAncestor("Old Moss")) then
+		if part.CanCollide then
 			local size = part.Size
-			local reach = math.sqrt(size.X ^ 2 + size.Y ^ 2 + size.Z ^ 2) / 2
-			table.insert(
-				solids,
-				{ Part = part, Frame = part.CFrame, Half = size / 2, At = part.CFrame.Position, Reach = reach }
-			)
+			table.insert(solids, {
+				Part = part,
+				Frame = part.CFrame,
+				Half = size / 2,
+				At = part.CFrame.Position,
+				Reach = size.Magnitude / 2,
+			})
+		end
+	end
+end
+for _, model in root:GetDescendants() do
+	if model.ClassName == "Model" and model.ModelStreamingMode.Name == "Persistent" and model.Name ~= "BattleIsle" then
+		for _, part in model:GetDescendants() do
+			always += if part.ClassName == "Part" then 1 else 0
 		end
 	end
 end
 
+local function countParts(folder): number
+	local parts = 0
+	for _, item in folder:GetDescendants() do
+		parts += if item.ClassName == "Part" then 1 else 0
+	end
+	return parts
+end
+
 -- Height where a ray straight down enters the part, starting outside or inside it.
-local function enter(solid, x: number, top: number, z: number): number?
+local function enter(solid, x: number, top: number, z: number): (number?, number?)
 	local frame = solid.Frame
 	local from = frame:PointToObjectSpace(Vector3.new(x, top, z))
 	local along = frame:PointToObjectSpace(Vector3.new(x, top - 1, z)) - from
@@ -87,41 +114,36 @@ local function enter(solid, x: number, top: number, z: number): number?
 			far = math.min(far, (-b + math.sqrt(root2)) / a)
 		end
 	end
-	return if near <= far then top - near else nil
+	if near > far then
+		return nil
+	end
+	return top - near, top - far
 end
 
--- Which parts can lie under a place: by squares, so that not every part is asked about every step
 local SQUARE = 24
 local squares = {}
 for _, solid in solids do
 	for column = (solid.At.X - solid.Reach) // SQUARE, (solid.At.X + solid.Reach) // SQUARE do
 		for row = (solid.At.Z - solid.Reach) // SQUARE, (solid.At.Z + solid.Reach) // SQUARE do
-			local key = column * 10000 + row
+			local key = column * 100000 + row
 			squares[key] = squares[key] or {}
 			table.insert(squares[key], solid)
 		end
 	end
 end
 
+-- The top of the highest part here, for Battle Isle
 local function groundAt(x: number, z: number): number
 	local best = -math.huge
-	for _, solid in squares[x // SQUARE * 10000 + z // SQUARE] or {} do
+	for _, solid in squares[x // SQUARE * 100000 + z // SQUARE] or {} do
 		if (solid.At.X - x) ^ 2 + (solid.At.Z - z) ^ 2 <= solid.Reach ^ 2 then
-			local y = enter(solid, x, 400, z)
+			local y = enter(solid, x, 1100, z)
 			if y and y > best then
 				best = y
 			end
 		end
 	end
 	return best
-end
-
-local failures = 0
-local function check(name: string, ok: boolean, detail: string)
-	print(`{if ok then "PASS" else "FAIL"}  {name}  ({detail})`)
-	if not ok then
-		failures += 1
-	end
 end
 
 -- Walks a line of points with feet as wide as the root part (2 units); returns the highest step and the climb.
@@ -153,215 +175,183 @@ local function walk(points, scale: number): (number, number, number, string, str
 	return highest, lowest, last or 0, where, drop
 end
 
-for _, scale in SCALES do
-	local limit = STEP_UNITS * scale
-	local mountain = Config.World.Mountain.Center
-	for side = 0, 1 do
-		local points = {}
-		local first = Layout.PathPoint(Layout.MountainStep(1), side, 0.6)
-		-- Step on from the ground in front of the first block
-		local before = Layout.MountainStep(1).Angle + side * math.pi - math.rad(16)
-		table.insert(points, Vector3.new(mountain.X + math.cos(before) * 136, 0, mountain.Z + math.sin(before) * 136))
-		table.insert(points, first)
-		for index = 2, Config.Island.Mountain.Steps do
-			table.insert(points, Layout.PathPoint(Layout.MountainStep(index), side, 0.6))
-		end
-		table.insert(points, mountain)
-		local up, down, top, where, drop = walk(points, scale)
-		check(
-			`mountain path {side + 1} at scale {scale}`,
-			up <= limit and down >= -limit and top >= Config.World.Mountain.Height - 1,
-			string.format(
-				"highest step %.1f of %.1f at %s, deepest drop %.1f at %s, ends at %.0f",
-				up,
-				limit,
-				where,
-				down,
-				drop,
-				top
-			)
-		)
-	end
-
-	local function shore(name: string, center, from: number, to: number, spokes: number)
-		local worst, slope, where = 0, 0, ""
-		for index = 1, spokes do
-			local angle = index * 2 * math.pi / spokes + 0.01
-			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-			local up, _, _, at = walk({ center + out * from, center + out * to }, scale)
-			if up > worst then
-				worst, where = up, at
-			end
-			local a, b = center + out * from, center + out * to
-			for part = 0, 19 do
-				local p, q = a:Lerp(b, part / 20), a:Lerp(b, (part + 1) / 20)
-				local rise = groundAt(q.X, q.Z) - groundAt(p.X, p.Z)
-				slope = math.max(slope, math.deg(math.atan2(rise, (q - p).Magnitude)))
+-- Walking ----------------------------------------------------------------------------------------------------------
+-- The world as cells. In each the land and every solid part are spans from low to high; a body stands on top of a
+-- span when nothing is in the way of its box above it.
+local CELL = 12
+local spans = {}
+local function spansAt(i: number, k: number)
+	local key = i * 100000 + k
+	local list = spans[key]
+	if list == nil then
+		local x, z = i * CELL, k * CELL
+		list = { { -1000, Land.HeightAt(x, z) } }
+		for _, solid in squares[x // SQUARE * 100000 + z // SQUARE] or {} do
+			if (solid.At.X - x) ^ 2 + (solid.At.Z - z) ^ 2 <= solid.Reach ^ 2 then
+				local high, low = enter(solid, x, 1100, z)
+				if high then
+					table.insert(list, { low, high })
+				end
 			end
 		end
-		check(
-			`{name} at scale {scale}`,
-			worst <= limit and slope <= MAX_SLOPE,
-			string.format("highest step %.1f of %.1f at %s, slope %.0f", worst, limit, where, slope)
-		)
+		spans[key] = list
 	end
-	shore("lake shore", Config.World.Lake.Center, 4, Config.Island.LakeRim + 12, 24)
-	shore("sea shore", Vector3.zero, Config.Island.SeaWall - 8, Config.Island.Shore.Top - 24, 48)
+	return list
 end
 
--- The special places can be reached from where players wake up.
-for name, target in
-	{
-		RainValley = Config.World.RainValley.Center,
-		OldMoss = Config.World.OldMoss.Position * 0.72,
-		Grove1 = Config.World.Groves[1] * 0.9,
-		Grove2 = Config.World.Groves[2] * 0.9,
-		Grove3 = Config.World.Groves[3] * 0.92,
-		Outcrop1 = Config.World.Outcrops[1] * 0.88,
-		Outcrop2 = Config.World.Outcrops[2] * 0.92,
-	}
-do
-	local up = walk({ Vector3.zero, target }, 4)
-	check(`meadow to {name}`, up <= 4, string.format("highest step %.1f", up))
-end
-
--- What the server says about water matches the ground that was built.
-local wrong = 0
-for x = -600, 600, 37 do
-	for z = -600, 600, 41 do
-		local at = Vector3.new(x, 0, z)
-		if math.abs(groundAt(x, z) - Layout.BedAt(at)) > 2.5 and Layout.WaterSurfaceAt(at) then
-			wrong += 1
+-- Where a body that comes with its feet at `from` stands in this cell; nil when it can't.
+local function standAt(i: number, k: number, from: number, scale: number): number?
+	local best = nil
+	for _, span in spansAt(i, k) do
+		local top = span[2]
+		if top <= from + math.max(STEP_UNITS * scale, CELL * STEEP) and (best == nil or top > best) then
+			best = top
 		end
 	end
-end
-check("water map matches the built bed", wrong == 0, `{wrong} places differ`)
-check("part count", count <= 3400, `{count} parts, {#solids} solid`)
-
-local function countParts(folder): number
-	local parts = 0
-	for _, item in folder:GetDescendants() do
-		parts += if item.ClassName == "Part" then 1 else 0
+	if best == nil or best < from - 60 then
+		return nil
 	end
-	return parts
+	local reach = math.ceil(WIDE_UNITS * scale / CELL - 0.5)
+	for di = -reach, reach do
+		for dk = -reach, reach do
+			for _, span in spansAt(i + di, k + dk) do
+				-- The shoulders: above what it steps over, on the slope it stands on
+				local ledge = best
+					+ math.max(STEP_UNITS * scale, CELL * STEEP)
+					+ (math.abs(di) + math.abs(dk)) * CELL * 0.8
+				if span[2] > ledge and span[1] < best + HEIGHT_UNITS * scale then
+					return nil
+				end
+			end
+		end
+	end
+	return best
 end
 
--- Discoveries: a giant gets there from the meadow, stands on clear ground in front of it, and is counted as there.
-local ROUTES = {
-	-- Around hills and the lake where the straight line would climb or swim
-	HatStump = { Vector3.new(-105, 0, 230), Vector3.new(-90, 0, 395) },
-	SingingStones = { Vector3.new(-80, 0, 150) },
-	FireflyHollow = { Vector3.new(40, 0, -230), Vector3.new(0, 0, -320) },
-}
-local STAND = { SummitChair = Vector3.new(0, 0, -12), SunkenBell = Vector3.new(0, 0, -20) }
+-- Everywhere a body gets to from the meadow
+local function wander(scale: number)
+	local feet = { [0] = Land.HeightAt(0, 0) }
+	local queue, first = { { 0, 0 } }, 1
+	while first <= #queue do
+		local i, k = queue[first][1], queue[first][2]
+		first += 1
+		local from = feet[i * 100000 + k]
+		for _, way in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local ni, nk = i + way[1], k + way[2]
+			local key = ni * 100000 + nk
+			if feet[key] == nil and Land.IsInside(ni * CELL, nk * CELL) then
+				local at = standAt(ni, nk, from, scale)
+				if at then
+					feet[key] = at
+					table.insert(queue, { ni, nk })
+				end
+			end
+		end
+	end
+	return feet, #queue
+end
+
+local function arrives(feet, at, radius: number): (boolean, number)
+	local best = math.huge
+	local around = math.ceil(radius / CELL)
+	local ci, ck = math.round(at.X / CELL), math.round(at.Z / CELL)
+	for i = ci - around, ci + around do
+		for k = ck - around, ck + around do
+			local y = feet[i * 100000 + k]
+			if y and math.abs(y - at.Y) < 45 then
+				best = math.min(best, math.sqrt((i * CELL - at.X) ^ 2 + (k * CELL - at.Z) ^ 2))
+			end
+		end
+	end
+	return best <= radius, best
+end
+
+for _, scale in { 4, 14 } do
+	local feet, reached = wander(scale)
+	check(`most of the world is open at scale {scale}`, reached > 80000, `{reached} cells of {CELL} studs`)
+	for id, discovery in Config.Discovery do
+		local ok, near = arrives(feet, discovery.Position, discovery.Radius)
+		check(`{id} at scale {scale}`, ok, string.format("%.0f studs away of %d", near, discovery.Radius))
+	end
+	for index, gather in Config.World.Gathers do
+		local ok, near = arrives(feet, gather.At, Config.World.GatherRadius)
+		check(`{gather.Good} {index} at scale {scale}`, ok, string.format("%.0f studs away", near))
+	end
+	check(`the Deep's door at scale {scale}`, arrives(feet, Vector3.new(-86, 0, 34), 80), "")
+end
+
+-- Places -----------------------------------------------------------------------------------------------------------
+
 for id, discovery in Config.Discovery do
-	local home = discovery.Position
-	local toMeadow = Vector3.new(-home.X, 0, -home.Z).Unit
-	local spot = home + (STAND[id] or toMeadow * discovery.Radius * 0.85)
-	for _, scale in SCALES do
-		local up, down, height, where = 0, 0, groundAt(spot.X, spot.Z), ""
-		if id ~= "SummitChair" then -- the mountain paths above end on the summit
-			local points = { Vector3.zero }
-			for _, point in ROUTES[id] or {} do
-				table.insert(points, point)
-			end
-			table.insert(points, spot)
-			up, down, height, where = walk(points, scale)
+	local at = discovery.Position
+	check(
+		`{id} stands on its ground, in its region`,
+		math.abs(Land.HeightAt(at.X, at.Z) - at.Y) < 1.5
+			and Land.RegionAt(at.X, at.Z) == discovery.Region
+			and Layout.DiscoveryAt(at + Vector3.new(0, 12, 0)) == id,
+		string.format("ground %.1f, region %s", Land.HeightAt(at.X, at.Z), tostring(Land.RegionAt(at.X, at.Z)))
+	)
+	for other, place in Config.Discovery do
+		if other > id then
+			local gap = Layout.FlatDistance(at, place.Position) - discovery.Radius - place.Radius
+			check(`{id} and {other} apart`, gap > 0, `{gap}`)
 		end
-		local there = Layout.DiscoveryAt(Vector3.new(spot.X, height + 3 * scale, spot.Z)) == id
-		check(
-			`{id} at scale {scale}`,
-			up <= STEP_UNITS * scale
-				and there
-				and math.abs(height - home.Y) < 3
-				and groundAt(spot.X, spot.Z) > home.Y - 1,
-			string.format("highest step %.1f %s, ground %.1f, found %s", up, where, height, tostring(there))
-		)
 	end
 end
--- A swimmer above the bell is near enough: nobody has to know how to dive
-local bell = Config.Discovery.SunkenBell.Position
-for _, scale in SCALES do
-	local afloat = Vector3.new(bell.X + 10, Config.World.WaterLevel + scale, bell.Z)
-	check(`swimming over the bell at scale {scale}`, Layout.DiscoveryAt(afloat) == "SunkenBell", tostring(afloat))
+for index, gather in Config.World.Gathers do
+	local ground = Land.HeightAt(gather.At.X, gather.At.Z)
+	check(`{gather.Good} {index} on its ground`, math.abs(ground - gather.At.Y) < 2.5, `{ground}`)
+end
+local ways = {}
+for _, discovery in Config.Discovery do
+	if discovery.Waystone then
+		ways[discovery.Region] = true
+	end
+end
+for id in Config.Region.Regions do
+	check(`{id} has a waystone`, ways[id] == true, "")
 end
 check(
-	"no discovery at the spawn or on the isle",
+	"nothing to find where golems wake up or fight",
 	Layout.DiscoveryAt(Vector3.new(0, 12, 0)) == nil
 		and Layout.DiscoveryAt(Config.Battle.Rules.Isle.Center + Vector3.new(0, 12, 0)) == nil,
 	""
 )
 
--- Points spread through a part, to see whether two parts share space
-local function points(part)
-	local list, half = {}, part.Size / 2
-	for x = -1, 1, 0.5 do
-		for y = -1, 1, 0.5 do
-			for z = -1, 1, 0.5 do
-				local at = Vector3.new(x * half.X, y * half.Y, z * half.Z)
-				local round = part.Shape.Name ~= "Block"
-				if not round or math.sqrt((at.Y / half.Y) ^ 2 + (at.Z / half.Z) ^ 2) <= 1 then
-					table.insert(list, part.CFrame:PointToWorldSpace(at))
-				end
-			end
+-- Weather
+local summit = Config.Discovery.SummitChair.Position
+local fen = Weather.CloudAt(1, 0)
+check(
+	"cold on the summit, not on the meadow, not in the Deep",
+	Weather.ColdAt(summit) == 1
+		and Weather.ColdAt(Vector3.zero) == 0
+		and Weather.ColdAt(Vector3.new(0, 1212, 4500)) == 0,
+	""
+)
+check(
+	"wind on the Downs",
+	Weather.WindAt(Config.Discovery.WayDowns.Position) > 0.5 and Weather.WindAt(Vector3.zero) == 0,
+	""
+)
+check(
+	"rain under a cloud, not over it",
+	Weather.RainUnder(fen, fen - Vector3.new(0, 100, 0)) == 1
+		and Weather.RainUnder(fen, fen + Vector3.new(0, 9, 0)) == 0,
+	""
+)
+
+-- Budgets
+check("parts in all", count <= 14000, `{count}, {#solids} solid`)
+check("parts that are always loaded", always <= 700, `{always}`)
+for id in Config.Region.Regions do
+	local parts = countParts(root:FindFirstChild(id))
+	for place, discovery in Config.Discovery do
+		if discovery.Region == id then
+			parts += countParts(root.Discoveries:FindFirstChild(place))
 		end
 	end
-	return list
+	check(`parts of {id}`, parts <= 1600, `{parts}`)
 end
-local function holds(part, list): boolean
-	local half = part.Size / 2
-	for _, point in list do
-		local at = part.CFrame:PointToObjectSpace(point)
-		if math.abs(at.X) < half.X and math.abs(at.Y) < half.Y and math.abs(at.Z) < half.Z then
-			if part.Shape.Name == "Block" or math.sqrt(at.Y ^ 2 + at.Z ^ 2) < half.Y then
-				return true
-			end
-		end
-	end
-	return false
-end
-local others = {}
-for _, name in { "Nature", "Roads", "Ruins", "Old Moss" } do
-	for _, part in root:FindFirstChild(name):GetDescendants() do
-		-- Region floors are flat colours on the ground; everything else is in the way
-		local floor = part.ClassName == "Part"
-			and part.Shape.Name == "Cylinder"
-			and part.Size.Y > 40
-			and part.Name ~= "Hill"
-		if part.ClassName == "Part" and not floor then
-			table.insert(others, { Part = part, Name = `{name}.{part.Name}`, Points = points(part) })
-		end
-	end
-end
-for _, place in root:FindFirstChild("Discoveries"):GetChildren() do
-	local clashes, first = 0, ""
-	local center = Config.Discovery[place.Name].Position
-	for _, part in place:GetDescendants() do
-		if part.ClassName ~= "Part" then
-			continue
-		end
-		local mine = points(part)
-		local reach = part.Size.Magnitude / 2
-		for _, other in others do
-			local gap = (other.Part.CFrame.Position - part.CFrame.Position).Magnitude
-			if
-				gap < reach + other.Part.Size.Magnitude / 2 and (holds(other.Part, mine) or holds(part, other.Points))
-			then
-				clashes += 1
-				first = `{part.Name} in {other.Name} at {part.CFrame.Position}`
-			end
-		end
-	end
-	check(`{place.Name} stands clear`, clashes == 0, `{clashes} overlaps {first}`)
-	local furthest = 0
-	for _, part in place:GetDescendants() do
-		if part.ClassName == "Part" then
-			furthest = math.max(furthest, Layout.FlatDistance(part.CFrame.Position, center))
-		end
-	end
-	check(`{place.Name} fits its radius`, furthest <= Config.Discovery[place.Name].Radius, `{math.ceil(furthest)}`)
-end
-check("discovery parts", countParts(root.Discoveries) <= 500, `{countParts(root.Discoveries)}`)
 
 -- Battle Isle
 local isle, shape = Config.Battle.Rules.Isle, Config.Island.Isle
@@ -408,7 +398,7 @@ check(
 	not Layout.IsOnIsle(isle.Center + Vector3.new(isle.Radius + 1, 12, 0))
 		and not Layout.IsOnIsle(lost)
 		and Layout.WaterSurfaceAt(lost) == nil
-		and Layout.WaterSurfaceAt(Vector3.new(0, 0, -600)) ~= nil,
+		and Layout.WaterSurfaceAt(Vector3.new(0, 0, -950)) ~= nil,
 	"no ground, no water"
 )
 check("isle parts", countParts(root.BattleIsle) <= 350, `{countParts(root.BattleIsle)}`)
