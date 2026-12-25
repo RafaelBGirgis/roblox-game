@@ -14,9 +14,13 @@
 --
 -- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): floors seen from above that behave as decks in all of
 -- this, with rock "0" in them. What is said of decks here holds for them; where they differ it says "cavern".
+--
+-- Over them lie their storeys (STOREYS.md), timber floors that behave as decks as well; there "x", no floor, does change.
+-- A storey counts for the cells below only once it is open, that is once state.Open says so.
 local CityConfig = require(script.Parent.Config.CityConfig)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
+local StoreyConfig = require(script.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Config.TownConfig)
 
 type GridId = GridConfig.GridId
@@ -55,14 +59,19 @@ local CAVERN_LOOK = 40 -- how many places it tries in a cavern for one that shut
 
 type Shape = {
 	Id: GridId,
-	Deck: boolean, -- seen from above: a deck or a cavern
+	Deck: boolean, -- seen from above: a deck, a cavern or a storey
 	Cavern: boolean,
+	Over: GridId?, -- of a storey: its cavern
+	High: number, -- how many cells its floor lies over the cavern's; 0 for all but storeys
 	Columns: number,
 	Rows: number,
 	Count: number,
 	Base: number, -- node of a cell = Base + row * Stride + column
 	Stride: number,
-	Ways: { [number]: Spot }, -- cell → the cell it leads to
+	Ways: { [number]: Spot }, -- cell → the cell it leads to; without the lower ends of stairs
+	Stairs: { [number]: GridId }, -- cell → the storey whose stairs stand on it, once that is open
+	Well: { [number]: boolean }, -- of a storey: where its own stairs come up, their way's cell among them
+	Landing: { [number]: boolean }, -- of a storey: the floor that came with them
 	Heart: { [number]: boolean },
 	Start: string,
 	Searched: string,
@@ -84,12 +93,17 @@ for _, id in IDS do
 		Id = id,
 		Deck = config.Kind ~= "Cave",
 		Cavern = config.Kind == "Cavern",
+		Over = config.Over,
+		High = if config.Storey then StoreyConfig.High[config.Storey] else 0,
 		Columns = config.Columns,
 		Rows = config.Rows,
 		Count = config.Columns * config.Rows,
 		Base = nodes,
 		Stride = config.Columns + 2,
 		Ways = {},
+		Stairs = {},
+		Well = {},
+		Landing = {},
 		Heart = {},
 		Start = "",
 		Searched = "",
@@ -119,10 +133,31 @@ for _, way in GridConfig.Ways do
 	local a, b = shapes[way.A], shapes[way.B]
 	local cellA = (way.RowA - 1) * a.Columns + way.ColumnA
 	local cellB = (way.RowB - 1) * b.Columns + way.ColumnB
-	a.Ways[cellA] = { Grid = way.B, Cell = cellB }
+	if not way.Stairs then
+		a.Ways[cellA] = { Grid = way.B, Cell = cellB }
+	end
 	b.Ways[cellB] = { Grid = way.A, Cell = cellA }
 	jump[nodeAt(a, cellA)] = nodeAt(b, cellB)
 	jump[nodeAt(b, cellB)] = nodeAt(a, cellA)
+end
+if CAVERNS then
+	for id, storey in StoreyConfig.Storeys do
+		local at = storey.Stairs
+		local shape, below = shapes[id :: GridId], shapes[at.From :: GridId]
+		for row = 1, shape.Rows do
+			for column = 1, shape.Columns do
+				local cell = (row - 1) * shape.Columns + column
+				if column >= at.Left and column <= at.Right and row >= at.Front and row <= at.Back then
+					shape.Well[cell] = true
+					below.Stairs[cell] = id :: GridId
+				end
+				local by = at.Landing
+				if column >= by.Left and column <= by.Right and row >= by.Front and row <= by.Back then
+					shape.Landing[cell] = true
+				end
+			end
+		end
+	end
 end
 do
 	local shape = shapes[HEART.Grid]
@@ -135,7 +170,8 @@ end
 
 for _, shape in shapes do
 	local config = GridConfig.Grids[shape.Id]
-	local cells = table.create(shape.Count, if shape.Deck and not shape.Cavern then "." else "0")
+	local cells =
+		table.create(shape.Count, if shape.Over then "x" elseif shape.Deck and not shape.Cavern then "." else "0")
 	for cell in cells do
 		local column, row = (cell - 1) % shape.Columns + 1, (cell - 1) // shape.Columns + 1
 		if config.Round then
@@ -152,7 +188,7 @@ for _, shape in shapes do
 				cells[cell] = if shape.Cavern then "." else "1"
 			end
 		end
-		local begun = shape.Ways[cell] ~= nil
+		local begun = shape.Ways[cell] ~= nil or shape.Landing[cell] == true
 		for _, path in GridConfig.Paths do
 			begun = begun
 				or path.Grid == shape.Id
@@ -166,7 +202,10 @@ for _, shape in shapes do
 		end
 	end
 	shape.Start = table.concat(cells)
-	shape.Searched = if shape.Cavern then (string.gsub(shape.Start, "[^0]", "1")) else shape.Start
+	shape.Searched = if shape.Over
+		then "" -- there is nothing to be found in a timber floor
+		elseif shape.Cavern then (string.gsub(shape.Start, "[^0]", "1"))
+		else shape.Start
 end
 
 local Grid = {
@@ -179,12 +218,21 @@ end
 
 -- What kind of grid it is, for code that must tell them apart. Deck: seen from above, with buildings on W x D cells of
 -- ground and turns; true for decks and for caverns. Cavern: with rock "0" that is dug into open floor ".".
-export type Outline = { Deck: boolean, Cavern: boolean, Columns: number, Rows: number, Count: number }
+-- Storey: a timber floor over a cavern, with "x" where there is no floor yet.
+export type Outline = {
+	Deck: boolean,
+	Cavern: boolean,
+	Storey: boolean,
+	Columns: number,
+	Rows: number,
+	Count: number,
+}
 local outlines: { [GridId]: Outline } = {}
 for id, shape in shapes do
 	local outline: Outline = {
 		Deck = shape.Deck,
 		Cavern = shape.Cavern,
+		Storey = shape.Over ~= nil,
 		Columns = shape.Columns,
 		Rows = shape.Rows,
 		Count = shape.Count,
@@ -193,6 +241,46 @@ for id, shape in shapes do
 end
 function Grid.Shape(id: GridId): Outline
 	return outlines[id]
+end
+
+-- The floors above each other (STOREYS.md), from below: a cavern and its storeys, open or not, for any of them. Of every
+-- other grid itself alone. Do not write into it.
+local stacks: { [GridId]: { GridId } } = {}
+for _, id in IDS do -- in their order a cavern comes before its storeys, and the lower storey before the higher
+	local over = shapes[id].Over
+	if over == nil then
+		stacks[id] = { id }
+	else
+		table.insert(stacks[over], id)
+		stacks[id] = stacks[over]
+	end
+end
+for _, id in IDS do
+	if shapes[id].Over == nil then
+		table.freeze(stacks[id])
+	end
+end
+function Grid.Storeys(id: GridId): { GridId }
+	return stacks[id]
+end
+
+-- How high a floor lies over its cavern's, in cells; 0 for everything that is no storey
+function Grid.HighOf(id: GridId): number
+	return shapes[id].High
+end
+
+-- The storey whose stairs start on this cell, open or not: until it is open the cell is ground like any other.
+function Grid.StairsAt(id: GridId, cell: number): GridId?
+	return shapes[id].Stairs[cell]
+end
+
+-- Whether this cell of a storey is where its own stairs come up (their way's cell among them), or the landing beside it
+function Grid.IsWell(id: GridId, cell: number): boolean
+	return shapes[id].Well[cell] == true
+end
+
+function Grid.IsLanding(id: GridId, cell: number): boolean
+	return shapes[id].Landing[cell] == true
 end
 
 function Grid.Count(id: GridId): number
@@ -664,12 +752,17 @@ end
 
 -- The middle of a cell's floor, on its hill if there is one, from the centre of the grid's BodyPart.
 -- A cavern is not on the body: its cells lie on a flat floor around the cavern's own middle, Y = 0, in body units, row 1
--- at the front (-Z). Whoever draws it puts that floor where the cavern is (CAVERNS.md).
+-- at the front (-Z). Whoever draws it puts that floor where the cavern is (CAVERNS.md). A storey's cells lie straight over
+-- those of its cavern, Grid.HighOf cells higher.
 function Grid.Place(id: GridId, cell: number): Vector3
 	local config, shape = GridConfig.Grids[id], shapes[id]
 	local column, row = (cell - 1) % shape.Columns + 1, (cell - 1) // shape.Columns + 1
-	if shape.Cavern then
-		return Vector3.new((column - (shape.Columns + 1) / 2) * CELL, 0, (row - (shape.Rows + 1) / 2) * CELL)
+	if shape.Cavern or shape.Over then
+		return Vector3.new(
+			(column - (shape.Columns + 1) / 2) * CELL,
+			shape.High * CELL,
+			(row - (shape.Rows + 1) / 2) * CELL
+		)
 	end
 	local x = config.Center.X + (column - (shape.Columns + 1) / 2) * CELL
 	if not shape.Deck then
@@ -739,7 +832,7 @@ end
 -- The cell at a place given as for Grid.Place: seen from the front for a cave, from above for a deck.
 function Grid.CellAt(id: GridId, place: Vector3): number?
 	local config, shape = GridConfig.Grids[id], shapes[id]
-	if shape.Cavern then
+	if shape.Cavern or shape.Over then
 		-- Seen from above, on the floor of Grid.Place; how high does not matter
 		local across = math.floor(place.X / CELL + shape.Columns / 2) + 1
 		local along = math.floor(place.Z / CELL + shape.Rows / 2) + 1

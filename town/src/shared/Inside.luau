@@ -1462,8 +1462,8 @@ function Inside.Doors(state: State, grid: GridId): { Door }
 	local doors: { Door } = {}
 	local room = rooms[grid]
 	for _, way in GridConfig.Ways do
-		if way.A ~= grid and way.B ~= grid then
-			continue
+		if (way.A ~= grid and way.B ~= grid) or way.Stairs then
+			continue -- one walks up to a storey: no door (STOREYS.md)
 		end
 		local here = if way.A == grid
 			then Grid.Cell(grid, way.ColumnA, way.RowA)

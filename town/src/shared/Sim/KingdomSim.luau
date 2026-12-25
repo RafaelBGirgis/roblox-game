@@ -55,7 +55,8 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 	end
 	local open: any, power = {}, {}
 	for _, id in Grid.Ids do
-		open[id] = GridConfig.Grids[id].People <= KINGDOM.StartPeople
+		-- A storey opens by its stairs, never by people (STOREYS.md)
+		open[id] = GridConfig.Grids[id].People <= KINGDOM.StartPeople and not Grid.Shape(id).Storey
 	end
 	for id in PowerConfig do
 		power[id] = 0

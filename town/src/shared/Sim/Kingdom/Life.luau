@@ -412,7 +412,7 @@ function Life.Grow(state: KingdomState, events: { KingdomEvent })
 	-- Land and size are never taken back.
 	for _, id in Grid.Ids do
 		local config = GridConfig.Grids[id]
-		if not state.Open[id] and count >= config.People then
+		if not state.Open[id] and count >= config.People and config.Kind ~= "Storey" then
 			state.Open[id] = true
 			table.insert(events, { Kind = "DistrictUnlocked", Grid = id })
 			local where = string.lower(config.Name)
