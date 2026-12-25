@@ -142,8 +142,8 @@ function LimbDoors.new(host: Instance, id: GridId, scale: number): Doors?
 		local waits = part:GetAttribute("OpenAt")
 		if waits then
 			-- A stone of the chest's doors: the one that stays low on this side lies before a leg's opening
-			local low = typeof(waits) == "CFrame" and waits.Position.Y < 0 and part:GetAttribute("OpenGone") ~= true
-			if config.Door and low and string.sub(part.Name, -#side) == side then
+			local laid = typeof(waits) == "CFrame" and waits.Position.Y < 0 and part:GetAttribute("OpenGone") ~= true
+			if config.Door and laid and string.sub(part.Name, -#side) == side then
 				table.insert(doors.Veiled, part)
 			end
 			continue

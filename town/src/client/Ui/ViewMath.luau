@@ -52,7 +52,7 @@ end
 -- Points of a grid as the frame sees them that the camera goes around: an arm with a bent elbow hangs some degrees
 -- off the body, and its cave is wider on the screen than the same cave seen squarely.
 function ViewMath.Turned(points: { Vector3 }, facing: CFrame, base: CFrame): { Vector3 }
-	local turned = table.create(#points)
+	local turned = table.create(#points) :: { Vector3 }
 	for index, point in points do
 		turned[index] = facing:VectorToObjectSpace(base:VectorToWorldSpace(point))
 	end

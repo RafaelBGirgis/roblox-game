@@ -118,7 +118,13 @@ return function(h)
 				local column, row = Grid.At(id, cell)
 				local rise = Grid.Rise(id, column, row)
 				high = math.max(high, rise)
-				if Grid.IsWay(id, cell) or column == 1 or row == 1 or column == config.Columns or row == config.Rows then
+				if
+					Grid.IsWay(id, cell)
+					or column == 1
+					or row == 1
+					or column == config.Columns
+					or row == config.Rows
+				then
 					check(rise < 0.012, `{id} {column}, {row}: {rise}`)
 				end
 				if column < config.Columns then
