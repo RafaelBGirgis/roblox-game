@@ -22,6 +22,7 @@ export type Actions = {
 	Goods: () -> (),
 	Castle: () -> (),
 	Request: () -> (), -- "Show me"
+	Path: () -> (), -- everything that opens on the way
 	Warning: () -> (),
 }
 
@@ -144,6 +145,42 @@ function CityHud.new(root: Frame, actions: Actions)
 		Size = UDim2.fromOffset(64, 48),
 		Parent = request,
 	}, actions.Request)
+
+	-- What opens next
+	local coming = Kit.Panel({ Name = "Next", Radius = 12, Visible = false, Parent = root })
+	Kit.Icon("Lock", {
+		Position = UDim2.new(0, 9, 0.5, -9),
+		Size = UDim2.fromOffset(18, 18),
+		Parent = coming,
+	})
+	local comingWords = Kit.Label({
+		Name = "Words",
+		TextSize = 12,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(32, 1),
+		Size = UDim2.new(1, -102, 1, -9),
+		Parent = coming,
+	})
+	local comingCount = Kit.Label({
+		Name = "Counted",
+		Heading = true,
+		TextSize = 12,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.new(1, -72, 0, 1),
+		Size = UDim2.new(0, 62, 1, -9),
+		Parent = coming,
+	})
+	local comingBar = Kit.Bar({
+		Name = "Progress",
+		Position = UDim2.new(0, 32, 1, -8),
+		Size = UDim2.new(1, -42, 0, 4),
+		Parent = coming,
+	}, Theme.Sky)
+	local hasNext = false
+	-- Higher than the line looks, for thumbs
+	local comingTouch = Pieces.Touch(coming, "Open", actions.Path)
+	comingTouch.Position = UDim2.new(0, 0, 0.5, -22)
+	comingTouch.Size = UDim2.new(1, 0, 0, 44)
 
 	-- Words that come and go
 	local function notice(parent: Instance, text: string, tone: string, icon: string, color: Color3?): Frame
@@ -278,6 +315,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		inside.Root.Visible = playing and not wide
 		wideInside.Root.Visible = playing and wide
 		request.Visible = playing and hasRequest and not celebrating
+		coming.Visible = playing and hasNext and not celebrating
 		warning.Visible = playing and warningText ~= "" and not celebrating
 		local current = layout
 		local slot = 0
@@ -318,6 +356,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		Layout.Place(book.Root, new.Book)
 		Layout.Place(settings.Root, new.Settings)
 		Layout.Place(request, new.Request)
+		Layout.Place(coming, new.Next)
 		Layout.Place(warning, new.Warning)
 		Layout.Place(build.Root, new.Build)
 		Layout.Place(wideBuild.Root, new.Build)
@@ -387,6 +426,20 @@ function CityHud.new(root: Frame, actions: Actions)
 			words.Text = text
 			request.BackgroundColor3 = if done then Color3.fromRGB(226, 240, 200) else Theme.Paper
 			progress.Set(share, if done then Theme.Leaf else Theme.Persimmon)
+		end
+		refresh()
+	end
+
+	-- nil once everything is open.
+	function view.SetNext(name: string?, numbers: string, share: number)
+		hasNext = name ~= nil
+		if name then
+			if comingWords.Text ~= name and comingWords.Text ~= "" then
+				Kit.Bump(coming, 0.06)
+			end
+			comingWords.Text = name
+			comingCount.Text = numbers
+			comingBar.Set(share)
 		end
 		refresh()
 	end

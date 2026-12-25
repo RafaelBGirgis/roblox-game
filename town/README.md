@@ -24,4 +24,4 @@ Keys: B build, M town book, Q and E change district, 1 to 9 pick a card, R repai
 - `lune run tests/preview/golem_smoke.luau`: golems in many poses: parts, both sides alike, chest and districts free.
 - Pictures of golems: see the first lines of `tests/preview/golem.luau` and `golem.mjs`.
 
-`DESIGN.md` explains how the parts fit together. Remotes and utilities are shared with Sky Orchard's `src/shared`.
+`DESIGN.md` explains how the parts fit together, `UNLOCKS.md` in which order the game opens. Remotes and utilities are shared with Sky Orchard's `src/shared`.

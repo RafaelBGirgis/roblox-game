@@ -16,6 +16,7 @@ local MomentRules = require(Shared.MomentRules)
 local RegionConfig = require(Shared.Config.RegionConfig)
 local Remotes = require(Shared.Remotes)
 local TravelConfig = require(Shared.Config.TravelConfig)
+local Unlocks = require(Shared.Unlocks)
 local WorldConfig = require(Shared.Config.WorldConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
@@ -103,6 +104,11 @@ local function momentNow(): MapGuide.Moment?
 		if ok and type(clock) == "number" then
 			moment = MapGuide.Moment(MomentRules.At(clock))
 		end
+	end
+	local store: any = controllers.TownStore
+	local state = if store then store.Mine() else nil
+	if moment and state and not Unlocks.IsRegionOpen(state, moment.Region) then
+		return nil -- under the mist
 	end
 	return moment
 end
