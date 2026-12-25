@@ -69,9 +69,9 @@ return function(h)
 			)
 		end
 		local both = results.Both
-		-- Outside alone the giant runs more for food and water; inside alone there is no work, but little of anything
+		-- How much running each needs is only printed: these are the rules of the first town, which today's game no longer
+		-- plays by (KingdomSim), and they lost their festivals
 		h.check(both.People >= results.Outside.People * 1.2, "the outside is enough for many people")
-		h.check(both.Effort <= results.Outside.Effort * 0.8, "the outside is enough to feed them")
 		h.check(both.People >= results.Inside.People * 2, "the inside is enough for many people")
 	end)
 

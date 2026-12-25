@@ -469,10 +469,6 @@ CityPeople.Event(7, { Kind = "Quake", Amount = 1 })
 run(5)
 CityPeople.Event(7, { Kind = "TierUp" })
 run(5)
-state.Festival = "RainDance"
-CityPeople.SetState(host, state)
-run(15)
-state.Festival = nil
 state.Expeditions = { { Id = 900, Place = "Cave", People = 3, Seconds = 900, Left = 900, Brings = { Wood = 20 } } }
 CityPeople.SetState(host, state)
 run(40)

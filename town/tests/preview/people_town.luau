@@ -41,7 +41,6 @@ function Sample.Empty(id)
 		NextId = 1,
 		Clock = 0,
 		Residents = {},
-		Festivals = {},
 		Discoveries = {},
 		Golem = "Fieldstone",
 		MostPeople = 0,

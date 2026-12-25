@@ -94,7 +94,9 @@ for _, size in SIZES do
 	local island = DeepLayout.Island(w, h, touch)
 	apart(where, { Down = island }, w, h)
 	thumb(where .. " Down", island)
-	for _, name in { "People", "Goods", "Castle", "Book", "Settings", "Request", "Build", "Inside", "Stick", "Jump" } do
+	for _, name in
+		{ "People", "Goods", "Castle", "Book", "Settings", "Request", "Build", "Inside", "Map", "Stick", "Jump" }
+	do
 		check(hud[name] == nil or not cross(hud[name], island), `{where}: "Go down" lies on {name}`)
 	end
 	for index, rect in hud.Slots do

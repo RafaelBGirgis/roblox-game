@@ -61,7 +61,7 @@ const shots = {
 	blocksNight: ["blocks", { night: true, eye: [-9, 8, -30], look: [0, 0, 0] }],
 };
 // From smoke.luau, seen the way the building camera looks in; more of the caves in cave.mjs
-for (const name of ["chestLive", "chestFlood", "chestFestival"]) {
+for (const name of ["chestLive", "chestFlood"]) {
 	shots[name] = [name, { inside: true, eye: [0, 1.7, -18.5], look: [0, -0.68, -1.24], fov: 36 }];
 }
 for (const name of ["indoor4", "indoor3", "indoor2", "indoor1", "indoorDamaged", "indoorBroken"]) {
@@ -79,16 +79,8 @@ for (const name of ["wonders4", "wonders3", "wonders2", "wonders1", "wondersNigh
 	const x = (i - 2.5) * 0.62 * 4;
 	shots[name] = ["wonders4", { eye: [x - 2.2, 4, -6.6], look: [x, 2.5, 0], fov: 50, width: 900, height: 900 }];
 });
-// Festivals and residents, from smoke.luau
-for (const id of ["QuietFeast", "RainDance", "LanternNight", "SnowDay", "Regatta", "TwoTowns"]) {
-	const night = id === "LanternNight" || id === "TwoTowns";
-	shots[id] = [id, { night, eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }];
-	shots[`${id}Back`] = [id, { night, eye: [13, 12, 27], look: [0, 3, 0], fov: 42 }];
-	shots[`${id}Close`] = [id, { night, eye: [15, 11, -12], look: [6, 6, 0], fov: 40 }];
-}
+// Residents, from smoke.luau
 Object.assign(shots, {
-	SnowDayMedium: ["SnowDayMedium", { eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }],
-	SnowDayLow: ["SnowDayLow", { eye: [-14, 13, -26], look: [0, 4, 0], fov: 42 }],
 	residents: ["residents", { eye: [14, 9.5, -11], look: [6, 5.4, 0], fov: 36 }],
 	residentsLeft: ["residents", { eye: [-14, 9.5, -11], look: [-6, 5.4, 0], fov: 36 }],
 	residentsLow: ["residentsLow", { eye: [14, 9.5, -11], look: [6, 5.4, 0], fov: 36 }],

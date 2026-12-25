@@ -120,8 +120,13 @@ function Kit.Panel(props: Props): Frame
 				Name = "Stud",
 				BackgroundColor3 = Theme.Honey,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(index % 2, index // 2),
-				Size = UDim2.fromOffset(9, 9),
+				Position = UDim2.new(
+					index % 2,
+					if index % 2 == 0 then 4 else -4,
+					index // 2,
+					if index < 2 then 4 else -4
+				),
+				Size = UDim2.fromOffset(8, 8),
 				Rotation = 45,
 				Parent = frame,
 			})

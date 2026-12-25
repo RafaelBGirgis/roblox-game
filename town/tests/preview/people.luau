@@ -164,7 +164,6 @@ local function scene(name, options)
 		Vector3.new(table.unpack(options.Look))
 	)
 	cloud = if options.Rain then Vector3.zero else nil
-	state.Festival = options.Festival
 	state.Expeditions = {}
 	CityPeople.SetState(host, state)
 	if options.Before then
@@ -294,9 +293,6 @@ local list = {
 	end,
 	rain = function(name)
 		view(name, "RightShoulder", 2, 4, -6, { Rain = true, Fov = 34 })
-	end,
-	festival = function(name)
-		view(name, "RightShoulder", 2, 4, -6, { Festival = "RainDance", Fov = 34, Seconds = 25 })
 	end,
 	whole = function(name)
 		scene(name, {

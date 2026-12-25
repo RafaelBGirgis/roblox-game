@@ -1,5 +1,5 @@
 -- Runs the real TownStore, TownRenderer and PeopleController against a pretend client, without Roblox Studio:
--- quality levels, residents, festivals, a fight, a town growing, being hurt, flooding, the body growing and respawning, distance changes and removal.
+-- quality levels, residents, a fight, a town growing, being hurt, flooding, the body growing and respawning, distance changes and removal.
 -- It also poses the welds by hand and writes the picture to live.json. Run: lune run tests/preview/smoke.luau [out]
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -299,14 +299,13 @@ local function makeState(id)
 		NextRequestId = 1,
 		Clock = 0,
 		Residents = {},
-		Festivals = {},
 		Discoveries = {},
 	}
 end
 
 local function count(id)
 	local folder = workspace.Towns:FindFirstChild(`Town_{id}`)
-	local result = { Parts = 0, Draws = 0, People = 0, Residents = 0, Festive = 0, Names = 0, Lights = 0, Models = 0 }
+	local result = { Parts = 0, Draws = 0, People = 0, Residents = 0, Names = 0, Lights = 0, Models = 0 }
 	if folder then
 		for _, thing in folder:GetDescendants() do
 			if thing:IsA("BasePart") then
@@ -326,8 +325,6 @@ local function count(id)
 				result.People += 1
 			elseif model.Name == "Resident" then
 				result.Residents += 1
-			elseif model.Name == "Festival" then
-				result.Festive += 1
 			end
 		end
 	end
@@ -474,39 +471,15 @@ assert(
 )
 capture("residents")
 
--- Festivals come and go without a trace
-local FestivalConfig = load(node("src/shared/Config/FestivalConfig"))
-local StyleConfig = load(node("src/shared/Config/StyleConfig"))
 local before = count(ME)
-for id in FestivalConfig do
-	assert(StyleConfig.Festivals[id], `no look for {id}`)
-	workspace:SetAttribute("IsNight", id == "LanternNight" or id == "TwoTowns")
-	mine.Festival = id
-	remotes.TownState(mine)
-	run(9)
-	assert(count(ME).Festive == 5, "a festival in every district")
-	capture(id)
-	show(id, ME)
-end
-workspace:SetAttribute("IsNight", false)
-
 -- Every quality, by hand. The town is redrawn, nothing is left over.
-mine.Festival = "SnowDay"
 for _, name in { "Low", "Medium", "High" } do
 	renderer.SetQuality(name)
 	assert(renderer.GetQuality() == name)
-	mine.Festival = "SnowDay"
-	remotes.TownState(mine)
-	run(5)
-	if name ~= "High" then
-		capture("SnowDay" .. name)
-	end
-	show(`{name}, festival`, ME)
-	mine.Festival = nil
 	remotes.TownState(mine)
 	run(5)
 	local plain = show(`{name}`, ME)
-	assert(plain.Festive == 0 and plain.Residents == (if name == "Low" then 12 else #mine.Residents))
+	assert(plain.Residents == (if name == "Low" then 12 else #mine.Residents))
 	if name ~= "High" then
 		local most = if name == "Low" then 255 else 515
 		for label, place in { ["from the front"] = FRONT, ["from behind"] = BEHIND } do
@@ -519,7 +492,7 @@ for _, name in { "Low", "Medium", "High" } do
 	end
 	capture("residents" .. name)
 end
-assert(count(ME).Models == before.Models, "the festival was cleared away")
+assert(count(ME).Models == before.Models, "nothing is left over")
 renderer.SetQuality("Auto")
 if process.args[1] then
 	fs.writeFile(process.args[1] .. "/live.json", serde.encode("json", scenes))
@@ -750,11 +723,6 @@ run(25)
 capture("chestFlood")
 velocity = Vector3.zero
 mine.Flood = 0
-mine.Festival = "TwoTowns"
-remotes.TownState(mine)
-run(9)
-capture("chestFestival")
-mine.Festival = nil
 
 -- Before anybody has moved in it is a small cave, and a server that knows no caves yet is no trouble
 mine.Unlocked.Chest = nil

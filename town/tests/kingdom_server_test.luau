@@ -51,7 +51,7 @@ return function(h)
 		end
 	end
 	local HOUSE = cell("LeftShoulder", 13, 11)
-	local LAND = { "Land", "Buildings", "Open", "Castle", "Tier", "Golem", "Festival", "Residents" }
+	local LAND = { "Land", "Buildings", "Open", "Castle", "Tier", "Golem", "Residents" }
 
 	local function start()
 		local server = Sim.server()

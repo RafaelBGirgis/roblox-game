@@ -7,7 +7,6 @@ return function(h)
 	local DistrictConfig = h.load("Config/DistrictConfig")
 	local RequestConfig = h.load("Config/RequestConfig")
 	local ResidentConfig = h.load("Config/ResidentConfig")
-	local FestivalConfig = h.load("Config/FestivalConfig")
 	local DiscoveryConfig = h.load("Config/DiscoveryConfig")
 	local GolemConfig = h.load("Config/GolemConfig")
 	local SaveConfig = h.load("Config/SaveConfig")
@@ -478,7 +477,7 @@ return function(h)
 				end
 			end,
 			Sol = function(s)
-				s.Festivals = { RainDance = 1, SnowDay = 2 }
+				s.Culture.Rest = 60
 			end,
 		}
 		for id, resident in ResidentConfig do
@@ -582,85 +581,6 @@ return function(h)
 		check(state.Resources.Wood <= 1000 - 18 + 9)
 	end)
 
-	test("every festival can be held, needs a square, and tells its story once", function()
-		for id, festival in FestivalConfig do
-			local sensors = {}
-			for name, least in festival.Need do
-				if name == "Still" then
-					sensors.StillSeconds = least
-				elseif name == "Night" or name == "Friend" then
-					sensors[name] = true
-				else
-					sensors[name] = least
-				end
-			end
-			local state = rich()
-			expect(count(run(state, 60, sensors), "FestivalStart"), `{id} without a square`).toBe(0)
-			local square = place(state, "Square", "LeftShoulder", 1)
-			square.Health = 0.1
-			expect(count(run(state, 5, sensors), "FestivalStart"), `{id} on a broken square`).toBe(0)
-			square.Health = 1
-			if festival.Building then
-				expect(count(run(state, 5, sensors), "FestivalStart"), `{id} without its building`).toBe(0)
-				-- Another festival with the same weather may have started: a fresh town has none of that behind it
-				state = rich()
-				place(state, "Square", "LeftShoulder", 1)
-				place(state, festival.Building, if festival.Building == "EchoHall" then "Chest" else "LeftShoulder", 2)
-			end
-
-			expect(count(run(state, festival.HoldSeconds - DT, sensors), "FestivalStart"), id).toBe(0)
-			local events = run(state, DT, sensors)
-			expect(state.Festival).toBe(id)
-			expect(count(events, "FestivalStart")).toBe(1)
-			expect(state.Festivals[id]).toBe(1)
-			check(table.find(state.Legends, festival.Story), `{id} left no legend`)
-			local mood = state.Mood
-			events = run(state, festival.Seconds - DT, sensors)
-			expect(count(events, "FestivalEnd"), id).toBe(0)
-			check(state.Mood > mood, "a festival cheers people up")
-			state.Resources = { Water = 0, Food = 0, Wood = 0, Ore = 0 }
-			events = run(state, DT, sensors)
-			expect(count(events, "FestivalEnd"), id).toBe(1)
-			expect(state.Festival).toBeNil()
-			for resource, amount in festival.Reward do
-				check(state.Resources[resource] >= math.min(amount, state.Capacity[resource]) - 1e-6, `{id} {resource}`)
-			end
-
-			-- After its rest it comes back, without the legend.
-			events = run(state, TownConfig.FestivalRestSeconds - DT, sensors)
-			for _, event in events do
-				check(event.Kind ~= "FestivalStart" or event.Id ~= id, `{id} did not rest`)
-			end
-			events = run(state, 200, sensors)
-			check(state.Festivals[id] >= 2, `{id} never came back`)
-			for _, event in events do
-				check(event.Text ~= festival.Story, `{id} told twice`)
-			end
-		end
-	end)
-
-	test("a disturbed festival ends and leaves part of its reward", function()
-		for _, trouble in { { Speed = 0.31 }, { Impact = 0.5 } } do
-			local state = rich()
-			place(state, "Square", "LeftShoulder", 1)
-			run(state, 5, { Rain = 1, StillSeconds = 10 })
-			expect(state.Festival).toBe("RainDance")
-			expect(count(run(state, 10, { Speed = 0.3, Impact = 0.2 }), "FestivalEnd")).toBe(0)
-			state.Resources.Water = 0
-			expect(count(run(state, DT, trouble), "FestivalEnd")).toBe(1)
-			expect(state.Festival).toBeNil()
-			check(state.Resources.Water > 5 and state.Resources.Water < 20)
-		end
-		-- The recipe has to hold without a break.
-		local state = rich()
-		place(state, "Square", "LeftShoulder", 1)
-		for _ = 1, 10 do
-			run(state, 3, { Rain = 1, StillSeconds = 10 })
-			run(state, DT, { Rain = 1 })
-		end
-		expect(next(state.Festivals)).toBeNil()
-	end)
-
 	test("discoveries are found once, some only at night", function()
 		for id, discovery in DiscoveryConfig do
 			local state = rich()
@@ -729,7 +649,7 @@ return function(h)
 		state.Unlocked.RightShoulder = true
 		check(TownSim.Build(state, "KiteTower", "RightShoulder", 1))
 		run(state, 25, { Rain = 1, StillSeconds = 10, Speed = 0.1 })
-		check(state.Festival and #state.Residents > 0 and state.Request and #state.Legends > 3)
+		check(#state.Residents > 0 and state.Request and #state.Legends > 3)
 		return state
 	end
 
@@ -791,7 +711,7 @@ return function(h)
 
 	test("an old save without the newer fields loads, and nothing earned is announced again", function()
 		local data = TownSim.Export(lived())
-		for _, field in { "Residents", "Festivals", "Festival", "Discoveries", "Totals", "Tier", "Unlocked" } do
+		for _, field in { "Residents", "Discoveries", "Totals", "Tier", "Unlocked" } do
 			data.State[field] = nil
 		end
 		data.Memory = nil
@@ -942,7 +862,7 @@ return function(h)
 		local state = TownSim.Import(data, 7, "Test")
 		expect(state.Legends).toEqual({ "good" })
 		expect(state.Residents).toEqual({ "Pim", "Odda" })
-		expect(state.Festivals).toEqual({ RainDance = 2 })
+		expect(state.Festivals).toBeNil()
 		expect(state.Discoveries).toEqual({ OldBoot = true })
 		expect(state.Festival).toBeNil()
 		expect(state.Request).toBeNil()

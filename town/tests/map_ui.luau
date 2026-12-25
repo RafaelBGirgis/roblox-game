@@ -788,7 +788,9 @@ for w = 540, 1500, 20 do
 			end
 			local region = MapLayout.Region(w, h, touch)
 			check(region.W >= 100, `{where}: no room for a region's name ({region.W})`)
-			for _, name in { "Request", "Warning", "Goods", "Build", "Inside", "Slot1", "Slot2", "Slot3", "Toasts" } do
+			for _, name in
+				{ "Request", "Warning", "Goods", "Build", "Inside", "Slot1", "Slot2", "Slot3", "Slot4", "Toasts" }
+			do
 				check(not overlaps(region, others[name]), `{where}: a region's name lies on {name}`)
 			end
 			check(not overlaps(region, key), `{where}: a region's name lies on the map's key`)

@@ -384,18 +384,25 @@ end
 do
 	local warn = Warn.new()
 	local water, road, flood = { Key = "Water" }, { Key = "Road" }, { Key = "Flood" }
+	local wait = UiConfig.WarnWait
 	same(warn(nil, 0), nil, "quiet")
-	same(warn(water, 1), water, "a warning shows at once")
-	same(warn(nil, 3), water, "and stays long enough to read")
-	same(warn(road, 4), water, "also when there is another")
-	same(warn(nil, 1 + UiConfig.WarnHold), nil, "then it goes")
-	same(warn(water, 10), nil, "and does not come back at once")
-	same(warn(road, 11), road, "another one may")
-	same(warn(flood, 12), flood, "a flood does not wait")
+	same(warn(water, 1), nil, "what may mend itself is not worth a word yet")
+	same(warn(nil, 2), nil, "and it did")
+	same(warn(water, 3), nil, "so it starts from the beginning")
+	same(warn(water, 3 + wait), water, "a warning shows when it lasts")
+	same(warn(nil, 5 + wait), water, "and stays long enough to read")
+	same(warn(road, 6 + wait), water, "also when there is another")
+	same(warn(nil, 3 + wait + UiConfig.WarnHold), nil, "then it goes")
+	same(warn(water, 20), nil, "and does not come back at once")
+	same(warn(water, 20 + wait), nil, "not even if it lasts")
+	same(warn(road, 30), nil, "another one may")
+	same(warn(road, 30 + wait), road, "once it has lasted as well")
+	same(warn(flood, 31 + wait), flood, "a flood does not wait")
 	same(warn(flood, 500), flood, "nor does it rest")
 	same(warn(nil, 600), nil, "until it is over")
-	same(warn(water, 601), water, "later the first may come again")
-	same(warn(water, 602 + UiConfig.WarnShow), nil, "but it rests after it has been read")
+	warn(water, 601)
+	same(warn(water, 601 + wait), water, "later the first may come again")
+	same(warn(water, 602 + wait + UiConfig.WarnShow), nil, "but it rests after it has been read")
 end
 
 -- Strokes -----------------------------------------------------------------------------------------------------------------
@@ -1704,7 +1711,7 @@ for _, size in SIZES do
 				Settings = hud.Settings,
 				Request = hud.Request,
 				Warning = hud.Warning,
-				Next = hud.Next,
+				Map = hud.Map,
 				Outside = hud.Build,
 				Inside = hud.Inside,
 				Jump = hud.Jump,
@@ -1714,8 +1721,6 @@ for _, size in SIZES do
 				boxes.Castle = hud.Castle
 			end
 			same(hud.Inside.Y, hud.Build.Y, `{where}: the two ways stand side by side`)
-			check(not Layout.Overlap(hud.Hint, hud.Inside), `{where}: the hint covers the key it shows`)
-			inside(where, "Hint", hud.Hint, w, h)
 			for index, slot in hud.Slots do
 				boxes[`Slot{index}`] = slot
 			end
@@ -1726,11 +1731,7 @@ for _, size in SIZES do
 			apart(where, boxes)
 			for name, box in boxes do
 				inside(where, name, box, w, h)
-				-- What is touched of the line "Next" is higher than what is seen: sweep looks at that
-				check(
-					name == "Next" or (box.W >= TAP and box.H >= TAP),
-					`{where}: {name} is too small to tap: {box.W}x{box.H}`
-				)
+				check(box.W >= TAP and box.H >= TAP, `{where}: {name} is too small to tap: {box.W}x{box.H}`)
 			end
 			for _, name in
 				{ "People", "Goods", "Request", "Warning", "Outside", "Inside", "Slot1", "Slot2", "Slot3", "Slot4" }
@@ -1883,7 +1884,7 @@ for _, size in SIZES do
 		hud.SetCastle(if castle then 2 else nil)
 		hud.SetRequest("Flour, water, fire: a bakery! It needs Crafters.", 0.3, false, "3 of 9", true)
 		hud.SetWarning("We're running out of water!", "Water")
-		hud.SetNext("Next: Coral Shallows", "249/250", 0.9)
+		hud.SetGrowth(0.9)
 		for index, name in { "Battle", "Deep", "Expeditions", "Boarding" } do
 			hud.AddSlot(name, "Deep", name, index, roblox.Color3.new(1, 0, 0), function() end)
 		end

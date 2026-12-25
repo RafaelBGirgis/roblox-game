@@ -86,8 +86,8 @@ belongs to which moment) and `Config/SoundConfig` (recordings).
 
 - **Wonders**: six buildings in `BuildingConfig` with `Culture` and `CulturePoints`. One of each kind per town; can be
   built once the town has that many points of that culture, whatever its main culture is.
-- **Residents** (`ResidentConfig`), **festivals** (`FestivalConfig`), **discoveries** (`DiscoveryConfig`): see the comments
-  there. All three are held in `TownState`, reported as `TownEvent`s, and collected in the town book.
+- **Residents** (`ResidentConfig`), **discoveries** (`DiscoveryConfig`): see the comments
+  there. Both are held in `TownState`, reported as `TownEvent`s, and collected in the town book.
 - `Sensors.At`: BodyService fills it from `WorldService:DiscoveryAt(position): string?` (NightOnly places need night).
 - **Saving**: `TownSim.Export(state): any` (plain table, versioned, includes Memory) and
   `TownSim.Import(data, townId, name): TownState?` (validates everything, drops what the configs no longer know, nil if

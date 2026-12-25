@@ -194,6 +194,9 @@ local function onProfile(player: Player, data: SaveData?)
 			if type(data.Town) == "table" and data.Town.Version == FIRST_VERSION then
 				data.FirstTown = data.Town -- as it was before it became a kingdom, in case anything is ever missed
 			end
+			if before then
+				Remotes.FireClient("Notify", player, "We found your saved town!", "Good")
+			end
 		end
 	end
 	local town = state or before or KingdomSim.new(player.UserId, player.DisplayName)

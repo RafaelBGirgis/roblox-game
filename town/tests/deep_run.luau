@@ -342,7 +342,7 @@ Loader.Replace(
 	setmetatable({}, {
 		__index = function(_, name)
 			return if name == "Heading"
-				then roblox.Font.fromEnum(roblox.Enum.Font.FredokaOne)
+				then roblox.Font.fromEnum(roblox.Enum.Font.Merriweather)
 				else roblox.Color3.new(1, 1, 1)
 		end,
 	})

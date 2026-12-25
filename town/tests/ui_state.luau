@@ -48,7 +48,6 @@ return function(Loader: any)
 			NextId = 100,
 			Clock = 0,
 			Residents = {},
-			Festivals = {},
 			Discoveries = {},
 			Golem = "Granite",
 			MostPeople = 2,

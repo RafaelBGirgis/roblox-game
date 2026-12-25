@@ -378,7 +378,7 @@ local function html(item)
 		style ..= `display:flex;justify-content:{align};align-items:{top};color:{hex(item.TextColor3)};` .. `font:{if item.FontFace.Weight.Name
 				== "ExtraBold"
 			then 800
-			else 600} {item.TextSize * 0.93}px Fredoka,Nunito,sans-serif;` .. `white-space:{if item.TextWrapped
+			else 600} {item.TextSize * 0.93}px Merriweather,Nunito,sans-serif;` .. `white-space:{if item.TextWrapped
 			then "normal"
 			else "nowrap"};`
 		inner = item.Text

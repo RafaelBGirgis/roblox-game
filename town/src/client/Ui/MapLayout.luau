@@ -153,7 +153,7 @@ end
 function MapLayout.Region(w: number, h: number, touch: boolean): Rect
 	local hud = CityLayout.Hud(w, h, touch, true)
 	local from, to = hud.Request.X + hud.Request.W + 6, hud.Toasts.X - 6
-	if w >= 540 and (h < 430 or to - from >= 280) then
+	if w >= 540 and (h < CityLayout.Low or to - from >= 280) then
 		local width = math.min(to - from, 420)
 		return rect(math.clamp((w - width) / 2, from, to - width), hud.Request.Y, width, 64)
 	end

@@ -1168,8 +1168,6 @@ return function(h)
 					news(`tier {event.Amount}`)
 				elseif event.Kind == "Resident" then
 					news(`{event.Id} moves in`)
-				elseif event.Kind == "FestivalStart" and state.Festivals[event.Id] == 1 then
-					news(`festival {event.Id}`)
 				elseif event.Kind == "CastleUp" then
 					news(`castle {event.Amount}`)
 				elseif event.Kind == "RequestDone" then

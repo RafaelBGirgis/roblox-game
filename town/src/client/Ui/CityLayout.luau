@@ -73,6 +73,7 @@ CityLayout.Tabs = 7
 CityLayout.Inset = 6 -- between a panel's edge and what is in it
 CityLayout.CardGap = 6
 CityLayout.Slots = 4
+CityLayout.Low = 600 -- on a lower screen a passing name stands between the request and the messages, not under them
 CityLayout.BarHeight = 58 -- of the slim bar of the city view
 
 local function rect(x: number, y: number, w: number, h: number): Rect
@@ -216,7 +217,7 @@ function CityLayout.Hud(w: number, h: number, touch: boolean, castle: boolean): 
 		toasts = rect(EDGE, warning.Y + warning.H + GAP, w - EDGE * 2, 74)
 	else
 		local free = w - request.X - request.W - EDGE
-		local width = math.min(310, if short then free - 118 else free - EDGE)
+		local width = math.min(310, if h < CityLayout.Low then free - 118 else free - EDGE)
 		toasts = rect(w - EDGE - width, below, width, if short and h < 340 then 34 else 74)
 	end
 	local banner = if short

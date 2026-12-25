@@ -13,7 +13,6 @@ return function(h)
 	local KingdomPatch = h.load("KingdomPatch")
 	local PeopleConfig = h.load("Config/PeopleConfig")
 	local PowerConfig = h.load("Config/PowerConfig")
-	local FestivalConfig = h.load("Config/FestivalConfig")
 	local ResidentConfig = h.load("Config/ResidentConfig")
 	local RequestConfig = h.load("Config/KingdomRequestConfig")
 	local assertStorable = require("./server_sim").assertStorable
@@ -968,19 +967,6 @@ return function(h)
 		expect(state.Flood).toBe(0)
 	end)
 
-	test("festivals are held on the market and pay in goods of today", function()
-		local state = village()
-		for good in GoodsConfig do
-			state.Goods[good] = 10
-		end
-		local events = run(state, 15, { Sun = 0.9, StillSeconds = 20 })
-		expect(count(events, "FestivalStart", "QuietFeast")).toBe(1)
-		expect(state.Festival).toBe("QuietFeast")
-		events = run(state, FestivalConfig.QuietFeast.Seconds + 1, { StillSeconds = 20 })
-		expect(count(events, "FestivalEnd")).toBe(1)
-		expect(state.Festival).toBe(nil)
-	end)
-
 	test("culture, wonders, discoveries, residents and stones", function()
 		local state = rich(fresh(3))
 		toShoulder(state)
@@ -1404,7 +1390,7 @@ return function(h)
 		old.Discoveries.OldBoot = true
 		old.Residents = { "Pim", "Bram" }
 		old.Golem = "Slate"
-		old.Festivals.RainDance = 2
+		(old :: any).Festivals = { RainDance = 2 } -- there were festivals once
 		table.insert(
 			old.Buildings,
 			{ Id = 1, Kind = "Hut", District = "LeftShoulder", Plot = 1, Health = 1, Progress = 1 }
@@ -1417,7 +1403,7 @@ return function(h)
 		expect(state.Culture.Rain).toBe(90)
 		expect(state.Golem).toBe("Slate")
 		expect(#state.Residents).toBe(2)
-		expect(state.Festivals.RainDance).toBe(2)
+		expect((state :: any).Festivals).toBe(nil)
 		expect(state.Discoveries.OldBoot).toBe(true)
 		expect(#state.Buildings).toBe(0)
 		expect(state.Open.RightShoulder).toBe(true)

@@ -8,7 +8,6 @@ return function(h)
 	local BuildingConfig = h.load("Config/BuildingConfig")
 	local DistrictConfig = h.load("Config/DistrictConfig")
 	local RequestConfig = h.load("Config/RequestConfig")
-	local FestivalConfig = h.load("Config/FestivalConfig")
 	local DiscoveryConfig = h.load("Config/DiscoveryConfig")
 	local ResidentConfig = h.load("Config/ResidentConfig")
 	local WorldConfig = h.load("Config/WorldConfig")
@@ -28,16 +27,6 @@ return function(h)
 	for id, discovery in DiscoveryConfig do
 		SPOTS[id] = { X = discovery.Position.X, Z = discovery.Position.Z }
 	end
-	-- Where the bot holds each festival. It only knows the ones that its place and the hour allow.
-	local FESTIVAL_PLACES = {
-		QuietFeast = "Meadow",
-		RainDance = "RainValley",
-		LanternNight = "Meadow",
-		SnowDay = "Mountain",
-		Regatta = "Lake",
-		TwoTowns = "OldMoss",
-		HearthNight = "Mountain",
-	}
 	local WONDERS = {}
 	for kind, building in BuildingConfig do
 		if building.Culture then
@@ -59,7 +48,7 @@ return function(h)
 		return clock % WorldConfig.DaySeconds > WorldConfig.DaySeconds * (1 - WorldConfig.NightShare)
 	end
 
-	-- `curious`: seconds between outings, by turns to a festival and to a place nobody has been to.
+	-- `curious`: seconds between outings to a place nobody has been to.
 	-- `jumpEvery`: seconds between hard landings of strength `jump`. `absent`: never moves, never builds.
 	-- `only`: "Outside" never digs or builds in the chest, "Inside" builds nowhere else.
 	-- `state`: carry on with this town. Goes on until the town's clock reaches `minutes`.
@@ -365,61 +354,18 @@ return function(h)
 			return request and request.Place or "Meadow", 6
 		end
 
-		-- Something for its own sake: a festival not held yet, or a place not found yet. Returns place and seconds.
+		-- Something for its own sake: a place not found yet. Returns place and seconds.
 		local function outing()
 			local night = isNight(state.Clock)
-			local function finished(kind)
-				for _, building in state.Buildings do
-					if building.Kind == kind and building.Progress >= 1 then
-						return true
-					end
-				end
-				return false
-			end
-			local function festival()
-				local best
-				for id, config in FestivalConfig do
-					-- What needs the night is worth the walk if it is still night at the end of it
-					local spot = SPOTS[FESTIVAL_PLACES[id]]
-					local far = if spot then math.sqrt((spot.X - bot.X) ^ 2 + (spot.Z - bot.Z) ^ 2) else 0
-					local stay = far / (WorldConfig.RunSpeed * 0.75) + config.Need.Still + config.HoldSeconds
-					local dark = night and isNight(state.Clock + stay)
-					local fits = (config.Need.Night == nil or dark) and (id ~= "QuietFeast" or not night)
-					if
-						fits
-						and (config.Building == nil or finished(config.Building))
-						and not state.Festivals[id]
-						and (best == nil or config.Order < FestivalConfig[best].Order)
-					then
-						best = id
-					end
-				end
-				if best then
-					local config = FestivalConfig[best]
-					bot.Calm = true
-					return FESTIVAL_PLACES[best], config.Need.Still + config.HoldSeconds + config.Seconds + 4
-				end
-				return nil
-			end
-			local function discovery()
-				local best, nearest = nil, math.huge
-				for id, config in DiscoveryConfig do
-					local dx, dz = config.Position.X - bot.X, config.Position.Z - bot.Z
-					local distance = dx * dx + dz * dz
-					if not state.Discoveries[id] and (night or not config.NightOnly) and distance < nearest then
-						best, nearest = id, distance
-					end
-				end
-				return best, 4
-			end
-			bot.Outings = (bot.Outings or 0) + 1
-			if finished("Square") and bot.Outings % 2 == 0 then
-				local place, seconds = festival()
-				if place then
-					return place, seconds
+			local best, nearest = nil, math.huge
+			for id, config in DiscoveryConfig do
+				local dx, dz = config.Position.X - bot.X, config.Position.Z - bot.Z
+				local distance = dx * dx + dz * dz
+				if not state.Discoveries[id] and (night or not config.NightOnly) and distance < nearest then
+					best, nearest = id, distance
 				end
 			end
-			return discovery()
+			return best, 4
 		end
 
 		while state.Clock < options.minutes * 60 do
@@ -504,11 +450,6 @@ return function(h)
 					table.insert(log.News, { state.Clock, `{ResidentConfig[event.Id].Name} moves in` })
 				elseif event.Kind == "Discovery" then
 					table.insert(log.News, { state.Clock, `found: {DiscoveryConfig[event.Id].Name}` })
-				elseif event.Kind == "FestivalStart" then
-					log.Held = (log.Held or 0) + 1
-					if state.Festivals[event.Id] == 1 then
-						table.insert(log.News, { state.Clock, `festival: {FestivalConfig[event.Id].Name}` })
-					end
 				elseif event.Kind == "Built" then
 					for _, building in state.Buildings do
 						if building.Id == event.BuildingId and building.District == "Chest" then

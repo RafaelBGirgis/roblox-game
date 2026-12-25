@@ -1,6 +1,6 @@
 --!strict
 -- Shows the way through the game (UNLOCKS.md): a moment when something opens, and mist along the edge of land that is
--- still shut, with an unseen wall in it. The HUD's "Next" line and the page "Path" read Shared/Unlocks themselves.
+-- still shut, with an unseen wall in it. The line in the HUD's crest and the page "Path" read Shared/Unlocks themselves.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
