@@ -50,7 +50,7 @@ Events (KingdomEvent): `"Found"` (Grid, Id = PlaceId, Amount = the first cell, C
 - This thread: `Shared/Inner.luau`, `Config/InnerConfig.luau`, `tests/inner_test.luau`, `tests/preview/inner_map.*`, this file, and the
   small hooks in `Sim/Kingdom/Digging`, `Economy`, `Life`, `Save`, `KingdomTypes`, `KingdomPatch`, `RemoteConfig`, `TownService`
   (agreed with their owners).
-- Drawing: `client/City/InnerLand.luau` (rock colours, seams, hints, found places, the heart's glow), called from `CaveLand.Draw`; one
+- Drawing: `client/City/InnerLand.luau` (rock colours, boulders, hints, found places, the heart on its chains), called from `CaveLand.Draw`; one
   file per kind of place and one for the hints in `client/City/Inner/` (`InnerTypes` is their contract); `client/City/InnerLife.luau`
   (creatures, called from `CityRenderer.Step`); colours and counts in `Config/InnerStyle`. Pictures: `tests/preview/inner.luau`, `inner.mjs`.
   Test: `lune run tests/inner_life.luau`.
@@ -59,3 +59,12 @@ Events (KingdomEvent): `"Found"` (Grid, Id = PlaceId, Amount = the first cell, C
 ## Not done yet
 
 Stranger things in the third layer; the heart's own screen; golem health from the heart in fights and the Deep.
+
+## The boulders
+
+- Near by, the rock is made of boulders in the shapes `Rock1` to `Rock6` (32 to 38 triangles). `art/rocks/make.py` makes them; run it
+  again after a change. Every cave is shared out among them for good, so digging only changes the boulders at the hole.
+- **They have to be imported once**: import `art/rocks/Rock*.obj` in Studio and put the six MeshParts, named `Rock1` to `Rock6`, into a folder
+  `ReplicatedStorage.Shared.Rocks`. Size 1 x 1 x 1, face towards -Z, no texture, `RenderFidelity` Performance, `CollisionFidelity` Box.
+  Until then `Kit.Rock` draws plain blocks in their place.
+- Sizes, moss and how far they overlap: `Config/InnerStyle`.

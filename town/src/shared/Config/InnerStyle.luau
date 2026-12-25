@@ -3,17 +3,32 @@
 local rgb = Color3.fromRGB
 
 local InnerStyle = {
-	Tile = 5, -- cells: the blocks in which the layers of the ground rock are drawn
+	Tile = 5, -- cells: the blocks in which the layers of the ground rock are drawn from far away
 	GroundShare = 0.45, -- of the rock's own colour in the wall; the rest is the golem's stone
 	SeamShare = 0.72,
 	Shade = 0.6, -- of the darkness of deeper layers
-	Seams = { 0, 14, 30, 46 }, -- patches at most, in the chest; the other caves are smaller and get half
-	Shining = { 0, 0, 6, 12 }, -- of them, with a splinter that shines
+	-- The face of the rock is made of boulders. Cells from one to the next, across; upwards it is a little less.
+	Boulder = { 0, 8, 6, 4.6 },
+	WallBoulder = { 0, 0, 8, 6.2 }, -- the same behind the rooms
+	Sunk = 0.06, -- how far the plain rock lies behind their faces
+	WallSunk = 0.045,
+	Crevice = 0.45, -- how dark it is there
+	FloorBack = 0.05, -- the trodden floor begins behind the boulders, or every room has a straight sill
+	ArchBack = 0.03,
+	VaultOut = 0.8, -- of an arch: how far its boulder looks out of the corner
+	FloorDark = 0.35,
+	Over = 0.4, -- cells by which a boulder reaches over the edge of a hollow; less over a floor
+	OverFloor = 0.34,
+	Fit = 0.5, -- and over its neighbours
+	Shining = { 0, 0, 6, 12 }, -- boulders at most with a splinter that shines
 	Shine = {
 		Emberstone = rgb(255, 128, 48),
 		Dreamquartz = rgb(222, 190, 255),
 	} :: { [string]: Color3 },
+	Mossy = { 0.55, 0.25, 0.08 }, -- how many boulders of a layer have moss, from the outermost inwards
+	Moss = rgb(104, 132, 62),
 	Heart = {
+		Iron = rgb(74, 62, 58),
 		Size = 0.25, -- the glow around the heart's own stone
 		Grow = 0.05, -- for each level
 		Clear = 0.55,

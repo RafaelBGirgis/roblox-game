@@ -26,8 +26,9 @@ local scenes, shots = {}, {}
 local function write(list, part)
 	local c = part.Color
 	table.insert(list, {
-		shape = if part:IsA("WedgePart")
-			then "Wedge"
+		shape = if part:GetAttribute("Rock")
+			then part:GetAttribute("Rock")
+			elseif part:IsA("WedgePart") then "Wedge"
 			elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
 			else part.Shape.Name,
 		size = { part.Size.X, part.Size.Y, part.Size.Z },

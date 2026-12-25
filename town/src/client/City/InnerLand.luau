@@ -2,8 +2,8 @@
 -- What the golem is made of inside, as one sees it (INNER.md): the colours of the rock, hints of what is hidden in it, the
 -- places that have been found, and the heart as it grows. Called by CaveLand.Draw, in its space and with its keys.
 --
--- The rock stays calm: its large blocks take the colour of the ground rock of their layer, and seams are leaning slabs on
--- the face, so that they show what is where without showing the cells.
+-- The rock is made of boulders that fit against each other, as the golem is from outside. Each has the colour of the rock it
+-- lies in, so they show what is where without showing the cells. From far away it is a few large blocks (CaveLand).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -45,6 +45,7 @@ export type Cave = {
 	Memo: Land.Memo?,
 	Kind: GolemConfig.Kind,
 	Wall: number, -- Z of the wall behind the rooms
+	WallColor: Color3,
 	Face: (height: number) -> number, -- Z of the rock's face
 }
 
@@ -92,115 +93,229 @@ end
 
 -- Drawing ------------------------------------------------------------------------------------------------------------------
 
-local function seams(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolean)
+-- Boulders. A cave is shared out among them once and for all: every cell belongs to the nearest seed. Digging takes cells
+-- away from a few of them, which shrink; the others stay as they are.
+type Seed = { X: number, Y: number, Cells: { number } }
+type Box = { C1: number, R1: number, C2: number, R2: number }
+
+local ROCKS: { Kit.Shape } = { "Rock1", "Rock2", "Rock3", "Rock4", "Rock5", "Rock6" }
+local shared: { [string]: { Seed } } = {}
+
+local function seedsOf(id: GridId, step: number): { Seed }
+	local key = `{id}{step}`
+	local known = shared[key]
+	if known then
+		return known
+	end
+	local seeds: { Seed } = {}
+	local grid = GridConfig.Grids[id]
+	local up = step * 0.8
+	local lines = math.max(1, math.round(grid.Rows / up))
+	for line = 1, lines do
+		local count = math.max(1, math.round(grid.Columns / step))
+		for i = 1, count + line % 2 do
+			local dice = line * 97 + i * 13 + #id * 7
+			local cells: { number } = {}
+			table.insert(seeds, {
+				X = (i - 0.5 - (line % 2) * 0.5 + (hash(dice) - 0.5) * 0.6) * grid.Columns / count + 0.5,
+				Y = (line - 0.5 + (hash(dice + 5) - 0.5) * 0.6) * grid.Rows / lines + 0.5,
+				Cells = cells,
+			})
+		end
+	end
+	for row = 1, grid.Rows do
+		for column = 1, grid.Columns do
+			local best, nearest = seeds[1], math.huge
+			for _, seed in seeds do
+				local far = (seed.X - column) ^ 2 + ((seed.Y - row) * 1.25) ^ 2
+				if far < nearest then
+					best, nearest = seed, far
+				end
+			end
+			table.insert(best.Cells, (row - 1) * grid.Columns + column)
+		end
+	end
+	shared[key] = seeds
+	return seeds
+end
+
+-- The largest box within `left`, a set of cells
+local function largest(columns: number, left: { [number]: boolean }, cells: { number }): Box?
+	local best: Box? = nil
+	local most = 0
+	for _, cell in cells do
+		if not left[cell] then
+			continue
+		end
+		local column, row = (cell - 1) % columns + 1, (cell - 1) // columns + 1
+		local wide = math.huge
+		local r = row
+		while true do
+			local long = 0
+			while long < wide and column + long <= columns and left[(r - 1) * columns + column + long] do
+				long += 1
+			end
+			if long == 0 then
+				break
+			end
+			wide = long
+			-- Of two that are as large, the rounder one
+			local area = wide * (r - row + 1) - math.abs(wide - (r - row + 1)) * 0.3
+			if area > most then
+				best, most = { C1 = column, R1 = row, C2 = column + wide - 1, R2 = r }, area
+			end
+			r += 1
+		end
+	end
+	return best
+end
+
+local function boulders(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolean)
 	local view, level = cave.View, cave.Level
 	local grid = GridConfig.Grids[view.Id]
 	local columns, rows = grid.Columns, grid.Rows
-	local strata = InnerConfig.Strata[view.Id]
-	local kinds: { [number]: number } = {}
-	local names: { [number]: InnerConfig.RockId } = {}
-	for row = 1, rows do
-		Land.Breathe(cave.Memo, 8)
-		for column = 1, columns do
-			if not open(column, row) then
-				local rock, layer = Inner.Rock(view.TownId, view.Id, Grid.Cell(view.Id, turned(view.Id, column), row))
-				if rock and rock ~= strata.Ground[layer] then
-					local order = InnerConfig.Rocks[rock].Order
-					kinds[(row - 1) * columns + column] = order * 4 + layer
-					names[order] = rock
+	local stone: Kit.Options = { Level = 1, Material = cave.Kind.Material }
+	local shining = InnerStyle.Shining[level] // (if columns < 30 then 2 else 1)
+	-- How far a boulder reaches out on one side: over its neighbours, a little over a hollow, never over the edge
+	local function reach(c1: number, r1: number, c2: number, r2: number, over: number): number
+		if c1 < 1 or c2 > columns or r1 < 1 or r2 > rows then
+			return 0.1
+		end
+		for r = r1, r2 do
+			for c = c1, c2 do
+				if open(c, r) then
+					return over
 				end
 			end
 		end
+		return InnerStyle.Fit
 	end
-	local rects = Land.Rects(columns, rows, nil, kinds)
-	local function area(rect: Land.Rect): number
-		return (rect.C2 - rect.C1 + 1) * (rect.R2 - rect.R1 + 1)
-	end
-	table.sort(rects, function(p: Land.Rect, q: Land.Rect): boolean
-		local a, c = area(p), area(q)
-		return if a ~= c then a > c else p.R1 * columns + p.C1 < q.R1 * columns + q.C1
-	end)
-	Land.Breathe(cave.Memo, 60)
-	-- How far a patch may reach over its cells on one side: nowhere over a hollow or the edge
-	local function reach(c1: number, r1: number, c2: number, r2: number, long: number): number
-		for row = r1, r2 do
-			for column = c1, c2 do
-				if column < 1 or column > columns or row < 1 or row > rows or open(column, row) then
-					return 0
-				end
+	for index, seed in seedsOf(view.Id, InnerStyle.Boulder[level]) do
+		Land.Breathe(cave.Memo, 6)
+		local left: { [number]: boolean } = {}
+		for _, cell in seed.Cells do
+			if not open((cell - 1) % columns + 1, (cell - 1) // columns + 1) then
+				left[cell] = true
 			end
 		end
-		return math.min(long * 0.16 + 0.2, 0.9)
-	end
-	local shining = InnerStyle.Shining[level]
-	local most = InnerStyle.Seams[level]
-	if columns < 30 then
-		most //= 2
-		shining //= 2
-	end
-	for index, rect in rects do
-		if index > most then
-			break
+		for part = 1, if level >= 4 then 3 elseif level == 3 then 2 else 1 do
+			local box = largest(columns, left, seed.Cells)
+			if box == nil then
+				break
+			end
+			local wide, high = box.C2 - box.C1 + 1, box.R2 - box.R1 + 1
+			if part > 1 and wide * high < 3 then
+				break
+			end
+			for r = box.R1, box.R2 do
+				for c = box.C1, box.C2 do
+					left[(r - 1) * columns + c] = nil
+				end
+			end
+			local west = reach(box.C1 - 1, box.R1, box.C1 - 1, box.R2, InnerStyle.Over)
+			local east = reach(box.C2 + 1, box.R1, box.C2 + 1, box.R2, InnerStyle.Over)
+			local low = reach(box.C1, box.R1 - 1, box.C2, box.R1 - 1, InnerStyle.Over)
+			local top = reach(box.C1, box.R2 + 1, box.C2, box.R2 + 1, InnerStyle.OverFloor)
+			local middleC, middleR = (box.C1 + box.C2) // 2, (box.R1 + box.R2) // 2
+			local rock, layer = Inner.Rock(view.TownId, view.Id, Grid.Cell(view.Id, turned(view.Id, middleC), middleR))
+			local id: InnerConfig.RockId = if rock == nil then "Greystone" else rock
+			local glow = InnerConfig.Rocks[id].Glow
+			local shines = glow ~= nil and part == 1 and shining > 0
+			if shines then
+				shining -= 1
+			end
+			if
+				Land.Again(
+					b,
+					cave.Memo,
+					`b{index}.{part}`,
+					`{box.C1}.{box.R1}.{wide}.{high}.{west}.{east}.{low}.{top}.{shines}`
+				)
+			then
+				continue
+			end
+			local dice = index * 31 + part * 7
+			local x = ((box.C1 + box.C2 + east - west) / 2 - (columns + 1) / 2) * CELL
+			local y = ((box.R1 + box.R2 - 1 + top - low) / 2) * CELL
+			local deep = InnerStyle.Sunk + 0.02
+			local spot = at(x, y, cave.Face(y) + deep / 2 - between(dice + 3, 0, 0.014))
+			local ground = rock == InnerConfig.Strata[view.Id].Ground[layer]
+			local color =
+				blend(id, layer, cave.Kind.Stone, if ground then InnerStyle.GroundShare else InnerStyle.SeamShare)
+			b:Add(
+				ROCKS[dice % #ROCKS + 1],
+				Vector3.new((wide + west + east) * CELL, (high + low + top) * CELL, deep),
+				-- Some stand on their heads, and all lean a little
+				spot * at(0, 0, 0, 0, 0, (if hash(dice + 1) > 0.5 then 180 else 0) + between(dice + 2, -4, 4)),
+				color:Lerp(if dice % 2 == 0 then WHITE else BLACK, between(dice, 0, 0.09)),
+				stone
+			)
+			-- Moss lies on some of them, most where the rain comes through
+			if level >= 3 and wide >= 3 and hash(dice + 9) < InnerStyle.Mossy[layer] then
+				local long = (wide + west + east) * CELL * between(dice + 4, 0.4, 0.7)
+				b:Add(
+					ROCKS[(dice + 2) % #ROCKS + 1],
+					Vector3.new(long, CELL * between(dice + 5, 0.5, 0.8), deep * 0.7),
+					spot * at((hash(dice + 6) - 0.5) * wide * CELL * 0.3, (high + low + top) * CELL * 0.4, -deep * 0.12),
+					InnerStyle.Moss:Lerp(BLACK, between(dice + 7, 0, 0.2)),
+					{ Level = 1 }
+				)
+			end
+			if shines and glow then
+				b:Block(
+					0.013,
+					math.min(high, 3) * CELL * 0.6,
+					0.02,
+					spot * at((hash(dice) - 0.5) * wide * CELL * 0.5, 0, -deep * 0.42, 0, 45, between(dice, -50, 50)),
+					InnerConfig.Rocks[id].Color:Lerp(InnerStyle.Shine[id] or WHITE, glow),
+					{ Level = 1, Tag = "Lit" }
+				)
+			end
 		end
-		local wide, high = rect.C2 - rect.C1 + 1, rect.R2 - rect.R1 + 1
-		if wide * high < 2 then
-			break
-		end
-		local left = reach(rect.C1 - 1, rect.R1, rect.C1 - 1, rect.R2, wide)
-		local right = reach(rect.C2 + 1, rect.R1, rect.C2 + 1, rect.R2, wide)
-		local low = reach(rect.C1, rect.R1 - 1, rect.C2, rect.R1 - 1, high)
-		local top = reach(rect.C1, rect.R2 + 1, rect.C2, rect.R2 + 1, high)
-		local rock = names[rect.Kind // 4]
-		local glow = InnerConfig.Rocks[rock].Glow
-		local shines = glow ~= nil and shining > 0
-		if shines then
-			shining -= 1
+	end
+end
+
+-- Broad stones behind the rooms. They are where they are, dug or not, so a room that grows only lays them bare.
+local function backs(b: Kit.Sketch, cave: Cave, open: (number, number) -> boolean)
+	local step = InnerStyle.WallBoulder[cave.Level]
+	if step == 0 then
+		return
+	end
+	local id = cave.View.Id
+	local grid = GridConfig.Grids[id]
+	local home = GridConfig.Heart
+	for index, seed in seedsOf(id, step) do
+		local c1, r1, c2, r2 = math.huge, math.huge, 0, 0
+		local bare = false
+		for _, cell in seed.Cells do
+			local column, row = (cell - 1) % grid.Columns + 1, (cell - 1) // grid.Columns + 1
+			bare = bare or open(column, row)
+			c1, r1, c2, r2 = math.min(c1, column), math.min(r1, row), math.max(c2, column), math.max(r2, row)
 		end
 		if
-			Land.Again(
-				b,
-				cave.Memo,
-				`v{rect.R1 * columns + rect.C1}`,
-				`{rect.Kind}.{wide}.{high}.{left}.{right}.{low}.{top}.{shines}`
-			)
+			not bare
+			-- Round the heart it stands open
+			or (id == home.Grid and c2 >= home.Left - 1 and c1 <= home.Right + 1 and r2 >= home.Bottom - 1 and r1 <= home.Top + 1)
+			or Land.Again(b, cave.Memo, `w{index}`, "")
 		then
 			continue
 		end
-		local seed = rect.R1 * 53 + rect.C1
-		local x = ((rect.C1 + rect.C2 + right - left) / 2 - (columns + 1) / 2) * CELL
-		local y = ((rect.R1 + rect.R2 - 1 + top - low) / 2) * CELL
-		local spot = at(x, y, cave.Face(y))
-		local color = blend(rock, rect.Kind % 4, cave.Kind.Stone, InnerStyle.SeamShare)
-		-- A slab that leans, so that its edges sink into the rock here and there and no two look alike
-		local long, tall = (wide + left + right) * CELL, (high + low + top) * CELL
-		b:Block(
-			long * 0.95,
-			tall * 0.95,
-			0.05,
-			spot
-				* at(
-					0,
-					0,
-					0.018,
-					math.clamp(0.45 / tall, 0.6, 5) * (if hash(seed + 2) > 0.5 then 1 else -1),
-					math.clamp(0.45 / long, 0.6, 5) * (if hash(seed + 3) > 0.5 then 1 else -1),
-					between(seed + 4, -9, 9) / math.max(1, wide / high, high / wide)
-				),
-			color:Lerp(if seed % 2 == 0 then WHITE else BLACK, between(seed, 0, 0.06)),
+		local dice = index * 17 + 3
+		local deep = InnerStyle.WallSunk + 0.012
+		b:Add(
+			ROCKS[dice % #ROCKS + 1],
+			Vector3.new((c2 - c1 + 1.4) * CELL, (r2 - r1 + 1.4) * CELL, deep),
+			at(
+				((c1 + c2) / 2 - (grid.Columns + 1) / 2) * CELL,
+				(r1 + r2 - 1) / 2 * CELL,
+				cave.Wall - 0.003 + deep / 2,
+				0,
+				0,
+				(if hash(dice) > 0.5 then 180 else 0) + between(dice + 2, -5, 5)
+			),
+			cave.WallColor:Lerp(if dice % 2 == 0 then WHITE else BLACK, between(dice, 0, 0.14)),
 			{ Level = 1, Material = cave.Kind.Material }
 		)
-		if shines and glow then
-			-- A splinter that shines
-			local lit = InnerConfig.Rocks[rock].Color:Lerp(InnerStyle.Shine[rock] or WHITE, glow)
-			b:Block(
-				0.012,
-				math.min(high, 3) * CELL * 0.5,
-				0.014,
-				spot * at((hash(seed) - 0.5) * wide * CELL * 0.4, 0, -0.009, 0, 45, between(seed + 1, -50, 50)),
-				lit,
-				{ Level = 1, Tag = "Lit" }
-			)
-		end
 	end
 end
 
@@ -306,17 +421,47 @@ local function heart(b: Kit.Sketch, cave: Cave, size: number)
 	if cave.Level < 2 then
 		return
 	end
-	-- Splinters that have grown back, a few more for each level
-	local rays = if cave.Level >= 3 then size * 2 + 2 else size + 2
-	for i = 1, rays do
-		local long = between(i * 7, 0.09, 0.13) * (1 + size * 0.12)
+	-- It hangs on chains in an iron ring, and splinters that have grown back float around it, more for each level
+	local reach = (style.Size + size * style.Grow) / 2
+	middle *= at(0, 0, -style.Behind - 0.018)
+	local sides = if cave.Level >= 3 then 8 else 6
+	for i = 1, sides do
 		b:Block(
-			0.026,
-			long,
-			0.026,
+			reach * 2.5 * math.tan(math.pi / sides) + 0.006,
+			0.022,
+			0.03,
+			middle * CFrame.Angles(0, 0, i / sides * math.pi * 2) * at(0, reach * 1.25, 0),
+			style.Iron,
+			{ Level = 1 }
+		)
+	end
+	local top = home.Top * CELL - middle.Y
+	for side = -1, 1, 2 do
+		local from = Vector3.new(side * reach * 0.6, reach * 1.1, 0)
+		local to = Vector3.new(side * reach * 1.5, math.max(top, reach * 1.3) + 0.03, 0)
+		local links = if cave.Level >= 3 then 4 else 1
+		for i = 1, links do
+			b:Block(
+				0.016,
+				(to - from).Magnitude / links * 1.08,
+				0.01,
+				middle
+					* CFrame.new(from:Lerp(to, (i - 0.5) / links))
+					* CFrame.Angles(0, 0, -math.atan2(to.X - from.X, to.Y - from.Y))
+					* CFrame.Angles(0, if i % 2 == 0 then math.pi / 2 else 0.3, 0),
+				style.Iron,
+				{ Level = 1 }
+			)
+		end
+	end
+	for i = 1, size + 2 do
+		local long = between(i * 7, 0.05, 0.09) * (1 + size * 0.1)
+		b:Add(
+			ROCKS[i % #ROCKS + 1],
+			Vector3.new(long * 0.45, long, long * 0.45),
 			middle
-				* CFrame.Angles(0, 0, i / rays * math.pi * 2)
-				* at(0, (style.Size + size * style.Grow) / 2 + long * 0.35, 0.01, 0, 45, 0),
+				* CFrame.Angles(0, 0, (i + between(i, -0.25, 0.25)) / (size + 2) * math.pi * 2)
+				* at(0, reach * between(i + 3, 1.6, 2), -0.03, 0, i * 40, 0),
 			color:Lerp(WHITE, between(i, 0.05, 0.3)),
 			{ Level = 1, Tag = "Lit" }
 		)
@@ -331,7 +476,8 @@ function InnerLand.Draw(b: Kit.Sketch, cave: Cave, open: (number, number) -> boo
 		return inner ~= nil and inner.Found[spot.Key] == true
 	end
 	if cave.Level >= 2 then
-		seams(b, cave, open)
+		boulders(b, cave, open)
+		backs(b, cave, open)
 		Land.Breathe(cave.Memo, 40)
 		hints(b, cave, open, isFound)
 	end
