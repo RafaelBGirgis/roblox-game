@@ -517,6 +517,39 @@ return function(h)
 		expect((KingdomSim.Paint(state, "Chest", { 1 }, "Paint"))).toBe(0)
 	end)
 
+	test("late coins raise buildings: more room, a longer reach, more upkeep, and half of it back", function()
+		local state = rich(fresh())
+		state.MostPeople = 1000
+		local store = place(state, "Storehouse", "Chest")
+		local market = place(state, "Market", "Chest")
+		run(state, 1)
+		local limit, coins, wood = state.Limits.Wood, state.Coins, CityConfig.Storehouse.Levels[1]
+		expect(KingdomSim.Rise(state, store.Id)).toBe(true)
+		expect(store.Level).toBe(2)
+		expect(state.Coins).toBe(coins - wood.Coins)
+		check(state.Limits.Wood > limit, "no more room")
+		expect(KingdomSim.Rise(state, market.Id)).toBe(true)
+		run(state, 1)
+		expect(KingdomSim.Rise(state, store.Id)).toBe(true)
+		local allowed, reason = KingdomSim.CanRise(state, store.Id)
+		check(not allowed and type(reason) == "string", "there is no fourth level")
+		local copy = KingdomSim.Import(KingdomSim.Export(state), -5, "Test")
+		expect(copy.Buildings[1].Level).toBe(3)
+		local _, back = KingdomSim.RemoveGives(state, store.Id)
+		local paid = CityConfig.Storehouse.Coins + wood.Coins + CityConfig.Storehouse.Levels[2].Coins
+		expect(back).toBe(math.floor(paid * KINGDOM.RemoveShare))
+	end)
+
+	test("walls and soldiers cost upkeep", function()
+		local state = rich(fresh())
+		run(state, 1)
+		local before = state.CoinsPerMinute
+		state.Army = { Spears = 10 }
+		run(state, 1)
+		local paid = before - state.CoinsPerMinute
+		check(paid >= 10 * KINGDOM.SoldierPay - 1 and paid <= 10 * KINGDOM.SoldierPay + 1, `{paid} coins`)
+	end)
+
 	test("rock pays once, however often it is dug", function()
 		local state = fresh(77)
 		local cells = underHeart(8, 7)

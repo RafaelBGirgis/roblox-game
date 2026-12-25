@@ -9,7 +9,7 @@ export type Request = {
 	Text: string, -- the people talking to you, under about 60 characters
 	Done: string,
 	-- How it is measured. Totals, which count what is already there: "Build:<kind>" finished ones; "People" the most ever;
-	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Join:<grid>" its way is reached by road or
+	-- "Rank:<rank>" people of it; "Rose:<rank>" houses of that level or higher; "Raised:<kind>" the highest level of one; "Join:<grid>" its way is reached by road or
 	-- tunnel; "Have:<good>" in the stores; "Castle" its rank; "Walls" and "Moat" share of the ring; "Keep" its level;
 	-- "Sent" expeditions that ever set out; "Deep" the deepest level of the Deep the golem stood on; "Mined" pieces taken
 	-- from its veins; "Power" steps bought at the anvil; "Army" soldiers; "Wonder" wonders that stand.
@@ -905,6 +905,15 @@ ask(
 	{ Tools = 15 }
 )
 ask(
+	"FinerStore",
+	"Raised:Storehouse",
+	2,
+	"The storehouse creaks. A second floor for it?",
+	"Now we can lose things on two floors.",
+	200,
+	{ Planks = 40 }
+)
+ask(
 	"FourHundred",
 	"People",
 	400,
@@ -970,6 +979,15 @@ ask(
 	{ Bricks = 60 }
 )
 ask(
+	"FinerMarket",
+	"Raised:Market",
+	3,
+	"Our market could be the finest on any golem. Raise it twice?",
+	"Seven kinds of turnip! SEVEN!",
+	300,
+	{ Cloth = 30 }
+)
+ask(
 	"SixHundred",
 	"People",
 	600,
@@ -997,6 +1015,15 @@ ask(
 	{ Gems = 10 }
 )
 ask(
+	"FinerTowers",
+	"Raised:Watchtower",
+	3,
+	"Taller watchtowers! As tall as they go.",
+	"We can see the day after tomorrow!",
+	400,
+	{ Iron = 30 }
+)
+ask(
 	"EightHundred",
 	"People",
 	800,
@@ -1014,6 +1041,15 @@ ask(
 	1000,
 	{ Gems = 10 },
 	{ Place = "DeepStair" }
+)
+ask(
+	"KeepPalace",
+	"Keep",
+	5,
+	"The Keep could be a palace. Our purse is heavy enough.",
+	"There's a room for the tuba, with a very thick door.",
+	1000,
+	{ Jewels = 10 }
 )
 ask(
 	"Thousand",
@@ -1041,6 +1077,15 @@ ask(
 	"They sit in turns. It's all very graceful.",
 	4000,
 	{ Gems = 15 }
+)
+ask(
+	"KeepCrown",
+	"Keep",
+	6,
+	"The last floor of the palace, right under the clouds?",
+	"A cloud came in. We gave it a chair.",
+	3000,
+	{ Jewels = 20 }
 )
 ask(
 	"FifteenHundred",

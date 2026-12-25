@@ -185,7 +185,7 @@ function Layout.Of(state: KingdomState): Core.Layout
 				local waited = kept and table.find(kept.Stale, building)
 				table.insert(stale, if waited then #stale + 1 else 1, building)
 			else
-				unseen[building.Id] = config.Range
+				unseen[building.Id] = config.Range * Core.Worth(building)
 			end
 		end
 		if config.Makes and config.Makes.From == "Water" then
@@ -197,6 +197,13 @@ function Layout.Of(state: KingdomState): Core.Layout
 		around[id] = near
 	end
 	local walls, moat = castle(state)
+	local wallCells = 0
+	for _, id in Grid.Ids do
+		if Grid.Of(id).Kind == "Deck" then
+			local _, count = string.gsub(state.Land[id].Cells, "#", "")
+			wallCells += count
+		end
+	end
 	local made: Core.Layout = {
 		Reach = reach,
 		Crews = crews,
@@ -205,6 +212,7 @@ function Layout.Of(state: KingdomState): Core.Layout
 		Around = around,
 		Stale = stale,
 		Walls = walls,
+		WallCells = wallCells,
 		Moat = moat,
 	}
 	spread(state, made)
@@ -222,7 +230,7 @@ function Layout.Refresh(state: KingdomState)
 	for _ = 1, KINGDOM.LooksPerStep do
 		local building = table.remove(layout.Stale)
 		if building then
-			ranges[building.Id] = CityConfig[building.Kind].Range or 0
+			ranges[building.Id] = (CityConfig[building.Kind].Range or 0) * Core.Worth(building)
 		end
 	end
 	for id, near in Grid.NearAll(state, ranges) do

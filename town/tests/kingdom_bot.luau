@@ -457,7 +457,13 @@ return function(h)
 					local to = RANKS[b.Level + 1]
 					local spare = free(from) - PeopleConfig.Ranks[from].PerHouse
 					local cost = KingdomSim.RiseCost(state, b.Id)
-					local kept = false -- for the building they are waiting for
+					local kept = false -- for what they are waiting for
+					if goal == "Rose" and argument ~= to then
+						local before = RANKS[(table.find(RANKS, argument) or 2) - 1]
+						for good in PeopleConfig.Ranks[before].Rise.Cost do
+							kept = kept or cost[good] ~= nil
+						end
+					end
 					if goal == "Build" and count(argument) < request.Amount then
 						local goods, coins = KingdomSim.CostOf(state, argument)
 						kept = state.Coins < coins + select(2, KingdomSim.RiseCost(state, b.Id))
@@ -477,7 +483,7 @@ return function(h)
 						end
 					end
 					if
-						goal == "Rose"
+						(goal == "Rose" and not kept)
 						or (
 							spare >= 0
 							and not kept
@@ -519,7 +525,14 @@ return function(h)
 						return 4
 					end
 				end
-			elseif goal == "Power" and (KingdomSim.BuyPower(state, "Skin") or KingdomSim.BuyPower(state, "Pick")) then
+			elseif
+				goal == "Power"
+				and (
+					KingdomSim.BuyPower(state, "Skin")
+					or KingdomSim.BuyPower(state, "Pick")
+					or KingdomSim.BuyPower(state, "Bag")
+				)
+			then
 				news("stronger")
 				return 4
 			elseif goal == "Army" then
@@ -632,11 +645,25 @@ return function(h)
 					return took
 				end
 				saving, kept = need, argument
+			elseif goal == "Raised" then
+				for _, b in state.Buildings do
+					if b.Kind == argument and b.Level < request.Amount and KingdomSim.Rise(state, b.Id) then
+						news(`{argument} level {b.Level}`)
+						return 4
+					end
+				end
 			elseif goal == "Keep" or goal == "Castle" then
 				for _, b in state.Buildings do
 					if b.Kind == "Keep" and KingdomSim.Rise(state, b.Id) then
 						news("Keep rises")
 						return 4
+					elseif b.Kind == "Keep" then
+						for good, amount in KingdomSim.RiseCost(state, b.Id) or {} do
+							local took = state.Goods[good] < amount and supply(good, 0)
+							if took then
+								return took
+							end
+						end
 					end
 				end
 			end
@@ -728,6 +755,37 @@ return function(h)
 				end
 			end
 
+			-- A full purse goes into finer buildings, the Keep first
+			if state.Coins > 2500 and not ({ Keep = true, Castle = true, Rose = true, Rank = true })[goal] then
+				for _, wanted in
+					{
+						"Keep",
+						"Market",
+						"School",
+						"Tavern",
+						"Bathhouse",
+						"EchoHall",
+						"Storehouse",
+						"Watchtower",
+						"Gatehouse",
+						"Barracks",
+					}
+				do
+					for _, b in state.Buildings do
+						local _, coins = KingdomSim.RiseCost(state, b.Id)
+						if
+							b.Kind == wanted
+							and coins > 0
+							and coins < state.Coins * 0.7
+							and KingdomSim.Rise(state, b.Id)
+						then
+							news(`{wanted} level {b.Level}`)
+							return 4
+						end
+					end
+				end
+			end
+
 			-- Room for more people
 			local beds, people = 0, 0
 			for _, rank in RANKS do
@@ -766,9 +824,10 @@ return function(h)
 				return nil, 30
 			end
 			local request = state.Request and KingdomRequestConfig[state.Request.Kind]
-			if request and request.Place == "DeepStair" then
+			-- A while below, then a while at home: nothing grows without the sun
+			if request and request.Place == "DeepStair" and state.Clock % 900 < 400 then
 				return "DeepStair", if request.Goal == "Deep" and request.Amount > 1 then 120 else 45
-			elseif request and request.Place then
+			elseif request and request.Place and request.Place ~= "DeepStair" then
 				return request.Place, 8
 			elseif request and request.Goal == "Rest" then
 				return bot.Place, 14

@@ -23,6 +23,7 @@ export type Layout = {
 	Around: { [number]: { [number]: number } }, -- service id → building id → steps, as last looked up
 	Stale: { Building }, -- services whose `Around` is from before the last change
 	Walls: number,
+	WallCells: number,
 	Moat: number,
 }
 
@@ -152,6 +153,11 @@ function Core.Finished(building: Building): boolean
 	return building.Progress >= 1
 end
 
+-- How much more of what its card says a building of a higher level gives. A House's level says who lives there instead.
+function Core.Worth(building: Building): number
+	return if building.Kind == "House" then 1 else 1 + KINGDOM.LevelGain * (building.Level - 1)
+end
+
 function Core.Standing(building: Building): boolean
 	return building.Progress >= 1 and building.Health >= TownConfig.BrokenBelow
 end
@@ -237,7 +243,7 @@ function Core.Refresh(state: KingdomState)
 	local homes: { [string]: number } = { Settlers = 0, Crafters = 0, Guildfolk = 0, Courtiers = 0 }
 	for _, building in state.Buildings do
 		if Core.Standing(building) then
-			stock += CityConfig[building.Kind].Stock or 0
+			stock += (CityConfig[building.Kind].Stock or 0) * Core.Worth(building)
 			if building.Kind == "House" then
 				local rank = Core.Ranks[building.Level]
 				homes[rank] += PeopleConfig.Ranks[rank].PerHouse

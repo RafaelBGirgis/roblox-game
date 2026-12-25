@@ -109,6 +109,9 @@ local TownConfig = {
 			Small = 2,
 		},
 		RemoveShare = 0.5, -- of goods and coins; everything comes back from a building site and from a Keep
+		LevelGain = 0.5, -- of its Stock, Range, Soldiers and Defence that each level above the first adds to a building
+		SoldierPay = 0.5, -- coins a minute for each soldier, besides the upkeep of the barracks
+		WallUpkeep = 0.05, -- coins a minute for each cell of wall
 		RepairShare = 0.2, -- wood for a full repair, as a share of all the goods it cost
 
 		-- What a stroke on the land costs per cell

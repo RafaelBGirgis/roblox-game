@@ -31,7 +31,8 @@ export type Entry = {
 	-- Wonders: one of each kind, and only for a people who have lived that way (points of KingdomState.Culture)
 	Culture: ("Sun" | "Rain" | "Sea" | "Peak" | "Wind" | "Rest")?,
 	CulturePoints: number?,
-	-- What its next levels cost, from level 2 on (the Keep; a House rises as PeopleConfig says)
+	-- What its next levels cost, from level 2 on (a House rises as PeopleConfig says). Each level adds the building's share
+	-- in TownConfig.Kingdom.LevelGain to its Stock, Range, Soldiers and Defence, and its Upkeep once more.
 	Levels: { { Cost: { [string]: number }, Coins: number, People: number } }?,
 	Finds: { Good: string, PerMinute: number }?, -- now and then, beside what it makes
 	OnlyOne: boolean?,
@@ -564,7 +565,7 @@ local CityConfig: { [string]: Entry } = {
 			Workers = 6,
 			Range = 150,
 			Defence = 8,
-			MaxLevel = 4,
+			MaxLevel = 6,
 			Upkeep = 8,
 			Mood = 0.05,
 			Fragile = 0.2,
@@ -573,6 +574,8 @@ local CityConfig: { [string]: Entry } = {
 				{ Cost = { Stone = 120, Bricks = 80, Iron = 20 }, Coins = 2500, People = 240 },
 				{ Cost = { Bricks = 120, Tools = 30, Cloth = 30 }, Coins = 6000, People = 270 },
 				{ Cost = { Bricks = 160, Tools = 40, Jewels = 10 }, Coins = 15000, People = 400 },
+				{ Cost = { Bricks = 240, Tools = 60, Jewels = 16 }, Coins = 30000, People = 700 },
+				{ Cost = { Bricks = 320, Tools = 80, Jewels = 24 }, Coins = 60000, People = 1000 },
 			},
 		}
 	),
@@ -679,6 +682,48 @@ local CityConfig: { [string]: Entry } = {
 		}
 	),
 }
+
+-- What late coins are for: finer versions of what stands already
+local function levels(kind: string, steps: { { Cost: { [string]: number }, Coins: number, People: number } })
+	CityConfig[kind].Levels = steps
+	CityConfig[kind].MaxLevel = #steps + 1
+end
+levels("Storehouse", {
+	{ Cost = { Bricks = 40, Planks = 30 }, Coins = 1500, People = 220 },
+	{ Cost = { Bricks = 80, Iron = 40 }, Coins = 5000, People = 500 },
+})
+levels("Market", {
+	{ Cost = { Bricks = 40, Cloth = 20 }, Coins = 1500, People = 220 },
+	{ Cost = { Bricks = 80, Tools = 20 }, Coins = 5000, People = 500 },
+})
+levels("Tavern", {
+	{ Cost = { Bricks = 30, Ale = 20 }, Coins = 1800, People = 220 },
+	{ Cost = { Bricks = 60, Tools = 20 }, Coins = 6000, People = 500 },
+})
+levels("School", {
+	{ Cost = { Bricks = 50, Planks = 40 }, Coins = 2000, People = 260 },
+	{ Cost = { Bricks = 90, Tools = 25 }, Coins = 7000, People = 550 },
+})
+levels("Bathhouse", {
+	{ Cost = { Bricks = 60, Soap = 30 }, Coins = 2500, People = 300 },
+	{ Cost = { Bricks = 100, Iron = 40 }, Coins = 8000, People = 600 },
+})
+levels("EchoHall", {
+	{ Cost = { Bricks = 80, Planks = 60 }, Coins = 4000, People = 350 },
+	{ Cost = { Bricks = 140, Tools = 40 }, Coins = 12000, People = 700 },
+})
+levels("Watchtower", {
+	{ Cost = { Bricks = 30, Iron = 10 }, Coins = 1500, People = 250 },
+	{ Cost = { Bricks = 60, Iron = 30 }, Coins = 5000, People = 550 },
+})
+levels("Gatehouse", {
+	{ Cost = { Bricks = 40, Iron = 16 }, Coins = 2000, People = 250 },
+	{ Cost = { Bricks = 80, Iron = 40 }, Coins = 6000, People = 550 },
+})
+levels("Barracks", {
+	{ Cost = { Bricks = 60, Weapons = 10 }, Coins = 3000, People = 300 },
+	{ Cost = { Bricks = 100, Weapons = 20 }, Coins = 9000, People = 600 },
+})
 
 local function small(
 	id: string,

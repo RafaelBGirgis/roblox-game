@@ -257,8 +257,13 @@ local function coins(state: KingdomState, memory: Core.Memory, minutes: number)
 	income *= 1 + KINGDOM.CastleCoins * state.Castle.Rank
 	for _, building in state.Buildings do
 		if Core.Standing(building) then
-			upkeep += CityConfig[building.Kind].Upkeep
+			local level = if building.Kind == "House" then 1 else building.Level
+			upkeep += CityConfig[building.Kind].Upkeep * level
 		end
+	end
+	upkeep += Layout.Of(state).WallCells * KINGDOM.WallUpkeep
+	for _, soldiers in state.Army do
+		upkeep += soldiers * KINGDOM.SoldierPay
 	end
 	local paid = upkeep
 	if state.Coins < KINGDOM.PoorBelow then

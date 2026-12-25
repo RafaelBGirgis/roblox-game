@@ -436,6 +436,9 @@ function KingdomSim.Rise(state: KingdomState, buildingId: number): (boolean, str
 	building.Level += 1
 	building.Rise = if building.Kind == "House" and building.Level < 4 then 0 else nil
 	Core.Refresh(state)
+	if CityConfig[building.Kind].Range then
+		Layout.Forget(state) -- it reaches further now
+	end
 	table.insert(Core.Memory(state).Pending, { Kind = "Rose", BuildingId = buildingId, Amount = building.Level })
 	return true, nil
 end

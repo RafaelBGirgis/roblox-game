@@ -49,6 +49,12 @@ local function measure(
 			count += if building.Kind == "House" and building.Level >= level then 1 else 0
 		end
 		return count, true
+	elseif name == "Raised" then
+		local level = 0
+		for _, building in state.Buildings do
+			level = if building.Kind == argument then math.max(level, building.Level) else level
+		end
+		return level, true
 	elseif name == "Join" then
 		return if Grid.Reached(state)[argument :: any] then 1 else 0, true
 	elseif name == "Have" then
@@ -115,6 +121,8 @@ local function isPossible(state: KingdomState, memory: Core.Memory, kind: string
 		return state.Totals.Deepest > 0
 	elseif goal.Name == "Walls" or goal.Name == "Moat" or goal.Name == "Keep" or goal.Name == "Castle" then
 		return (Core.Count(state, "Keep")) > 0
+	elseif goal.Name == "Raised" then
+		return (Core.Count(state, goal.Argument)) > 0
 	elseif goal.Name == "Join" then
 		return state.Open[goal.Argument :: any] == true
 	elseif goal.Name == "Dig" or goal.Name == "Mark" then

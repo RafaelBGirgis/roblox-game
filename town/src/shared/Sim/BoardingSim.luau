@@ -8,6 +8,7 @@
 local Shared = script.Parent.Parent
 local BoardingConfig = require(Shared.Config.BoardingConfig)
 local CityConfig = require(Shared.Config.CityConfig)
+local Core = require(Shared.Sim.Kingdom.Core)
 local GridConfig = require(Shared.Config.GridConfig)
 local Grid = require(Shared.Grid)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -310,7 +311,7 @@ function BoardingSim.Room(state: State): number
 	for _, building in state.Buildings do
 		local config = CityConfig[building.Kind]
 		if config and config.Soldiers and works(building) then
-			room += config.Soldiers
+			room += math.floor(config.Soldiers * Core.Worth(building))
 		end
 	end
 	return math.min(room, RULES.MostSoldiers)
@@ -438,7 +439,10 @@ local function survey(side: Side)
 				table.insert(posts, node)
 			end
 		elseif config.Defence then
-			table.insert(side.Towers, { Node = node, Defence = config.Defence, Ready = ready[node] or 0 })
+			table.insert(
+				side.Towers,
+				{ Node = node, Defence = config.Defence * Core.Worth(building), Ready = ready[node] or 0 }
+			)
 		end
 	end
 	if #posts == 0 then

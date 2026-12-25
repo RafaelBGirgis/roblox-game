@@ -366,7 +366,7 @@ local function produce(state: TownState, sensors: Sensors, dt: number): { [Resou
 	if not rainCaught then
 		gained.Water += TownConfig.BareRainRate * unit(sensors.Rain) * dt
 	end
-	local gathering = sensors.Gathering
+	local gathering: any = sensors.Gathering
 	if gathering and gained[gathering] then
 		gained[gathering] += TownConfig.GatherRate * dt
 	end
