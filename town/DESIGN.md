@@ -170,10 +170,21 @@ Rules:
 - The front looks towards -Z, Y is up. The origin is the middle of the box, so set the foot with `Size.Y / 2`.
 - Repeat few shapes often, turned and scaled: a clone costs nearly nothing, a new shape costs memory on every phone.
 
-Loading: sets are made one after the other in their `Order`, a few milliseconds a frame. The golem's 62,000 triangles took 2.7 s in Studio.
-So: what the first minute shows gets a low `Order`, far regions, the mine and rare things are `Lazy`.
+Loading: there is one queue, on the server. Sets are made one after the other in their `Order`, eight meshes at a time. Clients make
+none: `Meshes.Want` does nothing there, and the finished meshes reach them by themselves. Nobody else calls `CreateEditableMesh`:
+a client can only keep eight of them alive. What the first minute shows gets a low `Order`; far regions, the mine and rare things
+are `Lazy`.
 
-Budget (Claude's targets; Studio on the Mac is measured, phones are not):
+Measured in Studio on the Mac, one player, no phone (2026-12-25):
+
+- 400 meshes take 13.4 s one by one, 1.7 s with eight at a time, and 0.8 s with 64, but then the server runs at 43 frames a second.
+  Whether a mesh has 1,000 or 4,000 triangles hardly matters: **few big meshes load faster than many small ones.**
+- 800 different meshes reached the client after 7 s (small ones) or 16 s (large ones) and took 60 to 342 MB there.
+- 800 different meshes with 3.2 million triangles still ran at 60 frames a second, with 806 draw calls. 1,000 clones of 10 meshes took
+  16 draw calls and under 2 MB.
+- Phones are not measured. A guess: at most 300 different meshes and 500,000 triangles in view.
+
+Budget (Claude's targets, to be checked on a phone):
 
 | | triangles a mesh | a whole set |
 |---|---|---|

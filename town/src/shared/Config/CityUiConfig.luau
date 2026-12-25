@@ -41,7 +41,7 @@ local CityUiConfig = {
 
 	-- A cave whose limb lies down opens upwards (a seated golem's shins). By the sine of how steeply its open side looks
 	-- up or down: below LieFrom the camera goes around the body as for all others, from LieTo on around the cave itself
-	LieFrom = 0.6, -- a seated golem's forearms lean at 0.39 and stay with the body
+	LieFrom = 0.6, -- a seated golem's forearms stay below it and go with the body
 	LieTo = 0.85,
 	RefitDegrees = 4, -- a limb that has turned this far from where its cave was fitted to the screen is fitted anew
 	LiePitch = 6, -- degrees at least that the camera then leans away from the body the limb hangs on: the chest is near

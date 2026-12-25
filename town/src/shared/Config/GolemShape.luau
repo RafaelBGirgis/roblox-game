@@ -404,12 +404,13 @@ local GolemShape = {
 	-- Open and closed eyelids (0 and 1 in Golem.SetLids): height of the middle on the head, and thickness
 	Lid = { Open = v(0.34, 0.295, -0.66), Shut = v(0.34, 0.06, -0.66), Size = v(0.46, 0.07, 0.1), ShutHeight = 0.46 },
 	-- How a seated golem holds himself, by R15 joint and in degrees, written for the right side: legs apart, so that one
-	-- can see into the chest between the feet. The arms are too long to hang: he leans back on his fists
+	-- can see into the chest between the feet. The arms are too long to hang: he leans back on his hands
 	Sit = {
 		Hip = v(88, -32, 0),
 		Ankle = v(-35, 0, 0),
-		Shoulder = v(-34, 0, 2),
-		Elbow = v(6, 0, 0),
+		Shoulder = v(-30, 0, 2),
+		Elbow = v(0, 0, 0),
+		Wrist = v(-50, 0, 0), -- the hand lies flat on the ground
 	} :: { [string]: Vector3 },
 	-- How far limbs may swing, in degrees, whatever the animation asks for; see Golem.Limit
 	-- The arms stay under the shoulders' tables, and a raised forearm's cave below them

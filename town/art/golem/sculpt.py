@@ -29,7 +29,7 @@ class Style:
 
 
 KINDS = {
-    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#a8988a", "#cdbfae", "#5b4c40", "#4d6c33", "#517a34", "#6b9544")),
+    "Fieldstone": Style(0.40, (1, 1.2, 1), 0.07, 0.035, 0.04, 0, ("#8b857d", "#aca69c", "#40392f", "#3f5c2a", "#446b2c", "#5c8439")),
     # Big soft lumps, pressed together by hand
     "Clay": Style(0.62, (1, 1.1, 1), 0.05, 0.06, 0.05, 0, ("#c0764f", "#dd9a6c", "#7d432c", "#d9b27c", "#e6c48c", "#f1d9a8"), 0.7, 0.86),
     # Broken slabs on top of each other, with snow
@@ -459,8 +459,38 @@ def largest(d):
     return d
 
 
+class Shade:
+    """How much of the body, and of the ground he stands on, is close around a point: dark under the shoulders and between the
+    legs, darkest at the soles. Baked into the colours, because a phone may draw no soft shadows."""
+
+    STEP = 0.066
+    LOW, HIGH = np.array([-3.4, -4.4, -2.4]), np.array([3.4, 3.2, 2.8])
+
+    def __init__(self):
+        self.full = np.zeros(np.ceil((self.HIGH - self.LOW) / self.STEP).astype(int), np.float32)
+        ground = int((-3.0 - self.LOW[1]) / self.STEP)
+        self.full[:, :ground] = 1
+
+    def add(self, field, low):
+        every = int(round(self.STEP / VOX))
+        I = np.argwhere(field[::every, ::every, ::every] < 0)
+        J = np.floor((low + I * every * VOX - self.LOW) / self.STEP).astype(int)
+        J = J[np.all((J >= 0) & (J < self.full.shape), 1)]
+        self.full[tuple(J.T)] = 1
+
+    def ready(self):
+        self.near = [ND.gaussian_filter(self.full, reach / self.STEP) for reach in (0.16, 0.42)]
+
+    def light(self, V, N):
+        close = 0
+        for blurred, reach in zip(self.near, (0.16, 0.42)):
+            close = close + ND.map_coordinates(blurred, ((V + N * reach - self.LOW) / self.STEP - 0.5).T, order=1, mode="nearest")
+        return 1 - 0.55 * smooth(0.35, 1.15, close)
+
+
 def main(body, folder, kind="Fieldstone", only=None):
     scatter(kind)
+    shade, done = Shade(), []
     d = json.load(open(body))
     os.makedirs(folder, exist_ok=True)
     for name in [*PARTS, "Doors"]:
@@ -478,8 +508,16 @@ def main(body, folder, kind="Fieldstone", only=None):
                     off = np.max(np.maximum(a - V, V - b), axis=1)
                     inside = 1 - smooth(0.02, 0.06, off)
             C = colours(V, N, inside, calm)
-            np.savez(f"{folder}/{key}.npz", On="UpperTorso" if name == "Doors" else name, V=V.astype(np.float32), T=T.astype(np.int32), C=C.astype(np.float32))
+            shade.add(field, low)
+            done.append((key, "UpperTorso" if name == "Doors" else name, V, T, N, C, inside))
             print(key, len(T), V.min(0).round(2), V.max(0).round(2), flush=True)
+    shade.ready()
+    for key, on, V, T, N, C, inside in done:
+        light = shade.light(V, N)
+        if inside is not None:  # the caves have lamps of their own
+            light = light + (1 - light) * inside
+        C = C * light[:, None]
+        np.savez(f"{folder}/{key}.npz", On=on, V=V.astype(np.float32), T=T.astype(np.int32), C=C.astype(np.float32))
 
 
 if __name__ == "__main__":
