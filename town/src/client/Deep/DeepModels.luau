@@ -5,10 +5,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local MeshKit = require(Shared.MeshKit)
 
 export type Quality = "High" | "Medium" | "Low"
 export type Piece = {
-	Shape: "Block" | "Wedge" | "Cylinder" | "Ball" | "Ellipsoid",
+	Shape: "Block" | "Wedge" | "Cylinder" | "Ball" | "Ellipsoid" | "Mesh",
+	Mesh: string?, -- with Shape "Mesh": a sculpture of Shared/Meshes. Size and At are those of its box.
 	Size: Vector3,
 	At: CFrame,
 	Color: Color3,
@@ -21,7 +23,8 @@ export type Piece = {
 export type Roll = (from: number, to: number) -> number
 
 -- How a mob holds itself: studs up and back, degrees, stretch, and turns of its roles around their pivots.
-export type Pose = { Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
+export type Pose =
+	{ Lift: number, Back: number, Pitch: number, Roll: number, Tall: number, Turns: { [string]: CFrame } }
 
 local DeepModels = {}
 
@@ -43,7 +46,10 @@ end
 
 function DeepModels.Make(piece: Piece, base: CFrame, parent: Instance?): BasePart
 	local part: BasePart
-	if piece.Shape == "Wedge" then
+	local sculpted = if piece.Mesh then MeshKit.Part(piece.Mesh) else nil
+	if sculpted then
+		part = sculpted
+	elseif piece.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else
 		local plain = Instance.new("Part")
@@ -68,6 +74,9 @@ function DeepModels.Make(piece: Piece, base: CFrame, parent: Instance?): BasePar
 	part.Size = piece.Size
 	part.Color = piece.Color
 	part.Material = if piece.Neon then Enum.Material.Neon else piece.Material or Enum.Material.SmoothPlastic
+	if piece.Mesh and not sculpted then
+		part:SetAttribute("Mesh", piece.Mesh) -- drawn plain; the previews draw the sculpture by this
+	end
 	part.Transparency = piece.Clear or 0
 	part.CFrame = base * piece.At
 	part.Parent = parent
@@ -114,6 +123,45 @@ local function drum(x: number, y: number, z: number, radius: number, height: num
 	made.At = made.At * CFrame.Angles(0, 0, math.pi / 2)
 	return made
 end
+
+-- A sculpture with its pivot at (x, y, z). `more.Scale` makes it larger; `color` multiplies its paint (white: as painted).
+local function mesh(
+	name: string,
+	x: number,
+	y: number,
+	z: number,
+	color: Color3?,
+	more: (More & { Scale: (number | Vector3)? })?
+): Piece
+	local info = MeshKit.Info(name)
+	assert(info, `no sculpture is called {name}`)
+	local given = more or {} :: any
+	local scale: Vector3 = if typeof(given.Scale) == "Vector3" then given.Scale else Vector3.one * (given.Scale or 1)
+	local made = piece("Mesh", x, y, z, info.Size * scale, color or WHITE, given)
+	made.Mesh = name
+	made.At = made.At * CFrame.new(info.Offset * scale)
+	return made
+end
+DeepModels.Mesh = mesh
+-- The sculptures that the shared things here and the camp are drawn with
+DeepModels.Meshes = {
+	"CampAnvil",
+	"CampHammer",
+	"CampHearth",
+	"CampChest",
+	"CampStair",
+	"CampBoard",
+	"CampFirePit",
+	"CampTent",
+	"CampLantern",
+	"CampSack",
+	"CampFolkBody",
+	"CampFolkHead",
+	"CampCap",
+	"CampHelmet",
+	"CampPot",
+	"CampCart",
+} :: { string }
 
 DeepModels.Box = box
 DeepModels.Egg = egg
@@ -450,7 +498,7 @@ function DeepModels.Lift(radius: number, top: number, shaft: boolean, quality: Q
 	return list
 end
 
-function DeepModels.Anvil(): { Piece }
+local function anvilPlain(): { Piece }
 	local steel, fire = Color3.fromRGB(120, 128, 146), Color3.fromRGB(255, 140, 60)
 	return {
 		drum(0, 3, 0, 7, 6, shade(WOOD, -0.2), { Collide = true }),
@@ -470,7 +518,26 @@ function DeepModels.Anvil(): { Piece }
 	}
 end
 
-function DeepModels.Chest(): { Piece }
+-- An anvil on a stump, the hammer leaning on it, and the hearth of fitted stones behind.
+function DeepModels.Anvil(): { Piece }
+	if not MeshKit.Has("CampAnvil") then
+		return anvilPlain()
+	end
+	local fire = Color3.fromRGB(255, 140, 60)
+	return {
+		-- What stops a golem is plain and unseen
+		drum(0, 3, 0, 7, 6, WOOD, { Collide = true, Clear = 1 }),
+		box(0, 9, 19, 26, 18, 9, WOOD, { Collide = true, Clear = 1, Turn = rad(-3, 0, 0) }),
+		mesh("CampAnvil", 0, 0, 0),
+		box(2.6, 13.2, 0.2, 4.6, 0.7, 1.5, fire, { Neon = true, Role = "Fire", Turn = rad(0, 14, 0) }),
+		mesh("CampHammer", 15, 0, -1.6, nil, { Turn = rad(0, 12, 32) }),
+		mesh("CampHearth", 0, 0, 0),
+		egg(0, 4.6, 15.6, 9.6, 7, 4, fire, { Neon = true, Role = "Fire" }),
+		egg(0.8, 4, 14.9, 5.4, 4, 3, Color3.fromRGB(255, 220, 120), { Neon = true, Role = "Fire" }),
+	}
+end
+
+local function chestPlain(): { Piece }
 	local gold = Color3.fromRGB(246, 190, 74)
 	local list = {
 		box(0, 4.8, 0, 20, 9.6, 12, WOOD, { Collide = true }),
@@ -499,8 +566,35 @@ function DeepModels.Chest(): { Piece }
 	return list
 end
 
--- The way home: steps up into daylight.
-function DeepModels.Stair(): { Piece }
+-- Open, its lid thrown back, heaped with coins.
+function DeepModels.Chest(): { Piece }
+	if not MeshKit.Has("CampChest") then
+		return chestPlain()
+	end
+	local list = {
+		box(0, 4.8, 0, 20, 9.6, 12, WOOD, { Collide = true, Clear = 1 }),
+		mesh("CampChest", 0, 0, 0),
+	}
+	local gems = { DeepConfig.Veins.Gems.Color, DeepConfig.Veins.Geode.Color, DeepConfig.Veins.RichOre.Color }
+	for index, color in gems do
+		table.insert(
+			list,
+			box(
+				index * 4.6 - 8.4,
+				11.6,
+				-1.4 + index % 2 * 2,
+				2,
+				2.8,
+				2,
+				color,
+				{ Neon = true, Turn = rad(30, 40 * index, 20) }
+			)
+		)
+	end
+	return list
+end
+
+local function stairPlain(): { Piece }
 	local stone, day = Color3.fromRGB(168, 148, 122), Color3.fromRGB(214, 240, 255)
 	local list = {
 		box(0, 21, 29, 28, 42, 2, day, { Neon = true }),
@@ -519,8 +613,20 @@ function DeepModels.Stair(): { Piece }
 	return list
 end
 
--- The levels, drawn on a board: what is deeper hangs lower.
-function DeepModels.Board(): { Piece }
+-- The way home: worn steps up into daylight, under an arch of big stones.
+function DeepModels.Stair(): { Piece }
+	if not MeshKit.Has("CampStair") then
+		return stairPlain()
+	end
+	return {
+		box(0, 21, 28, 28, 42, 2, Color3.fromRGB(214, 240, 255), { Neon = true }),
+		mesh("CampStair", 0, 0, 0),
+		piece("Ball", -15, 24, -7, Vector3.one * 3.6, LAMP, { Neon = true }),
+		piece("Ball", 15, 24, -7, Vector3.one * 3.6, LAMP, { Neon = true }),
+	}
+end
+
+local function boardPlain(): { Piece }
 	local list = {
 		box(0, 15, 0, 26, 24, 1.6, Color3.fromRGB(222, 200, 158)),
 		box(0, 27.6, 0, 29, 2.4, 2.6, WOOD),
@@ -537,7 +643,24 @@ function DeepModels.Board(): { Piece }
 	return list
 end
 
-function DeepModels.Lantern(): { Piece }
+-- The levels, drawn on a hide in a frame: what is deeper hangs lower.
+function DeepModels.Board(): { Piece }
+	if not MeshKit.Has("CampBoard") then
+		return boardPlain()
+	end
+	local list = {
+		mesh("CampBoard", 0, 0, 0),
+		box(0, 14.6, -0.5, 0.7, 20, 0.5, shade(WOOD, -0.3)),
+	}
+	for index, level in DeepConfig.Levels do
+		local side = if index % 2 == 0 then 1 else -1
+		table.insert(list, egg(side * 5, 27.4 - index * 4.3, -0.7, 9, 3.6, 1.2, shade(level.Rock, 0.1)))
+		table.insert(list, egg(side * 5, 27.4 - index * 4.3, -1.3, 3, 1.8, 0.8, level.Glow, { Neon = true }))
+	end
+	return list
+end
+
+local function lanternPlain(): { Piece }
 	return {
 		drum(0, 8, 0, 0.8, 16, WOOD),
 		box(2, 15.4, 0, 5, 0.9, 0.9, WOOD),
@@ -545,8 +668,18 @@ function DeepModels.Lantern(): { Piece }
 	}
 end
 
--- A tent for somebody small.
-function DeepModels.Tent(color: Color3): { Piece }
+-- A crooked post among stones; the light hangs from its arm.
+function DeepModels.Lantern(): { Piece }
+	if not MeshKit.Has("CampLantern") then
+		return lanternPlain()
+	end
+	return {
+		mesh("CampLantern", 0, 0, 0),
+		piece("Ball", 4, 12.8, 0, Vector3.one * 3.2, LAMP, { Neon = true, Role = "Light" }),
+	}
+end
+
+local function tentPlain(color: Color3): { Piece }
 	return {
 		piece("Wedge", -2.6, 3, 0, Vector3.new(9, 6, 5.2), color, { Turn = rad(0, 90, 0) }),
 		piece("Wedge", 2.6, 3, 0, Vector3.new(9, 6, 5.2), shade(color, -0.15), { Turn = rad(0, -90, 0) }),
@@ -554,7 +687,18 @@ function DeepModels.Tent(color: Color3): { Piece }
 	}
 end
 
-function DeepModels.Fire(): { Piece }
+-- A tent for somebody small: sagging canvas over crossed poles, and a light inside.
+function DeepModels.Tent(color: Color3): { Piece }
+	if not MeshKit.Has("CampTent") then
+		return tentPlain(color)
+	end
+	return {
+		mesh("CampTent", 0, 0, 0, color),
+		egg(0, 1.5, -2.6, 2.2, 2.6, 1.6, LAMP, { Neon = true }),
+	}
+end
+
+local function firePlain(): { Piece }
 	local list = {
 		box(0, 1, 0, 9, 1.6, 1.8, shade(WOOD, -0.2), { Turn = rad(0, 30, 0) }),
 		box(0, 1.2, 0, 9, 1.6, 1.8, shade(WOOD, -0.1), { Turn = rad(0, 120, 0) }),
@@ -571,14 +715,40 @@ function DeepModels.Fire(): { Piece }
 	return list
 end
 
--- Somebody's bag, left behind.
-function DeepModels.Stash(): { Piece }
+-- Logs leaning together in a ring of stones.
+function DeepModels.Fire(): { Piece }
+	if not MeshKit.Has("CampFirePit") then
+		return firePlain()
+	end
+	return {
+		mesh("CampFirePit", 0, 0, 0),
+		egg(0, 4.2, 0, 4.4, 6.8, 4.4, Color3.fromRGB(255, 140, 60), { Neon = true, Role = "Fire" }),
+		egg(0.3, 3.4, -0.2, 2.6, 4.6, 2.6, Color3.fromRGB(255, 226, 130), { Neon = true, Role = "Fire" }),
+	}
+end
+
+local function stashPlain(): { Piece }
 	local bag, glow = Color3.fromRGB(190, 134, 78), Color3.fromRGB(255, 220, 110)
 	return {
 		drum(0, 0.2, 0, 8, 0.3, glow, { Neon = true, Clear = 0.6 }),
 		egg(0, 3.4, 0, 8, 7, 7.4, bag),
 		egg(0, 7, 0, 3.4, 2.6, 3.4, shade(bag, -0.25)),
 		box(0, 6.1, 0, 3.8, 0.8, 3.8, glow, { Neon = true }),
+		drum(0, 24, 0, 1.2, 34, glow, { Neon = true, Clear = 0.7, Role = "Beam" }),
+	}
+end
+
+-- Somebody's bag, left behind: a slumped sack whose rope glows, under a beam to find it by.
+function DeepModels.Stash(): { Piece }
+	if not MeshKit.Has("CampSack") then
+		return stashPlain()
+	end
+	local bag, glow = Color3.fromRGB(214, 160, 100), Color3.fromRGB(255, 220, 110)
+	return {
+		mesh("CampSack", 0, 0, 0, bag),
+		drum(0.75, 6.75, 0.1, 1.6, 0.5, glow, { Neon = true }),
+		piece("Ball", -4.6, 0.5, -2.4, Vector3.one * 1, glow, { Neon = true }),
+		piece("Ball", 4.2, 0.4, -3, Vector3.one * 0.8, glow, { Neon = true }),
 		drum(0, 24, 0, 1.2, 34, glow, { Neon = true, Clear = 0.7, Role = "Beam" }),
 	}
 end

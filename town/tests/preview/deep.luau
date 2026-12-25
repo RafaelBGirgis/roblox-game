@@ -72,7 +72,16 @@ local function color(c)
 	return { c.R, c.G, c.B }
 end
 
+local MeshKit = Loader.Require("src/shared/MeshKit.luau")
+local sculpted = {}
+MeshKit.Pretend = true
+
 local function shapeOf(part)
+	local mesh = part:GetAttribute("Mesh")
+	if mesh then
+		sculpted[mesh] = true
+		return "Mesh:" .. mesh
+	end
 	return if part:IsA("WedgePart")
 		then "Wedge"
 		elseif part:FindFirstChildOfClass("SpecialMesh") then "Ellipsoid"
@@ -449,4 +458,15 @@ capture("door", door, meadow, {
 })
 print(`door: {count()} parts`)
 
+-- The sculptures, in a box from -0.5 to 0.5 as the plain shapes are
+local meshes = {}
+for name in sculpted do
+	local shape, size = MeshKit.Shape(name), MeshKit.Info(name).Size
+	local sizes = { size.X, size.Y, size.Z }
+	for index, value in shape.V do
+		shape.V[index] = value / sizes[(index - 1) % 3 + 1]
+	end
+	meshes[name] = shape
+end
+fs.writeFile(out .. "/meshes.json", serde.encode("json", meshes))
 fs.writeFile(out .. "/scenes.json", serde.encode("json", scenes))

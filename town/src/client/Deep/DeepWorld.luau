@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepMap = require(Shared.Sim.DeepMap)
 local DeepPlace = require(Shared.DeepPlace)
+local MeshKit = require(Shared.MeshKit)
 local DeepSim = require(Shared.Sim.DeepSim)
 
 local DeepAreas = require(script.Parent.DeepAreas)
@@ -258,19 +259,70 @@ local function lamp(parent: Instance, at: Vector3, color: Color3, range: number,
 	holder.Parent = parent
 end
 
+-- The sculpted rock of art/deep/cave.py, the same on every level and tinted by each
+local CAVE =
+	{ "CaveWall1", "CaveWall2", "CaveWall3", "CaveColumn", "CaveHeap1", "CaveHeap2", "CaveSpikes", "CaveSlabs" }
+local PANEL = 48 -- how wide a wall panel was sculpted
+local sculpted = false -- whether this place is drawn with them
+
+-- Makes the sculptures. It yields, so call it while nothing waits for it: when the game starts.
+-- Without a level: the rock and the camp. With one: what that level draws with, asked for when the ride down begins.
+function DeepWorld.Prepare(level: number?)
+	local area = if level then DeepAreas.Of(level) else nil
+	if area then
+		MeshKit.Build(area.Meshes or {})
+	else
+		MeshKit.Build(CAVE)
+		MeshKit.Build(DeepModels.Meshes)
+	end
+end
+
 -- The walls that stop a golem, and the dark roof that stops nothing.
 local function raise(home: Folder, sides: { Side }, center: Vector3, width: number, material: Enum.Material?)
+	sculpted = true
+	for _, name in CAVE do
+		sculpted = sculpted and MeshKit.Has(name)
+	end
 	for index, side in sides do
 		local tone = (index % 3 - 1) * 0.05 - 0.06
+		local frame = DeepModels.Facing(side.Mid, side.NX, side.NZ)
+		-- Behind sculpted rock the wall is only what stops a golem, and the dark in the joints
+		local color = DeepModels.Shade(rock, if sculpted then -0.7 else tone)
 		DeepModels.Make(
-			DeepModels.Box(0, TOP / 2 - 1, THICK / 2, side.Length, TOP + 2, THICK, DeepModels.Shade(rock, tone), {
+			DeepModels.Box(0, TOP / 2 - 1, THICK / 2, side.Length, TOP + 2, THICK, color, {
 				Collide = true,
 				Role = "Wall",
 				Material = material,
 			}),
-			DeepModels.Facing(side.Mid, side.NX, side.NZ),
+			frame,
 			home
 		)
+		if sculpted then
+			local count = math.floor(side.Length / PANEL + 0.5)
+			for panel = 1, count do
+				local along = ((panel - 0.5) / count - 0.5) * side.Length
+				local kind = CAVE[(index * 7 + panel * 3) % 3 + 1]
+				local shade = DeepModels.Shade(rock, 0.1 + ((index + panel) % 4) * 0.04)
+				DeepModels.Make(
+					DeepModels.Mesh(kind, along, 0, 0.5, shade, {
+						Scale = Vector3.new(side.Length / count / PANEL, 1, 1),
+						Role = "Rock",
+					}),
+					frame,
+					home
+				)
+			end
+			-- Piled boulders where two walls meet hide the seam, and stand alone for a wall too short for a panel
+			DeepModels.Make(
+				DeepModels.Mesh("CaveColumn", -side.Length / 2, 0, 1, DeepModels.Shade(rock, 0.06 + index % 3 * 0.05), {
+					Scale = Vector3.new(1, 1, 1.1),
+					Turn = CFrame.Angles(0, index * 2.4, 0),
+					Role = "Rock",
+				}),
+				frame,
+				home
+			)
+		end
 	end
 	DeepModels.Make(
 		DeepModels.Box(0, TOP + 2, 0, width, 4, width, DeepModels.Shade(rock, -0.62), { Role = "Roof" }),
@@ -286,7 +338,7 @@ local function roughen(home: Folder, sides: { Side }, dice: DeepMap.Dice, clear:
 	local look = LOOK[quality]
 	for _, side in sides do
 		local frame = DeepModels.Facing(side.Mid, side.NX, side.NZ)
-		if look.Vault and level > 0 then
+		if look.Vault and level > 0 and not sculpted then
 			local count = math.max(1, math.floor(side.Length / 95 + 0.5))
 			for index = 1, count do
 				local along = ((index - 0.5) / count - 0.5) * side.Length
@@ -312,7 +364,19 @@ local function roughen(home: Folder, sides: { Side }, dice: DeepMap.Dice, clear:
 			for _, spot in clear do
 				free = free and (spot.X - x) ^ 2 + (spot.Z - z) ^ 2 > 20 ^ 2
 			end
-			if free then
+			if free and sculpted then
+				local kind = if dice.Range(0, 1) < 0.5 then "CaveHeap1" else "CaveHeap2"
+				table.insert(later, function()
+					DeepModels.Make(
+						DeepModels.Mesh(kind, along, 0, -1, DeepModels.Shade(rock, 0.1 + tone), {
+							Scale = size / 13,
+							Turn = CFrame.Angles(0, turn.Y - 0.5, 0),
+						}),
+						frame,
+						home
+					)
+				end)
+			elseif free then
 				table.insert(later, function()
 					DeepModels.Make(
 						DeepModels.Box(
@@ -814,17 +878,35 @@ local function buildLevel(
 			end)
 		end
 	end
-	for _ = 1, look.Patches do
+	for index = 1, look.Patches do
 		local cell = dice.Whole(1, map.Size * map.Size)
 		if string.byte(map.Open, cell) == 49 then
 			local x, z = DeepMap.Middle(map.Size, cell)
 			local wide, deep, tone = dice.Range(16, 34), dice.Range(14, 26), dice.Range(-0.12, 0.07)
+			local hangs = index % 2 == 0
 			table.insert(later, function()
-				DeepModels.Make(
-					DeepModels.Egg(0, 0, 0, wide, 0.5, deep, DeepModels.Shade(config.Floor, tone)),
-					CFrame.new(DeepPlace.ToWorld(level, x, z)),
-					home
-				)
+				local at = CFrame.new(DeepPlace.ToWorld(level, x, z))
+				if sculpted then
+					local slabs = DeepModels.Mesh("CaveSlabs", 0, -0.3, 0, DeepModels.Shade(config.Floor, 0.3 + tone), {
+						Scale = Vector3.new(wide / 34, 1, deep / 34),
+						Turn = CFrame.Angles(0, wide, 0),
+					})
+					DeepModels.Make(slabs, at, home)
+					if hangs then
+						-- Stone teeth in the dark over it
+						local teeth = DeepModels.Mesh("CaveSpikes", 0, TOP - 1, 0, DeepModels.Shade(rock, tone), {
+							Scale = wide / 22,
+							Turn = CFrame.Angles(0, deep, 0),
+						})
+						DeepModels.Make(teeth, at, home)
+					end
+				else
+					DeepModels.Make(
+						DeepModels.Egg(0, 0, 0, wide, 0.5, deep, DeepModels.Shade(config.Floor, tone)),
+						at,
+						home
+					)
+				end
 			end)
 		end
 	end

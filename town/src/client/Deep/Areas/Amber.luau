@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
+local MeshKit = require(Shared.MeshKit)
 
 local DeepModels = require(script.Parent.Parent.DeepModels)
 local AreaTypes = require(script.Parent.AreaTypes)
@@ -19,6 +20,29 @@ type Quality = DeepModels.Quality
 
 local box, egg, drum, piece, rad, shade =
 	DeepModels.Box, DeepModels.Egg, DeepModels.Drum, DeepModels.Piece, DeepModels.Turn, DeepModels.Shade
+local mesh = DeepModels.Mesh
+
+-- The sculptures of art/deep/amber.py. Creatures are painted darker by GREY and get it as their colour, so that
+-- they can still flash white when hit.
+local MESHES = {
+	"AmberPilferBody",
+	"AmberPilferHead",
+	"AmberLimb",
+	"AmberDrillBody",
+	"AmberDrillHead",
+	"AmberDrill",
+	"AmberClaw",
+	"AmberClankBody",
+	"AmberClankHead",
+	"AmberWheel",
+	"AmberPick",
+	"AmberFrame",
+	"AmberDrop",
+	"AmberLantern",
+	"AmberCart",
+	"AmberKeg",
+}
+local GREY = rgb(200, 200, 200)
 
 local function ball(x: number, y: number, z: number, size: number, color: Color3, role: string?): Piece
 	return piece("Ball", x, y, z, Vector3.one * size, color, { Neon = true, Role = role })
@@ -35,7 +59,7 @@ end
 
 -- Mobs --------------------------------------------------------------------------------------------------------------
 
-local function pilferling(): DeepModels.Mob
+local function pilferlingPlain(): DeepModels.Mob
 	local look = DeepConfig.Mobs.Pilferling
 	local skin, glow = look.Color, look.Glow
 	local dark, sack = shade(skin, -0.35), rgb(190, 150, 96)
@@ -74,7 +98,7 @@ local function pilferling(): DeepModels.Mob
 	}
 end
 
-local function drillsnout(): DeepModels.Mob
+local function drillsnoutPlain(): DeepModels.Mob
 	local look = DeepConfig.Mobs.Drillsnout
 	local hide, glow = look.Color, look.Glow
 	local dark, steel = shade(hide, -0.35), rgb(170, 176, 190)
@@ -138,7 +162,7 @@ local function drillsnout(): DeepModels.Mob
 end
 
 -- A boiler on legs with a lantern for a head, a pick for one hand and a cart wheel for the other.
-local function foreman(): DeepModels.Mob
+local function foremanPlain(): DeepModels.Mob
 	local look = DeepConfig.Mobs.ForemanClank
 	local iron, glow = look.Color, look.Glow
 	local pale, dark, brass = shade(iron, 0.22), shade(iron, -0.4), rgb(214, 160, 70)
@@ -195,7 +219,7 @@ end
 
 -- What stands there ---------------------------------------------------------------------------------------------------
 
-local function growth(roll: Roll, glow: Color3): { Piece }
+local function growthPlain(roll: Roll, glow: Color3): { Piece }
 	local pick = roll(0, 1)
 	if pick < 0.3 then
 		-- A pit prop with a lantern on a rope
@@ -252,7 +276,7 @@ local function growth(roll: Roll, glow: Color3): { Piece }
 	}
 end
 
-local function lantern(_roll: Roll, used: boolean, _quality: Quality): { Piece }
+local function lanternPlain(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	local lit = used
 	local list = {
 		box(0, 14, 2.4, 2.6, 28, 2.6, WOOD),
@@ -279,7 +303,7 @@ local function lantern(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	return list
 end
 
-local function keg(_roll: Roll, used: boolean, _quality: Quality): { Piece }
+local function kegPlain(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	if used then
 		return {
 			drum(0, 0.15, 0, 11, 0.3, SOOT),
@@ -300,7 +324,7 @@ local function keg(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	}
 end
 
-local function pay(_roll: Roll, used: boolean, _quality: Quality): { Piece }
+local function payPlain(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 	local list = {
 		box(0, 3.6, 0, 15, 7.2, 9.4, shade(IRON, -0.25)),
 		box(-5.4, 3.6, 0, 1.6, 7.6, 9.8, GOLD),
@@ -320,7 +344,7 @@ local function pay(_roll: Roll, used: boolean, _quality: Quality): { Piece }
 end
 
 -- A beetle as big as a golem, asleep in a block of amber.
-local function sealed(roll: Roll, _used: boolean, _quality: Quality): { Piece }
+local function sealedPlain(roll: Roll, _used: boolean, _quality: Quality): { Piece }
 	local lean = roll(-6, 6)
 	return {
 		box(0, 15, 2, 20, 30, 13, AMBER, { Neon = true, Clear = 0.5, Turn = rad(-4, 12, lean), Role = "Pulse" }),
@@ -334,7 +358,7 @@ local function sealed(roll: Roll, _used: boolean, _quality: Quality): { Piece }
 	}
 end
 
-local function wreck(roll: Roll, _used: boolean, _quality: Quality): { Piece }
+local function wreckPlain(roll: Roll, _used: boolean, _quality: Quality): { Piece }
 	local tip = roll(50, 75)
 	return {
 		box(0, 5, 0, 13, 8, 9, IRON, { Turn = rad(0, 14, tip) }),
@@ -350,7 +374,7 @@ local function wreck(roll: Roll, _used: boolean, _quality: Quality): { Piece }
 end
 
 -- Rails run from here along the line, with a red signal where the cart comes from.
-local function rails(_roll: Roll): { Piece }
+local function railsPlain(_roll: Roll): { Piece }
 	return {
 		box(0, 0.12, -45, 9, 0.24, 92, shade(WOOD, -0.45)),
 		box(-3, 0.5, -45, 0.9, 0.6, 92, IRON),
@@ -360,7 +384,7 @@ local function rails(_roll: Roll): { Piece }
 end
 
 -- Around a hall: a ring of amber columns with a creature in each, or a hoist frame with its wheel high above.
-local function hall(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
+local function hallPlain(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
 	local list: { Piece } = {}
 	local turn = roll(0, math.pi * 2)
 	if index % 2 == 0 then
@@ -434,7 +458,7 @@ local function hall(radius: number, index: number, roll: Roll, quality: Quality)
 end
 
 -- The winding house: a ring of track, tall frames with lanterns and the wheel that still turns.
-local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
+local function arenaPlain(radius: number, roll: Roll, quality: Quality): { Piece }
 	local list: { Piece } = {
 		drum(0, 0.1, 0, radius * 0.86, 0.2, shade(WOOD, -0.5)),
 		drum(0, 0.14, 0, radius * 0.8, 0.22, rgb(96, 72, 54)),
@@ -477,7 +501,462 @@ local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
 	return first(list, quality, 24, 12, 6)
 end
 
+-- Sculpted ------------------------------------------------------------------------------------------------------------
+-- The same things drawn with the sculptures; the plain ones above are what is left where the engine makes no meshes.
+
+local function pilferling(): DeepModels.Mob
+	if not MeshKit.Has("AmberPilferBody") then
+		return pilferlingPlain()
+	end
+	local look = DeepConfig.Mobs.Pilferling
+	local skin, glow = look.Color, look.Glow
+	local dark = shade(skin, -0.35)
+	return {
+		Pieces = {
+			-- Its belly and the sack on its back are one sculpture; what shines out of the sack is the Core
+			mesh("AmberPilferBody", 0, 0, 0, GREY),
+			ball(1.3, 10, 3.1, 1.5, glow, "Core"),
+			-- A big head under a miner's cap with a candle
+			mesh("AmberPilferHead", 0, 0, 0, GREY, { Role = "Head" }),
+			ball(0.1, 11.2, -2.4, 1.1, glow, "Head"),
+			ball(-1.2, 7.8, -3.4, 1.4, glow, "Head"),
+			ball(1.2, 7.8, -3.4, 1.4, glow, "Head"),
+			egg(0, 6.15, -3.5, 2.6, 0.9, 1.5, shade(skin, -0.15), { Role = "Jaw" }),
+			mesh("AmberLimb", -2.7, 5.4, -0.4, skin, { Role = "ArmL", Scale = 0.7, Turn = rad(42, 0, -12) }),
+			mesh("AmberLimb", 2.7, 5.4, -0.4, skin, { Role = "ArmR", Scale = 0.7, Turn = rad(42, 0, 12) }),
+			mesh("AmberLimb", -1.4, 2.5, 0.1, dark, { Role = "LegA", Scale = 0.62 }),
+			mesh("AmberLimb", 1.4, 2.5, 0.1, dark, { Role = "LegB", Scale = 0.62 }),
+		},
+		Pivots = {
+			Head = Vector3.new(0, 6.4, -0.6),
+			Jaw = Vector3.new(0, 6.6, -1.6),
+			Core = Vector3.new(0, 4, 1.6),
+			ArmL = Vector3.new(-2.9, 5.6, -0.4),
+			ArmR = Vector3.new(2.9, 5.6, -0.4),
+			LegA = Vector3.new(0, 2.2, 0.2),
+			LegB = Vector3.new(0, 2.2, 0.2),
+		},
+	}
+end
+
+local function drillsnout(): DeepModels.Mob
+	if not MeshKit.Has("AmberDrillBody") then
+		return drillsnoutPlain()
+	end
+	local look = DeepConfig.Mobs.Drillsnout
+	local hide, glow = look.Color, look.Glow
+	local dark = shade(hide, -0.35)
+	local list = {
+		-- The amber on its back is painted on the body
+		mesh("AmberDrillBody", 0, 0, 0, GREY),
+		mesh("AmberDrillHead", 0, 0, 0, GREY, { Role = "Head" }),
+		ball(-2.6, 6, -6.2, 1.3, glow, "Head"),
+		ball(2.6, 6, -6.2, 1.3, glow, "Head"),
+		-- The drill: it turns (Poses) around the line it was sculpted on
+		mesh("AmberDrill", 0, 0, 0, GREY, { Role = "Jaw" }),
+		ball(0, 4.2, -13.5, 0.9, glow, "Jaw"),
+	}
+	for _, side in { -1, 1 } do
+		-- Shovel claws in front, short legs behind
+		table.insert(
+			list,
+			mesh(
+				"AmberClaw",
+				side * 5,
+				2.6,
+				-1.2,
+				GREY,
+				{ Role = if side < 0 then "ArmL" else "ArmR", Turn = rad(0, side * -24, 0) }
+			)
+		)
+		table.insert(
+			list,
+			mesh(
+				"AmberLimb",
+				side * 4.3,
+				3,
+				6.2,
+				dark,
+				{ Role = if side < 0 then "LegA" else "LegB", Scale = 0.75, Turn = rad(0, side * -20, 0) }
+			)
+		)
+	end
+	return {
+		Pieces = list,
+		Pivots = {
+			Head = Vector3.new(0, 4.6, -2),
+			Jaw = Vector3.new(0, 4.2, -9),
+			ArmL = Vector3.new(-4.4, 2.4, -1),
+			ArmR = Vector3.new(4.4, 2.4, -1),
+			LegA = Vector3.new(0, 2.6, 6),
+			LegB = Vector3.new(0, 2.6, 6),
+		},
+	}
+end
+
+-- A pot-bellied boiler whose grate grins, a pit prop for shoulders, a lantern for a head under a dented tin hat with
+-- a moustache of wire wool; a pick in one hand and a cart wheel in the other.
+local function foreman(): DeepModels.Mob
+	if not MeshKit.Has("AmberClankBody") then
+		return foremanPlain()
+	end
+	local look = DeepConfig.Mobs.ForemanClank
+	local iron, glow = look.Color, look.Glow
+	local dark = shade(iron, -0.4)
+	local list = {
+		mesh("AmberClankBody", 0, 0, 0, GREY),
+		-- The fire behind the bars
+		egg(0, 16.4, -7, 7.6, 6, 2.6, glow, { Neon = true, Role = "Core" }),
+		egg(7.4, 36.6, 5.4, 4.4, 3, 4.4, rgb(226, 220, 210), { Clear = 0.45 }),
+		mesh("AmberClankHead", 0, 0, 0, GREY, { Role = "Head" }),
+		ball(-1.75, 30, -5.2, 2.3, glow, "Head"),
+		ball(1.95, 29.8, -5.2, 1.6, glow, "Head"),
+		ball(-1.2, 33.75, -6.8, 1.5, glow, "Head"),
+		egg(0, 26.5, -4.3, 5.2, 1.7, 2.8, dark, { Role = "Jaw" }),
+		-- Left arm: the pick, held like a staff
+		mesh("AmberLimb", -11.8, 23.4, 0, iron, { Role = "ArmL", Scale = 2.8, Turn = rad(0, 6, -5) }),
+		mesh("AmberPick", -13.2, 5, -3.4, GREY, { Role = "ArmL", Scale = 1.5, Turn = rad(-12, 0, 5) }),
+		-- Right arm: a cart wheel for a shield
+		mesh("AmberLimb", 11.8, 23.4, 0, iron, { Role = "ArmR", Scale = 2.8, Turn = rad(0, -6, 5) }),
+		mesh("AmberWheel", 13.4, 10.6, -4.4, IRON, { Role = "ArmR", Scale = 1.05, Turn = rad(84, 0, 0) }),
+		ball(13.4, 10.6, -5.2, 2.6, glow, "ArmR"),
+	}
+	for _, side in { -1, 1 } do
+		table.insert(
+			list,
+			mesh(
+				"AmberLimb",
+				side * 4.7,
+				10.5,
+				0.6,
+				dark,
+				{ Role = if side < 0 then "LegA" else "LegB", Scale = 2.6, Turn = rad(0, side * -8, 0) }
+			)
+		)
+	end
+	return {
+		Pieces = list,
+		Pivots = {
+			Head = Vector3.new(0, 26.4, -1),
+			Jaw = Vector3.new(0, 28.4, -3),
+			Core = Vector3.new(0, 16.6, -8.1),
+			ArmL = Vector3.new(-11, 24, 0),
+			ArmR = Vector3.new(11, 24, 0),
+			LegA = Vector3.new(0, 10, 0.6),
+			LegB = Vector3.new(0, 10, 0.6),
+		},
+	}
+end
+
+-- A mine lantern hanging with its knob at (x, y, z), 7.6 * scale high, and the light in it.
+local function lamp(list: { Piece }, x: number, y: number, z: number, scale: number, light: Color3, role: string?)
+	table.insert(list, mesh("AmberLantern", x, y, z, nil, { Scale = scale }))
+	table.insert(list, ball(x, y - 4.4 * scale, z, 3.5 * scale, light, role))
+end
+
+-- A cart on its wheels, or tipped: `at` is the middle of its tub.
+local function cartOn(list: { Piece }, at: CFrame, color: Color3?)
+	local where = at.Position
+	table.insert(list, mesh("AmberCart", where.X, where.Y, where.Z, color, { Turn = at.Rotation }))
+	for _, x in { -3.7, 3.7 } do
+		for _, z in { -4.6, 4.6 } do
+			local hub = at * CFrame.new(x, -2.7, z)
+			table.insert(
+				list,
+				mesh(
+					"AmberWheel",
+					hub.X,
+					hub.Y,
+					hub.Z,
+					shade(IRON, -0.2),
+					{ Scale = 0.48, Turn = at.Rotation * rad(90, 0, 0) }
+				)
+			)
+		end
+	end
+end
+
+local function growth(roll: Roll, glow: Color3): { Piece }
+	if not MeshKit.Has("AmberFrame") then
+		return growthPlain(roll, glow)
+	end
+	local pick = roll(0, 1)
+	if pick < 0.3 then
+		-- A pit prop with a lantern on a rope
+		local hang = roll(4, 8)
+		local list = {
+			mesh("AmberFrame", 0, 0, 0, nil, { Turn = rad(0, roll(-5, 5), 0) }),
+			box(3, 32.8 - hang / 2, -1, 0.4, hang, 0.4, ROPE, { Role = "Sway" }),
+		}
+		lamp(list, 3, 32.8 - hang, -1, 1, LAMP, if roll(0, 1) < 0.25 then "Lamp" else nil)
+		return list
+	elseif pick < 0.62 then
+		-- Amber that ran out of the wall and set, drop beside drop
+		local list = {}
+		for index = 1, 5 do
+			local h = roll(7, 22) / 20
+			local x, z = (index - 3) * 4.6 + roll(-1, 1), (index % 2) * 3.4 - 1
+			table.insert(
+				list,
+				mesh(
+					"AmberDrop",
+					x,
+					0,
+					z,
+					if index % 2 == 0 then AMBER:Lerp(glow, 0.5) else shade(RESIN, index * 0.05),
+					{ Scale = Vector3.new(0.55 + h * 0.3, h, 0.55 + h * 0.3), Turn = rad(0, roll(0, 360), 0) }
+				)
+			)
+		end
+		table.insert(list, ball(roll(-6, 6), 1.2, -5, 1.6, glow, nil))
+		return list
+	elseif pick < 0.82 then
+		-- A great drop of amber with something small in it
+		local h = roll(15, 24)
+		return {
+			mesh("AmberDrop", 0, 0, 1, AMBER, { Scale = h / 20, Clear = 0.45 }),
+			egg(0, h * 0.36, 1, h * 0.12, h * 0.22, h * 0.12, SOOT, { Turn = rad(0, 0, roll(-30, 30)) }),
+			box(-1.6, h * 0.34, 1, h * 0.2, 0.5, 0.5, SOOT, { Turn = rad(0, 0, 28) }),
+			box(1.6, h * 0.34, 1, h * 0.2, 0.5, 0.5, SOOT, { Turn = rad(0, 0, -28) }),
+			egg(0, h * 0.38, 2.4, h * 0.3, h * 0.4, h * 0.1, HONEY, { Neon = true, Role = "Pulse" }),
+		}
+	end
+	-- Kegs, a pick and a lantern left behind
+	local list = {
+		mesh("AmberKeg", -4, 5.4, 0, nil, { Turn = rad(0, roll(0, 360), 0) }),
+		mesh("AmberKeg", 5.4, 4.2, -0.6, shade(WOOD, 0.6), { Scale = 0.85, Turn = rad(0, roll(-30, 30), 90) }),
+		mesh("AmberPick", 11, 0, 1.6, GREY, { Scale = 0.85, Turn = rad(-14, 0, -20) }),
+	}
+	lamp(list, -4, 16.6, 0, 0.75, LAMP, nil)
+	return list
+end
+
+local function lantern(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberFrame") then
+		return lanternPlain(roll, used, quality)
+	end
+	local lit = used
+	local list = {
+		mesh("AmberFrame", 0, 0, -1, nil, { Scale = 0.72 }),
+		box(0, 22, -1, 0.5, 3.4, 0.5, ROPE),
+		-- The lantern itself
+		mesh("AmberLantern", 0, 20.4, -1, if lit then nil else rgb(150, 150, 150), { Scale = 1.5 }),
+		piece(
+			"Ball",
+			0,
+			13.8,
+			-1,
+			Vector3.one * 5.4,
+			if lit then HONEY else rgb(70, 62, 56),
+			{ Neon = lit, Clear = if lit then 0.1 else 0.35, Role = if lit then "Lamp" else nil }
+		),
+	}
+	if lit then
+		table.insert(list, egg(0, 13.8, -1, 2.6, 3.8, 2.6, rgb(255, 244, 200), { Neon = true, Role = "Fire" }))
+	end
+	return list
+end
+
+local function keg(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberKeg") then
+		return kegPlain(roll, used, quality)
+	end
+	if used then
+		-- What is left of it: the foot of the keg, charred, and a hoop
+		return {
+			drum(0, 0.15, 0, 9, 0.3, SOOT),
+			mesh("AmberKeg", 0, 1.2, 0, rgb(90, 80, 76), { Scale = Vector3.new(1.05, 0.24, 1.05) }),
+			mesh("AmberKeg", 5, 1.4, 3, rgb(110, 96, 90), { Scale = 0.3, Turn = rad(70, 40, 0) }),
+		}
+	end
+	return {
+		mesh("AmberKeg", 0, 5.4, 0, rgb(255, 150, 130)),
+		box(0.6, 12.2, 0, 0.5, 3.4, 0.5, ROPE, { Turn = rad(0, 0, -20) }),
+		ball(1.2, 14, 0, 1.6, rgb(255, 230, 140), "Fire"),
+	}
+end
+
+-- The pay cart: it never reached the office.
+local function pay(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberCart") then
+		return payPlain(roll, used, quality)
+	end
+	local list: { Piece } = {}
+	if used then
+		cartOn(list, CFrame.new(0, 5.6, 0) * rad(0, 0, -7), nil)
+		return list
+	end
+	cartOn(list, CFrame.new(0, 5.6, 0), nil)
+	table.insert(list, egg(0, 8.6, 0, 11, 3.4, 6.4, GOLD))
+	table.insert(list, egg(-2.4, 9.6, 0.6, 4.4, 2.6, 3.6, shade(GOLD, 0.15)))
+	table.insert(list, ball(2.2, 10.2, -1, 2, GOLD, "Pulse"))
+	table.insert(list, ball(-9.4, 1.2, -4, 2.4, AMBER, nil))
+	table.insert(list, ball(9.6, 1, -3, 2, GOLD, nil))
+	return list
+end
+
+-- A beetle as big as a golem, asleep in a drop of amber.
+local function sealed(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberDrop") then
+		return sealedPlain(roll, used, quality)
+	end
+	local lean = roll(-6, 6)
+	return {
+		mesh("AmberDrop", 0, 0, -3, AMBER, { Scale = 1.55, Clear = 0.5, Turn = rad(0, 12, 0) }),
+		-- A light behind it, so that one sees what sleeps in there
+		egg(0, 12.4, -0.6, 9, 14, 3, HONEY, { Neon = true, Role = "Pulse" }),
+		egg(0, 11, -3, 7.4, 12, 5, SOOT, { Turn = rad(0, 0, lean) }),
+		egg(0, 18.4, -3, 4.6, 4.2, 4, SOOT, { Turn = rad(0, 0, lean) }),
+		box(-4.4, 13, -3, 5, 0.8, 0.8, SOOT, { Turn = rad(0, 0, 35 + lean) }),
+		box(4.4, 13, -3, 5, 0.8, 0.8, SOOT, { Turn = rad(0, 0, -35 + lean) }),
+		box(-4.4, 8.4, -3, 5, 0.8, 0.8, SOOT, { Turn = rad(0, 0, -30 + lean) }),
+		box(4.4, 8.4, -3, 5, 0.8, 0.8, SOOT, { Turn = rad(0, 0, 30 + lean) }),
+	}
+end
+
+local function wreck(roll: Roll, used: boolean, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberCart") then
+		return wreckPlain(roll, used, quality)
+	end
+	local tip = roll(50, 75)
+	local ore = DeepConfig.Veins.Ore.Color
+	local list: { Piece } = {}
+	cartOn(list, CFrame.new(-1, 6.2, -4) * rad(0, 14, tip), nil)
+	-- What it carried
+	table.insert(list, mesh("AmberDrop", 9, 0, -5, shade(ore, -0.1), { Scale = Vector3.new(0.6, 0.22, 0.6) }))
+	table.insert(list, egg(10, 2.6, -7, 2.8, 2.4, 2.6, ore, { Turn = rad(20, 30, 10) }))
+	table.insert(list, ball(6.4, 3, -2.6, 2, AMBER, nil))
+	table.insert(list, box(0, 0.3, -4, 1, 0.6, 26, IRON, { Turn = rad(0, 14, 0) }))
+	return list
+end
+
+-- Rails run from here along the line, with a red lantern where the cart comes from.
+local function rails(roll: Roll): { Piece }
+	if not MeshKit.Has("AmberLantern") then
+		return railsPlain(roll)
+	end
+	local list = {
+		box(0, 0.12, -45, 9, 0.24, 92, shade(WOOD, -0.45)),
+		box(-3, 0.5, -45, 0.9, 0.6, 92, IRON),
+		box(3, 0.5, -45, 0.9, 0.6, 92, IRON),
+	}
+	lamp(list, 0, 5.3, 1.6, 0.7, RED, "Pulse")
+	return list
+end
+
+-- Around a hall: amber that ran down from the roof with a creature in each, or the frames of a hoist with its wheel
+-- high above.
+local function hall(radius: number, index: number, roll: Roll, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberFrame") then
+		return hallPlain(radius, index, roll, quality)
+	end
+	local list: { Piece } = {}
+	local turn = roll(0, math.pi * 2)
+	if index % 2 == 0 then
+		-- The great wheel under the roof, a lantern on a long rope
+		local out = radius * 0.62
+		table.insert(list, mesh("AmberWheel", 0, 70, 0, IRON, { Scale = 4, Role = "Spin" }))
+		lamp(list, 0, 56.6, 0, 1.7, LAMP, "Lamp")
+		for step = 1, 4 do
+			local angle = turn + step / 4 * math.pi * 2
+			local x, z = math.cos(angle) * out, math.sin(angle) * out
+			table.insert(
+				list,
+				mesh(
+					"AmberFrame",
+					x,
+					0,
+					z,
+					shade(WOOD, 0.62 + step * 0.08),
+					{ Scale = Vector3.new(1.7, 2.05, 2), Turn = rad(0, -math.deg(angle) - 90, 0) }
+				)
+			)
+		end
+		table.insert(list, box(0, 62.6, 0, 0.8, 12, 0.8, ROPE, { Role = "Sway" }))
+		table.insert(list, drum(0, 74, 0, 2.4, 9, shade(IRON, -0.3)))
+		table.insert(list, ball(math.cos(turn) * out * 0.5, 56, math.sin(turn) * out * 0.5, 3, HONEY, "Float"))
+		table.insert(list, ball(-math.cos(turn) * out * 0.5, 52, -math.sin(turn) * out * 0.5, 3, HONEY, "Float"))
+		return first(list, quality, 14, 7, 3)
+	end
+	local out = radius * 0.72
+	lamp(list, 0, 66, 0, 1.8, HONEY, "Lamp")
+	for step = 1, 4 do
+		local angle = turn + step / 4 * math.pi * 2
+		local x, z = math.cos(angle) * out, math.sin(angle) * out
+		local h = roll(46, 70)
+		table.insert(
+			list,
+			mesh(
+				"AmberDrop",
+				x,
+				0,
+				z,
+				AMBER,
+				{ Scale = Vector3.new(1.5, h / 20, 1.5), Clear = 0.45, Turn = rad(0, roll(0, 360), 0) }
+			)
+		)
+	end
+	table.insert(list, box(0, 72, 0, 0.9, 12, 0.9, ROPE, { Role = "Sway" }))
+	for step = 1, 4 do
+		local angle = turn + step / 4 * math.pi * 2
+		local x, z = math.cos(angle) * out, math.sin(angle) * out
+		table.insert(
+			list,
+			egg(x, roll(14, 22), z, 6, 12, 5, SOOT, { Turn = rad(roll(-20, 20), roll(0, 180), roll(-30, 30)) })
+		)
+	end
+	return first(list, quality, 14, 7, 3)
+end
+
+-- The winding house: a floor of planks, pit props in a ring with lanterns, amber between them and the wheel that
+-- still turns.
+local function arena(radius: number, roll: Roll, quality: Quality): { Piece }
+	if not MeshKit.Has("AmberFrame") then
+		return arenaPlain(radius, roll, quality)
+	end
+	local list: { Piece } = {
+		drum(0, 0.1, 0, radius * 0.86, 0.2, shade(WOOD, -0.5)),
+		drum(0, 0.14, 0, radius * 0.8, 0.22, rgb(96, 72, 54)),
+		mesh("AmberWheel", 0, 66, 0, IRON, { Scale = 5.4, Role = "Spin", Turn = rad(0, roll(0, 180), 0) }),
+	}
+	lamp(list, 0, 58, 0, 2.2, AMBER, "Lamp")
+	table.insert(list, box(0, 62, 0, 1, 8, 1, ROPE))
+	local out = radius * 0.9
+	for step = 1, 6 do
+		local angle = step / 6 * math.pi * 2 + 0.4 + math.pi / 6
+		local x, z = math.cos(angle) * out, math.sin(angle) * out
+		table.insert(
+			list,
+			mesh(
+				"AmberFrame",
+				x,
+				0,
+				z,
+				shade(WOOD, 0.7),
+				{ Scale = Vector3.new(1.8, 2, 1.6), Turn = rad(0, -math.deg(angle) - 90, 0) }
+			)
+		)
+	end
+	for step = 1, 6 do
+		local angle = step / 6 * math.pi * 2 + 0.4
+		local x, z = math.cos(angle) * out, math.sin(angle) * out
+		local h = roll(26, 48)
+		table.insert(
+			list,
+			mesh("AmberDrop", x, 0, z, AMBER, { Scale = Vector3.new(1.1, h / 20, 1.1), Turn = rad(0, roll(0, 360), 0) })
+		)
+	end
+	-- A lantern under every other frame
+	for step = 2, 6, 2 do
+		local angle = step / 6 * math.pi * 2 + 0.4 + math.pi / 6
+		local x, z = math.cos(angle) * (out - 3), math.sin(angle) * (out - 3)
+		lamp(list, x, 58, z, 1.6, if step == 4 then HONEY else LAMP, if step == 6 then "Lamp" else nil)
+	end
+	return first(list, quality, 24, 12, 6)
+end
+
 local Area: AreaTypes.Area = {
+	Meshes = MESHES,
 	Growth = growth,
 	Mobs = { Pilferling = pilferling, Drillsnout = drillsnout, ForemanClank = foreman },
 	Sites = { AmberLantern = lantern, AmberKeg = keg, AmberPay = pay, AmberSealed = sealed, AmberWreck = wreck },

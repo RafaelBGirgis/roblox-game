@@ -41,6 +41,20 @@ function Loader.Require(path)
 	return cache[path].Value
 end
 
+-- No sculptures here: everything is drawn with plain pieces, as where the engine makes no meshes
+Loader.Replace("src/shared/MeshKit.luau", {
+	Info = function()
+		return nil
+	end,
+	Has = function()
+		return false
+	end,
+	Part = function()
+		return nil
+	end,
+	Build = function() end,
+})
+
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
 local STEP = 1 / 30
 local now = 1000
@@ -173,7 +187,8 @@ local systems = {
 }
 env.game = {
 	GetService = function(_, name)
-		return assert(systems[name], name)
+		-- No AssetService here: MeshKit makes nothing, and everything is drawn with plain pieces
+		return if name == "AssetService" then {} else assert(systems[name], name)
 	end,
 }
 
