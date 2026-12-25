@@ -40,6 +40,7 @@ local Keys: { [string]: KeyRule } = {
 	Open = { Mine = 1, Theirs = 1, Step = 0 },
 	Tier = { Mine = 1, Theirs = 1, Step = 0 },
 	Golem = { Mine = 1, Theirs = 1, Step = 0 },
+	Links = { Mine = 1, Theirs = 1, Step = 0 },
 	Mass = { Mine = 1, Theirs = 1, Step = 0 },
 	Festival = { Mine = 1, Theirs = 1, Step = 0 },
 	Residents = { Mine = 1, Theirs = 1, Step = 0 },

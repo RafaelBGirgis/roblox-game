@@ -1,0 +1,173 @@
+-- Bridges and stairs on Old Moss without Roblox Studio: they are drawn between their ends in few parts, a bridge follows
+-- the head, people walk over all of them in plain sight without a jump, and nothing is left behind.
+-- Run from the town folder: lune run tests/link_walk.luau
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local Rig = require("./preview/golem_rig")
+
+local Loader = Rig.Loader
+local CFrame, Vector3, Instance = roblox.CFrame, roblox.Vector3, roblox.Instance
+local SCALE = 5
+
+local failed, passed = 0, 0
+local function check(name, ok, detail)
+	if ok then
+		passed += 1
+	else
+		failed += 1
+	end
+	print(`{if ok then "PASS" else "FAIL"}  {name}  ({detail or ""})`)
+end
+
+local clock = 100
+Loader.Environment.os = setmetatable({
+	clock = function()
+		return clock
+	end,
+}, { __index = os })
+local camera = { CFrame = CFrame.new() }
+Loader.Environment.workspace = {
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
+	GetAttribute = function() end,
+	CurrentCamera = camera,
+}
+local real = Loader.Environment.game.GetService
+Loader.Environment.game = {
+	GetService = function(self, name)
+		return if name == "Players" then { LocalPlayer = { UserId = 7 } } else real(self, name)
+	end,
+}
+math.randomseed(5)
+Loader.Environment.Random = {
+	new = function()
+		return {
+			NextNumber = function(_, a, b)
+				return if a then a + math.random() * (b - a) else math.random()
+			end,
+			NextInteger = function(_, a, b)
+				return math.random(a, b)
+			end,
+		}
+	end,
+}
+
+local Grid = Loader.Require("src/shared/Grid.luau")
+local LinkConfig = Loader.Require("src/shared/Config/LinkConfig.luau")
+local People = Loader.Require("src/shared/Config/CityPeopleConfig.luau")
+local CityPeople = Loader.Require("src/client/City/CityPeople.luau")
+local Links = Loader.Require("src/client/City/Links.luau")
+local moss = Loader.Require("src/shared/Sim/KingdomMaker.luau").OldMoss(7, "Old Moss", 5)
+
+local host = Rig.Body(SCALE, Rig.Poses.Idle, CFrame.new())
+host:SetAttribute("BodyScale", SCALE)
+host:SetAttribute("ChestDoor", 0)
+host.UpperTorso.AssemblyLinearVelocity = Vector3.zero
+
+-- What is drawn ------------------------------------------------------------------------------------------------------
+local function carrier(id)
+	return host:FindFirstChild(Grid.Of(id).BodyPart)
+end
+local folder = Instance.new("Folder")
+local set = {}
+local total = 0
+for _ in LinkConfig.Links do
+	total += 1
+end
+for detail = 1, 3 do
+	for level = 1, #LinkConfig.Levels do
+		local built = {}
+		for link in LinkConfig.Links do
+			built[link] = level
+		end
+		local calls = 0
+		while Links.Update(set, built, detail, SCALE, folder, carrier) do
+			calls += 1
+			assert(calls <= total, "it never ends")
+		end
+		local most = if detail == 1 then 130 else 420
+		check(
+			`level {level} at detail {detail}`,
+			Links.Count(set) <= most and calls == total,
+			`{Links.Count(set)} parts`
+		)
+	end
+end
+
+-- The head nods: every bridge to it still ends where people step off
+local function gaps()
+	local worst = 0
+	for link, drawn in set do
+		local _, b = Grid.LinkEnds(link)
+		local goal = carrier(b.Grid).CFrame * (Grid.Place(b.Grid, b.Cell) * SCALE)
+		-- Its last plank or step is the one nearest to the goal
+		local nearest = math.huge
+		for _, item in drawn.Handle.Items do
+			local at = drawn.Handle.Root.Weld.Part0.CFrame
+				* drawn.Handle.Root.Weld.C0
+				* (if item == drawn.Handle.Root then CFrame.new() else item.Weld.C0)
+			nearest = math.min(nearest, (at.Position - goal).Magnitude / SCALE)
+		end
+		worst = math.max(worst, nearest)
+	end
+	return worst
+end
+local rest = gaps()
+local neck = host.Head.CFrame
+host.Head.CFrame = neck * CFrame.Angles(math.rad(12), math.rad(15), 0)
+local loose = gaps()
+Links.Follow(set, SCALE)
+local followed = gaps()
+check(
+	"bridges follow the head",
+	rest < 0.05 and loose > 0.12 and followed < 0.1,
+	string.format("%.3f units off at rest, %.3f when it turns, %.3f after", rest, loose, followed)
+)
+host.Head.CFrame = neck
+Links.Update(set, {}, 1, SCALE, folder, carrier)
+check("nothing is left of them", #folder:GetChildren() == 0 and next(set) == nil)
+
+-- Who walks there ----------------------------------------------------------------------------------------------------
+local crowd = Instance.new("Folder")
+CityPeople.Start(nil, crowd)
+CityPeople.SetState(host, moss)
+CityPeople.SetQuality("High")
+local middle = host.Head.CFrame.Position
+camera.CFrame = Loader.Environment.CFrame.lookAt(middle + Vector3.new(0, 2.5, 2.5) * SCALE, middle)
+
+local crossed, worst, off = {}, 0, 0
+local last = {}
+for _ = 1, 150 * 60 do
+	clock += 1 / 60
+	CityPeople.Step(1 / 60)
+	local now = {}
+	for person, link, place in CityPeople.Crossing(7) do
+		crossed[link] = crossed[link] or {}
+		crossed[link][person] = true
+		now[person] = place
+		if last[person] then
+			worst = math.max(worst, (place - last[person]).Magnitude / SCALE)
+		end
+	end
+	last = now
+end
+local list, kinds = {}, 0
+for link in LinkConfig.Links do
+	local count = 0
+	for _ in crossed[link] or {} do
+		count += 1
+	end
+	kinds += if count > 0 then 1 else 0
+	table.insert(list, `{link} {count}`)
+end
+table.sort(list)
+check("people walk over bridges and stairs", kinds >= 3, table.concat(list, ", "))
+check("without a jump", worst > 0 and worst < People.Walk / 60 * 5, string.format("%.4f units in a frame", worst))
+CityPeople.Remove(7)
+check("nobody is left behind", #crowd:GetChildren() == 0, `{#crowd:GetChildren()} parts`)
+
+print(`{passed} passed, {failed} failed`)
+process.exit(if failed == 0 then 0 else 1)

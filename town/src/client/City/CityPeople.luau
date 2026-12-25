@@ -28,6 +28,7 @@ local Meshed = require(script.Parent.Models.Meshed)
 local PeopleFigure = require(script.Parent.PeopleFigure)
 local StreetProps = require(script.Parent.StreetProps)
 local ThoughtBubbles = require(script.Parent.ThoughtBubbles)
+local Links = require(script.Parent.Links)
 local Walks = require(script.Parent.Walks)
 
 type GridId = KingdomTypes.GridId
@@ -52,6 +53,7 @@ type Person = {
 	Good: string?, -- in their arms
 	Tool: string?, -- the act a tool in their hands is for
 	WaitUntil: number, -- behind a door or in a tunnel
+	Cross: { Link: string, Share: number }?, -- on a bridge or stairs to where their errand goes on
 	Trails: { Trail },
 	Seed: number,
 	Size: number,
@@ -577,7 +579,7 @@ local function letGo(person: Person)
 end
 
 local SHARED_ACTS: { [string]: boolean } =
-	{ Door = true, Way = true, Rope = true, Idle = true, Heart = true, Party = true }
+	{ Door = true, Way = true, Link = true, Rope = true, Idle = true, Heart = true, Party = true }
 
 local function hold(person: Person, spot: Walks.Spot)
 	letGo(person)
@@ -647,6 +649,8 @@ local function maybeCart(person: Person, errand: Walks.Errand)
 		and errand.Good
 		and errand.To.Act ~= "Way"
 		and errand.From.Act ~= "Way"
+		and errand.To.Act ~= "Link"
+		and errand.From.Act ~= "Link"
 		and Kit.Hash(person.Seed * 3) < PEOPLE.CartShare
 	then
 		local level, long = Walks.Level(graph, errand.From.Cell, errand.To.Cell)
@@ -824,7 +828,15 @@ local function arrived(crowd: Crowd, person: Person, result: Walks.Result, now: 
 	if result == "Inside" then
 		local onward = if errand and person.Phase == "Bring" then errand.Next else nil
 		if onward and crowd.Weights[onward.Grid] and crowd.Town.Graphs[onward.Grid] and crowd.Mounts[onward.Grid] then
-			person.WaitUntil = now + PEOPLE.WaySeconds
+			local link = w.At.Link
+			if link then
+				person.Cross = { Link = link, Share = 0 }
+			else
+				person.WaitUntil = now + PEOPLE.WaySeconds
+			end
+			return true
+		elseif w.At.Act == "Link" then
+			anew(crowd, person) -- nobody looks at the other side: they turn round
 			return true
 		elseif person.Phase == "Fetch" or (person.Role == "Resident" and w.At.Act == "Door") then
 			person.WaitUntil = w.Until
@@ -873,7 +885,7 @@ local function reappear(crowd: Crowd, person: Person)
 		return
 	end
 	local onward = if errand then errand.Next else nil
-	if onward and person.Phase == "Bring" and w.At.Act == "Way" then
+	if onward and person.Phase == "Bring" and (w.At.Act == "Way" or w.At.Act == "Link") then
 		local graph = crowd.Town.Graphs[onward.Grid]
 		if graph and onward.From then
 			crowd.Counts[person.Grid] -= 1
@@ -1740,8 +1752,8 @@ local function changed(crowd: Crowd, changes: { [GridId]: Walks.Graph | false },
 				continue
 			end
 			local w = person.Walker
-			if person.WaitUntil > 0 then
-				-- Behind a door that may be gone
+			if person.WaitUntil > 0 or person.Cross then
+				-- Behind a door that may be gone, or on a bridge
 				if graph.Links[w.Cell] == nil then
 					remove(crowd, i)
 				else
@@ -1806,6 +1818,28 @@ local function dances(crowd: Crowd, person: Person, activity: Walks.Activity): b
 	return (errand == nil or errand.Kind == "Visit") and Kit.Hash(person.Seed + 3) < PEOPLE.RestDance
 end
 
+-- Over a bridge or stairs, in plain sight; false when there is nothing on the other side any more.
+local function cross(crowd: Crowd, person: Person, pace: number, dt: number): boolean
+	local over = person.Cross :: { Link: string, Share: number }
+	local errand = person.Errand
+	local onward = if errand then errand.Next else nil
+	local near = crowd.Mounts[person.Grid]
+	local far = if onward then crowd.Mounts[onward.Grid] else nil
+	local level = (crowd.State.Links or {})[over.Link]
+	if onward == nil or near == nil or far == nil or level == nil or crowd.Town.Graphs[onward.Grid] == nil then
+		return false
+	end
+	local w = person.Walker
+	local place, long = Links.Walk(over.Link, level, person.Grid, over.Share, near.Part, far.Part, crowd.Scale)
+	w.X, w.Y, w.Z = place.X, place.Y, place.Z
+	over.Share += pace * dt / long
+	if over.Share >= 1 then
+		person.Cross = nil
+		reappear(crowd, person)
+	end
+	return true
+end
+
 -- Moves one person on; false when they are gone.
 local function live(crowd: Crowd, person: Person, activity: Walks.Activity, now: number, dt: number): boolean
 	local w = person.Walker
@@ -1816,6 +1850,9 @@ local function live(crowd: Crowd, person: Person, activity: Walks.Activity, now:
 		return true
 	end
 	local pace = PEOPLE.Walk * (0.85 + 0.3 * w.Taste)
+	if person.Cross then
+		return cross(crowd, person, if activity == "Panic" then pace * PEOPLE.PanicSpeedup else pace, dt)
+	end
 	if activity == "Panic" then
 		pace *= PEOPLE.PanicSpeedup
 		if w.Mode == "Stay" and w.At.Act ~= "Sleep" then
@@ -1927,6 +1964,7 @@ local function sendDiggers(crowd: Crowd)
 					or person.Role ~= "Rank"
 					or person.Party
 					or person.WaitUntil > 0
+					or person.Cross ~= nil
 					or #person.Trails > 0
 					or (person.Phase == "Home" and person.Good ~= nil)
 					or (person.Errand ~= nil and person.Errand.Kind == "Dig")
@@ -2313,6 +2351,22 @@ function CityPeople.Look(townId: number): ({ [string]: number }, { [string]: num
 		counts[person.Grid] = (counts[person.Grid] or 0) + 1
 	end
 	return crowd.Weights :: any, counts, kinds
+end
+
+-- Who is on a bridge or stairs now, on which, and where in the world their feet are: for tests
+function CityPeople.Crossing(townId: number): () -> (any, string, Vector3)
+	return coroutine.wrap(function()
+		local crowd = crowds[townId]
+		for _, person in if crowd then crowd.People else {} do
+			local mount = crowd.Mounts[person.Grid]
+			if person.Cross and mount then
+				local w = person.Walker
+				local place = mount.Part.CFrame:PointToWorldSpace(Vector3.new(w.X, w.Y, w.Z) * crowd.Scale)
+				coroutine.yield(person, person.Cross.Link, place)
+			end
+		end
+		return nil :: any, nil :: any, nil :: any
+	end) :: any
 end
 
 -- What stands about on a town: how many things, and their parts

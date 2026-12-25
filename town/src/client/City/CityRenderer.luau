@@ -44,6 +44,7 @@ local Mountain = require(City.Mountain)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
+local Links = require(City.Links)
 local Models = require(City.Models)
 local Shade = require(City.Models.Shade)
 local Crumble = require(City.Parent.Town.Crumble)
@@ -128,6 +129,7 @@ type Town = {
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
 	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
+	Links: Links.Set,
 	Costs: { [GridId]: { [number]: number } }, -- parts of its land by level, as last counted
 	Guesses: { [GridId]: { [number]: Guess } },
 	Seen: { [GridId]: boolean },
@@ -309,6 +311,7 @@ local function clear(town: Town)
 	for id in town.Placed do
 		dropBuilding(town, id)
 	end
+	Links.Clear(town.Links)
 	town.Lights = {}
 	town.Movers = {}
 	town.Parts = 0
@@ -333,7 +336,7 @@ local function markParts(town: Town): number
 end
 
 local function countParts(town: Town): number
-	local total = markParts(town)
+	local total = markParts(town) + Links.Count(town.Links)
 	for id in town.Lands do
 		if town.Seen[id] then
 			total += landParts(town, id)
@@ -1196,7 +1199,7 @@ local function planFor(town: Town): Detail.Plan
 	end
 	return Detail.Share(
 		quality,
-		math.floor((limitOf(town) - markRoom(town)) * town.Squeeze),
+		math.floor((limitOf(town) - markRoom(town) - Links.Count(town.Links)) * town.Squeeze),
 		town.Mine,
 		lands,
 		buildings,
@@ -1673,6 +1676,20 @@ local function resize(town: Town)
 	town.Resize = false
 end
 
+-- One bridge or stairs per look, as fine as the picture allows
+local function drawLinks(town: Town)
+	if isStage(town.Host) then
+		return
+	end
+	local detail = if not town.Mine then 1 else LandStyle.Links.Detail[quality]
+	local changed = Links.Update(town.Links, town.State.Links, detail, town.Scale, town.Folder, function(id: GridId)
+		return (carrierOf(town.Host, id))
+	end)
+	if changed then
+		town.Replan, town.Dirty = true, true
+	end
+end
+
 -- Every frame --------------------------------------------------------------------------------------------------------
 
 local checkedAt = 0
@@ -1735,6 +1752,10 @@ function CityRenderer.Step(dt: number)
 		if looking and camera then
 			look(town, camera, now)
 		end
+		if looking then
+			drawLinks(town)
+		end
+		Links.Follow(town.Links, town.Scale)
 	end
 	-- The player's own golem first
 	for turn = 1, 2 do
@@ -1847,6 +1868,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Taken = {},
 			Stands = {},
 			Costs = {},
+			Links = {},
 			Guesses = {},
 			Rocks = {},
 			Seen = {},

@@ -23,6 +23,7 @@ local GridConfig = require(Shared.Config.GridConfig)
 local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local MassConfig = require(Shared.Config.MassConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 local Remotes = require(Shared.Remotes)
@@ -566,6 +567,16 @@ local function onPackMass(player: Player, part: unknown, more: unknown)
 	end
 end
 
+local function onBuildLink(player: Player, link: unknown)
+	if not Validate.Key(link, LinkConfig.Links :: any) then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.Link(state, link :: string))
+	end
+end
+
 local function onBuyPower(player: Player, id: unknown)
 	if not Validate.Key(id, PowerConfig :: any) then
 		return
@@ -601,6 +612,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
 	Remotes.OnServerEvent("PackMass", onPackMass)
+	Remotes.OnServerEvent("BuildLink", onBuildLink)
 	Remotes.OnServerEvent("GrowHeart", onGrowHeart)
 
 	Players.PlayerAdded:Connect(explainWait)

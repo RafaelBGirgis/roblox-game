@@ -5,7 +5,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local GridConfig = require(Shared.Config.GridConfig)
 local LandStyle = require(Shared.Config.LandStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
 
@@ -13,7 +12,6 @@ local Kit = require(script.Parent.Parent.Town.Kit)
 
 local LinkShapes = {}
 
-local CELL = GridConfig.Cell
 local LAND, COLORS = StyleConfig.Land, LandStyle.Colors
 local LOOK = LandStyle.Links
 local at = Kit.At
@@ -38,6 +36,11 @@ end
 -- How high a bridge hangs at a share of its length: its ends stay where they are
 function LinkShapes.Along(from: Vector3, to: Vector3, share: number, sag: number): Vector3
 	return from:Lerp(to, share) - Vector3.new(0, sag * 4 * share * (1 - share), 0)
+end
+
+-- How deep a bridge hangs in its middle
+function LinkShapes.Sag(long: number, level: number): number
+	return long * (if level < 2 then LOOK.Sag else LOOK.Sag * 0.5)
 end
 
 local function lantern(b: Kit.Sketch, place: Vector3)
@@ -70,10 +73,10 @@ end
 function LinkShapes.Bridge(b: Kit.Sketch, from: Vector3, to: Vector3, level: number)
 	local way = to - from
 	local long = way.Magnitude
-	local sag = long * (if level < 2 then LOOK.Sag else LOOK.Sag * 0.5)
+	local sag = LinkShapes.Sag(long, level)
 	portal(b, from, way, level)
 	portal(b, to, -way, level)
-	local count = math.max(4, math.round(long / LOOK.Plank))
+	local count = math.max(4, math.round(long / LOOK.Plank * LOOK.Fine[b.Detail]))
 	local side = Vector3.new(-way.Z, 0, way.X).Unit * LOOK.Wide / 2
 	local last: Vector3? = nil
 	for index = 0, count do
@@ -94,7 +97,7 @@ function LinkShapes.Bridge(b: Kit.Sketch, from: Vector3, to: Vector3, level: num
 		last = place
 	end
 	-- Two ropes a side, with uprights between them
-	local parts = math.max(3, count // 3)
+	local parts = math.max(3, math.round(long / LOOK.Plank * LOOK.Fine[b.Detail] / 3))
 	for _, sign in { -1, 1 } do
 		local low: Vector3?, high: Vector3? = nil, nil
 		for index = 0, parts do
@@ -124,7 +127,8 @@ function LinkShapes.Stairs(b: Kit.Sketch, places: { Vector3 }, level: number)
 		local from, to = places[index], places[index + 1]
 		local way = to - from
 		local flat = Vector3.new(way.X, 0, way.Z).Magnitude
-		local count = math.max(1, math.round(math.max(flat / LOOK.Step, math.abs(way.Y) / LOOK.Rise)))
+		local count =
+			math.max(1, math.round(math.max(flat / LOOK.Step, math.abs(way.Y) / LOOK.Rise) * LOOK.Fine[b.Detail]))
 		for step = 1, count do
 			local place = from:Lerp(to, (step - 0.5) / count)
 			local seed = Kit.Hash(index * 31 + step * 7.7)

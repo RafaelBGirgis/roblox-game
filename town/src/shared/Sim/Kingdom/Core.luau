@@ -4,6 +4,7 @@
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local GoodsConfig = require(script.Parent.Parent.Parent.Config.GoodsConfig)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
+local LinkConfig = require(script.Parent.Parent.Parent.Config.LinkConfig)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local PeopleConfig = require(script.Parent.Parent.Parent.Config.PeopleConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
@@ -261,6 +262,11 @@ function Core.Refresh(state: KingdomState)
 				local rank = Core.Ranks[building.Level]
 				homes[rank] += PeopleConfig.Ranks[rank].PerHouse
 			end
+		end
+	end
+	for id, level in state.Links or {} do
+		if LinkConfig.Links[id] and LinkConfig.Levels[level] then
+			stock += LinkConfig.Levels[level].Stock
 		end
 	end
 	for _, good in Core.Goods do

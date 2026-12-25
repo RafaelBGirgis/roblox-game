@@ -18,6 +18,7 @@ local KingdomRequestConfig = require(script.Parent.Parent.Parent.Config.KingdomR
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local MarkCode = require(script.Parent.Parent.Parent.MarkCode)
 local Plans = require(script.Parent.Plans)
+local LinkConfig = require(script.Parent.Parent.Parent.Config.LinkConfig)
 local MassConfig = require(script.Parent.Parent.Parent.Config.MassConfig)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local ResidentConfig = require(script.Parent.Parent.Parent.Config.ResidentConfig)
@@ -124,6 +125,7 @@ function Save.Export(state: KingdomState): any
 			Mood = plain(state.Mood),
 			Power = plainMap(state.Power),
 			Mass = plainMap(state.Mass),
+			Links = plainMap(state.Links or {}),
 			Expeditions = expeditions,
 			Army = plainMap(state.Army),
 			Tier = plain(state.Tier),
@@ -287,6 +289,23 @@ local function moveOut(state: KingdomState, saved: { [any]: any })
 end
 
 -- Whatever can no longer stand where it is, because the rules or the land changed, is taken down and paid back.
+-- A bridge or stairs whose ends are no road any more is gone
+local function importLinks(state: KingdomState, saved: { [any]: any })
+	local links: { [string]: number } = {}
+	for id in LinkConfig.Links do
+		local level = asWhole(saved[id], 0, 0, #LinkConfig.Levels)
+		local a, b = Grid.LinkEnds(id)
+		local stands = level > 0
+		for _, place in { a, b } do
+			stands = stands
+				and state.Open[place.Grid] == true
+				and string.sub(state.Land[place.Grid].Cells, place.Cell, place.Cell) == "r"
+		end
+		links[id] = if stands then level else nil
+	end
+	state.Links = links
+end
+
 local function importBuildings(state: KingdomState, saved: { [any]: any }, resized: { [any]: boolean })
 	local used: { [number]: boolean } = {}
 	local single: { [string]: boolean } = {}
@@ -541,6 +560,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			saved = moveBack(saved)
 			resized = importLand(state, asTable(saved.Land))
 			importBuildings(state, asTable(saved.Buildings), resized)
+			importLinks(state, asTable(saved.Links))
 			local marks, carving, raising = asTable(saved.Marks), asTable(saved.Carving), asTable(saved.Raising)
 			for _, id in Grid.Ids do
 				if resized[id] then

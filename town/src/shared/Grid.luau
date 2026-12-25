@@ -17,6 +17,7 @@
 local CityConfig = require(script.Parent.Config.CityConfig)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
+local LinkConfig = require(script.Parent.Config.LinkConfig)
 local TownConfig = require(script.Parent.Config.TownConfig)
 
 type GridId = GridConfig.GridId
@@ -123,6 +124,28 @@ for _, way in GridConfig.Ways do
 	b.Ways[cellB] = { Grid = way.A, Cell = cellA }
 	jump[nodeAt(a, cellA)] = nodeAt(b, cellB)
 	jump[nodeAt(b, cellB)] = nodeAt(a, cellA)
+end
+-- Bridges and stairs (LinkConfig) join two nodes as ways do, but only for a state that has built them: `joinLinks` sets
+-- `jump` for the state that is asked about
+type End = { Link: string, Grid: GridId, Cell: number, Node: number }
+local linkEnds: { [string]: { End } } = {}
+local endAt: { [number]: string } = {} -- node → the link that may end there
+for id, link in LinkConfig.Links do
+	local a, b = shapes[link.A], shapes[link.B]
+	local cellA = (link.RowA - 1) * a.Columns + link.ColumnA
+	local cellB = (link.RowB - 1) * b.Columns + link.ColumnB
+	linkEnds[id] = {
+		{ Link = id, Grid = link.A, Cell = cellA, Node = nodeAt(a, cellA) },
+		{ Link = id, Grid = link.B, Cell = cellB, Node = nodeAt(b, cellB) },
+	}
+	endAt[nodeAt(a, cellA)], endAt[nodeAt(b, cellB)] = id, id
+end
+local function joinLinks(built: { [string]: number }?)
+	for id, ends in linkEnds do
+		local is = built ~= nil and (built[id] or 0) > 0
+		jump[ends[1].Node] = if is then ends[2].Node else 0
+		jump[ends[2].Node] = if is then ends[1].Node else 0
+	end
 end
 do
 	local shape = shapes[HEART.Grid]
@@ -254,6 +277,18 @@ end
 -- Where a way leads
 function Grid.WayTo(id: GridId, cell: number): Spot?
 	return shapes[id].Ways[cell]
+end
+
+-- The two ends of a bridge or stairs, whether it is built or not
+function Grid.LinkEnds(link: string): (Spot, Spot)
+	local ends = linkEnds[link]
+	return { Grid = ends[1].Grid, Cell = ends[1].Cell }, { Grid = ends[2].Grid, Cell = ends[2].Cell }
+end
+
+-- The link that ends in a cell, if the state has built it
+function Grid.LinkAt(state: State, id: GridId, cell: number): string?
+	local link = endAt[nodeAt(shapes[id], cell)]
+	return if link and state.Links and (state.Links[link] or 0) > 0 then link else nil
 end
 
 function Grid.Set(cells: string, cell: number, character: string): string
@@ -999,6 +1034,30 @@ local function closed(id: GridId): string
 	return `The {config.Name} opens when {config.People} people live here.`
 end
 
+-- Whether a link can be built: both its towns are open and nothing stands where it ends; if not, why.
+function Grid.CanLink(state: State, link: string): (boolean, string?)
+	local ends = linkEnds[link]
+	if ends == nil then
+		return false, nil
+	end
+	for _, place in ends do
+		if not isOpen(state, place.Grid) then
+			return false, closed(place.Grid)
+		end
+		local standing = Grid.BuildingAt(place.Grid, state.Buildings, place.Cell)
+		if standing then
+			return false, `The {CityConfig[standing.Kind].Name} is in the way.`
+		end
+		local ground = string.byte(state.Land[place.Grid].Cells, place.Cell)
+		if ground == WATER then
+			return false, "It would end in the water."
+		elseif ground == WALL then
+			return false, "A wall stands where it would end."
+		end
+	end
+	return true, nil
+end
+
 -- How many cells beside a building (not at its corners) hold this character: "w" for a dock, "r" for streets
 function Grid.Beside(state: State, id: GridId, kind: string, plot: number, turn: number, character: string): number
 	local shape, cells = shapes[id], cellsOf(state, id)
@@ -1128,6 +1187,9 @@ function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: n
 	end
 	if not fits then
 		return false, reason
+	end
+	if kind == "Gatehouse" and Grid.LinkAt(state, id, plot) then
+		return false, "People need that way."
 	end
 	local left, right, bottom, top = bounds(shape, kind, plot, turn)
 	for _, building in state.Buildings do
@@ -1414,7 +1476,7 @@ function Grid.CanPaint(state: State, id: GridId, cell: number, tool: Tool): (boo
 		return false, "Dig there first."
 	elseif shape.Heart[cell] then
 		return false, "Your heart needs that space."
-	elseif shape.Ways[cell] then
+	elseif shape.Ways[cell] or Grid.LinkAt(state, id, cell) then
 		return false, "People need that way."
 	end
 	if tool == "Floor" then
@@ -1439,6 +1501,7 @@ end
 -- Roads and tunnels ----------------------------------------------------------------------------------------------
 
 type Memory = {
+	Links: { [string]: boolean }, -- that are built
 	Cells: { [GridId]: string },
 	Open: { [GridId]: boolean },
 	Ground: buffer, -- per node UNSEEN where people can walk, else BLOCKED: what `steps` looks like before a flood
@@ -1603,6 +1666,13 @@ local function recompute(memory: Memory, buildings: { Building })
 			end
 		end
 	end
+	for _, ends in linkEnds do
+		for _, place in ends do
+			if jump[place.Node] > 0 and buffer.readi16(steps, place.Node * 2) >= 0 then
+				reached[place.Grid] = true
+			end
+		end
+	end
 	local sources: { number } = {}
 	for index, building in buildings do
 		if isStore(building) and fewest(memory.Access[index]) >= 0 then
@@ -1637,6 +1707,7 @@ local function known(state: State): Memory
 		local new: Memory = {
 			Cells = {},
 			Open = {},
+			Links = {},
 			Ground = blank(),
 			Marks = {},
 			Access = {},
@@ -1650,6 +1721,15 @@ local function known(state: State): Memory
 		memory = new
 		memories[state] = memory
 		changed = true
+	end
+	local links = state.Links
+	joinLinks(links)
+	for id in linkEnds do
+		local built = links ~= nil and (links[id] or 0) > 0
+		if (memory.Links[id] == true) ~= built then
+			memory.Links[id] = built
+			changed = true
+		end
 	end
 	for _, id in IDS do
 		local cells, open = cellsOf(state, id), isOpen(state, id)
