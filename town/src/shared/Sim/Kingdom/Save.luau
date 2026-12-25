@@ -4,6 +4,7 @@ local BoardingSim = require(script.Parent.Parent.BoardingSim)
 local BuildingConfig = require(script.Parent.Parent.Parent.Config.BuildingConfig)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
+local Inner = require(script.Parent.Parent.Parent.Inner)
 local Digging = require(script.Parent.Digging)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
 local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
@@ -121,6 +122,7 @@ function Save.Export(state: KingdomState): any
 			Golem = state.Golem,
 			MostPeople = plain(state.MostPeople),
 			Totals = plainMap(state.Totals),
+			Inner = Inner.Export(state),
 		},
 		Memory = {
 			QuakeWait = plain(memory.QuakeWait),
@@ -421,7 +423,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			state.Goods[good] = asNumber(goods[good], state.Goods[good], 0, MOST_GOODS)
 		end
 		for _, rank in Core.Ranks do
-			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0;
+			local least = if rank == "Settlers" then KINGDOM.StartPeople else 0
 			(state.People :: any)[rank] = asNumber(people[rank], least, least, MOST_PEOPLE)
 		end
 		for id, config in PowerConfig do
@@ -476,6 +478,9 @@ function Save.Import(state: KingdomState, data: any): boolean
 			Plans.Import(state, saved.Plans, saved.PlansWait) -- last: a plan's Id must be nobody else's
 		end
 	end
+
+	-- After the land: a place with an open cell is found, whatever the save says
+	Inner.Import(state, saved.Inner)
 
 	local legends = asTable(saved.Legends)
 	for index = math.max(1, #legends - TownConfig.MaxLegends + 1), #legends do

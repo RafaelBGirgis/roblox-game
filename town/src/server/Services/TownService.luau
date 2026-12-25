@@ -463,6 +463,14 @@ local function onTrain(player: Player, kind: unknown)
 	end
 end
 
+-- The heart grows by one level, if the shards and the goods are there (INNER.md). No arguments.
+local function onGrowHeart(player: Player)
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.GrowHeart(state))
+	end
+end
+
 local function onPickGolem(player: Player, kind: unknown)
 	if not Validate.Key(kind, GolemConfig.Kinds) then
 		return
@@ -511,6 +519,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("Train", onTrain)
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
+	Remotes.OnServerEvent("GrowHeart", onGrowHeart)
 
 	Players.PlayerAdded:Connect(explainWait)
 	Players.PlayerRemoving:Connect(removePlayer)

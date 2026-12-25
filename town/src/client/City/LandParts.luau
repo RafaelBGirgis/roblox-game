@@ -36,7 +36,10 @@ local SHAPES: { [string]: Enum.PartType } =
 
 local function make(handle: Kit.Handle, spec: Kit.Spec): Kit.Item
 	local part: BasePart
-	if spec.Shape == "Wedge" then
+	local rock = Kit.Rock(spec.Shape)
+	if rock then
+		part = rock
+	elseif spec.Shape == "Wedge" then
 		part = Instance.new("WedgePart")
 	else
 		local plain = Instance.new("Part")

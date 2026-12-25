@@ -34,6 +34,14 @@ const shapes = {
 	Ellipsoid: new THREE.SphereGeometry(0.5, 24, 16),
 };
 
+const rocks = await fetch("/rocks.json");
+if (rocks.ok)
+	for (const [name, faces] of Object.entries(await rocks.json())) {
+		shapes[name] = new THREE.BufferGeometry();
+		shapes[name].setAttribute("position", new THREE.BufferAttribute(new Float32Array(faces.flat(2)), 3));
+		shapes[name].computeVertexNormals();
+	}
+
 window.show = (name, { night = false, inside = false, eye, look, fov = 40, width = 1200, height = 900, lamps = 6 }) => {
 	const scene = new THREE.Scene();
 	scene.background = new THREE.Color(night ? 0x101833 : 0xa8dcf4);
