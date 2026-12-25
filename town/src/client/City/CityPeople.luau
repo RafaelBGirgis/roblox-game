@@ -17,7 +17,6 @@ local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
-local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -316,8 +315,8 @@ end
 local WOOD, WHEEL = Color3.fromRGB(176, 120, 74), Color3.fromRGB(96, 62, 48)
 local WOOL, FACE = Color3.fromRGB(250, 246, 236), Color3.fromRGB(70, 58, 60)
 
--- Kingdoms are drawn on stages that come and go (HERO.md)
-local STAGED = GridConfig.Caverns or InsideConfig.Enabled
+-- Kingdoms are drawn on stages that come and go (HERO.md): never without caverns, see Inside.On
+local STAGED = GridConfig.Caverns
 
 local function newFigure(): PeopleFigure.Figure
 	return table.remove(spares) or PeopleFigure.New()

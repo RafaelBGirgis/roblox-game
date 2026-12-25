@@ -143,6 +143,7 @@ services.CollectionService = {
 local bound = {}
 services.RunService = {
 	RenderStepped = Stub.Signal(),
+	PreSimulation = Stub.Signal(),
 	BindToRenderStep = function(_, name, priority, fn)
 		bound[name] = { At = priority, Run = fn }
 	end,
@@ -406,6 +407,7 @@ local function frames(count)
 			entry.Run(1 / 30)
 		end
 		services.RunService.RenderStepped:Fire(1 / 30)
+		services.RunService.PreSimulation:Fire(1 / 30)
 	end
 	task.wait()
 end

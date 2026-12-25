@@ -20,7 +20,7 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
-local InsideConfig = require(Shared.Config.InsideConfig)
+local Inside = require(Shared.Inside)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -2549,7 +2549,7 @@ local function open(start: (() -> ())?): boolean
 	followed = if request then request.Id else nil
 	-- A hero plans where it stands
 	local hero = controllers.InsideController
-	grid = if InsideConfig.Enabled and hero then hero.Grid() or grid else grid
+	grid = if Inside.On() and hero then hero.Grid() or grid else grid
 	if start then
 		start()
 	else
@@ -2612,7 +2612,7 @@ end
 function CityController.GoInside()
 	-- The hero's game (HERO.md): the way in is a walk through the kingdom, and the same key leads out again
 	local hero = controllers.InsideController
-	if InsideConfig.Enabled and hero then
+	if Inside.On() and hero then
 		visited = true
 		if isOpen then
 			close(true)
@@ -3502,7 +3502,7 @@ end
 -- The first time the camera goes in by itself: the caves are what this game is about, and nobody should have to look for
 -- them. Who has dug already only gets the arrow on the HUD.
 local function welcome()
-	if InsideConfig.Enabled and controllers.InsideController then
+	if Inside.On() and controllers.InsideController then
 		return -- nobody is made a hero without asking
 	end
 	task.wait(CityUiConfig.ArriveSeconds)
@@ -3553,7 +3553,7 @@ function CityController:Start()
 	end)
 	controllers.TownStore.Event:Connect(onEvent)
 	local hero: any = controllers.InsideController
-	if InsideConfig.Enabled and hero then
+	if Inside.On() and hero then
 		-- Taken out of the golem while planning in a cavern
 		hero.Changed:Connect(function()
 			if isOpen and Act.isAway(grid, true) then

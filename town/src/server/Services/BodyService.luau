@@ -23,8 +23,10 @@ local Golem = require(ReplicatedStorage.Shared.Golem)
 local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
 local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local HeroLook = require(ReplicatedStorage.Shared.HeroLook)
+local Inside = require(ReplicatedStorage.Shared.Inside)
 local InsideConfig = require(ReplicatedStorage.Shared.Config.InsideConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
+local Meshes = require(ReplicatedStorage.Shared.Meshes)
 local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
@@ -47,6 +49,7 @@ type Body = {
 	Root: BasePart,
 	Hip: number, -- HipHeight at scale 1
 	Scale: number,
+	Worn: HeroLook.Worn?, -- what the body was before it became a hero's
 	-- movement
 	Steady: number, -- seconds of steady walking
 	Run: number, -- 0 walking .. 1 running
@@ -118,7 +121,9 @@ local function runSpeed(scale: number): number
 end
 
 local function standHeight(body: Body): number
-	return body.Hip * body.Scale + body.Root.Size.Y / 2
+	-- A hero stands on legs of its own (HeroLook)
+	local hip = if body.Worn then body.Humanoid.HipHeight else body.Hip * body.Scale
+	return hip + body.Root.Size.Y / 2
 end
 
 local function applySpeed(body: Body)
@@ -406,6 +411,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 		Root = root,
 		Hip = humanoid.HipHeight,
 		Scale = 1,
+		Worn = nil,
 		Steady = 0,
 		Run = 0,
 		Sitting = false,
@@ -995,36 +1001,27 @@ local function standIn(player: Player, seat: CFrame, scale: number): Model
 	return model
 end
 
--- The body as a hero is seen: skin and clothes in the hero's colours, and the kit
+-- The body as a hero is seen: the figure from Blender, or what stands in for it until the meshes are there
 local function showHero(body: Body)
 	local kind = golems[body.Player] or GolemConfig.Default
-	local character = body.Character
-	local colors = HeroLook.Colors(kind)
-	local own = character:FindFirstChildOfClass("BodyColors")
-	if own then
-		own:Destroy() -- or it would paint over the hero's
+	local worn = body.Worn or HeroLook.Begin(body.Character, body.Humanoid)
+	body.Worn = worn
+	local stood = standHeight(body)
+	HeroLook.Wear(worn, kind)
+	if body.Root.Anchored then
+		-- Held where it is: the feet stay there when the legs are others. A free body finds the ground by itself.
+		body.Root.CFrame += Vector3.new(0, standHeight(body) - stood, 0)
 	end
-	for _, part in character:GetChildren() do
-		local color = colors[part.Name]
-		if part:IsA("BasePart") and color then
-			part.Color = color
-			part.Material = Enum.Material.SmoothPlastic
-			part.Transparency = 0
-			for _, item in part:GetChildren() do
-				if item:IsA("Decal") then
-					item.Transparency = 0
-				end
-			end
-		end
-	end
-	HeroLook.Dress(character, kind)
-	character:SetAttribute("Hero", kind)
+	body.Character:SetAttribute("Hero", kind)
 end
 
 -- And as the body inside a golem is: not at all
 local function hideHero(body: Body)
 	local character = body.Character
-	HeroLook.Undress(character)
+	if body.Worn then
+		HeroLook.End(body.Worn)
+		body.Worn = nil
+	end
 	character:SetAttribute("Hero", nil)
 	for _, item in character:GetDescendants() do
 		if item:IsA("BasePart") or item:IsA("Decal") then
@@ -1222,6 +1219,16 @@ function BodyService:Start()
 				if (golems[player] or GolemConfig.Default) == kind then
 					dress(body)
 					moveDoors(body)
+				end
+			end
+		end)
+	end
+	if Inside.On() then
+		-- The hero's figure as well: whoever is inside by then changes on the spot
+		Meshes.When(HeroLook.Set, function()
+			for _, body in bodies do
+				if heroes[body.Player] then
+					showHero(body)
 				end
 			end
 		end)

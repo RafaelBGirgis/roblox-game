@@ -102,7 +102,7 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- Sit down to build, or stand up again. (sitting: boolean)
 	Sit = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
 
-	-- The hero inside the golem (HERO.md), behind InsideConfig.Enabled. No arguments: the golem sits down where it
+	-- The hero inside the golem (HERO.md), behind Inside.On(). No arguments: the golem sits down where it
 	-- stands and the player walks through the kingdom as its hero; back out again; "my ground is built, let go of me".
 	InsideEnter = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	InsideLeave = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
