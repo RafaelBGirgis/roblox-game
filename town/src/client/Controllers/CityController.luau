@@ -39,6 +39,7 @@ local CityMath = require(Ui.CityMath)
 local CityStrokes = require(Ui.CityStrokes)
 local CityWords = require(Ui.CityWords)
 local Feel = require(Ui.Feel)
+local PlayerList = require(Ui.PlayerList)
 local Screen = require(Ui.Screen)
 local Theme = require(Ui.Theme)
 local ViewMath = require(Ui.ViewMath)
@@ -1679,6 +1680,7 @@ local function setWalking(enabled: boolean)
 	pcall(function()
 		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Chat, enabled) -- it would sit on the cards
 	end)
+	PlayerList.Hide("City", not enabled) -- it would lie over Done
 end
 
 local function letGo()
