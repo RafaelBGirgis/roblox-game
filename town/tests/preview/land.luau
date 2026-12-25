@@ -119,6 +119,19 @@ local function scene(options)
 			DeckLand.Draw(b, view, level)
 			origin = CFrame.new(grid.Center)
 		end
+		if process.env.BREAK == id then
+			local n = {}
+			for _, spec in b.Specs do
+				local k = string.match(tostring(spec.Key), "^%a+") or "?"
+				n[k] = (n[k] or 0) + 1
+			end
+			local l = {}
+			for k, v in n do
+				table.insert(l, k .. "=" .. v)
+			end
+			table.sort(l)
+			print("BREAK", level, table.concat(l, " "))
+		end
 		local handle = Kit.Build(b, id, SCALE, (carrier.Rotation + carrier.Position / SCALE) * origin, nil)
 		Kit.SetNight(handle, options.Night == true)
 		counts.land += #handle.Items
@@ -200,6 +213,10 @@ local makers = {
 	moss = { Level = 3, Detail = "Full", Moss = true, Paved = true },
 	mossLow = { Level = 1, Detail = "Block", Moss = true },
 	hills = { Level = 4, Detail = "Full", Moss = true, Bare = true, Paved = true },
+	hills3 = { Level = 3, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills2 = { Level = 2, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills1 = { Level = 1, Detail = "Simple", Moss = true, Bare = true, Paved = true },
+	hills0 = { Level = 0, Detail = "Simple", Moss = true, Bare = true, Paved = true },
 	full = { Level = 4, Detail = "Full", Paved = true },
 	night = { Level = 4, Detail = "Full", Paved = true, Night = true },
 	medium = { Level = 2, Detail = "Simple" },

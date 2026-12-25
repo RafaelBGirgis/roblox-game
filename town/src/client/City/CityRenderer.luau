@@ -345,6 +345,12 @@ local function readSpots(town: Town, id: GridId): string
 	return spots
 end
 
+-- Whether the golem's shell is a sculpture: it brings its own rock under the decks (DeckLand)
+local function sculpted(town: Town): boolean
+	local shell = town.Host:FindFirstChild(Golem.Folder)
+	return shell ~= nil and shell:GetAttribute(Golem.Sculpted) == true
+end
+
 local function viewOf(town: Town, id: GridId): (Land.View, string)
 	local state = town.State
 	local land = state.Land[id]
@@ -359,13 +365,14 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
+		Sculpted = sculpted(town),
 	}
-	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{InnerLand.Sign(view)}`
+	return view, `{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
 local function newJob(town: Town, view: Land.View, look: string, level: number): Job
-	local key = `{level}{view.Golem}{view.Paved}`
+	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}`
 	local known = town.Memos[view.Id]
 	if known == nil or known.Key ~= key then
 		known = { Key = key, Memo = Land.Memo() }

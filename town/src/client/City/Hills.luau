@@ -451,9 +451,9 @@ function Hills.Peak(id: GridId, memo: Land.Memo?): Peak?
 	return peak
 end
 
--- The body of a mountain: rock in terraces with meadow on them, the same whatever is built. From far away domes.
--- `free` says whether nothing is built or painted on a cell: there banks of grass slant down from a terrace, rock cuts
--- off its corners and rubble lies at its foot.
+-- The body of a mountain: low green steps, each one or a few slabs of meadow whose sides are the risers. The same
+-- whatever is built. From far away domes. `free` says whether nothing is built or painted on a cell: there banks of
+-- grass slant down from a step, so that it reads as a slope, meadow fills its corners and here and there rock shows.
 function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Memo?, free: (cell: number) -> boolean)
 	local peak = Hills.Peak(id, memo)
 	if peak == nil then
@@ -467,13 +467,21 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 		return (row - (rows + 1) / 2) * CELL
 	end
 	local function rock(seed: number): Color3
-		local dice = Kit.Hash(seed)
-		return if dice > 0.82
-			then LAND.Earth:Lerp(LAND.Rock, 0.45)
-			else LAND.Rock:Lerp(LAND.RockDark, between(seed + 1, 0, 0.75))
+		return LAND.Rock:Lerp(LAND.RockDark, between(seed + 1, 0.1, 0.7)):Lerp(LAND.Moss, MOUNTAIN.RockMoss)
 	end
+	-- Darker towards the foot, and every other step a shade apart
 	local function meadow(t: number): Color3
-		return LAND.Grass:Lerp(LAND.Moss, math.max(0, peak.Tiers - t) * MOUNTAIN.Darker)
+		return LAND.Grass:Lerp(
+			LAND.Moss,
+			math.max(0, peak.Tiers - t) * MOUNTAIN.Darker + (if t % 2 == 0 then MOUNTAIN.Shade else 0)
+		)
+	end
+	local function bank(seed: number, t: number): Color3
+		local dice = Kit.Hash(seed)
+		return if dice > 0.66
+			then meadow(t)
+			elseif dice > 0.33 then meadow(t - 1)
+			else meadow(t):Lerp(LAND.GrassLight, 0.3)
 	end
 	if not Land.Again(b, memo, "Mbody", "") then
 		for t = 1, peak.Tiers do
@@ -484,7 +492,7 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 					continue
 				end
 				local box = peak.Boxes[t]
-				local base = (if t > 1 and t == peak.Tiers then peak.Up[t - 2] else low) - 0.02
+				local base = (if t > 1 then peak.Up[t - 2] else low) - 0.02
 				local tall = (high - base)
 					/ math.sqrt(1 - (if t == peak.Tiers then MOUNTAIN.Far[2] else MOUNTAIN.Far[1]) ^ 2)
 				b:Blob(
@@ -497,86 +505,26 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 				)
 				continue
 			end
-			for index, rect in peak.Covers[t] do
-				local w, d = (rect.C2 - rect.C1 + 1) * CELL, (rect.R2 - rect.R1 + 1) * CELL
-				local x, z = (px(rect.C1) + px(rect.C2)) / 2, (pz(rect.R1) + pz(rect.R2)) / 2
-				if level < 2 then
-					b:Block(w, high - low + 0.01, d, CFrame.new(x, (high + low - 0.01) / 2, z), meadow(t), ON)
-					continue
-				end
-				local cap = MOUNTAIN.Cap
+			for _, rect in peak.Covers[t] do
 				b:Block(
-					w,
-					high - low + 0.01 - cap * 0.5,
-					d,
-					CFrame.new(x, (high + low - 0.01 - cap * 0.5) / 2, z),
-					rock(t * 97 + index * 13),
-					ON
-				)
-				b:Block(
-					w + MOUNTAIN.CapOver * 2,
-					cap,
-					d + MOUNTAIN.CapOver * 2,
-					CFrame.new(x, high - cap / 2, z),
+					(rect.C2 - rect.C1 + 1) * CELL,
+					high - low + 0.01,
+					(rect.R2 - rect.R1 + 1) * CELL,
+					CFrame.new(
+						(px(rect.C1) + px(rect.C2)) / 2,
+						(high + low - 0.01) / 2,
+						(pz(rect.R1) + pz(rect.R2)) / 2
+					),
 					meadow(t),
 					ON
 				)
 			end
 		end
 	end
-	if level < 3 then
+	if level < 2 then
 		return
 	end
-	-- On the risers themselves: crags, and meadow that rolls over the edge
-	if not Land.Again(b, memo, "Mface", "") then
-		for _, chunk in peak.Chunks do
-			local low, high = peak.Up[chunk.Tier - 1], peak.Up[chunk.Tier]
-			local alongX = chunk.Side % 2 == 1
-			local ox, oz = OUT_X[chunk.Side], OUT_Z[chunk.Side]
-			local middle = (chunk.A + chunk.B) / 2
-			local x = if alongX then px(middle) else px(chunk.Line) + ox * CELL / 2
-			local z = if alongX then pz(chunk.Line) + oz * CELL / 2 else pz(middle)
-			-- On the riser: Z points into the mountain
-			local face = CFrame.new(x, 0, z) * CFrame.Angles(0, math.atan2(ox, oz), 0)
-			local long = (chunk.B - chunk.A + 1) * CELL
-			local seed = chunk.Seed
-			if Kit.Hash(seed + 3) > MOUNTAIN.Lips[level - 2] then
-				b:Blob(
-					long * between(seed + 4, 0.8, 1.25),
-					between(seed + 5, 0.04, 0.07),
-					MOUNTAIN.LipOut * 2 + 0.03,
-					face * CFrame.new(between(seed + 6, -0.3, 0.3) * CELL, high - 0.016, 0.004),
-					if Kit.Hash(seed + 7) > 0.6 then LAND.Grass:Lerp(LAND.Moss, 0.45) else meadow(chunk.Tier),
-					ON
-				)
-			end
-			if
-				Kit.Hash(seed + 11) > MOUNTAIN.Crags[level - 2]
-				and Kit.Hash(seed + 1) >= MOUNTAIN.Banks[level - 2] * 0.6
-			then
-				local size = between(seed + 12, MOUNTAIN.CragSize[1], MOUNTAIN.CragSize[2])
-				b:Block(
-					size * between(seed + 13, 1.1, 1.8),
-					math.min(high - low - 0.02, size * between(seed + 14, 0.9, 1.6)),
-					size * 0.6,
-					face
-						* CFrame.new(
-							between(seed + 15, -0.35, 0.35) * long,
-							low + (high - low) * between(seed + 16, 0.3, 0.6),
-							0.006
-						)
-						* CFrame.Angles(
-							math.rad(between(seed + 17, -9, 9)),
-							math.rad(between(seed + 18, -22, 22)),
-							math.rad(between(seed + 19, -14, 14))
-						),
-					rock(seed + 20),
-					ON
-				)
-			end
-		end
-	end
-	-- At their foot, where the ground is free
+	-- At the foot of the risers, where the ground is free
 	local flags: { string } = {}
 	for index, chunk in peak.Chunks do
 		local open = true
@@ -596,26 +544,28 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 	if Land.Phase(b, memo, "Mfoot", table.concat(flags)) then
 		return
 	end
+	local share = MOUNTAIN.Banks[level - 1]
 	for index, chunk in peak.Chunks do
 		local seed = chunk.Seed
-		local banked = Kit.Hash(seed + 1) < MOUNTAIN.Banks[level - 2]
-		if flags[index] == "0" or not (banked or (level >= 4 and Kit.Hash(seed + 2) > MOUNTAIN.Rubble)) then
+		local dice = Kit.Hash(seed + 1)
+		if flags[index] == "0" or dice >= share + MOUNTAIN.Crags[level - 1] then
 			continue
 		end
-		if Land.Again(b, memo, `Mc{chunk.Tier}.{chunk.Side}.{chunk.Cells[1]}`, "") then
+		if Land.Again(b, memo, `Mc{chunk.Tier}.{chunk.Side}.{chunk.Cells[1]}`, flags[index]) then
 			continue
 		end
 		local low, high = peak.Up[chunk.Tier - 1], peak.Up[chunk.Tier]
 		local alongX = chunk.Side % 2 == 1
 		local ox, oz = OUT_X[chunk.Side], OUT_Z[chunk.Side]
 		local middle = (chunk.A + chunk.B) / 2
+		-- On the riser: Z points into the mountain
 		local face = CFrame.new(
 			if alongX then px(middle) else px(chunk.Line) + ox * CELL / 2,
 			0,
 			if alongX then pz(chunk.Line) + oz * CELL / 2 else pz(middle)
 		) * CFrame.Angles(0, math.atan2(ox, oz), 0)
 		local long = (chunk.B - chunk.A + 1) * CELL
-		if banked then
+		if dice < share then
 			local reach = if flags[index] == "2" then MOUNTAIN.BankFar else MOUNTAIN.BankDeep
 			local deep = between(seed + 21, reach[1], reach[2]) * CELL
 			local tall = (high - low) * between(seed + 22, MOUNTAIN.BankHigh[1], MOUNTAIN.BankHigh[2])
@@ -624,42 +574,43 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 				tall,
 				deep,
 				face * CFrame.new(0, low + tall / 2 - 0.002, -deep / 2 + 0.002),
-				if Kit.Hash(seed + 23) > 0.5 then meadow(chunk.Tier) else LAND.Grass:Lerp(LAND.Moss, 0.4),
+				bank(seed + 23, chunk.Tier),
 				ON
 			)
-			if level >= 4 and Kit.Hash(seed + 24) > 0.7 then
+			if level >= 3 and Kit.Hash(seed + 3) > MOUNTAIN.Lips[level - 2] then
+				-- Meadow that rolls over the brim
 				b:Blob(
-					0.06,
-					0.045,
-					0.055,
-					face * CFrame.new(between(seed + 25, -0.3, 0.3) * long, low + tall * 0.5, -deep * 0.5),
-					if Kit.Hash(seed + 26) > 0.5 then LAND.Leaf else LAND.LeafLight,
+					long * between(seed + 4, 0.8, 1.1),
+					between(seed + 5, 0.03, 0.05),
+					MOUNTAIN.LipOut * 2 + 0.03,
+					face * CFrame.new(0, high - 0.012, 0.004),
+					meadow(chunk.Tier),
 					ON
 				)
 			end
 		else
-			for i = 1, 1 do
-				local size = between(seed + 30 + i, 0.028, 0.05)
-				b:Block(
-					size * 1.3,
-					size,
-					size,
-					face
-						* CFrame.new(
-							between(seed + 32 + i, -0.4, 0.4) * long,
-							low + size * 0.25,
-							-size * (0.4 + i * 0.5)
-						)
-						* CFrame.Angles(between(seed + 34 + i, -0.4, 0.4), between(seed + 36 + i, -1.5, 1.5), 0.2),
-					rock(seed + 38 + i),
-					ON
-				)
-			end
+			-- An outcrop that leans against the step
+			local size = math.min(long * 0.8, between(seed + 12, MOUNTAIN.CragSize[1], MOUNTAIN.CragSize[2]))
+			b:Block(
+				size * between(seed + 13, 1.1, 1.6),
+				(high - low) * between(seed + 14, 0.7, 1.1),
+				size * 0.7,
+				face
+					* CFrame.new(between(seed + 15, -0.25, 0.25) * (long - size), low + (high - low) * 0.4, -size * 0.2)
+					* CFrame.Angles(
+						math.rad(between(seed + 17, -22, -8)),
+						math.rad(between(seed + 18, -18, 18)),
+						math.rad(between(seed + 19, -10, 10))
+					),
+				rock(seed + 20),
+				ON
+			)
 		end
 	end
+	local every = MOUNTAIN.Notches[level - 1]
 	for index, one in peak.Cuts do
 		local cut = one.Cut
-		if flags[#peak.Chunks + index] == "0" or index % (if level < 4 then 3 else 2) ~= 0 then
+		if flags[#peak.Chunks + index] == "0" or index % every ~= 0 then
 			continue
 		end
 		if Land.Again(b, memo, `Mn{one.Tier}.{one.Cell}.{cut.X}.{cut.Z}`, "") then
@@ -681,7 +632,7 @@ function Hills.Mountain(b: Kit.Sketch, id: GridId, level: number, memo: Land.Mem
 				45 * cut.X * cut.Z,
 				0
 			) * CFrame.new(0, 0, -cut.Z * leg / math.sqrt(2) / 2),
-			if Kit.Hash(seed + 2) > 0.7 then LAND.Grass:Lerp(LAND.Moss, 0.5) else rock(seed + 3),
+			bank(seed + 2, one.Tier),
 			ON
 		)
 	end
