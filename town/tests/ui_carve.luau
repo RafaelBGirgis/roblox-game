@@ -120,6 +120,20 @@ local heart = GridConfig.Heart
 local X, Y = (heart.Left + heart.Right) / 2, heart.Bottom - 1
 local FAR = Vector2.new(X, Y - 9)
 
+-- What was wrong with one stroke is not said about the next
+do
+	local own = game(KingdomSim.new(1, "Ann"), 0.2)
+	local state = own.Truth
+	own.Carve.Begin("Chest", "Raise", 1)
+	own.Carve.To(FAR, state) -- rock: there is nothing over it to raise
+	local _, wrong = own.Carve.Count()
+	check(wrong ~= nil, "a stroke says why it does nothing")
+	local _, reason = own.Carve.End(state)
+	check(reason ~= nil, "at its end as well")
+	local cells, after = own.Carve.Count()
+	check(cells == 0 and after == nil, `and then it is forgotten: {after}`)
+end
+
 -- A stroke is there at once, in the server's own shape
 do
 	local own = game(KingdomSim.new(1, "Ann"), 0.2)

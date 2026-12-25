@@ -440,6 +440,7 @@ function CityCarve.new(actions: Actions)
 			table.insert(undo, stroke)
 			actions.Kept(stroke)
 		end
+		count, reason = 0, nil -- said: the next look is at a brush that has done nothing yet
 		actions.Show(stroke.Grid, filled)
 		return math.ceil(nooks / 4), why, Carve.CellsOf(stroke.Grid, dig)
 	end
@@ -447,7 +448,7 @@ function CityCarve.new(actions: Actions)
 	-- Drops a stroke that was never meant, such as the first finger of a pinch.
 	function carve.Cancel()
 		local stroke = current
-		current, line, tail, drawn, count = nil, {}, nil, nothing(), 0
+		current, line, tail, drawn, count, reason = nil, {}, nil, nothing(), 0, nil
 		if stroke == nil then
 			return
 		end

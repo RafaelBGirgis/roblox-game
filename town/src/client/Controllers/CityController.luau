@@ -421,30 +421,47 @@ local function pointOn(point: Vector2, inside: boolean): Vector2?
 	)
 end
 
--- The same for the round brush in a cavern: on the top of the rock where rock is, which hides the floor behind it.
+-- The same for the round brush in a cavern: what the player sees there, the top of the rock, a wall of it or the floor.
 function Act.freeOn(point: Vector2): Vector2?
 	local state = mine()
 	local from, along = Act.rayAt(point)
-	if state == nil or from == nil or along.Y > -0.03 then
-		return pointOn(point, false)
+	if state == nil or from == nil or along.Y > -0.03 or tool == "Raise" then
+		return pointOn(point, false) -- a ceiling is raised over a floor: rock before it is only in the way
 	end
-	local far = (CavernStyle.WallHigh * GridConfig.Cell - from.Y) / along.Y
+	local far = ((CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell - from.Y) / along.Y
 	local top =
 		CityMath.Hit(grid, Vector3.new(from.X + along.X * far, 1, from.Z + along.Z * far), -Vector3.yAxis, false)
 	local rock = Carve.Rock(grid, state.Land[grid])
 	local nook = if top then Carve.NookAt(grid, top.X, top.Y) else nil
-	return if nook and Carve.LevelAt(rock, nook) == 0 then top else pointOn(point, false)
+	if nook and Carve.LevelAt(rock, nook) == 0 then
+		return top
+	end
+	-- Over open ground: down to the floor, or to the wall that stands before it
+	local floor = pointOn(point, false)
+	if top and floor then
+		local steps = math.ceil((floor - top).Magnitude * 4)
+		for step = 1, steps - 1 do
+			local place = top:Lerp(floor, step / steps)
+			local on = Carve.NookAt(grid, place.X, place.Y)
+			if on and Carve.LevelAt(rock, on) == 0 then
+				return place
+			end
+		end
+	end
+	return floor
 end
 
 -- Where a place of a cavern, in cells from its corner, is on the screen: on the rock's top or on the floor.
-function Act.freeSeen(place: Vector2, state: State): Vector2?
+-- `like`: as high as that place is, so that the rim of a brush over a wall stays one ring.
+function Act.freeSeen(place: Vector2, state: State, like: Vector2?): Vector2?
 	local info = GridConfig.Grids[grid]
-	local nook = Carve.NookAt(grid, place.X, place.Y)
-	local rock = nook == nil or Carve.LevelAt(Carve.Rock(grid, state.Land[grid]), nook) == 0
+	local level = like or place
+	local nook = Carve.NookAt(grid, level.X, level.Y)
+	local rock = tool ~= "Raise" and (nook == nil or Carve.LevelAt(Carve.Rock(grid, state.Land[grid]), nook) == 0)
 	return Draw.project(
 		Vector3.new(
 			(place.X - info.Columns / 2) * GridConfig.Cell,
-			if rock then CavernStyle.WallHigh * GridConfig.Cell else 0,
+			if rock then (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell else 0,
 			(place.Y - info.Rows / 2) * GridConfig.Cell
 		)
 	)
@@ -525,7 +542,7 @@ local function middleOf(cell: number): Vector2?
 	if isCave(grid) then
 		place = Vector3.new(place.X, place.Y + GridConfig.Cell / 2, CityMath.Front(grid))
 	elseif Carve.Is(grid) and not isOpenAt(cell) then
-		place += Vector3.yAxis * CavernStyle.WallHigh * GridConfig.Cell -- the top of the rock, which is what is seen
+		place += Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell -- the top of the rock, which is what is seen
 	end
 	return project(place)
 end
@@ -2439,7 +2456,7 @@ function Draw.free(at: Pointer?)
 		for index = 1, config.Rim do
 			local angle = index / config.Rim * math.pi * 2
 			local rim = place + Vector2.new(math.cos(angle), math.sin(angle)) * radius
-			Draw.dot(Act.freeSeen(rim, state), 7, Theme.Honey, 0.05)
+			Draw.dot(Act.freeSeen(rim, state, place), 7, Theme.Honey, 0.05)
 		end
 	end
 end

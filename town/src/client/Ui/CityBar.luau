@@ -642,8 +642,12 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		stop.Root.Position = UDim2.fromOffset(x, h - 6 - KEY)
 		stop.Root.Size = UDim2.fromOffset(60, KEY)
 		local textW = (if two then w - 12 else w - 12 - keysW - 6) - 47
+		-- What is wrong may need two lines on an upright phone: then it has the title's too
+		local long = info.Problem ~= nil and Pieces.Width(info.Problem, 12) > textW
+		paintTitle.Visible = not long
 		paintTitle.Size = UDim2.fromOffset(textW, 18)
-		paintNow.Size = UDim2.fromOffset(textW, 20)
+		paintNow.Position = UDim2.fromOffset(53, if long then 8 else 26)
+		paintNow.Size = UDim2.fromOffset(textW, if long then 38 else 20)
 		local sign = `{info.Now} {info.Problem} {info.Tool} {textW}`
 		for _, part in info.Cost do
 			sign ..= `{part.Good}{math.ceil(part.Amount)}/{math.floor(part.Have)}`
@@ -658,6 +662,8 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Name = "Problem",
 				Text = info.Problem,
 				TextSize = 12,
+				TextWrapped = long,
+				LineHeight = 0.95,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextColor3 = Pieces.Bad,
 				Size = UDim2.fromScale(1, 1),

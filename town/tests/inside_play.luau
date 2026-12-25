@@ -650,7 +650,7 @@ local function play()
 		local mine = Store.Get(1)
 		local _, _, _, rock = Grid.FindRoom(mine, "Chest", "House")
 		check(rock ~= nil and #rock > 0, "a first house needs some rock dug")
-		local top = Vector3.yAxis * CavernStyle.WallHigh * GridConfig.Cell * Body.Scale(stage)
+		local top = Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell * Body.Scale(stage)
 		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]) + top)
 		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]) + top)
 		local finger = {
@@ -683,6 +683,32 @@ local function play()
 			end
 			check(under[rock[1]] and under[rock[#rock]], "just where the finger was on the rock's top")
 		end
+
+		-- On the face of a wall behind open floor it is that wall, not the floor that lies hidden behind it
+		clock += 5
+		local columns = GridConfig.Grids.Chest.Columns
+		local away = if camera.CFrame.LookVector.Z > 0 then columns else -columns
+		local cells = mine.Land.Chest.Cells
+		local wall = Grid.Cell("Chest", GridConfig.Heart.Left, GridConfig.Heart.Bottom)
+		while Grid.IsDug(cells, wall) do
+			wall += away
+		end
+		local face = Inside.Place("Chest", wall):Lerp(Inside.Place("Chest", wall - away), 0.45)
+		local seen = camera:WorldToScreenPoint(origin + face + top * 0.4)
+		calls = {}
+		finger.Position = Vector3.new(seen.X, seen.Y, 0)
+		finger.UserInputState = Enum.UserInputState.Begin
+		input.InputBegan:Fire(finger, false)
+		frames(2)
+		finger.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(finger, false)
+		frames(20)
+		sent = last("Carve")
+		local near = sent and Vector2.new((wall - 1) % columns + 0.5, (wall - 1) // columns + 0.5)
+		check(
+			sent ~= nil and (sent[3][1] - near).Magnitude < 1,
+			`a tap on a wall digs that wall: {sent and sent[3][1]}, {near}`
+		)
 	end
 	clock += 5
 	City.Toggle()

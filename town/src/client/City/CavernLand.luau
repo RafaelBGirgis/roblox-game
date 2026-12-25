@@ -1922,13 +1922,31 @@ local function ring(
 	most: number,
 	dull: boolean?
 ): number
-	local used = 0
+	-- Every place that is marked has its line: where there are too many strokes for that, all are drawn a little coarser
+	local closed: { { Vector2 } } = {}
 	for index, line in lines do
 		local points = table.clone(line)
 		table.insert(points, line[1])
-		local cuts = CavernLines.Cuts(points, CavernStyle.Mark.Bend)
-		if used + #cuts - 1 > most then
+		closed[index] = points
+	end
+	local bend = CavernStyle.Mark.Bend
+	local all: { { number } } = {}
+	for _ = 1, CavernStyle.Mark.Coarser do
+		local count = 0
+		for index, points in closed do
+			all[index] = CavernLines.Cuts(points, bend)
+			count += #all[index] - 1
+		end
+		if count <= most then
 			break
+		end
+		bend *= 1.7
+	end
+	local used = 0
+	for index, points in closed do
+		local cuts = all[index]
+		if used + #cuts - 1 > most then
+			continue
 		end
 		b.Key = `{key}{index}`
 		for i = 1, #cuts - 1 do
