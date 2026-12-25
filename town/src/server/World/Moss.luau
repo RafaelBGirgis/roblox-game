@@ -36,6 +36,7 @@ function Moss.Build(parent: Instance): Model
 	local scale = Moss.Scale
 	local model = Instance.new("Model")
 	model.Name = WorldConfig.OldMoss.Name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	local at = WorldConfig.OldMoss.Position
 	-- He looks at the place where new giants wake up.
 	local base = CFrame.lookAt(at, Vector3.new(0, at.Y, 0))

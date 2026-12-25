@@ -43,7 +43,6 @@ local function moveClouds(seconds: number)
 		clouds[index] = Weather.CloudAt(index, seconds)
 	end
 	workspace:SetAttribute("WeatherClock", seconds)
-	workspace:SetAttribute("RainCloudPosition", clouds[1])
 end
 
 local function applySky()

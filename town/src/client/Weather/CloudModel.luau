@@ -15,6 +15,7 @@ local DARK = Color3.fromRGB(122, 140, 172)
 function CloudModel.Build(parent: Instance): { CloudPart }
 	local radius = WorldConfig.RainValley.CloudRadius
 	local list: { CloudPart } = {}
+	local puff = radius / 55 -- the sizes below are for a cloud of that radius
 	local function add(shape: Enum.PartType, size: Vector3, offset: CFrame, color: Color3, transparency: number)
 		local part = Instance.new("Part")
 		part.Name = "Cloud"
@@ -36,8 +37,8 @@ function CloudModel.Build(parent: Instance): { CloudPart }
 		local size = 34 + (index * 5) % 11
 		add(
 			Enum.PartType.Ball,
-			Vector3.one * size,
-			CFrame.new(math.cos(angle) * radius * 0.7, 9, math.sin(angle) * radius * 0.7),
+			Vector3.one * size * puff,
+			CFrame.new(math.cos(angle) * radius * 0.7, 9 * puff, math.sin(angle) * radius * 0.7),
 			DARK:Lerp(LIGHT, 0.35 + (index % 3) * 0.12),
 			0
 		)
@@ -46,13 +47,13 @@ function CloudModel.Build(parent: Instance): { CloudPart }
 		local angle = index * math.pi / 2 + 0.4
 		add(
 			Enum.PartType.Ball,
-			Vector3.one * (46 + index * 3),
-			CFrame.new(math.cos(angle) * radius * 0.36, 20, math.sin(angle) * radius * 0.36),
+			Vector3.one * (46 + index * 3) * puff,
+			CFrame.new(math.cos(angle) * radius * 0.36, 20 * puff, math.sin(angle) * radius * 0.36),
 			LIGHT:Lerp(DARK, (index % 2) * 0.18),
 			0
 		)
 	end
-	add(Enum.PartType.Ball, Vector3.one * 44, CFrame.new(4, 34, -3), LIGHT, 0)
+	add(Enum.PartType.Ball, Vector3.one * 44 * puff, CFrame.new(4, 34 * puff, -3), LIGHT, 0)
 	add(
 		Enum.PartType.Cylinder,
 		Vector3.new(8, radius * 1.7, radius * 1.7),

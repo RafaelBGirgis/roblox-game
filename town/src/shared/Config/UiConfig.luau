@@ -63,6 +63,7 @@ local UiConfig = {
 	CameraSpeed = 6, -- higher catches up sooner
 	-- Scenery in front of the body fades away
 	ClearView = {
+		Reach = 320, -- scenery further than this from the body is never in the way
 		Keep = { "Ground", "BattleIsle" }, -- parts of the island that always stay
 		LookSeconds = 0.15,
 		FadeSeconds = 0.25,
