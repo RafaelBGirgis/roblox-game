@@ -10,6 +10,18 @@ local MeshConfig = {
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
+		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
+		CityHomes = { Order = 3 },
+		CityProps = { Order = 3 },
+		CityWalls = { Order = 3, Lazy = true },
+		CityRaw = { Order = 4 },
+		CityWorkshops = { Order = 4 },
+		CityServices = { Order = 4 },
+		CitySmall = { Order = 4 },
+		CityPeople = { Order = 4 },
+		CityDefence = { Order = 5 },
+		CityKingdom = { Order = 5 },
+		CityHero = { Order = 6, Lazy = true },
 		-- The mine (DeepConfig.Sets): its rock, lift and camp when the first player goes down, a level when one gets there
 		DeepCave = { Order = 3, Lazy = true },
 		DeepShared = { Order = 3, Lazy = true },

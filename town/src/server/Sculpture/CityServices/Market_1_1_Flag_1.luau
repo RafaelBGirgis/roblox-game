@@ -1,0 +1,3 @@
+--!strict
+-- Written by art/pack.py
+return "EgAAAAgAAAAfhSs/eBSuPoCbxDz/////AADjfABhRnwAAIeHAADjfACoeNYAAIeH///jfACoeNb////////jfABsTYoAAIeHAADfhQCoeNb//wAAAADfhQCoeNb//wAA///fhQCoeNYAAIeH///fhQCoeNb//wAAAAB/AACoeNb/////AAB/AACoeNb///////9/AACHYaz//wAA//9/AABzUpL//wAAAAAAAIGoeNYAAIeHAAAAAIGoeNb/////AAAAAIGoeNb//wAA//8AAH+oeNb///////8AAH+oeNYAAIeH//8AAH+oeNYAAAEAAgAAAAIAAwAEAAUABgAEAAYABwAIAAkACgAIAAoACwAMAA0ADgAPABAAEQA="

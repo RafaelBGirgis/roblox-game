@@ -192,6 +192,34 @@ local CityPeopleConfig = {
 	GraphsPerFrame = 1, -- districts whose ways are worked out anew
 	GraphSeconds = 0.7, -- and none more often than this, however fast they dig
 
+	-- Who is who among the figures from Blender (CityMeshes/People): <kind>_<level>_, then one of so many variants
+	Figures = {
+		Settlers = { Kind = "Settler_1_", Grown = 2, Child = 3 },
+		Crafters = { Kind = "Crafter_1_", Grown = 2, Child = 3 },
+		Guildfolk = { Kind = "Guildfolk_1_", Grown = 2, Child = 3 },
+		Courtiers = { Kind = "Courtier_1_", Grown = 2, Child = 3 },
+		Traveller = { Kind = "Carrier_1_", Grown = 3, Child = 3 },
+		Sheep = { Kind = "Sheep_1_", Grown = 3, Child = 3 },
+	} :: { [string]: { Kind: string, Grown: number, Child: number } },
+	-- Soldiers are armed better as their people rise
+	SoldierFigures = {
+		Settlers = "Soldier_1_1",
+		Crafters = "Soldier_3_1",
+		Guildfolk = "Soldier_5_1",
+		Courtiers = "Soldier_5_1",
+	} :: { [string]: string },
+	-- Named people by their hat
+	ResidentFigures = {
+		Wide = "Settlers",
+		Cap = "Crafters",
+		Hood = "Crafters",
+		Flower = "Settlers",
+		Tall = "Guildfolk",
+		Crown = "Courtiers",
+	} :: { [string]: string },
+	CoatTint = 0.16, -- how much of a coat's own colour lies over the painted figure
+	ResidentTint = 0.26,
+
 	-- A body, in units: a cottage is 0.14 high, a cell 0.046, and a tunnel may be one cell high
 	Height = 0.04,
 	Skins = { rgb(255, 219, 186), rgb(234, 186, 142), rgb(190, 132, 92), rgb(128, 86, 62), rgb(248, 204, 160) },

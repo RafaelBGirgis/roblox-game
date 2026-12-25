@@ -1,0 +1,3 @@
+# Written by art/city/build.py, never by hand
+src/shared/Config/CityMeshes/*.luau
+!src/shared/Config/CityMeshes/Types.luau

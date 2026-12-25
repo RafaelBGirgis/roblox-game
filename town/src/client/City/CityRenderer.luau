@@ -719,7 +719,8 @@ local function lookOf(building: Building, detail: Detail.Name): string
 		then StyleConfig.BuildStages
 		else math.floor(building.Progress * StyleConfig.BuildStages)
 	local broken = building.Health < TownConfig.BrokenBelow
-	return `{building.Kind}{building.Level}|{detail}|{stage}|{broken}|{building.Grid}{building.Plot}.{building.Turn}`
+	local meshed = Models.Stamp(building.Kind, detail) -- changes when the kind's meshes arrive, so it is built again
+	return `{building.Kind}{building.Level}|{detail}|{stage}|{broken}|{building.Grid}{building.Plot}.{building.Turn}|{meshed}`
 end
 
 -- From the carrying part's centre to a building's ground, in body units
@@ -1493,6 +1494,11 @@ function CityRenderer.Start(folder: Instance)
 	assert(root == nil, "CityRenderer has been started already")
 	root = folder
 	RunService.RenderStepped:Connect(CityRenderer.Step)
+	Models.Arrived(function()
+		for _, town in towns do
+			town.Dirty, town.Restock = true, true
+		end
+	end)
 end
 
 local function copied(state: KingdomState): KingdomState

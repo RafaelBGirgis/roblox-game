@@ -215,22 +215,22 @@ def torso(f, d):
     f.join(f.ell((0, 0.35, 0.3), (1.2, 1.0, 0.75)), 0.2)
     f.join(f.ell((0, -0.92, -0.35), (1.16, 0.42, 0.95)), 0.2)  # belly
     for s in (-1, 1):
-        # A table under the town on the shoulder, and a mountain's flank beside and behind it
-        f.join(f.box((s * 1.5, 1.14, -0.05), (1.75, 0.34, 1.98), 0.12), 0.16)
-        f.join(f.ell((s * 2.28, 0.98, 0.0), (0.44, 0.44, 0.98)), 0.2)
-        f.join(f.ell((s * 1.6, 0.85, 0.86), (0.85, 0.5, 0.42)), 0.2)
+        # The ground of the town on the shoulder, on a round shoulder that goes over into the arm: no wider than the arm
+        f.join(f.box((s * 1.45, 1.08, 0), (1.46, 0.46, 1.66), 0.22), 0.16)
+        f.join(f.ell((s * 1.72, 0.72, 0.0), (0.7, 0.62, 0.86)), 0.2)
+        f.join(f.ell((s * 1.35, 0.8, 0.6), (0.7, 0.5, 0.36)), 0.2)
         f.join(f.ell((s * 1.0, 0.6, -0.9), (0.3, 0.6, 0.3)), 0.15)
         f.join(f.ell((s * 1.02, -0.4, -0.95), (0.26, 0.5, 0.26)), 0.15)
     f.join(f.ell((0, 1.0, -0.9), (1.0, 0.2, 0.26)), 0.15)  # collar
     for s in (-1, 1):  # boulders that the mountains on the shoulders stand on
         for at, r in (
-            ((2.36, 1.0, 0.4), (0.46, 0.3, 0.6)),
-            ((2.36, 1.0, -0.5), (0.44, 0.28, 0.5)),
-            ((1.8, 1.0, 0.95), (0.6, 0.28, 0.4)),
-            ((1.7, 1.0, -0.88), (0.6, 0.26, 0.34)),
+            ((2.06, 0.84, 0.34), (0.36, 0.36, 0.46)),
+            ((2.06, 0.84, -0.38), (0.35, 0.34, 0.42)),
+            ((1.62, 0.86, 0.68), (0.5, 0.34, 0.3)),
+            ((1.55, 0.86, -0.68), (0.5, 0.32, 0.3)),
         ):
             f.join(f.ell((s * at[0], at[1], at[2]), r), 0.2)
-        fall(f, (s * 1.44, 0), (0.69, 0.78), 1.28)
+        fall(f, (s * 1.44, 0), (0.69, 0.78), 1.28, 1.1)
     f.join(f.ell((0, -0.98, -1.05), (0.95, 0.2, 0.28)), 0.15)
     # The back goes down in three steps
     f.join(f.box((0, 0.1, 0.62), (2.1, 0.94, 0.95), 0.14), 0.12)
@@ -254,35 +254,36 @@ def lower_torso(f, d):
 
 
 def upper_arm(f, d, s):
-    f.join(f.ell((s * 1.78, 0.62, 0.0), (0.5, 0.42, 0.48)), 0.02)
-    f.join(f.cap((s * 1.78, 0.6, 0), (s * 1.8, 0.12, 0), 0.46, 0.46), 0.15)
+    # As thick as the shoulder above and the forearm below, and round about the joint, so that it can swing
+    f.join(f.ell((s * 1.76, 0.62, -0.02), (0.68, 0.6, 0.84)), 0.02)
+    f.join(f.box((s * 1.79, 0.2, 0.0), (1.26, 0.9, 1.24), 0.4), 0.2)
 
 
 def lower_arm(f, d, s):
-    f.join(f.box((s * 1.78, -0.16, -0.05), (1.12, 0.78, 1.1), 0.3), 0.02)
-    f.join(f.box((s * 1.8, -0.72, -0.06), (1.24, 0.86, 1.2), 0.32), 0.15)
-    f.join(f.ell((s * 1.95, -0.6, 0.1), (0.52, 0.55, 0.62)), 0.15)
+    f.join(f.box((s * 1.78, -0.16, -0.05), (1.28, 0.82, 1.24), 0.36), 0.02)
+    f.join(f.box((s * 1.8, -0.72, -0.06), (1.3, 0.9, 1.28), 0.36), 0.15)
+    f.join(f.ell((s * 1.98, -0.55, 0.05), (0.62, 0.62, 0.7)), 0.15)  # a heavy forearm
 
 
 def hand(f, d, s):
-    f.join(f.box((s * 1.82, -1.36, -0.06), (1.2, 0.66, 1.1), 0.27), 0.02)
+    f.join(f.box((s * 1.82, -1.36, -0.06), (1.26, 0.7, 1.2), 0.3), 0.02)
     fingers = np.full(f.n, 9, np.float32)
     for i in range(4):
         x, long = s * (1.42 + i * 0.29), (0.0, 0.07, 0.05, -0.05)[i]
-        a = f.cap((x, -1.3, -0.5), (x, -1.66 - long, -0.64), 0.15, 0.135)
-        b = f.cap((x, -1.66 - long, -0.64), (x, -1.86 - long, -0.5), 0.135, 0.11)
+        a = f.cap((x, -1.36, -0.5), (x, -1.64 - long, -0.6), 0.175, 0.165)
+        b = f.cap((x, -1.64 - long, -0.6), (x, -1.8 - long, -0.5), 0.165, 0.14)
         fingers = np.minimum(fingers, np.minimum(a, b))
-    fingers = np.minimum(fingers, f.cap((s * 1.24, -1.12, -0.35), (s * 1.24, -1.6, -0.62), 0.15, 0.12))
+    fingers = np.minimum(fingers, f.cap((s * 1.24, -1.12, -0.35), (s * 1.24, -1.56, -0.58), 0.17, 0.14))
     f.join(fingers, 0.025)
-    f.calm = np.maximum(f.calm, 0.7 * (1 - smooth(-0.05, 0.06, fingers)))
+    f.calm = np.maximum(f.calm, 0.45 * (1 - smooth(-0.05, 0.06, fingers)))
 
 
-def fall(f, middle, half, top):
+def fall(f, middle, half, top, steep=0.5):
     """Outside a deck the rock goes on falling, so that the mountain has no rim."""
     qx = np.maximum(np.abs(f.X - middle[0]) - half[0] + 0.2, 0)
     qz = np.maximum(np.abs(f.Z - middle[1]) - half[1] + 0.2, 0)
     out = np.sqrt(qx**2 + qz**2) - 0.2
-    over = (top + 0.05 - 0.5 * np.maximum(out - 0.06, 0) - f.Y) / 1.1
+    over = (top + 0.05 - steep * np.maximum(out - 0.06, 0) - f.Y) / 1.1
     if middle[0]:  # only on this side
         over = np.maximum(over, 0.3 - f.X * np.sign(middle[0]))
     f.cut(over, 0.05)
@@ -343,7 +344,7 @@ PARTS = {
 }
 for side, sign in (("Left", -1), ("Right", 1)):
     for name, make, low, high in (
-        ("UpperArm", upper_arm, (1.0, -0.6, -0.8), (2.6, 1.3, 0.8)),
+        ("UpperArm", upper_arm, (0.8, -0.6, -1.0), (2.8, 1.4, 1.0)),
         ("LowerArm", lower_arm, (0.95, -1.5, -1.0), (2.8, 0.5, 1.0)),
         ("Hand", hand, (0.9, -2.1, -1.1), (2.8, -0.8, 0.8)),
         ("UpperLeg", upper_leg, (-0.2, -2.6, -0.6), (1.4, -0.7, 0.9)),
@@ -386,7 +387,7 @@ def pose(d, name, part):
 
 
 def make_way(f, name, d):
-    """However he moves, no part of him reaches into a room or a town on another part."""
+    """No part of him reaches into a town on another part, however he moves, or into a room that one looks into."""
     ra, pa = pose(d, "Rest", name)
     P = [f.X - pa[0], f.Y - pa[1], f.Z - pa[2]]
     for id, grid in d["Grids"].items():
@@ -396,6 +397,8 @@ def make_way(f, name, d):
             (np.array(step["Low"]), np.array(step["High"]) + [0, 0.14, 0]) for step in grid["Steps"]
         ]
         for stand in d["Poses"]:
+            if id.endswith(("Arm", "Leg")) and stand not in ("Rest", "Idle", "Sit"):
+                continue  # one looks into a limb while he stands or sits; bent for a stride, stones may overlap it
             r1, p1 = pose(d, stand, name)
             r2, p2 = pose(d, stand, grid["Part"])
             r, p = r2.T @ r1, r2.T @ (p1 - p2)  # from this part to the one with the room
@@ -429,9 +432,10 @@ def build(name, d):
         a[2 if front else 0] += -0.6 if front else 0
         b[2] += 0 if front else 0.6
         hole = f.box((a + b) / 2, b - a + 0.03, 0.03)
+        flap = f.box((a + b) / 2, b - a + 0.14, 0.12)  # it lies over the rock around the opening, so that no seam shows
         lid = Field(low, high)
         # The lid is a shell: only its outside is ever seen
-        lid.d = np.maximum(np.maximum(f.d, hole + 0.002), -(f.d + 0.2))
+        lid.d = np.maximum(np.maximum(f.d - 0.01, flap), -(f.d + 0.2))
         out["Lid" + OPENS[name]] = (lid.d, f.low)
         f.cut(hole, 0.001)
     out[name] = (f.d, f.low)

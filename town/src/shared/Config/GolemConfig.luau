@@ -94,7 +94,7 @@ local GolemConfig = {
 		Ember = "GolemEmber",
 		Crystal = "GolemCrystal",
 	} :: { [string]: string },
-	SculptedMaterial = Enum.Material.SmoothPlastic, -- the same as the overworld's rocks; the colours are painted on the mesh
+	SculptedMaterial = Enum.Material.Plaster, -- a little rough, still bright; SmoothPlastic shines like porcelain (seen in Studio)
 	-- Parts of a seated, sculpted golem between the camera and an open cave; they are not seen while one looks into it
 	SculptedVeils = {
 		LeftArm = { "LeftUpperLeg", "LeftLowerLeg", "LeftFoot", "LidLeftLeg" },
