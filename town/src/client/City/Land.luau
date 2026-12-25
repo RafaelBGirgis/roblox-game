@@ -24,6 +24,7 @@ export type View = {
 	Paved: boolean, -- roads are laid with stone
 	Inner: { Found: { [string]: boolean }, Heart: number }?, -- what has been found in the rock (INNER.md)
 	Stands: { Stand }?, -- the ground of every building
+	Sculpted: boolean?, -- the golem's shell is a sculpture, with its own rock under the decks
 }
 export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }
 -- The corner of an area where its edge turns inwards, to be cut off: the cell, which corner, and how long the legs are

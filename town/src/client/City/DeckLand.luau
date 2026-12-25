@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Grid = require(Shared.Grid)
+local CityPeopleConfig = require(Shared.Config.CityPeopleConfig)
 local GridConfig = require(Shared.Config.GridConfig)
 local LandStyle = require(Shared.Config.LandStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
@@ -282,7 +283,12 @@ local function grass(b: Kit.Sketch, field: Field)
 		return plain(field, column, row)
 			and (field.Level < 1 or field.Peak ~= nil or not field.Water(column, row) or hilly(field, column, row))
 	end
-	for _, rect in Land.Rects(field.Columns, field.Rows, dry) do
+	-- Under a mountain on a round deck one disc does: the steps hide nearly all of it
+	local disc = field.Peak ~= nil and field.Round
+	if disc and not again(b, field, "g0", "") then
+		b:Drum(field.Columns * CELL + 0.016, thick, at(0, field.Y - thick / 2, field.Z), LAND.Grass, ON)
+	end
+	for _, rect in if disc then {} else Land.Rects(field.Columns, field.Rows, dry) do
 		-- A little over the outermost cells, so that nothing stands right on the brink
 		local left = if dry(rect.C1 - 1, rect.R1) or field.Water(rect.C1 - 1, rect.R1) then 0 else 0.016
 		local right = if dry(rect.C2 + 1, rect.R1) or field.Water(rect.C2 + 1, rect.R1) then 0 else 0.016
@@ -304,7 +310,7 @@ local function grass(b: Kit.Sketch, field: Field)
 			ON
 		)
 	end
-	if field.Level < 2 then
+	if field.Level < 2 or disc then
 		return
 	end
 	-- Where the edge of a round deck goes in steps, meadow fills the corners
@@ -500,31 +506,47 @@ local function water(b: Kit.Sketch, field: Field)
 						field.Y + field.Lift + WATER_TOP,
 						pz(field, row) + oz * CELL / 2
 					) * CFrame.Angles(0, math.atan2(ox, oz), 0)
+					-- A slanting sheet of water; only where a stream stops falling is there foam
 					local wide, down = CELL * MOUNTAIN.Fall, high - low
-					b:Block(wide, down + 0.012, 0.02, out * at(0, low + down / 2 - 0.004, 0.012), COLORS.Water, SHINE)
-					if field.Level < 2 then
+					local run = CELL * MOUNTAIN.FallRun
+					b:Wedge(
+						wide,
+						down + 0.004,
+						run,
+						out * at(0, low + down / 2 - 0.002, run / 2 - 0.002, 0, 180, 0),
+						COLORS.Water,
+						SHINE
+					)
+					if field.Level < 3 then
 						continue
 					end
-					b:Block(wide * 0.92, 0.012, 0.03, out * at(0, high - 0.002, 0.008), COLORS.Foam, ON)
-					b:Blob(wide * 1.15, 0.03, CELL * 0.6, out * at(0, low + 0.004, 0.03), COLORS.Foam, ON)
-					if field.Level >= 3 then
-						local seed = cellOf(field, column, row) * 4 + side
-						for i = 1, if field.Level >= 4 then 2 else 1 do
-							local long = down * between(seed + i, 0.5, 0.85)
-							b:Block(
-								0.009,
-								long,
-								0.008,
-								out
-									* at(
-										(i - 1.5) * wide * 0.45 + between(seed - i, -0.004, 0.004),
-										high - long / 2,
-										0.021
-									),
-								COLORS.Shallow,
-								ON
-							)
-						end
+					local further = false
+					for next = 1, 4 do
+						local c, r = column + ox + Land.OutX[next], row + oz + Land.OutZ[next]
+						further = further or (wet(c, r) and terrace(field, c, r) < low)
+					end
+					if not further then
+						b:Blob(wide * 1.1, 0.024, CELL * 0.5, out * at(0, low + 0.004, run), COLORS.Foam, ON)
+					end
+					local seed = cellOf(field, column, row) * 4 + side
+					if field.Level >= 4 and hash(seed * 1.7) > 0.5 then
+						-- Here and there a lighter streak down it
+						b:Wedge(
+							wide * 0.22,
+							down + 0.004,
+							run,
+							out
+								* at(
+									between(seed, -0.25, 0.25) * wide,
+									low + down / 2 + 0.001,
+									run / 2 - 0.002,
+									0,
+									180,
+									0
+								),
+							COLORS.Shallow,
+							ON
+						)
 					end
 				end
 			end
@@ -801,6 +823,7 @@ local function roads(b: Kit.Sketch, field: Field)
 		Land.Breathe(field.Memo, 210)
 		local treads = MOUNTAIN.Stairs[level - 1]
 		local broad = CELL * MOUNTAIN.StairWide
+		local run = CELL * CityPeopleConfig.StairRun
 		for row = 1, field.Rows do
 			for column = 1, field.Columns do
 				if not road(column, row) then
@@ -821,29 +844,22 @@ local function roads(b: Kit.Sketch, field: Field)
 						field.Y + low,
 						pz(field, row) + oz * CELL / 2
 					) * CFrame.Angles(0, math.atan2(ox, oz), 0)
+					-- Where the people climb (Walks): from the foot, StairRun out on the lower cell, to the brim
+					local tall = high - low + LandStyle.RoadTop
+					if treads <= 1 then
+						b:Wedge(broad, tall, run, out * at(0, tall / 2, run / 2, 0, 180, 0), top:Lerp(edge, 0.3), ON)
+						continue
+					end
 					for tread = 1, treads do
-						local tall = (high - low) * tread / (treads + 1) + LandStyle.RoadTop
+						local up = tall * tread / treads
 						b:Block(
 							broad,
-							tall,
-							CELL / treads,
-							out * at(0, tall / 2, (treads - tread + 0.5) / treads * CELL),
+							up,
+							run / treads,
+							out * at(0, up / 2, (treads - tread + 0.5) / treads * run),
 							if tread % 2 == 1 then top else top:Lerp(edge, 0.3),
 							ON
 						)
-					end
-					if level >= 4 then
-						-- Stone cheeks beside them
-						for _, by in { -1, 1 } do
-							b:Wedge(
-								0.008,
-								high - low,
-								CELL,
-								out * at(by * (broad / 2 + 0.003), (high - low) / 2 + 0.006, CELL / 2, 0, 180, 0),
-								edge,
-								ON
-							)
-						end
 					end
 				end
 			end
@@ -1385,6 +1401,9 @@ local function shoulder(b: Kit.Sketch, view: View, level: number, memo: Land.Mem
 		return
 	end
 	b:Block(w, 0.09, d, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	if view.Sculpted then
+		return -- the shell has its own rock and moss under the deck
+	end
 	b.Key = "earth"
 	b:Block(w - 0.1, 0.17, d - 0.36, at(0, -0.2, 0), LAND.Earth, ON)
 	if level < 2 then
@@ -1410,6 +1429,9 @@ local function crown(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?)
 		return
 	end
 	b:Drum(size, 0.09, at(0, BASE_TOP - 0.045, 0), LAND.Moss, ON)
+	if view.Sculpted then
+		return
+	end
 	b.Key = "earth"
 	b:Drum(size - 0.14, 0.16, at(0, -0.2, 0), LAND.Earth, ON)
 	if level < 2 then
@@ -1481,6 +1503,9 @@ local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 			LAND.Moss,
 			ON
 		)
+		if view.Sculpted then
+			continue
+		end
 		-- The earth reaches from the skin to just behind the rim, down to the next shelf
 		local down = if field.Below then field.Drop else 0.2
 		local deep = rim - 0.07 - body
@@ -1531,7 +1556,7 @@ local function back(b: Kit.Sketch, view: View, fields: { Field }, level: number,
 			end
 		end
 	end
-	if level < 2 then
+	if level < 2 or view.Sculpted then
 		return
 	end
 	-- Under the lowest shelf the earth thins out until only roots hang on the back
@@ -1674,7 +1699,8 @@ local function stands(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?
 			end
 			local a, z = Land.Spot(view.Id, stand.C1, stand.R1), Land.Spot(view.Id, stand.C2, stand.R2)
 			local tall = high - low + 0.02
-			local w, d = z.X - a.X + CELL * 0.96, z.Z - a.Z + CELL * 0.96
+			local fit = if peak then MOUNTAIN.MasonryFit else 0.96
+			local w, d = z.X - a.X + CELL * fit, z.Z - a.Z + CELL * fit
 			local middle = CFrame.new((a.X + z.X) / 2, a.Y + high + 0.004 - tall / 2, (a.Z + z.Z) / 2)
 			if peak == nil then
 				b:Block(w, tall, d, middle, LandStyle.Hills.StandColor, ON)
@@ -1682,24 +1708,14 @@ local function stands(b: Kit.Sketch, view: View, level: number, memo: Land.Memo?
 			end
 			b:Block(w, tall, d, middle, MOUNTAIN.Masonry, ON)
 			if level >= 3 then
-				-- A battered foot, and a lighter course under the house
+				-- Moss has grown up its foot
 				local foot = tall * MOUNTAIN.MasonryFootHigh
 				b:Block(
-					w + 0.012,
+					w + 0.008,
 					foot,
-					d + 0.012,
+					d + 0.008,
 					CFrame.new(middle.X, a.Y + low + foot / 2 - 0.004, middle.Z),
 					MOUNTAIN.MasonryFoot,
-					ON
-				)
-			end
-			if level >= 4 then
-				b:Block(
-					w + 0.006,
-					0.01,
-					d + 0.006,
-					CFrame.new(middle.X, a.Y + high - 0.004, middle.Z),
-					MOUNTAIN.MasonryCourse,
 					ON
 				)
 			end
