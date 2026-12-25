@@ -38,7 +38,7 @@ await page.goto(`http://127.0.0.1:${server.address().port}/cavern.html`);
 await page.waitForFunction("window.ready", null, { timeout: 120000 });
 for (const [name, { scene, ...view }] of Object.entries(shots)) {
 	if (only.length && !only.includes(name)) continue;
-	await page.evaluate(([s, v]) => window.show(s, v), [scene, { ...view, holes: !!process.env.HOLES, width, height }]);
+	await page.evaluate(([s, v]) => window.show(s, v), [scene, { width, height, ...view, holes: !!process.env.HOLES }]);
 	await page.locator("canvas").screenshot({ path: join(to, `${name}.jpg`), type: "jpeg", quality: 90 });
 	console.log(name);
 }

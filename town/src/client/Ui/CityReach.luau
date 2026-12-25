@@ -7,6 +7,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Carve = require(Shared.Carve)
+local Carving = require(Shared.Sim.Kingdom.Carving)
 local CityConfig = require(Shared.Config.CityConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -38,7 +40,7 @@ local CityReach = {}
 
 local caves: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind == "Cave" then
+	if GridConfig.Grids[id].Kind ~= "Deck" then
 		table.insert(caves, id)
 	end
 end
@@ -63,12 +65,88 @@ local function floorFor(state: State, id: GridId, cells: string, cell: number): 
 	return if Grid.CanMark(with, id, cell) then CityConfig[standing.Kind].Name else nil
 end
 
+-- A cavern is dug nook by nook (CARVING.md): the marked cells of which no nook is ever come to. What may not go is not
+-- marked there in the first place.
+local function lookInCavern(state: State, id: GridId, reach: Reach)
+	local cells = if state.Marks then state.Marks[id] else nil
+	if cells == nil then
+		return
+	end
+	local shape = Carve.Shape(id)
+	local rock = Carve.Rock(id, state.Land[id])
+	local waits: { [number]: boolean } = {}
+	for _, nook in if state.Carving then state.Carving[id] or {} else {} do
+		waits[nook] = true
+	end
+	for _, cell in cells do
+		local a, b, c, d = Carve.NooksOf(id, cell)
+		if not (waits[a] or waits[b] or waits[c] or waits[d]) then
+			-- One of a stroke by cells that is still on its way
+			for _, nook in { a, b, c, d } do
+				waits[nook] = Carve.LevelAt(rock, nook) == 0
+			end
+		end
+	end
+	local function beside(nook: number, visit: (near: number) -> boolean): boolean
+		local column = (nook - 1) % shape.Columns
+		return (column > 0 and visit(nook - 1))
+			or (column < shape.Columns - 1 and visit(nook + 1))
+			or (nook > shape.Columns and visit(nook - shape.Columns))
+			or (nook + shape.Columns <= shape.Count and visit(nook + shape.Columns))
+	end
+	local queue: { number } = {}
+	local come: { [number]: boolean } = {}
+	for nook, is in waits do
+		if
+			is
+			and beside(nook, function(near)
+				return Carve.LevelAt(rock, near) > 0 and Carving.IsTrodden(state, id, near)
+			end)
+		then
+			come[nook] = true
+			table.insert(queue, nook)
+		end
+	end
+	local at = 1
+	while at <= #queue do
+		beside(queue[at], function(near)
+			if waits[near] and not come[near] then
+				come[near] = true
+				table.insert(queue, near)
+			end
+			return false
+		end)
+		at += 1
+	end
+	local stuck: { number } = {}
+	local of: { [number]: Stuck } = {}
+	for _, cell in cells do
+		reach.Marks += 1
+		local ever = false
+		for _, nook in { Carve.NooksOf(id, cell) } do
+			ever = ever or come[nook] == true
+		end
+		if not ever and of[cell] == nil then
+			table.insert(stuck, cell)
+			of[cell] = { Far = true }
+		end
+	end
+	if #stuck > 0 then
+		table.sort(stuck)
+		reach.Stuck += #stuck
+		reach.Cells[id], reach.Of[id] = stuck, of
+	end
+end
+
 local function look(state: State): Reach
 	local reach: Reach = { Marks = 0, Stuck = 0, Cells = {}, Of = {} }
 	for _, id in caves do
 		local list = if state.Marks then state.Marks[id] else nil
 		local land = state.Land[id]
 		if list == nil or #list == 0 or land == nil then
+			continue
+		elseif Carve.Is(id) then
+			lookInCavern(state, id, reach)
 			continue
 		end
 		local columns, count = GridConfig.Grids[id].Columns, #land.Cells
@@ -157,6 +235,10 @@ local function walk(state: State, write: boolean): boolean
 			if not step(cell) then
 				return false
 			end
+		end
+		-- Nobody changes a list of nooks in place, nor the rock
+		if Carve.Is(id) and not (step(land and land.Rock) and step(state.Carving and state.Carving[id])) then
+			return false
 		end
 	end
 	for _, building in state.Buildings do

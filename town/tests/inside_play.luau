@@ -431,6 +431,8 @@ local Body = Loader.Require("src/shared/Body.luau")
 local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
 local Inside = Loader.Require("src/shared/Inside.luau")
 local InsideConfig = Loader.Require("src/shared/Config/InsideConfig.luau")
+local Carve = Loader.Require("src/shared/Carve.luau")
+local CavernStyle = Loader.Require("src/shared/Config/CavernStyle.luau")
 local KingdomMaker = Loader.Require("src/shared/Sim/KingdomMaker.luau")
 local NearWall = Loader.Require("src/client/Inside/NearWall.luau")
 assert(GridConfig.Caverns and InsideConfig.Enabled, "this run is about both switches")
@@ -648,11 +650,12 @@ local function play()
 		local mine = Store.Get(1)
 		local _, _, _, rock = Grid.FindRoom(mine, "Chest", "House")
 		check(rock ~= nil and #rock > 0, "a first house needs some rock dug")
-		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]))
-		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]))
+		local top = Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell * Body.Scale(stage)
+		local from = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[1]) + top)
+		local to = camera:WorldToScreenPoint(origin + Inside.Place("Chest", rock[#rock]) + top)
 		local finger = {
 			UserInputType = Enum.UserInputType.MouseButton1,
-			KeyCode = Enum.KeyCode.Unknown,
+			KeyCode = Enum.KeyCode.World95, -- no key; not every Lune knows "Unknown"
 			Position = Vector3.new(from.X, from.Y, 0),
 			UserInputState = Enum.UserInputState.Begin,
 		}
@@ -660,13 +663,52 @@ local function play()
 		input.InputBegan:Fire(finger, false)
 		frames(2)
 		finger.Position = Vector3.new(to.X, to.Y, 0)
-		input.InputChanged:Fire(finger, false)
+		input.InputChanged:Fire({
+			UserInputType = Enum.UserInputType.MouseMovement,
+			KeyCode = finger.KeyCode,
+			Position = finger.Position,
+			UserInputState = Enum.UserInputState.Change,
+		}, false)
 		frames(2)
 		finger.UserInputState = Enum.UserInputState.End
 		input.InputEnded:Fire(finger, false)
 		frames(20)
-		local sent = last("Paint")
-		check(sent ~= nil and sent[3] == "Dig" and sent[1] == "Chest", "a drag over the rock is sent to be dug")
+		local sent = last("Carve")
+		check(sent ~= nil and sent[2] == "Dig" and sent[1] == "Chest", "a drag over the rock is sent to be dug")
+		-- What the player saw under the finger is what is dug: the stroke covers the rock it began and ended on
+		if sent then
+			local under = {}
+			for _, cell in Carve.CellsOf("Chest", Carve.Stroke("Chest", sent[3], sent[4])) do
+				under[cell] = true
+			end
+			check(under[rock[1]] and under[rock[#rock]], "just where the finger was on the rock's top")
+		end
+
+		-- On the face of a wall behind open floor it is that wall, not the floor that lies hidden behind it
+		clock += 5
+		local columns = GridConfig.Grids.Chest.Columns
+		local away = if camera.CFrame.LookVector.Z > 0 then columns else -columns
+		local cells = mine.Land.Chest.Cells
+		local wall = Grid.Cell("Chest", GridConfig.Heart.Left, GridConfig.Heart.Bottom)
+		while Grid.IsDug(cells, wall) do
+			wall += away
+		end
+		local face = Inside.Place("Chest", wall):Lerp(Inside.Place("Chest", wall - away), 0.45)
+		local seen = camera:WorldToScreenPoint(origin + face + top * 0.4)
+		calls = {}
+		finger.Position = Vector3.new(seen.X, seen.Y, 0)
+		finger.UserInputState = Enum.UserInputState.Begin
+		input.InputBegan:Fire(finger, false)
+		frames(2)
+		finger.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(finger, false)
+		frames(20)
+		sent = last("Carve")
+		local near = sent and Vector2.new((wall - 1) % columns + 0.5, (wall - 1) // columns + 0.5)
+		check(
+			sent ~= nil and (sent[3][1] - near).Magnitude < 1,
+			`a tap on a wall digs that wall: {sent and sent[3][1]}, {near}`
+		)
 	end
 	clock += 5
 	City.Toggle()

@@ -16,7 +16,7 @@ local Layout = require(script.Parent.Layout)
 local Pieces = require(script.Parent.Pieces)
 local Theme = require(script.Parent.Theme)
 
-export type Tool = "Place" | "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
+export type Tool = "Place" | "Dig" | "Raise" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
 export type Brush = number | "Box" -- so many cells across, or a rectangle drawn from corner to corner
 -- "Look" is the city view with nothing open: no panel at all.
 -- "Plan" is the card of a planned building, "Plans" the list of them, "Check" the line of problems (CityPlanView)
@@ -64,6 +64,7 @@ export type Paint = {
 	Tip: string,
 	Brush: Brush,
 	Digging: string?, -- "34 squares left, about 40 s"
+	Round: boolean?, -- the round brush of a cavern
 }
 
 type Plan = {
@@ -86,7 +87,7 @@ export type Inspect = {
 	Workers: string?,
 	Needs: { CityWords.Need }?,
 	Repair: { CityWords.CostPart }?,
-	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart } }?,
+	Rise: { Can: boolean, Text: string, Cost: { CityWords.CostPart }, Roof: boolean? }?,
 	Level: string?, -- "Level 1 of 3", for what can rise
 	Next: string?, -- what the next level gives; nil at the top
 	NextBrief: string?, -- the same in a few words, for when the card is full
@@ -1716,13 +1717,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			table.insert(shown, { Key = repair, Share = 1 })
 		end
 		if info.Rise then
-			local costSign = tostring(info.Rise.Can)
+			local costSign = `{info.Rise.Can}{info.Rise.Roof}`
 			for _, part in info.Rise.Cost do
 				costSign ..= `{part.Good}{part.Amount}{part.Short}`
 			end
 			if costSign ~= riseSign then
 				riseSign = costSign
-				rise.SetText(if info.Rise.Can then "Raise it!" else "Raise it")
+				rise.SetText(
+					if info.Rise.Roof then "Raise the ceiling" elseif info.Rise.Can then "Raise it!" else "Raise it"
+				)
 				riseCost:ClearAllChildren()
 				local items: { Pieces.Item } = {}
 				for _, part in info.Rise.Cost do

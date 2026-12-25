@@ -16,6 +16,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Body = require(Shared.Body)
+local Carve = require(Shared.Carve)
+local CarveConfig = require(Shared.Config.CarveConfig)
+local CavernStyle = require(Shared.Config.CavernStyle)
 local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
@@ -32,6 +35,7 @@ local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local CityBuildView = require(Ui.CityBuildView)
+local CityCarve = require(Ui.CityCarve)
 local CityCheck = require(Ui.CityCheck)
 local CityFeed = require(Ui.CityFeed)
 local CityLand = require(Ui.CityLand)
@@ -76,7 +80,8 @@ type Pointer = {
 	EdgeSince: number?, -- when it came to the edge of the picture
 }
 -- `Waits`: the room for it is being dug
-type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean? }
+-- `Room`: all it lacks there is that rock is dug away, or that the ceiling is raised (CityCarve.Room)
+type Verdict = { Spot: CityMath.Spot, Problem: string?, Waits: boolean?, Room: string? }
 
 local STEP_NAME = "KingdomBuild"
 local BUILD = RemoteConfig.Build
@@ -85,6 +90,7 @@ local KEYS_ACTION, PAN_ACTION, WAY_ACTION = "KingdomKeys", "KingdomPan", "Kingdo
 -- Over Roblox's own keys: its camera zooms with I and O and turns with the arrows, and would do so at the same time
 local OVER_ROBLOX = Enum.ContextActionPriority.High.Value
 local NO_FLOOR = "There is no floor under it."
+local CAVERN_KEYS = 6 -- Build, and the brushes of a cavern (CityWords.Tools)
 local TOGGLE_REST = 0.5 -- keeps Sit well inside its rate limit
 local SECRETS: { [string]: { Icon: string, Text: string } } = {
 	Ore = { Icon = "Ore", Text = "Ore!" },
@@ -110,7 +116,7 @@ local grid: GridId = "Chest"
 local tool: Tool = "Place"
 local group: CityWords.Group = "Homes"
 local held: string? = nil
-local brushes: { [string]: CityBuildView.Brush } = { Dig = 2, Unmark = 2, Fill = 2 } -- 1 for the others
+local brushes: { [string]: CityBuildView.Brush } = { Dig = 2, Raise = 2, Unmark = 2, Fill = 2 } -- 1 for the others
 local turn, turned = 0, false -- `turned` by the player, so the nearest road no longer decides
 local inspecting: number? = nil -- building id
 local confirmUntil = 0
@@ -197,6 +203,7 @@ end
 
 -- Luau holds 200 names in one file; what is pressed and what is drawn are kept together
 local Act, Draw = {}, {}
+Act.carve = (nil :: any) :: typeof(CityCarve.new({} :: any)) -- the round brush of the caverns, made in Init
 Act.eye = require(Ui.CityCamera) -- the city view's camera, for what CameraController's calls don't say
 
 -- City planning (KINGDOM.md): what is planned, moved and undone is kept by Ui/CityPlans, what a place is worth and how
@@ -325,6 +332,9 @@ local function future(): State?
 	if Act.plans then
 		Act.plans.Foresee(copy)
 	end
+	if Act.carve then
+		Act.carve.Foresee(copy)
+	end
 	futureKept = copy
 	return copy
 end
@@ -411,6 +421,57 @@ local function pointOn(point: Vector2, inside: boolean): Vector2?
 	)
 end
 
+-- The same for the round brush in a cavern: what the player sees there, the top of the rock, a wall of it or the floor.
+function Act.freeOn(point: Vector2): Vector2?
+	local state = mine()
+	local from, along = Act.rayAt(point)
+	if state == nil or from == nil or along.Y > -0.03 or tool == "Raise" then
+		return pointOn(point, false) -- a ceiling is raised over a floor: rock before it is only in the way
+	end
+	local far = ((CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell - from.Y) / along.Y
+	local top =
+		CityMath.Hit(grid, Vector3.new(from.X + along.X * far, 1, from.Z + along.Z * far), -Vector3.yAxis, false)
+	local rock = Carve.Rock(grid, state.Land[grid])
+	local nook = if top then Carve.NookAt(grid, top.X, top.Y) else nil
+	if nook and Carve.LevelAt(rock, nook) == 0 then
+		return top
+	end
+	-- Over open ground: down to the floor, or to the wall that stands before it
+	local floor = pointOn(point, false)
+	if top and floor then
+		local steps = math.ceil((floor - top).Magnitude * 4)
+		for step = 1, steps - 1 do
+			local place = top:Lerp(floor, step / steps)
+			local on = Carve.NookAt(grid, place.X, place.Y)
+			if on and Carve.LevelAt(rock, on) == 0 then
+				return place
+			end
+		end
+	end
+	return floor
+end
+
+-- Where a place of a cavern, in cells from its corner, is on the screen: on the rock's top or on the floor.
+-- `like`: as high as that place is, so that the rim of a brush over a wall stays one ring.
+function Act.freeSeen(place: Vector2, state: State, like: Vector2?): Vector2?
+	local info = GridConfig.Grids[grid]
+	local level = like or place
+	local nook = Carve.NookAt(grid, level.X, level.Y)
+	local rock = tool ~= "Raise" and (nook == nil or Carve.LevelAt(Carve.Rock(grid, state.Land[grid]), nook) == 0)
+	return Draw.project(
+		Vector3.new(
+			(place.X - info.Columns / 2) * GridConfig.Cell,
+			if rock then (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell else 0,
+			(place.Y - info.Rows / 2) * GridConfig.Cell
+		)
+	)
+end
+
+-- Whether the brush in hand is the round one.
+function Act.isFree(): boolean
+	return CityCarve.Takes(grid, tool)
+end
+
 local function isOpenAt(cell: number): boolean
 	local state = mine()
 	return state ~= nil and Grid.IsDug(state.Land[grid].Cells, cell)
@@ -480,11 +541,13 @@ local function middleOf(cell: number): Vector2?
 	local place = Grid.Place(grid, cell)
 	if isCave(grid) then
 		place = Vector3.new(place.X, place.Y + GridConfig.Cell / 2, CityMath.Front(grid))
+	elseif Carve.Is(grid) and not isOpenAt(cell) then
+		place += Vector3.yAxis * (CavernStyle.WallHigh + CavernStyle.Mark.Over) * GridConfig.Cell -- the top of the rock, which is what is seen
 	end
 	return project(place)
 end
 
-Draw.middle = middleOf
+Draw.middle, Draw.project = middleOf, project
 
 -- What is on screen --------------------------------------------------------------------------------
 
@@ -579,7 +642,14 @@ local function judge(): Verdict?
 	end
 	-- What can't be paid is planned (Plan.short). A building that moves goes only where it fits as it is.
 	local helped = not moving and (spot.Dig ~= nil or spot.Floor ~= nil)
+	local room: string?, waits = nil, false
+	if not moving and not spot.Fits then
+		room, waits = CityCarve.Room(state, grid, kind, spot.Plot, spot.Turn, 1)
+		helped = helped or room ~= nil
+	end
 	local judged: Verdict = {
+		Room = room,
+		Waits = waits,
 		Spot = spot,
 		Problem = CityWords.PlaceReason(kind, grid)
 			or (if moving then nil else CityWords.Barred(state, kind))
@@ -616,6 +686,12 @@ end
 local boxCells = 0 -- in the rectangle being drawn
 local function showPaint(state: State)
 	local stroke: CityStrokes.Stroke? = strokes.Current()
+	if Act.isFree() then
+		local cells, problem = Act.carve.Count()
+		local brush = if type(brushes[tool]) == "number" then brushes[tool] else 2
+		view.SetPaint(CityFeed.Paint(state, tool :: KingdomTypes.Tool, cells, problem, isTouch(), brush, true))
+		return
+	end
 	view.SetPaint(
 		CityFeed.Paint(
 			state,
@@ -634,6 +710,10 @@ local function statusOf(found: Verdict?, kind: string): (string, boolean)
 		return "No room left here. Try another part of you.", false
 	elseif found.Problem then
 		return found.Problem, false
+	elseif found.Waits and found.Room == "Roof" then
+		return "Your people are raising the ceiling. Then you can build.", true
+	elseif found.Room == "Roof" then
+		return `The {CityConfig[kind].Name} needs a higher ceiling.`, false
 	elseif found.Waits then
 		return "Your people are digging this room. Then you can build.", true
 	elseif found.Spot.Floor then
@@ -662,7 +742,8 @@ local function showHold(state: State, kind: string)
 				or found.Spot.Fits
 			then "Build here"
 			elseif found.Spot.Floor then "Put a floor here"
-			elseif found.Waits then "Digging..."
+			elseif found.Waits then (if found.Room == "Roof" then "Raising..." else "Digging...")
+			elseif found.Room == "Roof" then "Raise the ceiling"
 			else "Dig it out",
 		Keys = Screen.Input() == "Keys",
 	}
@@ -695,6 +776,9 @@ local function gatherMarks(state: State)
 				look = "Road"
 			elseif building.Kind == "House" and (building.Rise or 0) >= 1 then
 				look = "Rise"
+			elseif building.Kind == "House" then
+				local low, waits = CityWords.LowRoof(state, building)
+				look = if low and not waits then "Rise" else nil
 			end
 			if look then
 				table.insert(marked, { Building = building, Look = look :: CityMarks.Look })
@@ -727,7 +811,8 @@ local function refresh()
 		Check = CityWords.Most(state) >= CityUiConfig.CheckFrom,
 		Plans = #Act.plans.List() > 0,
 		-- The panel says it while there is a pick in hand
-		Digging = not (mode == "Paint" and (tool == "Dig" or tool == "Unmark")) and CityWords.Digging(state) ~= nil,
+		Digging = not (mode == "Paint" and (tool == "Dig" or tool == "Raise" or tool == "Unmark"))
+			and CityWords.Digging(state) ~= nil,
 	}
 	view.SetCorner(onView.Check, Act.see.Check, #Act.plans.List(), Act.plans.Waits())
 	view.SetDigging(if onView.Digging then CityWords.Digging(state) else nil)
@@ -785,7 +870,23 @@ local function onPainted(count: number)
 	end
 end
 
+-- The round brush: its stroke goes on to a place.
+function Act.carveTo(place: Vector2)
+	local state = mine()
+	if state then
+		Act.carve.To(place, state)
+		showPaint(state)
+	end
+end
+
 local function paint(line: { number })
+	if Act.isFree() then
+		for _, cell in line do
+			local column, row = Grid.At(grid, cell)
+			Act.carveTo(Vector2.new(column - 0.5, row - 0.5))
+		end
+		return
+	end
 	local state = future()
 	if state and #line > 0 then
 		local size = brushes[tool] or 1
@@ -810,6 +911,14 @@ local function paintTo(at: Pointer, point: Vector2)
 		at.At = if at.Box then at.At else nil
 		return
 	end
+	if Act.isFree() then
+		local place = Act.freeOn(to)
+		if place then
+			Act.carveTo(place)
+			at.At = place
+		end
+		return
+	end
 	local start = at.At or pointOn(from, false)
 	local goal = pointOn(to, false)
 	if at.Box then
@@ -828,9 +937,19 @@ local function paintTo(at: Pointer, point: Vector2)
 	at.At = if to == point then goal else nil -- it left the picture and may come back somewhere else
 end
 
+function Act.beginCarve()
+	local size = brushes[tool]
+	Act.carve.Begin(grid, tool :: any, if type(size) == "number" then math.clamp(size, 1, #CarveConfig.Radius) else 2)
+end
+
 local function begin(at: Pointer)
 	at.Painting = true
-	if (brushes[tool] or 1) == "Box" then
+	if Act.isFree() then
+		Act.beginCarve()
+		paintTo(at, at.From)
+		paintTo(at, at.Point)
+		return
+	elseif (brushes[tool] or 1) == "Box" then
 		at.Box = pointOn(at.From, false)
 		paintTo(at, at.Point)
 		return
@@ -871,8 +990,42 @@ local function closeInspect()
 	refresh()
 end
 
+-- The same for a stroke of the round brush. `tappedAt`: where, if the finger never moved.
+function Act.endCarve(tappedAt: Vector2?)
+	local state = mine()
+	if state == nil then
+		Act.carve.Cancel()
+		return
+	end
+	local count, reason, cells = Act.carve.End(state)
+	lastStroke = os.clock()
+	if count > 0 then
+		play(if tool == "Fill" then "Fill" else "Dig", math.clamp(count / UiConfig.DugSoundCells, 0.5, 1))
+		Feel.Buzz("Dig")
+	else
+		local building = if tappedAt then buildingUnder(tappedAt) else nil
+		if building then
+			inspect(building)
+			return
+		end
+	end
+	forget()
+	local after = if #cells > 0 then future() else nil
+	local stuck = if after then CityWords.StrokeOutOfReach(after, grid, cells) else nil
+	if reason then
+		refuse(reason)
+	elseif stuck then
+		toast(stuck, "Bad")
+	end
+	refresh()
+end
+
 -- What a finished stroke leads to: a word when nothing could change.
 local function finish(at: Pointer?)
+	if Act.carve.Drawing() then
+		Act.endCarve(if at and not at.Moved then at.From else nil)
+		return
+	end
 	local stroke: CityStrokes.Stroke? = strokes.End()
 	local count, reason = 0, nil :: string?
 	local corner = if at then at.Box else nil
@@ -1025,6 +1178,34 @@ function Act.layFloor(found: Verdict, cells: { number }, state: State)
 	end
 end
 
+-- In a cavern: has the rock dug away or the ceiling raised where a building goes or stands.
+function Act.makeRoom(what: string, kind: string, id: GridId, plot: number, face: number)
+	local state = mine()
+	if state == nil then
+		return
+	end
+	local count, reason =
+		Act.carve.Draw(id, if what == "Roof" then "Raise" else "Dig", CityCarve.Over(id, kind, plot, face), 1, state)
+	lastStroke = os.clock()
+	forget()
+	if count == 0 or reason then
+		refuse(reason or "That can't be done here.")
+	else
+		if held then
+			cursor = plot
+		end
+		play("Dig")
+		Feel.Buzz("Place")
+		toast(
+			if what == "Roof"
+				then "Your people raise the ceiling first."
+				else "Your people dig the room first. Then build here!",
+			"Info"
+		)
+	end
+	refresh()
+end
+
 local function place()
 	local found, state = judge(), future()
 	if found == nil or state == nil then
@@ -1040,7 +1221,9 @@ local function place()
 			build(found)
 		end
 	elseif found.Waits then
-		toast("They are still digging here.", "Info")
+		toast(if found.Room == "Roof" then "They are still raising it." else "They are still digging here.", "Info")
+	elseif found.Room then
+		Act.makeRoom(found.Room, held :: string, grid, found.Spot.Plot, found.Spot.Turn)
 	elseif found.Spot.Floor then
 		Act.layFloor(found, found.Spot.Floor, state)
 	elseif found.Spot.Dig then
@@ -1822,6 +2005,9 @@ function Act.rise()
 	elseif not info.Can then
 		refuse(info.Text)
 		return
+	elseif info.Roof then
+		Act.makeRoom("Roof", building.Kind, building.Grid, building.Plot, building.Turn)
+		return
 	end
 	Remotes.FireServer("Rise", building.Id)
 	play("Place")
@@ -1972,8 +2158,11 @@ function relayout()
 		return
 	end
 	-- Open land fills the screen; the caves keep their panel beside them
-	local new = (if isCave(grid) then CityLayout.Build else CityLayout.City)(canvas.W, canvas.H)
+	local new = if isCave(grid)
+		then CityLayout.Build(canvas.W, canvas.H)
+		else CityLayout.City(canvas.W, canvas.H, if Carve.Is(grid) then CAVERN_KEYS else nil)
 	layout = new
+	Act.see.LaidFor = Carve.Is(grid)
 	view.Apply(new, canvas.Input)
 	marks.Apply(new.Free, canvas.Input, CityMarks.Taken(new))
 	if isOpen then
@@ -1996,7 +2185,7 @@ end
 
 -- From a cave to open land, and back, the screen is laid out anew.
 function Act.fitLayout()
-	if layout and (layout.City == true) == isCave(grid) then
+	if layout and ((layout.City == true) == isCave(grid) or Act.see.LaidFor ~= Carve.Is(grid)) then
 		relayout()
 	end
 end
@@ -2070,6 +2259,17 @@ function Act.go(id: string)
 end
 
 -- What a request asks for goes into the hand, wherever that is.
+-- In a cavern: brings the rock into view that a first house needs away, where the hand will show it.
+function Act.lookAtRock()
+	local state = future()
+	if state and Carve.Is(grid) then
+		local _, _, _, rock = Grid.FindRoom(state, grid, "House")
+		if rock and #rock > 0 then
+			lookFor = rock[math.ceil(#rock / 2)]
+		end
+	end
+end
+
 local function takeUp(goal: CityWords.Goal)
 	local state = future()
 	local where: GridId = if goal.Grid then goal.Grid else grid
@@ -2110,6 +2310,8 @@ local function takeUp(goal: CityWords.Goal)
 	elseif held then
 		local found = judge()
 		lookFor = if found then found.Spot.Plot else lookFor
+	elseif tool == "Dig" then
+		Act.lookAtRock()
 	end
 end
 
@@ -2128,7 +2330,7 @@ local function send()
 		local at = entry.SentAt
 		if at == nil then
 			-- Its room has to be dug first; and a very fast thumb waits its turn instead of being dropped by the limit
-			if strokes.Busy() or #sent >= MAX_CALLS then
+			if strokes.Busy() or Act.carve.Busy() or #sent >= MAX_CALLS then
 				break
 			end
 			entry.SentAt = time
@@ -2230,13 +2432,42 @@ function Draw.box(corner: Vector2, to: Vector2)
 	end
 end
 
+-- The round brush: its rim on the ground under the finger, and what will be rock again.
+function Draw.free(at: Pointer?)
+	local state = mine()
+	if state == nil then
+		return
+	end
+	local place = if at then at.At elseif hover and Screen.Input() == "Keys" then Act.freeOn(hover) else nil
+	if place == nil and cursor then
+		local column, row = Grid.At(grid, cursor)
+		place = Vector2.new(column - 0.5, row - 0.5)
+	end
+	local config = CityUiConfig.Carve
+	local covered = Act.carve.Covered(state)
+	local every = math.max(1, math.ceil(#covered / config.CoverDots))
+	for index = 1, #covered, every do
+		local x, y = Carve.Middle(grid, covered[index])
+		Draw.dot(Act.freeSeen(Vector2.new(x, y), state), 9, Theme.Stone, 0.15)
+	end
+	if place then
+		local size = brushes[tool]
+		local radius = CarveConfig.Radius[if type(size) == "number" then size else 2] or CarveConfig.Radius[2]
+		for index = 1, config.Rim do
+			local angle = index / config.Rim * math.pi * 2
+			local rim = place + Vector2.new(math.cos(angle), math.sin(angle)) * radius
+			Draw.dot(Act.freeSeen(rim, state, place), 7, Theme.Honey, 0.05)
+		end
+	end
+end
+
 function Draw.paint(state: State, time: number)
 	local still = GuiService.ReducedMotionEnabled
 	local at = pointer
 	local handAt: Vector2?, pressed = nil, false
 	local hintAt: Vector2? = nil
 	-- What waits to be dug is chalk on the rock itself (City/CityRenderer, by way of StageController.Patch): no dots for it
-	if tool == "Dig" then
+	if tool == "Dig" and not Act.isFree() then
 		local cells = edge or CityMath.Edge(state, grid)
 		edge = cells
 		local near = if at then at.Point elseif cursor then middleOf(cursor) else nil
@@ -2273,7 +2504,10 @@ function Draw.paint(state: State, time: number)
 	-- The ring: around what the brush covers, and wider than the thumb that hides it
 	local brush = brushes[tool] or 1
 	local across = if type(brush) == "number" then brush else 1
-	if at and at.Box and at.At then
+	if Act.isFree() then
+		marks.SetRing(nil, 0, Theme.Honey)
+		Draw.free(at)
+	elseif at and at.Box and at.At then
 		marks.SetRing(nil, 0, Theme.Honey)
 		Draw.box(at.Box, at.At)
 	elseif at and at.Painting and at.Touch then
@@ -2476,7 +2710,7 @@ function Draw.cells(state: State, mode: CityBuildView.Mode)
 		if mode == "Hold" then
 			local found = judge()
 			cell = if found then found.Spot.Plot else nil
-		elseif tool ~= "Place" and not inspecting then
+		elseif tool ~= "Place" and not inspecting and not Act.isFree() then
 			local at = if pointer then pointer.At else nil
 			cell = if at then CityMath.CellAt(grid, at) else cursor
 		end
@@ -2625,6 +2859,16 @@ function Act.moveView(time: number, dt: number)
 	end
 end
 
+-- How high the ceiling hangs, as a tint on the floor, while that matters.
+function Act.showCeilings(on: boolean)
+	local renderer: any = controllers.StageController.Renderer
+	local show: ((on: boolean) -> ())? = if renderer then renderer.ShowCeilings else nil
+	if show and on ~= (Act.see.Ceilings == true) then
+		Act.see.Ceilings = on
+		show(on)
+	end
+end
+
 local function step()
 	local time = os.clock()
 	local dt = math.clamp(time - lastStep, 0, 0.1)
@@ -2661,6 +2905,7 @@ local function step()
 	end
 	table.clear(dots)
 	local mode = modeNow()
+	Act.showCeilings(tool == "Raise" or (mode == "Hold" and verdict ~= nil and verdict.Room == "Roof"))
 	if mode == "Hold" then
 		Draw.hold(state, host, time)
 	else
@@ -2713,7 +2958,7 @@ local function step()
 	if layout and layout.City then
 		view.SetCompass(Act.eye.Heading())
 	end
-	marks.SetStuck(if mode ~= "Hold" and isCave(grid) then state else nil, grid, middleOf)
+	marks.SetStuck(if mode ~= "Hold" and CityLand.IsRock(grid) then state else nil, grid, middleOf)
 	Draw.signs()
 end
 
@@ -2824,7 +3069,7 @@ local function open(start: (() -> ())?): boolean
 		if asked and Act.isAway(asked) then
 			setGrid(asked) -- said where it is; the ground outside is shown meanwhile
 		elseif goal and (goal.Kind or goal.Tool or goal.Building) then
-			takeUp(goal)
+			takeUp(goal :: CityWords.Goal)
 		else
 			setGrid(if state.Open[grid] then grid else "Chest")
 		end
@@ -2942,6 +3187,7 @@ function CityController.GoOutside()
 				local state = mine()
 				if state and CityLand.IsLearning(state) and CityLand.IsRock(here) then
 					setTool("Dig")
+					Act.lookAtRock()
 				end
 			end
 		end)
@@ -3167,7 +3413,11 @@ function Act.accept()
 			if cursor == nil then
 				moveCursor(Vector2.zero)
 			end
-			strokes.Begin(grid, tool)
+			if Act.isFree() then
+				Act.beginCarve()
+			else
+				strokes.Begin(grid, tool)
+			end
 			paint({ cursor :: number })
 		end
 	elseif mode == "Building" then
@@ -3367,6 +3617,7 @@ local function pointerDown(input: InputObject)
 				local state = future()
 				if state and os.clock() - at.Time < UiConfig.PinchSeconds then
 					strokes.Cancel(state)
+					Act.carve.Cancel()
 					forget()
 					refresh()
 				else
@@ -3731,6 +3982,38 @@ function CityController:Init(loaded: { [string]: any })
 			Act.plans.Stroke(stroke.Grid)
 		end,
 	})
+	Act.carve = CityCarve.new({
+		Send = function(id, name, points, radius)
+			Remotes.FireServer("Carve", id, name, points, radius)
+		end,
+		Show = function(id, filled)
+			local state = mine()
+			if state then
+				local seen = Act.carve.Seen(state, id)
+				local patch: { [string]: any } =
+					{ Marks = seen.Marks or {}, Carving = seen.Carving or {}, Raising = seen.Raising or {} }
+				if seen.Land[id] ~= state.Land[id] and seen.Land[id].Rock ~= state.Land[id].Rock then
+					patch.Land = { [id] = seen.Land[id] }
+				end
+				controllers.StageController.Patch(patch)
+			end
+			local host = hostNow()
+			if host and #filled > 0 and controllers.StageController.Renderer then
+				controllers.StageController.Renderer.Crumble(host, id, Carve.CellsOf(id, filled), true)
+			end
+			forget()
+		end,
+		Lost = function()
+			play("Undo", 0.6)
+			if isOpen then
+				refuse("That didn't go through. Try again.")
+				refresh()
+			end
+		end,
+		Kept = function(stroke)
+			Act.plans.Carved(stroke.Grid)
+		end,
+	})
 	Act.plans = CityPlans.new({
 		Send = Remotes.FireServer,
 		Patch = function(patch: { [string]: any })
@@ -3738,6 +4021,7 @@ function CityController:Init(loaded: { [string]: any })
 		end,
 		Host = hostNow,
 		Strokes = strokes,
+		Carve = Act.carve,
 		Unbuild = Plan.unbuild,
 		Rebuild = Plan.rebuild,
 		Lost = function()
@@ -3750,6 +4034,10 @@ function CityController:Init(loaded: { [string]: any })
 		end,
 	})
 	controllers.TownStore.Predict = strokes.Meet
+	controllers.TownStore.Overlay = function(state: State, patch: { [string]: any })
+		Act.carve.Meet(state)
+		Act.carve.Overlay(state, patch)
+	end
 	mount = Screen.Mount("KingdomBuild", 6, function(width, height, input, current)
 		canvas.W, canvas.H, canvas.Input = width, height, input
 		mount = current
@@ -3817,6 +4105,9 @@ end
 local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 	if townId ~= player.UserId then
 		return
+	elseif event.Kind == "LowRoof" then
+		toast("A house wants to grow, but the ceiling is too low. Pick it to raise the ceiling.", "Info")
+		return
 	elseif event.Kind == "PlanLost" then
 		local lost = CityConfig[event.Id or ""]
 		toast(`A planned {if lost then lost.Name else "building"} has no room any more.`, "Info")
@@ -3859,6 +4150,7 @@ function CityController:Start()
 	-- Also after building mode was closed: the last stroke still has to get there
 	RunService:BindToRenderStep("KingdomSend", Enum.RenderPriority.Camera.Value + 1, function()
 		strokes.Step()
+		Act.carve.Step()
 		send()
 		Act.plans.Step(os.clock(), strokes.Busy())
 	end)
@@ -3902,11 +4194,19 @@ function CityController:Start()
 			return
 		end
 		play("No")
+		local carved: number? = Act.carve.OldestSent()
 		local stroke: number? = strokes.OldestSent()
 		local planned: number? = Act.plans.OldestSent()
 		local oldest = pending[1]
 		local built = if oldest then oldest.SentAt else nil
-		if planned and planned <= (stroke or math.huge) and planned <= (built or math.huge) then
+		if
+			carved
+			and carved <= (stroke or math.huge)
+			and carved <= (planned or math.huge)
+			and carved <= (built or math.huge)
+		then
+			Act.carve.Refused()
+		elseif planned and planned <= (stroke or math.huge) and planned <= (built or math.huge) then
 			Act.plans.Refused()
 		elseif oldest and built and (stroke == nil or built <= stroke) then
 			dropPending(oldest)

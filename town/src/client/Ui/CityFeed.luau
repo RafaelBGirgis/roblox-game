@@ -90,7 +90,8 @@ function CityFeed.Paint(
 	cells: number,
 	problem: string?,
 	touch: boolean,
-	brush: CityBuildView.Brush
+	brush: CityBuildView.Brush,
+	round: boolean? -- the free brush of a cavern
 ): CityBuildView.Paint
 	local info = CityWords.ToolInfo[tool]
 	local each = KingdomSim.PaintCost(tool)
@@ -105,7 +106,8 @@ function CityFeed.Paint(
 			then "Two fingers move and zoom the view."
 			else "Scroll to zoom. The right button or W A S D move the view.",
 		Brush = brush,
-		Digging = if tool == "Dig" or tool == "Unmark" then CityWords.Digging(state) else nil,
+		Digging = if tool == "Dig" or tool == "Raise" or tool == "Unmark" then CityWords.Digging(state) else nil,
+		Round = round,
 	}
 end
 

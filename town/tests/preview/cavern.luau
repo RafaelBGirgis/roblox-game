@@ -69,6 +69,9 @@ do
 		Get = function(set, name)
 			return if bare or sets[set] == nil then nil else sets[set]:FindFirstChild(name)
 		end,
+		Find = function(set)
+			return if bare then nil else sets[set]
+		end,
 		When = function(set, callback)
 			if not bare and sets[set] then
 				callback(sets[set])
@@ -96,6 +99,11 @@ Loader.Environment.workspace = world
 local Stage = Loader.Require("src/client/Inside/Stage.luau")
 Loader.Environment.workspace = {
 	CurrentCamera = camera,
+	BulkMoveTo = function(_, parts, places)
+		for index, part in parts do
+			part.CFrame = places[index]
+		end
+	end,
 	GetAttribute = function()
 		return nil
 	end,
@@ -237,6 +245,40 @@ do
 		{ Grid = "Chest", Nook = nook, Cell = Grid.Cell("Chest", (column + 1) // 2, (row + 1) // 2), Share = 0.6 }
 end
 print(`{#state.Buildings} buildings`)
+do
+	-- The same kingdom for cavernview.luau, as a piece of Luau: its lists have holes and numbers for keys
+	local function text(value)
+		if type(value) ~= "table" then
+			return if type(value) == "string" then string.format("%q", value) else tostring(value)
+		end
+		local parts = {}
+		for key, inner in value do
+			table.insert(parts, `[{text(key)}]={text(inner)}`)
+		end
+		return "{" .. table.concat(parts, ",") .. "}"
+	end
+	if not fs.isDir(out) then
+		fs.writeDir(out)
+	end
+	fs.writeFile(out .. "/state.luau", "return " .. text(state))
+	-- STROKES=1: with the strokes that cavernview.luau draws on it, as the renderer shows them under the finger
+	if process.env.STROKES == "1" then
+		local Carve = Loader.Require("src/shared/Carve.luau")
+		local rock = Carve.Rock("Chest", state.Land.Chest)
+		for list, places in { [state.Carving.Chest] = City.Strokes.Dig, [state.Raising.Chest] = City.Strokes.Raise } do
+			local line = {}
+			for index, place in places do
+				line[index] = roblox.Vector2.new(place[1] - 0.5, place[2] - 0.5)
+			end
+			for _, nook in Carve.Stroke("Chest", line, 2) do
+				local level = Carve.LevelAt(rock, nook)
+				if (level == 0) == (list == state.Carving.Chest) and level < 4 and table.find(list, nook) == nil then
+					table.insert(list, nook)
+				end
+			end
+		end
+	end
+end
 
 local owner = Grid.Owner("Chest", state.Buildings)
 for row = 1, rows do
