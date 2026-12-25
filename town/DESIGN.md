@@ -225,3 +225,22 @@ Golems wear a body modelled in Blender, one for each kind, instead of stones put
 `Golem.Dress` puts the meshes on. Until they are there, or if Roblox refuses (a published game needs "Allow Mesh / Image
 APIs"), the golem wears its plain stones. The body stays below
 the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
+
+## Rock packed onto the golem
+
+Players make parts of their golem bigger with stone: each arm, each leg, the belly and the head, `MassConfig.MostLevel` levels
+each (`KingdomState.Mass`, `KingdomSim.PackMass`, remote `PackMass`, page "Your shape" in the town book). Taking a level off gives
+part of its stone back. `Shared/Mass` holds the arithmetic: arms shove harder, legs stand firmer against pushes, the belly gives
+courage, the head a longer dash, and every level slows the golem a little (`BodyService:SetMass`). Land and caves keep their
+places and sizes. It opens at `UnlockConfig.Steps.Mass`; taking off and what is already there stay.
+
+What one sees is a second layer of meshes on the sculpted body, made by `art/golem/mass.py` for each kind of stone (sets
+`Mass<Kind>`, made by the server when the first golem of that kind wears rock; places in `Config/MassMeshData`).
+`Shared/GolemMass` welds them to the same body parts, into the golem's shell. They grow out of the body: from `SizeAtNone` of
+their size, where they would vanish inside it, to all of it at the last level. A golem in plain stones shows none. While one
+looks into a limb's cave its rock is out of the way (`GolemConfig.SculptedVeils`). `BodyService` puts the rock on, also on the
+golem that waits outside while its player is a hero. `tests/mass_body.luau` checks that no corner of it stands in a room or over
+a deck. To change its shape:
+
+    lune run tests/preview/body_dump.luau body.json
+    python3 art/golem/mass.py make body.json out/ Fieldstone

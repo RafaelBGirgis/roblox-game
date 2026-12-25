@@ -47,6 +47,12 @@ local Steps: { [string]: Step } = {
 		Text = "Fight other golems. Your buildings are your weapons.",
 		Icon = "Swords",
 	},
+	Mass = {
+		People = 40,
+		Name = "Your shape",
+		Text = "Pack rock onto your golem, wherever you like. See your town book.",
+		Icon = "Dig",
+	},
 	Frostcrown = {
 		People = 52,
 		Name = "Frostcrown",

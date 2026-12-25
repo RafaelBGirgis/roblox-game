@@ -19,6 +19,12 @@ local MeshConfig = {
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
+		-- Rock that players pack onto their golem (Shared/GolemMass)
+		MassFieldstone = { Order = 2, Lazy = true },
+		MassClay = { Order = 2, Lazy = true },
+		MassSlate = { Order = 2, Lazy = true },
+		MassEmber = { Order = 2, Lazy = true },
+		MassCrystal = { Order = 2, Lazy = true },
 		-- The city (art/city). A set whose shapes are not written yet is left out by SculptService.
 		CityHomes = { Order = 3 },
 		CityProps = { Order = 3 },

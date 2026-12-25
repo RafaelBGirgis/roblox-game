@@ -12,6 +12,7 @@ opened never shuts again. Digging is never locked: Rafael could not find the cav
 | 24 | Trips: the Wayfarers' Hall |
 | 30 | Right shoulder |
 | 36 | Battle Isle |
+| 40 | Your shape: rock packed onto the golem |
 | 45 | Left arm |
 | 52, 62 | Frostcrown, Windy Downs |
 | 70 | Right arm |
