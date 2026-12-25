@@ -416,10 +416,13 @@ local function tiersOf(id: GridId): ({ number }, { number })
 			-- With PAD cells more on every side, so that rounding needs no special case at the rim
 			local wide, deep = shape.Columns + 2 * PAD, shape.Rows + 2 * PAD
 			local rough = table.create(wide * deep, 0)
+			local held = table.create(wide * deep, false) -- level ground stays as it is, the slopes run up to it
 			for index = 1, wide * deep do
 				local column, row = (index - 1) % wide + 1 - PAD, (index - 1) // wide + 1 - PAD
 				local tier, up = slope(id, mountain, column - mountain.Column, row - mountain.Row)
-				rough[index] = up
+				local at = mountain.Tiers[tier]
+				held[index] = at ~= nil and at.Level == true
+				rough[index] = if held[index] then at.Up else up
 				if column >= 1 and column <= shape.Columns and row >= 1 and row <= shape.Rows then
 					local cell = (row - 1) * shape.Columns + column
 					fresh[cell] = if string.byte(shape.Start, cell) == NOTHING then 0 else tier
@@ -430,6 +433,9 @@ local function tiersOf(id: GridId): ({ number }, { number })
 				for row = 1, deep - 2 do
 					for column = 2, wide - 1 do
 						local at = row * wide + column
+						if held[at] then
+							continue
+						end
 						local sides = rough[at - 1] + rough[at + 1] + rough[at - wide] + rough[at + wide]
 						local corners = rough[at - wide - 1]
 							+ rough[at - wide + 1]
@@ -441,9 +447,8 @@ local function tiersOf(id: GridId): ({ number }, { number })
 				rough = round
 			end
 			for cell = 1, shape.Count do
-				local tier = mountain.Tiers[fresh[cell]]
 				local column, row = (cell - 1) % shape.Columns, (cell - 1) // shape.Columns
-				high[cell] = if tier and tier.Level then tier.Up else rough[(row + PAD) * wide + column + PAD + 1]
+				high[cell] = rough[(row + PAD) * wide + column + PAD + 1]
 			end
 		end
 		tiers[id], ups[id], known = fresh, high, fresh
