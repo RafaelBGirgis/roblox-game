@@ -35,13 +35,13 @@ export type Region = {
 	Sounds: { Sound },
 }
 
-local CLICK = 88442833509532
-local COINS = 135483737426662
-local POP = 140323850218372
-local WHOOSH = 138890894929151
-local SHIELD = 135542215299934
-local LEVEL_UP = 112485797063762
-local RAIN = 5911952995
+local CLICK = 9119717523
+local COINS = 9113849651
+local POP = 9119669065
+local WHOOSH = 9120716870
+local SHIELD = 9119072674
+local LEVEL_UP = 9125635426
+local RAIN = 9112854469
 
 -- The same few recordings as SoundConfig at other pitches: no new audio ids.
 local Sounds: { [string]: SoundConfig.SoundDef } = {

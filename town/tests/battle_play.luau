@@ -758,7 +758,8 @@ local function play()
 			check(PartStore.Count() < 60, `everybody goes home after a round: {PartStore.Count()} parts`)
 		end
 		before = lossy.Taken or 0
-		if gems > 0 and points > 0 and round >= 2 then
+		-- Until everything asked for below had its chance: in two short rounds not always a building breaks
+		if gems > 0 and points > 0 and round >= 2 and (lossy.BuildingBroken or 0) > 0 then
 			break
 		end
 	end

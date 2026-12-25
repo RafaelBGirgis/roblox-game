@@ -32,9 +32,98 @@ return function(h)
 		return state
 	end
 
+	-- The three ways a block's sides run, as three numbers each: a plate on a slope is turned with it
+	local function sides(box)
+		local r, u = box.Right, box.Up
+		if r == nil then
+			return 1, 0, 0, 0, 1, 0, 0, 0, 1
+		end
+		return r.X, r.Y, r.Z, u.X, u.Y, u.Z, r.Y * u.Z - r.Z * u.Y, r.Z * u.X - r.X * u.Z, r.X * u.Y - r.Y * u.X
+	end
 	local function within(box, x, y, z)
 		local c, s = box.Center, box.Size
-		return math.abs(x - c.X) < s.X / 2 and math.abs(y - c.Y) < s.Y / 2 and math.abs(z - c.Z) < s.Z / 2
+		x, y, z = x - c.X, y - c.Y, z - c.Z
+		if box.Right == nil then
+			return math.abs(x) < s.X / 2 and math.abs(y) < s.Y / 2 and math.abs(z) < s.Z / 2
+		end
+		local rx, ry, rz, ux, uy, uz, bx, by, bz = sides(box)
+		return math.abs(x * rx + y * ry + z * rz) < s.X / 2
+			and math.abs(x * ux + y * uy + z * uz) < s.Y / 2
+			and math.abs(x * bx + y * by + z * bz) < s.Z / 2
+	end
+	-- The straight block round a block: from where to where along X, Y and Z
+	local function span(box)
+		local c, s = box.Center, box.Size
+		local rx, ry, rz, ux, uy, uz, bx, by, bz = sides(box)
+		local x = (math.abs(rx) * s.X + math.abs(ux) * s.Y + math.abs(bx) * s.Z) / 2
+		local y = (math.abs(ry) * s.X + math.abs(uy) * s.Y + math.abs(by) * s.Z) / 2
+		local z = (math.abs(rz) * s.X + math.abs(uz) * s.Y + math.abs(bz) * s.Z) / 2
+		return c.X - x, c.X + x, c.Y - y, c.Y + y, c.Z - z, c.Z + z
+	end
+	-- What a hero stands on at any place of a deck: the highest top of its ground and its plates. These never change, so
+	-- what is found out about them is kept
+	local LIP = 2.1 -- studs a character steps up without a jump
+	local grounds = {}
+	local function groundOf(id)
+		local known = grounds[id]
+		if known then
+			return known
+		end
+		local squares = {}
+		for _, box in Inside.Solids(KingdomSim.new(-5, "Test"), id) do
+			if box.Kind == "Ground" or box.Kind == "Hill" then
+				local x1, x2, _, _, z1, z2 = span(box)
+				for i = x1 // 12, x2 // 12 do
+					for j = z1 // 12, z2 // 12 do
+						local key = i * 1000 + j
+						squares[key] = squares[key] or {}
+						table.insert(squares[key], box)
+					end
+				end
+			end
+		end
+		known = { Steps = {} }
+		grounds[id] = known
+		function known.Top(x, z)
+			local best = nil
+			for _, box in squares[x // 12 * 1000 + z // 12] or {} do
+				local rx, ry, rz, ux, uy, uz, bx, by, bz = sides(box)
+				local c, s = box.Center, box.Size
+				-- Straight down onto the plane of its top
+				local dx, dz = x - (c.X + ux * s.Y / 2), z - (c.Z + uz * s.Y / 2)
+				local dy = -(ux * dx + uz * dz) / uy
+				if
+					math.abs(dx * rx + dy * ry + dz * rz) <= s.X / 2 + 1e-6
+					and math.abs(dx * bx + dy * by + dz * bz) <= s.Z / 2 + 1e-6
+				then
+					local top = c.Y + uy * s.Y / 2 + dy
+					best = if best then math.max(best, top) else top
+				end
+			end
+			return best
+		end
+		-- The highest lip on the straight way from the middle of one cell to that of another, either way
+		function known.Lip(cell, near)
+			local key = math.min(cell, near) * 10000 + math.max(cell, near)
+			if known.Steps[key] == nil then
+				local a, b = Inside.Place(id, cell), Inside.Place(id, near)
+				local most, last = 0, nil
+				for i = 0, 24 do
+					local top = known.Top(a.X + (b.X - a.X) * i / 24, a.Z + (b.Z - a.Z) * i / 24)
+					if top == nil then
+						most = math.huge
+						break
+					end
+					-- What the slope itself climbs on so short a way is no lip
+					local slope = math.abs(b.Y - a.Y) / 24
+					most = if last then math.max(most, math.abs(top - last) - slope) else most
+					last = top
+				end
+				known.Steps[key] = most
+			end
+			return known.Steps[key]
+		end
+		return known
 	end
 	local function solidAt(boxes, x, y, z)
 		for _, box in boxes do
@@ -111,11 +200,10 @@ return function(h)
 				expect(place.Z, id).toBeNear(frame.Z + body.Z * Inside.Scale, 1e-6)
 			end
 			for _, box in Inside.Solids(fresh(), id) do
-				low, high = math.min(low, box.Center.Y - box.Size.Y / 2), math.max(high, box.Center.Y + box.Size.Y / 2)
-				left, right =
-					math.min(left, box.Center.X - box.Size.X / 2), math.max(right, box.Center.X + box.Size.X / 2)
-				front, back =
-					math.min(front, box.Center.Z - box.Size.Z / 2), math.max(back, box.Center.Z + box.Size.Z / 2)
+				local x1, x2, y1, y2, z1, z2 = span(box)
+				low, high = math.min(low, y1), math.max(high, y2)
+				left, right = math.min(left, x1), math.max(right, x2)
+				front, back = math.min(front, z1), math.max(back, z2)
 			end
 		end
 		print(string.format("  stage: x %.0f..%.0f, y %.0f..%.0f, z %.0f..%.0f", left, right, low, high, front, back))
@@ -231,18 +319,11 @@ return function(h)
 						continue
 					end
 					local place = Inside.Place(id, cell)
-					local top = nil
-					for _, box in boxes do
-						if
-							(box.Kind == "Ground" or box.Kind == "Hill") and within(box, place.X, box.Center.Y, place.Z)
-						then
-							top = math.max(top or -math.huge, box.Center.Y + box.Size.Y / 2)
-						end
-					end
+					local top = groundOf(id).Top(place.X, place.Z)
 					check(top ~= nil, `{id}: no ground under cell {cell}`)
 					check(
-						math.abs(top - place.Y) <= InsideConfig.HillStep / 2 + 1e-6,
-						`{id}: the ground is off at {cell}`
+						math.abs(top - place.Y) <= InsideConfig.Hill.Off + 1e-6,
+						`{id}: the ground is off at {cell} by {top - place.Y}`
 					)
 					view.Top[cell] = top
 					view.Open[cell] = solidAt(boxes, place.X, top + 1, place.Z) == nil
@@ -321,7 +402,8 @@ return function(h)
 				for _, step in { { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } } do
 					if Grid.Within(id, column + step[1], row + step[2]) then
 						local near = Grid.Cell(id, column + step[1], row + step[2])
-						if view.Ground[near] and view.Top[near] - view.Top[cell] <= CELL + 1e-6 then
+						-- On foot up any slope, over lips no higher than a character steps
+						if view.Ground[near] and groundOf(id).Lip(cell, near) <= LIP then
 							reach(id, near)
 						end
 					end
@@ -522,13 +604,12 @@ return function(h)
 					table.insert(parts, kind .. n)
 				end
 				table.insert(line, `{id} {#boxes} [{table.concat(parts, " ")}]`)
-				check(#boxes < 400, `{name}: {id} has {#boxes} blocks`)
+				-- The crown may have more. Its slope comes up to the level ring at nearly 60 degrees and round corners, where
+				-- no plate fits over more than a cell or half of one: 335 plates, a shoulder needs 120. Fewer would leave
+				-- lips a hero can't step up
+				check(#boxes < (if id == "Crown" then 500 else 400), `{name}: {id} has {#boxes} blocks`)
 			end
 			print(`  {name}: {total} blocks ({table.concat(line, ", ")})`)
-			local function span(box)
-				local c, s = box.Center, box.Size
-				return c.X - s.X / 2, c.X + s.X / 2, c.Y - s.Y / 2, c.Y + s.Y / 2, c.Z - s.Z / 2, c.Z + s.Z / 2
-			end
 			for index, a in Grid.Ids do
 				for other = index + 1, #Grid.Ids do
 					local b = Grid.Ids[other]
@@ -553,15 +634,16 @@ return function(h)
 		end
 	end)
 
-	test("decks: steps a hero can take, water, walls and houses in the way", function()
+	test("decks: slopes a hero walks up, water, walls and houses in the way", function()
 		local state = oldMoss()
-		local highest = 0
+		local highest, steepest = 0, 0
 		for _, id in Grid.Ids do
 			if isCave(id) then
 				continue
 			end
 			local config = Grid.Of(id)
-			-- Between neighbours on one terrace: no step is higher than a hop
+			local start = Grid.Start(id)
+			-- Between neighbours on one terrace one walks, without a hop
 			for cell = 1, Grid.Count(id) do
 				local column, row = Grid.At(id, cell)
 				for _, step in { { 1, 0 }, { 0, 1 } } do
@@ -570,7 +652,13 @@ return function(h)
 						and Grid.Shelf(id, row) == Grid.Shelf(id, row + step[2])
 					then
 						local near = Grid.Cell(id, column + step[1], row + step[2])
-						highest = math.max(highest, math.abs(Inside.Place(id, cell).Y - Inside.Place(id, near).Y))
+						steepest =
+							math.max(steepest, math.abs(Inside.Place(id, cell).Y - Inside.Place(id, near).Y) / CELL)
+						if string.sub(start, cell, cell) ~= "x" and string.sub(start, near, near) ~= "x" then
+							local lip = groundOf(id).Lip(cell, near)
+							highest = math.max(highest, lip)
+							check(lip <= LIP, `{id}: a lip of {lip} studs between {cell} and {near}`)
+						end
 					end
 				end
 			end
@@ -596,8 +684,14 @@ return function(h)
 			end
 			check(config.Shelf == nil or #Inside.Climbs(state, id) >= 0)
 		end
-		print(string.format("  the highest step between two cells of a hill: %.1f studs", highest))
-		check(highest < InsideConfig.Hero.JumpHeight, "a hill is too steep to hop up")
+		print(
+			string.format(
+				"  the highest lip on a slope: %.2f studs, the steepest slope %.0f degrees",
+				highest,
+				math.deg(math.atan(steepest))
+			)
+		)
+		check(steepest < 1.75, "no character walks up more than 60 degrees for long")
 		check(InsideConfig.Hero.JumpHeight > CELL and InsideConfig.Hero.JumpHeight < InsideConfig.KingdomWallHigh)
 
 		-- A road down the terraces of the back gets a ladder at each edge

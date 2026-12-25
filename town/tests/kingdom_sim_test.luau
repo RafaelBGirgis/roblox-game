@@ -856,10 +856,11 @@ return function(h)
 		for id in state.Open do
 			state.Open[id] = true
 		end
-		-- On the hill in the back corner of the shoulder: walls on its slope, the moat in the valleys round its foot
-		local x, y = 21, 26
+		-- On the summit of the shoulder's mountain: walls and a moat round it, up and down on the slope
+		local mountain = GridConfig.Mountains.RightShoulder
+		local x, y = math.floor(mountain.Column), math.ceil(mountain.Row) + 1
 		local middle = Grid.Cell("RightShoulder", x, y)
-		check(Grid.OnHill("RightShoulder", middle))
+		expect(Grid.Tier("RightShoulder", middle)).toBe(#mountain.Tiers)
 		state.Land.RightShoulder.Cells = Grid.Start("RightShoulder")
 		local done, reason = KingdomSim.Build(state, "Keep", "RightShoulder", middle, 1)
 		check(done, reason)
@@ -889,32 +890,27 @@ return function(h)
 		check(share > 0.2 and share < 0.9, `half a wall counts {share}`)
 		KingdomSim.Paint(state, "RightShoulder", walls, "Wall")
 		expect(KingdomSim.CastleOf(state).Walls).toBe(1)
-		-- A ring one cell further out is refused on the hill
-		local high, why = KingdomSim.Paint(state, "RightShoulder", ring(5), "Water")
-		expect(why).toBe("Water stays in the valleys.")
-		check(KingdomSim.CastleOf(state).Moat < 1, `{high} cells of water on the hill`)
-		KingdomSim.Paint(state, "RightShoulder", ring(5), "Clear")
-		-- The level ground next to the hill, all round it
-		local moat = {}
-		for cell = 1, Grid.Count("RightShoulder") do
-			local column, row = Grid.At("RightShoulder", cell)
-			local beside = false
-			for c = column - 1, column + 1 do
-				for r = row - 1, row + 1 do
-					beside = beside
-						or Grid.Within("RightShoulder", c, r)
-							and c >= 15
-							and r >= 18
-							and Grid.OnHill("RightShoulder", Grid.Cell("RightShoulder", c, r))
-				end
-			end
-			if beside and not Grid.OnHill("RightShoulder", cell) then
-				table.insert(moat, cell)
-			end
+		-- On the smooth hills of the Back water is refused, and a ring with a hole is no moat
+		local hill
+		for cell = 1, Grid.Count("Back") do
+			hill = hill or (if Grid.OnHill("Back", cell) then cell else nil)
 		end
+		local _, why = KingdomSim.Paint(state, "Back", { hill }, "Water")
+		expect(why).toBe("Water stays in the valleys.")
+		local moat = ring(5)
+		local low, high = math.huge, 0
+		for _, cell in moat do
+			local up = Grid.Rise("RightShoulder", Grid.At("RightShoulder", cell))
+			low, high = math.min(low, up), math.max(high, up)
+		end
+		check(high - low > 0.05, "the moat runs up and down the slope")
+		local last = table.remove(moat, #moat // 2) -- in a side, not at a corner
 		expect(KingdomSim.Paint(state, "RightShoulder", moat, "Water")).toBe(#moat)
+		check(KingdomSim.CastleOf(state).Moat < 1, "a moat with a hole")
+		-- Closed, though it is not level: on a slope the water runs
+		expect(KingdomSim.Paint(state, "RightShoulder", { last }, "Water")).toBe(1)
 		local castle = KingdomSim.CastleOf(state)
-		expect(castle.Moat, "the valleys round the hill make a moat").toBe(1)
+		expect(castle.Moat, "water round the summit makes a moat").toBe(1)
 		expect(castle.Rank).toBe(3)
 		local coins = state.Coins
 		local events = run(state, 3)
@@ -1295,6 +1291,81 @@ return function(h)
 		for good, amount in state.Goods do
 			check(math.abs(back.Goods[good] - amount) < 3, `{good}: {back.Goods[good]} is not {amount}`)
 		end
+	end)
+
+	-- Saves from before the mountains: what stood on level ground stands on a slope now, and nothing may be taken down
+	test("a save with anything anywhere on the decks loads unchanged on the mountains", function()
+		local kinds = {}
+		for kind, config in CityConfig do
+			if config.Place ~= "Cave" and not config.OnlyOne and kind ~= "Gatehouse" then
+				table.insert(kinds, kind)
+			end
+		end
+		table.sort(kinds)
+		local across = {} -- how many buildings stand on a base of so many cells' height, rounded down
+		for seed = 1, 4 do
+			local roll = 7919 * seed
+			local function dice(sides)
+				roll = roll * 48271 % 2147483647
+				return roll % sides + 1
+			end
+			local state = fresh(4)
+			for id in state.Open do
+				state.Open[id] = true
+			end
+			for _, id in Grid.Ids do
+				if Grid.Of(id).Kind == "Deck" then
+					local cells = string.split(Grid.Start(id), "")
+					for cell, now in cells do
+						if now == "." and not Grid.IsWay(id, cell) then
+							-- Every cell is painted the first time, so that nothing can be built, then fewer and fewer
+							local side = dice(3 * 8 ^ (seed - 1))
+							cells[cell] = if side <= 3 then string.sub("rw#", side, side) else "."
+						end
+					end
+					state.Land[id].Cells = table.concat(cells)
+					for cell = 1, Grid.Count(id) do
+						local kind, turn = kinds[dice(#kinds)], dice(4) - 1
+						if #state.Buildings < 380 and Grid.Fits(state, id, kind, cell, turn) then
+							table.insert(state.Buildings, {
+								Id = state.NextId,
+								Kind = kind,
+								Grid = id,
+								Plot = cell,
+								Turn = turn,
+								Level = 1,
+								Health = 1,
+								Progress = 1,
+								Work = 0,
+								Stock = 0,
+								Rise = if kind == "House" then 0 else nil,
+							})
+							state.NextId += 1
+							local foot = Grid.Foot(id, kind, cell, turn) // GridConfig.Cell
+							across[foot] = (across[foot] or 0) + 1
+						end
+					end
+				end
+			end
+			local data = KingdomSim.Export(state)
+			assertStorable(data)
+			local back = KingdomSim.Import(data, 4, "Test")
+			expect(#back.Buildings).toBe(#state.Buildings)
+			local again = KingdomSim.Export(back)
+			same(data.State.Land, again.State.Land, "land")
+			same(data.State.Buildings, again.State.Buildings, "buildings")
+			same(data.State.Goods, again.State.Goods, "goods") -- nothing was paid back
+			for _, id in Grid.Ids do
+				expect(back.Land[id].Cells).toBe(state.Land[id].Cells)
+			end
+			run(back, 5)
+			expect(#back.Buildings).toBe(#state.Buildings)
+		end
+		-- On level ground, on gentle and on steep slopes: only the biggest have a base more than two cells high
+		for cells, least in { [0] = 20, [1] = 20, [2] = 10 } do
+			check((across[cells] or 0) >= least, `{across[cells]} buildings on a base of {cells} cells`)
+		end
+		print(`    on a base of 0, 1, 2 cells: {across[0]}, {across[1]}, {across[2]} buildings`)
 	end)
 
 	test("damaged saves never crash and never give a broken kingdom", function()

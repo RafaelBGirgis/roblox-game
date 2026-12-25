@@ -39,6 +39,7 @@ local ChestMouth = require(City.ChestMouth)
 local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
+local Mountain = require(City.Mountain)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
@@ -74,6 +75,7 @@ type Placed = {
 	Look: string,
 	Detail: Detail.Name,
 	Grid: GridId,
+	Kind: string,
 	Plot: number,
 	Turn: number,
 	Away: boolean, -- out of the world until its grid is seen again
@@ -120,6 +122,7 @@ type Town = {
 	Rocks: { [GridId]: Carve.Land },
 	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
+	Pops: { [number]: number }, -- buildings that spring into place, and since when
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
 	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
@@ -132,6 +135,7 @@ type Town = {
 	Near: boolean,
 	Plan: Detail.Plan?,
 	Replan: boolean,
+	Sculpted: boolean, -- the shell its land was last drawn for
 	Squeeze: number, -- lowered when a plan turned out too dear
 	Parts: number, -- in the world now
 	Stuck: boolean, -- land waits for room that nobody makes
@@ -175,6 +179,7 @@ local GUESS_COST: { [string]: number } = { Full = 16, Simple = 5, Block = 2, Spe
 local LAND_COST: { [string]: { [number]: number } } = {
 	Cave = { [0] = 14, [1] = 16, [2] = 45, [3] = 75, [4] = 110 },
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
+	Mountain = { [0] = 20, [1] = 90, [2] = 150, [3] = 230, [4] = 350 },
 	Cavern = { [0] = 12, [1] = 100, [2] = 140, [3] = 270, [4] = 330 },
 }
 local MOUTH = LandStyle.ChestMouth.Cost
@@ -394,6 +399,7 @@ end
 
 local NOBODY: { [number]: string } = {}
 
+-- Whether the golem's shell is a sculpture: it brings its own rock under the decks (DeckLand)
 local function sculpted(town: Town): boolean
 	local shell = town.Host:FindFirstChild(Golem.Folder)
 	return shell ~= nil and shell:GetAttribute(Golem.Sculpted) == true
@@ -443,14 +449,15 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Paved = (state.Tier or 1) >= LandStyle.PavedTier,
 		Inner = (state :: any).Inner,
 		Stands = town.Stands[id],
+		Meshed = Mountain.Meshed(),
 	}
 	return view,
-		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{InnerLand.Sign(view)}|{view.Rock or ""}`
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
 local function newJob(town: Town, view: Land.View, look: string, level: number): Job
-	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}`
+	local key = `{level}{view.Golem}{view.Paved}{view.Sculpted}{view.Meshed}`
 	local known = town.Memos[view.Id]
 	if known == nil or known.Key ~= key then
 		known = { Key = key, Memo = Land.Memo() }
@@ -903,10 +910,12 @@ local function lookOf(building: Building, detail: Detail.Name): string
 	return `{building.Kind}{building.Level}|{detail}|{stage}|{broken}|{building.Grid}{building.Plot}.{building.Turn}|{meshed}`
 end
 
--- From the carrying part's centre to a building's ground, in body units
-local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame): CFrame
+-- From the carrying part's centre to a building's ground, in body units. With its `kind` where it stands (Grid.Stand):
+-- on a mountain a building across a step stands as high as its highest cell. Without one the ground of the cell.
+local function placeOf(id: GridId, plot: number, turn: number, limb: CFrame, kind: string?): CFrame
 	local facing = Grid.Facing(id, turn)
-	return limb * CFrame.new(Grid.Place(id, plot)) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
+	local place = if kind then Grid.Stand(id, kind, plot, turn) else Grid.Place(id, plot)
+	return limb * CFrame.new(place) * CFrame.Angles(0, math.atan2(-facing.X, -facing.Z), 0)
 end
 
 -- No sun reaches it: its windows are lit by day too
@@ -924,15 +933,16 @@ end
 
 -- Puts a building where it belongs, at the body's present size. Its parts are out of the world or hang on welds already:
 -- setting the CFrame of a part that is welded to the golem would move the golem. `later`: only its place, its parts keep their
--- size for now.
-local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean?)
+-- size for now. `swell`: this many times its size, for a moment.
+local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean?, swell: number?)
 	local carrier, limb = carrierOf(town.Host, placed.Grid)
 	if carrier == nil then
 		return
 	end
-	if placed.Shown ~= town.Scale and not later then
-		local factor, grown = town.Scale / placed.BuiltAt, town.Scale / placed.Shown
-		placed.Shown = town.Scale
+	local shown = town.Scale * (swell or 1)
+	if placed.Shown ~= shown and not later then
+		local factor, change = shown / placed.BuiltAt, shown / placed.Shown
+		placed.Shown = shown
 		for _, bit in placed.Bits do
 			bit.Part.Size = bit.Size * factor
 			if bit.Weld then
@@ -940,10 +950,10 @@ local function settle(town: Town, placed: Placed, fresh: boolean, later: boolean
 			end
 		end
 		for _, mover in placed.Movers do
-			mover.C0 = scaled(mover.C0, grown)
+			mover.C0 = scaled(mover.C0, change)
 		end
 	end
-	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
+	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb, placed.Kind), town.Scale) * placed.Tilt
 	placed.Weld.C0 = at * scaled(placed.Offset, placed.Shown / placed.BuiltAt)
 	if fresh then
 		-- In place before the welds take hold
@@ -1111,6 +1121,7 @@ local function build(town: Town, building: Building, detail: Detail.Name, look: 
 		Look = look,
 		Detail = detail,
 		Grid = building.Grid,
+		Kind = building.Kind,
 		Plot = building.Plot,
 		Turn = building.Turn,
 		Away = false,
@@ -1155,7 +1166,8 @@ local function planFor(town: Town): Detail.Plan
 		if town.Seen[id] then
 			local costs = town.Costs[id]
 			if costs == nil then
-				costs = table.clone(LAND_COST[GridConfig.Grids[id].Kind])
+				costs =
+					table.clone(LAND_COST[if GridConfig.Mountains[id] then "Mountain" else GridConfig.Grids[id].Kind])
 				town.Costs[id] = costs
 			end
 			-- A level never counts as cheaper than the one below, or it would be passed over
@@ -1450,6 +1462,23 @@ local function moveBits(town: Town, now: number, dt: number)
 	end
 end
 
+-- Buildings that were just finished or raised spring into place, as rubber would. Uses up its budget like other drawing.
+local function popBuildings(town: Town, now: number)
+	for id, since in town.Pops do
+		local placed = town.Placed[id]
+		local age = now - since
+		if placed == nil or placed.Away or age >= StyleConfig.Pop.Seconds then
+			town.Pops[id] = nil
+			if placed and not placed.Away then
+				settle(town, placed, false)
+			end
+			continue
+		end
+		local wave = math.exp(-StyleConfig.Pop.Calms * age) * math.cos(StyleConfig.Pop.Speed * age)
+		settle(town, placed, false, nil, 1 - StyleConfig.Pop.Size * wave)
+	end
+end
+
 -- Seeing -------------------------------------------------------------------------------------------------------------
 
 local function show(town: Town, id: GridId, seen: boolean)
@@ -1518,7 +1547,8 @@ local function look(town: Town, camera: Camera, now: number)
 		local carrier, limb = carrierOf(town.Host, id)
 		local before = town.Seen[id] == true
 		local seen = false
-		if carrier and town.State.Open[id] then
+		-- A mountain is there before its first house: without its slopes the golem would be flat on top
+		if carrier and (town.State.Open[id] or (GridConfig.Mountains[id] ~= nil and not stage)) then
 			local base = carrier.CFrame * scaled(limb, scale)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
 			local distance = (eye - center).Magnitude * scale
@@ -1607,8 +1637,8 @@ end
 -- After rescale: the parts of the houses, a few houses per frame. With thousands of parts on the golem each joint takes long.
 local function resize(town: Town)
 	local began = os.clock()
-	for _, placed in town.Placed do
-		if not placed.Away and placed.Shown ~= town.Scale then
+	for id, placed in town.Placed do
+		if not placed.Away and placed.Shown ~= town.Scale and town.Pops[id] == nil then
 			if os.clock() - began > LandStyle.ResizeSeconds then
 				return
 			end
@@ -1649,6 +1679,10 @@ function CityRenderer.Step(dt: number)
 		if checking then
 			if not intact(town) then
 				clear(town) -- a new body, or its joints broke
+			end
+			-- A sculpture takes a while to load; its land needs no earth of its own
+			if sculpted(town) ~= town.Sculpted then
+				town.Sculpted, town.Dirty = not town.Sculpted, true
 			end
 			for _, marked in town.MarkGuesses do
 				for _, guess in marked do
@@ -1704,6 +1738,9 @@ function CityRenderer.Step(dt: number)
 				town.Remove = false
 				gatherMovers(town)
 			end
+			if next(town.Pops) then
+				popBuildings(town, now)
+			end
 			moveBits(town, now, dt)
 			for id, land in town.Lands do
 				local view = land.View
@@ -1723,11 +1760,13 @@ function CityRenderer.Start(folder: Instance)
 	root = folder
 	Shade.Set(quality, folder)
 	RunService.RenderStepped:Connect(CityRenderer.Step)
-	Models.Arrived(function()
+	local function arrived()
 		for _, town in towns do
 			town.Dirty, town.Restock = true, true
 		end
-	end)
+	end
+	Models.Arrived(arrived)
+	Mountain.Arrived(arrived)
 end
 
 local function copied(state: KingdomState): KingdomState
@@ -1777,6 +1816,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
+			Pops = {},
 			Spots = {},
 			Taken = {},
 			Stands = {},
@@ -1788,6 +1828,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Near = false,
 			Replan = true,
 			Squeeze = 1,
+			Sculpted = false,
 			Parts = 0,
 			Stuck = false,
 			Dirty = true,
@@ -1975,6 +2016,22 @@ function CityRenderer.BuildingModel(townId: number, id: number): Model?
 	return if placed and town.Seen[placed.Grid] then placed.Model else nil
 end
 
+-- Lets a building spring into place.
+function CityRenderer.Pop(townId: number, id: number)
+	local town = towns[townId]
+	local placed = if town then town.Placed[id] else nil
+	if town == nil or placed == nil or placed.Away or #placed.Bits > StyleConfig.Pop.MostParts then
+		return
+	end
+	local count = 0
+	for _ in town.Pops do
+		count += 1
+	end
+	if count < StyleConfig.Pop.Most then
+		town.Pops[id] = clock()
+	end
+end
+
 -- The land of a grid as it is drawn now
 function CityRenderer.LandModel(townId: number, id: GridId): Model?
 	local town = towns[townId]
@@ -2159,11 +2216,11 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 			if building.Grid ~= id or entry == nil then
 				continue
 			end
-			local stand = placeOf(id, building.Plot, building.Turn, CFrame.identity)
+			local stand = placeOf(id, building.Plot, building.Turn, CFrame.identity, building.Kind)
 			local deep = if grid.Kind == "Cave" then math.min(entry.Fit.D, CityStyle.CaveDepth) else entry.Fit.D
 			local w, d, h = entry.Fit.W * CELL / 2 * 0.94, deep * CELL / 2 * 0.94, entry.Fit.H * CELL * 0.85
-			local bottom = if entry.Hangs then CELL - h else 0
-			local low, high = Vector3.new(-w, bottom, -d), Vector3.new(w, bottom + h, d)
+			local bottom = if entry.Hangs then CELL - h else -Grid.Foot(id, building.Kind, building.Plot, building.Turn) -- its stone base as well
+			local low, high = Vector3.new(-w, bottom, -d), Vector3.new(w, math.max(bottom, 0) + h, d)
 			local t = hitBox(stand:PointToObjectSpace(from), stand:VectorToObjectSpace(dir), low, high)
 			-- A little nearer than the ground it stands on
 			if t and t < best + CELL * 0.5 then
@@ -2235,7 +2292,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 				table.insert(tint, part)
 			end
 		end
-		local at = scaled(placeOf(id, plot, turn, limb), scale)
+		local at = scaled(placeOf(id, plot, turn, limb, kind), scale)
 		model:PivotTo(carrier.CFrame * at)
 		local weld = Instance.new("Weld")
 		weld.Part0, weld.Part1 = carrier, base
@@ -2255,7 +2312,7 @@ function CityRenderer.Ghost(host: Model, kind: string, id: GridId, plot: number,
 			part.Material = if part.Name == "Ground" then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		end
 	end
-	now.Weld.C0 = scaled(placeOf(id, plot, turn, limb), scale) * now.Offset
+	now.Weld.C0 = scaled(placeOf(id, plot, turn, limb, kind), scale) * now.Offset
 end
 
 return table.freeze(CityRenderer)

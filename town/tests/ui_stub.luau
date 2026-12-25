@@ -46,6 +46,7 @@ local EVENTS = {
 	Completed = true,
 	Changed = true,
 	Died = true,
+	Destroying = true,
 }
 
 local methods = {}
@@ -113,7 +114,8 @@ meta.__newindex = function(self, key, value)
 		end
 		return
 	end
-	if key ~= "CurrentCamera" and value ~= nil then
+	-- One stand-in pointing to another (Sound.SoundGroup) means nothing to the real Instance behind it
+	if key ~= "CurrentCamera" and value ~= nil and data[value] == nil then
 		local ok, problem = pcall(function()
 			own.Shadow[key] = value -- Roblox would complain here too
 		end)

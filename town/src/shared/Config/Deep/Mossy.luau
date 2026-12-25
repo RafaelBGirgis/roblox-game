@@ -4,7 +4,7 @@ local Types = require(script.Parent.DeepTypes)
 
 local rgb = Color3.fromRGB
 
-local POP, WHOOSH, SHIELD, LEVEL_UP = 140323850218372, 138890894929151, 135542215299934, 112485797063762
+local POP, WHOOSH, SHIELD, LEVEL_UP = 9119669065, 9120716870, 9119072674, 9125635426
 
 local Mobs: { [string]: Types.MobKind } = {
 	Mossback = {
@@ -255,7 +255,7 @@ local Sounds = {
 		Vary = 0.1,
 		Rest = 0.1,
 	},
-	MossySong = { Layers = { { Id = LEVEL_UP, Volume = 0.1, Speed = 0.6 } }, Vary = 0.05, Rest = 5 },
+	MossySong = { Layers = { { Id = LEVEL_UP, Volume = 0.2, Speed = 0.6 } }, Vary = 0.05, Rest = 5 },
 }
 
 return table.freeze({ Level = Level, Mobs = Mobs, Veins = Veins, Sounds = Sounds })

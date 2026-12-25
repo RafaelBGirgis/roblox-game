@@ -47,7 +47,8 @@ Must be playable with a thumb on a phone (targets at least 44 px) and with a gam
   - `HudController` (50): resources, people, mood, request bubble, toasts, buttons.
   - `CameraController` (35): `CameraController.FocusDistrict(districtId?)`; nil gives the camera back.
   - `WeatherController` (60): rain, snow, wind and night on screen, near this player only.
-  - `SoundController` (70): `SoundController.Play(name)`.
+  - `SoundController` (70): `SoundController.Play(name, loudness?, pitch?)`.
+  - `JuiceController` (75): how a moment feels, see "Feel".
   - `MarkerController` (55): the arrow and beam to the request's place.
 
 Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.luau`.
@@ -56,6 +57,30 @@ Signals come from `Shared/Util/Signal.luau`. Remotes come from `Shared/Remotes.l
 
 Bright, toy-like and warm: rounded mossy decks with little cliffs, crooked roofs, glowing windows at night. Roof colour
 follows the town's main culture. Nothing copied from an existing game.
+
+## Feel
+
+Every action answers at once with sound, motion and light, from one place: `JuiceController`, with `Config/JuiceConfig` (what
+belongs to which moment) and `Config/SoundConfig` (recordings).
+
+- What the server tells with `TownStore.Event` is played by itself: `JuiceConfig.Events` leads from the event's kind to a moment.
+  A new event needs one line there. Do not play a sound for it anywhere else as well.
+- Everything else calls `controllers.JuiceController.Play("Unlock")`, `.Play("Mass", { At = cframe, Size = studs })` or
+  `.AtCell("Place", grid, cell)`. Guard against nil: tests leave it out.
+- `Mass` is for rock packed onto the golem, `Unlock` for anything that opens, `Collect` for goods and coins that come in. When
+  the attribute `BodyScale` of the player's body grows, `Grown` plays by itself.
+- Steps and landings of all golems nearby are heard from their feet (`Juice/FootSense`), so no animation has to say anything.
+- A sound that comes often has several takes (`Or`), a `Rest`, some `Vary` and, where doing it in a row should feel better and
+  better, a layer that `Climbs` a scale. Big moments `Duck` the music.
+- `Config/SoundTakes` holds what was measured of each recording: `From`, where it is first heard (it starts there, so nothing
+  comes late), and `Level`, how loud it is. What is heard is `Level` times the layer's `Volume`, and `tests/juice_test`
+  compares those: steps under building, building under unlocking. A new recording needs its line there. `For` on a layer
+  fades it out after that many seconds.
+- Shake and push are shares of how far away the camera is (`UiConfig.ShakeShare`, `KickShare`), so they look the same beside
+  a house and behind a giant. They stay tiny and go with the player's Shake switch and Roblox's reduced motion. How much flies
+  goes by `Settings.Particles()`.
+- `Built` and `Rose` are read from the state, not from their events: the event comes up to a step of the town later, when the
+  building already stands there.
 
 ## Depth (second round)
 
@@ -228,7 +253,7 @@ multiplied by `Settings.Particles()`.
 
 - In view: 500,000 triangles, 500 draw calls. Shadows: 700,000 triangles more, of which scenery at most 320,000.
 - The own golem 700 parts with its town, others 120. Scenery about 1,500 parts.
-- A golem 34,000 triangles in its light set, 80,000 in its full one. After every `export.py` run `python3 art/golem/light.py <Kind>`.
+- A golem 34,000 triangles in its light set, 80,000 in its full one; all the rock that can be packed onto it 12,500 more, or 40,000. After every `export.py` run `python3 art/golem/light.py <Kind>`.
 - All sets that everybody gets at the start: 460,000 triangles, 1,300 different meshes. Anything that would go over that has to be `Lazy`.
 - At most 3 lights of the own town, none on Low; no light casts shadows.
 - Memory: 1 GB in all on a phone, as the developer console shows it there. Studio's number holds Studio itself and says nothing.
@@ -266,6 +291,21 @@ Golems wear a body modelled in Blender, one for each kind, instead of stones put
 APIs"), the golem wears its plain stones. The body stays below
 the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
 
+## The mountains on the golem
+
+Both shoulders and the crown wear one mesh each (set `LandMountains`): the slope of `Grid.Rise`, with turf that hangs over the rim.
+
+1. `lune run tests/preview/heights_dump.luau /tmp/heights.json` writes the height of every cell.
+2. `python3 art/land/mountains.py /tmp/heights.json` models the mountains and the small shapes that lie on them (lane, stream and
+   its bend, bank, knoll, boulder), and writes the set and `Config/LandMeshData.luau` (never edit that).
+3. `lune run tests/preview/mountain_smoke.luau` checks that the drawn ground is `Grid.Rise` within 0.003 body units, that nothing
+   reaches more than 0.3 past the rim, and prints the parts of every level.
+
+**Run all three again when `GridConfig.Mountains`, `Cell` or the size of a deck changes**: feet and houses follow `Grid.Rise`, the mesh does
+not. `client/City/Mountain.luau` draws them. Without the meshes a mountain is a few tilted slabs along the same slope, and it draws itself again
+when the set arrives. Lanes take the soft line through their cells (`Hills.Smooth`), a house stands on a knoll that covers how far
+the ground falls under it (`Grid.Foot`).
+
 ## Rock packed onto the golem
 
 Players make parts of their golem bigger with stone: each arm, each leg, the belly and the head, `MassConfig.MostLevel` levels
@@ -284,3 +324,5 @@ a deck. To change its shape:
 
     lune run tests/preview/body_dump.luau body.json
     python3 art/golem/mass.py make body.json out/ Fieldstone
+
+That writes `Mass<Kind>Light` as well, for phones and far away: `GolemController` changes to it together with the light golem.

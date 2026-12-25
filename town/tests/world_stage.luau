@@ -28,7 +28,8 @@ function Stage.Build(only: { [string]: boolean }?, ground: boolean?)
 		local module = Loader.Require(`src/server/World/Regions/{id}.luau`)
 		if only == nil or only[id] then
 			module.Build(Kit.Folder(world.Root, id), Kit.Dice(7 + region.Order))
-			Loader.Require("src/server/World/Outcrops.luau").Build(world.Root:FindFirstChild(id), id, Kit.Dice(507 + region.Order))
+			Loader.Require("src/server/World/Outcrops.luau")
+				.Build(world.Root:FindFirstChild(id), id, Kit.Dice(507 + region.Order))
 		end
 		for place, build in module.Discoveries do
 			builders[place] = build

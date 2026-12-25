@@ -13,6 +13,7 @@ local Body = require(Shared.Body)
 local BodyConfig = require(Shared.Config.BodyConfig)
 local Golem = require(Shared.Golem)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local GolemMass = require(Shared.GolemMass)
 local GolemShape = require(Shared.Config.GolemShape)
 local GridConfig = require(Shared.Config.GridConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -57,7 +58,8 @@ for _, stone in GolemShape.Chest do
 end
 
 -- What was last shown of a golem: every stone, or the big ones only
-type Look = { Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number }
+type Look =
+	{ Shell: Instance, Near: boolean, At: number, Light: boolean, Shadow: boolean, Count: number, Rock: boolean? }
 
 local lives: { [Instance]: Life } = {}
 local looks: { [Instance]: Look } = {}
@@ -140,6 +142,7 @@ local function showDetail(host: Model, far: number, now: number)
 			Light = look ~= nil and same and look.Light,
 			Shadow = look == nil or not same or look.Shadow,
 			Count = if look and same then look.Count else 0,
+			Rock = if look and same then look.Rock else nil,
 		}
 		looks[host] = new
 		Golem.ShowDetail(shell, near)
@@ -167,6 +170,13 @@ local function showWear(host: Model, far: number)
 		and Golem.Wear(look.Shell, kind, light)
 	then
 		look.Light = light
+	end
+	-- The rock that a player packed onto it has light meshes of its own, which may come later
+	if more then
+		look.Rock = nil
+	end
+	if typeof(kind) == "string" and light ~= look.Rock and GolemMass.Wear(look.Shell, kind, light) then
+		look.Rock = light
 	end
 end
 

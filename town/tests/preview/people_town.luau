@@ -108,6 +108,7 @@ function Sample.Full()
 	local grown = Maps.State(Grid, CityConfig, Maps.Full, 7)
 	state.Marks = {}
 	state.Land, state.Buildings, state.NextId = grown.Land, grown.Buildings, grown.NextId
+	Sample.Auto(state, "LeftShoulder", { "Sheepfold" }, { 1 }) -- a shepherd too, wherever the map leaves room
 	return state
 end
 

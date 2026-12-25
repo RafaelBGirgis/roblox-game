@@ -5,6 +5,8 @@ return function(h)
 	local Grid = h.load("Grid")
 	local KingdomMaker = h.load("Sim/KingdomMaker")
 	local KingdomPlans = h.load("Config/KingdomPlans")
+	local GridConfig = h.load("Config/GridConfig")
+	local KingdomSim = h.load("Sim/KingdomSim")
 	local test, check = h.test, h.check
 
 	local function dice(seed)
@@ -65,6 +67,69 @@ return function(h)
 					end
 				end
 			end
+		end
+	end)
+
+	test("the towns on the mountains follow the slope, round a castle with a level, closed moat", function()
+		for id in GridConfig.Mountains do
+			local lots, climbs = 0, 0
+			for _, stage in KingdomPlans.Grids[id] do
+				for _, lot in stage.Lots do
+					if lot.W >= 3 and lot.D >= 3 then
+						local wide, deep = (lot.W - 1) // 2, (lot.D - 1) // 2
+						if lot.Turn % 2 == 1 then
+							wide, deep = deep, wide
+						end
+						local low, high = math.huge, 0
+						for column = lot.Column - wide, lot.Column + wide do
+							for row = lot.Row - deep, lot.Row + deep do
+								local up = Grid.Rise(id, column, row)
+								low, high = math.min(low, up), math.max(high, up)
+							end
+						end
+						lots, climbs = lots + 1, climbs + high - low
+						local most = (if id == "Crown" then 3.2 else 2.8) * GridConfig.Cell
+						check(high - low <= most, `{id}: a lot climbs {high - low} at {lot.Column}, {lot.Row}`)
+					end
+				end
+			end
+			-- Any place for a house climbs 0.066 in the middle of all there are on a shoulder, 0.085 on the crown; bigger
+			-- lots more (a third of the crown's). The crown is steep between its spurs, so it holds fewer
+			local mean = climbs / math.max(1, lots)
+			print(string.format("    %s: %d lots, the ground climbs %.3f under each", id, lots, mean))
+			check(lots >= (if id == "Crown" then 25 else 40), `{id}: {lots} lots`)
+			check(mean < (if id == "Crown" then 0.1 else 0.065), `{id}: the ground climbs {mean} under a lot`)
+		end
+		local state = KingdomMaker.OldMoss(-1, "Old Moss", 4)
+		local castle = KingdomSim.CastleOf(state)
+		check(castle.Walls == 1 and castle.Moat == 1, `walls {castle.Walls}, moat {castle.Moat}`)
+		for cell = 1, Grid.Count("Crown") do
+			local ground = string.sub(state.Land.Crown.Cells, cell, cell)
+			local column, row = Grid.At("Crown", cell)
+			if ground == "w" then
+				-- Level to the last digit, all the way round
+				check(Grid.Tier("Crown", cell) == 4, `the moat at {column}, {row} is not on the wide tier`)
+				check(
+					Grid.Rise("Crown", column, row) == GridConfig.Mountains.Crown.Tiers[4].Up,
+					`{column}, {row}: not level`
+				)
+			elseif ground == "#" then
+				-- The wall stands right behind it, where the ring is narrow on the first of the slope
+				check(Grid.Tier("Crown", cell) >= 4, `the wall at {column}, {row} stands before the moat`)
+			end
+		end
+		for _, id in { "LeftShoulder", "RightShoulder" } do
+			-- The brook runs down to the rim, every cell lower than the one before
+			local last, first, count = nil, 0, 0
+			for cell = 1, Grid.Count(id) do
+				if string.sub(state.Land[id].Cells, cell, cell) == "w" then
+					local column, row = Grid.At(id, cell)
+					local up = Grid.Rise(id, column, row)
+					check(last == nil or up < last, `{id}: the brook runs uphill at {column}, {row}`)
+					first, last, count = math.max(first, up), up, count + 1
+				end
+			end
+			check(count >= 5 and first > 0.1 and last < 0.03, `{id}: a brook of {count} cells from {first} to {last}`)
 		end
 	end)
 

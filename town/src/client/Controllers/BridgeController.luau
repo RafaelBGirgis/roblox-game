@@ -40,13 +40,15 @@ local function keyOf(a: number, b: number): string
 	return `{math.min(a, b)}:{math.max(a, b)}`
 end
 
--- The middle of a shoulder's ground
+-- The middle of a shoulder's flat ground: under its mountain, level with the rim
 local function deckOf(host: Model, shoulder: GridConfig.GridId): CFrame?
 	local grid = GridConfig.Grids[shoulder]
-	return Grid.Look(host, shoulder, Grid.Cell(shoulder, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
+	local column, row = math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)
+	local middle = Grid.Look(host, shoulder, Grid.Cell(shoulder, column, row))
+	return if middle then middle * CFrame.new(0, -Grid.Rise(shoulder, column, row) * Body.Scale(host), 0) else nil
 end
 
--- Where the edge of a shoulder's ground is nearest to a place
+-- Where the edge of a shoulder's ground is nearest to a place; the foot of the mountain rises a little over the flat there
 local function edge(host: Model, shoulder: GridConfig.GridId, toward: Vector3): Vector3?
 	local deck = deckOf(host, shoulder)
 	if deck == nil then
@@ -56,7 +58,14 @@ local function edge(host: Model, shoulder: GridConfig.GridId, toward: Vector3): 
 	local half = Vector2.new(grid.Columns, grid.Rows) / 2 * GridConfig.Cell * Body.Scale(host)
 	local look = deck:PointToObjectSpace(toward)
 	local stretch = math.max(math.abs(look.X) / half.X, math.abs(look.Z) / half.Y, 1e-3)
-	return deck * Vector3.new(look.X / stretch, 0, look.Z / stretch)
+	local x, z, scale = look.X / stretch, look.Z / stretch, Body.Scale(host)
+	-- `deck` lies over the middle of the cell that deckOf asks for, half a cell beside the grid's middle
+	local over = Grid.Rise(
+		shoulder,
+		math.ceil(grid.Columns / 2) + x / scale / GridConfig.Cell,
+		math.ceil(grid.Rows / 2) + z / scale / GridConfig.Cell
+	)
+	return deck * Vector3.new(x, over * scale, z)
 end
 
 local function ends(bridge: Bridge, a: Model, b: Model): (Vector3?, Vector3?)

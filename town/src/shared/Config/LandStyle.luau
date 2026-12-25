@@ -99,7 +99,63 @@ local LandStyle = {
 		Steep = 0.022, -- a slope from cell to cell from which rock shows
 		StandColor = rgb(176, 166, 150), -- the base under a building on a slope
 		EdgeEvery = 0.2,
+		EdgeCoarse = { 2.6, 1.35, 1 }, -- times that at level 2, 3, 4
 		EdgeOut = { 0.02, 0.1 }, -- how far the meadow hangs over a deck's edge
+	},
+	-- The mountains of shoulders and crown (GridConfig.Mountains, client/City/Mountain). Lengths in body units unless cells
+	-- are named. The first three belong to the shapes of art/land/mountains.py
+	Mountain = {
+		Set = "LandMountains",
+		Turn = 0.853, -- cells: how wide a lane or stream turns
+		LaneWide = 0.84, -- cells
+		StreamWide = 0.74, -- cells: water between its banks
+
+		Green = rgb(138, 192, 54), -- the ground: at half height,
+		GreenFoot = rgb(128, 184, 49), -- at the rim
+		GreenTop = rgb(146, 199, 59), -- and at the summit
+		Ground = Enum.Material.Plaster, -- like the golem's skin
+
+		-- How far a straight piece on the ground may be off it, by level of detail from 0
+		Close = { [0] = 0.03, [1] = 0.016, [2] = 0.008, [3] = 0.006, [4] = 0.005 } :: { [number]: number },
+		LaneThick = 0.03,
+		LaneMore = 0.006, -- pieces of a lane overlap by this much
+		LaneRound = 1.2, -- cells: so much of a straight lane goes into the turn at its end
+		LaneSmooth = 0.16, -- cells: a lane does not follow wiggles smaller than this
+		Kerb = 0.13, -- cells: the darker edge of a lane, close up
+		KerbUnder = 0.004,
+		-- Water lies on the ground between banks that swell up a little
+		WaterTop = 0.01,
+		WaterThick = 0.03,
+		StreamHigh = 0.03, -- the whole shape of a stream, and how much of it is over the ground
+		StreamOver = 0.014,
+		StreamMore = 0.01, -- pieces of a stream overlap by this much, so that its banks close where the ground bulges
+		BankOut = 0.1, -- cells from the edge of broad water to the crest of its bank
+		FoamFrom = 0.5, -- a stream that falls more than this for its length has foam
+		FallOut = 0.05, -- how far beyond the turf of the rim water falls free
+		FallDown = 0.26, -- and how far: down to the golem's own rock
+		AfarCells = 5, -- at level 0 shorter walls and streams are left out
+
+		-- A house on a slope stands on a knoll of meadow: where the ground falls by more than this under it
+		KnollFrom = 0.01,
+		KnollFit = 0.97, -- its level top is as wide as this share of the house's cells
+		KnollFar = 0.45, -- of the house's width: a side with nothing beside it runs out so far (art/land)
+		KnollOver = 0.002, -- over the ground of the house, and how far its foot goes down under the lowest ground
+		KnollUnder = 0.02,
+
+		-- Towers of a wall: at its ends and forks, and at a bend when the next one is at least this far, in cells
+		TowerEvery = 6,
+
+		-- Without the meshes the ground is tilted slabs: how far one may be off the slope, by level, and how much they overlap
+		SlabClose = { [0] = 0.05, [1] = 0.03, [2] = 0.018, [3] = 0.014, [4] = 0.014 } :: { [number]: number },
+		SlabThick = 0.09,
+		SlabMore = 0.35, -- cells
+
+		Grove = 7, -- cells: trees stand in groups about this far apart
+		GroveFrom = 0.55, -- dice of a group's place over this: trees
+		GroveTree = 0.5, -- and of a spot in it
+		Stray = 1.25, -- cells: how far trees and bushes stand from the middle of their nine cells
+		BushFrom = 0.64, -- dice over this: a bush
+		Steep = 0.044, -- a slope from cell to cell from which rock breaks out
 	},
 	Wall = { Width = 0.7, Height = 1.7, Tower = 1.7, TowerHeight = 2.8 }, -- cells
 	FallLength = 0.5, -- of water over the rim

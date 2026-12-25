@@ -4,7 +4,7 @@ local Types = require(script.Parent.DeepTypes)
 
 local rgb = Color3.fromRGB
 
-local POP, WHOOSH, SHIELD, CLICK = 140323850218372, 138890894929151, 135542215299934, 88442833509532
+local POP, WHOOSH, SHIELD, CLICK = 9119669065, 9120716870, 9119072674, 9119717523
 
 local Mobs: { [string]: Types.MobKind } = {
 	Pilferling = {

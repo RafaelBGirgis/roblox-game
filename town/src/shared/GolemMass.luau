@@ -4,6 +4,7 @@
 -- still in plain stones shows none.
 --
 --     GolemMass.Show(model, scale, levels)     after Golem.Dress, and when a level changed
+--     GolemMass.Wear(shell, kind, light)       full or light meshes, on this screen only: with Golem.Wear
 --     GolemMass.When(kind, callback)           calls when the rock of a kind has arrived; Show asks for it
 local Config = script.Parent.Config
 local Golem = require(script.Parent.Golem)
@@ -62,6 +63,7 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 	if next(levels) ~= nil then
 		local set = "Mass" .. kind :: string
 		Meshes.Want(set)
+		Meshes.Want(set .. "Light")
 		meshes = Meshes.Find(set)
 	end
 	local body = shell:FindFirstChild("LowerTorso")
@@ -101,6 +103,26 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 		weld.Parent = part
 		part.Parent = shell
 	end
+end
+
+-- Golem.Wear for the rock in a shell. True when nothing is left to do; false while the meshes are not there.
+function GolemMass.Wear(shell: Instance, kind: string, light: boolean): boolean
+	local meshes: Instance? = nil
+	for name in MassMeshData[kind] or {} do
+		local part = shell:FindFirstChild(name)
+		if part == nil or not part:IsA("MeshPart") then
+			continue
+		end
+		meshes = meshes or Meshes.Find("Mass" .. kind .. (if light then "Light" else ""))
+		if meshes == nil then
+			return false
+		end
+		local template = meshes:FindFirstChild(name)
+		if template and template:IsA("MeshPart") then
+			part:ApplyMesh(template)
+		end
+	end
+	return true
 end
 
 return table.freeze(GolemMass)

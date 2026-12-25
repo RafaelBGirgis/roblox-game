@@ -357,7 +357,7 @@ local CavernPaths: typeof(Paths) = {
 	{ Grid = "LeftShoulder", Left = 16, Right = 25, Bottom = 18, Top = 18 },
 }
 
--- Gentle hills on the decks, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
+-- Gentle hills on the Back's terraces, the same on every golem. Nothing but water is forbidden on them: a building stands as high as
 -- its middle cell, on a stone base. Column and Row are the middle of a hill, Wide and Deep how far it reaches from there
 -- (cells), Up its height in body units. Where two meet, the higher one shows. Grid.Rise tells the height anywhere.
 -- Between the hills of a deck valleys lead to its rim, wide enough for a river; tests/grid_test checks that.
@@ -368,24 +368,7 @@ local function hill(column: number, row: number, wide: number, deep: number, up:
 end
 -- A hill is the cap of a flattened ball that is this much wider than what shows of it
 local HillWider = { Gentle = 1.05, Rocky = 1.02 }
-local SHOULDER: { Hill } = {
-	-- A valley runs from the front rim to the back one between them, and one across along the first street
-	hill(10, 26, 6, 7, 0.108), -- the outer back corner, with a knoll on it
-	hill(9.8, 26.8, 4.2, 4.6, 0.145),
-	hill(23.2, 8.5, 6.6, 7, 0.125),
-	hill(7.4, 9, 5.8, 6.4, 0.105),
-	hill(24.5, 27.5, 5, 5.6, 0.09),
-}
-local function mirrored(hills: { Hill }, columns: number): { Hill }
-	local result: { Hill } = {}
-	for index, one in hills do
-		result[index] = hill(columns + 1 - one.Column, one.Row, one.Wide, one.Deep, one.Up, one.Rocky)
-	end
-	return result
-end
 local Hills: { [GridId]: { Hill } } = {
-	LeftShoulder = SHOULDER,
-	RightShoulder = mirrored(SHOULDER, Grids.RightShoulder.Columns),
 	Back = { -- each on one terrace
 		hill(10, 6.5, 8, 3.4, 0.055),
 		hill(33, 6.3, 7, 3.4, 0.06),
@@ -393,17 +376,85 @@ local Hills: { [GridId]: { Hill } } = {
 		hill(35, 16.6, 6.5, 3.6, 0.055),
 		hill(21, 26.8, 9, 3.4, 0.055),
 	},
+}
+
+-- The shoulders and the crown are each ONE mountain, one smooth uneven slope: highest near the middle, running out near
+-- the rim in spurs and hollows. Column and Row are its middle (cells). Tiers are the outlines that give it its shape, from the foot to the summit:
+-- Wide and Deep how far one reaches from the middle (cells), Up how high the ground lies inside it, over the flat ground
+-- (body units). An outline is |x / Wide| ^ Power + |z / Deep| ^ Power = 1, where the radius swells and shrinks by the Waves
+-- with the angle (Grid.Spur), so that no outline is a circle. The ground runs straight from outline to outline and is then rounded: a
+-- table of heights at the middles of cells, bilinear in between (Grid.Rise). There are no steps. Only a tier marked Level is
+-- exactly level, and the slopes run up to it. Which tier a cell belongs to (Grid.Tier) is for planning streets and rings.
+-- Nothing is forbidden on a mountain that is allowed on flat ground; a building stands at the height of its highest cell
+-- (Grid.Stand). tests/grid_test checks that the slope is smooth and without hollows, tests/grid_fit that roofs up there stay
+-- clear of the head and the arms.
+export type Tier = {
+	Wide: number,
+	Deep: number,
+	Up: number,
+	X: number, -- its middle, from the mountain's
+	Z: number,
+	Swing: number, -- how much of the spurs and hollows it follows
+	Level: boolean?,
+}
+-- Spurs and hollows: Count of them on the way round, Size cells out and in, turned by Turn
+export type Wave = { Count: number, Size: number, Turn: number }
+export type Mountain = {
+	Column: number,
+	Row: number,
+	Mirror: boolean?,
+	Waves: { Wave },
+	Twist: number, -- by how much a spur winds from tier to tier
+	Tiers: { Tier },
+}
+local function tier(wide: number, deep: number, up: number, x: number, z: number, swing: number, level: boolean?): Tier
+	return { Wide = wide, Deep = deep, Up = up, X = x, Z = z, Swing = swing, Level = level }
+end
+local function wave(count: number, size: number, turn: number): Wave
+	return { Count = count, Size = size, Turn = turn }
+end
+local MountainPower = 2.2
+-- Ground under a building that differs by less than this counts as level (Grid.Foot): the Keep on the summit needs no base
+local LevelWithin = 0.01
+-- Seven outlines each, about a cell and a half apart. From one cell to the next the shoulders climb at most 0.039; the
+-- crown up to 0.073 where the slope comes up to its level ring, and less elsewhere.
+-- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
+local SHOULDER: { Tier } = {
+	tier(14.0, 16.6, 0.05, 0.0, 0.0, 0.3),
+	tier(11.6, 14.0, 0.11, 0.2, 0.3, 0.75),
+	tier(9.4, 11.6, 0.18, 0.4, 0.7, 1.0),
+	tier(7.4, 9.4, 0.25, 0.6, 1.1, 1.0),
+	tier(5.6, 7.2, 0.32, 0.9, 1.6, 0.85),
+	tier(3.9, 5.0, 0.39, 1.2, 2.0, 0.6),
+	tier(2.3, 2.9, 0.45, 1.4, 2.3, 0.3),
+}
+local SPURS: { Wave } = { wave(2, 0.6, 0.9), wave(3, 1.4, 2.2), wave(5, 1.15, 0.4), wave(8, 0.3, 1.0) }
+local Mountains: { [GridId]: Mountain } = {
+	LeftShoulder = { Column = 16, Row = 17.5, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
+	-- The left one seen in a mirror
+	RightShoulder = { Column = 15, Row = 17.5, Mirror = true, Waves = SPURS, Twist = 0.25, Tiers = SHOULDER },
+	-- For a castle on the summit; the fourth tier is wide and level, for a wall and a closed moat (KingdomPlans). The
+	-- summit lies towards the face, so that the meadow round it is broad behind and narrow in front
 	Crown = {
-		-- For a castle. No higher: under it lies the skull's cave (tests/grid_fit)
-		hill(18, 15.5, 8.5, 7.5, 0.1, true),
-		hill(11, 30, 5, 2.6, 0.045),
-		hill(26.2, 30, 4.2, 2.6, 0.04),
+		Column = 17.5,
+		Row = 17.5,
+		Waves = { wave(2, 0.65, 0.5), wave(3, 0.8, 1.1), wave(5, 0.4, 2.6) },
+		Twist = 0,
+		Tiers = {
+			tier(16.4, 16.4, 0.05, 0, 0, 0.3),
+			tier(14.7, 14.7, 0.13, 0, 0, 0.65),
+			tier(13.0, 13.0, 0.20, 0, 0, 0.9),
+			tier(11.4, 11.4, 0.264, 0, 0, 1, true),
+			tier(8.8, 8.8, 0.30, -0.1, -0.3, 1),
+			tier(7.6, 7.6, 0.36, -0.3, -0.6, 0.7),
+			tier(6.3, 6.3, 0.43, -0.5, -0.9, 0.2),
+		},
 	},
 }
 
--- Water is level or falls, so it stays in the valleys: a cell may be painted with it where the ground of every hill, its
--- foot under the meadow included (Grid.Skin), lies lower than this. Under a river's surface (LandStyle.WaterTop), so
--- that no hill shows in the water.
+-- On the Back's hills water stays in the valleys: a cell may be painted with it where the ground of every hill, its foot
+-- under the meadow included (Grid.Skin), lies lower than this. Under a river's surface (LandStyle.WaterTop), so that no
+-- hill shows in the water. On a mountain it may lie anywhere: it runs down the slope, and stands level on level ground.
 local HillFoot = -0.024
 
 -- How often each find of SecretConfig lies in a cell of rock
@@ -441,6 +492,9 @@ return table.freeze({
 	Start = table.freeze(if CAVERNS then CavernStart else Start),
 	Paths = table.freeze(if CAVERNS then CavernPaths else Paths),
 	Hills = table.freeze(Hills),
+	Mountains = table.freeze(Mountains),
+	MountainPower = MountainPower,
+	LevelWithin = LevelWithin,
 	HillFoot = HillFoot,
 	HillWider = table.freeze(HillWider),
 	Secrets = table.freeze(Secrets),
