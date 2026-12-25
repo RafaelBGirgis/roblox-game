@@ -33,6 +33,14 @@ do
 	end
 end
 
+-- The name of the thing directly under the root that a part belongs to
+local function group(item)
+	while item.Parent and item.Parent ~= world.Root do
+		item = item.Parent
+	end
+	return item.Name
+end
+
 local parts, total = {}, 0
 for _, part in world.Root:GetDescendants() do
 	if part:IsA("BasePart") then
@@ -57,6 +65,7 @@ for _, part in world.Root:GetDescendants() do
 				t = if part:GetAttribute("Model") then 0 else part.Transparency,
 				m = part:GetAttribute("Model"),
 				n = part.Material.Name == "Neon",
+				g = group(part), -- for picture.py --without
 			})
 		end
 	end
@@ -64,22 +73,22 @@ end
 
 -- As in World/Ground
 local COLORS = {
-	Grass = { 124, 186, 78 },
-	Meadow = { 104, 170, 72 },
-	Moss = { 104, 156, 62 },
-	Soil = { 150, 128, 88 },
+	Grass = { 126, 160, 72 },
+	Meadow = { 106, 144, 62 },
+	Moss = { 98, 134, 58 },
+	Soil = { 168, 138, 94 },
 	Ice = { 150, 204, 236 },
 	Frost = { 206, 226, 214 },
-	Lush = { 104, 170, 72 },
-	Forest = { 104, 170, 72 },
-	Dry = { 196, 204, 104 },
-	Mud = { 150, 128, 88 },
+	Lush = { 106, 144, 62 },
+	Forest = { 106, 144, 62 },
+	Dry = { 206, 192, 104 },
+	Mud = { 168, 138, 94 },
 	Sand = { 244, 222, 170 },
 	Red = { 222, 140, 94 },
 	RedRock = { 188, 96, 66 },
 	Rock = { 190, 182, 168 },
 	Snow = { 244, 249, 255 },
-	Road = { 214, 190, 126 },
+	Road = { 168, 138, 94 },
 	Bed = { 84, 156, 168 },
 	Chalk = { 206, 202, 176 },
 }

@@ -10,7 +10,7 @@ export type Moment = {
 }
 
 local Moments: { Moment } = {
-	{ Region = "Home", Name = "Kite Morning", Text = "Kites are up over the Waking Meadow." },
+	{ Region = "Home", Name = "Morning Song", Text = "Old Moss hums in his sleep, and the larks sing along." },
 	{ Region = "Fen", Name = "Frog Choir", Text = "All the frogs of the Weeping Fen sing at once." },
 	{ Region = "Elderwood", Name = "Seedfall", Text = "Glowing seeds drift down in the Elderwood." },
 	{ Region = "Frostcrown", Name = "Sky Ribbons", Text = "Ribbons of light wave over the Frostcrown." },

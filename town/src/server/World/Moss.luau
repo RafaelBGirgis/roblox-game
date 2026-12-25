@@ -2,7 +2,7 @@
 -- Old Moss: a golem who sat down long ago and let a town grow on him.
 -- An R15 body in body units, held in a sitting pose by anchored, invisible parts that one can stand on, and dressed by
 -- Shared/Golem like every other golem. What makes him Old Moss is added here (models of WorldMarks, in body units):
--- a beard and brows of moss, toadstools, half-shut eyes, and on his back a garden with a tree that took root there.
+-- a beard and brows of moss, half-shut eyes, and on his back a garden with a tree that took root there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
@@ -124,14 +124,6 @@ function Moss.Build(parent: Instance): Model
 		OUT,
 		Vector3.new(0, 0, -0.5)
 	)
-	-- Toadstools on his knee and at his feet, where nobody has moved for years
-	local spots: { Vector3 } = {
-		Vector3.new(-1.0, 1.0, -1.3),
-		Vector3.new(1.75, 0.62, -0.5),
-	}
-	for index, spot in spots do
-		place("Mushroom", SET, "Toadstools", CFrame.new(spot) * CFrame.Angles(0, index * 2.2, 0), 1)
-	end
 	-- A hundred years of sitting still: moss on both shoulders, and a tree that took root behind his neck
 	local torsoSize = Vector3.new(2, 2, 1)
 	for _, joint in GolemShape.Joints do

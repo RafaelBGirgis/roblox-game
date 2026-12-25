@@ -1,302 +1,277 @@
 --!strict
--- Little Yawn, the hamlet of the Waking Meadow. Everybody here has only just got up: the houses are round and cream
--- and wear nightcaps with a pompom, and the people keep theirs on all day. From a camp with a hammock it grows to a
--- small town whose tower wears the biggest nightcap of all and flies a kite from its tip.
+-- Little Yawn, the village of the Waking Meadow, in the shelter of Old Moss: cottages under red roofs round a small
+-- green with a well. Two of them and a fire are there from the start; with the deeds come neighbours, kitchen gardens
+-- and at last a hall with a bell. What stands once stays where it is, so that one sees the village grow.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
-local SET = "WorldHomeFolk"
-
-type Dice = { Range: (from: number, to: number) -> number, Pick: <T>(list: { T }) -> T }
+-- The cottages and the well are those of the whole meadow; the hall, walls, gardens and hats are art/world/homefolk.py
+local SET, HOME, NATURE = "WorldHomeFolk", "WorldHome", "WorldNature"
+local HEIGHT = 2.5 -- of a villager
 
 local rgb = Color3.fromRGB
-local CREAM = rgb(250, 240, 214)
-local WOOD = rgb(150, 106, 72)
-local WHITE = rgb(255, 255, 250)
-local GLOW = rgb(255, 222, 140)
-local PATH = rgb(236, 214, 170)
-local CAPS = { rgb(238, 96, 96), rgb(90, 150, 232), rgb(255, 196, 72), rgb(120, 196, 130), rgb(190, 130, 226) }
-local SKINS = { rgb(255, 214, 170), rgb(214, 160, 120), rgb(150, 104, 76), rgb(250, 226, 196) }
+local WHITE = Color3.new(1, 1, 1)
+local WOOD = rgb(150, 112, 74)
+local BOARD = rgb(240, 222, 182)
+local PATH = rgb(208, 184, 126)
+local GLOW = rgb(255, 217, 138)
+local YELLOW = rgb(255, 226, 120)
+local WALLS = { WHITE, rgb(255, 246, 230), rgb(250, 240, 222) }
+local CLOTHES = {
+	rgb(158, 92, 68), -- russet
+	rgb(188, 148, 84), -- ochre
+	rgb(120, 130, 84), -- moss
+	rgb(142, 112, 84), -- brown wool
+	rgb(116, 128, 138), -- grey blue
+	rgb(206, 186, 150), -- linen
+}
+local HATS = { rgb(232, 202, 132), rgb(140, 104, 76), rgb(232, 202, 132), rgb(112, 118, 84) }
+local SKINS = { rgb(246, 206, 166), rgb(214, 162, 122), rgb(152, 106, 78), rgb(238, 212, 182) }
 
--- A flat plain part: the square and the paths
-local function piece(
-	folder: Folder,
-	name: string,
-	frame: CFrame,
-	size: Vector3,
-	color: Color3,
-	shape: Enum.PartType?
-): Part
-	return HamletKit.Box(folder, frame, size, color, { Name = name, Shape = shape })
-end
+-- All places are { x, z } from the middle of the village; the front (-Z) looks to the road and the waking ring.
+local GREEN = { 0, 2 } -- the middle of the green
+local ROUND, LANE = 9.5, 4 -- of the lane round it: how far out, how wide
 
-local function model(
-	folder: Folder,
-	name: string,
-	frame: CFrame,
-	scale: (number | Vector3)?,
-	tint: Color3?,
-	as: string?
-): BasePart
-	return Models.Place(folder, SET, name, frame, scale, { Tint = tint, Name = as or name, Shadow = false })
-end
+type Home = {
+	Stage: number, -- it stands from this stage on
+	Kind: string,
+	Tall: number, -- studs from its foot to the top of its chimney
+	At: { number },
+	Door: { number }, -- what the door looks at
+	Wood: boolean?, -- firewood at its wall
+}
+local HOMES: { Home } = {
+	{ Stage = 0, Kind = "Cottage", Tall = 11.5, At = { -19, -4 }, Door = GREEN, Wood = true },
+	{ Stage = 0, Kind = "CottageLong", Tall = 10.5, At = { 19, 0 }, Door = GREEN },
+	{ Stage = 1, Kind = "CottageTall", Tall = 14, At = { -17, 14 }, Door = GREEN },
+	{ Stage = 1, Kind = "CottageRound", Tall = 13.5, At = { 17, 17 }, Door = GREEN },
+	{ Stage = 2, Kind = "Cottage", Tall = 11, At = { -12, -21 }, Door = { 0, -20 }, Wood = true },
+	{ Stage = 2, Kind = "CottageTall", Tall = 13.5, At = { 13, -23 }, Door = { 0, -21 } },
+	{ Stage = 2, Kind = "CottageLong", Tall = 10, At = { -33, 11 }, Door = { -20, 4 } },
+	{ Stage = 3, Kind = "Cottage", Tall = 11.5, At = { 32, -16 }, Door = { 26, -40 }, Wood = true },
+	{ Stage = 3, Kind = "CottageRound", Tall = 13, At = { -31, -14 }, Door = { -24, -40 } },
+	{ Stage = 3, Kind = "Cottage", Tall = 12, At = { 32, 16 }, Door = { 20, 8 } },
+}
 
--- A place of the hamlet on the ground, turned like the hamlet and then by yaw.
+-- { from stage, x, z, x, z, width }
+local PATHS: { { number } } = {
+	{ 0, 1, -39, 0, -7, 5 },
+	{ 0, 0, 13, 0, 19, 4 },
+	{ 1, -10, 4.5, -18, 4.5, 3 },
+	{ 1, 10, 8.5, 15, 9, 3 },
+	{ 2, -18, 4.5, -27, 6.5, 3 },
+	{ 3, 15, 9, 27, 11, 3 },
+	{ 3, 30, -22, 28, -39, 3 },
+	{ 3, -29, -19, -27, -27, 3 },
+}
+-- Low walls of field stones, { from stage, x, z, x, z }
+local FIELD_WALLS: { { number } } = {
+	{ 0, -34, -9.5, -34, 1 },
+	{ 0, 34.5, -6, 34.5, 6 },
+	{ 1, -5, -30.5, -21, -27.5 },
+	{ 1, 6, -31, 22, -31.5 },
+	{ 2, -23, 30, -10, 32 },
+	{ 3, 11, 33, 25, 31 },
+}
+-- { from stage, x, z, degrees }
+local GARDENS: { { number } } = {
+	{ 0, -29, -4, 90 },
+	{ 0, 29.5, 0, 90 },
+	{ 2, -17, 25, 0 },
+	{ 3, 18, 27, 0 },
+}
+-- { from stage, model of WorldNature, x, z, scale }
+local GREENERY: { { any } } = {
+	{ 0, "Apple", -28, 24, 0.85 },
+	{ 0, "Birch", 28, 27, 0.8 },
+	{ 0, "Bush", -25, -10.5, 1 },
+	{ 0, "Bush", 23.5, 9, 0.9 },
+	{ 0, "Daisy", 4.5, 6, 1.3 },
+	{ 0, "Tuft", -4.5, 5.5, 1 },
+	{ 1, "Daisy", -11, 20, 1.3 },
+	{ 1, "Bush", 23, 21, 0.9 },
+	{ 2, "Daisy", 6, -27.5, 1.3 },
+	{ 2, "Bush", -18.5, -23, 0.9 },
+	{ 2, "Daisy", -5.5, -26, 1.2 },
+	{ 3, "Bush", 8, 21, 0.9 },
+	{ 3, "Bush", -8, 21, 0.9 },
+	{ 3, "Daisy", 26, -20, 1.3 },
+}
+local LAMPS: { { number } } = { { 1, -4.5, -11.5 }, { 2, 4.5, -29 }, { 2, 11.5, 11 }, { 3, -5, 16.5 } }
+-- { from stage, x, z, x and z of what they look at }: at the well, at the fire, in the gardens, on the lane
+local PEOPLE: { { number } } = {
+	{ 0, 2.6, 0.2, 0, 2 },
+	{ 0, -4.6, -3.2, -3, -6 },
+	{ 0, -29, -7.5, -29, -4 },
+	{ 0, 3, -17, 0, -40 },
+	{ 1, -1.4, -4, -3, -6 },
+	{ 1, 12, 10, 0, 2 },
+	{ 1, 25, 1, 29, 0 },
+	{ 2, 5.6, -3.4, 7, -6 },
+	{ 2, -2, -24, 3, -17 },
+	{ 2, -15, 21.5, -17, 25 },
+	{ 3, -2.2, 16.6, 0, -10 },
+	{ 3, 2.4, 16, -2, 16.6 },
+	{ 3, 27.5, -28, 0, -40 },
+}
+
+-- On the ground at (x, z), turned like the village and then by yaw.
 local function spot(base: CFrame, x: number, z: number, yaw: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
 	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, yaw or 0, 0)
 end
 
--- Turns a thing at (x, z) so that its front looks at the square in the middle.
-local function inward(x: number, z: number): number
-	return math.atan2(x, z)
+-- The turn with which a front at (x, z) looks at (toX, toZ)
+local function toward(x: number, z: number, toX: number, toZ: number): number
+	return math.atan2(x - toX, z - toZ)
 end
 
--- A round house in a nightcap, its door to -Z: the house with fur and pompom, its cap in a colour, and a window
--- that is lit at night. 2 or 3 parts.
-local function house(folder: Folder, foot: CFrame, scale: number, cap: Color3, dice: Dice, window: boolean)
-	-- The cap hangs to one side or the other: half of the houses are stretched a little instead of mirrored
-	local wide = if dice.Range(0, 1) < 0.5 then 1 else 1.08
-	local size = Vector3.new(scale * wide, scale, scale)
-	model(folder, "YawnHouse", foot, size, nil, "House")
-	model(folder, "YawnCap", foot, size, cap, "Cap")
-	if window then
-		local turn = CFrame.Angles(0, dice.Pick({ -0.8, 0.8 }), 0)
-		model(folder, "YawnWindow", foot * turn * CFrame.new(0, 2.5 * scale, -2.48 * scale), scale, GLOW, "Light")
+-- Panes that shine by night only: HamletController lights what is named "Light"
+local function dimmed(house: BasePart)
+	local panes = house:FindFirstChild("Glow")
+	if panes and panes:IsA("BasePart") then
+		panes.Name = "Light"
+		panes.Material = Enum.Material.SmoothPlastic
 	end
 end
 
--- One of the tiny people, always in a nightcap; hops when cheering.
-local function person(folder: Folder, foot: CFrame, dice: Dice, cheering: boolean?)
-	local cap = dice.Pick(CAPS)
-	HamletKit.Folk(folder, foot, dice.Pick(CAPS):Lerp(WHITE, 0.45), {
-		Height = 2.5,
-		Skin = dice.Pick(SKINS),
-		Hat = cap,
-		Name = if cheering then "Bob" else "Folk",
+local function cottage(folder: Folder, base: CFrame, home: Home, tint: Color3)
+	local x, z = home.At[1], home.At[2]
+	local scale = home.Tall / Models.Data(HOME, home.Kind).Size.Y
+	local frame = spot(base, x, z, toward(x, z, home.Door[1], home.Door[2])) * CFrame.new(0, -0.2, 0)
+	dimmed(Models.Place(folder, HOME, home.Kind, frame, scale, { Name = "House", Shadow = true, Tint = tint }))
+	if home.Wood then
+		-- At the side wall without a window, which is 3.3 from the middle of a Cottage
+		local side = frame * CFrame.new(-3.7 * scale, 0.2, 0.4 * scale) * CFrame.Angles(0, math.pi / 2, 0)
+		Models.Place(folder, SET, "Firewood", side, 0.95, { Name = "Firewood" })
+	end
+end
+
+-- A strip of trodden earth between two places
+local function path(folder: Folder, base: CFrame, x: number, z: number, toX: number, toZ: number, wide: number)
+	local from, to = spot(base, x, z).Position, spot(base, toX, toZ).Position
+	local long = (to - from).Magnitude
+	local frame = CFrame.lookAt(from:Lerp(to, 0.5), to) * CFrame.new(0, 0.02, 0)
+	HamletKit.Box(folder, frame, Vector3.new(wide, 0.3, long + 0.6), PATH, { Name = "Path" })
+end
+
+local function round(folder: Folder, base: CFrame)
+	local count = 14
+	local each = 2 * (ROUND + LANE / 2) * math.tan(math.pi / count)
+	for index = 1, count do
+		local angle = index / count * math.pi * 2
+		local x, z = GREEN[1] + math.sin(angle) * ROUND, GREEN[2] + math.cos(angle) * ROUND
+		HamletKit.Box(folder, spot(base, x, z, angle), Vector3.new(each, 0.3, LANE), PATH, { Name = "Path" })
+	end
+end
+
+local function wall(folder: Folder, base: CFrame, x: number, z: number, toX: number, toZ: number)
+	local long = math.sqrt((toX - x) ^ 2 + (toZ - z) ^ 2)
+	local count = math.max(1, math.floor(long / 8 + 0.5))
+	local yaw = math.atan2(z - toZ, toX - x)
+	for index = 1, count do
+		local share = (index - 0.5) / count
+		-- Every second piece the other way round, so that no two neighbours are alike
+		local frame = spot(base, x + (toX - x) * share, z + (toZ - z) * share, yaw + (index % 2) * math.pi)
+		Models.Place(folder, SET, "StoneWall", frame, Vector3.new(long / count / 8, 1, 1), { Name = "Wall" })
+	end
+end
+
+local function villager(folder: Folder, frame: CFrame, index: number)
+	local who = HamletKit.Folk(folder, frame, CLOTHES[1 + index % #CLOTHES], {
+		Height = HEIGHT,
+		Skin = SKINS[1 + index * 3 % #SKINS],
 	})
-end
-
-local function people(folder: Folder, base: CFrame, dice: Dice, places: { { number } })
-	for index, place in places do
-		person(folder, spot(base, place[1], place[2], dice.Range(-3, 3)), dice, index % 3 == 0)
+	if index % 3 ~= 0 then
+		local scale = HEIGHT / 1.6
+		local head = frame * CFrame.new(0, 1.25 * scale, 0)
+		Models.Place(who, SET, "FolkHat", head, scale, { Tint = HATS[1 + index % #HATS], Name = "Hat" })
 	end
 end
 
-local function lamp(folder: Folder, foot: CFrame)
-	HamletKit.Lamp(folder, foot, 4.6, GLOW, WOOD)
-end
-
--- The name on a board between two posts, one of them in a nightcap; the letters are on a thin clear part before it.
-local function sign(folder: Folder, foot: CFrame, wide: number, text: string)
-	model(folder, "YawnSign", foot, Vector3.new(wide / 12, 1, 1), nil, "Post")
-	local board = piece(folder, "Sign", foot * CFrame.new(0, 4.4, 0), Vector3.new(wide + 1.2, 2.3, 0.6), CREAM)
-	board.Transparency = 1
-	local gui = Instance.new("SurfaceGui")
-	gui.Face = Enum.NormalId.Front
-	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 40
-	gui.Parent = board
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Text = text
-	label.TextScaled = true
-	label.Font = Enum.Font.FredokaOne
-	label.TextColor3 = rgb(96, 70, 52)
-	label.Parent = gui
-end
-
--- A fire in a ring of stones; the flame glows.
-local function fire(folder: Folder, foot: CFrame)
-	model(folder, "Fire", foot, 1.1)
-end
-
--- Somebody still asleep in a hammock between two posts.
-local function hammock(folder: Folder, foot: CFrame)
-	model(folder, "Hammock", foot, 1)
-end
-
-local function tent(folder: Folder, foot: CFrame, color: Color3)
-	model(folder, "Tent", foot, 1, color)
-end
-
--- A small kite on a stick that bobs in the wind.
-local function kite(folder: Folder, foot: CFrame, tall: number, color: Color3)
-	model(folder, "Kite", foot, tall / 13, color, "Bob")
-end
-
--- A pinwheel on a pole; its head turns about the axle.
-local function pinwheel(folder: Folder, foot: CFrame, tall: number)
-	model(folder, "PinPole", foot, tall / 12, nil, "Post")
-	model(
-		folder,
-		"PinHead",
-		foot * CFrame.new(0, tall, -0.9) * CFrame.Angles(0, math.pi / 2, 0),
-		tall / 12,
-		nil,
-		"Spin"
-	)
-end
-
--- A line of little flags between two posts.
-local function bunting(folder: Folder, from: CFrame, to: CFrame)
-	local a, b = from.Position, to.Position
-	local along = CFrame.lookAt(a:Lerp(b, 0.5), b) * CFrame.Angles(0, math.pi / 2, 0)
-	model(folder, "Bunting", along, Vector3.new((b - a).Magnitude / 24, 1, 1))
-end
-
--- The well in the middle: a stone ring, a bucket and a little roof in a nightcap.
-local function well(folder: Folder, foot: CFrame)
-	model(folder, "Well", foot, 1)
-end
-
--- The pride of Little Yawn: a tower in the biggest nightcap anywhere, a clock that glows, and a kite from the tip.
-local function tower(folder: Folder, foot: CFrame)
-	Models.Place(folder, SET, "YawnTower", foot, 1, { Name = "Tower", Shadow = true })
-	model(folder, "TowerKite", foot * CFrame.new(13.1, 50.6, 0), 1, nil, "Bob")
-end
-
--- Where the houses stand at each stage, { x, z, scale }: a horseshoe that is open to the front (-Z), growing outward.
-local HOMES: { { { number } } } = {
-	{ { -15, 4, 1 }, { 15, 2, 1.1 }, { -7, 18, 0.9 }, { 9, 17, 1 } },
-	{
-		{ -17, 2, 1.1 },
-		{ 17, 0, 1.2 },
-		{ -22, 16, 1 },
-		{ 22, 15, 1 },
-		{ -10, 25, 1.2 },
-		{ 10, 26, 1.1 },
-		{ 0, 31, 0.9 },
-	},
-	{
-		{ -17, 0, 1.2 },
-		{ 17, -2, 1.3 },
-		{ -26, 12, 1.1 },
-		{ 26, 11, 1.2 },
-		{ -30, -6, 0.9 },
-		{ 30, -8, 1 },
-		{ -18, 26, 1.2 },
-		{ 18, 27, 1.1 },
-		{ -31, 25, 0.9 },
-		{ 31, 24, 1 },
-	},
-}
-
-local function homes(folder: Folder, base: CFrame, dice: Dice, stage: number)
-	for index, home in HOMES[stage] do
-		local x, z = home[1], home[2]
-		house(
-			folder,
-			spot(base, x, z, inward(x, z) + dice.Range(-0.25, 0.25)),
-			home[3],
-			CAPS[1 + (index + stage) % #CAPS],
-			dice,
-			stage > 1 or index % 2 == 0
-		)
-	end
-end
-
-local function square(folder: Folder, base: CFrame, wide: number)
-	HamletKit.Drum(folder, spot(base, 0, 6) * CFrame.new(0, 0.12, 0), 0.3, wide, PATH, { Name = "Square" })
-	piece(folder, "Path", spot(base, 0, -16) * CFrame.new(0, 0.1, 0), Vector3.new(5, 0.3, 24), PATH)
-end
-
-local function build(stage: number, folder: Folder, base: CFrame, dice: Dice): ()
-	sign(folder, spot(base, if stage == 0 then -9 else 0, -31), if stage < 2 then 9 else 12, "Little Yawn")
-	if stage <= 0 then
-		-- A camp: three tents round a fire, one camper still in the hammock, the first kite on a stick
-		tent(folder, spot(base, -9, 4, 0.6), CAPS[1])
-		tent(folder, spot(base, 9, 2, -0.7), CAPS[2])
-		tent(folder, spot(base, 1, 13, 0.1), CAPS[3])
-		fire(folder, spot(base, 0, 2))
-		hammock(folder, spot(base, 13, 14, 0.5))
-		kite(folder, spot(base, -14, -8), 13, CAPS[1])
-		people(folder, base, dice, { { -3, 0 }, { 3, 4 }, { -15, -5 } })
-		Models.Place(folder, "WorldNature", "Log", spot(base, -4, 6, 0.4), 0.6, { Name = "Log" })
-		return
-	end
-	homes(folder, base, dice, stage)
-	if stage == 1 then
-		piece(folder, "Path", spot(base, 0, -12) * CFrame.new(0, 0.1, 0), Vector3.new(4, 0.3, 30), PATH)
-		well(folder, spot(base, 0, 7))
-		fire(folder, spot(base, -5, -4))
-		hammock(folder, spot(base, 21, 14, 1.2))
-		kite(folder, spot(base, -19, -12), 15, CAPS[3])
-		lamp(folder, spot(base, -5, -24))
-		lamp(folder, spot(base, 5, -24))
-		people(folder, base, dice, { { -3, -2 }, { 4, 3 }, { -17, -9 }, { 10, 10 }, { -9, 12 } })
-	elseif stage == 2 then
-		square(folder, base, 26)
-		well(folder, spot(base, 0, 6))
-		bunting(folder, spot(base, -12, -8), spot(base, 12, -8))
-		pinwheel(folder, spot(base, -27, -4), 12)
-		kite(folder, spot(base, 27, -6), 18, CAPS[3])
-		hammock(folder, spot(base, 0, 20, 0.2))
-		for _, place in { { -6, -24 }, { 6, -24 }, { -13, 8 }, { 13, 8 } } do
-			lamp(folder, spot(base, place[1], place[2]))
+local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
+	round(folder, base)
+	for _, way in PATHS do
+		if way[1] <= stage then
+			path(folder, base, way[2], way[3], way[4], way[5], way[6])
 		end
-		model(folder, "Stall", spot(base, -8, 14, 2.4), 1)
-		people(
-			folder,
-			base,
-			dice,
-			{ { -4, 2 }, { 5, 4 }, { -6, 12 }, { 3, 12 }, { -25, -8 }, { 25, -10 }, { 8, -3 }, { -2, -20 } }
-		)
-	else
-		square(folder, base, 30)
-		tower(folder, spot(base, 0, 27))
-		well(folder, spot(base, 0, 2))
-		bunting(folder, spot(base, -13, -10), spot(base, 13, -10))
-		pinwheel(folder, spot(base, -24, -18), 13)
-		hammock(folder, spot(base, 10, 16, -0.5))
-		for _, place in { { -6, -25 }, { 6, -25 }, { -14, 6 }, { 14, 6 } } do
-			lamp(folder, spot(base, place[1], place[2]))
+	end
+	for index, home in HOMES do
+		if home.Stage <= stage then
+			cottage(folder, base, home, WALLS[1 + index % #WALLS])
 		end
-		people(folder, base, dice, {
-			{ -4, -2 },
-			{ 5, 0 },
-			{ -7, 8 },
-			{ 6, 9 },
-			{ -3, 17 },
-			{ 3, 18 },
-			{ -22, -14 },
-			{ 22, -15 },
-			{ 0, -19 },
-			{ -1, 10 },
-		})
+	end
+	Models.Place(folder, HOME, "Well", spot(base, GREEN[1], GREEN[2], 0.35), 1, { Shadow = true })
+	Models.Place(folder, SET, "Fire", spot(base, -3, -6), 0.75)
+	Models.Place(folder, SET, "Bench", spot(base, -6.4, -5.4, toward(-6.4, -5.4, -3, -6)), 0.8)
+	HamletKit.Sign(folder, spot(base, 7, -34.5, -0.1), "Little Yawn", BOARD, nil, 6.5)
+
+	for _, line in FIELD_WALLS do
+		if line[1] <= stage then
+			wall(folder, base, line[2], line[3], line[4], line[5])
+		end
+	end
+	for _, bed in GARDENS do
+		if bed[1] <= stage then
+			Models.Place(folder, SET, "KitchenGarden", spot(base, bed[2], bed[3], math.rad(bed[4])), 1)
+		end
+	end
+	for index, green in GREENERY do
+		if green[1] <= stage then
+			local name: string = green[2]
+			Models.Place(folder, NATURE, name, spot(base, green[3], green[4], index * 1.7), green[5], {
+				Shadow = name == "Apple" or name == "Birch",
+				Tint = if name == "Daisy" and index % 2 == 0 then YELLOW else nil,
+			})
+		end
+	end
+	for _, lamp in LAMPS do
+		if lamp[1] <= stage then
+			HamletKit.Lamp(folder, spot(base, lamp[2], lamp[3]), 4.4, GLOW, WOOD)
+		end
+	end
+	for index, who in PEOPLE do
+		if who[1] <= stage then
+			local yaw = toward(who[2], who[3], who[4], who[5]) + dice.Range(-0.25, 0.25)
+			villager(folder, spot(base, who[2], who[3], yaw), index)
+		end
+	end
+	if stage >= 2 then
+		Models.Place(folder, SET, "Stall", spot(base, 7.4, -6.6, toward(7.4, -6.6, 0, 2)), 0.85)
+	end
+	if stage >= 3 then
+		dimmed(Models.Place(folder, SET, "YawnHall", spot(base, 0, 27.5), 1, { Name = "Hall", Shadow = true }))
 	end
 end
 
 local Lines: { [number]: { string } } = {}
 Lines[0] = {
-	"Shh. Half of us are still asleep. The other half is in the hammock.",
-	"You woke up too? Welcome to Little Yawn. Mind the tents.",
-	"There is a drum up north, as big as a pond. Please jump on it.",
-	"We would build houses, but first: five more minutes.",
+	"You got up! Old Moss only sat down, long ago, and he sits there still.",
+	"We live in his shelter. The wind goes round him, and so round us.",
+	"Our spring has silted up. Look in the footprint, south-east.",
+	"The wind flattens the young wheat. Could you sit down beside it?",
 }
 Lines[1] = {
-	"Houses! With nightcaps on, so they sleep well.",
-	"The washing blows away by the eastern line. Could you sit there?",
-	"Is that your foot? It is a very nice foot. Please keep it there.",
-	"No wind for the pinwheels up north. Run a ring round them!",
+	"New neighbours! They heard that a giant is awake again.",
+	"The mill behind the wheat stands still. Run round it and it turns.",
+	"My grandmother said the giants lay down one by one. You got up.",
+	"Every land has its sleeper. Ours is the one with the moss.",
 }
 Lines[2] = {
-	"We have a square now. It is round. Nobody was awake to check.",
-	"The miners' bell wants a beam. Logs lie just south of here.",
-	"Market day! Today we sell yawns, two for one.",
-	"Stand in the stone ring out east and be our clock, would you?",
-	"When the kites go up, everything you do here counts double.",
+	"The miners need a beam for their hoist. The woodcutters have it ready.",
+	"There are old stones in the south. They listen. Stand still there.",
+	"Bread on the stall, water in the well. That is your doing.",
+	"On some mornings Old Moss hums, and then the larks come.",
 }
 Lines[3] = {
-	"See the tower? Biggest nightcap in the world. We measured. Twice.",
-	"The clock says half past golem. That is you. You are on time.",
-	"Good morning! It is always morning in Little Yawn.",
-	"The kite on the tower never comes down. Nobody dares to ask it.",
-	"You did all this, you know. We only did the napping.",
+	"The bell is hung. We ring it softly, he is still asleep.",
+	"Ten houses and a hall. When I was small there were two.",
+	"Perhaps the others will get up too, now that they hear your steps.",
+	"The runes in the south glow for you. They never did for us.",
+	"The wheat, the mill, the spring: they always need a giant again.",
 }
 
 return {

@@ -1,6 +1,6 @@
 --!strict
--- Small life of the Waking Meadow: butterflies that come to look at a golem, rabbits that run from it and duck into
--- the grass, larks that climb and sing above it, and glowflies at night. Calm, bright, nothing that startles.
+-- Small life of the Waking Meadow: rabbits at the wood's edge that run from a golem and duck into the grass, larks that
+-- climb and sing above it, and glowflies at night. Calm, nothing that startles.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
@@ -13,8 +13,13 @@ local RABBIT = LifeConfig.Rabbit
 local RABBIT_MIDDLE = Models.Data(SET, "Rabbit").Size.Y / 2 * RABBIT.Scale
 
 local rgb = Color3.fromRGB
-local WINGS = { rgb(255, 150, 170), rgb(255, 220, 96), rgb(150, 200, 255), rgb(196, 150, 250), rgb(255, 255, 250) }
-local FUR = { rgb(236, 226, 206), rgb(190, 156, 124), rgb(250, 250, 246) }
+local FUR = { rgb(166, 130, 96), rgb(144, 110, 80), rgb(182, 150, 116) } -- the browns of wild rabbits
+local LARK_SCALE = 0.8
+local WOODS: { [string]: boolean } =
+	{ Oak = true, Oak2 = true, Birch = true, Maple = true, Blossom = true, Apple = true }
+local WOOD_WITHIN = 90 -- studs: a rabbit's home moves to the nearest tree no further than this
+local WOOD_EDGE = 12 -- studs from the trunk to where it feeds
+local LOOK_AGAIN = 8 -- seconds between two looks for trees
 local built = 0
 
 -- One model of art/world/homefolk.py as the whole creature; its middle is where the creature is
@@ -60,34 +65,63 @@ local function glide(state: LifeConfig.State, goal: Vector3, speed: number, dt: 
 	return at, step
 end
 
-local Butterfly: LifeConfig.Kind = {
-	Name = "Butterfly",
-	Meshes = SET,
-	Most = 12,
-	Apart = 64,
-	Where = "Air",
-	Night = false,
-	Build = function(): Model
-		local model = creature("Butterfly")
-		body(model, "Butterfly", 1, WINGS[1 + built % #WINGS])
-		return model
-	end,
-	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-		local t = state.Clock * (0.5 + state.Seed * 0.3) + state.Seed * 40
-		-- A lazy figure of eight low over the flowers
-		local low = state.Home - Vector3.new(0, 9, 0)
-		local goal = low + Vector3.new(math.sin(t) * 14, math.sin(t * 2.3) * 2.5, math.sin(t * 2) * 8)
-		local near = flat(golem - state.Home).Magnitude
-		if near < 85 then
-			-- Curious: circles the golem's head for a while
-			goal = golem
-				+ Vector3.new(math.cos(t * 1.6) * 10, 9 + math.sin(t * 3) * 3 + state.Seed * 8, math.sin(t * 1.6) * 10)
+-- Where the trees of the meadow stand, as far as they are loaded
+local trees: { Vector3 } = {}
+local looked = -math.huge
+
+local function findTrees()
+	if os.clock() - looked < LOOK_AGAIN then
+		return
+	end
+	looked = os.clock()
+	pcall(function()
+		local island = workspace:FindFirstChild("Island")
+		local land = island and island:FindFirstChild("Home")
+		if not land then
+			return
 		end
-		local at, step = glide(state, goal, 16, dt)
-		local flap = math.sin(state.Clock * 17 + state.Seed * 9) * 0.45
-		return facing(state, at + Vector3.new(0, math.abs(flap) * 0.8, 0), step) * CFrame.Angles(0.25, 0, flap)
-	end,
-}
+		local found: { Vector3 } = {}
+		for _, item in land:GetDescendants() do
+			local model = item:GetAttribute("Model")
+			if
+				item:IsA("BasePart")
+				and type(model) == "string"
+				and WOODS[string.match(model, "^WorldNature/(.+)$") or ""]
+			then
+				table.insert(found, item.CFrame.Position)
+			end
+		end
+		trees = found
+	end)
+end
+
+-- Where a rabbit lives: at the edge of the nearest wood, on the side of the home it was given. Without a tree near it
+-- stays where it is.
+local function warren(state: LifeConfig.State): Vector3
+	local known: Vector3? = state.Memory.Warren
+	if known then
+		return known
+	end
+	findTrees()
+	local best: Vector3?, least = nil, WOOD_WITHIN
+	for _, tree in trees do
+		local far = flat(tree - state.Home).Magnitude
+		if far < least then
+			best, least = tree, far
+		end
+	end
+	local place = state.Home
+	if best then
+		local out = flat(state.Home - best)
+		local way = if out.Magnitude > 0.1 then out.Unit else Vector3.xAxis
+		local x, z = best.X + way.X * WOOD_EDGE, best.Z + way.Z * WOOD_EDGE
+		if Land.WaterAt(x, z) == nil then
+			place = Vector3.new(x, Land.StandAt(x, z), z)
+		end
+	end
+	state.Memory.Warren = place
+	return place
+end
 
 local Rabbit: LifeConfig.Kind = {
 	Name = "Rabbit",
@@ -102,17 +136,19 @@ local Rabbit: LifeConfig.Kind = {
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
-		local at: Vector3 = memory.At or state.Home
+		local home = warren(state)
+		local at: Vector3 = memory.At or home
+		memory.At = at
 		local from = flat(at - golem)
-		local goal, speed = state.Home, 9
-		if flat(golem - state.Home).Magnitude < 75 then
-			-- Away from the golem, but never far from the burrow
+		local goal, speed = home, 9
+		if flat(golem - home).Magnitude < 75 then
+			-- Away from the golem, but never far from the wood
 			local away = if from.Magnitude > 0.1 then from.Unit else Vector3.xAxis
-			goal, speed = state.Home + away * 38, 46
+			goal, speed = home + away * 38, 46
 		else
 			local hour = math.floor(state.Clock / 7 + state.Seed * 10)
 			local turn = hour * 2.4 + state.Seed * 6
-			goal = state.Home + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 12
+			goal = home + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 12
 		end
 		local spot, step = glide(state, Vector3.new(goal.X, 0, goal.Z), speed, dt)
 		local moving = flat(step).Magnitude > 0.5
@@ -135,7 +171,7 @@ local Lark: LifeConfig.Kind = {
 	Night = false,
 	Build = function(): Model
 		local model = creature("Lark")
-		body(model, "Lark", 1)
+		body(model, "Lark", LARK_SCALE)
 		return model
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -194,13 +230,12 @@ local Glowfly: LifeConfig.Kind = {
 }
 
 local Life: LifeConfig.Region = {
-	Kinds = { Butterfly, Rabbit, Lark, Glowfly },
+	Kinds = { Rabbit, Lark, Glowfly },
 	Sounds = {
 		{ Key = "LifeWind", Volume = 0.5, Speed = 1 },
 		{ Key = "LifeLeaves", Volume = 0.35, Speed = 0.9, Night = false },
 		{ Key = "LifeChirp", Volume = 0.8, Speed = 1, Night = false, Every = { 5, 14 } },
 		{ Key = "LifeTrill", Volume = 0.7, Speed = 1.1, Night = false, Every = { 14, 34 } },
-		{ Key = "LifeBell", Volume = 0.7, Speed = 0.8, Every = { 28, 70 } }, -- the wind-bell on its hill
 		{ Key = "LifeCricket", Volume = 0.7, Speed = 1, Night = true, Every = { 3, 9 } },
 		{ Key = "LifeOwl", Volume = 0.5, Speed = 1.1, Night = true, Every = { 35, 80 } },
 	},

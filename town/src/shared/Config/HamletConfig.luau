@@ -10,7 +10,7 @@ export type Hamlet = {
 }
 
 local Hamlets: { [RegionConfig.RegionId]: Hamlet } = {
-	Home = { Name = "Little Yawn", X = -12, Z = 212 },
+	Home = { Name = "Little Yawn", X = -92, Z = -112 },
 	Fen = { Name = "Puddleby", X = -1227, Z = 216 },
 	Frostcrown = { Name = "Mittens", X = 625, Z = -20 },
 	Downs = { Name = "Hatsoff", X = -1174, Z = 1041 },

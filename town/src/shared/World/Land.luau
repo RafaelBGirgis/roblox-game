@@ -33,7 +33,6 @@ type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, O
 
 local SEED = RegionConfig.Seed
 local LEVEL: number = WorldConfig.WaterLevel
-local LIFT: number = WorldConfig.TerrainLift
 local BED = -44 -- of the sea
 local BUCKET = 128
 local HAMLET_EDGE = 6 -- a voxel and the length of the blades
@@ -312,10 +311,9 @@ function Land.HeightAt(x: number, z: number): number
 end
 
 -- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
--- HeightAt is what World/Ground asks for, and Terrain shows it higher, see WorldConfig.TerrainLift. Not for water, for
--- what flies, or for the terrain, the map and the server's things, which all count from HeightAt.
+-- World/Ground fills the Terrain so that what is seen lies at HeightAt, within half a stud on hills.
 function Land.StandAt(x: number, z: number): number
-	return Land.HeightAt(x, z) + LIFT
+	return Land.HeightAt(x, z)
 end
 
 function Land.RegionAt(x: number, z: number): RegionId?
@@ -404,7 +402,7 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	if road then
 		return "Road", "Road"
 	end
-	if height < LEVEL + 4.5 + patch * 3 + grit * 0.6 then
+	if height < LEVEL + (if id == "Home" then 3 else 4.5 + patch * 3) + grit * 0.6 then
 		if id == "Fen" then
 			return "Mud", "Mud"
 		end
@@ -460,12 +458,12 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		cover = if height < LEVEL + 5.7 + grit * 0.25
 			then (if soft > 0.1 then "Mud" else "Lush")
 			elseif soft > 0.2 then "Meadow"
-			elseif soft < -0.3 and fine < 0 then "Dry"
+			elseif soft < -0.3 and fine < 0 and id ~= "Home" then "Dry"
 			else "Grass"
 	end
 	-- Worn shoulders beside the roads
 	if edge ~= nil and cover ~= "Mud" and cover ~= "Chalk" and edge < 4.5 + frayZ * 5 + grit * 3 then
-		cover = if cover == "Frost" then "Grass" else "Dry"
+		cover = if cover == "Frost" then "Grass" elseif id == "Home" then "Meadow" else "Dry"
 	end
 	-- Only "Grass" grows blades (World/Ground), and they would hide a village: around it the ground is a mown meadow
 	if cover == "Grass" and HamletRules.OnGround(x, z, HAMLET_EDGE) then

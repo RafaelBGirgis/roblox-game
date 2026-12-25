@@ -10,19 +10,19 @@ local Models = require(ReplicatedStorage.Shared.Models)
 
 local Waystone = {}
 
-local HEIGHT = 86 -- of the model
+local HEIGHT = 46 -- of the model
 
--- The stone of every region is cut from what lies about there
+-- The same warm stone everywhere; only a breath of each region's light on it
 local rgb = Color3.fromRGB
 local TINTS: { [string]: Color3 } = {
 	Home = rgb(255, 255, 255),
-	Fen = rgb(196, 222, 196),
-	Frostcrown = rgb(214, 232, 255),
-	Downs = rgb(255, 240, 200),
-	Rest = rgb(222, 214, 226),
-	Elderwood = rgb(206, 236, 190),
-	RedSteps = rgb(255, 204, 176),
-	Shallows = rgb(255, 236, 214),
+	Fen = rgb(236, 246, 236),
+	Frostcrown = rgb(236, 244, 255),
+	Downs = rgb(255, 248, 230),
+	Rest = rgb(242, 238, 242),
+	Elderwood = rgb(236, 248, 228),
+	RedSteps = rgb(255, 236, 224),
+	Shallows = rgb(255, 248, 238),
 }
 
 local function region(at: Vector3): string
@@ -53,25 +53,25 @@ function Waystone.Build(folder: Folder, base: CFrame, dice: Kit.Dice)
 	)
 
 	local solid: Kit.Props = { Collide = true, Transparency = 1 }
-	Kit.Disc(folder, base * CFrame.new(0, -3, 0), 28, 4, Palette.Ruin, solid)
+	Kit.Disc(folder, base * CFrame.new(0, -2, 0), 13, 2.7, Palette.Ruin, solid)
 	Kit.Box(
 		folder,
-		base * turn * CFrame.new(3.5, HEIGHT * 0.5 - 2, -1) * CFrame.Angles(-0.04, 0, -0.1),
-		Vector3.new(20, HEIGHT, 12),
+		base * turn * CFrame.new(2, HEIGHT * 0.5 - 1, 0) * CFrame.Angles(0, 0, -0.1),
+		Vector3.new(12, HEIGHT, 7.6),
 		Palette.RuinDark,
 		solid
 	)
 	local gem = Kit.Box(
 		folder,
-		base * turn * CFrame.new(3, HEIGHT * 0.56, -9),
+		base * turn * CFrame.new(2, HEIGHT * 0.56, -7),
 		Vector3.one,
 		Palette.Crystals[1],
 		{ Name = "WayLight", Transparency = 1 }
 	)
 	local light = Instance.new("PointLight")
 	light.Color = Palette.Crystals[1]
-	light.Range = 60
-	light.Brightness = 2
+	light.Range = 36
+	light.Brightness = 1.6
 	light.Parent = gem
 end
 

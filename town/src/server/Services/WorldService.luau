@@ -61,18 +61,18 @@ local function applySky()
 end
 
 local function setUpLighting()
-	Lighting.GeographicLatitude = 28
+	Lighting.GeographicLatitude = 46 -- a lower sun: long shadows, and light along the ground
 	Lighting.GlobalShadows = true
 	Lighting.EnvironmentDiffuseScale = 0.4
 	Lighting.EnvironmentSpecularScale = 0.2
-	Lighting.ColorShift_Top = Color3.fromRGB(20, 15, 8)
+	Lighting.ColorShift_Top = Color3.fromRGB(38, 25, 6)
 	local air = Instance.new("Atmosphere")
-	air.Density = 0.18
-	air.Offset = 0.1
-	air.Color = Color3.fromRGB(214, 232, 246)
-	air.Decay = Color3.fromRGB(150, 176, 206)
-	air.Glare = 0.1
-	air.Haze = 0.7
+	air.Density = 0.27
+	air.Offset = 0.15
+	air.Color = Color3.fromRGB(226, 230, 222)
+	air.Decay = Color3.fromRGB(214, 184, 140)
+	air.Glare = 0.25
+	air.Haze = 1.5
 	air.Parent = Lighting
 	local bloom = Instance.new("BloomEffect")
 	bloom.Intensity = 0.35

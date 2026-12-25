@@ -45,7 +45,7 @@ local WorldConfig = {
 	-- How far the surface of the Terrain lies above Land.HeightAt. World/Ground fills voxels of 4 studs up to that height,
 	-- the top one in part (its occupancy). Roblox does not draw the surface at the top of that filling but half a voxel
 	-- over it, between the middles of the voxels: 2 studs on level ground (HeightAt 0 is walked on at 2.00), and down
-	-- to 1.5 on hills, where it rounds slopes off.
+	-- to 1.5 on hills, where it rounds slopes off. So World/Ground fills it this much lower.
 	TerrainLift = 2,
 	SpawnPosition = Vector3.new(0, 4, 0),
 
@@ -72,7 +72,8 @@ local WorldConfig = {
 	Outcrops = placesOf("Ore"),
 	GatherRadius = 40,
 	-- The giant who already has a town, so that a player alone can meet one.
-	OldMoss = { Position = Vector3.new(70, 0, -70), TownId = -1, Name = "Old Moss", Scale = 8 },
+	-- He is the landmark of the Waking Meadow: new golems wake up looking at him, down a straight road.
+	OldMoss = { Position = Vector3.new(0, 0, -150), TownId = -1, Name = "Old Moss", Scale = 14 },
 
 	DaySeconds = 420, -- a whole day and night
 	NightShare = 0.35,

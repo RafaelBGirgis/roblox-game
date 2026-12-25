@@ -1,10 +1,10 @@
-"""The Waking Meadow: cottages with red roofs, the mill, the wind-bell, and what the tiny people left in the flowers."""
+"""The Waking Meadow: cottages with red roofs, the mill, and what stands at the deeds of the meadow."""
 # set: WorldHome
 from model import *
 
-ROUGH = "Sundial HourStone".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = ["PathStone"]  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
-from nature import chisel
+import downs
 
 WALL, WALL_LOW = "#f0e3c6", "#b7a487"
 ROOF, ROOF_TOP, ROOF_LOW = "#c9503c", "#ee8158", "#8c3329"
@@ -186,7 +186,7 @@ def CottageRound(m):
 
 
 def Mill(m):
-    """The windmill: a fat leaning tower of pale stone under a red cap, with four patched sails to the front"""
+    """The windmill without its sails: a fat leaning tower of pale stone under a red cap. MillSails turn at 0.58, 6.2, 16.6"""
     tower = lathe([(0, -1), (6.4, -1), (6.2, 0.6), (5.3, 2.4), (4.5, 9), (3.9, 15.4), (0, 15.4)], sides=12)
     m.add(rough_(tower, 5, 0.25, 1), "#e6d6b4", low="#a8957a", top="#f3e7c8", moss=MOSS, mossy=0.86, sharp=70)
     m.add(lathe([(7.4, -1), (7.3, 0.9), (6.0, 1.5), (0, 1.5)], sides=12), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.75)
@@ -202,20 +202,25 @@ def Mill(m):
     hub = np.array((0, 5.0, 16.4))
     m.add(tube([hub - (0, 2.2, 0.4), hub + (0, 1.3, 0.2)], 0.55, 6), BEAM)
     m.add(ball(hub + (0, 1.3, 0.2), 0.8, 1), WOOD, top=WOOD_TOP)
-    for i in range(4):
-        spar = box((0, 0, 6.0), (0.42, 0.3, 12), 0)
-        cloth = sheet([(0.3, 0, 2.6), (3.2, 0.25, 2.9), (3.0, 0.1, 11.4), (0.3, 0, 11.6)], [(0, 1, 2, 3)], 0.12)
-        bars = [box((1.7, 0.05, z), (2.9, 0.16, 0.2), 0) for z in (2.9, 7.2, 11.4)]
-        how = dict(at=hub + (0, 1.2, 0.2), turn=(8, 24 + i * 90, 0))
-        m.add(spar.moved(**how), BEAM)
-        m.add(cloth.moved(**how), "#f6eedc" if i != 2 else "#e9c9a4", patchy=0.2, seed=i)
-        for b in bars:
-            m.add(b.moved(**how), BEAM)
     for i, (x, y) in enumerate(((6.4, 3.4), (7.2, 1.2), (-6.9, 2.6))):
         m.add(rough_(ball((x, y, 0.9), (1.0, 1.0, 1.1), 1), 1, 0.12, i), "#e7dcc0", low="#b7a487", sharp=80)
     lump(m, (-5.2, 4.6, 0.8), (1.8, 1.6, 1.4), 2)
     lean(m, 1.0, 23)
-    m.tris = 760
+    m.tris = 600
+
+
+def MillSails(m):
+    """Four sails 24 across about 0, 0, 0, their axle to the front; all alike, so that a quarter turn looks like none"""
+    m.add(ball((0, 0.1, 0), 0.95, 1), WOOD, top=WOOD_TOP, patchy=0)
+    for i in range(4):
+        spar = box((0, 0, 6.0), (0.42, 0.3, 12), 0)
+        cloth = sheet([(0.3, 0, 2.6), (3.2, 0.25, 2.9), (3.0, 0.1, 11.4), (0.3, 0, 11.6)], [(0, 1, 2, 3)], 0.12)
+        m.add(spar.moved(turn=(0, i * 90, 0)), BEAM, patchy=0)
+        m.add(cloth.moved(turn=(0, i * 90, 0)), "#f6eedc", patchy=0)
+        for z in (2.9, 7.2, 11.4):
+            m.add(box((1.7, 0.05, z), (2.9, 0.16, 0.2), 0).moved(turn=(0, i * 90, 0)), BEAM, patchy=0)
+    m.shaded = 0.15
+    m.tris = 220
 
 
 def Well(m):
@@ -238,6 +243,11 @@ def Crops(m):
         row.V[:, 2] = row.V[:, 2] * 1.25 + 0.1
         m.add(rough_(row, 1.5, 0.2, i), "#f4efdc", top="#ffffff", low="#b9b296", sharp=80)
     m.tris = 170
+
+
+def WheatField(m):
+    """24 by 12 of ripe wheat, the same as on the Downs, here so that their set needn't be loaded"""
+    downs.GrainField(m)
 
 
 def Jetty(m):
@@ -558,47 +568,6 @@ def WindBell(m):
 # ---- the deeds of the meadow
 
 
-def Drum(m):
-    """A drum 24 in radius sunk into the ground, its rim at 0.6: red staves, a brass hoop, white lacing. The skin is DrumSkin"""
-    shell = lathe([(20.9, 0.9), (22.0, 1.5), (23.6, 1.5), (24.3, 0.7), (23.9, 0.1), (24.6, -0.4), (24.2, -3)], sides=24)
-    red = paint(shell, "#e04c3c", top="#ff8a62", low="#a8332c", sharp=50, patchy=0.08)
-    red.C[np.hypot(shell.V[:, 0], shell.V[:, 1]) < 22.2] = linear("#ffd257")
-    m.add(red)
-    for i in range(8):
-        a = i * math.pi / 4 + 0.13
-        at = np.array((math.cos(a), math.sin(a), 0))
-        m.add(ball(at * 22.8 + (0, 0, 1.7), (1.5, 1.5, 0.95), 1), "#f6b52e", top="#ffe58a", low="#c47f22", patchy=0, tris=20, sharp=85)
-    m.shaded = 0.25
-    m.tris = 340
-
-
-def DrumSkin(m):
-    """The skin inside the rim, 21.2 in radius, a little hollow where giants land. Nearly white: the game gives it its colour"""
-    skin = lathe([(21.2, 1.08), (12, 1.06), (8, 1.0), (0, 0.98)], sides=20)
-    done = paint(skin, "#ffffff", patchy=0.03, sharp=80)
-    r = np.hypot(skin.V[:, 0], skin.V[:, 1])
-    done.C[r < 9] = linear("#efe0c4")  # worn by feet
-    m.add(done)
-    m.shaded = 0.0
-    m.tris = 170
-
-
-def MossCushion(m):
-    """To sit on: a fat round cushion of moss, 20 in radius and 0.9 high, piped with cream and buttoned"""
-    pad = lathe([(20.4, -1.5), (20.6, 0.1), (19.2, 0.75), (13, 1.05), (6, 0.95), (0, 0.6)], sides=20)
-    a = np.arctan2(pad.V[:, 1], pad.V[:, 0])
-    r = np.hypot(pad.V[:, 0], pad.V[:, 1])
-    pad.V[:, 2] -= 0.35 * (np.cos(a * 10) > 0.5) * (r > 4) * (r < 19.5)  # pulled in along the seams
-    skin = paint(pad, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=80, patchy=0.15)
-    skin.C[(np.cos(a * 10) > 0.5) & (r > 4) & (r < 19.5)] *= 0.86
-    m.add(skin)
-    rim = [(20.6 * math.cos(t), 20.6 * math.sin(t), 0.15) for t in np.linspace(0, 2 * math.pi, 15)]
-    m.add(tube(rim, 0.5, 3, False), "#fff2cf", patchy=0, sharp=80)
-    m.add(lathe([(1.7, 0.5), (1.5, 1.05), (0, 1.3)], sides=8), "#ff9d8a", top="#ffd0c0", patchy=0)
-    m.shaded = 0.2
-    m.tris = 250
-
-
 def WashPole(m):
     """A pole with a forked top for the line, 11 high; a small bird house for a head"""
     m.add(tube(curve([(0, 0, -1), (0.35, 0.1, 4), (-0.1, 0, 10.2)], 4), [0.75, 0.6, 0.55, 0.5], 5), WOOD, top=WOOD_TOP, low=WOOD_LOW)
@@ -664,98 +633,192 @@ def PinPole(m):
     m.tris = 122
 
 
-def Pinwheel(m):
-    """Folded from one sheet: four sails that curl to the pin, 21 across, about 0, 0, 0. White and pale: tint it"""
-    pin, R = np.array((0.0, 1.7, 0.0)), 11.0
-    for k in range(4):
-        P, F = [], []
-        S, U = np.linspace(0.06, 1, 4), np.linspace(0, 1, 5)
-        a, b = np.array((0.0, 0, R)), np.array((R * 0.98, 0, 0.0))  # the flat edge runs to a, the corner b is folded in
-        for s in S:
-            c = b * (0.3 + 1.05 * s) + a * (0.3 + 0.75 * s) + (0, 2.6 * (0.4 + 0.6 * s), 0)
-            for u in U:
-                P.append((1 - u) ** 2 * a * s + 2 * u * (1 - u) * c + u**2 * (pin + (0, 0.12 * s, 0)))
-        for i in range(3):
-            for j in range(4):
-                n = i * 5 + j
-                F.append((n, n + 5, n + 6, n + 1))
-        P = np.array(P)
-        T = [t for f in F for t in ((f[0], f[1], f[2]), (f[0], f[2], f[3]))]
-        sail = Mesh(np.r_[P, P - (0, 0.18, 0)], np.r_[np.array(T), np.array(T)[:, ::-1] + len(P)])
-        sail = paint(sail, "#ffffff" if k % 2 == 0 else "#ffe9b8", patchy=0, sharp=70)
-        u = np.tile(np.tile(U, 4), 2)
-        sail.C *= (1 - 0.22 * u**1.5)[:, None]
-        sail.C[len(P) :] *= 0.8
-        m.add(sail.moved(turn=(0, k * 90, 0)))
-    m.shaded = 0.2
-    m.tris = 200
+# ---- what stands at the deeds of the meadow (World/Deeds/Home)
 
 
-def Pennant(m):
-    """Goes up when a deed is done: a pole 14 high with a swallow-tailed flag to +X. White cloth, to be tinted"""
-    m.add(tube([(0, 0, -0.5), (0, 0, 14)], [0.32, 0.22], 4), "#fff4d8", patchy=0)
-    m.add(ball((0, 0, 14.2), 0.6, 1), "#ffd95a", patchy=0, tris=20)
-    flag = sheet([(0.1, 0, 13.5), (3.2, 0.6, 13.0), (6.2, -0.5, 13.3), (4.8, 0, 11.6), (6.0, -0.4, 9.9), (3.0, 0.6, 9.7), (0.1, 0, 9.4)], [(0, 6, 5, 1), (1, 5, 3), (1, 3, 2), (3, 5, 4)], 0.16)
-    m.add(flag, "#ffffff", low="#ececec", patchy=0)
+FOOT = [(0, -17, 9.5), (0.8, 3.5, 11.5), (-0.6, -6, 8.6)] + [((i - 2) * 7.4 + 1, 23.4 - abs(i - 1.4) * 2.0, 2.7 if i else 3.8) for i in range(5)]
+
+
+def DrySpring(m):
+    """A giant's footprint 54 long, toes to the front, its bed dry and cracked. SpringWater rises in it"""
+    m.add(basin(FOOT, 1.35, 0.15, 1.5, ("#c4ab7c", "#86b347", "#74a63f", "#ab9064"), wide=4.5, blend=0.35))
+    rng = np.random.default_rng(4)
+
+    def crack(x, y, way, long, wide):
+        """A dark tapering line on the bed that wanders and forks"""
+        P = [(x, y)]
+        for _ in range(4):
+            way += rng.uniform(-0.6, 0.6)
+            P.append((P[-1][0] + math.cos(way) * long / 4, P[-1][1] + math.sin(way) * long / 4))
+        P = [p for p in P if min(math.hypot(p[0] - cx, p[1] - cy) - r for cx, cy, r in FOOT[:3]) < -2.2]
+        if len(P) < 3:
+            return
+        V, n = [], len(P)
+        for i, (px, py) in enumerate(P):
+            w = wide * (1 - i / (n - 1)) + 0.05
+            V += [(px - math.sin(way) * w, py + math.cos(way) * w, 0.27), (px + math.sin(way) * w, py - math.cos(way) * w, 0.27)]
+        m.add(Mesh(V, [t for i in range(n - 1) for t in ((2 * i, 2 * i + 1, 2 * i + 3), (2 * i, 2 * i + 3, 2 * i + 2))]), "#6f5a3c", patchy=0)
+        if long > 7:
+            crack(*P[2], way + rng.choice((-1.1, 1.1)), long * 0.55, wide * 0.7)
+
+    for i in range(19):
+        a = i * 2.39996
+        cx, cy = ((0.8, 3.5), (0, -17), (0.4, -6))[i % 3]
+        r = (1.5, 5.0)[i % 4 > 0]
+        crack(cx + r * math.cos(a), cy + r * math.sin(a), a + rng.uniform(-0.5, 0.5), 10.5, 0.5)
+    for part in m.parts[1:]:  # their faces look up
+        if part.normals()[0][2] < 0:
+            part.T = part.T[:, ::-1]
+    m.shaded = 0.15
+    m.tris = 820
+
+
+def SpringWater(m):
+    """The water of the footprint, flat at 0, white and pale blue: tint it"""
+    deep = lambda x, y: min(math.hypot(x - cx, y - cy) - r for cx, cy, r in FOOT)
+    V, T = [], []
+    ys = np.linspace(-27.2, 15.8, 19)
+    for j, y in enumerate(ys):  # the sole in rows from shore to shore, a little under the bank
+        wet = [x for x in np.arange(-16, 16, 0.25) if min(math.hypot(x - cx, y - cy) - r for cx, cy, r in FOOT[:3]) < 0.9]
+        V += [(x, y) for x in np.linspace(wet[0], wet[-1], 5)]
+        if j:
+            T += [t for i in range(4) for k in [(j - 1) * 5 + i] for t in ((k, k + 1, k + 6), (k, k + 6, k + 5))]
+    for cx, cy, r in FOOT[3:]:
+        k = len(V)
+        V += [(cx, cy)] + [(cx + (r + 0.6) * math.cos(i * math.tau / 9), cy + (r + 0.6) * math.sin(i * math.tau / 9)) for i in range(9)]
+        T += [(k, k + 1 + i, k + 1 + (i + 1) % 9) for i in range(9)]
+    pale, blue = linear("#b6ecf6"), linear("#74cbe8")
+    share = np.array([min(max(-deep(x, y) / 6, 0), 1) for x, y in V])
+    m.add(Mesh([(x, y, 0.2 * k) for (x, y), k in zip(V, share)], T, pale + (blue - pale) * share[:, None], np.full(len(V), 85.0)))
     m.shaded = 0
-    m.tris = 70
+    m.tris = len(T)
 
 
-def BellPost(m):
-    """A tree trunk 40 high that waits for its beam in the fork on top; stones wedge its foot, a rope is wound round it"""
-    m.add(tube(curve([(0, 0, -3), (0.9, 0.3, 11), (-0.5, -0.3, 25), (0, 0, 37)], 6), [2.9, 2.45, 2.3, 2.2, 2.1, 2.3], 7), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=60)
-    for s in (-1, 1):
-        m.add(tube([(0, s * 0.8, 35.5), (0, s * 2.7, 38.4), (0, s * 3.0, 41.6)], [1.5, 1.2, 0.85], 5), WOOD, top=WOOD_TOP, sharp=60)
-    for i, z in enumerate((29.6, 30.9)):
-        m.add(lathe([(2.2, -0.6), (2.85, 0), (2.2, 0.6)], (-0.4, -0.2, z), 7, (0, 7 * (-1) ** i, 0)), "#fff2cf", patchy=0)
-    for i in range(4):
-        a = i * math.pi / 2 + 0.5
-        m.add(rock((3.1 * math.cos(a), 3.1 * math.sin(a), 1.0), (4.2, 3.6, 3.6 + (i % 2) * 1.4), 40 + i, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS_TOP, mossy=0.7, tris=28)
-    m.tris = 210
+def SpringRill(m):
+    """What runs out of the SpringStone"""
+    P = curve([(0, 4.8, 3.7), (0.1, 6.4, 3.3), (0, 7.6, 1.6), (0, 8.6, 0.4)], 7)
+    V = [(x + s * (1.0 + 0.1 * i), y, z) for i, (x, y, z) in enumerate(P) for s in (-1, 0, 1)]
+    V = [(x, y + (0.35 if k % 3 == 1 else 0), z) for k, (x, y, z) in enumerate(V)]
+    F = [f for i in range(6) for f in ((i * 3, i * 3 + 1, i * 3 + 4, i * 3 + 3), (i * 3 + 1, i * 3 + 2, i * 3 + 5, i * 3 + 4))]
+    m.add(sheet(V, F, 0.2), "#a9e2f0", top="#eefbff", low="#6cc4de", sharp=80)
+    m.shaded = 0
+    m.tris = 90
 
 
-def ShiftBell(m):
-    """The beam, 46 long along X, and the miners' bell on it: about the middle of the beam"""
-    m.add(tube(curve([(-23, 0, 0), (-8, 0.3, 0.5), (8, -0.2, 0.4), (23, 0, 0)], 6), [1.9, 2.1, 2.0, 2.05, 2.0, 1.8], 7), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=60)
-    for x in (-19, 19, -1.6, 1.6):
-        m.add(lathe([(2.0, -0.7), (2.6, 0), (2.0, 0.7)], (x, 0, 0.2), 6, (0, 90, 0)), "#fff2cf", patchy=0)
-    m.add(tube([(0, 0, -1.5), (0, 0, -5)], 0.55, 5), "#fff2cf", patchy=0)
-    bell = lathe([(0, -4.4), (1.6, -4.6), (3.4, -5.8), (4.3, -8.4), (4.8, -12), (6.0, -14.4), (7.4, -15.8), (7.3, -16.7), (6.0, -16.4), (0, -13)], sides=14)
-    gold = paint(bell, "#efb23c", top="#ffe48c", low="#b9752a", sharp=60, patchy=0.05)
-    gold.C[np.abs(bell.V[:, 2] + 12) < 0.3] = linear("#fff0b0")
-    m.add(gold)
-    m.glow(ball((0, 0, -17.0), 1.6, 1), LAMP)
-    m.tris = 210
+def YoungWheat(m):
+    """A row of young wheat, 12 long and 3.6 high, thin to front and back, nearly white: tint it green. It turns about its foot"""
+    rng = np.random.default_rng(6)
+    V, T, C = [], [], []
+    low, tip = linear("#d2d8b8"), linear("#ffffff")
+    for i in range(46):
+        x, y = -6 + 12 * (i + rng.uniform(0, 1)) / 46, rng.uniform(-0.9, 0.9)
+        h, r, slip = rng.uniform(2.8, 3.7), rng.uniform(0.2, 0.32), rng.uniform(-0.35, 0.35)
+        k = len(V)
+        V += [(x - r, y, -0.5), (x + r, y, -0.5), (x + slip + r * 0.8, y + 0.2, h * 0.62), (x + slip - r * 0.8, y + 0.2, h * 0.62), (x + slip * 1.7, y + 0.55, h)]
+        T += [(k, k + 1, k + 2), (k, k + 2, k + 3), (k + 3, k + 2, k + 4)]
+        T += [(k, k + 2, k + 1), (k, k + 3, k + 2), (k + 3, k + 4, k + 2)]
+        C += [low, low, (low + tip) / 2, (low + tip) / 2, tip]
+    m.add(Mesh(V, T, np.array(C), np.full(len(V), 60.0)))
+    m.shaded = 0
+    m.tris = len(T)
 
 
-def Sundial(m):
-    """A dial for a golem to stand on: 23 in radius, 0.45 high, pale fitted slabs round a brass sun"""
-    disc = lathe([(23.4, -2), (23.2, 0.1), (22.4, 0.45), (0, 0.5)], sides=24)
-    m.add(paint(disc, ROCK, low=STONE_LOW, sharp=40, patchy=0.05))
-    for i in range(12):
-        a0, a1 = (i + 0.04) * math.pi / 6 + math.pi / 12, (i + 0.96) * math.pi / 6 + math.pi / 12
-        am = (a0 + a1) / 2
-        rim = [(8.2, a0), (21.7, a0), (22.3, am), (21.7, a1), (8.2, a1)]
-        V = [(r * math.cos(a), r * math.sin(a), 0.85 + 0.12 * math.sin(i * 2.7)) for r, a in rim] + [((r + (0.25 if 0 < k < 4 else -0.25)) * math.cos(a), (r + (0.25 if 0 < k < 4 else -0.25)) * math.sin(a), 0.4) for k, (r, a) in enumerate(rim)]
-        T = [(0, 1, 2), (0, 2, 4), (4, 2, 3)] + [t for k in range(5) for t in ((k, k + 5, (k + 1) % 5 + 5), (k, (k + 1) % 5 + 5, (k + 1) % 5))]
-        slab = paint(Mesh(V, T), "#f3dfb8" if i % 2 else "#e6cb98", sharp=30, patchy=0)
-        slab.C *= 1 - 0.05 * (i % 3 == 0)
-        m.add(slab)
-        out = np.array((math.cos(am), math.sin(am), 0))  # the hour's mark, long at the quarters
-        big = i % 3 == 2
-        far, wide = 14.5 if big else 17.5, 0.75 if big else 0.5
-        mark = Mesh([(far, 0, 1.15), (20.6, -wide, 1.15), (20.6, wide, 1.15)], [(0, 1, 2)])
-        m.add(mark.moved(turn=(0, 0, math.degrees(am))), "#e8a030", patchy=0)
-    m.add(lathe([(5.2, 0.4), (4.9, 1.15), (0, 1.35)], sides=12), "#ffc93c", top="#ffe48c", patchy=0, sharp=60)
-    for i in range(12):
-        a, r = i * math.pi / 6, 7.6 if i % 2 else 6.9
-        ray = [(4.7 * math.cos(a - 0.2), 4.7 * math.sin(a - 0.2), 0.95), (r * math.cos(a), r * math.sin(a), 0.7), (4.7 * math.cos(a + 0.2), 4.7 * math.sin(a + 0.2), 0.95)]
-        m.add(Mesh(ray, [(0, 1, 2)]), "#f0a830", patchy=0)
+def PathStone(m):
+    """A flat stone trodden into the grass, 6 wide"""
+    m.add(rock((0, 0, -0.35), (6.2, 4.8, 1.6), 4, cuts=10, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.99, sharp=45, tris=40)
     m.shaded = 0.2
-    m.tris = 560
+    m.tris = 40
 
 
-def HourStone(m):
-    """One of the twelve, 2.2 wide and 3 high, nearly white: it lights up in its own colour"""
-    m.add(bent(chisel((0, 0, 1.2), (2.4, 1.7, 3.8), 9, 11, 3), 0.3, 3), "#e6dac2", top="#fff6e2", low="#b3a489", sharp=26, tris=50)
-    m.tris = 50
+def FlourSacks(m):
+    """Seven full sacks, 8 wide"""
+    for i, (x, y, z, turn) in enumerate(((-2.4, 0, 0, 5), (0, 0.3, 0, -8), (2.4, -0.1, 0, 12), (-1.3, -1.8, 0, 0), (1.3, -1.7, 0, 20), (-1.1, -0.5, 2.0, 8), (1.2, -0.6, 2.0, -10))):
+        sack = lathe([(0, 0), (1.05, 0.05), (1.25, 0.8), (1.0, 1.8), (0.42, 2.25), (0.62, 2.7), (0, 2.6)], sides=7)
+        sack.V[:, 1] *= 0.8
+        m.add(sack.moved((x, y, z), (4 * math.sin(i * 2), 5 * math.cos(i), turn)), "#e6d3a8", top="#f8edd0", low="#b59c6e", sharp=85, patchy=0.05)
+        m.add(tube([(x - 0.5, y, z + 2.25), (x + 0.5, y, z + 2.25)], 0.16, 4), "#8a5f3c", patchy=0)
+    m.tris = 260
+
+
+def Beam(m):
+    """A squared timber, 24 long along X and 2.2 thick; 0, 0, 0 is its middle"""
+    m.add(box((0, 0, 0), (24, 2.2, 2.2), 0.22), WOOD, top=WOOD_TOP, low=WOOD_LOW, patchy=0.15, sharp=30)
+    for s in (-1, 1):
+        m.add(box((s * 12.02, 0, 0), (0.1, 1.9, 1.9), 0), "#e0c08c", patchy=0.1)
+        m.add(box((s * 8, 0, 0), (0.7, 2.34, 2.34), 0), "#5d6270", patchy=0)  # an iron band
+    m.shaded = 0.2
+    m.tris = 80
+
+
+def Trestles(m):
+    """Two trestles 13 apart that carry beams along X at 5 high, an axe, and the chips of the work"""
+    for x in (-6.5, 6.5):
+        m.add(box((x, 0, 4.6), (1.0, 8.6, 0.9), 0.08), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=30)
+        for s in (-1, 1):
+            for t in (-1, 1):
+                m.add(tube([(x + t * 1.7, s * 3.7, -0.4), (x + t * 0.1, s * 2.9, 4.5)], 0.36, 4), BEAM, low=WOOD_LOW)
+        m.add(box((x, 0, 1.6), (0.35, 7.0, 0.4), 0), BEAM)
+    rng = np.random.default_rng(3)
+    for i in range(12):
+        m.add(box((rng.uniform(-9, 9), rng.uniform(-7, 7), 0.12), (1.0, 0.45, 0.14), 0, (0, 0, rng.uniform(0, 180))), "#e0c08c", patchy=0)
+    m.add(lathe([(2.0, -0.4), (2.1, 1.8), (1.8, 2.0), (0, 2.0)], (-13.4, 3.4, 0), 9), BARK, top="#e0c08c", low=BARK_LOW, sharp=50)
+    m.add(tube([(-13.2, 3.4, 2.3), (-11.2, 4.4, 4.6)], 0.16, 4), WOOD_TOP)
+    m.add(sheet([(-13.5, 3.1, 2.0), (-13.9, 3.2, 3.0), (-12.7, 3.6, 3.1), (-12.9, 3.7, 2.4)], [(0, 1, 2, 3)], 0.25), "#8a92a3", patchy=0)
+    m.tris = 250
+
+
+def wheel(m, at, r, turn=(0, 0, 0)):
+    """A wooden wheel with a groove for the rope; its axle runs along Y"""
+    rim = lathe([(r * 0.78, -0.4), (r, -0.45), (r * 0.9, 0), (r, 0.45), (r * 0.78, 0.4), (r * 0.78, -0.4)], sides=12, turn=(90, 0, 0))
+    m.add(rim.moved(at, turn), WOOD, top=WOOD_TOP, low=WOOD_LOW, patchy=0, sharp=40)
+    for a in (0, 60, 120):
+        m.add(box((0, 0, 0), (r * 1.7, 0.3, 0.42), 0, (0, a, 0)).moved(at, turn), BEAM, patchy=0)
+    m.add(ball((0, 0, 0), 0.6, 1).moved(at, turn), "#5d6270", patchy=0, tris=30)
+
+
+def bucket(m, at, turn=(0, 0, 0)):
+    m.add(lathe([(0, 0), (1.25, 0), (1.6, 2.4), (1.35, 2.4), (1.1, 0.5), (0, 0.5)], sides=9).moved(at, turn), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=50)
+    m.add(lathe([(1.5, 1.5), (1.64, 1.6), (1.6, 1.95)], sides=9).moved(at, turn), "#5d6270", patchy=0)
+    m.add(tube(curve([(-1.5, 0, 2.3), (0, 0, 4.2), (1.5, 0, 2.3)], 5), 0.12, 3).moved(at, turn), "#5d6270", patchy=0)
+
+
+def Hoist(m):
+    """The miners' hoist without its top: two A-frames 18 apart along X and 25 high, and the shaft between them in a ring of stones"""
+    for s in (-1, 1):
+        for t in (-1, 1):
+            m.add(tube([(s * 9.4, t * 6.6, -1), (s * 9, t * 0.1, 25.6)], [0.85, 0.7], 5), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=60)
+            m.add(rock((s * 9.6, t * 6.8, 0.4), (3.4, 3.0, 2.4), 40 + s * 2 + t, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.75, tris=30)
+        m.add(box((s * 9.3, 0, 8.4), (0.8, 9.6, 0.9), 0), BEAM)
+        m.add(lathe([(1.1, -0.8), (1.45, 0), (1.1, 0.8)], (s * 9, 0, 23.4), 7), "#cdb485", patchy=0)  # the rope that ties them
+    for i in range(9):
+        a = i * math.tau / 9
+        m.add(rock((4.9 * math.cos(a), 4.9 * math.sin(a), 0.6), (2.6, 3.6, 2.6 + 0.4 * math.sin(i * 2)), 50 + i, detail=2).moved(), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.85, tris=26)
+    m.add(lathe([(4.6, 0.7), (0, 0.6)], sides=9), "#1c1720", patchy=0)
+    for i in range(6):  # what has come up already
+        m.add(rock((-13.5 + (i % 3) * 2.1, 9 + (i // 3) * 2.0, 0.6), (2.6, 2.3, 2.0), 60 + i, detail=1), ("#8fa3ac", STONE)[i % 2], top=STONE_TOP, tris=20)
+    m.tris = 480
+
+
+def HoistGear(m):
+    """What waits on the ground for the beam: the wheel leans on a frame, a coil of rope, the bucket"""
+    wheel(m, (11.8, 1.5, 2.8), 3.0, (0, 0, 78))
+    for i in range(3):
+        m.add(lathe([(1.5, -0.25), (2.05, 0), (1.5, 0.25), (1.2, 0)], (5.6, 9.2, 0.35 + i * 0.42), 9), "#e8dcc0", low="#b7a487", patchy=0.05)
+    bucket(m, (1.4, 9.4, 0), (0, 0, 20))
+    m.tris = 270
+
+
+def HoistTop(m):
+    """What the beam makes of it: the beam across, the wheel under it, the rope and the first bucket"""
+    m.add(box((0, 0, 26.2), (24, 2.2, 2.2), 0.22), WOOD, top=WOOD_TOP, low=WOOD_LOW, sharp=30)
+    for x in (-9, 9, -1.6, 1.6):
+        m.add(box((x, 0, 26.2), (0.8, 2.4, 2.4), 0), "#e8dcc0" if abs(x) > 5 else "#5d6270", patchy=0)
+    for t in (-1, 1):
+        m.add(box((0, t * 0.8, 23.0), (0.7, 0.25, 5.4), 0), BEAM, patchy=0)
+    wheel(m, (0, 0, 21.6), 2.8)
+    m.add(tube([(2.6, 0, 21.8), (2.6, 0, 9.0)], 0.18, 4), "#e8dcc0", patchy=0)
+    m.add(tube([(-2.4, 0, 22.4), (-8.9, 1.2, 9.2)], 0.18, 4), "#e8dcc0", patchy=0)
+    bucket(m, (2.6, 0, 4.9))
+    for i in range(4):
+        m.add(ball((2.6 + 0.6 * math.cos(i * 1.6), 0.6 * math.sin(i * 1.6), 7.2), 0.6, 1), "#8fa3ac", top="#c3d2d8", tris=20, patchy=0)
+    m.tris = 340

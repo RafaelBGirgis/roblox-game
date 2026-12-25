@@ -1,5 +1,5 @@
 --!nonstrict
--- Where things of the client stand: Land.StandAt, the walkable surface of the Terrain, against Land.HeightAt, and the
+-- Where things stand: what is seen of the Terrain lies at Land.HeightAt, because World/Ground fills it lower, and the
 -- rabbit of the meadow, whose ears alone show when it ducks.
 return function(h)
 	local expect, test, check = h.expect, h.test, h.check
@@ -9,13 +9,13 @@ return function(h)
 	local WorldConfig = h.load("Config/WorldConfig")
 	local LIFT = WorldConfig.TerrainLift
 
-	test("one stands on the surface of the Terrain, not at the height the land is worked out with", function()
+	test("one stands at the height the land is worked out with", function()
 		check(LIFT >= 1.5 and LIFT <= 2, "as measured: 1.5 to 2 studs")
 		check(math.abs(Land.HeightAt(0, 0)) < 0.01, "the meadow is worked out at 0")
-		check(math.abs(Land.StandAt(0, 0) - 2) < 0.01, "and walked on at 2")
+		check(math.abs(Land.StandAt(0, 0)) < 0.01, "and walked on at 0")
 		for _, at in { { 60, 40 }, { -214, -118 }, { 316, 140 }, { -1174, 1041 }, { 1245, 1791 } } do
 			local x, z = at[1], at[2]
-			check(math.abs(Land.StandAt(x, z) - Land.HeightAt(x, z) - LIFT) < 1e-6, `at {x}, {z}`)
+			check(math.abs(Land.StandAt(x, z) - Land.HeightAt(x, z)) < 1e-6, `at {x}, {z}`)
 		end
 	end)
 

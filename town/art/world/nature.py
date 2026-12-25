@@ -11,6 +11,7 @@ DARK = BARK_LOW
 SUNNY, DEEP = LEAF_TOP, LEAF_LOW
 STONE, PALE, FOOT = ROCK, ROCK_TOP, ROCK_LOW
 GREEN = (LEAF, SUNNY, DEEP)
+OAK = ("#5b8a35", "#a3bf52", "#2f5a30")  # of the oak woods: older and calmer than the rest
 
 
 def mix(a, b, t):
@@ -46,6 +47,52 @@ def puff(at, r, seed=0, colours=GREEN, lumps=9, lump=0.46, tris=None, turn=None,
     m.S = np.full(len(m.V), 80.0)
     m = m.moved(at, (0, 0, seed * 53 if turn is None else turn), r)
     return lighter(m, tris) if tris else m
+
+
+def leaves(at, r, seed=0, colours=GREEN, count=70, tris=60):
+    """A crown that reads as foliage, not as balls: a dark uneven heart, and all over it sprays of leaves that hang
+    outwards and down like shingles, sunlit above and deep in the shade below"""
+    rng = np.random.default_rng(seed)
+    leaf, sunny, deep = (linear(c) for c in colours)
+    heart = rough_(ball((0, 0, 0), 0.8, 2), 0.7, 0.12, seed)
+    heart.V[:, 2] = np.maximum(heart.V[:, 2], -0.55)
+    high = np.clip((heart.V[:, 2] + 0.6) / 1.4, 0, 1)
+    heart.C = mix(np.tile(deep * 0.6, (len(heart.V), 1)), leaf, high * 0.7)
+    heart.S = np.full(len(heart.V), 80.0)
+    V, T, C = [], [], []
+    for i in range(count):
+        z = 0.97 - 1.62 * (i + 0.5) / count
+        a, w = i * 2.39996 + rng.uniform(-0.3, 0.3), math.sqrt(max(0, 1 - z * z))
+        out = np.array((w * math.cos(a), w * math.sin(a), z))
+        side = np.cross((0, 0, 1), out)
+        side = side / (np.linalg.norm(side) + 1e-6) if w > 0.1 else np.array((1.0, 0, 0))
+        down = np.cross(out, side)
+        down *= -np.sign(down[2]) if abs(down[2]) > 0.05 else 1
+        long, wide = rng.uniform(0.4, 0.62), rng.uniform(0.22, 0.34)
+        root = out * rng.uniform(0.74, 0.92)
+        tip = root + down * long * 0.75 + out * long * 0.55
+        k = len(V)
+        V += [root - down * 0.12 - side * wide * 0.5, root - down * 0.12 + side * wide * 0.5, root + down * long * 0.35 + side * wide + out * 0.18, tip, root + down * long * 0.35 - side * wide + out * 0.18]
+        T += [(k, k + 2, k + 1), (k, k + 3, k + 2), (k, k + 4, k + 3)]
+        light = np.clip(0.25 + 0.75 * z + rng.uniform(-0.18, 0.18), 0, 1)
+        c = mix(np.array([deep]), leaf, np.array([min(1, light * 1.7)]))[0]
+        c = c * (1 - max(0, light - 0.5) * 1.3) + sunny * max(0, light - 0.5) * 1.3
+        C += [c * 0.72, c * 0.72, c, c * 1.14, c]
+    spray = Mesh(np.array(V), T, np.clip(np.array(C), 0, 1), np.full(len(V), 80.0))
+    up = spray.normals()  # every spray looks outwards
+    middle = np.array(V)
+    flat = np.array(T)
+    turned = np.einsum("ij,ij->i", np.cross(middle[flat[:, 1]] - middle[flat[:, 0]], middle[flat[:, 2]] - middle[flat[:, 0]]), middle[flat[:, 0]]) < 0
+    flat[turned] = flat[turned][:, ::-1]
+    spray.T = flat
+    turn = (0, 0, seed * 53)
+    return lighter(heart, tris).moved(at, turn, r), spray.moved(at, turn, r)
+
+
+def foliage(m, tufts, colours=GREEN, seed=0):
+    for i, (at, r, count) in enumerate(tufts):
+        for part in leaves(at, r, seed + i, colours, count):
+            m.add(part)
 
 
 def chisel(at, size, seed=0, cuts=11, detail=3):
@@ -121,11 +168,13 @@ def fruit(m, at, r, colour, low=None):
 
 
 def Oak(m):
-    trunk(m, [(0, 0, -0.5), (0.5, 0.1, 4), (0.0, 0.2, 8.5), (0.3, 0, 13)], 1.45)
-    limb(m, [(0.2, 0.1, 6), (2.4, 0.5, 8.4), (4.6, 0.8, 11.5)], 0.65, 0.35)
-    limb(m, [(0.1, 0.1, 7), (-2.2, -0.6, 9), (-4.2, -1.0, 12)], 0.6, 0.3)
-    crowns(m, [((0.4, 0, 17.6), (5.6, 5.4, 4.6), 230), ((5.6, 0.9, 13.2), (3.9, 3.7, 3.0), 130), ((-5.4, -1.1, 14.0), (4.2, 3.9, 3.2), 130), ((0.6, 4.8, 13.0), (3.5, 3.2, 2.6), 110), ((0.0, -4.9, 12.6), (3.6, 3.2, 2.6), 110)], seed=1)
-    m.tris = 950
+    """An old oak: a short thick trunk that forks low, and a broad uneven crown with gaps that show the limbs"""
+    trunk(m, [(0, 0, -0.5), (0.7, 0.2, 3), (0.1, 0.4, 6.5), (0.6, 0, 11)], 1.7, colour="#75583c")
+    limb(m, [(0.3, 0.2, 4.6), (3.4, 0.7, 7.0), (6.6, 1.2, 11)], 0.85, 0.35, "#75583c")
+    limb(m, [(0.2, 0.2, 5.6), (-3.0, -0.8, 8), (-6.0, -1.4, 11.6)], 0.8, 0.3, "#75583c")
+    limb(m, [(0.2, 0.2, 6.6), (0.6, 3.0, 9), (1.0, 5.4, 11)], 0.55, 0.25, "#75583c")
+    foliage(m, [((0.6, -0.4, 16.4), (6.2, 5.6, 4.4), 60), ((7.0, 1.0, 12.4), (4.6, 4.2, 3.3), 38), ((-6.4, -1.4, 13.0), (4.8, 4.4, 3.5), 40), ((1.2, 5.6, 12.4), (4.2, 3.6, 3.0), 32), ((-0.6, -5.6, 11.8), (4.0, 3.5, 2.8), 30)], OAK, 1)
+    m.tris = 1080
 
 
 def Oak2(m):
@@ -162,7 +211,7 @@ def Birch(m):
     for i, z in enumerate((2.0, 4.4, 6.9, 9.4, 11.6)):
         m.add(lathe([(0, -0.16), (0.36, 0), (0, 0.16)], (0.5 * math.cos(i * 2) + 0.3, 0.55 * math.sin(i * 2 + 1), z), 4, (90, 0, i * 115)), "#4d4038", patchy=0)
     limb(m, [(0.2, 0, 10), (1.6, 0.6, 12), (2.2, 0.9, 13.6)], 0.3, 0.16, "#e2dac8")
-    crowns(m, [((0.7, 0, 19.0), (3.2, 3.1, 4.4), 190), ((2.3, 0.9, 14.6), (2.6, 2.4, 2.6), 120), ((-1.8, -0.8, 14.0), (2.7, 2.5, 2.8), 120)], c, 31)
+    foliage(m, [((0.7, 0, 19.0), (3.0, 2.9, 4.8), 40), ((2.5, 0.9, 14.2), (2.7, 2.4, 2.7), 24), ((-2.0, -0.8, 13.4), (2.8, 2.5, 2.9), 26)], ("#7fa444", "#c3cf68", "#4c7438"), 31)
     m.tris = 640
 
 
@@ -199,9 +248,9 @@ def Apple(m):
     trunk(m, [(0, 0, -0.5), (0.4, 0.1, 3), (-0.2, 0, 6), (0.2, 0, 8)], 1.25)
     limb(m, [(0.1, 0, 4.5), (2.4, 0.4, 6.4), (3.8, 0.6, 7.8)], 0.55, 0.3)
     limb(m, [(0, 0, 5), (-2.2, -0.4, 6.6), (-3.6, -0.6, 8)], 0.5, 0.28)
-    crowns(m, [((0.2, 0, 11.6), (5.6, 5.4, 3.9), 230), ((4.4, 0.6, 9.0), (3.3, 3.1, 2.5), 120), ((-4.2, -0.7, 9.3), (3.4, 3.2, 2.6), 120)], ("#5a9438", "#bcd95a", "#2f6033"), 51)
+    foliage(m, [((0.2, 0, 11.6), (5.4, 5.2, 3.7), 44), ((4.4, 0.6, 9.0), (3.3, 3.1, 2.5), 24), ((-4.2, -0.7, 9.3), (3.4, 3.2, 2.6), 26)], ("#638f3c", "#a9c25a", "#355f33"), 51)
     for i, (x, y, z) in enumerate(((5.6, 2.6, 8.1), (2.2, 5.0, 10.2), (-2.6, 4.9, 10.0), (-6.3, 1.6, 8.6), (-4.4, -3.4, 8.3), (0.6, -5.5, 10.6), (4.6, -2.9, 7.7), (3.4, 3.2, 13.6), (-2.9, -2.8, 14.0), (0.8, 4.2, 8.0))):
-        fruit(m, (x, y, z), 0.62, "#d6312b" if i % 3 else "#f0b43a")
+        fruit(m, (x, y, z), 0.55, "#c23a2c")
     m.tris = 800
 
 
@@ -248,8 +297,8 @@ def Giant(m):
 
 
 def Bush(m):
-    crowns(m, [((0, 0, 1.5), (2.5, 2.2, 1.9), 140), ((1.9, 0.7, 1.0), (1.5, 1.4, 1.25), 80)], seed=71)
-    m.tris = 220
+    foliage(m, [((0, 0, 1.5), (2.5, 2.2, 1.9), 26), ((1.9, 0.7, 1.0), (1.6, 1.4, 1.25), 14)], OAK, 71)
+    m.tris = 230
 
 
 def Hedge(m):

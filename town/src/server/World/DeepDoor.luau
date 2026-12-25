@@ -1,6 +1,6 @@
 --!strict
--- The way down to the Deep, on the meadow: a mossy mound of rock whose sleepy face has the gate for a mouth, with
--- timber props, lanterns that can be seen from where new golems wake up, and rails that run out of the dark.
+-- The way down to the Deep, on the meadow: the head of a giant who sleeps up to his chin in the ground. His open mouth is the
+-- mine, with timber props, lanterns that can be seen from where new golems wake up, and rails that run out of the dark.
 -- One model (WorldMarks/MineMouth); only the rock around the mouth is solid.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -10,7 +10,7 @@ local Models = require(ReplicatedStorage.Shared.Models)
 local Kit = require(script.Parent.Kit)
 
 local rgb = Color3.fromRGB
-local ROCK, LAMP = rgb(138, 134, 122), rgb(255, 204, 112)
+local ROCK, LAMP = rgb(184, 168, 138), rgb(255, 204, 112)
 
 local DeepDoor = {}
 
@@ -39,7 +39,7 @@ function DeepDoor.Build(parent: Instance)
 	end)
 
 	for _, side in { -1, 1 } do
-		local lamp = box(side * 13.4, 23.7, -6.4, Vector3.one, LAMP, { Name = "Lamp", Transparency = 1 })
+		local lamp = box(side * 13.4, 22.7, -11.2, Vector3.one, LAMP, { Name = "Lamp", Transparency = 1 })
 		local light = Instance.new("PointLight")
 		light.Color = LAMP
 		light.Range = 40

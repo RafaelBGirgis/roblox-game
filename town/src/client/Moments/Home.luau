@@ -1,196 +1,172 @@
 --!strict
--- Kite Morning in the Waking Meadow: seven kites as big as houses rise on their strings all over the meadow, and a
--- long paper dragon swims in a ring above them. A kite whose string a golem comes near flies down to circle its head.
+-- Morning Song in the Waking Meadow: Old Moss hums in his sleep. With each breath runes glow in the grass round his
+-- feet, golden motes climb about him, and larks rise from the meadow and circle over his head until he is quiet again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 local SET = "WorldHomeFolk"
 local AWAY = CFrame.new(0, -500, 0)
+local MOSS = WorldConfig.OldMoss.Position
+local GOLD = Color3.fromRGB(255, 220, 140)
 
-local rgb = Color3.fromRGB
-local WHITE = rgb(255, 255, 250)
-local GOLD = rgb(255, 204, 80)
-local RED = rgb(238, 92, 92)
-local WIND = Vector3.new(0.94, 0, 0.34) -- where the tails point
+local BREATH = 9 -- seconds from one hum to the next
+local HEAD = 58 -- studs from the ground to the middle of his face and the garden on it
+local LARKS = 14
+local START, OVER = 47, 90 -- where they rise: so far from him; where they circle: so high
+local RUNES = { "RuneSleep_glow", "RuneSong_glow", "RuneHill_glow" }
+local RUNE_COUNT = 11
+local RUNE_FAR = 45
+local RUNE_SPREAD = 4.1 -- radians of the ring that the runes take up, open behind him
 
--- { x, z of the peg, height, breadth, colour, colour of the inner diamond }. The first is held by the hamlet.
-local KITES: { { any } } = {
-	{ 24, 196, 120, 30, RED, WHITE },
-	{ 150, 120, 150, 26, rgb(90, 150, 232), GOLD },
-	{ -210, 60, 135, 28, GOLD, RED },
-	{ 250, -120, 160, 30, rgb(190, 130, 226), WHITE },
-	{ -150, -250, 140, 26, rgb(120, 196, 130), GOLD },
-	{ 60, -330, 170, 32, rgb(255, 150, 170), WHITE },
-	{ -320, -90, 150, 28, rgb(255, 140, 70), rgb(90, 150, 232) },
-}
-local TAILS = 3
-local DRAGON = 13 -- balls of the dragon, head first
-local RING, HIGH = 250, 190 -- of the dragon's way round the meadow
-local NEAR = 150 -- a golem this near a peg calls the kite down
-
-type Kite = {
-	Peg: Vector3,
-	At: Vector3,
-	Sail: BasePart,
-	String: Part,
-	Tails: { BasePart },
-	High: number,
-	Wide: number,
-	Seed: number,
-}
+type Lark = { Body: BasePart, Turn: number, Wide: number, High: number }
 type Show = {
-	Kites: { Kite },
-	Dragon: { BasePart }, -- the head and then the body's paper lanterns
+	Larks: { Lark },
+	Runes: { BasePart },
+	Motes: { ParticleEmitter },
+	Light: PointLight,
 	Play: (key: string, at: Vector3) -> (),
-	Clock: number,
-	NextSound: number,
+	Hum: number, -- the breath that was heard last
+	NextSong: number,
 }
 
 local shows: { [Folder]: Show } = {}
-
-local function piece(folder: Folder, name: string, size: Vector3, color: Color3): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	part.Size = size
-	part.Color = color
-	part.CFrame = AWAY
-	part.Parent = folder
-	return part
-end
 
 local function smooth(value: number): number
 	local t = math.clamp(value, 0, 1)
 	return t * t * (3 - 2 * t)
 end
 
-local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
-	folder:ClearAllChildren()
-	local show: Show = { Kites = {}, Dragon = {}, Play = play, Clock = 0, NextSound = 0 }
-	for index, row in KITES do
-		local x, z, wide = row[1] :: number, row[2] :: number, row[4] :: number
-		-- The string's end is in the ground, so Land.HeightAt will do
-		local peg = Vector3.new(x, Land.HeightAt(x, z), z)
-		local kite: Kite = {
-			Peg = peg,
-			At = peg,
-			Sail = Models.Place(folder, SET, "BigKite", AWAY, wide / 30, { Tint = row[5] :: Color3, Name = "Sail" }),
-			String = piece(folder, "String", Vector3.new(0.8, 0.8, 1), WHITE),
-			Tails = {},
-			High = row[3] :: number,
-			Wide = wide,
-			Seed = index * 1.7,
-		}
-		for tail = 1, TAILS do
-			local color = if tail % 2 == 1 then row[6] :: Color3 else row[5] :: Color3
-			table.insert(
-				kite.Tails,
-				Models.Place(folder, SET, "KiteBow", AWAY, wide / 30, { Tint = color, Name = "Tail" })
-			)
-		end
-		table.insert(show.Kites, kite)
-	end
-	table.insert(show.Dragon, Models.Place(folder, SET, "DragonHead", AWAY, 1, { Name = "Dragon" }))
-	for index = 2, DRAGON do
-		local wide = 17 - index * 0.8
-		local color = if index % 2 == 0 then GOLD else RED
-		table.insert(
-			show.Dragon,
-			Models.Place(folder, SET, "DragonSegment", AWAY, wide / 14, { Tint = color, Name = "Dragon" })
-		)
-	end
-	-- Paper snippets fall from the dragon's tail
-	local confetti = Instance.new("ParticleEmitter")
-	confetti.Rate = 14
-	confetti.Lifetime = NumberRange.new(5, 8)
-	confetti.Speed = NumberRange.new(2, 6)
-	confetti.SpreadAngle = Vector2.new(180, 180)
-	confetti.Acceleration = Vector3.new(3, -5, 1)
-	confetti.RotSpeed = NumberRange.new(-180, 180)
-	confetti.Size = NumberSequence.new(2.2)
-	confetti.Color = ColorSequence.new(GOLD, RED)
-	confetti.LightEmission = 0.3
-	confetti.Parent = show.Dragon[DRAGON]
-	shows[folder] = show
-	play("LifeGust", show.Kites[1].Peg)
-	play("LifeFlutter", show.Kites[1].Peg)
+local function onGround(x: number, z: number, above: number): Vector3
+	return Vector3.new(x, Land.StandAt(x, z) + above, z)
 end
 
-local function step(folder: Folder, share: number, clock: number, golem: Vector3): ()
+-- An unseen block out of which motes rise slowly
+local function motes(folder: Folder, at: Vector3, size: Vector3, speed: number): (Part, ParticleEmitter)
+	local cloud = Instance.new("Part")
+	cloud.Name = "Motes"
+	cloud.Anchored = true
+	cloud.CanCollide, cloud.CanQuery, cloud.CanTouch, cloud.CastShadow = false, false, false, false
+	cloud.Transparency = 1
+	cloud.Size = size
+	cloud.CFrame = CFrame.new(at)
+	cloud.Parent = folder
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(8, 12)
+	emitter.Speed = NumberRange.new(speed * 0.6, speed)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.SpreadAngle = Vector2.new(14, 14)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.3, 1.3),
+		NumberSequenceKeypoint.new(1, 0.3),
+	})
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, 0.25),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(GOLD, GOLD)
+	emitter.LightEmission = 0.7
+	emitter.LightInfluence = 0.2
+	emitter.Parent = cloud
+	return cloud, emitter
+end
+
+local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
+	folder:ClearAllChildren()
+	local _, low = motes(folder, onGround(MOSS.X, MOSS.Z + 8, 2), Vector3.new(84, 1, 74), 7)
+	local shoulders, high = motes(folder, onGround(MOSS.X, MOSS.Z, 44), Vector3.new(58, 1, 40), 5)
+	local light = Instance.new("PointLight")
+	light.Color = GOLD
+	light.Range = 60
+	light.Brightness = 0
+	light.Shadows = false
+	light.Parent = shoulders
+	local show: Show = {
+		Larks = {},
+		Runes = {},
+		Motes = { low, high },
+		Light = light,
+		Play = play,
+		Hum = -1,
+		NextSong = 0,
+	}
+	for index = 1, LARKS do
+		table.insert(show.Larks, {
+			Body = Models.Place(folder, SET, "Lark", AWAY, 1.1, { Name = "Lark" }),
+			Turn = index / LARKS * math.pi * 2,
+			Wide = 30 + (index * 5 % 7) * 1.6,
+			High = OVER + (index * 3 % 5) * 2.4,
+		})
+	end
+	for index = 1, RUNE_COUNT do
+		-- He looks to +Z; the foot of each rune points away from him, so that one reads it walking up to him
+		local angle = ((index - 1) / (RUNE_COUNT - 1) - 0.5) * RUNE_SPREAD
+		local at = onGround(MOSS.X + math.sin(angle) * RUNE_FAR, MOSS.Z + math.cos(angle) * RUNE_FAR, 0.25)
+		local frame = CFrame.lookAt(at, Vector3.new(MOSS.X, at.Y, MOSS.Z))
+		local name = RUNES[1 + index % #RUNES]
+		table.insert(show.Runes, Models.Place(folder, SET, name, frame, 1, { Name = "Rune", Transparency = 1 }))
+	end
+	shows[folder] = show
+	play("LifeHum", onGround(MOSS.X, MOSS.Z, HEAD))
+end
+
+local function step(folder: Folder, share: number, clock: number, _golem: Vector3): ()
 	local show = shows[folder]
 	if show == nil then
 		return
 	end
-	local dt = math.clamp(clock - show.Clock, 0, 0.1)
-	show.Clock = clock
-	-- Up in the first tenth, one after the other; down again in the last
-	local falling = 1 - smooth((share - 0.9) / 0.1)
-	local nearest: Kite? = nil
-	local nearestGap = math.huge
-	for index, kite in show.Kites do
-		local lift = smooth((share - (index - 1) * 0.012) / 0.07) * falling
-		local sway = Vector3.new(
-			math.sin(clock * 0.5 + kite.Seed) * 16,
-			math.sin(clock * 0.8 + kite.Seed * 2) * 9,
-			math.cos(clock * 0.37 + kite.Seed) * 16
-		)
-		local target = kite.Peg
-			+ Vector3.new(0, 8, 0)
-			+ (WIND * kite.High * 0.45 + Vector3.new(0, kite.High, 0) + sway) * lift
-		local gap = (Vector3.new(golem.X, kite.Peg.Y, golem.Z) - kite.Peg).Magnitude
-		if gap < NEAR and lift > 0.5 then
-			-- Comes down to look at the golem and flies rings round its head
-			local close = smooth((NEAR - gap) / 60)
-			local turn = clock * 0.9 + kite.Seed
-			local round = golem + Vector3.new(math.cos(turn) * 34, 46 + math.sin(turn * 2) * 5, math.sin(turn) * 34)
-			target = target:Lerp(round, close)
-		end
-		if gap < nearestGap then
-			nearest, nearestGap = kite, gap
-		end
-		kite.At = kite.At:Lerp(target, 1 - math.exp(-2.2 * dt))
-		local at = kite.At
-		-- Leans back on the wind and rocks; shown as a diamond
-		local roll = math.sin(clock * 1.3 + kite.Seed) * 0.18
-		local yaw = math.sin(clock * 0.45 + kite.Seed * 3) * 0.7
-		local frame = CFrame.lookAt(at, at + WIND) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(-0.7 * lift, 0, roll)
-		Models.Move(kite.Sail, frame)
-		local corner = frame * Vector3.new(0, -kite.Wide * 0.77, 0)
-		for tail, part in kite.Tails do
-			local wave = math.sin(clock * 3 - tail * 1.1 + kite.Seed) * kite.Wide * 0.12
-			local below = corner
-				+ Vector3.new(0, -kite.Wide * 0.3 * tail, 0)
-				+ WIND * kite.Wide * 0.16 * tail * lift
-				+ Vector3.new(-WIND.Z, 0, WIND.X) * wave
-			Models.Move(part, CFrame.lookAt(below, below + WIND) * CFrame.Angles(0, 0, wave * 0.1 + tail))
-		end
-		local long = (at - kite.Peg).Magnitude
-		if long > 1 then
-			kite.String.Size = Vector3.new(0.8, 0.8, long)
-			kite.String.CFrame = CFrame.lookAt(kite.Peg:Lerp(at, 0.5), at, Vector3.xAxis)
-		end
+	local ending = 1 - smooth((share - 0.88) / 0.12)
+	local whole = smooth(share / 0.06) * ending
+	-- Swells slowly and dies away slowly, never quite dark in between
+	local breath = 0.5 - 0.5 * math.cos(clock / BREATH * math.pi * 2)
+
+	-- The runes wake from the middle outward, and each breath runs through them the same way
+	for index, rune in show.Runes do
+		local out = math.abs(index - (RUNE_COUNT + 1) / 2)
+		local awake = smooth((share - 0.02 - out * 0.012) / 0.05) * ending
+		local swell = 0.5 - 0.5 * math.cos((clock / BREATH - out * 0.05) * math.pi * 2)
+		rune.Transparency = 1 - awake * (0.3 + 0.65 * swell)
 	end
-	-- The dragon: each paper lantern a little behind the one before it, on a wavy ring, looking where it swims
-	local rise = smooth(share / 0.12) * falling
-	local function swims(turn: number): Vector3
-		local high = (HIGH + math.sin(turn * 7) * 26) * rise - 40 * (1 - rise)
-		local out = RING + math.sin(turn * 3) * 40
-		return Vector3.new(math.cos(turn) * out, high, math.sin(turn) * out)
+	show.Motes[1].Rate = whole * (5 + 7 * breath)
+	show.Motes[2].Rate = whole * (3 + 5 * breath)
+	show.Light.Brightness = whole * (0.3 + 0.7 * breath)
+
+	for index, lark in show.Larks do
+		local lift = smooth((share - 0.04 - index * 0.007) / 0.12) * ending
+		if lift <= 0 then
+			Models.Move(lark.Body, AWAY)
+			continue
+		end
+		-- A spiral from the grass up to the ring over his head, and the same way down
+		local turn = lark.Turn + clock * 0.32
+		local wide = START + (lark.Wide - START) * lift
+		local x, z = MOSS.X + math.cos(turn) * wide, MOSS.Z + math.sin(turn) * wide
+		local low = Land.StandAt(x, z) + 1
+		local sway = math.sin(clock * 0.9 + index * 2.1) * 2.2 * lift
+		local at = Vector3.new(x, low + (lark.High - low) * lift + sway, z)
+		local way =
+			Vector3.new(-math.sin(turn), if share < 0.5 then (1 - lift) * 0.7 else (lift - 1) * 0.3, math.cos(turn))
+		-- Beats its wings, then glides a while
+		local beat = if math.sin(clock * 1.1 + index * 1.7) > -0.3 then math.sin(clock * 15 + index) * 0.3 else 0
+		Models.Move(lark.Body, CFrame.lookAt(at, at + way) * CFrame.Angles(0, 0, -0.22 + beat))
 	end
-	for index, lantern in show.Dragon do
-		local turn = clock * 0.16 - (index - 1) * 0.055
-		Models.Move(lantern, CFrame.lookAt(swims(turn), swims(turn + 0.03)))
-	end
-	if clock >= show.NextSound and nearest and rise > 0.5 then
-		show.NextSound = clock + 7
-		show.Play(if nearestGap < NEAR then "LifeChime" else "LifeFlutter", nearest.At)
+
+	if whole > 0.3 then
+		local hum = math.floor(clock / BREATH)
+		if hum ~= show.Hum then
+			show.Hum = hum
+			show.Play("LifeRumble", onGround(MOSS.X, MOSS.Z, HEAD))
+		end
+		if clock >= show.NextSong then
+			-- Not in step with the hum: they answer it
+			show.NextSong = clock + 3.4 + (math.floor(clock) % 3) * 0.9
+			show.Play("LifeTrill", show.Larks[1 + math.floor(clock) % LARKS].Body.CFrame.Position)
+		end
 	end
 end
 

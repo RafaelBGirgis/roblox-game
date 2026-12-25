@@ -18,8 +18,11 @@ local VOXEL = 4
 local CHUNK: number = IslandConfig.Chunk
 local COLUMNS = CHUNK / VOXEL
 local COARSE = 8 -- heights are asked for this far apart, and are straight lines between
-local LEVEL: number = WorldConfig.WaterLevel
-local BED: number = Land.SeaBed
+-- Terrain shows its surface this much higher than it is filled (WorldConfig.TerrainLift), so everything here is filled
+-- that much lower: what is seen lies at Land.HeightAt, where all things stand, and the water at WorldConfig.WaterLevel.
+local LIFT: number = WorldConfig.TerrainLift
+local LEVEL: number = WorldConfig.WaterLevel - LIFT
+local BED: number = Land.SeaBed - LIFT
 local UNDER = 12 -- ground below the lowest point of a square
 local AIR, WATER = Enum.Material.Air, Enum.Material.Water
 
@@ -29,22 +32,22 @@ local rgb = Color3.fromRGB
 -- Grass is the only one that grows blades when Terrain.Decoration is on. The finer covers take materials whose grain suits them: Cobblestone lumpy (moss), Salt
 -- grainy (thin snow on grass), Glacier blue ice. Concrete and Asphalt take hardly any colour in terrain (tried in Studio).
 local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
-	Grass = { Material = Enum.Material.Grass, Color = rgb(124, 186, 78) },
-	Meadow = { Material = Enum.Material.LeafyGrass, Color = rgb(104, 170, 72) },
-	Moss = { Material = Enum.Material.Cobblestone, Color = rgb(104, 156, 62) },
-	Soil = { Material = Enum.Material.Mud, Color = rgb(150, 128, 88) },
+	Grass = { Material = Enum.Material.Grass, Color = rgb(126, 160, 72) },
+	Meadow = { Material = Enum.Material.LeafyGrass, Color = rgb(106, 144, 62) },
+	Moss = { Material = Enum.Material.Cobblestone, Color = rgb(98, 134, 58) },
+	Soil = { Material = Enum.Material.Mud, Color = rgb(168, 138, 94) },
 	Ice = { Material = Enum.Material.Glacier, Color = rgb(150, 204, 236) },
 	Frost = { Material = Enum.Material.Salt, Color = rgb(206, 226, 214) },
-	Lush = { Material = Enum.Material.LeafyGrass, Color = rgb(104, 170, 72) },
-	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(104, 170, 72) },
-	Dry = { Material = Enum.Material.Ground, Color = rgb(196, 204, 104) },
-	Mud = { Material = Enum.Material.Mud, Color = rgb(150, 128, 88) },
+	Lush = { Material = Enum.Material.LeafyGrass, Color = rgb(106, 144, 62) },
+	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(106, 144, 62) },
+	Dry = { Material = Enum.Material.Ground, Color = rgb(206, 192, 104) },
+	Mud = { Material = Enum.Material.Mud, Color = rgb(168, 138, 94) },
 	Sand = { Material = Enum.Material.Sand, Color = rgb(244, 222, 170) },
 	Red = { Material = Enum.Material.Sandstone, Color = rgb(222, 140, 94) },
 	RedRock = { Material = Enum.Material.Sandstone, Color = rgb(222, 140, 94) },
 	Rock = { Material = Enum.Material.Rock, Color = rgb(190, 182, 168) },
 	Snow = { Material = Enum.Material.Snow, Color = rgb(244, 249, 255) },
-	Road = { Material = Enum.Material.Ground, Color = rgb(196, 204, 104) },
+	Road = { Material = Enum.Material.Mud, Color = rgb(168, 138, 94) },
 	Bed = { Material = Enum.Material.Basalt, Color = rgb(84, 156, 168) },
 	Chalk = { Material = Enum.Material.Limestone, Color = rgb(206, 202, 176) },
 }
@@ -59,7 +62,7 @@ local Ground = {}
 local function isDeepSea(x: number, z: number): boolean
 	for ox = 0, CHUNK, CHUNK / 4 do
 		for oz = 0, CHUNK, CHUNK / 4 do
-			if Land.HeightAt(x + ox, z + oz) > BED then
+			if Land.HeightAt(x + ox, z + oz) - LIFT > BED then
 				return false
 			end
 		end
@@ -74,7 +77,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 	local lowest: number, highest: number = math.huge, LEVEL
 	for i = 0, side do
 		for k = 0, side do
-			local height = Land.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE)
+			local height = Land.HeightAt(x + (i - 1) * COARSE, z + (k - 1) * COARSE) - LIFT
 			coarse[i * (side + 1) + k + 1] = height
 			lowest, highest = math.min(lowest, height), math.max(highest, height)
 		end
@@ -108,7 +111,7 @@ function Ground.Voxels(x: number, z: number): (Region3, { [string]: any })
 			local height = heightAt(px, pz)
 			local dx = (heightAt(px + 4, pz) - heightAt(px - 4, pz)) / 8
 			local dz = (heightAt(px, pz + 4) - heightAt(px, pz - 4)) / 8
-			local _, cover = Land.GroundAt(x + px, z + pz, height, math.sqrt(dx * dx + dz * dz))
+			local _, cover = Land.GroundAt(x + px, z + pz, height + LIFT, math.sqrt(dx * dx + dz * dz))
 			local kind = MATERIALS[cover]
 			local full = (height - bottom) / VOXEL
 			for layer = 1, math.min(layers, math.ceil(full)) do
@@ -206,7 +209,7 @@ local function seaBedAndWall(parent: Instance)
 		for row = 0, 2 do
 			Kit.Box(
 				folder,
-				CFrame.new(land.X + (column - 1) * wide / 3, BED - 2.05, land.Z + (row - 1) * long / 3),
+				CFrame.new(land.X + (column - 1) * wide / 3, Land.SeaBed - 2.05, land.Z + (row - 1) * long / 3),
 				Vector3.new(wide / 3, 4, long / 3),
 				Palette.SeaBed,
 				{ Name = "SeaBed", Material = Enum.Material.Sand, Collide = true }

@@ -1,15 +1,23 @@
 --!strict
 -- Things to do in the Waking Meadow. They teach the body: stomp, sit, run, carry, stand still. Short, and near the start.
+-- Each helps a place that is there anyway: the spring, the wheat, the mill, the mine, the old stones (THEME.md).
 local Types = require(script.Parent.Types)
 
 local deeds: { Types.Deed } = {
 	{
 		Id = "HomeDrum",
-		Name = "The Wake-up Drum",
-		Hint = "A drum as big as a pond. Jump on it.",
-		Done = "Three thumps! Every cup in town jumped and landed full.",
+		Name = "The Dry Spring",
+		Hint = "A giant's footprint, and the spring in it has silted up. Stomp it free.",
+		Done = "The spring runs again. There is water for the whole village.",
 		Steps = {
-			{ Kind = "Stomp", Text = "Jump and land on the drum, 3 times", X = -70, Z = -150, Radius = 30, Count = 3 },
+			{
+				Kind = "Stomp",
+				Text = "Jump and land in the footprint, 3 times",
+				X = 118,
+				Z = 128,
+				Radius = 30,
+				Count = 3,
+			},
 		},
 		Reward = { Stone = 24, Ore = 6 },
 		Again = 600,
@@ -17,11 +25,11 @@ local deeds: { Types.Deed } = {
 	},
 	{
 		Id = "HomeWash",
-		Name = "Washing Day",
-		Hint = "The washing keeps blowing away. Sit down and be a wall.",
-		Done = "You sat so still that we dried the whole town's socks behind you.",
+		Name = "Shelter for the Wheat",
+		Hint = "The wind flattens the young wheat. Sit down beside it and be a wall.",
+		Done = "The wheat stands. Out of the wind it grew a hand while you sat there.",
 		Steps = {
-			{ Kind = "Sit", Text = "Sit on the moss cushion", X = 180, Z = -30, Radius = 30, Seconds = 12 },
+			{ Kind = "Sit", Text = "Sit down beside the wheat", X = 196, Z = -112, Radius = 30, Seconds = 12 },
 		},
 		Reward = { Wood = 40 },
 		Again = 600,
@@ -29,11 +37,11 @@ local deeds: { Types.Deed } = {
 	},
 	{
 		Id = "HomeWhirl",
-		Name = "The Still Pinwheels",
-		Hint = "No wind today. Run in the ring and make some.",
-		Done = "The pinwheels sawed a week of planks. And one hat. Sorry, hat.",
+		Name = "The Still Mill",
+		Hint = "No wind today, and no flour. Run round the mill and make some.",
+		Done = "The sails turn and the flour runs. Bread for everybody tomorrow.",
 		Steps = {
-			{ Kind = "Run", Text = "Run round inside the pinwheels", X = 40, Z = -225, Radius = 45, Seconds = 15 },
+			{ Kind = "Run", Text = "Run round the windmill", X = 196, Z = -240, Radius = 45, Seconds = 15 },
 		},
 		Reward = { Wood = 55 },
 		Again = 720,
@@ -41,16 +49,16 @@ local deeds: { Types.Deed } = {
 	},
 	{
 		Id = "HomeBell",
-		Name = "A Beam for the Bell",
-		Hint = "The miners' bell has no beam to hang from. There are logs in the south.",
-		Done = "The shift bell rings again! Nobody is glad of it but the bell.",
+		Name = "A Beam for the Mine",
+		Hint = "The miners' hoist has no beam. The woodcutters have one ready, but it is too heavy for them.",
+		Done = "The hoist stands. The miners lift their hats to you, and then the first bucket.",
 		Steps = {
-			{ Kind = "Reach", Text = "Pick up a log", X = -30, Z = 300, Radius = 30 },
+			{ Kind = "Reach", Text = "Pick up the beam at the woodcutters", X = -236, Z = -36, Radius = 30 },
 			{
 				Kind = "Reach",
-				Text = "Carry it to the bell posts",
-				X = -120,
-				Z = 190,
+				Text = "Carry it to the hoist beside the mine",
+				X = -158,
+				Z = 66,
 				Radius = 30,
 				Carry = "Log",
 				Within = 120,
@@ -62,15 +70,15 @@ local deeds: { Types.Deed } = {
 	},
 	{
 		Id = "HomeSundial",
-		Name = "Half Past Golem",
-		Hint = "A sundial with nothing to cast the shadow. You would do.",
-		Done = "It is half past golem. Every clock in town is set by your shadow now.",
+		Name = "The Listening Stones",
+		Hint = "A ring of old stones that only wake for a giant. Stand still among them.",
+		Done = "The runes woke one by one. The giants put these stones here. They know you.",
 		Steps = {
 			{
 				Kind = "Stand",
 				Text = "Stand still in the ring of stones",
-				X = 190,
-				Z = -190,
+				X = -40,
+				Z = 262,
 				Radius = 30,
 				Seconds = 10,
 			},

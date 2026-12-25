@@ -2,15 +2,18 @@
 -- What the player who does a deed of the Waking Meadow sees change. The parts are the server's (World/Deeds/Home);
 -- far ones may be missing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local Models = require(ReplicatedStorage.Shared.Models)
 
 local Carries: { [string]: () -> Model } = {}
 local Shows: { [string]: (folder: Folder, step: number, share: number, done: boolean) -> () } = {}
 
-local GLOW = Color3.fromRGB(255, 214, 128)
-local STONE = Color3.new(1, 1, 1) -- the model has its own colours
-local SKIN = Color3.fromRGB(250, 232, 180)
+local RUNE, DULL_RUNE = Color3.fromRGB(127, 230, 242), Color3.fromRGB(96, 84, 64)
+local GREEN, DULL_WHEAT = Color3.fromRGB(150, 212, 88), Color3.fromRGB(196, 200, 112)
+local FLAT = math.rad(-74) -- how far the wheat lies over
+local STEP = TweenInfo.new(0.25, Enum.EasingStyle.Linear) -- a little longer than from one call to the next
+local MILLING = TweenInfo.new(2.4, Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1)
 
 -- Shows the parts named "After": all when it is done, else those whose Order the share has reached.
 local function after(folder: Folder, share: number, done: boolean)
@@ -27,63 +30,103 @@ local function after(folder: Folder, share: number, done: boolean)
 	end
 end
 
--- Each thump pales the skin a little more towards gold and a flower shoots up.
+-- With each stomp the water stands higher in the footprint, and what drinks from it comes up.
 Shows.HomeDrum = function(folder: Folder, step: number, share: number, done: boolean): ()
-	after(folder, if step == 1 then share else 0, done)
-	local skin = folder:FindFirstChild("Skin")
-	if skin and skin:IsA("BasePart") then
-		skin.Color = SKIN:Lerp(GLOW, if done then 1 else if step == 1 then share * 0.8 else 0)
+	local full = if done then 1 elseif step == 1 then share else 0
+	after(folder, full, done)
+	local water = folder:FindFirstChild("Water")
+	if water and water:IsA("BasePart") then
+		local foot, low = water:GetAttribute("Foot"), water:GetAttribute("Low")
+		if typeof(foot) == "CFrame" and type(low) == "number" then
+			-- The first stomp already wets the bed: the water lies just below it
+			local lift = if full > 0 then 0.35 + 0.65 * full else 0
+			Models.Move(water, foot * CFrame.new(0, -low * (1 - lift), 0))
+		end
 	end
 end
 
+-- Row after row gets up behind the golem's back, greener and taller.
 Shows.HomeWash = function(folder: Folder, step: number, share: number, done: boolean): ()
-	after(folder, if step == 1 then share else 0, done)
-end
-
--- The sails turn faster the longer the run lasts; when it is done they stand still and the pennants are up.
-Shows.HomeWhirl = function(folder: Folder, step: number, share: number, done: boolean): ()
-	after(folder, 0, done)
-	local angle = if step == 1 then share * share * 40 else 0
+	local size = Models.Data("WorldHome", "YoungWheat").Size
+	local way = if done then 1 elseif step == 1 then share else 0
 	for _, child in folder:GetChildren() do
-		if child.Name == "Blade" and child:IsA("BasePart") then
-			local hub, turn = child:GetAttribute("Hub"), child:GetAttribute("Turn")
-			if typeof(hub) == "CFrame" and type(turn) == "number" then
-				Models.Move(child, hub * CFrame.Angles(0, 0, turn + angle + (if done then math.pi / 4 else 0)))
+		if child.Name == "Wheat" and child:IsA("BasePart") then
+			local foot, order = child:GetAttribute("Foot"), child:GetAttribute("Order")
+			if typeof(foot) == "CFrame" and type(order) == "number" then
+				local up = math.clamp((way - order) / (1 - order), 0, 1)
+				up = up * up * (3 - 2 * up)
+				child.Size = size * Vector3.new(1, 0.8 + 0.6 * up, 1)
+				child.Color = DULL_WHEAT:Lerp(GREEN, up)
+				Models.Move(child, foot * CFrame.Angles(FLAT * (1 - up), 0, 0))
 			end
 		end
 	end
 end
 
--- The top log of the pile is gone while it is carried; the beam and the bell hang when it has come.
-Shows.HomeBell = function(folder: Folder, step: number, _share: number, done: boolean): ()
+local milling: Tween? = nil
+
+-- The sails turn faster the longer the run lasts. When it is done they go on by themselves, at a miller's pace.
+Shows.HomeWhirl = function(folder: Folder, step: number, share: number, done: boolean): ()
 	after(folder, 0, done)
-	local log = folder:FindFirstChild("Log3")
-	if log and log:IsA("BasePart") then
-		log.Transparency = if step == 2 then 1 else 0
+	local sails = folder:FindFirstChild("Blade")
+	if not (sails and sails:IsA("BasePart")) then
+		return
+	end
+	local hub, turn = sails:GetAttribute("Hub"), sails:GetAttribute("Turn")
+	if typeof(hub) ~= "CFrame" or type(turn) ~= "number" then
+		return
+	end
+	if done and milling then
+		return -- it is said twice that a deed is done
+	elseif milling then
+		milling:Cancel()
+		milling = nil
+	end
+	if done then
+		-- All four sails are alike: a quarter turn, again and again, has no seam
+		Models.Move(sails, hub * CFrame.Angles(0, 0, turn))
+		local onward = TweenService:Create(sails, MILLING, { CFrame = sails.CFrame * CFrame.Angles(0, 0, math.pi / 2) })
+		milling = onward
+		onward:Play()
+	else
+		local angle = if step == 1 then share * share * 40 else 0
+		TweenService:Create(sails, STEP, { CFrame = hub * CFrame.Angles(0, 0, turn + angle) }):Play()
 	end
 end
 
--- The hours light one by one.
-Shows.HomeSundial = function(folder: Folder, step: number, share: number, done: boolean): ()
+-- The top beam of the stack is gone from when it is picked up; the hoist has its wheel up when it has come.
+Shows.HomeBell = function(folder: Folder, step: number, _share: number, done: boolean): ()
 	after(folder, 0, done)
+	local taken = folder:FindFirstChild("Log3")
+	if taken and taken:IsA("BasePart") then
+		taken.Transparency = if step == 2 or done then 1 else 0
+	end
+	local waiting = folder:FindFirstChild("Waiting")
+	if waiting and waiting:IsA("BasePart") then
+		waiting.Transparency = if done then 1 else 0
+	end
+end
+
+-- The runes wake one by one.
+Shows.HomeSundial = function(folder: Folder, step: number, share: number, done: boolean): ()
 	for _, child in folder:GetChildren() do
-		if child.Name == "Hour" and child:IsA("BasePart") then
+		if child.Name == "Rune" and child:IsA("BasePart") then
 			local order = child:GetAttribute("Order")
 			local lit = done or (step == 1 and type(order) == "number" and share >= order)
-			child.Color = if lit then GLOW else STONE
+			child.Color = if lit then RUNE else DULL_RUNE
 			child.Material = if lit then Enum.Material.Neon else Enum.Material.SmoothPlastic
 		end
 	end
 end
 
--- A log on the shoulder, for a golem 5 studs tall.
+-- The beam on the shoulder, for a golem 5 studs tall.
 Carries.Log = function(): Model
 	local model = Instance.new("Model")
 	model.Name = "Log"
-	local log = Models.Place(model, "WorldNature", "Log", CFrame.new(0, -0.6, 0), 0.49, { Name = "Log" })
-	log.Anchored = false
-	log.Massless = true
-	model.PrimaryPart = log
+	local beam = Models.Place(model, "WorldHome", "Beam", CFrame.new(0, -0.6, 0), 0.31, { Name = "Log" })
+	beam.Anchored = false
+	beam.Massless = true
+	model.PrimaryPart = beam
 	return model
 end
 

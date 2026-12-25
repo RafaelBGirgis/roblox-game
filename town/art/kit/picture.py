@@ -14,6 +14,7 @@ from mathutils import Matrix, Vector
 
 import model as K
 
+WITHOUT, HAZE = [], [0]
 TOWN = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 
@@ -40,6 +41,17 @@ def vertex_material(name, glow=0.0, colour=None, alpha=1.0, rough=0.9):
         s.inputs["Base Color"].default_value = (*colour, 1)
         s.inputs["Emission Color"].default_value = (*colour, 1)
     s.inputs["Emission Strength"].default_value = glow
+    if HAZE[0]:  # the air between the eye and the thing
+        n, new = m.node_tree, m.node_tree.nodes.new
+        eye, share, air, mixed = new("ShaderNodeCameraData"), new("ShaderNodeMapRange"), new("ShaderNodeEmission"), new("ShaderNodeMixShader")
+        share.inputs["From Min"].default_value, share.inputs["From Max"].default_value = HAZE[0] * 0.08, HAZE[0]
+        share.inputs["To Max"].default_value = 0.9
+        air.inputs["Color"].default_value = (*K.linear(SUN["air"]), 1)
+        n.links.new(eye.outputs["View Distance"], share.inputs["Value"])
+        n.links.new(share.outputs[0], mixed.inputs[0])
+        n.links.new(s.outputs[0], mixed.inputs[1])
+        n.links.new(air.outputs[0], mixed.inputs[2])
+        n.links.new(mixed.outputs[0], n.nodes["Material Output"].inputs[0])
     return m
 
 
@@ -64,7 +76,11 @@ def place(me, frame=None, tint=(1, 1, 1)):
     return o
 
 
-def light(size, samples, sky=("#cdeaf8", "#4aa3ec"), haze=0):
+SUN = {"angle": (46, 6, -42), "colour": (1, 0.94, 0.82), "power": 3.4, "sky": ("#cdeaf8", "#4aa3ec"), "air": "#d8e6ea"}
+
+
+def light(size, samples):
+    sky = SUN["sky"]
     s = bpy.context.scene
     s.render.engine = "CYCLES"
     s.cycles.samples, s.cycles.use_denoising, s.cycles.max_bounces = samples, True, 4
@@ -88,12 +104,9 @@ def light(size, samples, sky=("#cdeaf8", "#4aa3ec"), haze=0):
     n.links.new(ramp.outputs[0], back.inputs[0])
     back.inputs[1].default_value = 0.9
     sun = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
-    sun.data.energy, sun.data.angle, sun.data.color = 3.4, math.radians(2), (1, 0.94, 0.82)
-    sun.rotation_euler = (math.radians(46), math.radians(6), math.radians(-42))
+    sun.data.energy, sun.data.angle, sun.data.color = SUN["power"], math.radians(2), SUN["colour"]
+    sun.rotation_euler = [math.radians(v) for v in SUN["angle"]]
     bpy.context.collection.objects.link(sun)
-    if haze:
-        s.view_layers[0].use_pass_mist = True
-        w.mist_settings.start, w.mist_settings.depth, w.mist_settings.falloff = haze * 0.15, haze, "LINEAR"
 
 
 def camera(eye, look, fov):
@@ -185,15 +198,17 @@ def flat(key, shape, mat):
     return data(key, V, T, C, mat, split.N)
 
 
-def golem(x, y, z, scale, turn_, solid):
+def golem(x, y, z, scale, turn_, solid, pose="Rest"):
     """A sculpted Fieldstone golem standing at x, y, z, looking along turn_ degrees; /tmp/body.json is from tests/preview/body_dump.luau"""
-    rest = json.load(open("/tmp/body.json"))["Poses"]["Rest"]
+    rest = json.load(open("/tmp/body.json"))["Poses"][pose]
     rows = re.findall(r'(\w+) = \{ On = "(\w+)", At = v\(([^)]*)\), Size = v\(([^)]*)\)', open(f"{TOWN}/src/shared/Config/GolemMeshData/Fieldstone.luau").read())
     put, low = [], 9.0
     for name, on, at, size in rows:
         at, size = (np.array([float(v) for v in t.split(",")]) for t in (at, size))
         V, T, C, N = stored("GolemFieldstone", name)
-        V = V * size + at + np.array(rest[on][:3])
+        spun = np.array(rest[on][3:12]).reshape(3, 3)
+        V = (V * size + at) @ spun.T + np.array(rest[on][:3])
+        N = N @ spun.T
         low = min(low, V[:, 1].min())
         put.append((name, V, T, C, N))
     r = math.radians(turn_)
@@ -201,14 +216,14 @@ def golem(x, y, z, scale, turn_, solid):
     for name, V, T, C, N in put:
         place(data(name, flip((V - (0, low, 0)) @ spin.T * scale + (x, y, z)), T, C, solid, flip(N @ spin.T)))
     for side in (-0.36, 0.36):  # his eyes glow in the sockets
-        at = (np.array(rest["Head"][:3]) + (side, 0.15, -0.76) - (0, low, 0)) @ spin.T * scale + (x, y, z)
+        at = (np.array(rest["Head"][:3]) + np.array(rest["Head"][3:12]).reshape(3, 3) @ (side, 0.15, -0.76) - (0, low, 0)) @ spin.T * scale + (x, y, z)
         bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10, location=flip(at[None])[0], rotation=(0, 0, r))
         eye = bpy.context.object
         eye.scale = np.array((0.13, 0.1, 0.11)) * scale
         eye.data.materials.append(vertex_material("eye", 3.0, (1.0, 0.72, 0.25)))
 
 
-def world(path, out, views, size, samples, haze, golems=()):
+def world(path, out, views, size, samples, golems=()):
     s = json.load(open(path))
     bpy.ops.wm.read_factory_settings(use_empty=True)
     solid, neon = vertex_material("solid"), vertex_material("neon", 2.5)
@@ -225,6 +240,8 @@ def world(path, out, views, size, samples, haze, golems=()):
     shapes, known, glass = basic(), {}, {}
     turn = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     for p in s["parts"]:
+        if p.get("g") in WITHOUT:
+            continue
         f, z = p["f"], p["z"]
         frame = Matrix(((*f[3:6], f[0]), (*f[6:9], f[1]), (*f[9:12], f[2]), (0, 0, 0, 1)))
         see = 1 - p["t"]
@@ -243,13 +260,13 @@ def world(path, out, views, size, samples, haze, golems=()):
             z = [min(z)] * 3
         tint = np.array(p["c"])
         place(known[kind], turn @ frame @ Matrix.Diagonal((*z, 1)), np.where(tint <= 0.04045, tint / 12.92, ((tint + 0.055) / 1.055) ** 2.4))
-    light(size, samples, haze=haze)
+    light(size, samples)
 
     def ground(x, z):
         return H[int(np.clip(round((z - s["z"]) / step), 0, side - 1)), int(np.clip(round((x - s["x"]) / step), 0, side - 1))]
 
-    for x, z, scale, turned in golems:
-        golem(x, ground(x, z), z, scale, turned, solid)
+    for x, z, scale, turned, *pose in golems:
+        golem(x, ground(x, z), z, scale, turned, solid, "Sit" if pose else "Rest")
     for n, view in enumerate(views):
         w = view.split(",")
         at = [float(v) for v in w]
@@ -261,7 +278,7 @@ def world(path, out, views, size, samples, haze, golems=()):
 
 
 if __name__ == "__main__":
-    args, views, golems, size, samples, haze = sys.argv[1:], [], [], (1280, 720), 24, 0
+    args, views, golems, size, samples = sys.argv[1:], [], [], (1280, 720), 24
     path, out = args.pop(0), args.pop(0)
     while args:
         a = args.pop(0)
@@ -271,8 +288,13 @@ if __name__ == "__main__":
             samples = int(args.pop(0))
         elif a == "--golem":  # X,Z,SCALE,TURN
             golems.append([float(v) for v in args.pop(0).split(",")])
+        elif a == "--sun":  # heightFromTop,_,turn,colour,power,skyLow,skyHigh,air
+            v = args.pop(0).split(",")
+            SUN.update(angle=tuple(float(q) for q in v[:3]), colour=tuple(K.linear(v[3])), power=float(v[4]), sky=(v[5], v[6]), air=v[7])
+        elif a == "--without":  # names of groups of world_view.luau
+            WITHOUT.append(args.pop(0))
         elif a == "--haze":
-            haze = float(args.pop(0))
+            HAZE[0] = float(args.pop(0))
         else:
             views.append(a)
-    world(path, out, views, size, samples, haze, golems)
+    world(path, out, views, size, samples, golems)

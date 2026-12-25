@@ -2,9 +2,12 @@
 # set: WorldMarks
 from model import *
 
-ROUGH = "Waystone MineMouth Castle Arch Pillar Stub Menhir WakingRing MossSeat".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "Waystone GateStone MineMouth GiantsTable StoneHand LakeFace SpringStone SeatStone ListenStone1 ListenStone2 ListenStone3 Castle Arch Pillar Stub Menhir WakingRing MossSeat".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 from nature import chisel, fitted
+import rest  # the sleepers' heads and hands: made there, used here too
+
+RUNE = "#7fe6f2"
 
 STONE, LIGHT, FOOT = ROCK, ROCK_TOP, ROCK_LOW
 WOOD, WOODLOW, ROOF, ROOFTOP = "#8a5f3c", "#553a28", "#c9553f", "#e68a5c"
@@ -65,104 +68,195 @@ def toadstool(m, at, tall, cap="#d6523f", glow=False):
 
 
 def Waystone(m):
-    """86 tall, leaning; the rune looks to the front"""
-    body = [rock((0, 0, 40), (25, 15, 96), 4, cuts=22), rock((-5, -1, 16), (26, 17, 40), 7), rock((4, 1, 70), (20, 13, 34), 9), rock((2, 0, 2), (38, 26, 12), 12)]
-    skin = fine(fused(body, 1.5, 3), 0.9)
-    skin = bent(skin, 9, 86)
-    skin.V[:, 1] += 3.5 * (np.clip(skin.V[:, 2], 0, None) / 86) ** 2
-    # the carved band: a groove all round, above and below the rune
-    for z in (30, 66):
-        skin.V -= skin.normals() * (1.3 * np.exp(-((skin.V[:, 2] - z) / 1.6) ** 2))[:, None]
-    body, _ = fitted(skin, 13, 3, 1050, 0.055, 0.04, mossy=0.7)
-    m.add(body)
-    # the rune: a spiral with a stroke through it and three dots
-    def carved(points, r):
-        P = [(x, front(skin, x, z, 2.6) + 1.0, z) for x, z in points]
-        m.glow(tube(curve(P, 14), r, 5), "#7fe6f2")
-    cx, cz = 2.6, 48
-    carved([(cx + (1.2 + t * 4.6) * math.cos(t * 7.6), cz + (1.2 + t * 4.6) * math.sin(t * 7.6)) for t in np.linspace(0, 1, 9)], 0.75)
-    carved([(cx - 5.5, cz - 12), (cx - 0.5, cz - 8.5), (cx + 5, cz - 12.5)], 0.7)
-    for dx, dz in ((-4.5, 12), (0.3, 13.6), (5, 11.4)):
-        m.glow(ball((cx + dx, front(skin, cx + dx, cz + dz, 2.6) + 0.9, cz + dz), 0.9, 1), "#7fe6f2")
-    # moss cushions and a bird's nest of a cap
-    for at, r, seed in (((10.5, 3.5, 88), (8.5, 6, 3.2), 1), ((-9, 4, 26), (6, 4, 2.4), 2), ((9, -2, 9), (9, 7, 3), 3), ((-12, 6, 6), (7, 6, 2.6), 4)):
+    """46 tall, leaning to +X, on a few flat stones; its one rune, a spiral over a stroke, looks to the front"""
+    body = [rock((0, 0, 20), (13.5, 8.6, 54), 4, cuts=20), rock((-1.2, 0, 9), (15.5, 10.4, 26), 7), rock((0.6, 0.2, 36), (10.8, 7.2, 19), 9)]
+    skin = bent(fine(fused(body, 1.0, 3), 0.75), 5.5, 46)
+    done, _ = fitted(skin, 9.5, 3, 620, 0.05, 0.035, mossy=0.75)
+    m.add(done)
+    cx, cz = 2.0, 26
+    turns = np.linspace(0, 1, 13) ** 0.8  # a spiral, and a stroke below it like the ground
+    carve(m, skin, [(cx + (0.7 + t * 4.2) * math.cos(1.2 + t * 10.2), cz + (0.7 + t * 4.2) * math.sin(1.2 + t * 10.2)) for t in turns], 0.6, 26)
+    carve(m, skin, [(cx - 0.9 + x, 17.6 + 0.35 * x * (abs(x) > 3)) for x in (-4.6, -2, 2, 4.6)], 0.6, 6)
+    for at, r, seed in (((5.4, 0, 45.4), (4.3, 3.2, 1.5), 1), ((-7.0, 2.6, 1.6), (5.0, 4.2, 2.2), 2), ((7.2, -1.5, 1.4), (4.4, 4.4, 1.9), 3)):
         m.add(crown(at, r, seed, lumps=8, voxel=0.16), MOSS, tris=60, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
-    # the plinth and the ring of small stones, one for each region
-    plinth = wobbly(lathe([(0, -3), (30, -3), (30.5, -0.2), (27, 0.7), (25.5, 1.2), (0, 1.3)], sides=22), 0.025, 7)
-    paving, _ = fitted(fine(rough_(plinth, 9, 0.5, 5), 0.9), 11, 6, 330, 0.07, 0.02, mossy=0.99)
-    m.add(paving)
-    for i in range(8):
-        a = i * math.pi / 4 + 0.2
-        tall = 7 + 3 * ((i * 5) % 4) / 3
-        small = rock((0, 0, tall / 2 - 0.4), (4.4, 3.4, tall + 1), 20 + i, detail=2).moved((27 * math.cos(a), 27 * math.sin(a), 1), (8 * math.sin(i * 2.1), 7 * math.cos(i * 1.3), math.degrees(a)))
-        m.add(small, STONE, tris=44, top=LIGHT, low=FOOT, moss=MOSS_TOP, mossy=0.7)
-    m.reach = 14
-    m.tris = 2450
+    for i in range(7):  # the flat stones it stands on
+        a = i * math.tau / 7 + 0.25
+        r = 9.6 + 1.3 * math.sin(i * 2.4)
+        flat = rock((r * math.cos(a), r * math.sin(a), 0), (9.6 + math.sin(i), 8.2, 2.0), 40 + i, cuts=10, detail=2)
+        m.add(flat, STONE, tris=30, top=LIGHT, low=FOOT, moss=MOSS_TOP, mossy=0.97, sharp=45, seed=i)
+    m.reach = 9
+    m.tris = 1050
+
+
+def carve(m, skin, points, r, count=10, back=False):
+    """A stroke of a rune that glows, laid into the front of the skin; points are x and z. back: into the other side, turned round"""
+    s = -1 if back else 1
+    turned_ = skin.moved(turn=(0, 0, 180)) if back else skin
+    P = [(x * s, s * (front(turned_, x, z, r * 3) - r * 0.15), z) for x, z in points]
+    m.glow(tube(curve(P, count), r, 5), RUNE)
+
+
+def GateStone(m):
+    """One of a pair at a gate: 24 tall, leaning to +X, a rune in front and behind, so that its twin is the same stone turned round"""
+    body = [rock((0, 0, 7), (9.6, 6.0, 26), 2, cuts=14), rock((0.3, 0, 17), (7.6, 5.2, 15), 5), rock((0, 0, 0), (11.4, 7.6, 7), 8)]
+    skin = bent(fine(fused(body, 0.6, 2), 0.45), 2.6, 24)
+    done, _ = fitted(skin, 7.5, 3, 420, 0.05, 0.05, mossy=0.75)
+    m.add(done)
+    for back in (False, True):
+        s = -1 if back else 1  # the same rune, read from either side
+        lean = lambda z: 2.6 * (z / 24) ** 2 * s
+        carve(m, skin, [(lean(14 + 2.4 * math.sin(a)) + 2.2 * math.cos(a), 14 + 2.4 * math.sin(a)) for a in np.linspace(-1.1, 4.25, 9)], 0.36, 12, back)
+        carve(m, skin, [(lean(z), z) for z in (14.4, 11.5, 8.4)], 0.36, 4, back)
+    m.add(crown((2.7, 0, 24.0), (3.3, 2.5, 1.1), 3, lumps=7, voxel=0.16), MOSS, tris=60, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
+    m.add(crown((-4.4, 1.6, 0.4), (3.2, 2.8, 1.3), 5, lumps=7, voxel=0.16), MOSS, tris=50, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
+    m.reach = 5
+    m.tris = 560
+
+
+# ---- stones at the deeds of the meadow (World/Deeds/Home)
+
+
+def SpringStone(m):
+    """The old stone at the heel, 11 high, with the hole the spring comes out of; it looks to the front"""
+    skin = fine(fused([rock((0, 0, 4.4), (12.5, 9, 14), 5, cuts=18), rock((-5.4, 0.6, 1.4), (8, 7.4, 7.6), 8), rock((5.6, 0.4, 1.0), (7.4, 7, 6.4), 9)], 0.5, 2), 0.4)
+    done, _ = fitted(skin, 5.4, 4, 380, 0.05, 0.05, mossy=0.7)
+    m.add(done)
+    m.add(ball((0, 4.3, 3.9), (1.9, 1.0, 1.5), 2), "#3f362b", patchy=0, tris=50, sharp=88)
+    m.add(rock((0, 5.2, 2.2), (4.6, 2.6, 1.2), 3, detail=2), STONE, top=LIGHT, low=FOOT, tris=30, sharp=50)
+    rest.cushion(m, (0.4, -0.4, 11.0), (4.4, 3.4, 1.2), 2, tris=60)
+    rest.cushion(m, (-6.0, 1.0, 4.9), (3.4, 3.0, 0.9), 3, tris=40)
+    m.tris = 430
+
+
+def SeatStone(m):
+    """A low broad boulder 30 wide to sit down on, 3 high, moss where it is soft; it goes 5 into the ground for a slope"""
+    skin = fine(fused([rock((0, 0, -1.6), (30, 25, 9.6), 6, cuts=16), rock((-7, 3, -2), (15, 15, 9), 8), rock((9, -4, -2.4), (14, 14, 8), 9)], 0.9, 2), 0.7)
+    done, _ = fitted(skin, 10, 2, 420, 0.045, 0.02, mossy=2)
+    m.add(done)
+    for at, r, seed in (((-2, 1, 2.5), (8.6, 7.0, 1.0), 1), ((9.5, -4.5, 1.6), (5.0, 5.4, 0.9), 2), ((-12, -5, 0.6), (3.6, 4.4, 1.4), 3)):
+        rest.cushion(m, at, r, seed, tris=80)
+    m.tris = 440
+
+
+def listener(m, seed, tall, wide, rune=None):
+    """One of the old standing stones, `tall` high, its rune at the front. rune: draw only that, white"""
+    skin = fine(fused([rock((0, 0, tall * 0.4), (wide, wide * 0.62, tall * 1.2), seed, cuts=14), rock((0.1, 0, tall * 0.1), (wide * 1.18, wide * 0.8, tall * 0.5), seed + 4)], 0.45, 2), 0.35)
+    skin = bent(skin, 0.09 * tall * (-1) ** seed, tall)
+    if rune is None:
+        done, _ = fitted(skin, 5.0, seed, 200, 0.05, 0.05, mossy=0.7)
+        m.add(done)
+        top = skin.V[skin.V[:, 2].argmax()]
+        rest.cushion(m, (top[0], top[1], top[2] - 0.2), (wide * 0.32, wide * 0.24, 0.6), seed, tris=36)
+        rest.cushion(m, (wide * 0.45 * (-1) ** seed, 1.4, 0.2), (2.0, 1.8, 0.8), seed + 1, tris=30)
+        m.tris = 230
+        return
+    for line in rune:
+        P = []
+        for x, z in line:
+            near = np.hypot(skin.V[:, 0] - x, skin.V[:, 2] - z) < 0.8
+            P.append((x, skin.V[near, 1].max() + 0.12, z))
+        m.add(tube(curve(P, max(4, len(P) * 2)), 0.32, 3), "#ffffff", patchy=0, sharp=80)
+    m.shaded = 0
+    m.tris = 130
+
+
+def ring_(x, z, r, a0, a1, n=8):
+    return [(x + r * math.cos(a), z + r * math.sin(a)) for a in np.linspace(a0, a1, n)]
+
+
+LISTEN = {
+    1: (11, 5.2, [ring_(-0.2, 6.8, 1.4, 0, math.tau), [(-1.8, 4.2), (-0.2, 3.9), (1.4, 4.2)], [(-1.2, 2.9), (-0.2, 2.7), (0.9, 2.9)]]),
+    2: (13, 5.6, [ring_(0.2, 7.6, 1.6, math.pi, math.tau), [(0.2, 9.0), (0.2, 6.0), (0.2, 3.8)]]),
+    3: (15, 5.4, [ring_(-0.2, 8.6, 1.5, 0, math.pi), ring_(-0.2, 6.0, 1.5, math.pi, math.tau), [(-0.2, 8.4), (-0.2, 7.3), (-0.2, 6.2)]]),
+}
+
+
+def ListenStone1(m):
+    listener(m, 1, *LISTEN[1][:2])
+
+
+def ListenStone2(m):
+    listener(m, 2, *LISTEN[2][:2])
+
+
+def ListenStone3(m):
+    listener(m, 3, *LISTEN[3][:2])
+
+
+def ListenRune1(m):
+    listener(m, 1, *LISTEN[1])
+
+
+def ListenRune2(m):
+    listener(m, 2, *LISTEN[2])
+
+
+def ListenRune3(m):
+    listener(m, 3, *LISTEN[3])
 
 
 # ---- the mouth of the mine
 
 
 def MineMouth(m):
-    """The opening is 26 wide and 30 high, between x = -13 and 13; the dark goes back to y = -21"""
-    parts = [
-        rock((-22, -13, 15), (19, 34, 38), 1), rock((22, -13, 14), (19, 33, 36), 2),  # cheeks
-        rock((0, -13, 41), (62, 36, 24), 3, cuts=20), rock((0, -27, 17), (48, 14, 40), 4),  # brow, back
-        rock((-3, -17, 50), (44, 30, 14), 5), rock((-33, -15, 7), (16, 26, 18), 6), rock((34, -17, 8), (17, 28, 20), 7),
-        rock((-15, -2.5, 39), (15, 9, 8.5), 8), rock((15, -2.5, 38.6), (15, 9, 8.5), 9),  # heavy brows over the eyes
-        rock((0, 1.2, 34.5), (11, 9, 9), 10),  # the nose hangs over the gate
-        rock((-28, -34, 8), (20, 16, 18), 11), rock((26, -35, 7), (22, 16, 16), 12), rock((0, -38, 9), (30, 14, 20), 13),
+    """A sleeping giant's head up to the chin in the ground, 64 tall; its open mouth is the mine. The opening is 26 wide and 30 high,
+    between x = -13 and 13; the dark goes back to y = -21"""
+    skull = [
+        rock((-22, -14, 15), (18, 32, 38), 1), rock((22, -14, 14), (18, 32, 36), 2), rock((0, -28, 18), (48, 14, 42), 4),  # jaws, back
+        rock((0, -14, 42), (60, 34, 24), 3, cuts=20), rock((0, -15, 53), (50, 32, 22), 5, cuts=20),  # temples, crown
+        rock((-31, -17, 4), (18, 26, 15), 6), rock((32, -18, 4), (18, 26, 16), 7),  # the ground has come up round him
     ]
-    # teeth: blunt stones down from the lip and up from the jaw
-    for i, x in enumerate((-10.6, -6.4, 6.4, 10.6)):
-        parts.append(rock((x, -1.5, 28.6 - abs(x) * 0.12), (3.6, 4.4, 5.6 + (i % 2)), 30 + i, detail=2))
-    for i, x in enumerate((-12.6, 12.6)):
-        parts.append(rock((x, 0, 2.2), (4.2, 5, 6.5), 40 + i, detail=2))
-    skin = stony(m, parts, 0.8, 10.5, 5, tris=1650, mossy=0.72)  # painted as Boulder is
-    m.add(ball((0, -19.5, 15), (13.5, 2.5, 15.5), 2), "#15121c", patchy=0, tris=60)  # the dark
-    # sleepy eyes under the brows
-    for side in (-1, 1):
-        x = side * 15
-        y = front(skin, x, 33, 3.5)
-        m.add(ball((x, y - 1.4, 33.2), (4.2, 2.2, 2.6), 2), "#4a3a2e", tris=60)
-        m.glow(ball((x, y - 0.9, 32.7), (3.2, 2.0, 1.5), 2), "#ffd27a")
-    # crystals and a glimmer far inside
-    for i in range(5):
-        tint = "#78e6ff" if i % 2 == 0 else "#be82ff"
-        m.glow(lathe([(0, 0), (1.3, 1.6), (1.0, 5.4), (0, 7)], (i * 5 - 10, -17.5 + (i % 2) * 2.2, 0.6 + (i % 3) * 1.2), 5, (18 * math.sin(i * 2), 14 * math.cos(i * 3), 0)), tint)
+    rest.fitted(m, skull, 1.1, 14, each=19, core=170, seed=5, mossy=0.62, top="#c9b78f")
+    face = fused([
+        rock((0, 0, 35.5), (44, 13, 10), 21), rock((-22, 0, 25), (16, 15, 26), 22), rock((22, 0, 25), (16, 15, 26), 23),  # lip, cheeks
+        ball((-21, 3, 31), (8.4, 6, 7), 2), ball((21, 3, 31), (8.4, 6, 7), 2),
+        rock((-20.5, 2, 6), (15, 15, 15), 24), rock((20.5, 2, 6), (15, 15, 15), 25),  # the chin, left and right of the way in
+    ], 0.9, 3)
+    look = dict(top="#c9b78f", low=ROCK_LOW, moss=MOSS_TOP, sharp=62)
+    m.add(face, ROCK, tris=460, mossy=0.93, **look)
+    m.add(fused([rock((0, 5.5, 45), (11, 13, 17), 31), ball((0, 9.6, 37.2), (6.6, 6.6, 5.0), 2), ball((-5.4, 6.4, 36.6), (3.6, 4.2, 3.4), 2), ball((5.4, 6.4, 36.6), (3.6, 4.2, 3.4), 2)], 0.7, 3), ROCK, tris=150, mossy=2, **look)  # nose
+    for s in (-1, 1):
+        rest.lump(m, (s * 16.5, 3.4, 53.2), (28, 13, 8.5), 7 + s, 70, (5, s * 8, -s * 6), mossy=2)  # brow
+        m.add(ball((s * 16, 1.2, 43.6), (9.6, 6.6, 6.6), 3), "#cbb992", tris=90, low=ROCK, sharp=88, patchy=0.05)  # lid
+        a = np.radians(np.linspace(202, 338, 9))
+        c, h = np.cos(a), np.sin(a)
+        lash = np.stack([s * 16 + 9.3 * c, 1.9 + 6.6 * np.sqrt(np.maximum(1 - (c * 0.95) ** 2 - (h * 0.42) ** 2, 0.02)), 43.2 + 4.4 * h], -1)
+        m.add(tube(lash, [0.4, 0.8, 1.0, 1.1, 1.15, 1.1, 1.0, 0.8, 0.4], 5), CRACK, tris=70, patchy=0, sharp=88)
+        rest.lump(m, (s * 31, -10, 38), (8, 15, 20), 11 + s, 50, mossy=0.8)  # ear
+    # moss where hair would be, down over one temple
+    for at, r, seed, tris in (((-1, -14, 62.4), (23, 14, 4.4), 4, 130), ((17, -6, 59.4), (12, 9, 3.8), 6, 70), ((-20, -8, 58.6), (10, 9, 3.6), 7, 60), ((-31, -12, 11), (9, 12, 3.4), 8, 50), ((32, -13, 11.4), (9, 12, 3.4), 9, 50), ((-27, -1, 51), (5, 6, 5.5), 10, 40)):
+        rest.cushion(m, at, r, seed, tris=tris)
+    m.add(ball((0, -20, 15), (18, 2.5, 21), 2), "#15121c", patchy=0, tris=60)  # the dark
+    m.add(box((0, -9, 34.8), (32, 18, 7), 1), "#5d5140", patchy=0.1)  # the roof of his mouth
     # steps that sink in, each a worn slab
     for i in range(6):
         slab = rock((0, 1.4 - i * 3.6, 0.55 - i * 0.2), (25.5 - i * 0.6, 3.5, 1.5), 50 + i, cuts=8, detail=2)
-        m.add(slab, STONE, tris=44, top=STONE, low=FOOT, moss=MOSS_TOP, mossy=0.9)  # in the shade: no light tops
-    # timber props: two leaning posts, a sagging lintel, braces, a signboard with crossed picks
+        m.add(slab, STONE, tris=40, top=STONE, low=FOOT, moss=MOSS_TOP, mossy=0.9)  # in the shade: no light tops
+    # timber props: two leaning posts, a sagging lintel, braces, and a lantern on each post
+    y = 7.4
     for side in (-1, 1):
-        m.add(beam((side * 14.6, 3.2, -0.5), (side * 13.2, 2.4, 30), 1.75, side + 2), WOOD, low=WOODLOW, top="#b08455", sharp=30)
-        m.add(beam((side * 13.6, 2.6, 21), (side * 7, 2.8, 29.4), 1.0, side + 5, 5), WOOD, low=WOODLOW, sharp=30)
-        m.add(beam((side * 13.4, 2.6, 26.4), (side * 13.4, 7.6, 27.4), 0.45, 1, 4), "#626876")
-        # the lantern: a cage with a warm light
-        m.add(lathe([(0, 19.6), (1.6, 20.0), (1.75, 20.5), (0.5, 20.7), (0.5, 24.6), (1.9, 24.9), (0.4, 26.2), (0, 27.2)], (side * 13.4, 7.4, 0), 6), "#5a5f6c", top="#8a8fa0")
-        m.glow(lathe([(0, 20.6), (1.35, 20.9), (1.5, 22.8), (1.2, 24.6), (0, 24.8)], (side * 13.4, 7.4, 0), 6), "#ffcc70")
-        a = np.array((side * 5.2, 4.4, 26.2))
-        b = np.array((side * -4.6, 4.4, 36))
-        m.add(beam(a, b, 0.5, 3, 5), "#b08455", low=WOODLOW)
-        head = tube(curve([b + (side * 3.6, 0, 1.6), b + (0, 0, 0.6), b + (side * -1.6, 0, -3.4)], 5), [0.2, 0.6, 0.75, 0.6, 0.15], 5)
-        m.add(head, "#6c7282", top="#a9afbf")
-    m.add(tube(curve([(-17.5, 2.6, 30.4), (-6, 2.5, 29.5), (6, 2.7, 29.2), (17.8, 2.4, 30.6)], 6), [2.0, 1.9, 1.8, 1.8, 1.9, 2.05], 6), "#946a44", low=WOODLOW, top="#b98d5c", sharp=30)
-    # rails out of the mouth, with a tipped ore cart beside them
+        m.add(beam((side * 14.0, y + 0.8, -0.5), (side * 12.8, y, 30), 1.7, side + 2), WOOD, low=WOODLOW, top="#b08455", sharp=30)
+        m.add(beam((side * 13.2, y + 0.2, 21), (side * 7, y + 0.4, 29.4), 1.0, side + 5, 5), WOOD, low=WOODLOW, sharp=30)
+        m.add(beam((side * 13.4, y, 26.4), (side * 13.4, y + 5, 27.4), 0.45, 1, 4), "#626876")
+        lamp = (side * 13.4, y + 4.8, 0)
+        m.add(lathe([(0, 19.6), (1.6, 20.0), (1.75, 20.5), (0.5, 20.7), (0.5, 24.6), (1.9, 24.9), (0.4, 26.2), (0, 27.2)], lamp, 6), "#5a5f6c", top="#8a8fa0")
+        m.glow(lathe([(0, 20.6), (1.35, 20.9), (1.5, 22.8), (1.2, 24.6), (0, 24.8)], lamp, 6), "#ffcc70")
+    m.add(tube(curve([(-17.5, y, 30.4), (-6, y, 29.5), (6, y + 0.2, 29.2), (17.8, y, 30.6)], 6), [1.8, 1.8, 1.7, 1.7, 1.8, 1.85], 6), "#946a44", low=WOODLOW, top="#b98d5c", sharp=30)
+    # rails out of the mouth, with an ore cart beside them
     for side in (-1, 1):
         m.add(tube(curve([(side * 3.6, -16, 0.3), (side * 3.6, 4, 1.0), (side * 3.6 + 1.5, 22, 0.75), (side * 3.6 + 5, 38, 0.5)], 7), 0.42, 4), "#5d6270", top="#9499a8")
     for i in range(7):
-        y = 6 + i * 4.9
-        x = 0.016 * (y - 4) ** 1.65
-        m.add(box((x, y, 0.35), (11.5, 1.5, 0.8), 0.15, (0, 0, -8 - i * 2.2 + 9 * math.sin(i * 1.7))), "#7a5334", low=WOODLOW, top="#a57c52", sharp=30)
+        at = 6 + i * 4.9
+        x = 0.016 * (at - 4) ** 1.65
+        m.add(box((x, at, 0.35), (11.5, 1.5, 0.8), 0.15, (0, 0, -8 - i * 2.2 + 9 * math.sin(i * 1.7))), "#7a5334", low=WOODLOW, top="#a57c52", sharp=30)
     cart = box((0, 0, 3.4), (6.4, 8.4, 4.6), 0.5)
     cart.V[:, :2] *= (0.8 + 0.2 * (cart.V[:, 2] - 1.1) / 4.6)[:, None]
     cart = merged(cart, *[drum((sx * 3.5, sy * 2.6, 1.5), 1.5, 0.8, sides=8, turn=(0, 90, 0)).moved((sx * -0.4, 0, 0)) for sx in (-1, 1) for sy in (-1, 1)])
-    m.add(cart.moved((-21.5, 15, 0.6), (0, -24, 24)), "#6c5a4a", top="#9a8168", low="#3f342c", sharp=30)
+    m.add(cart.moved((-21.5, 19, 0.2), (0, 0, 24)), "#6c5a4a", top="#9a8168", low="#3f342c", sharp=30)
     for i in range(5):
-        m.add(rock((-26.5 - (i % 2) * 2.4, 12.5 + i * 1.5, 0.8 + (i % 3) * 0.5), (2.6, 2.4, 2.0), 60 + i, detail=1), ("#8fb6c9", "#b9a487", "#d6a85a")[i % 3], top=LIGHT)
+        m.add(rock((-21.5 + (i % 2) * 2.2 - 1, 16.5 + i * 1.3, 6.0 + (i % 3) * 0.4), (2.8, 2.6, 2.2), 60 + i, detail=1), ("#8fa3ac", "#b9a487", "#8d7f6c")[i % 3], top=LIGHT)
     m.reach = 9
-    m.tris = 3700
+    m.tris = 3500
 
 
 # ---- ruins of the small people
@@ -363,138 +457,81 @@ def WakingRing(m):
     m.tris = 1100
 
 
-def HatStump(m):
-    """A stump 9 wide and 8.5 high that wears a hat; its face looks to the front"""
-    stump = wobbly(lathe([(0, -1), (10.2, -1), (9.4, 1.2), (8.6, 4), (8.5, 7.6), (9.0, 8.5), (0, 8.6)], sides=18), 0.04, 6)
-    parts = [stump]
-    for i in range(7):
-        a = i * 0.9 + 0.35 - math.pi / 2
-        out = np.array((math.cos(a), math.sin(a), 0))
-        parts.append(tube(curve([out * 7.6 + (0, 0, 5.6), out * 10.4 + (0, 0, 2.2), out * 14.2 + (0, 0, -0.5)], 5), [1.7, 1.6, 1.3, 0.9, 0.35], 6))
-    parts.append(ball((0, 8.9, 4.4), (1.3, 1.3, 1.0), 1))  # a knot of a nose
-    for side in (-1, 1):
-        parts.append(tube(curve([(side * 3.6, 8.5, 6.9), (side * 2.6, 9.0, 7.5), (side * 1.3, 9.0, 7.0)], 4), 0.42, 5))  # brows
-    bark = rough_(fused(parts, 0.5, 2), 1.4, 0.3, 4)
-    a = np.arctan2(bark.V[:, 1], bark.V[:, 0])
-    side = np.clip((7.9 - bark.V[:, 2]) / 0.8, 0, 1)
-    bark.V[:, :2] *= (1 + 0.035 * np.sin(a * 22 + bark.V[:, 2] * 0.3) * side)[:, None]  # furrows
-    bark = paint(bark, "#8a6040", top="#d9bb86", low="#4c3324", moss=None, sharp=60)
-    flat = (bark.V[:, 2] > 8.2) & (np.hypot(bark.V[:, 0], bark.V[:, 1]) < 8.6)
-    ring = np.hypot(bark.V[:, 0] + 0.6, bark.V[:, 1] - 0.4)
-    bark.C[flat] = np.where((np.sin(ring[flat] * 2.6) > 0.25)[:, None], linear("#b9925e"), linear("#e2c690"))
-    m.add(bark, tris=900)
-    for side in (-1, 1):  # eyes shut with pleasure, and a smile
-        y = 8.75
-        m.add(tube(curve([(side * 2.6 - 1.1, y, 5.7), (side * 2.6, y + 0.2, 6.3), (side * 2.6 + 1.1, y, 5.7)], 5), 0.26, 4), "#3a2a20")
-    m.add(tube(curve([(-2.7, 8.6, 3.2), (-1.2, 9.2, 2.3), (1.4, 9.2, 2.2), (3.0, 8.5, 3.4)], 6), 0.3, 4), "#3a2a20")
-    # the hat, tipped over one eye
-    felt = lathe([(0, 0.5), (11.5, 0.2), (11.9, 0.75), (11.2, 1.25), (7.3, 1.5), (6.6, 2.2), (6.4, 5.4), (6.0, 8.2), (5.0, 9.6), (2.4, 10.1), (0, 9.7)], sides=16)
-    a = np.arctan2(felt.V[:, 1], felt.V[:, 0])
-    r = np.hypot(felt.V[:, 0], felt.V[:, 1])
-    felt.V[:, 2] += np.clip((r - 6.6) / 5, 0, 1) ** 2 * (1.0 * np.sin(a * 2 + 0.6) + 0.45 * np.sin(a * 5))  # a floppy brim
-    felt.V[:, 0] += 0.9 * np.clip((felt.V[:, 2] - 2) / 8, 0, 1) ** 2  # the crown slumps
-    felt = paint(rough_(felt, 3, 0.18, 2), "#7054a8", top="#9a80cc", low="#4a3878", sharp=70)
-    band = lathe([(6.72, 2.1), (6.95, 2.3), (6.85, 4.0), (6.6, 4.15)], sides=16)
-    band = paint(band, "#ffc448", low="#d99632", patchy=0.05)
-    buckle = paint(box((-2, 6.95, 3.1), (2.5, 0.5, 2.5), 0.2), "#d6a048", top="#f2cf7a")
-    quill = tube(curve([(6.3, 0, 3), (8.4, 1.2, 8), (9.2, 3.2, 13), (8.4, 5.6, 16.5)], 6), [0.2, 0.16, 0.12, 0.09, 0.06, 0.03], 4)
-    vane = sheet([(6.7, 0.2, 4.5), (9.9, 0.3, 7), (11.2, 2.4, 12), (9.7, 5.3, 16.6), (8.4, 5.6, 16.9), (7.2, 3.0, 12.5), (6.6, 1.2, 8)], [(0, 1, 6), (1, 2, 5, 6), (2, 3, 4, 5)], 0.12)
-    vane = paint(vane, "#f6f1e6", top="#e0604a", sharp=30)
-    for piece in (felt, band, buckle, paint(quill, "#f6f1e6"), vane):
-        m.add(piece.moved((1.2, -0.8, 8.4), (-6, 9, 0)))
-    for i in range(4):
-        a = i * 1.7
-        toadstool(m, (15 * math.cos(a), 15 * math.sin(a), 0), 2.4 + i * 0.5, ("#e9a0b8", "#c592e8", "#f0c05a")[i % 3])
+def loaf(m, at, long=1.5, turn=0, colour="#c98f4c"):
+    bread = ball((0, 0, 0.35), (long * 0.5, long * 0.3, 0.42), 1)
+    m.add(bread.moved(at, (0, 0, turn)), colour, top="#e6b878", low="#8f5f30", patchy=0.1, sharp=85, tris=36)
+
+
+def GiantsTable(m):
+    """A flat slab on two boulders, 9 high and 27 wide, and four worn seats. What the village brings lies on its front edge: bread,
+    flowers, and the ladder it was carried up on. The game makes it half as big again"""
+    rest.fitted(m, [rock((0, 0, 7.3), (27, 17, 3.6), 15, cuts=20, rough=0.02)], 0.7, 8.6, each=22, core=70, deep=0.07, gap=0.035, bulge=0.01, seed=4, mossy=2)
+    for s in (-1, 1):
+        rest.lump(m, (s * 7.6, 0.4 * s, 2.4), (8.6, 12.5, 8.6), 3 + s, 80, mossy=2)
+    for i, (x, y) in enumerate(((-7.4, 14.6), (7.2, 15.2), (7.8, -14.8), (-7.0, -15.4))):
+        seat = rock((x, y, 0.9), (9.2, 7.6, 5.2), 20 + i, cuts=16)
+        worn = np.hypot((seat.V[:, 0] - x) / 4.4, (seat.V[:, 1] - y) / 3.4)
+        seat.V[:, 2] -= 0.7 * np.clip(1 - worn, 0, 1) * (seat.V[:, 2] > 1)  # somebody sat here for a long time
+        m.add(seat, STONE, tris=90, top=LIGHT, low=FOOT, moss=MOSS_TOP, mossy=0.985, sharp=60, seed=i)
+        rest.cushion(m, (x + 3.6 * (-1) ** i, y - 1.6, 0.2), (2.6, 2.4, 1.1), i, tris=36)
+    rest.cushion(m, (-6.4, -3.6, 8.75), (3.4, 2.6, 0.55), 2, tris=50)
+    rest.cushion(m, (7.6, -3.8, 8.75), (2.4, 2.1, 0.5), 3, tris=40)
+    top = 9.0
+    board = box((0.2, 3.6, top + 0.12), (6.4, 3.6, 0.3), 0.08)
+    m.add(board, WOOD, top="#b98d5c", low=WOODLOW, sharp=30)
+    for i, (x, y, z, turn) in enumerate(((-1.8, 3.0, 0, 20), (0.1, 2.8, 0, -8), (2.0, 3.1, 0, 14), (-0.9, 4.3, 0, -25), (1.1, 4.4, 0, 30), (0, 3.4, 0.62, 80))):
+        loaf(m, (x, y, top + 0.25 + z), 2.0, turn)
+    for s in (-1, 1):  # two bunches of meadow flowers
+        for i in range(8):
+            a, r = i * 2.39996, 0.42 * math.sqrt(i)
+            head = np.array((s * 5.4 + r * math.cos(a) * 1.3, 4.0 + r * math.sin(a) * 1.3, top + 0.75 + 0.2 * math.sin(i * 2.3)))
+            flower = ball(head, (0.5, 0.5, 0.26), 1)
+            m.add(flower, "#fffdf2" if i % 3 else "#f6c93c", patchy=0, sharp=88, tris=20)
+        m.add(ball((s * 5.4, 4.0, top + 0.25), (1.7, 1.6, 0.5), 1), LEAF, low=LEAF_LOW, tris=40, sharp=88)
+    rest.ladder(m, (3.4, 10.6, 0), 9.6, 12)
     m.reach = 6
-    m.tris = 1450
+    m.tris = 1250
 
 
-def cup(m, at, turn, colour, tipped=False):
-    body = wobbly(lathe([(0, 0.5), (1.5, 0.5), (1.65, 1.0), (2.35, 3.4), (2.45, 3.75), (2.1, 3.7), (1.9, 3.25), (0, 3.2)], sides=10), 0.03, 3)
-    ear = tube(curve([(2.1, 0, 3.0), (3.5, 0, 2.9), (3.5, 0, 1.6), (1.9, 0, 1.4)], 6), 0.28, 4, False)
-    one = merged(paint(body, colour, top="#ffffff", low="#b9b4a8", sharp=70), paint(ear, colour))
-    if tipped:
-        one = one.moved((0, 0, 2.3), (0, 96, 0)).moved((1.8, 0, 0))
-        m.add(wobbly(lathe([(0, 0.02), (2.9, 0.02), (2.6, 0.14), (0, 0.16)], sides=9), 0.18, 3).moved((5.6, 0.4, 0)).moved(at, (0, 0, turn)), "#925028", patchy=0.05)
-    else:
-        saucer = wobbly(lathe([(0, 0), (1.9, 0), (3.3, 0.5), (3.2, 0.62), (1.7, 0.45), (0, 0.45)], sides=11), 0.03, 4)
-        tea = lathe([(0, 3.36), (1.95, 3.36)], sides=10)
-        one = merged(one, paint(saucer, colour, top="#ffffff", low="#b9b4a8", sharp=70), paint(tea, "#a8602c", patchy=0.03))
-    m.add(one.moved(at, (0, 0, turn)))
+def StoneHand(m):
+    """A giant's open right hand that reaches out of the hill, palm to the front, 24 tall, moss on it and a nest where its thumb begins.
+    The game makes it half as big again"""
+    hand = Model("hand")
+    rest.Hand(hand)
+    size, turn = 0.6, (56, 0, 180)
+    base = np.array((0, -1.0, 5.2))
+    where = lambda p: base + rotation(*turn) @ (np.array(p, float) * size)
+    for part in hand.parts:
+        m.parts.append(part.moved(base, turn, size))
+    wrist = [rock((0, -0.6, 2.2), (11.5, 10.5, 12), 5, cuts=16), rock((0.4, -1.8, -0.4), (15, 13, 6), 9)]
+    rest.fitted(m, wrist, 0.7, 6.4, each=17, core=36, seed=3, mossy=0.72)
+    rest.cushion(m, (-6.6, 2.0, 0.8), (5.2, 4.6, 1.9), 3, tris=56)
+    rest.cushion(m, (6.4, 1.0, 0.6), (4.4, 4.4, 1.6), 4, tris=50)
+    nest = Model("nest")
+    rest.Nest(nest)
+    at = where((3.6, 6.0, 6.6))
+    for part in nest.parts:
+        m.parts.append(part.moved(at, (0, 0, 25), 0.95))
+    m.reach = 7
+    m.tris = 900
 
 
-def TeaTable(m):
-    """A slab on three stones, 7 high, with four seats 18.5 away and tea that went cold"""
-    top = 7
-    slab = wobbly(lathe([(0, top - 2.3), (9.5, top - 2.3), (11.6, top - 1.5), (12.0, top - 0.7), (11.5, top - 0.05), (0, top)], sides=20), 0.04, 5)
-    parts = [slab]
-    for i in range(1, 4):
-        a = i * 2.1 + math.pi / 2
-        parts.append(rock((7 * math.cos(a), 7 * math.sin(a), 2.3), (5.2, 4.4, 6.4), i, detail=2))
-    skin, joint = stones(fused(parts, 0.5, 1), 6.5, 0.1, 0.05, 6)
-    skin.V[:, 2] = np.minimum(skin.V[:, 2], top)
-    m.add(skin, STONE, tris=560, top=LIGHT, low=FOOT, moss=MOSS, joint=joint, mossy=0.985, sharp=55)
-    # a runner with fringes hangs over both ends
-    P, F, n = [], [], 9
-    for k in range(n):
-        y = -12.6 + 25.2 * k / (n - 1)
-        over = max(abs(y) - 11.2, 0)
-        z = top + 0.14 - over * 2.2 + (0.08 if abs(y) < 11 else 0)
-        P += [(-3.1 + 0.15 * math.sin(k), y * (1 - over * 0.02), z), (3.1 + 0.15 * math.cos(k * 2), y * (1 - over * 0.02), z)]
-        if k:
-            F.append((2 * k - 2, 2 * k - 1, 2 * k + 1, 2 * k))
-    cloth = paint(sheet(P, F, 0.14), "#f6a8a0", sharp=40, patchy=0.06)
-    stripe = np.abs(np.abs(cloth.V[:, 1]) - 9.4) < 1.2
-    cloth.C[stripe] = linear("#faf8f0")
-    m.add(cloth)
-    for i in range(4):
-        a = math.pi / 4 + i * math.pi / 2
-        x, y = 18.5 * math.sin(a), 18.5 * math.cos(a)
-        m.add(rock((x, y, 1.0), (10.4, 9.6, 3.6), 20 + i, detail=2), STONE, tris=70, top=LIGHT, low=FOOT, moss=MOSS, mossy=0.9)
-        pad = rough_(ball((x, y, 2.9), (4.4, 4.2, 0.8), 2), 2, 0.12, i)
-        m.add(pad, ("#78b0dc", "#faa8a0", "#96ceaa", "#faf8f0")[i], tris=60, top="#ffffff", sharp=88)
-        cx, cy = 7.4 * math.sin(a), 7.4 * math.cos(a)
-        cup(m, (cx, cy, top + 0.1), i * 57, ("#78b0dc", "#faa8a0", "#96ceaa", "#faf8f0")[(i + 1) % 4], tipped=i == 3)
-    # the pot: fat, pleased with itself, with a bent spout
-    pot = wobbly(lathe([(0, 0), (2.5, 0), (2.7, 0.5), (3.9, 2.4), (4.1, 4.0), (3.4, 6.0), (2.2, 6.9), (2.1, 7.3), (0, 7.3)], sides=14), 0.025, 4)
-    lid = lathe([(2.3, 7.2), (2.2, 7.6), (0.7, 8.1), (0.45, 8.3), (0.85, 8.9), (0, 9.3)], sides=10)
-    spout = tube(curve([(3.2, 0, 2.6), (5.2, 0, 3.4), (5.9, 0, 5.4), (7.0, 0, 7.0)], 6), [1.15, 0.95, 0.75, 0.6, 0.5, 0.55], 6)
-    ear = tube(curve([(-3.4, 0, 5.8), (-5.9, 0, 6.2), (-6.3, 0, 3.6), (-3.8, 0, 2.2)], 7), 0.5, 5, False)
-    china = paint(merged(pot, spout, ear), "#faf8f0", top="#ffffff", low="#c4beb0", sharp=70, patchy=0.04)
-    waist = (china.V[:, 2] > 2.9) & (china.V[:, 2] < 4.3) & (np.hypot(china.V[:, 0], china.V[:, 1]) < 4.3) & (np.hypot(china.V[:, 0], china.V[:, 1]) > 3.3)
-    china.C[waist] = linear("#78b0dc")
-    for piece in (china, paint(lid, "#78b0dc", top="#a9d2f0", sharp=70)):
-        m.add(piece.moved((0, 0, top + 0.12), (0, 0, -40)))
-    m.add(tube(curve([(0.6, -0.6, top + 9.6), (0.9, -0.9, top + 11.2), (0.3, -1.2, top + 12.6)], 5), [0.3, 0.42, 0.3, 0.16, 0.03], 4), "#f4f1ea", patchy=0)  # cold steam? a cobweb
-    for i in range(3):
-        m.add(box((-6 + i * 1.3, -0.6 - (i % 2) * 1.1, top + 0.6), (1.1, 1.1, 1.1), 0.18, (0, 0, i * 57)), "#ffffff", low="#d8d4cc")
-    biscuit = wobbly(lathe([(0, 0), (1.9, 0), (2.05, 0.35), (1.85, 0.7), (0, 0.75)], sides=10), 0.04, 7)
-    biscuit.V[:, 0] = np.minimum(biscuit.V[:, 0], 1.15 + 0.25 * np.sin(biscuit.V[:, 1] * 4))  # the bite
-    m.add(biscuit.moved((7.2, 0.4, top + 0.05)), "#d9a860", top="#ecc888", low="#a87838")
-    spoon = merged(tube([(0, -2.2, 0.15), (0, 1.2, 0.2)], 0.14, 4), ball((0, 1.9, 0.18), (0.6, 0.85, 0.16), 1))
-    m.add(spoon.moved((-4.6, -5.2, top + 0.05), (0, 0, -30)), "#d6a048", top="#f2cf7a")
-    m.reach = 5
-    m.tris = 2050
-
-
-def Bell(m):
-    """The drowned bell, on its side in the mud, with the beam it hung from: 17 across"""
-    bell = lathe([(0, 15.4), (2.2, 15.2), (5.2, 13.6), (6.3, 10.5), (6.7, 6), (7.4, 2.6), (8.9, 0.7), (9.1, 0), (8.3, 0.1), (6.6, 2.4), (5.9, 8), (0, 12.5)], sides=16)
-    bell = paint(rough_(bell, 3, 0.12, 1), "#d6a048", top="#f0cc7a", low="#9a6a32", sharp=70)
-    green = _noise(bell.V, 3.2, 8) + 0.25 * np.sin(bell.V[:, 2] * 0.9)
-    bell.C[green > 0.12] = linear("#58b29c") * (0.8 + 0.3 * np.clip(green[green > 0.12], 0, 1))[:, None]
-    for z in (2.9, 9.6):
-        hoop = np.abs(bell.V[:, 2] - z) < 0.5
-        bell.C[hoop] *= 0.62
-    loop = tube(curve([(-1.7, 0, 14.6), (-1.9, 0, 17.4), (0, 0, 18.4), (1.9, 0, 17.4), (1.7, 0, 14.6)], 7), 0.62, 5, False)
-    clapper = merged(tube([(0, 0, 11), (0.6, 0, 3.2)], 0.3, 4), ball((0.7, 0, 2.2), 1.5, 1))
-    whole = merged(bell, paint(loop, "#c8963f", low="#58b29c"), paint(clapper, "#7a6a4a"))
-    m.add(whole.moved((0, 0, -1.2), (-17, 7, -29)), tris=560)
-    for a, b, r in (((-10, -9, 0.4), (-3, -13, 5), 0.8), ((10, -9, 0.4), (11, -13, 5), 0.8), ((-13, -11, 3), (14, -13, 6.4), 0.95)):
-        m.add(beam(a, b, r, int(a[0])), "#857a66", low="#4f4a40", top="#a8a088", moss="#5c8a5a", mossy=0.75, sharp=40)
-    m.add(rough_(ball((0, -1, -0.4), (13, 11, 1.3), 2), 4, 0.4, 3), "#8a8266", tris=70, top="#a8a280", sharp=88)  # the mud it sank into
-    m.reach = 6
-    m.tris = 860
+def LakeFace(m):
+    """A sleeping giant's face, up out of the bed of the lake, chin to the front; 31 wide, brow and nose about 22 high. Under its lids
+    it is not quite dark. The game makes it half as big again"""
+    head = Model("head")
+    rest.Head(head)
+    turn, base = (66, 0, 0), np.array((0, 0, 2.6))
+    m.parts += [part.moved(base, turn) for part in head.parts]
+    for s in (-1, 1):  # along the lashes of rest.Head
+        a = np.radians(np.linspace(212, 328, 9))
+        line = np.stack([s * 7.6 + 4.8 * np.cos(a), 14.1 + 3.4 * np.sqrt(np.maximum(1 - (np.cos(a) * 0.9) ** 2 - 0.12, 0)) + 0.55, 4.0 + 2.9 * np.sin(a)], -1)
+        m.glow(tube(line, [0.12, 0.22, 0.28, 0.3, 0.32, 0.3, 0.28, 0.22, 0.12], 5).moved(base, turn), RUNE)
+    for i in range(7):  # the bed has closed round his neck and ears
+        a = i * math.tau / 7 + 0.4
+        rest.lump(m, (17 * math.cos(a), 14 * math.sin(a) - 1, 0.4), (9 + i % 3 * 2, 8, 6), 30 + i, 30, (0, 0, math.degrees(a)), mossy=0.8)
+    m.reach = 8
+    m.tris = 1350
 
 
 def Fish(m):
@@ -524,37 +561,6 @@ def Buoy(m):
     m.add(lathe([(0, 3.1), (1.05, 3.2), (0.85, 4.7), (0.3, 5.0), (0, 5.0)], sides=7), "#d6a048", top="#f2cf7a")  # a little bell of its own
     m.glow(ball((0, 0, 7.4), 0.75, 1), "#ffe9a8")
     m.tris = 260
-
-
-def JarStand(m):
-    """What holds the firefly jar: a slice of trunk, the cloth and lid, a tiny ladder. The glass is JarGlass."""
-    foot = wobbly(lathe([(0, -0.4), (5.6, -0.4), (5.4, 1.0), (5.0, 1.2), (0, 1.25)], sides=12), 0.05, 5)
-    m.add(rough_(foot, 2, 0.15, 2), "#8a6040", top="#d9bb86", low="#4c3324", sharp=50)
-    m.add(crown((0, 0, 1.6), (3.5, 3.5, 0.7), 5, lumps=7, voxel=0.2), "#6f9a3c", tris=60, top="#a9cf5a", sharp=88)
-    cloth = wobbly(lathe([(3.1, 8.3), (3.7, 8.5), (3.6, 9.1), (3.9, 8.0), (3.75, 7.6)], sides=12), 0.07, 6)
-    m.add(cloth, "#f4ead2", low="#cdbf9e", sharp=60)
-    lid = wobbly(lathe([(0, 9.0), (3.45, 9.0), (3.55, 10.0), (3.2, 10.3), (0.9, 10.45), (0.6, 11.0), (0, 11.05)], sides=12), 0.02, 3)
-    m.add(lid, "#d6a048", top="#f2cf7a", low="#9a6a32", sharp=60)
-    for side in (-1, 1):
-        m.add(tube([(side * 0.6, 6.4, 0.9), (side * 0.6 + 0.1, 4.2, 8.9)], 0.13, 4), "#c79d68")
-    for i in range(1, 6):
-        m.add(box((0.05, 6.4 - i * 0.37, 0.9 + i * 1.35), (1.4, 0.2, 0.2), 0, (0, 0, 4 * (-1) ** i)), "#c79d68")
-    m.tris = 420
-
-
-def JarGlass(m):
-    glass = wobbly(lathe([(0, 1.2), (3.7, 1.2), (4.0, 1.8), (4.0, 6.6), (3.6, 7.6), (3.1, 8.0), (3.1, 8.6), (0, 8.6)], sides=12), 0.015, 4)
-    m.add(glass, "#bfe3ea", top="#f2fbfc", low="#9cc9d4", sharp=80, patchy=0.03)
-    m.shaded = 0.1
-    m.tris = 130
-
-
-def GlowCap(m):
-    """A mushroom that shines at night, 3.5 tall"""
-    toadstool(m, (0, 0, 0), 3.5, "#9ff0c8", glow=True)
-    toadstool(m, (1.1, 0.7, 0), 1.7, "#c8a8ff", glow=True)
-    m.shaded = 0.3
-    m.tris = 110
 
 
 # ---- Old Moss's things, in body units (he is 8 times as big)
@@ -595,14 +601,11 @@ def MossTuft(m):
 
 
 def MossGarden(m):
-    """What grows on his back and shoulders after a hundred years: cushions of moss, ferns and toadstools; 2.4 wide"""
+    """What grows on his back and shoulders after a hundred years: cushions of moss; 2.4 wide"""
     for at, r, seed in (((0, 0, 0.08), (1.2, 0.8, 0.2), 1), ((-0.7, 0.3, 0.1), (0.6, 0.5, 0.18), 2), ((0.8, -0.2, 0.1), (0.55, 0.5, 0.2), 3)):
         m.add(crown(at, r, seed, lumps=7, voxel=0.14), "#6f9a3c", tris=70, top="#a9cf5a", low="#4c7a33", sharp=88)
-    toadstool(m, (0.5, 0.35, 0.1), 0.42)
-    toadstool(m, (0.72, 0.2, 0.1), 0.26)
-    toadstool(m, (-0.85, -0.1, 0.12), 0.3, "#e9b04a")
     m.shaded = 0.4
-    m.tris = 330
+    m.tris = 210
 
 
 def Toadstools(m):
