@@ -14,14 +14,14 @@ end
 
 local MeshConfig = {
 	Sets = {
-		GolemFieldstone = { Order = 1 }, -- what new golems are made of
+		GolemFieldstoneLight = { Order = 1 }, -- what new golems are made of
 		LandMountains = { Order = 1 }, -- the land on his head and shoulders (art/land)
 		GolemClay = { Order = 2, Lazy = true },
 		GolemSlate = { Order = 2, Lazy = true },
 		GolemEmber = { Order = 2, Lazy = true },
 		GolemCrystal = { Order = 2, Lazy = true },
-		-- The same bodies with fewer triangles (art/golem/light.py): for phones, and for everybody from far away
-		GolemFieldstoneLight = { Order = 2 },
+		-- The full bodies are only worn near the camera on High; Light has fewer triangles (art/golem/light.py)
+		GolemFieldstone = { Order = 5 },
 		GolemClayLight = { Order = 2, Lazy = true },
 		GolemSlateLight = { Order = 2, Lazy = true },
 		GolemEmberLight = { Order = 2, Lazy = true },

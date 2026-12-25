@@ -29,7 +29,7 @@ local function pacer(): () -> ()
 	end
 end
 
-local function meshPart(sculpted: Sculpture.Sculpted, rest: () -> ()): MeshPart
+local function meshPart(sculpted: Sculpture.Sculpted, fidelity: Enum.RenderFidelity, rest: () -> ()): MeshPart
 	local mesh = (AssetService :: any):CreateEditableMesh()
 	for _ = 1, MeshConfig.Tries do
 		if mesh then
@@ -64,7 +64,7 @@ local function meshPart(sculpted: Sculpture.Sculpted, rest: () -> ()): MeshPart
 		assert(made == Enum.CreateContentResult.Success, tostring(made))
 		result = AssetService:CreateMeshPartAsync(content, {
 			CollisionFidelity = Enum.CollisionFidelity.Box,
-			RenderFidelity = Enum.RenderFidelity.Automatic,
+			RenderFidelity = fidelity,
 		})
 	end)
 	mesh:Destroy()
@@ -96,10 +96,13 @@ local function make(set: string)
 	local function work()
 		while problem == nil and after < #names do
 			after += 1
-			local name = names[after]
+			local index = after
+			local name = names[index]
 			local made, why = pcall(function(): ()
 				local rest = pacer()
-				local part = meshPart(Sculpture.Read(set, name, rest), rest)
+				-- Half of them each way, until a log from Windows tells which one is quicker to show (client/Town/Reveal)
+				local fidelity = if index % 2 == 0 then Enum.RenderFidelity.Precise else Enum.RenderFidelity.Automatic
+				local part = meshPart(Sculpture.Read(set, name, rest), fidelity, rest)
 				part.Name = name
 				part.Anchored = true
 				part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
@@ -149,7 +152,14 @@ local function want(set: string)
 	working = true
 	task.spawn(function()
 		while #queue > 0 do
-			make(table.remove(queue, 1) :: string)
+			-- What matters first goes first, also when somebody asked for something else before
+			local first = 1
+			for index, waiting in queue do
+				if MeshConfig.Sets[waiting].Order < MeshConfig.Sets[queue[first]].Order then
+					first = index
+				end
+			end
+			make(table.remove(queue, first) :: string)
 		end
 		working = false
 	end)

@@ -118,6 +118,7 @@ serve("Nonsense")
 task.wait(6)
 local got = table.concat(ready, " ")
 print(got, `most at once {most}, warned {warned}, alive {alive}`)
-local ok = got == "First:20 Late:20 Rare:20" and warned == 1 and alive == 0 and most == LIMIT
+-- Rare was asked for last, but its order says it matters more than Late
+local ok = got == "First:20 Rare:20 Late:20" and warned == 1 and alive == 0 and most == LIMIT
 print(if ok then "SCULPT SERVICE: all fine" else "SCULPT SERVICE: FAIL")
 process.exit(if ok then 0 else 1)

@@ -139,7 +139,7 @@ local function showDetail(host: Model, far: number, now: number)
 			Near = near,
 			At = now + GolemConfig.DetailLookSeconds,
 			-- As the server dresses it, until showWear has been here
-			Light = look ~= nil and same and look.Light,
+			Light = look == nil or not same or look.Light,
 			Shadow = look == nil or not same or look.Shadow,
 			Count = if look and same then look.Count else 0,
 			Rock = if look and same then look.Rock else nil,
@@ -166,7 +166,7 @@ local function showWear(host: Model, far: number)
 	local kind = host:GetAttribute("GolemKind")
 	if
 		typeof(kind) == "string"
-		and (light ~= look.Light or (more and light))
+		and (light ~= look.Light or (more and not light))
 		and Golem.Wear(look.Shell, kind, light)
 	then
 		look.Light = light
