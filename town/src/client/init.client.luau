@@ -6,7 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Controllers = script:WaitForChild("Controllers")
 local Meshes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Meshes"))
 
-Meshes.Listen()
+local Reveal = require(script:WaitForChild("Town"):WaitForChild("Reveal"))
+
+Meshes.Listen(Reveal.Arrive)
 
 local loaded = {}
 local ordered: { { Name: string, Controller: any } } = {}

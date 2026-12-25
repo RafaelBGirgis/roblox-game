@@ -202,14 +202,18 @@ are `Lazy`.
 
 Measured in Studio on the Mac, one player, no phone (2026-12-25):
 
-- **First look.** On Windows a shape holds the picture up the first time it is in view (Rafael's PC, Studio 0.751: 11 to 26 frames
-  a second while 208 of them came into view, and again when the far lands did). Making shapes costs little there as long as they
-  are not looked at. The Mac shows nothing of it, so never call a start smooth because the Mac is. So `LoadingController` turns the
-  drawn picture to the sky until all land is made, `client/Town/Reveal` then shows every shape in the world once, and only then the
-  cover goes. Pictures on cards are filled one shape at a time, only on cards that can be seen. Golems start in their Light
-  meshes; the full ones are made late. `RenderFidelity.Automatic` took 16 ms a shape, `Precise` 32. Every new shape costs, however
-  few triangles it has: prefer turning, scaling and tinting one shape over modelling another. A new set that can be seen from the
-  start belongs in `LoadingConfig.Far`.
+- **First look.** On Windows a shape holds the picture up the first time it comes into the world, by the log also when the camera looks away
+  (Rafael's PC, Studio 0.751: 13 to 33 frames a second while the land's shapes came in one after the other, for 40 seconds). Making
+  shapes costs little there. The Mac shows nothing of it, so never call a start smooth because the Mac is. So:
+  - A set that reaches a client goes to `Reveal.Arrive` first, which puts all its new shapes into the world in one frame, together
+    with other sets that arrive then. `Meshes.Find`, `Get` and `When` know the set only after that. City sets are let through at
+    once in a small town, which needs few of their shapes.
+  - The server dresses the land with all its meshes at once when the last one is made (`Models.HoldLand`, `HeadStart` and `HoldMost`
+    in LoadingConfig).
+  - `LoadingController` keeps its cover, and the drawn picture turned to the sky, until the land stands.
+  - Pictures on cards are filled one shape at a time, only on cards that can be seen. Golems start in their Light meshes.
+  - `RenderFidelity.Automatic` took 16 ms a shape, `Precise` 32. Every new shape costs, however few triangles it has: prefer turning,
+    scaling and tinting one shape over modelling another. A new set that can be seen from the start belongs in `LoadingConfig.Far`.
 - Only the golem, its cave and the land (up to Order 3) are made at full speed, behind the loading cover. The rest follows with
   4 workers and 2 ms of unpacking per frame (`First` and `Later` in MeshConfig). At full speed it took 50 s on Rafael's PC on 2026-12-25
   (i9, RTX 4070, Studio as server and client in one), and the game lagged.

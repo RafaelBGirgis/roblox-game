@@ -3,6 +3,7 @@
 -- Windows (RevealConfig), so what everybody sees at the start is shown once behind the cover, and the pictures on the cards
 -- are filled one shape after the other, only on cards that can be seen.
 --
+--     Reveal.Arrive(set, folder)        for Meshes.Listen: shows a set that arrives, together with others, and then opens it
 --     Reveal.Warm(till, sets)           behind the cover; yields until all shapes in the world and in the sets have been shown
 --     Reveal.Warmed()                   how many of them are done, and of how many
 --     Reveal.Settle(most)               yields until the picture runs smoothly
@@ -22,6 +23,7 @@ local Reveal = {}
 -- Behind the cover ----------------------------------------------------------------------------------------------------
 
 local shown, toShow = 0, 0
+local known: { [string]: boolean } = {} -- shapes that have been shown
 local usual = RevealConfig.Usual -- seconds of a frame on this device
 
 -- What the camera sees behind the cover: straight up from where it is
@@ -31,7 +33,7 @@ end
 
 -- Everything in the world, and in these sets, whose shape has not been shown yet: one part for each shape, the sets and
 -- what is near first
-local function unseen(sets: { string }, known: { [string]: boolean }): { MeshPart }
+local function unseen(sets: { string }): { MeshPart }
 	local from = workspace.CurrentCamera.CFrame.Position
 	local nearest: { [string]: { Part: MeshPart, Far: number } } = {}
 	local function look(item: Instance, near: boolean)
@@ -89,72 +91,148 @@ local function measure()
 	usual = math.clamp(frames[math.ceil(#frames / 2)], RevealConfig.Usual, 1 / 20)
 end
 
--- Shows a few shapes in front of the camera, and waits until that is digested
-local function showBlock(holder: Folder, parts: { MeshPart }, from: number, number: number): number
-	local sky = Reveal.Sky(workspace.CurrentCamera.CFrame)
-	local wide = math.ceil(math.sqrt(number))
-	local copies: { MeshPart } = {}
-	for index = from, math.min(from + number - 1, #parts) do
-		local part = parts[index]:Clone()
-		part:ClearAllChildren()
-		local size = part.Size
-		local place = index - from
-		part.Size = size * RevealConfig.Size / math.max(size.X, size.Y, size.Z)
-		part.Anchored, part.CastShadow, part.Transparency = true, false, 0
-		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-		part.CFrame = sky * CFrame.new(place % wide - wide / 2, place // wide - wide / 2, -RevealConfig.Ahead)
-		part.Parent = holder
-		table.insert(copies, part)
-	end
-	local over = settle(RevealConfig.RestMost, 3)
-	for _, part in copies do
-		part:Destroy()
-	end
-	return over
+local covered = true
+local buildings: () -> number = function()
+	return 0
 end
 
--- Yields until every shape that stands in the world or belongs to the sets has been shown, or until os.clock() says `till`. The camera has to
--- look at Reveal.Sky meanwhile (LoadingController).
+-- The cover is gone: from now on nothing may be shown in front of the camera
+function Reveal.Uncover()
+	covered = false
+end
+
+-- Who knows how many buildings this player's town has
+function Reveal.CountWith(count: () -> number)
+	buildings = count
+end
+
+local holder: Folder? = nil
+
+-- Brings shapes into the world, a block in each frame: before the camera behind the cover, else out of sight under it
+local function show(parts: { MeshPart }, till: number)
+	local folder = holder
+	if folder == nil then
+		local new = Instance.new("Folder")
+		new.Name = "Warming"
+		new.Parent = workspace
+		holder, folder = new, new
+	end
+	local wide = math.ceil(math.sqrt(RevealConfig.Block))
+	for from = 1, #parts, RevealConfig.Block do
+		if os.clock() > till then
+			return
+		end
+		local view = workspace.CurrentCamera.CFrame
+		local middle = if covered
+			then Reveal.Sky(view) * CFrame.new(0, 0, -RevealConfig.Ahead)
+			else CFrame.new(view.Position - Vector3.yAxis * RevealConfig.Below)
+		local copies: { MeshPart } = {}
+		for index = from, math.min(from + RevealConfig.Block - 1, #parts) do
+			local part = parts[index]:Clone()
+			part:ClearAllChildren()
+			local size = part.Size
+			local place = index - from
+			part.Size = size * RevealConfig.Size / math.max(size.X, size.Y, size.Z)
+			part.Anchored, part.CastShadow, part.Transparency = true, false, 0
+			part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+			part.CFrame = middle * CFrame.new(place % wide - wide / 2, place // wide - wide / 2, 0)
+			part.Parent = folder
+			table.insert(copies, part)
+		end
+		local over = settle(RevealConfig.RestMost, 3)
+		shown += #copies
+		if RunService:IsStudio() then
+			print(string.format("[Pace] first look, %d together: %.0f ms", #copies, over * 1000))
+		end
+		task.delay(RevealConfig.Keep, function()
+			for _, part in copies do
+				part:Destroy()
+			end
+		end)
+	end
+end
+
+-- Yields until every shape that stands in the world or belongs to the sets has been shown, or until os.clock() says `till`.
+-- The camera has to look at Reveal.Sky meanwhile (LoadingController).
 function Reveal.Warm(till: number, sets: { string })
 	measure()
-	local holder = Instance.new("Folder")
-	holder.Name = "Warming"
-	holder.Parent = workspace
-	local known: { [string]: boolean } = {}
-	local count: { [number]: number } = {}
-	local cost: { [number]: number } = {}
-	local turn = 0
 	local since = os.clock()
 	while os.clock() < till and os.clock() - since < RevealConfig.Look do
-		local parts = unseen(sets, known)
-		toShow += #parts
-		local from = 1
-		while from <= #parts and os.clock() < till do
-			local number = RevealConfig.Blocks[turn % #RevealConfig.Blocks + 1]
-			turn += 1
-			cost[number] = (cost[number] or 0) + showBlock(holder, parts, from, number)
-			local done = math.min(number, #parts - from + 1)
-			count[number] = (count[number] or 0) + done
-			shown += done
-			from += number
-		end
+		local parts = unseen(sets)
 		if #parts > 0 then
+			toShow += #parts
+			show(parts, till)
 			since = os.clock()
 		end
 		task.wait(0.1)
 	end
-	holder:Destroy()
-	if RunService:IsStudio() then
-		for number, shapes in count do
-			print(
-				string.format(
-					"[Pace] first look, %d at a time: %d shapes, %.0f ms each",
-					number,
-					shapes,
-					cost[number] / shapes * 1000
-				)
-			)
+end
+
+-- Sets on their way in -------------------------------------------------------------------------------------------------
+
+type Coming = { Set: string, Folder: Folder }
+local coming: { Coming } = {}
+local last = 0 -- when the newest came
+local taking = false
+
+-- Whether it is worth a stutter to show all of a set before anybody needs it
+local function ahead(set: string): boolean
+	if string.match(set, "^Golem") then
+		return false -- the server puts them on, all at once
+	elseif string.match(set, "^City") and set ~= "CityPeople" then
+		return buildings() >= RevealConfig.TownFrom
+	end
+	return true
+end
+
+local function take()
+	while #coming > 0 do
+		local shapes = 0
+		for _, one in coming do
+			shapes += #one.Folder:GetChildren()
 		end
+		if shapes < RevealConfig.Block and os.clock() - last < RevealConfig.Gather then
+			task.wait()
+			continue
+		end
+		local now = coming
+		coming = {}
+		local parts: { MeshPart } = {}
+		for _, one in now do
+			for _, part in one.Folder:GetChildren() do
+				if part:IsA("MeshPart") then
+					local shape = `{one.Set}/{tostring(part.MeshSize)}`
+					if not known[shape] then
+						known[shape] = true
+						table.insert(parts, part)
+					end
+				end
+			end
+		end
+		toShow += #parts
+		local ok, problem = pcall(show, parts, math.huge)
+		if not ok then
+			warn(`[Reveal] {problem}`) -- they stutter when they are first seen, but they are there
+		end
+		for _, one in now do
+			Meshes.Open(one.Set)
+		end
+	end
+end
+
+function Reveal.Arrive(set: string, folder: Folder)
+	if not ahead(set) then
+		Meshes.Open(set)
+		return
+	end
+	table.insert(coming, { Set = set, Folder = folder })
+	last = os.clock()
+	if not taking then
+		taking = true
+		task.spawn(function()
+			take()
+			taking = false
+		end)
 	end
 end
 
@@ -218,9 +296,9 @@ local function rest()
 end
 
 local function fill(one: Pending)
-	local known = models[one.Key]
-	if known then
-		local copy = known:Clone()
+	local filled = models[one.Key]
+	if filled then
+		local copy = filled:Clone()
 		aim(one.Viewport, copy)
 		copy.Parent = one.Viewport
 		return

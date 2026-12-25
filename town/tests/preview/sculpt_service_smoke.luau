@@ -76,7 +76,7 @@ local any = setmetatable({}, {
 		return key
 	end,
 })
-local shared = { Config = modules, Meshes = modules.Meshes }
+local shared = { Config = modules, Meshes = modules.Meshes, Models = { HoldLand = function() end } }
 local warned = 0
 local service = luau.load(fs.readFile("src/server/Services/SculptService.luau"), {
 	debugName = "SculptService",

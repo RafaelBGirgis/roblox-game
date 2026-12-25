@@ -9,6 +9,7 @@
 -- A model never collides by itself: put plain invisible parts where something has to be solid.
 local RunService = game:GetService("RunService")
 
+local LoadingConfig = require(script.Parent.Config.LoadingConfig)
 local Meshes = require(script.Parent.Meshes)
 
 export type Data = {
@@ -104,6 +105,46 @@ local function exchange(set: string)
 	end
 end
 
+-- On Windows a mesh holds the picture up when it comes into the world for the first time. So the land's meshes come together,
+-- once all are made and the clients have had a moment to show each of them behind the cover (client/Town/Reveal).
+local land: { [string]: boolean } = {}
+local released = isClient
+
+local function release()
+	if released then
+		return
+	end
+	released = true
+	for set in land do
+		if Meshes.Find(set) then
+			exchange(set)
+		end
+	end
+	Meshes.SetPlaced()
+end
+
+local function landMade()
+	for set in land do
+		if Meshes.Find(set) == nil then
+			return
+		end
+	end
+	task.delay(LoadingConfig.HeadStart, release)
+end
+
+-- For SculptService, when it starts to make them
+function Models.HoldLand()
+	for _, sets in { LoadingConfig.Sets, LoadingConfig.Far } do
+		for _, set in sets do
+			land[set] = true
+		end
+	end
+	for set in table.clone(land) do
+		Meshes.When(set, landMade)
+	end
+	task.delay(LoadingConfig.HoldMost, release)
+end
+
 local function wait(one: Waiting)
 	local queue = queues[one.Set]
 	if queue then
@@ -112,7 +153,9 @@ local function wait(one: Waiting)
 	end
 	queues[one.Set] = { one }
 	Meshes.When(one.Set, function()
-		exchange(one.Set)
+		if released or not land[one.Set] then
+			exchange(one.Set)
+		end
 	end)
 	task.delay(PATIENCE, function()
 		for _, late in queues[one.Set] or {} do

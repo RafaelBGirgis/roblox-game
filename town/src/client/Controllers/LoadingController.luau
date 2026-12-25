@@ -59,6 +59,10 @@ end
 
 function LoadingController.Init(_, loaded: { [string]: any })
 	controllers = loaded
+	Reveal.CountWith(function(): number
+		local state = controllers.TownStore.Mine()
+		return if state and state.Buildings then #state.Buildings else 0
+	end)
 	local gui: ScreenGui = Kit.new("ScreenGui", {
 		Name = "Loading",
 		DisplayOrder = ORDER,
@@ -154,7 +158,7 @@ function LoadingController.Start()
 			stage == 0
 			and mine == mineOf
 			and (near == #LoadingConfig.Sets or passed > LoadingConfig.MostForWorld)
-			and (far == #LoadingConfig.Far or passed > LoadingConfig.MostForFar)
+			and ((far == #LoadingConfig.Far and Meshes.Placed()) or passed > LoadingConfig.MostForFar)
 		then
 			stage = 1
 			task.spawn(function()
@@ -167,6 +171,7 @@ function LoadingController.Start()
 		end
 		task.wait(LOOK_EVERY)
 	end
+	Reveal.Uncover()
 	lookBack()
 	Reveal.Settle(LoadingConfig.Calm)
 	LoadingController.Open = false

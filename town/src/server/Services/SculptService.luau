@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 
 local MeshConfig = require(ReplicatedStorage.Shared.Config.MeshConfig)
 local Meshes = require(ReplicatedStorage.Shared.Meshes)
+local Models = require(ReplicatedStorage.Shared.Models)
 local Sculpture = require(script.Parent.Parent.Sculpture)
 
 local SculptService = { Priority = 15 }
@@ -173,6 +174,7 @@ function SculptService:Init()
 end
 
 function SculptService:Start()
+	Models.HoldLand()
 	local sets: { string } = {}
 	for set, config in MeshConfig.Sets do
 		if not config.Lazy then

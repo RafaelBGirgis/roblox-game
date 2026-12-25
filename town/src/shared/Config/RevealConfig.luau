@@ -2,9 +2,14 @@
 -- How shapes from Blender come into the picture for the first time (client/Town/Reveal). On Windows that holds the picture up,
 -- 16 ms and more for each (measured in Studio on Rafael's PC), and never again.
 return table.freeze({
-	-- Behind the cover: so many in one frame, by turns, then a rest until the frames are as quick as before, or for RestMost
-	-- seconds. The log tells which number is the cheapest for each shape ("[Pace] first look").
-	Blocks = { 6, 24, 60 },
+	-- So many in one frame, then a rest until the frames are as quick as before, or for RestMost seconds
+	Block = 60,
+	-- Sets that arrive are shown together: once there are Block shapes, or when nothing more has come for Gather seconds
+	Gather = 0.4,
+	Below = 60, -- studs under the camera, where they come into the world once the cover is gone
+	Keep = 30, -- seconds until those copies are removed
+	-- City sets are many and a new town needs few of them: shown ahead only in a town with so many buildings
+	TownFrom = 12,
 	RestMost = 1.5,
 	Quick = 1.5, -- times the usual frame: quick again
 	Usual = 1 / 60, -- seconds of a frame at best; measured first, over so many frames
