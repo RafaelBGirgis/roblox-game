@@ -39,7 +39,7 @@ end
 
 -- A frame at `at` on the ground that looks along `way`
 local function onGround(at: Vector3, way: Vector3, lift: number): CFrame
-	local foot = Vector3.new(at.X, Land.HeightAt(at.X, at.Z) + lift, at.Z)
+	local foot = Vector3.new(at.X, Land.StandAt(at.X, at.Z) + lift, at.Z)
 	return CFrame.lookAt(foot, foot + unit(flat(way), Vector3.zAxis))
 end
 
@@ -176,7 +176,7 @@ local Whirl: LifeConfig.Kind = {
 		end
 		at = approach(at, Vector3.new(goal.X, at.Y, goal.Z), WHIRL_SPEED * dt)
 		memory.At = at
-		local foot = Vector3.new(at.X, Land.HeightAt(at.X, at.Z) + middle("DustWhirl", 1), at.Z)
+		local foot = Vector3.new(at.X, Land.StandAt(at.X, at.Z) + middle("DustWhirl", 1), at.Z)
 		return CFrame.new(foot) * CFrame.Angles(0, state.Clock * 5, 0)
 	end,
 }

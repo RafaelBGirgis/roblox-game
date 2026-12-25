@@ -205,7 +205,9 @@ local function step(_folder: Folder, share: number, clock: number, golem: Vector
 		local x = golem.X + WIND.X * along + ACROSS.X * side
 		local z = golem.Z + WIND.Z * along + ACROSS.Z * side
 		if frame >= thing.Next or frame <= 1 then
-			thing.Ground = math.max(Land.HeightAt(x, z), WATER)
+			-- What tumbles along bounces on the grass; what flies counts from the land's own height
+			local tumbles = kind == "Leaf" or kind == "Hat" or kind == "Great"
+			thing.Ground = math.max(if tumbles then Land.StandAt(x, z) else Land.HeightAt(x, z), WATER)
 			thing.Next = frame + LOOK
 		end
 		-- Fades where the ring closes, far before and far behind, and at its sides

@@ -32,7 +32,7 @@ local SKINS = { rgb(240, 200, 160), rgb(200, 150, 110), rgb(150, 104, 76), rgb(2
 -- The frame on the ground at (x, z) of the hamlet, turned like the hamlet and then by `turn`.
 local function spot(site: Site, x: number, z: number, turn: number?): CFrame
 	local at = site.Base * Vector3.new(x, 0, z)
-	local ground = Vector3.new(at.X, Land.HeightAt(at.X, at.Z), at.Z)
+	local ground = Vector3.new(at.X, Land.StandAt(at.X, at.Z), at.Z)
 	return CFrame.new(ground) * site.Base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 

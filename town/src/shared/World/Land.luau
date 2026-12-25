@@ -4,9 +4,10 @@
 -- Pure numbers, the same on server, clients and in tests. The ground itself is Terrain, written by World/Ground.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Config = ReplicatedStorage:WaitForChild("Shared").Config
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = Shared.Config
 local DiscoveryConfig = require(Config.DiscoveryConfig)
-local HamletRules = require(ReplicatedStorage.Shared.HamletRules)
+local HamletRules = require(Shared.HamletRules)
 local RegionConfig = require(Config.RegionConfig)
 local WorldConfig = require(Config.WorldConfig)
 
@@ -32,6 +33,7 @@ type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, O
 
 local SEED = RegionConfig.Seed
 local LEVEL: number = WorldConfig.WaterLevel
+local LIFT: number = WorldConfig.TerrainLift
 local BED = -44 -- of the sea
 local BUCKET = 128
 local HAMLET_EDGE = 6 -- a voxel and the length of the blades
@@ -307,6 +309,13 @@ function Land.HeightAt(x: number, z: number): number
 		end
 	end
 	return height
+end
+
+-- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
+-- HeightAt is what World/Ground asks for, and Terrain shows it higher, see WorldConfig.TerrainLift. Not for water, for
+-- what flies, or for the terrain, the map and the server's things, which all count from HeightAt.
+function Land.StandAt(x: number, z: number): number
+	return Land.HeightAt(x, z) + LIFT
 end
 
 function Land.RegionAt(x: number, z: number): RegionId?

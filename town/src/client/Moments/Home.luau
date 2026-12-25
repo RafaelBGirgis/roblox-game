@@ -76,6 +76,7 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
 	local show: Show = { Kites = {}, Dragon = {}, Play = play, Clock = 0, NextSound = 0 }
 	for index, row in KITES do
 		local x, z, wide = row[1] :: number, row[2] :: number, row[4] :: number
+		-- The string's end is in the ground, so Land.HeightAt will do
 		local peg = Vector3.new(x, Land.HeightAt(x, z), z)
 		local kite: Kite = {
 			Peg = peg,

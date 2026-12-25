@@ -44,7 +44,7 @@ local function body(name: string): Model
 end
 
 local function onGround(x: number, z: number): Vector3
-	return Vector3.new(x, Land.HeightAt(x, z), z)
+	return Vector3.new(x, Land.StandAt(x, z), z)
 end
 
 local function flat(vector: Vector3): Vector3

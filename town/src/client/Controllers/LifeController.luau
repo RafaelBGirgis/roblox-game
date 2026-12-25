@@ -317,7 +317,7 @@ local function findHome(lives: Lives, ix: number, iz: number): Vector3 | boolean
 		if water ~= nil or Land.SlopeAt(x, z) > LifeConfig.MaxSlope then
 			return false
 		end
-		return Vector3.new(x, height, z)
+		return Vector3.new(x, Land.StandAt(x, z), z)
 	elseif where == "Water" then
 		if water == nil or not Land.IsInside(x, z) then
 			return false

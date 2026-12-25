@@ -57,7 +57,7 @@ end
 
 -- Land or water, whichever is on top
 local function floorAt(x: number, z: number): (number, boolean)
-	local ground = Land.HeightAt(x, z)
+	local ground = Land.StandAt(x, z)
 	return math.max(ground, SURFACE), ground < SURFACE
 end
 

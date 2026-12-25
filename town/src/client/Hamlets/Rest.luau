@@ -39,7 +39,7 @@ end
 local function ground(base: CFrame, dx: number, dz: number, turn: number?): CFrame
 	local at = base * v3(dx, 0, dz)
 	local spin = (base - base.Position) * CFrame.Angles(0, turn or 0, 0)
-	return spin + v3(at.X, Land.HeightAt(at.X, at.Z), at.Z)
+	return spin + v3(at.X, Land.StandAt(at.X, at.Z), at.Z)
 end
 
 -- Looks from (dx, dz) to the hamlet's middle

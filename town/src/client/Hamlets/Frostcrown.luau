@@ -35,7 +35,7 @@ end
 -- A frame on the ground, `x` to the side and `z` behind the hamlet's middle, turned by `turn`.
 local function spot(base: CFrame, x: number, z: number, turn: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
-	return CFrame.new(at.X, Land.HeightAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
+	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
 end
 
 -- A round hut under a knitted hat with snow and a bobble on it, warm windows at its sides and one in front that is lit at

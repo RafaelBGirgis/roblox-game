@@ -160,7 +160,7 @@ for _, region in regions do
 	end
 	local hamlet = HamletConfig.Hamlets[region]
 	local base = HamletKit.Base(region)
-	if base == nil or math.abs(base.Position.Y - Land.HeightAt(hamlet.X, hamlet.Z)) > 0.01 then
+	if base == nil or math.abs(base.Position.Y - Land.StandAt(hamlet.X, hamlet.Z)) > 0.01 then
 		fail(`{region}: no base on the ground`)
 		continue
 	end

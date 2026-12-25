@@ -34,7 +34,7 @@ end
 local function on(base: CFrame, x: number, z: number, turn: number?): CFrame
 	local at = base * Vector3.new(x, 0, z)
 	local flat = (base - base.Position) * CFrame.Angles(0, turn or 0, 0)
-	return CFrame.new(at.X, Land.HeightAt(at.X, at.Z), at.Z) * flat
+	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * flat
 end
 
 -- Turned so that its front looks at the middle of the square.

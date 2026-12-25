@@ -110,6 +110,7 @@ local function footOf(index: number): Vector3
 			break
 		end
 	end
+	-- Not Land.StandAt: a pipe reaches down into the rock, on a slope too
 	return Vector3.new(at.X, Land.HeightAt(at.X, at.Z), at.Z)
 end
 
@@ -171,7 +172,7 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	-- The conductor: on a rock before the middle pipes, ankle high, with a baton as long as he is
 	local a, b = state.Pipes[4].Foot, state.Pipes[5].Foot
 	local spot = (a + b) / 2 + (MIDDLE - (a + b) / 2) * Vector3.new(1, 0, 1) * 0.24
-	local rock = Vector3.new(spot.X, Land.HeightAt(spot.X, spot.Z), spot.Z)
+	local rock = Vector3.new(spot.X, Land.StandAt(spot.X, spot.Z), spot.Z)
 	local stone = Models.Data("WorldNature", "Rock").Size
 	Models.Place(
 		folder,
