@@ -118,6 +118,7 @@ local sent: { number } = {} -- times of the last Build calls
 local pointer: Pointer? = nil
 local fingers: { [InputObject]: boolean } = {}
 local pinching = false -- until every finger is up
+local settled: Vector2? = nil -- where the mouse was when a thing was built; the next one waits until it moves on
 local cursor: number? = nil -- the cell under the mouse, the stick's cursor, or where a thing was last pointed at
 local holding = false -- a key paints
 local heldKeys: { [Enum.KeyCode]: Vector2 } = {} -- that move the view
@@ -789,7 +790,8 @@ local function build(found: Verdict)
 	})
 	play("Place")
 	Feel.Buzz("Place")
-	cursor = if isTouch() then nil else cursor
+	-- The next one shows on a free spot, not on the one that was just built
+	settled, hover, cursor = hover, nil, nil
 	-- Homes and small things come in rows; of the others one is usually what was wanted
 	local state = future()
 	local again = CityConfig[kind].Group == "Homes" or CityConfig[kind].Group == "Small"
@@ -2247,6 +2249,11 @@ local function pointerMoved(input: InputObject, processed: boolean)
 		end
 	elseif mouse and Screen.Input() == "Keys" and not holding and measure() then
 		-- The ring, or the thing in hand, follows the mouse; over a panel it stays where it was
+		local rest = settled
+		if rest and (layoutPoint(input) - rest).Magnitude <= UiConfig.StrokeWander then
+			return
+		end
+		settled = nil
 		hover = if processed then nil else layoutPoint(input)
 		if not processed then
 			if held then

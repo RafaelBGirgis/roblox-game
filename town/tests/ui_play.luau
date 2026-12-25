@@ -893,6 +893,10 @@ local function play()
 		same(type(built[3]), "number", "with a plot")
 		local fits = Grid.Fits(kingdom, built[2], built[1], built[3], built[4])
 		check(fits, "that fits")
+		-- The next house waits on a free spot, not in red on the one just built
+		frames(3)
+		key("Return")
+		check(last("Build")[3] ~= built[3], "the next one goes beside it")
 	end
 	key("Backspace")
 	City.GoOutside()
