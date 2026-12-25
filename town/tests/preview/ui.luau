@@ -651,6 +651,26 @@ do
 	shot("found_icons", box, w, h, "walk")
 end
 
+-- The page of the town book about cliff villages, as somebody sees it who opened it on a phone
+for name, size in { cliffs_upright = Vector2.new(390, 844), cliffs_wide = Vector2.new(844, 390) } do
+	local BookView = ui("BookView")
+	local state = States.New()
+	state.MostPeople, state.Goods.Wood, state.Goods.Stone = 60, 32, 90
+	state.Mass = { LeftArm = 5, RightArm = 1, Belly = 4 }
+	state.Cliffs = { LeftArm = { "Homes", "Homes", "Garden" }, RightArm = { "Quarry" } }
+	local box = root(size.X, size.Y)
+	local view = BookView.new(box, nothing)
+	view.Set(
+		BookView.Read(state, function()
+			return 0
+		end),
+		{ Cliffs = { Page = true } } -- it opens where something is new
+	)
+	view.Apply(CityLayout.Hud(size.X, size.Y, true, false))
+	view.SetOpen(true)
+	shot(name, box, size.X, size.Y, "walk")
+end
+
 local out = process.args[1] or "/tmp/city_ui.json"
 fs.writeFile(out, serde.encode("json", shots))
 print(`{#shots} screens in {out}`)

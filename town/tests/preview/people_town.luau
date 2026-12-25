@@ -32,6 +32,7 @@ function Sample.Empty(id)
 		Castle = { Rank = 0, Walls = 0, Moat = 0 },
 		Power = {},
 		Mass = {},
+		Cliffs = {},
 		Expeditions = {},
 		Tier = 1,
 		Culture = {},
