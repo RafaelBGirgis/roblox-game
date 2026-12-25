@@ -4482,6 +4482,7 @@ function Act.welcome()
 end
 
 function CityController:Start()
+	Act.eye.SetTown(mine)
 	ContextActionService:BindActionAtPriority(WAY_ACTION, Act.onKey, false, OVER_ROBLOX, Enum.KeyCode.I, Enum.KeyCode.B)
 	local welcomed = false
 	-- Also after building mode was closed: the last stroke still has to get there
@@ -4494,7 +4495,11 @@ function CityController:Start()
 	controllers.TownStore.Changed:Connect(function(townId: number, state: State, patch: { [string]: any }?)
 		if townId ~= player.UserId then
 			return
-		elseif not welcomed then
+		end
+		if patch == nil or patch.Buildings or patch.Removed then
+			Act.eye.TownChanged()
+		end
+		if not welcomed then
 			welcomed = true
 			task.spawn(Act.welcome)
 		end

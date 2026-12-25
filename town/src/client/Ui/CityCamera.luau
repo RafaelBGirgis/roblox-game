@@ -145,10 +145,20 @@ function CityCamera.SetScale(scale: number)
 	layoutScale = scale
 end
 
--- Whose roofs the eye stays over.
+-- Whose roofs the eye stays over, and whose houses stay under the pointer while it zooms.
 function CityCamera.SetTown(state: (() -> State?)?)
 	town = state
 	roofsOf = nil
+end
+
+-- Its houses changed: patches change the list itself, so the list alone doesn't tell.
+function CityCamera.TownChanged()
+	roofsOf = nil
+end
+
+-- How high a house stands at a place of the open district, in body units; 0 without one.
+function CityCamera.RoofAt(x: number, z: number): number
+	return if orbit then roofAt(orbit.Id, x, z) else 0
 end
 
 -- `finger`: a finger points, which needs bigger cells than a mouse; the view comes nearer once, as it takes something up
