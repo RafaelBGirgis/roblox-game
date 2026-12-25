@@ -17,8 +17,8 @@ local Rest: { Types.Deed } = {
 			{ Kind = "Reach", Text = "Touch the runners' stone", X = 120, Z = 1340, Radius = 30 },
 			-- The round goes north, over open ground: west and south of the stone lie sleepers that a big golem
 			-- cannot pass in a straight line. The times are about twice what a golem at scale 4 needs.
-			{ Kind = "Reach", Text = "Run to the first waymark!", X = 220, Z = 1160, Radius = 30, Within = 11 },
-			{ Kind = "Reach", Text = "On to the second waymark!", X = 80, Z = 1060, Radius = 30, Within = 10 },
+			{ Kind = "Reach", Text = "Run to the first waymark!", X = 190, Z = 1160, Radius = 30, Within = 11 },
+			{ Kind = "Reach", Text = "On to the second waymark!", X = 95, Z = 1020, Radius = 30, Within = 10 },
 			{ Kind = "Reach", Text = "The third, across the hill!", X = 320, Z = 1020, Radius = 30, Within = 12 },
 			{ Kind = "Reach", Text = "Back down to the stone!", X = 120, Z = 1340, Radius = 30, Within = 18 },
 			{ Kind = "Stand", Text = "Stand still and get your breath", X = 120, Z = 1340, Radius = 30, Seconds = 4 },

@@ -54,7 +54,8 @@ local FIND_HINTS = { "The guardian has it.", "A riddle of this level.", "Behind 
 local REWARD_WORDS: { [string]: string } =
 	{ Health = "health", Fist = "fist", Pick = "pick", Bag = "bag", Heal = "healing" }
 local SPEECH_SECONDS = 6
-local MARKS: { [string]: Color3 } = { Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey }
+local MARKS: { [string]: Color3 } =
+	{ Lift = Theme.Leaf, Shaft = Theme.Sky, Stash = Theme.Honey, Guardian = Theme.Berry }
 local MOODS =
 	{ "Quiet", "Quiet", "Restless", "Restless", "Dangerous", "Dangerous", "Very dangerous", "Get out!", "Get out!" }
 
@@ -884,7 +885,8 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Lamp.BackgroundTransparency = if can == "Locked" then 0.75 else 0
 			stop.Name.TextColor3 = if can == "Locked" then Theme.InkSoft else Theme.Ink
 			if can == "Locked" then
-				stop.Text.Text = `Find the shaft on level {level - 1}.`
+				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
+				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
 			elseif can == "Here" then
 				stop.Text.Text = "You are here."
 			elseif can == "Camp" then
@@ -1236,7 +1238,9 @@ function DeepView.new(root: Frame, actions: Actions)
 	function view.State(new: DeepPlace.State)
 		state = new
 		local share = new.Health / math.max(1, new.MaxHealth)
-		healthText.Text = `{math.ceil(new.Health)}/{math.floor(new.MaxHealth + 0.5)}`
+		-- Never above the most: 220.00000000000003 would be shown as 221/220
+		local most = math.floor(new.MaxHealth + 0.5)
+		healthText.Text = `{math.min(most, math.ceil(new.Health))}/{most}`
 		healthBar.Set(share, if share > 0.6 then Theme.Leaf elseif share > 0.3 then Theme.Honey else Theme.Berry)
 		healthText.TextColor3 = if share <= 0.3 then Theme.Berry else Theme.Ink
 		drawBag(new)

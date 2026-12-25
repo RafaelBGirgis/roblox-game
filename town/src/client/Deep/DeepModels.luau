@@ -438,6 +438,11 @@ function DeepModels.Lift(radius: number, top: number, shaft: boolean, quality: Q
 		local cold = Color3.fromRGB(120, 210, 255)
 		table.insert(list, drum(0, 0.3, -22, 9.4, 0.5, shade(IRON, 0.1)))
 		table.insert(list, drum(0, 0.45, -22, 7.8, 0.5, Color3.fromRGB(8, 8, 14)))
+		-- The bars over it while its guardian keeps it shut
+		for index = -2, 2 do
+			table.insert(list, box(index * 3.6, 1.3, -22, 1.2, 1.2, 19, IRON, { Role = "Bars" }))
+		end
+		table.insert(list, box(0, 2, -22, 19, 1, 2.4, shade(IRON, -0.2), { Role = "Bars" }))
 		-- An arrow that points down into it
 		table.insert(list, box(0, 17, -22, 2.4, 7, 1.4, cold, { Neon = true, Role = "Arrow" }))
 		table.insert(list, box(-2, 13, -22, 2.4, 7, 1.4, cold, { Neon = true, Role = "Arrow", Turn = rad(0, 0, 45) }))

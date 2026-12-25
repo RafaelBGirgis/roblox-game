@@ -37,6 +37,7 @@ LUNE_RUNS = [
     ("map_ui", ""),
     ("life_run", ""),
     ("deeds_run", ""),
+    ("detail_run", ""),
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),
