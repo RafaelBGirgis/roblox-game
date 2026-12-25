@@ -462,7 +462,7 @@ for _, way in GridConfig.Ways do
 	local a = rest[Grid.Of(way.A).BodyPart] * Grid.Place(way.A, Grid.Cell(way.A, way.ColumnA, way.RowA))
 	local b = rest[Grid.Of(way.B).BodyPart] * Grid.Place(way.B, Grid.Cell(way.B, way.ColumnB, way.RowB))
 	local far = (a - b).Magnitude
-	check(`way {way.A} to {way.B}`, far < 1.5, string.format("%.2f body units", far))
+	check(`way {way.A} to {way.B}`, far < 2.1, string.format("%.2f body units", far))
 end
 
 -- Places in the world -----------------------------------------------------------------------------------------------

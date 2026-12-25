@@ -75,6 +75,16 @@ local function joint(part: string, parent: string, name: string, c0: Vector3, c1
 	return { Part = part, Parent = parent, Name = name, C0 = c0, C1 = c1, Size = size }
 end
 
+-- How a golem's joints lie beside those of Roblox's own body, by joint and written for the right side: the head low and
+-- forward between the shoulders, long arms well away from the body, the legs a little apart. Golem.Hunch moves a player's
+-- joints there; art/golem/sculpt.py has the same numbers.
+local HUNCH: { [string]: Vector3 } = {
+	Neck = v(0, -0.2, -0.5),
+	Shoulder = v(0.28, 0, 0),
+	Elbow = v(0, -0.24, 0),
+	Hip = v(0.12, 0, 0),
+}
+
 -- Roblox's own block body
 local JOINTS: { Joint } = {
 	joint("LowerTorso", "Root", "Root", v(0, -1, 0), v(0, -0.2, 0), v(2, 0.4, 1)),
@@ -114,6 +124,16 @@ for _, side in { { "Left", -1 }, { "Right", 1 } } do
 		JOINTS,
 		joint(name .. "Foot", name .. "LowerLeg", name .. "Ankle", v(0, -0.547, 0), v(0, 0.102, 0), v(1, 0.3, 1))
 	)
+end
+
+local Hunched: { [string]: Vector3 } = {} -- by the full name of the joint
+for _, one in JOINTS do
+	local side = if one.Name:sub(1, 4) == "Left" then "Left" elseif one.Name:sub(1, 5) == "Right" then "Right" else ""
+	local shift = HUNCH[one.Name:sub(#side + 1)]
+	if shift then
+		Hunched[one.Name] = if side == "Left" then v(-shift.X, shift.Y, shift.Z) else shift
+		one.C0 += Hunched[one.Name]
+	end
 end
 
 local UPRIGHT = v(0, 0, 90) -- stands a cylinder up
@@ -219,9 +239,9 @@ end
 -- The hollow chest, its doors and the heart: the same for every golem. The doors are only there when they are shut: they
 -- grow over the opening from its rim, and draw back into it (Golem.SetDoors).
 local CHEST: { Stone } = {
-	stone("UpperTorso", "Dark", v(0, -0.15, 0.415), v(2.1, 1.96, 0.17), { Name = "Back", Far = true }),
+	stone("UpperTorso", "Dark", v(0, -0.17, 0.415), v(2.1, 1.92, 0.17), { Name = "Back", Far = true }),
 	stone("UpperTorso", "Dark", v(1.01, -0.16, -0.22), v(0.18, 1.96, 1.46), { Name = "Wall", Pair = true, Far = true }),
-	stone("UpperTorso", "Dark", v(0, 0.84, -0.24), v(2.2, 0.16, 1.48), { Name = "Roof", Far = true }),
+	stone("UpperTorso", "Dark", v(0, 0.78, -0.24), v(2.2, 0.04, 1.48), { Name = "Roof", Far = true }),
 	stone("UpperTorso", "Dark", v(0, -1.15, -0.24), v(2.12, 0.1, 1.48), { Name = "Floor", Far = true }),
 	stone(
 		"UpperTorso",
@@ -298,8 +318,8 @@ local function core(mat: Paint?, seam: Paint?, round: boolean?): { Stone }
 		add(
 			"UpperTorso",
 			"Stone",
-			v(1.58, 0.9, -0.1),
-			v(0.26, 1.62, 1.62),
+			v(1.58, 1.075, -0.1),
+			v(0.61, 1.62, 1.62),
 			"Cap",
 			{ Shape = "Cylinder", Turn = UPRIGHT, Far = true }
 		)
@@ -327,14 +347,14 @@ local function core(mat: Paint?, seam: Paint?, round: boolean?): { Stone }
 			add(
 				"UpperTorso",
 				mat,
-				v(1.58, 1.027, -0.1),
+				v(1.58, 1.377, -0.1),
 				v(0.014, 1.72, 1.72),
 				"Mat",
 				{ Shape = "Cylinder", Turn = UPRIGHT }
 			)
 		end
 	else
-		add("UpperTorso", "Stone", v(1.61, 0.9, -0.175), v(1.28, 0.26, 1.55), "Cap", { Shade = 0.04, Far = true })
+		add("UpperTorso", "Stone", v(1.61, 1.075, -0.175), v(1.28, 0.61, 1.55), "Cap", { Shade = 0.04, Far = true })
 		add("UpperTorso", "Stone", v(2.435, 0.715, -0.15), v(1.5, 0.63, 0.37), "Slope", {
 			Shape = "Wedge",
 			Turn = OUTWARD,
@@ -350,7 +370,7 @@ local function core(mat: Paint?, seam: Paint?, round: boolean?): { Stone }
 		add("RightUpperArm", "Stone", v(0.3, 0.436, 0), v(0.96, 0.41, 0.7), "Shoulder", { Shade = 0.05, Far = true })
 		add("RightUpperArm", "Stone", v(0.3, 0.011, 0), v(1.06, 0.56, 1.0), "Arm", { Shade = -0.09, Far = true })
 		if mat then
-			add("UpperTorso", mat, v(1.6, 1.027, -0.17), v(1.36, 0.014, 1.64), "Mat", {})
+			add("UpperTorso", mat, v(1.6, 1.377, -0.17), v(1.36, 0.014, 1.64), "Mat", {})
 		end
 	end
 	if seam then
@@ -386,7 +406,8 @@ local FACE: { Stone } = {
 }
 
 local GolemShape = {
-	Joints = JOINTS,
+	Joints = JOINTS, -- hunched already
+	Hunch = Hunched,
 	RootHeight = 3, -- soles to the middle of the HumanoidRootPart
 	-- For bodies with one part per limb (rivals): that part stands for these three
 	Limbs = {
@@ -427,18 +448,23 @@ local GolemShape = {
 			Turn = v(45, 0, 35.3),
 			Far = true,
 		}),
-		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.26, 0.22, 0.2), {
+		stone("Head", "Glow", v(0.32, 0.11, -0.98), v(0.26, 0.22, 0.2), {
 			Name = "Eye",
 			Pair = true,
 			Shape = "Blob",
 			Far = true,
 		}),
-		stone("Head", "Dark", v(0.36, 0.32, -0.88), v(0.44, 0.05, 0.08), { Name = "Lid", Pair = true }),
+		-- Lids of the same stone, round like the eyes they close over
+		stone("Head", "Stone", v(0.32, 0.28, -1.03), v(0.46, 0.05, 0.26), {
+			Name = "Lid",
+			Pair = true,
+			Shape = "Blob",
+		}),
 	} :: { Stone },
 	SculptedLid = {
-		Open = v(0.36, 0.32, -0.88),
-		Shut = v(0.36, 0.15, -0.88),
-		Size = v(0.44, 0.05, 0.08),
+		Open = v(0.32, 0.28, -1.03),
+		Shut = v(0.32, 0.11, -1.03),
+		Size = v(0.46, 0.05, 0.26),
 		ShutHeight = 0.36,
 	},
 	SculptedOpens = v(0, -0.18, -1.1), -- the chest's stones make way from here on, the nearest first
@@ -484,8 +510,8 @@ KINDS.Fieldstone = list(
 		}),
 		-- The head: a block right through, a jaw under it, and what is carved or laid on them
 		stone("Head", "Stone", v(0, 0.1, 0.02), v(1.3, 1.0, 1.16), { Name = "Skull", Shade = -0.03, Far = true }),
-		stone("Head", "Stone", v(0, -0.42, -0.06), v(1.44, 0.4, 1.22), { Name = "Jaw", Shade = 0.03, Far = true }),
-		stone("Head", "Stone", v(0.63, 0.13, 0.06), v(0.22, 0.8, 0.98), {
+		stone("Head", "Stone", v(0, -0.32, -0.06), v(1.44, 0.18, 1.22), { Name = "Jaw", Shade = 0.03, Far = true }),
+		stone("Head", "Stone", v(0.61, 0.13, 0.06), v(0.22, 0.8, 0.98), {
 			Name = "Temple",
 			Pair = true,
 			Rough = true,
@@ -577,7 +603,7 @@ end
 KINDS.Clay = list(core("Accent", nil, true), {
 	thrown("Head", "Stone", v(0, 0.08, 0.02), 1.0, 1.3, { Name = "Skull", Far = true }),
 	thrown("Head", "Accent", v(0, 0.57, 0.02), 0.14, 1.44, { Name = "Rim", Far = true }),
-	thrown("Head", "Stone", v(0, -0.41, -0.02), 0.42, 1.46, { Name = "Jaw", Shade = -0.05, Far = true }),
+	thrown("Head", "Stone", v(0, -0.32, -0.02), 0.18, 1.46, { Name = "Jaw", Shade = -0.05, Far = true }),
 	stone("Head", "Dark", v(0.36, 0.34, -0.63), v(0.52, 0.15, 0.15), {
 		Name = "Brow",
 		Pair = true,
@@ -722,7 +748,7 @@ KINDS.Slate = list(
 			v(1.42, 0.22, 1.26),
 			{ Name = "Jaw", Turn = v(0, 0, 2), Shade = 0.06, Far = true }
 		),
-		stone("Head", "Dark", v(0, -0.5, -0.04), v(1.3, 0.22, 1.2), { Turn = v(0, 0, -2), Shade = 0.1, Far = true }),
+		stone("Head", "Dark", v(0, -0.37, -0.04), v(1.3, 0.1, 1.2), { Turn = v(0, 0, -2), Shade = 0.1, Far = true }),
 		stone(
 			"Head",
 			"Dark",
@@ -798,7 +824,7 @@ KINDS.Ember = list(core(nil, "Glow"), {
 	),
 	stone("Head", "Stone", v(0, 0.2, 0.02), v(1.28, 0.8, 1.16), { Name = "Skull", Far = true }),
 	stone("Head", "Glow", v(0, -0.2, -0.02), v(1.34, 0.08, 1.2), { Name = "Crack" }),
-	stone("Head", "Stone", v(0, -0.42, -0.06), v(1.44, 0.4, 1.24), { Name = "Jaw", Shade = 0.06, Far = true }),
+	stone("Head", "Stone", v(0, -0.32, -0.06), v(1.44, 0.18, 1.24), { Name = "Jaw", Shade = 0.06, Far = true }),
 	stone(
 		"Head",
 		"Dark",
@@ -897,7 +923,7 @@ KINDS.Crystal = list(
 		stone("UpperTorso", "Spot", v(0.58, 1.0, -1.16), v(0.18, 0.4, 0.18), { Pick = 3, Turn = v(-24, 45, -20) }),
 		stone("UpperTorso", "Spot", v(0.4, 0.98, -1.18), v(0.13, 0.3, 0.13), { Pick = 3, Turn = v(-30, 45, 10) }),
 		stone("Head", "Stone", v(0, 0.1, 0.02), v(1.28, 1.0, 1.16), { Name = "Skull", Far = true }),
-		stone("Head", "Stone", v(0, -0.42, -0.06), v(1.42, 0.4, 1.24), { Name = "Jaw", Shade = 0.12, Far = true }),
+		stone("Head", "Stone", v(0, -0.32, -0.06), v(1.42, 0.18, 1.24), { Name = "Jaw", Shade = 0.12, Far = true }),
 		stone(
 			"Head",
 			"Dark",
