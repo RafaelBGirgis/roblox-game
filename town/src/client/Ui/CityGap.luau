@@ -112,6 +112,7 @@ local function search(state: State): Search
 		for column = heart.Left, heart.Right do
 			local node = first[heart.Grid] + Grid.Cell(heart.Grid, column, row)
 			cost[node] = 0
+			missing[node] = false -- where every way ends: nothing has to be laid there, although it is no road
 			table.insert(lists[1], node)
 		end
 	end

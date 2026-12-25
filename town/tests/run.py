@@ -59,6 +59,7 @@ LUNE_RUNS = [
     ("phone_limits", ""),
     ("ui_carve", ""),
     ("ui_floors", ""),
+    ("road_gap", ""),
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("ui_orbit", "cavern"),
