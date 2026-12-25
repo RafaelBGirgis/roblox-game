@@ -48,3 +48,27 @@ Only caverns (`GridConfig.Caverns`). Goes over "Digging" in CAVERNS.md where the
 - Rules (Carve, CarveConfig, Digging, sim, saves, bots) and drawing (CavernLand, Inside.Solids): this thread.
 - Brush, Raise button, reasons in the building card, the grid shown on the floor where a building fits: "Make city planning
   work well", against this file.
+
+## The API of `Shared/Carve`, as built
+
+Pure, for server and client. `id` is a cavern (`Carve.Is(id)`). A nook is a number from 1, along X, then the next row. Places `x, y` are
+cells from the grid's corner (x right, y to the back; the first cell is 0..1). `rock` is the string of the rock field.
+
+- **Read the rock with `Carve.Rock(id, land)`**, never `land.Rock` alone: it is made from `Cells` where there is none, unpacked where it
+  was sent packed, and put right where `Cells` was changed by hand or ahead of the server (the cells win). Free to ask again.
+- Nooks: `Shape(id): { Columns, Rows, Count }`, `Nook(id, column, row)`, `At(id, nook): (column, row)`, `IsNook(id, nook)`,
+  `Middle(id, nook): (x, y)`, `NookAt(id, x, y): nook?`, `CellOf(id, nook)`, `NooksOf(id, cell): (n, n, n, n)`,
+  `CellsOf(id, nooks): { cell }`.
+- Strokes: `Stroke(id, points: { Vector2 }, radius): { nook }`, in the order the brush comes to them; `radius` is a **place in
+  `CarveConfig.Radius`** (1, 2, 3), here as in the remote and the sim. `Snap(point)` is how a point is rounded. A stroke holds nooks
+  of rock and open ones alike; at most `MostPoints` points and `MostLength` cells count.
+- Rock: `Start(id)` (a new golem's), `FromCells(id, cells, level?)`, `Cells(id, rock, cells)` (the cells that follow; roads and pools
+  stay), `Valid(id, rock)`, `Set(rock, nooks, level)`, `Lift(id, rock, cells, level)` (raised to at least that).
+- Ceilings: `LevelAt(rock, nook)`, `CeilingAt(id, rock, cell)` (0 = not open whole), `Lowest(id, rock, cells)`, `Tall(kind, level)`.
+  Heights in cells: `CarveConfig.Ceilings[level]`.
+- The wall: `Outline(id, rock): { Line }`, `Line = { Points: { Vector2 }, Hole: boolean }` in cells, closed, without the first point again.
+  Open ground is on the right hand (y down the page); `Hole` runs round a pillar. A straight wall stands `CarveConfig.Line.Out`
+  nooks back from the open nooks, room corners are round, slanting walls straight. No open nook is ever cut, no two lines
+  cross. A way's passage out of the grid is part of it (3 cells). Nothing changes far from a change. Do not write into it.
+  `Inside(id, rock, x, y)`: on the open side of the wall.
+- Text: `Pack(rock)`, `Unpack(id, text)?`, `Write(nooks, first?)`, `Read(id, text)`; `WayOut(id, cell)`.

@@ -5,6 +5,8 @@ local GridConfig = require(script.Parent.Config.GridConfig)
 export type GridId = GridConfig.GridId
 export type Rank = "Settlers" | "Crafters" | "Guildfolk" | "Courtiers"
 export type Tool = "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear"
+-- What a free stroke in a cavern does (KingdomSim.Carve): marks rock, marks ceilings, puts rock back, takes marks away
+export type CarveTool = "Dig" | "Raise" | "Fill" | "Unmark"
 export type Goods = { [string]: number } -- keys of GoodsConfig
 
 export type Building = {
@@ -49,10 +51,17 @@ export type KingdomState = {
 	Version: number,
 	TownId: number, -- UserId, or a negative number for a giant without a player
 	Name: string,
-	Land: { [GridId]: { Cells: string, Found: string } },
+	-- Rock: of a cavern only (CARVING.md): one character for each nook, a quarter of a cell: "0" rock, "1" to "4" open, with
+	-- the ceiling at that level. Read it with Carve.Rock
+	Land: { [GridId]: { Cells: string, Found: string, Rock: string? } },
 	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked
+	-- Of caverns (CARVING.md): nooks to be dug and nooks to be raised by one level, in the order they were painted. Marks of
+	-- a cavern follow from Carving: the cells with a marked nook
+	Carving: { [GridId]: { number } }?,
+	Raising: { [GridId]: { number } }?,
 	DigRate: number?, -- cells per second right now
-	Digging: { Grid: GridId, Cell: number, Share: number }?, -- the cell they work on
+	-- The cell they work on, and how much of it is done. In a cavern also the nook, and whether its ceiling is raised
+	Digging: { Grid: GridId, Cell: number, Share: number, Nook: number?, Raise: boolean? }?,
 	Inner: Inner?, -- nil until something was found
 	Open: { [GridId]: boolean },
 	Buildings: { Building },
@@ -99,6 +108,9 @@ export type KingdomState = {
 -- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
 -- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
 -- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).
+-- In caverns (CARVING.md): "Carved" (Grid, Nooks, Id = "Dig", "Raise" or "Fill"): nooks that changed; "Painted" still tells of the
+-- cells that opened or closed whole. "LowRoof" (Building = its Id, Grid, Plot, Level): a house is ready for this level, but the
+-- ceiling over it is too low.
 export type KingdomEvent = {
 	Kind: string,
 	Amount: number?,
@@ -108,6 +120,10 @@ export type KingdomEvent = {
 	Good: string?,
 	Text: string?,
 	Id: string?,
+	Nooks: { number }?,
+	Building: number?,
+	Plot: number?,
+	Level: number?,
 }
 
 return nil
