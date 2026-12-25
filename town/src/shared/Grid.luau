@@ -1959,6 +1959,9 @@ local function roomInCavern(
 	for cell in shape.Ways do
 		taken[cell] = true
 	end
+	local joins: (cell: number) -> boolean = walks or function(_: number): boolean
+		return true
+	end
 	-- What a road to each cell costs, and the cell before it on the cheapest way; `avoid` are cells it may not take
 	local function costs(avoid: { [number]: boolean }?): ({ [number]: number }, { [number]: number })
 		local cost: { [number]: number } = {}
@@ -1968,7 +1971,7 @@ local function roomInCavern(
 			local ground = string.byte(cells, cell)
 			if
 				(ground == ROAD or (ground == FREE and shape.Heart[cell]))
-				and (if walks then walks(cell) else true)
+				and joins(cell)
 				and not (avoid and avoid[cell])
 			then
 				cost[cell], from[cell] = 0, 0
