@@ -66,6 +66,8 @@ local definitions: { [string]: RemoteDefinition } = {
 	-- CarveConfig.MostPoints, in cells from the grid's corner, rounded by Carve.Snap, radius: number, a place in
 	-- CarveConfig.Radius)
 	Carve = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
+	-- Build the stairs to a storey over a cavern (STOREYS.md). (storey: GridId, a key of StoreyConfig.Storeys)
+	OpenStorey = { Kind = "Event", Direction = "ToServer", MaxCalls = 4, WindowSeconds = 4 },
 	-- (kind: string, a key of CityConfig, grid: GridId, plot: number, turn: number 0..3)
 	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- A row of one kind, built at once where it can be paid (`now`) or laid out to be built later. (kind: string, grid:

@@ -327,13 +327,13 @@ local HELD = 0.999
 
 -- Whether a house that is ready has to wait for a higher ceiling; that is told once.
 local function isHeld(state: KingdomState, building: Building, events: { KingdomEvent }): boolean
-	if not Carve.Is(building.Grid) then
+	if Carve.CavernOf(building.Grid) == nil then
 		return false
 	end
 	local told = Core.Memory(state).LowRoofs
 	local land = state.Land[building.Grid]
 	local low, level =
-		Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn)
+		Carve.TooLow(building.Grid, land, building.Kind, building.Level + 1, building.Plot, building.Turn, state)
 	if low == nil then
 		told[building.Id] = nil
 		return false
