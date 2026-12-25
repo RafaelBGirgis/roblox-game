@@ -22,6 +22,7 @@ local GearConfig = require(Shared.Config.GearConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
+local KingdomMaker = require(Shared.Sim.KingdomMaker)
 local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -44,6 +45,9 @@ local Validate = require(Shared.Util.Validate)
 type KingdomState = KingdomTypes.KingdomState
 type Goods = KingdomTypes.Goods
 
+-- Attribute of workspace, set only in the place that finished.project.json makes: everybody has a finished kingdom for
+-- the visit. Saves are neither read nor written there.
+local FINISHED = "FinishedKingdom"
 local FIRST_VERSION = 1 -- of a save, before the kingdom
 local MAX_ID = 1e9
 local MOST_PEOPLE = 10_000 -- on one expedition; KingdomSim knows how many are really free
@@ -175,7 +179,9 @@ local function onProfile(player: Player, data: SaveData?)
 	local before = towns[player]
 	local state: KingdomState? = nil
 	local notice: string? = nil
-	if data == nil then
+	if workspace:GetAttribute(FINISHED) == true then
+		state = before or KingdomMaker.Finished(player.UserId, player.DisplayName)
+	elseif data == nil then
 		notice = "We can't reach your saved town. It is safe, but today's town won't be kept."
 	elseif data.Town == nil then
 		kept[player] = true
@@ -255,6 +261,9 @@ local function stepTown(player: Player, state: KingdomState, dt: number)
 	end
 	local tier = state.Tier
 	local events = KingdomSim.Step(state, sensors, dt)
+	if workspace:GetAttribute(FINISHED) == true then
+		KingdomMaker.Provide(state)
+	end
 	if state.Tier ~= tier then
 		services.BodyService:SetTier(player, state.Tier)
 	end

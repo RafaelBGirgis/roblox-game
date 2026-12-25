@@ -3,7 +3,9 @@
 -- Config/KingdomPlans lays out. Only the ground itself was dug long ago. Pure; `roll` gives 0..1.
 local BattleConfig = require(script.Parent.Parent.Config.BattleConfig)
 local Carve = require(script.Parent.Parent.Carve)
+local CarveConfig = require(script.Parent.Parent.Config.CarveConfig)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
+local Cliffs = require(script.Parent.Parent.Cliffs)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
@@ -11,7 +13,10 @@ local LinkConfig = require(script.Parent.Parent.Config.LinkConfig)
 local KingdomPlans = require(script.Parent.Parent.Config.KingdomPlans)
 local KingdomSim = require(script.Parent.KingdomSim)
 local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
+local MassConfig = require(script.Parent.Parent.Config.MassConfig)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
+local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
+local StoreyConfig = require(script.Parent.Parent.Config.StoreyConfig)
 local TownConfig = require(script.Parent.Parent.Config.TownConfig)
 
 type KingdomState = KingdomTypes.KingdomState
@@ -25,6 +30,10 @@ local FINE_LINKS = 800 -- so many people have the best bridges
 local PLENTY = 1e5
 local STORES = { Least = 0.5, Most = 0.8 } -- how full the stores of an old kingdom are; full ones would stop the work
 local MOSS_PEOPLE = 1200 -- as many have lived there; fewer do now
+local FINISHED_PEOPLE = 3000 -- more than there are homes for, so that every house is as fine as it gets
+local KEEP_MOST = 4
+local FLOOR_STREETS = 7 -- a street at every so many rows of an upper floor: two rows of homes between them
+local LEDGES = { "Homes", "Homes", "Garden", "Quarry" } -- on the cliffs, over and over
 local HOUSE_FROM = { 0, 30, 110, 250 } -- people a kingdom has before it has houses of each level
 local CALM = {
 	Speed = 0,
@@ -44,6 +53,12 @@ local LEGENDS = {
 	"He sneezed in spring. We named the new valley after it.",
 	"The great lantern was lit, and he smiled in his sleep.",
 	"His heart beats once a minute. We set our clocks by it.",
+}
+
+local FINISHED_LEGENDS = {
+	"We were two people and a tent once. Nobody believes us now.",
+	"The last stone of the castle was laid at sunrise.",
+	"There is a house on every ledge, and a lamp in every house.",
 }
 
 local kinds: { string } = {}
@@ -390,9 +405,64 @@ function KingdomMaker.Rival(townId: number, name: string, buildings: number, rol
 	return state
 end
 
--- The kingdom on Old Moss: everything there is, a castle on his head included.
-function KingdomMaker.OldMoss(townId: number, name: string, tier: number): KingdomState
-	local state = begin(townId, name, MOSS_PEOPLE)
+-- Floors over the caverns, as many as find room, with streets and homes on them. The buildings below stay as they are.
+local function addFloors(state: KingdomState)
+	for _, id in Grid.Ids do
+		local over = GridConfig.Grids[id].Over
+		if over == nil or not state.Open[over] then
+			continue
+		end
+		local under = state.Land[over]
+		local all: { number } = {}
+		for cell = 1, Grid.Count(over) do
+			table.insert(all, cell)
+		end
+		under.Rock = Carve.Lift(over, Carve.Rock(over, under), all, #CarveConfig.Ceilings)
+		supply(state)
+		if not KingdomSim.OpenStorey(state, id) then
+			continue -- something stands where the stairs would go
+		end
+		local stairs = StoreyConfig.Storeys[id].Stairs
+		local land, start = state.Land[id], Grid.Start(id)
+		local cells = string.split(land.Cells, "")
+		for cell in cells do
+			local open = string.sub(start, cell, cell) == "x" and not Grid.IsHeart(over, cell)
+			if open and Carve.CanFloor(state, id, cell) then
+				local column, row = Grid.At(id, cell)
+				local street = column == stairs.Landing.Left or (row - stairs.Landing.Back) % FLOOR_STREETS == 0
+				cells[cell] = if street then "r" else "."
+			end
+		end
+		land.Cells = table.concat(cells)
+		for cell = 1, #cells do
+			for turn = 0, 3 do
+				-- Only at a street, so that everybody gets home
+				local fits = Grid.BestTurn(state, id, "House", cell, turn) == turn
+					and Grid.Beside(state, id, "House", cell, turn, "r") > 0
+					and Grid.Fits(state, id, "House", cell, turn)
+				if fits then
+					supply(state)
+					if KingdomSim.Build(state, "House", id, cell, turn) then
+						local house = state.Buildings[#state.Buildings]
+						house.Progress, house.Work = 1, 1
+					end
+					break
+				end
+			end
+		end
+	end
+	local reach = Grid.Reach(state)
+	for index = #state.Buildings, 1, -1 do
+		local building = state.Buildings[index]
+		if GridConfig.Grids[building.Grid].Over and not reach[building.Id] then
+			table.remove(state.Buildings, index)
+		end
+	end
+end
+
+-- Everything there is, on all the land there is; `people` move into the homes.
+local function grown(townId: number, name: string, tier: number, people: number, floors: boolean): KingdomState
+	local state = begin(townId, name, people)
 	state.Tier = tier
 	state.Culture.Rest = 300
 	state.Culture.Rain = 210
@@ -412,13 +482,46 @@ function KingdomMaker.OldMoss(townId: number, name: string, tier: number): Kingd
 	while planted do -- until every corner has one
 		planted = build(state, "Tree", sites)
 	end
-	settle(state, MOSS_PEOPLE)
+	if floors then
+		addFloors(state)
+	end
+	settle(state, people)
+	return state
+end
+
+local function raiseKeep(state: KingdomState, level: number)
 	for _, building in state.Buildings do
 		if building.Kind == "Keep" then
-			building.Level = 3
+			building.Level = level
 		end
 	end
+end
+
+-- The kingdom on Old Moss: everything there is, a castle on his head included.
+function KingdomMaker.OldMoss(townId: number, name: string, tier: number): KingdomState
+	local state = grown(townId, name, tier, MOSS_PEOPLE, false)
+	raiseKeep(state, 3)
 	finish(state, table.clone(LEGENDS))
+	return state
+end
+
+-- What a player's kingdom looks like when nothing is left to do: as Old Moss's, with the best castle, floors over the
+-- caverns, rock packed as thick as it holds and a village on every ledge of it.
+function KingdomMaker.Finished(townId: number, name: string): KingdomState
+	local state = grown(townId, name, #TownConfig.Kingdom.Tiers, FINISHED_PEOPLE, true)
+	raiseKeep(state, KEEP_MOST)
+	for id, power in PowerConfig do
+		state.Power[id] = power.MostLevel
+	end
+	for part in MassConfig.Parts do
+		state.Mass[part] = MassConfig.MostLevel
+		local settled: { string } = {}
+		for ledge = 1, Cliffs.Open(part, MassConfig.MostLevel) do
+			table.insert(settled, LEDGES[(ledge - 1) % #LEDGES + 1])
+		end
+		state.Cliffs[part] = if #settled > 0 then settled else nil
+	end
+	finish(state, table.clone(FINISHED_LEGENDS))
 	return state
 end
 
