@@ -156,5 +156,7 @@ hollow when the kingdom is seen from outside, so that others can see who lives i
 - **Views**: "Foot" is Roblox's own camera on the hero. "Above" is `Shared/InsideCamera`: 55 degrees down over a floor
   (decks, and caverns when they come); a wall of rooms (the caves of today) is looked at from before its open side.
   Drag, WASD or one finger slide; Q, E, the right mouse button or two fingers turn; wheel or pinch zoom.
-- **Not yet**: planning from inside (step 2), the hero figure in the heart, rock that fades before the camera, the
-  light of the caves on the stage.
+- **Light and rock before the camera**: `Inside/InsideLight` in caves and caverns, `Inside/NearWall` in caverns. With
+  `GridConfig.Caverns` on, the stage is as CAVERNS.md says under "Both switches together".
+- **Not yet**: planning from inside (step 2), the hero figure in the heart, rock that fades before the camera in the old
+  caves.

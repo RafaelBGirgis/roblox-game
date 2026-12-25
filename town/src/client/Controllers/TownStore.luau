@@ -44,6 +44,33 @@ function TownStore.All(): { [number]: any }
 	return states
 end
 
+-- Whether this player walks inside their golem as a hero now: their character is not the golem then.
+function TownStore.IsHero(): boolean
+	local hero = controllers.InsideController
+	return hero ~= nil and hero.IsInside() == true
+end
+
+local function tagged(townId: number): Model?
+	for _, host in CollectionService:GetTagged(HOST_TAG) do
+		if host:IsA("Model") and host:GetAttribute("TownId") == townId and host:IsDescendantOf(workspace) then
+			return host
+		end
+	end
+	return nil
+end
+
+-- This player's golem out in the world: their character, or while they walk inside, the golem that sleeps there. For
+-- whatever is about where the golem is: rain, the map, bridges.
+function TownStore.Golem(): Model?
+	local player = Players.LocalPlayer
+	return if TownStore.IsHero() then tagged(player.UserId) else player.Character
+end
+
+-- The body a town stands on in the world; HostOf, but never the stage.
+function TownStore.BodyOf(townId: number): Model?
+	return tagged(townId)
+end
+
 -- The body a town lives on, while it is in the world. Asked for anew each time, so it is right after a respawn.
 function TownStore.HostOf(townId: number): Model?
 	-- The hero's game (HERO.md): while this player walks inside, their own kingdom stands on the stage there
@@ -54,12 +81,7 @@ function TownStore.HostOf(townId: number): Model?
 			return stage
 		end
 	end
-	for _, host in CollectionService:GetTagged(HOST_TAG) do
-		if host:IsA("Model") and host:GetAttribute("TownId") == townId and host:IsDescendantOf(workspace) then
-			return host
-		end
-	end
-	return nil
+	return tagged(townId)
 end
 
 function TownStore.MyHost(): Model?

@@ -12,28 +12,9 @@ local FrostcrownWilds = require(World.Places.FrostcrownWilds)
 local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
 local Land = require(game:GetService("ReplicatedStorage").Shared.World.Land)
-local Palette = require(World.Palette)
 local RedCraft = require(World.Places.RedCraft)
 
-local C = FrostThings.Colors
 local SNOW_FROM = 215
-
-local RAMP: RedCraft.RampLook = {
-	Deck = Palette.Snow,
-	DeckMaterial = Enum.Material.Snow,
-	Tread = Color3.fromRGB(196, 200, 214),
-	Stone = C.Stone,
-	Edge = C.StoneDark,
-	Width = 34,
-}
-local CAIRN: RedCraft.CairnLook = {
-	Stone = C.Stone,
-	Top = Palette.Snow,
-	Post = C.WoodDark,
-	Lamp = C.Warm,
-	Flag = C.Orange,
-	Shines = true,
-}
 
 -- { from x, z, to x, z, how much higher than the ground each end is }
 local RAMPS = {
@@ -82,12 +63,12 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	for _, ramp in RAMPS do
 		local from = Field.At(ramp[1], ramp[2]) + Vector3.new(0, ramp[5], 0)
 		local to = Field.At(ramp[3], ramp[4]) + Vector3.new(0, ramp[6], 0)
-		RedCraft.Ramp(folder, from, to, RAMP, dice)
+		FrostThings.Ramp(folder, from, to)
 		spots.TakeLine(from, to, 24)
 		table.insert(decks, { from, to })
 	end
 	for _, cairn in CAIRNS do
-		RedCraft.Cairn(folder, cairn[1], cairn[2], CAIRN, dice)
+		FrostThings.Cairn(folder, cairn[1], cairn[2], dice)
 		spots.Take(cairn[1], cairn[2], 6)
 	end
 	local beacon = Field.Landmark(folder, "Beacon")
@@ -125,15 +106,14 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 			table.insert(points, Field.At(point[1], point[2]))
 			spots.Take(point[1], point[2], 5)
 		end
-		FrostThings.Bunting(folder, points, dice.Range(13, 17), dice)
+		FrostThings.Bunting(folder, points, dice.Range(13, 17))
 	end
 
 	-- Ice stands together where it is cold
 	Field.Scatter("Frostcrown", dice, { Apart = 110, From = 185, Slope = 1.6, Most = 13 }, function(at)
 		if spots.Free(at.X, at.Z, 8) then
 			local tall = dice.Range(14, 38)
-			FrostThings.Crystals(folder, at, tall, math.floor(dice.Range(3, 6)), dice)
-			FrostMore.GemHeart(folder, Field.At(at.X + tall * 0.3, at.Z + tall * 0.2), tall * 0.16, dice)
+			FrostThings.Crystals(folder, at, tall, dice)
 			spots.Take(at.X, at.Z, 12)
 		end
 	end)
@@ -156,7 +136,7 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 		if top.Y - bottom.Y < 26 then
 			return
 		end
-		FrostMore.Fall(folder, top, bottom, dice.Range(22, 30), dice)
+		FrostMore.Fall(folder, top, bottom, dice.Range(22, 30))
 		table.insert(falls, at)
 		spots.Take(at.X, at.Z, 34)
 	end)
@@ -169,7 +149,7 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 		end
 	end)
 	if bed then
-		FrostMore.Ribs(folder, CFrame.new(bed) * CFrame.Angles(0, 0.6, 0), dice)
+		FrostMore.Ribs(folder, CFrame.new(bed) * CFrame.Angles(0, 0.6, 0))
 		spots.Take(bed.X, bed.Z, 50)
 	end
 	-- The lost expedition: three camps on the way they took
@@ -196,7 +176,7 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 	Field.Scatter("Frostcrown", dice, { Apart = 120, From = SNOW_FROM, Slope = 0.5, Most = 14 }, function(at)
 		local size = dice.Range(9, 15)
 		if spots.Free(at.X, at.Z, size) then
-			FrostMore.Drift(folder, at, size, dice)
+			FrostMore.Drift(folder, at, size)
 		end
 	end)
 	-- Heaps of boulders: one large, some that rolled off it
@@ -205,13 +185,13 @@ function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
 		if not spots.Free(at.X, at.Z, size) then
 			return
 		end
-		FrostThings.Boulder(folder, at, size, at.Y > SNOW_FROM - 40, dice)
+		FrostThings.Boulder(folder, at, size, dice)
 		local angle = dice.Range(0, 6)
 		for _ = 1, math.floor(dice.Range(1, 3.5)) do
 			angle += dice.Range(0.5, 1.4)
 			local out = size * dice.Range(0.7, 1.3)
 			local foot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
-			FrostThings.Boulder(folder, foot, size * dice.Range(0.25, 0.5), foot.Y > SNOW_FROM, dice)
+			FrostThings.Boulder(folder, foot, size * dice.Range(0.25, 0.5), dice)
 		end
 		spots.Take(at.X, at.Z, size * 0.7)
 	end)

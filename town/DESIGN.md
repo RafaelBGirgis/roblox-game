@@ -188,11 +188,11 @@ Budget (Claude's targets, to be checked on a phone):
 
 | | triangles a mesh | a whole set |
 |---|---|---|
-| golem, each kind | 14,000 at most | 77,000 |
+| golem, each kind | 14,000 at most | 79,000 |
 | house, tree, rock, prop | 150 to 600 | |
 | landmark, castle, big creature | 1,500 to 4,000 | |
 | city buildings, all sets | | 120,000 |
-| overworld, all sets | | 120,000 |
+| overworld, all sets (the villages in sets of their own, `World<Region>Folk`) | | 148,000 |
 | mine, all sets | | 40,000 |
 
 These count different meshes in memory, not clones. The golem's set takes about 11 MB of graphics memory, so with two kinds of stone

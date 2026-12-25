@@ -474,7 +474,7 @@ return function(h)
 			expect(missed, id).toBe(0)
 		end
 		-- Level ground, and a ray that points away from it
-		local far = Grid.Meets("LeftShoulder", { X = -1.44, Y = 3.08, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0)
+		local far = Grid.Meets("LeftShoulder", { X = -1.44, Y = 3.43, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0)
 		expect(far).toBeNear(2, 1e-9)
 		check(Grid.Meets("LeftShoulder", { X = -1.44, Y = 0, Z = 0 }, { X = 0, Y = -1, Z = 0 }, 0) <= 0)
 	end)

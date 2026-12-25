@@ -55,6 +55,14 @@ function InsideCamera.Start(area: Area, at: Vector3, zoom: number?): View
 	})
 end
 
+-- How far away the camera is so that so many studs of floor fill the picture, whose width is `aspect` times its height
+function InsideCamera.ZoomFor(area: Area, span: number, aspect: number): number
+	local wanted = math.clamp(span, ABOVE.SpanLeast, ABOVE.SpanMost) * ABOVE.SpanRoom
+	local half = math.tan(math.rad(ABOVE.FieldOfView) / 2)
+	-- Seen aslant the floor is less high in the picture than it is wide
+	return wanted / (2 * half) * math.max(math.sin(pitch(area)), 1 / math.max(aspect, 0.1))
+end
+
 -- Where the camera stands and what it looks at. `height` is that of the ground under the view on a floor; a wall is
 -- looked at on its open side.
 function InsideCamera.Pose(area: Area, view: View, height: number): (Vector3, Vector3)

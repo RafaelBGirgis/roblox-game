@@ -17,7 +17,7 @@ local WorldConfig = require(Shared.Config.WorldConfig)
 local TIER = 4
 local ROOT_HEIGHT = 1.95 -- body units from the ground to the middle of the root: hips on a boulder, feet on the grass
 local SET = "WorldMarks"
-local OUT = "Out" -- how far a tuft moves forward when the sculpted face arrives, in body units
+local OUT = "Out" -- how far a thing moves when the sculpted body arrives, which is stouter; in body units
 
 local Moss = { Tier = TIER, Scale = WorldConfig.OldMoss.Scale }
 
@@ -72,18 +72,18 @@ function Moss.Build(parent: Instance): Model
 		Golem.SetLids(shell, scale, GolemConfig.SleepyLids, -8)
 		return shell:GetAttribute(Golem.Sculpted) == true
 	end
-	-- His brows and beard hang in front of the sculpted face and chest, which stand further out
+	-- The sculpted face stands further out and the sculpted shoulders are higher: beard and garden move along
 	local function comb()
 		for _, part in model:GetChildren() do
 			local out = part:GetAttribute(OUT)
-			if not part:IsA("BasePart") or type(out) ~= "number" then
+			if not part:IsA("BasePart") or typeof(out) ~= "Vector3" then
 				continue
 			end
 			if part.Name == "Moss" then
 				part:Destroy() -- the sculpted brows have moss of their own
 				continue
 			end
-			part.CFrame += base:VectorToWorldSpace(Vector3.new(0, 0, -out * scale))
+			part.CFrame += base:VectorToWorldSpace(out * scale)
 			part:SetAttribute(OUT, nil)
 		end
 	end
@@ -108,7 +108,7 @@ function Moss.Build(parent: Instance): Model
 			CFrame.new(head + Vector3.new(side * 0.33, 0.4, -0.68)) * CFrame.Angles(0, 0, side * -0.26) * mirror,
 			1
 		)
-		brow:SetAttribute(OUT, 0.47)
+		brow:SetAttribute(OUT, Vector3.new(0, 0, -0.47))
 		-- Moustache, off to both sides of the smile
 		local moustache = place(
 			"Beard",
@@ -117,13 +117,13 @@ function Moss.Build(parent: Instance): Model
 			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3) * mirror,
 			0.66
 		)
-		moustache:SetAttribute(OUT, 0.38)
+		moustache:SetAttribute(OUT, Vector3.new(0, 0, -0.6))
 	end
 	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
-	place("Beard", SET, "MossBeard", CFrame.new(chest + Vector3.new(0, 1.02, -1.29)), 1)
-	if sculpted then
-		comb()
-	end
+	place("Beard", SET, "MossBeard", CFrame.new(head + Vector3.new(0, -0.45, -0.95)), 1):SetAttribute(
+		OUT,
+		Vector3.new(0, 0, -0.5)
+	)
 	-- Toadstools on his knee and at his feet, where nobody has moved for years
 	local spots: { Vector3 } = {
 		Vector3.new(-1.0, 1.0, -1.3),
@@ -139,32 +139,28 @@ function Moss.Build(parent: Instance): Model
 			torsoSize = joint.Size
 		end
 	end
-	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2, 0)
+	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2 + 0.35, 0)
+	local function grow(name: string, set: string, kind: string, spot: Vector3, turn: CFrame, size: number)
+		local part = place(name, set, kind, CFrame.new(shoulders + spot) * turn, size)
+		part:SetAttribute(OUT, Vector3.new(0, 0.2, 0))
+	end
 	for _, side in { -1, 1 } do
-		place(
+		grow(
 			"Garden",
 			SET,
 			"MossGarden",
-			CFrame.new(shoulders + Vector3.new(side * torsoSize.X * 0.42, 0.02, torsoSize.Z * 0.12))
-				* CFrame.Angles(0, side * 0.5 + 0.2, side * -0.1),
-			0.62
+			Vector3.new(side * 1.72, 0, -0.35),
+			CFrame.Angles(0, side * 0.5 + 0.2, side * -0.04),
+			0.72
 		)
 	end
-	place(
-		"Tree",
-		"WorldNature",
-		"Oak",
-		CFrame.new(shoulders + Vector3.new(torsoSize.X * 0.2, -0.1, torsoSize.Z * 0.42))
-			* CFrame.Angles(0.12, 1.1, -0.1),
-		0.075
-	)
-	place(
-		"Tree",
-		"WorldNature",
-		"Bush",
-		CFrame.new(shoulders + Vector3.new(-torsoSize.X * 0.24, -0.02, torsoSize.Z * 0.4)),
-		0.1
-	)
+	grow("Tree", "WorldNature", "Oak", Vector3.new(1.75, -0.04, 0.42), CFrame.Angles(0.05, 1.1, -0.08), 0.1)
+	grow("Tree", "WorldNature", "Bush", Vector3.new(-1.85, -0.04, 0.5), CFrame.Angles(0, 0.7, 0), 0.17)
+	-- And a cap of moss, a little askew
+	grow("Garden", SET, "MossGarden", Vector3.new(0.1, 1.06, 0.05), CFrame.Angles(0, 2.6, 0.05), 0.6)
+	if sculpted then
+		comb()
+	end
 
 	model.PrimaryPart = torso
 	model:SetAttribute("BodyScale", scale)

@@ -429,6 +429,7 @@ local function prepare(player: Player, character: Model, look: HumanoidDescripti
 	}
 	bodies[player] = body
 	joinGiants(character)
+	Golem.Hunch(character, true)
 	applyScale(body, tierScale(player))
 	applyHealth(body)
 	dress(body)
@@ -1158,6 +1159,7 @@ function BodyService:BecomeHero(player: Player, start: CFrame): (boolean, string
 	CollectionService:RemoveTag(character, "TownHost")
 	character:SetAttribute("TownId", nil)
 	Golem.Undress(character)
+	Golem.Hunch(character, false)
 	body.Share = 1
 	BodyService:HoldScale(player, InsideConfig.Hero.Scale, true) -- before the teleport, at once
 	applySpeed(body)
@@ -1180,6 +1182,7 @@ function becomeGolem(player: Player): boolean
 	heroes[player] = nil
 	local character = body.Character
 	hideHero(body)
+	Golem.Hunch(character, true)
 	body.Root.Anchored = true
 	BodyService:HoldScale(player, nil, true) -- before the teleport, at once
 	body.Share = 1

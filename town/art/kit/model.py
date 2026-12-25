@@ -19,8 +19,8 @@ from scipy.spatial import cKDTree
 
 
 # One palette for the golem and the land he walks on (agreed with art/golem). Use these before any colour of your own.
-ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#c2bbad", "#e6dfd0", "#978c7a", "#6e6350"
-MOSS, MOSS_TOP, MOSS_LOW = "#74b33f", "#97cf55", "#5f9a35"
+ROCK, ROCK_TOP, ROCK_LOW, CRACK = "#b8a88a", "#d6c6a4", "#8e7d61", "#5d4e3a"
+MOSS, MOSS_TOP, MOSS_LOW = "#64ab2f", "#8bc944", "#4d8f26"
 LEAF, LEAF_TOP, LEAF_LOW = "#5fa53a", "#b4dc55", "#357a3c"
 BARK, BARK_LOW = "#96663f", "#63432b"
 CALM = 1.0  # of the saturation of any colour that is painted

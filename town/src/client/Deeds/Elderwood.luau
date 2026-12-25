@@ -1,7 +1,10 @@
 --!strict
 -- What the player who does one of Elderwood's deeds sees change, on this screen only. The server built the parts
 -- (server/World/Deeds/Elderwood); folders named "Hid..." are unseen until they are shown here.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+
+local Models = require(ReplicatedStorage.Shared.Models)
 
 type Show = (folder: Folder, step: number, share: number, done: boolean) -> ()
 
@@ -17,42 +20,17 @@ local function see(folder: Folder, name: string, seen: boolean)
 	end
 end
 
-local function part(size: Vector3, color: Color3, shape: Enum.PartType): Part
-	local made = Instance.new("Part")
-	made.Shape = shape
-	made.Size = size
-	made.Color = color
-	made.Material = Enum.Material.Wood
-	made.Anchored = false
-	made.Massless = true
-	made.CanCollide, made.CanQuery, made.CanTouch = false, false, false
-	made.TopSurface, made.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	return made
-end
-
-local function weld(model: Model, root: BasePart, other: BasePart, offset: CFrame)
-	other.CFrame = root.CFrame * offset
-	local joint = Instance.new("WeldConstraint")
-	joint.Part0, joint.Part1 = root, other
-	joint.Parent = other
-	other.Parent = model
-end
-
 local Carries = {}
 
 -- A log for a golem 5 studs tall.
 function Carries.Log(): Model
 	local model = Instance.new("Model")
 	model.Name = "Log"
-	local bark = part(Vector3.new(4.4, 1.1, 1.1), Color3.fromRGB(138, 92, 62), Enum.PartType.Cylinder)
-	bark.Parent = model
+	-- Its middle is the model's middle, so that the golem holds it there
+	local bark =
+		Models.Place(model, "WorldNature", "Log", CFrame.new(), Vector3.new(0.47, 0.42, 0.42), { Name = "Bark" })
+	bark.Anchored, bark.Massless = false, true
 	model.PrimaryPart = bark
-	local ends = part(Vector3.new(4.5, 0.86, 0.86), Color3.fromRGB(240, 208, 150), Enum.PartType.Cylinder)
-	weld(model, bark, ends, CFrame.new())
-	local twig = part(Vector3.new(0.9, 0.3, 0.3), Color3.fromRGB(138, 92, 62), Enum.PartType.Cylinder)
-	weld(model, bark, twig, CFrame.new(1, 0.6, 0) * CFrame.Angles(0, 0, math.rad(60)))
-	local leaf = part(Vector3.new(0.6, 0.6, 0.6), Color3.fromRGB(108, 182, 78), Enum.PartType.Ball)
-	weld(model, bark, leaf, CFrame.new(1.3, 1.05, 0))
 	return model
 end
 
