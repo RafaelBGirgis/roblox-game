@@ -131,3 +131,30 @@ hollow when the kingdom is seen from outside, so that others can see who lives i
 1. Space, coming and going, ground, doors, hero look: the player can run through the caves and the decks they have.
 2. Planning from there (walk view marking and placing; plan view).
 3. Stand-in golem, hero figure in the heart, visiting a friend's inside.
+
+## Step 1 as built (behind `InsideConfig.Enabled`, false until a run in Studio)
+
+- **Switch**: `InsideConfig.Enabled`. Off: nothing below runs; key I and the Inside key are the old camera on the chest.
+  On: `CityController.GoInside` (key I, the Inside key, gamepad X, the chest pin) asks `InsideController.Toggle()`.
+- **Remotes**: `InsideEnter`, `InsideLeave`, `InsideReady` (to the server, no arguments, rate limited) and `InsideState`
+  (`{ Inside, Slot, Hero }`, to the player).
+- **Rules** (`Shared/InsideRules`, pure): who may go in (`Refusal`), one stage slot per player, lowest free first, and
+  the steps of a visit: Held at the start until `InsideReady` or `ReadySeconds`, then Free, until Leave.
+- **Server**: `InsideService` keeps the book. `BodyService:BecomeHero(player, start)` seats a stand-in
+  (`World/Sleeper`: the whole seated golem, eyes shut, the player's name over it; it carries the tag `TownHost`, `TownId`
+  and `BodyScale`, so every client draws the town on it), takes the stone off the body, holds it at scale 1
+  (`HoldScale(…, true)` before the teleport), dresses it (`Shared/HeroLook`) and puts it at `Inside.Start`, anchored.
+  `BecomeGolem(player)` undoes all of it and stands the golem where it sat, held until the island has streamed back in.
+  While inside, `BodyService:GetHost` gives the stand-in, `Sample` reads sun, rain and cold there with speed, impact and
+  water 0, and `Teleport` or `SetFighting(true)` by any service bring the player out first. A hero who dies wakes as
+  the golem where it sat. Falling below `InsideConfig.Floor` puts the hero back at the start.
+- **Client**: `InsideController` (`IsInside`, `Host`, `Grid`, `View`, `SetView`, `SetPainting`, `Toggle`, `Changed`),
+  `Inside/Stage` (the host: attribute `Stage = true`, `BodyScale = Inside.Scale`), `Inside/Ground` (unseen parts by
+  `Shared/InsideGround`: only what is new is made; `workspace:SetAttribute("ShowInsideGround", true)` before going in
+  shows them), `Inside/InsideHud` (the keys "Back outside" and "From above" / "On foot"; key H changes the view).
+  `TownStore.HostOf(own id)` and `MyHost()` give the stage while inside.
+- **Views**: "Foot" is Roblox's own camera on the hero. "Above" is `Shared/InsideCamera`: 55 degrees down over a floor
+  (decks, and caverns when they come); a wall of rooms (the caves of today) is looked at from before its open side.
+  Drag, WASD or one finger slide; Q, E, the right mouse button or two fingers turn; wheel or pinch zoom.
+- **Not yet**: planning from inside (step 2), the hero figure in the heart, rock that fades before the camera, the
+  light of the caves on the stage.

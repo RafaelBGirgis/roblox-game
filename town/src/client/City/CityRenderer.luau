@@ -1279,6 +1279,9 @@ local function look(town: Town, camera: Camera, now: number)
 		open = now - (town.DoorShutAt :: number) < LandStyle.DoorSeconds -- still closing
 	end
 	local limbs = if town.Mine then LandStyle.LimbWithin else LandStyle.LimbWithinOther[quality]
+	-- The hero's stage (HERO.md): the camera stands in the grids themselves, and the distances above, which are studs
+	-- on a golem, mean nothing at its size. Whatever is in the picture there is seen.
+	local stage = town.Host:GetAttribute("Stage") == true
 	local near = false
 	for _, id in ORDER do
 		local grid = GridConfig.Grids[id]
@@ -1290,11 +1293,11 @@ local function look(town: Town, camera: Camera, now: number)
 			local eye = base:PointToObjectSpace(frame.Position) / scale
 			local distance = (eye - grid.Center).Magnitude * scale
 			if id == "LeftShoulder" then
-				near = distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
+				near = stage or distance < LandStyle.OtherFar * (if town.Near then 1.1 else 1)
 			end
 			local slack = if before then 1.1 else 1
-			seen = Detail.Faces(id, eye, before)
-			if grid.Kind == "Cave" then
+			seen = stage or Detail.Faces(id, eye, before)
+			if grid.Kind == "Cave" and not stage then
 				local reach = if id == "Chest" then LandStyle.CaveWithin else limbs
 				seen = seen and open and distance < reach * slack
 			end
