@@ -299,7 +299,16 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	-- How much is left to dig, whatever else is in hand
 	local diggingLine = Kit.Panel({ Name = "Digging", Radius = 13, Visible = false, ZIndex = 2, Parent = root })
-	Kit.Icon("Dig", { Position = UDim2.fromOffset(6, 4), Size = UDim2.fromOffset(20, 20), Parent = diggingLine })
+	local badge = Kit.Box({
+		Name = "Badge",
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Theme.Persimmon,
+		Position = UDim2.fromOffset(5, 3),
+		Size = UDim2.fromOffset(22, 22),
+		Parent = diggingLine,
+	})
+	Kit.Corner(badge, 7)
+	Kit.Icon("Dig", { Position = UDim2.fromOffset(3, 3), Size = UDim2.fromOffset(16, 16), Parent = badge })
 	local diggingText = Kit.Label({
 		Name = "Text",
 		TextSize = 13,

@@ -126,7 +126,7 @@ local function build(name, state, w, h, input, grid, tool, setup)
 	view.Apply(layout, input)
 	marks.Apply(layout.Free, input)
 	local goal = CityWords.Goal(state, Requests[state.Request.Kind])
-	view.SetTools(CityWords.Tools(state, grid), tool, true)
+	view.SetTools(CityWords.Tools(state, grid), tool, true, true)
 	view.SetPlaces(CityFeed.Places(state, goal), grid)
 	view.SetGoods(CityWords.Bar(state, layout.GoodsShown))
 	view.SetHeader(
@@ -169,7 +169,8 @@ hud("people_desktop", kingdom, 1400, 820, false, sheet("People")(kingdom))
 
 build("build_dig_phone", new, 740, 360, "Touch", "Chest", "Dig", function(view, marks)
 	view.SetMode("Paint")
-	view.SetPaint(CityFeed.Paint(new, "Dig", 5, nil, true))
+	view.SetDigging("Digging: 34 squares left, about 40 s")
+	view.SetPaint(CityFeed.Paint(new, "Dig", 5, nil, true, 2))
 	marks.SetHand(Vector2.new(170, 200), true)
 end)
 build("build_homes_phone", first, 740, 360, "Touch", "Chest", "Place", cards(first, "Homes", "Chest"))
@@ -195,6 +196,7 @@ build("build_hold_phone", village, 740, 302, "Touch", "LeftShoulder", "Place", f
 		Status = "A road runs there.",
 		Good = false,
 		CanTurn = true,
+		Place = "Build here",
 		CanPlace = false,
 		Keys = false,
 	})
@@ -213,6 +215,7 @@ build("build_hold_desktop", village, 1400, 820, "Keys", "Chest", "Place", functi
 		Status = "Click to build it there.",
 		Good = true,
 		CanTurn = false,
+		Place = "Build here",
 		CanPlace = true,
 		Keys = true,
 	})
@@ -227,12 +230,12 @@ build("build_hold_desktop", village, 1400, 820, "Keys", "Chest", "Place", functi
 end)
 build("build_road_phone", village, 740, 360, "Touch", "LeftShoulder", "Road", function(view, marks)
 	view.SetMode("Paint")
-	view.SetPaint(CityFeed.Paint(village, "Road", 12, nil, true))
+	view.SetPaint(CityFeed.Paint(village, "Road", 12, nil, true, 2))
 	marks.SetRing(Vector2.new(180, 200), 58, Theme.Honey)
 end)
 build("build_wall_phone", village, 740, 302, "Touch", "LeftShoulder", "Wall", function(view)
 	view.SetMode("Paint")
-	view.SetPaint(CityFeed.Paint(village, "Wall", 7, "We need 7 more bricks.", true))
+	view.SetPaint(CityFeed.Paint(village, "Wall", 7, "We need 7 more bricks.", true, 2))
 end)
 build("build_map_phone", village, 740, 302, "Touch", "LeftShoulder", "Place", function(view)
 	view.SetMode("Map")

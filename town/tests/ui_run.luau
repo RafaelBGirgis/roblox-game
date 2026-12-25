@@ -53,6 +53,12 @@ do
 	local road = Words.StrokeCost(KingdomSim.PaintCost("Road"), 12)
 	same(road.Wood, 6, "twelve cells of road")
 	same(next(Words.StrokeCost(KingdomSim.PaintCost("Dig"), 12)), nil, "digging is free")
+	-- Building outside is open from the first minute, by the server's rules too
+	local newborn, found = States.New(), 0
+	for plot = 1, Grid.Count("LeftShoulder") do
+		found += if KingdomSim.CanBuild(newborn, "House", "LeftShoulder", plot, 0) then 1 else 0
+	end
+	check(found > 0, "a newborn golem can have a house on its shoulder")
 	-- What a card says must be what the sim says
 	for _, age in { "New", "Village", "Kingdom" } do
 		local town = States[age]()

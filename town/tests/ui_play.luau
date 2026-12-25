@@ -821,6 +821,14 @@ local function play()
 	frames(20)
 	check(pixel("Chest", 800).X > seenAt.X + 50, "A moves the view to the left")
 	seenAt = pixel("Chest", 800)
+	held = event(Enum.UserInputType.Keyboard, nil, Enum.KeyCode.D)
+	sunk(held, Enum.KeyCode.D)
+	frames(10)
+	held.UserInputState = Enum.UserInputState.End
+	sunk(held, Enum.KeyCode.D)
+	frames(20)
+	check(pixel("Chest", 800).X < seenAt.X - 25, "D moves it back to the right")
+	seenAt = pixel("Chest", 800)
 	local right = event(Enum.UserInputType.MouseButton2, Vector2.new(400, 400))
 	check(actions.KingdomPan ~= nil, "the right button is taken")
 	actions.KingdomPan.Run("KingdomPan", Enum.UserInputState.Begin, right)
@@ -828,6 +836,53 @@ local function play()
 	actions.KingdomPan.Run("KingdomPan", Enum.UserInputState.End, right)
 	frames(30)
 	check(pixel("Chest", 800).X < seenAt.X - 40, "and drags the land along")
+	-- A house in a big room, up where nothing is under it: the floor and the house in one press
+	do
+		local dug = States.New()
+		dug.Goods.Wood = 200
+		local cells = dug.Land.Chest.Cells
+		for row = 10, 24 do
+			for column = 10, 30 do
+				cells = Grid.Set(cells, Grid.Cell("Chest", column, row), "1")
+			end
+		end
+		dug.Land.Chest = table.clone(dug.Land.Chest)
+		dug.Land.Chest.Cells = cells
+		fire("TownState", dug)
+		key("Backspace")
+		City.GoInside()
+		frames(60)
+		press("KingdomBuild", "^/Panel/Cards/List/House$")
+		local spot = Grid.Cell("Chest", 20, 17)
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel("Chest", spot)), false)
+		frames(3)
+		local before = #calls
+		key("Return")
+		local sent = {}
+		for index = before + 1, #calls do
+			table.insert(sent, calls[index].Name .. " " .. tostring(calls[index][3]))
+		end
+		print("  one tap sends: " .. table.concat(sent, ", "))
+		same(sent[1], "Paint Floor", "the floor comes first")
+		check(#sent == 2 and string.find(sent[2], "^Build") ~= nil, "and then the house")
+		check(string.find(controllers.TownStore.Mine().Land.Chest.Cells, "2") ~= nil, "the floor is seen at once")
+		-- And where there is only rock: it is dug first
+		local rocky = States.New()
+		rocky.Goods.Wood = 200
+		fire("TownState", rocky)
+		frames(3)
+		City.GoInside()
+		key("One")
+		press("KingdomBuild", "^/Panel/Cards/List/House$")
+		input.InputChanged:Fire(
+			event(Enum.UserInputType.MouseMovement, pixel("Chest", Grid.Cell("Chest", 20, 24))),
+			false
+		)
+		frames(3)
+		key("Return")
+		same(calls[#calls].Name, "Paint", "rock is dug first")
+		same(calls[#calls][3], "Dig", "with the pick")
+	end
 	-- The body falls apart and comes back
 	player.CharacterRemoving:Fire(host)
 	frames(2)
