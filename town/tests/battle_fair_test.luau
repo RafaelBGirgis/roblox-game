@@ -67,6 +67,15 @@ return function(h)
 		check(RIVALS.PlayerShots <= RULES.Volley.MostShots / 2, "and at most half a volley")
 	end)
 
+	test("the giants' own fight does not hurt a player who stands near", function()
+		expect(RIVALS.StrayShare).toBe(0)
+		expect(BattleSim.RockShare(true, true, false)).toBe(0) -- a rock meant for another giant
+		expect(BattleSim.RockShare(true, true, true)).toBe(1) -- the giant who goes for them
+		expect(BattleSim.RockShare(true, false, false)).toBe(1) -- giants hit each other as ever
+		expect(BattleSim.RockShare(false, true, false)).toBe(1) -- players hit each other as ever
+		expect(BattleSim.RockShare(false, false, false)).toBe(1)
+	end)
+
 	test("every golem in a round has its own kind of stone", function()
 		local kinds = { "Slate", "Clay", "Ember", "Fieldstone", "Crystal" }
 		local taken = { "Clay" } -- the player's

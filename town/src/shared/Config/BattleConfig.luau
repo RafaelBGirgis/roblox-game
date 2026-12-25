@@ -151,6 +151,9 @@ local BattleConfig = {
 		PlayerWarning = 1.2, -- glowing eyes before a big blow (BattleSim.BigBlow) at a player: time to read and brace
 		PlayerVolleySeconds = 15, -- between two volleys of stone giants at the same player
 		PlayerShots = 3, -- the most shots in a volley at a player
+		-- Share of the damage and push of a stone giant's rock for a player it is not going for: the giants' own fight
+		-- must not hurt whoever stands near to send soldiers over
+		StrayShare = 0,
 		AimError = { 9, 3 }, -- degrees
 		BraceChance = { 0.15, 0.4 }, -- when a stomp or volley is coming
 		SpeedShare = { 0.7, 0.9 }, -- of a player's walk

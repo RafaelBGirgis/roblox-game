@@ -582,6 +582,12 @@ function BattleSim.MayVolleyAtPlayer(last: number?, now: number): boolean
 	return last == nil or now - last >= RULES.Rivals.PlayerVolleySeconds
 end
 
+-- Share of a thrown rock's damage that somebody takes. Rocks of a stone giant who is not going for a player are meant
+-- for another giant; `goesFor`: the thrower is the one who goes for this player now.
+function BattleSim.RockShare(byRival: boolean, atPlayer: boolean, goesFor: boolean): number
+	return if byRival and atPlayer and not goesFor then RULES.Rivals.StrayShare else 1
+end
+
 -- A kind of stone that nobody in the fight has, from `kinds`; when all are taken, the one fewest have. `roll`: 0..1.
 function BattleSim.FreeKind(kinds: { string }, taken: { string }, roll: number): string
 	local sorted = table.clone(kinds)

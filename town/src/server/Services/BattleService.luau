@@ -534,15 +534,26 @@ local function gapTo(entry: Entry, from: Vector3, to: Vector3): (number, number)
 	return BattleSim.Closest(from, to, at.X, at.Z, low, high)
 end
 
+-- Share of a rock's damage for this fighter, see BattleSim.RockShare.
+local function rockShare(from: Entry, to: Entry): number
+	local rivals = services.RivalService
+	local goesFor = from.Player == nil
+		and to.Player ~= nil
+		and rivals ~= nil
+		and rivals:GoesFor(from.View.TownId, to.View.TownId) == true
+	return BattleSim.RockShare(from.Player == nil, to.Player ~= nil, goesFor)
+end
+
 local function burst(flying: Flying, at: Vector3, direct: Entry?)
 	local shot = flying.Shot
-	if direct then
+	local whole = if direct then rockShare(flying.From, direct) else 0
+	if direct and whole > 0 then
 		local travel = flying.Velocity.Unit
 		local level = unitOr(flat(flying.Velocity), Vector3.xAxis)
 		-- Where on the body it struck: low shots come from the side they flew from, high ones from above
 		local height = (at.Y - direct.Position.Y) / (RULES.Torso.Radius * direct.Scale)
 		local source = (-level + UP * math.max(height, -travel.Y)).Unit
-		strike(flying.From, direct, shot.Damage, source, level * shot.Push, shot.Slow, at)
+		strike(flying.From, direct, shot.Damage * whole, source, level * shot.Push * whole, shot.Slow * whole, at)
 	end
 	if shot.Splash <= 0 then
 		return
@@ -552,9 +563,10 @@ local function burst(flying: Flying, at: Vector3, direct: Entry?)
 			continue
 		end
 		local gap = math.max(0, (gapTo(other, at, at)) - RULES.Torso.Radius * other.Scale)
-		if gap < shot.Splash then
+		local part = rockShare(flying.From, other)
+		if gap < shot.Splash and part > 0 then
 			local out = unitOr(flat(other.Position - at), other.Look)
-			local share = RULES.Volley.SplashShare * (1 - gap / shot.Splash * 0.5)
+			local share = RULES.Volley.SplashShare * (1 - gap / shot.Splash * 0.5) * part
 			strike(flying.From, other, shot.Damage * share, -out, out * shot.Push * share, shot.Slow * share, at)
 		end
 	end
