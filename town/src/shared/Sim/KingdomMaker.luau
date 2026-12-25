@@ -6,6 +6,7 @@ local Carve = require(script.Parent.Parent.Carve)
 local CarveConfig = require(script.Parent.Parent.Config.CarveConfig)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Cliffs = require(script.Parent.Parent.Cliffs)
+local Core = require(script.Parent.Kingdom.Core)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
@@ -304,6 +305,10 @@ end
 function KingdomMaker.Provide(state: KingdomState)
 	for good, limit in state.Limits do
 		state.Goods[good] = math.clamp(state.Goods[good], limit * STORES.Least, limit * STORES.Most)
+		local rate = state.Rates[good]
+		if rate then
+			rate.In = math.max(rate.In, rate.Out) -- what is handed to them comes in as well
+		end
 	end
 	state.Coins = math.clamp(state.Coins, 200, 5000)
 end
@@ -405,6 +410,53 @@ function KingdomMaker.Rival(townId: number, name: string, buildings: number, rol
 	return state
 end
 
+-- Digs out where the stairs to the upper floors go, before anything stands there, and keeps homes off it.
+local function keepForStairs(state: KingdomState, sites: { Site })
+	for _, storey in StoreyConfig.Storeys do
+		local over, at = storey.Over :: GridId, storey.Stairs
+		if not state.Open[over] then
+			continue
+		end
+		local land = state.Land[over]
+		if at.From == over then
+			for column = math.min(at.Left, at.Landing.Left), math.max(at.Right, at.Landing.Right) do
+				for row = at.Front, at.Back do
+					local cell = Grid.Cell(over, column, row)
+					if string.sub(land.Cells, cell, cell) == "0" then
+						paint(state, over, { { Tool = "Dig", Left = column, Right = column, Bottom = row, Top = row } })
+					end
+				end
+			end
+		end
+		for index = #sites, 1, -1 do
+			local site = sites[index]
+			local wide, deep = (site.Lot.W - 1) // 2, (site.Lot.D - 1) // 2
+			local reach = math.max(wide, deep)
+			local apart = site.Lot.Column + reach < at.Left
+				or site.Lot.Column - reach > at.Right
+				or site.Lot.Row + reach < at.Front
+				or site.Lot.Row - reach > at.Back
+			if site.Grid == over and at.From == over and not apart then
+				table.remove(sites, index)
+			end
+		end
+	end
+end
+
+-- Whether the stairs from this floor to the next one need any of these cells
+local function isForStairs(id: GridId, cells: { number }): boolean
+	for next, storey in StoreyConfig.Storeys do
+		if storey.Stairs.From == id then
+			for _, cell in cells do
+				if Grid.IsWell(next :: any, cell) then
+					return true
+				end
+			end
+		end
+	end
+	return false
+end
+
 -- Floors over the caverns, as many as find room, with streets and homes on them. The buildings below stay as they are.
 local function addFloors(state: KingdomState)
 	for _, id in Grid.Ids do
@@ -429,7 +481,8 @@ local function addFloors(state: KingdomState)
 			local open = string.sub(start, cell, cell) == "x" and not Grid.IsHeart(over, cell)
 			if open and Carve.CanFloor(state, id, cell) then
 				local column, row = Grid.At(id, cell)
-				local street = column == stairs.Landing.Left or (row - stairs.Landing.Back) % FLOOR_STREETS == 0
+				local street = not isForStairs(id, { cell }) and column == stairs.Landing.Left
+					or not isForStairs(id, { cell }) and (row - stairs.Landing.Back) % FLOOR_STREETS == 0
 				cells[cell] = if street then "r" else "."
 			end
 		end
@@ -440,6 +493,7 @@ local function addFloors(state: KingdomState)
 				local fits = Grid.BestTurn(state, id, "House", cell, turn) == turn
 					and Grid.Beside(state, id, "House", cell, turn, "r") > 0
 					and Grid.Fits(state, id, "House", cell, turn)
+					and not isForStairs(id, Grid.Footprint(id, "House", cell, turn))
 				if fits then
 					supply(state)
 					if KingdomSim.Build(state, "House", id, cell, turn) then
@@ -467,6 +521,9 @@ local function grown(townId: number, name: string, tier: number, people: number,
 	state.Culture.Rest = 300
 	state.Culture.Rain = 210
 	local sites = layOut(state, KingdomPlans.Stages)
+	if floors then
+		keepForStairs(state, sites)
+	end
 	joinTowns(state)
 	for _, kind in KingdomPlans.OldMoss do
 		assert(build(state, kind, sites), `no ground for {kind} on {name}`)
@@ -522,6 +579,7 @@ function KingdomMaker.Finished(townId: number, name: string): KingdomState
 		state.Cliffs[part] = if #settled > 0 then settled else nil
 	end
 	finish(state, table.clone(FINISHED_LEGENDS))
+	Core.Memory(state).RequestWait = math.huge -- they have all they ever asked for
 	return state
 end
 

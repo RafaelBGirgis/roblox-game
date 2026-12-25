@@ -466,7 +466,11 @@ function Sim.server(options)
 			local meta = getmetatable(value)
 			return if meta == Vector then "Vector3" elseif meta == Flat then "Vector2" else typeof(value)
 		end,
-		workspace = {},
+		workspace = {
+			GetAttribute = function(_, name)
+				return if options and options.Attributes then options.Attributes[name] else nil
+			end,
+		},
 		Vector2 = {
 			new = Sim.Vector2,
 		},
