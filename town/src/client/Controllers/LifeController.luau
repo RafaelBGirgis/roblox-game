@@ -50,7 +50,8 @@ type Single = {
 	Every: { number },
 	Due: number,
 }
-type RegionLife = { Lives: { Lives }, Loops: { Loop }, Singles: { Single } }
+-- Left: when the golem was last near the region (os.clock), nil while its pools are empty and stay so
+type RegionLife = { Lives: { Lives }, Loops: { Loop }, Singles: { Single }, Seen: number, Kept: boolean }
 
 local player = Players.LocalPlayer :: Player
 local controllers: { [string]: any } = {}
@@ -60,6 +61,7 @@ local lifeFolder: Instance? = nil
 local regions: { [string]: RegionLife } = {}
 local creatures: { [string]: Creature } = {}
 local total = 0
+local pooled = 0 -- hidden models, all kinds and regions together
 local slots = 0
 local frame = 0
 local sinceScan = math.huge
@@ -241,7 +243,7 @@ local function regionLife(region: string): RegionLife
 	if life then
 		return life
 	end
-	local made: RegionLife = { Lives = {}, Loops = {}, Singles = {} }
+	local made: RegionLife = { Lives = {}, Loops = {}, Singles = {}, Seen = os.clock(), Kept = true }
 	regions[region] = made
 	local module = lifeFolder and lifeFolder:FindFirstChild(region)
 	if module == nil or not module:IsA("ModuleScript") then
@@ -316,9 +318,10 @@ local function findHome(lives: Lives, ix: number, iz: number): Vector3 | boolean
 end
 
 local function build(lives: Lives): Body?
-	local pooled = table.remove(lives.Pool)
-	if pooled then
-		return pooled
+	local waiting = table.remove(lives.Pool)
+	if waiting then
+		pooled -= 1
+		return waiting
 	end
 	local ok, model = pcall(lives.Kind.Build)
 	if not ok or typeof(model) ~= "Instance" or not model:IsA("Model") then
@@ -373,11 +376,31 @@ local function drop(creature: Creature)
 	total -= 1
 	local lives = creature.Lives
 	lives.Count -= 1
-	if lives.Broken or #lives.Pool >= LifeConfig.PoolPerKind then
+	local life = regions[lives.Region]
+	if
+		lives.Broken
+		or not (life and life.Kept)
+		or #lives.Pool >= LifeConfig.PoolPerKind
+		or pooled >= LifeConfig.PoolTotal
+	then
 		creature.Body.Model:Destroy()
 	else
+		pooled += 1
 		table.insert(lives.Pool, creature.Body)
 		put(creature.Body, LifeConfig.Hidden)
+	end
+end
+
+-- A region the golem has left keeps nothing: its hidden models go, and what is still drawn of it goes when it drops.
+local function forget(life: RegionLife)
+	life.Kept = false
+	for _, lives in life.Lives do
+		for _, body in lives.Pool do
+			body.Model:Destroy()
+		end
+		pooled -= #lives.Pool
+		table.clear(lives.Pool)
+		table.clear(lives.Homes)
 	end
 end
 
@@ -419,6 +442,14 @@ local function scan(golem: Vector3)
 					wanted += math.max(lives.Kind.Most, 0)
 				end
 			end
+		end
+	end
+	local now = os.clock()
+	for id, life in regions do
+		if near[id] then
+			life.Seen, life.Kept = now, true
+		elseif life.Kept and now - life.Seen > LifeConfig.PoolGraceSeconds then
+			forget(life)
 		end
 	end
 	local room = math.max(1, math.floor(LifeConfig.Creatures * grade.Share))
