@@ -4,7 +4,7 @@
 -- Body units around the grid's Center, the way out is towards -Z. A cave that opens to the back is drawn mirrored and turned
 -- round by whoever builds it (CaveLand.Turn). The cells are small, so the rock is calm: large plain blocks, arched
 -- ceilings (one wedge in every upper corner of a hollow, as long as the steps there allow), and a warm trodden strip on every
--- floor. The wall behind the rooms shines a little by itself, so that a cave can be read from far away. Rooms are shallow,
+-- floor. The wall behind the rooms is warm and light, so that a cave can be read from far away. Rooms are shallow,
 -- or the rock over and under them would hide them from a camera that looks down.
 --
 -- Every shape has a key that stays the same as long as its spot in the rock does, so that digging one cell changes a
@@ -301,28 +301,29 @@ function CaveLand.Draw(b: Kit.Sketch, view: View, level: number, memo: Land.Memo
 	if not again("root", "") then
 		b:Block(width + 0.05, height + 0.05, 0.05, at(0, height / 2, back + 0.02), kind.Dark:Lerp(STYLE.Night, 0.8), ON)
 	end
-	-- The wall behind the rooms glows warmly. Round the heart it stands open.
+	-- The wall behind the rooms is warm and plain. It takes light and shadow: one that shines by itself is a flat orange
+	-- sheet with no depth, and people vanish in front of it. Round the heart it stands open.
 	local glow = ROCK.Glow:Lerp(kind.Glow, 0.08)
 	if not again("wall", "") then
 		if view.Id == "Chest" then
 			local heart = GridConfig.Heart
 			local left, right = (heart.Left - 2 - columns / 2) * CELL, (heart.Right + 1 - columns / 2) * CELL
 			local low, high = (heart.Bottom - 2) * CELL, (heart.Top + 1) * CELL
-			b:Block(left + width / 2, height, 0.01, at((left - width / 2) / 2, height / 2, wall), glow, LIT)
-			b:Block(width / 2 - right, height, 0.01, at((right + width / 2) / 2, height / 2, wall), glow, LIT)
-			b:Block(right - left, low, 0.01, at((left + right) / 2, low / 2, wall), glow, LIT)
-			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, wall), glow, LIT)
+			b:Block(left + width / 2, height, 0.01, at((left - width / 2) / 2, height / 2, wall), glow, ON)
+			b:Block(width / 2 - right, height, 0.01, at((right + width / 2) / 2, height / 2, wall), glow, ON)
+			b:Block(right - left, low, 0.01, at((left + right) / 2, low / 2, wall), glow, ON)
+			b:Block(right - left, height - high, 0.01, at((left + right) / 2, (height + high) / 2, wall), glow, ON)
 			-- Its own light on the rock behind it
 			b:Block(
 				right - left + 0.3, -- on behind the rock, for whoever looks in from the side
 				high - low + 0.3,
 				0.01,
 				at((left + right) / 2, (low + high) / 2, back - 0.012),
-				ROCK.Glow:Lerp(kind.Glow, 0.3),
-				LIT
+				ROCK.HeartWall:Lerp(kind.Glow, 0.1),
+				ON
 			)
 		else
-			b:Block(width, height, 0.01, at(0, height / 2, wall), glow, LIT)
+			b:Block(width, height, 0.01, at(0, height / 2, wall), glow, ON)
 		end
 	end
 	if not again("ring", "") then
