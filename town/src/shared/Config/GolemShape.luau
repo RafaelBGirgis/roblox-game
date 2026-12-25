@@ -511,7 +511,7 @@ KINDS.Fieldstone = list(
 		-- The head: a block right through, a jaw under it, and what is carved or laid on them
 		stone("Head", "Stone", v(0, 0.1, 0.02), v(1.3, 1.0, 1.16), { Name = "Skull", Shade = -0.03, Far = true }),
 		stone("Head", "Stone", v(0, -0.32, -0.06), v(1.44, 0.18, 1.22), { Name = "Jaw", Shade = 0.03, Far = true }),
-		stone("Head", "Stone", v(0.61, 0.13, 0.06), v(0.22, 0.8, 0.98), {
+		stone("Head", "Stone", v(0.585, 0.13, 0.06), v(0.22, 0.8, 0.98), {
 			Name = "Temple",
 			Pair = true,
 			Rough = true,
