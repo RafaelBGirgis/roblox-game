@@ -213,7 +213,8 @@ local function bank(session: Session, now: number)
 		local have = miner.Bag[good] or 0
 		local out = math.min(have, amount)
 		if out > 0 then
-			miner.Bag[good] = if have > out then have - out else nil
+			-- A crumb of rounding is not goods: it would keep the bag from ever being empty
+			miner.Bag[good] = if have - out > 0.001 then have - out else nil
 			banked[good] = out
 		end
 	end
@@ -724,6 +725,7 @@ function DeepService:Init(loaded: { [string]: any })
 		floor.Material = if look and look.Ground then look.Ground else Enum.Material.Slate
 		floor.TopSurface = Enum.SurfaceType.Smooth
 		floor.CastShadow = false
+		floor.Transparency = 1 -- they would hang in the sky over the island; DeepWorld shows the one a player stands on
 		floor.Parent = folder
 	end
 	DeepDoor.Build(folder)

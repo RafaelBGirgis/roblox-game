@@ -551,8 +551,18 @@ end
 
 -- Coming and going --------------------------------------------------------------------------------------------------------
 
+-- The floors are the server's and hidden there: from a mountain on the island one would see them in the sky.
+local function showFloor(level: number, shown: boolean)
+	local floors = workspace:FindFirstChild("DeepFloors")
+	local floor = floors and floors:FindFirstChild(`Floor{level}`)
+	if floor and floor:IsA("BasePart") then
+		floor.Transparency = if shown then 0 else 1
+	end
+end
+
 function DeepWorld.Clear()
 	visit += 1
+	showFloor(shownLevel, false)
 	shownMap = nil
 	if folder then
 		folder:Destroy()
@@ -801,6 +811,7 @@ function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, ho
 	DeepWorld.Clear()
 	quality = howMuch
 	shownLevel = level
+	showFloor(level, true)
 	lampsLeft = LOOK[quality].Lamps
 	shownMap = map
 	local home = Instance.new("Folder")
