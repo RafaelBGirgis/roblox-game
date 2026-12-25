@@ -110,7 +110,11 @@ local grid: GridId = "Chest"
 local tool: Tool = "Place"
 local group: CityWords.Group = "Homes"
 local held: string? = nil
-local brushes: { [string]: CityBuildView.Brush } = { Dig = 2, Unmark = 2, Fill = 2 } -- 1 for the others
+local brushes: { [string]: CityBuildView.Brush } = {
+	Dig = 3, -- the first room is wide enough for a house at once
+	Unmark = 2,
+	Fill = 2,
+} -- 1 for the others
 local turn, turned = 0, false -- `turned` by the player, so the nearest road no longer decides
 local inspecting: number? = nil -- building id
 local confirmUntil = 0

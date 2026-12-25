@@ -242,6 +242,7 @@ return table.freeze({
 			ClearAbove = 0.5, -- from above its shape is still to be made out
 			Reach = 34,
 			Low = 3,
+			Stone = 4, -- studs: what glows and is higher than this is the heart stone, not a lamp
 			Beside = 1.6, -- on foot: studs to each side of the hero that must be seen too
 			Feet = 3, -- and so far under the head
 			Glide = 9,
