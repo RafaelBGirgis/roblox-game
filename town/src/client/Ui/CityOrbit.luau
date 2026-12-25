@@ -572,6 +572,51 @@ local function approach(orbit: Orbit, factor: number)
 	limit(orbit)
 end
 
+-- Slides the goal until `held` is seen at `pixel`, `most` body units from where it is now at the furthest. Unlike `bring` it
+-- never asks what else the pixel shows, so a brow or a brink in between does not mislead it.
+local function pin(orbit: Orbit, held: Vector3, pixel: Vector2, most: number)
+	local trial: Aim = table.clone(orbit.Goal)
+	local function miss(pan: Vector2): Vector2?
+		trial.Pan = pan
+		local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, trial), held)
+		return if seen then seen - pixel else nil
+	end
+	local start = orbit.Goal.Pan
+	local pan, off = start, miss(start)
+	local nudge = CELL / 4
+	for _ = 1, 8 do
+		if off == nil or off.Magnitude < 0.2 then
+			break
+		end
+		local x, z = miss(pan + Vector2.new(nudge, 0)), miss(pan + Vector2.new(0, nudge))
+		if x == nil or z == nil then
+			break
+		end
+		local a, b = (x.X - off.X) / nudge, (z.X - off.X) / nudge
+		local c, d = (x.Y - off.Y) / nudge, (z.Y - off.Y) / nudge
+		local size = a * d - b * c
+		if math.abs(size) < 1e-6 then
+			break
+		end
+		local step = Vector2.new(-(d * off.X - b * off.Y) / size, -(a * off.Y - c * off.X) / size)
+		local better = false
+		for _ = 1, 5 do
+			local way = pan + step - start
+			local there = start + (if way.Magnitude > most then way.Unit * most else way)
+			local left = miss(there)
+			if left and left.Magnitude < off.Magnitude then
+				pan, off, better = there, left, true
+				break
+			end
+			step /= 2
+		end
+		if not better then
+			break
+		end
+	end
+	orbit.Goal.Pan = pan
+end
+
 -- From what the camera looks at to `held`, over level ground.
 local function besideTarget(orbit: Orbit, held: Vector3): Vector2
 	local target = CityOrbit.Target(orbit.Id, orbit.Goal.Pan)
@@ -593,15 +638,10 @@ function CityOrbit.Zoom(orbit: Orbit, factor: number, at: Vector2?)
 	-- else fly to the edge of the district
 	local most = distance * RULES.ZoomReach
 	local far = beside.Magnitude > most
-	local plain = (if far then beside.Unit * most else beside) * (1 - goal.Distance / distance)
+	goal.Pan = pan + (if far then beside.Unit * most else beside) * (1 - goal.Distance / distance)
 	if not far then
-		bring(orbit, held, at, 0)
-		if (goal.Pan - pan - plain).Magnitude <= math.abs(distance - goal.Distance) * RULES.ZoomStray then
-			return
-		end
-		-- A hill's edge or a roof came between: nothing can stay under the pointer there, and the view must not leap
+		pin(orbit, held, at, math.abs(distance - goal.Distance) * RULES.ZoomStray)
 	end
-	goal.Pan = pan + plain
 	limit(orbit)
 end
 

@@ -817,6 +817,35 @@ for _, id in DECKS do
 	end
 	print(`  {id}: while it zooms in the place strays {strayed} px from the pointer at most`)
 	check(strayed < 40, `{id}: what is zoomed at stays under the pointer on the way: {strayed} px`)
+	-- The same for places near the edges, where the land falls away steeply
+	local worstWay, worstEnd = 0, 0
+	for _, across in { -0.85, -0.5, 0, 0.5, 0.85 } do
+		for _, along in { -0.85, -0.5, 0, 0.5, 0.85 } do
+			orbit = CityOrbit.new(id, SCREENS.Computer)
+			CityOrbit.Whole(orbit)
+			CityOrbit.Settle(orbit)
+			local x, z = middle.X + across * half.X, middle.Z + along * half.Y
+			local there = Vector3.new(x, CityOrbit.Ground(id, x, z), z)
+			local at = shown(orbit, there)
+			if at == nil or (CityOrbit.Under(orbit, orbit.Goal, at) - there).Magnitude > CELL / 4 then
+				continue -- behind the mountain
+			end
+			for frame = 1, 140 do
+				if frame <= 64 and frame % 8 == 1 then
+					CityOrbit.Zoom(orbit, 0.88, at)
+				end
+				CityOrbit.Step(orbit, 1 - math.exp(-6 / 60))
+				local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), there)
+				worstWay = math.max(worstWay, if seen then (seen - at).Magnitude else math.huge)
+			end
+			CityOrbit.Settle(orbit)
+			local seen = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit), there)
+			worstEnd = math.max(worstEnd, if seen then (seen - at).Magnitude else math.huge)
+		end
+	end
+	print(`  {id}: all over the district it strays {worstWay} px on the way and {worstEnd} px at the end`)
+	check(worstEnd < 12, `{id}: near the edges too, what is zoomed at ends under the pointer: {worstEnd} px`)
+	check(worstWay < 60, `{id}: and does not swing far on the way: {worstWay} px`)
 	-- The sky, or land far beside the district, does not carry the view away
 	orbit = CityOrbit.new(id, SCREENS.Computer)
 	CityOrbit.Turn(orbit, 0, -90)
