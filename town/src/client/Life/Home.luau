@@ -59,6 +59,7 @@ end
 
 local Butterfly: LifeConfig.Kind = {
 	Name = "Butterfly",
+	Meshes = SET,
 	Most = 12,
 	Apart = 64,
 	Where = "Air",
@@ -87,6 +88,7 @@ local Butterfly: LifeConfig.Kind = {
 
 local Rabbit: LifeConfig.Kind = {
 	Name = "Rabbit",
+	Meshes = SET,
 	Most = 10,
 	Apart = 84,
 	Where = "Ground",
@@ -124,6 +126,7 @@ local Rabbit: LifeConfig.Kind = {
 
 local Lark: LifeConfig.Kind = {
 	Name = "Lark",
+	Meshes = SET,
 	Most = 5,
 	Apart = 170,
 	Where = "Air",
