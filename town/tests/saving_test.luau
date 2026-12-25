@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: both
 -- ProfileService and TownService together on simulated servers, with the failures live servers have.
 local Sim = require("./server_sim")
 
@@ -19,6 +20,17 @@ return function(h)
 		end)
 	end
 
+	local Carve = h.load("Carve")
+	-- A client keeps the rock of a cavern as it was sent, packed; compared is what it says
+	local function plain(state)
+		local seen = table.clone(state)
+		seen.Land = {}
+		for id, land in state.Land do
+			seen.Land[id] =
+				{ Cells = land.Cells, Found = land.Found, Rock = Carve.Is(id) and Carve.Rock(id, land) or nil }
+		end
+		return seen
+	end
 	local function town(server, player)
 		return server.Services.TownService:GetState(player.UserId)
 	end
@@ -377,7 +389,7 @@ return function(h)
 		TownService:EndBattle(ann)
 		expect(server.Samples).toBe(samples + 1)
 		expect(town(server, ann)).toBe(real)
-		expect(server.Clients[ann].Towns[1]).toEqual(real)
+		expect(plain(server.Clients[ann].Towns[1])).toEqual(plain(real))
 		expect(real.Buildings[1].Health).toBe(1)
 		expect(real.Goods.Wood).toBe(before.Goods.Wood + 5)
 		expect(real.Goods.Ore).toBe(real.Limits.Ore)

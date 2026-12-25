@@ -6,7 +6,8 @@
     TOWN_CAVERNS=1 python3 tests/run.py cavern   # everything that matches with GridConfig.Caverns on (CAVERNS.md)
 
 Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
-"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = false` in
+"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)", and one with "-- CAVERNS: off", about the caves of
+before, always runs without. The switch is the line `local CAVERNS = false` in
 Config/GridConfig; for those runs it reads `true` in the copy of the sources the tests are made of. Runs with lune look
 at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
@@ -76,7 +77,7 @@ LUNE_RUNS = [
 SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 CAVERNS_OFF, CAVERNS_ON = "local CAVERNS = false\n", "local CAVERNS = true\n"
-CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both)\s*$", re.M)
+CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both|off)\s*$", re.M)
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -147,7 +148,7 @@ def main() -> int:
         for test in tests:
             mark = CAVERNS_MARK.search("\n".join(test.read_text(encoding="utf-8").splitlines()[:10]))
             wanted_on = mark.group(1) if mark else ""
-            if everywhere or wanted_on == "on":
+            if wanted_on == "on" or (everywhere and wanted_on != "off"):
                 variants.append((test.stem, test, caverns))
             else:
                 variants.append((test.stem, test, shared))

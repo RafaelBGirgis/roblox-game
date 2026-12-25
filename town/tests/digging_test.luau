@@ -1,4 +1,5 @@
 --!nonstrict
+-- CAVERNS: off
 -- Digging that takes time (KINGDOM.md, "Second round"): marks, how fast it goes, time away, saving and sending.
 return function(h)
 	local Grid = h.load("Grid")
