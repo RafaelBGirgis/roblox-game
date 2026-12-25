@@ -212,7 +212,10 @@ run(25, function()
 		local first = figure.Slots[1].Part
 		for index, slot in figure.Slots do
 			if slot.Shown and index > 1 then
-				worst = math.max(worst, (slot.Part.Position - first.Position).Magnitude / SCALE / People.Height)
+				worst = math.max(
+					worst,
+					(slot.Part.CFrame.Position - first.CFrame.Position).Magnitude / SCALE / People.Height
+				)
 				if slot.At.UpVector.Y < 0.9 then
 					bent += 1
 				end

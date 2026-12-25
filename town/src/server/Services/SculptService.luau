@@ -13,7 +13,7 @@ local SculptService = { Priority = 15 }
 
 -- Unpacking all shapes takes seconds. It may use a few milliseconds of each frame, all workers together, or the game stutters
 -- as long as meshes are being made (in Studio the picture too, which shares the server's thread).
-local slice = MeshConfig.FirstSlice
+local slice = MeshConfig.First.Slice
 local spent = 0 -- seconds of this frame
 
 -- For one worker: call it often while unpacking
@@ -88,7 +88,8 @@ local function make(set: string)
 		problem = missing
 	end
 	-- Making a mesh is mostly waiting for the engine, so several are made side by side
-	slice = if MeshConfig.Sets[set].Order <= 1 then MeshConfig.FirstSlice else MeshConfig.Slice
+	local pace = if MeshConfig.Sets[set].Order <= MeshConfig.First.Upto then MeshConfig.First else MeshConfig.Later
+	slice = pace.Slice
 	local after, busy = 0, 0
 	local caller = coroutine.running()
 	local waits = false
@@ -114,7 +115,7 @@ local function make(set: string)
 			task.spawn(caller)
 		end
 	end
-	for _ = 1, math.min(MeshConfig.Workers, #names) do
+	for _ = 1, math.min(pace.Workers, #names) do
 		busy += 1
 		task.spawn(work)
 		task.wait() -- not all of them unpack their first mesh in the same frame

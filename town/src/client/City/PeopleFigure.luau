@@ -23,7 +23,7 @@ export type Wear = {
 	Glow: boolean?, -- a lamp
 	Joint: Vector3?, -- where it bends (a shoulder, a hip), from the figure's middle
 }
-type Slot = { 
+type Slot = {
 	Part: BasePart,
 	Mesh: BasePart?,
 	Wear: Wear?,
@@ -43,6 +43,7 @@ export type Figure = {
 	Shown: number, -- parts in the world
 	Moved: boolean, -- since they were last put in place
 	Base: CFrame?, -- where the body part was then
+	First: CFrame, -- the first part from the figure's middle, in studs
 }
 
 local PeopleFigure = {}
@@ -64,6 +65,7 @@ function PeopleFigure.New(): Figure
 		Pose = CFrame.identity,
 		Shown = 0,
 		Moved = false,
+		First = CFrame.identity,
 	}
 end
 
@@ -156,7 +158,7 @@ end
 -- Where the first part is, with the body part at `base`
 local function rootAt(figure: Figure, base: CFrame): CFrame
 	local place = if figure.Offset then figure.Offset * figure.Pose else figure.Pose
-	return base * place * scaled((figure.Slots[1].Wear :: Wear).At, figure.Scale)
+	return base * place * figure.First
 end
 
 -- Puts the parts in and out of the world as the look asks for
@@ -165,6 +167,9 @@ local function refresh(figure: Figure)
 	local look = if body and folder then figure.Look else 0
 	local first = if figure.Slots[1] then figure.Slots[1].Wear else nil
 	local scale = figure.Scale
+	if first then
+		figure.First = scaled(first.At, scale)
+	end
 	local shown = 0
 	for index, slot in figure.Slots do
 		local wear = slot.Wear
@@ -311,16 +316,24 @@ function PeopleFigure.Bend(figure: Figure, index: number, turn: CFrame?)
 	figure.Moved = true
 end
 
+local parts: { BasePart } = {}
+local places: { CFrame } = {}
+
 -- Puts everybody who moved, or whose golem did, where they are now. Once per frame, after all of the above.
 function PeopleFigure.Place()
-	local parts: { BasePart } = {}
-	local places: { CFrame } = {}
+	table.clear(parts)
+	table.clear(places)
+	local bases: { [BasePart]: CFrame } = {}
 	for figure in out do
 		local body = figure.Body
 		if body == nil then
 			continue
 		end
-		local base = body.CFrame
+		local base = bases[body]
+		if base == nil then
+			base = body.CFrame
+			bases[body] = base
+		end
 		if not figure.Moved and base == figure.Base then
 			continue
 		end
