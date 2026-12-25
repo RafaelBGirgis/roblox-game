@@ -49,6 +49,8 @@ local wetness, chill, gust, night = 0, 0, 0, 0
 local wasInWater = false
 local ringWait = 0
 local share = 1
+local townStore: any = nil
+local resting = false -- the player walks inside as a hero
 
 local function ghost(name: string, size: Vector3): Part
 	local part = Instance.new("Part")
@@ -188,6 +190,30 @@ local function toward(value: number, goal: number, dt: number, seconds: number):
 	return value + (goal - value) * (1 - math.exp(-dt / seconds))
 end
 
+-- The player's golem: while they walk inside as a hero, the one that sleeps in the world
+local function golem(): Model?
+	return if townStore then townStore.Golem() else player.Character
+end
+
+-- Nothing falls or blows on the stage inside a golem, and the night's colours stay outside (Inside/InsideLight).
+local function rest()
+	rainSplash.Rate, snow.Rate, fireflies.Rate, spray.Rate = 0, 0, 0, 0
+	if resting then
+		return
+	end
+	resting = true
+	wetness, chill, gust, wasInWater = 0, 0, 0, false
+	for _, streak in streaks do
+		streak.Part.Transparency = 1
+	end
+	for _, ring in rings do
+		ring.Age = 1
+		ring.Part.Transparency = 1
+	end
+	grade.TintColor = rgb(255, 255, 255)
+	grade.Saturation, grade.Brightness, grade.Contrast = 0, 0, 0
+end
+
 local function moveClouds(dt: number)
 	local told = workspace:GetAttribute("WeatherClock")
 	if typeof(told) ~= "number" then
@@ -199,7 +225,7 @@ local function moveClouds(dt: number)
 		then before + dt + (told - before - dt) * math.min(1, dt)
 		else told
 	clock = now
-	local character = player.Character
+	local character = golem()
 	local here = if character then character:GetPivot().Position else Vector3.zero
 	local nearest, best = clouds[1].At, math.huge
 	local breath = 1.2 * math.sin(os.clock() * 0.6)
@@ -295,6 +321,11 @@ end
 local function step(dt: number)
 	moveClouds(dt)
 	night = toward(night, if workspace:GetAttribute("IsNight") == true then 1 else 0, dt, 5)
+	if townStore and townStore.IsHero() then
+		rest()
+		return
+	end
+	resting = false
 
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -325,7 +356,8 @@ local function step(dt: number)
 	grade.Contrast = 0.04
 end
 
-function WeatherController:Init(_controllers: { [string]: any })
+function WeatherController:Init(controllers: { [string]: any })
+	townStore = controllers.TownStore
 	share = if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1
 	folder = Instance.new("Folder")
 	folder.Name = "Weather"

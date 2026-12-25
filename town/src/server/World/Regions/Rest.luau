@@ -80,7 +80,7 @@ local function watcher(folder: Folder, dice: Kit.Dice)
 	}, dice)
 	-- So long has he sat that a tree grew on one shoulder and a bird nests on the other
 	RestRelics.Sapling(model, RestRelics.Shoulder(body, -1), 30, dice)
-	RestRelics.Nest(model, RestRelics.Shoulder(body, 1) + v3(0, 2, 0), 5, false, dice)
+	RestRelics.Nest(model, RestRelics.Shoulder(body, 1) + v3(0, 2, 0), 5, dice)
 	table.insert(sleepers, { Body = body, Side = 0 })
 end
 
@@ -109,7 +109,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 		Head = turn(-0.36, 0.2, 0),
 	}, dice)
 	RestThings.OldTree(place, RestRelics.Shoulder(digger, -1), 26, dice)
-	RestRelics.Nest(place, RestRelics.Shoulder(digger, 1) + v3(0, 2, 0), 4.5, true, dice)
+	RestRelics.Nest(place, RestRelics.Shoulder(digger, 1) + v3(0, 2, 0), 4.5, dice)
 	table.insert(sleepers, { Body = digger, Side = 0 })
 	-- The gatherer's: up from the low meadow, chin almost on the ground
 	local gatherer = RestRelics.Holder(place, DiscoveryConfig.RuneGatherer.Position, v3(0.5, 0, -0.86), {
@@ -134,7 +134,7 @@ local function holders(folder: Folder, dice: Kit.Dice)
 	}, dice)
 	RestRelics.Sapling(place, RestRelics.Shoulder(rain, -1), 20, dice)
 	table.insert(sleepers, { Body = rain, Side = 1 })
-	RestRelics.Nest(place, (rain.Head * CFrame.new(0, 0.82 * 18, 0)).Position, 4, true, dice)
+	RestRelics.Nest(place, (rain.Head * CFrame.new(0, 0.82 * 18, 0)).Position, 4, dice)
 end
 
 -- The Eldest: ribs to walk through, and his face in the grass north of them.
@@ -342,8 +342,8 @@ function Rest.Build(folder: Folder, dice: Kit.Dice)
 	local own = Kit.Dice(4117)
 	table.insert(TAKEN, { X = 340, Z = 1214, Radius = 34 })
 	local face = CFrame.new(Field.At(340, 1150))
-	RestGardens.FaceGrown(grown, face, own)
-	RestGardens.Pool(grown, face, 2, 24, own)
+	RestGardens.FaceGrown(grown, face)
+	RestGardens.Pool(grown, face, 2, 24)
 	for _, sleeper in sleepers do
 		RestGardens.Overgrow(grown, sleeper.Body, sleeper.Side, own)
 		RestGardens.Around(grown, sleeper.Body, own.Pick(FLOWERS), Field.IsFree, own)
@@ -351,7 +351,7 @@ function Rest.Build(folder: Folder, dice: Kit.Dice)
 		local chest = sleeper.Body.Chest
 		local ahead = chest.Position + v3(chest.LookVector.X, 0, chest.LookVector.Z).Unit * sleeper.Body.Size * 2.9
 		if Field.IsFree(ahead.X, ahead.Z, 5) and Land.SlopeAt(ahead.X, ahead.Z) < 0.3 then
-			RestGardens.Offering(grown, ahead.X, ahead.Z, -chest.LookVector, own)
+			RestGardens.Offering(grown, ahead.X, ahead.Z, -chest.LookVector)
 		end
 	end
 	table.clear(sleepers)

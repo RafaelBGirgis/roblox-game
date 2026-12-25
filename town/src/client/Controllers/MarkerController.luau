@@ -12,6 +12,7 @@ local CityUiConfig = require(Shared.Config.CityUiConfig)
 local DeepConfig = require(Shared.Config.DeepConfig)
 local KingdomRequestConfig = require(Shared.Config.KingdomRequestConfig)
 local Land = require(Shared.World.Land)
+local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local UiConfig = require(Shared.Config.UiConfig)
 local WorldConfig = require(Shared.Config.WorldConfig)
@@ -141,16 +142,27 @@ local function findTarget(place: string, here: Vector3): Target?
 	return nil
 end
 
+-- The player's golem: while they walk inside as a hero, the one that sleeps in the world
+local function golem(): Model?
+	local store = controllers.TownStore
+	return if store then store.Golem() else player.Character
+end
+
+local function isHero(): boolean
+	local store = controllers.TownStore
+	return store ~= nil and store.IsHero()
+end
+
 -- Where a place that requests name is, near the player; for a look at it.
 function MarkerController.PlaceOf(place: string): Vector3?
-	local character = player.Character
+	local character = golem()
 	local here = if character then character:GetPivot().Position else Vector3.zero
 	local target = findTarget(place, here)
 	return if target then target.Position + Vector3.new(0, target.Height * 0.3, 0) else nil
 end
 
 local function currentTarget(): (Target?, Vector3)
-	local character = player.Character
+	local character = golem()
 	local here = if character then character:GetPivot().Position else Vector3.zero
 	local state = controllers.TownStore and controllers.TownStore.Mine()
 	local request = state and state.Request
@@ -161,6 +173,7 @@ local function currentTarget(): (Target?, Vector3)
 		or config.Place == nil
 		or controllers.BuildController.IsOpen()
 		or controllers.TownStore.IsFighting()
+		or isHero() -- a pin over the island means nothing in there
 	then
 		return nil, here
 	end
@@ -185,13 +198,19 @@ local function stepChest()
 		and camera
 		and not controllers.CityController.IsOpen()
 		and not store.IsFighting()
+		and not store.IsHero()
 		and not (hud and hud.IsSheetOpen())
 	then
 		local id = GridConfig.Heart.Grid
 		local scale = Body.Scale(host)
-		local base = CityMath.Base(host, id, scale)
+		-- A cavern is not on the body: there the key sits on its mouth
+		local mouth = Grid.Mouth(host, id)
+		local base = mouth or CityMath.Base(host, id, scale)
 		if base then
-			local middle = CityMath.Middle(id)
+			local cave = GridConfig.Caves[id]
+			local middle = if mouth
+				then Vector3.new(0, cave.Rows * GridConfig.Cell / 2, -cave.Depth / 2)
+				else CityMath.Middle(id)
 			local at = base * (middle * scale)
 			local facing = (camera.CFrame.Position - at).Unit:Dot(base.LookVector)
 			if facing > CityUiConfig.ChestFacing or CityLand.IsLearning(state) then

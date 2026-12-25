@@ -2,10 +2,12 @@
 -- What the player who does a deed of the Coral Shallows sees change: fish that flee into the nets, a ship that moves from
 -- the sand to its mooring, shells that open, boats that come home. Only on their own screen; World/Deeds/Shallows built
 -- the parts. Far parts may be missing, so everything is looked for each time.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Models = require(ReplicatedStorage.Shared.Models)
 local rgb = Color3.fromRGB
 
-local RED, WHITE, CREAM, WOOD = rgb(236, 88, 78), rgb(252, 250, 244), rgb(255, 238, 206), rgb(150, 104, 70)
-local BLUE, GOLD, DULL = rgb(72, 150, 226), rgb(255, 206, 84), rgb(150, 146, 132)
+local GOLD, DULL = rgb(255, 216, 100), rgb(176, 172, 158)
 
 type Shows = (folder: Folder, step: number, share: number, done: boolean) -> ()
 
@@ -20,7 +22,7 @@ end
 
 local function setModelSeen(model: Model, seen: boolean)
 	for _, item in model:GetChildren() do
-		if item:IsA("BasePart") then
+		if item:IsA("BasePart") and item.Name ~= "Core" then
 			item.Transparency = if seen then 0 else 1
 		end
 	end
@@ -36,44 +38,25 @@ local function frameOf(item: Instance, name: string): CFrame?
 	return if typeof(value) == "CFrame" then value else nil
 end
 
-local function piece(model: Model, frame: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local part = Instance.new("Part")
-	part.Anchored = false
-	part.Massless = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.Material = Enum.Material.SmoothPlastic
-	part.TopSurface, part.BottomSurface = Enum.SurfaceType.Smooth, Enum.SurfaceType.Smooth
-	part.Shape = shape or Enum.PartType.Block
-	part.Size = size
-	part.CFrame = frame
-	part.Color = color
-	part.Parent = model
-	local primary = model.PrimaryPart
-	if primary then
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = primary
-		weld.Part1 = part
-		weld.Parent = part
-	else
-		model.PrimaryPart = part
-	end
-	return part
-end
-
 local Carries: { [string]: () -> Model } = {}
 
 -- The little ship, lying across the hand: 4 studs long for a golem of scale 1.
 Carries.Ship = function(): Model
 	local model = Instance.new("Model")
-	local side = CFrame.Angles(0, 0, math.pi / 2)
-	piece(model, CFrame.new(0, 0, 0), Vector3.new(1.6, 0.9, 2.4), RED)
-	piece(model, CFrame.new(0, 0, -1.2) * side, Vector3.new(0.9, 1.6, 1.6), RED, Enum.PartType.Cylinder)
-	piece(model, CFrame.new(0, 0, 1.2) * side, Vector3.new(0.9, 1.6, 1.6), RED, Enum.PartType.Cylinder)
-	piece(model, CFrame.new(0, 0.45, 0), Vector3.new(1.8, 0.2, 2.6), WHITE)
-	piece(model, CFrame.new(0, 0.8, 0.8), Vector3.new(1, 0.6, 0.8), BLUE)
-	piece(model, CFrame.new(0, 1.7, -0.3) * side, Vector3.new(2.5, 0.2, 0.2), WOOD, Enum.PartType.Cylinder)
-	piece(model, CFrame.new(0, 1.9, -0.1), Vector3.new(0.14, 1.5, 2), CREAM)
-	piece(model, CFrame.new(0, 3.05, -0.3), Vector3.new(0.4, 0.4, 0.4), GOLD, Enum.PartType.Ball)
+	local hold = Instance.new("Part")
+	hold.Size = Vector3.one * 0.5
+	hold.Transparency = 1
+	hold.Parent = model
+	model.PrimaryPart = hold
+	local ship = Models.Place(model, "WorldShallows", "Ship", CFrame.new(0, -0.5, 0), 4 / 24, { Shadow = true })
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0, weld.Part1 = hold, ship
+	weld.Parent = ship
+	for _, part in { hold :: BasePart, ship } do
+		part.Anchored = false
+		part.Massless = true
+		part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+	end
 	return model
 end
 

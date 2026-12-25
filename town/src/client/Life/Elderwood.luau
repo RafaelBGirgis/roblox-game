@@ -1,36 +1,27 @@
 --!strict
 -- Small life of Elderwood: squirrels that carry things away from the golem, songbirds that settle on its head,
--- owls that turn to watch it at night, and seed lights that drift after it in the dark.
+-- deer that lift their heads and trot out of its way, owls that turn to watch it at night, fireflies over the ferns, and
+-- seed lights that drift after it in the dark.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 
-local rgb = Color3.fromRGB
+local SET = "WorldElderwoodFolk"
 
-local function piece(
-	model: Model,
-	name: string,
-	size: Vector3,
-	offset: CFrame,
-	color: Color3,
-	shape: Enum.PartType?
-): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Material = Enum.Material.SmoothPlastic
-	part.TopSurface = Enum.SurfaceType.Smooth
-	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Shape = shape or Enum.PartType.Ball
-	part.Size = size
-	part.CFrame = offset
-	part.Color = color
-	part.Parent = model
-	return part
+-- One model of art/world/elderwoodfolk.py as the whole creature; its middle is where the creature is.
+local function creature(name: string, scale: number): Model
+	local made = Instance.new("Model")
+	made.Name = name
+	local foot = CFrame.new(-Models.Data(SET, name).At * scale)
+	made.PrimaryPart = Models.Place(made, SET, name, foot, scale, { Name = "Body" })
+	return made
+end
+
+-- How high the middle of a model is above its feet
+local function above(name: string, scale: number): number
+	return Models.Data(SET, name).At.Y * scale
 end
 
 local function flat(vector: Vector3): Vector3
@@ -47,23 +38,10 @@ local function facing(at: Vector3, way: Vector3, before: CFrame): CFrame
 end
 
 -- Squirrel: red, with a tail as big as itself and an acorn (or a tiny person's lost hat) held up in front.
+local SQUIRREL = 0.95
+
 local function buildSquirrel(): Model
-	local model = Instance.new("Model")
-	model.Name = "Squirrel"
-	local fur = rgb(214, 112, 62)
-	local body = piece(model, "Body", Vector3.new(2.4, 2.4, 2.4), CFrame.new(0, 1.2, 0), fur)
-	piece(model, "Head", Vector3.new(1.7, 1.7, 1.7), CFrame.new(0, 2.5, -1), fur)
-	piece(
-		model,
-		"Tail",
-		Vector3.new(1.8, 3.4, 1.8),
-		CFrame.new(0, 2.6, 1.5) * CFrame.Angles(0.35, 0, 0),
-		rgb(238, 150, 84)
-	)
-	piece(model, "Belly", Vector3.new(1.5, 1.6, 1), CFrame.new(0, 1.2, -0.9), rgb(250, 232, 204))
-	piece(model, "Carried", Vector3.new(1.1, 1.1, 1.1), CFrame.new(0, 1.9, -1.9), rgb(176, 124, 66))
-	model.PrimaryPart = body
-	return model
+	return creature("Squirrel", SQUIRREL)
 end
 
 -- Sits and looks at the golem; when it comes near, runs round its home in hops, then comes back to look again.
@@ -88,7 +66,7 @@ local function moveSquirrel(state: LifeConfig.State, dt: number, golem: Vector3)
 		hop = math.abs(math.sin(state.Clock * 11)) * 1.6
 	end
 	memory.Run = run
-	local at = home + Vector3.new(math.cos(angle) * out, 1.2 + hop, math.sin(angle) * out)
+	local at = home + Vector3.new(math.cos(angle) * out, above("Squirrel", SQUIRREL) + hop, math.sin(angle) * out)
 	if run > 0 then
 		local next = Vector3.new(-math.sin(angle), 0, math.cos(angle)) * (memory.Turn or 1)
 		return facing(at, next, state.At)
@@ -100,29 +78,7 @@ end
 
 -- Songbird: round, yellow breast. Circles over its home and comes down to ride above a golem that stands still.
 local function buildBird(): Model
-	local model = Instance.new("Model")
-	model.Name = "Songbird"
-	local body = piece(model, "Body", Vector3.new(1.8, 1.6, 2.2), CFrame.new(), rgb(96, 164, 226))
-	piece(model, "Breast", Vector3.new(1.4, 1.2, 1.3), CFrame.new(0, -0.25, -0.5), rgb(255, 214, 96))
-	piece(
-		model,
-		"WingLeft",
-		Vector3.new(2.2, 0.3, 1.3),
-		CFrame.new(-1.6, 0.2, 0),
-		rgb(72, 132, 204),
-		Enum.PartType.Block
-	)
-	piece(
-		model,
-		"WingRight",
-		Vector3.new(2.2, 0.3, 1.3),
-		CFrame.new(1.6, 0.2, 0),
-		rgb(72, 132, 204),
-		Enum.PartType.Block
-	)
-	piece(model, "Beak", Vector3.new(0.5, 0.5, 0.8), CFrame.new(0, 0.1, -1.3), rgb(255, 150, 60), Enum.PartType.Block)
-	model.PrimaryPart = body
-	return model
+	return creature("Songbird", 1)
 end
 
 local function moveBird(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -150,26 +106,7 @@ end
 
 -- Owl: sits still in the air where a branch would be, and only its whole round self turns to keep the golem in sight.
 local function buildOwl(): Model
-	local model = Instance.new("Model")
-	model.Name = "Owl"
-	local feathers = rgb(176, 138, 104)
-	local body = piece(model, "Body", Vector3.new(3.6, 4.4, 3.4), CFrame.new(), feathers)
-	piece(model, "Face", Vector3.new(2.8, 2.4, 1.2), CFrame.new(0, 0.9, -1.3), rgb(248, 232, 204))
-	local glow = rgb(255, 222, 110)
-	local left = piece(model, "EyeLeft", Vector3.new(0.9, 0.9, 0.9), CFrame.new(-0.65, 1.1, -1.8), glow)
-	local right = piece(model, "EyeRight", Vector3.new(0.9, 0.9, 0.9), CFrame.new(0.65, 1.1, -1.8), glow)
-	left.Material = Enum.Material.Neon
-	right.Material = Enum.Material.Neon
-	piece(
-		model,
-		"Tuft",
-		Vector3.new(3, 0.9, 1),
-		CFrame.new(0, 2.3, -0.3),
-		Color3.fromRGB(132, 98, 76),
-		Enum.PartType.Block
-	)
-	model.PrimaryPart = body
-	return model
+	return creature("Owl", 1)
 end
 
 local function moveOwl(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -190,23 +127,7 @@ end
 
 -- Seed light: a glowing seed with two little wings of fluff. Drifts after the golem like a tail of lanterns.
 local function buildSeed(): Model
-	local model = Instance.new("Model")
-	model.Name = "SeedLight"
-	local core = piece(model, "Core", Vector3.new(1.3, 1.3, 1.3), CFrame.new(), rgb(180, 255, 190))
-	core.Material = Enum.Material.Neon
-	for index = 1, 2 do
-		local fluff = piece(
-			model,
-			"Fluff",
-			Vector3.new(2.2, 0.2, 0.7),
-			CFrame.new(0, 1, 0) * CFrame.Angles(0, index * math.pi / 2, 0.5),
-			rgb(240, 255, 236),
-			Enum.PartType.Block
-		)
-		fluff.Transparency = 0.35
-	end
-	model.PrimaryPart = core
-	return model
+	return creature("SeedLight", 1)
 end
 
 local function moveSeed(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
@@ -227,9 +148,73 @@ local function moveSeed(state: LifeConfig.State, dt: number, golem: Vector3): CF
 	return CFrame.new(at) * CFrame.Angles(0, state.Clock * 1.5 + state.Seed * 6, 0)
 end
 
+-- Deer: grazes round its home, head up when a golem comes, and trots out of its way in long soft bounds.
+local DEER = 0.9
+
+local function buildDeer(): Model
+	return creature("Deer", DEER)
+end
+
+local function moveDeer(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
+	local memory = state.Memory
+	local home = state.Home
+	local at: Vector3 = memory.At or home
+	local away = flat(at - golem)
+	local shy = flat(golem - home).Magnitude < 80
+	local goal, speed = home, 5
+	if shy then
+		goal = home + (if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis) * 34
+		speed = 30
+	else
+		-- Another patch of clover every ten seconds or so
+		local turn = math.floor(state.Clock / 11 + state.Seed * 10) * 2.4 + state.Seed * 6
+		goal = home + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 14
+	end
+	local step = flat(goal - at)
+	local moving = step.Magnitude > 0.6
+	if moving then
+		at += step.Unit * math.min(step.Magnitude, speed * dt)
+	end
+	memory.At = at
+	local stride = state.Clock * (if shy then 9 else 4)
+	local hop = if moving then math.abs(math.sin(stride)) * (if shy then 1.8 else 0.25) else 0
+	-- Bows to the grass while it stands undisturbed; when it stands before a golem it looks at it
+	local bow: number = memory.Bow or 0
+	local wanted = if moving or shy then 0 else math.max(0, math.sin(state.Clock * 0.7 + state.Seed * 9)) * 0.22
+	bow += (wanted - bow) * math.min(1, dt * 3)
+	memory.Bow = bow
+	local ground = Land.StandAt(at.X, at.Z)
+	local place = Vector3.new(at.X, ground + above("Deer", DEER) + hop, at.Z)
+	local before = state.At
+	local now = facing(place, if moving then step elseif shy then -away else before.LookVector, before)
+	-- Turns softly
+	local look = flat(before.LookVector):Lerp(flat(now.LookVector), math.min(1, dt * 6))
+	local tilt = -bow + (if shy and moving then math.cos(stride) * 0.1 else 0)
+	return facing(place, look, now) * CFrame.Angles(tilt, 0, 0)
+end
+
+-- Fireflies: a handful together, low over the ferns; they close in on a golem's knees and wander on.
+local function buildFireflies(): Model
+	return creature("Fireflies", 1)
+end
+
+local function moveFireflies(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
+	local memory = state.Memory
+	local turn = state.Clock * 0.4 + state.Seed * 40
+	local goal = state.Home + Vector3.new(math.sin(turn * 1.3) * 10, math.sin(turn * 2.1) * 3 - 7, math.cos(turn) * 10)
+	if flat(golem - state.Home).Magnitude < 65 then
+		goal = golem + Vector3.new(math.cos(turn) * 15, math.sin(turn * 2) * 3 - 6, math.sin(turn) * 15)
+	end
+	local at: Vector3 = memory.At or goal
+	at = at:Lerp(goal, math.min(1, dt * 0.8))
+	memory.At = at
+	return CFrame.new(at) * CFrame.Angles(math.sin(turn * 3) * 0.3, turn * 1.7, 0)
+end
+
 local Kinds: { LifeConfig.Kind } = {
 	{
 		Name = "Squirrel",
+		Meshes = SET,
 		Most = 10,
 		Apart = 95,
 		Where = "Ground",
@@ -237,9 +222,47 @@ local Kinds: { LifeConfig.Kind } = {
 		Build = buildSquirrel,
 		Move = moveSquirrel,
 	},
-	{ Name = "Songbird", Most = 8, Apart = 130, Where = "Air", Night = false, Build = buildBird, Move = moveBird },
-	{ Name = "Owl", Most = 6, Apart = 150, Where = "Air", Night = true, Build = buildOwl, Move = moveOwl },
-	{ Name = "SeedLight", Most = 16, Apart = 70, Where = "Air", Night = true, Build = buildSeed, Move = moveSeed },
+	{
+		Name = "Songbird",
+		Meshes = SET,
+		Most = 8,
+		Apart = 130,
+		Where = "Air",
+		Night = false,
+		Build = buildBird,
+		Move = moveBird,
+	},
+	{
+		Name = "Owl",
+		Meshes = SET,
+		Most = 6,
+		Apart = 150,
+		Where = "Air",
+		Night = true,
+		Build = buildOwl,
+		Move = moveOwl,
+	},
+	{
+		Name = "SeedLight",
+		Meshes = SET,
+		Most = 16,
+		Apart = 70,
+		Where = "Air",
+		Night = true,
+		Build = buildSeed,
+		Move = moveSeed,
+	},
+	{ Name = "Deer", Meshes = SET, Most = 5, Apart = 150, Where = "Ground", Build = buildDeer, Move = moveDeer },
+	{
+		Name = "Fireflies",
+		Meshes = SET,
+		Most = 7,
+		Apart = 90,
+		Where = "Air",
+		Night = true,
+		Build = buildFireflies,
+		Move = moveFireflies,
+	},
 }
 
 local Sounds: { LifeConfig.Sound } = {

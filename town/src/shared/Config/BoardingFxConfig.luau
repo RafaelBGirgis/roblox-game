@@ -22,6 +22,9 @@ local BoardingFxConfig = {
 	HeartBonus = 90, -- studs that a soldier in the chest counts as nearer
 	OwnBonus = 60, -- and one on the player's own golem
 	FrontUnits = 0.1, -- how far behind a cave's opening they walk
+	-- Where they walk behind a golem's doors when its caves are caverns (LandStyle.ChestMouth), in body units from the middle
+	-- of the hollow: from its opening to before its arch, and how far from its sides
+	Recess = { Front = -0.16, Back = -0.03, Side = 0.14 },
 	Scatter = { Deck = 1.8, Side = 0.35, Depth = 1.2, Heart = { 5.2, 10 } }, -- cells beside the middle of theirs; in a cave to the side, and into it; in
 	-- the heart to the left and right of the gem
 	TurnSpeed = 10,

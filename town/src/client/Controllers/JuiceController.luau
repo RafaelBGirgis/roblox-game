@@ -287,7 +287,7 @@ local function step(dt: number)
 	if hero and hero.IsInside() then
 		return -- the golem sits outside and nobody hears it
 	end
-	local mine = player.Character
+	local mine: Model? = controllers.TownStore.Golem()
 	if mine then
 		stepBody(mine, true, dt)
 	end

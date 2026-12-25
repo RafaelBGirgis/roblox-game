@@ -6,25 +6,23 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 
-local rgb = Color3.fromRGB
-local SNOW = rgb(246, 250, 255)
+local SET = "WorldFrostcrownFolk"
 local WIND = Vector3.new(0.94, 0, 0.34) -- the way the drifts point
 
-local function part(model: Model, offset: CFrame, size: Vector3, color: Color3, shape: Enum.PartType?): Part
-	local made = Instance.new("Part")
-	made.Anchored = true
-	made.CanCollide = false
-	made.CanQuery = false
-	made.CanTouch = false
-	made.CastShadow = false
-	made.Material = Enum.Material.SmoothPlastic
-	made.Shape = shape or Enum.PartType.Block
-	made.Size = size
-	made.CFrame = offset
-	made.Color = color
-	made.Parent = model
-	return made
+-- One model of art/world/frostcrownfolk.py as the whole creature; its middle is where the creature is
+local function creature(name: string, scale: number): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	local at = Models.Data(SET, name).At
+	model.PrimaryPart = Models.Place(model, SET, name, CFrame.new(-at * scale), scale, { Name = "Body" })
+	return model
+end
+
+-- How high over the ground the middle of a creature is when its feet are on it
+local function stands(name: string, scale: number): number
+	return Models.Data(SET, name).Size.Y / 2 * scale
 end
 
 local function flat(from: Vector3, to: Vector3): Vector3
@@ -48,23 +46,12 @@ end
 
 local Hare: LifeConfig.Kind = {
 	Name = "SnowHare",
+	Meshes = SET,
 	Most = 10,
 	Apart = 85,
 	Where = "Ground",
 	Build = function(): Model
-		local model = Instance.new("Model")
-		local body = part(model, CFrame.new(0, 0, 0), Vector3.one * 3, SNOW, Enum.PartType.Ball)
-		part(model, CFrame.new(0, 1.3, -1.5), Vector3.one * 1.9, SNOW, Enum.PartType.Ball)
-		part(model, CFrame.new(-0.5, 3, -1.3) * CFrame.Angles(0.25, 0, 0.12), Vector3.new(0.5, 2.4, 0.8), SNOW)
-		part(
-			model,
-			CFrame.new(0.5, 3, -1.3) * CFrame.Angles(0.25, 0, -0.12),
-			Vector3.new(0.5, 2.4, 0.8),
-			rgb(255, 214, 214)
-		)
-		part(model, CFrame.new(0, 0.3, 1.6), Vector3.one * 1.1, rgb(226, 236, 248), Enum.PartType.Ball)
-		model.PrimaryPart = body
-		return model
+		return creature("SnowHare", 1)
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
@@ -96,25 +83,19 @@ local Hare: LifeConfig.Kind = {
 			end
 		end
 		memory.X, memory.Z, memory.Way = x, z, way
-		return onGround(state, x, z, 1.4 + hop, way)
+		return onGround(state, x, z, stands("SnowHare", 1) + hop, way)
 	end,
 }
 
 local Finch: LifeConfig.Kind = {
 	Name = "FrostFinch",
+	Meshes = SET,
 	Most = 10,
 	Apart = 120,
 	Where = "Air",
 	Night = false,
 	Build = function(): Model
-		local model = Instance.new("Model")
-		local body = part(model, CFrame.new(0, 0, 0), Vector3.new(1.4, 1.4, 2.6), rgb(96, 170, 226))
-		part(model, CFrame.new(0, 0.5, -1.5), Vector3.one * 1.3, rgb(250, 248, 240), Enum.PartType.Ball)
-		part(model, CFrame.new(-1.7, 0.2, 0) * CFrame.Angles(0, 0, 0.35), Vector3.new(2.6, 0.3, 1.6), rgb(70, 132, 200))
-		part(model, CFrame.new(1.7, 0.2, 0) * CFrame.Angles(0, 0, -0.35), Vector3.new(2.6, 0.3, 1.6), rgb(70, 132, 200))
-		part(model, CFrame.new(0, 0.5, -2.3), Vector3.new(0.4, 0.4, 0.7), rgb(255, 170, 60))
-		model.PrimaryPart = body
-		return model
+		return creature("FrostFinch", 1)
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
@@ -139,25 +120,12 @@ local Finch: LifeConfig.Kind = {
 
 local Flurry: LifeConfig.Kind = {
 	Name = "BlownSnow",
+	Meshes = SET,
 	Most = 12,
 	Apart = 70,
 	Where = "Air",
 	Build = function(): Model
-		local model = Instance.new("Model")
-		local middle = part(model, CFrame.new(0, 0, 0), Vector3.one * 1.2, SNOW, Enum.PartType.Ball)
-		local at = {
-			Vector3.new(4, 1.5, -2),
-			Vector3.new(-3, -1, 3),
-			Vector3.new(1, 3, 5),
-			Vector3.new(-5, 2, -4),
-			Vector3.new(6, -2, 2),
-		}
-		for index, offset in at do
-			local flake = part(model, CFrame.new(offset), Vector3.one * (0.7 + index * 0.12), SNOW, Enum.PartType.Ball)
-			flake.Transparency = 0.15
-		end
-		model.PrimaryPart = middle
-		return model
+		return creature("BlownSnow", 1)
 	end,
 	Move = function(state: LifeConfig.State, _dt: number, golem: Vector3): CFrame
 		-- Blows 120 studs with the wind, low over the snow, then begins again; a golem in the way makes it swirl round
@@ -186,19 +154,12 @@ local Flurry: LifeConfig.Kind = {
 
 local Climber: LifeConfig.Kind = {
 	Name = "LostClimber",
+	Meshes = SET,
 	Most = 8,
 	Apart = 150,
 	Where = "Ground",
 	Build = function(): Model
-		local model = Instance.new("Model")
-		local body = part(model, CFrame.new(0, 0, 0), Vector3.new(1.2, 1.6, 1), rgb(238, 84, 74))
-		part(model, CFrame.new(0, 1.3, 0), Vector3.one * 1.1, rgb(250, 214, 180), Enum.PartType.Ball)
-		part(model, CFrame.new(0, 2, 0), Vector3.new(1.2, 0.6, 1.2), rgb(255, 200, 66))
-		part(model, CFrame.new(0, 0.2, 0.8), Vector3.new(1, 1.2, 0.7), rgb(132, 90, 62))
-		part(model, CFrame.new(0.9, 1.4, 0), Vector3.new(0.2, 3.6, 0.2), rgb(94, 64, 50))
-		part(model, CFrame.new(1.6, 2.8, 0), Vector3.new(1.3, 0.8, 0.15), rgb(72, 158, 222))
-		model.PrimaryPart = body
-		return model
+		return creature("LostClimber", 1)
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		local memory = state.Memory
@@ -214,7 +175,7 @@ local Climber: LifeConfig.Kind = {
 		local wanted = if far < 120 and still < 1.5 then 1 else 0
 		hide += (wanted - hide) * math.min(1, dt * 5)
 		memory.Hide = hide
-		local up = 0.8 - hide * 2.6 -- ducks into the snow up to the hat
+		local up = stands("LostClimber", 1) - hide * 2.6 -- ducks into the snow up to the hat
 		local turn = state.Seed * 6.28
 		if far < 120 and still >= 1.5 then
 			-- Jumps and waves the flag at the giant
@@ -239,27 +200,13 @@ local Climber: LifeConfig.Kind = {
 
 local Glint: LifeConfig.Kind = {
 	Name = "GemGlint",
+	Meshes = SET,
 	Most = 8,
 	Apart = 110,
 	Where = "Ground",
 	Night = true,
 	Build = function(): Model
-		local model = Instance.new("Model")
-		local gem = part(model, CFrame.Angles(0.7, 0, 0.7), Vector3.one * 1.5, rgb(188, 140, 255))
-		gem.Material = Enum.Material.Neon
-		for index = 1, 3 do
-			local turn = index * 2.1
-			local spark = part(
-				model,
-				CFrame.new(math.cos(turn) * 2.6, 0.4 * index - 0.8, math.sin(turn) * 2.6),
-				Vector3.one * 0.5,
-				rgb(108, 226, 244),
-				Enum.PartType.Ball
-			)
-			spark.Material = Enum.Material.Neon
-		end
-		model.PrimaryPart = gem
-		return model
+		return creature("GemGlint", 1)
 	end,
 	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
 		-- Sleeps in the snow; rises and spins when a golem comes close, higher the closer it is

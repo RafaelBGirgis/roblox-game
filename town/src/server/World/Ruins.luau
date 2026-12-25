@@ -80,11 +80,9 @@ function Ruins.Harbour(folder: Instance, from: Vector3, out: Vector3)
 	end
 end
 
--- Small standing stones around the place where giants wake up.
+-- Where giants wake up: a low worn circle of paving stones with small standing stones around it.
 function Ruins.WakingRing(folder: Instance, dice: Kit.Dice)
-	Kit.Drum(folder, Vector3.new(0, -1.5, 0), 24, 2, Palette.HillTop, { Material = Enum.Material.Grass })
-	Kit.Drum(folder, Vector3.new(0, -1.35, 0), 15, 2, Palette.Path, { Material = Enum.Material.Sand })
-	Kit.Drum(folder, Vector3.new(0, -1.2, 0), 13, 2, Palette.Meadow, { Material = Enum.Material.Grass })
+	Models.Place(folder, SET, "WakingRing", CFrame.identity, 1, { Name = "Paving" })
 	for index = 1, 12 do
 		local angle = index * math.pi / 6 + 0.26
 		local at = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 27

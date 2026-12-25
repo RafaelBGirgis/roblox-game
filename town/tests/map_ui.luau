@@ -142,6 +142,9 @@ Controller:Init({
 		IsFighting = function()
 			return fighting
 		end,
+		Golem = function()
+			return me.Character
+		end,
 	},
 	BuildController = {
 		Opened = opened,

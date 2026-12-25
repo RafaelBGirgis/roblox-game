@@ -1,6 +1,10 @@
 """Trees, bushes, rocks and flowers that every region uses."""
 # set: WorldNature
+from scipy.spatial import ConvexHull, cKDTree
+
 from model import *
+
+ROUGH = "Rock BigRock Boulder Pebbles".split()  # rough stone in the game (Plaster), the rest is smooth
 from model import _noise
 
 DARK = BARK_LOW
@@ -232,7 +236,7 @@ def Giant(m):
     trunk(m, [(0, 0, -2), (3, 1, 18), (-2, 0, 38), (1, -1, 58)], 9, tris=220, colour=bark, roots=7, spread=1.25, low=dusk, sides=10, count=8)
     for pts, r in (([(0, 0, 36), (16, 3, 48), (28, 5, 62)], 4.2), ([(-1, 0, 40), (-17, -4, 52), (-27, -6, 66)], 4.0), ([(0, 0, 44), (3, 16, 56), (5, 24, 68)], 3.4), ([(0, 0, 42), (-2, -15, 54), (-3, -24, 64)], 3.4), ([(1, -1, 56), (4, 2, 70), (2, 1, 82)], 4.6)):
         m.add(tube(curve(pts, 5), np.linspace(r, r * 0.45, 5), 7), bark, low=dusk)
-    c = ("#3f7d3a", "#a8cc58", "#1f4c33")
+    c = ("#549a42", "#bcdc62", "#2f7040")
     crowns(m, [((2, 0, 92), (30, 28, 18), 330), ((31, 6, 72), (20, 19, 13), 230), ((-30, -7, 76), (21, 19, 14), 230), ((5, 27, 76), (18, 17, 12), 200), ((-3, -27, 72), (19, 17, 12), 200), ((18, -17, 84), (15, 14, 10), 160), ((-16, 17, 88), (15, 14, 10), 160)], c, 61)
     m.add(lathe([(0, 0), (3.6, 0.6), (3.0, 4.2), (0, 3.4)], (8.2, -2.5, 20), 7, (75, 0, -20)), "#2a1c18", patchy=0)
     m.add(puff((-9.5, 2, 30), (5, 3.4, 3), 70, ("#6f9a3e", "#b7d45c", "#3f6a33"), tris=90))
@@ -513,14 +517,73 @@ def Rock(m):
     m.tris = 130
 
 
-def crag(m, parts, size, voxel, seed, tris, mossy=0.58):
+def _hull(P):
+    """The convex skin round the points"""
+    h = ConvexHull(P)
+    used = np.unique(h.simplices)
+    at = np.full(len(P), -1)
+    at[used] = np.arange(len(used))
+    V, T = P[used], at[h.simplices]
+    n = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    T[(n * h.equations[:, :3]).sum(1) < 0] = T[(n * h.equations[:, :3]).sum(1) < 0][:, ::-1]
+    return Mesh(V, T)
+
+
+def fitted(mesh, size, seed, tris, gap=0.055, bulge=0.07, crack="#857a66", **look):
+    """Lays big hewn boulders over a fine skin, close but not touching, so that dark or mossy joints are seen from afar, as on the
+    golem. Every boulder is a body of its own with few triangles. Returns the painted mesh and the skin that was given"""
+    rng = np.random.default_rng(seed)
+    low, high = mesh.V.min(0) - size * 0.5, mesh.V.max(0) + size * 0.5
+    seeds = low + rng.random((max(4, int(np.prod((high - low) / size) * 1.3)), 3)) * (high - low)
+    for _ in range(2):  # evens out the sizes of the stones
+        own = cKDTree(seeds).query(mesh.V)[1]
+        seeds = np.array([mesh.V[own == k].mean(0) for k in range(len(seeds)) if (own == k).sum() > 8])
+    own = cKDTree(seeds).query(mesh.V + 0.04 * size * np.stack([_noise(mesh.V, size * 0.4, seed + k) for k in range(3)], -1))[1]
+    N, stones_, weights = mesh.normals(), [], []
+    for k in range(len(seeds)):
+        P, n = mesh.V[own == k], N[own == k]
+        if len(P) < 12:
+            continue
+        c, out = P.mean(0), n.mean(0)
+        out /= max(np.linalg.norm(out), 1e-6)
+        P = c + (P - c) * (1 - gap) + out * size * bulge * rng.uniform(-0.2, 1)
+        inner = P[::3] - n[::3] * size * 0.2
+        inner = c + (inner - c) * 0.94
+        try:
+            h = _hull(np.r_[P, inner])
+        except Exception:
+            continue
+        stones_.append((h, out))
+        weights.append(math.sqrt(len(P)))
+    share = np.array(weights) / sum(weights)
+    done = []
+    for (h, out), part in zip(stones_, share):
+        h = lighter(h, max(16, int(tris * 1.02 * part)))
+        a, b, c = (h.V[h.T[:, i]] for i in range(3))
+        n = np.cross(b - a, c - a)
+        n /= np.maximum(np.linalg.norm(n, axis=1), 1e-9)[:, None]
+        h.T = h.T[n @ out > -0.45]  # nobody sees its back
+        used, back = np.unique(h.T, return_inverse=True)
+        done.append(Mesh(h.V[used], back.reshape(-1, 3)))
+    how = dict(top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, mossy=0.7, sharp=40, seed=seed)
+    how.update(look)
+    colour = how.pop("colour", ROCK)
+    body = paint(merged(*done), colour, **how)
+    core = mesh.copy()
+    core.V = core.V - N * size * 0.05
+    core = lighter(core, max(60, int(tris * 0.22)))
+    core = paint(core, crack, moss=how["moss"], mossy=0.45, sharp=80)
+    return merged(body, core), mesh
+
+
+def crag(m, parts, size, voxel, seed, tris, mossy=0.72):
     """Rocks grown together and broken into fitted boulders, like the golem's"""
-    skin, joint = stones(fine(fused(parts, voxel * 1.5, 3), voxel), size, 0.13, 0.07, seed)
-    m.add(skin, ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, joint=joint, sharp=62, tris=tris, mossy=mossy, seed=seed)
+    done, _ = fitted(fine(fused(parts, voxel * 1.5, 3), voxel), size, seed, tris, mossy=mossy)
+    m.add(done)
 
 
 def BigRock(m):
-    crag(m, [rock((0, 0, 2.7), (9, 7.4, 7.6), 3), rock((4.2, 1.4, 1.2), (5.2, 4.6, 4), 5), rock((-3.6, -1.8, 0.9), (4.4, 4, 3.2), 6)], 4.6, 0.2, 3, 520)
+    crag(m, [rock((0, 0, 2.7), (9, 7.4, 7.6), 3), rock((4.2, 1.4, 1.2), (5.2, 4.6, 4), 5), rock((-3.6, -1.8, 0.9), (4.4, 4, 3.2), 6)], 4.4, 0.2, 3, 520)
     m.tris = 520
     m.reach = 2.5
 

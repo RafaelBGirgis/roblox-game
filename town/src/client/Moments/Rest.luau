@@ -5,10 +5,12 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
 
 local rgb = Color3.fromRGB
 local v3 = Vector3.new
 
+local SET = "WorldRestFolk"
 local PULSE = 7 -- seconds from one hum to the next
 local CRACKS = 5 -- parts of one sleeper's crack
 local PETALS = 16
@@ -26,8 +28,15 @@ local SLEEPERS: { { X: number, Z: number, Reach: number } } = {
 	{ X = 22, Z = 1590, Reach = 100 },
 }
 
-type Sleeper = { At: Vector3, Cracks: { Part }, Ring: Part, Light: PointLight, Dust: ParticleEmitter?, Late: number }
-type Petal = { Part: Part, From: Vector3, Round: number }
+type Sleeper = {
+	At: Vector3,
+	Cracks: { BasePart },
+	Ring: BasePart,
+	Light: PointLight,
+	Dust: ParticleEmitter?,
+	Late: number,
+}
+type Petal = { Part: BasePart, From: Vector3, Round: number }
 type State = {
 	Sleepers: { Sleeper },
 	Petals: { Petal },
@@ -66,6 +75,20 @@ local function piece(
 	return part
 end
 
+-- A model of art/world/restfolk.py stretched to `size`, its middle at `frame`, unseen at first
+local function mesh(folder: Folder, name: string, model: string, size: Vector3, frame: CFrame, color: Color3): BasePart
+	local data = Models.Data(SET, model)
+	local scale = size / data.Size
+	return Models.Place(
+		folder,
+		SET,
+		model,
+		frame * CFrame.new(-data.At * scale),
+		scale,
+		{ Tint = color, Name = name, Transparency = 1 }
+	)
+end
+
 -- Numbers between 0 and 1 that are always the same for the same two whole numbers
 local function chance(a: number, b: number): number
 	return (math.sin(a * 127.1 + b * 311.7) * 43758.5453) % 1
@@ -75,10 +98,10 @@ local function ground(x: number, z: number): Vector3
 	return v3(x, math.max(Land.StandAt(x, z), -6), z)
 end
 
--- The biggest blocks of a sleeper near (x, z), if the land there is loaded: chest, hips, head, thighs
--- (arms and legs are cylinders)
-local function stonesNear(x: number, z: number, reach: number): { BasePart }
-	local found: { BasePart } = {}
+-- The biggest stones of a sleeper near (x, z), if the land there is loaded: the plain unseen parts that make its chest,
+-- hips, head, arms and legs solid
+local function stonesNear(x: number, z: number, reach: number): { Part }
+	local found: { Part } = {}
 	pcall(function()
 		local island = workspace:FindFirstChild("Island")
 		local rest = island and island:FindFirstChild("Rest")
@@ -86,7 +109,7 @@ local function stonesNear(x: number, z: number, reach: number): { BasePart }
 			return
 		end
 		for _, item in rest:GetDescendants() do
-			if item:IsA("BasePart") and item.Name == "Giant" and (item :: any).Shape ~= Enum.PartType.Ball then
+			if item:IsA("Part") and item.Name == "Giant" and item:GetAttribute("Model") == nil then
 				local at, size = item.CFrame.Position, item.Size
 				if size.X * size.Y * size.Z > 900 and math.abs(at.X - x) < reach and math.abs(at.Z - z) < reach then
 					table.insert(found, item)
@@ -94,47 +117,43 @@ local function stonesNear(x: number, z: number, reach: number): { BasePart }
 			end
 		end
 	end)
-	table.sort(found, function(one: BasePart, other: BasePart): boolean
-		local round, alsoRound = (one :: any).Shape ~= Enum.PartType.Block, (other :: any).Shape ~= Enum.PartType.Block
-		if round ~= alsoRound then
-			return alsoRound -- blocks first: their cracks show best
-		end
+	table.sort(found, function(one: Part, other: Part): boolean
 		local a, b = one.Size, other.Size
 		return a.X * a.Y * a.Z > b.X * b.Y * b.Z
 	end)
 	return found
 end
 
--- A crack right through a block of stone: a thin slab across its longest side that shows as a glowing seam on every
--- face, a little askew.
-local function seam(folder: Folder, stone: BasePart, index: number, step: number): Part
+-- A crack right through a stone: a thin jagged round across its longest side, of which only the rim looks out, a little
+-- askew.
+local function seam(folder: Folder, stone: Part, index: number, step: number): BasePart
 	local size = stone.Size
 	local long = math.max(size.X, size.Y, size.Z)
-	local thick = math.clamp(long * 0.06, 1.2, 3.6)
-	local wider = size * 1.1 + v3(0.8, 0.8, 0.8)
+	local thick = math.clamp(long * 0.12, 2, 5)
+	local wider = size * 1.36 -- the stones one sees are bigger than the solid parts in them
 	local along = (chance(index, step) - 0.5) * 0.5 * long
 	local askew = (chance(step, index + 3) - 0.5) * 0.3
-	local frame, slab
-	if (stone :: any).Shape == Enum.PartType.Cylinder then
-		-- A ring round an arm or a leg
-		along = (chance(index, step) - 0.5) * 0.5 * size.X
-		local ring = v3(thick, wider.Y, wider.Z)
-		return piece(folder, "Crack", Enum.PartType.Cylinder, ring, stone.CFrame * CFrame.new(along, 0, 0), GOLD)
-	elseif long == size.X then
-		frame = stone.CFrame * CFrame.new(along, 0, 0) * CFrame.Angles(0, askew, askew)
-		slab = v3(thick, wider.Y, wider.Z)
+	-- The model lies across X
+	local frame, round
+	if long == size.X then
+		frame = CFrame.new(along, 0, 0) * CFrame.Angles(0, askew, askew)
+		round = v3(thick, wider.Y, wider.Z)
 	elseif long == size.Y then
-		frame = stone.CFrame * CFrame.new(0, along, 0) * CFrame.Angles(askew, 0, askew)
-		slab = v3(wider.X, thick, wider.Z)
+		frame = CFrame.new(0, along, 0) * CFrame.Angles(askew, 0, askew + math.pi / 2)
+		round = v3(thick, wider.X, wider.Z)
 	else
-		frame = stone.CFrame * CFrame.new(0, 0, along) * CFrame.Angles(askew, askew, 0)
-		slab = v3(wider.X, wider.Y, thick)
+		frame = CFrame.new(0, 0, along) * CFrame.Angles(askew, askew + math.pi / 2, 0)
+		round = v3(thick, wider.Y, wider.X)
 	end
-	return piece(folder, "Crack", Enum.PartType.Block, slab, frame, GOLD)
+	return mesh(folder, "Crack", "Vein_glow", round, stone.CFrame * frame, GOLD)
 end
 
 -- The cracks of one sleeper: through its biggest stones, or in zigzag over the ground when it is too far away to be loaded
-local function crack(folder: Folder, index: number, spot: { X: number, Z: number, Reach: number }): ({ Part }, Vector3)
+local function crack(
+	folder: Folder,
+	index: number,
+	spot: { X: number, Z: number, Reach: number }
+): ({ BasePart }, Vector3)
 	local stones = stonesNear(spot.X, spot.Z, spot.Reach)
 	local parts = {}
 	if #stones > 0 then
@@ -162,8 +181,19 @@ local function crack(folder: Folder, index: number, spot: { X: number, Z: number
 	end
 	for step = 1, CRACKS do
 		local from, to = points[step], points[step + 1]
-		local size = v3(1.2 + chance(step, index), 0.5, (to - from).Magnitude + 1)
-		table.insert(parts, piece(folder, "Crack", Enum.PartType.Block, size, CFrame.lookAt((from + to) / 2, to), GOLD))
+		-- The jagged round stands upright in the ground, and its upper rim is the crack
+		local size = v3(1.6 + chance(step, index), 3, (to - from).Magnitude + 1)
+		table.insert(
+			parts,
+			mesh(
+				folder,
+				"Crack",
+				"Vein_glow",
+				size,
+				CFrame.lookAt((from + to) / 2 - v3(0, 1, 0), to - v3(0, 1, 0)),
+				GOLD
+			)
+		)
 	end
 	return parts, middle
 end
@@ -217,14 +247,7 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	for index, spot in SLEEPERS do
 		local parts, middle = crack(folder, index, spot)
 		local base = ground(spot.X, spot.Z) + v3(0, 2.5, 0)
-		local ring = piece(
-			folder,
-			"Ring",
-			Enum.PartType.Cylinder,
-			v3(0.3, 20, 20),
-			CFrame.new(base) * CFrame.Angles(0, 0, math.pi / 2),
-			LILAC
-		)
+		local ring = mesh(folder, "Ring", "Wave_glow", v3(20, 0.3, 20), CFrame.new(base), LILAC)
 		local light = Instance.new("PointLight")
 		light.Color = GOLD
 		light.Range = 60
@@ -245,10 +268,8 @@ local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 		emitter(state.Cloud, "Petals", rgb(255, 206, 220), 1.5, 10, 6),
 	}
 	for index = 1, PETALS do
-		local size = v3(2.2, 0.25, 1.5) * (0.7 + 0.8 * chance(index, 3))
-		local part =
-			piece(folder, "Petal", Enum.PartType.Block, size, CFrame.new(0, -50, 0), BLOOMS[index % #BLOOMS + 1])
-		part.Material = Enum.Material.SmoothPlastic
+		local size = v3(1.6, 0.5, 2.4) * (0.7 + 0.8 * chance(index, 3))
+		local part = mesh(folder, "Petal", "Petal", size, CFrame.new(0, -50, 0), BLOOMS[index % #BLOOMS + 1])
 		table.insert(state.Petals, { Part = part, From = Vector3.zero, Round = -1 })
 	end
 	states[folder] = state
@@ -289,7 +310,7 @@ local function step(folder: Folder, share: number, clock: number, golem: Vector3
 			sleeper.Dust.Rate = glow * 14
 		end
 		local across = 24 + beat * 260
-		sleeper.Ring.Size = v3(0.3, across, across)
+		sleeper.Ring.Size = v3(across, 0.3, across)
 		sleeper.Ring.Transparency = 1 - fade * 0.14 * (1 - beat) ^ 2
 	end
 
