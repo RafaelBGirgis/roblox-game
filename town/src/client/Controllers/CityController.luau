@@ -272,6 +272,7 @@ Act.see = {
 	PricedAt = 0,
 	LowFloor = nil :: GridId?, -- a floor whose first press said that the ceiling is too low for its stairs
 	LowAt = 0,
+	RaisedFor = nil :: GridId?, -- its stairs wait for the ceiling that is being raised
 	LaidFor = nil :: number?, -- how many floor keys the screen is laid out for, and whether for rock
 	LaidRock = nil :: boolean?,
 	Rowing = false, -- on touch: the next drag draws a row
@@ -1226,7 +1227,7 @@ function Act.makeRoom(what: string, kind: string, id: GridId, plot: number, face
 		refuse(reason or "That can't be done here.")
 	else
 		if held then
-			cursor = plot
+			cursor, turn, turned = plot, face, true -- as the room is dug, or it may not fit afterwards
 		end
 		play("Dig")
 		Feel.Buzz("Place")
@@ -2447,7 +2448,7 @@ function Act.roomForStairs(state: State, id: GridId, floor: CityFloors.Floor)
 	if Act.see.LowFloor ~= id or now - Act.see.LowAt > CityUiConfig.FloorAskSeconds then
 		Act.see.LowFloor, Act.see.LowAt = id, now
 		play("Pick")
-		toast("The ceiling is too low for stairs here. Press again to raise it.", "Info")
+		toast(`The ceiling is too low for stairs here. Press the + of floor {floor.Number} again to raise it.`, "Info")
 		return
 	end
 	Act.see.LowFloor = nil
@@ -2458,7 +2459,8 @@ function Act.roomForStairs(state: State, id: GridId, floor: CityFloors.Floor)
 	else
 		play("Dig")
 		Feel.Buzz("Place")
-		toast("Your people raise the ceiling. Then the stairs can be built!", "Info")
+		Act.see.RaisedFor = id
+		toast("Your people raise the ceiling. They tell you when the stairs fit!", "Info")
 	end
 	refresh()
 end
@@ -2495,6 +2497,16 @@ end
 
 -- The floor that was asked for is there: to it, unless the player has gone on to something else.
 function Act.meetFloor(state: State)
+	local raised: GridId? = Act.see.RaisedFor
+	if raised and #(KingdomSim.LowForStorey(state, raised)) == 0 then
+		Act.see.RaisedFor = nil
+		if state.Open[raised] ~= true then
+			toast(
+				`The ceiling is high enough now. Press the + of floor {table.find(CityFloors.Of(raised), raised)} for stairs!`,
+				"Good"
+			)
+		end
+	end
 	local id: GridId? = Act.see.NewFloor
 	if id and state.Open[id] == true then
 		Act.see.NewFloor = nil
@@ -3360,6 +3372,9 @@ local function open(start: (() -> ())?): boolean
 	grid = if Inside.On() and hero then hero.Grid() or grid else grid
 	if start then
 		start()
+		if not isOpen then
+			return true -- on the way through the golem's door: the view opens in there (Act.cross)
+		end
 	else
 		local goal = goalNow()
 		local asked: GridId? = if goal then goal.Grid else nil

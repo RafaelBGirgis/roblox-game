@@ -65,6 +65,7 @@ local swung: number? = nil -- how far round the body it goes (ViewMath.Swing)
 local glideSeconds = UiConfig.EnterSeconds
 local walkingFov: number? = nil -- Roblox's own field of view, while it is changed
 local leaving = false
+local arriving = false -- Roblox's camera rests, because the body has just jumped
 local arrivedAt = -math.huge -- when the body last jumped to another place
 
 local shakeStrength, shakeUntil = 0, 0
@@ -434,19 +435,32 @@ local function stepKick(camera: Camera)
 end
 
 -- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
--- Roblox's camera reads its own direction back every frame. The place and the direction of a body may arrive one after the
--- other, so it stays behind for a moment (UiConfig.ArriveSeconds).
+-- On touch Roblox's camera keeps a direction of its own and forgets what is written here, so it rests meanwhile
+-- (UiConfig.ArriveSeconds), and goes on from there.
+local function endArrival(camera: Camera)
+	if arriving then
+		arriving = false
+		if camera.CameraType == Enum.CameraType.Scriptable then
+			camera.CameraType = Enum.CameraType.Custom
+		end
+	end
+end
+
 local function stepArrival(camera: Camera)
 	local character = player.Character
 	local root = character and hostRoot(character)
 	if hero and hero.IsInside() then
-		lastRoot, cameOut = nil, true
+		lastRoot, cameOut, arriving = nil, true, false
 		return
 	elseif district ~= nil then
 		cameOut = false -- the next thing he saw was his kingdom
 	end
 	if character == nil or root == nil or district ~= nil or leaving then
 		lastRoot, arrivedAt = nil, -math.huge
+		if district == nil and not leaving then
+			endArrival(camera)
+		end
+		arriving = false -- else whoever took the camera gives it back
 		return
 	end
 	local before = lastRoot
@@ -454,7 +468,12 @@ local function stepArrival(camera: Camera)
 	-- Out of the golem is as far as any teleport, and the camera still looks the way it did in there
 	if cameOut or (before and (root.Position - before).Magnitude >= UiConfig.TeleportStuds) then
 		arrivedAt = os.clock()
+		if camera.CameraType == Enum.CameraType.Custom then
+			arriving = true
+			camera.CameraType = Enum.CameraType.Scriptable
+		end
 	elseif os.clock() - arrivedAt > UiConfig.ArriveSeconds then
+		endArrival(camera)
 		return
 	end
 	cameOut = false

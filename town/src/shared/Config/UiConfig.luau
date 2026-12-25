@@ -92,7 +92,7 @@ local UiConfig = {
 	WalkGrowStep = 1, -- a body that changes by more at once has not grown but was given another size
 	WalkLearnSeconds = 2.5, -- nearer than before for this long: the player wants it so, it is not a wall
 	TeleportStuds = 100, -- a body that moves this far between two frames was teleported
-	ArriveSeconds = 0.6, -- so long the camera then stays behind the body
+	ArriveSeconds = 0.35, -- so long the camera then stays right behind the body
 
 	-- Shake: share of the camera's distance at strength 1. Kept tiny: 0.012 is about 7 pixels on a screen 780 high.
 	ShakeShare = 0.012,

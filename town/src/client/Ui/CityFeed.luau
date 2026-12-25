@@ -76,6 +76,8 @@ function CityFeed.Asked(state: State, goal: CityWords.Goal): CityBuildView.Asked
 		return { Kind = building.Kind, Icon = "Up", Text = `See to the {CityConfig[building.Kind].Name}` }
 	elseif kind then
 		return { Kind = kind, Icon = "House", Text = `Wanted: {CityConfig[kind].Name}` }
+	elseif goal.Floor then
+		return { Icon = "Up", Text = "Wanted: Stairs" }
 	elseif tool then
 		local info = CityWords.ToolInfo[tool]
 		return { Icon = info.Icon, Text = `Wanted: {info.Name}` }
