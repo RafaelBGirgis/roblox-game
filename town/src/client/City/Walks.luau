@@ -152,6 +152,7 @@ export type Walker = {
 local Walks = {}
 
 local PEOPLE = CityPeopleConfig
+local LEDGE = PEOPLE.Ledge -- between two cells of a deck: higher is the edge of a terrace, lower a slope of a hill
 local CELL = GridConfig.Cell
 local HEIGHT = PEOPLE.Height
 local HALF_PI = math.pi / 2
@@ -213,7 +214,7 @@ end
 
 function Walks.Kind(graph: Graph, from: number, to: number): Step
 	if not graph.Cave then
-		return if math.abs(graph.Y[from] - graph.Y[to]) > CELL then "Shelf" else "Walk"
+		return if math.abs(graph.Y[from] - graph.Y[to]) > LEDGE then "Shelf" else "Walk"
 	end
 	local columns = graph.Columns
 	local across = (to - 1) % columns - (from - 1) % columns
@@ -472,7 +473,7 @@ local function placeBuilding(graph: Graph, building: Building)
 		for row = math.max(1, line - reach), math.min(graph.Rows, line + reach) do
 			for column = math.max(1, middle - reach), math.min(graph.Columns, middle + reach) do
 				local ground = (row - 1) * graph.Columns + column
-				if graph.Foot[ground] == 0 or math.abs(graph.Y[ground] - py) > CELL then
+				if graph.Foot[ground] == 0 or math.abs(graph.Y[ground] - py) > LEDGE then
 					continue
 				end
 				local ahead = (column - middle) * fx + (row - line) * fz
@@ -1322,7 +1323,7 @@ function Walks.Exit(graph: Graph, near: Spot): Spot?
 					break
 				end
 				clear = clear and graph.Free[at] and string.sub(graph.Cells, at, at) == "."
-				clear = clear and math.abs(graph.Y[at] - graph.Y[cell]) < CELL
+				clear = clear and math.abs(graph.Y[at] - graph.Y[cell]) < LEDGE
 				c, r, steps = c + dx, r + dz, steps + 1
 			end
 			local far = steps * 3
@@ -1560,8 +1561,8 @@ local function shelfWay(graph: Graph, from: number, to: number): (number, number
 	local down = graph.Y[from] > graph.Y[to]
 	local up, low = if down then from else to, if down then to else from
 	local out = if graph.Z[low] > graph.Z[up] then 1 else -1
-	local top = graph.Z[up] + out * PEOPLE.TerraceOut
-	local foot = top + out * PEOPLE.TerraceLean
+	local top = graph.Z[up] + out * LandStyle.LadderOut
+	local foot = top + out * LandStyle.LadderLean
 	local on, off = if down then top else foot, if down then foot else top
 	local flat = math.abs(on - graph.Z[from])
 	local climb = math.abs(graph.Y[from] - graph.Y[to]) / PEOPLE.Climb
@@ -1626,7 +1627,7 @@ local function place(w: Walker, dt: number)
 			local t = (gone - flat - climb) / math.max(1e-6, long - flat - climb)
 			local toX, toZ = X[to], Z[to]
 			local after = w.After
-			if after > 0 and math.abs(Y[after] - high) < CELL then
+			if after > 0 and math.abs(Y[after] - high) < LEDGE then
 				local lane = roadLane(w)
 				toX, toZ = toX - (Z[after] - Z[to]) * lane, toZ + (X[after] - X[to]) * lane
 			end
@@ -1642,11 +1643,11 @@ local function place(w: Walker, dt: number)
 	end
 	local cx, cz = X[cell], Z[cell]
 	local d1x, d1z = cx - X[before], cz - Z[before]
-	if math.abs(d1x) + math.abs(d1z) > CELL * 1.5 or math.abs(Y[before] - Y[cell]) > CELL then
+	if math.abs(d1x) + math.abs(d1z) > CELL * 1.5 or math.abs(Y[before] - Y[cell]) > LEDGE then
 		d1x, d1z = 0, 0
 	end
 	local d2x, d2z = 0, 0
-	if after > 0 and math.abs(Y[after] - Y[cell]) < CELL then
+	if after > 0 and math.abs(Y[after] - Y[cell]) < LEDGE then
 		d2x, d2z = X[after] - cx, Z[after] - cz
 	end
 	if d1x == 0 and d1z == 0 then
@@ -1667,12 +1668,13 @@ local function place(w: Walker, dt: number)
 	local v = 1 - u
 	w.X = v * v * ax + 2 * u * v * kx + u * u * bx
 	w.Z = v * v * az + 2 * u * v * kz + u * u * bz
-	-- Up onto a bridge and down again
+	-- Up onto a bridge or a hill and down again. In the middle of the cell they are as high as the cell, which is where a
+	-- walk begins and ends and where a ladder stands
 	w.Y = Y[cell]
 	if d1x ~= 0 or d1z ~= 0 then
-		local fromY = if math.abs(Y[before] - Y[cell]) < CELL then (Y[before] + Y[cell]) / 2 else Y[cell]
-		local toY = if after > 0 and math.abs(Y[after] - Y[cell]) < CELL then (Y[after] + Y[cell]) / 2 else Y[cell]
-		w.Y = v * v * fromY + 2 * u * v * Y[cell] + u * u * toY
+		local fromY = if math.abs(Y[before] - Y[cell]) < LEDGE then (Y[before] + Y[cell]) / 2 else Y[cell]
+		local toY = if after > 0 and math.abs(Y[after] - Y[cell]) < LEDGE then (Y[after] + Y[cell]) / 2 else Y[cell]
+		w.Y = if u < 0.5 then fromY + (Y[cell] - fromY) * u * 2 else Y[cell] + (toY - Y[cell]) * (u * 2 - 1)
 	end
 end
 

@@ -194,10 +194,56 @@ return function(h)
 			return false
 		end
 
-		-- The Keep with room for walls and a moat round it: on the crown, or on a shoulder that is cleared for it
+		-- Where the moat of a Keep at x, y lies. Water stays in the valleys: a hill that the castle stands on, or that
+		-- reaches up to its walls, is taken in whole, and the moat runs round its foot. On level ground it is a ring five
+		-- cells from the Keep.
+		local function moatRound(id, x, y)
+			local inside, queue = {}, {}
+			for cell = 1, Grid.Count(id) do
+				local column, row = Grid.At(id, cell)
+				if math.max(math.abs(column - x), math.abs(row - y)) <= 4 then
+					inside[cell] = true
+					table.insert(queue, cell)
+				end
+			end
+			local function beside(cell, each)
+				local column, row = Grid.At(id, cell)
+				for c = column - 1, column + 1 do
+					for r = row - 1, row + 1 do
+						if Grid.Within(id, c, r) then
+							each(Grid.Cell(id, c, r))
+						end
+					end
+				end
+			end
+			local at = 1
+			while queue[at] do
+				beside(queue[at], function(cell)
+					if not inside[cell] and Grid.OnHill(id, cell) then
+						inside[cell] = true
+						table.insert(queue, cell)
+					end
+				end)
+				at += 1
+			end
+			local ring = {}
+			for cell = 1, Grid.Count(id) do
+				local touches = false
+				beside(cell, function(other)
+					touches = touches or inside[other] == true
+				end)
+				if touches and not inside[cell] then
+					table.insert(ring, cell)
+				end
+			end
+			return ring
+		end
+
+		-- The Keep with room for walls and a moat round it: on the crown's hill, or on the hill in the back corner of a
+		-- shoulder that is cleared for it. Both have valleys all round.
 		local function raiseKeep()
 			local id = if Grid.Reached(state).Crown then "Crown" else "RightShoulder"
-			local x, y = if id == "Crown" then 18 else 16, if id == "Crown" then 16 else 18
+			local x, y = if id == "Crown" then 18 else 21, if id == "Crown" then 16 else 26
 			local owner = Grid.Owner(id, state.Buildings)
 			local gone = {}
 			for cell = 1, Grid.Count(id) do
@@ -232,9 +278,20 @@ return function(h)
 									table.insert(road, Grid.Cell(id, column, row))
 								end
 							end
+							if id ~= "Crown" then
+								-- And on to the way into the chest
+								local way = Grid.Cell(id, 6, 18)
+								for row = y - 1, 18, -1 do
+									table.insert(road, Grid.Cell(id, x - 11, row))
+								end
+								for column = x - 12, 6, -1 do
+									table.insert(road, Grid.Cell(id, column, 18))
+								end
+								assert(Grid.IsWay(id, way), "the way of the right shoulder moved")
+							end
 							KingdomSim.Paint(state, id, road, "Road")
-							-- Water keeps the ground of the walls free until there are bricks
-							local ring = {}
+							-- Water keeps the ground of the walls free until there are bricks; on a hill a lane does
+							local ring, lane = {}, {}
 							for cell = 1, Grid.Count(id) do
 								local column, row = Grid.At(id, cell)
 								local far = math.max(math.abs(column - x), math.abs(row - y))
@@ -242,10 +299,17 @@ return function(h)
 									(far == 4 or far == 5)
 									and Grid.Leaves("Road") ~= string.sub(state.Land[id].Cells, cell, cell)
 								then
-									table.insert(ring, cell)
+									table.insert(if Grid.OnHill(id, cell) then lane else ring, cell)
 								end
 							end
 							KingdomSim.Paint(state, id, ring, "Water")
+							for index = #lane, 1, -1 do
+								local column, row = Grid.At(id, lane[index])
+								if math.max(math.abs(column - x), math.abs(row - y)) ~= 4 then
+									table.remove(lane, index)
+								end
+							end
+							KingdomSim.Paint(state, id, lane, "Road")
 							news(`+ Keep on {id}, {#gone} away`)
 							return 20
 						end
@@ -617,13 +681,17 @@ return function(h)
 				for _, b in state.Buildings do
 					if b.Kind == "Keep" then
 						local column, row = Grid.At(b.Grid, b.Plot)
-						local far = if goal == "Walls" then 4 else 5
 						local cells = {}
+						local moat = if goal == "Moat" then moatRound(b.Grid, column, row) else nil
 						for cell = 1, Grid.Count(b.Grid) do
 							local x, y = Grid.At(b.Grid, cell)
+							-- Where the road to the Keep goes through stays a gate or a bridge
 							local crosses = (x == column or y == row)
 								and string.sub(state.Land[b.Grid].Cells, cell, cell) == "r"
-							if math.max(math.abs(x - column), math.abs(y - row)) == far and not crosses then
+							local there = if moat
+								then table.find(moat, cell) ~= nil
+								else math.max(math.abs(x - column), math.abs(y - row)) == 4
+							if there and not crosses then
 								table.insert(cells, cell)
 							end
 						end

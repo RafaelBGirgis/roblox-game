@@ -330,8 +330,10 @@ return function(h)
 				toShoulder(state)
 			end
 			if CityConfig[kind].Makes.From == "Water" then
+				-- A broad river in the valley across the shoulder: there is no water on the hills
 				for cell = 1, Grid.Count(grid) do
-					if select(2, Grid.At(grid, cell)) < 6 and Grid.CanPaint(state, grid, cell, "Water") then
+					local row = select(2, Grid.At(grid, cell))
+					if row >= 15 and row <= 17 and Grid.CanPaint(state, grid, cell, "Water") then
 						state.Land[grid].Cells = Grid.Set(state.Land[grid].Cells, cell, "w")
 					end
 				end
@@ -500,8 +502,8 @@ return function(h)
 		toShoulder(state)
 		state.Goods.Bricks = 3
 		local row = {}
-		for column = 3, 10 do
-			table.insert(row, Grid.Cell("LeftShoulder", column, 4))
+		for column = 5, 12 do
+			table.insert(row, Grid.Cell("LeftShoulder", column, 17)) -- level ground, where water may be painted too
 		end
 		local walls, reason = KingdomSim.Paint(state, "LeftShoulder", row, "Wall")
 		expect(walls).toBe(3)
@@ -569,7 +571,10 @@ return function(h)
 		for id in state.Open do
 			state.Open[id] = true
 		end
-		local middle = Grid.Cell("RightShoulder", 8, 9)
+		-- On the hill in the back corner of the shoulder: walls on its slope, the moat in the valleys round its foot
+		local x, y = 21, 26
+		local middle = Grid.Cell("RightShoulder", x, y)
+		check(Grid.OnHill("RightShoulder", middle))
 		state.Land.RightShoulder.Cells = Grid.Start("RightShoulder")
 		local done, reason = KingdomSim.Build(state, "Keep", "RightShoulder", middle, 1)
 		check(done, reason)
@@ -580,14 +585,14 @@ return function(h)
 			local cells = {}
 			for cell = 1, Grid.Count("RightShoulder") do
 				local column, row = Grid.At("RightShoulder", cell)
-				if math.max(math.abs(column - 8), math.abs(row - 9)) == far then
+				if math.max(math.abs(column - x), math.abs(row - y)) == far then
 					table.insert(cells, cell)
 				end
 			end
 			return cells
 		end
 		local walls = ring(4)
-		local gate = table.find(walls, Grid.Cell("RightShoulder", 4, 9))
+		local gate = table.find(walls, Grid.Cell("RightShoulder", x - 4, y))
 		KingdomSim.Paint(state, "RightShoulder", { walls[gate] }, "Road")
 		table.remove(walls, gate)
 		local half = {}
@@ -599,10 +604,32 @@ return function(h)
 		check(share > 0.2 and share < 0.9, `half a wall counts {share}`)
 		KingdomSim.Paint(state, "RightShoulder", walls, "Wall")
 		expect(KingdomSim.CastleOf(state).Walls).toBe(1)
-		local moat = ring(5)
-		KingdomSim.Paint(state, "RightShoulder", moat, "Water")
+		-- A ring one cell further out is refused on the hill
+		local high, why = KingdomSim.Paint(state, "RightShoulder", ring(5), "Water")
+		expect(why).toBe("Water stays in the valleys.")
+		check(KingdomSim.CastleOf(state).Moat < 1, `{high} cells of water on the hill`)
+		KingdomSim.Paint(state, "RightShoulder", ring(5), "Clear")
+		-- The level ground next to the hill, all round it
+		local moat = {}
+		for cell = 1, Grid.Count("RightShoulder") do
+			local column, row = Grid.At("RightShoulder", cell)
+			local beside = false
+			for c = column - 1, column + 1 do
+				for r = row - 1, row + 1 do
+					beside = beside
+						or Grid.Within("RightShoulder", c, r)
+							and c >= 15
+							and r >= 18
+							and Grid.OnHill("RightShoulder", Grid.Cell("RightShoulder", c, r))
+				end
+			end
+			if beside and not Grid.OnHill("RightShoulder", cell) then
+				table.insert(moat, cell)
+			end
+		end
+		expect(KingdomSim.Paint(state, "RightShoulder", moat, "Water")).toBe(#moat)
 		local castle = KingdomSim.CastleOf(state)
-		expect(castle.Moat, "the way on the shoulder is a bridge").toBe(1)
+		expect(castle.Moat, "the valleys round the hill make a moat").toBe(1)
 		expect(castle.Rank).toBe(3)
 		local coins = state.Coins
 		local events = run(state, 3)

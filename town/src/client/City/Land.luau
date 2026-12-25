@@ -11,6 +11,8 @@ local Kit = require(script.Parent.Parent.Town.Kit)
 
 type GridId = GridConfig.GridId
 
+-- First and last column, first and last row, and the plot
+export type Stand = { C1: number, C2: number, R1: number, R2: number, Plot: number }
 -- Everything the look of one grid depends on
 export type View = {
 	Id: GridId,
@@ -21,6 +23,7 @@ export type View = {
 	Taken: { [number]: string }, -- cell → kind of the building on it
 	Paved: boolean, -- roads are laid with stone
 	Inner: { Found: { [string]: boolean }, Heart: number }?, -- what has been found in the rock (INNER.md)
+	Stands: { Stand }?, -- the ground of every building
 }
 export type Rect = { C1: number, R1: number, C2: number, R2: number, Kind: number }
 -- The corner of an area where its edge turns inwards, to be cut off: the cell, which corner, and how long the legs are
@@ -309,19 +312,6 @@ function Land.Edge(columns: number, rows: number, has: Has, solid: Has, most: nu
 end
 
 Land.OutX, Land.OutZ = OUT_X, OUT_Z
-
--- Dug, with or without a floor. (Shared/Grid gets the same function; until then this one.)
-function Land.IsDug(cells: string, cell: number): boolean
-	local letter = string.byte(cells, cell)
-	return letter ~= nil and letter ~= 48
-end
-
--- Cells that can be drawn. (Grid.Valid is stricter, and did not know floors when this was written.)
-function Land.Valid(id: GridId, cells: any): boolean
-	return type(cells) == "string"
-		and #cells == Grid.Count(id)
-		and string.find(cells, if GridConfig.Grids[id].Kind == "Cave" then "[^012]" else "[^.rw#x]") == nil
-end
 
 function Land.Between(seed: number, low: number, high: number): number
 	return low + Kit.Hash(seed) * (high - low)
