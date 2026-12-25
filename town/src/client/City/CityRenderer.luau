@@ -966,7 +966,9 @@ local function drawOverlays(town: Town)
 	if carrier == nil then
 		return
 	end
+	local wanted: { [string]: boolean } = {}
 	local function put(name: string, look: string?, at: GridId, draw: (Kit.Sketch) -> ())
+		wanted[name] = true
 		local known = town.Overlays[name]
 		if known and known.Look == look then
 			return
@@ -995,6 +997,12 @@ local function drawOverlays(town: Town)
 			put(`Stairs{storey}`, if shown then `{level}` else nil, storey, function(b: Kit.Sketch)
 				StoreyLand.Stub(b, storey, level)
 			end)
+		end
+	end
+	for name, overlay in town.Overlays do
+		if not wanted[name] then -- of another cavern
+			Kit.Destroy(overlay.Handle)
+			town.Overlays[name] = nil
 		end
 	end
 end

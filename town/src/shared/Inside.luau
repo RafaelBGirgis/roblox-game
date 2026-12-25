@@ -1212,6 +1212,56 @@ local function plainer(points: { Vector2 }): { Vector2 }
 	return kept
 end
 
+-- Walls along the line round the open ground of a cavern that is drawn (Carve.Outline), on the side of the rock, from
+-- `bottom` to `top`. Where the room turns a corner each wall goes on into the rock, so that none leaves a gap; round a corner
+-- of rock they lie over each other anyway.
+local function outlined(boxes: { Box }, state: State, id: GridId, bottom: number, top: number)
+	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
+	local x0, z0 = frame.X - config.Columns / 2 * CELL, frame.Z - config.Rows / 2 * CELL
+	local thick = InsideConfig.Cavern.WallThick
+	local tall, middle = top - bottom, (top + bottom) / 2
+	for _, line in Carve.Outline(id, Carve.Rock(id, landOf(state, id))) do
+		local points = plainer(line.Points)
+		local count = #points
+		for index, from in points do
+			local before, to = points[(index - 2) % count + 1], points[index % count + 1]
+			local after = points[(index + 1) % count + 1]
+			local alongX, alongZ = to.X - from.X, to.Y - from.Y
+			local long = math.sqrt(alongX * alongX + alongZ * alongZ)
+			alongX, alongZ = alongX / long, alongZ / long
+			local early = (from.X - before.X) * alongZ - (from.Y - before.Y) * alongX > 0
+			local late = alongX * (after.Y - to.Y) - alongZ * (after.X - to.X) > 0
+			local first, last = if early then -thick else 0, long * CELL + (if late then thick else 0)
+			local half = (first + last) / 2
+			local box: Box = {
+				Key = string.format(
+					"R%.3f_%.3f_%.3f_%.3f%s%s",
+					from.X,
+					from.Y,
+					to.X,
+					to.Y,
+					if early then "a" else "",
+					if late then "b" else ""
+				),
+				Kind = "Rock",
+				-- The rock is on the left hand
+				Center = Vector3.new(
+					x0 + from.X * CELL + alongX * half + alongZ * thick / 2,
+					middle,
+					z0 + from.Y * CELL + alongZ * half - alongX * thick / 2
+				),
+				Size = Vector3.new(last - first, tall, thick),
+			}
+			if math.abs(alongX) < 1e-6 then
+				box.Size = Vector3.new(thick, tall, last - first)
+			elseif math.abs(alongZ) > 1e-6 then
+				box.Turn = math.atan2(-alongZ, alongX)
+			end
+			table.insert(boxes, box)
+		end
+	end
+end
+
 local function cavernSolids(state: State, id: GridId): { Box }
 	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
 	local columns, rows = config.Columns, config.Rows
@@ -1236,58 +1286,7 @@ local function cavernSolids(state: State, id: GridId): { Box }
 		),
 	}
 
-	-- Along the line that is drawn (Carve.Outline), on the side of the rock. Where the room turns a corner each wall goes on
-	-- into the rock, so that none leaves a gap; round a corner of rock they lie over each other anyway.
-	local over = 0
-	for _, storey in Grid.Storeys(id) do
-		if state.Open[storey] and string.find(cellsOf(state, storey), "[^x]") then
-			over = Grid.HighOf(storey) * CELL -- nobody gets over it from the roofs up there either
-		end
-	end
-	local top = level + InsideConfig.Cavern.WallHigh + over
-	local thick = InsideConfig.Cavern.WallThick
-	local tall, middle = top - level + GROUND, (top + level - GROUND) / 2
-	for _, line in Carve.Outline(id, Carve.Rock(id, landOf(state, id))) do
-		local points = plainer(line.Points)
-		local count = #points
-		for index, from in points do
-			local before, to = points[(index - 2) % count + 1], points[index % count + 1]
-			local after = points[(index + 1) % count + 1]
-			local alongX, alongZ = to.X - from.X, to.Y - from.Y
-			local long = math.sqrt(alongX * alongX + alongZ * alongZ)
-			alongX, alongZ = alongX / long, alongZ / long
-			local early = (from.X - before.X) * alongZ - (from.Y - before.Y) * alongX > 0
-			local late = alongX * (after.Y - to.Y) - alongZ * (after.X - to.X) > 0
-			local first, last = if early then -thick else 0, long * CELL + (if late then thick else 0)
-			local half = (first + last) / 2
-			local box: Box = {
-				Key = string.format(
-					"R%.3f_%.3f_%.3f_%.3f%s%s%s",
-					from.X,
-					from.Y,
-					to.X,
-					to.Y,
-					if early then "a" else "",
-					if late then "b" else "",
-					if over > 0 then `^{over}` else ""
-				),
-				Kind = "Rock",
-				-- The rock is on the left hand
-				Center = Vector3.new(
-					x(1) + from.X * CELL + alongX * half + alongZ * thick / 2,
-					middle,
-					z(1) + from.Y * CELL + alongZ * half - alongX * thick / 2
-				),
-				Size = Vector3.new(last - first, tall, thick),
-			}
-			if math.abs(alongX) < 1e-6 then
-				box.Size = Vector3.new(thick, tall, last - first)
-			elseif math.abs(alongZ) > 1e-6 then
-				box.Turn = math.atan2(-alongZ, alongX)
-			end
-			table.insert(boxes, box)
-		end
-	end
+	outlined(boxes, state, id, level - GROUND, level + InsideConfig.Cavern.WallHigh)
 
 	for _, rect in
 		cover(1, columns, 1, rows, InsideConfig.Chunk, function(column: number, row: number): number
@@ -1449,6 +1448,18 @@ local function storeySolids(state: State, id: GridId): { Box }
 		end
 	end
 	stairSolids(boxes, id, x0, z0, level)
+	-- Over the highest floor the walls of the cavern go on: nobody gets out from the roofs up there either
+	local stack = Grid.Storeys(id)
+	local highest = id
+	for _, storey in stack do
+		if state.Open[storey] and Grid.HighOf(storey) > Grid.HighOf(highest) then
+			highest = storey
+		end
+	end
+	if highest == id then
+		local wallHigh = InsideConfig.Cavern.WallHigh
+		outlined(boxes, state, stack[1], levelOf(stack[1]) + wallHigh, level + wallHigh)
+	end
 	return boxes
 end
 

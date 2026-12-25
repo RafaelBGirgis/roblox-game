@@ -823,6 +823,48 @@ do
 	end
 	print(`     lights with Chest2 in focus: {lights}`)
 end
+-- What is marked for floor, and the cell that is being laid
+do
+	local cell = Grid.Cell("Chest2", 24, 19)
+	three.Marks = { Chest2 = { cell, cell + 48, cell + 96 } }
+	three.Digging = { Grid = "Chest2", Cell = cell, Share = 0.6 }
+	Renderer.SetState(stage, three)
+	run(3)
+	local marks, laying = find("Marks"), find("Digging")
+	local wide = if marks then marks:FindFirstChild("Mark") else nil
+	check(
+		"floor that is marked shows as pale planks",
+		wide ~= nil
+			and wide.Transparency > 0
+			and math.abs(solve(wide).Position.Y - ORIGIN.Y - Inside.Level("Chest2")) < 2
+	)
+	check("and the cell they lay grows plank by plank", laying ~= nil and #laying:GetChildren() >= 3)
+	three.Marks, three.Digging = nil, nil
+	Renderer.SetState(stage, three)
+	run(3)
+	check("which go with the marks", find("Marks") == nil and find("Digging") == nil)
+end
+-- The rock shows its face alone: it changes with the heading of the camera
+do
+	local function shown()
+		local count, all = 0, 0
+		for _, thing in find("Chest"):GetDescendants() do
+			if thing:IsA("BasePart") and thing.Name == "Roof" then
+				all += 1
+				count += if thing.Transparency < 1 then 1 else 0
+			end
+		end
+		return count, all
+	end
+	local front, all = shown()
+	check("from above a part of the rock over the cliffs is shown", front > 0 and front < all, `{front} of {all}`)
+end
+Renderer.SetFocus("Skull")
+run(6)
+check(
+	"in another cavern nothing of these floors is left",
+	seen() == "" and find("Shade") == nil and find("StairsChest3") == nil
+)
 Renderer.SetFocus("LeftShoulder")
 run(4)
 check("on the shoulder none of them is there", seen() == "", seen())

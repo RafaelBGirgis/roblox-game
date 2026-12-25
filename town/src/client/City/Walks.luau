@@ -855,6 +855,9 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		end
 		local column, row = if here then way.ColumnA else way.ColumnB, if here then way.RowA else way.RowB
 		local cell = graph.Foot[(row - 1) * columns + column]
+		if way.Stairs and cell == 0 then
+			continue -- rock, where nobody has dug the place for the stairs yet
+		end
 		local place: Spot
 		if cave then
 			-- To the back of the cave, where the tunnel starts

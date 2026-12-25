@@ -801,7 +801,60 @@ local function play()
 		fire("TownState", full)
 	end
 
-	-- 8. Out again ---------------------------------------------------------------------------------------------------------------------------
+	-- 8. A floor over the cavern (STOREYS.md): no door, the grid follows the height, and planning opens on that floor -------
+
+	do
+		local landing = Grid.Cell("Chest2", 24, 17)
+		local function stand(id)
+			clock += 2
+			body.CFrame = CFrame.new(origin + Inside.Place(id, landing) + Vector3.new(0, 3.3, 0))
+			frames(3)
+		end
+		stand("Chest2")
+		check(
+			Hero.Grid() == "Chest2" and focus == "Chest2",
+			`on the second floor the hero is in its grid: {Hero.Grid()}`
+		)
+		check(lighting.ClockTime == 0, "under the stone as below")
+		frames(20)
+		Hero.SetView("Above")
+		frames(60)
+		local place = origin + Inside.Place("Chest2", landing)
+		local at = camera:WorldToScreenPoint(place)
+		check(at.Z > 0 and camera.CFrame.Position.Y > place.Y, "the view from above stands over that floor")
+		Hero.SetView("Foot")
+		frames(5)
+		City.GoOutside()
+		frames(60)
+		check(City.IsOpen() and City.Grid() == "Chest2", `"Plan city" opens on that floor: {City.Grid()}`)
+		local scale = Body.Scale(stage)
+		local base = CityMath.Base(stage, "Chest2", scale)
+		local wrong, tried = 0, 0
+		for cell = 1, Grid.Count("Chest2"), 37 do
+			local seen = camera:WorldToScreenPoint(origin + Inside.Place("Chest2", cell))
+			if seen.Z > 0 then
+				local ray = camera:ScreenPointToRay(seen.X, seen.Y)
+				local hit = CityMath.Hit(
+					"Chest2",
+					base:PointToObjectSpace(ray.Origin) / scale,
+					base:VectorToObjectSpace(ray.Direction),
+					false
+				)
+				tried += 1
+				wrong += if hit and CityMath.CellAt("Chest2", hit) == cell then 0 else 1
+			end
+		end
+		check(tried > 20 and wrong == 0, `a pointer means the cell of that floor it lies on: {wrong} of {tried} wrong`)
+		clock += 5
+		City.Toggle()
+		frames(40)
+		clock += 5
+		check(not City.IsOpen() and Hero.Grid() == "Chest2", `and back on foot he is still up there: {Hero.Grid()}`)
+		stand("Chest")
+		check(Hero.Grid() == "Chest", `right under it he is in the cavern: {Hero.Grid()}`)
+	end
+
+	-- 9. Out again ---------------------------------------------------------------------------------------------------------------------------
 
 	lighting.ClockTime = 15.5 -- the server's newest
 	frames(1)
