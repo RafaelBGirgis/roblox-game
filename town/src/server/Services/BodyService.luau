@@ -25,6 +25,7 @@ local GolemConfig = require(ReplicatedStorage.Shared.Config.GolemConfig)
 local HeroLook = require(ReplicatedStorage.Shared.HeroLook)
 local InsideConfig = require(ReplicatedStorage.Shared.Config.InsideConfig)
 local IslandConfig = require(ReplicatedStorage.Shared.Config.IslandConfig)
+local Mass = require(ReplicatedStorage.Shared.Mass)
 local PowerConfig = require(ReplicatedStorage.Shared.Config.PowerConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local TownConfig = require(ReplicatedStorage.Shared.Config.TownConfig)
@@ -87,6 +88,7 @@ local tiers: { [Player]: number } = {}
 local loading: { [Player]: boolean } = {}
 local fighting: { [Player]: boolean } = {}
 local skins: { [Player]: number } = {} -- level of Thick Skin
+local weights: { [Player]: number } = {} -- share of its speed that a golem keeps under its packed rock
 local heldScales: { [Player]: number } = {} -- a size that counts instead of the town's, see HoldScale
 local golems: { [Player]: string } = {} -- the stone each player is made of
 local runeSpeed: { [Player]: number } = {} -- share of speed that runes add, see SetRunes
@@ -132,6 +134,7 @@ local function applySpeed(body: Body)
 	local speed = (WorldConfig.WalkSpeed + (WorldConfig.RunSpeed - WorldConfig.WalkSpeed) * body.Run)
 		* sizeFactor(body.Scale)
 		* body.Share
+		* (weights[body.Player] or 1)
 		* (if fighting[body.Player] then 1 else 1 + (runeSpeed[body.Player] or 0))
 	if math.abs(body.Humanoid.WalkSpeed - speed) > 0.25 then
 		body.Humanoid.WalkSpeed = speed
@@ -754,6 +757,18 @@ function BodyService:SetPower(player: Player, power: { [string]: number })
 	end
 end
 
+-- The rock packed onto the player's golem (KingdomState.Mass) weighs it down.
+function BodyService:SetMass(player: Player, levels: Mass.Levels)
+	if player.Parent ~= Players then
+		return
+	end
+	weights[player] = Mass.Speed(levels)
+	local body = bodies[player]
+	if body then
+		applySpeed(body)
+	end
+end
+
 -- Senses ---------------------------------------------------------------------------------------------------
 
 local function submersion(body: Body): number
@@ -1236,6 +1251,7 @@ function BodyService:Start()
 		runeMarks[player] = nil
 		foundNext[player] = nil
 		skins[player] = nil
+		weights[player] = nil
 		heldScales[player] = nil
 		comeBack[player] = nil
 	end)

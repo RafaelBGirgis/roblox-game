@@ -157,6 +157,13 @@ local function pickStone(kind: string)
 	end)
 end
 
+local function packMass(part: string, more: boolean)
+	if mine() and not fighting then
+		Remotes.FireServer("PackMass", part, more)
+		Feel.Buzz("Place")
+	end
+end
+
 local function forgetPage()
 	if reading then
 		fresh[reading] = {}
@@ -679,6 +686,7 @@ function HudController:Init(loaded: { [string]: any })
 			controllers.StageController.Preview(kind, viewport)
 		end,
 		Pick = pickStone,
+		Pack = packMass,
 	})
 	menu = MenuView.new(mount.Root, {
 		Close = function()

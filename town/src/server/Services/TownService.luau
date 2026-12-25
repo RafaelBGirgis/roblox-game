@@ -21,6 +21,7 @@ local GridConfig = require(Shared.Config.GridConfig)
 local KingdomPatch = require(Shared.KingdomPatch)
 local KingdomSim = require(Shared.Sim.KingdomSim)
 local KingdomTypes = require(Shared.KingdomTypes)
+local MassConfig = require(Shared.Config.MassConfig)
 local PowerConfig = require(Shared.Config.PowerConfig)
 local Remotes = require(Shared.Remotes)
 local SaveConfig = require(Shared.Config.SaveConfig)
@@ -102,9 +103,10 @@ local function isDeep(player: Player): boolean
 	return deep ~= nil and deep:IsDeep(player)
 end
 
--- What the golem's power means to its body.
+-- What the golem's power and its packed rock mean to its body.
 local function strengthen(player: Player, state: KingdomState)
 	services.BodyService:SetPower(player, state.Power)
+	services.BodyService:SetMass(player, state.Mass)
 end
 
 -- Weather and water don't reach a town whose golem is in the Deep, nobody else can visit, and the place far above a
@@ -486,6 +488,20 @@ local function onPickGolem(player: Player, kind: unknown)
 	answer(player, state, done, reason)
 end
 
+local function onPackMass(player: Player, part: unknown, more: unknown)
+	if not Validate.Key(part, MassConfig.Parts :: any) or type(more) ~= "boolean" then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		local done, reason = KingdomSim.PackMass(state, part :: string, more)
+		if done then
+			strengthen(player, state)
+		end
+		answer(player, state, done, reason)
+	end
+end
+
 local function onBuyPower(player: Player, id: unknown)
 	if not Validate.Key(id, PowerConfig :: any) then
 		return
@@ -519,6 +535,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("Train", onTrain)
 	Remotes.OnServerEvent("PickGolem", onPickGolem)
 	Remotes.OnServerEvent("BuyPower", onBuyPower)
+	Remotes.OnServerEvent("PackMass", onPackMass)
 	Remotes.OnServerEvent("GrowHeart", onGrowHeart)
 
 	Players.PlayerAdded:Connect(explainWait)

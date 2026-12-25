@@ -31,6 +31,7 @@ function Sample.Empty(id)
 		Mood = 0.7,
 		Castle = { Rank = 0, Walls = 0, Moat = 0 },
 		Power = {},
+		Mass = {},
 		Expeditions = {},
 		Tier = 1,
 		Culture = {},

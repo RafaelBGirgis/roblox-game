@@ -8,6 +8,8 @@ local CityConfig = require(Shared.Config.CityConfig)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
 local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
+local Mass = require(Shared.Mass)
+local MassConfig = require(Shared.Config.MassConfig)
 local ResidentConfig = require(Shared.Config.ResidentConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
@@ -27,6 +29,7 @@ export type Entry = {
 	Look: { Kind: "Person" | "Icon" | "Model" | "Golem" | "None", Coat: Color3?, Hat: string? },
 	Progress: number?, -- 0..1, for wonders that are still on their way
 	Pick: ("Free" | "Mine")?, -- a stone the golem can be made of, or is
+	Pack: { More: boolean, Less: boolean }?, -- a part of the golem: whether rock can be packed on, and taken off
 }
 
 export type Page = {
@@ -183,6 +186,27 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 		page.Total = #page.Entries
 	end
 
+	-- How much rock is packed on, part by part
+	local levels: { [string]: number } = loose.Mass or {}
+	local stock = math.floor(((loose.Goods or {}).Stone or 0) + 1e-6)
+	local shape = blank("Mass", `Pack on rock: you have {stock} stone`, "Your shape", "Dig", 112, 0)
+	for _, id in sorted(MassConfig.Parts) do
+		local config = MassConfig.Parts[id]
+		local level = levels[id] or 0
+		local cost = Mass.Cost(level)
+		shape.Found += level
+		shape.Total += MassConfig.MostLevel
+		table.insert(shape.Entries, {
+			Id = id,
+			Found = true,
+			Title = config.Name,
+			Text = `{config.Text}. A little slower.`,
+			Extra = if cost then `Level {level}. Next: {cost} stone` else `Level {level}, as big as it gets`,
+			Look = { Kind = "Golem" :: "Golem" },
+			Pack = { More = cost ~= nil and stock >= cost, Less = level > 0 },
+		})
+	end
+
 	local legends = blank("Legends", "Town legends", "Legends", "Book", 56, TownConfig.MaxLegends)
 	for index = #state.Legends, 1, -1 do -- newest first
 		table.insert(legends.Entries, {
@@ -205,7 +229,7 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 			Look = { Kind = "None" :: "None" },
 		})
 	end
-	return { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
+	return { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), shape, legends }
 end
 
 -- View --------------------------------------------------------------------------------------------
@@ -215,6 +239,7 @@ export type Actions = {
 	Turn: (key: string) -> (), -- a page was opened
 	Preview: (kind: string, viewport: ViewportFrame) -> (), -- puts the building's model in
 	Pick: (golem: string) -> (), -- be made of this stone from now on
+	Pack: (part: string, more: boolean) -> (), -- pack rock onto a part of the golem, or take some off
 }
 
 type Tab = { Key: Kit.Key, Count: TextLabel, Dot: Frame }
@@ -240,6 +265,7 @@ function BookView.new(root: Frame, actions: Actions)
 	local pages: { Page } = {}
 	local fresh: Fresh = {}
 	local current = "Residents"
+	local golemKind = GolemConfig.Default :: string -- what the player's golem is made of
 	local signature = ""
 	local area: Layout.Rect? = nil
 	local isOpen = false
@@ -341,11 +367,13 @@ function BookView.new(root: Frame, actions: Actions)
 			Size = UDim2.fromOffset(PICTURE - 16, PICTURE - 16),
 			Parent = well,
 		})
-		local stone = if entry.Look.Kind == "Golem" then GolemConfig.Kinds[entry.Id] else nil
+		-- A part of the golem shows the golem itself
+		local kind = if entry.Pack then golemKind else entry.Id
+		local stone = if entry.Look.Kind == "Golem" then GolemConfig.Kinds[kind] else nil
 		if stone then
 			well.BackgroundColor3 = if entry.Found then stone.Stone:Lerp(Theme.OnColor, 0.62) else Theme.PaperDeep
 			-- Its colours show even while it is locked: something to look forward to
-			Icons.DrawGolem(holder, entry.Id, stone.Stone, stone.Dark, stone.Accent, stone.Glow)
+			Icons.DrawGolem(holder, kind, stone.Stone, stone.Dark, stone.Accent, stone.Glow)
 			return
 		elseif entry.Look.Kind == "Person" then
 			Icons.DrawPerson(holder, entry.Look.Coat or Theme.Persimmon, entry.Look.Hat or "", tint)
@@ -397,6 +425,25 @@ function BookView.new(root: Frame, actions: Actions)
 				end
 			end)
 			key.Root.Selectable = not own
+		end
+		local pack = entry.Pack
+		if pack then
+			right = 104
+			for index, more in { true, false } do
+				local can = if more then pack.More else pack.Less
+				local key = Kit.Key({
+					Name = if more then "PackOn" else "TakeOff",
+					Text = if more then "Pack on" else "Take off",
+					TextSize = 15,
+					Color = if can and more then Theme.Leaf else Theme.Stone,
+					Position = UDim2.new(1, -96, 0, 8 + (index - 1) * (Theme.Tap + 6)),
+					Size = UDim2.fromOffset(86, Theme.Tap),
+					Parent = card,
+				}, function()
+					actions.Pack(entry.Id, more) -- the server says why, if it can't be done
+				end)
+				key.Root.Selectable = can
+			end
 		end
 		local top = 8
 		if entry.Title ~= "" then
@@ -499,7 +546,9 @@ function BookView.new(root: Frame, actions: Actions)
 		for _, entry in page.Entries do
 			table.insert(
 				parts,
-				`{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}:{entry.Pick or ""}`
+				`{entry.Id}:{entry.Text}:{entry.Extra or ""}:{newOnes[entry.Id] or false}:{entry.Pick or ""}:{if entry.Pack
+					then `{entry.Pack.More}{entry.Pack.Less}`
+					else ""}`
 			)
 		end
 		local newSignature = table.concat(parts, "|")
@@ -610,6 +659,13 @@ function BookView.new(root: Frame, actions: Actions)
 	-- The pages and what is new on them. Cheap to call often: it only rebuilds what changed.
 	function view.Set(newPages: { Page }, newFresh: Fresh)
 		pages, fresh = newPages, newFresh
+		for _, page in pages do
+			for _, entry in page.Entries do
+				if entry.Pick == "Mine" then
+					golemKind = entry.Id
+				end
+			end
+		end
 		if next(tabs) == nil then
 			for _, page in pages do
 				local key = Kit.Key({

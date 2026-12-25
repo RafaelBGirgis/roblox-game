@@ -297,6 +297,15 @@ return function(h)
 			},
 			PickGolem = { {}, { "Marzipan" }, { 5 }, { {} } },
 			BuyPower = { {}, { "Wings" }, { 5 }, { {} } },
+			PackMass = {
+				{},
+				{ "Belly" },
+				{ "Tail", true },
+				{ "Belly", 1 },
+				{ 5, true },
+				{ {}, true },
+				{ true, "Belly" },
+			},
 			Plan = {
 				{},
 				{ "Castle", "LeftShoulder", { 700 }, 0, false },
@@ -375,6 +384,7 @@ return function(h)
 				Goods = real.Goods,
 				Coins = real.Coins,
 				Power = real.Power,
+				Mass = real.Mass,
 				Golem = real.Golem,
 				Expeditions = real.Expeditions,
 				Plans = real.Plans,
@@ -407,6 +417,7 @@ return function(h)
 				{ "Unpack", 999 },
 				{ "SendExpedition", "Nowhere", 2, 900 },
 				{ "BuyPower", "Core" },
+				{ "PackMass", "Belly", false },
 				{ "PickGolem", "Crystal" },
 				{ "Plan", "Keep", "LeftShoulder", { 430 }, 0, false },
 				{ "Plan", "House", "Crown", { 430 }, 0, true },
@@ -612,13 +623,15 @@ return function(h)
 		server:send("Remove", ann, before.Buildings[1].Id)
 		server:send("PickGolem", ann, "Clay")
 		expect(#server.Notes).toBe(4)
+		server:send("PackMass", ann, "Belly", true)
+		expect(real.Mass).toEqual({})
 		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 23, 20) }, 0, true)
 		server:send("Plan", ann, "House", "LeftShoulder", { cell("LeftShoulder", 23, 20) }, 0, false)
 		server:send("Unplan", ann)
 		server:send("Unplan", ann, { before.Plans[1].Id })
 		server:send("PlansWait", ann, false)
 		server:send("Move", ann, before.Buildings[1].Id, "LeftShoulder", cell("LeftShoulder", 23, 20), 0)
-		expect(#server.Notes).toBe(10)
+		expect(#server.Notes).toBe(11)
 		for _, note in server.Notes do
 			check(string.find(note, "fight", 1, true), note)
 		end

@@ -225,3 +225,11 @@ Golems wear a body modelled in Blender, one for each kind, instead of stones put
 `Golem.Dress` puts the meshes on. Until they are there, or if Roblox refuses (a published game needs "Allow Mesh / Image
 APIs"), the golem wears its plain stones. The body stays below
 the ground of every deck (`LandStyle.BaseTop`); the land draws its own mountains there.
+
+## Rock packed onto the golem
+
+Players make parts of their golem bigger with stone: each arm, each leg, the belly and the head, `MassConfig.MostLevel` levels
+each (`KingdomState.Mass`, `KingdomSim.PackMass`, remote `PackMass`, page "Your shape" in the town book). Taking a level off gives
+part of its stone back. `Shared/Mass` holds the arithmetic: arms shove harder, legs stand firmer against pushes, the belly gives
+courage, the head a longer dash, and every level slows the golem a little (`BodyService:SetMass`). Land and caves keep their
+places and sizes. The body does not show the rock yet: it will be a second layer of meshes, welded to the same body parts.
