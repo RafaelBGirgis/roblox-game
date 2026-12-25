@@ -64,6 +64,15 @@ local definitions: { [string]: RemoteDefinition } = {
 	Paint = { Kind = "Event", Direction = "ToServer", MaxCalls = 14, WindowSeconds = 2 },
 	-- (kind: string, a key of CityConfig, grid: GridId, plot: number, turn: number 0..3)
 	Build = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- A row of one kind, built at once where it can be paid (`now`) or laid out to be built later. (kind: string, grid:
+	-- GridId, plots: { number } at most TownConfig.Kingdom.Planning.MostRow, turn: number 0..3, now: boolean)
+	Plan = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- Take plans away. (ids: { number }? at most Planning.MostPlans; nil = all of them)
+	Unplan = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
+	-- Plans are only laid out, or are built again. (wait: boolean)
+	PlansWait = { Kind = "Event", Direction = "ToServer", MaxCalls = 6, WindowSeconds = 3 },
+	-- Put a building or a site somewhere else. (buildingId: number, grid: GridId, plot: number, turn: number 0..3)
+	Move = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- A house or the Keep gets its next level. (buildingId: number)
 	Rise = { Kind = "Event", Direction = "ToServer", MaxCalls = 8, WindowSeconds = 2 },
 	-- (buildingId: number)
