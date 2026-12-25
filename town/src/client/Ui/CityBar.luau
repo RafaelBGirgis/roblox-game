@@ -44,7 +44,7 @@ export type Hold = {
 	Services: { CityCheck.Service }?,
 }
 export type Paint = {
-	Tool: "Place" | "Dig" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear",
+	Tool: "Place" | "Dig" | "Raise" | "Unmark" | "Fill" | "Floor" | "Road" | "Water" | "Wall" | "Clear",
 	Title: string,
 	Text: string,
 	Now: string?,
@@ -53,6 +53,7 @@ export type Paint = {
 	Tip: string,
 	Brush: number | "Box",
 	Digging: string?,
+	Round: boolean?, -- a round brush: its keys show circles, and it draws no rectangle
 }
 export type Actions = {
 	Group: (group: string) -> (),
@@ -558,7 +559,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		Parent = pages.Brush,
 	}, actions.StopDigging)
 	stop.Root.Visible = false
-	local brushes: { { Brush: number | "Box", Key: Kit.Key } } = {}
+	local brushes: { { Brush: number | "Box", Key: Kit.Key, Squares: Frame?, Circle: Frame? } } = {}
 	local function brushKey(brush: number | "Box")
 		local wide = brush == "Box"
 		local key = Kit.Key({
@@ -571,8 +572,22 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		}, function()
 			actions.Brush(brush)
 		end)
+		local squares: Frame?, circle: Frame? = nil, nil
 		if not wide then
 			local across = brush :: number
+			local holder = Kit.Box({ Name = "Squares", Size = UDim2.fromScale(1, 1), Parent = key.Face })
+			squares = holder
+			local round = Kit.new("Frame", {
+				Name = "Circle",
+				BackgroundColor3 = Theme.OnColor,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(across * 8 + 2, across * 8 + 2),
+				Visible = false,
+				Parent = key.Face,
+			})
+			Kit.Corner(round, across * 4 + 1)
+			circle = round
 			for index = 0, across * across - 1 do
 				local square = Kit.new("Frame", {
 					Name = "Square",
@@ -584,12 +599,12 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 						math.floor((index // across - across / 2) * 9)
 					),
 					Size = UDim2.fromOffset(8, 8),
-					Parent = key.Face,
+					Parent = holder,
 				})
 				Kit.Corner(square, 2)
 			end
 		end
-		table.insert(brushes, { Brush = brush, Key = key })
+		table.insert(brushes, { Brush = brush, Key = key, Squares = squares, Circle = circle })
 	end
 	for _, size in CityUiConfig.Brushes do
 		brushKey(size)
@@ -604,14 +619,22 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		local two = h >= 100
 		Icons.Draw(paintPicture, CityWords.ToolInfo[info.Tool].Icon)
 		paintTitle.Text = info.Now or info.Title
+		local round = info.Round == true
 		for _, entry in brushes do
+			entry.Key.Root.Visible = not (round and entry.Brush == "Box")
+			if entry.Squares and entry.Circle then
+				entry.Squares.Visible, entry.Circle.Visible = not round, round
+			end
 			entry.Key.SetColor(if entry.Brush == info.Brush then Theme.Persimmon else Theme.Stone)
 			entry.Key.SetFocus(entry.Brush == info.Brush)
 		end
 		stop.Root.Visible = info.Digging ~= nil
-		local keysW = #brushes * (KEY + 4) - 4 + (if info.Digging then 64 else 0)
+		local keysW = (#brushes - (if round then 1 else 0)) * (KEY + 4) - 4 + (if info.Digging then 64 else 0)
 		local x = w - 6 - keysW
 		for _, entry in brushes do
+			if not entry.Key.Root.Visible then
+				continue
+			end
 			entry.Key.Root.Position = UDim2.fromOffset(x, h - 6 - KEY)
 			entry.Key.Root.Size = UDim2.fromOffset(KEY, KEY)
 			x += KEY + 4
