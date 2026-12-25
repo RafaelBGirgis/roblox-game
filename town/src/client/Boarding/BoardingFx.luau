@@ -167,9 +167,10 @@ local function pose(list: { Drawn }, frame: CFrame, height: number, lunge: numbe
 end
 
 local function worldOf(host: Model, spot: Spot, scale: number): CFrame?
-	local from = Places.Frame(host, spot.Node, scale)
-	local to = if spot.To then Places.Frame(host, spot.To, scale) else nil
-	return if from and to then from:Lerp(to, spot.Share) else from
+	if spot.To then
+		return Places.Between(host, spot.Node, spot.To, spot.Share, scale)
+	end
+	return Places.Frame(host, spot.Node, scale)
 end
 
 -- Decides who is drawn, and how well: those near the camera, near a heart, or on the player's own golem first.

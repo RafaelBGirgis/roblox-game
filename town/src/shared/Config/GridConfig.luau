@@ -333,7 +333,9 @@ local function tier(wide: number, deep: number, up: number): Tier
 	return { Wide = wide, Deep = deep, Up = up }
 end
 local MountainPower = 2.5
--- Three terraces each: a ring is about four cells wide, so that a street and a row of houses fit on it side by side.
+-- Seven low steps each, so that a mountain reads as a slope: a ring is a cell and a half wide, and a house stands
+-- across one to three steps on its stone base. Sideways no cell is more than one step from its neighbour; at a few
+-- corners of the crown it is two.
 -- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
 local SHOULDER: { Tier } = {
 	tier(12.8, 15.8, 0.070),
@@ -348,18 +350,18 @@ local Mountains: { [GridId]: Mountain } = {
 	LeftShoulder = { Column = 16.5, Row = 17.5, Wobble = 0.05, Tiers = SHOULDER },
 	-- The left one seen in a mirror
 	RightShoulder = { Column = 14.5, Row = 17.5, Wobble = 0.05, Mirror = true, Tiers = SHOULDER },
-	-- For a castle on the summit, with a wall round its brim and a moat at its foot
+	-- For a castle on the summit; the fourth ring is wide and level, for a wall and a closed moat (KingdomPlans)
 	Crown = {
 		Column = 17.5,
 		Row = 17.5,
 		Wobble = 0.04,
 		Tiers = {
-			tier(15.8, 15.8, 0.08),
-			tier(14.8, 14.8, 0.16),
-			tier(13.8, 13.8, 0.24),
-			tier(12.8, 12.8, 0.32),
-			tier(9.6, 9.6, 0.40),
-			tier(8.1, 8.1, 0.48),
+			tier(16.0, 16.0, 0.08),
+			tier(14.6, 14.6, 0.16),
+			tier(13.2, 13.2, 0.24),
+			tier(11.8, 11.8, 0.32),
+			tier(9.2, 9.2, 0.40),
+			tier(7.9, 7.9, 0.48),
 			tier(6.6, 6.6, 0.56),
 		},
 	},

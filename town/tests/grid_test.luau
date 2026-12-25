@@ -157,15 +157,19 @@ return function(h)
 	end)
 
 	test("mountains step down from the middle to the rim, one tier at a time", function()
-		local ledge = h.load("Config/CityPeopleConfig").Ledge
+		local people = h.load("Config/CityPeopleConfig")
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
 			check(config.Kind == "Deck" and config.Shelf == nil and GridConfig.Hills[id] == nil, id)
 			local count = table.create(#mountain.Tiers + 1, 0)
-			local last = 0
+			local last, corners = 0, 0
 			for index, tier in mountain.Tiers do
-				check(tier.Up > last + 2 * GridConfig.Cell, `{id}: tier {index} is no step`)
-				check(tier.Up - last > ledge, `{id}: people would walk up tier {index} as if it were a slope`)
+				-- Many low steps, so that the mountain reads as a slope: each higher than a cell is wide, none as high as
+				-- two. Lower than the slope of a hill (Ledge), so Walks takes whatever is higher than Step for a step
+				check(tier.Up > last + GridConfig.Cell, `{id}: tier {index} is no step`)
+				check(tier.Up < last + 2 * GridConfig.Cell, `{id}: tier {index} is a cliff`)
+				check(tier.Up - last > 2 * people.Step, `{id}: people would walk up tier {index} as if it were level`)
+				check(people.Step < people.Ledge)
 				last = tier.Up
 			end
 			for cell = 1, Grid.Count(id) do
@@ -189,11 +193,14 @@ return function(h)
 				if string.sub(Grid.Start(id), cell, cell) == "x" then
 					check(tier == 0, `{id} {column}, {row}: a mountain without ground`)
 				end
-				-- Never more than one step to a neighbour, corners included: stairs are one tier high
-				for _, side in { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } } do
+				-- Never more than one step to a neighbour sideways: stairs and falls are one tier high. Across a corner
+				-- two at most, and that seldom: rings a cell and a half wide can't do better where they run askew
+				for index, side in { { 1, 0 }, { 0, 1 }, { 1, 1 }, { 1, -1 } } do
 					if Grid.Within(id, column + side[1], row + side[2]) then
 						local other = Grid.Tier(id, Grid.Cell(id, column + side[1], row + side[2]))
-						check(math.abs(other - tier) <= 1, `{id} {column}, {row}: {tier} beside {other}`)
+						local most = if index <= 2 then 1 else 2
+						check(math.abs(other - tier) <= most, `{id} {column}, {row}: {tier} beside {other}`)
+						corners += if math.abs(other - tier) > 1 then 1 else 0
 					end
 				end
 				-- Inwards it never goes down
@@ -201,9 +208,11 @@ return function(h)
 				local inner = Grid.Cell(id, math.round(mountain.Column + x * 0.8), math.round(mountain.Row + z * 0.8))
 				check(Grid.Tier(id, inner) >= tier, `{id} {column}, {row}: a hollow`)
 			end
-			-- Every terrace is wide enough for a street with houses, and the summit for more than one house
+			check(corners <= 4, `{id}: {corners} corners are two steps high`)
+			expect(#mountain.Tiers).toBe(7)
+			-- Every ring goes all the way round, and the summit holds more than one house (a house covers 9 cells)
 			for index = 1, #mountain.Tiers + 1 do
-				check(count[index] >= 50, `{id}: tier {index - 1} has {count[index]} cells`)
+				check(count[index] >= 45, `{id}: tier {index - 1} has {count[index]} cells`)
 			end
 			local top = Grid.Cell(id, math.floor(mountain.Column), math.floor(mountain.Row))
 			expect(Grid.Tier(id, top)).toBe(#mountain.Tiers)
@@ -229,7 +238,7 @@ return function(h)
 	test("a building across a step stands on its highest cell, on a base down to the lowest", function()
 		for id, mountain in GridConfig.Mountains do
 			local config = Grid.Of(id)
-			local level, across = 0, 0
+			local level, across, steep = 0, 0, 0
 			for cell = 1, Grid.Count(id) do
 				local column, row = Grid.At(id, cell)
 				for _, kind in { "House", "Keep", "Lantern" } do
@@ -247,12 +256,16 @@ return function(h)
 						check(stand.Y >= place.Y - 1e-9, `{id} {column}, {row}: {kind} sinks`)
 						if kind == "House" and turn == 0 then
 							level += if high == low then 1 else 0
+							local step = mountain.Tiers[2].Up - mountain.Tiers[1].Up
+							steep += if high - low > 3 * step + 1e-9 then 1 else 0
 							across += if high > low then 1 else 0
 						end
 					end
 				end
 			end
-			check(across > 50 and level > across, `{id}: {level} places for a house are level, {across} across a step`)
+			-- With seven low steps most houses stand across one or two of them; never across more than three
+			check(across > 50 and level >= 15, `{id}: {level} places for a house are level, {across} across a step`)
+			check(steep == 0, `{id}: {steep} places for a house lie across more than three steps`)
 			expect(Grid.Foot(id, "House", 1, 0)).toBe(0)
 			check(mountain.Tiers[1].Up > 0)
 		end

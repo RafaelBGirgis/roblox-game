@@ -10,7 +10,8 @@ local Body = require(Shared.Body)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 
-type Spot = { Part: string, At: Vector3, Front: number } -- Front: Z direction of a cave's open side, 0 on a deck
+-- Front: Z direction of a cave's open side, 0 on a deck. Steps: on a mountain, whose cells are level
+type Spot = { Part: string, At: Vector3, Front: number, Steps: boolean }
 
 local BoardingPlaces = {}
 
@@ -27,7 +28,7 @@ function BoardingPlaces.Spot(node: number): Spot
 		if front ~= 0 then
 			at = Vector3.new(at.X, at.Y, grid.Center.Z + front * (grid.Depth / 2 - BoardingFxConfig.FrontUnits))
 		end
-		spot = { Part = grid.BodyPart, At = at, Front = front }
+		spot = { Part = grid.BodyPart, At = at, Front = front, Steps = GridConfig.Mountains[id] ~= nil }
 		spots[node] = spot
 	end
 	return spot
@@ -56,6 +57,23 @@ function BoardingPlaces.Frame(host: Model, node: number, scale: number): CFrame?
 	local spot = BoardingPlaces.Spot(node)
 	local part = BoardingPlaces.Part(host, spot.Part)
 	return if part then part.CFrame * CFrame.new(spot.At * scale) else nil
+end
+
+-- On the way from one cell to the next, `share` 0..1. Over a step of a mountain they stay on the ground: the riser lies
+-- halfway, so they climb it on the lower cell and walk level on the upper one, and never sink into the rock.
+function BoardingPlaces.Between(host: Model, node: number, to: number, share: number, scale: number): CFrame?
+	local from, goal = BoardingPlaces.Spot(node), BoardingPlaces.Spot(to)
+	local part = BoardingPlaces.Part(host, from.Part)
+	if part == nil then
+		return nil
+	elseif from.Part ~= goal.Part or not (from.Steps and goal.Steps) or from.At.Y == goal.At.Y then
+		local there = BoardingPlaces.Frame(host, to, scale)
+		return if there then (part.CFrame * CFrame.new(from.At * scale)):Lerp(there, share) else nil
+	end
+	local at = from.At:Lerp(goal.At, share)
+	local rise = goal.At.Y - from.At.Y
+	local climbed = if rise > 0 then math.min(1, share * 2) else math.max(0, share * 2 - 1)
+	return part.CFrame * CFrame.new(Vector3.new(at.X, from.At.Y + rise * climbed, at.Z) * scale)
 end
 
 -- A point of the body, in body units from the middle of a part.

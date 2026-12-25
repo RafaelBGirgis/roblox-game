@@ -29,12 +29,17 @@ back, crown), 1,858 cells. All open one after the other as people arrive. `Grid.
 - **Caves**: dig and fill, as now. Tunnels are the roads.
 - **Decks**: paint roads, water (rivers, moats, ponds) and kingdom walls with the same strokes that dig. Roads cost a
   little wood, later stone; water is free; walls cost bricks.
-- **Mountains**: each shoulder and the crown is one terraced mountain (`GridConfig.Mountains`): three tiers, highest in
-  the middle (0.51 on the shoulders, 0.63 on the crown), stepping down to the deck's flat ground near the rim. Every cell
-  is level; a cell belongs to the highest tier whose outline holds its middle. Nothing is forbidden there that flat ground
-  allows: water falls from tier to tier, a road across a step is a stair, and a building across a step stands at the
-  height of its highest cell on a stone base (`Grid.Stand`, `Grid.Foot`). People climb the steps where they are, by the
-  stair on a road and slower up the bare rock. The Back keeps its three terraces with ladders and its small smooth hills
+- **Mountains**: each shoulder and the crown is one terraced mountain (`GridConfig.Mountains`): seven low steps (0.07
+  on the shoulders, 0.08 on the crown), highest in the middle (0.49 and 0.56), stepping down to the deck's flat ground
+  near the rim, so that it reads as a slope. A ring is about a cell and a half wide; the crown's fourth ring (0.32) is
+  wide, for a wall and a moat on one level. Every cell is level; a cell belongs to the highest tier whose outline holds
+  its middle. Sideways no cell lies more than one step from its neighbour; across a corner of the crown it is two in a
+  few places. Nothing is forbidden there that flat ground allows: water falls from tier to tier, a road across a step
+  is a stair, and a building stands at the height of its highest cell on a stone base (`Grid.Stand`, `Grid.Foot`): most
+  houses lie across one or two steps, none across more than three. A step is lower than the slope of a hill
+  (`CityPeopleConfig.Ledge`), so on a mountain people take whatever is higher than `Step` for a step: they climb it
+  where they are, by the stair on a road and slower up the bare rock; soldiers climb it on the lower cell
+  (`BoardingPlaces.Between`). The Back keeps its three terraces with ladders and its small smooth hills
   (`GridConfig.Hills`), where water is refused.
 - **Ways** join the districts. A building works only if a road or tunnel leads from it to a storehouse; the heart's cave is the
   first storehouse. Digging from the heart to a way is what opens an arm or a leg.
