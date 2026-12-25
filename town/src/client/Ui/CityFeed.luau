@@ -175,6 +175,7 @@ function CityFeed.Inspect(state: State, building: Building, repairWood: number?,
 		Repeats = repeats,
 		Remove = if sure then "Really?\nTap again" else "Remove",
 		CanRemove = building.Id > 0,
+		CanMove = building.Id > 0, -- free, and at any time: a site too
 	}
 end
 

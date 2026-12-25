@@ -244,6 +244,41 @@ function Layout.Forget(state: KingdomState)
 	Core.Memory(state).Layout = nil
 end
 
+-- A building was put somewhere else. Grid sees that by itself, but whom each service reached is kept here until the
+-- service looks again, a few of them a step: so the one that moved is looked up at once, from where it stands now. Nothing
+-- is forgotten that is still true, because looking everything up again takes far too long for a full town.
+function Layout.Moved(state: KingdomState, moved: Building)
+	local kept = Core.Memory(state).Layout
+	if kept == nil then
+		return
+	end
+	kept.Around[moved.Id] = nil -- a service that moved is new to Layout.Of, which looks for it then
+	local far = -1
+	for _, building in state.Buildings do
+		if kept.Around[building.Id] then
+			far = math.max(far, (CityConfig[building.Kind].Range or 0) * Core.Worth(building))
+		end
+	end
+	if far < 0 then
+		return
+	end
+	local near = Grid.NearFrom(state, moved.Grid, moved.Kind, moved.Plot, moved.Turn, far)
+	for _, building in state.Buildings do
+		local reached = kept.Around[building.Id]
+		if reached then
+			local steps = near[building.Id]
+			local range = (CityConfig[building.Kind].Range or 0) * Core.Worth(building)
+			-- As far as Grid.Near looks: whole steps, and the last one begun counts
+			local now = if steps and steps <= math.ceil(range) then steps else nil
+			if reached[moved.Id] ~= now then
+				local changed = table.clone(reached) -- what Grid gave is frozen
+				changed[moved.Id] = now
+				kept.Around[building.Id] = changed
+			end
+		end
+	end
+end
+
 -- The castle now: a rank for the Keep, closed walls, a closed moat, a gate with towers, and a tall Keep.
 function Layout.Castle(state: KingdomState): { Rank: number, Walls: number, Moat: number }
 	local layout = Layout.Of(state)

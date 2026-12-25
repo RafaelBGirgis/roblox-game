@@ -465,8 +465,8 @@ function CityWords.Wonder(state: State, kind: string): number
 	return math.clamp((state.Culture[config.Culture] or 0) / math.max(1, config.CulturePoints or 1), 0, 1)
 end
 
--- Why a kind can't be built yet, whatever the place. nil when only a place is missing.
-function CityWords.Blocked(state: State, kind: string): string?
+-- Why a kind can't be built or planned, whatever it costs: too few people yet, one is enough, or a wonder still far off.
+function CityWords.Barred(state: State, kind: string): string?
 	local config = CityConfig[kind]
 	local most = CityWords.Most(state)
 	if most < config.People then
@@ -475,6 +475,15 @@ function CityWords.Blocked(state: State, kind: string): string?
 		return `You have a {config.Name}. One is enough!`
 	elseif config.Culture and CityWords.Wonder(state, kind) < 1 then
 		return `{math.floor(CityWords.Wonder(state, kind) * 100)}% there. {UiConfig.Cultures[config.Culture].How}`
+	end
+	return nil
+end
+
+-- Why a kind can't be built yet, whatever the place. nil when only a place is missing.
+function CityWords.Blocked(state: State, kind: string): string?
+	local barred = CityWords.Barred(state, kind)
+	if barred then
+		return barred
 	end
 	local parts = CityWords.KindCost(state, kind)
 	for _, part in parts do
@@ -639,6 +648,11 @@ local SERVICE_ICONS: { [string]: string } = {
 	EchoHall = "Festival",
 	Keep = "Castle",
 }
+
+-- A service's name and picture, by what it serves (CityConfig's Serves).
+function CityWords.Service(id: string): (string, string)
+	return serviceName(id), SERVICE_ICONS[id] or "Service"
+end
 
 function CityWords.NeedsOf(state: State, rank: Rank): { Need }
 	local config = PeopleConfig.Ranks[rank]

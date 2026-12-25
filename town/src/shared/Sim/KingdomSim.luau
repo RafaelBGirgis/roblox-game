@@ -4,7 +4,8 @@
 --
 -- `KingdomState` is exactly what clients receive. What only the simulation needs lives beside it (Kingdom/Core, `Memory`);
 -- Export saves both. The work is done in Sim/Kingdom: Economy (workers, weather, goods, coins), Life (people, quakes,
--- festivals, castle), Requests, Layout (who reaches what) and Save. Here are the public functions and all actions.
+-- festivals, castle), Requests, Layout (who reaches what), Plans (planning, moving, what a place is worth) and Save. Here
+-- are the public functions and all actions.
 local BoardingSim = require(script.Parent.BoardingSim)
 local CityConfig = require(script.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Kingdom.Core)
@@ -19,6 +20,7 @@ local KingdomTypes = require(script.Parent.Parent.KingdomTypes)
 local Layout = require(script.Parent.Kingdom.Layout)
 local Life = require(script.Parent.Kingdom.Life)
 local PeopleConfig = require(script.Parent.Parent.Config.PeopleConfig)
+local Plans = require(script.Parent.Kingdom.Plans)
 local PowerConfig = require(script.Parent.Parent.Config.PowerConfig)
 local PowerPrice = require(script.Parent.Parent.PowerPrice)
 local Requests = require(script.Parent.Kingdom.Requests)
@@ -37,16 +39,6 @@ type Goods = KingdomTypes.Goods
 local KINGDOM = TownConfig.Kingdom
 
 local KingdomSim = {}
-
--- How to live that way; finishes "needs more days ..."
-local CULTURE_WAYS: { [string]: string } = {
-	Sun = "in the sun",
-	Rain = "in the rain",
-	Sea = "in the water",
-	Peak = "in the snow",
-	Wind = "of running",
-	Rest = "of rest",
-}
 
 function KingdomSim.new(townId: number, name: string): KingdomState
 	local goods: Goods, limits: Goods, rates = {}, {}, {}
@@ -128,6 +120,7 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	local resting = sensors.StillSeconds >= TownConfig.RestSeconds
 
 	local shaken = Life.Quake(state, memory, sensors, dt, events)
+	Plans.Step(state, dt, events)
 	Life.Construct(state, resting, dt, events)
 	Core.Refresh(state)
 	Layout.Refresh(state)
@@ -185,8 +178,9 @@ function KingdomSim.CanAfford(state: KingdomState, kind: string): (boolean, stri
 			return false, `One {config.Name} is plenty.`
 		end
 	end
-	if config.Culture and Core.CultureProgress(state, kind) < 1 then
-		return false, `The {config.Name} needs more days {CULTURE_WAYS[config.Culture]}.`
+	local known, why = Core.Unlocked(state, kind)
+	if not known then
+		return false, why
 	end
 	local cost, coins = Core.CostOf(state, kind)
 	return Core.CanPay(state, cost, coins)
@@ -223,21 +217,84 @@ function KingdomSim.Build(
 	end
 	local cost, coins = Core.CostOf(state, kind)
 	Core.Pay(state, cost, coins)
-	table.insert(state.Buildings, {
-		Id = state.NextId,
-		Kind = kind,
-		Grid = grid,
-		Plot = plot,
-		Turn = if GridConfig.Grids[grid].Kind == "Deck" then turn else 0,
-		Level = 1,
-		Health = 1,
-		Progress = 0,
-		Work = 0,
-		Lacks = nil,
-		Rise = if kind == "House" then 0 else nil,
-	})
-	state.NextId += 1
+	Plans.Raise(state, kind, grid, plot, turn, nil)
 	return true, nil
+end
+
+-- Planning, moving and what a place is worth (KINGDOM.md, "City planning"; Kingdom/Plans) --------------------------
+
+-- Whether one of this kind may be laid out there to be built later. Goods and coins don't matter.
+function KingdomSim.CanPlan(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.CanPlan(state, kind, grid, plot, turn)
+end
+
+-- A row of one kind, at most TownConfig.Kingdom.Planning.MostRow plots. With `now`, each is built if it can be paid at
+-- this moment and planned if not; else all are planned. Returns how many were built, how many planned, and a reason
+-- when some could be neither.
+function KingdomSim.Plan(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plots: { number },
+	turn: number,
+	now: boolean
+): (number, number, string?)
+	return Plans.Plan(state, kind, grid, plots, turn, now)
+end
+
+-- Takes the plans with these ids away, or all of them. Returns how many.
+function KingdomSim.Unplan(state: KingdomState, ids: { number }?): number
+	return Plans.Unplan(state, ids)
+end
+
+-- true: the plans are laid out only, and nothing of them is built until this is false again.
+function KingdomSim.SetPlansWait(state: KingdomState, wait: boolean)
+	Plans.SetWait(state, wait)
+end
+
+function KingdomSim.CanMove(
+	state: KingdomState,
+	buildingId: number,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.CanMove(state, buildingId, grid, plot, turn)
+end
+
+-- Puts a building or a site somewhere else, also in another district. Free; everything but the place stays.
+function KingdomSim.Move(
+	state: KingdomState,
+	buildingId: number,
+	grid: GridId,
+	plot: number,
+	turn: number
+): (boolean, string?)
+	return Plans.Move(state, buildingId, grid, plot, turn)
+end
+
+-- The homes a service of this kind would reach from there, and how many of them have no such service yet. `moving`: the
+-- Id of the building in the player's hand, if it is one that stands already.
+function KingdomSim.Cover(
+	state: KingdomState,
+	kind: string,
+	grid: GridId,
+	plot: number,
+	turn: number,
+	moving: number?
+): Plans.Cover
+	return Plans.Cover(state, kind, grid, plot, turn, moving)
+end
+
+-- Which services would reach a house there.
+function KingdomSim.Around(state: KingdomState, grid: GridId, plot: number, turn: number): { [string]: boolean }
+	return Plans.Around(state, grid, plot, turn)
 end
 
 -- Wood for a full repair; nil when there is nothing to repair.
@@ -772,6 +829,7 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	state.Coins += math.floor(
 		math.max(0, state.CoinsPerMinute) * math.min(seconds / 60, KINGDOM.AwayCoinMinutes * math.sqrt(share))
 	)
+	Plans.Away(state)
 	table.insert(memory.Pending, {
 		Kind = "Away",
 		Amount = seconds,
