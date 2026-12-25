@@ -596,6 +596,30 @@ local function play()
 		check(wrong == 0, `a pointer means the cell it lies on: {wrong} wrong`)
 	end
 	check(lighting.ClockTime == 0, "the light of the cavern stays while planning")
+	do
+		-- The same free city view as on open land: it fills the screen, goes all the way round and down to the street
+		local layout = City.Layout()
+		check(layout.City == true, "the city view's layout in a cavern")
+		local before = camera.CFrame
+		local over = before.Position.Y - floor.Y
+		local turned = 0
+		for _ = 1, 8 do
+			local was = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			Camera.Orbit(45, 0)
+			frames(60)
+			local now = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+			turned += math.deg(math.acos(math.clamp(was.Unit:Dot(now.Unit), -1, 1)))
+		end
+		check(math.abs(turned - 360) < 8, `the view turns all the way round: {turned}`)
+		check((camera.CFrame.Position - before.Position).Magnitude < 3, "and is back where it began")
+		Camera.Zoom(1e-6)
+		frames(90)
+		local low = camera.CFrame.Position.Y - floor.Y
+		check(low < over * 0.7 and low > 3, `down to the street, never into the floor: {low} of {over}`)
+		Camera.Zoom(1e6)
+		frames(90)
+		check(camera.CFrame.Position.Y - floor.Y > over, "and out to all of it")
+	end
 	clock += 5
 	City.Toggle()
 	frames(40)

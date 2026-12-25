@@ -1,6 +1,6 @@
 -- The city view's camera without Roblox: Ui/CityOrbit over every open district, at every angle and on every screen.
 -- From the town folder: lune run tests/ui_orbit.luau, and with "mountain" over a shoulder and a crown that are one steep
--- mountain each.
+-- mountain each; with "cavern" over the caverns inside the golem.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -9,8 +9,11 @@ local Stub = require("./ui_stub")
 local Loader = Stub.Loader
 local Vector2, Vector3 = roblox.Vector2, roblox.Vector3
 
+local MOUNTAIN, CAVERN = process.args[1] == "mountain", process.args[1] == "cavern"
+if CAVERN then
+	Loader.Caverns(true)
+end
 local GridConfig = Loader.Require("src/shared/Config/GridConfig.luau")
-local MOUNTAIN = process.args[1] == "mountain"
 local PEAK = 0.65
 if MOUNTAIN then
 	-- The crown: one hill as GridConfig has them. The shoulder: a cone with a flat top and a soft foot (below).
@@ -68,11 +71,11 @@ end
 
 local DECKS = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind == "Deck" then
+	if GridConfig.Grids[id].Kind == (if CAVERN then "Cavern" else "Deck") then
 		table.insert(DECKS, id)
 	end
 end
-check(#DECKS == 4, "four open districts")
+check(#DECKS == (if CAVERN then 6 else 4), "all open districts, or all caverns")
 
 -- Screens: the viewport, and the part that the panels of Ui/CityLayout leave free
 local function screen(w, h, scale, left, top, right, bottom)
@@ -729,10 +732,10 @@ for _, id in DECKS do
 			end
 		end
 	end
-	check(grid.Kind == "Deck", id)
+	check(grid.Kind ~= "Cave", id)
 end
 print(`  eye: {tried} stands tried, {lifted} lifted over ground or roofs, {pulled} pulled in before the golem's stone`)
-check(lifted > 0 and pulled > 0, "both rules for the eye were needed somewhere")
+check(lifted > 0 and (pulled > 0 or CAVERN), "both rules for the eye were needed somewhere")
 check(lifted + pulled < tried * 0.45, `mostly the eye stands where it is asked to: {lifted + pulled} of {tried}`)
 
 -- Without a roof in the way nothing is lifted on level ground at the tilts the camera takes by itself
