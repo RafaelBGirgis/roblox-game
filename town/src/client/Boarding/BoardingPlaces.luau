@@ -43,7 +43,7 @@ end
 function BoardingPlaces.Spot(node: number, host: Model?): Spot
 	if GridConfig.Caverns and host and host:GetAttribute("Stage") == true then
 		local id, cell = BoardingSim.Place(node)
-		if GridConfig.Grids[id].Kind == "Cavern" then
+		if Inside.IsStaged(id) then
 			local there = staged[node]
 			if there == nil then
 				local fresh: Spot = { Part = Inside.Carrier(id), At = Grid.Place(id, cell), Front = 0 }

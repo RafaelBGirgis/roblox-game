@@ -36,6 +36,9 @@ export type Plan = {
 	Turn: number,
 }
 
+-- People by key of PartyConfig.Kinds; a kind without any is missing
+export type Crew = { [string]: number }
+
 export type Expedition = {
 	Id: number,
 	Place: string, -- key of ExpeditionConfig.Places
@@ -43,6 +46,13 @@ export type Expedition = {
 	Seconds: number, -- how long it takes in all
 	Left: number, -- 0 = back, waiting to be unpacked
 	Brings: Goods, -- decided when it sets out
+	-- Only of a party in the mine (Sim/Parties)
+	Level: number?,
+	Hero: string?, -- key of PartyConfig.Heroes
+	Crew: Crew?,
+	Led: boolean?, -- by its player: it has no clock
+	Hurt: Crew?, -- of the crew, who will come home hurt
+	Learned: number?, -- experience for the hero, when it is home
 }
 
 -- A caravan of this town (TRADE.md, Sim/Trade)
@@ -76,13 +86,13 @@ export type KingdomState = {
 	-- Rock: of a cavern only (CARVING.md): one character for each nook, a quarter of a cell: "0" rock, "1" to "4" open, with
 	-- the ceiling at that level. Read it with Carve.Rock
 	Land: { [GridId]: { Cells: string, Found: string, Rock: string? } },
-	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked
+	Marks: { [GridId]: { number } }?, -- cells to be dug, in the order they were marked; of a storey: cells that get a floor
 	-- Of caverns (CARVING.md): nooks to be dug and nooks to be raised by one level, in the order they were painted. Marks of
 	-- a cavern follow from Carving: the cells with a marked nook
 	Carving: { [GridId]: { number } }?,
 	Raising: { [GridId]: { number } }?,
 	DigRate: number?, -- cells per second right now
-	-- The cell they work on, and how much of it is done. In a cavern also the nook, and whether its ceiling is raised
+	-- The cell they work on, dug or (on a storey) laid with a floor, and how much of it is done. In a cavern also the nook, and whether its ceiling is raised
 	Digging: { Grid: GridId, Cell: number, Share: number, Nook: number?, Raise: boolean? }?,
 	Inner: Inner?, -- nil until something was found
 	Open: { [GridId]: boolean },
@@ -106,7 +116,13 @@ export type KingdomState = {
 	Mass: { [string]: number }, -- key of MassConfig.Parts → level of packed rock; a part without any is missing
 	-- Key of MassConfig.Parts → what stands on the ledges in its rock, from the first on (keys of CliffConfig.Kinds)
 	Cliffs: { [string]: { string } },
+	Links: { [string]: number }?, -- key of LinkConfig.Links → level of a bridge or stairs; one that is not built is missing
 	Expeditions: { Expedition },
+	Heroes: { [string]: number }?, -- key of PartyConfig.Heroes → experience
+	Gear: { [string]: number }?, -- key of GearConfig.Pieces → how often it was found
+	Worn: { [string]: { [string]: string } }?, -- hero → GearConfig.Slot → piece
+	Spoils: { Day: number, Bits: number }?, -- who has left gear on this day of the mine, see Sim/Gear.Find
+	Hurt: { { Kind: string, Count: number, Left: number } }?, -- of a party in the mine: they rest, for Left seconds
 	Trade: Trade,
 	Army: { [string]: number }, -- key of BoardingConfig.Trained → soldiers; a kind without any is missing
 	Tier: number,
@@ -130,13 +146,15 @@ export type KingdomState = {
 
 -- As TownEvent in Types.luau, with Grid instead of District and Good instead of Resource. New kinds: "Painted" (Grid, Cells,
 -- Id = Tool), "Rose" (BuildingId, Amount = level), "RankUp" (Id = Rank, the first of them), "CastleUp" (Amount),
--- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "Packed" (Id = part, Amount = level), "WantsRise" (BuildingId: its people ask for the next
+-- "ExpeditionBack" (Id = place), "Powered" (Id, Amount = level), "Packed" (Id = part, Amount = level), "Linked" (Id = link, Amount = level),
+-- "WantsRise" (BuildingId: its people ask for the next
 -- level). "Dug" is gone. "RequestDone" also has Id = the request's Kind. "PlanLost" (Id = the plan's Kind, Grid, Cells = its
 -- plot, Amount = its Id): a plan that has no room any more. "Moved" (BuildingId, Grid). "Found" (Grid, Id = a place of InnerConfig, Amount = the
 -- cell that found it, Cells = all its cells, Text), "HeartGrew" (Amount = level, Text).
 -- In caverns (CARVING.md): "Carved" (Grid, Nooks, Id = "Dig", "Raise" or "Fill"): nooks that changed; "Painted" still tells of the
 -- cells that opened or closed whole. "LowRoof" (Building = its Id, Grid, Plot, Level): a house is ready for this level, but the
--- ceiling over it is too low.
+-- ceiling over it is too low, or the floor of a storey is in the way.
+-- Of storeys (STOREYS.md): "StoreyOpened" (Grid): its stairs are built. Floor that was laid is "Painted" with Id = "Floor".
 -- Trade (TRADE.md), Id = the kingdom: "RealmMet" (Text), "RealmFriend" (Amount = level, Text), "CaravanBack" (Amount = coins; Good and
 -- Level = how many of it came along), "CaravansAway" (Amount = coins earned while the player was gone, Text).
 export type KingdomEvent = {

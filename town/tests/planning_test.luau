@@ -1160,9 +1160,10 @@ return function(h)
 		})
 		-- Another kind of service is new to them
 		expect(KingdomSim.Cover(state, "Tavern", SHOULDER, north(1), 0)).toEqual({ Homes = { a.Id, b.Id }, Fresh = 2 })
-		-- With its door away from the street it reaches nobody; neither does what serves nobody, or nonsense
+		-- With its door away from the street it reaches them as well
+		expect(KingdomSim.Cover(state, "Market", SHOULDER, spot, 2)).toEqual({ Homes = { a.Id, b.Id }, Fresh = 0 })
+		-- What stands apart from the street reaches nobody; neither does what serves nobody, or nonsense
 		local empty = { Homes = {}, Fresh = 0 }
-		expect(KingdomSim.Cover(state, "Market", SHOULDER, spot, 2)).toEqual(empty)
 		expect(KingdomSim.Cover(state, "Market", SHOULDER, at(20, 30), 0)).toEqual(empty)
 		expect(KingdomSim.Cover(state, "House", SHOULDER, spot, 0)).toEqual(empty)
 		expect(KingdomSim.Cover(state, "Palace", SHOULDER, spot, 0)).toEqual(empty)

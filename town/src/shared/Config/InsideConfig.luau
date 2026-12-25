@@ -197,6 +197,15 @@ return table.freeze({
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
 
+	-- Floors over a cavern (STOREYS.md), in studs
+	Storey = table.freeze({
+		Rail = 1, -- how thick the unseen rail round a floor and its stairs is
+		-- The middle of the body, 3 over the feet: a hero is on an upper floor once it is so far over it, and until it is so
+		-- far under it again
+		Up = 1.5,
+		Down = 1.5,
+	}),
+
 	-- Coming and going (InsideService)
 	Slots = 64, -- stages there is room for; nobody else gets in while all are taken
 	ReadySeconds = 5, -- the hero is held at the start until the client has built its ground, or for this long
@@ -257,8 +266,8 @@ return table.freeze({
 	-- The light under the stone (client/Inside/InsideLight), while the hero is in a cave or cavern: no sun and no sky, the
 	-- heart and the lamps, and a cool dim light in which the far walls can just be made out. Fog in studs from the camera.
 	Light = table.freeze({
-		Ambient = rgb(112, 114, 136),
-		Exposure = 0.3, -- from above
+		Ambient = rgb(128, 128, 146),
+		Exposure = 0, -- from above: more washes the rock out around the lamps
 		ExposureFoot = 0, -- the hero stands among the lamps: more makes rock and faces pale
 		-- In the small caves of KINGDOM.md (GridConfig.Caverns off), whose rooms the lamps reach all of
 		Cave = table.freeze({ Ambient = rgb(74, 78, 100), Exposure = 0.25, ExposureFoot = 0.25 }),

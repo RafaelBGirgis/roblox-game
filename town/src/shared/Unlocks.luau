@@ -39,6 +39,9 @@ for id, step in UnlockConfig.Steps do
 	end
 end
 for id, grid in GridConfig.Grids do
+	if grid.Kind == "Storey" then
+		continue -- its stairs open it, not people (STOREYS.md)
+	end
 	table.insert(list, {
 		Id = id,
 		People = grid.People,

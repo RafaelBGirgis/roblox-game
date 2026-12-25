@@ -1,3 +1,6 @@
 # Written by art/city/build.py, never by hand
 src/shared/Config/CityMeshes/*.luau
 !src/shared/Config/CityMeshes/Types.luau
+# Written by art/golem, never by hand
+src/shared/Config/CliffMeshData/*.luau
+src/shared/Config/MassMeshData/*.luau

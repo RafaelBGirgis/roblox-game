@@ -17,6 +17,7 @@ local BodyConfig = require(Shared.Config.BodyConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
+local Inside = require(Shared.Inside)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
@@ -92,6 +93,7 @@ local bodyScale: number? = nil -- as last seen
 local walkScale = 1 -- glides after it, because a body grows in steps
 local heldUntil = 0 -- the distance is not the player's to change before this
 local lastRoot: Vector3? = nil
+local leavingTown = false -- it goes back from a district, whose side of him is anywhere
 local cameOut = false -- the hero has been inside, and the camera has not been put behind the golem yet
 
 local function hostRoot(host: Model): BasePart?
@@ -101,7 +103,7 @@ end
 
 local function handBack()
 	district, from, nowTarget, mouseDrag, viewScale = nil, nil, nil, nil, nil
-	leaving, glance = false, nil
+	leaving, leavingTown, glance = false, false, nil
 	glide = 1
 	heldUntil = os.clock() + UiConfig.WalkHoldSeconds
 	table.clear(touches)
@@ -127,9 +129,9 @@ local function flatFacing(root: BasePart): CFrame
 	return if flat.Magnitude > 0.05 then CFrame.lookAlong(Vector3.zero, flat.Unit) else CFrame.identity
 end
 
--- Where Roblox's camera will pick up again.
+-- Where Roblox's camera will pick up again: behind him, or on the side that a look over his shoulder came from.
 local function walkingView(root: BasePart, camera: Camera, scale: number): CFrame
-	local look = camera.CFrame.LookVector
+	local look = if leavingTown then root.CFrame.LookVector else camera.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
 	flat = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
 	local direction = (flat - Vector3.new(0, 0.35, 0)).Unit
@@ -239,9 +241,16 @@ local function stepDistrict(camera: Camera, dt: number)
 		return
 	end
 	if leaving then
-		glide = math.min(1, glide + dt / UiConfig.LeaveSeconds)
+		glide = math.min(1, glide + dt / (if leavingTown then CityUiConfig.SwingSeconds else UiConfig.LeaveSeconds))
 		local start = from or camera.CFrame
-		camera.CFrame = start:Lerp(walkingView(root, camera, scale), ease(glide))
+		local goal = walkingView(root, camera, scale)
+		if leavingTown and (start.Position - goal.Position).Magnitude <= CityUiConfig.SwingMost * scale then
+			-- Around him, not through him
+			camera.CFrame, swung =
+				ViewMath.Swing(start, goal, root.Position, CityUiConfig.SwingClear * scale, ease(glide), swung)
+		else
+			camera.CFrame = start:Lerp(goal, ease(glide))
+		end
 		if walkingFov then
 			camera.FieldOfView += (walkingFov - camera.FieldOfView) * glide
 		end
@@ -256,7 +265,7 @@ local function stepDistrict(camera: Camera, dt: number)
 	end
 	local base = CityMath.Base(host, id, scale)
 	if base == nil then
-		if GridConfig.Grids[id].Kind == "Cavern" then
+		if not CityMath.IsThere(host, id) then
 			handBack() -- there is no such ground on this host, and there won't be
 		end
 		return
@@ -459,7 +468,7 @@ local function stepClear(camera: Camera, dt: number)
 	local host = townStore and townStore.MyHost() or character
 	local grid = if id then GridConfig.Grids[id] else nil
 	local deck: CFrame? = nil
-	if id and host and grid and grid.Kind ~= "Cavern" then -- nothing of the island stands on the stage
+	if id and host and grid and not Inside.IsStaged(id) then -- nothing of the island stands on the stage
 		deck = Grid.Look(host, id, Grid.Cell(id, math.ceil(grid.Columns / 2), math.ceil(grid.Rows / 2)))
 	end
 	if id == nil or host == nil or grid == nil or deck == nil then
@@ -580,8 +589,8 @@ function CameraController.FocusDistrict(id: DistrictId?)
 	if id == nil then
 		if district then
 			from = camera.CFrame
-			glide = 0
-			leaving = true
+			glide, swung = 0, nil
+			leaving, leavingTown = true, true
 			district = nil
 			fitted.Id = nil
 			mouseDrag = nil
@@ -601,7 +610,7 @@ function CameraController.FocusDistrict(id: DistrictId?)
 		from, swung = camera.CFrame, nil
 		nowTarget = nil
 	end
-	leaving = false
+	leaving, leavingTown = false, false
 	district = id
 	CityCamera.Open(id)
 	local view = CityUiConfig.Views[id]

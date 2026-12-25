@@ -1,12 +1,11 @@
 --!strict
--- What keeps a building from the roads (Building.Lacks == "Road"): the real gap on the shortest way from its door to the
+-- What keeps a building from the roads (Building.Lacks == "Road"): the real gap on the shortest way from it to the
 -- heart, wherever that is. A road that ends at the way into the chest is not what is missing when rock in the chest is in
 -- the way. Pure. One search from the heart answers for every building, and it is kept until the land or the buildings
 -- change, so it can be asked many times a second.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -18,7 +17,7 @@ type GridId = KingdomTypes.GridId
 type Tool = KingdomTypes.Tool
 
 export type Gap = {
-	-- "Door": no road before its door. "Short": a road or tunnel leaves it, and ends too early in its own district.
+	-- "Door": no road touches it. "Short": a road or tunnel leaves it, and ends too early in its own district.
 	-- "Far": all is well where it stands, and something is missing in another district.
 	Kind: "Door" | "Short" | "Far",
 	Grid: GridId, -- where the gap is
@@ -46,6 +45,17 @@ for _, id in Grid.Ids do
 	total += Grid.Count(id)
 end
 
+-- The foot of every stairs to a storey, whose way the rules know from above alone → the cell where they come up
+local up: { [number]: number } = {}
+for _, id in Grid.Ids do
+	for cell = 1, Grid.Count(id) do
+		local way = Grid.WayTo(id, cell)
+		if way and Grid.StairsAt(way.Grid, way.Cell) == id then
+			up[first[way.Grid] + way.Cell] = first[id] + cell
+		end
+	end
+end
+
 type Search = {
 	Lands: { [GridId]: string },
 	Open: { [GridId]: boolean },
@@ -55,6 +65,7 @@ type Search = {
 	Missing: { boolean }, -- per cell: whether nobody can walk there as it is
 }
 local kept: Search? = nil
+local before: Search? = nil -- the one asked for before: the town as it is and as it will be are asked for in turn
 
 local function cellsOf(state: State, id: GridId): string
 	local land = state.Land[id]
@@ -112,6 +123,7 @@ local function search(state: State): Search
 		for column = heart.Left, heart.Right do
 			local node = first[heart.Grid] + Grid.Cell(heart.Grid, column, row)
 			cost[node] = 0
+			missing[node] = false -- where every way ends: nothing has to be laid there, although it is no road
 			table.insert(lists[1], node)
 		end
 	end
@@ -131,7 +143,7 @@ local function search(state: State): Search
 			local columns = shape.Columns
 			local column = (cell - 1) % columns + 1
 			local way = Grid.WayTo(id, cell)
-			for side = 1, 5 do
+			for side = 1, 6 do
 				local beside = 0
 				if side == 1 then
 					beside = if column > 1 then node - 1 else 0
@@ -141,6 +153,8 @@ local function search(state: State): Search
 					beside = if cell > columns then node - columns else 0
 				elseif side == 4 then
 					beside = if cell + columns <= columns * shape.Rows then node + columns else 0
+				elseif side == 6 then
+					beside = up[node] or 0
 				elseif way then
 					beside = first[way.Grid] + way.Cell
 				end
@@ -173,55 +187,39 @@ local function search(state: State): Search
 end
 
 local function known(state: State): Search
-	local last = kept
-	if last and last.Sign == signOf(state) then
-		local same = true
-		for _, id in Grid.Ids do
-			same = same and last.Lands[id] == cellsOf(state, id) and last.Open[id] == (state.Open[id] == true)
-		end
-		if same then
-			return last
+	local sign = signOf(state)
+	for _, last in { kept or false, before or false } :: { any } do
+		if last and last.Sign == sign then
+			local same = true
+			for _, id in Grid.Ids do
+				same = same and last.Lands[id] == cellsOf(state, id) and last.Open[id] == (state.Open[id] == true)
+			end
+			if same then
+				if last ~= kept then
+					kept, before = last, kept
+				end
+				return last
+			end
 		end
 	end
 	local new = search(state)
 	for _, id in Grid.Ids do
 		new.Open[id] = state.Open[id] == true
 	end
-	kept = new
+	kept, before = new, kept
+	CityGap.Searches += 1
 	return new
 end
 
 -- How often the land was searched: for tests of how little it takes.
 CityGap.Searches = 0
 
--- Where a building meets the road: as Grid does it for Reach.
-local function doors(building: Building): { number }
-	local id, kind = building.Grid, building.Kind
-	local fit = CityConfig[kind].Fit
-	if Grid.Of(id).Kind == "Cave" or kind == "Gatehouse" then
-		return Grid.Footprint(id, kind, building.Plot, building.Turn)
-	elseif fit.W == 1 and fit.D == 1 then
-		local all: { number } = {}
-		for side = 0, 3 do
-			for _, cell in Grid.Front(id, kind, building.Plot, side) do
-				table.insert(all, cell)
-			end
-		end
-		return all
-	end
-	return Grid.Front(id, kind, building.Plot, building.Turn)
-end
-
 -- The gap on the shortest way from a building to the heart: nil when a way leads there as it is, or when none can be
 -- made at all.
 function CityGap.Find(state: State, building: Building): Gap?
-	local before = kept
 	local found = known(state)
-	if found ~= before then
-		CityGap.Searches += 1
-	end
 	local from, best = 0, FAR
-	for _, cell in doors(building) do
+	for _, cell in Grid.Doors(building.Grid, building.Kind, building.Plot, building.Turn) do
 		local node = first[building.Grid] + cell
 		if found.Cost[node] < best then
 			from, best = node, found.Cost[node]
@@ -263,6 +261,28 @@ function CityGap.Find(state: State, building: Building): Gap?
 	return gap
 end
 
+-- The squares of road that would join a building to the town, if they are few, all of them beside it in its own district, and
+-- a road can be laid there: what the player is offered while it is still in hand.
+function CityGap.Missing(state: State, building: Building, most: number): { number }?
+	local gap = CityGap.Find(state, building)
+	if
+		gap == nil
+		or gap.Grid ~= building.Grid
+		or gap.Tool ~= "Road"
+		or gap.More > 0
+		or gap.Kind == "Far"
+		or #gap.Cells > most
+	then
+		return nil
+	end
+	for _, cell in gap.Cells do
+		if not Grid.CanPaint(state, gap.Grid, cell, "Road") then
+			return nil
+		end
+	end
+	return gap.Cells
+end
+
 local function squares(count: number): string
 	return if count == 1 then "1 square" else `{count} squares`
 end
@@ -282,7 +302,7 @@ function CityGap.Words(building: Building, gap: Gap): string
 	end
 	local on = if gap.Next then ` to the way into the {Grid.Of(gap.Next).Name}` else ""
 	return if gap.Kind == "Door"
-		then `No road at its door. Draw {count} of road{on}.`
+		then `No road touches it. Draw {count} of road{on}.`
 		else `Its road ends {count} short. Draw on{on}!`
 end
 
@@ -295,7 +315,7 @@ function CityGap.Brief(gap: Gap): string
 	elseif gap.Tool == "Dig" then
 		return "Rock in the way"
 	end
-	return if gap.Kind == "Door" then "No road at door" else "Road too short"
+	return if gap.Kind == "Door" then "No road beside it" else "Road too short"
 end
 
 return CityGap

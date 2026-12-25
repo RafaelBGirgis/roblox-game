@@ -9,8 +9,11 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ExpeditionConfig = require(Shared.Config.ExpeditionConfig)
 local Expeditions = require(Shared.Sim.Expeditions)
+local DeepConfig = require(Shared.Config.DeepConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local InsideConfig = require(Shared.Config.InsideConfig)
 local KingdomTypes = require(Shared.KingdomTypes)
+local Parties = require(Shared.Sim.Parties)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
 
@@ -142,20 +145,35 @@ local function goodLines(goods: KingdomTypes.Goods, about: boolean): { Expeditio
 	return lines
 end
 
+-- Where they are, and who they are
+local function describe(expedition: Expedition): (string, string)
+	local place = ExpeditionConfig.Places[expedition.Place]
+	local level, hero = expedition.Level, expedition.Hero
+	if level and hero then
+		local who, depth = InsideConfig.Heroes[hero], DeepConfig.Levels[level]
+		local crew = Parties.Count(expedition.Crew or {})
+		return if depth then depth.Name else "The mine", `{if who then who.Name else "A hero"} and {crew}`
+	end
+	return if place then place.Name else "Far away", `{expedition.People} people`
+end
+
 local function partiesOf(state: KingdomState): { ExpeditionView.Party }
 	local list: { ExpeditionView.Party } = {}
 	for index, expedition in state.Expeditions do
 		if index > ExpeditionConfig.MostParties then
 			break
 		end
-		local place = ExpeditionConfig.Places[expedition.Place]
+		local name, who = describe(expedition)
 		local isBack = expedition.Left <= 0
 		local left = leftOf(expedition)
 		table.insert(list, {
 			Id = expedition.Id,
 			Place = expedition.Place,
-			Name = if place then place.Name else "Far away",
-			Status = if isBack then "Back home!" else `{expedition.People} people, {timeLeft(left)}`,
+			Name = name,
+			Status = if isBack
+				then "Back home!"
+				elseif expedition.Led then `{who}, led by you`
+				else `{who}, {timeLeft(left)}`,
 			Share = 1 - left / math.max(1, expedition.Seconds),
 			Back = isBack,
 			Busy = os.clock() < (busy[expedition.Id] or 0),
@@ -203,11 +221,11 @@ local function refresh()
 		if message then
 			view.SetSub(message.Text, message.Tone)
 		elseif waiting > 0 then
-			view.SetSub("They are back! See what they found.", "Good")
+			view.SetSub("They are back. Take a look!", "Good")
 		elseif out > 0 then
-			view.SetSub(`{out} of {ExpeditionConfig.MostPeople} are out, also while you're away.`, "Info")
+			view.SetSub(`{out} of {ExpeditionConfig.MostPeople} are out.`, "Info")
 		else
-			view.SetSub("Safe and slow. They go on while you're away.", "Info")
+			view.SetSub("Safe and slow, even offline.", "Info")
 		end
 		return
 	end

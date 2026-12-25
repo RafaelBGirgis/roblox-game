@@ -1,5 +1,5 @@
 -- A whole visit to the Deep with the real service, controller and drawing, on simple stand-ins for physics, the screen
--- and the other services: down the stair, mining, fighting, the shaft, a knockout, the anvil, a lost body, and home.
+-- and the other services: a party sets out, mining, fighting, the rune, the shaft, a knockout, the camp, a lost body, home.
 --     cd town && ~/tools/lune/lune run tests/deep_run.luau
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -127,6 +127,9 @@ end
 local player = { UserId = 77, Name = "Tester", CameraMaxZoomDistance = 140 }
 local Players = { LocalPlayer = player, PlayerRemoving = event(), PlayerAdded = event() }
 player.Parent = Players
+function Players:GetPlayerByUserId(id)
+	return if id == player.UserId then player else nil
+end
 function Players:GetPlayers()
 	return { player }
 end
@@ -194,6 +197,7 @@ local systems = {
 	RunService = {
 		Heartbeat = heartbeat,
 		Stepped = event(),
+		PreSimulation = event(),
 		BindToRenderStep = function(_, _, _, step)
 			frame = step
 		end,
@@ -209,7 +213,20 @@ env.game = {
 -- The network, without a delay ------------------------------------------------------------------------------------------
 
 local RemoteConfig = table.clone(Loader.Require("src/shared/Config/RemoteConfig.luau"))
-for _, name in { "DeepEnter", "DeepLeave", "DeepHit", "DeepDash", "BuyPower", "DeepState", "DeepEvents", "DeepMoves" } do
+for _, name in
+	{
+		"DeepEnter",
+		"DeepLeave",
+		"DeepHit",
+		"DeepDash",
+		"BuyPower",
+		"DeepState",
+		"DeepEvents",
+		"DeepMoves",
+		"DeepCrew",
+		"DeepSkill",
+	}
+do
 	RemoteConfig[name] = RemoteConfig[name] or {}
 end
 Loader.Replace("src/shared/Config/RemoteConfig.luau", RemoteConfig)
@@ -352,6 +369,7 @@ local function newBody(at)
 		end
 	end
 	model.Parent = workspace
+	player.Character = model
 	body = { Model = model, Push = Vector3.zero, Share = 1, Fighting = false, Tier = 3, At = at }
 	moveTo(model, CFrame.new(at))
 end
@@ -361,14 +379,25 @@ local BodyService = {}
 function BodyService:GetHost()
 	return body and body.Model, 0
 end
-function BodyService:SetSitting() end
+function BodyService:IsHero()
+	return body ~= nil and body.Errand ~= nil
+end
+function BodyService:BecomeHero(_, spot, errand)
+	body.Errand, body.Back = errand, body.At
+	BodyService:Teleport(player, spot)
+	return true
+end
+function BodyService:BecomeGolem()
+	if body and body.Errand then
+		body.Errand = nil
+		body.At = body.Back
+		moveTo(body.Model, CFrame.new(body.At))
+	end
+end
 function BodyService:SetFighting(_, on)
 	if body then
 		body.Fighting = on
 	end
-end
-function BodyService:HoldScale(_, scale)
-	body.Held = scale
 end
 function BodyService:SetSpeedShare(_, share)
 	body.Share = share
@@ -387,6 +416,27 @@ end
 local KingdomSim = Loader.Require("src/shared/Sim/KingdomSim.luau")
 local town = KingdomSim.new(player.UserId, "Tester")
 local TownService = { MayUseAnvil = nil }
+local Parties = Loader.Require("src/shared/Sim/Parties.luau")
+local Gear = Loader.Require("src/shared/Sim/Gear.luau")
+town.People.Settlers = 20
+town.Army.Spears = 4
+function TownService:LeadParty(_, ...)
+	return Parties.Lead(town, ...)
+end
+function TownService:ReturnParty(_, id, hurt)
+	Parties.Return(town, id, hurt)
+end
+function TownService:TeachHero(_, hero, experience)
+	Parties.Teach(town, hero, experience)
+	return Parties.HeroLevel(town, hero)
+end
+function TownService:GetGift(_, hero)
+	return Gear.GiftOf(town, hero)
+end
+function TownService:FindGear(_, level, source, day, hero)
+	local id = Gear.Find(town, level, source, day, hero, 0.5, 0.5)
+	return id, if id then Gear.Count(town, id) else 0
+end
 function TownService:GetState()
 	return town
 end
@@ -444,6 +494,14 @@ DeepController:Init({
 		end,
 	},
 	CameraController = { Shake = function() end },
+	PartyController = {
+		Open = function()
+			screen.Party = true
+		end,
+		IsOpen = function()
+			return false
+		end,
+	},
 })
 DeepController:Start()
 
@@ -586,10 +644,30 @@ moveTo(body.Model, CFrame.new(body.At))
 wait(0.1)
 check(screen.Near == "Door", "the stair offers the way down")
 key(KeyCode.E, true)
-wait(1)
-check(screen.Mode == "Camp" and screen.State.Level == 0, "in the camp")
+wait(0.2)
+check(screen.Party and not DeepService:IsDeep(player), "there one chooses who goes along")
+toServer.DeepEnter(player, 0)
+wait(0.2)
+check(not DeepService:IsDeep(player), "nobody goes down without a party")
+DeepService:Lead(player, 1, "Fieldstone", { Spears = 9 })
+check(not DeepService:IsDeep(player) and body.Errand == nil, "nor with soldiers there are none of")
+local CREW = { Spears = 3, Settlers = 4 }
+DeepService:Lead(player, 1, "Fieldstone", CREW)
+wait(1.5)
+check(screen.Mode == "Mine" and screen.State.Level == 1, "the party is on level 1")
 check(DeepService:IsDeep(player) and DeepController.IsDeep(), "both sides know it")
-check(body.Held == 4 and body.Fighting, "everybody is the same size, and doors are shut")
+check(body.Errand and body.Errand.Kind == "Fieldstone" and body.Fighting, "the player is the hero, and doors are shut")
+check(#town.Expeditions == 1 and town.Expeditions[1].Led, "the town knows who is away")
+local function mates()
+	local folder = workspace:FindFirstChild("DeepParty")
+	return if folder then #folder:GetChildren() else 0
+end
+check(mates() == 14, `seven people of two pieces each, not {mates()}`)
+check(screen.State.Party.Up.Spears == 3 and screen.State.Party.Up.Settlers == 4, "the screen shows who is there")
+actions.Go(0)
+wait(1.5)
+check(screen.Mode == "Camp" and screen.State.Level == 0, "the lift goes to the camp")
+check(mates() == 14, "they sit round the fire")
 check(Lighting.Brightness < 1 and player.CameraMaxZoomDistance < 60, "it is dark, and the camera stays under the roof")
 
 toServer.DeepEnter(player, 1)
@@ -628,6 +706,13 @@ wait(1)
 key(KeyCode.Q, true)
 wait(0.3)
 check(news.Dash ~= nil, "dashed")
+key(KeyCode.R, true)
+wait(0.3)
+check(news.Skill and news.Skill.Name == "Fieldstone" and screen.State.Party.Skill > 15, "the rune was called")
+key(KeyCode.R, true)
+wait(0.3)
+check(news.SkillCount == 1, "and needs its time")
+check((town.Heroes and town.Heroes.Fieldstone or 0) > 0, "the hero learns")
 
 local home = screen.State.Goods.Stone
 goTo(map().Entry.X, map().Entry.Z, 6, 40)
@@ -705,15 +790,19 @@ check(screen.State.Stash == nil or screen.State.Down, "and can be fetched")
 -- The body is lost
 screen.State.Down = false
 local old = body
-body = nil
+body, player.Character = nil, nil
 old.Model:Destroy()
 wait(1)
 newBody(Vector3.new(0, 60, -1500))
 wait(1)
-check(
-	screen.State.Level == 0 and DeepPlace.Center(0).X - body.At.X < 100 and body.Fighting,
-	"a new body comes to the camp"
-)
+check(not DeepService:IsDeep(player) and not DeepController.IsDeep(), "whoever loses the hero is the golem again")
+check(#town.Expeditions == 0, "and the party is home")
+town.Hurt = nil
+DeepService:Lead(player, 1, "Clay", { Settlers = 2 })
+wait(1.5)
+check(screen.State.Level == 1 and screen.State.Party.Hero == "Clay", "another hero sets out")
+actions.Go(0)
+wait(1.5)
 
 -- The anvil
 local power = screen.State.Power.Skin or 0
@@ -733,9 +822,8 @@ end
 actions.Leave()
 wait(0.5)
 check(not DeepController.IsDeep() and not DeepService:IsDeep(player), "home again")
-check(body.Held == nil and not body.Fighting and body.Share == 1, "the body is as it was")
-local fromDoor = (body.At - DeepConfig.Door.Position).Magnitude
-check(fromDoor > 70 and fromDoor < 100, "near the stair, but with room for the camera behind")
+check(body.Errand == nil and not body.Fighting and body.Share == 1, "the body is as it was")
+check(#town.Expeditions == 0, "the party is home")
 check(Lighting.Ambient == "sky" and Lighting.Brightness == 2 and Lighting.GlobalShadows, "so is the light")
 check(player.CameraMaxZoomDistance == 140 and screen.Mode == "Door", "and the camera")
 toServer.BuyPower(player, "Skin")
@@ -743,15 +831,15 @@ check(string.find(news.Notify[1], "anvil", 1, true), "no anvil on the island")
 check(workspace:FindFirstChild("Deep") == nil, "nothing of the mine is left on the screen")
 local left = 0
 for _, item in workspace:GetChildren() do
-	left += if item.Name == "DeepMobs" then 1 else 0
+	left += if item.Name == "DeepMobs" or item.Name == "DeepParty" then 1 else 0
 end
-check(left == 0, "no mobs either")
+check(left == 0, "no mobs and nobody of the party either")
 
 -- Leaving the game from down there
-key(KeyCode.E, true)
 wait(3)
-DeepController.Enter()
+DeepService:Lead(player, 1, "Clay", { Settlers = 2 })
 wait(1)
+check(DeepService:IsDeep(player), "and down once more")
 Players.PlayerRemoving:Fire(player)
 wait(0.5)
 check(not DeepService:IsDeep(player), "whoever leaves the game is gone")

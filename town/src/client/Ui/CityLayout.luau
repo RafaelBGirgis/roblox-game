@@ -58,6 +58,8 @@ export type Build = {
 	Low: boolean?, -- so little height that keys which are not needed now make room
 	ToolSize: number?, -- of one round key
 	ToolColumns: number?, -- the tools stand in so many columns; 0: in a row
+	Cut: boolean?, -- the map is the golem cut open (CityLayout.Cut)
+	Floors: Rect?, -- the keys of a cave's floors, at the right edge (CityLayout.FloorSpots)
 	HeaderOpen: Rect?, -- the request unfolded; Header is the folded one
 }
 
@@ -356,7 +358,9 @@ end
 -- what the panel shows a low room along the bottom: tiles, a bar for the thing in hand, a compact card for a building.
 -- With nothing open (mode "Look") there is no panel at all.
 -- `keys`: how many round keys the tools have at most, Build and its brushes; 5 where nothing is said.
-function CityLayout.City(w: number, h: number, keys: number?): Build
+-- `floors`: how many keys for the floors of a cave there must be room for, 0 where this ground has only one; nil in a game
+-- without such floors, whose map of the golem is the smaller one.
+function CityLayout.City(w: number, h: number, keys: number?, floors: number?): Build
 	local pageW, pageH = math.min(820, w - EDGE * 2), math.min(620, h - EDGE * 2)
 	local page = rect((w - pageW) / 2, (h - pageH) / 2, pageW, pageH)
 	local side = w >= 540 and h < 500 -- a phone on its side
@@ -424,6 +428,11 @@ function CityLayout.City(w: number, h: number, keys: number?): Build
 	local lineX = if fit < 5 then check.X + step else leftEdge
 	local plans = rect(lineX, below, 112, ROW)
 	local lineEnd = if side then tools.X - GAP else w - edge
+	local high = floors or 0
+	local floorW = if big then 156 else ROW
+	if high > 0 and not big then
+		lineEnd -= floorW + GAP
+	end
 	local digging = rect(plans.X + plans.W + 4, below, math.min(300, lineEnd - plans.X - plans.W - 4), 28)
 
 	-- Where the city is seen, and the rooms along its edge
@@ -470,9 +479,23 @@ function CityLayout.City(w: number, h: number, keys: number?): Build
 		card = rect(barX, foot - cardH, barW, cardH)
 		cardLeft = card
 	end
+	local floorKeys: Rect? = nil
+	if high > 0 then
+		-- Under a building's card on a large screen, under the top line on a small one
+		local each = if big then 50 else ROW
+		local y = if big then card.Y + card.H + GAP else below
+		local x = if big then w - edge - floorW else lineEnd + GAP
+		floorKeys = rect(x, y, floorW, high * (each + 4) - 4)
+	end
 	local mapW = math.min(340, w - lineX - edge)
 	local mapH = math.min(4 * ROW + 3 * 3 + 8, foot - below)
 	local map = rect(lineX, below, mapW, mapH)
+	if floors then
+		-- The golem cut open: as much as its caves with all their floors need
+		mapW = math.min(if big then 620 else 560, w - lineX - edge)
+		mapH = math.min(CityLayout.CutHigh, h - edge - below)
+		map = rect(if big then (w - mapW) / 2 else lineX, below, mapW, mapH)
+	end
 	local toastW = math.min(340, lineEnd - leftEdge)
 	return {
 		Side = side,
@@ -513,7 +536,20 @@ function CityLayout.City(w: number, h: number, keys: number?): Build
 		ToolSize = key,
 		ToolColumns = columns,
 		HeaderOpen = headerOpen,
+		Floors = floorKeys,
+		Cut = floors ~= nil,
 	}
+end
+
+-- The keys of `count` floors inside Build.Floors, from above, as rectangles in it. They stand from its foot up, so that the
+-- ground floor's key stays where it is when a floor is added.
+function CityLayout.FloorSpots(area: Rect, count: number): { Rect }
+	local each = if area.W >= 100 then 50 else ROW
+	local list = {}
+	for index = 1, count do
+		table.insert(list, rect(0, area.H - (count - index + 1) * (each + 4) + 4, area.W, each))
+	end
+	return list
 end
 
 -- Where each of `count` round tool keys stands in the city view, inside Build.Tools: down its columns, or in a row
@@ -568,6 +604,97 @@ function CityLayout.Figure(area: Rect): { [string]: Rect }
 	local list = {}
 	for id, at in FIGURE do
 		list[id] = rect(area.X + at[1] * (w + gap), area.Y + at[2] * (h + gap), w, h)
+	end
+	return list
+end
+
+-- The golem cut open ------------------------------------------------------------------------------------------------------
+
+export type Cut = {
+	Rooms: { [string]: Rect },
+	Decks: { [string]: boolean }, -- open land on him, which has no floors
+	Trunk: Rect,
+	Stacked: boolean, -- floors lie over each other; else side by side, where there is too little height
+}
+
+local CUT_TITLE, CUT_GAP = 17, 12
+local CUT_DECKS = { Crown = true, Back = true, RightShoulder = true, LeftShoulder = true }
+
+local function roomHigh(id: string, count: number, stacked: boolean): number
+	return if stacked and not CUT_DECKS[id] then CUT_TITLE + count * (ROW + 4) else ROW
+end
+
+-- As high as it gets: three floors in the chest, two in every other cave
+CityLayout.CutHigh = 16 + 3 * CUT_GAP + ROW + (2 * CUT_TITLE + 4 * (ROW + 4)) + (CUT_TITLE + 3 * (ROW + 4))
+
+-- Where his caves and districts are, for so many floors in each (`counts`, 1 where nothing is said).
+function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
+	local function rowsFor(stacked: boolean): ({ number }, number)
+		local rows, sum = { 0, 0, 0, 0 }, 0
+		for id, at in FIGURE do
+			rows[at[2] + 1] = math.max(rows[at[2] + 1], roomHigh(id, counts[id] or 1, stacked))
+		end
+		for _, high in rows do
+			sum += high
+		end
+		return rows, sum
+	end
+	local stacked = true
+	local rows, sum = rowsFor(true)
+	local edge, gap = 8, CUT_GAP
+	if sum + gap * 3 + edge * 2 > area.H + 0.5 then
+		stacked = false
+		rows, sum = rowsFor(false)
+		gap = math.clamp((area.H - edge * 2 - sum) / 3, 3, CUT_GAP)
+		if sum + gap * 3 + edge * 2 > area.H then
+			edge = 4
+		end
+	end
+	local spare = math.max(0, (area.H - edge * 2 - sum - gap * 3) / 2)
+	local wide = (area.W - edge * 2 - CUT_GAP * 2) / 3
+	local tops: { number } = {}
+	local y = area.Y + edge + spare
+	for index, high in rows do
+		tops[index] = y
+		y += high + gap
+	end
+	local places: { [string]: Rect } = {}
+	for id, at in FIGURE do
+		places[id] = rect(
+			area.X + edge + at[1] * (wide + CUT_GAP),
+			tops[at[2] + 1],
+			wide,
+			if CUT_DECKS[id] then ROW else rows[at[2] + 1]
+		)
+	end
+	local chest = places.Chest
+	local top = places.Skull.Y
+	local trunk = rect(
+		area.X + edge + wide * 0.6,
+		top + rows[2] * 0.4,
+		area.W - edge * 2 - wide * 1.2,
+		chest.Y + chest.H + gap - top - rows[2] * 0.4
+	)
+	return { Rooms = places, Decks = CUT_DECKS, Trunk = trunk, Stacked = stacked }
+end
+
+-- The keys of a cave's floors, from above, as rectangles in its room.
+function CityLayout.CutFloors(room: Rect, count: number, stacked: boolean): { Rect }
+	local list = {}
+	for index = 1, count do
+		if stacked then
+			table.insert(list, rect(4, room.H - (count - index + 1) * (ROW + 4), room.W - 8, ROW))
+		else
+			-- The ground floor's key has the cave's name and stands first; the others are small, after it
+			local small = (count - 1) * (ROW + 3)
+			local number = count - index
+			table.insert(
+				list,
+				if number == 0
+					then rect(0, (room.H - ROW) / 2, room.W - small, ROW)
+					else rect(room.W - small + (number - 1) * (ROW + 3) + 3, (room.H - ROW) / 2, ROW, ROW)
+			)
+		end
 	end
 	return list
 end

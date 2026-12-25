@@ -18,7 +18,9 @@ local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
+local LinkConfig = require(Shared.Config.LinkConfig)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
+local StoreyConfig = require(Shared.Config.StoreyConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
 type Building = KingdomTypes.Building
@@ -44,6 +46,7 @@ export type Spot = {
 	Rock: number?, -- the marked cell they dig
 	Busy: boolean, -- somebody is there or on the way; only for places with room for one
 	House: House?, -- it lies inside this building, over a slope
+	Link: string?, -- the bridge or stairs that start here
 }
 -- The ground of a building on a mountain: its middle and half its size along X and Z. Inside, the floor is level
 type House = { X: number, Z: number, Wide: number, Deep: number }
@@ -60,7 +63,8 @@ export type Front = { Cell: number, Side: number }
 export type Graph = {
 	Id: GridId,
 	Cave: boolean,
-	Cavern: boolean, -- a floor with rock in it: like a deck, but people walk on all open floor, not only on roads
+	-- A floor with rock in it, or a storey over one: like a deck, but people walk on all open floor, not only on roads
+	Cavern: boolean,
 	Columns: number,
 	Rows: number,
 	Cells: string,
@@ -117,12 +121,18 @@ export type Errand = {
 }
 export type Bag = { List: { Errand }, Weight: number }
 export type Plan = { [GridId]: { [string]: Bag } }
+-- Where to go next, and over how many districts still
+type Hop = { Next: GridId, Left: number }
+type Links = { [string]: number }
+
 export type Town = {
 	Graphs: { [GridId]: Graph },
 	Signs: { [GridId]: number },
 	Plan: Plan,
 	Drills: { [GridId]: { Errand } }, -- soldiers and guards: every place is taken once
 	Version: number, -- goes up when a graph changes
+	Onward: { [string]: { [string]: Hop } }, -- by goal, worked out when asked for
+	OnwardAt: number, -- the Version it is for
 }
 
 -- A Random, or what stands in for it in tests
@@ -168,38 +178,6 @@ local LEDGE = PEOPLE.Ledge -- between two cells of a deck: higher is the edge of
 local CELL = GridConfig.Cell
 local HEIGHT = PEOPLE.Height
 local HALF_PI = math.pi / 2
-
--- The districts are a tree: from each to each other there is one next district.
-local HOPS: { [GridId]: { [GridId]: GridId } } = {}
-do
-	local near: { [GridId]: { GridId } } = {}
-	for id in GridConfig.Grids do
-		near[id] = {}
-	end
-	for _, way in GridConfig.Ways do
-		table.insert(near[way.A], way.B)
-		table.insert(near[way.B], way.A)
-	end
-	for start in GridConfig.Grids do
-		-- Outwards from `start`: whoever was found through X goes back to `start` by X
-		local queue: { GridId } = { start }
-		local seen: { [GridId]: boolean } = { [start] = true }
-		local at = 1
-		while queue[at] do
-			local id = queue[at]
-			at += 1
-			for _, other in near[id] do
-				if not seen[other] then
-					seen[other] = true
-					HOPS[other] = HOPS[other] or {}
-					HOPS[other][start] = id
-					table.insert(queue, other)
-				end
-			end
-		end
-	end
-end
-Walks.Hops = HOPS
 
 local function smooth(t: number): number
 	t = math.clamp(t, 0, 1)
@@ -506,7 +484,7 @@ local function placeBuilding(graph: Graph, building: Building)
 			end
 		end
 	else
-		-- The road before the front, as near to its middle as possible; small things also beside and behind
+		-- The road before the front, as near to its middle as possible; without one there, any road that touches it
 		local best = math.huge
 		local middle, line = columnRow(graph, plot)
 		local reach = (math.max(config.Fit.W, config.Fit.D) + 1) // 2
@@ -523,9 +501,9 @@ local function placeBuilding(graph: Graph, building: Building)
 				local across = math.abs((column - middle) * rx + (row - line) * rz)
 				local far = math.max(math.abs(ahead) - deep, across - half)
 				local before = ahead > deep and across < half
-				if far < 0.6 and (before or config.Decor or (kind == "Gatehouse" and far <= 0)) then
+				if far < 0.6 then
 					local score = across
-						+ (if before then 0 else 10)
+						+ (if before or (kind == "Gatehouse" and far <= 0) then 0 else 10)
 						+ (if graph.Slope then PEOPLE.DoorClimb * higher / CELL else 0)
 					if score < best then
 						best, cell = score, ground
@@ -622,6 +600,24 @@ local function placeBuilding(graph: Graph, building: Building)
 			return
 		end
 	end
+	-- Without a road before the door they go in on the side where the road is
+	local doorAlong = 0
+	if not graph.Cave and kind ~= "Gatehouse" then
+		local toX, toZ = (graph.X[cell] - px) / CELL, (graph.Z[cell] - pz) / CELL
+		local ahead, aside = toX * fx + toZ * fz, toX * rx + toZ * rz
+		if not (ahead > deep and math.abs(aside) < half) then
+			if math.abs(aside) > half then
+				local way = math.sign(aside)
+				fx, fz = rx * way, rz * way
+				half, deep = deep, half
+			else
+				fx, fz = -fx, -fz
+			end
+			rx, rz = -fz, fx
+			out = yawOf(fx, fz)
+			doorAlong = math.clamp(toX * rx + toZ * rz, 0.5 - half, half - 0.5)
+		end
+	end
 	if kind == "Gatehouse" or kind == "Watchtower" or kind == "Keep" then
 		local guards = {}
 		local places = if kind == "Watchtower" then { 0.35 } else { -0.85, 0.85 }
@@ -633,7 +629,7 @@ local function placeBuilding(graph: Graph, building: Building)
 	if kind == "Gatehouse" then
 		return
 	end
-	graph.Doors[id] = at("Door", 0, deep - 0.45, 0, out + math.pi)
+	graph.Doors[id] = at("Door", doorAlong, deep - 0.45, 0, out + math.pi)
 	if kind == "Barracks" then
 		-- Two ranks before the front, the second one between the heads of the first
 		local rows = {}
@@ -727,12 +723,13 @@ local function findHeart(graph: Graph)
 	end
 end
 
-function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
+function Walks.Build(id: GridId, cells: string, buildings: { Building }, links: Links?): Graph
 	local config = GridConfig.Grids[id]
 	local columns, rows = config.Columns, config.Rows
 	local count = columns * rows
 	local cave = config.Kind == "Cave"
-	local cavern = config.Kind == "Cavern"
+	local storey = config.Kind == "Storey"
+	local cavern = config.Kind == "Cavern" or storey
 	local x, y, z = table.create(count, 0), table.create(count, 0), table.create(count, 0)
 	local lift = table.create(count, 0)
 	for cell = 1, count do
@@ -769,10 +766,15 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		local ground = string.byte(cells, cell)
 		open[cell] = if cave
 			then ground ~= ROCK
-			else (ground == ROAD or (cavern and ground == FREE)) and not covered[cell]
+			else (ground == ROAD or (cavern and ground == FREE)) and not covered[cell] and not (storey and Grid.IsWell(
+				id,
+				cell
+			))
 	end
 	for _, way in GridConfig.Ways do
-		if way.A == id then
+		if way.Stairs and way.A == id then
+			continue -- ground like any other, whether there are stairs yet or not
+		elseif way.A == id then
 			open[(way.RowA - 1) * columns + way.ColumnA] = true
 		elseif way.B == id then
 			open[(way.RowB - 1) * columns + way.ColumnB] = true
@@ -781,13 +783,14 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 
 	local rough: { number }? = nil
 	if cavern then
+		local solid = if storey then string.byte("x") else ROCK -- beside the edge of a floor they walk no more gladly
 		local list = table.create(count, 0)
 		for cell = 1, count do
 			local column = (cell - 1) % columns + 1
-			local beside = (column > 1 and string.byte(cells, cell - 1) == ROCK)
-				or (column < columns and string.byte(cells, cell + 1) == ROCK)
-				or (cell > columns and string.byte(cells, cell - columns) == ROCK)
-				or (cell + columns <= count and string.byte(cells, cell + columns) == ROCK)
+			local beside = (column > 1 and string.byte(cells, cell - 1) == solid)
+				or (column < columns and string.byte(cells, cell + 1) == solid)
+				or (cell > columns and string.byte(cells, cell - columns) == solid)
+				or (cell + columns <= count and string.byte(cells, cell + columns) == solid)
 			list[cell] = (if string.byte(cells, cell) == ROAD then 0 else PEOPLE.OffRoad)
 				+ (if beside then PEOPLE.BesideRock else 0)
 		end
@@ -846,11 +849,21 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		end
 		local column, row = if here then way.ColumnA else way.ColumnB, if here then way.RowA else way.RowB
 		local cell = graph.Foot[(row - 1) * columns + column]
+		if way.Stairs and cell == 0 then
+			continue -- rock, where nobody has dug the place for the stairs yet
+		end
 		local place: Spot
 		if cave then
 			-- To the back of the cave, where the tunnel starts
 			place = spot("Way", cell, x[cell], y[cell], z[cell] - graph.Out * LandStyle.Rock.Wall, 0)
 			place.Yaw = if graph.Out < 0 then math.pi else 0
+		elseif way.Stairs then
+			-- Onto the first step, or down from the landing: on the stairs themselves nobody is seen
+			local side = if StoreyConfig.Storeys[way.B].Stairs.Landing.Left > way.ColumnB then 1 else -1
+			place = spot("Way", cell, x[cell] + side * CELL * PEOPLE.StairOut, y[cell], z[cell], 0)
+			if not here then
+				place.Deep = PEOPLE.WayDeep
+			end
 		elseif cavern then
 			-- Out through the rock
 			local across, along = Inside.WayOut(id, cell)
@@ -865,6 +878,16 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 			place.Deep = PEOPLE.WayDeep
 		end
 		graph.Ways[if here then way.B else way.A] = place
+	end
+	for link in links or {} do
+		local a, b = Grid.LinkEnds(link)
+		local here, there = if a.Grid == id then a else b, if a.Grid == id then b else a
+		if here.Grid == id and open[here.Cell] then
+			local cell = here.Cell
+			local place = spot("Link", cell, x[cell], y[cell], z[cell], 0)
+			place.Link = link
+			graph.Ways[there.Grid] = place
+		end
 	end
 	return graph
 end
@@ -942,8 +965,14 @@ Walks.CellAt = cellAt
 
 -- 2. The plan -----------------------------------------------------------------------------------------------------
 
-local function signOf(cells: string, buildings: { Building }, id: GridId): number
+local function signOf(cells: string, buildings: { Building }, id: GridId, links: Links?): number
 	local sign = #cells
+	for link in links or {} do
+		local config = LinkConfig.Links[link]
+		if config.A == id or config.B == id then
+			sign += 7919 * config.Order ^ 2 -- the same in any order
+		end
+	end
 	-- Cheap and good enough: two maps of one length differ somewhere, and the string itself is compared as well
 	for _, building in buildings do
 		if building.Grid == id then
@@ -960,7 +989,7 @@ local function signOf(cells: string, buildings: { Building }, id: GridId): numbe
 end
 
 function Walks.Town(): Town
-	return { Graphs = {}, Signs = {}, Plan = {}, Drills = {}, Version = 0 }
+	return { Graphs = {}, Signs = {}, Plan = {}, Drills = {}, Version = 0, Onward = {}, OnwardAt = 0 }
 end
 
 -- Works out the ways of at most `most` districts that have changed; those in `first` before the others. Returns the
@@ -988,7 +1017,7 @@ function Walks.Update(
 				continue
 			end
 			local before = town.Graphs[id]
-			local sign = signOf(land.Cells, state.Buildings, id)
+			local sign = signOf(land.Cells, state.Buildings, id, state.Links)
 			if before and before.Cells == land.Cells and town.Signs[id] == sign then
 				continue
 			elseif most <= 0 then
@@ -996,13 +1025,56 @@ function Walks.Update(
 				break
 			end
 			most -= 1
-			town.Graphs[id] = Walks.Build(id, land.Cells, state.Buildings)
+			town.Graphs[id] = Walks.Build(id, land.Cells, state.Buildings, state.Links)
 			town.Signs[id] = sign
 			town.Version += 1
 			changed[id] = before or false
 		end
 	end
 	return changed, more
+end
+
+local function keyOf(id: GridId, part: number): string
+	return `{id} {part}`
+end
+
+-- From every part of every district the district to go to next on the way to one of them, and how many are left to cross.
+-- Tunnels, bridges and stairs join what they lead to, not whole districts.
+local function towards(town: Town, id: GridId, part: number): { [string]: Hop }
+	if town.OnwardAt ~= town.Version then
+		town.Onward, town.OnwardAt = {}, town.Version
+	end
+	local goal = keyOf(id, part)
+	local known = town.Onward[goal]
+	if known then
+		return known
+	end
+	local hops: { [string]: Hop } = { [goal] = { Next = id, Left = 0 } }
+	town.Onward[goal] = hops
+	if part == 0 then
+		return hops
+	end
+	local queue: { { Grid: GridId, Part: number, Left: number } } = { { Grid = id, Part = part, Left = 0 } }
+	local at = 1
+	while queue[at] do
+		local here = queue[at]
+		at += 1
+		local graph = town.Graphs[here.Grid]
+		for other, place in graph.Ways do
+			local there = town.Graphs[other]
+			local back = if there then there.Ways[here.Grid] else nil
+			if back == nil or graph.Part[place.Cell] ~= here.Part then
+				continue
+			end
+			local joined = there.Part[back.Cell]
+			local key = keyOf(other, joined)
+			if joined > 0 and hops[key] == nil then
+				hops[key] = { Next = here.Grid, Left = here.Left + 1 }
+				table.insert(queue, { Grid = other, Part = joined, Left = here.Left + 1 })
+			end
+		end
+	end
+	return hops
 end
 
 -- Legs from one place to another, over all districts between; nil if there is no way.
@@ -1020,6 +1092,11 @@ local function route(
 	local first: Errand? = nil
 	local last: Errand? = nil
 	local id, start = fromGrid, from
+	local aim = town.Graphs[toGrid]
+	if aim == nil then
+		return nil
+	end
+	local hops = towards(town, toGrid, aim.Part[to.Cell])
 	for _ = 1, 12 do
 		local graph = town.Graphs[id]
 		if graph == nil then
@@ -1027,8 +1104,11 @@ local function route(
 		end
 		local goal: Spot? = to
 		local nextId: GridId? = nil
-		if id ~= toGrid then
-			nextId = HOPS[id][toGrid]
+		local hop = hops[keyOf(id, graph.Part[start.Cell])]
+		if hop == nil then
+			return nil
+		elseif hop.Left > 0 then
+			nextId = hop.Next
 			goal = graph.Ways[nextId :: GridId]
 		end
 		if goal == nil or graph.Part[start.Cell] ~= graph.Part[goal.Cell] or graph.Part[goal.Cell] == 0 then
@@ -1055,15 +1135,6 @@ local function route(
 end
 Walks.Route = route
 
-local function hopsBetween(from: GridId, to: GridId): number
-	local count = 0
-	while from ~= to do
-		from = HOPS[from][to]
-		count += 1
-	end
-	return count
-end
-
 type Place = { Grid: GridId, Spot: Spot, Building: Building? }
 
 -- The nearest of some places that can be reached
@@ -1074,12 +1145,15 @@ local function nearest(town: Town, from: Place, places: { Place }): Place?
 		if place.Building and place.Building == from.Building then
 			continue
 		end
-		local far = hopsBetween(from.Grid, place.Grid) * 12
-		if place.Grid == from.Grid then
-			local graph = town.Graphs[from.Grid]
-			if graph.Part[place.Spot.Cell] ~= graph.Part[from.Spot.Cell] then
-				continue
-			end
+		local graph, own = town.Graphs[place.Grid], town.Graphs[from.Grid]
+		local hop = if graph and own
+			then towards(town, place.Grid, graph.Part[place.Spot.Cell])[keyOf(from.Grid, own.Part[from.Spot.Cell])]
+			else nil
+		if hop == nil then
+			continue
+		end
+		local far = hop.Left * 12
+		if hop.Left == 0 then
 			far += (math.abs(place.Spot.X - from.Spot.X) + math.abs(place.Spot.Y - from.Spot.Y) + math.abs(
 				place.Spot.Z - from.Spot.Z
 			)) / CELL
@@ -1404,6 +1478,69 @@ function Walks.Pick(town: Town, id: GridId, kind: string, dice: Dice): Errand?
 	return bag.List[#bag.List]
 end
 
+-- Something to do on the other side of a bridge or stairs: a load for a store or workshop, a shop, a neighbour, or a look
+-- around where nothing is built yet. Starts at the link itself; `from` is the district it starts in.
+function Walks.Over(town: Town, state: KingdomState, link: string, from: GridId, dice: Dice): Errand?
+	local config = LinkConfig.Links[link]
+	local to = if config.A == from then config.B else config.A
+	local graph, other = town.Graphs[from], town.Graphs[to]
+	local start = if graph then graph.Ways[to] else nil
+	local back = if other then other.Ways[from] else nil
+	if start == nil or back == nil or start.Link ~= link then
+		return nil
+	end
+	local part = other.Part[back.Cell]
+	local goal: Spot? = nil
+	local kind: Kind, good = "Serve" :: Kind, nil :: string?
+	local total = 0
+	for _, building in state.Buildings do
+		local door = if building.Grid == to then other.Doors[building.Id] else nil
+		if door == nil or other.Part[door.Cell] ~= part then
+			continue
+		end
+		local what = CityConfig[building.Kind]
+		local store = building.Kind == "Storehouse"
+		local weight = if store or what.Serves or what.Makes then PEOPLE.OverServes else 1
+		total += weight
+		if dice:NextNumber() * total <= weight then
+			goal = door
+			kind, good = if what.Serves == "Market" then "Shop" else "Serve", nil
+			if store or what.Uses then
+				for each in what.Uses or state.Goods do
+					if (state.Goods[each] or 0) >= 1 and PEOPLE.Loads[each] then
+						kind, good = "Carry", each
+						break
+					end
+				end
+			end
+		end
+	end
+	if goal == nil then
+		local seen = 0
+		for _, cell in other.Ground do
+			if other.Part[cell] == part and cell ~= back.Cell then
+				seen += 1
+				if dice:NextNumber() * seen <= 1 then
+					goal = spot("Idle", cell, other.X[cell], other.Y[cell], other.Z[cell], 0)
+				end
+			end
+		end
+	end
+	if goal == nil then
+		return nil
+	end
+	local rank: Rank = "Settlers"
+	return {
+		Kind = kind,
+		Grid = from,
+		To = start,
+		Good = good,
+		Rank = rank,
+		Weight = 1,
+		Next = { Kind = kind, Grid = to, From = back, To = goal, Good = good, Rank = rank, Weight = 1 },
+	}
+end
+
 -- The kind of the next errand, by the shares in the config of what there is to do.
 function Walks.PickKind(town: Town, id: GridId, visits: number, dice: Dice): string?
 	local bags = town.Plan[id]
@@ -1448,7 +1585,8 @@ function Walks.Entry(town: Town, state: KingdomState, id: GridId, part: number, 
 		offer(place, 1)
 	end
 	for other, place in graph.Ways do
-		if state.Open[other] and town.Graphs[other] then
+		-- Nobody vanishes on a bridge
+		if place.Act == "Way" and state.Open[other] and town.Graphs[other] then
 			offer(place, 1)
 		end
 	end
@@ -2012,7 +2150,7 @@ function Walks.Step(w: Walker, activity: Activity, now: number, dt: number, pace
 			w.Climbing = false
 			local stay = STAY[at.Act]
 			w.Until = now + stay[1] + (stay[2] - stay[1]) * ((w.Taste * 7.31 + now * 0.37) % 1)
-			if at.Act == "Door" or at.Act == "Way" or at.Act == "Rope" then
+			if at.Act == "Door" or at.Act == "Way" or at.Act == "Link" or at.Act == "Rope" then
 				return "Inside"
 			end
 		elseif not entering and w.Off <= 0 then

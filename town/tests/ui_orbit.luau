@@ -72,11 +72,12 @@ end
 
 local DECKS = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind == (if CAVERN then "Cavern" else "Deck") then
+	local kind = GridConfig.Grids[id].Kind
+	if (kind == "Deck") ~= CAVERN and kind ~= "Cave" then
 		table.insert(DECKS, id)
 	end
 end
-check(#DECKS == (if CAVERN then 6 else 4), "all open districts, or all caverns")
+check(#DECKS == (if CAVERN then 13 else 4), "all open districts, or all caverns with the floors over them")
 
 -- Screens: the viewport, and the part that the panels of Ui/CityLayout leave free
 local function screen(w, h, scale, left, top, right, bottom)

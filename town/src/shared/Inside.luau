@@ -9,7 +9,11 @@
 --
 -- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): wide floors that are not on the golem at all. Each has
 -- a flat ground of its own far under the decks, held by a part of its own on the stage's host (Inside.Carrier).
+--
+-- Over a cavern lie its storeys (STOREYS.md): timber floors in the same frame, Inside.Level tells how high. No door leads
+-- up; one walks up the stairs.
 local Carve = require(script.Parent.Carve)
+local CarveConfig = require(script.Parent.Config.CarveConfig)
 local CavernStyle = require(script.Parent.Config.CavernStyle)
 local CityConfig = require(script.Parent.Config.CityConfig)
 local CityPeopleConfig = require(script.Parent.Config.CityPeopleConfig)
@@ -18,6 +22,8 @@ local Grid = require(script.Parent.Grid)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local InsideConfig = require(script.Parent.Config.InsideConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
+local StoreyShape = require(script.Parent.StoreyShape)
+local StoreyStyle = require(script.Parent.Config.StoreyStyle)
 
 type GridId = GridConfig.GridId
 type State = KingdomTypes.KingdomState
@@ -29,6 +35,7 @@ type Building = KingdomTypes.Building
 -- Caves: "Rock", "Platform" (a floor), "Building", "Back", "Side", "Bottom", "Roof", "Front" (unseen, at the open side).
 -- Decks: "Ground", "Hill", "Water", "Wall" (of the kingdom), "Building", "Rim" (unseen, round the deck).
 -- Caverns: "Ground", "Rock" (thin walls along the line round open ground, far higher than they are drawn), "Water", "Building".
+-- Storeys: "Floor", "Rail" (unseen, round the floor and the stairs), "Stairs" (plates on a slope), "Post", "Building".
 -- `Turn`: such a wall that lies aslant, turned round the upright axis as CFrame.Angles(0, Turn, 0) does it. `Right` and
 -- `Up`: a plate on a slope lies along these.
 export type Box = {
@@ -112,9 +119,16 @@ local function isCavern(id: GridId): boolean
 	return CAVERNS and GridConfig.Grids[id].Kind == "Cavern"
 end
 
--- The part of the stage's host that holds a grid. On the stage alone: a golem's body has no part for a cavern.
+local isStorey = StoreyShape.Is
+
+-- Caverns and their storeys lie on the stage alone: a golem's body has nothing of them.
+function Inside.IsStaged(grid: GridId): boolean
+	return isCavern(grid) or isStorey(grid)
+end
+
+-- The part of the stage's host that holds a grid: of a storey its cavern's
 function Inside.Carrier(grid: GridId): string
-	return if isCavern(grid) then `Cavern{grid}` else GridConfig.Grids[grid].BodyPart
+	return if Inside.IsStaged(grid) then `Cavern{Grid.Storeys(grid)[1]}` else GridConfig.Grids[grid].BodyPart
 end
 
 -- The chest in the middle, an arm on each side of it; behind it the skull, where its stairs come up, and the legs at the
@@ -151,6 +165,12 @@ function Inside.Frame(grid: GridId): Vector3
 	return FRAMES[Inside.Carrier(grid)]
 end
 
+-- How high the flat floor of a cavern or a storey lies
+local function levelOf(grid: GridId): number
+	return Inside.Frame(grid).Y + Grid.HighOf(grid) * CELL
+end
+Inside.Level = levelOf
+
 -- Where the stage of a player's slot has its origin in the world
 function Inside.Origin(slot: number): Vector3
 	return InsideConfig.Origin + InsideConfig.Apart * slot
@@ -179,9 +199,10 @@ function Inside.Room(grid: GridId): (Vector3, Vector3)
 		return frame + low * SCALE, frame + high * SCALE
 	end
 	local first, last = Inside.Place(grid, 1), Inside.Place(grid, config.Columns * config.Rows)
-	if isCavern(grid) then
-		return Vector3.new(first.X - CELL / 2, frame.Y, first.Z - CELL / 2),
-			Vector3.new(last.X + CELL / 2, frame.Y + InsideConfig.Sky, last.Z + CELL / 2)
+	if Inside.IsStaged(grid) then
+		local floor = levelOf(grid)
+		return Vector3.new(first.X - CELL / 2, floor, first.Z - CELL / 2),
+			Vector3.new(last.X + CELL / 2, floor + InsideConfig.Sky, last.Z + CELL / 2)
 	end
 	local highest = frame.Y + config.Center.Y * SCALE
 	return Vector3.new(
@@ -190,6 +211,11 @@ function Inside.Room(grid: GridId): (Vector3, Vector3)
 		first.Z - CELL / 2
 	),
 		Vector3.new(last.X + CELL / 2, highest + InsideConfig.Sky, last.Z + CELL / 2)
+end
+
+local function cellsOf(state: State, id: GridId): string
+	local land = state.Land[id]
+	return if land then land.Cells else Grid.Start(id)
 end
 
 type Room = {
@@ -225,8 +251,10 @@ for id, config in GridConfig.Grids do
 end
 
 -- The grid a place is in: inside a cave's room, or over a deck's ground, no higher than InsideConfig.Sky. The passages out
--- of a cavern belong to it.
-function Inside.GridAt(position: Vector3): GridId?
+-- of a cavern belong to it. Of floors above each other it is the highest one under the place. With `state` only one that is
+-- open and has a floor there: whoever stands under the hole of a floor is not on it. `now` is the grid it was before: on
+-- the stairs one floor ends a little lower than it begins, so that nobody flickers between two.
+function Inside.GridAt(position: Vector3, state: State?, now: GridId?): GridId?
 	for _, id in Grid.Ids do
 		local room = rooms[id]
 		if
@@ -242,8 +270,29 @@ function Inside.GridAt(position: Vector3): GridId?
 		end
 	end
 	for _, id in Grid.Ids do
-		if isCavern(id) then
+		if isStorey(id) then
+			continue -- with its cavern
+		elseif isCavern(id) then
 			local low, high = Inside.Room(id)
+			local cell = Inside.CellAt(id, position)
+			local stack = Grid.Storeys(id)
+			for index = #stack, 2, -1 do
+				local storey = stack[index]
+				local over = position.Y - levelOf(storey)
+				if cell == nil or over > InsideConfig.Sky then
+					continue
+				elseif state == nil then
+					if over >= -0.5 then
+						return storey
+					end
+				elseif
+					state.Open[storey]
+					and over >= (if storey == now then -InsideConfig.Storey.Down else InsideConfig.Storey.Up)
+					and (Grid.IsWell(storey, cell) or string.byte(cellsOf(state, storey), cell) ~= NOTHING)
+				then
+					return storey
+				end
+			end
 			local around = PASSAGE * CELL
 			if
 				position.X >= low.X - around
@@ -346,11 +395,6 @@ end
 
 local function named(letter: string, rect: Rect): string
 	return `{letter}{rect.Left}_{rect.Bottom}_{rect.Right}_{rect.Top}`
-end
-
-local function cellsOf(state: State, id: GridId): string
-	local land = state.Land[id]
-	return if land then land.Cells else Grid.Start(id)
 end
 
 local function landOf(state: State, id: GridId): Carve.Land
@@ -1168,35 +1212,14 @@ local function plainer(points: { Vector2 }): { Vector2 }
 	return kept
 end
 
-local function cavernSolids(state: State, id: GridId): { Box }
+-- Walls along the line round the open ground of a cavern that is drawn (Carve.Outline), on the side of the rock, from
+-- `bottom` to `top`. Where the room turns a corner each wall goes on into the rock, so that none leaves a gap; round a corner
+-- of rock they lie over each other anyway.
+local function outlined(boxes: { Box }, state: State, id: GridId, bottom: number, top: number)
 	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
-	local columns, rows = config.Columns, config.Rows
-	local cells = cellsOf(state, id)
-	local level = frame.Y
-	local function x(column: number): number -- of its left edge
-		return frame.X + (column - 1 - columns / 2) * CELL
-	end
-	local function z(row: number): number -- of its front edge
-		return frame.Z + (row - 1 - rows / 2) * CELL
-	end
-	local boxes: { Box } = {
-		block(
-			"Ground",
-			"Ground",
-			x(1 - MARGIN),
-			x(columns + MARGIN + 1),
-			level - GROUND,
-			level,
-			z(1 - MARGIN),
-			z(rows + MARGIN + 1)
-		),
-	}
-
-	-- Along the line that is drawn (Carve.Outline), on the side of the rock. Where the room turns a corner each wall goes on
-	-- into the rock, so that none leaves a gap; round a corner of rock they lie over each other anyway.
-	local top = level + InsideConfig.Cavern.WallHigh
+	local x0, z0 = frame.X - config.Columns / 2 * CELL, frame.Z - config.Rows / 2 * CELL
 	local thick = InsideConfig.Cavern.WallThick
-	local tall, middle = top - level + GROUND, (top + level - GROUND) / 2
+	local tall, middle = top - bottom, (top + bottom) / 2
 	for _, line in Carve.Outline(id, Carve.Rock(id, landOf(state, id))) do
 		local points = plainer(line.Points)
 		local count = #points
@@ -1223,9 +1246,9 @@ local function cavernSolids(state: State, id: GridId): { Box }
 				Kind = "Rock",
 				-- The rock is on the left hand
 				Center = Vector3.new(
-					x(1) + from.X * CELL + alongX * half + alongZ * thick / 2,
+					x0 + from.X * CELL + alongX * half + alongZ * thick / 2,
 					middle,
-					z(1) + from.Y * CELL + alongZ * half - alongX * thick / 2
+					z0 + from.Y * CELL + alongZ * half - alongX * thick / 2
 				),
 				Size = Vector3.new(last - first, tall, thick),
 			}
@@ -1237,6 +1260,33 @@ local function cavernSolids(state: State, id: GridId): { Box }
 			table.insert(boxes, box)
 		end
 	end
+end
+
+local function cavernSolids(state: State, id: GridId): { Box }
+	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
+	local columns, rows = config.Columns, config.Rows
+	local cells = cellsOf(state, id)
+	local level = frame.Y
+	local function x(column: number): number -- of its left edge
+		return frame.X + (column - 1 - columns / 2) * CELL
+	end
+	local function z(row: number): number -- of its front edge
+		return frame.Z + (row - 1 - rows / 2) * CELL
+	end
+	local boxes: { Box } = {
+		block(
+			"Ground",
+			"Ground",
+			x(1 - MARGIN),
+			x(columns + MARGIN + 1),
+			level - GROUND,
+			level,
+			z(1 - MARGIN),
+			z(rows + MARGIN + 1)
+		),
+	}
+
+	outlined(boxes, state, id, level - GROUND, level + InsideConfig.Cavern.WallHigh)
 
 	for _, rect in
 		cover(1, columns, 1, rows, InsideConfig.Chunk, function(column: number, row: number): number
@@ -1283,10 +1333,178 @@ local function cavernSolids(state: State, id: GridId): { Box }
 	return boxes
 end
 
--- The cells of a cavern that a hero can walk to from the heart's hollow (from its ways where there is no heart), over
+-- Storeys ------------------------------------------------------------------------------------------------------------
+
+-- The stairs: a plate for every step, tilted so that they join where one walks, and a rail all round them that is open
+-- where one comes in below and steps off above. `x0`, `z0`: the corner of the grid
+local function stairSolids(boxes: { Box }, id: GridId, x0: number, z0: number, level: number)
+	local style = StoreyStyle.Stairs
+	local stairs = StoreyShape.Stairs(id)
+	local x, z, rise = x0 + stairs.X * CELL, z0 + stairs.Z * CELL, stairs.Rise * CELL
+	local count = style.Plates
+	local turn = (StoreyShape.Last - StoreyShape.First) / count
+	-- Its slope along the way round, at the distance Walk from the middle
+	local slope = rise / count / (2 * style.Walk * CELL * math.sin(turn / 2))
+	local size = math.sqrt(1 + slope * slope)
+	local thick = style.PlateThick * CELL
+	for step = 1, count do
+		local angle = StoreyShape.First + (step - 0.5) * turn
+		local outX, outZ = StoreyShape.Around(stairs, angle)
+		local aheadX, aheadZ = StoreyShape.Around(stairs, angle + math.pi / 2)
+		local long = StoreyShape.Reach(angle) * CELL
+		local up = Vector3.new(-aheadX * slope / size, 1 / size, -aheadZ * slope / size)
+		local top = level - rise + rise * (step - 0.5) / count
+		table.insert(boxes, {
+			Key = `S{step}`,
+			Kind = "Stairs",
+			Center = Vector3.new(x + outX * long / 2, top, z + outZ * long / 2) - up * (thick / 2),
+			Size = Vector3.new(long, thick, 2 * math.tan(turn / 2) * long * size),
+			Right = Vector3.new(outX, 0, outZ),
+			Up = up,
+		})
+	end
+	-- As high as the floor before one steps onto it
+	local last = (style.Turns * 2 * math.pi - StoreyShape.Last) / style.PlateEnds
+	for step = 1, style.PlateEnds do
+		local angle = StoreyShape.Last + (step - 0.5) * last
+		local outX, outZ = StoreyShape.Around(stairs, angle)
+		local long = StoreyShape.Reach(angle) * CELL
+		table.insert(boxes, {
+			Key = `T{step}`,
+			Kind = "Stairs",
+			Center = Vector3.new(x + outX * long / 2, level - thick / 2, z + outZ * long / 2),
+			Size = Vector3.new(long, thick, 2 * math.tan(last / 2) * long),
+			Right = Vector3.new(outX, 0, outZ),
+			Up = Vector3.new(0, 1, 0),
+		})
+	end
+	local wall = InsideConfig.Storey.Rail
+	local bottom, top = level - rise, level + RIM.High
+	local side, way = stairs.Side * CELL, stairs.Way * CELL
+	local outside, beside = stairs.Side * (CELL + wall), stairs.Way * (CELL + wall)
+	local function rail(key: string, x1: number, x2: number, y1: number, y2: number, z1: number, z2: number)
+		table.insert(boxes, block(key, "Rail", x + x1, x + x2, y1, y2, z + z1, z + z2))
+	end
+	rail("SF", -side, -outside, bottom, top, -beside, beside)
+	rail("SW", -side, side, bottom, top, way, beside)
+	rail("SX", -side, side, bottom, top, -way, -beside)
+	-- Towards the landing: over the way in, under the way out, and beside that
+	local under = level - StoreyStyle.Thick * CELL
+	rail("SI", side, outside, bottom + style.Door * CELL, top, 0, way)
+	rail("SO", side, outside, bottom, under, 0, -way)
+	rail("SB", side, outside, under, top, -way * style.Open, -way)
+end
+
+local function storeySolids(state: State, id: GridId): { Box }
+	local shape = StoreyShape.Of(StoreyShape.Read(state, id))
+	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
+	local columns, rows = config.Columns, config.Rows
+	local x0, z0, level = frame.X - columns / 2 * CELL, frame.Z - rows / 2 * CELL, levelOf(id)
+	local thick = StoreyStyle.Thick * CELL
+	local boxes: { Box } = {}
+	for _, rect in
+		cover(1, columns, 1, rows, InsideConfig.Chunk, function(column: number, row: number): number
+			return if shape.Floor[(row - 1) * columns + column] then 1 else 0
+		end)
+	do
+		local x1, x2 = x0 + (rect.Left - 1) * CELL, x0 + rect.Right * CELL
+		local z1, z2 = z0 + (rect.Bottom - 1) * CELL, z0 + rect.Top * CELL
+		table.insert(boxes, block(named("F", rect), "Floor", x1, x2, level - thick, level, z1, z2))
+	end
+	-- Round all of it, also where rock is beside it: between a floor and the rock there may be a gap
+	local wall = InsideConfig.Storey.Rail
+	local low, high = level - thick, level + RIM.High
+	for _, edge in shape.Edges do
+		if edge.Kind == "Stairs" or edge.Kind == "Well" then
+			continue -- the stairs have their own
+		end
+		local out = if edge.Side == 2 or edge.Side == 3 then wall else -wall
+		local a, b, line = edge.From * CELL, edge.To * CELL, edge.Line * CELL
+		local key = `E{edge.Side}.{edge.Line}.{edge.From}.{edge.To}`
+		if edge.Side % 2 == 1 then
+			table.insert(boxes, block(key, "Rail", x0 + a, x0 + b, low, high, z0 + line, z0 + line + out))
+		else
+			table.insert(boxes, block(key, "Rail", x0 + line, x0 + line + out, low, high, z0 + a, z0 + b))
+		end
+	end
+	local half = StoreyStyle.Post.Wide * CELL / 2
+	for _, post in shape.Posts do
+		local x, z = x0 + post.X * CELL, z0 + post.Z * CELL
+		local foot = level + post.Foot * CELL
+		local key = `P{post.X}_{post.Z}_{post.Foot}`
+		table.insert(boxes, block(key, "Post", x - half, x + half, foot, level - thick, z - half, z + half))
+	end
+	for _, building in state.Buildings do
+		local entry = CityConfig[building.Kind]
+		if building.Grid ~= id or entry == nil then
+			continue
+		end
+		local left, right, bottom, last = bounds(building)
+		if right >= left then
+			local x1, x2 = x0 + (left - 1) * CELL, x0 + right * CELL
+			local z1, z2 = z0 + (bottom - 1) * CELL, z0 + last * CELL
+			local key = `B{building.Id}:{left}_{bottom}_{right}_{last}`
+			table.insert(boxes, block(key, "Building", x1, x2, level, level + entry.Fit.H * CELL, z1, z2))
+		end
+	end
+	stairSolids(boxes, id, x0, z0, level)
+	-- Over the highest floor the walls of the cavern go on: nobody gets out from the roofs up there either
+	local stack = Grid.Storeys(id)
+	local highest = id
+	for _, storey in stack do
+		if state.Open[storey] and Grid.HighOf(storey) > Grid.HighOf(highest) then
+			highest = storey
+		end
+	end
+	if highest == id then
+		local wallHigh = InsideConfig.Cavern.WallHigh
+		outlined(boxes, state, stack[1], levelOf(stack[1]) + wallHigh, level + wallHigh)
+	end
+	return boxes
+end
+
+-- From the landing of the stairs over all floor without a building
+local function storeyWalkable(state: State, id: GridId): { [number]: boolean }
+	local floor = StoreyShape.Floor(id, cellsOf(state, id))
+	local owner = Grid.Owner(id, state.Buildings)
+	local columns = GridConfig.Grids[id].Columns
+	local reached: { [number]: boolean } = {}
+	local queue: { number } = {}
+	local function visit(cell: number)
+		if floor[cell] and owner[cell] == nil and not reached[cell] then
+			reached[cell] = true
+			table.insert(queue, cell)
+		end
+	end
+	for cell = 1, Grid.Count(id) do
+		if Grid.IsLanding(id, cell) then
+			visit(cell)
+		end
+	end
+	local index = 1
+	while index <= #queue do
+		local cell = queue[index]
+		index += 1
+		if cell % columns ~= 1 then
+			visit(cell - 1)
+		end
+		if cell % columns ~= 0 then
+			visit(cell + 1)
+		end
+		visit(cell - columns)
+		visit(cell + columns)
+	end
+	return reached
+end
+
+-- The cells of a cavern or a storey that a hero can walk to: of a storey from its landing, of a cavern from
+-- the heart's hollow (from its ways where there is no heart), over
 -- floor, roads and pools and round the buildings. The way there may lead through cells that are open only in part; those
 -- themselves are not named.
 function Inside.Walkable(state: State, id: GridId): { [number]: boolean }
+	if isStorey(id) then
+		return storeyWalkable(state, id)
+	end
 	local rock = Carve.Rock(id, landOf(state, id))
 	local shape = Carve.Shape(id)
 	local columns, count = shape.Columns, shape.Count
@@ -1347,6 +1565,25 @@ function Inside.Walkable(state: State, id: GridId): { [number]: boolean }
 	return reached
 end
 
+-- How much air there is over the floor at a cell of a cavern or a storey, in cells: up to the next floor or the ceiling. 0
+-- where there is no floor.
+function Inside.Headroom(state: State, id: GridId, cell: number): number
+	local stack = Grid.Storeys(id)
+	local high = Grid.HighOf(id)
+	for index = (table.find(stack, id) or 1) + 1, #stack do
+		local storey = stack[index]
+		if
+			state.Open[storey]
+			and not Grid.IsWell(storey, cell)
+			and string.byte(cellsOf(state, storey), cell) ~= NOTHING
+		then
+			return Grid.HighOf(storey) - high
+		end
+	end
+	local level = Carve.CeilingAt(stack[1], Carve.Rock(stack[1], landOf(state, stack[1])), cell)
+	return if level > 0 then math.max(0, CarveConfig.Ceilings[level] - high) else 0
+end
+
 -- What the view from above shows first of a cavern: the middle of its open floor, and how wide a round floor of that size
 -- is, in studs.
 function Inside.Spread(state: State, id: GridId): (Vector3, number)
@@ -1359,9 +1596,10 @@ function Inside.Spread(state: State, id: GridId): (Vector3, number)
 		x, z, weight, count = x + place.X * heavy, z + place.Z * heavy, weight + heavy, count + 1
 	end
 	if count == 0 then
-		return Inside.Frame(id), 0
+		local low, high = Inside.Room(id)
+		return Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2), 0
 	end
-	return Vector3.new(x / weight, Inside.Frame(id).Y, z / weight), 2 * math.sqrt(count / math.pi) * CELL
+	return Vector3.new(x / weight, levelOf(id), z / weight), 2 * math.sqrt(count / math.pi) * CELL
 end
 
 -- The nearest dry cell of a cavern to a place that a hero can walk to
@@ -1382,7 +1620,7 @@ end
 
 -- Where a hero is put who stands in what a cavern's rock or a new building has closed: nil while the place is open
 function Inside.Unstick(state: State, id: GridId, position: Vector3): Vector3?
-	if not isCavern(id) then
+	if not Inside.IsStaged(id) then
 		return nil
 	end
 	local cell = Inside.CellAt(id, position)
@@ -1391,7 +1629,12 @@ function Inside.Unstick(state: State, id: GridId, position: Vector3): Vector3?
 	end
 	local owned = Grid.Owner(id, state.Buildings)[cell]
 	local entry = if owned then CityConfig[owned.Kind] else nil
-	local onRoof = entry ~= nil and position.Y > Inside.Frame(id).Y + entry.Fit.H * CELL
+	local onRoof = entry ~= nil and position.Y > levelOf(id) + entry.Fit.H * CELL
+	if isStorey(id) then
+		-- A house begun where the hero stands. Whose floor was taken away falls onto the one below, which is no harm
+		local free = if owned and not onRoof then dryNear(state, id, position) else nil
+		return if free then Inside.Place(id, free) else nil
+	end
 	-- Behind the wall that a body feels, not only in a cell that is not open whole
 	local config, frame = GridConfig.Grids[id], Inside.Frame(id)
 	local x, y = (position.X - frame.X) / CELL + config.Columns / 2, (position.Z - frame.Z) / CELL + config.Rows / 2
@@ -1405,15 +1648,17 @@ end
 
 -- What a body can't pass in a grid, as it is now
 function Inside.Solids(state: State, grid: GridId): { Box }
-	if isCavern(grid) then
+	if isStorey(grid) then
+		return storeySolids(state, grid)
+	elseif isCavern(grid) then
 		return cavernSolids(state, grid)
 	end
 	return if rooms[grid] then caveSolids(state, grid) else deckSolids(state, grid)
 end
 
--- Where the hero climbs. A cavern is flat.
+-- Where the hero climbs. A cavern is flat, and the stairs of a storey are walked.
 function Inside.Climbs(state: State, grid: GridId): { Climb }
-	if isCavern(grid) then
+	if Inside.IsStaged(grid) then
 		return {}
 	end
 	return if rooms[grid] then caveClimbs(state, grid) else deckClimbs(state, grid)
@@ -1462,8 +1707,8 @@ function Inside.Doors(state: State, grid: GridId): { Door }
 	local doors: { Door } = {}
 	local room = rooms[grid]
 	for _, way in GridConfig.Ways do
-		if way.A ~= grid and way.B ~= grid then
-			continue
+		if (way.A ~= grid and way.B ~= grid) or way.Stairs then
+			continue -- one walks up to a storey: no door (STOREYS.md)
 		end
 		local here = if way.A == grid
 			then Grid.Cell(grid, way.ColumnA, way.RowA)

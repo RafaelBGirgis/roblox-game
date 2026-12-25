@@ -29,7 +29,7 @@ function GolemMass.Share(level: number): number
 end
 
 function GolemMass.When(kind: string, callback: () -> ())
-	Meshes.When("Mass" .. kind, function(_: Folder)
+	Meshes.When("Mass" .. kind .. "Light", function(_: Folder)
 		callback()
 	end)
 end
@@ -62,9 +62,9 @@ function GolemMass.Show(model: Model, scale: number, levels: Levels)
 	local meshes: Instance? = nil
 	if next(levels) ~= nil then
 		local set = "Mass" .. kind :: string
-		Meshes.Want(set)
 		Meshes.Want(set .. "Light")
-		meshes = Meshes.Find(set)
+		Meshes.Want(set)
+		meshes = Meshes.Find(set .. "Light") -- like the body (Shared/Golem)
 	end
 	local body = shell:FindFirstChild("LowerTorso")
 	for name, data in rock do

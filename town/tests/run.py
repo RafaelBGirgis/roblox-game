@@ -6,8 +6,9 @@
     TOWN_CAVERNS=1 python3 tests/run.py cavern   # everything that matches with GridConfig.Caverns on (CAVERNS.md)
 
 Caverns: a *_test.luau file with a line "-- CAVERNS: on" among its first ten runs with the switch on, one with
-"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)". The switch is the line `local CAVERNS = true` in
-Config/GridConfig; in the copies of the sources the tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
+"-- CAVERNS: both" runs twice, the second time as "<name> (caverns)", and one with "-- CAVERNS: off", about the caves of
+before, never with it. The switch is the line `local CAVERNS = true` in Config/GridConfig; in the copies of the sources the
+tests are made of it reads `true` for those runs, `false` for the others. Runs with lune look
 at TOWN_CAVERNS themselves (tests/roblox_loader.luau).
 
 Without lune (https://lune-org.github.io, in PATH or ~/tools/lune) battle_run, battle_play, city_levels, grid_fit, ui_run, ui_play and walkable are left out, and it says so.
@@ -45,6 +46,7 @@ LUNE_RUNS = [
     ("city_levels", ""),
     ("city_meshes", ""),
     ("city_street", ""),
+    ("link_walk", ""),
     ("map_ui", ""),
     ("life_run", ""),
     ("moments_run", ""),
@@ -56,12 +58,15 @@ LUNE_RUNS = [
     ("cliff_body", ""),
     ("phone_limits", ""),
     ("ui_carve", ""),
+    ("road_gap", ""),
+    ("ui_floors", ""),
     ("ui_orbit", ""),
     ("ui_orbit", "mountain"),
     ("ui_orbit", "cavern"),
     ("camera_glide", ""),
     ("cavern_parts", ""),
     ("stage_run", ""),
+    ("storey_run", ""),
     ("inside_play", ""),
     ("inside_play", "above"),
     ("hero_run", ""),
@@ -69,6 +74,7 @@ LUNE_RUNS = [
     ("ui_run", ""),
     ("ui_play", ""),
     ("expedition_ui", ""),
+    ("party_ui", ""),
     ("deep_run", ""),
     ("deep_layout", ""),
     ("boarding_run", ""),
@@ -82,7 +88,7 @@ LUNE_RUNS = [
 SLOW = ["walkable", "battle_run 50", "battle_sim_test", "battle_run eight", "battle_run 12", "battle_run 5"]
 
 CAVERNS_OFF, CAVERNS_ON = "local CAVERNS = false\n", "local CAVERNS = true\n"
-CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both)\s*$", re.M)
+CAVERNS_MARK = re.compile(r"^-- CAVERNS: (on|both|off)\s*$", re.M)
 
 HARNESS_ANCHOR = "\t\tColor3 = Color3,\n"
 HARNESS_EXTRA = (
@@ -154,7 +160,7 @@ def main() -> int:
         for test in tests:
             mark = CAVERNS_MARK.search("\n".join(test.read_text(encoding="utf-8").splitlines()[:10]))
             wanted_on = mark.group(1) if mark else ""
-            if everywhere or wanted_on == "on":
+            if wanted_on == "on" or (everywhere and wanted_on != "off"):
                 variants.append((test.stem, test, caverns))
             else:
                 variants.append((test.stem, test, shared))
@@ -185,7 +191,11 @@ def main() -> int:
 
         def run(job: tuple[str, list[str], Path]) -> subprocess.CompletedProcess:
             begun = time.monotonic()
-            result = subprocess.run(job[1], cwd=job[2], capture_output=True, text=True)
+            try:
+                result = subprocess.run(job[1], cwd=job[2], capture_output=True, text=True, timeout=400)
+            except subprocess.TimeoutExpired as late:  # a run that breaks may never end by itself
+                said = late.stdout.decode() if isinstance(late.stdout, bytes) else late.stdout or ""
+                result = subprocess.CompletedProcess(job[1], 1, f"{said}\nstopped after {late.timeout:.0f} s\n", "")
             seconds[job[0]] = time.monotonic() - begun
             return result
 

@@ -557,6 +557,11 @@ assert(watch(picker, 38, 9) == "Medium" and watch(picker, 60, 60) == "Medium", "
 assert(watch(Quality.new("Medium", "Medium"), 60, 300) == "Medium", "a phone stays at medium")
 assert(watch(Quality.new("Medium", "Medium"), 30, 120) == "Medium", "held at 30 by the device")
 assert(watch(Quality.new("Medium", "Medium"), 20, 60) == "Low")
+local loadingPicker = Quality.new("Medium", "Medium")
+for _ = 1, 25 * 12 do -- 25 slow seconds behind the cover
+	Quality.Hold(loadingPicker)
+end
+assert(watch(loadingPicker, 60, 10) == "Medium", "loading alone lowers nothing")
 
 -- Every building has a model of its own, at every level, standing on its plot
 local BuildingConfig = load(node("src/shared/Config/BuildingConfig"))

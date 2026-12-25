@@ -31,7 +31,7 @@ own.script = {
 		Meshes = {
 			Want = function() end,
 			Find = function(set)
-				return if set == "GolemFieldstone" then meshes else nil
+				return if set == "GolemFieldstoneLight" then meshes else nil
 			end,
 		},
 	},
@@ -126,7 +126,7 @@ do
 		shell.UpperTorso.CastShadow and not shell.DoorLeft1.CastShadow,
 		"and comes back, but not for the chest's stones"
 	)
-	check(not Golem.Wear(shell, "Fieldstone", true), "without the light set it keeps what it wears")
+	check(not Golem.Wear(shell, "Fieldstone", false), "without the full set it keeps what it wears")
 end
 local other = Golem.Dress(Rig.Body(4, {}), 4, "Slate", 5)
 check(other:FindFirstChild("LidSkull") == nil and #other:GetChildren() > 60, "other kinds keep their stones")

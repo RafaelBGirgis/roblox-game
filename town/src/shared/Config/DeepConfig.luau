@@ -5,6 +5,7 @@
 -- Every level is an area with a file of its own in Config/Deep: its mobs, veins, sites, hazards and finds. Here is
 -- what all of them share.
 local Areas = script.Parent.Deep
+local Rooms = require(Areas.Rooms)
 local Types = require(Areas.DeepTypes)
 
 export type VeinKind = Types.VeinKind
@@ -45,9 +46,9 @@ local Rules = {
 	HealAfter = 6,
 	LiftHeal = 5, -- times as fast in the light of a lift
 	BodyRadius = 5,
-	-- With a wall behind it the camera comes right up to the golem's back: nearer than From the body fades, so that
+	-- With a wall behind it the camera comes right up to the hero's back: nearer than From the body fades, so that
 	-- the way ahead stays in sight
-	BodyFade = { From = 30, To = 12, Most = 0.85 },
+	BodyFade = { From = 16, To = 7, Most = 0.8 },
 
 	Hit = { Reach = 15, Angle = 75, Cooldown = 0.42, Most = 3, Knock = 9, Stun = 0.35 },
 	-- Every third blow in a row is a big one
@@ -261,6 +262,10 @@ end
 local Levels: { Level } = {}
 for number, area in AREAS do
 	Levels[number] = area.Level
+	for kind, site in Rooms.Sites(number) do
+		area.Level.Sites[kind] = site
+	end
+	table.insert(area.Level.Hazards, Rooms.Plate())
 	for kind, config in area.Mobs do
 		assert(Mobs[kind] == nil, `two mobs are called {kind}`)
 		Mobs[kind] = config
@@ -305,7 +310,7 @@ local Door = { Position = Vector3.new(-86, 0, 34), Radius = 26, Out = Vector3.ne
 
 -- The sets of sculptures (MeshConfig) the mine is drawn with: everywhere, and on each level
 local Sets = {
-	Always = { "DeepCave", "DeepShared", "DeepCamp" },
+	Always = { "DeepCave", "DeepShared", "DeepRoom", "DeepCamp" },
 	Levels = { "DeepMossy", "DeepAmber", "DeepGlowcap", "DeepViolet", "DeepEmber" },
 }
 

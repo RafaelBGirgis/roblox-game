@@ -198,10 +198,11 @@ me.UserId = state.TownId
 local chest = GridConfig.Grids.Chest
 local columns, rows = chest.Columns, chest.Rows
 
+local ground = "Chest"
 local function put(kind, column, row, turn, level)
-	local plot = Grid.Cell("Chest", column, row)
-	turn = Grid.BestTurn(state, "Chest", kind, plot, turn or 0)
-	local fits, why = Grid.Fits(state, "Chest", kind, plot, turn)
+	local plot = Grid.Cell(ground, column, row)
+	turn = Grid.BestTurn(state, ground, kind, plot, turn or 0)
+	local fits, why = Grid.Fits(state, ground, kind, plot, turn)
 	if not fits then
 		print(`  no {kind} at {column}, {row}: {why}`)
 		return false
@@ -209,7 +210,7 @@ local function put(kind, column, row, turn, level)
 	table.insert(state.Buildings, {
 		Id = state.NextId,
 		Kind = kind,
-		Grid = "Chest",
+		Grid = ground,
 		Plot = plot,
 		Turn = turn,
 		Level = level or 1,
@@ -245,18 +246,18 @@ do
 		{ Grid = "Chest", Nook = nook, Cell = Grid.Cell("Chest", (column + 1) // 2, (row + 1) // 2), Share = 0.6 }
 end
 print(`{#state.Buildings} buildings`)
-do
-	-- The same kingdom for cavernview.luau, as a piece of Luau: its lists have holes and numbers for keys
-	local function text(value)
-		if type(value) ~= "table" then
-			return if type(value) == "string" then string.format("%q", value) else tostring(value)
-		end
-		local parts = {}
-		for key, inner in value do
-			table.insert(parts, `[{text(key)}]={text(inner)}`)
-		end
-		return "{" .. table.concat(parts, ",") .. "}"
+-- The same kingdom for cavernview.luau, as a piece of Luau: its lists have holes and numbers for keys
+local function text(value)
+	if type(value) ~= "table" then
+		return if type(value) == "string" then string.format("%q", value) else tostring(value)
 	end
+	local parts = {}
+	for key, inner in value do
+		table.insert(parts, `[{text(key)}]={text(inner)}`)
+	end
+	return "{" .. table.concat(parts, ",") .. "}"
+end
+do
 	if not fs.isDir(out) then
 		fs.writeDir(out)
 	end
@@ -276,6 +277,53 @@ do
 					table.insert(list, nook)
 				end
 			end
+		end
+	end
+end
+
+-- The same city with a timber floor over a part of it (STOREYS.md): scenes of their own
+local low, tall = state, table.clone(state)
+do
+	tall.Open, tall.Land, tall.Buildings = table.clone(state.Open), table.clone(state.Land), {}
+	tall.Carving, tall.Raising, tall.Digging = {}, {}, nil
+	tall.Open.Chest2 = true
+	tall.Land.Chest2 = {
+		Cells = City.Storey(
+			columns,
+			rows,
+			state.Land.Chest.Rock,
+			Grid.Start("Chest2"),
+			Loader.Require("src/shared/Config/StoreyConfig.luau").Needs[2]
+		),
+		Found = "",
+	}
+	print("the second floor")
+	state, ground = tall, "Chest2"
+	City.BuildStorey(put)
+	ground = "Chest"
+	City.Build(put, CityConfig) -- without what is too high for the floor over it
+	if process.env.STROKES == "1" then
+		-- A corner without its floor yet, where cavernview.luau draws one with the brush
+		local laid = City.Strokes.Floor
+		local marks = {}
+		for row = laid[1][2], laid[2][2] do
+			for column = laid[1][1], laid[2][1] do
+				local cell = Grid.Cell("Chest2", column, row)
+				if string.sub(tall.Land.Chest2.Cells, cell, cell) == "." then
+					tall.Land.Chest2.Cells = Grid.Set(tall.Land.Chest2.Cells, cell, "x")
+					table.insert(marks, cell)
+				end
+			end
+		end
+		fs.writeFile(out .. "/tall.luau", "return " .. text(tall)) -- for cavernview.luau
+		tall.Marks = { Chest2 = marks }
+	end
+	state = low
+	for row = 1, rows do
+		local first = (row - 1) * columns
+		local line = string.sub(tall.Land.Chest2.Cells, first + 1, first + columns)
+		if string.find(line, "[r%.]") then
+			print(string.format("  %2d ", row) .. line)
 		end
 	end
 end
@@ -392,14 +440,21 @@ local function floor(column, row)
 	return origin + Vector3.new((column - 1) * 6, 0, (row - 1) * 6)
 end
 
-local function scene(name, eye, look, seconds, fresh)
+-- `storey`: "Foot" or "Above" on the second floor of the other kingdom; as it is, without what the other view hides
+local function scene(name, eye, look, seconds, fresh, storey)
 	camera.CFrame = Loader.Environment.CFrame.lookAt(eye, look)
-	Renderer.SetFocus("Chest")
-	CityPeople.SetFocus("Chest")
+	local work = if storey then "Chest2" else "Chest"
+	if storey then
+		Renderer.SetView(storey)
+	end
+	Renderer.SetFocus(work)
+	CityPeople.SetFocus(work)
 	local shown = state
 	if fresh then
 		-- A golem that has just been born: nothing dug, nothing built
 		shown = KingdomSim.new(state.TownId, "Cavern")
+	elseif storey then
+		shown = tall
 	end
 	Renderer.SetState(host, shown)
 	CityPeople.SetState(host, shown)
@@ -412,7 +467,9 @@ local function scene(name, eye, look, seconds, fresh)
 			table.insert(visible, thing)
 		end
 	end
-	CavernLand.SetView("Above")
+	if storey == nil then
+		CavernLand.SetView("Above")
+	end
 	for _, thing in towns:GetDescendants() do
 		thing:SetAttribute("Overhead", nil) -- from another scene: a part that is left over is used again
 	end
@@ -422,7 +479,7 @@ local function scene(name, eye, look, seconds, fresh)
 		end
 	end
 	-- And what comes while the levels of the ceiling are asked for
-	CavernLand.ShowCeilings(true)
+	CavernLand.ShowCeilings(storey == nil)
 	run(0.2)
 	local tint = {}
 	for _, thing in towns:GetDescendants() do
@@ -431,14 +488,14 @@ local function scene(name, eye, look, seconds, fresh)
 		end
 	end
 	CavernLand.ShowCeilings(false)
-	CavernLand.SetView("Foot")
+	Renderer.SetView(storey or "Foot")
 	run(0.2)
 	local land, kinds = 0, {}
 	local mine = {}
 	for _, thing in towns:GetDescendants() do
 		local model = thing:FindFirstAncestorOfClass("Model")
 		local key = if model then model.Name else "?"
-		if key ~= "Chest" and GridConfig.Grids[key] then
+		if key ~= "Chest" and GridConfig.Grids[key] and not (storey and key == "Chest2") then
 			-- The decks are drawn where the golem has them, which is in the way here: a cavern is bigger on the inside,
 			-- and the stage will give each its own place (Inside.Frame)
 			continue
@@ -455,7 +512,7 @@ local function scene(name, eye, look, seconds, fresh)
 			kinds[key] = (kinds[key] or 0) + 1
 			local before = #list
 			write(list, thing, solve(thing), thing:GetAttribute("Overhead"))
-			if key == "Chest" and #list > before then
+			if (key == "Chest" or key == "Chest2") and #list > before then
 				table.insert(mine, {
 					Index = #list - 1,
 					Name = thing.Name,
@@ -488,7 +545,7 @@ local function scene(name, eye, look, seconds, fresh)
 	end
 	local counted, limit = Renderer.Count(state.TownId)
 	print(
-		`{name}: {land} parts ({kinds.Chest or 0} of them the cavern's land; {counted} counted, {limit} allowed), {#folk} parts of {CityPeople.Count()} people, {#lights} lights; chest {if Renderer.IsSeen(
+		`{name}: {land} parts ({kinds.Chest or 0} of them the cavern's land, {kinds.Chest2 or 0} the storey's; {counted} counted, {limit} allowed), {#folk} parts of {CityPeople.Count()} people, {#lights} lights; chest {if Renderer.IsSeen(
 				host,
 				"Chest"
 			)
@@ -512,7 +569,9 @@ end
 
 local function shot(name, from, eye, look, options)
 	local extra = {}
-	local facing = CFrame.new(floor(options.Column, options.Row)) * CFrame.Angles(0, options.Face or 0, 0)
+	local on = options.On or "Chest"
+	local under = floor(options.Column, options.Row) + Vector3.new(0, Grid.HighOf(on) * 6, 0)
+	local facing = CFrame.new(under) * CFrame.Angles(0, options.Face or 0, 0)
 	hero(extra, facing)
 	if options.Behind then
 		local head = facing * CFrame.new(0, 4.5, 0)
@@ -529,8 +588,14 @@ local function shot(name, from, eye, look, options)
 			and own.Position.Y - facing.Position.Y + part.Size.Magnitude / 2 >= WALL.Low
 			and (
 				if options.Behind
-					then NearWall.Blocks(drawn[from].State, "Chest", part.Name, own, part.Size, eye, head)
-					else not part.Roof and NearWall.Hides(drawn[from].State, "Chest", own, part.Size, eye)
+					then NearWall.Blocks(drawn[from].State, on, part.Name, own, part.Size, eye, head)
+					else not part.Roof and part.Name ~= "Storey" and NearWall.Hides(
+						drawn[from].State,
+						on,
+						own,
+						part.Size,
+						eye
+					)
 			)
 		then
 			table.insert(clear, part.Index)
@@ -546,9 +611,9 @@ local function shot(name, from, eye, look, options)
 		foot = options.Behind ~= nil,
 		ceilings = options.Ceilings,
 		hero = {
-			floor(options.Column, options.Row).X,
-			floor(options.Column, options.Row).Y,
-			floor(options.Column, options.Row).Z,
+			under.X,
+			under.Y,
+			under.Z,
 		},
 	}
 end

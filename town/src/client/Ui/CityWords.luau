@@ -82,7 +82,12 @@ CityWords.ToolInfo = {
 		Text = "Drag a floor across a high cave, and build a level on it.",
 		Undo = "Clear",
 	},
-	Road = { Name = "Road", Icon = "Road", Text = "Drag to lay a road. Every door needs one.", Undo = "Clear" },
+	Road = {
+		Name = "Road",
+		Icon = "Road",
+		Text = "Drag to lay a road. It only has to touch a building.",
+		Undo = "Clear",
+	},
 	Water = { Name = "Water", Icon = "River", Text = "Drag a river, a pond or a moat. Water is free.", Undo = "Clear" },
 	Wall = { Name = "Wall", Icon = "Wall", Text = "Drag a castle wall. Leave room for a gatehouse.", Undo = "Clear" },
 	Clear = {
@@ -112,8 +117,11 @@ end)
 CityWords.KindOrder = KIND_ORDER
 
 local GRID_ORDER: { GridId } = {}
-for id in GridConfig.Grids do
-	table.insert(GRID_ORDER, id)
+for id, grid in GridConfig.Grids do
+	-- The floors of a cave belong to it: Ui/CityFloors leads from one to the other
+	if (grid :: any).Kind ~= "Storey" then
+		table.insert(GRID_ORDER, id)
+	end
 end
 table.sort(GRID_ORDER, function(a, b)
 	return GridConfig.Grids[a].Order < GridConfig.Grids[b].Order
@@ -206,9 +214,14 @@ function CityWords.IsCave(grid: GridId): boolean
 	return GridConfig.Grids[grid].Kind == "Cave"
 end
 
+-- Inside the golem: a cave, a cavern or a floor over one.
+function CityWords.IsInside(grid: GridId): boolean
+	return GridConfig.Grids[grid].Kind ~= "Deck"
+end
+
 -- A cave or a cavern: rock that people dig.
 function CityWords.IsRock(grid: GridId): boolean
-	return GridConfig.Grids[grid].Kind ~= "Deck"
+	return CityWords.IsInside(grid) and (GridConfig.Grids[grid] :: any).Kind ~= "Storey"
 end
 
 -- Goods -------------------------------------------------------------------------------------------
@@ -481,6 +494,22 @@ function CityWords.Digging(state: State): string?
 	return if more ~= "" then `{text}.{more}` else text
 end
 
+-- What is still to be laid of a storey's floor
+function CityWords.Laying(state: State, grid: GridId): string?
+	local list = if state.Marks then state.Marks[grid] else nil
+	if list == nil or #list == 0 then
+		return nil
+	end
+	local text = `{plural(#list, "square", "squares")} of floor to lay`
+	return if (state.Goods.Wood or 0) < 1 then `{text}, but we have no wood` else text
+end
+
+-- What the tools do on a floor over a cavern, where that is not the same as below
+CityWords.StoreyText = {
+	Floor = "Drag on from the stairs. Your people lay the floor.",
+	Clear = "Drag over a road or an empty floor to take it away.",
+} :: { [string]: string }
+
 -- The words beside a stroke: "12 cells of road" and what is missing for it.
 function CityWords.Stroke(tool: Tool, cells: number): string
 	if tool == "Dig" then
@@ -502,7 +531,7 @@ end
 -- Where a kind can stand at all, or nil when it can stand on this grid.
 function CityWords.PlaceReason(kind: string, grid: GridId): string?
 	local config = CityConfig[kind]
-	local inside = CityWords.IsRock(grid)
+	local inside = CityWords.IsInside(grid)
 	if config.Place == "Cave" and not inside then
 		return `The {config.Name} has to stand inside you.`
 	elseif config.Place == "Deck" and inside then
@@ -588,6 +617,8 @@ end
 function CityWords.Tools(state: State, grid: GridId): { Tool }
 	if CityWords.IsCave(grid) then
 		return { "Dig", "Unmark", "Fill", "Floor", "Clear" }
+	elseif (GridConfig.Grids[grid] :: any).Kind == "Storey" then
+		return { "Floor", "Road", "Clear" }
 	elseif CityWords.IsRock(grid) then
 		-- "Fill" rubs out marks as well, so there is no key for that
 		return if CityWords.Most(state) >= CityUiConfig.RaiseFrom or state.Raising

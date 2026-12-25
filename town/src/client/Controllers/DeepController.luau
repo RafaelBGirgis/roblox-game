@@ -1,6 +1,6 @@
 --!strict
--- The player's side of the Deep: the way down and home, striking and dashing on thumbs, keys and gamepad, what one
--- stands at, and passing the server's news on to whoever draws it.
+-- The player's side of the Deep: leading a hero and their party through it, striking, dashing and the rune on thumbs, keys
+-- and gamepad, what one stands at, and passing the server's news on to whoever draws it. Who goes down is PartyController's.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,11 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeepConfig = require(Shared.Config.DeepConfig)
 local DeepPlace = require(Shared.DeepPlace)
 local DeepSim = require(Shared.Sim.DeepSim)
+local Gear = require(Shared.Sim.Gear)
+local GearConfig = require(Shared.Config.GearConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
+local InsideConfig = require(Shared.Config.InsideConfig)
+local PartyConfig = require(Shared.Config.PartyConfig)
 local RemoteConfig = require(Shared.Config.RemoteConfig)
 local Remotes = require(Shared.Remotes)
 local Signal = require(Shared.Util.Signal)
@@ -22,9 +26,12 @@ local DeepAir = require(Deep.DeepAir)
 local DeepFx = require(Deep.DeepFx)
 local DeepLight = require(Deep.DeepLight)
 local DeepMobs = require(Deep.DeepMobs)
+local DeepSight = require(Deep.DeepSight)
+local DeepParty = require(Deep.DeepParty)
 local DeepWorld = require(Deep.DeepWorld)
 local CampArea = require(Deep:WaitForChild("Areas").Camp)
 local CampConfig = require(Shared.Config.Deep.Camp)
+local HeroPose = require(Client:WaitForChild("Inside").HeroPose)
 local Ui = Client:WaitForChild("Ui")
 local DeepView = require(Ui.DeepView)
 local PlayerList = require(Ui.PlayerList)
@@ -50,16 +57,21 @@ local view: any = nil
 local state: DeepPlace.State? = nil
 local number: number? = nil -- the level that is drawn
 local usualZoom = 140
+local bannerUntil = 0 -- a banner that must not be replaced
 local striking = false
 local faded = 0
-local hitUntil, dashUntil = 0, 0
+local hitUntil, dashUntil, skillUntil = 0, 0, 0
 local combo, comboUntil = 0, 0
 local askedUntil = 0
-local fullUntil, hardUntil = 0, 0
+local fullUntil, hardUntil, downUntil = 0, 0, 0
 local shownPlace: Place? = nil
 local danger = 0
 
+-- The hero down there; the golem while the player is above
 local function host(): Model?
+	if number ~= nil then
+		return player.Character
+	end
 	local store: any = controllers.TownStore
 	return store.MyHost()
 end
@@ -78,7 +90,7 @@ function DeepController.State(): DeepPlace.State?
 	return state
 end
 
--- Whether a key is offered for what the golem stands at: then E and X on a gamepad are taken.
+-- Whether a key is offered for what the player stands at: then E and X on a gamepad are taken.
 function DeepController.IsNear(): boolean
 	return shownPlace ~= nil
 end
@@ -87,6 +99,12 @@ end
 local function busy(): boolean
 	local build, battle, hud = controllers.BuildController, controllers.BattleController, controllers.HudController
 	return (build and build.IsOpen()) or (battle and battle.IsFighting()) or (hud and hud.IsSheetOpen()) or false
+end
+
+-- The party screen is open
+local function choosing(): boolean
+	local party: any = controllers.PartyController
+	return party ~= nil and party.IsOpen()
 end
 
 local function flat(vector: Vector3): Vector3
@@ -108,7 +126,7 @@ end
 
 -- Striking -------------------------------------------------------------------------------------------------------------
 
--- At the nearest mob in reach, else the nearest vein, else where the golem goes or looks.
+-- At the nearest mob in reach, else the nearest vein, else where the hero goes or looks.
 local function strikeWay(body: Model, from: Vector3): Vector3
 	local best: Vector3?, nearest = nil, RULES.Hit.Reach
 	local id, far = DeepMobs.Nearest(from, RULES.Hit.Reach)
@@ -158,6 +176,16 @@ local function dash()
 	Remotes.FireServer("DeepDash", walkWay(body) or cameraWay())
 end
 
+local function skill()
+	local now = os.clock()
+	local leads = if state then PartyConfig.Heroes[state.Party.Hero] else nil
+	if not canAct() or now < skillUntil or leads == nil then
+		return
+	end
+	skillUntil = now + leads.Skill.Cooldown
+	Remotes.FireServer("DeepSkill")
+end
+
 -- Going places -----------------------------------------------------------------------------------------------------------
 
 local function ask(level: number)
@@ -168,10 +196,11 @@ local function ask(level: number)
 	Remotes.FireServer("DeepEnter", level)
 end
 
--- For the stair and for the key of the HUD.
+-- For the stair and for the key of the HUD: first comes who goes along.
 function DeepController.Enter()
-	if number == nil and not busy() then
-		ask(0)
+	local party: any = controllers.PartyController
+	if number == nil and party and not busy() then
+		party.Open()
 	end
 end
 
@@ -259,7 +288,11 @@ local function placeNow(): Place?
 	local now = state
 	if number == nil then
 		local door = DeepConfig.Door
-		return if not busy() and flat(at - door.Position).Magnitude <= door.Radius then "Door" else nil
+		return if not busy()
+				and not choosing()
+				and flat(at - door.Position).Magnitude <= door.Radius
+			then "Door"
+			else nil
 	elseif number == 0 then
 		for _, folk in CampConfig.Folk do
 			if near(at, folk, CampConfig.TalkRadius) then
@@ -290,7 +323,7 @@ local function quality(): "High" | "Medium" | "Low"
 	return if Screen.Input() == "Touch" or Settings.Level() == "Low" then "Low" else "Medium"
 end
 
--- The golem's own body, more or less see-through, for this player only.
+-- The hero's own body, more or less see-through, for this player only.
 local function fadeBody(gone: number)
 	local character = player.Character
 	if character == nil or (gone == 0 and faded == 0) then
@@ -309,18 +342,12 @@ local function leave()
 		return
 	end
 	number = nil
-	-- Out of the stair, looking away from it
-	local camera = workspace.CurrentCamera
-	if camera then
-		local out = DeepConfig.Door.Out - DeepConfig.Door.Position
-		local at = camera.CFrame.Position
-		camera.CFrame = CFrame.lookAt(at, at + Vector3.new(out.X, 0, out.Z).Unit - Vector3.new(0, 0.3, 0))
-	end
 	fadeBody(0)
 	striking = false
 	view.Boss(nil)
 	DeepFx.Clear()
 	DeepMobs.Clear()
+	DeepParty.Clear()
 	DeepWorld.Clear()
 	DeepAir.Clear()
 	DeepLight.Leave()
@@ -338,6 +365,7 @@ local function draw(new: DeepPlace.State, level: number)
 	view.Close()
 	view.Boss(nil)
 	DeepMobs.Clear()
+	DeepParty.Enter(level)
 	DeepFx.Enter(level)
 	DeepWorld.Enter(level, new.Map, new.Left, quality(), new.SiteLeft)
 	DeepAir.Enter(level, quality())
@@ -374,6 +402,10 @@ local function onState(new: DeepPlace.State)
 		draw(new, level)
 	end
 	view.State(new)
+	skillUntil = os.clock() + new.Party.Skill
+	if level == 0 then
+		DeepParty.Rest(new.Party.Up)
+	end
 	local guardian = barredBy(new, level)
 	DeepWorld.SetShaft(guardian == nil)
 	if guardian and new.Lift == "Shaft" and (before == nil or before.Lift ~= "Shaft") then
@@ -422,6 +454,35 @@ local function onEvent(event: DeepSim.Event)
 	elseif kind == "Down" and mine then
 		striking = false
 		view.Down(RULES.DownSeconds)
+	elseif kind == "MateDown" and mine then
+		local fallen = PartyConfig.Kinds[event.Name or ""]
+		if fallen and now > downUntil then
+			downUntil = now + 4
+			view.Notice(`Somebody of your {string.lower(fallen.Name)} is hurt and goes home to rest.`, "Bad")
+		end
+	elseif kind == "LevelUp" and mine then
+		local hero = InsideConfig.Heroes[event.Name or ""]
+		view.Banner(
+			`{if hero then hero.Name else "Your hero"} is level {event.Amount or 1}`,
+			"Stronger, and so is their rune.",
+			2.6
+		)
+	elseif kind == "Gear" and mine and GearConfig.Pieces[event.Name or ""] then
+		local id = event.Name :: string
+		local piece, grade = GearConfig.Pieces[id], Gear.GradeOf(event.Amount or 1)
+		local title = if grade > 1 then `{piece.Name}, grade {grade}` else piece.Name
+		-- After what the guardian left for the shelf
+		task.delay(math.max(0.8, bannerUntil - now), function()
+			if number ~= nil then
+				view.Banner(title, `{Gear.Words(id, grade)}.`, 3.6)
+				playSound("Secret")
+			end
+		end)
+	elseif kind == "Skill" and mine then
+		local leads = PartyConfig.Heroes[event.Name or ""]
+		if leads then
+			view.Notice(`{leads.Skill.Name}!`, "Good")
+		end
 	elseif kind == "Banked" and event.Goods then
 		view.Notice(`Sent home: {listGoods(event.Goods)}.`, "Good")
 		if controllers.SoundController then
@@ -447,10 +508,21 @@ local function onEvent(event: DeepSim.Event)
 	elseif kind == "SiteHit" and event.Site then
 		DeepWorld.SiteHit(event.Site, event.Left or 0)
 	elseif kind == "SiteUsed" and event.Site then
-		DeepWorld.SiteUsed(event.Site)
-		if mine and event.Name then
-			view.Notice(event.Name, "Good")
+		local fight = number ~= nil and DeepWorld.SiteDoes(event.Site) == "Fight"
+		if not fight then
+			DeepWorld.SiteUsed(event.Site) -- a guarded coffer opens when its guards are beaten
 		end
+		if (mine or fight) and event.Name then
+			view.Notice(event.Name, if fight then "Bad" else "Good")
+		end
+	elseif kind == "Guards" then
+		view.Notice("More guards are coming!", "Bad")
+	elseif kind == "GuardsDown" and event.Site then
+		DeepWorld.SiteUsed(event.Site)
+		view.Notice("The guards are beaten. The coffer is open!", "Good")
+		playSound("Secret")
+	elseif kind == "BlessOver" then
+		view.Notice("The strength of the runes fades.", "Info")
 	elseif kind == "SitesDone" and event.Name then
 		view.Notice(event.Name, "Good")
 	elseif kind == "SiteBack" and event.Site then
@@ -467,6 +539,7 @@ local function onEvent(event: DeepSim.Event)
 		local find = DeepConfig.Levels[event.Level].Finds[event.Amount]
 		if find then
 			view.Banner(find.Name, find.Text, 3.4)
+			bannerUntil = now + 3.4
 			playSound("Secret")
 			local boss = DeepConfig.Levels[event.Level].Boss
 			if boss and DeepConfig.Mobs[boss].Find == event.Amount and DeepConfig.Levels[event.Level + 1] then
@@ -486,6 +559,7 @@ local function onEvent(event: DeepSim.Event)
 		end
 	end
 	DeepMobs.Event(number or 0, event)
+	DeepParty.Event(event)
 	DeepFx.Event(event)
 end
 
@@ -548,10 +622,15 @@ local function step(dt: number)
 	DeepLight.Step(host())
 	DeepWorld.Step(dt)
 	DeepAir.Step(dt, playSound)
-	DeepMobs.Step(dt)
-	DeepFx.Step(dt)
 	local at = bodyPlace()
 	local camera = workspace.CurrentCamera
+	DeepSight.Look(
+		if camera then camera.CFrame.Position else nil,
+		if at then Vector3.new(at.X, DeepPlace.ToWorld(number, 0, 0).Y, at.Z) else nil
+	)
+	DeepMobs.Step(dt)
+	DeepParty.Step(dt)
+	DeepFx.Step(dt)
 	if at and camera then
 		local fade = RULES.BodyFade
 		local far = (camera.CFrame.Position - at).Magnitude
@@ -562,6 +641,7 @@ local function step(dt: number)
 		view.Tick({
 			Hit = 0, -- its pause is too short to show
 			Dash = math.clamp((dashUntil - now) / RULES.Dash.Cooldown, 0, 1),
+			Skill = math.max(0, skillUntil - now),
 		}, compass(at))
 		local name, share = DeepMobs.Boss()
 		view.Boss(name, share)
@@ -598,6 +678,8 @@ local function onBegan(input: InputObject, processed: boolean)
 		strike()
 	elseif key == Enum.KeyCode.Q or key == Enum.KeyCode.ButtonB then
 		dash()
+	elseif key == Enum.KeyCode.R or key == Enum.KeyCode.ButtonY then
+		skill()
 	end
 end
 
@@ -631,6 +713,7 @@ function DeepController:Start()
 			striking = false
 		end,
 		Dash = dash,
+		Skill = skill,
 		Leave = function()
 			Remotes.FireServer("DeepLeave")
 		end,
@@ -673,6 +756,16 @@ function DeepController:Start()
 	Remotes.OnClientEvent("DeepMoves", function(packed: buffer)
 		if number and number > 0 then
 			DeepMobs.Moves(number, DeepPlace.UnpackMoves(packed), os.clock())
+		end
+	end)
+	Remotes.OnClientEvent("DeepCrew", function(packed: buffer)
+		if number and number > 0 then
+			DeepParty.Moves(DeepPlace.UnpackCrew(packed), os.clock())
+		end
+	end)
+	RunService.PreSimulation:Connect(function()
+		if number ~= nil then
+			HeroPose.Step(player.Character)
 		end
 	end)
 	UserInputService.InputBegan:Connect(onBegan)

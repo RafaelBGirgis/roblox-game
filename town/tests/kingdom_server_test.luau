@@ -314,6 +314,7 @@ return function(h)
 			},
 			PickGolem = { {}, { "Marzipan" }, { 5 }, { {} } },
 			BuyPower = { {}, { "Wings" }, { 5 }, { {} } },
+			BuildLink = { {}, { "Nowhere" }, { 5 }, { {} }, { true } },
 			PackMass = {
 				{},
 				{ "Belly" },
@@ -662,6 +663,20 @@ return function(h)
 		expect(state.Mass.Belly or 0).toBe(0)
 	end)
 
+	test("a bridge is built for its price, and everybody hears of it", function()
+		local server, ann = start()
+		local state = town(server, ann)
+		state.Limits.Wood, state.Goods.Wood, state.Limits.Stone, state.Goods.Stone = 100, 100, 100, 100
+		state.Open.Crown = false
+		server:send("BuildLink", ann, "LeftCrown")
+		expect(state.Links).toEqual({})
+		check(#server.Notes > 0, "says why not")
+		state.Open.Crown = true
+		server:send("BuildLink", ann, "LeftCrown")
+		expect(state.Links.LeftCrown).toBe(1)
+		check(state.Goods.Wood < 100, "it is paid for")
+	end)
+
 	test("nobody changes a town in a fight", function()
 		local server, ann = start()
 		server:send("Build", ann, "House", "LeftShoulder", HOUSE, 0)
@@ -819,19 +834,9 @@ return function(h)
 		return false
 	end
 
-	local function goDown(server, player)
-		local DeepPlace = server.Load("DeepPlace")
-		server:send("DeepEnter", player, 0)
-		Sim.advance(1)
-		for _ = 1, 40 do
-			local x, z = DeepPlace.ToLocal(0, player.At)
-			local way = Sim.Vector3.new(DeepConfig.Camp.Lift.X - x, 0, DeepConfig.Camp.Lift.Z - z)
-			if way.Magnitude > 10 then
-				player.At += way.Unit * 5
-			end
-			Sim.advance(0.05)
-		end
-		server:send("DeepEnter", player, 1)
+	-- Leads a party into the first level
+	local function goDown(server, player, crew)
+		server:send("PartyGo", player, 1, "Fieldstone", crew or {}, 0)
 		Sim.advance(1)
 	end
 
@@ -888,15 +893,15 @@ return function(h)
 		Sim.advance(2)
 
 		-- The Deep
-		ann.Sitting = true
 		server:send("DeepEnter", ann, 0)
-		check(not deep:IsDeep(ann) and string.find(server.Notes[#server.Notes], "Stand up"), "went down sitting")
-		ann.Sitting = nil
+		server:send("DeepEnter", ann, 1)
+		check(not deep:IsDeep(ann), "went down without a party")
 		service:BuyPower(ann, "Skin")
 		expect(state.Power.Skin).toBe(0)
-		goDown(server, ann)
+		goDown(server, ann, { Settlers = 2 })
 		check(deep:IsDeep(ann), "not in the Deep")
-		check(ann.Held ~= nil, "not the same size as everybody")
+		check(ann.Held ~= nil, "still as big as a golem")
+		expect(#state.Expeditions).toBe(1)
 		expect(state.Totals.Deepest).toBe(1)
 		local rain = state.Culture.Rain
 		server.Sensors = { Rain = 1, Submerged = 1, Impact = 1, Gathering = "Wood", Friend = true }
@@ -930,6 +935,7 @@ return function(h)
 		server:send("DeepLeave", ann)
 		Sim.advance(1)
 		check(not deep:IsDeep(ann) and ann.Held == nil, "still below")
+		expect(#state.Expeditions).toBe(0)
 
 		-- An expedition: the walk home makes no traffic of its own
 		server:send("SendExpedition", ann, "Wood", 2, 900)
@@ -990,7 +996,7 @@ return function(h)
 		expect(ann.Power.Skin).toBe(1)
 		expect(after.Army).toEqual(kept.Army)
 		expect(after.Totals.Mined).toBe(kept.Totals.Mined)
-		expect(after.Totals.Expeditions).toBe(1)
+		expect(after.Totals.Expeditions).toBe(2) -- the party in the mine was one
 		expect(service:GetDeepest(ann)).toBe(1)
 		expect(#after.Expeditions).toBe(1)
 		expect(after.Expeditions[1].Brings).toEqual(kept.Expeditions[1].Brings)
@@ -1009,7 +1015,13 @@ return function(h)
 				for good in state.Goods do
 					state.Goods[good] = 0
 				end
-				goDown(server, ann)
+				state.Totals.Deepest = 1 -- the mine has opened
+				state.People.Settlers = 8
+				goDown(server, ann, { Settlers = 2 })
+				check(
+					server.Services.DeepService:IsDeep(ann),
+					"not in the Deep: " .. tostring(server.Notes[#server.Notes])
+				)
 				local pieces = mine(server, ann, 12)
 				check(pieces >= 12, `mined {pieces}`)
 				local function hoard(goods)
@@ -1028,9 +1040,36 @@ return function(h)
 				local came = hoard(saved.Goods) - had
 				check(came >= math.floor(rare / 2) - 1 and came <= rare / 2, `{came} of {rare} came home`)
 				check(saved.Totals.Mined >= 12, "not counted")
+				if not closing then
+					ann = server:join(1)
+					Sim.advance(1)
+					expect(#town(server, ann).Expeditions).toBe(0)
+				end
 				expect(#server.Warnings).toBe(0)
 			end
 		end
+	end)
+
+	test("gear is worn by whoever is at home, seen by its player and saved", function()
+		local server, ann = start()
+		local state = town(server, ann)
+		state.MostPeople, state.Gear = 5000, { MossRune = 1 }
+		for _, bad in
+			{ { "Clay", "DuskRune" }, { "Clay", "Nonsense" }, { 7, "MossRune" }, { "Nobody", "MossRune" }, {} }
+		do
+			server:send("WearGear", ann, bad[1], bad[2])
+			check(state.Worn == nil, "wears what is not there")
+		end
+		Sim.advance(3)
+		server:send("WearGear", ann, "Clay", "MossRune")
+		expect(state.Worn).toEqual({ Clay = { Rune = "MossRune" } })
+		Sim.advance(2)
+		expect(server.Clients[ann].Towns[1].Worn).toEqual({ Clay = { Rune = "MossRune" } })
+		server:leave(ann)
+		Sim.advance(2)
+		ann = server:join(1)
+		Sim.advance(1)
+		expect(town(server, ann).Worn).toEqual({ Clay = { Rune = "MossRune" } })
 	end)
 
 	test("time away brings a party home", function()

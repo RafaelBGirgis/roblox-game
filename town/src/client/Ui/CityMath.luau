@@ -305,12 +305,22 @@ end
 local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, turn: number, turned: boolean): Spot
 	local columns, rows = Grid.Of(id).Columns, Grid.Of(id).Rows
 	local column, row = Grid.At(id, cell)
+	-- Where rock is pointed at the player may want it dug away: only right beside it then
+	local reach = if string.byte(state.Land[id].Cells, cell) == 48 then 1 else CityUiConfig.SnapCells
 	local firstReason: string? = nil
 	-- The cell itself first, then around it: a thumb is wider than a cell
 	local best: Spot?, bestCost = nil, math.huge
-	for up = -1, 1 do
-		for aside = -1, 1 do
-			local cost = math.abs(up) + math.abs(aside)
+	local ring = 0
+	while ring <= reach and not (best and (best :: Spot).Fits) do
+		for step = 0, if ring == 0 then 0 else ring * 8 - 1 do
+			-- Around the square of cells that lie `ring` away
+			local side, along = step // math.max(1, ring * 2), step % math.max(1, ring * 2) - ring
+			local aside = if side == 0 then along elseif side == 1 then ring elseif side == 2 then -along else -ring
+			local up = if side == 0 then -ring elseif side == 1 then along elseif side == 2 then ring else -along
+			if not Grid.Within(id, column + aside, row + up) then
+				continue
+			end
+			local cost = math.sqrt(up * up + aside * aside)
 			local face = turn
 			local at = Grid.Cell(id, math.clamp(column + aside, 1, columns), math.clamp(row + up, 1, rows))
 			if not turned then
@@ -335,6 +345,7 @@ local function snapOnDeck(state: State, id: GridId, kind: string, cell: number, 
 				end
 			end
 		end
+		ring += 1
 	end
 	if best and (best :: Spot).Fits then
 		return best :: Spot
@@ -354,7 +365,7 @@ end
 
 -- What a thumb on `cell` means for the thing in hand. In a cave it covers that cell, or drops from it to the ground, or
 -- rises to the ceiling; where it fits comes first, then where the least rock is in the way. On a deck it goes there or
--- right beside, its door to the nearest road unless the player has `turned` it.
+-- right beside, its door to the road that touches it unless the player has `turned` it.
 function CityMath.Snap(state: State, id: GridId, kind: string, cell: number, turn: number, turned: boolean): Spot
 	return if isCave(id) then snapInCave(state, id, kind, cell) else snapOnDeck(state, id, kind, cell, turn, turned)
 end
@@ -439,15 +450,15 @@ end
 
 local CELL = GridConfig.Cell
 
--- Whether the grid can be looked at on this host: caverns lie on the hero's stage alone, not on the body (CAVERNS.md).
+-- Whether the grid can be looked at on this host: caverns and their storeys lie on the hero's stage alone, not on the body (CAVERNS.md).
 function CityMath.IsThere(host: Instance?, id: GridId): boolean
-	return GridConfig.Grids[id].Kind ~= "Cavern" or (host ~= nil and host:GetAttribute("Stage") == true)
+	return not Inside.IsStaged(id) or (host ~= nil and host:GetAttribute("Stage") == true)
 end
 
 -- The body part that carries a grid, in the world; the places of Shared/Grid times the body's scale are measured from it.
 -- nil while it is missing, and for a cavern anywhere but on the stage.
 function CityMath.Base(host: Instance, id: GridId, scale: number): CFrame?
-	if GridConfig.Grids[id].Kind == "Cavern" then
+	if Inside.IsStaged(id) then
 		local floor = if CityMath.IsThere(host, id) then host:FindFirstChild(Inside.Carrier(id)) else nil
 		return if floor and floor:IsA("BasePart") then floor.CFrame else nil
 	end
@@ -722,6 +733,11 @@ local function heightsOf(id: GridId): Heights
 	return made
 end
 
+-- The level ground of a deck, in body units as Grid.Place: of a storey (STOREYS.md) its floor, over its cavern's.
+function CityMath.Level(id: GridId): number
+	return GridConfig.Grids[id].Center.Y + Grid.HighOf(id) * CELL
+end
+
 -- The highest ground of a deck over its level ground.
 function CityMath.Tallest(id: GridId): number
 	return if isCave(id) then 0 else heightsOf(id).Tallest
@@ -756,7 +772,8 @@ end
 -- Where a ray that runs nearly level, or up, meets a mountain: Grid.Meets looks down only. How far along, or nil.
 local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 	local grid = GridConfig.Grids[id]
-	local high = grid.Center.Y + CityMath.Tallest(id)
+	local level = CityMath.Level(id)
+	local high = level + CityMath.Tallest(id)
 	-- Where it is over the grid and under the peak
 	local enter, leave = 0, math.huge
 	local function between(at: number, way: number, low: number, most: number)
@@ -772,7 +789,7 @@ local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 	local wide, deep = grid.Columns * CELL / 2, grid.Rows * CELL / 2
 	between(from.X, along.X, grid.Center.X - wide, grid.Center.X + wide)
 	between(from.Z, along.Z, grid.Center.Z - deep, grid.Center.Z + deep)
-	between(from.Y, along.Y, grid.Center.Y, high)
+	between(from.Y, along.Y, level, high)
 	if leave <= enter then
 		return nil
 	end
@@ -780,7 +797,7 @@ local function meetsSlope(id: GridId, from: Vector3, along: Vector3): number?
 		local at = from + along * far
 		local column = (at.X - grid.Center.X) / CELL + grid.Columns / 2 + 0.5
 		local row = (at.Z - grid.Center.Z) / CELL + grid.Rows / 2 + 0.5
-		return at.Y - grid.Center.Y - Grid.Rise(id, column, row)
+		return at.Y - level - Grid.Rise(id, column, row)
 	end
 	local count = math.clamp(math.ceil((leave - enter) * along.Magnitude / (CELL / 4)), 1, 400)
 	local before = enter
@@ -818,12 +835,12 @@ function CityMath.Hit(id: GridId, from: Vector3, along: Vector3, inside: boolean
 		end
 		local at = from + along * far
 		return Vector2.new((at.X - center.X) / CELL + grid.Columns / 2, (at.Y - center.Y) / CELL)
-	elseif grid.Kind == "Cavern" then
+	elseif Inside.IsStaged(id) then
 		if along.Y > -1e-3 then
 			return nil
 		end
 		-- A flat floor around the middle of its own ground
-		local far = -from.Y / along.Y
+		local far = (Grid.HighOf(id) * CELL - from.Y) / along.Y
 		local at = from + along * far
 		return if far > 0 then Vector2.new(at.X / CELL + grid.Columns / 2, at.Z / CELL + grid.Rows / 2) else nil
 	end
@@ -864,7 +881,7 @@ end
 function CityMath.Range(state: State, id: GridId, kind: string, plot: number, turn: number, range: number): { number }
 	local cells: { number } = {}
 	local steps: { [number]: number } = {}
-	for _, cell in Grid.Front(id, kind, plot, turn) do
+	for _, cell in Grid.Doors(id, kind, plot, turn) do
 		if Grid.Walkable(state, id, cell) then
 			steps[cell] = 0
 			table.insert(cells, cell)

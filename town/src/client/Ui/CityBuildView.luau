@@ -7,6 +7,7 @@ local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.Cit
 
 local CityBar = require(script.Parent.CityBar)
 local CityCheck = require(script.Parent.CityCheck)
+local CityFloorsView = require(script.Parent.CityFloorsView)
 local CityLayout = require(script.Parent.CityLayout)
 local CityPlanView = require(script.Parent.CityPlanView)
 local CityWords = require(script.Parent.CityWords)
@@ -104,9 +105,11 @@ export type Place = {
 	People: number, -- to open it
 	Alert: boolean, -- something there is broken or cut off
 	Wanted: boolean,
+	Floors: { CityFloorsView.Floor }?, -- of a cave, from above
 }
 
 export type Actions = CityPlanView.Actions & {
+	NewFloor: (grid: string) -> (), -- the key of a floor that isn't there yet
 	Done: () -> (),
 	Goods: () -> (),
 	Request: () -> (),
@@ -581,7 +584,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		end
 	end
 
-	-- What is unfolded over the view hides the key of the plans
+	local floorKeys = CityFloorsView.new(root, pages.Map, actions)
+
+	-- What is unfolded over the view hides the key of the plans, and those of the floors
 	local function coverPlans()
 		local over = nil
 		if layout and layout.City then
@@ -592,6 +597,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				else nil
 		end
 		planning.SetCovered(over)
+		floorKeys.SetCovered(
+			if layout and layout.City
+				then (if headerOpen then layout.HeaderOpen elseif mode ~= "Look" then layout.Panel else nil)
+				else nil
+		)
 	end
 
 	local function showPage()
@@ -1777,6 +1787,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			return
 		end
 		local where = CityLayout.Map(current)
+		-- Where caves have floors the map is the golem cut open
+		floorKeys.PlaceGolem(if current.Cut then where else nil)
+		for _, block in map do
+			block.Key.Root.Visible = not current.Cut
+		end
 		local edge = if where.H < 212 then 4 else 8
 		for id, at in CityLayout.Figure({ X = edge, Y = edge, W = where.W - edge * 2, H = where.H - edge * 2 }) do
 			local block = map[id]
@@ -1786,7 +1801,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		end
 	end
 
+	-- The floors of the cave that is shown, at the side of the view
+	view.SetFloors = floorKeys.SetFloors :: (list: { CityFloorsView.Floor }) -> ()
+
 	function view.SetPlaces(places: { Place }, current: string)
+		floorKeys.SetRooms(places)
 		for id, block in blocks do
 			block.BackgroundColor3 = STONE
 			block.BackgroundTransparency = 0
@@ -1995,6 +2014,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			H = new.Cards.H,
 		})
 		arrangeMap()
+		floorKeys.Apply(new.Floors)
+		coverPlans()
 		planning.Apply(new, newInput)
 		signature, holdKind, aboutSign, paintSign, reachSign = "", "", "", "", ""
 		arrangeTools()

@@ -44,6 +44,7 @@ export type Actions = {
 }
 
 local ROOMY = 360 -- pixels a whole line under the title needs
+local OTHER = 62 -- width of the key that leads over to the other sheet
 local NIGHT = Color3.fromRGB(36, 28, 24)
 local SKY, GROUND = Color3.fromRGB(233, 214, 178), Color3.fromRGB(122, 140, 84)
 local STONE, ROOF = Color3.fromRGB(184, 168, 138), Color3.fromRGB(125, 74, 60)
@@ -133,8 +134,16 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	end
 	local close = key("Close", "Close", actions.Close)
 	local back = key("Back", "Left", actions.Back)
-	local other = key("Other", "Expedition", actions.Other)
-	other.SetColor(Theme.Leaf)
+	local other = Kit.Key({
+		Name = "Other",
+		Icon = "Expedition",
+		IconSize = 18,
+		Text = "Trips",
+		TextSize = 13,
+		Stack = true,
+		Color = Theme.Leaf,
+		Parent = panel,
+	}, actions.Other)
 
 	-- The caravans
 	local home = Kit.Box({ Name = "Caravans", Size = UDim2.fromScale(1, 1), Parent = panel })
@@ -376,10 +385,10 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 		Layout.Place(panel, at.Panel)
 		Layout.Place(close.Root, at.Close)
 		Layout.Place(back.Root, at.Back)
-		Layout.Place(other.Root, at.Back)
+		Layout.Place(other.Root, { X = at.Back.X, Y = at.Back.Y, W = OTHER, H = at.Back.H })
 		back.Root.Visible = page == "Plan"
 		other.Root.Visible = page ~= "Plan" and hasOther
-		local shift = if page == "Plan" or hasOther then at.Back.W + 6 else 0
+		local shift = if page == "Plan" then at.Back.W + 6 elseif hasOther then OTHER + 6 else 0
 		for label, where in { [title] = at.Title, [sub] = at.Sub } :: { [TextLabel]: Layout.Rect } do
 			Layout.Place(label, { X = where.X + shift, Y = where.Y, W = where.W - shift, H = where.H })
 		end
