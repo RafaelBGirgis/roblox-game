@@ -428,6 +428,7 @@ local function key(name)
 	frames(2)
 end
 local CityMath = Loader.Require("src/client/Ui/CityMath.luau")
+local CityUiConfig = Loader.Require("src/shared/Config/CityUiConfig.luau")
 -- Where a cell is on the screen, by the camera the controllers have set
 local function pixel(id, cell)
 	local base = CityMath.Base(host, id, 4)
@@ -1848,22 +1849,62 @@ local function play()
 		press("KingdomBuild", `^/Panel/Map/{id}$`)
 		same(City.Grid(), id, "the little golem leads there")
 		frames(45)
-		-- Cells on the far side of a hill look narrow from the first view; turning it brings them round
-		local wrong, seen, least, leastOnHill = 0, 0, math.huge, math.huge
+		-- A cave is seen from the front, and every cell in view can be hit. An open district is a city seen aslant: a
+		-- hill hides the ground right behind it, and far cells are narrower than near ones. So there the cells around
+		-- the middle of the view count for the width, and what a hill hides must come round when the view is turned.
+		local deck = Grid.Of(id).Kind == "Deck"
+		local room = City.Layout().Free
+		local middle = Vector2.new(room.X + room.W / 2, room.Y + room.H / 2)
+		local wrong, seen, least, leastOnHill, hidden = 0, 0, math.huge, math.huge, {}
+		-- On terraces the next one down is much further from the eye: the one in the middle of the view counts
+		local terrace = 0
+		if deck then
+			local ray = camera:ScreenPointToRay(middle.X, middle.Y)
+			local base = CityMath.Base(host, id, 4)
+			local under = CityMath.Hit(
+				id,
+				base:PointToObjectSpace(ray.Origin) / 4,
+				base:VectorToObjectSpace(ray.Direction),
+				false
+			)
+			local cell = under and CityMath.CellAt(id, under)
+			check(cell ~= nil, `the middle of the view lies on {id}`)
+			terrace = if cell then Grid.Shelf(id, select(2, Grid.At(id, cell))) else 0
+		end
+		local function hitAt(cell)
+			local at = pixel(id, cell)
+			local ray = camera:ScreenPointToRay(at.X, at.Y)
+			local base = CityMath.Base(host, id, 4)
+			local from = base:PointToObjectSpace(ray.Origin) / 4
+			local hit = CityMath.Hit(id, from, base:VectorToObjectSpace(ray.Direction), false)
+			return if hit then CityMath.CellAt(id, hit) else nil
+		end
 		for cell = 1, Grid.Count(id) do
 			if inView(id, cell) then
 				seen += 1
 				local at = pixel(id, cell)
-				local ray = camera:ScreenPointToRay(at.X, at.Y)
-				local base = CityMath.Base(host, id, 4)
-				local from = base:PointToObjectSpace(ray.Origin) / 4
-				local hit = CityMath.Hit(id, from, base:VectorToObjectSpace(ray.Direction), false)
-				if hit == nil or CityMath.CellAt(id, hit) ~= cell then
-					wrong += 1
+				local hit = hitAt(cell)
+				if hit ~= cell then
+					local eye = CityMath.Base(host, id, 4):PointToObjectSpace(camera.CFrame.Position) / 4
+					local nearer = hit
+						and (Grid.Place(id, hit) - eye).Magnitude < (Grid.Place(id, cell) - eye).Magnitude
+					local behind = nearer and (Grid.OnHill(id, hit) or Grid.Place(id, hit).Y > Grid.Place(id, cell).Y)
+					-- Or the cell lies on the very rim of its hill as the eye sees it, and its middle is the last of it
+					if deck and (behind or Grid.OnHill(id, cell)) then
+						table.insert(hidden, cell)
+					else
+						wrong += 1
+					end
 				end
 				local column = Grid.At(id, cell)
-				if column > 1 then
+				local _, row = Grid.At(id, cell)
+				local near = not deck or ((at - middle).Magnitude < room.H * 0.3 and Grid.Shelf(id, row) == terrace)
+				if column > 1 and near then
 					local wide = (at - pixel(id, cell - 1)).Magnitude
+					if deck and row > 1 then
+						-- Turned, a cell is as wide as its longer side looks
+						wide = math.max(wide, (at - pixel(id, cell - Grid.Of(id).Columns)).Magnitude)
+					end
 					if Grid.OnHill(id, cell) or Grid.OnHill(id, cell - 1) then
 						leastOnHill = math.min(leastOnHill, wide)
 					else
@@ -1872,8 +1913,37 @@ local function play()
 				end
 			end
 		end
-		print(`  {id}: {seen} of {Grid.Count(id)} cells in view on a phone, {math.floor(least)} px wide at least`)
+		print(
+			`  {id}: {seen} of {Grid.Count(id)} cells in view on a phone, {math.floor(least)} px wide at least`
+				.. (if deck then ` around the middle, {#hidden} behind a hill` else "")
+		)
 		same(wrong, 0, `cells of {id} a finger would miss`)
+		if deck then
+			check(#hidden < seen * 0.2, `a hill hides few cells of {id}: {#hidden} of {seen}`)
+			-- Turned round, each of them can be hit
+			local turns = 0
+			for index = 1, #hidden, math.max(1, #hidden // 4) do
+				local cell, found = hidden[index], false
+				for _ = 1, 8 do
+					if hitAt(cell) == cell and inView(id, cell) then
+						found = true
+						break
+					end
+					key("E")
+					turns += 1
+					frames(25)
+					Camera.Show(CityMath.FromMiddle(id, cell))
+					frames(25)
+				end
+				check(found, `cell {cell} of {id} behind a hill comes round when the view is turned`)
+			end
+			if turns % 8 ~= 0 then
+				for _ = 1, 8 - turns % 8 do
+					key("E")
+				end
+				frames(40)
+			end
+		end
 		-- Every corner can be brought into view
 		local info = Grid.Of(id)
 		local corners = { { 1, 1 }, { info.Columns, 1 }, { 1, info.Rows }, { info.Columns, info.Rows } }
@@ -1882,7 +1952,12 @@ local function play()
 			for _ = 1, 12 do
 				local room = City.Layout().Free
 				local way = Vector2.new(room.X + room.W / 2, room.Y + room.H / 2) - pixel(id, cell)
-				Camera.Pan(way)
+				if deck then
+					-- Seen aslant, a far corner may lie behind the eye, where no finger points: the view is led there
+					Camera.Show(CityMath.FromMiddle(id, cell))
+				else
+					Camera.Pan(way)
+				end
 				frames(12)
 			end
 			check(
@@ -1894,11 +1969,39 @@ local function play()
 		check(least >= 24, `cells of {id} are big enough: {least}`)
 		check(leastOnHill >= 12, `cells on the hills of {id} are big enough to tap: {leastOnHill}`)
 	end
+	-- On open land Q and E turn the city view; the square brackets go from district to district everywhere
 	local start = City.Grid()
+	same(Grid.Of(start).Kind, "Deck", "the last district is an open one")
+	Camera.Orbit(10 - Camera.Yaw() % 45, 0) -- ten degrees past one of the eight headings
+	local yawBefore = Camera.Yaw()
+	local function turned()
+		return math.round((Camera.Yaw() - yawBefore) * 1000) / 1000
+	end
 	key("E")
-	check(City.Grid() ~= start, "E goes on")
+	same(City.Grid(), start, "E stays in an open district")
+	same(turned(), 35, "and turns the view to the next of the eight headings")
+	key("E")
+	same(turned(), 80, "E again turns it 45 degrees on")
 	key("Q")
-	same(City.Grid(), start, "Q goes back")
+	key("Q")
+	same(turned(), -10, "Q turns it back, and on the other way")
+	Camera.Orbit(100, 0)
+	key("N")
+	same(math.round(Camera.Yaw() - CityUiConfig.Orbit.North[start]) % 360, 0, "N turns it to north")
+	frames(40)
+	key("RightBracket")
+	check(City.Grid() ~= start, "] goes on")
+	key("LeftBracket")
+	same(City.Grid(), start, "[ goes back")
+	press("KingdomBuild", "^/Figure")
+	press("KingdomBuild", "^/Panel/Map/Chest$")
+	key("E")
+	check(City.Grid() ~= "Chest", "in a cave E goes on")
+	key("LeftBracket")
+	same(City.Grid(), "Chest", "and [ goes back")
+	press("KingdomBuild", "^/Figure")
+	press("KingdomBuild", `^/Panel/Map/{start}$`)
+	frames(30)
 
 	-- Building: choose, turn, tap where, tap again
 	press("KingdomBuild", "^/Figure")

@@ -68,10 +68,11 @@ local CityUiConfig = {
 		First = { LeftShoulder = -30, RightShoulder = 30, Back = 150, Crown = 30 } :: { [string]: number },
 		HouseCells = 3, -- a house, so many cells high,
 		HouseShare = 1 / 3, -- fills this much of the picture's height at street level
-		FirstPixels = 30, -- layout pixels for a cell in the middle of the view as it opens
+		FirstPixels = 32, -- layout pixels for a cell in the middle of the view as it opens
 		Around = 1.3, -- zoomed out: the district, and so much of what lies around it
 		Clear = 0.05, -- the eye stays this far above ground and roofs, and from the golem's stone
 		PullMost = 0.6, -- of the distance at street level: no nearer is the eye pulled in before the golem's stone
+		BrinkCells = 1, -- on either side of a terrace's brink the view sinks to the next one
 		Reach = 3, -- a finger on the sky or far beside the district counts as this many distances away at most
 		TwistFrom = 12, -- degrees two fingers must twist before the view turns with them
 		PinchApart = 24, -- layout pixels two fingers are apart at least to pinch or twist

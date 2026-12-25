@@ -1,6 +1,8 @@
 --!strict
 -- The camera. In play it is Roblox's own, set to a distance that suits the size of the body. While building it
 -- glides to a district, fits it into the free part of the screen, and turns and zooms by finger, mouse or stick.
+-- An open district (a deck) is a city view of its own: there Ui/CityCamera says where the camera stands and takes the
+-- fingers, and the calls below pass through to it.
 -- Whatever goes wrong, the camera is handed back.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,6 +21,7 @@ local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local ClearView = require(Ui.ClearView)
+local CityCamera = require(Ui.CityCamera)
 local CityMath = require(Ui.CityMath)
 local Feel = require(Ui.Feel)
 local Settings = require(Ui.Settings)
@@ -95,6 +98,7 @@ local function handBack()
 	glide = 1
 	heldUntil = os.clock() + UiConfig.WalkHoldSeconds
 	table.clear(touches)
+	CityCamera.Open(nil)
 	local camera = workspace.CurrentCamera
 	if camera then
 		if walkingFov then
@@ -227,9 +231,23 @@ local function stepDistrict(camera: Camera, dt: number)
 	local home = walkingFov or camera.FieldOfView
 	walkingFov = home
 	-- Narrow on open land as well: seen aslant with a wide view the far cells would be half the size of the near ones
-	local wanted = if cave then UiConfig.CaveFieldOfView else CityUiConfig.DeckFieldOfView
+	local wanted = if cave then UiConfig.CaveFieldOfView else CityCamera.FieldOfView
 	local fov = camera.FieldOfView + (wanted - camera.FieldOfView) * alpha
 	camera.FieldOfView = if math.abs(fov - wanted) < 0.05 then wanted else fov
+	if not cave then
+		-- The city view: turned, tilted and slid freely, in the axes of the body part that carries the deck
+		local goal, looksAt = CityCamera.Step(base, scale, dt)
+		if goal and looksAt then
+			local start = from
+			if start and glide < 1 then
+				glide = math.min(1, glide + dt / UiConfig.EnterSeconds)
+				goal = start:Lerp(goal, ease(glide))
+			end
+			camera.CFrame = goal
+			camera.Focus = CFrame.new(looksAt)
+		end
+		return
+	end
 	local center = freeCenter or viewport / 2
 	local free = if freeCenter then freeSize else viewport * 0.7
 	local goalOffset = center - viewport / 2
@@ -499,6 +517,7 @@ function CameraController.FocusDistrict(id: DistrictId?)
 			fitted.Id = nil
 			mouseDrag = nil
 			table.clear(touches)
+			CityCamera.Open(nil)
 		end
 		return
 	end
@@ -513,6 +532,7 @@ function CameraController.FocusDistrict(id: DistrictId?)
 	end
 	leaving = false
 	district = id
+	CityCamera.Open(id)
 	local view = CityUiConfig.Views[id]
 	aim = { Yaw = view.Yaw, Pitch = view.Pitch, Zoom = 1, Pan = Vector2.zero }
 	untouched = true
@@ -526,10 +546,14 @@ end
 function CameraController.SetFree(center: Vector2?, size: Vector2?)
 	freeCenter = center
 	freeSize = size or Vector2.zero
+	CityCamera.SetFree(center, size)
 end
 
 function CameraController.Orbit(yaw: number, pitch: number)
 	if district == nil then
+		return
+	elseif CityCamera.Active() then
+		CityCamera.Orbit(yaw, pitch)
 		return
 	end
 	local view = CityUiConfig.Views[district :: DistrictId]
@@ -545,6 +569,9 @@ function CameraController.Zoom(factor: number, at: Vector2?)
 	local id = district
 	if id == nil then
 		return
+	elseif CityCamera.Active() then
+		CityCamera.Zoom(factor, at)
+		return
 	end
 	local before = aim.Zoom
 	aim.Zoom = math.clamp(before * factor, UiConfig.CaveZoomMin, UiConfig.CaveZoomMax)
@@ -559,6 +586,9 @@ end
 
 -- Moves the view over the grid with a drag of so many pixels. Returns the pixels there was no more room for.
 function CameraController.Pan(delta: Vector2): Vector2
+	if CityCamera.Active() then
+		return CityCamera.Pan(delta)
+	end
 	local id, perPixel = district, unitsPerPixel * aim.Zoom
 	if id == nil or perPixel <= 0 then
 		return delta
@@ -572,7 +602,7 @@ end
 
 -- The angle the view is turned to, for keys that move a cursor over the ground.
 function CameraController.Yaw(): number
-	return aim.Yaw
+	return if CityCamera.Active() then CityCamera.Yaw() else aim.Yaw
 end
 
 -- Looks at a place in the world for a moment, then hands the camera back. Walking on ends it at once.
@@ -586,6 +616,10 @@ end
 
 -- Moves the view so that a place of the grid is well inside it: body units from its middle, as Aim.Pan.
 function CameraController.Show(place: Vector2)
+	if CityCamera.Active() then
+		CityCamera.Show(place)
+		return
+	end
 	local reach = seenHalf * aim.Zoom * UiConfig.CursorEdge
 	if untouched and aim.Zoom < 1 then
 		untouched = false -- the player looks closer now; a new layout must not throw the view back
@@ -603,6 +637,7 @@ end
 -- While digging one finger and the left mouse button paint. Two fingers and the right button still move the camera.
 function CameraController.SetPainting(on: boolean)
 	painting = on
+	CityCamera.SetPainting(on)
 	if on and mouseButton == Enum.UserInputType.MouseButton1 then
 		mouseDrag = nil
 	end
@@ -630,6 +665,9 @@ end
 local function onBegan(input: InputObject, processed: boolean)
 	if district == nil or processed then
 		return
+	elseif CityCamera.Active() then
+		CityCamera.Began(input, processed)
+		return
 	end
 	if input.UserInputType == Enum.UserInputType.Touch then
 		touches[input] = flat(input)
@@ -645,6 +683,9 @@ end
 
 local function onChanged(input: InputObject, processed: boolean)
 	if district == nil then
+		return
+	elseif CityCamera.Active() then
+		CityCamera.Changed(input, processed)
 		return
 	end
 	if input.UserInputType == Enum.UserInputType.Touch then
@@ -692,6 +733,7 @@ local function onChanged(input: InputObject, processed: boolean)
 end
 
 local function onEnded(input: InputObject)
+	CityCamera.Ended(input)
 	touches[input] = nil
 	if input.UserInputType == mouseButton then
 		mouseDrag, mouseButton = nil, nil
@@ -719,6 +761,7 @@ function CameraController:Start()
 	UserInputService.WindowFocusReleased:Connect(function()
 		mouseDrag = nil
 		table.clear(touches)
+		CityCamera.Dropped()
 	end)
 	if townStore then
 		townStore.Event:Connect(function(townId: number, event: KingdomTypes.KingdomEvent)

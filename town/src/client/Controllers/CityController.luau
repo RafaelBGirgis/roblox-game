@@ -194,6 +194,7 @@ end
 
 -- Luau holds 200 names in one file; what is pressed and what is drawn are kept together
 local Act, Draw = {}, {}
+Act.eye = require(Ui.CityCamera) -- the city view's camera, for what CameraController's calls don't say
 
 -- City planning (KINGDOM.md): what is planned, moved and undone is kept by Ui/CityPlans, what a place is worth and how
 -- the buildings do by Ui/CityCheck. Here is only what the screen is at.
@@ -250,6 +251,7 @@ Act.see = {
 	Reach = nil :: string?, -- "Reaches 8 homes, 5 of them new."
 	Services = nil :: { CityCheck.Service }?,
 	Lit = {} :: { Building }, -- homes the service in hand would reach
+	EdgeSince = nil :: number?, -- since when the mouse has rested at the edge of the screen
 }
 
 -- The kingdom ahead of the server -----------------------------------------------------------------
@@ -1726,6 +1728,7 @@ local function setFree(anew: boolean)
 	end
 	hair = if anew then 0.02 - hair else hair
 	local free = current.Free
+	Act.eye.SetScale(mount.Scale)
 	controllers.CameraController.SetFree(
 		mount.ToScreen(Vector2.new(free.X + free.W / 2, free.Y + free.H / 2)) + GuiService:GetGuiInset(),
 		Vector2.new(free.W + hair, free.H) * mount.Scale
@@ -1737,6 +1740,10 @@ end
 function Act.comeNear(cell: number)
 	local current, camera, eye = layout, workspace.CurrentCamera, controllers.CameraController
 	if current == nil or camera == nil then
+		return
+	elseif not isCave(grid) then
+		-- The city view opens aslant over that cell (Ui/CityOrbit)
+		Act.eye.LookAt(cell)
 		return
 	end
 	local free, cave = current.Free, isCave(grid)
@@ -1786,7 +1793,18 @@ function Act.seeWhole()
 	if state == nil or current == nil or not measure() then
 		return
 	end
-	if whole then
+	if not isCave(grid) then
+		-- The city view zooms out by itself, and comes back to where it was
+		if Act.eye.IsWhole() then
+			Act.eye.LookAt(lookedAt or CityMath.Home(state, grid))
+		else
+			local seen =
+				pointOn(Vector2.new(current.Free.X + current.Free.W / 2, current.Free.Y + current.Free.H / 2), false)
+			lookedAt = if seen then CityMath.CellAt(grid, seen) else nil
+			Act.eye.Whole()
+		end
+		return
+	elseif whole then
 		lookAt(lookedAt or CityMath.Home(state, grid))
 		return
 	end
@@ -1802,7 +1820,7 @@ end
 -- Zoomed out as far as the near view goes, the whole grid comes into view.
 function Act.leadOver(time: number)
 	local current, camera = layout, workspace.CurrentCamera
-	if whole or current == nil or camera == nil or base == nil or time < settledAt then
+	if whole or current == nil or camera == nil or base == nil or time < settledAt or not isCave(grid) then
 		return
 	end
 	local free = current.Free
@@ -1858,6 +1876,14 @@ function setGrid(id: GridId)
 		lookAt(CityMath.Home(state, id))
 	end
 	refresh()
+end
+
+function Act.turnView(direction: number)
+	if isCave(grid) then
+		Act.stepGrid(direction)
+	else
+		Act.eye.Eighth(direction)
+	end
 end
 
 function Act.stepGrid(direction: number)
@@ -2245,6 +2271,23 @@ end
 local pointAt: (point: Vector2) -> ()
 local moveCursor: (direction: Vector2) -> ()
 
+-- With a thing or a brush in hand, a mouse that rests at the edge of the screen slides the city view along.
+function Act.edgeWay(time: number): Vector2
+	local at = hover
+	if at == nil or isCave(grid) or Screen.Input() ~= "Keys" or (held == nil and tool == "Place") or pointer then
+		Act.see.EdgeSince = nil
+		return Vector2.zero
+	end
+	local way = CityMath.EdgeWay(at, { X = 0, Y = 0, W = canvas.W, H = canvas.H }, CityUiConfig.EdgePixels)
+	if way == Vector2.zero then
+		Act.see.EdgeSince = nil
+		return way
+	end
+	local since: number = Act.see.EdgeSince or time
+	Act.see.EdgeSince = since
+	return if time - since > CityUiConfig.Orbit.EdgeSeconds then way else Vector2.zero
+end
+
 -- Keys, and a finger that paints at the edge of the picture, move the view along.
 function Act.moveView(time: number, dt: number)
 	local eye, current = controllers.CameraController, layout
@@ -2268,6 +2311,7 @@ function Act.moveView(time: number, dt: number)
 			end
 		end
 	end
+	way += Act.edgeWay(time)
 	if way ~= Vector2.zero then
 		eye.Pan(way * -CityUiConfig.PanSpeed * mount.Scale * dt)
 		hoverUntil = time + 0.8 -- it glides on a little
@@ -2858,11 +2902,28 @@ local ACTIONS: { [Enum.KeyCode]: () -> () } = {
 	[Enum.KeyCode.Space] = Act.accept,
 	[Enum.KeyCode.ButtonB] = Act.back,
 	[Enum.KeyCode.Backspace] = Act.back,
+	-- Q and E turn the city view by an eighth; in a cave, which is not turned, they still lead to the next district,
+	-- as the square brackets do everywhere
 	[Enum.KeyCode.Q] = function()
-		Act.stepGrid(-1)
+		Act.turnView(-1)
 	end,
 	[Enum.KeyCode.E] = function()
+		Act.turnView(1)
+	end,
+	[Enum.KeyCode.LeftBracket] = function()
+		Act.stepGrid(-1)
+	end,
+	[Enum.KeyCode.RightBracket] = function()
 		Act.stepGrid(1)
+	end,
+	[Enum.KeyCode.N] = function()
+		Act.eye.FaceNorth()
+	end,
+	[Enum.KeyCode.Equals] = function()
+		controllers.CameraController.Zoom(CityUiConfig.Orbit.KeyZoom)
+	end,
+	[Enum.KeyCode.Minus] = function()
+		controllers.CameraController.Zoom(1 / CityUiConfig.Orbit.KeyZoom)
 	end,
 	[Enum.KeyCode.ButtonL1] = function()
 		Act.stepGrid(-1)
@@ -3223,7 +3284,9 @@ local function onChanged(input: InputObject, processed: boolean)
 	elseif rightAt and input.UserInputType == Enum.UserInputType.MouseMovement then
 		-- Over the land as far as it goes, then around it
 		local point = Vector2.new(input.Position.X, input.Position.Y)
-		local rest = controllers.CameraController.Pan(point - rightAt) * UiConfig.OrbitDegreesPerPixel
+		-- The city view turns and tilts with the right button; a cave slides first
+		local rest = (if isCave(grid) then controllers.CameraController.Pan(point - rightAt) else point - rightAt)
+			* UiConfig.OrbitDegreesPerPixel
 		controllers.CameraController.Orbit(rest.X, rest.Y)
 		rightAt = point
 		hover, hoverUntil = nil, 0

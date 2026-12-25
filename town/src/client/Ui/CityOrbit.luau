@@ -74,12 +74,31 @@ function CityOrbit.Ground(id: GridId, x: number, z: number): number
 	return grid.Center.Y - drop + Grid.Rise(id, column + 0.5, row + 0.5)
 end
 
+-- How far below the first terrace the camera looks when the view is `z` along the deck. Each terrace is looked at on
+-- its own ground; over a brink the view sinks or climbs within a few cells (smoothly, so nothing jumps).
+local function sunk(id: GridId, z: number): number
+	local grid = GridConfig.Grids[id]
+	local shelf = grid.Shelf
+	if shelf == nil then
+		return 0
+	end
+	local along = z - grid.Center.Z + grid.Rows * CELL / 2
+	local long, reach = shelf.Rows * CELL + shelf.Out, RULES.BrinkCells * CELL
+	local level = 0
+	for brink = 1, math.ceil(grid.Rows / shelf.Rows) - 1 do
+		local share = math.clamp((along - (brink * long - shelf.Out / 2 - reach)) / (reach * 2), 0, 1)
+		level += share * share * (3 - 2 * share)
+	end
+	return shelf.Drop * level
+end
+
 -- The place the camera looks at when the view has slid `pan` from the middle of the grid: on the level ground, under
 -- the hills. A camera that climbed every hill would rise and sink as it slides, and seen from low down the land would
--- run away under the finger. On terraces it glides from one to the next near a brink (CityMath.Rise).
+-- run away under the finger.
 function CityOrbit.Target(id: GridId, pan: Vector2): Vector3
 	local middle = CityMath.Middle(id)
-	return Vector3.new(middle.X + pan.X, middle.Y + CityMath.Rise(id, pan.Y), middle.Z + pan.Y)
+	local z = middle.Z + pan.Y
+	return Vector3.new(middle.X + pan.X, GridConfig.Grids[id].Center.Y - sunk(id, z), z)
 end
 
 -- Limits -------------------------------------------------------------------------------------------------------------
@@ -522,6 +541,16 @@ function CityOrbit.Show(orbit: Orbit, place: Vector2, share: number)
 	)
 	if (wanted - seen).Magnitude > 0.5 then
 		bring(orbit, there, wanted, level(orbit, wanted - seen))
+		local now = CityOrbit.Pixel(orbit, CityOrbit.Frame(orbit, goal), there)
+		if
+			now == nil
+			or math.abs(now.X - screen.Center.X) > reach.X + 2
+			or math.abs(now.Y - screen.Center.Y) > reach.Y + 2
+		then
+			-- A terrace's brink lay in the way: then the place itself is looked at
+			goal.Pan = place
+			limit(orbit)
+		end
 	end
 end
 
