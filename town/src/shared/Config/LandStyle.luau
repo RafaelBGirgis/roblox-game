@@ -202,7 +202,7 @@ local LandStyle = {
 	DoorShut = 6,
 	DoorSeconds = 1,
 	ScaleSeconds = 0.45, -- while the golem grows, his town and its people are fitted to him at most this often
-	ResizeSeconds = 0.002, -- of a frame, for moving the houses after that and then sizing their parts
+	ResizeSeconds = 0.002, -- of a frame, for that: whole grids with their houses, at least one, and then the sizes of the houses' parts
 	RedrawSeconds = 0.1, -- land being painted is drawn at most this often
 }
 

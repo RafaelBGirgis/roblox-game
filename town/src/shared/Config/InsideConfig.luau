@@ -125,9 +125,9 @@ local Heroes: { [string]: Hero } = {
 
 return table.freeze({
 	-- The whole of the hero's game. While this is false, going inside is the camera on the golem's chest as before and
-	-- nothing of what follows is used. Switched on after a run in Studio. It belongs together with GridConfig.Caverns:
+	-- nothing of what follows is used. It belongs together with GridConfig.Caverns:
 	-- the hero's game runs only while both are on. Ask Inside.On(), never this line.
-	Enabled = false,
+	Enabled = true,
 
 	Cell = CELL,
 	Scale = SCALE,

@@ -6,14 +6,14 @@ that. So the six caves become **caverns**: wide floors seen from above, like the
 dug away. HERO.md says who walks there; INNER.md says what lies in the rock. Where this file differs from the "space"
 part of HERO.md, this file counts.
 
-Built **beside** the present caves. `GridConfig.Caverns` (false) switches the six cave grids over. With it off nothing
-changes and every test passes as before. It is switched on only when rules, drawing, hero and planning all work.
+Built **beside** the old caves. `GridConfig.Caverns` switches the six cave grids over. It is on in the game since
+2026-12-25, together with `InsideConfig.Enabled`, after a run in Studio. The tests cover both sides.
 
 ## Running with the switch on
 
-The switch is one line in `Config/GridConfig.luau`: `local CAVERNS = false`. GridConfig is frozen and read when it is
-required, so nothing can flip it while the game runs; the tests and previews read that line as `true` instead, without
-a change to the file:
+The switch is one line in `Config/GridConfig.luau`: `local CAVERNS = true`. GridConfig is frozen and read when it is
+required, so nothing can flip it while the game runs. The tests and previews read that line as they need it, off unless
+they say otherwise, without a change to the file:
 
 - Unit tests (`luau`): a test file with the line `-- CAVERNS: on` among its first ten runs with the switch on
   (`tests/cavern_test.luau`, `python3 tests/run.py cavern`); with `-- CAVERNS: both` it runs twice, the second time as
@@ -21,7 +21,6 @@ a change to the file:
   that draw caves by hand then fail, as they must).
 - Runs and previews with `lune` (`tests/roblox_loader.luau`): `TOWN_CAVERNS=1 lune run tests/preview/...`, or
   `Loader.Caverns(true)` before the first `Loader.Require`.
-- In Studio: set the line to `true` in your own working copy. Do not commit that until everything works.
 
 Code asks `GridConfig.Caverns` (the switch), `Grid.Shape(id).Cavern` (this grid) and `Grid.Shape(id).Deck` (seen from
 above: decks and caverns).

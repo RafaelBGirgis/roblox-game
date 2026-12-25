@@ -117,7 +117,7 @@ type Town = {
 	MarksAt: number, -- when the chalk was looked at last
 	ScaledAt: number, -- when it was last fitted to the body's size
 	Resize: boolean, -- houses still have the size from before
-	Moves: { number }, -- houses that still stand where they stood before the golem grew; the last one goes first
+	Fits: { GridId }, -- grids that still have the size and the houses' places from before the golem grew
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
 	Tinted: Tinted?,
@@ -1612,10 +1612,10 @@ local function intact(town: Town): boolean
 	return true
 end
 
-local function rescale(town: Town)
-	town.Scale = Body.Scale(town.Host)
-	town.ScaledAt = clock()
-	for id, land in town.Lands do
+-- One grid at the body's new size: its land and the places of its houses in the same frame, or they would sink into it
+local function fit(town: Town, id: GridId)
+	local land = town.Lands[id]
+	if land then
 		Kit.SetScale(land.Handle, town.Scale)
 		if isMouth(town.Host, id) then
 			ChestMouth.Light(land.Handle, town.Scale)
@@ -1625,19 +1625,22 @@ local function rescale(town: Town)
 			land.FloodLook = nil
 		end
 	end
-	-- Those still waiting from the last time go first
-	local waiting: { [number]: boolean } = {}
-	for _, id in town.Moves do
-		waiting[id] = true
-	end
-	local moves: { number } = {}
-	for id, placed in town.Placed do
-		if not placed.Away and not waiting[id] then -- the others when they come back
-			table.insert(moves, id)
+	for _, placed in town.Placed do
+		if placed.Grid == id and not placed.Away then
+			settle(town, placed, false, true) -- the others when they come back
 		end
 	end
-	table.move(town.Moves, 1, #town.Moves, #moves + 1, moves)
-	town.Moves = moves
+end
+
+local function rescale(town: Town)
+	town.Scale = Body.Scale(town.Host)
+	town.ScaledAt = clock()
+	-- Those still waiting from the last time go first, the others in turn
+	for _, id in ORDER do
+		if not table.find(town.Fits, id) then
+			table.insert(town.Fits, id)
+		end
+	end
 	town.Resize = true
 	for id in town.Marked do
 		dropMarks(town, id)
@@ -1649,19 +1652,14 @@ local function rescale(town: Town)
 	town.Relight, town.Dirty = true, true
 end
 
--- After rescale: the places of the houses, then their parts, a few houses per frame. With thousands of parts on the golem
--- each joint takes long. One step of growing is small, so a house that waits a few frames for its place doesn't show.
+-- After rescale: grid by grid its land with its houses, then the parts of the houses, a few houses per frame. With
+-- thousands of parts on the golem each joint takes long.
 local function resize(town: Town)
 	local began = os.clock()
-	local moves = town.Moves
-	while #moves > 0 do
+	while #town.Fits > 0 do
+		fit(town, table.remove(town.Fits, 1) :: GridId)
 		if os.clock() - began > LandStyle.ResizeSeconds then
 			return
-		end
-		local id = table.remove(moves) :: number
-		local placed = town.Placed[id]
-		if placed and not placed.Away then
-			settle(town, placed, false, true)
 		end
 	end
 	for id, placed in town.Placed do
@@ -1840,7 +1838,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			MarksAt = 0,
 			ScaledAt = 0,
 			Resize = false,
-			Moves = {},
+			Fits = {},
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
