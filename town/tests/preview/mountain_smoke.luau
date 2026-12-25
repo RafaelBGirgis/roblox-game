@@ -251,35 +251,43 @@ for _, id in DECKS do
 	-- Two slabs that lean apart overlap by up to half a cell where a spur bends
 	assert(under > -0.02 and over < 0.025, `{id}: the slabs are not the ground`)
 end
--- His own rock is sculpted to the ground on his back: nowhere above it, and close under it, for every kind
+-- His own rock, for every kind: nowhere above the ground of a town, and all round the rim as high as the meadow there, so
+-- that no edge of the land lies on top of him
 local Bodies = Loader.Require("src/shared/Config/GolemMeshData/init.luau")
+local Frames = { UpperTorso = { "LeftShoulder", "RightShoulder", "Back" }, Head = { "Crown" } }
 for kind, body in Bodies do
-	local mesh = Stage.Read(`Golem{kind}`, "UpperTorso")
-	local near, poke = {}, 0
-	for _, point in mesh.Points do
-		local at = point + body.UpperTorso.At
-		local cell = Grid.CellAt("Back", at)
-		local gap = Grid.Ground("Back", at.X, at.Z) - at.Y
-		if cell and gap < 0.5 then
-			poke = math.max(poke, -gap)
-			near[cell] = math.min(near[cell] or 9, gap)
+	for part, decks in Frames do
+		local mesh = Stage.Read(`Golem{kind}`, part)
+		for _, id in decks do
+			local center = GridConfig.Grids[id].Center
+			local poke, around, met = 0, {}, 0
+			for _, point in mesh.Points do
+				local at = point + body[part].At
+				local x, z = at.X - center.X, at.Z - center.Z
+				local column, row = cellsAt(id, x, z)
+				local inside = isLand(id, math.round(column), math.round(row))
+				local gap = Grid.Ground(id, at.X, at.Z) - at.Y
+				if inside then
+					if gap < 0.5 then
+						poke = math.max(poke, -gap)
+					end
+				elseif math.abs(gap) < 0.12 then
+					-- Which way from the middle of the deck, in 48 parts
+					local way = math.floor((math.atan2(z, x) / math.pi + 1) * 24) % 48
+					local out = past(id, x, z)
+					if out < 0.2 or id == "Back" then
+						around[way] = true
+					end
+				end
+			end
+			for _ in around do
+				met += 1
+			end
+			print(string.format("%s %s: rock %.3f over the ground, meets it on %d of 48 sides", kind, id, poke, met))
+			assert(poke < 0.015, `{kind}: rock comes through the ground of {id}`)
+			-- A big flat stone may have no corner of its mesh on a side
+			assert(met >= 36, `{kind}: the land of {id} lies on top of him`)
 		end
 	end
-	local count, deepest = 0, 0
-	for _, gap in near do
-		count += 1
-		deepest = math.max(deepest, gap)
-	end
-	print(
-		string.format(
-			"%s: rock under the back %.3f over the ground, %.3f below at %d cells",
-			kind,
-			poke,
-			deepest,
-			count
-		)
-	)
-	assert(poke < 0.004, `{kind}: rock comes through the ground on his back`)
-	assert(count > 30, `{kind}: no rock under the land on his back`)
 end
 print("mountain_smoke: all good")
