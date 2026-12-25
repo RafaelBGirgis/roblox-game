@@ -229,8 +229,8 @@ local function inBody(id: GridId, eye: Vector3): boolean
 	return false
 end
 
--- Whether the eye is in the ground of the grid, or in a roof.
-local function inGround(orbit: Orbit, eye: Vector3): boolean
+-- Whether the eye is in the ground of the grid, or in a roof; `bare`: roofs don't count.
+local function inGround(orbit: Orbit, eye: Vector3, bare: boolean?): boolean
 	local id = orbit.Id
 	local grid = GridConfig.Grids[id]
 	local column, row = cellsAt(id, eye.X, eye.Z)
@@ -239,7 +239,7 @@ local function inGround(orbit: Orbit, eye: Vector3): boolean
 	end
 	local floor = CityOrbit.Ground(id, eye.X, eye.Z)
 	local roof = orbit.Roof
-	if roof then
+	if roof and not bare then
 		floor += math.max(0, roof(eye.X, eye.Z))
 	end
 	return eye.Y < floor + RULES.Clear
@@ -355,10 +355,10 @@ function CityOrbit.Frame(orbit: Orbit, aim: Aim?): CFrame
 	if aim == nil and eased then
 		pitch, distance = math.min(at.Pitch + eased.Lift, RULES.PitchOver), at.Distance * eased.Pull
 		local function ground(place: Vector3): boolean
-			return inGround(orbit, place)
+			return inGround(orbit, place, true)
 		end
 		if ground(target + away(at.Yaw, pitch) * distance) then
-			-- On its way round the golem's stone it still stays over the roofs
+			-- On its way it still stays over the land. Roofs begin all at once: over those it glides, or the view would leap
 			pitch = lowestFree(target, at.Yaw, pitch, distance, ground)
 		end
 	else
