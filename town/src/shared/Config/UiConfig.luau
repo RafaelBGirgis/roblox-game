@@ -97,6 +97,9 @@ local UiConfig = {
 	ShakeStuds = 0.045,
 	ShakeSeconds = 0.45,
 	ShakeFrequency = 24,
+	-- The camera's push for big moments: studs per unit of BodyScale at strength 1
+	KickStuds = 0.7,
+	KickSeconds = 0.5,
 
 	-- HUD
 	RateSmoothing = 0.35, -- 0..1, how fast the "+1.2/s" follows new numbers

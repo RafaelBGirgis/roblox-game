@@ -14,13 +14,11 @@ local Body = require(Shared.Body)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
 local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
-local KingdomTypes = require(Shared.KingdomTypes)
 local UiConfig = require(Shared.Config.UiConfig)
 
 local Ui = script.Parent.Parent:WaitForChild("Ui")
 local ClearView = require(Ui.ClearView)
 local CityMath = require(Ui.CityMath)
-local Feel = require(Ui.Feel)
 local Settings = require(Ui.Settings)
 local ViewMath = require(Ui.ViewMath)
 
@@ -59,6 +57,7 @@ local walkingFov: number? = nil -- Roblox's own field of view, while it is chang
 local leaving = false
 
 local shakeStrength, shakeUntil = 0, 0
+local kickStrength, kickedAt = 0, -math.huge
 local touches: { [InputObject]: Vector2 } = {}
 local mouseDrag: Vector2? = nil
 local mouseButton: Enum.UserInputType? = nil
@@ -350,6 +349,18 @@ local function stepShake(camera: Camera)
 	camera.CFrame *= CFrame.new(math.noise(time, 0.5) * 2 * size, math.noise(0.5, time) * 2 * size, 0)
 end
 
+-- A push towards what happened that springs back
+local function stepKick(camera: Camera)
+	local share = (os.clock() - kickedAt) / UiConfig.KickSeconds
+	if share >= 1 then
+		return
+	end
+	local character = player.Character
+	local scale = if character then Body.Scale(character) else 1
+	local push = if share < 0.2 then share / 0.2 else ((1 - share) / 0.8) ^ 2
+	camera.CFrame *= CFrame.new(0, 0, -UiConfig.KickStuds * scale * kickStrength * push)
+end
+
 -- After a teleport the camera would still look the old way, on Battle Isle often out to sea. It gets behind the body.
 -- Roblox's camera reads its own direction back every frame, so once is enough.
 local function stepArrival(camera: Camera)
@@ -487,6 +498,7 @@ local function step(dt: number)
 	stepArrival(camera)
 	stepWalking(camera, dt)
 	stepShake(camera)
+	stepKick(camera)
 end
 
 -- Glides to a district; nil gives the camera back.
@@ -618,8 +630,19 @@ function CameraController.Shake(strength: number)
 	if not Settings.Get("Shake") or GuiService.ReducedMotionEnabled then
 		return
 	end
-	shakeStrength = math.clamp(strength, 0, 1)
-	shakeUntil = os.clock() + UiConfig.ShakeSeconds
+	-- A step must not end the shake of a landing
+	local left = math.max(0, (shakeUntil - os.clock()) / UiConfig.ShakeSeconds)
+	if strength >= shakeStrength * left * left then
+		shakeStrength = math.clamp(strength, 0, 1)
+		shakeUntil = os.clock() + UiConfig.ShakeSeconds
+	end
+end
+
+-- A short push forward, 0..1, for something big.
+function CameraController.Kick(strength: number)
+	if Settings.Get("Shake") and not GuiService.ReducedMotionEnabled then
+		kickStrength, kickedAt = math.clamp(strength, 0, 1), os.clock()
+	end
 end
 
 -- Input ------------------------------------------------------------------------------------------
@@ -726,14 +749,6 @@ function CameraController:Start()
 		mouseDrag = nil
 		table.clear(touches)
 	end)
-	if townStore then
-		townStore.Event:Connect(function(townId: number, event: KingdomTypes.KingdomEvent)
-			if townId == player.UserId and event.Kind == "Quake" then
-				CameraController.Shake(event.Amount or 0.5)
-				Feel.Buzz("Quake")
-			end
-		end)
-	end
 	player.CharacterAdded:Connect(onCharacter)
 	player.CharacterRemoving:Connect(handBack)
 	if player.Character then

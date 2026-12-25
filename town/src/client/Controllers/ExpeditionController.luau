@@ -279,7 +279,9 @@ end
 local function unpack(id: number)
 	busy[id] = os.clock() + ANSWER_SECONDS
 	Remotes.FireServer("Unpack", id)
-	Feel.Buzz("Place")
+	if controllers.JuiceController then
+		controllers.JuiceController.Play("Collect")
+	end
 	refresh()
 end
 

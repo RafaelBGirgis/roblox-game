@@ -108,6 +108,7 @@ type Town = {
 	Dug: Dug?,
 	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
+	Pops: { [number]: number }, -- buildings that spring into place, and since when
 	Spots: { [GridId]: string }, -- which buildings stand on a grid, for the look of its land; nil: read again
 	Taken: { [GridId]: { [number]: string } },
 	Stands: { [GridId]: { Land.Stand } }, -- goes with Spots
@@ -746,14 +747,16 @@ end
 
 -- Puts a building where it belongs, at the body's present size. Its parts are out of the world or hang on welds already:
 -- setting the CFrame of a part that is welded to the golem would move the golem.
-local function settle(town: Town, placed: Placed, fresh: boolean)
+local function settle(town: Town, placed: Placed, fresh: boolean, swell: number?)
 	local carrier, limb = carrierOf(town.Host, placed.Grid)
 	if carrier == nil then
 		return
 	end
-	local factor = town.Scale / placed.BuiltAt
-	if placed.Shown ~= town.Scale then
-		placed.Shown = town.Scale
+	local shown = town.Scale * (swell or 1)
+	local factor = shown / placed.BuiltAt
+	if placed.Shown ~= shown then
+		local change = shown / placed.Shown
+		placed.Shown = shown
 		for _, bit in placed.Bits do
 			bit.Part.Size = bit.Size * factor
 			if bit.Weld then
@@ -761,7 +764,7 @@ local function settle(town: Town, placed: Placed, fresh: boolean)
 			end
 		end
 		for _, mover in placed.Movers do
-			mover.C0 = scaled(mover.C0, factor)
+			mover.C0 = scaled(mover.C0, change)
 		end
 	end
 	local at = scaled(placeOf(placed.Grid, placed.Plot, placed.Turn, limb), town.Scale) * placed.Tilt
@@ -1270,6 +1273,23 @@ local function moveBits(town: Town, now: number, dt: number)
 	end
 end
 
+-- Buildings that were just finished or raised spring into place, as rubber would. Uses up its budget like other drawing.
+local function popBuildings(town: Town, now: number)
+	for id, since in town.Pops do
+		local placed = town.Placed[id]
+		local age = now - since
+		if placed == nil or placed.Away or age >= StyleConfig.Pop.Seconds then
+			town.Pops[id] = nil
+			if placed and not placed.Away then
+				settle(town, placed, false)
+			end
+			continue
+		end
+		local wave = math.exp(-StyleConfig.Pop.Calms * age) * math.cos(StyleConfig.Pop.Speed * age)
+		settle(town, placed, false, 1 - StyleConfig.Pop.Size * wave)
+	end
+end
+
 -- Seeing -------------------------------------------------------------------------------------------------------------
 
 local function show(town: Town, id: GridId, seen: boolean)
@@ -1496,6 +1516,9 @@ function CityRenderer.Step(dt: number)
 				town.Remove = false
 				gatherMovers(town)
 			end
+			if next(town.Pops) then
+				popBuildings(town, now)
+			end
 			moveBits(town, now, dt)
 			for id, land in town.Lands do
 				local view = land.View
@@ -1566,6 +1589,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Remark = true,
 			DiggingAt = clock(),
 			Placed = {},
+			Pops = {},
 			Spots = {},
 			Taken = {},
 			Stands = {},
@@ -1752,6 +1776,22 @@ function CityRenderer.BuildingModel(townId: number, id: number): Model?
 	local town = towns[townId]
 	local placed = if town then town.Placed[id] else nil
 	return if placed and town.Seen[placed.Grid] then placed.Model else nil
+end
+
+-- Lets a building spring into place.
+function CityRenderer.Pop(townId: number, id: number)
+	local town = towns[townId]
+	local placed = if town then town.Placed[id] else nil
+	if town == nil or placed == nil or placed.Away or #placed.Bits > StyleConfig.Pop.MostParts then
+		return
+	end
+	local count = 0
+	for _ in town.Pops do
+		count += 1
+	end
+	if count < StyleConfig.Pop.Most then
+		town.Pops[id] = clock()
+	end
 end
 
 -- Where a cell's floor is in the world now, looking out of the cave or to the golem's front.
