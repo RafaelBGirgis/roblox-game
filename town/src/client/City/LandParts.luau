@@ -109,8 +109,22 @@ end
 function LandParts.Plan(handle: Kit.Handle, sketch: Kit.Sketch): Change
 	local root = handle.Root
 	local old: { [string]: Kit.Item } = {}
+	local spare: { [string]: { Kit.Item } } = {}
+	local function free(item: Kit.Item)
+		local list = spare[item.Spec.Shape] or {}
+		spare[item.Spec.Shape] = list
+		table.insert(list, item)
+	end
 	for _, item in handle.Items do
-		old[item.Spec.Key or ""] = item
+		local key = item.Spec.Key or ""
+		if old[key] and item ~= root then
+			free(item) -- the last change was given up halfway: this one was to become something else
+		else
+			if old[key] then
+				free(old[key])
+			end
+			old[key] = item
+		end
 	end
 	local items: { Kit.Item } = { root }
 	local new: { Kit.Spec } = {}
@@ -131,11 +145,8 @@ function LandParts.Plan(handle: Kit.Handle, sketch: Kit.Sketch): Change
 		end
 	end
 	old[root.Spec.Key or ""] = nil
-	local spare: { [string]: { Kit.Item } } = {}
 	for _, item in old do
-		local list = spare[item.Spec.Shape] or {}
-		spare[item.Spec.Shape] = list
-		table.insert(list, item)
+		free(item)
 	end
 	local made: { Step } = {}
 	for _, spec in new do

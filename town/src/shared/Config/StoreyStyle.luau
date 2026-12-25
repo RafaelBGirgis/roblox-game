@@ -78,7 +78,7 @@ return table.freeze({
 	-- changes, so nothing has to be put back.
 	Shade = table.freeze({
 		Color = rgb(13, 12, 19),
-		Clear = 0.42,
+		Clear = 0.56,
 		Under = 0.75, -- below the floor
 		Around = 14, -- cells further than the grid on each side
 		Thick = 0.02,

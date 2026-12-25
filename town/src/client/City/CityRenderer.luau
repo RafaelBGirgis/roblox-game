@@ -513,6 +513,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Id = id,
 		Cells = cellsOf(town, id),
 		Rock = rockOf(town, id),
+		Ceiling = if CavernLand.Is(id) then CavernLand.Ceiling() else nil,
 		Found = if land and type(land.Found) == "string" then land.Found else "",
 		Golem = state.Golem,
 		Sculpted = sculpted(town),
@@ -524,7 +525,7 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 		Meshed = Mountain.Meshed(),
 	}
 	return view,
-		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}`
+		`{view.Golem}|{view.Cells}|{view.Found}|{spots}|{view.Paved}|{view.Sculpted}|{view.Meshed}|{InnerLand.Sign(view)}|{view.Rock or ""}|{view.Ceiling}`
 end
 
 -- Starts to think up the picture of a grid. What it shares with the last one is taken over.
@@ -650,6 +651,11 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 			end
 		end
 		return true
+	end
+	if land and land.Change and level < land.Level then
+		-- What is being made is dearer than what is wanted by now. There may never be room for the rest of it.
+		land.Change = nil
+		land.Level = -1
 	end
 	if not change() then
 		return false
@@ -1846,6 +1852,7 @@ end
 -- Every frame --------------------------------------------------------------------------------------------------------
 
 local checkedAt = 0
+local ceilingDrawn: number? = nil
 
 -- The rock goes up to the ceiling of a storey that is looked at from above. Cheap to ask: only another storey or another
 -- heading of the camera changes anything.
@@ -1856,6 +1863,15 @@ local function cutRock()
 		if storey then StoreyConfig.Needs[storey] else nil,
 		if storey and camera then -camera.CFrame.LookVector else nil
 	)
+	local now = CavernLand.Ceiling()
+	if now ~= ceilingDrawn then
+		ceilingDrawn = now
+		for _, town in towns do
+			if isStage(town.Host) then
+				town.Replan, town.Dirty = true, true
+			end
+		end
+	end
 end
 
 -- Start connects it to RenderStepped; checks call it themselves.

@@ -18,6 +18,7 @@ export type View = {
 	Id: GridId,
 	Cells: string, -- see GridConfig
 	Rock: string?, -- a cavern's nooks with the level of their ceiling (CARVING.md)
+	Ceiling: number?, -- of a cavern seen from above: no roof, and walls between its ceilings up to this level's. nil: all of it
 	Found: string, -- cave cells whose treasure is gone
 	Golem: string?, -- key of GolemConfig.Kinds
 	Sculpted: boolean?, -- the host wears the body made of meshes, whose rock goes right up to the caves
