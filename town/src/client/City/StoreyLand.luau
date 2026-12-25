@@ -5,6 +5,8 @@
 --
 --     StoreyLand.Draw(b, view, level, memo)      its land; `view.Below` are the floors under it, `view.Rock` its cavern's nooks
 --     StoreyLand.Stub(b, id, level)              the foot of its stairs, for the floor below while the storey is not shown
+--     StoreyLand.Marks(b, id, marks, most)       pale planks where a floor is to be laid
+--     StoreyLand.Laying(b, id, cell, step)       the cell that is being laid
 --     StoreyLand.Shade(b, id)                    one dark pane right under it: all that is lower is dimmed, from above
 --
 -- Body units around the middle of the grid, Y = 0 is the storey's own floor. Every shape has a key that belongs to its spot
@@ -134,10 +136,25 @@ local function girders(b: Kit.Sketch, id: GridId, floor: { [number]: boolean }, 
 	end
 end
 
--- Along an open edge: the beam under it, and the railing
-local function brink(b: Kit.Sketch, id: GridId, edge: StoreyShape.Edge, level: number, memo: Land.Memo?)
+-- Along an open edge: the beam under it, and the railing. `corners`: where a post of the railing stands already
+local function brink(
+	b: Kit.Sketch,
+	id: GridId,
+	edge: StoreyShape.Edge,
+	level: number,
+	corners: { [string]: boolean },
+	memo: Land.Memo?
+)
 	local key = `e{edge.Side}.{edge.Line}.{edge.From}`
-	if Land.Again(b, memo, key, `{edge.To}.{edge.Kind}`) then
+	-- Two railings that meet share the post at the corner
+	local function claim(i: number): boolean
+		local corner = if edge.Side % 2 == 1 then `{i}.{edge.Line}` else `{edge.Line}.{i}`
+		local first = not corners[corner]
+		corners[corner] = true
+		return first
+	end
+	local first, last = claim(edge.From), claim(edge.To)
+	if Land.Again(b, memo, key, `{edge.To}.{edge.Kind}.{edge.Before}.{edge.After}.{first}.{last}`) then
 		return
 	end
 	local frame, beam, rail = frameOf(id), StoreyStyle.Beam, StoreyStyle.Rail
@@ -162,8 +179,11 @@ local function brink(b: Kit.Sketch, id: GridId, edge: StoreyShape.Edge, level: n
 		else
 			from += open
 		end
+		first, last = true, true
 	end
 	local near, far = rail.In, rail.In + rail.Thick
+	from -= if edge.Before then far else 0
+	to += if edge.After then far else 0
 	bar(from, to, rail.High - rail.Thick, rail.High, near, far, COLORS.Dark)
 	if level >= rail.Middle then
 		bar(from, to, rail.High * 0.45, rail.High * 0.45 + rail.Thick * 0.7, near, far, COLORS.Dark)
@@ -171,7 +191,7 @@ local function brink(b: Kit.Sketch, id: GridId, edge: StoreyShape.Edge, level: n
 	local every = rail.Every[math.max(level, 1)]
 	if every > 0 then
 		local count = math.max(1, math.ceil((to - from) / every))
-		for step = 0, count do
+		for step = if first then 0 else 1, if last then count else count - 1 do
 			local along = from + rail.Thick / 2 + (to - from - rail.Thick) * step / count
 			bar(along - rail.Thick / 2, along + rail.Thick / 2, 0, rail.High - rail.Thick, near, far, COLORS.Dark)
 		end
@@ -282,9 +302,10 @@ function StoreyLand.Draw(b: Kit.Sketch, view: Land.View, level: number, memo: La
 	if level >= StoreyStyle.Girder.From then
 		girders(b, id, shape.Floor, memo)
 	end
+	local corners: { [string]: boolean } = {}
 	for _, edge in shape.Edges do
 		if edge.Kind ~= "Rock" then
-			brink(b, id, edge, level, memo)
+			brink(b, id, edge, level, corners, memo)
 		end
 	end
 	local frame, half = frameOf(id), StoreyStyle.Post.Wide / 2
@@ -319,7 +340,7 @@ function StoreyLand.Draw(b: Kit.Sketch, view: Land.View, level: number, memo: La
 			end :: any
 		)
 	)
-	CavernLand.Roads(b, paved, level, memo)
+	CavernLand.Roads(b, paved, level, memo, StoreyStyle.RoadDeep * CELL)
 	CavernLand.Lamps(b, paved, level, memo)
 end
 
@@ -329,6 +350,67 @@ function StoreyLand.Stub(b: Kit.Sketch, id: GridId, level: number)
 	peg(b)
 	b.Key = "stairs"
 	stairs(b, id, level, StoreyStyle.Stairs.Stub)
+end
+
+-- Where a floor is to be laid: pale planks that are seen through. `most`: parts
+function StoreyLand.Marks(b: Kit.Sketch, id: GridId, marks: { [number]: boolean }, most: number)
+	peg(b)
+	local frame, shape, style = frameOf(id), Grid.Shape(id), StoreyStyle.Marked
+	local kinds: { [number]: number } = {}
+	for cell in marks do
+		kinds[cell] = 1
+	end
+	local rects = Land.Rects(shape.Columns, shape.Rows, nil, kinds)
+	table.sort(rects, function(one: Land.Rect, other: Land.Rect)
+		local first = (one.C2 - one.C1 + 1) * (one.R2 - one.R1 + 1)
+		local second = (other.C2 - other.C1 + 1) * (other.R2 - other.R1 + 1)
+		return if first ~= second
+			then first > second
+			elseif one.R1 ~= other.R1 then one.R1 < other.R1
+			else one.C1 < other.C1
+	end)
+	local look: Kit.Options =
+		{ Level = 1, Tag = "Mark", Material = Enum.Material.WoodPlanks, Transparency = style.Clear }
+	for index = 1, math.min(#rects, most - 1) do
+		local rect = rects[index]
+		b.Key = `m{rect.C1}.{rect.R1}`
+		local gap = style.Gap
+		box(
+			b,
+			frame,
+			rect.C1 - 1 + gap,
+			rect.C2 - gap,
+			-style.Thick,
+			0,
+			rect.R1 - 1 + gap,
+			rect.R2 - gap,
+			style.Color,
+			look
+		)
+	end
+end
+
+-- The cell they lay right now: `step` from 0 to 3, plank by plank
+function StoreyLand.Laying(b: Kit.Sketch, id: GridId, cell: number, step: number)
+	peg(b)
+	local frame = frameOf(id)
+	local column, row = Grid.At(id, cell)
+	for plank = 0, math.clamp(step, 0, 3) do
+		b.Key = `plank{plank}`
+		local from = row - 1 + plank / 4
+		box(
+			b,
+			frame,
+			column - 1,
+			column,
+			-StoreyStyle.Thick,
+			0,
+			from,
+			from + 0.22,
+			tint(COLORS.Plank, plank * 2.3),
+			BOARDS
+		)
+	end
 end
 
 function StoreyLand.Shade(b: Kit.Sketch, id: GridId)

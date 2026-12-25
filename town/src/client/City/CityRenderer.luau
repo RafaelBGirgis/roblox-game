@@ -703,6 +703,14 @@ end
 
 -- Marks --------------------------------------------------------------------------------------------------------------
 
+-- Whether what was marked in a cell is done: rock is dug, or a storey has its floor there
+local function isDone(id: GridId, cells: string, cell: number): boolean
+	if StoreyLand.Is(id) then
+		return string.sub(cells, cell, cell) ~= "x"
+	end
+	return Grid.IsDug(cells, cell)
+end
+
 local function dugShare(town: Town): number
 	local digging = town.State.Digging
 	if digging == nil then
@@ -734,7 +742,7 @@ local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	end
 	local cells = cellsOf(town, id)
 	for cell in marks do
-		if Grid.IsDug(cells, cell) then
+		if isDone(id, cells, cell) then
 			marks[cell] = nil
 		end
 	end
@@ -763,7 +771,7 @@ local function drawMarks(town: Town, limit: number)
 	town.Remark = false
 	for id, grid in GridConfig.Grids do
 		if
-			(grid.Kind ~= "Cave" and not CavernLand.Is(id))
+			(grid.Kind ~= "Cave" and not Inside.IsStaged(id))
 			or not town.Mine
 			or not town.Seen[id]
 			or town.Lands[id] == nil
@@ -800,6 +808,8 @@ local function drawMarks(town: Town, limit: number)
 		end
 		if CavernLand.Is(id) then
 			CavernLand.Marks(b, view, marks, raising, most)
+		elseif StoreyLand.Is(id) then
+			StoreyLand.Marks(b, id, marks, most)
 		else
 			CaveLand.Marks(b, view, marks, most)
 		end
@@ -848,7 +858,7 @@ local function isThrough(town: Town, id: GridId, digging: any): boolean
 	if digging.Nook and rock then
 		return Carve.LevelAt(rock, digging.Nook) > 0
 	end
-	return Grid.IsDug(cellsOf(town, id), digging.Cell)
+	return isDone(id, cellsOf(town, id), digging.Cell)
 end
 
 local function drawDigging(town: Town, limit: number)
@@ -861,7 +871,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Mine
 		or not town.Seen[id]
 		or town.Lands[id] == nil
-		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
+		or (GridConfig.Grids[id].Kind ~= "Cave" and not Inside.IsStaged(id))
 		or isMouth(town.Host, id)
 		or isThrough(town, id, digging)
 	then
@@ -885,6 +895,8 @@ local function drawDigging(town: Town, limit: number)
 	b.Detail = 1
 	if CavernLand.Is(id) then
 		CavernLand.Digging(b, (viewOf(town, id)), workAt(digging, id), step, digging.Raise == true)
+	elseif StoreyLand.Is(id) then
+		StoreyLand.Laying(b, id, digging.Cell, step)
 	else
 		CaveLand.Digging(b, id, digging.Cell, step)
 	end
@@ -1794,6 +1806,17 @@ end
 
 local checkedAt = 0
 
+-- The rock goes up to the ceiling of a storey that is looked at from above. Cheap to ask: only another storey or another
+-- heading of the camera changes anything.
+local function cutRock()
+	local storey = if focus and CavernLand.View() == "Above" then GridConfig.Grids[focus].Storey else nil
+	local camera = workspace.CurrentCamera
+	CavernLand.Cut(
+		if storey then StoreyConfig.Needs[storey] else nil,
+		if storey and camera then -camera.CFrame.LookVector else nil
+	)
+end
+
 -- Start connects it to RenderStepped; checks call it themselves.
 function CityRenderer.Step(dt: number)
 	local camera = workspace.CurrentCamera
@@ -1802,6 +1825,9 @@ function CityRenderer.Step(dt: number)
 	local looking = now - lookAt >= LOOK_SECONDS
 	if looking then
 		lookAt = now
+		if GridConfig.Caverns then
+			cutRock()
+		end
 	end
 	local checking = now - checkedAt >= 0.3
 	if checking then
@@ -2081,12 +2107,6 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 		or patch.Cleared ~= nil
 end
 
--- The rock goes up to the ceiling of a storey that is looked at from above
-local function cutRock()
-	local storey = if focus then GridConfig.Grids[focus].Storey else nil
-	CavernLand.Cut(if storey then StoreyConfig.Needs[storey] else nil)
-end
-
 -- Behind the hero, or over the city. Whoever changes the view of the caverns alone (CavernLand.SetView) is followed too.
 function CityRenderer.SetView(view: CavernLand.Look)
 	if view ~= CavernLand.View() then
@@ -2098,7 +2118,8 @@ end
 -- Shows the levels of a cavern's ceiling on its floor, for who builds under it.
 CityRenderer.ShowCeilings = CavernLand.ShowCeilings
 
--- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", changed land for all others. If the
+-- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", and for "Floor" on a storey, changed land for
+-- all others. If the
 -- server does not agree it is taken back.
 function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: string)
 	local town = townOf(host)
@@ -2106,11 +2127,12 @@ function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: st
 		return
 	end
 	local cave = GridConfig.Grids[id].Kind == "Cave"
-	if tool == "Dig" or tool == "Unmark" then
+	local storey = StoreyLand.Is(id)
+	if tool == "Dig" or tool == "Unmark" or (storey and tool == "Floor") then
 		local marks = town.MarkGuesses[id] or {}
 		town.MarkGuesses[id] = marks
 		for _, cell in cells do
-			marks[cell] = { On = tool == "Dig", Until = clock() + StyleConfig.Cave.GuessSeconds }
+			marks[cell] = { On = tool ~= "Unmark", Until = clock() + StyleConfig.Cave.GuessSeconds }
 		end
 		staleMarks(town)
 		return
@@ -2122,6 +2144,9 @@ function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: st
 	local guesses = town.Guesses[id] or {}
 	town.Guesses[id] = guesses
 	for _, cell in cells do
+		if storey and tool == "Clear" then
+			letter = Grid.Paints(town.State, id, cell, "Clear") -- a road back to floor, and floor away
+		end
 		guesses[cell] = { Tool = letter, Until = clock() + StyleConfig.Cave.GuessSeconds }
 	end
 	town.Dirty = true
@@ -2259,8 +2284,10 @@ function CityRenderer.SetFocus(id: GridId?)
 		return
 	end
 	focus = id
-	cutRock()
-	lookAt = 0
+	if GridConfig.Caverns then
+		cutRock()
+		lookAt = 0 -- other floors are seen at once
+	end
 	for _, town in towns do
 		if town.Mine then
 			town.Replan, town.Dirty, town.Remove = true, true, true

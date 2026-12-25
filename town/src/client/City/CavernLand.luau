@@ -26,6 +26,7 @@ local InnerConfig = require(Shared.Config.InnerConfig)
 local InnerStyle = require(Shared.Config.InnerStyle)
 local LandStyle = require(Shared.Config.LandStyle)
 local MeshConfig = require(Shared.Config.MeshConfig)
+local StoreyStyle = require(Shared.Config.StoreyStyle)
 local Meshes = require(Shared.Meshes)
 
 local CavernLines = require(script.Parent.CavernLines)
@@ -1748,8 +1749,8 @@ end
 -- Shapes of roads that have been let into the floor
 local sunk: { [Kit.Spec]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
--- Roads on the floor of a cavern or a storey
-function CavernLand.Roads(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
+-- Roads on the floor of a cavern or a storey. `most`: how deep they may reach under their top, where that is seen from below
+function CavernLand.Roads(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?, most: number?)
 	local first = #b.Specs + 1
 	DeckLand.Roads(b, view, level, memo)
 	-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
@@ -1759,6 +1760,17 @@ function CavernLand.Roads(b: Kit.Sketch, view: Land.View, level: number, memo: L
 		if not sunk[spec] then
 			sunk[spec] = true
 			spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
+			if most then
+				-- Which of its own sides is upright: drums and corners lie on theirs
+				for _, way in { Vector3.xAxis, Vector3.yAxis, Vector3.zAxis } do
+					local up = spec.At:VectorToWorldSpace(way).Y
+					local high = spec.Size:Dot(way)
+					if math.abs(up) > 0.99 and high > most then
+						spec.At *= CFrame.new(way * (high - most) / 2 * math.sign(up))
+						spec.Size -= way * (high - most)
+					end
+				end
+			end
 		end
 	end
 end
@@ -1806,6 +1818,7 @@ export type Look = "Foot" | "Above"
 local handles: { [Kit.Handle]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local look: Look = "Above"
 local cut = 0 -- from above: the walls that stand between the ceilings are shown up to this level's, for a storey (Cut)
+local cutFrom: Vector3? = nil -- the way to the camera, along the floor
 local waits = false
 
 -- What only the hero on foot sees goes out of the picture from above: all that hangs over the walls, and its lights
@@ -1822,6 +1835,10 @@ local function veil(handle: Kit.Handle)
 		if string.byte(item.Spec.Key or "") == OVERHEAD then
 			local wall = if cut > 0 then string.match(item.Spec.Key :: string, "^v(%d+)c") else nil
 			local up = shown or (wall ~= nil and tonumber(wall) :: number <= cut)
+			if up and not shown and cutFrom and item.Spec.Shape ~= "Nose" then
+				-- Only their faces are modelled: from behind they are splinters, and in the way
+				up = item.Spec.At.LookVector:Dot(cutFrom :: Vector3) > StoreyStyle.Cut.Faces
+			end
 			item.Part.Transparency = if up then item.Spec.Transparency or 0 else 1
 			local light = item.Part:FindFirstChildOfClass("PointLight")
 			if light then
@@ -1866,11 +1883,17 @@ function CavernLand.View(): Look
 end
 
 -- While a storey is looked at from above the rock goes up to its own ceiling: `level` of CarveConfig.Ceilings. nil: the
--- cavern's floor is looked at, and the rock ends where its cliffs do.
-function CavernLand.Cut(level: number?)
-	local new = level or 0
-	if new ~= cut then
-		cut = new
+-- cavern's floor is looked at, and the rock ends where its cliffs do. `from`: the way to the camera on the stage; what
+-- turns its back to it is left out. That changes with every step the camera is turned by (StoreyStyle.Cut), not every frame.
+function CavernLand.Cut(level: number?, from: Vector3?)
+	local new, way = level or 0, nil :: Vector3?
+	if new > 0 and from and Vector2.new(from.X, from.Z).Magnitude > 1e-3 then
+		local step = 2 * math.pi / StoreyStyle.Cut.Headings
+		local heading = math.round(math.atan2(from.Z, from.X) / step) * step
+		way = Vector3.new(math.cos(heading), 0, math.sin(heading))
+	end
+	if new ~= cut or way ~= cutFrom then
+		cut, cutFrom = new, way
 		for handle in handles do
 			veil(handle)
 		end

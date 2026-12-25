@@ -27,7 +27,16 @@ export type Input = {
 -- A straight piece of the edge, from From to To along X or Z. `Side`: 1 towards -Z, 2 +X, 3 +Z, 4 -X. "Rock": rock stands
 -- there. "Drop": open air. "Well": the hole its own stairs come up through. "Stairs": where one steps onto them.
 export type EdgeKind = "Rock" | "Drop" | "Well" | "Stairs"
-export type Edge = { Side: number, Line: number, From: number, To: number, Kind: EdgeKind }
+-- `Before` and `After`: the floor goes on round the corner at that end, as at the corners of a hole.
+export type Edge = {
+	Side: number,
+	Line: number,
+	From: number,
+	To: number,
+	Kind: EdgeKind,
+	Before: boolean,
+	After: boolean,
+}
 export type Post = { Key: string, X: number, Z: number, Foot: number }
 -- Stairs round the middle of their two by two cells. `Side`: 1 or -1 along X, where the landing lies; `Way`: along Z, where
 -- the half lies through which one comes in below. They end in the other half, `Rise` higher.
@@ -161,12 +170,31 @@ local function edgesOf(input: Input, floor: { [number]: boolean }, stairs: Stair
 						From = i - 1,
 						To = i,
 						Kind = kind,
+						Before = false,
+						After = false,
 					}
 					table.insert(edges, fresh)
 					current = fresh
 				end
 			end
 		end
+	end
+	local function isFloor(column: number, row: number): boolean
+		return column >= 1
+			and column <= columns
+			and row >= 1
+			and row <= rows
+			and floor[(row - 1) * columns + column] == true
+	end
+	for _, edge in edges do
+		local alongX = edge.Side % 2 == 1
+		local function round(i: number): boolean
+			if alongX then
+				return isFloor(i, edge.Line) and isFloor(i, edge.Line + 1)
+			end
+			return isFloor(edge.Line, i) and isFloor(edge.Line + 1, i)
+		end
+		edge.Before, edge.After = round(edge.From), round(edge.To + 1)
 	end
 	return edges
 end
@@ -183,9 +211,11 @@ local function postsOf(input: Input, floor: { [number]: boolean }, edges: { Edge
 		for _, storey in Grid.Storeys(id) do
 			if StoreyShape.Is(storey) and StoreyConfig.Storeys[storey].Stairs.From == below.Id then
 				local at = StoreyConfig.Storeys[storey].Stairs
-				for row = at.Front, at.Back do
-					for column = at.Left, at.Right do
-						taken[Grid.Cell(id, column, row)] = true
+				for _, box in { at :: StoreyConfig.Box, at.Landing } do -- and where one steps onto them
+					for row = box.Front, box.Back do
+						for column = box.Left, box.Right do
+							taken[Grid.Cell(id, column, row)] = true
+						end
 					end
 				end
 			end
@@ -193,6 +223,17 @@ local function postsOf(input: Input, floor: { [number]: boolean }, edges: { Edge
 		stairs[below.Id] = taken
 	end
 	local posts: { Post } = {}
+	-- Lamps stand beside roads
+	local function besideRoad(cell: number): boolean
+		for _, below in input.Below do
+			for _, beside in { cell - 1, cell + 1, cell - columns, cell + columns } do
+				if string.byte(below.Cells, beside) == ROAD then
+					return true
+				end
+			end
+		end
+		return false
+	end
 	-- Stands one as near as can be to a cell, unless there is one already. `along`: it may move that way only
 	local function put(column: number, row: number, outX: number, outZ: number, along: boolean, apart: number)
 		for _, post in posts do
@@ -200,7 +241,8 @@ local function postsOf(input: Input, floor: { [number]: boolean }, edges: { Edge
 				return
 			end
 		end
-		for far = 0, POST.Look do
+		for try = 0, POST.Look * 2 + 1 do
+			local far, choosy = try % (POST.Look + 1), try <= POST.Look
 			for dz = -far, far do
 				for dx = -far, far do
 					if
@@ -215,7 +257,7 @@ local function postsOf(input: Input, floor: { [number]: boolean }, edges: { Edge
 					end
 					local cell = (r - 1) * columns + c
 					local foot = if floor[cell] then footOf(input, high, stairs, cell) else nil
-					if foot then
+					if foot and not (choosy and besideRoad(cell)) then
 						table.insert(posts, {
 							Key = `{c}_{r}`,
 							X = c - 0.5 + outX * POST.Out,

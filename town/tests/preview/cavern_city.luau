@@ -191,21 +191,18 @@ end
 
 -- What stands up there; `put` as in City.Build, on the storey
 function City.BuildStorey(put)
-	put("House", 13, 20, nil, 2)
-	put("Bakery", 18, 15)
 	put("House", 13, 24)
-	put("Tavern", 18, 32)
-	put("House", 22, 32, nil, 2)
-	put("House", 26, 32)
-	put("Weaver", 30, 32)
-	put("House", 18, 28)
+	put("Bakery", 18, 15)
+	put("House", 12, 20)
+	put("Tavern", 20, 32)
+	put("House", 24, 32, nil, 2)
+	put("Weaver", 17, 20)
 	put("Lantern", 20, 18)
 	put("Lantern", 16, 22)
 	put("Lantern", 20, 29)
 	put("Lantern", 24, 29)
 	put("Lantern", 28, 29)
-	put("Lantern", 32, 29)
-	put("Bench", 16, 25)
+	put("Lantern", 30, 29)
 	put("Bench", 26, 29)
 end
 
@@ -358,8 +355,8 @@ function City.Shots(tools)
 	eye, look = tools.Above(20, 22, 60, 30, 40)
 	tools.Scene("storey-foot", eye, look, 30, false, "Foot")
 	tools.Shot("storey-on-foot", "storey-foot", eye, look, {
-		Column = 23.2,
-		Row = 16.8,
+		Column = 21,
+		Row = 16.6,
 		Face = math.pi / 2 + 0.25,
 		Behind = 14,
 		Up = 3,

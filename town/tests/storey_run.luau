@@ -133,7 +133,13 @@ local function full(over)
 	for _, id in Grid.Storeys(over) do
 		if StoreyShape.Is(id) then
 			state.Open[id] = true
-			state.Land[id].Cells = string.gsub(Grid.Start(id), "x", ".")
+			local floor = string.gsub(Grid.Start(id), "x", ".")
+			for cell = 1, count do
+				if (Grid.IsWell(id, cell) and not Grid.IsWay(id, cell)) or Grid.IsHeart(over, cell) then
+					floor = Grid.Set(floor, cell, "x")
+				end
+			end
+			state.Land[id].Cells = floor
 		end
 	end
 	return state
@@ -179,10 +185,11 @@ local function city()
 end
 
 local whole, town = full("Chest"), city()
-check(
-	"the cells are ones the rules allow",
-	Grid.Valid("Chest", town.Land.Chest.Cells) and Grid.Valid("Chest", whole.Land.Chest.Cells)
-)
+for name, state in { whole = whole, town = town } do
+	for _, id in { "Chest", "Chest2" } do
+		check(`{name}, {id}: cells the rules allow`, Grid.Valid(id, state.Land[id].Cells))
+	end
+end
 
 -- 1. Parts -------------------------------------------------------------------------------------------------------------------
 

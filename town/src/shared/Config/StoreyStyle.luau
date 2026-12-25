@@ -7,6 +7,8 @@ local rgb = Color3.fromRGB
 return table.freeze({
 	Thick = 0.24, -- of the planks: their top is the floor
 
+	RoadDeep = 0.12, -- of a street from its top down: it must not come out under the planks
+
 	Colors = table.freeze({
 		Plank = rgb(188, 132, 82),
 		Dark = rgb(126, 82, 50), -- beams, posts and railings
@@ -17,7 +19,7 @@ return table.freeze({
 	-- Planks: slabs of so many rows, one tint each, and no longer than so many cells, so that one that is seen through before
 	-- the camera on foot is not half the floor
 	Planks = table.freeze({
-		Rows = table.freeze({ 44, 11, 8, 6 }),
+		Rows = table.freeze({ 44, 22, 11, 11 }),
 		Long = table.freeze({ 48, 24, 16, 16 }),
 	}),
 
@@ -40,7 +42,7 @@ return table.freeze({
 		Thick = 0.13,
 		In = 0.12, -- from the edge
 		Every = table.freeze({ 0, 8, 6, 4 }), -- cells between its posts; 0: none
-		Middle = 3, -- from this level on there is a second bar
+		Middle = 5, -- from this level on there is a second bar: none, there is no such level
 	}),
 
 	-- Winding stairs in their two by two cells, round a post in the middle, twice around: flat for the first and the last eighth of
@@ -48,7 +50,7 @@ return table.freeze({
 	Stairs = table.freeze({
 		Turns = 2,
 		Ends = 2, -- slabs of the flat piece at the top
-		Steps = table.freeze({ 8, 16, 24, 24 }),
+		Steps = table.freeze({ 8, 12, 18, 18 }),
 		Thick = 0.24,
 		Post = 0.36, -- the one in the middle
 		Corner = 0.2, -- those at the corners
@@ -64,6 +66,13 @@ return table.freeze({
 		-- While its storey is not shown, so many times around it is still seen from the floor below
 		Stub = 1,
 	}),
+
+	-- The rock from above goes up to the storey's ceiling, but only where its face is turned to the camera at least this much (the
+	-- cosine), asked anew at each of so many headings of the camera
+	Cut = table.freeze({ Headings = 24, Faces = 0.1 }),
+
+	-- Where a floor is to be laid
+	Marked = table.freeze({ Color = rgb(255, 222, 160), Clear = 0.55, Thick = 0.1, Gap = 0.06 }),
 
 	-- From above, over everything lower than the floor that is looked at: one dark pane that is seen through. Nothing below it
 	-- changes, so nothing has to be put back.
