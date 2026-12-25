@@ -17,7 +17,7 @@ local PartStore = require(script.Parent.PartStore)
 local Places = require(script.Parent.BoardingPlaces)
 local SoldierParts = require(script.Parent.SoldierParts)
 
-type Spot = { Node: number, To: number?, Share: number }
+type Spot = Places.Way
 type Drawn = { Part: BasePart, Piece: SoldierParts.Piece }
 type Actor = {
 	Id: number,
@@ -277,6 +277,10 @@ local function stepActor(actor: Actor, dt: number)
 			0,
 			math.cos(turn) * far * FX.Scatter.Deck * cell
 		)
+		-- With their feet on the slope there, unless they are between two districts
+		if Places.Together(actor.From, actor.Goal) then
+			base = Places.Settle(host, actor.Goal.Node, base, scale)
+		end
 	else
 		local side = math.sin(turn) * FX.Scatter.Side
 		if BoardingSim.IsHeart(actor.Goal.Node) then

@@ -236,17 +236,14 @@ local CityPeopleConfig = {
 	LadderNoise = 3, -- a ladder in front of a house counts as so many cells longer, twice that before its door
 	HangRows = 12,
 	-- Body units between two neighbouring cells of a deck: a higher step is the edge of a terrace, with a ladder; a lower
-	-- one is the slope of a hill, a bridge included, and people walk it (tests/grid_test)
+	-- one is the slope of a hill or a mountain, a bridge included, and people walk it (tests/grid_test)
 	Ledge = 0.12,
-	-- The steps of a mountain (GridConfig.Mountains) are lower than that, but no slope: its cells are level, so whatever
-	-- is higher than Step is a step, and people climb it where they are. On a road by its stair, which leans against the
-	-- riser on the lower cell; elsewhere they scramble up
-	Step = 0.02,
-	StairRun = 0.45, -- cells from the riser to the foot of a stair
-	Stair = 0.7, -- how fast they gain height on a stair, as a share of the walking speed
-	Scramble = 0.35, -- the same up the bare rock
-	StairCost = 6, -- a step counts as so many halves of a cell when they choose their way (a ladder: 20)
-	StepDoor = 0.4, -- cells that a door onto a lower or higher step counts as further from the front's middle
+	-- On the slope of a mountain (GridConfig.Mountains) their feet are on the ground everywhere, and climbing makes them slow:
+	Uphill = 0.9, -- each unit up takes as long as so many more on the level. The shoulder's slope is walked at half the speed
+	SlopeCost = 1.6, -- halves of a cell that a cell as high as it is wide counts more, up or down, when they choose their way
+	DoorClimb = 6, -- cells further from the front's middle that a door counts for each cell it lies over or under the road
+	CartSteep = 0.05, -- body units from cell to cell: a cart takes no steeper road
+	StairRun = 0.45, -- cells to the foot of a stair. People know no stairs any more; only City/DeckLand still reads it
 	TurnSpeed = 11,
 
 	-- Tunnels between districts: seconds out of sight

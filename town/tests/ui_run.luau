@@ -1525,9 +1525,9 @@ do
 			end
 			local at = CityMath.Hit(id, from, (place - from).Unit, false)
 			local met = if at then CityMath.CellAt(id, at) else nil
-			if met ~= cell and met and GridConfig.Mountains[id] and Grid.Tier(id, met) > Grid.Tier(id, cell) then
-				-- Behind a step of a mountain: from this side the pointer meets the higher terrace that stands before
-				-- the cell, its top or its riser. From above the cell itself is met
+			if met ~= cell and met and GridConfig.Mountains[id] and Grid.Place(id, met).Y > place.Y then
+				-- Behind the brow of a mountain: from this side the pointer meets the higher ground that hides the cell.
+				-- From above the cell itself is met
 				hidden += 1
 				from = place + Vector3.new(0.02, 5, -0.03)
 				at = CityMath.Hit(id, from, (place - from).Unit, false)
@@ -1538,7 +1538,7 @@ do
 			end
 		end
 		same(wrong, 0, `cells missed on {id}`)
-		check(hidden < Grid.Count(id) / 4, `{id}: {hidden} cells lie behind a step from the front`)
+		check(hidden < Grid.Count(id) / 4, `{id}: {hidden} cells lie behind a brow from the front`)
 		check(GridConfig.Mountains[id] ~= nil or hidden == 0, `{id}: cells are hidden without a mountain`)
 		-- Left on the screen is left on the land
 		local middle = Grid.Cell(id, math.ceil(info.Columns / 2), math.ceil(info.Rows / 2))

@@ -856,7 +856,7 @@ return function(h)
 		for id in state.Open do
 			state.Open[id] = true
 		end
-		-- On the summit of the shoulder's mountain: walls round its brim and down its steps, the moat a terrace lower
+		-- On the summit of the shoulder's mountain: walls and a moat round it, up and down on the slope
 		local mountain = GridConfig.Mountains.RightShoulder
 		local x, y = math.floor(mountain.Column), math.ceil(mountain.Row) + 1
 		local middle = Grid.Cell("RightShoulder", x, y)
@@ -898,15 +898,16 @@ return function(h)
 		local _, why = KingdomSim.Paint(state, "Back", { hill }, "Water")
 		expect(why).toBe("Water stays in the valleys.")
 		local moat = ring(5)
-		local steps = {}
+		local low, high = math.huge, 0
 		for _, cell in moat do
-			steps[Grid.Tier("RightShoulder", cell)] = true
+			local up = Grid.Rise("RightShoulder", Grid.At("RightShoulder", cell))
+			low, high = math.min(low, up), math.max(high, up)
 		end
-		check(steps[#mountain.Tiers] and steps[#mountain.Tiers - 1], "the moat runs over a step")
+		check(high - low > 0.05, "the moat runs up and down the slope")
 		local last = table.remove(moat, #moat // 2) -- in a side, not at a corner
 		expect(KingdomSim.Paint(state, "RightShoulder", moat, "Water")).toBe(#moat)
 		check(KingdomSim.CastleOf(state).Moat < 1, "a moat with a hole")
-		-- Closed, over the steps of the mountain: between two terraces the water falls
+		-- Closed, though it is not level: on a slope the water runs
 		expect(KingdomSim.Paint(state, "RightShoulder", { last }, "Water")).toBe(1)
 		local castle = KingdomSim.CastleOf(state)
 		expect(castle.Moat, "water round the summit makes a moat").toBe(1)
@@ -1292,7 +1293,7 @@ return function(h)
 		end
 	end)
 
-	-- Saves from before the mountains: what stood on level ground stands on steps now, and nothing may be taken down
+	-- Saves from before the mountains: what stood on level ground stands on a slope now, and nothing may be taken down
 	test("a save with anything anywhere on the decks loads unchanged on the mountains", function()
 		local kinds = {}
 		for kind, config in CityConfig do
@@ -1301,7 +1302,7 @@ return function(h)
 			end
 		end
 		table.sort(kinds)
-		local across = {} -- how many buildings lie across so many steps
+		local across = {} -- how many buildings stand on a base of so many cells' height, rounded down
 		for seed = 1, 4 do
 			local roll = 7919 * seed
 			local function dice(sides)
@@ -1340,11 +1341,8 @@ return function(h)
 								Rise = if kind == "House" then 0 else nil,
 							})
 							state.NextId += 1
-							local low, high = math.huge, 0
-							for _, under in Grid.Footprint(id, kind, cell, turn) do
-								low, high = math.min(low, Grid.Tier(id, under)), math.max(high, Grid.Tier(id, under))
-							end
-							across[high - low] = (across[high - low] or 0) + 1
+							local foot = Grid.Foot(id, kind, cell, turn) // GridConfig.Cell
+							across[foot] = (across[foot] or 0) + 1
 						end
 					end
 				end
@@ -1363,13 +1361,11 @@ return function(h)
 			run(back, 5)
 			expect(#back.Buildings).toBe(#state.Buildings)
 		end
-		for steps = 0, 3 do -- only the biggest reach across three
-			check(
-				(across[steps] or 0) > (if steps < 3 then 20 else 0),
-				`{across[steps]} buildings across {steps} steps`
-			)
+		-- On level ground, on gentle and on steep slopes: only the biggest have a base more than two cells high
+		for cells, least in { [0] = 20, [1] = 20, [2] = 10 } do
+			check((across[cells] or 0) >= least, `{across[cells]} buildings on a base of {cells} cells`)
 		end
-		print(`    across 0 to 3 steps: {across[0]}, {across[1]}, {across[2]}, {across[3]} buildings`)
+		print(`    on a base of 0, 1, 2 cells: {across[0]}, {across[1]}, {across[2]} buildings`)
 	end)
 
 	test("damaged saves never crash and never give a broken kingdom", function()

@@ -359,7 +359,7 @@ local function person(position: Vector3, velocity: Vector3, scale: number)
 end
 
 -- Where a cell's floor is right now: as the city is drawn, or worked out when it is not.
--- With a `kind`: where a building of that kind stands, which on a mountain's step is as high as its highest cell.
+-- With a `kind`: where a building of that kind stands, which on a mountain is as high as its highest cell.
 local function groundOf(host: Model, id: GridConfig.GridId, cell: number, turn: number, kind: string?): Vector3?
 	local renderer = stage and stage.Renderer
 	local drawn: CFrame? = if renderer then renderer.CellCFrame(host, id, cell) else nil

@@ -38,8 +38,8 @@ space (under everything). No body part is turned on the stage, and the tests hav
   front in a cave, from above on a deck), `Inside.GridAt(position): GridId?` (in a cave's room, or up to `InsideConfig.Sky`
   over a deck), `Inside.Room(grid): (low: Vector3, high: Vector3)` (a cave's room; the box of a deck).
 - `Inside.Solids(state, grid): { Box }`: what a body can't pass. `Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string }`,
-  never turned. A key holds the block's cells, so the same key is always the same block: keep those whose key is still there,
-  build the new ones, drop the rest. Rock, water and walls are covered in squares of `InsideConfig.Chunk` cells, so a stroke
+  never turned but for the plates of kind "Hill". A key holds the block's cells, so the same key is always the same block:
+  keep those whose key is still there, build the new ones, drop the rest. Rock, water and walls are covered in squares of `InsideConfig.Chunk` cells, so a stroke
   changes a handful of blocks.
   - Caves, kinds "Rock" (the full depth of `Grid.Room`), "Platform" (a floor "2" over open space: `InsideConfig.Platform`
     thick, under its cell; with a hole where a ladder comes up through it), "Building" (its cells, over the back
@@ -47,8 +47,9 @@ space (under everything). No body part is turned on the stage, and the tests hav
     "Bottom", "Roof", and "Front": the unseen wall at the open side. A dug cell with rock, a platform or the bottom under it
     is ground.
   - Decks, kinds "Ground" (one block per terrace or few; a terrace's block goes down to the next, so its edge is a cliff),
-    "Hill" (layers `InsideConfig.HillStep` thick: steps of whole cells, at most 1 stud off `Inside.Place`, at most 6.2
-    studs from cell to cell, which a hero hops), "Water" (a low wall), "Wall" (kingdom walls), "Building" (one block; the
+    "Hill" (plates that lie on the slope and are turned with it: `Right` and `Up` are the ways their `Size.X` and `Size.Y`
+    run; at most `InsideConfig.Hill.Off` off the drawn ground, so that a hero walks up everywhere and no lip between two is
+    higher than a character steps), "Water" (a low wall), "Wall" (kingdom walls), "Building" (one block; the
     road through a gatehouse stays free), and "Rim": an unseen rail round the deck and over the cells without ground, so
     that nobody falls off. Ground, hills and rim never change.
 - `Inside.Climbs(state, grid): { Climb }`, `Climb = { Key, Grid, Kind: "Ladder" | "Terrace", Cell, Top, Center, Size }`:

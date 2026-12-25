@@ -45,6 +45,7 @@ local GRAZE = 0.03 -- body units that a stone may reach into the rock at a room'
 local AHEAD = 0.6 -- how far before the opening stones are in the way
 local CRUMB = 0.05 -- pieces of stone thinner than this are not worth a part
 local PILE = { 0.92, 0.7, 0.36 } -- where the blocks begin that stand for a cut cylinder, in radii from its middle
+local TOUCH = 1e-6 -- body units over the ground at which a ray has met it: one aimed at a brow only touches it
 local WIDE_LOOK = 16 -- how many places it tries for that
 local ROCK_WAY = 3 -- FindRoom in a cavern: a cell of rock on the way to a door counts as so many cells of new road
 local ROCK_ROOM = 2 -- and a cell of rock under the building itself as so many
@@ -358,8 +359,8 @@ function Grid.Mounds(id: GridId): { Mound }
 	return mounds
 end
 
--- Mountains (GridConfig.Mountains): smooth slopes. A tier says between which two outlines a cell's middle lies, for planning;
--- the ground itself has no steps. Found out once per grid.
+-- Mountains (GridConfig.Mountains): smooth slopes. A tier says between which two outlines a cell's middle lies, for planning
+-- (Sim/LotFinder); the ground itself has no steps. Found out once per grid.
 local POWER = GridConfig.MountainPower
 local tiers: { [GridId]: { number } } = {} -- cell → tier, 0 for the flat ground
 local ups: { [GridId]: { number } } = {} -- cell → height of its middle over the flat ground
@@ -468,7 +469,8 @@ function Grid.Rise(id: GridId, column: number, row: number): number
 		local shape = shapes[id]
 		local columns = shape.Columns
 		local _, high = tiersOf(id)
-		column, row = math.clamp(column, 1, columns), math.clamp(row, 1, shape.Rows)
+		column = math.clamp(column, 1, columns)
+		row = math.clamp(row, 1, shape.Rows)
 		local c, r = math.min(math.floor(column), columns - 1), math.min(math.floor(row), shape.Rows - 1)
 		local x, z = column - c, row - r
 		local at = (r - 1) * columns + c
@@ -493,9 +495,9 @@ function Grid.Skin(id: GridId, column: number, row: number): number
 	return most
 end
 
--- Whether a cell of a deck lies on a smooth hill (the Back's), or on the foot of one: water can't be painted there, and
--- what was painted before that rule runs down the slope. Asked anywhere in the cell, not only in its middle. Never on a
--- mountain: a terrace is level, and between two water cells of different terraces the water falls.
+-- Whether a cell of a deck lies on one of the Back's hills, or on the foot of one: water can't be painted there, and what
+-- was painted before that rule runs down the slope. Asked anywhere in the cell, not only in its middle. Never on a
+-- mountain, where water may lie anywhere: down the slope it is a slanting stream, along the crown's level ring a moat.
 local onHill: { [GridId]: { [number]: boolean } } = {}
 function Grid.OnHill(id: GridId, cell: number): boolean
 	local known = onHill[id]
@@ -522,9 +524,61 @@ function Grid.OnHill(id: GridId, cell: number): boolean
 	return (known :: { [number]: boolean })[cell] == true
 end
 
+-- The same as Grid.Meets on a mountain, and exact. Between two lines through the middles of cells its ground is bilinear, so
+-- over a straight way its height is a parabola there: three looks at it tell where the ray comes through. Beside the deck
+-- the ground goes on as high as its rim, so that a stroke can leave the grid and come back without a jump.
+local function meetsMountain(id: GridId, from: Vector3, along: Vector3, first: number, last: number): number
+	local config = GridConfig.Grids[id]
+	local column = (from.X - config.Center.X) / CELL + (config.Columns + 1) / 2
+	local row = (from.Z - config.Center.Z) / CELL + (config.Rows + 1) / 2
+	local across, back = along.X / CELL, along.Z / CELL -- cells for each unit of the way
+	-- How high the ray is over the ground after `far`
+	local function over(far: number): number
+		return from.Y + along.Y * far - config.Center.Y - Grid.Rise(id, column + across * far, row + back * far)
+	end
+	-- The line that the ray crosses next in one direction, and how far on; none beside the deck
+	local function crossing(at: number, speed: number, most: number): (number, number)
+		if speed == 0 then
+			return 0, math.huge
+		end
+		local now = at + speed * first
+		local line = if speed > 0 then math.max(1, math.floor(now) + 1) else math.min(most, math.ceil(now) - 1)
+		return line, if line < 1 or line > most then math.huge else (line - at) / speed
+	end
+	local lineX, nextX = crossing(column, across, config.Columns)
+	local lineZ, nextZ = crossing(row, back, config.Rows)
+	local before, high = first, over(first)
+	if high <= TOUCH then
+		return first
+	end
+	while before < last do
+		local far = math.min(nextX, nextZ, last)
+		local low = over(far)
+		local middle = over((before + far) / 2)
+		-- high + b * t + a * t * t, with t = 0..1 on this stretch. It may also dip into a brow and come out again
+		local a, b = 2 * (high - 2 * middle + low), 4 * middle - 3 * high - low
+		local inner = b * b - 4 * a * high
+		if low <= TOUCH or (b < 0 and b > -2 * a and inner >= 0) then
+			local root = math.sqrt(math.max(0, inner))
+			local t = if b < 0 then 2 * high / (root - b) else (-b - root) / (2 * a)
+			return before + (far - before) * math.clamp(t, 0, 1)
+		end
+		if nextX <= far then
+			lineX += math.sign(across)
+			nextX = if lineX < 1 or lineX > config.Columns then math.huge else (lineX - column) / across
+		end
+		if nextZ <= far then
+			lineZ += math.sign(back)
+			nextZ = if lineZ < 1 or lineZ > config.Rows then math.huge else (lineZ - row) / back
+		end
+		before, high = far, low
+	end
+	return last
+end
+
 -- How far along a ray that points down it meets the ground of a deck, hills included: on level ground where it meets the
 -- plane. The ray is given from the centre of the deck's BodyPart, in body units; `terrace` counts from 0 at the top. What
--- comes back is not above 0 when the ground lies behind the ray.
+-- comes back is not above 0 when the ground lies behind the ray, or when the ray begins under it.
 local tallest: { [GridId]: number } = {}
 function Grid.Meets(id: GridId, from: Vector3, along: Vector3, terrace: number): number
 	local config = GridConfig.Grids[id]
@@ -543,12 +597,16 @@ function Grid.Meets(id: GridId, from: Vector3, along: Vector3, terrace: number):
 		end
 		tallest[id] = high
 	end
+	-- From where it comes as low as the highest ground
+	local first = math.max(0, flat + high / along.Y)
+	if mountain then
+		return meetsMountain(id, from, along, first, flat)
+	end
 	local rows = if shelf then math.min(shelf.Rows, config.Rows - terrace * shelf.Rows) else config.Rows
 	local firstRow = if shelf then terrace * shelf.Rows else 0
 	local front = config.Center.Z
 		- config.Rows * CELL / 2
 		+ (if shelf then terrace * (shelf.Rows * CELL + shelf.Out) else 0)
-	-- How high the ray is over the ground after `far`
 	local function over(far: number): number
 		local row = (from.Z + along.Z * far - front) / CELL + 0.5
 		if row < 0.5 or row > rows + 0.5 then
@@ -557,10 +615,9 @@ function Grid.Meets(id: GridId, from: Vector3, along: Vector3, terrace: number):
 		local column = (from.X + along.X * far - config.Center.X) / CELL + config.Columns / 2 + 0.5
 		return from.Y + along.Y * far - ground - Grid.Rise(id, column, firstRow + row)
 	end
-	-- From where it comes as low as the highest hill, in steps of a quarter of a cell
-	local first = math.max(0, flat + high / along.Y)
+	-- In steps of a quarter of a cell
 	local pace = math.sqrt(along.X * along.X + along.Y * along.Y + along.Z * along.Z)
-	local count = math.clamp(math.ceil((flat - first) * pace / (CELL / 4)), 1, if mountain then 240 else 96)
+	local count = math.clamp(math.ceil((flat - first) * pace / (CELL / 4)), 1, 96)
 	local before = first
 	for index = 1, count do
 		local far = first + (flat - first) * index / count
@@ -601,28 +658,24 @@ function Grid.Place(id: GridId, cell: number): Vector3
 	)
 end
 
--- Where a building stands, as Grid.Place tells it for its plot: on a mountain at the height of the HIGHEST cell under
--- it, on a stone base down to the lowest (Grid.Foot); elsewhere at the height of its middle cell. Use it wherever a
--- building is placed, drawn, hit, entered or ghosted.
-function Grid.Stand(id: GridId, kind: string, plot: number, turn: number): Vector3
-	local place = Grid.Place(id, plot)
-	if GridConfig.Mountains[id] == nil or CityConfig[kind] == nil then
-		return place
+-- How high the ground of a deck lies at any place on it, X and Z given as for Grid.Place; beside the deck as at its rim.
+-- Feet, markers and planks that are not in the middle of a cell ask this.
+function Grid.Ground(id: GridId, x: number, z: number): number
+	local config = GridConfig.Grids[id]
+	local column = (x - config.Center.X) / CELL + (config.Columns + 1) / 2
+	local row = (z - config.Center.Z) / CELL + (config.Rows + 1) / 2
+	local shelf = config.Shelf
+	if shelf == nil then
+		return config.Center.Y + Grid.Rise(id, column, row)
 	end
-	local _, high = tiersOf(id)
-	local most = high[plot] or 0
-	for _, cell in Grid.Footprint(id, kind, plot, turn) do
-		most = math.max(most, high[cell])
-	end
-	return Vector3.new(place.X, place.Y + most - (high[plot] or 0), place.Z)
+	local along, long = (row - 0.5) * CELL, shelf.Rows * CELL + shelf.Out
+	local step = math.clamp(along // long, 0, math.ceil(config.Rows / shelf.Rows) - 1)
+	row = step * shelf.Rows + math.clamp((along - step * long) / CELL + 0.5, 0.5, shelf.Rows + 0.5)
+	return config.Center.Y - shelf.Drop * step + Grid.Rise(id, column, row)
 end
 
--- How far the ground under a building falls below where it stands (Grid.Stand): the height its stone base needs. 0 on
--- level ground.
-function Grid.Foot(id: GridId, kind: string, plot: number, turn: number): number
-	if GridConfig.Mountains[id] == nil or CityConfig[kind] == nil then
-		return 0
-	end
+-- The highest and the lowest cell under a building on a mountain, over the deck's flat ground: the heights of their middles
+local function under(id: GridId, kind: string, plot: number, turn: number): (number, number)
 	local _, high = tiersOf(id)
 	local most, least = 0, math.huge
 	for _, cell in Grid.Footprint(id, kind, plot, turn) do
@@ -630,7 +683,32 @@ function Grid.Foot(id: GridId, kind: string, plot: number, turn: number): number
 		most = math.max(most, rise)
 		least = math.min(least, rise)
 	end
-	return math.max(0, most - least)
+	if least > most then
+		most = high[plot] or 0 -- no ground there at all
+		least = most
+	end
+	return most, least
+end
+
+-- Where a building stands, as Grid.Place tells it for its plot: on a mountain at the height of the HIGHEST cell under
+-- it, over a slope on a base down to the lowest (Grid.Foot); elsewhere at the height of its middle cell. Use it wherever a
+-- building is placed, drawn, hit, entered or ghosted.
+function Grid.Stand(id: GridId, kind: string, plot: number, turn: number): Vector3
+	local place = Grid.Place(id, plot)
+	if GridConfig.Mountains[id] == nil or CityConfig[kind] == nil then
+		return place
+	end
+	return Vector3.new(place.X, GridConfig.Grids[id].Center.Y + (under(id, kind, plot, turn)), place.Z)
+end
+
+-- How far the ground under a building falls below where it stands (Grid.Stand): the height its base needs. 0 on level
+-- ground, and on ground that is as good as level (GridConfig.LevelWithin): there nobody would see a base.
+function Grid.Foot(id: GridId, kind: string, plot: number, turn: number): number
+	if GridConfig.Mountains[id] == nil or CityConfig[kind] == nil then
+		return 0
+	end
+	local most, least = under(id, kind, plot, turn)
+	return if most - least < GridConfig.LevelWithin then 0 else most - least
 end
 
 -- The cell at a place given as for Grid.Place: seen from the front for a cave, from above for a deck.

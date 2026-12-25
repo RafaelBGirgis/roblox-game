@@ -70,8 +70,8 @@ local function hall(floor: number, high: number, left: number, letters: string):
 end
 
 local TASTE: { [string]: LotFinder.Taste } = {
-	Shoulder = { Step = 1, Door = 0.1, Touch = 6, Front = 1, Most = 2, Apart = 2 },
-	Crown = { Step = 0.25, Door = 0.2, Touch = 4, Front = 0.5, Most = 2, Apart = 2 },
+	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2, Apart = 2 },
+	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 2.6, Apart = 2 },
 }
 
 local function join(...: { Lot }): { Lot }
@@ -100,8 +100,8 @@ local function wish(letter: string, count: number, water: boolean?): LotFinder.W
 	return { W = size[1], D = size[2], Count = count, Water = water }
 end
 
--- The shoulders and the crown are mountains: their streets follow the tiers (GridConfig.Mountains), and LotFinder looks for
--- ground beside them where houses stand across few steps.
+-- The shoulders and the crown are mountains: their streets follow the outlines of the tiers (GridConfig.Mountains), and
+-- LotFinder looks for ground beside them where houses stand along the slope and not across it.
 -- A shoulder: a street round the summit and one round the foot, two rows of houses apart; lanes climb from one to
 -- the other and over the top, and straight streets run past the mountain on the flat ground before and behind it.
 local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
@@ -109,7 +109,7 @@ local LeftShoulder: { Stage } = LotFinder.Stages("LeftShoulder", {
 		Strokes = streets(LotFinder.Ring("LeftShoulder", "Road", 6, "In"), stroke("Road", 1, 18, 30, 18)),
 		Wishes = { wish("F", 2), wish("W", 2), wish("h", 7), wish("l", 2) },
 	},
-	{ -- the street round the foot, a lane across, a brook that falls from tier to tier to the rim, with a dock
+	{ -- the street round the foot, a lane across, a brook that runs down the slope to the rim, with a dock
 		Strokes = streets(
 			stroke("Water", 12, 27, 12, 34),
 			LotFinder.Ring("LeftShoulder", "Road", 2, "Out"),

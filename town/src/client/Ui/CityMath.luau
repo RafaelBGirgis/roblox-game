@@ -516,22 +516,16 @@ local function terrace(id: GridId, back: number): (number, number)
 	return level, change
 end
 
--- How high a mountain is around a place, `across` and `back` body units from its grid's middle: the heights of the
--- cells around it run together, so that the view climbs its steps without a jump.
+-- How high a mountain is around a place, `across` and `back` body units from its grid's middle: the heights of the cells
+-- around it run together, so that the view climbs evenly even where the slope bends.
 local function swell(id: GridId, across: number, back: number): number
 	local _, half = CityMath.Middle(id)
 	local column, row = (across + half.X) / CELL + 0.5, (back + half.Y) / CELL + 0.5
 	local reach = CityUiConfig.MountainRamp
-	local left, front = math.floor(column), math.floor(row)
-	local x, z = column - left, row - front
 	local sum = 0
 	for c = -reach, reach do
 		for r = -reach, reach do
-			sum += Grid.Rise(id, left + c, front + r) * (1 - x) * (1 - z) + Grid.Rise(id, left + c + 1, front + r) * x * (1 - z) + Grid.Rise(
-				id,
-				left + c,
-				front + r + 1
-			) * (1 - x) * z + Grid.Rise(id, left + c + 1, front + r + 1) * x * z
+			sum += Grid.Rise(id, column + c, row + r)
 		end
 	end
 	return sum / (2 * reach + 1) ^ 2

@@ -142,7 +142,11 @@ local function apply(state: State, grid: GridId)
 	end
 	for _, name in add do
 		local box = want.Solids[name]
-		have.Solids[name] = block(name, box.Center, box.Size, parent)
+		local part = block(name, box.Center, box.Size, parent)
+		if box.Right and box.Up then
+			part.CFrame = CFrame.fromMatrix(origin + box.Center, box.Right, box.Up) -- a plate on a slope
+		end
+		have.Solids[name] = part
 	end
 
 	add, drop = InsideGround.Diff(have.Climbs, want.Climbs)

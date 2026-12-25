@@ -99,6 +99,41 @@ check(
 
 -- Walkers: smooth, on the ways, and always arriving -----------------------------------------------------------------
 local jumps, off, lost, arrived, slow = 0, 0, 0, 0, 0
+-- On the mountains feet are on the slope, wherever they walk: how far off the road, a bridge or the grass at worst. Only
+-- on the short way up to a building's floor are they over it, and never under it
+local LandStyle = Loader.Require("src/shared/Config/LandStyle.luau")
+local feet, feetAt, sunk, climbed, sloped = 0, "", 0, 0, 0
+local function footing(id, graph, w)
+	local over = w.Y - Grid.Ground(id, w.X, w.Z)
+	local house = w.Mode ~= "Go" and w.At.House
+	if w.Mode ~= "Go" and w.At.Act ~= "Door" and not house and (w.At.Deep > 0 or w.Mode == "Stay") then
+		return -- down a tunnel or a rope
+	end
+	sloped += 1
+	sunk = math.max(sunk, LandStyle.RoadTop - over)
+	if house then
+		climbed = math.max(climbed, over - LandStyle.RoadTop)
+		return
+	end
+	local low, high = LandStyle.RoadTop, LandStyle.RoadTop
+	for _, cell in { w.Cell, w.Next } do
+		high = math.max(high, graph.Lift[cell])
+	end
+	if
+		w.Mode == "Go"
+		and w.Next ~= w.Cell
+		and graph.Lift[w.Cell] == graph.Lift[w.Next]
+		and w.After > 0
+		and graph.Lift[w.After] == graph.Lift[w.Cell]
+		and graph.Lift[w.Before] == graph.Lift[w.Cell]
+	then
+		low = high
+	end
+	local wrong = math.max(low - over, over - high)
+	if wrong > feet then
+		feet, feetAt = wrong, `{id} {w.Mode} {w.At.Act}`
+	end
+end
 local worst, where = 0, ""
 for id, bags in town.Plan do
 	local graph = town.Graphs[id]
@@ -118,6 +153,9 @@ for id, bags in town.Plan do
 				result = Walks.Step(w, "Live", now, dt, People.Walk)
 				local at = Vector3.new(w.X, w.Y, w.Z)
 				local far = (at - before).Magnitude
+				if graph.Slope then
+					footing(id, graph, w)
+				end
 				if far > worst then
 					worst, where = far, `{id} {kind} {w.Mode} {w.Kind}`
 				end
@@ -152,6 +190,51 @@ end
 check("everybody arrives", lost == 0 and slow == 0, `{arrived} arrived, {lost} lost, {slow} still under way`)
 check("nobody jumps", jumps == 0, string.format("%d jumps, the longest step %.4f units: %s", jumps, worst, where))
 check("nobody leaves the ways", off == 0, `{off} steps`)
+check(
+	"feet are on the slope",
+	sloped > 1000 and feet <= 0.003 and sunk <= 0.003,
+	string.format(
+		"%d looks, %.4f units off at most (%s), %.4f in the ground, %.3f up to a door over it",
+		sloped,
+		feet,
+		feetAt,
+		sunk,
+		climbed
+	)
+)
+do
+	-- Uphill they are slower than on the level, downhill hardly
+	local graph = Walks.Build("LeftShoulder", string.gsub(Grid.Start("LeftShoulder"), "%.", "r"), {})
+	local function seconds(from, to)
+		local w = Walks.New(graph, from, 0.5)
+		Walks.Send(w, {
+			Act = "Idle",
+			Cell = to,
+			X = graph.X[to],
+			Y = graph.Y[to],
+			Z = graph.Z[to],
+			Yaw = 0,
+			Deep = 0,
+			Id = 0,
+			Side = 0,
+			Busy = false,
+		})
+		local now = 0
+		while w.Mode == "Go" and now < 60 do
+			now += 1 / 60
+			Walks.Step(w, "Live", now, 1 / 60, People.Walk)
+		end
+		return now
+	end
+	local low, high = Grid.Cell("LeftShoulder", 6, 17), Grid.Cell("LeftShoulder", 14, 17)
+	local level = 8 * CELL / People.Walk
+	local up, down = seconds(low, high) / level, seconds(high, low) / level
+	check(
+		"uphill takes longer",
+		up > 1.6 and up < 2.6 and down > 1 and down < 1.5,
+		string.format("%.2f times as long, down %.2f", up, down)
+	)
+end
 
 -- Digging under their feet --------------------------------------------------------------------------------------------
 local inRock, stuck = 0, 0

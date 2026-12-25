@@ -18,11 +18,12 @@ type GridId = GridConfig.GridId
 type State = KingdomTypes.KingdomState
 type Building = KingdomTypes.Building
 
--- Something a body can't pass: a block that stands straight in the stage. The same Key always means the same block, so
+-- Something a body can't pass: a block that stands straight in the stage, or, of kind "Hill", a plate that lies on a slope:
+-- Right and Up are then the ways its Size.X and Size.Y run, both one stud long. The same Key always means the same block, so
 -- whoever builds them keeps those whose key is still there and makes only the new ones.
 -- Caves: "Rock", "Platform" (a floor), "Building", "Back", "Side", "Bottom", "Roof", "Front" (unseen, at the open side).
 -- Decks: "Ground", "Hill", "Water", "Wall" (of the kingdom), "Building", "Rim" (unseen, round the deck).
-export type Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string }
+export type Box = { Key: string, Center: Vector3, Size: Vector3, Kind: string, Right: Vector3?, Up: Vector3? }
 -- A ladder: fill the block with trusses. "Ladder" in a cave, as wide as its cell, from the ground of Cell up to the floor
 -- of Top; one gets off onto every ledge beside it on the way. "Terrace" on a deck, where a road goes down a terrace.
 export type Climb = {
@@ -62,6 +63,7 @@ local RIM = InsideConfig.Rim
 local ROCK, FLOOR = string.byte("0"), string.byte("2")
 local ROAD, FREE, WATER, KINGDOM_WALL, NOTHING =
 	string.byte("r"), string.byte("."), string.byte("w"), string.byte("#"), string.byte("x")
+local SHELVES = 8 -- more than any deck has
 local NEAR = 1e-6 -- body units: a place on a floor belongs to the cell over it
 
 -- Where things stand ------------------------------------------------------------------------------------------------
@@ -537,11 +539,259 @@ type Deck = {
 	Left: number, -- of the first column's edge
 	Levels: { number }, -- by terrace, from 0: how high its flat ground lies
 	Front: { number }, -- by row: its edge towards the golem's front
-	Steps: { number }, -- by cell: how many InsideConfig.HillStep the ground lies over its terrace
-	Highest: number, -- hill, in studs
+	Rise: { number }, -- by cell: how far the ground in its middle lies over its terrace, in studs
+	Highest: number, -- of those
 	Boxes: { Box }, -- ground, hills and rim: these never change
 }
 local decks: { [GridId]: Deck } = {}
+
+-- Slopes: the ground as few plates, each a plane through the heights of the cells it lies on
+
+-- Height in the middle of a rectangle, and studs up for each stud. WithX: the sides that run straight run with X, not Z
+type Plane = { Up: number, AlongX: number, AlongZ: number, WithX: boolean }
+local HILL = InsideConfig.Hill
+
+-- A plate whose top is this plane over x1..x2, z1..z2. One pair of its sides runs with X or with Z. If it tilts both ways the
+-- other two stand askew, seen from above, so it has to be `lean` studs longer to cover all four corners.
+local function leanOf(plane: Plane, alongX: boolean, short: number): number
+	local with = if alongX then plane.AlongX else plane.AlongZ
+	return plane.AlongX * plane.AlongZ / (1 + with * with) * short
+end
+local function plate(key: string, x1: number, x2: number, z1: number, z2: number, plane: Plane): Box
+	local a, b = plane.AlongX, plane.AlongZ
+	local wide, deep = x2 - x1, z2 - z1
+	local size = math.sqrt(1 + a * a + b * b)
+	local up = Vector3.new(-a / size, 1 / size, -b / size)
+	local right: Vector3
+	local long: Vector3
+	local lean = math.abs(leanOf(plane, plane.WithX, if plane.WithX then deep else wide))
+	if plane.WithX then
+		local run = math.sqrt(1 + a * a)
+		right = Vector3.new(1 / run, a / run, 0)
+		long = Vector3.new((wide + lean) * run, HILL.Thick, deep * size / run)
+	else
+		local run = math.sqrt(1 + b * b)
+		right = Vector3.new(run / size, a / (run * size), -a * b / (run * size))
+		long = Vector3.new(wide * size / run, HILL.Thick, (deep + lean) * run)
+	end
+	return {
+		Key = key,
+		Kind = "Hill",
+		Center = Vector3.new((x1 + x2) / 2, plane.Up, (z1 + z2) / 2) - up * (HILL.Thick / 2),
+		Size = long,
+		Right = right,
+		Up = up,
+	}
+end
+
+-- Covers the rows first..last of a deck, one terrace, with plates: always the biggest rectangle next that a plane fits.
+-- Between the middles of cells a mountain's ground is bilinear, so the rectangles go from middle to middle: there the slope
+-- may bend, and a plane is furthest off at a corner. Where a single square is too crooked for a plane, as round the crown's
+-- level ring, the same again with half cells.
+local ALONG = { true, false }
+type Best = { Column: number, Row: number, Wide: number, Deep: number, Plane: Plane? }
+local function plates(id: GridId, deck: Deck, first: number, last: number)
+	local columns = deck.Columns
+	local level = deck.Levels[Grid.Shelf(id, first)]
+	local start = Grid.Start(id)
+	local wide2, deep2 = 2 * columns + 1, 2 * (last - first + 1) + 1 -- lines, half a cell apart, from edge to edge
+	local heights: { number } = table.create(wide2 * deep2, 0)
+	for row = 0, deep2 - 1 do
+		for column = 0, wide2 - 1 do
+			heights[row * wide2 + column + 1] = Grid.Rise(id, 0.5 + column / 2, first - 0.5 + row / 2) * SCALE
+		end
+	end
+	-- Lines count from 0 at the deck's edge: line 1 is the middle of the first column, line 3 of the second. The outermost
+	-- half cells go with their neighbours
+	local function outer(from: number, to: number, most: number): (number, number)
+		return if from <= 1 then 0 else from, if to >= most - 2 then most - 1 else to
+	end
+	-- The plane that is nearest to the ground between these lines, and how far off it is at most
+	local function fit(c1: number, c2: number, r1: number, r2: number): (Plane, number)
+		c1, c2 = outer(c1, c2, wide2)
+		r1, r2 = outer(r1, r2, deep2)
+		local count = (c2 - c1 + 1) * (r2 - r1 + 1)
+		local middleX, middleZ = (c1 + c2) / 2, (r1 + r2) / 2
+		local sum, alongX, alongZ, sizeX, sizeZ = 0, 0, 0, 0, 0
+		for r = r1, r2 do
+			local dz = r - middleZ
+			for c = c1, c2 do
+				local h, dx = heights[r * wide2 + c + 1], c - middleX
+				sum += h
+				alongX += h * dx
+				alongZ += h * dz
+				sizeX += dx * dx
+				sizeZ += dz * dz
+			end
+		end
+		local mean = sum / count
+		alongX, alongZ = alongX / sizeX, alongZ / sizeZ
+		local low, high = math.huge, -math.huge
+		for r = r1, r2 do
+			local base = mean + (r - middleZ) * alongZ
+			for c = c1, c2 do
+				local off = heights[r * wide2 + c + 1] - base - (c - middleX) * alongX
+				low, high = math.min(low, off), math.max(high, off)
+			end
+		end
+		local off = (high - low) / 2
+		local plane: Plane = {
+			Up = level + mean + (low + high) / 2,
+			AlongX = alongX * 2 / CELL,
+			AlongZ = alongZ * 2 / CELL,
+			WithX = true,
+		}
+		if off > HILL.Off then
+			return plane, off
+		end
+		-- What reaches out beyond two of the corners must not stand up from the ground either: the way that is better
+		local best = math.huge
+		for _, withX in ALONG do
+			local lean = leanOf(plane, withX, if withX then r2 - r1 else c2 - c1)
+			local most = off
+			for side = -1, 1, 2 do
+				local c, r = (c2 - c1) / 2 * side, (r2 - r1) / 2 * side
+				if withX then
+					r *= -math.sign(lean)
+					c += math.abs(lean) * side
+				else
+					c *= -math.sign(lean)
+					r += math.abs(lean) * side
+				end
+				local up = mean + (low + high) / 2 + c * alongX + r * alongZ
+				c, r = middleX + c, middleZ + r
+				-- Beside the deck nobody walks
+				if c > 0 and c < wide2 - 1 and r > 0 and r < deep2 - 1 then
+					most = math.max(most, up - Grid.Rise(id, 0.5 + c / 2, first - 0.5 + r / 2) * SCALE)
+				end
+			end
+			if most < best then
+				best, plane.WithX = most, withX
+			end
+		end
+		return plane, best
+	end
+	-- Pieces, half a cell wide each, by their first lines. Not wanted: level ground, which is there already, and none at all
+	local done: { boolean } = table.create(wide2 * deep2, false)
+	for row = 1, deep2 - 4, 2 do
+		for column = 1, wide2 - 4, 2 do
+			local most, ground = 0, false
+			for dz = 0, 2, 2 do
+				for dx = 0, 2, 2 do
+					most = math.max(most, heights[(row + dz) * wide2 + column + dx + 1])
+					local cell = (first - 1 + (row + dz - 1) // 2) * columns + (column + dx - 1) // 2 + 1
+					ground = ground or string.byte(start, cell) ~= NOTHING
+				end
+			end
+			if most < HILL.Least or not ground then
+				for dz = 0, 1 do
+					for dx = 0, 1 do
+						done[(row + dz) * wide2 + column + dx + 1] = true
+					end
+				end
+			end
+		end
+	end
+	local function free(c1: number, c2: number, r1: number, r2: number): boolean
+		for r = r1, r2 - 1 do
+			for c = c1, c2 - 1 do
+				if done[r * wide2 + c + 1] then
+					return false
+				end
+			end
+		end
+		return true
+	end
+	-- The biggest rectangle that a plane fits from here on, in steps of `pace` lines. No Plane: not even the smallest
+	local function look(best: Best, pace: number)
+		best.Wide, best.Deep, best.Plane = 0, 0, nil
+		local column, row = best.Column, best.Row
+		local deepest = math.min(HILL.Most * 2, deep2 - 2 - row)
+		for wide = pace, math.min(HILL.Most * 2, wide2 - 2 - column), pace do
+			local fits = 0
+			for deep = pace, deepest, pace do
+				if not free(column, column + wide, row + deep - pace, row + deep) then
+					break
+				end
+				local plane, off = fit(column, column + wide, row, row + deep)
+				if off > HILL.Off then
+					break
+				end
+				fits = deep
+				if wide * deep > best.Wide * best.Deep then
+					best.Wide, best.Deep, best.Plane = wide, deep, plane
+				end
+			end
+			if fits == 0 then
+				break
+			end
+			deepest = fits
+		end
+	end
+	local function lay(c1: number, r1: number, wide: number, deep: number, plane: Plane)
+		for r = r1, r1 + deep - 1 do
+			for c = c1, c1 + wide - 1 do
+				done[r * wide2 + c + 1] = true
+			end
+		end
+		local left, right = outer(c1, c1 + wide, wide2)
+		local front, back = outer(r1, r1 + deep, deep2)
+		local x, z, half = deck.Left, deck.Front[first], CELL / 2
+		local key = `H{left}-{right}:{(first - 1) * 2 + front}-{(first - 1) * 2 + back}`
+		table.insert(
+			deck.Boxes,
+			plate(key, x + left * half, x + right * half, z + front * half, z + back * half, plane)
+		)
+	end
+	for pace = 2, 1, -1 do
+		-- By size: the starts whose best rectangle covers so many pieces. What is laid only makes the others smaller, so each
+		-- is looked at again when its turn comes
+		local sizes: { { Best } } = {}
+		local most = 0
+		local function file(best: Best)
+			local size = best.Wide * best.Deep
+			if size > 0 then
+				local list = sizes[size] or {}
+				sizes[size] = list
+				table.insert(list, best)
+				most = math.max(most, size)
+			end
+		end
+		for row = 1, deep2 - 2 - pace, pace do
+			for column = 1, wide2 - 2 - pace, pace do
+				if not done[row * wide2 + column + 1] then
+					local best: Best = { Column = column, Row = row, Wide = 0, Deep = 0, Plane = nil }
+					look(best, pace)
+					file(best)
+				end
+			end
+		end
+		for size = most, 1, -1 do
+			for _, best in sizes[size] or {} do
+				local column, row = best.Column, best.Row
+				if done[row * wide2 + column + 1] then
+					continue
+				elseif not free(column, column + best.Wide, row, row + best.Deep) then
+					look(best, pace)
+					if best.Wide * best.Deep < size then
+						file(best)
+						continue
+					end
+				end
+				if best.Plane then
+					lay(column, row, best.Wide, best.Deep, best.Plane)
+				end
+			end
+		end
+	end
+	for row = 1, deep2 - 3 do
+		for column = 1, wide2 - 3 do
+			if not done[row * wide2 + column + 1] then
+				lay(column, row, 1, 1, (fit(column, column + 1, row, row + 1))) -- as good as it gets
+			end
+		end
+	end
+end
 
 local function deckOf(id: GridId): Deck
 	local known = decks[id]
@@ -558,7 +808,7 @@ local function deckOf(id: GridId): Deck
 		Left = frame.X + (config.Center.X - columns * GridConfig.Cell / 2) * SCALE,
 		Levels = {},
 		Front = {},
-		Steps = table.create(columns * rows, 0),
+		Rise = table.create(columns * rows, 0),
 		Highest = 0,
 		Boxes = {},
 	}
@@ -569,9 +819,8 @@ local function deckOf(id: GridId): Deck
 		for column = 1, columns do
 			local cell = (row - 1) * columns + column
 			if string.byte(start, cell) ~= NOTHING then
-				local steps = math.floor(Grid.Rise(id, column, row) * SCALE / InsideConfig.HillStep + 0.5)
-				deck.Steps[cell] = steps
-				deck.Highest = math.max(deck.Highest, steps * InsideConfig.HillStep)
+				deck.Rise[cell] = Grid.Rise(id, column, row) * SCALE
+				deck.Highest = math.max(deck.Highest, deck.Rise[cell])
 			end
 		end
 	end
@@ -586,8 +835,13 @@ local function deckOf(id: GridId): Deck
 	local boxes = deck.Boxes
 	local railTop = deck.Highest + RIM.High
 
-	-- A terrace's ground goes down to the next one, so its edge is a cliff
-	for _, rect in cover(1, columns, 1, rows, whole, ground) do
+	-- A terrace's ground goes down to the next one, so its edge is a cliff. One block each, also under round corners, where
+	-- the rail keeps everybody out
+	for _, rect in
+		cover(1, columns, 1, rows, whole, function(_, row: number): number
+			return 1 + Grid.Shelf(id, row)
+		end)
+	do
 		local terrace = rect.Value - 1
 		local level = deck.Levels[terrace]
 		local under = deck.Levels[math.min(last, terrace + 1)] - GROUND
@@ -596,22 +850,6 @@ local function deckOf(id: GridId): Deck
 			boxes,
 			block(named("G", rect), "Ground", x(rect.Left), x(rect.Right + 1), under, level, front, back)
 		)
-	end
-	-- Hills in layers, each a HillStep thick: a layer is all cells at least that high, which few rectangles cover
-	for layer = 1, math.floor(deck.Highest / InsideConfig.HillStep + 0.5) do
-		for _, rect in
-			cover(1, columns, 1, rows, whole, function(column: number, row: number): number
-				return if deck.Steps[(row - 1) * columns + column] >= layer then 1 + Grid.Shelf(id, row) else 0
-			end)
-		do
-			local top = deck.Levels[rect.Value - 1] + layer * InsideConfig.HillStep
-			local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
-			local key = named(`H{layer}:`, rect)
-			table.insert(
-				boxes,
-				block(key, "Hill", x(rect.Left), x(rect.Right + 1), top - InsideConfig.HillStep, top, front, back)
-			)
-		end
 	end
 	-- Nobody falls off: a rail where there is no ground, and round the whole deck
 	for _, rect in
@@ -640,6 +878,9 @@ local function deckOf(id: GridId): Deck
 		local terrace = Grid.Shelf(id, row)
 		if row < rows and Grid.Shelf(id, row + 1) == terrace then
 			continue
+		end
+		if deck.Highest > 0 then
+			plates(id, deck, first, row)
 		end
 		local level = deck.Levels[terrace]
 		local low, high = level - GROUND, level + railTop
@@ -673,35 +914,34 @@ local function deckSolids(state: State, id: GridId): { Box }
 	local function x(column: number): number
 		return deck.Left + (column - 1) * CELL
 	end
+	-- What is painted follows the slope in bands: a block goes no further than the ground climbs within one. A rectangle's
+	-- value is its terrace, from 1, and SHELVES times its band
 	local function painted(byte: number): (column: number, row: number) -> number
 		return function(column: number, row: number): number
-			return if string.byte(cells, (row - 1) * columns + column) == byte then 1 + Grid.Shelf(id, row) else 0
+			local cell = (row - 1) * columns + column
+			return if string.byte(cells, cell) == byte
+				then 1 + Grid.Shelf(id, row) + SHELVES * (deck.Rise[cell] // InsideConfig.Band)
+				else 0
 		end
 	end
-	-- The highest ground under a rectangle, over its terrace
-	local function rise(rect: Rect): number
-		local most = 0
+	-- From the terrace up to so far over the highest ground under it
+	local function stand(key: string, kind: string, rect: Rect, high: number): Box
+		local level, most = deck.Levels[(rect.Value - 1) % SHELVES], 0
 		for row = rect.Bottom, rect.Top do
 			for column = rect.Left, rect.Right do
-				most = math.max(most, deck.Steps[(row - 1) * columns + column])
+				most = math.max(most, deck.Rise[(row - 1) * columns + column])
 			end
 		end
-		return most * InsideConfig.HillStep
-	end
-
-	for _, rect in cover(1, columns, 1, rows, InsideConfig.Chunk, painted(WATER)) do
-		local level = deck.Levels[rect.Value - 1]
 		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
-		local top = level + InsideConfig.WaterHigh
-		table.insert(boxes, block(named("W", rect), "Water", x(rect.Left), x(rect.Right + 1), level, top, front, back))
+		return block(named(key, rect), kind, x(rect.Left), x(rect.Right + 1), level, level + most + high, front, back)
+	end
+	for _, rect in cover(1, columns, 1, rows, InsideConfig.Chunk, painted(WATER)) do
+		table.insert(boxes, stand("W", "Water", rect, InsideConfig.WaterHigh))
 	end
 	for _, rect in cover(1, columns, 1, rows, InsideConfig.Chunk, painted(KINGDOM_WALL)) do
-		local level = deck.Levels[rect.Value - 1]
-		local front, back = deck.Front[rect.Bottom], deck.Front[rect.Top] + CELL
-		local top = level + rise(rect) + InsideConfig.KingdomWallHigh
-		table.insert(boxes, block(named("K", rect), "Wall", x(rect.Left), x(rect.Right + 1), level, top, front, back))
+		table.insert(boxes, stand("K", "Wall", rect, InsideConfig.KingdomWallHigh))
 	end
-	-- A building stands as high as its middle cell. The road through a gatehouse stays free.
+	-- A building stands where Grid.Stand says, and goes down to the terrace. The road through a gatehouse stays free.
 	for _, building in state.Buildings do
 		local entry = CityConfig[building.Kind]
 		if building.Grid ~= id or entry == nil then
@@ -712,7 +952,8 @@ local function deckSolids(state: State, id: GridId): { Box }
 			continue
 		end
 		local level = deck.Levels[Grid.Shelf(id, bottom)]
-		local roof = level + deck.Steps[building.Plot] * InsideConfig.HillStep + entry.Fit.H * CELL
+		local floor = Inside.Frame(id).Y + Grid.Stand(id, building.Kind, building.Plot, building.Turn).Y * SCALE
+		local roof = floor + entry.Fit.H * CELL
 		for _, rect in
 			cover(left, right, bottom, top, math.max(columns, rows), function(column: number, row: number): number
 				return if string.byte(cells, (row - 1) * columns + column) == ROAD then 0 else 1

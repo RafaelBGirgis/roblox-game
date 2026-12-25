@@ -1,7 +1,7 @@
 --!strict
 -- Streets and building ground of a town on a mountain (GridConfig.Mountains), found rather than written down: streets run
--- round it along the edges of its tiers, and lots are laid beside them one by one, always the one that lies best: across
--- few steps, its front at the street, close to what is there already. Pure and without dice: the same every time.
+-- round it along the outlines of its tiers, and lots are laid beside them one by one, always the one that lies best: along
+-- the slope, so that the ground under it hardly rises, its front at the street, close to what is there already. Pure and without dice: the same every time.
 -- Config/KingdomPlans tells what to lay out, once when it loads.
 local Grid = require(script.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Config.GridConfig)
@@ -29,10 +29,11 @@ export type Stage = { Strokes: { Stroke }, Lots: { Lot } } -- lots of 1 x 1 are 
 -- Up to Count lots of one size, as many as there is good ground for
 export type Wish = { W: number, D: number, Count: number, Water: boolean? }
 export type Outline = { Strokes: { Stroke }, Lots: { Lot }?, Wishes: { Wish } } -- Lots: what stands there for certain
--- What makes ground good: a step under a lot costs Step, a step between its front and the street Door. Touch is for sides
+-- What makes ground good. Heights count in cells: as much rise under a lot as a cell is wide costs Slope, as much between
+-- its floor, which is as high as its highest cell, and the street before its front costs Door. Touch is for sides
 -- that lie wholly at streets, other lots or the rim, so that no scraps are left over, Front for a front wholly at a street.
--- No lot lies across more than Most steps. Apart: cells between two small lots.
-export type Taste = { Step: number, Door: number, Touch: number, Front: number, Most: number, Apart: number }
+-- No lot has ground under it that rises by more than Most. Apart: cells between two small lots.
+export type Taste = { Slope: number, Door: number, Touch: number, Front: number, Most: number, Apart: number }
 
 type Place = { Column: number, Row: number, Turn: number, Score: number }
 
@@ -84,9 +85,10 @@ function LotFinder.Stages(id: GridId, outlines: { Outline }, taste: Taste): { St
 	local columns, rows = config.Columns, config.Rows
 	local ground: { string } = string.split(start, "")
 	local since: { number } = table.create(#start, 0) -- the stage that paints it
-	local tiers: { number } = table.create(#start, 0)
+	local heights: { number } = table.create(#start, 0)
 	for cell = 1, #start do
-		tiers[cell] = Grid.Tier(id, cell)
+		local column, row = Grid.At(id, cell)
+		heights[cell] = Grid.Rise(id, column, row) / GridConfig.Cell
 		if Grid.IsWay(id, cell) then
 			ground[cell] = "r"
 		end
@@ -142,9 +144,9 @@ function LotFinder.Stages(id: GridId, outlines: { Outline }, taste: Taste): { St
 				if ground[cell] ~= "." or taken[cell] then
 					return nil
 				end
-				local tier = tiers[cell]
-				low = math.min(low, tier)
-				high = math.max(high, tier)
+				local height = heights[cell]
+				low = math.min(low, height)
+				high = math.max(high, height)
 			end
 		end
 		if high - low > taste.Most then
@@ -161,7 +163,7 @@ function LotFinder.Stages(id: GridId, outlines: { Outline }, taste: Taste): { St
 			wet = wet or ground[cell] == "w"
 			if before and ground[cell] == "r" and since[cell] <= stage then
 				front += 1
-				door = math.max(door, math.abs(tiers[cell] - high))
+				door = math.max(door, math.abs(heights[cell] - high))
 			end
 		end
 		for x = left, right do
@@ -177,7 +179,7 @@ function LotFinder.Stages(id: GridId, outlines: { Outline }, taste: Taste): { St
 		end
 		return taste.Touch * touches / (2 * (wish.W + wish.D))
 			+ taste.Front * front / wish.W
-			- taste.Step * (high - low)
+			- taste.Slope * (high - low)
 			- taste.Door * door
 	end
 

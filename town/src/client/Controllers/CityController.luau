@@ -2179,7 +2179,11 @@ function Draw.cornersOf(kind: string, plot: number, face: number): (Vector2?, Ve
 			local deep = (if corner // 2 % 2 == 0 then bounds.Bottom - 0.5 else bounds.Top + 0.5)
 				- (bounds.Bottom + bounds.Top) / 2
 			local z = ground.Z + deep * cell
-			local y = ground.Y + (if corner >= 4 then CityConfig[kind].Fit.H * cell else 0)
+			-- From the slope under its corners, base and all, up to its roof
+			local y = if corner >= 4
+				then ground.Y + CityConfig[kind].Fit.H * cell
+				elseif GridConfig.Mountains[grid] then math.min(ground.Y, Grid.Ground(grid, x, z))
+				else ground.Y
 			point = project(Vector3.new(x, y, z))
 		end
 		if point then

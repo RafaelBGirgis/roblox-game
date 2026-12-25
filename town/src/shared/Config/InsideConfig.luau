@@ -134,7 +134,15 @@ return table.freeze({
 	Platform = 0.6, -- a floor in a cave: it lies under the cell it belongs to, so the cell keeps its height
 	BuildingDepth = 0.6, -- the share of a cave's room, from its back, that a building takes; the hero walks past in front
 	Chunk = 10, -- cells: rock, water and walls are covered in squares of this size, so a change stays a small one
-	HillStep = 2, -- hills are steps of whole cells, as high as this or a multiple of it
+	-- Hills and mountains are plates that lie on the slope, turned with it, each over as many cells as it fits
+	Hill = table.freeze({
+		Off = 1, -- a plate lies at most so far over or under the drawn ground, so no lip between two is much over 2, which a
+		-- character steps up without a jump
+		Thick = 4,
+		Least = 1, -- ground lower than this over the flat gets no plate
+		Most = 6, -- cells along a side
+	}),
+	Band = 4, -- water and walls on a slope are cut where the ground climbs by this much, so that none stands much too high
 	WaterHigh = 3, -- the low wall over water
 	KingdomWallHigh = LandStyle.Wall.Height * CELL,
 	Rim = table.freeze({ Thick = 2, High = 12 }), -- the unseen rail round a deck, over its highest hill
