@@ -85,7 +85,12 @@ local GolemConfig = {
 		},
 	} :: { [string]: Kind },
 	-- The chest's stone doors, as `ChestDoor` on the host: 0 shut .. 100 drawn back into the rim of the opening
+	-- Kinds that wear the sculpted body (art/golem), and the folder in Shared that holds its meshes. Without the folder they
+	-- are put together from the stones of GolemShape like the others.
+	Sculpted = { Fieldstone = "GolemMeshes" } :: { [string]: string },
 	DoorAjar = 100, -- while walking about
+	DoorAjarSculpted = 35, -- the same for a sculpted golem: a ragged hole under the chin
+	DoorSpan = 0.2, -- a sculpted golem's chest opens stone by stone; each takes this share of the way
 	DoorOpen = 100, -- while sitting to build
 	DoorShut = 0, -- in a fight
 	DoorStiffness = 55, -- how eagerly the stone grows, and how much it is slowed down
@@ -95,8 +100,8 @@ local GolemConfig = {
 	BeatsAtRest = 0.75, -- per second
 	BeatsRunning = 2.1,
 	BeatSize = 0.18, -- how much it swells
-	HeartLight = 2.2, -- brightness in a happy town
-	HeartRange = 3.4, -- body units its light reaches: out of the chest and onto the rim of its opening
+	HeartLight = 0.7, -- brightness in a happy town; more turns the sculpted stones yellow
+	HeartRange = 1.7, -- body units its light reaches: the hollow and the rim of its opening
 
 	-- Phones show several full-grown golems at once. Most stones a dressed golem may have, near the camera and far
 	-- from it; tests/preview/golem_smoke.luau counts them for every kind.

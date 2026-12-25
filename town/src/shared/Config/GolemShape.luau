@@ -419,6 +419,28 @@ local GolemShape = {
 	Chest = CHEST,
 	Rim = RIM,
 	Face = FACE,
+	-- What a sculpted body does not have by itself: the heart, and eyes deep in its sockets
+	Sculpted = {
+		stone("UpperTorso", "Glow", v(0, 0.36, -0.05), v(0.23, 0.23, 0.23), {
+			Name = "Heart",
+			Turn = v(45, 0, 35.3),
+			Far = true,
+		}),
+		stone("Head", "Glow", v(0.36, 0.15, -0.76), v(0.34, 0.28, 0.2), {
+			Name = "Eye",
+			Pair = true,
+			Shape = "Blob",
+			Far = true,
+		}),
+		stone("Head", "Dark", v(0.36, 0.32, -0.88), v(0.44, 0.05, 0.08), { Name = "Lid", Pair = true }),
+	} :: { Stone },
+	SculptedLid = {
+		Open = v(0.36, 0.32, -0.88),
+		Shut = v(0.36, 0.15, -0.88),
+		Size = v(0.44, 0.05, 0.08),
+		ShutHeight = 0.36,
+	},
+	SculptedOpens = v(0, 0.3, -1.1), -- the chest's stones make way from here on, the nearest first
 	Picks = 3,
 	Kinds = {} :: { [string]: { Stone } },
 }

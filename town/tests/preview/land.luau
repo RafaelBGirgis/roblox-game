@@ -77,7 +77,7 @@ local function scene(options)
 			LimbDoors.Set(LimbDoors.new(model, id, SCALE), SCALE, options.Door or 1)
 		end
 	end
-	for _, item in Rig.Solve(model) do
+	for _, item in if options.Town then {} else Rig.Solve(model) do
 		write(list, item.Part, item.At)
 	end
 	for id, grid in GridConfig.Grids do
@@ -207,6 +207,8 @@ local makers = {
 	shut = { Level = 3, Detail = "Simple", Hidden = { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } },
 	empty = { Level = 4, Land = Maps.Empty },
 	marks = { Level = 4, Focus = "Chest", Marks = true },
+	-- Without the golem's own stones, at rest, for art/golem/render.py
+	town = { Level = 4, Detail = "Full", Moss = true, Paved = true, Town = true, Pose = Rig.Poses.Rest },
 }
 -- Only the scenes named after the folder, or all of them
 local scenes = {}

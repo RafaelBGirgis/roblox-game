@@ -147,8 +147,8 @@ local StyleConfig = {
 
 	Lamp = {
 		Color = rgb(255, 184, 96),
-		Brightness = 1.6,
-		RangeUnits = 1.5, -- of a point light
+		Brightness = 0.7, -- several lamps overlap in a cave
+		RangeUnits = 1.1, -- of a point light
 		SwitchSeconds = 5, -- windows come on one house at a time over this long
 	},
 
