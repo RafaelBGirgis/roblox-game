@@ -40,10 +40,10 @@ return table.freeze({
 		Neon = true,
 	},
 	Cypress = {
-		Size = v(6.514, 25.168, 5.94),
-		At = v(-0.076, 11.584, 0.076),
-		Tris = 368,
-		Color = c(75, 97, 55),
+		Size = v(5.525, 24.997, 5.039),
+		At = v(-0.054, 11.498, 0.088),
+		Tris = 364,
+		Color = c(74, 96, 54),
 		Sheet = true,
 	},
 	DryGrass = {
@@ -118,7 +118,7 @@ return table.freeze({
 		Color = c(127, 230, 242),
 		Neon = true,
 	},
-	Olive = { Size = v(13.872, 13.977, 9.718), At = v(0.255, 5.612, -0.133), Tris = 397, Color = c(109, 114, 76) },
+	Olive = { Size = v(12.971, 13.696, 8.107), At = v(0.299, 5.471, -0.176), Tris = 393, Color = c(107, 112, 74) },
 	Patch = { Size = v(19.393, 0.84, 19.593), At = v(-1.463, 0, -0.114), Tris = 89, Color = c(207, 199, 183) },
 	Pots = { Size = v(16.089, 4.701, 4.374), At = v(-0.02, 2.108, -0.186), Tris = 110, Color = c(184, 133, 99) },
 	Puff = { Size = v(3.947, 3.592, 4.18), At = v(-0.11, 0.023, -0.002), Tris = 80, Color = c(236, 230, 226) },

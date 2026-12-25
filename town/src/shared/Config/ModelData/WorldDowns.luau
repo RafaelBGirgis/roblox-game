@@ -92,10 +92,10 @@ return table.freeze({
 	MillArms = { Size = v(22.781, 22.781, 0.42), At = v(-0, 0, 0), Tris = 280, Color = c(124, 89, 59) },
 	MillSails = { Size = v(22.781, 22.781, 0.54), At = v(-0, 0, -0.06), Tris = 272, Color = c(139, 110, 80) },
 	Poplar = {
-		Size = v(7.251, 36.14, 7.971),
-		At = v(0.305, 17.049, -1.105),
-		Tris = 507,
-		Color = c(107, 124, 55),
+		Size = v(6.27, 35.35, 7.154),
+		At = v(0.263, 16.654, -1.292),
+		Tris = 504,
+		Color = c(106, 123, 54),
 		Sheet = true,
 	},
 	PostMill = { Size = v(9.907, 24.9, 21.834), At = v(0, 11.195, 4.317), Tris = 353, Color = c(119, 99, 74) },
@@ -107,7 +107,12 @@ return table.freeze({
 		Color = c(165, 139, 82),
 		Stone = true,
 	},
-	ThreadThorn = { Size = v(31.411, 30.392, 25.048), At = v(9.086, 13.568, 1.32), Tris = 835, Color = c(120, 120, 84) },
+	ThreadThorn = {
+		Size = v(31.411, 29.667, 22.769),
+		At = v(9.086, 13.206, 1.159),
+		Tris = 825,
+		Color = c(120, 119, 84),
+	},
 	ThreshFloor = {
 		Size = v(39.2, 4.521, 39.2),
 		At = v(0, -1.74, 0),

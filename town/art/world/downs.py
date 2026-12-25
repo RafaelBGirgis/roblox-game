@@ -597,18 +597,28 @@ def Poplar(m):
 
 
 def grain_field(m):
-    """24 by 12 of ripe wheat: rows of thin upright ears, no two of a height, and between them the ridges of turned soil"""
+    """24 by 12 of ripe wheat: thin upright ears, no two of a height, standing out of one dense golden mass"""
     rng = np.random.default_rng(3)
     V, T = [], []
     rows = [-5.4 + 1.8 * j for j in range(7)]
-    for j, y in enumerate(rows):  # the soil: a low ridge under each row
-        for i, x in enumerate(np.linspace(-12, 12, 5)):
-            wide, high = rng.uniform(0.6, 0.85), (rng.uniform(0.16, 0.4) if 0 < i < 4 else -0.3)
-            V += [(x, y - wide, -0.5), (x, y + rng.uniform(-0.15, 0.15), high), (x, y + wide, -0.5)]
-            if i:
-                k = len(V) - 6
-                T += [t for q in (k, k + 1) for t in ((q, q + 3, q + 4), (q, q + 4, q + 1))]
-    m.add(Mesh(V, T), "#6d5a40", top="#7d694c", low="#5a4a35", sharp=50, patchy=0.3)
+    # The crop itself: one uneven golden mass down to the ground, so that no soil shows between the ears from a golem's height
+    across, deep = np.linspace(-12, 12, 9), np.linspace(-6, 6, 6)
+    for j, y in enumerate(deep):
+        for i, x in enumerate(across):
+            rim = i in (0, 8) or j in (0, 5)
+            V.append((x, y, -1.2 if rim else 2.1 + 0.3 * math.sin(x * 0.5 + y * 0.7) + rng.uniform(-0.35, 0.35)))
+            if rim:  # the sides stand nearly upright
+                V[-1] = (x, y, 1.5 + rng.uniform(-0.3, 0.2))
+            if i and j:
+                k = len(V) - 1
+                T += [(k - 10, k - 9, k), (k - 10, k, k - 1)]
+    edge = [i for i in range(9)] + [9 * j + 8 for j in range(1, 6)] + [45 + i for i in range(7, -1, -1)] + [9 * j for j in range(4, 0, -1)]
+    first = len(V)
+    V += [(V[k][0], V[k][1], -1.0) for k in edge]
+    for n, k in enumerate(edge):
+        o = (n + 1) % len(edge)
+        T += [(k, first + n, first + o), (k, first + o, edge[o])]
+    m.add(Mesh(V, T), "#a58a4a", top="#bd9f56", low="#806a3a", sharp=60, patchy=0.3)
     V, T, C = [], [], []
     foot, middle, tip = linear("#978148"), linear("#cbac5e"), linear("#dcbf7a")
     each = 30

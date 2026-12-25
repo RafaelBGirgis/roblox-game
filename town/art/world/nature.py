@@ -69,8 +69,8 @@ def leaves(at, r, seed=0, colours=GREEN, count=70, tris=60):
         down = np.cross(out, side)
         down *= -np.sign(down[2]) if abs(down[2]) > 0.05 else 1
         long, wide = rng.uniform(0.4, 0.62), rng.uniform(0.22, 0.34)
-        root = out * rng.uniform(0.74, 0.92)
-        tip = root + down * long * 0.75 + out * long * 0.55
+        root = out * rng.uniform(0.6, 0.76)
+        tip = root + down * long * 0.85 + out * long * 0.42
         k = len(V)
         V += [root - down * 0.12 - side * wide * 0.5, root - down * 0.12 + side * wide * 0.5, root + down * long * 0.35 + side * wide + out * 0.18, tip, root + down * long * 0.35 - side * wide + out * 0.18]
         T += [(k, k + 2, k + 1), (k, k + 3, k + 2), (k, k + 4, k + 3)]

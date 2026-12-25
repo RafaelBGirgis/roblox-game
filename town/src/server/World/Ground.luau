@@ -36,7 +36,7 @@ local GROUNDS: { [Land.Cover]: { Material: Enum.Material, Color: Color3 } } = {
 	Forest = { Material = Enum.Material.LeafyGrass, Color = rgb(100, 118, 68) },
 	Short = { Material = Enum.Material.LeafyGrass, Color = rgb(100, 118, 68) },
 	Moss = { Material = Enum.Material.Ice, Color = rgb(98, 106, 74) },
-	Dry = { Material = Enum.Material.Limestone, Color = rgb(166, 142, 100) },
+	Dry = { Material = Enum.Material.Limestone, Color = rgb(170, 142, 103) },
 	Frost = { Material = Enum.Material.Asphalt, Color = rgb(114, 132, 62) },
 	Soil = { Material = Enum.Material.Ground, Color = rgb(150, 128, 88) },
 	Mud = { Material = Enum.Material.Ground, Color = rgb(150, 128, 88) },

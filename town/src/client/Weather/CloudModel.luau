@@ -37,11 +37,11 @@ function CloudModel.Build(parent: Instance): { CloudPart }
 	smoke.Rotation = NumberRange.new(0, 360)
 	smoke.RotSpeed = NumberRange.new(-2, 2)
 	smoke.LightInfluence, smoke.LightEmission = 1, 0
-	smoke.Color = ColorSequence.new(Color3.fromRGB(118, 114, 108))
+	smoke.Color = ColorSequence.new(Color3.fromRGB(176, 178, 182))
 	smoke.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.2, 0.5),
-		NumberSequenceKeypoint.new(0.8, 0.5),
+		NumberSequenceKeypoint.new(0.2, 0.72),
+		NumberSequenceKeypoint.new(0.8, 0.72),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	smoke.Parent = part
