@@ -522,6 +522,335 @@ end
 
 -- Playing --------------------------------------------------------------------------------------------------------------------------------------
 
+-- A house on the right shoulder whose road reaches the way into the chest: what is missing is rock in the chest, and
+-- the warning, the sign on the house and its card all lead there and say so.
+local function playGap()
+	local deck = "RightShoulder"
+	local server = States.New()
+	server.Open[deck] = true
+	local way = nil
+	for cell = 1, Grid.Count(deck) do
+		local to = Grid.WayTo(deck, cell)
+		if to and to.Grid == "Chest" then
+			way = cell
+		end
+	end
+	local wayColumn, wayRow = Grid.At(deck, way)
+	local plot = Grid.Cell(deck, wayColumn + 9, wayRow - 3)
+	local house = nil
+	for turn = 0, 3 do
+		local door = Grid.Front(deck, "House", plot, turn)[2]
+		local column, row = Grid.At(deck, door)
+		if house == nil and row > wayRow - 3 then
+			house = States.Building(server, "House", deck, wayColumn + 9, wayRow - 3, { Turn = turn, Lacks = "Road" })
+			local cells = server.Land[deck].Cells
+			for at = row, wayRow do
+				cells = Grid.Set(cells, Grid.Cell(deck, column, at), "r")
+			end
+			for at = column - 1, wayColumn + 1, -1 do
+				cells = Grid.Set(cells, Grid.Cell(deck, at, wayRow), "r")
+			end
+			server.Land[deck] = { Cells = cells, Found = cells }
+		end
+	end
+	check(house ~= nil and Grid.Reach(server)[house.Id] == nil, "a house whose road ends at the way into the chest")
+	clock += 60
+	fire("TownState", server)
+	frames(5)
+	key("Backspace")
+	key("Backspace")
+	if City.IsOpen() then
+		City.Toggle()
+	end
+	frames(60)
+	check(not City.IsOpen(), "the view is closed")
+	local said = textOn("TownHud", "cut off")
+	check(said ~= nil and string.find(said, "Rock in the Chest") ~= nil, `the warning names the place: {said}`)
+	same(textOn("TownHud", "storehouse"), nil, "and no storehouse, which this town does not have")
+	-- "Show me": into the chest, pick in hand, with the words for it
+	press("TownHud", "/Warning/Show$")
+	frames(60)
+	check(City.IsOpen(), "the warning opens the view")
+	same(City.Grid(), "Chest", "in the chest, where the rock is")
+	same(City.Tool(), "Dig", "with the pick in hand")
+	local words = textOn("TownHud", "squares of rock in the Chest")
+	same(
+		words,
+		"The road is fine, but 12 squares of rock in the Chest are in the way. Dig through!",
+		"and says what to do"
+	)
+	local Gap = Loader.Require("src/client/Ui/CityGap.luau")
+	local gap = Gap.Find(server, house)
+	local room = City.Layout().Free
+	local at = pixel("Chest", gap.Cells[1])
+	check(
+		at.X > room.X and at.X < room.X + room.W and at.Y > room.Y and at.Y < room.Y + room.H,
+		`the first square to dig is in view: {at}`
+	)
+	-- The sign on the house itself: the first tap leads to the rock, the next opens the card
+	local function toHouse()
+		press("KingdomBuild", "^/Figure")
+		press("KingdomBuild", `^/Panel/Map/{deck}$`)
+		frames(60)
+		same(City.Grid(), deck, "on the right shoulder")
+		press("KingdomBuild", "^/Tools/Place$")
+		local click = event(Enum.UserInputType.MouseButton1, pixel(deck, house.Plot))
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(deck, house.Plot)), false)
+		frames(2)
+		input.InputBegan:Fire(click, false)
+		frames(1)
+		click.UserInputState = Enum.UserInputState.End
+		input.InputEnded:Fire(click, false)
+		frames(30)
+	end
+	City.ShowGap(house.Id)
+	frames(30)
+	clock += 20
+	frames(5)
+	toHouse()
+	same(City.Grid(), deck, "a second tap on the same house stays there")
+	check(find("KingdomBuild", "^/Panel/Building/") ~= nil, "and opens its card")
+	check(
+		textOn("KingdomBuild", "12 squares of rock in the Chest") ~= nil,
+		"the card says the same, and nothing of drawing a road"
+	)
+	same(textOn("KingdomBuild", "Draw one"), nil, "no 'Draw one'")
+	-- Another house without a road, tapped for the first time: to the rock
+	local other =
+		States.Building(server, "House", deck, wayColumn + 15, wayRow - 3, { Turn = house.Turn, Lacks = "Road" })
+	fire("TownState", server)
+	frames(5)
+	local led = pixel(deck, other.Plot)
+	local click = event(Enum.UserInputType.MouseButton1, led)
+	input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, led), false)
+	frames(2)
+	input.InputBegan:Fire(click, false)
+	frames(1)
+	click.UserInputState = Enum.UserInputState.End
+	input.InputEnded:Fire(click, false)
+	frames(60)
+	check(City.Grid() ~= nil and City.Tool() ~= nil, "a first tap on a sign leads to what is missing, tool in hand")
+	local gapOther = Gap.Find(server, other)
+	same(City.Grid(), gapOther.Grid, "where its gap is")
+	same(City.Tool(), gapOther.Tool, "with the tool that closes it")
+	key("Backspace")
+end
+
+-- Every cave beyond the chest opens with its way in on the screen: the skull's is at the very bottom of its rock, and
+-- its way on to the crown at the very top must not pull the view to the middle.
+local function playEntrances()
+	local server = States.New()
+	for id in server.Open do
+		server.Open[id] = true
+	end
+	fire("TownState", server)
+	frames(5)
+	if not City.IsOpen() then
+		City.GoInside()
+		frames(60)
+	end
+	for _, size in { Vector2.new(1400, 780), Vector2.new(740, 360) } do
+		Stub.ScreenSize = size
+		camera.ViewportSize = size
+		input.PreferredInput = if size.X > 1000 then Enum.PreferredInput.KeyboardAndMouse else Enum.PreferredInput.Touch
+		preferred:Fire()
+		frames(5)
+		for _, id in { "LeftArm", "RightArm", "LeftLeg", "RightLeg", "Skull" } do
+			key("Backspace")
+			if not City.IsOpen() then
+				City.GoInside()
+				frames(30)
+			end
+			press("KingdomBuild", "^/Figure")
+			press("KingdomBuild", `^/Panel/Map/{id}$`)
+			frames(120)
+			same(City.Grid(), id, `in the {id}`)
+			local entrance = CityMath.Entrance(id)
+			check(entrance ~= nil and Grid.IsWay(id, entrance), `{id} has a way in`)
+			local room = City.Layout().Free
+			local at = pixel(id, entrance)
+			local edge = 6
+			check(
+				at.X > room.X + edge
+					and at.X < room.X + room.W - edge
+					and at.Y > room.Y + edge
+					and at.Y < room.Y + room.H - edge,
+				`{size.X} wide, {id}: the way in is on the screen when it opens: {at} in {room.X} {room.Y} {room.W} {room.H}`
+			)
+		end
+	end
+	Stub.ScreenSize = Vector2.new(1400, 780)
+	camera.ViewportSize = Stub.ScreenSize
+	input.PreferredInput = Enum.PreferredInput.KeyboardAndMouse
+	preferred:Fire()
+	frames(5)
+	key("Backspace")
+end
+
+-- Undo takes back the last thing the player did, whatever the server has said by then, and never walls anybody in: a
+-- shaft and a room are dug, a house is set down in the room, and the key is pressed at every awkward moment.
+local function playUndo()
+	local ID = "Chest"
+	local function copy(value)
+		if type(value) ~= "table" then
+			return value
+		end
+		local new = {}
+		for key, inner in value do
+			new[key] = copy(inner)
+		end
+		return new
+	end
+	local server = States.New()
+	server.Goods.Wood = 200
+	clock += 30 -- whatever was on its way before is given up
+	frames(5)
+	local mark = #calls
+	-- What was asked since the last time, by name; with `answer` the server does it and says what is true
+	local function asked(answer)
+		frames(20)
+		local did = {}
+		for index = mark + 1, #calls do
+			local call = calls[index]
+			if call.Name == "Paint" then
+				table.insert(did, `Paint {call[3]}`)
+				if answer then
+					KingdomSim.Paint(server, call[1], call[2], call[3])
+				end
+			elseif call.Name == "Build" then
+				table.insert(did, "Build")
+				if answer then
+					KingdomSim.Build(server, call[1], call[2], call[3], call[4])
+				end
+			elseif call.Name == "Remove" then
+				table.insert(did, "Remove")
+				if answer then
+					KingdomSim.Remove(server, call[1])
+				end
+			end
+		end
+		if answer then
+			mark = #calls
+			fire("TownState", copy(server))
+			frames(3)
+		end
+		return table.concat(did, ", ")
+	end
+	local function serve()
+		return asked(true)
+	end
+	local function cell(column, row)
+		return Grid.Cell(ID, column, row)
+	end
+	local function isOpen(column, row)
+		return Grid.IsDug(server.Land[ID].Cells, cell(column, row))
+	end
+	local function houses()
+		local count = 0
+		for _, building in server.Buildings do
+			count += if building.Kind == "House" and building.Grid == ID then 1 else 0
+		end
+		return count
+	end
+	fire("TownState", copy(server))
+	frames(3)
+	key("Backspace")
+	if not City.IsOpen() or City.Grid() ~= ID then
+		City.GoInside()
+	end
+	frames(60)
+	press("KingdomBuild", "^/Tools/Dig$")
+	same(City.Tool(), "Dig", "the pick is in hand")
+	press("KingdomBuild", "^/Whole$")
+	frames(60)
+	-- A shaft down from the first cave, then a room at its foot: two strokes, and the people dig them
+	press("KingdomBuild", "^/Panel/Paint/BrushBox$")
+	local shaft = { cell(23, 26), cell(23, 25), cell(23, 24) }
+	local room = {}
+	for row = 21, 23 do
+		for column = 22, 24 do
+			table.insert(room, cell(column, row))
+		end
+	end
+	drag({ pixel(ID, shaft[1]), pixel(ID, shaft[2]), pixel(ID, shaft[3]) })
+	same(serve(), "Paint Dig", "the shaft is marked")
+	drag({ pixel(ID, cell(22, 23)), pixel(ID, cell(23, 22)), pixel(ID, cell(24, 21)) })
+	same(serve(), "Paint Dig", "and the room")
+	same(#((server.Marks and server.Marks[ID]) or {}), #shaft + #room, "all of it waits to be dug")
+	for _, list in { shaft, room } do
+		for _, at in list do
+			server.Land[ID].Cells = Grid.Set(server.Land[ID].Cells, at, "1")
+		end
+	end
+	server.Marks = nil
+	serve()
+	check(isOpen(23, 25) and isOpen(22, 21) and isOpen(24, 23), "the people have dug it")
+	local dug = server.Land[ID].Cells
+	press("KingdomBuild", "^/Panel/Paint/Brush1$")
+	-- A house in the room, and undo before the server has said anything
+	local plot = cell(23, 21)
+	local function build()
+		key("Backspace")
+		press("KingdomBuild", "^/Panel/Cards/List/House$")
+		input.InputChanged:Fire(event(Enum.UserInputType.MouseMovement, pixel(ID, plot)), false)
+		frames(3)
+		key("Return")
+		key("Backspace")
+	end
+	build()
+	same(asked(false), "Build", "the house is asked for")
+	press("KingdomBuild", "^/Undo$")
+	same(asked(false), "Build", "undo before the answer fills no rock")
+	same(textOn("TownHud", "still on its way"), nil, "and does not ask the player to wait")
+	same(serve(), "Build", "the server builds it, a moment late")
+	same(houses(), 1, "so it stands there")
+	same(serve(), "Remove", "and is taken away at once: that was the last thing done")
+	same(houses(), 0, "the house is gone")
+	check(server.Land[ID].Cells == dug, "and the digging before it was not touched")
+	-- Again, and undo once it stands as a site
+	press("KingdomBuild", "^/Redo$")
+	same(serve(), "Build", "redo builds it again")
+	same(houses(), 1, "it stands")
+	press("KingdomBuild", "^/Undo$")
+	same(serve(), "Remove", "undo after the answer removes the site")
+	same(houses(), 0, "gone again")
+	check(server.Land[ID].Cells == dug, "the digging stays")
+	-- Undo and redo both before the answer: it simply stays
+	press("KingdomBuild", "^/Redo$")
+	same(asked(false), "Build", "asked for once more")
+	press("KingdomBuild", "^/Undo$")
+	press("KingdomBuild", "^/Redo$")
+	same(serve(), "Build", "taken back and wanted after all, before the server spoke")
+	same(serve(), "", "nothing more is asked")
+	same(houses(), 1, "and the house stands")
+	-- The people finish it: undo says so and does nothing else
+	local home = server.Buildings[#server.Buildings]
+	home.Progress = 1
+	serve()
+	press("KingdomBuild", "^/Undo$")
+	check(textOn("TownHud", "is finished") ~= nil, "a finished house: the player is told")
+	same(serve(), "", "and nothing else is taken back in its place")
+	check(server.Land[ID].Cells == dug, "least of all the digging")
+	-- As often as the player asks: the house is still the last thing done, so nothing before it is taken back
+	for _ = 1, 3 do
+		press("KingdomBuild", "^/Undo$")
+		same(serve(), "", "the digging around it stays")
+	end
+	check(textOn("TownHud", "is finished") ~= nil, "the player still hears why")
+	same(serve(), "", "no rock comes back")
+	check(server.Land[ID].Cells == dug, "the cave is as the people dug it")
+	check(Grid.Reach(server)[home.Id] ~= nil, "and they still get to the house")
+	-- The Fill brush: the same rule, with the same words
+	press("KingdomBuild", "^/Tools/Fill$")
+	if City.Tool() == "Fill" then
+		drag({ pixel(ID, shaft[2]), pixel(ID, shaft[2]) + Vector2.new(1, 0) })
+		check(textOn("TownHud", "People live behind there") ~= nil, "filling the shaft by hand is refused the same way")
+		same(serve(), "", "and nothing is sent")
+	end
+	same(City.Tool(), "Fill", "the Fill brush was in hand for that")
+	key("Backspace")
+end
+
 -- Roblox's own camera behind the golem, as it obeys the limits; `wall` is how near something pushes it
 local function playWalking()
 	local at, focus = camera.CFrame, camera.Focus
@@ -2077,6 +2406,9 @@ local function play()
 		same(calls[#calls].Name, "Paint", "rock is dug first")
 		same(calls[#calls][3], "Dig", "with the pick")
 	end
+	playUndo()
+	playGap()
+	playEntrances()
 	playPlans()
 	City.Toggle()
 	frames(60)

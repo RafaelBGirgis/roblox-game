@@ -605,7 +605,9 @@ function HudController:Init(loaded: { [string]: any })
 		end,
 		Warning = function()
 			local now = warning
-			if now and now.Building then
+			if now and now.Building and now.Key == "Road" then
+				controllers.CityController.ShowGap(now.Building) -- to what is missing, wherever that is
+			elseif now and now.Building then
 				controllers.CityController.ShowBuilding(now.Building)
 			elseif now and now.Good then
 				show("Kingdom", "Goods")
