@@ -9,6 +9,49 @@ part of HERO.md, this file counts.
 Built **beside** the present caves. `GridConfig.Caverns` (false) switches the six cave grids over. With it off nothing
 changes and every test passes as before. It is switched on only when rules, drawing, hero and planning all work.
 
+## Running with the switch on
+
+The switch is one line in `Config/GridConfig.luau`: `local CAVERNS = false`. GridConfig is frozen and read when it is
+required, so nothing can flip it while the game runs; the tests and previews read that line as `true` instead, without
+a change to the file:
+
+- Unit tests (`luau`): a test file with the line `-- CAVERNS: on` among its first ten runs with the switch on
+  (`tests/cavern_test.luau`, `python3 tests/run.py cavern`); with `-- CAVERNS: both` it runs twice, the second time as
+  "<name> (caverns)". `TOWN_CAVERNS=1 python3 tests/run.py [filter]` runs everything that matches with it on (tests
+  that draw caves by hand then fail, as they must).
+- Runs and previews with `lune` (`tests/roblox_loader.luau`): `TOWN_CAVERNS=1 lune run tests/preview/...`, or
+  `Loader.Caverns(true)` before the first `Loader.Require`.
+- In Studio: set the line to `true` in your own working copy. Do not commit that until everything works.
+
+Code asks `GridConfig.Caverns` (the switch), `Grid.Shape(id).Cavern` (this grid) and `Grid.Shape(id).Deck` (seen from
+above: decks and caverns).
+
+## The rules' side, as built (`Shared/Grid`, `Config/GridConfig`)
+
+- `GridConfig.Caverns: boolean`. With it on, `GridConfig.Grids[id]` of the six has `Kind = "Cavern"` and the new
+  `Columns`/`Rows`; `Heart`, `Start`, `Paths` and `Ways` are the caverns' (the old values stand beside them in the file).
+  `GridConfig.Caves[id]` is always the cave as it shows on the body (its `Columns`, `Rows`, `Center`, `Depth`, `Faces`),
+  and `Grid.Room(id)` of a cavern is that cave's room: the mouth. `GridConfig.CavernSizes` is there with the switch off too.
+- `Grid.Shape(id): { Deck, Cavern, Columns, Rows, Count }` (frozen).
+- `Grid.Place(id, cell)` of a cavern: `((column - (Columns + 1) / 2) * Cell, 0, (row - (Rows + 1) / 2) * Cell)`, row 1 at
+  -Z. `Grid.CellAt(id, place)` is its inverse (Y is not read). `Grid.Rise` is 0, `Grid.Facing(id, turn)` as on a deck.
+- The heart: columns 21..28, rows 19..26 of the Chest, always ".". The new Chest: floor within 6.5 cells of the
+  hollow's middle (12 cells across at its widest: the hollow and a ring of two around it; `GridConfig.Start`), and a
+  road in column 24 from row 1 to row 18.
+- Ways (`GridConfig.Ways`; a way's cell is a road "r", always): mouths Chest (24, 1) to the left shoulder, arms and
+  legs (11, 1), Skull (16, 1). The Chest's other doors: (48, 22) to the right shoulder, (1, 22) to the back, (2, 44)
+  and (47, 44) to the legs, (24, 44) stairs to the Skull; the Skull's way to the crown is (16, 30). The neighbours and
+  the decks' own cells are today's, so the arms still hang on the shoulders: the door in the Chest's right side leads
+  to the right shoulder and from there to the right arm, the mouth at the front to the left shoulder and the left arm.
+  A door of the Chest straight into an arm would change the decks, which this thread may not.
+- Walking: as on a deck people keep to roads, and the heart's hollow counts as one: `Grid.Reach`, `Reached`, `Near`,
+  `Path`, `Walkable` all follow. Open floor without a road joins nothing; a building's door must be beside a road or
+  the hollow.
+- `Grid.Fits`: by the deck's rules on W x D cells with a turn; refused on rock ("Dig a bigger space for that."), road,
+  pool, way and heart; `Place = "Deck"` is refused in a cavern, `"Cave"` and `"Any"` fit.
+- `Grid.Valid`: only `0 . r w x`, ways "r", heart ".". `Grid.IsDug(cells, cell)` is "not rock" for a cavern's cells.
+- `Grid.Secret` gives finds in a cavern's rock as in a cave's.
+
 ## The grid
 
 - The same six ids: Chest, LeftArm, RightArm, LeftLeg, RightLeg, Skull. With the switch on their `Kind` is `"Cavern"`.

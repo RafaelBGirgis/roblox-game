@@ -11,6 +11,9 @@
 -- People walk on roads and through everything that is dug, also up and down, and past the buildings in a cave: those stand
 -- at the back of their room. For that all grids lie side by side in one flat buffer with a border around each, so that a
 -- neighbour is always one addition away. What is found out about a state is kept until its land or buildings change.
+--
+-- With GridConfig.Caverns the six caves are caverns (CAVERNS.md): floors seen from above that behave as decks in all of
+-- this, with rock "0" in them. What is said of decks here holds for them; where they differ it says "cavern".
 local CityConfig = require(script.Parent.Config.CityConfig)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local KingdomTypes = require(script.Parent.KingdomTypes)
@@ -34,6 +37,7 @@ local FREE, ROAD, WATER, WALL, NOTHING =
 local LEAVES: { [Tool]: string } =
 	{ Dig = "1", Fill = "0", Floor = "2", Road = "r", Water = "w", Wall = "#", Clear = "." }
 local IN_CAVES: { [Tool]: boolean } = { Dig = true, Fill = true, Floor = true, Clear = true }
+local CAVERNS = GridConfig.Caverns
 
 local WASTE = 7 -- cells more to dig that FindRoom accepts to save room for a house
 local SHUT_OFF = 6 -- cells of rock that a house may cut off from all digging, if FindRoom has a choice
@@ -47,7 +51,8 @@ local WIDE_LOOK = 16 -- how many places it tries for that
 
 type Shape = {
 	Id: GridId,
-	Deck: boolean,
+	Deck: boolean, -- seen from above: a deck or a cavern
+	Cavern: boolean,
 	Columns: number,
 	Rows: number,
 	Count: number,
@@ -72,7 +77,8 @@ for _, id in IDS do
 	local config = GridConfig.Grids[id]
 	shapes[id] = {
 		Id = id,
-		Deck = config.Kind == "Deck",
+		Deck = config.Kind ~= "Cave",
+		Cavern = config.Kind == "Cavern",
 		Columns = config.Columns,
 		Rows = config.Rows,
 		Count = config.Columns * config.Rows,
@@ -123,7 +129,7 @@ end
 
 for _, shape in shapes do
 	local config = GridConfig.Grids[shape.Id]
-	local cells = table.create(shape.Count, if shape.Deck then "." else "0")
+	local cells = table.create(shape.Count, if shape.Deck and not shape.Cavern then "." else "0")
 	for cell in cells do
 		local column, row = (cell - 1) % shape.Columns + 1, (cell - 1) // shape.Columns + 1
 		if config.Round then
@@ -137,7 +143,7 @@ for _, shape in shapes do
 			local x = (column - (HEART.Left + HEART.Right) / 2) / START.Across
 			local y = (row - START.Row) / START.Up
 			if shape.Heart[cell] or x * x + y * y <= 1 then
-				cells[cell] = "1"
+				cells[cell] = if shape.Cavern then "." else "1"
 			end
 		end
 		local begun = shape.Ways[cell] ~= nil
@@ -162,6 +168,24 @@ local Grid = {
 
 function Grid.Of(id: GridId): GridConfig.Grid
 	return GridConfig.Grids[id]
+end
+
+-- What kind of grid it is, for code that must tell them apart. Deck: seen from above, with buildings on W x D cells of
+-- ground and turns; true for decks and for caverns. Cavern: with rock "0" that is dug into open floor ".".
+export type Outline = { Deck: boolean, Cavern: boolean, Columns: number, Rows: number, Count: number }
+local outlines: { [GridId]: Outline } = {}
+for id, shape in shapes do
+	local outline: Outline = {
+		Deck = shape.Deck,
+		Cavern = shape.Cavern,
+		Columns = shape.Columns,
+		Rows = shape.Rows,
+		Count = shape.Count,
+	}
+	outlines[id] = table.freeze(outline)
+end
+function Grid.Shape(id: GridId): Outline
+	return outlines[id]
 end
 
 function Grid.Count(id: GridId): number
@@ -224,10 +248,10 @@ function Grid.Leaves(tool: Tool, id: GridId?): string
 	return if tool == "Clear" and id and not shapes[id].Deck then "1" else LEAVES[tool]
 end
 
--- Whether a cell of a cave is open, with a floor or without
+-- Whether a cell of a cave is open, with a floor or without. Of a cavern's cells: whether it is not rock.
 function Grid.IsDug(cells: string, cell: number): boolean
 	local now = string.byte(cells, cell)
-	return now == DUG or now == FLOOR
+	return now == DUG or now == FLOOR or (CAVERNS and (now == FREE or now == ROAD or now == WATER))
 end
 
 -- Whether saved cells can be this grid: length, characters, ways, heart and missing ground
@@ -235,7 +259,9 @@ function Grid.Valid(id: GridId, cells: any): boolean
 	local shape = shapes[id]
 	if type(cells) ~= "string" or #cells ~= shape.Count then
 		return false
-	elseif string.match(cells, if shape.Deck then "^[%.rw#x]+$" else "^[012]+$") == nil then
+	end
+	local pattern = if shape.Cavern then "^[0%.rwx]+$" elseif shape.Deck then "^[%.rw#x]+$" else "^[012]+$"
+	if string.match(cells, pattern) == nil then
 		return false
 	end
 	for cell in shape.Ways do
@@ -244,7 +270,7 @@ function Grid.Valid(id: GridId, cells: any): boolean
 		end
 	end
 	for cell in shape.Heart do
-		if string.byte(cells, cell) ~= DUG then
+		if string.byte(cells, cell) ~= (if shape.Cavern then FREE else DUG) then
 			return false
 		end
 	end
@@ -397,10 +423,15 @@ function Grid.Meets(id: GridId, from: Vector3, along: Vector3, terrace: number):
 	return flat
 end
 
--- The middle of a cell's floor, on its hill if there is one, from the centre of the grid's BodyPart
+-- The middle of a cell's floor, on its hill if there is one, from the centre of the grid's BodyPart.
+-- A cavern is not on the body: its cells lie on a flat floor around the cavern's own middle, Y = 0, in body units, row 1
+-- at the front (-Z). Whoever draws it puts that floor where the cavern is (CAVERNS.md).
 function Grid.Place(id: GridId, cell: number): Vector3
 	local config, shape = GridConfig.Grids[id], shapes[id]
 	local column, row = (cell - 1) % shape.Columns + 1, (cell - 1) // shape.Columns + 1
+	if shape.Cavern then
+		return Vector3.new((column - (shape.Columns + 1) / 2) * CELL, 0, (row - (shape.Rows + 1) / 2) * CELL)
+	end
 	local x = config.Center.X + (column - (shape.Columns + 1) / 2) * CELL
 	if not shape.Deck then
 		return Vector3.new(x, config.Center.Y + (row - 1) * CELL, config.Center.Z)
@@ -416,6 +447,15 @@ end
 -- The cell at a place given as for Grid.Place: seen from the front for a cave, from above for a deck.
 function Grid.CellAt(id: GridId, place: Vector3): number?
 	local config, shape = GridConfig.Grids[id], shapes[id]
+	if shape.Cavern then
+		-- Seen from above, on the floor of Grid.Place; how high does not matter
+		local across = math.floor(place.X / CELL + shape.Columns / 2) + 1
+		local along = math.floor(place.Z / CELL + shape.Rows / 2) + 1
+		if across < 1 or across > shape.Columns or along < 1 or along > shape.Rows then
+			return nil
+		end
+		return (along - 1) * shape.Columns + across
+	end
 	local column = math.floor((place.X - config.Center.X) / CELL + shape.Columns / 2) + 1
 	local row: number
 	if shape.Deck then
@@ -441,8 +481,9 @@ function Grid.CellAt(id: GridId, place: Vector3): number?
 end
 
 -- The room of a cave, from the centre of the BodyPart: its lowest and its highest corner.
+-- Of a cavern: the room of its mouth on the body, which is the cave's.
 function Grid.Room(id: GridId): (Vector3, Vector3)
-	local config = GridConfig.Grids[id]
+	local config = GridConfig.Caves[id] or GridConfig.Grids[id]
 	local center, wide = config.Center, config.Columns * CELL / 2
 	return Vector3.new(center.X - wide, center.Y, center.Z - config.Depth / 2),
 		Vector3.new(center.X + wide, center.Y + config.Rows * CELL, center.Z + config.Depth / 2)
@@ -692,14 +733,19 @@ local function fitsDeck(shape: Shape, cells: string, kind: string, plot: number,
 	elseif Grid.Shelf(shape.Id, bottom) ~= Grid.Shelf(shape.Id, top) then
 		return false, "The ground is not level there."
 	end
+	local cavern = shape.Cavern
 	for row = bottom, top do
 		for column = left, right do
 			local cell = (row - 1) * shape.Columns + column
 			local ground = string.byte(cells, cell)
 			if ground == NOTHING then
 				return false, "There is no ground there."
+			elseif ground == ROCK then
+				return false, "Dig a bigger space for that."
 			elseif shape.Ways[cell] then
 				return false, "People need that way."
+			elseif cavern and shape.Heart[cell] then
+				return false, "Your heart needs that space."
 			elseif kind == "Gatehouse" then
 				if cell == plot then
 					if ground ~= ROAD then
@@ -770,9 +816,9 @@ function Grid.Fits(state: State, id: GridId, kind: string, plot: number, turn: n
 		return false, nil
 	elseif not isOpen(state, id) then
 		return false, closed(id)
-	elseif config.Place == "Deck" and not shape.Deck then
+	elseif config.Place == "Deck" and (shape.Cavern or not shape.Deck) then
 		return false, "It needs the open sky."
-	elseif config.Place == "Cave" and shape.Deck then
+	elseif config.Place == "Cave" and shape.Deck and not shape.Cavern then
 		return false, "It needs rock around it."
 	end
 	local cells = cellsOf(state, id)
@@ -1164,13 +1210,17 @@ local function known(state: State): Memory
 			memory.Cells[id], memory.Open[id] = cells, open
 			changed = true
 			local shape = shapes[id]
-			local deck, cell = shape.Deck, 0
+			local deck, cavern, cell = shape.Deck, shape.Cavern, 0
 			for row = 1, shape.Rows do
 				local node = shape.Base + row * shape.Stride
 				for column = 1, shape.Columns do
 					cell += 1
 					local ground = string.byte(cells, cell)
+					-- In a cavern as on a deck, and the heart's hollow is where all roads begin
 					local walks = open and (if deck then ground == ROAD else ground ~= ROCK)
+					if cavern and open and ground == FREE and shape.Heart[cell] then
+						walks = true
+					end
 					buffer.writei16(memory.Ground, (node + column) * 2, if walks then UNSEEN else BLOCKED)
 				end
 			end
@@ -1797,7 +1847,7 @@ end
 -- What is buried in a cell of this town's rock. It pays once, however often the cell is dug. Nothing on decks.
 function Grid.Secret(townId: number, id: GridId, cell: number): Secret?
 	local config = GridConfig.Grids[id]
-	if config.Kind ~= "Cave" then
+	if config.Kind == "Deck" then
 		return nil
 	end
 	local seed = ((math.abs(townId) % 1000003) * 31 + cell * 7919 + config.Order * 104729) % 2 ^ 32
