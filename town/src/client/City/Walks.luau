@@ -19,6 +19,7 @@ local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
 local PeopleConfig = require(Shared.Config.PeopleConfig)
+local StoreyConfig = require(Shared.Config.StoreyConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
 type Building = KingdomTypes.Building
@@ -60,7 +61,8 @@ export type Front = { Cell: number, Side: number }
 export type Graph = {
 	Id: GridId,
 	Cave: boolean,
-	Cavern: boolean, -- a floor with rock in it: like a deck, but people walk on all open floor, not only on roads
+	-- A floor with rock in it, or a storey over one: like a deck, but people walk on all open floor, not only on roads
+	Cavern: boolean,
 	Columns: number,
 	Rows: number,
 	Cells: string,
@@ -732,7 +734,8 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 	local columns, rows = config.Columns, config.Rows
 	local count = columns * rows
 	local cave = config.Kind == "Cave"
-	local cavern = config.Kind == "Cavern"
+	local storey = config.Kind == "Storey"
+	local cavern = config.Kind == "Cavern" or storey
 	local x, y, z = table.create(count, 0), table.create(count, 0), table.create(count, 0)
 	local lift = table.create(count, 0)
 	for cell = 1, count do
@@ -769,10 +772,15 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 		local ground = string.byte(cells, cell)
 		open[cell] = if cave
 			then ground ~= ROCK
-			else (ground == ROAD or (cavern and ground == FREE)) and not covered[cell]
+			else (ground == ROAD or (cavern and ground == FREE)) and not covered[cell] and not (storey and Grid.IsWell(
+				id,
+				cell
+			))
 	end
 	for _, way in GridConfig.Ways do
-		if way.A == id then
+		if way.Stairs and way.A == id then
+			continue -- ground like any other, whether there are stairs yet or not
+		elseif way.A == id then
 			open[(way.RowA - 1) * columns + way.ColumnA] = true
 		elseif way.B == id then
 			open[(way.RowB - 1) * columns + way.ColumnB] = true
@@ -781,13 +789,14 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 
 	local rough: { number }? = nil
 	if cavern then
+		local solid = if storey then string.byte("x") else ROCK -- beside the edge of a floor they walk no more gladly
 		local list = table.create(count, 0)
 		for cell = 1, count do
 			local column = (cell - 1) % columns + 1
-			local beside = (column > 1 and string.byte(cells, cell - 1) == ROCK)
-				or (column < columns and string.byte(cells, cell + 1) == ROCK)
-				or (cell > columns and string.byte(cells, cell - columns) == ROCK)
-				or (cell + columns <= count and string.byte(cells, cell + columns) == ROCK)
+			local beside = (column > 1 and string.byte(cells, cell - 1) == solid)
+				or (column < columns and string.byte(cells, cell + 1) == solid)
+				or (cell > columns and string.byte(cells, cell - columns) == solid)
+				or (cell + columns <= count and string.byte(cells, cell + columns) == solid)
 			list[cell] = (if string.byte(cells, cell) == ROAD then 0 else PEOPLE.OffRoad)
 				+ (if beside then PEOPLE.BesideRock else 0)
 		end
@@ -851,6 +860,13 @@ function Walks.Build(id: GridId, cells: string, buildings: { Building }): Graph
 			-- To the back of the cave, where the tunnel starts
 			place = spot("Way", cell, x[cell], y[cell], z[cell] - graph.Out * LandStyle.Rock.Wall, 0)
 			place.Yaw = if graph.Out < 0 then math.pi else 0
+		elseif way.Stairs then
+			-- Onto the first step, or down from the landing: on the stairs themselves nobody is seen
+			local side = if StoreyConfig.Storeys[way.B].Stairs.Landing.Left > way.ColumnB then 1 else -1
+			place = spot("Way", cell, x[cell] + side * CELL * PEOPLE.StairOut, y[cell], z[cell], 0)
+			if not here then
+				place.Deep = PEOPLE.WayDeep
+			end
 		elseif cavern then
 			-- Out through the rock
 			local across, along = Inside.WayOut(id, cell)

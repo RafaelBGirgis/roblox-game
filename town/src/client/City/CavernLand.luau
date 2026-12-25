@@ -1577,7 +1577,15 @@ local function heart(b: Kit.Sketch, field: Field)
 end
 
 -- Lamps along the roads: the first shape of each is its light
-local function lamps(b: Kit.Sketch, field: Field)
+-- What lamps ask of a floor: a storey's have it too
+type Lit = {
+	Cavern: { Columns: number, Rows: number, Cells: string, Taken: { [number]: string } },
+	Level: number,
+	Memo: Land.Memo?,
+	Codes: { number },
+	Dice: number,
+}
+local function lamps(b: Kit.Sketch, field: Lit)
 	local cavern, style = field.Cavern, CavernStyle.Lamp
 	local most = style.Most[field.Level] or 0
 	if most == 0 then
@@ -1661,7 +1669,19 @@ function CavernLand.Sketch(b: Kit.Sketch, cavern: Cavern, level: number, memo: L
 	end
 	flags(b, field)
 	heart(b, field)
-	lamps(b, field)
+	lamps(b, field :: any)
+end
+
+-- Lamps along the roads of a storey, as in a cavern
+function CavernLand.Lamps(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
+	local grid = GridConfig.Grids[view.Id]
+	lamps(b, {
+		Cavern = { Columns = grid.Columns, Rows = grid.Rows, Cells = view.Cells, Taken = view.Taken },
+		Level = level,
+		Memo = memo,
+		Codes = { string.byte(view.Cells, 1, -1) },
+		Dice = view.TownId % 977 * 0.61 + #view.Id * 11.9,
+	})
 end
 
 -- Whether a grid is a cavern (GridConfig.Caverns is on)
@@ -1728,29 +1748,35 @@ end
 -- Shapes of roads that have been let into the floor
 local sunk: { [Kit.Spec]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Roads on the floor of a cavern or a storey
+function CavernLand.Roads(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
+	local first = #b.Specs + 1
+	DeckLand.Roads(b, view, level, memo)
+	-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
+	-- taken over as it is, so each is let down once.
+	for index = first, #b.Specs do
+		local spec = b.Specs[index]
+		if not sunk[spec] then
+			sunk[spec] = true
+			spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
+		end
+	end
+end
+
 function CavernLand.Draw(b: Kit.Sketch, view: Land.View, level: number, memo: Land.Memo?)
 	local cavern = CavernLand.Of(view)
 	cavern.Roads = function(sketch: Kit.Sketch)
-		local first = #sketch.Specs + 1
-		DeckLand.Roads(sketch, view, level, memo)
-		-- On a deck they lie over the grass; on worn stone they would stand as high as a kerb. What was drawn before is
-		-- taken over as it is, so each is let down once.
-		for index = first, #sketch.Specs do
-			local spec = sketch.Specs[index]
-			if not sunk[spec] then
-				sunk[spec] = true
-				spec.At = CFrame.new(0, CavernStyle.RoadTop * CELL - LandStyle.RoadTop, 0) * spec.At
-			end
-		end
+		CavernLand.Roads(sketch, view, level, memo)
 	end
 	CavernLand.Sketch(b, cavern, level, memo)
 end
 
--- The real lights of a cavern that has been drawn at `level`: by the key of the shape that carries each.
-function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number): { [string]: Glow }
+-- The real lights of a cavern that has been drawn at `level`: by the key of the shape that carries each. `most`: of the
+-- lamps', where they are not a cavern's own number.
+function CavernLand.Glows(b: Kit.Sketch, view: Land.View, level: number, most: { number }?): { [string]: Glow }
 	local kind = GolemConfig.Kinds[view.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default]
 	local glows: { [string]: Glow } = {}
-	local left = CavernStyle.Lamp.Lights[math.clamp(level, 1, 4)] or 0
+	local left = (most or CavernStyle.Lamp.Lights)[math.clamp(level, 1, 4)] or 0
 	for _, spec in b.Specs do
 		local key = spec.Key
 		if key == "heart.1" then
@@ -1779,6 +1805,7 @@ export type Look = "Foot" | "Above"
 
 local handles: { [Kit.Handle]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local look: Look = "Above"
+local cut = 0 -- from above: the walls that stand between the ceilings are shown up to this level's, for a storey (Cut)
 local waits = false
 
 -- What only the hero on foot sees goes out of the picture from above: all that hangs over the walls, and its lights
@@ -1793,7 +1820,9 @@ local function veil(handle: Kit.Handle)
 			end
 		end
 		if string.byte(item.Spec.Key or "") == OVERHEAD then
-			item.Part.Transparency = if shown then item.Spec.Transparency or 0 else 1
+			local wall = if cut > 0 then string.match(item.Spec.Key :: string, "^v(%d+)c") else nil
+			local up = shown or (wall ~= nil and tonumber(wall) :: number <= cut)
+			item.Part.Transparency = if up then item.Spec.Transparency or 0 else 1
 			local light = item.Part:FindFirstChildOfClass("PointLight")
 			if light then
 				light.Enabled = shown
@@ -1826,6 +1855,22 @@ end
 function CavernLand.SetView(view: Look)
 	if view ~= look then
 		look = view
+		for handle in handles do
+			veil(handle)
+		end
+	end
+end
+
+function CavernLand.View(): Look
+	return look
+end
+
+-- While a storey is looked at from above the rock goes up to its own ceiling: `level` of CarveConfig.Ceilings. nil: the
+-- cavern's floor is looked at, and the rock ends where its cliffs do.
+function CavernLand.Cut(level: number?)
+	local new = level or 0
+	if new ~= cut then
+		cut = new
 		for handle in handles do
 			veil(handle)
 		end

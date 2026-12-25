@@ -17,7 +17,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local Carve = require(Shared.Carve)
+local CarveConfig = require(Shared.Config.CarveConfig)
+local Grid = require(Shared.Grid)
 local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local InsideCamera = require(Shared.InsideCamera)
@@ -159,7 +160,13 @@ end
 
 -- The roof is there on foot only: the build screen looks down through it too, whatever the hero's own view is
 local function showRoof()
-	CavernLand.SetView(if inside and view == "Foot" and not cameraTaken() then "Foot" else "Above")
+	local wanted: View = if inside and view == "Foot" and not cameraTaken() then "Foot" else "Above"
+	local stage = controllers.StageController
+	if stage and stage.Renderer then
+		stage.Renderer.SetView(wanted) -- and with the roof the floors above each other (STOREYS.md)
+	else
+		CavernLand.SetView(wanted)
+	end
 end
 
 -- The hero walks or stands still, as the view asks
@@ -357,7 +364,7 @@ local function stepHero()
 	end
 	Ground.Step()
 
-	local here = Inside.GridAt(at)
+	local here = Inside.GridAt(at, state, grid)
 	if here and state and state.Open[here] and Ground.Has(here) then
 		setGrid(here)
 	end
@@ -425,7 +432,7 @@ local function stepAbove(dt: number)
 		local at = if root then root.Position - origin else (over.Low + over.High) / 2
 		local state = myState()
 		local zoom: number? = nil
-		if state and GridConfig.Grids[id].Kind == "Cavern" then
+		if state and Inside.IsStaged(id) then
 			local middle, span = Inside.Spread(state, id)
 			local size = camera.ViewportSize
 			zoom = InsideCamera.ZoomFor(over, span, size.X / math.max(size.Y, 1))
@@ -463,8 +470,13 @@ end
 local function stayUnder(dt: number, state: State, id: GridId, at: Vector3)
 	local most = FOOT.ZoomMax
 	local cell = Inside.CellAt(id, at)
-	if cell and Carve.Is(id) then
-		most = FOOT.Under[Carve.CeilingAt(id, Carve.Rock(id, state.Land[id]), cell)] or farBack
+	if cell and Inside.IsStaged(id) then
+		-- What is over the head is the roof or the next floor: it counts as the highest ceiling that is no higher
+		local room, level = Inside.Headroom(state, id, cell), 0
+		for index, high in CarveConfig.Ceilings do
+			level = if room >= high then index else level
+		end
+		most = if room == 0 then farBack else FOOT.Under[math.max(level, 1)]
 	end
 	if math.abs(most - farBack) > 0.05 then
 		farBack += (most - farBack) * (1 - math.exp(-dt * FOOT.UnderGlide))
@@ -500,15 +512,23 @@ local function stepStone(dt: number)
 		dt,
 		origin + Vector3.new((low.X + high.X) / 2, low.Y, (low.Z + high.Z) / 2),
 		above,
-		if GridConfig.Grids[id].Kind == "Cavern" then goal else nil
+		if Inside.IsStaged(id) then goal else nil
 	)
 	if goal and state and zoomHeldUntil == 0 then
 		stayUnder(dt, state, id, goal - origin)
 	end
 	local stage = controllers.StageController
 	local renderer = stage and stage.Renderer
-	if GridConfig.Grids[id].Kind == "Cavern" and state and renderer then
-		NearWall.Step(dt, renderer.LandModel(player.UserId, id), state, id, origin, camera.CFrame.Position, goal)
+	if Inside.IsStaged(id) and state and renderer then
+		-- The rock, and floors that lie between the camera and the hero
+		local lands: { Instance } = {}
+		for _, floor in Grid.Storeys(id) do
+			local land = renderer.LandModel(player.UserId, floor)
+			if land and land.Parent then
+				table.insert(lands, land)
+			end
+		end
+		NearWall.Step(dt, lands, state, id, origin, camera.CFrame.Position, goal)
 	end
 end
 

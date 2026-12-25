@@ -4,6 +4,7 @@
 --
 -- Everything has a name that holds its grid and the key Shared/Inside gave it. The same name is always the same thing,
 -- so a change of the kingdom makes only what is new and removes only what is gone.
+local Grid = require(script.Parent.Grid)
 local GridConfig = require(script.Parent.Config.GridConfig)
 local Inside = require(script.Parent.Inside)
 local InsideConfig = require(script.Parent.Config.InsideConfig)
@@ -23,11 +24,17 @@ local InsideGround = {}
 
 local TRUSS = 2 -- studs: a TrussPart is this thick, and as long as a multiple of it
 
--- The grid the hero is in, and after it those behind its doors that are open: what must be solid now. Each once.
+-- The grid the hero is in, after it the floors above and below it, and those behind its doors that are open: what must be solid now. Each once.
 function InsideGround.Grids(state: State, grid: GridId): { GridId }
 	local list: { GridId } = { grid }
 	if state.Open[grid] ~= true then
 		return list
+	end
+	-- All floors above each other at once: one walks from one to the other, and may fall
+	for _, floor in Grid.Storeys(grid) do
+		if floor ~= grid and state.Open[floor] then
+			table.insert(list, floor)
+		end
 	end
 	for _, door in Inside.Doors(state, grid) do
 		if door.Open and not table.find(list, door.To.Grid) then

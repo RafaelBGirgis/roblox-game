@@ -194,6 +194,15 @@ return table.freeze({
 		DoorHigh = 14, -- of the doorway in a passage: one who jumps is taken as well
 	}),
 
+	-- Floors over a cavern (STOREYS.md), in studs
+	Storey = table.freeze({
+		Rail = 1, -- how thick the unseen rail round a floor and its stairs is
+		-- The middle of the body, 3 over the feet: a hero is on an upper floor once it is so far over it, and until it is so
+		-- far under it again
+		Up = 1.5,
+		Down = 1.5,
+	}),
+
 	-- Coming and going (InsideService)
 	Slots = 64, -- stages there is room for; nobody else gets in while all are taken
 	ReadySeconds = 5, -- the hero is held at the start until the client has built its ground, or for this long

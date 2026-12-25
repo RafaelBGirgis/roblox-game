@@ -163,6 +163,52 @@ function City.Cells(columns, rows, heart)
 	return (City.Land(columns, rows, heart))
 end
 
+-- A timber floor over a part of it (STOREYS.md), wherever the ceiling is high enough: from the landing of its stairs to the
+-- west, along that side and across the back. `start`: its cells as the stairs bring them (Grid.Start)
+function City.Storey(columns, rows, nooks, start, needs)
+	local cells = {}
+	for row = 1, rows do
+		for column = 1, columns do
+			local first = (row * 2 - 2) * columns * 2 + column * 2 - 1
+			local high = true
+			for _, nook in { first, first + 1, first + columns * 2, first + columns * 2 + 1 } do
+				high = high and tonumber(string.sub(nooks, nook, nook)) >= needs
+			end
+			local wanted = (row >= 14 and row <= 18 and column <= 24) or column <= 18 or row >= 28
+			local paved = (row == 17 and column >= 15 and column <= 24)
+				or (column == 15 and row >= 17 and row <= 30)
+				or (row == 30 and column >= 15)
+			local cell = (row - 1) * columns + column
+			local already = string.sub(start, cell, cell)
+			table.insert(
+				cells,
+				if already ~= "x" then already elseif not (high and wanted) then "x" elseif paved then "r" else "."
+			)
+		end
+	end
+	return table.concat(cells)
+end
+
+-- What stands up there; `put` as in City.Build, on the storey
+function City.BuildStorey(put)
+	put("House", 13, 20, nil, 2)
+	put("Bakery", 18, 15)
+	put("House", 13, 24)
+	put("Tavern", 18, 32)
+	put("House", 22, 32, nil, 2)
+	put("House", 26, 32)
+	put("Weaver", 30, 32)
+	put("House", 18, 28)
+	put("Lantern", 20, 18)
+	put("Lantern", 16, 22)
+	put("Lantern", 20, 29)
+	put("Lantern", 24, 29)
+	put("Lantern", 28, 29)
+	put("Lantern", 32, 29)
+	put("Bench", 16, 25)
+	put("Bench", 26, 29)
+end
+
 -- `put(kind, column, row, turn?, level?)`: the middle cell of the building
 function City.Build(put)
 	-- Along the cross street, between it and the ring around the heart
