@@ -695,6 +695,14 @@ for name, size in { computer = { 1400, 820 }, phone = { 740, 338 }, upright = { 
 			view.SetCards(CityFeed.Cards(kingdom, "Workshops", "Crown", ""), "Workshops", open, nil)
 		end
 		shot(`floors_{name}_{string.lower(mode)}`, box, w, h, "cave")
+		if mode == "Look" then
+			view.SetHeader("Dig a room", "Hello, golem! Mark us a room to dig, beside your heart?", 0.3, "3 of 9", {
+				Icon = "Dig",
+				Text = "Dig a room",
+			})
+			view.OpenHeader(true)
+			shot(`floors_{name}_request`, box, w, h, "cave")
+		end
 	end
 end
 

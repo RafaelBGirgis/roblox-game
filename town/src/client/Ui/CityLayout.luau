@@ -444,10 +444,10 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 	end
 
 	-- The request unfolded: under its chip, beside the tools
-	local openW = math.min(320, w - edge * 2)
-	local headerOpen = rect(header.X + header.W - openW, header.Y + header.H + 4, openW, 66)
+	local openW = math.min(if big then 420 else 340, w - edge * 2)
+	local headerOpen = rect(header.X + header.W - openW, header.Y + header.H + 4, openW, if big then 92 else 80)
 	if w < 540 then
-		headerOpen = rect(edge, header.Y, w - edge * 2, ROW + 4)
+		headerOpen = rect(edge + figure.W + GAP, header.Y, w - edge * 2 - figure.W - GAP, 84) -- beside undo
 	elseif side then
 		headerOpen.X = math.min(headerOpen.X, tools.X - GAP - openW)
 	end
@@ -532,7 +532,7 @@ function CityLayout.City(w: number, h: number, keys: number?, floors: number?): 
 	local map = rect(lineX, below, mapW, mapH)
 	if floors then
 		-- The golem cut open: as much as its caves with all their floors need
-		mapW = math.min(if big then 620 else 560, w - lineX - edge)
+		mapW = math.min(if big then 660 else 560, w - lineX - edge)
 		mapH = math.min(CityLayout.CutHigh, h - edge - below)
 		map = rect(if big then (w - mapW) / 2 else lineX, below, mapW, mapH)
 	end
@@ -653,88 +653,131 @@ end
 export type Cut = {
 	Rooms: { [string]: Rect },
 	Decks: { [string]: boolean }, -- open land on him, which has no floors
-	Trunk: Rect,
-	Stacked: boolean, -- floors lie over each other; else side by side, where there is too little height
+	Picture: Rect?, -- the golem himself behind the signs; nil where there is no room for him
+	Tall: boolean, -- the upper floors stand under the name, not beside it
 }
 
-local CUT_TITLE, CUT_GAP = 17, 12
+local CUT_GAP, CUT_EDGE = 6, 8
+local CUT_SIGN, CUT_LEAST = 132, 78 -- how wide a name's key is
+local CUT_FLOOR = ROW + 3 -- one more floor beside it
 local CUT_DECKS = { Crown = true, Back = true, RightShoulder = true, LeftShoulder = true }
+local CUT_RATIO = 4 / 3 -- of the picture "Body"
+local CUT_LEAST_PICTURE = 250 -- lower than this the signs would lie over each other on him
+-- Where each part of him is on that picture, as shares; and the parts from the top down
+local CUT_AT: { { Y: number, Parts: { { Id: string, X: number } } } } = {
+	{ Y = 0.09, Parts = { { Id = "Crown", X = 0.5 }, { Id = "Back", X = 0.86 } } },
+	{
+		Y = 0.33,
+		Parts = { { Id = "RightShoulder", X = 0.16 }, { Id = "Skull", X = 0.5 }, { Id = "LeftShoulder", X = 0.84 } },
+	},
+	{ Y = 0.6, Parts = { { Id = "RightArm", X = 0.14 }, { Id = "Chest", X = 0.5 }, { Id = "LeftArm", X = 0.86 } } },
+	{ Y = 0.88, Parts = { { Id = "RightLeg", X = 0.33 }, { Id = "LeftLeg", X = 0.67 } } },
+}
 
-local function roomHigh(id: string, count: number, stacked: boolean): number
-	return if stacked and not CUT_DECKS[id] then CUT_TITLE + count * (ROW + 4) else ROW
-end
+CityLayout.CutHigh = 500
 
--- As high as it gets: three floors in the chest, two in every other cave
-CityLayout.CutHigh = 16 + 3 * CUT_GAP + ROW + (2 * CUT_TITLE + 4 * (ROW + 4)) + (CUT_TITLE + 3 * (ROW + 4))
-
--- Where his caves and districts are, for so many floors in each (`counts`, 1 where nothing is said).
+-- A sign on every part of him, for so many floors in each (`counts`, 1 where nothing is said).
 function CityLayout.Cut(area: Rect, counts: { [string]: number }): Cut
-	local function rowsFor(stacked: boolean): ({ number }, number)
-		local rows, sum = { 0, 0, 0, 0 }, 0
-		for id, at in FIGURE do
-			rows[at[2] + 1] = math.max(rows[at[2] + 1], roomHigh(id, counts[id] or 1, stacked))
+	local room = area.W - CUT_EDGE * 2
+	-- Beside each other the fullest row has to fit; else the upper floors go under the names
+	local fullest = 0
+	for _, row in CUT_AT do
+		local more = 0
+		for _, part in row.Parts do
+			more += (counts[part.Id] or 1) - 1
 		end
-		for _, high in rows do
-			sum += high
+		fullest = math.max(fullest, more)
+	end
+	local sign = (room - CUT_GAP * 2 - fullest * CUT_FLOOR) / 3
+	local lines = 0
+	for _, row in CUT_AT do
+		local most = 1
+		for _, part in row.Parts do
+			most = math.max(most, counts[part.Id] or 1)
 		end
-		return rows, sum
+		lines += if most > 1 then 2 else 1
 	end
-	local stacked = true
-	local rows, sum = rowsFor(true)
-	local edge, gap = 8, CUT_GAP
-	if sum + gap * 3 + edge * 2 > area.H + 0.5 then
-		stacked = false
-		rows, sum = rowsFor(false)
-		gap = math.clamp((area.H - edge * 2 - sum) / 3, 3, CUT_GAP)
-		if sum + gap * 3 + edge * 2 > area.H then
-			edge = 4
-		end
+	local tall = sign < CUT_LEAST and lines * CUT_FLOOR + 3 * CUT_GAP + CUT_EDGE <= area.H
+	if tall then
+		sign = (room - CUT_GAP * 2) / 3
 	end
-	local spare = math.max(0, (area.H - edge * 2 - sum - gap * 3) / 2)
-	local wide = (area.W - edge * 2 - CUT_GAP * 2) / 3
-	local tops: { number } = {}
-	local y = area.Y + edge + spare
-	for index, high in rows do
-		tops[index] = y
-		y += high + gap
+	sign = math.min(sign, CUT_SIGN)
+
+	local high = math.min(area.H - CUT_EDGE * 2, room / CUT_RATIO)
+	local picture: Rect? = nil
+	if high >= CUT_LEAST_PICTURE then
+		local wide = high * CUT_RATIO
+		picture = rect(area.X + (area.W - wide) / 2, area.Y + (area.H - high) / 2, wide, high)
 	end
+	local frame = picture or rect(area.X + CUT_EDGE, area.Y, room, area.H)
+	if tall and picture == nil then
+		-- A narrow page: he stands behind the signs, larger than the page, his hands out of sight
+		local deep = math.min(area.H - CUT_EDGE * 2, room * 1.1)
+		picture = rect(area.X + (area.W - deep * CUT_RATIO) / 2, area.Y + (area.H - deep) / 2, deep * CUT_RATIO, deep)
+	end
+
 	local places: { [string]: Rect } = {}
-	for id, at in FIGURE do
-		places[id] = rect(
-			area.X + edge + at[1] * (wide + CUT_GAP),
-			tops[at[2] + 1],
-			wide,
-			if CUT_DECKS[id] then ROW else rows[at[2] + 1]
-		)
+	local y = area.Y + 4
+	local spare = area.H - 8 - (if tall then lines else #CUT_AT) * CUT_FLOOR
+	for index, row in CUT_AT do
+		local list: { Rect } = {}
+		local deep = ROW
+		for _, part in row.Parts do
+			local more = (counts[part.Id] or 1) - 1
+			local wide = if tall then math.max(sign, more * CUT_FLOOR - 3) else sign + more * CUT_FLOOR
+			local h = if tall and more > 0 then ROW + CUT_FLOOR else ROW
+			deep = math.max(deep, h)
+			local x =
+				math.clamp(frame.X + part.X * frame.W - wide / 2, area.X + CUT_EDGE, area.X + area.W - CUT_EDGE - wide)
+			places[part.Id] = rect(x, 0, wide, h)
+			table.insert(list, places[part.Id])
+		end
+		-- Side by side: those at the edges make room for the one in the middle
+		if #list == 3 then
+			local left, middle, right = list[1], list[2], list[3]
+			left.X = math.max(area.X + CUT_EDGE, math.min(left.X, middle.X - CUT_GAP - left.W))
+			right.X = math.min(area.X + area.W - CUT_EDGE - right.W, math.max(right.X, middle.X + middle.W + CUT_GAP))
+			middle.X = math.clamp(
+				middle.X,
+				left.X + left.W + CUT_GAP,
+				math.max(left.X + left.W + CUT_GAP, right.X - CUT_GAP - middle.W)
+			)
+		elseif #list == 2 then
+			local over = list[1].X + list[1].W + CUT_GAP - list[2].X
+			if over > 0 then
+				list[2].X = math.min(area.X + area.W - CUT_EDGE - list[2].W, list[2].X + over / 2)
+				list[1].X = math.max(area.X + CUT_EDGE, math.min(list[1].X, list[2].X - CUT_GAP - list[1].W))
+			end
+		end
+		if picture and not tall then
+			y = math.max(area.Y + 4, picture.Y + row.Y * picture.H - ROW / 2)
+		end
+		for _, place in list do
+			place.Y = y
+		end
+		if tall or not picture then
+			y += deep + 3 + (if index < #CUT_AT then math.max(0, spare) / (#CUT_AT - 1) else 0)
+		end
 	end
-	local chest = places.Chest
-	local top = places.Skull.Y
-	local trunk = rect(
-		area.X + edge + wide * 0.6,
-		top + rows[2] * 0.4,
-		area.W - edge * 2 - wide * 1.2,
-		chest.Y + chest.H + gap - top - rows[2] * 0.4
-	)
-	return { Rooms = places, Decks = CUT_DECKS, Trunk = trunk, Stacked = stacked }
+	return { Rooms = places, Decks = CUT_DECKS, Picture = picture, Tall = tall }
 end
 
--- The keys of a cave's floors, from above, as rectangles in its room.
-function CityLayout.CutFloors(room: Rect, count: number, stacked: boolean): { Rect }
+-- The keys of a cave's floors, from above, as rectangles in its room. The ground floor's key has the cave's name and
+-- stands first; the others are small, after it or under it.
+function CityLayout.CutFloors(room: Rect, count: number, tall: boolean): { Rect }
 	local list = {}
+	local small = (count - 1) * CUT_FLOOR
 	for index = 1, count do
-		if stacked then
-			table.insert(list, rect(4, room.H - (count - index + 1) * (ROW + 4), room.W - 8, ROW))
-		else
-			-- The ground floor's key has the cave's name and stands first; the others are small, after it
-			local small = (count - 1) * (ROW + 3)
-			local number = count - index
-			table.insert(
-				list,
-				if number == 0
-					then rect(0, (room.H - ROW) / 2, room.W - small, ROW)
-					else rect(room.W - small + (number - 1) * (ROW + 3) + 3, (room.H - ROW) / 2, ROW, ROW)
-			)
-		end
+		local number = count - index
+		table.insert(
+			list,
+			if tall
+				then (if number == 0
+					then rect(0, 0, room.W, ROW)
+					else rect((room.W - small + 3) / 2 + (number - 1) * CUT_FLOOR, CUT_FLOOR, ROW, ROW))
+				elseif number == 0 then rect(0, 0, room.W - small, ROW)
+				else rect(room.W - small + (number - 1) * CUT_FLOOR + 3, 0, ROW, ROW)
+		)
 	end
 	return list
 end

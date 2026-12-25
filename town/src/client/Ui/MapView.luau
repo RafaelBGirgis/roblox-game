@@ -11,6 +11,7 @@ local Layout = require(script.Parent.Layout)
 local MapLayout = require(script.Parent.MapLayout)
 local MapParts = require(script.Parent.MapParts)
 local RegionConfig = require(Shared.Config.RegionConfig)
+local Pieces = require(script.Parent.Pieces)
 local Skin = require(script.Parent.Skin)
 local Theme = require(script.Parent.Theme)
 local TravelConfig = require(Shared.Config.TravelConfig)
@@ -592,6 +593,10 @@ function MapView.new(root: Frame, actions: Actions)
 	function view.SetMoment(text: string?, on: boolean)
 		banner.Visible = text ~= nil and sheet ~= nil and sheet.Moment.H > 0
 		bannerText.Text = text or ""
+		-- Three lines on a narrow sheet are only seen whole in smaller letters
+		local long = sheet ~= nil and Pieces.Width(text or "", 13) > (sheet.Moment.W - 24) * 1.8
+		bannerText.TextSize = if long then 12 else 13
+		bannerText.LineHeight = if long then 0.85 else 0.95
 		banner.BackgroundColor3 = if on then Theme.Honey else Theme.Paper
 	end
 

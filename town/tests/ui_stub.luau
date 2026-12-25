@@ -153,15 +153,23 @@ function methods:GetDescendants()
 	walk(self)
 	return list
 end
-function methods:FindFirstChild(name)
+function methods:FindFirstChild(name, deep)
 	for _, child in data[self].Children do
 		if data[child].Values.Name == name then
 			return child
 		end
 	end
+	for _, child in if deep then data[self].Children else {} do
+		local found = child:FindFirstChild(name, true)
+		if found then
+			return found
+		end
+	end
 	return nil
 end
-methods.WaitForChild = methods.FindFirstChild
+function methods:WaitForChild(name)
+	return self:FindFirstChild(name)
+end
 function methods:FindFirstChildOfClass(class)
 	for _, child in data[self].Children do
 		if data[child].Class == class then

@@ -460,11 +460,11 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		key.SetColor(if can then Theme.Stone else Theme.Stone:Lerp(Theme.Shade, 0.45))
 		key.SetEnabled(can)
 		if key.Base then
-			key.Base.ImageColor3 = if can then Color3.new(1, 1, 1) else Color3.fromRGB(120, 112, 106)
+			key.Base.ImageColor3 = if can then Color3.new(1, 1, 1) else Color3.fromRGB(196, 186, 174)
 		end
 		local arrow = key.Icon and key.Icon:FindFirstChildOfClass("ImageLabel") :: ImageLabel?
 		if arrow then
-			arrow.ImageTransparency = if can then 0 else 0.6
+			arrow.ImageTransparency = if can then 0 else 0.45
 		end
 	end
 
@@ -2014,13 +2014,26 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		end
 		showMe.Visible = words.Text ~= "" and (asked ~= nil or not city)
 		if city then
-			-- Open: the words have all there is under the name
-			words.Position = UDim2.fromOffset(12, 20)
-			words.Size = UDim2.new(1, -92, 1, -22)
+			-- Open: the words have all there is under the name, in letters to be read at a glance
+			local large = (current :: CityLayout.Build).Figure.W >= 60
+			title.TextSize = if large then 18 else 16
+			title.Position = UDim2.fromOffset(14, 7)
+			title.Size = UDim2.new(1, -150, 0, 20)
+			counted.Position = UDim2.new(1, -140, 0, 9)
+			goal.Root.Position = UDim2.new(1, -73, 0, 14)
+			words.TextSize = if large then 16 else 14
+			words.Position = UDim2.fromOffset(14, if large then 32 else 28)
+			words.Size = UDim2.new(1, -98, 1, if large then -38 else -33)
+			showMe.Position = UDim2.new(1, -80, 0.5, if headerShare then -6 else -15)
 			title.Visible, counted.Visible = true, true
 			goal.Root.Visible = headerShare ~= nil and (headerShare > 0 or counted.Text ~= "")
 			return
 		end
+		title.TextSize, words.TextSize = 15, 12
+		title.Position, title.Size = UDim2.fromOffset(12, 3), UDim2.new(1, -90, 0, 16)
+		counted.Position = UDim2.new(1, -200, 0, 3)
+		goal.Root.Position = UDim2.new(1, -138, 0, 8)
+		showMe.Position = UDim2.new(1, -73, 0.5, -15)
 		local alone = narrow and words.Text ~= ""
 		title.Visible, counted.Visible = not alone, not alone
 		goal.Root.Visible = not alone and headerShare ~= nil and (headerShare > 0 or counted.Text ~= "")
