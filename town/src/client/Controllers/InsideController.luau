@@ -157,6 +157,11 @@ local function handBack()
 	end
 end
 
+-- The roof is there on foot only: the build screen looks down through it too, whatever the hero's own view is
+local function showRoof()
+	CavernLand.SetView(if inside and view == "Foot" and not cameraTaken() then "Foot" else "Above")
+end
+
 -- The hero walks or stands still, as the view asks
 local function applyView()
 	local humanoid = heroParts()
@@ -176,7 +181,7 @@ local function applyView()
 	if hud then
 		hud.SetView(above)
 	end
-	CavernLand.SetView(if inside and not above then "Foot" else "Above") -- the roof is there on foot only
+	showRoof()
 end
 
 -- Roblox's camera behind the hero, looking the way the hero looks and a little down
@@ -512,6 +517,7 @@ local function step(dt: number)
 		return
 	end
 	stepHero()
+	showRoof() -- the build screen opens and closes without asking here
 	if view == "Above" then
 		stepAbove(dt)
 	end

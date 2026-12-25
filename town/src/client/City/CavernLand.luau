@@ -1785,6 +1785,13 @@ local waits = false
 local function veil(handle: Kit.Handle)
 	local shown = look == "Foot"
 	for _, item in handle.Items do
+		if item.Spec.Key == "heart.1" then
+			local light = item.Part:FindFirstChildOfClass("PointLight")
+			local style = CavernStyle.Heart.Light
+			if light then
+				light.Brightness = style.Brightness * (if shown then style.Foot else 1)
+			end
+		end
 		if string.byte(item.Spec.Key or "") == OVERHEAD then
 			item.Part.Transparency = if shown then item.Spec.Transparency or 0 else 1
 			local light = item.Part:FindFirstChildOfClass("PointLight")

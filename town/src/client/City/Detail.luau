@@ -131,12 +131,17 @@ function Detail.Share(
 		focused = focused or ask.Focus
 		raiseLand(ask, 1, share)
 	end
+	-- Where the camera works, a house that looks like one comes before finer land and before the boxes elsewhere
+	for _, ask in buildings do
+		if ask.Focus and plan.Buildings[ask.Id] == "Speck" then
+			raise(ask, "Simple")
+		end
+	end
 	for _, ask in buildings do
 		if plan.Buildings[ask.Id] == "Speck" then
 			raise(ask, "Block")
 		end
 	end
-	-- Where the camera works
 	for _, ask in lands do
 		if ask.Focus then
 			raiseLand(ask, math.min(3, LandStyle.LandFocus[quality]), parts)
