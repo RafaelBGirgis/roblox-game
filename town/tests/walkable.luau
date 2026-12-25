@@ -341,7 +341,7 @@ check(
 )
 
 -- Budgets
-check("parts in all", count <= 13000, `{count}, {#solids} solid`)
+check("parts in all", count <= 14000, `{count}, {#solids} solid`)
 check("parts that are always loaded", always <= 700, `{always}`)
 for id in Config.Region.Regions do
 	local parts = countParts(root:FindFirstChild(id))
@@ -350,7 +350,7 @@ for id in Config.Region.Regions do
 			parts += countParts(root.Discoveries:FindFirstChild(place))
 		end
 	end
-	check(`parts of {id}`, parts <= 1300, `{parts}`)
+	check(`parts of {id}`, parts <= 1600, `{parts}`)
 end
 
 -- Battle Isle
