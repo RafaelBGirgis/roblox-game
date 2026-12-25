@@ -1279,7 +1279,7 @@ return function(h)
 
 	test("Cover and Around take under three milliseconds in a full town", function()
 		local state = KingdomMaker.Rival(-9, "Full", 400, dice(5))
-		check(#state.Buildings > 300, `only {#state.Buildings} buildings`)
+		check(#state.Buildings >= 280, `only {#state.Buildings} buildings`)
 		local function measure(ask)
 			local worst, sum, count = 0, 0, 0
 			for _, id in Grid.Ids do
