@@ -206,7 +206,7 @@ local function growth(roll: Roll, glow: Color3): { Piece }
 			box(0, 34.6, 0, 24, 3.6, 4.4, shade(WOOD, 0.1)),
 			box(-5.4, 30, 0, 2, 11, 2, shade(WOOD, -0.2), { Turn = rad(0, 0, -45) }),
 			box(3, 32.8 - hang / 2, -1, 0.4, hang, 0.4, ROPE, { Role = "Sway" }),
-			ball(3, 31.4 - hang, -1, 3.2, LAMP, "Lamp"),
+			ball(3, 31.4 - hang, -1, 3.2, LAMP, if roll(0, 1) < 0.25 then "Lamp" else nil),
 		}
 	elseif pick < 0.62 then
 		-- Honeycomb of amber growing out of the wall
