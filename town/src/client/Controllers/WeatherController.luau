@@ -311,7 +311,8 @@ local function moveWater(dt: number, root: BasePart, scale: number)
 		if ring.Age < 1 then
 			local wide = scale * (3 + 7 * ring.Age)
 			ring.Part.Size = Vector3.new(0.15, wide, wide)
-			ring.Part.Transparency = 0.72 + 0.28 * ring.Age
+			-- It comes and goes softly: seen all at once it is a pale plate under the feet
+			ring.Part.Transparency = 1 - WeatherConfig.RingStrength * math.sin(math.pi * ring.Age)
 		else
 			ring.Part.Transparency = 1
 		end

@@ -18,6 +18,7 @@ local WeatherConfig = {
 	SwimSprayRate = 60,
 	EntrySplash = 45, -- droplets for a fast plunge
 	Rings = 5,
+	RingStrength = 0.14, -- how much of a ring on the water is seen at most, 0..1
 }
 
 return table.freeze(WeatherConfig)
