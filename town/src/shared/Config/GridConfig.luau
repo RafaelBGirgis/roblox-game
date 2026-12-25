@@ -335,7 +335,15 @@ end
 local MountainPower = 2.5
 -- Three terraces each: a ring is about four cells wide, so that a street and a row of houses fit on it side by side.
 -- The shoulders' middle lies a cell nearer the neck, so that the way to the arm (column 4) comes out on flat ground
-local SHOULDER: { Tier } = { tier(12.4, 15.5, 0.17), tier(8.4, 11, 0.34), tier(4.4, 6.2, 0.51) }
+local SHOULDER: { Tier } = {
+	tier(12.8, 15.8, 0.070),
+	tier(11.2, 13.9, 0.140),
+	tier(9.6, 12.1, 0.210),
+	tier(8.0, 10.2, 0.280),
+	tier(6.4, 8.3, 0.350),
+	tier(4.8, 6.5, 0.420),
+	tier(3.2, 4.6, 0.490),
+}
 local Mountains: { [GridId]: Mountain } = {
 	LeftShoulder = { Column = 16.5, Row = 17.5, Wobble = 0.05, Tiers = SHOULDER },
 	-- The left one seen in a mirror
@@ -345,7 +353,15 @@ local Mountains: { [GridId]: Mountain } = {
 		Column = 17.5,
 		Row = 17.5,
 		Wobble = 0.04,
-		Tiers = { tier(14.6, 14.6, 0.21), tier(10.7, 10.7, 0.42), tier(6.6, 6.6, 0.63) },
+		Tiers = {
+			tier(15.8, 15.8, 0.08),
+			tier(14.8, 14.8, 0.16),
+			tier(13.8, 13.8, 0.24),
+			tier(12.8, 12.8, 0.32),
+			tier(9.6, 9.6, 0.40),
+			tier(8.1, 8.1, 0.48),
+			tier(6.6, 6.6, 0.56),
+		},
 	},
 }
 
