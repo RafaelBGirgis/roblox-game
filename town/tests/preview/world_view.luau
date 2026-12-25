@@ -18,6 +18,14 @@ for index = 5, #process.args do
 end
 local world = Stage.Build(only)
 
+-- The little kingdoms
+if world.Root:FindFirstChild("Realms") == nil then
+	local realms = Roblox.Instance.new("Folder")
+	realms.Name = "Realms"
+	realms.Parent = world.Root
+	Loader.Require("src/server/World/Realms.luau").Build(realms)
+end
+
 -- The hamlets, all grown up; HAMLETS=0..3 shows another stage
 do
 	local HamletKit = Loader.Require("src/client/HamletKit.luau")
@@ -71,27 +79,11 @@ for _, part in world.Root:GetDescendants() do
 	end
 end
 
--- As in World/Ground
-local COLORS = {
-	Grass = { 126, 160, 72 },
-	Meadow = { 106, 144, 62 },
-	Moss = { 98, 134, 58 },
-	Soil = { 168, 138, 94 },
-	Ice = { 150, 204, 236 },
-	Frost = { 206, 226, 214 },
-	Lush = { 106, 144, 62 },
-	Forest = { 106, 144, 62 },
-	Dry = { 206, 192, 104 },
-	Mud = { 168, 138, 94 },
-	Sand = { 244, 222, 170 },
-	Red = { 222, 140, 94 },
-	RedRock = { 188, 96, 66 },
-	Rock = { 190, 182, 168 },
-	Snow = { 244, 249, 255 },
-	Road = { 168, 138, 94 },
-	Bed = { 84, 156, 168 },
-	Chalk = { 206, 202, 176 },
-}
+local COLORS = {}
+for cover, look in Loader.Require("src/server/World/Ground.luau").Looks do
+	COLORS[cover] =
+		{ math.round(look.Color.R * 255), math.round(look.Color.G * 255), math.round(look.Color.B * 255) }
+end
 local step = math.max(4, math.ceil(RADIUS * 2 / 320 / 4) * 4)
 local side = math.floor(RADIUS * 2 / step) + 1
 local heights, colors = {}, {}

@@ -1,6 +1,6 @@
 --!nonstrict
 -- Where things stand: what is seen of the Terrain lies at Land.HeightAt, because World/Ground fills it lower, and the
--- rabbit of the meadow, whose ears alone show when it ducks.
+-- rabbit of the meadow.
 return function(h)
 	local expect, test, check = h.expect, h.test, h.check
 	local Land = h.load("World/Land")
@@ -30,13 +30,14 @@ return function(h)
 		expect(Land.WaterAt(lake.X, lake.Z)).toBe(WorldConfig.WaterLevel)
 	end)
 
-	test("a rabbit stands on its feet, and ducks until only its ears show", function()
+	test("a rabbit stands on its feet, smaller than a villager, and is still seen when it ducks", function()
 		local rule, model = LifeConfig.Rabbit, Models.Rabbit
 		local tall = model.Size.Y * rule.Scale
 		check(math.abs(model.At.Y - model.Size.Y / 2) < 0.05, "its lowest point is its foot")
-		local head = 3.45 * rule.Scale -- the top of its head, art/world/homefolk.py
+		check(tall < 2.5, "a villager is 2.5 studs tall")
+		check(tall > 1.5, "a golem's player can still see it")
 		-- On hills the ground is up to half a stud lower than Land.StandAt says
-		check(rule.Duck - (LIFT - 1.5) >= head, "the head is under the grass")
-		check(tall - rule.Duck > 0.7, "the ears are not")
+		local head = 3.45 * rule.Scale -- the top of its head, art/world/homefolk.py
+		check(head - rule.Duck - (LIFT - 1.5) > 0.4, "its head stays above the ground")
 	end)
 end

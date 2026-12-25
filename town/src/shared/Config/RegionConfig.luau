@@ -47,7 +47,7 @@ RegionConfig.Regions = {
 	},
 	Fen = {
 		Name = "Weeping Fen",
-		Text = "It is always raining somewhere in here.",
+		Text = "Soft rain, still water, and one who has wept for an age.",
 		X = -1150,
 		Z = 350,
 		Radius = 600,
@@ -60,7 +60,7 @@ RegionConfig.Regions = {
 	},
 	Frostcrown = {
 		Name = "Frostcrown",
-		Text = "Snow to the knees, and a view of everything.",
+		Text = "The ridge is his back. He has slept since before the snow.",
 		X = 1250,
 		Z = 150,
 		Radius = 760,
@@ -73,7 +73,7 @@ RegionConfig.Regions = {
 	},
 	Downs = {
 		Name = "Windy Downs",
-		Text = "Long hills, long grass, and wind that never sits down.",
+		Text = "He sleeps in the hills, and his breath moves the wheat.",
 		X = -1330,
 		Z = 1400,
 		Radius = 620,
@@ -86,7 +86,7 @@ RegionConfig.Regions = {
 	},
 	Rest = {
 		Name = "Giants' Rest",
-		Text = "Old golems came here to lie down.",
+		Text = "Four giants lay down here together. Walk softly.",
 		X = 160,
 		Z = 1430,
 		Radius = 560,
@@ -99,7 +99,7 @@ RegionConfig.Regions = {
 	},
 	Elderwood = {
 		Name = "Elderwood",
-		Text = "Trees that make a golem feel small.",
+		Text = "A giant sat down here once, and the forest grew through him.",
 		X = 1420,
 		Z = 1620,
 		Radius = 700,
@@ -112,7 +112,7 @@ RegionConfig.Regions = {
 	},
 	RedSteps = {
 		Name = "Red Steps",
-		Text = "Hot rock, cut into steps by nobody knows whom.",
+		Text = "A giant sleeps here with a fire in his chest, and his warmth keeps a village alive.",
 		X = -900,
 		Z = 2360,
 		Radius = 640,
@@ -125,7 +125,7 @@ RegionConfig.Regions = {
 	},
 	Shallows = {
 		Name = "Coral Shallows",
-		Text = "Warm water up to the knees, and a hundred little islands.",
+		Text = "Clear warm water over white sand. A giant once walked into it and stopped.",
 		X = 620,
 		Z = 2680,
 		Radius = 620,
@@ -209,12 +209,26 @@ RegionConfig.Lakes = {
 
 -- Roads of the tiny people. They are painted on the ground and lead from region to region.
 RegionConfig.RoadHalf = 7
+RegionConfig.RoadSide = 24 -- from its edge the land has its own height again
+RegionConfig.RoadSlope = 0.3 -- no road climbs steeper than this: World/Land cuts it into the hill
+RegionConfig.RoadSink = 0.7 -- worn into the ground, outside villages and yards
+RegionConfig.BridgeMost = 125 -- wider water gets a dam with a bridge of BridgeOpen in it, about every DamPart studs
+RegionConfig.BridgeOpen = 64
+RegionConfig.DamPart = 170
 RegionConfig.Roads = {
 	{ { 0, 40 }, { -120, 110 }, { -330, 150 }, { -620, 210 }, { -900, 330 }, { -1130, 330 } },
 	{ { 30, 20 }, { 250, 60 }, { 480, 150 }, { 760, 190 }, { 930, 60 }, { 1010, -120 } },
 	{ { 10, 40 }, { 60, 220 }, { 60, 500 }, { -40, 760 }, { 40, 1100 }, { 160, 1400 } },
 	{ { 160, 1400 }, { 480, 1420 }, { 820, 1330 }, { 1120, 1450 }, { 1380, 1700 } },
-	{ { -1130, 330 }, { -1290, 700 }, { -1240, 1050 }, { -1330, 1400 } },
+	{
+		{ -1130, 330 },
+		{ -1290, 700 },
+		{ -1240, 1050 },
+		{ -1150, 1190 },
+		{ -1122, 1320 },
+		{ -1148, 1410 },
+		{ -1192, 1448 },
+	},
 	{ { 160, 1400 }, { -260, 1420 }, { -720, 1370 }, { -1060, 1480 }, { -1330, 1400 } },
 	{ { -1330, 1400 }, { -1190, 1800 }, { -1010, 2100 }, { -920, 2350 } },
 	{ { 160, 1400 }, { 240, 1700 }, { 260, 2050 }, { 420, 2350 }, { 600, 2620 } },

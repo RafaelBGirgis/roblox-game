@@ -7,9 +7,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
 -- The cottages and the well are those of the whole meadow; the hall, walls, gardens and hats are art/world/homefolk.py
-local SET, HOME, NATURE = "WorldHomeFolk", "WorldHome", "WorldNature"
+local SET, HOME, NATURE, MARKS = "WorldHomeFolk", "WorldHome", "WorldNature", "WorldMarks"
 local HEIGHT = 2.5 -- of a villager
 
 local rgb = Color3.fromRGB
@@ -192,7 +193,33 @@ local function villager(folder: Folder, frame: CFrame, index: number)
 	end
 end
 
+-- The runes on Old Moss's arms wake with the village: one from stage 1 on, both from stage 2. They stand beside the
+-- village's folder, because he is no part of the village, and go when it goes.
+local function wake(stage: number, folder: Folder)
+	local moss = if typeof(workspace) == "Instance"
+		then workspace:FindFirstChild(WorldConfig.OldMoss.Name, true)
+		else nil
+	if moss == nil or stage < 1 then
+		return
+	end
+	local awake = Instance.new("Folder")
+	awake.Name = "MossRunes"
+	for _, dark in moss:GetChildren() do
+		local index = string.match(tostring(dark:GetAttribute("Model")), "MossRune(%d)$")
+		if index and dark:IsA("BasePart") and (tonumber(index) :: number) <= stage then
+			local scale = WorldConfig.OldMoss.Scale
+			local foot = dark.CFrame * CFrame.new(-Models.Data(MARKS, `MossRune{index}`).At * scale)
+			Models.Place(awake, MARKS, `MossLit{index}_glow`, foot, scale, { Name = "Rune" })
+		end
+	end
+	awake.Parent = workspace
+	folder.Destroying:Once(function()
+		awake:Destroy()
+	end)
+end
+
 local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
+	wake(stage, folder)
 	round(folder, base)
 	for _, way in PATHS do
 		if way[1] <= stage then

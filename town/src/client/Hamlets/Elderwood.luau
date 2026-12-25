@@ -1,262 +1,237 @@
 --!strict
--- Knothole, the hamlet of Elderwood: tiny people who live in and round stumps and hollow trunks. A camp in a fallen log,
--- then stump houses with toadstool roofs, a square on a slice of tree, and at last the Hollow Tower with its seed-wing
--- on top. Built anew for each stage, on this screen only (HamletController).
+-- Rootfold, the foresters' village between the feet of the Rooted One: dark timber on low stone walls, steep shingle
+-- roofs gone green, smoke. Three houses stand there from the start; deeds bring more, and at last the moot hall. With
+-- each stage one more of the giant's own runes wakes, and one more of the stones beside the road.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local HamletConfig = require(ReplicatedStorage.Shared.Config.HamletConfig)
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
-local SET, HOME, NATURE = "WorldElderwoodFolk", "WorldHomeFolk", "WorldNature"
-
-type Dice = {
-	Range: (from: number, to: number) -> number,
-	Pick: <T>(list: { T }) -> T,
-}
+local SET, HOME, NATURE, MARKS = "WorldElderwoodFolk", "WorldHomeFolk", "WorldNature", "WorldMarks"
+local HEIGHT = 2.5 -- of a villager
 
 local rgb = Color3.fromRGB
-local INK = rgb(104, 68, 50)
-local GLOW = rgb(255, 222, 140)
-local TWIG = rgb(196, 146, 98)
-local CAPS = { rgb(238, 98, 72), rgb(255, 180, 70), rgb(255, 146, 176), rgb(96, 190, 255) }
-local CLOTHES = { rgb(240, 96, 84), rgb(96, 190, 255), rgb(255, 196, 76), rgb(150, 236, 140), rgb(255, 142, 172) }
-local SKIN = { rgb(255, 214, 170), rgb(214, 160, 116), rgb(150, 104, 76) }
-local HATS = { rgb(255, 255, 255), rgb(255, 236, 150), rgb(255, 206, 130), rgb(214, 255, 214) }
-local HOUSES = { "MushHouse", "LeafHouse", "AcornHouse" }
-
-local function model(
-	parent: Instance,
-	name: string,
-	frame: CFrame,
-	scale: (number | Vector3)?,
-	tint: Color3?,
-	as: string?,
-	set: string?
-): BasePart
-	return Models.Place(parent, set or SET, name, frame, scale, { Tint = tint, Name = as or name })
-end
-
--- A place of the hamlet, on the ground: x to the right, z to the back, turned about the upright.
-local function stand(base: CFrame, x: number, z: number, turn: number?): CFrame
-	local at = base * Vector3.new(x, 0, z)
-	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * base.Rotation * CFrame.Angles(0, turn or 0, 0)
-end
-
--- Turned so that its front (-Z) looks at the middle of the hamlet.
-local function facing(base: CFrame, x: number, z: number): CFrame
-	return stand(base, x, z, math.atan2(x, z))
-end
-
--- One of the tiny people, in a hat folded from one leaf.
-local function person(parent: Instance, at: CFrame, dice: Dice)
-	local tall = 3
-	local folk = HamletKit.Folk(parent, at, dice.Pick(CLOTHES), { Height = tall, Skin = dice.Pick(SKIN) })
-	local scale = tall / 1.6
-	model(folk, "LeafHat", at * CFrame.new(0, 1.25 * scale, 0), scale, dice.Pick(HATS), "Hat")
-end
-
--- 1 a toadstool, 2 a stump under big leaves, 3 an acorn on its point: door to the front, a window that is lit at night.
-local function house(parent: Instance, at: CFrame, radius: number, high: number, roof: Color3, kind: number)
-	local scale = Vector3.new(radius / 4.5, high / 7, radius / 4.5)
-	model(parent, HOUSES[kind], at, scale, nil, "House")
-	if kind == 1 then
-		model(parent, "MushCap", at, scale, roof, "Cap")
-	end
-	local out = if kind == 1 then 3.75 elseif kind == 2 then 4.15 else 4.55
-	local up = if kind == 3 then 4.6 else 4.3
-	local pane = at * CFrame.Angles(0, -0.72, 0) * CFrame.new(0, up * scale.Y, -out * scale.X)
-	model(parent, "YawnWindow", pane, 1.15, GLOW, "Light", HOME)
-end
-
--- A lamp on a twig.
-local function lamp(parent: Instance, at: CFrame, high: number)
-	HamletKit.Lamp(parent, at, high, GLOW, TWIG)
-end
-
-local function sign(parent: Instance, at: CFrame)
-	model(parent, "KnotSign", at, 1, nil, "Post")
-	-- The letters are on a thin unseen part before the wood, on both sides
-	local board = HamletKit.Box(
-		parent,
-		at * CFrame.new(0, 4.6, 0),
-		Vector3.new(9.5, 3, 0.9),
-		INK,
-		{ Name = "Sign", Transparency = 1 }
-	)
-	for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
-		local gui = Instance.new("SurfaceGui")
-		gui.Face = face
-		gui.CanvasSize = Vector2.new(300, 95)
-		gui.LightInfluence = 0.6
-		local text = Instance.new("TextLabel")
-		text.Size = UDim2.fromScale(1, 1)
-		text.BackgroundTransparency = 1
-		text.Text = HamletConfig.Hamlets.Elderwood.Name
-		text.TextScaled = true
-		text.Font = Enum.Font.FredokaOne
-		text.TextColor3 = INK
-		text.Parent = gui
-		gui.Parent = board
-	end
-end
-
-local function fire(parent: Instance, at: CFrame)
-	model(parent, "Fire", at, 1.1, nil, nil, HOME)
-end
-
--- The fallen hollow log they first slept in; later it is the store.
-local function hollowLog(parent: Instance, at: CFrame)
-	model(parent, "HollowLog", at, 1)
-end
-
-local function woodpile(parent: Instance, at: CFrame)
-	model(parent, "LogPile", at, 0.5, nil, nil, HOME)
-end
-
--- The square: a slice of a great tree, rings and all.
-local function square(parent: Instance, at: CFrame)
-	model(parent, "Slice", at, 1, nil, "Square")
-end
-
--- A stall under one big toadstool.
-local function stall(parent: Instance, at: CFrame)
-	model(parent, "ToadStall", at, 1, nil, "Stall")
-end
-
--- A rope bridge from one roof to another, with lanterns that sway.
-local function bridge(parent: Instance, from: Vector3, to: Vector3, lanterns: number)
-	local along = CFrame.lookAt((from + to) / 2, to) * CFrame.Angles(0, math.pi / 2, 0)
-	model(parent, "TwigBridge", along, Vector3.new((to - from).Magnitude / 20, 1, 1), nil, "Bridge")
-	for index = 1, lanterns do
-		local share = index / (lanterns + 1)
-		local sag = 1.4 * (1 - (share * 2 - 1) ^ 2)
-		local at = from:Lerp(to, share) - Vector3.new(0, sag + 1.1, 0)
-		model(parent, "LampHead", CFrame.new(at), 1.6, GLOW, "Bob", HOME)
-	end
-end
-
--- The Hollow Tower: lit windows winding up, a toadstool roof, a living arm with a swing, and a seed-wing that turns.
-local function tower(parent: Instance, at: CFrame)
-	Models.Place(parent, SET, "HollowTower", at, 1, { Name = "Tower", Shadow = true })
-	-- The seed-wing: great winged seeds they caught at Seedfall, turning on the front of the tower
-	model(parent, "SeedWheel", at * CFrame.new(0, 50, -9.6) * CFrame.Angles(0, math.pi / 2, 0), 1, nil, "Spin")
-	model(parent, "LampHead", at * CFrame.new(16, 28.6, 1.5), 2, GLOW, "Bob", HOME)
-end
-
--- Where the stump houses stand: x, z, radius, height, kind of roof. Earlier ones are built first.
-local HOMES = {
-	{ -17, 3, 4.6, 7, 1 },
-	{ 16, 6, 4.2, 8.5, 2 },
-	{ -6, 19, 5, 6, 3 },
-	{ 23, -9, 3.8, 6.5, 1 },
-	{ -25, -10, 4.4, 9.5, 3 },
-	{ 26, 20, 4.8, 11, 1 },
-	{ -29, 16, 4, 7.5, 2 },
-	{ -14, 29, 4.4, 8, 1 },
-	{ 19, 31, 3.8, 6, 2 },
+local WOOD = rgb(94, 70, 50)
+local BOARD = rgb(206, 170, 120)
+local INK = rgb(52, 36, 24)
+local GLOW = rgb(255, 204, 122)
+local RUNE, DARK = rgb(127, 230, 242), rgb(70, 82, 66)
+local CLOTHES = {
+	rgb(96, 112, 68), -- moss
+	rgb(142, 96, 62), -- bark brown
+	rgb(176, 134, 72), -- ochre
+	rgb(112, 84, 64), -- dark wool
+	rgb(178, 164, 132), -- linen
 }
-local HOMES_AT = { 0, 3, 6, 9 } -- for stage 0, 1, 2, 3
--- Where people stand, and which way they look (0 looks to the front)
-local PEOPLE = {
-	{ 4, -5, 2.6 },
-	{ -3, -2, -2 },
-	{ -10, -4, 0.4 },
-	{ 9, -1, 1.2 },
-	{ -2, -18, 0.2 },
-	{ 6, 8, 2.9 },
-	{ -8, 7, -2.5 },
-	{ 17, -14, 0.9 },
-	{ -9, -9, -0.6 },
-	{ 2, -12, 0 },
-	{ -5, 10, 3 },
-	{ 11, 15, 1.8 },
-}
-local PEOPLE_AT = { 2, 4, 8, 11 }
+local HATS = { rgb(86, 98, 62), rgb(122, 92, 66), rgb(204, 176, 116) }
+local SKINS = { rgb(238, 200, 162), rgb(206, 156, 116), rgb(150, 106, 78) }
 
-local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
-	stage = math.clamp(math.floor(stage), 0, 3)
-	sign(folder, stand(base, 0, -30))
-	if stage >= 2 then
-		square(folder, stand(base, 0, 0))
-		stall(folder, stand(base, 7, 5, -0.6))
-		-- The lantern tree in the middle of the square
-		local middle = stand(base, 0, 0)
-		model(folder, "LampPost", middle, Vector3.new(2.2, 2.2, 2.2), TWIG, "Post", HOME)
-		for index = 0, 2 do
-			local arm = middle * CFrame.new(0, 8.2, 0) * CFrame.Angles(0, index * math.pi * 2 / 3, 0)
-			model(folder, "LampHead", arm * CFrame.new(0, 0, -1), 2.2, GLOW, "Light", HOME)
+-- All places are { x, z } from the middle of the village, x to the east (to the giant), z to the south. The road comes
+-- over the bridge at (-40, 9), goes through the middle and on to his shins; the one to the saw pit leaves it at x = -28.
+type Home = {
+	Stage: number, -- it stands from this stage on
+	Kind: string,
+	Name: string?,
+	At: { number },
+	Door: { number }, -- what the door looks at
+	Smoke: Vector3, -- the top of its chimney
+	Scale: number?,
+}
+local CABIN, LONG, HALL = Vector3.new(-2, 14.6, 2.6), Vector3.new(2.8, 13.8, -1.6), Vector3.new(-3.9, 16.8, 4.8)
+local HOMES: { Home } = {
+	{ Stage = 0, Kind = "Cabin", At = { -15, -15 }, Door = { -4, 0 }, Smoke = CABIN },
+	{ Stage = 0, Kind = "Longhouse", At = { 6, -15 }, Door = { 3, 0 }, Smoke = LONG },
+	{ Stage = 0, Kind = "Cabin", At = { 11, 14 }, Door = { 5, 0 }, Smoke = CABIN, Scale = 1.06 },
+	{ Stage = 1, Kind = "Cabin", At = { 26, -16 }, Door = { 18, 0 }, Smoke = CABIN },
+	{ Stage = 1, Kind = "Longhouse", At = { -10, 17 }, Door = { -8, 2 }, Smoke = LONG },
+	{ Stage = 2, Kind = "Longhouse", At = { -32, -11 }, Door = { -24, 6 }, Smoke = LONG, Scale = 0.95 },
+	{ Stage = 2, Kind = "Cabin", At = { -9, -32 }, Door = { -4, -22 }, Smoke = CABIN, Scale = 0.96 },
+	{ Stage = 3, Kind = "Moothall", Name = "Hall", At = { 13, -34 }, Door = { 15, -8 }, Smoke = HALL },
+	{ Stage = 3, Kind = "Cabin", At = { 27, 13 }, Door = { 24, 0 }, Smoke = CABIN, Scale = 0.95 },
+}
+-- { from stage, set, model, x, z, x and z of what it looks at, scale }
+local THINGS: { { any } } = {
+	{ 0, HOME, "Fire", -3, -6, 0, 0, 0.8 },
+	{ 0, HOME, "Bench", -6.6, -7.4, -3, -6, 0.85 },
+	{ 0, HOME, "Bench", 0.4, -7.6, -3, -6, 0.85 },
+	{ 0, HOME, "KitchenGarden", -25, -24, -25, 0, 0.9 },
+	{ 0, HOME, "Firewood", 18.4, 14, 30, 14.6, 0.9 },
+	{ 0, NATURE, "Fern", -21.5, -9.5, 0, 0, 1 },
+	{ 0, NATURE, "Fern", 16.5, -20, 0, 0, 1.2 },
+	{ 1, HOME, "Firewood", 34, -14, 44, -12, 0.9 },
+	{ 1, HOME, "ChopStump", -19.6, 11, -14, 9, 0.9 },
+	{ 1, NATURE, "Fern", -19, 22, 0, 0, 1.2 },
+	{ 2, HOME, "KitchenGarden", 2, 24, 0, 0, 0.8 },
+	{ 2, HOME, "Bench", 17.6, -6.4, 17, 0, 0.85 },
+	{ 2, NATURE, "Fern", -16.5, -28, 0, 0, 1.2 },
+	{ 3, HOME, "Bench", 4, -23.4, 12, -20, 0.85 },
+}
+-- The stones that wake: { x, z, which of the three, stage }
+local STONES: { { number } } = { { -36, 16, 1, 1 }, { -22, -3.5, 2, 2 }, { 37, -7, 3, 3 } }
+local LAMPS: { { number } } = { { 0, -11.5, -4 }, { 1, 19, 5 }, { 2, -23, 9.5 }, { 3, 6.6, -23.5 } }
+-- { from stage, x, z, x and z of what they look at }
+local PEOPLE: { { number } } = {
+	{ 0, -5.6, -4, -3, -6 },
+	{ 0, 0.2, -4.6, -3, -6 },
+	{ 0, 4, 6, 40, 0 },
+	{ 0, -24.6, -20, -25, -24 },
+	{ 1, -17.4, 9.6, -19.6, 11 },
+	{ 1, 18.4, -4, 40, 0 },
+	{ 1, -4, 8.6, -40, 9 },
+	{ 2, -30, 3, -40, 9 },
+	{ 2, 2, 20, 2, 24 },
+	{ 2, 20, -7.6, 18, -6.4 },
+	{ 3, 9, -20.6, 13, -24 },
+	{ 3, 14, -19.4, 9, -20.6 },
+	{ 3, 33, 5, 60, 0 },
+}
+
+local function spot(base: CFrame, x: number, z: number, toX: number, toZ: number): CFrame
+	local atX, atZ = base.X + x, base.Z + z
+	return CFrame.new(atX, Land.StandAt(atX, atZ), atZ) * CFrame.Angles(0, math.atan2(x - toX, z - toZ), 0)
+end
+
+local function smoke(house: BasePart, at: Vector3)
+	local top = Instance.new("Attachment")
+	top.Name = "Smoke"
+	top.WorldPosition = at
+	local plume = Instance.new("ParticleEmitter")
+	plume.Texture = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
+	plume.Color = ColorSequence.new(rgb(208, 212, 202), rgb(222, 224, 214))
+	plume.Rate = 1.6
+	plume.Lifetime = NumberRange.new(5, 8)
+	plume.Speed = NumberRange.new(2, 3)
+	plume.EmissionDirection = Enum.NormalId.Top
+	plume.SpreadAngle = Vector2.new(6, 6)
+	plume.Size = NumberSequence.new(0.7, 4)
+	plume.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.6),
+		NumberSequenceKeypoint.new(0.4, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	plume.Parent = top
+	top.Parent = house
+end
+
+local function home(folder: Folder, base: CFrame, row: Home)
+	local scale = row.Scale or 1
+	local frame = spot(base, row.At[1], row.At[2], row.Door[1], row.Door[2])
+	local house = Models.Place(folder, SET, row.Kind, frame, scale, { Name = row.Name or "House", Shadow = true })
+	-- Panes shine by night only: HamletController lights what is named "Light"
+	local panes = house:FindFirstChild("Glow")
+	if panes and panes:IsA("BasePart") then
+		panes.Name = "Light"
+		panes.Material = Enum.Material.SmoothPlastic
+	end
+	smoke(house, frame * (row.Smoke * scale))
+end
+
+local function villager(folder: Folder, frame: CFrame, index: number)
+	local who = HamletKit.Folk(folder, frame, CLOTHES[1 + index % #CLOTHES], {
+		Height = HEIGHT,
+		Skin = SKINS[1 + index * 2 % #SKINS],
+	})
+	if index % 4 ~= 0 then
+		local scale = HEIGHT / 1.6
+		local head = frame * CFrame.new(0, 1.25 * scale, 0)
+		Models.Place(who, HOME, "FolkHat", head, scale, { Tint = HATS[1 + index % #HATS], Name = "Hat" })
+	end
+end
+
+-- The giant is the server's and the same for all; which of his runes shine is this player's own
+local function wake(folder: Folder, stage: number)
+	local root: Instance? = folder.Parent -- in the pictures of tests/preview; in the game it has none yet
+	if root == nil and typeof(workspace) == "Instance" then
+		root = workspace:FindFirstChild("Island")
+	end
+	local region = root and root:FindFirstChild("Elderwood")
+	local him = region and region:FindFirstChild("RootedOne", true)
+	if not him then
+		return
+	end
+	for index = 1, 4 do
+		local rune = him:FindFirstChild(`Rune{index}`)
+		if rune and rune:IsA("BasePart") then
+			-- The last deed wakes two: the one over his heart and the one on his brow
+			local awake = index <= stage or stage >= 3
+			rune.Color = if awake then RUNE else DARK
+			rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			rune:SetAttribute("Tint", rune.Color) -- for the mesh that comes in its place
 		end
-	else
-		fire(folder, stand(base, 0, 0))
-		model(folder, "Stump", stand(base, 3.9, -2.8), 0.5, nil, nil, NATURE)
 	end
-	hollowLog(folder, stand(base, -15, -15, 0.9))
-	if stage == 0 then
-		-- A leaf for a tent, a pack, a lantern on a twig
-		model(folder, "LeafTent", stand(base, 11, 4, -0.5), 1)
-		model(folder, "Hoard", stand(base, -6, 3), 0.16, nil, "Pack", "WorldElderwood")
-		lamp(folder, stand(base, 8, -9), 4)
-	end
-	if stage >= 1 then
-		woodpile(folder, stand(base, 13, -9, 0.3))
-		-- A patch of toadstools they grow for the pot
-		for index = 1, 3 do
-			local patch = stand(base, 9 + index * 2.6, -15 - (index % 2) * 2.4)
-			model(folder, "Mushrooms", patch, 1.1, CAPS[index]:Lerp(GLOW, 0.4), nil, NATURE)
+end
+
+local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
+	for _, row in HOMES do
+		if row.Stage <= stage then
+			home(folder, base, row)
 		end
-		lamp(folder, stand(base, -8, -24), 5)
-		lamp(folder, stand(base, 8, -24), 5)
 	end
-	for index = 1, HOMES_AT[stage + 1] do
-		local home = HOMES[index]
-		house(folder, facing(base, home[1], home[2]), home[3], home[4], CAPS[1 + index % #CAPS], home[5])
+	for _, row in THINGS do
+		if row[1] <= stage then
+			local set: string, name: string = row[2], row[3]
+			Models.Place(folder, set, name, spot(base, row[4], row[5], row[6], row[7]), row[8])
+		end
+	end
+	for _, row in STONES do
+		local frame = spot(base, row[1], row[2], row[1] - 10, row[2] + 6) * CFrame.new(0, -0.3, 0)
+		Models.Place(folder, MARKS, `ListenStone{row[3]}`, frame, 0.6)
+		local lit = row[4] <= stage
+		local rune = Models.Place(
+			folder,
+			MARKS,
+			`ListenRune{row[3]}`,
+			frame,
+			0.6,
+			{ Tint = if lit then RUNE else DARK, Name = "Rune" }
+		)
+		if lit then
+			rune.Material = Enum.Material.Neon
+		end
+	end
+	for _, row in LAMPS do
+		if row[1] <= stage then
+			HamletKit.Lamp(folder, spot(base, row[2], row[3], 0, 0), 4.4, GLOW, WOOD)
+		end
 	end
 	if stage >= 2 then
-		-- Rope bridges from the tallest stump
-		local high = stand(base, -25, -10) * CFrame.new(0, 9.9, 0)
-		bridge(folder, high.Position, (stand(base, -17, 3) * CFrame.new(0, 9, 0)).Position, 2)
-		lamp(folder, stand(base, 14, -17), 5)
-		lamp(folder, stand(base, -20, -22), 5)
+		Models.Place(folder, HOME, "Stall", spot(base, 7, 6.6, 6, 0), 0.8)
 	end
-	if stage >= 3 then
-		tower(folder, stand(base, 3, 21))
-		local roof = stand(base, 26, 20) * CFrame.new(0, 13.5, 0)
-		bridge(folder, roof.Position, (stand(base, 3, 21) * CFrame.new(8, 21.6, 0)).Position, 3)
-		bridge(folder, roof.Position, (stand(base, 16, 6) * CFrame.new(0, 11, 0)).Position, 1)
+	for index, who in PEOPLE do
+		if who[1] <= stage then
+			local frame = spot(base, who[2], who[3], who[4], who[5]) * CFrame.Angles(0, dice.Range(-0.25, 0.25), 0)
+			villager(folder, frame, index)
+		end
 	end
-	for index = 1, PEOPLE_AT[stage + 1] do
-		local place = PEOPLE[index]
-		person(folder, stand(base, place[1] + dice.Range(-1, 1), place[2] + dice.Range(-1, 1), place[3]), dice)
-	end
+	HamletKit.Sign(folder, spot(base, -31, 14.6, -50, 12), "Rootfold", BOARD, INK, 5.5)
+	wake(folder, stage)
 end
 
 local Lines: { [number]: { string } } = {}
 Lines[0] = {
-	"Mind the log! That is our whole house.",
-	"We came for the wood. Then we saw the size of the wood.",
-	"Are you a hill? You are standing very like a hill.",
-	"A log lies at the west edge. We pushed. It did not care.",
+	"He sat down here to rest. The trees came later, one by one.",
+	"We are foresters. For each tree we fell, we plant another.",
+	"The storm brought a trunk down by the brook. We cannot move it.",
+	"There is a stump north of the lake. It was the first tree of all.",
 }
 Lines[1] = {
-	"Stumps make good houses. The door is the hard part.",
-	"The tall pine up north has cones. We have no ladder that long.",
-	"Tread softly! No, that is as soft as you get. Fine.",
-	"Somebody lives in the east hollow. They only come out after dark.",
+	"The rune on his shin shines! My mother never saw it lit.",
+	"The seed cones hang on the ridge, higher than any ladder.",
+	"In the shade under the old trees the mushrooms grow by the basket.",
+	"After dark the deer come down to drink, north of the lake.",
 }
 Lines[2] = {
-	"Welcome to the square! It used to be one slice of tree.",
-	"Blue caps glow on the high ground, south-east. Be quick there!",
-	"When the seeds fall, stand still. They like you.",
-	"Fresh toadstools! One feeds a family. You would need the forest.",
+	"His arms glow at night now. We sleep well in that light.",
+	"A root of his runs under the brook valley, past three old stones.",
+	"He holds a small wood in his hand. We never cut there.",
+	"Our first foresters lie in the south-west, in a ring of white caps.",
 }
 Lines[3] = {
-	"See the Hollow Tower? Nine floors! Well, nine ladders.",
-	"We caught the seed-wing at Seedfall. It never stopped turning.",
-	"From the top we can see your knees.",
-	"The sawyer asks after you. So do the Shy Ones, quietly.",
-	"Knothole: finest town in any tree. Tell the other hills!",
+	"The moot hall stands! Its posts are whole trunks, as they should be.",
+	"Even the rune on his brow is awake. Do you think he dreams of us?",
+	"Sometimes he breathes out, and all the forest moves with it.",
+	"Nine houses between his feet. He keeps the wind from every one.",
 }
 
 return { Build = build, Lines = Lines }

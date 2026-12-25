@@ -1,317 +1,260 @@
 --!strict
--- Low Tide, the hamlet of the Coral Shallows: everything the sea left on the sand is a house. A camp under one
--- upturned rowing boat, then boats and big snail shells to live in, a square round an open clam with its pearl,
--- and at last a striped lighthouse with a shell for a roof and a ship on stilts for a town hall.
--- Built anew for each stage, only on the player's own screen (OVERWORLD.md, "Hamlets").
+-- Waderslee, the fishing village in the lee of the Wader: low houses of field stone under grey boards, their doors to the
+-- harbour. Three of them smoke from the start; with the deeds come neighbours, boats and nets, and at last the long hall
+-- on the slope behind. And with the village the Wader's runes wake (World/Places/ShallowsWader), one with each stage.
+-- The harbour itself always stands: World/Places/ShallowsHarbour.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
-local HamletKit = require(script.Parent.Parent.HamletKit)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
-local SET = "WorldShallowsFolk" -- art/world/shallowsfolk.py
-local SHORE = "WorldShallows"
-local KIT = "WorldHomeFolk"
-
-type Dice = HamletKit.Dice
-type Site = { Folder: Folder, Base: CFrame, Dice: Dice }
+local FOLK, SHORE, HOME = "WorldShallowsFolk", "WorldShallows", "WorldHomeFolk"
+local HEIGHT = 2.5 -- of a villager
+local LEVEL = WorldConfig.WaterLevel
+local QUAY = 3.5 -- the top of the harbour wall
 
 local rgb = Color3.fromRGB
-local DRIFT = rgb(186, 172, 150) -- driftwood, bleached
-local PLANK = rgb(222, 196, 150)
-local DARK = rgb(64, 54, 60)
-local CREAM = rgb(255, 240, 212)
-local WHITE = rgb(252, 250, 244)
-local GLOW = rgb(255, 216, 120)
-local PEARL = rgb(250, 244, 255)
-local HULLS = { rgb(236, 88, 78), rgb(64, 168, 176), rgb(255, 200, 72), rgb(72, 132, 214), rgb(252, 250, 244) }
-local SHELLS = { rgb(255, 170, 190), rgb(255, 214, 150), rgb(200, 170, 240), rgb(150, 220, 200), rgb(255, 190, 140) }
-local CLOTHES = { rgb(72, 132, 214), rgb(236, 88, 78), rgb(255, 200, 72), rgb(96, 190, 140), rgb(252, 250, 244) }
-local SKINS = { rgb(240, 200, 160), rgb(200, 150, 110), rgb(150, 104, 76), rgb(250, 220, 190) }
+local v3 = Vector3.new
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(96, 84, 64)
+local BOARD = rgb(196, 181, 149)
+local WOOD = rgb(128, 98, 74)
+local GLOW = rgb(255, 196, 112)
+local SMOKE = rgb(236, 230, 224)
+local CLOTHES = { rgb(93, 106, 112), rgb(139, 79, 61), rgb(122, 106, 88), rgb(88, 112, 118), rgb(150, 128, 98) }
+local SKINS = { rgb(246, 206, 166), rgb(214, 162, 122), rgb(152, 106, 78), rgb(238, 212, 182) }
 
--- The frame on the ground at (x, z) of the hamlet, turned like the hamlet and then by `turn`.
-local function spot(site: Site, x: number, z: number, turn: number?): CFrame
-	local at = site.Base * Vector3.new(x, 0, z)
-	local ground = Vector3.new(at.X, Land.StandAt(at.X, at.Z), at.Z)
-	return CFrame.new(ground) * site.Base.Rotation * CFrame.Angles(0, turn or 0, 0)
+-- All places are { x, z } from the middle of the village, east and south. The road comes in from the north at (-2, -54),
+-- runs along the quay (26, -14) to (29, 34) and leaves in the south at (13, 76); it is 14 wide. The quay reaches from 41 to 53.
+type Home = { Stage: number, Kind: string, At: { number }, Door: { number }, Size: number? }
+local HOMES: { Home } = {
+	{ Stage = 0, Kind = "LongHouse", At = { 9, 36 }, Door = { 25, 35 } },
+	{ Stage = 0, Kind = "House", At = { 10, 12 }, Door = { 26, 11 } },
+	{ Stage = 0, Kind = "House", At = { 6, -12 }, Door = { 24, -15 } },
+	{ Stage = 1, Kind = "House", At = { -13, 23 }, Door = { 4, 25 } },
+	{ Stage = 1, Kind = "House", At = { -14, 1 }, Door = { 4, 1 } },
+	{ Stage = 2, Kind = "House", At = { -16, -24 }, Door = { 2, -30 } },
+	{ Stage = 2, Kind = "House", At = { 26, -44 }, Door = { 8, -36 } },
+	{ Stage = 3, Kind = "LongHouse", At = { -36, 10 }, Door = { -18, 11 }, Size = 1.25 }, -- the hall
+}
+local SMOKES = 4 -- chimneys that smoke at most
+
+-- Boats in the harbour: { from stage, x, z, degrees }
+local BOATS: { { number } } = {
+	{ 0, 56, -4.5, 4 },
+	{ 0, 56.5, 11, 186 },
+	{ 2, 56, -20, 176 },
+}
+-- On the quay and between the houses: { from stage, model, x, z, x and z of what it looks at, size }
+type Thing = { any }
+local THINGS: { Thing } = {
+	{ 0, "Creels", 49.5, -24, 60, -24, 0.9 },
+	{ 0, "Creels", 1, 24, 20, 24, 0.8 },
+	{ 0, "FishRack", -2, 47, 14, 50, 1 },
+	{ 1, "Creels", 49.5, 21, 60, 21, 0.9 },
+	{ 2, "FishRack", -30, -10, -14, -12, 1 },
+	{ 3, "Creels", -27, 24, -18, 20, 0.9 },
+}
+local LAMPS: { { number } } = { { 0, 17.5, 22 }, { 0, 43, 4 }, { 1, -4, 12 }, { 2, 6, -40 }, { 3, -24, -1 } }
+-- { from stage, x, z, x and z of what they look at }
+local PEOPLE: { { number } } = {
+	{ 0, 49, -9, 56, -5 },
+	{ 0, 50, 9, 56, 10 },
+	{ 0, 49, 12, 56, 10 },
+	{ 0, 3, 52, -2, 47 },
+	{ 0, 17, 5, 30, 0 },
+	{ 1, 0, 17, -4, 5 },
+	{ 1, -1.5, 14.5, 4, 17 },
+	{ 1, 46.5, 20, 49.5, 21 },
+	{ 2, 5, -28, 8, -40 },
+	{ 2, 14, -37, 8, -40 },
+	{ 2, -25, -14, -30, -10 },
+	{ 3, -20, 14, -14, 12 },
+	{ 3, -20, 7, -14, 9 },
+	{ 3, 47, -20, 56, -20 },
+}
+-- Gulls that sit: { from stage, x, y over the ground, z }
+local GULLS: { { number } } = { { 0, 52, 0, 17 }, { 0, 51, 0, -28 }, { 1, 46, 0, 35 }, { 3, 51, 0, 27 } }
+
+local function spot(base: CFrame, x: number, z: number): Vector3
+	local at = base.Position + v3(x, 0, z)
+	if x > 41 and x < 53 and math.abs(z) < 58 then
+		return v3(at.X, QUAY, at.Z)
+	end
+	return v3(at.X, Land.StandAt(at.X, at.Z), at.Z)
 end
 
-local function model(
-	site: Site,
-	set: string,
-	name: string,
-	frame: CFrame,
-	scale: (number | Vector3)?,
-	tint: Color3?,
-	as: string?
-): BasePart
-	return Models.Place(site.Folder, set, name, frame, scale, { Tint = tint, Name = as or name, Shadow = false })
+-- On the ground at (x, z), the front to (toX, toZ)
+local function facing(base: CFrame, x: number, z: number, toX: number, toZ: number, sink: number?): CFrame
+	local at = spot(base, x, z) - v3(0, sink or 0, 0)
+	return CFrame.lookAt(at, at + v3(toX - x, 0, toZ - z))
 end
 
--- An upturned boat to live in: the hull is the roof, the keel its ridge; it was modelled 8 long. 3 parts, 4 with a chimney.
-local function boatHouse(site: Site, foot: CFrame, length: number, color: Color3, chimney: boolean?)
-	local scale = length / 8
-	model(site, SET, "BoatHouse", foot, scale)
-	model(site, SET, "BoatRoof", foot, scale, color)
-	model(
-		site,
-		KIT,
-		"YawnWindow",
-		foot * CFrame.new(1.42 * scale, 1.75 * scale, -4.2 * scale),
-		scale * 0.62,
-		GLOW,
-		"Light"
-	)
-	if chimney then
-		model(site, KIT, "Chimney", foot * CFrame.new(-0.8 * scale, 2.1 * scale, 1.4 * scale), 0.8 * scale, CREAM)
+-- Panes that shine by night only: HamletController lights what is named "Light"
+local function dimmed(house: BasePart)
+	local panes = house:FindFirstChild("Glow")
+	if panes and panes:IsA("BasePart") then
+		panes.Name = "Light"
+		panes.Material = Enum.Material.SmoothPlastic
 	end
 end
 
--- A big snail shell to live in, a round door in its mouth and a window beside it; it was modelled 7 wide. 2 parts.
-local function shellHouse(site: Site, foot: CFrame, across: number, color: Color3)
-	local scale = across / 7
-	model(site, SET, "ShellHouse", foot, scale, color:Lerp(WHITE, 0.2))
-	model(
-		site,
-		KIT,
-		"YawnWindow",
-		foot * CFrame.Angles(0, -0.95, 0) * CFrame.new(0, 3.05 * scale, -2.12 * scale),
-		scale * 0.5,
-		GLOW,
-		"Light"
-	)
-end
-
-local function driftTent(site: Site, foot: CFrame, height: number, cloth: Color3)
-	model(site, KIT, "Tent", foot, height / 3.7, cloth)
-end
-
--- Fish to dry on a line between two posts.
-local function dryingRack(site: Site, foot: CFrame, wide: number)
-	model(site, SET, "Rack", foot, Vector3.new(wide / 5, 1, 1))
-end
-
--- A fire in a ring of stones; the flame glows.
-local function campfire(site: Site, foot: CFrame)
-	model(site, KIT, "Fire", foot, 0.8)
-end
-
--- A small boat the right way up, pulled on the sand.
-local function beached(site: Site, foot: CFrame, color: Color3)
-	model(site, "WorldHome", "Boat", foot, 0.9, color:Lerp(WHITE, 0.35))
-end
-
--- Little flags on a line between two high points; the line was modelled 10 long.
-local function bunting(site: Site, from: Vector3, to: Vector3)
-	local length = (to - from).Magnitude
-	model(site, SET, "Pennants", CFrame.lookAt(from, to), Vector3.new(1.3, 1.3, length / 10))
-end
-
--- A driftwood pole for the flags
-local function mast(site: Site, foot: CFrame, tall: number)
-	model(site, KIT, "Pole", foot, Vector3.new(1.4, tall / 8, 1.4), DRIFT)
-end
-
--- One of the tiny people, in a straw hat or with a shell on the head
-local function folk(site: Site, x: number, z: number, turn: number, hop: boolean?)
-	local foot = spot(site, x, z, turn)
-	local height = site.Dice.Range(1.5, 1.9)
-	local who = HamletKit.Folk(site.Folder, foot, site.Dice.Pick(CLOTHES), {
-		Height = height,
-		Skin = site.Dice.Pick(SKINS),
-		Name = if hop then "Bob" else nil,
+local function smoke(folder: Folder, at: Vector3)
+	local mouth = HamletKit.Box(folder, CFrame.new(at), v3(1, 0.4, 1), SMOKE, { Name = "Smoke", Transparency = 1 })
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 1.3
+	emitter.Lifetime = NumberRange.new(6, 9)
+	emitter.Speed = NumberRange.new(2, 2.8)
+	emitter.SpreadAngle = Vector2.new(7, 7)
+	emitter.Acceleration = v3(-0.35, 0, -0.2) -- from the sea to the land
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 5.5) })
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.55),
+		NumberSequenceKeypoint.new(0.4, 0.75),
+		NumberSequenceKeypoint.new(1, 1),
 	})
-	local scale = height / 1.6
-	local straw = site.Dice.Range(0, 1) < 0.55
-	Models.Place(
-		who,
-		SET,
-		if straw then "StrawHat" else "ShellHat",
-		foot * CFrame.new(0, 1.25 * scale, 0),
-		scale,
-		{ Tint = if straw then nil else site.Dice.Pick(SHELLS), Name = "Hat" }
-	)
+	emitter.Color = ColorSequence.new(SMOKE)
+	emitter.LightEmission = 0.1
+	emitter.Parent = mouth
 end
 
--- The open clam of the square: its pearl goes up and down, and glows at night. 4 parts.
-local function clam(site: Site, foot: CFrame)
-	local pink = rgb(255, 190, 206)
-	model(site, SHORE, "Clam", foot, 0.36, pink)
-	-- The lid was modelled lying, its hinge behind; here it stands open
-	model(site, SHORE, "ClamLid", foot * CFrame.new(0, 1.7, 3) * CFrame.Angles(1.15, 0, 0), 0.36, pink)
-	HamletKit.Ball(
-		site.Folder,
-		foot * CFrame.new(0, 3, -0.3),
-		1.9,
-		PEARL,
-		{ Name = "Bob", Material = Enum.Material.Neon }
-	)
-	local lamp = HamletKit.Ball(site.Folder, foot * CFrame.new(0, 2, -0.3), 0.9, GLOW, { Name = "Light" })
-	lamp.Transparency = 0.4
+-- A boat afloat: the controller lets everything named "Bob" go up and down
+local function boat(folder: Folder, base: CFrame, x: number, z: number, turn: number, scale: number)
+	local frame = CFrame.new(base.X + x, LEVEL - 0.9 * scale, base.Z + z) * CFrame.Angles(0, turn, 0)
+	local made = Instance.new("Model")
+	made.Name = "Bob"
+	made.PrimaryPart = Models.Place(made, FOLK, "Boat", frame, scale, { Shadow = true })
+	Models.Place(made, FOLK, "Mast", frame, scale, { Shadow = true })
+	made.Parent = folder
 end
 
--- A market stall with a striped cloth, fish and fruit.
-local function stall(site: Site, foot: CFrame)
-	model(site, KIT, "Stall", foot, 0.95)
+-- One rune of the Wader wakes with each stage. Only on this player's screen, and only when he is loaded.
+local function wake(folder: Folder, stage: number)
+	pcall(function()
+		local around = folder.Parent
+		local region = around and around:FindFirstChild("Shallows")
+		if not region then
+			local island = workspace:FindFirstChild("Island")
+			region = island and island:FindFirstChild("Shallows")
+		end
+		local him = region and region:FindFirstChild("The Wader")
+		if not him then
+			return
+		end
+		for index = 1, 3 do
+			local rune = him:FindFirstChild(`Rune{index}`)
+			if rune and rune:IsA("BasePart") then
+				local awake = stage >= index
+				rune.Color = if awake then RUNE else DULL_RUNE
+				rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				if rune:GetAttribute("Tint") then
+					rune:SetAttribute("Tint", rune.Color)
+				end
+			end
+		end
+	end)
 end
 
--- The lighthouse: pink and cream rings that get thinner, a lamp, a shell for a roof, and a beam that goes round. 3 parts.
-local function lighthouse(site: Site, foot: CFrame)
-	Models.Place(site.Folder, SET, "ShellLighthouse", foot, 1, { Name = "Tower" })
-	-- "Spin" turns about its own X axis, which stands upright here: the beam sweeps over the sand
-	HamletKit.Box(
-		site.Folder,
-		foot * CFrame.new(0, 41, 0) * CFrame.Angles(0, 0, math.pi / 2),
-		Vector3.new(0.9, 1.5, 64),
-		rgb(255, 240, 190),
-		{ Name = "Spin", Material = Enum.Material.Neon, Transparency = 0.62 }
-	)
-end
-
--- The town hall: a ship that was carried up the beach and never went back. 3 parts.
-local function shipHall(site: Site, foot: CFrame)
-	model(site, SET, "Stilts", foot)
-	model(site, SHORE, "Ship", foot * CFrame.new(0, 2, 0), 0.66)
-	model(site, KIT, "YawnWindow", foot * CFrame.new(0, 7.1, 2.05), 0.7, GLOW, "Light")
-end
-
--- Shells and starfish lying about in a loose handful round one middle.
-local function strewn(site: Site, x: number, z: number, count: number)
-	for index = 1, count do
-		local foot = spot(site, x + site.Dice.Range(-3, 3), z + site.Dice.Range(-3, 3), site.Dice.Range(0, 6))
-		local across = site.Dice.Range(0.7, 1.4)
-		local what = ({ "Starfish", "Whelk", "Scallop" })[index % 3 + 1]
-		model(site, SHORE, what, foot, if what == "Starfish" then across else across * 0.18, site.Dice.Pick(SHELLS))
+local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
+	local smokes = 0
+	for _, home in HOMES do
+		if home.Stage <= stage then
+			local size = home.Size or 1
+			local frame = facing(base, home.At[1], home.At[2], home.Door[1], home.Door[2], 0.25)
+			dimmed(Models.Place(folder, FOLK, home.Kind, frame, size, { Name = "House", Shadow = true }))
+			if smokes < SMOKES then
+				smokes += 1
+				local mouth = if home.Kind == "House" then v3(3.4, 13.4, 0.4) else v3(4.2, 14.1, 0.4)
+				smoke(folder, frame * (mouth * size))
+			end
+		end
 	end
+
+	-- The village's stone, set up by whoever came first; its runes answer since a golem helped
+	local stone = facing(base, 17, 51, 26, 40, 0.4)
+	Models.Place(folder, SHORE, "TideStone", stone, 0.6, { Name = "Stone", Shadow = true })
+	local runes = Models.Place(folder, SHORE, "TideRune", stone, 0.6, {
+		Name = "StoneRune",
+		Tint = if stage >= 1 then RUNE else DULL_RUNE,
+	})
+	if stage >= 1 then
+		runes.Material = Enum.Material.Neon
+	end
+	HamletKit.Sign(folder, facing(base, -8, -39, -20, -62), "Waderslee", BOARD, nil, 6)
+
+	for index, row in BOATS do
+		if row[1] <= stage then
+			boat(folder, base, row[2], row[3], math.rad(row[4]), if index % 2 == 0 then 0.82 else 0.9)
+		end
+	end
+	for _, thing in THINGS do
+		if thing[1] <= stage then
+			local frame = facing(base, thing[3], thing[4], thing[5], thing[6], 0.1)
+			Models.Place(folder, FOLK, thing[2], frame, thing[7], { Shadow = true })
+		end
+	end
+	if stage >= 2 then
+		local rack = facing(base, -14, 44, -4, 60)
+		Models.Place(folder, FOLK, "NetRack", rack, 0.8, { Shadow = true })
+		for _, side in { -5.2, 5.2 } do
+			Models.Place(folder, SHORE, "Net", rack * CFrame.new(side, 7.4, 0), v3(0.77, 0.76, 1))
+		end
+	end
+	for _, lamp in LAMPS do
+		if lamp[1] <= stage then
+			HamletKit.Lamp(folder, CFrame.new(spot(base, lamp[2], lamp[3])), 4.4, GLOW, WOOD)
+		end
+	end
+	for index, who in PEOPLE do
+		if who[1] <= stage then
+			local frame = facing(base, who[2], who[3], who[4], who[5]) * CFrame.Angles(0, dice.Range(-0.3, 0.3), 0)
+			local coat = CLOTHES[1 + index % #CLOTHES]
+			local one = HamletKit.Folk(folder, frame, coat, { Height = HEIGHT, Skin = SKINS[1 + index * 3 % #SKINS] })
+			if index % 3 ~= 0 then
+				local scale = HEIGHT / 1.6
+				local head = frame * CFrame.new(0, 1.25 * scale, 0)
+				Models.Place(one, HOME, "FolkHat", head, scale, { Name = "Hat" })
+			end
+		end
+	end
+	for index, gull in GULLS do
+		if gull[1] <= stage then
+			local at = v3(base.X + gull[2], QUAY + gull[3], base.Z + gull[4])
+			local frame = CFrame.new(at) * CFrame.Angles(0, -math.pi / 2 + (index - 2) * 0.6, 0)
+			Models.Place(folder, FOLK, "GullSits", frame, 0.6, { Name = "Gull" })
+		end
+	end
+	wake(folder, stage)
 end
 
-local function sign(site: Site)
-	HamletKit.Sign(site.Folder, spot(site, 0, -31), "Low Tide", PLANK, DARK, 6)
-end
-
-local function camp(site: Site)
-	sign(site)
-	boatHouse(site, spot(site, -7, 2, 0.5), 8, HULLS[1])
-	campfire(site, spot(site, 3, -4))
-	driftTent(site, spot(site, 11, 5, -0.6), 4, CREAM)
-	dryingRack(site, spot(site, 4, 9, 0.2), 5)
-	beached(site, spot(site, -14, -12, 0.9), HULLS[3])
-	strewn(site, 14, -14, 3)
-	folk(site, 1, -6, 0.4)
-	folk(site, 5, -2, 2.4)
-	folk(site, -3, -20, 0, true)
-end
-
-local function homes(site: Site)
-	sign(site)
-	boatHouse(site, spot(site, -13, 3, 0.9), 9, HULLS[1], true)
-	boatHouse(site, spot(site, 12, 8, -0.8), 8, HULLS[2])
-	boatHouse(site, spot(site, -4, 16, 0.1), 8.5, HULLS[3], true)
-	shellHouse(site, spot(site, 14, -8, -0.9), 7, SHELLS[1])
-	campfire(site, spot(site, 0, -2))
-	driftTent(site, spot(site, -17, -10, 0.8), 4, CREAM)
-	dryingRack(site, spot(site, 5, 18, 0.3), 5)
-	beached(site, spot(site, -22, 14, 0.4), HULLS[4])
-	HamletKit.Lamp(site.Folder, spot(site, -5, -24), 3.4, GLOW, DRIFT)
-	strewn(site, 22, 4, 3)
-	folk(site, -2, -4, 0.6)
-	folk(site, 2, -1, 2.6)
-	folk(site, 10, -12, 0.2)
-	folk(site, -9, 9, -1)
-	folk(site, 3, -22, 0, true)
-end
-
--- What stage 2 and 3 share: the square with the clam, and the homes round it.
-local function village(site: Site)
-	sign(site)
-	local middle = spot(site, 0, -2)
-	HamletKit.Drum(site.Folder, middle * CFrame.new(0, 0.1, 0), 0.2, 24, PLANK, { Material = Enum.Material.Wood })
-	clam(site, middle)
-	boatHouse(site, spot(site, -19, -6, 1.3), 9.5, HULLS[1], true)
-	boatHouse(site, spot(site, 19, 4, -1.4), 9, HULLS[2], true)
-	boatHouse(site, spot(site, -17, 12, 1.9), 8.5, HULLS[3])
-	shellHouse(site, spot(site, 17, -12, -1), 7.5, SHELLS[1])
-	shellHouse(site, spot(site, -8, 20, 2.6), 6.5, SHELLS[3])
-	shellHouse(site, spot(site, 9, 21, -2.7), 8, SHELLS[2])
-	stall(site, spot(site, -9, -14, 0.5))
-	dryingRack(site, spot(site, 24, 18, 0.9), 5)
-	HamletKit.Lamp(site.Folder, spot(site, -6, -24), 3.6, GLOW, DRIFT)
-	HamletKit.Lamp(site.Folder, spot(site, 6, -24), 3.6, GLOW, DRIFT)
-	beached(site, spot(site, -27, 22, 0.4), HULLS[4])
-	folk(site, -7, -11, 3.4)
-	folk(site, -10, -17, 0.4)
-	folk(site, 4, -8, 0.6)
-	folk(site, -4, 5, 2.2)
-	folk(site, 12, -4, -1)
-	folk(site, 3, -27, 0, true)
-end
-
-local function square(site: Site)
-	village(site)
-	driftTent(site, spot(site, 27, -18, -0.7), 4, CREAM)
-	strewn(site, -26, -14, 3)
-	local left, right = spot(site, -11, 4), spot(site, 11, 6)
-	mast(site, left, 5)
-	mast(site, right, 5)
-	bunting(site, (left * CFrame.new(0, 4.9, 0)).Position, (right * CFrame.new(0, 4.9, 0)).Position)
-	folk(site, 14, 12, -2)
-	folk(site, -13, 2, 1.2)
-end
-
-local function town(site: Site)
-	village(site)
-	local tower = spot(site, 4, 31)
-	lighthouse(site, tower)
-	shipHall(site, spot(site, 27, -20, -0.5))
-	shellHouse(site, spot(site, -27, -16, 0.9), 7, SHELLS[4])
-	boatHouse(site, spot(site, -29, 4, 1.5), 8, HULLS[5])
-	-- Flags from the square up to the lighthouse and across
-	local pole = spot(site, -11, 4)
-	mast(site, pole, 6)
-	local top = (pole * CFrame.new(0, 5.9, 0)).Position
-	bunting(site, top, (tower * CFrame.new(-3, 14, -3)).Position)
-	bunting(site, top, (spot(site, 11, 6) * CFrame.new(0, 5, 0)).Position)
-	mast(site, spot(site, 11, 6), 5)
-	HamletKit.Lamp(site.Folder, spot(site, -22, 26), 3.6, GLOW, DRIFT)
-	folk(site, 24, -27, 0.3)
-	folk(site, 1, 24, 2.8)
-	folk(site, -22, -10, 1)
-	folk(site, 7, -29, 0, true)
-end
-
-local Lines: { [number]: { string } } = {
-	[0] = {
-		"Hello up there! Mind the boat. It is also the roof.",
-		"We have a sign and a fire. The rest is on its way.",
-		"Scare some fish out of the weeds for us, and we stay!",
-		"Is the tide coming in, or is that just your feet?",
-	},
-	[1] = {
-		"Three boats, all upside down. None of them leak now!",
-		"A ship sat down on the sand out west. Could you carry it home?",
-		"Grandma lives in the pink shell. She says it hums.",
-		"Step softly, please. The soup is on.",
-	},
-	[2] = {
-		"Welcome to the square! We swept it for you. Twice.",
-		"Four big shells sleep in the east. Wake them in a row!",
-		"Fish today: fat ones, flat ones, and one that looks like you.",
-		"The pearl is not for sale. We asked it.",
-	},
-	[3] = {
-		"See our lighthouse? Now you can sleep at night. Or stand there anyway.",
-		"A real town! The mayor lives in the ship. She gets seasick.",
-		"When the old whale comes by, the whole town waves. Wave too!",
-		"The whale has a village on its back, just like you. Say hello!",
-		"Low Tide loves you. Please keep standing beside it.",
-	},
+local Lines: { [number]: { string } } = {}
+Lines[0] = {
+	"He walked in one morning, they say, and has not moved since.",
+	"No storm comes past his back. That is why we live here.",
+	"A boat lies high on the southern sand. We cannot move her.",
+	"The herring stand out in the deep. Our nets do not reach them.",
+}
+Lines[1] = {
+	"A rune woke on him in the night. The whole harbour stood and looked.",
+	"Four old stones lead down to his back. The sand has them now.",
+	"My brother came over from Saltmere. He says he will stay.",
+	"Go softly on the mole. It is older than the village.",
+}
+Lines[2] = {
+	"His seat is in the west, on the other shore. Nobody sits on it.",
+	"In still weather you can hear him: one breath, from tide to tide.",
+	"The keeper on the last sand is alone with his fire. Look in on him.",
+	"The nets hold. My girl knotted every one of them.",
+}
+Lines[3] = {
+	"We built the hall so that its door looks at him.",
+	"All his runes are awake. The boats come home by their light.",
+	"What was he walking to? You are the first we could ask.",
+	"There is always a place for you in the lee of his arm.",
 }
 
-local STAGES: { [number]: (site: Site) -> () } = { [0] = camp, [1] = homes, [2] = square, [3] = town }
-
-local function Build(stage: number, folder: Folder, base: CFrame, dice: Dice)
-	local build = STAGES[math.clamp(math.floor(stage), 0, 3)]
-	build({ Folder = folder, Base = base, Dice = dice })
-end
-
-return { Build = Build, Lines = Lines }
+return {
+	Build = build,
+	Lines = Lines,
+}

@@ -1,39 +1,24 @@
 --!strict
--- Small life of the Weeping Fen: herons that take off when the golem comes, frogs that plop under, marsh chicks that
--- waddle after it in a row, dragonflies that come to look at its head, and glowflies that make room for it at night.
+-- Small life of the Weeping Fen: herons that fish along the shores, rise when the golem comes and circle over it until it is
+-- gone, and teal in twos and threes on the still water. It also lets a soft rain fall round the pool of the Weeping One,
+-- on each player's own screen; the heavy rain falls from the clouds (WeatherController).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
+local Config = ReplicatedStorage.Shared.Config
 local Land = require(ReplicatedStorage.Shared.World.Land)
-local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
+local LifeConfig = require(Config.LifeConfig)
 local Models = require(ReplicatedStorage.Shared.Models)
-local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
+local WeatherConfig = require(Config.WeatherConfig)
+local WorldConfig = require(Config.WorldConfig)
 
-local rgb = Color3.fromRGB
 local SET = "WorldFenFolk" -- art/world/fenfolk.py
 local SURFACE = WorldConfig.WaterLevel
-
-local function creature(name: string): Model
-	local model = Instance.new("Model")
-	model.Name = name
-	return model
-end
-
--- Puts models of the set together at one foot. The middle of the first is where the creature is.
-local function made(model: Model, scale: number, first: string, tint: Color3?): (name: string) -> BasePart
-	local foot = CFrame.new(-Models.Data(SET, first).At * scale)
-	model.PrimaryPart = Models.Place(model, SET, first, foot, scale, { Tint = tint, Name = "Body" })
-	return function(name: string): BasePart
-		return Models.Place(model, SET, name, foot, scale)
-	end
-end
+local rgb = Color3.fromRGB
 
 local function flat(vector: Vector3): Vector3
 	return Vector3.new(vector.X, 0, vector.Z)
-end
-
--- 0..1, always the same for the same two numbers
-local function chance(seed: number, turn: number): number
-	return (math.sin(seed * 127.1 + turn * 311.7) * 43758.5453) % 1
 end
 
 local function ease(share: number): number
@@ -46,255 +31,236 @@ local function approach(value: number, goal: number, step: number): number
 	return if value < goal then math.min(goal, value + step) else math.max(goal, value - step)
 end
 
--- Looking along `way` from `at`; keeps the old heading when there is no way to speak of
-local function facing(at: Vector3, way: Vector3, before: CFrame): CFrame
-	local level = flat(way)
-	if level.Magnitude < 0.01 then
-		return before.Rotation + at
+local function heading(way: Vector3): number
+	return math.atan2(-way.X, -way.Z)
+end
+
+-- Which of a heron's two shapes is seen follows from its height: LifeController moves the parts, this only shows one.
+local herons: { [Model]: true } = setmetatable({}, { __mode = "k" }) :: any
+
+local function dress(model: Model)
+	local root = model:FindFirstChild("Root")
+	local standing, flying = model:FindFirstChild("Standing"), model:FindFirstChild("Flying")
+	if
+		not (root and root:IsA("BasePart"))
+		or not (standing and standing:IsA("BasePart"))
+		or not (flying and flying:IsA("BasePart"))
+	then
+		return
 	end
-	return CFrame.lookAt(at, at + level)
+	local at = root.Position
+	local isUp = at.Y > math.max(Land.StandAt(at.X, at.Z), SURFACE - 1.6) + 1.2
+	standing.Transparency = if isUp then 1 else 0
+	flying.Transparency = if isUp then 0 else 1
 end
 
--- Land or water, whichever is on top
-local function floorAt(x: number, z: number): (number, boolean)
-	local ground = Land.StandAt(x, z)
-	return math.max(ground, SURFACE), ground < SURFACE
+-- ---------------------------------------------------------------- soft rain
+
+local POOL = Vector3.new(-930, 0, 200)
+local FULL, AWAY = 260, 420 -- studs from the pool to which it rains, and at which it has stopped
+local CEILING = 300 -- no rain for a camera above this
+local RATE = 150 -- drops a second
+local OVER, WIDE = 34, 110 -- studs over the camera, and how wide it falls around it
+local SPEED = 62
+
+local drizzle: ParticleEmitter? = nil
+
+local function buildDrizzle(): ParticleEmitter
+	local part = Instance.new("Part")
+	part.Name = "FenDrizzle"
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Transparency = 1
+	part.Size = Vector3.new(WIDE, 1, WIDE)
+	local drops = Instance.new("ParticleEmitter")
+	drops.Texture = "rbxasset://textures/particles/sparkles_main.dds" -- ships with Roblox
+	drops.EmissionDirection = Enum.NormalId.Bottom
+	drops.Orientation = Enum.ParticleOrientation.VelocityParallel
+	drops.Speed = NumberRange.new(SPEED * 0.85, SPEED)
+	drops.Lifetime = NumberRange.new(1, 1.3)
+	drops.Acceleration = Vector3.new(3, 0, 2)
+	drops.Size = NumberSequence.new(0.5)
+	drops.Squash = NumberSequence.new(-2.4)
+	drops.Color = ColorSequence.new(rgb(206, 220, 222))
+	drops.LightInfluence = 1
+	drops.LightEmission = 0
+	drops.Transparency = NumberSequence.new(0.55)
+	drops.Rate = 0
+	drops.Parent = part
+	part.Parent = workspace
+	return drops
 end
 
--- Heron: stands on one spot and nods; takes off when the golem comes near, circles overhead, lands when it has gone.
-local function buildHeron(): Model
-	local model = creature("Heron")
-	made(model, 1, "Heron")
-	return model
-end
-
-local function moveHeron(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-	local memory = state.Memory
-	local air: number = memory.Air or 0
-	local away = flat(golem - state.Home).Magnitude
-	local startled = away < 85 or (air > 0 and away < 150)
-	air = approach(air, if startled then 1 else 0, dt / 2.8)
-	memory.Air = air
-	local phase: number = (memory.Phase or state.Seed * 6.28) + dt * 0.55 * (if air > 0 then 1 else 0)
-	memory.Phase = phase
-	if air <= 0 then
-		-- On the ground: now and then it nods at the water
-		local nod = math.max(0, math.sin(state.Clock * 0.7 + state.Seed * 9)) ^ 6 * 0.5
-		return CFrame.new(state.Home + Vector3.new(0, 5, 0))
-			* CFrame.Angles(0, state.Seed * 6.28, 0)
-			* CFrame.Angles(-nod, 0, 0)
+local function rainStep()
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
 	end
-	local out = 58 * ease(air)
-	local at = state.Home
-		+ Vector3.new(math.cos(phase) * out, 5 + 36 * ease(air) + math.sin(state.Clock * 3.2), math.sin(phase) * out)
-	local way = Vector3.new(-math.sin(phase), 0, math.cos(phase))
-	return CFrame.lookAt(at, at + way) * CFrame.Angles(0, 0, math.sin(state.Clock * 6.5) * 0.4 * air - 0.25 * air)
+	local eye = camera.CFrame.Position
+	local share = 1 - math.clamp((flat(eye - POOL).Magnitude - FULL) / (AWAY - FULL), 0, 1)
+	if eye.Y < SURFACE or eye.Y > CEILING then
+		share = 0
+	end
+	local drops = drizzle
+	if drops == nil then
+		if share == 0 then
+			return
+		end
+		drops = buildDrizzle()
+		drizzle = drops
+	end
+	local made = drops :: ParticleEmitter
+	made.Rate = RATE * share * (if UserInputService.TouchEnabled then WeatherConfig.TouchShare else 1)
+	if share > 0 then
+		-- Rather before the camera than behind it
+		local ahead = flat(camera.CFrame.LookVector) * WIDE * 0.35
+		(made.Parent :: Part).CFrame = CFrame.new(eye + ahead + Vector3.new(0, OVER, 0))
+	end
 end
 
--- Frog: sits on the water and blinks. Jumps away from the golem, goes under, and comes up when it is quiet again.
-local FROGS = { rgb(128, 214, 92), rgb(92, 204, 150), rgb(190, 222, 88) }
-local FROG_HIGH = 1.1 -- of its middle over the water
-local built = 0 -- the next one gets the next colour
-
-local function buildFrog(): Model
-	local model = creature("Frog")
-	built += 1
-	made(model, 0.3, "FrogSkin", FROGS[1 + built % #FROGS])("FrogFace")
-	return model
-end
-
-local function moveFrog(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-	local memory = state.Memory
-	local spot: Vector3 = memory.Spot or state.Home
-	local mode: string = memory.Mode or "Sit"
-	local timer: number = (memory.Timer or 0) + dt
-	local away = flat(spot - golem)
-	local result: CFrame
-	if mode == "Sit" then
-		local bob = math.sin(state.Clock * 1.6 + state.Seed * 20) * 0.12
-		result = facing(spot + Vector3.new(0, FROG_HIGH + bob, 0), -away, state.At)
-		if away.Magnitude < 48 then
-			-- Away from the golem, but never far from home
-			local way = if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis
-			local to = spot + way * 14
-			if flat(to - state.Home).Magnitude > 34 then
-				to = state.Home
-					+ Vector3.new(math.cos(state.Seed * 40 + timer), 0, math.sin(state.Seed * 40 + timer)) * 8
+if RunService.IsClient and RunService:IsClient() and RunService.Heartbeat then
+	RunService.Heartbeat:Connect(function()
+		for model in herons do
+			if model.Parent then
+				dress(model)
 			end
-			memory.From, memory.To = spot, Vector3.new(to.X, state.Home.Y, to.Z)
-			mode, timer = "Jump", 0
 		end
-	elseif mode == "Jump" then
-		local from: Vector3, to: Vector3 = memory.From, memory.To
-		local share = math.min(1, timer / 0.6)
-		local at = from:Lerp(to, share) + Vector3.new(0, FROG_HIGH + math.sin(share * math.pi) * 5, 0)
-		result = facing(at, to - from, state.At) * CFrame.Angles(0.8 - share * 1.6, 0, 0)
-		if share >= 1 then
-			memory.Spot = to
-			mode, timer = "Under", 0
-		end
-	else
-		-- Only its eyes would show; it waits until the golem is gone
-		local sunk = math.min(1, timer / 0.4)
-		result = state.At.Rotation + spot + Vector3.new(0, FROG_HIGH - sunk * 3.4, 0)
-		if away.Magnitude < 70 then
-			timer = math.min(timer, 0.5)
-		elseif timer > 3 + state.Seed * 3 then
-			mode, timer = "Sit", 0
-		end
-	end
-	memory.Mode, memory.Timer = mode, timer
-	return result
+		rainStep()
+	end)
 end
 
--- Marsh chick: a round yellow bird. It thinks the golem is its mother and waddles (or paddles) after it for a while.
-local function buildChick(): Model
-	local model = creature("MarshChick")
-	made(model, 0.9, "Chick")
+-- ---------------------------------------------------------------- creatures
+
+-- One model as the whole creature: its part rests as if its foot were at 0
+local function creature(name: string, scale: number): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.PrimaryPart = Models.Place(model, SET, name, CFrame.identity, scale, { Name = "Body" })
 	return model
 end
 
-local function moveChick(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-	local memory = state.Memory
-	local spot: Vector3 = memory.Spot or state.Home
-	local toGolem = flat(golem - spot)
-	local fromHome = flat(golem - state.Home).Magnitude
-	-- Each keeps its own distance, so several of them make a row
-	local keep = 16 + state.Seed * 22
-	local goal = spot
-	if fromHome < 95 and toGolem.Magnitude > 0.1 then
-		goal = spot + toGolem.Unit * (toGolem.Magnitude - keep)
-	elseif fromHome >= 95 then
-		goal = state.Home
+local SHORE = 90 -- how far from its home a heron looks for the water's edge
+local HERON = 1.15
+
+-- A spot in the shallows near `home`, where a heron can stand and fish; its home if there is no water
+local function shallows(home: Vector3, seed: number): Vector3
+	for turn = 0, 15 do
+		local angle = seed * 6.28 + turn * 0.3927
+		local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		for out = 4, SHORE, 4 do
+			local at = home + way * out
+			local ground = Land.StandAt(at.X, at.Z)
+			if ground < SURFACE - 0.2 and ground > SURFACE - 1.5 then
+				return Vector3.new(at.X, ground, at.Z)
+			end
+		end
 	end
-	local step = flat(goal - spot)
-	local moving = step.Magnitude > 1.5
-	if moving then
-		spot += step.Unit * math.min(step.Magnitude, dt * (if fromHome < 95 then 20 else 9))
-	end
-	local height, swims = floorAt(spot.X, spot.Z)
-	spot = Vector3.new(spot.X, height, spot.Z)
-	memory.Spot = spot
-	local waddle = if moving and not swims then math.sin(state.Clock * 14) * 0.22 else 0
-	local hop = if moving and not swims then math.abs(math.sin(state.Clock * 14)) * 0.5 else 0
-	local at = spot + Vector3.new(0, (if swims then 1.2 else 1.85) + hop, 0)
-	return facing(at, if moving then step else toGolem, state.At) * CFrame.Angles(0, 0, waddle)
+	return Vector3.new(home.X, Land.StandAt(home.X, home.Z), home.Z)
 end
 
--- Dragonfly: darts from point to point over the reeds. A golem's head is the most interesting thing it has seen.
-local FLY_BODY = { rgb(74, 196, 226), rgb(255, 120, 96), rgb(150, 220, 96) }
-local function buildDragonfly(): Model
-	local model = creature("Dragonfly")
-	built += 1
-	made(model, 1, "Dragonfly", FLY_BODY[1 + built % 3])("DragonflyWings").Transparency = 0.2
-	return model
-end
+local Heron: LifeConfig.Kind = {
+	Name = "Heron",
+	Meshes = SET,
+	Most = 6,
+	Apart = 74,
+	Where = "Ground",
+	Build = function(): Model
+		-- Standing and flying in one: whichever it is not is unseen
+		local model = Instance.new("Model")
+		model.Name = "Heron"
+		local root = Instance.new("Part")
+		root.Name = "Root"
+		root.Size = Vector3.one
+		root.Transparency = 1
+		root.CFrame = CFrame.identity
+		root.Parent = model
+		model.PrimaryPart = root
+		Models.Place(model, SET, "Heron", CFrame.identity, HERON, { Name = "Standing" })
+		Models.Place(model, SET, "HeronFlying", CFrame.new(0, 3, 0), HERON, { Name = "Flying", Transparency = 1 })
+		herons[model] = true
+		return model
+	end,
+	Move = function(state, dt, golem): CFrame
+		local memory = state.Memory
+		local spot: Vector3 = memory.Spot or shallows(state.Home, state.Seed)
+		memory.Spot = spot
+		local away = flat(golem - spot).Magnitude
+		local air: number = memory.Air or 0
+		local startled = away < 62 or (air > 0 and away < 120)
+		air = approach(air, if startled then 1 else 0, dt / 3.4)
+		memory.Air = air
+		if air <= 0 then
+			memory.Turn = nil
+			-- Still for long, then a slow step of the neck to the water, and up again
+			local calm = state.Clock * 0.35 + state.Seed * 9
+			local stoop = math.max(0, math.sin(calm)) ^ 8 * 0.42
+			local look = state.Seed * 6.28 + math.floor(calm / 6.28) * 0.7
+			return CFrame.new(spot) * CFrame.Angles(0, look, 0) * CFrame.Angles(-stoop, 0, 0)
+		end
+		-- Up and round, wide and slow, and back to the same spot
+		local turn: number = (memory.Turn or 0) + dt * 0.42
+		memory.Turn = turn
+		local out = (34 + state.Seed * 16) * ease(air)
+		local angle = state.Seed * 6.28 + turn
+		local beat = math.sin(state.Clock * 4.2 + state.Seed * 5)
+		local at = spot
+			+ Vector3.new(math.cos(angle) * out, (30 + state.Seed * 16) * ease(air) + beat * 0.5, math.sin(angle) * out)
+		local way = Vector3.new(-math.sin(angle), 0, math.cos(angle))
+		return CFrame.new(at) * CFrame.Angles(0, heading(way), 0) * CFrame.Angles(0, 0, beat * 0.16 - 0.18 * air)
+	end,
+}
 
-local function dartPoint(seed: number, turn: number, reach: number): Vector3
-	local angle, out = chance(seed, turn) * 6.28, 4 + chance(seed + 3, turn) * reach
-	return Vector3.new(math.cos(angle) * out, (chance(seed + 7, turn) - 0.5) * 6, math.sin(angle) * out)
-end
+local TEAL = 1.15
+local Teal: LifeConfig.Kind = {
+	Name = "Teal",
+	Meshes = SET,
+	Most = 8,
+	Apart = 24,
+	Where = "Water",
+	Build = function(): Model
+		return creature("Teal", TEAL)
+	end,
+	Move = function(state, dt, golem): CFrame
+		local memory = state.Memory
+		local offset: Vector3 = memory.Offset or Vector3.zero
+		local look: number = memory.Look or state.Seed * 6.28
+		local spot = state.Home + offset
+		local from = flat(spot - golem)
+		local slow = state.Clock * 0.14 + state.Seed * 20
+		local goal = Vector3.new(math.cos(slow), 0, math.sin(slow * 0.7)) * 9
+		local pace = 1.6
+		if from.Magnitude < 54 and from.Magnitude > 0.1 then
+			goal, pace = offset + from.Unit * 20, 13
+		end
+		local step = goal - offset
+		if step.Magnitude > 0.2 then
+			local wanted = offset + step.Unit * math.min(step.Magnitude, pace * dt)
+			local to = state.Home + wanted
+			-- It stays where it can swim
+			if wanted.Magnitude < 60 and Land.StandAt(to.X, to.Z) < SURFACE - 0.8 then
+				offset = wanted
+				local turn = (heading(step) - look + math.pi) % (2 * math.pi) - math.pi
+				look += turn * math.min(1, dt * 3)
+			end
+		end
+		memory.Offset, memory.Look = offset, look
+		local at = state.Home + offset
+		local dip = math.max(0, math.sin(state.Clock * 0.5 + state.Seed * 12)) ^ 14 * 0.7
+		local bob = math.sin(state.Clock * 1.8 + state.Seed * 20) * 0.06
+		return CFrame.new(at.X, SURFACE + bob, at.Z) * CFrame.Angles(0, look, 0) * CFrame.Angles(-dip, 0, 0)
+	end,
+}
 
-local function moveDragonfly(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-	local memory = state.Memory
-	-- Curious: the middle of its darting moves to the golem's head while that is near
-	local head = golem + Vector3.new(0, 16, 0)
-	local near = flat(golem - state.Home).Magnitude < 90
-	local wanted = if near then head else state.Home
-	local middle: Vector3 = memory.Middle or state.Home
-	local gap = wanted - middle
-	if gap.Magnitude > 0.1 then
-		middle += gap.Unit * math.min(gap.Magnitude, dt * 34)
-	end
-	memory.Middle = middle
-	local beat = state.Clock / 1.1 + state.Seed * 10
-	local turn = math.floor(beat)
-	local reach = if near then 16 else 12
-	local from, to = dartPoint(state.Seed, turn, reach), dartPoint(state.Seed, turn + 1, reach)
-	-- Half of each beat it hangs still, then it is somewhere else
-	local share = ease((beat - turn - 0.5) * 2.6)
-	local at = middle + from:Lerp(to, share) + Vector3.new(0, math.sin(state.Clock * 9) * 0.25, 0)
-	return facing(at, to - from, state.At)
-end
-
--- Glowfly: a slow light over the fen at night. They drift apart to let the golem through, and close behind it.
-local GLOW = rgb(190, 255, 170)
-
-local function buildGlowfly(): Model
-	local model = creature("Glowfly")
-	local function light(wide: number, clear: number): Part
-		local part = Instance.new("Part")
-		part.Shape = Enum.PartType.Ball
-		part.Size = Vector3.one * wide
-		part.Anchored = true
-		part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
-		part.Material = Enum.Material.Neon
-		part.Color = GLOW
-		part.Transparency = clear
-		part.Parent = model
-		return part
-	end
-	model.PrimaryPart = light(1.1, 0)
-	light(3, 0.8)
-	return model
-end
-
-local function moveGlowfly(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-	local memory = state.Memory
-	local t = state.Clock * 0.35 + state.Seed * 30
-	local drift = Vector3.new(math.sin(t) * 9, math.sin(t * 1.7) * 3 - 8, math.cos(t * 0.8) * 9)
-	local rest = state.Home + drift
-	local away = flat(rest - golem)
-	local push: number = memory.Push or 0
-	push = approach(push, math.clamp((55 - away.Magnitude) / 55, 0, 1), dt * 1.5)
-	memory.Push = push
-	local way = if away.Magnitude > 0.1 then away.Unit else Vector3.xAxis
-	return CFrame.new(rest + way * push * 26 + Vector3.new(0, push * 7, 0))
-end
-
-local Fen: LifeConfig.Region = {
-	Kinds = {
-		{ Name = "Heron", Meshes = SET, Most = 4, Apart = 170, Where = "Ground", Build = buildHeron, Move = moveHeron },
-		{ Name = "Frog", Meshes = SET, Most = 10, Apart = 60, Where = "Water", Build = buildFrog, Move = moveFrog },
-		{
-			Name = "MarshChick",
-			Meshes = SET,
-			Most = 6,
-			Apart = 90,
-			Where = "Ground",
-			Build = buildChick,
-			Move = moveChick,
-		},
-		{
-			Name = "Dragonfly",
-			Meshes = SET,
-			Most = 9,
-			Apart = 80,
-			Where = "Air",
-			Night = false,
-			Build = buildDragonfly,
-			Move = moveDragonfly,
-		},
-		{
-			Name = "Glowfly",
-			Most = 12,
-			Apart = 55,
-			Where = "Air",
-			Night = true,
-			Build = buildGlowfly,
-			Move = moveGlowfly,
-		},
-	},
+local Region: LifeConfig.Region = {
+	Kinds = { Heron, Teal },
 	Sounds = {
 		{ Key = "LifeDrip", Volume = 1, Speed = 1 },
 		{ Key = "LifeReeds", Volume = 0.8, Speed = 1 },
-		{ Key = "LifeCroak", Volume = 1, Speed = 1, Every = { 4, 11 } },
-		{ Key = "LifePlop", Volume = 0.9, Speed = 1, Every = { 9, 20 } },
-		{ Key = "LifeTrill", Volume = 0.8, Speed = 1.1, Night = false, Every = { 10, 22 } },
-		{ Key = "LifeSplash", Volume = 0.7, Speed = 1, Night = false, Every = { 24, 45 } },
-		{ Key = "LifeCricket", Volume = 0.9, Speed = 1, Night = true, Every = { 3, 8 } },
-		{ Key = "LifeCroak", Volume = 0.8, Speed = 0.8, Night = true, Every = { 6, 14 } },
+		{ Key = "LifeCroak", Volume = 0.7, Speed = 0.8, Every = { 9, 22 } }, -- herons call hoarsely
+		{ Key = "LifePlop", Volume = 0.7, Speed = 1, Every = { 9, 20 } },
+		{ Key = "LifeSplash", Volume = 0.6, Speed = 0.9, Every = { 24, 45 } },
+		{ Key = "LifeCricket", Volume = 0.7, Speed = 0.9, Night = true, Every = { 4, 10 } },
 	},
 }
 
-return Fen
+return Region

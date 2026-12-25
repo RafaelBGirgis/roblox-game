@@ -28,9 +28,24 @@ export type Ground =
 	| "Bed"
 	| "Chalk"
 -- What the terrain shows: a kind of ground, or one of the finer covers that are only for the eye
-export type Cover = Ground | "Meadow" | "Moss" | "Soil" | "Ice" | "Frost"
+export type Cover = Ground | "Meadow" | "Moss" | "Soil" | "Ice" | "Frost" | "Short"
+-- Where a road crosses water: the two ends of the deck, on dry ground
+export type Bridge = { From: Vector3, To: Vector3, Region: RegionId }
 
 type Segment = { AX: number, AZ: number, DX: number, DZ: number, Long: number, Of: number }
+-- A piece of a road with the height of its surface at both ends. Open pieces lie over water, under a bridge.
+type Grade = {
+	AX: number,
+	AZ: number,
+	DX: number,
+	DZ: number,
+	Long: number,
+	From: number,
+	Rise: number,
+	Open: boolean,
+	Head: boolean, -- a bridge begins at its first end
+	Tail: boolean, -- and at its last
+}
 
 local SEED = RegionConfig.Seed
 local LEVEL: number = WorldConfig.WaterLevel
@@ -39,7 +54,7 @@ local BUCKET = 128
 local HAMLET_EDGE = 6 -- a voxel and the length of the blades
 local WARP = 230 -- how far the borders of regions wander
 
-local Land = { SeaBed = BED }
+local Land = { SeaBed = BED, Bridges = {} :: { Bridge } }
 
 local noise = math.noise
 local clamp, floor, sqrt, max, min = math.clamp, math.floor, math.sqrt, math.max, math.min
@@ -139,9 +154,12 @@ Land.Roads = {} :: { { { number } } }
 for index, road in RegionConfig.Roads do
 	Land.Roads[index] = curve(road, 8)
 end
-local roads = buckets(Land.Roads, function(): number
-	return RegionConfig.RoadHalf + 24
-end)
+-- The lanes from there to the gates of the little kingdoms
+for _, realm in RealmConfig.Realms do
+	table.insert(Land.Roads, { realm.Gate, realm.Road })
+end
+local ROAD_REACH = RegionConfig.RoadHalf + RegionConfig.RoadSide
+local roads: { [number]: { Grade } } = {} -- filled at the end of this file: the roads are graded into the finished land
 
 -- Flat ground for every place of the configs, unless it is under water -------------------------------------------
 
@@ -224,8 +242,8 @@ local function wander(x: number, z: number): (number, number)
 	return x + noise(x / 190, SEED + 40, z / 190) * wind, z + noise(x / 190, SEED + 50, z / 190) * wind
 end
 
--- Studs above 0 of the ground, or of the bed where there is water.
-function Land.HeightAt(x: number, z: number): number
+-- The land without its roads
+local function shapeAt(x: number, z: number): number
 	local shore = coast(x, z)
 	if shore <= -RegionConfig.Drop then
 		return BED
@@ -318,10 +336,74 @@ function Land.HeightAt(x: number, z: number): number
 	return height
 end
 
+-- Studs above 0 of the ground, or of the bed where there is water. Roads are cut into slopes and banked up over hollows.
+function Land.HeightAt(x: number, z: number): number
+	local height = shapeAt(x, z)
+	local near = roads[key(x, z)]
+	if near == nil then
+		return height
+	end
+	local most, sum, total = 0, 0, 0
+	for _, piece in near do
+		if piece.Open then
+			continue
+		end
+		local px, pz = x - piece.AX, z - piece.AZ
+		local along = (px * piece.DX + pz * piece.DZ) / piece.Long
+		local at = clamp(along, 0, 1)
+		local ox, oz = px - piece.DX * at, pz - piece.DZ * at
+		local out = sqrt(ox * ox + oz * oz)
+		if (along < 0 and piece.Head) or (along > 1 and piece.Tail) then
+			out = out * 2.5 + RegionConfig.RoadHalf -- the head of a bridge drops steeply to the water
+		end
+		if out < ROAD_REACH then
+			local share = 1 - smooth(RegionConfig.RoadHalf, ROAD_REACH, out)
+			local weight = share / (out * out + 4)
+			most = max(most, share)
+			sum += weight
+			total += weight * (piece.From + piece.Rise * at)
+		end
+	end
+	return if sum > 0 then height + (total / sum - height) * most else height
+end
+
+-- Where wagons and people go on a road: the ground, or the deck of a bridge.
+function Land.WayAt(x: number, z: number): number
+	for _, bridge in Land.Bridges do
+		local from, to = bridge.From, bridge.To
+		local dx, dz = to.X - from.X, to.Z - from.Z
+		local along = ((x - from.X) * dx + (z - from.Z) * dz) / (dx * dx + dz * dz)
+		local before = if bridge.Region == "Home" then 4 / sqrt(dx * dx + dz * dz) else 0 -- its deck lies on the banks
+		if along > -before and along < 1 + before then
+			local ox, oz = x - from.X - dx * along, z - from.Z - dz * along
+			if ox * ox + oz * oz < RegionConfig.RoadHalf * RegionConfig.RoadHalf then
+				local height = from.Y + (to.Y - from.Y) * along
+				if bridge.Region ~= "Home" then
+					return height
+				end
+				-- The one of the Waking Meadow is a bow (HomeThings.Bridge), and begins 4 studs before the water
+				local long = sqrt(dx * dx + dz * dz) + 8
+				return height
+					+ clamp(long / 40, 0.8, 1.6) * (0.9 + 4 * math.sin((along * (long - 8) + 4) / long * math.pi))
+			end
+		end
+	end
+	return Land.HeightAt(x, z)
+end
+
 -- Studs above 0 of the walkable surface of the Terrain on dry land: for whatever client code stands on the ground.
 -- World/Ground fills the Terrain so that what is seen lies at HeightAt, within half a stud on hills.
 function Land.StandAt(x: number, z: number): number
 	return Land.HeightAt(x, z)
+end
+
+-- How much each region has to say at a place, 0..1; together 1.
+function Land.SharesAt(x: number, z: number): { [RegionId]: number }
+	local named: { [RegionId]: number } = {}
+	for index, share in weigh(x, z) do
+		named[ids[index]] = share
+	end
+	return named
 end
 
 function Land.RegionAt(x: number, z: number): RegionId?
@@ -346,9 +428,9 @@ function Land.RoadAt(x: number, z: number): number?
 	end
 	local best = math.huge
 	for _, segment in near do
-		best = min(best, distanceTo(segment, x, z))
+		best = min(best, distanceTo(segment :: any, x, z))
 	end
-	return if best < RegionConfig.RoadHalf + 24 then best - RegionConfig.RoadHalf else nil
+	return if best < ROAD_REACH then best - RegionConfig.RoadHalf else nil
 end
 
 -- Rise over run.
@@ -359,11 +441,23 @@ function Land.SlopeAt(x: number, z: number): number
 end
 
 local FROST = table.find(ids :: { string }, "Frostcrown") or 1
-local FOOT = 62 -- in the Frostcrown the snow lies from this height on, elsewhere from SnowFrom
+
+-- Between two covers: `share` 0..1 of the second, strewn evenly, which the Terrain melts into one soft edge
+local function strewn(x: number, z: number): number
+	local value = math.sin(x * 12.9898 + z * 78.233) * 43758.5453
+	return value - floor(value)
+end
+
+-- How far the winter has come: under 0 none, 0 to 1 more and more frost on the grass, 1 to 2 more and more snow.
+local function winter(frost: number, height: number, patch: number): number
+	local low = smooth(0.5, 0.74, frost) * 1.2 + smooth(0.72, 0.94, frost) * 1.4
+	local high = (height - RegionConfig.SnowFrom) / 34 + 1.5
+	return max(low, high) + patch * 0.45 - 0.25
+end
 
 -- What the ground is made of. Pass what is known already: it is asked for every column of the terrain.
 -- The first answer is the kind in broad strokes (maps, scatter), the second what Terrain shows: the same, or one of
--- the finer covers. Edges are frayed with noise: borders of regions over about 60 studs, roads and patches over a few.
+-- the finer covers. Nothing has a hard line: borders of regions, frost and the edges of roads are strewn.
 function Land.GroundAt(x: number, z: number, height: number, slope: number): (Ground, Cover)
 	if height < LEVEL - 1.5 then
 		if height > LEVEL - 16 then
@@ -373,7 +467,9 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 	end
 	local frayX, frayZ = noise(x / 33, SEED + 130, z / 33), noise(x / 33, SEED + 140, z / 33)
 	local grit = noise(x / 6.3, SEED + 150, z / 6.3)
-	local list = weigh(x + frayX * 30 + grit * 9, z + frayZ * 30 - grit * 9)
+	local strew = strewn(x, z)
+	local loose = (strew - 0.5) * 56
+	local list = weigh(x + frayX * 34 + loose, z + frayZ * 34 - loose)
 	local best = 1
 	for index = 2, #list do
 		if list[index] > list[best] then
@@ -381,97 +477,112 @@ function Land.GroundAt(x: number, z: number, height: number, slope: number): (Gr
 		end
 	end
 	local id = ids[best]
-	local frost = smooth(0.3, 0.6, list[FROST])
 	local px, pz = x * 0.8 + z * 0.6, z * 0.8 - x * 0.6
 	local patch = noise(px / 118, SEED + 110, pz / 118) * 0.8 + noise(px / 37, SEED + 120, pz / 37) * 0.45
-	local edge = Land.RoadAt(x, z)
-	local road = edge ~= nil and height > LEVEL + 2 and edge < frayX * 2.4 + grit * 1.8 - 0.4
+	local white = winter(list[FROST], height, patch)
+	local other = strewn(z, x) -- a second throw, or two edges would lie on the same places
 
-	local over = height + patch * (40 - 16 * frost) - (RegionConfig.SnowFrom - (RegionConfig.SnowFrom - FOOT) * frost)
-	if over > 0 then
-		local cliff = 1.85 + grit * 0.25
-		if slope > cliff then
-			return "Rock", "Rock"
-		elseif road and slope < RegionConfig.RockSlope and height + patch * 40 < RegionConfig.SnowFrom then
-			return "Road", "Road" -- the way up stays trodden until the old snow line
-		elseif frost > 0 and over > 16 then
-			if slope > cliff - 0.22 or (slope > 0.45 and (height + patch * 26 + frayX * 12) % 70 < 8) then
-				return "Snow", "Ice"
+	local edge = Land.RoadAt(x, z)
+	if edge ~= nil and height > LEVEL + 2 and slope < RegionConfig.RockSlope then
+		if edge < frayX * 1.6 + (other - 0.6) * 3.4 then
+			-- Worn earth; in the desert pale dust, among the old giants chalk
+			if id == "RedSteps" then
+				return "Road", "Sand"
+			elseif id == "Rest" then
+				return "Road", "Chalk"
 			end
+			return "Road", "Road"
 		end
-		return "Snow", "Snow"
 	end
-	if slope > RegionConfig.RockSlope + grit * 0.1 then
+
+	-- Bare rock
+	local steep = RegionConfig.RockSlope + grit * 0.12 + (other - 0.5) * 0.16
+	if white > 1.4 then
+		-- Snow clings to more than grass does, and runs down the gullies in streaks
+		steep += 0.5 + patch * 0.35 + noise(x / 26, SEED + 170, z / 26) * 0.7
+	end
+	if slope > steep then
 		if id == "RedSteps" then
-			return "RedRock", "RedRock"
+			-- Layers: a pale one in every third of a step
+			local layer = (height + patch * 5) % 17
+			return "RedRock", if layer < 3.6 then "Sand" else "RedRock"
 		end
 		return "Rock", "Rock"
 	end
-	if road then
-		return "Road", "Road"
-	end
-	if height < LEVEL + (if id == "Home" then 3 else 4.5 + patch * 3) + grit * 0.6 then
-		if id == "Fen" then
-			return "Mud", "Mud"
+
+	-- Shores: wide beaches at the sea, a narrow rim along rivers and lakes
+	if height < LEVEL + 5.5 then
+		local sea = coast(x, z) < RegionConfig.Beach * 1.2
+		if height < LEVEL + (if sea then 4.2 + patch * 2.5 else 1.6) + grit * 0.6 + (other - 0.5) then
+			if id == "Fen" then
+				return "Mud", "Mud"
+			end
+			return "Sand", "Sand"
 		end
-		return "Sand", "Sand"
 	end
+
+	if white > 1 + strew then
+		if patch > 0.1 and slope > steep - 0.12 then
+			return "Snow", "Ice"
+		end
+		return "Snow", "Snow"
+	elseif white > strew then
+		return "Grass", "Frost"
+	end
+
 	if id == "RedSteps" then
-		return "Red", "Red"
+		if height < LEVEL + 7 + patch * 3 and slope < 0.4 then
+			return "Red", "Meadow" -- the only green: along the water of the gorge
+		end
+		return "Red", if other < smooth(0.26, 0.55, patch) * 0.7 then "Sand" else "Red"
 	elseif id == "Shallows" then
-		if height > LEVEL + 9 + grit * 1.5 then
-			return "Lush", "Lush"
+		if height > LEVEL + 6.8 + patch * 2 + (other - 0.5) * 2.4 then
+			return "Lush", if patch > 0.18 + other * 0.2 then "Dry" else "Lush"
 		end
 		return "Sand", "Sand"
 	end
 
 	-- Green country: large soft patches, each region its own
-	local soft = noise(px / 290, SEED + 160, pz / 290) + grit * 0.07
-	local fine = patch + grit * 0.07
-	local wet = height < LEVEL + 6.6 + patch * 1.5 + grit * 0.6
+	local soft = noise(px / 290, SEED + 160, pz / 290) + (other - 0.5) * 0.24
+	local fine = patch + (other - 0.5) * 0.24
+	local wet = height < LEVEL + (if id == "Fen" then 4.6 else 6.2) + patch * 1.5 + other * 0.8
 	local broad: Ground, cover: Cover = "Grass", "Grass"
 	if id == "Downs" then
-		if fine > -0.2 then
-			broad, cover = "Dry", "Dry"
+		-- Ripe grass on the backs of the hills, green in the hollows between
+		if fine > -0.24 then
+			broad, cover = "Dry", if fine + (strew - 0.5) * 0.2 > -0.14 then "Dry" else "Meadow"
 		else
 			cover = if soft > 0.05 then "Meadow" else "Grass"
 		end
 	elseif id == "Elderwood" then
 		broad = if patch > -0.15 then "Forest" else "Lush"
-		cover = if wet
-			then "Mud"
-			elseif fine > 0.24 then "Soil"
-			elseif fine > 0.08 then "Moss"
-			elseif soft > 0.2 and fine < -0.22 then "Dry" -- fallen leaves
-			else broad
+		cover = if wet then "Mud" elseif fine > 0.26 then "Soil" elseif fine > -0.26 then "Moss" else "Forest"
 	elseif id == "Fen" then
-		if wet or fine > 0.12 then
+		if wet or fine > 0.3 then
 			broad, cover = if patch > 0.12 then "Mud" else "Lush", "Mud"
 		else
 			broad = "Lush"
-			cover = if soft > 0.12 then "Moss" elseif soft < -0.3 then "Grass" else "Lush"
+			cover = if fine > -0.2 then "Moss" else "Lush"
 		end
-	elseif frost > 0.5 then
-		cover = if over + grit * 26 > -44 or fine > 0.2
-			then "Frost"
-			elseif fine < -0.3 then "Dry"
-			elseif soft > 0.2 then "Meadow"
-			else "Grass"
-	elseif id == "Rest" and patch > 0.2 then
-		broad, cover = "Chalk", "Chalk"
+	elseif id == "Rest" then
+		-- Short grass, grey with stone dust; the chalk shows where the hills are steep
+		if slope > 0.5 + strew * 0.3 then
+			broad, cover = "Chalk", "Chalk"
+		else
+			cover = if fine + (strew - 0.5) * 0.3 > 0.06 then "Short" else "Meadow"
+		end
 	elseif fine > 0.25 then
 		broad, cover = "Lush", "Lush" -- clover
 	else
 		-- The waking ring lies only 6 studs above the water: mud must stay below it
-		cover = if height < LEVEL + 5.7 + grit * 0.25
+		cover = if height < LEVEL + 5.4 + grit * 0.25
 			then (if soft > 0.1 then "Mud" else "Lush")
 			elseif soft > 0.2 then "Meadow"
-			elseif soft < -0.3 and fine < 0 and id ~= "Home" then "Dry"
 			else "Grass"
 	end
-	-- Worn shoulders beside the roads
-	if edge ~= nil and cover ~= "Mud" and cover ~= "Chalk" and edge < 4.5 + frayZ * 5 + grit * 3 then
-		cover = if cover == "Frost" then "Grass" elseif id == "Home" then "Meadow" else "Dry"
+	-- Trodden shoulders beside the roads
+	if edge ~= nil and edge < 5 + frayZ * 4 and cover ~= "Mud" and cover ~= "Chalk" then
+		cover = if other < 0.22 and id ~= "Rest" then "Road" elseif cover == "Grass" then "Meadow" else cover
 	end
 	-- Only "Grass" grows blades (World/Ground), and they would hide a village: around it the ground is a mown meadow
 	if cover == "Grass" and HamletRules.OnGround(x, z, HAMLET_EDGE) then
@@ -489,6 +600,158 @@ end
 function Land.IsInside(x: number, z: number): boolean
 	local land, wall = RegionConfig.Land, RegionConfig.SeaWall
 	return ((x - land.X) / wall.ReachX) ^ 2 + ((z - land.Z) / wall.ReachZ) ^ 2 < 1
+end
+
+-- The roads are graded into the finished land: short pieces with a height at each end, never steeper than RoadSlope,
+-- level where a pad lies, dry by a few studs in wet hollows, and open under bridges ----------------------------------
+
+local PIECE = 14 -- studs
+local DRY = LEVEL + 5.5 -- the lowest a road lies
+
+type Mark = { X: number, Z: number, Y: number, Fixed: boolean, Open: boolean, Along: number }
+
+-- On the flat middle of a pad, not where the edge of another one runs through it
+local function onPad(x: number, z: number): boolean
+	for _, pad in padsNear[key(x, z)] or {} do
+		if (x - pad.X) ^ 2 + (z - pad.Z) ^ 2 < pad.Radius * pad.Radius then
+			return math.abs(shapeAt(x + 5, z) - shapeAt(x - 5, z)) + math.abs(shapeAt(x, z + 5) - shapeAt(x, z - 5))
+				< 0.5
+		end
+	end
+	return false
+end
+
+local function marksOf(line: { { number } }): { Mark }
+	local marks: { Mark } = {}
+	local along = 0
+	local function put(x: number, z: number)
+		-- Where it meets a road that is already there it takes that one's height
+		local edge = Land.RoadAt(x, z)
+		local met = edge ~= nil and edge < 0
+		table.insert(marks, {
+			X = x,
+			Z = z,
+			Y = if met then Land.HeightAt(x, z) else shapeAt(x, z),
+			Fixed = met or onPad(x, z),
+			Open = false,
+			Along = along,
+		})
+	end
+	for index = 1, #line - 1 do
+		local a, b = line[index], line[index + 1]
+		local dx, dz = b[1] - a[1], b[2] - a[2]
+		local long = sqrt(dx * dx + dz * dz)
+		local count = max(1, math.ceil(long / PIECE))
+		for piece = 0, count - 1 do
+			put(a[1] + dx * piece / count, a[2] + dz * piece / count)
+			along += long / count
+		end
+	end
+	put(line[#line][1], line[#line][2])
+	return marks
+end
+
+-- Wet stretches: open where a bridge spans them, otherwise a dam
+local function cross(marks: { Mark })
+	local index = 1
+	while index <= #marks do
+		if marks[index].Y > LEVEL + 2.5 then
+			index += 1
+			continue
+		end
+		local first = index
+		while index < #marks and marks[index + 1].Y <= LEVEL + 2.5 do
+			index += 1
+		end
+		local last = index
+		local from, long = marks[first].Along, marks[last].Along - marks[first].Along
+		if first > 1 and last < #marks then
+			local spans = max(1, math.round(long / RegionConfig.DamPart))
+			for at = first, last do
+				local off = marks[at].Along - from
+				local span = clamp(floor(off / max(1, long) * spans), 0, spans - 1)
+				local middle = (span + 0.5) / spans * long
+				marks[at].Open = long <= RegionConfig.BridgeMost or math.abs(off - middle) < RegionConfig.BridgeOpen / 2
+			end
+		end
+		index += 1
+	end
+end
+
+local function grade(marks: { Mark })
+	for _, mark in marks do
+		mark.Y = max(mark.Y - (if mark.Fixed then 0 else RegionConfig.RoadSink), DRY)
+	end
+	for _ = 1, 160 do
+		local steepest = 0
+		for index = 1, #marks - 1 do
+			local a, b = marks[index], marks[index + 1]
+			local most = (b.Along - a.Along) * RegionConfig.RoadSlope
+			local over = math.abs(b.Y - a.Y) - most
+			if over > 0.05 and not (a.Fixed and b.Fixed) then
+				local way = math.sign(b.Y - a.Y)
+				a.Y += way * over * (if a.Fixed then 0 elseif b.Fixed then 1 else 0.5)
+				b.Y -= way * over * (if b.Fixed then 0 elseif a.Fixed then 1 else 0.5)
+				steepest = max(steepest, over)
+			end
+		end
+		if steepest < 0.1 then
+			break
+		end
+	end
+end
+
+local function bridge(from: Mark, to: Mark)
+	table.insert(Land.Bridges, {
+		From = Vector3.new(from.X, from.Y, from.Z),
+		To = Vector3.new(to.X, to.Y, to.Z),
+		Region = Land.RegionAt(from.X, from.Z) or "Home" :: RegionId,
+	})
+end
+
+local function pave(a: Mark, b: Mark, piece: Grade)
+	for x = floor((min(a.X, b.X) - ROAD_REACH) / BUCKET), floor((max(a.X, b.X) + ROAD_REACH) / BUCKET) do
+		for z = floor((min(a.Z, b.Z) - ROAD_REACH) / BUCKET), floor((max(a.Z, b.Z) + ROAD_REACH) / BUCKET) do
+			local at: number = x * 4096 + z
+			local list: { Grade } = roads[at] or {}
+			roads[at] = list
+			table.insert(list, piece)
+		end
+	end
+end
+
+for _, line: { { number } } in Land.Roads do
+	local marks = marksOf(line)
+	cross(marks)
+	grade(marks)
+	local opened: Mark? = nil
+	for index = 1, #marks - 1 do
+		local a: Mark, b: Mark = marks[index], marks[index + 1]
+		local open = a.Open or b.Open
+		if open then
+			local from: Mark = opened or a
+			opened = from
+			if index == #marks - 1 then
+				bridge(from, b)
+			end
+		elseif opened then
+			bridge(opened, a)
+			opened = nil
+		end
+		local dx, dz = b.X - a.X, b.Z - a.Z
+		pave(a, b, {
+			AX = a.X,
+			AZ = a.Z,
+			DX = dx,
+			DZ = dz,
+			Long = max(1e-6, dx * dx + dz * dz),
+			From = a.Y,
+			Rise = b.Y - a.Y,
+			Open = open,
+			Head = index > 1 and not open and marks[index - 1].Open,
+			Tail = not open and index + 2 <= #marks and marks[index + 2].Open,
+		})
+	end
 end
 
 return table.freeze(Land)

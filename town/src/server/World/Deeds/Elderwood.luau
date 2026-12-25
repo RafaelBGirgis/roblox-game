@@ -6,25 +6,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Models = require(ReplicatedStorage.Shared.Models)
 local Types = require(ReplicatedStorage.Shared.Config.Deeds.Types)
 local World = script.Parent.Parent
+local ElderTrees = require(World.Places.ElderTrees)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
-local COLORS = require(World.Palette)
 
 local rgb = Color3.fromRGB
-local SET, NATURE = "WorldElderwood", "WorldNature"
+local SET, FOLK, NATURE, MARKS = "WorldElderwood", "WorldElderwoodFolk", "WorldNature", "WorldMarks"
 local WHITE = Color3.new(1, 1, 1)
-local CAP_BLUE = rgb(96, 190, 255)
-local GOLD = rgb(255, 236, 150)
+local RUNE, DARK = rgb(127, 230, 242), rgb(70, 82, 66)
+local BROWN = rgb(214, 160, 104)
 
 type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()
 
--- A model on the ground, turned by `angle`. `unseen`: until the client shows it
+-- `unseen`: until the client shows it
 local function put(
 	parent: Instance,
 	set: string,
 	name: string,
-	foot: Vector3,
-	angle: number,
+	frame: CFrame,
 	scale: number | Vector3,
 	unseen: boolean?,
 	tint: Color3?
@@ -33,148 +32,124 @@ local function put(
 		parent,
 		set,
 		name,
-		CFrame.new(foot) * CFrame.Angles(0, angle, 0),
+		frame,
 		scale,
 		{ Shadow = not unseen, Tint = tint, Transparency = if unseen then 1 else 0 }
 	)
 end
 
-local function shine(part: BasePart, color: Color3)
-	(part:FindFirstChild("Glow") :: BasePart).Color = color
-end
-
-local function solid(parent: Instance, frame: CFrame, size: Vector3): Part
-	return Kit.Box(parent, frame, size, WHITE, { Collide = true, Transparency = 1 })
+local function ground(x: number, z: number, turn: number?): CFrame
+	return CFrame.new(Field.At(x, z)) * CFrame.Angles(0, turn or 0, 0)
 end
 
 local builders: { [string]: Builder } = {}
 
-local LOG = Vector3.new(2.6, 1.7, 2.2) -- as long as a golem's log
+local TRUNK = 1.9 -- a trunk as long as a golem carries
 
 builders.ElderwoodSawmill = function(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
-	local first, mill = deed.Steps[1], deed.Steps[2]
-	-- The pile; the top log is the one that is carried away
-	local pile = Field.At(first.X, first.Z)
-	put(folder, NATURE, "Log", pile + Vector3.new(0, -0.3, -3), 0.3, LOG)
-	put(folder, NATURE, "Log", pile + Vector3.new(0, -0.3, 3.2), 0.3 + math.pi, LOG)
-	put(Kit.Folder(folder, "Log"), NATURE, "Log", pile + Vector3.new(0, 4.4, 0), 0.3, LOG * 0.92)
-	put(folder, NATURE, "Mushrooms", pile + Vector3.new(11, 0, 7), 1, 2)
-	-- The sawyer's flag, so that the pile is found from afar
-	put(folder, SET, "SawFlag", pile + Vector3.new(-17, 0, 9), 0, 1)
-
-	-- The mill: a bench as long as a golem's log, a saw, and a hut as high as a golem's ankle
-	local at = Field.At(mill.X, mill.Z)
-	local turn = CFrame.new(at) * CFrame.Angles(0, math.rad(40), 0)
-	Models.Place(folder, SET, "Sawmill", turn, 1, { Shadow = true })
-	solid(folder, turn * CFrame.new(0, 2.9, 0), Vector3.new(26, 6, 8))
-	local blade = Models.Place(
-		folder,
+	local first, pit = deed.Steps[1], deed.Steps[2]
+	-- The storm broke it in three; the topmost piece is the one that is carried away. SawLog lies 5.8 over its foot
+	local low = -(5.8 - 1.4) * TRUNK
+	for _, side in { -1, 1 } do
+		put(folder, SET, "SawLog", ground(first.X + side * 3.1, first.Z, 0.5) * CFrame.new(0, low, side * 2), TRUNK)
+	end
+	put(
+		Kit.Folder(folder, "Log"),
 		SET,
-		"SawBlade",
-		turn * CFrame.new(0, 7, -1) * CFrame.Angles(0, math.pi / 2, 0),
-		1,
-		{ Name = "Blade" }
+		"SawLog",
+		ground(first.X, first.Z, 0.5) * CFrame.new(0, low + 2.4 * TRUNK, 0),
+		TRUNK
 	)
-	blade:SetAttribute("Home", blade.CFrame)
-	-- The log on the bench while they saw
-	put(Kit.Folder(folder, "HidLog"), NATURE, "Log", turn * Vector3.new(0, 5.9, 2), math.rad(40), LOG * 0.92, true)
-	-- What is left when it is done
-	put(Kit.Folder(folder, "HidPlanks"), SET, "Planks", turn * Vector3.new(19, 0, 0), math.rad(40), 1.05, true)
+	put(folder, NATURE, "Stump", ground(first.X + 24, first.Z - 12), 2.4)
+	put(folder, NATURE, "Fern", ground(first.X - 14, first.Z + 12), 2.2)
+
+	-- The saw pit beside the road, its boards to the grass
+	local frame = ground(pit.X + 23, pit.Z + 4, math.rad(-12))
+	put(folder, SET, "SawPit", frame, TRUNK * 0.8)
+	put(Kit.Folder(folder, "HidLog"), SET, "SawLog", frame, TRUNK * 0.8, true)
+	for index = 1, 3 do
+		local boards = frame * CFrame.new(-2 + index * 9, 0, 22 - (index % 2) * 3) * CFrame.Angles(0, index * 0.2, 0)
+		put(Kit.Folder(folder, `HidBoards{index}`), SET, "Planks", boards, 0.72, true)
+	end
 end
 
 builders.ElderwoodCones = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local step = deed.Steps[1]
 	local foot = Field.At(step.X, step.Z)
-	-- The tallest pine, with a lantern on its top
-	put(folder, SET, "ElderSpire", foot, 0.6, Vector3.new(1.15, 0.95, 1.15))
-	Kit.Drum(folder, foot - Vector3.new(0, 3, 0), 6, 58, WHITE, { Collide = true, Transparency = 1 })
-	put(folder, SET, "Lantern", foot + Vector3.new(1, 114, 0), 0, 1.2)
-	-- Four bunches of cones under the lowest tier; each stomp shakes one down
+	ElderTrees.Great(folder, CFrame.new(foot - Vector3.new(0, 1, 0)), 178, "Tall", 1.1)
+	-- Four bunches of cones under the lowest boughs; each stomp shakes one down
 	for bunch = 1, 4 do
 		local own = Kit.Folder(folder, `Cones{bunch}`)
 		for index = 1, 4 do
 			local angle = (bunch - 1) * math.pi / 2 + index * 0.36 + dice.Range(-0.1, 0.1)
-			local far = dice.Range(15, 27)
-			local ground = Field.At(step.X + math.cos(angle) * far, step.Z + math.sin(angle) * far)
-			local high = dice.Range(34, 39)
-			local cone = put(own, SET, "Cone", Vector3.new(ground.X, foot.Y + high, ground.Z), index, 1)
+			local far = dice.Range(17, 27)
+			local lies = Field.At(step.X + math.cos(angle) * far, step.Z + math.sin(angle) * far)
+			local high = dice.Range(70, 76)
+			local cone = put(own, SET, "Cone", CFrame.new(lies.X, foot.Y + high, lies.Z), 0.8)
 			cone.Name = "Cone"
 			cone:SetAttribute("Home", cone.CFrame)
-			cone:SetAttribute("Fall", foot.Y + high - ground.Y - 2.2)
+			cone:SetAttribute("Fall", foot.Y + high - lies.Y - 1.4)
 		end
 	end
-	-- The tiny people's basket, and what is in it afterwards
-	local basket = Field.At(step.X + 30, step.Z + 22)
-	local woven = Models.Data("WorldHome", "Basket").Size
-	put(folder, "WorldHome", "Basket", basket, 0.4, 10.5 / woven.X)
-	local full = Kit.Folder(folder, "HidBasket")
-	for index = 1, 5 do
-		local angle = index * 1.26
-		put(full, SET, "Cone", basket + Vector3.new(math.cos(angle) * 2.4, 6, math.sin(angle) * 2.4), index, 0.75, true)
+	-- What the foresters plant of them
+	local young = Kit.Folder(folder, "HidYoung")
+	for index = 1, 4 do
+		local at = ground(step.X + 8 + index * 9, step.Z + 26 + (index % 2) * 6, index)
+		put(young, SET, "Trunk", at, 0.07, true)
+		put(young, SET, "CrownTall", at, 0.07, true)
 	end
 end
 
 builders.ElderwoodShy = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local step = deed.Steps[1]
-	local middle = Field.At(step.X, step.Z)
-	-- A moss cushion to sit on
-	put(folder, SET, "MossMound", middle, 0.5, Vector3.new(0.85, 0.45, 0.85))
-	-- Three tall mushrooms mark the hollow; their caps show over the bushes at night
+	-- A broad flat stone to sit on, and reeds at the water
+	put(folder, MARKS, "MossSeat", ground(step.X - 3, step.Z, 0.7), Vector3.new(4, 2, 4))
 	for index = 1, 3 do
-		local angle = index * 0.5 + 3.6
-		local foot = Field.At(step.X + math.cos(angle) * 43, step.Z + math.sin(angle) * 43)
-		local tall = (26 + index * 7) / 40
-		shine(put(folder, SET, "LitCap", foot, index, Vector3.new(0.35, tall, 0.35)), COLORS.Mushroom[1 + index % 2])
+		put(folder, NATURE, "Reeds", ground(step.X + 20, step.Z - 28 + index * 14, index), 1.8)
 	end
 	local gifts = Kit.Folder(folder, "HidGifts")
 	for index = 1, 5 do
-		local angle = index * math.pi * 2 / 5 + 0.4
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local at = Field.At(step.X + out.X * 31, step.Z + out.Z * 31)
-		local facing = math.atan2(out.X, out.Z) -- to the middle
-		put(folder, SET, "Burrow", at, facing, 1.05)
-		-- Who lives there: round, glowing, with two eyes that look at the golem
-		local shy = put(Kit.Folder(folder, `HidShy{index}`), SET, "Shy", at - out * 10, facing, 1, true)
-		shine(shy, COLORS.Mushroom[1 + index % 2])
-		local gift = Field.At(step.X + out.X * 19, step.Z + out.Z * 19)
-		put(gifts, NATURE, "Mushrooms", gift, index, dice.Range(1.6, 2.2), true)
+		-- They stand between him and the water, their heads to it
+		local angle = (index - 3) * 0.55
+		local x, z = step.X + math.cos(angle) * 19, step.Z + math.sin(angle) * 24
+		local at = Field.At(x, z)
+		local deer = CFrame.lookAt(at, at + Vector3.new(1, 0, (index % 3 - 1) * 0.7))
+		put(Kit.Folder(folder, `HidShy{index}`), FOLK, if index == 2 then "Stag" else "Hind", deer, 1.7, true)
+		local gift = ground(step.X - 10 + index * 3, step.Z + (index - 3) * 9, index)
+		put(gifts, SET, "Caps", gift, dice.Range(1, 1.5), true, BROWN)
 	end
 end
 
 builders.ElderwoodCaps = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	for index = 1, 3 do
 		local step = deed.Steps[index]
-		local foot = Field.At(step.X + 12, step.Z + 12)
-		local size = Vector3.new(0.68, 0.52, 0.68)
-		put(folder, SET, "MoonCap", foot, index, size, false, rgb(176, 214, 255))
-		-- The same cap, lit
-		shine(put(Kit.Folder(folder, `HidLit{index}`), SET, "LitCap", foot, index, size, true), CAP_BLUE)
-		-- Small ones that point the way to the next
+		-- The stones look up the valley, to the giant
+		local at = Field.At(step.X + 13, step.Z + 6)
+		local frame = CFrame.lookAt(at, Vector3.new(at.X - 20, at.Y, at.Z - 34)) * CFrame.new(0, -0.6, 0)
+		put(folder, MARKS, `ListenStone{index}`, frame, 1.15)
+		put(folder, MARKS, `ListenRune{index}`, frame, 1.15, false, DARK)
+		-- The same sign, awake
+		put(Kit.Folder(folder, `HidLit{index}`), MARKS, `ListenRune{index}`, frame, 1.16, true, RUNE)
+		-- The root comes up out of the grass on the way to the next one
 		local after = deed.Steps[index + 1]
 		if index < 3 then
-			for share = 1, 2 do
-				local x = step.X + (after.X - step.X) * share / 3 + dice.Range(-5, 5)
-				local z = step.Z + (after.Z - step.Z) * share / 3 + dice.Range(-5, 5)
-				shine(put(folder, SET, "LitCap", Field.At(x - 14, z), index, 0.16), CAP_BLUE)
+			for piece = 0, 1 do
+				local share = 0.3 + piece * 0.42
+				local x = step.X + 13 + (after.X - step.X) * share
+				local z = step.Z + 6 + (after.Z - step.Z) * share
+				local way = Vector3.new(after.X - step.X, 0, after.Z - step.Z)
+				local foot = Field.At(x, z)
+				put(folder, SET, "Root", CFrame.lookAt(foot, foot + way), Vector3.new(0.7, 0.55, 0.62))
 			end
 		end
 	end
 	-- The ring that comes up where the golem ran
 	local last = deed.Steps[4]
 	local ring = Kit.Folder(folder, "HidRing")
-	for index = 1, 8 do
-		local angle = index * math.pi / 4
-		local foot = Field.At(last.X + math.cos(angle) * 38, last.Z + math.sin(angle) * 38)
-		put(
-			ring,
-			NATURE,
-			"BigMushroom",
-			foot,
-			index,
-			dice.Range(0.65, 0.9),
-			true,
-			if index % 2 == 0 then WHITE else GOLD
-		)
+	for index = 1, 10 do
+		local angle = index * math.pi / 5
+		local foot = ground(last.X + math.cos(angle) * 33, last.Z + math.sin(angle) * 33, index)
+		put(ring, SET, "Caps", foot, dice.Range(1.2, 2), true, if index % 2 == 0 then BROWN else WHITE)
 	end
 end
 

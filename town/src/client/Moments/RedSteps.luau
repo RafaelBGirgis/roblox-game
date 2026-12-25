@@ -1,286 +1,185 @@
 --!strict
--- Steam Hour in the Red Steps: eight stone pipes rise out of the terraces around the waystone, from the low step to the
--- high one, and play like an organ: each lets off a column of steam taller than any golem, one after the other, in
--- tunes; a tiny conductor waves at them from a rock. At the end, all at once.
+-- The Ember's Sigh: the fire in his chest flares with every slow breath, smoke rolls from his shoulders and sparks rise over
+-- the land. People of Emberfoot come up with a small fire of their own and sit at his feet until he sleeps quietly again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Deeds = require(ReplicatedStorage.Shared.Config.Deeds.RedSteps)
+local HamletKit = require(script.Parent.Parent.HamletKit)
+local Ember = require(ReplicatedStorage.Shared.Config.Areas.RedEmber)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
-local OWN, SHARED = "WorldRedStepsFolk", "WorldHomeFolk"
+local SET, FOLK, SHARED = "WorldRedSteps", "WorldRedStepsFolk", "WorldHomeFolk"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
+local BREATH = 8 -- seconds
+local MANY, FIRES = 9, 3 -- people, fires between them
+local CIRCLE, ROUND = 88, 15 -- studs from his soles to the middle of their half circle, and how wide it is
 
 local rgb = Color3.fromRGB
-local ROCK, ROCK_PALE = rgb(255, 255, 255), rgb(255, 226, 196) -- tints of the pipes
-local EMBER, WARM, STEAM = rgb(255, 112, 48), rgb(255, 214, 130), rgb(255, 250, 244)
-local CLOTH, SKIN = rgb(66, 168, 170), rgb(250, 214, 170)
+local HOT, FIRE = rgb(255, 208, 120), rgb(255, 104, 36)
+local CLOTHES = { rgb(172, 92, 66), rgb(198, 154, 82), rgb(98, 122, 136), rgb(206, 182, 146) }
+local CLOTHS = { rgb(236, 217, 180), rgb(140, 72, 56), rgb(112, 124, 122) }
 
-local PIPES = 8
-local MIDDLE = Vector3.new(-894, 0, 2294) -- the waystone
-local FIRST, APART = 112, 14.5 -- degrees about it
-local RINGS = { 132, 150, 114, 168, 96 } -- studs out, tried in this order
-local CLEAR = 52 -- from deed steps
-local BEAT = 0.42 -- seconds
-local LIFE = 2.6 -- of one column
-local RISE = 0.32 -- seconds until a column stands
-local UP, ENDING = 0.05, 0.9 -- shares: pipes come up; from ENDING on everything blows together
--- Pipe numbers, low to high; 0 is a rest, 9 all of them
-local TUNE = {
-	{ 1, 2, 3, 4, 5, 6, 7, 8 },
-	{ 8, 0, 6, 0, 4, 0, 2, 0 },
-	{ 1, 3, 2, 4, 3, 5, 4, 6 },
-	{ 5, 7, 6, 8, 0, 8, 0, 9 },
-	{ 1, 5, 2, 6, 3, 7, 4, 8 },
-	{ 8, 7, 6, 5, 4, 3, 2, 1 },
-	{ 1, 1, 5, 5, 6, 6, 5, 0 },
-	{ 4, 4, 3, 3, 2, 2, 9, 0 },
-}
-
-type Pipe = {
-	Foot: Vector3,
-	Tall: number, -- of the pipe
-	High: number, -- of its steam
-	Wide: number,
-	Fired: number, -- clock
-	Body: { BasePart },
-	Homes: { CFrame },
-	Glow: BasePart,
-	Jet: BasePart,
-	Puffs: { BasePart },
-	Sparks: ParticleEmitter?,
-}
-type State = {
-	Pipes: { Pipe },
-	Beat: number,
+type Flame = { Part: BasePart, Size: Vector3, Foot: CFrame }
+type Show = {
+	Heart: BasePart,
+	Light: PointLight,
+	Sparks: { ParticleEmitter },
+	Smoke: { ParticleEmitter },
+	Flames: { Flame },
+	Breaths: number,
 	Play: (key: string, at: Vector3) -> (),
-	Baton: BasePart?,
-	BatonHome: CFrame,
 }
+local shows: { [Folder]: Show } = {}
 
-local states: { [Folder]: State } = setmetatable({}, { __mode = "k" }) :: any
-
--- An upright cylinder (its axis is X) standing on `foot`.
-local function upright(foot: Vector3, height: number): CFrame
-	return CFrame.new(foot + Vector3.new(0, height / 2, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+local function smooth(value: number): number
+	local t = math.clamp(value, 0, 1)
+	return t * t * (3 - 2 * t)
 end
 
--- The fire down in the mouth of a pipe
-local function ember(folder: Folder, foot: Vector3, wide: number): Part
+local function on(x: number, y: number, z: number): Vector3
+	return (Ember.Frame * CFrame.new(Vector3.new(x, y, z) * Ember.Size)).Position
+end
+
+local function unseen(folder: Folder, at: Vector3, size: Vector3): Part
 	local part = Instance.new("Part")
-	part.Name = "Glow"
-	part.Shape = Enum.PartType.Cylinder
-	part.Size = Vector3.new(0.8, wide, wide)
-	part.CFrame = upright(foot, 0.8)
-	part.Color = EMBER
-	part.Material = Enum.Material.Neon
+	part.Name = "Air"
 	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.CastShadow = false
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Transparency = 1
+	part.Size = size
+	part.CFrame = CFrame.new(at)
 	part.Parent = folder
 	return part
 end
 
--- Level ground off the roads and away from everything a deed needs, as near to the first ring as there is.
-local function free(x: number, z: number): boolean
-	if Land.SlopeAt(x, z) > 0.3 or Land.HeightAt(x, z) < 4 then
-		return false
-	end
-	local road = Land.RoadAt(x, z)
-	if road and road < 24 then
-		return false
-	end
-	for _, deed in Deeds do
-		for _, step in deed.Steps do
-			if step.X and step.Z and (step.X - x) ^ 2 + (step.Z - z) ^ 2 < CLEAR ^ 2 then
-				return false
-			end
-		end
-	end
-	return true
+local function sparks(folder: Folder, at: Vector3, size: Vector3): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(5, 9)
+	emitter.Speed = NumberRange.new(9, 20)
+	emitter.SpreadAngle = Vector2.new(24, 24)
+	emitter.Acceleration = Vector3.new(1.6, 0.6, 1)
+	emitter.Drag = 0.25
+	emitter.LightEmission = 1
+	emitter.Color = ColorSequence.new(HOT, FIRE)
+	emitter.Size = NumberSequence.new(1.3, 0.2)
+	emitter.Transparency = NumberSequence.new(0, 1)
+	emitter.Parent = unseen(folder, at, size)
+	return emitter
 end
 
-local function footOf(index: number): Vector3
-	local angle = math.rad(FIRST + (index - 1) * APART)
-	local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
-	local at = MIDDLE + way * RINGS[1]
-	for _, out in RINGS do
-		local tried = MIDDLE + way * out
-		if free(tried.X, tried.Z) then
-			at = tried
-			break
-		end
+local function smoke(folder: Folder, at: Vector3): ParticleEmitter
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = SMOKE
+	emitter.Rate = 0
+	emitter.Lifetime = NumberRange.new(9, 13)
+	emitter.Speed = NumberRange.new(9, 13)
+	emitter.SpreadAngle = Vector2.new(9, 9)
+	emitter.Acceleration = Vector3.new(0.9, 0, -0.4)
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.RotSpeed = NumberRange.new(-10, 10)
+	emitter.Color = ColorSequence.new(rgb(226, 160, 128), rgb(228, 214, 204))
+	emitter.Size = NumberSequence.new(9, 40)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(0.3, 0.6),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Parent = unseen(folder, at, Vector3.new(8, 1, 8))
+	return emitter
+end
+
+local function ground(at: Vector3): Vector3
+	return Vector3.new(at.X, Land.StandAt(at.X, at.Z), at.Z)
+end
+
+-- They sit in a half circle that is open towards him
+local function gathering(folder: Folder): { Flame }
+	local middle = Ember.Place + Ember.Looks * CIRCLE
+	local side = Vector3.new(-Ember.Looks.Z, 0, Ember.Looks.X)
+	local scale = 2.5 / 1.6
+	for index = 1, MANY do
+		local turn = math.rad(12 + (index - 1) / (MANY - 1) * 156)
+		local out = ROUND + (index % 3) * 1.8
+		local foot = ground(middle + side * math.cos(turn) * out + Ember.Looks * math.sin(turn) * out)
+		local frame = CFrame.lookAt(foot, Vector3.new(Ember.Place.X, foot.Y, Ember.Place.Z))
+		local who = HamletKit.Folk(folder, frame, CLOTHES[1 + index % #CLOTHES], { Height = 2.5 })
+		Models.Place(who, FOLK, "HeadScarf", frame * CFrame.new(0, 1.25 * scale, 0), scale, {
+			Tint = CLOTHS[1 + index % #CLOTHS],
+			Name = "Scarf",
+		})
 	end
-	-- Not Land.StandAt: a pipe reaches down into the rock, on a slope too
-	return Vector3.new(at.X, Land.HeightAt(at.X, at.Z), at.Z)
+	local flames: { Flame } = {}
+	for index = 1, FIRES do
+		local foot = CFrame.new(ground(middle + side * (index - 2) * 8 + Ember.Looks * (if index == 2 then 5 else 1)))
+		Models.Place(folder, SHARED, "LogPile", foot, 0.4, { Name = "Wood" })
+		local flame = Models.Place(folder, SET, "Flame_glow", foot * CFrame.new(0, 0.7, 0), 0.5, { Name = "Fire" })
+		flames[index] = { Part = flame, Size = flame.Size, Foot = foot * CFrame.new(0, 0.7, 0) }
+	end
+	return flames
 end
 
 local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
-	local state: State = { Pipes = {}, Beat = -1, Play = play, Baton = nil, BatonHome = CFrame.new() }
-	for index = 1, PIPES do
-		local foot = footOf(index)
-		-- Low notes are the fat tall pipes with the highest steam; the order of the steps is the order of the keys
-		local low = (PIPES - index) / (PIPES - 1)
-		local wide, tall = 11 + low * 9, 16 + low * 26
-		local glow = ember(folder, foot + Vector3.new(0, tall * 0.93, 0), wide * 0.72)
-		-- The model is 14 across and 20 tall
-		local pipe =
-			Models.Place(folder, OWN, "SteamPipe", CFrame.new(foot), Vector3.new(wide / 12, tall / 20, wide / 12), {
-				Tint = if index % 2 == 0 then ROCK else ROCK_PALE,
-				Name = "Pipe",
-			})
-		local body: { BasePart } = { pipe, glow }
-		local homes = {}
-		for slot, part in body do
-			homes[slot] = part.CFrame
-		end
-		local jet = Models.Place(folder, OWN, "SteamJet", CFrame.new(foot), 1, { Tint = STEAM, Transparency = 1 })
-		local puffs: { BasePart } = {}
-		for slot = 1, 3 do
-			puffs[slot] =
-				Models.Place(folder, "WorldRedSteps", "Puff", CFrame.new(foot), 1, { Tint = STEAM, Transparency = 1 })
-		end
-		local sparks: ParticleEmitter? = nil
-		if index % 2 == 1 then
-			local emitter = Instance.new("ParticleEmitter")
-			emitter.Enabled = false
-			emitter.Rate = 30
-			emitter.Lifetime = NumberRange.new(1.2, 2.2)
-			emitter.Speed = NumberRange.new(50, 90)
-			emitter.SpreadAngle = Vector2.new(14, 14)
-			emitter.EmissionDirection = Enum.NormalId.Right -- a cylinder's X: up
-			emitter.Acceleration = Vector3.new(0, -30, 0)
-			emitter.Color = ColorSequence.new(WARM, EMBER)
-			emitter.LightEmission = 1
-			emitter.Size = NumberSequence.new(2.4, 0)
-			emitter.Parent = glow
-			sparks = emitter
-		end
-		state.Pipes[index] = {
-			Foot = foot,
-			Tall = tall,
-			High = 90 + low * 110,
-			Wide = wide,
-			Fired = -100,
-			Body = body,
-			Homes = homes,
-			Glow = glow,
-			Jet = jet,
-			Puffs = puffs,
-			Sparks = sparks,
-		}
-	end
-	-- The conductor: on a rock before the middle pipes, ankle high, with a baton as long as he is
-	local a, b = state.Pipes[4].Foot, state.Pipes[5].Foot
-	local spot = (a + b) / 2 + (MIDDLE - (a + b) / 2) * Vector3.new(1, 0, 1) * 0.24
-	local rock = Vector3.new(spot.X, Land.StandAt(spot.X, spot.Z), spot.Z)
-	local stone = Models.Data("WorldNature", "Rock").Size
-	Models.Place(
-		folder,
-		"WorldNature",
-		"Rock",
-		CFrame.new(rock),
-		Vector3.new(8 / stone.X, 3.2 / stone.Y, 8 / stone.Z),
-		{
-			Tint = rgb(255, 190, 140),
-		}
-	)
-	local stand = CFrame.lookAt(rock + Vector3.new(0, 3, 0), Vector3.new(a.X + b.X, 2 * rock.Y + 6, a.Z + b.Z) / 2)
-	Models.Place(folder, SHARED, "FolkC", stand, 2.2, { Tint = CLOTH })
-	Models.Place(folder, SHARED, "Head", stand * CFrame.new(0, 2.75, 0), 2.2, { Tint = SKIN })
-	Models.Place(folder, OWN, "SunHat", stand * CFrame.new(0, 2.75, 0), 2.2)
-	local home = stand * CFrame.new(-0.8, 2.8, 0)
-	local baton = Models.Place(folder, SHARED, "Pole", home, Vector3.new(1, 0.33, 1), { Tint = STEAM, Name = "Baton" })
-	state.Baton, state.BatonHome = baton, home
-	states[folder] = state
-end
-
-local function fire(state: State, pipe: Pipe, clock: number, key: string)
-	pipe.Fired = clock
-	state.Play(key, pipe.Foot + Vector3.new(0, pipe.Tall, 0))
-end
-
--- One column: it shoots up, its head billows and drifts off while the stem thins.
-local function draw(pipe: Pipe, clock: number)
-	local age = clock - pipe.Fired
-	local live = age >= 0 and age < LIFE
-	if pipe.Sparks then
-		pipe.Sparks.Enabled = live and age < 0.5
-	end
-	pipe.Glow.Color = EMBER:Lerp(WARM, if live then math.clamp(1 - age / 0.8, 0, 1) else 0)
-	if not live then
-		pipe.Jet.Transparency = 1
-		for _, puff in pipe.Puffs do
-			puff.Transparency = 1
-		end
-		return
-	end
-	local grown = math.min(1, age / RISE)
-	local eased = 1 - (1 - grown) ^ 3
-	local fade = math.clamp((age - RISE) / (LIFE - RISE), 0, 1)
-	local high = pipe.High * eased + fade * 26
-	local mouth = pipe.Foot + Vector3.new(0, pipe.Tall, 0)
-	-- The stem lets go of the pipe as it thins
-	local from = high * fade * 0.7
-	local thick = pipe.Wide * (0.7 - fade * 0.35)
-	pipe.Jet.Size = Vector3.new(thick, math.max(1, high - from), thick)
-	pipe.Jet.CFrame = CFrame.new(mouth + Vector3.new(0, (from + math.max(high, from + 1)) / 2, 0))
-	pipe.Jet.Transparency = 0.2 + fade * 0.8
-	for slot, puff in pipe.Puffs do
-		local size = pipe.Wide * (0.9 + slot * 0.35) * (0.5 + eased * 0.5 + fade * 0.9)
-		local drift = Vector3.new(math.sin(pipe.Fired * 7 + slot * 2.1), 0, math.cos(pipe.Fired * 5 + slot * 2.1))
-		puff.Size = Vector3.one * size
-		puff.CFrame = CFrame.new(mouth + Vector3.new(0, high * (1.02 - (3 - slot) * 0.17), 0) + drift * (4 + fade * 14))
-		puff.Transparency = math.min(1, 0.12 + slot * 0.06 + fade * fade * 0.9)
-	end
+	folder:ClearAllChildren()
+	-- A hair larger than the fire that is always there, so that it lies on top
+	local heart = Models.Place(folder, SET, "EmberHeart_glow", Ember.Frame, Ember.Size * 1.004, {
+		Name = "Heart",
+		Transparency = 1,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = FIRE
+	light.Range = 60
+	light.Brightness = 0
+	light.Shadows = false
+	light.Parent = unseen(folder, on(0, 90, -62), Vector3.one)
+	shows[folder] = {
+		Heart = heart,
+		Light = light,
+		Sparks = {
+			sparks(folder, on(0, 100, -40), Vector3.new(44, 24, 10)),
+			sparks(folder, on(0, 150, 10), Vector3.new(80, 2, 24)),
+		},
+		Smoke = { smoke(folder, on(-40, 134, 6)), smoke(folder, on(36, 134, 10)) },
+		Flames = gathering(folder),
+		Breaths = -1,
+		Play = play,
+	}
+	play("LifeRumble", on(0, 90, -40))
 end
 
 local function step(folder: Folder, share: number, clock: number, _golem: Vector3)
-	local state = states[folder]
-	if state == nil then
+	local show = shows[folder]
+	if show == nil then
 		return
 	end
-	-- The pipes come out of the rock when it begins and go back in when it is over
-	local out = math.clamp(math.min(share / UP, (1 - share) / (UP * 0.6)), 0, 1)
-	local shown = 1 - (1 - out) ^ 2
-	for _, pipe in state.Pipes do
-		local sunk = Vector3.new(0, -(pipe.Tall + 6) * (1 - shown), 0)
-		for slot, part in pipe.Body do
-			part.CFrame = pipe.Homes[slot] + sunk
-		end
+	local whole = smooth(share / 0.05) * (1 - smooth((share - 0.92) / 0.08))
+	-- Fast in, slowly out
+	local phase = clock / BREATH % 1
+	local breath = if phase < 0.3 then smooth(phase / 0.3) else 1 - smooth((phase - 0.3) / 0.7)
+	show.Heart.Transparency = 1 - whole * breath
+	show.Light.Brightness = whole * 3 * breath
+	for _, emitter in show.Sparks do
+		emitter.Rate = whole * (3 + 26 * breath)
 	end
-	local beat = math.floor(clock / BEAT)
-	if beat ~= state.Beat then
-		state.Beat = beat
-		if share >= ENDING and share < 1 - UP then
-			-- All at once, again and again, as the town was told
-			if beat % 6 == 0 then
-				for index, pipe in state.Pipes do
-					fire(state, pipe, clock + (index - 1) * 0.03, if index == 1 then "LifeRumble" else "LifeGust")
-				end
-			end
-		elseif share > UP and share < ENDING then
-			local bar = TUNE[math.floor(beat / 8) % #TUNE + 1]
-			local note = bar[beat % 8 + 1]
-			if note == 9 then
-				for index, pipe in state.Pipes do
-					fire(state, pipe, clock, if index % 4 == 1 then "LifeBell" else "LifeGust")
-				end
-			elseif note > 0 then
-				fire(state, state.Pipes[note], clock, if note <= 4 then "LifeGust" else "LifeChime")
-			end
-		end
+	for _, emitter in show.Smoke do
+		emitter.Rate = whole * (1 + 3 * breath)
 	end
-	for _, pipe in state.Pipes do
-		draw(pipe, clock)
+	for index, flame in show.Flames do
+		local flicker = 1 + 0.12 * math.sin(clock * 9 + index * 2) + 0.08 * math.sin(clock * 23 + index)
+		local high = math.max(0.05, whole * flicker)
+		flame.Part.Size = flame.Size * Vector3.new(high ^ 0.5, high, high ^ 0.5)
+		flame.Part.CFrame = flame.Foot * CFrame.new(0, flame.Part.Size.Y / 2, 0)
 	end
-	if state.Baton then
-		local swing = math.sin(clock / BEAT * math.pi)
-		Models.Move(state.Baton, state.BatonHome * CFrame.Angles(0, 0, 0.6 + swing * 0.7))
+	local count = math.floor(clock / BREATH)
+	if count ~= show.Breaths and whole > 0.2 then
+		show.Breaths = count
+		show.Play("LifeRumble", on(0, 90, -40))
+		show.Play("LifeCrackle", on(0, 90, -40))
 	end
 end
 
 local function stop(folder: Folder)
-	states[folder] = nil
+	shows[folder] = nil
 	folder:ClearAllChildren()
 end
 

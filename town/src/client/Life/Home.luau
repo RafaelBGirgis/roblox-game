@@ -1,11 +1,14 @@
 --!strict
 -- Small life of the Waking Meadow: rabbits at the wood's edge that run from a golem and duck into the grass, larks that
--- climb and sing above it, and glowflies at night. Calm, nothing that startles.
+-- climb and sing above it, glowflies at night, and by day a few people of Little Yawn on their way along its lanes. Calm,
+-- nothing that startles.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(ReplicatedStorage.Shared.Config.LifeConfig)
 local Models = require(ReplicatedStorage.Shared.Models)
+
+local HamletKit = require(script.Parent.Parent.HamletKit)
 
 local SET = "WorldHomeFolk"
 local RABBIT = LifeConfig.Rabbit
@@ -41,16 +44,24 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
--- Looks from `at` along `way`; a way without length keeps the old heading.
-local function facing(state: LifeConfig.State, at: Vector3, way: Vector3): CFrame
-	local level = flat(way)
-	if level.Magnitude < 0.01 then
-		level = flat(state.At.LookVector)
+-- Turns what was looking along memory.Way towards `way`, at most `most` radians a second, and says how well it looks there
+-- already: 1 straight at it, -1 away from it.
+local function turning(state: LifeConfig.State, way: Vector3, most: number, dt: number): (Vector3, number)
+	local memory = state.Memory
+	local old: Vector3 = memory.Way or flat(state.At.LookVector)
+	local want = flat(way)
+	if old.Magnitude < 0.01 then
+		old = Vector3.zAxis
 	end
-	if level.Magnitude < 0.01 then
-		level = Vector3.zAxis
+	if want.Magnitude < 0.01 then
+		return old, 1
 	end
-	return CFrame.lookAt(at, at + level.Unit)
+	local from, to = math.atan2(old.X, old.Z), math.atan2(want.X, want.Z)
+	local left = (to - from + math.pi) % (math.pi * 2) - math.pi
+	local angle = from + math.clamp(left, -most * dt, most * dt)
+	local now = Vector3.new(math.sin(angle), 0, math.cos(angle))
+	memory.Way = now
+	return now, now:Dot(want.Unit)
 end
 
 -- Goes toward `goal` at no more than `speed`; remembers where it is.
@@ -150,15 +161,21 @@ local Rabbit: LifeConfig.Kind = {
 			local turn = hour * 2.4 + state.Seed * 6
 			goal = home + Vector3.new(math.cos(turn), 0, math.sin(turn)) * 12
 		end
-		local spot, step = glide(state, Vector3.new(goal.X, 0, goal.Z), speed, dt)
-		local moving = flat(step).Magnitude > 0.5
-		-- Close to a golem it ducks down until only the ears show
-		local duck = if flat(spot - golem).Magnitude < 34 then 1 else 0
+		-- It turns before it runs: slow while it still looks elsewhere
+		local ahead = Vector3.new(goal.X, 0, goal.Z) - flat(at)
+		local moving = ahead.Magnitude > 0.5
+		local way, straight = turning(state, if moving then ahead else Vector3.zero, if speed > 20 then 11 else 5, dt)
+		local spot = glide(state, Vector3.new(goal.X, 0, goal.Z), speed * math.clamp(straight, 0.08, 1), dt)
+		-- Close to a golem it presses itself flat into the grass
+		local duck = if not moving and flat(spot - golem).Magnitude < 50 then 1 else 0
 		memory.Duck = (memory.Duck or 0) + (duck - (memory.Duck or 0)) * math.min(1, dt * 6)
-		local hop = if moving then math.abs(math.sin(state.Clock * (if speed > 20 then 12 else 6))) * 1.8 else 0
+		local beat = math.abs(math.sin(state.Clock * (if speed > 20 then 12 else 6)))
+		memory.Hop = (memory.Hop or 0) + ((if moving then 1 else 0) - (memory.Hop or 0)) * math.min(1, dt * 8)
+		local hop = beat * memory.Hop * RABBIT.Hop
 		local nibble = if moving then 0 else math.sin(state.Clock * 5 + state.Seed * 7) * 0.08
-		local y = Land.StandAt(spot.X, spot.Z) + RABBIT_MIDDLE + hop * (1 - memory.Duck) - memory.Duck * RABBIT.Duck
-		return facing(state, Vector3.new(spot.X, y, spot.Z), step) * CFrame.Angles(nibble - hop * 0.12, 0, 0)
+		local y = Land.StandAt(spot.X, spot.Z) + RABBIT_MIDDLE + hop - memory.Duck * RABBIT.Duck
+		return CFrame.lookAt(Vector3.new(spot.X, y, spot.Z), Vector3.new(spot.X, y, spot.Z) + way)
+			* CFrame.Angles(nibble - hop * 0.2, 0, 0)
 	end,
 }
 
@@ -229,8 +246,114 @@ local Glowfly: LifeConfig.Kind = {
 	end,
 }
 
+-- People on the lanes ------------------------------------------------------------------------------------------------
+
+local FOLK_SCALE = 2.5 / 1.6 -- villagers are 2.5 studs tall, the model 1.6
+local FOLK_MIDDLE = Models.Data(SET, "FolkA").Size.Y / 2 * FOLK_SCALE
+local STROLL = 2.4 -- studs a second
+local REST = 7 -- seconds they stand at each end of their way
+local COATS = { rgb(158, 92, 68), rgb(120, 130, 84), rgb(116, 128, 138) }
+
+type Lane = { Points: { Vector3 }, Along: { number }, Long: number }
+
+local function lane(points: { Vector3 }): Lane
+	local along, long = { 0 }, 0
+	for index = 2, #points do
+		long += (points[index] - points[index - 1]).Magnitude
+		along[index] = long
+	end
+	return { Points = points, Along = along, Long = long }
+end
+
+local lanes: { Lane } = {}
+do
+	local base = HamletKit.Base("Home")
+	if base then
+		-- From the sign into the village, round the green on the side without the fire, to the houses behind it
+		local inside: { Vector3 } = { flat(base * Vector3.new(0.8, 0, -37)), flat(base * Vector3.new(0.2, 0, -10)) }
+		for step = 1, 7 do
+			local angle = math.pi - step / 8 * math.pi
+			table.insert(inside, flat(base * Vector3.new(math.sin(angle) * 9.4, 0, 2 + math.cos(angle) * 9.4)))
+		end
+		table.insert(inside, flat(base * Vector3.new(0, 0, 17)))
+		table.insert(lanes, lane(inside))
+	end
+	-- To Old Moss's feet, and out to the woodcutters: roads of Config/Areas/Home
+	table.insert(lanes, lane({ Vector3.new(-56, 0, -89), Vector3.new(-30, 0, -84), Vector3.new(-5, 0, -79) }))
+	table.insert(lanes, lane({ Vector3.new(-62, 0, -84), Vector3.new(-100, 0, -53), Vector3.new(-160, 0, -89) }))
+end
+
+local function onLane(way: Lane, far: number): Vector3
+	for index = 2, #way.Points do
+		if far <= way.Along[index] or index == #way.Points then
+			local from, to = way.Along[index - 1], way.Along[index]
+			return way.Points[index - 1]:Lerp(way.Points[index], math.clamp((far - from) / (to - from), 0, 1))
+		end
+	end
+	return way.Points[1]
+end
+
+local walkers = 0
+
+local Villager: LifeConfig.Kind = {
+	Name = "Villager",
+	Meshes = SET,
+	Most = 3,
+	Apart = 50,
+	Where = "Ground",
+	Night = false,
+	Build = function(): Model
+		local model = creature("Villager")
+		local coat = COATS[1 + built % #COATS]
+		body(model, "FolkA", FOLK_SCALE, coat)
+		local head = CFrame.new(-Models.Data(SET, "FolkA").At * FOLK_SCALE) * CFrame.new(0, 1.25 * FOLK_SCALE, 0)
+		Models.Place(model, SET, "Head", head, FOLK_SCALE, { Tint = rgb(238, 200, 164), Name = "Head" })
+		Models.Place(model, SET, "FolkHat", head, FOLK_SCALE, { Tint = rgb(232, 202, 132), Name = "Hat" })
+		return model
+	end,
+	Move = function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
+		local memory = state.Memory
+		if memory.Lane == nil then
+			walkers += 1
+			local index = 1 + walkers % #lanes
+			memory.Lane = lanes[index]
+			memory.Far = state.Seed * lanes[index].Long
+			memory.Step = 1
+			memory.Wait = 0
+		end
+		local mine: Lane = memory.Lane
+		local at = onLane(mine, memory.Far)
+		local near = flat(golem - at)
+		local goes = false
+		local look: Vector3
+		if near.Magnitude < 26 then
+			look = near -- stands still and looks up at the golem
+		elseif memory.Wait > 0 then
+			memory.Wait -= dt
+			look = Vector3.zero
+		else
+			look = onLane(mine, math.clamp(memory.Far + memory.Step * 1.5, 0, mine.Long)) - at
+			goes = true
+		end
+		local way, straight = turning(state, look, 2.6, dt)
+		if goes then
+			memory.Far += memory.Step * STROLL * math.max(straight, 0) * dt
+			if (memory.Far >= mine.Long - 0.1 and memory.Step > 0) or (memory.Far <= 0.1 and memory.Step < 0) then
+				memory.Step = -memory.Step
+				memory.Wait = REST
+			end
+			at = onLane(mine, memory.Far)
+		end
+		memory.Gait = (memory.Gait or 0) + ((if goes then 1 else 0) - (memory.Gait or 0)) * math.min(1, dt * 5)
+		local beat = state.Clock * 6
+		local y = Land.StandAt(at.X, at.Z) + FOLK_MIDDLE + math.abs(math.sin(beat)) * 0.12 * memory.Gait
+		local from = Vector3.new(at.X, y, at.Z)
+		return CFrame.lookAt(from, from + way) * CFrame.Angles(0, 0, math.sin(beat) * 0.05 * memory.Gait)
+	end,
+}
+
 local Life: LifeConfig.Region = {
-	Kinds = { Rabbit, Lark, Glowfly },
+	Kinds = { Villager, Rabbit, Lark, Glowfly },
 	Sounds = {
 		{ Key = "LifeWind", Volume = 0.5, Speed = 1 },
 		{ Key = "LifeLeaves", Volume = 0.35, Speed = 0.9, Night = false },

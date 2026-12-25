@@ -1,234 +1,188 @@
 --!strict
--- Seedfall, Elderwood's moment: glowing winged seeds spin down out of the crowns all round the golem. At first they
--- settle on the ground; as the moment goes on more and more of them turn aside, circle the golem like a slow crown
--- of lights and sink into it. Only on this screen (MomentController).
+-- The Green Breath, Elderwood's moment: the Rooted One breathes out, slowly, five times. With each breath the runes on
+-- him swell and fade, a wind goes out from his mouth over the village and the lake, and amber leaves come with it; dust
+-- of light climbs out of the moss round him. Only on this screen (MomentController).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
-type Seed = {
-	Part: Part,
-	Wing: BasePart?,
-	Glow: PointLight?,
-	Big: number, -- its size in studs
+type Fall = {
+	Part: BasePart,
+	Size: Vector3,
 	Angle: number,
-	Far: number, -- studs from the middle of the fall
-	Long: number, -- seconds from the crowns to the ground and away
+	Far: number,
+	High: number,
+	Long: number, -- seconds from his mouth to the ground
 	Phase: number,
-	Turn: number, -- which way round, and how fast
-	Rank: number, -- 0..1: low ones are the first to gather
 }
 
-local SMALL, GREAT = 40, 7
-local FROM = 165 -- studs above the ground they come from
-local COLORS = {
-	Color3.fromRGB(255, 224, 130),
-	Color3.fromRGB(170, 240, 150),
-	Color3.fromRGB(110, 230, 210),
-	Color3.fromRGB(255, 176, 196),
-}
+local SET, HIS = "WorldElderwoodFolk", "WorldElderwood"
+local MOUTH = Vector3.new(1530, 106, 1687)
+local HIPS = CFrame.lookAt(Vector3.new(1564, 1.2, 1692), Vector3.new(1564 - 99, 1.2, 1692 - 13.9)) -- Places/ElderSleeper
+local WAY = Vector3.new(-0.99, 0, -0.139)
+local LEAVES = 46
+local BREATHS = 5
+local RUNE = Color3.fromRGB(127, 230, 242)
+local MOTE = Color3.fromRGB(255, 226, 150)
+local NOWHERE = CFrame.new(0, -500, 0)
 
-local seeds: { Seed } = {}
-local middle: Vector3? = nil -- of the fall; it follows the golem slowly
-local motes: Part? = nil
-local ring: Part? = nil
-local before = 0
-local chimeAt = 0
+local leaves: { Fall } = {}
+local runes: { BasePart } = {}
+local wind: ParticleEmitter? = nil
+local motes: ParticleEmitter? = nil
+local breath = -1
 local sound: ((key: string, at: Vector3) -> ())? = nil
-
-local function piece(folder: Folder, name: string, size: Vector3, color: Color3, shape: Enum.PartType): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
-	part.CastShadow = false
-	part.Material = Enum.Material.Neon
-	part.Shape = shape
-	part.Size = size
-	part.Color = color
-	part.CFrame = CFrame.new(0, -500, 0)
-	part.Parent = folder
-	return part
-end
-
-local function emitter(part: Part, face: Enum.NormalId, color: Color3, size: number, life: number, speed: number)
-	local made = Instance.new("ParticleEmitter")
-	made.EmissionDirection = face
-	made.Color = ColorSequence.new(color, COLORS[2])
-	made.LightEmission = 1
-	made.LightInfluence = 0
-	made.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.2, size),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	made.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.15, 0.1),
-		NumberSequenceKeypoint.new(0.8, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	made.Lifetime = NumberRange.new(life * 0.7, life)
-	made.Speed = NumberRange.new(speed * 0.6, speed)
-	made.SpreadAngle = Vector2.new(18, 18)
-	made.Rotation = NumberRange.new(0, 360)
-	made.RotSpeed = NumberRange.new(-90, 90)
-	made.Rate = 0
-	made.Parent = part
-	return made
-end
-
-local function smooth(from: number, to: number, value: number): number
-	local share = math.clamp((value - from) / (to - from), 0, 1)
-	return share * share * (3 - 2 * share)
-end
 
 -- Always the same numbers for the same seed, without dice: 0..1.
 local function spread(index: number, salt: number): number
 	return (math.sin(index * 12.9898 + salt * 78.233) * 43758.5453) % 1
 end
 
+local function unseen(folder: Folder, name: string, frame: CFrame, size: Vector3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch = false, false, false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = size
+	part.CFrame = frame
+	part.Parent = folder
+	return part
+end
+
+local function emitter(
+	parent: Part,
+	texture: string,
+	color: Color3,
+	size: NumberSequence,
+	clear: number
+): ParticleEmitter
+	local made = Instance.new("ParticleEmitter")
+	made.Texture = texture
+	made.Color = ColorSequence.new(color, color)
+	made.Size = size
+	made.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, clear),
+		NumberSequenceKeypoint.new(0.7, clear),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	made.Rate = 0
+	made.Parent = parent
+	return made
+end
+
 local function clear(folder: Folder)
-	table.clear(seeds)
-	middle, motes, ring, sound = nil, nil, nil, nil
+	table.clear(leaves)
+	table.clear(runes)
+	wind, motes, sound = nil, nil, nil
+	breath = -1
 	folder:ClearAllChildren()
 end
 
 local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
 	clear(folder)
 	sound = play
-	for index = 1, SMALL + GREAT do
-		local great = index > SMALL
-		local big = if great then 4.6 + spread(index, 1) * 2 else 1.9 + spread(index, 1) * 1.5
-		local color = COLORS[1 + index % #COLORS]
-		local seed: Seed = {
-			Part = piece(folder, "Seed", Vector3.one * big, color, Enum.PartType.Ball),
-			Big = big,
-			Angle = spread(index, 2) * math.pi * 2,
-			-- A few near, most in a wide ring, so that the whole wood seems to snow
-			Far = 26 + spread(index, 3) ^ 0.7 * (if great then 80 else 125),
-			Long = 15 + spread(index, 4) * 9,
-			Phase = spread(index, 5) * 40,
-			Turn = (if index % 2 == 0 then 1 else -1) * (0.6 + spread(index, 6) * 0.8),
-			Rank = spread(index, 7),
-		}
-		if great then
-			-- The wing of the seed, pale and long; it turns as it falls
-			local wing = Models.Place(
-				folder,
-				"WorldElderwoodFolk",
-				"WingBlade",
-				CFrame.new(0, -500, 0),
-				big * 2.6,
-				{ Name = "Wing" }
-			)
-			seed.Wing = wing
-			local glow = Instance.new("PointLight")
-			glow.Color = color
-			glow.Range = 34
-			glow.Brightness = 0
-			glow.Shadows = false
-			glow.Parent = seed.Part
-			seed.Glow = glow
-		end
-		table.insert(seeds, seed)
+	for index = 1, LEAVES do
+		local scale = 2.2 + spread(index, 1) * 1.8
+		local part = Models.Place(folder, SET, "Leaf", NOWHERE, scale, { Name = "Leaf" })
+		table.insert(leaves, {
+			Part = part,
+			Size = part.Size,
+			Angle = (spread(index, 2) - 0.5) * 1.9,
+			Far = 60 + spread(index, 3) * 190,
+			High = 40 + spread(index, 4) * 90,
+			Long = 14 + spread(index, 5) * 10,
+			Phase = spread(index, 6) * 40,
+		})
 	end
-	-- Dust of light out of the crowns, and sparks that rise round the golem where the seeds gather
-	local high = piece(folder, "Motes", Vector3.new(260, 1, 260), COLORS[1], Enum.PartType.Block)
-	high.Transparency = 1
-	emitter(high, Enum.NormalId.Bottom, COLORS[1], 1.5, 13, 11)
-	emitter(high, Enum.NormalId.Bottom, COLORS[3], 0.9, 11, 15)
-	motes = high
-	local low = piece(folder, "Ring", Vector3.new(30, 1, 30), COLORS[1], Enum.PartType.Block)
-	low.Transparency = 1
-	emitter(low, Enum.NormalId.Top, COLORS[4], 1.2, 4, 9)
-	ring = low
-	before, chimeAt = 0, 0
+	-- His runes once more, just over the dark ones
+	for index, name in { "RuneShin", "RuneGrow", "RuneSleep", "RuneBrow" } do
+		local rune = Models.Place(
+			folder,
+			HIS,
+			`{name}_glow`,
+			HIPS * CFrame.new(0, 0, -0.25),
+			1,
+			{ Name = `Rune{index}`, Tint = RUNE, Transparency = 1 }
+		)
+		table.insert(runes, rune)
+	end
+	local mouth =
+		unseen(folder, "Breath", CFrame.lookAt(MOUTH, MOUTH + WAY - Vector3.new(0, 0.35, 0)), Vector3.new(12, 6, 2))
+	local blown = emitter(
+		mouth,
+		"rbxasset://textures/particles/smoke_main.dds", -- ships with Roblox
+		Color3.fromRGB(226, 236, 206),
+		NumberSequence.new(8, 46),
+		0.86
+	)
+	blown.EmissionDirection = Enum.NormalId.Front
+	blown.Lifetime = NumberRange.new(6, 9)
+	blown.Speed = NumberRange.new(20, 32)
+	blown.SpreadAngle = Vector2.new(14, 9)
+	blown.Drag = 0.25
+	wind = blown
+	local moss = unseen(folder, "Motes", HIPS * CFrame.new(0, 8, -60), Vector3.new(170, 4, 150))
+	local dust = emitter(
+		moss,
+		"rbxasset://textures/particles/sparkles_main.dds", -- ships with Roblox
+		MOTE,
+		NumberSequence.new(0.9, 0.5),
+		0.25
+	)
+	dust.EmissionDirection = Enum.NormalId.Top
+	dust.Lifetime = NumberRange.new(9, 14)
+	dust.Speed = NumberRange.new(4, 8)
+	dust.SpreadAngle = Vector2.new(12, 12)
+	dust.LightEmission = 0.8
+	motes = dust
 end
 
 local function step(_folder: Folder, share: number, clock: number, golem: Vector3)
-	if #seeds == 0 or golem.X ~= golem.X then
+	if #leaves == 0 or golem.X ~= golem.X then
 		return
 	end
-	local ground = Land.StandAt(golem.X, golem.Z)
-	-- How tall the golem is, as far as can be told from where its middle is
-	local tall = math.clamp((golem.Y - ground) * 2, 21, 75)
-	local feet = Vector3.new(golem.X, ground, golem.Z)
-	local dt = math.clamp(clock - before, 0, 0.2)
-	before = clock
-	local was = middle
-	local now = if was and (was - feet).Magnitude < 400 then was:Lerp(feet, 1 - math.exp(-dt * 0.5)) else feet
-	middle = now
-
 	local fade = math.clamp(math.min(share / 0.05, (1 - share) / 0.07), 0, 1)
-	local gathering = smooth(0.08, 0.55, share) * 1.25 -- seeds with a Rank under this turn to the golem
-	local landed = false
+	-- In for two fifths of a breath, out for the rest
+	local number = math.floor(share * BREATHS)
+	local part = share * BREATHS % 1
+	local out = if part < 0.4 then 0 else math.sin((part - 0.4) / 0.6 * math.pi)
+	local drawn = if part < 0.4 then math.sin(part / 0.4 * math.pi / 2) else math.cos((part - 0.4) / 0.6 * math.pi / 2)
 
-	for index, seed in seeds do
-		local way = ((clock + seed.Phase) / seed.Long) % 1
-		local held = math.clamp((gathering - seed.Rank) / 0.15, 0, 1)
-		-- Falling: a wide slow spiral, down by 0.8 of the way, then lying on the ground and glowing
-		local sunk = smooth(0, 0.8, way)
-		local angle = seed.Angle + seed.Turn * way * 5
-		local far = seed.Far * (1 + 0.12 * math.sin(clock * 0.6 + seed.Phase))
-		local sway = math.sin(clock * 1.4 + index) * 5 * (1 - sunk)
-		local fall = now
-			+ Vector3.new(math.cos(angle) * far + sway, seed.Big * 0.4 + FROM * (1 - sunk) ^ 1.3, math.sin(angle) * far)
-		-- Gathered: round the golem, between knee and head, closing in at the end
-		local round = seed.Angle + clock * seed.Turn * 0.9
-		local close = smooth(0.86, 1, way)
-		local reach = (tall * 0.42 + 7 + seed.Rank * 9) * (1 - close * 0.9)
-		local up = tall * (0.3 + 0.62 * ((seed.Rank * 7.3) % 1)) + math.sin(clock * 1.2 + seed.Phase) * 2
-		local circle = feet + Vector3.new(math.cos(round) * reach, up + close * tall * 0.1, math.sin(round) * reach)
-		local at = fall:Lerp(circle, held * smooth(0.42, 0.7, way))
-
-		local size = seed.Big * fade * math.clamp(math.min(way / 0.04, (1 - way) / 0.05), 0, 1)
-		-- Those on the ground breathe a little
-		size *= 1 + 0.18 * math.sin(clock * 2.3 + index) * smooth(0.78, 0.84, way)
-		seed.Part.Size = Vector3.one * math.max(0.05, size)
-		seed.Part.CFrame = CFrame.new(at)
-		if held > 0.5 and way > 0.985 then
-			landed = true
-		end
-		local wing, glow = seed.Wing, seed.Glow
-		if wing then
-			local grown = math.max(0.05, size / seed.Big)
-			wing.Size = Models.Data("WorldElderwoodFolk", "WingBlade").Size * seed.Big * 2.6 * grown
-			-- Spins fast in the air, lies still on the ground
-			local spin = clock * 7 * seed.Turn * (1 - smooth(0.74, 0.8, way) * (1 - held))
-			wing.CFrame = CFrame.new(at)
-				* CFrame.Angles(0, spin + seed.Phase, math.rad(16))
-				* CFrame.new(seed.Big * 1.5 * grown, seed.Big * 0.3 * grown, 0)
-		end
-		if glow then
-			glow.Brightness = 1.6 * size / seed.Big
-		end
+	for index, rune in runes do
+		rune.Transparency = 1 - fade * math.clamp(drawn - (index - 1) * 0.06, 0, 1) * 0.95
+	end
+	if wind then
+		wind.Rate = 7 * out * fade
+	end
+	if motes then
+		motes.Rate = (5 + 12 * drawn) * fade
+	end
+	for index, leaf in leaves do
+		local way = ((clock + leaf.Phase) / leaf.Long) % 1
+		local angle = leaf.Angle + math.sin(clock * 0.4 + index) * 0.12
+		local ahead = CFrame.Angles(0, angle, 0):VectorToWorldSpace(WAY)
+		local flat = MOUTH + ahead * (leaf.Far * way ^ 0.8 + 14 * out)
+		local ground = math.max(Land.StandAt(flat.X, flat.Z), 0)
+		local sway = math.sin(clock * 1.7 + index * 2) * 4 * (1 - way)
+		local high = ground
+			+ 0.4
+			+ (leaf.High * math.sin(math.min(way * 1.6 + 0.35, 1) * math.pi / 2) + 40) * (1 - way) ^ 1.4
+		local size = math.clamp(math.min(way / 0.06, (1 - way) / 0.06), 0, 1) * fade
+		local spin = clock * (0.8 + leaf.Phase * 0.03)
+		leaf.Part.Size = leaf.Size * math.max(0.02, size)
+		leaf.Part.CFrame = CFrame.new(flat.X, high, flat.Z + sway)
+			* CFrame.Angles(math.sin(spin) * 0.9, spin, math.cos(spin * 0.7) * 0.9)
 	end
 
-	local high, low = motes, ring
-	if high then
-		high.CFrame = CFrame.new(now + Vector3.new(0, FROM * 0.8, 0))
-		for _, made in high:GetChildren() do
-			if made:IsA("ParticleEmitter") then
-				made.Rate = 16 * fade
-			end
-		end
-	end
-	if low then
-		low.Size = Vector3.new(tall * 0.9, 1, tall * 0.9)
-		low.CFrame = CFrame.new(feet + Vector3.new(0, 1, 0))
-		for _, made in low:GetChildren() do
-			if made:IsA("ParticleEmitter") then
-				made.Rate = 9 * fade * math.min(1, gathering)
-			end
-		end
-	end
-	-- A small chime when a seed sinks into the golem, and now and then from the falling ones
 	local play = sound
-	if play and fade > 0.4 and clock >= chimeAt and (landed or clock >= chimeAt + 5) then
-		chimeAt = clock + 1.6 + spread(math.floor(clock), 8) * 1.4
-		play(if landed then "LifeChime" else "LifeBell", golem)
+	local now = number * 2 + (if part >= 0.4 then 1 else 0)
+	if play and fade > 0.3 and now ~= breath then
+		breath = now
+		play(if now % 2 == 1 then "LifeGust" else "LifeBell", MOUTH)
 	end
 end
 

@@ -1,266 +1,265 @@
 --!strict
--- Cinderstep, the hamlet of the Red Steps: beehive homes like little kilns, each on its own stone step, around a tamed
--- steam vent with a lid. It grows from a charcoal camp to a town that builds the land a fifth step, with a fire on top.
+-- Emberfoot, the village at the Ember's feet: clay houses on three terraces between the shore of the gorge and the ledge he
+-- sits on. Three of them are lived in from the start; with the deeds the terraces fill up from below, and at last the store
+-- house stands on the highest. What stands once stays where it is. Three rune stones by the road wake one after the other,
+-- and with them the runes on the Ember himself, whose fire breathes here (the server's part: World/Places/RedEmber).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
 
-type Dice = HamletKit.Dice
-
-local OWN, SHARED, REGION = "WorldRedStepsFolk", "WorldHomeFolk", "WorldRedSteps"
+local OWN, SHARED, REGION, MARKS = "WorldRedStepsFolk", "WorldHomeFolk", "WorldRedSteps", "WorldMarks"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
+local HEIGHT = 2.5 -- of a villager
+local SIZE = 1.1 -- of the houses
 
 local rgb = Color3.fromRGB
-local CREAM, WARM = rgb(255, 236, 208), rgb(255, 214, 130)
-local STEAM = rgb(255, 250, 244)
-local CLOTH = { rgb(66, 190, 188), rgb(255, 204, 84), rgb(244, 100, 88), rgb(255, 244, 222) }
-local WALLS = { rgb(255, 255, 255), rgb(255, 238, 214), rgb(255, 224, 214) } -- tints of the clay
-local SKINS = { rgb(240, 190, 146), rgb(206, 148, 108), rgb(160, 108, 78) }
-
-local function model(
-	folder: Folder,
-	set: string,
-	name: string,
-	frame: CFrame,
-	scale: (number | Vector3)?,
-	tint: Color3?,
-	as: string?
-): BasePart
-	return Models.Place(folder, set, name, frame, scale, { Tint = tint, Name = as or name, Shadow = false })
-end
-
--- Upright on the ground, `x` to the right and `z` behind the hamlet's middle, turned by `turn`.
-local function on(base: CFrame, x: number, z: number, turn: number?): CFrame
-	local at = base * Vector3.new(x, 0, z)
-	local flat = (base - base.Position) * CFrame.Angles(0, turn or 0, 0)
-	return CFrame.new(at.X, Land.StandAt(at.X, at.Z), at.Z) * flat
-end
-
--- Turned so that its front looks at the middle of the square.
-local function facing(base: CFrame, x: number, z: number, square: number): CFrame
-	return on(base, x, z, math.atan2(x, z - square))
-end
-
--- A clay home on its step, its chimney glowing: the house, its painted door with the awning, a window lit at night
-local function home(folder: Folder, frame: CFrame, wide: number, floors: number, cloth: Color3, dice: Dice)
-	local scale = wide / 6.6
-	model(folder, OWN, if floors > 1 then "ClayTall" else "ClayHouse", frame, scale, dice.Pick(WALLS), "House")
-	model(folder, OWN, "ClayTrim", frame, scale, cloth, "Door")
-	local side = CFrame.Angles(0, dice.Pick({ -1, 1 }) * 0.95, 0)
-	model(folder, SHARED, "YawnWindow", frame * side * CFrame.new(0, 2.6 * scale, -3.3 * scale), scale, WARM, "Light")
-end
-
-local function folk(folder: Folder, base: CFrame, x: number, z: number, square: number, dice: Dice, hop: boolean?)
-	local height = dice.Range(1.5, 1.9)
-	local frame = facing(base, x, z, square)
-	local who = HamletKit.Folk(folder, frame, dice.Pick(CLOTH), {
-		Height = height,
-		Skin = dice.Pick(SKINS),
-		Name = if hop then "Bob" else nil,
-	})
-	-- Out of the sun: a straw hat for most, a scarf for the others
-	local scale = height / 1.6
-	local straw = dice.Range(0, 1) < 0.65
-	Models.Place(who, OWN, if straw then "SunHat" else "HeadScarf", frame * CFrame.new(0, 1.25 * scale, 0), scale, {
-		Tint = if straw then nil else dice.Pick(CLOTH),
-		Name = "Hat",
-	})
-end
-
-local function coalHeap(folder: Folder, frame: CFrame, size: number)
-	model(folder, REGION, "Charcoal", frame, size / 5, nil, "Coal")
-end
-
-local function puff(folder: Folder, frame: CFrame, size: number, clear: number)
-	Models.Place(folder, REGION, "Puff", frame, size / 4, { Tint = STEAM, Name = "Bob", Transparency = clear })
-end
-
--- A camp fire or the pit of a charcoal clamp: stones, a glow and a puff that bobs.
-local function fire(folder: Folder, frame: CFrame, size: number)
-	model(folder, SHARED, "Fire", frame, size / 1.8)
-	puff(folder, frame * CFrame.new(0, size + 2.8, 0), size, 0.3)
-end
-
-local function tent(folder: Folder, frame: CFrame, cloth: Color3)
-	model(folder, SHARED, "Tent", frame, 1.3, cloth)
-end
-
--- The vent in the middle of the square, with the lid the smith made for it: it rattles, and lets a puff go.
-local function vent(folder: Folder, frame: CFrame)
-	model(folder, REGION, "Vent", frame, 0.62)
-	model(folder, REGION, "Lid", frame * CFrame.new(0, 1.9, 0), 0.25, nil, "Bob")
-	puff(folder, frame * CFrame.new(0.4, 6, 0), 2.8, 0.3)
-	puff(folder, frame * CFrame.new(-0.6, 9.5, 0.4), 3.8, 0.45)
-end
-
-local function stall(folder: Folder, frame: CFrame)
-	model(folder, SHARED, "Stall", frame, 1)
-end
-
-local function camp(folder: Folder, base: CFrame, dice: Dice)
-	-- The trodden floor of the camp, pale in the red land
-	model(folder, OWN, "Square", on(base, 0, 2), Vector3.new(1.1, 1, 1.1))
-	fire(folder, on(base, 0, 0), 2.2)
-	coalHeap(folder, on(base, -15, 9), 1.6)
-	HamletKit.Lamp(folder, on(base, 6, -16), 5, WARM)
-	HamletKit.Lamp(folder, on(base, -6, -16), 5, WARM)
-	tent(folder, on(base, -11, 5, 0.5), CLOTH[3])
-	tent(folder, on(base, 10, 7, -0.6), CLOTH[1])
-	tent(folder, on(base, 0, 15, 0), CLOTH[2])
-	coalHeap(folder, on(base, 12, -5), 2.2)
-	-- A hand cart full of stones
-	model(folder, SHARED, "OreCart", on(base, -12, -6, 0.4) * CFrame.Angles(0.1, 0, 0), 0.8, nil, "Cart")
-	HamletKit.Flag(folder, on(base, 5, -12), 9, CLOTH[3])
-	for _, spot in { { -3, -3.5 }, { 3.2, -2.6 }, { 0.5, 4 }, { 10, -8 }, { 11.5, -7 }, { -9, -5 } } do
-		folk(folder, base, spot[1], spot[2], 0, dice)
-	end
-end
-
--- Homes on a ring about the square: { angle from the back in degrees, studs out, width, floors }
-local RINGS: { { { number } } } = {
-	{ { 62, 19, 6.5, 1 }, { -62, 19, 6, 1 }, { 128, 20, 6, 1 }, { -125, 21, 6.5, 1 } },
-	{
-		{ 52, 26, 7, 1 },
-		{ -52, 26, 6.5, 2 },
-		{ 96, 25, 6.5, 1 },
-		{ -96, 26, 7, 1 },
-		{ 140, 25, 6, 1 },
-		{ -138, 25, 6.5, 2 },
-	},
-	{
-		{ 58, 29, 7, 2 },
-		{ -58, 29, 7, 1 },
-		{ 92, 27, 6.5, 1 },
-		{ -92, 28, 7.5, 2 },
-		{ 124, 27, 7, 1 },
-		{ -124, 27, 6.5, 1 },
-		{ 153, 29, 6, 1 },
-		{ -153, 29, 6.5, 2 },
-	},
+local BOARD, POST, GLOW = rgb(224, 190, 140), rgb(134, 92, 62), rgb(255, 208, 128)
+local RUNE, ASLEEP = rgb(127, 230, 242), rgb(104, 88, 72)
+local CLOTHES = {
+	rgb(172, 92, 66), -- rust
+	rgb(198, 154, 82), -- ochre
+	rgb(98, 122, 136), -- faded blue
+	rgb(206, 182, 146), -- linen
+	rgb(136, 104, 80), -- brown
 }
+local CLOTHS = { rgb(236, 217, 180), rgb(140, 72, 56), rgb(232, 220, 196), rgb(112, 124, 122) }
+local SKINS = { rgb(214, 162, 122), rgb(152, 106, 78), rgb(182, 124, 86), rgb(122, 82, 62) }
 
-local function homes(folder: Folder, base: CFrame, stage: number, square: number, dice: Dice)
-	for index, spot in RINGS[stage] do
-		local angle = math.rad(spot[1])
-		local x, z = math.sin(angle) * spot[2], square + math.cos(angle) * spot[2]
-		home(folder, facing(base, x, z, square), spot[3], spot[4], CLOTH[(index - 1) % 3 + 1], dice)
+-- All places are x, z of the world: the terraces are cut into the land where they are (Config/Areas/RedSteps).
+local DOWNHILL, ASIDE = Vector3.new(0.5, 0, 0.866), Vector3.new(-0.866, 0, 0.5)
+local ROWS = { Vector3.new(-896, 0, 2525), Vector3.new(-908, 0, 2504), Vector3.new(-921, 0, 2482) } -- from the shore up
+
+type Home = {
+	Stage: number, -- it stands from this stage on
+	Kind: string,
+	Row: number,
+	Aside: number, -- from the middle of its terrace
+	Turn: number, -- degrees from straight downhill
+	Smoke: boolean?,
+}
+local HOMES: { Home } = {
+	{ Stage = 0, Kind = "ClayTwo", Row = 1, Aside = 0, Turn = 3, Smoke = true },
+	{ Stage = 0, Kind = "ClayDome", Row = 2, Aside = 17, Turn = -5, Smoke = true },
+	{ Stage = 0, Kind = "ClayLow", Row = 1, Aside = 17, Turn = -4, Smoke = true },
+	{ Stage = 1, Kind = "ClayTwo", Row = 2, Aside = 0, Turn = 4, Smoke = true },
+	{ Stage = 1, Kind = "ClayLow", Row = 1, Aside = -17, Turn = 6 },
+	{ Stage = 2, Kind = "ClayDome", Row = 3, Aside = 0, Turn = -3, Smoke = true },
+	{ Stage = 2, Kind = "ClayTwo", Row = 2, Aside = -17, Turn = -4 },
+	{ Stage = 3, Kind = "ClayTower", Row = 3, Aside = 17.5, Turn = 3, Smoke = true },
+	{ Stage = 3, Kind = "ClayLow", Row = 3, Aside = -17, Turn = 5 },
+}
+-- From one terrace to the next: { from stage, lower terrace, aside }
+local STAIRS: { { number } } = { { 0, 1, 8.6 }, { 1, 1, -8.6 }, { 1, 2, 8.6 }, { 3, 2, -8.6 } }
+-- { model, rune, x, z }: each wakes with a stage
+local STONES: { { any } } = {
+	{ "ListenStone1", "ListenRune1", -937, 2467 },
+	{ "ListenStone3", "ListenRune3", -915, 2458 },
+	{ "ListenStone2", "ListenRune2", -890, 2460 },
+}
+-- { from stage, x, z, x and z of what they look at }
+local PEOPLE: { { number } } = {
+	{ 0, -932, 2539, -900, 2550 },
+	{ 0, -929.5, 2537, -932, 2539 },
+	{ 0, -886, 2533, -890, 2560 },
+	{ 1, -903, 2536, -890, 2560 },
+	{ 1, -934, 2517, -925, 2540 },
+	{ 1, -928, 2459, -940, 2420 },
+	{ 2, -882, 2527, -870, 2550 },
+	{ 2, -899, 2513, -890, 2530 },
+	{ 2, -940, 2463, -960, 2430 },
+	{ 3, -912, 2464, -900, 2440 },
+	{ 3, -909.5, 2466, -912, 2464 },
+	{ 3, -927, 2491, -915, 2515 },
+}
+-- People on the flat roofs: { from stage, which of HOMES, across, up and back from the middle of its foot at scale 1 }
+local ON_ROOFS: { { number } } =
+	{ { 0, 1, 3.6, 8.4, -2 }, { 1, 5, 0, 8.7, 0 }, { 1, 4, 3.4, 8.4, -1.5 }, { 3, 9, -1, 8.7, 1 } }
+local LAMPS: { { number } } = { { 0, -924, 2536 }, { 1, -873, 2524 }, { 2, -942, 2505 }, { 3, -930, 2470 } }
+local POTS: { { number } } =
+	{ { 0, -918, 2526, 0.62 }, { 1, -915, 2512, 0.5 }, { 2, -884, 2504, 0.55 }, { 3, -928, 2476, 0.5 } }
+
+-- On the ground at x, z, looking at toX, toZ
+local function spot(x: number, z: number, toX: number, toZ: number): CFrame
+	local at = Vector3.new(x, Land.StandAt(x, z), z)
+	return CFrame.lookAt(at, Vector3.new(toX, at.Y, toZ))
+end
+
+local function onTerrace(row: number, aside: number, turn: number): CFrame
+	local at = ROWS[row] + ASIDE * aside
+	local ahead = at + DOWNHILL * 10
+	return spot(at.X, at.Z, ahead.X, ahead.Z) * CFrame.Angles(0, math.rad(turn), 0)
+end
+
+-- Panes that shine by night only: HamletController lights what is named "Light"
+local function dimmed(house: BasePart)
+	local panes = house:FindFirstChild("Glow")
+	if panes and panes:IsA("BasePart") then
+		panes.Name = "Light"
+		panes.Material = Enum.Material.SmoothPlastic
 	end
 end
 
-local function people(folder: Folder, base: CFrame, count: number, square: number, reach: number, dice: Dice)
-	-- In twos and threes, with space between: a ring of chatting groups around the square
-	local group = 0
-	local made = 0
-	while made < count do
-		local angle = group * 2.4 + dice.Range(-0.3, 0.3)
-		local out = dice.Range(reach * 0.45, reach)
-		local size = math.min(count - made, if group % 2 == 0 then 3 else 2)
-		for member = 1, size do
-			local turn = angle + member * 0.9
-			local x = math.sin(angle) * out + math.sin(turn * 3) * 1.6
-			local z = square + math.cos(angle) * out + math.cos(turn * 3) * 1.6
-			folk(folder, base, x, z, square, dice, made % 5 == 4)
-			made += 1
+local function smoke(folder: Folder, at: Vector3)
+	local holder =
+		HamletKit.Box(folder, CFrame.new(at), Vector3.new(0.4, 0.4, 0.4), BOARD, { Name = "Smoke", Transparency = 1 })
+	local rising = Instance.new("ParticleEmitter")
+	rising.Texture = SMOKE
+	rising.Rate = 1.6
+	rising.Lifetime = NumberRange.new(4, 6)
+	rising.Speed = NumberRange.new(2, 3)
+	rising.SpreadAngle = Vector2.new(6, 6)
+	rising.Acceleration = Vector3.new(0.4, 0, -0.2)
+	rising.Color = ColorSequence.new(rgb(224, 206, 194))
+	rising.Size = NumberSequence.new(0.8, 3.6)
+	rising.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.8),
+		NumberSequenceKeypoint.new(0.3, 0.68),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	rising.Parent = holder
+end
+
+local function villager(folder: Folder, frame: CFrame, index: number)
+	local scale = HEIGHT / 1.6
+	local who = HamletKit.Folk(folder, frame, CLOTHES[1 + index % #CLOTHES], {
+		Height = HEIGHT,
+		Skin = SKINS[1 + index * 3 % #SKINS],
+	})
+	Models.Place(who, OWN, "HeadScarf", frame * CFrame.new(0, 1.25 * scale, 0), scale, {
+		Tint = CLOTHS[1 + index % #CLOTHS],
+		Name = "Scarf",
+	})
+end
+
+-- The Ember himself, on this player's screen: his fire swells and sinks with a slow breath, and his runes are as awake as
+-- the village is large. Ends with the folder.
+local function breathe(folder: Folder, stage: number)
+	if RunService.IsClient == nil or not RunService:IsClient() then
+		return -- a test
+	end
+	local share = stage / 3
+	task.delay(0.2, function()
+		while folder.Parent do
+			local island = workspace:FindFirstChild("Island")
+			local land = island and island:FindFirstChild("RedSteps")
+			local ember = land and land:FindFirstChild("Ember")
+			local breath = (0.5 - 0.5 * math.cos(os.clock() * math.pi * 2 / 7)) ^ 1.4
+			if ember then
+				local heart, runes = ember:FindFirstChild("Heart"), ember:FindFirstChild("Runes")
+				if heart and heart:IsA("BasePart") then
+					local heat = 0.5 + 0.5 * breath
+					heart.Color = Color3.new(heat, heat, heat)
+					local light = heart:FindFirstChildWhichIsA("PointLight")
+					if light then
+						light.Brightness = 0.7 + 1.5 * breath
+					end
+				end
+				if runes and runes:IsA("BasePart") then
+					local awake = 0.22 + 0.78 * share
+					runes.Color = Color3.new(awake, awake, awake)
+					runes.Material = if stage > 0 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				end
+			end
+			task.wait(0.1)
 		end
-		group += 1
-	end
+	end)
 end
 
-local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
-	HamletKit.Sign(folder, on(base, -8, -33, 0.25), "Cinderstep", CREAM, rgb(120, 52, 40), 7 + stage)
-	if stage <= 0 then
-		camp(folder, base, dice)
-		return
+local function build(stage: number, folder: Folder, _base: CFrame, dice: HamletKit.Dice): ()
+	local frames: { CFrame } = {}
+	for index, home in HOMES do
+		local frame = onTerrace(home.Row, home.Aside, home.Turn)
+		frames[index] = frame
+		if home.Stage <= stage then
+			dimmed(Models.Place(folder, OWN, home.Kind, frame, SIZE, { Name = "House", Shadow = true }))
+			if home.Smoke then
+				local top = Models.Data(OWN, home.Kind)
+				local high = (top.At.Y + top.Size.Y / 2) * SIZE
+				smoke(folder, (frame * CFrame.new(1.6, high - 0.8, 2.4)).Position)
+			end
+		end
 	end
-	local square = if stage >= 3 then -8 else -2
-	homes(folder, base, stage, square, dice)
-	if stage == 1 then
-		fire(folder, on(base, 0, square), 2.2)
-		coalHeap(folder, on(base, 5, square + 7), 2)
-		tent(folder, on(base, 0, 17, 0), CLOTH[2])
-		HamletKit.Lamp(folder, on(base, 6, -22), 5, WARM)
-		HamletKit.Lamp(folder, on(base, -6, -22), 5, WARM)
-		HamletKit.Flag(folder, on(base, 3, -12), 10, CLOTH[3])
-		people(folder, base, 6, square, 11, dice)
-		return
+	for _, flight in STAIRS do
+		if flight[1] <= stage then
+			-- The foot at the back of the lower terrace; it climbs uphill
+			local lower, upper = ROWS[flight[2]], ROWS[flight[2] + 1]
+			local at = lower:Lerp(upper, 0.5) + ASIDE * flight[3] + DOWNHILL * 7.6
+			local foot = Vector3.new(at.X, Land.StandAt(lower.X, lower.Z), at.Z)
+			local rise = Land.StandAt(upper.X, upper.Z) - foot.Y
+			Models.Place(folder, OWN, "Stairs", CFrame.lookAt(foot, foot - DOWNHILL), Vector3.new(1, rise / 16, 1), {
+				Name = "Stairs",
+				Shadow = true,
+			})
+		end
 	end
-	-- The square with a sun laid into it, the vent with its lid in the middle
-	local middle = on(base, 0, square)
-	model(folder, OWN, "Square", middle, 1)
-	vent(folder, middle)
-	stall(folder, facing(base, -10, square - 9, square))
-	stall(folder, facing(base, 10.5, square - 8, square))
-	for lamp = 1, 4 do
-		local angle = lamp * math.pi / 2 + 0.5
-		HamletKit.Lamp(folder, on(base, math.sin(angle) * 15.5, square + math.cos(angle) * 15.5), 5.5, WARM)
+	for index, stone in STONES do
+		local x, z = stone[3], stone[4]
+		local frame = spot(x, z, x - 6, z - 40)
+		Models.Place(folder, MARKS, stone[1], frame, 0.8, { Name = "RuneStone", Shadow = true })
+		local awake = index <= stage
+		local rune =
+			Models.Place(folder, MARKS, stone[2], frame, 0.8, { Name = "Rune", Tint = if awake then RUNE else ASLEEP })
+		rune.Material = if awake then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	end
-	coalHeap(folder, on(base, 17, -27), 2.4)
-
-	local back = on(base, 0, if stage >= 3 then 22 else 23)
-	if stage == 2 then
-		-- The first turn of the Fifth Step, with a scaffold, a crane and the next stone on its rope
-		model(folder, OWN, "StepBegun", back, 1, nil, "Tower")
-		model(
-			folder,
-			"WorldNature",
-			"Rock",
-			back * CFrame.new(-9.5, 17.6, 3),
-			2.6 / Models.Data("WorldNature", "Rock").Size.X,
-			rgb(255, 206, 160),
-			"Bob"
-		)
-		HamletKit.Flag(folder, back * CFrame.new(-3, 12.6, 3), 9, CLOTH[3])
-		model(folder, REGION, "Pots", on(base, -15, -27, 0.6), 0.5)
-		people(folder, base, 9, square, 12, dice)
-		return
+	HamletKit.Sign(folder, spot(-921, 2540, -880, 2566), "Emberfoot", BOARD, nil, 6.5)
+	Models.Place(folder, SHARED, "Bench", spot(-934, 2536, -920, 2552), 0.85, { Name = "Bench" })
+	for _, lamp in LAMPS do
+		if lamp[1] <= stage then
+			HamletKit.Lamp(folder, spot(lamp[2], lamp[3], -880, 2566), 4.4, GLOW, POST)
+		end
 	end
-
-	-- The Fifth Step, done: one clay tower with a path that winds up it, fire in a bowl on top, a wind wheel
-	Models.Place(folder, OWN, "FifthStep", back, 1, { Name = "Tower", Shadow = true })
-	local flame = model(folder, REGION, "Embers", back * CFrame.new(0.8, 55.6, 0), 1.6, nil, "Bob")
-	local beacon = Instance.new("PointLight")
-	beacon.Color, beacon.Range, beacon.Brightness, beacon.Shadows = WARM, 60, 1.6, false
-	beacon.Parent = flame
-	-- The wheel turns about its X, which points to the front
-	local hub = back * CFrame.new(1.4, 33, -9.4) * CFrame.Angles(0, math.pi / 2, 0)
-	model(folder, SHARED, "PinHead", hub, 1.3, nil, "Spin")
-	model(folder, REGION, "Pots", on(base, -15, -29, 0.6), 0.5)
-	model(folder, REGION, "Cactus", on(base, 33, -20, 0.4), 0.35)
-	model(folder, REGION, "Cactus", on(base, -34, -24, -0.5), 0.28)
-	HamletKit.Flag(folder, on(base, 14, -24), 9, CLOTH[3])
-	HamletKit.Flag(folder, on(base, -14, -24), 9, CLOTH[1])
-	people(folder, base, 11, square, 12.5, dice)
+	for _, pots in POTS do
+		if pots[1] <= stage then
+			Models.Place(folder, REGION, "Pots", spot(pots[2], pots[3], -880, 2566), pots[4], { Name = "Pots" })
+		end
+	end
+	for index, who in PEOPLE do
+		if who[1] <= stage then
+			local frame = spot(who[2], who[3], who[4], who[5]) * CFrame.Angles(0, dice.Range(-0.25, 0.25), 0)
+			villager(folder, frame, index)
+		end
+	end
+	for index, who in ON_ROOFS do
+		if who[1] <= stage then
+			local at = CFrame.new(who[3] * SIZE, who[4] * SIZE, who[5] * SIZE)
+				* CFrame.Angles(0, dice.Range(-0.6, 0.6), 0)
+			villager(folder, frames[who[2]] * at, index + 20)
+		end
+	end
+	breathe(folder, stage)
 end
 
-local Lines: { [number]: { string } } = {
-	{
-		"Our homes look like kilns so the kilns feel at home.",
-		"There is a lump of coal east of here we call Gerald. He is big.",
-		"Nice knees! The rakers still talk about your knees.",
-		"Four steps, the land has. We counted. Twice.",
-	},
-	{
-		"See the lid on our vent? The smith got the idea from you.",
-		"We are building a fifth step. Do not tell the other four.",
-		"Race the flags from the beach yet? The gong is worth it.",
-		"At Steam Hour the whole land plays a tune. We clap.",
-		"Somebody baked a loaf out west, big as a barn. Go and look.",
-	},
-	{
-		"Five steps now! The top one is ours. Wave at the fire.",
-		"We light the bowl each night, so that you find your way home.",
-		"Say something nice to the Echo Arch. It asked about you.",
-		"All this from one camp fire. And one large friend.",
-		"Careful, the wheel is new. So is everything. So are we.",
-	},
-}
-
+local Lines: { [number]: { string } } = {}
 Lines[0] = {
-	"Mind the tents! We only just got the pegs into this rock.",
-	"Hot here. Is it you? No. It is the ground.",
-	"The vents out west never shut up. A heavy foot might help.",
-	"Our rakers at the gorge need shade. You look like shade.",
+	"He sat down here with a fire in his chest. It has never gone out.",
+	"In winter we lean on his feet. They are as warm as an oven.",
+	"The smelter is cold. One block of coal is too heavy for us all.",
+	"Stones fell on his smoke holes. Up behind him, on the high step.",
+}
+Lines[1] = {
+	"A second terrace! We cut it where he once dragged his heel.",
+	"One rune by the road is awake. My mother never saw that.",
+	"Our bricks crack in the sun, over the bridge. We need some shade.",
+	"The coal at the shore is warm in the hand. That is his doing.",
+}
+Lines[2] = {
+	"The kilns burn day and night, and he does not seem to mind.",
+	"Rustgate buys all our iron. They pay in cloth and salt.",
+	"Three bowls stand up the road. When they burn, Rustgate answers.",
+	"His gate still stands over the gorge. He must have come that way.",
+}
+Lines[3] = {
+	"All three runes are awake, and those on his arm. He knows.",
+	"The store house is full. This winter nobody will go hungry.",
+	"Some nights the fire in him flares, and we sit outside and watch.",
+	"The hearth in the west is his too. He cooked there, for friends.",
+	"The bricks, the bowls, the bellows: there is always work here.",
 }
 
-return { Build = build, Lines = Lines }
+return {
+	Build = build,
+	Lines = Lines,
+}

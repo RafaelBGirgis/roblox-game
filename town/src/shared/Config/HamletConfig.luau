@@ -11,13 +11,13 @@ export type Hamlet = {
 
 local Hamlets: { [RegionConfig.RegionId]: Hamlet } = {
 	Home = { Name = "Little Yawn", X = -92, Z = -112 },
-	Fen = { Name = "Puddleby", X = -1227, Z = 216 },
-	Frostcrown = { Name = "Mittens", X = 625, Z = -20 },
-	Downs = { Name = "Hatsoff", X = -1174, Z = 1041 },
-	Rest = { Name = "Hush", X = -100, Z = 1371 },
-	Elderwood = { Name = "Knothole", X = 1245, Z = 1791 },
-	RedSteps = { Name = "Cinderstep", X = -939, Z = 2099 },
-	Shallows = { Name = "Low Tide", X = 783, Z = 2721 },
+	Fen = { Name = "Reedwake", X = -988, Z = 246 },
+	Frostcrown = { Name = "Rimehollow", X = 735, Z = 137 },
+	Downs = { Name = "Breathlee", X = -1398, Z = 1398 },
+	Rest = { Name = "Wakestone", X = 312, Z = 1214 },
+	Elderwood = { Name = "Rootfold", X = 1425, Z = 1690 },
+	RedSteps = { Name = "Emberfoot", X = -908, Z = 2504 },
+	Shallows = { Name = "Waderslee", X = 890, Z = 2832 },
 }
 
 return table.freeze({

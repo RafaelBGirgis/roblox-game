@@ -1,17 +1,16 @@
 --!strict
--- Giants' Rest on the screen of whoever does a deed there: lamps on the waymarks, the lid breaking, the hand filling and
--- closing, the dry garden in bloom, and at the end of each the rune on its stone lighting up.
+-- Giants' Rest on the screen of whoever does a deed there: runes on the marks of the round, the lid breaking, the new
+-- stones standing up, the bowl filling, and at the end of each the rune on the sleeper's stone waking.
 -- Only looks: the parts are those of server/World/Deeds/Rest, found by name, and any of them may be missing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Models = require(Shared.Models)
-local RuneConfig = require(Shared.Config.RuneConfig)
+local Sleepers = require(Shared.Config.Areas.RestSleepers)
 
-local DULL = Color3.fromRGB(96, 94, 90)
-local SOIL = Color3.fromRGB(150, 122, 86)
-local WET = Color3.fromRGB(96, 76, 58)
-local STRAW = Color3.fromRGB(255, 214, 150) -- over the green of a withered stalk
+local RUNES, ASLEEP = Sleepers.Runes, Sleepers.Asleep
+local DRY, WET = Color3.new(1, 1, 1), Color3.fromRGB(196, 200, 200) -- of the bowl
+local STRAW = Color3.fromRGB(196, 176, 140) -- over the green of a withered stalk
 
 local function part(folder: Folder, name: string): BasePart?
 	local found = folder:FindFirstChild(name)
@@ -23,18 +22,16 @@ local function home(found: BasePart): CFrame
 	return if typeof(frame) == "CFrame" then frame else found.CFrame
 end
 
-local function glow(found: BasePart?, on: boolean, color: Color3)
-	if found then
-		found.Color = if on then color else DULL
+local function glow(found: Instance?, on: boolean, color: Color3?)
+	if found and found:IsA("BasePart") then
+		found.Color = if on then color or RUNES else ASLEEP
 		found.Material = if on then Enum.Material.Neon else Enum.Material.SmoothPlastic
 	end
 end
 
 -- The rune on the stone: dark until the deed is done.
-local function rune(folder: Folder, id: string, done: boolean)
-	local color = RuneConfig[id].Color
-	glow(part(folder, "Rune"), done, color:Lerp(Color3.new(1, 1, 1), 0.25))
-	glow(part(folder, "RuneGlow"), done, color)
+local function rune(folder: Folder, done: boolean)
+	glow(part(folder, "RuneGlow"), done)
 end
 
 -- How much of the deed is behind: whole steps and the share of the one going on.
@@ -44,16 +41,16 @@ end
 
 local function runner(folder: Folder, step: number, _share: number, done: boolean)
 	for index = 1, 3 do
-		-- The next one burns pale, those behind burn gold
+		-- The next one burns warm, those behind have woken
 		local mark = part(folder, `Mark{index}`)
 		local reached = done or step > index + 1
 		glow(
-			mark,
+			if mark then mark:FindFirstChild("Glow") else nil,
 			reached or step == index + 1,
-			if reached then RuneConfig.Runner.Color else Color3.fromRGB(255, 244, 214)
+			if reached then RUNES else Color3.fromRGB(255, 214, 140)
 		)
 	end
-	rune(folder, "Runner", done)
+	rune(folder, done)
 end
 
 local function digger(folder: Folder, step: number, share: number, done: boolean)
@@ -81,40 +78,37 @@ local function digger(folder: Folder, step: number, share: number, done: boolean
 		deep.Transparency = if open then 0.15 else 1
 		deep.Material = Enum.Material.Neon
 	end
-	rune(folder, "Digger", done)
+	rune(folder, done)
 end
 
-local function gatherer(folder: Folder, step: number, share: number, done: boolean)
+local function gatherer(folder: Folder, step: number, _share: number, done: boolean)
 	for index = 1, 3 do
-		-- Found at steps 2, 4, 6; in the hand after steps 3, 5, 7
+		-- Taken from the yard when steps 1, 3, 5 are done; standing after steps 2, 4, 6
 		local lost, held = part(folder, `Lost{index}`), part(folder, `Held{index}`)
 		if lost then
-			lost.Transparency = if done or step > index * 2 then 1 else 0
+			lost.Transparency = if done or step >= index * 2 then 1 else 0
 		end
 		if held then
-			held.Transparency = if done or step > index * 2 + 1 then 0 else 1
+			local stands = done or step > index * 2
+			held.Transparency = if stands then 0 else 1
+			local runes = held:FindFirstChild("Glow")
+			if runes and runes:IsA("BasePart") then
+				runes.Transparency = held.Transparency
+				glow(runes, done)
+			end
 		end
 	end
-	local closed = if done then 1 else past(step, share, 8)
-	for index = 1, 4 do
-		local finger = part(folder, `Finger{index}`)
-		local knuckle = if finger then finger:GetAttribute("Knuckle") else nil
-		if finger and typeof(knuckle) == "CFrame" then
-			-- Turns about its knuckle, over the stones
-			finger.CFrame = knuckle * CFrame.Angles(0, 0, 0.9 * closed) * knuckle:ToObjectSpace(home(finger))
-		end
-	end
-	rune(folder, "Gatherer", done)
+	rune(folder, done)
 end
 
 local function rain(folder: Folder, step: number, share: number, done: boolean)
 	local poured = if done then 1 else past(step, share, 4)
 	local water, bed = part(folder, "Water"), part(folder, "Bed")
 	if water then
-		water.Transparency = 1 - 0.55 * math.min(1, poured * 2)
+		water.Transparency = 1 - 0.75 * math.min(1, poured * 2)
 	end
 	if bed then
-		bed.Color = SOIL:Lerp(WET, poured)
+		bed.Color = DRY:Lerp(WET, poured)
 	end
 	for index = 1, 7 do
 		-- One after the other they stand up; the bloom opens last
@@ -131,7 +125,7 @@ local function rain(folder: Folder, step: number, share: number, done: boolean)
 			bloom.Transparency = if grown >= 0.95 then 0 else 1
 		end
 	end
-	rune(folder, "Rain", done)
+	rune(folder, done)
 end
 
 -- Things for the hand of a golem of scale 1: the framework scales them. The first part is the one that is held.
@@ -156,8 +150,7 @@ end
 
 local function stone(): Model
 	return held("RestStone", function(model)
-		Models.Place(model, "WorldRest", "Gem", CFrame.new(), 1.3, { Tint = Color3.fromRGB(255, 178, 112) })
-		Models.Place(model, "WorldRest", "MossBank", CFrame.new(0, 1, 0), 0.035)
+		Models.Place(model, "WorldRest", "Block", CFrame.Angles(math.pi / 2, 0, 0), 0.24)
 	end)
 end
 
@@ -170,9 +163,9 @@ local function bowl(full: boolean): Model
 			water.Shape = Enum.PartType.Cylinder
 			water.Size = Vector3.new(0.1, 1.24, 1.24)
 			water.CFrame = CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.pi / 2)
-			water.Color = Color3.fromRGB(110, 200, 255)
-			water.Material = Enum.Material.Neon
-			water.Transparency = 0.25
+			water.Color = Color3.fromRGB(104, 170, 190)
+			water.Material = Enum.Material.Glass
+			water.Transparency = 0.2
 			water.CanCollide, water.CanQuery, water.CanTouch, water.CastShadow = false, false, false, false
 			water.Parent = model
 		end

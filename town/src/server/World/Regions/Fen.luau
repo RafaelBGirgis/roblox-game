@@ -1,213 +1,218 @@
 --!strict
--- Weeping Fen. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
+-- Weeping Fen, the land of the Weeping One (THEME.md). He kneels at the pool that his tears have made and holds them in his
+-- hands; the village on stilts and the clay yard lie on its two shores, the road from the meadow runs along its south side on a
+-- causeway. Woods of willows close the land in behind him and leave the view over the water open.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
-local FenFolk = require(World.Places.FenFolk)
-local FenGround = require(World.Places.FenGround)
-local FenPlants = require(World.Places.FenPlants)
-local FenScenes = require(World.Places.FenScenes)
+local FenThings = require(World.Places.FenThings)
 local Field = require(World.Field)
-local GiantThings = require(World.Places.GiantThings)
+local HomeThings = require(World.Places.HomeThings)
 local Kit = require(World.Kit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
-local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
+local Models = require(ReplicatedStorage.Shared.Models)
 
-local SURFACE = WorldConfig.WaterLevel
+local SET, NATURE = "WorldFen", "WorldNature"
 
--- Houses on stilts, from the shore out: X, Z, size
-local VILLAGES = {
-	-- On the round lake north of the river
-	{ { -1022, 152, 1.5 }, { -1003, 163, 1.9 }, { -987, 182, 1.4 }, { -991, 205, 1.7 }, { -972, 218, 1.3 } },
-	-- Where the river leaves the big lake
-	{ { -1318, 470, 1.5 }, { -1300, 486, 1.8 }, { -1284, 505, 1.4 }, { -1293, 527, 2 }, { -1279, 548, 1.5 } },
-	-- Along the slow river, in the west
-	{ { -1532, 322, 1.7 }, { -1511, 333, 1.4 }, { -1490, 328, 1.9 }, { -1468, 336, 1.4 } },
+-- What was put somewhere by hand; woods and reeds keep clear of it: x, z, radius
+local TAKEN: { { number } } = {
+	{ -908, 34, 104 }, -- the Weeping One
+	{ -908, 170, 62 }, -- the view of him over the water
+	{ -905, 290, 34 },
+	{ -858, 196, 36 }, -- clay yard
+	{ -1012, 300, 12 }, -- landing
 }
 
--- The big willow stands where the road to the Downs comes round the lake
-local MOTHER = Vector3.new(-1066, 0, 560)
+-- Woods, planted by hand: x, z, radius, trees
+local WOODS: { { number } } = {
+	{ -1000, -78, 42, 10 }, -- behind him
+	{ -912, -108, 46, 12 },
+	{ -822, -72, 40, 10 },
+	{ -782, 14, 28, 6 },
+	{ -1066, 22, 32, 7 }, -- west of his lane
+	{ -1096, 140, 38, 9 },
+	{ -692, 84, 34, 7 }, -- where one comes from the meadow
+	{ -690, -40, 44, 9 },
+	{ -1180, -30, 50, 11 },
+	{ -1310, -70, 50, 10 },
+	{ -1262, 96, 40, 9 },
+	{ -1462, -10, 50, 11 },
+	{ -1572, 10, 36, 7 },
+	{ -1490, 150, 30, 6 },
+	{ -1656, 232, 32, 6 },
+	{ -1212, 374, 22, 4 }, -- between the road and the river
+	{ -1060, 474, 40, 9 }, -- south bank
+	{ -830, 520, 36, 8 },
+	{ -742, 440, 34, 7 },
+	{ -700, 540, 44, 9 },
+	{ -790, 640, 50, 11 },
+	{ -960, 650, 50, 11 },
+	{ -1096, 610, 40, 9 },
+	{ -1180, 700, 36, 8 },
+	{ -1350, 530, 40, 9 },
+	{ -1490, 510, 42, 9 },
+	{ -1590, 470, 40, 8 },
+	{ -1500, 610, 34, 7 },
+	{ -1340, 736, 34, 6 },
+}
 
--- Wanted places of the scenes; each settles on the nearest dry, level, free ground
-local UMBRELLA = { -1330, 262 }
-local CLAY_YARD = { -822, 96 }
-local HERB_RACKS = { { -985, 492 }, { -1338, 176 } }
--- The giant who lost his boot walked off to the east: first step with the boot still on
-local STEPS = { { -1556, 100 }, { -1494, 128 }, { -1432, 92 } }
+-- Single old willows at a bend of a road or by the water: x, z, size
+local LONE: { { number } } = {
+	{ -1028, 132, 1.05 },
+	{ -1076, 286, 1.1 },
+	{ -806, 226, 0.95 },
+	{ -800, 520, 1.1 },
+	{ -990, 452, 1.15 },
+	{ -778, 398, 1 },
+	{ -1118, 372, 1.05 },
+	{ -1300, 640, 1.1 },
+	{ -1350, 224, 1 },
+	{ -1590, 254, 1.05 },
+	{ -1180, 306, 0.95 },
+	{ -716, 352, 1.05 },
+}
+
+-- Reeds at the water's edge: x and z in the water, from which angle to which (degrees; 0 east, 90 south), clumps
+local SHORES: { { number } } = {
+	{ -940, 170, 150, 262, 13 }, -- the pool: west and north-west
+	{ -900, 160, -62, 40, 9 },
+	{ -930, 260, 20, 160, 8 },
+	{ -776, 330, 40, 170, 7 }, -- the Broads
+	{ -838, 380, 20, 160, 9 },
+	{ -896, 402, 30, 150, 6 },
+	{ -970, 384, 30, 150, 8 },
+	{ -1024, 372, 60, 170, 8 },
+	{ -838, 380, 230, 310, 5 },
+	{ -896, 402, 215, 325, 5 },
+	{ -970, 384, 215, 325, 5 },
+	{ -1130, 500, -90, 90, 9 }, -- the lake at the road to the Downs
+	{ -1180, 560, 20, 150, 9 },
+	{ -1270, 540, 110, 250, 8 },
+	{ -1140, 415, 20, 120, 5 }, -- the river
+	{ -1290, 402, 60, 130, 4 },
+	{ -1290, 402, 230, 310, 4 },
+	{ -1400, 372, 50, 130, 4 },
+	{ -1500, 350, 50, 130, 5 },
+	{ -1500, 350, 230, 310, 4 },
+	{ -1610, 340, 50, 130, 4 },
+}
 
 local Fen = {}
 
-function Fen.Build(folder: Folder, dice: Kit.Dice)
-	FenPlants.Mother(Field.Landmark(folder, "The Weeping Mother"), Field.At(MOTHER.X, MOTHER.Z))
-	-- What stands already: X, Z in a Vector3, and the room it needs
-	local taken: { { At: Vector3, Room: number } } = { { At = MOTHER, Room = 34 } }
-	local function take(x: number, z: number, room: number)
-		table.insert(taken, { At = Vector3.new(x, 0, z), Room = room })
-	end
-	for index, spots in VILLAGES do
-		FenFolk.StiltVillage(Kit.Folder(folder, `Village{index}`), spots, dice)
-		for _, spot in spots do
-			take(spot[1], spot[2], 12)
-		end
-	end
-
-	local function isOpen(x: number, z: number, radius: number): boolean
-		if Land.RegionAt(x, z) ~= "Fen" or not Field.IsFree(x, z, radius) then
+local function isOpen(x: number, z: number, radius: number): boolean
+	for _, spot in TAKEN do
+		if (x - spot[1]) ^ 2 + (z - spot[2]) ^ 2 < (spot[3] + radius) ^ 2 then
 			return false
 		end
-		for _, thing in taken do
-			if Vector3.new(thing.At.X - x, 0, thing.At.Z - z).Magnitude < radius + thing.Room then
-				return false
-			end
-		end
-		return true
 	end
-	-- The nearest dry, level and free ground to a wanted place, looking outwards in rings
-	local function settle(wanted: { number }, radius: number, slope: number): Vector3?
-		for ring = 0, 9 do
-			for step = 1, if ring == 0 then 1 else 8 do
-				local angle = step * math.pi / 4 + ring * 0.4
-				local x, z = wanted[1] + math.cos(angle) * ring * 14, wanted[2] + math.sin(angle) * ring * 14
-				local at = Field.At(x, z)
-				local dry = at.Y > SURFACE + 2.5 and Land.HeightAt(x + radius, z) > SURFACE + 1
-				if dry and Land.SlopeAt(x, z) <= slope and isOpen(x, z, radius) then
-					take(x, z, radius)
-					return at
-				end
-			end
-		end
-		return nil
-	end
+	return Field.IsFree(x, z, radius)
+end
 
-	local scenes = Kit.Folder(folder, "Scenes")
-	local umbrella = settle(UMBRELLA, 24, 0.2)
-	if umbrella then
-		FenScenes.Umbrella(Kit.Folder(scenes, "Umbrella"), umbrella, 0.9)
-	end
-	local yard = settle(CLAY_YARD, 14, 0.15)
-	if yard then
-		FenScenes.ClayYard(Kit.Folder(scenes, "ClayYard"), Field.Frame(yard.X, yard.Z, 0.6, 0.5))
-	end
-	for index, wanted in HERB_RACKS do
-		local rack = settle(wanted, 10, 0.2)
-		if rack then
-			local racks = Kit.Folder(scenes, `HerbRack{index}`)
-			FenScenes.HerbRack(racks, Field.Frame(rack.X, rack.Z, index * 1.3, 0.4))
-			FenScenes.RainCatcher(racks, Field.At(rack.X + 9, rack.Z + 8), 1.5, index * 2)
+-- At the water's edge reeds may also stand where the view must stay clear of trees
+local function isOpenShore(x: number, z: number, radius: number): boolean
+	return Field.IsFree(x, z, radius) and (x + 908) ^ 2 + (z - 34) ^ 2 > 100 ^ 2
+end
+
+local function plant(folder: Instance, set: string, name: string, x: number, z: number, size: number, dice: Kit.Dice)
+	local frame = CFrame.new(Field.At(x, z) - Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
+	Models.Place(folder, set, name, frame, size, { Shadow = size > 0.8 })
+end
+
+-- One wood: the oldest willows in the middle, young ones round them, ferns and a mossy stone at its edge
+local function wood(folder: Instance, x: number, z: number, radius: number, trees: number, dice: Kit.Dice)
+	local turn = dice.Range(0, math.pi * 2)
+	for tree = 1, trees do
+		local out = math.sqrt((tree - 0.6) / trees)
+		local angle = turn + tree * 2.4
+		local px, pz = x + math.cos(angle) * out * radius, z + math.sin(angle) * out * radius
+		if isOpen(px, pz, 8) and FenThings.IsDry(px, pz) then
+			local old = out < 0.75 or tree % 3 == 0
+			local size = if old then 1.2 - out * 0.35 else 1.1
+			plant(folder, SET, if old then "WillowOld" else "WillowYoung", px, pz, size * dice.Range(0.92, 1.1), dice)
 		end
 	end
-	local trail = Kit.Folder(scenes, "LostBootTrail")
-	for index, wanted in STEPS do
-		local step = settle(wanted, 22, 0.09)
-		if step then
-			local frame = Field.Frame(step.X, step.Z, 0.1 + (index % 2) * 0.2, 1)
-			FenScenes.Footprint(trail, frame, index % 2 == 0)
-			if index == 2 then
-				FenScenes.Boat(trail, frame * CFrame.new(-1, 0.2, 5) * CFrame.Angles(0, 0.8, 0))
-			end
+	for low = 1, math.ceil(trees * 0.7) do
+		local angle = turn + 1.2 + low * 2.4
+		local px, pz = x + math.cos(angle) * (radius + 4), z + math.sin(angle) * (radius + 4)
+		if isOpen(px, pz, 4) and FenThings.IsDry(px, pz) then
+			local name = if low % 4 == 1 then "Boulder" elseif low % 2 == 0 then "Fern" else "Tuft"
+			local size = if name == "Boulder" then dice.Range(0.35, 0.6) else dice.Range(1.5, 2.2)
+			plant(folder, NATURE, name, px, pz, size, dice)
 		end
 	end
+end
 
-	-- A dry spot a little way from another one
-	local function near(at: Vector3, from: number, to: number, radius: number): Vector3?
-		for _ = 1, 5 do
-			local angle, out = dice.Range(0, math.pi * 2), dice.Range(from, to)
-			local spot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
-			if spot.Y > SURFACE + 1.5 and isOpen(spot.X, spot.Z, radius) then
-				return spot
-			end
-		end
-		return nil
+-- Two old stones where the road comes to the fen
+local function gate(folder: Folder, x: number, z: number, toX: number, toZ: number)
+	local way = Vector3.new(toX - x, 0, toZ - z).Unit
+	for _, hand in { -1, 1 } do
+		local px, pz = x - way.Z * 17 * hand, z + way.X * 17 * hand
+		FenThings.Listener(folder, FenThings.Facing(px, pz, px + way.X, pz + way.Z, -0.5), 1.05, "Rune", true)
 	end
+end
 
-	-- Groups: willows that lean together, toadstools under them, now and then a puddle or an old trunk
-	local groves, turn = Kit.Folder(folder, "Groves"), 0
-	Field.Scatter("Fen", dice, { Apart = 150, Radius = 12, Slope = 0.4, Most = 15 }, function(at: Vector3)
-		if not isOpen(at.X, at.Z, 8) then
-			return
-		end
-		turn += 1
-		if turn % 4 ~= 0 then
-			-- A family: one tall willow and two or three small ones that lean to it
-			FenPlants.Willow(groves, at, dice.Range(48, 66), dice)
-			for _ = 1, 2 do
-				local spot = near(at, 20, 34, 6)
-				if spot then
-					FenPlants.Willow(groves, spot, dice.Range(25, 38), dice)
-				end
-			end
-		else
-			FenPlants.Toadstool(groves, at, dice.Range(26, 36), dice)
-			for index = 1, 2 do
-				local spot = near(at, 9, 20, 3)
-				if spot then
-					FenPlants.Toadstool(groves, spot, if index == 1 then dice.Range(10, 15) else dice.Range(5, 8), dice)
-				end
-			end
-		end
-		FenPlants.Humps(groves, Field.At, at.X + dice.Range(-22, 22), at.Z + dice.Range(18, 26), dice.Range(5, 8), dice)
-		if turn % 3 == 0 then
-			local spot = near(at, 24, 40, 9)
-			if spot then
-				FenPlants.Log(groves, Field.Frame(spot.X, spot.Z, dice.Range(0, 6)), dice.Range(26, 40), dice)
-			end
-		end
-	end)
+function Fen.Build(folder: Folder, dice: Kit.Dice)
+	FenThings.WeepingOne(folder)
+	local shrine = Kit.Folder(folder, "HisKnee") -- where his lane ends: a listening stone and what they bring him
+	FenThings.Listener(shrine, FenThings.Facing(-996, 44, -960, 120, -0.4), 0.9, "Rune", true)
+	Models.Place(shrine, "WorldHomeFolk", "Bench", FenThings.Facing(-1000, 56, -960, 60), 1.3)
 
-	-- Willows like to stand with their feet wet
-	Field.Scatter("Fen", dice, { Apart = 40, Radius = 6, Slope = 0.7, To = 3 }, function(at: Vector3)
-		local bank = 0
-		for step = 0, 5 do
-			local angle = step * math.pi / 3
-			local x, z = at.X + math.cos(angle) * 24, at.Z + math.sin(angle) * 24
-			bank += if Land.HeightAt(x, z) < SURFACE then 1 else 0
+	local work = Kit.Folder(folder, "Work")
+	FenThings.ClayYard(work)
+	FenThings.Landing(work, -880, 206, -900, 200)
+	FenThings.Landing(work, -1010, 356, -1012, 380)
+	for _, road in Land.Roads do
+		local from, to = HomeThings.Crossing(road)
+		if from and to and Land.RegionAt(from.X, from.Z) == "Fen" then
+			HomeThings.Bridge(Kit.Folder(folder, "Bridge"), from, to, dice)
 		end
-		if bank == 0 or at.X < -1600 or dice.Range(0, 1) > 0.2 or not isOpen(at.X, at.Z, 6) then
-			return
-		end
-		FenPlants.Willow(groves, at, if dice.Range(0, 1) < 0.35 then dice.Range(40, 54) else dice.Range(26, 36), dice)
-		local spot = near(at, 13, 22, 4)
-		if spot then
-			FenPlants.Willow(groves, spot, dice.Range(20, 28), dice)
-		end
-	end)
+	end
+	gate(work, -652, 222, -600, 206)
 
-	-- Puddles only where the ground is level, or they would hang in the air
-	local wet, pools = Kit.Folder(folder, "Puddles"), 0
-	Field.Scatter("Fen", dice, { Apart = 85, Radius = 12, Slope = 0.06, Most = 30 }, function(at: Vector3)
-		if isOpen(at.X, at.Z, 10) then
-			pools += 1
-			if pools % 2 == 1 then
-				FenScenes.GlowPool(wet, at, dice.Range(8, 11), dice)
-			else
-				FenPlants.Puddle(wet, at, dice.Range(5, 9), dice)
-			end
-			if dice.Range(0, 1) < 0.25 then
-				FenPlants.Reeds(wet, at + Vector3.new(dice.Range(-7, 7), -0.5, 6), at.Y, dice)
-			end
+	local woods = Kit.Folder(folder, "Woods")
+	for _, row in WOODS do
+		wood(woods, row[1], row[2], row[3], row[4], dice)
+	end
+	for _, row in LONE do
+		if isOpen(row[1], row[2], 6) and FenThings.IsDry(row[1], row[2]) then
+			plant(woods, SET, "WillowOld", row[1], row[2], row[3], dice)
+			plant(woods, NATURE, "Fern", row[1] + 6, row[2] + 4, 1.8, dice)
 		end
-	end)
-
-	FenGround.Build(folder, dice, isOpen)
-
-	local side = 1
-	Field.AlongRoads("Fen", 118, function(at: Vector3, way: Vector3)
-		side = -side
-		local spot = at + Vector3.new(-way.Z, 0, way.X) * side * 8
-		local foot = Field.At(spot.X, spot.Z)
-		if foot.Y > SURFACE + 1.5 and Field.IsFree(spot.X, spot.Z, 0) then
-			FenFolk.Lantern(folder, foot, dice.Range(11, 15), dice, side == 1)
-		end
-	end)
+	end
+	local reeds = Kit.Folder(folder, "Reeds")
+	for _, row in SHORES do
+		FenThings.Shore(reeds, row[1], row[2], row[3], row[4], row[5], isOpenShore, dice)
+	end
+	-- Water lilies in the quiet corners
+	for _, row in
+		{ { -962, 232 }, { -986, 176 }, { -880, 132 }, { -912, 268 }, { -980, 400 }, { -850, 400 }, { -906, 418 } }
+	do
+		local frame = CFrame.new(row[1], -6.1, row[2]) * CFrame.Angles(0, row[1], 0)
+		Models.Place(reeds, NATURE, "Lily", frame, 1.6, { Tint = Color3.fromRGB(214, 226, 196) })
+	end
+	local mist = Kit.Folder(folder, "Mist")
+	for _, row in
+		{
+			{ -960, 130, 80 },
+			{ -868, 130, 70 },
+			{ -940, 215, 80 },
+			{ -860, 380, 80 },
+			{ -990, 384, 80 },
+			{ -1190, 500, 100 },
+		}
+	do
+		FenThings.Mist(mist, row[1], row[2], row[3])
+	end
 end
 
 Fen.Discoveries = {
 	OldBoot = function(folder: Folder, base: CFrame)
-		GiantThings.OldBoot(folder, base)
-		Kit.Grow(folder, base.Position, 1.5)
+		FenThings.StoneFoot(folder, base)
 	end,
 	DrownedMill = function(folder: Folder, base: CFrame, dice: Kit.Dice)
-		FenFolk.DrownedMill(folder, base, dice)
+		FenThings.DrownedTower(folder, base, function()
+			return true
+		end, dice)
 	end,
 }
 

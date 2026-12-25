@@ -1,34 +1,34 @@
 --!strict
--- Things to do in the Red Steps: hot rock, coal and ore. What stands there is in World/Deeds/RedSteps, what the doer sees
--- change in client/Deeds/RedSteps. All four are on flat ground beside the ramps and steps.
+-- Things to do in the Red Steps, all of them for the Ember and the people at his feet: his smoke holes, the smelter's fire,
+-- the signal fires, the bricks. What stands there is in World/Deeds/RedSteps, what the doer sees change in client/Deeds/RedSteps.
 local Types = require(script.Parent.Types)
 
 local deeds: { Types.Deed } = {
 	{
-		-- Three steam vents on the hot plateau, stamped shut one after the other
+		-- Three smoke holes on the step behind the Ember have fallen shut; a golem stamps them open
 		Id = "RedStepsVents",
-		Name = "Put a Lid on It",
-		Hint = "Three vents hiss on the hot plateau. A heavy foot could shut them.",
-		Done = "Quiet at last! Now we can hear the soup boil.",
+		Name = "Let Him Breathe",
+		Hint = "Stones have closed three smoke holes behind the Ember. He breathes hard.",
+		Done = "Hear how deep he breathes now. The fire in him burns clear again.",
 		Steps = {
-			{ Kind = "Stomp", Text = "Stomp the first vent shut", X = -1215, Z = 2330, Radius = 26, Count = 2 },
+			{ Kind = "Stomp", Text = "Stomp the first stone in", X = -1176, Z = 2322, Radius = 26, Count = 2 },
 			{
 				Kind = "Stomp",
-				Text = "Now the second, before it blows",
-				X = -1232,
-				Z = 2270,
+				Text = "Now the second smoke hole",
+				X = -1196,
+				Z = 2262,
 				Radius = 26,
 				Count = 2,
-				Within = 25,
+				Within = 30,
 			},
 			{
 				Kind = "Stomp",
-				Text = "And the big one: three stomps",
-				X = -1185,
-				Z = 2290,
+				Text = "And the great one: three stomps",
+				X = -1136,
+				Z = 2264,
 				Radius = 26,
 				Count = 3,
-				Within = 25,
+				Within = 30,
 			},
 		},
 		Reward = { Coal = 12 },
@@ -36,47 +36,63 @@ local deeds: { Types.Deed } = {
 		Order = 1,
 	},
 	{
-		-- A boulder of coal from the heap to the kiln, then the golem's weight works the bellows
+		-- A block of coal too heavy for any cart, carried along the shore to the smelter; the golem's weight works the bellows
 		Id = "RedStepsKiln",
-		Name = "Gerald Goes to the Kiln",
-		Hint = "The coal heap has one lump that no cart can carry. The kiln is cold.",
-		Done = "The kiln roars! We named the boulder Gerald. We will miss him.",
+		Name = "Fire for the Smelter",
+		Hint = "The best coal broke off in one great block. No cart can carry it.",
+		Done = "The iron runs! Tonight there will be new hinges and a new plough.",
 		Steps = {
-			{ Kind = "Reach", Text = "Pick up the big lump of coal", X = -442, Z = 2285, Radius = 28 },
+			{ Kind = "Reach", Text = "Pick up the great block of coal", X = -1142, Z = 2538, Radius = 27 },
 			{
 				Kind = "Reach",
-				Text = "Carry it south to the kiln",
-				X = -432,
-				Z = 2462,
-				Radius = 30,
+				Text = "Carry it along the shore to the smelter",
+				X = -1000,
+				Z = 2568,
+				Radius = 28,
 				Carry = "RedStepsCoal",
 				Within = 90,
 			},
-			{ Kind = "Sit", Text = "Sit on the bellows to fan it", X = -432, Z = 2462, Radius = 34, Seconds = 8 },
+			{ Kind = "Sit", Text = "Sit on the great bellows", X = -1000, Z = 2568, Radius = 30, Seconds = 8 },
 		},
 		Reward = { Ore = 8, Coal = 5 },
 		Again = 900,
 		Order = 2,
 	},
 	{
-		-- From the beach up all four steps against the clock, a flag on each
+		-- Fire from the Ember's feet up the road to the highest step, from bowl to bowl, before it goes out
 		Id = "RedStepsClimb",
-		Name = "Four Steps Up",
-		Hint = "A chalk line on the beach, and a flag on every step above it.",
-		Done = "A giant on the top step! We counted the steps for you: four.",
+		Name = "The Signal Fires",
+		Hint = "Three stone bowls stand along the road. Once they told of danger, or of guests.",
+		Done = "They burn! In Rustgate they have seen it, and light their own.",
 		Steps = {
-			{ Kind = "Reach", Text = "Toe the chalk line", X = -1100, Z = 2550, Radius = 28 },
-			{ Kind = "Reach", Text = "Up the ramp to the first flag", X = -1084, Z = 2440, Radius = 30, Within = 16 },
-			{ Kind = "Reach", Text = "East, and up to the second flag", X = -1010, Z = 2332, Radius = 30, Within = 20 },
-			{ Kind = "Reach", Text = "Round the cliff to the top flag", X = -1040, Z = 2150, Radius = 30, Within = 24 },
+			{ Kind = "Reach", Text = "Take fire at the Ember's feet", X = -1012, Z = 2470, Radius = 28 },
 			{
-				Kind = "Stomp",
-				Text = "Stomp on the summit gong",
-				X = -1040,
-				Z = 2150,
-				Radius = 30,
-				Count = 1,
-				Within = 20,
+				Kind = "Reach",
+				Text = "Up the road to the first bowl",
+				X = -884,
+				Z = 2306,
+				Radius = 28,
+				Carry = "RedStepsFire",
+				Within = 30,
+			},
+			{
+				Kind = "Reach",
+				Text = "On to the bowl above the bend",
+				X = -930,
+				Z = 2196,
+				Radius = 28,
+				Carry = "RedStepsFire",
+				Within = 24,
+			},
+			{
+				Kind = "Stand",
+				Text = "Light the highest and stand by it",
+				X = -1022,
+				Z = 2160,
+				Radius = 28,
+				Seconds = 4,
+				Carry = "RedStepsFire",
+				Within = 30,
 			},
 		},
 		Reward = { Ore = 7, Stone = 20 },
@@ -84,13 +100,20 @@ local deeds: { Types.Deed } = {
 		Order = 3,
 	},
 	{
-		-- The charcoal rakers cannot work in the noon heat: the golem is their cloud
+		-- Bricks crack when they dry in the bare sun: a golem's shadow is just right
 		Id = "RedStepsShade",
-		Name = "A Cloud with Knees",
-		Hint = "The charcoal rakers hide under their awning. It is too hot to rake.",
-		Done = "Best cloud we ever had. It even has knees.",
+		Name = "Shade for the Bricks",
+		Hint = "Fresh bricks crack in this sun, and the brickmakers have no roof so wide.",
+		Done = "Not one has cracked. These will be a house, and it will stand long.",
 		Steps = {
-			{ Kind = "Stand", Text = "Stand still and be their shade", X = -655, Z = 2440, Radius = 26, Seconds = 22 },
+			{
+				Kind = "Stand",
+				Text = "Stand still and shade the bricks",
+				X = -846,
+				Z = 2738,
+				Radius = 26,
+				Seconds = 22,
+			},
 		},
 		Reward = { Coal = 14 },
 		Again = 900,

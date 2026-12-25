@@ -1,34 +1,20 @@
 --!strict
--- What stands at the deeds of the Frostcrown, for everybody: cold fire bowls, snow heaps over gems, a fire pit and a hut
--- in ice, and the sculptors' stand. What changes while a deed goes on has a name, and client/Deeds/Frostcrown moves it.
+-- What stands at the deeds of the Frostcrown, for everybody: four watch fires on the ridge, two old shafts behind slid snow, the
+-- herders' fire and the road house in the ice, and the masons' cairn at the pass. What changes while a deed goes on has a
+-- name, and client/Deeds/Frostcrown moves it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Types = require(Shared.Config.Deeds.Types)
-local Models = require(Shared.Models)
-local Field = require(script.Parent.Parent.Field)
 local Kit = require(script.Parent.Parent.Kit)
+local FrostThings = require(script.Parent.Parent.Places.FrostThings)
 
 local rgb = Color3.fromRGB
 local FIRE = rgb(255, 150, 60)
-local SET = "WorldFrostcrown"
-local WEST = CFrame.Angles(0, math.pi / 2, 0) -- the front looks to -X, where the golem stands
-local GEMS = { rgb(120, 226, 255), rgb(206, 160, 255) }
-
-local function put(folder: Instance, name: string, frame: CFrame, scale: number | Vector3, options: Models.Options)
-	return Models.Place(folder, SET, name, frame, scale, options)
-end
-
--- The foot of a thing that stands level on a slope: the lowest ground under it, so nothing hangs in the air.
-local function footAt(x: number, z: number, radius: number): Vector3
-	local at = Field.At(x, z)
-	local low = at.Y
-	for turn = 0, 7 do
-		local angle = turn * math.pi / 4
-		low = math.min(low, Field.At(x + math.cos(angle) * radius, z + math.sin(angle) * radius).Y)
-	end
-	return Vector3.new(x, low, z)
-end
+local COLD_WINDOW = rgb(112, 118, 140)
+local DULL_RUNE = rgb(92, 82, 70)
+local ASH = rgb(70, 62, 66)
+local put, facing = FrostThings.Put, FrostThings.Facing
 
 -- A flame that is not burning yet: there, but not to be seen. `foot` is where it touches the wood.
 local function flame(folder: Instance, name: string, foot: Vector3, tall: number)
@@ -44,62 +30,59 @@ local function flame(folder: Instance, name: string, foot: Vector3, tall: number
 	light.Parent = outer
 end
 
--- A tall fire bowl on a stone foot, seen from far down the slope.
-local function bowl(folder: Instance, number: number, x: number, z: number, tall: number)
-	local foot = footAt(x, z, 9)
-	put(folder, "Bowl", CFrame.new(foot), Vector3.new(1, (tall + 8) / 28, 1), { Shadow = true })
-	local rim = foot + Vector3.new(0, tall + 7, 0)
-	put(folder, "Embers", CFrame.new(rim), 1, { Name = `Ash{number}`, Tint = rgb(70, 62, 66) })
-	flame(folder, `Flame{number}`, rim + Vector3.new(0, 1.5, 0), 17)
-end
-
--- A round heap of snow with gems under it; the tallest glitters out of the snow.
-local function heap(folder: Instance, number: number, x: number, z: number)
-	local foot = footAt(x + 44, z, 12) -- beside the middle, so the golem stomps next to it and not inside
-	put(folder, "Boulder", CFrame.new(foot - Vector3.new(0, 1, 0)), Vector3.new(1.3, 0.25, 1.5), {})
-	put(folder, "Gem", CFrame.new(foot), 1, { Name = `Gem{number}`, Tint = GEMS[number] or GEMS[1] })
-	put(folder, "Heap", CFrame.new(foot - Vector3.new(0, 1, 0)), 1.05, { Name = `Snow{number}` })
-end
-
 local builders: { [string]: (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> () } = {}
 
+-- Beside each circle a stone bowl, seen from far down the slope
 function builders.FrostcrownBeacons(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	for number, step in deed.Steps do
-		-- beside the way, uphill of each circle; each one taller than the last
-		bowl(folder, number, step.X + 30, step.Z + 8, 14 + number * 3)
+		local frame = facing(step.X + 38, step.Z + 8, step.X, step.Z, 7)
+		put(folder, "Bowl", frame, 0.9)
+		FrostThings.Solid(folder, frame * CFrame.new(0, 11, 0), Vector3.new(12, 24, 12))
+		local rim = frame.Position + Vector3.new(0, 23.4, 0)
+		put(folder, "Embers", CFrame.new(rim), 0.9, { Name = `Ash{number}`, Tint = ASH })
+		flame(folder, `Flame{number}`, rim + Vector3.new(0, 1.4, 0), 15)
 	end
 end
 
+-- An old shaft whose mouth lies behind snow that came down; amethysts show when it is gone
 function builders.FrostcrownShake(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	for number, step in deed.Steps do
-		heap(folder, number, step.X, step.Z)
+		local frame = facing(step.X - 6, step.Z - 46, step.X, step.Z, 6)
+		put(folder, "Adit", frame, 1)
+		FrostThings.Solid(folder, frame * CFrame.new(0, 12, 10), Vector3.new(38, 28, 20))
+		put(folder, "Gem", frame * CFrame.new(-7, 0, -9), 0.5, { Name = `Gem{number}`, Tint = rgb(190, 164, 255) })
+		put(folder, "Snowslide", frame * CFrame.new(0, -1, -5), 0.9, { Name = `Snow{number}` })
 	end
 end
 
 function builders.FrostcrownEmber(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
-	-- The fire pit: a ring of stones round a heap that always glows, a kettle on three poles, and smoke that is seen from
-	-- down the valley.
+	-- The herders' fire, by the river
 	local pit = deed.Steps[1]
-	local foot = footAt(pit.X - 14, pit.Z + 34, 10) -- on the grass, clear of the pond east of here
-	put(folder, "FirePit", CFrame.new(foot), 1, { Shadow = true })
-	put(folder, "Heart_glow", CFrame.new(foot + Vector3.new(0, 3, -2)), 0.8, { Name = "PitEmber" })
-	put(folder, "Puff", CFrame.new(foot + Vector3.new(2, 38, 1)), 1.7, { Transparency = 0.3 })
-	put(folder, "Puff", CFrame.new(foot + Vector3.new(6, 49, 3)) * CFrame.Angles(0, 2, 0), 2.3, { Transparency = 0.45 })
+	local foot = facing(pit.X - 14, pit.Z + 36, pit.X, pit.Z, 8)
+	put(folder, "FirePit", foot, 0.8)
+	put(folder, "Heart_glow", foot * CFrame.new(0, 1.4, 0), 0.7, { Name = "PitEmber" })
 
-	-- The hut in its block of ice. Its windows are parts of their own, since they go warm.
-	local hut = deed.Steps[2]
-	local base = footAt(hut.X + 38, hut.Z - 6, 13)
-	local house = put(folder, "Hut", CFrame.new(base + Vector3.new(0, 1, 0)) * WEST, 2.1, { Shadow = true })
+	-- The road house in its block of ice. Its windows are a part of their own, since they go warm.
+	local step = deed.Steps[2]
+	local base = facing(step.X + 40, step.Z - 2, step.X, step.Z, 9)
+	local house = put(folder, "HouseTall", base, 1.3, { Shadow = true })
+	FrostThings.Solid(folder, base * CFrame.new(0, 8, 0), Vector3.new(12, 16, 14))
 	local window = house:FindFirstChild("Glow")
 	if window and window:IsA("BasePart") then
 		window.Name = "Window"
-		window.Color = rgb(112, 118, 140)
+		window.Color = COLD_WINDOW
 		window.Parent = folder
 	end
-	local chimney = base + Vector3.new(2.5, 30, -4.4)
-	put(folder, "Puff", CFrame.new(chimney), 1, { Name = "Smoke", Transparency = 1 })
-	put(folder, "Puff", CFrame.new(chimney + Vector3.new(2, 6.5, 1)), 1.4, { Name = "Smoke", Transparency = 1 })
-	put(folder, "IceBlock", CFrame.new(base), 1, { Name = "Ice", Transparency = 0.35 })
+	local chimney = base * Vector3.new(-2.6, 23.5, 2.7)
+	put(folder, "Puff", CFrame.new(chimney), 0.5, { Name = "Smoke", Transparency = 1 })
+	put(folder, "Puff", CFrame.new(chimney + Vector3.new(1.5, 5, 1)), 0.8, { Name = "Smoke", Transparency = 1 })
+	put(
+		folder,
+		"IceBlock",
+		base * CFrame.new(0, -1, 0),
+		Vector3.new(0.72, 0.62, 0.78),
+		{ Name = "Ice", Transparency = 0.35 }
+	)
 	local glow = Instance.new("PointLight")
 	glow.Name = "Warm"
 	glow.Color = FIRE
@@ -108,21 +91,22 @@ function builders.FrostcrownEmber(folder: Folder, deed: Types.Deed, _dice: Kit.D
 	glow.Parent = house
 end
 
-function builders.FrostcrownSnowman(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
-	-- The sculptors' stand with a ladder and a flag, and the snow golem that is not there yet.
+-- Stones that lie ready, and the cairn that is not there yet: "Cairn1" to "Cairn4" in the order they are laid
+function builders.FrostcrownSnowman(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local step = deed.Steps[1]
-	local foot = footAt(step.X + 42, step.Z + 4, 12)
-	put(folder, "Stand", CFrame.new(foot) * WEST, 1, { Shadow = true })
-	local function hidden(model: string, order: number, high: number)
-		put(folder, model, CFrame.new(foot + Vector3.new(0, high, 0)) * WEST, 1, {
-			Name = `Snowman{order}{model}`,
-			Transparency = 1,
-		})
+	local foot = facing(step.X + 42, step.Z + 4, step.X, step.Z, 7)
+	local function hidden(model: string, order: number, off: Vector3, tint: Color3?)
+		put(folder, model, foot * CFrame.new(off), 1, { Name = `Cairn{order}`, Transparency = 1, Tint = tint })
 	end
-	hidden("SnowLegs", 1, 1.5)
-	hidden("SnowBelly", 2, 25)
-	hidden("SnowHead", 3, 38)
-	hidden("SnowDress", 4, 32.5)
+	hidden("CairnFoot", 1, Vector3.zero)
+	hidden("CairnMiddle", 2, Vector3.new(0, 6, 0))
+	hidden("CairnTop", 3, Vector3.new(0, 14, 0))
+	hidden("CairnRune", 4, Vector3.new(0, 7.2, -8.9), DULL_RUNE)
+	for index = 1, 4 do
+		local at = (foot * CFrame.new(-17 + dice.Range(-1, 1), 0, index * 7 - 16)).Position
+		FrostThings.Boulder(folder, at.X, at.Z, dice.Range(0.24, 0.34), dice)
+	end
+	put(folder, "Cart", facing(step.X + 50, step.Z - 14, step.X, step.Z, 3), 1.2)
 end
 
 return builders

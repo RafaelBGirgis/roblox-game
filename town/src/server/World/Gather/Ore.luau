@@ -20,7 +20,7 @@ return function(folder: Folder, at: Vector3, dice: Kit.Dice)
 	local wide = WorldConfig.GatherRadius / 12
 	Models.Place(folder, "WorldRedSteps", "Patch", CFrame.new(at), Vector3.new(wide, 0.6, wide), {
 		Name = "OutcropFloor",
-		Tint = rgb(226, 214, 190):Lerp(rock, 0.4),
+		Tint = rgb(166, 150, 118):Lerp(rock, if rock == WHITE then 0 else 0.4),
 	})
 	local center = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
 	local bright = dice.Pick(CRYSTALS)

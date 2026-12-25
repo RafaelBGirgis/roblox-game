@@ -165,24 +165,21 @@ def CottageLong(m):
 
 
 def CottageRound(m):
-    """A round house under a witch's hat"""
-    wall = lathe([(0, -0.3), (3.5, -0.3), (3.3, 1.0), (3.0, 3.6), (3.15, 4.6), (0, 4.6)], sides=11)
+    """The oldest kind of house: a round wall and a plain cone of thatch that comes far down"""
+    wall = lathe([(0, -0.3), (3.5, -0.3), (3.4, 1.0), (3.25, 4.2), (0, 4.2)], sides=11)
     m.add(rough_(wall, 3, 0.12, 2), WALL, low=WALL_LOW, sharp=60)
-    m.add(lathe([(3.7, -0.3), (3.75, 0.7), (3.3, 1.1), (0, 1.1)], sides=11), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.8)
-    hat = lathe([(0, 4.6), (3.6, 4.3), (4.3, 3.9), (4.1, 4.5), (2.5, 6.6), (1.3, 9.2), (0.5, 11.6), (0, 12.6)], sides=11)
-    hat.V[:, 0] += 1.1 * np.clip((hat.V[:, 2] - 7) / 5.6, 0, None) ** 2
-    hat.V[:, 1] -= 0.5 * np.clip((hat.V[:, 2] - 8) / 4.6, 0, None) ** 2
-    m.add(hat, ROOF, top=ROOF_TOP, low=ROOF_LOW, sharp=60)
-    m.add(ball((1.15, -0.5, 12.7), 0.4, 1), "#f0c64c", patchy=0)
-    door(m, (0, 3.2, 0.5), colour="#d9a441")
-    window(m, (2.25, 2.2, 2.6), -46, w=0.8, shutters=None)
-    window(m, (-2.3, 2.15, 2.6), 46, w=0.8, shutters=None)
-    window(m, (0, 2.5, 6.4), w=0.7, h=0.8, shutters=None)
-    m.add(roof(1.6, 0.9, 0.9, 6.9, over=0.25, sag=0, thick=0.25, steps=1).moved((0, 2.3, 0), (0, 0, 90)), ROOF_LOW, top=ROOF)
-    chimney(m, (-1.9, -1.2, 5.4), 2.4)
-    lump(m, (3.4, 1.6, 0.6), (1.2, 1.2, 1.0), 9)
-    lump(m, (-3.5, 1.2, 0.5), (1.0, 1.0, 0.9), 10)
-    m.tris = 500
+    m.add(lathe([(3.75, -0.3), (3.75, 0.8), (3.4, 1.15), (0, 1.15)], sides=11), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.8)
+    thatch = lathe([(0, 4.1), (3.5, 3.9), (4.55, 3.15), (4.7, 3.55), (3.2, 5.6), (1.5, 8.2), (0.45, 9.8), (0, 10.0)], sides=14)
+    m.add(rough_(thatch, 1.2, 0.12, 4), "#c39a52", top="#dcb96c", low="#8c6a36", sharp=50, patchy=0.25)
+    m.add(lathe([(0.95, 8.75), (1.2, 8.8), (0.62, 10.0), (0.2, 10.35), (0, 10.35)], sides=9), "#a57c3e", top="#c79c54", low="#7d5c2e", sharp=60)  # the bound tip
+    for z, r in ((5.9, 3.12), (7.5, 2.06)):  # ropes that hold it down
+        m.add(tube([(r * math.cos(a), r * math.sin(a), z) for a in np.linspace(0, math.tau, 13)], 0.09, 3, False), "#7d5c2e", patchy=0)
+    door(m, (0, 3.25, 0.5), colour="#7d5a3c")
+    window(m, (2.3, 2.3, 2.3), -45, w=0.8, h=1.0, shutters=None)
+    window(m, (-2.3, 2.3, 2.3), 45, w=0.8, h=1.0, shutters=None)
+    lump(m, (3.6, 1.4, 0.6), (1.2, 1.2, 1.0), 9)
+    lump(m, (-3.7, 1.2, 0.5), (1.0, 1.0, 0.9), 10)
+    m.tris = 480
 
 
 def Mill(m):
@@ -280,46 +277,6 @@ def Boat(m):
     m.tris = 220
 
 
-def Duck(m):
-    """White; tint it yellow and make it small for a duckling. Swims at 0"""
-    body = ball((0, 0, 0.55), (0.95, 1.5, 0.85), 2)
-    body.V[:, 2] += 0.55 * np.clip(-body.V[:, 1] - 0.6, 0, None) ** 1.5
-    m.add(body, "#fbf6ea", low="#cfc6b4", tris=70, sharp=85, patchy=0)
-    m.add(tube([(0, 0.9, 0.9), (0, 1.25, 2.3)], [0.42, 0.3], 5), "#fbf6ea", patchy=0, sharp=85)
-    m.add(ball((0, 1.4, 2.6), 0.58, 1), "#fbf6ea", patchy=0, sharp=85, tris=40)
-    m.add(lathe([(0.2, 0), (0.14, 0.3), (0, 0.5)], (0, 1.85, 2.5), 4, (-90, 0, 0)), "#f08a2c", patchy=0)
-    m.shaded = 0.35
-    m.tris = 150
-
-
-def GiantDaisy(m):
-    """A daisy for giants, 30 tall, that nods to the front. White petals: tint it"""
-    m.add(tube(curve([(0, 0, -1.5), (0.9, -0.6, 9), (-0.4, 0.6, 19), (0.2, 3.2, 27.6)], 8), np.linspace(0.95, 0.55, 8), 6), "#5c9440", low="#3f6f33", top="#8fc04f", sharp=85)
-    for i, (z, a, long) in enumerate(((7.5, 200, 7.5), (13, 20, 6.2))):
-        leaf = sheet([(0, 0, 0), (1.9, 2.6, 1.9), (0.3, long, 1.2), (-1.9, 2.6, 1.9), (0, 3.2, 0.9)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0.2)
-        m.add(leaf.moved((0.5 - i, 0, z), (0, 0, a)), "#6aa544", top="#a6cb52", low="#3f6f33", sharp=60)
-    head = []
-    rng = np.random.default_rng(1)
-    for i in range(13):
-        droop, long, wide = rng.uniform(-0.2, 1.3), rng.uniform(7.4, 8.8), rng.uniform(1.35, 1.7)
-        petal = sheet([(1.6, 0, 0.5), (4.6, wide, 0.9 - droop * 0.2), (long, 0, 0.2 - droop), (4.6, -wide, 0.9 - droop * 0.2), (4.6, 0, 0.55 - droop * 0.2)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0.22)
-        head.append(paint(petal.moved(turn=(0, 0, i * 360 / 13 + rng.uniform(-5, 5))), "#fffdf6", low="#e6dccb", patchy=0.05, sharp=50))
-    heart = rough_(ball((0, 0, 0.9), (2.7, 2.7, 1.5), 2), 0.8, 0.12)
-    head.append(lighter(paint(heart, "#f2b632", top="#ffe27a", low="#b9741f", sharp=85), 90))
-    m.add(merged(*head).moved((0.2, 3.5, 28.2), (-52, 0, 0)))
-    m.reach = 4
-    m.tris = 300
-
-
-def Topiary(m):
-    """The proud end of a hedge: a clipped ball with a smaller one on top and a bloom as a knob (white: the hedge's tint goes over it)"""
-    m.add(rough_(ball((0, 0, 3.0), (4.4, 4.2, 3.9), 2), 2.2, 0.5, 3), LEAF, tris=150, sharp=88, top=SUNNY, low=DEEP)
-    m.add(tube([(0, 0, 6), (0.2, 0, 8.4)], 0.4, 5), "#7b5236")
-    m.add(rough_(ball((0.3, 0, 9.6), (2.3, 2.3, 2.1), 1), 1.5, 0.25, 4), LEAF, sharp=88, top=SUNNY, low=DEEP)
-    m.add(rough_(ball((0.4, 0, 12.3), (1.0, 1.0, 0.9), 1), 0.5, 0.1), "#ff9ec0", top="#ffd0e0", sharp=85, patchy=0)
-    m.tris = 250
-
-
 def Fence(m):
     """One crooked post at 0 and two rails that run 13 to the front"""
     post = drum((0, 0, -0.8), 0.42, 4.6, 0.3, 5, turn=(4, 7, 0))
@@ -334,30 +291,6 @@ def FencePost(m):
     m.add(drum((0, 0, -0.8), 0.42, 4.5, 0.3, 5, turn=(-5, -4, 0)), WOOD, top=WOOD_TOP, low=WOOD_LOW)
     m.shaded = 0.3
     m.tris = 30
-
-
-def Signpost(m):
-    """The post, with a little roof for the bird that lives on it. Boards: SignBoard"""
-    m.add(tube(curve([(0, 0, -1), (0.25, 0.1, 4), (0.1, -0.1, 8), (0.35, 0.15, 10.6)], 6), np.linspace(0.5, 0.36, 6), 6), WOOD, top=WOOD_TOP, low=WOOD_LOW)
-    m.add(roof(2.2, 1.6, 0.9, 10.5, over=0.3, sag=0.05, thick=0.22, steps=1).moved((0.35, 0.15, 0)), ROOF, top=ROOF_TOP, low=ROOF_LOW)
-    bird = merged(ball((0, 0, 0), (0.42, 0.6, 0.42), 1), ball((0, 0.45, 0.38), 0.3, 1), lathe([(0.1, 0), (0, 0.3)], (0, 0.7, 0.36), 4, (-90, 0, 0)), sheet([(0, -0.4, 0), (0.2, -1.1, 0.3), (-0.2, -1.1, 0.3)], [(0, 1, 2)], 0.06))
-    m.add(lighter(paint(bird.moved((0.4, 0.1, 11.9), (0, 0, 40)), "#5f9ad6", top="#bfe0f6", low="#f0a24c", patchy=0, sharp=85), 70))
-    stones_ = [rock((0.9, 0.5, 0.3), (1.9, 1.6, 1.3), 1, detail=2), rock((-0.8, 0.7, 0.2), (1.5, 1.4, 1.0), 2, detail=2), rock((-0.2, -1.0, 0.25), (1.7, 1.4, 1.1), 3, detail=2)]
-    for s in stones_:
-        m.add(s, STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.75, tris=40)
-    m.add(sheet([(0, 0, 0), (0.25, 0.9, 0.5), (0, 1.7, 0.25), (-0.25, 0.9, 0.5)], [(0, 1, 2, 3)], 0.05).moved((1.3, -0.6, 0), (0, 0, -120)), "#6aa544")
-    m.tris = 330
-
-
-def SignBoard(m):
-    """A board that points to the front, cut to an arrow; the post goes through its tail"""
-    side = [(-1.3, -0.7), (3.9, -0.82), (5.3, 0.05), (3.9, 0.85), (-1.3, 0.75), (-0.9, 0.0)]
-    board = sheet([(0, y, z) for y, z in side], [(5, 0, 1), (5, 1, 3), (1, 2, 3), (5, 3, 4)], 0.36)
-    m.add(board.moved(turn=(0, -4, 3)), "#d9b77c", low="#a67c4e", patchy=0.2, sharp=30)
-    m.add(box((0.22, 1.9, 0.02), (0.1, 3.0, 0.18), 0), BEAM)
-    m.add(box((-0.22, 1.9, 0.02), (0.1, 3.0, 0.18), 0), BEAM)
-    m.shaded = 0.3
-    m.tris = 60
 
 
 def Cart(m):
@@ -380,38 +313,6 @@ def Cart(m):
     m.add(drum((-2.6, -4.6, 0), 0.9, 0.9, 1.0, 7), "#f08a2c", top="#ffb35c", low="#b85a1c")
     lean(m, 0.3, 5)
     m.tris = 320
-
-
-def Burrow(m):
-    """The rabbits' mound: round doors, a crooked chimney, a carrot bed, and somebody listening at the door"""
-    mound = lathe([(8.3, -0.8), (7.6, 0.9), (6.0, 3.0), (3.6, 4.4), (1.4, 4.95), (0, 5.05)], sides=12)
-    mound.V[:, 0] *= 1.08
-    m.add(rough_(mound, 4, 0.45, 3), "#6fae45", top="#b4d660", low="#4f8a35", sharp=85)
-    for i, a in enumerate((90, 215, 330)):
-        way = np.array((math.cos(math.radians(a)), math.sin(math.radians(a)), 0))
-        at = way * 6.95 + (0, 0, 1.55)
-        ring = ball(at, (1.95, 0.8, 2.0), 1).moved(at * 0, (0, 0, 0))
-        ring = ball((0, 0, 0), (1.95, 0.8, 2.0), 1).moved(at, (-18, 0, a - 90))
-        hole = ball((0, 0.25, -0.05), (1.5, 0.75, 1.6), 1).moved(at, (-18, 0, a - 90))
-        m.add(ring, STONE, top=STONE_TOP, low=STONE_LOW, tris=50, sharp=85)
-        m.add(hole, "#33241d", patchy=0, tris=50, sharp=85)
-        if i == 0:
-            leaf = lathe([(0, 0), (1.5, 0.05), (1.5, 0.3), (0, 0.35)], sides=9).moved((0, 0, 0), (90, 0, 0))
-            m.add(leaf.moved(at + (1.9, 1.0, 0), (0, 0, -55)), "#d9523c", top="#f08a6a", low="#8c3329", patchy=0, sharp=40)
-            m.add(ball(at + (2.5, 1.5, 0), 0.2, 1), "#f0c64c", patchy=0, tris=20)
-            for s in (-0.3, 0.3):
-                m.add(tube([at + (s, 0.3, 0.2), at + (s * 1.6, 0.9, 1.3), at + (s * 2.2, 1.0, 2.2)], [0.2, 0.3, 0.1], 4), "#e9ddd0", top="#ffc8d0", patchy=0)
-        else:
-            side = np.array((-way[1], way[0], 0))
-            for k in range(-1, 2):
-                p = way * 11.4 + side * k * 1.5
-                m.add(lathe([(0, -0.3), (0.5, 0.25), (0.35, 0.55), (0, 0.6)], p, 5), "#f08a2c", patchy=0)
-                for t in range(3):
-                    m.add(sheet([(0, 0, 0.5), (0.3, 0.2, 1.2), (0, 0.5, 1.9), (-0.3, 0.2, 1.2)], [(0, 1, 2, 3)], 0.05).moved(p, (0, 0, t * 120 + k * 30)), "#6aa544")
-            m.add(box(way * 11.4 + (0, 0, -0.1), (5.2, 2.2, 0.5), 0.15, (0, 0, a - 90)), "#8a6a48", top="#a8875c")
-    m.add(tube(curve([(-1.6, -1.0, 4.2), (-1.8, -1.1, 6.0), (-1.3, -1.0, 7.2)], 4), 0.42, 5), STONE, low=STONE_LOW)
-    m.add(lathe([(0.7, 0), (0.1, 0.7), (0, 0.72)], (-1.3, -1.0, 7.1), 6), ROOF, top=ROOF_TOP)
-    m.tris = 420
 
 
 def basin(circles, cell, floor, rim, colours, wide=3.0, blend=2.5):
@@ -445,44 +346,12 @@ def basin(circles, cell, floor, rim, colours, wide=3.0, blend=2.5):
     return out
 
 
-def Footprint(m):
-    """Where a giant stepped: toes to the front, 26 long"""
-    circles = [(0, -5, 4.6), (0.4, 2.5, 5.6), (-0.3, -1, 4.2)] + [((i - 2) * 3.3 + 0.5, 11.6 - abs(i - 1.4) * 1.0, 1.4 if i else 1.9) for i in range(5)]
-    m.add(basin(circles, 1.0, 0.12, 0.75, ("#b99f68", "#d8c48a", "#9cc057", "#a08552"), wide=2.2, blend=0.35))
-    m.shaded = 0.25
-    m.tris = 220
-
-
-def Pond(m):
-    """The footprint that filled with water, 100 long, toes to the front. Painted water at 0.5"""
-    circles = [(0, 0, 21), (0, -24, 14), (0, -12, 15)] + [((t - 3) * 9.4, 25 + (3 if t == 1 else 0) - abs(t - 2) * 1.6, 6.4 if t == 1 else 4.6) for t in range(1, 6)]
-    m.add(basin(circles, 2.4, 0.5, 1.5, ("#6cc0de", "#ead9a4", "#8fbf52", "#3f8fc4"), wide=5.0, blend=1.6))
-    rng = np.random.default_rng(5)
-    for i in range(9):
-        a = i * 0.7 + rng.uniform(-0.2, 0.2)
-        far = 23 if abs(math.sin(a)) < 0.6 else 0
-        x, y = (math.cos(a) * 23, math.sin(a) * 23) if far else (math.cos(a) * 16, -24 + math.sin(a) * 16 if math.sin(a) < 0 else 30)
-        if far:
-            m.add(rock((x, y, 1.5), rng.uniform(2.4, 4.2, 3) * (1, 1, 0.7), i, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.75, tris=36)
-    m.shaded = 0.2
-    m.tris = 440
-
-
 def Basket(m):
     m.add(lathe([(0, 0), (1.1, 0), (1.5, 0.8), (1.6, 1.4), (1.35, 1.4), (1.2, 1.0), (0, 1.0)], sides=9), "#d8b878", top="#f0d8a0", low="#9a7848", sharp=60)
     m.add(tube(curve([(-1.45, 0, 1.3), (0, 0, 2.9), (1.45, 0, 1.3)], 6), 0.13, 4), "#b08a58")
     for i, (x, y, z) in enumerate(((0, 0, 1.6), (0.7, 0.4, 1.4), (-0.7, 0.3, 1.45), (0.1, -0.7, 1.4), (-0.3, 0.6, 1.9))):
         m.add(ball((x, y, z), 0.55, 1), "#e8483e", top="#ff8a6a", low="#a82a2a", tris=30, sharp=85, patchy=0)
     m.tris = 150
-
-
-def Apples(m):
-    """Three that rolled away"""
-    for i, (x, y, r) in enumerate(((0, 0, 1.2), (2.6, 0.9, 1.0), (1.0, -2.3, 1.1))):
-        m.add(ball((x, y, r * 0.85), (r, r, r * 0.92), 1), "#e8483e", top="#ff8a6a", low="#a82a2a", sharp=85, patchy=0, tris=50)
-        m.add(tube([(x, y, r * 1.6), (x + 0.2, y + 0.1, r * 2.0)], 0.09, 3, False), BEAM)
-        m.add(sheet([(0, 0, 0), (0.3, 0.4, 0.1), (0, 0.9, 0), (-0.3, 0.4, 0.1)], [(0, 1, 2, 3)], 0.05).moved((x + 0.2, y + 0.1, r * 1.95), (0, 0, i * 100)), "#6aa544")
-    m.tris = 200
 
 
 def Bridge(m):
@@ -512,59 +381,6 @@ def Bridge(m):
     m.tris = 430
 
 
-def WindBell(m):
-    """An old giant's staff, 120 long, stuck in the hill and leaning to +X ever since, with the bronze bell the wind rings"""
-    def along(d, out=0.0):
-        return np.array((math.sin(0.3) * d + out, 0, math.cos(0.3) * d))
-
-    pts = [along(-4), along(20) + (0.8, 0.6, 0), along(50) + (-1, -0.5, 0), along(80) + (0.6, 0.4, 0), along(104), along(116) + (1.5, 0, 1)]
-    staff = tube(curve(pts, 12), np.r_[np.linspace(5.6, 3.1, 10), 3.3, 3.0], 9)
-    m.add(rough_(staff, 9, 0.9, 1), "#8a5f3c", top="#b98a58", low="#5a3d28", sharp=80, patchy=0.25)
-    for i, (d, colour) in enumerate(((30, ROOF), (60, "#f6eedc"), (90, "#e8b84a"))):
-        band = lathe([(5.4 - i * 0.75, -1.6), (6.0 - i * 0.75, -1.2), (6.0 - i * 0.75, 1.2), (5.2 - i * 0.75, 1.6)], sides=9)
-        m.add(band.moved(along(d), (0, math.degrees(0.3), 0)), colour, patchy=0.1, sharp=50)
-    tip = along(118) + (1.5, 0, 1)
-    hook = tip + (27, 0, -3)
-    crook = tube(curve([tip - (2, 0, 6), tip + (4, 0, 7), tip + (17, 0, 9), hook + (0.5, 0, 1.5), hook + (-3.5, 0, -4), hook + (-8, 0, -1)], 12), np.linspace(3.1, 1.3, 12), 8)
-    m.add(rough_(crook, 6, 0.5, 2), "#8a5f3c", top="#b98a58", low="#6b4630", sharp=80)
-    top = hook[2] - 10
-    m.add(tube([hook + (0.5, 0, 0.5), (hook[0], 0, top)], 0.5, 4), "#e8dcc0")
-    bell = lathe([(0, top + 2.6), (1.6, top + 2.4), (2.2, top + 0.6), (4.6, top - 0.6), (6.6, top - 4), (7.5, top - 11), (9.4, top - 17.5), (12.6, top - 22.5), (12.9, top - 24), (11.2, top - 24.2), (8.5, top - 19), (0, top - 17)], (hook[0], 0, 0), 14)
-    bell.V[:, 0] += 0.05 * (bell.V[:, 2] - top)
-    m.add(bell, "#dba63e", top="#f6d77a", low="#5fa58f", sharp=70, patchy=0.2)
-    sail = np.array((hook[0] - 1.2, 0, top - 41))
-    m.add(tube([(hook[0], 0, top - 17), sail + (0, 0, 8)], 0.4, 4), "#e8dcc0")
-    m.add(ball((hook[0] - 0.3, 0, top - 25.5), 2.2, 1), "#8f6a2c", top="#dba63e", tris=40, sharp=85)
-    cloth = sheet([(0, -7.5, 8.5), (0.8, 0, 8.2), (0, 7.5, 8.5), (0.6, 6.6, 0), (-0.6, 7.0, -8.5), (0.2, 0, -5.5), (-0.6, -7.0, -8.5), (0.6, -6.6, 0)], [(0, 1, 7), (1, 2, 3), (1, 3, 7), (7, 3, 5), (3, 4, 5), (7, 5, 6)], 0.5)
-    m.add(cloth.moved(sail, (0, 0, 28)), ROOF, top=ROOF_TOP, low=ROOF_LOW, patchy=0.2)
-    m.add(box(sail + (0, 0, 2.5), (1.1, 15.4, 3.6), 0, (0, 0, 28)), "#f6eedc")
-    rest = along(56)
-    for s in (-1, 1):
-        foot = np.array((46, s * 24, -6))
-        m.add(tube(curve([foot, (foot + rest) / 2 + (0, s * 1.5, -2), rest], 5), [1.5, 1.3, 1.2, 1.1, 1.0], 6), WOOD, top=WOOD_TOP, low=WOOD_LOW)
-        m.add(rock(foot * (1, 1, 0) + (1, 0, 1.2), (8, 7, 5), 4 + s, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.7, tris=60)
-    m.add(tube([rest + (-1.5, -3.5, 0), rest + (-1.5, 3.5, 0)], 1.0, 5), WOOD_LOW)
-    peg, high = np.array((-62.0, 0, -1)), along(96)
-    line = [peg + (high - peg) * t - (0, 0, 9 * math.sin(math.pi * t)) for t in np.linspace(0, 1, 9)]
-    m.add(tube(line, 0.3, 3), "#e8dcc0")
-    for i, p in enumerate(line[1:-1]):
-        flag = sheet([(-1.9, 0, 0), (1.9, 0, 0), (0.3, 0.4, -5.2)], [(0, 1, 2)], 0.2)
-        m.add(flag.moved(p, (0, 0, 14 * (-1) ** i)), ("#ff9ec0", "#f6eedc", "#f0c64c", "#8fc8f0", ROOF, "#b79cf0", "#f6eedc")[i], patchy=0)
-    m.add(rock(peg * (1, 1, 0) + (0, 0, 0.8), (5, 4.4, 3.6), 9, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, tris=50)
-    for i in range(7):
-        a = i * 0.9 + 0.3
-        size = 5.0 + (i % 3) * 1.6
-        m.add(rock((math.cos(a) * 10.5 + 0.5, math.sin(a) * 10.5, size * 0.22), (size * 1.2, size, size * 0.8), 20 + i, detail=2), STONE, top=STONE_TOP, low=STONE_LOW, moss=MOSS, mossy=0.7, tris=56)
-    keeper = Model("keeper")
-    CottageRound(keeper)
-    turned(keeper, (30, -3, -0.6), -80, 0.85)
-    for p in keeper.parts:
-        m.add(p)
-    m.lights += keeper.lights
-    m.reach = 14
-    m.tris = 880
-
-
 # ---- the deeds of the meadow
 
 
@@ -584,53 +400,6 @@ def WashLine(m):
         m.add(box((0, y, -0.9 * math.sin(math.pi * y / 10) + 0.05), (0.32, 0.16, 0.75), 0, (0, 0, i * 9)), "#f2b24a", patchy=0)
     m.shaded = 0
     m.tris = 90
-
-
-def garment(m, side, faces, belly=0.35):
-    """A cloth that hangs from 0 down in the plane of X, blown out a little to the front"""
-    P = [(x, belly * math.sin(-z * 0.9 + x * 0.6) * min(1, -z / 2), z) for x, z in side]
-    m.add(sheet(P, faces, 0.16), "#ffffff", low="#d9d6cf", patchy=0.03, sharp=50)
-    m.shaded = 0.15
-
-
-def Shirt(m):
-    """White, to be tinted: hung up by its hem's friends the shoulders, arms down. 4 wide"""
-    garment(m, [(-0.6, 0), (0, -0.45), (0.6, 0), (1.2, -0.1), (2.3, -1.9), (1.6, -2.4), (1.05, -1.5), (1.25, -4.2), (0, -4.0), (-1.25, -4.3), (-1.05, -1.5), (-1.6, -2.4), (-2.3, -1.9), (-1.2, -0.1)],
-            [(1, 2, 3, 6), (3, 4, 5, 6), (1, 6, 7, 8), (1, 8, 9, 10), (1, 10, 13, 0), (13, 10, 11, 12)])
-    m.tris = 70
-
-
-def Sock(m):
-    """A giant's sock with a darker heel and toe"""
-    garment(m, [(-0.75, 0), (0.75, 0), (0.7, -1.1), (0.7, -2.6), (2.2, -3.6), (2.0, -4.6), (0.9, -4.75), (-0.6, -4.2), (-0.8, -2.9), (-0.75, -1.1)], [(0, 9, 2, 1), (9, 8, 3, 2), (8, 7, 3), (7, 6, 3), (6, 5, 4, 3)])
-    sock = m.parts[0]
-    z, x = sock.V[:, 2], sock.V[:, 0]
-    sock.C[(x > 1.9) | ((x < -0.5) & (z < -2.8)) | (z > -0.1)] = linear("#ff9a86")
-    m.tris = 50
-
-
-def Towel(m):
-    """A long cloth with fringed ends and a stripe"""
-    P = []
-    for z in (0, -0.7, -1.5, -3.3, -4.6):
-        P += [(-1.4, z), (0, z - 0.15), (1.4, z)]
-    F = [(3 * j + i, 3 * j + i + 3, 3 * j + i + 4, 3 * j + i + 1) for j in range(4) for i in range(2)]
-    garment(m, P, F, 0.5)
-    z = m.parts[0].V[:, 2]
-    m.parts[0].C[(z < -0.6) & (z > -1.8)] *= np.array((1.0, 0.62, 0.55))
-    m.tris = 50
-
-
-def PinPole(m):
-    """What a pinwheel turns on: a bent pole whose brass button sits at 25 high, 2.6 to the front, with two leaves at its foot"""
-    m.add(tube(curve([(0, 0, -1.5), (0.7, 0, 8), (-0.5, 0, 17), (0, 0, 25.4)], 6), np.linspace(1.15, 0.7, 6), 6), "#f8ecd0", top="#fffaf0", low="#c9a874", patchy=0.06, sharp=70)
-    m.add(tube([(0, -0.8, 25), (0, 2.6, 25)], 0.42, 5), "#d89a34", patchy=0)
-    m.add(ball((0, 2.7, 25), (1.7, 0.9, 1.7), 1), "#ffc93c", top="#fff0a8", low="#e09a28", patchy=0, sharp=85, tris=40)
-    for i, (a, long) in enumerate(((30, 6.5), (205, 5.2))):
-        leaf = sheet([(0, 0, 0), (1.3, long * 0.45, 2.2), (0, long, 1.6), (-1.3, long * 0.45, 2.2), (0, long * 0.5, 1.5)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], 0.2)
-        m.add(leaf.moved((0, 0, -0.3), (0, 0, a)), LEAF, top=LEAF_TOP, low=LEAF_LOW, sharp=60, patchy=0)
-    m.shaded = 0.25
-    m.tris = 122
 
 
 # ---- what stands at the deeds of the meadow (World/Deeds/Home)

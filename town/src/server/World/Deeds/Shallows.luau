@@ -1,5 +1,5 @@
 --!strict
--- What stands at the deeds of the Coral Shallows, for everybody. Nothing here is solid: golems wade through all of it.
+-- What stands at the deeds of the Coral Shallows, for everybody. Nothing here is solid.
 -- Parts and models with a name are moved, shown or lit by client/Deeds/Shallows for the player who does the deed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -14,204 +14,136 @@ local rgb = Color3.fromRGB
 type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()
 
 local SURFACE = WorldConfig.WaterLevel
-local SET = "WorldShallows"
-local RED, WHITE, GOLD, PEARL = rgb(255, 110, 96), rgb(255, 252, 244), rgb(255, 216, 100), rgb(255, 250, 255)
-local FISH = { rgb(255, 190, 110), rgb(150, 226, 255), rgb(255, 236, 130), rgb(255, 166, 196) }
-local SHELLS = { rgb(255, 166, 184), rgb(255, 220, 116), rgb(140, 232, 200), rgb(206, 176, 255) }
-local SILVER = rgb(224, 244, 255)
-
-local function model(parent: Instance, name: string): Model
-	local made = Instance.new("Model")
-	made.Name = name
-	made.Parent = parent
-	return made
-end
+local SET, FOLK = "WorldShallows", "WorldShallowsFolk"
+local SILVER = rgb(196, 214, 222)
+local DULL_RUNE = rgb(96, 84, 64)
+local HERRING = 9
 
 local function surface(x: number, z: number): Vector3
 	return Vector3.new(x, SURFACE, z)
 end
 
--- One of their ships, `long` studs from bow to stern, its keel at `frame` and its bow along the frame's -Z.
-local function ship(parent: Instance, frame: CFrame, long: number, name: string, hidden: boolean)
-	Models.Place(parent, SET, "Ship", frame, long / 24, {
-		Name = name,
-		Transparency = if hidden then 1 else 0,
-		Shadow = true,
-	})
-end
-
 -- What the client moves as a whole hangs on an invisible part: the meshes are exchanged when they are ready
-local function core(parent: Model, frame: CFrame)
-	parent.PrimaryPart = Kit.Box(parent, frame, Vector3.one, WHITE, { Name = "Core", Transparency = 1 })
-end
-
--- A fat fish that the client swims about: its nose along -Z.
-local function fish(parent: Instance, name: string, at: Vector3, turn: number, color: Color3): Model
-	local made = model(parent, name)
-	local frame = CFrame.new(at) * CFrame.Angles(0, turn, 0)
-	core(made, frame)
-	Models.Place(made, "WorldMarks", "Fish", frame, 1.7, { Tint = color, Shadow = true })
+local function core(parent: Instance, name: string, frame: CFrame): Model
+	local made = Instance.new("Model")
+	made.Name = name
+	made.PrimaryPart = Kit.Box(made, frame, Vector3.one, SILVER, { Name = "Core", Transparency = 1 })
+	made.Parent = parent
 	return made
 end
 
--- A post in the water with a striped ball on top
-local function post(parent: Instance, x: number, z: number, above: number)
-	Models.Place(parent, SET, "NetPost", CFrame.new(x, SURFACE + above - 8.2, z), 1, { Shadow = true })
-end
-
--- A rope that sags between two points
-local function rope(parent: Instance, from: Vector3, to: Vector3, sag: number)
-	Models.Place(parent, SET, "Rope", CFrame.lookAt(from, to), Vector3.new(1, sag, (to - from).Magnitude / 10))
+-- A boat with its water line at `frame`, its bow along the frame's -Z
+local function boat(parent: Instance, frame: CFrame, name: string?, hidden: boolean?)
+	for _, piece in { "Boat", "Mast" } do
+		Models.Place(parent, FOLK, piece, frame * CFrame.new(0, -0.9, 0), 1, {
+			Name = name or piece,
+			Transparency = if hidden then 1 else 0,
+			Shadow = true,
+		})
+	end
 end
 
 local Deeds: { [string]: Builder } = {}
 
--- Weeds with a school of fish in them, and a half ring of nets that waits for the fish.
+-- A shoal in the deep, and a half ring of nets at the shore that waits for it.
 Deeds.ShallowsSplash = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local from, to = deed.Steps[1], deed.Steps[3]
-	local weeds, nets = Field.At(from.X, from.Z), Field.At(to.X, to.Z)
-	for index = 1, 6 do
-		local angle = index * 1.05 + dice.Range(-0.2, 0.2)
-		local foot = Field.At(weeds.X + math.cos(angle) * 9, weeds.Z + math.sin(angle) * 9)
-		local tall = SURFACE + dice.Range(9, 15) - foot.Y
-		Models.Place(
-			folder,
-			SET,
-			"Seagrass",
-			CFrame.new(foot) * CFrame.Angles(0, index * 1.3, 0),
-			Vector3.new(1.5, tall / 10, 1.5),
-			{ Name = "Leaves" }
-		)
-	end
-	local away = Vector3.new(nets.X - weeds.X, 0, nets.Z - weeds.Z).Unit
-	local back = math.atan2(away.Z, away.X)
-	for index = 1, 6 do
-		local angle, out = index * 1.05 + 0.5, 13 + index % 3 * 3
-		local home = surface(weeds.X + math.cos(angle) * out, weeds.Z + math.sin(angle) * out) - Vector3.new(0, 0.6, 0)
-		local made = fish(folder, `Fish{index}`, home, angle, FISH[(index - 1) % #FISH + 1])
-		local spread = (index - 3.5) * 5.5
+	local away = Vector3.new(to.X - from.X, 0, to.Z - from.Z).Unit
+	for index = 1, HERRING do
+		local angle, out = index * 2.4, 3 + index * 1.5
+		local home = surface(from.X + math.cos(angle) * out, from.Z + math.sin(angle) * out) - Vector3.new(0, 0.5, 0)
+		local frame = CFrame.new(home) * CFrame.Angles(0, angle, 0)
+		local made = core(folder, `Fish{index}`, frame)
+		Models.Place(made, "WorldHomeFolk", "Fish", frame, dice.Range(0.5, 0.62), { Tint = SILVER })
+		local spread = (index - (HERRING + 1) / 2) * 3
 		made:SetAttribute("From", home)
-		made:SetAttribute("To", surface(nets.X - away.Z * spread, nets.Z + away.X * spread) - Vector3.new(0, 0.6, 0))
+		made:SetAttribute("To", surface(to.X - away.Z * spread, to.Z + away.X * spread) - Vector3.new(0, 0.5, 0))
 	end
-	-- The nets: open to where the fish come from
+	-- The nets: open to where the shoal comes from
+	local back = math.atan2(away.Z, away.X)
 	local before: Vector3? = nil
 	for index = 0, 5 do
-		local angle = back - math.pi / 2 + index * math.pi / 5
-		local x, z = nets.X + math.cos(angle) * 21, nets.Z + math.sin(angle) * 21
-		post(folder, x, z, 8)
-		local top = Vector3.new(x, SURFACE + 7.5, z)
+		local angle = back + (index - 2.5) * 0.56
+		local x, z = to.X + math.cos(angle) * 20, to.Z + math.sin(angle) * 20
+		local top = Vector3.new(x, SURFACE + 4.6, z)
+		Models.Place(folder, SET, "NetPost", CFrame.new(x, SURFACE - 0.6, z), 0.62, { Name = "Pole" })
 		if before then
 			local frame = CFrame.lookAt((top + before) / 2, top) * CFrame.Angles(0, math.pi / 2, 0)
-			Models.Place(folder, SET, "Net", frame, Vector3.new((top - before).Magnitude / 13, 1, 1))
+			Models.Place(folder, SET, "Net", frame, Vector3.new((top - before).Magnitude / 13, 0.75, 1))
 		end
 		before = top
 	end
-	for index = 1, 5 do
-		local angle = back + (index - 3) * 0.42
-		local at =
-			Vector3.new(nets.X + math.cos(angle) * 17, SURFACE + 2.5 + index % 2 * 2.4, nets.Z + math.sin(angle) * 17)
-		local frame = CFrame.new(at) * CFrame.Angles(0, -angle, 0.5 - index % 3 * 0.5)
-		Models.Place(folder, "WorldMarks", "Fish", frame, 1, { Name = "Catch", Tint = SILVER, Transparency = 1 })
+	for index = 1, 6 do
+		local angle = back + (index - 3.5) * 0.4
+		local at = surface(to.X + math.cos(angle) * 18, to.Z + math.sin(angle) * 18)
+		local frame = CFrame.new(at + Vector3.new(0, 0.4 + index % 2 * 1.4, 0))
+			* CFrame.Angles(0, -angle, 0.5 - index % 3 * 0.5)
+		Models.Place(folder, "WorldHomeFolk", "Fish", frame, 0.55, { Name = "Catch", Tint = SILVER, Transparency = 1 })
 	end
 end
 
--- A ship on its side on the sand, and far off two mooring posts where it belongs.
+-- A boat on her side, high on the beach, and her place at the quay between two posts.
 Deeds.ShallowsTow = function(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	local from, to = deed.Steps[1], deed.Steps[2]
-	local sand = Field.At(from.X, from.Z)
-	ship(folder, CFrame.new(sand - Vector3.new(0, 1.2, 0)) * CFrame.Angles(0, 0.7, 0.42), 28, "Wreck", false)
-	-- They wave a flag for help
-	local mast = Field.At(sand.X + 15, sand.Z + 6)
-	Models.Place(folder, SET, "Flag", CFrame.new(mast), 1, { Tint = GOLD, Shadow = true })
+	local sand = Field.Frame(from.X, from.Z, 0.7, 1) * CFrame.new(1.2, 1.5, 0) * CFrame.Angles(0, 0, 0.5)
+	boat(folder, sand, "Wreck")
+	local gear = Field.Frame(from.X + 13, from.Z + 4, 2)
+	Models.Place(folder, FOLK, "Creels", gear, 1)
 
-	local z = to.Z - 20
-	post(folder, to.X - 21, z, 9)
-	post(folder, to.X + 21, z, 9)
-	local left, right = Vector3.new(to.X - 21, SURFACE + 8, z), Vector3.new(to.X + 21, SURFACE + 8, z)
-	rope(folder, left, right, 2)
-	for index = 1, 5 do
-		local share = index / 6
-		local at = left:Lerp(right, share) - Vector3.new(0, 8 * share * (1 - share), 0)
-		-- A bright starfish hangs from the rope for a flag
-		Models.Place(
-			folder,
-			SET,
-			"Starfish",
-			CFrame.new(at - Vector3.new(0, 1.9, 0)) * CFrame.Angles(math.pi / 2, 0, 0),
-			2,
-			{ Name = "Bunting", Transparency = 1, Tint = FISH[(index - 1) % #FISH + 1] }
-		)
+	-- Her place in the harbour
+	local x, z = to.X - 8, to.Z
+	for _, side in { -10, 10 } do
+		Models.Place(folder, SET, "NetPost", CFrame.new(x + 1, SURFACE + 0.6, z + side), 0.6, { Name = "Pole" })
 	end
-	ship(folder, CFrame.new(to.X, SURFACE - 1.6, z) * CFrame.Angles(0, math.pi / 2, 0), 28, "Moored", true)
+	boat(folder, CFrame.new(x, SURFACE, z), "Moored", true)
 end
 
--- Four big shells in a row, each with a pearl under its lid.
-Deeds.ShallowsShells = function(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
+-- Four old stones of which only the heads look out of the sand. "Stone1".. rise (attribute Foot: where they stood once,
+-- Low: how deep they have sunk), and "Rune1".. with them.
+Deeds.ShallowsShells = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	for index, step in deed.Steps do
-		local color = SHELLS[(index - 1) % #SHELLS + 1]
-		local bed = Field.At(step.X, step.Z)
-		local frame = CFrame.new(step.X, math.max(bed.Y, SURFACE - 2.5), step.Z)
-			* CFrame.Angles(0, 0.5 + index * 0.35, 0)
-		Models.Place(folder, SET, "Clam", frame, 1, { Tint = Kit.Shade(color, 0.35), Shadow = true })
-		Kit.Ball(
-			folder,
-			(frame * CFrame.new(0, 6.4, -1)).Position,
-			2.6,
-			PEARL,
-			{ Name = `Pearl{index}`, Transparency = 1 }
-		)
-		-- The lid turns about its back edge
-		local hinge = frame * CFrame.new(0, 4.6, 9.5)
-		local rest = CFrame.new(Models.Data(SET, "ClamLid").At)
-		local lid = Models.Place(folder, SET, "ClamLid", hinge * CFrame.Angles(0.1, 0, 0), 1, {
-			Name = `Lid{index}`,
-			Tint = color,
-			Shadow = true,
-		})
-		lid:SetAttribute("Hinge", hinge)
-		lid:SetAttribute("Rest", rest)
+		local before = deed.Steps[math.max(1, index - 1)]
+		local after = deed.Steps[math.min(#deed.Steps, index + 1)]
+		local way = Vector3.new(after.X - before.X, 0, after.Z - before.Z).Unit
+		-- Beside the way, its runes to whoever comes down from the land
+		local at = Field.At(step.X + way.Z * 14, step.Z - way.X * 14)
+		local foot = CFrame.lookAt(at, at - way) * CFrame.Angles(dice.Range(-0.08, 0.04), 0, dice.Range(-0.08, 0.08))
+		local size = 1.1 + index * 0.12
+		-- In deeper water it has sunk less, or nobody would find it
+		local low = math.clamp(at.Y + 14 * size - math.max(at.Y, SURFACE) - 3.2, 2, 11)
+		for _, name in { "Stone", "Rune" } do
+			local part = Models.Place(folder, SET, `Tide{name}`, foot * CFrame.new(0, -low, 0), size, {
+				Name = `{name}{index}`,
+				Tint = if name == "Rune" then DULL_RUNE else nil,
+				Shadow = name == "Stone",
+			})
+			part:SetAttribute("Foot", foot)
+			part:SetAttribute("Low", low)
+		end
 	end
 end
 
--- A striped ring on the last sand, buoys with lamps that are out, and three boats that are lost at sea.
+-- The cold fire ring beside the place to stand, and three boats that wait out at sea.
 Deeds.ShallowsBeacon = function(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	local step = deed.Steps[1]
-	local spot = Field.At(step.X, step.Z)
-	Models.Place(folder, SET, "Ring", Field.Frame(spot.X, spot.Z, 0), 1)
-	Kit.Disc(
-		folder,
-		CFrame.new(spot + Vector3.new(0, 0.7, 0)),
-		21,
-		0.4,
-		GOLD,
-		{ Name = "Glow", Transparency = 1, Material = Enum.Material.Neon }
-	)
-	for index = 1, 8 do
-		local angle = index * math.pi / 4
-		local at = Field.At(spot.X + math.cos(angle) * 22, spot.Z + math.sin(angle) * 22)
-		Models.Place(
-			folder,
-			SET,
-			"Float",
-			CFrame.new(at + Vector3.new(0, 1.6, 0)) * CFrame.Angles(0.3, index, 0.2),
-			2.8,
-			{ Tint = if index % 2 == 0 then RED else WHITE, Shadow = true }
-		)
-	end
+	local ring = Field.Frame(step.X + 20, step.Z - 12, 0.4, 0.7)
+	Models.Place(folder, SET, "FireRing", ring, 1, { Shadow = true })
+	local fire =
+		Models.Place(folder, SET, "Fire_glow", ring * CFrame.new(0, 1.2, 0), 1.5, { Name = "Fire", Transparency = 1 })
+	local light = Instance.new("PointLight")
+	light.Color = rgb(255, 176, 92)
+	light.Range = 50
+	light.Brightness = 0
+	light.Parent = fire
 	for index = 1, 3 do
-		local angle = math.pi / 2 + (index - 2) * 0.75
+		local angle = math.pi / 2 + (index - 2) * 0.7
 		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
-		local buoy = surface(spot.X + out.X * 62, spot.Z + out.Z * 62)
-		Models.Place(folder, SET, "Float", CFrame.new(buoy), 3.6, { Tint = RED, Shadow = true })
-		Kit.Ball(folder, buoy + Vector3.new(0, 6.6, 0), 1.7, rgb(176, 172, 158), { Name = `Lamp{index}` })
-
-		local sea = surface(spot.X + out.X * 150 + (index - 2) * 25, spot.Z + out.Z * 135)
-		local boat = model(folder, `Boat{index}`)
-		local frame = CFrame.lookAt(sea, surface(spot.X, spot.Z)) * CFrame.Angles(0, 1.3 * (index - 2) + 0.6, 0)
-		core(boat, frame)
-		Models.Place(boat, SET, "Ship", frame * CFrame.new(0, -1.6, 0), 16 / 24, { Tint = FISH[index], Shadow = true })
-		boat:SetAttribute("Out", frame)
-		boat:SetAttribute("In", surface(spot.X + out.X * 34, spot.Z + out.Z * 34))
+		local far, near = surface(step.X, step.Z) + out * (120 + index * 9), surface(step.X, step.Z) + out * 62
+		local frame = CFrame.lookAt(far, near) * CFrame.Angles(0, 1.1 * (index - 2) + 0.6, 0)
+		local made = core(folder, `Boat{index}`, frame)
+		boat(made, frame)
+		made:SetAttribute("Out", frame)
+		made:SetAttribute("In", near)
 	end
 end
 

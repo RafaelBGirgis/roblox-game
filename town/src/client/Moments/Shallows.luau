@@ -1,231 +1,165 @@
 --!strict
--- The Old Whale of the Coral Shallows: a whale as long as two golems are tall swims slow rounds in the deep water
--- east of Low Tide. It blows, waves a flipper at a golem that comes near, and every half minute it dives and lifts
--- its tail high out of the sea. On its back it carries a tiny village of its own, lantern and all: it is one of us.
--- Stiff models (body, village, tail, two flippers), a spout and a ring of foam; where it is follows from `share` alone,
--- so everybody sees the same whale. OVERWORLD.md, "Moments".
+-- The Silver Tide of the Coral Shallows: the Wader stirs in his sleep. Rings run over the water from where his hand rests,
+-- herring rise and leap round it in long silver bows, and mist stands on the sea before him. Each breath takes half a
+-- minute; where everything is follows from `share` alone, so everybody sees the same.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MomentConfig = require(ReplicatedStorage.Shared.Config.MomentConfig)
-
 local Models = require(ReplicatedStorage.Shared.Models)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
-local SET = "WorldShallowsFolk" -- art/world/shallowsfolk.py
-
-local rgb = Color3.fromRGB
-local WHITE, GLOW = rgb(255, 255, 255), rgb(255, 216, 120)
-
-local MIDDLE = Vector3.new(1235, 0, 2950) -- of its round: the sea is 38 studs deep all about
-local ROUND = 150 -- studs from the middle
-local SPEED = 13 -- studs a second
-local WATER = -6
-local FLOAT = 2 -- the body's middle above the water when it cruises: eyes and smile show
-local CYCLE = 30 -- seconds: cruise, blow, cruise, dive with the tail up
-local BLOW_AT, BLOW_LONG = 6, 4
-local DIVE_AT, DIVE_LONG = 17, 11
-local SLAP_AT = DIVE_AT + 7.6 -- the tail comes down
-local GREET = 420 -- studs: nearer golems are waved at
-local TAIL_AT = CFrame.new(0, 0, 44)
-local SPOUT_AT = CFrame.new(0, 16, -19)
-local VILLAGE_AT = CFrame.new(0, 16.6, 1)
+local LEVEL = WorldConfig.WaterLevel
+-- The hand of World/Places/ShallowsWader on the water
+local HAND = CFrame.new(1122, LEVEL, 2802) * CFrame.Angles(0, -math.rad(152), 0) * Vector3.new(73, 0, -118)
+local HERRING = 26
+local RINGS = 3
+local BREATH = 30 -- seconds
+local SILVER = Color3.fromRGB(206, 222, 230)
+local RUNE = Color3.fromRGB(127, 230, 242)
+local FOAM = Color3.fromRGB(226, 244, 246)
 local UPRIGHT = CFrame.Angles(0, 0, math.pi / 2) -- a cylinder's axis is X
 
-local whale: { Body: BasePart, Village: BasePart, Tail: BasePart, Left: BasePart, Right: BasePart }? = nil
-local column: BasePart? = nil
-local puffs: { BasePart } = {}
-local foam: Part? = nil
-local spray: ParticleEmitter? = nil
-local splash: ParticleEmitter? = nil
-local wake: ParticleEmitter? = nil
+local fishes: { BasePart } = {}
+local rings: { Part } = {}
+local shine: PointLight? = nil
+local mist: ParticleEmitter? = nil
+local drops: ParticleEmitter? = nil
 local sound: ((key: string, at: Vector3) -> ())? = nil
-local blown, slapped, sung = -1, -1, -1 -- the cycle in which each was last heard
-
-local function water(folder: Folder, name: string): BasePart
-	return Models.Place(folder, SET, name, CFrame.new(MIDDLE), 1, { Transparency = 1 })
-end
-
-local function emitter(
-	part: BasePart,
-	name: string,
-	rate: number,
-	speed: NumberRange,
-	life: NumberRange
-): ParticleEmitter
-	local made = Instance.new("ParticleEmitter")
-	made.Name = name
-	made.Enabled = false
-	made.Rate = rate
-	made.Speed = speed
-	made.Lifetime = life
-	made.SpreadAngle = Vector2.new(16, 16)
-	made.Acceleration = Vector3.new(0, -40, 0)
-	made.EmissionDirection = Enum.NormalId.Top
-	made.Color = ColorSequence.new(WHITE, WHITE)
-	made.LightEmission = 0.3
-	made.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 6) })
-	made.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
-	made.Parent = part
-	return made
-end
+local breathed, leapt = -1, -1 -- the breath and the leap that were heard last
 
 local function smooth(share: number): number
 	local x = math.clamp(share, 0, 1)
 	return x * x * (3 - 2 * x)
 end
 
--- 0 outside from..to, 1 between the two eased ends of `edge` seconds
-local function window(now: number, from: number, to: number, edge: number): number
-	return smooth((now - from) / edge) * smooth((to - now) / edge)
+local function plain(name: string, size: Vector3, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Material = Enum.Material.SmoothPlastic
+	part.Color = color
+	part.Size = size
+	part.Transparency = 1
+	part.CFrame = CFrame.new(HAND)
+	return part
+end
+
+local function emitter(parent: BasePart, name: string, from: number, to: number, clear: number): ParticleEmitter
+	local made = Instance.new("ParticleEmitter")
+	made.Name = name
+	made.Enabled = false
+	made.EmissionDirection = Enum.NormalId.Top
+	made.Color = ColorSequence.new(FOAM)
+	made.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, from), NumberSequenceKeypoint.new(1, to) })
+	made.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.25, clear),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	made.Parent = parent
+	return made
 end
 
 local function Start(folder: Folder, play: (key: string, at: Vector3) -> ())
-	puffs = {}
-	blown, slapped, sung = -1, -1, -1
+	fishes, rings = {}, {}
+	breathed, leapt = -1, -1
 	sound = play
-	local there = CFrame.new(MIDDLE - Vector3.new(0, 60, 0))
-	local made = {
-		Body = Models.Place(folder, SET, "WhaleBody", there),
-		Village = Models.Place(folder, SET, "WhaleVillage", there),
-		Tail = Models.Place(folder, SET, "WhaleTail", there),
-		Left = Models.Place(folder, SET, "WhaleFin", there),
-		Right = Models.Place(folder, SET, "WhaleFin", there),
-	}
-	whale = made
-	local light = Instance.new("PointLight")
-	light.Color = GLOW
-	light.Range = 40
-	light.Brightness = 1.2
-	light.Shadows = false
-	light.Parent = made.Village:FindFirstChild("Glow") or made.Village
-	local spout = water(folder, "Puff")
-	column = spout
-	for _ = 1, 3 do
-		table.insert(puffs, water(folder, "Puff"))
+	for index = 1, HERRING do
+		local fish = Models.Place(folder, "WorldHomeFolk", "Fish", CFrame.new(HAND - Vector3.new(0, 8, 0)), 0.8, {
+			Name = "Herring",
+			Tint = SILVER,
+		})
+		fishes[index] = fish
 	end
-	-- The foam is a flat round of water
-	local ring = Instance.new("Part")
-	ring.Shape = Enum.PartType.Cylinder
-	ring.Anchored = true
-	ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = false, false, false, false
-	ring.Material = Enum.Material.SmoothPlastic
-	ring.Color = WHITE
-	ring.Size = Vector3.new(0.4, 58, 58)
-	ring.CFrame = CFrame.new(MIDDLE)
-	ring.Transparency = 1
-	ring.Parent = folder
-	foam = ring
-	spray = emitter(spout, "Spray", 60, NumberRange.new(50, 70), NumberRange.new(1.2, 2))
-	splash = emitter(made.Tail, "Splash", 80, NumberRange.new(30, 55), NumberRange.new(1, 1.8))
-	wake = emitter(ring, "Wake", 14, NumberRange.new(4, 9), NumberRange.new(1.5, 2.5));
-	(wake :: ParticleEmitter).SpreadAngle = Vector2.new(80, 80)
+	for index = 1, RINGS do
+		local ring = plain("Ring", Vector3.new(0.15, 10, 10), FOAM)
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Parent = folder
+		rings[index] = ring
+	end
+	local sea = plain("Sea", Vector3.new(130, 1, 130), FOAM)
+	sea.CFrame = CFrame.new(HAND)
+	sea.Parent = folder
+	local fog = emitter(sea, "Mist", 14, 34, 0.86)
+	fog.Rate = 5
+	fog.Lifetime = NumberRange.new(9, 14)
+	fog.Speed = NumberRange.new(0.4, 1.2)
+	fog.SpreadAngle = Vector2.new(80, 80)
+	mist = fog
+	local splash = emitter(sea, "Drops", 0.8, 2.2, 0.35)
+	splash.Rate = 40
+	splash.Lifetime = NumberRange.new(0.6, 1.1)
+	splash.Speed = NumberRange.new(8, 16)
+	splash.Acceleration = Vector3.new(0, -34, 0)
+	drops = splash
+	local light = Instance.new("PointLight")
+	light.Color = RUNE
+	light.Range = 60
+	light.Brightness = 0
+	light.Shadows = false
+	light.Parent = sea
+	shine = light
 end
 
-local function Step(_folder: Folder, share: number, _clock: number, golem: Vector3)
-	local spout, ring, it = column, foam, whale
-	if spout == nil or ring == nil or it == nil then
-		return
-	end
+local function Step(_folder: Folder, share: number, _clock: number, _golem: Vector3)
 	local long = MomentConfig.Long
 	local now = math.clamp(share, 0, 1) * long
-	local cycle, phase = math.floor(now / CYCLE), now % CYCLE
-	-- It comes up from the deep at the start and goes down again at the end
-	local here = smooth(now / 7) * smooth((long - now) / 9)
-	local dive = window(phase, DIVE_AT, DIVE_AT + DIVE_LONG, 3.5)
-	local angle = now * SPEED / ROUND + 0.6
-	local at = MIDDLE + Vector3.new(math.cos(angle), 0, math.sin(angle)) * ROUND
-	local ahead = Vector3.new(-math.sin(angle), 0, math.cos(angle))
-	local height = WATER + FLOAT + math.sin(now * 0.7) * 1.6 - dive * 13 - (1 - here) * 44
-	local pitch = math.sin(now * 0.7 + 1.2) * 0.04 - dive * 0.46 + (1 - smooth((long - now) / 9)) * -0.5
-	local roll = math.sin(now * 0.45) * 0.05
-	local frame = CFrame.lookAt(at + Vector3.new(0, height, 0), at + Vector3.new(0, height, 0) + ahead)
-		* CFrame.Angles(pitch, 0, roll)
-	Models.Move(it.Body, frame)
-	Models.Move(it.Village, frame * VILLAGE_AT)
+	-- It comes and it goes again
+	local here = smooth(now / 12) * smooth((long - now) / 14)
+	local breath, phase = math.floor(now / BREATH), now % BREATH
+	local swell = 0.5 - 0.5 * math.cos(phase / BREATH * math.pi * 2)
 
-	-- The tail beats slowly; in a dive it is lifted high, held, and brought down with a slap
-	local lift = window(phase, DIVE_AT + 2, SLAP_AT + 0.6, 2.2)
-	local beat = math.sin(now * 1.5) * 0.2 * (1 - lift)
-	local tailFrame = frame * TAIL_AT * CFrame.Angles(beat - lift * 0.75, 0, 0)
-	Models.Move(it.Tail, tailFrame)
-
-	-- Flippers row gently; the one on the golem's side waves when the golem is near
-	local toGolem = frame:PointToObjectSpace(golem)
-	local near = if (golem - at).Magnitude < GREET and dive < 0.2 then 1 else 0
-	for side = -1, 1, 2 do
-		local wave = if toGolem.X * side > 0 then near * (0.95 + math.sin(now * 3.2) * 0.4) else 0
-		local row = 0.18 + math.sin(now * 1.1 + side) * 0.14
-		local shoulder = frame * CFrame.new(side * 14, -4, -17) * CFrame.Angles(0, side * -0.35, side * (wave - row))
-		-- The flipper was modelled for the right side; rolled over it is the left one
-		if side < 0 then
-			Models.Move(it.Left, shoulder * CFrame.Angles(0, 0, math.pi))
-		else
-			Models.Move(it.Right, shoulder)
-		end
+	for index, ring in rings do
+		local along = (now / 14 + index / RINGS) % 1
+		local wide = 24 + along * 190
+		ring.Size = Vector3.new(0.15, wide, wide)
+		ring.CFrame = CFrame.new(HAND + Vector3.new(0, 0.1 + index * 0.05, 0)) * UPRIGHT
+		ring.Transparency = 1 - here * 0.16 * (1 - along) * smooth(along * 6)
 	end
 
-	-- The blow: a white column that shoots up and three puffs that drift off it
-	local blow = if here > 0.9 then phase - BLOW_AT else -1
-	local base = frame * SPOUT_AT
-	local blowing = blow >= 0 and blow < BLOW_LONG
-	if blowing then
-		local rise = smooth(blow / 0.5)
-		local fade = smooth((blow - 1.4) / (BLOW_LONG - 1.4))
-		local high = 6 + rise * 40
-		spout.Size = Vector3.new(4 + rise * 3.5, high, 4 + rise * 3.5)
-		spout.CFrame = CFrame.new(base.Position + Vector3.new(0, high / 2, 0))
-		spout.Transparency = 0.25 + fade * 0.75
-		for index, puff in puffs do
-			local out = CFrame.Angles(0, index * 2.1 + cycle, 0) * Vector3.new(4 + blow * 3.5, 0, 0)
-			puff.Size = Vector3.one * (7 + rise * 5 + blow * 2 - index)
-			puff.CFrame = CFrame.new(base.Position + Vector3.new(0, high - 2 + index * 1.5 + blow * 2, 0) + out)
-			puff.Transparency = 0.3 + fade * 0.7
-		end
-	else
-		spout.Transparency = 1
-		spout.CFrame = base
-		for _, puff in puffs do
-			puff.Transparency = 1
-		end
-	end
-	if spray then
-		spray.Enabled = blowing and blow < 1.6
+	-- Three shoals in one round, each fish leaping when the wave of the leap comes to it
+	for index, fish in fishes do
+		local shoal = index % 3
+		local own = (index * 0.618) % 1
+		local radius = 30 + shoal * 13 + own * 7
+		local turn = now * 11 / radius + shoal * 2.1 + own * 1.2
+		local beat = (now * 0.42 - own * 0.8 + shoal * 0.33) % 1
+		local leap = if beat < 0.42 then beat / 0.42 else -1
+		local high = if leap >= 0 then math.sin(leap * math.pi) * (4 + own * 4 + swell * 3) * here else 0
+		local pitch = if leap >= 0 then math.cos(leap * math.pi) * 0.9 else 0
+		local at = HAND + Vector3.new(math.cos(turn) * radius, high - 1.2 - (1 - here) * 7, math.sin(turn) * radius)
+		local ahead = Vector3.new(-math.sin(turn), 0, math.cos(turn))
+		Models.Move(fish, CFrame.lookAt(at, at + ahead) * CFrame.Angles(pitch, 0, 0))
 	end
 
-	-- Foam on the water where it breaks the surface, and the splash of the tail
-	local slap = phase - SLAP_AT
-	ring.CFrame = CFrame.new(at.X, WATER + 0.3, at.Z) * UPRIGHT
-	ring.Size = Vector3.new(0.4, 58 + math.sin(now * 2) * 4, 58 + math.sin(now * 2) * 4)
-	ring.Transparency = 1 - here * (0.3 - dive * 0.12)
-	if wake then
-		wake.Enabled = here > 0.5
+	if shine then
+		shine.Brightness = here * (0.4 + swell * 1.2)
 	end
-	if splash then
-		splash.Enabled = here > 0.9 and slap >= 0 and slap < 0.9
+	if mist then
+		mist.Enabled = here > 0.3
+	end
+	if drops then
+		drops.Enabled = here > 0.5
 	end
 
-	-- Each sound once a cycle, at the place of the whale
 	local play = sound
-	if play and here > 0.9 then
-		if blowing and blown ~= cycle then
-			blown = cycle
-			play("LifeGust", base.Position)
-			play("LifeSplash", base.Position)
+	if play and here > 0.5 then
+		if breathed ~= breath and phase > 4 then
+			breathed = breath
+			play("LifeRumble", HAND)
 		end
-		if slap >= 0 and slap < 1 and slapped ~= cycle then
-			slapped = cycle
-			play("LifeSplash", tailFrame.Position)
-			play("LifeRumble", tailFrame.Position)
-		end
-		if phase > 12 and phase < 13 and sung ~= cycle then
-			sung = cycle
-			play("LifeOwl", at) -- its low, slow song
+		local count = math.floor(now / 3.5)
+		if leapt ~= count then
+			leapt = count
+			play(if count % 3 == 0 then "LifeSplash" else "LifePlop", HAND)
 		end
 	end
 end
 
 local function Stop(_folder: Folder)
-	whale, puffs = nil, {}
-	column, foam, spray, splash, wake, sound = nil, nil, nil, nil, nil, nil
+	fishes, rings = {}, {}
+	shine, mist, drops, sound = nil, nil, nil, nil
 end
 
 return { Start = Start, Step = Step, Stop = Stop }

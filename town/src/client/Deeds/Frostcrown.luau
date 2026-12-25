@@ -1,7 +1,7 @@
 --!strict
--- What the one who does a deed on the Frostcrown sees change, on their screen only: fires that catch, snow that slides
--- off the gems, a hut that thaws, a snow golem that grows. The parts are built by server/World/Deeds/Frostcrown; far
--- ones may be missing, so everything here asks first.
+-- What the one who does a deed on the Frostcrown sees change, on their screen only: watch fires that catch, snow that
+-- slides from the shafts, a road house that thaws, a cairn that grows. The parts are built by
+-- server/World/Deeds/Frostcrown; far ones may be missing, so everything here asks first.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Models = require(ReplicatedStorage:WaitForChild("Shared").Models)
@@ -10,6 +10,7 @@ local rgb = Color3.fromRGB
 local FIRE = rgb(255, 150, 60)
 local WARM = rgb(255, 214, 128)
 local COLD = rgb(112, 118, 140)
+local RUNE, DULL_RUNE = rgb(127, 230, 242), rgb(92, 82, 70)
 
 type Show = (folder: Folder, step: number, share: number, done: boolean) -> ()
 
@@ -66,19 +67,15 @@ function shows.FrostcrownBeacons(folder: Folder, step: number, share: number, do
 	end
 end
 
--- Snow slides down and off with every stomp; the gems under it shine when it is gone.
+-- Snow slides down and away from the shaft with every stomp; what the frost loosened lies behind it.
 function shows.FrostcrownShake(folder: Folder, step: number, share: number, done: boolean)
 	for number = 1, 2 do
 		local off = if done or step > number then 1 elseif step == number then share else 0
 		each(folder, `Snow{number}`, function(part)
 			local frame, size = builtAs(part)
-			part.CFrame = frame * CFrame.new(off * 7, -off * size.Y * 0.55, off * 5)
-			part.Size = Vector3.new(size.X * (1 + off * 0.25), size.Y * (1 - off * 0.8), size.Z * (1 + off * 0.25))
+			part.CFrame = frame * CFrame.new(0, -off * size.Y * 0.5, -off * 9)
+			part.Size = Vector3.new(size.X * (1 + off * 0.2), size.Y * (1 - off * 0.8), size.Z * (1 + off * 0.25))
 			part.Transparency = if off >= 1 then 1 else 0
-		end)
-		each(folder, `Gem{number}`, function(part)
-			part.Material = if off >= 1 then Enum.Material.Neon else Enum.Material.Glass
-			part.Transparency = if off >= 1 then 0 else 0.15
 		end)
 	end
 end
@@ -110,17 +107,20 @@ function shows.FrostcrownEmber(folder: Folder, step: number, share: number, done
 	end
 end
 
--- The snow golem grows from the feet up while the model sits: legs, belly and arms, head, then scarf, hat and nose.
+-- The cairn is laid course on course while the golem sits; when it stands, its rune wakes.
 function shows.FrostcrownSnowman(folder: Folder, step: number, share: number, done: boolean)
-	local grown = if done then 4 elseif step == 1 then share * 4 else 0
-	for _, child in folder:GetChildren() do
-		local order = tonumber(string.match(child.Name, "^Snowman(%d)"))
-		if order and child:IsA("BasePart") then
-			local _, size = builtAs(child)
-			local much = math.clamp(grown - (order - 1), 0, 1)
-			child.Transparency = if much > 0 then 0 else 1
-			child.Size = size * math.max(0.05, much)
-		end
+	local laid = if done then 4 elseif step == 1 then share * 3.99 else 0
+	for order = 1, 4 do
+		each(folder, `Cairn{order}`, function(part)
+			local frame = builtAs(part)
+			local much = math.clamp(laid - (order - 1), 0, 1)
+			part.Transparency = if much > 0 then 0 else 1
+			part.CFrame = frame * CFrame.new(0, (1 - much) * (1 - much) * -3, 0)
+			if order == 4 then
+				part.Color = if done then RUNE else DULL_RUNE
+				part.Material = if done then Enum.Material.Neon else Enum.Material.SmoothPlastic
+			end
+		end)
 	end
 end
 

@@ -1,28 +1,21 @@
 --!strict
--- Small life of the Windy Downs: sheep that flock away from a golem, hares, larks, lost kites and thistledown.
--- It also turns the sails of the mills (models named "Sails", see World/Places/DownsThings), each player's own copy.
+-- Small life of the Windy Downs: sheep that graze in flocks and make way for a golem, and larks that sing in the wind.
+-- It also moves what the wind moves, each player's own copy: the sails of the mills (parts named "Sails"), the wheat
+-- (parts named "Wheat", see World/Places/DownsThings), and the breath of the sleeper, pale streaks from his mouth.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Config = ReplicatedStorage.Shared.Config
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local LifeConfig = require(Config.LifeConfig)
 local Models = require(ReplicatedStorage.Shared.Models)
-local WeatherConfig = require(Config.WeatherConfig)
 
-local SET = "WorldDownsFolk" -- art/world/downsfolk.py
-local HOME = "WorldHomeFolk"
+local SET, HOME = "WorldDownsFolk", "WorldHomeFolk" -- art/world/downsfolk.py, homefolk.py
 
 local rgb = Color3.fromRGB
-local WIND = WeatherConfig.WindWay.Unit
-local ACROSS = Vector3.new(-WIND.Z, 0, WIND.X)
-local WOOL = { rgb(255, 255, 255), rgb(255, 246, 226), rgb(255, 255, 255), rgb(236, 214, 190) }
-local FUR = { rgb(255, 255, 255), rgb(255, 232, 210), rgb(238, 226, 220) }
-local KITES = { rgb(236, 88, 82), rgb(72, 158, 214), rgb(255, 196, 64), rgb(168, 118, 214) }
-
-local SHEEP_SEES, SHEEP_RUNS, SHEEP_SPEED = 80, 46, 30
-local HARE_SEES, HARE_RUNS, HARE_SPEED = 62, 70, 64
-local MILL_TURN = 0.5 -- radians a second, the giant one; small ones are quicker
-local MILL_LOOK = 3 -- seconds between two looks for sails
+local BREATH = Vector3.new(-0.27, 0, 0.963).Unit -- where his breath goes to
+local ACROSS = Vector3.new(-BREATH.Z, 0, BREATH.X)
+local WOOL = { rgb(255, 255, 255), rgb(255, 246, 226), rgb(244, 236, 222) }
 
 local built = 0
 
@@ -43,100 +36,182 @@ local function body(name: string): Model
 	return model
 end
 
-local function onGround(x: number, z: number): Vector3
-	return Vector3.new(x, Land.StandAt(x, z), z)
-end
-
 local function flat(vector: Vector3): Vector3
 	return Vector3.new(vector.X, 0, vector.Z)
 end
 
--- Sails: found again every few seconds (far mills come and go), turned once a frame, whichever creature is moved first.
-local sails: { Model } = {}
-local rests: { [Model]: CFrame? } = {}
-local speeds: { [Model]: number } = {}
-local looked, turned = -math.huge, 0
-local function turnSails()
-	local now = os.clock()
-	if now - turned < 1 / 70 then
-		return
-	end
-	turned = now
-	if now - looked > MILL_LOOK then
-		looked = now
-		table.clear(sails)
-		local island = workspace:FindFirstChild("Island")
-		local region = island and island:FindFirstChild("Downs")
-		if region then
-			for _, item in region:GetDescendants() do
-				if item:IsA("Model") and item.Name == "Sails" and item.PrimaryPart then
-					table.insert(sails, item)
-					if rests[item] == nil then
-						rests[item] = item:GetPivot()
-						-- Small sails spin faster than a giant's
-						speeds[item] = MILL_TURN * math.clamp(60 / item:GetExtentsSize().Y, 1, 4)
-					end
-				end
-			end
+-- ---------------------------------------------------------------- what the wind moves
+
+local MIDDLE = Vector3.new(-1330, 40, 1400)
+local AWAY = 900 -- studs from MIDDLE: beyond it nothing here moves
+local LOOK = 3 -- seconds between two looks for sails and wheat, which come and go with the distance
+local TURN = 0.55 -- radians a second of the sails
+local WAVES_NEAR = 240 -- studs from the camera in which the wheat waves
+local WAVE_LONG, WAVE_SPEED = 62, 24 -- studs from one gust to the next, studs a second
+local MOUTH = Vector3.new(-1306, 100, 1328)
+local STREAKS = 6
+local STREAK_TIME = 11 -- seconds of one breath
+local STREAK_WAY = 230
+
+type Rest = { Foot: CFrame, Off: CFrame }
+local sails: { [BasePart]: Rest } = {}
+local wheat: { [BasePart]: CFrame } = {}
+local streaks: { BasePart } = {}
+local breath: Folder? = nil
+local looked = -math.huge
+
+local function lookFor(root: Instance?)
+	for _, item in if root then root:GetDescendants() else {} do
+		if not item:IsA("BasePart") then
+			continue
 		end
-		for model in rests do
-			if model.Parent == nil then
-				rests[model] = nil
-				speeds[model] = nil
-			end
+		if item.Name == "Wheat" and wheat[item] == nil then
+			wheat[item] = item.CFrame
+		elseif item.Name == "Sails" and sails[item] == nil then
+			-- The sails turn about their hub, which is not the middle of the part
+			local data = Models.Data("WorldDowns", "MillSails")
+			local off = CFrame.new(data.At * (item.Size.Y / data.Size.Y))
+			sails[item] = { Foot = item.CFrame * off:Inverse(), Off = off }
 		end
-	end
-	for _, model in sails do
-		local rest = rests[model]
-		if rest and model.Parent then
-			model:PivotTo(rest * CFrame.Angles(0, 0, (now * (speeds[model] or MILL_TURN)) % (2 * math.pi)))
-		end
-	end
-end
-local function withSails(move: (LifeConfig.State, number, Vector3) -> CFrame)
-	return function(state: LifeConfig.State, dt: number, golem: Vector3): CFrame
-		pcall(turnSails) -- never in the way of the creature
-		return move(state, dt, golem)
 	end
 end
 
--- Walks on the ground: `Offset` from home is kept in Memory, and comes back when nothing frightens it.
-local function flee(
-	state: LifeConfig.State,
-	dt: number,
-	golem: Vector3,
-	sees: number,
-	runs: number,
-	speed: number,
-	lean: number -- 0..1: which side of "straight away" it takes
-): (Vector3, Vector3, boolean)
-	local memory = state.Memory
-	local offset: Vector3 = memory.Offset or Vector3.zero
-	local facing: Vector3 = memory.Facing or Vector3.new(math.cos(state.Seed * 40), 0, math.sin(state.Seed * 40))
-	local here = state.Home + offset
-	local from = flat(here - golem)
-	local scared = from.Magnitude < sees
-	local step = Vector3.zero
-	if scared and from.Magnitude > 0.01 then
-		-- Away from the golem, a little to its own side so that a flock opens like a curtain
-		local side = Vector3.new(-from.Z, 0, from.X).Unit * (lean - 0.5) * 0.9
-		step = (from.Unit + side).Unit * speed * dt
-		memory.Calm = state.Clock + 2 + state.Seed * 3
-	elseif state.Clock > (memory.Calm or 0) and offset.Magnitude > 1 then
-		step = -offset.Unit * math.min(speed * 0.25 * dt, offset.Magnitude)
-	end
-	if step.Magnitude > 0 then
-		offset += step
-		if offset.Magnitude > runs then
-			offset = offset.Unit * runs
-		end
-		facing = facing:Lerp(step.Unit, math.min(1, dt * 8))
-		if facing.Magnitude < 0.01 then
-			facing = step.Unit
+local function look()
+	for part in sails do
+		if part.Parent == nil then
+			sails[part] = nil
 		end
 	end
-	memory.Offset, memory.Facing = offset, facing.Unit
-	return state.Home + offset, facing.Unit, step.Magnitude > 0
+	for part in wheat do
+		if part.Parent == nil then
+			wheat[part] = nil
+		end
+	end
+	local island = workspace:FindFirstChild("Island")
+	if island then
+		lookFor(island:FindFirstChild("Downs"))
+		lookFor(island:FindFirstChild("Gathers"))
+		local deeds = island:FindFirstChild("Deeds")
+		lookFor(deeds and deeds:FindFirstChild("DownsKite"))
+	end
+end
+
+-- Leans with the breath when a gust runs through, about the edge of the piece that lies on the ground
+local function waved(rest: CFrame, clock: number): CFrame
+	local at = rest.Position
+	local phase = (at:Dot(BREATH) - clock * WAVE_SPEED) / WAVE_LONG * 2 * math.pi + at:Dot(ACROSS) * 0.012
+	local gust = math.max(0, math.sin(phase)) ^ 2
+	local lean = gust * 0.05 + math.sin(clock * 2.6 + at.X * 0.3) * 0.008
+	return CFrame.new(at + BREATH * gust * 0.5) * CFrame.fromAxisAngle(-ACROSS, -lean) * rest.Rotation
+end
+
+local function blow(clock: number)
+	local folder = breath
+	if folder == nil or folder.Parent == nil then
+		local new = Instance.new("Folder")
+		new.Name = "DownsBreath"
+		new.Parent = workspace
+		breath = new
+		table.clear(streaks)
+		for index = 1, STREAKS do
+			streaks[index] = Models.Place(new, SET, "BreathStreak", CFrame.new(MOUTH), 0.9 + index % 3 * 0.3, {
+				Name = "Streak",
+				Transparency = 1,
+			})
+		end
+	end
+	-- He breathes out for half of the time; the streaks sink from his lips over the roofs of the village
+	for index, part in streaks do
+		local own = (clock / STREAK_TIME - index * 0.075) % 1 / 0.6
+		if own >= 1 then
+			part.Transparency = 1
+			continue
+		end
+		local far = STREAK_WAY * (1 - (1 - own) ^ 1.6)
+		local side = ((index * 0.618) % 1 - 0.5) * (8 + far * 0.4)
+		local drop = 48 * (1 - math.exp(-far / 110))
+		local at = MOUTH + BREATH * far + ACROSS * side - Vector3.new(0, drop + index % 3 * 3, 0)
+		local ahead = BREATH
+			+ ACROSS * ((index * 0.618) % 1 - 0.5) * 0.4
+			- Vector3.new(0, 0.44 * math.exp(-far / 110), 0)
+		Models.Move(part, CFrame.lookAt(at, at + ahead))
+		part.Transparency = 1 - 0.42 * math.sin(math.pi * own)
+	end
+end
+
+local function windStep()
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return
+	end
+	local eye = camera.CFrame.Position
+	if (eye - MIDDLE).Magnitude > AWAY then
+		if breath then
+			breath:Destroy()
+			breath = nil
+		end
+		return
+	end
+	local clock = os.clock()
+	if clock - looked > LOOK then
+		looked = clock
+		look()
+	end
+	local parts: { BasePart }, frames: { CFrame } = {}, {}
+	for part, rest in sails do
+		local angle = (clock * TURN + rest.Foot.X * 0.1) % (2 * math.pi)
+		table.insert(parts, part)
+		table.insert(frames, rest.Foot * CFrame.Angles(0, 0, angle) * rest.Off)
+	end
+	for part, rest in wheat do
+		if (rest.Position - eye).Magnitude < WAVES_NEAR then
+			table.insert(parts, part)
+			table.insert(frames, waved(rest, clock))
+		end
+	end
+	if #parts > 0 then
+		workspace:BulkMoveTo(parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+	blow(clock)
+end
+
+if RunService.IsClient and RunService:IsClient() and RunService.Heartbeat then
+	RunService.Heartbeat:Connect(windStep)
+end
+
+-- ---------------------------------------------------------------- creatures
+
+local SEES, RUNS, SPEED = 60, 40, 24
+local FLOCK = 120 -- studs between two flocks
+-- Where they rather graze: the pastures of World/Regions/Downs and the fold
+local PASTURES = {
+	Vector3.new(-1640, 0, 1430),
+	Vector3.new(-1010, 0, 1510),
+	Vector3.new(-1250, 0, 990),
+	Vector3.new(-1215, 0, 1350),
+}
+-- No sheep on the sleeper, in the village or before Larkmoor: { x, z, radius }
+local NOT_HERE = { { -1378, 1290, 175 }, { -1398, 1398, 66 }, { -1304, 1725, 75 }, { -1330, 1400, 24 } }
+
+local function isPasture(at: Vector3): boolean
+	for _, spot in NOT_HERE do
+		if flat(at - Vector3.new(spot[1], 0, spot[2])).Magnitude < spot[3] then
+			return false
+		end
+	end
+	return true
+end
+
+-- The sheep whose homes lie near each other graze together
+local function grazing(home: Vector3): Vector3
+	local middle = Vector3.new(math.round(home.X / FLOCK) * FLOCK, 0, math.round(home.Z / FLOCK) * FLOCK)
+	for _, pasture in PASTURES do
+		if flat(home - pasture).Magnitude < FLOCK then
+			middle = pasture
+		end
+	end
+	local at = middle + flat(home - middle) * 0.28
+	return if isPasture(at) then at else flat(home)
 end
 
 local Sheep: LifeConfig.Kind = {
@@ -147,83 +222,45 @@ local Sheep: LifeConfig.Kind = {
 	Where = "Ground",
 	Build = function(): Model
 		local model = body("Sheep")
-		Models.Place(model, SET, "FluffySheep", CFrame.identity, 1.05, { Tint = WOOL[1 + built % #WOOL] })
+		local name = if built % 3 == 0 then "Sheep" else "SheepGrazing"
+		Models.Place(model, SET, name, CFrame.identity, 0.94 + built % 4 * 0.05, { Tint = WOOL[1 + built % #WOOL] })
 		return model
 	end,
-	Move = withSails(function(state, dt, golem): CFrame
-		local at, facing, moving = flee(state, dt, golem, SHEEP_SEES, SHEEP_RUNS, SHEEP_SPEED, state.Seed)
-		local ground = onGround(at.X, at.Z)
-		-- Runs in little bounds; grazing, it nods
-		local hop = if moving then math.abs(math.sin(state.Clock * 11 + state.Seed * 6)) * 1.3 else 0
-		local nod = if moving then 0 else math.max(0, math.sin(state.Clock * 0.7 + state.Seed * 20)) * 0.22
-		return CFrame.lookAt(ground + Vector3.new(0, hop, 0), ground + Vector3.new(0, hop, 0) + facing)
-			* CFrame.Angles(-nod, 0, 0)
-	end),
-}
-
-local Hare: LifeConfig.Kind = {
-	Name = "Hare",
-	Meshes = SET,
-	Most = 6,
-	Apart = 64,
-	Where = "Ground",
-	Build = function(): Model
-		local model = body("Hare")
-		Models.Place(model, SET, "Hare", CFrame.identity, 0.95, { Tint = FUR[1 + built % #FUR] })
-		return model
-	end,
-	Move = withSails(function(state, dt, golem): CFrame
-		-- Zigzags: the side it runs to changes every half second
-		local keep = state.Seed
-		local zig = if math.floor(state.Clock * 2 + keep * 7) % 2 == 0 then 1.6 else -0.6
-		local at, facing, moving = flee(state, dt, golem, HARE_SEES, HARE_RUNS, HARE_SPEED, zig)
-		local ground = onGround(at.X, at.Z)
-		local hop = if moving then math.abs(math.sin(state.Clock * 9)) * 3 else 0
-		-- Sitting, it stands up now and then to look at the golem
-		local up = if moving then -0.2 else math.max(0, math.sin(state.Clock * 0.5 + keep * 30)) * 0.5
-		return CFrame.lookAt(ground + Vector3.new(0, hop, 0), ground + Vector3.new(0, hop, 0) + facing)
-			* CFrame.Angles(up, 0, 0)
-	end),
-}
-
--- A kite that got away. It hangs in the wind over its home; when a golem comes, it comes down to fly round its head.
-local Kite: LifeConfig.Kind = {
-	Name = "LostKite",
-	Meshes = SET,
-	Most = 5,
-	Apart = 120,
-	Where = "Air",
-	Build = function(): Model
-		local model = body("LostKite")
-		local color = KITES[1 + built % #KITES]
-		Models.Place(model, SET, "KiteSail", CFrame.identity, 1.1, { Tint = color, Name = "Sail" })
-		local tail = CFrame.new(0, -6, 0) * CFrame.Angles(0.45, 0, 0)
-		Models.Place(model, SET, "KiteTail", tail, 1.1, { Tint = color, Name = "Tail" })
-		return model
-	end,
-	Move = withSails(function(state, dt, golem): CFrame
+	Move = function(state, dt, golem): CFrame
 		local memory = state.Memory
-		local clock = state.Clock + state.Seed * 50
-		-- A lying eight across the wind, and tugs along it
-		local hang = state.Home
-			+ ACROSS * math.sin(clock * 0.6) * 14
-			+ Vector3.new(0, math.sin(clock * 1.2) * 5, 0)
-			+ WIND * math.sin(clock * 0.37) * 6
-		local away = flat(state.Home - golem).Magnitude
-		local want = hang
-		if away < 90 then
-			local angle = clock * 1.1
-			want = golem + Vector3.new(math.cos(angle) * 22, 16 + math.sin(clock * 2) * 3, math.sin(angle) * 22)
+		local rest: Vector3 = memory.Rest or grazing(state.Home)
+		memory.Rest = rest
+		local offset: Vector3 = memory.Offset or Vector3.zero
+		local facing: Vector3 = memory.Facing or Vector3.new(math.cos(state.Seed * 40), 0, math.sin(state.Seed * 40))
+		local from = flat(rest + offset - golem)
+		local step = Vector3.zero
+		if from.Magnitude < SEES and from.Magnitude > 0.01 then
+			-- Away from the golem, a little to its own side, so that the flock opens
+			local side = Vector3.new(-from.Z, 0, from.X).Unit * (state.Seed - 0.5) * 0.9
+			step = (from.Unit + side).Unit * SPEED * dt
+			memory.Calm = state.Clock + 2 + state.Seed * 3
+		elseif state.Clock > (memory.Calm or 0) and offset.Magnitude > 1 then
+			step = -offset.Unit * math.min(SPEED * 0.2 * dt, offset.Magnitude)
 		end
-		local at: Vector3 = memory.At or hang
-		at = at:Lerp(want, math.min(1, dt * 1.6))
-		memory.At = at
-		-- Its face looks into the wind, tipped back, and rocks
-		return CFrame.lookAt(at, at - WIND + Vector3.new(0, 0.8, 0)) * CFrame.Angles(0, 0, math.sin(clock * 2.3) * 0.35)
-	end),
+		local moving = step.Magnitude > 0
+		if moving then
+			offset += step
+			if offset.Magnitude > RUNS then
+				offset = offset.Unit * RUNS
+			end
+			facing = facing:Lerp(step.Unit, math.min(1, dt * 7))
+			facing = if facing.Magnitude < 0.01 then step.Unit else facing.Unit
+		end
+		memory.Offset, memory.Facing = offset, facing
+		local at = rest + offset
+		local hop = if moving then math.abs(math.sin(state.Clock * 9 + state.Seed * 6)) * 0.7 else 0
+		local nod = if moving then 0 else math.max(0, math.sin(state.Clock * 0.6 + state.Seed * 20)) * 0.12
+		local ground = Vector3.new(at.X, Land.StandAt(at.X, at.Z) + hop, at.Z)
+		return CFrame.lookAt(ground, ground + facing) * CFrame.Angles(-nod, 0, 0)
+	end,
 }
 
--- A lark that stands in the air and sings; it climbs when a golem's head comes near.
+-- A lark stands in the air against the wind and sings; it climbs when a golem comes near.
 local Lark: LifeConfig.Kind = {
 	Name = "Lark",
 	Meshes = HOME,
@@ -233,66 +270,31 @@ local Lark: LifeConfig.Kind = {
 	Night = false,
 	Build = function(): Model
 		local model = body("Lark")
-		Models.Place(model, HOME, "Lark", CFrame.identity, 1)
+		Models.Place(model, HOME, "Lark", CFrame.identity, 0.7)
 		return model
 	end,
-	Move = withSails(function(state, dt, golem): CFrame
+	Move = function(state, dt, golem): CFrame
 		local memory = state.Memory
 		local clock = state.Clock + state.Seed * 30
 		local near = (state.Home - golem).Magnitude < 70
 		local lift: number = memory.Lift or 0
 		lift += ((if near then 34 else 0) - lift) * math.min(1, dt * 0.9)
 		memory.Lift = lift
-		-- Hangs against the wind, fluttering up and sinking
 		local at = state.Home
 			+ Vector3.new(0, lift + math.abs(math.sin(clock * 1.7)) * 4, 0)
 			+ ACROSS * math.sin(clock * 0.45) * 8
-			- WIND * math.cos(clock * 0.3) * 5
-		return CFrame.lookAt(at, at - WIND) * CFrame.Angles(math.sin(clock * 14) * 0.12, 0, math.sin(clock * 19) * 0.3)
-	end),
-}
-
--- Thistledown that the wind carries in long rounds; a golem that passes pulls it along in a whirl.
-local Down: LifeConfig.Kind = {
-	Name = "Thistledown",
-	Meshes = SET,
-	Most = 10,
-	Apart = 44,
-	Where = "Air",
-	Build = function(): Model
-		local model = body("Thistledown")
-		Models.Place(model, SET, "Thistledown", CFrame.identity, 1.1)
-		return model
+			- BREATH * math.cos(clock * 0.3) * 5
+		return CFrame.lookAt(at, at - BREATH)
+			* CFrame.Angles(math.sin(clock * 14) * 0.12, 0, math.sin(clock * 19) * 0.3)
 	end,
-	Move = withSails(function(state, dt, golem): CFrame
-		local memory = state.Memory
-		local clock = state.Clock * (0.5 + state.Seed * 0.3) + state.Seed * 60
-		-- Quick with the wind, slow on the way back, low over the grass
-		local along = math.sin(clock) + math.sin(clock * 2) * 0.3
-		local want = state.Home
-			+ WIND * along * 26
-			+ ACROSS * math.cos(clock * 0.8) * 9
-			+ Vector3.new(0, -8 + math.sin(clock * 1.9) * 4, 0)
-		local from = want - golem
-		if flat(from).Magnitude < 36 then
-			local angle = state.Clock * 3 + state.Seed * 6
-			want = golem + Vector3.new(math.cos(angle) * 16, 8 + math.sin(angle * 0.7) * 10, math.sin(angle) * 16)
-		end
-		local at: Vector3 = memory.At or want
-		at = at:Lerp(want, math.min(1, dt * 2.4))
-		memory.At = at
-		return CFrame.new(at) * CFrame.Angles(math.sin(clock * 3) * 0.4, clock, 0)
-	end),
 }
 
 local Region: LifeConfig.Region = {
-	Kinds = { Sheep, Hare, Kite, Lark, Down },
+	Kinds = { Sheep, Lark },
 	Sounds = {
 		{ Key = "LifeWind", Volume = 1, Speed = 1 },
 		{ Key = "LifeHighWind", Volume = 0.6, Speed = 1.1 },
-		{ Key = "LifeGust", Volume = 0.9, Speed = 1, Every = { 8, 20 } },
-		{ Key = "LifeChime", Volume = 0.7, Speed = 0.8, Every = { 14, 34 } }, -- the wind harps
-		{ Key = "LifeFlutter", Volume = 0.8, Speed = 0.9, Every = { 11, 26 } }, -- kites and flags
+		{ Key = "LifeGust", Volume = 0.9, Speed = 0.85, Every = { 9, 20 } },
 		{ Key = "LifeTrill", Volume = 0.9, Speed = 1.15, Night = false, Every = { 6, 15 } }, -- larks
 		{ Key = "LifeCricket", Volume = 0.8, Speed = 0.9, Night = true, Every = { 4, 10 } },
 	},

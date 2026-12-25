@@ -2,7 +2,7 @@
 # set: WorldLand
 from model import *
 
-ROUGH = "CliffWall CliffProw CliffSteps CliffBand CliffTeeth FrostWall FrostProw FrostTeeth RedWall RedSteps RedBand CoralWall Ledge Crest RiverStones StepStone".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "CliffWall CliffProw CliffSteps CliffBand CliffTeeth FrostWall FrostProw FrostTeeth RedWall RedSteps RedBand CoralWall Ledge Crest RiverStones StepStone StoneSpan BridgeHead IsleFloorIn IsleFloorOut IsleCover IsleRoot".split()  # rough stone in the game (Plaster), the rest is smooth
 from nature import fitted
 
 BEIGE = dict(colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, crack="#857a66", mossy=0.7)
@@ -144,3 +144,176 @@ def StepStone(m):
     m.add(rough_(foot, 3, 0.3, 2), ROCK_LOW, low="#65736c")
     m.tris = 150
     m.reach = 2
+
+
+# ---- bridges: spans of 20 studs, laid end to end along +Y (the front). 0 is the way on top; the feet go down to the bed
+
+
+def arched(deck, spring, crown_, wide, span=20.0, pier=2.2, count=8):
+    """A bridge's body: straight on top, one round arch under it, half a pier at each end"""
+    y = np.r_[0.0, np.linspace(pier, span - pier, count + 1), span]
+    t = (y - span / 2) / (span / 2 - pier)
+    under = np.where(np.abs(t) <= 1.0001, spring + (crown_ - spring) * np.sqrt(np.clip(1 - t * t, 0, 1)), spring)
+    V, T = [], []
+    for k in range(len(y)):
+        V += [(-wide, y[k], under[k]), (wide, y[k], under[k]), (wide, y[k], deck), (-wide, y[k], deck)]
+    for k in range(len(y) - 1):
+        a, b = k * 4, k * 4 + 4
+        for q in range(4):
+            r = (q + 1) % 4
+            T += [(a + q, b + r, a + r), (a + q, b + q, b + r)]
+    T += [(0, 1, 2), (0, 2, 3)] + [(len(V) - 4, len(V) - 2, len(V) - 3), (len(V) - 4, len(V) - 1, len(V) - 2)]
+    m = Mesh(V, T)
+    if (np.cross(m.V[m.T[:, 1]] - m.V[m.T[:, 0]], m.V[m.T[:, 2]] - m.V[m.T[:, 0]]) * (m.V[m.T].mean(1) - (0, span / 2, deck - 1))).sum() < 0:
+        m.T = m.T[:, ::-1]
+    return m
+
+
+def StoneSpan(m):
+    """Warm old stone, moss on the parapet, a cutwater at the pier"""
+    rng = np.random.default_rng(6)
+    m.add(arched(0.15, -5.2, -1.7, 6.0), "#a3947a", top="#c2b294", low="#7d705a", sharp=25)
+    # voussoirs: the ring of the arch, a little proud of the wall
+    for s in (-1, 1):
+        for k in range(9):
+            a = math.pi * (k + 0.5) / 9
+            at = (s * 5.95, 10 - math.cos(a) * 8.2, -5.0 + math.sin(a) * 3.7)
+            m.add(box(at, (0.7, 2.4, 1.5), 0, (math.degrees(math.atan2(3.7 * math.cos(a), 8.2 * math.sin(a))), 0, 0)), ROCK, top=ROCK_TOP, seed=k)
+        y = 0.0
+        while y < 19.5:  # the parapet, stone by stone
+            long = min(rng.uniform(2.4, 3.8), 20 - y)
+            m.add(box((s * 5.6, y + long / 2, 0.9 + rng.uniform(-0.1, 0.12)), (1.15, long * 0.97, 1.75), 0.14, (0, 0, rng.uniform(-1.5, 1.5))), ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS, mossy=0.86, seed=int(y * 7))
+            y += long
+    m.add(box((0, 0, -13), (11.4, 4.2, 16), 0.3), ROCK_LOW, top="#a3947a", low="#5c6a5c")
+    m.add(box((0, 0, -13.4), (6.6, 6.6, 15), 0.3, (0, 0, 45)).moved(size=(1.5, 0.62, 1)), ROCK_LOW, low="#5c6a5c")
+    m.tris = 490
+
+
+def TimberSpan(m):
+    """Broad planks on beams and piles, a rail on each side"""
+    rng = np.random.default_rng(8)
+    for i in range(10):
+        m.add(box((rng.uniform(-0.2, 0.2), i * 2 + 1, 0.0), (rng.uniform(11.4, 12.4), 1.86, 0.5), 0, (rng.uniform(-0.6, 0.6), 0, rng.uniform(-1.2, 1.2))), "#8d7250", top="#b0946a", low="#6b5439", seed=i, sharp=30)
+    for s in (-1, 1):
+        m.add(box((s * 4.2, 10, -0.75), (0.8, 20, 1.0), 0), BARK_LOW)
+        for y in (0, 10):
+            foot = (s * 5.9, y, -21)
+            m.add(tube([foot, (s * 5.7 + rng.uniform(-0.1, 0.1), y, 3.4 + rng.uniform(-0.2, 0.3))], [0.62, 0.46], 6), "#75583c", low="#4c5442", top="#8f7452")
+        m.add(tube([(s * 5.72, 0, 2.7), (s * 5.72, 5, 2.5), (s * 5.72, 10, 2.7), (s * 5.72, 15, 2.5), (s * 5.72, 20, 2.7)], 0.24, 4), "#8d7250")
+        m.add(tube([(s * 5.72, 0, 1.4), (s * 5.72, 20, 1.4)], 0.16, 4), "#8d7250")
+    m.add(box((0, 0, -1.6), (13, 0.8, 0.9), 0), BARK_LOW)
+    m.add(tube([(-5.8, 0, -9), (5.8, 0, -2)], 0.3, 4), BARK_LOW)
+    m.tris = 420
+
+
+def BridgeHead(m):
+    """Where a bridge begins: a sill of stones with a low pillar on each side"""
+    m.add(box((0, -1.2, -2.6), (13.4, 4.6, 5.4), 0.3), "#a3947a", top="#c2b294", low=ROCK_LOW)
+    for s in (-1, 1):
+        m.add(rock((s * 6.7, -1.0, 1.6), (2.9, 3.1, 6.4), 90 + s, cuts=20, detail=2), ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS, mossy=0.7, tris=70)
+        m.add(rock((s * 8.3, 1.4, -1.0), (3.2, 4.4, 3.6), 94 + s, detail=2), ROCK, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS, mossy=0.7, tris=50)
+    m.tris = 200
+
+
+# ---- Battle Isle: the giants' old ring. Made in the isle's small studs; the middle is at 0, a sector lies to the front (+Y)
+
+LIGHT = "#7fe6f2"
+SIGNS = (
+    [((-0.6, -1), (-0.6, 1)), ((-0.6, 1), (0.6, 0.3)), ((0.6, 0.3), (-0.6, -0.2))],
+    [((0, -1), (0, 1)), ((0, 1), (-0.7, 0.3)), ((0, 1), (0.7, 0.3))],
+    [((-0.6, -1), (-0.6, 1)), ((-0.6, 1), (0.6, 0.2)), ((0.6, 0.2), (0.6, -1))],
+    [((-0.6, 1), (0.6, -1)), ((0.6, 1), (-0.6, -1))],
+    [((0, 1), (0.7, 0)), ((0.7, 0), (0, -1)), ((0, -1), (-0.7, 0)), ((-0.7, 0), (0, 1))],
+    [((0, -1), (0, 1)), ((0, 0.1), (0.7, 0.8)), ((0, 0.1), (-0.7, 0.8))],
+)
+
+
+def flags(m, inner, outer, wide, rows, seed, gap=0.5, tall=0.22):
+    """Worn flagstones in a sector `wide` degrees broad; what is missing has long been grass"""
+    rng = np.random.default_rng(seed)
+    edge = np.linspace(inner, outer, rows + 1)
+    for row in range(rows):
+        r0, r1 = edge[row] + gap / 2, edge[row + 1] - gap / 2
+        count = max(2, round(math.radians(wide) * (r0 + r1) / 2 / (r1 - r0) / 1.25))
+        cuts = np.linspace(-wide / 2, wide / 2, count + 1)
+        cuts[1:-1] += rng.uniform(-0.16, 0.16, count - 1) * wide / count
+        for k in range(count):
+            if rng.random() < 0.1:
+                continue
+            pad = math.degrees(gap / 2 / r0)
+            h = tall * rng.uniform(0.5, 1.0)
+            V = []
+            for z, inset in ((-0.3, 0), (h, 0.12)):
+                for r, a in ((r0 + inset, cuts[k] + pad), (r0 + inset, cuts[k + 1] - pad), (r1 - inset, cuts[k + 1] - pad), (r1 - inset, cuts[k] + pad)):
+                    a = math.radians(a)
+                    V.append((r * math.sin(a), r * math.cos(a), z))
+            T = [(4, 6, 5), (4, 7, 6)]
+            for q in range(4):
+                n = (q + 1) % 4
+                T += [(q, q + 4, n + 4), (q, n + 4, n)]
+            tone = rng.random()
+            m.add(Mesh(V, T), "#a99c80" if tone < 0.4 else "#bcae90" if tone < 0.82 else "#8d9468", patchy=0.1, seed=k, sharp=25)
+    m.shaded = 0.15
+
+
+def IsleFloorIn(m):
+    """30 degrees of the paved ring round the middle"""
+    flags(m, 43, 61, 30, 3, 5)
+    m.tris = 260
+
+
+def IsleFloorOut(m):
+    """22.5 degrees of the outer one"""
+    flags(m, 101, 117, 22.5, 2, 7)
+    m.tris = 200
+
+
+def IsleRunes(m):
+    """45 degrees of the rune circle: a band of smooth stone, two grooves and three signs that glow"""
+    for r0, r1, colour in ((62.4, 72.6, "#8e8268"),):
+        a = np.radians(np.linspace(-22.5, 22.5, 7))
+        V = [(r * math.sin(x), r * math.cos(x), z) for x in a for r, z in ((r0, -0.3), (r0, 0.14), (r1, 0.14), (r1, -0.3))]
+        T = []
+        for k in range(6):
+            for q in range(3):
+                b = k * 4 + q
+                T += [(b, b + 1, b + 5), (b, b + 5, b + 4)]
+        band = Mesh(V, T)
+        if band.normals()[1][2] < 0:
+            band.T = band.T[:, ::-1]
+        m.add(band, colour, patchy=0.15, sharp=20)
+
+    def stroke(p, q, half=0.22):
+        p, q = np.array(p, float), np.array(q, float)
+        middle, long = (p + q) / 2, np.linalg.norm(q - p)
+        mesh = box((*middle, 0.14), (half * 2, long + half, 0.3), 0, (0, 0, -math.degrees(math.atan2((q - p)[0], (q - p)[1]))))
+        m.glow(mesh, LIGHT)
+
+    for r in (63.4, 71.6):
+        a = np.radians(np.linspace(-22.5, 22.5, 7))
+        for x, y in zip(a, a[1:]):
+            stroke((r * math.sin(x), r * math.cos(x)), (r * math.sin(y), r * math.cos(y)))
+    for k, angle in enumerate((-15, 0, 15)):
+        t = math.radians(angle)
+        for p, q in SIGNS[k * 2 + (k == 1)]:
+            at = lambda v: ((67.5 + v[1] * 2.5) * math.sin(t) + v[0] * 2.5 * math.cos(t), (67.5 + v[1] * 2.5) * math.cos(t) - v[0] * 2.5 * math.sin(t))
+            stroke(at(p), at(q), 0.3)
+    m.shaded = 0
+    m.tris = 120
+
+
+def IsleCover(m):
+    """Three blocks of a fallen gate, to hide behind; just as big as the solid boxes in World/Isle"""
+    how = dict(top=ROCK_TOP, low=ROCK_LOW, moss="#76934a", mossy=0.8, sharp=30)
+    for at, size, turn, seed in (((0, 0, 7.2), (17, 9, 18.6), (0, -2.9, 6.9), 1), ((10.5, -1, 3.9), (9, 8, 12.4), (0, 9.2, 28.6), 2), ((-9.5, 1, 1.6), (7, 7, 7), (-5.7, -5.7, -22.9), 3)):
+        skin = fine(box((0, 0, 0), size, 0.9, segments=2), 0.55)
+        m.add(rough_(rough_(skin, 5, 0.7, seed), 1.6, 0.16, seed + 9).moved(at, turn), ROCK, tris=150, seed=seed, **how)
+    m.tris = 440
+
+
+def IsleRoot(m):
+    """What hangs under the isle: a crag that runs down to a point, moss on its shoulders"""
+    parts = [rock((0, 0, -8), (62, 46, 34), 71, cuts=22), rock((-9, 3, -30), (38, 32, 40), 72, cuts=20), rock((8, -3, -44), (24, 22, 44), 73, cuts=20), rock((3, 0, -66), (12, 12, 34), 74, cuts=18)]
+    skin = rough_(fused(parts, 1.7, 1), 11, 1.6, 7)
+    m.add(skin, "#8f8068", top="#b3a486", low="#5f5546", moss="#76934a", mossy=0.6, sharp=24, tris=380)
+    m.tris = 380

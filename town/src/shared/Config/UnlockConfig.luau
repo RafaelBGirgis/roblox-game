@@ -17,7 +17,7 @@ local Steps: { [string]: Step } = {
 	Home = {
 		People = 0,
 		Name = "Waking Meadow",
-		Text = "Trees, a lake, and Old Moss with a town of his own.",
+		Text = "Oak woods, wheat and the first ore, round Old Moss who sleeps with a town on his shoulders.",
 		Icon = "Outside",
 		Region = "Home",
 		Quiet = true,
@@ -25,7 +25,7 @@ local Steps: { [string]: Step } = {
 	Fen = {
 		People = 12,
 		Name = "Weeping Fen",
-		Text = "Rain for your barrels, herbs and clay, in the west.",
+		Text = "More rain for your barrels and better clay for your bricks, in the west.",
 		Icon = "Water",
 		Region = "Fen",
 	},
@@ -56,21 +56,21 @@ local Steps: { [string]: Step } = {
 	Frostcrown = {
 		People = 52,
 		Name = "Frostcrown",
-		Text = "A mountain of snow in the east, with ore and gems.",
+		Text = "A giant asleep under the snow, and more gems at his wrist.",
 		Icon = "SnowDay",
 		Region = "Frostcrown",
 	},
 	Downs = {
 		People = 62,
 		Name = "Windy Downs",
-		Text = "Wool and grain, and wind that turns your mills.",
+		Text = "More grain and wool, from the fields in his breath.",
 		Icon = "Grain",
 		Region = "Downs",
 	},
 	Rest = {
 		People = 80,
 		Name = "Giants' Rest",
-		Text = "Old golems lie here. Their runes make you stronger.",
+		Text = "Four sleeping giants. Each has a rune that makes you stronger.",
 		Icon = "FallenGiant",
 		Region = "Rest",
 	},
@@ -83,14 +83,14 @@ local Steps: { [string]: Step } = {
 	Elderwood = {
 		People = 135,
 		Name = "Elderwood",
-		Text = "Trees that make a golem feel small.",
+		Text = "The best wood there is, and mushrooms as many as you can carry.",
 		Icon = "Wood",
 		Region = "Elderwood",
 	},
 	RedSteps = {
 		People = 170,
 		Name = "Red Steps",
-		Text = "Hot red rock with coal, ore and clay.",
+		Text = "More coal, ore and clay, in the red rock at the Ember's feet.",
 		Icon = "EchoArch",
 		Region = "RedSteps",
 	},
@@ -103,7 +103,7 @@ local Steps: { [string]: Step } = {
 	Shallows = {
 		People = 250,
 		Name = "Coral Shallows",
-		Text = "Warm water, full of fish and wrecks, far in the south.",
+		Text = "Warm shallows in the south, where the nets hold more fish than anywhere.",
 		Icon = "Fish",
 		Region = "Shallows",
 	},

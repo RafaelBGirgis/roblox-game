@@ -29,13 +29,13 @@ local function realm(
 end
 
 local Realms: { [string]: Realm } = {
-	Harrowmead = realm("Harrowmead", "Home", 366, 21, 22.5, { 347, 63 }, { 333, 92 }),
-	Sallowmere = realm("Sallowmere", "Fen", -763, 186, 2.5, { -742, 227 }, { -728, 256 }),
-	Hoarhold = realm("Hoarhold", "Frostcrown", 636, 107, 12.5, { 629, 152 }, { 624, 184 }),
-	Larkmoor = realm("Larkmoor", "Downs", -1304, 1725, 82.5, { -1261, 1709 }, { -1231, 1698 }),
-	Thornhallow = realm("Thornhallow", "Elderwood", 876, 1417, 6, { 889, 1373 }, { 899, 1342 }),
-	Rustgate = realm("Rustgate", "RedSteps", -1130, 2020, 102, { -1086, 2032 }, { -1050, 2042 }),
-	Saltmere = realm("Saltmere", "Shallows", 559, 2422, 5, { 520, 2448 }, { 494, 2465 }),
+	Harrowmead = realm("Harrowmead", "Home", 366, 21, 22.5, { 347.5, 60.9 }, { 333, 92 }),
+	Sallowmere = realm("Sallowmere", "Fen", -763, 186, 2.5, { -743.3, 225.4 }, { -728, 256 }),
+	Hoarhold = realm("Hoarhold", "Frostcrown", 636, 107, 12.5, { 629.2, 150.5 }, { 624, 184 }),
+	Larkmoor = realm("Larkmoor", "Downs", -1304, 1725, 82.5, { -1262.7, 1709.7 }, { -1231, 1698 }),
+	Thornhallow = realm("Thornhallow", "Elderwood", 876, 1417, 6, { 888.9, 1374.9 }, { 899, 1342 }),
+	Rustgate = realm("Rustgate", "RedSteps", -1130, 2020, 92, { -1097.5, 1990.3 }, { -1084.3, 1978.2 }),
+	Saltmere = realm("Saltmere", "Shallows", 559, 2422, 5, { 522.3, 2446.3 }, { 494, 2465 }),
 }
 
 for _, one in Realms do

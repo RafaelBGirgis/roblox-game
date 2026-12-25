@@ -33,38 +33,37 @@ local function nature(
 	return Models.Place(folder, "WorldNature", if known then name else spare, frame, scale, { Tint = tint })
 end
 
--- A choir of standing stones around a small conductor.
-function OddPlaces.SingingStones(folder: Instance, base: CFrame)
-	Models.Place(folder, "WorldRest", "Soil", base, 0.6, { Name = "Stage", Tint = Color3.fromRGB(240, 214, 164) })
-	local heights = { 9, 12, 15.5, 19, 16.5, 13, 10 }
-	for index, height in heights do
-		-- Half a ring, open towards the meadow, every singer looking at the conductor
-		local angle = math.rad(-108 + (index - 1) * 36)
-		local foot = base * CFrame.new(math.sin(angle) * 18, 0, math.cos(angle) * 18)
-		local turn = CFrame.lookAt(foot.Position, base.Position) * CFrame.Angles(0, 0, math.sin(index * 2.3) * 0.09)
-		local wide = (5 + height * 0.1) / 6
-		local singer =
-			Models.Place(folder, "WorldRest", "Singer", turn, Vector3.new(wide, height / 15, wide), { Shadow = true })
-		-- The band of its note
-		local band = singer:FindFirstChild("Glow")
-		if band and band:IsA("BasePart") then
-			band.Color = Palette.Crystals[index % 2 + 1]
-		end
-		Kit.Box(
-			folder,
-			turn * CFrame.new(0, height / 2 - 1, 0),
-			Vector3.new(wide * 5.6, height + 2, 3.8),
-			Palette.Ruin,
-			{ Collide = true, Transparency = 1 }
-		)
+-- The Giants' Table: a slab on two boulders, four worn seats, and what the village brings. Regions/Home makes it half as big again.
+function OddPlaces.GiantsTable(folder: Instance, base: CFrame)
+	Models.Place(folder, MARKS, "GiantsTable", base, 1, { Shadow = true, Name = "GiantsTable" })
+	local solid: Kit.Props = { Collide = true, Transparency = 1 }
+	Kit.Box(folder, base * CFrame.new(0, 7.3, 0), Vector3.new(25, 3.4, 15.4), Palette.Rock, solid)
+	for _, side in { -1, 1 } do
+		Kit.Box(folder, base * CFrame.new(side * 7.6, 2.6, -side * 0.4), Vector3.new(7.6, 7, 11), Palette.Rock, solid)
 	end
-	local stand = base * CFrame.new(0, 0.6, -2) * CFrame.Angles(0, math.pi, 0)
-	Models.Place(folder, "WorldRest", "Conductor", stand, 1.1, { Shadow = true })
+	for _, at in { Vector2.new(-7.4, -14.6), Vector2.new(7.2, -15.2), Vector2.new(7.8, 14.8), Vector2.new(-7, 15.4) } do
+		Kit.Disc(folder, base * CFrame.new(at.X, -0.8, at.Y), 3.9, 3.7, Palette.Rock, solid)
+	end
+end
+
+-- The Stone Hand: it reaches out of the hill, palm to the front, with a nest on it. Regions/Home makes it half as big again.
+function OddPlaces.StoneHand(folder: Instance, base: CFrame)
+	Models.Place(folder, MARKS, "StoneHand", base, 1, { Shadow = true, Name = "StoneHand" })
+	local solid: Kit.Props = { Collide = true, Transparency = 1 }
+	Kit.Disc(folder, base * CFrame.new(0, -1, 0.8), 5.6, 9, Palette.Rock, solid)
+	-- Palm and fingers lean back
+	local palm = base * CFrame.new(0, 14, 7) * CFrame.Angles(math.rad(34), 0, 0)
+	Kit.Box(folder, palm, Vector3.new(14, 22, 5), Palette.Rock, solid)
+	-- Ferns and white flowers at its wrist
+	for index, at in { Vector2.new(-7, -4), Vector2.new(6.5, -5), Vector2.new(9, 3) } do
+		local frame = base * CFrame.new(at.X, 0, at.Y) * CFrame.Angles(0, index * 2, 0)
+		Models.Place(folder, "WorldNature", if index == 2 then "Flowers" else "Fern", frame, 1.2)
+	end
 end
 
 -- The Face in the Lake: it sleeps on the bed, looking up, brow and nose nearly at the surface. Light shows under its lids.
 -- Regions/Home makes it half as big again.
-function OddPlaces.SunkenBell(folder: Instance, base: CFrame, _waterLevel: number)
+function OddPlaces.LakeFace(folder: Instance, base: CFrame)
 	Models.Place(folder, MARKS, "LakeFace", base, 1, { Shadow = true, Name = "LakeFace" })
 	local solid: Kit.Props = { Collide = true, Transparency = 1 }
 	Kit.Ball(folder, (base * CFrame.new(0, 2.6, 0)).Position, 14.6, Palette.Rock, solid)
@@ -86,70 +85,6 @@ function OddPlaces.SunkenBell(folder: Instance, base: CFrame, _waterLevel: numbe
 			* CFrame.Angles(0, index * 1.9, 0)
 		nature(folder, "Seaweed", "Tuft", foot, (if math.sin(angle) > 0 then 1.5 else 1) + index % 4 * 0.2, nil)
 	end
-end
-
-function OddPlaces.Lighthouse(folder: Instance, base: CFrame, lights: Lights)
-	-- On a knoll of rock, so that a tower a giant could trip over can still be seen from the road
-	Models.Place(folder, "WorldShallows", "Lighthouse", base, 1, { Shadow = true, Name = "Tower" })
-	local solid: Kit.Props = { Transparency = 1, Collide = true }
-	Kit.Disc(folder, base * CFrame.new(0, -1, 0), 10, 2, Palette.Rock, solid)
-	Kit.Disc(folder, base * CFrame.new(0.5, 1, 0.3), 7.6, 1.2, Palette.Rock, solid)
-	Kit.Disc(folder, base * CFrame.new(1.4, 2.2, 1), 2.4, 10.5, Palette.Rock, solid)
-	-- The flame inside the lantern: it blinks
-	local lamp = Kit.Ball(folder, (base * CFrame.new(1.9, 14.4, 1)).Position, 1.25, Palette.Glow, {
-		Name = "Lamp",
-		Material = Enum.Material.Neon,
-	})
-	table.insert(lights.Lamps, lamp)
-	local light = Instance.new("PointLight")
-	light.Color = Palette.Glow
-	light.Range = 60
-	light.Brightness = 2
-	light.Parent = lamp
-	lights.Beacon = light
-end
-
--- He lies on his back where he fell, still looking at his feet, which stayed on the pedestal.
-function OddPlaces.FallenGiant(folder: Instance, base: CFrame, dice: Kit.Dice)
-	local function put(name: string, frame: CFrame, scale: number | Vector3, set: string?): BasePart
-		return Models.Place(folder, set or "WorldRest", name, frame, scale, { Shadow = true })
-	end
-	local function solid(frame: CFrame, size: Vector3)
-		Kit.Box(folder, frame, size, Palette.Marble, { Collide = true, Transparency = 1 })
-	end
-	-- Along +Z lies his head; the feet stand near the front
-	local pedestal = base * CFrame.new(10, 0, -17) * CFrame.Angles(0, 0.25, 0)
-	put("Slab", pedestal * CFrame.new(0, 1, 0), Vector3.new(1.9, 1.6, 1.5))
-	put("Slab", pedestal * CFrame.new(0, 3.4, 0) * CFrame.Angles(0, math.pi, 0), Vector3.new(1.6, 1.3, 1.25))
-	solid(pedestal * CFrame.new(0, 2, 0), Vector3.new(16, 5, 12))
-	for _, side in { -1, 1 } do
-		put("Foot", pedestal * CFrame.new(side * 3.7, 7, 1) * CFrame.Angles(0, side * -0.1, 0), 0.36)
-	end
-	-- Chest and shoulders, sunk to the armpits
-	local chest = base * CFrame.new(-3, 0, 7) * CFrame.Angles(0, -0.2, 0) * CFrame.Angles(-0.2, 0, 0.1)
-	put("Chest", chest * CFrame.new(0, -4.4, 0), 0.44)
-	solid(chest * CFrame.new(0, 1, -1), Vector3.new(28, 7, 14))
-	-- Head, propped up on the ground behind him, so that the face can be seen from the front
-	local head = base * CFrame.new(-5, 10, 18) * CFrame.Angles(0, -0.2, 0) * CFrame.Angles(0.24, 0, 0.12)
-	put("Head", head, 0.62)
-	solid(head, Vector3.new(16, 18, 14))
-	-- What is left of the town on his chest
-	for index, spot in { Vector2.new(-5, 0.6), Vector2.new(-1.4, -2.6), Vector2.new(4, -1) } do
-		put(
-			"Hut",
-			chest * CFrame.new(spot.X, 3.9, spot.Y) * CFrame.Angles(0.2, index, -0.1),
-			dice.Range(0.8, 1.1),
-			MARKS
-		)
-	end
-	-- One hand still reaches up out of the grass, as if he had a question
-	local hand = base * CFrame.new(-18, 0, -5) * CFrame.Angles(0, -0.35, 0) * CFrame.Angles(0.08, 0, 0.14)
-	put("Forearm", hand * CFrame.new(0, -4, 0), Vector3.new(0.38, 0.4, 0.38))
-	put("Hand", CFrame.fromMatrix((hand * CFrame.new(0, 5.5, 0)).Position, -hand.RightVector, hand.LookVector), 0.38)
-	solid(hand * CFrame.new(0, 6, 0), Vector3.new(7, 14, 4))
-	-- Flowers at its wrist
-	Models.Place(folder, "WorldNature", "Daisy", hand * CFrame.new(3.6, 0, -2.4), 1.3)
-	Models.Place(folder, "WorldNature", "Poppy", hand * CFrame.new(-3.4, 0, -2.6), 1.1)
 end
 
 -- A ring of old trees round mossy stones and ferns. By day it is only quiet; at night the fireflies come. The road north goes

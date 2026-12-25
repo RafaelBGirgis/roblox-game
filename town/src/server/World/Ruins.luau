@@ -1,12 +1,8 @@
 --!strict
--- What an older, tiny people left behind. Every door here is ankle high: that is how you know you are a giant.
+-- The waking ring, where every golem gets up: the oldest place in the meadow.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
-local Palette = require(script.Parent.Palette)
-local Config = ReplicatedStorage.Shared.Config
-local WorldConfig = require(Config.WorldConfig)
-
 local Models = require(ReplicatedStorage.Shared.Models)
 
 local SET = "WorldMarks"
@@ -14,89 +10,36 @@ local SHADOW: Models.Options = { Shadow = true, Name = "Ruin" }
 
 local Ruins = {}
 
--- A castle that comes up to a giant's knee.
-function Ruins.Castle(folder: Instance, center: Vector3, turn: number)
-	Models.Place(folder, SET, "Castle", CFrame.new(center) * CFrame.Angles(0, turn, 0), 1, SHADOW)
-end
+-- Where giants wake up: a low worn circle of paving stones, and round it old standing stones with signs of the giants on
+-- them. Some have fallen, one is broken; there are none in the way of the roads.
+-- { model, degrees round the ring (0 is east, 90 south), how high, fallen }
+local RING: { { any } } = {
+	{ "Menhir", 20, 6.4 },
+	{ "Menhir2", 47, 5.2 },
+	{ "MenhirBroken", 118, 3.4 },
+	{ "Menhir", 142, 5.6 },
+	{ "Menhir2", 196, 6.6 },
+	{ "Menhir", 222, 5.4, true },
+	{ "Menhir2", 246, 7 },
+	{ "Menhir", 294, 7 },
+	{ "MenhirBroken", 318, 3 },
+	{ "Menhir2", 342, 5.4, true },
+}
 
--- A row of arches with a gap where two fell
-function Ruins.Arches(folder: Instance, from: Vector3, step: Vector3, count: number)
-	local along = Vector3.new(step.X, 0, step.Z).Unit
-	local long = step.Magnitude / 7.47
-	for index = 0, count do
-		local foot = from + step * index
-		-- The model's arch springs along its X
-		local frame = CFrame.fromMatrix(foot, along, Vector3.yAxis)
-		local name = if index == 3 then "Stub" elseif index < count and index ~= 2 then "Arch" else "Pillar"
-		local wide = if name == "Arch" then long else 1
-		Models.Place(
-			folder,
-			SET,
-			name,
-			frame * CFrame.Angles(0, 0, math.sin(index * 2.7) * 0.03),
-			Vector3.new(wide, 1 + math.sin(index * 1.9) * 0.05, 1),
-			SHADOW
-		)
-	end
-end
-
-function Ruins.Hamlet(folder: Instance, center: Vector3, count: number, dice: Kit.Dice)
-	for index = 1, count do
-		local angle = index * 2.4
-		local at = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (3 + index * 1.7)
-		local frame = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 3), 0)
-		local height = dice.Range(1.8, 2.8)
-		local shade = 1 + dice.Range(-0.15, 0.1)
-		Models.Place(
-			folder,
-			SET,
-			"Hut",
-			frame,
-			Vector3.new(1, height / 2.3, 1),
-			{ Name = "Hut", Tint = Color3.new(shade, shade, shade) }
-		)
-		Kit.Box(
-			folder,
-			frame * CFrame.new(0.4, 0.8, -1.16),
-			Vector3.new(0.6, 0.7, 0.1),
-			Palette.Glow,
-			{ Name = "Window", Material = Enum.Material.Neon }
-		)
-	end
-end
-
--- A plank pier and moored boats; `out` points over the water.
-function Ruins.Harbour(folder: Instance, from: Vector3, out: Vector3)
-	local side = Vector3.new(-out.Z, 0, out.X)
-	-- The deck lies 0.3 above `from`, as the planks always did
-	Models.Place(folder, SET, "Pier", CFrame.lookAt(from, from + out) * CFrame.new(0, 0.3, 0), 1, { Name = "Pier" })
-	for index, sign in { -1, 1 } do
-		local at = from + out * (14 + index * 7) + side * sign * 5
-		local boat = CFrame.lookAt(
-			Vector3.new(at.X, WorldConfig.WaterLevel, at.Z),
-			at + out * 4 + Vector3.new(0, WorldConfig.WaterLevel - at.Y, 0)
-		)
-		Models.Place(folder, SET, "Boat", boat * CFrame.Angles(0, 0, sign * 0.06), 1, { Name = "Boat" })
-	end
-end
-
--- Where giants wake up: a low worn circle of paving stones with small standing stones around it.
 function Ruins.WakingRing(folder: Instance, dice: Kit.Dice)
 	Models.Place(folder, SET, "WakingRing", CFrame.identity, 1, { Name = "Paving" })
-	for index = 1, 12 do
-		local angle = index * math.pi / 6 + 0.26
-		local at = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 27
-		local height = dice.Range(3.5, 6)
-		-- Every stone looks at the middle
-		local frame = CFrame.new(at) * CFrame.Angles(0, math.pi / 2 - angle, dice.Range(-0.1, 0.1))
-		Models.Place(
-			folder,
-			SET,
-			"Menhir",
-			frame,
-			Vector3.new(dice.Range(0.85, 1.1), height / 5, dice.Range(0.9, 1.2)),
-			SHADOW
-		)
+	for _, stone in RING do
+		local angle = math.rad(stone[2])
+		local at = Vector3.new(math.cos(angle), 0, math.sin(angle)) * 28.5
+		local size = stone[3] / (if stone[1] == "MenhirBroken" then 3.4 else 5)
+		-- Every stone looks at the middle; a fallen one lies on its back, away from it
+		local frame = CFrame.new(at) * CFrame.Angles(0, math.pi / 2 - angle, dice.Range(-0.07, 0.07))
+		if stone[4] then
+			frame = frame * CFrame.new(0, 0.9 * size, 0) * CFrame.Angles(1.42, 0, 0.2)
+		else
+			frame *= CFrame.new(0, -0.25, 0) * CFrame.Angles(dice.Range(-0.05, 0.09), 0, 0)
+		end
+		Models.Place(folder, SET, stone[1], frame, size, SHADOW)
 	end
 end
 

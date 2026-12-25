@@ -20,15 +20,27 @@ local function see(folder: Folder, name: string, seen: boolean)
 	end
 end
 
+-- The dark signs on the root stones are the server's; the lit ones shine
+local function shine(folder: Folder, name: string)
+	local own = folder:FindFirstChild(name)
+	for _, item in if own then own:GetChildren() else {} do
+		if item:IsA("BasePart") then
+			item.Material = Enum.Material.Neon
+		end
+	end
+end
+
 local Carries = {}
 
--- A log for a golem 5 studs tall.
+-- A trunk for a golem 5 studs tall.
 function Carries.Log(): Model
 	local model = Instance.new("Model")
 	model.Name = "Log"
-	-- Its middle is the model's middle, so that the golem holds it there
-	local bark =
-		Models.Place(model, "WorldNature", "Log", CFrame.new(), Vector3.new(0.47, 0.42, 0.42), { Name = "Bark" })
+	-- Its middle is the model's middle, so that the golem holds it there, and it lies across his arms
+	local scale = 0.26
+	local middle = Models.Data("WorldElderwood", "SawLog").At * scale
+	local frame = CFrame.Angles(0, math.pi / 2, 0) * CFrame.new(-middle)
+	local bark = Models.Place(model, "WorldElderwood", "SawLog", frame, scale, { Name = "Bark" })
 	bark.Anchored, bark.Massless = false, true
 	model.PrimaryPart = bark
 	return model
@@ -39,12 +51,9 @@ local Shows: { [string]: Show } = {}
 Shows.ElderwoodSawmill = function(folder: Folder, step: number, share: number, done: boolean)
 	see(folder, "Log", step < 2 and not done)
 	see(folder, "HidLog", step == 3)
-	see(folder, "HidPlanks", done)
-	local blade = folder:FindFirstChild("Blade")
-	local home = if blade then blade:GetAttribute("Home") else nil
-	if blade and blade:IsA("BasePart") and typeof(home) == "CFrame" then
-		-- The saw turns while the log lies on the bench
-		blade.CFrame = home * CFrame.Angles(if step == 3 then share * 40 else 0, 0, 0)
+	-- One stack after the other while they saw
+	for index = 1, 3 do
+		see(folder, `HidBoards{index}`, done or (step == 3 and share >= index / 3 - 0.05))
 	end
 end
 
@@ -71,7 +80,7 @@ Shows.ElderwoodCones = function(folder: Folder, step: number, share: number, don
 			end
 		end
 	end
-	see(folder, "HidBasket", done)
+	see(folder, "HidYoung", done)
 end
 
 Shows.ElderwoodShy = function(folder: Folder, step: number, share: number, done: boolean)
@@ -85,6 +94,7 @@ end
 Shows.ElderwoodCaps = function(folder: Folder, step: number, _share: number, done: boolean)
 	for index = 1, 3 do
 		see(folder, `HidLit{index}`, done or step > index)
+		shine(folder, `HidLit{index}`)
 	end
 	see(folder, "HidRing", done)
 end

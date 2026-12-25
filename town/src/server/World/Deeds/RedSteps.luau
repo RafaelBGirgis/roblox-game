@@ -1,30 +1,22 @@
 --!strict
 -- What stands at the deeds of the Red Steps (Config/Deeds/RedSteps), for everybody and always the same: as it is before
 -- anybody did the deed. What the doer sees change is in client/Deeds/RedSteps, which finds these parts by their names.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Models = require(ReplicatedStorage.Shared.Models)
 local Types = require(ReplicatedStorage.Shared.Config.Deeds.Types)
 
-local function rgb(r: number, g: number, b: number): Color3
-	return Color3.fromRGB(r, g, b)
-end
-
-local C = {
-	Hollow = rgb(70, 38, 42),
-	Coal = rgb(112, 100, 124),
-	CoalShine = rgb(150, 136, 164),
-	Ash = rgb(255, 214, 186),
-	Warm = rgb(255, 190, 92),
-	Bronze = rgb(255, 206, 110),
-	Stone = rgb(255, 196, 150),
-	Cloth = { rgb(66, 200, 196), rgb(255, 206, 84), rgb(255, 104, 92), rgb(255, 244, 222) },
-}
-
-local SET = "WorldRedSteps"
-local FOLK = "WorldHomeFolk"
+local rgb = Color3.fromRGB
+local SET, FOLK, PEOPLE, NATURE = "WorldRedSteps", "WorldRedStepsFolk", "WorldHomeFolk", "WorldNature"
+local COAL = { rgb(92, 84, 96), rgb(112, 102, 116) }
+local HOLLOW = rgb(70, 38, 42)
+local TRODDEN = rgb(236, 190, 146)
+local CLOTHES = { rgb(172, 92, 66), rgb(98, 122, 136), rgb(198, 154, 82), rgb(150, 116, 88) }
+local HEAD_CLOTH = { rgb(236, 217, 180), rgb(140, 72, 56), rgb(232, 220, 196) }
+local SKINS = { rgb(214, 162, 122), rgb(152, 106, 78), rgb(182, 124, 86) }
 
 local function shown(name: string?, tint: Color3?): Models.Options
 	return { Name = name, Tint = tint, Shadow = true }
@@ -34,220 +26,140 @@ local function hidden(name: string, tint: Color3?): Models.Options
 	return { Name = name, Tint = tint, Transparency = 1 }
 end
 
-local function puff(folder: Folder, at: Vector3, radius: number, options: Models.Options)
-	Models.Place(folder, SET, "Puff", CFrame.new(at) * CFrame.Angles(0, at.X + at.Y, 0), radius / 2, options)
-end
-
 local function footOf(step: Types.Step): Vector3
 	return Field.At(step.X, step.Z)
 end
 
--- A hole in the rock with a collar of stones, its iron lid leaning beside it and steam standing over it.
-local function vent(folder: Folder, foot: Vector3, index: number, size: number, dice: Kit.Dice)
-	local turn = dice.Range(0, math.pi * 2)
-	Models.Place(
-		folder,
-		SET,
-		"Vent",
-		CFrame.new(foot) * CFrame.Angles(0, turn, 0),
-		Vector3.new(2.6, 1.2, 2.6) * size,
-		shown()
-	)
-	-- Open: leaning on the collar's far side. Shut: flat on the hole
-	local side = Vector3.new(math.cos(turn), 0, math.sin(turn))
-	Models.Place(
-		folder,
-		SET,
-		"Lid",
-		CFrame.lookAt(foot + side * 15 * size + Vector3.new(0, 6.5 * size, 0), foot + Vector3.new(0, 30, 0))
-			* CFrame.Angles(-math.pi / 2, 0, 0),
-		size,
-		shown(`LidOpen{index}`)
-	)
-	Models.Place(folder, SET, "Lid", CFrame.new(foot + Vector3.new(0, 3.4 * size, 0)), size, hidden(`LidShut{index}`))
-	for cloud = 1, 3 do
-		local lean = Vector3.new(dice.Range(-2, 2), 0, dice.Range(-2, 2)) * cloud
-		puff(
-			folder,
-			foot + lean + Vector3.new(0, (3 + cloud * 10) * size, 0),
-			(3 + cloud * 2.2) * size,
-			{ Name = `Steam{index}_{cloud}`, Transparency = 0.25 + cloud * 0.08 }
-		)
-	end
+local function puff(folder: Folder, at: Vector3, radius: number, options: Models.Options)
+	Models.Place(folder, SET, "Puff", CFrame.new(at) * CFrame.Angles(0, at.X + at.Y, 0), radius / 2, options)
 end
 
--- The tiny people's washing next to the first vent: blown flat by the steam, hanging straight once it is quiet.
-local function washing(folder: Folder, foot: Vector3)
-	local from, to = foot + Vector3.new(-7, 0, 0), foot + Vector3.new(7, 0, 0)
-	local high = Vector3.new(0, 6, 0)
-	for _, post in { from, to } do
-		Models.Place(folder, FOLK, "Pole", CFrame.new(post), Vector3.new(2, 0.78, 2), shown())
-	end
-	local rope = CFrame.new(from + high) * CFrame.Angles(0, 0, -math.pi / 2)
-	Models.Place(folder, FOLK, "Pole", rope, Vector3.new(0.7, 14 / 8.2, 0.7))
-	for cloth = 1, 2 do
-		local at = CFrame.new(from:Lerp(to, cloth / 3) + high)
-		local color = C.Cloth[cloth * 2 - 1]
-		local size = Vector3.new(1.5, 3.2, 1)
-		Models.Place(
-			folder,
-			FOLK,
-			"Cloth",
-			at * CFrame.Angles(1.05, 0, 0) * CFrame.new(0, -2.5, 0),
-			size,
-			shown(`WashBlown{cloth}`, color)
-		)
-		Models.Place(folder, FOLK, "Cloth", at * CFrame.new(0, -2.5, 0), size, hidden(`WashHang{cloth}`, color))
-	end
+-- One of the small people, 2.5 tall: body, head and head cloth. The body is what comes back.
+local function person(folder: Instance, frame: CFrame, index: number, name: string?): BasePart
+	local scale = 2.5 / 1.6
+	local kinds = { "FolkA", "FolkB", "FolkC", "FolkD" }
+	local body = Models.Place(folder, PEOPLE, kinds[index % 4 + 1], frame, scale, {
+		Name = name,
+		Tint = CLOTHES[index % #CLOTHES + 1],
+	})
+	local head = frame * CFrame.new(0, 1.25 * scale, 0)
+	Models.Place(folder, PEOPLE, "Head", head, scale, { Tint = SKINS[index % #SKINS + 1] })
+	Models.Place(folder, FOLK, "HeadScarf", head, scale, { Tint = HEAD_CLOTH[index % #HEAD_CLOTH + 1] })
+	return body
 end
 
+local function facing(x: number, z: number, to: Vector3): CFrame
+	local at = Field.At(x, z)
+	return CFrame.lookAt(at, Vector3.new(to.X, at.Y, to.Z))
+end
+
+-- A collar of cracked rock round a shaft, closed by a fallen slab; the pieces and the smoke are there unseen.
 local function vents(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	for index, step in deed.Steps do
-		vent(folder, footOf(step), index, if index == #deed.Steps then 1.25 else 1, dice)
+		local foot = footOf(step)
+		local size = if index == #deed.Steps then 1.35 else 1.05
+		local turn = CFrame.Angles(0, dice.Range(0, 6), 0)
+		Models.Place(folder, SET, "SmokeHole", CFrame.new(foot) * turn, size, shown())
+		local over = CFrame.new(foot + Vector3.new(0, 3.2 * size, 0)) * turn * CFrame.Angles(0.06, 0, 0.05)
+		Models.Place(folder, SET, "Slab", over, size, shown(`Slab{index}`))
+		for piece = 1, 3 do
+			local way = turn * CFrame.Angles(0, piece * 2.1, 0)
+			local lies = CFrame.new(foot) * way * CFrame.new(0, 0.2, -17 * size) * CFrame.Angles(0.15, piece, 0)
+			Models.Place(folder, SET, "Shard", lies, size, hidden(`Shard{index}_{piece}`))
+		end
+		for cloud = 1, 3 do
+			local lean = Vector3.new(cloud * 2.2, 0, -cloud * 1.2)
+			local at = foot + lean + Vector3.new(0, (1 + cloud * 9) * size, 0)
+			puff(folder, at, (2.6 + cloud * 2) * size, hidden(`Smoke{index}_{cloud}`))
+		end
 	end
 	local first = deed.Steps[1]
-	washing(folder, Field.At(first.X - 6, first.Z + 27))
+	person(folder, facing(first.X + 30, first.Z + 12, footOf(first)), 1)
 end
 
--- The heap with the one lump too big for the cart; then the kiln, cold, and the bellows a golem sits on.
+-- The great block at the foot of the cliff, with the cart that broke under it; at the smelter the bellows a golem sits on.
 local function kiln(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local heap = footOf(deed.Steps[1])
 	for lump = 1, 6 do
 		local angle = lump * 1.05 + dice.Range(-0.2, 0.2)
-		local out = if lump == 6 then 0 else dice.Range(7, 10)
-		local radius = if lump == 6 then 6 else dice.Range(3.6, 5.2)
-		Models.Place(
-			folder,
-			"WorldNature",
-			"Rock",
-			CFrame.new(heap + Vector3.new(math.cos(angle) * out, 0, math.sin(angle) * out))
-				* CFrame.Angles(0, lump * 1.7, 0),
-			Vector3.new(radius / 1.4, radius / 1.2, radius / 1.4),
-			shown(nil, if lump % 2 == 0 then C.Coal else C.CoalShine)
-		)
+		local out = dice.Range(8, 13)
+		local at = Field.At(heap.X + math.cos(angle) * out, heap.Z + math.sin(angle) * out)
+		local frame = CFrame.new(at) * CFrame.Angles(0, lump * 1.7, 0)
+		Models.Place(folder, NATURE, "Rock", frame, dice.Range(1, 2), shown(nil, COAL[lump % 2 + 1]))
 	end
-	local top = CFrame.new(heap + Vector3.new(0, 7.5, 0))
-	Models.Place(folder, "WorldNature", "Boulder", top, 0.62, shown("Lump", C.Coal))
-	-- The cart that gave up under it
-	local cart = Field.At(heap.X + 15, heap.Z + 8)
-	local tipped = CFrame.new(cart + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0.5, 0.25)
-	Models.Place(folder, "WorldHome", "Cart", tipped, 0.8, shown())
+	Models.Place(folder, NATURE, "Boulder", CFrame.new(heap - Vector3.new(0, 0.6, 0)), 0.62, shown("Lump", COAL[1]))
+	local cart = Field.At(heap.X + 20, heap.Z + 6)
+	Models.Place(folder, "WorldHome", "Cart", CFrame.new(cart) * CFrame.Angles(0, 0.5, 0.25), 0.8, shown())
+	person(folder, facing(heap.X + 22, heap.Z - 5, heap), 2)
 
 	local seat = footOf(deed.Steps[2])
-	local way = Vector3.new(0.9, 0, 0.44).Unit -- from the bellows to the kiln
-	local at = Field.At(seat.X + way.X * 38, seat.Z + way.Z * 38)
-	local kilnFrame = CFrame.lookAt(at, at - way)
-	Kit.Drum(folder, at - Vector3.new(0, 1, 0), 15, 13, C.Stone, { Name = "Solid", Collide = true, Transparency = 1 })
-	Models.Place(folder, SET, "Kiln", kilnFrame, Vector3.new(2.5, 3, 2.5), shown())
-	local mouth = kilnFrame * CFrame.new(0, 1, -18.2)
-	Models.Place(folder, SET, "Embers_glow", mouth, 2.6, hidden("Fire"))
-	-- Flames out of the chimney when it is lit
-	Models.Place(folder, SET, "Embers_glow", kilnFrame * CFrame.new(0, 31, 0), 1.8, hidden("Glow"))
-	for cloud = 1, 3 do
-		local up = at + Vector3.new(cloud * 2.5 - 2, 32 + cloud * 9, cloud * 1.5)
-		puff(folder, up, 3 + cloud * 1.8, hidden(`Smoke{cloud}`))
-	end
-	Models.Place(folder, "WorldNature", "Boulder", CFrame.new(at - way * 24), 0.62, hidden("KilnLump", C.Coal))
-
-	-- The bellows: a board, a leather bag and a lid as wide as a golem's seat, the nozzle towards the kiln's door
+	local mouth = Vector3.new(-1007, seat.Y, 2541)
+	local way = (mouth - seat).Unit
 	Models.Place(folder, SET, "Bellows", CFrame.new(seat - Vector3.new(0, 0.4, 0)), 1, shown())
 	Models.Place(folder, SET, "Bag", CFrame.new(seat + Vector3.new(0, 1.2, 0)), 1, shown("BellowsBag"))
 	Models.Place(folder, SET, "Bellows", CFrame.new(seat + Vector3.new(0, 7.2, 0)), 1, shown("BellowsTop"))
-	local nozzle = CFrame.lookAt(seat + way * 16 + Vector3.new(0, 0.6, 0), at + Vector3.new(0, 0.6, 0))
-	Models.Place(
-		folder,
-		"WorldNature",
-		"Log",
-		nozzle * CFrame.Angles(0, math.pi / 2, 0),
-		Vector3.new(1.3, 1.1, 1.1),
-		shown(nil, C.Stone)
-	)
+	local pipe = CFrame.lookAt(seat + way * 15 + Vector3.new(0, 1, 0), mouth + Vector3.new(0, 1, 0))
+	Models.Place(folder, NATURE, "Log", pipe * CFrame.Angles(0, math.pi / 2, 0), Vector3.new(1.1, 0.7, 0.8), shown())
+	Models.Place(folder, NATURE, "Boulder", CFrame.new(-990, seat.Y - 0.4, 2545), 0.62, hidden("SmelterLump", COAL[1]))
+	Models.Place(folder, SET, "Flame_glow", CFrame.new(-1012, seat.Y + 25, 2532), 1.1, hidden("Fire"))
+	for cloud = 1, 3 do
+		local at = Vector3.new(-1012 + cloud * 3, seat.Y + 28 + cloud * 9, 2532 - cloud * 2)
+		puff(folder, at, 2.6 + cloud * 1.8, hidden(`Smoke{cloud}`))
+	end
 end
 
--- A chalk line on the beach, a flag on each step above it (down until somebody comes by in time), a gong on top.
+-- A small fire that never goes out at the Ember's feet; three stone bowls up the road, dark, each on its own rock.
 local function climb(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
 	local start = footOf(deed.Steps[1])
-	Models.Place(folder, SET, "Patch", CFrame.new(start), Vector3.new(0.19, 0.8, 2.2), shown("Chalk"))
-	for _, side in { -1, 1 } do
-		local post = CFrame.new(Field.At(start.X, start.Z + side * 28))
-		Models.Place(folder, FOLK, "PinPole", post, Vector3.new(3, 0.7, 3), shown())
-	end
-	for flag = 1, 3 do
-		local step = deed.Steps[flag + 1]
-		local foot = Field.At(step.X + 15, step.Z - 11)
-		Models.Place(folder, "WorldNature", "Rock", CFrame.new(foot), Vector3.new(3, 1.6, 3), shown(nil, C.Stone))
-		Models.Place(folder, FOLK, "PinPole", CFrame.new(foot), Vector3.new(2.6, 2.9, 2.6), shown())
-		local cloth = Models.Place(
+	Models.Place(folder, SET, "FireBowl", CFrame.new(start), 0.8, shown())
+	Models.Place(folder, SET, "Flame_glow", CFrame.new(start + Vector3.new(0, 5.8, 0)), 0.7, { Name = "Source" })
+	person(folder, facing(start.X + 9, start.Z + 6, start), 3)
+	for bowl = 1, 3 do
+		local step = deed.Steps[bowl + 1]
+		local foot = Field.At(step.X, step.Z)
+		local size = if bowl == 3 then 2 else 1.6
+		Models.Place(folder, SET, "FireBowl", CFrame.new(foot) * CFrame.Angles(0, bowl, 0), size, shown())
+		Models.Place(
 			folder,
 			SET,
-			"Flag",
-			CFrame.new(foot + Vector3.new(0, 8, 0.8)) * CFrame.Angles(0, math.pi, 0),
-			1,
-			shown(`Flag{flag}`, C.Cloth[flag])
+			"Flame_glow",
+			CFrame.new(foot + Vector3.new(0, 7.4 * size, 0)) * CFrame.Angles(0, bowl, 0),
+			size * 1.15,
+			hidden(`Flame{bowl}`)
 		)
-		cloth:SetAttribute("Rise", 21)
 	end
-	local top = footOf(deed.Steps[#deed.Steps])
-	Models.Place(folder, SET, "Gong", CFrame.new(top), 1, shown("Gong"))
-	local heart = CFrame.new(top + Vector3.new(0, 1.2, 0))
-	Models.Place(folder, SET, "Lid", heart, Vector3.new(0.45, 0.4, 0.45), shown("GongHeart", C.Bronze))
-	-- Light round its rim once it rang
-	Kit.Drum(folder, top - Vector3.new(0, 0.3, 0), 14.5, 1.5, C.Warm, {
-		Name = "GongRing",
-		Material = Enum.Material.Neon,
-		Transparency = 1,
-	})
 end
 
--- The charcoal rakers under their awning, the clamps that smoke beside it, the yard they cannot rake in this heat, and
--- a sun on a tall post that says why: all of it seen from the next step up.
-local function shade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
-	local step = deed.Steps[1]
-	local foot = footOf(step)
-	-- The raking yard: a round of ash in the red land, the golem's shadow on it when it stands there
-	Models.Place(folder, SET, "Patch", CFrame.new(foot), Vector3.new(2.42, 0.4, 2.42), { Name = "Yard", Tint = C.Ash })
-	Kit.Drum(folder, foot - Vector3.new(0, 0.15, 0), 24, 0.5, C.Hollow, { Name = "Shadow", Transparency = 1 })
-
-	-- The awning, big enough to see and far too small for all of them
-	local camp = Field.At(step.X + 25, step.Z + 14)
-	Models.Place(folder, SET, "Camp", CFrame.lookAt(camp, foot), 1.15, shown())
-
-	local pile = Field.At(step.X + 20, step.Z - 16)
-	for lump = 1, 3 do
-		local out = Vector3.new(math.cos(lump * 2.1), 0, math.sin(lump * 2.1)) * 2.4
-		local frame = CFrame.new(pile + out) * CFrame.Angles(0, lump, 0)
-		Models.Place(folder, "WorldNature", "Rock", frame, dice.Range(1.6, 2.1), shown(`Pile{lump}`, C.Coal))
-	end
-
-	-- Charcoal clamps behind the camp: mounds with glowing holes, each under its own thread of smoke
-	for clamp, spot in { { 44, 22, 7 }, { 54, 6, 9 }, { 40, 38, 5.5 } } do
-		local at = Field.At(step.X + spot[1], step.Z + spot[2])
-		local size = spot[3]
-		Models.Place(folder, SET, "Charcoal", CFrame.new(at) * CFrame.Angles(0, clamp * 2, 0), size / 6, shown())
-		for cloud = 1, 2 do
-			puff(
-				folder,
-				at + Vector3.new(cloud * 1.5 + clamp, size + cloud * size * 1.2, cloud),
-				size * (0.24 + cloud * 0.16),
-				{ Transparency = 0.2 + cloud * 0.15 }
-			)
+-- The brickyard: rows of fresh bricks on trodden ground, the clay heap, pots of water and the four who work there.
+local function shade(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
+	local foot = footOf(deed.Steps[1])
+	Models.Place(folder, SET, "Patch", CFrame.new(foot), Vector3.new(2.1, 0.35, 1.9), { Name = "Yard", Tint = TRODDEN })
+	Kit.Drum(folder, foot - Vector3.new(0, 0.15, 0), 21, 0.5, HOLLOW, { Name = "Shadow", Transparency = 1 })
+	for row = -1, 1 do
+		for pile = -1, 1 do
+			local at = CFrame.new(foot + Vector3.new(pile * 10.5, 0.2, row * 7)) * CFrame.Angles(0, 0.04 * pile, 0)
+			Models.Place(folder, FOLK, "Bricks", at, Vector3.new(1.1, 1, 1), shown())
 		end
 	end
-
-	-- The rows they rake once they have shade, in the golem's shadow; each raker walks from the awning to a row's end
-	local folk = { "FolkA", "FolkB", "FolkC", "FolkD" }
-	for row = 1, 4 do
-		local middle = foot + Vector3.new(-13 + row * 5.2, 0, -9)
-		Models.Place(folder, SET, "Patch", CFrame.new(middle), Vector3.new(0.12, 1.5, 0.84), hidden(`Row{row}`, C.Coal))
-		local home = camp + Vector3.new(-6.5 + row * 2.6, 0, dice.Range(-2.5, 2.5))
-		local go = (middle + Vector3.new(0, 0, 11.5)) - home
-		local face = CFrame.lookAt(home, Vector3.new(foot.X, home.Y, foot.Z))
-		Models.Place(folder, FOLK, folk[row], face, 3, shown(`Raker{row}`)):SetAttribute("Go", go)
+	local heap = Field.At(foot.X - 27, foot.Z - 12)
+	Models.Place(
+		folder,
+		NATURE,
+		"BigRock",
+		CFrame.new(heap),
+		Vector3.new(0.8, 0.6, 0.9),
+		shown(nil, rgb(236, 142, 100))
+	)
+	Models.Place(folder, SET, "Pots", facing(foot.X - 20, foot.Z + 20, foot), 0.7, shown())
+	-- They wait at the edge, and walk in under the golem's shadow to turn the bricks
+	for worker = 1, 4 do
+		local home = Field.At(foot.X - 26 + worker * 2.4, foot.Z + 2 + worker * 3)
+		local goal = foot + Vector3.new(-13 + worker * 5.4, 0.2, if worker % 2 == 0 then 3.5 else -3.5)
+		local frame = CFrame.lookAt(home, Vector3.new(foot.X, home.Y, foot.Z))
+		local who = Kit.Folder(folder, `Worker{worker}`)
+		person(who, frame, worker)
+		who:SetAttribute("Go", goal - home)
 	end
-
-	-- The sun on its post, with rays: the start of the deed, seen from afar
-	local post = Field.At(step.X + 36, step.Z - 6)
-	Models.Place(folder, SET, "SunPost", CFrame.lookAt(post, Vector3.new(foot.X, post.Y, foot.Z)), 1, shown("Sun"))
 end
 
 local builders: { [string]: (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> () } = {

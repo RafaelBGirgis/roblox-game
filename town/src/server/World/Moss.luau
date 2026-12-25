@@ -1,8 +1,9 @@
 --!strict
 -- Old Moss: a golem who sat down long ago and let a town grow on him.
 -- An R15 body in body units, held in a sitting pose by anchored, invisible parts that one can stand on, and dressed by
--- Shared/Golem like every other golem. What makes him Old Moss is added here (models of WorldMarks, in body units):
--- a beard and brows of moss, half-shut eyes, and on his back a garden with a tree that took root there.
+-- Shared/Golem like every other golem. What makes him Old Moss is added here (models of WorldMarks, in body units, made to
+-- fit the sculpted body): a heavy brow, shut lids and a long beard of moss over his face, runes on his arms, moss and an
+-- oak on his shoulders.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Kit = require(script.Parent.Kit)
@@ -17,12 +18,19 @@ local WorldConfig = require(Shared.Config.WorldConfig)
 local TIER = 4
 local ROOT_HEIGHT = 1.95 -- body units from the ground to the middle of the root: hips on a boulder, feet on the grass
 local SET = "WorldMarks"
-local OUT = "Out" -- how far a thing moves when the sculpted body arrives, which is stouter; in body units
+local UNDER = 4 -- body units from the middle of a limb down to the foot of what is laid over it (art/world/marks.py)
+local ASLEEP = 1 -- his lids: shut
 
-local Moss = { Tier = TIER, Scale = WorldConfig.OldMoss.Scale }
+local Moss = {
+	Tier = TIER,
+	Scale = WorldConfig.OldMoss.Scale,
+	-- MossRune1 and 2 lie on these limbs, dark. MossLit1 and 2 are the same awake: client/Hamlets/Home shows them.
+	Runes = table.freeze({ "RightUpperArm", "LeftUpperArm" }),
+}
 
-local function pose(): { [string]: CFrame }
-	local turns: { [string]: CFrame } = {}
+function Moss.Pose(): { [string]: CFrame }
+	-- His head has sunk on his chest
+	local turns: { [string]: CFrame } = { Neck = CFrame.Angles(-0.13, 0, 0.05) }
 	for _, side in { -1, 1 } do
 		local name = if side < 0 then "Left" else "Right"
 		turns[name .. "Hip"] = CFrame.Angles(0, side * -0.36, 0) * CFrame.Angles(1.4, 0, 0)
@@ -49,8 +57,8 @@ function Moss.Build(parent: Instance): Model
 		return Kit.Box(model, base * (frame.Rotation + frame.Position * scale), size * scale, color, given)
 	end
 	-- frame: at the foot of the model, in body units
-	local function place(name: string, set: string, kind: string, frame: CFrame, size: number): BasePart
-		local foot = base * (frame.Rotation + frame.Position * scale)
+	local function place(name: string, set: string, kind: string, frame: CFrame, size: number, under: number?): BasePart
+		local foot = base * (frame.Rotation + frame.Position * scale) * CFrame.new(0, -(under or 0) * scale, 0)
 		return Models.Place(model, set, kind, foot, scale * size, { Name = name, Shadow = true })
 	end
 	local rock: Kit.Props = { Collide = true, Transparency = 1 }
@@ -60,7 +68,7 @@ function Moss.Build(parent: Instance): Model
 	box("Seat", CFrame.new(0, 0.3, 0.4) * CFrame.Angles(0, 0.06, 0), Vector3.new(3.7, 0.72, 2.5), Palette.Rock, rock)
 
 	-- The body: solid, but not seen
-	local frames = Golem.Frames(pose())
+	local frames = Golem.Frames(Moss.Pose())
 	local solid: Kit.Props = { Collide = true, Transparency = 1 }
 	for _, joint in GolemShape.Joints do
 		local frame = frames[joint.Part]
@@ -69,96 +77,51 @@ function Moss.Build(parent: Instance): Model
 	local torso = model:FindFirstChild("UpperTorso") :: BasePart
 	local function dress(): boolean
 		local shell = Golem.Dress(model, scale, "Fieldstone", WorldConfig.OldMoss.TownId)
-		Golem.SetLids(shell, scale, GolemConfig.SleepyLids, -8)
+		Golem.SetLids(shell, scale, ASLEEP, 0)
 		return shell:GetAttribute(Golem.Sculpted) == true
 	end
-	-- The sculpted face stands further out and the sculpted shoulders are higher: beard and garden move along
-	local function comb()
-		for _, part in model:GetChildren() do
-			local out = part:GetAttribute(OUT)
-			if not part:IsA("BasePart") or typeof(out) ~= "Vector3" then
-				continue
-			end
-			if part.Name == "Moss" then
-				part:Destroy() -- the sculpted brows have moss of their own
-				continue
-			end
-			part.CFrame += base:VectorToWorldSpace(out * scale)
-			part:SetAttribute(OUT, nil)
-		end
-	end
-	local sculpted = dress()
-	if not sculpted then
+	if not dress() then
 		Golem.WhenSculpted("Fieldstone", function()
-			if model.Parent and dress() then
-				comb()
+			if model.Parent then
+				dress()
 			end
 		end)
 	end
 
-	-- `at` is from the middle of the head or torso
-	local head = frames.Head.Position + Vector3.new(0, ROOT_HEIGHT, 0)
+	-- What is laid over a limb of the sculpted body: made in the limb's own axes
+	local function wear(name: string, kind: string, limb: string)
+		place(name, SET, kind, frames[limb] + Vector3.new(0, ROOT_HEIGHT, 0), 1, UNDER)
+	end
+	wear("Face", "MossFace", "Head")
+	for index, limb in Moss.Runes do
+		wear("Rune", `MossRune{index}`, limb)
+	end
+	-- Where nothing has moved for so long: moss on head and shoulders, and an oak that took root behind his neck
 	local chest = frames.UpperTorso.Position + Vector3.new(0, ROOT_HEIGHT, 0)
-	for _, side in { -1, 1 } do
-		local mirror = if side > 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
-		local brow = place(
-			"Moss",
-			SET,
-			"MossTuft",
-			CFrame.new(head + Vector3.new(side * 0.33, 0.4, -0.68)) * CFrame.Angles(0, 0, side * -0.26) * mirror,
-			1
-		)
-		brow:SetAttribute(OUT, Vector3.new(0, 0, -0.47))
-		-- Moustache, off to both sides of the smile
-		local moustache = place(
-			"Beard",
-			SET,
-			"MossTuft",
-			CFrame.new(head + Vector3.new(side * 0.22, -0.23, -0.74)) * CFrame.Angles(0, 0, side * -0.3) * mirror,
-			0.66
-		)
-		moustache:SetAttribute(OUT, Vector3.new(0, 0, -0.6))
-	end
-	-- The beard flows over his collar and parts in front of the chest like a curtain, so that his heart can look out
-	place("Beard", SET, "MossBeard", CFrame.new(head + Vector3.new(0, -0.45, -0.95)), 1):SetAttribute(
-		OUT,
-		Vector3.new(0, 0, -0.5)
-	)
-	-- A hundred years of sitting still: moss on both shoulders, and a tree that took root behind his neck
-	local torsoSize = Vector3.new(2, 2, 1)
-	for _, joint in GolemShape.Joints do
-		if joint.Part == "UpperTorso" then
-			torsoSize = joint.Size
-		end
-	end
-	local shoulders = chest + Vector3.new(0, torsoSize.Y / 2 + 0.35, 0)
+	local shoulders = chest + Vector3.new(0, 1.38, 0)
 	local function grow(name: string, set: string, kind: string, spot: Vector3, turn: CFrame, size: number)
-		local part = place(name, set, kind, CFrame.new(shoulders + spot) * turn, size)
-		part:SetAttribute(OUT, Vector3.new(0, 0.2, 0))
+		place(name, set, kind, CFrame.new(shoulders + spot) * turn, size)
 	end
 	for _, side in { -1, 1 } do
 		grow(
 			"Garden",
 			SET,
 			"MossGarden",
-			Vector3.new(side * 1.72, 0, -0.35),
-			CFrame.Angles(0, side * 0.5 + 0.2, side * -0.04),
+			Vector3.new(side * 1.55, -0.13, -0.2),
+			CFrame.Angles(0, side * 0.5 + 0.2, 0),
 			0.72
 		)
 	end
 	grow("Tree", "WorldNature", "Oak", Vector3.new(1.75, -0.04, 0.42), CFrame.Angles(0.05, 1.1, -0.08), 0.1)
-	grow("Tree", "WorldNature", "Bush", Vector3.new(-1.85, -0.04, 0.5), CFrame.Angles(0, 0.7, 0), 0.17)
-	-- And a cap of moss, a little askew
-	grow("Garden", SET, "MossGarden", Vector3.new(0.1, 1.06, 0.05), CFrame.Angles(0, 2.6, 0.05), 0.6)
-	if sculpted then
-		comb()
-	end
+	grow("Tree", "WorldNature", "Bush", Vector3.new(-1.85, -0.04, 0.5), CFrame.Angles(0, 0.7, 0), 0.12)
+	local crown = frames.Head * CFrame.new(0.05, 0.62, -0.1) * CFrame.Angles(0, 2.6, 0) + Vector3.new(0, ROOT_HEIGHT, 0)
+	place("Garden", SET, "MossGarden", crown, 0.72)
 
 	model.PrimaryPart = torso
 	model:SetAttribute("BodyScale", scale)
 	model:SetAttribute("TownId", WorldConfig.OldMoss.TownId)
 	model:SetAttribute("ChestDoor", GolemConfig.DoorOpen)
-	model:SetAttribute("Lids", GolemConfig.SleepyLids)
+	model:SetAttribute("Lids", ASLEEP)
 	model.Parent = parent
 	return model
 end

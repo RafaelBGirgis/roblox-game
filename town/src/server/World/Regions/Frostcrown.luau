@@ -1,233 +1,241 @@
 --!strict
--- Frostcrown. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
--- The mountain rises in walls, so the way to the summit is on ramps. From the waystone and the end of the road:
--- (985, -60) ramp (1080, -138), a bridge over the dip to (1128, -88), ramp (1088, 52), ramp (1184, 42), along the edge to
--- (1206, 44), ramp (1254, 66), summit (1290, 90).
+-- The Frostcrown, the land of the Snowed-in One (THEME.md). At the foot of the mountain he sleeps on his arm; under his hand
+-- lies Rimehollow (client/Hamlets/Frostcrown), at his wrist the gem mine, over him the watch fires on his back. The highroad
+-- climbs to the pass; from there the giants' stair leads to the summit: ramp (985, -60) to (1080, -138), over the dip to
+-- (1128, -88), ramp to (1088, 52), ramp to (1184, 42), along the edge to (1206, 44), ramp to (1254, 66), summit (1290, 90).
+-- Firs stand in woods on the lower slopes; above them is open snow.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local World = script.Parent.Parent
 local Field = require(World.Field)
-local FrostMore = require(World.Places.FrostMore)
+local FrostSleeper = require(World.Places.FrostSleeper)
 local FrostThings = require(World.Places.FrostThings)
-local FrostYawn = require(World.Places.FrostYawn)
-local FrostcrownWilds = require(World.Places.FrostcrownWilds)
-local GiantThings = require(World.Places.GiantThings)
 local Kit = require(World.Kit)
-local Land = require(game:GetService("ReplicatedStorage").Shared.World.Land)
-local RedCraft = require(World.Places.RedCraft)
-
-local SNOW_FROM = 215
+local Land = require(ReplicatedStorage.Shared.World.Land)
 
 -- { from x, z, to x, z, how much higher than the ground each end is }
-local RAMPS = {
+local STAIR = {
 	{ 985, -60, 1080, -138, 0, 6 },
 	{ 1080, -138, 1128, -88, 6, 1 },
 	{ 1128, -88, 1088, 52, 0, 0 },
 	{ 1086, 58, 1184, 42, 0, 0 },
 	{ 1206, 44, 1254, 66, 0, 0 },
 }
-local CAIRNS = {
-	{ 900, 84 },
+-- Beside the way over the open snow, from the pass to the summit and to the Ice Gate
+local CAIRNS: { { number } } = {
 	{ 962, -34 },
-	{ 972, -86 },
-	{ 1004, -40 },
 	{ 1060, -96 },
 	{ 1102, -148 },
-	{ 1152, -74 },
 	{ 1062, 50 },
 	{ 1106, 84 },
 	{ 1184, 66 },
 	{ 1210, 20 },
 	{ 1240, 88 },
+	{ 1330, 130 },
+	{ 1396, 160 },
+	{ 1470, 176 },
+	{ 1540, 186 },
+	{ 1600, 170 },
 }
-local PONDS = { { 1292, 512, 20 }, { 860, -252, 24 } }
--- Where, how tall
-local NEEDLES = {
-	{ 1240, 214, 62 },
-	{ 1206, 232, 38 },
-	{ 1400, 40, 58 },
-	{ 1422, -66, 74 },
-	{ 1066, 156, 52 },
-	{ 1392, 300, 46 },
-	{ 1700, 560, 60 },
-	{ 1640, 520, 40 },
-	{ 1200, -210, 44 },
+-- Woods, planted by hand: x, z, radius, trees
+local WOODS: { { number } } = {
+	{ 640, -190, 44, 17 }, -- over the old shafts
+	{ 712, -138, 36, 14 }, -- behind the mine
+	{ 770, -190, 44, 14 },
+	{ 560, -120, 34, 10 },
+	{ 555, 40, 24, 7 }, -- where one comes from the meadow
+	{ 655, 268, 30, 10 }, -- by the river
+	{ 756, 262, 26, 8 },
+	{ 868, 176, 26, 9 }, -- over the road house
+	{ 950, 262, 42, 15 },
+	{ 990, 380, 50, 16 },
+	{ 1110, 300, 40, 11 },
+	{ 1090, 430, 46, 13 },
+	{ 1230, 420, 46, 13 },
+	{ 1330, 520, 46, 13 },
+	{ 1450, 470, 44, 11 },
+	{ 1560, 370, 40, 9 },
+	{ 1230, 610, 50, 13 },
+	{ 1080, 560, 46, 10 },
+	{ 850, -420, 46, 12 },
+	{ 720, -330, 46, 13 },
+	{ 1000, -330, 42, 9 },
+	{ 1160, -330, 44, 9 },
+	{ 1620, 40, 40, 8 },
 }
--- Houses stand together: middle, how many
-local HAMLETS = { { 1148, -46, 4 }, { 948, 232, 3 }, { 1420, 330, 2 }, { 905, -210, 3 } }
+-- Single firs in the frosty grass, where the snow begins: x, z, size
+local LONE: { { number } } = {
+	{ 500, 104, 0.9 },
+	{ 534, 78, 1.05 },
+	{ 586, 252, 0.95 },
+	{ 596, 262, 0.5 },
+	{ 480, 30, 0.8 },
+	{ 470, 44, 0.5 },
+	{ 566, 0, 1.1 },
+	{ 690, 262, 0.55 },
+	{ 716, 250, 0.9 },
+	{ 838, 252, 0.8 },
+	{ 862, 262, 0.5 },
+	{ 742, -92, 1.1 },
+	{ 650, 22, 0.8 },
+}
+-- Boulders at a wood's edge or beside a way: x, z, size
+local ROCKS: { { number } } = {
+	{ 578, 40, 0.7 },
+	{ 640, -138, 1.1 },
+	{ 682, -108, 0.9 },
+	{ 668, -100, 0.4 },
+	{ 744, -84, 1.3 },
+	{ 606, -60, 0.9 },
+	{ 716, 262, 0.6 },
+	{ 776, 246, 0.5 },
+	{ 912, 262, 1.2 },
+	{ 926, 252, 0.5 },
+	{ 866, 200, 0.8 },
+	{ 944, -100, 1.0 },
+	{ 1052, 330, 1.3 },
+	{ 1066, 344, 0.6 },
+	{ 1180, 470, 1.2 },
+	{ 1300, 470, 1.0 },
+	{ 1500, 440, 1.3 },
+	{ 1586, 330, 1.1 },
+	{ 1700, 250, 1.4 },
+	{ 1720, 262, 0.6 },
+	{ 880, -330, 1.3 },
+	{ 1080, -250, 1.2 },
+	{ 1150, 560, 1.0 },
+}
 
 local Frostcrown = {}
 
+local taken: { { number } } = {}
+
+local function open(x: number, z: number, radius: number): boolean
+	for _, spot in taken do
+		if (spot[1] - x) ^ 2 + (spot[2] - z) ^ 2 < (spot[3] + radius) ^ 2 then
+			return false
+		end
+	end
+	return Field.IsFree(x, z, radius) and Land.SlopeAt(x, z) < 0.95 and Land.HeightAt(x, z) > 0
+end
+
+-- The oldest trees in the middle, young ones at the edge: from outside a wood has one back
+local function wood(folder: Instance, x: number, z: number, radius: number, trees: number, dice: Kit.Dice)
+	local turn = dice.Range(0, math.pi * 2)
+	for tree = 1, trees do
+		local out = math.sqrt((tree - 0.5) / trees)
+		local angle = turn + tree * 2.4
+		local px = x + math.cos(angle) * out * radius + dice.Range(-3, 3)
+		local pz = z + math.sin(angle) * out * radius + dice.Range(-3, 3)
+		if open(px, pz, 5) then
+			local size = 1.18 - out * 0.42 + dice.Range(-0.1, 0.1)
+			FrostThings.Fir(folder, px, pz, size, dice)
+			if out > 0.7 and tree % 3 == 0 then
+				local ox, oz = px + math.cos(angle) * 8, pz + math.sin(angle) * 8
+				if open(ox, oz, 3) then
+					FrostThings.Fir(folder, ox, oz, dice.Range(0.34, 0.5), dice)
+				end
+			end
+		end
+	end
+end
+
+-- Poles with a red band beside a road: they show the way under deep snow
+local function poles(folder: Folder)
+	local side = 1
+	Field.AlongRoads("Frostcrown", 26, function(at, way)
+		side = -side
+		local x, z = at.X - way.Z * 9.5 * side, at.Z + way.X * 9.5 * side
+		local _, cover = Land.GroundAt(x, z, Land.HeightAt(x, z), Land.SlopeAt(x, z))
+		if (cover == "Snow" or cover == "Frost") and Field.IsFree(x, z, 0) then
+			local foot = Field.At(x, z) - Vector3.new(0, 0.4, 0)
+			FrostThings.Put(folder, "Pole", CFrame.new(foot) * CFrame.Angles(0, x, 0), 1.15, {})
+		end
+	end)
+end
+
+local function mine(folder: Folder)
+	-- In the snow at his wrist; the rails run out to where the gems are sorted
+	local mouth = FrostThings.Facing(757, 24, 714, 32, 4) * CFrame.new(0, -0.6, 0)
+	FrostThings.Put(folder, "Adit", mouth, 1.15)
+	FrostThings.Solid(folder, mouth * CFrame.new(0, 15, 12), Vector3.new(44, 34, 24))
+	FrostThings.Put(folder, "Cart", mouth * CFrame.new(0, 0.7, -21), 1.15)
+	FrostThings.Put(folder, "Spoil", FrostThings.Facing(730, 52, 700, 60, 3), 1.2)
+	FrostThings.Put(folder, "Spoil", FrostThings.Facing(746, -12, 700, 0, 3), 0.9)
+end
+
 function Frostcrown.Build(folder: Folder, dice: Kit.Dice)
-	local spots = RedCraft.Spots()
-	local decks: { { Vector3 } } = {}
-
-	for _, ramp in RAMPS do
-		local from = Field.At(ramp[1], ramp[2]) + Vector3.new(0, ramp[5], 0)
-		local to = Field.At(ramp[3], ramp[4]) + Vector3.new(0, ramp[6], 0)
-		FrostThings.Ramp(folder, from, to)
-		spots.TakeLine(from, to, 24)
-		table.insert(decks, { from, to })
-	end
-	for _, cairn in CAIRNS do
-		FrostThings.Cairn(folder, cairn[1], cairn[2], dice)
-		spots.Take(cairn[1], cairn[2], 6)
-	end
-	local beacon = Field.Landmark(folder, "Beacon")
-	FrostThings.Beacon(beacon, Vector3.new(1337, 440, 58))
-	FrostMore.Crown(beacon, Vector3.new(1337, 440, 58))
-
-	local lift = { Field.At(905, 245), Field.At(961, 185), Field.At(1024, 119), Field.At(1056, 92) }
-	FrostThings.Lift(folder, lift, { 15, 30, 24, 15 })
-	spots.TakeLine(lift[1], lift[4], 12)
-
-	for _, pond in PONDS do
-		FrostThings.Pond(folder, pond[1], pond[2], pond[3], dice)
-		spots.Take(pond[1], pond[2], pond[3] * 1.4 + 6)
-	end
-	for _, hamlet in HAMLETS do
-		for index = 1, hamlet[3] do
-			local angle = index * 2.2 + hamlet[1]
-			local x = hamlet[1] + math.cos(angle) * (6 + index * 4)
-			local z = hamlet[2] + math.sin(angle) * (6 + index * 4)
-			FrostThings.Hut(folder, x, z, dice.Range(-0.6, 0.6) + math.pi / 3, dice)
-		end
-		spots.Take(hamlet[1], hamlet[2], 30)
+	table.clear(taken)
+	FrostSleeper.Build(folder)
+	for _, spot in { { 780, 0, 36 }, { 780, 50, 36 }, { 790, -50, 40 }, { 845, -20, 62 }, { 795, 110, 46 } } do
+		table.insert(taken, spot)
 	end
 
-	-- Bunting along the road, and over the pass where the way up begins
-	local strings = {
-		{ { 700, 172 }, { 730, 176 }, { 762, 176 } },
-		{ { 893, 74 }, { 912, 52 }, { 928, 30 } },
-		{ { 948, -84 }, { 952, -56 }, { 958, -26 } },
-		{ { 1056, -78 }, { 1092, -76 } },
-	}
-	for _, line in strings do
-		local points: { Vector3 } = {}
-		for _, point in line do
-			table.insert(points, Field.At(point[1], point[2]))
-			spots.Take(point[1], point[2], 5)
+	local stair = Kit.Folder(folder, "Stair")
+	for _, row in STAIR do
+		local from = Field.At(row[1], row[2]) + Vector3.new(0, row[5], 0)
+		local to = Field.At(row[3], row[4]) + Vector3.new(0, row[6], 0)
+		FrostThings.Ramp(stair, from, to)
+		for step = 0, 6 do
+			local at = from:Lerp(to, step / 6)
+			table.insert(taken, { at.X, at.Z, 24 })
 		end
-		FrostThings.Bunting(folder, points, dice.Range(13, 17))
+	end
+	for _, row in CAIRNS do
+		FrostThings.WayCairn(stair, row[1], row[2], dice)
 	end
 
-	-- Ice stands together where it is cold
-	Field.Scatter("Frostcrown", dice, { Apart = 110, From = 185, Slope = 1.6, Most = 13 }, function(at)
-		if spots.Free(at.X, at.Z, 8) then
-			local tall = dice.Range(14, 38)
-			FrostThings.Crystals(folder, at, tall, dice)
-			spots.Take(at.X, at.Z, 12)
+	mine(Kit.Folder(folder, "Mine"))
+	-- Two houses stand right under his hand; the others come and go with the village
+	local shelter = Kit.Folder(folder, "Shelter")
+	FrostThings.House(shelter, "HouseTall", 803, 98, 740, 125)
+	FrostThings.House(shelter, "HouseSmall", 792, 122, 740, 130)
+	poles(Kit.Folder(folder, "Poles"))
+
+	local wild = Kit.Folder(folder, "Wild")
+	for _, row in ROCKS do
+		if open(row[1], row[2], 6 * row[3]) then
+			FrostThings.Boulder(wild, row[1], row[2], row[3], dice)
+			table.insert(taken, { row[1], row[2], 9 * row[3] })
 		end
-	end)
-	-- Waterfalls that froze on the walls: where the ground drops most, far from each other
-	local falls: { Vector3 } = {}
-	Field.Scatter("Frostcrown", dice, { Apart = 70, From = 120, Slope = 9, Radius = 20 }, function(at, slope)
-		if #falls >= 3 or slope < 0.9 or not spots.Free(at.X, at.Z, 40) then
-			return
-		end
-		for _, other in falls do
-			if (other - at).Magnitude < 320 then
-				return
-			end
-		end
-		local dx = Land.HeightAt(at.X + 4, at.Z) - Land.HeightAt(at.X - 4, at.Z)
-		local dz = Land.HeightAt(at.X, at.Z + 4) - Land.HeightAt(at.X, at.Z - 4)
-		local uphill = Vector3.new(dx, 0, dz).Unit
-		local top = Field.At(at.X + uphill.X * 20, at.Z + uphill.Z * 20)
-		local bottom = Field.At(at.X - uphill.X * 20, at.Z - uphill.Z * 20)
-		if top.Y - bottom.Y < 26 then
-			return
-		end
-		FrostMore.Fall(folder, top, bottom, dice.Range(22, 30))
-		table.insert(falls, at)
-		spots.Take(at.X, at.Z, 34)
-	end)
-	-- The crystal ribs lie in the snow, on the gentle ground that is nearest the waystone
-	local bed: Vector3?, nearest = nil, math.huge
-	Field.Scatter("Frostcrown", dice, { Apart = 50, From = 150, Slope = 0.35, Radius = 34 }, function(at)
-		local far = (Vector3.new(at.X, 0, at.Z) - Vector3.new(1000, 0, -140)).Magnitude
-		if far > 110 and far < nearest and spots.Free(at.X, at.Z, 40) then
-			bed, nearest = at, far
-		end
-	end)
-	if bed then
-		FrostMore.Ribs(folder, CFrame.new(bed) * CFrame.Angles(0, 0.6, 0))
-		spots.Take(bed.X, bed.Z, 50)
 	end
-	-- The lost expedition: three camps on the way they took
-	local camps: { Vector3 } = {}
-	Field.Scatter("Frostcrown", dice, { Apart = 60, From = 150, Slope = 0.3, Radius = 16 }, function(at)
-		if #camps >= 3 or not spots.Free(at.X, at.Z, 16) then
-			return
-		end
-		for _, other in camps do
-			if (other - at).Magnitude < 260 then
-				return
-			end
-		end
-		FrostMore.Camp(folder, at.X, at.Z, dice)
-		table.insert(camps, at)
-		spots.Take(at.X, at.Z, 18)
-	end)
-	-- Needles of rock on the shoulders of the mountain
-	for _, needle in NEEDLES do
-		FrostThings.Needle(folder, Field.At(needle[1], needle[2]), needle[3], dice)
-		spots.Take(needle[1], needle[2], needle[3] * 0.4)
+	local woods = Kit.Folder(folder, "Woods")
+	for _, row in WOODS do
+		wood(woods, row[1], row[2], row[3], row[4], dice)
 	end
-	-- Drifts of blown snow up high
-	Field.Scatter("Frostcrown", dice, { Apart = 120, From = SNOW_FROM, Slope = 0.5, Most = 14 }, function(at)
-		local size = dice.Range(9, 15)
-		if spots.Free(at.X, at.Z, size) then
-			FrostMore.Drift(folder, at, size)
+	for _, row in LONE do
+		if open(row[1], row[2], 4) then
+			FrostThings.Fir(woods, row[1], row[2], row[3], dice)
 		end
-	end)
-	-- Heaps of boulders: one large, some that rolled off it
-	Field.Scatter("Frostcrown", dice, { Apart = 160, Slope = 1.3, Most = 20 }, function(at)
-		local size = dice.Range(9, 22)
-		if not spots.Free(at.X, at.Z, size) then
-			return
-		end
-		FrostThings.Boulder(folder, at, size, dice)
-		local angle = dice.Range(0, 6)
-		for _ = 1, math.floor(dice.Range(1, 3.5)) do
-			angle += dice.Range(0.5, 1.4)
-			local out = size * dice.Range(0.7, 1.3)
-			local foot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
-			FrostThings.Boulder(folder, foot, size * dice.Range(0.25, 0.5), dice)
-		end
-		spots.Take(at.X, at.Z, size * 0.7)
-	end)
-	-- Groves: thick below, a few small ones up in the snow
-	local trees = 0
-	Field.Scatter("Frostcrown", dice, { Apart = 118, Slope = 1.05, To = 395, Most = 50 }, function(at)
-		local cold = math.clamp((at.Y - 60) / (SNOW_FROM + 40 - 60), 0, 1)
-		local count = math.floor(dice.Range(3, 8) * (1 - cold * 0.45))
-		local reach = dice.Range(11, 17) * math.sqrt(count) * (1 - cold * 0.35)
-		for index = 1, count do
-			local angle = index * 2.4 + at.X
-			local out = reach * math.sqrt((index - 0.6) / count)
-			local foot = Field.At(at.X + math.cos(angle) * out, at.Z + math.sin(angle) * out)
-			if
-				trees >= 68
-				or foot.Y < 2
-				or Field.IsFree(foot.X, foot.Z, 5) == false
-				or not spots.Free(foot.X, foot.Z, 5)
-			then
-				continue
-			end
-			local height = dice.Range(22, 40) * (1 - cold * 0.5) * (if index == 1 then 1.05 else 0.9)
-			FrostThings.Pine(folder, foot, height, cold, dice)
-			trees += 1
-		end
-	end)
-	-- Woods, ice, lake, rails and the giants' winter sports
-	FrostcrownWilds.Build(folder, spots, decks, dice)
+	end
 end
 
 Frostcrown.Discoveries = {
+	-- The First Watch: a seat hewn out of the summit. It looks down to the meadow.
 	SummitChair = function(folder: Folder, base: CFrame)
-		GiantThings.SummitChair(folder, base)
-		Kit.Grow(folder, base.Position, 1.5)
+		local seat = base * CFrame.new(0, -0.6, -9)
+		FrostThings.Put(folder, "Seat", seat, 1.3)
+		FrostThings.Solid(folder, seat * CFrame.new(0, 6, -1), Vector3.new(34, 14, 28))
+		FrostThings.Solid(folder, seat * CFrame.new(0, 22, 11), Vector3.new(32, 36, 10))
 	end,
-	FrozenYawn = FrostYawn,
+	-- The Ice Gate: a door for giants in the cold side of the mountain
+	FrozenYawn = function(folder: Folder, base: CFrame, dice: Kit.Dice)
+		local gate = base * CFrame.new(0, -0.8, 6)
+		FrostThings.Put(folder, "IceGate", gate, 1.3)
+		FrostThings.Solid(folder, gate * CFrame.new(0, 28, 0), Vector3.new(62, 58, 16))
+		-- Two of the stones that lined the way to it still stand
+		for _, side in { -1, 1 } do
+			local at = (base * CFrame.new(side * 25, 0, -26)).Position
+			local frame = FrostThings.Facing(at.X, at.Z, base.Position.X, base.Position.Z, 3)
+			FrostThings.Put(
+				folder,
+				"Boulder",
+				frame * CFrame.new(0, -1, 0) * CFrame.Angles(0, 0, side * 0.08),
+				Vector3.new(0.5, 1.9, 0.6)
+			)
+			FrostThings.Boulder(folder, at.X + side * 7, at.Z + 5, dice.Range(0.3, 0.45), dice)
+		end
+	end,
 }
 
 return table.freeze(Frostcrown)

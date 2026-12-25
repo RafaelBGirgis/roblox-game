@@ -1,610 +1,622 @@
-"""The Weeping Fen: great willows, houses on stilts, the drowned mill and its fair wheel, the old boot, frogs of stone."""
+"""The Weeping Fen: the Weeping One, who kneels at the pool and holds his tears in his hands; willows and reeds, the work of
+the clay diggers and healers, and what older giants and the first people left behind."""
 # set: WorldFen
+import bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from scipy.spatial import cKDTree
+
+import model as K
 from model import *
+from model import _from, _noise
 
-ROUGH = "FrogBody FrogHead YardFloor Kiln Bricks".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "SleeperBody SleeperHead StoneFoot Tower Bowl Listener".split()  # rough stone in the game (Plaster), the rest is smooth
 
-# The fen's own hue: spring greens that turn to teal, light stone, honey wood, bright cloth
-OLIVE = ("#6cbf4e", "#c9ee6a", "#2f9d72")
-WET, WET_TOP, WET_LOW = "#bcbcac", ROCK_TOP, "#8c9484"
-WOOD, WOOD_LOW, PLANK = "#a8713f", "#76502f", "#d9ab6c"
-THATCH, THATCH_TOP, THATCH_LOW = "#e0b850", "#f7dd86", "#b3893a"
-RED, CREAM, GOLD = "#e8553f", "#fbf0d4", "#ffd257"
-PLASTER = "#f6e8c6"
-CLAY, CLAY_LOW = "#df7c4c", "#b05833"
+RUNE = "#7fe6f2"
+STONE, STONE_TOP, STONE_LOW = "#b3a58b", "#cfc2a4", "#7f745f"
+DAMP, DAMP_TOP, DAMP_LOW = "#66803c", "#8fa04c", "#43592f"  # moss that has had a thousand years of rain
+THATCH, THATCH_TOP, THATCH_LOW = "#9c8350", "#bfa66c", "#665334"
+TIMBER, TIMBER_LOW, BOARD = "#5f4833", "#3b2d22", "#8b7355"
+CLAY, CLAY_LOW = "#a9684a", "#74452f"
 TAU = 2 * math.pi
+WATER, EMBER = "#dcebe6", "#ff8a3c"
 
 
-def ring(i, n, r, z=0.0, turn=0.0):
-    a = i * TAU / n + turn
-    return np.array((r * math.cos(a), r * math.sin(a), z))
+# ---- helpers
 
 
-def cut(mesh, keep):
-    """The triangles of a mesh for which keep is true, with their own corners"""
-    T = mesh.T[keep]
-    used = np.unique(T)
-    index = np.zeros(len(mesh.V), int)
-    index[used] = np.arange(len(used))
-    return Mesh(mesh.V[used], index[T])
+def _patch(bm):
+    bmesh.ops.triangulate(bm, faces=bm.faces)
+    bm.verts.index_update()
+    out = Mesh([v.co[:] for v in bm.verts], [[v.index for v in f.verts] for f in bm.faces])
+    bm.free()
+    return out
 
 
-def lock(at, a, start, rim, drop, wide, flare, rng):
-    """One long lock of leaves: it begins on the crown, flows over the rim and hangs down to a point. 24 triangles"""
-    o, t = np.array((math.cos(a), math.sin(a), 0)), np.array((-math.sin(a), math.cos(a), 0))
-    rx, ry, rz = rim
-    e = np.array((rx, ry, 1))
-    at = np.asarray(at)
-    sway = rng.uniform(-0.6, 0.6) * wide
-    path = [(start, rz * 0.66, 0.5), (0.98, rz * 0.12, 1.0), (1.02 + flare * 0.3, -drop * 0.42, 0.95), (1.0 + flare * 0.7, -drop * 0.8, 0.7)]
-    V, T = [at + o * e * start * 0.8 + (0, 0, rz * 0.8)], []
-    for i, (out, z, w) in enumerate(path):
-        c = at + o * e * out + (0, 0, z) + t * sway * (i / 4) ** 2
-        n = o * 0.5 + (0, 0, 0.85) if i == 0 else o
-        V += [c + n * wide * 0.6 * w, c + t * wide * w - n * wide * 0.15, c - t * wide * w - n * wide * 0.15]
-    V.append(at + o * e * (1 + flare) + (0, 0, -drop) + t * sway)
-    T += [(0, 1 + k, 1 + (k + 1) % 3) for k in range(3)]
-    for i in range(3):
-        for k in range(3):
-            p, q = 1 + i * 3 + k, 1 + i * 3 + (k + 1) % 3
-            T += [(p, p + 3, q + 3), (p, q + 3, q)]
-    T += [(13, 10 + (k + 1) % 3, 10 + k) for k in range(3)]
-    return Mesh(V, T)
-
-
-def weep(at, r, drop, seed=0, strands=11, dome=90):
-    """A weeping crown: a puffy dome from which slim locks of leaves hang in long soft curtains, short ones over long ones"""
+def fitted(m, parts, voxel, size, each=22, core=90, deep=0.16, gap=0.05, bulge=0.05, seed=0, mossy=0.62, colour=STONE, top=STONE_TOP, low=STONE_LOW, joint="#4b4a35", moss=None, under=None):
+    """Shapes grown together and laid out in boulders that fit, like the golem's chest: every stone is a cushion of about `each`
+    triangles with its rim sunk in, and moss lies between them. Returns the whole skin."""
+    skin = fused(parts, voxel, 2) if len(parts) > 1 else fine(parts[0], voxel)
+    a, b, c = (skin.V[skin.T[:, i]] for i in range(3))
+    area = np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
+    count = max(5, int(area / (size * size)))
     rng = np.random.default_rng(seed)
-    rx, ry, rz = r
-    top = crown(at, (rx * 1.04, ry * 1.04, rz * 1.12), seed, 9, 0.46, 0.12)
-    out = [lighter(paint(top, OLIVE[0], top=OLIVE[1], low=OLIVE[2], sharp=80, patchy=0.05), dome)]
-    hues = ("#6cc452", "#57b75c", "#86cf50", "#48b073")
-    for i in range(strands):
-        a = i * TAU / strands + rng.uniform(-0.1, 0.1)
-        near = i % 2 == 0
-        long = drop * (rng.uniform(0.74, 1.0) if near else rng.uniform(0.4, 0.66))
-        k = 0.88 if near else 1.0
-        m = lock(at, a, 0.66 if near else 0.74, (rx * k, ry * k, rz), long, rx * TAU / strands * (0.72 if near else 0.55), rng.uniform(0.0, 0.1), rng)
-        m = paint(m, hues[(i * 3 + seed) % 4], top="#d6f277", sharp=80, patchy=0.04, seed=seed + i)
-        down = np.clip((at[2] - m.V[:, 2]) / long, 0, 1)[:, None]
-        m.C = m.C + (linear("#35a884") - m.C) * down * 0.6
-        out.append(m)
-    return merged(*out)
-
-
-def gnarl(points, r0, r1, roots, reach, seed=0, tris=220, twist=0.5, deep=-3.0, extra=()):
-    """A twisted trunk whose roots reach out and down into the water"""
-    rng = np.random.default_rng(seed)
-    P = curve(points, 10)
-    k = np.linspace(0, 1, len(P))
-    P[:, 0] += twist * r0 * np.sin(k * 7)
-    P[:, 1] += twist * r0 * (np.cos(k * 7) - 1)
-    parts = [tube(P, np.linspace(r0, r1, len(P)), 8)]
-    for i in range(roots):
-        a = i * TAU / roots + rng.uniform(-0.3, 0.3)
-        o = np.array((math.cos(a), math.sin(a), 0))
-        L = reach * rng.uniform(0.7, 1.1)
-        side = np.array((-o[1], o[0], 0)) * L * rng.uniform(-0.2, 0.2)
-        pts = [o * r0 * 0.3 + (0, 0, r0 * 2.4), o * L * 0.42 + (0, 0, r0 * 1.1), o * L * 0.8 + side + (0, 0, r0 * 0.25), o * L + side + (0, 0, deep)]
-        parts.append(tube(curve(pts, 6), np.linspace(r0 * 0.6, r0 * 0.18, 6), 6))
-    parts += list(extra)
-    m = fused(parts, r0 * 0.15, 1)
-    m = rough_(m, r0 * 0.8, r0 * 0.13, seed)
-    return lighter(paint(m, BARK, top="#c08a58", low=BARK_LOW, moss=MOSS_TOP, mossy=0.72, sharp=60, seed=seed), tris)
-
-
-def branch(a, b, r0, r1, sag=0.0):
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    mid = (a + b) / 2 + (0, 0, np.linalg.norm(b - a) * 0.18 - sag)
-    return tube(curve([a, mid, b], 5), np.linspace(r0, r1, 5), 5)
-
-
-def plank(a, b, wide, thick=0.3, bevel=0.06):
-    """A board from a to b"""
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    d = b - a
-    long = np.linalg.norm(d)
-    return box((0, 0, 0), (wide, long, thick), bevel).moved((a + b) / 2, (math.degrees(math.asin(d[2] / long)), 0, math.degrees(math.atan2(-d[0], d[1]))))
-
-
-def post(m, a, b, r, colour=WOOD, low=WOOD_LOW, sides=5):
-    m.add(tube([a, b], [r, r * 0.8], sides), colour, low=low)
-
-
-def hatroof(at, rx, ry, tall, seed=0, sides=9):
-    """A heavy thatched hat that hangs over the walls and sags"""
-    m = lathe([(0, 0.2), (1.0, -0.06), (1.03, 0.08), (0.66, 0.36), (0.36, 0.72), (0.14, 1.08), (0, 1.14)], sides=sides)
-    a = np.arctan2(m.V[:, 1], m.V[:, 0])
-    out = np.hypot(m.V[:, 0], m.V[:, 1])
-    m.V[:, 2] -= 0.08 * np.cos(a * 2) * out**2 + 0.05 * np.sin(a * 5 + seed) * out
-    return rough_(m.moved(at, (0, 0, seed * 37), (rx, ry, tall)), rx * 0.6, rx * 0.05, seed)
-
-
-def thatch(m, mesh, colour=THATCH, tris=None):
-    m.add(mesh, colour, top=THATCH_TOP, low=THATCH_LOW, moss=MOSS, mossy=0.86, sharp=70, tris=tris)
-
-
-def lamp(m, at, r=0.5):
-    m.glow(lathe([(0, -r), (r, 0), (r * 0.6, r), (0, r * 1.1)], at, 5), GOLD)
-    m.add(lathe([(0, r), (r, r * 0.95), (0, r * 1.6)], at, 4), WOOD_LOW, patchy=0)
-
-
-def folk(m, at, colour, size=1.0, hat=None):
-    x, y, z = at
-    m.add(lathe([(0, 0), (0.6, 0), (0.5, 1.2), (0.3, 1.7), (0, 1.75)], sides=5).moved(at, size=size), colour, low=WOOD_LOW, patchy=0)
-    m.add(ball((x, y, z + 2.1 * size), 0.55 * size, 0), "#ffd3ad", patchy=0)
-    if hat:
-        m.add(lathe([(0, 0), (1.0, 0), (0.3, 0.5), (0, 0.9)], (x, y, z + 2.45 * size), 6).moved(size=1), hat, low=WOOD_LOW, patchy=0)
-
-
-# ---- willows
-
-
-def WillowTall(m):
-    """40 tall: stands straight-ish, two crowns, curtains almost to the water"""
-    m.add(gnarl([(0, 0, -1), (1.6, 0.4, 9), (-1.2, -0.4, 19), (0.6, 0.2, 28)], 3.0, 1.4, 6, 9.5, 1, 140, extra=[branch((0, 0, 19), (-9, 2, 26), 1.3, 0.6), branch((0.5, 0, 22), (8, -3, 25), 1.2, 0.6)]))
-    m.add(weep((0.8, 0.3, 33), (13.5, 12.5, 6.5), 28, 3, 15, 90))
-    m.add(weep((-10, 2.5, 27.5), (7.5, 7, 3.8), 19, 5, 7, 45))
-    m.add(weep((9, -3.5, 26), (6.5, 6.5, 3.4), 16, 8, 6, 45))
-    m.shaded = 0.4
-    m.tris = 890
-
-
-def WillowBent(m):
-    """28 tall: leans far out over the water and trails its leaves in it"""
-    m.add(gnarl([(0, 0, -1), (0.5, 2.5, 7), (0, 8, 13.5), (-0.5, 13, 18)], 2.3, 1.1, 5, 7.5, 4, 120, twist=0.35, extra=[branch((0.3, 5, 11), (5, 2, 17.5), 1.0, 0.5)]))
-    m.add(weep((-0.5, 14, 21.5), (10.5, 10, 5), 20, 11, 13, 80))
-    m.add(weep((5.5, 1.5, 20), (6.5, 6.5, 3.6), 14, 14, 6, 45))
-    m.shaded = 0.4
-    m.tris = 650
-
-
-def Mother(m):
-    """The Weeping Mother, 130 tall: the tiny people live in her trunk"""
-    spine = [(0, 0, -5), (7, -3, 24), (-3, 2, 50), (-20, -4, 72), (-14, -2, 98)]
-    crowns = [((-10, -2, 106), (30, 28, 13), 64, 13, 120), ((36, -14, 88), (19, 18, 9), 54, 7, 50), ((18, 27, 98), (20, 19, 9), 52, 7, 50), ((-52, 12, 91), (21, 20, 10), 58, 7, 50), ((-30, -31, 84), (18, 18, 8.5), 48, 7, 50)]
-    arms = [branch(spine[2 if i < 3 else 3], c[0], 5.2, 2.4, 2) for i, c in enumerate(crowns) if i > 0]
-    hollow = [ball((2, 8, 20), (5, 4, 6), 2)]  # a swelling where the door is
-    m.add(gnarl(spine, 12.5, 5.5, 8, 30, 7, 360, twist=0.45, deep=-6, extra=arms + hollow))
-    for i, (at, r, drop, strands, core) in enumerate(crowns):
-        m.add(weep(at, r, drop, 20 + i, strands, core))
-    # Door, windows, a balcony and a stair of fungus
-    m.add(box((3.5, 13.2, 8), (4.2, 1.2, 7), 0), "#d9604a", low="#a8412f", patchy=0.05)
-    m.glow(box((3.5, 13.9, 9.5), (1.4, 0.5, 1.6), 0), GOLD)
-    for x, y, z, t in ((10.5, 8.5, 27, -50), (-2.5, 10.8, 38, 15), (-10.5, 6.5, 52, 40), (11.5, -7, 34, -120), (-13, -9, 60, 150)):
-        m.add(box((x, y, z), (4.2, 1.6, 5.4), 0, (0, 0, t)), WOOD, low=WOOD_LOW)
-        out = np.array((-math.sin(math.radians(t)), math.cos(math.radians(t)), 0)) * 0.5
-        m.glow(box((x + out[0], y + out[1], z), (2.8, 1.2, 4), 0, (0, 0, t)), GOLD)
-        m.add(box((x + out[0] * 2.4, y + out[1] * 2.4, z - 2.9), (5.4, 2.2, 0.6), 0, (0, 0, t)), PLANK, low=WOOD)
-    for i in range(6):
-        p = ring(i, 14, 13.5 - i * 0.3, 2.5 + i * 1.9, 0.5)
-        m.add(lathe([(0, -0.6), (2.7, 0), (0, 0.9)], p, 6), "#f0b45a", top="#ffd98a", low="#c98a3f")
-    # Lanterns on long strings
-    for i, (x, y, long) in enumerate(((22, 14, 34), (-30, 20, 26), (-24, -22, 30), (26, -20, 22), (-48, 4, 40))):
-        top = 82 - i * 2
-        m.add(tube([(x, y, top), (x, y, top - long)], 0.22, 3, False), WOOD_LOW, patchy=0)
-        lamp(m, (x, y, top - long - 1.6), 2.0)
-    m.shaded = 0.4
-    m.tris = 1390
-
-
-# ---- the tiny people
-
-
-def StiltHouse(m):
-    """Its floor is at 0; the stilts go down 9 into the water. 6.4 wide"""
-    for i, (x, y) in enumerate(((-2.3, -2.1), (2.3, 2.1), (-2.3, 2.1), (2.3, -2.1))):
-        post(m, (x * 1.25 + 0.2 * (i - 1.5), y * 1.25, -9), (x, y, 0.1), 0.42)
-    m.add(tube([(-2.9, 2.6, -4.5), (2.9, -2.6, -1.2)], 0.2, 4), WOOD, low=WOOD_LOW)
-    deck = box((0, 0, 0), (6.6, 5.8, 0.5), 0)
-    deck.V[:, 2] += 0.12 * np.sin(deck.V[:, 0] * 1.3)
-    m.add(deck, PLANK, top="#f0cd92", low=WOOD)
-    walls = bent(rough_(fine(box((0, -0.3, 1.75), (4.1, 3.5, 3.2), 0.35), 0.5), 2.0, 0.12, 1), 0.3, 3.4)
-    m.add(walls, PLASTER, top="#fff6dc", low="#d3c08e", tris=60, sharp=50)
-    for x in (-2.05, 2.05):
-        m.add(box((x + 0.1, 1.42, 1.7), (0.34, 0.3, 3.3), 0, (0, 4, 0)), WOOD, low=WOOD_LOW)
-    m.add(box((0.1, 1.45, 3.1), (4.3, 0.3, 0.34), 0), WOOD)
-    m.add(box((-0.9, 1.5, 1.1), (1.2, 0.2, 2.1), 0), "#2fa39a", low="#217a78")
-    m.glow(box((1.0, 1.5, 1.9), (1.0, 0.16, 1.1), 0), GOLD)
-    m.glow(box((2.2, -0.4, 1.9), (0.16, 1.0, 1.0), 0), GOLD)
-    thatch(m, hatroof((0.25, -0.3, 3.1), 3.7, 3.3, 3.1, 2), tris=110)
-    m.add(tube([(1.3, -1, 5.2), (1.4, -1, 6.6)], [0.36, 0.3], 5), WET, low=WET_LOW)
-    # rail and a ladder down to the boat
-    for x in (-3.1, 3.1):
-        post(m, (x, 2.7, 0), (x * 1.03, 2.75, 1.5), 0.13, sides=4)
-    m.add(tube(curve([(-3.2, 2.75, 1.45), (0, 2.8, 1.15), (3.2, 2.75, 1.45)], 5), 0.08, 3, False), "#f0dca8", patchy=0)
-    for x in (-0.45, 0.45):
-        post(m, (-2.2 + x, 3.3, -5), (-2.2 + x, 2.95, 0.3), 0.1, sides=3)
-    for z in (-4, -2.8, -1.6, -0.4):
-        m.add(box((-2.2, 3.12 - z * 0.07 - 0.26, z), (1.0, 0.16, 0.16), 0), PLANK)
-    m.shaded = 0.4
-    m.tris = 350
-
-
-def Walkway(m):
-    """12 long along Y, hanging between its two ends; stretch it along Y"""
-    for i in range(6):
-        y0, y1 = -6 + i * 2, -4 + i * 2
-        sag = lambda y: -0.6 * (1 - (y / 6) ** 2)
-        m.add(plank((0.12 * (-1) ** i, y0 - 0.05, sag(y0)), (0.1 * (-1) ** (i + 1), y1 + 0.05, sag(y1)), 2.0, 0.26, 0), PLANK if i % 2 else "#c6935a", top="#f0cd92", low=WOOD)
-    post(m, (1.15, 0, -7), (1.2, 0, 1.6), 0.3)
-    m.add(tube(curve([(1.1, -6, 1.9), (1.2, -3, 1.45), (1.2, 0, 1.5), (1.2, 3, 1.45), (1.1, 6, 1.9)], 7), 0.1, 3, False), "#f0dca8", patchy=0)
-    m.tris = 3000
-    m.shaded = 0.35
-
-
-def Lantern(m):
-    """A crooked post with a lantern, 12 tall"""
-    m.add(tube(curve([(0, 0, -1), (0.5, 0, 5), (0.2, 0, 9), (1.2, 0, 12)], 6), np.linspace(0.75, 0.4, 6), 5), WOOD, low=WOOD_LOW, moss=MOSS, mossy=0.8)
-    m.add(tube(curve([(1.0, 0, 11.4), (3.2, 0, 12.4), (4.6, 0, 11.2)], 4), 0.3, 4), WOOD, low=WOOD_LOW)
-    m.add(tube([(4.5, 0, 11.2), (4.5, 0, 10.2)], 0.07, 3, False), WOOD_LOW, patchy=0)
-    lamp(m, (4.5, 0, 9.4), 0.9)
-    m.tris = 3000
-    m.shaded = 0.3
-
-
-def Raft(m):
-    """Where one pays for the fair wheel: a raft with a striped booth and three who wait. 15 long along X"""
-    for i in range(4):
-        y = -3.3 + i * 2.2
-        m.add(tube([(-7.5 + 0.4 * (i % 2), y, 0.3), (7.5 - 0.5 * (i % 3), y, 0.36)], 1.15, 4), WOOD if i % 2 else "#bb834c", top=PLANK, low=WOOD_LOW)
-    booth = lathe([(0, 0.7), (2.5, 0.7), (2.3, 4.6), (0, 4.6)], (-4.5, 0, 0), 8)
-    stripe = (np.floor(np.arctan2(booth.V[:, 1], booth.V[:, 0] + 4.5) / (TAU / 8) + 0.01) % 2).astype(bool)
-    red, cream = paint(booth, RED, low="#b8402f"), paint(booth, CREAM, low="#dccfa8")
-    red.C[stripe] = cream.C[stripe]
-    m.add(red)
-    m.add(box((-4.5, 2.2, 3.2), (1.8, 0.4, 1.4), 0), WOOD_LOW, patchy=0)
-    m.add(hatroof((-4.5, 0, 4.5), 3.5, 3.5, 2.2, 3, 6), CREAM, top="#fffaea", low="#dccfa8", sharp=70)
-    lamp(m, (-4.5, 0, 7.3), 0.8)
-    for i, c in enumerate(("#ffc53d", "#3f9fe0", "#5cc98a")):
-        folk(m, (-0.6 + i * 2.3, 0.4 * (-1) ** i, 0.9), c, 0.95, (THATCH, RED, None)[i])
-    post(m, (6.6, 3.4, -3), (6.8, 3.5, 4.2), 0.3)
-    m.shaded = 0.45
-    m.tris = 270
-
-
-# ---- the drowned mill
-
-
-def Mill(m):
-    """Its stone foot is 21 wide and 18 deep, the ridge at 42; the front with the door looks to +Y. It is placed sunk and tilted"""
-    foot = [box((0, 0, 8), (21, 18, 18), 1.6, segments=2), box((-9.8, 8.4, 8.5), (3.4, 3.4, 17), 0.8), box((9.8, 8.4, 8.5), (3.4, 3.4, 17), 0.8)]
-    skin, joint = stones(fine(fused(foot, 0.5), 0.5), 4.4, crack=0.26, bulge=0.12, seed=3)
-    m.add(skin, WET, top=WET_TOP, low=WET_LOW, moss=MOSS_TOP, joint=joint, sharp=50, tris=340)
-    m.add(rough_(fine(box((0, 0, 23.6), (20, 17, 13), 0.7), 1.6), 6, 0.3, 2), PLASTER, top="#fff6dc", low="#d3c08e", tris=70, sharp=50)
-    for z, w in ((17.4, 22), (30, 21.6)):
-        m.add(box((0, 0, z), (w, w - 3, 1.5), 0), WOOD, top="#c98f58", low=WOOD_LOW, moss=MOSS, mossy=0.8)
-    for x in (-9.8, -3.2, 3.2, 9.8):
-        m.add(box((x, 8.5, 23.6), (1.2, 1, 12.6), 0, (0, 2 * (x > 0), 0)), WOOD, low=WOOD_LOW)
-    m.add(box((-6.5, 8.5, 23.6), (7.4, 0.8, 1.0), 0, (0, -52, 0)), WOOD, low=WOOD_LOW)
-    # somebody left the light on
-    m.glow(box((0, 8.62, 24), (4, 0.5, 5), 0), GOLD)
-    m.add(box((0, 9.0, 24), (0.45, 0.5, 5.2), 0), WOOD_LOW, patchy=0)
-    m.add(box((0, 9.0, 24), (4.2, 0.5, 0.45), 0), WOOD_LOW, patchy=0)
-    m.add(box((0, 9.5, 21.1), (5.2, 1.8, 0.7), 0), WOOD, top=PLANK)
-    m.glow(box((9.95, -2, 24.4), (0.5, 3.2, 4), 0), GOLD)
-    m.add(box((4.5, 9.3, 7), (5.4, 0.9, 9), 0), "#d9604a", low="#a8412f")
-    m.add(box((4.5, 9.6, 12), (6.8, 1.8, 1.0), 0), WOOD_LOW)
-    # roof: gables, a ridge, planks with holes where rafters show
-    for y in (-8.2, 8.2):
-        m.add(sheet([(-10.4, y, 30.4), (10.4, y, 30.4), (0, y, 41.6)], [(0, 1, 2)], 0.9), "#b98350", low=WOOD)
-    m.add(tube([(0, -11.5, 42.2), (0, 0, 41.7), (0, 11.5, 42.4)], 0.9, 5), WOOD_LOW, moss=MOSS, mossy=0.7)
-    rng = np.random.default_rng(5)
-    for side in (-1, 1):
-        for i in range(5):
-            y = -8 + i * 4
-            gone = (side == -1 and i == 2) or (side == 1 and i == 3)
-            reach = 0.55 if side == -1 and i == 1 else 1.0
-            a = np.array((0, y, 42.4))
-            b = a + np.array((side * 13.4, rng.uniform(-0.3, 0.3), -12.4)) * reach
-            if gone:
-                m.add(tube([a, b], 0.35, 4), WOOD_LOW, patchy=0)
+    seeds = [skin.V[rng.integers(len(skin.V))]]
+    for _ in range(count - 1):  # each far from the others, but not too evenly
+        far = cKDTree(np.array(seeds)).query(skin.V)[0] * rng.uniform(0.6, 1, len(skin.V))
+        seeds.append(skin.V[far.argmax()])
+    seeds = np.array(seeds)
+    for _ in range(2):
+        index = cKDTree(seeds).query(skin.V)[1]
+        seeds = np.array([skin.V[index == i].mean(0) if (index == i).any() else seeds[i] for i in range(count)])
+    dist = np.linalg.norm(skin.V[:, None] - seeds[None], axis=2)
+    least = dist.min(1)
+    patches, sunk = [], []
+    for i in range(count):
+        near = dist[:, i] - least < 4 * voxel
+        faces = skin.T[near[skin.T].any(1)]
+        if len(faces) < 4:
+            continue
+        used, inverse = np.unique(faces, return_inverse=True)
+        bm = bmesh.new()
+        corners = [bm.verts.new(p) for p in skin.V[used]]
+        for f in inverse.reshape(-1, 3):
+            bm.faces.new([corners[k] for k in f])
+        planes = []
+        for j in np.argsort(np.linalg.norm(seeds - seeds[i], axis=1))[1:16]:
+            way = seeds[j] - seeds[i]
+            long = np.linalg.norm(way)
+            if long < 1e-6:
                 continue
-            p = box((0, 0, 0), (np.linalg.norm(b - a), 3.9, 0.9), 0).moved((a + b) / 2 + (0, 0, rng.uniform(0.3, 0.7)), (0, side * 42.8, 0))
-            m.add(p, "#e8603f" if i % 2 else "#d64f3a", top="#ff8a62", low="#b04330", moss=MOSS, mossy=0.93, sharp=30)
-    m.add(rough_(box((5, -5, 41), (4, 4, 12), 0.6, segments=2), 2.5, 0.25, 1), WET, top=WET_TOP, low=WET_LOW, moss=MOSS_TOP, sharp=50)
-    m.add(box((5, -5, 47.2), (5.2, 5.2, 1.3), 0, (0, 6, 0)), WET_LOW, top=WET, moss=MOSS_TOP)
-    # a string of pennants from the chimney to the top of the wheel
-    a, b = np.array((5, -5, 47.8)), np.array((-15.5, 0, 30.5))
-    line = curve([a, (a + b) / 2 - (0, 0, 4), b], 8)
-    m.add(tube(line, 0.12, 3, False), CREAM, patchy=0)
-    for i, p in enumerate(line[1:-1]):
-        m.add(sheet([p + (-0.9, 0, 0), p + (0.9, 0, 0), p + (0, 0.2, -2.6)], [(0, 1, 2)], 0.08), (RED, GOLD, "#4fb4e8", CREAM)[i % 4], patchy=0)
-    m.shaded = 0.4
-    m.tris = 760
+            way /= long
+            at = seeds[i] + way * (long - gap * size) / 2
+            planes.append((at, way))
+            bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=1e-5, plane_co=at, plane_no=way, clear_outer=True)
+        if len(bm.faces) < 3:
+            bm.free()
+            continue
+        patch = _patch(bm)
+        inner = np.min([(at - patch.V) @ way for at, way in planes], axis=0) / (0.24 * size)
+        rim = (1 - np.clip(inner, 0, 1)) ** 2
+        patch.V = patch.V + patch.normals() * (rng.uniform(-1, 1) * bulge * size - deep * size * rim)[:, None]
+        patches.append(patch)
+        sunk.append(rim)
+    below = skin.copy()
+    below.V = skin.V - skin.normals() * deep * size * 0.8
+    m.add(below, joint, tris=core, top=under or DAMP, sharp=80)
+    whole = paint(merged(*patches), colour, top=top, low=low, moss=moss or DAMP_TOP, joint=np.concatenate(sunk) ** 1.5 * 0.55, mossy=mossy, sharp=48, seed=seed)
+    mean, at = len(whole.V) / len(patches), 0
+    for patch in patches:
+        n = len(patch.V)
+        patch.C, patch.S = whole.C[at : at + n] * rng.uniform(0.94, 1.06), whole.S[at : at + n]
+        at += n
+        m.parts.append(lighter(patch, max(8, int(each * (n / mean) ** 0.6))))
+    return skin
 
 
-def FairWheel(m):
-    """The mill's wheel, stopped: its hub is at 0, 0, 0 and its axle lies along X. The tiny people ride in baskets on it"""
-    R = 13.5
-    for x in (-2.3, 2.3):
-        m.add(lathe([(R + 0.8, -0.45), (R + 0.8, 0.45), (R - 0.9, 0.45), (R - 0.9, -0.45), (R + 0.8, -0.45)], (x, 0, 0), 12, (0, 90, 0)), WOOD, top="#c98f58", low=WOOD_LOW, moss=MOSS, mossy=0.7, sharp=30)
-    m.add(tube([(-3.8, 0, 0), (6.5, 0, 0)], 1.5, 7), WOOD_LOW, top=WOOD)
-    for i in range(10):
-        a = i * TAU / 10 + 0.2
-        c = np.array((0, math.cos(a), math.sin(a)))
-        m.add(box((0, 0, 0), (5, 0.7, 3.4), 0).moved(c * (R + 0.7), (math.degrees(a) - 90, 0, 0)), MOSS if i % 4 == 1 else PLANK, top="#f0cd92", low=WOOD)
-        if i < 5:
-            m.add(box((0, 0, 0), (0.9, 0.9, R * 2), 0).moved((0, 0, 0), (math.degrees(a) - 90, 0, 0)), WOOD_LOW, top=WOOD)
-        if c[2] * R > -1:
-            rim = c * (R + 1)
-            hue = (RED, "#ffc53d", "#4fb4e8", "#5cc98a", CREAM)[i % 5]
-            m.add(tube([rim, rim - (0, 0, 2.2)], 0.08, 3, False), CREAM, patchy=0)
-            m.add(lathe([(0, -4.6), (1.5, -4.6), (2.1, -2.2), (0, -3.0)], rim, 6), hue, low=WOOD_LOW, sharp=50)
-            m.add(lathe([(0, 0), (0.55, 0), (0, 1.8)], rim + (0.3, 0.2, -4.2), 4), "#ffd3ad", low="#3f9fe0", patchy=0)
-            m.glow(ball(rim + (0, 0, -5.4), 0.7, 0), GOLD)
-    m.shaded = 0.4
-    m.tris = 450
+def capsule(points, radii, count=9, sides=14):
+    P_ = curve(points, count)
+    r = np.interp(np.linspace(0, 1, count), np.linspace(0, 1, len(radii)), radii)
+    return merged(tube(P_, r, sides), ball(P_[0], r[0], 2), ball(P_[-1], r[-1], 2))
 
 
-# ---- things of giants
+def onto(tree, x, z, lift=0.0, start=200):
+    """Where a line from the front (+Y) meets the skin"""
+    hit = tree.ray_cast(Vector((x, start, z)), Vector((0, -1, 0)))
+    return None if hit[0] is None else np.array(hit[0]) + np.array(hit[1]) * lift
 
 
-def Boot(m):
-    """The old boot: the toe looks to +Y, the shaft stands at y = -6, 20 tall. Somebody lives in it"""
-    sole = fused([box((0, 2.5, 1.1), (11, 18, 2.2), 0), drum((0, 11.5, 0), 5.5, 2.2, sides=14), drum((0, -6.5, 0), 5.9, 2.8, sides=14)], 0.5)
-    m.add(sole, "#8a6a4c", top="#a98a66", low="#6a4d36", moss=MOSS, mossy=0.8, tris=90, sharp=50)
-    shaft = bent(lathe([(0, 2), (5.3, 2), (5.5, 6), (5.0, 11), (5.3, 15), (5.9, 18.5), (0, 18.5)], (0, 0, 0), 14), 0.0, 18)
-    shaft.V[:, 1] += -6 + 1.3 * np.sin(shaft.V[:, 2] * 0.3)  # it slouches
-    upper = fused([shaft, ball((0, 3, 5.4), (4.9, 9.4, 4.0), 3), ball((0, 10.8, 4.6), (5.1, 5.2, 3.6), 3), ball((0, -3, 8.2), (4.6, 5, 5), 2)], 0.45)
-    upper = rough_(upper, 3.5, 0.3, 4)
-    skin = paint(upper, "#c47a44", top="#e09a5e", low="#95552f", moss=MOSS, mossy=0.82, sharp=70)
-    cap = np.clip((upper.V[:, 1] - 7.2) * 1.5, 0, 1) * np.clip((8 - upper.V[:, 2]) * 0.8, 0, 1)
-    skin.C = skin.C * (1 - 0.42 * cap)[:, None]
-    m.add(skin, tris=230)
-    top = np.array((0, -6 + 1.3 * math.sin(18.5 * 0.3), 18.5))
-    m.add(lathe([(5.0, -1.6), (6.6, -1.7), (6.4, 0.6), (4.9, 0.6)], top, 9, (4, 0, 0)), "#f6e3b0", top="#fff3cf", low="#d0b57c", sharp=60)
-    m.add(lathe([(0, 0.1), (4.95, 0.3), (0, 0.11)], top, 10), "#4a3222", patchy=0)
-    # tongue and laces
-    m.add(sheet([(-2.4, -1.5, 11), (2.4, -1.5, 11), (2.8, 0.6, 19.5), (-2.8, 0.6, 19.5)], [(0, 1, 2, 3)], 0.8), "#a8623a", top="#c47a44")
-    rows = [(7.4, 10.2), (4.6, 10.3), (1.8, 10.8), (0.1, 13.0), (-0.3, 15.6)]
-    lace = "#f6e3b0"
-    for (y0, z0), (y1, z1) in zip(rows, rows[1:]):
-        for s in (-1, 1):
-            m.add(tube([(s * 2.5, y0, z0 - abs(s) * 1.2), (0, (y0 + y1) / 2 + 0.5, (z0 + z1) / 2 + 0.3), (-s * 2.5, y1, z1 - 1.2)], 0.3, 3, False), lace, patchy=0)
+def tree_of(mesh):
+    return BVHTree.FromPolygons(mesh.V.tolist(), mesh.T.tolist())
+
+
+ROUND = [(0.45 * math.sin(a), 1.1 + 0.45 * math.cos(a)) for a in np.linspace(0, 2 * math.pi, 9)]
+SIGNS = [  # each a few strokes in a field 1 wide and 1.6 high; signs of rain and sleep, no letters
+    [[(-0.5, 1.5), (0, 1.1), (0.5, 1.5)], [(-0.5, 1.0), (0, 0.6), (0.5, 1.0)], [(-0.5, 0.5), (0, 0.1), (0.5, 0.5)]],
+    [ROUND[1:8], [(-0.5, 0.35), (-0.17, 0.05), (0.17, 0.35), (0.5, 0.05)]],
+    [[(0, 1.6), (0.42, 0.75), (0, 0.35), (-0.42, 0.75), (0, 1.6)], [(-0.5, 0), (0.5, 0)]],
+    [ROUND, [(0, 1.18), (0, 1.02)]],
+    [[(-0.5, 1.3), (-0.17, 1.6), (0.17, 1.3), (0.5, 1.6)], [(0, 1.15), (0, 0)], [(-0.4, 0.6), (-0.4, 0.1)], [(0.4, 0.6), (0.4, 0.1)]],
+    [[(0, 0), (0.45, 0.8), (0, 1.6), (-0.45, 0.8), (0, 0)]],
+]
+
+
+def rune(m, tree, at, size, sign, turn=0.0, wide=0.6, lift=0.15):
+    c, s = math.cos(math.radians(turn)), math.sin(math.radians(turn))
+    for stroke in SIGNS[sign % len(SIGNS)]:
+        pts = []
+        for (a, b), (d, e) in zip(stroke, stroke[1:]):
+            for t in np.linspace(0, 1, 3 if math.hypot(d - a, e - b) * size > 5 else 2):
+                x, z = (a + (d - a) * t) * size, (b + (e - b) * t - 0.8) * size
+                p = onto(tree, at[0] + x * c - z * s, at[1] + x * s + z * c, lift)
+                if p is not None and (not pts or np.linalg.norm(p - pts[-1]) > 0.05):
+                    pts.append(p)
+        if len(pts) > 1:
+            m.glow(tube(pts, wide, 3, False), RUNE)
+
+
+def pelt(m, skin, least, thick, tris, seed, keep=None, tear=0.4):
+    """Moss and grass that has grown over whatever looks up: a lifted, torn piece of the skin itself"""
+    skin = fused([skin], 3.0, 3)
+    N = skin.normals()
+    n = K._noise(skin.V, 17, seed) + 0.6 * K._noise(skin.V, 6, seed + 1)
+    want = N[:, 2] + tear * n - least
+    if keep is not None:
+        want = np.where(keep(skin.V), want, -1)
+    T = skin.T[(want[skin.T] > 0).all(1)]
+    used, index = np.unique(T, return_inverse=True)
+    lift = np.clip(want[used] * 6, -0.2, 1)[:, None] * thick
+    me = Mesh(skin.V[used] + N[used] * (lift - 0.2) - (0, 0, 0.2), index.reshape(-1, 3))
+    me = lighter(me, tris)
+    me = paint(me, DAMP, top=DAMP_TOP, low=DAMP_LOW, patchy=0.5, seed=seed, sharp=80)
+    m.add(me)
+
+
+# ---- the Weeping One
+
+
+def face_skin():
+    """The head round 0,0,0, face to +Y: heavy brow drawn up in the middle, eyes closed, mouth at rest"""
+    parts = [rock((0, -4, 8), (60, 56, 48), 1, cuts=18), rock((0, 4, -13), (52, 44, 34), 2, cuts=14), rock((0, 11, -2), (52, 32, 42), 3, cuts=12), rock((0, 19, -28), (26, 17, 14), 8)]
+    m = fused(parts, 1.1, 2)
+    for s in (-1, 1):  # sockets
+        d = (m.V - (s * 13.5, 26, 1.5)) / (11.5, 12, 8.5)
+        m.V[:, 1] -= 9.5 * np.exp(-(d**2).sum(1)) * (m.V[:, 1] > 5)
+    more = [m, tube(curve([(0, 24, 13), (0, 27.5, 6), (0, 31, -3), (0, 32.5, -8)], 7), np.linspace(3.6, 5.0, 7), 9), ball((0, 30.5, -9.5), (6.2, 5, 4.2), 2)]
     for s in (-1, 1):
-        m.add(tube(curve([(0, 0.4, 16), (s * 3.8, 1.6, 17.4), (s * 3.4, 1.8, 14.8), (0, 0.5, 15.8)], 6), 0.3, 3, False), lace, patchy=0)
-    m.add(tube(curve([(2.4, 0.3, 15.6), (6.4, 1.2, 9), (7, 2.2, 0.2), (8.5, 4, 0.2)], 7), 0.26, 3, False), lace, low="#d0b57c", patchy=0)
-    # somebody lives here: windows, a door with a porch roof and steps, a chimney pipe
+        for k, (a, b, c, d, e, g) in enumerate(((7.5, 26.6, 16.5, 13, 9, 7), (19.5, 23.0, 12.0, 15, 10, 7.4))):  # two slabs of brow, falling to the outside
+            more.append(rock((0, 0, 0), (d, e, g), 21 + k + s, cuts=12).moved((s * a, b, c), (0, s * (16 + 8 * k), -s * (8 + 18 * k))))
+        more.append(ball((s * 13.6, 20.6, 1.6), (9.6, 6.6, 7.2), 3))
+        more.append(ball((s * 5, 28.4, -10.4), (3.6, 4, 3), 2))
+        more.append(rock((s * 18, 18, -12.5), (17, 15, 15), 31 + s, cuts=12))
+        more.append(rock((s * 30, -4, 0), (9, 17, 23), 4 + s))
+    more.append(tube(curve([(-11, 22.5, -21.6), (-5, 26.4, -19.0), (0, 27.4, -19.2), (5, 26.4, -19.0), (11, 22.5, -21.6)], 7), [1.2, 2.2, 2.6, 2.4, 2.6, 2.2, 1.2], 7))
+    more.append(tube(curve([(-8, 23, -22.8), (-4, 26, -23), (0, 26.6, -23.2), (4, 26, -23), (8, 23, -22.8)], 7), [1.0, 1.7, 2.0, 2.1, 2.0, 1.7, 1.0], 7))
+    return rough_(fused(more, 0.75, 1), 7, 0.9, 4)
+
+
+
+
+HEAD_AT, HEAD_TURN, HEAD_SIZE = np.array((2.0, 32.0, 126.0)), (-25, 7, -5), 1.16
+ARMS = [([(s * 62, -6, 101), (s * 78, 14, 78), (s * 71, 38, 58)], [(s * 71, 38, 58), (s * 50, 60, 55), (s * 27, 70, 53)]) for s in (1, -1)]
+
+
+def seated(p):
+    """A place on his head in his own axes: the middle of the head is 0,0,0 before it is bowed"""
+    return rotation(*HEAD_TURN) @ (np.asarray(p, float) * HEAD_SIZE) + HEAD_AT
+
+
+def torso_parts():
+    parts = [
+        rock((0, -28, 26), (118, 84, 68), 1, cuts=20),
+        rock((0, -28, 62), (98, 74, 66), 2, cuts=20),
+        rock((0, -20, 94), (114, 70, 54), 3, cuts=20),
+        rock((0, 4, 106), (56, 52, 40), 5),
+    ]
     for s in (-1, 1):
-        for y, z in ((-6.2, 9.5), (-5.6, 13.8)):
-            m.add(box((s * 5.15, y, z), (0.7, 1.9, 2.3), 0), WOOD_LOW, patchy=0)
-            m.glow(box((s * 5.35, y, z), (0.6, 1.3, 1.7), 0), GOLD)
-        m.add(box((s * 5.6, -6.2, 10.9), (1.1, 2.4, 0.4), 0, (0, s * 14, 0)), RED, low="#b8402f")
-    m.add(box((-4.85, 1, 4.3), (0.6, 2, 3), 0), RED, low="#b8402f")
-    m.add(box((-5.5, 1, 6.2), (1.9, 3, 0.4), 0, (0, -14, 0)), "#f6e3b0", low="#d0b57c")
-    for i in range(3):
-        m.add(box((-6 - i * 0.9, 1, 2.0 - i * 0.7), (0.95, 2.2, 0.6), 0), PLANK, low=WOOD)
-    m.add(tube(curve([(3.6, -8, 17), (5.6, -9.5, 20), (5.6, -9.5, 23)], 4), 0.5, 5), WET_LOW, top=WET)
-    # a small garden in the top
-    for i, (x, y, r) in enumerate(((1.5, -1.5, 1.6), (-2, 0.5, 1.2), (0.5, 2, 1.0))):
-        m.add(ball(top + (x, y, 0.9), (r, r, r * 0.8), 1), OLIVE[0], top=OLIVE[1], low=OLIVE[2], sharp=80)
-    m.shaded = 0.4
-    m.tris = 680
+        parts.append(rock((s * 56, -9, 100), (52, 54, 48), 6 + s, cuts=16))
+    return parts
 
 
-def FrogBody(m):
-    """A frog of stone, asleep: 16 wide, looks to +Y. Its head is a model of its own, because it lifts when it wakes"""
-    parts = [ball((0, -2, 4.4), (6.6, 7.2, 5.6), 3)]
+def leg_parts(s):
+    """He kneels: the thigh comes forward to the knee, the shin lies under it"""
+    return [
+        capsule([(s * 27, -16, 26), (s * 38, 28, 30), (s * 44, 62, 22)], [29, 25, 21]),
+        rock((s * 44, 72, 13), (46, 46, 50), 9 + s, cuts=14),
+        rock((s * 47, 6, 2), (44, 120, 30), 12 + s, cuts=14),
+    ]
+
+
+def skins():
+    """The whole of him but his face, for runes and for water to run over"""
+    return [fused(torso_parts(), 2.6, 2)] + [fused(leg_parts(s), 2.6, 2) for s in (-1, 1)] + [fused([capsule(a, [20, 17, 15]), capsule(b, [15, 13.5, 11])], 2.2, 2) for a, b in ARMS]
+
+
+def SleeperBody(m):
+    """The Weeping One without his head: 170 wide, he kneels with his hands cupped in his lap"""
+    look = dict(gap=0.02, bulge=0.04)
+    done = [fitted(m, torso_parts(), 2.6, 38, each=12, core=90, deep=0.07, seed=3, mossy=0.55, **look)]
+    for p in m.parts:  # under his chin and in his lap it is dark and wet
+        lap = np.clip((p.V[:, 1] + 24) / 24, 0, 1) * np.clip((92 - p.V[:, 2]) / 26, 0, 1) * np.clip((56 - np.abs(p.V[:, 0])) / 14, 0, 1)
+        p.C *= 1 - 0.55 * lap[:, None] * (1, 0.88, 0.92)
+    for i, s in enumerate((-1, 1)):
+        done.append(fitted(m, leg_parts(s), 2.4, 34, each=11, core=44, deep=0.07, seed=21 + i, mossy=0.6, **look))
+    for i, (upper, fore) in enumerate(ARMS):
+        done.append(fitted(m, [capsule(upper, [20, 17, 15])], 2.0, 26, each=11, core=30, deep=0.07, seed=30 + i, mossy=0.7, **look))
+        done.append(fitted(m, [capsule(fore, [15, 13.5, 11])], 1.8, 21, each=11, core=26, deep=0.07, seed=35 + i, mossy=0.75, **look))
+    for part in m.parts:  # the wet line at his knees
+        wet = np.clip((9 - part.V[:, 2]) / 8, 0, 1) * np.clip((part.V[:, 1] - 45) / 20, 0, 1)
+        part.C *= (1 - 0.5 * wet)[:, None]
+    for s in (-1, 1):  # cupped hands: the palms, four fingers that come up in front, the thumbs along the rim
+        palm = rock((s * 14.5, 74, 46), (31, 40, 19), 40 + s, cuts=12)
+        inside = np.exp(-((palm.V[:, 0] / 17) ** 2 + ((palm.V[:, 1] - 76) / 17) ** 2) ** 2) * (palm.V[:, 2] > 46)
+        palm.V[:, 2] -= 7 * inside
+        m.add(palm, STONE, tris=64, top=STONE_TOP, low=STONE_LOW, sharp=50, seed=s)
+        for k, long in enumerate((0.92, 1.05, 1.0, 0.84)):
+            x = s * (5.6 + k * 7.0)
+            line = [(x, 86, 43), (x * 0.97, 86 + 11 * long, 43), (x * 0.92, 86 + 18 * long, 49), (x * 0.86, 86 + 17 * long, 57)]
+            m.add(rough_(tube(line, [4.2, 4.3, 3.9, 2.4], 6), 5, 0.4, k), STONE, top=STONE_TOP, low=STONE_LOW, sharp=50, seed=k, patchy=0.2)
+        line = [(s * 31, 66, 53), (s * 30, 78, 57), (s * 25, 90, 58), (s * 20, 97, 58)]
+        m.add(rough_(tube(line, [5.6, 5.4, 4.6, 2.6], 6), 5, 0.4, s), STONE, top=STONE_TOP, low=STONE_LOW, sharp=50, patchy=0.2)
+    pelt(m, done[0], 0.45, 3.2, 190, 7)
+    for i in (1, 2):
+        pelt(m, done[i], 0.62, 2.0, 70, 30 + i)
+    m.shaded, m.reach = 0.55, 26
+    m.tris = 9000
+
+
+def strands(m, tree, seed):
+    """Beards of moss that hang from the sides of his head"""
+    rng = np.random.default_rng(seed)
     for s in (-1, 1):
-        parts += [ball((s * 6.1, -1.5, 3.0), (3.0, 5.0, 3.7), 2), ball((s * 7.2, 3.4, 0.8), (1.9, 3.2, 1.2), 2), ball((s * 3.8, 5.6, 2.2), (1.6, 2.2, 3.2), 2), ball((s * 4.3, 8.2, 0.7), (2.2, 2.0, 0.9), 2)]
-    skin, joint = stones(fine(fused(parts, 0.4, 2), 0.4), 4.4, crack=0.12, bulge=0.07, seed=2)
-    m.add(skin, "#a9c78c", top="#d6e8b0", low="#6f9f78", moss=MOSS_TOP, mossy=0.75, joint=joint, sharp=55, tris=280)
-    m.shaded = 0.4
+        for k in range(6):
+            hit = tree.ray_cast(Vector((HEAD_AT[0] + s * 90, HEAD_AT[1] - 26 + k * 5.6, HEAD_AT[2] + 19 - 0.5 * k + rng.uniform(-3, 3))), Vector((-s, 0, 0)))
+            if hit[0] is None:
+                continue
+            p, long = np.array(hit[0]), rng.uniform(16, 32) * (1 - k / 9)
+            m.add(tube([p + (-s * 1.2, 0, 3), p + (s * 1.6, 0, 0), p + (s * 1.9, 0.3, -long * 0.5), p + (s * 1.0, 0, -long)], [1.8, 2.8, 2.2, 0.2], 3), DAMP, top=DAMP_TOP, low=DAMP_LOW, patchy=0.4, seed=k, sharp=80)
 
 
-def FrogHead(m):
-    """Belongs on FrogBody, at the same foot; the eyes are balls of the deed's"""
-    parts = [ball((0, 3.6, 8.6), (5.4, 5.2, 3.5), 3)] + [ball((s * 3.0, 4.2, 11.4), 2.0, 2) for s in (-1, 1)]
-    head = fused(parts, 0.32, 1)
-    ahead = head.V[:, 1] > 3.5
-    lip = 7.7 + 0.05 * head.V[:, 0] ** 2
-    head.V[:, 1] -= np.where(ahead, 0.9 * np.exp(-((head.V[:, 2] - lip) ** 2) / 0.12), 0)
-    skin = paint(head, "#b4d090", top="#def0b4", low="#e8edc4", moss=MOSS_TOP, mossy=0.8, sharp=65)
-    line = np.where(ahead, np.exp(-((head.V[:, 2] - lip) ** 2) / 0.16), 0)[:, None]
-    skin.C = skin.C + (linear("#4a6b48") - skin.C) * line * 0.85
-    m.add(skin, tris=220)
+def bowed(mesh):
+    return mesh.moved(HEAD_AT, HEAD_TURN, HEAD_SIZE)
+
+
+def SleeperHead(m):
+    """His bowed head, eyes closed"""
+    plain = face_skin()
+    face = bowed(plain)
+    m.add(face, STONE, tris=800, top=STONE_TOP, low="#97896f", moss=DAMP_TOP, mossy=0.86, sharp=38, patchy=0.35, seed=4)
+    skin = m.parts[-1]
+    q = ((skin.V - HEAD_AT) @ rotation(*HEAD_TURN)) / HEAD_SIZE
+    run = np.clip(_noise(q * (1, 1, 0.12), 4.5, 9) * 2.2, 0, 1) * 0.3
+    skin.C *= (1 - run)[:, None]
+    for s in (-1, 1):  # wet where the tears go
+        wet = np.exp(-(((q[:, 0] - s * 14) / 4.5) ** 2)) * (q[:, 2] < -3) * (q[:, 1] > 5)
+        skin.C *= (1 - 0.45 * wet)[:, None]
+    ft = tree_of(plain)
+    for s in (-1, 1):  # closed lids: one long dark line, heavier in the middle
+        pts = [onto(ft, s * (13.6 + 9.6 * u), 0.8 - 4.2 * (1 - u * u) - 1.4 * u, 0.75) for u in np.linspace(-1, 1, 7)]
+        m.add(bowed(tube(pts, [0.4, 1.0, 1.3, 1.4, 1.3, 1.0, 0.4], 4)), "#352d24", patchy=0, sharp=88)
+    pts = [onto(ft, 10.5 * u, -21.0 - 1.6 * u * u, 0.6) for u in np.linspace(-1, 1, 7)]
+    m.add(bowed(tube(pts, [0.3, 0.6, 0.75, 0.75, 0.75, 0.6, 0.3], 4)), "#352d24", patchy=0, sharp=88)
+    strands(m, tree_of(face), 5)
+    back = rotation(*HEAD_TURN)
+    pelt(m, face, 0.6, 3.0, 190, 12, keep=lambda V: (((V - HEAD_AT) @ back)[:, 2] > 17 * HEAD_SIZE) | (((V - HEAD_AT) @ back)[:, 1] < -6))
+    m.shaded, m.reach = 0.55, 26
+    m.tris = 9000
+
+
+def SleeperRune0(m):
+    """On his brow"""
+    q = seated((0, 28, 25.5))
+    rune(m, tree_of(bowed(face_skin())), (q[0], q[2]), 7.5, 5, 7, 0.8, 1.5)
+
+
+def _column(m, x, heights, signs, size=9):
+    tree = tree_of(merged(*skins()))
+    for z, sign in zip(heights, signs):
+        rune(m, tree, (x, z), size, sign, 0, 0.8)
+
+
+def SleeperRune1(m):
+    _column(m, 76, (96, 81, 66), (0, 1, 2), 8)
+
+
+def SleeperRune2(m):
+    _column(m, -76, (96, 81, 66), (3, 4, 2), 8)
+
+
+def SleeperRune3(m):
+    _column(m, 44, (22,), (4,), 15)
+    _column(m, -44, (22,), (1,), 15)
+
+
+POOL = 57.5  # height of the water in his hands
+
+
+def SleeperTears(m):
+    """From his eyes into his hands, and over the tips of his fingers into the pool; water, seen through in the game"""
+    ft = tree_of(bowed(face_skin()))
     for s in (-1, 1):
-        m.add(ball((s * 1.0, 8.75, 9.4), 0.28, 0), "#4a6b48", patchy=0)
-    m.shaded = 0.25
-
-
-def Blob(m):
-    """A lump 2 across, white, to be tinted: lumps of clay, eyelids, throats, puffs of smoke"""
-    m.add(rough_(ball(r=1, detail=2), 0.9, 0.12, 4), "#ffffff", low="#dcdcdc", sharp=85, patchy=0)
-    m.shaded = 0
-
-
-def Bricks(m):
-    """Five new bricks, crossed. 8 wide"""
-    for x, y, z, t in ((0, -1.1, 0.8, 0), (0.2, 1.1, 0.8, 4), (0.5, 0, 2.4, 32)):
-        m.add(box((x, y, z), (7.6, 2.0, 1.5), 0, (0, 0, t)), "#ee7146", top="#ff9a6a", low=CLAY_LOW)
-    m.shaded = 0.4
-
-
-def Picker(m):
-    """A herb picker with a basket on the back; the hat is one of WorldHomeFolk"""
-    folk(m, (0, 0, 0), CREAM, 1.3)
-    m.add(lathe([(0, 0), (0.7, 0.1), (0.9, 1.2), (0, 1.1)], (0, -0.9, 0.9), 5), PLANK, low=WOOD)
-    m.add(ball((0, -0.9, 2.1), (0.8, 0.8, 0.5), 0), OLIVE[0], patchy=0)
-    m.shaded = 0.2
-
-
-def Parasol(m):
-    """An umbrella 11 across on a stick 10 tall, white and grey panels, to be tinted"""
-    top = lathe([(0, 8.9), (3.2, 8.3), (5.5, 6.9), (5.6, 7.1), (3.3, 8.7), (0, 9.3)], sides=8)
-    a = np.floor((np.arctan2(top.V[top.T].mean(1)[:, 1], top.V[top.T].mean(1)[:, 0]) % TAU) / (TAU / 8))
-    m.add(cut(top, a % 2 == 0), "#ffffff", patchy=0, sharp=50)
-    m.add(cut(top, a % 2 == 1), "#ffe9b8", patchy=0, sharp=50)
-    m.add(tube([(0, 0, -1), (0, 0, 10)], [0.22, 0.16], 4), PLANK, low=WOOD)
-    m.shaded = 0.2
-
-
-def Umbrella(m):
-    """Somebody's umbrella, stuck in the mud and still open: 66 tall, 78 across. It is placed leaning"""
-    top = lathe([(0, 60.4), (21, 56.8), (38.3, 49.3), (39, 50), (31, 55), (17, 59.6), (0, 62)], sides=16)
-    a = np.arctan2(top.V[:, 1], top.V[:, 0])
-    out = np.hypot(top.V[:, 0], top.V[:, 1]) / 39
-    between = (1 - np.cos(a * 8)) / 2
-    top.V[:, :2] *= (1 - 0.07 * between * out**2)[:, None]
-    top.V[:, 2] -= 3.2 * between * out**2 - 1.2 * np.sin(a * 3 + 1) * out**2
-    mid = top.V[top.T].mean(1)
-    panel = np.floor((np.arctan2(mid[:, 1], mid[:, 0]) % TAU) / (TAU / 8)).astype(int)
-    for p in range(8):
-        cloth = cut(top, panel == p)
-        m.add(cloth, RED if p % 2 else CREAM, top="#ff7a5c" if p % 2 else "#fffaea", low="#b8402f" if p % 2 else "#e0d2a8", moss=MOSS, mossy=0.93, sharp=60, patchy=0.2, seed=p)
-    m.add(tube(curve([(0.5, 0, -6), (0, 0, 20), (-0.6, 0, 45), (0, 0, 63)], 6), np.linspace(2.7, 1.7, 6), 7), WOOD, top="#c98f58", low=WOOD_LOW, moss=MOSS, mossy=0.8)
-    for i in range(8):
-        r = ring(i, 8, 36.5, 50.2)
-        m.add(tube([(0, 0, 45), r], [0.5, 0.3], 3, False), WOOD_LOW, patchy=0)
-        m.add(lathe([(0, -1.2), (1.1, 0), (0, 1.2)], ring(i, 8, 39.2, 49.3), 3), GOLD, low="#e0a030", patchy=0)
-    m.add(lathe([(0, 61.5), (2.6, 62), (1.2, 64), (1.6, 65.5), (0, 67)], sides=6), "#ffc53d", low="#e0a030", patchy=0)
-    m.add(rock((0, 0, -0.5), (13, 12, 5), 3, detail=2), "#8f7350", top="#b0905f", low=WET_LOW, moss=MOSS, mossy=0.75, tris=60)
-    for i, (ang, long) in enumerate(((2.6, 18), (3.6, 23), (4.5, 14))):
-        p = np.array((33 * math.cos(ang), 33 * math.sin(ang), 50.5))
-        m.add(tube([p, p - (0, 0, long)], 0.2, 3, False), WOOD_LOW, patchy=0)
-        lamp(m, p - (0, 0, long + 1.5), 1.8)
-    m.shaded = 0.4
-    m.tris = 700
-
-
-# ---- water and ground
-
-
-def PoolRim(m):
-    """The wet stones and mud around a pool or puddle of radius 10; the water is a disc at 0"""
-    rng = np.random.default_rng(4)
-    n = 8
-    for i in range(n):
-        a = i * TAU / n + rng.uniform(-0.15, 0.15)
-        r = 10.2 + rng.uniform(-0.5, 0.9)
-        w = rng.uniform(4.6, 7.4)
-        s = rock((r * math.cos(a), r * math.sin(a), rng.uniform(-0.2, 0.3)), (w, rng.uniform(2.6, 3.6), rng.uniform(1.6, 3.0)), i, 9, 1).moved((0, 0, 0))
-        c = np.array((r * math.cos(a), r * math.sin(a), 0))
-        s.V = (s.V - c) @ rotation(0, 0, math.degrees(a) + 90).T + c
-        m.add(s, WET, top=WET_TOP, low=WET_LOW, moss=MOSS_TOP, mossy=0.5, sharp=50, seed=i)
-    m.tris = 110
-    m.shaded = 0.4
-
-
-def GlowBulbs(m):
-    """What makes a pool shine: light under the water (radius 10) and bulb flowers at its edge"""
-    water = lathe([(0, 0.32), (9.6, 0.24), (0, 0.2)], sides=12)
-    m.glow(water, "#3fe0d0")
-    m.glow(lathe([(0, 0.42), (4.6, 0.36), (0, 0.33)], (0.8, -0.6, 0), 9), "#aef5e0")
-    for i, (a, tall) in enumerate(((0.7, 6.5), (2.9, 4.6), (4.6, 5.6))):
-        root = ring(0, 1, 10.4, 0, a)
-        tip = root + (math.cos(a + 2.6) * tall * 0.25, math.sin(a + 2.6) * tall * 0.25, tall)
-        m.add(tube(curve([root - (0, 0, 0.5), (root + tip) / 2 + (0, 0, tall * 0.2), tip], 4), [0.3, 0.26, 0.2, 0.14], 3, False), OLIVE[0], low=OLIVE[2], patchy=0)
-        m.glow(lathe([(0, -1), (0.75, -0.3), (0.55, 0.5), (0, 1.1)], tip - (0, 0, 0.2), 5).moved(size=1), "#bdffaa")
-    m.shaded = 0.2
-    m.tris = 30
-
-
-def Mist(m):
-    """Mist that lies low: 80 across, 3 thick; show it half through"""
-    rng = np.random.default_rng(1)
-    parts = [ball((0, 0, 0), (26, 20, 1.6), 2)]
-    for i in range(6):
-        a = i * 1.1 + rng.uniform(-0.3, 0.3)
-        parts.append(ball((24 * math.cos(a), 18 * math.sin(a), rng.uniform(-0.3, 0.3)), (rng.uniform(12, 17), rng.uniform(8, 12), rng.uniform(1.0, 1.5)), 2))
-    m.add(lighter(fused(parts, 1.0, 2), 90), "#f2fbf6", top="#f0f5ee", low="#d8f0ea", sharp=85, patchy=0.03)
-    m.tris = 90
+        a = seated((s * 14, 24, -4.5))
+        pts, front = [], -99
+        for z in np.linspace(a[2], a[2] - 30, 12):  # down the cheek
+            p = onto(ft, a[0], z, 0.7)
+            if p is None or p[1] < front - 4:
+                break
+            front = max(front, p[1])
+            pts.append((a[0] - s * 0.1 * (a[2] - z), front + 0.3, z))
+        x, y, z = pts[-1]
+        pts = pts[::4] + [(x, y + 1.5, z), (x - s * 1, y + 3, z - 14), (x - s * 3, y + 5, POOL - 5)]
+        line = curve(pts, 7)
+        t = tube(line, np.interp(np.linspace(0, 1, 7), [0, 0.2, 0.6, 1], [0.5, 1.6, 1.8, 2.6]), 5, False)
+        m.add(t, WATER, patchy=0.05, sharp=88)
+    m.add(lathe([(0, 0), (17, 0), (0, 0.5)], (0, 79, POOL - 3), 10), "#a9d6d0", sharp=80, patchy=0.05)
+    # over the fingertips: thin sheets that fall in strands and grow wider below
+    for x, w, k in ((0, 3.4, 0), (-6.4, 1.7, 1), (6.0, 2.2, 2), (-11.5, 0.9, 3)):
+        line = curve([(x * 0.8, 95, POOL - 3), (x, 104, POOL + 0.2), (x * 1.05, 108.5, POOL - 7), (x * 1.1 + 0.6 * math.sin(k), 111, 32), (x * 1.0, 112.5, 12), (x * 1.05, 113, -5)], 7)
+        flat = tube(line - (0, 0, 0), np.interp(np.linspace(0, 1, 7), [0, 0.18, 0.6, 1], [w * 0.5, w * 0.8, w, w * 1.6]), 5, False)
+        mid = np.repeat(line, 5, 0)
+        flat.V[:, 1] = mid[:, 1] + (flat.V[:, 1] - mid[:, 1]) * 0.45
+        m.add(flat, WATER, patchy=0.05, sharp=88)
     m.shaded = 0.0
+    m.tris = 900
 
 
-def Hump(m):
-    """A hump of moss with a stone showing, 10 across"""
-    h = fused([ball((0, 0, -1.2), (5, 4.6, 4), 2), ball((3, 1.5, -1), (3, 2.8, 2.6), 2), ball((-2.6, -2.2, -1), (2.8, 2.6, 2.4), 2)], 0.6, 2)
-    m.add(h, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=80, tris=70, patchy=0.2)
-    m.add(rock((-3.6, 2.6, 0.5), (3, 2.6, 2.2), 2, 9, 1), WET, top=WET_TOP, low=WET_LOW, sharp=50)
-    m.tris = 100
-    m.shaded = 0.35
+# ---- what is made of wood, reed and clay
 
 
-# ---- clay, herbs and rain
+def bar(m, a, b, r=0.28, colour=TIMBER, low=TIMBER_LOW):
+    """A squared timber from a to b, 12 triangles"""
+    m.add(tube([a, b], [r * 1.3, r * 1.2], 4), colour, low=low, sharp=30, patchy=0.1)
 
 
-def Kiln(m):
-    """A kiln round as a beehive, 18 across and 21 tall; its mouth looks to +Y"""
-    body = lathe([(0, -1), (9, -1), (9.4, 3), (8.8, 8), (6.6, 12.5), (3.2, 15), (2.7, 16), (2.8, 20), (2.2, 20.3), (0, 20.3)], sides=12)
-    body = fused([body, ball((0, 8.2, 2.6), (4.4, 2.6, 4.6), 2)], 0.6, 1)
-    skin, joint = stones(fine(body, 0.5), 3.4, crack=0.09, bulge=0.05, seed=6)
-    m.add(skin, CLAY, top="#f39a68", low=CLAY_LOW, moss=MOSS, mossy=0.9, joint=joint, crack="#8c4527", sharp=55, tris=230)
-    m.add(lathe([(0, -3.4), (2.9, -2.4), (2.9, 1.6), (0, 3.2)], (0, 10.6, 3.2), 8, (90, 0, 0)).moved(size=(1, 0.14, 1)).moved((0, 9.3, 0)), "#5a2c1c", patchy=0)
-    m.shaded = 0.4
-    m.tris = 210
+def reedroof(long, wide, high, over=1.7, sag=0.35, seed=0, n=7, k=4):
+    """A hipped roof of reed, thick at the eaves, ridge along X"""
+    V, T = [], []
+    for lay, thick in ((0, 0.0), (1, -0.95)):
+        for side in (-1, 1):
+            for j in range(k):
+                v = j / (k - 1)
+                for i in range(n):
+                    u = i / (n - 1) * 2 - 1
+                    reach = (long / 2 + over) * (0.62 + 0.38 * v)
+                    z = high * (1 - v) ** 0.92 - sag * math.sin(math.pi * v) - 0.25 * (1 - u * u) * (1 - v)
+                    V.append((u * reach, side * v * (wide / 2 + over), z + thick))
 
+    def at(lay, side, j, i):
+        return lay * 2 * n * k + side * n * k + j * n + i
 
-def YardFloor(m):
-    """The brickyard's floor of fitted flagstones, 48 across, its top at 0, 5 thick"""
-    slab = lathe([(0, -5), (23, -5), (24.2, -1.2), (23, 0), (0, 0)], sides=24)
-    skin, joint = stones(fine(fused([slab], 0.9, 1), 0.8), 8, crack=0.05, bulge=0.02, seed=4)
-    m.add(skin, "#f0dcae", top="#fbeac4", low="#c9ab78", joint=joint, crack="#b98a5c", sharp=50, tris=300)
-    m.shaded = 0.25
-    m.tris = 210
+    def quad(q, flip):
+        q = q[::-1] if flip else q
+        T.extend([(q[0], q[1], q[2]), (q[0], q[2], q[3])])
 
-
-def Pots(m):
-    """The week's work drying in rows, and the big pot that was too big for the kiln. 10 across"""
-    rng = np.random.default_rng(2)
-    cols = ("#ef8a55", "#4fb4e8", "#fff0cc")
-    for i in range(6):
-        s = rng.uniform(0.7, 1.2)
-        tall = s * rng.uniform(1.5, 2.4)
-        m.add(lathe([(0, 0), (s * 0.6, 0), (s, tall * 0.5), (s * 0.55, tall), (0, tall * 0.95)], ((i % 3) * 3 + 1, (i // 3) * 3 - 3, 0), 5), cols[(i + i // 3) % 3], low=CLAY_LOW, patchy=0.05)
-    m.add(lathe([(0, 0), (2, 0), (2.8, 2.2), (1.5, 4.8), (2.0, 5.4), (0, 5.2)], (-5, 4, 0), 8, (0, 9, 0)), cols[1], top="#8fd4f5", low="#2f86b8", sharp=60)
-    m.add(box((-5.5, -3, 0.9), (3.4, 2.2, 1.8), 0), CLAY_LOW, top=CLAY)
-    m.add(box((-5.8, -3, 2.3), (2.2, 2, 1), 0, (0, 0, 17)), CLAY, low=CLAY_LOW)
-    m.shaded = 0.4
-    m.tris = 180
-
-
-def Bowl(m):
-    """A great clay bowl for the rain, 38 across, 9 tall, empty: the water is a disc of radius 16.4 at 8.2"""
-    b = lathe([(0, 0), (16, 0), (19.6, 4.4), (20.2, 8.4), (18.6, 9.4), (16.6, 8.2), (15.4, 4.8), (0, 4.4)], sides=14)
-    a = np.arctan2(b.V[:, 1], b.V[:, 0])
-    b.V[:, 2] += 0.5 * np.sin(a * 3 + 1) * (b.V[:, 2] > 6)
-    b = rough_(b, 6, 0.4, 3)
-    m.add(b, CLAY, top="#f39a68", low=CLAY_LOW, moss=MOSS, mossy=0.93, sharp=60)
-    band = lathe([(18.9, 3.3), (20.2, 4.2), (20.3, 5.6), (19.6, 5.7)], sides=14)
-    m.add(band, CREAM, low="#e0d2a8", patchy=0.2)
-    m.shaded = 0.4
-    m.tris = 215
+    for side in (0, 1):
+        for j in range(k - 1):
+            for i in range(n - 1):
+                quad([at(0, side, j, i), at(0, side, j, i + 1), at(0, side, j + 1, i + 1), at(0, side, j + 1, i)], side == 1)
+        for i in range(n - 1):  # the thick rim at the eaves, and what one sees from below
+            quad([at(0, side, k - 1, i), at(0, side, k - 1, i + 1), at(1, side, k - 1, i + 1), at(1, side, k - 1, i)], side == 1)
+            quad([at(1, side, k - 1, i), at(1, side, k - 1, i + 1), at(1, side, 1, i + 1), at(1, side, 1, i)], side == 1)
+    for i in (0, n - 1):  # the hips
+        for j in range(k - 1):
+            quad([at(0, 0, j, i), at(0, 1, j, i), at(0, 1, j + 1, i), at(0, 0, j + 1, i)], i != 0)
+        quad([at(0, 0, k - 1, i), at(0, 1, k - 1, i), at(1, 1, k - 1, i), at(1, 0, k - 1, i)], i != 0)
+    return rough_(Mesh(V, T), 1.6, 0.22, seed)
 
 
 def HerbRack(m):
-    """Herbs hung to dry on a line under a little roof, and a basket. 13 wide along X"""
+    """Herbs hung to dry on a line under a little roof of reed, and a basket. 13 wide along X"""
     for s in (-1, 1):
-        post(m, (s * 6, 0, -0.5), (s * 6.4, 0, 6.6), 0.32)
-    m.add(tube(curve([(-6.3, 0, 5.2), (0, 0, 4.7), (6.3, 0, 5.2)], 5), 0.09, 3, False), "#f0dca8", patchy=0)
-    roof = sheet([(-7.3, -1.9, 6.4), (0, -1.9, 6.1), (7.3, -1.9, 6.5), (-7.3, 1.4, 7.5), (0, 1.4, 7.2), (7.3, 1.4, 7.6)], [(3, 4, 1, 0), (4, 5, 2, 1)], 0.5)
-    thatch(m, rough_(roof, 2, 0.12, 1))
+        bar(m, (s * 6, 0, -0.8), (s * 6.2, 0, 6.6), 0.26)
+    bar(m, (-6.2, 0, 5.1), (6.2, 0, 5.1), 0.1)
+    slope = box((0, -0.2, 6.9), (14.4, 3.6, 0.55), 0.12, (16, 0, 0))
+    m.add(slope, THATCH, top=THATCH_TOP, low=THATCH_LOW, patchy=0.3, sharp=50)
     rng = np.random.default_rng(3)
+    for i in range(7):
+        long, x = rng.uniform(1.6, 2.6), -5.3 + i * 1.76
+        m.add(lathe([(0, -long), (0.55, -long * 0.75), (0, 0)], (x, 0, 5.1), 5), ("#73854a", "#8c7f9c", "#a08a4a")[i % 3], low="#4b5a35", patchy=0.1)
+    m.add(lathe([(0, 0), (1.1, 0), (1.5, 1.4), (1.3, 1.4), (0, 1.0)], (3, 3, 0), 7), "#a88654", low="#6d5232")
+    m.shaded = 0.4
+
+
+def Kiln(m):
+    """A clay kiln, 8 tall, its mouth to the front"""
+    m.add(rough_(lathe([(0, -1), (4.6, -1), (4.6, 1.5), (3.9, 4.4), (2.0, 6.8), (1.1, 7.4), (1.1, 8.4), (0.7, 8.4), (0, 7.2)], sides=11), 2, 0.25, 1), "#9a7458", top="#b3906f", low="#5f4636", patchy=0.3, sharp=50)
+    m.add(box((0, 4.2, 1.3), (2.6, 1.2, 3.0), 0.3), "#6d5241", sharp=30)
+    m.glow(box((0, 4.72, 1.2), (1.4, 0.3, 1.7), 0), EMBER)
+
+
+def BrickRack(m):
+    """Bricks drying in rows under a reed roof; 14 long along X"""
+    for x in (-6, 0, 6):
+        bar(m, (x, -1.8, -0.6), (x, -1.8, 3.6), 0.18)
+        bar(m, (x, 1.8, -0.6), (x, 1.8, 4.8), 0.18)
+    m.add(box((0, 0, 4.7), (14, 5.6, 0.7), 0.15, (16, 0, 0)), THATCH, top=THATCH_TOP, low=THATCH_LOW, patchy=0.3, sharp=50)
+    rng = np.random.default_rng(2)
+    for lay in range(3):
+        for i in range(5):
+            m.add(box((-4.8 + i * 2.4, rng.uniform(-0.12, 0.12), 0.35 + lay * 0.74), (2.0, 2.2, 0.6), 0, (0, 0, rng.uniform(-3, 3))), CLAY if (i + lay) % 3 else "#bb7f5e", low=CLAY_LOW, patchy=0.15, seed=i, sharp=30)
+
+
+def ClayLump(m):
+    m.add(rough_(ball((0, 0, 0.6), (1.1, 1.0, 0.85), 1), 0.8, 0.12, 2), CLAY, top="#c08a66", low=CLAY_LOW, sharp=60)
+
+
+def Bricks(m):
+    """Six fresh bricks, 5 across"""
     for i in range(6):
-        long = rng.uniform(1.6, 2.8)
-        x = -6.1 + (i + 1) * 1.75
-        z = 5.2 - 0.5 * (1 - (x / 6.3) ** 2)
-        m.add(lathe([(0, -long), (0.6, -long * 0.7), (0, 0)], (x, 0, z), 5, (rng.uniform(-8, 8), rng.uniform(-8, 8), 0)), ("#6cbf4e", "#a878e0", "#ffc53d", "#3fae7c")[i % 4], low=OLIVE[2], patchy=0.1)
-    m.add(lathe([(0, 0), (1.2, 0), (1.6, 1.4), (1.4, 1.4), (0, 1.0)], (3, 4, 0), 7), PLANK, low=WOOD)
-    m.add(ball((3, 4, 1.4), (1.25, 1.25, 0.8), 0), "#6cbf4e", top=OLIVE[1], patchy=0.1)
-    m.shaded = 0.4
-    m.tris = 165
+        m.add(box((-1.6 + (i % 3) * 1.6, -1.3 + (i // 3) * 2.6, 0.45), (1.3, 2.3, 0.8), 0, (0, 0, (-4, 3, 6, 2, -5, -2)[i])), CLAY, top="#bb7f5e", low=CLAY_LOW, sharp=30, seed=i)
 
 
-def RainCatcher(m):
-    """A big leaf on three legs that pours the rain into a barrel. 5 tall"""
-    for i in range(3):
-        post(m, ring(i, 3, 2.6, -0.5, 0.3), (0, 0, 5.2), 0.24, sides=4)
-    leaf = lathe([(0, -0.25), (3.7, 0.35), (3.5, 0.6), (0, 0)], sides=10)
-    a = np.arctan2(leaf.V[:, 1], leaf.V[:, 0])
-    out = np.hypot(leaf.V[:, 0], leaf.V[:, 1])
-    leaf.V[:, :2] *= (1 + 0.25 * np.cos(a) - 0.1 * np.cos(a * 5))[:, None]
-    leaf.V[:, 2] += 0.12 * np.abs(np.sin(a * 2.5)) * out
-    m.add(leaf.moved((0, 0, 5.3), (0, 17, 0)), OLIVE[0], top=OLIVE[1], low=OLIVE[2], sharp=60)
-    barrel = lathe([(0, -0.3), (1.1, -0.3), (1.35, 1.0), (1.15, 2.2), (0, 2.1)], (3.6, 0, 0), 8)
-    m.add(barrel, WOOD, top="#c98f58", low=WOOD_LOW)
-    m.add(lathe([(0.95, 2.2), (0, 2.3)], (3.6, 0, 0), 8), "#3fc4d6", patchy=0)
-    m.add(lathe([(1.2, 0.5), (1.42, 0.6), (1.42, 0.9), (1.2, 1.0)], (3.6, 0, 0), 8), WET_LOW, patchy=0)
+def Walk(m):
+    """Planks on posts, 12 studs ahead from 0, their top at 0"""
+    rng = np.random.default_rng(3)
+    for i in range(9):
+        y = (i + 0.5) * 12 / 9
+        m.add(box((rng.uniform(-0.18, 0.18), y, -0.16 + rng.uniform(-0.05, 0.05)), (3.7, 1.14, 0.28), 0, (0, 0, rng.uniform(-3, 3))), BOARD, low=TIMBER, patchy=0.3, seed=i, sharp=20)
+    for s in (-1, 1):
+        for y in (0.5, 6.5):
+            bar(m, (s * 1.75, y, -7.5), (s * 1.75, y, 1.5), 0.2)
+    m.shaded = 0.3
+
+
+def Punt(m):
+    """A flat boat, 11 long, afloat at 0"""
+    V, T = [], []
+    ys = np.linspace(-5.5, 5.5, 6)
+    for y in ys:
+        t = abs(y) / 5.5
+        w, z = 1.5 * (1 - 0.45 * t**2), 0.9 * t**3
+        V += [(-w, y, z + 1.1), (-w * 0.8, y, z - 0.2), (w * 0.8, y, z - 0.2), (w, y, z + 1.1)]
+    for i in range(5):
+        for k in range(3):
+            a = i * 4 + k
+            T.append((a, a + 1, a + 5, a + 4))
+    m.add(sheet(V, T, 0.2), "#6b5138", low=TIMBER_LOW, top="#8a6d4d", sharp=30, patchy=0.2)
+    m.add(box((0, -2.5, 0.8), (2.4, 0.7, 0.15), 0), BOARD)
+    bar(m, (0.9, -4.5, 1.2), (-0.6, 5.0, 1.5), 0.1, BOARD)
+
+
+# ---- what grows
+
+
+def willow(m, tall, seed, count, spread, lean=2.0, limbs=7):
+    """A weeping willow: a leaning, furrowed trunk, arching limbs, and curtains of long leaves"""
+    rng = np.random.default_rng(seed)
+    stem = tube(curve([(0, 0, -2), (lean * 0.3, 0.6, tall * 0.2), (lean, 0, tall * 0.42), (lean * 1.2, -0.4, tall * 0.6)], 5), np.linspace(tall * 0.066, tall * 0.036, 5), 7)
+    m.add(rough_(stem, 1.6, 0.5, seed), "#6a5a45", low="#42382b", moss=DAMP, mossy=0.5, sharp=50, patchy=0.3)
+    for i in range(4):
+        a = i * 1.6 + rng.uniform(-0.3, 0.3)
+        o = np.array((math.cos(a), math.sin(a), 0))
+        m.add(tube([o * tall * 0.04 + (0, 0, 2.2), o * tall * 0.15 + (0, 0, -1)], [1.1, 0.4], 4), "#5b4d3b", low="#3a3227")
+    top = np.array((lean * 1.2, -0.4, tall * 0.56))
+    leaf, sunny, deep = (linear(c) for c in ("#78874a", "#b5b765", "#3f5434"))
+    lines = []
+    for i in range(limbs):
+        a = i * TAU / limbs + rng.uniform(-0.25, 0.25)
+        o = np.array((math.cos(a), math.sin(a), 0))
+        far, up = spread * rng.uniform(0.75, 1.05), tall * rng.uniform(0.32, 0.42)
+        pts = curve([top, top + o * far * 0.35 + (0, 0, up * 0.75), top + o * far * 0.75 + (0, 0, up), top + o * far * 1.1 + (0, 0, up * 0.72)], 9)
+        m.add(tube(pts[:7:3], [tall * 0.02, tall * 0.014, 0.15], 4, False), "#5f503d", low="#42382b")
+        lines.append(pts)
+    V, T, C = [], [], []
+    for i in range(count):  # a curtain: a long folded ribbon that ends in points
+        pts = lines[i % limbs]
+        t = rng.uniform(1.2, 7.8) if i % 3 else rng.uniform(5.5, 8)
+        at = pts[int(t)] + (pts[min(int(t) + 1, 8)] - pts[int(t)]) * (t % 1) + rng.normal(0, tall * 0.04, 3) * (1, 1, 0.3)
+        o = at - top
+        o[2] = 0
+        o = o / max(np.linalg.norm(o), 1e-3)
+        side = np.array((-o[1], o[0], 0)) * math.cos(0.4) + o * math.sin(rng.uniform(-0.5, 0.5))
+        long = min(at[2] - rng.uniform(0.6, tall * 0.22), tall * rng.uniform(0.5, 0.85))
+        light, w0 = np.clip(0.5 + rng.uniform(-0.35, 0.35), 0, 1), rng.uniform(0.028, 0.05) * tall
+        rows = 3
+        first = len(V)
+        for j in range(rows + 1):
+            u = j / rows
+            mid = at + (0, 0, tall * 0.03) + o * (0.15 * long * math.sin(u * 2.4)) - (0, 0, long * u) + side * rng.uniform(-0.25, 0.25) * w0
+            w = w0 * (0.55 if j == 0 else 1.05 - 0.55 * u) * rng.uniform(0.85, 1.15)
+            g = np.clip(light + 0.35 * (1 - u) - 0.2, 0, 1)
+            c = deep * (1 - g) + leaf * g + (sunny - leaf) * max(0, g - 0.45) * 1.3
+            if j == rows:
+                V += [mid - (0, 0, w0)]
+                C += [c]
+            else:
+                V += [mid - side * w - o * 0.25 * w, mid + o * 0.45 * w, mid + side * w - o * 0.25 * w]
+                C += [c * 0.72, c * 1.15, c * 0.8]
+        for j in range(rows - 1):
+            for k in (0, 1):
+                a = first + j * 3 + k
+                T += [(a, a + 3, a + 1), (a + 1, a + 3, a + 4)]
+        a = first + (rows - 1) * 3
+        T += [(a, a + 3, a + 1), (a + 1, a + 3, a + 2)]
+    m.add(Mesh(np.array(V), T, np.clip(np.array(C), 0, 1), np.full(len(V), 60.0)))
+    m.shaded = 0.0
+    m.tris = 9000
+
+
+def WillowOld(m):
+    """38 tall"""
+    willow(m, 38, 3, 72, 17)
+
+
+def WillowYoung(m):
+    """24 tall"""
+    willow(m, 24, 7, 28, 9, -1.5, 5)
+
+
+def ReedBed(m):
+    """7 tall and 7 across, some with brown heads"""
+    rng = np.random.default_rng(4)
+    for i in range(24):
+        a, r = i * 2.4, 3.4 * math.sqrt((i + 0.4) / 24)
+        x, y, h = r * math.cos(a), r * math.sin(a), rng.uniform(3.2, 6.6)
+        way = rng.uniform(0, TAU)
+        d = np.array((math.cos(way), math.sin(way), 0))
+        side = np.array((-d[1], d[0], 0)) * 0.17
+        f, tip = np.array((x, y, -1.5)), np.array((x, y, h)) + d * h * rng.uniform(0.08, 0.3)
+        knee = f * 0.4 + tip * 0.6 - d * h * 0.07
+        dry = rng.random() < 0.35
+        blade = Mesh([f - side, f + side, knee + side, knee - side, tip], [(0, 1, 2), (0, 2, 3), (3, 2, 4)])
+        back = Mesh(blade.V, blade.T[:, ::-1])
+        m.add(merged(blade, back), "#a19558" if dry else "#73834a", top="#c0b26c" if dry else "#a3aa5c", low="#4a5534", sharp=30)
+        if i % 5 == 0:
+            p = knee * 0.2 + tip * 0.8
+            m.add(tube([p - (0, 0, 0.5), p + (0, 0, 0.7)], 0.17, 3), "#5f412c", patchy=0)
+    m.shaded = 0.0
+
+
+# ---- what older giants and the first people left
+
+
+def Bowl(m):
+    """A giant's drinking bowl of stone, 34 across and 7 high, cracked at the rim; its water is made in the game"""
+    b = lathe([(0, -2), (13, -2), (16.5, 2.5), (17, 6.6), (14.6, 7.0), (13.4, 4.4), (0, 3.4)], sides=16)
+    a = np.arctan2(b.V[:, 1], b.V[:, 0])
+    b.V[:, 2] -= 2.2 * np.exp(-(((a - 0.9) / 0.25) ** 2)) * (b.V[:, 2] > 5)
+    m.add(rough_(b, 6, 0.7, 2), STONE, top=STONE_TOP, low=STONE_LOW, moss=DAMP_TOP, mossy=0.9, sharp=40, patchy=0.25)
+    for k in range(3):
+        m.add(rock((17 * math.cos(2 + k * 1.9), 17 * math.sin(2 + k * 1.9), -0.4), (8, 7, 5), k, detail=2), STONE, tris=30, top=STONE_TOP, low=STONE_LOW, moss=DAMP_TOP, mossy=0.7, sharp=45)
+
+
+def Listener(m):
+    """A leaning stone, 17 high, with the ear of a giant on its side; its rune is a model of its own"""
+    skin = _listener()
+    m.add(skin, STONE, tris=190, top=STONE_TOP, low=STONE_LOW, moss=DAMP_TOP, mossy=0.6, sharp=36, patchy=0.25, seed=2)
+    m.add(rock((3.2, 4.2, -0.2), (6, 5, 4), 6, detail=2), STONE, tris=26, top=STONE_TOP, low=STONE_LOW, moss=DAMP_TOP, mossy=0.6, sharp=45)
+    m.shaded = 0.45
+
+
+def _listener():
+    return bent(rough_(fused([rock((0, 0, 7), (8.5, 6, 24), 3, cuts=16), rock((0.4, 0, 2), (11, 7.5, 9), 5)], 0.7, 2), 5, 0.4, 1), 1.8, 17)
+
+
+def ListenerRune(m):
+    rune(m, tree_of(_listener()), (0.9, 11.6), 3.3, 1, 0, 0.42)
+    rune(m, tree_of(_listener()), (0.3, 5.9), 3.0, 2, 0, 0.42)
+
+
+def StoneFoot(m):
+    """One foot of an older giant, 34 long and 25 high, broken off above the ankle, toes to the front"""
+    parts = [rock((0, -9, 13), (17, 18, 34), 1, cuts=14), rock((0, -9, 4), (19, 20, 14), 2), capsule([(0, -6, 9), (0, 5, 7), (0, 13, 4.5)], [8.5, 8, 6.5], 6, 10)]
+    fitted(m, parts, 1.1, 11, each=13, core=90, deep=0.07, gap=0.02, bulge=0.05, seed=4, mossy=0.6)
+    for i, (x, r, y) in enumerate(((-6.4, 3.4, 20), (-1.6, 2.8, 21), (2.4, 2.5, 20.2), (5.8, 2.2, 18.8), (8.6, 1.9, 17))):
+        m.add(rock((x, y, r * 0.75), (r * 1.9, r * 2.8, r * 2), i, detail=2), STONE, tris=28, top=STONE_TOP, low=STONE_LOW, moss=DAMP_TOP, mossy=0.75, sharp=50, seed=i)
+    m.tris = 900
+
+
+def Tower(m):
+    """The last tower of the first village: 34 high, leaning, broken at the top, half its windows under water"""
+    lean = lambda me: Mesh(me.V, me.T, me.C, me.S).moved(turn=(0, 9, 0))
+    n, V, T = 11, [], []
+    rows = [(-6, 9.6), (0, 9.2), (8, 8.6), (16, 8.2), (24, 7.9), (30, 7.9)]
+    for z, r in rows:
+        for i in range(n):
+            a = i * TAU / n
+            high = z if z < 24 else z - (7.5 * max(0, math.cos(a - 0.6)) if z > 24 else 3.5 * max(0, math.cos(a - 0.6)))
+            V.append((r * math.cos(a), r * math.sin(a), high))
+    for i in range(n):  # the inside of its broken rim
+        a = i * TAU / n
+        V.append((6.2 * math.cos(a), 6.2 * math.sin(a), V[(len(rows) - 1) * n + i][2] - 0.3))
+    for i in range(n):
+        V.append((6.0 * math.cos(i * TAU / n), 6.0 * math.sin(i * TAU / n), 14))
+    V.append((0, 0, 14))
+    for k in range(len(rows) + 1):
+        for i in range(n):
+            a, b = k * n + i, k * n + (i + 1) % n
+            T += [(a, b, b + n), (a, b + n, a + n)]
+    T += [((len(rows) + 1) * n + i, (len(rows) + 1) * n + (i + 1) % n, len(V) - 1) for i in range(n)]
+    m.add(lean(rough_(Mesh(V, T), 4, 0.45, 3)), "#958d78", top=STONE_TOP, low="#565243", moss=DAMP_TOP, mossy=0.7, sharp=30, patchy=0.4)
+    for z in (12.5, 23.5):  # string courses
+        r = float(np.interp(z, [q[0] for q in rows], [q[1] for q in rows]))
+        m.add(lean(tube([(r * math.cos(a), r * math.sin(a), z - (2.6 * max(0, math.cos(a - 0.6)) if z > 20 else 0)) for a in np.linspace(0, TAU, n + 1)], 0.55, 4, False)), STONE_TOP, low=STONE_LOW, sharp=30)
+    for a, z in ((0.35, 7.5), (1.75, 7.5), (1.2, 17.5), (2.6, 18), (-1.6, 7.5)):  # narrow windows, one frame of hewn stone each
+        r = float(np.interp(z, [q[0] for q in rows], [q[1] for q in rows]))
+        o = np.array((math.cos(a), math.sin(a), 0))
+        m.add(lean(box(o * (r + 0.05) + (0, 0, z), (0.9, 2.3, 4.4), 0, (0, 0, math.degrees(a)))), STONE_TOP, low=STONE_LOW, sharp=25)
+        m.add(lean(box(o * (r + 0.3) + (0, 0, z), (0.9, 1.3, 3.4), 0, (0, 0, math.degrees(a)))), "#2f2c26", patchy=0, sharp=25)
+    for k, (x, y, w) in enumerate(((11, 6, 5), (13, -3, 4), (7, 11, 3.5))):  # fallen blocks
+        m.add(box((x, y, 0.4), (w, w * 0.7, w * 0.6), 0.3, (k * 20, 14, k * 50)), "#958d78", top=STONE_TOP, low="#565243", moss=DAMP_TOP, mossy=0.7, sharp=30, seed=k)
     m.shaded = 0.4
-    m.tris = 150
+    m.tris = 900

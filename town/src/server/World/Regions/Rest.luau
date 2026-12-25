@@ -1,48 +1,119 @@
 --!strict
--- Giants' Rest. Build makes what stands all over the region, Discoveries what stands at its places in DiscoveryConfig.
+-- Giants' Rest, where four giants lay down together (THEME.md). The Eldest fills the south side of a wide valley; an avenue
+-- of rune stones leads through the singing circle to his folded arm, and the keepers' village (client/Hamlets/Rest) lies
+-- under his shoulder. The Digger lies on the height behind him, the Runner in the river meadow, the Rain Caller in the
+-- low south. Old yews stand in groups at the edges; the floor of the valley is open grass with small white flowers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
-local HomeThings = require(World.Places.HomeThings)
-local OddPlaces = require(World.Places.OddPlaces)
-local RestGardens = require(World.Places.RestGardens)
-local RestGiants = require(World.Places.RestGiants)
-local RestRelics = require(World.Places.RestRelics)
-local RestThings = require(World.Places.RestThings)
-local DiscoveryConfig = require(ReplicatedStorage.Shared.Config.DiscoveryConfig)
+local RestSleepers = require(World.Places.RestSleepers)
 local Land = require(ReplicatedStorage.Shared.World.Land)
+local Models = require(ReplicatedStorage.Shared.Models)
+local Sleepers = require(ReplicatedStorage.Shared.Config.Areas.RestSleepers)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
+
+local SET, FOLK, NATURE = "WorldRest", "WorldRestFolk", "WorldNature"
+local v3, turn = Vector3.new, CFrame.Angles
 
 type Spot = { X: number, Z: number, Radius: number }
 
-local rgb = Color3.fromRGB
-local v3, turn = Vector3.new, CFrame.Angles
-local FLOWERS = { rgb(255, 255, 255), rgb(178, 150, 240), rgb(150, 178, 246), rgb(255, 226, 130) }
-
--- Where the sleepers and the ring are; everything that is scattered keeps clear of them
+-- What was put somewhere by hand and is not known to Layout; trees and flowers keep clear of it
 local TAKEN: { Spot } = {
-	{ X = 400, Z = 1490, Radius = 62 },
-	{ X = 140, Z = 960, Radius = 78 },
-	{ X = -240, Z = 1180, Radius = 116 },
-	{ X = 480, Z = 1240, Radius = 92 },
-	{ X = 22, Z = 1590, Radius = 108 },
-	{ X = -60, Z = 1790, Radius = 66 },
-	{ X = 440, Z = 1326, Radius = 58 },
-	-- The ribs and the face of the Eldest
-	{ X = 340, Z = 1262, Radius = 100 },
-	{ X = 340, Z = 1150, Radius = 62 },
-	-- The four who hold the rune stones (the stones themselves are World/Deeds/Rest's)
-	{ X = 80, Z = 1340, Radius = 80 },
-	{ X = 300, Z = 1490, Radius = 84 },
-	{ X = 152, Z = 1600, Radius = 86 },
-	{ X = 124, Z = 1486, Radius = 80 },
+	{ X = 268, Z = 1190, Radius = 11 }, -- the quarrymen's house
+	{ X = 446, Z = 1296, Radius = 11 }, -- the herb keepers' house
+	{ X = 322, Z = 1152, Radius = 22 }, -- the yard
+}
+for _, one in Sleepers.List do
+	local frame = Sleepers.Frame(one)
+	for _, along in { 25, 90, 155, 215, 270 } do
+		local at = frame * v3(along * one.Scale, 0, 0)
+		table.insert(TAKEN, { X = at.X, Z = at.Z, Radius = 54 * one.Scale })
+	end
+end
+
+-- Groves of old yews: x, z, radius, trees. They close the valley at its edges and stand at the heads of the sleepers.
+local GROVES: { { number } } = {
+	{ 318, 1024, 30, 6 }, -- both sides of the mouth of the valley
+	{ 446, 1040, 34, 7 },
+	{ 520, 1130, 34, 6 }, -- its east side
+	{ 572, 1236, 26, 5 },
+	{ 236, 1160, 20, 4 }, -- above the quarry
+	{ 206, 1262, 16, 3 },
+	{ 640, 1322, 22, 4 }, -- at his feet
+	{ 120, 1140, 26, 5 }, -- on the pass
+	{ 236, 1040, 34, 7 },
+	{ 80, 1010, 30, 6 }, -- behind the Runner, up the slope
+	{ -88, 1010, 16, 3 },
+	{ 40, 1260, 26, 5 },
+	{ -60, 1330, 24, 4 },
+	{ 60, 1450, 30, 6 }, -- where the roads meet
+	{ 130, 1500, 26, 5 },
+	{ 336, 1536, 24, 4 }, -- the Digger's height
+	{ 456, 1650, 30, 6 },
+	{ 350, 1660, 22, 4 },
+	{ 40, 1610, 22, 4 }, -- the Rain Caller
+	{ 176, 1726, 26, 5 },
+	{ 10, 1700, 20, 3 },
+	{ 300, 1740, 34, 7 }, -- along the road south
+	{ 520, 1690, 34, 7 },
+	{ 716, 1200, 26, 4 }, -- at the open hand
+	{ -330, 1240, 40, 8 }, -- over the river
+	{ -300, 1080, 34, 6 },
+	{ -300, 1500, 34, 6 },
+	{ -90, 1640, 34, 6 },
+	{ -120, 1820, 40, 7 },
+}
+
+-- Single old yews beside a road: x, z, size
+local LONE: { { number } } = {
+	{ 428, 1222, 1.0 },
+	{ 262, 1226, 1.05 },
+	{ 180, 1372, 1.1 },
+	{ 470, 1390, 1.0 },
+	{ -20, 1160, 0.9 },
+	{ 250, 1610, 1.1 },
+}
+
+-- Small white flowers in the short grass: x, z, how many
+local FLOWERS: { { number } } = {
+	{ 366, 1040, 9 },
+	{ 420, 1090, 9 },
+	{ 352, 1090, 7 },
+	{ 436, 1150, 9 },
+	{ 366, 1184, 7 },
+	{ 430, 1200, 7 },
+	{ 364, 1262, 9 },
+	{ 420, 1284, 7 },
+	{ 470, 1200, 8 },
+	{ 530, 1262, 7 },
+	{ 270, 1144, 7 },
+	{ 230, 1310, 7 },
+	{ 590, 1310, 7 },
+	{ 156, 1120, 7 },
+	{ -10, 1130, 8 },
+	{ -80, 1220, 9 },
+	{ 10, 1350, 8 },
+	{ 110, 1420, 7 },
+	{ 450, 1510, 7 },
+	{ 380, 1562, 7 },
+	{ 150, 1590, 8 },
+	{ 90, 1590, 8 },
+	{ 690, 1300, 7 },
+	{ 740, 1290, 6 },
+}
+
+-- Field walls of the keepers along the lanes: from x, z to x, z
+local WALLS: { { number } } = {
+	{ 372, 1156, 356, 1172 },
+	{ 262, 1276, 236, 1292 },
+	{ 414, 1240, 442, 1252 },
+	{ 278, 1166, 262, 1172 },
+	{ 446, 1310, 474, 1306 },
 }
 
 local Rest = {}
-
--- Every sleeper, and the shoulder that is still bare (0: none), for what RestGardens lets grow on them
-local sleepers: { { Body: RestGiants.Body, Side: number } } = {}
 
 local function isOpen(x: number, z: number, radius: number): boolean
 	for _, spot in TAKEN do
@@ -50,324 +121,151 @@ local function isOpen(x: number, z: number, radius: number): boolean
 			return false
 		end
 	end
-	return Field.IsFree(x, z, radius)
+	return Field.IsFree(x, z, radius) and Land.HeightAt(x, z) > WorldConfig.WaterLevel + 3
 end
 
--- Hips at (x, z), `up` studs over the ground there, looking along `way`
-local function seat(x: number, z: number, up: number, way: Vector3): CFrame
-	local at = Field.At(x, z) + v3(0, up, 0)
-	return CFrame.lookAt(at, at + way)
+local function facing(x: number, z: number, to: Vector3, sink: number): CFrame
+	local at = Field.At(x, z) - v3(0, sink, 0)
+	return CFrame.lookAt(at, v3(to.X, at.Y, to.Z))
 end
 
--- Sits on the edge of the highest hill with his arms round his knees. Seen from everywhere in the region.
-local function watcher(folder: Folder, dice: Kit.Dice)
-	local model = Field.Landmark(folder, "Watcher")
-	local body = RestGiants.Build(model, CFrame.new(400, 88, 1498), {
-		Size = 22,
-		Tone = RestGiants.Tones.Pale,
-		Hips = turn(-0.12, 0, 0),
-		Chest = turn(-0.2, 0, 0.03),
-		Head = turn(-0.34, 0.16, 0.06),
-		Arms = {
-			{ To = v3(-0.4, 0.2, -2.5), Bend = v3(-1, -0.4, 0) },
-			{ To = v3(0.4, 0.4, -2.5), Bend = v3(1, -0.4, 0) },
-		},
-		Legs = {
-			{ To = v3(-0.68, -0.4, -2.1), Bend = v3(-0.1, 1, -0.6) },
-			{ To = v3(0.68, -0.4, -2), Bend = v3(0.1, 1, -0.6) },
-		},
-		Crown = "Stones",
-	}, dice)
-	-- So long has he sat that a tree grew on one shoulder and a bird nests on the other
-	RestRelics.Sapling(model, RestRelics.Shoulder(body, -1), 30, dice)
-	RestRelics.Nest(model, RestRelics.Shoulder(body, 1) + v3(0, 2, 0), 5, dice)
-	table.insert(sleepers, { Body = body, Side = 0 })
+local function nature(folder: Instance, name: string, x: number, z: number, size: number, dice: Kit.Dice)
+	local frame = CFrame.new(Field.At(x, z) - v3(0, 0.3, 0)) * turn(0, dice.Range(0, math.pi * 2), 0)
+	Models.Place(folder, NATURE, name, frame, size, { Shadow = size > 1.5 })
 end
 
--- Four sleepers went down with a rune stone between their hands, and hold it still.
-local function holders(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "RuneHolders")
-	local tones = RestGiants.Tones
-	-- The runner's: west of the road, which passes behind his stone
-	local runner = RestRelics.Holder(place, DiscoveryConfig.RuneRunner.Position, v3(1, 0, 0), {
-		Size = 20,
-		Tone = tones.Pale,
-		Back = 72,
-		Reach = 30,
-		Wide = 30,
-		Crown = "Band",
-	}, dice)
-	RestRelics.Sapling(place, RestRelics.Shoulder(runner, 1), 24, dice)
-	table.insert(sleepers, { Body = runner, Side = -1 })
-	-- The digger's: under the Watcher's hill, hands spread wide as if he had just set it down
-	local digger = RestRelics.Holder(place, DiscoveryConfig.RuneDigger.Position, v3(0, 0, -1), {
-		Size = 22,
-		Tone = tones.Warm,
-		Back = 74,
-		Reach = 66,
-		Wide = 50,
-		Head = turn(-0.36, 0.2, 0),
-	}, dice)
-	RestThings.OldTree(place, RestRelics.Shoulder(digger, -1), 26, dice)
-	RestRelics.Nest(place, RestRelics.Shoulder(digger, 1) + v3(0, 2, 0), 4.5, dice)
-	table.insert(sleepers, { Body = digger, Side = 0 })
-	-- The gatherer's: up from the low meadow, chin almost on the ground
-	local gatherer = RestRelics.Holder(place, DiscoveryConfig.RuneGatherer.Position, v3(0.5, 0, -0.86), {
-		Size = 19,
-		Tone = tones.Grey,
-		Back = 72,
-		Reach = 30,
-		Wide = 31,
-		Head = turn(-0.2, -0.25, -0.1),
-		Crown = "Stones",
-	}, dice)
-	RestGiants.OldTown(place, RestRelics.Shoulder(gatherer, -1), 2, 1.2, dice)
-	table.insert(sleepers, { Body = gatherer, Side = 1 })
-	-- The rain's: he looks up, not at his stone
-	local rain = RestRelics.Holder(place, DiscoveryConfig.RuneRain.Position, v3(-0.55, 0, -0.84), {
-		Size = 18,
-		Tone = tones.Blue,
-		Back = 68,
-		Reach = 28,
-		Wide = 30,
-		Head = turn(0.42, 0.1, 0),
-	}, dice)
-	RestRelics.Sapling(place, RestRelics.Shoulder(rain, -1), 20, dice)
-	table.insert(sleepers, { Body = rain, Side = 1 })
-	RestRelics.Nest(place, (rain.Head * CFrame.new(0, 0.82 * 18, 0)).Position, 4, dice)
+local function yew(folder: Instance, x: number, z: number, size: number, dice: Kit.Dice)
+	local frame = CFrame.new(Field.At(x, z) - v3(0, 0.5, 0)) * turn(0, dice.Range(0, math.pi * 2), 0)
+	local tall = v3(size, size * dice.Range(0.92, 1.12), size)
+	Models.Place(folder, SET, "Yew", frame, tall, { Shadow = true })
 end
 
--- The Eldest: ribs to walk through, and his face in the grass north of them.
-local function eldest(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "Eldest")
-	RestRelics.Ribs(place, CFrame.new(340, 25, 1331), dice)
-	RestRelics.Face(place, CFrame.new(Field.At(340, 1150)), dice)
-	-- Candles of the tiny people at the feet of the first arch
-	for _, side in { -1, 1 } do
-		RestThings.Cairn(place, 340 + side * 62, 1345, 9, dice)
+-- The oldest in the middle, younger ones round it; at their feet ferns, a bush and here and there a stone
+local function grove(folder: Instance, x: number, z: number, radius: number, trees: number, dice: Kit.Dice)
+	local first = dice.Range(0, math.pi * 2)
+	for tree = 1, trees do
+		local out = math.sqrt((tree - 0.7) / trees)
+		local angle = first + tree * 2.4
+		local px, pz = x + math.cos(angle) * out * radius, z + math.sin(angle) * out * radius
+		if isOpen(px, pz, 7) then
+			yew(folder, px, pz, 1.35 - out * 0.5 + dice.Range(-0.08, 0.1), dice)
+		end
 	end
-	HomeThings.Drift(place, 340, 1262, 9, FLOWERS, dice)
-end
-
--- Fell asleep with his back against a cliff, legs out towards the road, and a little one against his side.
-local function father(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "FatherAndChild")
-	local big = seat(150, 946, 8, v3(-1, 0, -0.08))
-	local body = RestGiants.Build(place, big, {
-		Size = 21,
-		Tone = RestGiants.Tones.Warm,
-		Hips = turn(0.42, 0, 0),
-		Chest = turn(-0.1, 0, 0.06),
-		Head = turn(-0.5, 0.3, 0.2),
-		Arms = {
-			{ To = v3(-2.15, -0.1, -0.9), Bend = v3(-1, 0.2, 0.6) },
-			{ To = v3(0.35, 0.72, -0.75), Bend = v3(1, 0, 0.3) },
-		},
-		Legs = {
-			{ To = v3(-0.85, -0.25, -3), Bend = v3(-0.1, 1, 0) },
-			{ To = v3(0.75, -0.25, -2.1), Bend = v3(0.1, 1, 0) },
-		},
-		Crown = "Band",
-	}, dice)
-	RestGiants.OldTown(place, (body.Chest * CFrame.new(1.2 * 21, 0.95 * 21, 0)).Position, 2, 1.3, dice)
-	table.insert(sleepers, { Body = body, Side = -1 })
-	RestGiants.Build(place, seat(118, 1000, 4, v3(-1, 0, 0.35)), {
-		Size = 9.5,
-		Tone = RestGiants.Tones.Pale,
-		Hips = turn(0.2, 0, -0.2),
-		Head = turn(-0.4, 0, -0.35),
-		Arms = {
-			{ To = v3(-0.6, 0.6, -1.3), Bend = v3(-1, -0.3, 0) },
-			{ To = v3(0.6, 0.6, -1.3), Bend = v3(1, -0.3, 0) },
-		},
-		Legs = {
-			{ To = v3(-0.6, -0.1, -2), Bend = v3(-0.2, 1, 0) },
-			{ To = v3(0.6, -0.1, -2.1), Bend = v3(0.2, 1, 0) },
-		},
-	}, dice)
-end
-
--- Lies across the river on his back. Whoever swims there passes under his knees.
-local function bridge(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "RiverSleeper")
-	local body = RestGiants.Build(place, seat(-244, 1180, 11, v3(1, 0, 0.06)), {
-		Size = 27,
-		Tone = RestGiants.Tones.Blue,
-		Hips = turn(math.pi / 2 - 0.2, 0, 0),
-		Chest = turn(-0.12, 0, 0),
-		Head = turn(-0.15, 0.25, 0),
-		Arms = {
-			{ To = v3(-0.5, 1.15, 0.9), Bend = v3(-1, 0.2, 0) },
-			{ To = v3(2.3, -0.1, 0.5), Bend = v3(1, 0.4, 0.6) },
-		},
-		Legs = {
-			{ To = v3(-0.75, -0.3, -2.95), Bend = v3(0, 1, 0) },
-			{ To = v3(0.75, -0.3, -2.7), Bend = v3(0, 1, 0) },
-		},
-	}, dice)
-	RestThings.OldTree(place, (body.Chest * CFrame.new(0.7 * 27, 0.1 * 27, -0.95 * 27)).Position, 24, dice)
-	table.insert(sleepers, { Body = body, Side = -1 })
-end
-
--- Curled up on her side, so round that from behind she is just another hill.
-local function curled(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "HillSleeper")
-	local spot = seat(500, 1230, 17, v3(-0.62, 0, 0.78))
-	local body = RestGiants.Build(place, spot, {
-		Size = 24,
-		Tone = RestGiants.Tones.Grey,
-		Soft = true,
-		Hips = turn(0, 0, math.pi / 2),
-		Chest = turn(-0.28, 0, -0.1),
-		Head = turn(-0.3, 0, 0.22),
-		Arms = {
-			{ To = v3(-3.1, -0.45, -1.7), Bend = v3(1, 0, -1) },
-			{ To = v3(-1.1, -0.35, -2.1), Bend = v3(0.6, 1, -0.6) },
-		},
-		Legs = {
-			{ To = v3(1.75, -0.45, -1.1), Bend = v3(-0.4, 0, -1) },
-			{ To = v3(1.35, 0.1, -1.5), Bend = v3(-0.5, 0.2, -1) },
-		},
-	}, dice)
-	RestGiants.OldTown(place, (body.Hips * CFrame.new(1.05 * 24, 0, 0)).Position, 4, 1.8, dice)
-	table.insert(sleepers, { Body = body, Side = 0 })
-	RestThings.OldTree(place, spot * v3(0.9 * 24, 0.15 * 24, 1.3 * 24), 26, dice)
-end
-
--- Sank into the meadow with folded hands until only the front of him was left.
-local function sunken(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "MeadowSleeper")
-	local body = RestGiants.Build(place, seat(22, 1556, 1, v3(-0.18, 0, -1)), {
-		Size = 27,
-		Tone = RestGiants.Tones.Warm,
-		Hips = turn(math.pi / 2 - 0.1, 0, 0),
-		Chest = turn(-0.1, 0, 0),
-		Head = turn(-0.1, -0.2, 0),
-		Arms = {
-			{ To = v3(-0.62, 1.05, 0.95), Bend = v3(-1, 0.1, 0.4) },
-			{ To = v3(0.62, 1.1, 1.05), Bend = v3(1, 0.1, 0.4) },
-		},
-		Legs = {
-			{ To = v3(-0.8, 0.25, -2.75), Bend = v3(0, 1, 0) },
-			{ To = v3(0.85, 0.25, -2.35), Bend = v3(0.1, 1, 0) },
-		},
-		Crown = "Band",
-	}, dice)
-	RestThings.OldTree(place, (body.Hips * CFrame.new(-0.4 * 27, 0, -0.7 * 27)).Position, 22, dice)
-	table.insert(sleepers, { Body = body, Side = 1 })
-	for index = 1, 3 do
-		local side = body.Chest * CFrame.new((index - 2) * 54, 20, 0)
-		HomeThings.Drift(folder, side.X, side.Z, 7, FLOWERS, dice)
+	for low = 1, math.ceil(trees * 0.7) do
+		local angle = first + 1.2 + low * 2.4
+		local px, pz = x + math.cos(angle) * (radius + 3), z + math.sin(angle) * (radius + 3)
+		if isOpen(px, pz, 4) then
+			local name = if low % 4 == 1 then "Boulder" elseif low % 2 == 0 then "Bush" else "Fern"
+			nature(folder, name, px, pz, if name == "Boulder" then dice.Range(0.4, 0.6) else dice.Range(1, 1.5), dice)
+		end
 	end
 end
 
--- Only head, shoulders and hands look out of the ground. An old tree grows where hair would be.
-local function buried(folder: Folder, dice: Kit.Dice)
-	local place = Kit.Folder(folder, "BuriedSleeper")
-	local body = RestGiants.Build(place, seat(-60, 1790, -36, v3(1, 0, -0.75)), {
-		Size = 27,
-		Tone = RestGiants.Tones.Grey,
-		Chest = turn(-0.12, 0, 0),
-		Head = turn(-0.12, 0, 0.12),
-		Arms = {
-			{ To = v3(-1.7, 1.55, -1.9), Bend = v3(-1, 1, 0) },
-			{ To = v3(1.3, 1.5, -2.1), Bend = v3(1, 1, 0) },
-		},
-	}, dice)
-	RestThings.OldTree(place, (body.Head * CFrame.new(0, 0.8 * 27, 0.1 * 27)).Position, 30, dice)
-	table.insert(sleepers, { Body = body, Side = 1 })
+local function flowers(folder: Instance, x: number, z: number, count: number, dice: Kit.Dice)
+	local way = dice.Range(0, math.pi)
+	for index = 1, count do
+		local out = math.sqrt(index / count) * (6 + count * 0.9)
+		local angle = index * 2.4 + way
+		-- Longer than it is wide
+		local a, b = math.cos(angle) * out * 1.3, math.sin(angle) * out * 0.7
+		local px, pz = x + a * math.cos(way) - b * math.sin(way), z + a * math.sin(way) + b * math.cos(way)
+		if isOpen(px, pz, 0) then
+			local frame = Field.Frame(px, pz, dice.Range(0, 6), 0.6)
+			Models.Place(folder, NATURE, if index % 3 == 0 then "Grass" else "Daisy", frame, dice.Range(1.2, 1.8))
+		end
+	end
 end
 
-local function stones(folder: Folder, dice: Kit.Dice)
-	RestThings.Ring(folder, 440, 1326, 36, 9, dice)
-	-- Pairs of stones like gates along the roads, and now and then a single one
-	local index = 0
-	Field.AlongRoads("Rest", 118, function(at, way)
-		index += 1
-		local side = v3(-way.Z, 0, way.X)
-		for _, sign in { -1, 1 } do
-			local spot = at + side * sign * 26
-			if (index % 3 ~= 0 or sign == 1) and isOpen(spot.X, spot.Z, 6) and Land.HeightAt(spot.X, spot.Z) > 0 then
-				local angle = math.atan2(way.Z, way.X)
-				RestThings.Menhir(folder, spot.X, spot.Z, dice.Range(13, 22), angle, dice)
-			end
+local function house(folder: Instance, kind: string, x: number, z: number, to: Vector3)
+	Models.Place(folder, FOLK, kind, facing(x, z, to, 0.3), 1, { Name = "House", Shadow = true })
+end
+
+local function keepers(folder: Folder)
+	house(folder, "HouseTurf", 268, 1190, v3(280, 0, 1250))
+	house(folder, "HouseSlate", 446, 1296, v3(440, 0, 1262))
+	for _, line in WALLS do
+		local from, to = v3(line[1], 0, line[2]), v3(line[3], 0, line[4])
+		local count = math.max(1, math.round((to - from).Magnitude / 10))
+		for piece = 1, count do
+			local at = from:Lerp(to, (piece - 0.5) / count)
+			local along = (to - from).Unit
+			local frame = facing(at.X, at.Z, at + v3(-along.Z, 0, along.X), 0.3)
+			Models.Place(folder, FOLK, "FieldWall", frame, v3((to - from).Magnitude / count / 10, 1, 1))
 		end
-	end)
-	Field.Scatter("Rest", dice, { Apart = 230, Radius = 8, Slope = 0.35, Most = 12 }, function(at)
-		if isOpen(at.X, at.Z, 8) then
-			RestThings.Cairn(folder, at.X, at.Z, dice.Range(7, 12), dice)
-		end
-	end)
+	end
+	-- What they bring the Eldest every morning, where the avenue ends at his arm
+	Models.Place(folder, SET, "Altar", facing(381, 1284, v3(381, 0, 1200), 0.2), 1)
 end
 
 function Rest.Build(folder: Folder, dice: Kit.Dice)
-	watcher(folder, dice)
-	father(folder, dice)
-	bridge(folder, dice)
-	curled(folder, dice)
-	sunken(folder, dice)
-	buried(folder, dice)
-	holders(folder, dice)
-	eldest(folder, dice)
-	stones(Kit.Folder(folder, "Stones"), dice)
+	local sleepers = Field.Landmark(folder, "Sleepers")
+	local solids = Kit.Folder(folder, "Solids")
+	for _, one in Sleepers.List do
+		RestSleepers.Lie(sleepers, solids, one)
+	end
+	RestSleepers.Circle(sleepers, solids)
+	RestSleepers.Avenue(sleepers, solids)
 
-	local chalk = Kit.Folder(folder, "Chalk")
-	Field.Scatter("Rest", dice, { Apart = 75, Radius = 16 }, function(at)
-		-- Where the ground is chalk, it breaks through
-		if Land.GroundAt(at.X, at.Z, at.Y, 0) == "Chalk" and dice.Range(0, 1) < 0.8 and isOpen(at.X, at.Z, 14) then
-			RestThings.Chalk(chalk, at.X, at.Z, dice.Range(5, 13), dice)
-		end
-	end)
-	local trees = Kit.Folder(folder, "OldTrees")
-	Field.Scatter("Rest", dice, { Apart = 190, Radius = 14, Slope = 0.4, Most = 26 }, function(at)
-		if isOpen(at.X, at.Z, 14) then
-			RestThings.OldTree(trees, at, dice.Range(24, 34), dice)
-			if dice.Range(0, 1) < 0.4 then
-				local x, z = at.X + dice.Range(20, 28), at.Z + dice.Range(-16, 16)
-				if isOpen(x, z, 8) then
-					RestThings.OldTree(trees, Field.At(x, z), dice.Range(16, 22), dice)
-				end
-			end
-		end
-	end)
-	local flowers = Kit.Folder(folder, "Flowers")
-	Field.Scatter("Rest", dice, { Apart = 140, Radius = 6, Most = 5 }, function(at)
-		if isOpen(at.X, at.Z, 0) then
-			HomeThings.Drift(flowers, at.X, at.Z, math.floor(dice.Range(4, 9)), FLOWERS, dice)
-		end
-	end)
+	-- Two gate stones on the pass, where one sees the valley for the first time
+	local gate = Kit.Folder(folder, "Gate")
+	for _, hand in { -1, 1 } do
+		local at = v3(112, 0, 1177) + v3(0.34, 0, 0.94) * hand * 20
+		RestSleepers.Stone(gate, gate, 2 + hand, at.X, at.Z, v3(-0.94, 0, 0.34), 0.95, 0)
+	end
+	keepers(Kit.Folder(folder, "Keepers"))
 
-	-- What grew while they slept. Its own dice, so that nothing above moves when a garden does.
-	local grown = Kit.Folder(folder, "Grown")
-	local own = Kit.Dice(4117)
-	table.insert(TAKEN, { X = 340, Z = 1214, Radius = 34 })
-	local face = CFrame.new(Field.At(340, 1150))
-	RestGardens.FaceGrown(grown, face)
-	RestGardens.Pool(grown, face, 2, 24)
-	for _, sleeper in sleepers do
-		RestGardens.Overgrow(grown, sleeper.Body, sleeper.Side, own)
-		RestGardens.Around(grown, sleeper.Body, own.Pick(FLOWERS), Field.IsFree, own)
-		-- The tiny people leave their gifts where the sleeper would see them, if he woke
-		local chest = sleeper.Body.Chest
-		local ahead = chest.Position + v3(chest.LookVector.X, 0, chest.LookVector.Z).Unit * sleeper.Body.Size * 2.9
-		if Field.IsFree(ahead.X, ahead.Z, 5) and Land.SlopeAt(ahead.X, ahead.Z) < 0.3 then
-			RestGardens.Offering(grown, ahead.X, ahead.Z, -chest.LookVector)
+	local woods = Kit.Folder(folder, "Yews")
+	for _, row in GROVES do
+		grove(woods, row[1], row[2], row[3], row[4], dice)
+	end
+	for _, row in LONE do
+		if isOpen(row[1], row[2], 6) then
+			yew(woods, row[1], row[2], row[3], dice)
+			nature(woods, "Fern", row[1] + 5, row[2] + 3, 1.2, dice)
 		end
 	end
-	table.clear(sleepers)
-	RestGardens.Grow(grown, own, isOpen)
+	local grass = Kit.Folder(folder, "Flowers")
+	for _, row in FLOWERS do
+		flowers(grass, row[1], row[2], row[3], dice)
+	end
 end
 
 Rest.Discoveries = {
-	FallenGiant = function(folder: Folder, base: CFrame, dice: Kit.Dice)
-		OddPlaces.FallenGiant(folder, base, dice)
-		Kit.Grow(folder, base.Position, 1.5)
-	end,
+	-- The circle itself is always loaded (RestSleepers.Circle); here lies what the keepers bring to it
 	SingingStones = function(folder: Folder, base: CFrame)
-		OddPlaces.SingingStones(folder, base)
-		Kit.Grow(folder, base.Position, 1.5)
+		for index, spot in { v3(-24, 0, 15), v3(23, 0, -17) } do
+			local at = base * spot
+			Models.Place(folder, SET, "Altar", facing(at.X, at.Z, base.Position, 0.2), 0.7 + index * 0.1)
+		end
 	end,
-	OpenHand = RestThings.OpenHand,
+	-- The Digger lies there (RestSleepers.Lie): his tools are stones now, and white flowers grow at his side
+	FallenGiant = function(folder: Folder, base: CFrame, dice: Kit.Dice)
+		local at = base.Position
+		Models.Place(folder, SET, "Altar", facing(at.X - 6, at.Z - 36, at - v3(0, 0, 90), 0.2), 1)
+		for index = 1, 9 do
+			local x, z = at.X - 40 + index * 9, at.Z - 34 + math.sin(index * 2.1) * 5
+			Models.Place(folder, NATURE, "Daisy", CFrame.new(Field.At(x, z)) * turn(0, index, 0), dice.Range(1.2, 1.7))
+		end
+	end,
+	-- The hand lies on its back beside the road, white stones in its palm
+	OpenHand = function(folder: Folder, base: CFrame, dice: Kit.Dice)
+		local at = base.Position
+		local hand = CFrame.new(at - v3(0, 0.8, 0)) * turn(0, 1.15, 0)
+		Models.Place(folder, SET, "Palm", hand, 1.7, { Shadow = true })
+		Kit.Box(folder, hand * CFrame.new(0, 3, 0), v3(34, 10, 36), Color3.new(), { Collide = true, Transparency = 1 })
+		for index = 1, 7 do
+			local spot = v3(math.cos(index * 2.4) * index * 0.9, 8.6, math.sin(index * 2.4) * index * 1.1)
+			Models.Place(
+				folder,
+				NATURE,
+				"Pebbles",
+				hand * CFrame.new(spot) * turn(0, index, 0),
+				dice.Range(0.8, 1.1),
+				{ Tint = Color3.fromRGB(255, 250, 238) }
+			)
+		end
+		Models.Place(folder, SET, "Altar", facing(at.X - 4, at.Z + 34, at + v3(0, 0, 90), 0.2), 1)
+	end,
 }
 
 return table.freeze(Rest)

@@ -1,10 +1,13 @@
 --!strict
 -- What the one who does a deed of the Windy Downs sees change, on their screen only. The things are built by
--- server/World/Deeds/Downs as they are before anybody helped; here they are moved, grown and shown from how they were
--- first seen, so a deed that is dropped or done again starts from the beginning.
+-- server/World/Deeds/Downs as they are before anybody helped; here they are moved and shown from how they were first
+-- seen, so a deed that is dropped or done again starts from the beginning. Far ones may be missing.
 local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 type First = { Frame: CFrame, Size: Vector3 }
+
+local RUNE, DULL_RUNE = Color3.fromRGB(127, 230, 242), Color3.fromRGB(96, 84, 64)
+local FLAT = math.rad(-78)
 
 local first: { [BasePart]: First } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -17,64 +20,25 @@ local function firstOf(part: BasePart): First
 	return known
 end
 
-local function partsOf(thing: Instance): { BasePart }
-	local list = {}
-	if thing:IsA("BasePart") then
-		table.insert(list, thing)
-	end
-	for _, item in thing:GetDescendants() do
-		if item:IsA("BasePart") then
-			table.insert(list, item)
-		end
-	end
-	return list
-end
-
--- Everything of `thing`, moved by `offset` from where it was first seen.
-local function shift(thing: Instance, offset: Vector3)
-	for _, part in partsOf(thing) do
-		part.CFrame = firstOf(part).Frame + offset
-	end
-end
-
--- Everything of `thing`, `factor` times as big as it was first seen, standing on `foot`.
-local function grow(thing: Instance, foot: Vector3, factor: number)
-	for _, part in partsOf(thing) do
-		local was = firstOf(part)
-		part.Size = was.Size * factor
-		part.CFrame = was.Frame.Rotation + foot + (was.Frame.Position - foot) * factor
-	end
-end
-
-local function see(thing: Instance, seen: boolean)
-	for _, part in partsOf(thing) do
-		part.Transparency = if seen then 0 else 1
-	end
-end
-
-local function named(folder: Instance, name: string): { Instance }
-	local list = {}
+local function named(folder: Instance, name: string): { BasePart }
+	local list: { BasePart } = {}
 	for _, child in folder:GetChildren() do
-		if child.Name == name then
+		if child.Name == name and child:IsA("BasePart") then
 			table.insert(list, child)
 		end
 	end
 	return list
 end
 
-local function vector(thing: Instance, key: string): Vector3
-	local value = thing:GetAttribute(key)
-	return if typeof(value) == "Vector3" then value else Vector3.zero
+local function see(folder: Instance, name: string, seen: boolean)
+	for _, part in named(folder, name) do
+		part.Transparency = if seen then 0 else 1
+	end
 end
 
-local function order(thing: Instance): number
-	local value = thing:GetAttribute("Order")
+local function order(part: BasePart): number
+	local value = part:GetAttribute("Order")
 	return if type(value) == "number" then value else 1
-end
-
--- 0..1 of a whole deed of `steps` steps.
-local function whole(step: number, share: number, done: boolean, steps: number): number
-	return if done then 1 elseif step < 1 then 0 else math.clamp((step - 1 + share) / steps, 0, 1)
 end
 
 local function smooth(value: number): number
@@ -82,130 +46,116 @@ local function smooth(value: number): number
 	return t * t * (3 - 2 * t)
 end
 
+-- The signs on the old stones: `awake` of them, 0..1, one after the other
+local function wake(folder: Folder, awake: number)
+	local marks = named(folder, "Mark")
+	for _, stone in marks do
+		local glow = stone:FindFirstChild("Glow")
+		if glow and glow:IsA("BasePart") then
+			glow.Color = if awake * #marks >= order(stone) - 0.01 then RUNE else DULL_RUNE
+		end
+	end
+end
+
 local Shows: { [string]: (folder: Folder, step: number, share: number, done: boolean) -> () } = {}
 
--- Out of the wind the tiny people build each stack up again, and when it is whole it gets a flag.
+-- Out of the wind they set up one stook after the other
 function Shows.DownsWindbreak(folder: Folder, step: number, share: number, done: boolean)
+	wake(folder, if done then 1 else 0)
 	for number = 1, 2 do
-		local yard = folder:FindFirstChild(`Yard{number}`)
-		if yard == nil then
+		local strip = folder:FindFirstChild(`Yard{number}`)
+		if strip == nil then
 			continue
 		end
 		local built = if done or step > number then 1 elseif step == number then share else 0
-		local stacks = named(yard, "Stack")
-		for index, stack in stacks do
-			local own = math.clamp(built * #stacks - (index - 1), 0, 1) -- one stack after the other
-			grow(stack, vector(stack, "Foot"), 1 + 1.5 * smooth(own))
-			local flag = stack:FindFirstChild("Flag")
-			if flag then
-				see(flag, own >= 1)
+		local stooks = named(strip, "Stook")
+		for _, stook in stooks do
+			local foot = stook:GetAttribute("Foot")
+			if typeof(foot) == "CFrame" then
+				local up = smooth(built * #stooks - (order(stook) - 1))
+				Models.Move(stook, foot * CFrame.new(0, 0.9 * (1 - up), 0) * CFrame.Angles(FLAT * (1 - up), 0, 0))
 			end
-		end
-		for _, straw in named(yard, "Straw") do
-			see(straw, built <= 0)
 		end
 	end
 end
 
--- Each stomp flattens sheaves; the grain heap grows, and in the end it is sacked.
+-- Each stomp flattens sheaves; the heap of grain grows, and in the end it is in sacks
 function Shows.DownsThresh(folder: Folder, step: number, share: number, done: boolean)
+	wake(folder, if done then 1 else 0)
 	local stomped = if done or step > 1 then 1 elseif step == 1 then share else 0
 	local sheaves = named(folder, "Sheaf")
 	for _, sheaf in sheaves do
-		if sheaf:IsA("BasePart") then
-			local was = firstOf(sheaf)
-			local flat = stomped * #sheaves >= order(sheaf) - 0.01
-			local height = if flat then 0.8 else was.Size.Y
-			local wide = if flat then 1.6 else 1
-			sheaf.Size = Vector3.new(was.Size.X * wide, height, was.Size.Z * wide)
-			sheaf.CFrame = was.Frame * CFrame.new(0, -(was.Size.Y - height) / 2, 0)
-		end
+		local was = firstOf(sheaf)
+		local flat = stomped * #sheaves >= order(sheaf) - 0.01
+		local height = if flat then 0.7 else was.Size.Y
+		local wide = if flat then 1.7 else 1
+		sheaf.Size = Vector3.new(was.Size.X * wide, height, was.Size.Z * wide)
+		sheaf.CFrame = was.Frame * CFrame.new(0, -(was.Size.Y - height) / 2, 0)
 	end
-	local heap = folder:FindFirstChild("Heap")
-	if heap then
-		local swept = if done then 0.45 elseif step == 2 then 1 - 0.55 * share else 1
-		local was = firstOf(heap :: BasePart)
-		grow(heap, was.Frame.Position - Vector3.new(0, was.Size.Y / 2, 0), 1 + 3.2 * stomped * swept)
+	for _, heap in named(folder, "Heap") do
+		local was = firstOf(heap)
+		local left = if done then 0.3 elseif step == 2 then 1 - 0.7 * share else 1
+		local size = 1 + 3 * stomped * left
+		heap.Size = was.Size * size
+		heap.CFrame = was.Frame + Vector3.new(0, was.Size.Y * (size - 1) / 2, 0)
 	end
 	for index, sack in named(folder, "Sack") do
-		see(sack, done or (step == 2 and share * 6 >= index))
+		sack.Transparency = if done or (step == 2 and share * 4 >= index) then 0 else 1
 	end
 end
 
--- The sheep go into the pen one by one as the golem comes round; the gate goes on at the end.
+-- The sheep go into the fold one by one as the golem comes round; then the gate is shut
 function Shows.DownsRoundUp(folder: Folder, step: number, share: number, done: boolean)
-	local round = if done or step > 3 then 1 else whole(step, share, false, 3)
+	wake(folder, if done then 1 else 0)
+	local round = if done or step > 3 then 1 elseif step < 1 then 0 else (step - 1 + share) / 3
 	local flock = named(folder, "Sheep")
 	for _, sheep in flock do
-		local own = smooth(round * (#flock + 1) - order(sheep))
-		local hop = math.abs(math.sin(own * math.pi * 5)) * 2.2 * (if own < 1 then 1 else 0)
-		shift(sheep, vector(sheep, "Way") * own + Vector3.new(0, hop, 0))
-	end
-	local gate = folder:FindFirstChild("Gate")
-	if gate then
-		see(gate, done or (step == 4 and share > 0.6))
-	end
-end
-
--- The kite leaves its stand with the golem, and climbs from the mast while the golem keeps running.
-function Shows.DownsKite(folder: Folder, step: number, share: number, done: boolean)
-	local rest = folder:FindFirstChild("RestKite")
-	if rest then
-		see(rest, not done and step < 2)
-	end
-	local sky = folder:FindFirstChild("SkyKite")
-	if sky then
-		local up = if done then 1 elseif step == 3 then smooth(share) else 0
-		see(sky, done)
-		for _, part in partsOf(sky) do
-			if part.Name ~= "String" then
-				part.Transparency = if done or step == 3 then 0 else 1
-				part.CFrame = firstOf(part).Frame + Vector3.new(26, -44, 26) * (1 - up)
-			end
+		local was = firstOf(sheep).Frame
+		local way = sheep:GetAttribute("Way")
+		if typeof(way) == "Vector3" then
+			local own = smooth(round * (#flock + 1) - order(sheep))
+			local hop = math.abs(math.sin(own * math.pi * 7)) * 0.7
+			local at = was.Position + way * own + Vector3.new(0, hop, 0)
+			local ahead = Vector3.new(way.X, 0, way.Z)
+			sheep.CFrame = if own > 0 and own < 1 then CFrame.lookAt(at, at + ahead) else was.Rotation + at
 		end
 	end
+	see(folder, "Gate", done or (step == 4 and share > 0.6))
 end
 
--- The shepherds come over, spread their blanket in the shade, and leave a parasol for next time.
+-- The cloth leaves its trestle with the golem; at the mill the bare arms get their sails, and client/Life/Downs turns them
+function Shows.DownsKite(folder: Folder, step: number, share: number, done: boolean)
+	wake(folder, if done then 1 else 0)
+	see(folder, "Cloth", not done and step < 2)
+	local set = if done then 1 elseif step == 3 then smooth(share) else 0
+	see(folder, "Arms", set < 1)
+	for _, sails in named(folder, "Sails") do
+		sails.Transparency = if set >= 1 then 0 else 1
+	end
+	for _, arms in named(folder, "Arms") do
+		local was = firstOf(arms)
+		-- They try how it turns before the cloth is on
+		arms.CFrame = was.Frame * CFrame.Angles(0, 0, set * 1.2)
+	end
+end
+
+-- The three stones wake with his breath, one after the other
 function Shows.DownsShade(folder: Folder, step: number, share: number, done: boolean)
-	local come = if done then 1 elseif step == 1 then smooth(share * 2.5) else 0
-	for _, shepherd in named(folder, "Shepherd") do
-		shift(shepherd, vector(shepherd, "Way") * come)
-	end
-	for _, blanket in named(folder, "Blanket") do
-		see(blanket, done or (step == 1 and share > 0.3))
-	end
-	for _, parasol in named(folder, "Parasol") do
-		see(parasol, done)
-	end
+	wake(folder, if done then 1 elseif step == 1 then share else 0)
 end
 
--- A kite for a hand of a golem of scale 1: a diamond on a stick, with a tail.
-local function carriedKite(): Model
+-- The sailcloth over the shoulder of a golem 5 studs tall
+local function cloth(): Model
 	local model = Instance.new("Model")
-	local stick = Models.Place(model, "WorldHomeFolk", "Pole", CFrame.new(0, -0.8, 0), Vector3.new(0.45, 0.2, 0.45))
-	stick.Name = "Stick"
-	local kite = Models.Place(
-		model,
-		"WorldDowns",
-		"Kite",
-		CFrame.new(0, 1.7, -0.05),
-		0.31,
-		{ Tint = Color3.fromRGB(255, 92, 84) }
-	)
-	for _, part in { stick, kite } do
-		part.Anchored = false
-		part.Massless = true
-	end
-	model.PrimaryPart = stick
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = stick
-	weld.Part1 = kite
-	weld.Parent = kite
+	model.Name = "Cloth"
+	local roll = Models.Place(model, "WorldDowns", "SailCloth", CFrame.new(), 0.45, { Name = "Cloth" })
+	roll.Anchored = false
+	roll.Massless = true
+	model.PrimaryPart = roll
 	return model
 end
 
 return {
-	Carries = { DownsKite = carriedKite },
+	Carries = { DownsKite = cloth },
 	Shows = Shows,
 }

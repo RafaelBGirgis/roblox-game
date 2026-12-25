@@ -19,6 +19,7 @@ local Isle = require(World.Isle)
 local Kit = require(World.Kit)
 local Layout = require(World.Layout)
 local Outcrops = require(World.Outcrops)
+local Realms = require(World.Realms)
 
 local TICK = 0.2
 local MORNING = 0.06 -- DayTime when a server starts
@@ -100,6 +101,7 @@ function WorldService:Init(_services: { [string]: any })
 		build(Kit.Folder(gathers, gather.Good), gather.At, Kit.Dice(IslandConfig.Seed + 100 + index))
 	end
 	Discoveries.Build(island, builders)
+	Realms.Build(Kit.Folder(island, "Realms"))
 	Isle.Build(island)
 	island.Parent = workspace
 

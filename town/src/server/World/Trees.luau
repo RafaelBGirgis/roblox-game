@@ -9,7 +9,7 @@ local Models = require(ReplicatedStorage.Shared.Models)
 local Trees = {}
 
 local SET = "WorldNature"
-local ROUND = { "Oak", "Oak2", "Apple", "Oak", "Birch", "Oak2", "Maple" }
+local ROUND = { "Oak", "Oak2", "Apple", "Oak", "Birch", "Oak2" }
 local PINES = { 1, 0.94 } -- how dark the needles are
 local BUSHES = { 1, 0.93, 0.97, 0.9 }
 local SHADOW_FROM = 20 -- studs: smaller trees throw no shadow

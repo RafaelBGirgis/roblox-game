@@ -4,10 +4,8 @@
 local Models = require(game:GetService("ReplicatedStorage").Shared.Models)
 
 local rgb = Color3.fromRGB
-local CLAY = rgb(238, 140, 92)
-local HERB = rgb(255, 255, 255) -- tints of the bush: its own green, and a pale one
-local HERB_PALE = rgb(255, 244, 170)
-local EYE = rgb(255, 226, 96)
+local AWAKE, ASLEEP = Color3.new(1, 1, 1), rgb(66, 82, 84) -- of a rune
+local HERB, HERB_DRY = Color3.new(1, 1, 1), rgb(226, 204, 140)
 
 local function part(folder: Instance, name: string): BasePart?
 	local found = folder:FindFirstChild(name)
@@ -26,121 +24,89 @@ local function see(folder: Instance, name: string, share: number)
 	end
 end
 
--- The bowl: soaked in the rain the herbs look up, standing at it the water rises; full, the boats are out.
+local function light(folder: Instance, name: string, share: number)
+	local rune = part(folder, name)
+	if rune then
+		rune.Color = ASLEEP:Lerp(AWAKE, math.clamp(share, 0, 1))
+	end
+end
+
+-- The bowl: while the golem stands there dripping the water rises and the herbs look up.
 local function bowl(folder: Folder, step: number, share: number, done: boolean)
 	local full = if done then 1 elseif step == 3 then share else 0
 	local water = part(folder, "Water")
 	if water then
 		water.Transparency = if full > 0 then 0.25 else 1
-		water.Position = home(water) - Vector3.new(0, (1 - full) * 1.2, 0)
+		water.Position = home(water) + Vector3.new(0, full * 1.3, 0)
 	end
-	for index = 1, 3 do
-		see(folder, `Boat{index}`, if done then 1 else 0)
-	end
-	local grown = if done then 1 elseif step == 3 then 0.3 + share * 0.4 elseif step == 2 then share * 0.3 else 0
 	for index = 1, 8 do
 		local herb = part(folder, `Herb{index}`)
-		if herb then
-			local small = herb:GetAttribute("Small")
-			if typeof(small) == "Vector3" then
-				local more = grown * 1.5
-				herb.Size = small * (1 + more)
-				herb.Position = home(herb) + Vector3.new(0, small.Y / 2 * more, 0)
-			end
-			herb.Color = HERB_PALE:Lerp(HERB, grown)
+		local small = if herb then herb:GetAttribute("Small") else nil
+		if herb and typeof(small) == "Vector3" then
+			herb.Size = small * (1 + full * 0.6)
+			herb.Position = home(herb) + Vector3.new(0, small.Y * 0.3 * full, 0)
+			herb.Color = HERB_DRY:Lerp(HERB, full)
 		end
 	end
+	light(folder, "Rune", full)
 end
 
--- The brickyard: each stomp flattens one lump into bricks; when all are flat the kiln smokes.
+-- The yard: each landing presses one lump into bricks.
 local function bricks(folder: Folder, step: number, share: number, done: boolean)
-	local flat = if done then 6 elseif step == 3 then math.floor(share * 6 + 0.5) else 0
+	local pressed = if done then 6 elseif step == 3 then math.floor(share * 6 + 0.5) else 0
 	for index = 1, 6 do
-		local pressed = index <= flat
-		see(folder, `Lump{index}`, if pressed then 0 else 1)
-		see(folder, `Brick{index}`, if pressed then 1 else 0)
+		see(folder, `Lump{index}`, if index <= pressed then 0 else 1)
+		see(folder, `Brick{index}`, if index <= pressed then 1 else 0)
 	end
-	local mouth = part(folder, "Mouth")
-	if mouth then
-		mouth.Color = if done then rgb(255, 170, 70) else rgb(120, 66, 44)
-		mouth.Material = if done then Enum.Material.Neon else Enum.Material.SmoothPlastic
-	end
-	for index = 1, 3 do
-		local puff = part(folder, `Smoke{index}`)
-		if puff then
-			puff.Transparency = if done then 0.15 else 1
-			puff.Position = home(puff) + Vector3.new(0, math.sin(os.clock() * 0.8 + index) * 1.5, 0)
-		end
-	end
+	light(folder, "PitRune", if done or step >= 2 then 1 else 0)
+	light(folder, "Rune", pressed / 6)
 end
 
--- The frogs: the one that is being stomped awake blinks and swells its throat; awake ones keep their eyes open, lifted
--- a little; when all four are awake they sing, each with a flower on its head.
-local function frogs(folder: Folder, step: number, share: number, done: boolean)
+-- The stones: a rune grows bright with the steps it feels, and those that are awake breathe slowly together.
+local function listeners(folder: Folder, step: number, share: number, done: boolean)
+	local breath = 0.8 + 0.2 * math.sin(os.clock() * 1.4)
 	for index = 1, 4 do
-		local frog = folder:FindFirstChild(`Frog{index}`)
-		if frog then
-			local awake = if done or (step > index) then 1 elseif step == index then share else 0
-			local size = 0.85 + index * 0.2
-			for _, name in { "EyeL", "EyeR" } do
-				local eye = part(frog, name)
-				if eye then
-					eye.Position = home(eye) + Vector3.new(0, awake * 1.2 * size, 0)
-					eye.Color = if awake >= 1 then EYE else (eye:GetAttribute("Lid") :: Color3?) or eye.Color
-					eye.Material = if awake >= 1 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-				end
-			end
-			local throat = part(frog, "Throat")
-			if throat then
-				local swell = if done then 1 + 0.5 * math.abs(math.sin(os.clock() * 3 + index)) else 1 + awake * 0.9
-				throat.Size = Vector3.one * 5.2 * size * swell
-			end
-			local head = part(frog, "Head")
-			if head then
-				head.Position = home(head) + Vector3.new(0, awake * 1.2 * size, 0)
-			end
-			see(frog, "Lily", if done then 1 else 0)
+		local stone = folder:FindFirstChild(`Stone{index}`)
+		if stone then
+			light(stone, "Rune", if done or step > index then breath elseif step == index then share * 0.8 else 0)
 		end
 	end
 end
 
--- The pickers: while the golem sits they hop over, one after the other; afterwards their own planks lie there.
+-- The pickers: while the golem sits they climb over it, one after the other; afterwards their own planks lie there.
 local function ford(folder: Folder, step: number, share: number, done: boolean)
 	local across = if done then 1 elseif step == 2 then share else 0
 	for index = 1, 5 do
-		-- each has a fifth of the time for the way, the first ones start first
+		-- each has a part of the time for the way, the first ones start first
 		local own = math.clamp(across * 5 - (index - 1), 0, 1)
-		for _, name in { `Picker{index}`, `Hat{index}` } do
+		local up = math.sin(own * math.pi) * 14 + math.abs(math.sin(own * math.pi * 10)) * 0.5
+		for _, name in { `Picker{index}`, `Hood{index}` } do
 			local item = part(folder, name)
 			local far = if item then item:GetAttribute("Far") else nil
 			if item and typeof(far) == "Vector3" then
-				local hop = math.abs(math.sin(own * math.pi * 4)) * 5 + math.sin(own * math.pi) * 14
-				item.Position = home(item):Lerp(far, own) + Vector3.new(0, hop, 0)
+				item.Position = home(item):Lerp(far, own) + Vector3.new(0, up, 0)
 			end
 		end
 	end
-	for index = 1, 3 do
+	for index = 1, 6 do
 		see(folder, `Plank{index}`, if done then 1 else 0)
 	end
+	light(folder, "Rune", across)
 end
 
--- A wet lump of clay with a smaller one on top, for a golem of scale 1.
+-- A wet lump of clay on a hurdle, for a golem of scale 1.
 local function clay(): Model
 	local model = Instance.new("Model")
 	model.Name = "FenClay"
-	local function ball(offset: Vector3, radius: number, color: Color3): BasePart
-		local item = Models.Place(model, "WorldFen", "Blob", CFrame.new(offset), radius, { Tint = color })
+	local function lump(offset: Vector3, size: number): BasePart
+		local frame = CFrame.new(offset) * CFrame.Angles(0, offset.X * 7, 0)
+		local item = Models.Place(model, "WorldFen", "ClayLump", frame, size)
 		item.Anchored = false
 		item.Massless = true
 		return item
 	end
-	local middle = ball(Vector3.zero, 0.7, CLAY)
-	for _, more in
-		{
-			ball(Vector3.new(0.4, 0.6, 0.1), 0.42, CLAY:Lerp(Color3.new(1, 1, 1), 0.12)),
-			ball(Vector3.new(-0.5, 0.2, 0.3), 0.36, CLAY),
-		}
-	do
+	local middle = lump(Vector3.new(0, -0.4, 0), 0.75)
+	for _, more in { lump(Vector3.new(0.45, 0.15, 0.1), 0.45), lump(Vector3.new(-0.5, 0, 0.25), 0.4) } do
 		local weld = Instance.new("WeldConstraint")
 		weld.Part0, weld.Part1 = middle, more
 		weld.Parent = more
@@ -151,5 +117,5 @@ end
 
 return {
 	Carries = { FenClay = clay },
-	Shows = { FenBowl = bowl, FenBricks = bricks, FenFrogs = frogs, FenFord = ford },
+	Shows = { FenBowl = bowl, FenBricks = bricks, FenFrogs = listeners, FenFord = ford },
 }

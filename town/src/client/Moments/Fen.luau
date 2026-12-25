@@ -1,240 +1,215 @@
 --!strict
--- The Frog Choir of the Weeping Fen: ten big frogs come up out of Fen Water on their lily pads, one old bass in
--- the middle, and sing a round that a tiny conductor on a reed beats the time to. Every few bars all sing at once and
--- hop. They look at the golem; the ones it comes too near duck under and peek. 46 parts, 4 emitters.
+-- The Weeping: the One who kneels in the fen dreams. His runes swell and fade like slow breath, the water falls more
+-- strongly from his hands, rings run out over the pool, mist rises, a steady rain comes down, and the herons leave the
+-- reeds and circle his bowed head until he is quiet again. 33 parts, 4 emitters.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
+local SET, FOLK = "WorldFen", "WorldFenFolk" -- art/world/fen.py, fenfolk.py
+local SURFACE = WorldConfig.WaterLevel
+local FACE = Vector3.new(-908, 122, 78) -- before his bowed face
+local FALL = Vector3.new(-908, SURFACE, 145) -- where the water from his hands meets the pool
+local GIANT = CFrame.lookAt(Vector3.new(-908, -2, 34), Vector3.new(-908, -2, 134)) -- as World/Places/FenThings places him
+local BREATH = 13 -- seconds from one breath to the next
+local HERONS, RINGS = 9, 12
+local RING_TIME, RING_WIDE = 9, 64 -- seconds that a ring lives, and its radius at the end
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- both ship with Roblox
+local DROP = "rbxasset://textures/particles/sparkles_main.dds"
 local rgb = Color3.fromRGB
-local CREAM = rgb(250, 236, 200)
-local SKINS = { rgb(120, 200, 96), rgb(84, 190, 150), rgb(170, 206, 84), rgb(110, 206, 126), rgb(140, 214, 130) }
-local NOTES = { rgb(255, 128, 148), rgb(255, 214, 84), rgb(178, 136, 240), rgb(120, 200, 240) }
-local GOLD = rgb(255, 214, 84)
-local STEM = rgb(110, 196, 110)
-local SET = "WorldFenFolk" -- art/world/fenfolk.py; its frog is 5 in radius
-local KIT = "WorldHomeFolk"
-local TINY = 2.3 -- how big the conductor is
+local WATER, CYAN = rgb(222, 238, 238), rgb(127, 230, 242)
 
-local MIDDLE = Vector3.new(-1085, 0, 392) -- the broad water south-east of the waystone
-local ALONG = Vector3.new(0.77, 0, -0.64) -- the way the water runs there
-local FRONT = Vector3.new(-0.64, 0, -0.77) -- where the choir looks: to the waystone and Puddleby
-local BEAT = 0.45 -- seconds for one step of the song
-local BAR = 16 -- steps; on the last two all sing at once
-local SHY = 34 -- studs from a golem at which a frog ducks under
-
--- { along, back, radius } from the middle: the old bass at the back, one small soloist in front
-local SEATS = {
-	{ 0, 14, 13.75 },
-	{ -24, 6, 9.375 },
-	{ 24, 6, 9.375 },
-	{ -44, -6, 7.5 },
-	{ 44, -6, 7.5 },
-	{ -13, -12, 6.25 },
-	{ 13, -12, 6.25 },
-	{ -30, -22, 5 },
-	{ 30, -22, 5 },
-	{ 0, -31, 3.75 },
-}
-
-type Frog = {
-	Foot: Vector3, -- on the water, or on the ground where there is none
-	Radius: number,
-	Voice: number, -- which steps of the bar are its own
-	Pad: BasePart,
-	Body: BasePart,
-	Face: BasePart,
-	Throat: BasePart,
-	Notes: ParticleEmitter?,
-	Sang: boolean,
-	Down: number, -- 0..1: how far it has ducked under
-}
-type Choir = {
-	Frogs: { Frog },
-	Perch: Vector3,
-	Conductor: { BasePart }, -- body, head and hat
-	Stand: { BasePart }, -- the reed and the leaf it stands on
-	Baton: BasePart,
+type Heron = { Part: BasePart, Late: number, High: number, Wide: number, Pace: number }
+type Show = {
+	Herons: { Heron },
+	Rings: { BasePart },
+	Runes: { BasePart },
+	Fall: ParticleEmitter,
+	Spray: ParticleEmitter,
+	Mist: ParticleEmitter,
+	Rain: ParticleEmitter,
+	Light: PointLight,
 	Play: (key: string, at: Vector3) -> (),
-	Step: number,
-	Clock: number,
+	Breath: number, -- the one whose sound was played last
 }
 
-local choirs: { [Folder]: Choir } = setmetatable({}, { __mode = "k" }) :: any
+local shows: { [Folder]: Show } = {}
 
-local AWAY = CFrame.new(MIDDLE - Vector3.new(0, 200, 0))
-
-local function piece(folder: Folder, set: string, name: string, scale: number | Vector3, tint: Color3?): BasePart
-	return Models.Place(folder, set, name, AWAY, scale, { Tint = tint })
-end
-
-local function footAt(along: number, back: number): Vector3
-	local at = MIDDLE + ALONG * along - FRONT * back
-	local x, z = at.X, at.Z
-	local water = Land.WaterAt(x, z)
-	return Vector3.new(x, if water then water else Land.StandAt(x, z), z)
-end
-
-local function ease(share: number): number
-	local t = math.clamp(share, 0, 1)
+local function smooth(value: number): number
+	local t = math.clamp(value, 0, 1)
 	return t * t * (3 - 2 * t)
 end
 
--- Bubbles of sound that rise from the biggest singers.
-local function notes(body: BasePart, color: Color3, radius: number): ParticleEmitter
+local function source(folder: Folder, name: string, frame: CFrame, size: Vector3, texture: string): ParticleEmitter
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false, false, false, false
+	part.Transparency = 1
+	part.Size = size
+	part.CFrame = frame
+	part.Parent = folder
 	local emitter = Instance.new("ParticleEmitter")
-	emitter.Enabled = false
-	emitter.Rate = 5
-	emitter.Color = ColorSequence.new(color, color)
-	emitter.LightEmission = 0.7
-	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, radius * 0.12),
-		NumberSequenceKeypoint.new(0.3, radius * 0.3),
-		NumberSequenceKeypoint.new(1, 0),
-	})
-	emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
-	emitter.Lifetime = NumberRange.new(2.5, 4)
-	emitter.Speed = NumberRange.new(radius * 0.9, radius * 1.5)
-	emitter.SpreadAngle = Vector2.new(24, 24)
-	emitter.EmissionDirection = Enum.NormalId.Top
-	emitter.Acceleration = Vector3.new(0, 2, 0)
-	emitter.Parent = body
+	emitter.Texture = texture
+	emitter.Color = ColorSequence.new(WATER)
+	emitter.LightInfluence = 1
+	emitter.LightEmission = 0
+	emitter.Rate = 0
+	emitter.EmissionDirection = Enum.NormalId.Bottom
+	emitter.Parent = part
 	return emitter
 end
 
-local function start(folder: Folder, play: (key: string, at: Vector3) -> ())
+local function faded(clear: number): NumberSequence
+	return NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, clear),
+		NumberSequenceKeypoint.new(0.7, clear),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+end
+
+local function start(folder: Folder, play: (key: string, at: Vector3) -> ()): ()
 	folder:ClearAllChildren()
-	local frogs: { Frog } = {}
-	for index, seat in SEATS do
-		local radius = seat[3]
-		local skin = SKINS[1 + (index - 1) % #SKINS]
-		local body = piece(folder, SET, "FrogSkin", radius / 5, skin)
-		local frog: Frog = {
-			Foot = footAt(seat[1], seat[2]),
-			Radius = radius,
-			Voice = (index * 3) % 7,
-			Pad = piece(folder, SET, "Pad", radius * 0.344),
-			Body = body,
-			Face = piece(folder, SET, "FrogFace", radius / 5),
-			Throat = piece(folder, "WorldFen", "Blob", radius * 0.35, CREAM),
-			Notes = if index <= 4 then notes(body, NOTES[index], radius) else nil,
-			Sang = false,
-			Down = 1,
-		}
-		table.insert(frogs, frog)
-	end
-	-- the conductor: one of the tiny people on a tall reed in front of them all, with a baton
-	local perch = footAt(0, -46) + Vector3.new(0, 13, 0)
-	local conductor = {
-		piece(folder, KIT, "FolkC", TINY, NOTES[3]),
-		piece(folder, KIT, "Head", TINY, rgb(255, 222, 186)),
-		piece(folder, SET, "RainHat", TINY, NOTES[1]),
-	}
-	choirs[folder] = {
-		Frogs = frogs,
-		Perch = perch,
-		Conductor = conductor,
-		Stand = {
-			piece(folder, KIT, "Pole", Vector3.new(4, 2, 4), STEM),
-			piece(folder, SET, "Pad", 0.5),
-		},
-		Baton = piece(folder, KIT, "Pole", Vector3.new(0.9, 0.42, 0.9), GOLD),
+	local fall = source(folder, "Fall", CFrame.new(-908, 55, 143), Vector3.new(26, 1, 3), DROP)
+	fall.Orientation = Enum.ParticleOrientation.VelocityParallel
+	fall.Speed = NumberRange.new(40, 48)
+	fall.Lifetime = NumberRange.new(1.25)
+	fall.Size = NumberSequence.new(1.8, 3)
+	fall.Squash = NumberSequence.new(-2)
+	fall.Transparency = faded(0.25)
+
+	local spray = source(folder, "Spray", CFrame.new(FALL + Vector3.new(0, 1.5, 0)), Vector3.new(26, 1, 10), SMOKE)
+	spray.EmissionDirection = Enum.NormalId.Top
+	spray.Speed = NumberRange.new(5, 11)
+	spray.SpreadAngle = Vector2.new(55, 55)
+	spray.Lifetime = NumberRange.new(3, 5)
+	spray.Rotation = NumberRange.new(0, 360)
+	spray.Size = NumberSequence.new(7, 26)
+	spray.Transparency = faded(0.72)
+
+	local mist = source(folder, "Mist", CFrame.new(-930, SURFACE + 3, 210), Vector3.new(150, 1, 120), SMOKE)
+	mist.EmissionDirection = Enum.NormalId.Top
+	mist.Speed = NumberRange.new(0.4, 1.4)
+	mist.Lifetime = NumberRange.new(9, 14)
+	mist.Rotation = NumberRange.new(0, 360)
+	mist.RotSpeed = NumberRange.new(-6, 6)
+	mist.Size = NumberSequence.new(22, 48)
+	mist.Transparency = faded(0.84)
+
+	local rain = source(folder, "Rain", CFrame.new(-920, 74, 210), Vector3.new(230, 1, 220), DROP)
+	rain.Orientation = Enum.ParticleOrientation.VelocityParallel
+	rain.Speed = NumberRange.new(66, 78)
+	rain.Lifetime = NumberRange.new(1.05)
+	rain.Size = NumberSequence.new(0.9)
+	rain.Squash = NumberSequence.new(-2.6)
+	rain.Transparency = NumberSequence.new(0.45)
+
+	local lamp = source(folder, "Lamp", CFrame.new(FACE), Vector3.one, SMOKE)
+	local light = Instance.new("PointLight")
+	light.Color = CYAN
+	light.Range = 60
+	light.Brightness = 0
+	light.Shadows = false
+	light.Parent = lamp.Parent
+	lamp:Destroy()
+
+	local show: Show = {
+		Herons = {},
+		Rings = {},
+		Runes = {},
+		Fall = fall,
+		Spray = spray,
+		Mist = mist,
+		Rain = rain,
+		Light = light,
 		Play = play,
-		Step = -1,
-		Clock = 0,
+		Breath = -1,
 	}
-	play("LifeSplash", frogs[1].Foot)
-end
-
--- Is this step of the bar one that the frog sings on? The big ones sing seldom and long, the small ones often.
-local function sings(frog: Frog, beat: number): boolean
-	local inBar = beat % BAR
-	if inBar >= BAR - 2 then
-		return true
-	elseif frog.Radius > 12 then
-		return inBar % 8 < 2
+	-- His own runes once more, a hair larger, so that they shine over the dark ones
+	for index = 0, 3 do
+		local rune = Models.Place(folder, SET, `SleeperRune{index}_glow`, GIANT, 1.002, {
+			Name = "Rune",
+			Tint = CYAN,
+			Transparency = 1,
+		})
+		table.insert(show.Runes, rune)
 	end
-	return (inBar + frog.Voice) % (if frog.Radius > 6 then 6 else 4) == 0
+	for index = 1, HERONS do
+		table.insert(show.Herons, {
+			Part = Models.Place(folder, FOLK, "HeronFlying", CFrame.new(FALL), 1.5, { Name = "Heron" }),
+			Late = index * 0.012,
+			High = 96 + (index * 0.618) % 1 * 62,
+			Wide = 92 + (index * 0.382) % 1 * 44,
+			Pace = 0.15 + index % 3 * 0.02,
+		})
+	end
+	for _ = 1, RINGS do
+		local ring = Instance.new("Part")
+		ring.Name = "Ring"
+		ring.Shape = Enum.PartType.Cylinder
+		ring.Anchored = true
+		ring.CanCollide, ring.CanQuery, ring.CanTouch, ring.CastShadow = false, false, false, false
+		ring.Material = Enum.Material.SmoothPlastic
+		ring.Color = WATER
+		ring.Transparency = 1
+		ring.Size = Vector3.new(0.1, 1, 1)
+		ring.Parent = folder
+		table.insert(show.Rings, ring)
+	end
+	shows[folder] = show
+	play("LifeHum", FACE)
 end
 
-local function step(folder: Folder, share: number, clock: number, golem: Vector3)
-	local choir = choirs[folder]
-	if choir == nil then
+local function step(folder: Folder, share: number, clock: number, _golem: Vector3): ()
+	local show = shows[folder]
+	if show == nil then
 		return
 	end
-	local dt = math.clamp(clock - choir.Clock, 0, 0.1)
-	choir.Clock = clock
-	-- they come up one after the other when it begins, and go under together when it is over
-	local leaving = ease((1 - share) * 12)
-	local beat = math.floor(clock / BEAT)
-	local within = clock / BEAT - beat -- 0..1 of this step
-	local together = beat % BAR >= BAR - 2
-	local fresh = beat ~= choir.Step
-	choir.Step = beat
-	local sounds = 0
-
-	for index, frog in choir.Frogs do
-		local up = math.min(ease(share * 40 - (index - 1) * 0.25), leaving)
-		local away = Vector3.new(golem.X - frog.Foot.X, 0, golem.Z - frog.Foot.Z)
-		local shy = up > 0.9 and away.Magnitude < SHY + frog.Radius
-		frog.Down = math.clamp(frog.Down + (if shy or up < 0.05 then dt * 4 else -dt * 2.5), 0, 1)
-		local out = math.min(up, 1 - ease(frog.Down) * 0.82) -- ducked, the eyes still look out
-		local singing = out > 0.8 and sings(frog, beat)
-		local radius = frog.Radius
-
-		local swell = if singing then math.sin(math.min(within * 1.25, 1) * math.pi) else 0
-		local hop = if singing and together then math.abs(math.sin(within * math.pi)) * radius * 0.7 else 0
-		local facing = if away.Magnitude > 1 then math.atan2(-away.X, -away.Z) else 0
-		local sway = math.sin(clock * 1.3 + index) * 0.06
-		local seat = CFrame.new(frog.Foot + Vector3.new(0, (out - 1) * radius * 2.1 + hop, 0))
-			* CFrame.Angles(0, facing, 0)
-			* CFrame.Angles(swell * -0.16, 0, sway)
-
-		Models.Move(
-			frog.Pad,
-			CFrame.new(frog.Foot + Vector3.new(0, 0.1 - (1 - up) * 3, 0)) * CFrame.Angles(0, index * 2.4, 0)
-		)
-		Models.Move(frog.Body, seat)
-		Models.Move(frog.Face, seat)
-		frog.Throat.Size = Models.Data("WorldFen", "Blob").Size * radius * (0.35 + swell * 0.36)
-		Models.Move(frog.Throat, seat * CFrame.new(0, radius * 0.62, -radius * (0.5 + swell * 0.42)))
-		if frog.Notes then
-			frog.Notes.Enabled = singing
-		end
-		if fresh and singing and not frog.Sang and sounds < 2 then
-			sounds += 1
-			choir.Play(if radius > 6 then "LifeCroak" else "LifeTrill", frog.Foot)
-		end
-		if fresh then
-			frog.Sang = singing
-		end
-	end
-	if fresh and together and beat % BAR == BAR - 2 and leaving > 0.5 then
-		choir.Play("LifeBell", choir.Frogs[1].Foot)
+	local whole = smooth(share / 0.06) * (1 - smooth((share - 0.9) / 0.1))
+	local count = math.floor(clock / BREATH)
+	local breath = 0.5 - 0.5 * math.cos((clock / BREATH - count) * math.pi * 2)
+	if whole > 0.2 and show.Breath ~= count then
+		show.Breath = count
+		show.Play("LifeRumble", FACE)
+		show.Play("LifeSplash", FALL)
 	end
 
-	-- the conductor looks at his choir, beats the time, and bows to a golem that comes to listen
-	local near = (Vector3.new(golem.X, choir.Perch.Y, golem.Z) - choir.Perch).Magnitude < 90
-	local look = if near then Vector3.new(golem.X, choir.Perch.Y, golem.Z) else choir.Perch - FRONT * 40
-	local stand = CFrame.lookAt(choir.Perch, look) * CFrame.Angles(if near then -0.25 else 0, 0, 0)
-	local rise = (leaving - 1) * 30
-	local lift = CFrame.new(0, rise, 0)
-	Models.Move(choir.Stand[1], CFrame.new(choir.Perch + Vector3.new(0, rise - 16, 0)))
-	Models.Move(choir.Stand[2], CFrame.new(choir.Perch + Vector3.new(0, rise - 0.2, 0)))
-	Models.Move(choir.Conductor[1], stand * lift)
-	Models.Move(choir.Conductor[2], stand * lift * CFrame.new(0, 1.25 * TINY, 0))
-	Models.Move(choir.Conductor[3], stand * lift * CFrame.new(0, 1.4 * TINY, 0))
-	local wave = math.sin(within * math.pi * 2) * (if together then 1.2 else 0.6)
-	-- in the raised hand
-	Models.Move(
-		choir.Baton,
-		stand * lift * CFrame.new(-0.36 * TINY, 1.3 * TINY, 0) * CFrame.Angles(-0.3, 0, 0.6 - wave)
-	)
+	for index, rune in show.Runes do
+		rune.Transparency = 1 - whole * math.clamp(0.25 + breath * 0.85 - index * 0.05, 0, 1)
+	end
+	show.Light.Brightness = whole * breath * 1.6
+	show.Fall.Rate = whole * (24 + 40 * breath)
+	show.Spray.Rate = whole * (7 + 13 * breath)
+	show.Mist.Rate = whole * 5
+	show.Rain.Rate = whole * 220
+
+	for index, ring in show.Rings do
+		local own = (clock / RING_TIME + index / RINGS) % 1
+		local wide = 8 + own * RING_WIDE * 2
+		ring.Size = Vector3.new(0.1, wide, wide)
+		ring.CFrame = CFrame.new(FALL + Vector3.new(0, 0.1 + index * 0.012, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		ring.Transparency = 1 - 0.11 * whole * (1 - own) * math.min(1, own * 8)
+	end
+
+	-- Out of the reeds, up in a wide turn, round his head, and down again at the end
+	for index, heron in show.Herons do
+		local up = smooth((share - heron.Late) / 0.12) * (1 - smooth((share - 0.86 - heron.Late * 0.4) / 0.1))
+		local angle = index * 0.698 + clock * heron.Pace
+		local middle = Vector3.new(-908, 0, 200):Lerp(Vector3.new(-908, 0, 34), up)
+		local wide = 74 + (heron.Wide - 74) * up
+		local beat = math.sin(clock * 4 + index * 1.3)
+		local high = SURFACE + 2 + (heron.High - SURFACE) * up + beat * 0.8 + math.sin(clock * 0.3 + index) * 5 * up
+		local at = middle + Vector3.new(math.cos(angle) * wide, high, math.sin(angle) * wide)
+		local way = Vector3.new(-math.sin(angle), 0, math.cos(angle))
+		Models.Move(heron.Part, CFrame.lookAt(at, at + way) * CFrame.Angles(0, 0, beat * 0.18 - 0.2))
+		heron.Part.Transparency = if up <= 0.01 then 1 else 0
+	end
 end
 
-local function stop(folder: Folder)
-	choirs[folder] = nil
+local function stop(folder: Folder): ()
+	shows[folder] = nil
 	folder:ClearAllChildren()
 end
 

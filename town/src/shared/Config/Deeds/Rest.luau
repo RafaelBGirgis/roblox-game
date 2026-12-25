@@ -1,6 +1,6 @@
 --!strict
--- The deeds of Giants' Rest: one at each rune stone. The first time a deed gives its rune (RuneConfig), every time it
--- gives what the old giants left lying about: stone, ore, herbs.
+-- The deeds of Giants' Rest: one for each sleeper. Beside each stands the rune stone he was given when he lay down; the first
+-- time a deed gives his rune (RuneConfig), every time it gives stone, ore or herbs.
 local Types = require(script.Parent.Types)
 
 -- Rain falls only under the clouds, and the nearest drift over the Weeping Fen. The step's own place is the farthest
@@ -10,18 +10,17 @@ local FAR_CLOUD_X, FAR_CLOUD_Z = -1420, 520
 local Rest: { Types.Deed } = {
 	{
 		Id = "RestRunner",
-		Name = "The Old Runners' Round",
-		Hint = "Touch the stone, then run the round of waymarks before their lights go out.",
-		Done = "We held on to the chimneys the whole way round. Again!",
+		Name = "The Runner's Round",
+		Hint = "Touch the Runner's stone, then run his old round before the marks go dark.",
+		Done = "He stirred when you passed. We think he was running, too.",
 		Steps = {
-			{ Kind = "Reach", Text = "Touch the runners' stone", X = 120, Z = 1340, Radius = 30 },
-			-- The round goes north, over open ground: west and south of the stone lie sleepers that a big golem
-			-- cannot pass in a straight line. The times are about twice what a golem at scale 4 needs.
-			{ Kind = "Reach", Text = "Run to the first waymark!", X = 190, Z = 1160, Radius = 30, Within = 11 },
-			{ Kind = "Reach", Text = "On to the second waymark!", X = 95, Z = 1020, Radius = 30, Within = 10 },
-			{ Kind = "Reach", Text = "The third, across the hill!", X = 320, Z = 1020, Radius = 30, Within = 12 },
-			{ Kind = "Reach", Text = "Back down to the stone!", X = 120, Z = 1340, Radius = 30, Within = 18 },
-			{ Kind = "Stand", Text = "Stand still and get your breath", X = 120, Z = 1340, Radius = 30, Seconds = 4 },
+			{ Kind = "Reach", Text = "Touch the Runner's stone", X = -26, Z = 1206, Radius = 30 },
+			-- Round the open river meadow south of him. The times are about twice what a golem at scale 4 needs.
+			{ Kind = "Reach", Text = "Run to the mark by the river", X = -96, Z = 1280, Radius = 28, Within = 9 },
+			{ Kind = "Reach", Text = "On, to the mark in the south", X = -50, Z = 1374, Radius = 28, Within = 9 },
+			{ Kind = "Reach", Text = "The third, under the slope", X = -6, Z = 1296, Radius = 28, Within = 9 },
+			{ Kind = "Reach", Text = "Back to his stone!", X = -26, Z = 1206, Radius = 30, Within = 10 },
+			{ Kind = "Stand", Text = "Stand still and get your breath", X = -26, Z = 1206, Radius = 30, Seconds = 4 },
 		},
 		Reward = { Stone = 30 },
 		Again = 600,
@@ -30,15 +29,15 @@ local Rest: { Types.Deed } = {
 	},
 	{
 		Id = "RestDigger",
-		Name = "The Sealed Shaft",
-		Hint = "Old diggers shut their shaft with three stones. Only a giant's feet open it.",
-		Done = "It goes down and down! We dropped a pebble and are still listening.",
+		Name = "The Digger's Shaft",
+		Hint = "His last shaft is closed with a stone lid. Only a giant's feet can open it.",
+		Done = "Cold air came up, and far below we heard him breathe. Thank you.",
 		Steps = {
-			{ Kind = "Reach", Text = "Step up to the great lid", X = 300, Z = 1450, Radius = 30 },
-			{ Kind = "Stomp", Text = "Jump on the east wedge, 3 times", X = 340, Z = 1410, Radius = 26, Count = 3 },
-			{ Kind = "Stomp", Text = "Jump on the west wedge, 3 times", X = 260, Z = 1450, Radius = 26, Count = 3 },
-			{ Kind = "Stomp", Text = "Now break the great lid: 5 jumps", X = 300, Z = 1450, Radius = 28, Count = 5 },
-			{ Kind = "Sit", Text = "Sit down and listen into the shaft", X = 300, Z = 1450, Radius = 34, Seconds = 8 },
+			{ Kind = "Reach", Text = "Step up to the great lid", X = 410, Z = 1524, Radius = 30 },
+			{ Kind = "Stomp", Text = "Jump on the east wedge, 3 times", X = 448, Z = 1524, Radius = 26, Count = 3 },
+			{ Kind = "Stomp", Text = "Jump on the west wedge, 3 times", X = 372, Z = 1524, Radius = 26, Count = 3 },
+			{ Kind = "Stomp", Text = "Now break the great lid: 5 jumps", X = 410, Z = 1524, Radius = 28, Count = 5 },
+			{ Kind = "Sit", Text = "Sit down and listen into the shaft", X = 410, Z = 1524, Radius = 34, Seconds = 8 },
 		},
 		Reward = { Stone = 30, Ore = 9 },
 		Again = 720,
@@ -47,39 +46,38 @@ local Rest: { Types.Deed } = {
 	},
 	{
 		Id = "RestGatherer",
-		Name = "What the Hand Let Go",
-		Hint = "A sleeper's hand lies open. Three stones rolled out of it, long ago.",
-		Done = "The hand is full again. We think the fingers moved. We are not going to check.",
+		Name = "Three New Stones",
+		Hint = "The keepers have hewn three rune stones, too heavy for their sledge.",
+		Done = "They stand! Our children's children will walk between them.",
 		Steps = {
-			{ Kind = "Reach", Text = "Look into the open hand", X = 180, Z = 1560, Radius = 30 },
-			{ Kind = "Reach", Text = "Find the stone in the meadow", X = 120, Z = 1620, Radius = 28 },
+			{ Kind = "Reach", Text = "Go to the keepers' stone yard", X = 338, Z = 1158, Radius = 28 },
 			{
 				Kind = "Reach",
-				Text = "Carry it back into the hand",
-				X = 180,
-				Z = 1560,
+				Text = "Set the first at the valley's mouth",
+				X = 334,
+				Z = 1050,
 				Radius = 28,
 				Carry = "RestStone",
 			},
-			{ Kind = "Reach", Text = "Find the stone by the path", X = 200, Z = 1500, Radius = 28 },
+			{ Kind = "Reach", Text = "Fetch the second stone", X = 338, Z = 1158, Radius = 28 },
 			{
 				Kind = "Reach",
-				Text = "Carry it back into the hand",
-				X = 180,
-				Z = 1560,
+				Text = "Set it on the path to the herbs",
+				X = 452,
+				Z = 1212,
 				Radius = 28,
 				Carry = "RestStone",
 			},
-			{ Kind = "Reach", Text = "Find the last stone, to the east", X = 240, Z = 1620, Radius = 28 },
+			{ Kind = "Reach", Text = "Fetch the last stone", X = 338, Z = 1158, Radius = 28 },
 			{
 				Kind = "Reach",
-				Text = "Carry it back into the hand",
-				X = 180,
-				Z = 1560,
+				Text = "Set it at the feet of the Eldest",
+				X = 600,
+				Z = 1290,
 				Radius = 28,
 				Carry = "RestStone",
 			},
-			{ Kind = "Stand", Text = "Stand by while the hand closes", X = 180, Z = 1560, Radius = 30, Seconds = 4 },
+			{ Kind = "Stand", Text = "Stand before the Eldest's stone", X = 396, Z = 1254, Radius = 28, Seconds = 4 },
 		},
 		Reward = { Herbs = 24 },
 		Again = 720,
@@ -88,14 +86,14 @@ local Rest: { Types.Deed } = {
 	},
 	{
 		Id = "RestRain",
-		Name = "A Bowl for the Dry Garden",
-		Hint = "It never rains on the rain callers' garden. Somebody tall has to fetch it.",
-		Done = "It rained out of a bowl! The old rain callers would have fallen over laughing.",
+		Name = "The Rain Caller's Bowl",
+		Hint = "His bowl is dry since he sleeps. Somebody tall must fetch rain from the fen.",
+		Done = "The bowl is full, and the herbs round it stand up again. He smiles, look.",
 		Steps = {
-			{ Kind = "Reach", Text = "Take the bowl from the dry garden", X = 100, Z = 1450, Radius = 30 },
+			{ Kind = "Reach", Text = "Go to the Rain Caller's bowl", X = 122, Z = 1612, Radius = 30 },
 			{
 				Kind = "Rain",
-				Text = "Stand in rain till the bowl is full",
+				Text = "Stand in rain till your hands are full",
 				X = FAR_CLOUD_X,
 				Z = FAR_CLOUD_Z,
 				Radius = 90,
@@ -105,14 +103,14 @@ local Rest: { Types.Deed } = {
 			},
 			{
 				Kind = "Reach",
-				Text = "Carry the rain home to the garden",
-				X = 100,
-				Z = 1450,
+				Text = "Carry the rain home to his bowl",
+				X = 122,
+				Z = 1612,
 				Radius = 30,
 				Within = 420,
 				Carry = "RestBowlFull",
 			},
-			{ Kind = "Stand", Text = "Stand still and pour it out", X = 100, Z = 1450, Radius = 30, Seconds = 5 },
+			{ Kind = "Stand", Text = "Stand still and pour it out", X = 122, Z = 1612, Radius = 30, Seconds = 5 },
 		},
 		Reward = { Herbs = 40, Stone = 20 },
 		Again = 900,

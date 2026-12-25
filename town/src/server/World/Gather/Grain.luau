@@ -1,60 +1,42 @@
 --!strict
--- Where grain can be picked up by hand. The floor shows how far that reaches (WorldConfig.GatherRadius).
+-- Where grain can be picked up by hand (WorldConfig.GatherRadius): a round field on the Windy Downs that is being reaped.
+-- The wheat still stands along its rim, in the middle the sheaves are set up to dry.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local World = script.Parent.Parent
 local DownsThings = require(World.Places.DownsThings)
 local Kit = require(World.Kit)
 local Models = require(ReplicatedStorage.Shared.Models)
-local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
-
-local rgb = Color3.fromRGB
-local SET = "WorldDowns"
-local SOIL = rgb(214, 172, 106)
-local WHEAT = { rgb(255, 255, 255), rgb(255, 246, 214), rgb(255, 236, 196) }
 
 return function(folder: Folder, at: Vector3, dice: Kit.Dice)
-	local radius = WorldConfig.GatherRadius
-	Models.Place(folder, "WorldRedSteps", "Patch", CFrame.new(at), Vector3.new(radius / 12, 0.6, radius / 12), {
-		Name = "Floor",
-		Tint = SOIL,
-	})
-	-- Rows of wheat, longest in the middle; the wind has combed its waves into them
-	local frame = CFrame.new(at) * CFrame.Angles(0, dice.Range(0, 3), 0)
-	for row = -3, 3 do
-		local z = row * 9.4
-		local half = math.sqrt(36 * 36 - z * z)
-		local pieces = if math.abs(row) == 3 then 2 else 4
-		for piece = 0, pieces - 1 do
-			local x = ((piece + 0.5) / pieces * 2 - 1) * half
-			-- The middle is trodden flat: that is where the scarecrow stands
-			if math.abs(x) < 10 and math.abs(z) < 5 then
-				continue
+	-- Rows across the wind; the middle of the lee side is cut
+	local side = Vector3.new(-DownsThings.Breath.Z, 0, DownsThings.Breath.X)
+	local count = 0
+	for along = -2, 2 do
+		for across = -1, 1 do
+			local out = side * across * DownsThings.Wheat.X + DownsThings.Breath * along * DownsThings.Wheat.Y
+			local cut = across == 0 and along > -2 or across == 1 and along >= 1
+			if not cut and out.Magnitude < 37 then
+				count += 1
+				DownsThings.WheatAt(folder, at.X + out.X, at.Z + out.Z, count)
 			end
-			Models.Place(
-				folder,
-				SET,
-				"GrainField",
-				frame * CFrame.new(x, 0, z + dice.Range(-0.5, 0.5)) * CFrame.Angles(0, dice.Range(-0.05, 0.05), 0),
-				Vector3.new((half * 2 / pieces - 0.6) / 25.8, dice.Range(1.15, 1.4), 0.66),
-				{ Name = "Wheat", Tint = WHEAT[(row + piece) % 3 + 1] }
-			)
 		end
 	end
-	-- Bound sheaves around the rim
-	for index = 1, 5 do
-		local angle = index * 1.26 + dice.Range(-0.2, 0.2)
-		local foot = CFrame.new(at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 37)
-			* CFrame.Angles(dice.Range(-0.1, 0.1), index, dice.Range(-0.12, 0.12))
-		Models.Place(folder, SET, "Sheaf", foot, 1.3, { Name = "Wheat", Shadow = true })
+	for index = 1, 9 do
+		local angle, out = index * 2.4, 4.6 * math.sqrt(index)
+		local foot = at + DownsThings.Breath * 9 + Vector3.new(math.cos(angle) * out, 0, math.sin(angle) * out * 1.5)
+		Models.Place(
+			folder,
+			DownsThings.Set,
+			"Stook",
+			CFrame.new(foot) * CFrame.Angles(0, dice.Range(0, 3), 0),
+			dice.Range(1.2, 1.45),
+			{ Shadow = true }
+		)
 	end
-	-- The scarecrow, a head taller than a small golem's belly. It does not work: the birds sit on its arms
-	Models.Place(
-		folder,
-		SET,
-		"Scarecrow",
-		DownsThings.Downwind(at) * CFrame.Angles(0, dice.Range(-0.6, 0.6), 0.05),
-		0.44,
-		{ Shadow = true }
-	)
+	local cart = at + DownsThings.Breath * 31 - side * -9
+	Models.Place(folder, DownsThings.Set, "Cart", CFrame.lookAt(cart, cart + side), 1.2, { Shadow = true })
+	DownsThings.Stand(folder, "Reaper", at.X + 3, at.Z - 9, 0.5)
+	DownsThings.Stand(folder, "Reaper", at.X + 12, at.Z - 4, 0.9)
+	DownsThings.Stand(folder, "Weaver", at.X - 6, at.Z + 24, 2.6)
 end

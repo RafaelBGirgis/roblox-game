@@ -4,6 +4,13 @@ local v, c = Vector3.new, Color3.fromRGB
 
 return table.freeze({
 	BankLip = { Size = v(16.892, 4.399, 8.064), At = v(-0.282, 0.936, -0.576), Tris = 280, Color = c(122, 143, 68) },
+	BridgeHead = {
+		Size = v(19.875, 10.1, 7.005),
+		At = v(-0.037, -0.25, -0.083),
+		Tris = 200,
+		Color = c(166, 155, 122),
+		Stone = true,
+	},
 	CliffBand = {
 		Size = v(49.834, 11.651, 16.58),
 		At = v(0.363, 4.544, 0.319),
@@ -74,6 +81,42 @@ return table.freeze({
 		Color = c(160, 172, 190),
 		Stone = true,
 	},
+	IsleCover = {
+		Size = v(30.902, 20.084, 12.557),
+		At = v(1.508, 6.936, 0.595),
+		Tris = 440,
+		Color = c(169, 156, 125),
+		Stone = true,
+	},
+	IsleFloorIn = {
+		Size = v(30.915, 0.517, 18.902),
+		At = v(0, -0.041, -51.291),
+		Tris = 120,
+		Color = c(163, 152, 124),
+		Stone = true,
+	},
+	IsleFloorOut = {
+		Size = v(45.029, 0.498, 17.297),
+		At = v(0, -0.051, -108.001),
+		Tris = 60,
+		Color = c(154, 150, 116),
+		Stone = true,
+	},
+	IsleRoot = {
+		Size = v(61.107, 91.855, 45.494),
+		At = v(-0.564, -37.297, -0.213),
+		Tris = 380,
+		Color = c(136, 126, 99),
+		Stone = true,
+	},
+	IsleRunes = { Size = v(55.566, 0.44, 14.95), At = v(0, -0.08, -65.125), Tris = 36, Color = c(142, 130, 104) },
+	IsleRunes_glow = {
+		Size = v(55.15, 0.3, 13.496),
+		At = v(-0, 0.14, -65.079),
+		Tris = 252,
+		Color = c(127, 230, 242),
+		Neon = true,
+	},
 	Ledge = {
 		Size = v(20.171, 7.798, 12.467),
 		At = v(0.135, 0.538, -0.007),
@@ -116,4 +159,12 @@ return table.freeze({
 		Color = c(155, 148, 124),
 		Stone = true,
 	},
+	StoneSpan = {
+		Size = v(13.364, 22.834, 22.809),
+		At = v(0, -9.583, -8.596),
+		Tris = 490,
+		Color = c(165, 154, 123),
+		Stone = true,
+	},
+	TimberSpan = { Size = v(13, 24.571, 20.665), At = v(0, -8.721, -9.713), Tris = 380, Color = c(122, 100, 70) },
 })

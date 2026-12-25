@@ -6,8 +6,9 @@ local Area: Types.Area = {
 	Pads = {},
 	Peaks = {
 		-- Two wooded shoulders in the north of the Waking Meadow. Old Moss sits before the gap between them.
-		{ X = -350, Z = -640, Radius = 250, Height = 125, Ridge = 0.3 },
-		{ X = 240, Z = -610, Radius = 215, Height = 105, Ridge = 0.3 },
+		-- Low and wide, so that they stay green: steeper ground shows bare rock (RegionConfig.RockSlope).
+		{ X = -300, Z = -740, Radius = 280, Height = 80, Ridge = 0.08 },
+		{ X = 240, Z = -680, Radius = 280, Height = 80, Ridge = 0.08 },
 	},
 	Lakes = {},
 	Roads = {

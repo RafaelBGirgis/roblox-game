@@ -1,315 +1,215 @@
-"""Knothole and its people in leaf hats: toadstool, acorn and leaf houses, the Hollow Tower, and the small life of Elderwood."""
+"""Rootfold, the foresters' village in Elderwood: timber on low stone walls under steep shingle roofs; red deer, jays, leaves."""
 # set: WorldElderwoodFolk
 from model import *
-from world.elderwood import CUT, CUT_RING, PLANK, PLANK_LOW, WOOD, WOOD_TOP, DUSK, SOFT, bead, cushions, door, mix
-from world.nature import arc, leaf
+from world.elderwood import CUT, MOSS, MOSS_LOW, MOSS_TOP, TIMBER, TIMBER_LOW, TIMBER_TOP, mix
+from world.nature import leaf
 
-CREAM, CREAM_LOW, WHITE = "#fbf0d8", "#d9bf94", "#fffaf0"
-RED, RED_TOP, RED_LOW = "#ea5a40", "#ff9068", "#c0402f"
-NUT, NUT_TOP, NUT_LOW = "#f2b25a", "#ffd994", "#cf8a42"
-CUP, CUP_TOP, CUP_LOW = "#c98c4c", "#efbd78", "#9c6a3a"
-GOLD, INK = "#ffc64e", "#2c2422"
-GLOW = "#ffde8c"
+SHINGLES = ("#7a6248", "#6c5846", "#87694a", "#5f5142")
+CLAY, CLAY_LOW = "#cdb88f", "#9b8762"
+LAMP = "#ffc66b"
 
 
-def pane(m, at, r, yaw):
-    """A round lit window with a frame, looking along yaw (degrees from +X)"""
-    m.add(lathe([(r * 1.35, -0.2), (r * 1.2, 0.16)], at, 6, (0, 90, yaw)), PLANK, low=PLANK_LOW, patchy=0)
-    m.glow(lathe([(r, 0.2), (0, 0.28)], at, 6, (0, 90, yaw)), GLOW)
+def shingles(m, w, d, h, z, seed, rows=4, across=4, over=1.1, eave=1.2, at=(0, 0, 0), turn=0):
+    """A steep roof in courses, no two lengths of a course quite alike; the ridge runs along Y and sags a little"""
+    rng = np.random.default_rng(seed)
+    slope = math.hypot(w / 2, h)
+    sag = lambda y: -0.4 * math.cos(y / (d + 2) * math.pi)
+    for s in (-1, 1):
+        pt = lambda u, y, up: (s * (w / 2 * u / slope + h / slope * up), y, z + h - h * u / slope + w / 2 / slope * up + sag(y) + 0.4 * max(0, u - slope * 0.78))
+        for i in range(rows):
+            for k in range(across):
+                y0, y1 = ((k + e) / across - 0.5 for e in (0, 1))
+                y0, y1 = y0 * (d + 2 * over), y1 * (d + 2 * over)
+                u0, u1 = i * (slope + eave) / rows - 0.2, (i + 1) * (slope + eave) / rows + rng.uniform(0.05, 0.4)
+                V = [pt(u0, y0, 0.1), pt(u0, y1, 0.1), pt(u1, y1, 0.5), pt(u1, y0, 0.5), pt(u1, y1, -0.05), pt(u1, y0, -0.05)]
+                T = np.array([(0, 3, 2), (0, 2, 1), (3, 5, 4), (3, 4, 2)])
+                c = SHINGLES[rng.integers(4)] if rng.random() > 0.2 else "#506b33"
+                m.add(Mesh(V, T if s < 0 else T[:, ::-1]).moved(at, (0, 0, turn)), c, patchy=0, sharp=20)
+    ridge = [(0, -d / 2 - over, z + h + 0.5), (0, 0, z + h + 0.1), (0, d / 2 + over, z + h + 0.5)]
+    m.add(tube(ridge, 0.4, 4).moved(at, (0, 0, turn)), TIMBER_LOW, patchy=0)
+    under = Mesh([(-w / 2 - 0.7, y, z - 0.9) for y in (-d / 2 - over, d / 2 + over)] + [(w / 2 + 0.7, y, z - 0.9) for y in (-d / 2 - over, d / 2 + over)] + [(0, y, z + h - 0.1) for y in (-d / 2 - over, d / 2 + over)], [(0, 5, 1), (0, 4, 5), (2, 3, 5), (2, 5, 4)])
+    m.add(under.moved(at, (0, 0, turn)), TIMBER_LOW, patchy=0, sharp=20)
+    for s in (-1, 1):
+        for e in (-1, 1):  # barge boards that cross at the ridge
+            a, b = np.array((-s * 0.8, e * (d / 2 + over), z + h + 1.3)), np.array((s * (w / 2 + 0.9), e * (d / 2 + over), z - 0.9))
+            m.add(tube([a, b], 0.3, 3, False).moved(at, (0, 0, turn)), TIMBER_LOW, patchy=0)
 
 
-def smooth(points, sides=12, at=(0, 0, 0), turn=(0, 0, 0)):
-    return lathe(points, at, sides, turn)
+def gable(m, w, d, h, z, colour=TIMBER, ends=(-1, 1), at=(0, 0, 0), turn=0):
+    """Upright boards under the roof"""
+    for s in ends:
+        n = 5
+        for i in range(n):
+            x0, x1 = (i / n - 0.5) * w, ((i + 1) / n - 0.5) * w
+            high = lambda x: h * (1 - abs(x) / (w / 2))
+            V = [(x0, s * d / 2, z), (x1, s * d / 2, z), (x1, s * d / 2, z + high(x1)), (x0, s * d / 2, z + high(x0))]
+            if i == n // 2:
+                V.append((0, s * d / 2, z + h))
+                T = np.array([(0, 1, 2), (0, 2, 3), (3, 2, 4)])
+            else:
+                T = np.array([(0, 1, 2), (0, 2, 3)])
+            m.add(Mesh(V, T if s < 0 else T[:, ::-1]).moved(at, (0, 0, turn)), (colour, TIMBER_TOP, "#5f4631")[i % 3], patchy=0, sharp=10)
 
 
-# ---- the houses, the walls about 4.5 in radius; doors to the front
+def frame(m, w, d, wall, z, seed=0, boards=False):
+    """The low wall of field stones, clay between dark posts"""
+    rng = np.random.default_rng(seed)
+    m.add(box((0, 0, 0.3), (w + 0.7, d + 0.7, 2.8), 0), ROCK_LOW, top=ROCK)
+    round_ = 2 * (w + d)
+    n = 12
+    for i in range(n):
+        a = (i + 0.5) / n * round_
+        x, y = (a - w / 2, d / 2) if a < w else (w / 2, d / 2 - (a - w)) if a < w + d else (w / 2 - (a - w - d), -d / 2) if a < 2 * w + d else (-w / 2, -d / 2 + (a - 2 * w - d))
+        if abs(x) < 1.4 and y > 0:
+            continue
+        m.add(rock((x * 1.04, y * 1.04, rng.uniform(0.3, 0.9)), (rng.uniform(1.8, 2.6), rng.uniform(1.8, 2.6), rng.uniform(1.3, 1.9)), i + seed, cuts=8, detail=1), ROCK, tris=14, low=ROCK_LOW, top=ROCK_TOP, moss=MOSS, mossy=0.85, sharp=40)
+    m.add(box((0, 0, z + wall / 2), (w - 0.3, d - 0.3, wall), 0), TIMBER if boards else CLAY, low=TIMBER_LOW if boards else CLAY_LOW, patchy=0.1)
+    top = z + wall
+    for s in (-1, 1):
+        for x in (-w / 2, w / 2):
+            m.add(box((x, s * d / 2, z + wall / 2), (0.65, 0.65, wall), 0), TIMBER_LOW, patchy=0)
+        for x in (-w * 0.2, w * 0.2):
+            m.add(box((x, s * d / 2, z + wall / 2), (0.5, 0.4, wall), 0), TIMBER_LOW, patchy=0)
+        m.add(box((0, s * (d / 2 + 0.05), top), (w + 0.7, 0.6, 0.6), 0), TIMBER_LOW, patchy=0)
+        for y in (-d / 6, d / 6):
+            m.add(box((s * w / 2, y, z + wall / 2), (0.4, 0.5, wall), 0), TIMBER_LOW, patchy=0)
+    return top
 
 
-def MushHouse(m):
-    """A fat stem with a door, gills and dots; its cap is MushCap, in many colours"""
-    stem = smooth([(4.9, -1.5), (4.7, 0.6), (3.8, 3.4), (4.0, 6.6), (6.4, 7.4)], 10)
-    m.add(rough_(stem, 4, 0.2, 2), CREAM, low=CREAM_LOW, sharp=80, patchy=0.05)
-    door(m, (0, 4.2, 0), 2.3, 4.2, 90)
-    for a, out, r in ((70, 5.0, 1.25), (150, 4.6, 1.0), (265, 5.1, 1.2), (330, 3.0, 0.9), (205, 2.0, 1.0)):
-        c = math.radians(a)
-        high = 7.6 + 4.7 * math.sqrt(1 - (out / 7.5) ** 2)
-        m.add(smooth([(r, -0.25), (r * 0.7, 0.22), (0, 0.32)], 6).moved((math.cos(c) * out, math.sin(c) * out, high), (-math.sin(c) * out * 7.5, math.cos(c) * out * 7.5, 0)), WHITE, sharp=80, patchy=0)
-    m.tris = 186
-    m.shaded = 0.3
+def pane(m, at, turn=0, w=1.1, h=1.3):
+    """A lit window with a bar, on a wall that looks along +Y before it is turned"""
+    r = rotation(0, 0, turn)
+    m.glow(box(at, (w, 0.24, h), 0, (0, 0, turn)), LAMP)
+    m.add(box(np.asarray(at, float) + r @ (0, 0.1, 0), (0.16, 0.2, h), 0, (0, 0, turn)), TIMBER_LOW, patchy=0)
 
 
-def MushCap(m):
-    """White, to be tinted"""
-    m.add(rough_(smooth([(6.3, 7.35), (7.4, 7.2), (7.5, 8.3), (6.3, 10.4), (3.6, 12.0), (0, 12.5)], 12), 5, 0.25, 4), "#ffffff", low="#cfc4c4", sharp=85, patchy=0.05)
-    m.tris = 90
-    m.shaded = 0.15
+def doorway(m, at, turn=0, w=1.9, h=3.2):
+    r = rotation(0, 0, turn)
+    m.add(box(np.asarray(at, float) + (0, 0, h / 2), (w, 0.36, h), 0, (0, 0, turn)), "#4b3423", patchy=0)
+    m.add(box(np.asarray(at, float) + r @ (0, 0.1, h + 0.2), (w + 0.8, 0.5, 0.5), 0, (0, 0, turn)), TIMBER_LOW, patchy=0)
+    m.add(box(np.asarray(at, float) + r @ (0, 0.8, -0.5), (w + 0.9, 1.7, 0.9), 0, (0, 0, turn)), ROCK, top=ROCK_TOP)
 
 
-def AcornHouse(m):
-    """An acorn that stands on its point, with its cup for a hat and a stalk that smokes"""
-    m.add(smooth([(3.0, -1.2), (4.0, 0.8), (4.7, 3.4), (4.5, 6.4)], 12), NUT, top=NUT_TOP, low=NUT_LOW, sharp=85, patchy=0.08)
-    cup = smooth([(4.4, 6.0), (5.5, 6.0), (5.7, 7.0), (4.7, 8.9), (2.6, 10.2), (0, 10.6)], 12)
-    a = np.arctan2(cup.V[:, 1], cup.V[:, 0])
-    cup.V[:, :2] *= (1 + 0.03 * np.cos(a * 6 + cup.V[:, 2] * 3))[:, None]
-    m.add(cup, CUP, top=CUP_TOP, low=CUP_LOW, sharp=50, patchy=0.15)
-    m.add(tube(curve([(0, 0, 10), (0.3, 0, 11.6), (1.3, 0, 12.8)], 4), [0.9, 0.65, 0.6, 0.75], 6), CUP, top=CUP_TOP, low=CUP_LOW)
-    door(m, (0, 4.15, 0), 2.3, 4.2, 90)
-    m.add(leaf(arc((0.2, 0.6, 10.4), 2.2, 3.4, 1.2, 1.2, 4), [0.2, 1.2, 1.0, 0.05], 0.4, 0.12), SOFT[0], top=SOFT[1], low=SOFT[2])
-    m.tris = 186
-    m.shaded = 0.3
-
-
-def LeafHouse(m):
-    """A stump with three big leaves for a roof"""
-    s = smooth([(5.4, -1.5), (4.7, 0.6), (4.2, 2.4), (4.1, 6.6), (0, 6.8)], 10)
-    m.add(rough_(s, 4, 0.25, 6), WOOD, top=WOOD_TOP, low=DUSK, sharp=60)
+def stack(m, x, y, z, h, seed=0):
+    """A chimney of field stones"""
     for i in range(3):
-        a = 0.5 + i * 2.094
-        m.add(tube([(math.cos(a) * 3.6, math.sin(a) * 3.6, 1.6), (math.cos(a) * 6.6, math.sin(a) * 6.6, -0.6)], [1.3, 0.4], 5), WOOD, low=DUSK)
-    door(m, (0, 4.1, 0), 2.3, 4.2, 90, GOLD)
-    for i in range(4):
-        P = curve([(0, 0, 10.4), (2.6, 0, 9.6), (5.2, 0, 7.7), (7.6, 0, 5.4)], 5)
-        m.add(leaf(P, [0.4, 3.3, 4.1, 2.8, 0.1], 0.28, 0.25).moved((0, 0, 0), (0, 0, i * 90 + 45)), SOFT[0] if i % 2 else "#5fb548", top=SOFT[1], low="#4a9a40", sharp=50, patchy=0.05)
-    m.add(tube([(0, 0, 9.8), (0.5, 0, 12)], [0.5, 0.25], 5), SOFT[0])
-    m.tris = 184
-    m.shaded = 0.3
+        q = h / 3
+        m.add(box((x, y, z + q * (i + 0.5)), (2.3 - 0.25 * i, 2.3 - 0.25 * i, q * 1.02), 0, (0, 0, (i + seed) % 3 * 7 - 7)), (ROCK, ROCK_LOW, ROCK)[i], top=ROCK_TOP, patchy=0.1)
+    m.add(box((x, y, z + h + 0.1), (2.2, 2.2, 0.35), 0), ROCK_LOW, top=ROCK, patchy=0)
 
 
-def HollowTower(m):
-    """A hollow trunk 58 high in three storeys under a toadstool, with walks round it and windows that wind up"""
-    trunk = smooth([(12.4, -2), (9.6, 2), (8.6, 8), (8.0, 21), (7.0, 41), (5.8, 57)], 10)
-    m.add(rough_(trunk, 9, 0.7, 3), WOOD, top=WOOD_TOP, low=DUSK, moss=SOFT[0], mossy=0.75, sharp=70)
-    for i in range(5):
-        a = i * 1.257 + 0.95
-        d = np.array((math.cos(a), math.sin(a), 0))
-        m.add(tube(curve([d * 7.6 + (0, 0, 9), d * 11 + (0, 0, 3.4), d * 16 + (0, 0, -1.5)], 4), [1.6, 1.9, 1.5, 0.4], 4), WOOD, low=DUSK)
-    for z, r in ((21.5, 10.6), (41.5, 9.0)):
-        m.add(smooth([(r - 3, z - 1.8), (r, z - 0.2), (r - 4, z + 0.4)], 10), PLANK, low=PLANK_LOW, top="#f0cb94", sharp=30, patchy=0.08)
-        rail = [(math.cos(k * math.pi / 4) * (r - 0.3), math.sin(k * math.pi / 4) * (r - 0.3), z + 2.4) for k in range(9)]
-        m.add(tube(rail, 0.26, 3, False), "#f0dcb0")
-    door(m, (0, 9.3, 0), 4.4, 7.4, 90)
-    for i, z in enumerate((13, 18, 27, 32, 37, 47, 52)):
-        yaw = 90 + 62 * math.sin(i * 1.5 + 0.4)
-        r = np.interp(z, (8, 21, 41, 57), (8.6, 8.0, 7.0, 5.8)) + 0.35
-        a = math.radians(yaw)
-        pane(m, (math.cos(a) * r, math.sin(a) * r, z), 1.15, yaw)
-    m.add(smooth([(5.6, 55.5), (11.6, 58)], 12), "#fff3dc", low="#e6c9a0", sharp=80, patchy=0)
-    m.add(rough_(smooth([(11.3, 57.8), (12.6, 57.6), (12.4, 60), (9.6, 63.8), (0, 66.8)], 12), 8, 0.4, 4), RED, top=RED_TOP, low=RED_LOW, sharp=85, patchy=0.05)
-    for a, out, r in ((75, 8.6, 2.1), (138, 7.6, 1.7), (15, 8.0, 1.9), (265, 8.2, 2.1), (200, 8.0, 1.8)):
-        c = math.radians(a)
-        m.add(smooth([(r, -0.2), (0, 0.7)], 6).moved((math.cos(c) * out, math.sin(c) * out, 58 + 8.4 * math.sqrt(1 - (out / 12.7) ** 2)), (-math.sin(c) * out * 4.5, math.cos(c) * out * 4.5, 0)), WHITE, sharp=80, patchy=0)
-    m.glow(smooth([(0, 66), (2.0, 68), (1.4, 70.4), (0, 71.6)], 6), GLOW)
-    # a living arm with leaves and a swing
-    m.add(tube(curve([(6, 0, 27), (12, -1, 30), (17, -1.5, 34)], 3), [1.7, 1.2, 0.7], 4), WOOD, low=DUSK)
-    cushions(m, [((17.5, -1.5, 36), (5, 4.6, 3.8), 2)], SOFT, 5)
-    m.add(tube([(0, 6.4, 50), (0, 9.4, 50)], 0.8, 5), DUSK)
-    m.tris = 600
-    m.shaded, m.reach = 0.3, 7
-
-
-def SeedWheel(m):
-    """Turns about X: two great winged seeds crossed, 21 across"""
-    for i in range(4):
-        P = [(0, -0.4, 0), (0.4, -1.7, 5), (0.2, -1.2, 9.4), (0, 0.6, 10.5), (0.2, 1.9, 8.0), (0.4, 1.2, 4)]
-        m.add(sheet(P, [(0, 1, 5), (1, 4, 5), (1, 2, 4), (2, 3, 4)], 0.35).moved((0, 0, 0), (i * 90, 0, 0)), GOLD if i % 2 else "#fff0bc", patchy=0.05)
-    m.add(ball((0, 0, 0), 1.4, 1), "#f0903a", top="#ffc070", sharp=85, tris=30)
-    m.tris = 130
-    m.shaded = 0.1
-
-
-# ---- the village's things
-
-
-def KnotSign(m):
-    """A slice of trunk between two twigs, with a knothole; the front is free for the name"""
+def Cabin(m):
+    """The plain house, 8 by 11 and 13 high; the gable with the door looks to the front"""
+    w, d, h = 8, 11, 6.3
+    top = frame(m, w, d, 4.0, 1.6, 1)
+    gable(m, w, d - 0.1, h, top)
+    shingles(m, w, d, h, top + 0.3, 2)
+    doorway(m, (0, d / 2 + 0.05, 1.3))
+    pane(m, (0, d / 2 + 0.05, top + h * 0.36))
+    pane(m, (w * 0.34, d / 2 + 0.05, 3.9), w=1.0)
     for s in (-1, 1):
-        m.add(tube(curve([(s * 4.4, 0, -0.5), (s * 4.7, 0, 3), (s * 4.3, 0, 6.6)], 4), [0.5, 0.42, 0.36, 0.25], 5), WOOD, low=DUSK)
-    m.add(box((0, 0, 4.6), (10.4, 0.7, 3.4), 0.4), CUT, low="#d9b078", top="#fbe3b4", sharp=40, patchy=0.05)
-    for z in (2.9, 6.3):
-        m.add(tube([(-5.4, 0, z), (0, 0, z + 0.12), (5.4, 0, z)], 0.36, 5), WOOD, top=WOOD_TOP)
-    m.add(leaf(arc((4.3, 0.2, 6.4), 0.4, 2.6, 1.4, 1.0, 4), [0.1, 0.8, 0.7, 0.05], 0.4, 0.1), SOFT[0], top=SOFT[1])
-    m.tris = 110
+        for y in (-3.6, 0, 3.6)[:: 2 if s < 0 else 1]:
+            pane(m, (s * (w / 2 - 0.02), y, 4.0), -90 * s)
+    stack(m, -w * 0.25, -d * 0.24, top + 1.5, 7)
+    m.tris, m.shaded = 606, 0.35
+
+
+def Longhouse(m):
+    """A house with its door in the long side, 14 wide and 12 high; the roof comes down over a porch, firewood under it"""
+    w, d, h = 8.6, 14, 6
+    top = frame(m, w, d, 3.8, 1.5, 3)
+    gable(m, w, d - 0.1, h, top)
+    shingles(m, w, d, h, top + 0.3, 5)
+    doorway(m, (w / 2 + 0.05, 1.2, 1.2), -90)
+    for y in (-4.6, 4.8):
+        pane(m, (w / 2 - 0.02, y, 3.8), -90)
+    pane(m, (-w / 2 + 0.02, 0, 3.8), 90)
+    for s in (-1, 1):
+        pane(m, (0, s * (d / 2 + 0.05), top + h * 0.36), 0 if s > 0 else 180)
+    for i in range(5):  # firewood
+        m.add(drum((w / 2 + 0.5 + 0.0 * i, -2.6 - 0.62 * (i % 3), 0.9 + 0.62 * (i // 3) * 1.2), 0.36, 1.6, sides=5, turn=(0, 90, 0)), TIMBER_TOP, patchy=0.2, sharp=50)
+    stack(m, 1.6, -d * 0.2, top + 2.2, 6, 1)
+    m.parts[:] = [p.moved((0, 0, 0), (0, 0, 90)) for p in m.parts]
+    m.lights[:] = [p.moved((0, 0, 0), (0, 0, 90)) for p in m.lights]
+    m.tris, m.shaded = 606, 0.35
+
+
+def Moothall(m):
+    """Where they meet: 13 wide and 24 high, two roofs one over the other, its posts whole trunks; its door looks to the front"""
+    w, d = 13, 16
+    top = frame(m, w, d, 4.6, 2.0, 5)
+    shingles(m, w + 3, d + 1, 6.6, top + 0.2, 7, rows=3, across=4)
+    m.add(box((0, 0, top + 5.2), (w * 0.52, d * 0.62, 5.2), 0), TIMBER, low=TIMBER_LOW, patchy=0.1)
+    z = top + 7.6
+    gable(m, w * 0.52, d * 0.62, 7.4, z)
+    shingles(m, w * 0.52, d * 0.62, 7.4, z + 0.2, 9, rows=3, across=3)
+    gable(m, w + 2.4, d - 0.1, 5.6, top)
+    for s in (-1, 1):
+        for y in (-2.4, 2.4):
+            pane(m, (s * w * 0.26, y, top + 6.2), -90 * s, 1.3, 1.5)
+        m.add(tube([(s * 4.6, d / 2 + 2.4, -0.5), (s * 4.6, d / 2 + 2.2, top + 3.4)], [0.8, 0.6], 6, False), TIMBER, top=TIMBER_TOP, low=TIMBER_LOW)
+        pane(m, (s * w * 0.33, d / 2 + 0.05, 4.4), w=1.4, h=1.7)
+        for y in (-5, 0, 5):
+            pane(m, (s * (w / 2 - 0.02), y, 4.3), -90 * s)
+    doorway(m, (0, d / 2 + 0.05, 1.5), 0, 2.8, 4.2)
+    pane(m, (0, d * 0.31 + 0.1, z + 2.6), w=1.3, h=1.6)
+    stack(m, -w * 0.3, -d * 0.3, top + 2, 8, 2)
+    m.tris, m.shaded = 800, 0.35
+
+
+# ---- small life (looking to the front, feet at 0)
+
+
+def deer(m, stag, tris):
+    """2.0 at the shoulder"""
+    fur, back, pale = "#8f5231", "#a8683f", "#d8b48c"
+    head, k = np.array((0, 1.95, 2.95)), 1.25 if stag else 1
+    neck = [(0, 0.9, 1.8), (0, 1.4, 2.25), (0, 1.75, 2.85)]
+    skin = fused([ball((0, 0.55, 1.62), (0.4, 0.62, 0.5)), ball((0, -0.2, 1.6), (0.37, 0.85, 0.42)), ball((0, -0.85, 1.66), (0.38, 0.52, 0.47)), tube(curve(neck, 6), np.linspace(0.36 * k, 0.21 * k, 6), 8), ball(head, (0.19, 0.3, 0.21)), ball(head + (0, 0.38, -0.1), (0.11, 0.26, 0.12))], 0.07)
+    body_ = paint(skin, fur, top=back, low="#8a4524", sharp=85, patchy=0.08)
+    rump = np.clip((-skin.V[:, 1] - 1.08) * 6, 0, 1)
+    body_.C = mix(body_.C, linear(pale), np.clip(rump + np.clip(-skin.normals()[:, 2] - 0.55, 0, 1), 0, 1))
+    m.add(body_, tris=tris)
+    for s in (-1, 1):
+        for y, bend in ((0.72, 0.06), (-0.98, -0.2)):
+            m.add(tube([(s * 0.22, y, 1.5), (s * 0.22, y + bend, 0.75), (s * 0.22, y, 0)], [0.22, 0.095, 0.085], 3, False), fur, low="#3a261b", sharp=80)
+        ear = [head + (s * 0.12, -0.12, 0.1), head + (s * 0.42, -0.1, 0.36), head + (s * 0.5, -0.24, 0.27), head + (s * 0.28, -0.24, 0.1)]
+        m.add(Mesh(ear, [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)]), back, patchy=0)
+        if stag:
+            beam = np.array([head + (s * 0.1, -0.1, 0.16), head + (s * 0.45, -0.42, 0.75), head + (s * 0.75, -0.32, 1.25), head + (s * 0.6, 0.0, 1.75)])
+            m.add(tube(beam, [0.09, 0.075, 0.06, 0.02], 3, False), "#c9ad84", low="#7b6146")
+            for i, tip in ((0, (0.2, 0.55, 0.45)), (1, (0.14, 0.5, 0.25)), (2, (0.32, 0.2, 0.35))):
+                m.add(tube([beam[i], beam[i] + np.array(tip) * (s, 1, 1)], [0.06, 0.015], 3, False), "#d8c09a")
     m.shaded = 0.25
 
 
-def HollowLog(m):
-    """Their first house: 15 long along X, 3.4 thick, a lamp inside, moss on top"""
-    t = tube([(-7.5, 0, 2.7), (-2, 0.3, 2.8), (3, -0.2, 2.7), (7.5, 0, 2.6)], [3.6, 3.3, 3.4, 3.2], 9, False)
-    m.add(rough_(t, 5, 0.25, 3), WOOD, top=WOOD_TOP, low=DUSK, moss=SOFT[0], mossy=0.75, sharp=70)
-    for s, r in ((-1, 3.6), (1, 3.2)):
-        m.add(smooth([(r, -0.1), (r * 0.95, 0.25), (r * 0.72, 0.2), (r * 0.68, -1.6), (0, -1.6)], 10, (s * 7.4, 0, 2.7), (0, s * 90, 0)), CUT, low=CUT_RING, sharp=40, patchy=0.05)
-        m.add(smooth([(r * 0.7, 0), (0, 0.02)], 8, (s * 6.4, 0, 2.7), (0, s * 90, 0)), "#4a3022", patchy=0)
-        m.glow(smooth([(0, -0.7), (0.7, 0), (0, 0.7)], 5, (s * 6.9, 0, 3.4)), GLOW)
-    m.tris = 122
-    m.shaded = 0.25
+def Stag(m):
+    deer(m, True, 120)
+    m.tris = 230
 
 
-def LeafTent(m):
-    """One big leaf bent over a twig"""
+def Hind(m):
+    deer(m, False, 120)
+    m.tris = 170
+
+
+def Jay(m):
+    """A jay, wings out, 1.6 across; its middle about 0"""
+    b = tube([(0, -0.95, 0.02), (0, -0.5, 0), (0, 0.05, 0), (0, 0.42, 0.1), (0, 0.68, 0.1)], [0.1, 0.16, 0.24, 0.17, 0.02], 5)
+    m.add(b, "#b98a72", low="#d8bfae", top="#a77860", sharp=85, patchy=0)
     for s in (-1, 1):
-        P = [(0, -4.2, 4.1), (0, -1.6, 4.4), (0, 1.8, 4.4), (0, 4.4, 4.0)]
-        pts = [p for p in P] + [(s * w, y, z) for w, y, z in ((1.6, -4.0, 1.4), (3.6, -1.6, 0.1), (3.7, 1.8, 0.1), (1.8, 4.3, 1.3))]
-        m.add(sheet(pts, [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6)], 0.25), SOFT[0] if s > 0 else "#68b846", top=SOFT[1], low="#4a9a40", sharp=50, patchy=0.08)
-    m.add(tube([(0, -4.8, 4.0), (0, 0, 4.4), (0, 5.4, 4.3)], 0.22, 4), "#e6f0a0")
-    m.add(tube([(0, 3.8, -0.3), (0, 3.9, 4.2)], 0.2, 4), WOOD)
-    m.tris = 80
-    m.shaded = 0.25
+        w = [(s * 0.15, 0.25, 0.08), (s * 0.75, 0.3, 0.22), (s * 1.15, -0.15, 0.2), (s * 0.6, -0.3, 0.12), (s * 0.15, -0.3, 0.06)]
+        F = [(0, 1, 3), (0, 3, 4), (1, 2, 3)]
+        m.add(Mesh(w, F + [f[::-1] for f in F]), "#5f86b4", patchy=0, sharp=10)
+        tip = [(s * 1.15, -0.15, 0.21), (s * 0.75, 0.3, 0.23), (s * 1.0, 0.24, 0.24)]
+        m.add(Mesh(tip, [(0, 1, 2), (0, 2, 1)]), "#2f2c2a", patchy=0)
+    m.tris, m.shaded = 70, 0
 
 
-def Slice(m):
-    """The square: a slice of a great tree, 26 wide and half a stud high"""
-    m.add(smooth([(13.6, -1.6), (13.2, 0.4), (12.4, 0.55)], 14), WOOD, top=WOOD_TOP, low=DUSK, sharp=60)
-    for r0, r1, c in ((12.4, 9.0, CUT), (9.0, 8.2, CUT_RING), (8.2, 0, CUT)):
-        m.add(smooth([(r0, 0.55), (r1, 0.56)] if r1 else [(r0, 0.55), (0, 0.56)], 14), c, patchy=0.03)
-    m.tris = 190
-    m.shaded = 0
+def Leaf(m):
+    """One falling leaf, 1 long, amber"""
+    V = [(0, -0.5, 0), (0.24, -0.05, 0.09), (0, 0.5, 0.02), (-0.24, -0.05, 0.09), (0, -0.05, -0.02)]
+    F = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]
+    m.add(Mesh(V, F + [f[::-1] for f in F]), "#d9a441", patchy=0.1, top="#ecc868")
+    m.tris, m.shaded = 8, 0
 
-
-def ToadStall(m):
-    """A stall under one big toadstool, its table to the front"""
-    m.add(smooth([(1.1, -0.3), (0.7, 1.6), (0.7, 4.4)], 7), CREAM, low=CREAM_LOW, sharp=80)
-    m.add(smooth([(0.7, 4.0), (3.9, 4.6)], 10), "#fff3dc", patchy=0)
-    m.add(smooth([(3.8, 4.5), (4.1, 4.5), (3.5, 6), (1.8, 7), (0, 7.2)], 10), GOLD, top="#ffe08a", low="#eb9a34", sharp=85, patchy=0.05)
-    m.add(box((0, 2.7, 1.4), (5.4, 2.1, 0.4), 0.1), PLANK, top="#f0cb94", low=PLANK_LOW)
-    for x in (-2.2, 2.2):
-        m.add(smooth([(0.6, 0), (0.5, 1.3)], 5, (x, 2.7, 0)), WOOD, low=DUSK)
-    for i, c in enumerate((RED, NUT, "#58b060", "#5a9ce0")):
-        m.add(ball((-1.8 + i * 1.2, 2.7, 2.0), 0.5, 1), c, top=WHITE, sharp=85, tris=20)
-    m.tris = 175
-    m.shaded = 0.25
-
-
-def TwigBridge(m):
-    """20 long along X, its ends at 0 high; hangs 1.4 lower in the middle"""
-    on = lambda x, y=0, z=0: (x, y, z - 1.4 * (1 - (x / 10) ** 2))
-    for i in range(7):
-        x = -8.7 + i * 2.9
-        m.add(box(on(x), (2.4, 2.0, 0.28), 0, (0, -math.degrees(math.atan(0.028 * x)), (i % 3 - 1) * 5)), PLANK if i % 2 else "#cda06a", patchy=0.08)
-    for s in (-1, 1):
-        m.add(tube([on(x, s * 1.0, 1.3) for x in np.linspace(-10, 10, 5)], 0.12, 3, False), "#f0dcb0")
-    m.tris = 138
-    m.shaded = 0.15
-
-
-def LeafHat(m):
-    """For the people's Head (its middle at 0): one leaf folded to a point, the stalk up. White-green, to be tinted a little"""
-    m.add(smooth([(0.5, 0.06), (0.46, 0.16), (0.27, 0.42), (0.0, 0.66)], 8), "#8fcf48", top="#d6f07a", low="#5fae3e", sharp=70, patchy=0.05)
-    m.add(leaf([(0, -0.1, 0.24), (0, 0.4, 0.2), (0, 0.72, 0.02), (0, 0.9, -0.04)], [0.36, 0.42, 0.22, 0.02], 0.2, 0.05), "#7fc440", top="#d6f07a", low="#5fae3e", sharp=60)
-    m.add(tube([(0, 0, 0.58), (0.04, -0.06, 0.82), (0.16, -0.12, 0.95)], [0.06, 0.05, 0.05], 4), "#b98a4a")
-    m.tris = 60
-    m.shaded = 0.15
-
-
-# ---- small life (looking to +Y, feet at 0)
-
-
-def eyes(m, x, y, z, r):
-    for s in (-1, 1):
-        m.add(smooth([(r * 1.1, -r), (r * 0.9, r * 0.5), (0, r * 0.9)], 6, (s * x, y, z), (-90, 0, -s * 40)), INK, sharp=85, patchy=0)
-
-
-def Squirrel(m):
-    """Red, with a tail as big as itself, and an acorn held up in front"""
-    fur, light, low = "#e2743a", "#ffa866", "#b9552c"
-    skin = fused([ball((0, -0.1, 1.2), (1.05, 1.15, 1.25), 2), ball((0, 0.75, 2.75), (0.92, 0.95, 0.85), 2), ball((-0.7, 0.4, 0.5), (0.5, 0.95, 0.5), 2), ball((0.7, 0.4, 0.5), (0.5, 0.95, 0.5), 2)], 0.2)
-    m.add(skin, fur, top=light, low=low, sharp=85, tris=110, patchy=0.05)
-    m.add(ball((0, 0.62, 1.35), (0.66, 0.62, 0.85), 1), "#ffeccb", sharp=85, tris=30)
-    P = curve([(0, -0.9, 0.6), (0, -2.2, 1.4), (0, -2.2, 3.2), (0, -1.5, 4.4), (0, -2.5, 4.9)], 6)
-    m.add(tube(P, [0.35, 0.8, 1.15, 1.2, 0.85, 0.15], 7), fur, top="#ffc088", low=low, sharp=85, patchy=0.05)
-    for s in (-1, 1):
-        m.add(drum((s * 0.52, 0.55, 3.35), 0.3, 0.75, 0, 4), fur, top=light)
-        m.add(tube([(s * 0.65, 0.6, 1.8), (s * 0.3, 1.5, 1.75)], [0.25, 0.2], 4), fur)
-    eyes(m, 0.47, 1.45, 2.95, 0.17)
-    m.add(ball((0, 1.72, 2.6), 0.13, 1), INK, tris=8)
-    m.add(smooth([(0, 1.2), (0.45, 1.55), (0.45, 1.95), (0, 2.0)], 6, (0, 1.75, 0)), NUT, top=NUT_TOP)
-    m.add(smooth([(0.55, 1.9), (0.4, 2.2), (0, 2.3)], 6, (0, 1.75, 0)), CUP, top=CUP_TOP)
-    m.tris = 203
-    m.shaded = 0.25
-
-
-def Songbird(m):
-    """Round and blue, with a yellow breast; its middle about 0"""
-    b = tube(curve([(0, -1.5, 0.1), (0, -0.7, 0), (0, 0.2, 0), (0, 0.9, 0.35), (0, 1.35, 0.4)], 6), [0.15, 0.7, 1.0, 1.0, 0.8, 0.25], 8)
-    skin = paint(b, "#56a8ee", top="#93d0ff", low="#ffd460", sharp=85, patchy=0.04)
-    skin.C = mix(skin.C, linear("#ffd65e"), np.clip(-b.normals()[:, 2] * 1.6 + 0.2, 0, 1))
-    m.add(skin)
-    for s in (-1, 1):
-        w = [(s * 0.6, 0.6, 0.3), (s * 1.9, 0.5, 0.7), (s * 2.9, -0.4, 0.8), (s * 1.6, -0.8, 0.5), (s * 0.6, -0.8, 0.3)]
-        m.add(sheet(w, [(0, 1, 3, 4), (1, 2, 3)], 0.1), "#3f8adc", top="#7fc0ff", patchy=0.03)
-    m.add(sheet([(0, -1.2, 0.15), (0.6, -2.6, 0.45), (0, -2.3, 0.3), (-0.6, -2.6, 0.45)], [(0, 1, 2), (0, 2, 3)], 0.1), "#3f8adc")
-    m.add(drum((0, 1.25, 0.4), 0.2, 0.6, 0, 4, turn=(-90, 0, 0)), "#ff9a3c", patchy=0)
-    eyes(m, 0.55, 0.95, 0.75, 0.16)
-    m.tris = 110
-    m.shaded = 0.2
-
-
-def Owl(m):
-    """Round, with a pale heart of a face; its eyes shine. 4.6 high on a stub of a branch"""
-    body = smooth([(0, 0), (1.2, 0.2), (1.8, 1.4), (1.75, 2.8), (1.6, 3.6), (1.1, 4.4), (0, 4.6)], 10)
-    skin = paint(body, "#c08a58", top="#e2b27c", low="#8f6040", sharp=85, patchy=0.1)
-    skin.C = mix(skin.C, linear("#fbe6c0"), np.clip(body.normals()[:, 1] * 2.2 - 0.9, 0, 1) * (body.V[:, 2] < 2.9))
-    m.add(skin)
-    for s in (-1, 1):
-        m.add(smooth([(1.02, -0.2), (0.95, 0.15), (0.0, 0.25)], 8, (s * 0.72, 1.38, 3.35), (-90, 0, -s * 16)), "#fff0d2", patchy=0)
-        m.glow(smooth([(0.56, 0), (0.45, 0.2), (0, 0.26)], 7, (s * 0.74, 1.6, 3.4), (-90, 0, -s * 16)), "#ffd84a")
-        m.add(smooth([(0.24, 0), (0, 0.12)], 5, (s * 0.72, 1.86, 3.4), (-90, 0, -s * 16)), INK, patchy=0)
-        m.add(drum((s * 1.0, 0.3, 4.0), 0.45, 1.3, 0, 4, turn=(0, s * 24, 0)), "#a87048", low="#8f6040")
-        wing = [(s * 1.55, 0.6, 3.0), (s * 2.1, -0.3, 2.6), (s * 1.9, -0.7, 0.7), (s * 1.6, 0.5, 1.2)]
-        m.add(sheet(wing, [(0, 1, 2, 3)], 0.25), "#a06a44", top="#c08a58")
-    m.add(drum((0, 1.7, 3.1), 0.24, 0.6, 0, 4, turn=(-120, 0, 0)), "#ff9f3c", patchy=0)
-    m.add(tube([(-3.0, 0.2, -0.5), (0, 0.1, -0.3), (3.4, 0, -0.1)], [0.35, 0.5, 0.3], 5), WOOD, top=WOOD_TOP, low=DUSK)
-    m.add(leaf(arc((3.2, 0, 0), 0.3, 1.8, 0.8, 0.8, 3), [0.1, 0.7, 0.05], 0.4, 0.1), SOFT[0], top=SOFT[1])
-    m.tris = 172
-    m.shaded = 0.25
-
-
-def Deer(m):
-    """A young stag as tall as a cottage, 9 to the tips; dots on its back and moss-green buds on its antlers"""
-    fur, light, low = "#d58a4c", "#f4bd7c", "#a8643a"
-    skin = fused([ball((0, -0.4, 4.0), (1.15, 2.3, 1.2), 2), ball((0, 1.0, 4.3), (1.0, 1.1, 1.15), 2), tube(curve([(0, 1.2, 4.6), (0, 1.9, 5.8), (0, 2.2, 6.9)], 5), [0.9, 0.75, 0.65, 0.6, 0.6], 8), ball((0, 2.5, 7.1), (0.78, 0.95, 0.75), 2), ball((0, 3.4, 6.8), (0.45, 0.65, 0.42), 2)], 0.2)
-    painted = paint(skin, fur, top=light, low=light, sharp=85, patchy=0.05)
-    painted.C = mix(painted.C, linear("#fff0d4"), np.clip(-skin.normals()[:, 2] * 1.6 - 0.3, 0, 1))
-    m.add(painted, tris=150)
-    for s in (-1, 1):
-        for y, lean in ((1.1, 0.15), (-1.8, -0.3)):
-            m.add(tube([(s * 0.62, y, 3.7), (s * 0.66, y + lean, 1.8), (s * 0.66, y, 0)], [0.48, 0.24, 0.27], 5), fur, low=DUSK)
-        m.add(leaf([(s * 0.5, 2.1, 7.5), (s * 1.2, 1.9, 7.8), (s * 1.8, 1.7, 7.7)], [0.15, 0.36, 0.03], 0.3, 0.12), fur, top=light)
-        m.add(tube([(s * 0.35, 2.1, 7.6), (s * 0.9, 1.6, 8.6), (s * 0.95, 1.8, 9.8)], [0.17, 0.14, 0.05], 4), "#f2dcb0")
-        m.add(tube([(s * 0.85, 1.65, 8.5), (s * 1.6, 1.9, 9.4)], [0.12, 0.05], 4), "#f2dcb0")
-        for k in range(3):
-            m.add(box((s * (0.62 - 0.05 * k), 0.3 - k * 0.85, 4.98 - 0.02 * k), (0.3, 0.34, 0.16), 0, (0, s * 32, 20)), "#fff4dc", patchy=0)
-    eyes(m, 0.62, 2.95, 7.3, 0.17)
-    m.add(ball((0, 4.0, 6.95), 0.18, 1), INK, tris=10)
-    m.add(ball((0, -2.7, 4.5), (0.35, 0.4, 0.55), 1), "#fff4dc", tris=20, sharp=85)
-    m.tris = 262
-    m.shaded = 0.25
-
-
-def SeedLight(m):
-    """A glowing seed that hangs under two wings of fluff; its middle about 0"""
-    for i in range(2):
-        for s in (-1, 1):
-            P = [(0, 0, 0.5), (s * 0.9, 0, 1.3), (s * 1.8, 0, 1.4)]
-            m.add(leaf(P, [0.08, 0.42, 0.05], 0.3, 0.06).moved((0, 0, 0), (0, 0, i * 90)), "#f2ffe6", top="#ffffff", patchy=0)
-    m.glow(smooth([(0, -0.9), (0.6, 0), (0, 0.7)], 6), "#b8ffbe")
-    m.tris = 48
-    m.shaded = 0
-
-
-def Fireflies(m):
-    """Four of them, 7 across"""
-    for i in range(4):
-        a, r = i * 2.4, 0.8 + i * 0.7
-        at = np.array((math.cos(a) * r, math.sin(a) * r, math.sin(i * 2.1) * 1.8))
-        m.add(sheet([at + (0, 0.2, 0.1), at + (0.6, 0, 0.5), at + (0, -0.1, 0.12), at + (-0.6, 0, 0.5)], [(0, 1, 2), (0, 2, 3)], 0.05), "#fffbe6", patchy=0)
-        m.glow(smooth([(0, -0.35), (0.32, 0), (0, 0.35)], 5, at), "#ffee7a")
-    m.tris = 60
-    m.shaded = 0
-
-
-def WingBlade(m):
-    """The wing of a great falling seed: 1 long along X, from the seed at -0.5"""
-    P = [(-0.5, 0, 0), (-0.2, 0.05, 0.02), (0.2, 0.08, 0.03), (0.5, 0, 0)]
-    m.add(leaf(P, [0.05, 0.15, 0.19, 0.03], 0.12, 0.03), "#ffeeb8", top="#fffbe8", low="#f8cc70", sharp=60, patchy=0)
-    m.tris = 24
-    m.shaded = 0

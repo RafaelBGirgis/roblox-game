@@ -9,7 +9,7 @@ and run 58 to 108 studs a second, so something worth seeing comes every 10 secon
 
 - `Config/RegionConfig`: regions, coast, peaks, rivers, roads. `Config/WorldConfig`: gather places, clouds, lake, mountain.
   `Config/DiscoveryConfig`: places to find, each with the region that builds it. Positions are on the ground; the land is flattened there.
-- `Shared/World/Land` (pure): `HeightAt(x, z)`, `StandAt(x, z)` (where feet go: the Terrain shows `HeightAt` up to 2 studs higher, see `WorldConfig.TerrainLift`; for what client code stands on the ground), `SlopeAt`, `GroundAt`, `RegionAt`, `RoadAt` (studs to a road's edge), `WaterAt`, `IsInside`.
+- `Shared/World/Land` (pure): `HeightAt(x, z)`, `StandAt(x, z)` (where feet go: the Terrain shows `HeightAt` up to 2 studs higher, see `WorldConfig.TerrainLift`; for what client code stands on the ground), `SlopeAt`, `GroundAt`, `RegionAt`, `RoadAt` (studs to a road's edge), `WaterAt`, `IsInside`, `WayAt` (see the end).
   `Shared/World/Weather` (pure): clouds, rain, cold, wind. Same numbers on server, clients and in tests.
 - `World/Ground` writes Terrain: what is near the meadow in Init, the rest over the first seconds.
 - `World/Field`: where things can stand: `At`, `Frame`, `IsFree`, `Scatter(region, dice, rules, place)`, `AlongRoads`, `Landmark`.
@@ -102,3 +102,20 @@ Shared builders for houses, fences, lamps and flags for all hamlets: `client/Ham
 `client/Moments/R` returns `{ Start = function(folder: Folder, play: (key: string, at: Vector3) -> ()), Step = function(folder: Folder, share: number, clock: number, golem: Vector3), Stop = function(folder: Folder)? }`.
 Only runs for players within 900 studs of the region's middle; `Step` each frame, share 0..1 of the moment, fades in and out by itself. At most 60 parts and 4 emitters, no collisions.
 Sounds only with keys of SoundConfig or LifeConfig.Sounds, through the `play` that Start is given.
+
+# What connects the areas
+
+- **Roads** (`RegionConfig.Roads`, `Areas/*`, and the lanes from `RealmConfig.Road` to each kingdom's gate) are graded into the finished
+  land by `Shared/World/Land` when it loads: at most `RoadSlope` steep between points that a pad holds fast, a little sunk, banked up in wet
+  hollows. Wet stretches up to `BridgeMost` get a bridge, wider ones a dam with bridges in it. An area only adds the line; where it needs its own
+  height it lays pads, and those win. A road joins another at the height that one has: put the start on it.
+- `Land.WayAt(x, z)`: the height wagons and people go at on a road, on bridges their deck. `HeightAt` is the river bed there.
+- `Land.Bridges`: both ends of each. `World/Bridges` builds them from `StoneSpan`, `TimberSpan` and `BridgeHead` (art/world/land.py), called by
+  `Outcrops.Build` for each region; the bridge of the Waking Meadow is its own.
+- **Ground**: `Land.GroundAt` gives the kind in broad strokes and the cover the Terrain shows; the materials and their colours are `Ground.Looks` in
+  `World/Ground`, which `tests/preview/world_view.luau` reads too. Edges are strewn voxel by voxel, so that no border is a line. Roads are
+  worn earth, chalk in Giants' Rest, pale dust in the Red Steps. Frost begins before the Frostcrown's village, snow in it.
+- **Mood**: `Config/MoodConfig` has the air and a breath of colour for each area, `Shared/World/Mood` mixes them by place, `MoodController` shows
+  it softly. It only writes the Atmosphere and an effect of its own (`AreaMood`); time of day stays the server's. Neutral on Battle Isle and in
+  the mine, off inside a golem. `tests/mood_test.luau` keeps it bright and without jumps.
+- **Battle Isle**: `World/Isle`. What is solid are plain parts (floor, kerb, mounds, `Cover`); models lie over them and may change freely.

@@ -1,17 +1,32 @@
-"""Giants' Rest: golems who lay down a thousand years ago, in pieces that Places/RestGiants puts together, and what lies about them."""
+"""Giants' Rest: the giants who lay down together, their rune stones, and the yard where people still hew such stones.
+
+The sleeper is one figure in pieces (SleeperBody, SleeperHead, SleeperHands, SleeperRunes): on his back like a figure on a tomb, his crown at x = 0, his feet at
+x = 285, 96 wide, his face and his front to +Y. World/Places/RestSleepers puts him down four times.
+"""
 # set: WorldRest
+import math
+
+import numpy as np
+from mathutils.bvhtree import BVHTree
 from model import *
 
-ROUGH = "Head Chest Hips Forearm Knee Hand HandLeft Foot Ribs Face Menhir RuneStone RuneRing Slab Kerb Palm Finger Singer Conductor Cairn".split()  # rough stone in the game (Plaster), the rest is smooth
+ROUGH = "SleeperBody SleeperHead SleeperHands Menhir1 Menhir2 Menhir3 RingFloor RuneStone Palm Slab Kerb Basin Block Altar".split()  # rough stone in the game (Plaster), the rest is smooth
 
-CHALK, CHALK_TOP, CHALK_LOW = "#e2dcca", "#f6f1e2", "#b9b19c"
+STONE, STONE_TOP, STONE_LOW = "#b3a78f", "#d2c6ac", "#857a66"
+CHALK, CHALK_TOP, CHALK_LOW = "#d3c9b2", "#e2dac6", "#b0a58e"
+TURF, TURF_TOP, TURF_LOW = "#6f9444", "#94b058", "#4d6f38"
+TIMBER, TIMBER_LOW = "#6f5540", "#46352a"
 STRAW, STRAW_LOW = "#dcb765", "#a07c3e"
-WAX, FLAME = "#fbf3dc", "#ffd98a"
-CLAY, CLAY_LOW = "#d9875c", "#a55c3c"
 WHITE = "#ffffff"
 
 
-def fitted(m, parts, voxel, size, each=22, core=90, deep=0.16, gap=0.05, bulge=0.05, seed=0, mossy=0.62, colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, joint=MOSS_LOW):
+def borrowed(maker):
+    """A piece that only art/world/marks.py uses: it is not a model of this set"""
+    maker.__module__ = "marks"
+    return maker
+
+
+def fitted(m, parts, voxel, size, each=22, core=90, deep=0.16, gap=0.05, bulge=0.05, seed=0, mossy=0.62, colour=ROCK, top=ROCK_TOP, low=ROCK_LOW, joint=MOSS_LOW, moss=None, under=None):
     """Shapes grown together and laid out in boulders that fit, like the golem's chest: every stone is a cushion of about `each`
     triangles with its rim sunk in, and moss lies between them. Returns the whole skin."""
     skin = fused(parts, voxel, 2) if len(parts) > 1 else fine(parts[0], voxel)
@@ -59,10 +74,10 @@ def fitted(m, parts, voxel, size, each=22, core=90, deep=0.16, gap=0.05, bulge=0
         patch.V = patch.V + patch.normals() * (rng.uniform(-1, 1) * bulge * size - deep * size * rim)[:, None]
         patches.append(patch)
         sunk.append(rim)
-    under = skin.copy()
-    under.V = skin.V - skin.normals() * deep * size * 0.8
-    m.add(under, joint, tris=core, top=MOSS, sharp=80)
-    whole = paint(merged(*patches), colour, top=top, low=low, moss=MOSS_TOP, joint=np.concatenate(sunk) ** 1.5 * 0.55, mossy=mossy, sharp=48, seed=seed)
+    below = skin.copy()
+    below.V = skin.V - skin.normals() * deep * size * 0.8
+    m.add(below, joint, tris=core, top=under or MOSS, sharp=80)
+    whole = paint(merged(*patches), colour, top=top, low=low, moss=moss or MOSS_TOP, joint=np.concatenate(sunk) ** 1.5 * 0.55, mossy=mossy, sharp=48, seed=seed)
     mean, at = len(whole.V) / len(patches), 0
     for patch in patches:
         n = len(patch.V)
@@ -94,16 +109,6 @@ def reach(skin, a, b, axis, r):
     return skin.V[near, axis].max() if near.any() else 0.0
 
 
-def drawn(m, skin, points, r, axis=1, colour=CRACK):
-    """A dark line carved into the skin: closed eyes, a mouth. points: the two coordinates that are not `axis`"""
-    P = []
-    for a, b in points:
-        p = [a, b]
-        p.insert(axis, reach(skin, a, b, axis, r * 2.5) - r * 0.45)
-        P.append(p)
-    m.add(tube(curve(P, 9), [r * 0.5] + [r] * 7 + [r * 0.5], 5), colour, patchy=0, sharp=80)
-
-
 def cushion(m, at, r, seed=0, tris=60, lumps=0):
     """A soft dome of moss"""
     dome = rough_(ball(r=1, detail=3), 0.6, 0.3, seed)
@@ -111,14 +116,19 @@ def cushion(m, at, r, seed=0, tris=60, lumps=0):
     m.add(dome.moved(at, size=r), MOSS, tris=tris, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
 
 
-def candle(m, at, tall, r=0.45):
-    m.add(drum(at, r, tall, r * 0.85, sides=6), WAX, low="#b9ab8c", sharp=80)
-    m.glow(lathe([(0, 0), (r * 0.75, r * 0.7), (0, r * 2.4)], (at[0], at[1], at[2] + tall), 5), FLAME)
+def ladder(m, at, tall, lean):
+    for x in (-0.55, 0.55):
+        m.add(box((x, 0, tall / 2), (0.2, 0.2, tall), 0.04), "#9b7a4d", low="#5f4427", sharp=30)
+    for i in range(int(tall / 1.1)):
+        m.add(box((0, 0, 0.8 + i * 1.1), (1.1, 0.16, 0.16), 0), "#a88656", sharp=30)
+    for part in m.parts[-(2 + int(tall / 1.1)) :]:
+        part.V = part.V @ rotation(-lean, 0, 0).T + np.asarray(at, float)
 
 
-# ---- the sleepers, 20 studs to one body unit. Every piece has its middle where the pose has its joint.
+# ---- pieces of the stone hand and the face in the lake (marks.py)
 
 
+@borrowed
 def Head(m):
     """Asleep: heavy brow, closed eyes, a quiet smile. 0,0,0 is the middle of the head, the face looks to the front"""
     fitted(m, [rock((0, -2, 1), (29, 25, 28), 1, cuts=20), rock((0, -1, 10), (31, 28, 11), 2), rock((0, -1, -15), (17, 16, 10), 6)], 1.0, 11, each=20, core=70, seed=3)
@@ -144,50 +154,7 @@ def Head(m):
     m.tris = 1130
 
 
-def Chest(m):
-    """Chest and shoulders as a mound; 0,0,0 is the middle of the ribs, shoulders at 1.42 units to the sides"""
-    parts = [
-        rock((0, 0, 2), (52, 33, 31), 1, cuts=22),
-        rock((0, -9, 4), (42, 18, 26), 2),  # back
-        rock((0, 1, 17.5), (21, 19, 12), 3),  # neck
-        rock((0, 0, -14), (38, 28, 22), 4),  # belly
-        rock((0, 2, -27), (36, 26, 16), 5),
-    ]
-    for s in (-1, 1):
-        parts.append(rock((s * 28.4, 0, 8.4), (27, 27, 26), 6 + s, cuts=18))  # shoulder
-        parts.append(rock((s * 14, -1, 15), (22, 23, 11), 8 + s))
-        parts.append(rock((s * 12.6, 14.5, 4.4), (23, 7.5, 19), 10 + s, detail=2).moved(turn=(0, 0, -s * 5)))  # breast plate
-    fitted(m, parts, 1.6, 15.5, each=22, core=150, seed=5, mossy=0.6)
-    cushion(m, (-27, -1, 19.4), (12, 12, 2.6), 3, tris=60)
-    cushion(m, (25, -5, 19.4), (9, 10, 2.4), 5, tris=50)
-    m.tris = 960
-
-
-def Hips(m):
-    """What he sits on; 0,0,0 is between the hips"""
-    parts = [rock((0, 0, -1), (42, 28, 21), 1), rock((0, 1, 8), (37, 28, 14), 2)]
-    for s in (-1, 1):
-        parts.append(rock((s * 12.6, 3, -3), (20, 22, 19), 3 + s))
-    fitted(m, parts, 1.4, 14.5, each=20, core=60, seed=2, mossy=0.7)
-    m.tris = 400
-
-
-def Forearm(m):
-    """One length of arm or leg: from 0,0,0 up to 0,0,28 and 16 thick. Stretched to fit between two joints."""
-    parts = [rock((0, 0, 4.5), (17.5, 17, 14), 1), rock((0.6, -0.4, 14), (15, 15.5, 14), 2), rock((-0.3, 0.3, 23.5), (17.5, 17, 14), 3)]
-    # Nobody knows which side of it will be up: the moss sits in the joints
-    fitted(m, parts, 1.0, 10.5, each=17, core=36, seed=4, mossy=2, low=ROCK, deep=0.14)
-    m.shaded = 0.3
-    m.tris = 250
-
-
-def Knee(m):
-    """A knee, an elbow or a shoulder that looks out of the grass with moss on it; 23 thick, 0,0,0 is its middle"""
-    fitted(m, [rock((0, 0, 0), (23, 23, 22), 5, cuts=18), rock((3, 2, -5), (17, 17, 12), 6)], 1.1, 13, each=17, core=24, seed=6, mossy=0.7)
-    cushion(m, (-1, 0, 9.8), (8.5, 8, 2.0), 2, tris=36)
-    m.tris = 200
-
-
+@borrowed
 def Hand(m):
     """An open right hand, palm up, fingers to the front and a little curled; 0,0,0 is the wrist"""
     fitted(m, [rock((0, 9, 0), (24, 20, 10), 1, cuts=18), rock((0, -3, 0.5), (16, 11, 11), 4), rock((8.5, 6, 2.2), (9, 13, 8), 3)], 0.8, 9.2, each=18, core=40, seed=7, mossy=0.93)
@@ -201,220 +168,7 @@ def Hand(m):
     m.tris = 390  # two of them have to fit into the set
 
 
-def HandLeft(m):
-    """The same hand with its thumb on the other side"""
-    Hand(m)
-    m.parts = [part.moved(size=(-1, 1, 1)) for part in m.parts]
-
-
-def Foot(m):
-    """A foot flat on the ground, three toes to the front; 0,0,0 is the ankle, the sole lies 7.6 below"""
-    fitted(m, [rock((0, 4, -2.2), (22, 27, 11), 1, cuts=18), rock((0, -2, 3), (17, 17, 14), 2)], 1.0, 11, each=17, core=30, seed=9, mossy=0.72)
-    for i, x in enumerate((-7.4, 0, 7.4)):
-        lump(m, (x, 18.6 - abs(x) * 0.25, -3.4), (8.2, 12, 8.6), 4 + i, 34, mossy=0.9)
-    m.tris = 330
-
-
-def Ribs(m):
-    """One pair of the Eldest's ribs with its piece of spine: 96 high, 92 wide inside, the spine runs to front and back"""
-    high, wide = 96, 46
-    for s in (-1, 1):
-        way = [(s * wide * 0.98, 0, -8), (s * wide * 1.1, 0, high * 0.36), (s * wide * 0.94, 0, high * 0.7), (s * wide * 0.52, 0, high * 0.93), (0, 0, high)]
-        P = curve(way, 9)
-        for k in range(8):  # stone upon stone, thinner towards the ridge
-            a, b = P[k], P[k + 1]
-            d = b - a
-            tilt = math.degrees(math.atan2(d[0], d[2]))
-            thick = 15 - k * 0.6
-            stone = rock((0, 0, 0), (thick, thick, np.linalg.norm(d) * 1.42), k + 10 * (s + 1), cuts=14, rough=0.03).moved((a + b) / 2, (0, tilt, 0))
-            m.add(stone, ROCK_TOP if k % 3 == 1 else ROCK, tris=36, top=ROCK_TOP, low=ROCK_LOW if k < 2 else None, moss=MOSS_TOP, mossy=0.66, sharp=48, seed=k)
-        cushion(m, (s * wide * 1.0, 0, 0), (13, 12, 5), 3 + s, tris=40)
-    for k, y in enumerate((-17, 0, 17)):  # the bones of his back
-        lump(m, (0.6 * (-1) ** k, y, high + (1.6 if k == 1 else 0)), (17 if k == 1 else 14, 18, 16), k + 2, 60, mossy=0.6)
-        m.add(tube([(0, y - 9, high - 1), (0, y + 9, high - 1)], 4, 6), MOSS_LOW, sharp=80)
-    for x, y, long in ((1.5, -15, 15), (-2, 4, 21), (2.5, 17, 11)):  # moss hangs from it, high over everybody's head
-        strand = tube(curve([(x, y, high - 5), (x * 1.3, y + 0.6, high - 5 - long * 0.6), (x * 0.8, y - 0.4, high - 5 - long)], 4), [1.5, 1.8, 1.5, 0.4], 5)
-        m.add(strand, MOSS, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
-    m.shaded = 0.35
-    m.tris = 760
-
-
-def Face(m):
-    """The Eldest's face in the grass, 66 wide and 84 long, the chin towards the back, low enough to walk up on"""
-    fitted(m, [rock((0, 4, -9), (66, 84, 31), 1, cuts=24)], 2.0, 23, each=20, core=80, deep=0.1, seed=8, mossy=2)
-    base = rock((0, 2, -7.4), (50, 68, 30), 1, cuts=24)
-    m.add(base, ROCK, tris=90, top=ROCK_TOP, sharp=60)
-    lump(m, (0, 4, 9), (13, 30, 13), 3, 60, (-9, 0, 0), mossy=2)  # nose
-    m.add(ball((0, -9.5, 8.6), (9, 6, 5), 2), ROCK, tris=60, top=ROCK_TOP, low=ROCK_LOW, sharp=80)
-    lump(m, (0, -31, 3), (40, 16, 12), 4, 60, mossy=0.95)  # chin
-    for s in (-1, 1):
-        lump(m, (s * 17.5, 22, 7.4), (33, 14, 9.5), 2 + s, 60, (-5, 0, -s * 7), mossy=0.95)  # brow
-        m.add(ball((s * 18, 8.6, 5.2), (11, 7.4, 5.4), 3), ROCK_TOP, tris=70, low=ROCK, patchy=0.05, sharp=88)  # lid
-        a = np.radians(np.linspace(196, 344, 9))
-        P = np.stack([s * 18 + 11.2 * np.cos(a), 9.4 + 7.4 * np.sin(a), np.full(9, 7.2)], -1)
-        m.add(tube(P, [0.6, 1.1, 1.4, 1.5, 1.5, 1.5, 1.4, 1.1, 0.6], 4), CRACK, tris=48, patchy=0, sharp=88)
-        lump(m, (s * 22, -12, 3.4), (20, 22, 10), 6 + s, 50, mossy=2)  # cheek
-    lips = lump(m, (0, -18.5, 3), (31, 14, 10), 12, 44, mossy=2)
-    P = curve([(x, y, reach(lips, x, y, 2, 1.5) + 0.3) for x, y in ((-12, -15), (-7, -17.4), (0, -18.4), (7, -17.4), (12, -15))], 8)
-    m.add(tube(P, [0.8, 1.3, 1.5, 1.6, 1.6, 1.5, 1.3, 0.8], 4), CRACK, patchy=0, sharp=88)
-    # moss for hair and for a beard
-    for at, r, seed in (((-20, 36, 4.6), (16, 11, 4.6), 1), ((6, 40, 5), (17, 10, 5), 2), ((27, 31, 4), (10, 10, 4.4), 3), ((-6, -39, 2), (17, 7, 4), 4)):
-        cushion(m, at, r, seed, tris=46)
-    m.tris = 980
-
-
-# ---- stones
-
-
-def Menhir(m):
-    """A standing stone 18 tall, deep in the ground, a little crooked, with moss on its head"""
-    body = [rock((0, 0, 5), (7.0, 4.4, 20), 2, cuts=14), rock((0.4, 0, 13.5), (5.6, 3.8, 10), 5), rock((0, 0, -1), (8, 5.2, 6), 8)]
-    fitted(m, [bent(fused(body, 0.5, 2), 1.1, 18)], 0.55, 5.6, each=15, core=30, seed=3, mossy=0.7, deep=0.11)
-    cushion(m, (1.1, 0, 18.0), (2.5, 1.7, 0.7), 3, tris=30)
-    m.tris = 230
-
-
-def RuneStone(m):
-    """A broad standing stone 20 tall and 11 wide on a round of paving, looking to the front; the rune is set into it 11 up"""
-    fitted(m, [rock((0, 0, 8.4), (12.4, 6.2, 23), 4, cuts=20)], 0.7, 7.4, each=17, core=40, seed=12, mossy=0.62, deep=0.1)
-    plate = lathe([(0, 1.4), (4.6, 1.4), (4.9, 2.6), (4.2, 3.0), (0, 3.0)], sides=14, turn=(-90, 0, 0)).moved((0, 0, 11))
-    m.add(plate, ROCK_TOP, low=ROCK, sharp=40)
-    for i in range(7):
-        a = i * math.tau / 7 + 0.2
-        lump(m, (7.2 * math.cos(a), 6.2 * math.sin(a), -0.3), (6.4, 6, 2.2), i + 40, 14, (0, 0, math.degrees(a)), mossy=0.97)
-    cushion(m, (0.2, 0, 19.2), (4.6, 2.4, 0.9), 3, tris=40)
-    m.tris = 340
-
-
-def RuneRing(m):
-    """The ring of a rune, 7.2 wide, flat to the front, white: the game gives it its colour"""
-    a = np.radians(np.linspace(0, 360, 13))
-    ring = tube(np.stack([3.2 * np.cos(a), np.zeros(13), 3.2 * np.sin(a)], -1), 0.4, 3, close=False)
-    m.add(ring, WHITE, patchy=0, sharp=40)
-    m.shaded = 0
-    m.tris = 130
-
-
-def RuneSign(m):
-    """What stands in the ring: a sleeping eye over a stem, 5 high, white"""
-    a = np.radians(np.linspace(200, 340, 6))
-    m.add(tube(np.stack([1.9 * np.cos(a), np.zeros(6), 1.6 + 1.7 * np.sin(a)], -1), 0.34, 3), WHITE, patchy=0, sharp=40)
-    m.add(tube([(0, 0, 2.3), (0, 0, -2.4)], 0.36, 3), WHITE, patchy=0, sharp=40)
-    m.add(tube([(-1.1, 0, -1.5), (0, 0, -0.5), (1.1, 0, -1.5)], 0.32, 3), WHITE, patchy=0, sharp=40)
-    m.shaded = 0
-    m.tris = 90
-
-
-def Slab(m):
-    """A flat stone 10 wide, 10 long and 2 thick; 0,0,0 is its middle"""
-    m.add(rock((0, 0, 0), (10, 10, 2.2), 15, cuts=12, rough=0.02), ROCK, tris=70, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, mossy=0.985, sharp=40)
-    m.tris = 70
-
-
-def Gem(m):
-    """A round smooth stone 2 thick, white; 0,0,0 is its middle"""
-    m.add(rock((0, 0, 0), (2, 2, 1.9), 3, cuts=10, rough=0.02), WHITE, tris=64, low="#d8d2c4", patchy=0.04, sharp=60)
-    m.shaded = 0.15
-    m.tris = 64
-
-
-def Soil(m):
-    """Loose earth, 28 wide and a little higher in the middle, white"""
-    bed = rough_(ball(r=1, detail=3), 0.3, 0.1, 5)
-    bed.V[:, 2] = np.maximum(bed.V[:, 2], -0.3)
-    m.add(bed.moved(size=(14, 14, 1.5)), WHITE, tris=110, low="#cfc6b8", patchy=0.2, sharp=70)
-    m.shaded = 0.1
-    m.tris = 110
-
-
-def Kerb(m):
-    """A ring of ten stones, 27 wide inside"""
-    for i in range(10):
-        a = i * math.tau / 10 + 0.06 * math.sin(i * 2.3)
-        lump(m, (15.6 * math.cos(a), 15.6 * math.sin(a), 0.9 + 0.3 * math.sin(i * 1.7)), (4.2, 9.6, 4.4 + math.sin(i * 2.9)), i + 60, 22, (0, 4 * math.sin(i), math.degrees(a)), mossy=0.9)
-    m.tris = 190
-
-
-def Palm(m):
-    """The sleeper's hand of the gatherer, without its fingertips: palm up, 20 wide, fingers to the front, 0,0,0 on the ground under it"""
-    fitted(m, [rock((0, 0, 0.8), (21, 23, 6), 1, cuts=18), rock((0, -14, 0.2), (15, 14, 6), 2)], 0.8, 9.5, each=18, core=30, seed=5, mossy=2)
-    for i in range(4):
-        long = 9 if i in (0, 3) else 11
-        lump(m, ((i - 1.5) * 5.2, 9.6 + long / 2, 2.0), (4.9, long + 1.5, 4.6), i + 30, 26, (17, 0, 0), mossy=2)
-    lump(m, (12.6, 1.5, 2.2), (5.2, 11, 5), 36, 28, (12, 0, -34), mossy=2)
-    m.tris = 300
-
-
-def Finger(m):
-    """A fingertip 7.5 long to the front; 0,0,0 is its middle"""
-    lump(m, (0, 0, 0), (4.5, 8.6, 4), 38, 40, mossy=2)
-    m.tris = 40
-
-
-def Singer(m):
-    """One of the singing stones, 15 tall and 6 wide: eyes shut, mouth wide open to the front; the band of its note glows"""
-    skin = fine(bent(rock((0, 0, 6.5), (6.8, 4.8, 17.5), 21, cuts=16), 0.5, 15), 0.4)
-    m.add(skin, ROCK, tris=130, top=ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, mossy=0.7, sharp=48)
-    at = lambda x, z: reach(skin, x, z, 1, 0.6)
-    m.add(ball((0, at(0, 7.6) - 0.1, 7.6), (1.35, 0.4, 1.7), 2), CRACK, tris=44, patchy=0, sharp=88)
-    m.add(ball((0, at(0, 6.8) + 0.12, 6.7), (0.8, 0.3, 0.6), 1), "#e2877a", tris=24, patchy=0, sharp=88)
-    for s in (-1, 1):
-        P = [(s * 0.7, at(s * 0.7, 10.6), 10.6), (s * 1.4, at(s * 1.4, 11.2), 11.2), (s * 2.1, at(s * 2.1, 10.6), 10.6)]
-        m.add(tube(P, 0.24, 4), CRACK, patchy=0, sharp=88)
-    lump(m, (0, at(0, 9.6), 9.7), (1.2, 1.2, 1.7), 5, 18, mossy=2)
-    cushion(m, (0.5, 0, 14.9), (2.4, 1.8, 0.8), 3, tris=36)
-    a = np.radians(np.linspace(0, 360, 13))
-    m.glow(tube(np.stack([3.45 * np.cos(a), 2.5 * np.sin(a), 2.2 + 0.1 * np.sin(a * 3)], -1), 0.28, 3, close=False), WHITE)
-    m.tris = 230
-
-
-def Conductor(m):
-    """A small stone, 7 tall, with both arms up and a baton, on a flat stone"""
-    lump(m, (0, 0, 0.3), (6.6, 6.4, 1.8), 50, 26, mossy=0.97)
-    lump(m, (0, 0, 3.7), (3.0, 2.6, 5.8), 51, 40, mossy=0.75)
-    for s in (-1, 1):
-        m.add(tube(curve([(s * 1.1, 0, 4.2), (s * 2.6, 0.5, 4.8), (s * 3.5, 1.1, 6.9)], 4), [0.45, 0.42, 0.4, 0.46], 5), ROCK, top=ROCK_TOP, sharp=60)
-        m.add(box((s * 0.6, 1.25, 4.9), (0.35, 0.2, 0.7), 0), CRACK, patchy=0)
-    m.add(tube([(3.5, 1.1, 6.9), (4.8, 2.4, 9.2)], [0.16, 0.08], 4), BARK, patchy=0)
-    cushion(m, (0, 0, 6.5), (1.3, 1.2, 0.6), 2, tris=20)
-    m.tris = 150
-
-
-def Cairn(m):
-    """Flat stones on each other, 9 wide, and a candle that somebody still lights"""
-    z = -0.6
-    for i, (wide, tall) in enumerate(((9, 3.1), (7.2, 2.7), (5.3, 3.0), (3.4, 2.4))):
-        colour = (ROCK, CHALK, ROCK_TOP, CHALK)[i]
-        slab = rock((0.3 * math.sin(i * 2.1), 0.3 * math.cos(i * 1.7), z + tall / 2), (wide, wide * 0.82, tall * 1.12), i + 3, cuts=12, detail=3).moved(turn=(3 * math.sin(i), 4 * math.cos(i * 2), i * 50))
-        m.add(slab, colour, tris=30, top=ROCK_TOP if i % 2 == 0 else CHALK_TOP, low=ROCK_LOW, moss=MOSS_TOP, mossy=0.8, sharp=50, seed=i)
-        z += tall * 0.93
-    cushion(m, (0.2, 0.2, z + 0.1), (1.4, 1.2, 0.5), 2, tris=24, lumps=4)
-    candle(m, (7.0, -4.2, -0.2), 1.9, 0.5)
-    m.tris = 190
-
-
-def Chalk(m):
-    """Smooth pale boulders that lie together like sheep; the biggest is 16 wide"""
-    spots = (((0, 0, 2.2), (16, 13.5, 11), 1), ((12.5, 5, 0.8), (9.5, 8.5, 6.6), 2), ((-6, 11.5, 0.6), (8, 7, 5.6), 3), ((-12.5, -5.5, 0.2), (6, 5.4, 4.2), 4))
-    for at, size, seed in spots:
-        stone = rock(at, size, seed + 20, cuts=9, rough=0.03)
-        m.add(stone, CHALK, tris=48, top=CHALK_TOP, low=CHALK_LOW, moss=MOSS_TOP, mossy=0.9, sharp=70, seed=seed)
-    cushion(m, (-1.5, 1, 7.6), (4.2, 3.4, 1.0), 5, tris=30, lumps=5)
-    m.tris = 220
-
-
-# ---- what grows, nests and is brought
-
-
-def MossBank(m):
-    """Where the land has come up round a sleeper: a soft bank of moss, 40 wide and 7 high"""
-    bank = rough_(ball(r=1, detail=3), 0.8, 0.22, 3).moved((0, 0, 0.6), size=(20, 17, 6.6))
-    bank.V[:, 2] = np.maximum(bank.V[:, 2], -1.5)
-    m.add(bank, MOSS, tris=110, top=MOSS_TOP, low=MOSS_LOW, sharp=88)
-    m.shaded = 0.35
-    m.tris = 110
-
-
+@borrowed
 def Nest(m):
     """A nest of straw, 5 wide, a white bird asleep in it and two eggs beside her"""
     ring = lathe([(0, 0), (2.1, 0), (2.7, 0.9), (2.4, 1.8), (1.7, 1.5), (1.3, 0.9), (0, 0.8)], sides=9)
@@ -428,57 +182,365 @@ def Nest(m):
     m.tris = 200
 
 
-def ladder(m, at, tall, lean):
-    for x in (-0.55, 0.55):
-        m.add(box((x, 0, tall / 2), (0.2, 0.2, tall), 0.04), "#9b7a4d", low="#5f4427", sharp=30)
-    for i in range(int(tall / 1.1)):
-        m.add(box((0, 0, 0.8 + i * 1.1), (1.1, 0.16, 0.16), 0), "#a88656", sharp=30)
-    for part in m.parts[-(2 + int(tall / 1.1)) :]:
-        part.V = part.V @ rotation(-lean, 0, 0).T + np.asarray(at, float)
+# ---- the sleeper
 
 
-def Offering(m):
-    """What the tiny people bring a sleeper: a flat stone 7 wide, candles, a bowl of berries, a ladder far too short"""
-    m.add(rock((0, 0, 0.3), (7, 4.6, 1.0), 4, cuts=10, detail=2), ROCK_TOP, low=ROCK_LOW, moss=MOSS_TOP, mossy=0.93, sharp=45)
-    candle(m, (-2.2, -0.2, 0.7), 1.3)
-    candle(m, (2.2, 0.9, 0.7), 2.2)
-    m.add(lathe([(0, 0.7), (0.8, 0.7), (1.15, 1.25), (0.9, 1.2), (0, 1.0)], sides=8), CLAY, low=CLAY_LOW, sharp=60)
-    for i in range(4):
-        m.add(ball((0.4 * math.cos(i * 1.7), 0.4 * math.sin(i * 1.7), 1.25 + 0.12 * (i % 2)), 0.34, 1), "#b8475a", patchy=0, sharp=88)
-    ladder(m, (4.6, 0, 0), 6.8, 22)
-    m.tris = 190
+def hewn(m, at, size, turn=(0, 0, 0), seed=0, tris=26, colour=STONE, top=STONE_TOP, low=STONE_LOW, mossy=2, slim=0.0):
+    """A block that somebody cut: flat faces, broken edges, thinner towards +Y by `slim`. `at` is its middle"""
+    rng = np.random.default_rng(seed)
+    b = fine(box((0, 0, 0), (1, 1, 1), 0.12), 0.09)
+    for _ in range(5):
+        n = rng.normal(size=3)
+        n /= np.linalg.norm(n)
+        b.V -= np.maximum(b.V @ n - rng.uniform(0.5, 0.62), 0)[:, None] * n
+    b.V[:, (0, 2)] *= (1 - slim * (b.V[:, 1] + 0.5))[:, None]
+    b = b.moved(at, turn, 1) if np.isscalar(size) else Mesh(b.V * np.asarray(size, float), b.T).moved(at, turn)
+    m.add(b, colour, tris=tris, top=top, low=low, moss=TURF, mossy=mossy, sharp=32, seed=seed, patchy=0.25)
+    return b
 
 
-def Bowl(m):
-    """A bowl of clay for a golem's hand, 1.5 wide; 0,0,0 is its middle"""
-    m.add(lathe([(0, -0.3), (0.4, -0.3), (0.72, 0.1), (0.78, 0.55), (0.66, 0.55), (0.6, 0.2), (0, 0.1)], sides=9), CLAY, low=CLAY_LOW, sharp=60)
+def upright_face():
+    """His face before he lies: up is +Z, the face looks to +Y; 62 high"""
+    s = [
+        ball((0, -3, 9), (22, 23, 23), 3),
+        ball((0, 3, -4), (18.5, 18, 21), 3),
+        ball((0, 9, -17), (13.5, 11.5, 9.5), 3),  # jaw
+        tube([(0, 18.6, 9), (0, 24.4, 1), (0, 28.6, -5.2), (0, 23, -7.4)], [3.0, 3.4, 4.6, 3.2], 8),  # nose
+        ball((0, 18.4, -13.2), (7.4, 3.8, 1.9), 2),
+        ball((0, 18.0, -16.8), (6.2, 4.0, 2.1), 2),
+    ]
+    for k in (-1, 1):
+        s += [
+            tube([(0, 19.9, 10.4), (k * 7, 21.8, 12.0), (k * 14, 17.2, 11.2), (k * 18.6, 8.5, 7.5)], [3.9, 4.7, 4.2, 2.8], 8),  # brow
+            ball((k * 12.4, 12.2, -3.6), (6.4, 7.0, 6), 2),  # cheek
+            ball((k * 4.2, 22.4, -5.4), (2.9, 3.2, 2.4), 2),
+            ball((k * 21.4, -3, 1), (3.0, 5.4, 8), 2),  # ear
+        ]
+    return s
+
+
+def lying(mesh, roll=58, at=(33, 0, 41), nod=8):
+    """The head from upright to his place on the pillow: crown to -X, face up and a little to the +Y side"""
+    R = rotation(-roll, 0, 0) @ rotation(0, nod, 0) @ np.array(((0, 0, -1), (-1, 0, 0), (0, 1, 0)), float)
+    out = mesh.copy()
+    out.V = mesh.V @ R.T + np.asarray(at, float)
+    return out
+
+
+def face_skin():
+    skin = fused(upright_face(), 0.85, 2)
+    V = skin.V
+    for k in (-1, 1):  # sockets under the brow
+        d = np.linalg.norm((V - (k * 8.4, 19.5, 4.4)) / (6.8, 6, 4.8), axis=1)
+        V[:, 1] -= 5.0 * np.clip(1 - d, 0, 1) ** 0.7 * (V[:, 1] > 5)
+    back = np.clip((9 - V[:, 1]) / 12, 0, 1)  # the skull is laid in stones, the face is one
+    laid, joint = stones(skin, 16, 0.1, 0.05, 4)
+    skin.V = V + (laid.V - V) * back[:, None]
+    return skin, joint * back
+
+
+def SleeperHead(m):
+    skin, dark = face_skin()
+    V = skin.V
+    for at, r, much in (((8.4, 18, 5.2), (8, 9, 5), 0.8), ((-8.4, 18, 5.2), (8, 9, 5), 0.8), ((0, 21, -10), (5.5, 7, 2.6), 0.6), ((0, 19, -15), (9.5, 7, 1.9), 0.8), ((13, 14, -12), (5, 8, 7), 0.35), ((-13, 14, -12), (5, 8, 7), 0.35)):
+        dark = np.maximum(dark, much * np.clip(1.5 * (1 - np.linalg.norm((V - at) / r, axis=1)), 0, 1))
+    m.add(skin, STONE, top=STONE_TOP, low=STONE, joint=dark, patchy=0.25, sharp=50, seed=3, tris=920)
+    for k in (-1, 1):
+        lid = ball((k * 8.4, 14.0, 4.0), (6.2, 4.4, 3.6), 3)
+        m.add(lid, STONE_TOP, low=STONE, tris=60, sharp=88, patchy=0.04)
+        a = np.radians(np.linspace(196, 344, 6))
+        seam = np.stack([k * 8.4 + 6.0 * np.cos(a), 17.8 - 3.4 * np.cos(a) ** 2, 3.4 + 2.0 * np.sin(a)], -1)
+        m.add(tube(seam, [0.3, 1.0, 1.2, 1.2, 1.0, 0.3], 3), CRACK, patchy=0, sharp=88)
+    m.add(tube([(-7.2, 18.3, -15.4), (0, 21.8, -15.1), (7.2, 18.3, -15.4)], [0.4, 1.2, 0.4], 3), CRACK, patchy=0, sharp=88)
+    for i, x in enumerate(np.linspace(-13.5, 13.5, 7)):  # a beard of long stone locks
+        far = 1 - abs(x) / 17
+        drop, y = 17 + 19 * far + (i % 2) * 3, 9 + 9.5 * far
+        lock = tube(curve([(x, y - 3, -13 - 6 * far), (x * 0.95, y + 2.6, -21 - 4 * far), (x * 0.7, y + 1.5, -21 - drop * 0.55), (x * 0.42 + (-1) ** i, y - 2, -20 - drop)], 5), [2.4, 4.4, 4.5, 3.4, 0.6], 5)
+        m.add(lock, STONE, top=STONE_TOP, low=STONE_LOW, sharp=40, seed=i, patchy=0.15)
+    m.parts = [lying(p) for p in m.parts]
+    m.tris = 1480
+
+
+# strokes on a field of 4 by 6
+STROKES = (
+    (((0, -3), (0, 3)), ((0, 3), (1.7, 1.4)), ((0, 1), (1.7, -0.6)), ((0, -3), (-1.5, -1.6))),
+    (((0, -3), (0, 3)), ((-1.8, 2.6), (0, 0.8)), ((1.8, 2.6), (0, 0.8)), ((-1.3, -1.9), (1.3, -0.7))),
+    (((0, -3), (0, 3)), ((-1.8, 1), (0, 3)), ((1.8, 1), (0, 3)), ((-1.8, -1), (0, -3)), ((1.8, -1), (0, -3))),
+    (((-1.5, 3), (1.5, 0.6)), ((1.5, 0.6), (-1.5, -0.6)), ((-1.5, -0.6), (1.5, -3))),
+    (((0, 3), (1.8, 0.8)), ((1.8, 0.8), (0, -1.2)), ((0, -1.2), (-1.8, 0.8)), ((-1.8, 0.8), (0, 3)), ((0, -1.2), (0, -3))),
+    (((-1.7, 3), (1.7, -3)), ((1.7, 3), (-1.7, -3)), ((-1.7, 3), (-1.7, 0.8))),
+)
+
+
+def carve(m, skins, middle, way_in, right, up, size, which, r=0.09, steps=2):
+    """A rune drawn on skins: every stroke follows them. White: the game gives it its colour, dark or alight"""
+    middle, way_in, right, up = (np.asarray(v, float) for v in (middle, way_in, right, up))
+    whole = merged(*[Mesh(s.V, s.T) for s in skins])
+    tree = BVHTree.FromPolygons(whole.V.tolist(), whole.T.tolist())
+    lines, near = [], 1e9
+    for a, b in STROKES[which % len(STROKES)]:
+        lines.append(line := [])
+        for t in np.linspace(0, 1, steps + 1):
+            u, v = (np.array(a) * (1 - t) + np.array(b) * t) * size / 6
+            start = middle - way_in * size * 4 + right * u + up * v
+            at = tree.ray_cast(Vector(start), Vector(way_in), size * 9)[0]
+            deep = (np.array(at) - start) @ way_in if at is not None else 1e9
+            near = min(near, deep)
+            line.append((start, deep))
+    for line in lines:  # over a joint it goes straight on
+        m.glow(tube([p + way_in * (min(d, near + size * 0.16) - r * size * 0.25) for p, d in line], r * size * 0.5, 4), WHITE)
+
+
+def body_parts():
+    s = [
+        rock((92, 0, 28), (74, 84, 68), 1, cuts=22),
+        rock((104, 0, 33), (52, 68, 66), 2),
+        rock((140, 0, 24), (62, 68, 54), 3),
+        rock((172, 0, 22), (48, 74, 54), 4),
+        rock((62, 0, 32), (30, 36, 40), 5),
+    ]
+    for k in (-1, 1):
+        s += [
+            rock((77, k * 42, 25), (40, 36, 45), 6 + k, cuts=18),  # shoulder
+            tube([(80, k * 47, 21), (108, k * 53, 15), (140, k * 52, 12)], [16, 13, 13.5], 10),
+            tube([(141, k * 51, 13), (133, k * 39, 38), (121, k * 14, 60)], [13, 11.5, 9.5], 10),
+            tube([(176, k * 21, 25), (204, k * 22, 31), (226, k * 21, 34)], [22, 19, 16.5], 10),
+            tube([(226, k * 21, 34), (250, k * 20, 24), (272, k * 20, 17)], [16.5, 14.5, 12], 10),
+        ]
+    return s
+
+
+MADE = {}
+
+
+def body_skin():
+    if "body" not in MADE:
+        MADE["body"] = fused(body_parts(), 2.0, 2)
+    return MADE["body"]
+
+
+def SleeperBody(m):
+    look = dict(colour=STONE, top=STONE_TOP, low=STONE_LOW)
+    fitted(m, body_parts(), 2.0, 19, each=17, core=200, deep=0.11, gap=0.015, bulge=0.035, seed=5, mossy=0.8, joint="#5f6a45", moss=TURF, under=TURF, **look)
+    m.add(rock((28, 0, 9), (58, 70, 36), 8, cuts=9, rough=0.015), STONE_LOW, tris=70, top=STONE, low=STONE_LOW, moss=TURF, mossy=0.95, sharp=35)  # pillow
+    for k in (-1, 1):  # feet: soles down the valley, toes to the sky
+        hewn(m, (277, k * 21, 23), (21, 23, 46), (0, 8, 0), 20 + k, 40)
+        for i in range(4):
+            hewn(m, (281 - i * 0.6, k * 21 + (i - 1.5) * 5.9, 47 - abs(i - 1) * 1.6), (11, 5.7, 13), (0, 14, 0), 30 + i, 18)
+    m.tris = 2540
+
+
+def SleeperHands(m):
+    """Folded on his chest, one over the other: hewn, every finger of three blocks"""
+    for side, z, k in ((1, 60, 0), (-1, 68.5, 1)):
+        hewn(m, (115, side * 9, z), (31, 24, 10), (side * 10, 0, 0), 40 + k, 40, STONE_TOP, top="#ddd2ba", low=STONE)
+        for i, long in enumerate((0.88, 1.04, 1.0, 0.8)):
+            x = 103.4 + i * 7.8
+            s = -side  # the way the fingers go
+            y = s * (13 * 1) - side * 0  # knuckles
+            spots = (((y * 0.55, z + 1.4), 13, 8), ((s * (13 + 5.2 * long), z - 1.0), 12.5 * long, 40), ((s * (15.5 + 9.6 * long), z - 9.5), 12 * long, 74))
+            for j, ((py, pz), deep, tilt) in enumerate(spots):
+                if k == 0 and j == 2:
+                    continue  # under the other hand's arm
+                hewn(m, (x, py, pz), (7.4 - j * 0.4, deep, 7.6 - j * 0.5), (-s * tilt, 0, 0), 50 + i * 3 + j + k * 17, 22, STONE_TOP, top="#ddd2ba", low=STONE_LOW)
+        hewn(m, (98.5, side * 3, z + 0.5), (7, 17, 7.4), (0, 0, side * 22), 90 + k, 24, STONE_TOP, low=STONE)
+    m.tris = 640
+
+
+def SleeperRunes(m):
+    """What wakes on him: one rune on his brow, and a band of them down his arm"""
+    skin, _ = face_skin()
+    head = lying(skin)
+    top = np.array(lying(Mesh([(0, 0, 0), (0, 1, 0), (1, 0, 0), (0, 0, 1), (0, 0, 19)], [(0, 1, 2)])).V)
+    carve(m, [head], top[4], top[0] - top[1], top[2] - top[0], top[3] - top[0], 10, 4, 0.085)
+    slope = np.array((0, -0.94, -0.34))
+    for i, (x, z) in enumerate(((84, 24), (104, 18), (123, 15))):
+        carve(m, [body_skin()], (x, 60, z), slope, (-1, 0, 0), (0, -0.34, 0.94), 13, (0, 3, 1)[i], 0.085)
+    m.tris = 400
+
+
+# ---- stones that people hewed
+
+
+def menhir(m, tall, seed, runes, wide, lean):
+    """A standing stone, hewn by hand, thinner to the top, 1 of it in the ground; the runes look to +Y"""
+    rng = np.random.default_rng(seed)
+    body = fine(box((0, 0, 0), (1, 1, 1), 0.08), 0.045)
+    for i in range(17):  # long strokes down its sides, a slanting one or two over its head
+        a = rng.uniform(0, math.tau)
+        n = np.array((math.cos(a), math.sin(a), rng.uniform(-0.12, 0.3))) if i > 2 else np.array((rng.uniform(-0.7, 0.7), rng.uniform(-0.3, 0.5), 1.0))
+        n /= np.linalg.norm(n)
+        body.V -= np.maximum(body.V @ n - rng.uniform(0.4, 0.52), 0)[:, None] * n
+    body = rough_(body, 0.22, 0.03, seed).moved((0, 0, tall * 0.44), size=(wide * 1.08, wide * 0.68, tall * 1.12))
+    t = np.clip(body.V[:, 2] / tall, 0, 1)
+    body.V[:, :2] *= (1.1 - 0.4 * t**1.3)[:, None]
+    body = bent(body, lean, tall)
+    m.add(body, STONE, tris=170, top=STONE_TOP, low=STONE_LOW, moss=TURF, mossy=0.7, sharp=22, seed=seed, patchy=0.35)
+    for i, k in enumerate(runes):
+        carve(m, [body], (lean * (0.72 - i * 0.17) ** 2, 0, tall * (0.72 - i * 0.17)), (0, -1, 0), (-1, 0, 0), (0, 0, 1), tall * 0.13, k, 0.1, 1)
+    m.tris = 300
+
+
+def Menhir1(m):
+    menhir(m, 25, 80, (3, 0), 8.4, -1.2)
+
+
+def Menhir2(m):
+    menhir(m, 28, 82, (2, 4), 8.6, 1.4)
+
+
+def Menhir3(m):
+    menhir(m, 22, 83, (5, 1), 7.6, 0.6)
+
+
+def RingFloor(m):
+    """The floor of the circle: a wheel of chalk slabs sunk in the turf, 27 to the rim; between them one ring that glows"""
+    rng = np.random.default_rng(2)
+    for r0, r1, n in ((2.5, 9.5, 5), (10.3, 17, 9), (19, 26.5, 13)):
+        for i in range(n):
+            a = np.linspace((i + 0.05) * math.tau / n, (i + 0.95) * math.tau / n, 3)
+            j, z = rng.uniform(-0.4, 0.4), rng.uniform(0.25, 0.55)
+            top = np.r_[np.c_[(r1 + j) * np.cos(a), (r1 + j) * np.sin(a)], np.c_[(r0 + j) * np.cos(a[::-1]), (r0 + j) * np.sin(a[::-1])]]
+            V = np.r_[np.c_[top, np.full(6, z)], np.c_[top, np.full(6, -1)]]
+            T = [(0, 1, 5), (1, 4, 5), (1, 2, 4), (2, 3, 4)] + [t for e in range(6) for t in ((e, e + 6, (e + 1) % 6), ((e + 1) % 6, e + 6, (e + 1) % 6 + 6))]
+            slab = Mesh(V, T)
+            if slab.normals()[1][2] < 0:
+                slab.T = slab.T[:, ::-1]
+            m.add(slab, (CHALK, "#c6bca4", CHALK_LOW)[rng.integers(3)], patchy=0.25, sharp=25, seed=i)
+    a = np.linspace(0, math.tau, 33)
+    m.glow(tube(np.stack([18 * np.cos(a), 18 * np.sin(a), np.full(33, 0.4)], -1), 0.36, 3, False), WHITE)
+    for i in range(6):
+        c, s = math.cos(i * math.tau / 6 + 0.35), math.sin(i * math.tau / 6 + 0.35)
+        for p, q in STROKES[i % 6]:
+            line = [((13.7 + v[1] * 0.8) * c - v[0] * 0.8 * s, (13.7 + v[1] * 0.8) * s + v[0] * 0.8 * c, 0.62) for v in (p, q)]
+            m.glow(tube(line, 0.24, 3, False), WHITE)
+    m.shaded = 0.2
+    m.tris = 900
+
+
+def RuneStone(m):
+    """The stone a giant was given when he lay down: broad, 20 tall and 12 wide, a sunk field for his rune, which is Rune1 to Rune4"""
+    body = fine(rock((0, 0, 8.6), (13.4, 6.4, 24), 4, cuts=20), 0.5)
+    front = 2.55
+    d = np.maximum(np.abs(body.V[:, 0]) / 4.3, np.abs(body.V[:, 2] - 10.6) / 5.4)
+    field = np.clip((1.12 - d) / 0.12, 0, 1) * (body.V[:, 1] > 0)
+    body.V[:, 1] += (front - body.V[:, 1]) * field
+    m.add(body, STONE, tris=290, top=STONE_TOP, low=STONE_LOW, moss=TURF, mossy=0.7, sharp=28, seed=4, patchy=0.3, joint=0.35 * field)
+    for i in range(6):
+        a = i * math.tau / 6 + 0.2
+        hewn(m, (7.4 * math.cos(a), 5.8 * math.sin(a), -0.3), (6.6, 5.4, 2.0), (0, 0, math.degrees(a) + 90), i + 40, 12, CHALK, CHALK_TOP, CHALK_LOW)
+    m.tris = 370
+
+
+def sign(m, which):
+    for a, b in STROKES[which]:
+        m.add(tube([(-a[0] * 1.45, 0, a[1] * 1.45), (-b[0] * 1.45, 0, b[1] * 1.45)], 0.42, 4), WHITE, patchy=0, sharp=40)
+    m.shaded = 0
     m.tris = 90
 
 
-def Candles(m):
-    """Five candles in a row 11 long, as the tiny people set them"""
+def Rune1(m):
+    """The four runes of the sleepers, 9 high, flat to the front, white; 0,0,0 is the middle"""
+    sign(m, 5)
+
+
+def Rune2(m):
+    sign(m, 2)
+
+
+def Rune3(m):
+    sign(m, 0)
+
+
+def Rune4(m):
+    sign(m, 1)
+
+
+def Slab(m):
+    """A flat hewn stone 10 wide, 10 long and 2 thick; 0,0,0 is its middle"""
+    hewn(m, (0, 0, 0), (10, 10, 2.2), seed=15, tris=48)
+
+
+def Kerb(m):
+    """A ring of ten hewn stones, 27 wide inside"""
+    for i in range(10):
+        a = i * math.tau / 10 + 0.06 * math.sin(i * 2.3)
+        hewn(m, (15.6 * math.cos(a), 15.6 * math.sin(a), 0.9 + 0.3 * math.sin(i * 1.7)), (4.2, 9.4, 4.2 + 0.8 * math.sin(i * 2.9)), (0, 4 * math.sin(i), math.degrees(a)), i + 60, 20, mossy=0.93)
+    m.tris = 200
+
+
+def Basin(m):
+    """The Rain Caller's bowl: hewn out of one stone, 26 wide, 5 high; the water belongs at 3.6"""
+    bowl = lathe([(0, -1), (10.4, -1), (12.6, 1.4), (13.2, 4.6), (12.2, 5.2), (11.0, 4.6), (9.6, 2.2), (0, 1.6)], sides=14)
+    m.add(rough_(bowl, 4, 0.4, 2), STONE, top=STONE_TOP, low=STONE_LOW, moss=TURF, mossy=0.93, sharp=35, patchy=0.3)
+    m.tris = 220
+
+
+def Block(m):
+    """A new rune stone, lying: 14 long to the front, 5 wide, 4 thick; 0,0,0 is its middle"""
+    hewn(m, (0, 0, 0), (5.2, 14, 3.8), seed=14, tris=80, colour=STONE_TOP, top="#dfd5bf", low=STONE, slim=0.28)
+
+
+def Altar(m):
+    """A flat stone on two others, 9 wide: bread, a jug and green twigs for the sleeper"""
+    for s in (-1, 1):
+        hewn(m, (s * 2.6, 0, 1.0), (2.2, 3.4, 3.4), seed=s + 3, tris=20)
+    hewn(m, (0, 0, 3.1), (9, 4.6, 1.2), seed=5, tris=40, mossy=0.95)
+    m.add(ball((-1.7, 0.3, 3.95), (0.95, 0.6, 0.42), 1), "#b98549", low="#8a5d33", sharp=80)
+    m.add(lathe([(0, 0), (0.5, 0), (0.72, 0.6), (0.34, 1.2), (0.42, 1.5), (0, 1.4)], (1.6, 0.2, 3.65), 7), "#9a5f45", low="#6d402e", sharp=60)
+    for i in range(3):
+        m.add(tube([(0.2, -0.9 + i * 0.3, 3.8), (-0.8 + i * 0.5, 0.9 + i * 0.2, 4.0)], [0.12, 0.03], 3), TURF_LOW)
+    m.tris = 170
+
+
+def Palm(m):
+    """A giant's right hand lying open beside the road, palm up, 21 wide, hewn; the fingers to the front, 0,0,0 on the ground under it"""
+    hewn(m, (0, 0, 1.0), (22, 21, 7), seed=5, tris=60)
+    hewn(m, (0, -15, 0.2), (15, 16, 8), seed=6, tris=40, mossy=0.8)
+    for x, y, s in ((-7, 0, 1), (7.4, -3, 2)):  # the balls of the hand
+        hewn(m, (x, y, 4.2), (7, 14, 3.4), (0, 0, 8 * s), 7 + s, 30)
+    for i in range(4):
+        long = (8.4, 10.4, 10.8, 9)[i]
+        x = (i - 1.5) * 5.5
+        for j, (y, z, tilt) in enumerate(((14.4, 1.8, 5), (13.6 + long, 3.6, 18), (12.6 + long * 1.9, 7.6, 38))):
+            hewn(m, (x * (1 + 0.04 * j), y, z), (5.1 - j * 0.35, long + 0.4 - j * 0.8, 5.0 - j * 0.6), (tilt, 0, (1.5 - i) * 3), i * 3 + j + 30, 22, mossy=0.97, slim=0.12)
+    hewn(m, (13.4, 1.5, 3.2), (5.8, 13, 6), (12, 0, -34), 50, 26)
+    hewn(m, (18.2, 10, 6.4), (5.2, 9.5, 5.4), (28, 0, -16), 51, 24)
+    m.tris = 440
+
+
+def Sledge(m):
+    """The keepers' sledge on its rollers, 17 along X, and the timber frame over it that lifts a stone; its hook hangs at 0, 0, 6"""
+    for i in range(4):
+        m.add(drum((-6 + i * 4, -3, 0.55), 0.5, 6, sides=6, turn=(-90, 0, 0)), TIMBER, low=TIMBER_LOW, sharp=50)
+    for y in (-1.6, 1.6):
+        m.add(box((0, y, 1.4), (17, 0.7, 0.7), 0), TIMBER, low=TIMBER_LOW, sharp=25)
+    for x in (-5, 5):
+        for y in (-1, 1):
+            m.add(tube([(x, y * 4.4, -0.3), (x, y * 0.2, 11)], 0.36, 5), TIMBER, low=TIMBER_LOW, sharp=50)
+        m.add(tube([(x, -2.4, 5.4), (x, 2.4, 5.4)], 0.24, 4), TIMBER, low=TIMBER_LOW)
+    m.add(tube([(-6.5, 0, 10.8), (6.5, 0, 10.8)], 0.4, 6), TIMBER, low=TIMBER_LOW, sharp=50)
+    for x in (-3.5, 3.5):
+        m.add(tube([(x, 0, 10.8), (x, 0, 3.6)], 0.13, 3), "#c9b27f")
+    m.tris = 290
+
+
+def Bowl(m):
+    """A bowl of stone for a golem's hand, 1.5 wide; 0,0,0 is its middle"""
+    m.add(lathe([(0, -0.3), (0.4, -0.3), (0.72, 0.1), (0.78, 0.55), (0.66, 0.55), (0.6, 0.2), (0, 0.1)], sides=9), STONE, top=STONE_TOP, low=STONE_LOW, sharp=60)
+    m.tris = 90
+
+
+# ---- what grows here
+
+
+def Yew(m):
+    """A yew as old as the graves: a fluted stem as thick as a hut, a low dark spreading crown; 23 tall"""
+    from nature import foliage
+
     for i in range(5):
-        candle(m, (i * 2.6 - 5.2, ((i * 5) % 4) * 0.5 - 0.7, 0), 1.3 + (i % 3) * 0.6, 0.5)
-    m.tris = 60
-
-
-def Urn(m):
-    """A giant's garden urn, fallen over and half in the ground, 15 long, dark soil in its mouth to +X"""
-    pot = lathe([(0, -7.5), (4.2, -7.5), (6.6, -4), (7.2, 0.5), (6, 4.6), (5.2, 6), (6.6, 7.4), (6.6, 8), (5.2, 8)], sides=12)
-    inside = lathe([(5.2, 8), (4.6, 6.6), (0, 6.2)], sides=12)
-    turned = lambda s: s.moved((0, 0, 3.4), (0, 83, 0))
-    m.add(rough_(turned(pot), 4, 0.25, 1), CLAY, top="#cf987a", low=CLAY_LOW, moss=MOSS_TOP, mossy=0.9, sharp=50)
-    m.add(turned(inside), "#4a3930", patchy=0.05, sharp=60)
-    cushion(m, (11, 0, 0.6), (4.5, 5, 1.6), 2, tris=40, lumps=5)
-    m.tris = 230
-
-
-def Mist(m):
-    """Flowers so fine and pale that a hollow full of them looks like mist, 36 wide; their hearts glow at night"""
-    haze = rough_(ball(r=1, detail=3), 0.4, 0.2, 7).moved((0, 0, 1.0), size=(18, 16, 1.7))
-    haze.V[:, 2] = np.maximum(haze.V[:, 2], 0.1)
-    m.add(haze, "#d6e0f4", tris=120, top="#eef2ff", low="#c6d4f2", sharp=88, patchy=0.05)
-    for x, y, r in ((-6, 3, 0.9), (5, -5, 1.1), (9, 6, 0.8), (-2, -8, 0.7)):
-        m.glow(ball((x, y, 2.9), r, 1), "#e6eeff")
-    m.shaded = 0.2
-    m.tris = 110
+        a = i * math.tau / 5
+        c, s = math.cos(a), math.sin(a)
+        m.add(tube(curve([(2.5 * c, 2.5 * s, -0.6), (1.5 * c, 1.5 * s, 3), (1.2 * math.cos(a + 0.6), 1.2 * math.sin(a + 0.6), 6.5), (4.6 * math.cos(a + 0.9), 4.6 * math.sin(a + 0.9), 11)], 5), [1.5, 1.3, 1.1, 0.8, 0.4], 5), "#7a5340", low="#4a3128", sharp=50)
+    foliage(m, [((0, 0, 17.2), (6.4, 6, 5.4), 60), ((7, 1.5, 12.4), (5.6, 5, 3.8), 44), ((-6.6, 2, 12.8), (5.6, 5, 4), 44), ((1.5, 7, 12), (5, 4.8, 3.6), 40), ((-1, -6.8, 12.6), (5.2, 4.8, 3.8), 40)], ("#3f6238", "#7d9a4c", "#243f2c"), 11)
+    m.tris = 900

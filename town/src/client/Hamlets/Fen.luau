@@ -1,387 +1,331 @@
 --!strict
--- Puddleby, the hamlet of the Weeping Fen: it always rains here, so everything is an umbrella. A camp under three
--- umbrellas stuck in the mud, then round clay houses on stilts with umbrella roofs, a square with a rain mill,
--- and at last the Great Umbrella over the whole town. Built anew for each stage, only on the player's own screen.
+-- Reedwake, the village of the Weeping Fen: houses on stilts under roofs of reed, half on the shore and half over the pool, with
+-- the Weeping One across the water. Three stand there from the start, by a walk of planks; each stage brings neighbours
+-- further out, and at last the rain house, which catches the sweet water. With the village his runes wake: one on each
+-- listening stone here, and a row of them on him. What stands once stays where it is.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HamletKit = require(script.Parent.Parent.HamletKit)
 local Land = require(ReplicatedStorage.Shared.World.Land)
 local Models = require(ReplicatedStorage.Shared.Models)
+local WorldConfig = require(ReplicatedStorage.Shared.Config.WorldConfig)
 
-local SET = "WorldFenFolk" -- art/world/fenfolk.py
-local KIT = "WorldHomeFolk"
-
-type Dice = {
-	Range: (from: number, to: number) -> number,
-	Pick: <T>(list: { T }) -> T,
-}
+-- Houses are art/world/fenfolk.py, walks, boats and stones art/world/fen.py
+local SET, FEN, HOME, NATURE = "WorldFenFolk", "WorldFen", "WorldHomeFolk", "WorldNature"
+local NAME = "Reedwake"
+local HEIGHT = 2.5 -- of a villager
+local SURFACE = WorldConfig.WaterLevel
+local DECK = SURFACE + 3.4 -- of a walk over the water
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds" -- ships with Roblox
 
 local rgb = Color3.fromRGB
-local CLAY_DARK = rgb(160, 100, 80)
-local WOOD = rgb(150, 104, 68)
-local CREAM = rgb(250, 236, 200)
-local WATER = rgb(112, 190, 222)
-local GLOW = rgb(255, 214, 110)
-local BRIGHT = {
-	rgb(255, 128, 148),
-	rgb(255, 214, 84),
-	rgb(178, 136, 240),
-	rgb(255, 160, 80),
-	rgb(120, 200, 240),
-	rgb(96, 200, 150),
+local WHITE = Color3.new(1, 1, 1)
+local DARK = rgb(66, 82, 84) -- a rune that sleeps
+local WOOD = rgb(96, 74, 54)
+local BOARD = rgb(214, 192, 150)
+local GLOW = rgb(255, 196, 112)
+local CLOTHES = { rgb(122, 79, 56), rgb(93, 107, 72), rgb(86, 104, 122), rgb(140, 112, 72), rgb(104, 92, 84) }
+local SKINS = { rgb(232, 190, 150), rgb(206, 154, 116), rgb(150, 106, 78) }
+local REEDS = { WHITE, rgb(244, 238, 226), rgb(232, 230, 216) }
+
+-- All places are studs east and south of the middle of the village, whichever way it is turned
+type Home = { Stage: number, Kind: string, Size: number, At: { number }, Door: { number }, Smoke: Vector3 }
+local HOMES: { Home } = {
+	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { -30, -13 }, Door = { -29, 0 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{
+		Stage = 0,
+		Kind = "HutSmall",
+		Size = 1.2,
+		At = { -11, 13 },
+		Door = { -13, -2 },
+		Smoke = Vector3.new(2, 11.6, 1.2),
+	},
+	{ Stage = 0, Kind = "Hut", Size = 1.2, At = { 1, -23 }, Door = { 10, -14 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{
+		Stage = 1,
+		Kind = "HutLong",
+		Size = 1.15,
+		At = { -33, 18 },
+		Door = { -30, 0 },
+		Smoke = Vector3.new(3.7, 13.8, 1.5),
+	},
+	{
+		Stage = 1,
+		Kind = "HutSmall",
+		Size = 1.25,
+		At = { 29, -21 },
+		Door = { 17, -26 },
+		Smoke = Vector3.new(2, 11.6, 1.2),
+	},
+	{ Stage = 2, Kind = "Hut", Size = 1.15, At = { 8, 19 }, Door = { 12, 4 }, Smoke = Vector3.new(2.7, 13.4, 1.4) },
+	{
+		Stage = 2,
+		Kind = "HutLong",
+		Size = 1.1,
+		At = { -17, -34 },
+		Door = { -14, -16 },
+		Smoke = Vector3.new(3.7, 13.8, 1.5),
+	},
+	{ Stage = 3, Kind = "HutSmall", Size = 1.2, At = { 27, 21 }, Door = { 22, 6 }, Smoke = Vector3.new(2, 11.6, 1.2) },
 }
-local SKINS = { rgb(255, 222, 186), rgb(226, 172, 130), rgb(168, 118, 86), rgb(255, 234, 208) }
 
--- Where things of one hamlet go: its folder and the frame of its middle; Boards: the square has its round of planks.
-type Site = { Folder: Folder, Base: CFrame, Dice: Dice, Boards: boolean, People: number }
+-- Walks of planks: from which stage, and the points they lead through
+local WALKS: { { Stage: number, Points: { { number } } } } = {
+	{ Stage = 0, Points = { { -43, 1 }, { -29, 0 }, { -14, -2 }, { -1, -7 }, { 10, -14 }, { 17, -24 } } },
+	{ Stage = 1, Points = { { 17, -24 }, { 21, -36 }, { 22, -47 } } },
+	{ Stage = 2, Points = { { -1, -7 }, { 11, 3 }, { 22, 4 } } },
+	{ Stage = 2, Points = { { -14, -2 }, { -15, -21 } } },
+}
+-- { from stage, x, z }
+local LAMPS: { { number } } =
+	{ { 0, -27, 2.6 }, { 0, 2, -5 }, { 1, 14, -14 }, { 1, 23.4, -36 }, { 2, 10, 5.6 }, { 3, -16.8, -12 } }
+-- { from stage, x, z, x and z of what they look at }
+local PEOPLE: { { number } } = {
+	{ 0, -26, -1, -40, 0 },
+	{ 0, -12, 1, -11, 10 },
+	{ 0, 6, -11, 60, -60 }, -- looks over to the Weeping One
+	{ 1, 18, -28, 24, -22 },
+	{ 1, -34, 6, -33, 14 },
+	{ 1, 21, -44, 60, -120 },
+	{ 2, 8, 1, 0, -6 },
+	{ 2, -15, -15, -14, 0 },
+	{ 2, -36, -4, -30, -8 },
+	{ 3, 20, 3, 30, 0 },
+	{ 3, 15, 4, 20, 4 },
+	{ 3, -19, 0, -30, 0 },
+}
+-- Three stones that listen at the lane's end: each wakes with a stage
+local STONES: { { number } } = { { -41, -7, 0.55 }, { -41, 9, 0.6 }, { -45, 14, 0.5 } }
 
-local function place(
-	site: Site,
-	set: string,
-	name: string,
-	frame: CFrame,
-	scale: (number | Vector3)?,
-	tint: Color3?,
-	as: string?
-): BasePart
-	return Models.Place(site.Folder, set, name, frame, scale, { Tint = tint, Name = as or name })
+local function offset(base: CFrame, x: number, z: number): Vector3
+	return base.Position + Vector3.new(x, 0, z)
 end
 
--- The frame on the ground at (x, z) of the hamlet, turned like the hamlet and then by `turn`.
-local function spot(site: Site, x: number, z: number, turn: number?): CFrame
-	local at = site.Base * Vector3.new(x, 0, z)
-	local ground = Vector3.new(at.X, Land.StandAt(at.X, at.Z), at.Z)
-	return CFrame.new(ground) * site.Base.Rotation * CFrame.Angles(0, turn or 0, 0)
+local function groundAt(at: Vector3): number
+	return Land.StandAt(at.X, at.Z)
 end
 
--- A pole that stands in the mud, `thick` through
-local function pole(parent: Instance, foot: CFrame, height: number, thick: number)
-	local wide = thick / 0.28
-	Models.Place(
-		parent,
-		KIT,
-		"Pole",
-		foot * CFrame.new(0, -1, 0),
-		Vector3.new(wide, (height + 1) / 8.1, wide),
-		{ Tint = WOOD, Name = "Pole" }
-	)
+-- How high the planks lie here: a little over the ground, or well over the water
+local function deckAt(at: Vector3): number
+	return math.max(groundAt(at) + 0.7, DECK)
 end
 
--- An umbrella with its rim at `height`, cream and coloured by turns, on a pole when it stands by itself. 2 or 3 parts.
-local function umbrella(parent: Instance, foot: CFrame, height: number, radius: number, color: Color3, stands: boolean)
-	if stands then
-		pole(parent, foot, height + radius * 0.5, math.max(0.3, radius * 0.1))
-	end
-	local rim = foot * CFrame.new(0, height, 0)
-	Models.Place(parent, SET, "BrollyCloth", rim, radius / 6, { Tint = color, Name = "Umbrella" })
-	Models.Place(parent, SET, "BrollyCream", rim, radius / 6, { Name = "Umbrella" })
+local function looking(at: Vector3, to: Vector3): CFrame
+	return CFrame.lookAt(at, Vector3.new(to.X, at.Y, to.Z))
 end
 
--- One of the tiny people in a bright rain hat, every third under an umbrella of their own; some hop in the puddles.
-local function person(site: Site, x: number, z: number, hops: boolean?)
-	local foot = spot(site, x, z, site.Dice.Range(-3, 3))
-	if site.Boards and x * x + (z - 2) ^ 2 < 190 then
-		foot += Vector3.new(0, 0.5, 0)
-	end
-	site.People += 1
-	local scale = 1.9
-	local color = site.Dice.Pick(BRIGHT)
-	local who = HamletKit.Folk(site.Folder, foot, site.Dice.Pick(BRIGHT):Lerp(CREAM, 0.35), {
-		Height = 1.6 * scale,
-		Skin = SKINS[1 + site.People % #SKINS],
-		Name = if hops then "Bob" else "Folk",
+local function onGround(base: CFrame, x: number, z: number, toX: number, toZ: number): CFrame
+	local at = offset(base, x, z)
+	return looking(Vector3.new(at.X, math.max(groundAt(at), SURFACE - 0.5), at.Z), offset(base, toX, toZ))
+end
+
+local function smoke(house: BasePart, at: Vector3)
+	local chimney = Instance.new("Part")
+	chimney.Name = "Chimney"
+	chimney.Size = Vector3.new(0.6, 0.6, 0.6)
+	chimney.Transparency = 1
+	chimney.Anchored = true
+	chimney.CanCollide, chimney.CanQuery, chimney.CanTouch, chimney.CastShadow = false, false, false, false
+	chimney.CFrame = CFrame.new(at)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = SMOKE
+	emitter.Color = ColorSequence.new(rgb(204, 208, 202))
+	emitter.LightInfluence = 1
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.Speed = NumberRange.new(2.4, 4)
+	emitter.Acceleration = Vector3.new(0.45, 0, 0.25)
+	emitter.Lifetime = NumberRange.new(5, 8)
+	emitter.Rate = 1.2
+	emitter.Rotation = NumberRange.new(0, 360)
+	emitter.Size = NumberSequence.new(1.2, 6)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.75),
+		NumberSequenceKeypoint.new(0.4, 0.7),
+		NumberSequenceKeypoint.new(1, 1),
 	})
-	Models.Place(who, SET, "RainHat", foot * CFrame.new(0, 1.4 * scale, 0), scale, { Tint = color, Name = "Hat" })
-	if site.People % 3 == 1 then
-		local hand = foot * CFrame.new(0.42 * scale, 0.5 * scale, -0.1 * scale)
-		Models.Place(who, KIT, "Pole", hand, Vector3.new(0.6, 0.43, 0.6), { Tint = WOOD, Name = "Pole" })
-		umbrella(who, hand, 2.5, 2, color, false)
+	emitter.Parent = chimney
+	chimney.Parent = house.Parent
+end
+
+local function home(folder: Folder, base: CFrame, one: Home, index: number)
+	local at, door = offset(base, one.At[1], one.At[2]), offset(base, one.Door[1], one.Door[2])
+	local up = math.max(groundAt(at) + 2.4, deckAt(door) + 0.3)
+	local frame = looking(Vector3.new(at.X, up, at.Z), door)
+	local house = Models.Place(folder, SET, one.Kind, frame, one.Size, {
+		Name = "House",
+		Shadow = true,
+		Tint = REEDS[1 + index % #REEDS],
+	})
+	if index % 2 == 1 or one.Stage == 0 then
+		smoke(house, frame * (one.Smoke * one.Size))
+	end
+	-- A few planks from the walk to its door
+	local step = frame * Vector3.new(0, 0, -6.4 * one.Size)
+	local far = Vector3.new(door.X - step.X, 0, door.Z - step.Z)
+	if far.Magnitude > 3 then
+		local from = Vector3.new(door.X, deckAt(door) - 0.05, door.Z)
+		Models.Place(folder, FEN, "Walk", CFrame.lookAt(from, step), Vector3.new(0.8, 1, far.Magnitude / 12), {
+			Name = "Walk",
+		})
 	end
 end
 
--- Water in a ring of wet stones. 2 parts.
-local function puddle(site: Site, x: number, z: number, radius: number)
-	local foot = spot(site, x, z)
-	local water = HamletKit.Drum(site.Folder, foot, 0.5, radius * 2, WATER, { Name = "Water" })
-	water.Transparency = 0.2
-	local wide = radius / 10
-	place(site, "WorldFen", "PoolRim", foot, Vector3.new(wide, 0.36, wide))
+local function walk(folder: Folder, base: CFrame, points: { { number } })
+	for index = 1, #points - 1 do
+		local a, b =
+			offset(base, points[index][1], points[index][2]), offset(base, points[index + 1][1], points[index + 1][2])
+		local from, to = Vector3.new(a.X, deckAt(a), a.Z), Vector3.new(b.X, deckAt(b), b.Z)
+		local long = (to - from).Magnitude
+		Models.Place(
+			folder,
+			FEN,
+			"Walk",
+			CFrame.lookAt(from, to),
+			Vector3.new(1, 1, (long + 0.5) / 12),
+			{ Name = "Walk" }
+		)
+	end
 end
 
--- A round clay house on stilts with an umbrella for a roof, its door to the square; its windows are lit at night.
--- 4 parts, 6 with two floors.
-local function house(site: Site, x: number, z: number, size: number, color: Color3, tall: boolean?)
-	local foot = spot(site, x, z, math.atan2(-x, -z) + math.pi)
-	local floors = if tall then { "PuddleHouse", "PuddleUpper" } else { "PuddleHouse" }
-	for _, name in floors do
-		local built = place(site, SET, name, foot, size, nil, "House")
-		local window = built:FindFirstChild("Glow")
-		if window then
-			window.Name = "Light"
+local function villager(folder: Folder, frame: CFrame, index: number)
+	local cloth = CLOTHES[1 + index % #CLOTHES]
+	local who = HamletKit.Folk(folder, frame, cloth, { Height = HEIGHT, Skin = SKINS[1 + index % #SKINS] })
+	local scale = HEIGHT / 1.6
+	if index % 3 ~= 0 then
+		local head = frame * CFrame.new(0, 1.25 * scale, 0)
+		Models.Place(who, SET, "Hood", head, scale, { Tint = cloth:Lerp(WHITE, 0.12), Name = "Hood" })
+	end
+end
+
+-- The runes on the Weeping One himself stand in the world, dark. On this player's screen one more row wakes with each stage.
+local awake = 0
+local watched: Instance? = nil
+
+local function wake(rune: Instance)
+	local index = tonumber(string.match(rune.Name, "^Rune(%d)$"))
+	if index and rune:IsA("BasePart") then
+		rune.Color = if index <= awake then WHITE else DARK
+	end
+end
+
+local function wakeSleeper(stage: number)
+	awake = stage
+	if typeof(workspace) ~= "Instance" then
+		return -- a test
+	end
+	local island = workspace:FindFirstChild("Island")
+	local fen = if island then island:FindFirstChild("Fen") else nil
+	local giant = if fen then fen:FindFirstChild("The Weeping One") else nil
+	if giant == nil then
+		return
+	end
+	for _, rune in giant:GetChildren() do
+		wake(rune)
+	end
+	if watched ~= giant then
+		watched = giant
+		giant.ChildAdded:Connect(wake) -- its meshes may come later than the village
+	end
+end
+
+local function build(stage: number, folder: Folder, base: CFrame, dice: HamletKit.Dice): ()
+	for _, way in WALKS do
+		if way.Stage <= stage then
+			walk(folder, base, way.Points)
 		end
 	end
-	local lean = CFrame.Angles(math.sin(x * 1.7) * 0.07, z, math.cos(z * 2.3) * 0.07)
-	umbrella(site.Folder, foot * lean, (if tall then 11 else 7.3) * size, 6.7 * size, color, false)
-end
-
--- The hamlet's name on a board, readable from both sides, with an umbrella of its own. 5 parts.
-local function sign(site: Site, x: number, z: number)
-	local foot = spot(site, x, z)
-	HamletKit.Sign(site.Folder, foot, "Puddleby", CREAM, CLAY_DARK, 12)
-	umbrella(site.Folder, foot * CFrame.new(0, 0, 0.7), 7.4, 4.4, BRIGHT[1], true)
-end
-
-local function lamp(site: Site, x: number, z: number)
-	local foot = spot(site, x, z)
-	place(site, KIT, "LampPost", foot, Vector3.new(2, 1.5, 2), WOOD, "Stand")
-	place(site, KIT, "LampHead", foot * CFrame.new(0, 6.6, 0), 2, GLOW, "Light")
-	umbrella(
-		site.Folder,
-		foot,
-		7.3,
-		2.3,
-		BRIGHT[1 + (math.floor(math.abs(x)) + (if z > 2 then 1 else 0)) % #BRIGHT],
-		false
-	)
-end
-
--- A rain barrel, full to the brim. 1 part.
-local function barrel(site: Site, x: number, z: number, size: number)
-	place(site, SET, "Barrel", spot(site, x, z), size)
-end
-
--- A plank walk on posts from one place to another, a little over the mud. 1 part.
-local function walk(site: Site, fromX: number, fromZ: number, toX: number, toZ: number)
-	local from, to = spot(site, fromX, fromZ).Position, spot(site, toX, toZ).Position
-	local up = Vector3.new(0, 0.8, 0)
-	local frame = CFrame.lookAt(from:Lerp(to, 0.5) + up, to + up)
-	place(site, "WorldFen", "Walkway", frame, Vector3.new(1.1, 1, (to - from).Magnitude / 12))
-end
-
-local function reeds(site: Site, x: number, z: number)
-	place(site, "WorldNature", "Reeds", spot(site, x, z, x), 0.95)
-end
-
--- A fire that never quite goes out, under a small umbrella of its own.
-local function fire(site: Site, x: number, z: number)
-	local foot = spot(site, x, z)
-	place(site, KIT, "Fire", foot, 1.2)
-	umbrella(site.Folder, foot * CFrame.new(2.4, 0, 1.5) * CFrame.Angles(0, 0, 0.3), 6.5, 3.6, BRIGHT[4], true)
-end
-
--- The rain mill: a gutter fills a wheel that turns, and the wheel does nothing but please everybody. 4 parts.
-local function mill(site: Site, x: number, z: number)
-	local foot = spot(site, x, z)
-	place(site, SET, "MillStand", foot, 1)
-	place(site, SET, "MillWheel", foot * CFrame.new(0, 6.5, 0), 1, nil, "Spin")
-	place(site, SET, "Drop", foot * CFrame.new(0, 11.4, -1.6), 0.6, nil, "Bob")
-	barrel(site, x, z - 8, 1.2)
-end
-
--- A puddle with a paper boat on it and somebody who watches.
-local function pond(site: Site, x: number, z: number)
-	puddle(site, x, z, 5.5)
-	place(site, SET, "PaperBoat", spot(site, x + 1, z - 0.5, 0.7) * CFrame.new(0, 0.4, 0), 1.1, nil, "Bob")
-	person(site, x - 6.5, z + 2)
-end
-
--- The Great Umbrella: one canopy over the whole square on a mast that ends in a hook, somebody's cabin halfway up,
--- lanterns under it, drops at its rim and a pinwheel on top. Seen from far over the fen. 11 parts.
-local function greatUmbrella(site: Site)
-	local foot = spot(site, 0, 4)
-	Models.Place(site.Folder, SET, "GreatUmbrella", foot, 1, { Name = "GreatUmbrella", Shadow = true })
-	place(site, KIT, "PinHead", foot * CFrame.new(0.6, 67.6, 0), 0.85, nil, "Spin")
-	for index = 1, 8 do
-		local around = CFrame.Angles(0, (index + 0.5) * math.pi / 4, 0)
-		place(site, SET, "Drop", foot * around * CFrame.new(29.5, 47, 0), 1.2, nil, "Bob")
+	for index, one in HOMES do
+		if one.Stage <= stage then
+			home(folder, base, one, index)
+		end
 	end
-end
-
-local function camp(site: Site)
-	sign(site, 0, -30)
-	local ground = site.Folder
-	umbrella(ground, spot(site, -12, 2) * CFrame.Angles(0, 0, 0.22), 7, 7, BRIGHT[1], true)
-	umbrella(ground, spot(site, 11, 6) * CFrame.Angles(0.2, 0, -0.18), 6, 6, BRIGHT[5], true)
-	umbrella(ground, spot(site, 1, 16) * CFrame.Angles(-0.2, 0, 0), 5.5, 5.5, BRIGHT[2], true)
-	fire(site, 0, -4)
-	barrel(site, -17, -8, 1)
-	-- a boat turned over to sleep under (its mast is in the mud), and the bundles nobody has unpacked
-	local boat = spot(site, 16, -10, 0.5) * CFrame.new(0, 1.4, 0) * CFrame.Angles(0, 0, math.pi + 0.12)
-	place(site, "WorldHome", "Boat", boat, 1.5)
-	for index, at in { { -9, 5 }, { -14, 4 }, { 9, 9 } } do
-		place(site, "WorldDowns", "WoolSack", spot(site, at[1], at[2], index), 0.34, BRIGHT[2 + index], "Bundle")
+	for index, stone in STONES do
+		local frame = onGround(base, stone[1], stone[2], -60, stone[2]) * CFrame.new(0, -0.3, 0)
+		Models.Place(folder, FEN, "Listener", frame, stone[3], { Shadow = true })
+		Models.Place(folder, FEN, "ListenerRune_glow", frame, stone[3], {
+			Name = "Rune",
+			Tint = if index <= stage then nil else DARK,
+		})
 	end
-	puddle(site, -5, -16, 5)
-	puddle(site, 9, -20, 3.2)
-	puddle(site, -20, 12, 4)
-	reeds(site, -24, 6)
-	reeds(site, 20, 18)
-	person(site, -3, -8)
-	person(site, 3.5, -6.5)
-	person(site, -10, 1)
-	person(site, -5, -16, true)
+	HamletKit.Sign(folder, onGround(base, -39, 5.5, -60, 3), NAME, BOARD, nil, 6)
+	for _, lamp in LAMPS do
+		if lamp[1] <= stage then
+			local at = offset(base, lamp[2], lamp[3])
+			HamletKit.Lamp(folder, CFrame.new(at.X, deckAt(at) - 0.3, at.Z), 4.6, GLOW, WOOD)
+		end
+	end
+	for index, who in PEOPLE do
+		if who[1] <= stage then
+			local at = offset(base, who[2], who[3])
+			local frame = looking(Vector3.new(at.X, deckAt(at), at.Z), offset(base, who[4], who[5]))
+			villager(folder, frame * CFrame.Angles(0, dice.Range(-0.25, 0.25), 0), index)
+		end
+	end
+	-- What they live on: boats, nets, herbs; a garden on the dry side
+	for _, thing in
+		{
+			{ 0, FEN, "Punt", 17, -7, 26, -12, 1.1, true },
+			{ 0, SET, "Nets", 7, -4, 8, 6, 1.1, true },
+			{ 0, FEN, "HerbRack", -21, 7, -20, -2, 0.75, false },
+			{ 1, FEN, "Punt", 29, -36, 34, -48, 1.1, true },
+			{ 1, HOME, "KitchenGarden", -42, 27, -40, 40, 0.95, false },
+			{ 2, SET, "Nets", 28, -10, 22, 4, 1.1, true },
+			{ 2, FEN, "Punt", 25, 9, 40, 8, 1.1, true },
+			{ 2, FEN, "HerbRack", -40, -22, -30, -34, 0.75, false },
+			{ 3, HOME, "KitchenGarden", -39, -31, -40, -40, 0.9, false },
+			{ 3, HOME, "Stall", -21, -4.4, -20, 2, 0.85, false },
+		} :: { { any } }
+	do
+		if thing[1] <= stage then
+			local frame = onGround(base, thing[4], thing[5], thing[6], thing[7])
+			if thing[9] then
+				frame = frame.Rotation + Vector3.new(frame.X, SURFACE, frame.Z)
+			end
+			Models.Place(folder, thing[2], thing[3], frame, thing[8], { Shadow = true })
+		end
+	end
+	for index, green in { { 0, -40, -14, 0.9 }, { 0, -22, 26, 0.8 }, { 1, -46, 20, 0.75 }, { 2, -28, -40, 0.85 } } do
+		if green[1] <= stage then
+			local frame = onGround(base, green[2], green[3], index * 9, 30) * CFrame.new(0, -0.3, 0)
+			Models.Place(folder, FEN, "WillowYoung", frame, green[4], { Shadow = true })
+		end
+	end
+	Models.Place(folder, NATURE, "Fern", onGround(base, -37, -9, 0, 0), 1.3)
+	if stage >= 3 then
+		local at = offset(base, 33, 2)
+		local frame = looking(Vector3.new(at.X, DECK + 0.2, at.Z), offset(base, 20, 4))
+		Models.Place(folder, SET, "RainHouse", frame, 1.12, { Name = "RainHouse", Shadow = true })
+	end
+	wakeSleeper(stage)
 end
 
--- Homes stand on a horseshoe that is open to the waystone: { x, z, size, colour }
-local HOMES = {
-	{ -22, -6, 1, 1 },
-	{ 22, -4, 1.05, 5 },
-	{ -17, 18, 0.9, 2 },
-	{ 15, 20, 1, 3 },
-	{ 0, 28, 1.15, 4 },
-	{ -30, 8, 0.85, 6 },
-	{ 30, 10, 0.9, 2 },
-	{ -27, -20, 0.8, 3 },
-	{ 28, -19, 0.85, 1 },
+local Lines: { [number]: { string } } = {}
+Lines[0] = {
+	"He has wept as long as anyone remembers. We never learned for whom.",
+	"His tears are salt. What we drink has to fall from the sky.",
+	"The brickmakers need a heavy foot. Look at the old clay pit.",
+	"Go softly past the pool. He is not awake, but he hears.",
 }
-
-local function homes(site: Site, count: number, tall: { [number]: boolean }?)
-	for index = 1, count do
-		local home = HOMES[index]
-		house(site, home[1], home[2], home[3], BRIGHT[home[4]], tall ~= nil and tall[index] == true)
-	end
-end
-
-local function fewHomes(site: Site)
-	sign(site, 0, -32)
-	homes(site, 4)
-	fire(site, 0, 2)
-	walk(site, -17, -5, -3, 0)
-	walk(site, 17, -3, 3, 1)
-	walk(site, 0, -8, 0, -27)
-	barrel(site, -27, 1, 1)
-	barrel(site, 21, 12, 0.9)
-	pond(site, 2, -17)
-	puddle(site, -12, 8, 3.5)
-	puddle(site, 26, -14, 4)
-	reeds(site, -28, -14)
-	reeds(site, 29, 14)
-	reeds(site, -6, 30)
-	-- the washing never dries, and they hang it out all the same
-	local from, to = spot(site, -11, 24), spot(site, 9, 26)
-	pole(site.Folder, from, 6, 0.5)
-	pole(site.Folder, to, 6, 0.5)
-	local up = Vector3.new(0, 5.6, 0)
-	local long = (to.Position - from.Position).Magnitude
-	local line = CFrame.lookAt(from.Position + up, to.Position + up)
-	place(site, "WorldHome", "WashLine", line, Vector3.new(0.6, 0.8, long / 10))
-	for index, name in { "Shirt", "Sock", "Towel", "Shirt" } do
-		local share = index / 5
-		local hung = CFrame.new(0, -0.72 * math.sin(math.pi * share), -long * share) * CFrame.Angles(0, math.pi / 2, 0)
-		place(site, "WorldHome", name, line * hung, 0.62, BRIGHT[index], "Washing")
-	end
-	person(site, -4, 5)
-	person(site, 5, 4)
-	person(site, -15, -1)
-	person(site, 1, 23)
-	person(site, 12, -24, true)
-end
-
--- The square: a round of planks with lamps about it and plank walks to the homes.
-local function square(site: Site, lamps: number)
-	place(site, SET, "Square", spot(site, 0, 2), 1)
-	site.Boards = true
-	for index = 1, lamps do
-		local angle = (index + 0.5) / lamps * math.pi * 2
-		lamp(site, math.sin(angle) * 14.5, 2 + math.cos(angle) * 14.5)
-	end
-	walk(site, 0, -12, 0, -28)
-	walk(site, -13, 0, -18, -5)
-	walk(site, 13, 1, 18, -3)
-	walk(site, 0, 16, 0, 23)
-end
-
-local function village(site: Site)
-	sign(site, 0, -34)
-	homes(site, 7)
-	square(site, 4)
-	mill(site, 0, 5)
-	-- the market: one stall under its umbrella
-	local stall = spot(site, -8, -5, 0.5)
-	place(site, KIT, "Stall", stall, 1.1)
-	umbrella(site.Folder, stall * CFrame.new(0, 0, 1.6), 6, 4.4, BRIGHT[3], true)
-	pond(site, 10, -20)
-	puddle(site, -12, -22, 4)
-	puddle(site, 23, 27, 3.5)
-	barrel(site, -24, 6, 1)
-	barrel(site, 8, 26, 0.9)
-	reeds(site, -33, -8)
-	reeds(site, 34, 0)
-	person(site, -9, -8.5)
-	person(site, -4, -2)
-	person(site, 6, -3)
-	person(site, 8, 8)
-	person(site, -7, 10)
-	person(site, 0, -20)
-	person(site, -12, -22, true)
-end
-
-local function town(site: Site)
-	sign(site, 0, -36)
-	homes(site, 9, { [1] = true, [2] = true, [5] = true })
-	square(site, 4)
-	greatUmbrella(site)
-	mill(site, -9, -6)
-	-- bunting from the first two homes to the mast
-	for _, home in { HOMES[1], HOMES[2] } do
-		local from = spot(site, home[1], home[2]).Position + Vector3.new(0, 15.5 * home[3], 0)
-		local to = spot(site, 0, 4).Position + Vector3.new(0, 30, 0)
-		local line = CFrame.lookAt(from:Lerp(to, 0.5), to) * CFrame.Angles(0, math.pi / 2, 0)
-		place(site, SET, "Garland", line, Vector3.new((to - from).Magnitude / 24, 1, 1))
-	end
-	pond(site, 10, -22)
-	puddle(site, -13, -24, 4)
-	barrel(site, 8, 27, 0.9)
-	person(site, 9, -8.5)
-	person(site, -4, -3)
-	person(site, 5, 9)
-	person(site, -7, 10)
-	person(site, 0, -22)
-	person(site, 3, 0)
-	person(site, -13, -24, true)
-end
-
-local STAGES: { (site: Site) -> () } = { fewHomes, village, town }
-
-local function build(stage: number, folder: Folder, base: CFrame, dice: Dice)
-	local site: Site = { Folder = folder, Base = base, Dice = dice, Boards = false, People = 0 }
-	local grown = STAGES[math.clamp(math.floor(stage), 0, 3)]
-	if grown then
-		grown(site)
-	else
-		camp(site)
-	end
-end
-
-local LINES: { [number]: { string } } = {
-	{
-		"We built with clay. It was that or more mud.",
-		"The washing has been out since spring. Nearly dry!",
-		"The brickmakers need somebody heavy. We thought of you.",
-		"Four stone frogs sleep by the water. Stomp nicely.",
-	},
-	{
-		"The rain mill grinds nothing. We love it anyway.",
-		"Herbs, pots, hats! All a little damp, all very good.",
-		"The pickers at the bank still have dry feet. Go and sit!",
-		"When the frogs all sing, we leave the windows open.",
-		"You make the best puddles. Deep ones!",
-	},
-	{
-		"One umbrella for everybody. You may stand under it too.",
-		"Is it raining? We honestly cannot tell any more.",
-		"Come by when the frogs sing. Best seats are on your head.",
-		"Puddleby, driest town in the fen! Do not check.",
-	},
+Lines[1] = {
+	"A stone at the lane has begun to glow. My mother never saw that.",
+	"Two new hearths! The bricks came over by boat this morning.",
+	"Four old stones stand at the river, in the west. They listen.",
+	"When the mist lies low you can see only his face.",
 }
-LINES[0] = {
-	"Mind the puddle! No, the other one. No, all of them.",
-	"We would light a bigger fire, but, well. Look up.",
-	"A dry bowl stands east of here. Could you drip into it?",
-	"Three umbrellas and a boat. It is a start!",
+Lines[2] = {
+	"The pickers cannot cross the river. A giant who sits is a good bridge.",
+	"Reed for the roof, clay for the hearth, willow for everything else.",
+	"There was a village before ours, in the south. They built in stone.",
+	"The herons rise when he dreams. Then the water rises too.",
+}
+Lines[3] = {
+	"The rain house is full. Nobody in Reedwake drinks salt any more.",
+	"His hands are shining. I think he knows that you are here.",
+	"Eight roofs and a bell. We ring it when the fog comes down.",
+	"Some say he weeps for the ones who still sleep. You could tell him.",
 }
 
 return {
 	Build = build,
-	Lines = LINES,
+	Lines = Lines,
 }

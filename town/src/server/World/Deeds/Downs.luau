@@ -1,228 +1,179 @@
 --!strict
--- What stands at the deeds of the Windy Downs, for everybody: the state before anybody helped. client/Deeds/Downs moves
--- and shows the named things for the one who does the deed. Nothing here is solid; the models are art/world/downs.py.
-local World = script.Parent.Parent
+-- What stands at the deeds of the Windy Downs, for everybody: how it is before anybody helped. client/Deeds/Downs moves
+-- and shows the named things for the one who does the deed. Nothing here is solid; the models are art/world/downs.py
+-- and downsfolk.py. "Mark" is a small old stone beside each start: its sign wakes when the deed is done.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local World = script.Parent.Parent
+local DownsThings = require(World.Places.DownsThings)
 local Field = require(World.Field)
 local Kit = require(World.Kit)
 local Models = require(ReplicatedStorage.Shared.Models)
 local Types = require(ReplicatedStorage.Shared.Config.Deeds.Types)
-local WeatherConfig = require(ReplicatedStorage.Shared.Config.WeatherConfig)
 
-local rgb = Color3.fromRGB
-local SET = "WorldDowns"
-local STRING = rgb(255, 250, 236)
--- Tints for white cloth
-local CLOTHS = { rgb(255, 92, 84), rgb(84, 178, 240), rgb(255, 208, 72), rgb(136, 212, 100) }
-local WIND = WeatherConfig.WindWay.Unit
-local SMALL = 0.4 -- a haystack that the wind has been at, of a whole one
+type Builder = (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> ()
+
+local SET, FOLK, HOME = DownsThings.Set, DownsThings.Folk, "WorldHome"
+local DULL_RUNE = Color3.fromRGB(96, 84, 64)
+local BREATH = DownsThings.Breath
+local SIDE = Vector3.new(-BREATH.Z, 0, BREATH.X)
+local FLAT = math.rad(-78) -- how far a stook lies over
 local FENCE_LONG = 13.4 -- of the model Fence
 
-local function upright(at: Vector3, angle: number): CFrame
-	return CFrame.new(at) * CFrame.Angles(0, angle, 0)
+-- An old stone with a sign that is dark yet; it looks at (toX, toZ)
+local function mark(
+	folder: Folder,
+	name: string,
+	x: number,
+	z: number,
+	toX: number,
+	toZ: number,
+	size: number
+): BasePart
+	local stone = Models.Place(
+		folder,
+		SET,
+		"WindStone",
+		DownsThings.Toward(x, z, toX, toZ, 0.3),
+		size,
+		{ Name = name, Shadow = true }
+	)
+	local glow = stone:FindFirstChild("Glow")
+	if glow and glow:IsA("BasePart") then
+		glow.Color = DULL_RUNE
+	end
+	return stone
 end
 
--- About 4 studs long at size 1, looking along the frame's -Z.
-local function sheep(parent: Instance, frame: CFrame, size: number)
-	Models.Place(parent, SET, "Sheep", frame, size)
-end
-
--- `frame` is its middle, `size` about its height.
-local function kite(parent: Instance, frame: CFrame, size: number): BasePart
-	return Models.Place(parent, SET, "Kite", frame, size * 0.2, { Tint = CLOTHS[1] })
-end
-
--- A fence on the ground from one place to another.
-local function hurdle(parent: Instance, from: Vector3, to: Vector3, options: Models.Options)
-	local frame = CFrame.lookAt((from + to) / 2, to)
-	Models.Place(parent, "WorldHome", "Fence", frame, Vector3.new(1, 1, (to - from).Magnitude / FENCE_LONG), options)
-end
-
--- A stack yard downwind of where the golem shall stand: four low stacks, straw on its way out, a hurdle.
-local function yard(parent: Instance, name: string, step: Types.Step, dice: Kit.Dice)
+-- A strip of stubble in the lee of where the golem shall stand: stooks that lie on the ground, and who set them up
+local function strip(parent: Folder, name: string, step: Types.Step)
 	local folder = Kit.Folder(parent, name)
-	local cx, cz = step.X + WIND.X * 20, step.Z + WIND.Z * 20
-	for index = 1, 4 do
-		local angle = index * math.pi / 2 + 0.6
-		local foot = Field.At(cx + math.cos(angle) * 8, cz + math.sin(angle) * 8)
-		local stack = Kit.Folder(folder, "Stack")
-		stack:SetAttribute("Foot", foot)
-		Models.Place(stack, SET, "HayStack", upright(foot, index * 1.7), 0.92, { Name = "Hay", Shadow = true })
-		Models.Place(
-			stack,
-			SET,
-			"Flag",
-			CFrame.lookAt(foot, foot + WIND) * CFrame.new(0, 7.4, 0),
-			0.36,
-			{ Name = "Flag", Tint = CLOTHS[index], Transparency = 1 }
-		)
-		Kit.Grow(stack, foot, SMALL)
-		-- What the wind is carrying off
-		local out = dice.Range(9, 20)
-		local from = foot + WIND * out + Vector3.new(0, dice.Range(2, 6), 0)
-		Models.Place(
+	local middle = Vector3.new(step.X, 0, step.Z) + BREATH * 22
+	for index = 1, 6 do
+		local at = middle + SIDE * ((index - 1) % 3 - 1) * 9 + BREATH * (if index > 3 then 5 else -4)
+		local foot = DownsThings.Facing(at.X, at.Z, BREATH, 0.1)
+		local stook = Models.Place(
 			folder,
 			SET,
-			"Sheaf",
-			CFrame.lookAt(from, from + WIND) * CFrame.Angles(-1.3, 0, index),
-			0.45,
-			{ Name = "Straw" }
+			"Stook",
+			foot * CFrame.new(0, 0.9, 0) * CFrame.Angles(FLAT, 0, 0),
+			1.25,
+			{ Name = "Stook", Shadow = true }
 		)
+		stook:SetAttribute("Order", index)
+		stook:SetAttribute("Foot", foot)
 	end
-	local side = Vector3.new(-WIND.Z, 0, WIND.X)
-	for _, way in { -1, 1 } do
-		hurdle(
-			folder,
-			Field.At(cx + side.X * 15 * way, cz + side.Z * 15 * way),
-			Field.At(cx + side.X * 5 * way - WIND.X * 10, cz + side.Z * 5 * way - WIND.Z * 10),
-			{}
-		)
-	end
+	local reaper = middle + SIDE * 17
+	DownsThings.Stand(folder, "Reaper", reaper.X, reaper.Z, 1.9)
 end
 
-local Builders: { [string]: (folder: Folder, deed: Types.Deed, dice: Kit.Dice) -> () } = {}
+local Builders: { [string]: Builder } = {}
 
-function Builders.DownsWindbreak(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
-	yard(folder, "Yard1", deed.Steps[1], dice)
-	yard(folder, "Yard2", deed.Steps[2], dice)
+function Builders.DownsWindbreak(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
+	strip(folder, "Yard1", deed.Steps[1])
+	strip(folder, "Yard2", deed.Steps[2])
+	local step = deed.Steps[1]
+	mark(folder, "Mark", step.X + 30, step.Z - 20, step.X, step.Z, 0.6)
 end
 
--- A round floor of pale stone with sheaves standing on it; the heap and the sacks come with the stomping.
+-- The round floor with sheaves on it; the heap and the sacks come with the threshing
 function Builders.DownsThresh(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local step = deed.Steps[1]
-	local frame = Field.Frame(step.X, step.Z, 0, 0)
+	local frame = CFrame.new(Field.At(step.X, step.Z))
 	Models.Place(folder, SET, "ThreshFloor", frame, 1)
 	for index = 1, 8 do
-		local angle, out = index * 2.4, 4 + (index % 3) * 4.5
-		local foot = frame * CFrame.new(math.cos(angle) * out, 0.3, math.sin(angle) * out)
-		local sheaf = Models.Place(
-			folder,
-			SET,
-			"Sheaf",
-			foot * CFrame.Angles(0, index, 0),
-			dice.Range(0.95, 1.2),
-			{ Name = "Sheaf", Shadow = true }
-		)
+		local angle, out = index * 2.4, 4 + (index % 3) * 4
+		local foot = frame * CFrame.new(math.cos(angle) * out, 0.4, math.sin(angle) * out) * CFrame.Angles(0, index, 0)
+		local sheaf = Models.Place(folder, SET, "Stook", foot, dice.Range(0.9, 1.1), { Name = "Sheaf", Shadow = true })
 		sheaf:SetAttribute("Order", index)
 	end
-	Models.Place(folder, SET, "Heap", frame * CFrame.new(17, 0.4, -9), 0.8, { Name = "Heap" })
+	Models.Place(folder, SET, "Heap", frame * CFrame.new(13, 0.5, -9), 0.6, { Name = "Heap" })
 	for index = 1, 3 do
-		local foot = frame * CFrame.new(20 + (index % 2) * 3.4, 0.3, 2 + index * 4.2)
-		Models.Place(
-			folder,
-			SET,
-			"WoolSack",
-			foot * CFrame.Angles(0, index * 2, 0),
-			Vector3.new(0.58, 0.7, 0.58),
-			{ Name = "Sack", Transparency = 1 }
-		)
+		local foot = frame * CFrame.new(20 + (index % 2) * 2.8, 0, 0 + index * 3.4) * CFrame.Angles(0, index * 2, 0)
+		Models.Place(folder, SET, "WoolSack", foot, 0.5, { Name = "Sack", Transparency = 1 })
 	end
+	Models.Place(folder, SET, "Cart", frame * CFrame.new(-25, 0, 6) * CFrame.Angles(0, 0.3, 0), 1, { Shadow = true })
+	DownsThings.Stand(folder, "Miller", step.X + 21, step.Z - 6, 1.3)
+	DownsThings.Stand(folder, "Weaver", step.X + 17, step.Z - 14, 2)
+	mark(folder, "Mark", step.X + 8, step.Z - 27, step.X, step.Z, 0.6)
 end
 
--- A pen of hurdles with its gate off, and six sheep who would rather be anywhere else.
+-- A small fold of dry stone, open to the north, and six sheep that are anywhere but in it
 function Builders.DownsRoundUp(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
 	local gate = deed.Steps[#deed.Steps]
 	local px, pz = gate.X, gate.Z + 34
-	local radius, pieces = 16, 10
-	for index = 1, pieces do
-		local a = (index - 1) / pieces * math.pi * 2 - math.pi / 2 -- the first one looks north, at the gate
-		local b = index / pieces * math.pi * 2 - math.pi / 2
-		local from = Field.At(px + math.cos(a) * radius, pz + math.sin(a) * radius)
-		local to = Field.At(px + math.cos(b) * radius, pz + math.sin(b) * radius)
-		local last = index == pieces
-		hurdle(folder, from, to, if last then { Name = "Gate", Transparency = 1 } else {})
+	local radius, pieces = 16, 9
+	local line: { { number } } = {}
+	for index = 0, pieces - 1 do
+		local angle = -math.pi / 2 + (index + 0.5) / pieces * math.pi * 2
+		table.insert(line, { px + math.cos(angle) * radius, pz + math.sin(angle) * radius })
 	end
-	for index = 1, 6 do
-		local angle = 0.5 + index * 0.9 -- round the west, the south and the east
-		local out = dice.Range(32, 42)
-		local home = Field.Frame(px + math.cos(angle) * out, pz + 8 + math.sin(angle) * out, dice.Range(0, 6), 0)
-		local flockSheep = Kit.Folder(folder, "Sheep")
-		sheep(flockSheep, home, 2.2)
-		local inside = index * 2.4
-		local pen = Field.At(px + math.cos(inside) * 8, pz + math.sin(inside) * 8)
-		flockSheep:SetAttribute("Order", index)
-		flockSheep:SetAttribute("Way", pen - home.Position)
-	end
-end
-
--- The kite on its stand on the hilltop, and the mast at the foot of the hill that it will fly from.
-function Builders.DownsKite(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
-	local top, low = deed.Steps[1], deed.Steps[2]
-	local at = Field.At(top.X + 14, top.Z + 6)
-	for _, side in { -4, 4 } do
-		local post = CFrame.new(at + Vector3.new(side, 0, 0)) * CFrame.Angles(0, 0, side * 0.05)
-		Models.Place(folder, "WorldHome", "FencePost", post, Vector3.new(1.3, 2.3, 1.3))
-	end
-	local rest = Kit.Folder(folder, "RestKite")
-	kite(rest, CFrame.new(at + Vector3.new(0, 9, 0.6)) * CFrame.Angles(-0.3, 0, 0), 11)
-
-	local foot = Field.At(low.X - 30, low.Z - 30)
-	Models.Place(folder, "WorldHomeFolk", "Pole", CFrame.new(foot), Vector3.new(7, 3.15, 7), { Shadow = true })
-	for index = 1, 3 do
-		local out = CFrame.new(foot) * CFrame.Angles(0, index * 2.1, 0) * CFrame.new(0, -0.3, -2.4)
-		Models.Place(folder, "WorldNature", "Rock", out, 1.1)
-	end
-	local sky = Kit.Folder(folder, "SkyKite")
-	local high = foot + Vector3.new(0, 26, 0) + (WIND + Vector3.new(0, 1.5, 0)).Unit * 62
-	kite(sky, CFrame.lookAt(high, high - WIND) * CFrame.Angles(-0.4, 0, 0), 19)
-	Kit.Beam(sky, foot + Vector3.new(0, 26, 0), high, 0.45, STRING, { Name = "String" })
-	for _, part in sky:GetChildren() do
-		if part:IsA("BasePart") then
-			part.Transparency = 1
-		end
-	end
-end
-
--- Three warm shepherds round a bare hilltop, the blanket they will spread and the parasol they will leave behind.
-function Builders.DownsShade(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
-	local step = deed.Steps[1]
-	local spot = Field.At(step.X + 24, step.Z - 20)
-	local frame = Field.Frame(spot.X, spot.Z, 0.5, 0)
-	Models.Place(folder, SET, "Blanket", frame, Vector3.new(1.7, 1.4, 1.3), { Name = "Blanket", Transparency = 1 })
+	DownsThings.Wall(folder, line)
+	local from, to = Field.At(line[pieces][1], line[pieces][2]), Field.At(line[1][1], line[1][2])
 	Models.Place(
 		folder,
-		SET,
-		"Parasol",
-		CFrame.new(spot + Vector3.new(5, 0, 5)),
-		1,
-		{ Name = "Parasol", Transparency = 1 }
+		HOME,
+		"Fence",
+		CFrame.lookAt(from, to),
+		Vector3.new(1, 1, (to - from).Magnitude / FENCE_LONG),
+		{ Name = "Gate", Transparency = 1 }
 	)
-	for index = 1, 3 do
-		local angle = index * 2.1 + 0.4
-		local home = Field.At(step.X + math.cos(angle) * 40, step.Z + math.sin(angle) * 40)
-		local shepherd = Kit.Folder(folder, "Shepherd")
-		-- They look at the hot hilltop
-		Models.Place(
-			shepherd,
-			SET,
-			if index == 2 then "Shepherdess" else "Shepherd",
-			CFrame.lookAt(home, Vector3.new(step.X, home.Y, step.Z)),
-			dice.Range(0.95, 1.1),
-			{ Name = "Folk" }
-		)
-		local lie = Field.At(spot.X + (index - 2) * 3.6, spot.Z + (index % 2) * 2)
-		shepherd:SetAttribute("Way", lie - home)
-		sheep(folder, Field.Frame(home.X + 7, home.Z + dice.Range(-5, 5), dice.Range(0, 6), 0), 1.2)
+	for index = 1, 6 do
+		local angle = 0.5 + index * 0.9 -- round the west, the south and the east
+		local out = dice.Range(30, 38)
+		local home = CFrame.new(Field.At(px + math.cos(angle) * out, pz + 8 + math.sin(angle) * out))
+			* CFrame.Angles(0, dice.Range(0, 6), 0)
+		local one = Models.Place(folder, FOLK, if index % 2 == 0 then "Sheep" else "SheepGrazing", home, 1.1, {
+			Name = "Sheep",
+		})
+		local inside = index * 2.4
+		local pen = Field.At(px + math.cos(inside) * 8, pz + math.sin(inside) * 8)
+		one:SetAttribute("Order", index)
+		one:SetAttribute("Way", pen - home.Position)
 	end
+	DownsThings.Stand(folder, "Shepherd", px + 14, pz - 22, 0.6)
+	DownsThings.Stand(folder, "SheepDog", px + 9, pz - 23, 0.4)
+	local first = deed.Steps[1]
+	mark(folder, "Mark", first.X - 6, first.Z - 26, first.X, first.Z, 0.6)
 end
 
--- Every start is seen over the hills: a tall mast beside it with a long pennant streaming down the wind.
-local MAST = 30
-for id, build in table.clone(Builders) do
-	Builders[id] = function(folder: Folder, deed: Types.Deed, dice: Kit.Dice)
-		build(folder, deed, dice)
-		local first = deed.Steps[1]
-		local out = (first.Radius or 28) + 8
-		local foot = Field.At(first.X - WIND.Z * out, first.Z + WIND.X * out)
-		Models.Place(
-			folder,
-			SET,
-			"Flag",
-			CFrame.lookAt(foot, foot + WIND),
-			MAST / 17,
-			{ Name = "Mast", Tint = CLOTHS[(deed.Order % #CLOTHS) + 1] }
-		)
+-- The sailcloth on its trestle at the weavers' house, and at his feet the mill that has only bare arms
+function Builders.DownsKite(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
+	local house, hill = deed.Steps[1], deed.Steps[2]
+	local rest = DownsThings.Toward(house.X + 15, house.Z + 10, house.X, house.Z)
+	for _, side in { -3, 3 } do
+		local post = rest * CFrame.new(side, 0, 0)
+		Models.Place(folder, HOME, "FencePost", post, Vector3.new(1.2, 0.9, 1.2))
 	end
+	Models.Place(folder, SET, "SailCloth", rest * CFrame.new(0, 3.9, 0), 1, { Name = "Cloth", Shadow = true })
+	DownsThings.Stand(folder, "Weaver", house.X + 21, house.Z + 8, 1.2)
+	mark(folder, "Mark", house.X - 4, house.Z + 27, house.X, house.Z, 0.6)
+
+	local foot = Field.At(hill.X - 30, hill.Z - 12)
+	local way = Vector3.new(0.86, 0, 0.5)
+	local sails = DownsThings.Mill(folder, foot, way)
+	sails.Transparency = 1
+	local arms = Models.Place(
+		folder,
+		SET,
+		"MillArms",
+		CFrame.lookAt(foot, foot + way) * CFrame.new(0, 17.4, -6.3),
+		1,
+		{ Name = "Arms", Shadow = true }
+	)
+	arms:SetAttribute("Still", true)
+	DownsThings.Stand(folder, "Miller", foot.X + 9, foot.Z + 9, 3.6)
+end
+
+-- Three old stones before his face
+function Builders.DownsShade(folder: Folder, deed: Types.Deed, _dice: Kit.Dice)
+	local step = deed.Steps[1]
+	for index = 1, 3 do
+		local angle = 0.35 + index * 0.62 -- to the south, his face is in the north
+		local x, z = step.X + math.cos(angle) * 30, step.Z + math.sin(angle) * 30
+		mark(folder, "Mark", x, z, step.X, step.Z, 0.55 + index % 2 * 0.12):SetAttribute("Order", index)
+	end
+	DownsThings.Stand(folder, "Shepherd", step.X - 20, step.Z + 14, -0.6)
 end
 
 return Builders

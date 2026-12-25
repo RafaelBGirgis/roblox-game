@@ -47,11 +47,11 @@ return table.freeze({
 	HatBand = rgb(255, 196, 72),
 	DeadWood = rgb(112, 96, 104),
 	Mushroom = { rgb(96, 226, 206), rgb(150, 236, 140) },
-	IsleGrass = rgb(134, 204, 110),
-	IsleMound = { rgb(150, 214, 116), rgb(166, 224, 124) },
-	IsleSand = rgb(240, 216, 164),
-	IsleRock = rgb(150, 126, 138),
-	IsleRockDeep = rgb(112, 96, 126),
-	Rim = { rgb(236, 92, 78), rgb(255, 246, 226) },
+	IsleFloor = rgb(152, 143, 112), -- old paving with moss in its joints
+	IsleMound = { rgb(170, 157, 130), rgb(152, 140, 114) },
+	IsleSand = rgb(186, 172, 140),
+	IsleRock = rgb(142, 128, 104),
+	IsleRockDeep = rgb(98, 88, 72),
+	Rim = { rgb(204, 190, 158), rgb(146, 132, 106) },
 	Cloud = rgb(250, 252, 255),
 })

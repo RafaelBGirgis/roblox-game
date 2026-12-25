@@ -11,13 +11,17 @@ export type Moment = {
 
 local Moments: { Moment } = {
 	{ Region = "Home", Name = "Morning Song", Text = "Old Moss hums in his sleep, and the larks sing along." },
-	{ Region = "Fen", Name = "Frog Choir", Text = "All the frogs of the Weeping Fen sing at once." },
-	{ Region = "Elderwood", Name = "Seedfall", Text = "Glowing seeds drift down in the Elderwood." },
-	{ Region = "Frostcrown", Name = "Sky Ribbons", Text = "Ribbons of light wave over the Frostcrown." },
-	{ Region = "Shallows", Name = "The Old Whale", Text = "The old whale is back in the Coral Shallows." },
-	{ Region = "Downs", Name = "The Long Gust", Text = "A great wind rolls over the Windy Downs." },
-	{ Region = "RedSteps", Name = "Steam Hour", Text = "The Red Steps let off steam, all at once." },
-	{ Region = "Rest", Name = "The Hum", Text = "The sleepers of Giants' Rest are humming." },
+	{ Region = "Fen", Name = "The Weeping", Text = "The Weeping One dreams, and his tears run as in the old days." },
+	{
+		Region = "Elderwood",
+		Name = "The Green Breath",
+		Text = "The Rooted One breathes out, and the whole Elderwood moves.",
+	},
+	{ Region = "Frostcrown", Name = "The Long Breath", Text = "The Snowed-in One sighs, and fog rolls down the slope." },
+	{ Region = "Shallows", Name = "The Silver Tide", Text = "The Wader stirs, and the herring rise round his hand." },
+	{ Region = "Downs", Name = "The Deep Breath", Text = "The Breathing One draws breath, and the wheat bows down." },
+	{ Region = "RedSteps", Name = "The Ember's Sigh", Text = "The Ember sighs in his sleep, and sparks rise from his chest." },
+	{ Region = "Rest", Name = "The Hum", Text = "The four sleepers of Giants' Rest hum, and their runes wake." },
 }
 
 return table.freeze({

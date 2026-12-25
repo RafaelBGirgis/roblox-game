@@ -5,6 +5,7 @@
 -- (No waterfalls: all rivers of the island lie as high as the sea, none of them falls.)
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Bridges = require(script.Parent.Bridges)
 local Field = require(script.Parent.Field)
 local Kit = require(script.Parent.Kit)
 local Config = ReplicatedStorage.Shared.Config
@@ -17,6 +18,7 @@ type RegionId = RegionConfig.RegionId
 type Look = {
 	Cliffs: { string }, -- models of WorldLand
 	Tint: Color3?, -- for the beige pieces
+	Turf: Color3?, -- for the grassy lips of the banks; none where snow lies
 	Most: number, -- pieces in the whole region; fewer where the region is near its budget of parts
 }
 type Spot = { At: Vector3, Slope: number }
@@ -31,7 +33,7 @@ local SHARE = { Cliffs = 0.52, Boulders = 0.12, Crests = 0.08, Banks = 0.28 }
 
 local LOOKS: { [RegionId]: Look } = {
 	Home = { Cliffs = BEIGE, Most = 88 },
-	Rest = { Cliffs = BEIGE, Most = 76 },
+	Rest = { Cliffs = BEIGE, Turf = rgb(226, 222, 206), Most = 76 },
 	Downs = { Cliffs = BEIGE, Most = 12 },
 	Frostcrown = {
 		Cliffs = { "FrostWall", "FrostProw", "FrostTeeth", "FrostWall" },
@@ -39,8 +41,8 @@ local LOOKS: { [RegionId]: Look } = {
 		Most = 84,
 	},
 	RedSteps = { Cliffs = { "RedWall", "RedSteps", "RedBand", "RedSteps" }, Tint = rgb(255, 178, 142), Most = 84 },
-	Elderwood = { Cliffs = BEIGE, Tint = rgb(232, 244, 214), Most = 88 },
-	Fen = { Cliffs = BEIGE, Tint = rgb(222, 242, 224), Most = 34 },
+	Elderwood = { Cliffs = BEIGE, Tint = rgb(232, 244, 214), Turf = rgb(206, 218, 180), Most = 88 },
+	Fen = { Cliffs = BEIGE, Tint = rgb(236, 242, 226), Turf = rgb(206, 214, 176), Most = 34 },
 	Shallows = { Cliffs = { "CoralWall", "CoralWall", "CliffBand" }, Tint = rgb(255, 232, 226), Most = 48 },
 }
 
@@ -98,6 +100,7 @@ local function facing(at: Vector3, way: Vector3, lean: number): CFrame
 end
 
 function Outcrops.Build(folder: Instance, id: RegionId, dice: Kit.Dice): number
+	Bridges.Build(folder, id)
 	local look = LOOKS[id]
 	local into = Kit.Folder(folder, "Outcrops")
 	local count = 0
@@ -234,12 +237,12 @@ function Outcrops.Build(folder: Instance, id: RegionId, dice: Kit.Dice): number
 				continue
 			end
 		end
-		if index % 3 == 0 then
+		if index % 3 == 0 or id == "Frostcrown" then
 			local frame = CFrame.new(at + way * 5 - Vector3.yAxis * 0.3) * CFrame.Angles(0, dice.Range(0, 6.28), 0)
 			put("RiverStones", frame, dice.Range(0.9, 1.6), shaded(dice, nil))
 		else
 			local long = dice.Range(0.9, 1.5)
-			put("BankLip", facing(at - way * 1.5, way, 0), Vector3.new(long, 1, 1), shaded(dice, nil))
+			put("BankLip", facing(at - way * 1.5, way, 0), Vector3.new(long, 1, 1), shaded(dice, look.Turf))
 		end
 	end
 	return count

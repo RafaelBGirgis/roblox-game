@@ -179,30 +179,13 @@ def Oak(m):
 
 def Oak2(m):
     """An old spreading oak: a short forked trunk, wide and flat, one side heavier"""
-    trunk(m, [(0, 0, -0.5), (-0.5, 0.1, 3), (-0.2, 0, 6)], 1.7, tris=60, count=5)
-    limb(m, [(-0.2, 0, 5), (2.6, 0.4, 7.6), (6.0, 0.6, 9.6), (7.6, 0.4, 11.4)], 1.0, 0.35, count=5)
-    limb(m, [(-0.3, 0, 5.2), (-3.0, -0.4, 8.4), (-5.2, -0.8, 12.4)], 0.95, 0.35, count=5)
-    limb(m, [(-0.2, 0.2, 5.6), (0.2, 2.4, 9), (0.8, 3.6, 12.6)], 0.7, 0.3)
-    crowns(m, [((8.2, 0.4, 13.2), (5.4, 5.0, 3.3), 200), ((-5.6, -1.0, 15.4), (5.0, 4.7, 3.8), 200), ((1.2, 3.6, 15.6), (4.4, 4.2, 3.2), 160), ((1.4, -3.6, 12.6), (3.7, 3.4, 2.5), 120), ((-9.2, 1.2, 11.4), (2.9, 2.7, 2.0), 90)], seed=5)
-    m.tris = 900
-
-
-def Maple(m):
-    c = ("#e07a28", "#ffc64a", "#a03c22")
-    trunk(m, [(0, 0, -0.5), (-0.3, 0, 4), (0.3, 0.2, 9), (0, 0, 14)], 1.2)
-    limb(m, [(0, 0, 6.5), (2.0, 0.3, 9), (2.8, 0.5, 12)], 0.55, 0.3)
-    crowns(m, [((0, 0, 19.5), (4.6, 4.4, 5.2), 220), ((3.4, 0.6, 14.2), (3.6, 3.4, 3.4), 140), ((-3.2, -0.6, 15.2), (3.7, 3.5, 3.6), 140), ((0.2, -3.0, 13.2), (3.0, 2.8, 2.6), 100)], c, 11)
-    m.tris = 820
-
-
-def Blossom(m):
-    c = ("#f29ab8", "#ffe1ea", "#b9567f")
-    wood = "#5d4038"
-    trunk(m, [(0, 0, -0.5), (1.2, 0, 3), (0.6, 0.3, 6.5), (2.2, 0.2, 9.5)], 1.0, colour=wood, low="#3a2726")
-    limb(m, [(0.9, 0.2, 5), (-2.2, 0.3, 7.2), (-4.6, 0.2, 9.4)], 0.55, 0.25, wood)
-    limb(m, [(1.4, 0.2, 7.5), (4.2, -0.4, 9.2), (6.0, -0.6, 10.4)], 0.45, 0.22, wood)
-    crowns(m, [((2.2, 0.2, 12.6), (4.6, 4.2, 3.0), 200), ((-4.9, 0.2, 10.8), (3.6, 3.2, 2.3), 130), ((6.6, -0.6, 11.4), (3.2, 3.0, 2.1), 120), ((0.6, 3.2, 10.6), (2.8, 2.6, 1.9), 90)], c, 21)
-    m.tris = 760
+    wood = "#75583c"
+    trunk(m, [(0, 0, -0.5), (-0.5, 0.1, 3), (-0.2, 0, 6)], 1.7, tris=60, count=5, colour=wood)
+    limb(m, [(-0.2, 0, 5), (2.6, 0.4, 7.6), (6.0, 0.6, 9.6), (7.6, 0.4, 11.4)], 1.0, 0.35, wood, count=5)
+    limb(m, [(-0.3, 0, 5.2), (-3.0, -0.4, 8.4), (-5.2, -0.8, 12.4)], 0.95, 0.35, wood, count=5)
+    limb(m, [(-0.2, 0.2, 5.6), (0.2, 2.4, 9), (0.8, 3.6, 12.6)], 0.7, 0.3, wood)
+    foliage(m, [((8.0, 0.4, 13.0), (5.6, 5.0, 3.2), 46), ((-5.4, -1.0, 15.2), (5.2, 4.8, 3.7), 48), ((1.2, 3.8, 15.4), (4.8, 4.4, 3.2), 36), ((1.4, -3.8, 12.8), (4.4, 3.8, 2.7), 30)], OAK, 5)
+    m.tris = 860
 
 
 def Birch(m):
@@ -216,32 +199,36 @@ def Birch(m):
 
 
 def Pine(m):
-    trunk(m, [(0, 0, -0.5), (0.15, 0, 5), (0, 0, 12)], 1.0, tris=50, roots=3)
-    for i in range(5):
-        z, r = 4.2 + i * 3.7, 5.5 - i * 1.0
-        skirt = lathe([(0, 0.6), (r * 0.72, -0.15), (r, -1.0), (r * 0.93, -0.4), (r * 0.5, 2.0), (r * 0.16, 4.7), (0, 5.0)], (0.22 * (-1) ** i, 0.12 * i, z), 12)
-        a = np.arctan2(skirt.V[:, 1], skirt.V[:, 0])
-        out = np.hypot(skirt.V[:, 0], skirt.V[:, 1]) / r
-        skirt.V[:, 2] -= 0.7 * np.cos(a * 6 + i) * np.clip(out, 0, 1) ** 2
-        m.add(rough_(skirt, 2.0, 0.25, i), "#2f6b45", sharp=60, top="#8fbb5c", low="#1c4536")
-    m.tris = 700
-
-
-def Willow(m):
-    c = ("#7fa646", "#d2de6c", "#4a7435")
-    trunk(m, [(0, 0, -0.5), (-0.8, 0, 3.5), (0.4, 0.2, 7), (-0.3, 0, 10)], 1.5, spread=1.2)
-    limb(m, [(0, 0, 6.5), (3.0, 0.6, 9.5), (5.2, 0.8, 11)], 0.7, 0.3)
-    limb(m, [(-0.2, 0, 7), (-3.2, -0.8, 9.8), (-5.4, -1.0, 11)], 0.7, 0.3)
-    crowns(m, [((0, 0, 13.6), (7.6, 7.2, 3.6), 260)], c, 41)
-    rng = np.random.default_rng(3)
-    for i in range(15):
-        a = i * 2 * math.pi / 15 + rng.uniform(-0.15, 0.15)
-        r, long = rng.uniform(5.6, 7.2), rng.uniform(6.5, 10.5)
-        x, y = r * math.cos(a), r * math.sin(a)
-        sway = rng.uniform(-0.6, 0.6)
-        pts = [(x * 0.86, y * 0.86, 13.4), (x, y, 12.4 - long * 0.3), (x * 1.04 + sway, y * 1.04, 12.4 - long * 0.7), (x * 1.0 + sway * 1.6, y * 1.0, 12.4 - long)]
-        m.add(tube(curve(pts, 4), [0.75, 0.62, 0.42, 0.06], 4), c[0], top=c[1], low=c[2], sharp=70)
-    m.tris = 900
+    """A fir: five tiers of boughs that hang, each a ring of drooping sprays with the dark stem behind them"""
+    rng = np.random.default_rng(17)
+    dark, green, light = linear("#1f3a30"), linear("#365c42"), linear("#6f8f5c")
+    trunk(m, [(0, 0, -0.5), (0.15, 0, 5), (0, 0, 12)], 1.0, tris=50, roots=3, colour="#6b4f3a")
+    V, T, C = [], [], []
+    tiers = 7
+    for i in range(tiers):
+        share = i / (tiers - 1)
+        z, r = 5.2 + 16.6 * share, 5.6 * (1 - share) ** 0.85 + 0.8
+        core = lathe([(0, 0.2), (r * 0.62, -0.5), (r * 0.3, 1.6), (0, 3.6)], (0, 0, z), 7, (0, 0, i * 25))
+        m.add(core, "#22402f", low="#182e26", top="#2f5240", sharp=70)
+        count = max(5, int(12 - 7 * share))
+        for k in range(count):
+            a = (k + 0.5 * (i % 2)) * 2 * math.pi / count + rng.uniform(-0.12, 0.12)
+            out = np.array((math.cos(a), math.sin(a), 0))
+            side = np.array((-out[1], out[0], 0))
+            long, wide = r * rng.uniform(0.9, 1.1), r * 0.36 * (12 / count) ** 0.4
+            root = np.array((0, 0, z + r * 0.42 + 0.5))
+            tip = out * long + (0, 0, z - r * 0.26 - rng.uniform(0, 0.4))
+            mid = out * long * 0.55 + (0, 0, z + r * 0.16)
+            n = len(V)
+            V += [root, mid + side * wide - (0, 0, r * 0.12), tip, mid - side * wide - (0, 0, r * 0.12), mid + (0, 0, r * 0.1)]
+            T += [(n, n + 4, n + 1), (n + 1, n + 4, n + 2), (n + 2, n + 4, n + 3), (n + 3, n + 4, n)]
+            C += [dark, green, light, green, green * 1.1]
+    V, T = np.array(V), np.array(T)
+    face = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    T[face[:, 2] < 0] = T[face[:, 2] < 0][:, ::-1]
+    m.add(Mesh(V, T, np.clip(np.array(C), 0, 1), np.full(len(V), 60.0)))
+    m.add(lathe([(0, 0), (0.45, 0), (0, 2.6)], (0, 0, 23.2), 5), "#365c42", top="#6f8f5c")
+    m.tris = 520
 
 
 def Apple(m):
@@ -254,43 +241,15 @@ def Apple(m):
     m.tris = 800
 
 
-def Dead(m):
-    grey, ash = "#8d8274", "#4e463f"
-    trunk(m, [(0, 0, -0.5), (0.6, 0, 4), (-0.3, 0.2, 8), (0.8, 0, 12.5)], 1.15, colour=grey, low=ash, tris=80)
-    for pts, r in (([(0.3, 0, 5.5), (3.2, 0.4, 7.6), (4.4, 0.8, 11.2), (6.6, 0.6, 12.6)], 0.5), ([(-0.1, 0.1, 7.5), (-2.8, -0.4, 9.4), (-3.6, -0.6, 13), (-5.8, -0.2, 14.4)], 0.46), ([(0.6, 0, 11.5), (0.2, 1.6, 14), (1.2, 2.4, 16.8)], 0.36), ([(0.7, 0, 12), (1.8, -1.2, 14.6), (1.4, -1.8, 17.6)], 0.34), ([(3.9, 0.6, 9.6), (4.0, 2.4, 11), (3.4, 3.4, 13)], 0.22), ([(-3.4, -0.5, 11.6), (-3.2, -2.2, 13), (-4.2, -2.8, 15)], 0.2)):
-        m.add(tube(curve(pts, 5), np.linspace(r, 0.05, 5), 5), grey, low=ash)
-    m.add(lathe([(0, 0), (0.5, 0.1), (0.42, 0.5), (0, 0.4)], (0.72, -0.2, 6.2), 5, (80, 0, 0)), "#2c2522", patchy=0)
-    m.tris = 420
-
-
-def Palm(m):
-    pts = curve([(0, 0, -0.5), (1.2, 0, 5), (3.4, 0, 10.5), (4.4, 0, 15.5)], 8)
-    stem = tube(pts, np.array([1.25, 0.9, 0.95, 0.8, 0.84, 0.7, 0.72, 0.6]), 6)
-    m.add(stem, "#a98458", low="#6d4f39", top="#c9a877", sharp=50)
-    top = np.array((4.4, 0, 15.4))
-    for i in range(8):
-        a = i * math.pi / 4 + 0.2
-        long = 7.5 if i % 2 else 6.4
-        P = arc(top, a, long, 2.2 if i % 2 else 3.4, 6.0 if i % 2 else 3.6, 5)
-        m.add(leaf(P, [0.5, 1.35, 1.25, 0.8, 0.06], 0.55, 0.08), "#4f9a45", top="#b5d95e", low="#2c6a3c", sharp=40)
-    for i in range(3):
-        fruit(m, top + (0.7 * math.cos(i * 2.1), 0.7 * math.sin(i * 2.1), -0.75), 0.55, "#6a4a2e")
-    m.shaded = 0.4
-    m.tris = 520
-
-
 def Giant(m):
-    """The Elderwood tree, 110 tall"""
+    """A great tree of the Elderwood, 110 tall: a bare trunk like a pillar, its crown in flat layers high up"""
     bark, dusk = "#6d4a36", "#3f2a22"
-    trunk(m, [(0, 0, -2), (3, 1, 18), (-2, 0, 38), (1, -1, 58)], 9, tris=220, colour=bark, roots=7, spread=1.25, low=dusk, sides=10, count=8)
-    for pts, r in (([(0, 0, 36), (16, 3, 48), (28, 5, 62)], 4.2), ([(-1, 0, 40), (-17, -4, 52), (-27, -6, 66)], 4.0), ([(0, 0, 44), (3, 16, 56), (5, 24, 68)], 3.4), ([(0, 0, 42), (-2, -15, 54), (-3, -24, 64)], 3.4), ([(1, -1, 56), (4, 2, 70), (2, 1, 82)], 4.6)):
-        m.add(tube(curve(pts, 5), np.linspace(r, r * 0.45, 5), 7), bark, low=dusk)
-    c = ("#549a42", "#bcdc62", "#2f7040")
-    crowns(m, [((2, 0, 92), (30, 28, 18), 330), ((31, 6, 72), (20, 19, 13), 230), ((-30, -7, 76), (21, 19, 14), 230), ((5, 27, 76), (18, 17, 12), 200), ((-3, -27, 72), (19, 17, 12), 200), ((18, -17, 84), (15, 14, 10), 160), ((-16, 17, 88), (15, 14, 10), 160)], c, 61)
-    m.add(lathe([(0, 0), (3.6, 0.6), (3.0, 4.2), (0, 3.4)], (8.2, -2.5, 20), 7, (75, 0, -20)), "#2a1c18", patchy=0)
-    m.add(puff((-9.5, 2, 30), (5, 3.4, 3), 70, ("#6f9a3e", "#b7d45c", "#3f6a33"), tris=90))
-    m.add(puff((9, 4, 12), (4.4, 3.2, 2.6), 71, ("#6f9a3e", "#b7d45c", "#3f6a33"), tris=80))
-    m.tris = 2450
+    green = ("#4c7138", "#93a552", "#2b4a30")
+    trunk(m, [(0, 0, -2), (3, 1, 18), (-2, 0, 38), (1, -1, 58), (0, 0, 80), (1, 0, 98)], 8.5, tris=170, colour=bark, roots=6, spread=1.25, low=dusk, sides=9, count=8)
+    for pts, r in (([(0, 0, 44), (16, 3, 54), (27, 5, 62)], 3.0), ([(-1, 0, 52), (-17, -4, 60), (-26, -6, 70)], 2.8), ([(0, 0, 60), (3, 15, 68), (5, 22, 76)], 2.3), ([(0, 0, 56), (-2, -15, 64), (-3, -22, 72)], 2.3)):
+        m.add(tube(curve(pts, 4), np.linspace(r, r * 0.4, 4), 6), bark, low=dusk)
+    foliage(m, [((1, 0, 100), (22, 20, 9), 40), ((-6, 5, 88), (25, 22, 7), 34), ((27, 5, 66), (18, 16, 6), 26), ((-27, -6, 73), (19, 17, 6.5), 28), ((6, 23, 79), (17, 15, 6), 22), ((-3, -23, 75), (18, 15, 6), 22)], green, 61)
+    m.tris = 1100
 
 
 # ---- green
@@ -299,29 +258,6 @@ def Giant(m):
 def Bush(m):
     foliage(m, [((0, 0, 1.5), (2.5, 2.2, 1.9), 26), ((1.9, 0.7, 1.0), (1.6, 1.4, 1.25), 14)], OAK, 71)
     m.tris = 230
-
-
-def Hedge(m):
-    """6 long, along X: clipped, with flat ends so that a row grows together"""
-    rng = np.random.default_rng(4)
-    parts = [box((0, 0, 1.3), (6.0, 1.7, 2.7), 0.5, segments=2)]
-    for i in range(34):
-        x, side = rng.uniform(-2.7, 2.7), rng.choice((-1, 1))
-        if rng.random() < 0.4:
-            parts.append(ball((x, rng.uniform(-0.6, 0.6), 2.62), rng.uniform(0.36, 0.56), 1))
-        else:
-            parts.append(ball((x, side * 0.84, rng.uniform(0.5, 2.3)), rng.uniform(0.34, 0.54), 1))
-    skin = rough_(fused(parts, 0.13, 1), 0.9, 0.09, 3)
-    skin.V[:, 0] = np.clip(skin.V[:, 0], -3.0, 3.0)
-    skin.V[:, 1] *= 1 + 0.16 * (1 - skin.V[:, 2] / 2.9)  # wider at the foot
-    lumps = _noise(skin.V, 0.42, 8)
-    mesh = paint(skin, LEAF, top=LEAF_TOP, low=LEAF_LOW, sharp=75, patchy=0.1)
-    mesh.C = mix(mesh.C, linear(LEAF_LOW) * 0.7, np.clip(-lumps * 1.6, 0, 0.6))
-    mesh.C = mix(mesh.C, linear(LEAF_TOP), np.clip(lumps * 1.2, 0, 0.4) * (skin.V[:, 2] > 1.2))
-    m.add(mesh)
-    for i, x in enumerate((-2.1, 0.2, 2.3)):
-        m.add(tube([(x, 0, -0.2), (x + 0.1, 0.05, 0.7)], 0.2, 4, False), BARK, low=DARK)
-    m.tris = 330
 
 
 def Fern(m):
@@ -416,39 +352,22 @@ def Daisy(m):
         at = stalk(m, x, y, h, (lx, ly))
         m.add(lathe([(0, h), (0.55, h + 0.1), (0.5, h + 0.16), (0, h + 0.1)], at, 8, (lx * 60, ly * 60, 0)), "#fffdf2", patchy=0)
         m.add(lathe([(0, h + 0.08), (0.2, h + 0.12), (0, h + 0.3)], at, 5, (lx * 60, ly * 60, 0)), "#f6c22e", patchy=0)
-    m.tris = 330
+    m.tris = 270
 
 
 def Poppy(m):
     for x, y, h, lx, ly in bed(m, 6, 1.4, (1.1, 2.0), 8):
         at = stalk(m, x, y, h, (lx, ly))
-        m.add(lathe([(0, h - 0.05), (0.34, h), (0.56, h + 0.34), (0.3, h + 0.2), (0, h + 0.14)], at, 6, (lx * 70, ly * 70, 0)), "#e2382c", low="#b3221f", patchy=0)
+        m.add(lathe([(0, h - 0.05), (0.34, h), (0.56, h + 0.34), (0.3, h + 0.2), (0, h + 0.14)], at, 6, (lx * 70, ly * 70, 0)), "#c9472f", low="#97301f", patchy=0)
         m.add(lathe([(0, h + 0.12), (0.14, h + 0.2), (0, h + 0.3)], at, 4), "#2b2222", patchy=0)
-    m.tris = 330
+    m.tris = 270
 
 
 def Lavender(m):
-    for x, y, h, lx, ly in bed(m, 9, 1.3, (1.6, 2.6), 10):
+    for x, y, h, lx, ly in bed(m, 7, 1.3, (1.6, 2.6), 10):
         at = stalk(m, x, y, h * 0.6, (lx * 0.6, ly * 0.6), "#7d9a62")
-        m.add(lathe([(0, h * 0.5), (0.2, h * 0.6), (0.26, h * 0.78), (0.1, h * 0.95), (0, h)], (x + lx * 0.6, y + ly * 0.6, 0), 5, (-ly * 25, lx * 25, 0)), "#8b6fd0", top="#c3a8f2", low="#5d4a9c", patchy=0)
-    m.tris = 330
-
-
-def Carpet(m):
-    """A flat bed of flowers 12 wide, white, to be tinted"""
-    rng = np.random.default_rng(5)
-    pad = lathe([(0, -0.1), (6.0, -0.1), (5.6, 0.22), (3.4, 0.42), (0, 0.5)], sides=14)
-    a = np.arctan2(pad.V[:, 1], pad.V[:, 0])
-    wide = 1 + 0.1 * np.sin(a * 3 + 1) + 0.07 * np.sin(a * 5)
-    pad.V[:, 0] *= wide
-    pad.V[:, 1] *= wide * 0.92
-    m.add(pad, "#dcdcdc", top="#f4f4f4", low="#b4b4b4", sharp=60)
-    for i in range(22):
-        a, r = i * 2.39996, 5.2 * math.sqrt((i + 0.5) / 22)
-        s = rng.uniform(0.5, 0.8)
-        m.add(lathe([(0, 0.2), (s, 0.38), (s * 0.8, 0.62), (0, 0.72)], (r * math.cos(a), r * math.sin(a) * 0.92, 0.12 - 0.012 * r * r / 5), 5, (0, 0, i * 40)), "#ffffff", low="#d4d4d4", patchy=0)
-    m.shaded = 0.4
-    m.tris = 340
+        m.add(lathe([(0, h * 0.5), (0.2, h * 0.6), (0.26, h * 0.78), (0.1, h * 0.95), (0, h)], (x + lx * 0.6, y + ly * 0.6, 0), 5, (-ly * 25, lx * 25, 0)), "#8578b0", top="#b0a4d2", low="#5a5083", patchy=0)
+    m.tris = 250
 
 
 def Reeds(m):
@@ -500,19 +419,6 @@ def toadstool(m, at, tall, wide, turn=(0, 0, 0), cap="#d8412f", dots=4, sides=9,
         m.add(dot.moved(at, turn), "#fff6e2", patchy=0)
 
 
-def Mushrooms(m):
-    toadstool(m, (0, 0, 0), 2.2, 2.3, (0, 0, 20), dots=4, sides=8, seed=1)
-    toadstool(m, (1.5, 0.6, 0), 1.3, 1.5, (0, 8, 130), dots=3, sides=7, seed=2)
-    toadstool(m, (-1.0, 1.1, 0), 0.9, 1.1, (6, 0, 250), dots=2, sides=6, seed=3)
-    m.tris = 320
-
-
-def BigMushroom(m):
-    toadstool(m, (0, 0, 0), 12, 13, (0, 0, 0), dots=9, sides=14, seed=5)
-    toadstool(m, (4.2, 1.4, 0), 3.6, 4.2, (0, 6, 100), dots=3, sides=8, seed=6)
-    m.tris = 390
-
-
 def Log(m):
     """Lies along X, 9 long"""
     body = tube(curve([(-4.5, 0, 1.2), (-1.5, 0.1, 1.25), (1.5, -0.05, 1.15), (4.5, 0.1, 1.25)], 5), [1.3, 1.2, 1.22, 1.15, 1.2], 8, False)
@@ -541,21 +447,7 @@ def Stump(m):
         out = np.array((math.cos(a), math.sin(a), 0))
         m.add(tube([out * 1.2 + (0, 0, 1.4), out * 2.3 + (0, 0, 0.5), out * (3.3 + 0.5 * (i % 2)) + (0, 0, -0.15)], [0.6, 0.45, 0.1], 5), BARK, low=DARK)
     toadstool(m, (1.7, -0.9, 0.9), 0.9, 1.0, (0, 30, -30), "#e0a040", dots=0, sides=6)
-    m.tris = 300
-
-
-def Vine(m):
-    """Climbs 10 up a wall that stands behind it (at -Y); turn it over to hang"""
-    for k, (x0, sway, tall) in enumerate(((0, 0.9, 10), (0.9, -0.7, 7.2))):
-        pts = [(x0 + sway * math.sin(i * 1.3 + k), 0.18 + 0.1 * math.cos(i * 2.1), tall * i / 7 - 0.2) for i in range(8)]
-        m.add(tube(pts, np.linspace(0.2, 0.07, 8), 4, False), "#5b6f35", low="#4a4a2c")
-        for i in range(1, 8):
-            p = np.array(pts[i])
-            a = math.pi / 2 + (0.9 if i % 2 else -0.9) + 0.3 * math.sin(i)
-            P = arc(p, a, 1.15, 0.2, 0.7, 3)
-            m.add(leaf(P, [0.12, 0.5, 0.03], 0.35, 0.04), "#4f8f3c", top="#a9d05a", low="#2c6236", sharp=40)
-    m.shaded = 0.3
-    m.tris = 330
+    m.tris = 240
 
 
 # ---- stone
@@ -640,7 +532,7 @@ def BigRock(m):
 def Boulder(m):
     """A crag 22 wide and 16 high"""
     parts = [rock((0, 0, 6.6), (15, 12.5, 18.5), 11, cuts=20), rock((7.2, 1.6, 3.4), (10, 9, 10), 12), rock((-6.6, -2.2, 2.6), (9, 8, 8), 13), rock((1.4, 6.2, 1.4), (6, 5, 4.4), 14), rock((-2.2, -6.6, 1.0), (4.6, 4, 3.2), 15)]
-    crag(m, parts, 7.5, 0.36, 11, 900)
+    crag(m, parts, 7.5, 0.36, 11, 770)
     m.add(puff((6.8, 1.4, 8.4), (2.6, 2.3, 1.0), 91, tris=60))
     m.tris = 960
     m.reach = 4
@@ -666,31 +558,6 @@ def Crystal(m):
 
 
 # ---- water
-
-
-def Coral(m):
-    rng = np.random.default_rng(7)
-    stone(m, chisel((0, 0, 0.5), (4.4, 3.8, 1.7), 41, 8, 2), 60, 2.0, "#9a8c86")
-
-    def grow(p, way, long, r, depth):
-        tip = p + way * long
-        m.add(tube([p, (p + tip) / 2 + rng.normal(size=3) * long * 0.08, tip], [r, r * 0.85, r * (0.95 if depth == 0 else 0.7)], 5, depth == 0), "#f0705a", top="#ffc09a", low="#b8404e", sharp=70)
-        if depth == 0:
-            m.add(lathe([(r * 0.95, 0), (r * 1.25, r * 0.5), (r * 0.9, r * 1.2), (0, r * 1.3)], tip - (0, 0, r * 0.2), 5), "#ffd2b0", patchy=0)
-            return
-        for k in range(2):
-            turn = rng.normal(size=3) * 0.55
-            turn[2] = abs(turn[2]) * 0.4
-            w = way + turn * (1 if k else -1)
-            grow(tip, w / np.linalg.norm(w), long * 0.74, r * 0.72, depth - 1)
-
-    grow(np.array((0.0, 0, 0.6)), np.array((0.1, 0, 1.0)), 2.6, 0.62, 3)
-    grow(np.array((1.2, 0.6, 0.5)), np.array((0.5, 0.3, 0.8)), 1.5, 0.4, 1)
-    fan = lathe([(0, 0), (0.9, 0.5), (1.5, 1.6), (1.3, 2.4), (0, 2.0)], sides=8)
-    fan.V[:, 1] *= 0.16
-    m.add(rough_(fan, 0.6, 0.08, 1).moved((-1.6, -0.6, 0.6), (0, -12, 40)), "#b46bd6", top="#e9b6ff", low="#6a3c9a", sharp=60)
-    m.shaded = 0.4
-    m.tris = 430
 
 
 def Seaweed(m):

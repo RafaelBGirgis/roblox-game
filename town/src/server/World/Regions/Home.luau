@@ -8,7 +8,6 @@ local World = script.Parent.Parent
 local Field = require(World.Field)
 local Kit = require(World.Kit)
 local Ruins = require(World.Ruins)
-local GiantThings = require(World.Places.GiantThings)
 local HomeThings = require(World.Places.HomeThings)
 local OddPlaces = require(World.Places.OddPlaces)
 local Land = require(ReplicatedStorage.Shared.World.Land)
@@ -65,7 +64,7 @@ local LONE: { { number } } = {
 	{ 52, 88, 1.25 },
 	{ -52, 108, 1.1 },
 	{ 96, -52, 1.1 },
-	{ -44, -58, 0.95 },
+	{ -116, -36, 1.05 },
 	{ 140, 60, 1.2 },
 	{ 40, 300, 1.2 },
 	{ 158, -236, 0.9 },
@@ -101,30 +100,44 @@ local function isOpen(x: number, z: number, radius: number): boolean
 	return Field.IsFree(x, z, radius) and Land.HeightAt(x, z) > WorldConfig.WaterLevel + 3
 end
 
-local function plant(folder: Instance, name: string, x: number, z: number, size: number, dice: Kit.Dice)
+local function plant(
+	folder: Instance,
+	name: string,
+	x: number,
+	z: number,
+	size: number,
+	dice: Kit.Dice,
+	shadow: boolean?
+)
 	local frame = CFrame.new(Field.At(x, z) - Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, dice.Range(0, math.pi * 2), 0)
-	Models.Place(folder, NATURE, name, frame, size, { Shadow = size > 0.9 })
+	Models.Place(folder, NATURE, name, frame, size, { Shadow = shadow ~= false and size > 0.9 })
 end
 
--- One wood: the oldest oaks in the middle, birches and young trees at its edge, and at their feet bushes, ferns and here
--- and there a mossy stone. Seen from outside it has one rounded back.
+-- One wood, longer than it is wide: the oldest oaks close together in the middle, birches and young trees along its rim,
+-- and at their feet an edge of bushes and ferns with here and there a mossy stone. Seen from outside it has one rounded
+-- back and an end; between the woods the grass is open. One tree in four casts a shadow,
+-- to stay within what a phone can draw (tests/detail_run).
 local function wood(folder: Instance, x: number, z: number, radius: number, trees: number, dice: Kit.Dice)
 	local turn = dice.Range(0, math.pi * 2)
-	for tree = 1, trees do
-		local out = math.sqrt((tree - 0.6) / trees)
-		local angle = turn + tree * 2.4
-		local px, pz = x + math.cos(angle) * out * radius, z + math.sin(angle) * out * radius
-		if isOpen(px, pz, 7) then
-			local size = 1.55 - out * 0.65 + dice.Range(-0.1, 0.12)
-			plant(folder, if out > 0.6 and tree % 3 ~= 0 then "Birch" else "Oak", px, pz, size, dice)
+	local long, wide = radius * 1.05, radius * 0.68
+	local function spot(angle: number, out: number): (number, number)
+		local a, b = math.cos(angle) * out * long, math.sin(angle) * out * wide
+		return x + a * math.cos(turn) - b * math.sin(turn), z + a * math.sin(turn) + b * math.cos(turn)
+	end
+	local count = math.ceil(trees * 1.15)
+	for tree = 1, count do
+		local out = math.sqrt((tree - 0.6) / count)
+		local px, pz = spot(tree * 2.4 + dice.Range(-0.2, 0.2), out)
+		if isOpen(px, pz, 6) then
+			local size = 1.6 - out * out * 0.75 + dice.Range(-0.1, 0.12)
+			plant(folder, if out > 0.8 and tree % 2 == 0 then "Birch" else "Oak", px, pz, size, dice, tree % 4 == 1)
 		end
 	end
-	for low = 1, math.ceil(trees * 0.7) do
-		local angle = turn + 1.2 + low * 2.4
-		local px, pz = x + math.cos(angle) * (radius + 4), z + math.sin(angle) * (radius + 4)
+	for low = 1, math.ceil(trees * 0.8) do
+		local px, pz = spot(0.4 + low / math.ceil(trees * 0.8) * math.pi * 2 + dice.Range(-0.16, 0.16), 1.13)
 		if isOpen(px, pz, 4) then
-			local name = if low % 4 == 1 then "Boulder" elseif low % 2 == 0 then "Bush" else "Fern"
-			plant(folder, name, px, pz, if name == "Boulder" then dice.Range(0.7, 1.1) else dice.Range(1.2, 1.7), dice)
+			local name = if low % 5 == 1 then "Boulder" elseif low % 3 == 0 then "Fern" else "Bush"
+			plant(folder, name, px, pz, if name == "Boulder" then dice.Range(0.6, 0.95) else dice.Range(1.3, 1.9), dice)
 		end
 	end
 end
@@ -261,13 +274,14 @@ function Home.Build(folder: Folder, dice: Kit.Dice)
 	woods(Kit.Folder(folder, "Woods"), dice)
 end
 
+-- The ids are old and saved with the players; what stands there is in the names of the builders
 Home.Discoveries = {
 	TeaTable = function(folder: Folder, base: CFrame)
-		GiantThings.TeaTable(folder, base)
+		OddPlaces.GiantsTable(folder, base)
 		Kit.Grow(folder, base.Position, 1.5)
 	end,
 	HatStump = function(folder: Folder, base: CFrame)
-		GiantThings.HatStump(folder, base)
+		OddPlaces.StoneHand(folder, base)
 		Kit.Grow(folder, base.Position, 1.5)
 	end,
 	FireflyHollow = function(folder: Folder, base: CFrame, dice: Kit.Dice, lights: OddPlaces.Lights)
@@ -275,7 +289,7 @@ Home.Discoveries = {
 		Kit.Grow(folder, base.Position, 1.5)
 	end,
 	SunkenBell = function(folder: Folder, base: CFrame)
-		OddPlaces.SunkenBell(folder, base, WorldConfig.WaterLevel)
+		OddPlaces.LakeFace(folder, base)
 		Kit.Grow(folder, base.Position, 1.5)
 	end,
 }
