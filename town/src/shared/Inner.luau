@@ -39,7 +39,7 @@ export type Find = {
 export type Inner = KingdomTypes.Inner
 
 type Map = {
-	Rocks: buffer, -- Rock.Order of every cell
+	Rocks: buffer, -- Rock.Order of every cell; 0 = not worked out yet
 	Layers: buffer, -- 1..3
 	Spots: { Spot },
 	At: { [number]: Spot }, -- cell → the place it belongs to
@@ -236,8 +236,6 @@ local function make(townId: number, grid: GridId): Map
 		local column, row = Grid.At(grid, cell)
 		local layer = layerAt(grid, column, row)
 		buffer.writeu8(map.Layers, cell - 1, layer)
-		local rock = rockAt(townId, grid, config.Order, column, row, layer)
-		buffer.writeu8(map.Rocks, cell - 1, InnerConfig.Rocks[rock].Order)
 	end
 	lay(townId, grid, config.Order, map)
 	return map
@@ -276,7 +274,15 @@ function Inner.Rock(townId: number, grid: GridId, cell: number): (RockId?, numbe
 	if map == nil or cell < 1 or cell > buffer.len(map.Rocks) then
 		return nil, 1
 	end
-	return ROCKS[buffer.readu8(map.Rocks, cell - 1)], buffer.readu8(map.Layers, cell - 1)
+	-- Worked out when first asked for: a whole chest at once is a hitch when a golem comes into view
+	local layer = buffer.readu8(map.Layers, cell - 1)
+	local order = buffer.readu8(map.Rocks, cell - 1)
+	if order == 0 then
+		local column, row = Grid.At(grid, cell)
+		order = InnerConfig.Rocks[rockAt(townId, grid, GridConfig.Grids[grid].Order, column, row, layer)].Order
+		buffer.writeu8(map.Rocks, cell - 1, order)
+	end
+	return ROCKS[order], layer
 end
 
 function Inner.Layer(grid: GridId, cell: number): number
