@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CityUiConfig = require(ReplicatedStorage:WaitForChild("Shared").Config.CityUiConfig)
 
+local CityBar = require(script.Parent.CityBar)
 local CityCheck = require(script.Parent.CityCheck)
 local CityLayout = require(script.Parent.CityLayout)
 local CityPlanView = require(script.Parent.CityPlanView)
@@ -110,6 +111,7 @@ export type Actions = CityPlanView.Actions & {
 	Undo: () -> (),
 	Redo: () -> (),
 	Whole: () -> (), -- see all of it, or go near again
+	North: () -> (), -- the city view turns back to north
 	Brush: (brush: Brush) -> (),
 	StopDigging: () -> (),
 	Group: (group: string) -> (),
@@ -247,7 +249,47 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Size = UDim2.fromScale(1, 1),
 		Parent = showMe,
 	})
-	Pieces.Touch(header, "Request", actions.Request)
+	-- In the city view the request is folded to a slim chip; a tap opens it, and a tap on the open one shows the way
+	local folded = Kit.Box({ Name = "Folded", Size = UDim2.fromScale(1, 1), Visible = false, Parent = header })
+	local foldedMark = Kit.new("Frame", {
+		Name = "Mark",
+		BackgroundColor3 = Theme.Persimmon,
+		Position = UDim2.new(0, 7, 0.5, -15),
+		Size = UDim2.fromOffset(30, 30),
+		Parent = folded,
+	})
+	Kit.Corner(foldedMark, 15)
+	Kit.Icon("People", { Position = UDim2.fromOffset(6, 6), Size = UDim2.fromOffset(18, 18), Parent = foldedMark })
+	local foldedText = Kit.Label({
+		Name = "Text",
+		TextSize = 12,
+		TextWrapped = true,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		LineHeight = 0.9,
+		Position = UDim2.fromOffset(43, 4),
+		Size = UDim2.new(1, -49, 1, -15),
+		Parent = folded,
+	})
+	local foldedGoal = Kit.Bar({
+		Name = "Goal",
+		Position = UDim2.new(0, 43, 1, -10),
+		Size = UDim2.new(1, -53, 0, 5),
+		Parent = folded,
+	}, Theme.Persimmon)
+	local headerOpen = false
+	local fitHeader: () -> ()
+	Pieces.Touch(header, "Request", function()
+		if layout and layout.City and not headerOpen and words.Text ~= "" then
+			headerOpen = true
+			fitHeader()
+		else
+			if layout and layout.City then
+				headerOpen = false
+				fitHeader()
+			end
+			actions.Request()
+		end
+	end)
 
 	-- Tools ----------------------------------------------------------------------------------------
 
@@ -296,7 +338,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			return
 		end
 		local area = layout.Tools
-		local spots = CityLayout.Row({ X = 0, Y = 0, W = area.W, H = area.H }, #toolList, CityLayout.ToolGap)
+		local spots = if layout.City
+			then CityLayout.ToolSpots(layout, #toolList)
+			else CityLayout.Row({ X = 0, Y = 0, W = area.W, H = area.H }, #toolList, CityLayout.ToolGap)
 		for id, key in toolKeys do
 			local index = table.find(toolList, id)
 			key.Root.Visible = index ~= nil
@@ -326,6 +370,45 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		}, info.Press)
 		corner[index].Root.ZIndex = 3
 	end
+	-- The compass of the city view: its needle shows north, a tap turns the view back there
+	local compass = Kit.Key({ Name = "North", Radius = 22, Color = Theme.Paper, Parent = root }, actions.North)
+	compass.Root.ZIndex = 3
+	compass.Root.Visible = false
+	local needle = Kit.Box({
+		Name = "Needle",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(10, 30),
+		ZIndex = 3,
+		Parent = compass.Face,
+	})
+	for _, half in { { Name = "North", Color = Theme.Berry, Y = 0 }, { Name = "South", Color = Theme.Stone, Y = 0.5 } } do
+		local tip = Kit.new("Frame", {
+			Name = half.Name,
+			BackgroundColor3 = half.Color,
+			Position = UDim2.fromScale(0.1, half.Y),
+			Size = UDim2.fromScale(0.8, 0.5),
+			Parent = needle,
+		})
+		Kit.Corner(tip, 4)
+	end
+	Kit.Label({
+		Name = "KeyHint",
+		Heading = true,
+		Text = "N",
+		TextSize = 11,
+		TextColor3 = Theme.InkSoft,
+		TextXAlignment = Enum.TextXAlignment.Right,
+		Position = UDim2.fromOffset(0, 1),
+		Size = UDim2.new(1, -5, 0, 12),
+		ZIndex = 20,
+		Parent = compass.Face,
+	})
+	-- `heading`: how far the view is turned from north, in degrees.
+	function view.SetCompass(heading: number)
+		needle.Rotation = -heading
+	end
+
 	local function setBack(key: Kit.Key, can: boolean)
 		key.SetColor(if can then Theme.Leaf else Theme.Stone)
 		key.SetEnabled(can)
@@ -406,16 +489,37 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	local panel = Kit.Panel({ Name = "Panel", Active = true, Radius = 16, ZIndex = 3, Parent = root })
 	local pages: { [string]: Frame } = {}
-	for _, name in { "Cards", "Hold", "Paint", "Building", "Map", "Plan", "Plans", "Check" } do
+	-- Tiles, Bar and Brush stand for Cards, Hold and Paint in the city view (Ui/CityBar)
+	local CITY_PAGES = { Cards = "Tiles", Hold = "Bar", Paint = "Brush" }
+	for _, name in { "Cards", "Hold", "Paint", "Building", "Map", "Plan", "Plans", "Check", "Tiles", "Bar", "Brush" } do
 		pages[name] = Kit.Box({ Name = name, Size = UDim2.fromScale(1, 1), Visible = name == "Cards", Parent = panel })
 	end
+	local panelEdge = panel:FindFirstChildOfClass("UIStroke")
+	local cardLeft = false -- the card of a building lies on the left, because the building is on the right
 	local planning = CityPlanView.new(root, pages, actions)
 	view.SetCorner, view.SetPlan, view.SetPlans, view.SetCheck =
 		planning.SetCorner, planning.SetPlan, planning.SetPlans, planning.SetCheck
 
 	-- A tall panel is only as tall as what it holds; the cards take all there is.
 	local function fitPanel()
-		if layout then
+		local rooms = if layout then layout.Rooms else nil
+		if layout and rooms then
+			-- The city view: each mode has a room of its own along the edge, and the pages lay themselves out in it
+			local left = cardLeft and (mode == "Building" or mode == "Plan" or mode == "Plans")
+			local where = if left then rooms.BuildingLeft else rooms[mode] or rooms.Cards
+			layout.Panel = where
+			-- Tiles lie on the land by themselves
+			panel.BackgroundTransparency = if mode == "Cards" then 1 else 0
+			if panelEdge then
+				panelEdge.Enabled = mode ~= "Cards"
+			end
+			toolsBox.Visible = not CityLayout.Overlap(where, layout.Tools)
+			Layout.Place(panel, where)
+		elseif layout then
+			panel.BackgroundTransparency = 0
+			if panelEdge then
+				panelEdge.Enabled = true
+			end
 			local where = table.clone(layout.Panel)
 			if mode == "Map" then
 				where = CityLayout.Map(layout)
@@ -427,13 +531,30 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		end
 	end
 
+	local function showPage()
+		local shown = if layout and layout.City then CITY_PAGES[mode] or mode else mode
+		for name, page in pages do
+			page.Visible = name == shown
+		end
+	end
+
 	function view.SetMode(new: Mode)
 		if new ~= mode then
 			mode = new
-			fitPanel()
-			for name, page in pages do
-				page.Visible = name == new
+			if headerOpen and new ~= "Cards" then
+				headerOpen = false
+				fitHeader()
 			end
+			fitPanel()
+			showPage()
+		end
+	end
+
+	-- The card of a building goes to the left when the building itself is on the right of the picture.
+	function view.SetSide(left: boolean)
+		if left ~= cardLeft then
+			cardLeft = left
+			fitPanel()
 		end
 	end
 
@@ -459,6 +580,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		actions.Preview(kind, viewport)
 		return viewport
 	end
+
+	local bar = CityBar.new(pages, actions, picture)
 
 	-- What it makes, or what it is, and who works there; to the right of a picture
 	local function facts(parent: Instance, info: Card, x: number, y: number, w: number, minute: boolean): number
@@ -653,6 +776,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		local current = layout
 		if current == nil then
 			return
+		elseif current.City then
+			bar.SetCards(current, cards, group, open, wanted)
+			return
 		end
 		local parts = { group, `{current.Card.W}x{current.Card.H}` }
 		for _, info in cards do
@@ -720,10 +846,15 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	end
 
 	function view.Order(): { string }
-		return order
+		return if layout and layout.City then bar.Order() else order
 	end
 
 	function view.FocusCard(kind: string?)
+		if layout and layout.City then
+			focused = kind
+			bar.FocusCard(kind)
+			return
+		end
 		if focused and cardRoots[focused] then
 			cardRoots[focused].Edge.Color = Theme.PaperEdge
 			cardRoots[focused].Edge.Thickness = 2
@@ -742,7 +873,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	end
 
 	function view.NudgeCards()
-		Kit.Bump(panel, 0.04)
+		if not (layout and layout.City) then
+			Kit.Bump(panel, 0.04) -- in the city view a tap on the land is a tap on the land
+		end
 	end
 
 	-- The thing in hand
@@ -874,6 +1007,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	function view.SetHold(info: Hold)
 		local current = layout
 		if current == nil then
+			return
+		elseif current.City then
+			bar.SetHold(current.Panel, info)
 			return
 		end
 		local w, h = current.Panel.W, math.min(240, current.Panel.H)
@@ -1117,6 +1253,10 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	local paintSign = ""
 
 	function view.SetPaint(info: Paint)
+		if layout and layout.City then
+			bar.SetPaint(layout.Panel, info)
+			return
+		end
 		Icons.Draw(paintPicture, CityWords.ToolInfo[info.Tool].Icon)
 		paintTitle.Text = info.Title
 		paintText.Text = info.Text
@@ -1665,7 +1805,32 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	-- On the narrowest screens the words need all the room; the golem beside them shows the place too
 	local narrow, headerShare = false, nil :: number?
-	local function fitHeader()
+	function fitHeader()
+		local current = layout
+		local city = current ~= nil and current.City == true
+		local fold = city and not headerOpen
+		folded.Visible = fold
+		header.Visible = not city or words.Text ~= ""
+		foldedText.Text = words.Text
+		foldedGoal.Root.Visible = headerShare ~= nil
+		foldedGoal.Set(headerShare or 0)
+		if current and city then
+			Layout.Place(header, if fold then current.Header else current.HeaderOpen or current.Header)
+		end
+		title.Visible, counted.Visible, words.Visible, showMe.Visible = not fold, not fold, not fold, not fold
+		goal.Root.Visible = not fold
+		if fold then
+			return
+		end
+		showMe.Visible = words.Text ~= ""
+		if city then
+			-- Open: the words have three lines
+			words.Position = UDim2.fromOffset(12, 21)
+			words.Size = UDim2.new(1, -92, 0, 54)
+			title.Visible, counted.Visible = true, true
+			goal.Root.Visible = headerShare ~= nil and (headerShare > 0 or counted.Text ~= "")
+			return
+		end
 		local alone = narrow and words.Text ~= ""
 		title.Visible, counted.Visible = not alone, not alone
 		goal.Root.Visible = not alone and headerShare ~= nil and (headerShare > 0 or counted.Text ~= "")
@@ -1675,6 +1840,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 
 	-- `numbers` as "3 of 9"; a `share` of nil hides the bar.
 	function view.SetHeader(name: string, text: string, share: number?, numbers: string?)
+		if text ~= words.Text and text == "" then
+			headerOpen = false
+		end
 		title.Text = name
 		words.Text = text
 		showMe.Visible = text ~= ""
@@ -1684,6 +1852,14 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		fitHeader()
 	end
 
+	-- Unfolds the request in the city view, for players who are new to it.
+	function view.OpenHeader(open: boolean)
+		if open ~= headerOpen then
+			headerOpen = open
+			fitHeader()
+		end
+	end
+
 	function view.Apply(new: CityLayout.Build, newInput: "Touch" | "Gamepad" | "Keys")
 		layout, input = new, newInput
 		Layout.Place(figure.Root, new.Figure)
@@ -1691,13 +1867,22 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		goods.Apply(new.Goods, new.GoodsShown)
 		Layout.Place(done.Root, new.Done)
 		Layout.Place(header, new.Header)
-		narrow = new.Header.W < 260
+		narrow = new.Header.W < 260 and not new.City
+		if not new.City then
+			headerOpen = false
+		end
 		fitHeader()
 		Layout.Place(toolsBox, new.Tools)
 		for index, key in corner do
 			Layout.Place(key.Root, new.Corner[index])
 		end
+		compass.Root.Visible = new.Compass ~= nil
+		if new.Compass then
+			Layout.Place(compass.Root, new.Compass)
+		end
 		fitPanel()
+		showPage()
+		bar.Reset()
 		Layout.Place(tabsBox, {
 			X = new.Tabs.X - new.Panel.X,
 			Y = new.Tabs.Y - new.Panel.Y,
