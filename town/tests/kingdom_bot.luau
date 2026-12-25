@@ -879,7 +879,7 @@ return function(h)
 					for cell = 1, Grid.Count(id) do
 						local column, row = Grid.At(id, cell)
 						local street = if id == "Back"
-							then row % 10 == 2 or column == 22
+							then row == 3 or row == 9 or (column == 22 and row < 12)
 							else ((row == 10 or row == 18 or row == 26) and column > 3 and column < 28)
 								or (column == 15 and row > 3 and row < 32)
 						if street then

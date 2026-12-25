@@ -57,7 +57,7 @@ end
 
 local TASTE: { [string]: LotFinder.Taste } = {
 	Shoulder = { Slope = 1.2, Door = 0.1, Touch = 6, Front = 1, Most = 2.8, Apart = 2 },
-	Back = { Slope = 0.8, Door = 0.1, Touch = 5, Front = 1, Most = 3.4, Apart = 2 },
+	Back = { Slope = 0.8, Door = 0.1, Touch = 5, Front = 1, Most = 2.8, Apart = 2 },
 	Crown = { Slope = 0.5, Door = 0.15, Touch = 4, Front = 0.5, Most = 3.2, Apart = 2 },
 }
 
