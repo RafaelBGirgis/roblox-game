@@ -154,6 +154,10 @@ return function(h)
 		check(#state.Buildings >= 350 and #state.Buildings <= 420, `{#state.Buildings} buildings`)
 		check(people > 1000, `{people} people`)
 		for _, id in Grid.Ids do
+			if Grid.Shape(id).Storey then
+				check(not state.Open[id] and on[id] == nil, `nobody built stairs to {id}`)
+				continue
+			end
 			check((on[id] or 0) >= 6, `{on[id]} in {id}`)
 		end
 		print(`    {#state.Buildings} buildings, {people} people`)

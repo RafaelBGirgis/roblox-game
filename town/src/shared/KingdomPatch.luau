@@ -408,7 +408,7 @@ function KingdomPatch.Diff(base: Base, state: KingdomState, now: number, hurry: 
 					base.Nooks[key][id] = stillWaiting(key, waiting, if before then before.Rock else nil, rock) :: any
 				end
 			elseif Grid.Shape(id).Storey and not cells then
-				land[id] = { Cells = Carve.PackCells(ground.Cells) or ground.Cells, Found = ground.Found }
+				land[id] = { Cells = Carve.PackCells(ground.Cells) or ground.Cells } :: any
 			else
 				land[id] = if cells and found then { Changed = cells, Looked = found } else ground
 			end
@@ -551,7 +551,7 @@ function KingdomPatch.Apply(state: KingdomState, patch: Patch)
 			land = { Cells = withCells(before.Cells, sent.Changed), Found = withCells(before.Found, sent.Looked) }
 			patch.Land[id] = land -- whoever looks at the patch finds the whole grid
 		elseif Grid.Shape(id :: any).Storey then
-			land = { Cells = Carve.UnpackCells(id :: any, sent.Cells), Found = sent.Found }
+			land = { Cells = Carve.UnpackCells(id :: any, sent.Cells), Found = Grid.Searched(id :: any) }
 			patch.Land[id] = land
 		end
 		target.Land[id] = land
