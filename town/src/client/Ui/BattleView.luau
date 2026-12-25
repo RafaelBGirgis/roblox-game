@@ -75,7 +75,7 @@ function BattleView.new(root: Frame, actions: Actions)
 	local courageWord = Kit.Label({
 		Name = "Word",
 		TextSize = 12,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromOffset(86, 5),
 		Size = UDim2.new(1, -96, 0, 18),
@@ -96,7 +96,7 @@ function BattleView.new(root: Frame, actions: Actions)
 	local clockWord = Kit.Label({
 		Name = "Word",
 		TextSize = 11,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.fromOffset(0, 26),
 		Size = UDim2.new(1, 0, 0, 14),
@@ -349,7 +349,7 @@ function BattleView.new(root: Frame, actions: Actions)
 	local cardSub = Kit.Label({
 		Name = "Sub",
 		TextSize = 14,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(18, 42),
@@ -360,7 +360,7 @@ function BattleView.new(root: Frame, actions: Actions)
 		Name = "List",
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = Theme.PaperEdge,
+		ScrollBarImageColor3 = Theme.Edge,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.new(),
 		Parent = panel,
@@ -368,7 +368,7 @@ function BattleView.new(root: Frame, actions: Actions)
 	local foot = Kit.Label({
 		Name = "Foot",
 		TextSize = 14,
-		TextColor3 = Theme.Leaf,
+		TextColor3 = Theme.Good,
 		TextWrapped = true,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.new(0, 14, 1, -BattleLayout.CardBottom + 2),
@@ -415,7 +415,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			local column, row = (index - 1) % place.Columns, (index - 1) // place.Columns
 			local entry = Kit.new("Frame", {
 				Name = "Line",
-				BackgroundColor3 = Theme.PaperDeep,
+				BackgroundColor3 = Theme.Well,
 				Position = UDim2.fromOffset(column * across + 2, row * place.RowHeight),
 				Size = UDim2.fromOffset(across - 8, place.RowHeight - 6),
 				Parent = list,
@@ -504,7 +504,7 @@ function BattleView.new(root: Frame, actions: Actions)
 		courageText.Text = tostring(math.ceil(value))
 		courageBar.Set(share, if share > 0.55 then Theme.Leaf elseif share > 0.25 then Theme.Honey else Theme.Berry)
 		courageWord.Text = word
-		courageWord.TextColor3 = color or Theme.InkSoft
+		courageWord.TextColor3 = color or Theme.TextSoft
 	end
 
 	function view.BumpCourage()
@@ -513,7 +513,7 @@ function BattleView.new(root: Frame, actions: Actions)
 
 	function view.SetClock(time: string, word: string, hurry: boolean)
 		clockTime.Text = time
-		clockTime.TextColor3 = if hurry then Theme.Berry else Theme.Ink
+		clockTime.TextColor3 = if hurry then Theme.Bad else Theme.Text
 		clockWord.Text = word
 	end
 
@@ -538,7 +538,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			if entry then
 				row.Name.Text = `{at}. {entry.Name}`
 				row.Points.Text = tostring(entry.Points)
-				row.Name.TextColor3 = if entry.Down then Theme.InkSoft else Theme.Ink
+				row.Name.TextColor3 = if entry.Down then Theme.TextSoft else Theme.Text
 				row.Root.BackgroundTransparency = if entry.Mine then 0.25 else 1
 			end
 		end
@@ -550,7 +550,7 @@ function BattleView.new(root: Frame, actions: Actions)
 		while #feedItems >= most do
 			dropFeed(feedItems[1])
 		end
-		local back = if tone == "Good" then Theme.Leaf elseif tone == "Bad" then Theme.Berry else Theme.Paper
+		local back = if tone == "Good" then Theme.Leaf elseif tone == "Bad" then Theme.Berry else Theme.Slate
 		local item = Kit.new("Frame", {
 			Name = "Line",
 			BackgroundColor3 = back,
@@ -563,7 +563,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			Name = "Text",
 			Text = text,
 			TextSize = 12,
-			TextColor3 = if tone == "Info" then Theme.Ink else Theme.OnColor,
+			TextColor3 = if tone == "Info" then Theme.Text else Theme.OnColor,
 			TextWrapped = true,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -594,7 +594,7 @@ function BattleView.new(root: Frame, actions: Actions)
 			noticeText.Text = text
 			notice.BackgroundColor3 = back
 			if noticeEdge then
-				noticeEdge.Color = back:Lerp(Color3.new(0.2, 0.08, 0), 0.3)
+				noticeEdge.Color = back:Lerp(Theme.Shade, 0.3)
 			end
 			if new then
 				Kit.Bump(notice, 0.1)
@@ -635,9 +635,9 @@ function BattleView.new(root: Frame, actions: Actions)
 				one.Root.Position = UDim2.fromOffset(entry.At.X, entry.At.Y)
 				one.Root.ZIndex = if entry.Target then 3 else 2
 				one.Name.Text = entry.Name
-				one.Name.TextColor3 = if entry.Down then Theme.InkSoft else Theme.Ink
+				one.Name.TextColor3 = if entry.Down then Theme.TextSoft else Theme.Text
 				one.Bar.Set(entry.Share)
-				one.Edge.Color = if entry.Target then Theme.Persimmon else Theme.PaperEdge
+				one.Edge.Color = if entry.Target then Theme.Persimmon else Theme.Edge
 				one.Edge.Thickness = if entry.Target then 3 else 2
 				one.Point.Visible = entry.Target
 			end

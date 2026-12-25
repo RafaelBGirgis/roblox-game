@@ -75,7 +75,6 @@ local Events: { [string]: string } = {
 	FloodStart = "Warning",
 	Shortage = "Warning",
 	Resident = "Welcome",
-	FestivalStart = "Welcome",
 	Discovery = "Unlock",
 	RequestDone = "Collect",
 	ExpeditionBack = "Collect",

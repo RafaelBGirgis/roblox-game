@@ -325,7 +325,7 @@ local function say(hamlet: Shown)
 	label.BorderSizePixel = 0
 	label.Text = text
 	label.TextColor3 = Color3.fromRGB(64, 46, 34)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy)
 	label.TextScaled = true
 	label.TextWrapped = true
 	local corner = Instance.new("UICorner")

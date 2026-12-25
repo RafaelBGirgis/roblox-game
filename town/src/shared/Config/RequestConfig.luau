@@ -194,8 +194,8 @@ local RequestConfig: { [string]: Request } = {
 		Repeat = true,
 	},
 	HoldStill = {
-		Text = "Festival tonight. Please hold very still.",
-		Done = "Best festival ever.",
+		Text = "Soup night on the shoulder. Please hold very still.",
+		Done = "Not one bowl was dropped.",
 		Goal = "Rest",
 		Amount = 12,
 		Reward = { Food = 10 },

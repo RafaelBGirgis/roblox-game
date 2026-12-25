@@ -14,7 +14,6 @@ export type Resident = {
 			| "Culture"
 			| "Building"
 			| "Discovery"
-			| "Festivals"
 			| "Quakes"
 			| "Friends"
 			| "Night"
@@ -158,10 +157,10 @@ local ResidentConfig: { [string]: Resident } = {
 	},
 	Sol = {
 		Name = "Sol",
-		Role = "Festival Master",
-		Hint = "Follows the music of three festivals.",
-		Hello = "I heard drums! Were there drums?",
-		When = { Kind = "Festivals", Amount = 3 },
+		Role = "Bard",
+		Hint = "Sings for a giant who likes to sit still.",
+		Hello = "Such a good listener. Here is verse forty.",
+		When = { Kind = "Culture", Id = "Rest", Amount = 60 },
 		Gift = { Kind = "Mood", Amount = 0.05 },
 		GiftText = "Everyone is a little happier.",
 		Hat = "Crown",

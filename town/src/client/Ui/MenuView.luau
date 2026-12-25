@@ -67,7 +67,7 @@ function MenuView.new(root: Frame, actions: Actions)
 	local function row(name: string, text: string, y: number, height: number): Frame
 		local frame = Kit.new("Frame", {
 			Name = name,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Position = UDim2.fromOffset(0, y),
 			Size = UDim2.new(1, 0, 0, height),
 			Parent = settings,

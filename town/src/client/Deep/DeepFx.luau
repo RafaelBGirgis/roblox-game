@@ -166,7 +166,7 @@ local function popup(at: Vector3, text: string, color: Color3, size: number)
 		label.FontFace = Theme.Heading
 		label.Parent = gui
 		local edge = Instance.new("UIStroke")
-		edge.Color = Theme.Ink
+		edge.Color = Theme.Shade
 		edge.Thickness = 2.5
 		edge.Parent = label
 		part.Parent = workspace
@@ -662,7 +662,7 @@ function DeepFx.Event(event: Event)
 			popup(at + UP * 5, "Blocked", Theme.OnColor, 20)
 		end
 	elseif kind == "Stolen" and event.Id == me then
-		popup(placeOf(event) + UP * 10, "Thief!", Theme.Berry, 26)
+		popup(placeOf(event) + UP * 10, "Thief!", Theme.Bad, 26)
 		play("No")
 	elseif kind == "Loot" and event.Goods and event.Id then
 		collect(placeOf(event) + UP * 5, event.Goods, event.Id)
@@ -690,7 +690,7 @@ function DeepFx.Event(event: Event)
 	elseif kind == "Hurt" and event.Id then
 		local host = hostOf(event.Id)
 		if host then
-			popup(chest(host) + UP * 8, `-{event.Amount or 0}`, Theme.Berry, 26)
+			popup(chest(host) + UP * 8, `-{event.Amount or 0}`, Theme.Bad, 26)
 			burst(chest(host), Color3.fromRGB(140, 136, 130), 5, 1.8, 34)
 			play("BattleClank", chest(host))
 		end
@@ -707,7 +707,7 @@ function DeepFx.Event(event: Event)
 		puff(at, 6, Color3.fromRGB(190, 172, 150))
 		play("BattleFall", at)
 		if event.Id == me then
-			popup(at + UP * 12, "Hurt!", Theme.Berry, 20)
+			popup(at + UP * 12, "Hurt!", Theme.Bad, 20)
 		end
 	elseif kind == "Skill" then
 		rune(event, placeOf(event))
@@ -720,13 +720,13 @@ function DeepFx.Event(event: Event)
 		local host = hostOf(event.Id)
 		if host then
 			burst(chest(host), FOUND, 16, 1.8, 48)
-			popup(chest(host) + UP * 9, `Level {event.Amount or 1}!`, Theme.Honey, 30)
+			popup(chest(host) + UP * 9, `Level {event.Amount or 1}!`, Theme.Accent, 30)
 			play("BigCheer", chest(host))
 		end
 	elseif kind == "Dodge" and event.Id then
 		local host = hostOf(event.Id)
 		if host then
-			popup(chest(host) + UP * 8, "Dodged!", Theme.Honey, 22)
+			popup(chest(host) + UP * 8, "Dodged!", Theme.Accent, 22)
 		end
 	elseif kind == "Dash" and event.Id then
 		local host = hostOf(event.Id)

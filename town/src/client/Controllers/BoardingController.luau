@@ -137,16 +137,16 @@ local function gemLine(side: BoardingSim.SideView): BoardingView.Line?
 			local text = if side.Contested
 				then "Your people are fighting for your gem!"
 				else "They have hold of your gem!"
-			return { Text = text, Share = grip.Share, Color = Theme.Berry }
+			return { Text = text, Share = grip.Share, Color = Theme.Bad }
 		elseif side.Boarders > 0 then
 			local who = if side.Boarders == 1 then "1 enemy" else `{side.Boarders} enemies`
-			return { Text = `{who} aboard! Stomp to shake them off.`, Share = nil, Color = Theme.Berry }
+			return { Text = `{who} aboard! Stomp to shake them off.`, Share = nil, Color = Theme.Bad }
 		end
 	elseif grip and grip.Owner == player.UserId then
 		local text = if side.Contested
 			then `Fighting for {nameOf(side.TownId)}'s gem!`
 			else `Taking {nameOf(side.TownId)}'s gem!`
-		return { Text = text, Share = grip.Share, Color = Theme.Leaf }
+		return { Text = text, Share = grip.Share, Color = Theme.Good }
 	elseif grip then
 		return {
 			Text = `{nameOf(grip.Owner)} is taking {nameOf(side.TownId)}'s gem!`,

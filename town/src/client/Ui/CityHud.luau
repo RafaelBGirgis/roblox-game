@@ -37,7 +37,7 @@ export type Slot = {
 
 local SLOT = 34 -- height of a toast
 local TONES: { [string]: { Back: Color3, Text: Color3, Icon: string } } = {
-	Info = { Back = Theme.Paper, Text = Theme.Ink, Icon = "Check" },
+	Info = { Back = Theme.Slate, Text = Theme.Text, Icon = "Check" },
 	Good = { Back = Theme.Leaf, Text = Theme.OnColor, Icon = "Check" },
 	Bad = { Back = Theme.Berry, Text = Theme.OnColor, Icon = "Alert" },
 }
@@ -70,7 +70,7 @@ function CityHud.new(root: Frame, actions: Actions)
 	local tier = Kit.Label({
 		Name = "Tier",
 		TextSize = 12,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		Position = UDim2.fromOffset(44, 24),
 		Size = UDim2.new(1, -46, 0, 14),
 		Parent = people,
@@ -85,7 +85,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		Name = "Rank",
 		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Ink,
+		TextColor3 = Theme.Text,
 		BackgroundColor3 = Theme.Honey,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -129,7 +129,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		Name = "Counted",
 		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Persimmon:Lerp(Theme.Ink, 0.25),
+		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(1, -126, 1, -18),
 		Size = UDim2.fromOffset(50, 15),
@@ -187,11 +187,11 @@ function CityHud.new(root: Frame, actions: Actions)
 		local colors = TONES[tone]
 		local back = color or colors.Back
 		local onColor = tone ~= "Info" or color ~= nil
-		local dark = back:Lerp(Color3.new(0.2, 0.08, 0), 0.3)
+		local dark = back:Lerp(Theme.Shade, 0.3)
 		local panel = Kit.Panel({
 			Name = "Notice",
 			BackgroundColor3 = back,
-			Edge = if onColor then dark else Theme.PaperEdge,
+			Edge = if onColor then dark else Theme.Edge,
 			Radius = 12,
 			Size = UDim2.new(1, 0, 0, SLOT),
 			Parent = parent,
@@ -268,8 +268,8 @@ function CityHud.new(root: Frame, actions: Actions)
 			Heading = true,
 			Text = letter,
 			TextSize = 14,
-			TextColor3 = color:Lerp(Theme.Ink, 0.35),
-			BackgroundColor3 = Theme.OnColor,
+			TextColor3 = Theme.Text,
+			BackgroundColor3 = Theme.Card,
 			BackgroundTransparency = 0,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(1, 0.5),
@@ -398,7 +398,7 @@ function CityHud.new(root: Frame, actions: Actions)
 		end
 		count.Text = text
 		count.TextSize = if #text > 6 then 15 else 18
-		count.TextColor3 = if living >= beds then Theme.Persimmon else Theme.Ink
+		count.TextColor3 = if living >= beds then Theme.Accent else Theme.Text
 		tier.Text = if beds == 0 then "No homes" elseif living >= beds then "Full up!" else name
 		Icons.Draw(face, if mood >= 0.6 then "Happy" elseif mood >= 0.3 then "Fine" else "Sad")
 	end
@@ -433,7 +433,7 @@ function CityHud.new(root: Frame, actions: Actions)
 				Kit.Bump(request, 0.06)
 			end
 			words.Text = text
-			request.BackgroundColor3 = if done then Color3.fromRGB(226, 240, 200) else Theme.Paper
+			request.BackgroundColor3 = if done then Theme.GoodWash else Theme.Slate
 			progress.Set(share, if done then Theme.Leaf else Theme.Persimmon)
 		end
 		refresh()

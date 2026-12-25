@@ -73,7 +73,7 @@ function LoadingController.Init(_, loaded: { [string]: any })
 	cover = Kit.new("CanvasGroup", {
 		Name = "Cover",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Theme.Paper,
+		BackgroundColor3 = Theme.Slate,
 		BorderSizePixel = 0,
 		Active = true, -- nothing behind it is tapped by mistake
 		Parent = gui,
@@ -95,7 +95,7 @@ function LoadingController.Init(_, loaded: { [string]: any })
 		Position = UDim2.new(0.5, 0, 0.5, 20),
 		Size = UDim2.new(0.9, 0, 0, 26),
 		Text = LoadingConfig.Words[1],
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Parent = cover,

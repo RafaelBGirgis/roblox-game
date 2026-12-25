@@ -1,5 +1,5 @@
 // Pictures of the kingdom's screens from ui.luau's file.  node tests/preview/ui.mjs /tmp/city_ui.json /tmp [name...]
-// NODE_PATH=$(npm root -g) for playwright. FONTS may name a folder with fredoka.woff2 and nunito.woff2.
+// NODE_PATH=$(npm root -g) for playwright. FONTS may name a folder with merriweather.woff2 (900) and sourcesans.woff2 (700).
 // Also lists every text that does not fit its label.
 import { createRequire } from "node:module";
 import { existsSync, readFileSync } from "node:fs";
@@ -8,7 +8,7 @@ const [file = "/tmp/city_ui.json", out = "/tmp", ...only] = process.argv.slice(2
 const shots = JSON.parse(readFileSync(file, "utf8")).filter((s) => !only.length || only.includes(s.name));
 const fonts = process.env.FONTS ?? "/tmp/fonts";
 const face = (name, path) => existsSync(path) ? `@font-face{font-family:${name};src:url(data:font/woff2;base64,${readFileSync(path).toString("base64")})}` : "";
-const css = face("Head", `${fonts}/fredoka.woff2`) + face("Body", `${fonts}/nunito.woff2`) + `
+const css = face("Head", `${fonts}/merriweather.woff2`) + face("Body", `${fonts}/sourcesans.woff2`) + `
 *{margin:0;box-sizing:border-box}div{position:absolute}body{font-family:Body,Nunito,sans-serif}
 .t{position:static;width:100%}`;
 const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/\n/g, "<br>");
@@ -18,6 +18,7 @@ const html = (n, w, h, x0 = 0, y0 = 0) => {
 	const radius = n.k ? Math.min(n.k[0] * Math.min(W, H) + n.k[1], Math.min(W, H) / 2) : 0;
 	let style = `left:${x}px;top:${y}px;width:${W}px;height:${H}px;z-index:${n.z};border-radius:${radius}px;`;
 	if (n.o > 0) style += `background:${n.b.replace("rgb", "rgba").replace(")", `,${n.o})`)};`;
+	if (n.g && n.o > 0) style += "background-image:linear-gradient(#0000,#0003);";
 	if (n.r) style += `transform:rotate(${n.r}deg);`;
 	if (n.st) style += `box-shadow:0 0 0 ${n.st[0]}px ${n.st[1]};`;
 	if (n.clip) style += "overflow:hidden;";
@@ -26,8 +27,8 @@ const html = (n, w, h, x0 = 0, y0 = 0) => {
 		const align = { Left: "left", Center: "center", Right: "right" }[n.x];
 		const down = { Top: "flex-start", Center: "center", Bottom: "flex-end" }[n.y];
 		style += `display:flex;align-items:${down};color:${n.tc.replace("rgb", "rgba").replace(")", `,${n.to})`)};font:${n.ts}px/${1.25 * n.l} ${n.f === "h" ? "Head" : "Body"};`;
-		// Roblox' text sizes are line heights: glyphs are about 0.73 of that for both fonts
-		inner = `<div class="t" data-text="${esc(n.t).replace(/"/g, "'")}" style="text-align:${align};white-space:${n.w ? "normal" : "nowrap"};font-size:${n.ts * 0.88}px;line-height:${n.ts * n.l}px">${esc(n.t)}</div>`;
+		// Roblox' text sizes are line heights: both fonts are 1.26 em high, so 0.8, and a little to be safe
+		inner = `<div class="t" data-text="${esc(n.t).replace(/"/g, "'")}" style="text-align:${align};white-space:${n.w ? "normal" : "nowrap"};font-size:${n.ts * 0.83}px;line-height:${n.ts * n.l}px">${esc(n.t)}</div>`;
 	}
 	if (n.c === "ViewportFrame") inner = `<svg viewBox="0 0 40 40" width="100%" height="100%"><path d="M6 20L20 8 34 20V34H6Z" fill="#c98d58"/><path d="M3 21L20 6 37 21 33 23 20 12 7 23Z" fill="#b4583c"/><path d="M17 24h7v10h-7z" fill="#6d4630"/></svg>`;
 	const [sx, sy] = n.scroll ?? [0, 0];

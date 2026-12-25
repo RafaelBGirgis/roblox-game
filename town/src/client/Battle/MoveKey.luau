@@ -47,7 +47,7 @@ function MoveKey.new(
 		Name = "Lip",
 		Size = UDim2.new(1, 0, 1, -LIP),
 		Position = UDim2.fromOffset(0, LIP),
-		BackgroundColor3 = color:Lerp(Color3.new(0.2, 0.08, 0), 0.38),
+		BackgroundColor3 = color:Lerp(Theme.Shade, 0.38),
 		Parent = root,
 	})
 	local face = Kit.new("Frame", {
@@ -87,7 +87,7 @@ function MoveKey.new(
 		})
 		local disc = Kit.new("Frame", {
 			Name = "Disc",
-			BackgroundColor3 = Theme.Ink,
+			BackgroundColor3 = Theme.Shade,
 			BackgroundTransparency = 0.35,
 			Position = UDim2.fromScale(if index == 1 then -1 else 0, 0),
 			Size = UDim2.fromScale(2, 1),
@@ -111,8 +111,8 @@ function MoveKey.new(
 		Name = "Hint",
 		Heading = true,
 		TextSize = 13,
-		TextColor3 = Theme.Ink,
-		BackgroundColor3 = Theme.OnColor,
+		TextColor3 = Theme.Text,
+		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -122,7 +122,7 @@ function MoveKey.new(
 		Parent = root,
 	})
 	Kit.Corner(badge, 8)
-	Kit.Stroke(badge, Theme.PaperEdge, 1)
+	Kit.Stroke(badge, Theme.Edge, 1)
 
 	local holding: InputObject? = nil
 	local function letGo()
@@ -176,7 +176,7 @@ function MoveKey.new(
 				shownHeld, shownEnabled = held, enabled
 				local shown = if enabled then color else Theme.Stone
 				face.BackgroundColor3 = shown
-				lip.BackgroundColor3 = shown:Lerp(Color3.new(0.2, 0.08, 0), 0.38)
+				lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.38)
 				edge.Color = if held then Theme.Honey else Theme.OnColor
 				edge.Thickness = if held then 5 else 2
 				face.Position = UDim2.fromOffset(0, if held then LIP - 1 else 0)

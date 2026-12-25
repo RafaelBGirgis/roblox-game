@@ -415,7 +415,7 @@ local function addName(person: Person, scale: number)
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.fromScale(1, 1)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy)
 	label.TextSize = 15
 	label.Text = resident.Name
 	label.TextColor3 = Color3.fromRGB(resident.Color[1], resident.Color[2], resident.Color[3]):Lerp(WHITE, 0.72)
@@ -1817,8 +1817,6 @@ end
 local function dances(crowd: Crowd, person: Person, activity: Walks.Activity): boolean
 	if activity ~= "Dance" or person.Role == "Soldier" or person.Role == "Traveller" then
 		return false
-	elseif crowd.State.Festival then
-		return true
 	end
 	-- He only rests: work goes on, and some of the strollers dance
 	local errand = person.Errand
@@ -2134,9 +2132,9 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 	else
 		local gathers = near(chest.CFrame.Position, WorldConfig.Groves)
 			or near(chest.CFrame.Position, WorldConfig.Outcrops)
-		if gathers and not crowd.State.Festival then
+		if gathers then
 			activity = "Cheer"
-		elseif crowd.State.Festival or now - crowd.StillSince > StyleConfig.People.RestSeconds then
+		elseif now - crowd.StillSince > StyleConfig.People.RestSeconds then
 			activity = "Dance"
 		end
 	end
@@ -2145,8 +2143,6 @@ local function stepCrowd(crowd: Crowd, parts: number, camera: Camera?, now: numb
 	if now - crowd.Sorted >= PEOPLE.SortSeconds or now < crowd.Sorted then
 		crowd.Sorted = now
 		sorted = true
-		local festival = if crowd.State.Festival then StyleConfig.Festivals[crowd.State.Festival] else nil
-		crowd.Dance = if festival then festival.Moves else "Turn"
 		crowd.Raining = raining(chest.CFrame.Position)
 		lookAround(crowd, camera, now)
 		for i = #crowd.People, 1, -1 do

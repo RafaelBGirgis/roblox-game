@@ -494,7 +494,7 @@ function CityMarks.new(root: Frame, onHelp: () -> ())
 					lock = Kit.new("Frame", {
 						Name = "Stuck",
 						AnchorPoint = Vector2.new(0.5, 0.5),
-						BackgroundColor3 = Theme.Berry:Lerp(Theme.Ink, 0.25),
+						BackgroundColor3 = Theme.Berry:Lerp(Theme.Shade, 0.25),
 						BackgroundTransparency = 0.2,
 						Size = UDim2.fromOffset(size, size),
 						ZIndex = 1,

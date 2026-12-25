@@ -13,7 +13,6 @@ local UserInputService = game:GetService("UserInputService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CityConfig = require(Shared.Config.CityConfig)
 local CityUiConfig = require(Shared.Config.CityUiConfig)
-local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local GridConfig = require(Shared.Config.GridConfig)
@@ -368,7 +367,7 @@ end
 
 -- Events about something in the town book. Kinds and ids this client doesn't know are passed over.
 local function onFound(kind: string, id: string)
-	local resident, festival, found = ResidentConfig[id], FestivalConfig[id], FoundWords.Discovery(id)
+	local resident, found = ResidentConfig[id], FoundWords.Discovery(id)
 	if kind == "Resident" and resident then
 		celebrate("Resident", {
 			Over = `New in town: {resident.Role}`,
@@ -382,23 +381,6 @@ local function onFound(kind: string, id: string)
 				Hat = resident.Hat,
 			},
 		})
-	elseif kind == "FestivalStart" and festival then
-		celebrate("Festival", {
-			Over = "The festival begins!",
-			Title = festival.Name,
-			Sub = "Stay calm and your people will dance.",
-			Seconds = UiConfig.StorySeconds,
-			Color = Theme.Berry,
-			Confetti = true,
-			Icon = id,
-		})
-	elseif kind == "FestivalEnd" and festival then
-		for index = #moments, 1, -1 do
-			if moments[index].Key == "Festival" then
-				table.remove(moments, index) -- too late to announce it
-			end
-		end
-		HudController.Toast(`{festival.Name} is over. What a party!`, "Good")
 	elseif kind == "Discovery" and found then
 		-- A hidden place, or a rune that a deed wakes: each with its own picture and its own words
 		celebrate("Discovery", {
@@ -525,7 +507,7 @@ local function onEvent(townId: number, event: KingdomTypes.KingdomEvent)
 			Title = "Welcome back!",
 			Sub = event.Text or "Your people kept a light on for you.",
 			Seconds = UiConfig.AwaySeconds,
-			Color = Theme.Leaf:Lerp(Theme.Ink, 0.25),
+			Color = Theme.Leaf:Lerp(Theme.Shade, 0.25),
 			Confetti = false,
 			Icon = "People",
 		})

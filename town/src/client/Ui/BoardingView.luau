@@ -85,7 +85,7 @@ local function hintLabel(parent: Instance): TextLabel
 		Name = "Hint",
 		Heading = true,
 		TextSize = 12,
-		BackgroundColor3 = Theme.OnColor,
+		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -125,7 +125,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 			Heading = true,
 			TextSize = 14,
 			TextColor3 = Theme.OnColor,
-			BackgroundColor3 = Theme.Ink,
+			BackgroundColor3 = Theme.Shade,
 			BackgroundTransparency = 0.15,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			AnchorPoint = Vector2.new(1, 1),
@@ -188,7 +188,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 	for index = 1, 2 do
 		local line = Kit.new("Frame", {
 			Name = "Line" .. index,
-			BackgroundColor3 = Theme.Ink,
+			BackgroundColor3 = Theme.Shade,
 			BackgroundTransparency = 0.2,
 			ClipsDescendants = true,
 			Visible = false,
@@ -248,7 +248,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 	local sub = Kit.Label({
 		Name = "Sub",
 		TextSize = 13,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		Position = UDim2.fromOffset(18, 38),
 		Size = UDim2.new(1, -80, 0, 18),
@@ -266,7 +266,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 		Name = "List",
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = Theme.PaperEdge,
+		ScrollBarImageColor3 = Theme.Edge,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.fromOffset(0, #kinds * 82 - 6),
 		Position = UDim2.fromOffset(12, 64),
@@ -278,7 +278,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 	for index, kind in kinds do
 		local row = Kit.new("Frame", {
 			Name = kind,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Position = UDim2.fromOffset(0, (index - 1) * 82),
 			Size = UDim2.new(1, -6, 0, 76),
 			Parent = list,
@@ -313,7 +313,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 			Cost = Kit.Label({
 				Name = "Cost",
 				TextSize = 12,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				Position = UDim2.fromOffset(66, 54),
 				Size = UDim2.new(1, -152, 0, 16),
@@ -429,7 +429,7 @@ function BoardingView.new(root: Frame, kinds: { string }, actions: Actions)
 			row.Name.Text = `{course.Name}: {course.Have}`
 			row.Text.Text = course.Text
 			row.Cost.Text = course.Why or course.Cost
-			row.Cost.TextColor3 = if course.Why then Theme.Berry else Theme.InkSoft
+			row.Cost.TextColor3 = if course.Why then Theme.Bad else Theme.TextSoft
 			row.Train.SetEnabled(course.Can)
 		end
 	end

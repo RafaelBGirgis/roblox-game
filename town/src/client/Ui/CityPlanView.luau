@@ -112,7 +112,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		planCount = count
 		showPlanned()
 		planned.SetText(`{count} planned`)
-		planned.SetColor(if waits then Theme.Honey:Lerp(Theme.Ink, 0.25) else Theme.Sky)
+		planned.SetColor(if waits then Theme.Honey:Lerp(Theme.Shade, 0.25) else Theme.Sky)
 	end
 
 	local function close(page: Frame, onPress: () -> ())
@@ -144,7 +144,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 			TextSize = 12.5,
 			TextWrapped = true,
 			LineHeight = 0.95,
-			TextColor3 = Theme.InkSoft,
+			TextColor3 = Theme.TextSoft,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(x, 28),
 			Size = UDim2.new(1, -x - 58, 0, 28),
@@ -184,7 +184,7 @@ function CityPlanView.new(root: Frame, pages: { [string]: Frame }, actions: Acti
 		box:ClearAllChildren()
 		local items: { Pieces.Item } = {}
 		if lead then
-			table.insert(items, { Text = lead, Color = Theme.InkSoft })
+			table.insert(items, { Text = lead, Color = Theme.TextSoft })
 		end
 		for _, item in Pieces.CostItems(cost, true) do
 			table.insert(items, item)

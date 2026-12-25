@@ -130,12 +130,12 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 		Layout.Place(root, where)
 		local face = Kit.new("Frame", {
 			Name = "Panel",
-			BackgroundColor3 = if soft then Color3.fromRGB(250, 238, 212) else Theme.OnColor,
+			BackgroundColor3 = if soft then Theme.Well else Theme.Card,
 			Size = UDim2.fromScale(1, 1),
 			Parent = root,
 		})
 		Kit.Corner(face, 12)
-		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.PaperEdge)
+		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local window = picture(face, info.Kind, PICTURE, soft)
 		window.Position = UDim2.fromOffset(6, (where.H - PICTURE) / 2)
 		local x, w = PICTURE + 12, where.W - PICTURE - 17
@@ -146,7 +146,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			Text = info.Name,
 			TextSize = if long then 12 else 14,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextColor3 = if soft then Theme.InkSoft else Theme.Ink,
+			TextColor3 = if soft then Theme.TextSoft else Theme.Text,
 			Position = UDim2.fromOffset(x, 7),
 			Size = UDim2.fromOffset(w, 16),
 			Parent = face,
@@ -159,7 +159,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				TextWrapped = true,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				LineHeight = 0.9,
-				TextColor3 = if soft then Theme.InkSoft else Pieces.Bad,
+				TextColor3 = if soft then Theme.TextSoft else Pieces.Bad,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Position = UDim2.fromOffset(x, 25),
 				Size = UDim2.fromOffset(w, where.H - 31),
@@ -180,7 +180,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 					Name = "Wanted",
 					Text = "Asked for!",
 					TextSize = 12,
-					TextColor3 = Theme.Persimmon,
+					TextColor3 = Theme.Accent,
 					Position = UDim2.fromOffset(x, where.H - 19),
 					Size = UDim2.fromOffset(w, 13),
 					Parent = face,
@@ -205,7 +205,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 	function view.FocusCard(kind: string?)
 		local before = if focused then tiles[focused] else nil
 		if before then
-			before.Edge.Color = if before.Wanted then Theme.Persimmon else Theme.PaperEdge
+			before.Edge.Color = if before.Wanted then Theme.Persimmon else Theme.Edge
 			before.Edge.Thickness = 2
 		end
 		focused = kind
@@ -360,7 +360,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Text = info.Reach,
 				TextSize = 12,
 				TextTruncate = Enum.TextTruncate.AtEnd,
-				TextColor3 = Theme.Sky:Lerp(Theme.Ink, 0.5),
+				TextColor3 = Theme.Rune,
 				Size = UDim2.fromScale(1, 1),
 				Parent = reach,
 			})
@@ -381,7 +381,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 			-- On a dark chip, since many of the pictures are pale themselves
 			local chip = Kit.new("Frame", {
 				Name = "Chip",
-				BackgroundColor3 = if service.On then Theme.Leaf else Theme.PaperEdge,
+				BackgroundColor3 = if service.On then Theme.Leaf else Theme.Edge,
 				Size = UDim2.fromScale(1, 1),
 				Parent = holder,
 			})
@@ -392,7 +392,7 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				Size = UDim2.fromOffset(12, 12),
 				Parent = chip,
 			})
-			Icons.Draw(icon, service.Icon, if service.On then nil else Theme.Paper)
+			Icons.Draw(icon, service.Icon, if service.On then nil else Theme.Slate)
 			x += 22
 		end
 	end
@@ -682,14 +682,14 @@ function CityBar.new(pages: { [string]: Frame }, actions: Actions, picture: Pict
 				then CityWords.Rate(part.Amount)
 				else CityWords.Number(math.ceil(part.Amount - 1e-6))
 			table.insert(items, { Icon = part.Good })
-			table.insert(items, { Text = amount, Color = if part.Short then Pieces.Bad else Theme.Ink })
-			table.insert(items, { Text = `of {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
+			table.insert(items, { Text = amount, Color = if part.Short then Pieces.Bad else Theme.Text })
+			table.insert(items, { Text = `of {CityWords.Number(part.Have)}`, Color = Theme.TextSoft })
 		end
 		if #items == 0 then
 			local free = if info.Tool == "Clear" then "Free. The price comes back" else "Free"
 			table.insert(items, { Text = free, Color = Pieces.Good })
 		elseif info.Now == nil then
-			table.insert(items, 1, { Text = "A piece:", Color = Theme.InkSoft })
+			table.insert(items, 1, { Text = "A piece:", Color = Theme.TextSoft })
 		end
 		Pieces.Row(paintNow, items, -2, 0, textW + 4, 12)
 	end

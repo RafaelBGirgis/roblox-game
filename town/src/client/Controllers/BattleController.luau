@@ -433,7 +433,7 @@ function BattleController.Enter()
 			Title = "Too small to fight",
 			Sub = `You need {RULES.MinBuildings} finished buildings. You have {finished}.`,
 			Lines = {
-				{ Icon = "Volley", Color = Theme.Berry, Title = "Why?", Text = "Your buildings are your weapons." },
+				{ Icon = "Volley", Color = Theme.Bad, Title = "Why?", Text = "Your buildings are your weapons." },
 			},
 			Foot = text,
 			Yes = "OK",

@@ -115,7 +115,7 @@ local BuildingConfig: { [string]: Building } = {
 	Square = {
 		Fit = { W = 3, H = 4 },
 		Name = "Town Square",
-		Description = "Festivals start here when you sit still.",
+		Description = "Where everybody meets.",
 		Cost = { Wood = 20, Ore = 4 },
 		BuildSeconds = 8,
 		UnlockPopulation = 18,

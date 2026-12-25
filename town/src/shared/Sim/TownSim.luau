@@ -8,7 +8,6 @@ local Cave = require(script.Parent.Parent.Cave)
 local BuildingConfig = require(script.Parent.Parent.Config.BuildingConfig)
 local DiscoveryConfig = require(script.Parent.Parent.Config.DiscoveryConfig)
 local DistrictConfig = require(script.Parent.Parent.Config.DistrictConfig)
-local FestivalConfig = require(script.Parent.Parent.Config.FestivalConfig)
 local GolemConfig = require(script.Parent.Parent.Config.GolemConfig)
 local RequestConfig = require(script.Parent.Parent.Config.RequestConfig)
 local ResidentConfig = require(script.Parent.Parent.Config.ResidentConfig)
@@ -37,9 +36,6 @@ type Memory = {
 	NextQuakeStory: number, -- town clock
 	Pending: { TownEvent }, -- from Repair and Away, sent with the next step
 	ResidentWait: number, -- seconds until another resident may move in, so that they come one by one
-	Held: { [string]: number }, -- festival → seconds its recipe has held
-	FestivalLeft: number, -- seconds left of the one going on
-	FestivalFrom: { [string]: number }, -- festival → town clock from which it can come back
 	Together: boolean, -- a bridge was open in the last step
 	Digging: number, -- cells dug since the last step; not saved
 }
@@ -71,7 +67,6 @@ end
 
 local requestOrder = ordered(RequestConfig)
 local residentOrder = ordered(ResidentConfig)
-local festivalOrder = ordered(FestivalConfig)
 local golemOrder = ordered(GolemConfig.Kinds)
 local wonderOrder: { string } = {}
 for _, kind in ordered(BuildingConfig) do
@@ -152,9 +147,6 @@ local function memoryOf(state: TownState): Memory
 			NextQuakeStory = 0,
 			Pending = {},
 			ResidentWait = 0,
-			Held = {},
-			FestivalLeft = 0,
-			FestivalFrom = {},
 			Together = false,
 			Digging = 0,
 		}
@@ -508,9 +500,6 @@ local function moodTarget(state: TownState, resting: boolean): number
 		target += weights.Rest
 	end
 	target += gifts(state, "Mood")
-	if state.Festival then
-		target += FestivalConfig[state.Festival].Mood
-	end
 	return unit(target)
 end
 
@@ -587,7 +576,7 @@ local function remember(state: TownState, sensors: Sensors, resting: boolean, dt
 	end
 end
 
--- Discoveries, festivals and residents ---------------------------------------------------------------
+-- Discoveries and residents --------------------------------------------------------------------------
 
 local function explore(state: TownState, memory: Memory, sensors: Sensors, dt: number, events: { TownEvent })
 	local totals = state.Totals
@@ -612,88 +601,6 @@ local function explore(state: TownState, memory: Memory, sensors: Sensors, dt: n
 	end
 end
 
-local function feelsLike(sensors: Sensors, need: { [string]: number }): boolean
-	for name, least in need do
-		local value: any = if name == "Still" then sensors.StillSeconds else (sensors :: any)[name]
-		if type(value) == "boolean" then
-			value = if value then 1 else 0
-		end
-		if type(value) ~= "number" or not (value >= least) then
-			return false
-		end
-	end
-	return true
-end
-
--- Whoever stays to the end gets the whole reward; a feast that is cut short leaves its share of it.
-local function endFestival(state: TownState, memory: Memory, id: string, events: { TownEvent })
-	local config = FestivalConfig[id]
-	local share = 1 - unit(memory.FestivalLeft / config.Seconds)
-	state.Festival = nil
-	memory.FestivalLeft = 0
-	memory.FestivalFrom[id] = state.Clock + TownConfig.FestivalRestSeconds
-	for resource, amount in config.Reward do
-		give(state, resource :: ResourceId, amount * share)
-	end
-	table.insert(events, { Kind = "FestivalEnd", Id = id })
-end
-
-local function celebrate(
-	state: TownState,
-	memory: Memory,
-	sensors: Sensors,
-	shaken: boolean,
-	dt: number,
-	events: { TownEvent }
-)
-	local disturbed = shaken or sensors.Speed > TownConfig.FestivalBreakSpeed
-	local current = state.Festival
-	if current then
-		if not disturbed then
-			memory.FestivalLeft -= dt
-		end
-		if disturbed or memory.FestivalLeft <= 1e-6 then
-			endFestival(state, memory, current, events)
-		end
-		return
-	end
-
-	local working: { [string]: boolean } = {}
-	for _, building in state.Buildings do
-		if isWorking(building) then
-			working[building.Kind] = true
-		end
-	end
-	-- Of two that are ready together, the later in the book asks for more and is the rarer one.
-	local ready: string? = nil
-	for _, id in festivalOrder do
-		local config = FestivalConfig[id]
-		if
-			working.Square
-			and (config.Building == nil or working[config.Building])
-			and not disturbed
-			and state.Clock >= (memory.FestivalFrom[id] or 0)
-			and feelsLike(sensors, config.Need)
-		then
-			local held = (memory.Held[id] or 0) + dt
-			memory.Held[id] = held
-			if held >= config.HoldSeconds - 1e-6 then
-				ready = id
-			end
-		else
-			memory.Held[id] = nil
-		end
-	end
-	if ready then
-		table.clear(memory.Held)
-		state.Festival = ready
-		memory.FestivalLeft = FestivalConfig[ready].Seconds
-		state.Festivals[ready] = (state.Festivals[ready] or 0) + 1
-		table.insert(events, { Kind = "FestivalStart", Id = ready })
-		tellOnce(state, events, "Festival" .. ready, FestivalConfig[ready].Story)
-	end
-end
-
 local function hasReason(state: TownState, resident: ResidentConfig.Resident): boolean
 	local when = resident.When
 	local amount = 0
@@ -706,10 +613,6 @@ local function hasReason(state: TownState, resident: ResidentConfig.Resident): b
 	elseif when.Kind == "Discovery" then
 		for _ in state.Discoveries do
 			amount += 1
-		end
-	elseif when.Kind == "Festivals" then
-		for _, times in state.Festivals do
-			amount += times
 		end
 	elseif when.Kind == "Quakes" then
 		amount = state.Totals.Quakes
@@ -968,7 +871,7 @@ local function ask(
 		end
 		table.insert(events, { Kind = "RequestDone", Text = config.Done })
 		if open.Kind == "HoldStill" then
-			tellOnce(state, events, "Festival", "The Still Festival: not one plate was dropped.")
+			tellOnce(state, events, "SoupNight", "Soup Night: not one bowl was dropped.")
 		end
 	end
 end
@@ -1007,8 +910,6 @@ function TownSim.new(townId: number, name: string): TownState
 		NextRequestId = 1,
 		Clock = 0,
 		Residents = {},
-		Festivals = {},
-		Festival = nil,
 		Discoveries = {},
 		Caves = caves,
 		Golem = GolemConfig.Default,
@@ -1045,7 +946,6 @@ function TownSim.Step(state: TownState, sensors: Sensors, dt: number): { TownEve
 	grow(state, events)
 	remember(state, sensors, resting, dt, events)
 	explore(state, memory, sensors, dt, events)
-	celebrate(state, memory, sensors, shaken, dt, events)
 	welcome(state, memory, dt, events)
 	dream(state, events)
 	ask(state, memory, sensors, gained, dt, events)
@@ -1384,8 +1284,6 @@ function TownSim.Export(state: TownState): any
 			NextRequestId = plain(state.NextRequestId),
 			Clock = plain(state.Clock),
 			Residents = table.clone(state.Residents),
-			Festivals = plainMap(state.Festivals),
-			Festival = state.Festival,
 			Discoveries = table.clone(state.Discoveries),
 			Caves = caves,
 			Golem = state.Golem,
@@ -1403,9 +1301,6 @@ function TownSim.Export(state: TownState): any
 			QuakeStories = plain(memory.QuakeStories),
 			NextQuakeStory = plain(memory.NextQuakeStory),
 			ResidentWait = plain(memory.ResidentWait),
-			Held = plainMap(memory.Held),
-			FestivalLeft = plain(memory.FestivalLeft),
-			FestivalFrom = plainMap(memory.FestivalFrom),
 			Together = memory.Together,
 		},
 	}
@@ -1605,21 +1500,6 @@ local function importMemory(state: TownState, saved: { [any]: any })
 			end
 		end
 	end
-	local held, from = asTable(saved.Held), asTable(saved.FestivalFrom)
-	for id, festival in FestivalConfig do
-		local seconds = asNumber(held[id], 0, 0, festival.HoldSeconds)
-		if seconds > 0 then
-			memory.Held[id] = seconds
-		end
-		local back = asNumber(from[id], 0, 0, clock + TownConfig.FestivalRestSeconds)
-		if back > 0 then
-			memory.FestivalFrom[id] = back
-		end
-	end
-	local festival = state.Festival
-	if festival then
-		memory.FestivalLeft = asNumber(saved.FestivalLeft, 0, 0, FestivalConfig[festival].Seconds)
-	end
 end
 
 -- Builds a town from what Export made, however old or damaged. Nothing in `data` is trusted, changed or kept.
@@ -1700,13 +1580,7 @@ function TownSim.Import(data: any, townId: number, name: string): TownState?
 			table.insert(state.Residents, id)
 		end
 	end
-	local festivals, discoveries = asTable(saved.Festivals), asTable(saved.Discoveries)
-	for id in FestivalConfig do
-		local times = asWhole(festivals[id], 0, 0, MOST)
-		if times > 0 then
-			state.Festivals[id] = times
-		end
-	end
+	local discoveries = asTable(saved.Discoveries)
 	for id in DiscoveryConfig do
 		if discoveries[id] == true then
 			state.Discoveries[id] = true
@@ -1719,12 +1593,8 @@ function TownSim.Import(data: any, townId: number, name: string): TownState?
 		NightSeconds = asNumber(totals.NightSeconds, 0, 0, MOST),
 		Visitors = asWhole(totals.Visitors, 0, 0, MOST),
 	}
-	state.Festival = asKey(saved.Festival, FestivalConfig)
 
 	importMemory(state, asTable(data.Memory))
-	if memoryOf(state).FestivalLeft <= 0 then
-		state.Festival = nil
-	end
 	refresh(state)
 	return state
 end
@@ -1746,10 +1616,6 @@ function TownSim.Away(state: TownState, seconds: number)
 	end
 	state.Flood = 0
 	state.Mood = math.max(state.Mood, TownConfig.Mood.Base)
-	state.Festival = nil
-	memory.FestivalLeft = 0
-	table.clear(memory.Held)
-	table.clear(memory.FestivalFrom)
 	refresh(state)
 	local share = math.min(seconds / SaveConfig.AwayFullSeconds, 1)
 	for _, resource in RESOURCES do

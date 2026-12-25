@@ -4,7 +4,7 @@
 --
 -- `KingdomState` is exactly what clients receive. What only the simulation needs lives beside it (Kingdom/Core, `Memory`);
 -- Export saves both. The work is done in Sim/Kingdom: Economy (workers, weather, goods, coins), Life (people, quakes,
--- festivals, castle), Requests, Layout (who reaches what), Plans (planning, moving, what a place is worth) and Save. Here
+-- castle), Requests, Layout (who reaches what), Plans (planning, moving, what a place is worth) and Save. Here
 -- are the public functions and all actions.
 local BoardingSim = require(script.Parent.BoardingSim)
 local Carve = require(script.Parent.Parent.Carve)
@@ -111,8 +111,6 @@ function KingdomSim.new(townId: number, name: string): KingdomState
 		NextId = 1,
 		Clock = 0,
 		Residents = {},
-		Festivals = {},
-		Festival = nil,
 		Discoveries = {},
 		Helped = {},
 		Golem = GolemConfig.Default,
@@ -158,7 +156,6 @@ function KingdomSim.Step(state: KingdomState, sensors: Types.Sensors, dt: number
 	Life.Grow(state, events)
 	Life.Remember(state, sensors, resting, dt, events)
 	Life.Explore(state, memory, sensors, dt, events)
-	Life.Celebrate(state, memory, sensors, shaken, dt, events)
 	memory.Look -= dt
 	if memory.Look <= 0 then
 		memory.Look = 1
@@ -1117,10 +1114,6 @@ function KingdomSim.Away(state: KingdomState, seconds: number)
 	end
 	state.Flood = 0
 	state.Mood = math.max(state.Mood, 0.6)
-	state.Festival = nil
-	memory.FestivalLeft = 0
-	table.clear(memory.Held)
-	table.clear(memory.FestivalFrom)
 	Core.Refresh(state)
 	local share = math.min(seconds / SaveConfig.AwayFullSeconds, 1)
 	-- What the town makes itself, and what everybody can pick up

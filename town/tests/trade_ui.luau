@@ -461,7 +461,7 @@ local function capture(name: string, width: number, height: number)
 					text = if isText then child.Text else nil,
 					textSize = child.TextSize,
 					textColor = if isText then color(child.TextColor3) else nil,
-					heading = if isText then string.find(child.FontFace.Family, "Fredoka") ~= nil else nil,
+					heading = if isText then string.find(child.FontFace.Family, "Merriweather") ~= nil else nil,
 					center = if isText then child.TextXAlignment == roblox.Enum.TextXAlignment.Center else nil,
 					wrap = child.TextWrapped == true,
 					line = child.LineHeight or 1,

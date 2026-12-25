@@ -43,8 +43,8 @@ local CENTER = Enum.TextXAlignment.Center
 
 local TONES: { [Tone]: Color3 } = { Info = Theme.Sky, Good = Theme.Leaf, Bad = Theme.Berry }
 local PLACES: { [Place]: { Text: string, Icon: string, Color: Color3 } } = {
-	Anvil = { Text = "Anvil", Icon = "Anvil", Color = Theme.Persimmon },
-	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Leaf },
+	Anvil = { Text = "Anvil", Icon = "Anvil", Color = Theme.Accent },
+	Lift = { Text = "Ride", Icon = "Lift", Color = Theme.Good },
 	Stair = { Text = "Go home", Icon = "Up", Color = Theme.Sky },
 	Door = { Text = "The mine", Icon = "Down", Color = Theme.Wood },
 	Smith = { Text = "Talk", Icon = "Talk", Color = Theme.Honey },
@@ -131,7 +131,7 @@ local function dot(parent: Instance, good: string, x: number, y: UDim, size: num
 		Parent = parent,
 	})
 	Kit.Corner(frame, size / 2)
-	Kit.Stroke(frame, Theme.PaperEdge, 1)
+	Kit.Stroke(frame, Theme.Edge, 1)
 	return frame
 end
 
@@ -205,7 +205,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Name = "Word",
 		Heading = true,
 		TextSize = 13,
-		TextColor3 = Theme.Berry,
+		TextColor3 = Theme.Bad,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(1, -60, 0, 4),
 		Size = UDim2.fromOffset(50, 20),
@@ -213,7 +213,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	})
 	local bagTrack = Kit.new("Frame", {
 		Name = "Track",
-		BackgroundColor3 = Theme.PaperDeep,
+		BackgroundColor3 = Theme.Well,
 		Position = UDim2.new(0, 42, 1, -17),
 		Size = UDim2.new(1, -52, 0, 11),
 		Parent = bag,
@@ -275,7 +275,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	local dangerWord = Kit.Label({
 		Name = "Word",
 		TextSize = 12,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(1, -107, 0, 4),
 		Size = UDim2.fromOffset(98, 18),
@@ -285,7 +285,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	for index = 1, MOST_DANGER do
 		local track = Kit.new("Frame", {
 			Name = "Pip" .. index,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Position = UDim2.new((index - 1) / MOST_DANGER * 0.94 + 0.03, 1, 1, -17),
 			Size = UDim2.new(0.94 / MOST_DANGER, -3, 0, 10),
 			Parent = danger,
@@ -344,7 +344,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	confirmText = Kit.Label({
 		Name = "Text",
 		TextSize = 13,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		TextXAlignment = CENTER,
 		Position = UDim2.fromOffset(12, 30),
@@ -518,7 +518,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		Name = "Text",
 		Text = "The others carry them to the camp.\nHalf the bag stays behind. Go and fetch it!",
 		TextSize = 15,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		TextXAlignment = CENTER,
 		Position = UDim2.fromOffset(14, 56),
@@ -533,7 +533,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	for index = 1, MAX_LOOT do
 		local row = Kit.new("Frame", {
 			Name = "Loot" .. index,
-			BackgroundColor3 = Theme.Paper,
+			BackgroundColor3 = Theme.Slate,
 			Size = UDim2.fromOffset(108, DeepLayout.LootRow - 2),
 			Visible = false,
 			Parent = loot,
@@ -586,7 +586,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			rune.Root:Destroy()
 		end
 		runeOf = hero
-		local shown = config.Skill.Color:Lerp(Theme.Ink, 0.22) -- white must stay readable on it
+		local shown = config.Skill.Color:Lerp(Theme.Shade, 0.22) -- white must stay readable on it
 		local key = MoveKey.new(hud, "Skill", "Rune", shown, function()
 			held.Skill = true
 			actions.Skill()
@@ -672,7 +672,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			Name = name,
 			BackgroundTransparency = 1,
 			ScrollBarThickness = 5,
-			ScrollBarImageColor3 = Theme.PaperEdge,
+			ScrollBarImageColor3 = Theme.Edge,
 			ScrollingDirection = Enum.ScrollingDirection.Y,
 			CanvasSize = UDim2.new(),
 			Visible = false,
@@ -682,7 +682,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	local anvilList, liftList, shelfList = newList("Anvil"), newList("Lift"), newList("Shelf")
 
 	local function newRow(list: ScrollingFrame, name: string): Frame
-		local row = Kit.new("Frame", { Name = name, BackgroundColor3 = Theme.PaperDeep, Parent = list })
+		local row = Kit.new("Frame", { Name = name, BackgroundColor3 = Theme.Well, Parent = list })
 		Kit.Corner(row, 14)
 		return row
 	end
@@ -696,7 +696,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			Kit.Label({
 				Text = chip.Text,
 				TextSize = 12,
-				TextColor3 = if chip.Bad then Theme.Berry else Theme.Ink,
+				TextColor3 = if chip.Bad then Theme.Bad else Theme.Text,
 				Position = UDim2.fromOffset(x + 15, 0),
 				Size = UDim2.new(0, each - 16, 1, 0),
 				Parent = holder,
@@ -735,7 +735,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			Gain = Kit.Label({
 				Name = "Gain",
 				TextSize = 13,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				Position = UDim2.fromOffset(54, 19),
 				Size = UDim2.new(1, -60, 0, 16),
@@ -841,7 +841,7 @@ function DeepView.new(root: Frame, actions: Actions)
 	-- The lift: a shaft with six stops
 	local ride: DeepLayout.Ride = { Current = 0, Deepest = 1, CanGoDown = false }
 	type StopRow = { Root: Frame, Lamp: Frame, Name: TextLabel, Text: TextLabel, Finds: Frame, Key: Kit.Key, Lock: Frame }
-	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.InkSoft, ZIndex = 2, Parent = liftList })
+	local rope = Kit.new("Frame", { Name = "Rope", BackgroundColor3 = Theme.TextSoft, ZIndex = 2, Parent = liftList })
 	local cage = Kit.new("Frame", { Name = "Cage", BackgroundColor3 = Theme.Persimmon, ZIndex = 4, Parent = liftList })
 	Kit.Corner(cage, 9)
 	icon("Lift", { Position = UDim2.fromOffset(6, 5), Size = UDim2.fromOffset(22, 22), Parent = cage })
@@ -898,14 +898,14 @@ function DeepView.new(root: Frame, actions: Actions)
 			Text = Kit.Label({
 				Name = "Text",
 				TextSize = 12,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextWrapped = true,
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Parent = row,
 			}),
 			Finds = finds,
-			Key = Kit.Key({ Name = "Go", Text = "Go", TextSize = 18, Color = Theme.Leaf, Parent = row }, function()
+			Key = Kit.Key({ Name = "Go", Text = "Go", TextSize = 18, Color = Theme.Good, Parent = row }, function()
 				actions.Go(level)
 			end),
 			Lock = lock,
@@ -944,7 +944,7 @@ function DeepView.new(root: Frame, actions: Actions)
 			stop.Text.Position = UDim2.fromOffset(60, 21)
 			stop.Text.Size = UDim2.fromOffset(textW, if place.Tall then rowH - 44 else rowH - 22)
 			stop.Lamp.BackgroundTransparency = if can == "Locked" then 0.75 else 0
-			stop.Name.TextColor3 = if can == "Locked" then Theme.InkSoft else Theme.Ink
+			stop.Name.TextColor3 = if can == "Locked" then Theme.TextSoft else Theme.Text
 			if can == "Locked" then
 				local gate = if level == ride.Deepest + 1 then ride.Gate else nil
 				stop.Text.Text = if gate then gate else `Find the shaft on level {level - 1}.`
@@ -1012,7 +1012,7 @@ function DeepView.new(root: Frame, actions: Actions)
 				Text = Kit.Label({
 					Name = "Text",
 					TextSize = 11,
-					TextColor3 = Theme.InkSoft,
+					TextColor3 = Theme.TextSoft,
 					TextWrapped = true,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					TextYAlignment = Enum.TextYAlignment.Top,
@@ -1078,16 +1078,16 @@ function DeepView.new(root: Frame, actions: Actions)
 					cell.Root.Position = UDim2.fromOffset(60 + (index - 1) * each, 25)
 					cell.Root.Size = UDim2.fromOffset(each - 8, rowH - 29)
 				end
-				cell.Dot.BackgroundColor3 = if found then look.Glow else Theme.PaperEdge
+				cell.Dot.BackgroundColor3 = if found then look.Glow else Theme.Edge
 				cell.Name.Text = if found and find then find.Name else "?"
-				cell.Name.TextColor3 = if found then Theme.Ink else Theme.InkSoft
+				cell.Name.TextColor3 = if found then Theme.Text else Theme.TextSoft
 				cell.Text.Text = if found and find then find.Text else FIND_HINTS[index]
 			end
 			row.Reward.Position = if place.Tall then UDim2.fromOffset(60, 21) else UDim2.fromOffset(60 + nameW, 4)
 			row.Reward.Size = UDim2.fromOffset(if place.Tall then free else free - nameW, 16)
 			row.Reward.TextXAlignment = if place.Tall then Enum.TextXAlignment.Left else Enum.TextXAlignment.Right
 			local all = count == 3
-			row.Reward.TextColor3 = if all then Theme.Leaf else Theme.InkSoft
+			row.Reward.TextColor3 = if all then Theme.Good else Theme.TextSoft
 			if reward == nil or reward.Name == nil then
 				row.Reward.Text = `{count} of 3`
 			elseif all then
@@ -1264,7 +1264,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		local text = `{count}/{new.BagMost}`
 		if text ~= bagText.Text then
 			bagText.Text = text
-			bagText.TextColor3 = if count >= most then Theme.Berry else Theme.Ink
+			bagText.TextColor3 = if count >= most then Theme.Bad else Theme.Text
 			bagWord.Text = if count >= most then "Full!" else ""
 			if count >= most then
 				Kit.Bump(bag, 0.08)
@@ -1301,7 +1301,7 @@ function DeepView.new(root: Frame, actions: Actions)
 				Kit.Bump(party, 0.08)
 			end
 			partyCount.Text = text
-			partyCount.TextColor3 = if up * 2 < all then Theme.Berry else Theme.Ink
+			partyCount.TextColor3 = if up * 2 < all then Theme.Bad else Theme.Text
 		end
 		partyBar.Set(new.Party.Share)
 		runeWait = math.max(1, new.Party.Cooldown)
@@ -1324,9 +1324,9 @@ function DeepView.new(root: Frame, actions: Actions)
 		local lit = level == 0 or new.Lift ~= nil
 		dangerWord.Text = if lit then "Safe" else MOODS[step + 1] or MOODS[#MOODS]
 		local alarm = not lit and step >= MOST_DANGER - 2
-		dangerWord.TextColor3 = if alarm then Theme.Berry elseif lit then Theme.Leaf else Theme.InkSoft
-		levelName.TextColor3 = if alarm then Theme.Berry else Theme.Ink
-		dangerEdge.Color = if alarm then Theme.Berry else Theme.PaperEdge
+		dangerWord.TextColor3 = if alarm then Theme.Bad elseif lit then Theme.Good else Theme.TextSoft
+		levelName.TextColor3 = if alarm then Theme.Bad else Theme.Text
+		dangerEdge.Color = if alarm then Theme.Berry else Theme.Edge
 		dangerEdge.Thickness = if alarm then 4 else 2
 		-- Every state that comes in makes the last two steps throb
 		if step > dangerStep or alarm then
@@ -1342,7 +1342,7 @@ function DeepView.new(root: Frame, actions: Actions)
 		local most = math.floor(new.MaxHealth + 0.5)
 		healthText.Text = `{math.min(most, math.ceil(new.Health))}/{most}`
 		healthBar.Set(share, if share > 0.6 then Theme.Leaf elseif share > 0.3 then Theme.Honey else Theme.Berry)
-		healthText.TextColor3 = if share <= 0.3 then Theme.Berry else Theme.Ink
+		healthText.TextColor3 = if share <= 0.3 then Theme.Bad else Theme.Text
 		drawBag(new)
 		drawParty(new)
 		drawDanger(new)

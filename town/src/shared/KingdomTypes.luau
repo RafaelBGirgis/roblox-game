@@ -134,8 +134,6 @@ export type KingdomState = {
 	NextId: number, -- for buildings, requests and expeditions alike
 	Clock: number,
 	Residents: { string },
-	Festivals: { [string]: number },
-	Festival: string?,
 	Discoveries: { [string]: boolean },
 	Helped: { [string]: number }, -- region → deeds done there (HamletRules); a region without any is missing
 	Golem: string,

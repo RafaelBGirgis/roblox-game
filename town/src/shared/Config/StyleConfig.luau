@@ -22,15 +22,6 @@ export type Quality = {
 	Confetti: number,
 }
 
--- How a festival looks. Shapes that hang on the strings: see client/Town/Festive.
-export type Festival = {
-	Colors: { Color3 },
-	Hang: "Flag" | "Pennant" | "Lantern" | "Drop" | "Snowball",
-	Moves: "Sway" | "Splash" | "Lift" | "Jump" | "Wave" | "Ring", -- how the people dance
-	Confetti: { Color3 },
-	Rises: boolean, -- confetti floats up instead of down
-}
-
 local rgb = Color3.fromRGB
 
 local Cultures: { [Types.CultureId]: Palette } = {
@@ -235,58 +226,6 @@ local StyleConfig = {
 		HoldSeconds = 2.5, -- a town keeps its level at least this long, however the giants dance around
 		CheckSeconds = 0.3,
 	},
-
-	Festivals = {
-		QuietFeast = {
-			Colors = { rgb(255, 206, 84), rgb(255, 255, 255), rgb(240, 116, 74) },
-			Hang = "Flag",
-			Moves = "Sway",
-			Confetti = { rgb(255, 214, 96), rgb(255, 250, 230) },
-			Rises = false,
-		},
-		RainDance = {
-			Colors = { rgb(70, 150, 226), rgb(150, 220, 246), rgb(252, 206, 84) },
-			Hang = "Drop",
-			Moves = "Splash",
-			Confetti = { rgb(110, 190, 245), rgb(220, 244, 255) },
-			Rises = false,
-		},
-		LanternNight = {
-			Colors = { rgb(255, 170, 74), rgb(255, 116, 92), rgb(255, 214, 120) },
-			Hang = "Lantern",
-			Moves = "Lift",
-			Confetti = { rgb(255, 190, 96), rgb(255, 230, 160) },
-			Rises = true,
-		},
-		SnowDay = {
-			Colors = { rgb(250, 252, 255), rgb(150, 206, 246), rgb(232, 82, 92) },
-			Hang = "Snowball",
-			Moves = "Jump",
-			Confetti = { rgb(255, 255, 255), rgb(214, 236, 255) },
-			Rises = false,
-		},
-		Regatta = {
-			Colors = { rgb(38, 170, 176), rgb(255, 255, 255), rgb(255, 122, 104) },
-			Hang = "Pennant",
-			Moves = "Wave",
-			Confetti = { rgb(120, 226, 226), rgb(255, 160, 140), rgb(255, 255, 255) },
-			Rises = false,
-		},
-		TwoTowns = {
-			Colors = { rgb(240, 92, 140), rgb(255, 208, 84), rgb(122, 104, 222) },
-			Hang = "Lantern",
-			Moves = "Ring",
-			Confetti = { rgb(255, 120, 160), rgb(255, 214, 96), rgb(150, 136, 246), rgb(120, 214, 160) },
-			Rises = false,
-		},
-		HearthNight = {
-			Colors = { rgb(214, 74, 58), rgb(255, 196, 92), rgb(246, 240, 226) },
-			Hang = "Lantern",
-			Moves = "Sway",
-			Confetti = { rgb(255, 170, 84), rgb(255, 236, 190) },
-			Rises = true,
-		},
-	} :: { [string]: Festival },
 
 	FloodDepthUnits = 0.1, -- water over the ground at Flood = 1
 	FloodInside = 3, -- times deeper in the caves: it all runs down to the lowest ground

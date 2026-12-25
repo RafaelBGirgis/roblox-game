@@ -36,7 +36,7 @@ function DeedView.new(root: Frame)
 	local seconds = Kit.Label({
 		Name = "Seconds",
 		TextSize = 14,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromOffset(WIDTH - 58, 8),
 		Size = UDim2.fromOffset(46, 20),
@@ -45,7 +45,7 @@ function DeedView.new(root: Frame)
 	local text = Kit.Label({
 		Name = "Text",
 		TextSize = 14,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(12, 30),
@@ -75,7 +75,7 @@ function DeedView.new(root: Frame)
 			else Theme.Honey
 		bar.Set(card.Share, color)
 		seconds.Text = if card.Tone == "Going" then `{math.max(0, math.ceil(card.Seconds))} s` else ""
-		seconds.TextColor3 = if card.Seconds <= 10 then Theme.Berry else Theme.InkSoft
+		seconds.TextColor3 = if card.Seconds <= 10 then Theme.Bad else Theme.TextSoft
 	end
 
 	return view

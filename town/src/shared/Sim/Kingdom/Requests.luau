@@ -271,7 +271,7 @@ function Requests.Step(
 			state.Coins += config.Coins
 			table.insert(events, { Kind = "RequestDone", Id = open.Kind, Text = config.Done })
 			if open.Kind == "HoldStill" then
-				Core.TellOnce(state, events, "Festival", "The Still Festival: not one plate was dropped.")
+				Core.TellOnce(state, events, "SoupNight", "Soup Night: not one bowl was dropped.")
 			end
 		end
 	end

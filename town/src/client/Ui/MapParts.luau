@@ -36,7 +36,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 	local icon = key.Icon :: Frame
 	for index = 0, 2 do
 		Kit.new("Frame", {
-			BackgroundColor3 = if index == 1 then Theme.PaperEdge else Theme.OnColor,
+			BackgroundColor3 = if index == 1 then Theme.Edge else Theme.OnColor,
 			Position = UDim2.fromScale(0.02 + index * 0.32, if index == 1 then 0.18 else 0.08),
 			Size = UDim2.fromScale(0.32, 0.74),
 			Parent = icon,
@@ -44,7 +44,7 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 	end
 	for _, dot in { { 0.14, 0.6 }, { 0.34, 0.46 }, { 0.54, 0.5 } } do
 		local step = Kit.new("Frame", {
-			BackgroundColor3 = Theme.Ink,
+			BackgroundColor3 = Theme.Shade,
 			Position = UDim2.fromScale(dot[1], dot[2]),
 			Size = UDim2.fromScale(0.12, 0.12),
 			ZIndex = 2,
@@ -64,8 +64,8 @@ function MapParts.Key(root: Frame, onPress: () -> ())
 		Name = "Hint",
 		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Leaf:Lerp(Theme.Ink, 0.35),
-		BackgroundColor3 = Theme.OnColor,
+		TextColor3 = Theme.Good,
+		BackgroundColor3 = Theme.Card,
 		BackgroundTransparency = 0,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.new(1, -24, 0, 4),
@@ -109,7 +109,7 @@ function MapParts.Region(root: Frame)
 		Size = UDim2.new(1, 0, 1, -32),
 		Parent = box,
 	})
-	local edges = { outlined(name, Theme.Ink, 3), outlined(text, Theme.Ink, 2) }
+	local edges = { outlined(name, Theme.Shade, 3), outlined(text, Theme.Shade, 2) }
 	local width = 300
 	local shown = 0
 	local region = {}
@@ -152,7 +152,7 @@ end
 
 -- Covers the whole screen while a golem jumps from stone to stone.
 function MapParts.Curtain(root: Frame)
-	local color = Theme.Honey:Lerp(Theme.Paper, 0.72)
+	local color = Theme.Honey:Lerp(Theme.Slate, 0.72)
 	local cloth = Kit.new("Frame", {
 		Name = "Curtain",
 		Active = true,

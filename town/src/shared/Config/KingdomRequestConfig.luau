@@ -485,8 +485,8 @@ ask(
 	"HoldStill",
 	"Rest",
 	12,
-	"Festival tonight. Please hold very still.",
-	"Best festival ever.",
+	"Soup night, giant. Please hold very still.",
+	"Not one bowl was dropped.",
 	30,
 	{ Mushrooms = 20 },
 	{ Repeat = true }

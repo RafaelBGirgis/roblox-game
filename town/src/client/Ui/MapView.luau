@@ -44,8 +44,8 @@ export type Actions = {
 	More: () -> (), -- the next page of the card
 }
 
-local BACKS: { [string]: Color3 } = { Door = Theme.Sky, Moss = Theme.Leaf:Lerp(Theme.Paper, 0.5) }
-local TONES: { [string]: Color3 } = { Info = Theme.InkSoft, Good = Theme.Leaf:Lerp(Theme.Ink, 0.3), Bad = Theme.Berry }
+local BACKS: { [string]: Color3 } = { Door = Theme.Sky, Moss = Theme.Leaf:Lerp(Theme.Slate, 0.5) }
+local TONES: { [string]: Color3 } = { Info = Theme.TextSoft, Good = Theme.Good, Bad = Theme.Bad }
 
 -- Words that stand on the land itself.
 local function outlined(label: TextLabel, color: Color3, thickness: number): UIStroke
@@ -148,7 +148,7 @@ function MapView.new(root: Frame, actions: Actions)
 		Parent = starBox,
 	})
 	local banner =
-		Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.PaperDeep, Visible = false, Parent = panel })
+		Kit.new("Frame", { Name = "Moment", BackgroundColor3 = Theme.Well, Visible = false, Parent = panel })
 	Kit.Corner(banner, 10)
 	local bannerText = Kit.Label({
 		Name = "MomentText",
@@ -160,7 +160,7 @@ function MapView.new(root: Frame, actions: Actions)
 		Parent = banner,
 	})
 
-	local card = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.PaperDeep, Parent = panel })
+	local card = Kit.new("Frame", { Name = "Card", BackgroundColor3 = Theme.Well, Parent = panel })
 	Kit.Corner(card, 14)
 	local cardName = Kit.Label({
 		Name = "CardName",
@@ -178,7 +178,7 @@ function MapView.new(root: Frame, actions: Actions)
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = card,
 	})
-	local go = Kit.Key({ Name = "Go", Text = "Go!", TextSize = 20, Color = Theme.Persimmon, Parent = card }, actions.Go)
+	local go = Kit.Key({ Name = "Go", Text = "Go!", TextSize = 20, Color = Theme.Accent, Parent = card }, actions.Go)
 	go.Root.Visible = false
 	local more =
 		Kit.Key({ Name = "More", Text = "More", TextSize = 16, Color = Theme.Sky, Parent = card }, actions.More)
@@ -194,7 +194,7 @@ function MapView.new(root: Frame, actions: Actions)
 			if tile.Shade == 1 then
 				color = color:Lerp(Color3.new(1, 1, 1), MAP.Shades[1])
 			elseif tile.Shade == 3 then
-				color = color:Lerp(Theme.Ink, MAP.Shades[3])
+				color = color:Lerp(Theme.Shade, MAP.Shades[3])
 			end
 			Kit.new("Frame", {
 				Name = "Tile",
@@ -241,7 +241,7 @@ function MapView.new(root: Frame, actions: Actions)
 			local mark = button:FindFirstChild("Badge") :: Frame
 			local stroke = mark:FindFirstChildOfClass("UIStroke") :: UIStroke
 			stroke.Thickness = if id == chosen then 4 else 2
-			stroke.Color = if id == chosen then Theme.Persimmon else Theme.Ink
+			stroke.Color = if id == chosen then Theme.Persimmon else Theme.Shade
 		end
 	end
 
@@ -268,10 +268,10 @@ function MapView.new(root: Frame, actions: Actions)
 		local badge = round(button, "Badge", size, if stone.Found then Theme.Honey else Theme.Stone)
 		badge.Position = UDim2.fromScale(0.5, 0.5)
 		badge.ZIndex = 2
-		Kit.Stroke(badge, Theme.Ink, 2)
+		Kit.Stroke(badge, Theme.Shade, 2)
 		local rock = Kit.new("Frame", {
 			Name = "Rock",
-			BackgroundColor3 = if stone.Found then Theme.Ink else Theme.Stone:Lerp(Theme.Ink, 0.45),
+			BackgroundColor3 = if stone.Found then Theme.Shade else Theme.Stone:Lerp(Theme.Shade, 0.45),
 			Position = UDim2.fromScale(0.32, 0.14),
 			Size = UDim2.fromScale(0.36, 0.68),
 			Parent = badge,
@@ -354,7 +354,7 @@ function MapView.new(root: Frame, actions: Actions)
 			ZIndex = 3,
 			Parent = button,
 		})
-		outlined(label, Theme.Paper, 2)
+		outlined(label, Theme.Slate, 2)
 		button.Activated:Connect(function()
 			actions.Stone(stone.Id)
 		end)
@@ -382,20 +382,20 @@ function MapView.new(root: Frame, actions: Actions)
 			local edge = Kit.Stroke(badge, Theme.OnColor, 1.5)
 			edge.Transparency = if sign.Faint then 0.3 else 0
 		elseif sign.Look == "Unknown" then
-			badge = round(signLayer, sign.Id, size, Theme.PaperDeep)
+			badge = round(signLayer, sign.Id, size, Theme.Well)
 			Kit.Label({
 				Name = "Text",
 				Heading = true,
 				Text = "?",
 				TextSize = math.round(size * 0.85),
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Size = UDim2.fromScale(1, 1),
 				Parent = badge,
 			})
 		else
-			badge = round(signLayer, sign.Id, size, BACKS[sign.Look] or Theme.Paper)
-			Kit.Stroke(badge, Theme.Ink, 1.5)
+			badge = round(signLayer, sign.Id, size, BACKS[sign.Look] or Theme.Slate)
+			Kit.Stroke(badge, Theme.Shade, 1.5)
 			Kit.Icon(if Icons.Exists(sign.Icon) then sign.Icon else "Places", {
 				Name = "Icon",
 				Position = UDim2.fromScale(0.14, 0.14),
@@ -509,7 +509,7 @@ function MapView.new(root: Frame, actions: Actions)
 						Size = UDim2.fromOffset(110, 12),
 						Parent = holder,
 					})
-					outlined(label, Theme.Paper, 2)
+					outlined(label, Theme.Slate, 2)
 				end
 				local new: Shown = { Root = holder, Point = point }
 				shown = new
@@ -566,7 +566,7 @@ function MapView.new(root: Frame, actions: Actions)
 	function view.SetMoment(text: string?, on: boolean)
 		banner.Visible = text ~= nil and sheet ~= nil and sheet.Moment.H > 0
 		bannerText.Text = text or ""
-		banner.BackgroundColor3 = if on then Theme.Honey:Lerp(Theme.Paper, 0.35) else Theme.PaperDeep
+		banner.BackgroundColor3 = if on then Theme.Honey:Lerp(Theme.Slate, 0.35) else Theme.Well
 	end
 
 	-- Whether the sheet has a place for the moment; without one it belongs in the line under the title.

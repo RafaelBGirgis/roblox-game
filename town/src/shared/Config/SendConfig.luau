@@ -50,7 +50,6 @@ local Keys: { [string]: KeyRule } = {
 	Links = { Mine = 1, Theirs = 1, Step = 0 },
 	Mass = { Mine = 1, Theirs = 1, Step = 0 },
 	Cliffs = { Mine = 1, Theirs = 1, Step = 0 },
-	Festival = { Mine = 1, Theirs = 1, Step = 0 },
 	Residents = { Mine = 1, Theirs = 1, Step = 0 },
 	Helped = { Mine = 1, Step = 0 }, -- deeds done in each region: the hamlets grow by it
 	Name = { Step = 0 },

@@ -564,7 +564,7 @@ local function newPopup(): Popup
 		Size = UDim2.fromScale(1, 1),
 		Parent = gui,
 	})
-	UiKit.new("UIStroke", { Color = Theme.Ink, Thickness = 2, Parent = label })
+	UiKit.new("UIStroke", { Color = Theme.Shade, Thickness = 2, Parent = label })
 	part.Parent = workspace
 	local entry: Popup = { Part = part, Gui = gui, Label = label, Until = 0, From = Vector3.zero }
 	table.insert(popups, entry)

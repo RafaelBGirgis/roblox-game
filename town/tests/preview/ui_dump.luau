@@ -24,7 +24,7 @@ return function(Stub)
 			node.ts = object.TextSize
 			node.tc = color(object.TextColor3)
 			node.to = 1 - object.TextTransparency
-			node.f = if string.find(object.FontFace.Family, "Fredoka") then "h" else "b"
+			node.f = if string.find(object.FontFace.Family, "Merriweather") then "h" else "b"
 			node.x = object.TextXAlignment.Name
 			node.y = object.TextYAlignment.Name
 			node.w = object.TextWrapped
@@ -44,6 +44,8 @@ return function(Stub)
 				end
 			elseif child.ClassName == "UICorner" then
 				node.k = { child.CornerRadius.Scale, child.CornerRadius.Offset }
+			elseif child.ClassName == "UIGradient" then
+				node.g = true
 			elseif child.ClassName == "UIStroke" and child.Enabled ~= false then
 				node.st = { child.Thickness, color(child.Color) }
 			end

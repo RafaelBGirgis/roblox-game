@@ -128,7 +128,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
-	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.InkSoft, Parent = panel })
+	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local function key(name: string, icon: string, press: () -> ()): Kit.Key
 		return Kit.Key({ Name = name, Icon = icon, IconSize = 20, Color = Theme.Stone, Parent = panel }, press)
 	end
@@ -149,14 +149,14 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	local home = Kit.Box({ Name = "Caravans", Size = UDim2.fromScale(1, 1), Parent = panel })
 	local cards: { any } = {}
 	for index = 1, slots do
-		local card = Kit.new("Frame", { Name = `Caravan{index}`, BackgroundColor3 = Theme.PaperDeep, Parent = home })
+		local card = Kit.new("Frame", { Name = `Caravan{index}`, BackgroundColor3 = Theme.Well, Parent = home })
 		Kit.Corner(card, 14)
 		local full = Kit.Box({ Name = "Full", Size = UDim2.fromScale(1, 1), Parent = card })
 		local function words(name: string): TextLabel
 			return Kit.Label({
 				Name = name,
 				TextSize = 14,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextWrapped = true,
 				Parent = full,
 			})
@@ -167,7 +167,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			Picture = picture(full),
 			Name = Kit.Label({ Name = "Name", Heading = true, TextSize = 17, Parent = full }),
 			Status = words("Status"),
-			Bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.PaperEdge, Parent = full }, Theme.Honey),
+			Bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.Edge, Parent = full }, Theme.Honey),
 			Load = words("Load"),
 			Again = Kit.Key({
 				Name = "Stay",
@@ -197,7 +197,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			Why = Kit.Label({
 				Name = "Why",
 				TextSize = 15,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextWrapped = true,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Position = UDim2.fromOffset(12, 6),
@@ -215,7 +215,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			Name = realm.Id,
 			Text = "",
 			AutoButtonColor = false,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Parent = form,
 		})
 		Kit.Corner(button, 12)
@@ -314,7 +314,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 	local result = Kit.Label({
 		Name = "Result",
 		TextSize = 13,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		LineHeight = 0.95,
 		Parent = form,
@@ -325,7 +325,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 			actions.Again()
 		end
 	)
-	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 19, Color = Theme.Leaf, Parent = form }, function()
+	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 19, Color = Theme.Good, Parent = form }, function()
 		if plan and plan.CanSend then
 			actions.Send()
 		end
@@ -363,7 +363,7 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 		end
 		for id, entry in places do
 			entry.Ring.Enabled = id == now.Realm
-			entry.Key.BackgroundColor3 = if id == now.Realm then Theme.Paper else Theme.PaperDeep
+			entry.Key.BackgroundColor3 = if id == now.Realm then Theme.Slate else Theme.Well
 		end
 		for index, one in loads do
 			one.Set(now.Loads[index])
@@ -459,9 +459,9 @@ function TradeView.new(root: Frame, slots: number, realms: { Realm }, actions: A
 		local narrow = sheet ~= nil and sheet.Sub.W < ROOMY
 		sub.Text = if narrow and short then short else text
 		sub.TextColor3 = if tone == "Good"
-			then Theme.Leaf:Lerp(Theme.Ink, 0.35)
-			elseif tone == "Bad" then Theme.Berry
-			else Theme.InkSoft
+			then Theme.Good
+			elseif tone == "Bad" then Theme.Bad
+			else Theme.TextSoft
 	end
 
 	-- `why`: why no more can be sent, nil when they can.

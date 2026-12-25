@@ -609,7 +609,7 @@ do
 	local box = root(w, h)
 	Kit.new(
 		"Frame",
-		{ Name = "Back", BackgroundColor3 = Theme.Paper, Size = roblox.UDim2.fromScale(1, 1), Parent = box }
+		{ Name = "Back", BackgroundColor3 = Theme.Slate, Size = roblox.UDim2.fromScale(1, 1), Parent = box }
 	)
 	for index, id in ids do
 		local column, row = (index - 1) % 8, (index - 1) // 8

@@ -315,7 +315,7 @@ local CityPeopleConfig = {
 	PartyMost = 4, -- people seen leaving on one expedition
 	PartySeconds = 30, -- a return seen later than this is not played
 	HeartShare = 0.3, -- of the visits in the heart's cave
-	RestDance = 0.25, -- share of the strollers who dance while the golem rests; a festival is for everybody
+	RestDance = 0.25, -- share of the strollers who dance while the golem rests
 	RainVisits = 0.3, -- share of the strolls left in the rain
 
 	Uses = Uses,

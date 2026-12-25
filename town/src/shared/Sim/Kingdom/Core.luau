@@ -54,9 +54,6 @@ export type Memory = {
 	QuakeStories: number,
 	NextQuakeStory: number,
 	ResidentWait: number,
-	Held: { [string]: number },
-	FestivalLeft: number,
-	FestivalFrom: { [string]: number },
 	Together: boolean,
 	Painted: { [string]: number }, -- tool → cells since the last step
 	Gained: { [string]: number }, -- good → amount in this step, counted even when the stores are full
@@ -95,7 +92,7 @@ Core.Grids = Core.Ordered(GridConfig.Grids :: any)
 Core.Ranks = PeopleConfig.Order :: { string }
 Core.Cultures = { "Rain", "Sea", "Peak", "Wind", "Sun", "Rest" }
 
--- The first version knew four goods; residents, festivals and buried finds still speak of them.
+-- The first version knew four goods; residents and buried finds still speak of them.
 Core.OldGoods = { Water = "Water", Food = "Mushrooms", Wood = "Wood", Ore = "Stone" } :: { [string]: string }
 -- What a resident's gift for one of those is good for now
 local GIFT_GOODS: { [string]: string } = {
@@ -135,9 +132,6 @@ function Core.Memory(state: KingdomState): Memory
 			QuakeStories = 0,
 			NextQuakeStory = 0,
 			ResidentWait = 0,
-			Held = {},
-			FestivalLeft = 0,
-			FestivalFrom = {},
 			Together = false,
 			Painted = {},
 			Gained = {},

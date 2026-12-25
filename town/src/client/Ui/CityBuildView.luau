@@ -184,7 +184,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Heading = true,
 		Text = "Q E",
 		TextSize = 12,
-		TextColor3 = Theme.Ink,
+		TextColor3 = Theme.Text,
 		Position = UDim2.new(1, -24, 0, 0),
 		Size = UDim2.fromOffset(22, 12),
 		TextXAlignment = Enum.TextXAlignment.Right,
@@ -216,7 +216,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextSize = 12,
 		TextWrapped = true,
 		LineHeight = 0.9,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(12, 20),
 		Size = UDim2.new(1, -88, 0, 24),
@@ -226,7 +226,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Counted",
 		Heading = true,
 		TextSize = 12,
-		TextColor3 = Theme.Persimmon:Lerp(Theme.Ink, 0.25),
+		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.new(1, -200, 0, 3),
 		Size = UDim2.fromOffset(56, 16),
@@ -408,7 +408,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		corner[index].Root.ZIndex = 3
 	end
 	-- The compass of the city view: its needle shows north, a tap turns the view back there
-	local compass = Kit.Key({ Name = "North", Radius = 22, Color = Theme.Paper, Parent = root }, actions.North)
+	local compass = Kit.Key({ Name = "North", Radius = 22, Color = Theme.Slate, Parent = root }, actions.North)
 	compass.Root.ZIndex = 3
 	compass.Root.Visible = false
 	local needle = Kit.Box({
@@ -434,7 +434,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Heading = true,
 		Text = "N",
 		TextSize = 12,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Position = UDim2.fromOffset(0, 1),
 		Size = UDim2.new(1, -5, 0, 12),
@@ -641,7 +641,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		local wonder = kind == "Keep"
 		local viewport: ViewportFrame = Kit.new("ViewportFrame", {
 			Name = "Preview",
-			BackgroundColor3 = if wonder then Color3.fromRGB(255, 222, 150) else Color3.fromRGB(196, 224, 232),
+			BackgroundColor3 = if wonder then Theme.Honey else Theme.Picture,
 			Position = UDim2.fromOffset(6, 6),
 			Size = UDim2.fromOffset(size, size),
 			Ambient = Color3.fromRGB(170, 165, 160),
@@ -669,7 +669,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		if info.Workers then
 			y += Pieces.Row(
 				parent,
-				{ { Icon = "Person" }, { Text = info.Workers, Color = Theme.InkSoft } },
+				{ { Icon = "Person" }, { Text = info.Workers, Color = Theme.TextSoft } },
 				x,
 				y,
 				w,
@@ -731,12 +731,12 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Layout.Place(root_, where)
 		local face = Kit.new("Frame", {
 			Name = "Panel",
-			BackgroundColor3 = if soft then Color3.fromRGB(250, 238, 212) else Theme.OnColor,
+			BackgroundColor3 = if soft then Theme.Well else Theme.Card,
 			Size = UDim2.fromScale(1, 1),
 			Parent = root_,
 		})
 		Kit.Corner(face, 12)
-		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.PaperEdge)
+		local edge = Kit.Stroke(face, if info.Wanted then Theme.Persimmon else Theme.Edge)
 		local flat = where.H < 96 -- the smallest phones
 		local side = if flat then 38 else PICTURE
 		picture(face, info.Kind, side, soft)
@@ -749,7 +749,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			TextSize = if long then 13 else 15,
 			TextWrapped = true,
 			LineHeight = 0.9,
-			TextColor3 = if soft then Theme.InkSoft else Theme.Ink,
+			TextColor3 = if soft then Theme.TextSoft else Theme.Text,
 			TextYAlignment = Enum.TextYAlignment.Top,
 			Position = UDim2.fromOffset(x, 6),
 			Size = UDim2.fromOffset(w, if long then 26 else 17),
@@ -768,7 +768,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				TextSize = 12,
 				TextWrapped = true,
 				LineHeight = 0.9,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Position = UDim2.fromOffset(x, y),
 				Size = UDim2.fromOffset(w, if flat then 24 else 36),
@@ -797,7 +797,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				TextSize = 12,
 				TextWrapped = true,
 				LineHeight = 0.9,
-				TextColor3 = if soft then Theme.InkSoft else Pieces.Bad,
+				TextColor3 = if soft then Theme.TextSoft else Pieces.Bad,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Position = UDim2.fromOffset(9, y + 1),
 				Size = UDim2.fromOffset(where.W - 16, math.max(12, where.H - y - 4)),
@@ -809,7 +809,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Name = "Wanted",
 				Text = "Your people ask for this!",
 				TextSize = 12,
-				TextColor3 = Theme.Persimmon,
+				TextColor3 = Theme.Accent,
 				Position = UDim2.fromOffset(9, y),
 				Size = UDim2.fromOffset(where.W - 16, 16),
 				Parent = face,
@@ -823,7 +823,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				TextSize = 12,
 				TextWrapped = true,
 				LineHeight = 0.9,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				Position = UDim2.fromOffset(9, y + 2),
 				Size = UDim2.fromOffset(where.W - 16, where.H - y - 6),
@@ -930,7 +930,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			return
 		end
 		if focused and cardRoots[focused] then
-			cardRoots[focused].Edge.Color = Theme.PaperEdge
+			cardRoots[focused].Edge.Color = Theme.Edge
 			cardRoots[focused].Edge.Thickness = 2
 		end
 		focused = kind
@@ -1029,7 +1029,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Name = "Text",
 				Text = info.Reach,
 				TextSize = 13,
-				TextColor3 = Theme.Sky:Lerp(Theme.Ink, 0.5),
+				TextColor3 = Theme.Rune,
 				Size = UDim2.fromScale(1, 1),
 				Parent = reach,
 			})
@@ -1058,7 +1058,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				Size = UDim2.fromOffset(16, 16),
 				Parent = reach,
 			})
-			Icons.Draw(holder, service.Icon, if service.On then nil else Theme.PaperEdge)
+			Icons.Draw(holder, service.Icon, if service.On then nil else Theme.Edge)
 			x += 20
 			if named then
 				local width = Pieces.Width(service.Name, 12)
@@ -1066,7 +1066,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					Name = service.Id .. "Name",
 					Text = service.Name,
 					TextSize = 12,
-					TextColor3 = if service.On then Theme.Ink else Theme.Stone,
+					TextColor3 = if service.On then Theme.Text else Theme.Stone,
 					Position = UDim2.fromOffset(x, y),
 					Size = UDim2.fromOffset(width, 18),
 					Parent = reach,
@@ -1115,7 +1115,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					Name = "Text",
 					Text = info.Card.Text,
 					TextSize = 12,
-					TextColor3 = Theme.InkSoft,
+					TextColor3 = Theme.TextSoft,
 					Position = UDim2.fromOffset(side + 14, 23),
 					Size = UDim2.new(1, -side - 20, 0, 16),
 					Parent = holdBox,
@@ -1129,7 +1129,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 						TextSize = 13,
 						TextWrapped = true,
 						LineHeight = 0.95,
-						TextColor3 = Theme.InkSoft,
+						TextColor3 = Theme.TextSoft,
 						TextYAlignment = Enum.TextYAlignment.Top,
 						Position = UDim2.fromOffset(70, y),
 						Size = UDim2.new(1, -78, 0, 34),
@@ -1254,7 +1254,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		TextSize = 13,
 		TextWrapped = true,
 		LineHeight = 0.95,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(64, 28),
 		Size = UDim2.new(1, -74, 0, 32),
@@ -1262,7 +1262,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 	})
 	local paintNow = Kit.new("Frame", {
 		Name = "Now",
-		BackgroundColor3 = Theme.PaperDeep,
+		BackgroundColor3 = Theme.Well,
 		Parent = pages.Paint,
 	})
 	Kit.Corner(paintNow, 12)
@@ -1295,7 +1295,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 			for index = 0, across * across - 1 do
 				local square = Kit.new("Frame", {
 					Name = "Square",
-					BackgroundColor3 = Theme.OnColor,
+					BackgroundColor3 = Theme.Card,
 					Position = UDim2.new(
 						0.5,
 						math.floor((index % across - across / 2) * 9),
@@ -1318,7 +1318,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 		Name = "Tip",
 		TextSize = 12.5,
 		TextWrapped = true,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Position = UDim2.fromOffset(14, 118),
 		Size = UDim2.new(1, -28, 1, -174),
@@ -1430,8 +1430,8 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					then CityWords.Rate(part.Amount)
 					else CityWords.Number(math.ceil(part.Amount - 1e-6))
 				table.insert(items, { Icon = part.Good })
-				table.insert(items, { Text = tenths, Color = if part.Short then Pieces.Bad else Theme.Ink })
-				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.InkSoft })
+				table.insert(items, { Text = tenths, Color = if part.Short then Pieces.Bad else Theme.Text })
+				table.insert(items, { Text = `You have {CityWords.Number(part.Have)}`, Color = Theme.TextSoft })
 			end
 			if #items == 0 then
 				-- Clearing gives back what a road, a wall or a floor cost (KingdomSim.PaintBack)
@@ -1539,7 +1539,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 						table.insert(items, { Text = "  " })
 					end
 					table.insert(items, { Icon = "Person" })
-					table.insert(items, { Text = info.Workers, Color = Theme.InkSoft })
+					table.insert(items, { Text = info.Workers, Color = Theme.TextSoft })
 				end
 			end
 			local wide = w - 24
@@ -1633,7 +1633,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					Name = "Work",
 					Text = info.Work,
 					TextSize = 12.5,
-					TextColor3 = if info.Broken then Pieces.Bad else Theme.InkSoft,
+					TextColor3 = if info.Broken then Pieces.Bad else Theme.TextSoft,
 					Position = UDim2.fromOffset(12, workY),
 					Size = UDim2.new(1, -72, 0, 16),
 					Parent = about,
@@ -1644,7 +1644,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					Name = "Level",
 					Text = info.Level,
 					TextSize = 12.5,
-					TextColor3 = Theme.InkSoft,
+					TextColor3 = Theme.TextSoft,
 					TextXAlignment = Enum.TextXAlignment.Right,
 					Position = UDim2.new(1, -60 - levelWide, 0, workY),
 					Size = UDim2.fromOffset(levelWide, 16),
@@ -1668,7 +1668,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					})
 					Kit.Corner(round, if each < 30 then 6 else 9)
 					local well = Kit.new("Frame", {
-						BackgroundColor3 = if need.Service then Theme.Sky else Theme.OnColor,
+						BackgroundColor3 = if need.Service then Theme.Sky else Theme.Card,
 						Position = UDim2.fromOffset(3, 3),
 						Size = UDim2.new(1, -6, 1, -6),
 						Parent = round,
@@ -1704,9 +1704,9 @@ function CityBuildView.new(root: Frame, actions: Actions)
 						TextWrapped = true,
 						LineHeight = 0.93,
 						TextColor3 = if block.Name == "Lacks"
-							then (if info.Lacks then Pieces.Bad else Theme.InkSoft)
+							then (if info.Lacks then Pieces.Bad else Theme.TextSoft)
 							elseif block.Name == "RiseText" and info.Rise and info.Rise.Can then Pieces.Good
-							else Theme.InkSoft,
+							else Theme.TextSoft,
 						TextYAlignment = Enum.TextYAlignment.Top,
 						Position = UDim2.fromOffset(12, block.Y),
 						Size = UDim2.fromOffset(block.Wide, block.Tall),
@@ -1742,7 +1742,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 					table.insert(items, { Icon = part.Good })
 					table.insert(items, {
 						Text = CityWords.Number(part.Amount),
-						Color = if part.Short then Color3.fromRGB(255, 214, 196) else Theme.OnColor,
+						Color = if part.Short then Theme.Bad else Theme.OnColor,
 					})
 				end
 				Pieces.Row(riseCost, items, 0, 0, 400, 13)
@@ -1872,7 +1872,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				if info.Id == current
 					then Theme.Persimmon
 					elseif info.Open then Theme.Sky:Lerp(STONE, 0.25)
-					else Theme.Stone:Lerp(Theme.PaperEdge, 0.35)
+					else Theme.Stone:Lerp(Theme.Edge, 0.35)
 			)
 			here.Lock.Text = if info.Open then "" else `at {info.People} people`
 			if here.Key.Label then
@@ -1910,7 +1910,7 @@ function CityBuildView.new(root: Frame, actions: Actions)
 				if info.Kind then
 					local model: ViewportFrame = Kit.new("ViewportFrame", {
 						Name = "Preview",
-						BackgroundColor3 = Color3.fromRGB(196, 224, 232),
+						BackgroundColor3 = Theme.Picture,
 						Position = UDim2.fromOffset(2, 2),
 						Size = UDim2.new(1, -4, 1, -4),
 						Ambient = Color3.fromRGB(170, 165, 160),

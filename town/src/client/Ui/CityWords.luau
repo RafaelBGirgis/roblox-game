@@ -746,7 +746,7 @@ local SERVICE_ICONS: { [string]: string } = {
 	Tavern = "Ale",
 	School = "Book",
 	Bathhouse = "Drain",
-	EchoHall = "Festival",
+	EchoHall = "Music",
 	Keep = "Castle",
 }
 

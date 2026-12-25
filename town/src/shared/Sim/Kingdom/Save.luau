@@ -11,7 +11,6 @@ local Digging = require(script.Parent.Digging)
 local Gear = require(script.Parent.Parent.Gear)
 local GearConfig = require(script.Parent.Parent.Parent.Config.GearConfig)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
-local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
@@ -206,8 +205,6 @@ function Save.Export(state: KingdomState): any
 			NextId = plain(state.NextId),
 			Clock = plain(state.Clock),
 			Residents = table.clone(state.Residents),
-			Festivals = plainMap(state.Festivals),
-			Festival = state.Festival,
 			Discoveries = table.clone(state.Discoveries),
 			Helped = HamletRules.Clean(state.Helped),
 			Golem = state.Golem,
@@ -227,9 +224,6 @@ function Save.Export(state: KingdomState): any
 			QuakeStories = plain(memory.QuakeStories),
 			NextQuakeStory = plain(memory.NextQuakeStory),
 			ResidentWait = plain(memory.ResidentWait),
-			Held = plainMap(memory.Held),
-			FestivalLeft = plain(memory.FestivalLeft),
-			FestivalFrom = plainMap(memory.FestivalFrom),
 			Together = memory.Together,
 			Best = plainMap(memory.Best),
 		},
@@ -616,24 +610,6 @@ local function importMemory(state: KingdomState, saved: { [any]: any }, isOld: b
 			end
 		end
 	end
-	local held, from = asTable(saved.Held), asTable(saved.FestivalFrom)
-	for id, festival in FestivalConfig do
-		local seconds = asNumber(held[id], 0, 0, festival.HoldSeconds)
-		if seconds > 0 then
-			memory.Held[id] = seconds
-		end
-		local back = asNumber(from[id], 0, 0, clock + TownConfig.FestivalRestSeconds)
-		if back > 0 then
-			memory.FestivalFrom[id] = back
-		end
-	end
-	local festival = state.Festival
-	if festival then
-		memory.FestivalLeft = asNumber(saved.FestivalLeft, 0, 0, FestivalConfig[festival].Seconds)
-		if memory.FestivalLeft <= 0 then
-			state.Festival = nil
-		end
-	end
 end
 
 -- A town of the first version: its people come along, its buildings and goods are paid out as the goods of today.
@@ -814,11 +790,7 @@ function Save.Import(state: KingdomState, data: any): boolean
 			table.insert(state.Residents, id)
 		end
 	end
-	local festivals, discoveries = asTable(saved.Festivals), asTable(saved.Discoveries)
-	for id in FestivalConfig do
-		local times = asWhole(festivals[id], 0, 0, MOST)
-		state.Festivals[id] = if times > 0 then times else nil
-	end
+	local discoveries = asTable(saved.Discoveries)
 	for id in DiscoveryConfig do
 		state.Discoveries[id] = if discoveries[id] == true then true else nil
 	end
@@ -827,12 +799,8 @@ function Save.Import(state: KingdomState, data: any): boolean
 	for name in state.Totals do
 		state.Totals[name] = asNumber(totals[name], 0, 0, MOST)
 	end
-	state.Festival = asKey(saved.Festival, FestivalConfig)
 
 	importMemory(state, asTable(data.Memory), isOld)
-	if isOld then
-		state.Festival = nil
-	end
 	return true
 end
 

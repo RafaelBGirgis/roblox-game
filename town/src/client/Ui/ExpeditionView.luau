@@ -94,7 +94,7 @@ local function goodsRow(parent: GuiObject, name: string)
 					Parent = chip,
 				})
 				Kit.Corner(dot, 5)
-				Kit.Stroke(dot, good.Color:Lerp(Theme.Ink, 0.4), 1)
+				Kit.Stroke(dot, good.Color:Lerp(Theme.Shade, 0.4), 1)
 			end
 			Kit.Label({
 				Name = "Text",
@@ -147,7 +147,7 @@ function ExpeditionView.new(
 	Kit.Dim(shade, 0.55)
 	local panel = Kit.Panel({ Name = "Panel", Radius = 22, Active = true, Parent = shade })
 	local title = Kit.Label({ Name = "Title", Heading = true, TextSize = 23, Parent = panel })
-	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.InkSoft, Parent = panel })
+	local sub = Kit.Label({ Name = "Sub", TextSize = 14, TextColor3 = Theme.TextSoft, Parent = panel })
 	local close = Kit.Key({
 		Name = "Close",
 		Icon = "Close",
@@ -180,17 +180,17 @@ function ExpeditionView.new(
 	local home = Kit.Box({ Name = "Parties", Size = UDim2.fromScale(1, 1), Parent = panel })
 	local cards: { any } = {}
 	for index = 1, slots do
-		local card = Kit.new("Frame", { Name = `Party{index}`, BackgroundColor3 = Theme.PaperDeep, Parent = home })
+		local card = Kit.new("Frame", { Name = `Party{index}`, BackgroundColor3 = Theme.Well, Parent = home })
 		Kit.Corner(card, 14)
 		local full = Kit.Box({ Name = "Full", Size = UDim2.fromScale(1, 1), Parent = card })
-		local status = Kit.Label({ Name = "Status", TextColor3 = Theme.InkSoft, TextWrapped = true, Parent = full })
+		local status = Kit.Label({ Name = "Status", TextColor3 = Theme.TextSoft, TextWrapped = true, Parent = full })
 		local entry = {
 			Card = card,
 			Full = full,
 			Picture = picture(full),
 			Name = Kit.Label({ Name = "Name", Heading = true, TextSize = 17, Parent = full }),
 			Status = status,
-			Bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.PaperEdge, Parent = full }, Theme.Honey),
+			Bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.Edge, Parent = full }, Theme.Honey),
 			Goods = goodsRow(full, "Goods"),
 			Unpack = Kit.Key({
 				Name = "Unpack",
@@ -220,7 +220,7 @@ function ExpeditionView.new(
 			Why = Kit.Label({
 				Name = "Why",
 				TextSize = 15,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextWrapped = true,
 				TextXAlignment = Enum.TextXAlignment.Center,
 				Position = UDim2.fromOffset(12, 6),
@@ -239,7 +239,7 @@ function ExpeditionView.new(
 			Name = spot.Id,
 			Text = "",
 			AutoButtonColor = false,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Parent = form,
 		})
 		Kit.Corner(key, 12)
@@ -301,7 +301,7 @@ function ExpeditionView.new(
 		Size = UDim2.new(1, -38, 1, 0),
 		Parent = count,
 	})
-	local free = Kit.Label({ Name = "Free", TextColor3 = Theme.InkSoft, TextWrapped = true, Parent = form })
+	local free = Kit.Label({ Name = "Free", TextColor3 = Theme.TextSoft, TextWrapped = true, Parent = form })
 	local hours: { [number]: Kit.Key } = {}
 	for _, seconds in times do
 		hours[seconds] = Kit.Key({
@@ -318,13 +318,13 @@ function ExpeditionView.new(
 	local result = Kit.Box({ Name = "Result", Parent = form })
 	local note = Kit.Label({
 		Name = "Note",
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 		Size = UDim2.fromScale(1, 1),
 		Parent = result,
 	})
 	local brings = goodsRow(result, "Goods")
-	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 20, Color = Theme.Leaf, Parent = form }, function()
+	local send = Kit.Key({ Name = "Send", Text = "Send", TextSize = 20, Color = Theme.Good, Parent = form }, function()
 		if plan and plan.CanSend then
 			actions.Send()
 		end
@@ -349,7 +349,7 @@ function ExpeditionView.new(
 			ExpeditionArt.Draw(entry.Picture, party.Place, rects.Picture.W, rects.Picture.H)
 			entry.Name.Text = party.Name
 			entry.Status.Text = party.Status
-			entry.Status.TextColor3 = if party.Back then Theme.Leaf:Lerp(Theme.Ink, 0.35) else Theme.InkSoft
+			entry.Status.TextColor3 = if party.Back then Theme.Good else Theme.TextSoft
 			entry.Bar.Root.Visible = not party.Back
 			entry.Bar.Set(party.Share)
 			local where = if party.Back then rects.GoodsBack else rects.Goods
@@ -367,7 +367,7 @@ function ExpeditionView.new(
 		end
 		for id, entry in places do
 			entry.Ring.Enabled = id == now.Place
-			entry.Key.BackgroundColor3 = if id == now.Place then Theme.Paper else Theme.PaperDeep
+			entry.Key.BackgroundColor3 = if id == now.Place then Theme.Slate else Theme.Well
 		end
 		number.Text = tostring(now.People)
 		free.Text = now.Free
@@ -465,9 +465,9 @@ function ExpeditionView.new(
 	function view.SetSub(text: string, tone: "Info" | "Good" | "Bad")
 		sub.Text = text
 		sub.TextColor3 = if tone == "Good"
-			then Theme.Leaf:Lerp(Theme.Ink, 0.35)
-			elseif tone == "Bad" then Theme.Berry
-			else Theme.InkSoft
+			then Theme.Good
+			elseif tone == "Bad" then Theme.Bad
+			else Theme.TextSoft
 	end
 
 	-- `reason`: why no more can be sent, nil when they can.

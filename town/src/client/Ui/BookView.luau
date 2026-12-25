@@ -8,7 +8,6 @@ local CityConfig = require(Shared.Config.CityConfig)
 local CliffConfig = require(Shared.Config.CliffConfig)
 local Cliffs = require(Shared.Cliffs)
 local DiscoveryConfig = require(Shared.Config.DiscoveryConfig)
-local FestivalConfig = require(Shared.Config.FestivalConfig)
 local GolemConfig = require(Shared.Config.GolemConfig)
 local GoodsConfig = require(Shared.Config.GoodsConfig)
 local Grid = require(Shared.Grid)
@@ -60,7 +59,7 @@ export type Fresh = { [string]: { [string]: boolean } } -- page → entry → no
 
 local BookView = {}
 
-local SHADE = Color3.fromRGB(176, 152, 118) -- silhouettes
+local SHADE = Color3.fromRGB(92, 96, 104) -- silhouettes
 local PICTURE = 56
 local GAP = 8
 
@@ -95,7 +94,6 @@ end
 function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string) -> number, golem: string?): { Page }
 	local loose = state :: any
 	local lived: { string } = loose.Residents or {}
-	local held: { [string]: number } = loose.Festivals or {}
 	local seen: { [string]: boolean } = loose.Discoveries or {}
 
 	local residents = blank("Residents", "Residents", "Residents", "Person", 104, 0)
@@ -113,26 +111,6 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 				Coat = Color3.fromRGB(config.Color[1], config.Color[2], config.Color[3]),
 				Hat = config.Hat :: string,
 			},
-		})
-	end
-
-	local festivals = blank("Festivals", "Festivals", "Festivals", "Festival", 96, 0)
-	for _, id in sorted(FestivalConfig) do
-		local config = FestivalConfig[id]
-		local times = held[id] or 0
-		local now = loose.Festival == id
-		local found = times > 0 or now
-		table.insert(festivals.Entries, {
-			Id = id,
-			Found = found,
-			Title = if found then config.Name else "???",
-			Text = if found then config.Story else config.Hint,
-			Extra = if now
-				then "Going on right now!"
-				elseif times == 1 then "Held once"
-				elseif times > 1 then `Held {times} times`
-				else nil,
-			Look = { Kind = "Icon" :: "Icon" },
 		})
 	end
 
@@ -195,7 +173,7 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 		})
 	end
 
-	for _, page in { residents, festivals, places, wonders, stones } do
+	for _, page in { residents, places, wonders, stones } do
 		page.Total = #page.Entries
 	end
 
@@ -350,7 +328,7 @@ function BookView.Read(state: KingdomTypes.KingdomState, progress: (kind: string
 			Look = { Kind = "None" :: "None" },
 		})
 	end
-	local pages = { finish(residents), finish(festivals), finish(places), finish(wonders), finish(stones), legends }
+	local pages = { finish(residents), finish(places), finish(wonders), finish(stones), legends }
 	if Unlocks.IsOpen(loose, "Mass") or shape.Found > 0 then
 		local last = #pages
 		table.insert(pages, last, villages) -- before the legends
@@ -451,7 +429,7 @@ function BookView.new(root: Frame, actions: Actions)
 		Name = "Count",
 		Heading = true,
 		TextSize = 16,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		AnchorPoint = Vector2.new(1, 0),
 		Size = UDim2.fromOffset(100, 24),
@@ -462,7 +440,7 @@ function BookView.new(root: Frame, actions: Actions)
 		Name = "List",
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = Theme.PaperEdge,
+		ScrollBarImageColor3 = Theme.Edge,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		CanvasSize = UDim2.new(),
 		Selectable = false,
@@ -473,7 +451,7 @@ function BookView.new(root: Frame, actions: Actions)
 	local function picture(entry: Entry, parent: Frame)
 		local well = Kit.new("Frame", {
 			Name = "Picture",
-			BackgroundColor3 = if entry.Found then Color3.fromRGB(255, 226, 160) else Theme.PaperDeep,
+			BackgroundColor3 = if entry.Found then Theme.TipWash else Theme.Well,
 			Position = UDim2.fromOffset(9, 9),
 			Size = UDim2.fromOffset(PICTURE, PICTURE),
 			Parent = parent,
@@ -488,7 +466,7 @@ function BookView.new(root: Frame, actions: Actions)
 				Ambient = Color3.fromRGB(170, 165, 160),
 				LightColor = Color3.fromRGB(255, 246, 226),
 				LightDirection = Vector3.new(-1, -2, -1),
-				ImageColor3 = if entry.Found then Color3.new(1, 1, 1) else Color3.fromRGB(110, 92, 72),
+				ImageColor3 = if entry.Found then Color3.new(1, 1, 1) else Color3.fromRGB(70, 74, 82),
 				Parent = well,
 			})
 			actions.Preview(entry.Id, viewport)
@@ -504,7 +482,7 @@ function BookView.new(root: Frame, actions: Actions)
 		local kind = if entry.Pack then golemKind else entry.Id
 		local stone = if entry.Look.Kind == "Golem" then GolemConfig.Kinds[kind] else nil
 		if stone then
-			well.BackgroundColor3 = if entry.Found then stone.Stone:Lerp(Theme.OnColor, 0.62) else Theme.PaperDeep
+			well.BackgroundColor3 = if entry.Found then stone.Stone:Lerp(Theme.Card, 0.62) else Theme.Well
 			-- Its colours show even while it is locked: something to look forward to
 			Icons.DrawGolem(holder, kind, stone.Stone, stone.Dark, stone.Accent, stone.Glow)
 			return
@@ -530,13 +508,13 @@ function BookView.new(root: Frame, actions: Actions)
 	local function makeCard(page: Page, entry: Entry, where: Layout.Rect, isNew: boolean)
 		local card = Kit.new("Frame", {
 			Name = "Card",
-			BackgroundColor3 = if entry.Found then Theme.OnColor else Color3.fromRGB(250, 238, 212),
+			BackgroundColor3 = if entry.Found then Theme.Card else Theme.Well,
 			Selectable = true, -- lets a gamepad walk down the page
 			Parent = list,
 		})
 		Layout.Place(card, where)
 		Kit.Corner(card, 14)
-		Kit.Stroke(card, if isNew then Theme.Persimmon else Theme.PaperEdge)
+		Kit.Stroke(card, if isNew then Theme.Persimmon else Theme.Edge)
 		local left, right = 14, if isNew and entry.Title == "" then 52 else 12
 		if entry.Look.Kind ~= "None" then
 			picture(entry, card)
@@ -630,7 +608,7 @@ function BookView.new(root: Frame, actions: Actions)
 				Heading = true,
 				Text = entry.Title,
 				TextSize = 16,
-				TextColor3 = if entry.Found then Theme.Ink else Theme.InkSoft,
+				TextColor3 = if entry.Found then Theme.Text else Theme.TextSoft,
 				Position = UDim2.fromOffset(left, top - 1),
 				Size = UDim2.new(1, -left - right, 0, 19),
 				Parent = card,
@@ -649,7 +627,7 @@ function BookView.new(root: Frame, actions: Actions)
 			Text = entry.Text,
 			TextSize = 13,
 			TextWrapped = true,
-			TextColor3 = if entry.Found then Theme.Ink else Theme.InkSoft,
+			TextColor3 = if entry.Found then Theme.Text else Theme.TextSoft,
 			TextYAlignment = if entry.Title == "" then Enum.TextYAlignment.Center else Enum.TextYAlignment.Top,
 			LineHeight = 0.95,
 			Position = UDim2.fromOffset(left, top),
@@ -662,7 +640,7 @@ function BookView.new(root: Frame, actions: Actions)
 				Text = entry.Extra,
 				TextSize = 12,
 				TextWrapped = true,
-				TextColor3 = Theme.Leaf:Lerp(Theme.Ink, 0.35),
+				TextColor3 = Theme.Good,
 				TextYAlignment = Enum.TextYAlignment.Top,
 				LineHeight = 0.95,
 				Position = UDim2.new(0, left, 1, -under - 4),

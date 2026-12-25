@@ -1,12 +1,11 @@
 --!strict
 -- Everything that happens to the town apart from its goods: quakes, floods, building sites, moving in and out, homes that
--- rise, mood, growth, culture, festivals, residents and the castle.
+-- rise, mood, growth, culture, residents and the castle.
 local Carve = require(script.Parent.Parent.Parent.Carve)
 local CityConfig = require(script.Parent.Parent.Parent.Config.CityConfig)
 local Core = require(script.Parent.Core)
 local DiscoveryConfig = require(script.Parent.Parent.Parent.Config.DiscoveryConfig)
 local Economy = require(script.Parent.Economy)
-local FestivalConfig = require(script.Parent.Parent.Parent.Config.FestivalConfig)
 local GolemConfig = require(script.Parent.Parent.Parent.Config.GolemConfig)
 local Grid = require(script.Parent.Parent.Parent.Grid)
 local GridConfig = require(script.Parent.Parent.Parent.Config.GridConfig)
@@ -29,7 +28,6 @@ local unit = Core.Unit
 local Life = {}
 
 local residentOrder = Core.Ordered(ResidentConfig)
-local festivalOrder = Core.Ordered(FestivalConfig)
 local golemOrder = Core.Ordered(GolemConfig.Kinds)
 
 local SHAKE_NAMES = { "Great Shake", "Second Wobble", "Big Bump", "Teacup Tremble", "Tuesday Thud", "Giant Hiccup" }
@@ -260,9 +258,6 @@ local function moodTarget(state: KingdomState, resting: boolean): number
 	target += math.min(cheer, weights.MaxFromBuildings) + math.min(decor, weights.MaxFromDecor)
 	target += if resting then weights.Rest else 0
 	target += Core.Gifts(state, "Mood") + KINGDOM.CastleMood * state.Castle.Rank + Inner.Cheer(state)
-	if state.Festival then
-		target += FestivalConfig[state.Festival].Mood
-	end
 	return unit(target)
 end
 
@@ -487,90 +482,6 @@ function Life.Explore(state: KingdomState, memory: Core.Memory, sensors: Sensors
 	end
 end
 
--- Festivals ------------------------------------------------------------------------------------------------------
-
-local function feelsLike(sensors: Sensors, need: { [string]: number }): boolean
-	for name, least in need do
-		local value: any = if name == "Still" then sensors.StillSeconds else (sensors :: any)[name]
-		if type(value) == "boolean" then
-			value = if value then 1 else 0
-		end
-		if type(value) ~= "number" or not (value >= least) then
-			return false
-		end
-	end
-	return true
-end
-
--- Whoever stays to the end gets the whole reward; a feast that is cut short leaves its share of it.
-local function endFestival(state: KingdomState, memory: Core.Memory, id: string, events: { KingdomEvent })
-	local config = FestivalConfig[id]
-	local share = 1 - unit(memory.FestivalLeft / config.Seconds)
-	state.Festival = nil
-	memory.FestivalLeft = 0
-	memory.FestivalFrom[id] = state.Clock + TownConfig.FestivalRestSeconds
-	for good, amount in config.Reward do
-		Core.Give(state, Core.OldGoods[good] or good, amount * share)
-	end
-	table.insert(events, { Kind = "FestivalEnd", Id = id })
-end
-
-function Life.Celebrate(
-	state: KingdomState,
-	memory: Core.Memory,
-	sensors: Sensors,
-	shaken: boolean,
-	dt: number,
-	events: { KingdomEvent }
-)
-	local disturbed = shaken or sensors.Speed > TownConfig.FestivalBreakSpeed
-	local current = state.Festival
-	if current then
-		memory.FestivalLeft -= if disturbed then 0 else dt
-		if disturbed or memory.FestivalLeft <= 1e-6 then
-			endFestival(state, memory, current, events)
-		end
-		return
-	end
-	if disturbed or sensors.StillSeconds <= 0 then
-		table.clear(memory.Held)
-		return
-	end
-	-- Festivals are held on the market. Of two that are ready together, the later in the book is the rarer one.
-	local working: { [string]: boolean } = {}
-	for _, building in state.Buildings do
-		if Core.Standing(building) then
-			working[building.Kind] = true
-		end
-	end
-	local ready: string? = nil
-	for _, id in festivalOrder do
-		local config = FestivalConfig[id]
-		if
-			working.Market
-			and (config.Building == nil or working[config.Building])
-			and state.Clock >= (memory.FestivalFrom[id] or 0)
-			and feelsLike(sensors, config.Need)
-		then
-			local held = (memory.Held[id] or 0) + dt
-			memory.Held[id] = held
-			if held >= config.HoldSeconds - 1e-6 then
-				ready = id
-			end
-		else
-			memory.Held[id] = nil
-		end
-	end
-	if ready then
-		table.clear(memory.Held)
-		state.Festival = ready
-		memory.FestivalLeft = FestivalConfig[ready].Seconds
-		state.Festivals[ready] = (state.Festivals[ready] or 0) + 1
-		table.insert(events, { Kind = "FestivalStart", Id = ready })
-		Core.TellOnce(state, events, "Festival" .. ready, FestivalConfig[ready].Story)
-	end
-end
-
 -- Residents and dreams -------------------------------------------------------------------------------------------
 
 -- Cells of rock that were ever dug out
@@ -598,10 +509,6 @@ local function hasReason(state: KingdomState, resident: ResidentConfig.Resident)
 	elseif when.Kind == "Discovery" then
 		for _ in state.Discoveries do
 			amount += 1
-		end
-	elseif when.Kind == "Festivals" then
-		for _, times in state.Festivals do
-			amount += times
 		end
 	elseif when.Kind == "Quakes" then
 		amount = state.Totals.Quakes

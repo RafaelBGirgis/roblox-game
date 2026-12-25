@@ -336,7 +336,7 @@ local function page(root, w, h, dark)
 		if item:IsA("TextLabel") then
 			local across = tostring(item.TextXAlignment):match("%w+$")
 			local down = tostring(item.TextYAlignment):match("%w+$")
-			local heavy = item.Name ~= "Text" and tostring(item.FontFace):find("Fredoka")
+			local heavy = item.Name ~= "Text" and tostring(item.FontFace):find("Merriweather")
 			style ..= `color:{css(item.TextColor3)};font-size:{item.TextSize * 0.92}px;line-height:1.08;font-weight:{if heavy
 				then 900
 				else 800};display:flex;align-items:{if down == "Top" then "start" else "center"};justify-content:{if across

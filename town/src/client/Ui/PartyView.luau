@@ -53,7 +53,7 @@ export type Actions = {
 
 local CENTER = Enum.TextXAlignment.Center
 local NUMERALS = { "I", "II", "III", "IV", "V" }
-local WORN = Theme.PaperDeep:Lerp(Theme.Honey, 0.55)
+local WORN = Theme.Well:Lerp(Theme.Honey, 0.55)
 
 local PartyView = {}
 
@@ -82,7 +82,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	local sub = Kit.Label({
 		Name = "Sub",
 		TextSize = 14,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = panel,
 	})
@@ -111,7 +111,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			Name = "Hero" .. id,
 			Text = "",
 			AutoButtonColor = false,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Parent = panel,
 		})
 		Kit.Corner(key, 12)
@@ -119,7 +119,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		Kit.Corner(face, 10)
 		local night = Kit.new("Frame", {
 			Name = "Night",
-			BackgroundColor3 = Theme.Ink,
+			BackgroundColor3 = Theme.Shade,
 			BackgroundTransparency = 0.4,
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 20,
@@ -146,7 +146,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			Job = Kit.Label({
 				Name = "Job",
 				TextSize = 12,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextXAlignment = CENTER,
 				Parent = key,
 			}),
@@ -158,7 +158,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		Name = "HeroText",
 		TextSize = 14,
 		TextWrapped = true,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		Parent = home,
 	})
 
@@ -175,19 +175,19 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			actions.Level(level)
 		end)
 	end
-	local bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.PaperEdge, Parent = home }, Theme.Leaf)
+	local bar = Kit.Bar({ Name = "Bar", BackgroundColor3 = Theme.Edge, Parent = home }, Theme.Leaf)
 	local ready = Kit.Label({
 		Name = "Ready",
 		TextSize = 13,
 		TextWrapped = true,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		Parent = home,
 	})
 
 	local rows = {}
 	for _, id in kinds do
-		local row = Kit.new("Frame", { Name = "Row" .. id, BackgroundColor3 = Theme.PaperDeep, Parent = home })
+		local row = Kit.new("Frame", { Name = "Row" .. id, BackgroundColor3 = Theme.Well, Parent = home })
 		Kit.Corner(row, 12)
 		local face = Kit.new("Frame", { Name = "Picture", ClipsDescendants = true, Parent = row })
 		Kit.Corner(face, 9)
@@ -195,7 +195,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			Row = row,
 			Face = face,
 			Name = Kit.Label({ Name = "Name", Heading = true, TextSize = 16, Parent = row }),
-			Text = Kit.Label({ Name = "Text", TextSize = 12, TextColor3 = Theme.InkSoft, Parent = row }),
+			Text = Kit.Label({ Name = "Text", TextSize = 12, TextColor3 = Theme.TextSoft, Parent = row }),
 			Less = Kit.Key({ Name = "Less", Text = "-", TextSize = 24, Color = Theme.Sky, Parent = row }, function()
 				actions.People(id, -1)
 			end),
@@ -211,10 +211,10 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			end),
 		})
 	end
-	local count = Kit.Label({ Name = "Count", TextSize = 13, TextColor3 = Theme.InkSoft, Parent = home })
+	local count = Kit.Label({ Name = "Count", TextSize = 13, TextColor3 = Theme.TextSoft, Parent = home })
 
 	local lead = Kit.Key(
-		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Persimmon, Parent = home },
+		{ Name = "Lead", Text = "Lead them", TextSize = 17, Color = Theme.Accent, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Lead()
@@ -222,7 +222,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		end
 	)
 	local send = Kit.Key(
-		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Leaf, Parent = home },
+		{ Name = "Send", Text = "Send them", TextSize = 17, Color = Theme.Good, Parent = home },
 		function()
 			if plan and plan.CanGo then
 				actions.Send()
@@ -239,7 +239,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			Name = id,
 			Text = "",
 			AutoButtonColor = false,
-			BackgroundColor3 = Theme.PaperDeep,
+			BackgroundColor3 = Theme.Well,
 			Parent = wardrobe,
 		})
 		Kit.Corner(key, 11)
@@ -268,7 +268,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			}),
 		}
 	end
-	local detail = Kit.new("Frame", { Name = "Detail", BackgroundColor3 = Theme.PaperDeep, Parent = wardrobe })
+	local detail = Kit.new("Frame", { Name = "Detail", BackgroundColor3 = Theme.Well, Parent = wardrobe })
 	Kit.Corner(detail, 12)
 	local function line(name: string, y: number, height: number, props: { [string]: any }): TextLabel
 		props.Name = name
@@ -279,14 +279,14 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 	end
 	local pieceName = line("PieceName", 5, 20, { Heading = true, TextSize = 17 })
 	local pieceWords = line("PieceWords", 25, 18, { TextSize = 14 })
-	local pieceText = line("PieceText", 43, 17, { TextSize = 13, TextColor3 = Theme.InkSoft })
+	local pieceText = line("PieceText", 43, 17, { TextSize = 13, TextColor3 = Theme.TextSoft })
 	local pieceNote = line("PieceNote", 62, 46, {
 		TextSize = 13,
-		TextColor3 = Theme.InkSoft,
+		TextColor3 = Theme.TextSoft,
 		TextWrapped = true,
 	})
 	local wear = Kit.Key(
-		{ Name = "Wear", Text = "Put on", TextSize = 16, Color = Theme.Leaf, Parent = detail },
+		{ Name = "Wear", Text = "Put on", TextSize = 16, Color = Theme.Good, Parent = detail },
 		function()
 			local now = gear
 			if now and now.CanWear then
@@ -306,7 +306,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 			end
 			spot.Grade.Text = if grade then NUMERALS[grade] else ""
 			spot.Ring.Enabled = id == now.Piece
-			spot.Key.BackgroundColor3 = if now.Worn[id] then WORN else Theme.PaperDeep
+			spot.Key.BackgroundColor3 = if now.Worn[id] then WORN else Theme.Well
 		end
 		pieceName.Text, pieceWords.Text, pieceText.Text = now.Name, now.Words, now.Text
 		pieceNote.Text = now.Note
@@ -323,7 +323,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 		for index, card in cards do
 			local hero = now.Heroes[index]
 			card.Ring.Enabled = hero.Id == now.Hero
-			card.Key.BackgroundColor3 = if hero.Id == now.Hero then Theme.Paper else Theme.PaperDeep
+			card.Key.BackgroundColor3 = if hero.Id == now.Hero then Theme.Slate else Theme.Well
 			card.Night.Visible = hero.Locked
 			card.Name.Text = hero.Name
 			card.Job.Text = hero.Job
@@ -428,7 +428,7 @@ function PartyView.new(root: Frame, heroes: { string }, levels: number, kinds: {
 
 	function view.SetSub(text: string, bad: boolean)
 		sub.Text = text
-		sub.TextColor3 = if bad then Theme.Berry else Theme.InkSoft
+		sub.TextColor3 = if bad then Theme.Bad else Theme.TextSoft
 	end
 
 	function view.SetPlan(now: Plan)

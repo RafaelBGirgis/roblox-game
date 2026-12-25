@@ -10,8 +10,8 @@ export type Item = { Icon: string?, Text: string?, Color: Color3? }
 
 local Pieces = {}
 
-Pieces.Good = Theme.Leaf:Lerp(Theme.Ink, 0.35) -- green words on paper
-Pieces.Bad = Theme.Berry
+Pieces.Good = Theme.Good
+Pieces.Bad = Theme.Bad
 
 -- About how wide a word is; both fonts run close to this.
 function Pieces.Width(text: string, size: number): number
@@ -39,7 +39,7 @@ function Pieces.Row(parent: Instance, items: { Item }, x: number, y: number, wid
 			Kit.Label({
 				Text = item.Text,
 				TextSize = size,
-				TextColor3 = item.Color or Theme.Ink,
+				TextColor3 = item.Color or Theme.Text,
 				Position = UDim2.fromOffset(x + at, y + line * height),
 				Size = UDim2.fromOffset(math.min(wide, width), icon),
 				Parent = parent,
@@ -58,7 +58,7 @@ function Pieces.CostItems(parts: { CityWords.CostPart }, have: boolean?): { Item
 		local amount = CityWords.Number(math.ceil(part.Amount - 1e-6))
 		table.insert(items, {
 			Text = if have and part.Short then `{CityWords.Number(part.Have)}/{amount} ` else `{amount} `,
-			Color = if part.Short then Pieces.Bad else Theme.Ink,
+			Color = if part.Short then Pieces.Bad else Theme.Text,
 		})
 	end
 	if #items == 0 then
@@ -79,9 +79,9 @@ function Pieces.FlowItems(flow: CityWords.Flow): { Item }
 		end
 		table.insert(items, { Text = CityWords.Rate(flow.To.Rate) })
 		table.insert(items, { Icon = flow.To.Good })
-		table.insert(items, { Text = "a minute", Color = Theme.InkSoft })
+		table.insert(items, { Text = "a minute", Color = Theme.TextSoft })
 	elseif #items > 0 then
-		table.insert(items, { Text = "a minute", Color = Theme.InkSoft })
+		table.insert(items, { Text = "a minute", Color = Theme.TextSoft })
 	end
 	return items
 end
@@ -188,7 +188,7 @@ function Pieces.GoodsBar(parent: Instance, onPress: () -> ()): GoodsBar
 				local shown = part(index)
 				Icons.Draw(shown.Icon, chip.Good)
 				shown.Amount.Text = CityWords.Number(chip.Amount)
-				shown.Amount.TextColor3 = if chip.Low then Theme.Berry else Theme.Ink
+				shown.Amount.TextColor3 = if chip.Low then Theme.Bad else Theme.Text
 				-- Red only where it hurts: a full store that is being used is no trouble
 				if chip.Trend == "Rising" or (chip.Trend == "Falling" and not chip.Full) then
 					Icons.Draw(shown.Arrow, chip.Trend)
@@ -215,7 +215,7 @@ function Pieces.List(parent: Instance, name: string): ScrollingFrame
 		Name = name,
 		BackgroundTransparency = 1,
 		ScrollBarThickness = 5,
-		ScrollBarImageColor3 = Theme.PaperEdge,
+		ScrollBarImageColor3 = Theme.Edge,
 		CanvasSize = UDim2.new(),
 		ElasticBehavior = Enum.ElasticBehavior.WhenScrollable,
 		Selectable = false,

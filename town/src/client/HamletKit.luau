@@ -343,7 +343,7 @@ function HamletKit.Sign(
 		label.BackgroundTransparency = 1
 		label.Text = text
 		label.TextScaled = true
-		label.Font = Enum.Font.FredokaOne
+		label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy)
 		label.TextColor3 = ink or Color3.fromRGB(70, 46, 30)
 		label.Parent = gui
 	end

@@ -1,5 +1,5 @@
 --!strict
--- Small UI toolkit: paper panels, ink labels, chunky keys that sink when pressed, bars and icons.
+-- Small UI toolkit: plates of carved stone, words, stone keys that sink when pressed, bars and icons.
 -- Builds instances only; it knows nothing about the town.
 local GuiService = game:GetService("GuiService")
 local TweenService = game:GetService("TweenService")
@@ -11,7 +11,8 @@ local Kit = {}
 
 type Props = { [string]: any }
 
-local LIP = 4 -- pixels of darker edge under a key
+local LIP = 3 -- pixels of shadow under a key
+local LIGHT = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(196, 198, 204)) -- falls on stone from above
 local clickSound: (() -> ())? = nil
 
 -- SoundController sets what a key press sounds like.
@@ -38,14 +39,23 @@ function Kit.new(className: string, props: Props?): any
 	return instance
 end
 
+-- The corner of something cut from stone; asking for a rounder one gives this one.
+local function cut(radius: number?): number
+	return math.min(radius or Theme.Radius, Theme.Radius)
+end
+
+local function lit(parent: Instance)
+	Kit.new("UIGradient", { Name = "Light", Color = LIGHT, Rotation = 90, Parent = parent })
+end
+
 function Kit.Corner(parent: Instance, radius: number?): UICorner
 	return Kit.new("UICorner", { CornerRadius = UDim.new(0, radius or Theme.Radius), Parent = parent })
 end
 
 function Kit.Stroke(parent: Instance, color: Color3?, thickness: number?): UIStroke
 	return Kit.new("UIStroke", {
-		Color = color or Theme.PaperEdge,
-		Thickness = thickness or 2,
+		Color = color or Theme.Edge,
+		Thickness = thickness or 1.5,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = parent,
 	})
@@ -75,7 +85,7 @@ end
 function Kit.Dim(parent: GuiObject, transparency: number)
 	Kit.new("Frame", {
 		Name = "Dim",
-		BackgroundColor3 = Theme.Ink,
+		BackgroundColor3 = Theme.Shade,
 		BackgroundTransparency = transparency,
 		Position = UDim2.fromOffset(-200, -200),
 		Size = UDim2.new(1, 400, 1, 400),
@@ -84,16 +94,39 @@ function Kit.Dim(parent: GuiObject, transparency: number)
 	})
 end
 
--- A sheet of paper. `Radius` sets the corners, `Edge` the border colour.
+-- A plate of stone. `Edge` sets the border colour; `Carved` cuts a second line and four studs into it, for whole sheets.
 function Kit.Panel(props: Props): Frame
-	local frame = Kit.new("Frame", { BackgroundColor3 = Theme.Paper })
+	local frame = Kit.new("Frame", { BackgroundColor3 = Theme.Slate })
 	for key, value in props do
-		if key ~= "Parent" and key ~= "Radius" and key ~= "Edge" then
+		if key ~= "Parent" and key ~= "Radius" and key ~= "Edge" and key ~= "Carved" then
 			frame[key] = value
 		end
 	end
-	Kit.Corner(frame, props.Radius)
+	Kit.Corner(frame, cut(props.Radius))
 	Kit.Stroke(frame, props.Edge)
+	lit(frame)
+	if props.Carved then
+		local line = Kit.Box({
+			Name = "Line",
+			Position = UDim2.fromOffset(4, 4),
+			Size = UDim2.new(1, -8, 1, -8),
+			ZIndex = 0,
+			Parent = frame,
+		})
+		Kit.Corner(line, 3)
+		Kit.Stroke(line, Theme.Edge:Lerp(Theme.Slate, 0.6), 1)
+		for index = 0, 3 do
+			Kit.new("Frame", {
+				Name = "Stud",
+				BackgroundColor3 = Theme.Honey,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(index % 2, index // 2),
+				Size = UDim2.fromOffset(9, 9),
+				Rotation = 45,
+				Parent = frame,
+			})
+		end
+	end
 	frame.Parent = props.Parent
 	return frame
 end
@@ -101,7 +134,7 @@ end
 function Kit.Label(props: Props): TextLabel
 	local label = Kit.new("TextLabel", {
 		BackgroundTransparency = 1,
-		TextColor3 = Theme.Ink,
+		TextColor3 = Theme.Text,
 		TextSize = 14,
 		FontFace = Theme.Body,
 		TextXAlignment = Enum.TextXAlignment.Left,
@@ -128,13 +161,13 @@ end
 export type Bar = { Root: Frame, Fill: Frame, Set: (share: number, color: Color3?) -> () }
 
 function Kit.Bar(props: Props, color: Color3): Bar
-	local root = Kit.new("Frame", { BackgroundColor3 = Theme.PaperDeep })
+	local root = Kit.new("Frame", { BackgroundColor3 = Theme.Well })
 	for key, value in props do
 		if key ~= "Parent" then
 			root[key] = value
 		end
 	end
-	Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = root })
+	Kit.Corner(root, 2)
 	local fill = Kit.new("Frame", {
 		Name = "Fill",
 		BackgroundColor3 = color,
@@ -142,7 +175,8 @@ function Kit.Bar(props: Props, color: Color3): Bar
 		Visible = false,
 		Parent = root,
 	})
-	Kit.new("UICorner", { CornerRadius = UDim.new(0.5, 0), Parent = fill })
+	Kit.Corner(fill, 2)
+	lit(fill)
 	root.Parent = props.Parent
 	local shown = 0
 	return {
@@ -174,11 +208,11 @@ export type Key = {
 	Press: () -> (), -- as if tapped (keys and gamepads)
 }
 
--- A chunky key. Props: Name, Position, Size, Color, Text, TextSize, Icon, IconSize, Stack (icon over text), Parent.
+-- A stone key. Props: Name, Position, Size, Color, Text, TextSize, Icon, IconSize, Stack (icon over text), Parent.
 function Kit.Key(props: Props, onPress: () -> ()): Key
 	local color: Color3 = props.Color or Theme.Persimmon
 	local enabled = true
-	local radius = props.Radius or Theme.Radius
+	local radius = cut(props.Radius)
 	local root: TextButton = Kit.new("TextButton", {
 		Name = props.Name or "Key",
 		Text = "",
@@ -191,7 +225,7 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		Name = "Lip",
 		Size = UDim2.new(1, 0, 1, -LIP),
 		Position = UDim2.fromOffset(0, LIP),
-		BackgroundColor3 = color:Lerp(Color3.new(0.2, 0.08, 0), 0.38),
+		BackgroundColor3 = color:Lerp(Theme.Shade, 0.6),
 		Parent = root,
 	})
 	Kit.Corner(lip, radius)
@@ -203,10 +237,12 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 		Parent = root,
 	})
 	Kit.Corner(face, radius)
+	lit(face)
+	local rim = Kit.Stroke(face, color:Lerp(Theme.OnColor, 0.28), 1)
 	local focus = Kit.new("UIStroke", {
 		Name = "Focus",
-		Color = Theme.Honey,
-		Thickness = 4,
+		Color = Theme.Rune,
+		Thickness = 3,
 		Enabled = false,
 		ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 		Parent = face,
@@ -285,13 +321,15 @@ function Kit.Key(props: Props, onPress: () -> ()): Key
 			color = newColor
 			local shown = if enabled then color else Theme.Stone
 			face.BackgroundColor3 = shown
-			lip.BackgroundColor3 = shown:Lerp(Color3.new(0.2, 0.08, 0), 0.38)
+			lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.6)
+			rim.Color = shown:Lerp(Theme.OnColor, 0.28)
 		end,
 		SetEnabled = function(newEnabled: boolean)
 			enabled = newEnabled
 			local shown = if enabled then color else Theme.Stone
 			face.BackgroundColor3 = shown
-			lip.BackgroundColor3 = shown:Lerp(Color3.new(0.2, 0.08, 0), 0.38)
+			lip.BackgroundColor3 = shown:Lerp(Theme.Shade, 0.6)
+			rim.Color = shown:Lerp(Theme.OnColor, 0.28)
 		end,
 		SetFocus = function(focused: boolean)
 			focus.Enabled = focused

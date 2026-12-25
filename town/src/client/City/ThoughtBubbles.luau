@@ -93,7 +93,7 @@ local function newBubble(): Bubble
 	label.BackgroundTransparency = 1
 	label.Position = UDim2.fromOffset(26, 0)
 	label.Size = UDim2.new(1, -34, 1, 0)
-	label.Font = Enum.Font.FredokaOne
+	label.FontFace = Font.new("rbxasset://fonts/families/Merriweather.json", Enum.FontWeight.Heavy)
 	label.TextSize = 15
 	label.TextColor3 = INK
 	label.TextXAlignment = Enum.TextXAlignment.Left

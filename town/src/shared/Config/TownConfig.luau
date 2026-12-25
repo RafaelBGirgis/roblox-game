@@ -66,9 +66,7 @@ local TownConfig = {
 	DigSendSeconds = 0.2, -- a player who paints sees the true cave at least this far apart; others with the next step
 	DigNoticeSeconds = 3, -- the reason why digging fails is told at most this often
 
-	-- Festivals and residents
-	FestivalBreakSpeed = 0.3, -- moving faster than this ends a festival; so does a quake
-	FestivalRestSeconds = 150, -- before the same festival can come back
+	-- Residents
 	ResidentGapSeconds = 20, -- new residents come at least this far apart
 
 	-- Growing. Scale multiplies a normal avatar: a new golem is about 21 studs tall, a grown one about 73. Each step is
@@ -87,7 +85,7 @@ local TownConfig = {
 	MaxLegends = 12,
 
 	-- The second version of the town (Sim/KingdomSim). Rates are per minute unless they say seconds. Of the numbers above
-	-- it still uses: quakes, flood, bare rain, resting, requests, festivals, residents, culture and legends.
+	-- it still uses: quakes, flood, bare rain, resting, requests, residents, culture and legends.
 	Kingdom = {
 		StartPeople = 2,
 		StartCoins = 60,

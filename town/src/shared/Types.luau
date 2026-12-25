@@ -40,8 +40,6 @@ export type TownState = {
 	NextRequestId: number,
 	Clock: number, -- seconds this town has existed
 	Residents: { string }, -- keys of ResidentConfig, in the order they came
-	Festivals: { [string]: number }, -- key of FestivalConfig → times held
-	Festival: string?, -- the one going on now
 	Discoveries: { [string]: boolean }, -- keys of DiscoveryConfig
 	-- What has been dug in each cave district, and which cells already gave what was buried there; see Shared/Cave
 	Caves: { [DistrictId]: { Dug: string, Found: string } },
@@ -73,7 +71,7 @@ export type TownEvent = {
 	-- "Arrived" (Amount), "Left" (Amount), "Built" (BuildingId), "Damaged" (BuildingId), "Broken" (BuildingId),
 	-- "Repaired" (BuildingId), "Quake" (Amount 0..1), "FloodStart", "FloodEnd", "RequestNew" (Text),
 	-- "RequestDone" (Text), "DistrictUnlocked" (District), "TierUp" (Amount = new tier), "Legend" (Text),
-	-- "Shortage" (Resource), "Resident" (Id, Text), "FestivalStart" (Id), "FestivalEnd" (Id), "Discovery" (Id, Text),
+	-- "Shortage" (Resource), "Resident" (Id, Text), "Discovery" (Id, Text),
 	-- "Dug" (District, Cells, Amount = 1 dug or 0 filled), "Secret" (District, Amount = cell, Id = Cave.Secret, Text),
 	-- "Away" (Amount = seconds, Text), once after coming back to a saved town
 	Amount: number?,

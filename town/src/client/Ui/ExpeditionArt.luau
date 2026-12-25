@@ -33,8 +33,8 @@ local ART: { [string]: Art } = {
 			{ 0.05, 0.28, 0.11, 0.24, rgb(240, 200, 88), 0.5 },
 			{ 0.24, 0.46, 0.05, 0.36, rgb(188, 142, 50), 0.5 },
 			{ 0.21, 0.36, 0.11, 0.24, rgb(240, 200, 88), 0.5 },
-			{ 0.52, 0.72, 0.06, 0.16, Theme.Ink, 0.3 },
-			{ 0.72, 0.72, 0.06, 0.16, Theme.Ink, 0.3 },
+			{ 0.52, 0.72, 0.06, 0.16, Theme.Shade, 0.3 },
+			{ 0.72, 0.72, 0.06, 0.16, Theme.Shade, 0.3 },
 			{ 0.44, 0.48, 0.42, 0.3, rgb(255, 250, 240), 0.5 },
 			{ 0.8, 0.46, 0.17, 0.19, rgb(110, 84, 66), 0.45 },
 		},
@@ -122,7 +122,7 @@ function ExpeditionArt.Draw(well: Frame, place: string, width: number, height: n
 	if old then
 		old:Destroy()
 	end
-	well.BackgroundColor3 = if art then art.Sky else Theme.PaperDeep
+	well.BackgroundColor3 = if art then art.Sky else Theme.Well
 	if art == nil then
 		return
 	end

@@ -664,7 +664,7 @@ local function dump(object)
 	if isText then
 		node.t, node.ts, node.tc = object.Text, object.TextSize, color(object.TextColor3)
 		node.to = 1 - object.TextTransparency
-		node.f = if string.find(object.FontFace.Family, "Fredoka") then "h" else "b"
+		node.f = if string.find(object.FontFace.Family, "Merriweather") then "h" else "b"
 		node.x, node.y = object.TextXAlignment.Name, object.TextYAlignment.Name
 		node.w, node.l = object.TextWrapped, object.LineHeight
 	end

@@ -53,7 +53,7 @@ function FoundWords.Discovery(id: string): Found?
 			Title = rune.Name,
 			Sub = FoundWords.Gives(rune) or place.Story,
 			Icon = icon,
-			Color = rune.Color:Lerp(Theme.Ink, 0.6),
+			Color = rune.Color:Lerp(Theme.Shade, 0.6),
 		}
 	end
 	return {
@@ -61,7 +61,7 @@ function FoundWords.Discovery(id: string): Found?
 		Title = place.Name,
 		Sub = place.Story,
 		Icon = icon,
-		Color = Theme.Sky:Lerp(Theme.Ink, 0.25),
+		Color = Theme.Sky:Lerp(Theme.Shade, 0.25),
 	}
 end
 

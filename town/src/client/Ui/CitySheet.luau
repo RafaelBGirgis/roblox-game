@@ -33,7 +33,7 @@ local PAGES: { { Id: Page, Text: string, Icon: string } } = {
 	{ Id = "Path", Text = "Path", Icon = "Places" },
 }
 local HEAD = 58
-local WELL = Color3.fromRGB(255, 252, 244)
+local WELL = Theme.Card
 
 local CitySheet = {}
 
@@ -41,7 +41,7 @@ local function card(parent: Instance, where: Layout.Rect): Frame
 	local frame = Kit.new("Frame", { Name = "Card", BackgroundColor3 = WELL, Selectable = true, Parent = parent })
 	Layout.Place(frame, where)
 	Kit.Corner(frame, 12)
-	Kit.Stroke(frame, Theme.PaperEdge, 1.5)
+	Kit.Stroke(frame, Theme.Edge, 1.5)
 	return frame
 end
 
@@ -145,7 +145,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			23,
 			each - 170,
 			16,
-			{ TextSize = 12, TextColor3 = Theme.InkSoft }
+			{ TextSize = 12, TextColor3 = Theme.TextSoft }
 		)
 		text(coins, CityWords.Number(now.Coins), each - 124, 4, 66, 38, {
 			Heading = true,
@@ -160,7 +160,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		for index, line in now.Lines do
 			local row = card(list, place(index))
 			if line.Low then
-				row.BackgroundColor3 = Color3.fromRGB(255, 232, 224)
+				row.BackgroundColor3 = Theme.BadWash
 			end
 			Kit.Icon(line.Good, { Position = UDim2.fromOffset(9, 9), Size = UDim2.fromOffset(28, 28), Parent = row })
 			text(row, line.Name, 46, 4, 90, 18, { Heading = true, TextSize = 14 })
@@ -171,17 +171,17 @@ function CitySheet.new(root: Frame, actions: Actions)
 				21,
 				each - 172,
 				22,
-				{ TextSize = 11.5, TextColor3 = Theme.InkSoft, LineHeight = 0.9 }
+				{ TextSize = 11.5, TextColor3 = Theme.TextSoft, LineHeight = 0.9 }
 			)
 			text(row, CityWords.Number(line.Amount), each - 124, 4, 66, 20, {
 				Heading = true,
 				TextSize = 16,
-				TextColor3 = if line.Low then Theme.Berry else Theme.Ink,
+				TextColor3 = if line.Low then Theme.Bad else Theme.Text,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			text(row, `of {CityWords.Number(line.Limit)}`, each - 124, 22, 66, 12, {
 				TextSize = 12,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				TextXAlignment = Enum.TextXAlignment.Right,
 			})
 			local bar = Kit.Bar({
@@ -202,7 +202,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			last.Y + rowH + 6,
 			w - 8,
 			30,
-			{ TextSize = 12, TextColor3 = Theme.InkSoft }
+			{ TextSize = 12, TextColor3 = Theme.TextSoft }
 		)
 		return last.Y + rowH + 40
 	end
@@ -211,7 +211,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		local met = need.Met >= 0.9
 		local pill = Kit.new("Frame", {
 			Name = "Need",
-			BackgroundColor3 = if met then Color3.fromRGB(226, 240, 200) else Theme.PaperDeep,
+			BackgroundColor3 = if met then Theme.GoodWash else Theme.Well,
 			Position = UDim2.fromOffset(x, y),
 			Size = UDim2.fromOffset(w, 28),
 			Parent = parent,
@@ -239,7 +239,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			Name = "Met",
 			Position = UDim2.fromOffset(30, 19),
 			Size = UDim2.fromOffset(w - 38, 5),
-			BackgroundColor3 = WELL,
+			BackgroundColor3 = Theme.Shade,
 			Parent = pill,
 		}, Theme.Leaf)
 		bar.Set(need.Met, if met then Theme.Leaf elseif need.Met >= 0.4 then Theme.Honey else Theme.Berry)
@@ -248,7 +248,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 	local function drawPeople(now: Data, w: number): number
 		local y = 0
 		local tip = card(list, { X = 0, Y = 0, W = w, H = 34 })
-		tip.BackgroundColor3 = Color3.fromRGB(255, 232, 178)
+		tip.BackgroundColor3 = Theme.TipWash
 		text(tip, now.Tip, 12, 0, w - 24, 34, { TextSize = 14 })
 		y = 40
 		for _, info in now.Ranks do
@@ -260,12 +260,12 @@ function CitySheet.new(root: Frame, actions: Actions)
 			local row = card(list, { X = 0, Y = y, W = w, H = height })
 			text(row, info.Name, 12, 7, 110, 22, { Heading = true, TextSize = 17 })
 			if info.Next then
-				row.BackgroundColor3 = Theme.PaperDeep
-				text(row, info.Next, 12, 27, w - 24, 18, { TextSize = 13, TextColor3 = Theme.InkSoft })
+				row.BackgroundColor3 = Theme.Well
+				text(row, info.Next, 12, 27, w - 24, 18, { TextSize = 13, TextColor3 = Theme.TextSoft })
 			else
 				text(row, `{info.People} in {info.Beds} beds`, 122, 7, 116, 22, {
 					TextSize = 13,
-					TextColor3 = if info.People >= info.Beds then Theme.Persimmon else Theme.InkSoft,
+					TextColor3 = if info.People >= info.Beds then Theme.Accent else Theme.TextSoft,
 				})
 				local jobs = if info.Wanted > 0
 					then `{info.Wanted} more workers needed`
@@ -277,7 +277,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 					TextColor3 = if info.Wanted > 0
 						then Pieces.Bad
 						elseif info.Free > 0 then Pieces.Good
-						else Theme.InkSoft,
+						else Theme.TextSoft,
 				})
 				for index, need in info.Needs do
 					local column, line = (index - 1) % per, (index - 1) // per
@@ -309,7 +309,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 		for _, step in now.CastleSteps do
 			local row = card(list, { X = 0, Y = y, W = w, H = 38 })
 			local round = Kit.new("Frame", {
-				BackgroundColor3 = if step.Done then Theme.Leaf else Theme.PaperDeep,
+				BackgroundColor3 = if step.Done then Theme.Leaf else Theme.Well,
 				Position = UDim2.fromOffset(8, 7),
 				Size = UDim2.fromOffset(24, 24),
 				Parent = row,
@@ -343,15 +343,15 @@ function CitySheet.new(root: Frame, actions: Actions)
 
 	local function drawPath(now: Data, w: number): number
 		local tip = card(list, { X = 0, Y = 0, W = w, H = 34 })
-		tip.BackgroundColor3 = Color3.fromRGB(255, 232, 178)
+		tip.BackgroundColor3 = Theme.TipWash
 		text(tip, now.PathTip, 12, 0, w - 24, 34, { TextSize = 14 })
 		local y = 40
 		for _, step in now.Path do
 			local row = card(list, { X = 0, Y = y, W = w, H = 54 })
 			if step.Next then
-				row.BackgroundColor3 = Color3.fromRGB(226, 240, 252)
+				row.BackgroundColor3 = Theme.RuneWash
 			elseif not step.Open then
-				row.BackgroundColor3 = Theme.PaperDeep
+				row.BackgroundColor3 = Theme.Well
 			end
 			-- White icons need something dark behind them
 			local well = Kit.new("Frame", {
@@ -369,7 +369,7 @@ function CitySheet.new(root: Frame, actions: Actions)
 			text(row, step.Name, 56, 5, w - 160, 20, { Heading = true, TextSize = 15 })
 			text(row, step.Text, 56, 24, w - 160, 28, {
 				TextSize = 11.5,
-				TextColor3 = Theme.InkSoft,
+				TextColor3 = Theme.TextSoft,
 				LineHeight = 0.9,
 			})
 			if step.Open then
