@@ -52,7 +52,13 @@ Loader.Replace("src/shared/MeshKit.luau", {
 	Part = function()
 		return nil
 	end,
-	Build = function() end,
+})
+Loader.Replace("src/shared/Meshes.luau", {
+	Want = function() end,
+	Find = function()
+		return nil
+	end,
+	When = function() end,
 })
 
 local Vector3, CFrame = roblox.Vector3, roblox.CFrame
@@ -118,7 +124,7 @@ function Players:GetPlayers()
 end
 local heartbeat, frame = event(), nil
 local input = { InputBegan = event(), InputEnded = event() }
-local Lighting = { Ambient = "sky", Brightness = 2, ClockTime = 12 }
+local Lighting = { Ambient = "sky", Brightness = 2, ClockTime = 12, GlobalShadows = true }
 function Lighting:FindFirstChildOfClass()
 	return nil
 end
@@ -576,7 +582,7 @@ wait(1)
 check(screen.Mode == "Camp" and screen.State.Level == 0, "in the camp")
 check(DeepService:IsDeep(player) and DeepController.IsDeep(), "both sides know it")
 check(body.Held == 4 and body.Fighting, "everybody is the same size, and doors are shut")
-check(Lighting.Brightness == 0 and player.CameraMaxZoomDistance < 60, "it is dark, and the camera stays under the roof")
+check(Lighting.Brightness < 1 and player.CameraMaxZoomDistance < 60, "it is dark, and the camera stays under the roof")
 
 toServer.DeepEnter(player, 1)
 wait(0.2)
@@ -722,7 +728,7 @@ check(not DeepController.IsDeep() and not DeepService:IsDeep(player), "home agai
 check(body.Held == nil and not body.Fighting and body.Share == 1, "the body is as it was")
 local fromDoor = (body.At - DeepConfig.Door.Position).Magnitude
 check(fromDoor > 70 and fromDoor < 100, "near the stair, but with room for the camera behind")
-check(Lighting.Ambient == "sky" and Lighting.Brightness == 2, "so is the light")
+check(Lighting.Ambient == "sky" and Lighting.Brightness == 2 and Lighting.GlobalShadows, "so is the light")
 check(player.CameraMaxZoomDistance == 140 and screen.Mode == "Door", "and the camera")
 toServer.BuyPower(player, "Skin")
 check(string.find(news.Notify[1], "anvil", 1, true), "no anvil on the island")

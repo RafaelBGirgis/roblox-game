@@ -23,12 +23,14 @@ function DeepLight.Enter(level: number)
 	wanted = {
 		Ambient = look.Ambient,
 		OutdoorAmbient = look.Ambient,
-		Brightness = 0,
-		ClockTime = 0,
+		-- A little light from above without shadows: under Ambient alone a boulder is one flat colour
+		Brightness = 0.6,
+		ClockTime = 14,
+		GlobalShadows = false,
 		ColorShift_Top = BLACK,
 		EnvironmentDiffuseScale = 0,
 		EnvironmentSpecularScale = 0,
-		ExposureCompensation = 0.25,
+		ExposureCompensation = 0,
 		FogColor = look.Fog,
 		FogStart = look.Sight * 0.2,
 		FogEnd = look.Sight,

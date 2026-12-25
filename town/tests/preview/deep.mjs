@@ -54,6 +54,12 @@ window.show = (name) => {
 	// Ambient light in Roblox is not quite flat: a little more from above keeps shapes readable here
 	const ambient = tint(data.ambient);
 	scene.add(new THREE.HemisphereLight(ambient, ambient.clone().multiplyScalar(0.6), data.day ? 6 : 3.3));
+	if (!data.day) {
+		// The faint light from above of DeepLight
+		const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+		sun.position.set(-40, 80, 30);
+		scene.add(sun);
+	}
 	if (data.day) {
 		const sun = new THREE.DirectionalLight(0xfff0d4, 2);
 		sun.position.set(-40, 70, -60);

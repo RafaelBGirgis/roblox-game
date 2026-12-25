@@ -134,7 +134,7 @@ local function capture(name, center, look, more)
 		transparency = 0,
 	})
 	if more.Lantern then
-		table.insert(lights, { at = more.Lantern, color = { 1, 0.88, 0.69 }, range = 60, power = 1.5 })
+		table.insert(lights, { at = more.Lantern, color = { 1, 0.88, 0.69 }, range = 70, power = 0.6 })
 	end
 	scenes[name] = {
 		parts = list,

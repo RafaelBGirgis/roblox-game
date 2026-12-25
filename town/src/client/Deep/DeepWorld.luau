@@ -73,6 +73,9 @@ local rock = Color3.new(0.5, 0.5, 0.5)
 local veins: { [number]: Vein } = {}
 local sites: { [number]: Site } = {}
 local shownLevel = 0
+local shaftOpen = true
+local stashAt: Vector3? = nil
+local redrawn: (() -> ())? = nil
 local lampsLeft = 0
 local living: { Living } = {}
 local stash: Model? = nil
@@ -266,8 +269,9 @@ end
 local CAVE =
 	{ "CaveWall1", "CaveWall2", "CaveWall3", "CaveColumn", "CaveHeap1", "CaveHeap2", "CaveSpikes", "CaveSlabs" }
 local PANEL = 48 -- how wide a wall panel was sculpted
--- Sunk into the wall that stops golem and camera, so that the camera is not left inside the boulders
-local PANEL_BACK = 8
+-- Pressed flat against the wall that stops golem and camera: boulders that stood out further took the camera in
+local PANEL_DEEP, PANEL_BACK = 0.5, 0.6
+local COLUMN_WIDE, COLUMN_BACK = 0.72, 3
 local sculpted = false -- whether this place is drawn with them
 
 -- The walls that stop a golem, and the dark roof that stops nothing.
@@ -280,7 +284,7 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 		local tone = (index % 3 - 1) * 0.05 - 0.06
 		local frame = DeepModels.Facing(side.Mid, side.NX, side.NZ)
 		-- Behind sculpted rock the wall is only what stops a golem, and the dark in the joints
-		local color = DeepModels.Shade(rock, if sculpted then -0.7 else tone)
+		local color = DeepModels.Shade(rock, if sculpted then -0.3 else tone)
 		DeepModels.Make(
 			DeepModels.Box(0, TOP / 2 - 1, THICK / 2, side.Length, TOP + 2, THICK, color, {
 				Collide = true,
@@ -298,7 +302,7 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 				local shade = DeepModels.Shade(rock, 0.45 + ((index + panel) % 4) * 0.05)
 				DeepModels.Make(
 					DeepModels.Mesh(kind, along, 0, PANEL_BACK, shade, {
-						Scale = Vector3.new(side.Length / count / PANEL, 1, 1),
+						Scale = Vector3.new(side.Length / count / PANEL, 1, PANEL_DEEP),
 						Role = "Rock",
 					}),
 					frame,
@@ -311,10 +315,10 @@ local function raise(home: Folder, sides: { Side }, center: Vector3, width: numb
 					"CaveColumn",
 					-side.Length / 2,
 					0,
-					PANEL_BACK,
+					COLUMN_BACK,
 					DeepModels.Shade(rock, 0.42 + index % 3 * 0.06),
 					{
-						Scale = Vector3.new(1, 1, 1.1),
+						Scale = Vector3.new(COLUMN_WIDE, 1, COLUMN_WIDE),
 						Turn = CFrame.Angles(0, index * 2.4, 0),
 						Role = "Rock",
 					}
@@ -636,8 +640,14 @@ local function showFloor(level: number, shown: boolean)
 	end
 end
 
+-- Calls back after the level was drawn again because its sculptures came: the creatures can wear theirs now too.
+function DeepWorld.OnRedrawn(callback: () -> ())
+	redrawn = callback
+end
+
 function DeepWorld.Clear()
 	visit += 1
+	shaftOpen, stashAt = true, nil
 	showFloor(shownLevel, false)
 	shownMap = nil
 	if folder then
@@ -654,6 +664,7 @@ end
 
 -- The shaft of this level: barred with a red arrow, or open with a blue one.
 function DeepWorld.SetShaft(open: boolean)
+	shaftOpen = open
 	for _, part in bars do
 		part.Transparency = if open then 1 else 0
 	end
@@ -663,6 +674,7 @@ function DeepWorld.SetShaft(open: boolean)
 end
 
 function DeepWorld.SetStash(position: Vector3?)
+	stashAt = position
 	if stash then
 		stash:Destroy()
 		stash = nil
@@ -682,10 +694,10 @@ local CampConfig = require(Shared.Config.Deep.Camp)
 
 local function buildCamp(home: Folder, dice: DeepMap.Dice, later: Later)
 	rock = CAMP.Rock
-	local radius = RULES.CampRadius * CELL
+	local radius = RULES.CampRadius * CELL - 6
 	local loop: { Point } = {}
 	for index = 1, 22 do
-		local angle = -index / 22 * math.pi * 2
+		local angle = index / 22 * math.pi * 2
 		local far = radius * (1 + 0.05 * math.sin(angle * 3))
 		table.insert(loop, { X = math.cos(angle) * far, Z = math.sin(angle) * far })
 	end
@@ -973,7 +985,13 @@ function DeepWorld.Enter(level: number, map: DeepMap.Map?, left: { number }?, ho
 						sitesNow[index] = site.Left
 					end
 				end
+				local open, bag = shaftOpen, stashAt
 				DeepWorld.Enter(level, map, leftNow, howMuch, sitesNow)
+				DeepWorld.SetShaft(open)
+				DeepWorld.SetStash(bag)
+				if redrawn then
+					redrawn()
+				end
 			end)
 		end
 	end

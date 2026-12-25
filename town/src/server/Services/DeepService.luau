@@ -230,8 +230,23 @@ local function bank(session: Session, now: number)
 	count(session)
 end
 
+-- Asks for the sculptures of a place, and of the levels one can go to from there.
+local function wantSculptures(session: Session, number: number)
+	for _, set in DeepConfig.Sets.Always do
+		Meshes.Want(set)
+	end
+	local next = if number == 0 then services.TownService:GetDeepest(session.Player) else number + 1
+	for _, level in { math.max(number, 1), next } do
+		local set = DeepConfig.Sets.Levels[level]
+		if set then
+			Meshes.Want(set)
+		end
+	end
+end
+
 -- To the camp (0) or a level, whatever was before.
 local function go(session: Session, number: number)
+	wantSculptures(session, number)
 	local miner = session.Miner
 	local before = levels[session.Level]
 	if before then
@@ -359,15 +374,6 @@ local function onEnter(player: Player, number: unknown)
 		return
 	end
 	local goal = number :: number
-	-- The sculptures of where it goes and of the level after, so that they are there before the ride ends
-	for _, set in DeepConfig.Sets.Always do
-		Meshes.Want(set)
-	end
-	for level = math.max(goal, 1), goal + 1 do
-		if DeepConfig.Sets.Levels[level] then
-			Meshes.Want(DeepConfig.Sets.Levels[level])
-		end
-	end
 	local session = sessions[player]
 	if session == nil then
 		if goal == 0 then
