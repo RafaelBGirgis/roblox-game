@@ -61,6 +61,7 @@ LUNE_RUNS = [
     ("camera_glide", ""),
     ("cavern_parts", ""),
     ("stage_run", ""),
+    ("storey_run", ""),
     ("inside_play", ""),
     ("inside_play", "above"),
     ("hero_run", ""),

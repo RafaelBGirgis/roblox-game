@@ -6,6 +6,11 @@
 --     CityRenderer.Patch(host, patch)                what changed (Shared/KingdomPatch): only that is drawn anew
 --     CityRenderer.Guess(host, grid, cells, tool)    show a stroke at once, before the server has answered
 --     CityRenderer.SetFocus(grid?)                   where the player builds: only this grid is drawn in full
+--     CityRenderer.SetView("Foot" | "Above")         behind the hero, or over the city (as long as nobody says so: over it)
+--
+-- Floors above each other (STOREYS.md): on foot all of them are there. From above the one in focus is bright, those under it
+-- are dimmed by one dark pane right below it, those over it are gone, and the rock goes up to its ceiling. Nothing that is
+-- dimmed is changed, so all is as it was when the pane goes.
 --
 -- All parts live on this client, outside the character, welded to the body and without mass. What the camera cannot see is
 -- not in the world. The parts of a golem never exceed the numbers in Config/LandStyle: Detail shares them out, and
@@ -29,6 +34,8 @@ local GridConfig = require(Shared.Config.GridConfig)
 local Inside = require(Shared.Inside)
 local KingdomTypes = require(Shared.KingdomTypes)
 local LandStyle = require(Shared.Config.LandStyle)
+local StoreyConfig = require(Shared.Config.StoreyConfig)
+local StoreyStyle = require(Shared.Config.StoreyStyle)
 local StyleConfig = require(Shared.Config.StyleConfig)
 local TownConfig = require(Shared.Config.TownConfig)
 
@@ -41,6 +48,7 @@ local InnerLand = require(City.InnerLand)
 local InnerLife = require(City.InnerLife)
 local DeckLand = require(City.DeckLand)
 local Mountain = require(City.Mountain)
+local StoreyLand = require(City.StoreyLand)
 local Detail = require(City.Detail)
 local Land = require(City.Land)
 local LandParts = require(City.LandParts)
@@ -101,6 +109,9 @@ type MarkGuess = { On: boolean, Until: number }
 type Marked = { Handle: Kit.Handle, Stale: boolean, DrawnAt: number }
 -- The levels of a cavern's ceiling on its floor, while somebody asks for them (CavernLand.ShowCeilings)
 type Tinted = { Handle: Kit.Handle, Grid: GridId, Look: string }
+-- What the view from above needs of floors above each other: the pane under the one in focus, and the feet of stairs that go
+-- on to a floor which is not shown
+type Overlay = { Handle: Kit.Handle, Look: string }
 type Dug = { Handle: Kit.Handle, Grid: GridId, Cell: number, Step: number, Spot: string }
 type Town = {
 	Id: number,
@@ -121,6 +132,7 @@ type Town = {
 	Remark: boolean, -- the marks may look different
 	Dug: Dug?,
 	Tinted: Tinted?,
+	Overlays: { [string]: Overlay },
 	Rocks: { [GridId]: Carve.Land },
 	DiggingAt: number, -- when the share of the cell was told
 	Placed: { [number]: Placed },
@@ -184,6 +196,7 @@ local LAND_COST: { [string]: { [number]: number } } = {
 	Deck = { [0] = 10, [1] = 25, [2] = 85, [3] = 115, [4] = 250 },
 	Mountain = { [0] = 20, [1] = 90, [2] = 150, [3] = 230, [4] = 350 },
 	Cavern = { [0] = 12, [1] = 100, [2] = 140, [3] = 270, [4] = 330 },
+	Storey = { [0] = 8, [1] = 35, [2] = 65, [3] = 105, [4] = 130 },
 }
 local MOUTH = LandStyle.ChestMouth.Cost
 local MOUTH_COST: { [number]: number } = { [0] = MOUTH, [1] = MOUTH, [2] = MOUTH, [3] = MOUTH, [4] = MOUTH }
@@ -205,17 +218,31 @@ local function isStage(host: Instance): boolean
 	return host:GetAttribute("Stage") == true
 end
 
--- A cavern on a golem's body: it is not there. Of the chest's a lit hollow is drawn (ChestMouth), of the others nothing,
--- and of neither its buildings, people or marks.
+-- A cavern on a golem's body: it is not there. Of the chest's a lit hollow is drawn (ChestMouth), of the others and of all
+-- storeys nothing, and of neither its buildings, people or marks.
 local function isMouth(host: Instance, id: GridId): boolean
-	return CavernLand.Is(id) and not isStage(host)
+	return Inside.IsStaged(id) and not isStage(host)
+end
+
+-- Whether a grid is there for the eye while the player looks at `work` on the stage. The floors of the caverns lie side by
+-- side under the decks: from one of them only that one is to be seen, and from a deck only decks. With a cavern go its
+-- storeys: all of them on foot, from above none that is higher than the one that is looked at.
+local function isWith(id: GridId, work: GridId): boolean
+	if not Inside.IsStaged(work) then
+		return not Inside.IsStaged(id)
+	end
+	return id == work
+		or (
+			Grid.Storeys(id) == Grid.Storeys(work)
+			and (CavernLand.View() == "Foot" or Grid.HighOf(id) < Grid.HighOf(work))
+		)
 end
 
 -- The body part that carries a grid, and where the R15 part would be from its centre (body units). Rivals have one part
 -- for a whole limb.
 local function carrierOf(host: Model, id: GridId): (BasePart?, CFrame)
 	local name = GridConfig.Grids[id].BodyPart
-	if CavernLand.Is(id) then
+	if Inside.IsStaged(id) then
 		if isStage(host) then
 			name = Inside.Carrier(id)
 		elseif id ~= ChestMouth.Id then
@@ -254,6 +281,13 @@ local function dropTint(town: Town)
 	if tinted then
 		Kit.Destroy(tinted.Handle)
 		town.Tinted = nil
+	end
+end
+
+local function dropOverlays(town: Town)
+	for name, overlay in town.Overlays do
+		Kit.Destroy(overlay.Handle)
+		town.Overlays[name] = nil
 	end
 end
 
@@ -309,6 +343,7 @@ local function clear(town: Town)
 	for id in town.Placed do
 		dropBuilding(town, id)
 	end
+	dropOverlays(town)
 	town.Lights = {}
 	town.Movers = {}
 	town.Parts = 0
@@ -327,6 +362,9 @@ local function markParts(town: Town): number
 	local total = 0
 	for id, marked in town.Marked do
 		total += if town.Seen[id] then #marked.Handle.Items else 0
+	end
+	for _, overlay in town.Overlays do
+		total += #overlay.Handle.Items
 	end
 	local dug = town.Dug
 	return total + (if dug and town.Seen[dug.Grid] then #dug.Handle.Items else 0)
@@ -440,6 +478,34 @@ local function viewOf(town: Town, id: GridId): (Land.View, string)
 	end
 	local land = state.Land[id]
 	local spots = readSpots(town, id)
+	if StoreyLand.Is(id) then
+		-- Its posts stand on the floors under it, and where the rock ends its edge is open
+		local stack = Grid.Storeys(id)
+		local below: { { Id: GridId, Cells: string, Taken: { [number]: string } } } = {}
+		local rock = rockOf(town, stack[1]) or ""
+		local sign = { `{state.Golem}|{(state.Tier or 1) >= LandStyle.PavedTier}|{cellsOf(town, id)}|{spots}|{rock}` }
+		for index = (table.find(stack, id) or 1) - 1, 1, -1 do
+			local under = stack[index]
+			if index == 1 or state.Open[under] then
+				local stands = readSpots(town, under)
+				local cells = cellsOf(town, under)
+				table.insert(below, { Id = under, Cells = cells, Taken = town.Taken[under] })
+				table.insert(sign, `{cells}|{stands}`)
+			end
+		end
+		return {
+			Id = id,
+			Cells = cellsOf(town, id),
+			Rock = rock,
+			Found = "",
+			Golem = state.Golem,
+			TownId = town.Id,
+			Taken = town.Taken[id],
+			Paved = (state.Tier or 1) >= LandStyle.PavedTier,
+			Below = below,
+		},
+			table.concat(sign, "|")
+	end
 	local view: Land.View = {
 		Id = id,
 		Cells = cellsOf(town, id),
@@ -476,6 +542,8 @@ local function newJob(town: Town, view: Land.View, look: string, level: number):
 			ChestMouth.Draw(b, view.Golem)
 		elseif CavernLand.Is(view.Id) then
 			CavernLand.Draw(b, view, level, memo)
+		elseif StoreyLand.Is(view.Id) then
+			StoreyLand.Draw(b, view, level, memo)
 		elseif GridConfig.Grids[view.Id].Kind == "Cave" then
 			CaveLand.Draw(b, view, level, memo)
 		else
@@ -494,12 +562,14 @@ local function originOf(host: Instance, id: GridId, limb: CFrame): CFrame
 	-- A cavern lies around the middle of its own floor (Grid.Place), not where its mouth shows on the body
 	if CavernLand.Is(id) then
 		return limb
+	elseif StoreyLand.Is(id) then
+		return limb * CFrame.new(0, Grid.HighOf(id) * CELL, 0)
 	end
 	return limb * (if grid.Kind == "Cave" then CaveLand.Turn(id) else CFrame.new(grid.Center))
 end
 
 local function drawFlood(town: Town, id: GridId, land: LandDrawn, view: Land.View)
-	local flood = if isMouth(town.Host, id) then 0 else town.State.Flood or 0
+	local flood = if isMouth(town.Host, id) or StoreyLand.Is(id) then 0 else town.State.Flood or 0
 	-- In steps nobody notices
 	local step = if flood < 0.02 or land.Level < 1 then 0 else math.ceil(flood * 10)
 	local cave = GridConfig.Grids[id].Kind == "Cave"
@@ -622,9 +692,10 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 	drawn.Change = LandParts.Plan(drawn.Handle, work.Sketch)
 	drawn.Level, drawn.Look, drawn.DrawnAt = level, work.Look, clock()
 	drawn.View = work.View
-	drawn.Glows = if CavernLand.Is(id) and not isMouth(town.Host, id)
-		then CavernLand.Glows(work.Sketch, work.View, level)
-		else nil
+	drawn.Glows = if not Inside.IsStaged(id) or isMouth(town.Host, id)
+		then nil
+		elseif StoreyLand.Is(id) then CavernLand.Glows(work.Sketch, work.View, level, StoreyStyle.Lights)
+		else CavernLand.Glows(work.Sketch, work.View, level)
 	if not change() or work.Look ~= look then
 		return false
 	end
@@ -633,6 +704,14 @@ local function drawLand(town: Town, id: GridId, level: number, limit: number): b
 end
 
 -- Marks --------------------------------------------------------------------------------------------------------------
+
+-- Whether what was marked in a cell is done: rock is dug, or a storey has its floor there
+local function isDone(id: GridId, cells: string, cell: number): boolean
+	if StoreyLand.Is(id) then
+		return string.sub(cells, cell, cell) ~= "x"
+	end
+	return Grid.IsDug(cells, cell)
+end
 
 local function dugShare(town: Town): number
 	local digging = town.State.Digging
@@ -665,7 +744,7 @@ local function marksOf(town: Town, id: GridId): { [number]: boolean }
 	end
 	local cells = cellsOf(town, id)
 	for cell in marks do
-		if Grid.IsDug(cells, cell) then
+		if isDone(id, cells, cell) then
 			marks[cell] = nil
 		end
 	end
@@ -694,7 +773,7 @@ local function drawMarks(town: Town, limit: number)
 	town.Remark = false
 	for id, grid in GridConfig.Grids do
 		if
-			(grid.Kind ~= "Cave" and not CavernLand.Is(id))
+			(grid.Kind ~= "Cave" and not Inside.IsStaged(id))
 			or not town.Mine
 			or not town.Seen[id]
 			or town.Lands[id] == nil
@@ -731,6 +810,8 @@ local function drawMarks(town: Town, limit: number)
 		end
 		if CavernLand.Is(id) then
 			CavernLand.Marks(b, view, marks, raising, most)
+		elseif StoreyLand.Is(id) then
+			StoreyLand.Marks(b, id, marks, most)
 		else
 			CaveLand.Marks(b, view, marks, most)
 		end
@@ -779,7 +860,7 @@ local function isThrough(town: Town, id: GridId, digging: any): boolean
 	if digging.Nook and rock then
 		return Carve.LevelAt(rock, digging.Nook) > 0
 	end
-	return Grid.IsDug(cellsOf(town, id), digging.Cell)
+	return isDone(id, cellsOf(town, id), digging.Cell)
 end
 
 local function drawDigging(town: Town, limit: number)
@@ -792,7 +873,7 @@ local function drawDigging(town: Town, limit: number)
 		or not town.Mine
 		or not town.Seen[id]
 		or town.Lands[id] == nil
-		or (GridConfig.Grids[id].Kind ~= "Cave" and not CavernLand.Is(id))
+		or (GridConfig.Grids[id].Kind ~= "Cave" and not Inside.IsStaged(id))
 		or isMouth(town.Host, id)
 		or isThrough(town, id, digging)
 	then
@@ -816,6 +897,8 @@ local function drawDigging(town: Town, limit: number)
 	b.Detail = 1
 	if CavernLand.Is(id) then
 		CavernLand.Digging(b, (viewOf(town, id)), workAt(digging, id), step, digging.Raise == true)
+	elseif StoreyLand.Is(id) then
+		StoreyLand.Laying(b, id, digging.Cell, step)
 	else
 		CaveLand.Digging(b, id, digging.Cell, step)
 	end
@@ -867,6 +950,62 @@ local function drawTint(town: Town)
 		local handle = Kit.Build(b, "Ceilings", town.Scale, originOf(town.Host, id, limb), carrier)
 		handle.Model.Parent = town.Folder
 		town.Tinted = { Handle = handle, Grid = id, Look = sign }
+	end
+end
+
+-- Floors above each other: how the cavern looks while one of them is looked at from above. Cheap to ask every frame:
+-- something is built only when another floor is looked at.
+local function drawOverlays(town: Town)
+	local id = focus
+	local above = id ~= nil and Inside.IsStaged(id) and CavernLand.View() == "Above" and isStage(town.Host)
+	if not above or id == nil or not town.Seen[id] then
+		if next(town.Overlays) then
+			dropOverlays(town)
+		end
+		return
+	end
+	local carrier, limb = carrierOf(town.Host, id)
+	if carrier == nil then
+		return
+	end
+	local wanted: { [string]: boolean } = {}
+	local function put(name: string, look: string?, at: GridId, draw: (Kit.Sketch) -> ())
+		wanted[name] = true
+		local known = town.Overlays[name]
+		if known and known.Look == look then
+			return
+		elseif known then
+			Kit.Destroy(known.Handle)
+			town.Overlays[name] = nil
+		end
+		if look then
+			local b = Kit.Sketch()
+			b.Detail = 1
+			draw(b)
+			local handle = Kit.Build(b, name, town.Scale, originOf(town.Host, at, limb), carrier)
+			handle.Model.Parent = town.Folder
+			town.Overlays[name] = { Handle = handle, Look = look }
+		end
+	end
+	put("Shade", if StoreyLand.Is(id) then id else nil, id, function(b: Kit.Sketch)
+		StoreyLand.Shade(b, id)
+	end)
+	for _, storey in Grid.Storeys(id) do
+		if StoreyLand.Is(storey) then
+			local shown = town.State.Open[storey]
+				and Grid.HighOf(storey) > Grid.HighOf(id)
+				and StoreyConfig.Storeys[storey].Stairs.From == id
+			local level = math.min(LandStyle.LandFocus[quality], 4)
+			put(`Stairs{storey}`, if shown then `{level}` else nil, storey, function(b: Kit.Sketch)
+				StoreyLand.Stub(b, storey, level)
+			end)
+		end
+	end
+	for name, overlay in town.Overlays do
+		if not wanted[name] then -- of another cavern
+			Kit.Destroy(overlay.Handle)
+			town.Overlays[name] = nil
+		end
 	end
 end
 
@@ -1550,7 +1689,10 @@ local function look(town: Town, camera: Camera, now: number)
 		local cavern, mouth = CavernLand.Is(id), isMouth(town.Host, id)
 		-- What a cavern shows on the body is where its cave was
 		local grid = if mouth then GridConfig.Caves[id] else GridConfig.Grids[id]
-		local center = if cavern and not mouth then Vector3.zero else grid.Center
+		local center = if cavern and not mouth
+			then Vector3.zero
+			elseif StoreyLand.Is(id) then Vector3.new(0, Grid.HighOf(id) * CELL, 0)
+			else grid.Center
 		local carrier, limb = carrierOf(town.Host, id)
 		local before = town.Seen[id] == true
 		local seen = false
@@ -1564,11 +1706,9 @@ local function look(town: Town, camera: Camera, now: number)
 			end
 			local slack = if before then 1.1 else 1
 			seen = stage or Detail.Faces(id, eye, before)
-			-- The floors of the caverns lie side by side under the decks. From one of them only that one is to be seen,
-			-- and from a deck only decks.
 			local work = focus
 			if GridConfig.Caverns and stage and work then
-				seen = if CavernLand.Is(work) then id == work else not cavern
+				seen = isWith(id, work)
 			end
 			if grid.Kind == "Cave" and not stage then
 				local reach = if id == "Chest" then LandStyle.CaveWithin else limbs
@@ -1645,6 +1785,7 @@ local function rescale(town: Town)
 	for id in town.Marked do
 		dropMarks(town, id)
 	end
+	dropOverlays(town)
 	local dug = town.Dug
 	if dug then
 		dropMarks(town, dug.Grid)
@@ -1677,6 +1818,17 @@ end
 
 local checkedAt = 0
 
+-- The rock goes up to the ceiling of a storey that is looked at from above. Cheap to ask: only another storey or another
+-- heading of the camera changes anything.
+local function cutRock()
+	local storey = if focus and CavernLand.View() == "Above" then GridConfig.Grids[focus].Storey else nil
+	local camera = workspace.CurrentCamera
+	CavernLand.Cut(
+		if storey then StoreyConfig.Needs[storey] else nil,
+		if storey and camera then -camera.CFrame.LookVector else nil
+	)
+end
+
 -- Start connects it to RenderStepped; checks call it themselves.
 function CityRenderer.Step(dt: number)
 	local camera = workspace.CurrentCamera
@@ -1685,6 +1837,9 @@ function CityRenderer.Step(dt: number)
 	local looking = now - lookAt >= LOOK_SECONDS
 	if looking then
 		lookAt = now
+		if GridConfig.Caverns then
+			cutRock()
+		end
 	end
 	local checking = now - checkedAt >= 0.3
 	if checking then
@@ -1754,6 +1909,9 @@ function CityRenderer.Step(dt: number)
 				end
 				drawDigging(town, limit)
 				drawTint(town)
+				if GridConfig.Caverns then
+					drawOverlays(town)
+				end
 			end
 			if town.Relight and not town.Dirty then
 				town.Relight = false
@@ -1849,6 +2007,7 @@ function CityRenderer.SetState(host: Model, state: KingdomState)
 			Costs = {},
 			Guesses = {},
 			Rocks = {},
+			Overlays = {},
 			Seen = {},
 			OutSince = {},
 			Near = false,
@@ -1961,10 +2120,19 @@ function CityRenderer.Patch(host: Model, patch: { [string]: any })
 		or patch.Cleared ~= nil
 end
 
+-- Behind the hero, or over the city. Whoever changes the view of the caverns alone (CavernLand.SetView) is followed too.
+function CityRenderer.SetView(view: CavernLand.Look)
+	if view ~= CavernLand.View() then
+		CavernLand.SetView(view)
+		lookAt = 0 -- other floors are seen at once
+	end
+end
+
 -- Shows the levels of a cavern's ceiling on its floor, for who builds under it.
 CityRenderer.ShowCeilings = CavernLand.ShowCeilings
 
--- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", changed land for all others. If the
+-- Shows a stroke of the player's right away: chalk marks for "Dig" and "Unmark", and for "Floor" on a storey, changed land for
+-- all others. If the
 -- server does not agree it is taken back.
 function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: string)
 	local town = townOf(host)
@@ -1972,11 +2140,12 @@ function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: st
 		return
 	end
 	local cave = GridConfig.Grids[id].Kind == "Cave"
-	if tool == "Dig" or tool == "Unmark" then
+	local storey = StoreyLand.Is(id)
+	if tool == "Dig" or tool == "Unmark" or (storey and tool == "Floor") then
 		local marks = town.MarkGuesses[id] or {}
 		town.MarkGuesses[id] = marks
 		for _, cell in cells do
-			marks[cell] = { On = tool == "Dig", Until = clock() + StyleConfig.Cave.GuessSeconds }
+			marks[cell] = { On = tool ~= "Unmark", Until = clock() + StyleConfig.Cave.GuessSeconds }
 		end
 		staleMarks(town)
 		return
@@ -1988,6 +2157,9 @@ function CityRenderer.Guess(host: Model, id: GridId, cells: { number }, tool: st
 	local guesses = town.Guesses[id] or {}
 	town.Guesses[id] = guesses
 	for _, cell in cells do
+		if storey and tool == "Clear" then
+			letter = Grid.Paints(town.State, id, cell, "Clear") -- a road back to floor, and floor away
+		end
 		guesses[cell] = { Tool = letter, Until = clock() + StyleConfig.Cave.GuessSeconds }
 	end
 	town.Dirty = true
@@ -2125,6 +2297,10 @@ function CityRenderer.SetFocus(id: GridId?)
 		return
 	end
 	focus = id
+	if GridConfig.Caverns then
+		cutRock()
+		lookAt = 0 -- other floors are seen at once
+	end
 	for _, town in towns do
 		if town.Mine then
 			town.Replan, town.Dirty, town.Remove = true, true, true
@@ -2178,10 +2354,13 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 	local bestGrid: GridId?, bestCell: number?, bestBuilding: number? = nil, nil, nil
 	local best = math.huge
 	local along = ray.Direction.Unit
+	local above = focus ~= nil and StoreyLand.Is(focus) and CavernLand.View() == "Above"
 	for _, id in ORDER do
 		local carrier, limb = carrierOf(host, id)
 		if not town.Seen[id] or carrier == nil or isMouth(host, id) then
 			continue
+		elseif above and id ~= focus and Inside.IsStaged(id) then
+			continue -- what lies dimmed under the floor that is looked at is not touched
 		end
 		local grid = GridConfig.Grids[id]
 		local base = carrier.CFrame * scaled(limb, town.Scale)
@@ -2222,6 +2401,13 @@ function CityRenderer.Pick(ray: Ray, host: Model): (GridId?, number?, number?)
 					best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 					break
 				end
+			end
+		elseif StoreyLand.Is(id) then
+			-- Its floor; from above also where none is laid yet
+			local t = (Grid.HighOf(id) * CELL - from.Y) / dir.Y
+			local cell = if dir.Y < -0.02 and t > 0 then Grid.CellAt(id, from + dir * t) else nil
+			if cell and t < best and (above or string.sub(cellsOf(town, id), cell, cell) ~= "x") then
+				best, bestGrid, bestCell, bestBuilding = t, id, cell, nil
 			end
 		elseif dir.Y < -0.02 then
 			local shelf = grid.Shelf

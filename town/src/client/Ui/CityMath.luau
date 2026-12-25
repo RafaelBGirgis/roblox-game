@@ -439,15 +439,15 @@ end
 
 local CELL = GridConfig.Cell
 
--- Whether the grid can be looked at on this host: caverns lie on the hero's stage alone, not on the body (CAVERNS.md).
+-- Whether the grid can be looked at on this host: caverns and their storeys lie on the hero's stage alone, not on the body (CAVERNS.md).
 function CityMath.IsThere(host: Instance?, id: GridId): boolean
-	return GridConfig.Grids[id].Kind ~= "Cavern" or (host ~= nil and host:GetAttribute("Stage") == true)
+	return not Inside.IsStaged(id) or (host ~= nil and host:GetAttribute("Stage") == true)
 end
 
 -- The body part that carries a grid, in the world; the places of Shared/Grid times the body's scale are measured from it.
 -- nil while it is missing, and for a cavern anywhere but on the stage.
 function CityMath.Base(host: Instance, id: GridId, scale: number): CFrame?
-	if GridConfig.Grids[id].Kind == "Cavern" then
+	if Inside.IsStaged(id) then
 		local floor = if CityMath.IsThere(host, id) then host:FindFirstChild(Inside.Carrier(id)) else nil
 		return if floor and floor:IsA("BasePart") then floor.CFrame else nil
 	end
@@ -818,12 +818,12 @@ function CityMath.Hit(id: GridId, from: Vector3, along: Vector3, inside: boolean
 		end
 		local at = from + along * far
 		return Vector2.new((at.X - center.X) / CELL + grid.Columns / 2, (at.Y - center.Y) / CELL)
-	elseif grid.Kind == "Cavern" then
+	elseif Inside.IsStaged(id) then
 		if along.Y > -1e-3 then
 			return nil
 		end
 		-- A flat floor around the middle of its own ground
-		local far = -from.Y / along.Y
+		local far = (Grid.HighOf(id) * CELL - from.Y) / along.Y
 		local at = from + along * far
 		return if far > 0 then Vector2.new(at.X / CELL + grid.Columns / 2, at.Z / CELL + grid.Rows / 2) else nil
 	end

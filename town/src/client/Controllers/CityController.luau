@@ -65,7 +65,8 @@ local CityController = {
 }
 
 -- `Undone`: taken back before the server answered; it is removed the moment it stands
-type Pending = { Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
+type Pending =
+	{ Key: number, Kind: string, Grid: GridId, Plot: number, Turn: number, SentAt: number?, Undone: boolean? }
 type Pointer = {
 	Input: InputObject,
 	Touch: boolean,

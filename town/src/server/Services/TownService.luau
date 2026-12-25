@@ -417,6 +417,20 @@ local function onCarve(player: Player, grid: unknown, tool: unknown, points: unk
 	afterStroke(player, state, id, count, reason)
 end
 
+-- The stairs to a storey over a cavern (STOREYS.md)
+local function onOpenStorey(player: Player, storey: unknown)
+	if
+		not Validate.Key(storey, GridConfig.Grids :: any)
+		or GridConfig.Grids[storey :: KingdomTypes.GridId].Kind ~= "Storey"
+	then
+		return
+	end
+	local state = openTown(player)
+	if state then
+		answer(player, state, KingdomSim.OpenStorey(state, storey :: KingdomTypes.GridId))
+	end
+end
+
 -- A row of plots: built where it can be paid now, if the player wants that, and planned where not.
 local function onPlan(player: Player, kind: unknown, grid: unknown, plots: unknown, turn: unknown, now: unknown)
 	if
@@ -612,6 +626,7 @@ function TownService:Start()
 	Remotes.OnServerEvent("Build", onBuild)
 	Remotes.OnServerEvent("Paint", onPaint)
 	Remotes.OnServerEvent("Carve", onCarve)
+	Remotes.OnServerEvent("OpenStorey", onOpenStorey)
 	Remotes.OnServerEvent("Plan", onPlan)
 	Remotes.OnServerEvent("Unplan", onUnplan)
 	Remotes.OnServerEvent("PlansWait", onPlansWait)

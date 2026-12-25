@@ -3,7 +3,8 @@
 -- cave, oldest first, whatever else the player does, and also while the player is away.
 --
 -- In a cavern they dig nook by nook, four to a cell, and raise ceilings (CARVING.md): Kingdom/Carving keeps those marks. What
--- is said here of cells there holds for all four nooks of them.
+-- is said here of cells there holds for all four nooks of them. The same people lay the floors of the storeys, before they
+-- dig on (STOREYS.md): Kingdom/Storeys keeps those marks.
 local Carve = require(script.Parent.Parent.Parent.Carve)
 local CarveConfig = require(script.Parent.Parent.Parent.Config.CarveConfig)
 local Carving = require(script.Parent.Carving)
@@ -14,6 +15,8 @@ local Inner = require(script.Parent.Parent.Parent.Inner)
 local KingdomTypes = require(script.Parent.Parent.Parent.KingdomTypes)
 local PowerConfig = require(script.Parent.Parent.Parent.Config.PowerConfig)
 local RuneConfig = require(script.Parent.Parent.Parent.Config.RuneConfig)
+local Storeys = require(script.Parent.Storeys)
+local StoreyConfig = require(script.Parent.Parent.Parent.Config.StoreyConfig)
 local SecretConfig = require(script.Parent.Parent.Parent.Config.SecretConfig)
 local TownConfig = require(script.Parent.Parent.Parent.Config.TownConfig)
 
@@ -28,7 +31,8 @@ local Digging = {}
 
 local caves: { GridId } = {}
 for _, id in Grid.Ids do
-	if GridConfig.Grids[id].Kind ~= "Deck" then -- caves, or caverns (CAVERNS.md)
+	local kind = GridConfig.Grids[id].Kind
+	if kind == "Cave" or kind == "Cavern" then -- (CAVERNS.md)
 		table.insert(caves, id)
 	end
 end
@@ -52,7 +56,8 @@ end
 
 -- Cells a second, as things are now, at this cell. The quick start of a new town is for its first rooms, not for ceilings.
 local function rateAt(state: KingdomState, grid: GridId, cell: number, raise: boolean?): number
-	if not raise and state.Totals.Dug < DIG.QuickCells then
+	local floor = Grid.Shape(grid).Storey
+	if not raise and not floor and state.Totals.Dug < DIG.QuickCells then
 		return DIG.QuickRate
 	end
 	local free = 0
@@ -69,7 +74,7 @@ local function rateAt(state: KingdomState, grid: GridId, cell: number, raise: bo
 	if rune.Ready and state.Discoveries[rune.Discovery] == true then
 		rate *= 1 + rune.Share
 	end
-	return math.clamp(rate / toil(state.TownId, grid, cell), DIG.Least, DIG.Most)
+	return math.clamp(rate / (if floor then DIG.Cavern else toil(state.TownId, grid, cell)), DIG.Least, DIG.Most)
 end
 
 local function round(rate: number): number
@@ -78,8 +83,8 @@ end
 
 function Digging.Count(state: KingdomState): number
 	local count = 0
-	for _, cells in state.Marks or {} :: { [GridId]: { number } } do
-		count += #cells
+	for id, cells in state.Marks or {} :: { [GridId]: { number } } do
+		count += if Grid.Shape(id).Storey then 0 else #cells -- floor to be laid is nothing to dig
 	end
 	return count
 end
@@ -329,14 +334,18 @@ local function finishNooks(
 	land.Cells = wet
 end
 
--- They dig and raise in the caverns for this much work, in cells. Returns how much they used, and where they go on.
+-- They lay floors, and dig and raise in the caverns, for this much work, in cells. Returns how much they used, and where they
+-- go on: in a cavern at a nook, on a storey at a cell.
 local function workNooks(
 	state: KingdomState,
 	work: number,
 	order: { GridId },
 	events: { KingdomEvent }
 ): (number, GridId?, number?, boolean)
-	local spent = 0
+	local spent, storey, cell = Storeys.Work(state, work, events)
+	if storey then
+		return spent, storey, cell, false
+	end
 	for _, id in order do
 		local dig, raise = Carving.Marked(state, id), Carving.Raised(state, id)
 		if #dig == 0 and #raise == 0 then
@@ -532,8 +541,13 @@ local function shareOf(state: KingdomState, id: GridId, nook: number, raise: boo
 	return math.floor(math.min(1, share) * 100) / 100
 end
 
+-- How much of a cell of floor is done
+local function floorShare(work: number): number
+	return math.floor(math.min(1, work / StoreyConfig.Toil) * 100) / 100
+end
+
 local function stepNooks(state: KingdomState, memory: Core.Memory, dt: number, events: { KingdomEvent })
-	if not Carving.Waits(state) then
+	if not Carving.Waits(state) and not Storeys.Waits(state) then
 		state.Digging, memory.DigWork = nil, 0
 		state.DigRate = round(rateAt(state, heart.Grid, Grid.Cell(heart.Grid, heart.Left, heart.Bottom)))
 		return
@@ -546,6 +560,8 @@ local function stepNooks(state: KingdomState, memory: Core.Memory, dt: number, e
 		memory.DigWork += rate * dt
 		if at.Nook then
 			at.Share = shareOf(state, at.Grid, at.Nook, at.Raise == true, memory.DigWork)
+		else
+			at.Share = floorShare(memory.DigWork)
 		end
 	end
 	if memory.DigLook > 0 and state.Totals.Dug >= DIG.QuickCells then
@@ -554,7 +570,9 @@ local function stepNooks(state: KingdomState, memory: Core.Memory, dt: number, e
 	memory.DigLook = DIG.TogetherSeconds
 	local spent, grid, nook, raise = workNooks(state, memory.DigWork, orderOf(state), events)
 	memory.DigWork = math.max(0, memory.DigWork - spent)
-	if grid and nook then
+	if grid and nook and Grid.Shape(grid).Storey then
+		state.Digging = { Grid = grid, Cell = nook, Share = floorShare(memory.DigWork) }
+	elseif grid and nook then
 		state.Digging = {
 			Grid = grid,
 			Cell = Carve.CellOf(grid, nook),
@@ -605,7 +623,7 @@ end
 
 -- They went on while nobody was there.
 function Digging.Away(state: KingdomState, seconds: number)
-	if state.Marks == nil and not Carving.Waits(state) then
+	if state.Marks == nil and not Carving.Waits(state) then -- the marks of the storeys are in Marks
 		return
 	end
 	local rate = math.clamp(state.DigRate or DIG.Least, DIG.Least, DIG.Most)

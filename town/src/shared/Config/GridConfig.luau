@@ -9,6 +9,11 @@
 --
 -- "Cavern" grids (CAVERNS.md) take the place of the six caves while `Caverns` is true: floors seen from above, like a
 -- deck, with rock "0" around them that is dug into open floor ".". Their numbers stand beside the caves' own below.
+--
+-- "Storey" grids (STOREYS.md) are there with the caverns only: timber floors over a cavern, cell over cell. "x" no floor
+-- there yet, "." floor, "r" road. Their numbers are in StoreyConfig.
+local StoreyConfig = require(script.Parent.StoreyConfig)
+
 export type GridId =
 	"Chest"
 	| "LeftShoulder"
@@ -20,6 +25,13 @@ export type GridId =
 	| "Skull"
 	| "Back"
 	| "Crown"
+	| "Chest2"
+	| "Chest3"
+	| "LeftArm2"
+	| "RightArm2"
+	| "LeftLeg2"
+	| "RightLeg2"
+	| "Skull2"
 
 -- The switch of CAVERNS.md. The game runs with it on; tests and previews set it themselves, whatever it says here: see
 -- "Running with the switch on" there. Keep the line exactly like this, they look for it.
@@ -27,7 +39,7 @@ local CAVERNS = true
 
 export type Grid = {
 	Name: string,
-	Kind: "Cave" | "Deck" | "Cavern",
+	Kind: "Cave" | "Deck" | "Cavern" | "Storey",
 	BodyPart: string, -- an R15 part
 	Center: Vector3, -- body units from the part's centre: caves: the middle of the floor; decks: of the ground (of its
 	-- highest step). Of a cavern it tells where its mouth is on the body, as Depth and Faces do: the cavern itself is not there
@@ -45,6 +57,8 @@ export type Grid = {
 	Quake: number,
 	Hint: string,
 	Order: number,
+	Over: GridId?, -- of a storey: its cavern
+	Storey: number?, -- of a storey: which floor it is, 2 or 3
 }
 
 local CELL = 0.046 -- body units, both ways: a cottage of 3 x 3 cells is about 0.14 wide
@@ -268,11 +282,30 @@ if CAVERNS then
 		cavern.Center = Vector3.zero -- its places are measured from the middle of its own floor (Grid.Place)
 		Grids[id] = cavern
 	end
+	for id, storey in StoreyConfig.Storeys do
+		local over = storey.Over :: GridId
+		local grid = table.clone(Grids[over])
+		grid.Kind = "Storey"
+		grid.Name, grid.Order = storey.Name, storey.Order
+		grid.Over, grid.Storey = over, storey.Storey
+		grid.Hint = "A timber floor over your cavern. Stairs lead up to it."
+		Grids[id :: GridId] = grid
+	end
 end
 
 -- Ways between districts. Both cells are always open ground ("1" or road) and nothing is built on them. A district is
 -- part of the town once its way is reached by road or tunnel. Caves: column, row. Decks: column, row.
-export type Way = { A: GridId, ColumnA: number, RowA: number, B: GridId, ColumnB: number, RowB: number }
+export type Way = {
+	A: GridId,
+	ColumnA: number,
+	RowA: number,
+	B: GridId,
+	ColumnB: number,
+	RowB: number,
+	-- Stairs in the middle of a cavern, from A up to the storey B: no door, and until that storey is open A's end is ground
+	-- like any other (STOREYS.md)
+	Stairs: boolean?,
+}
 local Ways: { Way } = {
 	{ A = "Chest", ColumnA = 1, RowA = 36, B = "LeftShoulder", ColumnB = 25, RowB = 18 },
 	{ A = "Chest", ColumnA = 40, RowA = 36, B = "RightShoulder", ColumnB = 6, RowB = 18 },
@@ -299,6 +332,25 @@ local CavernWays: { Way } = {
 	{ A = "Chest", ColumnA = 24, RowA = 44, B = "Skull", ColumnB = 16, RowB = 1 },
 	{ A = "Skull", ColumnA = 16, RowA = 30, B = "Crown", ColumnB = 18, RowB = 28 },
 }
+if CAVERNS then
+	local stairs: { Way } = {}
+	for id, storey in StoreyConfig.Storeys do
+		local at = storey.Stairs
+		table.insert(stairs, {
+			A = at.From :: GridId,
+			ColumnA = at.Column,
+			RowA = at.Row,
+			B = id :: GridId,
+			ColumnB = at.Column,
+			RowB = at.Row,
+			Stairs = true,
+		})
+	end
+	table.sort(stairs, function(a: Way, b: Way): boolean
+		return Grids[a.B].Order < Grids[b.B].Order
+	end)
+	table.move(stairs, 1, #stairs, #CavernWays + 1, CavernWays)
+end
 
 -- How the golem opens for a cave in a limb or the skull (the chest has its own doors). tests/grid_fit checks these numbers
 -- with every kind of golem in every pose.
