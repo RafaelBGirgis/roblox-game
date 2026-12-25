@@ -51,6 +51,7 @@ export type Cavern = {
 	-- One character for each nook, a square of half a cell: "0" rock, "1" to "4" open with the ceiling at that level. Without
 	-- it the open cells are the open nooks, with a ceiling at level 2 (CARVING.md).
 	Nooks: string?,
+	Ceiling: number?, -- Land.View.Ceiling
 	-- The walls, where the rules have them already (Carve.Outline): the hero feels the same line that is drawn. In columns and
 	-- rows of cells, as CavernLines has them; without it they are made here.
 	Walls: { CavernLines.Line }?,
@@ -1519,6 +1520,13 @@ local function crystals(b: Kit.Sketch, field: Field)
 end
 
 local function ceiling(b: Kit.Sketch, field: Field)
+	local most = field.Cavern.Ceiling
+	if most then -- nobody is under it: half of all parts would lie there unseen
+		for level = 2, most do
+			crags(b, field, level)
+		end
+		return
+	end
 	for level = 1, #CEILINGS do
 		if level > 1 then
 			crags(b, field, level)
@@ -1743,6 +1751,7 @@ function CavernLand.Of(view: Land.View): Cavern
 		Kind = GolemConfig.Kinds[view.Golem or GolemConfig.Default] or GolemConfig.Kinds[GolemConfig.Default],
 		Taken = view.Taken,
 		Nooks = view.Rock,
+		Ceiling = view.Ceiling,
 		Rock = function(column: number, row: number): (InnerConfig.RockId?, number)
 			return Inner.Rock(view.TownId, id, (row - 1) * grid.Columns + column)
 		end,
@@ -1892,6 +1901,11 @@ end
 
 function CavernLand.View(): Look
 	return look
+end
+
+-- What of the ceiling is to be drawn now, for Land.View.Ceiling
+function CavernLand.Ceiling(): number?
+	return if look == "Foot" then nil else cut
 end
 
 -- While a storey is looked at from above the rock goes up to its own ceiling: `level` of CarveConfig.Ceilings. nil: the
